@@ -1319,7 +1319,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
 
   app.patch('/api/truyen-thong/khach/:id', async (req: FastifyRequest) => {
     const id = assertUuid((req.params as { id?: string }).id)
-    const body = (req.body ?? {}) as { giaiDoan?: unknown; nguoiPhuTrach?: unknown; ghiChuNho?: unknown; botTamDung?: unknown }
+    const body = (req.body ?? {}) as { giaiDoan?: unknown; nguoiPhuTrach?: unknown; ghiChuNho?: unknown; botTamDung?: unknown; sdt?: unknown }
     const patch: Record<string, unknown> = { lan_tuong_tac_cuoi: new Date().toISOString() }
     if (typeof body.giaiDoan === 'string' && VALID_STAGES.has(body.giaiDoan as GiaiDoanKhach)) {
       patch.giai_doan = body.giaiDoan
@@ -1332,6 +1332,9 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     }
     if (typeof body.botTamDung === 'boolean') {
       patch.bot_tam_dung = body.botTamDung
+    }
+    if (typeof body.sdt === 'string') {
+      patch.sdt = body.sdt.trim().slice(0, 30)
     }
     const svc = await bffToken()
     const [updated] = await gw<KhachTuKenhRow[]>(svc, `/data/khach_tu_kenh?id=eq.${enc(id)}`, {

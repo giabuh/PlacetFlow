@@ -50,6 +50,13 @@ const ICONS: Record<string, IconEl[]> = {
   'kanban': [['rect', { x: '3', y: '3', width: '18', height: '18', rx: '2' }], ['path', { d: 'M8 7v7' }], ['path', { d: 'M12 7v4' }], ['path', { d: 'M16 7v9' }]],
   'auto': [['path', { d: 'M21 12a9 9 0 1 1-3-6.7L21 8' }], ['path', { d: 'M21 3v5h-5' }], ['path', { d: 'M12 7v5l3 2' }]],
   'note': [['path', { d: 'M12 20h9' }], ['path', { d: 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z' }]],
+  'book': [['path', { d: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20' }], ['path', { d: 'M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z' }]],
+  'branch': [['circle', { cx: '6', cy: '6', r: '3' }], ['circle', { cx: '6', cy: '18', r: '3' }], ['circle', { cx: '18', cy: '9', r: '3' }], ['path', { d: 'M6 9v6' }], ['path', { d: 'M18 12a6 6 0 0 1-6 6H9' }]],
+  'shield': [['path', { d: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z' }]],
+  'x': [['path', { d: 'M18 6 6 18' }], ['path', { d: 'm6 6 12 12' }]],
+  'text': [['path', { d: 'M4 6h16' }], ['path', { d: 'M4 12h10' }], ['path', { d: 'M4 18h7' }]],
+  'edit': [['path', { d: 'M12 20h9' }], ['path', { d: 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z' }]],
+  'alert-triangle': [['path', { d: 'm21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3z' }], ['path', { d: 'M12 9v4' }], ['path', { d: 'M12 17h.01' }]],
 }
 </script>
 

@@ -27,6 +27,7 @@ import MiniGraph from '../ekg/MiniGraph.vue'
 import LienThongPanel from '../ekg/LienThongPanel.vue'
 import { isLienThong, fetchProposal, decisionValues } from '../ekg/lien-thong.ts'
 import FacebookPreviewCard from '../truyen-thong/FacebookPreviewCard.vue'
+import ViecTuVan from '../truyen-thong/ViecTuVan.vue'
 import type { BaiTruyenThongRow, TruyenThongCauHinh } from '../truyen-thong/truyen-thong.ts'
 import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 import GiaDiem from '../tro-ly/GiaDiem.vue'
@@ -55,11 +56,14 @@ type TaskDetailView = Omit<TaskDetailResponse, 'form' | 'ai' | 'process' | 'init
   title?: string
   impact?: TaskImpactResponse | null
   staffData?: TaskStaffView[]
+  assignee?: string | null
+  variables?: Record<string, unknown>
 }
 type SimilarItemView = Omit<HoiDapSimilarResponse['items'][number], 'status' | 'amount'> & { status: string; amount: number }
 
 const props = defineProps({
   task: { type: Object as PropType<TaskDetailView>, required: true },
+  currentUser: { type: String, default: '' },
   busy: String,
   initialImpact: Object as PropType<TaskImpactResponse | null>,
   impact: Object as PropType<TaskImpactResponse | null>,
@@ -87,6 +91,13 @@ const isSupplement = computed(() => !isReview.value && !isStaff.value)
 // A confirmation of the knowledge graph (spec 2): its proposal replaces the impact of approving.
 const lienThong = computed(() => isLienThong(props.task))
 const isTruyenThong = computed(() => props.task.processKey === 'duyet-truyen-thong')
+const senderIdOfTask = computed(() => {
+  const fromDetails = props.task.details?.find((d) => d.id === 'senderId')?.value
+  if (fromDetails != null && String(fromDetails).trim() && fromDetails !== '—') return String(fromDetails).trim()
+  const fromVars = props.task.variables?.senderId
+  return fromVars != null && String(fromVars).trim() ? String(fromVars).trim() : ''
+})
+const isViecTuVan = computed(() => isReview.value && Boolean(senderIdOfTask.value))
 const ttData = ref<{ bai: BaiTruyenThongRow; cauHinh: TruyenThongCauHinh } | null>(null)
 const ttCompliance = ref<{ blocked: boolean; count: number; variant: string }>({ blocked: false, count: 0, variant: 'A' })
 const ttApproveBlocked = computed(() => isTruyenThong.value && isReview.value && taskValues.value.decision === 'duyet' && ttCompliance.value.blocked)
@@ -154,7 +165,7 @@ async function loadImpact() {
   impact.value = null
   similar.value = null
   impactError.value = ''
-  impactLoading.value = !lienThong.value && (mode.value === 'review' || mode.value === 'staff')
+  impactLoading.value = !lienThong.value && !isViecTuVan.value && (mode.value === 'review' || mode.value === 'staff')
   if (!impactLoading.value) return
   const found = await fetchImpact(props.callApi, { id, mode: mode.value })
   if (props.task.id !== id) return
@@ -391,7 +402,9 @@ const download = (key: string) => runTask('Đang tải…', async () => {
 </script>
 
 <template>
-  <form class="flex flex-col gap-4 max-md:pb-20" @submit.prevent="decide">
+  <ViecTuVan v-if="isViecTuVan" :task="task" :current-user="currentUser" :busy="busy" :call-api="props.callApi"
+    @back="emit('back')" @done="emit('done')" />
+  <form v-else class="flex flex-col gap-4 max-md:pb-20" @submit.prevent="decide">
     <UiAlert v-if="isSupplement && task.lastComment" tone="wait">
       <p class="font-semibold text-amber">Yêu cầu bổ sung</p>
       <p class="mt-0.5 wrap-anywhere">{{ task.lastComment }}</p>

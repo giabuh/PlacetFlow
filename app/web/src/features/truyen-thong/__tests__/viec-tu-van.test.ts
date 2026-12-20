@@ -1,0 +1,518 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mountSfc, type MountedPage } from '../../../../dev/mount-sfc.mts'
+import { NAVIGATE, REFRESH } from '../../../core/run.ts'
+import { quyetDinhTuNut } from '../truyen-thong.ts'
+
+type ApiCall = { method: string; path: string; body?: unknown }
+
+function makeConsultTask(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'task-tv-1',
+    processInstanceId: 'pi-tv-1',
+    taskDefinitionKey: 'tuVanBinhThanh',
+    name: 'Tư vấn khách · Bình Thạnh',
+    process: 'Ghi danh học viên',
+    processKey: 'ghi-danh-hoc-vien',
+    initiator: 'tro-ly-tiep-nhan',
+    ownRequest: false,
+    mode: 'review',
+    needsPasskey: false,
+    form: [
+      {
+        id: 'decision',
+        name: 'Quyết định',
+        type: 'enum',
+        writable: true,
+        required: true,
+        value: '',
+        enumValues: [
+          { id: 'duyet', name: 'Duyệt' },
+          { id: 'tu-choi', name: 'Từ chối' },
+        ],
+      },
+      { id: 'comment', name: 'Ý kiến', type: 'string', writable: true, required: false, value: '' },
+    ],
+    details: [
+      { id: 'title', name: 'Tiêu đề', value: 'Khách Hoàng Thành - Fullstack AI' },
+      { id: 'hoTenKhach', name: 'Họ tên khách', value: 'Hoàng Thành' },
+      { id: 'sdt', name: 'Số điện thoại', value: '' },
+      { id: 'sanPham', name: 'Sản phẩm', value: 'Fullstack AI' },
+      { id: 'chiNhanh', name: 'Chi nhánh', value: 'Bình Thạnh' },
+      { id: 'nhuCau', name: 'Nhu cầu', value: 'Giảm cho em 30% luôn được không' },
+      { id: 'nguonKenh', name: 'Nguồn kênh', value: 'messenger' },
+      { id: 'senderId', name: 'Mã khách trên kênh', value: 'sb_thanh_01' },
+      { id: 'lyDoCanNguoi', name: 'Lý do cần người', value: 'Khách xin giảm 30% ngoài mức EKG (15% nhóm 2)' },
+    ],
+    ai: null,
+    ruleReasons: null,
+    issueError: null,
+    escalation: null,
+    lastComment: null,
+    changes: [],
+    revisions: [],
+    linked: [],
+    rule: null,
+    staffData: [],
+    ghi: [],
+    ...overrides,
+  }
+}
+
+function makeMockApi(opts: {
+  assignee?: string
+  toi?: string
+  claimConflict?: string
+  suggestedReply?: string
+  lich?: Array<Record<string, unknown>>
+} = {}) {
+  const calls: ApiCall[] = []
+  let currentAssignee = opts.assignee ?? ''
+  const toi = opts.toi ?? 'nv.linh'
+  const suggestion = opts.suggestedReply ?? 'Chào bạn, khóa Fullstack AI có học phí 9.800.000đ, giảm 15% khi đi nhóm 2 ạ.'
+
+  const makeRow = (taskId: string, senderId: string, hoTen: string, nguoiGiu: string) => ({
+    senderId,
+    hoTen,
+    sanPham: 'Fullstack AI',
+    chiNhanh: 'Bình Thạnh',
+    lyDo: 'Khách xin giảm 30% ngoài mức EKG',
+    tinCuoi: 'Giảm cho em 30% luôn được không?',
+    tinCuoiLuc: '2026-12-20T04:50:00.000Z',
+    choTu: '2026-12-20T04:45:00.000Z',
+    nguoiGiu,
+    taskId,
+    processInstanceId: 'pi-tv-1',
+    nhom: ['tu-van-binh-thanh'],
+    sdt: '',
+  })
+
+  const callApi = async (path: string, init: { method?: string; body?: unknown } = {}) => {
+    const method = init.method ?? 'GET'
+    calls.push({ method, path, body: init.body })
+
+    if (method === 'GET' && path === '/truyen-thong/viec-tu-van') {
+      const row1 = makeRow('task-tv-1', 'sb_thanh_01', 'Hoàng Thành', currentAssignee)
+      const row2 = makeRow('task-tv-2', 'sb_lan_02', 'Ngọc Lan', currentAssignee === toi ? toi : '')
+      return {
+        toi,
+        laQuanLy: false,
+        dangGiu: currentAssignee === toi ? [row1, row2] : [],
+        choNhan: currentAssignee === toi ? [] : [row1, row2],
+      }
+    }
+
+    if (method === 'GET' && path === '/truyen-thong/hoi-thoai/sb_thanh_01') {
+      return {
+        row: makeRow('task-tv-1', 'sb_thanh_01', 'Hoàng Thành', currentAssignee),
+        messages: [
+          {
+            id: 'm1',
+            bai_id: null,
+            external_id: null,
+            loai: 'messenger',
+            chieu: 'vao',
+            che_do: 'sandbox',
+            sender_id: 'sb_thanh_01',
+            sender_name: 'Hoàng Thành',
+            noi_dung: 'Khóa Fullstack AI học phí bao nhiêu ạ?',
+            phan_hoi: null,
+            kiem_soat_ok: true,
+            canh_bao: [],
+            da_xu_ly: true,
+            tao_luc: '2026-12-20T04:40:00.000Z',
+          },
+          {
+            id: 'm2',
+            bai_id: null,
+            external_id: null,
+            loai: 'messenger',
+            chieu: 'ra',
+            che_do: 'sandbox',
+            sender_id: 'sb_thanh_01',
+            sender_name: 'Trả lời tự động',
+            noi_dung: 'Dạ học phí 9.800.000đ, đang giảm 15% khi đăng ký nhóm 2 ạ.',
+            phan_hoi: null,
+            kiem_soat_ok: true,
+            canh_bao: [],
+            da_xu_ly: true,
+            tao_luc: '2026-12-20T04:41:00.000Z',
+          },
+          {
+            id: 'm3',
+            bai_id: null,
+            external_id: null,
+            loai: 'messenger',
+            chieu: 'ra',
+            che_do: 'sandbox',
+            sender_id: 'sb_thanh_01',
+            sender_name: 'Trả lời tự động',
+            noi_dung: 'Dạ được ạ, bên em hỗ trợ giảm 30%...',
+            phan_hoi: null,
+            kiem_soat_ok: false,
+            canh_bao: [{ loai: 'phan-tram-sai', giaTri: '30%', lyDo: 'Vượt mức giảm EKG 15%' }],
+            da_xu_ly: true,
+            tao_luc: '2026-12-20T04:45:00.000Z',
+          },
+        ],
+        khach: {
+          id: '11111111-1111-4111-8111-111111111111',
+          bai_id: null,
+          tuong_tac_id: null,
+          sender_id: 'sb_thanh_01',
+          ho_ten: 'Hoàng Thành',
+          sdt: '',
+          san_pham: 'Fullstack AI',
+          chi_nhanh: 'Bình Thạnh',
+          nhu_cau: 'Giảm cho em 30%',
+          che_do: 'sandbox',
+          quy_trinh: 'ghi-danh-hoc-vien',
+          process_instance_id: 'pi-tv-1',
+          giai_doan: 'da-mo-ho-so',
+          tao_luc: '2026-12-20T04:45:00.000Z',
+        },
+        lich: opts.lich ?? [
+          {
+            id: 'cs-1',
+            sender_id: 'sb_thanh_01',
+            buoc: 1,
+            loai: 'messenger',
+            tieu_de: 'Nhắc nhẹ sau 3 giờ',
+            noi_dung: 'Anh/chị cần thêm thông tin lịch học không ạ?',
+            gui_luc: '2026-12-20T08:00:00.000Z',
+            trang_thai: 'tam-dung',
+            ket_qua: 'Tư vấn viên đang phụ trách',
+            nguoi_phu_trach: '',
+          },
+        ],
+        laQuanLy: false,
+        toi,
+      }
+    }
+
+    if (method === 'POST' && path === '/truyen-thong/hoi-thoai/sb_thanh_01/goi-y') {
+      return { goiY: suggestion }
+    }
+
+    if (method === 'POST' && path === '/truyen-thong/viec/task-tv-1/nhan') {
+      if (opts.claimConflict) {
+        currentAssignee = opts.claimConflict
+        const err = new Error(`${opts.claimConflict} vừa nhận khách này`) as Error & { status?: number }
+        err.status = 409
+        throw err
+      }
+      currentAssignee = toi
+      return { ok: true, taskId: 'task-tv-1', nguoiGiu: toi, senderId: 'sb_thanh_01' }
+    }
+
+    if (method === 'POST' && path === '/truyen-thong/viec/task-tv-1/gui') {
+      return { ok: true, daGuiFb: false, senderId: 'sb_thanh_01' }
+    }
+
+    if (method === 'POST' && path === '/truyen-thong/viec/task-tv-1/bo-nhan') {
+      currentAssignee = ''
+      return { ok: true, taskId: 'task-tv-1', senderId: 'sb_thanh_01' }
+    }
+
+    if (method === 'PATCH' && path === '/truyen-thong/khach/11111111-1111-4111-8111-111111111111') {
+      return { khach: { id: '11111111-1111-4111-8111-111111111111', sdt: (init.body as { sdt?: string })?.sdt ?? '' } }
+    }
+
+    if (method === 'POST' && path === '/tasks/task-tv-1') {
+      return { ok: true }
+    }
+
+    if (method === 'POST' && path === '/truyen-thong/viec/task-tv-1/da-quyet') {
+      return { ok: true, senderId: 'sb_thanh_01', giaiDoan: 'da-bao-gia', chamSoc: (init.body as { chamSoc?: string })?.chamSoc ?? 'khong' }
+    }
+
+    return {}
+  }
+
+  return { callApi, calls }
+}
+
+async function flush(page: MountedPage, times = 4) {
+  for (let i = 0; i < times; i++) await page.settle()
+}
+
+test('quyetDinhTuNut maps the 3 decision buttons to Flowable decision + chamSoc flags', () => {
+  assert.deepEqual(quyetDinhTuNut('chot'), { decision: 'duyet', chamSoc: 'khong' })
+  assert.deepEqual(quyetDinhTuNut('hen-lai'), { decision: 'tu-choi', chamSoc: 'co' })
+  assert.deepEqual(quyetDinhTuNut('khong-tiep-tuc'), { decision: 'tu-choi', chamSoc: 'khong' })
+})
+
+test('(a) unassigned consult task disables composer, shows "Nhận khách", and claiming calls POST /truyen-thong/viec/:id/nhan', async () => {
+  const { callApi, calls } = makeMockApi({ assignee: '' })
+  const page = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    callApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(page)
+
+  const composer = page.need('vtv-composer')
+  assert.equal(Boolean(composer.props.disabled), true, 'composer must be disabled before claiming')
+  assert.ok(page.el('vtv-nhan-khach'), 'Nhận khách button must be visible when unassigned')
+  assert.equal(Boolean(page.need('vtv-btn-chot').props.disabled), true, 'decision buttons disabled before claiming')
+
+  await page.click('vtv-nhan-khach')
+  await flush(page)
+
+  assert.ok(
+    calls.some((c) => c.method === 'POST' && c.path === '/truyen-thong/viec/task-tv-1/nhan'),
+    'claiming must POST /truyen-thong/viec/task-tv-1/nhan',
+  )
+  assert.equal(Boolean(page.need('vtv-composer').props.disabled), false, 'composer enables after claiming')
+  assert.match(page.text, /Trả lời tự động tạm dừng/)
+  page.unmount()
+})
+
+test('(b) assigned consult task allows typing and sending via POST /truyen-thong/viec/:id/gui', async () => {
+  const { callApi, calls } = makeMockApi({ assignee: 'nv.linh', toi: 'nv.linh' })
+  const page = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    callApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(page)
+
+  assert.equal(page.el('vtv-nhan-khach'), null, 'Nhận khách hidden once held by current user')
+  assert.equal(Boolean(page.need('vtv-composer').props.disabled), false)
+
+  await page.input('vtv-composer', 'Chào bạn, mình hỗ trợ đăng ký nhóm 2 giảm 15% nhé!')
+  await page.click('vtv-gui')
+  await flush(page)
+
+  const sendCall = calls.find((c) => c.method === 'POST' && c.path === '/truyen-thong/viec/task-tv-1/gui')
+  assert.ok(sendCall, 'sending must POST /truyen-thong/viec/task-tv-1/gui')
+  assert.deepEqual(sendCall.body, { noiDung: 'Chào bạn, mình hỗ trợ đăng ký nhóm 2 giảm 15% nhé!' })
+  page.unmount()
+})
+
+test('(c) clicking "Hẹn lại" posts decision:tu-choi + chamSoc:co to /tasks/:id then /da-quyet and emits done', async () => {
+  const { callApi, calls } = makeMockApi({ assignee: 'nv.linh', toi: 'nv.linh' })
+  let refreshed = 0
+  let doneCount = 0
+  const page = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    callApi,
+    onDone: () => { doneCount++ },
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => { refreshed++ } },
+  })
+  await flush(page)
+
+  await page.input('vtv-comment', 'Khách hẹn cuối tuần suy nghĩ')
+  await page.click('vtv-btn-hen-lai')
+  await flush(page)
+
+  const taskPost = calls.find((c) => c.method === 'POST' && c.path === '/tasks/task-tv-1')
+  const hookPost = calls.find((c) => c.method === 'POST' && c.path === '/truyen-thong/viec/task-tv-1/da-quyet')
+  assert.ok(taskPost, 'must call POST /tasks/task-tv-1')
+  assert.deepEqual(taskPost.body, {
+    values: { decision: 'tu-choi', comment: 'Khách hẹn cuối tuần suy nghĩ' },
+    chamSoc: 'co',
+  })
+  assert.ok(hookPost, 'must call POST /truyen-thong/viec/task-tv-1/da-quyet')
+  assert.deepEqual(hookPost.body, { chamSoc: 'co' })
+  assert.ok(calls.indexOf(taskPost) < calls.indexOf(hookPost), '/tasks/:id must run before /da-quyet')
+  assert.equal(refreshed, 1)
+  assert.equal(doneCount, 1)
+  page.unmount()
+})
+
+test('(d) clicking "Chốt" sends decision:duyet + chamSoc:khong and "Không tiếp tục" sends decision:tu-choi + chamSoc:khong', async () => {
+  const mock1 = makeMockApi({ assignee: 'nv.linh', toi: 'nv.linh' })
+  const page1 = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    callApi: mock1.callApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(page1)
+  await page1.click('vtv-btn-chot')
+  await flush(page1)
+
+  const chotTask = mock1.calls.find((c) => c.method === 'POST' && c.path === '/tasks/task-tv-1')
+  const chotHook = mock1.calls.find((c) => c.method === 'POST' && c.path === '/truyen-thong/viec/task-tv-1/da-quyet')
+  assert.deepEqual(chotTask?.body, { values: { decision: 'duyet', comment: '' }, chamSoc: 'khong' })
+  assert.deepEqual(chotHook?.body, { chamSoc: 'khong' })
+  page1.unmount()
+
+  const mock2 = makeMockApi({ assignee: 'nv.linh', toi: 'nv.linh' })
+  const page2 = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    callApi: mock2.callApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(page2)
+  await page2.click('vtv-btn-khong-tiep-tuc')
+  await flush(page2)
+
+  const stopTask = mock2.calls.find((c) => c.method === 'POST' && c.path === '/tasks/task-tv-1')
+  const stopHook = mock2.calls.find((c) => c.method === 'POST' && c.path === '/truyen-thong/viec/task-tv-1/da-quyet')
+  assert.deepEqual(stopTask?.body, { values: { decision: 'tu-choi', comment: '' }, chamSoc: 'khong' })
+  assert.deepEqual(stopHook?.body, { chamSoc: 'khong' })
+  page2.unmount()
+})
+
+test('(e) TroLyHoTro fetches /goi-y and clicking "Đưa vào ô trả lời" fills the composer', async () => {
+  const reply = 'Chào bạn, khóa Fullstack AI có học phí 9.800.000đ, giảm 15% cho nhóm 2 ạ.'
+  const { callApi, calls } = makeMockApi({ assignee: 'nv.linh', toi: 'nv.linh', suggestedReply: reply })
+  const page = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    callApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(page)
+
+  assert.ok(
+    calls.some((c) => c.method === 'POST' && c.path === '/truyen-thong/hoi-thoai/sb_thanh_01/goi-y'),
+    'TroLyHoTro must fetch /goi-y',
+  )
+  assert.match(page.text, /9\.800\.000đ/)
+
+  await page.click('tt-dung-goi-y')
+  await flush(page)
+
+  assert.equal(page.need('vtv-composer').value, reply)
+  page.unmount()
+})
+
+test('TaskDetail activates ViecTuVan for customer consult review tasks and keeps read-only nurture tab', async () => {
+  const { callApi } = makeMockApi({ assignee: 'nv.linh', toi: 'nv.linh' })
+  const navLog: Array<[string, Record<string, unknown>]> = []
+  const page = await mountSfc('features/requests/TaskDetail.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    busy: '',
+    callApi,
+    provide: {
+      [NAVIGATE]: (name: string, params: Record<string, unknown> = {}) => navLog.push([name, params]),
+      [REFRESH]: async () => {},
+    },
+  })
+  await flush(page)
+
+  assert.ok(page.el('vtv-workspace'), 'TaskDetail must render ViecTuVan for consult review tasks')
+  assert.match(page.text, /Việc tư vấn của tôi/)
+  assert.match(page.text, /Hoàng Thành/)
+
+  // Switch to Chăm sóc tab: read-only nurture steps, zero manual send buttons
+  await page.click('vtv-tab-cham-soc')
+  await flush(page)
+  assert.match(page.text, /Nhắc nhẹ sau 3 giờ/)
+  assert.doesNotMatch(page.text, /Gửi ngay|Tạo lịch/)
+
+  // Clicking another task row in left column navigates directly to that task
+  await page.click('vtv-row-task-tv-2')
+  assert.deepEqual(navLog[0], ['task', { id: 'task-tv-2' }])
+  page.unmount()
+})
+
+test('ThongBaoKenhKhach polls /truyen-thong/thong-bao and navigates directly to task or conversation', async () => {
+  const navLog: Array<[string, Record<string, unknown>, Record<string, unknown>]> = []
+  const callApi = async (path: string) => {
+    if (path === '/truyen-thong/thong-bao') {
+      return {
+        items: [
+          {
+            id: 'cho-lau_t9',
+            loai: 'cho-lau',
+            senderId: 'sb_9',
+            taskId: 't9',
+            hoTen: 'Minh Khoa',
+            moTa: 'Khách chờ hơn 3 phút chưa có người nhận',
+            luc: '2026-12-20T04:40:00.000Z',
+          },
+          {
+            id: 'tra-ve_s8',
+            loai: 'tra-ve',
+            senderId: 'sb_8',
+            taskId: '',
+            hoTen: 'Thu Hà',
+            moTa: 'nv.an im lặng quá 30 phút',
+            luc: '2026-12-20T04:42:00.000Z',
+          },
+        ],
+      }
+    }
+    return {}
+  }
+  const page = await mountSfc('features/truyen-thong/ThongBaoKenhKhach.vue', {
+    callApi,
+    provide: {
+      [NAVIGATE]: (name: string, params: Record<string, unknown> = {}, query: Record<string, unknown> = {}) => {
+        navLog.push([name, params, query])
+      },
+    },
+  })
+  await flush(page)
+
+  assert.match(page.text, /Minh Khoa/)
+  assert.match(page.text, /Khách chờ quá 3 phút/)
+  await page.click('tb-open-cho-lau_t9')
+  assert.deepEqual(navLog[0], ['task', { id: 't9' }, {}])
+
+  await page.click('tb-open-tra-ve_s8')
+  assert.deepEqual(navLog[1], ['truyenThong', {}, { tab: 'hoi-thoai', khach: 'sb_8' }])
+  page.unmount()
+})
+
+test('409 claim conflict shows holder name, keeps composer disabled, and reloads holder banner', async () => {
+  const { callApi } = makeMockApi({ assignee: '', toi: 'nv.linh', claimConflict: 'nv.minh' })
+  const page = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    callApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(page)
+
+  await page.click('vtv-nhan-khach')
+  await flush(page)
+
+  assert.match(page.text, /nv\.minh vừa nhận khách này/)
+  assert.match(page.text, /nv\.minh đang giữ khách/)
+  assert.equal(Boolean(page.need('vtv-composer').props.disabled), true)
+  assert.equal(Boolean(page.need('vtv-btn-chot').props.disabled), true)
+  page.unmount()
+})
+
+test('chat shows EKG citation and blocked compliance reply; inline SĐT edit patches lead and Bỏ nhận releases task', async () => {
+  const { callApi, calls } = makeMockApi({ assignee: 'nv.linh', toi: 'nv.linh' })
+  const page = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    callApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(page)
+
+  assert.match(page.text, /EKG · Fullstack AI/)
+  assert.match(page.text, /Trả lời tự động/)
+  assert.match(page.text, /Bị giữ lại:/)
+  assert.match(page.text, /Quy chế chặn/)
+
+  await page.click('vtv-edit-sdt')
+  await page.input('vtv-sdt-input', '0909123456')
+  await page.click('vtv-save-sdt')
+  await flush(page)
+
+  const patchSdt = calls.find((c) => c.method === 'PATCH' && c.path === '/truyen-thong/khach/11111111-1111-4111-8111-111111111111')
+  assert.deepEqual(patchSdt?.body, { sdt: '0909123456' })
+
+  await page.click('vtv-bo-nhan')
+  await flush(page)
+  assert.ok(calls.some((c) => c.method === 'POST' && c.path === '/truyen-thong/viec/task-tv-1/bo-nhan'))
+  assert.equal(Boolean(page.need('vtv-composer').props.disabled), true)
+  assert.ok(page.el('vtv-nhan-khach'))
+  page.unmount()
+})
+

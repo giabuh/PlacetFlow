@@ -61,89 +61,94 @@ export type BaiTruyenThongItem = BaiTruyenThongRow & {
 
 export type { ChamSocBuocRow, HoiThoaiRow, TrangThaiHoiThoai }
 
-export type HopThuItem = {
+export type HoiThoaiListRow = {
   senderId: string
   hoTen: string
-  trangThai: TrangThaiHoiThoai
-  nguoiGiu: string
-  lyDoCho: string
-  giaoLuc: string | null
-  choQuaLau: boolean
-  nhanTuAppFb: boolean
-  xinNhanBoi: string
   sanPham: string
   chiNhanh: string
+  lyDo: string
   tinCuoi: string
   tinCuoiLuc: string | null
-  chieuCuoi: 'vao' | 'ra' | null
-  lichTiepTheo: { tieuDe: string; guiLuc: string } | null
-  viecCanLam: number
-  coLichChamSoc: boolean
+  choTu: string | null
+  nguoiGiu: string
+  taskId: string | null
+  processInstanceId: string | null
+  nhom?: string[]
+  sdt?: string
 }
 
-export type HopThuResponse = {
-  toi: string
-  laQuanLy: boolean
-  sanSang: boolean
-  gioiHan: number
-  phutTuTraVe: number
-  dangGiuCuaToi: number
-  items: HopThuItem[]
+export type ViecTuVanResponse = {
+  toi?: string
+  laQuanLy?: boolean
+  dangGiu: HoiThoaiListRow[]
+  choNhan: HoiThoaiListRow[]
 }
 
-export type HopThuChiTiet = {
-  hoiThoai: HoiThoaiRow
+export type ChiTietHoiThoai = {
+  row: HoiThoaiListRow
   messages: TuongTacFbRow[]
   khach: KhachTuKenhRow | null
   lich: ChamSocBuocRow[]
-  quyen: { duocGui: boolean; lyDo: string }
-  laQuanLy: boolean
-}
-
-export type DieuPhoiLane = {
-  username: string
-  ten: string
-  chiNhanh: string
-  sanSang: boolean
-  dangGiu: number
-  cards: { cho: HopThuItem[]; giu: HopThuItem[]; 'cham-soc': HopThuItem[]; chot: HopThuItem[] }
-}
-
-export type DieuPhoiResponse = {
   laQuanLy: boolean
   toi: string
-  gioiHan: number
-  kpi: { dangChat: number; tuDong: number; choChuaNhan: number; dangChamSoc: number; daChotHomNay: number }
-  lanes: DieuPhoiLane[]
 }
 
-export type ThongBaoTiepQuan = {
+export type ThongBaoKenhKhachItem = {
   id: string
-  loai: 'duoc-giao' | 'xin-nhan' | 'cho-lau' | 'chua-giao'
+  loai: 'cho-lau' | 'tra-ve'
   senderId: string
+  taskId: string
   hoTen: string
   moTa: string
   luc: string | null
 }
 
-export function trangThaiHoiThoaiBadge(
-  item: Pick<HopThuItem, 'trangThai' | 'nguoiGiu'>,
-  toi: string,
-): { label: string; tone: Tone; icon: string } {
-  switch (item.trangThai) {
-    case 'cho-nguoi':
-      return item.nguoiGiu
-        ? { label: item.nguoiGiu === toi ? 'Mới giao cho tôi' : `Chờ ${item.nguoiGiu}`, tone: 'bad', icon: 'clock' }
-        : { label: 'Đang chờ người', tone: 'bad', icon: 'clock' }
-    case 'nhan-vien':
-      return item.nguoiGiu === toi
-        ? { label: 'Tôi đang giữ', tone: 'wait', icon: 'user' }
-        : { label: `${item.nguoiGiu || 'Nhân viên'} đang giữ`, tone: 'neutral', icon: 'lock' }
-    case 'da-chot':
-      return { label: 'Đã chốt', tone: 'good', icon: 'check' }
-    default:
-      return { label: 'Trả lời tự động', tone: 'current', icon: 'auto' }
+export type QuyetDinhNut = 'chot' | 'hen-lai' | 'khong-tiep-tuc'
+export type QuyetDinhPayload = {
+  decision: 'duyet' | 'tu-choi'
+  chamSoc: 'co' | 'khong'
+}
+
+export function quyetDinhTuNut(nut: QuyetDinhNut): QuyetDinhPayload {
+  switch (nut) {
+    case 'chot':
+      return { decision: 'duyet', chamSoc: 'khong' }
+    case 'hen-lai':
+      return { decision: 'tu-choi', chamSoc: 'co' }
+    case 'khong-tiep-tuc':
+      return { decision: 'tu-choi', chamSoc: 'khong' }
   }
+}
+
+export function choBaoLau(iso: string | null | undefined, now = Date.now()): string {
+  const t = Date.parse(iso ?? '')
+  if (!Number.isFinite(t)) return ''
+  const m = Math.max(0, Math.round((now - t) / 60_000))
+  if (m < 1) return 'vừa xong'
+  if (m < 60) return `${m} phút`
+  const h = Math.round(m / 60)
+  return h < 24 ? `${h} giờ` : `${Math.round(h / 24)} ngày`
+}
+
+export function nhanTrangThaiViec(
+  row: Pick<HoiThoaiListRow, 'lyDo' | 'choTu' | 'nguoiGiu'>,
+  now = Date.now(),
+): { label: string; tone: Tone; icon: string } {
+  const lyDo = (row.lyDo || '').toLowerCase()
+  if (/quy chế|chặn|vượt|ngoài ưu đãi|ngoài mức|giảm/.test(lyDo)) {
+    return { label: 'Vượt quy chế', tone: 'bad', icon: 'shield' }
+  }
+  if (/gọi điện|đến hạn gọi/.test(lyDo)) {
+    return { label: 'Đến hạn gọi', tone: 'current', icon: 'call' }
+  }
+  if (/chăm sóc/.test(lyDo)) {
+    return { label: 'Chăm sóc', tone: 'current', icon: 'repeat' }
+  }
+  const wait = choBaoLau(row.choTu, now)
+  if (wait && wait !== 'vừa xong') {
+    return { label: `Khách chờ ${wait}`, tone: 'wait', icon: 'clock' }
+  }
+  return { label: row.nguoiGiu ? 'Đang tư vấn' : 'Chờ nhận', tone: row.nguoiGiu ? 'current' : 'wait', icon: 'clock' }
 }
 
 export function phutTruoc(iso: string | null | undefined, now = Date.now()): string {
@@ -151,7 +156,7 @@ export function phutTruoc(iso: string | null | undefined, now = Date.now()): str
   if (!Number.isFinite(t)) return ''
   const m = Math.max(0, Math.round((now - t) / 60_000))
   if (m < 1) return 'vừa xong'
-  if (m < 60) return `${m}′`
+  if (m < 60) return `${m} phút`
   const h = Math.round(m / 60)
   return h < 24 ? `${h} giờ` : `${Math.round(h / 24)} ngày`
 }

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Kênh khách hàng AI: Studio soạn bài, Bài đăng, Hộp thư khách, Điều phối và Thử chat Sandbox. -->
+<!-- Kênh khách hàng AI: Studio soạn bài, Bài đăng và Thử chat Sandbox. -->
 <script setup lang="ts">
 import { ref, computed, inject, watch, onMounted, onBeforeUnmount, type PropType } from 'vue'
 import { api, stream } from '../../core/api.ts'
@@ -16,8 +16,6 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import TruyenThongIcon from './TruyenThongIcon.vue'
 import PostDetailDialog from './PostDetailDialog.vue'
-import HopThuKhach from './HopThuKhach.vue'
-import BangDieuPhoi from './BangDieuPhoi.vue'
 import VideoAutoZoomPlayer from './VideoAutoZoomPlayer.vue'
 import MediaAlbumGrid from './MediaAlbumGrid.vue'
 import {
@@ -49,23 +47,16 @@ const run = inject(RUN)!
 const reload = inject(RELOAD, null)
 const navigate = inject(NAVIGATE)!
 
-type StudioTab = 'studio' | 'posts' | 'hop-thu' | 'funnel'
+type StudioTab = 'studio' | 'posts'
 type StatusFilter = 'all' | 'da-dang' | 'cho-duyet' | 'nhap'
 const activeTab = ref<StudioTab>('studio')
 const sandboxOpen = ref(false)
-const focusSender = ref('')
 const route = inject(ROUTE, null)
 watch(() => route?.value.query, (q) => {
   const tab = q?.tab
   if (tab === 'hub') sandboxOpen.value = true
-  else if (tab === 'hop-thu' || tab === 'funnel' || tab === 'posts' || tab === 'studio') activeTab.value = tab
-  if (q?.khach) focusSender.value = String(q.khach)
+  else if (tab === 'posts' || tab === 'studio') activeTab.value = tab
 }, { immediate: true })
-function openInbox(senderId: string) {
-  focusSender.value = ''
-  activeTab.value = 'hop-thu'
-  queueMicrotask(() => { focusSender.value = senderId })
-}
 const statusFilter = ref<StatusFilter>('all')
 
 const cfgData = ref<CauHinhResponse | null>(null)
@@ -681,20 +672,6 @@ onBeforeUnmount(() => {
           <span>Bài đăng</span>
           <span v-if="posts.length" class="rounded-pill bg-paper px-1.5 py-0.5 text-micro tabular-nums text-fog">{{ posts.length }}</span>
         </button>
-        <button id="tt-tab-hop-thu" type="button" role="tab" :aria-selected="activeTab === 'hop-thu'"
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-button px-3 py-1.5 text-small font-semibold transition"
-          :class="activeTab === 'hop-thu' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
-          @click="activeTab = 'hop-thu'">
-          <TruyenThongIcon name="inbox" size="sm" />
-          <span>Hộp thư khách</span>
-        </button>
-        <button id="tt-tab-funnel" type="button" role="tab" :aria-selected="activeTab === 'funnel'"
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-button px-3 py-1.5 text-small font-semibold transition"
-          :class="activeTab === 'funnel' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
-          @click="activeTab = 'funnel'">
-          <TruyenThongIcon name="kanban" size="sm" />
-          <span>Điều phối</span>
-        </button>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
@@ -1251,16 +1228,6 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
-    <!-- TAB: Staff inbox (one holder per customer) -->
-    <div v-if="activeTab === 'hop-thu'" id="tt-hop-thu-panel">
-      <HopThuKhach :consultants="cfgData?.cauHinh.danh_sach_tu_van ?? []" :focus-sender="focusSender" :busy="busy" @changed="loadAll" />
-    </div>
-
-    <!-- TAB 3: Dispatch board (LeadFunnelPanel hidden; file kept untouched on disk) -->
-    <div v-show="activeTab === 'funnel'" id="tt-funnel-panel" class="flex flex-col gap-4">
-      <BangDieuPhoi v-if="activeTab === 'funnel'" @open="openInbox" />
-    </div>
-
     <!-- Live Messenger Sandbox Drawer (toggled from top bar; bot settings moved to Settings) -->
     <div v-if="sandboxOpen" id="tt-bot-sandbox" class="flex min-w-0 flex-col gap-3.5">
       <section class="flex flex-col overflow-hidden" :class="card">
@@ -1384,8 +1351,7 @@ onBeforeUnmount(() => {
         </p>
         <p class="text-micro text-steel">{{ latestLead.lead.san_pham }}</p>
         <div class="flex flex-wrap gap-2 pt-1">
-          <UiButton size="sm" variant="primary" @click="activeTab = 'hop-thu'; sandboxOpen = false">Xem Hộp thư khách</UiButton>
-          <UiButton size="sm" @click="navigate('tasks')">Mở {{ T('hopViec') }}</UiButton>
+          <UiButton size="sm" variant="primary" @click="navigate('tasks')">Mở {{ T('hopViec') }}</UiButton>
           <UiButton v-if="latestLead.lead.process_instance_id" size="sm" variant="link"
             @click="navigate('track', { id: latestLead.lead.process_instance_id })">
             Tiến độ
