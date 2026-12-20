@@ -149,7 +149,22 @@ const DATE_TIME: Intl.DateTimeFormatOptions = { timeZone: TIME_ZONE, day: '2-dig
 export const formatDateTime = (value: string | number | Date): string => new Intl.DateTimeFormat('en-GB', DATE_TIME).format(new Date(value)).replace(',', '')
 
 const MAX_VALUE = 500
+const LABEL_WIDTH = 170
 const DECISIONS: Record<string, string> = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
+
+export function layoutRow(
+  label: string,
+  value: unknown,
+  regular: FontLike,
+  bold: FontLike,
+  { labelWidth = LABEL_WIDTH, valueWidth = PAGE.width - 2 * MARGIN - LABEL_WIDTH, size = 11, maxValue = MAX_VALUE } = {},
+): { labelLines: string[]; valueLines: string[]; lineCount: number } {
+  const text = String(value ?? '')
+  const clipped = text.length > maxValue ? `${text.slice(0, maxValue)}…` : text
+  const labelLines = wrap(label, regular, size, labelWidth - 10)
+  const valueLines = wrap(clipped, bold, size, valueWidth)
+  return { labelLines, valueLines, lineCount: Math.max(labelLines.length, valueLines.length) }
+}
 
 async function drawQrFooter(pdf: PDFDocument, page: PDFPage, regular: PDFFont, bold: PDFFont, id: string, anchor: LedgerAnchor | null | undefined, terms: Partial<Terms>): Promise<void> {
   const text = footerText(id, anchor, undefined, terms)
@@ -186,7 +201,7 @@ export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader
   center(processName, 660, 12)
 
   let y = 620
-  const labelWidth = 170
+  const labelWidth = LABEL_WIDTH
   const valueWidth = PAGE.width - 2 * MARGIN - labelWidth
   // The QR footer needs the bottom of the last page; start a new page instead of writing into it.
   const room = (lines: number) => {
@@ -195,12 +210,11 @@ export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader
     y = PAGE.height - MARGIN
   }
   const row = (label: string, value: unknown) => {
-    const text = String(value ?? '')
-    const lines = wrap(text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE)}…` : text, bold, 11, valueWidth)
-    room(lines.length)
-    page.drawText(label, { x: MARGIN, y, size: 11, font: regular })
-    lines.forEach((l, i) => page.drawText(l, { x: MARGIN + labelWidth, y: y - i * 15, size: 11, font: bold }))
-    y -= 20 + (lines.length - 1) * 15
+    const { labelLines, valueLines, lineCount } = layoutRow(label, value, regular, bold, { labelWidth, valueWidth })
+    room(lineCount)
+    labelLines.forEach((l, i) => page.drawText(l, { x: MARGIN, y: y - i * 15, size: 11, font: regular }))
+    valueLines.forEach((l, i) => page.drawText(l, { x: MARGIN + labelWidth, y: y - i * 15, size: 11, font: bold }))
+    y -= 20 + (lineCount - 1) * 15
   }
   const heading = (text: string) => { room(2); y -= 6; page.drawText(text, { x: MARGIN, y, size: 12, font: bold }); y -= 22 }
 

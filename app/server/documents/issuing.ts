@@ -24,6 +24,25 @@ const budgetError = (terms: Partial<Terms>): string => `Định mức còn lại
   `${T(terms, 'hoSo')} tự động chuyển lên cấp duyệt cao hơn để phê duyệt vượt khung.`
 const enc = encodeURIComponent
 
+// Channel-intake routing metadata stays in Flowable variables, ViecTuVan.vue and api.hop_den,
+// but is never printed on the customer's official confirmation slip.
+const INTERNAL_CHANNEL_FIELDS = new Set(['senderId', 'lyDoCanNguoi', 'baiId'])
+
+const CHANNEL_SOURCE_LABELS: Record<string, string> = {
+  messenger: 'Facebook Messenger',
+  'facebook-messenger': 'Facebook Messenger',
+  'binh-luan': 'Bình luận Facebook',
+  'facebook-comment': 'Bình luận Facebook',
+  'sandbox-chat': 'Hội thoại trực tuyến',
+  sandbox: 'Hội thoại trực tuyến',
+  'cham-soc': 'Chăm sóc khách hàng',
+}
+
+export function formatChannelSource(value: unknown): unknown {
+  if (typeof value !== 'string') return value
+  return CHANNEL_SOURCE_LABELS[value.trim().toLowerCase()] ?? value
+}
+
 // Device values (photo, signature, location, scan) never go onto an issued document (device spec 5.1). A definition that
 // cannot be read throws: the issue then fails to people instead of printing what it could not check.
 const deviceIdsOf = async (svc: string, definitionId: string): Promise<Set<string>> =>
@@ -167,7 +186,12 @@ async function renderPaper(svc: string, job: { processDefinitionId: string }, va
     readConfig(gw, svc),
   ])
   const device = await deviceIdsOf(svc, job.processDefinitionId)
-  const fields = describe(form.formProperties.filter((p) => !device.has(p.id)), Object.entries(vars).map(([name, value]) => ({ name, value })))
+  const isChannelIntake = form.formProperties.some((p) => p.id === 'senderId')
+  const visibleProps = form.formProperties.filter(
+    (p) => !device.has(p.id) && !(isChannelIntake && INTERNAL_CHANNEL_FIELDS.has(p.id)),
+  )
+  const fields = describe(visibleProps, Object.entries(vars).map(([name, value]) => ({ name, value })))
+    .map((f) => (f.id === 'nguonKenh' ? { ...f, value: formatChannelSource(f.value) } : f))
   const sourceSha256 = vars.attachment ? sha256Hex(Buffer.from(await (await getFile(vars.attachment as string)).arrayBuffer())) : null
   let student: StudentRecord | null = null
   let docType = def.key

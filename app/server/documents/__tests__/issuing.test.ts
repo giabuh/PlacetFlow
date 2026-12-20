@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { ruleBlock, errorMessage, issueHandler, issue, reissue, reissueFields } from '../issuing.ts'
+import { ruleBlock, errorMessage, formatChannelSource, issueHandler, issue, reissue, reissueFields } from '../issuing.ts'
 import type { RenderDocumentCtx } from '../types.ts'
 import { EMPTY_ANCHOR } from '../anchors.ts'
 import { ORG_NAME, clearConfigCache } from '../../org/config.ts'
@@ -314,4 +314,102 @@ test('device fields never reach an issued paper and cannot be edited on a re-iss
   await assert.rejects(reissue({ id: 'd-old' }, { anh: '["x/y.jpg"]' }, { actor: 'a', note: 'n' }, { render: async () => new Uint8Array([1]) }),
     (e: unknown) => (e as { status?: number; message?: string }).status === 400 && /thiết bị/.test((e as { message: string }).message))
   assert.equal(seen.reissued, undefined)
+})
+
+test('customer-intake PDF omits internal channel routing fields and formats nguonKenh while keeping baiId on non-intake processes', async (t) => {
+  assert.equal(formatChannelSource('messenger'), 'Facebook Messenger')
+  assert.equal(formatChannelSource('facebook-messenger'), 'Facebook Messenger')
+  assert.equal(formatChannelSource('binh-luan'), 'Bình luận Facebook')
+  assert.equal(formatChannelSource('facebook-comment'), 'Bình luận Facebook')
+  assert.equal(formatChannelSource('sandbox-chat'), 'Hội thoại trực tuyến')
+  assert.equal(formatChannelSource('sandbox'), 'Hội thoại trực tuyến')
+  assert.equal(formatChannelSource('cham-soc'), 'Chăm sóc khách hàng')
+  assert.equal(formatChannelSource('Tư vấn trực tiếp tại quầy'), 'Tư vấn trực tiếp tại quầy')
+
+  let mode: 'intake' | 'post' = 'intake'
+  t.mock.method(globalThis, 'fetch', async (url: string | URL | Request, opts?: RequestInit) => {
+    const path = decodeURIComponent(new URL(url as string | URL).pathname)
+    if (path.endsWith('/token')) return Response.json({ access_token: 'w', expires_in: 0 })
+    if (path === '/workflow/repository/process-definitions/ghi-danh-hoc-vien:1:x') {
+      return Response.json({ key: 'ghi-danh-hoc-vien', name: 'Tiếp nhận ghi danh học viên' })
+    }
+    if (path === '/workflow/repository/process-definitions/duyet-truyen-thong:1:x') {
+      return Response.json({ key: 'duyet-truyen-thong', name: 'Duyệt bài truyền thông' })
+    }
+    if (path.endsWith('/resourcedata')) return new Response(BPMN())
+    if (path === '/workflow/form/form-data') {
+      if (mode === 'intake') {
+        return Response.json({
+          formProperties: [
+            { id: 'title', name: 'Tiêu đề ghi danh', type: 'string', writable: true },
+            { id: 'hoTenKhach', name: 'Họ tên học viên', type: 'string', writable: true },
+            { id: 'sanPham', name: 'Chương trình quan tâm', type: 'string', writable: true },
+            { id: 'nhuCau', name: 'Nhu cầu học tập', type: 'string', writable: true },
+            { id: 'nguonKenh', name: 'Nguồn kênh', type: 'string', writable: true },
+            { id: 'senderId', name: 'Mã khách trên kênh', type: 'string', writable: true },
+            { id: 'lyDoCanNguoi', name: 'Lý do cần tư vấn viên', type: 'string', writable: true },
+            { id: 'baiId', name: 'Mã bài truyền thông', type: 'string', writable: true },
+          ],
+        })
+      }
+      return Response.json({
+        formProperties: [
+          { id: 'title', name: 'Tiêu đề bài đăng', type: 'string', writable: true },
+          { id: 'baiId', name: 'Mã bài truyền thông', type: 'string', writable: true },
+        ],
+      })
+    }
+    if (path === '/data/rpc/document_expiry') return Response.json('2026-12-31T16:59:59Z')
+    if (path === '/data/document_events') return Response.json(HEAD)
+    if (path === '/data/cau_hinh') return Response.json([])
+    if (path === '/data/can_bo') return Response.json([])
+    if (path === '/data/ns_don_vi') return Response.json([])
+    if (path.startsWith('/storage/attachments/documents/')) return new Response(null, { status: 200 })
+    if (path === '/data/rpc/issue_document') return Response.json(JSON.parse(opts!.body as string).p.id)
+    assert.fail(`unexpected ${path}`)
+  })
+
+  // 1) Customer-intake process: hides senderId, lyDoCanNguoi, baiId; formats nguonKenh
+  let intakeRendered!: RenderDocumentCtx
+  await issue(
+    { id: 'j-intake', processInstanceId: 'pi-intake', processDefinitionId: 'ghi-danh-hoc-vien:1:x' },
+    {
+      initiator: 'tro-ly-tiep-nhan',
+      documentTemplate: 'phieu-xac-nhan-chung',
+      lastApprover: 'nv.linh',
+      title: 'Khách Nguyễn Minh (0901234567) - Lập Trình Web Fullstack AI',
+      hoTenKhach: 'Nguyễn Minh',
+      sanPham: 'Lập Trình Web Fullstack AI',
+      nhuCau: 'Tư vấn đăng ký Lập Trình Web Fullstack AI (Bình Thạnh TP.HCM)',
+      nguonKenh: 'sandbox-chat',
+      senderId: 'sandbox_101',
+      lyDoCanNguoi: 'Khách đề nghị giảm giá ngoài bảng giá chuẩn',
+      baiId: '11111111-1111-1111-1111-111111111111',
+    },
+    { render: async (_t, ctx) => { intakeRendered = ctx; return new Uint8Array([1]) } },
+  )
+
+  const intakeIds = intakeRendered.fields.map((f) => f.id)
+  assert.deepEqual(intakeIds, ['title', 'hoTenKhach', 'sanPham', 'nhuCau', 'nguonKenh'])
+  assert.equal(intakeRendered.fields.find((f) => f.id === 'nguonKenh')?.value, 'Hội thoại trực tuyến')
+  // Flowable vars still keep internal metadata untouched
+  assert.equal(intakeRendered.vars?.senderId, 'sandbox_101')
+  assert.equal(intakeRendered.vars?.lyDoCanNguoi, 'Khách đề nghị giảm giá ngoài bảng giá chuẩn')
+  assert.equal(intakeRendered.vars?.baiId, '11111111-1111-1111-1111-111111111111')
+
+  // 2) Non-intake process (duyet-truyen-thong, no senderId): keeps baiId on the approval certificate
+  mode = 'post'
+  let postRendered!: RenderDocumentCtx
+  await issue(
+    { id: 'j-post', processInstanceId: 'pi-post', processDefinitionId: 'duyet-truyen-thong:1:x' },
+    {
+      initiator: 'nv.mkt',
+      documentTemplate: 'phieu-phe-duyet',
+      lastApprover: 'tp.mkt',
+      title: 'Bài khai giảng khóa mới',
+      baiId: '22222222-2222-2222-2222-222222222222',
+    },
+    { render: async (_t, ctx) => { postRendered = ctx; return new Uint8Array([1]) } },
+  )
+  assert.deepEqual(postRendered.fields.map((f) => f.id), ['title', 'baiId'])
 })

@@ -6,7 +6,7 @@ import { inflateSync } from 'node:zlib'
 import { PDFDocument, PDFName } from 'pdf-lib'
 import type { PDFDict, PDFRawStream } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
-import { renderCertificate, renderDocument, renderRecord, fitOrgName, verifyUrl, footerText, sha256Hex, formatDate, formatDateTime } from '../documents.ts'
+import { renderCertificate, renderDocument, renderRecord, fitOrgName, layoutRow, verifyUrl, footerText, sha256Hex, formatDate, formatDateTime } from '../documents.ts'
 import type { FontLike, RecordInput, RenderDocumentCtx } from '../types.ts'
 import { extractInWorker } from '../../infra/pdftext.ts'
 
@@ -237,4 +237,42 @@ test('PDF labels follow the words, and the longest word still gives a paper', { 
   assert.equal(footerText('abc', null, 'http://h').code, 'Mã văn bản: abc')
   const bytes = await renderRecord({ ...record, title: 'PHIẾU', terms: { vanBan: 'ờ'.repeat(40) } })
   assert.equal(Buffer.from(bytes.slice(0, 4)).toString(), '%PDF')
+})
+
+test('layoutRow wraps long left-column labels inside labelWidth - 10 without overlapping the right column', () => {
+  // Approximate Noto Serif width at 11pt (~6pt per character)
+  const monoFont: FontLike = { widthOfTextAtSize: (text, size) => [...text].length * size * 0.55 }
+  const label = 'Tư vấn xếp lớp và xác nhận ghi danh:'
+  const shortVal = 'Duyệt · Võ Khánh Linh (nv.linh) · 20/12/2026 10:00'
+
+  const row = layoutRow(label, shortVal, monoFont, monoFont)
+  assert.ok(row.labelLines.length >= 2, `expected label to wrap across lines, got ${JSON.stringify(row.labelLines)}`)
+  assert.ok(
+    row.labelLines.every((l) => monoFont.widthOfTextAtSize(l, 11) <= 160),
+    `every wrapped label line must fit within labelWidth - 10 (160pt): ${JSON.stringify(row.labelLines)}`,
+  )
+  assert.equal(row.labelLines.join(' '), label)
+  assert.equal(row.lineCount, Math.max(row.labelLines.length, row.valueLines.length))
+
+  // When label wraps to more lines than a short single-line value, lineCount follows labelLines.length
+  const labelTaller = layoutRow(label, 'Duyệt', monoFont, monoFont)
+  assert.equal(labelTaller.valueLines.length, 1)
+  assert.equal(labelTaller.lineCount, labelTaller.labelLines.length)
+  assert.ok(labelTaller.lineCount >= 2)
+})
+
+test('renderRecord renders a long approval step name without throwing or losing text', { skip }, async () => {
+  const text = await paperText({
+    trail: [{
+      step: 'Tư vấn xếp lớp và xác nhận ghi danh',
+      by: 'nv.linh',
+      byName: 'Võ Khánh Linh',
+      group: 'tu-van-tuyen-sinh',
+      at: '2026-12-20T03:00:00Z',
+      decision: 'duyet',
+      comment: 'Học viên đồng ý lớp tối 2-4-6',
+    }],
+  })
+  assert.match(text, /Tư vấn xếp lớp và xác nhận ghi danh:/)
+  assert.match(text, /Duyệt · Võ Khánh Linh \(nv\.linh\)/)
 })

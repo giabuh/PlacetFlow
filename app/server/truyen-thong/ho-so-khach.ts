@@ -13,7 +13,7 @@ import type { GwCall, PackageXmlFile, SourceRegistry } from '../workflow/types.t
 import type { SourceGw } from '../sources/types.ts'
 import type { GwFn } from './nguon-tri-thuc.ts'
 import { kiemHopDong } from './hop-dong-quy-trinh.ts'
-import { laSenderThat, type LyDoHoSo } from './kenh-khach.ts'
+import { canGapNguoi, laSenderThat, type LyDoHoSo } from './kenh-khach.ts'
 import type { CheDoKenh, KhachTuKenhRow, TruyenThongCauHinh } from './types.ts'
 
 export const TRO_LY = 'tro-ly-tiep-nhan'
@@ -24,6 +24,33 @@ export const CACHE_GIU_TTL_MS = 30_000
 const MAX_CACHE_GIU = 2_000
 const enc = encodeURIComponent
 const DEFAULT_TEMPLATE_DIR = fileURLToPath(new URL('../../processes/kenh-khach', import.meta.url))
+
+const INTERNAL_NHU_CAU_PATTERNS: readonly RegExp[] = [
+  /^Nhân viên chủ động nhận khách$/i,
+  /^Nhân viên tạm dừng trả lời tự động$/i,
+  /^Quản lý giao khách cho\b/i,
+  /^Đến hạn gọi điện chăm sóc/i,
+  /^Khách (xin gặp|đề nghị giảm giá|muốn được gọi|phàn nàn|để lại số)/i,
+  /^Trả lời tự động bị Quy chế giữ lại/i,
+]
+
+function laNhuCauKhongThuc(raw: string): boolean {
+  const trimmed = raw.trim()
+  if (!trimmed) return true
+  if (canGapNguoi(trimmed)) return true
+  return INTERNAL_NHU_CAU_PATTERNS.some((re) => re.test(trimmed))
+}
+
+export function chuanHoaNhuCau(raw: string, sanPham: string, chiNhanh: string): string {
+  const trimmed = raw.trim()
+  if (!laNhuCauKhongThuc(trimmed)) return trimmed
+  const sp = sanPham.trim()
+  const cn = chiNhanh.trim()
+  if (sp && sp !== 'Chưa rõ') {
+    return `Tư vấn đăng ký ${sp}${cn && cn !== 'Chưa rõ' ? ` (${cn})` : ''}`
+  }
+  return 'Tư vấn chương trình phù hợp'
+}
 
 export type Log = Pick<FastifyBaseLogger, 'warn' | 'error' | 'info'>
 
@@ -326,7 +353,12 @@ export async function damBaoHoSo(
     const sanPham = input.sanPham.trim() || latestRow?.san_pham?.trim() || 'Chưa rõ'
     const chiNhanh = input.chiNhanh.trim() || latestRow?.chi_nhanh?.trim() || 'Chưa rõ'
     const sdt = input.sdt.trim() || latestRow?.sdt?.trim() || ''
-    const nhuCau = input.nhuCau.trim() || latestRow?.nhu_cau?.trim() || ''
+    const inputNhuCau = input.nhuCau.trim()
+    const storedNhuCau = latestRow?.nhu_cau?.trim() || ''
+    const nhuCauRaw = !laNhuCauKhongThuc(inputNhuCau)
+      ? inputNhuCau
+      : (!laNhuCauKhongThuc(storedNhuCau) ? storedNhuCau : inputNhuCau || storedNhuCau)
+    const nhuCau = chuanHoaNhuCau(nhuCauRaw, sanPham, chiNhanh)
     const nguonKenh = input.nguonKenh.trim() || 'messenger'
     const baiIdClean = input.baiId?.trim() || latestRow?.bai_id?.trim() || null
     const title = `Khách ${hoTenKhach}${sdt ? ` (${sdt})` : ''} - ${sanPham}`.slice(0, 120)

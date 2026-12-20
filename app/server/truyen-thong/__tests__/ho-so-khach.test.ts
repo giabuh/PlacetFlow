@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import {
   boNhan,
   CACHE_GIU_TTL_MS,
+  chuanHoaNhuCau,
   damBaoHoSo,
   damBaoTroLy,
   dienMauChung,
@@ -1271,4 +1272,132 @@ test('damBaoHoSo: hai yêu cầu đồng thời cùng senderId chỉ startReques
   assert.equal(r2.moi, false)
   assert.equal(r1.hoSo.processInstanceId, 'pi-once')
   assert.equal(r2.hoSo.processInstanceId, 'pi-once')
+})
+
+test('chuanHoaNhuCau: thay tin nhắn đòi giảm giá / gặp người / ghi chú nội bộ bằng tóm tắt nhu cầu gọn và giữ nguyên nhu cầu thật', () => {
+  assert.equal(
+    chuanHoaNhuCau('giảm cho em 30% nhé', 'Lập Trình Web Fullstack AI', 'Bình Thạnh TP.HCM'),
+    'Tư vấn đăng ký Lập Trình Web Fullstack AI (Bình Thạnh TP.HCM)',
+  )
+  assert.equal(
+    chuanHoaNhuCau('cho em gặp tư vấn viên', 'IELTS 6.5', 'Chưa rõ'),
+    'Tư vấn đăng ký IELTS 6.5',
+  )
+  assert.equal(
+    chuanHoaNhuCau('  ', 'Chưa rõ', 'Chưa rõ'),
+    'Tư vấn chương trình phù hợp',
+  )
+  assert.equal(
+    chuanHoaNhuCau('Nhân viên chủ động nhận khách', 'Lập Trình Web Fullstack AI', 'Quận 1'),
+    'Tư vấn đăng ký Lập Trình Web Fullstack AI (Quận 1)',
+  )
+  assert.equal(
+    chuanHoaNhuCau('Quản lý giao khách cho nv.linh', 'IELTS 6.5', ''),
+    'Tư vấn đăng ký IELTS 6.5',
+  )
+  assert.equal(
+    chuanHoaNhuCau('Đến hạn gọi điện chăm sóc khách hàng', 'Chưa rõ', 'Quận 1'),
+    'Tư vấn chương trình phù hợp',
+  )
+  assert.equal(
+    chuanHoaNhuCau('Khách đề nghị giảm giá ngoài bảng giá chuẩn', 'IELTS 6.5', 'Quận 1'),
+    'Tư vấn đăng ký IELTS 6.5 (Quận 1)',
+  )
+  assert.equal(
+    chuanHoaNhuCau('Khách xin gặp người tư vấn', 'Chưa rõ', 'Chưa rõ'),
+    'Tư vấn chương trình phù hợp',
+  )
+  assert.equal(
+    chuanHoaNhuCau('Muốn học tối 2-4-6 để thi IELTS 6.5', 'IELTS 6.5', 'Quận 1'),
+    'Muốn học tối 2-4-6 để thi IELTS 6.5',
+  )
+})
+
+test('damBaoHoSo: chuẩn hóa nhuCau khi tin kích hoạt là đòi giảm giá và ưu tiên giữ nhu_cau thật đã lưu trước đó', async () => {
+  xoaToanBoCacheGiu()
+  const startedValues: Array<Record<string, unknown>> = []
+
+  // Case A: Prospect row already holds genuine customer need; incoming trigger is a discount request
+  const prospectWithRealNeed = {
+    id: 'k-real-need',
+    sender_id: 's-keep-need',
+    ho_ten: 'Trần Minh',
+    sdt: '0901112222',
+    san_pham: 'IELTS 6.5',
+    chi_nhanh: 'Quận 1',
+    nhu_cau: 'Muốn học tối 2-4-6 để thi IELTS 6.5',
+    process_instance_id: null as string | null,
+    ghi_chu_nho: '',
+  }
+  const gwA = fakeGw({
+    '/data/khach_tu_kenh': (path, opts) => {
+      if (opts?.method === 'PATCH') {
+        Object.assign(prospectWithRealNeed, opts.body as Record<string, unknown>)
+        return [prospectWithRealNeed]
+      }
+      if (path.includes('process_instance_id=not.is.null')) return []
+      return [prospectWithRealNeed]
+    },
+    '/workflow/repository/process-definitions?key=ghi-danh-hoc-vien&latest=true': {
+      data: [{ id: 'ghi-danh-hoc-vien:3:def-3', key: 'ghi-danh-hoc-vien' }],
+    },
+    '/workflow/query/tasks': { data: [{ id: 't-a', assignee: null }] },
+    '/workflow/runtime/tasks/t-a/identitylinks': [{ type: 'candidate', group: 'tu-van-quan-1' }],
+  })
+  await damBaoHoSo(
+    makeDeps({
+      gw: gwA,
+      startRequest: async (_s, _u, _d, values) => {
+        startedValues.push(values as Record<string, unknown>)
+        return { process_instance_id: 'pi-a' }
+      },
+    }),
+    {
+      senderId: 's-keep-need',
+      hoTen: 'Trần Minh',
+      sdt: '0901112222',
+      sanPham: 'IELTS 6.5',
+      chiNhanh: 'Quận 1',
+      nhuCau: 'giảm cho em 30% nhé',
+      nguonKenh: 'sandbox-chat',
+      baiId: null,
+      lyDo: { lyDo: 'can-nguoi', moTa: 'Khách đề nghị giảm giá ngoài bảng giá chuẩn' },
+    },
+  )
+  assert.equal(startedValues[0]?.nhuCau, 'Muốn học tối 2-4-6 để thi IELTS 6.5')
+  assert.equal(prospectWithRealNeed.nhu_cau, 'Muốn học tối 2-4-6 để thi IELTS 6.5')
+
+  // Case B: No genuine stored need; incoming trigger is a discount request -> clean summary
+  const gwB = fakeGw({
+    '/data/khach_tu_kenh': (_path, opts) => {
+      if (opts?.method === 'POST') return [{ id: 'k-b', process_instance_id: 'pi-b' }]
+      return []
+    },
+    '/workflow/repository/process-definitions?key=ghi-danh-hoc-vien&latest=true': {
+      data: [{ id: 'ghi-danh-hoc-vien:3:def-3', key: 'ghi-danh-hoc-vien' }],
+    },
+    '/workflow/query/tasks': { data: [{ id: 't-b', assignee: null }] },
+    '/workflow/runtime/tasks/t-b/identitylinks': [{ type: 'candidate', group: 'tu-van-tuyen-sinh' }],
+  })
+  await damBaoHoSo(
+    makeDeps({
+      gw: gwB,
+      startRequest: async (_s, _u, _d, values) => {
+        startedValues.push(values as Record<string, unknown>)
+        return { process_instance_id: 'pi-b' }
+      },
+    }),
+    {
+      senderId: 's-no-need',
+      hoTen: 'Lê Khoa',
+      sdt: '0909888777',
+      sanPham: 'Lập Trình Web Fullstack AI',
+      chiNhanh: 'Bình Thạnh TP.HCM',
+      nhuCau: 'giảm cho em 30% nhé',
+      nguonKenh: 'sandbox-chat',
+      baiId: null,
+      lyDo: { lyDo: 'can-nguoi', moTa: 'Khách đề nghị giảm giá ngoài bảng giá chuẩn' },
+    },
+  )
+  assert.equal(startedValues[1]?.nhuCau, 'Tư vấn đăng ký Lập Trình Web Fullstack AI (Bình Thạnh TP.HCM)')
 })
