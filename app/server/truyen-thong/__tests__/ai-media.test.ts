@@ -2,6 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  buildBanner1PosterSvg,
+  chonAnhNenPoster,
   chuanHoaZoomCues,
   phanTichVideoVaSinhCaption,
   renderSvgFallbackPng,
@@ -25,7 +27,112 @@ const SP: SanPhamTriThuc[] = [{
   raw: {},
 }]
 
-test('renderSvgFallbackPng produces valid PNG with Vietnamese diacritics in < 1500ms', async () => {
+test('chonAnhNenPoster selects real editorial photo by course/product theme without false "ai" substring matches', () => {
+  assert.equal(
+    chonAnhNenPoster({ tieuDe: 'IELTS Thực Chiến 6.5+', phuDe: 'Khai giảng 05/01 · Quận 1' }),
+    'bg-ielts-class.jpg',
+  )
+  assert.equal(
+    chonAnhNenPoster({ tieuDe: 'Tiếng Anh Giao Tiếp Công Sở', phuDe: 'Khóa học tối 2-4-6' }),
+    'bg-ielts-class.jpg',
+  )
+  assert.equal(
+    chonAnhNenPoster({ tieuDe: 'Lập Trình Web Fullstack AI', phuDe: 'Khóa học thực chiến dự án' }),
+    'bg-coding-class.jpg',
+  )
+  assert.equal(
+    chonAnhNenPoster({ tieuDe: 'Phân Tích Dữ Liệu Doanh Nghiệp', phuDe: 'Python & SQL thực chiến' }),
+    'bg-coding-class.jpg',
+  )
+  assert.equal(
+    chonAnhNenPoster({ tieuDe: 'Gói Quản lý Kho Pro', phuDe: 'Triển khai toàn quốc · Ưu đãi 15%' }),
+    'bg-commerce-team.jpg',
+  )
+  assert.equal(
+    chonAnhNenPoster({ tieuDe: 'Ưu đãi tháng 12', phuDe: 'Thông tin chung', creative: { motif: 'tech' } }),
+    'bg-coding-class.jpg',
+  )
+  assert.equal(
+    chonAnhNenPoster({ tieuDe: 'Ưu đãi tháng 12', phuDe: 'Thông tin chung', creative: { motif: 'language' } }),
+    'bg-ielts-class.jpg',
+  )
+})
+
+test('buildBanner1PosterSvg deduplicates kicker matching orgName, avoids overlap, and emits minimal Banner 1 layout', () => {
+  const svgDup = buildBanner1PosterSvg(
+    {
+      tieuDe: 'IELTS Thực Chiến 6.5+',
+      phuDe: 'Lộ trình 12 tuần · Tối 2–4–6 · Quận 1, TP.HCM',
+      giaHienThi: '7.500.000đ',
+      uuDai: 'Giảm 10% trước 7 ngày',
+      orgName: 'EduFlow Academy',
+      creative: {
+        kicker: 'EDUFLOW ACADEMY',
+        highlights: ['Không nên vẽ bullet này'],
+        motif: 'education',
+      },
+    },
+    'Segoe UI',
+    'data:image/jpeg;base64,AAAA',
+  )
+  // Top-left wordmark appears (drop shadow + foreground = 2 <text> nodes), but NO top-right white pill
+  assert.doesNotMatch(svgDup, /fill-opacity="0\.95"/)
+  assert.doesNotMatch(svgDup, /Không nên vẽ bullet này/)
+  assert.doesNotMatch(svgDup, /<polygon/)
+  assert.match(svgDup, /<image href="data:image\/jpeg;base64,AAAA"/)
+  assert.match(svgDup, /7\.500\.000đ/)
+  assert.match(svgDup, /Giảm 10% trước 7 ngày/)
+
+  // When kicker equals orgName but chiNhanh is present, pill uses chiNhanh instead of duplicating orgName
+  const svgBranchFallback = buildBanner1PosterSvg(
+    {
+      tieuDe: 'Lập Trình Web Fullstack AI Chuyên Sâu',
+      phuDe: 'Thực chiến Node.js, Vue & AI',
+      giaHienThi: '12.500.000đ / khóa',
+      uuDai: 'Giảm 15% cho nhóm đăng ký từ 2 học viên',
+      orgName: 'EduFlow Academy',
+      chiNhanh: 'Bình Thạnh, TP.HCM',
+      creative: { kicker: '  eduflow academy ' },
+    },
+    'Segoe UI',
+    null,
+  )
+  assert.match(svgBranchFallback, /fill-opacity="0\.95"/)
+  assert.match(svgBranchFallback, /Bình Thạnh, TP\.HCM/)
+  assert.match(svgBranchFallback, /url\(#fallbackSlate\)/)
+
+  // Long price + long promo wraps promo cleanly onto 2 right-aligned lines (y=968 and y=1002) without colliding
+  const svgTwoLinePromo = buildBanner1PosterSvg(
+    {
+      tieuDe: 'Gói Enterprise',
+      phuDe: 'Giải pháp toàn diện',
+      giaHienThi: '125.000.000đ / năm',
+      uuDai: 'Giảm 20% khi đăng ký trọn năm học',
+      orgName: 'PlacetFlow',
+    },
+    'Segoe UI',
+    'data:image/jpeg;base64,AAAA',
+  )
+  assert.match(svgTwoLinePromo, /y="968" text-anchor="end"/)
+  assert.match(svgTwoLinePromo, /y="1002" text-anchor="end"/)
+
+  // Missing price falls back to Hotline in the bottom-left bar
+  const svgNoPrice = buildBanner1PosterSvg(
+    {
+      tieuDe: 'Tư vấn doanh nghiệp',
+      phuDe: 'Lộ trình chuyển đổi số',
+      giaHienThi: '',
+      uuDai: 'Tặng buổi khảo sát miễn phí',
+      orgName: 'PlacetFlow',
+      hotline: '1800 8866',
+    },
+    'Segoe UI',
+    'data:image/jpeg;base64,AAAA',
+  )
+  assert.match(svgNoPrice, /Hotline 1800 8866/)
+})
+
+test('renderSvgFallbackPng produces valid high-res PNG with embedded real JPEG photo and Vietnamese diacritics', async () => {
   const start = Date.now()
   const buf = await renderSvgFallbackPng({
     tieuDe: 'Gói Quản lý Kho Pro',
@@ -33,12 +140,35 @@ test('renderSvgFallbackPng produces valid PNG with Vietnamese diacritics in < 15
     giaHienThi: '4.500.000đ',
     uuDai: 'Giảm 15% trong tháng 12',
     orgName: 'PlacetFlow Enterprise',
+    chiNhanh: 'TP.HCM',
   })
   const elapsed = Date.now() - start
   assert.ok(Buffer.isBuffer(buf))
-  assert.ok(buf.length > 500, `PNG unexpectedly small: ${buf.length}`)
+  assert.ok(buf.length > 20_000, `PNG unexpectedly small (photo may not have rendered): ${buf.length}`)
   assert.deepEqual(buf.subarray(0, 8), PNG_MAGIC)
-  assert.ok(elapsed < 1500, `Expected < 1500ms, got ${elapsed}ms`)
+  assert.ok(elapsed < 4000, `Expected < 4000ms, got ${elapsed}ms`)
+})
+
+test('renderSvgFallbackPng wraps caller-supplied custom photoBuffer when provided', async () => {
+  // First generate a real valid PNG buffer to feed as a custom photoBuffer
+  const customPhoto = await renderSvgFallbackPng({
+    tieuDe: 'Base',
+    phuDe: 'Base',
+    giaHienThi: '1.000.000đ',
+    uuDai: '',
+    orgName: 'Base',
+  })
+  const wrapped = await renderSvgFallbackPng({
+    tieuDe: 'IELTS Thực Chiến 6.5+',
+    phuDe: 'Ảnh thật từ trung tâm',
+    giaHienThi: '7.500.000đ',
+    uuDai: 'Giảm 10% trước 7 ngày',
+    orgName: 'EduFlow Academy',
+    photoBuffer: customPhoto,
+    photoMime: 'image/png',
+  })
+  assert.deepEqual(wrapped.subarray(0, 8), PNG_MAGIC)
+  assert.ok(wrapped.length > 20_000)
 })
 
 test('vePosterHoacFallback falls back cleanly to svg PNG with 64-hex sha256 when Image AI returns HTTP 500', async () => {
@@ -206,7 +336,7 @@ test('vePosterHoacFallback reads inlineData PNG from gemini-2.5-flash-image gene
   assert.deepEqual(res.buffer, fakePng)
 })
 
-test('vePosterHoacFallback uses Gemini Art Director bespoke SVG->PNG when Image AI returns 429 Free Tier', async () => {
+test('vePosterHoacFallback uses Gemini Art Director copy on Banner 1 SVG->PNG and honestly reports nguon="svg" when Image AI returns 429', async () => {
   const mixedFetch = (async (url: string | URL) => {
     const u = String(url)
     if (u.includes('image') || u.includes('imagen')) {
@@ -217,14 +347,9 @@ test('vePosterHoacFallback uses Gemini Art Director bespoke SVG->PNG when Image 
         content: {
           parts: [{
             text: JSON.stringify({
-              bgStart: '#0B132B',
-              bgMid: '#1C2541',
-              bgEnd: '#3A506B',
-              accent: '#F59E0B',
-              kicker: 'KHAI GIẢNG THÁNG MỚI',
+              kicker: 'Khai giảng tháng mới',
               headline: 'Lập Trình Web Fullstack AI',
               subline: 'Thực chiến dự án thật cùng mentor doanh nghiệp',
-              highlights: ['Xây dựng sản phẩm hoàn chỉnh từ A-Z', 'Tích hợp AI Agent thực tế', 'Hỗ trợ review CV & phỏng vấn'],
               cta: 'Nhắn tin Messenger nhận lịch khai giảng',
               motif: 'tech',
             }),
@@ -246,9 +371,9 @@ test('vePosterHoacFallback uses Gemini Art Director bespoke SVG->PNG when Image 
     { env: { GEMINI_API_KEY: 'free-tier-key' }, fetch: mixedFetch },
   )
 
-  assert.equal(res.nguon, 'ai')
+  assert.equal(res.nguon, 'svg')
   assert.deepEqual(res.buffer.subarray(0, 8), PNG_MAGIC)
-  assert.ok(res.buffer.length > 5000)
+  assert.ok(res.buffer.length > 20_000)
 })
 
 test('chuanHoaZoomCues clamps coordinates/zoom and sorts timestamps ascending', () => {

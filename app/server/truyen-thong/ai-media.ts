@@ -269,7 +269,7 @@ function loadFallbackFonts(env: NodeJS.ProcessEnv = process.env): { buffers: Uin
       family: 'Noto Serif',
     },
     {
-      paths: ['C:\\Windows\\Fonts\\segoeui.ttf', 'C:\\Windows\\Fonts\\segoeuib.ttf'],
+      paths: ['C:\\Windows\\Fonts\\segoeui.ttf', 'C:\\Windows\\Fonts\\seguisb.ttf', 'C:\\Windows\\Fonts\\segoeuib.ttf'],
       family: 'Segoe UI',
     },
     {
@@ -300,21 +300,56 @@ const escapeXml = (s: string): string =>
 
 function wrapText(text: string, maxChars: number, maxLines: number): string[] {
   const words = text.trim().split(/\s+/).filter(Boolean)
-  if (!words.length) return []
+  if (!words.length || maxLines <= 0) return []
   const lines: string[] = []
   let current = ''
   for (const w of words) {
     const next = current ? `${current} ${w}` : w
     if (next.length <= maxChars) {
       current = next
+    } else if (!current) {
+      lines.push(`${w.slice(0, Math.max(1, maxChars - 1))}…`)
+      if (lines.length === maxLines) return lines
     } else {
-      if (current) lines.push(current)
-      current = w
-      if (lines.length === maxLines - 1) break
+      lines.push(current)
+      if (lines.length === maxLines) {
+        const last = lines[maxLines - 1]
+        lines[maxLines - 1] = last.length >= maxChars
+          ? `${last.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`
+          : `${last}…`
+        return lines
+      }
+      current = w.length <= maxChars ? w : `${w.slice(0, Math.max(1, maxChars - 1))}…`
     }
   }
   if (current && lines.length < maxLines) lines.push(current)
   return lines.slice(0, maxLines)
+}
+
+function clipText(text: string, maxChars: number): string {
+  const clean = text.trim().replace(/\s+/g, ' ')
+  if (clean.length <= maxChars) return clean
+  const slice = clean.slice(0, Math.max(1, maxChars - 1))
+  const lastSpace = slice.lastIndexOf(' ')
+  const cut = lastSpace >= Math.floor(maxChars * 0.6) ? slice.slice(0, lastSpace) : slice
+  return `${cut.trimEnd()}…`
+}
+
+function normalizeCmp(s: string): string {
+  return s.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi-VN')
+}
+
+function estimateTextWidth(text: string, fontSize: number, weight = 400): number {
+  let units = 0
+  for (const ch of text) {
+    if ('ilI|.,:\'· '.includes(ch)) units += 0.34
+    else if ('MW@#%Đ'.includes(ch)) units += 0.84
+    else if (ch >= '0' && ch <= '9') units += 0.6
+    else if (ch === ch.toUpperCase() && ch !== ch.toLowerCase()) units += 0.68
+    else units += 0.56
+  }
+  const boldFactor = weight >= 800 ? 1.12 : weight >= 700 ? 1.08 : 1
+  return Math.ceil(units * fontSize * boldFactor)
 }
 
 export type PosterCreativeSpec = {
@@ -339,82 +374,247 @@ export type SvgPosterInput = {
   chiNhanh?: string
   hotline?: string
   creative?: PosterCreativeSpec
+  photoBuffer?: Buffer
+  photoMime?: string
 }
 
-function safeHex(val: string | undefined, fallback: string, requireDark = false): string {
-  const s = String(val ?? '').trim()
-  if (!/^#[0-9a-fA-F]{6}$/.test(s)) return fallback
-  if (requireDark) {
-    const r = parseInt(s.slice(1, 3), 16)
-    const g = parseInt(s.slice(3, 5), 16)
-    const b = parseInt(s.slice(5, 7), 16)
-    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255
-    if (lum > 0.48) return fallback
-  }
-  return s.toUpperCase()
+export type PosterStockAsset = 'bg-ielts-class.jpg' | 'bg-coding-class.jpg' | 'bg-commerce-team.jpg'
+
+const TECH_THEME_RE =
+  /(?<![\p{L}\p{N}])(?:tech|code|coding|web|ai|fullstack|full-stack|backend|frontend|devops|data|python|sql|javascript|typescript|react|node\.?js|analytics|software|developer|bootcamp)(?![\p{L}\p{N}])|lập\s*trình|phân\s*tích\s*dữ\s*liệu|công\s*nghệ|phần\s*mềm|trí\s*tuệ\s*nhân\s*tạo|khoa\s*học\s*dữ\s*liệu/iu
+
+const EDU_THEME_RE =
+  /(?<![\p{L}\p{N}])(?:ielts|toeic|toefl|english|education|language|academy)(?![\p{L}\p{N}])|tiếng\s*anh|anh\s*ngữ|giao\s*tiếp|khóa\s*học|học\s*viên|tuyển\s*sinh|đào\s*tạo|lớp\s*học|học\s*phí/iu
+
+const COMMERCE_THEME_RE =
+  /(?<![\p{L}\p{N}])(?:commerce|retail|warehouse|business|pos|crm|erp)(?![\p{L}\p{N}])|quản\s*lý\s*kho|bán\s*hàng|bán\s*lẻ|doanh\s*nghiệp|thương\s*mại|cửa\s*hàng|gói\s*kho/iu
+
+export function chonAnhNenPoster(
+  input: Pick<SvgPosterInput, 'tieuDe' | 'phuDe' | 'creative'>,
+): PosterStockAsset {
+  const text = `${input.tieuDe ?? ''} ${input.phuDe ?? ''}`.trim()
+  if (TECH_THEME_RE.test(text)) return 'bg-coding-class.jpg'
+  if (EDU_THEME_RE.test(text)) return 'bg-ielts-class.jpg'
+  if (COMMERCE_THEME_RE.test(text)) return 'bg-commerce-team.jpg'
+
+  const motif = input.creative?.motif
+  if (motif === 'tech' || motif === 'analytics') return 'bg-coding-class.jpg'
+  if (motif === 'education' || motif === 'language') return 'bg-ielts-class.jpg'
+  return 'bg-commerce-team.jpg'
 }
 
-function motifArtwork(motif: PosterCreativeSpec['motif'], accent: string): string {
-  switch (motif) {
-    case 'tech':
-      return `
-  <g transform="translate(650 180)" opacity="0.92">
-    <rect x="0" y="0" width="336" height="248" rx="22" fill="#0B1220" fill-opacity="0.72" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="2"/>
-    <circle cx="28" cy="26" r="6" fill="#F87171"/>
-    <circle cx="48" cy="26" r="6" fill="#FBBF24"/>
-    <circle cx="68" cy="26" r="6" fill="#34D399"/>
-    <rect x="24" y="58" width="160" height="12" rx="6" fill="${accent}" fill-opacity="0.9"/>
-    <rect x="24" y="86" width="252" height="10" rx="5" fill="#93C5FD" fill-opacity="0.72"/>
-    <rect x="44" y="112" width="210" height="10" rx="5" fill="#E2E8F0" fill-opacity="0.55"/>
-    <rect x="44" y="138" width="176" height="10" rx="5" fill="#60A5FA" fill-opacity="0.65"/>
-    <rect x="24" y="170" width="286" height="52" rx="12" fill="#FFFFFF" fill-opacity="0.1"/>
-    <rect x="42" y="190" width="142" height="12" rx="6" fill="#34D399" fill-opacity="0.88"/>
-    <circle cx="282" cy="196" r="14" fill="${accent}" fill-opacity="0.9"/>
-  </g>`
-    case 'analytics':
-      return `
-  <g transform="translate(664 176)" opacity="0.94">
-    <rect x="0" y="0" width="322" height="252" rx="22" fill="#0B1220" fill-opacity="0.62" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2"/>
-    <rect x="34" y="148" width="36" height="72" rx="8" fill="#60A5FA" fill-opacity="0.8"/>
-    <rect x="88" y="112" width="36" height="108" rx="8" fill="#38BDF8" fill-opacity="0.85"/>
-    <rect x="142" y="84" width="36" height="136" rx="8" fill="#818CF8" fill-opacity="0.9"/>
-    <rect x="196" y="54" width="36" height="166" rx="8" fill="${accent}"/>
-    <rect x="250" y="34" width="36" height="186" rx="8" fill="#34D399"/>
-    <polyline points="52,132 106,96 160,70 214,42 268,24" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="268" cy="24" r="7" fill="${accent}" stroke="#FFFFFF" stroke-width="3"/>
-  </g>`
-    case 'commerce':
-      return `
-  <g transform="translate(668 176)" opacity="0.94">
-    <rect x="0" y="0" width="318" height="252" rx="22" fill="#FFFFFF" fill-opacity="0.1" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="2"/>
-    <polygon points="159,36 254,84 159,132 64,84" fill="${accent}" fill-opacity="0.92"/>
-    <polygon points="64,84 159,132 159,218 64,170" fill="#60A5FA" fill-opacity="0.82"/>
-    <polygon points="254,84 159,132 159,218 254,170" fill="#1D4ED8" fill-opacity="0.9"/>
-    <line x1="159" y1="36" x2="159" y2="218" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2"/>
-  </g>`
-    case 'language':
-      return `
-  <g transform="translate(672 178)" opacity="0.94">
-    <circle cx="156" cy="126" r="108" fill="#FFFFFF" fill-opacity="0.1" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="2.5"/>
-    <ellipse cx="156" cy="126" rx="54" ry="108" fill="none" stroke="#93C5FD" stroke-opacity="0.65" stroke-width="2"/>
-    <line x1="48" y1="126" x2="264" y2="126" stroke="#93C5FD" stroke-opacity="0.65" stroke-width="2"/>
-    <line x1="66" y1="78" x2="246" y2="78" stroke="#93C5FD" stroke-opacity="0.45" stroke-width="1.8"/>
-    <line x1="66" y1="174" x2="246" y2="174" stroke="#93C5FD" stroke-opacity="0.45" stroke-width="1.8"/>
-    <rect x="164" y="16" width="144" height="62" rx="16" fill="${accent}"/>
-    <rect x="184" y="36" width="104" height="10" rx="5" fill="#0F172A" fill-opacity="0.85"/>
-    <rect x="184" y="54" width="70" height="8" rx="4" fill="#0F172A" fill-opacity="0.55"/>
-  </g>`
-    case 'education':
-    default:
-      return `
-  <g transform="translate(668 176)" opacity="0.94">
-    <rect x="0" y="0" width="318" height="252" rx="22" fill="#FFFFFF" fill-opacity="0.1" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="2"/>
-    <polygon points="159,46 266,94 159,142 52,94" fill="${accent}"/>
-    <path d="M92,114 L92,174 C124,198 194,198 226,174 L226,114 L159,146 Z" fill="#FFFFFF" fill-opacity="0.88"/>
-    <line x1="252" y1="100" x2="252" y2="168" stroke="#FDE68A" stroke-width="5" stroke-linecap="round"/>
-    <circle cx="252" cy="176" r="10" fill="${accent}"/>
-  </g>`
+const PNG_MAGIC_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+const ALLOWED_PHOTO_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+const cachedPhotoDataUri = new Map<PosterStockAsset, string | null>()
+
+function loadStockPhotoDataUri(fileName: PosterStockAsset): string | null {
+  if (cachedPhotoDataUri.has(fileName)) return cachedPhotoDataUri.get(fileName) ?? null
+  try {
+    const fileUrl = new URL(`./assets/${fileName}`, import.meta.url)
+    const buf = readFileSync(fileUrl)
+    if (!buf.length) {
+      cachedPhotoDataUri.set(fileName, null)
+      return null
+    }
+    const uri = `data:image/jpeg;base64,${buf.toString('base64')}`
+    cachedPhotoDataUri.set(fileName, uri)
+    return uri
+  } catch {
+    cachedPhotoDataUri.set(fileName, null)
+    return null
   }
+}
+
+function resolvePhotoDataUri(input: SvgPosterInput): string | null {
+  if (input.photoBuffer?.length) {
+    const rawMime = (input.photoMime ?? '').trim().toLowerCase().replace(/^image\/jpg$/, 'image/jpeg')
+    const detected = input.photoBuffer.length >= 8 && input.photoBuffer.subarray(0, 8).equals(PNG_MAGIC_BYTES)
+      ? 'image/png'
+      : 'image/jpeg'
+    const mime = ALLOWED_PHOTO_MIMES.has(rawMime) ? rawMime : detected
+    return `data:${mime};base64,${input.photoBuffer.toString('base64')}`
+  }
+  return loadStockPhotoDataUri(chonAnhNenPoster(input))
+}
+
+export function buildBanner1PosterSvg(
+  input: SvgPosterInput,
+  family: string,
+  photoDataUri: string | null,
+): string {
+  const fontAttr = escapeXml(family)
+  const c = input.creative
+
+  // 1. Top-left brand wordmark
+  const orgRaw = (input.orgName || 'PLACETFLOW').trim() || 'PLACETFLOW'
+  const orgCmp = normalizeCmp(orgRaw)
+  const orgDisplay = clipText(orgRaw, 26).toUpperCase()
+  const orgXml = escapeXml(orgDisplay)
+
+  // 2. Top-right light pill — ONLY shown when a short kicker/branch exists and is NOT equal to orgName
+  const pillCandidate = [c?.kicker, input.chiNhanh]
+    .map((v) => String(v ?? '').trim())
+    .find((v) => v.length > 0 && normalizeCmp(v) !== orgCmp)
+  const pillText = pillCandidate ? clipText(pillCandidate, 26) : ''
+  const pillWidth = pillText ? Math.min(440, Math.max(148, estimateTextWidth(pillText, 24, 700) + 64)) : 0
+  const pillX = pillText ? 1016 - pillWidth : 1016
+  const brandClipWidth = pillText ? Math.max(240, pillX - 64 - 24) : 952
+
+  const pillSvg = pillText
+    ? `<g clip-path="url(#pillClip)">
+    <rect x="${pillX}" y="50" width="${pillWidth}" height="52" rx="26" fill="#0F172A" fill-opacity="0.22"/>
+    <rect x="${pillX}" y="48" width="${pillWidth}" height="52" rx="26" fill="#FFFFFF" fill-opacity="0.95"/>
+    <text x="${Math.round(pillX + pillWidth / 2)}" y="82" text-anchor="middle" fill="#0F172A" font-family="${fontAttr}" font-size="24" font-weight="700">${escapeXml(pillText)}</text>
+  </g>`
+    : ''
+
+  // 3. Bottom-up layout (y = 950..1016 bottom bar, y = 918 hairline divider, y = 876 subtitle, headline above)
+  const dividerY = 918
+  const priceRaw = (input.giaHienThi || '').trim()
+  const hotlineRaw = (input.hotline || '').trim()
+  const ctaRaw = (c?.cta || '').trim()
+
+  let leftText = ''
+  let leftFontSize = 58
+  let leftBaselineY = 1002
+  let usedHotlineInBar = false
+  if (priceRaw) {
+    leftText = clipText(priceRaw, 22)
+    leftFontSize = leftText.length > 14 ? 48 : 58
+    leftBaselineY = 1002
+  } else if (hotlineRaw) {
+    leftText = clipText(`Hotline ${hotlineRaw}`, 26)
+    leftFontSize = 40
+    leftBaselineY = 998
+    usedHotlineInBar = true
+  } else if (ctaRaw) {
+    leftText = clipText(ctaRaw, 30)
+    leftFontSize = 34
+    leftBaselineY = 996
+  }
+
+  const leftBarSvg = leftText
+    ? `<text x="66" y="${leftBaselineY + 2}" fill="#0F172A" fill-opacity="0.5" font-family="${fontAttr}" font-size="${leftFontSize}" font-weight="800">${escapeXml(leftText)}</text>
+  <text x="64" y="${leftBaselineY}" fill="#FFFFFF" font-family="${fontAttr}" font-size="${leftFontSize}" font-weight="800">${escapeXml(leftText)}</text>`
+    : ''
+
+  const promoRaw = (input.uuDai || '').trim()
+  let rightBarSvg = ''
+  if (promoRaw) {
+    const promoClipped = clipText(promoRaw, 34)
+    const leftWidth = leftText ? estimateTextWidth(leftText, leftFontSize, 800) : 0
+    const availRight = leftWidth > 0 ? Math.max(240, 952 - leftWidth - 36) : 952
+    if (estimateTextWidth(promoClipped, 30, 700) <= availRight) {
+      const xml = escapeXml(promoClipped)
+      rightBarSvg = `<text x="1017" y="1000" text-anchor="end" fill="#0F172A" fill-opacity="0.45" font-family="${fontAttr}" font-size="30" font-weight="700">${xml}</text>
+  <text x="1016" y="998" text-anchor="end" fill="#FDE68A" font-family="${fontAttr}" font-size="30" font-weight="700">${xml}</text>`
+    } else if (estimateTextWidth(promoClipped, 26, 700) <= availRight) {
+      const xml = escapeXml(promoClipped)
+      rightBarSvg = `<text x="1017" y="1000" text-anchor="end" fill="#0F172A" fill-opacity="0.45" font-family="${fontAttr}" font-size="26" font-weight="700">${xml}</text>
+  <text x="1016" y="998" text-anchor="end" fill="#FDE68A" font-family="${fontAttr}" font-size="26" font-weight="700">${xml}</text>`
+    } else {
+      const maxCharsPerLine = Math.max(12, Math.floor(availRight / (26 * 0.62)))
+      const promoLines = wrapText(promoClipped, maxCharsPerLine, 2)
+      if (promoLines.length >= 2) {
+        rightBarSvg = promoLines.map((line, i) => {
+          const y = i === 0 ? 968 : 1002
+          const xml = escapeXml(line)
+          return `<text x="1017" y="${y + 2}" text-anchor="end" fill="#0F172A" fill-opacity="0.45" font-family="${fontAttr}" font-size="26" font-weight="700">${xml}</text>
+  <text x="1016" y="${y}" text-anchor="end" fill="#FDE68A" font-family="${fontAttr}" font-size="26" font-weight="700">${xml}</text>`
+        }).join('\n  ')
+      } else if (promoLines.length === 1) {
+        const xml = escapeXml(promoLines[0])
+        rightBarSvg = `<text x="1017" y="1000" text-anchor="end" fill="#0F172A" fill-opacity="0.45" font-family="${fontAttr}" font-size="26" font-weight="700">${xml}</text>
+  <text x="1016" y="998" text-anchor="end" fill="#FDE68A" font-family="${fontAttr}" font-size="26" font-weight="700">${xml}</text>`
+      }
+    }
+  }
+
+  // Concise 1-line subtitle at y = 876
+  const subBase = (c?.subline || input.phuDe || '').trim()
+  const subParts: string[] = subBase ? [subBase] : []
+  const branchRaw = (input.chiNhanh || '').trim()
+  if (branchRaw && !normalizeCmp(subParts.join(' ')).includes(normalizeCmp(branchRaw))) {
+    const candidate = [...subParts, branchRaw].join(' · ')
+    if (subParts.length === 0 || candidate.length <= 58) subParts.push(branchRaw)
+  }
+  if (hotlineRaw && !usedHotlineInBar && !normalizeCmp(subParts.join(' ')).includes(normalizeCmp(hotlineRaw))) {
+    const hotlinePart = `Hotline ${hotlineRaw}`
+    const candidate = [...subParts, hotlinePart].join(' · ')
+    if (subParts.length === 0 || candidate.length <= 58) subParts.push(hotlinePart)
+  }
+  const subtitleText = subParts.length ? clipText(subParts.join(' · '), 58) : ''
+  const subtitleY = 876
+  const subtitleFontSize = subtitleText && estimateTextWidth(subtitleText, 28) > 940 ? 25 : 28
+  const subtitleSvg = subtitleText
+    ? `<text x="65" y="${subtitleY + 2}" fill="#0F172A" fill-opacity="0.48" font-family="${fontAttr}" font-size="${subtitleFontSize}" font-weight="500">${escapeXml(subtitleText)}</text>
+  <text x="64" y="${subtitleY}" fill="#F1F5F9" font-family="${fontAttr}" font-size="${subtitleFontSize}" font-weight="500">${escapeXml(subtitleText)}</text>`
+    : ''
+
+  // Headline positioned dynamically above subtitle with 26px clearance
+  const headlineRaw = (c?.headline || input.tieuDe || 'Thông báo mới').trim()
+  const headlineLines = wrapText(headlineRaw, 22, 2)
+  const baseHeadlineSize = headlineLines.length <= 1 ? 68 : 62
+  const maxHeadlineWidth = Math.max(1, ...headlineLines.map((l) => estimateTextWidth(l, baseHeadlineSize, 800)))
+  const headlineFontSize = maxHeadlineWidth > 944
+    ? Math.max(46, Math.floor((baseHeadlineSize * 944) / maxHeadlineWidth))
+    : baseHeadlineSize
+  const headlineLineHeight = Math.round(headlineFontSize * 1.22)
+  const headlineLastBaseline = subtitleText
+    ? subtitleY - subtitleFontSize - 26
+    : dividerY - 42
+
+  const headlineSvg = headlineLines.map((line, i) => {
+    const y = headlineLastBaseline - (headlineLines.length - 1 - i) * headlineLineHeight
+    const xml = escapeXml(line)
+    return `<text x="66" y="${y + 3}" fill="#0F172A" fill-opacity="0.52" font-family="${fontAttr}" font-size="${headlineFontSize}" font-weight="800">${xml}</text>
+  <text x="64" y="${y}" fill="#FFFFFF" font-family="${fontAttr}" font-size="${headlineFontSize}" font-weight="800">${xml}</text>`
+  }).join('\n  ')
+
+  const backgroundLayer = photoDataUri
+    ? `<image href="${photoDataUri}" x="0" y="0" width="1080" height="1080" preserveAspectRatio="xMidYMid slice"/>`
+    : `<rect x="0" y="0" width="1080" height="1080" fill="url(#fallbackSlate)"/>`
+
+  const showDivider = Boolean(leftText || rightBarSvg)
+  const dividerSvg = showDivider
+    ? `<line x1="64" y1="${dividerY}" x2="1016" y2="${dividerY}" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="2"/>`
+    : ''
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
+  <defs>
+    <linearGradient id="fallbackSlate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="55%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="topScrim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0F172A" stop-opacity="0.58"/>
+      <stop offset="22%" stop-color="#0F172A" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="bottomScrim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="42%" stop-color="#0F172A" stop-opacity="0"/>
+      <stop offset="62%" stop-color="#0F172A" stop-opacity="0.68"/>
+      <stop offset="80%" stop-color="#0F172A" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.97"/>
+    </linearGradient>
+    <clipPath id="brandClip"><rect x="64" y="40" width="${brandClipWidth}" height="72"/></clipPath>
+    ${pillText ? `<clipPath id="pillClip"><rect x="${pillX}" y="46" width="${pillWidth}" height="60" rx="26"/></clipPath>` : ''}
+  </defs>
+  ${backgroundLayer}
+  <rect x="0" y="0" width="1080" height="1080" fill="url(#topScrim)"/>
+  <rect x="0" y="0" width="1080" height="1080" fill="url(#bottomScrim)"/>
+  <g clip-path="url(#brandClip)">
+    <text x="66" y="86" fill="#0F172A" fill-opacity="0.45" font-family="${fontAttr}" font-size="28" font-weight="800" letter-spacing="3.5">${orgXml}</text>
+    <text x="64" y="84" fill="#FFFFFF" font-family="${fontAttr}" font-size="28" font-weight="800" letter-spacing="3.5">${orgXml}</text>
+  </g>
+  ${pillSvg}
+  ${headlineSvg}
+  ${subtitleSvg}
+  ${dividerSvg}
+  ${leftBarSvg}
+  ${rightBarSvg}
+</svg>`
 }
 
 export async function renderSvgFallbackPng(
@@ -423,102 +623,8 @@ export async function renderSvgFallbackPng(
 ): Promise<Buffer> {
   await ensureWasm()
   const { buffers, family } = loadFallbackFonts(env)
-
-  const c = input.creative
-  const bgStart = safeHex(c?.bgStart, '#0F172A', true)
-  const bgMid = safeHex(c?.bgMid, '#1E3A8A', true)
-  const bgEnd = safeHex(c?.bgEnd, '#1D4ED8', true)
-  const accent = safeHex(c?.accent, '#F59E0B', false)
-
-  const org = escapeXml((input.orgName || 'PLACETFLOW').slice(0, 26).toUpperCase())
-  const kicker = escapeXml((c?.kicker || 'THÔNG TIN CHÍNH THỨC').slice(0, 26).toUpperCase())
-  const titleLines = wrapText(c?.headline || input.tieuDe || 'Thông báo mới', 18, 3).map(escapeXml)
-  const subLines = wrapText(c?.subline || input.phuDe || '', 34, 2).map(escapeXml)
-  const price = escapeXml((input.giaHienThi || '').slice(0, 28))
-  const promoLines = wrapText(input.uuDai || c?.cta || 'Nhắn tin Messenger để nhận tư vấn chi tiết', 48, 2).map(escapeXml)
-  const cta = escapeXml((c?.cta || 'Xác thực số liệu chính thức · Nhắn tin Messenger tư vấn ngay').slice(0, 68))
-  const highlights = (c?.highlights ?? []).map((h) => String(h).trim()).filter(Boolean).slice(0, 3)
-  const fontAttr = escapeXml(family)
-
-  const titleSvg = titleLines
-    .map((line, i) => `<text x="84" y="${262 + i * 68}" fill="#FFFFFF" font-family="${fontAttr}" font-size="52" font-weight="700">${line}</text>`)
-    .join('\n  ')
-
-  const subStartY = 262 + Math.max(1, titleLines.length) * 68 + 18
-  const subSvg = subLines
-    .map((line, i) => `<text x="84" y="${subStartY + i * 38}" fill="#E2E8F0" font-family="${fontAttr}" font-size="25">${line}</text>`)
-    .join('\n  ')
-
-  const highlightsStartY = Math.max(subStartY + subLines.length * 38 + 26, 488)
-  const highlightsSvg = highlights.length
-    ? highlights.map((item, idx) => {
-        const y = highlightsStartY + idx * 54
-        const clipped = escapeXml(item.slice(0, 56))
-        return `<rect x="84" y="${y - 30}" width="912" height="44" rx="12" fill="#FFFFFF" fill-opacity="0.1"/>
-  <circle cx="110" cy="${y - 8}" r="7" fill="${accent}"/>
-  <text x="132" y="${y}" fill="#F8FAFC" font-family="${fontAttr}" font-size="23" font-weight="600">${clipped}</text>`
-      }).join('\n  ')
-    : ''
-
-  const priceY = highlights.length ? 684 : 670
-  const rightLabel = input.chiNhanh || input.hotline ? 'ĐỊA ĐIỂM &amp; HOTLINE' : 'TƯ VẤN TRỰC TIẾP'
-  const rightLine1 = escapeXml((input.chiNhanh || 'Tư vấn lộ trình 1-1 miễn phí').slice(0, 30))
-  const rightLine2 = escapeXml((input.hotline ? `Hotline: ${input.hotline}` : 'Nhắn tin Messenger ngay').slice(0, 30))
-  const priceBlock = price
-    ? `<rect x="84" y="${priceY}" width="440" height="114" rx="18" fill="#F8FAFC"/>
-  <text x="114" y="${priceY + 38}" fill="#475569" font-family="${fontAttr}" font-size="18" font-weight="700">MỨC GIÁ CHÍNH THỨC</text>
-  <text x="114" y="${priceY + 88}" fill="${bgStart}" font-family="${fontAttr}" font-size="40" font-weight="700">${price}</text>
-  <rect x="548" y="${priceY}" width="448" height="114" rx="18" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-opacity="0.65" stroke-width="2"/>
-  <text x="578" y="${priceY + 36}" fill="#FDE68A" font-family="${fontAttr}" font-size="18" font-weight="700">${rightLabel}</text>
-  <text x="578" y="${priceY + 70}" fill="#FFFFFF" font-family="${fontAttr}" font-size="23" font-weight="700">${rightLine1}</text>
-  <text x="578" y="${priceY + 98}" fill="#E2E8F0" font-family="${fontAttr}" font-size="20">${rightLine2}</text>`
-    : ''
-
-  const promoSvg = promoLines.length === 1
-    ? `<text x="116" y="886" fill="#FEF3C7" font-family="${fontAttr}" font-size="25" font-weight="700">${promoLines[0]}</text>`
-    : `<text x="116" y="872" fill="#FEF3C7" font-family="${fontAttr}" font-size="23" font-weight="700">${promoLines[0]}</text>
-  <text x="116" y="902" fill="#FEF3C7" font-family="${fontAttr}" font-size="23" font-weight="700">${promoLines[1]}</text>`
-
-  const artwork = c ? motifArtwork(c.motif, accent) : ''
-
-  const svg = `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="${bgStart}"/>
-      <stop offset="55%" stop-color="${bgMid}"/>
-      <stop offset="100%" stop-color="${bgEnd}"/>
-    </linearGradient>
-    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="${accent}"/>
-      <stop offset="100%" stop-color="#FDE68A"/>
-    </linearGradient>
-    <clipPath id="orgClip"><rect x="84" y="92" width="430" height="48" rx="24"/></clipPath>
-    <clipPath id="kickerClip"><rect x="536" y="92" width="460" height="48" rx="24"/></clipPath>
-  </defs>
-  <rect width="1080" height="1080" fill="url(#bg)"/>
-  <circle cx="960" cy="140" r="280" fill="#60A5FA" fill-opacity="0.14"/>
-  <circle cx="140" cy="960" r="240" fill="${accent}" fill-opacity="0.12"/>
-  <circle cx="920" cy="940" r="300" fill="${accent}" fill-opacity="0.11"/>
-  <rect x="52" y="52" width="976" height="976" rx="34" fill="none" stroke="#FFFFFF" stroke-opacity="0.2" stroke-width="2"/>
-  <g clip-path="url(#orgClip)">
-    <rect x="84" y="92" width="430" height="48" rx="24" fill="#FFFFFF" fill-opacity="0.15"/>
-    <text x="110" y="123" fill="#F8FAFC" font-family="${fontAttr}" font-size="19" font-weight="700">${org}</text>
-  </g>
-  <g clip-path="url(#kickerClip)">
-    <rect x="536" y="92" width="460" height="48" rx="24" fill="${accent}" fill-opacity="0.22"/>
-    <text x="564" y="123" fill="#FEF3C7" font-family="${fontAttr}" font-size="18" font-weight="700">${kicker}</text>
-  </g>
-  <rect x="84" y="176" width="110" height="8" rx="4" fill="url(#accentGrad)"/>
-  ${artwork}
-  ${titleSvg}
-  ${subSvg}
-  ${highlightsSvg}
-  ${priceBlock}
-  <rect x="84" y="836" width="912" height="84" rx="16" fill="#FFFFFF" fill-opacity="0.14"/>
-  ${promoSvg}
-  <text x="84" y="974" fill="#CBD5E1" font-family="${fontAttr}" font-size="21">${cta}</text>
-</svg>`
+  const photoDataUri = resolvePhotoDataUri(input)
+  const svg = buildBanner1PosterSvg(input, family, photoDataUri)
 
   const resvg = new Resvg(svg, {
     fitTo: { mode: 'width', value: 1080 },
@@ -634,10 +740,10 @@ async function thietKePosterBangGemini(
 ): Promise<PosterCreativeSpec | null> {
   if (!env.GEMINI_API_KEY?.trim()) return null
   const system = [
-    'Bạn là Giám đốc Mỹ thuật (Art Director) thiết kế poster quảng cáo Facebook 1080x1080 chuyên nghiệp tại Việt Nam.',
+    'Bạn là Giám đốc Mỹ thuật (Art Director) viết chữ tối giản cho banner ảnh thật Facebook 1080x1080 tại Việt Nam.',
     'Trả về DUY NHẤT JSON hợp lệ gồm các khóa:',
-    '{"bgStart":"#0F172A","bgMid":"#1E3A8A","bgEnd":"#0284C7","accent":"#F59E0B","kicker":"nhãn chiến dịch ngắn tối đa 28 ký tự","headline":"tiêu đề nổi bật tiếng Việt tối đa 42 ký tự","subline":"dòng phụ súc tích tối đa 64 ký tự","highlights":["điểm nổi bật 1 tối đa 48 ký tự","điểm nổi bật 2","điểm nổi bật 3"],"cta":"lời kêu gọi ngắn tối đa 56 ký tự","motif":"education|tech|commerce|analytics|language"}',
-    'QUY TẮC: bgStart/bgMid/bgEnd phải là màu tối sang trọng tương phản tốt với chữ trắng; TUYỆT ĐỐI KHÔNG tự bịa giá tiền, phần trăm giảm giá hay số điện thoại vào highlights/headline.',
+    '{"kicker":"nhãn khai giảng/chi nhánh tối đa 24 ký tự (KHÔNG lặp tên thương hiệu)","headline":"tiêu đề nổi bật tiếng Việt tối đa 38 ký tự","subline":"1 dòng phụ súc tích tối đa 56 ký tự","cta":"lời kêu gọi ngắn tối đa 40 ký tự","motif":"education|tech|commerce|analytics|language"}',
+    'QUY TẮC: TUYỆT ĐỐI KHÔNG tự bịa giá tiền, phần trăm giảm giá hay số điện thoại; KHÔNG lặp tên thương hiệu vào kicker.',
   ].join('\n')
   const user = [
     `Thương hiệu: ${input.orgName || 'PlacetFlow'}`,
@@ -648,7 +754,7 @@ async function thietKePosterBangGemini(
     `Định hướng hình ảnh: ${input.moTaAnh}`,
   ].join('\n')
 
-  const raw = await callGeminiText(system, user, { env, fetch: fetchFn, json: true, temperature: 0.85, timeoutMs: 15_000 })
+  const raw = await callGeminiText(system, user, { env, fetch: fetchFn, json: true, temperature: 0.75, timeoutMs: 15_000 })
   if (!raw) return null
   const m = /\{[\s\S]*\}/.exec(raw)
   if (!m) return null
@@ -656,16 +762,11 @@ async function thietKePosterBangGemini(
   const motifRaw = String(parsed.motif ?? '').trim()
   const motif = (['education', 'tech', 'commerce', 'analytics', 'language'] as const).includes(motifRaw as 'education')
     ? (motifRaw as PosterCreativeSpec['motif'])
-    : 'education'
+    : undefined
   return {
-    bgStart: typeof parsed.bgStart === 'string' ? parsed.bgStart : undefined,
-    bgMid: typeof parsed.bgMid === 'string' ? parsed.bgMid : undefined,
-    bgEnd: typeof parsed.bgEnd === 'string' ? parsed.bgEnd : undefined,
-    accent: typeof parsed.accent === 'string' ? parsed.accent : undefined,
     kicker: typeof parsed.kicker === 'string' ? parsed.kicker.trim() : undefined,
     headline: typeof parsed.headline === 'string' ? parsed.headline.trim() : undefined,
     subline: typeof parsed.subline === 'string' ? parsed.subline.trim() : undefined,
-    highlights: Array.isArray(parsed.highlights) ? parsed.highlights.map((x) => String(x).trim()).filter(Boolean).slice(0, 3) : [],
     cta: typeof parsed.cta === 'string' ? parsed.cta.trim() : undefined,
     motif,
   }
@@ -678,23 +779,26 @@ export async function vePosterHoacFallback(
   const env = deps.env ?? process.env
   const fetchFn = deps.fetch ?? fetch
 
-  try {
-    const aiBuf = (await callGeminiImagen(input.moTaAnh, env, fetchFn))
-      ?? (await callOpenAiImage(input.moTaAnh, env, fetchFn))
-    if (aiBuf && aiBuf.length > 100) {
-      return { buffer: aiBuf, nguon: 'ai', sha256: sha256Hex(aiBuf) }
+  if (!input.photoBuffer?.length) {
+    try {
+      const aiBuf = (await callGeminiImagen(input.moTaAnh, env, fetchFn))
+        ?? (await callOpenAiImage(input.moTaAnh, env, fetchFn))
+      if (aiBuf && aiBuf.length > 100) {
+        return { buffer: aiBuf, nguon: 'ai', sha256: sha256Hex(aiBuf) }
+      }
+    } catch (err) {
+      deps.log?.warn?.({ err: (err as Error).message }, 'truyen-thong: Image AI unavailable, trying Gemini AI poster designer')
     }
-  } catch (err) {
-    deps.log?.warn?.({ err: (err as Error).message }, 'truyen-thong: Image AI unavailable, trying Gemini AI poster designer')
   }
 
-  // Tier 2: Gemini AI Art Director designs a bespoke vector campaign poster (works on free GEMINI_API_KEY).
+  // Tier 2: Gemini AI Art Director refines minimal copy for the Banner 1 real-photo SVG->PNG template.
+  // Because the final image is rendered via renderSvgFallbackPng (not Image AI), nguon is honestly 'svg'.
   if (env.GEMINI_API_KEY?.trim()) {
     try {
       const creative = await thietKePosterBangGemini(input, env, fetchFn)
-      if (creative && (creative.headline || creative.highlights?.length)) {
+      if (creative && (creative.headline || creative.subline || creative.kicker)) {
         const designed = await renderSvgFallbackPng({ ...input, creative }, env)
-        return { buffer: designed, nguon: 'ai', sha256: sha256Hex(designed) }
+        return { buffer: designed, nguon: 'svg', sha256: sha256Hex(designed) }
       }
     } catch (err) {
       deps.log?.warn?.({ err: (err as Error).message }, 'truyen-thong: Gemini poster designer failed, falling back to deterministic SVG')
