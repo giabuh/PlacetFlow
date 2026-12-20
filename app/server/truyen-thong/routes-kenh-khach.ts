@@ -24,6 +24,7 @@ import {
   NHOM_TIEP_KHACH_RE,
   timDinhNghiaMoiNhat,
   timHoSoMo,
+  TRO_LY,
   xoaCacheGiu,
   type HoSoDeps,
   type HoSoMo,
@@ -66,9 +67,21 @@ const TRA_VE_ALERT_TTL_MS = 2 * 3_600_000
 const MAX_TRA_VE_ALERTS = 100
 const RETRY_HO_SO_PREFIX = '[CHO_LAP_HO_SO]'
 
+export type IdpFn = <T = unknown>(
+  path: string,
+  opts?: { method?: string; body?: unknown },
+) => Promise<{ status: number; body: T }>
+
+export type TuVanRosterItem = {
+  username: string
+  ten: string
+  nhom: string[]
+}
+
 export type KenhKhachDeps = {
   gw: GwFn
   bffToken: () => Promise<string>
+  idp?: IdpFn
   startRequest: StartRequestFn
   env: NodeJS.ProcessEnv
   fetchFn: typeof fetch
@@ -318,6 +331,79 @@ export async function docNhomTuVan(
   }
 
   return groups
+}
+
+export async function docDanhSachTuVan(
+  d: Pick<KenhKhachDeps, 'gw' | 'idp' | 'log' | 'rawXml' | 'now'>,
+  svc: string,
+  cauHinh: TruyenThongCauHinh,
+): Promise<TuVanRosterItem[]> {
+  const groups = [...(await docNhomTuVan(d, svc, cauHinh))]
+  const memberGroups = new Map<string, Set<string>>()
+  const kcNames = new Map<string, string>()
+
+  if (d.idp && groups.length) {
+    const results = await Promise.all(
+      groups.map(async (role) => {
+        try {
+          const res = await d.idp!<Array<{ username?: string; firstName?: string; lastName?: string; enabled?: boolean }>>(
+            `/roles/${enc(role)}/users?first=0&max=200`,
+          )
+          if (res.status !== 200 || !Array.isArray(res.body)) return { role, users: [] }
+          return { role, users: res.body }
+        } catch (err) {
+          d.log.warn({ err, role }, 'kenh-khach: failed to load members of consultant role')
+          return { role, users: [] }
+        }
+      }),
+    )
+    for (const { role, users } of results) {
+      for (const u of users) {
+        const username = String(u?.username ?? '').trim()
+        if (!username || username === TRO_LY || username.startsWith('service-account-') || u.enabled === false) continue
+        let set = memberGroups.get(username)
+        if (!set) { set = new Set(); memberGroups.set(username, set) }
+        set.add(role)
+        const full = [u.lastName, u.firstName].map((s) => String(s ?? '').trim()).filter(Boolean).join(' ')
+        if (full && !kcNames.has(username)) kcNames.set(username, full)
+      }
+    }
+  }
+
+  const cfgNames = new Map<string, string>()
+  for (const item of cauHinh.danh_sach_tu_van ?? []) {
+    const u = String(item.username ?? '').trim()
+    if (u && item.ten?.trim()) cfgNames.set(u, item.ten.trim())
+  }
+  if (memberGroups.size === 0) {
+    for (const item of cauHinh.danh_sach_tu_van ?? []) {
+      const u = String(item.username ?? '').trim()
+      if (!u || u === TRO_LY || u.startsWith('service-account-')) continue
+      if (!memberGroups.has(u)) memberGroups.set(u, new Set())
+    }
+    const defUser = String(cauHinh.nguoi_nhan_mac_dinh ?? '').trim()
+    if (defUser && defUser !== TRO_LY && !defUser.startsWith('service-account-') && !memberGroups.has(defUser)) {
+      memberGroups.set(defUser, new Set())
+    }
+  }
+
+  if (memberGroups.size === 0) return []
+
+  const staffRows = await d.gw(svc, '/data/ns_can_bo?select=ma_cb,ho_ten').catch(() => []) as Array<{ ma_cb?: string; ho_ten?: string }>
+  const staffNames = new Map<string, string>()
+  for (const r of Array.isArray(staffRows) ? staffRows : []) {
+    const ma = String(r?.ma_cb ?? '').trim()
+    const ten = String(r?.ho_ten ?? '').trim()
+    if (ma && ten) staffNames.set(ma, ten)
+  }
+
+  return [...memberGroups.entries()]
+    .map(([username, nhomSet]) => ({
+      username,
+      ten: staffNames.get(username) || kcNames.get(username) || cfgNames.get(username) || '',
+      nhom: [...nhomSet].sort(),
+    }))
+    .sort((a, b) => (a.ten || a.username).localeCompare(b.ten || b.username, 'vi'))
 }
 
 // ---------------- Bot hooks (Spec 4.3, 4.4, 4.5, 4.11) ----------------
@@ -1030,7 +1116,7 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
     const { isManager } = await assertHoiThoaiAccess(req, svc, cauHinh)
     const me = req.user.username
 
-    const [openTasks, msgInfo, htRows, khachRows, chamSocRows] = await Promise.all([
+    const [openTasks, msgInfo, htRows, khachRows, chamSocRows, danhSachTuVan] = await Promise.all([
       cauHinh.quy_trinh_khach
         ? queryTasks(gw, svc, { processDefinitionKey: cauHinh.quy_trinh_khach, sort: 'createTime', order: 'desc' })
         : Promise.resolve([]),
@@ -1038,6 +1124,7 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
       gw(svc, '/data/hoi_thoai?order=cap_nhat_luc.desc&limit=300').catch(() => []) as Promise<HoiThoaiRow[]>,
       gw(svc, '/data/khach_tu_kenh?order=tao_luc.desc&limit=300').catch(() => []) as Promise<KhachTuKenhRow[]>,
       gw(svc, '/data/cham_soc_buoc?trang_thai=in.(cho,tam-dung)&select=sender_id&limit=1000').catch(() => []) as Promise<Array<{ sender_id: string }>>,
+      docDanhSachTuVan(d, svc, cauHinh),
     ])
 
     const htBySender = new Map<string, HoiThoaiRow>()
@@ -1135,6 +1222,7 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
       laQuanLy: isManager,
       toi: me,
       nhom: { choNguoi, dangTuVan, chamSoc, tuDong },
+      danhSachTuVan,
     }
   })
 

@@ -2,7 +2,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { tachSoTienVnd } from '../kiem-soat.ts'
-import { trichThongTinKhach, xayQuickReplies, xuLyBinhLuan, xuLyTinNhanKhach } from '../luong-khach.ts'
+import {
+  baiKhopSanPham,
+  gopSanPhamQuanTam,
+  trichThongTinKhach,
+  xayQuickReplies,
+  xuLyBinhLuan,
+  xuLyTinNhanKhach,
+} from '../luong-khach.ts'
 import type { BaiTruyenThongRow, SanPhamTriThuc, TruyenThongCauHinh } from '../types.ts'
 
 const CAU_HINH: TruyenThongCauHinh = {
@@ -214,18 +221,283 @@ test('xuLyTinNhanKhach records phone on khach_tu_kenh without auto-starting Flow
   assert.equal(leadsStore.length, 1)
 })
 
-test('trichThongTinKhach parses quick-fill pattern "Name - Phone - Branch" and xayQuickReplies builds guided bubbles', () => {
+test('trichThongTinKhach parses quick-fill pattern "Name - Phone - Branch" and xayQuickReplies enforces smart non-repeating slot-filling', () => {
   const parsed = trichThongTinKhach('Nguyễn Minh Anh - 0912345678 - Bình Thạnh')
   assert.equal(parsed.hoTen, 'Nguyễn Minh Anh')
   assert.equal(parsed.sdt, '0912345678')
   assert.equal(parsed.chiNhanh, 'Bình Thạnh')
 
-  const bubbles = xayQuickReplies({
-    matched: SAN_PHAM,
-    allSanPham: SAN_PHAM,
+  const spIelts: SanPhamTriThuc = {
+    id: 'KH-01', ten: 'IELTS Thực Chiến 6.5+', gia: 7_500_000, giaHienThi: '7.500.000đ',
+    uuDai: 'Giảm 10%', chiNhanh: 'Quận 1 TP.HCM', hotline: '18008866', moTa: '12 tuần', raw: {},
+  }
+  const spFullstack: SanPhamTriThuc = {
+    id: 'KH-02', ten: 'Lập Trình Web Fullstack AI', gia: 9_800_000, giaHienThi: '9.800.000đ',
+    uuDai: 'Giảm 15%', chiNhanh: 'Bình Thạnh TP.HCM', hotline: '18008866', moTa: '16 tuần', raw: {},
+  }
+  const spData: SanPhamTriThuc = {
+    id: 'KH-03', ten: 'Phân Tích Dữ Liệu', gia: 5_600_000, giaHienThi: '5.600.000đ',
+    uuDai: '', chiNhanh: 'Thủ Đức TP.HCM', hotline: '18008866', moTa: '8 tuần', raw: {},
+  }
+  const spIeltsBt: SanPhamTriThuc = { ...spIelts, id: 'KH-01B', chiNhanh: 'Bình Thạnh TP.HCM' }
+  const catalog = [spIelts, spFullstack, spData]
+
+  // 1) hasPhone or hasOpenCase -> always []
+  assert.deepEqual(xayQuickReplies({ allSanPham: catalog, selectedProduct: spIelts.ten, hasPhone: true, nguonKenh: 'messenger' }), [])
+  assert.deepEqual(xayQuickReplies({ allSanPham: catalog, selectedProduct: spIelts.ten, hasPhone: false, hasOpenCase: true, nguonKenh: 'messenger' }), [])
+
+  // 2) Single-product post with single branch skips Step 1 & Step 2 -> straight to Step 3 (Messenger native user_phone_number)
+  const singlePostMsg = xayQuickReplies({
+    allSanPham: catalog,
+    baiSanPham: [spIelts],
     hasPhone: false,
-    isRegisterIntent: true,
+    nguonKenh: 'messenger',
   })
-  assert.ok(bubbles.some((b) => b.payload === 'QR_FILL_FORM'))
-  assert.ok(bubbles.every((b) => b.title.length <= 20))
+  assert.equal(singlePostMsg[0]?.contentType, 'user_phone_number')
+  assert.ok(singlePostMsg.some((b) => b.payload === 'QR_HUMAN'))
+  assert.ok(singlePostMsg.every((b) => !b.payload.startsWith('QR_BRANCH_') && !b.payload.startsWith('QR_SP_')))
+
+  // 3) Single-product post on sandbox-chat -> QR_FILL_FORM (empty prompt) + QR_HUMAN
+  const singlePostSbx = xayQuickReplies({
+    allSanPham: catalog,
+    baiSanPham: [spIelts],
+    hasPhone: false,
+    nguonKenh: 'sandbox-chat',
+  })
+  const fillBtn = singlePostSbx.find((b) => b.payload === 'QR_FILL_FORM')
+  assert.ok(fillBtn)
+  assert.equal(fillBtn.prompt, '')
+  assert.ok(singlePostSbx.some((b) => b.payload === 'QR_HUMAN'))
+  assert.ok(singlePostSbx.every((b) => b.title.length <= 20))
+
+  // 4) Multi-product post with no locked product -> Step 1 shows ONLY post's products
+  const multiPost = xayQuickReplies({
+    allSanPham: catalog,
+    baiSanPham: [spIelts, spFullstack],
+    hasPhone: false,
+    nguonKenh: 'messenger',
+  })
+  assert.deepEqual(multiPost.map((b) => b.payload), ['QR_SP_KH-01', 'QR_SP_KH-02'])
+
+  // 5) Locked product with >=2 distinct branches & no branch locked -> Step 2 asks branch + QR_HUMAN
+  const multiBranch = xayQuickReplies({
+    allSanPham: [spIelts, spIeltsBt, spFullstack],
+    selectedProduct: spIelts.ten,
+    selectedBranch: '',
+    hasPhone: false,
+    nguonKenh: 'messenger',
+  })
+  assert.equal(multiBranch.filter((b) => b.payload.startsWith('QR_BRANCH_')).length, 2)
+  assert.ok(multiBranch.some((b) => b.payload === 'QR_HUMAN'))
+
+  // 6) 2-post concurrent interaction -> up to 2 products + QR_BOTH + native phone share
+  const twoPosts = xayQuickReplies({
+    allSanPham: catalog,
+    hasPhone: false,
+    multiPostProducts: [spIelts.ten, spFullstack.ten],
+    nguonKenh: 'messenger',
+  })
+  assert.equal(twoPosts.length, 4)
+  assert.equal(twoPosts[2]?.payload, 'QR_BOTH')
+  assert.equal(twoPosts[3]?.contentType, 'user_phone_number')
+})
+
+test('xuLyTinNhanKhach skips mismatched poster attachment and attaches poster only when post matches effectiveProduct', async () => {
+  const spIelts: SanPhamTriThuc = {
+    id: 'KH-01', ten: 'IELTS Thực Chiến 6.5+', gia: 7_500_000, giaHienThi: '7.500.000đ',
+    uuDai: 'Giảm 10%', chiNhanh: 'Quận 1 TP.HCM', hotline: '18008866', moTa: '12 tuần', raw: {},
+  }
+  const spFullstack: SanPhamTriThuc = {
+    id: 'KH-02', ten: 'Lập Trình Web Fullstack AI', gia: 9_800_000, giaHienThi: '9.800.000đ',
+    uuDai: 'Giảm 15%', chiNhanh: 'Bình Thạnh TP.HCM', hotline: '18008866', moTa: '16 tuần', raw: {},
+  }
+  const fullstackPost: BaiTruyenThongRow = {
+    ...BAI,
+    id: '22222222-2222-3333-4444-555555555555',
+    san_pham_ids: ['KH-02'],
+    san_pham_snapshot: [spFullstack],
+    poster_key: 'truyen-thong/fullstack.png',
+  }
+  const ieltsPost: BaiTruyenThongRow = {
+    ...BAI,
+    id: '33333333-2222-3333-4444-555555555555',
+    san_pham_ids: ['KH-01'],
+    san_pham_snapshot: [spIelts],
+    poster_key: 'truyen-thong/ielts.png',
+  }
+  const fakeGw = async () => []
+  const cleanChat = async () => ({ content: 'Dạ khóa IELTS Thực Chiến 6.5+ có học phí 7.500.000đ ạ!' })
+
+  // Asking about IELTS while latest post is Fullstack AI -> MUST NOT attach Fullstack AI poster!
+  const wrongPostRes = await xuLyTinNhanKhach(
+    {
+      bai: fullstackPost,
+      cauHinh: CAU_HINH,
+      sanPham: [spIelts, spFullstack],
+      quyChe: [],
+      senderId: 'psid_poster_1',
+      senderName: 'Khách A',
+      message: 'Cho mình hỏi học phí IELTS 6.5+ nhé',
+      nguonKenh: 'messenger',
+    },
+    { gw: fakeGw, svc: 'svc', chat: cleanChat as never },
+  )
+  assert.equal(wrongPostRes.sanPham, 'IELTS Thực Chiến 6.5+')
+  assert.equal(wrongPostRes.anhBaiId, null, 'must never attach Fullstack AI poster when customer asks about IELTS')
+  assert.equal(baiKhopSanPham(fullstackPost, 'IELTS Thực Chiến 6.5+'), false)
+
+  // Asking about IELTS on an IELTS post -> attaches IELTS poster cleanly
+  const rightPostRes = await xuLyTinNhanKhach(
+    {
+      bai: ieltsPost,
+      cauHinh: CAU_HINH,
+      sanPham: [spIelts, spFullstack],
+      quyChe: [],
+      senderId: 'psid_poster_2',
+      senderName: 'Khách B',
+      message: 'Cho mình hỏi học phí IELTS 6.5+ nhé',
+      nguonKenh: 'messenger',
+    },
+    { gw: fakeGw, svc: 'svc', chat: cleanChat as never },
+  )
+  assert.equal(rightPostRes.anhBaiId, ieltsPost.id)
+  assert.equal(rightPostRes.quickReplies?.[0]?.contentType, 'user_phone_number')
+
+  // coHoSoMo=true -> returns empty quickReplies
+  const openCaseRes = await xuLyTinNhanKhach(
+    {
+      bai: ieltsPost,
+      cauHinh: CAU_HINH,
+      sanPham: [spIelts, spFullstack],
+      quyChe: [],
+      senderId: 'psid_poster_3',
+      senderName: 'Khách C',
+      message: 'Lớp tối mấy giờ học ạ?',
+      nguonKenh: 'messenger',
+      coHoSoMo: true,
+    },
+    { gw: fakeGw, svc: 'svc', chat: cleanChat as never },
+  )
+  assert.deepEqual(openCaseRes.quickReplies, [])
+})
+
+test('gopSanPhamQuanTam and xuLyBinhLuan: post scoping, 2-post merging, silence under nguoiGiu, and no duplicate SĐT ask', async () => {
+  assert.equal(
+    gopSanPhamQuanTam('IELTS Thực Chiến 6.5+', 'Lập Trình Web Fullstack AI'),
+    'IELTS Thực Chiến 6.5+, Lập Trình Web Fullstack AI',
+  )
+  assert.equal(
+    gopSanPhamQuanTam('IELTS Thực Chiến 6.5+', 'ielts thuc chien 6.5+'),
+    'IELTS Thực Chiến 6.5+',
+  )
+  assert.equal(gopSanPhamQuanTam('Tư vấn chung', 'IELTS 6.5+'), 'IELTS 6.5+')
+  assert.ok(gopSanPhamQuanTam('A'.repeat(180), 'B'.repeat(180)).length <= 240)
+
+  const spIelts: SanPhamTriThuc = {
+    id: 'KH-01', ten: 'IELTS Thực Chiến 6.5+', gia: 7_500_000, giaHienThi: '7.500.000đ',
+    uuDai: 'Giảm 10%', chiNhanh: 'Quận 1 TP.HCM', hotline: '18008866', moTa: '12 tuần', raw: {},
+  }
+  const spFullstack: SanPhamTriThuc = {
+    id: 'KH-02', ten: 'Lập Trình Web Fullstack AI', gia: 9_800_000, giaHienThi: '9.800.000đ',
+    uuDai: 'Giảm 15%', chiNhanh: 'Bình Thạnh TP.HCM', hotline: '18008866', moTa: '16 tuần', raw: {},
+  }
+  const post1: BaiTruyenThongRow = {
+    ...BAI, id: '11111111-1111-4111-8111-111111111111', san_pham_ids: ['KH-01'], san_pham_snapshot: [spIelts],
+  }
+  const post2: BaiTruyenThongRow = {
+    ...BAI, id: '22222222-2222-4222-8222-222222222222', san_pham_ids: ['KH-02'], san_pham_snapshot: [spFullstack],
+  }
+
+  // 1) Single-product scoping + 2-post merge within 5 min
+  const t0 = Date.parse('2026-12-20T10:00:00Z')
+  const khachStore: Array<Record<string, unknown>> = []
+  const msgStore: Array<Record<string, unknown>> = []
+  const gwStateful = async (_svc: string, path: string, opts?: { method?: string; body?: unknown }) => {
+    if (path.startsWith('/data/khach_tu_kenh')) {
+      if (opts?.method === 'POST') {
+        const row = { id: 'k-1', ...(opts.body as Record<string, unknown>) }
+        khachStore.unshift(row)
+        return [row]
+      }
+      if (opts?.method === 'PATCH') {
+        if (khachStore[0]) Object.assign(khachStore[0], opts.body)
+        return khachStore.slice(0, 1)
+      }
+      return khachStore.slice(0, 1)
+    }
+    if (path.startsWith('/data/tuong_tac_fb')) {
+      if (opts?.method === 'POST') {
+        const row = { id: `m-${msgStore.length + 1}`, tao_luc: new Date(nowClock).toISOString(), ...(opts.body as Record<string, unknown>) }
+        msgStore.unshift(row)
+        return [row]
+      }
+      if (path.includes('external_id=eq.')) return []
+      if (path.includes('chieu=eq.ra')) return msgStore.filter((m) => m.chieu === 'ra').slice(0, 1)
+      return msgStore.slice(0, 8)
+    }
+    return []
+  }
+
+  let nowClock = t0
+  const r1 = await xuLyBinhLuan(
+    {
+      bai: post1, cauHinh: CAU_HINH, sanPham: [spIelts, spFullstack], quyChe: [],
+      commentId: 'cmt_p1', senderId: 'u_2post', senderName: 'Hùng', message: 'ib giá', cheDo: 'sandbox',
+    },
+    { gw: gwStateful, svc: 'svc', now: () => nowClock },
+  )
+  assert.match(r1.tinRieng, /IELTS Thực Chiến 6\.5\+/)
+  assert.doesNotMatch(r1.tinRieng, /Fullstack AI/, 'single-product post comment must not include unrelated courses')
+  assert.equal(khachStore[0]?.san_pham, 'IELTS Thực Chiến 6.5+')
+
+  // 2 minutes later: comment on Post 2 (Fullstack AI) -> merges products & returns multi-post choice quickReplies
+  nowClock = t0 + 2 * 60_000
+  const r2 = await xuLyBinhLuan(
+    {
+      bai: post2, cauHinh: { ...CAU_HINH, che_do: 'facebook' }, sanPham: [spIelts, spFullstack], quyChe: [],
+      commentId: 'cmt_p2', senderId: 'u_2post', senderName: 'Hùng', message: 'khóa này sao ạ', cheDo: 'sandbox',
+    },
+    { gw: gwStateful, svc: 'svc', now: () => nowClock },
+  )
+  assert.equal(khachStore[0]?.san_pham, 'IELTS Thực Chiến 6.5+, Lập Trình Web Fullstack AI')
+  assert.match(r2.tinRieng, /9\.800\.000đ/)
+  assert.ok(r2.quickReplies?.some((q) => q.payload === 'QR_BOTH'))
+  assert.ok(r2.quickReplies?.some((q) => q.payload === 'QR_FILL_FORM'))
+
+  // 2) Silence when nguoiGiu is set: skips private reply, still updates merged product & logs incoming comment
+  const beforeOut = msgStore.filter((m) => m.chieu === 'ra').length
+  const rHeld = await xuLyBinhLuan(
+    {
+      bai: post2, cauHinh: CAU_HINH, sanPham: [spIelts, spFullstack], quyChe: [],
+      commentId: 'cmt_held', senderId: 'u_2post', senderName: 'Hùng', message: 'cho hỏi thêm',
+      cheDo: 'sandbox', nguoiGiu: 'nv.tuvanq1', coHoSoMo: true,
+    },
+    { gw: gwStateful, svc: 'svc', now: () => nowClock + 10_000 },
+  )
+  assert.equal(rHeld.imLang, true)
+  assert.equal(rHeld.tinRieng, '')
+  assert.deepEqual(rHeld.quickReplies, [])
+  assert.equal(msgStore.filter((m) => m.chieu === 'ra').length, beforeOut, 'must NOT send private reply while consultant holds chat')
+
+  // 3) Open case (unassigned) or customer already gave phone -> concise price only, forbids asking SĐT, quickReplies=[]
+  let capturedPrompt = ''
+  const rNoPhone = await xuLyBinhLuan(
+    {
+      bai: post2, cauHinh: CAU_HINH, sanPham: [spIelts, spFullstack], quyChe: [],
+      commentId: 'cmt_open_case', senderId: 'u_2post', senderName: 'Hùng', message: 'ib giá lớp này',
+      cheDo: 'sandbox', coHoSoMo: true,
+    },
+    {
+      gw: gwStateful,
+      svc: 'svc',
+      now: () => nowClock + 20_000,
+      chat: (async (msgs: Array<{ role: string; content: string }>) => {
+        capturedPrompt = msgs[1]?.content ?? ''
+        return { content: 'Dạ Lập Trình Web Fullstack AI học phí 9.800.000đ, ưu đãi Giảm 15% ạ.' }
+      }) as never,
+    },
+  )
+  assert.match(capturedPrompt, /KHÔNG hỏi lại SĐT/i)
+  assert.doesNotMatch(rNoPhone.tinRieng, /SĐT|số điện thoại/i)
+  assert.deepEqual(rNoPhone.quickReplies, [])
 })

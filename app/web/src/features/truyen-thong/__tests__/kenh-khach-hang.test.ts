@@ -837,6 +837,57 @@ test('8) Sandbox chat Enter uses keydown.enter.prevent so UiDialog form is not s
   page.unmount()
 })
 
+test('8b) Sandbox quick reply QR_FILL_FORM updates placeholder without hardcoded fake name, and normal quick reply forwards payload', async () => {
+  const { callApi } = makeChannelApi({ laQuanLy: false, toi: 'nv.linh' })
+  const chatBodies: Array<Record<string, unknown>> = []
+  const wrappedApi = async (path: string, init?: { method?: string; body?: unknown }) => {
+    if (init?.method === 'POST' && path === '/truyen-thong/chat-thu') {
+      chatBodies.push((init.body ?? {}) as Record<string, unknown>)
+      return {
+        traLoi: 'Học phí IELTS 7.500.000đ ạ',
+        kiemSoat: { trangThai: 'hop-le', loi: [] },
+        lead: null,
+        daTaoMoiLead: false,
+        quickReplies: [
+          { title: 'Gửi SĐT tư vấn', payload: 'QR_FILL_FORM', prompt: '' },
+          { title: 'Gặp tư vấn viên', payload: 'QR_HUMAN', prompt: 'Cho mình gặp tư vấn viên để hỗ trợ thêm nhé' },
+        ],
+      }
+    }
+    return callApi(path, init)
+  }
+
+  const page = await mountSfc('features/truyen-thong/TruyenThong.vue', {
+    callApi: wrappedApi,
+    provide: { [NAVIGATE]: () => {} },
+  })
+  await flush(page)
+  await page.click('kkh-btn-sandbox')
+  await flush(page)
+
+  await page.input('tt-chat-input', 'Cho hỏi giá IELTS')
+  await page.click('tt-chat-send')
+  await flush(page)
+
+  // Click QR_FILL_FORM -> focuses #tt-chat-input, sets hint placeholder, does NOT prefill a fake person name
+  assert.ok(page.el('tt-qr-QR_FILL_FORM'), 'QR_FILL_FORM button must render')
+  assert.ok(page.el('tt-qr-QR_HUMAN'), 'QR_HUMAN button must render')
+
+  await page.click('tt-qr-QR_FILL_FORM')
+  await flush(page)
+  const chatInp = page.need('tt-chat-input')
+  assert.equal(chatInp.props.value, '', 'QR_FILL_FORM must NOT prefill a hardcoded fake name')
+  assert.equal(chatInp.props.placeholder, 'Nhập Họ tên - SĐT (vd: Minh Anh - 0912345678)')
+  assert.equal(page.focused, 'tt-chat-input')
+
+  // Click QR_HUMAN -> sends payload in POST /truyen-thong/chat-thu
+  await page.click('tt-qr-QR_HUMAN')
+  await flush(page)
+  assert.equal(chatBodies.at(-1)?.payload, 'QR_HUMAN')
+  assert.equal(chatBodies.at(-1)?.message, 'Cho mình gặp tư vấn viên để hỗ trợ thêm nhé')
+  page.unmount()
+})
+
 test('9) KhungChiTiet renders error alert and close button even when previewRow is null and /hoi-thoai/:sid fails', async () => {
   let closed = 0
   const failingApi = async (path: string) => {

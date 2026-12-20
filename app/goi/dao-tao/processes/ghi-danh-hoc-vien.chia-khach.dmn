@@ -6,11 +6,12 @@
       <input id="i1" label="Chi nhánh"><inputExpression id="e1" typeRef="string"><text>chiNhanh</text></inputExpression></input>
       <input id="i2" label="Chương trình"><inputExpression id="e2" typeRef="string"><text>sanPham</text></inputExpression></input>
       <output id="o1" name="nhomTuVan" typeRef="string">
-        <extensionElements><placetflow:values><placetflow:value from="group" code="tu-van-quan-1" label=""/><placetflow:value from="group" code="tu-van-tuyen-sinh" label=""/></placetflow:values></extensionElements>
-        <outputValues><text>&quot;tu-van-quan-1&quot;,&quot;tu-van-tuyen-sinh&quot;</text></outputValues>
+        <extensionElements><placetflow:values><placetflow:value from="group" code="tu-van-quan-1" label=""/><placetflow:value from="group" code="tu-van-binh-thanh" label=""/><placetflow:value from="group" code="tu-van-tuyen-sinh" label=""/></placetflow:values></extensionElements>
+        <outputValues><text>&quot;tu-van-quan-1&quot;,&quot;tu-van-binh-thanh&quot;,&quot;tu-van-tuyen-sinh&quot;</text></outputValues>
       </output>
       <rule id="r1"><inputEntry id="r1i1"><text>== &quot;Quận 1 TP.HCM&quot;</text></inputEntry><inputEntry id="r1i2"><text>-</text></inputEntry><outputEntry id="r1o1"><text>&quot;tu-van-quan-1&quot;</text></outputEntry></rule>
-      <rule id="r2"><inputEntry id="r2i1"><text>-</text></inputEntry><inputEntry id="r2i2"><text>-</text></inputEntry><outputEntry id="r2o1"><text>&quot;tu-van-tuyen-sinh&quot;</text></outputEntry></rule>
+      <rule id="r2"><inputEntry id="r2i1"><text>== &quot;Bình Thạnh TP.HCM&quot;</text></inputEntry><inputEntry id="r2i2"><text>-</text></inputEntry><outputEntry id="r2o1"><text>&quot;tu-van-binh-thanh&quot;</text></outputEntry></rule>
+      <rule id="r3"><inputEntry id="r3i1"><text>-</text></inputEntry><inputEntry id="r3i2"><text>-</text></inputEntry><outputEntry id="r3o1"><text>&quot;tu-van-tuyen-sinh&quot;</text></outputEntry></rule>
     </decisionTable>
   </decision>
 </definitions>

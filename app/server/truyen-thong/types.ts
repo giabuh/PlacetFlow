@@ -17,6 +17,7 @@ export type QuickReplyOption = {
   title: string
   payload: string
   prompt?: string
+  contentType?: 'text' | 'user_phone_number'
 }
 
 export type TruyenThongSkillRow = {

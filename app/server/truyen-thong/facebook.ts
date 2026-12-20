@@ -389,12 +389,15 @@ export async function guiTinMessenger(
   opts?: { quickReplies?: readonly QuickReplyOption[] },
 ): Promise<string> {
   const quickReplies = (opts?.quickReplies ?? [])
-    .map((q) => ({
-      content_type: 'text' as const,
-      title: String(q.title ?? '').trim().slice(0, 20),
-      payload: String(q.payload ?? q.title ?? '').trim().slice(0, 200),
-    }))
-    .filter((q) => q.title && q.payload)
+    .map((q) => {
+      if (q.contentType === 'user_phone_number') {
+        return { content_type: 'user_phone_number' as const }
+      }
+      const title = String(q.title ?? '').trim().slice(0, 20)
+      const payload = String(q.payload ?? q.title ?? '').trim().slice(0, 200)
+      return title && payload ? { content_type: 'text' as const, title, payload } : null
+    })
+    .filter((q): q is { content_type: 'user_phone_number' } | { content_type: 'text'; title: string; payload: string } => q !== null)
     .slice(0, 4)
 
   const msgBody: Record<string, unknown> = { text: message }

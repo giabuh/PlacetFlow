@@ -26,7 +26,7 @@ const PACKS = [
     key: 'ghi-danh-hoc-vien',
     decision: 'ghiDanhHocVien_chiaKhach',
     buocTiepKhach: ['tuVanQ1', 'tuVanReview'],
-    roles: ['nhan-vien', 'ban-giam-doc', 'tu-van-quan-1', 'tu-van-tuyen-sinh'],
+    roles: ['nhan-vien', 'ban-giam-doc', 'tu-van-quan-1', 'tu-van-binh-thanh', 'tu-van-tuyen-sinh'],
     bpmn: 'goi/dao-tao/processes/ghi-danh-hoc-vien.bpmn20.xml',
     dmnName: 'ghi-danh-hoc-vien.chia-khach.dmn',
     dmn: 'goi/dao-tao/processes/ghi-danh-hoc-vien.chia-khach.dmn',

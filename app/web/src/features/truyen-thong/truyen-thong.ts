@@ -95,7 +95,7 @@ export type HoiThoaiListResponse = {
   laQuanLy: boolean
   toi: string
   nhom: HoiThoaiNhom
-  danhSachTuVan?: NhanVienTuVanCfg[]
+  danhSachTuVan?: Array<NhanVienTuVanCfg & { nhom?: string[] }>
 }
 
 export type TuVanOption = {
@@ -146,12 +146,13 @@ export function buildTuVanOptions(input: {
   nhom?: HoiThoaiNhom | null
   toi?: string
 }): TuVanOption[] {
-  const map = new Map<string, string>()
+  const names = new Map<string, string>()
   const add = (username: string | undefined, ten?: string) => {
     const u = String(username ?? '').trim()
     if (!u) return
-    const label = String(ten ?? '').trim() || map.get(u) || u
-    map.set(u, label)
+    const cleanTen = String(ten ?? '').trim()
+    const existing = names.get(u) ?? ''
+    names.set(u, cleanTen || existing)
   }
   for (const item of input.fromHoiThoai ?? []) add(item.username, item.ten)
   for (const item of input.fromConfig ?? []) add(item.username, item.ten)
@@ -161,8 +162,11 @@ export function buildTuVanOptions(input: {
       add(r.nguoiGiu)
     }
   }
-  add(input.toi)
-  return [...map.entries()].map(([username, label]) => ({ username, label }))
+  if (names.size === 0) add(input.toi)
+  return [...names.entries()].map(([username, ten]) => ({
+    username,
+    label: ten && ten !== username ? `${ten} (${username})` : username,
+  }))
 }
 
 export type ChiTietHoiThoai = {

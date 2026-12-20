@@ -21,7 +21,7 @@ import {
   traLoiCongKhai,
   verifyMetaSignature,
 } from './facebook.ts'
-import { chonSanPhamPhuHop, xuLyBinhLuan, xuLyTinNhanKhach } from './luong-khach.ts'
+import { baiKhopSanPham, chonSanPhamPhuHop, xuLyBinhLuan, xuLyTinNhanKhach } from './luong-khach.ts'
 import {
   MAU_CHUNG_KEY,
   NHOM_TIEP_KHACH_RE,
@@ -29,6 +29,7 @@ import {
   damBaoHoSo,
   damBaoTroLy,
   kiemTraHopDongDaTrienKhai,
+  nguoiGiu,
   nhanViec,
   timDinhNghiaMoiNhat,
   timDonViTroLy,
@@ -184,6 +185,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
   const kenhKhachDeps: KenhKhachDeps = {
     gw: gw as unknown as GwFn,
     bffToken,
+    idp: deps.idp ?? (env.USERS_CLIENT_SECRET?.trim() ? ctx.idp : undefined),
     startRequest: (svcTok, username, processId, values, log) => app.startRequest(svcTok, username, processId, values, log),
     env,
     fetchFn,
@@ -1844,6 +1846,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       ? body.senderId.trim().slice(0, 80)
       : `sbx_user_${req.user.username}`
 
+    const holder = await nguoiGiu(gw as unknown as GwFn, svc, senderId, { log: req.log })
     const res = await xuLyBinhLuan(
       {
         bai,
@@ -1855,6 +1858,8 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         senderName,
         message,
         cheDo: 'sandbox',
+        nguoiGiu: holder.nguoiGiu,
+        coHoSoMo: holder.coHoSoMo,
       },
       { gw, svc, chat: chatFn, env, fetchFn, log: req.log },
     )
@@ -1922,8 +1927,10 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         senderId,
         senderName,
         message,
+        payload,
         nguonKenh: 'sandbox-chat',
         cheDo: 'sandbox',
+        coHoSoMo: truoc.cheDo === 'trong-gioi-han',
       },
       { gw, svc, chat: chatFn, env, fetchFn, log: req.log },
     )
@@ -1950,9 +1957,13 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     const traLoi = sau?.hoSoMoi && !/chuyển tư vấn viên|tiếp nhận/i.test(res.traLoi)
       ? `${res.traLoi}\nEm đã chuyển thông tin cho tư vấn viên, bạn sẽ nhắn hỗ trợ anh/chị ngay ạ!`
       : res.traLoi
+    const quickReplies = (sau?.hoSoMoi || truoc.cheDo === 'trong-gioi-han') ? [] : (res.quickReplies ?? [])
+    const anhBaiId = bai && res.anhBaiId && baiKhopSanPham(bai, res.sanPham) ? res.anhBaiId : null
     return {
       ...res,
       traLoi,
+      quickReplies,
+      anhBaiId,
       imLang: false,
       lyDoImLang: '',
       cheDo: truoc.cheDo,
@@ -2019,6 +2030,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
           binhLuanMoi++
           continue
         }
+        const cmtHolder = await nguoiGiu(gw as unknown as GwFn, svc, c.fromId, { log: req.log })
         await xuLyBinhLuan(
           {
             bai,
@@ -2032,6 +2044,8 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
             cheDo: 'facebook',
             token,
             pageId,
+            nguoiGiu: cmtHolder.nguoiGiu,
+            coHoSoMo: cmtHolder.coHoSoMo,
           },
           { gw, svc, chat: chatFn, env, fetchFn, log: req.log },
         )
@@ -2084,6 +2098,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
           message: m.message,
           nguonKenh: 'messenger',
           cheDo: 'facebook',
+          coHoSoMo: truoc.cheDo === 'trong-gioi-han',
         },
         { gw, svc, chat: chatFn, env, fetchFn, log: req.log },
       )
@@ -2111,9 +2126,10 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         const replyText = sau?.hoSoMoi && !/chuyển tư vấn viên|tiếp nhận/i.test(res.traLoi)
           ? `${res.traLoi}\nEm đã chuyển thông tin cho tư vấn viên, bạn sẽ nhắn hỗ trợ anh/chị ngay ạ!`
           : res.traLoi
+        const qr = (sau?.hoSoMoi || truoc.cheDo === 'trong-gioi-han') ? [] : res.quickReplies
         if (laSenderThat(m.senderId)) {
           await guiTinMessenger(pageId, m.senderId, replyText, token, fetchFn, {
-            quickReplies: cauHinh.bat_quick_replies !== false ? res.quickReplies : undefined,
+            quickReplies: cauHinh.bat_quick_replies !== false && qr?.length ? qr : undefined,
           }).catch((err) => {
             req.log.warn({ err, senderId: m.senderId }, 'truyen-thong: send messenger reply failed')
           })
@@ -2230,6 +2246,8 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
           }).catch(() => null)
           continue
         }
+        const cmtSenderId = fromId || `fb_${commentId}`
+        const cmtHolder = await nguoiGiu(gw as unknown as GwFn, svc, cmtSenderId, { log })
         await xuLyBinhLuan(
           {
             bai,
@@ -2237,12 +2255,14 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
             sanPham: gopSanPham(bai, nguon.items),
             quyChe,
             commentId,
-            senderId: fromId || `fb_${commentId}`,
+            senderId: cmtSenderId,
             senderName: String(val.from?.name ?? 'Khách Facebook'),
             message,
             cheDo: cauHinh.che_do,
             token,
             pageId,
+            nguoiGiu: cmtHolder.nguoiGiu,
+            coHoSoMo: cmtHolder.coHoSoMo,
           },
           { gw, svc, chat: chatFn, env, fetchFn, log },
         )
@@ -2326,8 +2346,10 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
               senderId,
               senderName: 'Khách Messenger',
               message: rawText,
+              payload: qrPayload,
               nguonKenh: 'messenger',
               cheDo: cauHinh.che_do,
+              coHoSoMo: truoc.cheDo === 'trong-gioi-han',
             },
             { gw, svc, chat: chatFn, env, fetchFn, log },
           )
@@ -2355,13 +2377,14 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
             const replyText = sau?.hoSoMoi && !/chuyển tư vấn viên|tiếp nhận/i.test(res.traLoi)
               ? `${res.traLoi}\nEm đã chuyển thông tin cho tư vấn viên, bạn sẽ nhắn hỗ trợ anh/chị ngay ạ!`
               : res.traLoi
+            const qr = (sau?.hoSoMoi || truoc.cheDo === 'trong-gioi-han') ? [] : res.quickReplies
             if (liveFb && laSenderThat(senderId)) {
               await guiTinMessenger(pageId, senderId, replyText, token, fetchFn, {
-                quickReplies: cauHinh.bat_quick_replies !== false ? res.quickReplies : undefined,
+                quickReplies: cauHinh.bat_quick_replies !== false && qr?.length ? qr : undefined,
               }).catch((err) => {
                 log.warn({ err, senderId }, 'truyen-thong: webhook messenger reply failed')
               })
-              if (res.anhBaiId && bai) {
+              if (res.anhBaiId && bai && baiKhopSanPham(bai, res.sanPham)) {
                 await guiPosterNeuBat(bai, cauHinh, pageId, senderId, token, log)
               }
             }

@@ -5,6 +5,7 @@ import { parseRoute, routeOf } from '../../../core/router.ts'
 import {
   AGENT_STEPS,
   buildTimelineSteps,
+  buildTuVanOptions,
   kiemSoatLabel,
   kiemSoatTone,
   nextRovingIndex,
@@ -135,4 +136,29 @@ test('nextRovingIndex handles ArrowLeft/ArrowRight/Home/End and optional vertica
   assert.equal(nextRovingIndex('ArrowUp', 0, 3, true), 2)
   assert.equal(nextRovingIndex('ArrowRight', 0, 1), null)
   assert.equal(nextRovingIndex('Enter', 0, 3), null)
+})
+
+test('buildTuVanOptions formats "Họ tên (username)" and omits admin toi unless roster is empty', () => {
+  const withRoster = buildTuVanOptions({
+    fromHoiThoai: [
+      { username: 'nv.tuvanq1', ten: 'Nguyễn Thảo Vy' },
+      { username: 'nv.tuvanbt', ten: 'Trần Minh Quân' },
+      { username: 'nv.raw', ten: 'nv.raw' },
+    ],
+    toi: 'quan.tri',
+  })
+  assert.deepEqual(withRoster, [
+    { username: 'nv.tuvanq1', label: 'Nguyễn Thảo Vy (nv.tuvanq1)' },
+    { username: 'nv.tuvanbt', label: 'Trần Minh Quân (nv.tuvanbt)' },
+    { username: 'nv.raw', label: 'nv.raw' },
+  ])
+
+  const fallbackEmpty = buildTuVanOptions({
+    fromHoiThoai: [],
+    fromConfig: [],
+    defaultUser: '',
+    nhom: { choNguoi: [], dangTuVan: [], chamSoc: [], tuDong: [] },
+    toi: 'quan.tri',
+  })
+  assert.deepEqual(fallbackEmpty, [{ username: 'quan.tri', label: 'quan.tri' }])
 })

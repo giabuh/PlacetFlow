@@ -63,7 +63,7 @@ test('trichNhomTuVanTuXml extracts fixed BPMN candidateGroups and DMN nhomTuVan 
   const bpmn = readFileSync('goi/dao-tao/processes/ghi-danh-hoc-vien.bpmn20.xml', 'utf8')
   const dmn = readFileSync('goi/dao-tao/processes/ghi-danh-hoc-vien.chia-khach.dmn', 'utf8')
   const groups = trichNhomTuVanTuXml(bpmn, [dmn])
-  assert.deepEqual(groups.sort(), ['tu-van-quan-1', 'tu-van-tuyen-sinh'])
+  assert.deepEqual(groups.sort(), ['tu-van-binh-thanh', 'tu-van-quan-1', 'tu-van-tuyen-sinh'])
 })
 
 // ---------------- Hook tests (no Fastify) ----------------
@@ -1414,7 +1414,7 @@ test('Finding 5: docNhomTuVan không cache kết quả lỗi tạm thời của 
   assert.equal(first.size, 0)
 
   const second = await docNhomTuVan({ gw, log: NOOP_LOG, now: () => 2_000 }, 'svc', cfg)
-  assert.deepEqual([...second].sort(), ['tu-van-quan-1', 'tu-van-tuyen-sinh'])
+  assert.deepEqual([...second].sort(), ['tu-van-binh-thanh', 'tu-van-quan-1', 'tu-van-tuyen-sinh'])
 })
 
 test('Finding 6: POST /dong-bo, PATCH /theo-sender/:sid/bot, POST /phan-hoi-thu-cong tuân thủ bat_kenh_khach và quyền 4.8', async (t) => {
@@ -2758,4 +2758,92 @@ test('Final review guards: /khach, /bam-duoi, /theo-sender/:sid/bot (hoSo=null),
     headers: { authorization: 'Bearer x' }, payload: { chamSoc: 'khong' },
   })
   assert.equal(noDefDaQuyet.statusCode, 400, noDefDaQuyet.body)
+})
+
+test('GET /api/truyen-thong/hoi-thoai returns danhSachTuVan from intake groups enriched with full names from ns_can_bo', async (t) => {
+  xoaToanBoCacheGiu()
+  xoaCacheNhomTuVan()
+  const bpmn = readFileSync('goi/dao-tao/processes/ghi-danh-hoc-vien.bpmn20.xml', 'utf8')
+  const dmn = readFileSync('goi/dao-tao/processes/ghi-danh-hoc-vien.chia-khach.dmn', 'utf8')
+
+  const fakeGw = (async (_tok: string, path: string) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, bat_kenh_khach: true, quy_trinh_khach: 'ghi-danh-hoc-vien', nhom_tiep_khach: 'tu-van-tuyen-sinh' }]
+    }
+    if (path === '/workflow/repository/process-definitions?key=ghi-danh-hoc-vien&latest=true') {
+      return { data: [{ id: 'ghi-danh-hoc-vien:2:def2', key: 'ghi-danh-hoc-vien' }] }
+    }
+    if (path === '/workflow/repository/process-definitions/ghi-danh-hoc-vien%3A2%3Adef2/resourcedata') {
+      return bpmn
+    }
+    if (path.startsWith('/workflow-dmn/dmn-repository/decisions?key=ghiDanhHocVien_chiaKhach')) {
+      return { data: [{ deploymentId: 'dmn-1', resourceName: 'ghi-danh-hoc-vien.chia-khach.dmn' }] }
+    }
+    if (path.startsWith('/workflow-dmn/dmn-repository/deployments/dmn-1/resourcedata/')) {
+      return dmn
+    }
+    if (path.startsWith('/data/ns_can_bo')) {
+      return [
+        { ma_cb: 'nv.tuvanq1', ho_ten: 'Nguyễn Thảo Vy' },
+        { ma_cb: 'nv.tuvanbt', ho_ten: 'Trần Minh Quân' },
+        { ma_cb: 'nv.tuvansinh', ho_ten: 'Võ Khánh Linh' },
+      ]
+    }
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const fakeIdp = (async (path: string) => {
+    if (path.startsWith('/roles/tu-van-quan-1/users')) {
+      return {
+        status: 200,
+        body: [
+          { username: 'nv.tuvanq1', firstName: 'Thảo Vy', lastName: 'Nguyễn', enabled: true },
+          { username: TRO_LY, firstName: 'Trợ lý', lastName: '', enabled: true },
+          { username: 'service-account-placetflow-bff', enabled: true },
+        ],
+        headers: new Headers(),
+      }
+    }
+    if (path.startsWith('/roles/tu-van-binh-thanh/users')) {
+      return {
+        status: 200,
+        body: [{ username: 'nv.tuvanbt', firstName: 'Minh Quân', lastName: 'Trần', enabled: true }],
+        headers: new Headers(),
+      }
+    }
+    if (path.startsWith('/roles/tu-van-tuyen-sinh/users')) {
+      return {
+        status: 200,
+        body: [
+          { username: 'nv.tuvansinh', enabled: true },
+          { username: 'nv.tuvanq1', enabled: true },
+        ],
+        headers: new Headers(),
+      }
+    }
+    return { status: 404, body: [], headers: new Headers() }
+  }) as unknown as typeof import('../../infra/platform.ts').idp
+
+  const app = await buildApp({
+    logger: false,
+    env: { ...process.env, TRUYEN_THONG_WORKER: 'off', GEMINI_API_KEY: '' },
+    gw: fakeGw,
+    idp: fakeIdp,
+    bffToken: async () => 'svc',
+    verifyUser: async () => user('quan.tri', ['quan-tri-he-thong'], 'Quản trị'),
+  })
+  t.after(() => app.close())
+
+  const res = await app.inject({ method: 'GET', url: '/api/truyen-thong/hoi-thoai', headers: { authorization: 'Bearer x' } })
+  assert.equal(res.statusCode, 200, res.body)
+  const data = res.json() as { danhSachTuVan: Array<{ username: string; ten: string; nhom: string[] }> }
+  assert.equal(data.danhSachTuVan.length, 3)
+  assert.ok(!data.danhSachTuVan.some((u) => u.username === TRO_LY || u.username.startsWith('service-account-')))
+  const q1 = data.danhSachTuVan.find((u) => u.username === 'nv.tuvanq1')
+  assert.deepEqual(q1, { username: 'nv.tuvanq1', ten: 'Nguyễn Thảo Vy', nhom: ['tu-van-quan-1', 'tu-van-tuyen-sinh'] })
+  const bt = data.danhSachTuVan.find((u) => u.username === 'nv.tuvanbt')
+  assert.deepEqual(bt, { username: 'nv.tuvanbt', ten: 'Trần Minh Quân', nhom: ['tu-van-binh-thanh'] })
+  const ts = data.danhSachTuVan.find((u) => u.username === 'nv.tuvansinh')
+  assert.deepEqual(ts, { username: 'nv.tuvansinh', ten: 'Võ Khánh Linh', nhom: ['tu-van-tuyen-sinh'] })
 })

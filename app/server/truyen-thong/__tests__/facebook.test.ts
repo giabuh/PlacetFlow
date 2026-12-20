@@ -187,13 +187,22 @@ test('guiTrangThaiDangGo, guiTinMessenger quick_replies and guiAnhMessenger send
   assert.equal(typingBody.sender_action, 'typing_on')
 
   const mid = await guiTinMessenger('PAGE_1', 'PSID_1', 'Chào bạn!', 'tok', mockFetch, {
-    quickReplies: [{ title: 'Đăng ký giữ chỗ ngay hôm nay', payload: 'QR_DANG_KY' }],
+    quickReplies: [
+      { title: 'Gửi SĐT', payload: 'QR_PHONE', contentType: 'user_phone_number' },
+      { title: 'Đăng ký giữ chỗ ngay hôm nay', payload: 'QR_DANG_KY' },
+    ],
   })
   assert.equal(mid, 'mid_ok_1')
-  const msgBody = JSON.parse(String(seen[1].body)) as { message: { quick_replies: Array<{ title: string; payload: string }> } }
-  assert.equal(msgBody.message.quick_replies.length, 1)
-  assert.ok(msgBody.message.quick_replies[0].title.length <= 20)
-  assert.equal(msgBody.message.quick_replies[0].payload, 'QR_DANG_KY')
+  const msgBody = JSON.parse(String(seen[1].body)) as {
+    message: { quick_replies: Array<{ content_type: string; title?: string; payload?: string }> }
+  }
+  assert.equal(msgBody.message.quick_replies.length, 2)
+  assert.deepEqual(msgBody.message.quick_replies[0], { content_type: 'user_phone_number' })
+  assert.equal('title' in msgBody.message.quick_replies[0], false, 'user_phone_number must omit title')
+  assert.equal('payload' in msgBody.message.quick_replies[0], false, 'user_phone_number must omit payload')
+  assert.equal(msgBody.message.quick_replies[1].content_type, 'text')
+  assert.ok((msgBody.message.quick_replies[1].title ?? '').length <= 20)
+  assert.equal(msgBody.message.quick_replies[1].payload, 'QR_DANG_KY')
 
   const imgMid = await guiAnhMessenger('PAGE_1', 'PSID_1', Buffer.from([0x89, 0x50, 0x4e, 0x47]), 'tok', mockFetch)
   assert.equal(imgMid, 'mid_ok_1')

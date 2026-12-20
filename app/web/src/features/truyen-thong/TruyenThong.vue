@@ -58,8 +58,10 @@ type ChatTurn = {
   quickReplies?: QuickReplyOption[]
   imageUrl?: string
 }
+const DEFAULT_CHAT_PLACEHOLDER = 'Nhập câu hỏi giá hoặc SĐT khách hàng…'
 const chatPostId = ref('')
 const chatInput = ref('')
+const chatPlaceholder = ref(DEFAULT_CHAT_PLACEHOLDER)
 const chatSending = ref(false)
 const chatError = ref('')
 const chatHistory = ref<ChatTurn[]>([])
@@ -182,20 +184,21 @@ function revokeChatImages() {
 }
 
 async function handleQuickReply(qr: QuickReplyOption) {
-  if (qr.payload === 'QR_FILL_FORM') {
-    chatInput.value = qr.prompt || 'Nguyễn Minh Anh - 0912345678 - Quận 1'
+  if (qr.payload === 'QR_FILL_FORM' || qr.contentType === 'user_phone_number') {
+    chatPlaceholder.value = 'Nhập Họ tên - SĐT (vd: Minh Anh - 0912345678)'
     globalThis.document?.getElementById?.('tt-chat-input')?.focus?.()
     return
   }
-  await sendTestChat(qr.prompt || qr.title)
+  await sendTestChat(qr.prompt || qr.title, qr.payload)
 }
 
-async function sendTestChat(preset?: string) {
+async function sendTestChat(preset?: string, payload?: string) {
   const text = (preset ?? chatInput.value).trim()
   if (!text || chatSending.value) return
   chatSending.value = true
   chatError.value = ''
   if (!preset) chatInput.value = ''
+  chatPlaceholder.value = DEFAULT_CHAT_PLACEHOLDER
   chatHistory.value = [...chatHistory.value, { role: 'khach', text }]
   try {
     const res = await props.callApi<{
@@ -210,7 +213,11 @@ async function sendTestChat(preset?: string) {
       lyDoImLang?: string
     }>('/truyen-thong/chat-thu', {
       method: 'POST',
-      body: { baiId: chatPostId.value || undefined, message: text },
+      body: {
+        baiId: chatPostId.value || undefined,
+        message: text,
+        ...(payload ? { payload } : {}),
+      },
     })
     let imageUrl: string | undefined
     if (res.anhBaiId && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
@@ -333,7 +340,7 @@ onBeforeUnmount(revokeChatImages)
             </span>
             <div v-if="turn.role === 'bot' && idx === chatHistory.length - 1 && turn.quickReplies?.length"
               class="flex flex-wrap gap-1.5 pt-0.5">
-              <button v-for="qr in turn.quickReplies" :key="qr.payload" type="button" :disabled="chatSending || !!busy"
+              <button v-for="qr in turn.quickReplies" :key="qr.payload" :id="`tt-qr-${qr.payload}`" type="button" :disabled="chatSending || !!busy"
                 class="cursor-pointer rounded-pill border border-blue bg-canvas px-3 py-1 text-micro font-semibold text-blue-deep transition hover:bg-blue-tint disabled:opacity-50"
                 @click="handleQuickReply(qr)">
                 {{ qr.title }}
@@ -350,7 +357,7 @@ onBeforeUnmount(revokeChatImages)
 
         <div class="flex gap-2">
           <input id="tt-chat-input" :value="chatInput" :class="input" class="min-w-0 flex-1" maxlength="800"
-            :disabled="chatSending || !!busy" placeholder="Nhập câu hỏi giá hoặc SĐT khách hàng…"
+            :disabled="chatSending || !!busy" :placeholder="chatPlaceholder"
             @input="chatInput = ($event.target as HTMLInputElement).value"
             @keydown.enter.prevent="sendTestChat()" />
           <UiButton id="tt-chat-send" variant="primary" :disabled="!chatInput.trim() || chatSending || !!busy"

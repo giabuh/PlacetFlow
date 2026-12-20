@@ -12,7 +12,8 @@
   },
   "vaiTro": [
     { "ma": "tu-van-tuyen-sinh", "ten": "Tư vấn tuyển sinh" },
-    { "ma": "tu-van-quan-1", "ten": "Tư vấn Quận 1" }
+    { "ma": "tu-van-quan-1", "ten": "Tư vấn Quận 1" },
+    { "ma": "tu-van-binh-thanh", "ten": "Tư vấn Bình Thạnh" }
   ],
   "nguon": [
     { "tep": "nguon-chuong-trinh.csv", "ten": "Chương trình học", "don_vi": "dao-tao" }
