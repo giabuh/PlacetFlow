@@ -25,7 +25,7 @@ const PACKS = [
   {
     key: 'ghi-danh-hoc-vien',
     decision: 'ghiDanhHocVien_chiaKhach',
-    buocTiepKhach: ['tuVanQ1', 'tuVanReview'],
+    buocTiepKhach: ['tuVanQ1', 'tuVanBT', 'tuVanReview'],
     roles: ['nhan-vien', 'ban-giam-doc', 'tu-van-quan-1', 'tu-van-binh-thanh', 'tu-van-tuyen-sinh'],
     bpmn: 'goi/dao-tao/processes/ghi-danh-hoc-vien.bpmn20.xml',
     dmnName: 'ghi-danh-hoc-vien.chia-khach.dmn',
@@ -164,4 +164,29 @@ test('hai quy trình mở sửa được trên khung vẽ (không viewOnly, khô
     assert.equal(contract.ok, true, `${p.key} round-trip kiemHopDong: ${contract.loi.join('; ')}`)
     assert.deepEqual([...contract.buocTiepKhach].sort(), [...p.buocTiepKhach].sort(), `${p.key} round-trip buocTiepKhach`)
   }
+})
+
+test('ghi-danh-hoc-vien nối nhánh tu-van-binh-thanh giữa DMN và BPMN và mở chỉnh sửa trên Canvas không viewOnly', () => {
+  const bpmn = readFileSync('goi/dao-tao/processes/ghi-danh-hoc-vien.bpmn20.xml', 'utf8')
+  const dmn = readFileSync('goi/dao-tao/processes/ghi-danh-hoc-vien.chia-khach.dmn', 'utf8')
+
+  assert.match(dmn, /&quot;Bình Thạnh TP\.HCM&quot;[\s\S]*&quot;tu-van-binh-thanh&quot;/)
+  assert.match(bpmn, /id="toBT"[^>]*sourceRef="gwNhom"[^>]*targetRef="tuVanBT"/)
+  assert.match(bpmn, /\$\{nhomTuVan == 'tu-van-binh-thanh'\}/)
+  assert.match(bpmn, /<userTask id="tuVanBT"[^>]*flowable:candidateGroups="tu-van-binh-thanh"/)
+  assert.match(bpmn, /<exclusiveGateway id="gwDecisionBT"\/>/)
+  assert.match(bpmn, /id="approvedBT"[^>]*sourceRef="gwDecisionBT"[^>]*targetRef="issue"/)
+  assert.match(bpmn, /id="rejectedBT"[^>]*sourceRef="gwDecisionBT"[^>]*targetRef="end-rejected"/)
+
+  const templates = availableTemplates()
+  const { graph } = packageToGraph(
+    { bpmn, dmns: [{ name: 'ghi-danh-hoc-vien.chia-khach.dmn', xml: dmn }] },
+    { sources: ENTERPRISE_SOURCES, templates },
+  )
+  assert.equal(graph.viewOnly, null)
+  assert.deepEqual(graph.dropped, [])
+  assert.ok(
+    graph.nodes.some((n) => (n.kind === 'approval' || n.kind === 'approvalTask' || n.kind === 'staff') && n.props.groups?.includes('tu-van-binh-thanh')),
+    'Canvas graph must contain a node targeting tu-van-binh-thanh',
+  )
 })

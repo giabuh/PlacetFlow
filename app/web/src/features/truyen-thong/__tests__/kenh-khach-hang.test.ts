@@ -1220,3 +1220,70 @@ test('14) StudioSoanBai: loading state before cfgData, checkbox ARIA on EKG item
   assert.match(page.text, /Không thể khởi tạo luồng duyệt bài/)
   page.unmount()
 })
+
+test('15) KenhKhachHang prefers live danhSachTuVan names over stale config and Sandbox forwards QR_DANH_MUC / QR_SP_<id> payloads', async () => {
+  const { callApi } = makeChannelApi({ laQuanLy: true, toi: 'tp.tuvan' })
+  const chatBodies: Array<Record<string, unknown>> = []
+  const wrappedApi = async (path: string, init?: { method?: string; body?: unknown }) => {
+    if ((!init?.method || init.method === 'GET') && path === '/truyen-thong/hoi-thoai') {
+      const base = await callApi(path, init) as Record<string, unknown>
+      return {
+        ...base,
+        danhSachTuVan: [
+          { username: 'nv.linh', ten: 'Võ Khánh Linh (Live EKG)', nhom: ['tu-van-quan-1'] },
+        ],
+      }
+    }
+    if (init?.method === 'POST' && path === '/truyen-thong/chat-thu') {
+      const body = (init.body ?? {}) as Record<string, unknown>
+      chatBodies.push(body)
+      if (body.payload === 'QR_DANH_MUC') {
+        return {
+          traLoi: 'Trung tâm hiện có các khóa IELTS và Fullstack AI ạ.',
+          kiemSoat: { trangThai: 'hop-le', loi: [] },
+          lead: null,
+          daTaoMoiLead: false,
+          quickReplies: [
+            { title: 'Lập Trình Web Fullst', payload: 'QR_SP_sp-fullstack', prompt: 'Cho mình hỏi chi tiết và học phí của Lập Trình Web Fullstack AI' },
+          ],
+        }
+      }
+      return {
+        traLoi: 'Học phí IELTS 7.500.000đ ạ',
+        kiemSoat: { trangThai: 'hop-le', loi: [] },
+        lead: null,
+        daTaoMoiLead: false,
+        quickReplies: [
+          { title: 'Xem khóa khác', payload: 'QR_DANH_MUC', prompt: 'Cho mình xem thêm các khóa học khác' },
+        ],
+      }
+    }
+    return callApi(path, init)
+  }
+
+  const page = await mountSfc('features/truyen-thong/TruyenThong.vue', {
+    callApi: wrappedApi,
+    provide: { [NAVIGATE]: () => {} },
+  })
+  await flush(page)
+
+  // Live danhSachTuVan name must win over stale cauHinh.danh_sach_tu_van name in manager assign dropdown
+  assert.match(page.text, /Võ Khánh Linh \(Live EKG\) \(nv\.linh\)/)
+  assert.doesNotMatch(page.text, /Võ Khánh Linh \(nv\.linh\)/)
+
+  // Sandbox quick replies forward QR_DANH_MUC -> renders Step 1 QR_SP_sp-fullstack -> forwards QR_SP_sp-fullstack
+  await page.click('kkh-btn-sandbox')
+  await flush(page)
+  await page.input('tt-chat-input', 'Hỏi khóa IELTS')
+  await page.click('tt-chat-send')
+  await flush(page)
+  assert.ok(page.el('tt-qr-QR_DANH_MUC'))
+  await page.click('tt-qr-QR_DANH_MUC')
+  await flush(page)
+  assert.equal(chatBodies.at(-1)?.payload, 'QR_DANH_MUC')
+  assert.ok(page.el('tt-qr-QR_SP_sp-fullstack'))
+  await page.click('tt-qr-QR_SP_sp-fullstack')
+  await flush(page)
+  assert.equal(chatBodies.at(-1)?.payload, 'QR_SP_sp-fullstack')
+  page.unmount()
+})

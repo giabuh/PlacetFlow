@@ -501,3 +501,249 @@ test('gopSanPhamQuanTam and xuLyBinhLuan: post scoping, 2-post merging, silence 
   assert.doesNotMatch(rNoPhone.tinRieng, /SĐT|số điện thoại/i)
   assert.deepEqual(rNoPhone.quickReplies, [])
 })
+
+test('xuLyTinNhanKhach: QR_DANH_MUC on 1-product post returns full catalog Step 1 without looping', async () => {
+  const spIelts: SanPhamTriThuc = {
+    id: 'KH-01', ten: 'IELTS Thực Chiến 6.5+', gia: 7_500_000, giaHienThi: '7.500.000đ',
+    uuDai: 'Giảm 10%', chiNhanh: 'Quận 1 TP.HCM', hotline: '18008866', moTa: '12 tuần', raw: {},
+  }
+  const spFullstack: SanPhamTriThuc = {
+    id: 'KH-02', ten: 'Lập Trình Web Fullstack AI', gia: 9_800_000, giaHienThi: '9.800.000đ',
+    uuDai: 'Giảm 15%', chiNhanh: 'Bình Thạnh TP.HCM', hotline: '18008866', moTa: '16 tuần', raw: {},
+  }
+  const spData: SanPhamTriThuc = {
+    id: 'KH-03', ten: 'Phân Tích Dữ Liệu', gia: 5_600_000, giaHienThi: '5.600.000đ',
+    uuDai: '', chiNhanh: 'Thủ Đức TP.HCM', hotline: '18008866', moTa: '8 tuần', raw: {},
+  }
+  const catalog = [spIelts, spFullstack, spData]
+  const ieltsPost: BaiTruyenThongRow = {
+    ...BAI,
+    id: '44444444-1111-4111-8111-111111111111',
+    san_pham_ids: ['KH-01'],
+    san_pham_snapshot: [spIelts],
+    poster_key: 'truyen-thong/ielts.png',
+  }
+
+  const gw = async (_svc: string, path: string, opts?: { method?: string }) => {
+    if (path.startsWith('/data/khach_tu_kenh') && (!opts?.method || opts.method === 'GET')) {
+      return [{ id: 'k-ielts', sender_id: 'u_browse', san_pham: spIelts.ten, chi_nhanh: spIelts.chiNhanh, ho_ten: 'An', sdt: '' }]
+    }
+    return []
+  }
+
+  const res = await xuLyTinNhanKhach(
+    {
+      bai: ieltsPost,
+      cauHinh: CAU_HINH,
+      sanPham: catalog,
+      quyChe: [],
+      senderId: 'u_browse',
+      senderName: 'An',
+      message: 'Xem khóa khác',
+      payload: 'QR_DANH_MUC',
+      nguonKenh: 'messenger',
+    },
+    { gw, svc: 'svc' },
+  )
+
+  assert.equal(res.sanPham, '', 'QR_DANH_MUC must clear effectiveProduct instead of re-locking post/stored product')
+  assert.equal(res.chiNhanh, '', 'QR_DANH_MUC without explicit branch must not inherit storedBranch')
+  assert.equal(res.anhBaiId, null, 'QR_DANH_MUC must not re-attach old single-product post poster')
+  assert.deepEqual(
+    res.quickReplies?.map((q) => q.payload),
+    ['QR_SP_KH-01', 'QR_SP_KH-02', 'QR_SP_KH-03'],
+    'QR_DANH_MUC must return full catalog Step 1 buttons instead of looping on Step 3',
+  )
+  assert.match(res.traLoi, /Lập Trình Web Fullstack AI/)
+  assert.match(res.traLoi, /Phân Tích Dữ Liệu/)
+})
+
+test('xuLyTinNhanKhach: switching product resets stale boNho.chiNhanhNho (single branch auto-updates, multi-branch prompts Step 2)', async () => {
+  const spIelts: SanPhamTriThuc = {
+    id: 'KH-01', ten: 'IELTS Thực Chiến 6.5+', gia: 7_500_000, giaHienThi: '7.500.000đ',
+    uuDai: 'Giảm 10%', chiNhanh: 'Quận 1 TP.HCM', hotline: '18008866', moTa: '12 tuần', raw: {},
+  }
+  const spFullstackBt: SanPhamTriThuc = {
+    id: 'KH-02', ten: 'Lập Trình Web Fullstack AI', gia: 9_800_000, giaHienThi: '9.800.000đ',
+    uuDai: 'Giảm 15%', chiNhanh: 'Bình Thạnh TP.HCM', hotline: '18008866', moTa: '16 tuần', raw: {},
+  }
+  const spFullstackTd: SanPhamTriThuc = { ...spFullstackBt, id: 'KH-02B', chiNhanh: 'Thủ Đức TP.HCM' }
+
+  // 1) Switch from IELTS (Q1) to Fullstack AI (single branch: Bình Thạnh) -> branch resets to Bình Thạnh
+  const patchedSingle: Array<Record<string, unknown>> = []
+  const gwSingle = async (_svc: string, path: string, opts?: { method?: string; body?: unknown }) => {
+    if (path.startsWith('/data/khach_tu_kenh')) {
+      if (opts?.method === 'PATCH') {
+        patchedSingle.push(opts.body as Record<string, unknown>)
+        return []
+      }
+      return [{ id: 'k-sw1', sender_id: 'u_sw1', san_pham: spIelts.ten, chi_nhanh: 'Quận 1 TP.HCM', ho_ten: 'Vy', sdt: '' }]
+    }
+    return []
+  }
+
+  const resSingle = await xuLyTinNhanKhach(
+    {
+      bai: null,
+      cauHinh: CAU_HINH,
+      sanPham: [spIelts, spFullstackBt],
+      quyChe: [],
+      senderId: 'u_sw1',
+      senderName: 'Vy',
+      message: 'Cho mình hỏi khóa Lập Trình Web Fullstack AI',
+      nguonKenh: 'messenger',
+    },
+    { gw: gwSingle, svc: 'svc' },
+  )
+  assert.equal(resSingle.sanPham, spFullstackBt.ten)
+  assert.equal(resSingle.chiNhanh, 'Bình Thạnh TP.HCM', 'must reset stale Quận 1 branch to Fullstack AI Bình Thạnh')
+  assert.equal(patchedSingle[0]?.chi_nhanh, 'Bình Thạnh TP.HCM')
+
+  // 2) Switch from IELTS (Q1) to Fullstack AI (2 branches: Bình Thạnh & Thủ Đức) -> clears stale Q1 and asks Step 2
+  const patchedMulti: Array<Record<string, unknown>> = []
+  const gwMulti = async (_svc: string, path: string, opts?: { method?: string; body?: unknown }) => {
+    if (path.startsWith('/data/khach_tu_kenh')) {
+      if (opts?.method === 'PATCH') {
+        patchedMulti.push(opts.body as Record<string, unknown>)
+        return []
+      }
+      return [{ id: 'k-sw2', sender_id: 'u_sw2', san_pham: spIelts.ten, chi_nhanh: 'Quận 1 TP.HCM', ho_ten: 'Vy', sdt: '' }]
+    }
+    return []
+  }
+
+  const resMulti = await xuLyTinNhanKhach(
+    {
+      bai: null,
+      cauHinh: CAU_HINH,
+      sanPham: [spIelts, spFullstackBt, spFullstackTd],
+      quyChe: [],
+      senderId: 'u_sw2',
+      senderName: 'Vy',
+      message: 'Cho mình hỏi khóa Lập Trình Web Fullstack AI',
+      nguonKenh: 'messenger',
+    },
+    { gw: gwMulti, svc: 'svc' },
+  )
+  assert.equal(resMulti.sanPham, spFullstackBt.ten)
+  assert.equal(resMulti.chiNhanh, '', 'must clear stale Quận 1 branch when new product has multiple other branches')
+  assert.equal(patchedMulti[0]?.chi_nhanh, '')
+  assert.deepEqual(
+    resMulti.quickReplies?.filter((q) => q.payload.startsWith('QR_BRANCH_')).map((q) => q.title),
+    ['Bình Thạnh TP.HCM', 'Thủ Đức TP.HCM'],
+  )
+})
+
+test('xuLyBinhLuan: generic "ib giá" on 2-product post leaves khach_tu_kenh.san_pham empty and shows Step 1 quick replies', async () => {
+  const spIelts: SanPhamTriThuc = {
+    id: 'KH-01', ten: 'IELTS Thực Chiến 6.5+', gia: 7_500_000, giaHienThi: '7.500.000đ',
+    uuDai: 'Giảm 10%', chiNhanh: 'Quận 1 TP.HCM', hotline: '18008866', moTa: '12 tuần', raw: {},
+  }
+  const spFullstack: SanPhamTriThuc = {
+    id: 'KH-02', ten: 'Lập Trình Web Fullstack AI', gia: 9_800_000, giaHienThi: '9.800.000đ',
+    uuDai: 'Giảm 15%', chiNhanh: 'Bình Thạnh TP.HCM', hotline: '18008866', moTa: '16 tuần', raw: {},
+  }
+  const multiPost: BaiTruyenThongRow = {
+    ...BAI,
+    id: '55555555-1111-4111-8111-111111111111',
+    san_pham_ids: ['KH-01', 'KH-02'],
+    san_pham_snapshot: [spIelts, spFullstack],
+  }
+
+  const createdLeads: Array<Record<string, unknown>> = []
+  const gw = async (_svc: string, path: string, opts?: { method?: string; body?: unknown }) => {
+    if (path.startsWith('/data/khach_tu_kenh') && opts?.method === 'POST') {
+      createdLeads.push(opts.body as Record<string, unknown>)
+      return [opts.body]
+    }
+    return []
+  }
+
+  const res = await xuLyBinhLuan(
+    {
+      bai: multiPost,
+      cauHinh: CAU_HINH,
+      sanPham: [spIelts, spFullstack],
+      quyChe: [],
+      commentId: 'cmt_multi_generic',
+      senderId: 'u_multi_cmt',
+      senderName: 'Lan',
+      message: 'ib giá',
+      cheDo: 'sandbox',
+    },
+    { gw, svc: 'svc' },
+  )
+
+  assert.equal(createdLeads.length, 1)
+  assert.equal(createdLeads[0].san_pham, '', 'generic comment on 2-product post must not lock san_pham')
+  assert.equal(createdLeads[0].chi_nhanh, '', 'generic comment on 2-product post must not lock chi_nhanh')
+  assert.deepEqual(
+    res.quickReplies?.map((q) => q.payload),
+    ['QR_SP_KH-01', 'QR_SP_KH-02'],
+    'generic comment on 2-product post must keep Step 1 product selection',
+  )
+})
+
+test('xuLyTinNhanKhach: QR_SP_<id> and QR_MULTI_1 resolve exact product even with Messenger-truncated 20-char text', async () => {
+  const spA: SanPhamTriThuc = {
+    id: 'KH-LONG-1', ten: 'Chương Trình Đào Tạo Chuyên Sâu IELTS', gia: 7_500_000, giaHienThi: '7.500.000đ',
+    uuDai: 'Giảm 10%', chiNhanh: 'Quận 1 TP.HCM', hotline: '18008866', moTa: '12 tuần', raw: {},
+  }
+  const spB: SanPhamTriThuc = {
+    id: 'KH-LONG-2', ten: 'Chương Trình Đào Tạo Chuyên Sâu Fullstack', gia: 9_800_000, giaHienThi: '9.800.000đ',
+    uuDai: 'Giảm 15%', chiNhanh: 'Bình Thạnh TP.HCM', hotline: '18008866', moTa: '16 tuần', raw: {},
+  }
+  const catalog = [spA, spB]
+
+  // 1) QR_SP_KH-LONG-2 with Messenger-truncated 20-char button title ("Chương Trình Đào Tạo")
+  const resSp = await xuLyTinNhanKhach(
+    {
+      bai: null,
+      cauHinh: CAU_HINH,
+      sanPham: catalog,
+      quyChe: [],
+      senderId: 'u_qr_sp',
+      senderName: 'Nam',
+      message: spB.ten.slice(0, 20),
+      payload: 'QR_SP_KH-LONG-2',
+      nguonKenh: 'messenger',
+    },
+    { gw: async () => [], svc: 'svc' },
+  )
+  assert.equal(resSp.sanPham, spB.ten)
+  assert.equal(resSp.chiNhanh, 'Bình Thạnh TP.HCM')
+  assert.match(resSp.traLoi, /9\.800\.000đ/)
+  assert.doesNotMatch(resSp.traLoi, /7\.500\.000đ/)
+
+  // 2) QR_MULTI_1 with 2 stored products and truncated title -> resolves storedProducts[1] and resets stale branch
+  const gwMulti = async (_svc: string, path: string, opts?: { method?: string }) => {
+    if (path.startsWith('/data/khach_tu_kenh') && (!opts?.method || opts.method === 'GET')) {
+      return [{
+        id: 'k-m2',
+        sender_id: 'u_qr_multi',
+        san_pham: `${spA.ten}, ${spB.ten}`,
+        chi_nhanh: 'Quận 1 TP.HCM',
+        ho_ten: 'Nam',
+        sdt: '',
+      }]
+    }
+    return []
+  }
+  const resMulti = await xuLyTinNhanKhach(
+    {
+      bai: null,
+      cauHinh: CAU_HINH,
+      sanPham: catalog,
+      quyChe: [],
+      senderId: 'u_qr_multi',
+      senderName: 'Nam',
+      message: spB.ten.slice(0, 20),
+      payload: 'QR_MULTI_1',
+      nguonKenh: 'messenger',
+    },
+    { gw: gwMulti, svc: 'svc' },
+  )
+  assert.equal(resMulti.sanPham, spB.ten)
+  assert.equal(resMulti.chiNhanh, 'Bình Thạnh TP.HCM', 'QR_MULTI_1 must also reset stale branch to selected product branch')
+  assert.match(resMulti.traLoi, /9\.800\.000đ/)
+})

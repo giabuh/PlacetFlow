@@ -508,9 +508,12 @@ export async function xuLyBinhLuan(
   const recentOut = Array.isArray(recentOutRows) ? recentOutRows[0] ?? null : null
   const recentOutMs = recentOut?.tao_luc ? Date.parse(recentOut.tao_luc) : Number.NaN
   const within5Min = Number.isFinite(recentOutMs) && (now - recentOutMs) >= 0 && (now - recentOutMs) <= 5 * 60_000
+  const explicitInComment = baiSnap.length === 1
+    ? []
+    : timSanPhamTrongTin(input.message, baiSnap.length >= 2 ? baiSnap : input.sanPham)
   const postProduct = baiSnap.length === 1
     ? baiSnap[0].ten
-    : (matched.length === 1 ? matched[0].ten : (matched[0]?.ten || ''))
+    : (explicitInComment.length === 1 ? explicitInComment[0].ten : '')
   const prevProduct = boNho.sanPhamNho || ''
   const mergedSanPham = gopSanPhamQuanTam(prevProduct, postProduct)
   const mergedProductList = tachDanhSachSanPhamLuu(mergedSanPham, input.cauHinh.nguon_slug)
@@ -520,7 +523,9 @@ export async function xuLyBinhLuan(
   )
   const recentOtherPost = within5Min && (differentPostById || differentPostByProduct)
 
-  const postBranch = matched[0]?.chiNhanh || ''
+  const postBranch = baiSnap.length === 1
+    ? (baiSnap[0].chiNhanh || '')
+    : (explicitInComment.length === 1 ? (explicitInComment[0].chiNhanh || '') : '')
   const effectiveBranch = boNho.chiNhanhNho || postBranch
 
   // Always merge & persist prospect context so subsequent Messenger turns remember both Post 1 and Post 2
@@ -699,7 +704,7 @@ export async function xuLyBinhLuan(
         matched,
         allSanPham: input.sanPham,
         baiSanPham: baiSnap,
-        selectedProduct: baiSnap.length === 1 ? baiSnap[0].ten : (matched.length === 1 ? matched[0].ten : ''),
+        selectedProduct: postProduct,
         selectedBranch: effectiveBranch,
         hasPhone,
         hasOpenCase,
@@ -759,20 +764,55 @@ export async function xuLyTinNhanKhach(
   const boNho = await docBoNhoKhach(deps.gw, deps.svc, input.senderId, input.cauHinh.so_tin_nho ?? 8)
   const baiSanPham = input.bai?.san_pham_snapshot ?? []
 
-  const isBrowseOther = input.payload === 'QR_DANH_MUC'
-    || /(?:khóa\s*(?:học\s*)?khác|chương\s*trình\s*khác|sản\s*phẩm\s*khác|xem\s*thêm\s*các\s*(?:khóa|gói))/iu.test(input.message)
+  const payload = (input.payload ?? '').trim()
   const storedProducts = tachDanhSachSanPhamLuu(boNho.sanPhamNho, input.cauHinh.nguon_slug)
+
+  // Direct payload resolution for QR_SP_<id> and QR_MULTI_<i> before text matching (handles Messenger 20-char truncation)
+  let payloadMatch: SanPhamTriThuc | undefined
+  let payloadProduct = ''
+  if (payload.startsWith('QR_SP_')) {
+    const id = payload.slice(6).trim()
+    if (id) {
+      const foldedId = fold(id)
+      payloadMatch = input.sanPham.find((s) => s.id === id)
+        ?? baiSanPham.find((s) => s.id === id)
+        ?? input.sanPham.find((s) => fold(s.id) === foldedId)
+        ?? baiSanPham.find((s) => fold(s.id) === foldedId)
+      if (payloadMatch) payloadProduct = payloadMatch.ten
+    }
+  } else {
+    const multiMatch = /^QR_MULTI_(\d+)$/.exec(payload)
+    if (multiMatch) {
+      const idx = Number(multiMatch[1])
+      const chosen = Number.isInteger(idx) && idx >= 0 ? storedProducts[idx] : undefined
+      if (chosen) {
+        const foldedChosen = fold(chosen)
+        payloadMatch = input.sanPham.find((s) => fold(s.ten) === foldedChosen)
+          ?? baiSanPham.find((s) => fold(s.ten) === foldedChosen)
+        payloadProduct = payloadMatch?.ten ?? chosen
+      }
+    }
+  }
+
+  const isBrowseOther = payload === 'QR_DANH_MUC'
+    || (!payloadProduct && /(?:khóa\s*(?:học\s*)?khác|chương\s*trình\s*khác|sản\s*phẩm\s*khác|xem\s*thêm\s*các\s*(?:khóa|gói))/iu.test(input.message))
   const singleStoredProduct = !isBrowseOther && storedProducts.length === 1 ? storedProducts[0] : ''
 
   // Explicit match in current message (prefer post's products when on a multi-product post, then full catalog)
-  const msgMatchInPost = baiSanPham.length >= 2 ? timSanPhamTrongTin(input.message, baiSanPham) : []
-  const msgMatch = msgMatchInPost.length ? msgMatchInPost : timSanPhamTrongTin(input.message, input.sanPham)
+  const msgMatchInPost = !isBrowseOther && !payloadProduct && baiSanPham.length >= 2
+    ? timSanPhamTrongTin(input.message, baiSanPham)
+    : []
+  const msgMatch = !isBrowseOther && !payloadProduct
+    ? (msgMatchInPost.length ? msgMatchInPost : timSanPhamTrongTin(input.message, input.sanPham))
+    : []
 
   let selectedProduct = ''
   if (!isBrowseOther) {
-    if (msgMatch.length > 0) {
+    if (payloadProduct) {
+      selectedProduct = payloadProduct
+    } else if (msgMatch.length > 0) {
       selectedProduct = msgMatch[0].ten
-    } else if ((input.payload === 'QR_BOTH' || /cả\s*hai/iu.test(input.message)) && storedProducts.length >= 2) {
+    } else if ((payload === 'QR_BOTH' || /cả\s*hai/iu.test(input.message)) && storedProducts.length >= 2) {
       selectedProduct = storedProducts.slice(0, 2).join(', ')
     } else if (singleStoredProduct) {
       selectedProduct = singleStoredProduct
@@ -783,9 +823,16 @@ export async function xuLyTinNhanKhach(
     }
   }
 
-  const matched = selectedProduct
-    ? chonSanPhamPhuHop(selectedProduct, input.sanPham)
-    : (baiSanPham.length >= 2 ? baiSanPham.slice(0, 3) : chonSanPhamPhuHop([input.message, boNho.sanPhamNho].filter(Boolean).join(' '), input.sanPham))
+  const matched = isBrowseOther
+    ? input.sanPham.slice(0, 3)
+    : payloadMatch
+      ? [
+          payloadMatch,
+          ...input.sanPham.filter((s) => s.id !== payloadMatch.id && fold(s.ten) === fold(payloadMatch.ten)),
+        ].slice(0, 3)
+      : selectedProduct
+        ? chonSanPhamPhuHop(selectedProduct, input.sanPham)
+        : (baiSanPham.length >= 2 ? baiSanPham.slice(0, 3) : chonSanPhamPhuHop([input.message, boNho.sanPhamNho].filter(Boolean).join(' '), input.sanPham))
 
   if (input.messageId && !input.messageId.startsWith('sbx_')) {
     const existing = await deps.gw(
@@ -813,15 +860,27 @@ export async function xuLyTinNhanKhach(
 
   const explicitBranch = info.chiNhanh || timChiNhanhTrongTin(input.message, input.sanPham)
   const storedBranch = boNho.chiNhanhNho && fold(boNho.chiNhanhNho) !== 'chua ro' ? boNho.chiNhanhNho : ''
-  let selectedBranch = explicitBranch || storedBranch
-  if (!selectedBranch && selectedProduct) {
+  let selectedBranch = ''
+  if (isBrowseOther) {
+    selectedBranch = explicitBranch
+  } else if (explicitBranch) {
+    selectedBranch = explicitBranch
+  } else if (selectedProduct) {
     const prodBranches = distinctBranchesForProduct(selectedProduct, input.sanPham, baiSanPham, matched)
-    if (prodBranches.length === 1) selectedBranch = prodBranches[0]
+    if (storedBranch && (prodBranches.length === 0 || prodBranches.some((b) => fold(b) === fold(storedBranch)))) {
+      selectedBranch = storedBranch
+    } else {
+      selectedBranch = prodBranches.length === 1 ? prodBranches[0] : ''
+    }
+  } else {
+    selectedBranch = storedBranch
   }
   const effectiveBranch = selectedBranch
-  const effectiveProduct = selectedProduct
-    || (storedProducts.length >= 2 ? storedProducts.slice(0, 2).join(', ') : '')
-    || (baiSanPham.length === 1 ? baiSanPham[0].ten : '')
+  const effectiveProduct = isBrowseOther
+    ? ''
+    : selectedProduct
+      || (storedProducts.length >= 2 ? storedProducts.slice(0, 2).join(', ') : '')
+      || (baiSanPham.length === 1 ? baiSanPham[0].ten : '')
   const leadProduct = effectiveProduct || matched[0]?.ten || input.cauHinh.nguon_slug || 'Tư vấn chung'
 
   const hasPhoneNow = Boolean(info.sdt || boNho.sdtNho)
@@ -991,7 +1050,7 @@ export async function xuLyTinNhanKhach(
         body: {
           ...(effectiveName ? { ho_ten: effectiveName } : {}),
           san_pham: effectiveProduct || prev.san_pham,
-          chi_nhanh: effectiveBranch || prev.chi_nhanh || '',
+          chi_nhanh: selectedProduct ? effectiveBranch : (effectiveBranch || prev.chi_nhanh || ''),
           giai_doan: keepStage ? prev.giai_doan : nextStage,
           lan_tuong_tac_cuoi: nowIso,
           ghi_chu_nho: ghiChuNho,
@@ -1052,7 +1111,7 @@ export async function xuLyTinNhanKhach(
     ? xayQuickReplies({
         matched,
         allSanPham: input.sanPham,
-        baiSanPham,
+        baiSanPham: isBrowseOther ? [] : baiSanPham,
         selectedProduct,
         selectedBranch,
         hasPhone: hasPhoneNow,

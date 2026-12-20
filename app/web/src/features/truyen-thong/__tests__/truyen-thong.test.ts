@@ -161,4 +161,20 @@ test('buildTuVanOptions formats "Họ tên (username)" and omits admin toi unles
     toi: 'quan.tri',
   })
   assert.deepEqual(fallbackEmpty, [{ username: 'quan.tri', label: 'quan.tri' }])
+
+  // Authoritative live fromHoiThoai (ns_can_bo) name must not be overwritten by stale fromConfig
+  const liveWins = buildTuVanOptions({
+    fromHoiThoai: [
+      { username: 'nv.tuvanq1', ten: 'Nguyễn Thảo Vy (Mới)' },
+      { username: 'nv.tuvanbt', ten: '' },
+    ],
+    fromConfig: [
+      { username: 'nv.tuvanq1', ten: 'Tên Cũ Trong Config' },
+      { username: 'nv.tuvanbt', ten: 'Trần Minh Quân' },
+    ],
+  })
+  assert.deepEqual(liveWins, [
+    { username: 'nv.tuvanq1', label: 'Nguyễn Thảo Vy (Mới) (nv.tuvanq1)' },
+    { username: 'nv.tuvanbt', label: 'Trần Minh Quân (nv.tuvanbt)' },
+  ])
 })

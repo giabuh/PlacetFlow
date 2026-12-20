@@ -152,7 +152,7 @@ export function buildTuVanOptions(input: {
     if (!u) return
     const cleanTen = String(ten ?? '').trim()
     const existing = names.get(u) ?? ''
-    names.set(u, cleanTen || existing)
+    names.set(u, existing || cleanTen)
   }
   for (const item of input.fromHoiThoai ?? []) add(item.username, item.ten)
   for (const item of input.fromConfig ?? []) add(item.username, item.ten)

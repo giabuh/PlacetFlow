@@ -48,6 +48,9 @@
     <sequenceFlow id="toQ1" name="Quận 1" sourceRef="gwNhom" targetRef="tuVanQ1">
       <conditionExpression xsi:type="tFormalExpression">${nhomTuVan == 'tu-van-quan-1'}</conditionExpression>
     </sequenceFlow>
+    <sequenceFlow id="toBT" name="Bình Thạnh" sourceRef="gwNhom" targetRef="tuVanBT">
+      <conditionExpression xsi:type="tFormalExpression">${nhomTuVan == 'tu-van-binh-thanh'}</conditionExpression>
+    </sequenceFlow>
     <sequenceFlow id="toMacDinh" name="Mặc định" sourceRef="gwNhom" targetRef="tuVanReview"/>
 
     <userTask id="tuVanQ1" name="Tư vấn tuyển sinh Quận 1" flowable:candidateGroups="tu-van-quan-1">
@@ -65,6 +68,24 @@
       <conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression>
     </sequenceFlow>
     <sequenceFlow id="rejectedQ1" name="Từ chối" sourceRef="gwDecisionQ1" targetRef="end-rejected">
+      <conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression>
+    </sequenceFlow>
+
+    <userTask id="tuVanBT" name="Tư vấn tuyển sinh Bình Thạnh" flowable:candidateGroups="tu-van-binh-thanh">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
+          <flowable:value id="duyet" name="Duyệt"/>
+          <flowable:value id="tu-choi" name="Từ chối"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="comment" name="Ý kiến" type="string"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="doneTuVanBT" sourceRef="tuVanBT" targetRef="gwDecisionBT"/>
+    <exclusiveGateway id="gwDecisionBT"/>
+    <sequenceFlow id="approvedBT" name="Duyệt" sourceRef="gwDecisionBT" targetRef="issue">
+      <conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="rejectedBT" name="Từ chối" sourceRef="gwDecisionBT" targetRef="end-rejected">
       <conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression>
     </sequenceFlow>
 

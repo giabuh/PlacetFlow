@@ -21,7 +21,7 @@ import {
   traLoiCongKhai,
   verifyMetaSignature,
 } from './facebook.ts'
-import { baiKhopSanPham, chonSanPhamPhuHop, xuLyBinhLuan, xuLyTinNhanKhach } from './luong-khach.ts'
+import { chonSanPhamPhuHop, xuLyBinhLuan, xuLyTinNhanKhach } from './luong-khach.ts'
 import {
   MAU_CHUNG_KEY,
   NHOM_TIEP_KHACH_RE,
@@ -1958,7 +1958,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       ? `${res.traLoi}\nEm đã chuyển thông tin cho tư vấn viên, bạn sẽ nhắn hỗ trợ anh/chị ngay ạ!`
       : res.traLoi
     const quickReplies = (sau?.hoSoMoi || truoc.cheDo === 'trong-gioi-han') ? [] : (res.quickReplies ?? [])
-    const anhBaiId = bai && res.anhBaiId && baiKhopSanPham(bai, res.sanPham) ? res.anhBaiId : null
+    const anhBaiId = res.anhBaiId ?? null
     return {
       ...res,
       traLoi,
@@ -2384,7 +2384,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
               }).catch((err) => {
                 log.warn({ err, senderId }, 'truyen-thong: webhook messenger reply failed')
               })
-              if (res.anhBaiId && bai && baiKhopSanPham(bai, res.sanPham)) {
+              if (res.anhBaiId && bai) {
                 await guiPosterNeuBat(bai, cauHinh, pageId, senderId, token, log)
               }
             }
