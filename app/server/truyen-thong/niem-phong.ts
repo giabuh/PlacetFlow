@@ -257,10 +257,8 @@ export function dungKhoiKenhKhach(
   ) {
     if (out.biChan.length >= out.traLoiTuDong.length && out.biChan.length > 0) {
       out.biChan.shift()
-    } else if (out.traLoiTuDong.length > 0) {
-      out.traLoiTuDong.shift()
     } else {
-      out.biChan.shift()
+      out.traLoiTuDong.shift()
     }
   }
 
@@ -294,8 +292,8 @@ export async function docKhoiKenhKhach(
   const [rawRows, ekg] = await Promise.all([
     gw(
       svc,
-      `/data/tuong_tac_fb?sender_id=eq.${enc(senderId)}&order=tao_luc.asc&limit=200`,
-    ).catch(() => []) as Promise<TuongTacFbRow[] | null>,
+      `/data/tuong_tac_fb?sender_id=eq.${enc(senderId)}&order=tao_luc.desc&limit=200`,
+    ) as Promise<TuongTacFbRow[] | null>,
     (async (): Promise<EkgRefInput[]> => {
       try {
         const cfg = opts.cauHinh ?? (await docCauHinh(gw, svc, opts.env))
@@ -315,6 +313,6 @@ export async function docKhoiKenhKhach(
     })(),
   ])
 
-  const rows = Array.isArray(rawRows) ? rawRows : []
+  const rows = Array.isArray(rawRows) ? [...rawRows].reverse() : []
   return dungKhoiKenhKhach(rows, { baiId, chamSoc, ekg })
 }

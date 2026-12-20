@@ -242,7 +242,15 @@ test('docKhoiKenhKhach resolves senderId/baiId from khach_tu_kenh, loads tuong_t
       return []
     }
     if (path.startsWith('/data/tuong_tac_fb?sender_id=eq.psid_998877')) {
+      // Returned newest-first (order=tao_luc.desc); docKhoiKenhKhach must reverse to chronological order
       return [
+        mkRow({
+          id: 'm2',
+          sender_id: 'psid_998877',
+          chieu: 'ra',
+          noi_dung: 'Ưu đãi tháng này giảm 15% cho Gói Kho Pro.',
+          tao_luc: '2026-12-20T02:05:00.000Z',
+        }),
         mkRow({
           id: 'm1',
           sender_id: 'psid_998877',
@@ -268,10 +276,12 @@ test('docKhoiKenhKhach resolves senderId/baiId from khach_tu_kenh, loads tuong_t
   assert.ok(found)
   assert.equal(found.baiId, 'bai-777')
   assert.equal(found.chamSoc, 'co')
-  assert.equal(found.traLoiTuDong.length, 1)
+  assert.equal(found.traLoiTuDong.length, 2)
+  assert.equal(found.traLoiTuDong[0].luc, '2026-12-20T02:00:00.000Z')
+  assert.equal(found.traLoiTuDong[1].luc, '2026-12-20T02:05:00.000Z')
   assert.equal(found.traLoiTuDong[0].canCu[0]?.ma, 'SP-PRO')
   assert.equal(found.traLoiTuDong[0].canCu[0]?.gia, '12.000.000đ')
-  assert.ok(seenPaths.some((p) => p.includes('/data/tuong_tac_fb?sender_id=eq.psid_998877&order=tao_luc.asc&limit=200')))
+  assert.ok(seenPaths.some((p) => p.includes('/data/tuong_tac_fb?sender_id=eq.psid_998877&order=tao_luc.desc&limit=200')))
 
   const missing = await docKhoiKenhKhach(fakeGw, 'svc', 'pi-missing', {})
   assert.equal(missing, null)
@@ -290,6 +300,18 @@ test('docKhoiKenhKhach resolves senderId/baiId from khach_tu_kenh, loads tuong_t
   assert.ok(degraded)
   assert.equal(degraded.traLoiTuDong.length, 1)
   assert.deepEqual(degraded.traLoiTuDong[0].canCu, [])
+
+  // Transcript (/data/tuong_tac_fb) failure must reject instead of returning a false-clean empty block
+  const transcriptErrorGw = async (_svc: string, path: string) => {
+    if (path.startsWith('/data/tuong_tac_fb?')) {
+      throw new Error('PostgREST 503 Service Unavailable')
+    }
+    return []
+  }
+  await assert.rejects(
+    () => docKhoiKenhKhach(transcriptErrorGw, 'svc', 'pi-503', { senderId: 'sbx_503', baiId: null, chamSoc: 'khong' }),
+    /503/,
+  )
 })
 
 test('POST /api/tasks/:id seals kenhKhach (with chamSoc from body, not BPMN form) via hopDenOutbox and caches cauHinh for 30s', async (t) => {
@@ -601,5 +623,103 @@ test('POST /api/tasks/:id skips kenhKhach seal when bat_kenh_khach is false or w
   })
   assert.equal(r2.statusCode, 200, r2.body)
   assert.equal(cauHinhReads, 1)
+  assert.equal(delivered.length, 0)
+})
+
+test('POST /api/tasks/:id skips black-box seal (never writes a false-clean empty record) when /data/tuong_tac_fb returns 503', async (t) => {
+  const xml = readFileSync(TEMPLATE_BPMN_URL, 'utf8').replaceAll('{{NHOM}}', 'tu-van-q1')
+  const staged: Array<Record<string, unknown>> = []
+  const delivered: Array<Record<string, unknown>> = []
+
+  const fakeOutbox = {
+    stage: async (payload: Record<string, unknown>) => { staged.push(payload); return 'stage-503' },
+    confirm: async () => {},
+    discard: async () => {},
+    markReconciling: async () => {},
+    deliverNow: async (_svc: string, payload: Record<string, unknown>) => { delivered.push(payload) },
+    start: () => {},
+    stop: () => {},
+  }
+
+  const consultant: AuthUser = {
+    token: 'tok-tv',
+    id: 'u-tv',
+    username: 'nv.tuvan',
+    name: 'Nguyễn Lan',
+    exp: Math.floor(Date.now() / 1000) + 3600,
+    azp: 'placetflow-web',
+    roles: ['nhan-vien', 'tu-van-q1'],
+    email: 'lan@example.com',
+    firstName: 'Lan',
+    lastName: 'Nguyễn',
+    acr: null,
+    authTime: null,
+    sid: null,
+  }
+
+  const fakeGw = (async (_tok: string, path: string, opts?: { method?: string }) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path === '/workflow/runtime/tasks/task-503') {
+      if (opts?.method === 'POST') return null
+      return {
+        id: 'task-503',
+        name: 'Tư vấn & tiếp nhận khách hàng',
+        taskDefinitionKey: 'tuVan',
+        processInstanceId: 'pi-503',
+        processDefinitionId: 'ghi-danh-hoc-vien:2:def1',
+        assignee: 'nv.tuvan',
+      }
+    }
+    if (path.endsWith('/identitylinks')) return [{ type: 'candidate', group: 'tu-van-q1' }]
+    if (path.startsWith('/workflow/form/form-data?')) {
+      return {
+        formProperties: [
+          {
+            id: 'decision',
+            name: 'Quyết định',
+            type: 'enum',
+            writable: true,
+            required: true,
+            enumValues: [{ id: 'duyet', name: 'Duyệt' }, { id: 'tu-choi', name: 'Từ chối' }],
+          },
+          { id: 'comment', name: 'Ý kiến', type: 'string', writable: true, required: false },
+        ],
+      }
+    }
+    if (path === '/workflow/runtime/process-instances/pi-503/variables') {
+      return [
+        { name: 'initiator', value: 'tro-ly-tiep-nhan' },
+        { name: 'title', value: 'Khách lỗi đọc hội thoại' },
+        { name: 'senderId', value: 'sbx_503' },
+        { name: 'baiId', value: 'bai-1' },
+      ]
+    }
+    if (path.endsWith('/resourcedata')) return xml
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ bat_kenh_khach: true, quy_trinh_khach: 'ghi-danh-hoc-vien' }]
+    }
+    if (path.startsWith('/data/tuong_tac_fb?')) {
+      throw new Error('PostgREST 503 Service Unavailable')
+    }
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => consultant,
+    hopDenOutbox: fakeOutbox as unknown as AppDeps['hopDenOutbox'],
+  })
+  t.after(() => app.close())
+
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/tasks/task-503',
+    headers: { authorization: 'Bearer tok-tv' },
+    payload: { values: { decision: 'duyet' } },
+  })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(staged.length, 0, 'Must not stage a false-clean empty black-box seal when tuong_tac_fb fails')
   assert.equal(delivered.length, 0)
 })
