@@ -7,6 +7,7 @@ import { HttpError } from '../errors.ts'
 import { chat as defaultChat } from '../ai/agent.ts'
 import { loadConfig } from '../org/config.ts'
 import { kiemSoatNoiDung, xayMauAnToan } from './kiem-soat.ts'
+import { dungLichChamSoc } from './cham-soc.ts'
 import { clampInt, docCauHinh, docDanhSachSkill, docQuyCheTruyenThong, docSanPhamTuEkg } from './nguon-tri-thuc.ts'
 import { callGeminiText, chuanHoaZoomCues, phanTichVideoVaSinhCaption, sinhHaiBanAb, vePosterHoacFallback } from './ai-media.ts'
 import {
@@ -1302,6 +1303,14 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       body: patch,
     })
     if (!updated) throw new HttpError(404, 'Không tìm thấy khách hàng trong phễu')
+    if (updated.sender_id && (patch.giai_doan === 'da-chot' || patch.giai_doan === 'ngung')) {
+      await dungLichChamSoc(
+        gw as unknown as GwFn,
+        svc,
+        updated.sender_id,
+        patch.giai_doan === 'da-chot' ? 'Khách đã chốt' : 'Không tiếp tục tư vấn',
+      )
+    }
     return { khach: updated }
   })
 

@@ -836,19 +836,22 @@ export async function chayWorkerKenhKhach(
           nguoiGiu(d.gw, svc, step.sender_id, { now, log: d.log }),
           d.gw(
             svc,
-            `/data/khach_tu_kenh?sender_id=eq.${enc(step.sender_id)}&order=tao_luc.desc&limit=1&select=sdt,giai_doan,ho_ten,san_pham,chi_nhanh,bai_id`,
-          ).catch(() => []) as Promise<Array<Pick<KhachTuKenhRow, 'sdt' | 'giai_doan' | 'ho_ten' | 'san_pham' | 'chi_nhanh' | 'bai_id'>>>,
+            `/data/khach_tu_kenh?sender_id=eq.${enc(step.sender_id)}&order=tao_luc.desc&limit=1&select=sdt,ho_ten,san_pham,chi_nhanh,bai_id`,
+          ).catch(() => []) as Promise<Array<Pick<KhachTuKenhRow, 'sdt' | 'ho_ten' | 'san_pham' | 'chi_nhanh' | 'bai_id'>>>,
         ])
+        if (holder.nguoiGiu === '?') {
+          d.log.warn({ stepId: step.id, senderId: step.sender_id }, 'kenh-khach: Flowable unavailable while checking holder, deferring nurture step')
+          continue
+        }
         const lead = Array.isArray(leads) ? leads[0] : undefined
         const coSdt = Boolean(lead?.sdt?.trim())
-        const daChotHoacNgung = lead?.giai_doan === 'da-chot' || lead?.giai_doan === 'ngung'
         const loaiBuoc = loaiTuDb(step.loai)
         const decision = quyetDinhBuoc({
           buoc: { loai: loaiBuoc },
           khachNhanCuoi: ht?.khach_nhan_cuoi ?? null,
           dongYUuDai: Boolean(ht?.dong_y_uu_dai),
           coSdt,
-          tuChoi: Boolean(ht?.tu_choi_cham_soc) || daChotHoacNgung,
+          tuChoi: Boolean(ht?.tu_choi_cham_soc),
           coNguoiGiu: Boolean(holder.nguoiGiu),
           now,
         })
@@ -878,11 +881,9 @@ export async function chayWorkerKenhKhach(
         if (decision === 'bo-qua') {
           const lyDoBoQua = ht?.tu_choi_cham_soc
             ? 'Khách đã từ chối nhận tin chăm sóc'
-            : daChotHoacNgung
-              ? 'Khách đã chốt hoặc ngừng tư vấn'
-              : loaiBuoc === 'goi-dien'
-                ? 'Khách chưa để lại số điện thoại'
-                : 'Ngoài cửa sổ 24 giờ và không có mã đồng ý / số điện thoại'
+            : loaiBuoc === 'goi-dien'
+              ? 'Khách chưa để lại số điện thoại'
+              : 'Ngoài cửa sổ 24 giờ và không có mã đồng ý / số điện thoại'
           await mark({ trang_thai: 'bo-qua', ket_qua: lyDoBoQua })
           continue
         }
@@ -1581,7 +1582,7 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
     // 'da-chot' (Chốt), 'da-bao-gia' (Hẹn chăm sóc lại), 'ngung' (Không tiếp tục).
     const giaiDoan: GiaiDoanKhach = effectiveDecision === 'duyet'
       ? 'da-chot'
-      : (chamSoc === 'co' ? 'da-bao-gia' : 'ngung')
+      : (effectiveDecision === 'tu-choi' && chamSoc === 'co' ? 'da-bao-gia' : 'ngung')
 
     const nowIso = new Date(d.now?.() ?? Date.now()).toISOString()
     await gw(svc, `/data/khach_tu_kenh?process_instance_id=eq.${enc(processInstanceId)}`, {
@@ -1590,7 +1591,7 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
     }).catch(() => null)
 
     if (senderId) {
-      if (effectiveDecision !== 'duyet' && chamSoc === 'co' && cauHinh.bat_cham_soc !== false) {
+      if (effectiveDecision === 'tu-choi' && chamSoc === 'co' && cauHinh.bat_cham_soc !== false) {
         const ht = await docHoiThoai(gw, svc, senderId)
         if (!ht?.tu_choi_cham_soc) {
           if (!ht) {

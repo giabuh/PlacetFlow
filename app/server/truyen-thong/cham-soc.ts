@@ -138,7 +138,6 @@ export type TaoLichOpts = {
   nguoiPhuTrach?: string
   now?: number
   replace?: boolean
-  thayThe?: boolean
 }
 
 export async function taoLichChamSoc(
@@ -148,8 +147,7 @@ export async function taoLichChamSoc(
   loai: LoaiLich,
   opts: TaoLichOpts = {},
 ): Promise<void> {
-  const shouldReplace = opts.replace ?? opts.thayThe ?? true
-  if (shouldReplace) {
+  if (opts.replace !== false) {
     await dungLichChamSoc(gw, svc, senderId, `Khởi tạo lịch chăm sóc ${loai}`)
   } else if (await coLichDangCho(gw, svc, senderId)) {
     return

@@ -2081,3 +2081,228 @@ test('Task 7: POST /viec/:taskId/da-quyet với chamSoc=co + tu-choi tạo đún
     ],
   )
 })
+
+// ---------------- Task 7 Review Fix Round 1 Regression Tests ----------------
+
+test('Task 7 fix 1: khách quay lại sau hồ sơ cũ đã chốt (da-chot) vẫn nhận bước chăm sóc 24h (da-gui); PATCH /khach/:id chốt/ngừng dừng lịch chăm sóc', async (t) => {
+  xoaToanBoCacheGiu()
+  const now = Date.parse('2026-12-20T10:00:00Z')
+  const stepPatches: Array<{ id: string; body: Record<string, unknown> }> = []
+  const loggedOut: Array<Record<string, unknown>> = []
+
+  const gw: GwFn = async (_svc, path, opts) => {
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, bat_kenh_khach: true, bat_cham_soc: true, che_do: 'sandbox', quy_trinh_khach: 'ghi-danh-hoc-vien' }]
+    }
+    if (path.startsWith('/data/cham_soc_buoc?trang_thai=eq.cho')) {
+      return [{
+        id: 'cs-returning-24h',
+        sender_id: 'sandbox_ret_closed',
+        buoc: 1,
+        loai: 'messenger',
+        tieu_de: 'Nhắc nhẹ',
+        noi_dung: 'Chào bạn, khóa IELTS mới đang mở đăng ký ạ!',
+        gui_luc: '2026-12-20T09:50:00Z',
+        trang_thai: 'cho',
+        ket_qua: '',
+        nguoi_phu_trach: '',
+      }]
+    }
+    if (path.startsWith('/data/cham_soc_buoc?id=eq.') && opts?.method === 'PATCH') {
+      const m = /id=eq\.([^&]+)/.exec(path)
+      stepPatches.push({ id: m ? decodeURIComponent(m[1]) : '', body: opts.body as Record<string, unknown> })
+      return []
+    }
+    if (path === '/data/tuong_tac_fb' && opts?.method === 'POST') {
+      loggedOut.push(opts.body as Record<string, unknown>)
+      return []
+    }
+    if (path.startsWith('/data/hoi_thoai?sender_id=eq.sandbox_ret_closed')) {
+      return [{
+        sender_id: 'sandbox_ret_closed',
+        ho_ten: 'Khách Quay Lại',
+        san_pham: 'IELTS 7.0',
+        khach_nhan_cuoi: '2026-12-20T06:00:00Z', // 4h ago -> inside 24h window
+        dong_y_uu_dai: false,
+        uu_dai_token: '',
+        tu_choi_cham_soc: false,
+      }]
+    }
+    if (path.startsWith('/data/khach_tu_kenh?sender_id=eq.sandbox_ret_closed')) {
+      if (path.includes('process_instance_id=not.is.null')) {
+        return [{ id: 'k-old-closed', sender_id: 'sandbox_ret_closed', process_instance_id: 'pi-old-closed' }]
+      }
+      return [{ id: 'k-old-closed', sender_id: 'sandbox_ret_closed', sdt: '0901234567', giai_doan: 'da-chot', ho_ten: 'Khách Quay Lại', san_pham: 'IELTS 6.5', chi_nhanh: 'Quận 1', bai_id: null }]
+    }
+    if (path === '/workflow/runtime/process-instances/pi-old-closed') {
+      throw new HttpError(404, 'Ended')
+    }
+    if (path === '/workflow/query/tasks') return { data: [] }
+    return []
+  }
+
+  await chayWorkerKenhKhach(makeDeps({ gw, now: () => now }))
+
+  const patch = stepPatches.find((p) => p.id === 'cs-returning-24h')?.body
+  assert.equal(patch?.trang_thai, 'da-gui', 'returning customer after previous da-chot must receive new 24h step, not bo-qua')
+  assert.ok(loggedOut.some((m) => m.sender_id === 'sandbox_ret_closed'))
+
+  // Also verify PATCH /api/truyen-thong/khach/:id stops active nurture when giaiDoan becomes da-chot / ngung
+  let nurtureStoppedByPatch = 0
+  const fakeGwApp = (async (_tok: string, path: string, opts?: GwOptions) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/khach_tu_kenh?id=eq.33333333-4444-5555-6666-777777777777') && opts?.method === 'PATCH') {
+      return [{ id: '33333333-4444-5555-6666-777777777777', sender_id: 'sandbox_patch_stop', ...(opts.body as Record<string, unknown>) }]
+    }
+    if (path.startsWith('/data/cham_soc_buoc?sender_id=eq.sandbox_patch_stop') && opts?.method === 'PATCH') {
+      nurtureStoppedByPatch++
+      return []
+    }
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    env: { ...process.env, TRUYEN_THONG_WORKER: 'off', GEMINI_API_KEY: '' },
+    gw: fakeGwApp,
+    bffToken: async () => 'svc',
+    verifyUser: async () => user('nv.lan', ['nhan-vien', 'tu-van-quan-1']),
+  })
+  t.after(() => app.close())
+
+  const patchRes = await app.inject({
+    method: 'PATCH',
+    url: '/api/truyen-thong/khach/33333333-4444-5555-6666-777777777777',
+    headers: { authorization: 'Bearer x' },
+    payload: { giaiDoan: 'da-chot' },
+  })
+  assert.equal(patchRes.statusCode, 200, patchRes.body)
+  assert.equal(nurtureStoppedByPatch, 1, 'PATCH /khach/:id with da-chot must stop active nurture')
+})
+
+test('Task 7 fix 2: Flowable lỗi 500 tạm thời (nguoiGiu="?") không đánh dấu tam-dung, giữ bước ở cho để thử lại lượt sau', async () => {
+  xoaToanBoCacheGiu()
+  const now = Date.parse('2026-12-20T10:00:00Z')
+  const stepPatches: Array<{ id: string; body: Record<string, unknown> }> = []
+  let warnCount = 0
+
+  const gw: GwFn = async (_svc, path, opts) => {
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, bat_kenh_khach: true, bat_cham_soc: true, che_do: 'sandbox', quy_trinh_khach: 'ghi-danh-hoc-vien' }]
+    }
+    if (path.startsWith('/data/cham_soc_buoc?trang_thai=eq.cho')) {
+      return [
+        {
+          id: 'cs-flowable-500',
+          sender_id: 'sandbox_flw_down',
+          buoc: 1,
+          loai: 'messenger',
+          tieu_de: 'Nhắc nhẹ',
+          noi_dung: 'Nhắc nhẹ',
+          gui_luc: '2026-12-20T09:50:00Z',
+          trang_thai: 'cho',
+          ket_qua: '',
+          nguoi_phu_trach: '',
+        },
+        {
+          id: 'cs-still-ok',
+          sender_id: 'sandbox_healthy',
+          buoc: 1,
+          loai: 'messenger',
+          tieu_de: 'Nhắc nhẹ',
+          noi_dung: 'Nhắc nhẹ khách khỏe',
+          gui_luc: '2026-12-20T09:55:00Z',
+          trang_thai: 'cho',
+          ket_qua: '',
+          nguoi_phu_trach: '',
+        },
+      ]
+    }
+    if (path.startsWith('/data/cham_soc_buoc?id=eq.') && opts?.method === 'PATCH') {
+      const m = /id=eq\.([^&]+)/.exec(path)
+      stepPatches.push({ id: m ? decodeURIComponent(m[1]) : '', body: opts.body as Record<string, unknown> })
+      return []
+    }
+    if (path.startsWith('/data/hoi_thoai?sender_id=eq.sandbox_flw_down')) {
+      return [{ sender_id: 'sandbox_flw_down', khach_nhan_cuoi: '2026-12-20T06:00:00Z', dong_y_uu_dai: false, tu_choi_cham_soc: false }]
+    }
+    if (path.startsWith('/data/hoi_thoai?sender_id=eq.sandbox_healthy')) {
+      return [{ sender_id: 'sandbox_healthy', khach_nhan_cuoi: '2026-12-20T06:00:00Z', dong_y_uu_dai: false, tu_choi_cham_soc: false }]
+    }
+    if (path.startsWith('/data/khach_tu_kenh?sender_id=eq.sandbox_flw_down') && path.includes('process_instance_id=not.is.null')) {
+      return [{ id: 'k-flw', sender_id: 'sandbox_flw_down', process_instance_id: 'pi-flw-500' }]
+    }
+    if (path === '/workflow/runtime/process-instances/pi-flw-500') {
+      throw new HttpError(500, 'Flowable temporary 500')
+    }
+    if (path === '/workflow/query/tasks') return { data: [] }
+    return []
+  }
+
+  await chayWorkerKenhKhach(makeDeps({
+    gw,
+    now: () => now,
+    log: { info() {}, warn() { warnCount++ }, error() {} },
+  }))
+
+  assert.equal(
+    stepPatches.find((p) => p.id === 'cs-flowable-500'),
+    undefined,
+    'transient Flowable failure (nguoiGiu="?") must NOT patch cham_soc_buoc so step stays cho for retry',
+  )
+  assert.ok(warnCount >= 1, 'must log warning when deferring due to Flowable outage')
+  assert.equal(stepPatches.find((p) => p.id === 'cs-still-ok')?.body.trang_thai, 'da-gui')
+})
+
+test('Task 7 minor: POST /viec/:taskId/da-quyet thiếu decision trong Flowable fail-safe dừng lịch chăm sóc dù chamSoc=co', async (t) => {
+  xoaToanBoCacheGiu()
+  xoaCacheNhomTuVan()
+  let created = 0
+  let stopped = 0
+
+  const fakeGw = (async (_tok: string, path: string, opts?: GwOptions) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, bat_kenh_khach: true, bat_cham_soc: true, quy_trinh_khach: 'ghi-danh-hoc-vien', nhom_tiep_khach: 'tu-van-quan-1' }]
+    }
+    if (path === '/workflow/history/historic-task-instances/t-dq-missing-dec') {
+      return { id: 't-dq-missing-dec', processInstanceId: 'pi-dq-missing', assignee: 'nv.lan', processDefinitionId: 'ghi-danh-hoc-vien:2:def2', endTime: '2026-12-18T11:00:00Z' }
+    }
+    if (path.startsWith('/workflow/history/historic-variable-instances?processInstanceId=pi-dq-missing')) {
+      return {
+        data: [
+          { variable: { name: 'senderId', value: 'sandbox_dq_missing' } },
+          // decision intentionally absent!
+        ],
+      }
+    }
+    if (path === '/data/cham_soc_buoc' && opts?.method === 'POST') {
+      created++
+      return []
+    }
+    if (path.startsWith('/data/cham_soc_buoc?') && opts?.method === 'PATCH') {
+      stopped++
+      return []
+    }
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    env: { ...process.env, TRUYEN_THONG_WORKER: 'off', GEMINI_API_KEY: '' },
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => user('nv.lan', ['nhan-vien', 'tu-van-quan-1']),
+  })
+  t.after(() => app.close())
+
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/viec/t-dq-missing-dec/da-quyet',
+    headers: { authorization: 'Bearer x' },
+    payload: { chamSoc: 'co' },
+  })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(created, 0, 'missing Flowable decision must NOT start day-du nurture')
+  assert.equal(stopped, 1, 'missing Flowable decision must fail-safe to stopping nurture')
+})
