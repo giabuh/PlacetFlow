@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { ref, computed, inject, watch, onMounted, onBeforeUnmount, type PropType } from 'vue'
 import { api, stream, type ApiOptions } from '../../core/api.ts'
+import { routeOf } from '../../core/router.ts'
 import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
 import { t, T } from '../../core/terms.ts'
 import { toast } from '../../ui/toast.ts'
@@ -93,6 +94,7 @@ watch(
     const rawTab = q?.tab
     const khach = q?.khach ? String(q.khach).trim() : ''
     if (rawTab === 'hub') {
+      initialSenderId.value = ''
       sandboxOpen.value = true
       mode.value = 'channel'
       channelTab.value = 'hoi-thoai'
@@ -104,6 +106,7 @@ watch(
       channelTab.value = 'hoi-thoai'
       return
     }
+    initialSenderId.value = ''
     const normalized = normalizeChannelTab(rawTab)
     if (normalized === 'soan') {
       mode.value = 'studio'
@@ -112,7 +115,7 @@ watch(
       channelTab.value = normalized
     }
     if (rawTab === 'posts' || rawTab === 'hop-thu' || rawTab === 'studio') {
-      syncQuery({ tab: normalized })
+      globalThis.location?.replace?.(routeOf('truyenThong', {}, { tab: normalized }))
     }
   },
   { immediate: true },
@@ -131,19 +134,21 @@ function onDetailClosed() {
 }
 
 function openStudio(post?: BaiTruyenThongItem) {
+  initialSenderId.value = ''
   studioInitialPost.value = post ?? null
   mode.value = 'studio'
   syncQuery({ tab: 'soan' })
 }
 
 function closeStudio() {
+  initialSenderId.value = ''
   studioInitialPost.value = null
   mode.value = 'channel'
   syncQuery({ tab: channelTab.value })
-  void loadAll()
+  void loadAll(true)
 }
 
-async function loadAll() {
+async function loadAll(notifyChild = false) {
   const [cfg, list] = await Promise.all([
     props.callApi<CauHinhResponse>('/truyen-thong/cau-hinh').catch(() => cfgData.value),
     props.callApi<BaiTruyenThongItem[]>('/truyen-thong/bai').catch(() => posts.value),
@@ -156,10 +161,11 @@ async function loadAll() {
       chatPostId.value = published?.id ?? list[0].id
     }
   }
-  refreshSignal.value++
+  if (notifyChild) refreshSignal.value++
 }
 
-const refreshData = () => (run ? run('Đang tải dữ liệu kênh khách hàng…', loadAll) : loadAll())
+const refreshData = (notifyChild = false) =>
+  (run ? run('Đang tải dữ liệu kênh khách hàng…', () => loadAll(notifyChild)) : loadAll(notifyChild))
 
 function revokeChatImages() {
   if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
@@ -231,8 +237,8 @@ async function sendTestChat(preset?: string) {
   }
 }
 
-onMounted(refreshData)
-if (reload) watch(reload, refreshData)
+onMounted(() => { void refreshData(false) })
+if (reload) watch(reload, () => { void refreshData(true) })
 onBeforeUnmount(revokeChatImages)
 </script>
 
@@ -245,11 +251,12 @@ onBeforeUnmount(revokeChatImages)
       :call-api="callApi"
       :stream-api="streamApi"
       @back="closeStudio"
-      @saved="loadAll" />
+      @saved="loadAll(true)" />
 
     <KenhKhachHang v-else
       :cfg-data="cfgData"
       :posts="posts"
+      :managed="true"
       :active-tab="channelTab"
       :initial-sender-id="initialSenderId"
       :refresh-signal="refreshSignal"
@@ -268,7 +275,8 @@ onBeforeUnmount(revokeChatImages)
       <div id="tt-bot-sandbox" class="flex flex-col gap-3">
         <div v-if="posts.length" class="flex flex-col gap-1">
           <label for="tt-chat-post" class="text-micro font-medium text-fog">Ngữ cảnh bài đăng</label>
-          <select id="tt-chat-post" v-model="chatPostId" :class="input" class="w-full">
+          <select id="tt-chat-post" :value="chatPostId" :class="input" class="w-full"
+            @change="chatPostId = ($event.target as HTMLSelectElement).value">
             <option value="">Toàn bộ danh mục EKG</option>
             <option v-for="p in posts" :key="p.id" :value="p.id">{{ p.brief }}</option>
           </select>
@@ -334,9 +342,10 @@ onBeforeUnmount(revokeChatImages)
         </div>
 
         <div class="flex gap-2">
-          <input id="tt-chat-input" v-model="chatInput" :class="input" class="min-w-0 flex-1" maxlength="800"
+          <input id="tt-chat-input" :value="chatInput" :class="input" class="min-w-0 flex-1" maxlength="800"
             :disabled="chatSending || !!busy" placeholder="Nhập câu hỏi giá hoặc SĐT khách hàng…"
-            @keyup.enter="sendTestChat()" />
+            @input="chatInput = ($event.target as HTMLInputElement).value"
+            @keydown.enter.prevent="sendTestChat()" />
           <UiButton id="tt-chat-send" variant="primary" :disabled="!chatInput.trim() || chatSending || !!busy"
             @click="sendTestChat()">
             <span class="inline-flex items-center gap-1.5">

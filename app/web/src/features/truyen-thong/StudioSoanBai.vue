@@ -81,6 +81,7 @@ const regenError = ref('')
 const submitting = ref(false)
 
 let streamCtrl: AbortController | null = null
+let unmounted = false
 
 const items = computed<SanPhamTriThuc[]>(() => props.cfgData?.nguon.items ?? [])
 const selectedItems = computed<SanPhamTriThuc[]>(() => items.value.filter((it) => selectedIds.value.includes(it.id)))
@@ -91,7 +92,7 @@ const defaultFbSkillMa = computed(() => {
   return (fb.find((s) => s.mac_dinh) ?? fb[0])?.ma || undefined
 })
 
-const isSplitMode = computed(() => selectedIds.value.length >= 2 && multiMode.value === 'tach')
+const isSplitMode = computed(() => selectedItems.value.length >= 2 && multiMode.value === 'tach')
 const generateBtnLabel = computed(() => {
   if (pendingVideo.value) {
     return analyzingVideo.value ? 'Đang phân tích video…' : 'Phân tích video & tạo bài nháp'
@@ -101,7 +102,7 @@ const generateBtnLabel = computed(() => {
       ? `Đang tạo bài ${genProgress.value.current}/${genProgress.value.total}…`
       : 'Đang tạo bài nháp…'
   }
-  if (isSplitMode.value) return `Tạo ${selectedIds.value.length} bài nháp theo EKG`
+  if (isSplitMode.value) return `Tạo ${selectedItems.value.length} bài nháp theo EKG`
   return 'Tạo bài nháp theo EKG'
 })
 
@@ -109,7 +110,7 @@ const canGenerate = computed(() => (
   !running.value
   && !analyzingVideo.value
   && !props.busy
-  && (Boolean(pendingVideo.value) || selectedIds.value.length > 0 || Boolean(idea.value.trim()))
+  && (Boolean(pendingVideo.value) || selectedItems.value.length > 0 || Boolean(idea.value.trim()))
 ))
 
 const activeDraft = computed<BaiTruyenThongRow | null>(() => drafts.value[activeDraftIdx.value] ?? null)
@@ -166,11 +167,11 @@ function revokePosters() {
 }
 
 async function loadDraftPoster(baiId: string, version?: string | null) {
-  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return
+  if (unmounted || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return
   try {
     const q = version ? `?v=${encodeURIComponent(version)}` : `?v=${Date.now()}`
     const blob = await props.callApi<Blob>(`/truyen-thong/bai/${encodeURIComponent(baiId)}/anh${q}`, { raw: true })
-    if (!blob) return
+    if (unmounted || !blob) return
     const prev = posterUrls.value[baiId]
     if (prev && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(prev)
     posterUrls.value = { ...posterUrls.value, [baiId]: URL.createObjectURL(blob) }
@@ -291,7 +292,7 @@ async function analyzeVideoAndCreatePost() {
       body: {
         videoItem: pendingVideo.value,
         brief: idea.value.trim() || undefined,
-        sanPhamIds: selectedIds.value,
+        sanPhamIds: selectedItems.value.map((i) => i.id),
         skillMa: defaultFbSkillMa.value,
         thoiLuongGiay: pendingVideoDuration.value,
       },
@@ -543,8 +544,13 @@ async function toggleDraftAutoZoom(enabled: boolean) {
 watch(
   () => props.cfgData?.nguon.items,
   (list) => {
-    if (!selectedIds.value.length && list?.length) {
-      selectedIds.value = [list[0].id]
+    const available = list ?? []
+    const valid = new Set(available.map((i) => i.id))
+    const pruned = selectedIds.value.filter((id) => valid.has(id))
+    if (pruned.length !== selectedIds.value.length) {
+      selectedIds.value = pruned
+    } else if (!selectedIds.value.length && !props.initialPost && available.length) {
+      selectedIds.value = [available[0].id]
     }
   },
   { immediate: true },
@@ -557,7 +563,8 @@ watch(
     drafts.value = [post]
     activeDraftIdx.value = 0
     variantByDraft.value = { [post.id]: post.phuong_an_chon === 'B' ? 'B' : 'A' }
-    if (post.san_pham_ids?.length) selectedIds.value = [...post.san_pham_ids]
+    const valid = new Set(items.value.map((i) => i.id))
+    selectedIds.value = (post.san_pham_ids ?? []).filter((id) => valid.has(id))
     idea.value = post.brief || ''
     if (post.poster_key) void loadDraftPoster(post.id, post.poster_key)
   },
@@ -565,6 +572,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  unmounted = true
   streamCtrl?.abort()
   revokePosters()
 })
@@ -604,7 +612,7 @@ onBeforeUnmount(() => {
               <h3 class="text-small font-bold text-charcoal">Chọn sản phẩm / khóa học từ EKG</h3>
             </span>
             <span id="studio-selected-count" class="rounded-pill border border-blue-tint bg-blue-tint px-2.5 py-0.5 text-micro font-semibold tabular-nums text-blue-deep">
-              {{ selectedIds.length }} đã chọn
+              {{ selectedItems.length }} đã chọn
             </span>
           </div>
 
@@ -640,7 +648,7 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- Multi-select mode toggle (visible ONLY when >= 2 items selected; exact labels: Gộp 1 bài / Tách riêng) -->
-          <div v-if="selectedIds.length >= 2" id="studio-multi-mode"
+          <div v-if="selectedItems.length >= 2" id="studio-multi-mode"
             class="flex flex-wrap items-center justify-between gap-2 rounded-button border border-ash bg-paper-soft px-3 py-2">
             <span class="text-micro font-medium text-steel">Khi chọn nhiều mục:</span>
             <div role="radiogroup" aria-label="Cách tạo bài khi chọn nhiều mục"

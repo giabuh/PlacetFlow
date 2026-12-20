@@ -83,7 +83,7 @@ onBeforeUnmount(revokeAll)
         <!-- Source badge on corner -->
         <span class="pointer-events-none absolute top-2 left-2 rounded-pill px-2 py-0.5 text-label font-semibold shadow-subtle"
           :class="item.nguon === 'upload' ? 'bg-ink/75 text-canvas' : 'bg-blue/90 text-canvas'">
-          {{ item.nguon === 'upload' ? 'Ảnh thật' : 'Poster AI' }}
+          {{ item.nguon === 'upload' ? 'Ảnh thật' : 'Banner EKG' }}
         </span>
 
         <!-- +N overlay on 4th tile -->
@@ -120,7 +120,7 @@ onBeforeUnmount(revokeAll)
       <div v-for="(item, idx) in photoItems" :key="item.key"
         class="inline-flex items-center gap-1.5 rounded-pill border border-ash bg-paper-soft py-0.5 pr-1.5 pl-1 text-micro">
         <img v-if="urlMap[item.key]" :src="urlMap[item.key]" :alt="item.ten" class="size-5 rounded-pill object-cover" />
-        <span class="max-w-28 truncate text-charcoal">{{ item.nguon === 'ai' ? 'Poster AI' : item.ten }}</span>
+        <span class="max-w-28 truncate text-charcoal">{{ item.nguon === 'ai' ? 'Banner EKG' : item.ten }}</span>
         <button v-if="idx > 0" type="button" class="cursor-pointer text-blue hover:underline" title="Đặt làm ảnh đầu tiên"
           @click="emit('promote', item.key)">
           Bìa
@@ -137,7 +137,7 @@ onBeforeUnmount(revokeAll)
       <span class="inline-flex items-center gap-1.5">
         <TruyenThongIcon name="image" size="xs" />
         <span v-if="photoItems.length >= 2">
-          Album {{ photoItems.length }} ảnh ({{ realPhotoCount }} ảnh thật{{ photoItems.length - realPhotoCount > 0 ? ' + Poster AI' : '' }}) · Đăng nhiều ảnh thật lên Facebook
+          Album {{ photoItems.length }} ảnh ({{ realPhotoCount }} ảnh thật{{ photoItems.length - realPhotoCount > 0 ? ' + Banner EKG' : '' }}) · Đăng nhiều ảnh thật lên Facebook
         </span>
         <span v-else-if="photoItems[0]?.nguon === 'upload'">Ảnh thật tải lên ({{ photoItems[0].ten }})</span>
         <span v-else>{{ posterCaption || 'Poster thương hiệu' }}</span>

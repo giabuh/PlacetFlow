@@ -78,6 +78,7 @@ const postLoading = ref(false)
 const postError = ref('')
 const togglingBot = ref(false)
 let postSeq = 0
+let unmounted = false
 
 const consultantMap = computed(() => {
   const m = new Map<string, string>()
@@ -209,12 +210,12 @@ async function loadPostDetail(post: BaiTruyenThongItem | null) {
         ? props.callApi<Blob>(`/truyen-thong/bai/${encodeURIComponent(post.id)}/anh?v=${encodeURIComponent(post.poster_key)}`, { raw: true }).catch(() => null)
         : Promise.resolve(null),
     ])
-    if (ticket !== postSeq) return
+    if (ticket !== postSeq || unmounted) return
     freshPost.value = detailRes?.bai ?? null
     thongKe.value = detailRes?.thongKeFb ?? { luotThich: 0, luotBinhLuan: 0, luotChiaSe: 0, nguon: 'sandbox' }
     tuongTac.value = Array.isArray(detailRes?.tuongTac) ? detailRes.tuongTac : []
     postKhach.value = Array.isArray(detailRes?.khach) ? detailRes.khach : []
-    if (blob && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    if (!unmounted && blob && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
       posterUrl.value = URL.createObjectURL(blob)
     }
   } catch (e) {
@@ -286,22 +287,25 @@ watch(
   { immediate: true },
 )
 
-onBeforeUnmount(revokePoster)
+onBeforeUnmount(() => {
+  unmounted = true
+  revokePoster()
+})
 </script>
 
 <template>
   <aside id="kct-panel" class="flex flex-col gap-3.5 p-4" :class="card" aria-label="Chi tiết mục đang chọn">
     <!-- ============ MODE A: CONVERSATION DETAIL ============ -->
-    <template v-if="mode === 'hoi-thoai' && convRow">
+    <template v-if="mode === 'hoi-thoai'">
       <header class="flex flex-wrap items-start justify-between gap-2.5 border-b border-ash pb-3">
         <div class="flex min-w-0 items-center gap-2.5">
           <span class="flex size-9 shrink-0 items-center justify-center rounded-pill bg-blue-tint text-small font-bold text-blue-deep" aria-hidden="true">
-            {{ initials(convRow.hoTen) }}
+            {{ initials(convRow?.hoTen || senderId || '?') }}
           </span>
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-1.5">
-              <h3 class="truncate text-title font-bold text-charcoal">{{ convRow.hoTen }}</h3>
-              <span v-if="convRow.sdt" class="rounded-pill bg-blue-tint px-2 py-0.5 text-micro font-semibold tabular-nums text-blue-deep">
+              <h3 class="truncate text-title font-bold text-charcoal">{{ convRow?.hoTen || senderId || 'Chi tiết hội thoại' }}</h3>
+              <span v-if="convRow?.sdt" class="rounded-pill bg-blue-tint px-2 py-0.5 text-micro font-semibold tabular-nums text-blue-deep">
                 {{ convRow.sdt }}
               </span>
             </div>
@@ -310,30 +314,32 @@ onBeforeUnmount(revokePoster)
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5">
-          <select v-if="effectiveLaQuanLy" id="kct-reassign"
-            :value="convRow.nguoiGiu"
-            :disabled="reassigning"
-            :aria-label="`Giao khách ${convRow.hoTen}`"
-            class="h-8 rounded-input border border-smoke bg-canvas px-2 text-micro text-charcoal focus:border-brand-500 focus:shadow-focus disabled:opacity-50"
-            @change="onReassignChange">
-            <option value="">Giao cho…</option>
-            <option v-for="c in consultants" :key="c.username" :value="c.username">{{ c.label }}</option>
-          </select>
+          <template v-if="convRow">
+            <select v-if="effectiveLaQuanLy" id="kct-reassign"
+              :value="convRow.nguoiGiu"
+              :disabled="reassigning"
+              :aria-label="`Giao khách ${convRow.hoTen}`"
+              class="h-8 rounded-input border border-smoke bg-canvas px-2 text-micro text-charcoal focus:border-brand-500 focus:shadow-focus disabled:opacity-50"
+              @change="onReassignChange">
+              <option value="">Giao cho…</option>
+              <option v-for="c in consultants" :key="c.username" :value="c.username">{{ c.label }}</option>
+            </select>
 
-          <UiButton v-if="convRow.taskId && convRow.nguoiGiu && convRow.nguoiGiu === effectiveToi"
-            id="kct-open-task" size="sm" variant="primary"
-            @click="emit('open-task', convRow.taskId)">
-            Mở việc
-          </UiButton>
-          <UiButton v-else-if="!convRow.nguoiGiu"
-            id="kct-claim" size="sm" variant="primary" :disabled="claiming"
-            @click="emit('claim', convRow)">
-            <span class="inline-flex items-center gap-1">
-              <TruyenThongIcon name="user" size="xs" />
-              <span>{{ claiming ? 'Đang nhận…' : 'Nhận khách' }}</span>
-            </span>
-          </UiButton>
-          <UiBadge v-else tone="current">{{ displayHolder(convRow.nguoiGiu) }} đang giữ</UiBadge>
+            <UiButton v-if="convRow.taskId && convRow.nguoiGiu && convRow.nguoiGiu === effectiveToi"
+              id="kct-open-task" size="sm" variant="primary"
+              @click="emit('open-task', convRow.taskId)">
+              Mở việc
+            </UiButton>
+            <UiButton v-else-if="!convRow.nguoiGiu"
+              id="kct-claim" size="sm" variant="primary" :disabled="claiming"
+              @click="emit('claim', convRow)">
+              <span class="inline-flex items-center gap-1">
+                <TruyenThongIcon name="user" size="xs" />
+                <span>{{ claiming ? 'Đang nhận…' : 'Nhận khách' }}</span>
+              </span>
+            </UiButton>
+            <UiBadge v-else tone="current">{{ displayHolder(convRow.nguoiGiu) }} đang giữ</UiBadge>
+          </template>
 
           <button id="kct-close" type="button" title="Đóng (Esc)" aria-label="Đóng chi tiết"
             class="inline-flex size-8 cursor-pointer items-center justify-center rounded-button text-steel transition hover:bg-paper hover:text-charcoal"
@@ -345,69 +351,78 @@ onBeforeUnmount(revokePoster)
 
       <UiAlert v-if="convError" tone="error">{{ convError }}</UiAlert>
 
-      <!-- Reason banner -->
-      <section v-if="convRow.lyDo"
-        class="rounded-card border p-3 text-small"
-        :class="whyBlocked ? 'border-red-tint bg-red-tint' : 'border-amber-tint bg-amber-tint'">
-        <p class="font-semibold" :class="whyBlocked ? 'text-red-deep' : 'text-amber'">Vì sao cần người</p>
-        <p class="mt-1 text-charcoal wrap-anywhere">{{ convRow.lyDo }}</p>
-      </section>
-
-      <!-- Read-only chat transcript -->
-      <div class="flex max-h-80 flex-col gap-2.5 overflow-y-auto rounded-card border border-ash bg-paper-soft p-3">
-        <p v-if="convLoading && !convMessages.length" class="py-6 text-center text-small text-fog">
-          Đang tải hội thoại…
-        </p>
-        <p v-else-if="!convMessages.length" class="py-6 text-center text-small text-fog">
-          Chưa có tin nhắn trong cuộc trò chuyện này.
-        </p>
-
-        <template v-else>
-          <div v-for="m in convMessages" :key="m.id" class="flex flex-col gap-1"
-            :class="m.chieu === 'vao' ? 'items-start' : 'items-end'">
-            <div class="max-w-md rounded-card px-3 py-2 text-small"
-              :class="m.chieu === 'vao'
-                ? 'border border-ash bg-canvas text-charcoal'
-                : (isBlockedMessage(m)
-                  ? 'border border-dashed border-red bg-canvas text-steel'
-                  : (isStaffMessage(m) ? 'bg-blue text-canvas' : 'border border-blue-tint bg-blue-tint text-charcoal'))">
-              <p v-if="isBlockedMessage(m)" class="mb-1 inline-flex items-center gap-1 text-micro font-semibold text-red-deep">
-                <TruyenThongIcon name="shield-alert" size="xs" />
-                <span>Quy chế chặn</span>
-              </p>
-              <p class="whitespace-pre-line wrap-anywhere">{{ m.noi_dung }}</p>
-              <p v-if="isBlockedMessage(m) && m.canh_bao?.[0]?.lyDo" class="mt-1 text-micro text-red-deep">
-                {{ m.canh_bao[0].lyDo }}
-              </p>
-            </div>
-            <span class="text-micro text-fog">
-              {{ m.chieu === 'vao' ? 'Khách' : (isStaffMessage(m) ? m.sender_name : autoReplySender(m)) }}
-              <template v-if="m.tao_luc"> · {{ dateTime(m.tao_luc) }}</template>
-            </span>
-          </div>
-
-          <div v-if="!convRow.nguoiGiu && convRow.choTu" class="flex justify-center pt-1">
-            <span class="inline-flex items-center gap-1.5 rounded-pill border border-red-tint bg-red-tint px-3 py-1 text-micro font-semibold text-red-deep">
-              <TruyenThongIcon name="clock" size="xs" />
-              <span>Khách đã chờ {{ choBaoLau(convRow.choTu) || 'mới' }}</span>
-            </span>
-          </div>
-        </template>
-      </div>
-
-      <p v-if="nextNurture" class="inline-flex items-center gap-1.5 text-micro text-steel">
-        <TruyenThongIcon name="repeat" size="xs" class="text-blue" />
-        <span>Chăm sóc tự động tiếp theo: {{ nextNurture.tieu_de }} ({{ dateTime(nextNurture.gui_luc) }})</span>
+      <p v-if="!convRow && convLoading" class="py-8 text-center text-small text-fog">
+        Đang tải chi tiết hội thoại…
+      </p>
+      <p v-else-if="!convRow && !convError" class="py-8 text-center text-small text-fog">
+        Chưa có dữ liệu cuộc trò chuyện này.
       </p>
 
-      <footer class="mt-auto border-t border-ash pt-2.5 text-micro text-fog">
-        <template v-if="convRow.taskId && convRow.nguoiGiu === effectiveToi">
-          Chỉ xem tại đây. Bấm <strong class="text-charcoal">Mở việc</strong> để vào khung tư vấn và trả lời khách.
-        </template>
-        <template v-else>
-          Chỉ xem. Bấm <strong class="text-charcoal">Nhận khách</strong> để mở việc và trả lời.
-        </template>
-      </footer>
+      <template v-else-if="convRow">
+        <!-- Reason banner -->
+        <section v-if="convRow.lyDo"
+          class="rounded-card border p-3 text-small"
+          :class="whyBlocked ? 'border-red-tint bg-red-tint' : 'border-amber-tint bg-amber-tint'">
+          <p class="font-semibold" :class="whyBlocked ? 'text-red-deep' : 'text-amber'">Vì sao cần người</p>
+          <p class="mt-1 text-charcoal wrap-anywhere">{{ convRow.lyDo }}</p>
+        </section>
+
+        <!-- Read-only chat transcript -->
+        <div class="flex max-h-80 flex-col gap-2.5 overflow-y-auto rounded-card border border-ash bg-paper-soft p-3">
+          <p v-if="convLoading && !convMessages.length" class="py-6 text-center text-small text-fog">
+            Đang tải hội thoại…
+          </p>
+          <p v-else-if="!convMessages.length" class="py-6 text-center text-small text-fog">
+            Chưa có tin nhắn trong cuộc trò chuyện này.
+          </p>
+
+          <template v-else>
+            <div v-for="m in convMessages" :key="m.id" class="flex flex-col gap-1"
+              :class="m.chieu === 'vao' ? 'items-start' : 'items-end'">
+              <div class="max-w-md rounded-card px-3 py-2 text-small"
+                :class="m.chieu === 'vao'
+                  ? 'border border-ash bg-canvas text-charcoal'
+                  : (isBlockedMessage(m)
+                    ? 'border border-dashed border-red bg-canvas text-steel'
+                    : (isStaffMessage(m) ? 'bg-blue text-canvas' : 'border border-blue-tint bg-blue-tint text-charcoal'))">
+                <p v-if="isBlockedMessage(m)" class="mb-1 inline-flex items-center gap-1 text-micro font-semibold text-red-deep">
+                  <TruyenThongIcon name="shield-alert" size="xs" />
+                  <span>Quy chế chặn</span>
+                </p>
+                <p class="whitespace-pre-line wrap-anywhere">{{ m.noi_dung }}</p>
+                <p v-if="isBlockedMessage(m) && m.canh_bao?.[0]?.lyDo" class="mt-1 text-micro text-red-deep">
+                  {{ m.canh_bao[0].lyDo }}
+                </p>
+              </div>
+              <span class="text-micro text-fog">
+                {{ m.chieu === 'vao' ? 'Khách' : (isStaffMessage(m) ? m.sender_name : autoReplySender(m)) }}
+                <template v-if="m.tao_luc"> · {{ dateTime(m.tao_luc) }}</template>
+              </span>
+            </div>
+
+            <div v-if="!convRow.nguoiGiu && convRow.choTu" class="flex justify-center pt-1">
+              <span class="inline-flex items-center gap-1.5 rounded-pill border border-red-tint bg-red-tint px-3 py-1 text-micro font-semibold text-red-deep">
+                <TruyenThongIcon name="clock" size="xs" />
+                <span>Khách đã chờ {{ choBaoLau(convRow.choTu) || 'mới' }}</span>
+              </span>
+            </div>
+          </template>
+        </div>
+
+        <p v-if="nextNurture" class="inline-flex items-center gap-1.5 text-micro text-steel">
+          <TruyenThongIcon name="repeat" size="xs" class="text-blue" />
+          <span>Chăm sóc tự động tiếp theo: {{ nextNurture.tieu_de }} ({{ dateTime(nextNurture.gui_luc) }})</span>
+        </p>
+
+        <footer class="mt-auto border-t border-ash pt-2.5 text-micro text-fog">
+          <template v-if="convRow.taskId && convRow.nguoiGiu === effectiveToi">
+            Chỉ xem tại đây. Bấm <strong class="text-charcoal">Mở việc</strong> để vào khung tư vấn và trả lời khách.
+          </template>
+          <template v-else>
+            Chỉ xem. Bấm <strong class="text-charcoal">Nhận khách</strong> để mở việc và trả lời.
+          </template>
+        </footer>
+      </template>
     </template>
 
     <!-- ============ MODE B: POST DETAIL ============ -->

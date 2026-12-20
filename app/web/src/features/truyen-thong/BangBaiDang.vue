@@ -55,6 +55,14 @@ function postMeta(post: BaiTruyenThongItem): string {
   if (post.hop_den_seq) parts.push(`Hộp đen #${post.hop_den_seq}`)
   return parts.join(' · ')
 }
+
+function onRowKeydown(post: BaiTruyenThongItem, ev: KeyboardEvent) {
+  if (ev.target !== ev.currentTarget) return
+  if (ev.key === 'Enter' || ev.key === ' ') {
+    ev.preventDefault()
+    emit('select', post)
+  }
+}
 </script>
 
 <template>
@@ -108,9 +116,11 @@ function postMeta(post: BaiTruyenThongItem): string {
             <tr v-for="post in filteredPosts" :key="post.id"
               :id="`bbd-row-${post.id}`"
               :data-post-id="post.id"
-              class="cursor-pointer border-b border-ash transition last:border-b-0"
+              tabindex="0"
+              class="cursor-pointer border-b border-ash transition last:border-b-0 focus-visible:outline-2 focus-visible:outline-blue"
               :class="selectedPostId === post.id ? 'bg-blue-tint' : 'bg-canvas hover:bg-row-hover'"
-              @click="emit('select', post)">
+              @click="emit('select', post)"
+              @keydown="onRowKeydown(post, $event)">
               <!-- Bài -->
               <td class="px-3 py-2.5 align-middle" :class="selectedPostId === post.id ? 'border-l-4 border-l-blue' : ''">
                 <div class="flex items-center gap-2.5">

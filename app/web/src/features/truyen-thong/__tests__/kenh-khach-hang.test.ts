@@ -662,39 +662,58 @@ test('5) StudioSoanBai 2B: 1 item hides toggle; 2-3 items show Gộp 1 bài / T�
   page.unmount()
 })
 
-test('6) TruyenThong hosts KenhKhachHang by default, opens StudioSoanBai on "Soạn bài mới", and normalizes legacy ?tab queries', async () => {
+test('6) TruyenThong hosts KenhKhachHang by default, opens StudioSoanBai on "Soạn bài mới", normalizes legacy ?tab via location.replace, avoids duplicate mount fetches, and clears stale khach', async () => {
   const { ref } = await import('vue')
   const { ROUTE } = await import('../../../core/run.ts')
-  const { callApi } = makeChannelApi({ laQuanLy: true, toi: 'tp.tuvan' })
+  const { callApi, calls } = makeChannelApi({ laQuanLy: true, toi: 'tp.tuvan' })
   const navLog: Array<[string, Record<string, unknown>, Record<string, unknown>]> = []
-  const routeRef = ref({ name: 'truyenThong', params: {}, query: { tab: 'posts' } as Record<string, string> })
+  const replaced: string[] = []
+  const prevLoc = (globalThis as Record<string, unknown>).location
+  ;(globalThis as Record<string, unknown>).location = { replace: (url: string) => replaced.push(url) }
+  try {
+    const routeRef = ref({ name: 'truyenThong', params: {}, query: { tab: 'posts' } as Record<string, string> })
 
-  const page = await mountSfc('features/truyen-thong/TruyenThong.vue', {
-    callApi,
-    provide: {
-      [ROUTE]: routeRef,
-      [NAVIGATE]: (name: string, params: Record<string, unknown> = {}, query: Record<string, unknown> = {}) => {
-        navLog.push([name, params, query])
+    const page = await mountSfc('features/truyen-thong/TruyenThong.vue', {
+      callApi,
+      provide: {
+        [ROUTE]: routeRef,
+        [NAVIGATE]: (name: string, params: Record<string, unknown> = {}, query: Record<string, unknown> = {}) => {
+          navLog.push([name, params, query])
+        },
       },
-    },
-  })
-  await flush(page)
+    })
+    await flush(page)
 
-  // Legacy ?tab=posts normalizes to bai-dang and renders BangBaiDang
-  assert.deepEqual(navLog[0], ['truyenThong', {}, { tab: 'bai-dang' }])
-  assert.ok(page.el('kkh-wrap-bai-dang'), 'legacy ?tab=posts must open Bài đăng tab')
+    // Legacy ?tab=posts normalizes via location.replace (no history push) and opens Bài đăng
+    assert.deepEqual(replaced, ['#/truyen-thong?tab=bai-dang'])
+    assert.equal(navLog.length, 0, 'legacy redirect must not push a new history entry via navigate')
+    assert.ok(page.el('kkh-wrap-bai-dang'), 'legacy ?tab=posts must open Bài đăng tab')
 
-  // Clicking "Soạn bài mới" switches to StudioSoanBai
-  await page.click('kkh-btn-soan')
-  await flush(page)
-  assert.ok(page.el('studio-root'), 'Soạn bài mới must mount StudioSoanBai')
-  assert.deepEqual(navLog.at(-1), ['truyenThong', {}, { tab: 'soan' }])
+    // No duplicate initial fetches on mount (1 each for cau-hinh, bai, hoi-thoai)
+    assert.equal(calls.filter((c) => c.method === 'GET' && c.path === '/truyen-thong/cau-hinh').length, 1)
+    assert.equal(calls.filter((c) => c.method === 'GET' && c.path === '/truyen-thong/bai').length, 1)
+    assert.equal(calls.filter((c) => c.method === 'GET' && c.path === '/truyen-thong/hoi-thoai').length, 1)
 
-  // Clicking "Quay lại danh sách" returns to KenhKhachHang
-  await page.click('studio-back')
-  await flush(page)
-  assert.ok(page.el('kkh-root'), 'Quay lại danh sách must return to KenhKhachHang')
-  page.unmount()
+    // Deep-link ?khach=sb_lan opens detail, then clicking "Soạn bài mới" clears stale initialSenderId on return
+    routeRef.value = { name: 'truyenThong', params: {}, query: { tab: 'hoi-thoai', khach: 'sb_lan' } }
+    await flush(page)
+    assert.ok(page.el('kct-panel'), 'deep-link ?khach=sb_lan must open detail panel')
+
+    await page.click('kkh-btn-soan')
+    await flush(page)
+    assert.ok(page.el('studio-root'), 'Soạn bài mới must mount StudioSoanBai')
+    assert.deepEqual(navLog.at(-1), ['truyenThong', {}, { tab: 'soan' }])
+
+    // Returning from Studio goes back to KenhKhachHang WITHOUT reopening stale sb_lan
+    await page.click('studio-back')
+    await flush(page)
+    assert.ok(page.el('kkh-root'), 'Quay lại danh sách must return to KenhKhachHang')
+    assert.equal(page.el('kct-panel'), null, 'returning from Studio must not reopen stale deep-linked conversation')
+    page.unmount()
+  } finally {
+    if (prevLoc === undefined) delete (globalThis as Record<string, unknown>).location
+    else (globalThis as Record<string, unknown>).location = prevLoc
+  }
 })
 
 test('7) 409 claim conflict does not navigate; StudioSoanBai Gộp 1 bài sends a single /tao with all selected IDs', async () => {
@@ -777,4 +796,115 @@ test('7) 409 claim conflict does not navigate; StudioSoanBai Gộp 1 bài sends 
   assert.equal(sPage.el('studio-btn-submit-all'), null, 'single merged draft hides Gửi duyệt cả N')
   assert.match(sPage.text, /Ảnh vẽ bởi Image AI/, 'poster_nguon === ai shows honest Image AI caption')
   sPage.unmount()
+})
+
+test('8) Sandbox chat Enter uses keydown.enter.prevent so UiDialog form is not submitted/closed', async () => {
+  const { callApi, calls } = makeChannelApi({ laQuanLy: false, toi: 'nv.linh' })
+  const wrappedApi = async (path: string, init?: { method?: string; body?: unknown }) => {
+    if (init?.method === 'POST' && path === '/truyen-thong/chat-thu') {
+      calls.push({ method: 'POST', path, body: init.body })
+      return {
+        traLoi: 'Học phí IELTS 7.500.000đ ạ',
+        kiemSoat: { trangThai: 'hop-le', loi: [] },
+        lead: null,
+        daTaoMoiLead: false,
+      }
+    }
+    return callApi(path, init)
+  }
+
+  const page = await mountSfc('features/truyen-thong/TruyenThong.vue', {
+    callApi: wrappedApi,
+    provide: { [NAVIGATE]: () => {} },
+  })
+  await flush(page)
+
+  await page.click('kkh-btn-sandbox')
+  await flush(page)
+  const inp = page.need('tt-chat-input')
+  await page.input('tt-chat-input', 'Cho hỏi học phí IELTS?')
+  let prevented = false
+  assert.equal(typeof inp.props.onKeydown, 'function', '#tt-chat-input must bind keydown.enter.prevent')
+  ;(inp.props.onKeydown as (e: { key: string; preventDefault: () => void }) => void)({
+    key: 'Enter',
+    preventDefault() { prevented = true },
+  })
+  await flush(page)
+
+  assert.equal(prevented, true, 'Enter in Sandbox input must call preventDefault to avoid closing UiDialog')
+  assert.ok(calls.some((c) => c.method === 'POST' && c.path === '/truyen-thong/chat-thu'))
+  assert.ok(page.el('tt-bot-sandbox'), 'Sandbox dialog must remain open after pressing Enter')
+  page.unmount()
+})
+
+test('9) KhungChiTiet renders error alert and close button even when previewRow is null and /hoi-thoai/:sid fails', async () => {
+  let closed = 0
+  const failingApi = async (path: string) => {
+    if (path === '/truyen-thong/hoi-thoai/sb_missing') {
+      throw new Error('Không tìm thấy cuộc trò chuyện')
+    }
+    return {}
+  }
+  const page = await mountSfc('features/truyen-thong/KhungChiTiet.vue', {
+    mode: 'hoi-thoai',
+    senderId: 'sb_missing',
+    previewRow: null,
+    callApi: failingApi,
+    onClose: () => { closed++ },
+  })
+  await flush(page)
+
+  assert.match(page.text, /Không tìm thấy cuộc trò chuyện/, 'error alert must be shown when detail fetch fails without previewRow')
+  assert.ok(page.el('kct-close'), 'close button must remain visible when previewRow is null')
+  await page.click('kct-close')
+  assert.equal(closed, 1)
+  page.unmount()
+})
+
+test('10) StudioSoanBai filters stale initialPost san_pham_ids against catalog and derives count/toggle from selectedItems', async () => {
+  const cfg = makeCfg()
+  const stalePost = {
+    id: '33333333-3333-4333-8333-333333333333',
+    brief: '',
+    nguon_slug: 'khoa_hoc',
+    san_pham_ids: ['removed-1', 'removed-2'],
+    san_pham_snapshot: [],
+    ban_a: 'Nháp cũ A',
+    ban_b: 'Nháp cũ B',
+    phuong_an_chon: 'A' as const,
+    poster_key: null,
+    poster_nguon: 'svg' as const,
+    poster_sha256: null,
+    media_items: [],
+    video_meta: null,
+    kiem_soat: { A: { trangThai: 'hop-le' as const, loi: [] }, B: { trangThai: 'hop-le' as const, loi: [] }, soLoiDaChan: 0 },
+    trang_thai: 'nhap' as const,
+    che_do: 'sandbox' as const,
+    process_instance_id: null,
+    hop_den_seq: null,
+    fb_post_id: null,
+    fb_permalink: null,
+    loi_dang: null,
+    tao_boi: 'nv.mkt',
+    tao_luc: '2026-12-20T06:00:00.000Z',
+    dang_luc: null,
+    cap_nhat_luc: '2026-12-20T06:00:00.000Z',
+    soBinhLuan: 0,
+    soTinNhan: 0,
+    soKhach: 0,
+  }
+
+  const page = await mountSfc('features/truyen-thong/StudioSoanBai.vue', {
+    cfgData: cfg,
+    initialPost: stalePost,
+    callApi: async () => null,
+    provide: { [NAVIGATE]: () => {} },
+  })
+  await flush(page)
+
+  assert.match(page.text, /0 đã chọn/, 'stale IDs must not inflate selected count')
+  assert.equal(page.el('studio-multi-mode'), null, 'stale IDs must not reveal multi-mode toggle')
+  assert.match(page.text, /Tạo bài nháp theo EKG/)
+  assert.equal(Boolean(page.need('studio-generate').props.disabled), true, 'generate disabled when no valid items and empty idea')
+  page.unmount()
 })

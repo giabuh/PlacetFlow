@@ -70,7 +70,7 @@ function filterList(list: HoiThoaiListRow[], groupKey: GroupKey): HoiThoaiListRo
   const needle = query.value.trim().toLowerCase()
   return list.filter((row) => {
     if (scope.value === 'mine') {
-      const isTeam = groupKey === 'choNguoi' || groupKey === 'dangTuVan' || row.nguoiGiu === props.toi
+      const isTeam = groupKey === 'choNguoi' || groupKey === 'dangTuVan' || (Boolean(props.toi) && row.nguoiGiu === props.toi)
       if (!isTeam) return false
     }
     return matchesQuery(row, needle)
@@ -138,6 +138,14 @@ function onClaimClick(row: HoiThoaiListRow, ev: Event) {
   ev?.stopPropagation?.()
   emit('claim', row)
 }
+
+function onRowKeydown(row: HoiThoaiListRow, ev: KeyboardEvent) {
+  if (ev.target !== ev.currentTarget) return
+  if (ev.key === 'Enter' || ev.key === ' ') {
+    ev.preventDefault()
+    emit('select', row)
+  }
+}
 </script>
 
 <template>
@@ -202,9 +210,11 @@ function onClaimClick(row: HoiThoaiListRow, ev: Event) {
               <tr v-for="row in group.rows" :key="row.senderId"
                 :id="`bht-row-${row.senderId}`"
                 :data-sender-id="row.senderId"
-                class="cursor-pointer border-b border-ash transition last:border-b-0"
+                tabindex="0"
+                class="cursor-pointer border-b border-ash transition last:border-b-0 focus-visible:outline-2 focus-visible:outline-blue"
                 :class="selectedSenderId === row.senderId ? 'bg-blue-tint' : 'bg-canvas hover:bg-row-hover'"
-                @click="emit('select', row)">
+                @click="emit('select', row)"
+                @keydown="onRowKeydown(row, $event)">
                 <!-- Khách -->
                 <td class="px-3 py-2.5 align-middle" :class="selectedSenderId === row.senderId ? 'border-l-4 border-l-blue' : ''">
                   <div class="flex items-center gap-2.5">

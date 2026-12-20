@@ -27,6 +27,7 @@ const EMPTY_NHOM: HoiThoaiNhom = { choNguoi: [], dangTuVan: [], chamSoc: [], tuD
 const props = defineProps({
   cfgData: { type: Object as PropType<CauHinhResponse | null>, default: null },
   posts: { type: Array as PropType<BaiTruyenThongItem[] | null>, default: null },
+  managed: { type: Boolean, default: false },
   activeTab: { type: String as PropType<TabKey>, default: 'hoi-thoai' },
   initialSenderId: { type: String, default: '' },
   refreshSignal: { type: Number, default: 0 },
@@ -60,6 +61,7 @@ const detailRefreshTick = ref(0)
 const thumbUrls = ref<Record<string, string>>({})
 
 let pollTimer: ReturnType<typeof setInterval> | null = null
+let unmounted = false
 
 const effectiveCfg = computed(() => props.cfgData ?? localCfg.value)
 const effectivePosts = computed(() => props.posts ?? localPosts.value)
@@ -140,12 +142,12 @@ function revokeThumbs() {
 }
 
 async function loadPostThumbs(list: BaiTruyenThongItem[]) {
-  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return
+  if (unmounted || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return
   const targets = list.filter((p) => p.poster_key && !thumbUrls.value[p.id]).slice(0, 12)
   await Promise.all(targets.map(async (p) => {
     try {
       const blob = await props.callApi<Blob>(`/truyen-thong/bai/${encodeURIComponent(p.id)}/anh`, { raw: true })
-      if (blob) thumbUrls.value = { ...thumbUrls.value, [p.id]: URL.createObjectURL(blob) }
+      if (!unmounted && blob) thumbUrls.value = { ...thumbUrls.value, [p.id]: URL.createObjectURL(blob) }
     } catch { /* keep icon fallback */ }
   }))
 }
@@ -196,16 +198,16 @@ async function loadPosts(silent = false) {
 
 async function loadInitial() {
   const jobs: Promise<unknown>[] = [loadConversations(false)]
-  if (!props.cfgData) {
+  if (!props.managed && !props.cfgData) {
     jobs.push(
       props.callApi<CauHinhResponse>('/truyen-thong/cau-hinh')
-        .then((res) => { if (res?.cauHinh) localCfg.value = res })
+        .then((res) => { if (!unmounted && res?.cauHinh) localCfg.value = res })
         .catch(() => {}),
     )
   }
-  if (!props.posts) {
+  if (!props.managed && !props.posts) {
     jobs.push(loadPosts(false))
-  } else if (currentTab.value === 'bai-dang') {
+  } else if (props.posts && currentTab.value === 'bai-dang') {
     void loadPostThumbs(props.posts)
   }
   await Promise.all(jobs)
@@ -276,7 +278,7 @@ async function handleSyncFacebook() {
 
 function onKeydown(ev: KeyboardEvent) {
   if (ev.key !== 'Escape') return
-  if (globalThis.document?.querySelector?.('[role="dialog"]')) return
+  if (globalThis.document?.querySelector?.('[role="dialog"], [role="alertdialog"]')) return
   if (selectedSenderId.value || selectedPostId.value) {
     closeDetail()
   }
@@ -301,7 +303,7 @@ watch(() => props.initialSenderId, (sid) => {
 
 watch(() => props.refreshSignal, () => {
   void loadConversations(true)
-  if (!props.posts) void loadPosts(true)
+  if (!props.managed && !props.posts) void loadPosts(true)
   detailRefreshTick.value++
 })
 
@@ -320,6 +322,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  unmounted = true
   globalThis.window?.removeEventListener?.('keydown', onKeydown)
   if (pollTimer) clearInterval(pollTimer)
   revokeThumbs()
