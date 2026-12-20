@@ -7,10 +7,10 @@
   🇻🇳 <b>Tiếng Việt</b> · 🇬🇧 <a href="./README_EN.md">English</a>
 </p>
 
-<p align="center"><b>Nền tảng chuyển đổi số lõi nguồn mở &amp; Truyền thông AI có kiểm chứng.</b></p>
+<p align="center"><b>Nền tảng chuyển đổi số lõi nguồn mở — quản lý AI như một nhân viên có căn cứ và kiểm soát.</b></p>
 
 <p align="center">
-  PlacetFlow – Nền tảng chuyển đổi số lõi nguồn mở, cho phép tổ chức linh hoạt kiến tạo và số hóa quy trình theo đặc thù nghiệp vụ và nhu cầu thực tế, chuyển từ vận hành thủ công sang hệ sinh thái vận hành số với dữ liệu liên thông, tích hợp đồ thị tri thức doanh nghiệp (EKG) và phân hệ Truyền thông AI – Facebook/Messenger Bot 24/7 giúp kết nối tri thức, chống bịa số liệu, phê duyệt có căn cứ và lưu giữ bằng chứng minh bạch, kiểm chứng được bằng SHA-256.
+  PlacetFlow – Nền tảng chuyển đổi số lõi nguồn mở, cho phép tổ chức kiến tạo và số hóa quy trình theo đặc thù nghiệp vụ với dữ liệu liên thông trên đồ thị tri thức doanh nghiệp (EKG), Quy chế nối luật và Hộp đen SHA-256. Phân hệ <b>Kênh khách hàng AI</b> (Facebook / Messenger) cắm thẳng vào lõi quy trình: AI làm gì cũng có căn cứ EKG, qua kiểm soát Quy chế, vượt thẩm quyền tự chuyển về <b>Việc cần xử lý</b> cho đúng người theo bảng luật DMN, và niêm phong bằng chứng hội thoại cùng quyết định chốt vào sổ cái SHA-256.
 </p>
 
 <p align="center">
@@ -33,7 +33,7 @@
 </p>
 
 <p align="center">
-  <a href="#phân-hệ-truyền-thông-ai--tăng-trưởng"><b>Truyền thông AI &amp; Bot</b></a> ·
+  <a href="#phân-hệ-kênh-khách-hàng-ai"><b>Kênh khách hàng AI</b></a> ·
   <a href="#dành-cho-giám-khảo">Dành cho giám khảo</a> ·
   <a href="#chạy-nhanh">Chạy nhanh</a> ·
   <a href="https://giabuh.github.io/PlacetFlow/">Trang tài liệu</a> ·
@@ -49,36 +49,37 @@
   </a>
 </p>
 
-Doanh nghiệp nhỏ và trung tâm đào tạo thường gặp hai điểm nghẽn song hành: nội bộ duyệt chi/vận hành rời rạc thiếu căn cứ, còn phía truyền thông – bán hàng dùng AI dễ **bịa giá hoặc sai ưu đãi**, thiếu kiểm duyệt trước khi đăng và sót khách trên Facebook/Messenger. **PlacetFlow** là nền tảng chuyển đổi số lõi nguồn mở (DX-OS Open-Core) hợp nhất cả **vận hành nội bộ** lẫn **tăng trưởng truyền thông AI có kiểm chứng** trên cùng một đồ thị tri thức (EKG), quy trình BPMN/DMN và sổ cái SHA-256. Đổi ngành là đổi gói dữ liệu (`app/goi/`), không đổi mã.
+Doanh nghiệp và trung tâm đào tạo khi đưa AI vào bán hàng, chăm sóc khách thường vướng hai rủi ro: AI **bịa giá hoặc vượt thẩm quyền** hứa ưu đãi ngoài quy chế, còn khi cần nhân viên vào xử lý thì hội thoại tách rời khỏi quy trình nội bộ, dễ đụng khách và mất dấu căn cứ. **PlacetFlow** quản lý AI như một nhân viên thực thụ trên cùng một nền tảng lõi nguồn mở (DX-OS Open-Core): mọi câu trả lời và bài viết đều bám Đồ thị tri thức (EKG) và Quy chế; vượt quyền là mở hồ sơ đẩy vào **Việc cần xử lý** theo bảng luật DMN sửa được trên Khung vẽ; khi nhân viên chốt, cả tóm tắt hội thoại lẫn quyết định đều được khóa vào **Hộp đen SHA-256**. Đổi ngành là đổi gói dữ liệu (`app/goi/`), không đổi mã.
 
 <table>
   <tr>
     <td width="50%" valign="top"><b>01 · Thấy trước khi ký</b><br/><br/>Trợ lý soi giá so với dữ liệu lịch sử, ngân sách còn lại và quan hệ nhà cung cấp giữa các phòng; hỗ trợ đọc ảnh/PDF báo giá bằng Vision AI và sinh mã VietQR sau khi duyệt. Mọi con số do cơ sở dữ liệu tính, bấm vào là thấy nguồn.</td>
-    <td width="50%" valign="top"><b>02 · Khóa căn cứ sau khi ký</b><br/><br/>Mỗi quyết định duyệt hồ sơ hay duyệt bài truyền thông đều được ghi vào hộp đen nối chuỗi SHA-256 kèm băm tệp/ảnh. Văn bản cấp ra có mã QR: ai cũng quét để kiểm, sửa 1 byte là bị phát hiện.</td>
+    <td width="50%" valign="top"><b>02 · Khóa căn cứ sau khi ký</b><br/><br/>Mỗi quyết định duyệt hồ sơ, duyệt bài đăng hay chốt tư vấn khách đều được ghi vào hộp đen nối chuỗi SHA-256 kèm băm tệp/ảnh và khối bằng chứng hội thoại. Văn bản cấp ra có mã QR: ai cũng quét để kiểm, sửa 1 byte là bị phát hiện.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><b>03 · Nối dữ liệu các phòng (EKG)</b><br/><br/>Dữ liệu khóa học, sản phẩm, ngân sách hay nhà cung cấp từ Excel và phần mềm riêng được quy về một đồ thị tổ chức có nguồn gốc. Hai phòng ghi lệch thì lập phiếu cho chủ dữ liệu xác nhận, không tự ghi đè.</td>
-    <td width="50%" valign="top"><b>04 · Truyền thông AI, Facebook &amp; Bot 24/7 có kiểm chứng</b><br/><br/>AI soạn bài A/B + vẽ poster theo Kho Skill đa nền tảng bám chặt EKG, tự chặn sai giá/ưu đãi/từ cấm theo Quy chế, qua duyệt BPMN rồi đăng thật lên Facebook Fanpage. Bot trả lời bình luận ẩn giá công khai, inbox đúng giá EKG, nhớ khách, phân tải tư vấn viên và cho nhân viên tiếp quản 1-1 bất kỳ lúc nào.</td>
+    <td width="50%" valign="top"><b>04 · Quản lý AI như một nhân viên</b><br/><br/>AI soạn bài A/B + poster ảnh thật bám EKG và trả lời khách 24/7 theo Quy chế. Hễ khách hỏi ngoài EKG, đòi giảm giá vượt quyền, để lại SĐT hay muốn gặp người, AI tự dừng và mở hồ sơ giao đúng nhóm tư vấn theo bảng luật DMN; nhân viên tiếp quản 1-1 ngay trong <b>Việc cần xử lý</b>.</td>
   </tr>
 </table>
 
-AI chỉ chuẩn bị và hỗ trợ trong khung tri thức được duyệt; con người luôn giữ quyền phê duyệt cuối cùng, kiểm soát Bot 2 tầng và đối chiếu bằng chứng SHA-256.
+AI chỉ làm trong phạm vi dữ liệu EKG và Quy chế được duyệt; con người luôn giữ quyền quyết định cuối cùng, sửa luật phân công trên Khung vẽ và đối chiếu bằng chứng SHA-256.
 
-## Phân hệ Truyền thông AI &amp; Tăng trưởng
+## Phân hệ Kênh khách hàng AI
 
-Không gian **Truyền thông AI** (`#/truyen-thong`) tổ chức theo **4 chặng khép kín** gắn trực tiếp vào lõi EKG, Quy chế, Flowable và Hộp đen:
+Thay vì dựng một ứng dụng marketing tách rời, **Kênh khách hàng AI** (`#/truyen-thong`) là một cổng vào cắm trực tiếp vào 4 trụ lõi của PlacetFlow (**EKG · Quy chế · Quy trình Flowable/DMN · Hộp đen SHA-256**), bật/tắt bằng một công tắc trong **Cài đặt**:
 
-1. **Studio Sáng tạo AI:** Chọn khóa học/sản phẩm từ Đồ thị EKG và Skill nền tảng (Facebook chuyển đổi, TikTok ngắn gọn, Zalo OA chăm sóc) → AI sinh 2 bản A/B + Poster đồ họa (Gemini Image → Gemini Art Director SVG→PNG → mẫu dự phòng) kèm tạo lại 1 chạm (`caption` / `ảnh` / `cả 2`) → Cổng kiểm soát tự soi sai giá VND, sai %, SĐT lạ, liên kết lạ và từ cấm so với EKG &amp; Quy chế.
-2. **Phê duyệt BPMN &amp; Giám sát Bài đăng:** Trưởng phòng Marketing duyệt bài trên khung xem trước Facebook (khóa nút duyệt nếu còn vi phạm, có nút nhờ AI sửa nhanh theo góp ý) → Niêm phong quyết định + SHA-256 ảnh vào `api.hop_den` → Đăng thật qua **Facebook Graph API v21.0** (hoặc chế độ **Sandbox** khi diễn tập). Màn hình chi tiết bài đã đăng hiển thị chỉ số thật (**Thích · Bình luận · Chia sẻ**), công tắc **tạm dừng/bật Bot riêng từng bài**, tách tab **Bình luận** và **Người nhắn Messenger 1-1** kèm nút **nhân viên tiếp quản thủ công**.
-3. **Phễu Khách hàng &amp; Bám đuôi AI:** Khách hỏi giá trên bài viết được Bot trả lời công khai (tuyệt đối ẩn giá) và inbox Messenger báo đúng giá EKG kèm poster, hiệu ứng đang gõ (`typing_on`), bong bóng chọn nhanh **Quick Replies** và bộ nhớ hội thoại theo từng khách. Khi khách để lại thông tin (`Tên - SĐT - Chi nhánh`), hệ thống tự mở hồ sơ tư vấn/ghi danh vào Flowable, chia đều tải theo chi nhánh, soạn tin bám đuôi AI và gợi ý tạo chiến dịch Remarketing 1 chạm theo nhóm sản phẩm được hỏi nhiều nhất.
-4. **Trung tâm Bot, Kho Skill &amp; Giao diện tập trung:** Quản lý công tắc hành vi Bot, đội ngũ tư vấn viên, Kho Skill đa nền tảng ngay cạnh khung **Thử chat Bot trực tiếp**. Trong **Cài đặt**, có công tắc **Chế độ giao diện tập trung** (mặc định tạm ẩn các mô-đun quản trị ERP phụ để tập trung trình bày luồng tăng trưởng AI, bật lại đầy đủ 15 mục lõi chỉ bằng 1 chạm).
+1. **Soạn bài 3 bước &amp; Phê duyệt trên quy trình lõi:** Chọn một hoặc nhiều khóa học/sản phẩm từ Đồ thị EKG (có tùy chọn **Gộp 1 bài** hoặc **Tách riêng** thành từng bản thảo độc lập) → AI viết 2 phương án A/B + dựng poster ảnh thật đối chiếu chặt với EKG và Quy chế (tự chặn sai giá, sai %, SĐT lạ, liên kết lạ, từ cấm) → Trưởng phòng duyệt bài trên khung xem trước Facebook → niêm phong SHA-256 → đăng qua **Facebook Graph API v21.0** (hoặc chế độ **Sandbox** khi diễn tập).
+2. **Trả lời tự động có kiểm soát &amp; Chia khách bằng bảng luật DMN:** Khách bình luận hỏi giá được trả lời công khai (ẩn giá) và nhắn riêng Messenger đúng giá EKG. Ngay khi khách yêu cầu vượt quy chế (xin giảm giá quá mức, hỏi ngoài dữ liệu EKG), để lại SĐT, muốn gặp người hoặc đến lịch gọi chăm sóc, hệ thống mở **một hồ sơ duy nhất** dưới tài khoản hệ thống `tro-ly-tiep-nhan`; bảng luật DMN (`chia-khach.dmn`) tự định tuyến tới đúng nhóm tư vấn theo chi nhánh/kênh — quản trị chỉnh luật trực tiếp trên **Khung vẽ** mà không sửa mã.
+3. **Màn việc tư vấn 3 cột ngay trong Việc cần xử lý:** Khi mở hồ sơ khách trong **Việc cần xử lý**, nhân viên thấy danh sách việc đang giữ/chờ nhận bên trái, khung hội thoại Messenger ở giữa và bảng **Trợ lý hỗ trợ** bên phải (nêu rõ vì sao cần người, tóm tắt hội thoại, bước xử lý trích từ Quy chế và câu trả lời gợi ý đã đối chiếu EKG). Bấm **Nhận khách** (chặn đụng giữa 2 nhân viên) thì **Trả lời tự động** lập tức tạm dừng — kể cả khi nhân viên trả lời từ ứng dụng Facebook. Chốt **Chốt / Hẹn lại / Không tiếp tục** sẽ đóng việc và niêm phong khối `kenhKhach` (tóm tắt hội thoại, tin bị chặn, nhân viên xử lý, lựa chọn chăm sóc) vào **Hộp đen SHA-256**.
+4. **Giám sát kênh &amp; Chăm sóc tự động:** Trang **Kênh khách hàng AI** gọn thành 2 bảng (**Hội thoại** và **Bài đăng**) kèm khung xem nhanh bên phải để quản lý giao việc lại hoặc theo dõi tương tác/công tắc trả lời tự động từng bài. Sau khi tư vấn, hệ thống tự chạy lịch chăm sóc (nhắc lại trong 24 giờ hoặc lịch theo dõi có mở việc gọi lại khi cần; tự dừng nếu khách từ chối hoặc đã chốt). Mọi mô-đun lõi (Tổng quan với 3 chỉ số kênh mới, Việc cần xử lý, Quy trình, Đồ thị EKG, Quy chế, Hộp đen) luôn hiện đầy đủ và liền mạch.
 
 ## Dành cho giám khảo
 
-1. **Đi một vòng 5 phút (Luồng Truyền thông AI &amp; Facebook):** Mở **Truyền thông AI** → chọn mục EKG &amp; chạy AI tạo bài A/B + Poster → gửi duyệt sang **Việc cần xử lý** (xem đối chiếu EKG &amp; duyệt đăng) → mở **Bài đăng &amp; Giám sát Bot** xem tương tác thật / kiểm soát Bot 2 tầng → mở **Phễu khách hàng** &amp; **Hộp đen quyết định** kiểm chứng chuỗi SHA-256.
-2. **Đi vòng vận hành mua sắm (Vision AI + VietQR):** Gửi **Đề nghị mua sắm** (đọc ảnh/PDF báo giá bằng Vision AI) → trưởng phòng xem *Tác động nếu duyệt* và duyệt → xem mã **VietQR** thanh toán và quét mã QR trên văn bản đã cấp. Từng bước ở [Lộ trình trải nghiệm nhanh](docs/DEMO_SCRIPT.md).
-3. **Tự cài bằng Docker:** mục [Chạy nhanh](#chạy-nhanh).
-4. **Tài liệu kỹ thuật &amp; đối chiếu:** [Hướng dẫn chấm thi](docs/guides/JUDGING_GUIDE.md) · số đo AI ở [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md) · việc chưa làm ở [Giới hạn đã biết](#giới-hạn-đã-biết).
+1. **Đi một vòng 5 phút (Luồng Kênh khách hàng AI cắm lõi):** Mở **Kênh khách hàng AI** → bấm **Thử chat** hỏi giá (AI trả đúng giá EKG), sau đó nhắn *"giảm cho em 30% nhé"* (Quy chế chặn, tự mở hồ sơ và hiện ở nhóm *Chờ nhận*) → chuyển sang **Việc cần xử lý** mở đúng hồ sơ đó trên màn tư vấn 3 cột, bấm **Nhận khách** (Trả lời tự động tạm dừng), dùng câu gợi ý từ **Trợ lý hỗ trợ** trả lời và bấm **Chốt** → mở **Hộp đen quyết định** xem khối bằng chứng hội thoại + kiểm chuỗi SHA-256 (`verify_ledger = ok`).
+2. **Sửa luật chia khách không cần sửa mã:** Mở **Khung vẽ quy trình** chọn quy trình tiếp nhận khách → đổi nhóm nhận theo chi nhánh trong bảng DMN → khách mới của chi nhánh đó tự đổ về đúng nhóm mới.
+3. **Soạn bài &amp; duyệt đăng có đối chiếu EKG:** Trong **Kênh khách hàng AI**, bấm **Soạn bài mới** → chọn 2 khóa học với chế độ **Gộp 1 bài** hoặc **Tách riêng** → AI sinh bản thảo + poster ảnh thật và soi Quy chế → gửi duyệt sang **Việc cần xử lý**.
+4. **Đi vòng vận hành mua sắm (Vision AI + VietQR):** Gửi **Đề nghị mua sắm** (đọc ảnh/PDF báo giá bằng Vision AI) → trưởng phòng xem *Tác động nếu duyệt* và duyệt → xem mã **VietQR** thanh toán và quét mã QR trên văn bản đã cấp. Từng bước ở [Lộ trình trải nghiệm nhanh](docs/DEMO_SCRIPT.md).
+5. **Tự cài bằng Docker &amp; tài liệu kỹ thuật:** mục [Chạy nhanh](#chạy-nhanh) · [Hướng dẫn chấm thi](docs/guides/JUDGING_GUIDE.md) · số đo AI ở [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md) · việc chưa làm ở [Giới hạn đã biết](#giới-hạn-đã-biết).
 
 ## Ảnh màn hình
 
@@ -110,7 +111,7 @@ Không gian **Truyền thông AI** (`#/truyen-thong`) tổ chức theo **4 chặ
 <details>
 <summary><b>Mục lục</b></summary>
 
-- [Phân hệ Truyền thông AI & Tăng trưởng](#phân-hệ-truyền-thông-ai--tăng-trưởng)
+- [Phân hệ Kênh khách hàng AI](#phân-hệ-kênh-khách-hàng-ai)
 - [Dành cho giám khảo](#dành-cho-giám-khảo)
 - [Ảnh màn hình](#ảnh-màn-hình)
 - [Bản đồ DX-OS & Plugin cắm/rút](#bản-đồ-dx-os--plugin-cắmrút)
@@ -134,7 +135,7 @@ PlacetFlow tách **Tầng 1** (dịch vụ lõi không giao diện) khỏi **T�
 | **[H] Con người số** | SSO Keycloak, xác nhận passkey, cổng ứng dụng tập trung, chế độ nhân viên tiếp quản Bot 1-1 và Chat Mattermost tùy chọn. |
 | **[P] Quy trình số** | Khung vẽ BPMN 2.0 / DMN 1.3 không viết mã, duyệt bài truyền thông &amp; tiếp nhận khách từ Bot, chạy thử tại chỗ, chặn tự duyệt, và **Quy chế nối luật**. |
 | **[D] Dữ liệu số** | Đồ thị EKG phân quyền tận dòng (RLS) làm nguồn sự thật chống AI bịa số, xuất **W3C JSON-LD 1.1** và **ETSI NGSI-LD**; **Hộp đen quyết định** niêm phong **SHA-256** và cấp PDF có mã **QR**. |
-| **[I] Trí tuệ số** | Trợ lý AI *Human-in-the-loop*: Studio Truyền thông AI &amp; Bot Messenger 24/7 bám sát EKG, Cổng kiểm soát chống bịa giá/từ cấm, Vision AI đọc báo giá, soạn/sửa nháp nhiều lượt — không tự duyệt hay tự đổi quy trình. |
+| **[I] Trí tuệ số** | Trợ lý AI *Human-in-the-loop*: soạn bài + poster ảnh thật và trả lời khách 24/7 bám EKG, Cổng kiểm soát chống bịa giá/từ cấm, Trợ lý hỗ trợ tư vấn viên theo Quy chế trong Việc cần xử lý, Vision AI đọc báo giá — vượt quyền tự chuyển người, không tự duyệt hay tự đổi quy trình. |
 
 **Ví dụ plugin cắm/rút (`mst-check`):** [Kiểm tra mã số thuế](plugins/mst-check/README.md) chạy ngoài lõi (Python), kéo việc `external-worker` qua môi giới `pluginBroker` (`/api/plugin/jobs/*`) bằng client `plugin-mst-check`, chỉ đọc `mstNcc` của luồng mua sắm. Quản trị bật/tắt ngay tại **Quản trị › Plugin** (danh mục ký số Ed25519 ở `catalog/`) không sửa mã lõi; khi tắt, khung vẽ tự ẩn khối và chặn triển khai.
 
@@ -162,7 +163,7 @@ Mở **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài kho�
 |---|---|---|
 | `nv.mkt` | Nhân viên Marketing | Soạn bài AI trên Studio, tạo lại ảnh/caption, gửi duyệt bài hoặc đề nghị mua sắm |
 | `tp.mkt` | Trưởng phòng Marketing | Duyệt bài trên Facebook Preview, soi lỗi quy chế, xem tác động ngân sách |
-| `giamdoc` | Ban Giám đốc | Duyệt vượt cấp, mở Hộp đen SHA-256, đồ thị EKG, đổi chế độ giao diện &amp; gói ngành trong Cài đặt |
+| `giamdoc` | Ban Giám đốc | Duyệt vượt cấp, mở Hộp đen SHA-256, đồ thị EKG, bật/tắt Kênh khách hàng AI &amp; cài gói ngành trong Cài đặt |
 | `qt.quytrinh` | Quản trị quy trình | Quy chế nối luật, Khung vẽ BPMN/DMN, **▶ Chạy thử** |
 | `qt.hethong` | Quản trị hệ thống | Người dùng, đơn vị, vai trò, **Plugin**, trạng thái lõi |
 
@@ -194,7 +195,7 @@ Mở **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài kho�
 
 ```text
 PlacetFlow/
-├── app/               # Tầng 2: BFF (server/, gồm server/truyen-thong/), Vue 3 (web/), gói ngành (goi/), BPMN/DMN (processes/), SQL (sql/001–037), bộ đo AI (eval/)
+├── app/               # Tầng 2: BFF (server/, gồm server/truyen-thong/), Vue 3 (web/), gói ngành (goi/), BPMN/DMN (processes/), SQL (sql/001–040), bộ đo AI (eval/)
 ├── platform/          # Tầng 1: Keycloak, APISIX, PostgreSQL
 ├── plugins/           # Plugin ngoài lõi: mst-check (Python), mau-node (Node.js / TypeScript), vietqr-tao-ma
 ├── catalog/           # Danh mục plugin chính thức có chữ ký Ed25519
