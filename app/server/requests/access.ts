@@ -15,6 +15,9 @@ import { isReview, parseTrail } from './instances.ts'
 import { KEY } from '../infra/pdftext.ts'
 import { ownedBy } from '../infra/platform.ts'
 import { ATTEMPT_VAR } from '../ekg/hop-den-outbox.ts'
+import { docCauHinh } from '../truyen-thong/nguon-tri-thuc.ts'
+import { docKhoiKenhKhach, laQuyTrinhKenhKhach } from '../truyen-thong/niem-phong.ts'
+import type { TruyenThongCauHinh } from '../truyen-thong/types.ts'
 import type { DeviceEvidenceEntry, FlowableProcessDefinition, FlowableProcessInstance, FlowableTask, FlowableTaskVariable, FlowableVariable, FormProperty, IdentityLink, RequestAccess, RequestAccessCtx, TroLyMark } from './types.ts'
 
 const enc = encodeURIComponent
@@ -50,6 +53,19 @@ function checkAttachment(values: Record<string, unknown>): void {
 export function requestAccess(ctx: RequestAccessCtx): RequestAccess {
 const { gw, bffToken, taskForm, startForm, words, w, W, ekg, ekgSync, hopDenOutbox, live, log, getFile, deviceInfoOf, deps } = ctx
 const evidenceMs = (deps?.evidenceMs as number | undefined) ?? 10_000
+const CAU_HINH_TTL_MS = 30_000
+let cauHinhCache: { value: TruyenThongCauHinh; expiresAt: number } | null = null
+
+async function docCauHinhCached(svc: string): Promise<TruyenThongCauHinh> {
+  const now = Date.now()
+  if (cauHinhCache && cauHinhCache.expiresAt > now) return cauHinhCache.value
+  const env = (deps?.env as NodeJS.ProcessEnv | undefined) ?? process.env
+  const rows = await gw<Array<Partial<TruyenThongCauHinh>>>(svc, '/data/truyen_thong_cau_hinh?id=eq.true&limit=1').catch(() => null)
+  if (!Array.isArray(rows)) return docCauHinh(async () => [], svc, env)
+  const value = await docCauHinh(async () => rows, svc, env)
+  cauHinhCache = { value, expiresAt: now + CAU_HINH_TTL_MS }
+  return value
+}
 
 const passkeyTask = async (svc: string, task: Pick<FlowableTask, 'processDefinitionId' | 'taskDefinitionKey'>): Promise<boolean> =>
   (await deviceInfoOf(svc, task.processDefinitionId)).passkeySteps.includes(task.taskDefinitionKey)
@@ -166,7 +182,8 @@ async function readTaskForm(svc: string, taskId: string): Promise<FormProperty[]
 }
 
 // troLy: { viec, cau } when the assistant prepared this decision; recorded in the black box only, never in the workflow.
-async function completeTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy }: { troLy?: TroLyMark } = {}): Promise<void> {
+// chamSoc: 'co' | 'khong' follow-up intent for AI customer-channel cases, sealed in kenhKhach (not a BPMN form property).
+async function completeTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy, chamSoc }: { troLy?: TroLyMark; chamSoc?: 'co' | 'khong' } = {}): Promise<void> {
   const props = await readTaskForm(svc, task.id)
   const info = await deviceInfoOf(svc, task.processDefinitionId)
   const passkey = info.passkeySteps.includes(task.taskDefinitionKey)
@@ -221,8 +238,15 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
   const release = passkey ? checkStepUp(user) : null
   // The impact as the reviewer saw it, read before the decision syncs into the graph.
   const xacThuc = passkey ? { xacThuc: { acr: user.acr, authTime: user.authTime, sid: user.sid } } : {}
+  const processKey = keyOf(task.processDefinitionId)
+  const coBan = (key: string | null | undefined, fallbackTitle: unknown = '') => ({
+    v: 1 as const,
+    request: { pid: task.processInstanceId, key, title: previous.title ?? fallbackTitle },
+    decider: { username: user.username, name: user.name ?? user.username },
+    step: task.name,
+  })
   let seal: Record<string, unknown> | null = isReview(props) ? await ekg?.sealFor?.(user, task, previous, xacThuc).catch(() => null) as Record<string, unknown> | null : null
-  if (!seal && isReview(props) && keyOf(task.processDefinitionId) === 'duyet-truyen-thong') {
+  if (!seal && isReview(props) && processKey === 'duyet-truyen-thong') {
     const baiId = String(previous.baiId ?? '').trim()
     const [[bai], cfgRows] = await Promise.all([
       baiId
@@ -258,10 +282,7 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
     const chon = draft.values.phuongAnChon === 'B' ? 'B' : (draft.values.phuongAnChon === 'A' ? 'A' : (bai?.phuong_an_chon === 'B' ? 'B' : 'A'))
     const noiDungChon = String(chon === 'B' ? bai?.ban_b ?? '' : bai?.ban_a ?? '')
     seal = {
-      v: 1,
-      request: { pid: task.processInstanceId, key: 'duyet-truyen-thong', title: previous.title ?? '' },
-      decider: { username: user.username, name: user.name ?? user.username },
-      step: task.name,
+      ...coBan('duyet-truyen-thong'),
       quyChe,
       truyenThong: {
         baiId,
@@ -274,9 +295,36 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
       ...xacThuc,
     }
   }
+  const senderId = String(previous.senderId ?? '').trim()
+  if (!seal && isReview(props) && processKey && senderId) {
+    const cauHinh = await docCauHinhCached(svc)
+    if (laQuyTrinhKenhKhach(processKey, cauHinh)) {
+      const baiId = String(previous.baiId ?? '').trim() || null
+      const effectiveChamSoc: 'co' | 'khong' = chamSoc === 'co' || chamSoc === 'khong'
+        ? chamSoc
+        : (draft.values.chamSoc === 'co' ? 'co' : 'khong')
+      const kenhKhach = await docKhoiKenhKhach(gw, svc, task.processInstanceId, {
+        senderId,
+        baiId,
+        chamSoc: effectiveChamSoc,
+        env: (deps?.env as NodeJS.ProcessEnv | undefined) ?? process.env,
+        cauHinh,
+      }).catch((err: unknown) => {
+        log.warn({ err, task: task.id, pid: task.processInstanceId }, 'kenh-khach black box data unavailable')
+        return null
+      })
+      if (kenhKhach) {
+        seal = {
+          ...coBan(processKey),
+          kenhKhach,
+          ...xacThuc,
+        }
+      }
+    }
+  }
   // A passkey step of a process the graph does not rate still leaves its proof in the black box. (validate.ts does not
   // confine passkeySteps to approval steps: a step with no decision is sealed as 'duyet', the nearest value ghi_hop_den takes.)
-  if (!seal && passkey) seal = { v: 1, request: { pid: task.processInstanceId, key: keyOf(task.processDefinitionId), title: previous.title }, decider: { username: user.username, name: user.name ?? user.username }, step: task.name, ...xacThuc }
+  if (!seal && passkey) seal = { ...coBan(processKey, undefined), ...xacThuc }
   // Device evidence is read from storage only when a seal will be written.
   if (seal && Object.keys(info.deviceFields).length) {
     const thietBi = await deviceEvidence(info.deviceFields, { ...previous, ...Object.fromEntries(variables.map((v) => [v.name, v.value])) })

@@ -560,6 +560,7 @@ app.post('/api/tasks/:id/clarification', aiLimit, async (req) => {
 
 app.post('/api/tasks/:id', async (req): Promise<TaskCompleteResponse> => {
   const troLy = troLyOf(req.body)
+  const chamSoc = chamSocOf(req.body)
   const svc = await bffToken()
   const task = await allowedTask(svc, req.user, (req.params as { id: string }).id)
   const rawValues = (req.body as { values?: Record<string, unknown> } | null)?.values
@@ -594,7 +595,7 @@ app.post('/api/tasks/:id', async (req): Promise<TaskCompleteResponse> => {
       }
     }
   }
-  await completeTask(svc, req.user, task, submitValues, { troLy })
+  await completeTask(svc, req.user, task, submitValues, { troLy, chamSoc })
   if (procKey === 'duyet-truyen-thong' && rawValues?.decision === 'tu-choi') {
     await gw(svc, `/data/bai_truyen_thong?process_instance_id=eq.${enc(task.processInstanceId)}`, {
       method: 'PATCH',
@@ -615,6 +616,14 @@ function troLyOf(body: unknown): TroLyMark | undefined {
     throw new HttpError(400, 'Dấu của trợ lý không hợp lệ')
   }
   return { viec: t.viec as TroLyViec, cau: t.cau, ...(t.kenh && { kenh: t.kenh }) }
+}
+
+// Optional customer follow-up flag for AI customer-channel decisions (kept out of BPMN form properties so Canvas stays editable).
+function chamSocOf(body: unknown): 'co' | 'khong' {
+  const c = (body as { chamSoc?: unknown } | null)?.chamSoc
+  if (c === undefined || c === null || c === '') return 'khong'
+  if (c === 'co' || c === 'khong') return c
+  throw new HttpError(400, 'Giá trị chăm sóc không hợp lệ')
 }
 
 // Approves many screened requests at once. Only 'hop-le' ones are approved; the rest are reported in `skipped`.
