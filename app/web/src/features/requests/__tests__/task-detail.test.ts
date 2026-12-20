@@ -364,3 +364,152 @@ test('duyet-truyen-thong review task initializes selectedVariant from loaded pos
   assert.equal('phuongAnChon' in (posts[0].body.values as Record<string, unknown>), false)
   page.unmount()
 })
+
+test('duyet-truyen-thong review task omits phuongAnChon if submitted before preview finishes loading', async () => {
+  const task = {
+    ...taskDetail('task-1'),
+    id: 'task-tt-unloaded',
+    processInstanceId: 'pi-tt-unloaded',
+    processKey: 'duyet-truyen-thong',
+    process: 'Duyệt bài truyền thông',
+    name: 'Trưởng phòng Marketing duyệt bài',
+    ai: null,
+    rule: null,
+    linked: [],
+    form: [
+      {
+        id: 'decision',
+        name: 'Quyết định',
+        type: 'enum',
+        writable: true,
+        required: true,
+        value: '',
+        enumValues: [
+          { id: 'duyet', name: 'Duyệt' },
+          { id: 'tu-choi', name: 'Từ chối' },
+        ],
+      },
+      { id: 'comment', name: 'Ý kiến', type: 'string', writable: true, required: false, value: '' },
+    ],
+  }
+  const posts: Array<{ path: string; body: Record<string, unknown> }> = []
+  const callApi = async (path: string, init: { method?: string; body?: Record<string, unknown> } = {}) => {
+    if (path.endsWith('/impact')) throw Object.assign(new Error('not found'), { status: 404 })
+    if (path === '/truyen-thong/theo-ho-so/pi-tt-unloaded') {
+      throw new Error('temporary network failure')
+    }
+    if (init.method === 'POST') posts.push({ path, body: init.body ?? {} })
+    return {}
+  }
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, busy: '', callApi } as Parameters<typeof mountSfc>[1]) as MountedPage
+  await pick(page, 'f-decision', 'Duyệt')
+  await page.press('Xác nhận')
+  assert.equal(posts.length, 1)
+  assert.equal(posts[0].path, '/tasks/task-tt-unloaded')
+  assert.equal((posts[0].body.values as Record<string, unknown>).decision, 'duyet')
+  assert.equal('phuongAnChon' in posts[0].body, false, 'must omit phuongAnChon until preview loads or user selects a variant')
+  page.unmount()
+})
+
+test('duyet-truyen-thong review task preserves selectedVariant B across passkey step-up redirect', async () => {
+  const { kc } = await import('../../../core/api.ts')
+  const task = {
+    ...taskDetail('task-1'),
+    id: 'task-tt-passkey',
+    processInstanceId: 'pi-tt-passkey',
+    processKey: 'duyet-truyen-thong',
+    process: 'Duyệt bài truyền thông',
+    name: 'Trưởng phòng Marketing duyệt bài',
+    needsPasskey: true,
+    ai: null,
+    rule: null,
+    linked: [],
+    form: [
+      {
+        id: 'decision',
+        name: 'Quyết định',
+        type: 'enum',
+        writable: true,
+        required: true,
+        value: '',
+        enumValues: [
+          { id: 'duyet', name: 'Duyệt' },
+          { id: 'tu-choi', name: 'Từ chối' },
+        ],
+      },
+      { id: 'comment', name: 'Ý kiến', type: 'string', writable: true, required: false, value: '' },
+    ],
+  }
+
+  const mem = new Map<string, string>()
+  const fakeStorage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => { mem.set(k, v) },
+    removeItem: (k: string) => { mem.delete(k) },
+  } as unknown as Storage
+  const origStorageDesc = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  const origLocationDesc = Object.getOwnPropertyDescriptor(globalThis, 'location')
+  const origTokenParsed = kc.tokenParsed
+  const origLogin = kc.login
+
+  Object.defineProperty(globalThis, 'sessionStorage', { value: fakeStorage, configurable: true, writable: true })
+  Object.defineProperty(globalThis, 'location', { value: { href: 'https://app.local/#/viec/task-tt-passkey', origin: 'https://app.local' }, configurable: true, writable: true })
+
+  let loginCalls = 0
+  const posts: Array<{ path: string; body: Record<string, unknown> }> = []
+  const callApi = async (path: string, init: { method?: string; body?: Record<string, unknown> } = {}) => {
+    if (path.endsWith('/impact')) throw Object.assign(new Error('not found'), { status: 404 })
+    if (path === '/me/passkey') return { registered: true }
+    if (path === '/truyen-thong/theo-ho-so/pi-tt-passkey') {
+      return {
+        bai: {
+          id: 'bai-pk',
+          phuong_an_chon: 'A',
+          ban_a: 'Caption phương án A hợp lệ',
+          ban_b: 'Caption phương án B hợp lệ',
+          poster_key: null,
+          poster_nguon: 'svg',
+          poster_sha256: null,
+          kiem_soat: { A: { trangThai: 'hop-le', loi: [] }, B: { trangThai: 'hop-le', loi: [] }, soLoiDaChan: 0 },
+          trang_thai: 'cho-duyet',
+          che_do: 'sandbox',
+          san_pham_snapshot: [],
+          cap_nhat_luc: '2026-12-20T00:00:00Z',
+        },
+        cauHinh: { che_do: 'sandbox', page_name: 'Fanpage Thử' },
+      }
+    }
+    if (init.method === 'POST') posts.push({ path, body: init.body ?? {} })
+    return {}
+  }
+
+  try {
+    // 1) Pre-step-up: user selects variant B and submits -> redirects to Keycloak after saving pending decision
+    kc.tokenParsed = { sub: 'u-tp-1', acr: 'pw', auth_time: Math.floor(Date.now() / 1000) - 60 }
+    kc.login = (async () => { loginCalls += 1 }) as typeof kc.login
+    const before = await mountSfc('features/requests/TaskDetail.vue', { task, busy: '', callApi } as Parameters<typeof mountSfc>[1]) as MountedPage
+    await before.click('fb-pick-b')
+    await pick(before, 'f-decision', 'Duyệt')
+    await before.press('Xác nhận')
+    assert.equal(loginCalls, 1, 'should trigger passkey step-up login')
+    assert.equal(posts.length, 0, 'must not POST before passkey step-up finishes')
+    before.unmount()
+
+    // 2) Return from Keycloak with fresh passkey token -> auto-submits with restored phuongAnChon: 'B'
+    kc.tokenParsed = { sub: 'u-tp-1', acr: 'passkey', auth_time: Math.floor(Date.now() / 1000) }
+    const after = await mountSfc('features/requests/TaskDetail.vue', { task, busy: '', callApi } as Parameters<typeof mountSfc>[1]) as MountedPage
+    await after.settle()
+    assert.equal(posts.length, 1, 'must auto-submit restored decision after passkey step-up')
+    assert.equal(posts[0].path, '/tasks/task-tt-passkey')
+    assert.equal(posts[0].body.phuongAnChon, 'B', 'must restore chosen variant B across passkey step-up')
+    assert.equal((posts[0].body.values as Record<string, unknown>).decision, 'duyet')
+    after.unmount()
+  } finally {
+    kc.tokenParsed = origTokenParsed
+    kc.login = origLogin
+    if (origStorageDesc) Object.defineProperty(globalThis, 'sessionStorage', origStorageDesc)
+    else delete (globalThis as Record<string, unknown>).sessionStorage
+    if (origLocationDesc) Object.defineProperty(globalThis, 'location', origLocationDesc)
+    else delete (globalThis as Record<string, unknown>).location
+  }
+})

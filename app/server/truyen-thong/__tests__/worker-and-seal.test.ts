@@ -255,6 +255,151 @@ test('completing tpReview on duyet-truyen-thong patches phuong_an_chon BEFORE Fl
   assert.equal(badVariant.statusCode, 400)
 })
 
+test('when pre-complete bai_truyen_thong PATCH fails, completeTask rejects 503 without staging hop_den, without completing Flowable, and releases passkey touch', async (t) => {
+  const xmlWithPasskey = readFileSync(BPMN_URL, 'utf8').replace(
+    '<startEvent',
+    '<dataObject id="passkeySteps" name="s" itemSubjectRef="xsd:string"><extensionElements><flowable:value>[&quot;tpReview&quot;]</flowable:value></extensionElements></dataObject>\n    <startEvent',
+  )
+  const callOrder: string[] = []
+  let stageCalls = 0
+  let completeCalls = 0
+  let patchFails = true
+  const delivered: Array<Record<string, unknown>> = []
+  const fakeOutbox = {
+    stage: async () => {
+      stageCalls += 1
+      callOrder.push('stage-outbox')
+      return 'stage-tt-fail'
+    },
+    confirm: async () => {},
+    discard: async () => {},
+    markReconciling: async () => {},
+    deliverNow: async (_svc: string, payload: Record<string, unknown>) => { delivered.push(payload) },
+    start: () => {},
+    stop: () => {},
+  }
+
+  const leader: AuthUser = {
+    token: 'tok-tp-pk',
+    id: 'u-tp-pk',
+    username: 'tp.kinhdoanh',
+    name: 'Trưởng Phòng KD',
+    exp: Math.floor(Date.now() / 1000) + 3600,
+    azp: 'placetflow-web',
+    roles: ['nhan-vien', 'tp-kd'],
+    email: 'tp@example.com',
+    firstName: 'KD',
+    lastName: 'Trưởng Phòng',
+    acr: 'passkey',
+    authTime: Math.floor(Date.now() / 1000) - 5,
+    sid: 'sid-tt-fail-1',
+  }
+
+  const fakeGw = (async (_tok: string, path: string, opts?: { method?: string; body?: Record<string, unknown> }) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path === '/workflow/runtime/tasks/task-tt-fail') {
+      if (opts?.method === 'POST') {
+        completeCalls += 1
+        callOrder.push('flowable-complete')
+        return null
+      }
+      return {
+        id: 'task-tt-fail',
+        name: 'Trưởng phòng duyệt bài truyền thông',
+        taskDefinitionKey: 'tpReview',
+        processInstanceId: 'pi-tt-fail',
+        processDefinitionId: 'duyet-truyen-thong:1:def-pk',
+        assignee: null,
+      }
+    }
+    if (path === '/workflow/runtime/tasks/task-tt-fail/identitylinks') {
+      return [{ type: 'candidate', group: 'tp-kd' }]
+    }
+    if (path.startsWith('/workflow/form/form-data?taskId=task-tt-fail')) {
+      return {
+        formProperties: [
+          {
+            id: 'decision',
+            name: 'Quyết định',
+            type: 'enum',
+            writable: true,
+            required: true,
+            enumValues: [
+              { id: 'duyet', name: 'Duyệt' },
+              { id: 'tu-choi', name: 'Từ chối' },
+            ],
+          },
+          { id: 'comment', name: 'Ý kiến', type: 'string', writable: true, required: false },
+        ],
+      }
+    }
+    if (path === '/workflow/runtime/process-instances/pi-tt-fail/variables') {
+      return [
+        { name: 'initiator', value: 'nv.kinhdoanh' },
+        { name: 'title', value: 'Bài truyền thông lỗi PATCH' },
+        { name: 'baiId', value: 'cccccccc-dddd-eeee-ffff-000000000000' },
+      ]
+    }
+    if (path.endsWith('/resourcedata')) return xmlWithPasskey
+    if (opts?.method === 'PATCH' && path.startsWith('/data/bai_truyen_thong')) {
+      callOrder.push('patch-variant')
+      if (patchFails) throw new Error('PostgREST 503 unavailable')
+      return []
+    }
+    if (path.startsWith('/data/bai_truyen_thong?')) {
+      return [{
+        id: 'cccccccc-dddd-eeee-ffff-000000000000',
+        phuong_an_chon: 'A',
+        ban_a: 'Bản A',
+        ban_b: 'Bản B',
+        poster_key: 'truyen-thong/p.png',
+        poster_sha256: 'd'.repeat(64),
+        kiem_soat: { A: { trangThai: 'hop-le', loi: [] }, B: { trangThai: 'hop-le', loi: [] }, soLoiDaChan: 0 },
+        che_do: 'sandbox',
+      }]
+    }
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) return [{ quy_che_ma: 'quy-che-truyen-thong' }]
+    if (path.startsWith('/data/quy_che')) return []
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => leader,
+    hopDenOutbox: fakeOutbox as unknown as AppDeps['hopDenOutbox'],
+  })
+  t.after(() => app.close())
+
+  // 1) PATCH fails -> 503 fail-closed, no outbox stage, no Flowable complete
+  const failed = await app.inject({
+    method: 'POST',
+    url: '/api/tasks/task-tt-fail',
+    headers: { authorization: 'Bearer tok-tp-pk' },
+    payload: { values: { decision: 'duyet', comment: 'Duyệt bản B' }, phuongAnChon: 'B' },
+  })
+  assert.equal(failed.statusCode, 503, failed.body)
+  assert.equal((failed.json() as { message: string }).message, 'Chưa lưu được phương án đăng bài, vui lòng thử lại')
+  assert.equal(stageCalls, 0, 'hop_den outbox must not be staged when variant PATCH fails')
+  assert.equal(completeCalls, 0, 'Flowable task must not be completed when variant PATCH fails')
+  assert.equal(delivered.length, 0)
+
+  // 2) Passkey touch was released, so retrying after PATCH recovers succeeds in order patch -> stage -> complete
+  callOrder.length = 0
+  patchFails = false
+  const recovered = await app.inject({
+    method: 'POST',
+    url: '/api/tasks/task-tt-fail',
+    headers: { authorization: 'Bearer tok-tp-pk' },
+    payload: { values: { decision: 'duyet', comment: 'Duyệt bản B' }, phuongAnChon: 'B' },
+  })
+  assert.equal(recovered.statusCode, 200, recovered.body)
+  assert.deepEqual(callOrder, ['patch-variant', 'stage-outbox', 'flowable-complete'])
+  assert.equal(stageCalls, 1)
+  assert.equal(completeCalls, 1)
+})
+
 test('POST /api/tasks/:id blocks approving duyet-truyen-thong when selected variant still has compliance violations', async (t) => {
   const xml = readFileSync(BPMN_URL, 'utf8')
   const mktHead: AuthUser = {

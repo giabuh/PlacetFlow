@@ -155,6 +155,7 @@ test('bulk approval takes confirmed review tasks that are AI-valid below Cao', (
     t('hop-le', null, false), t('hop-le', null, null), { aiVerdict: 'hop-le', impactLevel: null }].map(batchable),
     [true, true, false, false, false, false, false, false])
   assert.equal(batchable({ aiVerdict: 'hop-le', impactLevel: null, impactFailed: true, review: true }), false, 'a level that could not be computed is read one by one')
+  assert.equal(batchable({ processKey: 'duyet-truyen-thong', aiVerdict: 'hop-le', impactLevel: null, review: true }), false, 'duyet-truyen-thong requires opening preview before approval')
 })
 
 test('a system task (no initiator) is sent by "Hệ thống"', () => {

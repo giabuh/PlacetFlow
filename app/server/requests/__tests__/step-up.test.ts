@@ -157,6 +157,28 @@ test('batch: the passkey task is refused per item; the task detail says needsPas
   assert.equal((detail.json() as TaskDetailResponse).needsPasskey, true)
 })
 
+test('batch: duyet-truyen-thong tasks are always skipped even when aiVerdict is hop-le', async (t) => {
+  const { state, post } = await fixture(t, {
+    xml: XML('{}', '[]'),
+    task: {
+      id: 't1',
+      taskDefinitionKey: 'tpReview',
+      processInstanceId: 'p1',
+      processDefinitionId: 'duyet-truyen-thong:1:def1',
+      assignee: null,
+      name: 'Trưởng phòng Marketing duyệt bài',
+    },
+  })
+  state.vars.aiVerdict = 'hop-le'
+  const res = await post('/api/tasks/batch', { ids: ['t1'] })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), {
+    done: [],
+    skipped: [{ id: 't1', message: 'Bài truyền thông cần mở xem trước trước khi duyệt' }],
+  })
+  assert.deepEqual(state.writes, [])
+})
+
 test('GET /api/me/passkey: registered, not registered, and 503 when Keycloak cannot be read', async (t) => {
   const seen: string[] = []
   const mk = (r: unknown) => async <T = unknown>(path: string): Promise<IdpResponse<T>> => { seen.push(path); if (r instanceof Error) throw r; return r as IdpResponse<T> }

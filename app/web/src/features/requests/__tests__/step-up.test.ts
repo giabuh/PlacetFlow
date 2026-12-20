@@ -13,6 +13,16 @@ test('a pending decision comes back once, for its own task, within 5 minutes', (
   assert.equal(takePending(s, '7', 1000 + 299_000, 'u1'), null)
 })
 
+test('a pending decision preserves optional phuongAnChon across passkey step-up', () => {
+  const s = memory()
+  savePending(s, { ...entry, phuongAnChon: 'B' }, 1000)
+  const resumed = takePending(s, '7', 2000, 'u1')
+  assert.equal(resumed?.phuongAnChon, 'B')
+  savePending(s, entry, 1000)
+  const plain = takePending(s, '7', 2000, 'u1')
+  assert.equal(plain?.phuongAnChon, undefined)
+})
+
 test('another user never takes the entry, and it is gone afterwards', () => {
   const s = memory()
   savePending(s, entry, 1000)

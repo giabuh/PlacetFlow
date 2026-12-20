@@ -677,6 +677,10 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
         skipped.push({ id: task.id, message: `Việc "${task.name}" là xác nhận liên thông, hãy mở để xử lý` })
         continue
       }
+      if (keyOf(task.processDefinitionId) === 'duyet-truyen-thong') {
+        skipped.push({ id: task.id, message: 'Bài truyền thông cần mở xem trước trước khi duyệt' })
+        continue
+      }
       const form = await readTaskForm(svc, task.id)
       const vars = await gw<FlowableVariable[]>(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
       const verdict = vars.find((v) => v.name === 'aiVerdict')?.value

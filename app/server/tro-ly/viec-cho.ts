@@ -18,6 +18,9 @@ export function danhGiaDuyetNhanh(t: Partial<TaskSummary> | null | undefined, { 
   if (isSystemProcess(t?.processKey)) {
     return { ok: false, lyDo: `Việc "${t!.name}" là xác nhận liên thông, hãy mở hồ sơ để xử lý`, nhomLyDo: 'là xác nhận liên thông, hãy mở hồ sơ để xử lý' }
   }
+  if (t?.processKey === 'duyet-truyen-thong') {
+    return { ok: false, lyDo: 'Bài truyền thông cần mở xem trước trước khi duyệt', nhomLyDo: 'bài truyền thông cần mở xem trước trước khi duyệt' }
+  }
   if (review === false) {
     return { ok: false, lyDo: `Bước "${t!.name}" không phải bước duyệt, hãy mở hồ sơ để xử lý`, nhomLyDo: 'không phải bước duyệt, hãy mở hồ sơ để xử lý' }
   }

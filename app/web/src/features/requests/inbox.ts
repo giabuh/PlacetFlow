@@ -30,7 +30,7 @@ export const IMPACT_FILTERS: [string, string][] = [['', 'Tất cả'], ...['thap
 // Bulk approval takes only confirmed review steps (excluding the user's own requests) that the AI found valid and the graph
 // rates below Cao or does not rate (not an expense process); a level that could not be computed (impactFailed) is read one by one.
 // The BFF checks everything again.
-export const batchable = (t: TaskFilterable): boolean => !t.ownRequest && t.review === true && t.aiVerdict === 'hop-le' && !t.impactFailed && t.impactLevel !== 'cao' && t.impactLevel !== 'nghiem-trong'
+export const batchable = (t: TaskFilterable): boolean => !t.ownRequest && t.review === true && t.aiVerdict === 'hop-le' && !t.impactFailed && t.impactLevel !== 'cao' && t.impactLevel !== 'nghiem-trong' && t.processKey !== 'duyet-truyen-thong'
 
 // System tasks (a source confirmation) have no initiator.
 export const senderName = (t: { initiator?: unknown }): string => t.initiator as string || 'Hệ thống'

@@ -11,6 +11,7 @@ export type PendingDecisionInput = {
   decision: unknown
   comment: unknown
   values: Record<string, unknown>
+  phuongAnChon?: 'A' | 'B'
 }
 export type PendingDecision = {
   taskId: string
@@ -18,14 +19,23 @@ export type PendingDecision = {
   decision: unknown
   comment: unknown
   values: Record<string, unknown>
+  phuongAnChon?: 'A' | 'B'
   at: number
 }
 export type TokenClaimsLike = { acr?: string; auth_time?: number } | null | undefined
 
 // `store` is a Storage-like { getItem, setItem, removeItem }; a failing store (private mode) just means no resume.
-export function savePending(store: StepUpStore, { taskId, sub, decision, comment, values }: PendingDecisionInput, now = Date.now()): boolean {
+export function savePending(store: StepUpStore, { taskId, sub, decision, comment, values, phuongAnChon }: PendingDecisionInput, now = Date.now()): boolean {
   try {
-    store.setItem(KEY, JSON.stringify({ taskId: String(taskId), sub, decision, comment, values, at: now }))
+    store.setItem(KEY, JSON.stringify({
+      taskId: String(taskId),
+      sub,
+      decision,
+      comment,
+      values,
+      ...(phuongAnChon === 'A' || phuongAnChon === 'B' ? { phuongAnChon } : {}),
+      at: now,
+    }))
     return true
   } catch { return false }
 }

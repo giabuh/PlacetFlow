@@ -351,6 +351,23 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
     nguoi: user.username,
     noi_dung: { ...seal, ...(troLy && { troLy }), decidedAt },
   } : null
+  const chosenVariant = phuongAnChon ?? (draft.values.phuongAnChon === 'B' ? 'B' : (draft.values.phuongAnChon === 'A' ? 'A' : undefined))
+  if (processKey === 'duyet-truyen-thong' && draft.values.decision === 'duyet' && chosenVariant) {
+    const baiId = String(previous.baiId ?? '').trim()
+    const target = baiId
+      ? `/data/bai_truyen_thong?id=eq.${enc(baiId)}`
+      : `/data/bai_truyen_thong?process_instance_id=eq.${enc(task.processInstanceId)}`
+    try {
+      await gw(svc, target, {
+        method: 'PATCH',
+        body: { phuong_an_chon: chosenVariant, cap_nhat_luc: decidedAt },
+      })
+    } catch (err) {
+      log.error({ err, task: task.id, baiId: baiId || task.processInstanceId }, 'failed to persist chosen variant before complete')
+      release?.()
+      throw new HttpError(503, 'Chưa lưu được phương án đăng bài, vui lòng thử lại')
+    }
+  }
   let stageId: string | null = null
   if (sealPayload && hopDenOutbox) {
     try {
@@ -365,17 +382,6 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
     // Task-local variable committed atomically with this task completion: identifies the exact winning click for this task_id
     // even across same-user two-tab races or later loop-backs to the same review step.
     variables = [...variables, { name: ATTEMPT_VAR, type: 'string', value: stageId, scope: 'local' }]
-  }
-  const chosenVariant = phuongAnChon ?? (draft.values.phuongAnChon === 'B' ? 'B' : (draft.values.phuongAnChon === 'A' ? 'A' : undefined))
-  if (processKey === 'duyet-truyen-thong' && draft.values.decision === 'duyet' && chosenVariant) {
-    const baiId = String(previous.baiId ?? '').trim()
-    const target = baiId
-      ? `/data/bai_truyen_thong?id=eq.${enc(baiId)}`
-      : `/data/bai_truyen_thong?process_instance_id=eq.${enc(task.processInstanceId)}`
-    await gw(svc, target, {
-      method: 'PATCH',
-      body: { phuong_an_chon: chosenVariant, cap_nhat_luc: decidedAt },
-    }).catch((err: unknown) => log.warn({ err, baiId: baiId || task.processInstanceId }, 'failed to persist chosen variant before complete'))
   }
   await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } }).catch(async (e: unknown) => {
     const detail = String((e as { detail?: unknown } | null)?.detail ?? '')

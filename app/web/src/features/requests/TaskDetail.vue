@@ -105,13 +105,12 @@ const isViecTuVan = computed(() =>
   && props.task.processKey === props.kenhKhachQuyTrinh,
 )
 const ttData = ref<{ bai: BaiTruyenThongRow; cauHinh: TruyenThongCauHinh } | null>(null)
-const selectedVariant = ref<'A' | 'B'>('A')
+const selectedVariant = ref<'A' | 'B' | ''>('')
 const ttCompliance = ref<{ blocked: boolean; count: number; variant: string }>({ blocked: false, count: 0, variant: 'A' })
 const ttApproveBlocked = computed(() => isTruyenThong.value && isReview.value && taskValues.value.decision === 'duyet' && ttCompliance.value.blocked)
 function onTtLoaded(data: { bai: BaiTruyenThongRow; cauHinh: TruyenThongCauHinh } | null) {
-  const isInitial = ttData.value === null
   ttData.value = data
-  if (isInitial && (data?.bai.phuong_an_chon === 'A' || data?.bai.phuong_an_chon === 'B')) {
+  if (!selectedVariant.value && (data?.bai.phuong_an_chon === 'A' || data?.bai.phuong_an_chon === 'B')) {
     selectedVariant.value = data.bai.phuong_an_chon
   }
 }
@@ -139,7 +138,11 @@ const showRawCasePanel = computed(() => !isTruyenThong.value || Boolean(
   props.task.issueError || props.task.escalation || (!isSupplement.value && props.task.lastComment)
   || (isReview.value && props.task.changes?.length) || props.task.revisions?.length,
 ))
-watch(() => props.task.id, () => { ttData.value = null; selectedVariant.value = 'A' })
+watch(() => props.task.id, () => {
+  ttData.value = null
+  selectedVariant.value = ''
+  ttCompliance.value = { blocked: false, count: 0, variant: 'A' }
+})
 
 const proposal = ref<TaskLienThongResponse | null>(null)
 const proposalError = ref('')
@@ -358,14 +361,21 @@ const passkeyDialog = ref(false)
 const store = () => { try { return globalThis.sessionStorage } catch { return null } }
 const goStepUp = () => {
   const s = store()
-  const saved = s && savePending(s, { taskId: props.task.id, sub: kc.tokenParsed?.sub, decision: taskValues.value.decision, comment: taskValues.value.comment, values: taskValues.value })
+  const saved = s && savePending(s, {
+    taskId: props.task.id,
+    sub: kc.tokenParsed?.sub,
+    decision: taskValues.value.decision,
+    comment: taskValues.value.comment,
+    values: taskValues.value,
+    ...(isTruyenThong.value && isReview.value && selectedVariant.value ? { phuongAnChon: selectedVariant.value } : {}),
+  })
   if (!saved) throw new Error('Trình duyệt không lưu tạm được quyết định. Hãy bật lưu trữ của trang rồi thử lại.')
   return kc.login({ acr: { values: ['passkey'], essential: true }, redirectUri: globalThis.location.href })
 }
 const registerPasskey = () => kc.login({ action: 'webauthn-register-passwordless', redirectUri: globalThis.location.href })
 const post = () => props.callApi(`/tasks/${props.task.id}`, { method: 'POST', body: { values: decisionValues(sentValues(), lienThong.value),
   ...(daTroLyDien.value && { troLy: troLyDien.value!.troLy }),
-  ...(isTruyenThong.value && isReview.value && { phuongAnChon: selectedVariant.value }) } })
+  ...(isTruyenThong.value && isReview.value && selectedVariant.value ? { phuongAnChon: selectedVariant.value } : {}) } })
 
 // Returns false when the page left for Keycloak or a dialog opened: the decision is sent after the way back.
 async function send(afterStepUp: boolean) {
@@ -400,6 +410,9 @@ onMounted(() => {
   const kept = Object.fromEntries(Object.entries(pending.values ?? {}).filter(([k, v]) => writable.has(k) && typeof v === 'string' && v.length <= 2000)) as Record<string, string>
   for (const k of ['decision', 'comment'] as const) if (writable.has(k) && typeof pending[k] === 'string') kept[k] = pending[k] as string
   taskValues.value = { ...taskValues.value, ...kept }
+  if (isTruyenThong.value && isReview.value && (pending.phuongAnChon === 'A' || pending.phuongAnChon === 'B')) {
+    selectedVariant.value = pending.phuongAnChon
+  }
   runTask('Đang lưu…', () => send(true))
 })
 
@@ -476,7 +489,8 @@ const download = (key: string) => runTask('Đang tải…', async () => {
          a long right column never leaves a hole under the case. On a phone: case, department data, then the decision. -->
     <div class="flex flex-col gap-4" :class="hasAside && 'lg:grid lg:grid-cols-3 lg:items-start'">
     <div class="contents" :class="hasAside && 'lg:col-span-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-4'">
-    <FacebookPreviewCard v-if="isTruyenThong && task.processInstanceId" v-model:variant="selectedVariant"
+    <FacebookPreviewCard v-if="isTruyenThong && task.processInstanceId" :key="task.id"
+      :variant="selectedVariant || 'A'" @update:variant="selectedVariant = $event"
       :task-id="task.id" :process-instance-id="task.processInstanceId" :mode="isSupplement ? 'supplement' : 'review'"
       :busy="busy" :call-api="props.callApi" @compliance="ttCompliance = $event" @loaded="onTtLoaded" />
     <div v-if="showRawCasePanel" id="case-details" class="flex flex-col gap-4">
