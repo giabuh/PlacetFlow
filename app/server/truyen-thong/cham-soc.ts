@@ -1,25 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
-// Customer nurture schedule: follow up customers who asked but did not close, until they close or opt out,
-// while respecting Messenger's 24-hour rule (promotions after 24h only to customers who opted in;
-// otherwise the step becomes a call / Zalo task for the consultant).
+// Customer nurture schedule: 24h schedule for pre-case price inquiries and full schedule after "Hẹn chăm sóc lại",
+// respecting Messenger's 24-hour rule and opening a Flowable call case instead of a parallel task list (Spec 4.5).
 import type { GwFn } from './nguon-tri-thuc.ts'
-import type { ChamSocBuocRow, HoiThoaiRow, LoaiChamSoc, QuickReplyOption, SanPhamTriThuc } from './types.ts'
+import type { ChamSocBuocRow, LoaiChamSoc, QuickReplyOption, SanPhamTriThuc } from './types.ts'
 
 const enc = encodeURIComponent
-const HOUR = 3_600_000
-const DAY = 24 * HOUR
-export const CUA_SO_24H_MS = 23.5 * HOUR
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+export const CUA_SO_24H_MS = 24 * HOUR
 
-export type BuocMau = { buoc: number; loai: LoaiChamSoc; sauMs: number; tieuDe: string }
+export type LoaiLich = '24h' | 'day-du'
+export type LoaiBuoc = 'nhac' | 'uu-dai' | 'goi-dien'
+export type BuocLichMau = { buoc: string; sauPhut: number; loai: LoaiBuoc }
+export type QuyetDinhBuoc = 'gui' | 'gui-token' | 'lap-ho-so-goi' | 'bo-qua' | 'tam-dung'
 
-export const LICH_MAC_DINH: readonly BuocMau[] = [
-  { buoc: 1, loai: 'messenger', sauMs: 3 * HOUR, tieuDe: 'Nhắc nhẹ' },
-  { buoc: 2, loai: 'messenger', sauMs: 20 * HOUR, tieuDe: 'Gửi ưu đãi' },
-  { buoc: 3, loai: 'goi-dien', sauMs: 2 * DAY, tieuDe: 'Gọi điện / nhắn Zalo' },
-  { buoc: 4, loai: 'uu-dai', sauMs: 3 * DAY, tieuDe: 'Lịch khai giảng mới' },
-  { buoc: 5, loai: 'uu-dai', sauMs: 7 * DAY, tieuDe: 'Ưu đãi sắp hết hạn' },
-  { buoc: 6, loai: 'uu-dai', sauMs: 14 * DAY, tieuDe: 'Lời mời cuối' },
+const LICH_24H: readonly BuocLichMau[] = [
+  { buoc: 'nhac-3h', sauPhut: 180, loai: 'nhac' },
+  { buoc: 'uu-dai-20h', sauPhut: 1200, loai: 'uu-dai' },
 ]
+
+const LICH_DAY_DU: readonly BuocLichMau[] = [
+  { buoc: 'uu-dai-20h', sauPhut: 1200, loai: 'uu-dai' },
+  { buoc: 'goi-dien-n2', sauPhut: 2880, loai: 'goi-dien' },
+  { buoc: 'uu-dai-n3', sauPhut: 4320, loai: 'uu-dai' },
+  { buoc: 'uu-dai-n7', sauPhut: 10080, loai: 'uu-dai' },
+  { buoc: 'uu-dai-n14', sauPhut: 20160, loai: 'uu-dai' },
+]
+
+const BUOC_META: Record<string, { soBuoc: number; tieuDe: string }> = {
+  'nhac-3h': { soBuoc: 1, tieuDe: 'Nhắc nhẹ' },
+  'uu-dai-20h': { soBuoc: 2, tieuDe: 'Gửi ưu đãi' },
+  'goi-dien-n2': { soBuoc: 3, tieuDe: 'Gọi điện / nhắn Zalo' },
+  'uu-dai-n3': { soBuoc: 4, tieuDe: 'Lịch khai giảng mới' },
+  'uu-dai-n7': { soBuoc: 5, tieuDe: 'Ưu đãi sắp hết hạn' },
+  'uu-dai-n14': { soBuoc: 6, tieuDe: 'Lời mời cuối' },
+}
 
 export const NUT_UU_DAI: QuickReplyOption[] = [
   { title: 'Giữ chỗ cho tôi', payload: 'QR_DANG_KY', prompt: 'Mình muốn giữ chỗ' },
@@ -27,17 +42,32 @@ export const NUT_UU_DAI: QuickReplyOption[] = [
   { title: 'Không nhận nữa', payload: 'QR_DUNG_CHAM_SOC', prompt: 'Không nhận nữa' },
 ]
 
+export function lichMau(loai: LoaiLich): Array<{ buoc: string; sauPhut: number; loai: 'nhac' | 'uu-dai' | 'goi-dien' }> {
+  const src = loai === '24h' ? LICH_24H : LICH_DAY_DU
+  return src.map((m) => ({ buoc: m.buoc, sauPhut: m.sauPhut, loai: m.loai }))
+}
+
+// Map domain step types ('nhac' | 'uu-dai' | 'goi-dien') onto api.cham_soc_buoc.loai CHECK ('messenger' | 'uu-dai' | 'goi-dien').
+export function loaiSangDb(loai: LoaiBuoc): LoaiChamSoc {
+  return loai === 'nhac' ? 'messenger' : loai
+}
+
+export function loaiTuDb(loai: LoaiChamSoc | LoaiBuoc): LoaiBuoc {
+  return loai === 'messenger' ? 'nhac' : loai
+}
+
 export function noiDungBuoc(
-  mau: Pick<BuocMau, 'buoc' | 'loai'>,
-  ctx: { hoTen?: string; sp?: SanPhamTriThuc | null; pageName?: string },
+  mau: { buoc: number | string; loai: LoaiBuoc | LoaiChamSoc },
+  ctx: { hoTen?: string; sp?: SanPhamTriThuc | null; sanPham?: string; pageName?: string },
 ): string {
   const ten = ctx.hoTen?.trim() ? ctx.hoTen.trim().split(/\s+/).slice(-1)[0] : 'bạn'
   const sp = ctx.sp
-  const tenSp = sp?.ten || 'chương trình bạn quan tâm'
+  const tenSp = sp?.ten || ctx.sanPham?.trim() || 'chương trình bạn quan tâm'
   const uuDai = sp?.uuDai ? ` Ưu đãi hiện có: ${sp.uuDai}.` : ''
   const gia = sp?.giaHienThi ? ` Học phí/giá niêm yết: ${sp.giaHienThi}.` : ''
   const noi = sp?.chiNhanh ? ` tại ${sp.chiNhanh}` : ''
-  switch (mau.buoc) {
+  const soBuoc = typeof mau.buoc === 'number' ? mau.buoc : (BUOC_META[mau.buoc]?.soBuoc ?? 6)
+  switch (soBuoc) {
     case 1:
       return `Chào ${ten}, ${ctx.pageName || 'bên em'} hỏi thăm một chút: ${ten} còn băn khoăn gì về ${tenSp}${noi} không ạ? Em sẵn sàng giải đáp thêm nhé.`
     case 2:
@@ -53,88 +83,101 @@ export function noiDungBuoc(
   }
 }
 
-export function taoLichChamSoc(
-  senderId: string,
-  ctx: { hoTen?: string; sp?: SanPhamTriThuc | null; pageName?: string; nguoiPhuTrach?: string },
-  nowMs = Date.now(),
-  lich: readonly BuocMau[] = LICH_MAC_DINH,
-): Array<Omit<ChamSocBuocRow, 'id'>> {
-  return lich.map((m) => ({
-    sender_id: senderId,
-    buoc: m.buoc,
-    loai: m.loai,
-    tieu_de: m.tieuDe,
-    noi_dung: noiDungBuoc(m, ctx),
-    gui_luc: new Date(nowMs + m.sauMs).toISOString(),
-    trang_thai: 'cho',
-    ket_qua: '',
-    nguoi_phu_trach: ctx.nguoiPhuTrach ?? '',
-  }))
-}
-
-export type QuyetDinh =
-  | { hanhDong: 'gui'; kenh: 'trong-24h' | 'uu-dai-da-dong-y' }
-  | { hanhDong: 'viec'; lyDo: string }
-  | { hanhDong: 'hoan'; lyDo: string }
-  | { hanhDong: 'bo-qua'; lyDo: string }
-
 export function trong24h(khachNhanCuoi: string | null | undefined, nowMs = Date.now()): boolean {
   const t = Date.parse(khachNhanCuoi ?? '')
   return Number.isFinite(t) && nowMs - t < CUA_SO_24H_MS
 }
 
-// Decide what to do with one due step, given the conversation state.
-export function quyetDinhBuoc(
-  step: Pick<ChamSocBuocRow, 'loai'>,
-  ht: Pick<HoiThoaiRow, 'trang_thai' | 'tu_choi_cham_soc' | 'dong_y_uu_dai' | 'khach_nhan_cuoi'> | null,
-  coSdt: boolean,
-  nowMs = Date.now(),
-): QuyetDinh {
-  if (!ht) return { hanhDong: 'bo-qua', lyDo: 'Không tìm thấy cuộc trò chuyện' }
-  if (ht.tu_choi_cham_soc) return { hanhDong: 'bo-qua', lyDo: 'Khách đã từ chối nhận tin' }
-  if (ht.trang_thai === 'da-chot') return { hanhDong: 'bo-qua', lyDo: 'Khách đã chốt' }
-  if (ht.trang_thai === 'nhan-vien' || ht.trang_thai === 'cho-nguoi') {
-    return { hanhDong: 'hoan', lyDo: 'Nhân viên đang giữ cuộc trò chuyện' }
+// Decide what to do with one due nurture step (Spec 4.5).
+export function quyetDinhBuoc(x: {
+  buoc: { loai: 'nhac' | 'uu-dai' | 'goi-dien' }
+  khachNhanCuoi: string | null
+  dongYUuDai: boolean
+  coSdt: boolean
+  tuChoi: boolean
+  coNguoiGiu: boolean
+  now: number
+}): QuyetDinhBuoc {
+  if (x.tuChoi) return 'bo-qua'
+  if (x.coNguoiGiu) return 'tam-dung'
+  if (x.buoc.loai === 'goi-dien') {
+    return x.coSdt ? 'lap-ho-so-goi' : 'bo-qua'
   }
-  if (step.loai === 'goi-dien') {
-    return coSdt ? { hanhDong: 'viec', lyDo: 'Gọi điện / nhắn Zalo' } : { hanhDong: 'bo-qua', lyDo: 'Khách chưa để lại SĐT' }
-  }
-  if (trong24h(ht.khach_nhan_cuoi, nowMs)) return { hanhDong: 'gui', kenh: 'trong-24h' }
-  if (ht.dong_y_uu_dai) return { hanhDong: 'gui', kenh: 'uu-dai-da-dong-y' }
-  if (coSdt) return { hanhDong: 'viec', lyDo: 'Quá 24 giờ, khách chưa đồng ý nhận ưu đãi → gọi điện / Zalo' }
-  return { hanhDong: 'bo-qua', lyDo: 'Quá 24 giờ và khách chưa đồng ý nhận ưu đãi qua Messenger' }
+  if (trong24h(x.khachNhanCuoi, x.now)) return 'gui'
+  if (x.dongYUuDai) return 'gui-token'
+  return x.coSdt ? 'lap-ho-so-goi' : 'bo-qua'
 }
+
+const DAY_DU_STEP_NAMES = new Set(['goi-dien-n2', 'uu-dai-n3', 'uu-dai-n7', 'uu-dai-n14'])
 
 export async function coLichDangCho(gw: GwFn, svc: string, senderId: string): Promise<boolean> {
   const rows = await gw(
     svc,
-    `/data/cham_soc_buoc?sender_id=eq.${enc(senderId)}&trang_thai=in.(cho,tam-dung)&select=id&limit=1`,
-  ).catch(() => []) as Array<{ id: string }>
-  return Array.isArray(rows) && rows.length > 0
+    `/data/cham_soc_buoc?sender_id=eq.${enc(senderId)}&trang_thai=in.(cho,tam-dung)&select=id,trang_thai&limit=10`,
+  ).catch(() => []) as Array<{ id: string; trang_thai?: string }>
+  return Array.isArray(rows) && rows.some((r) => !r.trang_thai || r.trang_thai === 'cho' || r.trang_thai === 'tam-dung')
 }
 
-export async function damBaoLichChamSoc(
+// Full ('day-du') nurture always carries steps beyond 24h (buoc >= 3 / goi-dien), whereas '24h' only has buoc 1..2.
+export async function dangTrongLichDayDu(gw: GwFn, svc: string, senderId: string): Promise<boolean> {
+  const rows = await gw(
+    svc,
+    `/data/cham_soc_buoc?sender_id=eq.${enc(senderId)}&trang_thai=in.(cho,tam-dung)&select=buoc,loai,trang_thai&limit=10`,
+  ).catch(() => []) as Array<Pick<ChamSocBuocRow, 'buoc' | 'loai'> & { trang_thai?: string }>
+  return Array.isArray(rows) && rows.some((r) => {
+    if (r.trang_thai && r.trang_thai !== 'cho' && r.trang_thai !== 'tam-dung') return false
+    return Number(r.buoc) >= 3 || r.loai === 'goi-dien' || DAY_DU_STEP_NAMES.has(String(r.buoc))
+  })
+}
+
+export type TaoLichOpts = {
+  hoTen?: string
+  sanPham?: string
+  sp?: SanPhamTriThuc | null
+  pageName?: string
+  nguoiPhuTrach?: string
+  now?: number
+  replace?: boolean
+  thayThe?: boolean
+}
+
+export async function taoLichChamSoc(
   gw: GwFn,
   svc: string,
   senderId: string,
-  ctx: { hoTen?: string; sp?: SanPhamTriThuc | null; pageName?: string; nguoiPhuTrach?: string },
-): Promise<boolean> {
-  if (await coLichDangCho(gw, svc, senderId)) return false
-  const steps = taoLichChamSoc(senderId, ctx)
+  loai: LoaiLich,
+  opts: TaoLichOpts = {},
+): Promise<void> {
+  const shouldReplace = opts.replace ?? opts.thayThe ?? true
+  if (shouldReplace) {
+    await dungLichChamSoc(gw, svc, senderId, `Khởi tạo lịch chăm sóc ${loai}`)
+  } else if (await coLichDangCho(gw, svc, senderId)) {
+    return
+  }
+  const nowMs = opts.now ?? Date.now()
+  const steps: Array<Omit<ChamSocBuocRow, 'id'>> = lichMau(loai).map((m) => {
+    const meta = BUOC_META[m.buoc] ?? { soBuoc: 6, tieuDe: m.buoc }
+    return {
+      sender_id: senderId,
+      buoc: meta.soBuoc,
+      loai: loaiSangDb(m.loai),
+      tieu_de: meta.tieuDe,
+      noi_dung: noiDungBuoc(
+        { buoc: m.buoc, loai: m.loai },
+        { hoTen: opts.hoTen, sp: opts.sp, sanPham: opts.sanPham, pageName: opts.pageName },
+      ),
+      gui_luc: new Date(nowMs + m.sauPhut * MINUTE).toISOString(),
+      trang_thai: 'cho',
+      ket_qua: '',
+      nguoi_phu_trach: opts.nguoiPhuTrach ?? '',
+    }
+  })
   await gw(svc, '/data/cham_soc_buoc', { method: 'POST', body: steps }).catch(() => null)
-  return true
 }
 
 export async function dungLichChamSoc(gw: GwFn, svc: string, senderId: string, lyDo: string): Promise<void> {
   await gw(svc, `/data/cham_soc_buoc?sender_id=eq.${enc(senderId)}&trang_thai=in.(cho,tam-dung)`, {
     method: 'PATCH',
     body: { trang_thai: 'bo-qua', ket_qua: lyDo.slice(0, 200), xu_ly_luc: new Date().toISOString() },
-  }).catch(() => null)
-}
-
-export async function tamDungLichChamSoc(gw: GwFn, svc: string, senderId: string, tamDung: boolean): Promise<void> {
-  await gw(svc, `/data/cham_soc_buoc?sender_id=eq.${enc(senderId)}&trang_thai=eq.${tamDung ? 'cho' : 'tam-dung'}`, {
-    method: 'PATCH',
-    body: { trang_thai: tamDung ? 'tam-dung' : 'cho' },
   }).catch(() => null)
 }

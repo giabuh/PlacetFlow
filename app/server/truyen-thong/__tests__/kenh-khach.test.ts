@@ -11,7 +11,7 @@ import {
   lyDoLapHoSo,
   quyetDinhTuNut,
 } from '../kenh-khach.ts'
-import { LICH_MAC_DINH, quyetDinhBuoc, taoLichChamSoc, trong24h } from '../cham-soc.ts'
+import { lichMau, quyetDinhBuoc, trong24h } from '../cham-soc.ts'
 import { ghiNhanMidBot, laTinNhanVienTuAppFb } from '../facebook.ts'
 
 test('lyDoLapHoSo: thứ tự ưu tiên và null khi không có gì', () => {
@@ -97,23 +97,20 @@ test('canGapNguoi, laTuChoiChamSoc, laDongYUuDai, laQuanLy', () => {
   assert.equal(laQuanLy(['nhan-vien', 'tu-van-quan-1']), false)
 })
 
-test('nurture schedule has 6 steps and respects the 24h window, opt-in, holder and phone availability', () => {
+test('nurture schedules (24h & day-du) respect the 24h window, opt-in, holder and phone availability', () => {
   const now = Date.parse('2026-12-18T00:00:00Z')
-  const steps = taoLichChamSoc('psid_1', { hoTen: 'Nguyễn Văn Vũ', sp: null, pageName: 'EduFlow' }, now)
-  assert.equal(steps.length, LICH_MAC_DINH.length)
-  assert.equal(steps[0].gui_luc, '2026-12-18T03:00:00.000Z')
-  assert.match(steps[0].noi_dung, /Vũ/)
-  const base = { trang_thai: 'tu-dong' as const, tu_choi_cham_soc: false, dong_y_uu_dai: false }
-  const inWindow = { ...base, khach_nhan_cuoi: new Date(now - 2 * 3_600_000).toISOString() }
-  const outWindow = { ...base, khach_nhan_cuoi: new Date(now - 30 * 3_600_000).toISOString() }
-  assert.equal(trong24h(inWindow.khach_nhan_cuoi, now), true)
-  assert.deepEqual(quyetDinhBuoc({ loai: 'messenger' }, inWindow, false, now), { hanhDong: 'gui', kenh: 'trong-24h' })
-  assert.equal(quyetDinhBuoc({ loai: 'uu-dai' }, outWindow, false, now).hanhDong, 'bo-qua')
-  assert.equal(quyetDinhBuoc({ loai: 'uu-dai' }, outWindow, true, now).hanhDong, 'viec')
-  assert.deepEqual(quyetDinhBuoc({ loai: 'uu-dai' }, { ...outWindow, dong_y_uu_dai: true }, false, now), { hanhDong: 'gui', kenh: 'uu-dai-da-dong-y' })
-  assert.equal(quyetDinhBuoc({ loai: 'messenger' }, { ...inWindow, trang_thai: 'nhan-vien' }, false, now).hanhDong, 'hoan')
-  assert.equal(quyetDinhBuoc({ loai: 'messenger' }, { ...inWindow, tu_choi_cham_soc: true }, false, now).hanhDong, 'bo-qua')
-  assert.equal(quyetDinhBuoc({ loai: 'goi-dien' }, inWindow, true, now).hanhDong, 'viec')
+  assert.equal(lichMau('24h').length, 2)
+  assert.equal(lichMau('day-du').length, 5)
+  const inWindow = new Date(now - 2 * 3_600_000).toISOString()
+  const outWindow = new Date(now - 30 * 3_600_000).toISOString()
+  assert.equal(trong24h(inWindow, now), true)
+  assert.equal(quyetDinhBuoc({ buoc: { loai: 'nhac' }, khachNhanCuoi: inWindow, dongYUuDai: false, coSdt: false, tuChoi: false, coNguoiGiu: false, now }), 'gui')
+  assert.equal(quyetDinhBuoc({ buoc: { loai: 'uu-dai' }, khachNhanCuoi: outWindow, dongYUuDai: false, coSdt: false, tuChoi: false, coNguoiGiu: false, now }), 'bo-qua')
+  assert.equal(quyetDinhBuoc({ buoc: { loai: 'uu-dai' }, khachNhanCuoi: outWindow, dongYUuDai: false, coSdt: true, tuChoi: false, coNguoiGiu: false, now }), 'lap-ho-so-goi')
+  assert.equal(quyetDinhBuoc({ buoc: { loai: 'uu-dai' }, khachNhanCuoi: outWindow, dongYUuDai: true, coSdt: false, tuChoi: false, coNguoiGiu: false, now }), 'gui-token')
+  assert.equal(quyetDinhBuoc({ buoc: { loai: 'nhac' }, khachNhanCuoi: inWindow, dongYUuDai: false, coSdt: false, tuChoi: false, coNguoiGiu: true, now }), 'tam-dung')
+  assert.equal(quyetDinhBuoc({ buoc: { loai: 'nhac' }, khachNhanCuoi: inWindow, dongYUuDai: false, coSdt: false, tuChoi: true, coNguoiGiu: false, now }), 'bo-qua')
+  assert.equal(quyetDinhBuoc({ buoc: { loai: 'goi-dien' }, khachNhanCuoi: inWindow, dongYUuDai: false, coSdt: true, tuChoi: false, coNguoiGiu: false, now }), 'lap-ho-so-goi')
 })
 
 test('laTinNhanVienTuAppFb ignores echoes of our own sends (mid or app_id) and flags Page-app replies', () => {

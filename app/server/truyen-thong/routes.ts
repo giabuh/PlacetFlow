@@ -1807,6 +1807,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       senderId,
       hoTen: res.hoTen || senderName,
       tinNhan: message,
+      traLoi: res.traLoi,
       sdt: res.sdt,
       sanPham: res.sanPham,
       chiNhanh: res.chiNhanh,
@@ -1814,6 +1815,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       biChan: res.kiemSoat.loi.length > 0,
       lyDoChan: res.kiemSoat.loi[0]?.lyDo ?? '',
       nguonKenh: 'sandbox-chat',
+      tuLichDayDu: truoc.tuLichDayDu,
       svc,
       cauHinh,
       sanPhamCatalog: sanPham,
@@ -1966,6 +1968,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
           senderId: m.senderId,
           hoTen: res.hoTen || m.senderName,
           tinNhan: m.message,
+          traLoi: res.traLoi,
           sdt: res.sdt,
           sanPham: res.sanPham,
           chiNhanh: res.chiNhanh,
@@ -1973,6 +1976,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
           biChan: res.kiemSoat.loi.length > 0,
           lyDoChan: res.kiemSoat.loi[0]?.lyDo ?? '',
           nguonKenh: 'messenger',
+          tuLichDayDu: truoc.tuLichDayDu,
           svc,
           cauHinh,
           sanPhamCatalog: allSanPham,
@@ -2170,7 +2174,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
           cauHinh,
         }).catch((err) => {
           log.warn({ err, senderId }, 'truyen-thong: before-bot hook failed, failing closed')
-          return { xuLy: 'im-lang' as const, cheDo: 'im-lang' as const, traLoi: undefined }
+          return { xuLy: 'im-lang' as const, cheDo: 'im-lang' as const, traLoi: undefined, tuLichDayDu: false }
         })
         if (truoc.xuLy === 'im-lang') {
           if (truoc.traLoi && liveFb && laSenderThat(senderId)) {
@@ -2208,6 +2212,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
               senderId,
               hoTen: res.hoTen || 'Khách Messenger',
               tinNhan: rawText,
+              traLoi: res.traLoi,
               sdt: res.sdt,
               sanPham: res.sanPham,
               chiNhanh: res.chiNhanh,
@@ -2215,6 +2220,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
               biChan: res.kiemSoat.loi.length > 0,
               lyDoChan: res.kiemSoat.loi[0]?.lyDo ?? '',
               nguonKenh: 'messenger',
+              tuLichDayDu: truoc.tuLichDayDu,
               svc,
               cauHinh,
               sanPhamCatalog: sanPhamList,

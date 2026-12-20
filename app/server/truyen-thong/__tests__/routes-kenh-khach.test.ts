@@ -17,7 +17,7 @@ import {
   xoaCacheNhomTuVan,
   type KenhKhachDeps,
 } from '../routes-kenh-khach.ts'
-import type { HoiThoaiRow, KhachTuKenhRow } from '../types.ts'
+import type { ChamSocBuocRow, HoiThoaiRow, KhachTuKenhRow } from '../types.ts'
 
 const NOOP_LOG = {
   info() {},
@@ -1563,4 +1563,521 @@ test('Finding 7: POST /hoi-thoai/:sid/nhan và /giao chờ poll khi ai-screen ch
   assert.equal(res.json().taskId, 't-async-1')
   assert.equal(claimedTo, 'nv.lan')
   assert.ok(queryCount >= 3)
+})
+
+// ---------------- Task 7 (Unit U3 — Chăm sóc tự động) Integration Tests ----------------
+
+test('Task 7 worker: bước gọi điện lap-ho-so-goi mở hồ sơ Flowable (Đến hạn gọi điện) và đánh dấu da-gui (ket_qua=lap-ho-so, không bao giờ viec); cô lập lỗi từng bước & tôn trọng Sandbox', async () => {
+  xoaToanBoCacheGiu()
+  const now = Date.parse('2026-12-20T10:00:00Z')
+  const started: Array<{ username: string; defId: string; values: Record<string, unknown> }> = []
+  const stepPatches: Array<{ id: string; body: Record<string, unknown> }> = []
+  const graphCalls: Array<{ url: string; body: unknown }> = []
+  const loggedOut: Array<Record<string, unknown>> = []
+
+  const dueSteps: ChamSocBuocRow[] = [
+    // 1) Failing step first -> must mark 'loi' and NOT abort remaining steps
+    {
+      id: 'cs-err',
+      sender_id: 'sandbox_err',
+      buoc: 3,
+      loai: 'goi-dien',
+      tieu_de: 'Gọi điện / nhắn Zalo',
+      noi_dung: 'Gọi điện cho khách lỗi',
+      gui_luc: '2026-12-20T09:00:00Z',
+      trang_thai: 'cho',
+      ket_qua: '',
+      nguoi_phu_trach: '',
+    },
+    // 2) Call step with phone -> opens Flowable case + marks da-gui (ket_qua: 'lap-ho-so')
+    {
+      id: 'cs-call-ok',
+      sender_id: 'sandbox_call_1',
+      buoc: 3,
+      loai: 'goi-dien',
+      tieu_de: 'Gọi điện / nhắn Zalo',
+      noi_dung: 'Gọi điện cho khách về IELTS 6.5',
+      gui_luc: '2026-12-20T09:10:00Z',
+      trang_thai: 'cho',
+      ket_qua: '',
+      nguoi_phu_trach: '',
+    },
+    // 3) Call step WITHOUT phone -> marks bo-qua, does NOT open case
+    {
+      id: 'cs-call-nosdt',
+      sender_id: 'sandbox_nosdt',
+      buoc: 3,
+      loai: 'goi-dien',
+      tieu_de: 'Gọi điện / nhắn Zalo',
+      noi_dung: 'Gọi điện',
+      gui_luc: '2026-12-20T09:15:00Z',
+      trang_thai: 'cho',
+      ket_qua: '',
+      nguoi_phu_trach: '',
+    },
+    // 4) Out-of-24h uu-dai with dong_y_uu_dai=true but missing uu_dai_token + has phone -> falls back to lap-ho-so-goi
+    {
+      id: 'cs-notoken-fallback',
+      sender_id: 'sandbox_notoken',
+      buoc: 4,
+      loai: 'uu-dai',
+      tieu_de: 'Lịch khai giảng mới',
+      noi_dung: 'Lịch khai giảng mới',
+      gui_luc: '2026-12-20T09:20:00Z',
+      trang_thai: 'cho',
+      ket_qua: '',
+      nguoi_phu_trach: '',
+    },
+    // 5) Out-of-24h uu-dai with uu_dai_token on real numeric PSID in facebook mode -> calls Graph API guiTinUuDaiDaDongY
+    {
+      id: 'cs-token-live',
+      sender_id: '26184736251234',
+      buoc: 4,
+      loai: 'uu-dai',
+      tieu_de: 'Lịch khai giảng mới',
+      noi_dung: 'Ưu đãi tháng 12 cho IELTS 6.5',
+      gui_luc: '2026-12-20T09:25:00Z',
+      trang_thai: 'cho',
+      ket_qua: '',
+      nguoi_phu_trach: '',
+    },
+    // 6) In-24h uu-dai on Sandbox sender even when mode is facebook -> NEVER calls Graph API, marks da-gui
+    {
+      id: 'cs-sbx-in24',
+      sender_id: 'sandbox_in24',
+      buoc: 2,
+      loai: 'uu-dai',
+      tieu_de: 'Gửi ưu đãi',
+      noi_dung: 'Ưu đãi 10% hôm nay',
+      gui_luc: '2026-12-20T09:30:00Z',
+      trang_thai: 'cho',
+      ket_qua: '',
+      nguoi_phu_trach: '',
+    },
+    // 7) Held by consultant -> marks tam-dung
+    {
+      id: 'cs-held',
+      sender_id: 'sandbox_held_cs',
+      buoc: 2,
+      loai: 'uu-dai',
+      tieu_de: 'Gửi ưu đãi',
+      noi_dung: 'Ưu đãi',
+      gui_luc: '2026-12-20T09:35:00Z',
+      trang_thai: 'cho',
+      ket_qua: '',
+      nguoi_phu_trach: '',
+    },
+  ]
+
+  const gw: GwFn = async (_svc, path, opts) => {
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{
+        ...DEFAULT_CAU_HINH,
+        bat_kenh_khach: true,
+        bat_cham_soc: true,
+        che_do: 'facebook',
+        page_id: '999888',
+        quy_trinh_khach: 'ghi-danh-hoc-vien',
+      }]
+    }
+    if (path.startsWith('/data/cham_soc_buoc?trang_thai=eq.cho')) return dueSteps
+    if (path.startsWith('/data/cham_soc_buoc?id=eq.') && opts?.method === 'PATCH') {
+      const m = /id=eq\.([^&]+)/.exec(path)
+      stepPatches.push({ id: m ? decodeURIComponent(m[1]) : '', body: opts.body as Record<string, unknown> })
+      return []
+    }
+    if (path === '/data/tuong_tac_fb' && opts?.method === 'POST') {
+      loggedOut.push(opts.body as Record<string, unknown>)
+      return []
+    }
+    if (path.startsWith('/data/hoi_thoai?sender_id=eq.')) {
+      const sid = decodeURIComponent(/sender_id=eq\.([^&]+)/.exec(path)?.[1] ?? '')
+      if (sid === 'sandbox_err') return [{ sender_id: sid, ho_ten: 'Lỗi Test', san_pham: 'IELTS', khach_nhan_cuoi: '2026-12-18T00:00:00Z', dong_y_uu_dai: false, uu_dai_token: '', tu_choi_cham_soc: false }]
+      if (sid === 'sandbox_call_1') return [{ sender_id: sid, ho_ten: 'Nguyễn Hải', san_pham: 'IELTS 6.5', chi_nhanh: 'Quận 1', khach_nhan_cuoi: '2026-12-18T00:00:00Z', dong_y_uu_dai: false, uu_dai_token: '', tu_choi_cham_soc: false }]
+      if (sid === 'sandbox_nosdt') return [{ sender_id: sid, ho_ten: 'Không SĐT', khach_nhan_cuoi: '2026-12-18T00:00:00Z', dong_y_uu_dai: false, uu_dai_token: '', tu_choi_cham_soc: false }]
+      if (sid === 'sandbox_notoken') return [{ sender_id: sid, ho_ten: 'Thiếu Token', san_pham: 'TOEIC', khach_nhan_cuoi: '2026-12-18T00:00:00Z', dong_y_uu_dai: true, uu_dai_token: '', tu_choi_cham_soc: false }]
+      if (sid === '26184736251234') return [{ sender_id: sid, ho_ten: 'Khách Thật', san_pham: 'IELTS 6.5', khach_nhan_cuoi: '2026-12-18T00:00:00Z', dong_y_uu_dai: true, uu_dai_token: 'nm_tok_123', tu_choi_cham_soc: false }]
+      if (sid === 'sandbox_in24') return [{ sender_id: sid, ho_ten: 'Khách Trong 24h', san_pham: 'IELTS 6.5', khach_nhan_cuoi: '2026-12-20T05:00:00Z', dong_y_uu_dai: false, uu_dai_token: '', tu_choi_cham_soc: false }]
+      if (sid === 'sandbox_held_cs') return [{ sender_id: sid, ho_ten: 'Đang Giữ', khach_nhan_cuoi: '2026-12-20T05:00:00Z', dong_y_uu_dai: false, uu_dai_token: '', tu_choi_cham_soc: false }]
+      return []
+    }
+    if (path.startsWith('/data/khach_tu_kenh?sender_id=eq.')) {
+      const sid = decodeURIComponent(/sender_id=eq\.([^&]+)/.exec(path)?.[1] ?? '')
+      if (path.includes('process_instance_id=not.is.null')) {
+        if (sid === 'sandbox_held_cs') return [{ id: 'k-held', sender_id: sid, process_instance_id: 'pi-held-cs' }]
+        return []
+      }
+      if (sid === 'sandbox_err') return [{ id: 'k-err', sender_id: sid, sdt: '0901111111', giai_doan: 'da-bao-gia', process_instance_id: null }]
+      if (sid === 'sandbox_call_1') return [{ id: 'k-call', sender_id: sid, ho_ten: 'Nguyễn Hải', sdt: '0909888777', san_pham: 'IELTS 6.5', chi_nhanh: 'Quận 1', giai_doan: 'da-bao-gia', process_instance_id: null }]
+      if (sid === 'sandbox_nosdt') return [{ id: 'k-nosdt', sender_id: sid, sdt: '', giai_doan: 'da-bao-gia', process_instance_id: null }]
+      if (sid === 'sandbox_notoken') return [{ id: 'k-notok', sender_id: sid, ho_ten: 'Thiếu Token', sdt: '0907666555', san_pham: 'TOEIC', giai_doan: 'da-bao-gia', process_instance_id: null }]
+      return []
+    }
+    if (path.startsWith('/data/khach_tu_kenh') && (opts?.method === 'POST' || opts?.method === 'PATCH')) {
+      return [{ id: 'k-updated', ...(opts.body as Record<string, unknown>) }]
+    }
+    if (path === '/workflow/repository/process-definitions?key=ghi-danh-hoc-vien&latest=true') {
+      return { data: [{ id: 'ghi-danh-hoc-vien:2:def2', key: 'ghi-danh-hoc-vien' }] }
+    }
+    if (path === '/workflow/runtime/process-instances/pi-held-cs') return { id: 'pi-held-cs' }
+    if (path === '/workflow/query/tasks') {
+      const body = (opts?.body ?? {}) as { processInstanceId?: string }
+      if (body.processInstanceId === 'pi-held-cs') return { data: [{ id: 't-held-cs', assignee: 'nv.lan' }] }
+      return { data: [] }
+    }
+    if (path === '/workflow/runtime/tasks/t-held-cs/identitylinks') return [{ type: 'candidate', group: 'tu-van-quan-1' }]
+    return []
+  }
+
+  const deps = makeDeps({
+    gw,
+    now: () => now,
+    env: { TRUYEN_THONG_WORKER: 'off', FB_PAGE_ACCESS_TOKEN: 'secret-live-token', FB_PAGE_ID: '999888' },
+    fetchFn: (async (url: string | URL | Request, init?: RequestInit) => {
+      graphCalls.push({ url: String(url), body: init?.body ? JSON.parse(String(init.body)) : null })
+      return new Response(JSON.stringify({ message_id: 'mid_cs_1' }), { status: 200 })
+    }) as typeof fetch,
+    startRequest: async (_svc, username, defId, values) => {
+      const v = values as Record<string, unknown>
+      if (v.senderId === 'sandbox_err') throw new Error('Simulated Flowable error access_token=secret-live-token')
+      started.push({ username, defId, values: v })
+      return { process_instance_id: `pi-cs-${started.length}` }
+    },
+  })
+
+  await chayWorkerKenhKhach(deps)
+
+  const patchOf = (id: string) => stepPatches.find((p) => p.id === id)?.body
+
+  // Step 1 failed -> marked 'loi' with token redacted, did NOT abort later steps
+  assert.equal(patchOf('cs-err')?.trang_thai, 'loi')
+  assert.doesNotMatch(String(patchOf('cs-err')?.ket_qua), /secret-live-token/)
+
+  // Step 2 (goi-dien + sdt) -> opened Flowable case ('Đến hạn gọi điện') and marked da-gui + ket_qua='lap-ho-so' (never 'viec')
+  assert.equal(patchOf('cs-call-ok')?.trang_thai, 'da-gui')
+  assert.equal(patchOf('cs-call-ok')?.ket_qua, 'lap-ho-so')
+  const callCase = started.find((s) => s.values.senderId === 'sandbox_call_1')
+  assert.ok(callCase, 'call step with phone must open Flowable case')
+  assert.equal(callCase.username, TRO_LY)
+  assert.equal(callCase.values.lyDoCanNguoi, 'Đến hạn gọi điện')
+
+  // Step 3 (goi-dien without sdt) -> bo-qua
+  assert.equal(patchOf('cs-call-nosdt')?.trang_thai, 'bo-qua')
+  assert.equal(started.find((s) => s.values.senderId === 'sandbox_nosdt'), undefined)
+
+  // Step 4 (gui-token missing uu_dai_token + has sdt) -> fallback to lap-ho-so-goi
+  assert.equal(patchOf('cs-notoken-fallback')?.trang_thai, 'da-gui')
+  assert.equal(patchOf('cs-notoken-fallback')?.ket_qua, 'lap-ho-so')
+  const fallbackCase = started.find((s) => s.values.senderId === 'sandbox_notoken')
+  assert.ok(fallbackCase, 'missing uu_dai_token with sdt must fall back to opening call case')
+  assert.equal(fallbackCase.values.lyDoCanNguoi, 'Đến hạn gọi điện')
+
+  // Step 5 (gui-token with token on real PSID) -> called Graph API with notification_messages_token
+  assert.equal(patchOf('cs-token-live')?.trang_thai, 'da-gui')
+  assert.equal(graphCalls.length, 1, 'Graph API must only be called for real numeric PSID, never sandbox')
+  assert.deepEqual((graphCalls[0].body as { recipient?: unknown }).recipient, { notification_messages_token: 'nm_tok_123' })
+
+  // Step 6 (in-24h sandbox sender) -> NEVER called Graph API, still logged tuong_tac_fb & marked da-gui
+  assert.equal(patchOf('cs-sbx-in24')?.trang_thai, 'da-gui')
+  assert.ok(loggedOut.some((m) => m.sender_id === 'sandbox_in24' && m.che_do === 'sandbox'))
+
+  // Step 7 (held by consultant) -> marked tam-dung
+  assert.equal(patchOf('cs-held')?.trang_thai, 'tam-dung')
+
+  // Never uses deprecated 'viec' status anywhere
+  assert.ok(stepPatches.every((p) => p.body.trang_thai !== 'viec'))
+})
+
+test('Task 7: khách đang trong lịch day-du nhắn lại → dừng lịch và lập hồ sơ (Khách đang chăm sóc nhắn lại); nhắn Dừng hoặc đang lịch 24h không lập hồ sơ', async (t) => {
+  xoaToanBoCacheGiu()
+  xoaCacheNhomTuVan()
+  const bpmn = readFileSync('goi/dao-tao/processes/ghi-danh-hoc-vien.bpmn20.xml', 'utf8')
+  const started: Array<{ username: string; values: Record<string, unknown> }> = []
+  const nurtureRows: ChamSocBuocRow[] = [
+    { id: 'c-d1', sender_id: 'sandbox_daydu_1', buoc: 2, loai: 'uu-dai', tieu_de: 'Ưu đãi', noi_dung: 'N2', gui_luc: '2026-12-19T20:00:00Z', trang_thai: 'cho', ket_qua: '', nguoi_phu_trach: '' },
+    { id: 'c-d2', sender_id: 'sandbox_daydu_1', buoc: 3, loai: 'goi-dien', tieu_de: 'Gọi điện', noi_dung: 'N3', gui_luc: '2026-12-20T00:00:00Z', trang_thai: 'cho', ket_qua: '', nguoi_phu_trach: '' },
+    { id: 'c-stop', sender_id: 'sandbox_daydu_stop', buoc: 3, loai: 'goi-dien', tieu_de: 'Gọi điện', noi_dung: 'N3', gui_luc: '2026-12-20T00:00:00Z', trang_thai: 'cho', ket_qua: '', nguoi_phu_trach: '' },
+    { id: 'c-24h', sender_id: 'sandbox_only24', buoc: 2, loai: 'uu-dai', tieu_de: 'Ưu đãi', noi_dung: 'N2', gui_luc: '2026-12-19T20:00:00Z', trang_thai: 'cho', ket_qua: '', nguoi_phu_trach: '' },
+  ]
+
+  const fakeGw = (async (_tok: string, path: string, opts?: GwOptions) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, bat_kenh_khach: true, bat_cham_soc: true, che_do: 'sandbox', quy_trinh_khach: 'ghi-danh-hoc-vien', nguon_slug: 'chuong_trinh' }]
+    }
+    if (path.startsWith('/data/ngoai_chuong_trinh')) {
+      return [{ ma_kh: 'KH-1', ten_khoa_hoc: 'IELTS 6.5', hoc_phi: 7_500_000, chi_nhanh: 'Quận 1 TP.HCM' }]
+    }
+    if (path.startsWith('/data/cham_soc_buoc')) {
+      const m = /sender_id=eq\.([^&]+)/.exec(path)
+      const sid = m ? decodeURIComponent(m[1]) : ''
+      if (opts?.method === 'PATCH') {
+        const patch = opts.body as Partial<ChamSocBuocRow>
+        for (const r of nurtureRows) {
+          if (r.sender_id === sid && (r.trang_thai === 'cho' || r.trang_thai === 'tam-dung')) {
+            Object.assign(r, patch)
+          }
+        }
+        return []
+      }
+      if (opts?.method === 'POST') {
+        const items = opts.body as Array<Omit<ChamSocBuocRow, 'id'>>
+        for (const it of items) nurtureRows.push({ id: `c-new-${nurtureRows.length + 1}`, ...it })
+        return items
+      }
+      return nurtureRows.filter((r) => r.sender_id === sid && (r.trang_thai === 'cho' || r.trang_thai === 'tam-dung'))
+    }
+    if (path.startsWith('/data/hoi_thoai')) {
+      const m = /sender_id=eq\.([^&]+)/.exec(path)
+      const sid = m ? decodeURIComponent(m[1]) : ''
+      return [{ sender_id: sid, ho_ten: 'Khách Chăm Sóc', san_pham: 'IELTS 6.5', chi_nhanh: 'Quận 1', tu_choi_cham_soc: false }]
+    }
+    if (path.startsWith('/data/khach_tu_kenh')) {
+      if (path.includes('process_instance_id=not.is.null')) return []
+      if (opts?.method === 'POST' || opts?.method === 'PATCH') return [{ id: 'k-cs', ...(opts.body as Record<string, unknown>) }]
+      return []
+    }
+    if (path === '/workflow/repository/process-definitions?key=ghi-danh-hoc-vien&latest=true') {
+      return { data: [{ id: 'ghi-danh-hoc-vien:2:def2', key: 'ghi-danh-hoc-vien' }] }
+    }
+    if (path === '/workflow/repository/process-definitions/ghi-danh-hoc-vien%3A2%3Adef2/resourcedata') return bpmn
+    if (path === '/workflow/repository/process-definitions/ghi-danh-hoc-vien%3A2%3Adef2') {
+      return { id: 'ghi-danh-hoc-vien:2:def2', key: 'ghi-danh-hoc-vien', name: 'Ghi danh học viên' }
+    }
+    if (path.startsWith('/workflow/form/form-data?processDefinitionId=')) {
+      return {
+        formProperties: [
+          { id: 'title', name: 'Tiêu đề', type: 'string', writable: true, required: true },
+          { id: 'hoTenKhach', name: 'Họ tên', type: 'string', writable: true, required: true },
+          { id: 'sdt', name: 'SĐT', type: 'string', writable: true, required: false },
+          { id: 'sanPham', name: 'Sản phẩm', type: 'string', writable: true, required: true },
+          { id: 'chiNhanh', name: 'Chi nhánh', type: 'string', writable: true, required: true },
+          { id: 'nhuCau', name: 'Nhu cầu', type: 'string', writable: true, required: false },
+          { id: 'nguonKenh', name: 'Nguồn', type: 'string', writable: true, required: false },
+          { id: 'senderId', name: 'Mã khách', type: 'string', writable: true, required: false },
+          { id: 'lyDoCanNguoi', name: 'Lý do', type: 'string', writable: true, required: false },
+          { id: 'baiId', name: 'Bài', type: 'string', writable: true, required: false },
+        ],
+      }
+    }
+    if (path === '/workflow/runtime/process-instances' && opts?.method === 'POST') {
+      const body = opts.body as { variables?: Array<{ name: string; value: unknown }> }
+      const vm: Record<string, unknown> = {}
+      for (const v of body.variables ?? []) vm[v.name] = v.value
+      started.push({ username: String(vm.initiator ?? ''), values: vm })
+      return { id: `pi-daydu-${started.length}` }
+    }
+    if (path === '/data/requests' && opts?.method === 'POST') return [opts.body]
+    if (path === '/workflow/query/tasks') return { data: [] }
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    env: { ...process.env, TRUYEN_THONG_WORKER: 'off', GEMINI_API_KEY: '' },
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => user('nv.lan', ['nhan-vien', 'tu-van-quan-1']),
+    chat: (async () => ({ content: 'Chào bạn, trung tâm có lớp buổi tối thứ 2-4-6 tại Quận 1 TP.HCM ạ.' })) as never,
+  })
+  t.after(() => app.close())
+
+  // 1) Customer in 'day-du' sends normal reply -> stops pending steps AND opens case ('Khách đang chăm sóc nhắn lại')
+  const r1 = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/chat-thu',
+    headers: { authorization: 'Bearer x' },
+    payload: { senderId: 'sandbox_daydu_1', senderName: 'Khách Chăm Sóc', message: 'Tháng sau có lớp buổi tối không ạ?' },
+  })
+  assert.equal(r1.statusCode, 200, r1.body)
+  assert.equal(r1.json().hoSoMoi, true)
+  assert.ok(nurtureRows.filter((r) => r.sender_id === 'sandbox_daydu_1').every((r) => r.trang_thai === 'bo-qua'))
+  assert.equal(started.length, 1)
+  assert.equal(started[0].values.lyDoCanNguoi, 'Khách đang chăm sóc nhắn lại')
+
+  // 2) Customer in 'day-du' replies "Không nhận nữa" -> stops pending steps, does NOT open case
+  const r2 = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/chat-thu',
+    headers: { authorization: 'Bearer x' },
+    payload: { senderId: 'sandbox_daydu_stop', senderName: 'Khách Dừng', message: 'Không nhận nữa' },
+  })
+  assert.equal(r2.statusCode, 200, r2.body)
+  assert.equal(r2.json().hoSoMoi, false)
+  assert.equal(nurtureRows.find((r) => r.id === 'c-stop')?.trang_thai, 'bo-qua')
+  assert.equal(started.length, 1)
+
+  // 3) Customer in '24h' only replies -> stops pending steps, does NOT open case
+  const r3 = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/chat-thu',
+    headers: { authorization: 'Bearer x' },
+    payload: { senderId: 'sandbox_only24', senderName: 'Khách 24h', message: 'Lớp buổi tối học mấy giờ?' },
+  })
+  assert.equal(r3.statusCode, 200, r3.body)
+  assert.equal(r3.json().hoSoMoi, false)
+  assert.equal(nurtureRows.find((r) => r.id === 'c-24h')?.trang_thai, 'bo-qua')
+  assert.equal(started.length, 1)
+})
+
+test('Task 7: khách hỏi giá chưa có hồ sơ → tự tạo lịch 24h (không nhân đôi); câu không báo giá không tạo lịch', async (t) => {
+  xoaToanBoCacheGiu()
+  xoaCacheNhomTuVan()
+  const nurtureRows: ChamSocBuocRow[] = []
+  let botReply = 'Khóa IELTS 6.5 học phí 7.500.000đ tại Quận 1 TP.HCM ạ.'
+
+  const fakeGw = (async (_tok: string, path: string, opts?: GwOptions) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, bat_kenh_khach: true, bat_cham_soc: true, che_do: 'sandbox', quy_trinh_khach: 'ghi-danh-hoc-vien', nguon_slug: 'chuong_trinh' }]
+    }
+    if (path.startsWith('/data/ngoai_chuong_trinh')) {
+      return [{ ma_kh: 'KH-1', ten_khoa_hoc: 'IELTS 6.5', hoc_phi: 7_500_000, chi_nhanh: 'Quận 1 TP.HCM' }]
+    }
+    if (path.startsWith('/data/cham_soc_buoc')) {
+      const m = /sender_id=eq\.([^&]+)/.exec(path)
+      const sid = m ? decodeURIComponent(m[1]) : ''
+      if (opts?.method === 'POST') {
+        const items = opts.body as Array<Omit<ChamSocBuocRow, 'id'>>
+        for (const it of items) nurtureRows.push({ id: `c-q-${nurtureRows.length + 1}`, ...it })
+        return items
+      }
+      if (opts?.method === 'PATCH') {
+        const patch = opts.body as Partial<ChamSocBuocRow>
+        for (const r of nurtureRows) {
+          if (r.sender_id === sid && (r.trang_thai === 'cho' || r.trang_thai === 'tam-dung')) Object.assign(r, patch)
+        }
+        return []
+      }
+      return nurtureRows.filter((r) => r.sender_id === sid && (r.trang_thai === 'cho' || r.trang_thai === 'tam-dung'))
+    }
+    if (path.startsWith('/data/hoi_thoai')) {
+      const m = /sender_id=eq\.([^&]+)/.exec(path)
+      const sid = m ? decodeURIComponent(m[1]) : ''
+      return [{ sender_id: sid, ho_ten: 'Khách Hỏi Giá', san_pham: 'IELTS 6.5', tu_choi_cham_soc: false }]
+    }
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    env: { ...process.env, TRUYEN_THONG_WORKER: 'off', GEMINI_API_KEY: '' },
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => user('nv.lan', ['nhan-vien', 'tu-van-quan-1']),
+    chat: (async () => ({ content: botReply })) as never,
+  })
+  t.after(() => app.close())
+
+  // 1) Bot replies with price -> creates 2-step '24h' schedule
+  const rQuote = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/chat-thu',
+    headers: { authorization: 'Bearer x' },
+    payload: { senderId: 'sandbox_quote_1', senderName: 'Khách Hỏi Giá', message: 'Học phí IELTS 6.5 bao nhiêu vậy?' },
+  })
+  assert.equal(rQuote.statusCode, 200, rQuote.body)
+  assert.equal(rQuote.json().hoSoMoi, false)
+  const activeQuote = nurtureRows.filter((r) => r.sender_id === 'sandbox_quote_1' && r.trang_thai === 'cho')
+  assert.equal(activeQuote.length, 2)
+  assert.deepEqual(activeQuote.map((r) => ({ buoc: r.buoc, loai: r.loai })), [
+    { buoc: 1, loai: 'messenger' },
+    { buoc: 2, loai: 'uu-dai' },
+  ])
+
+  // 2) Calling sauBot again while 'cho' steps exist does NOT duplicate
+  await sauBot(makeDeps({ gw: fakeGw as unknown as GwFn }), {
+    senderId: 'sandbox_quote_1',
+    hoTen: 'Khách Hỏi Giá',
+    tinNhan: 'Học phí bao nhiêu?',
+    traLoi: 'Khóa IELTS 6.5 học phí 7.500.000đ ạ.',
+    sdt: '',
+    sanPham: 'IELTS 6.5',
+    chiNhanh: 'Quận 1 TP.HCM',
+    baiId: null,
+    biChan: false,
+    lyDoChan: '',
+    nguonKenh: 'sandbox-chat',
+  })
+  const stillTwo = nurtureRows.filter((r) => r.sender_id === 'sandbox_quote_1' && r.trang_thai === 'cho')
+  assert.equal(stillTwo.length, 2)
+
+  // 3) Bot reply WITHOUT price or % -> does NOT create '24h' schedule
+  botReply = 'Trung tâm mở cửa từ 8 giờ sáng đến 9 giờ tối tại Quận 1 TP.HCM ạ.'
+  const rNoQuote = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/chat-thu',
+    headers: { authorization: 'Bearer x' },
+    payload: { senderId: 'sandbox_noquote_1', senderName: 'Khách Hỏi Giờ', message: 'Trung tâm mở cửa mấy giờ?' },
+  })
+  assert.equal(rNoQuote.statusCode, 200, rNoQuote.body)
+  assert.equal(nurtureRows.filter((r) => r.sender_id === 'sandbox_noquote_1').length, 0)
+})
+
+test('Task 7: POST /viec/:taskId/da-quyet với chamSoc=co + tu-choi tạo đúng lịch day-du 5 bước thay thế lịch cũ', async (t) => {
+  xoaToanBoCacheGiu()
+  xoaCacheNhomTuVan()
+  const createdBatches: Array<Array<Omit<ChamSocBuocRow, 'id'>>> = []
+  let cancelledCount = 0
+
+  const fakeGw = (async (_tok: string, path: string, opts?: GwOptions) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, bat_kenh_khach: true, bat_cham_soc: true, quy_trinh_khach: 'ghi-danh-hoc-vien', nhom_tiep_khach: 'tu-van-quan-1' }]
+    }
+    if (path === '/workflow/history/historic-task-instances/t-dq-full') {
+      return { id: 't-dq-full', processInstanceId: 'pi-dq-full', assignee: 'nv.lan', processDefinitionId: 'ghi-danh-hoc-vien:2:def2', endTime: '2026-12-18T11:00:00Z' }
+    }
+    if (path.startsWith('/workflow/history/historic-variable-instances?processInstanceId=pi-dq-full')) {
+      return {
+        data: [
+          { variable: { name: 'senderId', value: 'sandbox_dq_full' } },
+          { variable: { name: 'decision', value: 'tu-choi' } },
+          { variable: { name: 'hoTenKhach', value: 'Phạm Minh' } },
+          { variable: { name: 'sanPham', value: 'IELTS 6.5' } },
+        ],
+      }
+    }
+    if (path.startsWith('/data/hoi_thoai')) {
+      return [{ sender_id: 'sandbox_dq_full', ho_ten: 'Phạm Minh', san_pham: 'IELTS 6.5', tu_choi_cham_soc: false }]
+    }
+    if (path === '/data/cham_soc_buoc' && opts?.method === 'POST') {
+      createdBatches.push(opts.body as Array<Omit<ChamSocBuocRow, 'id'>>)
+      return opts.body
+    }
+    if (path.startsWith('/data/cham_soc_buoc?') && opts?.method === 'PATCH') {
+      cancelledCount++
+      return []
+    }
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    env: { ...process.env, TRUYEN_THONG_WORKER: 'off', GEMINI_API_KEY: '' },
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => user('nv.lan', ['nhan-vien', 'tu-van-quan-1']),
+  })
+  t.after(() => app.close())
+
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/viec/t-dq-full/da-quyet',
+    headers: { authorization: 'Bearer x' },
+    payload: { chamSoc: 'co' },
+  })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(cancelledCount, 1, 'old nurture schedule must be replaced cleanly')
+  assert.equal(createdBatches.length, 1)
+  assert.deepEqual(
+    createdBatches[0].map((s) => ({ buoc: s.buoc, loai: s.loai })),
+    [
+      { buoc: 2, loai: 'uu-dai' },
+      { buoc: 3, loai: 'goi-dien' },
+      { buoc: 4, loai: 'uu-dai' },
+      { buoc: 5, loai: 'uu-dai' },
+      { buoc: 6, loai: 'uu-dai' },
+    ],
+  )
 })
