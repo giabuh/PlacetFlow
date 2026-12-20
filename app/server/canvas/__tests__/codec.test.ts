@@ -4,11 +4,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { canonGraph, packageToGraph, graphToPackage, meaningOf } from '../codec.ts'
+import { checkGraph, checkGraphShape } from '../check.ts'
 import { build, packageFiles } from '../../builder/build.ts'
 import { normalizeSpec } from '../../builder/spec-normalize.ts'
 import { validatePackage } from '../../workflow/validate.ts'
 import { availableTemplates } from '../../workflow/templates.ts'
-import { SOURCES } from '../../../test/support/test-sources.ts'
+import { BASE_SOURCES, SOURCES } from '../../../test/support/test-sources.ts'
 import type { BranchNode, CanvasGraph, CanvasOutputValue, CanvasReadPackage, CanvasTableType } from '../types.ts'
 
 const ctx = { sources: SOURCES, templates: availableTemplates() }
@@ -227,3 +228,32 @@ test('a foreign outputValues list with duplicates or a long code stays plain tex
   assert.ok(!col('"a","a"')?.values)
   assert.ok(!col(`"${'a'.repeat(65)}"`)?.values)
 })
+
+for (const [label, dir, roles] of [
+  ['goi/dao-tao', '../../../goi/dao-tao/processes/', ['nhan-vien', 'ban-giam-doc', 'truong-tuyen-sinh']],
+  ['goi/doanh-nghiep', '../../../goi/doanh-nghiep/processes/', ['nhan-vien', 'ban-giam-doc', 'truong-marketing']],
+  ['processes/doanh-nghiep', '../../../processes/doanh-nghiep/', ['nhan-vien', 'ban-giam-doc', 'qt-tai-chinh', 'tp-mkt']],
+] as const) {
+  test(`${label}/duyet-truyen-thong opens 100% editable on Canvas with facebookPublish block and round-trips cleanly`, () => {
+    const cleanTemplates = availableTemplates(false)
+    const P = load(dir, 'duyet-truyen-thong')
+    const { graph: G } = packageToGraph(P, { sources: BASE_SOURCES, templates: cleanTemplates })
+    assert.equal(G.viewOnly, null, `${label}: must not be viewOnly`)
+    assert.deepEqual(G.dropped, [], `${label}: must drop nothing`)
+    const fb = G.nodes.find((n) => n.kind === 'facebookPublish')
+    assert.ok(fb, `${label}: must contain a facebookPublish node`)
+    assert.equal(fb.id, 'publishFb')
+    assert.deepEqual(fb.props, {})
+    assert.equal(checkGraphShape(G).ok, true, `${label}: shape check`)
+    const errs = checkGraph(G, { sources: BASE_SOURCES, templates: cleanTemplates, plugins: new Map(), roles: [...roles], callerGroups: G.process.managers, isNewKey: true })
+      .findings.filter((f) => f.severity === 'error')
+    assert.deepEqual(errs, [], `${label}: checkGraph errors`)
+    const W = graphToPackage(G, { sources: BASE_SOURCES })
+    assert.match(W.bpmn, /flowable:type="external-worker" flowable:topic="facebook-publish"/)
+    assert.equal(validatePackage({ bpmn: W.bpmn, dmns: Object.values(W.dmns) }, BASE_SOURCES, cleanTemplates).key, 'duyet-truyen-thong')
+    const reRead = packageToGraph(asInput(W), { sources: BASE_SOURCES, templates: cleanTemplates }).graph
+    assert.equal(reRead.viewOnly, null)
+    assert.deepEqual(reRead.dropped, [])
+    assert.equal(graphToPackage(reRead, { sources: BASE_SOURCES }).bpmn, W.bpmn)
+  })
+}

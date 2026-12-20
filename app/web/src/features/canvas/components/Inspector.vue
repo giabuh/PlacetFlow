@@ -173,6 +173,9 @@ const setProps = (path: string, value: unknown) => out([{ op: 'setProps', id: pr
         </template>
         <p v-else class="text-body text-fog">Bảng luật của khối này không còn.</p>
       </template>
+      <p v-else-if="node.kind === 'facebookPublish'" id="i-fb-publish-info" class="rounded-card border border-ash bg-paper-soft p-3 text-small text-steel">
+        Tự động đăng bài truyền thông đã duyệt (kèm ảnh/album/video và phương án đã chọn) lên Facebook Fanpage hoặc chế độ Sandbox.
+      </p>
       <component :is="FORM[node.kind]" v-else ref="form" v-bind="bodyProps" @ops="out($event)" />
       <div v-if="flow.length" class="flex flex-col gap-2.5">
         <FactRow v-for="(row, i) in flow" :key="i" :row="row" />

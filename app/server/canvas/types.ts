@@ -21,6 +21,7 @@ export type NodeKind =
   | 'issue'
   | 'issueTask'
   | 'write'
+  | 'facebookPublish'
   | 'plugin'
   | 'end'
 
@@ -226,6 +227,7 @@ export type ScreeningNode = CanvasNodeBase & { kind: 'screening'; props: Record<
 export type IssueNode = CanvasNodeBase & { kind: 'issue'; props: Record<string, never> }
 export type IssueTaskNode = CanvasNodeBase & { kind: 'issueTask'; props: Record<string, never> }
 export type WriteNode = CanvasNodeBase & { kind: 'write'; props: CanvasWriteProps }
+export type FacebookPublishNode = CanvasNodeBase & { kind: 'facebookPublish'; props: Record<string, never> }
 export type PluginNode = CanvasNodeBase & { kind: 'plugin'; props: CanvasPluginProps }
 export type EndNode = CanvasNodeBase & { kind: 'end'; props: { outcome: 'approved' | 'rejected' } }
 
@@ -242,6 +244,7 @@ export type CanvasNode =
   | IssueNode
   | IssueTaskNode
   | WriteNode
+  | FacebookPublishNode
   | PluginNode
   | EndNode
 

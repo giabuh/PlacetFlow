@@ -44,7 +44,7 @@ const KEYS: {
   props: {
     start: ['fields'], lookup: [], rule: ['table'], branch: ['rows', 'otherwise'], approval: ['groups', 'groupFrom', 'decisions', 'exceptionNote'],
     approvalTask: ['groups', 'groupFrom', 'decisions', 'exceptionNote'], staff: ['groups', 'groupFrom', 'fields'], revise: ['fields'],
-    screening: [], issue: [], issueTask: [], write: ['view', 'op', 'key', 'fields'], plugin: ['plugin', 'major', 'config', 'inputs'], end: ['outcome'],
+    screening: [], issue: [], issueTask: [], write: ['view', 'op', 'key', 'fields'], facebookPublish: [], plugin: ['plugin', 'major', 'config', 'inputs'], end: ['outcome'],
   },
   parts: { approval: ['gateway', 'doneFlow'], issue: ['gateway', 'toFlow'], plugin: ['gateway', 'toFlow', 'ports'] },
 }

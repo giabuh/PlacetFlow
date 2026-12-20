@@ -49,6 +49,26 @@ test('a lookup block reports each lookup found or not', async () => {
   assert.equal(r.outcome, 'approved')
 })
 
+test('a facebookPublish block simulates publishing cleanly without network calls and advances along out', async () => {
+  const g = G([N('start', 'start', { fields: [] }), N('publishFb', 'facebookPublish', {}), END], [E('start', 'out', 'publishFb'), E('publishFb', 'out', 'end')])
+  const r = await walk(g)
+  assert.equal(r.outcome, 'approved')
+  assert.equal(r.stoppedAt, null)
+  assert.deepEqual(r.path[1], { node: 'publishFb', port: 'out', edge: 'publishFb-out', why: 'Đăng bài lên Facebook (mô phỏng)' })
+})
+
+test('dry-run walks duyet-truyen-thong through rule, screening, approval, facebookPublish and issue to end-approved', async () => {
+  const dir = new URL('../../../goi/dao-tao/processes/', import.meta.url)
+  const bpmn = readFileSync(new URL('duyet-truyen-thong.bpmn20.xml', dir), 'utf8')
+  const dmn = readFileSync(new URL('duyet-truyen-thong.dieu-kien.dmn', dir), 'utf8')
+  const { graph } = packageToGraph({ bpmn, dmns: [{ name: 'duyet-truyen-thong.dieu-kien.dmn', xml: dmn }] }, { sources: SOURCES, templates: availableTemplates(false) })
+  const r = await walk(graph, { choices: { tpReview: 'duyet' } }, [], async () => [])
+  assert.equal(r.outcome, 'approved')
+  assert.equal(r.stoppedAt, null)
+  const fbStep = r.path.find((s) => s.node === 'publishFb')
+  assert.deepEqual(fbStep, { node: 'publishFb', port: 'out', edge: 'toIssue', why: 'Đăng bài lên Facebook (mô phỏng)' })
+})
+
 test('a value table sets its first row typed, a later write replaces the earlier one, and no row says so', async () => {
   const value = { key: 'k1', role: 'value', outputs: [{ name: 'capDuyet', type: 'string' }, { name: 'soLan', label: 'Số lần', type: 'number' }] }
   const empty = { key: 'k2', role: 'value', outputs: [{ name: 'capDuyet', type: 'string' }] }

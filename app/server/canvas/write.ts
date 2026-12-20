@@ -28,7 +28,7 @@ type FlowTuple = [string, string, string, (string | undefined)?, string?]
 type Box = { x: number; y: number; w: number; h: number }
 
 const codec = (reason: string): never => { throw new Error(`codec: ${reason}`) }
-const TOPIC: Record<string, string> = { lookup: 'lookup', screening: 'ai-screen', issue: 'issue-document', issueTask: 'issue-document', write: 'ghi-du-lieu' }
+const TOPIC: Record<string, string> = { lookup: 'lookup', screening: 'ai-screen', issue: 'issue-document', issueTask: 'issue-document', write: 'ghi-du-lieu', facebookPublish: 'facebook-publish' }
 
 // builder/build.ts keeps these private; they are copied here byte for byte.
 const nm = (name?: string): string => (name ? ` name="${esc(name)}"` : '')
@@ -63,7 +63,7 @@ function nodeXml(n: CanvasNode, tables: Map<string, CanvasTable>, edgeOn: (n: Ca
   const out: string[] = []
   switch (n.kind) {
     case 'start': out.push(element('startEvent', head(n), n.doc, fields(n.props.fields))); break
-    case 'lookup': case 'screening': case 'issueTask': case 'write':
+    case 'lookup': case 'screening': case 'issueTask': case 'write': case 'facebookPublish':
       out.push(element('serviceTask', `${head(n)} flowable:type="external-worker" flowable:topic="${TOPIC[n.kind]}"`, n.doc)); break
     case 'issue':
       out.push(element('serviceTask', `${head(n)} flowable:type="external-worker" flowable:topic="${TOPIC.issue}"`, n.doc),

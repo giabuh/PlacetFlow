@@ -34,13 +34,14 @@ export type FixHelpers = {
 
 const TITLE: Record<string, string> = {
   lookup: 'Tra dữ liệu', rule: 'Quy tắc tính', branch: 'Rẽ nhánh', approval: 'Duyệt', approvalTask: 'Duyệt (một cổng)', staff: 'Nhập thông tin',
-  revise: 'Trả lại người gửi sửa', screening: 'Sàng lọc AI', issue: 'Cấp văn bản', issueTask: 'Cấp văn bản (một cổng)', write: 'Ghi vào dữ liệu phòng ban', plugin: 'Plugin', end: 'Kết quả',
+  revise: 'Trả lại người gửi sửa', screening: 'Sàng lọc AI', issue: 'Cấp văn bản', issueTask: 'Cấp văn bản (một cổng)', write: 'Ghi vào dữ liệu phòng ban', facebookPublish: 'Đăng bài Facebook', plugin: 'Plugin', end: 'Kết quả',
 }
 const PROPS: Record<string, () => Record<string, unknown>> = {
   lookup: () => ({}), rule: () => ({ table: '' }), branch: () => ({ rows: [], otherwise: true }),
   approval: () => ({ groups: null, groupFrom: null, decisions: ['duyet', 'tu-choi'], exceptionNote: false, confirm: null }),
   staff: () => ({ groups: null, groupFrom: null, fields: [] }), revise: () => ({ fields: [] }), screening: () => ({}),
   write: () => ({ view: '', op: 'them', key: { column: '', from: '' }, fields: [] }),
+  facebookPublish: () => ({}),
   plugin: () => ({ plugin: '', major: 1, config: {}, inputs: {} }),
   end: () => ({ outcome: 'approved' }),
 }

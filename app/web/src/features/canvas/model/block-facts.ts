@@ -143,6 +143,10 @@ export function blockFacts(node: CanvasNode, graph: CanvasGraph, { catalog, data
       ports()
       facts.meta = `Trả lại ${t('nguoiGui')}`
       break
+    case 'facebookPublish':
+      text('KÊNH', 'Đăng bài lên Fanpage')
+      ports()
+      break
     default:
       ports()
   }

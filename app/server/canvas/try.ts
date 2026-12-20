@@ -219,6 +219,9 @@ async function step(
     // cannot know the note, so it keeps the issued path (the web prediction walks the same) and says what it needs.
     return { port: 'issued', why: reasons.length ? `Cần lý do duyệt ngoại lệ: ${reasons.join('; ')}` : 'Đã cấp' }
   }
+  if (kind === 'facebookPublish') {
+    return { port: 'out', why: 'Đăng bài lên Facebook (mô phỏng)' }
+  }
   return { port: 'out', why: '' }
 }
 

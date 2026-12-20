@@ -430,3 +430,15 @@ test('a staff block has the tick "Gọi theo số thứ tự"; a review block do
   const page = await mountSfc('features/canvas/forms/ApprovalForm.vue', { spec: null, graph: a.g, node: a.node, catalog: CATALOG })
   assert.ok(!page.el('i-goi-so'))
 })
+
+test('Inspector: facebookPublish block shows editable name and read-only explanation with no setup dialog or timer', async () => {
+  const { g, node } = withBlock('facebookPublish')
+  const lists: GraphOp[][] = []
+  const page = await mountSfc(INSPECTOR, { spec: null, graph: g, node, catalog: CATALOG, onOps: (o: GraphOp[]) => lists.push(o) })
+  assert.equal(page.el('i-timer-on'), null)
+  assert.doesNotMatch(page.text, /⚙ Thiết lập/)
+  assert.match(page.need('i-fb-publish-info').text, /Tự động đăng bài truyền thông đã duyệt/)
+  await page.click('i-name-edit')
+  await page.change('i-name', 'Đăng Fanpage chính thức')
+  assert.deepEqual(lists, [[setProps(node.id, 'name', 'Đăng Fanpage chính thức')]])
+})

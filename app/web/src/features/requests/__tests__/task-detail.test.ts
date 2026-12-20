@@ -298,3 +298,69 @@ test('a reviewer who sent the case sees a notice and cannot confirm', async () =
   assert.doesNotMatch(other, /nên không tự duyệt được/)
   assert.doesNotMatch(other, /<fieldset[^>]*disabled/)
 })
+
+test('duyet-truyen-thong review task initializes selectedVariant from loaded post, omits generic phuongAnChon field, and sends top-level phuongAnChon on submit', async () => {
+  const task = {
+    ...taskDetail('task-1'),
+    id: 'task-tt-ui',
+    processInstanceId: 'pi-tt-ui',
+    processKey: 'duyet-truyen-thong',
+    process: 'Duyệt bài truyền thông',
+    name: 'Trưởng phòng Marketing duyệt bài',
+    ai: null,
+    rule: null,
+    linked: [],
+    form: [
+      {
+        id: 'decision',
+        name: 'Quyết định',
+        type: 'enum',
+        writable: true,
+        required: true,
+        value: '',
+        enumValues: [
+          { id: 'duyet', name: 'Duyệt' },
+          { id: 'tu-choi', name: 'Từ chối' },
+          { id: 'bo-sung', name: 'Yêu cầu bổ sung' },
+        ],
+      },
+      { id: 'comment', name: 'Ý kiến', type: 'string', writable: true, required: false, value: '' },
+    ],
+  }
+  const posts: Array<{ path: string; body: Record<string, unknown> }> = []
+  const callApi = async (path: string, init: { method?: string; body?: Record<string, unknown> } = {}) => {
+    if (path.endsWith('/impact')) throw Object.assign(new Error('not found'), { status: 404 })
+    if (path === '/truyen-thong/theo-ho-so/pi-tt-ui') {
+      return {
+        bai: {
+          id: 'bai-1',
+          phuong_an_chon: 'A',
+          ban_a: 'Caption phương án A hợp lệ',
+          ban_b: 'Caption phương án B hợp lệ',
+          poster_key: null,
+          poster_nguon: 'svg',
+          poster_sha256: null,
+          kiem_soat: { A: { trangThai: 'hop-le', loi: [] }, B: { trangThai: 'hop-le', loi: [] }, soLoiDaChan: 0 },
+          trang_thai: 'cho-duyet',
+          che_do: 'sandbox',
+          san_pham_snapshot: [],
+          cap_nhat_luc: '2026-12-20T00:00:00Z',
+        },
+        cauHinh: { che_do: 'sandbox', page_name: 'Fanpage Thử' },
+      }
+    }
+    if (init.method === 'POST') posts.push({ path, body: init.body ?? {} })
+    return {}
+  }
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, busy: '', callApi } as Parameters<typeof mountSfc>[1]) as MountedPage
+  assert.equal(page.el('f-phuongAnChon'), null, 'must not render duplicate generic form field for phuongAnChon')
+  await page.click('fb-pick-b')
+  await pick(page, 'f-decision', 'Duyệt')
+  await page.press('Xác nhận')
+  assert.equal(posts.length, 1)
+  assert.equal(posts[0].path, '/tasks/task-tt-ui')
+  assert.equal(posts[0].body.phuongAnChon, 'B')
+  assert.equal((posts[0].body.values as Record<string, unknown>).decision, 'duyet')
+  assert.equal('phuongAnChon' in (posts[0].body.values as Record<string, unknown>), false)
+  page.unmount()
+})

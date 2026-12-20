@@ -106,6 +106,9 @@ export function genOf(graph: CanvasGraph, node: CanvasNode, port: string, ctx?: 
     case 'issueTask':
       add('issued')
       break
+    case 'facebookPublish':
+      add('fbPostId', 'fbPermalink', 'fbPublished')
+      break
     case 'plugin':
       add(`pl_${node.id}_port`, ...(ctx?.plugins?.get(`plugin.${(props as PluginNode['props']).plugin}.v${(props as PluginNode['props']).major}`)?.writes ?? []).map((w) => `pl_${node.id}_${w.id}`))
       break

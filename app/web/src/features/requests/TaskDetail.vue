@@ -105,8 +105,16 @@ const isViecTuVan = computed(() =>
   && props.task.processKey === props.kenhKhachQuyTrinh,
 )
 const ttData = ref<{ bai: BaiTruyenThongRow; cauHinh: TruyenThongCauHinh } | null>(null)
+const selectedVariant = ref<'A' | 'B'>('A')
 const ttCompliance = ref<{ blocked: boolean; count: number; variant: string }>({ blocked: false, count: 0, variant: 'A' })
 const ttApproveBlocked = computed(() => isTruyenThong.value && isReview.value && taskValues.value.decision === 'duyet' && ttCompliance.value.blocked)
+function onTtLoaded(data: { bai: BaiTruyenThongRow; cauHinh: TruyenThongCauHinh } | null) {
+  const isInitial = ttData.value === null
+  ttData.value = data
+  if (isInitial && (data?.bai.phuong_an_chon === 'A' || data?.bai.phuong_an_chon === 'B')) {
+    selectedVariant.value = data.bai.phuong_an_chon
+  }
+}
 const hasSummary = computed(() => !isSupplement.value && !lienThong.value && !isTruyenThong.value)
 const linkedShown = computed(() => (isTruyenThong.value ? linked.value.filter((c) => c.name !== 'cb') : linked.value))
 const verdictShown = computed(() => {
@@ -131,7 +139,7 @@ const showRawCasePanel = computed(() => !isTruyenThong.value || Boolean(
   props.task.issueError || props.task.escalation || (!isSupplement.value && props.task.lastComment)
   || (isReview.value && props.task.changes?.length) || props.task.revisions?.length,
 ))
-watch(() => props.task.id, () => { ttData.value = null })
+watch(() => props.task.id, () => { ttData.value = null; selectedVariant.value = 'A' })
 
 const proposal = ref<TaskLienThongResponse | null>(null)
 const proposalError = ref('')
@@ -312,6 +320,7 @@ const clarify = () => runTask('Đang soạn câu hỏi…', async () => {
 
 // The candidates of a knowledge-graph confirmation come from its panel; the exception note matters only when approving.
 const formShown = computed(() => props.task.form.filter((f) => !(lienThong.value && (f.id === 'ungVien' || f.id === 'giaTriDung'))
+  && !(isTruyenThong.value && f.id === 'phuongAnChon')
   && !(f.id === 'exceptionNote' && approveChoice.value && taskValues.value.decision !== approveChoice.value)))
 
 const pickApprove = () => {
@@ -355,7 +364,8 @@ const goStepUp = () => {
 }
 const registerPasskey = () => kc.login({ action: 'webauthn-register-passwordless', redirectUri: globalThis.location.href })
 const post = () => props.callApi(`/tasks/${props.task.id}`, { method: 'POST', body: { values: decisionValues(sentValues(), lienThong.value),
-  ...(daTroLyDien.value && { troLy: troLyDien.value!.troLy }) } })
+  ...(daTroLyDien.value && { troLy: troLyDien.value!.troLy }),
+  ...(isTruyenThong.value && isReview.value && { phuongAnChon: selectedVariant.value }) } })
 
 // Returns false when the page left for Keycloak or a dialog opened: the decision is sent after the way back.
 async function send(afterStepUp: boolean) {
@@ -466,9 +476,9 @@ const download = (key: string) => runTask('Đang tải…', async () => {
          a long right column never leaves a hole under the case. On a phone: case, department data, then the decision. -->
     <div class="flex flex-col gap-4" :class="hasAside && 'lg:grid lg:grid-cols-3 lg:items-start'">
     <div class="contents" :class="hasAside && 'lg:col-span-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-4'">
-    <FacebookPreviewCard v-if="isTruyenThong && task.processInstanceId" v-model:variant="taskValues.phuongAnChon"
+    <FacebookPreviewCard v-if="isTruyenThong && task.processInstanceId" v-model:variant="selectedVariant"
       :task-id="task.id" :process-instance-id="task.processInstanceId" :mode="isSupplement ? 'supplement' : 'review'"
-      :busy="busy" :call-api="props.callApi" @compliance="ttCompliance = $event" @loaded="ttData = $event" />
+      :busy="busy" :call-api="props.callApi" @compliance="ttCompliance = $event" @loaded="onTtLoaded" />
     <div v-if="showRawCasePanel" id="case-details" class="flex flex-col gap-4">
       <UiPanel :title="task.name" :description="lienThong ? task.process : `${task.process} · ${t('nguoiGui')}: ${task.initiator}`">
         <div class="flex flex-col gap-4">

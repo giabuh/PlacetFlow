@@ -183,14 +183,19 @@ async function readTaskForm(svc: string, taskId: string): Promise<FormProperty[]
 
 // troLy: { viec, cau } when the assistant prepared this decision; recorded in the black box only, never in the workflow.
 // chamSoc: 'co' | 'khong' follow-up intent for AI customer-channel cases, sealed in kenhKhach (not a BPMN form property).
-async function completeTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy, chamSoc }: { troLy?: TroLyMark; chamSoc?: 'co' | 'khong' } = {}): Promise<void> {
+// phuongAnChon: 'A' | 'B' chosen variant for duyet-truyen-thong, persisted to bai_truyen_thong before complete & sealed in truyenThong (not a BPMN form property).
+async function completeTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy, chamSoc, phuongAnChon }: { troLy?: TroLyMark; chamSoc?: 'co' | 'khong'; phuongAnChon?: 'A' | 'B' } = {}): Promise<void> {
   const props = await readTaskForm(svc, task.id)
   const info = await deviceInfoOf(svc, task.processDefinitionId)
   const passkey = info.passkeySteps.includes(task.taskDefinitionKey)
   if (passkey && troLy) throw new HttpError(403, 'Bước này cần xác nhận bằng passkey, trợ lý không duyệt thay được.')
   const vars = await gw<FlowableVariable[]>(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
   const previous = Object.fromEntries(vars.map((v) => [v.name, v.value]))
-  const draft = validateDraft(props, values, false, { previous })
+  const inputValues = phuongAnChon && props.some((p) => p.id === 'phuongAnChon' && p.writable)
+    && values && typeof values === 'object' && !Array.isArray(values) && !('phuongAnChon' in values)
+    ? { ...(values as Record<string, unknown>), phuongAnChon }
+    : values
+  const draft = validateDraft(props, inputValues, false, { previous })
   checkAttachment(draft.values)
   // A file the request already holds stays attachable (a revision keeps earlier files, legacy ones included).
   await checkDeviceFiles(headFrom(getFile, (res) => ownedBy(res, user.username)), props, draft.values, instanceFiles(info.deviceFields, previous))
@@ -288,7 +293,7 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
         }))
       }
     }
-    const chon = draft.values.phuongAnChon === 'B' ? 'B' : (draft.values.phuongAnChon === 'A' ? 'A' : (bai?.phuong_an_chon === 'B' ? 'B' : 'A'))
+    const chon = phuongAnChon ?? (draft.values.phuongAnChon === 'B' ? 'B' : (draft.values.phuongAnChon === 'A' ? 'A' : (bai?.phuong_an_chon === 'B' ? 'B' : 'A')))
     const noiDungChon = String(chon === 'B' ? bai?.ban_b ?? '' : bai?.ban_a ?? '')
     seal = {
       ...coBan('duyet-truyen-thong'),
@@ -361,6 +366,17 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
     // even across same-user two-tab races or later loop-backs to the same review step.
     variables = [...variables, { name: ATTEMPT_VAR, type: 'string', value: stageId, scope: 'local' }]
   }
+  const chosenVariant = phuongAnChon ?? (draft.values.phuongAnChon === 'B' ? 'B' : (draft.values.phuongAnChon === 'A' ? 'A' : undefined))
+  if (processKey === 'duyet-truyen-thong' && draft.values.decision === 'duyet' && chosenVariant) {
+    const baiId = String(previous.baiId ?? '').trim()
+    const target = baiId
+      ? `/data/bai_truyen_thong?id=eq.${enc(baiId)}`
+      : `/data/bai_truyen_thong?process_instance_id=eq.${enc(task.processInstanceId)}`
+    await gw(svc, target, {
+      method: 'PATCH',
+      body: { phuong_an_chon: chosenVariant, cap_nhat_luc: decidedAt },
+    }).catch((err: unknown) => log.warn({ err, baiId: baiId || task.processInstanceId }, 'failed to persist chosen variant before complete'))
+  }
   await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } }).catch(async (e: unknown) => {
     const detail = String((e as { detail?: unknown } | null)?.detail ?? '')
     const status = upstreamStatusOf(e)
@@ -424,18 +440,11 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
   const quyTrinh = keyOf(task.processDefinitionId)
   if (quyTrinh === 'duyet-truyen-thong') {
     const baiId = String(previous.baiId ?? '').trim()
-    if (baiId) {
-      if (draft.values.decision === 'tu-choi') {
-        await gw(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}`, {
-          method: 'PATCH',
-          body: { trang_thai: 'tu-choi', cap_nhat_luc: decidedAt },
-        }).catch((err: unknown) => log.warn({ err, baiId }, 'failed to mark rejected truyen-thong post'))
-      } else if (draft.values.decision === 'duyet' && (draft.values.phuongAnChon === 'A' || draft.values.phuongAnChon === 'B')) {
-        await gw(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}`, {
-          method: 'PATCH',
-          body: { phuong_an_chon: draft.values.phuongAnChon, cap_nhat_luc: decidedAt },
-        }).catch((err: unknown) => log.warn({ err, baiId }, 'failed to persist chosen variant'))
-      }
+    if (baiId && draft.values.decision === 'tu-choi') {
+      await gw(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}`, {
+        method: 'PATCH',
+        body: { trang_thai: 'tu-choi', cap_nhat_luc: decidedAt },
+      }).catch((err: unknown) => log.warn({ err, baiId }, 'failed to mark rejected truyen-thong post'))
     }
   }
   if (quyTrinh && !isSystemProcess(quyTrinh)) {

@@ -34,9 +34,9 @@ import type {
 } from './types.ts'
 
 export const FORMAT: CanvasFormat = 'placetflow-canvas/1'
-export const KINDS: NodeKind[] = ['start', 'lookup', 'rule', 'branch', 'approval', 'approvalTask', 'staff', 'revise', 'screening', 'issue', 'issueTask', 'write', 'plugin', 'end']
+export const KINDS: NodeKind[] = ['start', 'lookup', 'rule', 'branch', 'approval', 'approvalTask', 'staff', 'revise', 'screening', 'issue', 'issueTask', 'write', 'facebookPublish', 'plugin', 'end']
 export const HUMAN = new Set<string>(['approval', 'approvalTask', 'staff', 'revise'])
-export const AUTOMATIC = new Set<string>(['lookup', 'rule', 'branch', 'screening', 'write', 'plugin'])
+export const AUTOMATIC = new Set<string>(['lookup', 'rule', 'branch', 'screening', 'write', 'facebookPublish', 'plugin'])
 export const ISSUE = new Set<string>(['issue', 'issueTask'])
 export const TIMER_KINDS = new Set<string>(['approval', 'approvalTask', 'staff', 'revise', 'screening'])
 export const DECISION_ORDER: CanvasDecision[] = ['duyet', 'tu-choi', 'bo-sung']
@@ -47,7 +47,7 @@ export const FILE_PART = /^[a-z0-9]+(-[a-z0-9]+)*$/ // max 20 chars, checked by 
 export const LICENCE_ID = /^[A-Za-z0-9.+-]+( (AND|OR|WITH) [A-Za-z0-9.+-]+)*$/
 export const PREFIX: Record<NodeKind | 'edge' | 'note' | 'row', string> = {
   start: 'start', lookup: 'lookup', rule: 'rule', branch: 'gw', approval: 'approval', approvalTask: 'approval', staff: 'staff',
-  revise: 'revise', screening: 'screen', issue: 'issue', issueTask: 'issue', write: 'write', plugin: 'plugin', end: 'end', edge: 'f', note: 'note', row: 'r',
+  revise: 'revise', screening: 'screen', issue: 'issue', issueTask: 'issue', write: 'write', facebookPublish: 'publishFb', plugin: 'plugin', end: 'end', edge: 'f', note: 'note', row: 'r',
 }
 export const NODE_SIZE: CanvasSize = { w: 96, h: 96 }
 

@@ -74,6 +74,8 @@ export function linesOf(node: CanvasNode, graph: CanvasGraph, catalog: CanvasCat
         line(`Khóa: ${col((props as CanvasWriteProps).key.column)} = ${(props as CanvasWriteProps).key.from ? labelOf((props as CanvasWriteProps).key.from) : '…'}`),
         ...(props as CanvasWriteProps).fields.map((f) => line(`${col(f.column)} ← ${f.from ? labelOf(f.from) : `"${f.value ?? ''}"`}`))]
     }
+    case 'facebookPublish':
+      return [line('Đăng bài lên Fanpage')]
     case 'plugin': {
       const m = manifestOf(catalog, node) as CatalogPlugin | null
       if (!m) return [line(`${(props as CanvasPluginProps).plugin}@${(props as CanvasPluginProps).major}`), prompt('Plugin chưa cài hoặc đang tắt')]

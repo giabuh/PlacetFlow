@@ -561,10 +561,13 @@ app.post('/api/tasks/:id/clarification', aiLimit, async (req) => {
 app.post('/api/tasks/:id', async (req): Promise<TaskCompleteResponse> => {
   const troLy = troLyOf(req.body)
   const chamSoc = chamSocOf(req.body)
+  const phuongAnChon = phuongAnChonOf(req.body)
   const svc = await bffToken()
   const task = await allowedTask(svc, req.user, (req.params as { id: string }).id)
   const rawValues = (req.body as { values?: Record<string, unknown> } | null)?.values
-  let submitValues: unknown = rawValues
+  let submitValues: unknown = rawValues && typeof rawValues === 'object' && !Array.isArray(rawValues) && 'phuongAnChon' in rawValues
+    ? Object.fromEntries(Object.entries(rawValues).filter(([k]) => k !== 'phuongAnChon'))
+    : rawValues
   // A confirmation of the knowledge graph is checked against its proposal first (spec 2, C6).
   if (isSystemProcess(task.processDefinitionId)) await lienThong.check(svc, task, rawValues ?? {})
   const procKey = keyOf(task.processDefinitionId)
@@ -577,7 +580,7 @@ app.post('/api/tasks/:id', async (req): Promise<TaskCompleteResponse> => {
     }>>(svc, `/data/bai_truyen_thong?process_instance_id=eq.${enc(task.processInstanceId)}&limit=1`).catch(() => [])
     const bai = rows?.[0]
     if (bai && rawValues.decision === 'duyet') {
-      const chon = rawValues.phuongAnChon === 'B' ? 'B' : (rawValues.phuongAnChon === 'A' ? 'A' : bai.phuong_an_chon)
+      const chon = phuongAnChon ?? bai.phuong_an_chon
       const loiCount = bai.kiem_soat?.[chon]?.loi?.length ?? 0
       if (loiCount > 0) {
         throw new HttpError(
@@ -589,13 +592,13 @@ app.post('/api/tasks/:id', async (req): Promise<TaskCompleteResponse> => {
     if (bai && task.taskDefinitionKey === 'supplement') {
       const chon = bai.phuong_an_chon === 'B' ? 'B' : 'A'
       submitValues = {
-        ...rawValues,
+        ...(submitValues && typeof submitValues === 'object' ? submitValues as Record<string, unknown> : rawValues),
         soLoiQuyChe: bai.kiem_soat?.[chon]?.loi?.length ?? 0,
         coPoster: bai.poster_key ? 'co' : 'khong',
       }
     }
   }
-  await completeTask(svc, req.user, task, submitValues, { troLy, chamSoc })
+  await completeTask(svc, req.user, task, submitValues, { troLy, chamSoc, phuongAnChon })
   if (procKey === 'duyet-truyen-thong' && rawValues?.decision === 'tu-choi') {
     await gw(svc, `/data/bai_truyen_thong?process_instance_id=eq.${enc(task.processInstanceId)}`, {
       method: 'PATCH',
@@ -624,6 +627,15 @@ function chamSocOf(body: unknown): 'co' | 'khong' {
   if (c === undefined || c === null || c === '') return 'khong'
   if (c === 'co' || c === 'khong') return c
   throw new HttpError(400, 'Giá trị chăm sóc không hợp lệ')
+}
+
+// Optional A/B variant choice for duyet-truyen-thong (kept out of BPMN form properties so Canvas stays editable).
+function phuongAnChonOf(body: unknown): 'A' | 'B' | undefined {
+  const b = body as { phuongAnChon?: unknown; values?: Record<string, unknown> } | null
+  const raw = b?.phuongAnChon !== undefined ? b.phuongAnChon : b?.values?.phuongAnChon
+  if (raw === undefined || raw === null || raw === '') return undefined
+  if (raw === 'A' || raw === 'B') return raw
+  throw new HttpError(400, 'Phương án chọn không hợp lệ')
 }
 
 // Approves many screened requests at once. Only 'hop-le' ones are approved; the rest are reported in `skipped`.

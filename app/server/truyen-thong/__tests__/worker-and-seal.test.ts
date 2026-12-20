@@ -85,9 +85,12 @@ test('publishHandler in sandbox mode marks bai da-dang with sbx_post_ id and ret
   assert.equal(patches[0].body.hop_den_seq, 42)
 })
 
-test('completing tpReview on duyet-truyen-thong seals truyenThong metadata into api.hop_den via hopDenOutbox', async (t) => {
+test('completing tpReview on duyet-truyen-thong patches phuong_an_chon BEFORE Flowable complete, strips phuongAnChon from Flowable variables, and seals truyenThong metadata', async (t) => {
   const xml = readFileSync(BPMN_URL, 'utf8')
   const delivered: Array<Record<string, unknown>> = []
+  const callOrder: string[] = []
+  let completeVariables: Array<{ name: string; value: unknown }> = []
+  let patchedVariant: unknown = null
   const fakeOutbox = {
     stage: async () => 'stage-tt-1',
     confirm: async () => {},
@@ -114,10 +117,14 @@ test('completing tpReview on duyet-truyen-thong seals truyenThong metadata into 
     sid: null,
   }
 
-  const fakeGw = (async (_tok: string, path: string, opts?: { method?: string }) => {
+  const fakeGw = (async (_tok: string, path: string, opts?: { method?: string; body?: Record<string, unknown> }) => {
     if (path.startsWith('/data/cau_hinh')) return []
     if (path === '/workflow/runtime/tasks/task-tt-1') {
-      if (opts?.method === 'POST') return null
+      if (opts?.method === 'POST') {
+        callOrder.push('flowable-complete')
+        completeVariables = (opts.body?.variables as Array<{ name: string; value: unknown }>) ?? []
+        return null
+      }
       return {
         id: 'task-tt-1',
         name: 'Trưởng phòng duyệt bài truyền thông',
@@ -140,20 +147,9 @@ test('completing tpReview on duyet-truyen-thong seals truyenThong metadata into 
             writable: true,
             required: true,
             enumValues: [
-              { id: 'duyet', name: 'Duyệt & Đăng' },
+              { id: 'duyet', name: 'Duyệt' },
               { id: 'tu-choi', name: 'Từ chối' },
               { id: 'bo-sung', name: 'Yêu cầu bổ sung' },
-            ],
-          },
-          {
-            id: 'phuongAnChon',
-            name: 'Phương án chọn',
-            type: 'enum',
-            writable: true,
-            required: true,
-            enumValues: [
-              { id: 'A', name: 'Phương án A' },
-              { id: 'B', name: 'Phương án B' },
             ],
           },
           { id: 'comment', name: 'Ý kiến', type: 'string', writable: true, required: false },
@@ -170,12 +166,18 @@ test('completing tpReview on duyet-truyen-thong seals truyenThong metadata into 
     if (path.endsWith('/resourcedata')) {
       return xml
     }
-    if (path.startsWith('/data/bai_truyen_thong?id=eq.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee')) {
+    if (opts?.method === 'PATCH' && path.startsWith('/data/bai_truyen_thong')) {
+      callOrder.push('patch-variant')
+      patchedVariant = opts.body?.phuong_an_chon ?? null
+      return []
+    }
+    if (path.startsWith('/data/bai_truyen_thong?')) {
       return [{
         id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
         phuong_an_chon: 'A',
         ban_a: 'Bản A gốc',
         ban_b: 'Bản B được chọn duyệt',
+        poster_key: 'truyen-thong/p.png',
         poster_sha256: 'b'.repeat(64),
         kiem_soat: { A: { trangThai: 'hop-le', loi: [] }, B: { trangThai: 'hop-le', loi: [] }, soLoiDaChan: 0 },
         che_do: 'sandbox',
@@ -192,7 +194,6 @@ test('completing tpReview on duyet-truyen-thong seals truyenThong metadata into 
         { ref: 'Điều 1', tieu_de: 'Đúng giá EKG', noi_dung: 'Giá đăng tải phải khớp dữ liệu EKG.', bam: 'abc123' },
       ]
     }
-    if (opts?.method === 'PATCH' && path.startsWith('/data/bai_truyen_thong')) return []
     return []
   }) as unknown as typeof import('../../infra/platform.ts').gw
 
@@ -205,13 +206,17 @@ test('completing tpReview on duyet-truyen-thong seals truyenThong metadata into 
   })
   t.after(() => app.close())
 
+  // 1) Top-level phuongAnChon: 'B'
   const res = await app.inject({
     method: 'POST',
     url: '/api/tasks/task-tt-1',
     headers: { authorization: 'Bearer tok-tp' },
-    payload: { values: { decision: 'duyet', phuongAnChon: 'B', comment: 'Nội dung tốt, duyệt đăng!' } },
+    payload: { values: { decision: 'duyet', comment: 'Nội dung tốt, duyệt đăng!' }, phuongAnChon: 'B' },
   })
   assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(callOrder, ['patch-variant', 'flowable-complete'], 'variant must be patched BEFORE Flowable complete')
+  assert.equal(patchedVariant, 'B')
+  assert.equal(completeVariables.some((v) => v.name === 'phuongAnChon'), false, 'phuongAnChon must not be sent as a Flowable form variable')
   assert.equal(delivered.length, 1)
   assert.equal(delivered[0].quy_trinh, 'duyet-truyen-thong')
   const noiDung = delivered[0].noi_dung as {
@@ -224,6 +229,30 @@ test('completing tpReview on duyet-truyen-thong seals truyenThong metadata into 
   assert.equal(noiDung.quyChe?.[0]?.ma, 'quy-che-truyen-thong')
   assert.equal(noiDung.quyChe?.[0]?.ref, 'Điều 1')
   assert.equal(noiDung.quyChe?.[0]?.phienBan, 2)
+
+  // 2) Backwards compatibility: values.phuongAnChon: 'B' still patches BEFORE complete and strips from Flowable variables
+  callOrder.length = 0
+  completeVariables = []
+  patchedVariant = null
+  const legacyRes = await app.inject({
+    method: 'POST',
+    url: '/api/tasks/task-tt-1',
+    headers: { authorization: 'Bearer tok-tp' },
+    payload: { values: { decision: 'duyet', phuongAnChon: 'B', comment: 'Legacy payload' } },
+  })
+  assert.equal(legacyRes.statusCode, 200, legacyRes.body)
+  assert.deepEqual(callOrder, ['patch-variant', 'flowable-complete'])
+  assert.equal(patchedVariant, 'B')
+  assert.equal(completeVariables.some((v) => v.name === 'phuongAnChon'), false)
+
+  // 3) Invalid phuongAnChon returns 400
+  const badVariant = await app.inject({
+    method: 'POST',
+    url: '/api/tasks/task-tt-1',
+    headers: { authorization: 'Bearer tok-tp' },
+    payload: { values: { decision: 'duyet' }, phuongAnChon: 'C' },
+  })
+  assert.equal(badVariant.statusCode, 400)
 })
 
 test('POST /api/tasks/:id blocks approving duyet-truyen-thong when selected variant still has compliance violations', async (t) => {

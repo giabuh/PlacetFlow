@@ -341,6 +341,7 @@ function readFlow(
       else if (topic === 'lookup') add(el, 'lookup', {})
       else if (topic === 'ai-screen') add(el, 'screening', {})
       else if (topic === 'ghi-du-lieu') add(el, 'write', {})
+      else if (topic === 'facebook-publish') add(el, 'facebookPublish', {})
       else if (topic.startsWith('plugin.')) {
         const [to] = out(id)
         const gw = out(id).length === 1 && to.cond === null ? byId.get(to.to) : null

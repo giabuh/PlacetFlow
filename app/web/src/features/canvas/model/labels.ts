@@ -85,6 +85,9 @@ const SYSTEM_WORDS: Record<string, (c: WordsCtx) => string> = {
   screeningContext: () => 'Cấu hình sàng lọc AI: dữ liệu tra cứu kèm theo',
   screeningAttachment: () => 'Cấu hình sàng lọc AI: tệp đính kèm',
   lyDoChuyenCap: () => 'Lý do chuyển cấp',
+  fbPostId: () => 'Mã bài đăng Facebook',
+  fbPermalink: () => 'Liên kết bài đăng Facebook',
+  fbPublished: () => 'Đã đăng lên Facebook',
 }
 
 const KIND_TITLES: Record<string, (c: WordsCtx) => string> = {
@@ -100,6 +103,7 @@ const KIND_TITLES: Record<string, (c: WordsCtx) => string> = {
   issue: (c) => `Cấp ${t(c, 'vanBan')}`,
   issueTask: (c) => `Cấp ${t(c, 'vanBan')} (một cổng)`,
   write: (c) => `Ghi vào dữ liệu ${t(c, 'phongBan')}`,
+  facebookPublish: () => 'Đăng bài Facebook',
   plugin: () => 'Plugin',
   end: () => 'Kết quả',
 }

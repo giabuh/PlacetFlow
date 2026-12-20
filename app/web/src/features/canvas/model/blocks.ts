@@ -53,6 +53,7 @@ export const PALETTE = (w: WordsLike = words, plugins: CatalogPlugin[] = []): Pa
   { group: 'Hệ thống', blocks: [
     { kind: 'screening', title: titleOf('screening', w), desc: `AI đọc ${w.t('hoSo')} theo tiêu chí` },
     { kind: 'issue', title: titleOf('issue', w), desc: `Tạo và ký ${w.t('vanBan')}` },
+    { kind: 'facebookPublish', title: titleOf('facebookPublish', w), desc: 'Đăng bài lên Fanpage' },
   ] },
   ...(plugins.length ? [{ group: 'Plugin', blocks: plugins.map((p): PaletteBlock => ({ kind: 'plugin', plugin: p.id, title: p.title, desc: p.description, tag: `${p.id}@${p.version}` })) }] : []),
   { group: 'Sắp có', disabled: true, blocks: [{ kind: null, title: 'Song song', desc: 'Nhiều nhóm duyệt cùng lúc' }] },
@@ -62,7 +63,7 @@ export const PALETTE = (w: WordsLike = words, plugins: CatalogPlugin[] = []): Pa
 export const END_ITEM: PaletteBlock = { kind: 'end', title: 'Kết quả', get desc() { return `Một kết quả cuối của ${words.t('hoSo')}` } }
 
 export const KIND_ICON: Record<NodeKind, string> = {
-  start: '▶', lookup: '⌕', rule: '≡', branch: '⑂', approval: '✓', approvalTask: '✓', staff: '✎', revise: '↺', screening: '✦', issue: '▣', issueTask: '▣', write: '⇥', plugin: '⧉', end: '■',
+  start: '▶', lookup: '⌕', rule: '≡', branch: '⑂', approval: '✓', approvalTask: '✓', staff: '✎', revise: '↺', screening: '✦', issue: '▣', issueTask: '▣', write: '⇥', facebookPublish: '↗', plugin: '⧉', end: '■',
 }
 
 // Lucide-style icon bodies (24x24 viewBox, stroke-based), one per kind; `approved` and `rejected` are the end marks.
@@ -79,13 +80,14 @@ export const KIND_SVG: Record<string, string> = {
   approved: '<path d="M20 6 9 17l-5-5"/>',
   rejected: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
 }
+KIND_SVG.facebookPublish = '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>'
 KIND_SVG.plugin = '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/>'
 KIND_SVG.approvalTask = KIND_SVG.approval
 KIND_SVG.issueTask = KIND_SVG.issue
 
 // The tint family of a kind's icon tile: data & rules (slate), people (blue), system/AI (violet).
 export const KIND_FAMILY: Record<string, string> = {
-  lookup: 'data', rule: 'data', branch: 'data', approval: 'people', approvalTask: 'people', staff: 'people', revise: 'people', screening: 'system', issue: 'system', issueTask: 'system', plugin: 'system',
+  lookup: 'data', rule: 'data', branch: 'data', approval: 'people', approvalTask: 'people', staff: 'people', revise: 'people', screening: 'system', issue: 'system', issueTask: 'system', facebookPublish: 'system', plugin: 'system',
 }
 
 const FIXED_LABEL: Record<string, string> = {
@@ -114,6 +116,7 @@ const PROPS: Record<string, (table: string) => Record<string, unknown>> = {
   screening: () => ({}),
   issue: () => ({}),
   write: () => ({ view: '', op: 'them', key: { column: '', from: '' }, fields: [] }),
+  facebookPublish: () => ({}),
   plugin: () => ({ plugin: '', major: 1, config: {}, inputs: {} }),
   end: () => ({ outcome: 'approved' }),
 }
