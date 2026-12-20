@@ -84,9 +84,12 @@ test('each pack reads without a problem on a clean install, as the install scree
 
 test('the processes of each pack are valid on a clean deployment and are what their specs build', { skip }, () => {
   for (const p of packs) {
-    const dir = `${p}/processes/`
+    const procDir = new URL(`${p}/processes/`, root)
+    const procFiles = existsSync(procDir) ? readdirSync(procDir).sort() : []
+    const bpmns = procFiles.filter((f) => f.endsWith('.bpmn20.xml'))
     const specs = sourcesOf(p, 'specs')
-    assert.ok(specs.length + sourcesOf(p, 'canvas').length > 0, `${p}: no process`)
+    const canvas = sourcesOf(p, 'canvas')
+    assert.ok(specs.length + canvas.length + bpmns.length > 0, `${p}: no process`)
     for (const f of specs) {
       const spec = normalizeSpec(JSON.parse(text(p, `processes/specs/${f}`))) as ProcessSpec
       assert.deepEqual(validateSpec(spec, { sources: BASE_SOURCES, templates: CLEAN_TEMPLATES }), [], `${p}/${f}`)
@@ -95,6 +98,16 @@ test('the processes of each pack are valid on a clean deployment and are what th
       for (const { name, xml } of files) assert.equal(text(p, `processes/${name}`), xml, `${p}: rebuild ${name}`)
       const pkg = { bpmn: files.find((x) => x.name.endsWith('.bpmn20.xml'))!.xml, dmns: files.filter((x) => x.name.endsWith('.dmn')).map((x) => x.xml) }
       assert.equal(validatePackage(pkg, BASE_SOURCES, CLEAN_TEMPLATES).key, spec.key, `${p}/${f}`)
+    }
+    const generated = new Set([...specs, ...canvas].map((f) => f.replace(/\.json$/, '')))
+    for (const f of bpmns) {
+      const key = f.replace(/\.bpmn20\.xml$/, '')
+      if (generated.has(key)) continue
+      const bpmn = text(p, `processes/${f}`)
+      const dmns = procFiles
+        .filter((n) => n.startsWith(`${key}.`) && n.endsWith('.dmn'))
+        .map((n) => text(p, `processes/${n}`))
+      assert.equal(validatePackage({ bpmn, dmns }, BASE_SOURCES, CLEAN_TEMPLATES).key, key, `${p}/${f}`)
     }
   }
 })

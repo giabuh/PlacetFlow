@@ -1269,8 +1269,27 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
   // --- Lead Funnel, Consultant Distribution, Follow-up & Remarketing Insights ---
   const VALID_STAGES = new Set<GiaiDoanKhach>(['moi-hoi', 'da-bao-gia', 'cho-sdt', 'da-mo-ho-so', 'da-chot', 'ngung'])
 
-  app.get('/api/truyen-thong/khach', async () => {
+  const assertTuVanHoacQuanLy = async (
+    req: FastifyRequest,
+    svc: string,
+    cauHinh: TruyenThongCauHinh,
+    message: string,
+  ): Promise<void> => {
+    if (laQuanLy(req.user.roles)) return
+    const nhomTuVan = await docNhomTuVan(kenhKhachDeps, svc, cauHinh)
+    if (!req.user.roles.some((r) => nhomTuVan.has(r))) {
+      throw new HttpError(403, message)
+    }
+  }
+
+  app.get('/api/truyen-thong/khach', async (req: FastifyRequest) => {
     const svc = await bffToken()
+    const g = gw as unknown as GwFn
+    const cauHinh = await docCauHinh(g, svc, env)
+    if (cauHinh.bat_kenh_khach === false) {
+      throw new HttpError(403, 'Kênh khách hàng AI đang tắt')
+    }
+    await assertTuVanHoacQuanLy(req, svc, cauHinh, 'Bạn không thuộc nhóm tư vấn hoặc quản lý để xem danh sách khách hàng')
     const rows = await gw<KhachTuKenhRow[]>(
       svc,
       '/data/khach_tu_kenh?order=lan_tuong_tac_cuoi.desc,tao_luc.desc&limit=100',
@@ -1394,10 +1413,28 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     const id = assertUuid((req.params as { id?: string }).id)
     const body = (req.body ?? {}) as { noiDungTuyChinh?: unknown }
     const svc = await bffToken()
+    const g = gw as unknown as GwFn
+    const cauHinh = await docCauHinh(g, svc, env)
+    if (cauHinh.bat_kenh_khach === false) {
+      throw new HttpError(403, 'Kênh khách hàng AI đang tắt')
+    }
+    await assertTuVanHoacQuanLy(req, svc, cauHinh, 'Bạn không thuộc nhóm tư vấn hoặc quản lý để gửi tin bám đuôi')
+
     const [khach] = await gw<KhachTuKenhRow[]>(svc, `/data/khach_tu_kenh?id=eq.${enc(id)}&limit=1`)
     if (!khach) throw new HttpError(404, 'Không tìm thấy khách hàng để bám đuôi')
 
-    const cauHinh = await docCauHinh(gw, svc, env)
+    if (khach.sender_id) {
+      const hoSo = await timHoSoMo(g, svc, khach.sender_id)
+      if (hoSo) {
+        if (!(await coQuyenHoSoMo(g, svc, req.user, hoSo))) {
+          throw new HttpError(403, 'Bạn không thuộc nhóm tư vấn của khách này')
+        }
+        if (hoSo.nguoiGiu && hoSo.nguoiGiu !== req.user.username) {
+          throw new HttpError(409, `${hoSo.nguoiGiu} đang tư vấn khách này.`)
+        }
+      }
+    }
+
     const [nguon, quyChe] = await Promise.all([
       docSanPhamTuEkg(gw, svc, cauHinh.nguon_slug),
       docQuyCheTruyenThong(gw, svc, cauHinh.quy_che_ma),
@@ -1545,6 +1582,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     const g = gw as unknown as GwFn
     const cauHinh = await docCauHinh(g, svc, env)
     if (cauHinh.bat_kenh_khach === false) throw new HttpError(403, 'Kênh khách hàng AI đang tắt')
+    await assertTuVanHoacQuanLy(req, svc, cauHinh, 'Bạn không thuộc nhóm tư vấn hoặc quản lý để điều khiển trả lời tự động')
     const hoSo = await timHoSoMo(g, svc, senderId)
     if (hoSo) {
       if (hoSo.nguoiGiu && hoSo.nguoiGiu !== req.user.username && !laQuanLy(req.user.roles)) {
@@ -1583,7 +1621,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         }
       }
     } else {
-      if (hoSo?.taskId && (hoSo.nguoiGiu === req.user.username || canManageConfig(req.user.roles))) {
+      if (hoSo?.taskId && (hoSo.nguoiGiu === req.user.username || laQuanLy(req.user.roles))) {
         await boNhan(g, svc, hoSo.taskId, senderId)
       }
       await capNhatHoiThoai(g, svc, senderId, { nhan_tu_app_fb: false })
@@ -1640,16 +1678,17 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     const commentId = typeof body.commentId === 'string' ? body.commentId.trim() : ''
 
     const svc = await bffToken()
+    const g = gw as unknown as GwFn
     const [cauHinh, [bai]] = await Promise.all([
-      docCauHinh(gw, svc, env),
+      docCauHinh(g, svc, env),
       gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}&limit=1`),
     ])
     if (cauHinh.bat_kenh_khach === false) throw new HttpError(403, 'Kênh khách hàng AI đang tắt')
+    await assertTuVanHoacQuanLy(req, svc, cauHinh, 'Bạn không thuộc nhóm tư vấn hoặc quản lý để phản hồi khách hàng')
     if (!bai) throw new HttpError(404, 'Không tìm thấy bài đăng')
 
     // Messenger replies respect the Flowable single-holder & Spec 4.8 rules so two staff never answer the same customer.
     if (loai === 'messenger' && senderId) {
-      const g = gw as unknown as GwFn
       const hoSo = await timHoSoMo(g, svc, senderId)
       if (hoSo) {
         if (hoSo.nguoiGiu && hoSo.nguoiGiu !== req.user.username) {

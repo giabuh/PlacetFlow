@@ -723,3 +723,115 @@ test('POST /api/tasks/:id skips black-box seal (never writes a false-clean empty
   assert.equal(staged.length, 0, 'Must not stage a false-clean empty black-box seal when tuong_tac_fb fails')
   assert.equal(delivered.length, 0)
 })
+
+test('POST /api/tasks/:id rejects customer-channel review completion with 403 when task is unassigned or held by another consultant', async (t) => {
+  const xml = readFileSync(TEMPLATE_BPMN_URL, 'utf8').replaceAll('{{NHOM}}', 'tu-van-q1')
+  const staged: Array<Record<string, unknown>> = []
+  let completedCalls = 0
+  let taskAssignee: string | null = null
+
+  const fakeOutbox = {
+    stage: async (payload: Record<string, unknown>) => { staged.push(payload); return 'stage-blocked' },
+    confirm: async () => {},
+    discard: async () => {},
+    markReconciling: async () => {},
+    deliverNow: async () => {},
+    start: () => {},
+    stop: () => {},
+  }
+
+  const member: AuthUser = {
+    token: 'tok-tv2',
+    id: 'u-tv2',
+    username: 'nv.khac',
+    name: 'Trần Bình',
+    exp: Math.floor(Date.now() / 1000) + 3600,
+    azp: 'placetflow-web',
+    roles: ['nhan-vien', 'tu-van-q1'],
+    email: 'binh@example.com',
+    firstName: 'Bình',
+    lastName: 'Trần',
+    acr: null,
+    authTime: null,
+    sid: null,
+  }
+
+  const fakeGw = (async (_tok: string, path: string, opts?: { method?: string }) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path === '/workflow/runtime/tasks/task-kh-guard') {
+      if (opts?.method === 'POST') {
+        completedCalls += 1
+        return null
+      }
+      return {
+        id: 'task-kh-guard',
+        name: 'Tư vấn & tiếp nhận khách hàng',
+        taskDefinitionKey: 'tuVan',
+        processInstanceId: 'pi-kh-guard',
+        processDefinitionId: 'ghi-danh-hoc-vien:2:def1',
+        assignee: taskAssignee,
+      }
+    }
+    if (path.endsWith('/identitylinks')) return [{ type: 'candidate', group: 'tu-van-q1' }]
+    if (path.startsWith('/workflow/form/form-data?')) {
+      return {
+        formProperties: [
+          {
+            id: 'decision',
+            name: 'Quyết định',
+            type: 'enum',
+            writable: true,
+            required: true,
+            enumValues: [{ id: 'duyet', name: 'Duyệt' }, { id: 'tu-choi', name: 'Từ chối' }],
+          },
+          { id: 'comment', name: 'Ý kiến', type: 'string', writable: true, required: false },
+        ],
+      }
+    }
+    if (path === '/workflow/runtime/process-instances/pi-kh-guard/variables') {
+      return [
+        { name: 'initiator', value: 'tro-ly-tiep-nhan' },
+        { name: 'title', value: 'Khách cần chốt' },
+        { name: 'senderId', value: 'sbx_guard_1' },
+      ]
+    }
+    if (path.endsWith('/resourcedata')) return xml
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ bat_kenh_khach: true, quy_trinh_khach: 'ghi-danh-hoc-vien' }]
+    }
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => member,
+    hopDenOutbox: fakeOutbox as unknown as AppDeps['hopDenOutbox'],
+  })
+  t.after(() => app.close())
+
+  // 1) Unassigned task -> candidate-group member gets 403 (must claim first)
+  taskAssignee = null
+  const rUnassigned = await app.inject({
+    method: 'POST',
+    url: '/api/tasks/task-kh-guard',
+    headers: { authorization: 'Bearer tok-tv2' },
+    payload: { values: { decision: 'duyet', comment: 'Chốt' } },
+  })
+  assert.equal(rUnassigned.statusCode, 403, rUnassigned.body)
+  assert.match(rUnassigned.body, /Chỉ người đang giữ khách mới chốt được việc tư vấn này/)
+
+  // 2) Held by another consultant -> candidate-group member gets 403
+  taskAssignee = 'nv.tuvan'
+  const rOtherHolder = await app.inject({
+    method: 'POST',
+    url: '/api/tasks/task-kh-guard',
+    headers: { authorization: 'Bearer tok-tv2' },
+    payload: { values: { decision: 'duyet', comment: 'Chốt giúp' } },
+  })
+  assert.equal(rOtherHolder.statusCode, 403, rOtherHolder.body)
+  assert.match(rOtherHolder.body, /Chỉ người đang giữ khách mới chốt được việc tư vấn này/)
+  assert.equal(staged.length, 0)
+  assert.equal(completedCalls, 0)
+})

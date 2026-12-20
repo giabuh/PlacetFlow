@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { parseXml, byTag, NS } from '../workflow/bpmn.ts'
 
 const BIEN_VAO = [

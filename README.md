@@ -49,7 +49,7 @@
   </a>
 </p>
 
-Doanh nghiệp và trung tâm đào tạo khi đưa AI vào bán hàng, chăm sóc khách thường vướng hai rủi ro: AI **bịa giá hoặc vượt thẩm quyền** hứa ưu đãi ngoài quy chế, còn khi cần nhân viên vào xử lý thì hội thoại tách rời khỏi quy trình nội bộ, dễ đụng khách và mất dấu căn cứ. **PlacetFlow** là nền tảng chuyển đổi số vận hành doanh nghiệp lõi nguồn mở (DX-OS Open-Core) hợp nhất vận hành nội bộ với kênh khách hàng AI trên cùng một lõi: mọi câu trả lời và bài viết đều bám Đồ thị tri thức (EKG) và Quy chế; vượt quyền là mở hồ sơ đẩy vào **Việc cần xử lý** theo bảng luật DMN sửa được trên Khung vẽ; khi nhân viên chốt, cả tóm tắt hội thoại lẫn quyết định đều được khóa vào **Hộp đen SHA-256**. Đổi ngành là đổi gói dữ liệu (`app/goi/`), không đổi mã.
+Doanh nghiệp và trung tâm đào tạo khi đưa AI vào bán hàng, chăm sóc khách thường vướng hai rủi ro: AI **bịa giá hoặc vượt thẩm quyền** hứa ưu đãi ngoài quy chế, còn khi cần nhân viên vào xử lý thì hội thoại tách rời khỏi quy trình nội bộ, dễ đụng khách và mất dấu căn cứ. **PlacetFlow** là nền tảng chuyển đổi số vận hành doanh nghiệp lõi nguồn mở (DX-OS Open-Core) hợp nhất vận hành nội bộ với kênh khách hàng AI trên cùng một lõi: mọi câu trả lời và bài viết đều bám Đồ thị tri thức (EKG) và Quy chế; vượt quyền là mở hồ sơ đẩy vào **Việc cần xử lý** theo bảng luật DMN sửa được trên Khung vẽ; khi nhân viên chốt, cả bằng chứng trả lời tự động bám EKG, tin bị Quy chế chặn lẫn quyết định đều được khóa vào **Hộp đen SHA-256**. Đổi ngành là đổi gói dữ liệu (`app/goi/`), không đổi mã.
 
 <table>
   <tr>
@@ -69,13 +69,13 @@ AI chỉ làm trong phạm vi dữ liệu EKG và Quy chế được duyệt; co
 **Kênh khách hàng AI** (`#/truyen-thong`) kết nối trực tiếp vào 4 trụ lõi của PlacetFlow (**EKG · Quy chế · Quy trình Flowable/DMN · Hộp đen SHA-256**), bật/tắt bằng một công tắc trong **Cài đặt**:
 
 1. **Soạn bài 3 bước &amp; Phê duyệt trên quy trình lõi:** Chọn một hoặc nhiều khóa học/sản phẩm từ Đồ thị EKG (có tùy chọn **Gộp 1 bài** hoặc **Tách riêng** thành từng bản thảo độc lập) → AI viết 2 phương án A/B + dựng poster ảnh thật đối chiếu chặt với EKG và Quy chế (tự chặn sai giá, sai %, SĐT lạ, liên kết lạ, từ cấm) → Trưởng phòng duyệt bài trên khung xem trước Facebook → niêm phong SHA-256 → đăng qua **Facebook Graph API v21.0** (hoặc chế độ **Sandbox** khi diễn tập).
-2. **Trả lời tự động có kiểm soát &amp; Chia khách bằng bảng luật DMN:** Khách bình luận hỏi giá được trả lời công khai (ẩn giá) và nhắn riêng Messenger đúng giá EKG. Ngay khi khách yêu cầu vượt quy chế (xin giảm giá quá mức, hỏi ngoài dữ liệu EKG), để lại SĐT, muốn gặp người hoặc đến lịch gọi chăm sóc, hệ thống mở **một hồ sơ duy nhất** dưới tài khoản hệ thống `tro-ly-tiep-nhan`; bảng luật DMN (`chia-khach.dmn`) tự định tuyến tới đúng nhóm tư vấn theo chi nhánh/kênh — quản trị chỉnh luật trực tiếp trên **Khung vẽ** mà không sửa mã.
-3. **Màn việc tư vấn 3 cột ngay trong Việc cần xử lý:** Khi mở hồ sơ khách trong **Việc cần xử lý**, nhân viên thấy danh sách việc đang giữ/chờ nhận bên trái, khung hội thoại Messenger ở giữa và bảng **Trợ lý hỗ trợ** bên phải (nêu rõ vì sao cần người, tóm tắt hội thoại, bước xử lý trích từ Quy chế và câu trả lời gợi ý đã đối chiếu EKG). Bấm **Nhận khách** (chặn đụng giữa 2 nhân viên) thì **Trả lời tự động** lập tức tạm dừng — kể cả khi nhân viên trả lời từ ứng dụng Facebook. Chốt **Chốt / Hẹn lại / Không tiếp tục** sẽ đóng việc và niêm phong khối `kenhKhach` (tóm tắt hội thoại, tin bị chặn, nhân viên xử lý, lựa chọn chăm sóc) vào **Hộp đen SHA-256**.
+2. **Trả lời tự động có kiểm soát &amp; Chia khách bằng bảng luật DMN:** Khách bình luận hỏi giá được trả lời công khai (ẩn giá) và nhắn riêng Messenger đúng giá EKG. Ngay khi khách yêu cầu vượt quy chế (xin giảm giá quá mức, hỏi ngoài dữ liệu EKG), để lại SĐT, muốn gặp người hoặc đến lịch gọi chăm sóc, hệ thống mở **một hồ sơ duy nhất** dưới tài khoản hệ thống `tro-ly-tiep-nhan`; bảng luật DMN (`chia-khach.dmn`) tự định tuyến tới đúng nhóm tư vấn theo chi nhánh/sản phẩm — quản trị chỉnh luật trực tiếp trên **Khung vẽ** mà không sửa mã.
+3. **Màn việc tư vấn 3 cột ngay trong Việc cần xử lý:** Khi mở hồ sơ khách trong **Việc cần xử lý**, nhân viên thấy danh sách việc đang giữ/chờ nhận bên trái, khung hội thoại Messenger ở giữa và bảng **Trợ lý hỗ trợ** bên phải (nêu rõ vì sao cần người, tóm tắt hội thoại, bước xử lý trích từ Quy chế và câu trả lời gợi ý đã đối chiếu EKG). Bấm **Nhận khách** (chặn đụng giữa 2 nhân viên) thì **Trả lời tự động** lập tức tạm dừng — kể cả khi nhân viên trả lời từ ứng dụng Facebook. Chốt **Chốt / Hẹn lại / Không tiếp tục** sẽ đóng việc và niêm phong khối `kenhKhach` (`traLoiTuDong` kèm căn cứ EKG, `biChan`, `baiId`, `chamSoc`) vào **Hộp đen SHA-256**.
 4. **Giám sát kênh &amp; Chăm sóc tự động:** Trang **Kênh khách hàng AI** gọn thành 2 bảng (**Hội thoại** và **Bài đăng**) kèm khung xem nhanh bên phải để quản lý giao việc lại hoặc theo dõi tương tác/công tắc trả lời tự động từng bài. Sau khi tư vấn, hệ thống tự chạy lịch chăm sóc (nhắc lại trong 24 giờ hoặc lịch theo dõi có mở việc gọi lại khi cần; tự dừng nếu khách từ chối hoặc đã chốt). Mọi mô-đun lõi (Tổng quan với 3 chỉ số kênh mới, Việc cần xử lý, Quy trình, Đồ thị EKG, Quy chế, Hộp đen) luôn hiện đầy đủ và liền mạch.
 
 ## Dành cho giám khảo
 
-1. **Đi một vòng 5 phút (Luồng Kênh khách hàng AI cắm lõi):** Mở **Kênh khách hàng AI** → bấm **Thử chat** hỏi giá (AI trả đúng giá EKG), sau đó nhắn *"giảm cho em 30% nhé"* (Quy chế chặn, tự mở hồ sơ và hiện ở nhóm *Chờ nhận*) → chuyển sang **Việc cần xử lý** mở đúng hồ sơ đó trên màn tư vấn 3 cột, bấm **Nhận khách** (Trả lời tự động tạm dừng), dùng câu gợi ý từ **Trợ lý hỗ trợ** trả lời và bấm **Chốt** → mở **Hộp đen quyết định** xem khối bằng chứng hội thoại + kiểm chuỗi SHA-256 (`verify_ledger = ok`).
+1. **Đi một vòng 5 phút (Luồng Kênh khách hàng AI cắm lõi):** Mở **Kênh khách hàng AI** → bấm **Thử chat** hỏi giá (AI trả đúng giá EKG), sau đó nhắn *"giảm cho em 30% nhé"* (vượt bảng giá chuẩn nên tự mở hồ sơ và hiện ở nhóm **Chờ người** / **Việc cần xử lý**) → chuyển sang **Việc cần xử lý** mở đúng hồ sơ đó trên màn tư vấn 3 cột, bấm **Nhận khách** (Trả lời tự động tạm dừng), đối chiếu điều khoản giảm giá từ Quy chế và dùng câu gợi ý từ **Trợ lý hỗ trợ** trả lời rồi bấm **Chốt** → mở **Hộp đen quyết định** xem khối bằng chứng `kenhKhach` (`traLoiTuDong` kèm căn cứ EKG, `biChan`, `baiId`, `chamSoc`) + kiểm chuỗi SHA-256 (`verify_ledger = ok`).
 2. **Sửa luật chia khách không cần sửa mã:** Mở **Khung vẽ quy trình** chọn quy trình tiếp nhận khách → đổi nhóm nhận theo chi nhánh trong bảng DMN → khách mới của chi nhánh đó tự đổ về đúng nhóm mới.
 3. **Soạn bài &amp; duyệt đăng có đối chiếu EKG:** Trong **Kênh khách hàng AI**, bấm **Soạn bài mới** → chọn 2 khóa học với chế độ **Gộp 1 bài** hoặc **Tách riêng** → AI sinh bản thảo + poster ảnh thật và soi Quy chế → gửi duyệt sang **Việc cần xử lý**.
 4. **Đi vòng vận hành mua sắm (Vision AI + VietQR):** Gửi **Đề nghị mua sắm** (đọc ảnh/PDF báo giá bằng Vision AI) → trưởng phòng xem *Tác động nếu duyệt* và duyệt → xem mã **VietQR** thanh toán và quét mã QR trên văn bản đã cấp. Từng bước ở [Lộ trình trải nghiệm nhanh](docs/DEMO_SCRIPT.md).
@@ -126,7 +126,7 @@ AI chỉ làm trong phạm vi dữ liệu EKG và Quy chế được duyệt; co
 
 </details>
 
-## Bản đồ DX-OS &amp; Plugin cắm/rút
+## Bản đồ DX-OS & Plugin cắm/rút
 
 PlacetFlow tách **Tầng 1** (dịch vụ lõi không giao diện) khỏi **Tầng 2** (4 không gian **H–P–D–I**) và mở rộng nghiệp vụ ở **Tầng 3** bằng gói ngành (`app/goi/`) cùng plugin ngoài lõi (`plugins/`).
 
@@ -177,7 +177,7 @@ Mở **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài kho�
 
 </details>
 
-## Kiến trúc &amp; Công nghệ
+## Kiến trúc & Công nghệ
 
 ![Sơ đồ kiến trúc PlacetFlow](docs/design/so-do-kien-truc.svg)
 
@@ -191,7 +191,7 @@ Mở **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài kho�
 | **Tầng 2 — Add-on tùy chọn** (`app/compose.yml`, mỗi cái một profile) | Mattermost 12.0.2 (`chat`), Node-RED 4.1 (`noi`), ClamAV 1.4 (`scan`), DuckDB 2.0.1 (`lake`), plugin ngoài lõi (`plugin-mst`) | Chat nhắc việc, nguồn cảm biến mô phỏng, quét mã độc tệp tải lên, kho Parquet cho lịch sử; mặc định không chạy cái nào |
 | **Tầng 2 — Ứng dụng &amp; AI** | TypeScript (`strict`), Vue 3 (`<script setup lang="ts">`), Tailwind CSS 4, Node.js 22.18+, Fastify 5, Gemini AI &amp; Ollama `qwen3:4b-instruct` | Web, Studio Truyền thông AI, Facebook Graph API v21.0 &amp; Bot Messenger, Phễu khách, Khung vẽ, Hộp đen, EKG, PDF/QR &amp; VietQR ([0006](docs/adr/0006-ollama-qwen3.md), [0009](docs/adr/0009-hop-den-quyet-dinh.md), [0010](docs/adr/0010-ban-sao-so.md)) |
 
-## Cấu trúc thư mục &amp; Lệnh thường dùng
+## Cấu trúc thư mục & Lệnh thường dùng
 
 ```text
 PlacetFlow/

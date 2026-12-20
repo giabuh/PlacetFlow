@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -82,6 +83,12 @@ test('canGapNguoi, laTuChoiChamSoc, laDongYUuDai, laQuanLy', () => {
   assert.equal(canGapNguoi('Mình chuyển khoản rồi mà chưa thấy xác nhận'), 'Khách hỏi xác nhận chuyển khoản')
   assert.match(String(canGapNguoi('Tôi muốn khiếu nại')), /phàn nàn/)
   assert.equal(canGapNguoi('Khóa IELTS học phí bao nhiêu vậy?'), null)
+  assert.equal(canGapNguoi('giảm cho em 30% nhé'), 'Khách đề nghị giảm giá ngoài bảng giá chuẩn')
+  assert.equal(canGapNguoi('xin giảm thêm 20%'), 'Khách đề nghị giảm giá ngoài bảng giá chuẩn')
+  assert.equal(canGapNguoi('bớt giá cho mình đi'), 'Khách đề nghị giảm giá ngoài bảng giá chuẩn')
+  assert.equal(canGapNguoi('giảm 30% được không'), 'Khách đề nghị giảm giá ngoài bảng giá chuẩn')
+  assert.equal(canGapNguoi('có giảm giá không'), null)
+  assert.equal(canGapNguoi('nhóm 2 người giảm 15% áp dụng thế nào'), null)
   assert.equal(laTuChoiChamSoc('Dừng'), true)
   assert.equal(laTuChoiChamSoc('Không nhận nữa'), true)
   assert.equal(laTuChoiChamSoc('Dừng lại cho mình hỏi giá'), true)

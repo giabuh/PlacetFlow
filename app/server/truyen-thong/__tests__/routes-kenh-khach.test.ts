@@ -2598,3 +2598,164 @@ test('Task 10 fix: PATCH /api/truyen-thong/khach/:id enforces bat_kenh_khach, gr
   assert.equal(resMgr.statusCode, 200, resMgr.body)
   assert.equal(patchedPayloads.at(-1)?.sdt, '0912 345 678')
 })
+
+test('Final review guards: /khach, /bam-duoi, /theo-sender/:sid/bot (hoSo=null), /phan-hoi-thu-cong (hoSo=null), and missing procKey fail closed', async (t) => {
+  xoaToanBoCacheGiu()
+  xoaCacheNhomTuVan()
+
+  const LEAD_ID = '44444444-5555-6666-7777-888888888888'
+  const BAI_ID = '55555555-6666-7777-8888-999999999999'
+  let batKenh = false
+  let activeUser = user('nv.kho', ['nhan-vien'])
+  let openCaseMode: 'none' | 'held-other' | 'held-self' | 'other-group' | 'error' = 'none'
+  let sentFollowUps = 0
+  let unclaimedTask = false
+
+  const fakeGw = (async (_tok: string, path: string, opts?: GwOptions) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{
+        ...DEFAULT_CAU_HINH,
+        bat_kenh_khach: batKenh,
+        quy_trinh_khach: 'ghi-danh-hoc-vien',
+        nhom_tiep_khach: 'tu-van-quan-1',
+      }]
+    }
+    if (path.startsWith(`/data/bai_truyen_thong?id=eq.${BAI_ID}`)) {
+      return [{ id: BAI_ID, che_do: 'sandbox', san_pham_snapshot: [] }]
+    }
+    if (path.startsWith(`/data/khach_tu_kenh?id=eq.${LEAD_ID}`)) {
+      if (opts?.method === 'PATCH') {
+        sentFollowUps += 1
+        return [{ id: LEAD_ID, sender_id: 's-lead-1', ho_ten: 'Khách A', san_pham: 'IELTS' }]
+      }
+      return [{ id: LEAD_ID, sender_id: 's-lead-1', ho_ten: 'Khách A', san_pham: 'IELTS', so_lan_bam_duoi: 0 }]
+    }
+    if (path.startsWith('/data/khach_tu_kenh?order=')) {
+      return [{ id: LEAD_ID, sender_id: 's-lead-1', ho_ten: 'Khách A', san_pham: 'IELTS', giai_doan: 'da-bao-gia' }]
+    }
+    if (path.startsWith('/data/khach_tu_kenh?sender_id=eq.s-lead-1&process_instance_id=not.is.null')) {
+      if (openCaseMode === 'error') throw new HttpError(503, 'PostgREST unavailable')
+      if (openCaseMode === 'none') return []
+      return [{ id: LEAD_ID, sender_id: 's-lead-1', process_instance_id: 'pi-lead-1' }]
+    }
+    if (path === '/workflow/runtime/process-instances/pi-lead-1') return { id: 'pi-lead-1' }
+    if (path === '/workflow/query/tasks') {
+      const assignee = openCaseMode === 'held-other' ? 'nv.linh' : (openCaseMode === 'held-self' ? activeUser.username : null)
+      return { data: [{ id: 'task-lead-1', assignee }] }
+    }
+    if (path === '/workflow/runtime/tasks/task-lead-1/identitylinks') {
+      return [{ type: 'candidate', group: openCaseMode === 'other-group' ? 'tu-van-ha-noi' : 'tu-van-quan-1' }]
+    }
+    if (path === '/workflow/runtime/tasks/task-lead-1' && opts?.method === 'POST') {
+      if ((opts.body as { assignee?: unknown })?.assignee === null) unclaimedTask = true
+      return null
+    }
+    // Missing processDefinitionId -> keyOf() returns null -> must fail closed with 400
+    if (path === '/workflow/runtime/tasks/task-no-def') {
+      return { id: 'task-no-def', processInstanceId: 'pi-no-def', processDefinitionId: 'bare-uuid-without-colon', assignee: activeUser.username }
+    }
+    if (path === '/workflow/history/historic-task-instances/task-hist-no-def') {
+      return { id: 'task-hist-no-def', processInstanceId: 'pi-no-def', assignee: activeUser.username, endTime: '2026-12-20T00:00:00Z' }
+    }
+    if (path.startsWith('/data/tuong_tac_fb') && opts?.method === 'POST') return []
+    if (path.startsWith('/data/khach_tu_kenh') && (opts?.method === 'POST' || opts?.method === 'PATCH')) return []
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    env: { ...process.env, TRUYEN_THONG_WORKER: 'off', GEMINI_API_KEY: '' },
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => activeUser,
+  })
+  t.after(() => app.close())
+
+  // 1) Module OFF -> GET /khach and POST /khach/:id/bam-duoi rejected with 403
+  activeUser = user('gd', ['ban-giam-doc'])
+  assert.equal((await app.inject({ method: 'GET', url: '/api/truyen-thong/khach', headers: { authorization: 'Bearer x' } })).statusCode, 403)
+  assert.equal((await app.inject({
+    method: 'POST', url: `/api/truyen-thong/khach/${LEAD_ID}/bam-duoi`, headers: { authorization: 'Bearer x' }, payload: { noiDungTuyChinh: 'Xin chào' },
+  })).statusCode, 403)
+
+  // 2) Module ON: non-consultant outsider -> 403 on GET /khach, POST /bam-duoi, PATCH /theo-sender/:sid/bot (hoSo=null), POST /phan-hoi-thu-cong (hoSo=null)
+  batKenh = true
+  openCaseMode = 'none'
+  activeUser = user('nv.kho', ['nhan-vien'])
+  assert.equal((await app.inject({ method: 'GET', url: '/api/truyen-thong/khach', headers: { authorization: 'Bearer x' } })).statusCode, 403)
+  assert.equal((await app.inject({
+    method: 'POST', url: `/api/truyen-thong/khach/${LEAD_ID}/bam-duoi`, headers: { authorization: 'Bearer x' }, payload: { noiDungTuyChinh: 'Xin chào' },
+  })).statusCode, 403)
+  assert.equal((await app.inject({
+    method: 'PATCH', url: '/api/truyen-thong/khach/theo-sender/s-no-case/bot', headers: { authorization: 'Bearer x' }, payload: { botTamDung: true },
+  })).statusCode, 403)
+  assert.equal((await app.inject({
+    method: 'POST', url: `/api/truyen-thong/bai/${BAI_ID}/phan-hoi-thu-cong`,
+    headers: { authorization: 'Bearer x' }, payload: { loai: 'messenger', senderId: 's-no-case', noiDung: 'Chào', tamDungBot: true },
+  })).statusCode, 403)
+  assert.equal((await app.inject({
+    method: 'POST', url: `/api/truyen-thong/bai/${BAI_ID}/phan-hoi-thu-cong`,
+    headers: { authorization: 'Bearer x' }, payload: { loai: 'binh-luan', commentId: 'sbx_c1', noiDung: 'Chào' },
+  })).statusCode, 403)
+
+  // 3) Consultant can read GET /khach; POST /bam-duoi enforces open-case group, active holder (409), and fail-closed on timHoSoMo error
+  activeUser = user('nv.q1', ['nhan-vien', 'tu-van-quan-1'])
+  assert.equal((await app.inject({ method: 'GET', url: '/api/truyen-thong/khach', headers: { authorization: 'Bearer x' } })).statusCode, 200)
+
+  openCaseMode = 'other-group'
+  assert.equal((await app.inject({
+    method: 'POST', url: `/api/truyen-thong/khach/${LEAD_ID}/bam-duoi`, headers: { authorization: 'Bearer x' }, payload: { noiDungTuyChinh: 'Chào bạn' },
+  })).statusCode, 403)
+
+  openCaseMode = 'held-other'
+  assert.equal((await app.inject({
+    method: 'POST', url: `/api/truyen-thong/khach/${LEAD_ID}/bam-duoi`, headers: { authorization: 'Bearer x' }, payload: { noiDungTuyChinh: 'Chào bạn' },
+  })).statusCode, 409)
+
+  // Even manager gets 409 on /bam-duoi when another consultant actively holds the case
+  activeUser = user('gd', ['ban-giam-doc'])
+  assert.equal((await app.inject({
+    method: 'POST', url: `/api/truyen-thong/khach/${LEAD_ID}/bam-duoi`, headers: { authorization: 'Bearer x' }, payload: { noiDungTuyChinh: 'Chào bạn' },
+  })).statusCode, 409)
+
+  // timHoSoMo error fails closed (503) without sending follow-up
+  openCaseMode = 'error'
+  activeUser = user('nv.q1', ['nhan-vien', 'tu-van-quan-1'])
+  const errRes = await app.inject({
+    method: 'POST', url: `/api/truyen-thong/khach/${LEAD_ID}/bam-duoi`, headers: { authorization: 'Bearer x' }, payload: { noiDungTuyChinh: 'Chào bạn' },
+  })
+  assert.equal(errRes.statusCode, 503)
+  assert.equal(sentFollowUps, 0)
+
+  // Active holder succeeds on /bam-duoi -> 200
+  openCaseMode = 'held-self'
+  const okFollow = await app.inject({
+    method: 'POST', url: `/api/truyen-thong/khach/${LEAD_ID}/bam-duoi`, headers: { authorization: 'Bearer x' }, payload: { noiDungTuyChinh: 'Chào bạn ạ' },
+  })
+  assert.equal(okFollow.statusCode, 200, okFollow.body)
+  assert.equal(sentFollowUps, 1)
+
+  // Manager can unclaim via PATCH /theo-sender/:sid/bot with botTamDung=false (laQuanLy)
+  openCaseMode = 'held-other'
+  activeUser = user('gd', ['ban-giam-doc'])
+  const unclaimRes = await app.inject({
+    method: 'PATCH', url: '/api/truyen-thong/khach/theo-sender/s-lead-1/bot', headers: { authorization: 'Bearer x' }, payload: { botTamDung: false },
+  })
+  assert.equal(unclaimRes.statusCode, 200, unclaimRes.body)
+  assert.equal(unclaimedTask, true)
+
+  // 4) routes-kenh-khach: missing/unparseable procKey fails closed with 400 on readIntakeTask and /da-quyet
+  activeUser = user('nv.q1', ['nhan-vien', 'tu-van-quan-1'])
+  const noDefGui = await app.inject({
+    method: 'POST', url: '/api/truyen-thong/viec/task-no-def/gui',
+    headers: { authorization: 'Bearer x' }, payload: { noiDung: 'Xin chào' },
+  })
+  assert.equal(noDefGui.statusCode, 400, noDefGui.body)
+
+  const noDefDaQuyet = await app.inject({
+    method: 'POST', url: '/api/truyen-thong/viec/task-hist-no-def/da-quyet',
+    headers: { authorization: 'Bearer x' }, payload: { chamSoc: 'khong' },
+  })
+  assert.equal(noDefDaQuyet.statusCode, 400, noDefDaQuyet.body)
+})

@@ -482,8 +482,12 @@ export async function sauBot(
     biChan: x.biChan,
     lyDoChan: x.lyDoChan,
   })
+  const trimmedChan = x.biChan ? x.lyDoChan.trim() : ''
   const lyDo = lyDoBase && lyDoBase.lyDo === 'can-nguoi' && canNguoiLyDo
-    ? { lyDo: 'can-nguoi' as const, moTa: canNguoiLyDo }
+    ? {
+        lyDo: 'can-nguoi' as const,
+        moTa: trimmedChan ? `${canNguoiLyDo} (${trimmedChan})` : canNguoiLyDo,
+      }
     : (lyDoBase ?? (x.tuLichDayDu
         ? { lyDo: 'cham-soc' as const, moTa: 'Khách đang chăm sóc nhắn lại' }
         : null))
@@ -990,7 +994,7 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
     }) as FlowableTaskBrief | null
     if (!task?.id) throw new HttpError(404, 'Việc này đã được xử lý hoặc không còn chờ tư vấn')
     const procKey = keyOf(task.processDefinitionId)
-    if (procKey && cauHinh.quy_trinh_khach && procKey !== cauHinh.quy_trinh_khach) {
+    if (!cauHinh.quy_trinh_khach || !procKey || procKey !== cauHinh.quy_trinh_khach) {
       throw new HttpError(400, 'Việc này không thuộc quy trình tiếp nhận khách hàng')
     }
     return task
@@ -1527,11 +1531,9 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
     if (!histTask?.id) {
       throw new HttpError(404, 'Không tìm thấy việc đã hoàn thành này')
     }
-    if (histTask.processDefinitionId) {
-      const procKey = keyOf(histTask.processDefinitionId)
-      if (procKey && cauHinh.quy_trinh_khach && procKey !== cauHinh.quy_trinh_khach) {
-        throw new HttpError(400, 'Việc này không thuộc quy trình tiếp nhận khách hàng')
-      }
+    const procKey = keyOf(histTask.processDefinitionId)
+    if (!cauHinh.quy_trinh_khach || !procKey || procKey !== cauHinh.quy_trinh_khach) {
+      throw new HttpError(400, 'Việc này không thuộc quy trình tiếp nhận khách hàng')
     }
     if (!isManager && histTask.assignee !== me) {
       throw new HttpError(403, 'Chỉ người đã xử lý việc này hoặc quản lý mới cập nhật được trạng thái khách')

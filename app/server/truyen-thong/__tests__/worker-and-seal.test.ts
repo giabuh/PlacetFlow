@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { validatePackage } from '../../workflow/validate.ts'
 import { BASE_SOURCES } from '../../../test/support/test-sources.ts'
 import { publishHandler } from '../worker.ts'
+import { xoaCacheNhomTuVan } from '../routes-kenh-khach.ts'
 import { buildApp } from '../../index.ts'
 import type { AppDeps } from '../../index.ts'
 import type { AuthUser } from '../../infra/platform.ts'
@@ -491,6 +492,7 @@ test('POST /api/truyen-thong/bai/:id/sua-ai supports 1-click poster-only, captio
 })
 
 test('PATCH /api/truyen-thong/bai/:id/bot and POST /api/truyen-thong/bai/:id/phan-hoi-thu-cong control per-post bot and human takeover', async (t) => {
+  xoaCacheNhomTuVan()
   const staff: AuthUser = {
     id: 'u-staff',
     token: 'tok-staff',
@@ -498,7 +500,7 @@ test('PATCH /api/truyen-thong/bai/:id/bot and POST /api/truyen-thong/bai/:id/pha
     name: 'Nhân viên Marketing',
     exp: Math.floor(Date.now() / 1000) + 3600,
     azp: 'placetflow-web',
-    roles: ['nhan-vien'],
+    roles: ['nhan-vien', 'tu-van-tuyen-sinh'],
     email: 'nv@example.com',
     firstName: 'An',
     lastName: 'Nguyễn',
@@ -513,7 +515,9 @@ test('PATCH /api/truyen-thong/bai/:id/bot and POST /api/truyen-thong/bai/:id/pha
 
   const fakeGw = (async (_tok: string, path: string, opts?: { method?: string; body?: Record<string, unknown> }) => {
     if (path.startsWith('/data/cau_hinh')) return []
-    if (path.startsWith('/data/truyen_thong_cau_hinh')) return [{ che_do: 'sandbox', page_id: '', page_name: 'EduFlow' }]
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ che_do: 'sandbox', page_id: '', page_name: 'EduFlow', bat_kenh_khach: true, nhom_tiep_khach: 'tu-van-tuyen-sinh' }]
+    }
     if (path.startsWith('/data/bai_truyen_thong?id=eq.22222222-3333-4444-5555-666666666666')) {
       if (opts?.method === 'PATCH') {
         botActive = Boolean(opts.body?.bot_hoat_dong)

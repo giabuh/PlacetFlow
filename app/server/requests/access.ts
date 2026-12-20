@@ -196,6 +196,9 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
   await checkDeviceFiles(headFrom(getFile, (res) => ownedBy(res, user.username)), props, draft.values, instanceFiles(info.deviceFields, previous))
   let variables: FlowableTaskVariable[] = toVariables(props, draft.values, { previous })
   const decidedAt = hopDenOutbox?.nowIso ? hopDenOutbox.nowIso() : new Date().toISOString()
+  const processKey = keyOf(task.processDefinitionId)
+  const senderId = String(previous.senderId ?? '').trim()
+  let kenhKhachCauHinh: TruyenThongCauHinh | null = null
   if (!isReview(props)) {
     // A called-in-line step has no sender (a public case has no initiator): allowedTask already limited it to the person who called it.
     if (task.category !== HANG_CHO && task.assignee) {
@@ -210,6 +213,13 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
   } else {
     // Every decision path (task, batch, assistant) ends here: nobody decides on a case they sent. The task stays for the rest of the group.
     if (previous.initiator === user.username) throw new HttpError(403, `Bạn là ${await w('nguoiGui')} ${await w('hoSo')} này nên không tự duyệt được; người khác trong nhóm sẽ duyệt`)
+    // Customer-channel intake review tasks enforce single-holder custody: only the active assignee may close the case.
+    if (processKey && senderId) {
+      kenhKhachCauHinh = await docCauHinhCached(svc)
+      if (laQuyTrinhKenhKhach(processKey, kenhKhachCauHinh) && task.assignee !== user.username) {
+        throw new HttpError(403, 'Chỉ người đang giữ khách mới chốt được việc tư vấn này')
+      }
+    }
     if (draft.values.decision === 'bo-sung') {
       if (!(draft.values.comment as string | undefined)?.trim()) throw new HttpError(400, `Hãy nêu rõ thông tin ${await w('nguoiGui')} cần bổ sung`)
       if (parseRevisions(previous.revisionHistory, await words()).length >= 50) throw new HttpError(409, `${await W('hoSo')} đã bổ sung 50 lần; hãy liên hệ ${await w('donVi')} xử lý`)
@@ -238,7 +248,6 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
   const release = passkey ? checkStepUp(user) : null
   // The impact as the reviewer saw it, read before the decision syncs into the graph.
   const xacThuc = passkey ? { xacThuc: { acr: user.acr, authTime: user.authTime, sid: user.sid } } : {}
-  const processKey = keyOf(task.processDefinitionId)
   const coBan = (key: string | null | undefined, fallbackTitle: unknown = '') => ({
     v: 1 as const,
     request: { pid: task.processInstanceId, key, title: previous.title ?? fallbackTitle },
@@ -295,9 +304,8 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
       ...xacThuc,
     }
   }
-  const senderId = String(previous.senderId ?? '').trim()
   if (!seal && isReview(props) && processKey && senderId) {
-    const cauHinh = await docCauHinhCached(svc)
+    const cauHinh = kenhKhachCauHinh ?? await docCauHinhCached(svc)
     if (laQuyTrinhKenhKhach(processKey, cauHinh)) {
       const baiId = String(previous.baiId ?? '').trim() || null
       const effectiveChamSoc: 'co' | 'khong' = chamSoc === 'co' || chamSoc === 'khong'
