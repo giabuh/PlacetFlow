@@ -7,10 +7,10 @@
   🇻🇳 <b>Tiếng Việt</b> · 🇬🇧 <a href="./README_EN.md">English</a>
 </p>
 
-<p align="center"><b>Nền tảng chuyển đổi số lõi nguồn mở — quản lý AI như một nhân viên có căn cứ và kiểm soát.</b></p>
+<p align="center"><b>Nền tảng chuyển đổi số vận hành doanh nghiệp lõi nguồn mở — hợp nhất quy trình nội bộ &amp; kênh khách hàng AI có kiểm chứng.</b></p>
 
 <p align="center">
-  PlacetFlow – Nền tảng chuyển đổi số lõi nguồn mở, cho phép tổ chức kiến tạo và số hóa quy trình theo đặc thù nghiệp vụ với dữ liệu liên thông trên đồ thị tri thức doanh nghiệp (EKG), Quy chế nối luật và Hộp đen SHA-256. Phân hệ <b>Kênh khách hàng AI</b> (Facebook / Messenger) cắm thẳng vào lõi quy trình: AI làm gì cũng có căn cứ EKG, qua kiểm soát Quy chế, vượt thẩm quyền tự chuyển về <b>Việc cần xử lý</b> cho đúng người theo bảng luật DMN, và niêm phong bằng chứng hội thoại cùng quyết định chốt vào sổ cái SHA-256.
+  PlacetFlow – Nền tảng chuyển đổi số lõi nguồn mở, cho phép tổ chức kiến tạo và số hóa quy trình theo đặc thù nghiệp vụ với dữ liệu liên thông trên đồ thị tri thức doanh nghiệp (EKG), Quy chế nối luật và Hộp đen SHA-256. Phân hệ <b>Kênh khách hàng AI</b> (Facebook / Messenger) hoạt động trực tiếp trên cùng lõi quy trình: AI soạn bài và trả lời khách bám căn cứ EKG, qua kiểm soát Quy chế, vượt thẩm quyền tự chuyển về <b>Việc cần xử lý</b> cho đúng người theo bảng luật DMN, và niêm phong bằng chứng hội thoại cùng quyết định chốt vào sổ cái SHA-256.
 </p>
 
 <p align="center">
@@ -49,7 +49,7 @@
   </a>
 </p>
 
-Doanh nghiệp và trung tâm đào tạo khi đưa AI vào bán hàng, chăm sóc khách thường vướng hai rủi ro: AI **bịa giá hoặc vượt thẩm quyền** hứa ưu đãi ngoài quy chế, còn khi cần nhân viên vào xử lý thì hội thoại tách rời khỏi quy trình nội bộ, dễ đụng khách và mất dấu căn cứ. **PlacetFlow** quản lý AI như một nhân viên thực thụ trên cùng một nền tảng lõi nguồn mở (DX-OS Open-Core): mọi câu trả lời và bài viết đều bám Đồ thị tri thức (EKG) và Quy chế; vượt quyền là mở hồ sơ đẩy vào **Việc cần xử lý** theo bảng luật DMN sửa được trên Khung vẽ; khi nhân viên chốt, cả tóm tắt hội thoại lẫn quyết định đều được khóa vào **Hộp đen SHA-256**. Đổi ngành là đổi gói dữ liệu (`app/goi/`), không đổi mã.
+Doanh nghiệp và trung tâm đào tạo khi đưa AI vào bán hàng, chăm sóc khách thường vướng hai rủi ro: AI **bịa giá hoặc vượt thẩm quyền** hứa ưu đãi ngoài quy chế, còn khi cần nhân viên vào xử lý thì hội thoại tách rời khỏi quy trình nội bộ, dễ đụng khách và mất dấu căn cứ. **PlacetFlow** là nền tảng chuyển đổi số vận hành doanh nghiệp lõi nguồn mở (DX-OS Open-Core) hợp nhất vận hành nội bộ với kênh khách hàng AI trên cùng một lõi: mọi câu trả lời và bài viết đều bám Đồ thị tri thức (EKG) và Quy chế; vượt quyền là mở hồ sơ đẩy vào **Việc cần xử lý** theo bảng luật DMN sửa được trên Khung vẽ; khi nhân viên chốt, cả tóm tắt hội thoại lẫn quyết định đều được khóa vào **Hộp đen SHA-256**. Đổi ngành là đổi gói dữ liệu (`app/goi/`), không đổi mã.
 
 <table>
   <tr>
@@ -58,7 +58,7 @@ Doanh nghiệp và trung tâm đào tạo khi đưa AI vào bán hàng, chăm s�
   </tr>
   <tr>
     <td width="50%" valign="top"><b>03 · Nối dữ liệu các phòng (EKG)</b><br/><br/>Dữ liệu khóa học, sản phẩm, ngân sách hay nhà cung cấp từ Excel và phần mềm riêng được quy về một đồ thị tổ chức có nguồn gốc. Hai phòng ghi lệch thì lập phiếu cho chủ dữ liệu xác nhận, không tự ghi đè.</td>
-    <td width="50%" valign="top"><b>04 · Quản lý AI như một nhân viên</b><br/><br/>AI soạn bài A/B + poster ảnh thật bám EKG và trả lời khách 24/7 theo Quy chế. Hễ khách hỏi ngoài EKG, đòi giảm giá vượt quyền, để lại SĐT hay muốn gặp người, AI tự dừng và mở hồ sơ giao đúng nhóm tư vấn theo bảng luật DMN; nhân viên tiếp quản 1-1 ngay trong <b>Việc cần xử lý</b>.</td>
+    <td width="50%" valign="top"><b>04 · Kênh khách hàng AI trên cùng quy trình lõi</b><br/><br/>AI soạn bài A/B + poster ảnh thật bám EKG và trả lời khách 24/7 theo Quy chế. Hễ khách hỏi ngoài EKG, đòi giảm giá vượt quyền, để lại SĐT hay muốn gặp người, AI tự dừng và mở hồ sơ giao đúng nhóm tư vấn theo bảng luật DMN; nhân viên tiếp quản 1-1 ngay trong <b>Việc cần xử lý</b>.</td>
   </tr>
 </table>
 
@@ -66,7 +66,7 @@ AI chỉ làm trong phạm vi dữ liệu EKG và Quy chế được duyệt; co
 
 ## Phân hệ Kênh khách hàng AI
 
-Thay vì dựng một ứng dụng marketing tách rời, **Kênh khách hàng AI** (`#/truyen-thong`) là một cổng vào cắm trực tiếp vào 4 trụ lõi của PlacetFlow (**EKG · Quy chế · Quy trình Flowable/DMN · Hộp đen SHA-256**), bật/tắt bằng một công tắc trong **Cài đặt**:
+**Kênh khách hàng AI** (`#/truyen-thong`) kết nối trực tiếp vào 4 trụ lõi của PlacetFlow (**EKG · Quy chế · Quy trình Flowable/DMN · Hộp đen SHA-256**), bật/tắt bằng một công tắc trong **Cài đặt**:
 
 1. **Soạn bài 3 bước &amp; Phê duyệt trên quy trình lõi:** Chọn một hoặc nhiều khóa học/sản phẩm từ Đồ thị EKG (có tùy chọn **Gộp 1 bài** hoặc **Tách riêng** thành từng bản thảo độc lập) → AI viết 2 phương án A/B + dựng poster ảnh thật đối chiếu chặt với EKG và Quy chế (tự chặn sai giá, sai %, SĐT lạ, liên kết lạ, từ cấm) → Trưởng phòng duyệt bài trên khung xem trước Facebook → niêm phong SHA-256 → đăng qua **Facebook Graph API v21.0** (hoặc chế độ **Sandbox** khi diễn tập).
 2. **Trả lời tự động có kiểm soát &amp; Chia khách bằng bảng luật DMN:** Khách bình luận hỏi giá được trả lời công khai (ẩn giá) và nhắn riêng Messenger đúng giá EKG. Ngay khi khách yêu cầu vượt quy chế (xin giảm giá quá mức, hỏi ngoài dữ liệu EKG), để lại SĐT, muốn gặp người hoặc đến lịch gọi chăm sóc, hệ thống mở **một hồ sơ duy nhất** dưới tài khoản hệ thống `tro-ly-tiep-nhan`; bảng luật DMN (`chia-khach.dmn`) tự định tuyến tới đúng nhóm tư vấn theo chi nhánh/kênh — quản trị chỉnh luật trực tiếp trên **Khung vẽ** mà không sửa mã.
