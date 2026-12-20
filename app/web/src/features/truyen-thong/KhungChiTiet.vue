@@ -65,6 +65,7 @@ const emit = defineEmits<{
 const convDetail = ref<ChiTietHoiThoai | null>(null)
 const convLoading = ref(false)
 const convError = ref('')
+const convChatRef = ref<HTMLElement | null>(null)
 let convSeq = 0
 
 // Post mode state
@@ -78,8 +79,23 @@ const posterUrl = ref('')
 const postLoading = ref(false)
 const postError = ref('')
 const togglingBot = ref(false)
+const postBodyRef = ref<HTMLElement | null>(null)
 let postSeq = 0
 let unmounted = false
+
+function scrollConvToBottom() {
+  void nextTick(() => {
+    const el = convChatRef.value
+    if (el && 'scrollTop' in el) el.scrollTop = el.scrollHeight
+  })
+}
+
+function resetPostScroll() {
+  void nextTick(() => {
+    const el = postBodyRef.value
+    if (el && 'scrollTop' in el) el.scrollTop = 0
+  })
+}
 
 const consultantMap = computed(() => {
   const m = new Map<string, string>()
@@ -301,10 +317,19 @@ watch(
 )
 
 watch(
+  () => [props.mode, props.senderId, convMessages.value.length] as const,
+  ([mode]) => {
+    if (mode === 'hoi-thoai') scrollConvToBottom()
+  },
+  { immediate: true },
+)
+
+watch(
   () => [props.mode, props.post?.id] as const,
   ([mode]) => {
     if (mode === 'bai-dang') {
       void loadPostDetail(props.post)
+      resetPostScroll()
     } else {
       revokePoster()
     }
@@ -319,8 +344,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <aside id="kct-panel" tabindex="-1" class="flex flex-col gap-3.5 p-4" :class="card" aria-label="Chi tiết mục đang chọn">
-    <div class="flex items-center lg:hidden">
+  <aside id="kct-panel" tabindex="-1" class="flex flex-col gap-3.5 overflow-hidden p-4 lg:h-full lg:min-h-0 lg:flex-1 lg:max-h-side" :class="card" aria-label="Chi tiết mục đang chọn">
+    <div class="flex shrink-0 items-center lg:hidden">
       <button id="kct-back-list" type="button"
         class="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-button px-2 py-1 text-small font-semibold text-blue hover:bg-blue-tint"
         @click="emit('close')">
@@ -330,7 +355,7 @@ onBeforeUnmount(() => {
     </div>
     <!-- ============ MODE A: CONVERSATION DETAIL ============ -->
     <template v-if="mode === 'hoi-thoai'">
-      <header class="flex flex-wrap items-start justify-between gap-2.5 border-b border-ash pb-3">
+      <header class="flex shrink-0 flex-wrap items-start justify-between gap-2.5 border-b border-ash pb-3">
         <div class="flex min-w-0 items-center gap-2.5">
           <span class="flex size-9 shrink-0 items-center justify-center rounded-pill bg-blue-tint text-small font-bold text-blue-deep" aria-hidden="true">
             {{ initials(convRow?.hoTen || senderId || '?') }}
@@ -382,7 +407,7 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <UiAlert v-if="convError" tone="error">{{ convError }}</UiAlert>
+      <UiAlert v-if="convError" tone="error" class="shrink-0">{{ convError }}</UiAlert>
 
       <p v-if="!convRow && convLoading" class="py-8 text-center text-small text-fog">
         Đang tải chi tiết hội thoại…
@@ -394,14 +419,14 @@ onBeforeUnmount(() => {
       <template v-else-if="convRow">
         <!-- Reason banner -->
         <section v-if="convRow.lyDo"
-          class="rounded-card border p-3 text-small"
+          class="shrink-0 rounded-card border p-3 text-small"
           :class="whyBlocked ? 'border-red-tint bg-red-tint' : 'border-amber-tint bg-amber-tint'">
           <p class="font-semibold" :class="whyBlocked ? 'text-red-deep' : 'text-amber'">Vì sao cần người</p>
           <p class="mt-1 text-charcoal wrap-anywhere">{{ convRow.lyDo }}</p>
         </section>
 
         <!-- Read-only chat transcript -->
-        <div class="flex max-h-80 flex-col gap-2.5 overflow-y-auto rounded-card border border-ash bg-paper-soft p-3">
+        <div ref="convChatRef" class="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto rounded-card border border-ash bg-paper-soft p-3">
           <p v-if="convLoading && !convMessages.length" class="py-6 text-center text-small text-fog">
             Đang tải hội thoại…
           </p>
@@ -442,12 +467,12 @@ onBeforeUnmount(() => {
           </template>
         </div>
 
-        <p v-if="nextNurture" class="inline-flex items-center gap-1.5 text-micro text-steel">
+        <p v-if="nextNurture" class="inline-flex shrink-0 items-center gap-1.5 text-micro text-steel">
           <TruyenThongIcon name="repeat" size="xs" class="text-blue" />
           <span>Chăm sóc tự động tiếp theo: {{ nextNurture.tieu_de }} ({{ dateTime(nextNurture.gui_luc) }})</span>
         </p>
 
-        <footer class="mt-auto border-t border-ash pt-2.5 text-micro text-fog">
+        <footer class="mt-auto shrink-0 border-t border-ash pt-2.5 text-micro text-fog">
           <template v-if="convRow.taskId && convRow.nguoiGiu === effectiveToi">
             Chỉ xem tại đây. Bấm <strong class="text-charcoal">Mở việc</strong> để vào khung tư vấn và trả lời khách.
           </template>
@@ -460,7 +485,7 @@ onBeforeUnmount(() => {
 
     <!-- ============ MODE B: POST DETAIL ============ -->
     <template v-else-if="mode === 'bai-dang' && currentPost">
-      <header class="flex flex-wrap items-start justify-between gap-2.5 border-b border-ash pb-3">
+      <header class="flex shrink-0 flex-wrap items-start justify-between gap-2.5 border-b border-ash pb-3">
         <div class="min-w-0 flex-1">
           <h3 class="text-title font-bold text-charcoal wrap-anywhere">{{ currentPost.brief }}</h3>
           <div class="mt-1 flex flex-wrap items-center gap-2 text-micro text-fog">
@@ -509,149 +534,155 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <UiAlert v-if="currentPost.loi_dang" tone="error">Lỗi đăng tải: {{ currentPost.loi_dang }}</UiAlert>
-      <UiAlert v-if="postError" tone="error">{{ postError }}</UiAlert>
+      <div ref="postBodyRef" class="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pr-1">
+        <UiAlert v-if="currentPost.loi_dang" tone="error">Lỗi đăng tải: {{ currentPost.loi_dang }}</UiAlert>
+        <UiAlert v-if="postError" tone="error">{{ postError }}</UiAlert>
 
-      <!-- Variant toggle ONLY for unpublished drafts (published posts show ONLY the published variant) -->
-      <div v-if="!isPublished" class="flex flex-wrap items-center justify-between gap-2">
-        <div role="radiogroup" aria-label="Chọn bản nháp" class="inline-flex rounded-button border border-ash bg-paper p-0.5">
-          <button v-for="v in DRAFT_VARIANTS" :key="v" :id="`kct-draft-variant-${v}`" type="button"
-            role="radio" :aria-checked="draftVariant === v" :tabindex="draftVariant === v ? 0 : -1"
-            class="cursor-pointer rounded-input px-2.5 py-1 text-micro font-semibold transition"
-            :class="draftVariant === v ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
-            @click="draftVariant = v"
-            @keydown="onDraftVariantKeydown">
-            Bản {{ v }}
-          </button>
-        </div>
-        <UiBadge v-if="postCheck" :tone="kiemSoatTone(postCheck.trangThai)">
-          {{ kiemSoatLabel(postCheck.trangThai) }}
-        </UiBadge>
-      </div>
-
-      <!-- Media + Caption preview -->
-      <div class="grid items-start gap-3.5 sm:grid-cols-12">
-        <div v-if="currentPost.video_meta?.mediaKey || currentPost.media_items?.length || currentPost.poster_key"
-          class="flex flex-col gap-1.5 sm:col-span-5">
-          <VideoAutoZoomPlayer v-if="currentPost.video_meta?.mediaKey" :video-meta="currentPost.video_meta" />
-          <template v-else>
-            <MediaAlbumGrid
-              :items="currentPost.media_items ?? []"
-              :fallback-poster-url="posterUrl"
-              :poster-caption="posterSourceCaption(currentPost)"
-              :poster-sha="currentPost.poster_sha256 || ''"
-              :call-api="callApi" />
-            <p v-if="currentPost.poster_key && !posterUrl && !(currentPost.media_items?.length)"
-              class="rounded-button border border-ash bg-paper-soft px-3 py-2 text-micro text-fog">
-              {{ posterSourceCaption(currentPost) }}
-            </p>
-          </template>
-        </div>
-
-        <div class="flex flex-col gap-2" :class="(currentPost.video_meta?.mediaKey || currentPost.media_items?.length || currentPost.poster_key) ? 'sm:col-span-7' : 'sm:col-span-12'">
-          <p class="text-micro font-semibold text-steel">
-            {{ pageName }} · {{ isPublished ? 'Nội dung đã đăng' : `Bản ${shownVariant}` }}
-          </p>
-          <p class="max-h-64 overflow-y-auto whitespace-pre-line text-small text-charcoal wrap-anywhere">
-            {{ postCaptionText }}
-          </p>
-        </div>
-      </div>
-
-      <!-- Live engagement stats for published posts -->
-      <div v-if="isPublished" class="flex flex-wrap items-center gap-4 border-y border-ash py-2.5 text-small tabular-nums text-steel">
-        <span class="inline-flex items-center gap-1.5">
-          <TruyenThongIcon name="thumbs-up" size="xs" class="text-blue" />
-          <span>{{ thongKe.luotThich }} lượt thích</span>
-        </span>
-        <span class="inline-flex items-center gap-1.5">
-          <TruyenThongIcon name="message-circle" size="xs" class="text-blue" />
-          <span>{{ thongKe.luotBinhLuan }} bình luận</span>
-        </span>
-        <span class="inline-flex items-center gap-1.5">
-          <TruyenThongIcon name="user-plus" size="xs" class="text-green" />
-          <span>{{ postKhach.length }} khách mới</span>
-        </span>
-      </div>
-
-      <!-- Separated Bình luận / Tin nhắn tabs -->
-      <div v-if="isPublished" class="flex flex-col gap-2.5">
-        <div role="tablist" aria-label="Tương tác bài đăng" class="inline-flex w-fit gap-1 rounded-button border border-ash bg-paper p-0.5">
-          <button id="kct-post-tab-comments" type="button" role="tab"
-            :aria-selected="postTab === 'comments'"
-            aria-controls="kct-post-panel-comments"
-            :tabindex="postTab === 'comments' ? 0 : -1"
-            class="cursor-pointer rounded-input px-3 py-1 text-micro font-semibold transition"
-            :class="postTab === 'comments' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
-            @click="postTab = 'comments'"
-            @keydown="onPostTabKeydown">
-            Bình luận ({{ commentsList.length }})
-          </button>
-          <button id="kct-post-tab-messages" type="button" role="tab"
-            :aria-selected="postTab === 'messages'"
-            aria-controls="kct-post-panel-messages"
-            :tabindex="postTab === 'messages' ? 0 : -1"
-            class="cursor-pointer rounded-input px-3 py-1 text-micro font-semibold transition"
-            :class="postTab === 'messages' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
-            @click="postTab = 'messages'"
-            @keydown="onPostTabKeydown">
-            Tin nhắn ({{ messengerSenders.length }})
-          </button>
-        </div>
-
-        <!-- Bình luận list -->
-        <div v-if="postTab === 'comments'" id="kct-post-panel-comments" role="tabpanel" aria-labelledby="kct-post-tab-comments"
-          class="flex max-h-64 flex-col gap-2 overflow-y-auto">
-          <p v-if="postLoading" class="py-4 text-center text-small text-fog">Đang tải tương tác…</p>
-          <p v-else-if="!commentsList.length" class="py-4 text-center text-small text-fog">
-            Chưa có bình luận nào trên bài này.
-          </p>
-          <template v-else>
-            <article v-for="cmt in commentsList" :key="cmt.id"
-              class="flex flex-col gap-1.5 rounded-card border border-ash bg-canvas p-2.5 text-small">
-              <div class="flex items-center justify-between gap-2">
-                <button v-if="cmt.sender_id && !cmt.sender_id.startsWith('manual_')" type="button"
-                  class="cursor-pointer font-semibold text-charcoal hover:text-blue hover:underline"
-                  @click="emit('open-conversation', cmt.sender_id)">
-                  {{ cmt.sender_name || 'Khách Facebook' }}
-                </button>
-                <span v-else class="font-semibold text-charcoal">{{ cmt.sender_name || 'Khách Facebook' }}</span>
-                <span class="text-micro tabular-nums text-fog">{{ dateTime(cmt.tao_luc) }}</span>
-              </div>
-              <p class="whitespace-pre-line text-charcoal wrap-anywhere">{{ cmt.noi_dung }}</p>
-              <div v-if="cmt.phan_hoi" class="rounded-button bg-blue-tint px-2.5 py-1.5 text-micro text-charcoal">
-                <strong class="text-blue-deep">Trả lời tự động:</strong> {{ cmt.phan_hoi }}
-              </div>
-            </article>
-          </template>
-        </div>
-
-        <!-- Tin nhắn list (clicking a customer opens their conversation) -->
-        <div v-else id="kct-post-panel-messages" role="tabpanel" aria-labelledby="kct-post-tab-messages"
-          class="flex max-h-64 flex-col gap-2 overflow-y-auto">
-          <p v-if="postLoading" class="py-4 text-center text-small text-fog">Đang tải tương tác…</p>
-          <p v-else-if="!messengerSenders.length" class="py-4 text-center text-small text-fog">
-            Chưa có tin nhắn Messenger từ bài này.
-          </p>
-          <template v-else>
-            <button v-for="s in messengerSenders" :key="s.senderId" :id="`kct-post-msg-${s.senderId}`" type="button"
-              class="flex cursor-pointer items-center justify-between gap-2.5 rounded-card border border-ash bg-canvas p-2.5 text-left transition hover:border-blue hover:bg-blue-tint"
-              @click="emit('open-conversation', s.senderId)">
-              <div class="flex min-w-0 items-center gap-2.5">
-                <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue-tint text-micro font-bold text-blue-deep" aria-hidden="true">
-                  {{ initials(s.name) }}
-                </span>
-                <div class="min-w-0">
-                  <p class="truncate text-small font-semibold text-charcoal">{{ s.name }}</p>
-                  <p class="truncate text-micro text-steel">{{ s.lastText }}</p>
-                </div>
-              </div>
-              <div class="shrink-0 text-right">
-                <span class="block text-micro font-semibold text-blue">{{ s.count }} tin</span>
-                <span class="block text-micro tabular-nums text-fog">{{ dateTime(s.lastAt) }}</span>
-              </div>
+        <!-- Variant toggle ONLY for unpublished drafts (published posts show ONLY the published variant) -->
+        <div v-if="!isPublished" class="flex flex-wrap items-center justify-between gap-2">
+          <div role="radiogroup" aria-label="Chọn bản nháp" class="inline-flex rounded-button border border-ash bg-paper p-0.5">
+            <button v-for="v in DRAFT_VARIANTS" :key="v" :id="`kct-draft-variant-${v}`" type="button"
+              role="radio" :aria-checked="draftVariant === v" :tabindex="draftVariant === v ? 0 : -1"
+              class="cursor-pointer rounded-input px-2.5 py-1 text-micro font-semibold transition"
+              :class="draftVariant === v ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
+              @click="draftVariant = v"
+              @keydown="onDraftVariantKeydown">
+              Bản {{ v }}
             </button>
+          </div>
+          <UiBadge v-if="postCheck" :tone="kiemSoatTone(postCheck.trangThai)">
+            {{ kiemSoatLabel(postCheck.trangThai) }}
+          </UiBadge>
+        </div>
+
+        <!-- Vertical Facebook Post preview card -->
+        <article class="shrink-0 overflow-hidden rounded-card border border-ash bg-canvas">
+          <div class="flex items-center gap-2.5 px-4 pt-3.5 pb-2">
+            <span class="flex size-9 shrink-0 items-center justify-center rounded-pill bg-blue text-small font-bold text-canvas" aria-hidden="true">
+              {{ initials(pageName) }}
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-small font-bold text-charcoal">{{ pageName }}</p>
+              <p class="text-micro text-fog">
+                {{ isPublished ? 'Nội dung đã đăng' : `Bản ${shownVariant}` }}
+              </p>
+            </div>
+          </div>
+
+          <p class="px-4 pb-3 whitespace-pre-line text-small leading-relaxed text-charcoal wrap-anywhere">{{ postCaptionText }}</p>
+
+          <template v-if="currentPost.video_meta?.mediaKey || currentPost.media_items?.length || currentPost.poster_key">
+            <VideoAutoZoomPlayer v-if="currentPost.video_meta?.mediaKey" :video-meta="currentPost.video_meta" />
+            <template v-else>
+              <MediaAlbumGrid
+                :items="currentPost.media_items ?? []"
+                :fallback-poster-url="posterUrl"
+                :poster-caption="posterSourceCaption(currentPost)"
+                :poster-sha="currentPost.poster_sha256 || ''"
+                :call-api="callApi" />
+              <div v-if="currentPost.poster_key && !posterUrl && !(currentPost.media_items?.length)"
+                class="border-t border-ash bg-paper-soft px-4 py-2 text-micro text-fog">
+                {{ posterSourceCaption(currentPost) }}
+              </div>
+            </template>
           </template>
+        </article>
+
+        <!-- Live engagement stats for published posts -->
+        <div v-if="isPublished" class="flex shrink-0 flex-wrap items-center gap-4 border-y border-ash py-2.5 text-small tabular-nums text-steel">
+          <span class="inline-flex items-center gap-1.5">
+            <TruyenThongIcon name="thumbs-up" size="xs" class="text-blue" />
+            <span>{{ thongKe.luotThich }} lượt thích</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <TruyenThongIcon name="message-circle" size="xs" class="text-blue" />
+            <span>{{ thongKe.luotBinhLuan }} bình luận</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <TruyenThongIcon name="user-plus" size="xs" class="text-green" />
+            <span>{{ postKhach.length }} khách mới</span>
+          </span>
+        </div>
+
+        <!-- Separated Bình luận / Tin nhắn tabs -->
+        <div v-if="isPublished" class="flex flex-col gap-2.5">
+          <div role="tablist" aria-label="Tương tác bài đăng" class="inline-flex w-fit gap-1 rounded-button border border-ash bg-paper p-0.5">
+            <button id="kct-post-tab-comments" type="button" role="tab"
+              :aria-selected="postTab === 'comments'"
+              aria-controls="kct-post-panel-comments"
+              :tabindex="postTab === 'comments' ? 0 : -1"
+              class="cursor-pointer rounded-input px-3 py-1 text-micro font-semibold transition"
+              :class="postTab === 'comments' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
+              @click="postTab = 'comments'"
+              @keydown="onPostTabKeydown">
+              Bình luận ({{ commentsList.length }})
+            </button>
+            <button id="kct-post-tab-messages" type="button" role="tab"
+              :aria-selected="postTab === 'messages'"
+              aria-controls="kct-post-panel-messages"
+              :tabindex="postTab === 'messages' ? 0 : -1"
+              class="cursor-pointer rounded-input px-3 py-1 text-micro font-semibold transition"
+              :class="postTab === 'messages' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
+              @click="postTab = 'messages'"
+              @keydown="onPostTabKeydown">
+              Tin nhắn ({{ messengerSenders.length }})
+            </button>
+          </div>
+
+          <!-- Bình luận list -->
+          <div v-if="postTab === 'comments'" id="kct-post-panel-comments" role="tabpanel" aria-labelledby="kct-post-tab-comments"
+            class="flex flex-col gap-2">
+            <p v-if="postLoading" class="py-4 text-center text-small text-fog">Đang tải tương tác…</p>
+            <p v-else-if="!commentsList.length" class="py-4 text-center text-small text-fog">
+              Chưa có bình luận nào trên bài này.
+            </p>
+            <template v-else>
+              <article v-for="cmt in commentsList" :key="cmt.id"
+                class="flex flex-col gap-1.5 rounded-card border border-ash bg-canvas p-2.5 text-small">
+                <div class="flex items-center justify-between gap-2">
+                  <button v-if="cmt.sender_id && !cmt.sender_id.startsWith('manual_')" type="button"
+                    class="cursor-pointer font-semibold text-charcoal hover:text-blue hover:underline"
+                    @click="emit('open-conversation', cmt.sender_id)">
+                    {{ cmt.sender_name || 'Khách Facebook' }}
+                  </button>
+                  <span v-else class="font-semibold text-charcoal">{{ cmt.sender_name || 'Khách Facebook' }}</span>
+                  <span class="text-micro tabular-nums text-fog">{{ dateTime(cmt.tao_luc) }}</span>
+                </div>
+                <p class="whitespace-pre-line text-charcoal wrap-anywhere">{{ cmt.noi_dung }}</p>
+                <div v-if="cmt.phan_hoi" class="rounded-button bg-blue-tint px-2.5 py-1.5 text-micro text-charcoal">
+                  <strong class="text-blue-deep">Trả lời tự động:</strong> {{ cmt.phan_hoi }}
+                </div>
+              </article>
+            </template>
+          </div>
+
+          <!-- Tin nhắn list (clicking a customer opens their conversation) -->
+          <div v-else id="kct-post-panel-messages" role="tabpanel" aria-labelledby="kct-post-tab-messages"
+            class="flex flex-col gap-2">
+            <p v-if="postLoading" class="py-4 text-center text-small text-fog">Đang tải tương tác…</p>
+            <p v-else-if="!messengerSenders.length" class="py-4 text-center text-small text-fog">
+              Chưa có tin nhắn Messenger từ bài này.
+            </p>
+            <template v-else>
+              <button v-for="s in messengerSenders" :key="s.senderId" :id="`kct-post-msg-${s.senderId}`" type="button"
+                class="flex cursor-pointer items-center justify-between gap-2.5 rounded-card border border-ash bg-canvas p-2.5 text-left transition hover:border-blue hover:bg-blue-tint"
+                @click="emit('open-conversation', s.senderId)">
+                <div class="flex min-w-0 items-center gap-2.5">
+                  <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue-tint text-micro font-bold text-blue-deep" aria-hidden="true">
+                    {{ initials(s.name) }}
+                  </span>
+                  <div class="min-w-0">
+                    <p class="truncate text-small font-semibold text-charcoal">{{ s.name }}</p>
+                    <p class="truncate text-micro text-steel">{{ s.lastText }}</p>
+                  </div>
+                </div>
+                <div class="shrink-0 text-right">
+                  <span class="block text-micro font-semibold text-blue">{{ s.count }} tin</span>
+                  <span class="block text-micro tabular-nums text-fog">{{ dateTime(s.lastAt) }}</span>
+                </div>
+              </button>
+            </template>
+          </div>
         </div>
       </div>
     </template>

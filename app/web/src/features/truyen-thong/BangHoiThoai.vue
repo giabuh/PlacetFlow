@@ -28,6 +28,9 @@ const props = defineProps({
   consultants: { type: Array as PropType<TuVanOption[]>, default: () => [] },
   selectedSenderId: { type: String, default: '' },
   compact: { type: Boolean, default: false },
+  scope: { type: String as PropType<ScopeFilter | undefined>, default: undefined },
+  query: { type: String as PropType<string | undefined>, default: undefined },
+  hideToolbar: { type: Boolean, default: false },
   claimingSenderId: { type: String, default: '' },
   reassigningSenderId: { type: String, default: '' },
   loading: { type: Boolean, default: false },
@@ -39,10 +42,28 @@ const emit = defineEmits<{
   claim: [row: HoiThoaiListRow]
   'open-task': [taskId: string]
   reassign: [payload: { senderId: string; toUser: string }]
+  'update:scope': [scope: ScopeFilter]
+  'update:query': [query: string]
 }>()
 
-const scope = ref<ScopeFilter>('all')
-const query = ref('')
+const localScope = ref<ScopeFilter>('all')
+const localQuery = ref('')
+
+const effectiveScope = computed<ScopeFilter>({
+  get: () => props.scope ?? localScope.value,
+  set: (v) => {
+    localScope.value = v
+    emit('update:scope', v)
+  },
+})
+
+const effectiveQuery = computed<string>({
+  get: () => props.query ?? localQuery.value,
+  set: (v) => {
+    localQuery.value = v
+    emit('update:query', v)
+  },
+})
 
 const consultantMap = computed(() => {
   const m = new Map<string, string>()
@@ -67,9 +88,9 @@ function matchesQuery(row: HoiThoaiListRow, needle: string): boolean {
 }
 
 function filterList(list: HoiThoaiListRow[], groupKey: GroupKey): HoiThoaiListRow[] {
-  const needle = query.value.trim().toLowerCase()
+  const needle = effectiveQuery.value.trim().toLowerCase()
   return list.filter((row) => {
-    if (scope.value === 'mine') {
+    if (effectiveScope.value === 'mine') {
       const isTeam = groupKey === 'choNguoi' || groupKey === 'dangTuVan' || (Boolean(props.toi) && row.nguoiGiu === props.toi)
       if (!isTeam) return false
     }
@@ -97,7 +118,7 @@ function interestText(row: HoiThoaiListRow): string {
   return parts.join(' · ') || '—'
 }
 
-function statusPill(row: HoiThoaiListRow, groupKey: GroupKey): { label: string; tone: 'bad' | 'wait' | 'current' | 'neutral'; icon: string } {
+function statusPill(row: HoiThoaiListRow, groupKey: GroupKey): { label: string; tone: 'bad' | 'wait' | 'current' | 'neutral' } {
   if (groupKey === 'choNguoi') {
     const wait = choBaoLau(row.choTu)
     const waitedMs = row.choTu ? Date.now() - Date.parse(row.choTu) : 0
@@ -105,16 +126,15 @@ function statusPill(row: HoiThoaiListRow, groupKey: GroupKey): { label: string; 
     return {
       label: wait && wait !== 'vừa xong' ? `Chờ ${wait}` : 'Chờ nhận',
       tone: urgent ? 'bad' : 'wait',
-      icon: 'clock',
     }
   }
   if (groupKey === 'dangTuVan') {
-    return { label: 'Đang tư vấn', tone: 'current', icon: 'user' }
+    return { label: 'Đang tư vấn', tone: 'current' }
   }
   if (groupKey === 'chamSoc') {
-    return { label: 'Chăm sóc', tone: 'neutral', icon: 'repeat' }
+    return { label: 'Chăm sóc', tone: 'neutral' }
   }
-  return { label: 'Tự động', tone: 'neutral', icon: 'message-circle' }
+  return { label: 'Tự động', tone: 'neutral' }
 }
 
 function onAssignChange(row: HoiThoaiListRow, ev: Event) {
@@ -149,49 +169,49 @@ function onRowKeydown(row: HoiThoaiListRow, ev: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
+  <div class="flex flex-col gap-3" :class="compact ? 'lg:min-h-0 lg:flex-1' : ''">
     <!-- Filter chips & search -->
-    <div class="flex flex-wrap items-center justify-between gap-2.5">
+    <div v-if="!hideToolbar" class="flex flex-wrap items-center justify-between gap-2.5">
       <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc hội thoại">
-        <button id="bht-filter-all" type="button" :aria-pressed="scope === 'all'"
+        <button id="bht-filter-all" type="button" :aria-pressed="effectiveScope === 'all'"
           class="cursor-pointer rounded-pill border px-3 py-1 text-micro font-semibold transition"
-          :class="scope === 'all' ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-steel hover:bg-paper-soft'"
-          @click="scope = 'all'">
+          :class="effectiveScope === 'all' ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-steel hover:bg-paper-soft'"
+          @click="effectiveScope = 'all'">
           Tất cả
         </button>
-        <button id="bht-filter-mine" type="button" :aria-pressed="scope === 'mine'"
+        <button id="bht-filter-mine" type="button" :aria-pressed="effectiveScope === 'mine'"
           class="cursor-pointer rounded-pill border px-3 py-1 text-micro font-semibold transition"
-          :class="scope === 'mine' ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-steel hover:bg-paper-soft'"
-          @click="scope = 'mine'">
+          :class="effectiveScope === 'mine' ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-steel hover:bg-paper-soft'"
+          @click="effectiveScope = 'mine'">
           Của nhóm tôi
         </button>
       </div>
 
       <label class="relative flex min-w-0 items-center" :class="compact ? 'w-full sm:w-48' : 'w-full sm:w-64'">
         <TruyenThongIcon name="search" size="xs" class="pointer-events-none absolute left-2.5 text-fog" />
-        <input id="bht-search" v-model="query" type="search" :class="input" class="h-8 pl-8 text-small"
+        <input id="bht-search" v-model="effectiveQuery" type="search" :class="input" class="h-8 pl-8 text-small"
           placeholder="Tìm khách, sản phẩm…" aria-label="Tìm khách hoặc sản phẩm" />
       </label>
     </div>
 
-    <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
+    <UiAlert v-if="error" tone="error" class="shrink-0">{{ error }}</UiAlert>
 
-    <div class="overflow-hidden" :class="card">
+    <div :class="[card, compact ? 'flex min-h-0 flex-1 flex-col overflow-hidden lg:h-full lg:max-h-side' : 'overflow-hidden']">
       <p v-if="loading && !totalVisible" class="py-10 text-center text-small text-fog">
         Đang tải danh sách hội thoại…
       </p>
       <p v-else-if="!totalVisible" class="py-10 text-center text-small text-fog">
-        {{ query.trim() ? 'Không tìm thấy khách hàng phù hợp.' : 'Chưa có cuộc hội thoại nào.' }}
+        {{ effectiveQuery.trim() ? 'Không tìm thấy khách hàng phù hợp.' : 'Chưa có cuộc hội thoại nào.' }}
       </p>
 
-      <div v-else class="overflow-x-auto">
+      <div v-else :class="compact ? 'min-h-0 flex-1 overflow-y-auto' : 'overflow-x-auto'">
         <table class="w-full border-collapse text-left text-small">
-          <thead>
+          <thead :class="compact ? 'sticky top-0 z-10 bg-paper' : ''">
             <tr class="border-b border-ash bg-paper text-micro font-semibold tracking-wide text-steel uppercase">
               <th scope="col" class="px-3 py-2.5 whitespace-nowrap">Khách</th>
               <th v-if="!compact" id="bht-th-quan-tam" scope="col" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Quan tâm</th>
               <th v-if="!compact" id="bht-th-ly-do" scope="col" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Lý do / tin cuối</th>
-              <th scope="col" class="px-3 py-2.5 whitespace-nowrap">Trạng thái</th>
+              <th scope="col" class="px-3 py-2.5 whitespace-nowrap" :class="compact ? 'text-right' : ''">Trạng thái</th>
               <th v-if="!compact" id="bht-th-nguoi-giu" scope="col" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Người giữ</th>
               <th v-if="!compact" id="bht-th-hanh-dong" scope="col" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">
                 <span class="sr-only">Hành động</span>
@@ -242,13 +262,12 @@ function onRowKeydown(row: HoiThoaiListRow, ev: KeyboardEvent) {
                 </td>
 
                 <!-- Trạng thái -->
-                <td class="px-3 py-2.5 align-middle whitespace-nowrap">
-                  <UiBadge :tone="statusPill(row, group.key).tone">
-                    <span class="inline-flex items-center gap-1">
-                      <TruyenThongIcon :name="statusPill(row, group.key).icon" size="xs" />
-                      <span>{{ statusPill(row, group.key).label }}</span>
-                    </span>
-                  </UiBadge>
+                <td class="px-3 py-2.5 align-middle whitespace-nowrap" :class="compact ? 'text-right' : ''">
+                  <div class="flex items-center" :class="compact ? 'justify-end' : ''">
+                    <UiBadge :tone="statusPill(row, group.key).tone">
+                      {{ statusPill(row, group.key).label }}
+                    </UiBadge>
+                  </div>
                 </td>
 
                 <!-- Người giữ (wide) -->

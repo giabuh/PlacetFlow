@@ -4,6 +4,7 @@
 import { ref, computed, watch, inject, nextTick, onMounted, onBeforeUnmount, type PropType } from 'vue'
 import { api, type ApiOptions } from '../../core/api.ts'
 import { NAVIGATE } from '../../core/run.ts'
+import { input } from '../../ui/classes.ts'
 import { toast } from '../../ui/toast.ts'
 import UiButton from '../../ui/UiButton.vue'
 import TruyenThongIcon from './TruyenThongIcon.vue'
@@ -22,8 +23,16 @@ import {
 
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 type TabKey = 'hoi-thoai' | 'bai-dang'
+type ScopeFilter = 'all' | 'mine'
+type PostFilter = 'all' | 'cho-duyet' | 'da-dang' | 'nhap'
 
 const EMPTY_NHOM: HoiThoaiNhom = { choNguoi: [], dangTuVan: [], chamSoc: [], tuDong: [] }
+const POST_FILTERS: ReadonlyArray<{ id: PostFilter; label: string }> = [
+  { id: 'all', label: 'Tất cả' },
+  { id: 'cho-duyet', label: 'Chờ duyệt' },
+  { id: 'da-dang', label: 'Đã đăng' },
+  { id: 'nhap', label: 'Nháp' },
+]
 
 const props = defineProps({
   cfgData: { type: Object as PropType<CauHinhResponse | null>, default: null },
@@ -57,6 +66,9 @@ const convError = ref('')
 const localPostsError = ref('')
 const selectedSenderId = ref(props.initialSenderId || '')
 const selectedPostId = ref('')
+const convScope = ref<ScopeFilter>('all')
+const convQuery = ref('')
+const postFilter = ref<PostFilter>('all')
 const claimingSenderId = ref('')
 const reassigningSenderId = ref('')
 const syncingFb = ref(false)
@@ -95,6 +107,13 @@ const selectedConvRow = computed<HoiThoaiListRow | null>(() =>
 const selectedPost = computed<BaiTruyenThongItem | null>(() =>
   effectivePosts.value.find((p) => p.id === selectedPostId.value) ?? null,
 )
+
+const postCounts = computed(() => ({
+  all: effectivePosts.value.length,
+  'cho-duyet': effectivePosts.value.filter((p) => p.trang_thai === 'cho-duyet').length,
+  'da-dang': effectivePosts.value.filter((p) => p.trang_thai === 'da-dang').length,
+  nhap: effectivePosts.value.filter((p) => p.trang_thai === 'nhap').length,
+}))
 
 const consultants = computed(() =>
   buildTuVanOptions({
@@ -464,74 +483,133 @@ onBeforeUnmount(() => {
 
     <!-- TAB 1: HỘI THOẠI -->
     <div v-if="currentTab === 'hoi-thoai'" id="kkh-wrap-hoi-thoai" role="tabpanel" aria-labelledby="kkh-tab-hoi-thoai"
-      :class="selectedSenderId ? 'grid items-start gap-4 lg:grid-cols-12' : 'block'">
-      <div :class="selectedSenderId ? 'hidden min-w-0 lg:block lg:col-span-5' : 'min-w-0'">
-        <BangHoiThoai
-          :nhom="hoiThoai.nhom"
-          :la-quan-ly="hoiThoai.laQuanLy"
-          :toi="hoiThoai.toi"
-          :consultants="consultants"
-          :selected-sender-id="selectedSenderId"
-          :compact="Boolean(selectedSenderId)"
-          :claiming-sender-id="claimingSenderId"
-          :reassigning-sender-id="reassigningSenderId"
-          :loading="loadingConv"
-          :error="convError"
-          @select="onSelectConversation"
-          @claim="handleClaim"
-          @open-task="handleOpenTask"
-          @reassign="handleReassign" />
+      class="flex flex-col gap-3">
+      <!-- Full-width conversation toolbar -->
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc hội thoại">
+          <button id="bht-filter-all" type="button" :aria-pressed="convScope === 'all'"
+            class="cursor-pointer rounded-pill border px-3 py-1 text-micro font-semibold transition"
+            :class="convScope === 'all' ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-steel hover:bg-paper-soft'"
+            @click="convScope = 'all'">
+            Tất cả
+          </button>
+          <button id="bht-filter-mine" type="button" :aria-pressed="convScope === 'mine'"
+            class="cursor-pointer rounded-pill border px-3 py-1 text-micro font-semibold transition"
+            :class="convScope === 'mine' ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-steel hover:bg-paper-soft'"
+            @click="convScope = 'mine'">
+            Của nhóm tôi
+          </button>
+        </div>
+
+        <label class="relative flex w-full min-w-0 items-center sm:w-64">
+          <TruyenThongIcon name="search" size="xs" class="pointer-events-none absolute left-2.5 text-fog" />
+          <input id="bht-search" v-model="convQuery" type="search" :class="input" class="h-8 pl-8 text-small"
+            placeholder="Tìm khách, sản phẩm…" aria-label="Tìm khách hoặc sản phẩm" />
+        </label>
       </div>
 
-      <div v-if="selectedSenderId" class="min-w-0 lg:col-span-7">
-        <KhungChiTiet
-          mode="hoi-thoai"
-          :sender-id="selectedSenderId"
-          :preview-row="selectedConvRow"
-          :la-quan-ly="hoiThoai.laQuanLy"
-          :toi="hoiThoai.toi"
-          :consultants="consultants"
-          :claiming="claimingSenderId === selectedSenderId"
-          :reassigning="reassigningSenderId === selectedSenderId"
-          :refresh-tick="detailRefreshTick"
-          :call-api="callApi"
-          @close="closeDetail"
-          @claim="handleClaim"
-          @open-task="handleOpenTask"
-          @reassign="handleReassign" />
+      <div :class="selectedSenderId ? 'grid gap-4 lg:grid-cols-12 lg:items-stretch' : 'block'">
+        <div :class="selectedSenderId ? 'hidden min-w-0 lg:col-span-5 lg:flex lg:max-h-side lg:flex-col' : 'min-w-0'">
+          <BangHoiThoai
+            :nhom="hoiThoai.nhom"
+            :la-quan-ly="hoiThoai.laQuanLy"
+            :toi="hoiThoai.toi"
+            :consultants="consultants"
+            :selected-sender-id="selectedSenderId"
+            :compact="Boolean(selectedSenderId)"
+            :scope="convScope"
+            :query="convQuery"
+            hide-toolbar
+            :claiming-sender-id="claimingSenderId"
+            :reassigning-sender-id="reassigningSenderId"
+            :loading="loadingConv"
+            :error="convError"
+            @select="onSelectConversation"
+            @claim="handleClaim"
+            @open-task="handleOpenTask"
+            @reassign="handleReassign" />
+        </div>
+
+        <div v-if="selectedSenderId" class="min-w-0 lg:col-span-7 lg:flex lg:max-h-side lg:flex-col">
+          <KhungChiTiet
+            mode="hoi-thoai"
+            :sender-id="selectedSenderId"
+            :preview-row="selectedConvRow"
+            :la-quan-ly="hoiThoai.laQuanLy"
+            :toi="hoiThoai.toi"
+            :consultants="consultants"
+            :claiming="claimingSenderId === selectedSenderId"
+            :reassigning="reassigningSenderId === selectedSenderId"
+            :refresh-tick="detailRefreshTick"
+            :call-api="callApi"
+            @close="closeDetail"
+            @claim="handleClaim"
+            @open-task="handleOpenTask"
+            @reassign="handleReassign" />
+        </div>
       </div>
     </div>
 
     <!-- TAB 2: BÀI ĐĂNG -->
     <div v-else id="kkh-wrap-bai-dang" role="tabpanel" aria-labelledby="kkh-tab-bai-dang"
-      :class="selectedPostId && selectedPost ? 'grid items-start gap-4 lg:grid-cols-12' : 'block'">
-      <div :class="selectedPostId && selectedPost ? 'hidden min-w-0 lg:block lg:col-span-5' : 'min-w-0'">
-        <BangBaiDang
-          :posts="effectivePosts"
-          :thumb-urls="thumbUrls"
-          :selected-post-id="selectedPostId"
-          :compact="Boolean(selectedPostId && selectedPost)"
-          :is-live-fb="isLiveFb"
-          :co-quyen-cau-hinh="coQuyenCauHinh"
-          :syncing="syncingFb"
-          :loading="loadingPosts"
-          :error="effectivePostsError"
-          @select="onSelectPost"
-          @sync="handleSyncFacebook"
-          @open-settings="navigate?.('settings')" />
+      class="flex flex-col gap-3">
+      <!-- Full-width posts toolbar -->
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc trạng thái bài đăng">
+          <button v-for="f in POST_FILTERS" :key="f.id" :id="`bbd-filter-${f.id}`" type="button"
+            :aria-pressed="postFilter === f.id"
+            class="cursor-pointer rounded-pill border px-3 py-1 text-micro font-semibold transition"
+            :class="postFilter === f.id ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-steel hover:bg-paper-soft'"
+            @click="postFilter = f.id">
+            <span>{{ f.label }}</span>
+            <span v-if="f.id !== 'all' && postCounts[f.id]" class="ml-1 tabular-nums opacity-80">{{ postCounts[f.id] }}</span>
+          </button>
+        </div>
+
+        <div class="flex shrink-0 items-center gap-2">
+          <UiButton v-if="isLiveFb" id="bbd-sync-fb" size="sm" :disabled="syncingFb" @click="handleSyncFacebook">
+            <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <TruyenThongIcon name="refresh-cw" size="xs" :class="syncingFb ? 'animate-spin' : ''" />
+              <span>{{ syncingFb ? 'Đang đồng bộ…' : 'Đồng bộ Facebook' }}</span>
+            </span>
+          </UiButton>
+          <UiButton v-else-if="coQuyenCauHinh" size="sm" variant="link" @click="navigate?.('settings')">
+            Kết nối Facebook thật
+          </UiButton>
+        </div>
       </div>
 
-      <div v-if="selectedPostId && selectedPost" class="min-w-0 lg:col-span-7">
-        <KhungChiTiet
-          mode="bai-dang"
-          :post="selectedPost"
-          :page-name="pageName"
-          :call-api="callApi"
-          @close="closeDetail"
-          @open-conversation="openConversationFromPost"
-          @edit-in-studio="(p) => emit('open-studio', p)"
-          @track="(pid) => navigate?.('track', { id: pid })"
-          @post-updated="loadPosts(true)" />
+      <div :class="selectedPostId && selectedPost ? 'grid gap-4 lg:grid-cols-12 lg:items-stretch' : 'block'">
+        <div :class="selectedPostId && selectedPost ? 'hidden min-w-0 lg:col-span-5 lg:flex lg:max-h-side lg:flex-col' : 'min-w-0'">
+          <BangBaiDang
+            :posts="effectivePosts"
+            :thumb-urls="thumbUrls"
+            :selected-post-id="selectedPostId"
+            :compact="Boolean(selectedPostId && selectedPost)"
+            :filter="postFilter"
+            hide-toolbar
+            :is-live-fb="isLiveFb"
+            :co-quyen-cau-hinh="coQuyenCauHinh"
+            :syncing="syncingFb"
+            :loading="loadingPosts"
+            :error="effectivePostsError"
+            @select="onSelectPost"
+            @sync="handleSyncFacebook"
+            @open-settings="navigate?.('settings')" />
+        </div>
+
+        <div v-if="selectedPostId && selectedPost" class="min-w-0 lg:col-span-7 lg:flex lg:max-h-side lg:flex-col">
+          <KhungChiTiet
+            mode="bai-dang"
+            :post="selectedPost"
+            :page-name="pageName"
+            :call-api="callApi"
+            @close="closeDetail"
+            @open-conversation="openConversationFromPost"
+            @edit-in-studio="(p) => emit('open-studio', p)"
+            @track="(pid) => navigate?.('track', { id: pid })"
+            @post-updated="loadPosts(true)" />
+        </div>
       </div>
     </div>
   </div>

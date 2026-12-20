@@ -17,6 +17,8 @@ const props = defineProps({
   thumbUrls: { type: Object as PropType<Record<string, string>>, default: () => ({}) },
   selectedPostId: { type: String, default: '' },
   compact: { type: Boolean, default: false },
+  filter: { type: String as PropType<PostFilter | undefined>, default: undefined },
+  hideToolbar: { type: Boolean, default: false },
   isLiveFb: { type: Boolean, default: false },
   coQuyenCauHinh: { type: Boolean, default: false },
   syncing: { type: Boolean, default: false },
@@ -28,9 +30,18 @@ const emit = defineEmits<{
   select: [post: BaiTruyenThongItem]
   sync: []
   'open-settings': []
+  'update:filter': [filter: PostFilter]
 }>()
 
-const filter = ref<PostFilter>('all')
+const localFilter = ref<PostFilter>('all')
+
+const effectiveFilter = computed<PostFilter>({
+  get: () => props.filter ?? localFilter.value,
+  set: (v) => {
+    localFilter.value = v
+    emit('update:filter', v)
+  },
+})
 
 const counts = computed(() => ({
   all: props.posts.length,
@@ -40,7 +51,7 @@ const counts = computed(() => ({
 }))
 
 const filteredPosts = computed(() => (
-  filter.value === 'all' ? props.posts : props.posts.filter((p) => p.trang_thai === filter.value)
+  effectiveFilter.value === 'all' ? props.posts : props.posts.filter((p) => p.trang_thai === effectiveFilter.value)
 ))
 
 const FILTERS: ReadonlyArray<{ id: PostFilter; label: string }> = [
@@ -68,22 +79,22 @@ function onRowKeydown(post: BaiTruyenThongItem, ev: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
-    <div class="flex flex-wrap items-center justify-between gap-2.5">
+  <div class="flex flex-col gap-3" :class="compact ? 'lg:min-h-0 lg:flex-1' : ''">
+    <div v-if="!hideToolbar" class="flex flex-wrap items-center justify-between gap-2.5">
       <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc trạng thái bài đăng">
         <button v-for="f in FILTERS" :key="f.id" :id="`bbd-filter-${f.id}`" type="button"
-          :aria-pressed="filter === f.id"
+          :aria-pressed="effectiveFilter === f.id"
           class="cursor-pointer rounded-pill border px-3 py-1 text-micro font-semibold transition"
-          :class="filter === f.id ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-steel hover:bg-paper-soft'"
-          @click="filter = f.id">
+          :class="effectiveFilter === f.id ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-steel hover:bg-paper-soft'"
+          @click="effectiveFilter = f.id">
           <span>{{ f.label }}</span>
           <span v-if="f.id !== 'all' && counts[f.id]" class="ml-1 tabular-nums opacity-80">{{ counts[f.id] }}</span>
         </button>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex shrink-0 items-center gap-2">
         <UiButton v-if="isLiveFb" id="bbd-sync-fb" size="sm" :disabled="syncing" @click="emit('sync')">
-          <span class="inline-flex items-center gap-1.5">
+          <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
             <TruyenThongIcon name="refresh-cw" size="xs" :class="syncing ? 'animate-spin' : ''" />
             <span>{{ syncing ? 'Đang đồng bộ…' : 'Đồng bộ Facebook' }}</span>
           </span>
@@ -94,9 +105,10 @@ function onRowKeydown(post: BaiTruyenThongItem, ev: KeyboardEvent) {
       </div>
     </div>
 
-    <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
+    <UiAlert v-if="error" tone="error" class="shrink-0">{{ error }}</UiAlert>
 
-    <div v-if="!error || filteredPosts.length" class="overflow-hidden" :class="card">
+    <div v-if="!error || filteredPosts.length"
+      :class="[card, compact ? 'flex min-h-0 flex-1 flex-col overflow-hidden lg:h-full lg:max-h-side' : 'overflow-hidden']">
       <p v-if="loading && !filteredPosts.length" class="py-10 text-center text-small text-fog">
         Đang tải danh sách bài đăng…
       </p>
@@ -104,12 +116,12 @@ function onRowKeydown(post: BaiTruyenThongItem, ev: KeyboardEvent) {
         Chưa có bài đăng nào trong mục này.
       </p>
 
-      <div v-else class="overflow-x-auto">
+      <div v-else :class="compact ? 'min-h-0 flex-1 overflow-y-auto' : 'overflow-x-auto'">
         <table class="w-full border-collapse text-left text-small">
-          <thead>
+          <thead :class="compact ? 'sticky top-0 z-10 bg-paper' : ''">
             <tr class="border-b border-ash bg-paper text-micro font-semibold tracking-wide text-steel uppercase">
               <th scope="col" class="px-3 py-2.5 whitespace-nowrap">Bài</th>
-              <th scope="col" class="px-3 py-2.5 whitespace-nowrap">Trạng thái</th>
+              <th scope="col" class="px-3 py-2.5 whitespace-nowrap" :class="compact ? 'text-right' : ''">Trạng thái</th>
               <th v-if="!compact" id="bbd-th-binh-luan" scope="col" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Bình luận</th>
               <th v-if="!compact" id="bbd-th-tin-nhan" scope="col" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Tin nhắn</th>
               <th v-if="!compact" id="bbd-th-khach-moi" scope="col" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Khách mới</th>
@@ -135,18 +147,20 @@ function onRowKeydown(post: BaiTruyenThongItem, ev: KeyboardEvent) {
                   <span v-else class="flex size-10 shrink-0 items-center justify-center rounded-button border border-ash bg-paper-soft text-fog">
                     <TruyenThongIcon :name="post.video_meta?.mediaKey ? 'video' : (post.poster_key ? 'image' : 'file-check')" size="sm" />
                   </span>
-                  <div class="min-w-0">
-                    <p class="max-w-72 truncate font-semibold text-charcoal" :title="post.brief">{{ post.brief }}</p>
+                  <div class="min-w-0" :class="compact ? 'max-w-52' : 'max-w-72'">
+                    <p class="truncate font-semibold text-charcoal" :title="post.brief">{{ post.brief }}</p>
                     <p v-if="postMeta(post)" class="truncate text-micro tabular-nums text-fog">{{ postMeta(post) }}</p>
                   </div>
                 </div>
               </td>
 
               <!-- Trạng thái -->
-              <td class="px-3 py-2.5 align-middle whitespace-nowrap">
-                <UiBadge :tone="postStatusBadge(post.trang_thai).tone">
-                  {{ postStatusBadge(post.trang_thai).label }}
-                </UiBadge>
+              <td class="px-3 py-2.5 align-middle whitespace-nowrap" :class="compact ? 'text-right' : ''">
+                <div class="flex items-center" :class="compact ? 'justify-end' : ''">
+                  <UiBadge :tone="postStatusBadge(post.trang_thai).tone">
+                    {{ postStatusBadge(post.trang_thai).label }}
+                  </UiBadge>
+                </div>
               </td>
 
               <!-- Bình luận (wide) -->
