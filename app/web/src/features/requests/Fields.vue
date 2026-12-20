@@ -16,6 +16,7 @@ import ScanInput from './device/ScanInput.vue'
 export type FormFieldView = Omit<ProcessCatalogField, 'name' | 'enumValues'> & {
   name: string
   enumValues?: Array<{ id: string; name: string }>
+  suggestions?: string[]
 }
 
 // task: the open task this form belongs to, so a reviser still sees the request's earlier photos and signature.
@@ -53,14 +54,19 @@ const clearFile = (id: string) => {
     </div>
     <textarea v-else-if="PROSE.has(f.id)" :id="`f-${f.id}`" v-model="values[f.id]" rows="3" :required="f.required"
       :class="[textarea, 'field-sizing-content min-h-20 max-h-80 resize-y']"></textarea>
-    <input
-      v-else
-      :id="`f-${f.id}`"
-      v-model="values[f.id]"
-      type="text"
-      :inputmode="f.type === 'long' ? 'numeric' : undefined"
-      :required="f.required"
-      :class="input"
-    />
+    <template v-else>
+      <input
+        :id="`f-${f.id}`"
+        v-model="values[f.id]"
+        type="text"
+        :list="f.suggestions?.length ? `fl-${f.id}` : undefined"
+        :inputmode="f.type === 'long' ? 'numeric' : undefined"
+        :required="f.required"
+        :class="input"
+      />
+      <datalist v-if="f.suggestions?.length" :id="`fl-${f.id}`">
+        <option v-for="s in f.suggestions" :key="s" :value="s" />
+      </datalist>
+    </template>
   </UiField>
 </template>

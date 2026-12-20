@@ -28,6 +28,10 @@ import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 
 type ProcessOption = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: string; fields: FormFieldView[] }
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
+type IntakeConfigResponse = { nguon?: { items?: Array<{ ten?: string; chiNhanh?: string }> } }
+
+const INTERNAL_CHANNEL_FIELDS = new Set(['senderId', 'lyDoCanNguoi', 'baiId'])
+const CHANNEL_SOURCE_SUGGESTIONS = ['Đăng ký trực tiếp', 'Hotline', 'Facebook Messenger', 'Bình luận Facebook', 'Giới thiệu']
 
 // `loaded`: the process list has arrived, so a key missing from it means the user may not start that process.
 const props = defineProps({ processKey: { type: String, required: true }, processes: { type: Array as PropType<ProcessOption[]>, required: true }, loaded: Boolean, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
@@ -56,6 +60,36 @@ const tuTroLy = ref(false)
 const tuTroLyNgoai = ref(false)
 const quoteInput = ref<HTMLInputElement | null>(null)
 const hasAttachment = computed(() => Boolean(selected.value?.fields.some((f) => f.id === 'attachment')))
+const isChannelIntake = computed(() => Boolean(selected.value?.fields.some((f) => f.id === 'senderId')))
+const ekgProducts = ref<string[]>([])
+const ekgBranches = ref<string[]>([])
+
+async function loadIntakeSuggestions(key: string) {
+  try {
+    const res = await props.callApi<IntakeConfigResponse>('/truyen-thong/cau-hinh')
+    if (!res || selected.value?.key !== key) return
+    const items = Array.isArray(res.nguon?.items) ? res.nguon.items : []
+    ekgProducts.value = [...new Set(items.map((item) => String(item?.ten ?? '').trim()).filter(Boolean))]
+    ekgBranches.value = [...new Set(items.map((item) => String(item?.chiNhanh ?? '').trim()).filter(Boolean))]
+  } catch { /* best-effort */ }
+}
+
+const visibleFields = computed<FormFieldView[]>(() => {
+  const fields = selected.value?.fields ?? []
+  if (!isChannelIntake.value) return fields
+  return fields
+    .filter((f) => !INTERNAL_CHANNEL_FIELDS.has(f.id) || f.required)
+    .map((f) => {
+      const suggestions = f.id === 'sanPham'
+        ? ekgProducts.value
+        : f.id === 'chiNhanh'
+          ? ekgBranches.value
+          : f.id === 'nguonKenh'
+            ? CHANNEL_SOURCE_SUGGESTIONS
+            : undefined
+      return suggestions?.length ? { ...f, suggestions } : f
+    })
+})
 
 watch(values, () => { preflight.value = null }, { deep: true, flush: 'sync' })
 
@@ -105,6 +139,15 @@ watch(() => [props.processKey, props.processes] as const, ([key, list]) => {
   if (found) pick(found)
   else selected.value = null
 }, { immediate: true })
+
+watch(() => [selected.value?.key ?? '', isChannelIntake.value] as const, ([key, intake]) => {
+  ekgProducts.value = []
+  ekgBranches.value = []
+  if (key && intake) void loadIntakeSuggestions(key)
+}, { immediate: true })
+onActivated(() => {
+  if (selected.value && isChannelIntake.value) void loadIntakeSuggestions(selected.value.key)
+})
 
 function adopt(fresh: ProcessOption) {
   const { values: kept, dropped } = keepValues(values.value, selected.value!.fields, fresh.fields)
@@ -247,7 +290,7 @@ const submit = () => run('Đang gửi…', async () => {
           <small class="text-micro text-fog">Trợ lý chỉ điền các mục còn trống. Bạn có thể sửa trực tiếp trên biểu mẫu.</small>
         </div>
 
-        <div class="mt-5 grid gap-4 md:grid-cols-2"><Fields v-model="values" :fields="selected.fields" @upload="upload" /></div>
+        <div class="mt-5 grid gap-4 md:grid-cols-2"><Fields v-model="values" :fields="visibleFields" @upload="upload" /></div>
 
         <UiAlert v-if="warnings.length" tone="wait" class="mt-5" aria-label="Lưu ý từ các lần trước">
           <h4 class="text-title font-semibold">Lưu ý từ các lần trước</h4>
