@@ -102,6 +102,11 @@ test('nhanDienTinhHuong recognizes all 4 situations plus khac and enforces prior
     nhanDienTinhHuong(['Mình muốn lựa chọn giải pháp sát thực tế công việc, cảm ơn shop', 'SĐT 0909123456'], 'Khách để lại SĐT'),
     'khac',
   )
+
+  // NFD-decomposed Vietnamese text still matches accurately
+  assert.equal(nhanDienTinhHuong(['Giảm cho em chút nhé'.normalize('NFD')], ''), 'xin-giam-gia')
+  assert.equal(nhanDienTinhHuong(['Dịch vụ quá tệ'.normalize('NFD')], ''), 'phan-nan')
+  assert.equal(nhanDienTinhHuong(['Cho hỏi lịch khai giảng'.normalize('NFD')], ''), 'hoi-lich')
 })
 
 // ---------------- 2. trichCachXuLy ----------------
@@ -166,6 +171,13 @@ test('trichCachXuLy matches real pack quy-che-truyen-thong.txt files (dao-tao an
 
   const dnOutOfEkg = trichCachXuLy('ngoai-ekg', dnClauses)
   assert.ok(dnOutOfEkg, 'doanh-nghiep must match ngoai-ekg')
+
+  // Real doanh-nghiep Điều 2 quotes "hoàn tiền 100% không điều kiện" as a forbidden ad phrase, NOT complaint handling -> must return null
+  assert.equal(
+    trichCachXuLy('phan-nan', dnClauses),
+    null,
+    'doanh-nghiep Điều 2 (Từ ngữ cấm) must not false-match phan-nan',
+  )
 })
 
 // ---------------- 3. hoTro() with LLM + fallback + anti-hallucination ----------------
@@ -300,6 +312,114 @@ test('hoTro builds summary via chat, matches Quy chế, reuses EKG-grounded goiY
   assert.match(hallRes.tomTat, /9\.800\.000đ/)
 })
 
+test('hoTro preserves resolved sanPham for goiY on multi-item EKG, passes tools=undefined to chat, and uses newest blockedReason + quoted price in fallback', async () => {
+  xoaToanBoCacheGiu()
+  let receivedTools: unknown = 'UNSET'
+
+  const multiGw: GwFn = async (_svc, path) => {
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, nguon_slug: 'khoa_hoc', quy_che_ma: 'quy-che-truyen-thong' }]
+    }
+    if (path.startsWith('/data/hoi_thoai')) {
+      // ht.san_pham intentionally empty; product comes from procVars/khach
+      return [{ sender_id: 'sb_multi', ho_ten: 'Hoàng Thành', san_pham: '', chi_nhanh: '' }]
+    }
+    if (path.startsWith('/data/tuong_tac_fb')) {
+      // Returned newest first (desc)
+      return [
+        {
+          id: 'm4',
+          chieu: 'ra',
+          noi_dung: 'Bị giữ lại lần 2',
+          kiem_soat_ok: false,
+          canh_bao: [{ loai: 'phan-tram-sai', giaTri: '30%', lyDo: 'Lý do chặn mới nhất: vượt mức giảm 15%' }],
+          tao_luc: '2026-12-20T04:10:00Z',
+        },
+        {
+          id: 'm3',
+          chieu: 'vao',
+          noi_dung: 'Giảm thêm 30% được không?',
+          kiem_soat_ok: true,
+          canh_bao: [],
+          tao_luc: '2026-12-20T04:09:00Z',
+        },
+        {
+          id: 'm2',
+          chieu: 'ra',
+          noi_dung: 'Dạ học phí Fullstack AI là 9.800.000đ, ưu đãi 15% nhóm 2 ạ.',
+          kiem_soat_ok: true,
+          canh_bao: [],
+          tao_luc: '2026-12-20T04:05:00Z',
+        },
+        {
+          id: 'm1',
+          chieu: 'ra',
+          noi_dung: 'Bị giữ lại lần 1',
+          kiem_soat_ok: false,
+          canh_bao: [{ loai: 'gia-sai', giaTri: '5.000.000đ', lyDo: 'Lý do chặn cũ' }],
+          tao_luc: '2026-12-20T04:01:00Z',
+        },
+        {
+          id: 'm0',
+          chieu: 'ra',
+          noi_dung: 'Dạ khóa IELTS có học phí 6.500.000đ, ưu đãi 10% ạ.',
+          kiem_soat_ok: true,
+          canh_bao: [],
+          tao_luc: '2026-12-20T04:00:00Z',
+        },
+      ]
+    }
+    if (path.startsWith('/data/khach_tu_kenh')) {
+      return [{
+        id: 'k-multi',
+        sender_id: 'sb_multi',
+        ho_ten: 'Hoàng Thành',
+        sdt: '',
+        san_pham: 'Fullstack AI',
+        chi_nhanh: 'Bình Thạnh',
+        process_instance_id: 'pi-multi',
+        ghi_chu_nho: '',
+      }]
+    }
+    if (path === '/workflow/runtime/process-instances/pi-multi') return { id: 'pi-multi' }
+    if (path === '/workflow/query/tasks') return { data: [{ id: 't-multi', assignee: 'nv.linh' }] }
+    if (path === '/workflow/runtime/tasks/t-multi/identitylinks') return [{ type: 'candidate', group: 'tu-van-binh-thanh' }]
+    if (path === '/workflow/runtime/process-instances/pi-multi/variables') {
+      return [
+        { name: 'sanPham', value: 'Fullstack AI' },
+        { name: 'chiNhanh', value: 'Bình Thạnh' },
+      ]
+    }
+    if (path.startsWith('/data/ngoai_khoa_hoc')) {
+      return [
+        { ma_kh: 'IELTS', ten_khoa_hoc: 'IELTS 6.5+', hoc_phi: 6_500_000, uu_dai: 'Giảm 10%', chi_nhanh: 'Quận 1', hotline: '18008866' },
+        { ma_kh: 'FS-AI', ten_khoa_hoc: 'Fullstack AI', hoc_phi: 9_800_000, uu_dai: 'Giảm 15% nhóm 2', chi_nhanh: 'Bình Thạnh', hotline: '18008866' },
+      ]
+    }
+    if (path.startsWith('/data/ekg_nguon')) return [{ trang_thai: 'hoat-dong' }]
+    return []
+  }
+
+  const res = await hoTro(
+    makeDeps({
+      gw: multiGw,
+      chat: async (_msgs, tools) => {
+        receivedTools = tools
+        throw new Error('force fallback')
+      },
+    }),
+    'sb_multi',
+  )
+
+  assert.equal(receivedTools, undefined, 'd.chat must receive tools=undefined (not [])')
+  assert.match(res.goiY, /Fullstack AI/, 'goiY must use resolved sanPham from procVars/khach when ht.san_pham is empty')
+  assert.match(res.goiY, /9\.800\.000đ/)
+  assert.doesNotMatch(res.goiY, /IELTS/, 'goiY must not fall back to unrelated first catalog item')
+  assert.match(res.viSao, /Lý do chặn mới nhất/, 'viSao must pick newest blockedReason')
+  assert.match(res.tomTat, /9\.800\.000đ/, 'fallback summary must pick newest quoted price')
+  assert.match(res.tomTat, /15%/, 'fallback summary must pick newest quoted percent')
+})
+
 // ---------------- 4. HTTP route GET /api/truyen-thong/hoi-thoai/:senderId/ho-tro (Spec 4.8 fail-closed) ----------------
 
 test('GET /api/truyen-thong/hoi-thoai/:senderId/ho-tro enforces bat_kenh_khach, Spec 4.8 group checks, and fail-closed 502 on Flowable outage', async (t) => {
@@ -364,6 +484,7 @@ test('GET /api/truyen-thong/hoi-thoai/:senderId/ho-tro enforces bat_kenh_khach, 
     gw: fakeGw,
     bffToken: async () => 'svc',
     verifyUser: async () => currentUser,
+    chat: async () => { throw new Error('offline in test') },
     env: { TRUYEN_THONG_WORKER: 'off' },
   })
   t.after(() => app.close())

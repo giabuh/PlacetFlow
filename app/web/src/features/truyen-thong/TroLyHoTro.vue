@@ -83,6 +83,8 @@ const busyReply = computed(() => loading.value || replyLoading.value)
 async function fetchAnotherReply() {
   const sid = props.senderId.trim()
   if (!sid) {
+    ++replySeq
+    replyLoading.value = false
     suggestion.value = ''
     err.value = ''
     return
@@ -108,6 +110,10 @@ async function fetchAnotherReply() {
 async function fetchSupport() {
   const sid = props.senderId.trim()
   if (!sid) {
+    ++seq
+    ++replySeq
+    loading.value = false
+    replyLoading.value = false
     viSaoApi.value = ''
     tomTatApi.value = ''
     cachXuLy.value = null
@@ -126,6 +132,8 @@ async function fetchSupport() {
     if (ticket !== seq) return
     const hasSupportData = Boolean(res && (res.viSao || res.tomTat || res.goiY || res.cachXuLy))
     if (hasSupportData) {
+      ++replySeq
+      replyLoading.value = false
       viSaoApi.value = String(res.viSao ?? '').trim()
       tomTatApi.value = String(res.tomTat ?? '').trim()
       cachXuLy.value = res.cachXuLy && Array.isArray(res.cachXuLy.buoc) && res.cachXuLy.buoc.length
@@ -155,11 +163,16 @@ function useReply() {
 }
 
 watch(() => [props.senderId, props.taskId], () => {
+  ++seq
+  ++replySeq
+  loading.value = false
+  replyLoading.value = false
   viSaoApi.value = ''
   tomTatApi.value = ''
   cachXuLy.value = null
   tinhHuong.value = 'khac'
   suggestion.value = ''
+  err.value = ''
   void fetchSupport()
 }, { immediate: true })
 </script>

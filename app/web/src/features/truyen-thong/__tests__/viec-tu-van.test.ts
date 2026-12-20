@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { reactive } from 'vue'
 import { mountSfc, type MountedPage } from '../../../../dev/mount-sfc.mts'
 import { NAVIGATE, REFRESH } from '../../../core/run.ts'
 import { quyetDinhTuNut } from '../truyen-thong.ts'
@@ -678,5 +679,90 @@ test('non-holder cannot edit SĐT before claiming; claiming switches left tab to
   await flush(errPage)
   assert.match(errPage.text, /Không đọc được hội thoại từ Flowable/)
   errPage.unmount()
+})
+
+test('TroLyHoTro ignores stale in-flight "Câu khác" response from Customer A after switching to Customer B', async () => {
+  let resolveSlowA!: (v: { goiY: string }) => void
+  const slowReplyA = new Promise<{ goiY: string }>((r) => { resolveSlowA = r })
+
+  const callApi = async (path: string, init: { method?: string } = {}) => {
+    const method = init.method ?? 'GET'
+    if (method === 'GET' && path === '/truyen-thong/viec-tu-van') {
+      return { toi: 'nv.linh', dangGiu: [], choNhan: [] }
+    }
+    if (method === 'GET' && path === '/truyen-thong/hoi-thoai/sb_a') {
+      return {
+        row: { senderId: 'sb_a', hoTen: 'Khách A', sanPham: 'Fullstack AI', chiNhanh: 'Bình Thạnh', lyDo: 'Lý do A', tinCuoi: '', tinCuoiLuc: null, choTu: null, nguoiGiu: 'nv.linh', taskId: 'task-a', processInstanceId: 'pi-a', nhom: [], sdt: '' },
+        messages: [],
+        khach: null,
+        lich: [],
+        laQuanLy: false,
+        toi: 'nv.linh',
+      }
+    }
+    if (method === 'GET' && path === '/truyen-thong/hoi-thoai/sb_b') {
+      return {
+        row: { senderId: 'sb_b', hoTen: 'Khách B', sanPham: 'IELTS 6.5+', chiNhanh: 'Quận 1', lyDo: 'Lý do B', tinCuoi: '', tinCuoiLuc: null, choTu: null, nguoiGiu: 'nv.linh', taskId: 'task-b', processInstanceId: 'pi-b', nhom: [], sdt: '' },
+        messages: [],
+        khach: null,
+        lich: [],
+        laQuanLy: false,
+        toi: 'nv.linh',
+      }
+    }
+    if (method === 'GET' && path === '/truyen-thong/hoi-thoai/sb_a/ho-tro') {
+      return { viSao: 'Lý do A', tomTat: 'Tóm tắt A', cachXuLy: null, goiY: 'Gợi ý ban đầu của A', tinhHuong: 'khac' }
+    }
+    if (method === 'POST' && path === '/truyen-thong/hoi-thoai/sb_a/goi-y') {
+      return slowReplyA
+    }
+    if (method === 'GET' && path === '/truyen-thong/hoi-thoai/sb_b/ho-tro') {
+      return { viSao: 'Lý do B', tomTat: 'Tóm tắt B', cachXuLy: null, goiY: 'Gợi ý chính xác của B', tinhHuong: 'khac' }
+    }
+    return {}
+  }
+
+  const reactiveTask = reactive(makeConsultTask({
+    id: 'task-a',
+    details: [
+      { id: 'hoTenKhach', name: 'Họ tên khách', value: 'Khách A' },
+      { id: 'senderId', name: 'Mã khách trên kênh', value: 'sb_a' },
+      { id: 'sanPham', name: 'Sản phẩm', value: 'Fullstack AI' },
+      { id: 'lyDoCanNguoi', name: 'Lý do cần người', value: 'Lý do A' },
+    ],
+  }))
+
+  const page = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: reactiveTask,
+    currentUser: 'nv.linh',
+    callApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(page)
+  assert.match(page.text, /Gợi ý ban đầu của A/)
+
+  // Start slow "Câu khác" for Customer A (remains in-flight)
+  await page.click('tt-goi-y-khac')
+
+  // Switch task to Customer B while Customer A's /goi-y is still pending
+  reactiveTask.id = 'task-b'
+  reactiveTask.details = [
+    { id: 'hoTenKhach', name: 'Họ tên khách', value: 'Khách B' },
+    { id: 'senderId', name: 'Mã khách trên kênh', value: 'sb_b' },
+    { id: 'sanPham', name: 'Sản phẩm', value: 'IELTS 6.5+' },
+    { id: 'lyDoCanNguoi', name: 'Lý do cần người', value: 'Lý do B' },
+  ]
+  await flush(page)
+  assert.match(page.text, /Gợi ý chính xác của B/)
+  // Ensure "Câu khác" button for B is NOT stuck disabled by A's in-flight replyLoading
+  assert.equal(Boolean(page.need('tt-goi-y-khac').props.disabled), false)
+
+  // Now Customer A's late /goi-y response arrives -> must be ignored!
+  resolveSlowA({ goiY: 'GỢI Ý CŨ CỦA KHÁCH A BỊ RÒ RỈ' })
+  await flush(page)
+
+  assert.match(page.text, /Gợi ý chính xác của B/)
+  assert.doesNotMatch(page.text, /GỢI Ý CŨ CỦA KHÁCH A BỊ RÒ RỈ/)
+  page.unmount()
 })
 

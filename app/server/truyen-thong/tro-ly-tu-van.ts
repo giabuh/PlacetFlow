@@ -60,8 +60,11 @@ const HOI_LICH_RE =
   /(?<![\p{L}\p{N}])(?:lịch|lich\s*hoc|lich\s*khai\s*giang|ca\s*học|ca\s*hoc|ca\s*sáng|ca\s*chiều|ca\s*tối|ca\s*toi|ca|cuối\s*tuần|cuoi\s*tuan|giờ\s*học|gio\s*hoc|khai\s*giảng|khai\s*giang)(?![\p{L}\p{N}])/iu
 
 export function nhanDienTinhHuong(tinKhach: string[], lyDoCanNguoi: string): TinhHuong {
-  const customerText = (Array.isArray(tinKhach) ? tinKhach : []).map((s) => String(s ?? '').trim()).filter(Boolean).join(' ')
-  const reasonText = String(lyDoCanNguoi ?? '').trim()
+  const customerText = (Array.isArray(tinKhach) ? tinKhach : [])
+    .map((s) => String(s ?? '').normalize('NFC').trim())
+    .filter(Boolean)
+    .join(' ')
+  const reasonText = String(lyDoCanNguoi ?? '').normalize('NFC').trim()
   const combined = [customerText, reasonText].filter(Boolean).join(' ')
   if (!combined) return 'khac'
 
@@ -112,7 +115,11 @@ export function trichCachXuLy(
   let bestScore = 0
   for (const clause of quyChe) {
     const titleFold = fold(clause.tieuDe ?? '')
-    const bodyFold = fold(clause.noiDung ?? '')
+    // Forbidden-phrase clauses quote banned claims like "hoàn tiền 100%" and are not complaint-handling procedures.
+    if (tinhHuong === 'phan-nan' && (titleFold.includes('tu ngu cam') || titleFold.includes('tu cam'))) continue
+    // Strip quoted examples ("..." / “...”) so banned-phrase examples do not trigger false keyword matches.
+    const bodyWithoutQuotes = String(clause.noiDung ?? '').replace(/["“][^"”]{0,160}["”]/g, ' ')
+    const bodyFold = fold(bodyWithoutQuotes)
     let score = 0
     for (const kw of keywords) {
       if (titleFold.includes(kw)) score += 3
@@ -191,7 +198,7 @@ function taoTomTatDuPhong(input: {
   const sp = input.sanPham.trim()
   const cn = input.chiNhanh.trim() && input.chiNhanh.trim() !== 'Chưa rõ' ? input.chiNhanh.trim() : ''
 
-  const quotedMsgs = input.messages.filter((m) => m.chieu === 'ra' && m.kiem_soat_ok)
+  const quotedMsgs = [...input.messages].reverse().filter((m) => m.chieu === 'ra' && m.kiem_soat_ok)
   const quotedPrices: string[] = []
   const quotedPercents: string[] = []
   for (const m of quotedMsgs) {
@@ -256,7 +263,8 @@ export async function hoTro(
     procVars = varsMap(Array.isArray(rawVars) ? rawVars : [])
   }
 
-  const blockedReason = messages
+  const blockedReason = [...messages]
+    .reverse()
     .find((m) => m.chieu === 'ra' && (!m.kiem_soat_ok || m.canh_bao?.length))
     ?.canh_bao?.[0]?.lyDo?.trim() ?? ''
   const khachNote = String(khach?.ghi_chu_nho ?? '').replace(RETRY_PREFIX_RE, '').trim()
@@ -275,9 +283,9 @@ export async function hoTro(
   )
 
   const fallbackSummary = taoTomTatDuPhong({ viSao, sanPham, chiNhanh, sdt, messages })
-  let tomTat = fallbackSummary
 
-  if (messages.length || lyDoCanNguoi) {
+  const buildTomTat = async (): Promise<string> => {
+    if (!messages.length && !lyDoCanNguoi) return fallbackSummary
     const matchedEkg = chonSanPhamPhuHop(`${sanPham} ${tinKhach.slice(-2).join(' ')}`, nguon.items)
     const sys = [
       'Bạn tóm tắt ngắn gọn tình hình khách hàng cho tư vấn viên chuẩn bị tiếp nhận.',
@@ -308,7 +316,7 @@ export async function hoTro(
       try {
         const reply = await d.chat(
           [{ role: 'system', content: sys }, { role: 'user', content: usr }],
-          [],
+          undefined,
           { feature: 'truyen-thong', log: d.log, env: d.env, fetch: d.fetchFn, timeoutMs: 12_000 },
         )
         llmText = String(reply?.content ?? '').trim()
@@ -330,19 +338,24 @@ export async function hoTro(
           sdt,
         ].filter(Boolean),
       })
-      if (check.trangThai === 'hop-le') tomTat = candidate
+      if (check.trangThai === 'hop-le') return candidate
     }
+    return fallbackSummary
   }
 
-  const goiY = await soanGoiYTraLoi({
-    cauHinh,
-    ht,
-    history: messages,
-    sanPham: nguon.items,
-    quyChe,
-    env: d.env,
-    fetchFn: d.fetchFn,
-  })
+  const htForGoiY = sanPham ? { ...(ht ?? {}), san_pham: sanPham } : ht
+  const [tomTat, goiY] = await Promise.all([
+    buildTomTat(),
+    soanGoiYTraLoi({
+      cauHinh,
+      ht: htForGoiY,
+      history: messages,
+      sanPham: nguon.items,
+      quyChe,
+      env: d.env,
+      fetchFn: d.fetchFn,
+    }),
+  ])
 
   return { viSao, tomTat, cachXuLy, goiY, tinhHuong }
 }
