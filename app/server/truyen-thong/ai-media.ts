@@ -381,10 +381,10 @@ export type SvgPosterInput = {
 export type PosterStockAsset = 'bg-ielts-class.jpg' | 'bg-coding-class.jpg' | 'bg-commerce-team.jpg'
 
 const TECH_THEME_RE =
-  /(?<![\p{L}\p{N}])(?:tech|code|coding|web|ai|fullstack|full-stack|backend|frontend|devops|data|python|sql|javascript|typescript|react|node\.?js|analytics|software|developer|bootcamp)(?![\p{L}\p{N}])|lập\s*trình|phân\s*tích\s*dữ\s*liệu|công\s*nghệ|phần\s*mềm|trí\s*tuệ\s*nhân\s*tạo|khoa\s*học\s*dữ\s*liệu/iu
+  /(?<![\p{L}\p{N}])(?:tech|code|coding|web|website|ai|fullstack|full-stack|backend|frontend|devops|data|python|sql|javascript|typescript|react|node\.?js|analytics|software|developer|bootcamp)(?![\p{L}\p{N}])|lập\s*trình|phân\s*tích\s*dữ\s*liệu|công\s*nghệ|phần\s*mềm|trí\s*tuệ\s*nhân\s*tạo|khoa\s*học\s*dữ\s*liệu/iu
 
 const EDU_THEME_RE =
-  /(?<![\p{L}\p{N}])(?:ielts|toeic|toefl|english|education|language|academy)(?![\p{L}\p{N}])|tiếng\s*anh|anh\s*ngữ|giao\s*tiếp|khóa\s*học|học\s*viên|tuyển\s*sinh|đào\s*tạo|lớp\s*học|học\s*phí/iu
+  /(?<![\p{L}\p{N}])(?:ielts|toeic|toefl|english|education|language|academy)(?![\p{L}\p{N}])|tiếng\s*anh|anh\s*ngữ|giao\s*tiếp|kh(?:óa|oá)\s*học|học\s*viên|tuyển\s*sinh|đào\s*tạo|lớp\s*học|học\s*phí/iu
 
 const COMMERCE_THEME_RE =
   /(?<![\p{L}\p{N}])(?:commerce|retail|warehouse|business|pos|crm|erp)(?![\p{L}\p{N}])|quản\s*lý\s*kho|bán\s*hàng|bán\s*lẻ|doanh\s*nghiệp|thương\s*mại|cửa\s*hàng|gói\s*kho/iu
@@ -404,8 +404,14 @@ export function chonAnhNenPoster(
 }
 
 const PNG_MAGIC_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-const ALLOWED_PHOTO_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const cachedPhotoDataUri = new Map<PosterStockAsset, string | null>()
+
+function detectResvgPhotoMime(buf: Buffer): 'image/jpeg' | 'image/png' | 'image/gif' | null {
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg'
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(PNG_MAGIC_BYTES)) return 'image/png'
+  if (buf.length >= 4 && buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return 'image/gif'
+  return null
+}
 
 function loadStockPhotoDataUri(fileName: PosterStockAsset): string | null {
   if (cachedPhotoDataUri.has(fileName)) return cachedPhotoDataUri.get(fileName) ?? null
@@ -427,12 +433,10 @@ function loadStockPhotoDataUri(fileName: PosterStockAsset): string | null {
 
 function resolvePhotoDataUri(input: SvgPosterInput): string | null {
   if (input.photoBuffer?.length) {
-    const rawMime = (input.photoMime ?? '').trim().toLowerCase().replace(/^image\/jpg$/, 'image/jpeg')
-    const detected = input.photoBuffer.length >= 8 && input.photoBuffer.subarray(0, 8).equals(PNG_MAGIC_BYTES)
-      ? 'image/png'
-      : 'image/jpeg'
-    const mime = ALLOWED_PHOTO_MIMES.has(rawMime) ? rawMime : detected
-    return `data:${mime};base64,${input.photoBuffer.toString('base64')}`
+    const detected = detectResvgPhotoMime(input.photoBuffer)
+    if (detected) {
+      return `data:${detected};base64,${input.photoBuffer.toString('base64')}`
+    }
   }
   return loadStockPhotoDataUri(chonAnhNenPoster(input))
 }
@@ -456,7 +460,15 @@ export function buildBanner1PosterSvg(
     .map((v) => String(v ?? '').trim())
     .find((v) => v.length > 0 && normalizeCmp(v) !== orgCmp)
   const pillText = pillCandidate ? clipText(pillCandidate, 26) : ''
-  const pillWidth = pillText ? Math.min(440, Math.max(148, estimateTextWidth(pillText, 24, 700) + 64)) : 0
+  let pillFontSize = 24
+  if (pillText) {
+    if (estimateTextWidth(pillText, 24, 700) + 56 > 440) pillFontSize = 20
+    if (estimateTextWidth(pillText, pillFontSize, 700) + 56 > 440) pillFontSize = 18
+  }
+  const pillWidth = pillText
+    ? Math.min(440, Math.max(148, estimateTextWidth(pillText, pillFontSize, 700) + 56))
+    : 0
+  const pillTextY = Math.round(74 + pillFontSize * 0.34)
   const pillX = pillText ? 1016 - pillWidth : 1016
   const brandClipWidth = pillText ? Math.max(240, pillX - 64 - 24) : 952
 
@@ -464,7 +476,7 @@ export function buildBanner1PosterSvg(
     ? `<g clip-path="url(#pillClip)">
     <rect x="${pillX}" y="50" width="${pillWidth}" height="52" rx="26" fill="#0F172A" fill-opacity="0.22"/>
     <rect x="${pillX}" y="48" width="${pillWidth}" height="52" rx="26" fill="#FFFFFF" fill-opacity="0.95"/>
-    <text x="${Math.round(pillX + pillWidth / 2)}" y="82" text-anchor="middle" fill="#0F172A" font-family="${fontAttr}" font-size="24" font-weight="700">${escapeXml(pillText)}</text>
+    <text x="${Math.round(pillX + pillWidth / 2)}" y="${pillTextY}" text-anchor="middle" fill="#0F172A" font-family="${fontAttr}" font-size="${pillFontSize}" font-weight="700">${escapeXml(pillText)}</text>
   </g>`
     : ''
 
@@ -473,6 +485,7 @@ export function buildBanner1PosterSvg(
   const priceRaw = (input.giaHienThi || '').trim()
   const hotlineRaw = (input.hotline || '').trim()
   const ctaRaw = (c?.cta || '').trim()
+  const promoRaw = (input.uuDai || '').trim()
 
   let leftText = ''
   let leftFontSize = 58
@@ -493,17 +506,24 @@ export function buildBanner1PosterSvg(
     leftBaselineY = 996
   }
 
+  if (leftText) {
+    const maxLeftWidth = promoRaw ? 600 : 940
+    const initialLeftWidth = estimateTextWidth(leftText, leftFontSize, 800)
+    if (initialLeftWidth > maxLeftWidth) {
+      leftFontSize = Math.max(28, Math.floor((leftFontSize * maxLeftWidth) / initialLeftWidth))
+    }
+  }
+
   const leftBarSvg = leftText
     ? `<text x="66" y="${leftBaselineY + 2}" fill="#0F172A" fill-opacity="0.5" font-family="${fontAttr}" font-size="${leftFontSize}" font-weight="800">${escapeXml(leftText)}</text>
   <text x="64" y="${leftBaselineY}" fill="#FFFFFF" font-family="${fontAttr}" font-size="${leftFontSize}" font-weight="800">${escapeXml(leftText)}</text>`
     : ''
 
-  const promoRaw = (input.uuDai || '').trim()
   let rightBarSvg = ''
   if (promoRaw) {
     const promoClipped = clipText(promoRaw, 34)
     const leftWidth = leftText ? estimateTextWidth(leftText, leftFontSize, 800) : 0
-    const availRight = leftWidth > 0 ? Math.max(240, 952 - leftWidth - 36) : 952
+    const availRight = leftWidth > 0 ? Math.max(260, 952 - leftWidth - 36) : 952
     if (estimateTextWidth(promoClipped, 30, 700) <= availRight) {
       const xml = escapeXml(promoClipped)
       rightBarSvg = `<text x="1017" y="1000" text-anchor="end" fill="#0F172A" fill-opacity="0.45" font-family="${fontAttr}" font-size="30" font-weight="700">${xml}</text>
@@ -513,7 +533,7 @@ export function buildBanner1PosterSvg(
       rightBarSvg = `<text x="1017" y="1000" text-anchor="end" fill="#0F172A" fill-opacity="0.45" font-family="${fontAttr}" font-size="26" font-weight="700">${xml}</text>
   <text x="1016" y="998" text-anchor="end" fill="#FDE68A" font-family="${fontAttr}" font-size="26" font-weight="700">${xml}</text>`
     } else {
-      const maxCharsPerLine = Math.max(12, Math.floor(availRight / (26 * 0.62)))
+      const maxCharsPerLine = Math.max(10, Math.floor(availRight / (26 * 0.68)))
       const promoLines = wrapText(promoClipped, maxCharsPerLine, 2)
       if (promoLines.length >= 2) {
         rightBarSvg = promoLines.map((line, i) => {
@@ -534,7 +554,8 @@ export function buildBanner1PosterSvg(
   const subBase = (c?.subline || input.phuDe || '').trim()
   const subParts: string[] = subBase ? [subBase] : []
   const branchRaw = (input.chiNhanh || '').trim()
-  if (branchRaw && !normalizeCmp(subParts.join(' ')).includes(normalizeCmp(branchRaw))) {
+  const branchInPill = Boolean(pillText && branchRaw && normalizeCmp(pillText) === normalizeCmp(branchRaw))
+  if (branchRaw && !branchInPill && !normalizeCmp(subParts.join(' ')).includes(normalizeCmp(branchRaw))) {
     const candidate = [...subParts, branchRaw].join(' · ')
     if (subParts.length === 0 || candidate.length <= 58) subParts.push(branchRaw)
   }
@@ -571,9 +592,9 @@ export function buildBanner1PosterSvg(
   <text x="64" y="${y}" fill="#FFFFFF" font-family="${fontAttr}" font-size="${headlineFontSize}" font-weight="800">${xml}</text>`
   }).join('\n  ')
 
-  const backgroundLayer = photoDataUri
-    ? `<image href="${photoDataUri}" x="0" y="0" width="1080" height="1080" preserveAspectRatio="xMidYMid slice"/>`
-    : `<rect x="0" y="0" width="1080" height="1080" fill="url(#fallbackSlate)"/>`
+  const photoLayer = photoDataUri
+    ? `<image href="${escapeXml(photoDataUri)}" x="0" y="0" width="1080" height="1080" preserveAspectRatio="xMidYMid slice"/>`
+    : ''
 
   const showDivider = Boolean(leftText || rightBarSvg)
   const dividerSvg = showDivider
@@ -601,7 +622,8 @@ export function buildBanner1PosterSvg(
     <clipPath id="brandClip"><rect x="64" y="40" width="${brandClipWidth}" height="72"/></clipPath>
     ${pillText ? `<clipPath id="pillClip"><rect x="${pillX}" y="46" width="${pillWidth}" height="60" rx="26"/></clipPath>` : ''}
   </defs>
-  ${backgroundLayer}
+  <rect x="0" y="0" width="1080" height="1080" fill="url(#fallbackSlate)"/>
+  ${photoLayer}
   <rect x="0" y="0" width="1080" height="1080" fill="url(#topScrim)"/>
   <rect x="0" y="0" width="1080" height="1080" fill="url(#bottomScrim)"/>
   <g clip-path="url(#brandClip)">

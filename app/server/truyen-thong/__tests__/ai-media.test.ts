@@ -53,6 +53,14 @@ test('chonAnhNenPoster selects real editorial photo by course/product theme with
     'bg-coding-class.jpg',
   )
   assert.equal(
+    chonAnhNenPoster({ tieuDe: 'Thiết kế Website doanh nghiệp', phuDe: 'Chuẩn SEO' }),
+    'bg-coding-class.jpg',
+  )
+  assert.equal(
+    chonAnhNenPoster({ tieuDe: 'Khoá học kỹ năng thuyết trình', phuDe: 'Cuối tuần' }),
+    'bg-ielts-class.jpg',
+  )
+  assert.equal(
     chonAnhNenPoster({ tieuDe: 'Ưu đãi tháng 12', phuDe: 'Thông tin chung', creative: { motif: 'language' } }),
     'bg-ielts-class.jpg',
   )
@@ -130,6 +138,58 @@ test('buildBanner1PosterSvg deduplicates kicker matching orgName, avoids overlap
     'data:image/jpeg;base64,AAAA',
   )
   assert.match(svgNoPrice, /Hotline 1800 8866/)
+
+  // Always renders opaque fallbackSlate rect UNDERNEATH <image> and XML-escapes photoDataUri
+  const svgBackdrop = buildBanner1PosterSvg(
+    {
+      tieuDe: 'Gói Quản lý Kho Pro',
+      phuDe: 'Quản lý kho thông minh',
+      giaHienThi: '4.500.000đ',
+      uuDai: 'Giảm 15%',
+      orgName: 'PlacetFlow',
+      chiNhanh: 'TP.HCM',
+    },
+    'Segoe UI',
+    'data:image/png;base64,AAA&"BBB',
+  )
+  const slateIdx = svgBackdrop.indexOf('fill="url(#fallbackSlate)"')
+  const imgIdx = svgBackdrop.indexOf('<image href="')
+  assert.ok(slateIdx > 0 && imgIdx > slateIdx, 'fallbackSlate rect must appear before <image>')
+  assert.match(svgBackdrop, /href="data:image\/png;base64,AAA&amp;&quot;BBB"/)
+  // Since chiNhanh ("TP.HCM") is already in the top-right pill, subtitle does not duplicate "· TP.HCM"
+  assert.doesNotMatch(svgBackdrop, /Quản lý kho thông minh · TP\.HCM/)
+
+  // Wide uppercase 26-char kicker scales pill font down (24 -> 20 or 18) instead of clipping
+  const svgWidePill = buildBanner1PosterSvg(
+    {
+      tieuDe: 'IELTS 6.5+',
+      phuDe: 'Lộ trình 12 tuần',
+      giaHienThi: '7.500.000đ',
+      uuDai: 'Giảm 10%',
+      orgName: 'EduFlow',
+      creative: { kicker: 'CHƯƠNG TRÌNH KHAI GIẢNG Q1' },
+    },
+    'Segoe UI',
+    'data:image/jpeg;base64,AAAA',
+  )
+  assert.match(svgWidePill, /font-size="(?:20|18)" font-weight="700">CHƯƠNG TRÌNH KHAI GIẢNG Q1/)
+
+  // Very wide 22-char bottom-left price scales down below 48px when promo is present so bottom bar never collides
+  const svgWideLeft = buildBanner1PosterSvg(
+    {
+      tieuDe: 'Gói Enterprise',
+      phuDe: 'Giải pháp toàn diện',
+      giaHienThi: '125.000.000 VND / khóa',
+      uuDai: 'Giảm 20% khi đăng ký trọn năm học',
+      orgName: 'PlacetFlow',
+    },
+    'Segoe UI',
+    'data:image/jpeg;base64,AAAA',
+  )
+  const leftSizeMatch = /font-size="(\d+)" font-weight="800">125\.000\.000 VND \/ khóa/.exec(svgWideLeft)
+  assert.ok(leftSizeMatch && Number(leftSizeMatch[1]) < 48, `Expected leftFontSize < 48, got ${leftSizeMatch?.[1]}`)
+  assert.match(svgWideLeft, /y="968" text-anchor="end"/)
+  assert.match(svgWideLeft, /y="1002" text-anchor="end"/)
 })
 
 test('renderSvgFallbackPng produces valid high-res PNG with embedded real JPEG photo and Vietnamese diacritics', async () => {
@@ -169,6 +229,79 @@ test('renderSvgFallbackPng wraps caller-supplied custom photoBuffer when provide
   })
   assert.deepEqual(wrapped.subarray(0, 8), PNG_MAGIC)
   assert.ok(wrapped.length > 20_000)
+})
+
+test('vePosterHoacFallback with valid photoBuffer skips Image AI fetch and returns nguon="svg", while WebP/corrupt photoBuffer safely falls back to stock photo', async () => {
+  // Valid JPEG header + minimal real photo: use actual rendered PNG as valid photoBuffer
+  const validPng = await renderSvgFallbackPng({
+    tieuDe: 'Base',
+    phuDe: 'Base',
+    giaHienThi: '1.000.000đ',
+    uuDai: '',
+    orgName: 'Base',
+  })
+
+  let imageAiCalled = false
+  const spyFetch = (async (url: string | URL) => {
+    const u = String(url)
+    if (u.includes('image') || u.includes('imagen')) imageAiCalled = true
+    return new Response('should not call image ai', { status: 500 })
+  }) as unknown as typeof fetch
+
+  const resValid = await vePosterHoacFallback(
+    {
+      moTaAnh: 'Should be skipped when photoBuffer provided',
+      tieuDe: 'IELTS Thực Chiến 6.5+',
+      phuDe: 'Ảnh thật trung tâm',
+      giaHienThi: '7.500.000đ',
+      uuDai: 'Giảm 10%',
+      orgName: 'EduFlow Academy',
+      photoBuffer: validPng,
+      photoMime: 'image/png',
+    },
+    { env: { GEMINI_API_KEY: 'fake-key' }, fetch: spyFetch },
+  )
+  assert.equal(imageAiCalled, false)
+  assert.equal(resValid.nguon, 'svg')
+  assert.deepEqual(resValid.buffer.subarray(0, 8), PNG_MAGIC)
+  assert.ok(resValid.buffer.length > 20_000)
+
+  // Unsupported WebP magic bytes ("RIFF....WEBP") must fall back cleanly to bundled stock photo (identical PNG)
+  const fakeWebp = Buffer.from('52494646240000005745425056503820', 'hex')
+  const codingInput = {
+    moTaAnh: 'WebP upload fallback test',
+    tieuDe: 'Lập Trình Web Fullstack AI',
+    phuDe: 'Thực chiến dự án',
+    giaHienThi: '9.800.000đ',
+    uuDai: 'Giảm 15%',
+    orgName: 'EduFlow Academy',
+  }
+  const expectedCodingStock = await renderSvgFallbackPng(codingInput, {})
+  const resWebp = await vePosterHoacFallback(
+    { ...codingInput, photoBuffer: fakeWebp, photoMime: 'image/webp' },
+    { env: {} },
+  )
+  assert.equal(resWebp.nguon, 'svg')
+  assert.deepEqual(resWebp.buffer.subarray(0, 8), PNG_MAGIC)
+  assert.equal(resWebp.buffer.equals(expectedCodingStock), true, 'WebP photoBuffer should fall back to identical coding stock PNG')
+
+  // Corrupt buffer with spoofed image/jpeg MIME must also fall back cleanly to bundled stock photo
+  const commerceInput = {
+    moTaAnh: 'Corrupt upload fallback test',
+    tieuDe: 'Gói Quản lý Kho Pro',
+    phuDe: 'Ưu đãi tháng 12',
+    giaHienThi: '4.500.000đ',
+    uuDai: 'Giảm 15%',
+    orgName: 'PlacetFlow',
+  }
+  const expectedCommerceStock = await renderSvgFallbackPng(commerceInput, {})
+  const resCorrupt = await vePosterHoacFallback(
+    { ...commerceInput, photoBuffer: Buffer.from('not-a-real-jpeg-file'), photoMime: 'image/jpeg' },
+    { env: {} },
+  )
+  assert.equal(resCorrupt.nguon, 'svg')
+  assert.deepEqual(resCorrupt.buffer.subarray(0, 8), PNG_MAGIC)
+  assert.equal(resCorrupt.buffer.equals(expectedCommerceStock), true, 'corrupt photoBuffer should fall back to identical commerce stock PNG')
 })
 
 test('vePosterHoacFallback falls back cleanly to svg PNG with 64-hex sha256 when Image AI returns HTTP 500', async () => {
