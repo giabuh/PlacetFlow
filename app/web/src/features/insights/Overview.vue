@@ -14,6 +14,7 @@ import { t, T } from '../../core/terms.ts'
 import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
 import { ago, dateTime, hours, number, personName, vietnamHour, type PersonClaims } from '../../core/format.ts'
 import { itemTime, sourceQuery, sourceText, type SourceParams, type SourceText } from './source.ts'
+import { readCachedOverview, writeCachedBanTin, writeCachedKpi, writeCachedOverview } from './overview-cache.ts'
 import BanTinPanel from '../ekg/BanTinPanel.vue'
 import { askAssistant } from '../tro-ly/ask.ts'
 import { datTrang, roiTrang } from '../tro-ly/ngu-canh.ts'
@@ -32,6 +33,7 @@ import UiDialog from '../../ui/UiDialog.vue'
 import TruyenThongIcon from '../truyen-thong/TruyenThongIcon.vue'
 
 type ApiCall = <T = unknown>(path: string) => Promise<T>
+type OverviewClaims = (NonNullable<PersonClaims> & { username?: string; sub?: string }) | null | undefined
 type StripCard = Omit<OverviewCard, 'note'> & { note?: string; shortLabel?: string; mobileLabel?: string }
 type CardDelta = { text: string; cls: string; title: string }
 type QuotaRow = { code?: string; unit: string; used: number; limit: number; left: number }
@@ -49,17 +51,16 @@ const props = defineProps({
   busy: String,
   hoiDap: Boolean,
   callApi: { type: Function as PropType<ApiCall>, default: api },
-  user: { type: Object as PropType<PersonClaims>, default: null },
+  user: { type: Object as PropType<OverviewClaims>, default: null },
   initialData: { type: Object as PropType<OverviewResponse | null>, default: null },
   initialBanTin: { type: Object as PropType<BanTinResponse | null>, default: null },
+  useCache: { type: Boolean as PropType<boolean | undefined>, default: undefined },
 })
 const run = inject(RUN)!
 const navigate = inject(NAVIGATE)!
-const me = computed<NonNullable<PersonClaims>>(() => props.user ?? (kc.tokenParsed as NonNullable<PersonClaims> | undefined) ?? {})
-
-const banTin = ref<BanTinResponse | null>(props.initialBanTin)
-const allChecked = ref(false)
-watch(banTin, () => { allChecked.value = false })
+const cacheOn = computed(() => props.useCache ?? (props.callApi === api))
+const me = computed<NonNullable<OverviewClaims>>(() => props.user ?? (kc.tokenParsed as NonNullable<OverviewClaims> | undefined) ?? {})
+const userKey = computed(() => (cacheOn.value ? (me.value.preferred_username || me.value.username || me.value.sub || '') : ''))
 
 // The period is remembered for the tab; storage may be unavailable (private mode, blocked), then it is just not kept.
 const PERIODS = [7, 30, 90]
@@ -80,6 +81,12 @@ function keepDays(n: number) {
   }
 }
 const days = ref(props.initialData?.days ?? readDays())
+const initialCache = readCachedOverview(userKey.value, days.value)
+
+const banTin = ref<BanTinResponse | null>(props.initialBanTin ?? initialCache.banTin)
+const allChecked = ref(false)
+watch(banTin, () => { allChecked.value = false })
+
 // The assistant answers about this overview and period while it is open.
 const pageCtx = computed(() => ({ loai: 'tong-quan' as const, ky: days.value }))
 watch(pageCtx, (now, before) => { if (before) roiTrang(before); datTrang(now) }, { immediate: true })
@@ -88,8 +95,8 @@ onBeforeUnmount(() => roiTrang(pageCtx.value))
 // A card's "Hỏi trợ lý" opens the floating assistant with the question filled in; the reader still presses "Hỏi".
 const askFromCard = (cau: string) => askAssistant(cau)
 
-const data = ref<OverviewResponse | null>(props.initialData)
-const kpiTruyenThong = ref<TruyenThongKpi | null>(null)
+const data = ref<OverviewResponse | null>(props.initialData ?? initialCache.overview)
+const kpiTruyenThong = ref<TruyenThongKpi | null>(initialCache.kpi)
 const showAllActivity = ref(false)
 const showZeroProcesses = ref(false)
 
@@ -104,37 +111,80 @@ const isTruyenThongKpi = (v: unknown): v is TruyenThongKpi =>
 const showKenhKhachKpi = computed(() => Boolean(kpiTruyenThong.value && kpiTruyenThong.value.batKenhKhach !== false))
 
 // The daily risk bulletin is fetched once when the screen opens, apart from /overview: changing the period does not reload
-// it, and a failure hides the block without interrupting the overview figures.
-const loadBanTin = () => {
-  props.callApi<BanTinResponse>('/ban-tin').then((b) => { banTin.value = b }, () => { banTin.value = null })
+// it, switching pages reuses the cached bulletin immediately, and a failure never wipes an already-displayed bulletin.
+let banTinLatest = 0
+const loadBanTin = (force = false) => {
+  if (!force && banTin.value && cacheOn.value) return
+  const token = ++banTinLatest
+  const key = userKey.value
+  props.callApi<BanTinResponse>('/ban-tin').then(
+    (b) => {
+      if (token !== banTinLatest) return
+      banTin.value = b
+      const saveKey = key || userKey.value
+      if (saveKey) writeCachedBanTin(saveKey, b)
+    },
+    () => {
+      if (token !== banTinLatest) return
+      if (!banTin.value) banTin.value = null
+    },
+  )
 }
+let kpiLatest = 0
 const loadTruyenThongKpi = () => {
-  props.callApi<TruyenThongKpi>(`/truyen-thong/kpi?days=${days.value}`)
-    .then((k) => { kpiTruyenThong.value = isTruyenThongKpi(k) ? k : null }, () => { kpiTruyenThong.value = null })
+  const period = days.value
+  const key = userKey.value
+  const token = ++kpiLatest
+  props.callApi<TruyenThongKpi>(`/truyen-thong/kpi?days=${period}`).then(
+    (k) => {
+      if (token !== kpiLatest) return
+      if (isTruyenThongKpi(k)) {
+        kpiTruyenThong.value = k
+        const saveKey = key || userKey.value
+        if (saveKey) writeCachedKpi(saveKey, period, k)
+      } else if (!kpiTruyenThong.value) {
+        kpiTruyenThong.value = null
+      }
+    },
+    () => {
+      if (token !== kpiLatest) return
+      if (!kpiTruyenThong.value) kpiTruyenThong.value = null
+    },
+  )
 }
 // Only the answer of the latest load is shown, so overlapping loads cannot finish out of order. When loading another
 // period fails, the period buttons go back to the figures on screen, so they never name figures that are not shown.
 let latest = 0
 let reverting = false
-const load = () => run('Đang tải…', async () => {
+const load = (silent = false) => {
+  const period = days.value
+  const key = userKey.value
   const token = ++latest
-  let answer: OverviewResponse
-  try {
-    answer = await props.callApi<OverviewResponse>(`/overview?days=${days.value}`)
-  } catch (e) {
-    if (token === latest && data.value && days.value !== data.value.days) {
-      reverting = true
-      days.value = data.value.days
+  const runLoad = async () => {
+    let answer: OverviewResponse
+    try {
+      answer = await props.callApi<OverviewResponse>(`/overview?days=${period}`)
+    } catch (e) {
+      if (token === latest && data.value && days.value !== data.value.days) {
+        reverting = true
+        days.value = data.value.days
+      }
+      if (!silent) throw e
+      return
     }
-    throw e
+    if (token === latest) {
+      data.value = answer
+      const saveKey = key || userKey.value
+      if (saveKey) writeCachedOverview(saveKey, answer.days ?? period, answer)
+      if (!silent) {
+        showAllActivity.value = false
+        showZeroProcesses.value = false
+      }
+    }
+    openLinkedQuota()
   }
-  if (token === latest) {
-    data.value = answer
-    showAllActivity.value = false
-    showZeroProcesses.value = false
-  }
-  openLinkedQuota()
-})
+  return silent ? runLoad() : run('Đang tải…', runLoad)
+}
 // A bulletin item about a unit's budget opens here with ?dinh-muc=<unit> (the card sits on this page): land on that quota.
 const route = inject(ROUTE, null)
 const quotaCode = computed(() => route?.value.query?.['dinh-muc'])
@@ -147,17 +197,48 @@ watch(days, (n) => {
   keepDays(n)
   if (reverting) reverting = false
   else {
-    load()
+    const cached = readCachedOverview(userKey.value, n)
+    if (cached.overview) {
+      data.value = cached.overview
+      showAllActivity.value = false
+      showZeroProcesses.value = false
+    }
+    if (cached.kpi) kpiTruyenThong.value = cached.kpi
+    load(Boolean(cached.overview))
     loadTruyenThongKpi()
   }
 })
+watch(userKey, (next, prev) => {
+  if (!next || next === prev) return
+  const cached = readCachedOverview(next, days.value)
+  if (prev) {
+    banTinLatest++
+    latest++
+    kpiLatest++
+    banTin.value = props.initialBanTin ?? cached.banTin
+    data.value = props.initialData ?? cached.overview
+    kpiTruyenThong.value = cached.kpi
+    if (!props.initialBanTin) loadBanTin()
+    if (!props.initialData) load(Boolean(data.value))
+    loadTruyenThongKpi()
+    return
+  }
+  if (!banTin.value && cached.banTin) {
+    banTinLatest++
+    banTin.value = cached.banTin
+  }
+  if (!data.value && cached.overview) data.value = cached.overview
+  if (!kpiTruyenThong.value && cached.kpi) kpiTruyenThong.value = cached.kpi
+  if (!banTin.value && !props.initialBanTin) loadBanTin()
+})
 onMounted(() => {
-  if (!props.initialData) load()
+  if (data.value) openLinkedQuota()
+  if (!props.initialData) load(Boolean(data.value))
   if (!props.initialBanTin) loadBanTin()
   loadTruyenThongKpi()
 })
 const reload = inject(RELOAD, null)
-if (reload) watch(reload, () => { load(); loadTruyenThongKpi() })
+if (reload) watch(reload, () => { load(); loadTruyenThongKpi(); loadBanTin(true) })
 
 const hour = vietnamHour()
 const greeting = computed(() => `Chào buổi ${hour < 12 ? 'sáng' : hour < 18 ? 'chiều' : 'tối'}, ${personName(me.value) || 'bạn'}`)

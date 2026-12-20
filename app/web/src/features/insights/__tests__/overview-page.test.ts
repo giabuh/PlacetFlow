@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ref } from 'vue'
+import { ref, type Ref } from 'vue'
+import type { BanTinResponse } from '../../../../../server/ekg/types.ts'
 import { renderSfc } from '../../../../dev/render-sfc.mts'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
 import { banTin, overview } from '../../../../dev/fixtures.ts'
 import { NAVIGATE, RELOAD, ROUTE, RUN } from '../../../core/run.ts'
+import { clearOverviewCache } from '../overview-cache.ts'
 
 const SYNCED = '2026-11-07T07:29:47Z'
 const EMPTY_BULLETIN = { level: null, items: [], the: [], summary: null, syncedAt: SYNCED, syncError: false }
 
-function provideEnv({ onNavigate = () => {}, query = {} }: { onNavigate?: (route: string) => unknown; query?: Record<string, string> } = {}) {
+function provideEnv({ onNavigate = () => {}, query = {}, reload = ref(0) }: { onNavigate?: (route: string) => unknown; query?: Record<string, string>; reload?: Ref<number> } = {}) {
   return {
     [RUN]: (_label: string, fn: () => unknown) => fn(),
-    [RELOAD]: ref(0),
+    [RELOAD]: reload,
     [NAVIGATE]: onNavigate,
     [ROUTE]: ref({ name: 'overview', params: {}, query }),
   }
@@ -306,4 +308,140 @@ test('core overview keeps ERP annual quotas, full process table (including HR/fi
   assert.match(html, /Hôm nay anh\/chị cần biết/)
   assert.match(html, /Duyệt bài truyền thông/)
   assert.match(html, /Đơn xin nghỉ phép/)
+})
+
+test('useCache caches risk bulletin and overview across unmount/remount, skips second /ban-tin, and RELOAD refreshes in place without clearing on error', async () => {
+  clearOverviewCache()
+  try {
+    const base = overview('lead', 30)
+    const firstBulletin: BanTinResponse = { ...banTin('lead'), syncedAt: SYNCED }
+    const sampleCard = firstBulletin.the[0] as Record<string, unknown>
+    const refreshedBulletin: BanTinResponse = { ...firstBulletin, the: [{ ...sampleCard, ketLuan: 'Bản tin mới sau khi làm mới' }] }
+    let banTinCalls = 0
+    let failNextBanTin = false
+    let nextBulletin: BanTinResponse = firstBulletin
+    let holdOverview = false
+
+    // 1. First mount loads /ban-tin once and caches both bulletin and overview figures.
+    const first = await mountSfc('features/insights/Overview.vue', {
+      user: { name: 'Bùi Đức Thắng', preferred_username: 'bgd.hieutruong' },
+      useCache: true,
+      callApi: async (path: string) => {
+        if (path === '/ban-tin') {
+          banTinCalls++
+          return nextBulletin
+        }
+        if (path.startsWith('/truyen-thong/kpi')) throw new Error('404')
+        return base
+      },
+      provide: provideEnv(),
+    })
+    assert.equal(banTinCalls, 1)
+    assert.match(first.text, new RegExp(`Hôm nay anh/chị cần biết ${firstBulletin.the.length} việc`))
+    first.unmount()
+
+    // 2. Remount for same user renders cached bulletin + overview immediately even while /overview revalidates, with NO second /ban-tin call.
+    const reload = ref(0)
+    let releaseOverview: () => void = () => {}
+    holdOverview = true
+    const second = await mountSfc('features/insights/Overview.vue', {
+      user: { name: 'Bùi Đức Thắng', preferred_username: 'bgd.hieutruong' },
+      useCache: true,
+      callApi: async (path: string) => {
+        if (path === '/ban-tin') {
+          banTinCalls++
+          if (failNextBanTin) throw new Error('network error')
+          return nextBulletin
+        }
+        if (path.startsWith('/truyen-thong/kpi')) throw new Error('404')
+        if (holdOverview) {
+          return new Promise((resolve) => { releaseOverview = () => resolve(base) })
+        }
+        return base
+      },
+      provide: provideEnv({ reload }),
+    })
+    assert.equal(banTinCalls, 1)
+    assert.match(second.text, new RegExp(`Hôm nay anh/chị cần biết ${firstBulletin.the.length} việc`))
+    assert.match(second.text, /Lưu lượng hồ sơ/)
+
+    holdOverview = false
+    releaseOverview()
+    await second.settle()
+
+    // 3. RELOAD forces a fresh /ban-tin request and updates cards in place.
+    nextBulletin = refreshedBulletin
+    reload.value++
+    await second.settle()
+    assert.equal(banTinCalls, 2)
+    assert.match(second.text, /Hôm nay anh\/chị cần biết 1 việc/)
+    assert.match(second.text, /Bản tin mới sau khi làm mới/)
+
+    // 4. RELOAD failure keeps existing bulletin cards visible instead of wiping them.
+    failNextBanTin = true
+    reload.value++
+    await second.settle()
+    assert.equal(banTinCalls, 3)
+    assert.match(second.text, /Hôm nay anh\/chị cần biết 1 việc/)
+    assert.match(second.text, /Bản tin mới sau khi làm mới/)
+
+    second.unmount()
+  } finally {
+    clearOverviewCache()
+  }
+})
+
+test('useCache isolates cached risk bulletin per user so another username never sees the first user cache', async () => {
+  clearOverviewCache()
+  try {
+    const base = overview('lead', 30)
+    const leadBulletin: BanTinResponse = { ...banTin('lead'), syncedAt: SYNCED }
+    const sampleCard = leadBulletin.the[0] as Record<string, unknown>
+    const userABulletin: BanTinResponse = {
+      ...leadBulletin,
+      the: [{ ...sampleCard, ketLuan: 'Cảnh báo riêng của Giám đốc A' }],
+    }
+    const userBBulletin: BanTinResponse = {
+      ...leadBulletin,
+      the: [{ ...sampleCard, ketLuan: 'Cảnh báo riêng của Trưởng phòng B' }],
+    }
+
+    const pageA = await mountSfc('features/insights/Overview.vue', {
+      user: { name: 'Giám đốc A', username: 'bgd.a' },
+      useCache: true,
+      callApi: async (path: string) => {
+        if (path === '/ban-tin') return userABulletin
+        if (path.startsWith('/truyen-thong/kpi')) throw new Error('404')
+        return base
+      },
+      provide: provideEnv(),
+    })
+    assert.match(pageA.text, /Cảnh báo riêng của Giám đốc A/)
+    pageA.unmount()
+
+    let userBBanTinCalls = 0
+    let resolveUserBBanTin: (value: unknown) => void = () => {}
+    const pageB = await mountSfc('features/insights/Overview.vue', {
+      user: { name: 'Trưởng phòng B', username: 'tp.b' },
+      useCache: true,
+      callApi: async (path: string) => {
+        if (path === '/ban-tin') {
+          userBBanTinCalls++
+          return new Promise((resolve) => { resolveUserBBanTin = resolve })
+        }
+        if (path.startsWith('/truyen-thong/kpi')) throw new Error('404')
+        return base
+      },
+      provide: provideEnv(),
+    })
+    assert.equal(userBBanTinCalls, 1)
+    assert.doesNotMatch(pageB.text, /Cảnh báo riêng của Giám đốc A/)
+
+    resolveUserBBanTin(userBBulletin)
+    await pageB.settle()
+    assert.match(pageB.text, /Cảnh báo riêng của Trưởng phòng B/)
+    pageB.unmount()
+  } finally {
+    clearOverviewCache()
+  }
 })
