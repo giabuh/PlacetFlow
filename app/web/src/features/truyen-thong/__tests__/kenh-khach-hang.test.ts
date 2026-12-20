@@ -1287,3 +1287,140 @@ test('15) KenhKhachHang prefers live danhSachTuVan names over stale config and S
   assert.equal(chatBodies.at(-1)?.payload, 'QR_SP_sp-fullstack')
   page.unmount()
 })
+
+test('16) KhungChiTiet nurture panel auto-opens on chamSoc customer, collapses on open case, and wires run-now & stop controls', async () => {
+  const { callApi, calls } = makeChannelApi({ laQuanLy: false, toi: 'nv.linh' })
+  let tuanLich = [
+    {
+      id: 'cs-t1',
+      sender_id: 'sb_tuan',
+      buoc: 1,
+      loai: 'messenger',
+      tieu_de: 'Nhắc nhẹ',
+      noi_dung: 'Chào Tuấn Anh, bạn còn băn khoăn gì về IELTS 6.5+ không ạ?',
+      gui_luc: '2026-12-20T16:06:00.000Z',
+      trang_thai: 'cho',
+      ket_qua: '',
+      nguoi_phu_trach: '',
+    },
+    {
+      id: 'cs-t2',
+      sender_id: 'sb_tuan',
+      buoc: 2,
+      loai: 'uu-dai',
+      tieu_de: 'Gửi ưu đãi',
+      noi_dung: 'Ưu đãi giảm 10% trước khai giảng 7 ngày ạ.',
+      gui_luc: '2026-12-21T03:00:00.000Z',
+      trang_thai: 'cho',
+      ket_qua: '',
+      nguoi_phu_trach: '',
+    },
+  ]
+
+  const wrappedApi = async (path: string, init: { method?: string; body?: unknown } = {}) => {
+    const method = init.method ?? 'GET'
+    if (method === 'GET' && path === '/truyen-thong/hoi-thoai/sb_tuan') {
+      const base = await callApi(path, init) as Record<string, unknown>
+      return { ...base, lich: tuanLich.map((s) => ({ ...s })) }
+    }
+    if (method === 'GET' && path === '/truyen-thong/hoi-thoai/sb_lan') {
+      const base = await callApi(path, init) as Record<string, unknown>
+      return {
+        ...base,
+        lich: [
+          {
+            id: 'cs-l1',
+            sender_id: 'sb_lan',
+            buoc: 1,
+            loai: 'messenger',
+            tieu_de: 'Nhắc nhẹ',
+            noi_dung: 'Hỏi thăm lịch học',
+            gui_luc: '2026-12-20T16:06:00.000Z',
+            trang_thai: 'tam-dung',
+            ket_qua: 'Đang có tư vấn viên phụ trách',
+            nguoi_phu_trach: '',
+          },
+        ],
+      }
+    }
+    if (method === 'POST' && path === '/truyen-thong/hoi-thoai/sb_tuan/cham-soc/chay-ngay') {
+      calls.push({ method, path, body: init.body })
+      tuanLich = tuanLich.map((s, idx) =>
+        idx === 0 ? { ...s, trang_thai: 'da-gui', ket_qua: 'Đã gửi trong 24 giờ' } : s,
+      )
+      return {
+        ok: true,
+        buoc: 1,
+        tieuDe: 'Nhắc nhẹ',
+        quyetDinh: 'gui',
+        ketQua: 'Đã gửi trong 24 giờ',
+        lich: tuanLich,
+      }
+    }
+    if (method === 'POST' && path === '/truyen-thong/hoi-thoai/sb_tuan/cham-soc/dung') {
+      calls.push({ method, path, body: init.body })
+      tuanLich = tuanLich.map((s) =>
+        s.trang_thai === 'cho' || s.trang_thai === 'tam-dung'
+          ? { ...s, trang_thai: 'bo-qua', ket_qua: 'Dừng thủ công bởi nv.linh' }
+          : s,
+      )
+      return { ok: true, lich: tuanLich }
+    }
+    return callApi(path, init)
+  }
+
+  const page = await mountSfc('features/truyen-thong/KenhKhachHang.vue', {
+    callApi: wrappedApi,
+    provide: { [NAVIGATE]: () => {} },
+  })
+  await flush(page)
+
+  // Open customer with active open case (sb_lan) -> nurture box exists but starts collapsed
+  await page.click('bht-row-sb_lan')
+  await flush(page)
+  assert.ok(page.el('kct-nurture-box'), 'nurture box renders when lich is non-empty')
+  assert.equal(page.need('kct-nurture-toggle').props['aria-expanded'], false, 'collapsed by default on open case')
+  assert.equal(page.el('kct-nurture-run'), null)
+
+  // Open customer in Chăm sóc tự động (sb_tuan, taskId === null) -> auto-opens
+  await page.click('bht-row-sb_tuan')
+  await flush(page)
+  assert.equal(page.need('kct-nurture-toggle').props['aria-expanded'], true, 'auto-opens on chamSoc customer')
+  assert.match(page.text, /Lịch chăm sóc tự động/)
+  assert.match(page.text, /2 bước chờ/)
+  assert.match(page.text, /Bước 1 · Nhắc nhẹ/)
+  assert.match(page.text, /Bước 2 · Gửi ưu đãi/)
+  assert.match(page.text, /Đang chờ/)
+  assert.ok(page.el('kct-nurture-run'))
+  assert.ok(page.el('kct-nurture-stop'))
+
+  const listLoadsBefore = calls.filter((c) => c.method === 'GET' && c.path === '/truyen-thong/hoi-thoai').length
+
+  // Click Chạy thử bước tới ngay -> POST /cham-soc/chay-ngay + refresh conversation + refresh list
+  await page.click('kct-nurture-run')
+  await flush(page, 6)
+  assert.ok(
+    calls.some((c) => c.method === 'POST' && c.path === '/truyen-thong/hoi-thoai/sb_tuan/cham-soc/chay-ngay'),
+    '#kct-nurture-run must call POST /truyen-thong/hoi-thoai/sb_tuan/cham-soc/chay-ngay',
+  )
+  assert.match(page.text, /1 bước chờ/)
+  assert.match(page.text, /Đã gửi/)
+  const listLoadsAfterRun = calls.filter((c) => c.method === 'GET' && c.path === '/truyen-thong/hoi-thoai').length
+  assert.ok(listLoadsAfterRun > listLoadsBefore, 'nurture-updated must refresh conversations list after run-now')
+
+  // Click Dừng chăm sóc -> POST /cham-soc/dung + refresh conversation + refresh list
+  await page.click('kct-nurture-stop')
+  await flush(page, 6)
+  assert.ok(
+    calls.some((c) => c.method === 'POST' && c.path === '/truyen-thong/hoi-thoai/sb_tuan/cham-soc/dung'),
+    '#kct-nurture-stop must call POST /truyen-thong/hoi-thoai/sb_tuan/cham-soc/dung',
+  )
+  assert.match(page.text, /Đã kết thúc/)
+  assert.match(page.text, /Đã dừng/)
+  assert.equal(page.el('kct-nurture-run'), null, 'action row hides once no pending steps remain')
+  assert.equal(page.el('kct-nurture-stop'), null)
+  const listLoadsAfterStop = calls.filter((c) => c.method === 'GET' && c.path === '/truyen-thong/hoi-thoai').length
+  assert.ok(listLoadsAfterStop > listLoadsAfterRun, 'nurture-updated must refresh conversations list after stop')
+
+  page.unmount()
+})

@@ -10,6 +10,7 @@ import { TRO_LY, xoaToanBoCacheGiu } from '../ho-so-khach.ts'
 import {
   chayWorkerKenhKhach,
   docNhomTuVan,
+  formatShortVnTime,
   nhanTuAppFb,
   sauBot,
   trichNhomTuVanTuXml,
@@ -2846,4 +2847,244 @@ test('GET /api/truyen-thong/hoi-thoai returns danhSachTuVan from intake groups e
   assert.deepEqual(bt, { username: 'nv.tuvanbt', ten: 'Trần Minh Quân', nhom: ['tu-van-binh-thanh'] })
   const ts = data.danhSachTuVan.find((u) => u.username === 'nv.tuvansinh')
   assert.deepEqual(ts, { username: 'nv.tuvansinh', ten: 'Võ Khánh Linh', nhom: ['tu-van-tuyen-sinh'] })
+})
+
+test('GET /api/truyen-thong/hoi-thoai enriches chamSoc rows with "Bước tiếp: <tieu_de> · <vn time>"', async (t) => {
+  xoaToanBoCacheGiu()
+  xoaCacheNhomTuVan()
+
+  // Unit-check VN time formatting for same-day vs different-day
+  const nowFixed = Date.parse('2026-12-20T09:00:00Z') // 16:00 VN on 20/12/2026
+  assert.equal(formatShortVnTime('2026-12-20T16:06:00Z', nowFixed), '23:06')
+  assert.equal(formatShortVnTime('2026-12-22T03:00:00Z', nowFixed), '22/12 10:00')
+
+  const sameDayIso = new Date().toISOString()
+  const sameDayExpected = formatShortVnTime(sameDayIso)
+  const otherDayIso = '2028-12-22T03:00:00.000Z' // 22/12 10:00 VN
+
+  const fakeGw = (async (_tok: string, path: string) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, bat_kenh_khach: true, quy_trinh_khach: 'ghi-danh-hoc-vien', nhom_tiep_khach: 'tu-van-quan-1' }]
+    }
+    if (path.startsWith('/data/hoi_thoai')) {
+      return [
+        { sender_id: 's-cs-today', ho_ten: 'Khách Hôm Nay', san_pham: 'IELTS', chi_nhanh: 'Quận 1', cap_nhat_luc: sameDayIso },
+        { sender_id: 's-cs-later', ho_ten: 'Khách Ngày Sau', san_pham: 'TOEIC', chi_nhanh: 'Quận 1', cap_nhat_luc: sameDayIso },
+      ]
+    }
+    if (path.startsWith('/data/cham_soc_buoc')) {
+      assert.match(path, /select=sender_id,tieu_de,gui_luc,trang_thai/)
+      assert.match(path, /order=gui_luc\.asc/)
+      return [
+        { sender_id: 's-cs-today', tieu_de: 'Nhắc nhẹ', gui_luc: sameDayIso, trang_thai: 'cho' },
+        { sender_id: 's-cs-today', tieu_de: 'Gửi ưu đãi', gui_luc: otherDayIso, trang_thai: 'cho' },
+        { sender_id: 's-cs-later', tieu_de: 'Gọi điện / nhắn Zalo', gui_luc: otherDayIso, trang_thai: 'tam-dung' },
+      ]
+    }
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    env: { ...process.env, TRUYEN_THONG_WORKER: 'off', GEMINI_API_KEY: '' },
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => user('nv.q1', ['nhan-vien', 'tu-van-quan-1'], 'Tư vấn Q1'),
+  })
+  t.after(() => app.close())
+
+  const res = await app.inject({ method: 'GET', url: '/api/truyen-thong/hoi-thoai', headers: { authorization: 'Bearer x' } })
+  assert.equal(res.statusCode, 200, res.body)
+  const data = res.json() as { nhom: { chamSoc: Array<{ senderId: string; lyDo: string }> } }
+  const todayRow = data.nhom.chamSoc.find((r) => r.senderId === 's-cs-today')
+  const laterRow = data.nhom.chamSoc.find((r) => r.senderId === 's-cs-later')
+  assert.equal(todayRow?.lyDo, `Bước tiếp: Nhắc nhẹ · ${sameDayExpected}`)
+  assert.equal(laterRow?.lyDo, 'Bước tiếp: Gọi điện / nhắn Zalo · 22/12 10:00')
+})
+
+test('POST /hoi-thoai/:sid/cham-soc/chay-ngay & /dung: auth (403), held (409), empty (404), happy paths (200)', async (t) => {
+  xoaToanBoCacheGiu()
+  xoaCacheNhomTuVan()
+
+  let batKenh = false
+  let openMode: 'none' | 'held' | 'other-group' | 'unassigned' = 'none'
+  let steps: ChamSocBuocRow[] = []
+  const sentInteractions: Array<Record<string, unknown>> = []
+  let activeUser = user('nv.q1', ['nhan-vien', 'tu-van-quan-1'], 'Lan Q1')
+
+  const resetSteps = () => {
+    const nowIso = new Date().toISOString()
+    steps = [
+      {
+        id: 'cs-step-1',
+        sender_id: 'sb_nurture_1',
+        buoc: 1,
+        loai: 'messenger',
+        tieu_de: 'Nhắc nhẹ',
+        noi_dung: 'Chào anh/chị, mình cần thêm thông tin lớp IELTS không ạ?',
+        gui_luc: nowIso,
+        trang_thai: 'cho',
+        ket_qua: '',
+        nguoi_phu_trach: '',
+      },
+      {
+        id: 'cs-step-2',
+        sender_id: 'sb_nurture_1',
+        buoc: 2,
+        loai: 'uu-dai',
+        tieu_de: 'Gửi ưu đãi',
+        noi_dung: 'Ưu đãi giảm 10% học phí khi đăng ký trước khai giảng ạ!',
+        gui_luc: '2028-12-22T03:00:00.000Z',
+        trang_thai: 'cho',
+        ket_qua: '',
+        nguoi_phu_trach: '',
+      },
+    ]
+  }
+  resetSteps()
+
+  const fakeGw = (async (_tok: string, path: string, opts?: GwOptions) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, bat_kenh_khach: batKenh, che_do: 'sandbox', quy_trinh_khach: 'ghi-danh-hoc-vien', nhom_tiep_khach: 'tu-van-quan-1' }]
+    }
+    if (path.startsWith('/data/khach_tu_kenh')) {
+      if (openMode === 'none') return []
+      return [{ id: 'k-cs-1', sender_id: 'sb_nurture_1', process_instance_id: 'pi-cs-1', sdt: '' }]
+    }
+    if (path === '/workflow/runtime/process-instances/pi-cs-1') return { id: 'pi-cs-1', ended: false }
+    if (path === '/workflow/query/tasks') {
+      if (openMode === 'held') return { data: [{ id: 't-cs-1', assignee: 'nv.lan' }] }
+      if (openMode === 'other-group') return { data: [{ id: 't-cs-1', assignee: null }] }
+      if (openMode === 'unassigned') return { data: [{ id: 't-cs-1', assignee: null }] }
+      return { data: [] }
+    }
+    if (path === '/workflow/runtime/tasks/t-cs-1/identitylinks') {
+      return [{ type: 'candidate', group: openMode === 'other-group' ? 'tu-van-binh-thanh' : 'tu-van-quan-1' }]
+    }
+    if (path.startsWith('/data/hoi_thoai')) {
+      return [{
+        sender_id: 'sb_nurture_1',
+        ho_ten: 'Tuấn Anh',
+        san_pham: 'IELTS 6.5+',
+        chi_nhanh: 'Quận 1',
+        khach_nhan_cuoi: new Date(Date.now() - 30 * 60_000).toISOString(),
+        dong_y_uu_dai: false,
+        tu_choi_cham_soc: false,
+      }]
+    }
+    if (path.startsWith('/data/tuong_tac_fb') && opts?.method === 'POST') {
+      sentInteractions.push(opts.body as Record<string, unknown>)
+      return []
+    }
+    if (path.startsWith('/data/cham_soc_buoc')) {
+      if (opts?.method === 'PATCH') {
+        const body = opts.body as Partial<ChamSocBuocRow>
+        const idMatch = path.match(/[?&]id=eq\.([^&]+)/)
+        if (idMatch) {
+          const target = steps.find((s) => s.id === decodeURIComponent(idMatch[1]))
+          if (target) Object.assign(target, body)
+        } else if (path.includes('trang_thai=in.(cho,tam-dung)')) {
+          for (const s of steps) {
+            if (s.trang_thai === 'cho' || s.trang_thai === 'tam-dung') Object.assign(s, body)
+          }
+        }
+        return steps
+      }
+      if (path.includes('trang_thai=in.(cho,tam-dung)')) {
+        return steps.filter((s) => s.trang_thai === 'cho' || s.trang_thai === 'tam-dung').slice(0, 1)
+      }
+      return [...steps]
+    }
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    env: { ...process.env, TRUYEN_THONG_WORKER: 'off', GEMINI_API_KEY: '' },
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => activeUser,
+  })
+  t.after(() => app.close())
+
+  // 1) Module disabled -> 403 on both routes
+  assert.equal((await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_nurture_1/cham-soc/chay-ngay', headers: { authorization: 'Bearer x' },
+  })).statusCode, 403)
+  assert.equal((await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_nurture_1/cham-soc/dung', headers: { authorization: 'Bearer x' },
+  })).statusCode, 403)
+
+  // 2) Unauthorized outsider -> 403 on both routes
+  batKenh = true
+  activeUser = user('ke.toan', ['nhan-vien', 'ke-toan'])
+  assert.equal((await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_nurture_1/cham-soc/chay-ngay', headers: { authorization: 'Bearer x' },
+  })).statusCode, 403)
+  assert.equal((await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_nurture_1/cham-soc/dung', headers: { authorization: 'Bearer x' },
+  })).statusCode, 403)
+
+  // 3) Consultant outside open case's candidate group -> 403 on both routes
+  activeUser = user('nv.q1', ['nhan-vien', 'tu-van-quan-1'], 'Lan Q1')
+  openMode = 'other-group'
+  assert.equal((await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_nurture_1/cham-soc/chay-ngay', headers: { authorization: 'Bearer x' },
+  })).statusCode, 403)
+  assert.equal((await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_nurture_1/cham-soc/dung', headers: { authorization: 'Bearer x' },
+  })).statusCode, 403)
+
+  // 4) Held by consultant -> 409 on chay-ngay
+  openMode = 'held'
+  const heldRes = await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_nurture_1/cham-soc/chay-ngay', headers: { authorization: 'Bearer x' },
+  })
+  assert.equal(heldRes.statusCode, 409, heldRes.body)
+  assert.match(heldRes.json().message, /đang được tư vấn viên giữ/)
+  assert.equal(sentInteractions.length, 0)
+
+  // 5) Happy path chay-ngay (no open case, within 24h) -> 200, logs interaction, marks step 1 da-gui
+  openMode = 'none'
+  const runRes = await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_nurture_1/cham-soc/chay-ngay', headers: { authorization: 'Bearer x' },
+  })
+  assert.equal(runRes.statusCode, 200, runRes.body)
+  const runBody = runRes.json() as {
+    ok: boolean
+    buoc: number
+    tieuDe: string
+    quyetDinh: string
+    ketQua: string
+    lich: ChamSocBuocRow[]
+  }
+  assert.equal(runBody.ok, true)
+  assert.equal(runBody.buoc, 1)
+  assert.equal(runBody.tieuDe, 'Nhắc nhẹ')
+  assert.equal(runBody.quyetDinh, 'gui')
+  assert.match(runBody.ketQua, /Đã gửi trong 24 giờ/)
+  assert.equal(sentInteractions.length, 1)
+  assert.equal(sentInteractions[0].sender_name, 'Chăm sóc tự động')
+  assert.equal(runBody.lich[0].trang_thai, 'da-gui')
+  assert.equal(runBody.lich[1].trang_thai, 'cho')
+
+  // 6) Stop remaining steps via POST /cham-soc/dung -> 200, remaining step becomes bo-qua with manual reason
+  const stopRes = await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_nurture_1/cham-soc/dung', headers: { authorization: 'Bearer x' },
+  })
+  assert.equal(stopRes.statusCode, 200, stopRes.body)
+  const stopBody = stopRes.json() as { ok: boolean; lich: ChamSocBuocRow[] }
+  assert.equal(stopBody.ok, true)
+  assert.equal(stopBody.lich[0].trang_thai, 'da-gui')
+  assert.equal(stopBody.lich[1].trang_thai, 'bo-qua')
+  assert.equal(stopBody.lich[1].ket_qua, 'Dừng thủ công bởi nv.q1')
+
+  // 7) No pending/paused step left -> chay-ngay returns 404
+  const emptyRes = await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_nurture_1/cham-soc/chay-ngay', headers: { authorization: 'Bearer x' },
+  })
+  assert.equal(emptyRes.statusCode, 404, emptyRes.body)
+  assert.match(emptyRes.json().message, /không còn bước chăm sóc nào đang chờ/)
 })

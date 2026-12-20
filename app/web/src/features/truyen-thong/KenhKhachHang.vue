@@ -545,7 +545,8 @@ onBeforeUnmount(() => {
             @close="closeDetail"
             @claim="handleClaim"
             @open-task="handleOpenTask"
-            @reassign="handleReassign" />
+            @reassign="handleReassign"
+            @nurture-updated="loadConversations(true)" />
         </div>
       </div>
     </div>

@@ -23,6 +23,7 @@ import {
   postStatusBadge,
   type BaiTruyenThongItem,
   type BaiTruyenThongRow,
+  type ChamSocBuocRow,
   type ChiTietBaiResponse,
   type ChiTietHoiThoai,
   type HoiThoaiListRow,
@@ -59,6 +60,7 @@ const emit = defineEmits<{
   'edit-in-studio': [post: BaiTruyenThongItem]
   track: [pid: string]
   'post-updated': []
+  'nurture-updated': []
 }>()
 
 // Conversation mode state
@@ -66,7 +68,18 @@ const convDetail = ref<ChiTietHoiThoai | null>(null)
 const convLoading = ref(false)
 const convError = ref('')
 const convChatRef = ref<HTMLElement | null>(null)
+const nurtureOpen = ref(false)
+const nurtureBusy = ref(false)
 let convSeq = 0
+
+const NURTURE_STATUS: Record<string, { label: string; tone: 'good' | 'current' | 'wait' | 'neutral' | 'bad' }> = {
+  'da-gui': { label: 'Đã gửi', tone: 'good' },
+  cho: { label: 'Đang chờ', tone: 'current' },
+  'tam-dung': { label: 'Tạm dừng', tone: 'wait' },
+  'bo-qua': { label: 'Đã dừng', tone: 'neutral' },
+  loi: { label: 'Lỗi', tone: 'bad' },
+  viec: { label: 'Đã chuyển việc', tone: 'wait' },
+}
 
 // Post mode state
 const freshPost = ref<BaiTruyenThongRow | null>(null)
@@ -110,7 +123,11 @@ const convRow = computed<HoiThoaiListRow | null>(() => convDetail.value?.row ?? 
 const effectiveLaQuanLy = computed(() => Boolean(props.laQuanLy || convDetail.value?.laQuanLy))
 const effectiveToi = computed(() => (props.toi || convDetail.value?.toi || '').trim())
 const convMessages = computed(() => convDetail.value?.messages ?? [])
-const nextNurture = computed(() => (convDetail.value?.lich ?? []).find((s) => s.trang_thai === 'cho') ?? null)
+const convLich = computed(() => convDetail.value?.lich ?? [])
+const pendingNurtureCount = computed(() =>
+  convLich.value.filter((s) => s.trang_thai === 'cho' || s.trang_thai === 'tam-dung').length,
+)
+const showWhyBanner = computed(() => Boolean(convRow.value?.lyDo) && !convRow.value?.lyDo.startsWith('Bước tiếp:'))
 const convSubtitle = computed(() => {
   const r = convRow.value
   if (!r) return ''
@@ -200,12 +217,73 @@ async function loadConversation(sid: string, silent = false) {
     if (ticket !== convSeq) return
     convDetail.value = res
     convError.value = ''
+    if (!silent) {
+      const pending = (res?.lich ?? []).filter((s) => s.trang_thai === 'cho' || s.trang_thai === 'tam-dung').length
+      nurtureOpen.value = pending > 0 && !res?.row?.taskId
+    }
   } catch (e) {
     if (ticket === convSeq && !silent) {
       convError.value = (e as Error)?.message || 'Chưa tải được nội dung cuộc hội thoại.'
     }
   } finally {
     if (ticket === convSeq && !silent) convLoading.value = false
+  }
+}
+
+async function runNextNurtureStep() {
+  const sid = convRow.value?.senderId || props.senderId
+  if (!sid || nurtureBusy.value || convRow.value?.nguoiGiu) return
+  nurtureBusy.value = true
+  convError.value = ''
+  try {
+    const res = await props.callApi<{
+      ok?: boolean
+      buoc?: number
+      tieuDe?: string
+      quyetDinh?: string
+      ketQua?: string
+      lich?: ChamSocBuocRow[]
+    }>(`/truyen-thong/hoi-thoai/${encodeURIComponent(sid)}/cham-soc/chay-ngay`, {
+      method: 'POST',
+      body: {},
+    })
+    const stepLabel = res?.tieuDe ? ` (${res.tieuDe})` : ''
+    const title = res?.quyetDinh === 'lap-ho-so-goi'
+      ? `Đã chuyển bước gọi điện cho tư vấn viên${stepLabel}`
+      : res?.quyetDinh === 'bo-qua'
+        ? `Bước chăm sóc đã bỏ qua${stepLabel}`
+        : `Đã chạy bước chăm sóc${stepLabel}`
+    toast({ title, message: res?.ketQua && res.ketQua !== 'lap-ho-so' ? res.ketQua : undefined })
+    if (props.senderId === sid) await loadConversation(sid, true)
+    emit('nurture-updated')
+  } catch (e) {
+    const msg = (e as Error)?.message || 'Chưa chạy được bước chăm sóc này.'
+    convError.value = msg
+    toast({ title: msg, tone: 'bad' })
+  } finally {
+    nurtureBusy.value = false
+  }
+}
+
+async function stopNurture() {
+  const sid = convRow.value?.senderId || props.senderId
+  if (!sid || nurtureBusy.value) return
+  nurtureBusy.value = true
+  convError.value = ''
+  try {
+    await props.callApi<{ ok?: boolean; lich?: ChamSocBuocRow[] }>(
+      `/truyen-thong/hoi-thoai/${encodeURIComponent(sid)}/cham-soc/dung`,
+      { method: 'POST', body: {} },
+    )
+    toast({ title: 'Đã dừng lịch chăm sóc tự động' })
+    if (props.senderId === sid) await loadConversation(sid, true)
+    emit('nurture-updated')
+  } catch (e) {
+    const msg = (e as Error)?.message || 'Chưa dừng được lịch chăm sóc.'
+    convError.value = msg
+    toast({ title: msg, tone: 'bad' })
+  } finally {
+    nurtureBusy.value = false
   }
 }
 
@@ -301,6 +379,7 @@ watch(
   ([mode, sid]) => {
     if (mode === 'hoi-thoai' && sid) {
       convDetail.value = null
+      nurtureOpen.value = false
       void loadConversation(sid, false)
     }
   },
@@ -418,7 +497,7 @@ onBeforeUnmount(() => {
 
       <template v-else-if="convRow">
         <!-- Reason banner -->
-        <section v-if="convRow.lyDo"
+        <section v-if="showWhyBanner"
           class="shrink-0 rounded-card border p-3 text-small"
           :class="whyBlocked ? 'border-red-tint bg-red-tint' : 'border-amber-tint bg-amber-tint'">
           <p class="font-semibold" :class="whyBlocked ? 'text-red-deep' : 'text-amber'">Vì sao cần người</p>
@@ -467,10 +546,58 @@ onBeforeUnmount(() => {
           </template>
         </div>
 
-        <p v-if="nextNurture" class="inline-flex shrink-0 items-center gap-1.5 text-micro text-steel">
-          <TruyenThongIcon name="repeat" size="xs" class="text-blue" />
-          <span>Chăm sóc tự động tiếp theo: {{ nextNurture.tieu_de }} ({{ dateTime(nextNurture.gui_luc) }})</span>
-        </p>
+        <!-- Lịch chăm sóc tự động -->
+        <section v-if="convLich.length" id="kct-nurture-box"
+          class="shrink-0 rounded-card border border-ash bg-paper-soft p-3"
+          aria-label="Lịch chăm sóc tự động">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <button id="kct-nurture-toggle" type="button" :aria-expanded="nurtureOpen"
+              aria-controls="kct-nurture-body"
+              class="inline-flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-left"
+              @click="nurtureOpen = !nurtureOpen">
+              <span class="inline-flex min-w-0 items-center gap-1.5 text-small font-semibold text-charcoal">
+                <TruyenThongIcon name="repeat" size="xs" class="text-blue" />
+                <span class="truncate">Lịch chăm sóc tự động</span>
+              </span>
+              <UiBadge :tone="pendingNurtureCount ? 'current' : 'neutral'">
+                {{ pendingNurtureCount ? `${pendingNurtureCount} bước chờ` : 'Đã kết thúc' }}
+              </UiBadge>
+            </button>
+          </div>
+
+          <div v-if="nurtureOpen" id="kct-nurture-body">
+            <ol class="mt-2.5 flex max-h-44 flex-col gap-1.5 overflow-y-auto">
+              <li v-for="step in convLich" :key="step.id"
+                class="rounded-button border border-ash bg-canvas px-2.5 py-2 text-micro">
+                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                  <span class="font-semibold text-charcoal">
+                    Bước {{ step.buoc }} · {{ step.tieu_de }}
+                  </span>
+                  <UiBadge :tone="NURTURE_STATUS[step.trang_thai]?.tone ?? 'neutral'">
+                    {{ NURTURE_STATUS[step.trang_thai]?.label ?? step.trang_thai }}
+                  </UiBadge>
+                </div>
+                <p class="mt-0.5 tabular-nums text-fog">{{ dateTime(step.gui_luc) }}</p>
+                <p v-if="step.noi_dung" class="mt-0.5 text-micro text-steel line-clamp-2">{{ step.noi_dung }}</p>
+                <p v-if="step.ket_qua" class="mt-0.5 text-micro text-fog">{{ step.ket_qua }}</p>
+              </li>
+            </ol>
+
+            <div v-if="pendingNurtureCount > 0"
+              class="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-ash pt-2">
+              <UiButton id="kct-nurture-run" size="sm"
+                :disabled="nurtureBusy || Boolean(convRow?.nguoiGiu)"
+                @click="runNextNurtureStep">
+                {{ nurtureBusy ? 'Đang chạy…' : 'Chạy thử bước tới ngay' }}
+              </UiButton>
+              <UiButton id="kct-nurture-stop" size="sm" variant="link-danger"
+                :disabled="nurtureBusy"
+                @click="stopNurture">
+                Dừng chăm sóc
+              </UiButton>
+            </div>
+          </div>
+        </section>
 
         <footer class="mt-auto shrink-0 border-t border-ash pt-2.5 text-micro text-fog">
           <template v-if="convRow.taskId && convRow.nguoiGiu === effectiveToi">

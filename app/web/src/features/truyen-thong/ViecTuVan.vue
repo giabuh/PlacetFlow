@@ -82,6 +82,7 @@ const actionError = ref('')
 const editingSdt = ref(false)
 const sdtDraft = ref('')
 const savingSdt = ref(false)
+const stoppingNurture = ref(false)
 
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let loadSeq = 0
@@ -140,6 +141,9 @@ const totalCount = computed(() => listData.value.dangGiu.length + listData.value
 const shownRows = computed(() => (listTab.value === 'mine' ? listData.value.dangGiu : listData.value.choNhan))
 const messages = computed(() => detail.value?.messages ?? [])
 const lich = computed(() => detail.value?.lich ?? [])
+const hasActiveNurture = computed(() =>
+  lich.value.some((s) => s.trang_thai === 'cho' || s.trang_thai === 'tam-dung'),
+)
 
 const matchedEkg = computed<SanPhamTriThuc | null>(() => {
   const needle = sanPham.value.trim().toLowerCase()
@@ -161,9 +165,9 @@ const LOAI_CHAM_SOC: Record<string, string> = {
 }
 const TRANG_THAI_CHAM_SOC: Record<string, { label: string; dot: string; tone: 'good' | 'current' | 'wait' | 'neutral' | 'bad' }> = {
   'da-gui': { label: 'Đã gửi', dot: 'bg-green', tone: 'good' },
-  cho: { label: 'Sắp chạy', dot: 'bg-blue', tone: 'current' },
+  cho: { label: 'Đang chờ', dot: 'bg-blue', tone: 'current' },
   'tam-dung': { label: 'Tạm dừng', dot: 'bg-amber', tone: 'wait' },
-  'bo-qua': { label: 'Bỏ qua', dot: 'bg-smoke', tone: 'neutral' },
+  'bo-qua': { label: 'Đã dừng', dot: 'bg-smoke', tone: 'neutral' },
   loi: { label: 'Lỗi', dot: 'bg-red', tone: 'bad' },
   viec: { label: 'Đã chuyển việc', dot: 'bg-amber', tone: 'wait' },
 }
@@ -397,6 +401,25 @@ async function saveSdt() {
     actionError.value = (e as Error)?.message || 'Chưa lưu được SĐT.'
   } finally {
     savingSdt.value = false
+  }
+}
+
+async function stopNurture() {
+  const sid = senderId.value
+  if (!sid || stoppingNurture.value || props.busy) return
+  stoppingNurture.value = true
+  actionError.value = ''
+  try {
+    await props.callApi(`/truyen-thong/hoi-thoai/${encodeURIComponent(sid)}/cham-soc/dung`, {
+      method: 'POST',
+      body: {},
+    })
+    toast({ title: 'Đã dừng lịch chăm sóc tự động' })
+    if (senderId.value === sid) await loadWorkspace(true)
+  } catch (e) {
+    actionError.value = (e as Error)?.message || 'Chưa dừng được lịch chăm sóc.'
+  } finally {
+    stoppingNurture.value = false
   }
 }
 
@@ -839,11 +862,18 @@ onBeforeUnmount(() => {
             </section>
           </div>
 
-          <!-- Tab 3: Chăm sóc (read-only automatic schedule, zero manual send buttons) -->
+          <!-- Tab 3: Chăm sóc (automatic schedule status + stop control) -->
           <div id="vtv-panel-cham-soc" role="tabpanel" aria-labelledby="vtv-tab-cham-soc" :hidden="rightTab !== 'cham-soc'" class="flex flex-col gap-2.5">
-            <p class="text-micro text-fog">
-              Chăm sóc chạy hoàn toàn tự động theo khung 24 giờ và tự dừng khi có tư vấn viên giữ khách.
-            </p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-micro text-fog">
+                Chăm sóc chạy hoàn toàn tự động theo khung 24 giờ và tự dừng khi có tư vấn viên giữ khách.
+              </p>
+              <UiButton v-if="hasActiveNurture" id="vtv-nurture-stop" size="sm" variant="link-danger"
+                :disabled="stoppingNurture || !!busy"
+                @click="stopNurture">
+                {{ stoppingNurture ? 'Đang dừng…' : 'Dừng chăm sóc' }}
+              </UiButton>
+            </div>
             <p v-if="!lich.length" class="rounded-card border border-ash bg-paper-soft p-3 text-small text-fog">
               Chưa có bước chăm sóc tự động nào cho khách này.
             </p>
@@ -877,8 +907,10 @@ onBeforeUnmount(() => {
             placeholder="Ghi chú quyết định (không bắt buộc)…"
             aria-label="Ghi chú quyết định"
             @input="decisionComment = ($event.target as HTMLInputElement).value" />
+          <p class="text-micro text-fog">Chọn <strong class="text-charcoal">Hẹn lại</strong> để tự động chăm sóc tiếp theo lịch 14 ngày.</p>
           <div class="flex flex-wrap items-center justify-end gap-1.5">
             <UiButton id="vtv-btn-hen-lai" size="sm"
+              title="Đóng lượt này và bật lịch chăm sóc tự động 14 ngày"
               :disabled="!toiGiu || !!deciding || !!busy || task.ownRequest"
               @click="submitDecision('hen-lai')">
               <span class="inline-flex items-center gap-1">

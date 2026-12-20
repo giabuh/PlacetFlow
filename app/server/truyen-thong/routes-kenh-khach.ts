@@ -13,6 +13,7 @@ import {
   NUT_UU_DAI,
   quyetDinhBuoc,
   taoLichChamSoc,
+  type QuyetDinhBuoc,
 } from './cham-soc.ts'
 import { guiTinMessenger, guiTinUuDaiDaDongY, guiYeuCauNhanUuDai } from './facebook.ts'
 import {
@@ -810,6 +811,179 @@ async function docTinCuoiTheoSender(
   return { last, firstName }
 }
 
+const VN_ZONE = 'Asia/Ho_Chi_Minh'
+const VN_DATE_TIME_PARTS = new Intl.DateTimeFormat('en-GB', {
+  timeZone: VN_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+function vnParts(ms: number): Record<string, string> {
+  return Object.fromEntries(VN_DATE_TIME_PARTS.formatToParts(new Date(ms)).map((p) => [p.type, p.value]))
+}
+
+export function formatShortVnTime(iso: string | null | undefined, nowMs = Date.now()): string {
+  const t = Date.parse(iso ?? '')
+  if (!Number.isFinite(t)) return ''
+  const p = vnParts(t)
+  const nowP = vnParts(nowMs)
+  const sameDay = p.year === nowP.year && p.month === nowP.month && p.day === nowP.day
+  return sameDay ? `${p.hour}:${p.minute}` : `${p.day}/${p.month} ${p.hour}:${p.minute}`
+}
+
+export type KetQuaChayBuoc = {
+  quyetDinh: QuyetDinhBuoc | 'hoan' | 'loi'
+  trangThai: ChamSocBuocRow['trang_thai']
+  ketQua: string
+}
+
+export async function chayMotBuocChamSoc(
+  d: KenhKhachDeps,
+  ctx: {
+    svc: string
+    cauHinh: TruyenThongCauHinh
+    live: boolean
+    token: string
+    pageId: string
+    now: number
+    nowIso: string
+    precheckedHolder?: { coHoSoMo: boolean; nguoiGiu: string }
+  },
+  step: ChamSocBuocRow,
+): Promise<KetQuaChayBuoc> {
+  const { svc, cauHinh, live, token, pageId, now, nowIso } = ctx
+  const mark = (patch: Partial<ChamSocBuocRow>) => d.gw(svc, `/data/cham_soc_buoc?id=eq.${enc(step.id)}`, {
+    method: 'PATCH',
+    body: { ...patch, xu_ly_luc: nowIso },
+  }).catch(() => null)
+
+  try {
+    const [ht, holder, leads] = await Promise.all([
+      docHoiThoai(d.gw, svc, step.sender_id),
+      ctx.precheckedHolder
+        ? Promise.resolve(ctx.precheckedHolder)
+        : nguoiGiu(d.gw, svc, step.sender_id, { now, log: d.log }),
+      d.gw(
+        svc,
+        `/data/khach_tu_kenh?sender_id=eq.${enc(step.sender_id)}&order=tao_luc.desc&limit=1&select=sdt,ho_ten,san_pham,chi_nhanh,bai_id`,
+      ).catch(() => []) as Promise<Array<Pick<KhachTuKenhRow, 'sdt' | 'ho_ten' | 'san_pham' | 'chi_nhanh' | 'bai_id'>>>,
+    ])
+    if (holder.nguoiGiu === '?') {
+      d.log.warn({ stepId: step.id, senderId: step.sender_id }, 'kenh-khach: Flowable unavailable while checking holder, deferring nurture step')
+      return { quyetDinh: 'hoan', trangThai: step.trang_thai, ketQua: 'Tạm hoãn do chưa kiểm tra được trạng thái tư vấn viên' }
+    }
+    const lead = Array.isArray(leads) ? leads[0] : undefined
+    const coSdt = Boolean(lead?.sdt?.trim())
+    const loaiBuoc = loaiTuDb(step.loai)
+    const decision = quyetDinhBuoc({
+      buoc: { loai: loaiBuoc },
+      khachNhanCuoi: ht?.khach_nhan_cuoi ?? null,
+      dongYUuDai: Boolean(ht?.dong_y_uu_dai),
+      coSdt,
+      tuChoi: Boolean(ht?.tu_choi_cham_soc),
+      coNguoiGiu: Boolean(holder.nguoiGiu),
+      now,
+    })
+
+    const openCallCase = async (): Promise<void> => {
+      await damBaoHoSo(
+        { gw: d.gw, svc, cauHinh, startRequest: d.startRequest, log: d.log },
+        {
+          senderId: step.sender_id,
+          hoTen: ht?.ho_ten || lead?.ho_ten || '',
+          sdt: lead?.sdt || '',
+          sanPham: ht?.san_pham || lead?.san_pham || '',
+          chiNhanh: ht?.chi_nhanh || lead?.chi_nhanh || '',
+          nhuCau: step.noi_dung || 'Đến hạn gọi điện chăm sóc khách hàng',
+          nguonKenh: laSenderThat(step.sender_id) && cauHinh.che_do === 'facebook' ? 'messenger' : 'sandbox-chat',
+          baiId: ht?.bai_id ?? lead?.bai_id ?? null,
+          lyDo: { lyDo: 'cham-soc', moTa: 'Đến hạn gọi điện' },
+        },
+      )
+      await mark({ trang_thai: 'da-gui', ket_qua: 'lap-ho-so' })
+    }
+
+    if (decision === 'tam-dung') {
+      const ketQua = 'Đang có tư vấn viên phụ trách'
+      await mark({ trang_thai: 'tam-dung', ket_qua: ketQua })
+      return { quyetDinh: decision, trangThai: 'tam-dung', ketQua }
+    }
+    if (decision === 'bo-qua') {
+      const lyDoBoQua = ht?.tu_choi_cham_soc
+        ? 'Khách đã từ chối nhận tin chăm sóc'
+        : loaiBuoc === 'goi-dien'
+          ? 'Khách chưa để lại số điện thoại'
+          : 'Ngoài cửa sổ 24 giờ và không có mã đồng ý / số điện thoại'
+      await mark({ trang_thai: 'bo-qua', ket_qua: lyDoBoQua })
+      return { quyetDinh: decision, trangThai: 'bo-qua', ketQua: lyDoBoQua }
+    }
+    if (decision === 'lap-ho-so-goi') {
+      await openCallCase()
+      return { quyetDinh: decision, trangThai: 'da-gui', ketQua: 'lap-ho-so' }
+    }
+    if (decision === 'gui-token') {
+      const optInToken = ht?.uu_dai_token?.trim() || ''
+      if (!optInToken) {
+        if (coSdt) {
+          await openCallCase()
+          return { quyetDinh: 'lap-ho-so-goi', trangThai: 'da-gui', ketQua: 'lap-ho-so' }
+        }
+        const ketQua = 'Chưa có mã đồng ý nhận ưu đãi từ Facebook'
+        await mark({ trang_thai: 'bo-qua', ket_qua: ketQua })
+        return { quyetDinh: 'bo-qua', trangThai: 'bo-qua', ketQua }
+      }
+      const real = live && laSenderThat(step.sender_id)
+      if (real) {
+        await guiTinUuDaiDaDongY(pageId, optInToken, step.noi_dung, token, d.fetchFn)
+      }
+      await ghiTuongTac(d.gw, svc, {
+        bai_id: ht?.bai_id ?? lead?.bai_id ?? null,
+        external_id: `cs_${step.id}`,
+        chieu: 'ra',
+        che_do: real ? 'facebook' : 'sandbox',
+        sender_id: step.sender_id,
+        sender_name: 'Chăm sóc tự động',
+        noi_dung: step.noi_dung,
+      })
+      const ketQua = 'Đã gửi tin ưu đãi (khách đã đồng ý)'
+      await mark({ trang_thai: 'da-gui', ket_qua: ketQua })
+      return { quyetDinh: decision, trangThai: 'da-gui', ketQua }
+    }
+
+    // decision === 'gui'
+    const real = live && laSenderThat(step.sender_id)
+    if (real) {
+      const isUuDaiStep = loaiBuoc === 'uu-dai' || step.buoc === 2
+      await guiTinMessenger(pageId, step.sender_id, step.noi_dung, token, d.fetchFn, {
+        quickReplies: isUuDaiStep && cauHinh.bat_quick_replies !== false ? NUT_UU_DAI : undefined,
+      })
+    }
+    await ghiTuongTac(d.gw, svc, {
+      bai_id: ht?.bai_id ?? lead?.bai_id ?? null,
+      external_id: `cs_${step.id}`,
+      chieu: 'ra',
+      che_do: real ? 'facebook' : 'sandbox',
+      sender_id: step.sender_id,
+      sender_name: 'Chăm sóc tự động',
+      noi_dung: step.noi_dung,
+    })
+    const ketQua = 'Đã gửi trong 24 giờ'
+    await mark({ trang_thai: 'da-gui', ket_qua: ketQua })
+    return { quyetDinh: decision, trangThai: 'da-gui', ketQua }
+  } catch (err) {
+    d.log.warn({ err, stepId: step.id, senderId: step.sender_id }, 'kenh-khach: nurture step failed')
+    const ketQua = String((err as Error)?.message ?? 'Lỗi xử lý bước chăm sóc')
+      .replace(/access_token=[^&\s]+/gi, 'access_token=***')
+      .slice(0, 200)
+    await mark({ trang_thai: 'loi', ket_qua: ketQua })
+    return { quyetDinh: 'loi', trangThai: 'loi', ketQua }
+  }
+}
+
 // ---------------- Worker tick (60s): unclaim silent holders, retry failed cases, run due nurture ----------------
 
 export async function chayWorkerKenhKhach(
@@ -917,126 +1091,7 @@ export async function chayWorkerKenhKhach(
     ).catch(() => []) as ChamSocBuocRow[] | null
 
     for (const step of Array.isArray(due) ? due : []) {
-      const mark = (patch: Partial<ChamSocBuocRow>) => d.gw(svc, `/data/cham_soc_buoc?id=eq.${enc(step.id)}`, {
-        method: 'PATCH',
-        body: { ...patch, xu_ly_luc: nowIso },
-      }).catch(() => null)
-
-      try {
-        const [ht, holder, leads] = await Promise.all([
-          docHoiThoai(d.gw, svc, step.sender_id),
-          nguoiGiu(d.gw, svc, step.sender_id, { now, log: d.log }),
-          d.gw(
-            svc,
-            `/data/khach_tu_kenh?sender_id=eq.${enc(step.sender_id)}&order=tao_luc.desc&limit=1&select=sdt,ho_ten,san_pham,chi_nhanh,bai_id`,
-          ).catch(() => []) as Promise<Array<Pick<KhachTuKenhRow, 'sdt' | 'ho_ten' | 'san_pham' | 'chi_nhanh' | 'bai_id'>>>,
-        ])
-        if (holder.nguoiGiu === '?') {
-          d.log.warn({ stepId: step.id, senderId: step.sender_id }, 'kenh-khach: Flowable unavailable while checking holder, deferring nurture step')
-          continue
-        }
-        const lead = Array.isArray(leads) ? leads[0] : undefined
-        const coSdt = Boolean(lead?.sdt?.trim())
-        const loaiBuoc = loaiTuDb(step.loai)
-        const decision = quyetDinhBuoc({
-          buoc: { loai: loaiBuoc },
-          khachNhanCuoi: ht?.khach_nhan_cuoi ?? null,
-          dongYUuDai: Boolean(ht?.dong_y_uu_dai),
-          coSdt,
-          tuChoi: Boolean(ht?.tu_choi_cham_soc),
-          coNguoiGiu: Boolean(holder.nguoiGiu),
-          now,
-        })
-
-        const openCallCase = async (): Promise<void> => {
-          await damBaoHoSo(
-            { gw: d.gw, svc, cauHinh, startRequest: d.startRequest, log: d.log },
-            {
-              senderId: step.sender_id,
-              hoTen: ht?.ho_ten || lead?.ho_ten || '',
-              sdt: lead?.sdt || '',
-              sanPham: ht?.san_pham || lead?.san_pham || '',
-              chiNhanh: ht?.chi_nhanh || lead?.chi_nhanh || '',
-              nhuCau: step.noi_dung || 'Đến hạn gọi điện chăm sóc khách hàng',
-              nguonKenh: laSenderThat(step.sender_id) && cauHinh.che_do === 'facebook' ? 'messenger' : 'sandbox-chat',
-              baiId: ht?.bai_id ?? lead?.bai_id ?? null,
-              lyDo: { lyDo: 'cham-soc', moTa: 'Đến hạn gọi điện' },
-            },
-          )
-          await mark({ trang_thai: 'da-gui', ket_qua: 'lap-ho-so' })
-        }
-
-        if (decision === 'tam-dung') {
-          await mark({ trang_thai: 'tam-dung', ket_qua: 'Đang có tư vấn viên phụ trách' })
-          continue
-        }
-        if (decision === 'bo-qua') {
-          const lyDoBoQua = ht?.tu_choi_cham_soc
-            ? 'Khách đã từ chối nhận tin chăm sóc'
-            : loaiBuoc === 'goi-dien'
-              ? 'Khách chưa để lại số điện thoại'
-              : 'Ngoài cửa sổ 24 giờ và không có mã đồng ý / số điện thoại'
-          await mark({ trang_thai: 'bo-qua', ket_qua: lyDoBoQua })
-          continue
-        }
-        if (decision === 'lap-ho-so-goi') {
-          await openCallCase()
-          continue
-        }
-        if (decision === 'gui-token') {
-          const optInToken = ht?.uu_dai_token?.trim() || ''
-          if (!optInToken) {
-            if (coSdt) {
-              await openCallCase()
-            } else {
-              await mark({ trang_thai: 'bo-qua', ket_qua: 'Chưa có mã đồng ý nhận ưu đãi từ Facebook' })
-            }
-            continue
-          }
-          const real = live && laSenderThat(step.sender_id)
-          if (real) {
-            await guiTinUuDaiDaDongY(pageId, optInToken, step.noi_dung, token, d.fetchFn)
-          }
-          await ghiTuongTac(d.gw, svc, {
-            bai_id: ht?.bai_id ?? lead?.bai_id ?? null,
-            external_id: `cs_${step.id}`,
-            chieu: 'ra',
-            che_do: real ? 'facebook' : 'sandbox',
-            sender_id: step.sender_id,
-            sender_name: 'Chăm sóc tự động',
-            noi_dung: step.noi_dung,
-          })
-          await mark({ trang_thai: 'da-gui', ket_qua: 'Đã gửi tin ưu đãi (khách đã đồng ý)' })
-          continue
-        }
-
-        // decision === 'gui'
-        const real = live && laSenderThat(step.sender_id)
-        if (real) {
-          const isUuDaiStep = loaiBuoc === 'uu-dai' || step.buoc === 2
-          await guiTinMessenger(pageId, step.sender_id, step.noi_dung, token, d.fetchFn, {
-            quickReplies: isUuDaiStep && cauHinh.bat_quick_replies !== false ? NUT_UU_DAI : undefined,
-          })
-        }
-        await ghiTuongTac(d.gw, svc, {
-          bai_id: ht?.bai_id ?? lead?.bai_id ?? null,
-          external_id: `cs_${step.id}`,
-          chieu: 'ra',
-          che_do: real ? 'facebook' : 'sandbox',
-          sender_id: step.sender_id,
-          sender_name: 'Chăm sóc tự động',
-          noi_dung: step.noi_dung,
-        })
-        await mark({ trang_thai: 'da-gui', ket_qua: 'Đã gửi trong 24 giờ' })
-      } catch (err) {
-        d.log.warn({ err, stepId: step.id, senderId: step.sender_id }, 'kenh-khach: nurture step failed')
-        await mark({
-          trang_thai: 'loi',
-          ket_qua: String((err as Error)?.message ?? 'Lỗi xử lý bước chăm sóc')
-            .replace(/access_token=[^&\s]+/gi, 'access_token=***')
-            .slice(0, 200),
-        })
-      }
+      await chayMotBuocChamSoc(d, { svc, cauHinh, live, token, pageId, now, nowIso }, step)
     }
   }
 }
@@ -1116,6 +1171,7 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
     const { isManager } = await assertHoiThoaiAccess(req, svc, cauHinh)
     const me = req.user.username
 
+    const now = d.now?.() ?? Date.now()
     const [openTasks, msgInfo, htRows, khachRows, chamSocRows, danhSachTuVan] = await Promise.all([
       cauHinh.quy_trinh_khach
         ? queryTasks(gw, svc, { processDefinitionKey: cauHinh.quy_trinh_khach, sort: 'createTime', order: 'desc' })
@@ -1123,7 +1179,10 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
       docTinCuoiTheoSender(gw, svc),
       gw(svc, '/data/hoi_thoai?order=cap_nhat_luc.desc&limit=300').catch(() => []) as Promise<HoiThoaiRow[]>,
       gw(svc, '/data/khach_tu_kenh?order=tao_luc.desc&limit=300').catch(() => []) as Promise<KhachTuKenhRow[]>,
-      gw(svc, '/data/cham_soc_buoc?trang_thai=in.(cho,tam-dung)&select=sender_id&limit=1000').catch(() => []) as Promise<Array<{ sender_id: string }>>,
+      gw(
+        svc,
+        '/data/cham_soc_buoc?trang_thai=in.(cho,tam-dung)&select=sender_id,tieu_de,gui_luc,trang_thai&order=gui_luc.asc&limit=1000',
+      ).catch(() => []) as Promise<Array<Pick<ChamSocBuocRow, 'sender_id' | 'tieu_de' | 'gui_luc' | 'trang_thai'>>>,
       docDanhSachTuVan(d, svc, cauHinh),
     ])
 
@@ -1137,8 +1196,20 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
       if (k.process_instance_id && !khachByPid.has(k.process_instance_id)) khachByPid.set(k.process_instance_id, k)
     }
 
-    const chamSocSet = new Set<string>()
-    for (const c of Array.isArray(chamSocRows) ? chamSocRows : []) if (c.sender_id) chamSocSet.add(c.sender_id)
+    const nextChamSocBySender = new Map<string, Pick<ChamSocBuocRow, 'sender_id' | 'tieu_de' | 'gui_luc' | 'trang_thai'>>()
+    for (const c of Array.isArray(chamSocRows) ? chamSocRows : []) {
+      if (!c.sender_id) continue
+      const prev = nextChamSocBySender.get(c.sender_id)
+      if (!prev) {
+        nextChamSocBySender.set(c.sender_id, c)
+      } else {
+        const prevMs = Date.parse(prev.gui_luc ?? '')
+        const curMs = Date.parse(c.gui_luc ?? '')
+        if (Number.isFinite(curMs) && (!Number.isFinite(prevMs) || curMs < prevMs)) {
+          nextChamSocBySender.set(c.sender_id, c)
+        }
+      }
+    }
 
     type OpenTaskMeta = {
       task: FlowableTaskBrief
@@ -1160,6 +1231,7 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
       ...openBySender.keys(),
       ...htBySender.keys(),
       ...msgInfo.last.keys(),
+      ...nextChamSocBySender.keys(),
     ])
 
     const choNguoi: HoiThoaiListRow[] = []
@@ -1198,10 +1270,14 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
         sdt: open?.vars.sdt || kh?.sdt || '',
       }
 
+      const nextStep = nextChamSocBySender.get(senderId)
       if (open) {
         if (nguoiGiuStr) dangTuVan.push(row)
         else choNguoi.push(row)
-      } else if (chamSocSet.has(senderId)) {
+      } else if (nextStep) {
+        const title = (nextStep.tieu_de ?? '').trim() || 'Chăm sóc tự động'
+        const when = formatShortVnTime(nextStep.gui_luc, now)
+        row.lyDo = when ? `Bước tiếp: ${title} · ${when}` : `Bước tiếp: ${title}`
         chamSoc.push(row)
       } else {
         tuDong.push(row)
@@ -1442,6 +1518,86 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
     }
 
     return hoTro(d, senderId, { svc, cauHinh, hoSo })
+  })
+
+  // 5c) POST /api/truyen-thong/hoi-thoai/:senderId/cham-soc/chay-ngay (run earliest pending nurture step now)
+  app.post('/api/truyen-thong/hoi-thoai/:senderId/cham-soc/chay-ngay', async (req: FastifyRequest) => {
+    const senderId = assertSender((req.params as { senderId?: string }).senderId)
+    const svc = await bffToken()
+    const { cauHinh, live, token, pageId } = await loadEnabled(svc)
+    const { isManager } = await assertHoiThoaiAccess(req, svc, cauHinh)
+
+    const open = await timHoSoMo(gw, svc, senderId)
+    if (!isManager && open && !(await coQuyenHoSoMo(gw, svc, req.user, open))) {
+      throw new HttpError(403, 'Hội thoại này thuộc nhóm tư vấn khác')
+    }
+    if (open?.nguoiGiu) {
+      throw new HttpError(409, 'Khách đang được tư vấn viên giữ, chưa thể gửi bước chăm sóc')
+    }
+
+    const pendingRows = await gw(
+      svc,
+      `/data/cham_soc_buoc?sender_id=eq.${enc(senderId)}&trang_thai=in.(cho,tam-dung)&order=buoc.asc,gui_luc.asc&limit=1`,
+    ) as ChamSocBuocRow[] | null
+    const step = Array.isArray(pendingRows) ? pendingRows[0] ?? null : null
+    if (!step) {
+      throw new HttpError(404, 'Khách hàng này không còn bước chăm sóc nào đang chờ')
+    }
+
+    const now = d.now?.() ?? Date.now()
+    const nowIso = new Date(now).toISOString()
+    const result = await chayMotBuocChamSoc(
+      d,
+      {
+        svc,
+        cauHinh,
+        live,
+        token,
+        pageId,
+        now,
+        nowIso,
+        precheckedHolder: { coHoSoMo: Boolean(open), nguoiGiu: open?.nguoiGiu ?? '' },
+      },
+      step,
+    )
+
+    const lichRows = await gw(
+      svc,
+      `/data/cham_soc_buoc?sender_id=eq.${enc(senderId)}&order=buoc.asc,gui_luc.asc&limit=20`,
+    ).catch(() => []) as ChamSocBuocRow[]
+    const lich = Array.isArray(lichRows) ? lichRows : []
+
+    return {
+      ok: true,
+      buoc: step.buoc,
+      tieuDe: step.tieu_de,
+      quyetDinh: result.quyetDinh,
+      ketQua: result.ketQua,
+      lich,
+    }
+  })
+
+  // 5d) POST /api/truyen-thong/hoi-thoai/:senderId/cham-soc/dung (manually stop active nurture schedule)
+  app.post('/api/truyen-thong/hoi-thoai/:senderId/cham-soc/dung', async (req: FastifyRequest) => {
+    const senderId = assertSender((req.params as { senderId?: string }).senderId)
+    const svc = await bffToken()
+    const { cauHinh } = await loadEnabled(svc)
+    const { isManager } = await assertHoiThoaiAccess(req, svc, cauHinh)
+
+    const open = await timHoSoMo(gw, svc, senderId)
+    if (!isManager && open && !(await coQuyenHoSoMo(gw, svc, req.user, open))) {
+      throw new HttpError(403, 'Hội thoại này thuộc nhóm tư vấn khác')
+    }
+
+    await dungLichChamSoc(gw, svc, senderId, `Dừng thủ công bởi ${req.user.username}`)
+
+    const lichRows = await gw(
+      svc,
+      `/data/cham_soc_buoc?sender_id=eq.${enc(senderId)}&order=buoc.asc,gui_luc.asc&limit=20`,
+    ).catch(() => []) as ChamSocBuocRow[]
+    const lich = Array.isArray(lichRows) ? lichRows : []
+
+    return { ok: true, lich }
   })
 
   // 6) GET /api/truyen-thong/viec-tu-van

@@ -913,3 +913,102 @@ test('ViecTuVan surfaces sidebar listError, wires tablist keyboard/ARIA, labels 
   page.unmount()
 })
 
+test('ViecTuVan shows Hẹn lại helper note/tooltip and #vtv-nurture-stop on Chăm sóc tab with clear status badges', async () => {
+  let lichState = [
+    {
+      id: 'cs-1',
+      sender_id: 'sb_thanh_01',
+      buoc: 1,
+      loai: 'messenger',
+      tieu_de: 'Nhắc nhẹ',
+      noi_dung: 'Hỏi thăm lịch học',
+      gui_luc: '2026-12-20T06:00:00.000Z',
+      trang_thai: 'da-gui',
+      ket_qua: 'Đã gửi trong 24 giờ',
+      nguoi_phu_trach: '',
+    },
+    {
+      id: 'cs-2',
+      sender_id: 'sb_thanh_01',
+      buoc: 2,
+      loai: 'uu-dai',
+      tieu_de: 'Gửi ưu đãi',
+      noi_dung: 'Ưu đãi nhóm 2 giảm 15%',
+      gui_luc: '2026-12-21T03:00:00.000Z',
+      trang_thai: 'cho',
+      ket_qua: '',
+      nguoi_phu_trach: '',
+    },
+    {
+      id: 'cs-3',
+      sender_id: 'sb_thanh_01',
+      buoc: 3,
+      loai: 'goi-dien',
+      tieu_de: 'Gọi điện / nhắn Zalo',
+      noi_dung: 'Gọi điện tư vấn',
+      gui_luc: '2026-12-22T03:00:00.000Z',
+      trang_thai: 'tam-dung',
+      ket_qua: 'Tư vấn viên đang phụ trách',
+      nguoi_phu_trach: '',
+    },
+  ]
+
+  const base = makeMockApi({ assignee: 'nv.linh', toi: 'nv.linh' })
+  const wrappedApi = async (path: string, init: { method?: string; body?: unknown } = {}) => {
+    const method = init.method ?? 'GET'
+    if (method === 'GET' && path === '/truyen-thong/hoi-thoai/sb_thanh_01') {
+      const res = await base.callApi(path, init) as Record<string, unknown>
+      return { ...res, lich: lichState.map((s) => ({ ...s })) }
+    }
+    if (method === 'POST' && path === '/truyen-thong/hoi-thoai/sb_thanh_01/cham-soc/dung') {
+      base.calls.push({ method, path, body: init.body })
+      lichState = lichState.map((s) =>
+        s.trang_thai === 'cho' || s.trang_thai === 'tam-dung'
+          ? { ...s, trang_thai: 'bo-qua', ket_qua: 'Dừng thủ công bởi nv.linh' }
+          : s,
+      )
+      return { ok: true, lich: lichState }
+    }
+    return base.callApi(path, init)
+  }
+
+  const page = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    callApi: wrappedApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(page)
+
+  // Helper note & tooltip on Hẹn lại
+  assert.match(page.text, /Chọn Hẹn lại để tự động chăm sóc tiếp theo lịch 14 ngày\./)
+  assert.equal(
+    page.need('vtv-btn-hen-lai').props.title,
+    'Đóng lượt này và bật lịch chăm sóc tự động 14 ngày',
+  )
+
+  // Switch to Chăm sóc tab -> clear status badges + #vtv-nurture-stop visible
+  await page.click('vtv-tab-cham-soc')
+  await flush(page)
+  assert.match(page.text, /Đã gửi/)
+  assert.match(page.text, /Đang chờ/)
+  assert.match(page.text, /Tạm dừng/)
+  assert.ok(page.el('vtv-nurture-stop'), '#vtv-nurture-stop must be visible when cho/tam-dung steps exist')
+
+  const detailLoadsBefore = base.calls.filter((c) => c.method === 'GET' && c.path === '/truyen-thong/hoi-thoai/sb_thanh_01').length
+
+  // Click Dừng chăm sóc -> calls POST /cham-soc/dung, reloads detail, updates badges to Đã dừng, hides button
+  await page.click('vtv-nurture-stop')
+  await flush(page, 6)
+  assert.ok(
+    base.calls.some((c) => c.method === 'POST' && c.path === '/truyen-thong/hoi-thoai/sb_thanh_01/cham-soc/dung'),
+    '#vtv-nurture-stop must call POST /truyen-thong/hoi-thoai/sb_thanh_01/cham-soc/dung',
+  )
+  const detailLoadsAfter = base.calls.filter((c) => c.method === 'GET' && c.path === '/truyen-thong/hoi-thoai/sb_thanh_01').length
+  assert.ok(detailLoadsAfter > detailLoadsBefore, 'stopNurture must reload conversation detail')
+  assert.match(page.text, /Đã dừng/)
+  assert.equal(page.el('vtv-nurture-stop'), null, '#vtv-nurture-stop hides once no steps are cho/tam-dung')
+
+  page.unmount()
+})
+
