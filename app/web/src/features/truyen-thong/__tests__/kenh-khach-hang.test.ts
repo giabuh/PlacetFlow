@@ -1,0 +1,780 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mountSfc, type MountedPage } from '../../../../dev/mount-sfc.mts'
+import { NAVIGATE } from '../../../core/run.ts'
+
+type ApiCall = { method: string; path: string; body?: unknown }
+
+function makeWindowStub() {
+  const listeners = new Map<string, Set<(ev: unknown) => void>>()
+  const stub = {
+    addEventListener(type: string, fn: (ev: unknown) => void) {
+      let set = listeners.get(type)
+      if (!set) { set = new Set(); listeners.set(type, set) }
+      set.add(fn)
+    },
+    removeEventListener(type: string, fn: (ev: unknown) => void) {
+      listeners.get(type)?.delete(fn)
+    },
+    dispatchKey(key: string) {
+      for (const fn of [...(listeners.get('keydown') ?? [])]) {
+        fn({ key, preventDefault() {}, stopPropagation() {} })
+      }
+    },
+  }
+  const prev = (globalThis as Record<string, unknown>).window
+  ;(globalThis as Record<string, unknown>).window = stub
+  return {
+    dispatchKey: stub.dispatchKey,
+    restore() {
+      if (prev === undefined) delete (globalThis as Record<string, unknown>).window
+      else (globalThis as Record<string, unknown>).window = prev
+    },
+  }
+}
+
+async function flush(page: MountedPage, times = 5) {
+  for (let i = 0; i < times; i++) await page.settle()
+}
+
+function makeCfg() {
+  return {
+    cauHinh: {
+      che_do: 'sandbox' as const,
+      page_id: '',
+      page_name: 'EduFlow Academy',
+      nguon_slug: 'khoa_hoc',
+      quy_che_ma: 'quy-che-truyen-thong',
+      quy_trinh_duyet: 'duyet-truyen-thong',
+      quy_trinh_khach: 'ghi-danh-hoc-vien',
+      nguoi_nhan_mac_dinh: 'nv.linh',
+      giong_van: 'Rõ ràng, trung thực',
+      tu_cam: [],
+      mau_tra_loi_cong_khai: '',
+      mau_du_phong: '',
+      brief_mau: [],
+      danh_sach_tu_van: [
+        { username: 'nv.linh', ten: 'Võ Khánh Linh', chiNhanh: 'Quận 1' },
+        { username: 'nv.ha', ten: 'Phạm Thu Hà', chiNhanh: 'Bình Thạnh' },
+      ],
+      bat_kenh_khach: true,
+    },
+    nguon: {
+      slug: 'khoa_hoc',
+      daXacNhanEkg: true,
+      items: [
+        { id: 'sp-ielts', ten: 'IELTS Thực Chiến 6.5+', gia: 7500000, giaHienThi: '7.500.000đ', uuDai: 'Giảm 10% trước 7 ngày', chiNhanh: 'Quận 1', hotline: '1800 8866', moTa: '12 tuần', raw: {} },
+        { id: 'sp-fullstack', ten: 'Lập Trình Web Fullstack AI', gia: 9800000, giaHienThi: '9.800.000đ', uuDai: 'Giảm 15% nhóm 2', chiNhanh: 'Bình Thạnh', hotline: '1800 8866', moTa: '16 tuần', raw: {} },
+        { id: 'sp-data', ten: 'Phân Tích Dữ Liệu Doanh Nghiệp', gia: 5600000, giaHienThi: '5.600.000đ', uuDai: 'Tặng tài liệu SQL', chiNhanh: 'Thủ Đức', hotline: '1800 8866', moTa: '8 tuần', raw: {} },
+      ],
+    },
+    quyChe: [],
+    skills: [
+      { ma: 'fb-main', ten: 'Facebook · Chuyển đổi', nen_tang: 'facebook' as const, mo_ta: '', huong_dan_ai: '', cau_truc: '', cta_mac_dinh: '', do_dai_toi_da: 1200, mac_dinh: true, hoat_dong: true },
+      { ma: 'tt-short', ten: 'TikTok · Hook 3s', nen_tang: 'tiktok' as const, mo_ta: '', huong_dan_ai: '', cau_truc: '', cta_mac_dinh: '', do_dai_toi_da: 400, mac_dinh: false, hoat_dong: true },
+    ],
+    coTokenFacebook: false,
+    coGeminiKey: true,
+    coQuyenCauHinh: true,
+  }
+}
+
+function makeChannelApi(opts: { laQuanLy?: boolean; toi?: string; claimConflict?: string } = {}) {
+  const calls: ApiCall[] = []
+  const laQuanLy = opts.laQuanLy ?? false
+  const toi = opts.toi ?? 'nv.linh'
+  let botActivePost1 = true
+  let holderLan = ''
+
+  const makeRows = () => {
+    const lanRow = {
+      senderId: 'sb_lan',
+      hoTen: 'Ngọc Lan',
+      sanPham: 'IELTS 6.5+',
+      chiNhanh: 'Quận 1',
+      lyDo: 'Khách hỏi lớp cuối tuần, không có trong EKG',
+      tinCuoi: 'IELTS có lớp cuối tuần không ạ?',
+      tinCuoiLuc: '2026-12-20T05:10:00.000Z',
+      choTu: '2026-12-20T05:02:00.000Z',
+      nguoiGiu: holderLan,
+      taskId: 'task-lan-1',
+      processInstanceId: 'pi-lan-1',
+      nhom: ['tu-van-q1'],
+      sdt: '',
+    }
+    const thanhRow = {
+      senderId: 'sb_thanh',
+      hoTen: 'Hoàng Thành',
+      sanPham: 'Fullstack AI',
+      chiNhanh: 'Bình Thạnh',
+      lyDo: 'Xin giảm 30%, Quy chế chặn',
+      tinCuoi: 'Giảm 30% được không ạ?',
+      tinCuoiLuc: '2026-12-20T05:00:00.000Z',
+      choTu: '2026-12-20T04:50:00.000Z',
+      nguoiGiu: 'nv.linh',
+      taskId: 'task-thanh-2',
+      processInstanceId: 'pi-thanh-2',
+      nhom: ['tu-van-bt'],
+      sdt: '',
+    }
+    const tuanRow = {
+      senderId: 'sb_tuan',
+      hoTen: 'Tuấn Anh',
+      sanPham: 'IELTS 6.5+',
+      chiNhanh: 'Quận 1',
+      lyDo: 'Bước tiếp: +20 giờ gửi ưu đãi',
+      tinCuoi: 'Để mình suy nghĩ thêm',
+      tinCuoiLuc: '2026-12-20T04:00:00.000Z',
+      choTu: null,
+      nguoiGiu: '',
+      taskId: null,
+      processInstanceId: null,
+      nhom: [],
+      sdt: '',
+    }
+    const quocRow = {
+      senderId: 'sb_quoc',
+      hoTen: 'Quốc Anh',
+      sanPham: 'Phân Tích Dữ Liệu',
+      chiNhanh: 'Thủ Đức',
+      lyDo: '',
+      tinCuoi: 'Đã báo giá 5.600.000đ',
+      tinCuoiLuc: '2026-12-20T03:30:00.000Z',
+      choTu: null,
+      nguoiGiu: '',
+      taskId: null,
+      processInstanceId: null,
+      nhom: [],
+      sdt: '',
+    }
+    return {
+      choNguoi: holderLan ? [] : [lanRow],
+      dangTuVan: holderLan ? [lanRow, thanhRow] : [thanhRow],
+      chamSoc: [tuanRow],
+      tuDong: [quocRow],
+    }
+  }
+
+  const posts = () => [
+    {
+      id: '11111111-1111-4111-8111-111111111111',
+      brief: 'IELTS Thực Chiến 6.5+ Quận 1',
+      nguon_slug: 'khoa_hoc',
+      san_pham_ids: ['sp-ielts'],
+      san_pham_snapshot: [makeCfg().nguon.items[0]],
+      ban_a: 'Nội dung bản A không được đăng',
+      ban_b: 'IELTS Thực Chiến 6.5+ khai giảng Quận 1 — học phí 7.500.000đ (bản đã đăng)',
+      phuong_an_chon: 'B' as const,
+      poster_key: 'truyen-thong/p1.png',
+      poster_nguon: 'svg' as const,
+      poster_sha256: 'abc123456789',
+      media_items: [],
+      video_meta: null,
+      kiem_soat: { A: { trangThai: 'hop-le', loi: [] }, B: { trangThai: 'hop-le', loi: [] }, soLoiDaChan: 0 },
+      trang_thai: 'da-dang' as const,
+      che_do: 'sandbox' as const,
+      process_instance_id: 'pi-post-1',
+      hop_den_seq: 19,
+      fb_post_id: 'sbx_19',
+      fb_permalink: 'https://facebook.com/post/19',
+      loi_dang: null,
+      bot_hoat_dong: botActivePost1,
+      tao_boi: 'nv.mkt',
+      tao_luc: '2026-12-17T09:44:00.000Z',
+      dang_luc: '2026-12-17T09:44:00.000Z',
+      cap_nhat_luc: '2026-12-17T09:44:00.000Z',
+      soBinhLuan: 4,
+      soTinNhan: 2,
+      soKhach: 2,
+    },
+    {
+      id: '22222222-2222-4222-8222-222222222222',
+      brief: 'Phân tích dữ liệu tháng 1',
+      nguon_slug: 'khoa_hoc',
+      san_pham_ids: ['sp-data'],
+      san_pham_snapshot: [makeCfg().nguon.items[2]],
+      ban_a: 'Nội dung nháp A',
+      ban_b: 'Nội dung nháp B',
+      phuong_an_chon: 'A' as const,
+      poster_key: null,
+      poster_nguon: 'svg' as const,
+      poster_sha256: null,
+      media_items: [],
+      video_meta: null,
+      kiem_soat: { A: { trangThai: 'hop-le', loi: [] }, B: { trangThai: 'hop-le', loi: [] }, soLoiDaChan: 0 },
+      trang_thai: 'cho-duyet' as const,
+      che_do: 'sandbox' as const,
+      process_instance_id: 'pi-post-2',
+      hop_den_seq: null,
+      fb_post_id: null,
+      fb_permalink: null,
+      loi_dang: null,
+      bot_hoat_dong: true,
+      tao_boi: 'nv.mkt',
+      tao_luc: '2026-12-18T09:00:00.000Z',
+      dang_luc: null,
+      cap_nhat_luc: '2026-12-18T09:00:00.000Z',
+      soBinhLuan: 0,
+      soTinNhan: 0,
+      soKhach: 0,
+    },
+  ]
+
+  const callApi = async (path: string, init: { method?: string; body?: unknown } = {}) => {
+    const method = init.method ?? 'GET'
+    calls.push({ method, path, body: init.body })
+
+    if (method === 'GET' && path === '/truyen-thong/cau-hinh') return makeCfg()
+    if (method === 'GET' && path === '/truyen-thong/bai') return posts()
+    if (method === 'GET' && path === '/truyen-thong/hoi-thoai') {
+      return { laQuanLy, toi, nhom: makeRows() }
+    }
+    if (method === 'GET' && path.startsWith('/truyen-thong/hoi-thoai/')) {
+      const sid = decodeURIComponent(path.slice('/truyen-thong/hoi-thoai/'.length))
+      const all = Object.values(makeRows()).flat()
+      const row = all.find((r) => r.senderId === sid) ?? all[0]
+      return {
+        row,
+        messages: [
+          {
+            id: 'm1',
+            bai_id: null,
+            external_id: null,
+            loai: 'messenger',
+            chieu: 'vao',
+            che_do: 'sandbox',
+            sender_id: row.senderId,
+            sender_name: row.hoTen,
+            noi_dung: 'IELTS có lớp cuối tuần không ạ?',
+            phan_hoi: null,
+            kiem_soat_ok: true,
+            canh_bao: [],
+            da_xu_ly: true,
+            tao_luc: '2026-12-20T05:00:00.000Z',
+          },
+          {
+            id: 'm2',
+            bai_id: null,
+            external_id: null,
+            loai: 'messenger',
+            chieu: 'ra',
+            che_do: 'sandbox',
+            sender_id: row.senderId,
+            sender_name: 'Trả lời tự động',
+            noi_dung: 'Dạ em đã chuyển đội tư vấn, sẽ có người nhắn bạn ngay ạ!',
+            phan_hoi: null,
+            kiem_soat_ok: true,
+            canh_bao: [],
+            da_xu_ly: true,
+            tao_luc: '2026-12-20T05:01:00.000Z',
+          },
+        ],
+        khach: null,
+        lich: [],
+        laQuanLy,
+        toi,
+      }
+    }
+    if (method === 'POST' && path === '/truyen-thong/hoi-thoai/sb_lan/nhan') {
+      if (opts.claimConflict) {
+        const err = new Error(`${opts.claimConflict} vừa nhận khách này`) as Error & { status?: number }
+        err.status = 409
+        throw err
+      }
+      holderLan = toi
+      return { ok: true, taskId: 'task-lan-1', processInstanceId: 'pi-lan-1', nguoiGiu: toi }
+    }
+    if (method === 'POST' && path === '/truyen-thong/hoi-thoai/sb_lan/giao') {
+      const toUser = String((init.body as { toUser?: string })?.toUser ?? '')
+      holderLan = toUser
+      return { ok: true, taskId: 'task-lan-1', processInstanceId: 'pi-lan-1', nguoiGiu: toUser }
+    }
+    if (method === 'GET' && path === '/truyen-thong/bai/11111111-1111-4111-8111-111111111111/tuong-tac') {
+      return {
+        bai: posts()[0],
+        thongKeFb: { luotThich: 12, luotBinhLuan: 4, luotChiaSe: 1, nguon: 'sandbox' },
+        tuongTac: [
+          {
+            id: 'cmt-1',
+            bai_id: '11111111-1111-4111-8111-111111111111',
+            external_id: 'sbx_c1',
+            loai: 'binh-luan',
+            chieu: 'vao',
+            che_do: 'sandbox',
+            sender_id: 'sb_thanh',
+            sender_name: 'Hoàng Thành',
+            noi_dung: 'Học phí bao nhiêu ạ?',
+            phan_hoi: 'Trung tâm đã gửi chi tiết học phí qua tin nhắn cho bạn nhé!',
+            kiem_soat_ok: true,
+            canh_bao: [],
+            da_xu_ly: true,
+            tao_luc: '2026-12-17T10:00:00.000Z',
+          },
+          {
+            id: 'msg-1',
+            bai_id: '11111111-1111-4111-8111-111111111111',
+            external_id: 'sbx_m1',
+            loai: 'messenger',
+            chieu: 'vao',
+            che_do: 'sandbox',
+            sender_id: 'sb_lan',
+            sender_name: 'Ngọc Lan',
+            noi_dung: 'Tư vấn giúp em lớp IELTS Quận 1',
+            phan_hoi: null,
+            kiem_soat_ok: true,
+            canh_bao: [],
+            da_xu_ly: true,
+            tao_luc: '2026-12-17T10:05:00.000Z',
+          },
+        ],
+        khach: [
+          {
+            id: 'k1',
+            bai_id: '11111111-1111-4111-8111-111111111111',
+            tuong_tac_id: null,
+            sender_id: 'sb_lan',
+            ho_ten: 'Ngọc Lan',
+            sdt: '0909123456',
+            san_pham: 'IELTS 6.5+',
+            nhu_cau: 'Hỏi lớp cuối tuần',
+            che_do: 'sandbox',
+            quy_trinh: 'ghi-danh-hoc-vien',
+            process_instance_id: 'pi-lan-1',
+            giai_doan: 'da-mo-ho-so',
+            tao_luc: '2026-12-17T10:05:00.000Z',
+          },
+        ],
+        pausedSenders: [],
+      }
+    }
+    if (method === 'PATCH' && path === '/truyen-thong/bai/11111111-1111-4111-8111-111111111111/bot') {
+      botActivePost1 = Boolean((init.body as { botHoatDong?: boolean })?.botHoatDong)
+      return { bai: { ...posts()[0], bot_hoat_dong: botActivePost1 } }
+    }
+    if (method === 'GET' && path.includes('/anh')) {
+      return null
+    }
+    return {}
+  }
+
+  return { callApi, calls }
+}
+
+test('1) BangHoiThoai clicking a row opens KhungChiTiet and hides wide columns; Escape closes and restores wide columns', async () => {
+  const win = makeWindowStub()
+  try {
+    const { callApi } = makeChannelApi({ laQuanLy: false, toi: 'nv.linh' })
+    const page = await mountSfc('features/truyen-thong/KenhKhachHang.vue', {
+      callApi,
+      provide: { [NAVIGATE]: () => {} },
+    })
+    await flush(page)
+
+    // Initially full-width table: wide columns visible, side panel closed
+    assert.ok(page.el('bht-th-quan-tam'), 'wide column Quan tâm must be visible when drawer is closed')
+    assert.ok(page.el('bht-th-ly-do'), 'wide column Lý do must be visible when drawer is closed')
+    assert.ok(page.el('bht-th-nguoi-giu'), 'wide column Người giữ must be visible when drawer is closed')
+    assert.equal(page.el('kct-panel'), null, 'KhungChiTiet must be closed initially')
+    assert.match(page.text, /Chờ người · 1/)
+    assert.match(page.text, /Đang tư vấn · 1/)
+    assert.match(page.text, /Chăm sóc tự động · 1/)
+    assert.match(page.text, /Trả lời tự động · 1/)
+
+    // Click row sb_lan -> opens KhungChiTiet and hides wide columns
+    await page.click('bht-row-sb_lan')
+    await flush(page)
+
+    assert.ok(page.el('kct-panel'), 'KhungChiTiet must open after clicking a conversation row')
+    assert.equal(page.el('bht-th-quan-tam'), null, 'wide column Quan tâm must hide when drawer opens')
+    assert.equal(page.el('bht-th-ly-do'), null, 'wide column Lý do must hide when drawer opens')
+    assert.equal(page.el('bht-th-nguoi-giu'), null, 'wide column Người giữ must hide when drawer opens')
+    assert.match(page.text, /Vì sao cần người/)
+    assert.match(page.text, /IELTS có lớp cuối tuần không ạ/)
+    assert.match(page.text, /Trả lời tự động/)
+    assert.match(page.text, /Chỉ xem/)
+
+    // Press Escape -> closes KhungChiTiet and restores wide columns
+    win.dispatchKey('Escape')
+    await flush(page)
+
+    assert.equal(page.el('kct-panel'), null, 'Escape must close KhungChiTiet')
+    assert.ok(page.el('bht-th-quan-tam'), 'wide column Quan tâm must restore after Escape')
+    assert.ok(page.el('bht-th-ly-do'), 'wide column Lý do must restore after Escape')
+    page.unmount()
+  } finally {
+    win.restore()
+  }
+})
+
+test('2) Non-manager never sees reassign select; manager sees it and changing calls POST /truyen-thong/hoi-thoai/:sid/giao', async () => {
+  // Non-manager
+  const staffMock = makeChannelApi({ laQuanLy: false, toi: 'nv.linh' })
+  const staffPage = await mountSfc('features/truyen-thong/KenhKhachHang.vue', {
+    callApi: staffMock.callApi,
+    provide: { [NAVIGATE]: () => {} },
+  })
+  await flush(staffPage)
+
+  assert.equal(staffPage.el('bht-assign-sb_lan'), null, 'non-manager must not see reassign select in table')
+  await staffPage.click('bht-row-sb_lan')
+  await flush(staffPage)
+  assert.equal(staffPage.el('kct-reassign'), null, 'non-manager must not see reassign select in detail panel')
+  staffPage.unmount()
+
+  // Manager
+  const mgrMock = makeChannelApi({ laQuanLy: true, toi: 'tp.tuvan' })
+  const mgrPage = await mountSfc('features/truyen-thong/KenhKhachHang.vue', {
+    callApi: mgrMock.callApi,
+    provide: { [NAVIGATE]: () => {} },
+  })
+  await flush(mgrPage)
+
+  assert.ok(mgrPage.el('bht-assign-sb_lan'), 'manager must see reassign select in table')
+  await mgrPage.change('bht-assign-sb_lan', 'nv.ha')
+  await flush(mgrPage)
+
+  const reassignCall = mgrMock.calls.find(
+    (c) => c.method === 'POST' && c.path === '/truyen-thong/hoi-thoai/sb_lan/giao',
+  )
+  assert.ok(reassignCall, 'changing manager select must call POST /truyen-thong/hoi-thoai/sb_lan/giao')
+  assert.deepEqual(reassignCall.body, { toUser: 'nv.ha' })
+
+  // Manager also sees reassign select inside KhungChiTiet
+  await mgrPage.click('bht-row-sb_lan')
+  await flush(mgrPage)
+  assert.ok(mgrPage.el('kct-reassign'), 'manager must see reassign select in KhungChiTiet')
+  mgrPage.unmount()
+})
+
+test('3) Clicking "Nhận khách" calls POST /truyen-thong/hoi-thoai/:sid/nhan and navigates to the claimed task', async () => {
+  const { callApi, calls } = makeChannelApi({ laQuanLy: false, toi: 'nv.linh' })
+  const navLog: Array<[string, Record<string, unknown>]> = []
+  const page = await mountSfc('features/truyen-thong/KenhKhachHang.vue', {
+    callApi,
+    provide: { [NAVIGATE]: (name: string, params: Record<string, unknown> = {}) => navLog.push([name, params]) },
+  })
+  await flush(page)
+
+  // Already assigned to me (sb_thanh) shows Mở việc and navigates directly
+  await page.click('bht-open-sb_thanh')
+  await flush(page)
+  assert.deepEqual(navLog[0], ['task', { id: 'task-thanh-2' }])
+
+  // Unassigned (sb_lan) shows Nhận khách, posts /nhan, then navigates to claimed task
+  await page.click('bht-claim-sb_lan')
+  await flush(page)
+  assert.ok(
+    calls.some((c) => c.method === 'POST' && c.path === '/truyen-thong/hoi-thoai/sb_lan/nhan'),
+    'Nhận khách must POST /truyen-thong/hoi-thoai/sb_lan/nhan',
+  )
+  assert.deepEqual(navLog[1], ['task', { id: 'task-lan-1' }])
+  page.unmount()
+})
+
+test('4) BangBaiDang clicking a row opens post detail in KhungChiTiet, hides wide columns, shows published variant only and per-post toggle', async () => {
+  const win = makeWindowStub()
+  try {
+    const { callApi, calls } = makeChannelApi({ laQuanLy: true, toi: 'tp.tuvan' })
+    const page = await mountSfc('features/truyen-thong/KenhKhachHang.vue', {
+      callApi,
+      provide: { [NAVIGATE]: () => {} },
+    })
+    await flush(page)
+
+    await page.click('kkh-tab-bai-dang')
+    await flush(page)
+
+    assert.ok(page.el('bbd-th-binh-luan'), 'wide column Bình luận must be visible before selecting a post')
+    assert.ok(page.el('bbd-th-tin-nhan'), 'wide column Tin nhắn must be visible before selecting a post')
+    assert.equal(page.el('kct-panel'), null)
+
+    await page.click('bbd-row-11111111-1111-4111-8111-111111111111')
+    await flush(page)
+
+    assert.ok(page.el('kct-panel'), 'KhungChiTiet must open for selected post')
+    assert.equal(page.el('bbd-th-binh-luan'), null, 'wide column Bình luận must hide when post detail opens')
+    assert.equal(page.el('bbd-th-tin-nhan'), null, 'wide column Tin nhắn must hide when post detail opens')
+    assert.match(page.text, /bản đã đăng/)
+    assert.doesNotMatch(page.text, /Nội dung bản A không được đăng/, 'published post must show ONLY published variant')
+    assert.match(page.text, /Banner từ ảnh thực tế & dữ liệu EKG/)
+    assert.match(page.text, /12 lượt thích/)
+    assert.match(page.text, /Học phí bao nhiêu ạ/)
+
+    // Toggle per-post auto-reply
+    await page.click('kct-post-bot-toggle')
+    await flush(page)
+    const botPatch = calls.find((c) => c.method === 'PATCH' && c.path === '/truyen-thong/bai/11111111-1111-4111-8111-111111111111/bot')
+    assert.deepEqual(botPatch?.body, { botHoatDong: false })
+
+    // Switch to Tin nhắn tab and click customer -> switches to Hội thoại and opens that customer
+    await page.click('kct-post-tab-messages')
+    await flush(page)
+    await page.click('kct-post-msg-sb_lan')
+    await flush(page)
+    assert.match(page.text, /Vì sao cần người/)
+
+    win.dispatchKey('Escape')
+    await flush(page)
+    assert.equal(page.el('kct-panel'), null)
+    page.unmount()
+  } finally {
+    win.restore()
+  }
+})
+
+test('5) StudioSoanBai 2B: 1 item hides toggle; 2-3 items show Gộp 1 bài / Tách riêng with dynamic N; Tách riêng generates N separate drafts + Gửi duyệt cả N', async () => {
+  const calls: ApiCall[] = []
+  const createdBySession = new Map<string, Record<string, unknown>>()
+  let seq = 0
+  const cfg = makeCfg()
+
+  const callApi = async (path: string, init: { method?: string; body?: unknown } = {}) => {
+    const method = init.method ?? 'GET'
+    calls.push({ method, path, body: init.body })
+    if (method === 'POST' && path === '/truyen-thong/tao') {
+      seq++
+      const body = init.body as { brief?: string; sanPhamIds?: string[] }
+      const spId = body.sanPhamIds?.[0] ?? 'sp-ielts'
+      const sp = cfg.nguon.items.find((x) => x.id === spId) ?? cfg.nguon.items[0]
+      const baiId = `00000000-0000-4000-8000-00000000000${seq}`
+      const phienId = `phien-${seq}`
+      createdBySession.set(phienId, {
+        id: baiId,
+        brief: body.brief || sp.ten,
+        nguon_slug: 'khoa_hoc',
+        san_pham_ids: [sp.id],
+        san_pham_snapshot: [sp],
+        ban_a: `Bản A cho ${sp.ten} — giá ${sp.giaHienThi}`,
+        ban_b: `Bản B cho ${sp.ten} — giá ${sp.giaHienThi}`,
+        phuong_an_chon: 'A',
+        poster_key: `truyen-thong/${baiId}.png`,
+        poster_nguon: 'svg',
+        poster_sha256: `sha0000${seq}`,
+        media_items: [],
+        video_meta: null,
+        kiem_soat: { A: { trangThai: 'hop-le', loi: [] }, B: { trangThai: 'hop-le', loi: [] }, soLoiDaChan: 0 },
+        trang_thai: 'nhap',
+        che_do: 'sandbox',
+        process_instance_id: null,
+        hop_den_seq: null,
+        fb_post_id: null,
+        fb_permalink: null,
+        loi_dang: null,
+        tao_boi: 'nv.mkt',
+        tao_luc: '2026-12-20T06:00:00.000Z',
+        dang_luc: null,
+        cap_nhat_luc: '2026-12-20T06:00:00.000Z',
+      })
+      return { phienId, baiId }
+    }
+    if (method === 'POST' && path.endsWith('/trinh-duyet')) {
+      return { baiId: path.split('/')[3], processInstanceId: `pi-submit-${calls.length}` }
+    }
+    if (method === 'GET' && path.includes('/anh')) {
+      return null
+    }
+    return {}
+  }
+
+  const streamApi = async (path: string) => {
+    const phienId = decodeURIComponent(path.split('/')[3] || '')
+    const bai = createdBySession.get(phienId)
+    const enc = new TextEncoder()
+    const chunks = [
+      enc.encode('event: buoc\ndata: {"ma":"viet-bai","nhan":"Viết 2 phương án A/B","trangThai":"xong","tomTat":"Xong"}\n\n'),
+      enc.encode(`event: hoan-tat\ndata: ${JSON.stringify({ bai })}\n\n`),
+    ]
+    let i = 0
+    return {
+      getReader: () => ({
+        read: async () => (i < chunks.length ? { done: false, value: chunks[i++] } : { done: true, value: undefined }),
+        cancel: async () => {},
+      }),
+    }
+  }
+
+  const page = await mountSfc('features/truyen-thong/StudioSoanBai.vue', {
+    cfgData: cfg,
+    callApi,
+    streamApi,
+    provide: { [NAVIGATE]: () => {} },
+  })
+  await flush(page)
+
+  // Declutter checks: no TikTok/Zalo skill chips, no idle 6-step box, no redundant locked box
+  assert.doesNotMatch(page.text, /TikTok|Zalo OA|Tiến trình Agent|Số liệu đã khóa đối chiếu/)
+  assert.equal(page.el('studio-progress'), null, 'progress must be hidden when idle')
+
+  // Default 1 item selected -> toggle hidden, button reads "Tạo bài nháp theo EKG"
+  assert.equal(page.el('studio-multi-mode'), null, 'mode toggle hidden when only 1 item selected')
+  assert.match(page.text, /1 đã chọn/)
+  assert.match(page.text, /Tạo bài nháp theo EKG/)
+
+  // Select 2nd item -> shows exact labels Gộp 1 bài / Tách riêng (no hardcoded "2")
+  await page.click('studio-ekg-sp-fullstack')
+  await flush(page)
+  assert.ok(page.el('studio-multi-mode'), 'mode toggle visible when 2 items selected')
+  assert.match(page.text, /Gộp 1 bài/)
+  assert.match(page.text, /Tách riêng/)
+  assert.doesNotMatch(page.text, /Tách 2 bài riêng/)
+  assert.match(page.text, /Tạo 2 bài nháp theo EKG/)
+
+  // Select 3rd item -> button dynamically reads "Tạo 3 bài nháp theo EKG"
+  await page.click('studio-ekg-sp-data')
+  await flush(page)
+  assert.match(page.text, /3 đã chọn/)
+  assert.match(page.text, /Tạo 3 bài nháp theo EKG/)
+
+  // Switch to Gộp 1 bài -> button reads "Tạo bài nháp theo EKG", switch back to Tách riêng -> "Tạo 3 bài nháp theo EKG"
+  await page.click('studio-mode-gop')
+  await flush(page)
+  assert.match(page.text, /Tạo bài nháp theo EKG/)
+  assert.doesNotMatch(page.text, /Tạo 3 bài nháp theo EKG/)
+  await page.click('studio-mode-tach')
+  await flush(page)
+  assert.match(page.text, /Tạo 3 bài nháp theo EKG/)
+
+  // Generate in Tách riêng mode -> invokes /truyen-thong/tao 3 times (once per item)
+  await page.click('studio-generate')
+  await flush(page, 10)
+
+  const taoCalls = calls.filter((c) => c.method === 'POST' && c.path === '/truyen-thong/tao')
+  assert.equal(taoCalls.length, 3, 'Tách riêng with 3 items must call /truyen-thong/tao 3 times')
+  assert.deepEqual(taoCalls.map((c) => (c.body as { sanPhamIds?: string[] }).sanPhamIds), [
+    ['sp-ielts'],
+    ['sp-fullstack'],
+    ['sp-data'],
+  ])
+  assert.ok(page.el('studio-draft-tabs'), 'multi-draft switcher tabs must appear')
+  assert.match(page.text, /1\. IELTS Thực Chiến 6\.5\+/)
+  assert.match(page.text, /2\. Lập Trình Web Fullstack AI/)
+  assert.match(page.text, /3\. Phân Tích Dữ Liệu Doanh Nghiệp/)
+  assert.match(page.text, /Gửi duyệt cả 3/)
+  assert.match(page.text, /Banner từ ảnh thực tế & dữ liệu EKG/)
+  assert.equal(page.el('studio-progress'), null, 'progress hides again after generation completes')
+
+  // Clicking "Gửi duyệt cả 3" submits all 3 drafts
+  await page.click('studio-btn-submit-all')
+  await flush(page, 6)
+  const submitCalls = calls.filter((c) => c.method === 'POST' && c.path.endsWith('/trinh-duyet'))
+  assert.equal(submitCalls.length, 3, 'Gửi duyệt cả 3 must submit all 3 drafts')
+  page.unmount()
+})
+
+test('6) TruyenThong hosts KenhKhachHang by default, opens StudioSoanBai on "Soạn bài mới", and normalizes legacy ?tab queries', async () => {
+  const { ref } = await import('vue')
+  const { ROUTE } = await import('../../../core/run.ts')
+  const { callApi } = makeChannelApi({ laQuanLy: true, toi: 'tp.tuvan' })
+  const navLog: Array<[string, Record<string, unknown>, Record<string, unknown>]> = []
+  const routeRef = ref({ name: 'truyenThong', params: {}, query: { tab: 'posts' } as Record<string, string> })
+
+  const page = await mountSfc('features/truyen-thong/TruyenThong.vue', {
+    callApi,
+    provide: {
+      [ROUTE]: routeRef,
+      [NAVIGATE]: (name: string, params: Record<string, unknown> = {}, query: Record<string, unknown> = {}) => {
+        navLog.push([name, params, query])
+      },
+    },
+  })
+  await flush(page)
+
+  // Legacy ?tab=posts normalizes to bai-dang and renders BangBaiDang
+  assert.deepEqual(navLog[0], ['truyenThong', {}, { tab: 'bai-dang' }])
+  assert.ok(page.el('kkh-wrap-bai-dang'), 'legacy ?tab=posts must open Bài đăng tab')
+
+  // Clicking "Soạn bài mới" switches to StudioSoanBai
+  await page.click('kkh-btn-soan')
+  await flush(page)
+  assert.ok(page.el('studio-root'), 'Soạn bài mới must mount StudioSoanBai')
+  assert.deepEqual(navLog.at(-1), ['truyenThong', {}, { tab: 'soan' }])
+
+  // Clicking "Quay lại danh sách" returns to KenhKhachHang
+  await page.click('studio-back')
+  await flush(page)
+  assert.ok(page.el('kkh-root'), 'Quay lại danh sách must return to KenhKhachHang')
+  page.unmount()
+})
+
+test('7) 409 claim conflict does not navigate; StudioSoanBai Gộp 1 bài sends a single /tao with all selected IDs', async () => {
+  const { callApi } = makeChannelApi({ laQuanLy: false, toi: 'nv.linh', claimConflict: 'nv.ha' })
+  const navLog: Array<[string, Record<string, unknown>]> = []
+  const page = await mountSfc('features/truyen-thong/KenhKhachHang.vue', {
+    callApi,
+    provide: { [NAVIGATE]: (name: string, params: Record<string, unknown> = {}) => navLog.push([name, params]) },
+  })
+  await flush(page)
+
+  await page.click('bht-claim-sb_lan')
+  await flush(page)
+  assert.equal(navLog.length, 0, '409 claim conflict must not navigate to task')
+  page.unmount()
+
+  // StudioSoanBai Gộp 1 bài
+  const cfg = makeCfg()
+  const taoBodies: Array<{ sanPhamIds?: string[] }> = []
+  const studioApi = async (path: string, init: { method?: string; body?: unknown } = {}) => {
+    if (init.method === 'POST' && path === '/truyen-thong/tao') {
+      taoBodies.push(init.body as { sanPhamIds?: string[] })
+      return { phienId: 'p-gop', baiId: '00000000-0000-4000-8000-000000000099' }
+    }
+    return null
+  }
+  const studioStream = async () => {
+    const enc = new TextEncoder()
+    const bai = {
+      id: '00000000-0000-4000-8000-000000000099',
+      brief: 'Bài gộp 2 khóa',
+      nguon_slug: 'khoa_hoc',
+      san_pham_ids: ['sp-ielts', 'sp-fullstack'],
+      san_pham_snapshot: cfg.nguon.items.slice(0, 2),
+      ban_a: 'Nội dung gộp A',
+      ban_b: 'Nội dung gộp B',
+      phuong_an_chon: 'A',
+      poster_key: 'truyen-thong/gop.png',
+      poster_nguon: 'ai',
+      poster_sha256: 'shagop123',
+      media_items: [],
+      video_meta: null,
+      kiem_soat: { A: { trangThai: 'hop-le', loi: [] }, B: { trangThai: 'hop-le', loi: [] }, soLoiDaChan: 0 },
+      trang_thai: 'nhap',
+      che_do: 'sandbox',
+      process_instance_id: null,
+      hop_den_seq: null,
+      fb_post_id: null,
+      fb_permalink: null,
+      loi_dang: null,
+      tao_boi: 'nv.mkt',
+      tao_luc: '2026-12-20T06:00:00.000Z',
+      dang_luc: null,
+      cap_nhat_luc: '2026-12-20T06:00:00.000Z',
+    }
+    const chunks = [enc.encode(`event: hoan-tat\ndata: ${JSON.stringify({ bai })}\n\n`)]
+    let i = 0
+    return {
+      getReader: () => ({
+        read: async () => (i < chunks.length ? { done: false, value: chunks[i++] } : { done: true, value: undefined }),
+        cancel: async () => {},
+      }),
+    }
+  }
+  const sPage = await mountSfc('features/truyen-thong/StudioSoanBai.vue', {
+    cfgData: cfg,
+    callApi: studioApi,
+    streamApi: studioStream,
+    provide: { [NAVIGATE]: () => {} },
+  })
+  await flush(sPage)
+  await sPage.click('studio-ekg-sp-fullstack')
+  await sPage.click('studio-mode-gop')
+  await sPage.click('studio-generate')
+  await flush(sPage, 8)
+
+  assert.equal(taoBodies.length, 1, 'Gộp 1 bài must call /truyen-thong/tao only once')
+  assert.deepEqual(taoBodies[0].sanPhamIds, ['sp-ielts', 'sp-fullstack'])
+  assert.equal(sPage.el('studio-draft-tabs'), null, 'single merged draft hides multi-draft tabs')
+  assert.equal(sPage.el('studio-btn-submit-all'), null, 'single merged draft hides Gửi duyệt cả N')
+  assert.match(sPage.text, /Ảnh vẽ bởi Image AI/, 'poster_nguon === ai shows honest Image AI caption')
+  sPage.unmount()
+})

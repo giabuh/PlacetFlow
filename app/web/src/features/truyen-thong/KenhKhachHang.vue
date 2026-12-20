@@ -1,0 +1,464 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- AI Customer Channel main page: Conversations & Posts tables with sliding right detail panel. -->
+<script setup lang="ts">
+import { ref, computed, watch, inject, onMounted, onBeforeUnmount, type PropType } from 'vue'
+import { api, type ApiOptions } from '../../core/api.ts'
+import { NAVIGATE } from '../../core/run.ts'
+import { toast } from '../../ui/toast.ts'
+import UiButton from '../../ui/UiButton.vue'
+import TruyenThongIcon from './TruyenThongIcon.vue'
+import BangHoiThoai from './BangHoiThoai.vue'
+import BangBaiDang from './BangBaiDang.vue'
+import KhungChiTiet from './KhungChiTiet.vue'
+import {
+  buildTuVanOptions,
+  type BaiTruyenThongItem,
+  type CauHinhResponse,
+  type HoiThoaiListResponse,
+  type HoiThoaiListRow,
+  type HoiThoaiNhom,
+} from './truyen-thong.ts'
+
+type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
+type TabKey = 'hoi-thoai' | 'bai-dang'
+
+const EMPTY_NHOM: HoiThoaiNhom = { choNguoi: [], dangTuVan: [], chamSoc: [], tuDong: [] }
+
+const props = defineProps({
+  cfgData: { type: Object as PropType<CauHinhResponse | null>, default: null },
+  posts: { type: Array as PropType<BaiTruyenThongItem[] | null>, default: null },
+  activeTab: { type: String as PropType<TabKey>, default: 'hoi-thoai' },
+  initialSenderId: { type: String, default: '' },
+  refreshSignal: { type: Number, default: 0 },
+  busy: { type: String, default: '' },
+  callApi: { type: Function as PropType<CallApi>, default: api },
+})
+
+const emit = defineEmits<{
+  'update:activeTab': [tab: TabKey]
+  'open-sandbox': []
+  'open-studio': [post?: BaiTruyenThongItem]
+  'posts-updated': [posts: BaiTruyenThongItem[]]
+  'detail-closed': []
+}>()
+
+const navigate = inject(NAVIGATE, null)
+
+const currentTab = ref<TabKey>(props.activeTab)
+const localCfg = ref<CauHinhResponse | null>(null)
+const localPosts = ref<BaiTruyenThongItem[]>([])
+const hoiThoai = ref<HoiThoaiListResponse>({ laQuanLy: false, toi: '', nhom: EMPTY_NHOM })
+const loadingConv = ref(false)
+const loadingPosts = ref(false)
+const convError = ref('')
+const selectedSenderId = ref(props.initialSenderId || '')
+const selectedPostId = ref('')
+const claimingSenderId = ref('')
+const reassigningSenderId = ref('')
+const syncingFb = ref(false)
+const detailRefreshTick = ref(0)
+const thumbUrls = ref<Record<string, string>>({})
+
+let pollTimer: ReturnType<typeof setInterval> | null = null
+
+const effectiveCfg = computed(() => props.cfgData ?? localCfg.value)
+const effectivePosts = computed(() => props.posts ?? localPosts.value)
+const pageName = computed(() => effectiveCfg.value?.cauHinh.page_name || 'Fanpage chính thức')
+const isLiveFb = computed(() => effectiveCfg.value?.cauHinh.che_do === 'facebook')
+const coQuyenCauHinh = computed(() => Boolean(effectiveCfg.value?.coQuyenCauHinh))
+
+const totalConversations = computed(() => {
+  const n = hoiThoai.value.nhom
+  return (n.choNguoi?.length ?? 0)
+    + (n.dangTuVan?.length ?? 0)
+    + (n.chamSoc?.length ?? 0)
+    + (n.tuDong?.length ?? 0)
+})
+
+const allConvRows = computed<HoiThoaiListRow[]>(() => {
+  const n = hoiThoai.value.nhom
+  return [...(n.choNguoi ?? []), ...(n.dangTuVan ?? []), ...(n.chamSoc ?? []), ...(n.tuDong ?? [])]
+})
+
+const selectedConvRow = computed<HoiThoaiListRow | null>(() =>
+  allConvRows.value.find((r) => r.senderId === selectedSenderId.value) ?? null,
+)
+
+const selectedPost = computed<BaiTruyenThongItem | null>(() =>
+  effectivePosts.value.find((p) => p.id === selectedPostId.value) ?? null,
+)
+
+const consultants = computed(() =>
+  buildTuVanOptions({
+    fromHoiThoai: hoiThoai.value.danhSachTuVan,
+    fromConfig: effectiveCfg.value?.cauHinh.danh_sach_tu_van,
+    defaultUser: effectiveCfg.value?.cauHinh.nguoi_nhan_mac_dinh,
+    nhom: hoiThoai.value.nhom,
+    toi: hoiThoai.value.toi,
+  }),
+)
+
+function switchTab(tab: TabKey) {
+  if (currentTab.value === tab) return
+  currentTab.value = tab
+  selectedSenderId.value = ''
+  selectedPostId.value = ''
+  emit('update:activeTab', tab)
+  if (tab === 'bai-dang' && effectivePosts.value.length) {
+    void loadPostThumbs(effectivePosts.value)
+  }
+}
+
+function closeDetail() {
+  const had = Boolean(selectedSenderId.value || selectedPostId.value)
+  selectedSenderId.value = ''
+  selectedPostId.value = ''
+  if (had) emit('detail-closed')
+}
+
+function onSelectConversation(row: HoiThoaiListRow) {
+  selectedSenderId.value = row.senderId
+}
+
+function onSelectPost(post: BaiTruyenThongItem) {
+  selectedPostId.value = post.id
+}
+
+function openConversationFromPost(senderId: string) {
+  if (!senderId) return
+  currentTab.value = 'hoi-thoai'
+  selectedPostId.value = ''
+  selectedSenderId.value = senderId
+  emit('update:activeTab', 'hoi-thoai')
+}
+
+function revokeThumbs() {
+  if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    for (const u of Object.values(thumbUrls.value)) URL.revokeObjectURL(u)
+  }
+  thumbUrls.value = {}
+}
+
+async function loadPostThumbs(list: BaiTruyenThongItem[]) {
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return
+  const targets = list.filter((p) => p.poster_key && !thumbUrls.value[p.id]).slice(0, 12)
+  await Promise.all(targets.map(async (p) => {
+    try {
+      const blob = await props.callApi<Blob>(`/truyen-thong/bai/${encodeURIComponent(p.id)}/anh`, { raw: true })
+      if (blob) thumbUrls.value = { ...thumbUrls.value, [p.id]: URL.createObjectURL(blob) }
+    } catch { /* keep icon fallback */ }
+  }))
+}
+
+async function loadConversations(silent = false) {
+  if (!silent) {
+    loadingConv.value = true
+    convError.value = ''
+  }
+  try {
+    const res = await props.callApi<HoiThoaiListResponse>('/truyen-thong/hoi-thoai')
+    if (res && res.nhom) {
+      hoiThoai.value = {
+        laQuanLy: Boolean(res.laQuanLy),
+        toi: String(res.toi ?? ''),
+        nhom: {
+          choNguoi: Array.isArray(res.nhom.choNguoi) ? res.nhom.choNguoi : [],
+          dangTuVan: Array.isArray(res.nhom.dangTuVan) ? res.nhom.dangTuVan : [],
+          chamSoc: Array.isArray(res.nhom.chamSoc) ? res.nhom.chamSoc : [],
+          tuDong: Array.isArray(res.nhom.tuDong) ? res.nhom.tuDong : [],
+        },
+        danhSachTuVan: res.danhSachTuVan,
+      }
+      convError.value = ''
+    }
+  } catch (e) {
+    if (!silent) {
+      convError.value = (e as Error)?.message || 'Chưa tải được danh sách hội thoại.'
+    }
+  } finally {
+    if (!silent) loadingConv.value = false
+  }
+}
+
+async function loadPosts(silent = false) {
+  if (!silent) loadingPosts.value = true
+  try {
+    const list = await props.callApi<BaiTruyenThongItem[]>('/truyen-thong/bai')
+    if (Array.isArray(list)) {
+      localPosts.value = list
+      emit('posts-updated', list)
+      if (currentTab.value === 'bai-dang') void loadPostThumbs(list)
+    }
+  } catch { /* keep last known list */ } finally {
+    if (!silent) loadingPosts.value = false
+  }
+}
+
+async function loadInitial() {
+  const jobs: Promise<unknown>[] = [loadConversations(false)]
+  if (!props.cfgData) {
+    jobs.push(
+      props.callApi<CauHinhResponse>('/truyen-thong/cau-hinh')
+        .then((res) => { if (res?.cauHinh) localCfg.value = res })
+        .catch(() => {}),
+    )
+  }
+  if (!props.posts) {
+    jobs.push(loadPosts(false))
+  } else if (currentTab.value === 'bai-dang') {
+    void loadPostThumbs(props.posts)
+  }
+  await Promise.all(jobs)
+}
+
+async function handleClaim(row: HoiThoaiListRow) {
+  if (claimingSenderId.value || props.busy) return
+  claimingSenderId.value = row.senderId
+  try {
+    const res = await props.callApi<{ taskId?: string; processInstanceId?: string }>(
+      `/truyen-thong/hoi-thoai/${encodeURIComponent(row.senderId)}/nhan`,
+      { method: 'POST', body: {} },
+    )
+    toast({ title: `Đã nhận khách ${row.hoTen}` })
+    await loadConversations(true)
+    detailRefreshTick.value++
+    if (res?.taskId) {
+      navigate?.('task', { id: res.taskId })
+    }
+  } catch (e) {
+    const msg = (e as Error)?.message || 'Khách này đã có người khác nhận.'
+    toast({ title: msg, tone: 'bad' })
+    await loadConversations(true)
+    detailRefreshTick.value++
+  } finally {
+    claimingSenderId.value = ''
+  }
+}
+
+function handleOpenTask(taskId: string) {
+  if (!taskId) return
+  navigate?.('task', { id: taskId })
+}
+
+async function handleReassign(payload: { senderId: string; toUser: string }) {
+  if (!hoiThoai.value.laQuanLy || reassigningSenderId.value || props.busy) return
+  reassigningSenderId.value = payload.senderId
+  try {
+    await props.callApi(
+      `/truyen-thong/hoi-thoai/${encodeURIComponent(payload.senderId)}/giao`,
+      { method: 'POST', body: { toUser: payload.toUser } },
+    )
+    const label = consultants.value.find((c) => c.username === payload.toUser)?.label || payload.toUser
+    toast({ title: `Đã giao khách cho ${label}` })
+    await loadConversations(true)
+    detailRefreshTick.value++
+  } catch (e) {
+    toast({ title: (e as Error)?.message || 'Chưa giao lại được khách này.', tone: 'bad' })
+    await loadConversations(true)
+  } finally {
+    reassigningSenderId.value = ''
+  }
+}
+
+async function handleSyncFacebook() {
+  if (syncingFb.value || props.busy) return
+  syncingFb.value = true
+  try {
+    const res = await props.callApi<{ thongBao?: string }>('/truyen-thong/dong-bo', { method: 'POST', body: {} })
+    toast({ title: res?.thongBao || 'Đã đồng bộ tương tác Facebook' })
+    await Promise.all([loadConversations(true), loadPosts(true)])
+  } catch (e) {
+    toast({ title: (e as Error)?.message || 'Chưa đồng bộ được lúc này.', tone: 'bad' })
+  } finally {
+    syncingFb.value = false
+  }
+}
+
+function onKeydown(ev: KeyboardEvent) {
+  if (ev.key !== 'Escape') return
+  if (globalThis.document?.querySelector?.('[role="dialog"]')) return
+  if (selectedSenderId.value || selectedPostId.value) {
+    closeDetail()
+  }
+}
+
+watch(() => props.activeTab, (tab) => {
+  if (tab !== currentTab.value) {
+    currentTab.value = tab
+    selectedSenderId.value = ''
+    selectedPostId.value = ''
+    if (tab === 'bai-dang' && effectivePosts.value.length) void loadPostThumbs(effectivePosts.value)
+  }
+})
+
+watch(() => props.initialSenderId, (sid) => {
+  if (sid) {
+    currentTab.value = 'hoi-thoai'
+    selectedPostId.value = ''
+    selectedSenderId.value = sid
+  }
+})
+
+watch(() => props.refreshSignal, () => {
+  void loadConversations(true)
+  if (!props.posts) void loadPosts(true)
+  detailRefreshTick.value++
+})
+
+watch(() => props.posts, (list) => {
+  if (list && currentTab.value === 'bai-dang') void loadPostThumbs(list)
+})
+
+onMounted(() => {
+  void loadInitial()
+  globalThis.window?.addEventListener?.('keydown', onKeydown)
+  pollTimer = setInterval(() => {
+    void loadConversations(true)
+    if (selectedSenderId.value) detailRefreshTick.value++
+  }, 20_000)
+  ;(pollTimer as unknown as { unref?: () => void })?.unref?.()
+})
+
+onBeforeUnmount(() => {
+  globalThis.window?.removeEventListener?.('keydown', onKeydown)
+  if (pollTimer) clearInterval(pollTimer)
+  revokeThumbs()
+})
+</script>
+
+<template>
+  <div id="kkh-root" class="flex flex-col gap-4" @keydown.esc="closeDetail">
+    <!-- Top Header Bar -->
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="font-display text-heading font-bold text-charcoal">Kênh khách hàng AI</h2>
+        <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-small text-steel">
+          <span>{{ pageName }}</span>
+          <span aria-hidden="true">·</span>
+          <button v-if="coQuyenCauHinh" type="button"
+            class="inline-flex cursor-pointer items-center gap-1 font-semibold hover:underline"
+            :class="isLiveFb ? 'text-green' : 'text-amber'"
+            title="Mở Cài đặt để đổi chế độ kênh"
+            @click="navigate?.('settings')">
+            <TruyenThongIcon :name="isLiveFb ? 'globe' : 'flask'" size="xs" />
+            <span>{{ isLiveFb ? 'Facebook thật' : 'Sandbox' }}</span>
+          </button>
+          <span v-else class="inline-flex items-center gap-1 font-semibold" :class="isLiveFb ? 'text-green' : 'text-amber'">
+            <TruyenThongIcon :name="isLiveFb ? 'globe' : 'flask'" size="xs" />
+            <span>{{ isLiveFb ? 'Facebook thật' : 'Sandbox' }}</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <UiButton id="kkh-btn-sandbox" size="sm" :disabled="!!busy" @click="emit('open-sandbox')">
+          <span class="inline-flex items-center gap-1.5">
+            <TruyenThongIcon name="messages-square" size="xs" />
+            <span>Thử chat</span>
+          </span>
+        </UiButton>
+        <UiButton id="kkh-btn-soan" size="sm" variant="primary" :disabled="!!busy" @click="emit('open-studio')">
+          <span class="inline-flex items-center gap-1.5">
+            <TruyenThongIcon name="plus" size="xs" />
+            <span>Soạn bài mới</span>
+          </span>
+        </UiButton>
+      </div>
+    </div>
+
+    <!-- 2 Tabs: Hội thoại (default) & Bài đăng -->
+    <div role="tablist" aria-label="Mục Kênh khách hàng AI" class="flex items-center gap-5 border-b border-ash">
+      <button id="kkh-tab-hoi-thoai" type="button" role="tab" :aria-selected="currentTab === 'hoi-thoai'"
+        class="inline-flex cursor-pointer items-center gap-2 border-b-2 py-2.5 text-small font-semibold transition"
+        :class="currentTab === 'hoi-thoai' ? 'border-blue text-blue-deep' : 'border-transparent text-steel hover:text-charcoal'"
+        @click="switchTab('hoi-thoai')">
+        <span>Hội thoại</span>
+        <span class="rounded-pill border border-ash bg-paper-soft px-2 py-0.5 text-micro tabular-nums text-steel">
+          {{ totalConversations }}
+        </span>
+      </button>
+
+      <button id="kkh-tab-bai-dang" type="button" role="tab" :aria-selected="currentTab === 'bai-dang'"
+        class="inline-flex cursor-pointer items-center gap-2 border-b-2 py-2.5 text-small font-semibold transition"
+        :class="currentTab === 'bai-dang' ? 'border-blue text-blue-deep' : 'border-transparent text-steel hover:text-charcoal'"
+        @click="switchTab('bai-dang')">
+        <span>Bài đăng</span>
+        <span class="rounded-pill border border-ash bg-paper-soft px-2 py-0.5 text-micro tabular-nums text-steel">
+          {{ effectivePosts.length }}
+        </span>
+      </button>
+    </div>
+
+    <!-- TAB 1: HỘI THOẠI -->
+    <div v-if="currentTab === 'hoi-thoai'" id="kkh-wrap-hoi-thoai"
+      :class="selectedSenderId ? 'grid items-start gap-4 lg:grid-cols-12' : 'block'">
+      <div :class="selectedSenderId ? 'min-w-0 lg:col-span-5' : 'min-w-0'">
+        <BangHoiThoai
+          :nhom="hoiThoai.nhom"
+          :la-quan-ly="hoiThoai.laQuanLy"
+          :toi="hoiThoai.toi"
+          :consultants="consultants"
+          :selected-sender-id="selectedSenderId"
+          :compact="Boolean(selectedSenderId)"
+          :claiming-sender-id="claimingSenderId"
+          :reassigning-sender-id="reassigningSenderId"
+          :loading="loadingConv"
+          :error="convError"
+          @select="onSelectConversation"
+          @claim="handleClaim"
+          @open-task="handleOpenTask"
+          @reassign="handleReassign" />
+      </div>
+
+      <div v-if="selectedSenderId" class="min-w-0 lg:col-span-7">
+        <KhungChiTiet
+          mode="hoi-thoai"
+          :sender-id="selectedSenderId"
+          :preview-row="selectedConvRow"
+          :la-quan-ly="hoiThoai.laQuanLy"
+          :toi="hoiThoai.toi"
+          :consultants="consultants"
+          :claiming="claimingSenderId === selectedSenderId"
+          :reassigning="reassigningSenderId === selectedSenderId"
+          :refresh-tick="detailRefreshTick"
+          :call-api="callApi"
+          @close="closeDetail"
+          @claim="handleClaim"
+          @open-task="handleOpenTask"
+          @reassign="handleReassign" />
+      </div>
+    </div>
+
+    <!-- TAB 2: BÀI ĐĂNG -->
+    <div v-else id="kkh-wrap-bai-dang"
+      :class="selectedPostId && selectedPost ? 'grid items-start gap-4 lg:grid-cols-12' : 'block'">
+      <div :class="selectedPostId && selectedPost ? 'min-w-0 lg:col-span-5' : 'min-w-0'">
+        <BangBaiDang
+          :posts="effectivePosts"
+          :thumb-urls="thumbUrls"
+          :selected-post-id="selectedPostId"
+          :compact="Boolean(selectedPostId && selectedPost)"
+          :is-live-fb="isLiveFb"
+          :co-quyen-cau-hinh="coQuyenCauHinh"
+          :syncing="syncingFb"
+          :loading="loadingPosts"
+          @select="onSelectPost"
+          @sync="handleSyncFacebook"
+          @open-settings="navigate?.('settings')" />
+      </div>
+
+      <div v-if="selectedPostId && selectedPost" class="min-w-0 lg:col-span-7">
+        <KhungChiTiet
+          mode="bai-dang"
+          :post="selectedPost"
+          :page-name="pageName"
+          :call-api="callApi"
+          @close="closeDetail"
+          @open-conversation="openConversationFromPost"
+          @edit-in-studio="(p) => emit('open-studio', p)"
+          @track="(pid) => navigate?.('track', { id: pid })"
+          @post-updated="loadPosts(true)" />
+      </div>
+    </div>
+  </div>
+</template>

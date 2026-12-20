@@ -84,6 +84,78 @@ export type ViecTuVanResponse = {
   choNhan: HoiThoaiListRow[]
 }
 
+export type HoiThoaiNhom = {
+  choNguoi: HoiThoaiListRow[]
+  dangTuVan: HoiThoaiListRow[]
+  chamSoc: HoiThoaiListRow[]
+  tuDong: HoiThoaiListRow[]
+}
+
+export type HoiThoaiListResponse = {
+  laQuanLy: boolean
+  toi: string
+  nhom: HoiThoaiNhom
+  danhSachTuVan?: NhanVienTuVanCfg[]
+}
+
+export type TuVanOption = {
+  username: string
+  label: string
+}
+
+export type ThongKeFb = {
+  luotThich: number
+  luotBinhLuan: number
+  luotChiaSe: number
+  nguon: 'facebook' | 'sandbox'
+}
+
+export type ChiTietBaiResponse = {
+  bai: BaiTruyenThongRow | null
+  thongKeFb: ThongKeFb
+  tuongTac: TuongTacFbRow[]
+  khach: KhachTuKenhRow[]
+  pausedSenders?: string[]
+}
+
+export type ChannelTab = 'hoi-thoai' | 'bai-dang' | 'soan'
+
+export function normalizeChannelTab(raw: string | undefined): ChannelTab {
+  if (raw === 'soan' || raw === 'studio') return 'soan'
+  if (raw === 'bai-dang' || raw === 'posts') return 'bai-dang'
+  return 'hoi-thoai'
+}
+
+export function posterSourceCaption(post: Pick<BaiTruyenThongRow, 'poster_nguon'> | null | undefined): string {
+  return post?.poster_nguon === 'ai' ? 'Ảnh vẽ bởi Image AI' : 'Banner từ ảnh thực tế & dữ liệu EKG'
+}
+
+export function buildTuVanOptions(input: {
+  fromHoiThoai?: readonly NhanVienTuVanCfg[]
+  fromConfig?: readonly NhanVienTuVanCfg[]
+  defaultUser?: string
+  nhom?: HoiThoaiNhom | null
+  toi?: string
+}): TuVanOption[] {
+  const map = new Map<string, string>()
+  const add = (username: string | undefined, ten?: string) => {
+    const u = String(username ?? '').trim()
+    if (!u) return
+    const label = String(ten ?? '').trim() || map.get(u) || u
+    map.set(u, label)
+  }
+  for (const item of input.fromHoiThoai ?? []) add(item.username, item.ten)
+  for (const item of input.fromConfig ?? []) add(item.username, item.ten)
+  add(input.defaultUser)
+  if (input.nhom) {
+    for (const r of [...input.nhom.choNguoi, ...input.nhom.dangTuVan, ...input.nhom.chamSoc, ...input.nhom.tuDong]) {
+      add(r.nguoiGiu)
+    }
+  }
+  add(input.toi)
+  return [...map.entries()].map(([username, label]) => ({ username, label }))
+}
+
 export type ChiTietHoiThoai = {
   row: HoiThoaiListRow
   messages: TuongTacFbRow[]
