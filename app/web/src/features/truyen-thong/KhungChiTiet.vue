@@ -2,7 +2,7 @@
 <!-- Right-hand detail panel for KenhKhachHang: read-only conversation preview or post monitor/details. -->
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onBeforeUnmount, type PropType } from 'vue'
-import { api, type ApiOptions } from '../../core/api.ts'
+import { api, kc, type ApiOptions } from '../../core/api.ts'
 import { dateTime } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
 import { initials } from '../../layout/nav.ts'
@@ -69,7 +69,8 @@ const convLoading = ref(false)
 const convError = ref('')
 const convChatRef = ref<HTMLElement | null>(null)
 const nurtureOpen = ref(false)
-const nurtureBusy = ref(false)
+const nurtureAction = ref<{ sid: string; kind: 'run' | 'stop'; id: number } | null>(null)
+let nurtureActionSeq = 0
 let convSeq = 0
 
 const NURTURE_STATUS: Record<string, { label: string; tone: 'good' | 'current' | 'wait' | 'neutral' | 'bad' }> = {
@@ -121,13 +122,32 @@ const displayHolder = (u: string): string => consultantMap.value.get(u.trim()) |
 // Conversation computed
 const convRow = computed<HoiThoaiListRow | null>(() => convDetail.value?.row ?? props.previewRow ?? null)
 const effectiveLaQuanLy = computed(() => Boolean(props.laQuanLy || convDetail.value?.laQuanLy))
-const effectiveToi = computed(() => (props.toi || convDetail.value?.toi || '').trim())
+const effectiveToi = computed(() => {
+  const tokenUser = (kc as { tokenParsed?: { preferred_username?: string } } | null)?.tokenParsed?.preferred_username
+  return (props.toi || convDetail.value?.toi || tokenUser || '').trim()
+})
+const heldByOther = computed(() => {
+  const holder = (convRow.value?.nguoiGiu ?? '').trim()
+  if (!holder || effectiveLaQuanLy.value) return false
+  return !effectiveToi.value || holder !== effectiveToi.value
+})
+const currentSid = computed(() => (props.senderId || convRow.value?.senderId || '').trim())
+const isNurtureRunning = computed(() =>
+  Boolean(currentSid.value && nurtureAction.value?.sid === currentSid.value && nurtureAction.value.kind === 'run'),
+)
+const isNurtureStopping = computed(() =>
+  Boolean(currentSid.value && nurtureAction.value?.sid === currentSid.value && nurtureAction.value.kind === 'stop'),
+)
+const isNurtureBusy = computed(() => isNurtureRunning.value || isNurtureStopping.value)
 const convMessages = computed(() => convDetail.value?.messages ?? [])
 const convLich = computed(() => convDetail.value?.lich ?? [])
 const pendingNurtureCount = computed(() =>
   convLich.value.filter((s) => s.trang_thai === 'cho' || s.trang_thai === 'tam-dung').length,
 )
-const showWhyBanner = computed(() => Boolean(convRow.value?.lyDo) && !convRow.value?.lyDo.startsWith('Bước tiếp:'))
+const showWhyBanner = computed(() => {
+  const reason = convRow.value?.lyDo ?? ''
+  return Boolean(reason) && !reason.startsWith('Bước tiếp:') && !reason.startsWith('Tạm dừng:')
+})
 const convSubtitle = computed(() => {
   const r = convRow.value
   if (!r) return ''
@@ -214,26 +234,27 @@ async function loadConversation(sid: string, silent = false) {
   }
   try {
     const res = await props.callApi<ChiTietHoiThoai>(`/truyen-thong/hoi-thoai/${encodeURIComponent(sid)}`)
-    if (ticket !== convSeq) return
+    if (ticket !== convSeq || props.senderId !== sid || unmounted) return
     convDetail.value = res
-    convError.value = ''
     if (!silent) {
+      convError.value = ''
       const pending = (res?.lich ?? []).filter((s) => s.trang_thai === 'cho' || s.trang_thai === 'tam-dung').length
       nurtureOpen.value = pending > 0 && !res?.row?.taskId
     }
   } catch (e) {
-    if (ticket === convSeq && !silent) {
+    if (ticket === convSeq && props.senderId === sid && !unmounted && !silent) {
       convError.value = (e as Error)?.message || 'Chưa tải được nội dung cuộc hội thoại.'
     }
   } finally {
-    if (ticket === convSeq && !silent) convLoading.value = false
+    if (ticket === convSeq && !unmounted && !silent) convLoading.value = false
   }
 }
 
 async function runNextNurtureStep() {
-  const sid = convRow.value?.senderId || props.senderId
-  if (!sid || nurtureBusy.value || convRow.value?.nguoiGiu) return
-  nurtureBusy.value = true
+  const sid = currentSid.value
+  if (!sid || isNurtureBusy.value || convRow.value?.nguoiGiu) return
+  const actionId = ++nurtureActionSeq
+  nurtureAction.value = { sid, kind: 'run', id: actionId }
   convError.value = ''
   try {
     const res = await props.callApi<{
@@ -248,42 +269,74 @@ async function runNextNurtureStep() {
       body: {},
     })
     const stepLabel = res?.tieuDe ? ` (${res.tieuDe})` : ''
-    const title = res?.quyetDinh === 'lap-ho-so-goi'
-      ? `Đã chuyển bước gọi điện cho tư vấn viên${stepLabel}`
-      : res?.quyetDinh === 'bo-qua'
-        ? `Bước chăm sóc đã bỏ qua${stepLabel}`
-        : `Đã chạy bước chăm sóc${stepLabel}`
-    toast({ title, message: res?.ketQua && res.ketQua !== 'lap-ho-so' ? res.ketQua : undefined })
-    if (props.senderId === sid) await loadConversation(sid, true)
+    const qd = res?.quyetDinh
+    if (qd === 'loi') {
+      const errMsg = res?.ketQua || `Lỗi khi chạy bước chăm sóc${stepLabel}`
+      if (props.senderId === sid) convError.value = errMsg
+      toast({ title: `Chạy bước chăm sóc thất bại${stepLabel}`, message: res?.ketQua || undefined, tone: 'bad' })
+    } else if (qd === 'hoan') {
+      toast({ title: `Tạm hoãn bước chăm sóc${stepLabel}`, message: res?.ketQua || undefined, tone: 'info' })
+    } else if (qd === 'tam-dung') {
+      toast({ title: `Đã tạm dừng bước chăm sóc${stepLabel}`, message: res?.ketQua || undefined, tone: 'info' })
+    } else if (qd === 'lap-ho-so-goi' || qd === 'goi-dien') {
+      toast({
+        title: `Đã chuyển bước gọi điện cho tư vấn viên${stepLabel}`,
+        message: res?.ketQua && res.ketQua !== 'lap-ho-so' ? res.ketQua : undefined,
+        tone: 'good',
+      })
+    } else if (qd === 'bo-qua') {
+      toast({ title: `Bước chăm sóc đã bỏ qua${stepLabel}`, message: res?.ketQua || undefined, tone: 'info' })
+    } else {
+      toast({
+        title: `Đã chạy bước chăm sóc${stepLabel}`,
+        message: res?.ketQua && res.ketQua !== 'lap-ho-so' ? res.ketQua : undefined,
+        tone: 'good',
+      })
+    }
+    if (props.senderId === sid) {
+      if (Array.isArray(res?.lich) && convDetail.value) {
+        convDetail.value = { ...convDetail.value, lich: res.lich }
+      }
+      await loadConversation(sid, true)
+      if (qd === 'loi' && props.senderId === sid) {
+        convError.value = res?.ketQua || `Lỗi khi chạy bước chăm sóc${stepLabel}`
+      }
+    }
     emit('nurture-updated')
   } catch (e) {
     const msg = (e as Error)?.message || 'Chưa chạy được bước chăm sóc này.'
-    convError.value = msg
+    if (props.senderId === sid) convError.value = msg
     toast({ title: msg, tone: 'bad' })
   } finally {
-    nurtureBusy.value = false
+    if (nurtureAction.value?.id === actionId) nurtureAction.value = null
   }
 }
 
 async function stopNurture() {
-  const sid = convRow.value?.senderId || props.senderId
-  if (!sid || nurtureBusy.value) return
-  nurtureBusy.value = true
+  const sid = currentSid.value
+  if (!sid || isNurtureBusy.value || heldByOther.value) return
+  const actionId = ++nurtureActionSeq
+  nurtureAction.value = { sid, kind: 'stop', id: actionId }
   convError.value = ''
   try {
-    await props.callApi<{ ok?: boolean; lich?: ChamSocBuocRow[] }>(
+    const res = await props.callApi<{ ok?: boolean; lich?: ChamSocBuocRow[] }>(
       `/truyen-thong/hoi-thoai/${encodeURIComponent(sid)}/cham-soc/dung`,
       { method: 'POST', body: {} },
     )
     toast({ title: 'Đã dừng lịch chăm sóc tự động' })
-    if (props.senderId === sid) await loadConversation(sid, true)
+    if (props.senderId === sid) {
+      if (Array.isArray(res?.lich) && convDetail.value) {
+        convDetail.value = { ...convDetail.value, lich: res.lich }
+      }
+      await loadConversation(sid, true)
+    }
     emit('nurture-updated')
   } catch (e) {
     const msg = (e as Error)?.message || 'Chưa dừng được lịch chăm sóc.'
-    convError.value = msg
+    if (props.senderId === sid) convError.value = msg
     toast({ title: msg, tone: 'bad' })
   } finally {
-    nurtureBusy.value = false
+    if (nurtureAction.value?.id === actionId) nurtureAction.value = null
   }
 }
 
@@ -377,10 +430,14 @@ function onPostTabKeydown(ev: KeyboardEvent) {
 watch(
   () => [props.mode, props.senderId] as const,
   ([mode, sid]) => {
+    convError.value = ''
     if (mode === 'hoi-thoai' && sid) {
       convDetail.value = null
       nurtureOpen.value = false
       void loadConversation(sid, false)
+    } else if (mode === 'hoi-thoai') {
+      convDetail.value = null
+      nurtureOpen.value = false
     }
   },
   { immediate: true },
@@ -552,7 +609,7 @@ onBeforeUnmount(() => {
           aria-label="Lịch chăm sóc tự động">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <button id="kct-nurture-toggle" type="button" :aria-expanded="nurtureOpen"
-              aria-controls="kct-nurture-body"
+              :aria-controls="nurtureOpen ? 'kct-nurture-body' : undefined"
               class="inline-flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-left"
               @click="nurtureOpen = !nurtureOpen">
               <span class="inline-flex min-w-0 items-center gap-1.5 text-small font-semibold text-charcoal">
@@ -586,14 +643,16 @@ onBeforeUnmount(() => {
             <div v-if="pendingNurtureCount > 0"
               class="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-ash pt-2">
               <UiButton id="kct-nurture-run" size="sm"
-                :disabled="nurtureBusy || Boolean(convRow?.nguoiGiu)"
+                :disabled="isNurtureBusy || Boolean(convRow?.nguoiGiu)"
+                :title="convRow?.nguoiGiu ? `${displayHolder(convRow.nguoiGiu)} đang giữ khách, tạm dừng gửi chăm sóc tự động` : undefined"
                 @click="runNextNurtureStep">
-                {{ nurtureBusy ? 'Đang chạy…' : 'Chạy thử bước tới ngay' }}
+                {{ isNurtureRunning ? 'Đang chạy…' : 'Chạy thử bước tới ngay' }}
               </UiButton>
               <UiButton id="kct-nurture-stop" size="sm" variant="link-danger"
-                :disabled="nurtureBusy"
+                :disabled="isNurtureBusy || heldByOther"
+                :title="heldByOther ? `${displayHolder(convRow?.nguoiGiu || '')} đang phụ trách khách này, bạn không thể dừng lịch chăm sóc` : undefined"
                 @click="stopNurture">
-                Dừng chăm sóc
+                {{ isNurtureStopping ? 'Đang dừng…' : 'Dừng chăm sóc' }}
               </UiButton>
             </div>
           </div>

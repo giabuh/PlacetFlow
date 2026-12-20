@@ -20,6 +20,7 @@ import {
   phutTruoc,
   quyetDinhTuNut,
   type CauHinhResponse,
+  type ChamSocBuocRow,
   type ChiTietHoiThoai,
   type HoiThoaiListRow,
   type QuyetDinhNut,
@@ -82,7 +83,7 @@ const actionError = ref('')
 const editingSdt = ref(false)
 const sdtDraft = ref('')
 const savingSdt = ref(false)
-const stoppingNurture = ref(false)
+const stoppingNurtureSid = ref<string | null>(null)
 
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let loadSeq = 0
@@ -137,6 +138,11 @@ const assignee = computed(() => {
 
 const toiGiu = computed(() => Boolean(assignee.value && toi.value && assignee.value === toi.value))
 const nguoiKhacGiu = computed(() => Boolean(assignee.value && (!toi.value || assignee.value !== toi.value)))
+const isManager = computed(() => Boolean(detail.value?.laQuanLy || listData.value.laQuanLy))
+const canStopNurture = computed(() => !nguoiKhacGiu.value || isManager.value)
+const isStoppingNurture = computed(() =>
+  Boolean(senderId.value && stoppingNurtureSid.value === senderId.value),
+)
 const totalCount = computed(() => listData.value.dangGiu.length + listData.value.choNhan.length)
 const shownRows = computed(() => (listTab.value === 'mine' ? listData.value.dangGiu : listData.value.choNhan))
 const messages = computed(() => detail.value?.messages ?? [])
@@ -406,20 +412,25 @@ async function saveSdt() {
 
 async function stopNurture() {
   const sid = senderId.value
-  if (!sid || stoppingNurture.value || props.busy) return
-  stoppingNurture.value = true
+  if (!sid || !canStopNurture.value || isStoppingNurture.value || props.busy) return
+  stoppingNurtureSid.value = sid
   actionError.value = ''
   try {
-    await props.callApi(`/truyen-thong/hoi-thoai/${encodeURIComponent(sid)}/cham-soc/dung`, {
-      method: 'POST',
-      body: {},
-    })
+    const res = await props.callApi<{ ok?: boolean; lich?: ChamSocBuocRow[] }>(
+      `/truyen-thong/hoi-thoai/${encodeURIComponent(sid)}/cham-soc/dung`,
+      { method: 'POST', body: {} },
+    )
+    if (senderId.value === sid && Array.isArray(res?.lich) && detail.value) {
+      detail.value = { ...detail.value, lich: res.lich }
+    }
     toast({ title: 'Đã dừng lịch chăm sóc tự động' })
     if (senderId.value === sid) await loadWorkspace(true)
   } catch (e) {
-    actionError.value = (e as Error)?.message || 'Chưa dừng được lịch chăm sóc.'
+    const msg = (e as Error)?.message || 'Chưa dừng được lịch chăm sóc.'
+    if (senderId.value === sid) actionError.value = msg
+    toast({ title: msg, tone: 'bad' })
   } finally {
-    stoppingNurture.value = false
+    if (stoppingNurtureSid.value === sid) stoppingNurtureSid.value = null
   }
 }
 
@@ -869,9 +880,10 @@ onBeforeUnmount(() => {
                 Chăm sóc chạy hoàn toàn tự động theo khung 24 giờ và tự dừng khi có tư vấn viên giữ khách.
               </p>
               <UiButton v-if="hasActiveNurture" id="vtv-nurture-stop" size="sm" variant="link-danger"
-                :disabled="stoppingNurture || !!busy"
+                :disabled="isStoppingNurture || !canStopNurture || !!busy"
+                :title="!canStopNurture ? `${assignee} đang phụ trách khách này, bạn không thể dừng lịch chăm sóc` : undefined"
                 @click="stopNurture">
-                {{ stoppingNurture ? 'Đang dừng…' : 'Dừng chăm sóc' }}
+                {{ isStoppingNurture ? 'Đang dừng…' : 'Dừng chăm sóc' }}
               </UiButton>
             </div>
             <p v-if="!lich.length" class="rounded-card border border-ash bg-paper-soft p-3 text-small text-fog">

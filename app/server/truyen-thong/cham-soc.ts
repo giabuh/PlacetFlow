@@ -173,9 +173,20 @@ export async function taoLichChamSoc(
   await gw(svc, '/data/cham_soc_buoc', { method: 'POST', body: steps }).catch(() => null)
 }
 
-export async function dungLichChamSoc(gw: GwFn, svc: string, senderId: string, lyDo: string): Promise<void> {
-  await gw(svc, `/data/cham_soc_buoc?sender_id=eq.${enc(senderId)}&trang_thai=in.(cho,tam-dung)`, {
+export async function dungLichChamSoc(
+  gw: GwFn,
+  svc: string,
+  senderId: string,
+  lyDo: string,
+  opts?: { strict?: boolean },
+): Promise<void> {
+  const req = gw(svc, `/data/cham_soc_buoc?sender_id=eq.${enc(senderId)}&trang_thai=in.(cho,tam-dung)`, {
     method: 'PATCH',
     body: { trang_thai: 'bo-qua', ket_qua: lyDo.slice(0, 200), xu_ly_luc: new Date().toISOString() },
-  }).catch(() => null)
+  })
+  if (opts?.strict) {
+    await req
+  } else {
+    await req.catch(() => null)
+  }
 }

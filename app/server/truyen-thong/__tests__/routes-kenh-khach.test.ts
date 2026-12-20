@@ -8,11 +8,13 @@ import { HttpError } from '../../errors.ts'
 import { DEFAULT_CAU_HINH, type GwFn } from '../nguon-tri-thuc.ts'
 import { TRO_LY, xoaToanBoCacheGiu } from '../ho-so-khach.ts'
 import {
+  chayMotBuocChamSoc,
   chayWorkerKenhKhach,
   docNhomTuVan,
   formatShortVnTime,
   nhanTuAppFb,
   sauBot,
+  serialNurture,
   trichNhomTuVanTuXml,
   truocBot,
   xoaCacheNhomTuVan,
@@ -1276,6 +1278,9 @@ test('Finding 3: Worker 60s bắt lỗi boNhan 404 ở việc đầu và vẫn b
     if (path.startsWith('/data/cham_soc_buoc?trang_thai=eq.cho')) {
       return [{ id: 'cs-1', sender_id: 's-nurture', buoc: 1, loai: 'messenger', noi_dung: 'Nhắc', gui_luc: '2026-12-18T10:55:00Z', trang_thai: 'cho' }]
     }
+    if (path.startsWith('/data/cham_soc_buoc?id=eq.cs-1') && !opts?.method) {
+      return [{ id: 'cs-1', trang_thai: 'cho' }]
+    }
     if (path.startsWith('/data/cham_soc_buoc?id=eq.cs-1') && opts?.method === 'PATCH') {
       nurtureProcessed = true
       return []
@@ -1682,6 +1687,12 @@ test('Task 7 worker: bước gọi điện lap-ho-so-goi mở hồ sơ Flowable 
       }]
     }
     if (path.startsWith('/data/cham_soc_buoc?trang_thai=eq.cho')) return dueSteps
+    if (path.startsWith('/data/cham_soc_buoc?id=eq.') && !opts?.method) {
+      const m = /id=eq\.([^&]+)/.exec(path)
+      const id = m ? decodeURIComponent(m[1]) : ''
+      const hit = dueSteps.find((s) => s.id === id)
+      return hit ? [{ id: hit.id, trang_thai: hit.trang_thai }] : []
+    }
     if (path.startsWith('/data/cham_soc_buoc?id=eq.') && opts?.method === 'PATCH') {
       const m = /id=eq\.([^&]+)/.exec(path)
       stepPatches.push({ id: m ? decodeURIComponent(m[1]) : '', body: opts.body as Record<string, unknown> })
@@ -2109,6 +2120,9 @@ test('Task 7 fix 1: khách quay lại sau hồ sơ cũ đã chốt (da-chot) v�
         nguoi_phu_trach: '',
       }]
     }
+    if (path.startsWith('/data/cham_soc_buoc?id=eq.cs-returning-24h') && !opts?.method) {
+      return [{ id: 'cs-returning-24h', trang_thai: 'cho' }]
+    }
     if (path.startsWith('/data/cham_soc_buoc?id=eq.') && opts?.method === 'PATCH') {
       const m = /id=eq\.([^&]+)/.exec(path)
       stepPatches.push({ id: m ? decodeURIComponent(m[1]) : '', body: opts.body as Record<string, unknown> })
@@ -2225,6 +2239,11 @@ test('Task 7 fix 2: Flowable lỗi 500 tạm thời (nguoiGiu="?") không đánh
           nguoi_phu_trach: '',
         },
       ]
+    }
+    if (path.startsWith('/data/cham_soc_buoc?id=eq.') && !opts?.method) {
+      const m = /id=eq\.([^&]+)/.exec(path)
+      const id = m ? decodeURIComponent(m[1]) : ''
+      return [{ id, trang_thai: 'cho' }]
     }
     if (path.startsWith('/data/cham_soc_buoc?id=eq.') && opts?.method === 'PATCH') {
       const m = /id=eq\.([^&]+)/.exec(path)
@@ -2849,7 +2868,7 @@ test('GET /api/truyen-thong/hoi-thoai returns danhSachTuVan from intake groups e
   assert.deepEqual(ts, { username: 'nv.tuvansinh', ten: 'Võ Khánh Linh', nhom: ['tu-van-tuyen-sinh'] })
 })
 
-test('GET /api/truyen-thong/hoi-thoai enriches chamSoc rows with "Bước tiếp: <tieu_de> · <vn time>"', async (t) => {
+test('GET /api/truyen-thong/hoi-thoai enriches chamSoc rows preferring cho over tam-dung and formatting tam-dung-only as "Tạm dừng: <tieu_de>"', async (t) => {
   xoaToanBoCacheGiu()
   xoaCacheNhomTuVan()
 
@@ -2860,6 +2879,7 @@ test('GET /api/truyen-thong/hoi-thoai enriches chamSoc rows with "Bước tiếp
 
   const sameDayIso = new Date().toISOString()
   const sameDayExpected = formatShortVnTime(sameDayIso)
+  const earlierIso = '2026-12-19T03:00:00.000Z'
   const otherDayIso = '2028-12-22T03:00:00.000Z' // 22/12 10:00 VN
 
   const fakeGw = (async (_tok: string, path: string) => {
@@ -2870,16 +2890,23 @@ test('GET /api/truyen-thong/hoi-thoai enriches chamSoc rows with "Bước tiếp
     if (path.startsWith('/data/hoi_thoai')) {
       return [
         { sender_id: 's-cs-today', ho_ten: 'Khách Hôm Nay', san_pham: 'IELTS', chi_nhanh: 'Quận 1', cap_nhat_luc: sameDayIso },
-        { sender_id: 's-cs-later', ho_ten: 'Khách Ngày Sau', san_pham: 'TOEIC', chi_nhanh: 'Quận 1', cap_nhat_luc: sameDayIso },
+        { sender_id: 's-cs-mixed', ho_ten: 'Khách Có Chờ + Tạm Dừng', san_pham: 'IELTS', chi_nhanh: 'Quận 1', cap_nhat_luc: sameDayIso },
+        { sender_id: 's-cs-paused', ho_ten: 'Khách Chỉ Tạm Dừng', san_pham: 'TOEIC', chi_nhanh: 'Quận 1', cap_nhat_luc: sameDayIso },
       ]
     }
     if (path.startsWith('/data/cham_soc_buoc')) {
+      assert.match(path, /trang_thai=in\.\(cho,tam-dung\)/)
       assert.match(path, /select=sender_id,tieu_de,gui_luc,trang_thai/)
       assert.match(path, /order=gui_luc\.asc/)
+      assert.match(path, /limit=2000/)
       return [
         { sender_id: 's-cs-today', tieu_de: 'Nhắc nhẹ', gui_luc: sameDayIso, trang_thai: 'cho' },
         { sender_id: 's-cs-today', tieu_de: 'Gửi ưu đãi', gui_luc: otherDayIso, trang_thai: 'cho' },
-        { sender_id: 's-cs-later', tieu_de: 'Gọi điện / nhắn Zalo', gui_luc: otherDayIso, trang_thai: 'tam-dung' },
+        // Earlier tam-dung must lose to later cho step
+        { sender_id: 's-cs-mixed', tieu_de: 'Nhắc cũ tạm dừng', gui_luc: earlierIso, trang_thai: 'tam-dung' },
+        { sender_id: 's-cs-mixed', tieu_de: 'Gửi ưu đãi', gui_luc: otherDayIso, trang_thai: 'cho' },
+        // Only tam-dung steps -> "Tạm dừng: <tieu_de>"
+        { sender_id: 's-cs-paused', tieu_de: 'Gọi điện / nhắn Zalo', gui_luc: otherDayIso, trang_thai: 'tam-dung' },
       ]
     }
     return []
@@ -2898,9 +2925,11 @@ test('GET /api/truyen-thong/hoi-thoai enriches chamSoc rows with "Bước tiếp
   assert.equal(res.statusCode, 200, res.body)
   const data = res.json() as { nhom: { chamSoc: Array<{ senderId: string; lyDo: string }> } }
   const todayRow = data.nhom.chamSoc.find((r) => r.senderId === 's-cs-today')
-  const laterRow = data.nhom.chamSoc.find((r) => r.senderId === 's-cs-later')
+  const mixedRow = data.nhom.chamSoc.find((r) => r.senderId === 's-cs-mixed')
+  const pausedRow = data.nhom.chamSoc.find((r) => r.senderId === 's-cs-paused')
   assert.equal(todayRow?.lyDo, `Bước tiếp: Nhắc nhẹ · ${sameDayExpected}`)
-  assert.equal(laterRow?.lyDo, 'Bước tiếp: Gọi điện / nhắn Zalo · 22/12 10:00')
+  assert.equal(mixedRow?.lyDo, 'Bước tiếp: Gửi ưu đãi · 22/12 10:00')
+  assert.equal(pausedRow?.lyDo, 'Tạm dừng: Gọi điện / nhắn Zalo')
 })
 
 test('POST /hoi-thoai/:sid/cham-soc/chay-ngay & /dung: auth (403), held (409), empty (404), happy paths (200)', async (t) => {
@@ -2983,14 +3012,22 @@ test('POST /hoi-thoai/:sid/cham-soc/chay-ngay & /dung: auth (403), held (409), e
         const body = opts.body as Partial<ChamSocBuocRow>
         const idMatch = path.match(/[?&]id=eq\.([^&]+)/)
         if (idMatch) {
+          assert.match(path, /trang_thai=in\.\(cho,tam-dung\)/, 'mark() PATCH must guard active states')
           const target = steps.find((s) => s.id === decodeURIComponent(idMatch[1]))
-          if (target) Object.assign(target, body)
+          if (target && (target.trang_thai === 'cho' || target.trang_thai === 'tam-dung')) {
+            Object.assign(target, body)
+          }
         } else if (path.includes('trang_thai=in.(cho,tam-dung)')) {
           for (const s of steps) {
             if (s.trang_thai === 'cho' || s.trang_thai === 'tam-dung') Object.assign(s, body)
           }
         }
         return steps
+      }
+      const idGet = path.match(/[?&]id=eq\.([^&]+)/)
+      if (idGet) {
+        const target = steps.find((s) => s.id === decodeURIComponent(idGet[1]))
+        return target ? [{ id: target.id, trang_thai: target.trang_thai }] : []
       }
       if (path.includes('trang_thai=in.(cho,tam-dung)')) {
         return steps.filter((s) => s.trang_thai === 'cho' || s.trang_thai === 'tam-dung').slice(0, 1)
@@ -3087,4 +3124,310 @@ test('POST /hoi-thoai/:sid/cham-soc/chay-ngay & /dung: auth (403), held (409), e
   })
   assert.equal(emptyRes.statusCode, 404, emptyRes.body)
   assert.match(emptyRes.json().message, /không còn bước chăm sóc nào đang chờ/)
+})
+
+test('Nurture hardening: serialNurture serialization, atomic state re-read (worker skip & chay-ngay 409), conditional mark() error surfacing', async (t) => {
+  xoaToanBoCacheGiu()
+  xoaCacheNhomTuVan()
+
+  // 1) serialNurture runs same-sender tasks strictly sequentially even across rejections
+  const order: string[] = []
+  let releaseFirst!: () => void
+  const firstGate = new Promise<void>((r) => { releaseFirst = r })
+  const p1 = serialNurture('sb_serial_1', async () => {
+    order.push('a-start')
+    await firstGate
+    order.push('a-end')
+    return 'A'
+  })
+  const p2 = serialNurture('sb_serial_1', async () => {
+    order.push('b-start')
+    throw new Error('boom-b')
+  })
+  const p3 = serialNurture('sb_serial_1', async () => {
+    order.push('c-start')
+    return 'C'
+  })
+  await Promise.resolve()
+  assert.deepEqual(order, ['a-start'], 'second task must wait behind first for same senderId')
+  releaseFirst()
+  assert.equal(await p1, 'A')
+  await assert.rejects(() => p2, /boom-b/)
+  assert.equal(await p3, 'C')
+  assert.deepEqual(order, ['a-start', 'a-end', 'b-start', 'c-start'])
+
+  // 2) Worker skips without sending if step was already stopped ('bo-qua') before re-read
+  let liveSent = 0
+  const dueStep: ChamSocBuocRow = {
+    id: 'cs-race-1',
+    sender_id: '26184736259999',
+    buoc: 1,
+    loai: 'messenger',
+    tieu_de: 'Nhắc nhẹ',
+    noi_dung: 'Tin nhắn không được gửi trùng',
+    gui_luc: '2026-12-20T09:00:00Z',
+    trang_thai: 'cho',
+    ket_qua: '',
+    nguoi_phu_trach: '',
+  }
+  const workerGw: GwFn = async (_svc, path) => {
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, bat_kenh_khach: true, bat_cham_soc: true, che_do: 'facebook', page_id: '999888' }]
+    }
+    if (path.startsWith('/data/cham_soc_buoc?trang_thai=eq.cho')) return [dueStep]
+    if (path.startsWith('/data/cham_soc_buoc?id=eq.cs-race-1&select=id,trang_thai')) {
+      return [{ id: 'cs-race-1', trang_thai: 'bo-qua' }]
+    }
+    return []
+  }
+  await chayWorkerKenhKhach(makeDeps({
+    gw: workerGw,
+    env: { TRUYEN_THONG_WORKER: 'off', FB_PAGE_ACCESS_TOKEN: 'tok', FB_PAGE_ID: '999888' },
+    fetchFn: (async () => { liveSent++; return new Response('{}', { status: 200 }) }) as typeof fetch,
+  }))
+  assert.equal(liveSent, 0, 'worker must skip without calling Graph API when re-read shows step is already bo-qua')
+
+  // 3) chayMotBuocChamSoc mark() failure AFTER sending logs error and returns quyetDinh='loi' (not silent success); strict=true throws
+  const errorLogs: string[] = []
+  let sawConditionalPatch = false
+  const patchFailGw: GwFn = async (_svc, path, opts) => {
+    if (path.startsWith('/data/cham_soc_buoc?id=eq.cs-mark-fail&select=id,trang_thai')) {
+      return [{ id: 'cs-mark-fail', trang_thai: 'cho' }]
+    }
+    if (path.startsWith('/data/cham_soc_buoc?id=eq.cs-mark-fail') && opts?.method === 'PATCH') {
+      sawConditionalPatch = path.includes('trang_thai=in.(cho,tam-dung)')
+      throw new HttpError(502, 'PostgREST PATCH down')
+    }
+    if (path.startsWith('/data/hoi_thoai')) {
+      return [{ sender_id: 'sb_mark_fail', khach_nhan_cuoi: new Date(Date.now() - 10 * 60_000).toISOString(), dong_y_uu_dai: false, tu_choi_cham_soc: false }]
+    }
+    return []
+  }
+  const failStep: ChamSocBuocRow = {
+    id: 'cs-mark-fail',
+    sender_id: 'sb_mark_fail',
+    buoc: 1,
+    loai: 'messenger',
+    tieu_de: 'Nhắc nhẹ',
+    noi_dung: 'Xin chào',
+    gui_luc: new Date().toISOString(),
+    trang_thai: 'cho',
+    ket_qua: '',
+    nguoi_phu_trach: '',
+  }
+  const now = Date.now()
+  const markFailRes = await chayMotBuocChamSoc(
+    makeDeps({
+      gw: patchFailGw,
+      log: { info() {}, warn() {}, error(_obj: unknown, msg?: string) { errorLogs.push(String(msg ?? '')) } },
+    }),
+    {
+      svc: 'svc',
+      cauHinh: { ...DEFAULT_CAU_HINH, che_do: 'sandbox' },
+      live: false,
+      token: '',
+      pageId: '',
+      now,
+      nowIso: new Date(now).toISOString(),
+      precheckedHolder: { coHoSoMo: false, nguoiGiu: '' },
+    },
+    failStep,
+  )
+  assert.equal(sawConditionalPatch, true, 'mark() must include &trang_thai=in.(cho,tam-dung)')
+  assert.equal(markFailRes.quyetDinh, 'loi', 'mark() failure after send must not return fake success')
+  assert.match(markFailRes.ketQua, /Đã gửi tin nhưng chưa lưu được trạng thái bước/)
+  assert.ok(errorLogs.length >= 1, 'mark() failure must be logged')
+
+  await assert.rejects(
+    () => chayMotBuocChamSoc(
+      makeDeps({ gw: patchFailGw }),
+      {
+        svc: 'svc',
+        cauHinh: { ...DEFAULT_CAU_HINH, che_do: 'sandbox' },
+        live: false,
+        token: '',
+        pageId: '',
+        now,
+        nowIso: new Date(now).toISOString(),
+        precheckedHolder: { coHoSoMo: false, nguoiGiu: '' },
+        strict: true,
+      },
+      failStep,
+    ),
+    /PostgREST PATCH down/,
+  )
+
+  // 4) Route-level checks: bat_cham_soc kill switch, single-holder RBAC on /dung, bo-qua-trung -> 409,
+  //    quyetDinh='loi'/'hoan' -> ok:false, /dung PostgREST error -> 502, and lich ordering prevents truncation
+  let batChamSoc = false
+  let holder: string | null = 'nv.lan'
+  let stepStatusOnReread: ChamSocBuocRow['trang_thai'] | 'fail-read' = 'cho'
+  let failStopPatch = false
+  let failStepPatch = false
+  let activeUser = user('nv.hung', ['nhan-vien', 'tu-van-quan-1'], 'Hùng Q1')
+  const seenLichQueries: string[] = []
+  let steps: ChamSocBuocRow[] = [
+    {
+      id: 'cs-hard-1',
+      sender_id: 'sb_hard_1',
+      buoc: 1,
+      loai: 'messenger',
+      tieu_de: 'Nhắc nhẹ',
+      noi_dung: 'Nhắc nhẹ học phí',
+      gui_luc: new Date().toISOString(),
+      trang_thai: 'cho',
+      ket_qua: '',
+      nguoi_phu_trach: '',
+      tao_luc: '2026-12-20T10:00:00Z',
+    },
+  ]
+
+  const fakeGw = (async (_tok: string, path: string, opts?: GwOptions) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{
+        ...DEFAULT_CAU_HINH,
+        bat_kenh_khach: true,
+        bat_cham_soc: batChamSoc,
+        che_do: 'sandbox',
+        quy_trinh_khach: 'ghi-danh-hoc-vien',
+        nhom_tiep_khach: 'tu-van-quan-1',
+      }]
+    }
+    if (path.startsWith('/data/khach_tu_kenh')) {
+      if (holder !== null) return [{ id: 'k-h1', sender_id: 'sb_hard_1', process_instance_id: 'pi-h1', sdt: '' }]
+      return []
+    }
+    if (path === '/workflow/runtime/process-instances/pi-h1') return { id: 'pi-h1', ended: false }
+    if (path === '/workflow/query/tasks') {
+      return holder !== null ? { data: [{ id: 't-h1', assignee: holder || null }] } : { data: [] }
+    }
+    if (path === '/workflow/runtime/tasks/t-h1/identitylinks') {
+      return [{ type: 'candidate', group: 'tu-van-quan-1' }]
+    }
+    if (path.startsWith('/data/hoi_thoai')) {
+      return [{
+        sender_id: 'sb_hard_1',
+        ho_ten: 'Khách Kiểm Thử',
+        khach_nhan_cuoi: new Date(Date.now() - 15 * 60_000).toISOString(),
+        dong_y_uu_dai: false,
+        tu_choi_cham_soc: false,
+      }]
+    }
+    if (path.startsWith('/data/cham_soc_buoc')) {
+      if (opts?.method === 'PATCH') {
+        if (/[?&]id=eq\./.test(path)) {
+          if (failStepPatch) throw new HttpError(502, 'PATCH step failed')
+          return []
+        }
+        if (failStopPatch) throw new HttpError(502, 'PostgREST stop failed')
+        for (const s of steps) {
+          if (s.trang_thai === 'cho' || s.trang_thai === 'tam-dung') {
+            s.trang_thai = 'bo-qua'
+            s.ket_qua = String((opts.body as { ket_qua?: string })?.ket_qua ?? '')
+          }
+        }
+        return steps
+      }
+      if (path.includes('select=id,trang_thai')) {
+        if (stepStatusOnReread === 'fail-read') throw new HttpError(503, 'PostgREST read blip')
+        return [{ id: 'cs-hard-1', trang_thai: stepStatusOnReread }]
+      }
+      if (path.includes('trang_thai=in.(cho,tam-dung)')) {
+        return steps.filter((s) => s.trang_thai === 'cho' || s.trang_thai === 'tam-dung').slice(0, 1)
+      }
+      seenLichQueries.push(path)
+      return [...steps]
+    }
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    env: { ...process.env, TRUYEN_THONG_WORKER: 'off', GEMINI_API_KEY: '' },
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => activeUser,
+  })
+  t.after(() => app.close())
+
+  // 4a) bat_cham_soc === false -> chay-ngay blocked with 403, while /dung still works for holder/manager!
+  const offRun = await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_hard_1/cham-soc/chay-ngay', headers: { authorization: 'Bearer x' },
+  })
+  assert.equal(offRun.statusCode, 403, offRun.body)
+  assert.equal(offRun.json().message, 'Chăm sóc tự động đang tắt trong Cài đặt.')
+
+  // 4b) Single-holder RBAC on /dung: nv.hung (same group, NOT holder, NOT manager) -> 403
+  const otherStop = await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_hard_1/cham-soc/dung', headers: { authorization: 'Bearer x' },
+  })
+  assert.equal(otherStop.statusCode, 403, otherStop.body)
+  assert.equal(otherStop.json().message, 'Hội thoại này đang được nhân viên khác phụ trách, bạn không thể dừng lịch chăm sóc.')
+
+  // 4c) Holder (nv.lan) CAN stop even while bat_cham_soc === false!
+  activeUser = user('nv.lan', ['nhan-vien', 'tu-van-quan-1'], 'Lan Q1')
+  const holderStop = await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_hard_1/cham-soc/dung', headers: { authorization: 'Bearer x' },
+  })
+  assert.equal(holderStop.statusCode, 200, holderStop.body)
+  assert.equal(holderStop.json().ok, true)
+
+  // 4d) Manager CAN stop even when nv.lan holds the case
+  steps[0].trang_thai = 'cho'
+  activeUser = user('gd', ['nhan-vien', 'ban-giam-doc'], 'Giám đốc')
+  const mgrStop = await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_hard_1/cham-soc/dung', headers: { authorization: 'Bearer x' },
+  })
+  assert.equal(mgrStop.statusCode, 200, mgrStop.body)
+
+  // 4e) /dung propagates PostgREST error (502, NOT fake 200)
+  steps[0].trang_thai = 'cho'
+  failStopPatch = true
+  const stopDbErr = await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_hard_1/cham-soc/dung', headers: { authorization: 'Bearer x' },
+  })
+  assert.equal(stopDbErr.statusCode, 502, stopDbErr.body)
+  failStopPatch = false
+
+  // 4f) chay-ngay: re-read sees already stopped ('bo-qua') -> 409
+  batChamSoc = true
+  holder = null
+  steps[0].trang_thai = 'cho'
+  stepStatusOnReread = 'bo-qua'
+  const dupRes = await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_hard_1/cham-soc/chay-ngay', headers: { authorization: 'Bearer x' },
+  })
+  assert.equal(dupRes.statusCode, 409, dupRes.body)
+  assert.match(dupRes.json().message, /đã được xử lý hoặc đã dừng/)
+
+  // 4g) chay-ngay: transient read error -> quyetDinh='hoan', ok=false
+  stepStatusOnReread = 'fail-read'
+  const hoanRes = await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_hard_1/cham-soc/chay-ngay', headers: { authorization: 'Bearer x' },
+  })
+  assert.equal(hoanRes.statusCode, 200, hoanRes.body)
+  assert.equal(hoanRes.json().ok, false)
+  assert.equal(hoanRes.json().quyetDinh, 'hoan')
+
+  // 4h) chay-ngay: mark() PATCH fails after send -> quyetDinh='loi', ok=false
+  stepStatusOnReread = 'cho'
+  failStepPatch = true
+  const loiRes = await app.inject({
+    method: 'POST', url: '/api/truyen-thong/hoi-thoai/sb_hard_1/cham-soc/chay-ngay', headers: { authorization: 'Bearer x' },
+  })
+  assert.equal(loiRes.statusCode, 200, loiRes.body)
+  assert.equal(loiRes.json().ok, false)
+  assert.equal(loiRes.json().quyetDinh, 'loi')
+  assert.match(loiRes.json().ketQua, /Đã gửi tin nhưng chưa lưu được trạng thái bước/)
+
+  // 4i) GET /hoi-thoai/:senderId & chay-ngay/dung query latest cycle first (tao_luc.desc,buoc.asc,gui_luc.asc&limit=30)
+  const detailRes = await app.inject({
+    method: 'GET', url: '/api/truyen-thong/hoi-thoai/sb_hard_1', headers: { authorization: 'Bearer x' },
+  })
+  assert.equal(detailRes.statusCode, 200, detailRes.body)
+  assert.ok(seenLichQueries.length >= 3)
+  for (const q of seenLichQueries) {
+    assert.match(q, /order=tao_luc\.desc,buoc\.asc,gui_luc\.asc&limit=30/, `expected non-truncating lich query, got: ${q}`)
+  }
 })

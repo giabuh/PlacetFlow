@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { reactive } from 'vue'
 import { mountSfc, type MountedPage } from '../../../../dev/mount-sfc.mts'
 import { NAVIGATE, REFRESH } from '../../../core/run.ts'
+import { toasts } from '../../../ui/toast.ts'
 import { quyetDinhTuNut } from '../truyen-thong.ts'
 
 type ApiCall = { method: string; path: string; body?: unknown }
@@ -1010,5 +1011,200 @@ test('ViecTuVan shows Hẹn lại helper note/tooltip and #vtv-nurture-stop on C
   assert.equal(page.el('vtv-nurture-stop'), null, '#vtv-nurture-stop hides once no steps are cho/tam-dung')
 
   page.unmount()
+})
+
+test('ViecTuVan: #vtv-nurture-stop enforces single-holder RBAC, updates lich immediately from res.lich, scopes busy state, and guards error + bad toast', async () => {
+  toasts.splice(0, toasts.length)
+
+  // 1) Held by another consultant + non-manager -> #vtv-nurture-stop disabled with clear title
+  const otherHeld = makeMockApi({ assignee: 'nv.minh', toi: 'nv.linh' })
+  const otherPage = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    callApi: otherHeld.callApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(otherPage)
+  await otherPage.click('vtv-tab-cham-soc')
+  await flush(otherPage)
+  const stopOther = otherPage.need('vtv-nurture-stop')
+  assert.equal(Boolean(stopOther.props.disabled), true, '#vtv-nurture-stop must be disabled when another consultant holds the task')
+  assert.match(String(stopOther.props.title ?? ''), /nv\.minh.*không thể dừng/)
+  otherPage.unmount()
+
+  // 2) Held by another consultant + manager -> #vtv-nurture-stop enabled
+  const mgrApi = async (path: string, init?: { method?: string; body?: unknown }) => {
+    const res = await otherHeld.callApi(path, init)
+    if ((!init?.method || init.method === 'GET') && path === '/truyen-thong/hoi-thoai/sb_thanh_01') {
+      return { ...(res as Record<string, unknown>), laQuanLy: true }
+    }
+    return res
+  }
+  const mgrPage = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'tp.tuvan',
+    callApi: mgrApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(mgrPage)
+  await mgrPage.click('vtv-tab-cham-soc')
+  await flush(mgrPage)
+  assert.equal(Boolean(mgrPage.need('vtv-nurture-stop').props.disabled), false, 'manager can stop nurture even when another consultant holds task')
+  mgrPage.unmount()
+
+  // 3) Immediate res.lich update before loadWorkspace(true) finishes
+  let releaseReload!: () => void
+  const reloadGate = new Promise<void>((r) => { releaseReload = r })
+  let detailCalls = 0
+  const immediateApi = async (path: string, init: { method?: string; body?: unknown } = {}) => {
+    const method = init.method ?? 'GET'
+    if (method === 'GET' && path === '/truyen-thong/hoi-thoai/sb_thanh_01') {
+      detailCalls++
+      if (detailCalls > 1) await reloadGate
+      return otherHeld.callApi(path, init)
+    }
+    if (method === 'POST' && path === '/truyen-thong/hoi-thoai/sb_thanh_01/cham-soc/dung') {
+      return {
+        ok: true,
+        lich: [
+          {
+            id: 'cs-1',
+            sender_id: 'sb_thanh_01',
+            buoc: 1,
+            loai: 'messenger',
+            tieu_de: 'Nhắc nhẹ sau 3 giờ',
+            noi_dung: 'Anh/chị cần thêm thông tin lịch học không ạ?',
+            gui_luc: '2026-12-20T08:00:00.000Z',
+            trang_thai: 'bo-qua',
+            ket_qua: 'Dừng thủ công bởi nv.minh',
+            nguoi_phu_trach: '',
+          },
+        ],
+      }
+    }
+    return otherHeld.callApi(path, init)
+  }
+  const immPage = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.minh',
+    callApi: immediateApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(immPage)
+  await immPage.click('vtv-tab-cham-soc')
+  await flush(immPage)
+  const stopRun = immPage.click('vtv-nurture-stop')
+  await flush(immPage, 2)
+  // Even BEFORE reloadGate resolves, res.lich immediately marks step Đã dừng and hides stop button!
+  assert.match(immPage.text, /Đã dừng/)
+  assert.equal(immPage.el('vtv-nurture-stop'), null)
+  releaseReload()
+  await stopRun
+  await flush(immPage)
+  immPage.unmount()
+
+  // 4) Scoped stoppingNurtureSid + error toast + no cross-customer actionError leakage when switching tasks mid-flight
+  let rejectStopA!: (err: Error) => void
+  const pendingStopA = new Promise<never>((_r, rej) => { rejectStopA = rej })
+  const activeStep = (sid: string) => ([{
+    id: `cs-${sid}`,
+    sender_id: sid,
+    buoc: 1,
+    loai: 'messenger',
+    tieu_de: 'Nhắc nhẹ',
+    noi_dung: 'Nhắc nhẹ',
+    gui_luc: '2026-12-20T08:00:00.000Z',
+    trang_thai: 'cho',
+    ket_qua: '',
+    nguoi_phu_trach: '',
+  }])
+  const switchApi = async (path: string, init: { method?: string } = {}) => {
+    const method = init.method ?? 'GET'
+    if (method === 'GET' && path === '/truyen-thong/viec-tu-van') {
+      return { toi: 'nv.linh', dangGiu: [], choNhan: [] }
+    }
+    if (method === 'GET' && path === '/truyen-thong/hoi-thoai/sb_a') {
+      return {
+        row: { senderId: 'sb_a', hoTen: 'Khách A', sanPham: 'Fullstack AI', chiNhanh: 'Bình Thạnh', lyDo: '', tinCuoi: '', tinCuoiLuc: null, choTu: null, nguoiGiu: 'nv.linh', taskId: 'task-a', processInstanceId: 'pi-a', nhom: [], sdt: '' },
+        messages: [],
+        khach: null,
+        lich: activeStep('sb_a'),
+        laQuanLy: false,
+        toi: 'nv.linh',
+      }
+    }
+    if (method === 'GET' && path === '/truyen-thong/hoi-thoai/sb_b') {
+      return {
+        row: { senderId: 'sb_b', hoTen: 'Khách B', sanPham: 'IELTS 6.5+', chiNhanh: 'Quận 1', lyDo: '', tinCuoi: '', tinCuoiLuc: null, choTu: null, nguoiGiu: 'nv.linh', taskId: 'task-b', processInstanceId: 'pi-b', nhom: [], sdt: '' },
+        messages: [],
+        khach: null,
+        lich: activeStep('sb_b'),
+        laQuanLy: false,
+        toi: 'nv.linh',
+      }
+    }
+    if (method === 'GET' && path.endsWith('/ho-tro')) {
+      return { viSao: '', tomTat: '', cachXuLy: null, goiY: 'Gợi ý', tinhHuong: 'khac' }
+    }
+    if (method === 'POST' && path === '/truyen-thong/hoi-thoai/sb_a/cham-soc/dung') {
+      return pendingStopA
+    }
+    if (method === 'POST' && path === '/truyen-thong/hoi-thoai/sb_b/cham-soc/dung') {
+      throw new Error('Lỗi dừng lịch khách B')
+    }
+    return {}
+  }
+
+  const reactiveTask = reactive(makeConsultTask({
+    id: 'task-a',
+    details: [
+      { id: 'hoTenKhach', name: 'Họ tên khách', value: 'Khách A' },
+      { id: 'senderId', name: 'Mã khách trên kênh', value: 'sb_a' },
+    ],
+  }))
+
+  const swPage = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: reactiveTask,
+    currentUser: 'nv.linh',
+    callApi: switchApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(swPage)
+  await swPage.click('vtv-tab-cham-soc')
+  await flush(swPage)
+
+  const textOf = (el: { text: string; children: Array<{ text: string; children: unknown[] }> }): string =>
+    el.text + el.children.map((c) => textOf(c as typeof el)).join('')
+
+  const stopAPromise = swPage.click('vtv-nurture-stop')
+  await swPage.settle()
+  assert.match(textOf(swPage.need('vtv-nurture-stop')), /Đang dừng…/)
+
+  // Switch to Customer B while A's stop is in-flight -> B's stop button must NOT be disabled!
+  reactiveTask.id = 'task-b'
+  reactiveTask.details = [
+    { id: 'hoTenKhach', name: 'Họ tên khách', value: 'Khách B' },
+    { id: 'senderId', name: 'Mã khách trên kênh', value: 'sb_b' },
+  ]
+  await flush(swPage)
+  await swPage.click('vtv-tab-cham-soc')
+  await flush(swPage)
+  assert.equal(Boolean(swPage.need('vtv-nurture-stop').props.disabled), false, 'Customer B stop button must not be stuck busy from Customer A')
+
+  // Reject Customer A -> toast fires, but actionError must NOT leak onto Customer B
+  rejectStopA(new Error('Lỗi dừng lịch khách A'))
+  await stopAPromise
+  await flush(swPage)
+  assert.equal(toasts.at(-1)?.tone, 'bad')
+  assert.doesNotMatch(swPage.text, /Lỗi dừng lịch khách A/, 'Customer A error must not leak into Customer B actionError')
+
+  // Fail stop on Customer B while staying on Customer B -> actionError renders AND bad toast fires
+  await swPage.click('vtv-nurture-stop')
+  await flush(swPage)
+  assert.match(swPage.text, /Lỗi dừng lịch khách B/)
+  assert.equal(toasts.at(-1)?.tone, 'bad')
+  assert.equal(toasts.at(-1)?.title, 'Lỗi dừng lịch khách B')
+
+  swPage.unmount()
 })
 

@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc, type MountedPage } from '../../../../dev/mount-sfc.mts'
 import { NAVIGATE } from '../../../core/run.ts'
+import { toasts } from '../../../ui/toast.ts'
 
 type ApiCall = { method: string; path: string; body?: unknown }
 
@@ -1421,6 +1422,248 @@ test('16) KhungChiTiet nurture panel auto-opens on chamSoc customer, collapses o
   assert.equal(page.el('kct-nurture-stop'), null)
   const listLoadsAfterStop = calls.filter((c) => c.method === 'GET' && c.path === '/truyen-thong/hoi-thoai').length
   assert.ok(listLoadsAfterStop > listLoadsAfterRun, 'nurture-updated must refresh conversations list after stop')
+
+  page.unmount()
+})
+
+test('17) KhungChiTiet: heldByOther disables #kct-nurture-stop, aria-controls toggles with panel, showWhyBanner hides "Tạm dừng:", and quyetDinh loi/hoan/tam-dung/goi-dien toast & error states', async () => {
+  toasts.splice(0, toasts.length)
+  let nextDecision: { quyetDinh: string; ketQua: string } = { quyetDinh: 'loi', ketQua: 'Graph API trả lỗi 500' }
+  const stopCalls: string[] = []
+
+  const makeStep = (sid: string, trangThai: 'cho' | 'tam-dung' = 'cho') => ({
+    id: `cs-${sid}-1`,
+    sender_id: sid,
+    buoc: 1,
+    loai: 'messenger' as const,
+    tieu_de: 'Nhắc nhẹ',
+    noi_dung: 'Nhắc nhẹ lớp học',
+    gui_luc: '2026-12-20T16:06:00.000Z',
+    trang_thai: trangThai,
+    ket_qua: '',
+    nguoi_phu_trach: '',
+  })
+
+  const makeRow = (sid: string, nguoiGiu: string, lyDo = '', taskId: string | null = null) => ({
+    senderId: sid,
+    hoTen: `Khách ${sid}`,
+    sanPham: 'IELTS 6.5+',
+    chiNhanh: 'Quận 1',
+    lyDo,
+    tinCuoi: 'Chào shop',
+    tinCuoiLuc: '2026-12-20T05:00:00.000Z',
+    choTu: null,
+    nguoiGiu,
+    taskId,
+    processInstanceId: taskId ? `pi-${sid}` : null,
+    nhom: ['tu-van-q1'],
+    sdt: '',
+  })
+
+  // 1) Non-manager viewing case held by another consultant (nv.ha) -> #kct-nurture-stop disabled with title, #kct-nurture-run disabled with title
+  const staffApi = async (path: string, init: { method?: string } = {}) => {
+    const method = init.method ?? 'GET'
+    if (method === 'GET' && path === '/truyen-thong/hoi-thoai/sb_held') {
+      return {
+        row: makeRow('sb_held', 'nv.ha', 'Tạm dừng: Nhắc nhẹ', 'task-held'),
+        messages: [],
+        khach: null,
+        lich: [makeStep('sb_held', 'tam-dung')],
+        laQuanLy: false,
+        toi: 'nv.linh',
+      }
+    }
+    if (method === 'POST' && path.endsWith('/cham-soc/dung')) {
+      stopCalls.push(path)
+      return { ok: true, lich: [] }
+    }
+    return {}
+  }
+
+  const heldPage = await mountSfc('features/truyen-thong/KhungChiTiet.vue', {
+    mode: 'hoi-thoai',
+    senderId: 'sb_held',
+    laQuanLy: false,
+    toi: 'nv.linh',
+    consultants: [{ username: 'nv.ha', label: 'Phạm Thu Hà (nv.ha)' }],
+    callApi: staffApi,
+  })
+  await flush(heldPage)
+
+  // Collapsed -> aria-controls must be undefined; showWhyBanner must hide "Tạm dừng:"
+  assert.equal(heldPage.need('kct-nurture-toggle').props['aria-controls'], undefined)
+  assert.doesNotMatch(heldPage.text, /Vì sao cần người/, '"Tạm dừng:" must not trigger Vì sao cần người banner')
+
+  // Expand nurture box -> aria-controls becomes kct-nurture-body
+  await heldPage.click('kct-nurture-toggle')
+  await flush(heldPage)
+  assert.equal(heldPage.need('kct-nurture-toggle').props['aria-controls'], 'kct-nurture-body')
+
+  const runBtn = heldPage.need('kct-nurture-run')
+  const stopBtn = heldPage.need('kct-nurture-stop')
+  assert.equal(Boolean(runBtn.props.disabled), true)
+  assert.match(String(runBtn.props.title ?? ''), /Phạm Thu Hà/)
+  assert.equal(Boolean(stopBtn.props.disabled), true, '#kct-nurture-stop must be disabled when held by another consultant')
+  assert.match(String(stopBtn.props.title ?? ''), /Phạm Thu Hà.*không thể dừng/)
+  assert.equal(stopCalls.length, 0)
+  heldPage.unmount()
+
+  // 2) Manager viewing same held case -> #kct-nurture-stop enabled
+  const mgrPage = await mountSfc('features/truyen-thong/KhungChiTiet.vue', {
+    mode: 'hoi-thoai',
+    senderId: 'sb_held',
+    laQuanLy: true,
+    toi: 'tp.tuvan',
+    callApi: staffApi,
+  })
+  await flush(mgrPage)
+  await mgrPage.click('kct-nurture-toggle')
+  await flush(mgrPage)
+  assert.equal(Boolean(mgrPage.need('kct-nurture-stop').props.disabled), false, 'manager must be able to stop nurture')
+  mgrPage.unmount()
+
+  // 3) quyetDinh handling: loi (tone:bad + convError), hoan (tone:info), tam-dung (tone:info), goi-dien (tone:good)
+  const decisionApi = async (path: string, init: { method?: string } = {}) => {
+    const method = init.method ?? 'GET'
+    if (method === 'GET' && path === '/truyen-thong/hoi-thoai/sb_dec') {
+      return {
+        row: makeRow('sb_dec', '', 'Bước tiếp: Nhắc nhẹ · 10:00', null),
+        messages: [],
+        khach: null,
+        lich: [makeStep('sb_dec', 'cho')],
+        laQuanLy: false,
+        toi: 'nv.linh',
+      }
+    }
+    if (method === 'POST' && path === '/truyen-thong/hoi-thoai/sb_dec/cham-soc/chay-ngay') {
+      return {
+        ok: nextDecision.quyetDinh !== 'loi' && nextDecision.quyetDinh !== 'hoan',
+        buoc: 1,
+        tieuDe: 'Nhắc nhẹ',
+        quyetDinh: nextDecision.quyetDinh,
+        ketQua: nextDecision.ketQua,
+        lich: [makeStep('sb_dec', 'cho')],
+      }
+    }
+    return {}
+  }
+
+  const decPage = await mountSfc('features/truyen-thong/KhungChiTiet.vue', {
+    mode: 'hoi-thoai',
+    senderId: 'sb_dec',
+    laQuanLy: false,
+    toi: 'nv.linh',
+    callApi: decisionApi,
+  })
+  await flush(decPage)
+
+  // 'loi' -> bad toast + inline convError preserved after silent reload
+  nextDecision = { quyetDinh: 'loi', ketQua: 'Graph API trả lỗi 500' }
+  await decPage.click('kct-nurture-run')
+  await flush(decPage)
+  assert.equal(toasts.at(-1)?.tone, 'bad')
+  assert.match(decPage.text, /Graph API trả lỗi 500/)
+
+  // 'hoan' -> info toast with ketQua
+  nextDecision = { quyetDinh: 'hoan', ketQua: 'Tạm hoãn do Flowable bận' }
+  await decPage.click('kct-nurture-run')
+  await flush(decPage)
+  assert.equal(toasts.at(-1)?.tone, 'info')
+  assert.equal(toasts.at(-1)?.message, 'Tạm hoãn do Flowable bận')
+
+  // 'tam-dung' -> info toast with ketQua
+  nextDecision = { quyetDinh: 'tam-dung', ketQua: 'Đang có tư vấn viên phụ trách' }
+  await decPage.click('kct-nurture-run')
+  await flush(decPage)
+  assert.equal(toasts.at(-1)?.tone, 'info')
+  assert.equal(toasts.at(-1)?.message, 'Đang có tư vấn viên phụ trách')
+
+  // 'goi-dien' -> good toast
+  nextDecision = { quyetDinh: 'goi-dien', ketQua: 'Đã chuyển tư vấn viên gọi' }
+  await decPage.click('kct-nurture-run')
+  await flush(decPage)
+  assert.equal(toasts.at(-1)?.tone, 'good')
+  decPage.unmount()
+})
+
+test('18) KhungChiTiet: scoped nurtureAction splits button labels and prevents cross-customer busy/error leakage when switching customers mid-flight', async () => {
+  toasts.splice(0, toasts.length)
+  const { callApi } = makeChannelApi({ laQuanLy: false, toi: 'nv.linh' })
+  let rejectRunA!: (err: Error) => void
+  const pendingRunA = new Promise<never>((_r, rej) => { rejectRunA = rej })
+  let resolveStopB!: (val: unknown) => void
+  const pendingStopB = new Promise((res) => { resolveStopB = res })
+
+  const stepFor = (sid: string) => ([{
+    id: `cs-${sid}`,
+    sender_id: sid,
+    buoc: 1,
+    loai: 'messenger',
+    tieu_de: 'Nhắc nhẹ',
+    noi_dung: 'Nhắc nhẹ',
+    gui_luc: '2026-12-20T16:06:00.000Z',
+    trang_thai: 'cho',
+    ket_qua: '',
+    nguoi_phu_trach: '',
+  }])
+
+  const wrappedApi = async (path: string, init: { method?: string; body?: unknown } = {}) => {
+    const method = init.method ?? 'GET'
+    if (method === 'GET' && (path === '/truyen-thong/hoi-thoai/sb_tuan' || path === '/truyen-thong/hoi-thoai/sb_quoc')) {
+      const sid = path.endsWith('sb_tuan') ? 'sb_tuan' : 'sb_quoc'
+      const base = await callApi(path, init) as Record<string, unknown>
+      return { ...base, lich: stepFor(sid) }
+    }
+    if (method === 'POST' && path === '/truyen-thong/hoi-thoai/sb_tuan/cham-soc/chay-ngay') {
+      return pendingRunA
+    }
+    if (method === 'POST' && path === '/truyen-thong/hoi-thoai/sb_quoc/cham-soc/dung') {
+      return pendingStopB
+    }
+    return callApi(path, init)
+  }
+
+  const page = await mountSfc('features/truyen-thong/KenhKhachHang.vue', {
+    callApi: wrappedApi,
+    provide: { [NAVIGATE]: () => {} },
+  })
+  await flush(page)
+
+  const textOf = (el: { text: string; children: Array<{ text: string; children: unknown[] }> }): string =>
+    el.text + el.children.map((c) => textOf(c as typeof el)).join('')
+
+  // Select Customer A (sb_tuan) and trigger run-now (stays pending)
+  await page.click('bht-row-sb_tuan')
+  await flush(page)
+  const runPromise = page.click('kct-nurture-run')
+  await page.settle()
+
+  // Split labels: #kct-nurture-run shows "Đang chạy…", #kct-nurture-stop stays "Dừng chăm sóc" (disabled while running)
+  assert.match(textOf(page.need('kct-nurture-run')), /Đang chạy…/)
+  assert.match(textOf(page.need('kct-nurture-stop')), /Dừng chăm sóc/)
+  assert.doesNotMatch(textOf(page.need('kct-nurture-stop')), /Đang dừng…/)
+
+  // Switch to Customer B (sb_quoc) while A's request is still pending -> B's buttons MUST NOT be disabled or busy!
+  await page.click('bht-row-sb_quoc')
+  await flush(page)
+  assert.equal(Boolean(page.need('kct-nurture-run').props.disabled), false, 'Customer B run button must not be disabled by Customer A in-flight run')
+  assert.equal(Boolean(page.need('kct-nurture-stop').props.disabled), false, 'Customer B stop button must not be disabled by Customer A in-flight run')
+  assert.match(textOf(page.need('kct-nurture-run')), /Chạy thử bước tới ngay/)
+
+  // Customer A's request rejects -> MUST NOT leak convError onto Customer B!
+  rejectRunA(new Error('Lỗi riêng của khách A'))
+  await runPromise
+  await flush(page)
+  assert.doesNotMatch(page.text, /Lỗi riêng của khách A/, 'Customer A error must not leak into Customer B panel')
+
+  // Trigger stop on Customer B -> #kct-nurture-stop shows "Đang dừng…" while #kct-nurture-run stays "Chạy thử bước tới ngay"
+  const stopPromise = page.click('kct-nurture-stop')
+  await page.settle()
+  assert.match(textOf(page.need('kct-nurture-stop')), /Đang dừng…/)
+  assert.match(textOf(page.need('kct-nurture-run')), /Chạy thử bước tới ngay/)
+  resolveStopB({ ok: true, lich: [{ ...stepFor('sb_quoc')[0], trang_thai: 'bo-qua' }] })
+  await stopPromise
+  await flush(page)
 
   page.unmount()
 })

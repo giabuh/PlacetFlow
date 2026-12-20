@@ -340,3 +340,14 @@ test('taoLichChamSoc, dungLichChamSoc, coLichDangCho và dangTrongLichDayDu làm
   assert.equal(await dangTrongLichDayDu(gw, 'svc', 's-1'), false)
   assert.ok(activeFull.every((r) => r.trang_thai === 'bo-qua' && r.ket_qua === 'Khách nhắn lại'))
 })
+
+test('dungLichChamSoc: mặc định nuốt lỗi PostgREST, còn strict=true phải ném lỗi để route báo 5xx', async () => {
+  const failingGw: GwFn = async () => {
+    throw new Error('PostgREST connection failed')
+  }
+  await assert.doesNotReject(() => dungLichChamSoc(failingGw, 'svc', 's-err', 'Dừng'))
+  await assert.rejects(
+    () => dungLichChamSoc(failingGw, 'svc', 's-err', 'Dừng', { strict: true }),
+    /PostgREST connection failed/,
+  )
+})

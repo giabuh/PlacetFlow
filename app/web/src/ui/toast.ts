@@ -2,7 +2,7 @@
 // Short confirmations after an action; errors stay inline (UiAlert) so they are not missed.
 import { reactive } from 'vue'
 
-export type ToastTone = 'good' | 'bad'
+export type ToastTone = 'good' | 'bad' | 'info'
 export type ToastItem = { id: number; title: string; message: string; tone: ToastTone }
 
 export const toasts = reactive<ToastItem[]>([])
