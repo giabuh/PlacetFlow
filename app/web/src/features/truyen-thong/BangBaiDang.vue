@@ -4,6 +4,7 @@
 import { ref, computed, type PropType } from 'vue'
 import { dateTime } from '../../core/format.ts'
 import { card } from '../../ui/classes.ts'
+import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import TruyenThongIcon from './TruyenThongIcon.vue'
@@ -20,6 +21,7 @@ const props = defineProps({
   coQuyenCauHinh: { type: Boolean, default: false },
   syncing: { type: Boolean, default: false },
   loading: { type: Boolean, default: false },
+  error: { type: String, default: '' },
 })
 
 const emit = defineEmits<{
@@ -70,6 +72,7 @@ function onRowKeydown(post: BaiTruyenThongItem, ev: KeyboardEvent) {
     <div class="flex flex-wrap items-center justify-between gap-2.5">
       <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc trạng thái bài đăng">
         <button v-for="f in FILTERS" :key="f.id" :id="`bbd-filter-${f.id}`" type="button"
+          :aria-pressed="filter === f.id"
           class="cursor-pointer rounded-pill border px-3 py-1 text-micro font-semibold transition"
           :class="filter === f.id ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-steel hover:bg-paper-soft'"
           @click="filter = f.id">
@@ -91,7 +94,9 @@ function onRowKeydown(post: BaiTruyenThongItem, ev: KeyboardEvent) {
       </div>
     </div>
 
-    <div class="overflow-hidden" :class="card">
+    <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
+
+    <div v-if="!error || filteredPosts.length" class="overflow-hidden" :class="card">
       <p v-if="loading && !filteredPosts.length" class="py-10 text-center text-small text-fog">
         Đang tải danh sách bài đăng…
       </p>
@@ -103,12 +108,12 @@ function onRowKeydown(post: BaiTruyenThongItem, ev: KeyboardEvent) {
         <table class="w-full border-collapse text-left text-small">
           <thead>
             <tr class="border-b border-ash bg-paper text-micro font-semibold tracking-wide text-steel uppercase">
-              <th class="px-3 py-2.5 whitespace-nowrap">Bài</th>
-              <th class="px-3 py-2.5 whitespace-nowrap">Trạng thái</th>
-              <th v-if="!compact" id="bbd-th-binh-luan" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Bình luận</th>
-              <th v-if="!compact" id="bbd-th-tin-nhan" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Tin nhắn</th>
-              <th v-if="!compact" id="bbd-th-khach-moi" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Khách mới</th>
-              <th v-if="!compact" id="bbd-th-tu-dong" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Trả lời tự động</th>
+              <th scope="col" class="px-3 py-2.5 whitespace-nowrap">Bài</th>
+              <th scope="col" class="px-3 py-2.5 whitespace-nowrap">Trạng thái</th>
+              <th v-if="!compact" id="bbd-th-binh-luan" scope="col" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Bình luận</th>
+              <th v-if="!compact" id="bbd-th-tin-nhan" scope="col" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Tin nhắn</th>
+              <th v-if="!compact" id="bbd-th-khach-moi" scope="col" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Khách mới</th>
+              <th v-if="!compact" id="bbd-th-tu-dong" scope="col" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Trả lời tự động</th>
             </tr>
           </thead>
 
@@ -116,8 +121,9 @@ function onRowKeydown(post: BaiTruyenThongItem, ev: KeyboardEvent) {
             <tr v-for="post in filteredPosts" :key="post.id"
               :id="`bbd-row-${post.id}`"
               :data-post-id="post.id"
+              :aria-current="selectedPostId === post.id ? 'true' : undefined"
               tabindex="0"
-              class="cursor-pointer border-b border-ash transition last:border-b-0 focus-visible:outline-2 focus-visible:outline-blue"
+              class="cursor-pointer border-b border-ash transition last:border-b-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue"
               :class="selectedPostId === post.id ? 'bg-blue-tint' : 'bg-canvas hover:bg-row-hover'"
               @click="emit('select', post)"
               @keydown="onRowKeydown(post, $event)">

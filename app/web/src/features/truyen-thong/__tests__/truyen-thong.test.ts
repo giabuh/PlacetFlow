@@ -7,6 +7,7 @@ import {
   buildTimelineSteps,
   kiemSoatLabel,
   kiemSoatTone,
+  nextRovingIndex,
   postStatusBadge,
   readAgentStream,
   stepTone,
@@ -121,4 +122,17 @@ test('AgentSkillHub hides non-Facebook skills and legacy routing fields, keeping
   const noCanvasHtml = await renderSfc('features/truyen-thong/AgentSkillHub.vue', { cfgData, canOpenCanvas: false }, {}, { [NAVIGATE]: () => {} })
   assert.doesNotMatch(noCanvasHtml, /id="tt-open-canvas"/)
   assert.match(noCanvasHtml, /Chia khách theo bảng luật trên khung vẽ/)
+})
+
+test('nextRovingIndex handles ArrowLeft/ArrowRight/Home/End and optional vertical arrows with wrapping', () => {
+  assert.equal(nextRovingIndex('ArrowRight', 0, 3), 1)
+  assert.equal(nextRovingIndex('ArrowRight', 2, 3), 0)
+  assert.equal(nextRovingIndex('ArrowLeft', 0, 3), 2)
+  assert.equal(nextRovingIndex('Home', 2, 3), 0)
+  assert.equal(nextRovingIndex('End', 0, 3), 2)
+  assert.equal(nextRovingIndex('ArrowDown', 0, 3, false), null)
+  assert.equal(nextRovingIndex('ArrowDown', 0, 3, true), 1)
+  assert.equal(nextRovingIndex('ArrowUp', 0, 3, true), 2)
+  assert.equal(nextRovingIndex('ArrowRight', 0, 1), null)
+  assert.equal(nextRovingIndex('Enter', 0, 3), null)
 })

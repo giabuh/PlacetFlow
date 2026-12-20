@@ -49,6 +49,7 @@ const refreshSignal = ref(0)
 
 const cfgData = ref<CauHinhResponse | null>(null)
 const posts = ref<BaiTruyenThongItem[]>([])
+const postsError = ref('')
 
 type ChatTurn = {
   role: 'khach' | 'bot'
@@ -149,17 +150,22 @@ function closeStudio() {
 }
 
 async function loadAll(notifyChild = false) {
-  const [cfg, list] = await Promise.all([
-    props.callApi<CauHinhResponse>('/truyen-thong/cau-hinh').catch(() => cfgData.value),
-    props.callApi<BaiTruyenThongItem[]>('/truyen-thong/bai').catch(() => posts.value),
+  const [cfgSettled, listSettled] = await Promise.allSettled([
+    props.callApi<CauHinhResponse>('/truyen-thong/cau-hinh'),
+    props.callApi<BaiTruyenThongItem[]>('/truyen-thong/bai'),
   ])
-  if (cfg) cfgData.value = cfg
-  if (Array.isArray(list)) {
-    posts.value = list
-    if (!chatPostId.value && list.length) {
-      const published = list.find((p) => p.trang_thai === 'da-dang')
-      chatPostId.value = published?.id ?? list[0].id
+  if (cfgSettled.status === 'fulfilled' && cfgSettled.value) {
+    cfgData.value = cfgSettled.value
+  }
+  if (listSettled.status === 'fulfilled' && Array.isArray(listSettled.value)) {
+    posts.value = listSettled.value
+    postsError.value = ''
+    if (!chatPostId.value && listSettled.value.length) {
+      const published = listSettled.value.find((p) => p.trang_thai === 'da-dang')
+      chatPostId.value = published?.id ?? listSettled.value[0].id
     }
+  } else if (listSettled.status === 'rejected') {
+    postsError.value = (listSettled.reason as Error)?.message || 'Chưa tải được danh sách bài đăng.'
   }
   if (notifyChild) refreshSignal.value++
 }
@@ -256,6 +262,7 @@ onBeforeUnmount(revokeChatImages)
     <KenhKhachHang v-else
       :cfg-data="cfgData"
       :posts="posts"
+      :posts-error="postsError"
       :managed="true"
       :active-tab="channelTab"
       :initial-sender-id="initialSenderId"
@@ -266,7 +273,7 @@ onBeforeUnmount(revokeChatImages)
       @open-sandbox="sandboxOpen = true"
       @open-studio="openStudio"
       @detail-closed="onDetailClosed"
-      @posts-updated="(list) => { posts = list }" />
+      @posts-updated="(list) => { posts = list; postsError = '' }" />
 
     <!-- Sandbox Test Chat Modal -->
     <UiDialog :open="sandboxOpen" wide info :title="`Thử chat · ${pageName}`"

@@ -58,15 +58,18 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 </script>
 
 <template>
-  <div v-if="visible.length" class="fixed right-4 bottom-4 z-40 flex w-80 flex-col gap-2" aria-live="polite">
-    <div v-for="item in visible" :key="item.id" class="flex gap-3 rounded-card bg-ink p-3 text-canvas shadow-pop">
+  <div id="tb-kenh-khach" aria-live="polite" aria-atomic="false"
+    class="pointer-events-none fixed top-18 inset-x-3.5 z-40 flex flex-col items-end gap-2 sm:left-auto sm:right-4 sm:w-80">
+    <div v-for="item in visible" :key="item.id"
+      class="pointer-events-auto flex w-full gap-3 rounded-card bg-ink p-3 text-canvas shadow-pop">
       <span class="flex size-8 shrink-0 items-center justify-center rounded-pill bg-slate">
         <TruyenThongIcon :name="ICON[item.loai] || 'bell'" size="sm" />
       </span>
       <div class="min-w-0 flex-1">
         <div class="flex items-start justify-between gap-2">
           <p class="text-small font-semibold">{{ TITLE[item.loai] || 'Thông báo kênh khách' }}</p>
-          <button type="button" class="cursor-pointer text-small text-silver hover:text-canvas"
+          <button type="button"
+            class="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-input text-small text-silver hover:text-canvas"
             aria-label="Ẩn thông báo" @click="dismiss(item.id)">×</button>
         </div>
         <p class="mt-0.5 text-micro text-silver">

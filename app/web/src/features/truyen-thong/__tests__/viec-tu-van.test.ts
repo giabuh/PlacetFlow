@@ -766,3 +766,107 @@ test('TroLyHoTro ignores stale in-flight "Câu khác" response from Customer A a
   page.unmount()
 })
 
+test('ThongBaoKenhKhach keeps aria-live container mounted when empty and docks below topbar instead of bottom-right', async () => {
+  const page = await mountSfc('features/truyen-thong/ThongBaoKenhKhach.vue', {
+    callApi: async () => ({ items: [] }),
+    provide: { [NAVIGATE]: () => {} },
+  })
+  await flush(page)
+
+  const liveRegion = page.need('tb-kenh-khach')
+  assert.equal(liveRegion.props['aria-live'], 'polite')
+  assert.equal(liveRegion.props['aria-atomic'], 'false')
+  assert.match(String(liveRegion.props.class ?? ''), /\btop-18\b/)
+  assert.doesNotMatch(String(liveRegion.props.class ?? ''), /\bbottom-4\b/)
+  page.unmount()
+})
+
+test('TroLyHoTro keeps existing suggestion visible alongside error when "Câu khác" fails, and uses h3 headings + aria-live', async () => {
+  const initialReply = 'Khóa Fullstack AI có học phí 9.800.000đ, giảm 15% nhóm 2 ạ.'
+  const callApi = async (path: string, init: { method?: string } = {}) => {
+    if (path.endsWith('/ho-tro')) {
+      return { viSao: 'Xin giảm 30%', tomTat: 'Đang quan tâm Fullstack AI', cachXuLy: null, goiY: initialReply, tinhHuong: 'xin-giam-gia' }
+    }
+    if (init.method === 'POST' && path.endsWith('/goi-y')) {
+      throw new Error('Dịch vụ gợi ý tạm bận')
+    }
+    return {}
+  }
+
+  const page = await mountSfc('features/truyen-thong/TroLyHoTro.vue', {
+    senderId: 'sb_err',
+    taskId: 'task-err',
+    canUseReply: true,
+    callApi,
+  })
+  await flush(page)
+  assert.match(page.text, /9\.800\.000đ/)
+
+  // Click "Câu khác" -> fails, error alert renders WITHOUT hiding existing suggestion
+  await page.click('tt-goi-y-khac')
+  await flush(page)
+  assert.match(page.text, /Dịch vụ gợi ý tạm bận/)
+  assert.ok(page.el('tt-goi-y-text'), 'existing suggestion must remain visible while error alert is shown')
+  assert.match(page.text, /9\.800\.000đ/)
+  assert.ok(page.find((p) => p['aria-live'] === 'polite'), 'reply suggestion card must have aria-live="polite"')
+  page.unmount()
+})
+
+test('ViecTuVan surfaces sidebar listError, wires tablist keyboard/ARIA, labels & focuses #vtv-sdt-input with Esc cancel', async () => {
+  // 1) Sidebar error surfaces instead of false empty state
+  const { callApi } = makeMockApi({ assignee: 'nv.linh', toi: 'nv.linh' })
+  const listFailApi = async (path: string, init?: { method?: string; body?: unknown }) => {
+    if (path === '/truyen-thong/viec-tu-van') throw new Error('Lỗi tải danh sách việc tư vấn')
+    return callApi(path, init)
+  }
+  const errPage = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    callApi: listFailApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(errPage)
+  assert.match(errPage.text, /Lỗi tải danh sách việc tư vấn/)
+  assert.doesNotMatch(errPage.text, /Bạn chưa giữ khách nào/)
+  errPage.unmount()
+
+  // 2) Tablist ARIA + ArrowRight + active row aria-current + SĐT input tel/aria-label/focus/Esc
+  const page = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    callApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(page)
+
+  assert.equal(page.need('vtv-seg-mine').props['aria-controls'], 'vtv-list-panel')
+  assert.equal(page.need('vtv-list-panel').props.role, 'tabpanel')
+  assert.equal(page.need('vtv-row-task-tv-1').props['aria-current'], 'true')
+  assert.equal(page.need('vtv-row-task-tv-2').props['aria-current'], undefined)
+
+  // Right tablist ArrowRight switches to Thông tin khách and focuses it
+  ;(page.need('vtv-tab-ho-tro').props.onKeydown as (e: { key: string; preventDefault: () => void }) => void)({
+    key: 'ArrowRight',
+    preventDefault() {},
+  })
+  await flush(page)
+  assert.equal(page.need('vtv-tab-khach').props['aria-selected'], true)
+  assert.equal(page.focused, 'vtv-tab-khach')
+
+  // SĐT edit button aria-label, input type=tel/aria-label/auto-focus, Esc cancels edit
+  assert.equal(page.need('vtv-edit-sdt').props['aria-label'], 'Thêm số điện thoại')
+  await page.click('vtv-edit-sdt')
+  await flush(page)
+  const sdtInp = page.need('vtv-sdt-input')
+  assert.equal(sdtInp.props.type, 'tel')
+  assert.equal(sdtInp.props['aria-label'], 'Số điện thoại khách')
+  assert.equal(page.focused, 'vtv-sdt-input')
+  ;(sdtInp.props.onKeydown as (e: { key: string; stopPropagation?: () => void }) => void)({
+    key: 'Escape',
+    stopPropagation() {},
+  })
+  await flush(page)
+  assert.equal(page.el('vtv-sdt-input'), null, 'Escape must cancel inline SĐT edit')
+  page.unmount()
+})
+

@@ -153,13 +153,13 @@ function onRowKeydown(row: HoiThoaiListRow, ev: KeyboardEvent) {
     <!-- Filter chips & search -->
     <div class="flex flex-wrap items-center justify-between gap-2.5">
       <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc hội thoại">
-        <button id="bht-filter-all" type="button"
+        <button id="bht-filter-all" type="button" :aria-pressed="scope === 'all'"
           class="cursor-pointer rounded-pill border px-3 py-1 text-micro font-semibold transition"
           :class="scope === 'all' ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-steel hover:bg-paper-soft'"
           @click="scope = 'all'">
           Tất cả
         </button>
-        <button id="bht-filter-mine" type="button"
+        <button id="bht-filter-mine" type="button" :aria-pressed="scope === 'mine'"
           class="cursor-pointer rounded-pill border px-3 py-1 text-micro font-semibold transition"
           :class="scope === 'mine' ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-steel hover:bg-paper-soft'"
           @click="scope = 'mine'">
@@ -188,12 +188,12 @@ function onRowKeydown(row: HoiThoaiListRow, ev: KeyboardEvent) {
         <table class="w-full border-collapse text-left text-small">
           <thead>
             <tr class="border-b border-ash bg-paper text-micro font-semibold tracking-wide text-steel uppercase">
-              <th class="px-3 py-2.5 whitespace-nowrap">Khách</th>
-              <th v-if="!compact" id="bht-th-quan-tam" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Quan tâm</th>
-              <th v-if="!compact" id="bht-th-ly-do" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Lý do / tin cuối</th>
-              <th class="px-3 py-2.5 whitespace-nowrap">Trạng thái</th>
-              <th v-if="!compact" id="bht-th-nguoi-giu" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Người giữ</th>
-              <th v-if="!compact" id="bht-th-hanh-dong" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">
+              <th scope="col" class="px-3 py-2.5 whitespace-nowrap">Khách</th>
+              <th v-if="!compact" id="bht-th-quan-tam" scope="col" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Quan tâm</th>
+              <th v-if="!compact" id="bht-th-ly-do" scope="col" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Lý do / tin cuối</th>
+              <th scope="col" class="px-3 py-2.5 whitespace-nowrap">Trạng thái</th>
+              <th v-if="!compact" id="bht-th-nguoi-giu" scope="col" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">Người giữ</th>
+              <th v-if="!compact" id="bht-th-hanh-dong" scope="col" data-col="wide" class="px-3 py-2.5 whitespace-nowrap">
                 <span class="sr-only">Hành động</span>
               </th>
             </tr>
@@ -202,16 +202,17 @@ function onRowKeydown(row: HoiThoaiListRow, ev: KeyboardEvent) {
           <tbody>
             <template v-for="group in visibleGroups" :key="group.key">
               <tr class="border-b border-ash bg-paper-soft">
-                <td :colspan="compact ? 2 : 6" class="px-3 py-1.5 text-micro font-bold text-steel">
+                <th scope="colgroup" :colspan="compact ? 2 : 6" class="px-3 py-1.5 text-left text-micro font-bold text-steel">
                   {{ group.label }} · {{ group.rows.length }}
-                </td>
+                </th>
               </tr>
 
               <tr v-for="row in group.rows" :key="row.senderId"
                 :id="`bht-row-${row.senderId}`"
                 :data-sender-id="row.senderId"
+                :aria-current="selectedSenderId === row.senderId ? 'true' : undefined"
                 tabindex="0"
-                class="cursor-pointer border-b border-ash transition last:border-b-0 focus-visible:outline-2 focus-visible:outline-blue"
+                class="cursor-pointer border-b border-ash transition last:border-b-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue"
                 :class="selectedSenderId === row.senderId ? 'bg-blue-tint' : 'bg-canvas hover:bg-row-hover'"
                 @click="emit('select', row)"
                 @keydown="onRowKeydown(row, $event)">

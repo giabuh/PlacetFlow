@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- AI Customer Channel main page: Conversations & Posts tables with sliding right detail panel. -->
 <script setup lang="ts">
-import { ref, computed, watch, inject, onMounted, onBeforeUnmount, type PropType } from 'vue'
+import { ref, computed, watch, inject, nextTick, onMounted, onBeforeUnmount, type PropType } from 'vue'
 import { api, type ApiOptions } from '../../core/api.ts'
 import { NAVIGATE } from '../../core/run.ts'
 import { toast } from '../../ui/toast.ts'
@@ -12,6 +12,7 @@ import BangBaiDang from './BangBaiDang.vue'
 import KhungChiTiet from './KhungChiTiet.vue'
 import {
   buildTuVanOptions,
+  nextRovingIndex,
   type BaiTruyenThongItem,
   type CauHinhResponse,
   type HoiThoaiListResponse,
@@ -27,6 +28,7 @@ const EMPTY_NHOM: HoiThoaiNhom = { choNguoi: [], dangTuVan: [], chamSoc: [], tuD
 const props = defineProps({
   cfgData: { type: Object as PropType<CauHinhResponse | null>, default: null },
   posts: { type: Array as PropType<BaiTruyenThongItem[] | null>, default: null },
+  postsError: { type: String, default: '' },
   managed: { type: Boolean, default: false },
   activeTab: { type: String as PropType<TabKey>, default: 'hoi-thoai' },
   initialSenderId: { type: String, default: '' },
@@ -52,6 +54,7 @@ const hoiThoai = ref<HoiThoaiListResponse>({ laQuanLy: false, toi: '', nhom: EMP
 const loadingConv = ref(false)
 const loadingPosts = ref(false)
 const convError = ref('')
+const localPostsError = ref('')
 const selectedSenderId = ref(props.initialSenderId || '')
 const selectedPostId = ref('')
 const claimingSenderId = ref('')
@@ -62,9 +65,12 @@ const thumbUrls = ref<Record<string, string>>({})
 
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let unmounted = false
+let lastTriggerId = ''
+let lastTriggerEl: HTMLElement | null = null
 
 const effectiveCfg = computed(() => props.cfgData ?? localCfg.value)
 const effectivePosts = computed(() => props.posts ?? localPosts.value)
+const effectivePostsError = computed(() => localPostsError.value || props.postsError)
 const pageName = computed(() => effectiveCfg.value?.cauHinh.page_name || 'Fanpage chính thức')
 const isLiveFb = computed(() => effectiveCfg.value?.cauHinh.che_do === 'facebook')
 const coQuyenCauHinh = computed(() => Boolean(effectiveCfg.value?.coQuyenCauHinh))
@@ -100,9 +106,21 @@ const consultants = computed(() =>
   }),
 )
 
+const TABS: readonly TabKey[] = ['hoi-thoai', 'bai-dang']
+
+function focusDetailPanel() {
+  void nextTick(() => {
+    const target = globalThis.document?.getElementById?.('kct-close')
+      ?? globalThis.document?.getElementById?.('kct-panel')
+    target?.focus?.()
+  })
+}
+
 function switchTab(tab: TabKey) {
   if (currentTab.value === tab) return
   currentTab.value = tab
+  lastTriggerId = ''
+  lastTriggerEl = null
   selectedSenderId.value = ''
   selectedPostId.value = ''
   emit('update:activeTab', tab)
@@ -111,27 +129,61 @@ function switchTab(tab: TabKey) {
   }
 }
 
+function onTabKeydown(ev: KeyboardEvent) {
+  const nextIdx = nextRovingIndex(ev.key, TABS.indexOf(currentTab.value), TABS.length)
+  if (nextIdx === null) return
+  ev.preventDefault()
+  const nextTab = TABS[nextIdx]
+  switchTab(nextTab)
+  void nextTick(() => {
+    globalThis.document?.getElementById?.(`kkh-tab-${nextTab}`)?.focus?.()
+  })
+}
+
 function closeDetail() {
   const had = Boolean(selectedSenderId.value || selectedPostId.value)
+  const restoreId = lastTriggerId
+  const restoreEl = lastTriggerEl
+  lastTriggerId = ''
+  lastTriggerEl = null
   selectedSenderId.value = ''
   selectedPostId.value = ''
-  if (had) emit('detail-closed')
+  if (had) {
+    emit('detail-closed')
+    void nextTick(() => {
+      const byId = restoreId ? globalThis.document?.getElementById?.(restoreId) : null
+      if (byId && typeof byId.focus === 'function') {
+        byId.focus()
+      } else {
+        restoreEl?.focus?.()
+      }
+    })
+  }
 }
 
 function onSelectConversation(row: HoiThoaiListRow) {
+  lastTriggerId = `bht-row-${row.senderId}`
+  lastTriggerEl = (globalThis.document?.activeElement as HTMLElement | null) ?? null
   selectedSenderId.value = row.senderId
+  focusDetailPanel()
 }
 
 function onSelectPost(post: BaiTruyenThongItem) {
+  lastTriggerId = `bbd-row-${post.id}`
+  lastTriggerEl = (globalThis.document?.activeElement as HTMLElement | null) ?? null
   selectedPostId.value = post.id
+  focusDetailPanel()
 }
 
 function openConversationFromPost(senderId: string) {
   if (!senderId) return
+  lastTriggerId = `bht-row-${senderId}`
+  lastTriggerEl = null
   currentTab.value = 'hoi-thoai'
   selectedPostId.value = ''
   selectedSenderId.value = senderId
   emit('update:activeTab', 'hoi-thoai')
+  focusDetailPanel()
 }
 
 function revokeThumbs() {
@@ -183,15 +235,23 @@ async function loadConversations(silent = false) {
 }
 
 async function loadPosts(silent = false) {
-  if (!silent) loadingPosts.value = true
+  if (!silent) {
+    loadingPosts.value = true
+    localPostsError.value = ''
+  }
   try {
     const list = await props.callApi<BaiTruyenThongItem[]>('/truyen-thong/bai')
     if (Array.isArray(list)) {
       localPosts.value = list
+      localPostsError.value = ''
       emit('posts-updated', list)
       if (currentTab.value === 'bai-dang') void loadPostThumbs(list)
     }
-  } catch { /* keep last known list */ } finally {
+  } catch (e) {
+    if (!silent) {
+      localPostsError.value = (e as Error)?.message || 'Chưa tải được danh sách bài đăng.'
+    }
+  } finally {
     if (!silent) loadingPosts.value = false
   }
 }
@@ -277,8 +337,10 @@ async function handleSyncFacebook() {
 }
 
 function onKeydown(ev: KeyboardEvent) {
-  if (ev.key !== 'Escape') return
-  if (globalThis.document?.querySelector?.('[role="dialog"], [role="alertdialog"]')) return
+  if (ev.key !== 'Escape' || ev.defaultPrevented) return
+  if (globalThis.document?.querySelector?.('[role="dialog"], [role="alertdialog"], #tro-ly-noi')) return
+  const activeTag = (globalThis.document?.activeElement as { tagName?: string } | null)?.tagName
+  if (activeTag === 'SELECT') return
   if (selectedSenderId.value || selectedPostId.value) {
     closeDetail()
   }
@@ -330,7 +392,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div id="kkh-root" class="flex flex-col gap-4" @keydown.esc="closeDetail">
+  <div id="kkh-root" class="flex flex-col gap-4">
     <!-- Top Header Bar -->
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0">
@@ -371,20 +433,28 @@ onBeforeUnmount(() => {
 
     <!-- 2 Tabs: Hội thoại (default) & Bài đăng -->
     <div role="tablist" aria-label="Mục Kênh khách hàng AI" class="flex items-center gap-5 border-b border-ash">
-      <button id="kkh-tab-hoi-thoai" type="button" role="tab" :aria-selected="currentTab === 'hoi-thoai'"
+      <button id="kkh-tab-hoi-thoai" type="button" role="tab"
+        :aria-selected="currentTab === 'hoi-thoai'"
+        aria-controls="kkh-wrap-hoi-thoai"
+        :tabindex="currentTab === 'hoi-thoai' ? 0 : -1"
         class="inline-flex cursor-pointer items-center gap-2 border-b-2 py-2.5 text-small font-semibold transition"
         :class="currentTab === 'hoi-thoai' ? 'border-blue text-blue-deep' : 'border-transparent text-steel hover:text-charcoal'"
-        @click="switchTab('hoi-thoai')">
+        @click="switchTab('hoi-thoai')"
+        @keydown="onTabKeydown">
         <span>Hội thoại</span>
         <span class="rounded-pill border border-ash bg-paper-soft px-2 py-0.5 text-micro tabular-nums text-steel">
           {{ totalConversations }}
         </span>
       </button>
 
-      <button id="kkh-tab-bai-dang" type="button" role="tab" :aria-selected="currentTab === 'bai-dang'"
+      <button id="kkh-tab-bai-dang" type="button" role="tab"
+        :aria-selected="currentTab === 'bai-dang'"
+        aria-controls="kkh-wrap-bai-dang"
+        :tabindex="currentTab === 'bai-dang' ? 0 : -1"
         class="inline-flex cursor-pointer items-center gap-2 border-b-2 py-2.5 text-small font-semibold transition"
         :class="currentTab === 'bai-dang' ? 'border-blue text-blue-deep' : 'border-transparent text-steel hover:text-charcoal'"
-        @click="switchTab('bai-dang')">
+        @click="switchTab('bai-dang')"
+        @keydown="onTabKeydown">
         <span>Bài đăng</span>
         <span class="rounded-pill border border-ash bg-paper-soft px-2 py-0.5 text-micro tabular-nums text-steel">
           {{ effectivePosts.length }}
@@ -393,9 +463,9 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- TAB 1: HỘI THOẠI -->
-    <div v-if="currentTab === 'hoi-thoai'" id="kkh-wrap-hoi-thoai"
+    <div v-if="currentTab === 'hoi-thoai'" id="kkh-wrap-hoi-thoai" role="tabpanel" aria-labelledby="kkh-tab-hoi-thoai"
       :class="selectedSenderId ? 'grid items-start gap-4 lg:grid-cols-12' : 'block'">
-      <div :class="selectedSenderId ? 'min-w-0 lg:col-span-5' : 'min-w-0'">
+      <div :class="selectedSenderId ? 'hidden min-w-0 lg:block lg:col-span-5' : 'min-w-0'">
         <BangHoiThoai
           :nhom="hoiThoai.nhom"
           :la-quan-ly="hoiThoai.laQuanLy"
@@ -433,9 +503,9 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- TAB 2: BÀI ĐĂNG -->
-    <div v-else id="kkh-wrap-bai-dang"
+    <div v-else id="kkh-wrap-bai-dang" role="tabpanel" aria-labelledby="kkh-tab-bai-dang"
       :class="selectedPostId && selectedPost ? 'grid items-start gap-4 lg:grid-cols-12' : 'block'">
-      <div :class="selectedPostId && selectedPost ? 'min-w-0 lg:col-span-5' : 'min-w-0'">
+      <div :class="selectedPostId && selectedPost ? 'hidden min-w-0 lg:block lg:col-span-5' : 'min-w-0'">
         <BangBaiDang
           :posts="effectivePosts"
           :thumb-urls="thumbUrls"
@@ -445,6 +515,7 @@ onBeforeUnmount(() => {
           :co-quyen-cau-hinh="coQuyenCauHinh"
           :syncing="syncingFb"
           :loading="loadingPosts"
+          :error="effectivePostsError"
           @select="onSelectPost"
           @sync="handleSyncFacebook"
           @open-settings="navigate?.('settings')" />

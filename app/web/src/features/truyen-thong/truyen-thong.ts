@@ -120,6 +120,15 @@ export type ChiTietBaiResponse = {
 
 export type ChannelTab = 'hoi-thoai' | 'bai-dang' | 'soan'
 
+export function nextRovingIndex(key: string, current: number, length: number, vertical = false): number | null {
+  if (length <= 1) return null
+  if (key === 'ArrowRight' || (vertical && key === 'ArrowDown')) return (current + 1) % length
+  if (key === 'ArrowLeft' || (vertical && key === 'ArrowUp')) return (current - 1 + length) % length
+  if (key === 'Home') return 0
+  if (key === 'End') return length - 1
+  return null
+}
+
 export function normalizeChannelTab(raw: string | undefined): ChannelTab {
   if (raw === 'soan' || raw === 'studio') return 'soan'
   if (raw === 'bai-dang' || raw === 'posts') return 'bai-dang'

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Three-column customer consult workspace mounted inside TaskDetail for AI customer-channel tasks. -->
 <script setup lang="ts">
-import { ref, computed, watch, inject, onMounted, onBeforeUnmount, type PropType } from 'vue'
+import { ref, computed, watch, inject, nextTick, onMounted, onBeforeUnmount, type PropType } from 'vue'
 import type { TaskDetailResponse } from '../../../../server/requests/types.ts'
 import { api, kc, type ApiOptions } from '../../core/api.ts'
 import { dateTime } from '../../core/format.ts'
@@ -15,6 +15,7 @@ import UiButton from '../../ui/UiButton.vue'
 import TruyenThongIcon from './TruyenThongIcon.vue'
 import TroLyHoTro from './TroLyHoTro.vue'
 import {
+  nextRovingIndex,
   nhanTrangThaiViec,
   phutTruoc,
   quyetDinhTuNut,
@@ -64,6 +65,8 @@ const detail = ref<ChiTietHoiThoai | null>(null)
 const ekgItems = ref<SanPhamTriThuc[]>([])
 const loading = ref(false)
 const loadError = ref('')
+const listError = ref('')
+const chatLogRef = ref<HTMLElement | null>(null)
 
 // Optimistic local holder override until reload finishes (null = read from server response).
 const localHolder = ref<string | null>(null)
@@ -190,6 +193,7 @@ async function loadWorkspace(silent = false) {
   if (!silent) {
     loading.value = true
     loadError.value = ''
+    listError.value = ''
   }
   try {
     const initialSid = detailVal('senderId')
@@ -204,6 +208,7 @@ async function loadWorkspace(silent = false) {
       const listRes = listSettled.value
       if (listRes && Array.isArray(listRes.dangGiu) && Array.isArray(listRes.choNhan)) {
         listData.value = listRes
+        listError.value = ''
         if (!silent) {
           const inMine = listRes.dangGiu.some((r) => r.taskId === props.task.id)
           const inWait = listRes.choNhan.some((r) => r.taskId === props.task.id)
@@ -211,6 +216,8 @@ async function loadWorkspace(silent = false) {
           else if (inMine) listTab.value = 'mine'
         }
       }
+    } else if (!silent) {
+      listError.value = (listSettled.reason as Error)?.message || 'Chưa tải được danh sách việc tư vấn.'
     }
     if (detailSettled.status === 'rejected') {
       if (!silent) {
@@ -335,6 +342,42 @@ function startEditSdt() {
   if (!toiGiu.value) return
   sdtDraft.value = sdt.value
   editingSdt.value = true
+  void nextTick(() => {
+    globalThis.document?.getElementById?.('vtv-sdt-input')?.focus?.()
+  })
+}
+
+const LIST_TABS: readonly ListTab[] = ['mine', 'wait']
+function onListTabKeydown(ev: KeyboardEvent) {
+  const nextIdx = nextRovingIndex(ev.key, LIST_TABS.indexOf(listTab.value), LIST_TABS.length)
+  if (nextIdx === null) return
+  ev.preventDefault()
+  const next = LIST_TABS[nextIdx]
+  listTab.value = next
+  void nextTick(() => {
+    globalThis.document?.getElementById?.(`vtv-seg-${next}`)?.focus?.()
+  })
+}
+
+const RIGHT_TABS: readonly RightTab[] = ['ho-tro', 'khach', 'cham-soc']
+function onRightTabKeydown(ev: KeyboardEvent) {
+  const nextIdx = nextRovingIndex(ev.key, RIGHT_TABS.indexOf(rightTab.value), RIGHT_TABS.length)
+  if (nextIdx === null) return
+  ev.preventDefault()
+  const next = RIGHT_TABS[nextIdx]
+  rightTab.value = next
+  void nextTick(() => {
+    globalThis.document?.getElementById?.(`vtv-tab-${next}`)?.focus?.()
+  })
+}
+
+function scrollChatToBottom() {
+  void nextTick(() => {
+    const el = chatLogRef.value
+    if (el && 'scrollTop' in el && 'scrollHeight' in el) {
+      el.scrollTop = el.scrollHeight
+    }
+  })
 }
 
 async function saveSdt() {
@@ -410,6 +453,10 @@ watch(() => props.task.id, () => {
   void loadWorkspace(false)
 }, { immediate: true })
 
+watch(() => [props.task.id, senderId.value, messages.value.length, messages.value.at(-1)?.id], () => {
+  scrollChatToBottom()
+})
+
 if (reload) {
   watch(reload, () => { void loadWorkspace(true) })
 }
@@ -429,10 +476,10 @@ onBeforeUnmount(() => {
   <div id="vtv-workspace" class="flex flex-col gap-3">
     <UiAlert v-if="loadError" tone="error">{{ loadError }}</UiAlert>
 
-    <div class="grid items-start gap-3.5 lg:grid-cols-12">
+    <div class="grid items-start gap-3.5 lg:grid-cols-12 lg:items-stretch">
       <!-- Left column (3/12): My consult tasks (Đang giữ / Chờ nhận) -->
-      <section class="flex flex-col overflow-hidden lg:col-span-3" :class="card" aria-label="Danh sách việc tư vấn">
-        <div class="flex flex-col gap-2 border-b border-ash px-3.5 py-3">
+      <section class="flex max-h-side flex-col overflow-hidden lg:col-span-3" :class="card" aria-label="Danh sách việc tư vấn">
+        <div class="flex shrink-0 flex-col gap-2 border-b border-ash px-3.5 py-3">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-small font-semibold text-charcoal">Việc tư vấn của tôi</h2>
             <span class="rounded-pill border border-ash bg-paper px-2 py-0.5 text-micro font-semibold tabular-nums text-steel">
@@ -441,69 +488,88 @@ onBeforeUnmount(() => {
           </div>
           <div role="tablist" aria-label="Lọc việc tư vấn"
             class="grid grid-cols-2 gap-0.5 rounded-button border border-ash bg-paper p-0.5">
-            <button id="vtv-seg-mine" type="button" role="tab" :aria-selected="listTab === 'mine'"
+            <button id="vtv-seg-mine" type="button" role="tab"
+              :aria-selected="listTab === 'mine'"
+              aria-controls="vtv-list-panel"
+              :tabindex="listTab === 'mine' ? 0 : -1"
               class="cursor-pointer rounded-input px-2 py-1 text-center text-micro font-semibold transition"
               :class="listTab === 'mine' ? 'bg-canvas text-charcoal shadow-subtle' : 'text-steel hover:text-charcoal'"
-              @click="listTab = 'mine'">
+              @click="listTab = 'mine'"
+              @keydown="onListTabKeydown">
               Đang giữ {{ listData.dangGiu.length }}
             </button>
-            <button id="vtv-seg-wait" type="button" role="tab" :aria-selected="listTab === 'wait'"
+            <button id="vtv-seg-wait" type="button" role="tab"
+              :aria-selected="listTab === 'wait'"
+              aria-controls="vtv-list-panel"
+              :tabindex="listTab === 'wait' ? 0 : -1"
               class="cursor-pointer rounded-input px-2 py-1 text-center text-micro font-semibold transition"
               :class="listTab === 'wait' ? 'bg-canvas text-charcoal shadow-subtle' : 'text-steel hover:text-charcoal'"
-              @click="listTab = 'wait'">
+              @click="listTab = 'wait'"
+              @keydown="onListTabKeydown">
               Chờ nhận {{ listData.choNhan.length }}
             </button>
           </div>
         </div>
 
-        <ul class="flex max-h-80 flex-col divide-y divide-ash overflow-y-auto">
-          <li v-if="!shownRows.length" class="px-4 py-8 text-center text-small text-fog">
+        <div id="vtv-list-panel" role="tabpanel"
+          :aria-labelledby="listTab === 'mine' ? 'vtv-seg-mine' : 'vtv-seg-wait'"
+          class="min-h-0 flex-1 overflow-y-auto">
+          <p v-if="loading && !shownRows.length" class="px-4 py-8 text-center text-small text-fog">
+            Đang tải danh sách việc…
+          </p>
+          <div v-else-if="listError" class="p-3">
+            <UiAlert tone="error">{{ listError }}</UiAlert>
+          </div>
+          <p v-else-if="!shownRows.length" class="px-4 py-8 text-center text-small text-fog">
             {{ listTab === 'mine' ? 'Bạn chưa giữ khách nào.' : 'Không có khách đang chờ nhận.' }}
-          </li>
-          <li v-for="row in shownRows" :key="row.taskId || row.senderId">
-            <button :id="row.taskId ? `vtv-row-${row.taskId}` : undefined" type="button"
-              class="flex w-full cursor-pointer items-start gap-2.5 px-3.5 py-2.5 text-left transition"
-              :class="row.taskId === task.id ? 'border-l-3 border-l-blue bg-blue-tint' : 'hover:bg-paper-soft'"
-              @click="openTaskRow(row)">
-              <span class="flex size-8 shrink-0 items-center justify-center rounded-pill bg-blue-tint text-micro font-bold text-blue-deep" aria-hidden="true">
-                {{ initials(row.hoTen) }}
-              </span>
-              <span class="min-w-0 flex-1">
-                <span class="flex items-baseline justify-between gap-2">
-                  <span class="truncate text-small font-semibold text-charcoal">{{ row.hoTen }}</span>
-                  <span class="shrink-0 text-micro tabular-nums text-fog">{{ phutTruoc(row.tinCuoiLuc || row.choTu) }}</span>
+          </p>
+          <ul v-else class="flex flex-col divide-y divide-ash">
+            <li v-for="row in shownRows" :key="row.taskId || row.senderId">
+              <button :id="row.taskId ? `vtv-row-${row.taskId}` : undefined" type="button"
+                :aria-current="row.taskId === task.id ? 'true' : undefined"
+                class="flex w-full cursor-pointer items-start gap-2.5 px-3.5 py-2.5 text-left transition focus-visible:-outline-offset-2"
+                :class="row.taskId === task.id ? 'border-l-3 border-l-blue bg-blue-tint' : 'hover:bg-paper-soft'"
+                @click="openTaskRow(row)">
+                <span class="flex size-8 shrink-0 items-center justify-center rounded-pill bg-blue-tint text-micro font-bold text-blue-deep" aria-hidden="true">
+                  {{ initials(row.hoTen) }}
                 </span>
-                <span class="mt-0.5 block truncate text-micro text-steel">
-                  {{ [row.sanPham, row.chiNhanh === 'Chưa rõ' ? '' : row.chiNhanh].filter(Boolean).join(' · ') || 'Khách tư vấn' }}
+                <span class="min-w-0 flex-1">
+                  <span class="flex items-baseline justify-between gap-2">
+                    <span class="truncate text-small font-semibold text-charcoal">{{ row.hoTen }}</span>
+                    <span class="shrink-0 text-micro tabular-nums text-fog">{{ phutTruoc(row.tinCuoiLuc || row.choTu) }}</span>
+                  </span>
+                  <span class="mt-0.5 block truncate text-micro text-steel">
+                    {{ [row.sanPham, row.chiNhanh === 'Chưa rõ' ? '' : row.chiNhanh].filter(Boolean).join(' · ') || 'Khách tư vấn' }}
+                  </span>
+                  <span class="mt-1.5 inline-flex items-center">
+                    <UiBadge :tone="nhanTrangThaiViec(row).tone">
+                      <span class="inline-flex items-center gap-1">
+                        <TruyenThongIcon :name="nhanTrangThaiViec(row).icon" size="xs" />
+                        <span>{{ nhanTrangThaiViec(row).label }}</span>
+                      </span>
+                    </UiBadge>
+                  </span>
                 </span>
-                <span class="mt-1.5 inline-flex items-center">
-                  <UiBadge :tone="nhanTrangThaiViec(row).tone">
-                    <span class="inline-flex items-center gap-1">
-                      <TruyenThongIcon :name="nhanTrangThaiViec(row).icon" size="xs" />
-                      <span>{{ nhanTrangThaiViec(row).label }}</span>
-                    </span>
-                  </UiBadge>
-                </span>
-              </span>
-            </button>
-          </li>
-        </ul>
+              </button>
+            </li>
+          </ul>
+        </div>
 
-        <div class="border-t border-ash px-3.5 py-2.5">
+        <div class="shrink-0 border-t border-ash px-3.5 py-2.5">
           <UiButton variant="link" size="sm" @click="emit('back')">Quay lại danh sách việc</UiButton>
         </div>
       </section>
 
       <!-- Middle column (5/12): Chat + slim 4-step progress strip + composer -->
-      <section class="flex flex-col overflow-hidden lg:col-span-5" :class="card" aria-label="Cuộc trò chuyện với khách">
-        <header class="flex flex-col gap-2.5 border-b border-ash px-4 py-3">
+      <section class="flex max-h-side flex-col overflow-hidden lg:col-span-5" :class="card" aria-label="Cuộc trò chuyện với khách">
+        <header class="flex shrink-0 flex-col gap-2.5 border-b border-ash px-4 py-3">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="flex min-w-0 items-center gap-2.5">
               <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue-tint text-micro font-bold text-blue-deep" aria-hidden="true">
                 {{ initials(hoTen) }}
               </span>
               <div class="min-w-0">
-                <h3 class="truncate text-body font-semibold text-charcoal">{{ hoTen }}</h3>
+                <h2 class="truncate text-body font-semibold text-charcoal">{{ hoTen }}</h2>
                 <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-micro text-steel">
                   <span>{{ nguonKenh }}</span>
                   <template v-if="sanPham || chiNhanh">
@@ -513,17 +579,21 @@ onBeforeUnmount(() => {
                   <span aria-hidden="true">·</span>
                   <span>SĐT:</span>
                   <template v-if="editingSdt && toiGiu">
-                    <input id="vtv-sdt-input" :value="sdtDraft" type="text" maxlength="30" :class="input"
+                    <input id="vtv-sdt-input" :value="sdtDraft" type="tel" maxlength="30" :class="input"
+                      aria-label="Số điện thoại khách"
                       class="h-7 w-32 px-2 text-micro" placeholder="Nhập SĐT…"
                       @input="sdtDraft = ($event.target as HTMLInputElement).value"
-                      @keyup.enter="saveSdt" />
+                      @keyup.enter="saveSdt"
+                      @keydown.esc.stop="editingSdt = false" />
                     <UiButton id="vtv-save-sdt" size="sm" variant="link" :disabled="savingSdt" @click="saveSdt">Lưu</UiButton>
                     <UiButton size="sm" variant="link" :disabled="savingSdt" @click="editingSdt = false">Hủy</UiButton>
                   </template>
                   <template v-else>
                     <span :class="sdt ? 'font-medium tabular-nums text-charcoal' : 'text-fog'">{{ sdt || 'chưa có' }}</span>
                     <button v-if="toiGiu && detail?.khach?.id" id="vtv-edit-sdt" type="button"
-                      class="cursor-pointer font-medium text-blue hover:underline" @click="startEditSdt">
+                      :aria-label="sdt ? 'Sửa số điện thoại' : 'Thêm số điện thoại'"
+                      class="inline-flex min-h-6 min-w-6 cursor-pointer items-center justify-center rounded-input px-1.5 font-medium text-blue hover:underline"
+                      @click="startEditSdt">
                       {{ sdt ? 'sửa' : 'thêm' }}
                     </button>
                   </template>
@@ -564,7 +634,7 @@ onBeforeUnmount(() => {
         </header>
 
         <!-- Chat history -->
-        <div class="flex min-h-64 max-h-80 flex-col gap-2.5 overflow-y-auto bg-paper-soft p-4">
+        <div ref="chatLogRef" class="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto bg-paper-soft p-4">
           <div v-if="loading && !messages.length" class="my-auto inline-flex items-center justify-center gap-2 py-8 text-small text-fog">
             <TruyenThongIcon name="loader" size="sm" class="animate-spin text-blue" />
             <span>Đang tải tin nhắn…</span>
@@ -637,7 +707,7 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Composer -->
-        <div class="flex flex-col gap-2 border-t border-ash bg-canvas p-3">
+        <div class="flex shrink-0 flex-col gap-2 border-t border-ash bg-canvas p-3">
           <UiAlert v-if="sendError" tone="error">{{ sendError }}</UiAlert>
           <UiAlert v-if="actionError" tone="error">{{ actionError }}</UiAlert>
 
@@ -683,29 +753,39 @@ onBeforeUnmount(() => {
       </section>
 
       <!-- Right column (4/12): Tabs Hỗ trợ / Thông tin khách / Chăm sóc + Decision footer -->
-      <aside class="flex flex-col overflow-hidden lg:col-span-4" :class="card" aria-label="Hỗ trợ và quyết định tư vấn">
-        <div role="tablist" aria-label="Thông tin hỗ trợ" class="flex gap-4 border-b border-ash px-4">
-          <button id="vtv-tab-ho-tro" type="button" role="tab" :aria-selected="rightTab === 'ho-tro'" aria-controls="vtv-panel-ho-tro"
+      <aside class="flex max-h-side flex-col overflow-hidden lg:col-span-4" :class="card" aria-label="Hỗ trợ và quyết định tư vấn">
+        <h2 class="sr-only">Hỗ trợ tư vấn</h2>
+        <div role="tablist" aria-label="Thông tin hỗ trợ" class="flex shrink-0 gap-4 border-b border-ash px-4">
+          <button id="vtv-tab-ho-tro" type="button" role="tab"
+            :aria-selected="rightTab === 'ho-tro'" aria-controls="vtv-panel-ho-tro"
+            :tabindex="rightTab === 'ho-tro' ? 0 : -1"
             class="cursor-pointer border-b-2 py-2.5 text-small font-semibold transition"
             :class="rightTab === 'ho-tro' ? 'border-blue text-blue-deep' : 'border-transparent text-steel hover:text-charcoal'"
-            @click="rightTab = 'ho-tro'">
+            @click="rightTab = 'ho-tro'"
+            @keydown="onRightTabKeydown">
             Hỗ trợ
           </button>
-          <button id="vtv-tab-khach" type="button" role="tab" :aria-selected="rightTab === 'khach'" aria-controls="vtv-panel-khach"
+          <button id="vtv-tab-khach" type="button" role="tab"
+            :aria-selected="rightTab === 'khach'" aria-controls="vtv-panel-khach"
+            :tabindex="rightTab === 'khach' ? 0 : -1"
             class="cursor-pointer border-b-2 py-2.5 text-small font-semibold transition"
             :class="rightTab === 'khach' ? 'border-blue text-blue-deep' : 'border-transparent text-steel hover:text-charcoal'"
-            @click="rightTab = 'khach'">
+            @click="rightTab = 'khach'"
+            @keydown="onRightTabKeydown">
             Thông tin khách
           </button>
-          <button id="vtv-tab-cham-soc" type="button" role="tab" :aria-selected="rightTab === 'cham-soc'" aria-controls="vtv-panel-cham-soc"
+          <button id="vtv-tab-cham-soc" type="button" role="tab"
+            :aria-selected="rightTab === 'cham-soc'" aria-controls="vtv-panel-cham-soc"
+            :tabindex="rightTab === 'cham-soc' ? 0 : -1"
             class="cursor-pointer border-b-2 py-2.5 text-small font-semibold transition"
             :class="rightTab === 'cham-soc' ? 'border-blue text-blue-deep' : 'border-transparent text-steel hover:text-charcoal'"
-            @click="rightTab = 'cham-soc'">
+            @click="rightTab = 'cham-soc'"
+            @keydown="onRightTabKeydown">
             Chăm sóc
           </button>
         </div>
 
-        <div class="flex max-h-80 flex-col gap-3 overflow-y-auto p-3.5">
+        <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3.5">
           <!-- Tab 1: Hỗ trợ (kept mounted via hidden so switching tabs preserves TroLyHoTro state & avoids re-fetching /goi-y) -->
           <div id="vtv-panel-ho-tro" role="tabpanel" aria-labelledby="vtv-tab-ho-tro" :hidden="rightTab !== 'ho-tro'">
             <TroLyHoTro
@@ -788,7 +868,7 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Decision footer -->
-        <footer class="flex flex-col gap-2 border-t border-ash bg-canvas p-3">
+        <footer class="flex shrink-0 flex-col gap-2 border-t border-ash bg-canvas p-3">
           <UiAlert v-if="task.ownRequest" tone="wait">
             Bạn là người tạo việc này nên không thể tự chốt. Đồng nghiệp trong nhóm sẽ xử lý.
           </UiAlert>

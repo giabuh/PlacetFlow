@@ -187,10 +187,10 @@ watch(() => [props.senderId, props.taskId], () => {
 
     <!-- 2. Tóm tắt -->
     <section id="tt-ho-tro-tom-tat" class="flex flex-col gap-1.5">
-      <h4 class="inline-flex items-center gap-1.5 text-micro font-bold tracking-wide text-steel uppercase">
+      <h3 class="inline-flex items-center gap-1.5 text-micro font-bold tracking-wide text-steel uppercase">
         <TruyenThongIcon name="text" size="xs" />
         <span>Tóm tắt</span>
-      </h4>
+      </h3>
       <div class="rounded-card border border-ash bg-paper-soft p-3 text-small text-charcoal wrap-anywhere">
         <p>{{ summaryText }}</p>
         <p v-if="!tomTatApi && tinCuoi.trim()" class="mt-1.5 text-micro text-steel">Tin mới nhất: “{{ tinCuoi.trim() }}”</p>
@@ -201,10 +201,10 @@ watch(() => [props.senderId, props.taskId], () => {
     <section v-if="cachXuLy?.buoc?.length" id="tt-ho-tro-quy-che"
       class="overflow-hidden rounded-card border border-ash bg-canvas">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-ash bg-paper-soft px-3 py-2">
-        <h4 class="inline-flex items-center gap-1.5 text-micro font-bold text-steel">
+        <h3 class="inline-flex items-center gap-1.5 text-micro font-bold text-steel">
           <TruyenThongIcon name="book" size="xs" />
           <span>Cách xử lý theo Quy chế</span>
-        </h4>
+        </h3>
         <span v-if="tinhHuongLabel" class="text-micro text-fog">{{ tinhHuongLabel }}</span>
       </div>
       <ol class="flex list-decimal flex-col gap-1 px-3 py-2.5 pl-7 text-small text-charcoal">
@@ -217,18 +217,18 @@ watch(() => [props.senderId, props.taskId], () => {
 
     <!-- 4. Câu trả lời gợi ý -->
     <section class="flex flex-col gap-1.5">
-      <h4 class="inline-flex items-center gap-1.5 text-micro font-bold tracking-wide text-steel uppercase">
+      <h3 class="inline-flex items-center gap-1.5 text-micro font-bold tracking-wide text-steel uppercase">
         <TruyenThongIcon name="message-circle" size="xs" />
         <span>Câu trả lời gợi ý</span>
-      </h4>
-      <div class="flex flex-col gap-2.5 rounded-card border border-blue-tint bg-blue-tint p-3 text-small text-charcoal">
+      </h3>
+      <div aria-live="polite" class="flex flex-col gap-2.5 rounded-card border border-blue-tint bg-blue-tint p-3 text-small text-charcoal">
+        <UiAlert v-if="err" tone="error">{{ err }}</UiAlert>
         <div v-if="busyReply && !suggestion" class="inline-flex items-center gap-2 text-micro text-steel">
           <TruyenThongIcon name="loader" size="xs" class="animate-spin text-blue" />
           <span>Đang soạn gợi ý theo dữ liệu EKG…</span>
         </div>
-        <UiAlert v-else-if="err" tone="error">{{ err }}</UiAlert>
         <p v-else-if="suggestion" id="tt-goi-y-text" class="whitespace-pre-line wrap-anywhere">{{ suggestion }}</p>
-        <p v-else class="text-micro text-fog">Bấm “Câu khác” để lấy gợi ý theo dữ liệu EKG.</p>
+        <p v-else-if="!err" class="text-micro text-fog">Bấm “Câu khác” để lấy gợi ý theo dữ liệu EKG.</p>
 
         <div class="flex flex-wrap items-center gap-1.5">
           <UiButton id="tt-dung-goi-y" size="sm" :disabled="!suggestion || busyReply || !canUseReply"

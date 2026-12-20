@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- 3-step Studio 2B composer: Step 1 EKG pick (Gộp 1 bài / Tách riêng), Step 2 idea & media, Step 3 live preview & submit. -->
 <script setup lang="ts">
-import { ref, computed, watch, inject, onBeforeUnmount, type PropType } from 'vue'
+import { ref, computed, watch, inject, nextTick, onBeforeUnmount, type PropType } from 'vue'
 import { api, stream, type ApiOptions } from '../../core/api.ts'
 import { NAVIGATE } from '../../core/run.ts'
 import { dateTime } from '../../core/format.ts'
@@ -19,6 +19,7 @@ import type { SseStreamLike } from '../ban-sao/stream.ts'
 import {
   kiemSoatLabel,
   kiemSoatTone,
+  nextRovingIndex,
   posterSourceCaption,
   postStatusBadge,
   readAgentStream,
@@ -78,6 +79,7 @@ const showEditNote = ref(false)
 const editNote = ref('')
 const regenMode = ref<'' | 'caption' | 'anh'>('')
 const regenError = ref('')
+const submitError = ref('')
 const submitting = ref(false)
 
 let streamCtrl: AbortController | null = null
@@ -135,6 +137,56 @@ const activeCheck = computed(() => (
 ))
 const canEditActive = computed(() => Boolean(activeDraft.value && activeDraft.value.trang_thai !== 'da-dang'))
 const unsubmittedDrafts = computed(() => drafts.value.filter((d) => d.trang_thai === 'nhap'))
+
+const MULTI_MODES = ['gop', 'tach'] as const
+function onMultiModeKeydown(ev: KeyboardEvent) {
+  const nextIdx = nextRovingIndex(ev.key, MULTI_MODES.indexOf(multiMode.value), MULTI_MODES.length, true)
+  if (nextIdx === null) return
+  ev.preventDefault()
+  const next = MULTI_MODES[nextIdx]
+  multiMode.value = next
+  void nextTick(() => {
+    globalThis.document?.getElementById?.(`studio-mode-${next}`)?.focus?.()
+  })
+}
+
+function selectDraftTab(idx: number) {
+  activeDraftIdx.value = idx
+  showEditNote.value = false
+  regenError.value = ''
+  submitError.value = ''
+}
+
+function onDraftTabKeydown(ev: KeyboardEvent) {
+  const nextIdx = nextRovingIndex(ev.key, activeDraftIdx.value, drafts.value.length)
+  if (nextIdx === null) return
+  ev.preventDefault()
+  selectDraftTab(nextIdx)
+  void nextTick(() => {
+    globalThis.document?.getElementById?.(`studio-draft-tab-${nextIdx}`)?.focus?.()
+  })
+}
+
+const VARIANTS: readonly PhuongAnKey[] = ['A', 'B']
+function onVariantKeydown(ev: KeyboardEvent) {
+  const nextIdx = nextRovingIndex(ev.key, VARIANTS.indexOf(selectedVariant.value), VARIANTS.length, true)
+  if (nextIdx === null) return
+  ev.preventDefault()
+  const next = VARIANTS[nextIdx]
+  selectedVariant.value = next
+  void nextTick(() => {
+    globalThis.document?.getElementById?.(`studio-variant-${next.toLowerCase()}`)?.focus?.()
+  })
+}
+
+function toggleEditNote() {
+  showEditNote.value = !showEditNote.value
+  if (showEditNote.value) {
+    void nextTick(() => {
+      globalThis.document?.getElementById?.('studio-edit-note')?.focus?.()
+    })
+  }
+}
 
 function draftTabName(d: BaiTruyenThongRow, idx: number): string {
   const name = d.san_pham_snapshot?.[0]?.ten || d.brief || `Bài ${idx + 1}`
@@ -285,6 +337,7 @@ async function analyzeVideoAndCreatePost() {
   analyzingVideo.value = true
   mediaError.value = ''
   streamError.value = ''
+  submitError.value = ''
   currentStepText.value = 'Đang phân tích video và viết nội dung theo EKG…'
   try {
     const res = await props.callApi<{ bai: BaiTruyenThongRow; videoMeta: VideoAiMeta }>('/truyen-thong/bai/tu-video', {
@@ -378,6 +431,7 @@ async function generateDrafts() {
   currentStepText.value = 'Đang đọc dữ liệu EKG và soạn nội dung…'
   streamError.value = ''
   regenError.value = ''
+  submitError.value = ''
   showEditNote.value = false
   revokePosters()
   drafts.value = []
@@ -463,13 +517,13 @@ async function submitActiveDraft() {
   const cur = activeDraft.value
   if (!cur || cur.trang_thai !== 'nhap' || submitting.value || props.busy) return
   submitting.value = true
-  streamError.value = ''
+  submitError.value = ''
   try {
     await submitOne(cur)
     toast({ title: 'Đã gửi bài viết sang bước duyệt' })
     emit('saved')
   } catch (e) {
-    streamError.value = (e as Error)?.message || 'Chưa gửi duyệt được bài này.'
+    submitError.value = (e as Error)?.message || 'Chưa gửi duyệt được bài này.'
   } finally {
     submitting.value = false
   }
@@ -479,7 +533,7 @@ async function submitAllDrafts() {
   const pending = unsubmittedDrafts.value
   if (!pending.length || submitting.value || props.busy) return
   submitting.value = true
-  streamError.value = ''
+  submitError.value = ''
   try {
     for (const d of pending) {
       await submitOne(d)
@@ -487,7 +541,7 @@ async function submitAllDrafts() {
     toast({ title: `Đã gửi duyệt cả ${pending.length} bài nháp` })
     emit('saved')
   } catch (e) {
-    streamError.value = (e as Error)?.message || 'Chưa gửi duyệt được hết các bài nháp.'
+    submitError.value = (e as Error)?.message || 'Chưa gửi duyệt được hết các bài nháp.'
   } finally {
     submitting.value = false
   }
@@ -562,6 +616,8 @@ watch(
     if (!post) return
     drafts.value = [post]
     activeDraftIdx.value = 0
+    submitError.value = ''
+    regenError.value = ''
     variantByDraft.value = { [post.id]: post.phuong_an_chon === 'B' ? 'B' : 'A' }
     const valid = new Set(items.value.map((i) => i.id))
     selectedIds.value = (post.san_pham_ids ?? []).filter((id) => valid.has(id))
@@ -616,17 +672,22 @@ onBeforeUnmount(() => {
             </span>
           </div>
 
-          <p v-if="!items.length" class="rounded-button border border-dashed border-smoke bg-paper-soft px-3 py-4 text-center text-small text-fog">
+          <p v-if="!cfgData" class="rounded-button border border-dashed border-smoke bg-paper-soft px-3 py-4 text-center text-small text-fog">
+            Đang tải danh mục EKG…
+          </p>
+
+          <p v-else-if="!items.length" class="rounded-button border border-dashed border-smoke bg-paper-soft px-3 py-4 text-center text-small text-fog">
             Chưa có danh mục EKG. Bạn vẫn có thể nhập ý tưởng bên dưới để soạn bài.
           </p>
 
-          <div v-else class="flex flex-col gap-1.5">
+          <div v-else role="group" aria-label="Danh mục EKG" class="flex flex-col gap-1.5">
             <button v-for="item in items" :key="item.id" :id="`studio-ekg-${item.id}`" type="button"
+              role="checkbox" :aria-checked="selectedIds.includes(item.id)"
               :disabled="running || analyzingVideo || !!busy"
               class="flex cursor-pointer items-start gap-2.5 rounded-button border px-3 py-2 text-left transition disabled:opacity-60"
               :class="selectedIds.includes(item.id) ? 'border-blue bg-blue-tint' : 'border-ash bg-canvas hover:bg-paper-soft'"
               @click="toggleItem(item.id)">
-              <span class="mt-0.5 flex size-4.5 shrink-0 items-center justify-center rounded-input border transition"
+              <span class="mt-0.5 flex size-4.5 shrink-0 items-center justify-center rounded-input border transition" aria-hidden="true"
                 :class="selectedIds.includes(item.id) ? 'border-blue bg-blue text-canvas' : 'border-smoke bg-canvas text-transparent'">
                 <TruyenThongIcon name="check" size="xs" />
               </span>
@@ -653,16 +714,20 @@ onBeforeUnmount(() => {
             <span class="text-micro font-medium text-steel">Khi chọn nhiều mục:</span>
             <div role="radiogroup" aria-label="Cách tạo bài khi chọn nhiều mục"
               class="inline-flex rounded-button border border-ash bg-paper p-0.5">
-              <button id="studio-mode-gop" type="button" role="radio" :aria-checked="multiMode === 'gop'"
+              <button id="studio-mode-gop" type="button" role="radio"
+                :aria-checked="multiMode === 'gop'" :tabindex="multiMode === 'gop' ? 0 : -1"
                 class="cursor-pointer rounded-input px-2.5 py-1 text-micro font-semibold transition"
                 :class="multiMode === 'gop' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
-                @click="multiMode = 'gop'">
+                @click="multiMode = 'gop'"
+                @keydown="onMultiModeKeydown">
                 Gộp 1 bài
               </button>
-              <button id="studio-mode-tach" type="button" role="radio" :aria-checked="multiMode === 'tach'"
+              <button id="studio-mode-tach" type="button" role="radio"
+                :aria-checked="multiMode === 'tach'" :tabindex="multiMode === 'tach' ? 0 : -1"
                 class="cursor-pointer rounded-input px-2.5 py-1 text-micro font-semibold transition"
                 :class="multiMode === 'tach' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
-                @click="multiMode = 'tach'">
+                @click="multiMode = 'tach'"
+                @keydown="onMultiModeKeydown">
                 Tách riêng
               </button>
             </div>
@@ -685,6 +750,7 @@ onBeforeUnmount(() => {
           </div>
 
           <input id="studio-idea" v-model="idea" type="text" maxlength="600" :class="input"
+            aria-label="Ý tưởng bài viết"
             :disabled="running || analyzingVideo || !!busy"
             placeholder="Ví dụ: khai giảng tháng tới, nhấn mạnh ưu đãi nhóm…"
             @keyup.enter="generateDrafts" />
@@ -716,10 +782,12 @@ onBeforeUnmount(() => {
           <div v-if="pendingPhotos.length" class="flex flex-col gap-1.5 border-t border-ash pt-2">
             <div class="flex flex-wrap gap-1.5">
               <span v-for="ph in pendingPhotos" :key="ph.key"
-                class="inline-flex items-center gap-1 rounded-pill border border-blue bg-blue-tint px-2.5 py-0.5 text-micro text-blue-deep">
+                class="inline-flex items-center gap-1 rounded-pill border border-blue bg-blue-tint py-0.5 pl-2.5 pr-0.5 text-micro text-blue-deep">
                 <TruyenThongIcon name="image" size="xs" />
                 <span class="max-w-32 truncate">{{ ph.ten }}</span>
-                <button type="button" class="cursor-pointer font-bold hover:text-red"
+                <button type="button"
+                  :aria-label="`Gỡ ảnh ${ph.ten}`"
+                  class="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-pill font-bold hover:text-red"
                   @click="pendingPhotos = pendingPhotos.filter((x) => x.key !== ph.key)">×</button>
               </span>
             </div>
@@ -739,7 +807,8 @@ onBeforeUnmount(() => {
                 · Video AI tự gắn Auto-Zoom
               </p>
             </div>
-            <button type="button" class="cursor-pointer px-1 text-small font-bold text-steel hover:text-red"
+            <button type="button"
+              class="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-input text-small font-bold text-steel hover:text-red"
               aria-label="Gỡ video" @click="pendingVideo = null">×</button>
           </div>
 
@@ -793,140 +862,158 @@ onBeforeUnmount(() => {
               class="inline-flex flex-wrap gap-1 rounded-button border border-ash bg-paper p-0.5">
               <button v-for="(d, idx) in drafts" :key="d.id" :id="`studio-draft-tab-${idx}`" type="button" role="tab"
                 :aria-selected="activeDraftIdx === idx"
+                aria-controls="studio-draft-panel"
+                :tabindex="activeDraftIdx === idx ? 0 : -1"
                 class="inline-flex max-w-52 cursor-pointer items-center gap-1 rounded-input px-2.5 py-1 text-micro font-semibold transition"
                 :class="activeDraftIdx === idx ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
-                @click="activeDraftIdx = idx; showEditNote = false; regenError = ''">
+                @click="selectDraftTab(idx)"
+                @keydown="onDraftTabKeydown">
                 <span class="truncate">{{ draftTabName(d, idx) }}</span>
-                <TruyenThongIcon v-if="d.trang_thai === 'cho-duyet'" name="check" size="xs" class="text-green" />
+                <template v-if="d.trang_thai === 'cho-duyet'">
+                  <TruyenThongIcon name="check" size="xs" class="text-green" />
+                  <span class="sr-only"> (Đã gửi duyệt)</span>
+                </template>
               </button>
             </div>
 
             <div role="radiogroup" aria-label="Chọn bản A hoặc B"
               class="inline-flex rounded-button border border-ash bg-paper p-0.5">
-              <button id="studio-variant-a" type="button" role="radio" :aria-checked="selectedVariant === 'A'"
+              <button id="studio-variant-a" type="button" role="radio"
+                :aria-checked="selectedVariant === 'A'" :tabindex="selectedVariant === 'A' ? 0 : -1"
                 class="cursor-pointer rounded-input px-2.5 py-1 text-micro font-semibold transition"
                 :class="selectedVariant === 'A' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
-                @click="selectedVariant = 'A'">
+                @click="selectedVariant = 'A'"
+                @keydown="onVariantKeydown">
                 Bản A
               </button>
-              <button id="studio-variant-b" type="button" role="radio" :aria-checked="selectedVariant === 'B'"
+              <button id="studio-variant-b" type="button" role="radio"
+                :aria-checked="selectedVariant === 'B'" :tabindex="selectedVariant === 'B' ? 0 : -1"
                 class="cursor-pointer rounded-input px-2.5 py-1 text-micro font-semibold transition"
                 :class="selectedVariant === 'B' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
-                @click="selectedVariant = 'B'">
+                @click="selectedVariant = 'B'"
+                @keydown="onVariantKeydown">
                 Bản B
               </button>
             </div>
           </div>
 
-          <UiAlert v-if="activeCheck && activeCheck.loi.length" tone="error">
-            <p class="font-semibold">Phát hiện {{ activeCheck.loi.length }} lỗi trên Bản {{ selectedVariant }}</p>
-            <ul class="mt-1 list-disc pl-4 text-small">
-              <li v-for="(err, idx) in activeCheck.loi" :key="idx">{{ err.lyDo }}</li>
-            </ul>
-          </UiAlert>
+          <div id="studio-draft-panel"
+            :role="drafts.length > 1 ? 'tabpanel' : undefined"
+            :aria-labelledby="drafts.length > 1 ? `studio-draft-tab-${activeDraftIdx}` : undefined"
+            class="flex flex-col gap-3.5">
+            <UiAlert v-if="activeCheck && activeCheck.loi.length" tone="error">
+              <p class="font-semibold">Phát hiện {{ activeCheck.loi.length }} lỗi trên Bản {{ selectedVariant }}</p>
+              <ul class="mt-1 list-disc pl-4 text-small">
+                <li v-for="(err, idx) in activeCheck.loi" :key="idx">{{ err.lyDo }}</li>
+              </ul>
+            </UiAlert>
 
-          <!-- Facebook Post Preview Card -->
-          <article class="overflow-hidden rounded-card border border-ash bg-canvas">
-            <header class="flex items-center gap-2.5 px-4 pt-3">
-              <span class="flex size-9 shrink-0 items-center justify-center rounded-pill bg-blue text-small font-bold text-canvas" aria-hidden="true">
-                {{ initials(pageName) }}
-              </span>
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-small font-semibold text-charcoal">{{ pageName }}</p>
-                <p class="text-micro text-fog">
-                  {{ dateTime(activeDraft.tao_luc) || 'Vừa xong' }} · Bản {{ selectedVariant }}
-                </p>
-              </div>
-            </header>
+            <!-- Facebook Post Preview Card -->
+            <article class="overflow-hidden rounded-card border border-ash bg-canvas">
+              <header class="flex items-center gap-2.5 px-4 pt-3">
+                <span class="flex size-9 shrink-0 items-center justify-center rounded-pill bg-blue text-small font-bold text-canvas" aria-hidden="true">
+                  {{ initials(pageName) }}
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-small font-semibold text-charcoal">{{ pageName }}</p>
+                  <p class="text-micro text-fog">
+                    {{ dateTime(activeDraft.tao_luc) || 'Vừa xong' }} · Bản {{ selectedVariant }}
+                  </p>
+                </div>
+              </header>
 
-            <p class="whitespace-pre-line px-4 py-3 text-small text-charcoal wrap-anywhere">{{ activeText }}</p>
+              <p class="whitespace-pre-line px-4 py-3 text-small text-charcoal wrap-anywhere">{{ activeText }}</p>
 
-            <VideoAutoZoomPlayer v-if="activeDraft.video_meta?.mediaKey"
-              :video-meta="activeDraft.video_meta"
-              :editable="canEditActive"
-              @toggle-zoom="toggleDraftAutoZoom" />
-            <template v-else>
-              <MediaAlbumGrid
-                :items="activeDraft.media_items ?? []"
-                :fallback-poster-url="posterUrls[activeDraft.id] || ''"
-                :poster-caption="posterSourceCaption(activeDraft)"
-                :poster-sha="activeDraft.poster_sha256 || ''"
+              <VideoAutoZoomPlayer v-if="activeDraft.video_meta?.mediaKey"
+                :video-meta="activeDraft.video_meta"
                 :editable="canEditActive"
-                :call-api="callApi"
-                @remove="removeDraftPhoto"
-                @promote="promoteDraftPhoto" />
-              <div v-if="activeDraft.poster_key && !posterUrls[activeDraft.id] && !(activeDraft.media_items?.length)"
-                class="border-t border-ash bg-paper-soft px-4 py-2 text-micro text-fog">
-                {{ posterSourceCaption(activeDraft) }}
-              </div>
-            </template>
-          </article>
+                @toggle-zoom="toggleDraftAutoZoom" />
+              <template v-else>
+                <MediaAlbumGrid
+                  :items="activeDraft.media_items ?? []"
+                  :fallback-poster-url="posterUrls[activeDraft.id] || ''"
+                  :poster-caption="posterSourceCaption(activeDraft)"
+                  :poster-sha="activeDraft.poster_sha256 || ''"
+                  :editable="canEditActive"
+                  :call-api="callApi"
+                  @remove="removeDraftPhoto"
+                  @promote="promoteDraftPhoto" />
+                <div v-if="activeDraft.poster_key && !posterUrls[activeDraft.id] && !(activeDraft.media_items?.length)"
+                  class="border-t border-ash bg-paper-soft px-4 py-2 text-micro text-fog">
+                  {{ posterSourceCaption(activeDraft) }}
+                </div>
+              </template>
+            </article>
 
-          <!-- Inline text-edit prompt (opens when clicking "Sửa chữ") -->
-          <div v-if="showEditNote && canEditActive" class="flex flex-wrap items-center gap-2 rounded-button border border-ash bg-paper-soft p-2.5">
-            <input id="studio-edit-note" v-model="editNote" type="text" maxlength="500" :class="input" class="min-w-0 flex-1"
-              :disabled="!!regenMode"
-              placeholder="Ghi chú sửa chữ (vd: ngắn gọn hơn, nhấn mạnh lịch khai giảng) — có thể bỏ trống"
-              @keyup.enter="regenerateActive('caption')" />
-            <UiButton id="studio-apply-edit" size="sm" variant="primary" :disabled="!!regenMode"
-              @click="regenerateActive('caption')">
-              {{ regenMode === 'caption' ? 'Đang sửa…' : 'Viết lại' }}
-            </UiButton>
-            <UiButton size="sm" variant="link" :disabled="!!regenMode" @click="showEditNote = false; editNote = ''">
-              Hủy
-            </UiButton>
-          </div>
-
-          <UiAlert v-if="regenError" tone="error">{{ regenError }}</UiAlert>
-
-          <!-- Footer Actions -->
-          <div class="flex flex-wrap items-center justify-between gap-2 border-t border-ash pt-3">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <UiButton v-if="canEditActive" id="studio-btn-edit-text" size="sm" :disabled="!!regenMode || running || !!busy"
-                @click="showEditNote = !showEditNote">
-                <span class="inline-flex items-center gap-1.5">
-                  <TruyenThongIcon name="edit" size="xs" />
-                  <span>Sửa chữ</span>
-                </span>
+            <!-- Inline text-edit prompt (opens when clicking "Sửa chữ") -->
+            <div v-if="showEditNote && canEditActive" class="flex flex-wrap items-center gap-2 rounded-button border border-ash bg-paper-soft p-2.5">
+              <input id="studio-edit-note" v-model="editNote" type="text" maxlength="500" :class="input" class="min-w-0 flex-1"
+                aria-label="Ghi chú sửa chữ"
+                :disabled="!!regenMode"
+                placeholder="Ghi chú sửa chữ (vd: ngắn gọn hơn, nhấn mạnh lịch khai giảng) — có thể bỏ trống"
+                @keyup.enter="regenerateActive('caption')"
+                @keydown.esc="showEditNote = false; editNote = ''" />
+              <UiButton id="studio-apply-edit" size="sm" variant="primary" :disabled="!!regenMode"
+                @click="regenerateActive('caption')">
+                {{ regenMode === 'caption' ? 'Đang sửa…' : 'Viết lại' }}
               </UiButton>
-              <UiButton v-if="canEditActive && !activeDraft.video_meta?.mediaKey" id="studio-btn-regen-banner" size="sm"
-                :disabled="!!regenMode || running || !!busy"
-                @click="regenerateActive('anh')">
-                <span class="inline-flex items-center gap-1.5">
-                  <TruyenThongIcon :name="regenMode === 'anh' ? 'loader' : 'refresh-cw'" size="xs" :class="regenMode === 'anh' ? 'animate-spin' : ''" />
-                  <span>{{ regenMode === 'anh' ? 'Đang vẽ…' : 'Vẽ lại banner' }}</span>
-                </span>
-              </UiButton>
-              <a v-if="activeDraft.hop_den_seq" :href="routeOf('hopDenChiTiet', { seq: activeDraft.hop_den_seq })"
-                class="inline-flex items-center gap-1 text-micro font-semibold text-blue hover:underline">
-                <TruyenThongIcon name="shield-check" size="xs" />
-                <span>Hộp đen #{{ activeDraft.hop_den_seq }}</span>
-              </a>
-              <UiButton v-if="activeDraft.process_instance_id" size="sm" variant="link"
-                @click="navigate?.('track', { id: activeDraft.process_instance_id })">
-                Xem tiến độ
+              <UiButton size="sm" variant="link" :disabled="!!regenMode" @click="showEditNote = false; editNote = ''">
+                Hủy
               </UiButton>
             </div>
 
-            <div class="flex flex-wrap items-center gap-1.5">
-              <UiButton v-if="activeDraft.trang_thai === 'nhap'" id="studio-btn-submit-one" size="sm"
-                :variant="drafts.length > 1 ? 'secondary' : 'primary'"
-                :disabled="submitting || running || !!busy"
-                @click="submitActiveDraft">
-                <span class="inline-flex items-center gap-1.5">
-                  <TruyenThongIcon name="send" size="xs" />
-                  <span>{{ submitting ? 'Đang gửi…' : 'Gửi duyệt bài này' }}</span>
-                </span>
-              </UiButton>
-              <UiButton v-if="drafts.length > 1 && unsubmittedDrafts.length" id="studio-btn-submit-all" size="sm"
-                variant="primary" :disabled="submitting || running || !!busy"
-                @click="submitAllDrafts">
-                {{ submitting
-                  ? 'Đang gửi…'
-                  : (unsubmittedDrafts.length === drafts.length
-                    ? `Gửi duyệt cả ${drafts.length}`
-                    : `Gửi duyệt ${unsubmittedDrafts.length} bài còn lại`) }}
-              </UiButton>
+            <UiAlert v-if="regenError" tone="error">{{ regenError }}</UiAlert>
+            <UiAlert v-if="submitError" id="studio-submit-error" tone="error">{{ submitError }}</UiAlert>
+
+            <!-- Footer Actions -->
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-ash pt-3">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <UiButton v-if="canEditActive" id="studio-btn-edit-text" size="sm" :disabled="!!regenMode || running || !!busy"
+                  @click="toggleEditNote">
+                  <span class="inline-flex items-center gap-1.5">
+                    <TruyenThongIcon name="edit" size="xs" />
+                    <span>Sửa chữ</span>
+                  </span>
+                </UiButton>
+                <UiButton v-if="canEditActive && !activeDraft.video_meta?.mediaKey" id="studio-btn-regen-banner" size="sm"
+                  :disabled="!!regenMode || running || !!busy"
+                  @click="regenerateActive('anh')">
+                  <span class="inline-flex items-center gap-1.5">
+                    <TruyenThongIcon :name="regenMode === 'anh' ? 'loader' : 'refresh-cw'" size="xs" :class="regenMode === 'anh' ? 'animate-spin' : ''" />
+                    <span>{{ regenMode === 'anh' ? 'Đang vẽ…' : 'Vẽ lại banner' }}</span>
+                  </span>
+                </UiButton>
+                <a v-if="activeDraft.hop_den_seq" :href="routeOf('hopDenChiTiet', { seq: activeDraft.hop_den_seq })"
+                  class="inline-flex items-center gap-1 text-micro font-semibold text-blue hover:underline">
+                  <TruyenThongIcon name="shield-check" size="xs" />
+                  <span>Hộp đen #{{ activeDraft.hop_den_seq }}</span>
+                </a>
+                <UiButton v-if="activeDraft.process_instance_id" size="sm" variant="link"
+                  @click="navigate?.('track', { id: activeDraft.process_instance_id })">
+                  Xem tiến độ
+                </UiButton>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-1.5">
+                <UiButton v-if="activeDraft.trang_thai === 'nhap'" id="studio-btn-submit-one" size="sm"
+                  :variant="drafts.length > 1 ? 'secondary' : 'primary'"
+                  :disabled="submitting || running || !!busy"
+                  @click="submitActiveDraft">
+                  <span class="inline-flex items-center gap-1.5">
+                    <TruyenThongIcon name="send" size="xs" />
+                    <span>{{ submitting ? 'Đang gửi…' : 'Gửi duyệt bài này' }}</span>
+                  </span>
+                </UiButton>
+                <UiButton v-if="drafts.length > 1 && unsubmittedDrafts.length" id="studio-btn-submit-all" size="sm"
+                  variant="primary" :disabled="submitting || running || !!busy"
+                  @click="submitAllDrafts">
+                  {{ submitting
+                    ? 'Đang gửi…'
+                    : (unsubmittedDrafts.length === drafts.length
+                      ? `Gửi duyệt cả ${drafts.length}`
+                      : `Gửi duyệt ${unsubmittedDrafts.length} bài còn lại`) }}
+                </UiButton>
+              </div>
             </div>
           </div>
         </template>

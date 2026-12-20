@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Right-hand detail panel for KenhKhachHang: read-only conversation preview or post monitor/details. -->
 <script setup lang="ts">
-import { ref, computed, watch, onBeforeUnmount, type PropType } from 'vue'
+import { ref, computed, watch, nextTick, onBeforeUnmount, type PropType } from 'vue'
 import { api, type ApiOptions } from '../../core/api.ts'
 import { dateTime } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
@@ -18,6 +18,7 @@ import {
   choBaoLau,
   kiemSoatLabel,
   kiemSoatTone,
+  nextRovingIndex,
   posterSourceCaption,
   postStatusBadge,
   type BaiTruyenThongItem,
@@ -255,6 +256,30 @@ function onReassignChange(ev: Event) {
   emit('reassign', { senderId: row.senderId, toUser })
 }
 
+const DRAFT_VARIANTS: readonly PhuongAnKey[] = ['A', 'B']
+function onDraftVariantKeydown(ev: KeyboardEvent) {
+  const nextIdx = nextRovingIndex(ev.key, DRAFT_VARIANTS.indexOf(draftVariant.value), DRAFT_VARIANTS.length, true)
+  if (nextIdx === null) return
+  ev.preventDefault()
+  const next = DRAFT_VARIANTS[nextIdx]
+  draftVariant.value = next
+  void nextTick(() => {
+    globalThis.document?.getElementById?.(`kct-draft-variant-${next}`)?.focus?.()
+  })
+}
+
+const POST_TABS = ['comments', 'messages'] as const
+function onPostTabKeydown(ev: KeyboardEvent) {
+  const nextIdx = nextRovingIndex(ev.key, POST_TABS.indexOf(postTab.value), POST_TABS.length)
+  if (nextIdx === null) return
+  ev.preventDefault()
+  const next = POST_TABS[nextIdx]
+  postTab.value = next
+  void nextTick(() => {
+    globalThis.document?.getElementById?.(`kct-post-tab-${next}`)?.focus?.()
+  })
+}
+
 watch(
   () => [props.mode, props.senderId] as const,
   ([mode, sid]) => {
@@ -294,7 +319,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <aside id="kct-panel" class="flex flex-col gap-3.5 p-4" :class="card" aria-label="Chi tiết mục đang chọn">
+  <aside id="kct-panel" tabindex="-1" class="flex flex-col gap-3.5 p-4" :class="card" aria-label="Chi tiết mục đang chọn">
+    <div class="flex items-center lg:hidden">
+      <button id="kct-back-list" type="button"
+        class="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-button px-2 py-1 text-small font-semibold text-blue hover:bg-blue-tint"
+        @click="emit('close')">
+        <TruyenThongIcon name="arrow-left" size="xs" />
+        <span>Quay lại danh sách</span>
+      </button>
+    </div>
     <!-- ============ MODE A: CONVERSATION DETAIL ============ -->
     <template v-if="mode === 'hoi-thoai'">
       <header class="flex flex-wrap items-start justify-between gap-2.5 border-b border-ash pb-3">
@@ -482,10 +515,12 @@ onBeforeUnmount(() => {
       <!-- Variant toggle ONLY for unpublished drafts (published posts show ONLY the published variant) -->
       <div v-if="!isPublished" class="flex flex-wrap items-center justify-between gap-2">
         <div role="radiogroup" aria-label="Chọn bản nháp" class="inline-flex rounded-button border border-ash bg-paper p-0.5">
-          <button v-for="v in (['A', 'B'] as const)" :key="v" type="button"
+          <button v-for="v in DRAFT_VARIANTS" :key="v" :id="`kct-draft-variant-${v}`" type="button"
+            role="radio" :aria-checked="draftVariant === v" :tabindex="draftVariant === v ? 0 : -1"
             class="cursor-pointer rounded-input px-2.5 py-1 text-micro font-semibold transition"
             :class="draftVariant === v ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
-            @click="draftVariant = v">
+            @click="draftVariant = v"
+            @keydown="onDraftVariantKeydown">
             Bản {{ v }}
           </button>
         </div>
@@ -542,67 +577,81 @@ onBeforeUnmount(() => {
       <!-- Separated Bình luận / Tin nhắn tabs -->
       <div v-if="isPublished" class="flex flex-col gap-2.5">
         <div role="tablist" aria-label="Tương tác bài đăng" class="inline-flex w-fit gap-1 rounded-button border border-ash bg-paper p-0.5">
-          <button id="kct-post-tab-comments" type="button" role="tab" :aria-selected="postTab === 'comments'"
+          <button id="kct-post-tab-comments" type="button" role="tab"
+            :aria-selected="postTab === 'comments'"
+            aria-controls="kct-post-panel-comments"
+            :tabindex="postTab === 'comments' ? 0 : -1"
             class="cursor-pointer rounded-input px-3 py-1 text-micro font-semibold transition"
             :class="postTab === 'comments' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
-            @click="postTab = 'comments'">
+            @click="postTab = 'comments'"
+            @keydown="onPostTabKeydown">
             Bình luận ({{ commentsList.length }})
           </button>
-          <button id="kct-post-tab-messages" type="button" role="tab" :aria-selected="postTab === 'messages'"
+          <button id="kct-post-tab-messages" type="button" role="tab"
+            :aria-selected="postTab === 'messages'"
+            aria-controls="kct-post-panel-messages"
+            :tabindex="postTab === 'messages' ? 0 : -1"
             class="cursor-pointer rounded-input px-3 py-1 text-micro font-semibold transition"
             :class="postTab === 'messages' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
-            @click="postTab = 'messages'">
+            @click="postTab = 'messages'"
+            @keydown="onPostTabKeydown">
             Tin nhắn ({{ messengerSenders.length }})
           </button>
         </div>
 
-        <p v-if="postLoading" class="py-4 text-center text-small text-fog">Đang tải tương tác…</p>
-
         <!-- Bình luận list -->
-        <div v-else-if="postTab === 'comments'" class="flex max-h-64 flex-col gap-2 overflow-y-auto">
-          <p v-if="!commentsList.length" class="py-4 text-center text-small text-fog">
+        <div v-if="postTab === 'comments'" id="kct-post-panel-comments" role="tabpanel" aria-labelledby="kct-post-tab-comments"
+          class="flex max-h-64 flex-col gap-2 overflow-y-auto">
+          <p v-if="postLoading" class="py-4 text-center text-small text-fog">Đang tải tương tác…</p>
+          <p v-else-if="!commentsList.length" class="py-4 text-center text-small text-fog">
             Chưa có bình luận nào trên bài này.
           </p>
-          <article v-for="cmt in commentsList" :key="cmt.id"
-            class="flex flex-col gap-1.5 rounded-card border border-ash bg-canvas p-2.5 text-small">
-            <div class="flex items-center justify-between gap-2">
-              <button v-if="cmt.sender_id && !cmt.sender_id.startsWith('manual_')" type="button"
-                class="cursor-pointer font-semibold text-charcoal hover:text-blue hover:underline"
-                @click="emit('open-conversation', cmt.sender_id)">
-                {{ cmt.sender_name || 'Khách Facebook' }}
-              </button>
-              <span v-else class="font-semibold text-charcoal">{{ cmt.sender_name || 'Khách Facebook' }}</span>
-              <span class="text-micro tabular-nums text-fog">{{ dateTime(cmt.tao_luc) }}</span>
-            </div>
-            <p class="whitespace-pre-line text-charcoal wrap-anywhere">{{ cmt.noi_dung }}</p>
-            <div v-if="cmt.phan_hoi" class="rounded-button bg-blue-tint px-2.5 py-1.5 text-micro text-charcoal">
-              <strong class="text-blue-deep">Trả lời tự động:</strong> {{ cmt.phan_hoi }}
-            </div>
-          </article>
+          <template v-else>
+            <article v-for="cmt in commentsList" :key="cmt.id"
+              class="flex flex-col gap-1.5 rounded-card border border-ash bg-canvas p-2.5 text-small">
+              <div class="flex items-center justify-between gap-2">
+                <button v-if="cmt.sender_id && !cmt.sender_id.startsWith('manual_')" type="button"
+                  class="cursor-pointer font-semibold text-charcoal hover:text-blue hover:underline"
+                  @click="emit('open-conversation', cmt.sender_id)">
+                  {{ cmt.sender_name || 'Khách Facebook' }}
+                </button>
+                <span v-else class="font-semibold text-charcoal">{{ cmt.sender_name || 'Khách Facebook' }}</span>
+                <span class="text-micro tabular-nums text-fog">{{ dateTime(cmt.tao_luc) }}</span>
+              </div>
+              <p class="whitespace-pre-line text-charcoal wrap-anywhere">{{ cmt.noi_dung }}</p>
+              <div v-if="cmt.phan_hoi" class="rounded-button bg-blue-tint px-2.5 py-1.5 text-micro text-charcoal">
+                <strong class="text-blue-deep">Trả lời tự động:</strong> {{ cmt.phan_hoi }}
+              </div>
+            </article>
+          </template>
         </div>
 
         <!-- Tin nhắn list (clicking a customer opens their conversation) -->
-        <div v-else class="flex max-h-64 flex-col gap-2 overflow-y-auto">
-          <p v-if="!messengerSenders.length" class="py-4 text-center text-small text-fog">
+        <div v-else id="kct-post-panel-messages" role="tabpanel" aria-labelledby="kct-post-tab-messages"
+          class="flex max-h-64 flex-col gap-2 overflow-y-auto">
+          <p v-if="postLoading" class="py-4 text-center text-small text-fog">Đang tải tương tác…</p>
+          <p v-else-if="!messengerSenders.length" class="py-4 text-center text-small text-fog">
             Chưa có tin nhắn Messenger từ bài này.
           </p>
-          <button v-for="s in messengerSenders" :key="s.senderId" :id="`kct-post-msg-${s.senderId}`" type="button"
-            class="flex cursor-pointer items-center justify-between gap-2.5 rounded-card border border-ash bg-canvas p-2.5 text-left transition hover:border-blue hover:bg-blue-tint"
-            @click="emit('open-conversation', s.senderId)">
-            <div class="flex min-w-0 items-center gap-2.5">
-              <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue-tint text-micro font-bold text-blue-deep" aria-hidden="true">
-                {{ initials(s.name) }}
-              </span>
-              <div class="min-w-0">
-                <p class="truncate text-small font-semibold text-charcoal">{{ s.name }}</p>
-                <p class="truncate text-micro text-steel">{{ s.lastText }}</p>
+          <template v-else>
+            <button v-for="s in messengerSenders" :key="s.senderId" :id="`kct-post-msg-${s.senderId}`" type="button"
+              class="flex cursor-pointer items-center justify-between gap-2.5 rounded-card border border-ash bg-canvas p-2.5 text-left transition hover:border-blue hover:bg-blue-tint"
+              @click="emit('open-conversation', s.senderId)">
+              <div class="flex min-w-0 items-center gap-2.5">
+                <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue-tint text-micro font-bold text-blue-deep" aria-hidden="true">
+                  {{ initials(s.name) }}
+                </span>
+                <div class="min-w-0">
+                  <p class="truncate text-small font-semibold text-charcoal">{{ s.name }}</p>
+                  <p class="truncate text-micro text-steel">{{ s.lastText }}</p>
+                </div>
               </div>
-            </div>
-            <div class="shrink-0 text-right">
-              <span class="block text-micro font-semibold text-blue">{{ s.count }} tin</span>
-              <span class="block text-micro tabular-nums text-fog">{{ dateTime(s.lastAt) }}</span>
-            </div>
-          </button>
+              <div class="shrink-0 text-right">
+                <span class="block text-micro font-semibold text-blue">{{ s.count }} tin</span>
+                <span class="block text-micro tabular-nums text-fog">{{ dateTime(s.lastAt) }}</span>
+              </div>
+            </button>
+          </template>
         </div>
       </div>
     </template>

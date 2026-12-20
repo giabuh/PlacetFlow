@@ -908,3 +908,264 @@ test('10) StudioSoanBai filters stale initialPost san_pham_ids against catalog a
   assert.equal(Boolean(page.need('studio-generate').props.disabled), true, 'generate disabled when no valid items and empty idea')
   page.unmount()
 })
+
+test('11) KhungChiTiet draft radiogroup has role=radio/aria-checked/roving tabindex + Arrow keys, mobile back button, and post tabpanel ARIA', async () => {
+  const { callApi } = makeChannelApi({ laQuanLy: true, toi: 'tp.tuvan' })
+  const draftPost = {
+    id: '44444444-4444-4444-8444-444444444444',
+    brief: 'Bài nháp kiểm tra radio',
+    nguon_slug: 'khoa_hoc',
+    san_pham_ids: ['sp-data'],
+    san_pham_snapshot: [],
+    ban_a: 'Nội dung bản nháp A',
+    ban_b: 'Nội dung bản nháp B',
+    phuong_an_chon: 'A' as const,
+    poster_key: null,
+    poster_nguon: 'svg' as const,
+    poster_sha256: null,
+    media_items: [],
+    video_meta: null,
+    kiem_soat: { A: { trangThai: 'hop-le' as const, loi: [] }, B: { trangThai: 'hop-le' as const, loi: [] }, soLoiDaChan: 0 },
+    trang_thai: 'nhap' as const,
+    che_do: 'sandbox' as const,
+    process_instance_id: null,
+    hop_den_seq: null,
+    fb_post_id: null,
+    fb_permalink: null,
+    loi_dang: null,
+    tao_boi: 'nv.mkt',
+    tao_luc: '2026-12-20T06:00:00.000Z',
+    dang_luc: null,
+    cap_nhat_luc: '2026-12-20T06:00:00.000Z',
+    soBinhLuan: 0,
+    soTinNhan: 0,
+    soKhach: 0,
+  }
+  let closed = 0
+  const page = await mountSfc('features/truyen-thong/KhungChiTiet.vue', {
+    mode: 'bai-dang',
+    post: draftPost,
+    callApi: async () => ({ bai: draftPost, thongKeFb: { luotThich: 0, luotBinhLuan: 0, luotChiaSe: 0, nguon: 'sandbox' }, tuongTac: [], khach: [] }),
+    onClose: () => { closed++ },
+  })
+  await flush(page)
+
+  const radioA = page.need('kct-draft-variant-A')
+  const radioB = page.need('kct-draft-variant-B')
+  assert.equal(radioA.props.role, 'radio')
+  assert.equal(radioB.props.role, 'radio')
+  assert.equal(radioA.props['aria-checked'], true)
+  assert.equal(radioB.props['aria-checked'], false)
+  assert.equal(radioA.props.tabindex, 0)
+  assert.equal(radioB.props.tabindex, -1)
+
+  // ArrowRight switches draft variant to B and moves focus
+  ;(radioA.props.onKeydown as (e: { key: string; preventDefault: () => void }) => void)({ key: 'ArrowRight', preventDefault() {} })
+  await flush(page)
+  assert.equal(page.need('kct-draft-variant-B').props['aria-checked'], true)
+  assert.equal(page.need('kct-draft-variant-B').props.tabindex, 0)
+  assert.equal(page.focused, 'kct-draft-variant-B')
+
+  // Mobile back button emits close
+  await page.click('kct-back-list')
+  assert.equal(closed, 1)
+  page.unmount()
+
+  // Published post interaction tablist <-> tabpanel linkage + ArrowRight navigation
+  const pubPosts = await callApi('/truyen-thong/bai') as Array<Record<string, unknown>>
+  const pubPage = await mountSfc('features/truyen-thong/KhungChiTiet.vue', {
+    mode: 'bai-dang',
+    post: pubPosts[0],
+    callApi,
+  })
+  await flush(pubPage)
+  const cmtTab = pubPage.need('kct-post-tab-comments')
+  const msgTab = pubPage.need('kct-post-tab-messages')
+  assert.equal(cmtTab.props['aria-controls'], 'kct-post-panel-comments')
+  assert.equal(msgTab.props['aria-controls'], 'kct-post-panel-messages')
+  assert.equal(pubPage.need('kct-post-panel-comments').props.role, 'tabpanel')
+  ;(cmtTab.props.onKeydown as (e: { key: string; preventDefault: () => void }) => void)({ key: 'ArrowRight', preventDefault() {} })
+  await flush(pubPage)
+  assert.equal(pubPage.need('kct-post-tab-messages').props['aria-selected'], true)
+  assert.equal(pubPage.need('kct-post-panel-messages').props.role, 'tabpanel')
+  assert.equal(pubPage.focused, 'kct-post-tab-messages')
+  pubPage.unmount()
+})
+
+test('12) KenhKhachHang manages drawer focus, guards Escape on SELECT/dialog/#tro-ly-noi, and wires ARIA on tabs/filters/rows', async () => {
+  const win = makeWindowStub()
+  try {
+    const { callApi } = makeChannelApi({ laQuanLy: true, toi: 'tp.tuvan' })
+    const page = await mountSfc('features/truyen-thong/KenhKhachHang.vue', {
+      callApi,
+      provide: { [NAVIGATE]: () => {} },
+    })
+    await flush(page)
+
+    // Filter chips announce aria-pressed
+    assert.equal(page.need('bht-filter-all').props['aria-pressed'], true)
+    assert.equal(page.need('bht-filter-mine').props['aria-pressed'], false)
+
+    // Tabs wire aria-controls and roving tabindex
+    assert.equal(page.need('kkh-tab-hoi-thoai').props['aria-controls'], 'kkh-wrap-hoi-thoai')
+    assert.equal(page.need('kkh-tab-hoi-thoai').props.tabindex, 0)
+    assert.equal(page.need('kkh-tab-bai-dang').props.tabindex, -1)
+    assert.equal(page.need('kkh-wrap-hoi-thoai').props.role, 'tabpanel')
+
+    // Click row -> sets aria-current and moves focus to #kct-close
+    await page.click('bht-row-sb_lan')
+    await flush(page)
+    assert.equal(page.need('bht-row-sb_lan').props['aria-current'], 'true')
+    assert.equal(page.focused, 'kct-close')
+
+    // Escape is ignored while a SELECT is focused or #tro-ly-noi is open
+    const doc = globalThis.document as unknown as Record<string, unknown>
+    doc.activeElement = { tagName: 'SELECT' }
+    win.dispatchKey('Escape')
+    await flush(page)
+    assert.ok(page.el('kct-panel'), 'Escape must not close drawer while SELECT is focused')
+
+    doc.activeElement = null
+    doc.querySelector = (sel: string) => (sel.includes('#tro-ly-noi') ? {} : null)
+    win.dispatchKey('Escape')
+    await flush(page)
+    assert.ok(page.el('kct-panel'), 'Escape must not close drawer while #tro-ly-noi is open')
+
+    // Plain Escape closes drawer and restores focus to trigger row
+    doc.querySelector = () => null
+    win.dispatchKey('Escape')
+    await flush(page)
+    assert.equal(page.el('kct-panel'), null)
+    assert.equal(page.focused, 'bht-row-sb_lan')
+
+    // ArrowRight on tablist switches to Bài đăng and focuses it
+    ;(page.need('kkh-tab-hoi-thoai').props.onKeydown as (e: { key: string; preventDefault: () => void }) => void)({
+      key: 'ArrowRight',
+      preventDefault() {},
+    })
+    await flush(page)
+    assert.equal(page.need('kkh-tab-bai-dang').props['aria-selected'], true)
+    assert.equal(page.need('kkh-wrap-bai-dang').props.role, 'tabpanel')
+    assert.equal(page.focused, 'kkh-tab-bai-dang')
+    page.unmount()
+  } finally {
+    win.restore()
+  }
+})
+
+test('13) BangBaiDang surfaces posts-load failure in UiAlert instead of mimicking empty state', async () => {
+  const { callApi } = makeChannelApi({ laQuanLy: true, toi: 'tp.tuvan' })
+  const failingPostsApi = async (path: string, init?: { method?: string; body?: unknown }) => {
+    if (path === '/truyen-thong/bai') throw new Error('Không thể tải danh sách bài đăng từ máy chủ')
+    return callApi(path, init)
+  }
+
+  const page = await mountSfc('features/truyen-thong/KenhKhachHang.vue', {
+    callApi: failingPostsApi,
+    provide: { [NAVIGATE]: () => {} },
+  })
+  await flush(page)
+  await page.click('kkh-tab-bai-dang')
+  await flush(page)
+
+  assert.match(page.text, /Không thể tải danh sách bài đăng từ máy chủ/)
+  assert.doesNotMatch(page.text, /Chưa có bài đăng nào trong mục này/, 'must not show empty message while error is set')
+  page.unmount()
+
+  // Also verify TruyenThong propagates postsError down to KenhKhachHang / BangBaiDang
+  const hostPage = await mountSfc('features/truyen-thong/TruyenThong.vue', {
+    callApi: failingPostsApi,
+    provide: { [NAVIGATE]: () => {} },
+  })
+  await flush(hostPage)
+  await hostPage.click('kkh-tab-bai-dang')
+  await flush(hostPage)
+  assert.match(hostPage.text, /Không thể tải danh sách bài đăng từ máy chủ/)
+  assert.doesNotMatch(hostPage.text, /Chưa có bài đăng nào trong mục này/)
+  hostPage.unmount()
+})
+
+test('14) StudioSoanBai: loading state before cfgData, checkbox ARIA on EKG items, labeled inputs + Esc, and inline submitError near footer', async () => {
+  // Loading state when cfgData is null (does not flash empty EKG message)
+  const loadingPage = await mountSfc('features/truyen-thong/StudioSoanBai.vue', {
+    cfgData: null,
+    callApi: async () => null,
+    provide: { [NAVIGATE]: () => {} },
+  })
+  await flush(loadingPage)
+  assert.match(loadingPage.text, /Đang tải danh mục EKG/)
+  assert.doesNotMatch(loadingPage.text, /Chưa có danh mục EKG/)
+  loadingPage.unmount()
+
+  const cfg = makeCfg()
+  const draft = {
+    id: '55555555-5555-4555-8555-555555555555',
+    brief: 'Bài nháp kiểm thử gửi duyệt',
+    nguon_slug: 'khoa_hoc',
+    san_pham_ids: ['sp-ielts'],
+    san_pham_snapshot: [cfg.nguon.items[0]],
+    ban_a: 'Bản A kiểm thử',
+    ban_b: 'Bản B kiểm thử',
+    phuong_an_chon: 'A' as const,
+    poster_key: null,
+    poster_nguon: 'svg' as const,
+    poster_sha256: null,
+    media_items: [],
+    video_meta: null,
+    kiem_soat: { A: { trangThai: 'hop-le' as const, loi: [] }, B: { trangThai: 'hop-le' as const, loi: [] }, soLoiDaChan: 0 },
+    trang_thai: 'nhap' as const,
+    che_do: 'sandbox' as const,
+    process_instance_id: null,
+    hop_den_seq: null,
+    fb_post_id: null,
+    fb_permalink: null,
+    loi_dang: null,
+    tao_boi: 'nv.mkt',
+    tao_luc: '2026-12-20T06:00:00.000Z',
+    dang_luc: null,
+    cap_nhat_luc: '2026-12-20T06:00:00.000Z',
+    soBinhLuan: 0,
+    soTinNhan: 0,
+    soKhach: 0,
+  }
+
+  const page = await mountSfc('features/truyen-thong/StudioSoanBai.vue', {
+    cfgData: cfg,
+    initialPost: draft,
+    callApi: async (path: string, init?: { method?: string }) => {
+      if (init?.method === 'POST' && path.endsWith('/trinh-duyet')) {
+        throw new Error('Không thể khởi tạo luồng duyệt bài')
+      }
+      return null
+    },
+    provide: { [NAVIGATE]: () => {} },
+  })
+  await flush(page)
+
+  // Step 1 checkbox semantics
+  const ieltsBtn = page.need('studio-ekg-sp-ielts')
+  const fsBtn = page.need('studio-ekg-sp-fullstack')
+  assert.equal(ieltsBtn.props.role, 'checkbox')
+  assert.equal(ieltsBtn.props['aria-checked'], true)
+  assert.equal(fsBtn.props.role, 'checkbox')
+  assert.equal(fsBtn.props['aria-checked'], false)
+
+  // Labeled inputs + Esc closes #studio-edit-note
+  assert.equal(page.need('studio-idea').props['aria-label'], 'Ý tưởng bài viết')
+  await page.click('studio-btn-edit-text')
+  await flush(page)
+  const noteInput = page.need('studio-edit-note')
+  assert.equal(noteInput.props['aria-label'], 'Ghi chú sửa chữ')
+  assert.equal(page.focused, 'studio-edit-note')
+  ;(noteInput.props['onUpdate:modelValue'] as ((v: string) => void) | undefined)?.('Viết ngắn hơn')
+  ;(noteInput.props.onKeydown as (e: { key: string }) => void)({ key: 'Escape' })
+  await flush(page)
+  assert.equal(page.el('studio-edit-note'), null, 'Escape must close #studio-edit-note')
+
+  // Submit failure surfaces near Step 3 footer via #studio-submit-error
+  await page.click('studio-btn-submit-one')
+  await flush(page)
+  assert.ok(page.el('studio-submit-error'), 'submit error must render inline near Step 3 footer')
+  assert.match(page.text, /Không thể khởi tạo luồng duyệt bài/)
+  page.unmount()
+})
