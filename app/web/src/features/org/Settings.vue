@@ -33,6 +33,7 @@ const emit = defineEmits<{ 'kenh-khach-changed': [enabled: boolean] }>()
 // A pack writes what each of these roles guards; the BFF checks again.
 const PACK_ROLES = ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh']
 const canInstall = computed(() => PACK_ROLES.every((r) => props.roles.includes(r)))
+const canOpenCanvas = computed(() => props.roles.includes('quan-tri-quy-trinh'))
 const TABS = [{ id: 'org', name: 'Kênh & Cấu hình chung' }, { id: 'pack', name: 'Cài gói ngành (1-click)' }]
 const { tab } = kept
 const run = inject(RUN)!
@@ -60,6 +61,7 @@ const ttForm = reactive({
 const showNhomTiepKhach = computed(() =>
   !ttForm.bat_kenh_khach || ttForm.quy_trinh_khach === 'tiep-nhan-khach' || Boolean(ttError.value),
 )
+const nhomPlaceholder = computed(() => roleOptions.value[0]?.ma || 'tu-van-khach-hang')
 
 function applyTruyenThong(res: CauHinhResponse) {
   ttCfg.value = res
@@ -90,8 +92,10 @@ async function toggleKenhKhach() {
   ttError.value = ''
   try {
     const body: Record<string, unknown> = { bat_kenh_khach: next }
-    const group = ttForm.nhom_tiep_khach.trim()
-    if (group) body.nhom_tiep_khach = group
+    if (next) {
+      const group = ttForm.nhom_tiep_khach.trim()
+      if (group) body.nhom_tiep_khach = group
+    }
     const updated = await props.callApi<{ cauHinh: CauHinhResponse['cauHinh'] }>('/truyen-thong/cau-hinh', { method: 'PUT', body })
     if (ttCfg.value && updated?.cauHinh) {
       applyTruyenThong({ ...ttCfg.value, cauHinh: updated.cauHinh })
@@ -107,6 +111,7 @@ async function toggleKenhKhach() {
 }
 
 const saveTruyenThong = () => run('Đang lưu cấu hình kênh…', async () => {
+  if (!ttCfg.value?.coQuyenCauHinh) return
   ttError.value = ''
   try {
     const updated = await props.callApi<{ cauHinh: CauHinhResponse['cauHinh'] }>('/truyen-thong/cau-hinh', {
@@ -115,7 +120,6 @@ const saveTruyenThong = () => run('Đang lưu cấu hình kênh…', async () =>
         che_do: ttForm.che_do,
         page_id: ttForm.page_id,
         page_name: ttForm.page_name,
-        nhom_tiep_khach: ttForm.nhom_tiep_khach.trim(),
       },
     })
     if (ttCfg.value && updated?.cauHinh) {
@@ -203,10 +207,10 @@ fill()
 
         <div v-if="showNhomTiepKhach" class="rounded-card border border-ash bg-paper-soft p-3.5">
           <UiField id="tt-nhom-tiep-khach" label="Nhóm tiếp khách mặc định"
-            hint="Mã nhóm (vai trò) nhận khách khi gói chưa khai báo mẫu tiếp nhận riêng, ví dụ: tu-van-tuyen-sinh.">
+            :hint="ttForm.bat_kenh_khach ? 'Đang bật — đổi nhóm chia khách trong bảng luật trên khung vẽ.' : 'Mã nhóm (vai trò) nhận khách khi gói chưa khai báo mẫu tiếp nhận riêng.'">
             <input id="tt-nhom-tiep-khach" :value="ttForm.nhom_tiep_khach" list="settings-nhom-tiep-khach-list"
-              :class="input" maxlength="40" placeholder="tu-van-tuyen-sinh"
-              :disabled="!ttCfg?.coQuyenCauHinh || togglingKenh || !!busy"
+              :class="input" maxlength="40" :placeholder="nhomPlaceholder"
+              :disabled="!ttCfg?.coQuyenCauHinh || ttForm.bat_kenh_khach || togglingKenh || !!busy"
               @input="ttForm.nhom_tiep_khach = ($event.target as HTMLInputElement).value" />
             <datalist id="settings-nhom-tiep-khach-list">
               <option v-for="r in roleOptions" :key="r.ma" :value="r.ma">{{ r.ten || r.ma }}</option>
@@ -218,10 +222,12 @@ fill()
           <div class="flex flex-col gap-4 border-t border-ash pt-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div role="radiogroup" aria-label="Chế độ kênh" class="flex flex-wrap gap-2">
-                <UiButton :variant="ttForm.che_do === 'sandbox' ? 'primary' : 'secondary'" :disabled="!!busy" @click="ttForm.che_do = 'sandbox'">
+                <UiButton :variant="ttForm.che_do === 'sandbox' ? 'primary' : 'secondary'"
+                  :disabled="!ttCfg?.coQuyenCauHinh || !!busy" @click="ttForm.che_do = 'sandbox'">
                   Mô phỏng (Sandbox)
                 </UiButton>
-                <UiButton :variant="ttForm.che_do === 'facebook' ? 'primary' : 'secondary'" :disabled="!!busy" @click="ttForm.che_do = 'facebook'">
+                <UiButton :variant="ttForm.che_do === 'facebook' ? 'primary' : 'secondary'"
+                  :disabled="!ttCfg?.coQuyenCauHinh || !!busy" @click="ttForm.che_do = 'facebook'">
                   Facebook thật (Graph API)
                 </UiButton>
               </div>
@@ -234,15 +240,17 @@ fill()
             </p>
             <div class="grid gap-4 md:grid-cols-2">
               <UiField id="tt-page-name" label="Tên Fanpage hiển thị">
-                <input id="tt-page-name" v-model="ttForm.page_name" :class="input" maxlength="120" placeholder="Ví dụ: EduFlow Academy" />
+                <input id="tt-page-name" v-model="ttForm.page_name" :class="input" maxlength="120"
+                  :disabled="!ttCfg?.coQuyenCauHinh || !!busy" placeholder="Tên Fanpage của tổ chức" />
               </UiField>
               <UiField id="tt-page-id" label="Facebook Page ID">
-                <input id="tt-page-id" v-model="ttForm.page_id" :class="input" maxlength="80" placeholder="Để trống nếu chạy Sandbox" />
+                <input id="tt-page-id" v-model="ttForm.page_id" :class="input" maxlength="80"
+                  :disabled="!ttCfg?.coQuyenCauHinh || !!busy" placeholder="Để trống nếu chạy Sandbox" />
               </UiField>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-micro text-fog">Thay đổi áp dụng ngay cho lượt đăng bài và đồng bộ kế tiếp.</span>
-              <UiButton variant="primary" :disabled="!!busy" @click="saveTruyenThong">Lưu cấu hình kênh</UiButton>
+              <UiButton variant="primary" :disabled="!ttCfg?.coQuyenCauHinh || !!busy" @click="saveTruyenThong">Lưu cấu hình kênh</UiButton>
             </div>
           </div>
 
@@ -257,7 +265,8 @@ fill()
                 {{ botOpen ? 'Thu gọn cài đặt bot' : 'Cài đặt bot' }}
               </UiButton>
             </div>
-            <AgentSkillHub v-if="botOpen && ttCfg" :cfg-data="ttCfg" :busy="busy" @refresh="loadTruyenThong" />
+            <AgentSkillHub v-if="botOpen && ttCfg" :cfg-data="ttCfg" :busy="busy" :can-open-canvas="canOpenCanvas"
+              @refresh="loadTruyenThong" />
           </div>
         </template>
       </div>

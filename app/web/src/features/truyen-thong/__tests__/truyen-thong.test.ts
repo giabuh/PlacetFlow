@@ -117,4 +117,8 @@ test('AgentSkillHub hides non-Facebook skills and legacy routing fields, keeping
   assert.match(html, /id="tt-phut-tu-tra-ve"/)
   assert.match(html, /id="tt-giong-van"/)
   assert.match(html, /Chăm sóc tự động/)
+
+  const noCanvasHtml = await renderSfc('features/truyen-thong/AgentSkillHub.vue', { cfgData, canOpenCanvas: false }, {}, { [NAVIGATE]: () => {} })
+  assert.doesNotMatch(noCanvasHtml, /id="tt-open-canvas"/)
+  assert.match(noCanvasHtml, /Chia khách theo bảng luật trên khung vẽ/)
 })

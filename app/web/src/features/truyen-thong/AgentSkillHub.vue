@@ -18,6 +18,7 @@ const props = defineProps({
   cfgData: { type: Object as PropType<CauHinhResponse | null>, default: null },
   busy: String,
   compact: { type: Boolean, default: false },
+  canOpenCanvas: { type: Boolean, default: true },
 })
 const emit = defineEmits<{ refresh: []; openCanvas: [] }>()
 const navigate = inject(NAVIGATE, null)
@@ -301,7 +302,7 @@ async function removeSkill(ma: string) {
         <p class="text-small text-fog">
           Chia khách theo bảng luật trên khung vẽ.
         </p>
-        <UiButton id="tt-open-canvas" size="sm" variant="secondary" @click="openRoutingCanvas">
+        <UiButton v-if="canOpenCanvas" id="tt-open-canvas" size="sm" variant="secondary" @click="openRoutingCanvas">
           Mở khung vẽ {{ t('quyTrinh') }} nhận khách
         </UiButton>
       </div>

@@ -11,7 +11,7 @@ const BASE_CAU_HINH = {
   nguon_slug: '',
   quy_che_ma: 'quy-che-truyen-thong',
   quy_trinh_duyet: 'duyet-truyen-thong',
-  quy_trinh_khach: 'ghi-danh-hoc-vien',
+  quy_trinh_khach: 'tiep-nhan-khach',
   nguoi_nhan_mac_dinh: 'nv.tuvansinh',
   giong_van: 'Rõ ràng, lịch sự',
   tu_cam: [],
@@ -28,7 +28,7 @@ const BASE_CAU_HINH = {
   nhom_tiep_khach: '',
 }
 
-test('Settings removes focus ERP switch, toggles Kênh khách hàng AI, shows 422 errors cleanly, and mounts AgentSkillHub when enabled', async () => {
+test('Settings removes focus ERP switch, guards nhom_tiep_khach while enabled/disabling, hides canvas link for board-only, and mounts AgentSkillHub', async () => {
   let failNextEnable = true
   let currentCfg = { ...BASE_CAU_HINH }
   const emitted: boolean[] = []
@@ -81,19 +81,30 @@ test('Settings removes focus ERP switch, toggles Kênh khách hàng AI, shows 42
   assert.match(page.text, /Vui lòng chọn nhóm tiếp khách hợp lệ/)
   assert.equal(page.need('settings-toggle-kenh-khach').props['aria-checked'], false)
 
-  // 2) Fill nhom_tiep_khach and toggle ON -> succeeds, emits kenh-khach-changed(true), shows Cài đặt bot.
+  // 2) Fill nhom_tiep_khach and toggle ON -> succeeds, emits kenh-khach-changed(true), locks nhom_tiep_khach while ON.
   await page.input('tt-nhom-tiep-khach', 'tu-van-tuyen-sinh')
   await page.click('settings-toggle-kenh-khach')
   assert.equal(putPayloads.at(-1)?.bat_kenh_khach, true)
   assert.equal(putPayloads.at(-1)?.nhom_tiep_khach, 'tu-van-tuyen-sinh')
   assert.equal(page.need('settings-toggle-kenh-khach').props['aria-checked'], true)
   assert.equal(emitted.at(-1), true)
+  assert.equal(page.need('tt-nhom-tiep-khach').props.disabled, true)
   assert.ok(page.el('settings-toggle-bot'))
 
-  // 3) Open Cài đặt bot -> mounts AgentSkillHub with Facebook skill only.
+  // 3) Saving channel mode/page omits nhom_tiep_khach.
+  await page.press('Lưu cấu hình kênh')
+  assert.equal('nhom_tiep_khach' in (putPayloads.at(-1) ?? {}), false)
+
+  // 4) Open Cài đặt bot -> mounts AgentSkillHub with Facebook skill only; ban-giam-doc without quan-tri-quy-trinh does not see #tt-open-canvas.
   await page.click('settings-toggle-bot')
   assert.ok(page.el('tt-agent-hub'))
   assert.match(page.text, /Skill Facebook/)
   assert.doesNotMatch(page.text, /TikTok/)
+  assert.equal(page.el('tt-open-canvas'), null)
+
+  // 5) Disabling does NOT send nhom_tiep_khach in PUT payload.
+  await page.click('settings-toggle-kenh-khach')
+  assert.deepEqual(putPayloads.at(-1), { bat_kenh_khach: false })
+  assert.equal(emitted.at(-1), false)
   page.unmount()
 })

@@ -146,7 +146,7 @@ const chatScenarios = computed(() => [
   {
     icon: 'message-circle',
     title: 'Hỏi giá & ưu đãi',
-    sub: 'Kiểm tra bot trả đúng giá EKG',
+    sub: 'Kiểm tra trả lời tự động đúng giá EKG',
     prompt: `Cho mình hỏi giá ${chatSampleTen.value} và ưu đãi hiện tại?`,
   },
   {
@@ -640,7 +640,7 @@ async function sendTestChat(preset?: string) {
     if (res.lead) {
       latestLead.value = { lead: res.lead, daTaoMoiLead: res.daTaoMoiLead }
       if (res.daTaoMoiLead) {
-        toast({ title: `Bot đã mở ${t('hoSo')} khách mới cho SĐT ${res.lead.sdt}` })
+        toast({ title: `Trả lời tự động đã mở ${t('hoSo')} khách mới cho SĐT ${res.lead.sdt}` })
       }
     }
     await loadAll()
@@ -736,7 +736,7 @@ onBeforeUnmount(() => {
         <section class="flex flex-col gap-3.5 p-4" :class="card">
           <div class="flex items-center gap-2">
             <span class="flex size-8 items-center justify-center rounded-button bg-blue-tint text-blue">
-              <TruyenThongIcon name="wand" size="sm" />
+              <TruyenThongIcon name="pen-line" size="sm" />
             </span>
             <div>
               <h2 class="text-title font-semibold text-charcoal">Yêu cầu bài viết</h2>
@@ -762,7 +762,7 @@ onBeforeUnmount(() => {
               placeholder="Nhập 1 dòng ý tưởng bài đăng…" @keyup.enter="generatePost" />
             <UiButton id="tt-run-agent" variant="primary" :disabled="(!brief.trim() && !pendingVideo) || running || analyzingVideo || !!busy" @click="generatePost">
               <span class="inline-flex items-center gap-1.5">
-                <TruyenThongIcon :name="running || analyzingVideo ? 'loader' : 'sparkles'" size="sm" :class="running || analyzingVideo ? 'animate-spin' : ''" />
+                <TruyenThongIcon :name="running || analyzingVideo ? 'loader' : 'pen-line'" size="sm" :class="running || analyzingVideo ? 'animate-spin' : ''" />
                 <span>{{ analyzingVideo ? 'Đang xem video…' : running ? 'Đang chạy' : (pendingVideo ? 'Phân tích Video' : 'Chạy AI') }}</span>
               </span>
             </UiButton>
@@ -841,7 +841,7 @@ onBeforeUnmount(() => {
               :disabled="running || !!busy"
               class="inline-flex cursor-pointer items-center gap-1 rounded-pill border border-ash bg-paper-soft px-2.5 py-1 text-micro text-steel transition hover:border-blue hover:bg-blue-tint hover:text-blue-deep disabled:opacity-50"
               @click="usePreset(preset)">
-              <TruyenThongIcon name="sparkles" size="xs" class="text-blue" />
+              <TruyenThongIcon name="file-check" size="xs" class="text-blue" />
               <span>{{ shortPresetLabel(preset, i) }}</span>
             </button>
           </div>
@@ -1013,7 +1013,7 @@ onBeforeUnmount(() => {
             aria-label="Tạo lại caption hoặc ảnh bằng AI">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="inline-flex items-center gap-1.5 text-small font-semibold text-charcoal">
-                <TruyenThongIcon name="wand" size="sm" class="text-blue" />
+                <TruyenThongIcon name="refresh-cw" size="sm" class="text-blue" />
                 <span>Chưa ưng ý? Tạo lại ngay</span>
               </span>
               <div class="flex flex-wrap items-center gap-1.5">
@@ -1085,7 +1085,7 @@ onBeforeUnmount(() => {
         <!-- Clean empty canvas -->
         <div v-else class="flex min-h-72 flex-col items-center justify-center gap-3 rounded-card border border-dashed border-smoke bg-paper-soft px-6 py-10 text-center">
           <span class="flex size-12 items-center justify-center rounded-pill bg-blue-tint text-blue">
-            <TruyenThongIcon name="sparkles" size="lg" />
+            <TruyenThongIcon name="layers" size="lg" />
           </span>
           <div class="flex flex-col gap-1">
             <p class="text-title font-semibold text-charcoal">Bản xem trước Facebook trực tiếp</p>
@@ -1094,7 +1094,7 @@ onBeforeUnmount(() => {
           <UiButton v-if="cfgData?.cauHinh.brief_mau?.length || selectedItems.length" size="sm" variant="primary"
             :disabled="running || !!busy" @click="quickStartDemo">
             <span class="inline-flex items-center gap-1.5">
-              <TruyenThongIcon name="wand" size="sm" />
+              <TruyenThongIcon name="pen-line" size="sm" />
               <span>Chạy thử mẫu nhanh</span>
             </span>
           </UiButton>

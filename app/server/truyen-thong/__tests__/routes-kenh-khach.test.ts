@@ -2307,10 +2307,21 @@ test('Task 7 minor: POST /viec/:taskId/da-quyet thiếu decision trong Flowable 
   assert.equal(stopped, 1, 'missing Flowable decision must fail-safe to stopping nurture')
 })
 
-test('GET /api/truyen-thong/kpi trả thêm batKenhKhach, khachMoi7Ngay, choNguoi, biChan7Ngay (và giữ trường cũ)', async (t) => {
+test('GET /api/truyen-thong/kpi trả thêm batKenhKhach, khachMoi7Ngay, choNguoi, biChan7Ngay (đếm chieu=ra không nhân đôi, ngắn mạch khi tắt)', async (t) => {
   let batKenh = true
   let failFlowable = false
   const taskQueries: Array<Record<string, unknown>> = []
+  const blockedQueries: string[] = []
+  const leads7dQueries: string[] = []
+
+  const blockedRows = [
+    // Paired blocked Messenger turn: luong-khach writes canh_bao on both vao and ra rows -> must count once!
+    { chieu: 'vao', canh_bao: [{ loai: 'gia-sai', giaTri: '50%', lyDo: 'Ngoài bảng giá' }] },
+    { chieu: 'ra', canh_bao: [{ loai: 'gia-sai', giaTri: '50%', lyDo: 'Ngoài bảng giá' }] },
+    { chieu: 'ra', canh_bao: [] },
+    { chieu: 'ra', canh_bao: null },
+    { chieu: 'ra', canh_bao: [{ loai: 'tu-cam', giaTri: 'cam kết 100%', lyDo: 'Từ cấm' }] },
+  ]
 
   const fakeGw = (async (_tok: string, path: string, opts?: GwOptions) => {
     if (path.startsWith('/data/cau_hinh')) return []
@@ -2321,12 +2332,10 @@ test('GET /api/truyen-thong/kpi trả thêm batKenhKhach, khachMoi7Ngay, choNguo
       return [{ trang_thai: 'da-dang', kiem_soat: { soLoiDaChan: 1 } }]
     }
     if (path.startsWith('/data/tuong_tac_fb') && path.includes('select=canh_bao')) {
-      return [
-        { canh_bao: [{ loai: 'gia-sai', giaTri: '50%', lyDo: 'Ngoài bảng giá' }] },
-        { canh_bao: [] },
-        { canh_bao: null },
-        { canh_bao: [{ loai: 'tu-cam', giaTri: 'cam kết 100%', lyDo: 'Từ cấm' }] },
-      ]
+      blockedQueries.push(path)
+      return path.includes('chieu=eq.ra')
+        ? blockedRows.filter((r) => r.chieu === 'ra').map(({ canh_bao }) => ({ canh_bao }))
+        : blockedRows.map(({ canh_bao }) => ({ canh_bao }))
     }
     if (path.startsWith('/data/tuong_tac_fb')) {
       return [
@@ -2335,6 +2344,7 @@ test('GET /api/truyen-thong/kpi trả thêm batKenhKhach, khachMoi7Ngay, choNguo
       ]
     }
     if (path.startsWith('/data/khach_tu_kenh') && path.includes('select=id&')) {
+      leads7dQueries.push(path)
       return [{ id: 'k1' }, { id: 'k2' }, { id: 'k3' }]
     }
     if (path.startsWith('/data/khach_tu_kenh')) {
@@ -2360,7 +2370,7 @@ test('GET /api/truyen-thong/kpi trả thêm batKenhKhach, khachMoi7Ngay, choNguo
   })
   t.after(() => app.close())
 
-  // 1) Enabled + Flowable healthy
+  // 1) Enabled + Flowable healthy: chieu=eq.ra avoids double-counting paired vao+ra turn
   const res1 = await app.inject({ method: 'GET', url: '/api/truyen-thong/kpi?days=30', headers: { authorization: 'Bearer x' } })
   assert.equal(res1.statusCode, 200, res1.body)
   const body1 = res1.json()
@@ -2368,6 +2378,7 @@ test('GET /api/truyen-thong/kpi trả thêm batKenhKhach, khachMoi7Ngay, choNguo
   assert.equal(body1.khachMoi7Ngay, 3)
   assert.equal(body1.choNguoi, 4)
   assert.equal(body1.biChan7Ngay, 2)
+  assert.match(blockedQueries[0] ?? '', /chieu=eq\.ra/)
   assert.equal(body1.baiDaDang, 1)
   assert.equal(body1.khachTuFacebook, 1)
   assert.equal(body1.loiQuyCheDaChan, 2)
@@ -2384,11 +2395,20 @@ test('GET /api/truyen-thong/kpi trả thêm batKenhKhach, khachMoi7Ngay, choNguo
   assert.equal(res2.statusCode, 200, res2.body)
   assert.equal(res2.json().choNguoi, 0)
 
-  // 3) Module disabled -> batKenhKhach=false, choNguoi=0
+  // 3) Module disabled -> batKenhKhach=false, short-circuits 7d & Flowable queries
   failFlowable = false
   batKenh = false
+  const blockedBefore = blockedQueries.length
+  const leads7dBefore = leads7dQueries.length
+  const tasksBefore = taskQueries.length
   const res3 = await app.inject({ method: 'GET', url: '/api/truyen-thong/kpi?days=30', headers: { authorization: 'Bearer x' } })
   assert.equal(res3.statusCode, 200, res3.body)
-  assert.equal(res3.json().batKenhKhach, false)
-  assert.equal(res3.json().choNguoi, 0)
+  const body3 = res3.json()
+  assert.equal(body3.batKenhKhach, false)
+  assert.equal(body3.khachMoi7Ngay, 0)
+  assert.equal(body3.choNguoi, 0)
+  assert.equal(body3.biChan7Ngay, 0)
+  assert.equal(blockedQueries.length, blockedBefore)
+  assert.equal(leads7dQueries.length, leads7dBefore)
+  assert.equal(taskQueries.length, tasksBefore)
 })

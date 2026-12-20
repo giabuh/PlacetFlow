@@ -1139,14 +1139,18 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         svc,
         `/data/khach_tu_kenh?tao_luc=gte.${enc(since)}&select=id,sdt,process_instance_id&limit=1000`,
       ).catch(() => []),
-      gw<Array<{ id: string }>>(
-        svc,
-        `/data/khach_tu_kenh?tao_luc=gte.${enc(since7d)}&select=id&limit=1000`,
-      ).catch(() => []),
-      gw<Array<{ canh_bao?: unknown }>>(
-        svc,
-        `/data/tuong_tac_fb?tao_luc=gte.${enc(since7d)}&select=canh_bao&limit=2000`,
-      ).catch(() => []),
+      batKenhKhach
+        ? gw<Array<{ id: string }>>(
+            svc,
+            `/data/khach_tu_kenh?tao_luc=gte.${enc(since7d)}&select=id&limit=1000`,
+          ).catch(() => [])
+        : Promise.resolve([]),
+      batKenhKhach
+        ? gw<Array<{ canh_bao?: unknown }>>(
+            svc,
+            `/data/tuong_tac_fb?tao_luc=gte.${enc(since7d)}&chieu=eq.ra&select=canh_bao&limit=2000`,
+          ).catch(() => [])
+        : Promise.resolve([]),
       batKenhKhach && cauHinh.quy_trinh_khach
         ? gw<{ total?: number; data?: unknown[] }>(svc, '/workflow/query/tasks', {
             method: 'POST',
