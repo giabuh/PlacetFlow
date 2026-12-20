@@ -28,7 +28,7 @@ const props = defineProps({
   roleCatalog: { type: Array as PropType<RoleCatalogItem[] | null>, default: null },
   callApi: { type: Function as PropType<ApiCall>, default: api },
 })
-const emit = defineEmits<{ 'kenh-khach-changed': [enabled: boolean] }>()
+const emit = defineEmits<{ 'kenh-khach-changed': [enabled: boolean, quyTrinhKhach?: string] }>()
 
 // A pack writes what each of these roles guards; the BFF checks again.
 const PACK_ROLES = ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh']
@@ -73,7 +73,7 @@ function applyTruyenThong(res: CauHinhResponse) {
   ttForm.page_name = res.cauHinh.page_name
   ttForm.coToken = res.coTokenFacebook
   ttForm.loaded = true
-  emit('kenh-khach-changed', ttForm.bat_kenh_khach)
+  emit('kenh-khach-changed', ttForm.bat_kenh_khach, ttForm.quy_trinh_khach)
 }
 
 async function loadTruyenThong() {

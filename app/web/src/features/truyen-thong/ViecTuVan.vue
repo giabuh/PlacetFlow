@@ -193,35 +193,50 @@ async function loadWorkspace(silent = false) {
   }
   try {
     const initialSid = detailVal('senderId')
-    const [listRes, detailRes] = await Promise.all([
-      props.callApi<ViecTuVanResponse>('/truyen-thong/viec-tu-van').catch(() => null),
+    const [listSettled, detailSettled] = await Promise.allSettled([
+      props.callApi<ViecTuVanResponse>('/truyen-thong/viec-tu-van'),
       initialSid
-        ? props.callApi<ChiTietHoiThoai>(`/truyen-thong/hoi-thoai/${encodeURIComponent(initialSid)}`).catch(() => null)
+        ? props.callApi<ChiTietHoiThoai>(`/truyen-thong/hoi-thoai/${encodeURIComponent(initialSid)}`)
         : Promise.resolve(null),
     ])
     if (seq !== loadSeq) return
-    if (listRes && Array.isArray(listRes.dangGiu) && Array.isArray(listRes.choNhan)) {
-      listData.value = listRes
-      if (!silent) {
-        const inMine = listRes.dangGiu.some((r) => r.taskId === props.task.id)
-        const inWait = listRes.choNhan.some((r) => r.taskId === props.task.id)
-        if (inWait && !inMine) listTab.value = 'wait'
-        else if (inMine) listTab.value = 'mine'
+    if (listSettled.status === 'fulfilled') {
+      const listRes = listSettled.value
+      if (listRes && Array.isArray(listRes.dangGiu) && Array.isArray(listRes.choNhan)) {
+        listData.value = listRes
+        if (!silent) {
+          const inMine = listRes.dangGiu.some((r) => r.taskId === props.task.id)
+          const inWait = listRes.choNhan.some((r) => r.taskId === props.task.id)
+          if (inWait && !inMine) listTab.value = 'wait'
+          else if (inMine) listTab.value = 'mine'
+        }
       }
     }
-    if (detailRes && detailRes.row) {
-      detail.value = detailRes
+    if (detailSettled.status === 'rejected') {
+      if (!silent) {
+        loadError.value = (detailSettled.reason as Error)?.message || 'Chưa tải được dữ liệu cuộc trò chuyện.'
+      }
+    } else if (detailSettled.value && detailSettled.value.row) {
+      detail.value = detailSettled.value
       localHolder.value = null
+      loadError.value = ''
     } else if (!initialSid) {
-      const foundRow = listData.value.dangGiu.find((r) => r.taskId === props.task.id)
-        ?? listData.value.choNhan.find((r) => r.taskId === props.task.id)
-      if (foundRow?.senderId) {
-        const fetched = await props.callApi<ChiTietHoiThoai>(
-          `/truyen-thong/hoi-thoai/${encodeURIComponent(foundRow.senderId)}`,
-        ).catch(() => null)
-        if (seq === loadSeq && fetched?.row) {
-          detail.value = fetched
-          localHolder.value = null
+      if (listSettled.status === 'rejected') {
+        if (!silent) {
+          loadError.value = (listSettled.reason as Error)?.message || 'Chưa tải được dữ liệu cuộc trò chuyện.'
+        }
+      } else {
+        const foundRow = listData.value.dangGiu.find((r) => r.taskId === props.task.id)
+          ?? listData.value.choNhan.find((r) => r.taskId === props.task.id)
+        if (foundRow?.senderId) {
+          const fetched = await props.callApi<ChiTietHoiThoai>(
+            `/truyen-thong/hoi-thoai/${encodeURIComponent(foundRow.senderId)}`,
+          )
+          if (seq === loadSeq && fetched?.row) {
+            detail.value = fetched
+            localHolder.value = null
+            loadError.value = ''
+          }
         }
       }
     }
@@ -257,6 +272,7 @@ async function claimTask() {
       { method: 'POST', body: {} },
     )
     localHolder.value = (res?.nguoiGiu || toi.value || '').trim()
+    listTab.value = 'mine'
     toast({ title: 'Bạn đã nhận khách này' })
     await loadWorkspace(true)
   } catch (e) {
@@ -280,6 +296,8 @@ async function unclaimTask() {
       body: {},
     })
     localHolder.value = ''
+    editingSdt.value = false
+    listTab.value = 'wait'
     toast({ title: 'Đã trả việc về nhóm chờ nhận' })
     await loadWorkspace(true)
   } catch (e) {
@@ -314,13 +332,14 @@ function applySuggestion(text: string) {
 }
 
 function startEditSdt() {
+  if (!toiGiu.value) return
   sdtDraft.value = sdt.value
   editingSdt.value = true
 }
 
 async function saveSdt() {
   const khachId = detail.value?.khach?.id
-  if (!khachId || savingSdt.value) return
+  if (!toiGiu.value || !khachId || savingSdt.value) return
   savingSdt.value = true
   actionError.value = ''
   try {
@@ -398,6 +417,7 @@ if (reload) {
 onMounted(() => {
   void loadEkgCatalog()
   pollTimer = setInterval(() => { void loadWorkspace(true) }, 15_000)
+  ;(pollTimer as unknown as { unref?: () => void }).unref?.()
 })
 
 onBeforeUnmount(() => {
@@ -492,7 +512,7 @@ onBeforeUnmount(() => {
                   </template>
                   <span aria-hidden="true">·</span>
                   <span>SĐT:</span>
-                  <template v-if="editingSdt">
+                  <template v-if="editingSdt && toiGiu">
                     <input id="vtv-sdt-input" :value="sdtDraft" type="text" maxlength="30" :class="input"
                       class="h-7 w-32 px-2 text-micro" placeholder="Nhập SĐT…"
                       @input="sdtDraft = ($event.target as HTMLInputElement).value"
@@ -502,7 +522,7 @@ onBeforeUnmount(() => {
                   </template>
                   <template v-else>
                     <span :class="sdt ? 'font-medium tabular-nums text-charcoal' : 'text-fog'">{{ sdt || 'chưa có' }}</span>
-                    <button v-if="detail?.khach?.id" id="vtv-edit-sdt" type="button"
+                    <button v-if="toiGiu && detail?.khach?.id" id="vtv-edit-sdt" type="button"
                       class="cursor-pointer font-medium text-blue hover:underline" @click="startEditSdt">
                       {{ sdt ? 'sửa' : 'thêm' }}
                     </button>
@@ -517,7 +537,7 @@ onBeforeUnmount(() => {
                 <TruyenThongIcon name="pause" size="xs" />
                 <span>Trả lời tự động tạm dừng</span>
               </span>
-              <UiBadge v-else tone="wait">Chưa ai nhận</UiBadge>
+              <UiBadge v-else-if="!loading || detail !== null" tone="wait">Chưa ai nhận</UiBadge>
               <UiButton v-if="toiGiu" id="vtv-bo-nhan" size="sm" variant="link" :disabled="unclaiming || !!busy"
                 @click="unclaimTask">
                 Bỏ nhận
@@ -621,7 +641,7 @@ onBeforeUnmount(() => {
           <UiAlert v-if="sendError" tone="error">{{ sendError }}</UiAlert>
           <UiAlert v-if="actionError" tone="error">{{ actionError }}</UiAlert>
 
-          <div v-if="!assignee"
+          <div v-if="!assignee && (!loading || detail !== null)"
             class="flex flex-wrap items-center justify-between gap-2 rounded-button border border-blue-tint bg-blue-tint px-3 py-2">
             <span class="inline-flex items-center gap-1.5 text-small text-charcoal">
               <TruyenThongIcon name="hand" size="sm" class="text-blue" />
@@ -665,19 +685,19 @@ onBeforeUnmount(() => {
       <!-- Right column (4/12): Tabs Hỗ trợ / Thông tin khách / Chăm sóc + Decision footer -->
       <aside class="flex flex-col overflow-hidden lg:col-span-4" :class="card" aria-label="Hỗ trợ và quyết định tư vấn">
         <div role="tablist" aria-label="Thông tin hỗ trợ" class="flex gap-4 border-b border-ash px-4">
-          <button id="vtv-tab-ho-tro" type="button" role="tab" :aria-selected="rightTab === 'ho-tro'"
+          <button id="vtv-tab-ho-tro" type="button" role="tab" :aria-selected="rightTab === 'ho-tro'" aria-controls="vtv-panel-ho-tro"
             class="cursor-pointer border-b-2 py-2.5 text-small font-semibold transition"
             :class="rightTab === 'ho-tro' ? 'border-blue text-blue-deep' : 'border-transparent text-steel hover:text-charcoal'"
             @click="rightTab = 'ho-tro'">
             Hỗ trợ
           </button>
-          <button id="vtv-tab-khach" type="button" role="tab" :aria-selected="rightTab === 'khach'"
+          <button id="vtv-tab-khach" type="button" role="tab" :aria-selected="rightTab === 'khach'" aria-controls="vtv-panel-khach"
             class="cursor-pointer border-b-2 py-2.5 text-small font-semibold transition"
             :class="rightTab === 'khach' ? 'border-blue text-blue-deep' : 'border-transparent text-steel hover:text-charcoal'"
             @click="rightTab = 'khach'">
             Thông tin khách
           </button>
-          <button id="vtv-tab-cham-soc" type="button" role="tab" :aria-selected="rightTab === 'cham-soc'"
+          <button id="vtv-tab-cham-soc" type="button" role="tab" :aria-selected="rightTab === 'cham-soc'" aria-controls="vtv-panel-cham-soc"
             class="cursor-pointer border-b-2 py-2.5 text-small font-semibold transition"
             :class="rightTab === 'cham-soc' ? 'border-blue text-blue-deep' : 'border-transparent text-steel hover:text-charcoal'"
             @click="rightTab = 'cham-soc'">
@@ -686,23 +706,25 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="flex max-h-80 flex-col gap-3 overflow-y-auto p-3.5">
-          <!-- Tab 1: Hỗ trợ -->
-          <TroLyHoTro v-if="rightTab === 'ho-tro'"
-            :sender-id="senderId"
-            :task-id="task.id"
-            :ly-do="lyDo"
-            :ho-ten="hoTen"
-            :san-pham="sanPham"
-            :chi-nhanh="chiNhanh"
-            :sdt="sdt"
-            :tin-cuoi="tinCuoi"
-            :messages="messages"
-            :can-use-reply="toiGiu"
-            :call-api="props.callApi"
-            @use-reply="applySuggestion" />
+          <!-- Tab 1: Hỗ trợ (kept mounted via hidden so switching tabs preserves TroLyHoTro state & avoids re-fetching /goi-y) -->
+          <div id="vtv-panel-ho-tro" role="tabpanel" aria-labelledby="vtv-tab-ho-tro" :hidden="rightTab !== 'ho-tro'">
+            <TroLyHoTro
+              :sender-id="senderId"
+              :task-id="task.id"
+              :ly-do="lyDo"
+              :ho-ten="hoTen"
+              :san-pham="sanPham"
+              :chi-nhanh="chiNhanh"
+              :sdt="sdt"
+              :tin-cuoi="tinCuoi"
+              :messages="messages"
+              :can-use-reply="toiGiu"
+              :call-api="props.callApi"
+              @use-reply="applySuggestion" />
+          </div>
 
           <!-- Tab 2: Thông tin khách -->
-          <div v-else-if="rightTab === 'khach'" class="flex flex-col gap-3">
+          <div id="vtv-panel-khach" role="tabpanel" aria-labelledby="vtv-tab-khach" :hidden="rightTab !== 'khach'" class="flex flex-col gap-3">
             <dl class="grid grid-cols-3 gap-x-2 gap-y-2 text-small">
               <dt class="text-fog">Khách hàng</dt>
               <dd class="col-span-2 font-semibold text-charcoal wrap-anywhere">{{ hoTen }}</dd>
@@ -715,7 +737,7 @@ onBeforeUnmount(() => {
               <dt class="text-fog">Kênh</dt>
               <dd class="col-span-2 font-medium text-charcoal">{{ nguonKenh }}</dd>
               <dt class="text-fog">Người giữ</dt>
-              <dd class="col-span-2 font-medium text-charcoal">{{ assignee || 'Chưa ai nhận' }}</dd>
+              <dd class="col-span-2 font-medium text-charcoal">{{ assignee || (!loading || detail !== null ? 'Chưa ai nhận' : 'Đang tải…') }}</dd>
               <template v-if="nhuCau">
                 <dt class="text-fog">Nhu cầu</dt>
                 <dd class="col-span-2 text-steel wrap-anywhere">{{ nhuCau }}</dd>
@@ -738,7 +760,7 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- Tab 3: Chăm sóc (read-only automatic schedule, zero manual send buttons) -->
-          <div v-else class="flex flex-col gap-2.5">
+          <div id="vtv-panel-cham-soc" role="tabpanel" aria-labelledby="vtv-tab-cham-soc" :hidden="rightTab !== 'cham-soc'" class="flex flex-col gap-2.5">
             <p class="text-micro text-fog">
               Chăm sóc chạy hoàn toàn tự động theo khung 24 giờ và tự dừng khi có tư vấn viên giữ khách.
             </p>

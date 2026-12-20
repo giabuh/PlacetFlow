@@ -41,6 +41,7 @@ import {
   capNhatHoiThoai,
   coQuyenHoSoMo,
   damBaoHoiThoai,
+  docNhomTuVan,
   kenhKhachRoutes,
   nhanTuAppFb,
   sauBot,
@@ -70,6 +71,7 @@ import type {
 
 const enc = encodeURIComponent
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const SDT_RE = /^[0-9+\s().-]{8,20}$/
 const MEDIA_KEY_RE = /^truyen-thong\/(media\/)?[a-zA-Z0-9._-]+$/
 const IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp'])
 const VIDEO_MIMES = new Set(['video/mp4', 'video/webm', 'video/quicktime'])
@@ -1320,6 +1322,32 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
   app.patch('/api/truyen-thong/khach/:id', async (req: FastifyRequest) => {
     const id = assertUuid((req.params as { id?: string }).id)
     const body = (req.body ?? {}) as { giaiDoan?: unknown; nguoiPhuTrach?: unknown; ghiChuNho?: unknown; botTamDung?: unknown; sdt?: unknown }
+    const svc = await bffToken()
+    const g = gw as unknown as GwFn
+    const cauHinh = await docCauHinh(g, svc, env)
+    if (cauHinh.bat_kenh_khach === false) {
+      throw new HttpError(403, 'Kênh khách hàng AI đang tắt')
+    }
+    const [lead] = await gw<KhachTuKenhRow[]>(svc, `/data/khach_tu_kenh?id=eq.${enc(id)}&limit=1`)
+    if (!lead) throw new HttpError(404, 'Không tìm thấy khách hàng trong phễu')
+
+    if (!laQuanLy(req.user.roles)) {
+      const hoSo = lead.sender_id ? await timHoSoMo(g, svc, lead.sender_id) : null
+      if (hoSo) {
+        if (!(await coQuyenHoSoMo(g, svc, req.user, hoSo))) {
+          throw new HttpError(403, 'Bạn không thuộc nhóm tư vấn của khách này')
+        }
+        if (hoSo.nguoiGiu && hoSo.nguoiGiu !== req.user.username) {
+          throw new HttpError(403, 'Chỉ người đang giữ khách hoặc quản lý mới được cập nhật thông tin khách này')
+        }
+      } else {
+        const nhomTuVan = await docNhomTuVan(kenhKhachDeps, svc, cauHinh)
+        if (!req.user.roles.some((r) => nhomTuVan.has(r))) {
+          throw new HttpError(403, 'Bạn không thuộc nhóm tư vấn hoặc quản lý để cập nhật thông tin khách hàng')
+        }
+      }
+    }
+
     const patch: Record<string, unknown> = { lan_tuong_tac_cuoi: new Date().toISOString() }
     if (typeof body.giaiDoan === 'string' && VALID_STAGES.has(body.giaiDoan as GiaiDoanKhach)) {
       patch.giai_doan = body.giaiDoan
@@ -1333,10 +1361,17 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     if (typeof body.botTamDung === 'boolean') {
       patch.bot_tam_dung = body.botTamDung
     }
-    if (typeof body.sdt === 'string') {
-      patch.sdt = body.sdt.trim().slice(0, 30)
+    if (body.sdt !== undefined) {
+      if (typeof body.sdt !== 'string') {
+        throw new HttpError(400, 'Số điện thoại không hợp lệ (8–20 ký tự số)')
+      }
+      const trimmed = body.sdt.trim()
+      if (trimmed !== '' && (!SDT_RE.test(trimmed) || trimmed.replace(/\D/g, '').length < 8)) {
+        throw new HttpError(400, 'Số điện thoại không hợp lệ (8–20 ký tự số)')
+      }
+      patch.sdt = trimmed
     }
-    const svc = await bffToken()
+
     const [updated] = await gw<KhachTuKenhRow[]>(svc, `/data/khach_tu_kenh?id=eq.${enc(id)}`, {
       method: 'PATCH',
       prefer: 'return=representation',
@@ -1345,7 +1380,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     if (!updated) throw new HttpError(404, 'Không tìm thấy khách hàng trong phễu')
     if (updated.sender_id && (patch.giai_doan === 'da-chot' || patch.giai_doan === 'ngung')) {
       await dungLichChamSoc(
-        gw as unknown as GwFn,
+        g,
         svc,
         updated.sender_id,
         patch.giai_doan === 'da-chot' ? 'Khách đã chốt' : 'Không tiếp tục tư vấn',

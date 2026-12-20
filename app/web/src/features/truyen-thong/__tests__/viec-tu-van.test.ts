@@ -227,6 +227,12 @@ function makeMockApi(opts: {
       return { ok: true, senderId: 'sb_thanh_01', giaiDoan: 'da-bao-gia', chamSoc: (init.body as { chamSoc?: string })?.chamSoc ?? 'khong' }
     }
 
+    if (method === 'GET' && path.endsWith('/impact')) {
+      const err = new Error('Không áp dụng tác động') as Error & { status?: number }
+      err.status = 404
+      throw err
+    }
+
     return {}
   }
 
@@ -385,12 +391,13 @@ test('(e) TroLyHoTro fetches /goi-y and clicking "Đưa vào ô trả lời" fil
   page.unmount()
 })
 
-test('TaskDetail activates ViecTuVan for customer consult review tasks and keeps read-only nurture tab', async () => {
-  const { callApi } = makeMockApi({ assignee: 'nv.linh', toi: 'nv.linh' })
+test('TaskDetail activates ViecTuVan only when kenhKhachQuyTrinh matches processKey; preserves TroLyHoTro across tab switches', async () => {
+  const { callApi, calls } = makeMockApi({ assignee: 'nv.linh', toi: 'nv.linh' })
   const navLog: Array<[string, Record<string, unknown>]> = []
   const page = await mountSfc('features/requests/TaskDetail.vue', {
     task: makeConsultTask(),
     currentUser: 'nv.linh',
+    kenhKhachQuyTrinh: 'ghi-danh-hoc-vien',
     busy: '',
     callApi,
     provide: {
@@ -400,20 +407,57 @@ test('TaskDetail activates ViecTuVan for customer consult review tasks and keeps
   })
   await flush(page)
 
-  assert.ok(page.el('vtv-workspace'), 'TaskDetail must render ViecTuVan for consult review tasks')
+  assert.ok(page.el('vtv-workspace'), 'TaskDetail must render ViecTuVan when kenhKhachQuyTrinh matches processKey')
   assert.match(page.text, /Việc tư vấn của tôi/)
   assert.match(page.text, /Hoàng Thành/)
 
-  // Switch to Chăm sóc tab: read-only nurture steps, zero manual send buttons
+  const goiYBefore = calls.filter((c) => c.method === 'POST' && c.path === '/truyen-thong/hoi-thoai/sb_thanh_01/goi-y').length
+  assert.equal(goiYBefore, 1)
+
+  // Switch to Thông tin khách, then Chăm sóc, then back to Hỗ trợ: read-only nurture steps, NO duplicate /goi-y fetch
+  await page.click('vtv-tab-khach')
+  await flush(page)
   await page.click('vtv-tab-cham-soc')
   await flush(page)
   assert.match(page.text, /Nhắc nhẹ sau 3 giờ/)
   assert.doesNotMatch(page.text, /Gửi ngay|Tạo lịch/)
+  await page.click('vtv-tab-ho-tro')
+  await flush(page)
+
+  const goiYAfter = calls.filter((c) => c.method === 'POST' && c.path === '/truyen-thong/hoi-thoai/sb_thanh_01/goi-y').length
+  assert.equal(goiYAfter, 1, 'switching right tabs must preserve TroLyHoTro and not re-fetch /goi-y')
 
   // Clicking another task row in left column navigates directly to that task
   await page.click('vtv-row-task-tv-2')
   assert.deepEqual(navLog[0], ['task', { id: 'task-tv-2' }])
   page.unmount()
+
+  // When module is off (kenhKhachQuyTrinh="") or mismatches processKey, TaskDetail stays on standard review form
+  const offPage = await mountSfc('features/requests/TaskDetail.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    kenhKhachQuyTrinh: '',
+    busy: '',
+    callApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(offPage)
+  assert.equal(offPage.el('vtv-workspace'), null, 'disabled module must stay on standard review form')
+  assert.match(offPage.text, /Quyết định/)
+  offPage.unmount()
+
+  const mismatchPage = await mountSfc('features/requests/TaskDetail.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    kenhKhachQuyTrinh: 'tu-van-khach-hang',
+    busy: '',
+    callApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(mismatchPage)
+  assert.equal(mismatchPage.el('vtv-workspace'), null, 'mismatched processKey must stay on standard review form')
+  assert.match(mismatchPage.text, /Quyết định/)
+  mismatchPage.unmount()
 })
 
 test('ThongBaoKenhKhach polls /truyen-thong/thong-bao and navigates directly to task or conversation', async () => {
@@ -513,6 +557,72 @@ test('chat shows EKG citation and blocked compliance reply; inline SĐT edit pat
   assert.ok(calls.some((c) => c.method === 'POST' && c.path === '/truyen-thong/viec/task-tv-1/bo-nhan'))
   assert.equal(Boolean(page.need('vtv-composer').props.disabled), true)
   assert.ok(page.el('vtv-nhan-khach'))
+  assert.equal(page.el('vtv-edit-sdt'), null, 'non-holder cannot edit SĐT')
+  assert.equal(page.need('vtv-seg-wait').props['aria-selected'], true, 'unclaim switches left list tab to Chờ nhận')
   page.unmount()
+})
+
+test('non-holder cannot edit SĐT before claiming; claiming switches left tab to Đang giữ; initial load error renders loadError and pending load avoids unassigned flash', async () => {
+  // 1) Pending initial load must NOT flash "Chưa ai nhận" or "Nhận khách"
+  let resolveDetail!: (v: unknown) => void
+  const pendingDetail = new Promise((r) => { resolveDetail = r })
+  const pendingApi = async (path: string) => {
+    if (path === '/truyen-thong/viec-tu-van') return { dangGiu: [], choNhan: [] }
+    if (path === '/truyen-thong/hoi-thoai/sb_thanh_01') return pendingDetail
+    return {}
+  }
+  const loadingPage = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    callApi: pendingApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await loadingPage.settle()
+  assert.equal(loadingPage.el('vtv-nhan-khach'), null, 'must not flash Nhận khách while loading')
+  assert.doesNotMatch(loadingPage.text, /Chưa ai nhận/)
+  resolveDetail({
+    row: { senderId: 'sb_thanh_01', hoTen: 'Hoàng Thành', sanPham: 'Fullstack AI', chiNhanh: 'Bình Thạnh', lyDo: '', tinCuoi: '', tinCuoiLuc: null, choTu: null, nguoiGiu: '', taskId: 'task-tv-1', processInstanceId: 'pi-tv-1', nhom: [], sdt: '' },
+    messages: [],
+    khach: { id: '11111111-1111-4111-8111-111111111111', sdt: '' },
+    lich: [],
+    laQuanLy: false,
+    toi: 'nv.linh',
+  })
+  await flush(loadingPage)
+  assert.ok(loadingPage.el('vtv-nhan-khach'), 'Nhận khách appears once load confirms unassigned')
+  assert.equal(loadingPage.el('vtv-edit-sdt'), null, 'SĐT edit button hidden when unassigned')
+  loadingPage.unmount()
+
+  // 2) Claiming switches left tab to Đang giữ
+  const { callApi } = makeMockApi({ assignee: '' })
+  const claimPage = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    callApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(claimPage)
+  assert.equal(claimPage.el('vtv-edit-sdt'), null, 'SĐT edit hidden before claiming')
+  await claimPage.click('vtv-nhan-khach')
+  await flush(claimPage)
+  assert.equal(claimPage.need('vtv-seg-mine').props['aria-selected'], true, 'claim switches left list tab to Đang giữ')
+  assert.ok(claimPage.el('vtv-edit-sdt'), 'SĐT edit appears once user holds task')
+  claimPage.unmount()
+
+  // 3) Rejected /hoi-thoai/:senderId surfaces loadError on initial load
+  const failingApi = async (path: string) => {
+    if (path === '/truyen-thong/viec-tu-van') return { dangGiu: [], choNhan: [] }
+    if (path === '/truyen-thong/hoi-thoai/sb_thanh_01') throw new Error('Không đọc được hội thoại từ Flowable')
+    return {}
+  }
+  const errPage = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    callApi: failingApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(errPage)
+  assert.match(errPage.text, /Không đọc được hội thoại từ Flowable/)
+  errPage.unmount()
 })
 

@@ -2148,9 +2148,16 @@ test('Task 7 fix 1: khách quay lại sau hồ sơ cũ đã chốt (da-chot) v�
   assert.ok(loggedOut.some((m) => m.sender_id === 'sandbox_ret_closed'))
 
   // Also verify PATCH /api/truyen-thong/khach/:id stops active nurture when giaiDoan becomes da-chot / ngung
+  xoaCacheNhomTuVan()
   let nurtureStoppedByPatch = 0
   const fakeGwApp = (async (_tok: string, path: string, opts?: GwOptions) => {
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, bat_kenh_khach: true, nhom_tiep_khach: 'tu-van-quan-1' }]
+    }
     if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/khach_tu_kenh?id=eq.33333333-4444-5555-6666-777777777777') && (!opts?.method || opts.method === 'GET')) {
+      return [{ id: '33333333-4444-5555-6666-777777777777', sender_id: 'sandbox_patch_stop', process_instance_id: null }]
+    }
     if (path.startsWith('/data/khach_tu_kenh?id=eq.33333333-4444-5555-6666-777777777777') && opts?.method === 'PATCH') {
       return [{ id: '33333333-4444-5555-6666-777777777777', sender_id: 'sandbox_patch_stop', ...(opts.body as Record<string, unknown>) }]
     }
@@ -2411,4 +2418,183 @@ test('GET /api/truyen-thong/kpi trả thêm batKenhKhach, khachMoi7Ngay, choNguo
   assert.equal(blockedQueries.length, blockedBefore)
   assert.equal(leads7dQueries.length, leads7dBefore)
   assert.equal(taskQueries.length, tasksBefore)
+})
+
+test('Task 10 fix: PATCH /api/truyen-thong/khach/:id enforces bat_kenh_khach, group/holder authorization, and SĐT validation', async (t) => {
+  xoaToanBoCacheGiu()
+  xoaCacheNhomTuVan()
+
+  const LEAD_ID = '44444444-5555-6666-7777-888888888888'
+  let batKenh = true
+  let leadExists = true
+  let openCase = true
+  let caseHolder = 'nv.linh'
+  let caseGroup = 'tu-van-quan-1'
+  let activeUser = user('nv.linh', ['nhan-vien', 'tu-van-quan-1'])
+  const patchedPayloads: Array<Record<string, unknown>> = []
+
+  const fakeGw = (async (_tok: string, path: string, opts?: GwOptions) => {
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{
+        ...DEFAULT_CAU_HINH,
+        bat_kenh_khach: batKenh,
+        quy_trinh_khach: 'ghi-danh-hoc-vien',
+        nhom_tiep_khach: 'tu-van-tuyen-sinh',
+      }]
+    }
+    if (path.startsWith('/workflow/repository/process-definitions?key=ghi-danh-hoc-vien')) {
+      return { data: [{ id: 'ghi-danh-hoc-vien:1:def1', key: 'ghi-danh-hoc-vien' }] }
+    }
+    if (path === '/workflow/repository/process-definitions/ghi-danh-hoc-vien%3A1%3Adef1/resourcedata') {
+      return readFileSync('goi/dao-tao/processes/ghi-danh-hoc-vien.bpmn20.xml', 'utf8')
+    }
+    if (path.startsWith('/workflow-dmn/dmn-repository/decisions?key=')) {
+      return { data: [{ deploymentId: 'dep1', resourceName: 'ghi-danh-hoc-vien.chia-khach.dmn' }] }
+    }
+    if (path === '/workflow-dmn/dmn-repository/deployments/dep1/resourcedata/ghi-danh-hoc-vien.chia-khach.dmn') {
+      return readFileSync('goi/dao-tao/processes/ghi-danh-hoc-vien.chia-khach.dmn', 'utf8')
+    }
+    if (path.startsWith(`/data/khach_tu_kenh?id=eq.${LEAD_ID}`) && (!opts?.method || opts.method === 'GET')) {
+      return leadExists
+        ? [{ id: LEAD_ID, sender_id: 'sb_sdt_1', ho_ten: 'Hoàng Thành', sdt: '', process_instance_id: openCase ? 'pi-sdt-1' : null }]
+        : []
+    }
+    if (path.startsWith('/data/khach_tu_kenh?sender_id=eq.sb_sdt_1')) {
+      return openCase
+        ? [{ id: LEAD_ID, sender_id: 'sb_sdt_1', ho_ten: 'Hoàng Thành', sdt: '', process_instance_id: 'pi-sdt-1' }]
+        : []
+    }
+    if (path === '/workflow/runtime/process-instances/pi-sdt-1') {
+      if (!openCase) throw new HttpError(404, 'not found')
+      return { id: 'pi-sdt-1', ended: false }
+    }
+    if (path === '/workflow/query/tasks') {
+      return { data: openCase ? [{ id: 'task-sdt-1', assignee: caseHolder || null }] : [] }
+    }
+    if (path === '/workflow/runtime/tasks/task-sdt-1/identitylinks') {
+      return [{ type: 'candidate', group: caseGroup }]
+    }
+    if (path.startsWith(`/data/khach_tu_kenh?id=eq.${LEAD_ID}`) && opts?.method === 'PATCH') {
+      const b = opts.body as Record<string, unknown>
+      patchedPayloads.push(b)
+      return [{ id: LEAD_ID, sender_id: 'sb_sdt_1', ho_ten: 'Hoàng Thành', ...b }]
+    }
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    env: { ...process.env, TRUYEN_THONG_WORKER: 'off', GEMINI_API_KEY: '' },
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => activeUser,
+  })
+  t.after(() => app.close())
+
+  // 1) Disabled module -> 403
+  batKenh = false
+  const resOff = await app.inject({
+    method: 'PATCH',
+    url: `/api/truyen-thong/khach/${LEAD_ID}`,
+    headers: { authorization: 'Bearer x' },
+    payload: { sdt: '0909123456' },
+  })
+  assert.equal(resOff.statusCode, 403, resOff.body)
+  batKenh = true
+
+  // 2) Missing lead -> 404
+  leadExists = false
+  const res404 = await app.inject({
+    method: 'PATCH',
+    url: `/api/truyen-thong/khach/${LEAD_ID}`,
+    headers: { authorization: 'Bearer x' },
+    payload: { sdt: '0909123456' },
+  })
+  assert.equal(res404.statusCode, 404, res404.body)
+  leadExists = true
+
+  // 3) Non-consultant role -> 403 (both with open case and without open case)
+  activeUser = user('nv.other', ['nhan-vien'])
+  const resNonConsult = await app.inject({
+    method: 'PATCH',
+    url: `/api/truyen-thong/khach/${LEAD_ID}`,
+    headers: { authorization: 'Bearer x' },
+    payload: { sdt: '0909123456' },
+  })
+  assert.equal(resNonConsult.statusCode, 403, resNonConsult.body)
+
+  openCase = false
+  const resNonConsultNoCase = await app.inject({
+    method: 'PATCH',
+    url: `/api/truyen-thong/khach/${LEAD_ID}`,
+    headers: { authorization: 'Bearer x' },
+    payload: { sdt: '0909123456' },
+  })
+  assert.equal(resNonConsultNoCase.statusCode, 403, resNonConsultNoCase.body)
+  openCase = true
+
+  // 4) Different-branch consultant -> 403
+  activeUser = user('nv.bt', ['nhan-vien', 'tu-van-tuyen-sinh'])
+  caseGroup = 'tu-van-quan-1'
+  caseHolder = ''
+  const resDiffBranch = await app.inject({
+    method: 'PATCH',
+    url: `/api/truyen-thong/khach/${LEAD_ID}`,
+    headers: { authorization: 'Bearer x' },
+    payload: { sdt: '0909123456' },
+  })
+  assert.equal(resDiffBranch.statusCode, 403, resDiffBranch.body)
+
+  // 5) Same-branch consultant who is NOT the current holder -> 403
+  activeUser = user('nv.khac', ['nhan-vien', 'tu-van-quan-1'])
+  caseHolder = 'nv.linh'
+  const resNotHolder = await app.inject({
+    method: 'PATCH',
+    url: `/api/truyen-thong/khach/${LEAD_ID}`,
+    headers: { authorization: 'Bearer x' },
+    payload: { sdt: '0909123456' },
+  })
+  assert.equal(resNotHolder.statusCode, 403, resNotHolder.body)
+
+  // 6) Holder sends invalid SĐT -> 400
+  activeUser = user('nv.linh', ['nhan-vien', 'tu-van-quan-1'])
+  for (const badSdt of ['abc', '12345', '0909-abc-123', '+84 12345678901234567890']) {
+    const resBad = await app.inject({
+      method: 'PATCH',
+      url: `/api/truyen-thong/khach/${LEAD_ID}`,
+      headers: { authorization: 'Bearer x' },
+      payload: { sdt: badSdt },
+    })
+    assert.equal(resBad.statusCode, 400, `expected 400 for "${badSdt}", got ${resBad.statusCode}: ${resBad.body}`)
+  }
+
+  // 7) Holder sends valid SĐT -> 200 and saves trimmed value; empty string clears SĐT -> 200
+  const resOk = await app.inject({
+    method: 'PATCH',
+    url: `/api/truyen-thong/khach/${LEAD_ID}`,
+    headers: { authorization: 'Bearer x' },
+    payload: { sdt: ' +84 909-123-456 ' },
+  })
+  assert.equal(resOk.statusCode, 200, resOk.body)
+  assert.equal(patchedPayloads.at(-1)?.sdt, '+84 909-123-456')
+
+  const resClear = await app.inject({
+    method: 'PATCH',
+    url: `/api/truyen-thong/khach/${LEAD_ID}`,
+    headers: { authorization: 'Bearer x' },
+    payload: { sdt: '   ' },
+  })
+  assert.equal(resClear.statusCode, 200, resClear.body)
+  assert.equal(patchedPayloads.at(-1)?.sdt, '')
+
+  // 8) Manager allowed even when another consultant holds the case -> 200
+  activeUser = user('gd', ['ban-giam-doc'])
+  const resMgr = await app.inject({
+    method: 'PATCH',
+    url: `/api/truyen-thong/khach/${LEAD_ID}`,
+    headers: { authorization: 'Bearer x' },
+    payload: { sdt: '0912 345 678' },
+  })
+  assert.equal(resMgr.statusCode, 200, resMgr.body)
+  assert.equal(patchedPayloads.at(-1)?.sdt, '0912 345 678')
 })

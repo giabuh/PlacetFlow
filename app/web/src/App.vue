@@ -92,6 +92,7 @@ const hangCho = ref<HangChoData>({ nhom: [], dangGoi: null, cho: [] })
 const hoiDap = ref<HoiDapQuyen>({ xem: false })
 const truyenThongReady = ref(false)
 const batKenhKhach = ref(false)
+const quyTrinhKhach = ref('')
 const roleCatalog = ref<RoleCatalogItem[] | null>(null)
 const searchOpen = ref(false)
 const searchDocs = ref<QuickDocumentInput[] | null>(null)
@@ -107,7 +108,7 @@ provide(RUN, run)
 provide(RELOAD, reloads)
 
 const refresh = () => run('Đang tải…', async () => {
-  let ttState = { ready: truyenThongReady.value, on: batKenhKhach.value }
+  let ttState = { ready: truyenThongReady.value, on: batKenhKhach.value, quyTrinhKhach: quyTrinhKhach.value }
   ;[processes.value, requests.value, tasks.value, handled.value, insightProcesses.value, lienThong.value, hoiDap.value, issuing.value, hangCho.value, ttState] = await Promise.all([
     api<AppProcess[]>('/processes'), api<RequestsResponse>('/requests'), api<AppTaskRow[]>('/tasks'), api<AppHandledRow[]>('/handled'), api<Record<string, unknown>[]>('/insights/processes'),
     // The map's sidebar item: a failed call keeps the last answer, so a brief error does not throw the user off the map; the
@@ -118,17 +119,31 @@ const refresh = () => run('Đang tải…', async () => {
     api<IssuingQuyen>('/documents/quyen').catch(() => issuing.value),
     // The counter item: same rule as the map's, a failed call keeps the last answer.
     api<HangChoData>('/hang-cho').catch(() => hangCho.value),
-    api<{ cauHinh?: { bat_kenh_khach?: boolean } }>('/truyen-thong/cau-hinh')
-      .then((res) => ({ ready: true, on: res?.cauHinh?.bat_kenh_khach !== false }), () => ttState)])
+    api<{ cauHinh?: { bat_kenh_khach?: boolean; quy_trinh_khach?: string } }>('/truyen-thong/cau-hinh')
+      .then((res) => ({
+        ready: true,
+        on: res?.cauHinh?.bat_kenh_khach !== false,
+        quyTrinhKhach: String(res?.cauHinh?.quy_trinh_khach ?? '').trim(),
+      }), () => ttState)])
   truyenThongReady.value = ttState.ready
   batKenhKhach.value = ttState.on
+  quyTrinhKhach.value = ttState.quyTrinhKhach
   loaded.value = true
 })
 provide(REFRESH, refresh)
 
-function onKenhKhachChanged(enabled: boolean) {
+function onKenhKhachChanged(enabled: boolean, processKey?: string) {
   truyenThongReady.value = true
   batKenhKhach.value = enabled
+  if (typeof processKey === 'string') {
+    quyTrinhKhach.value = processKey.trim()
+  } else if (enabled) {
+    api<{ cauHinh?: { bat_kenh_khach?: boolean; quy_trinh_khach?: string } }>('/truyen-thong/cau-hinh')
+      .then((res) => {
+        batKenhKhach.value = res?.cauHinh?.bat_kenh_khach !== false
+        quyTrinhKhach.value = String(res?.cauHinh?.quy_trinh_khach ?? '').trim()
+      }, () => {})
+  }
 }
 
 async function loadSearchDocs() {
@@ -318,7 +333,7 @@ onBeforeUnmount(() => {
     <TruyenThong v-if="route.name === 'truyenThong' && allowed" :busy="busy" :roles="roles" />
     <ThongBaoKenhKhach v-if="truyenThongReady && batKenhKhach" />
     <Tasks v-if="route.name === 'tasks'" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" />
-    <TaskDetail v-if="route.name === 'task' && task" :task="task" :current-user="user.username" :busy="busy" @back="toInbox" @done="toInbox" />
+    <TaskDetail v-if="route.name === 'task' && task" :task="task" :current-user="user.username" :kenh-khach-quy-trinh="batKenhKhach ? quyTrinhKhach : ''" :busy="busy" @back="toInbox" @done="toInbox" />
     <UiPanel v-if="route.name === 'task' && taskError">
       <UiAlert tone="error">Không mở được {{ t('hoSo') }} này: {{ taskError }}</UiAlert>
       <UiButton variant="primary" class="mt-4" @click="toInbox">Về {{ t('hopViec') }}</UiButton>

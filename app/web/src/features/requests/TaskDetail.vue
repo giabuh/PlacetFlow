@@ -64,6 +64,7 @@ type SimilarItemView = Omit<HoiDapSimilarResponse['items'][number], 'status' | '
 const props = defineProps({
   task: { type: Object as PropType<TaskDetailView>, required: true },
   currentUser: { type: String, default: '' },
+  kenhKhachQuyTrinh: { type: String, default: '' },
   busy: String,
   initialImpact: Object as PropType<TaskImpactResponse | null>,
   impact: Object as PropType<TaskImpactResponse | null>,
@@ -97,7 +98,12 @@ const senderIdOfTask = computed(() => {
   const fromVars = props.task.variables?.senderId
   return fromVars != null && String(fromVars).trim() ? String(fromVars).trim() : ''
 })
-const isViecTuVan = computed(() => isReview.value && Boolean(senderIdOfTask.value))
+const isViecTuVan = computed(() =>
+  isReview.value
+  && Boolean(senderIdOfTask.value)
+  && Boolean(props.kenhKhachQuyTrinh)
+  && props.task.processKey === props.kenhKhachQuyTrinh,
+)
 const ttData = ref<{ bai: BaiTruyenThongRow; cauHinh: TruyenThongCauHinh } | null>(null)
 const ttCompliance = ref<{ blocked: boolean; count: number; variant: string }>({ blocked: false, count: 0, variant: 'A' })
 const ttApproveBlocked = computed(() => isTruyenThong.value && isReview.value && taskValues.value.decision === 'duyet' && ttCompliance.value.blocked)
@@ -177,7 +183,7 @@ async function loadImpact() {
   if (props.task.id === id) similar.value = near as HoiDapSimilarResponse | null
 }
 onMounted(loadImpact)
-watch(() => [props.task.id, props.impact, props.initialImpact], loadImpact)
+watch(() => [props.task.id, props.impact, props.initialImpact, isViecTuVan.value], loadImpact)
 const showImpact = computed(() => impactLoading.value || !!impact.value || !!impactError.value)
 // With a suggestion its card carries the impact; the panel is only for a step without one.
 const hasAside = computed(() => (isReview.value || isStaff.value) && !!(isTruyenThong.value || lienThong.value || verdictShown.value || linkedShown.value.length || aiShown.value

@@ -50,9 +50,6 @@ const summaryText = computed(() => {
     parts.push(`Quy chế đã giữ lại 1 câu (${blocked.canh_bao[0].lyDo}).`)
   }
   parts.push(props.sdt.trim() ? `SĐT: ${props.sdt.trim()}.` : 'Chưa có SĐT.')
-  if (!parts.length && props.tinCuoi.trim()) {
-    parts.push(`Tin gần nhất: "${props.tinCuoi.trim()}".`)
-  }
   return parts.join(' ')
 })
 
