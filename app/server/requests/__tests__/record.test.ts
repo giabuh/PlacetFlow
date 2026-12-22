@@ -25,7 +25,7 @@ async function fixture(t: TestContext, xml = xmlOf(linked)) {
     reserve: { state: 'reserved', id: LINK, code: 'ĐT-01', created: true, differences: [] } as Record<string, unknown>,
     book: { id: BOOK, name: 'Sổ A', owner: 'chu-so', reader: null, editor: null, parent: null, revision: 4,
       fields: [{ name: 'Tên', type: 'text', required: true }, { name: 'Số lượng', type: 'number', required: false }] } as Record<string, unknown> | null,
-    start: null as Error | null, known: [] as unknown[], lookup: null as Error | null, attach: [] as (Error | 'gone')[], takeOver: false, calls: [] as { path: string; body: Json }[],
+    start: null as Error | null, known: [] as unknown[], lookup: null as Error | null, attach: [] as (Error | 'gone')[], takeOver: 'wait', calls: [] as { path: string; body: Json }[],
   }
   const app = await buildApp({ logger: false,
     verifyUser: async () => ({ id: 'u-lan', username: 'lan', name: 'Lan', roles: ['nv'], token: 'user' }) as AuthUser,
@@ -165,7 +165,12 @@ test('a pending submission is completed from the engine, waits, or is taken over
   assert.equal((await send()).body.process_instance_id, 'p7')
   assert.ok(!did().includes('process-instances'))
   state.known = []
-  state.takeOver = true
+  for (const reason of ['not-allowed', 'retired']) {
+    state.takeOver = reason
+    assert.equal((await send()).body.code, 'record-' + reason)
+    assert.ok(!did().includes('process-instances'))
+  }
+  state.takeOver = 'retry'
   assert.equal((await send()).body.process_instance_id, 'p1')
   assert.equal(did().filter((c) => c === 'process-instances').length, 1)
 })
@@ -173,7 +178,7 @@ test('an engine that ignores the filter never counts as "not started"', async (t
   const { state, send, did } = await fixture(t)
   state.reserve = { state: 'repeat', id: LINK, run: null, code: 'ĐT-01' }
   state.known = [{ id: 'other', businessKey: 'someone-else', processDefinitionId: 'qt:1:x' }]
-  state.takeOver = true
+  state.takeOver = 'retry'
   assert.equal((await send()).body.code, 'start-uncertain')
   assert.ok(!did().includes('process-instances'))
   state.reserve = { state: 'reserved', id: LINK, code: 'ĐT-01', created: true, differences: [] }
@@ -185,7 +190,7 @@ test('when the lookup itself fails nothing is started', async (t) => {
   const { state, send, did } = await fixture(t)
   state.reserve = { state: 'repeat', id: LINK, run: null, code: 'ĐT-01' }
   state.lookup = refused(503)
-  state.takeOver = true
+  state.takeOver = 'retry'
   assert.equal((await send()).body.code, 'start-uncertain')
   assert.ok(!did().includes('process-instances'))
 })

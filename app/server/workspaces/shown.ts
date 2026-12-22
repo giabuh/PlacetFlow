@@ -4,7 +4,7 @@
 // that words a case whose title is hidden.
 import { DEFAULT_TERMS, T } from '../org/terms.ts'
 import type { Terms, WarnLogger } from '../org/types.ts'
-import { fieldAccess, type TaskFields } from '../workflow/task-fields.ts'
+import { fieldAccess, taskFieldsOf, type TaskFields } from '../workflow/task-fields.ts'
 import { rolesOn } from './access.ts'
 import { readDefinition, type Definition } from './definition.ts'
 
@@ -49,12 +49,14 @@ export function createShown({ definitionXml, bffToken, words, log }: {
   words: () => Promise<Partial<Terms>>
   log: WarnLogger
 }): ShownReader {
-  // The XML of a definition never changes, so it is read once per id. A failure is not kept.
-  const kept = new Map<string, Promise<Definition>>()
-  function definitionOf(id: string): Promise<Definition> {
+  // The XML of a definition never changes, so it is read once per id. A failure is not kept. A definition without read rules hides
+  // nothing, whatever else in it cannot be read.
+  type Ruled = { policy: TaskFields; def: Definition } | null
+  const kept = new Map<string, Promise<Ruled>>()
+  function rulesOf(id: string): Promise<Ruled> {
     let found = kept.get(id)
     if (!found) {
-      found = bffToken().then((svc) => definitionXml(svc, id)).then(readDefinition)
+      found = bffToken().then((svc) => definitionXml(svc, id)).then((doc) => { const policy = taskFieldsOf(doc); return policy ? { policy, def: readDefinition(doc) } : null })
       kept.set(id, found)
       found.catch(() => kept.delete(id))
     }
@@ -62,8 +64,10 @@ export function createShown({ definitionXml, bffToken, words, log }: {
   }
   async function read(id: string, pick: (policy: TaskFields, def: Definition) => Access): Promise<Shown> {
     try {
-      const def = await definitionOf(id)
-      return def.policy ? shownAs(pick(def.policy, def), def.workspace?.subject || def.flow.name || def.flow.key) : EVERYTHING
+      const ruled = await rulesOf(id)
+      if (!ruled) return EVERYTHING
+      const { policy, def } = ruled
+      return shownAs(pick(policy, def), def.workspace?.subject || def.flow.name || def.flow.key)
     } catch (err) {
       log.warn({ err, definition: id }, 'read rules unavailable, case details hidden')
       return shownAs({ canRead: () => false, restricted: true }, T(await words().catch(() => DEFAULT_TERMS), 'hoSo'))

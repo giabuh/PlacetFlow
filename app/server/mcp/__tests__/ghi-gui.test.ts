@@ -49,7 +49,9 @@ test('xac_nhan sends exactly the prepared values', async () => {
   const ma = code(await by.chuan_bi_gui.run(args, c))
   c.posts.length = 0
   const r = await by.xac_nhan.run({ ma }, c)
-  assert.deepEqual(c.posts, [['/api/requests', { processId: 'tam-ung:1:2', values: args.giaTri }]])
+  const [[path, { requestId, ...sent }]] = c.posts as [string, Record<string, unknown>][]
+  assert.deepEqual([path, sent], ['/api/requests', { processId: 'tam-ung:1:2', values: args.giaTri }])
+  assert.match(String(requestId), /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
   assert.ok(r.text.includes('Đã gửi') && r.text.includes('«Xin ứng»') && r.text.includes('http://x/#/de-nghi'))
   assert.deepEqual(r.log, { cau: 'xac_nhan gui tam-ung:1:2', ket: 'đã gửi' })
 })
@@ -64,6 +66,22 @@ test('xac_nhan with a used, foreign or expired code runs nothing', async () => {
   c.posts.length = 0
   for (const r of [used, foreign, await by.xac_nhan.run({ ma: 'zzzz' }, c)]) assert.equal(r.text, 'Mã không hợp lệ, đã dùng hoặc đã hết hạn. Hãy chuẩn bị lại.')
   assert.equal(c.posts.length, 0)
+})
+
+test('a submission nobody could confirm keeps its id under a new code', async () => {
+  for (const unsure of ['start-uncertain', 'start-pending']) {
+    const c = ctx({ requests: { status: 502, body: { message: 'Chưa xác nhận được', code: unsure } } })
+    const first = code(await by.chuan_bi_gui.run(args, c))
+    c.posts.length = 0
+    const r = await by.xac_nhan.run({ ma: first }, c)
+    assert.ok(r.isError && r.text.includes('Chưa xác nhận được'))
+    const again = code(r)
+    assert.ok(again && again !== first)
+    await by.xac_nhan.run({ ma: again }, c)
+    assert.deepEqual(c.posts[1], c.posts[0], 'the same submission, not a second one')
+  }
+  const c = ctx({ requests: { status: 409, body: { message: 'x', code: 'record-retired' } } })
+  assert.equal(code(await by.xac_nhan.run({ ma: code(await by.chuan_bi_gui.run(args, c)) }, c)), undefined, 'a refusal is final')
 })
 
 test("xac_nhan reports the route's refusal in its words", async () => {

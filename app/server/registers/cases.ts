@@ -97,7 +97,9 @@ export async function startLinked({ gw, words, log }: Pick<Ctx, 'gw' | 'words' |
   async function pending(): Promise<Instance> {
     const found = await known()
     if (found) return found
-    if (await rpc<boolean>('register_retry', { p_id: held.id })) return begin()
+    const turn = await rpc<string>('register_retry', { p_id: held.id })
+    if (turn === 'retry') return begin()
+    if (turn !== 'wait') throw refuse(turn, held.code)
     throw new HttpError(409, 'Hệ thống đang nhận ' + t(terms, 'deNghi') + ' này. Đợi ít phút rồi gửi lại để kiểm tra.', { code: 'start-pending' })
   }
   const instance: Instance = held.state === 'reserved' ? await begin() : held.run ? { id: held.run, processDefinitionId: s.definition } : await pending()

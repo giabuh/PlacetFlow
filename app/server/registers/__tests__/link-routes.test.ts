@@ -69,7 +69,8 @@ test('someone who may start the linked process sees near matches, limited to the
   const { state, call } = await fixture(t)
   assert.equal((await call('lan', '')).status, 404, 'no reading right on the register itself')
   const near = await call('lan', '/match', ask('dt 1'))
-  assert.deepEqual(near, { status: 200, body: [{ code: 'ĐT-01', fields: { ten: 'Nguyễn An', dienThoai: '0901' } }] })
+  assert.deepEqual(near, { status: 200, body: [{ code: 'ĐT-01', fields: {} }] }, 'a code alone does not open the row')
+  assert.deepEqual((await call('lan', '/match', ask('dt 1', { ten: 'nguyen an', dienThoai: '0999' }))).body, [{ code: 'ĐT-01', fields: { ten: 'Nguyễn An' } }], 'only what the asker already knew')
   // The same person under a different code: both mapped values agree.
   assert.deepEqual((await call('lan', '/match', ask('ĐT-77', { ten: 'nguyen an', dienThoai: '0902' }))).body.map((c: Json) => c.code), ['ĐT-02'])
   assert.deepEqual((await call('lan', '/match', ask('ĐT-77', { ten: 'Nguyễn An' }))).body.map((c: Json) => c.code), ['ĐT-01', 'ĐT-02'])
@@ -82,7 +83,7 @@ test('someone who may start the linked process sees near matches, limited to the
 test('matching needs the right to start, a live link and the owner\'s permission', async (t) => {
   const { state, call } = await fixture(t)
   assert.equal((await call('la', '/match', ask('ĐT-01'))).status, 403)
-  for (const bad of [{ code: 'x'.repeat(81) }, { code: 5 }, { fields: [] }, { fields: { ten: 'x'.repeat(501) } }, { fields: { ten: {} } },
+  for (const bad of [{ code: 'x'.repeat(81) }, { code: 5 }, { code: '' }, { code: '  ' }, { fields: [] }, { fields: { ten: 'x'.repeat(501) } }, { fields: { ten: {} } },
     { fields: Object.fromEntries(Array.from({ length: 21 }, (_, i) => ['f' + i, 'x'])) }]) assert.equal((await call('lan', '/match', { ...ask('a'), ...bad })).status, 400)
   state.grants = []
   assert.equal((await call('lan', '/match', ask('ĐT-01'))).status, 404)

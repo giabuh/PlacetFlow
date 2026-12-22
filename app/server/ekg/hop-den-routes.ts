@@ -9,6 +9,7 @@ import { orDown } from './gateway-errors.ts'
 import { processName } from '../workflow/forms.ts'
 import { manages } from '../workflow/ownership.ts'
 import { isSystemProcess } from '../workflow/system.ts'
+import { definitionsInUse } from '../studio/generic-active.ts'
 import { managersOf } from '../workflow/definitions.ts'
 import { vnToday } from './dates.ts'
 import { theoGoiY } from '../tro-ly/goi-y.ts'
@@ -75,8 +76,9 @@ export const realDate = (s: string): boolean => {
   return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]
 }
 
-export const latestDefinitions = async (gw: GwClient, svc: string): Promise<ProcessDefinitionSummary[]> =>
-  (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name') as { data: ProcessDefinitionSummary[] }).data.filter((d) => !isSystemProcess(d.key))
+// One definition per key: the newest, or for a released application the release in use. Its managers are the ones who may look.
+export const latestDefinitions = async (gw: GwClient, svc: string): Promise<ProcessDefinitionSummary[]> => (await definitionsInUse(gw, svc,
+  (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name') as { data: ProcessDefinitionSummary[] }).data)).filter((d) => !isSystemProcess(d.key))
 
 // One rule for a capped Flowable read: limited when its total exceeds the page size, or (no total) when the page came back full.
 export const isLimited = (read: { data: unknown[]; total?: number | null }, size: number): boolean => (read.total == null ? read.data.length >= size : read.total > size)
@@ -87,7 +89,10 @@ export async function managedKeys(defs: ProcessDefinitionSummary[], definitionXm
   return all.filter((p) => manages(user.roles, p.managers)).map((p) => p.key)
 }
 
+// Sealed with a decision made on a step with read rules (requests/access.ts): what of the record that step showed.
+type GioiHan = { title: boolean; thietBi: string[] }
 type HopDenListRow = {
+  gioiHan?: GioiHan | null
   seq: number
   at: string
   process_instance_id: string
@@ -108,28 +113,42 @@ type HopDenFullRow = {
   nguoi: string
   noi_dung?: {
     decidedAt?: string
-    request?: { title?: string | null }
+    request?: { title?: string | null; pid?: unknown; key?: unknown }
     decider?: { name?: string }
     step?: unknown
     xacThuc?: unknown
     thietBi?: unknown
+    gioiHan?: GioiHan | null
     [key: string]: unknown
   } | null
+}
+
+// The record as a restricted decider may read it back: who, when, which step, and only what that step showed. A list of what stays,
+// so anything sealed later is hidden until it is named here.
+function limited(body: NonNullable<HopDenFullRow['noi_dung']>, { title, thietBi }: GioiHan): NonNullable<HopDenFullRow['noi_dung']> {
+  const { pid, key, title: name } = (body.request ?? {}) as Record<string, unknown>
+  const devices = Object.entries(body.thietBi ?? {}).filter(([id]) => thietBi.includes(id))
+  return {
+    ...Object.fromEntries(['v', 'decider', 'step', 'xacThuc', 'troLy', 'decidedAt', 'gioiHan'].filter((k) => Object.hasOwn(body, k)).map((k) => [k, body[k]])),
+    request: { pid, key, ...(title && { title: name as string | null }) },
+    ...(devices.length && { thietBi: Object.fromEntries(devices) }),
+  }
 }
 
 export function hopDenRoutes(app: FastifyInstance, ctx: Ctx): void {
 const { gw, bffToken, definitionXml, hopDenOutbox } = ctx
 
 // The PostgREST filter for what the viewer may read: null = everything, '' = nothing, else `or=(...)`.
-// Its decider, the leaders, and administrators of the process (as /api/overview's admin scope).
-async function readable(svc: string, user: AuthUser): Promise<{ filter: string | null; names: Map<string, string> }> {
-  if (user.roles.includes('ban-giam-doc')) return { filter: null, names: await names(svc) }
+// Its decider, the leaders, and administrators of the process (as /api/overview's admin scope). whole: the viewer is more than its
+// decider for that process, so a record sealed with limits is not cut for them.
+async function readable(svc: string, user: AuthUser): Promise<{ filter: string | null; names: Map<string, string>; whole: (key: string) => boolean }> {
+  if (user.roles.includes('ban-giam-doc')) return { filter: null, names: await names(svc), whole: () => true }
   const defs = await definitions(svc)
   const admin = user.roles.includes('quan-tri-quy-trinh')
     ? await managedKeys(defs, definitionXml, svc, user)
     : []
   const parts = [`nguoi.eq.${quoted(user.username)}`, ...(admin.length ? [`quy_trinh.in.(${admin.map(quoted).join(',')})`] : [])]
-  return { filter: `or=(${parts.join(',')})`, names: new Map(defs.map((d) => [d.key, processName(d) as string])) }
+  return { filter: `or=(${parts.join(',')})`, names: new Map(defs.map((d) => [d.key, processName(d) as string])), whole: (key) => admin.includes(key) }
 }
 const definitions = (svc: string): Promise<ProcessDefinitionSummary[]> => latestDefinitions(gw, svc)
 const names = async (svc: string): Promise<Map<string, string>> => new Map((await definitions(svc)).map((d) => [d.key, processName(d) as string]))
@@ -138,10 +157,10 @@ app.get('/api/hop-den', async (req: FastifyRequest): Promise<HopDenListResponse>
   const cursor = (req.query as { cursor?: unknown }).cursor
   if (cursor !== undefined && !/^\d{1,15}$/.test(String(cursor))) throw new HttpError(400, 'Con trỏ không hợp lệ')
   const svc = await bffToken()
-  const { filter, names } = await readable(svc, req.user)
-  const select = 'seq,at,process_instance_id,quy_trinh,quyet_dinh,nguoi,title:noi_dung->request->>title,level:noi_dung->impact->>level,name:noi_dung->decider->>name'
+  const { filter, names, whole } = await readable(svc, req.user)
+  const select = 'seq,at,process_instance_id,quy_trinh,quyet_dinh,nguoi,title:noi_dung->request->>title,level:noi_dung->impact->>level,name:noi_dung->decider->>name,gioiHan:noi_dung->gioiHan'
   const rows = await gw(svc, `/data/hop_den?select=${select}&order=seq.desc&limit=${PAGE + 1}${cursor !== undefined ? `&seq=lt.${enc(cursor as string)}` : ''}${filter ? `&${filter}` : ''}`) as HopDenListRow[]
-  const page = rows.slice(0, PAGE)
+  const page = rows.slice(0, PAGE).map((r) => (r.gioiHan && !whole(r.quy_trinh) ? { ...r, title: r.gioiHan.title ? r.title : null, level: null } : r))
   return { items: page.map((r) => ({ seq: r.seq, at: r.at, processInstanceId: r.process_instance_id, process: names.get(r.quy_trinh) ?? r.quy_trinh,
     title: r.title ?? null, decision: r.quyet_dinh, by: { username: r.nguoi, name: r.name ?? r.nguoi }, level: r.level ?? null })),
   next: rows.length > PAGE ? page[PAGE - 1].seq : null }
@@ -150,9 +169,9 @@ app.get('/api/hop-den', async (req: FastifyRequest): Promise<HopDenListResponse>
 // How often the reviewers followed the assistant's suggestion, over the records this viewer may read.
 app.get('/api/hop-den/theo-goi-y', async (req: FastifyRequest): Promise<HopDenTheoGoiYResponse> => {
   const svc = await bffToken()
-  const { filter } = await readable(svc, req.user)
-  const rows = await gw(svc, `/data/hop_den?select=quyet_dinh,muc:noi_dung->impact->goiY->>muc${filter ? `&${filter}` : ''}`) as Array<{ quyet_dinh: string; muc: string | null }>
-  const followed = rows.map((r) => theoGoiY(r.muc as string | undefined, r.quyet_dinh)).filter((x: boolean | null) => x !== null)
+  const { filter, whole } = await readable(svc, req.user)
+  const rows = await gw(svc, `/data/hop_den?select=quyet_dinh,muc:noi_dung->impact->goiY->>muc,quy_trinh,gioiHan:noi_dung->gioiHan${filter ? `&${filter}` : ''}`) as Array<{ quyet_dinh: string; muc: string | null; quy_trinh: string; gioiHan?: GioiHan | null }>
+  const followed = rows.filter((r) => !r.gioiHan || whole(r.quy_trinh)).map((r) => theoGoiY(r.muc as string | undefined, r.quyet_dinh)).filter((x: boolean | null) => x !== null)
   return { coGoiY: followed.length, theo: followed.filter(Boolean).length }
 })
 
@@ -180,11 +199,12 @@ app.get('/api/hop-den/cho', async (req: FastifyRequest): Promise<HopDenChoRespon
 app.get('/api/hop-den/:seq', async (req: FastifyRequest): Promise<HopDenDetailResponse> => {
   if (!/^\d{1,15}$/.test((req.params as { seq: string }).seq)) throw new HttpError(404, NOT_FOUND)
   const svc = await bffToken()
-  const { filter, names } = await readable(svc, req.user)
+  const { filter, names, whole } = await readable(svc, req.user)
   const [row] = await gw(svc, `/data/hop_den?select=*&seq=eq.${(req.params as { seq: string }).seq}${filter ? `&${filter}` : ''}`) as HopDenFullRow[]
   const check = row && await kiem(gw, svc, row.seq)
   if (!check) throw new HttpError(404, NOT_FOUND)
-  const body = row.noi_dung ?? {}
+  const sealed = row.noi_dung ?? {}
+  const body = sealed.gioiHan && !whole(row.quy_trinh) ? limited(sealed, sealed.gioiHan) : sealed
   return { seq: row.seq, at: row.at, decidedAt: body.decidedAt ?? row.at, processInstanceId: row.process_instance_id, process: names.get(row.quy_trinh) ?? row.quy_trinh,
     title: body.request?.title ?? null, decision: row.quyet_dinh, by: { username: row.nguoi, name: body.decider?.name ?? row.nguoi },
     step: body.step ?? null, xacThuc: body.xacThuc ?? null, thietBi: body.thietBi ?? null, body, qr: await QRCode.toDataURL(canCuUrl(row.seq), { margin: 1, width: 240, errorCorrectionLevel: 'M' }),

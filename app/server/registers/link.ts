@@ -58,6 +58,7 @@ export type Grant = { owner: string; columns: number[] }
 export const covers = (book: Book, grants: Grant[], link: RecordLink): boolean =>
   grants.some((g) => g.owner === book.owner && Object.keys(link.columns).every((c) => g.columns.includes(Number(c))))
 
+// fields: only what the asker typed and the row holds too. A guessed code must not open the rest of the row.
 export type Candidate = { code: string; fields: Record<string, string | number> }
 // ĐT-01, dt 1 and Đt01 are one code to a person: no marks, case, separators or leading zeros.
 const plain = (v: unknown) => fold(String(v)).normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
@@ -75,5 +76,5 @@ export function nearMatches(book: Book, rows: Entry[], link: RecordLink, code: s
     .filter((m) => m.exact || m.code || (m.same > 0 && m.same >= Math.min(2, wanted.length)))
     .sort((a, b) => Number(b.exact) - Number(a.exact) || Number(b.code) - Number(a.code) || b.same - a.same)
     .slice(0, 5)
-    .map(({ r }) => ({ code: r.code, fields: Object.fromEntries(mapped.map(({ i, field }) => [field, r.fields[i]])) }))
+    .map(({ r }) => ({ code: r.code, fields: Object.fromEntries(mapped.filter(({ i, field }) => plain(values[field] ?? '') !== '' && plain(r.fields[i]) === plain(values[field])).map(({ i, field }) => [field, r.fields[i]])) }))
 }

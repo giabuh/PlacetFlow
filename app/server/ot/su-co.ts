@@ -5,6 +5,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { FastifyBaseLogger } from 'fastify'
 import type { Ctx } from '../index.ts'
+import { startableNow } from '../studio/generic-active.ts'
 
 export type Vuot = {
   thietBi: string
@@ -64,8 +65,8 @@ export function createSuCo({ gw, bffToken, putFile, start, log, now = Date.now }
     let evidence: Array<{ luc: string; gia_tri: number; don_vi_do: string }>
     try {
       evidence = await gw(svc, `/data/ot_chi_so?thiet_bi=eq.${enc(b.thietBi)}&chi_so=eq.${enc(b.chiSo)}&select=luc,gia_tri,don_vi_do&order=luc.desc&limit=${EVIDENCE}`)
-      const defs = await gw<{ data?: Array<{ id: string }> }>(svc, `/workflow/repository/process-definitions?key=${enc(b.quyTrinh!)}&latest=true&suspended=false`)
-      const def = defs?.data?.[0]
+      const defs = await gw<{ data?: Array<{ id: string; key: string }> }>(svc, `/workflow/repository/process-definitions?key=${enc(b.quyTrinh!)}&latest=true&suspended=false`)
+      const [def] = await startableNow(gw, svc, defs?.data ?? [], log)
       if (!def) throw new Error(`quy trình ${b.quyTrinh} chưa được triển khai`)
       const vars: Record<string, string> = { thietBi: b.tenThietBi, chiSo: (b.tenChiSo || b.chiSo).toLowerCase(), giaTri: `${so(b.giaTri)}${b.donVi ? ` ${b.donVi}` : ''}`,
         nguong: nguong(b), bangChung: '',

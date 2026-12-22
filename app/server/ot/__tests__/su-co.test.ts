@@ -15,7 +15,8 @@ const B: Vuot = { thietBi: 'phong-may-chu', tenThietBi: 'Phòng máy chủ', chi
 
 type Claim = { moi: boolean; id: number; pid?: string | null; kiemLuc?: string }
 
-function world({ claims, endTime = null, startFails = false }: { claims: Claim[]; endTime?: string | null; startFails?: boolean | string }) {
+const APP = 'pfapp-1234567812344321'
+function world({ claims, endTime = null, startFails = false, active = null }: { claims: Claim[]; endTime?: string | null; startFails?: boolean | string; active?: string | null }) {
   const calls: Array<{ path: string; method?: string; body?: unknown }> = []
   const files: Array<{ key: string; body: string; type: string; owner?: string }> = []
   const sent: Array<{ requestId?: string; sameById?: boolean } | undefined> = []
@@ -25,7 +26,10 @@ function world({ claims, endTime = null, startFails = false }: { claims: Claim[]
     calls.push({ path, method: opts.method, body: opts.body })
     if (path === '/data/rpc/ot_mo_su_co') return claims.shift()
     if (path.startsWith('/data/ot_chi_so?')) return [{ luc: '2026-12-03T02:00:00Z', gia_tri: 31.25, don_vi_do: '°C' }, { luc: '2026-12-03T01:59:55Z', gia_tri: 26, don_vi_do: '°C' }]
-    if (path.startsWith('/workflow/repository/process-definitions?key=mua-sam')) return { data: [{ id: 'mua-sam:3:9' }] }
+    if (path.startsWith('/workflow/repository/process-definitions?key=mua-sam')) return { data: [{ id: 'mua-sam:3:9', key: 'mua-sam' }] }
+    if (path.startsWith('/workflow/repository/process-definitions?key=' + APP)) return { data: [{ id: APP + ':4:moi', key: APP }] }
+    if (path === '/data/rpc/studio_active') return active ? [{ app: 'a', revision: 1, key: APP, definition: active }] : []
+    if (path.startsWith('/workflow/repository/process-definitions/')) return { id: active, key: APP }
     if (path.startsWith('/workflow/history/historic-process-instances/')) return { endTime }
     if (path.startsWith('/data/ot_su_co?id=eq.')) return null
     throw new Error(`Unexpected gateway request: ${path}`)
@@ -68,6 +72,15 @@ test('a new incident starts the rule process as its requester, with the readings
   const link = w.calls.at(-1)!
   assert.equal(link.path, '/data/ot_su_co?id=eq.7')
   assert.deepEqual({ ...(link.body as object), bang_chung: undefined }, { pid: 'pi-1', tieu_de: values.title, bang_chung: undefined })
+})
+
+test('a released application starts on the release in use, and not at all when none is', async () => {
+  const w = world({ claims: [{ moi: true, id: 7 }], active: APP + ':3:dung' })
+  await w.suCo.handle([{ ...B, quyTrinh: APP }])
+  assert.deepEqual(w.started.map((s) => s.processId), [APP + ':3:dung'])
+  const none = world({ claims: [{ moi: true, id: 7 }] })
+  await none.suCo.handle([{ ...B, quyTrinh: APP }])
+  assert.deepEqual(none.started, [])
 })
 
 test('an open incident whose request was checked within the minute starts nothing', async () => {

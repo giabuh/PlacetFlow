@@ -298,3 +298,11 @@ test('making the field a lookup reads by required swaps lookup-from for the look
   assert.deepEqual(after.findings.map((x) => x.code).sort(), expected)
   assert.equal(after.findings.find((x) => x.code === 'lookup-privacy')!.fix!.label, 'Tra theo người gửi')
 })
+
+test('the step group-may-be-empty adds reads no more than the step it stands in for', () => {
+  const g = made(CASES[6][2])
+  ;(node(g, 'approval1').props as { reads?: string[] }).reads = ['title']
+  const f = checkGraph(g, ctx).findings.find((x) => x.code === 'group-may-be-empty')!
+  const after = applyOps(g, f.fix!.ops) as CanvasGraph
+  assert.deepEqual((after.nodes.find((n) => n.name === 'Phòng A duyệt (không tìm thấy)') as ApprovalNode).props.reads, ['title'])
+})

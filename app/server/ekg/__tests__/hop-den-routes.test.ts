@@ -26,6 +26,7 @@ type HarnessState = {
   kiem: unknown
   xml: Record<string, string>
   seals?: unknown[]
+  suggestions?: unknown[]
   detail?: unknown[] | undefined
   gwError?: boolean
   sqlError?: boolean
@@ -38,7 +39,7 @@ async function harness(t: TestContext, user: MockUser) {
     if (opts.raw) return state.xml[decodeURIComponent(path.split('/process-definitions/')[1].split('/')[0])]
     if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 2, data: [{ id: 'mua-sam:1:1', key: 'mua-sam', name: 'Mua sắm' }, { id: 'cong-tac:1:1', key: 'cong-tac', name: 'Công tác' }] }
     if (path.startsWith('/data/hop_den?select=seq,at,quyet_dinh')) return state.seals ?? []
-    if (path.startsWith('/data/hop_den?select=quyet_dinh,muc:')) return [{ quyet_dinh: 'duyet', muc: 'ok' }, { quyet_dinh: 'duyet', muc: 'chan' },
+    if (path.startsWith('/data/hop_den?select=quyet_dinh,muc:')) return state.suggestions ?? [{ quyet_dinh: 'duyet', muc: 'ok' }, { quyet_dinh: 'duyet', muc: 'chan' },
       { quyet_dinh: 'bo-sung', muc: 'chan' }, { quyet_dinh: 'duyet', muc: null }]
     if (path.startsWith('/data/hop_den?select=seq,')) return state.rows
     if (path.startsWith('/data/hop_den?select=*')) return state.detail === undefined ? [{ ...ROWS[0], noi_dung: { request: { title: 'Mua' }, decider: { name: 'Trưởng phòng' }, step: 'Duyệt' } }] : state.detail
@@ -189,4 +190,38 @@ test('a minimal body (no impact, no graph) still reads, and the detail exposes x
   const res = await call('/api/hop-den/5')
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual([res.json().xacThuc, res.json().thietBi, res.json().title, res.json().step], [xacThuc, thietBi, 'Mua', 'Duyệt'])
-}) 
+})
+
+test('a restricted decider reads their record without what their step hid; leaders and managers read it whole', async (t) => {
+  const noi_dung = { v: 1, request: { pid: 'p5', key: 'k', title: 'SECRET-title', amount: 9, unit: 'SECRET-unit' }, decider: { username: 'tp.mkt', name: 'Trưởng phòng' }, step: 'Duyệt', decidedAt: 'd',
+    graph: { version: 1 }, impact: { level: 'cao', factors: [{ text: 'SECRET-factor' }], goiY: { muc: 'chan' } }, quyChe: ['SECRET-clause'], loi: 'SECRET-loi', xacThuc: { authTime: 1 },
+    thietBi: { viTri: { kind: 'location', value: 'SECRET-place' }, maVach: { kind: 'scan', value: 'seen' } }, gioiHan: { title: false, thietBi: ['maVach'] } }
+  const limited = { ...ROWS[0], title: 'SECRET-title', gioiHan: noi_dung.gioiHan }
+  const own = await harness(t, U('tp.mkt', ['tp-mkt']))
+  own.state.rows = [limited] as typeof ROWS
+  own.state.detail = [{ ...ROWS[0], noi_dung }]
+  const list = await own.call('/api/hop-den')
+  assert.deepEqual([list.json().items[0].title, list.json().items[0].level, list.json().items[0].decision], [null, null, 'duyet'])
+  assert.match(listPath(own.state), /gioiHan:noi_dung->gioiHan/)
+  const res = await own.call('/api/hop-den/5')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.doesNotMatch(res.body, /SECRET|"cao"|"chan"/)
+  assert.deepEqual(res.json().body, { v: 1, request: { pid: 'p5', key: 'k' }, decider: noi_dung.decider, step: 'Duyệt', xacThuc: noi_dung.xacThuc, decidedAt: 'd', thietBi: { maVach: noi_dung.thietBi.maVach }, gioiHan: noi_dung.gioiHan })
+  assert.deepEqual([res.json().title, res.json().thietBi], [null, { maVach: noi_dung.thietBi.maVach }])
+  // A title the step may read stays.
+  own.state.detail = [{ ...ROWS[0], noi_dung: { ...noi_dung, gioiHan: { title: true, thietBi: [] } } }]
+  assert.equal((await own.call('/api/hop-den/5')).json().title, 'SECRET-title')
+  for (const user of [U('gd', ['ban-giam-doc']), U('tp.mkt', ['quan-tri-quy-trinh', 'qt-mua'])]) {
+    const h = await harness(t, user)
+    h.state.rows = [limited] as typeof ROWS
+    h.state.detail = [{ ...ROWS[0], noi_dung }]
+    assert.equal((await h.call('/api/hop-den')).json().items[0].title, 'SECRET-title')
+    assert.deepEqual((await h.call('/api/hop-den/5')).json().body, noi_dung)
+  }
+})
+
+test('a suggestion the decider never saw is not counted for them', async (t) => {
+  const { state, call } = await harness(t, U('tp.mkt', ['tp-mkt']))
+  state.suggestions = [{ quyet_dinh: 'duyet', quy_trinh: 'mua-sam', muc: 'ok', gioiHan: { title: true, thietBi: [] } }, { quyet_dinh: 'duyet', quy_trinh: 'mua-sam', muc: 'ok', gioiHan: null }]
+  assert.deepEqual((await call('/api/hop-den/theo-goi-y')).json(), { coGoiY: 1, theo: 1 })
+})

@@ -39,6 +39,8 @@ do \$\$ begin
   assert api.register_allow('$book','u-other','narrow','{0}'), 'a later publisher uses the grant that exists';
   assert not api.register_allow('$book','u-other','narrow','{0,1}'), 'but cannot widen it';
   assert not api.register_allow('$book','u-other','narrow',null), 'or withdraw it';
+  assert api.register_allow('$book','u-owner','union','{1}') and api.register_allow('$book','u-owner','union','{0}');
+  assert (select columns from api.register_workflow where process_key='union')='{0,1}', 'publishing again keeps the columns of the release before';
   assert api.register_allow('$full','u-owner','flow','{0}') and api.register_allow('$child','u-owner','flow','{0}');
 end \$\$;
 SQL
@@ -101,9 +103,14 @@ sql <<SQL
 do \$\$ declare c api.register_case; other uuid; r jsonb; begin
   select * into c from api.register_case where request='$r' and actor='lan';
   select id into other from api.register_case where request='$r' and actor='mai';
-  assert not api.register_retry(c.id), 'a fresh attempt cannot be taken over';
+  assert api.register_retry(c.id)='wait', 'a fresh attempt cannot be taken over';
   update api.register_case set attempted_at=now()-interval '11 minutes' where id=c.id;
-  assert api.register_retry(c.id) and not api.register_retry(c.id), 'one caller takes over an old attempt';
+  assert api.register_retry(c.id)='retired', 'nothing starts on a retired row';
+  update api.register_row set fields=jsonb_set(fields,'{3}','"Đang sử dụng"') where code='NEW';
+  update api.register_workflow set owner='u-before' where book='$book' and process_key='flow';
+  assert api.register_retry(c.id)='not-allowed', 'or without the permission of the owner there is now';
+  update api.register_workflow set owner='u-owner' where book='$book' and process_key='flow';
+  assert api.register_retry(c.id)='retry' and api.register_retry(c.id)='wait', 'one caller takes over an old attempt';
   r := api.register_attach(c.id,'p1','Title');
   assert r->>'owner'='lan' and r->>'process_instance_id'='p1' and r->>'process_key'='flow' and r->>'title'='Title';
   assert api.register_attach(c.id,'p1','Again') = r, 'attaching twice changes nothing';
@@ -122,6 +129,28 @@ do \$\$ declare c api.register_case; other uuid; r jsonb; begin
     and count(*)=5 from pg_proc p where p.proname in ('register_allow','register_reserve','register_attach','register_release','register_retry'));
 end \$\$;
 SQL
+# A refused start takes back the row it added, and only that.
+release() { sql -c "select api.register_release((select id from api.register_case where request='$1'))" >/dev/null; }
+rows() { sql -c "select count(*) from api.register_row where book='$book' and code='$1'"; }
+one=$(uuid); two=$(uuid)
+reserve "$book" "$one" 'GONE' '{"0":"x"}' >/dev/null; reserve "$book" "$two" 'GONE' '{"0":"x"}' >/dev/null
+release "$one"
+is 'another submission still needs the row' "$(rows GONE)" 1
+release "$two"
+is 'the last refusal takes the row back' "$(rows GONE)" 0
+is 'and the log says so' "$(sql -c "select action||' '||actor from api.register_change where book='$book' order by revision desc limit 1")" 'withdraw u-lan'
+is 'at the revision of the register' "$(sql -c "select b.revision=max(c.revision) from api.register_book b join api.register_change c on c.book=b.id where b.id='$book' group by b.revision")" t
+is 'the corrected submission starts over' "$(state "$book" "$one" 'GONE' '{"0":"y"}')" reserved
+sql -c "select api.register_attach((select id from api.register_case where request='$one'),'p-gone','Title')" >/dev/null
+three=$(uuid); reserve "$book" "$three" 'GONE' '{"0":"y"}' >/dev/null; release "$three"
+is 'a row with a running case stays' "$(rows GONE)" 1
+four=$(uuid); reserve "$book" "$four" 'KEPT' '{"0":"x"}' >/dev/null
+sql -c "select api.register_apply('$book',(select revision from api.register_book where id='$book'),'u-owner','edit',(select jsonb_build_object('id',id,'column',0,'fields',jsonb_set(fields,'{0}','\"Edited\"')) from api.register_row where code='KEPT'))" >/dev/null
+release "$four"
+is 'a row someone edited stays' "$(rows KEPT)" 1
+five=$(uuid); reserve "$full" "$five" 'r7' '{"0":"x"}' >/dev/null; release "$five"
+is 'a row that was there before stays' "$(sql -c "select count(*) from api.register_row where book='$full' and code='R7'")" 1
+
 # A new owner: the old owner's permission lapses, open cases do not.
 open=$(uuid)
 sent=$(uuid)

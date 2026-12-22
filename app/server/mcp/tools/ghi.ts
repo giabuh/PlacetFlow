@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The MCP tools that prepare or change something: a prepare tool lays out what will be done and a one-time code, xac_nhan
 // does it only after the person has said yes. routes.ts takes the list from here.
+import { randomUUID } from 'node:crypto'
 import { typed, quoted, refused, idOf, MAX_TEXT, REVIEWER } from '../van-ban.ts'
 import { createChuanBi } from '../../tro-ly/chuan-bi.ts'
 import { isSystemProcess } from '../../workflow/system.ts'
@@ -70,15 +71,18 @@ const chuanBiGui: McpTool<{ quyTrinhId: string; giaTri: Record<string, string | 
       ...(pre.body.review ? [`Kiểm tra trước: ${typed(sv(pre.body.review), 500)}`] : []),
       ...reasons.slice(0, 10).map((r) => `- ${typed(sv(r), 300)}`)].join('\n')
     if (body.length > MAX_TEXT - 200) return { text: `Đề nghị quá dài để xem lại trong trò chuyện, hãy gửi trên web: ${web}`, log: { ...log, ket: 'quá dài' } }
-    const ma = c.the.dat(c.sub, { loai: 'gui', processId: p.id, values: giaTri, ten: p.name })
+    const ma = c.the.dat(c.sub, { loai: 'gui', requestId: randomUUID(), processId: p.id, values: giaTri, ten: p.name })
     return { log: { ...log, ket: 'đã chuẩn bị' }, text: `${body}\nMã xác nhận: ${ma} (${TTL}).` }
   },
 }
 
+const UNCONFIRMED = new Set(['start-uncertain', 'start-pending'])
 const gui = async (card: GuiCard, c: ToolCtx): Promise<ToolResult> => {
-  const r = await c.post<RequestCreateReply>('/api/requests', { processId: card.processId, values: card.values })
+  const r = await c.post<RequestCreateReply>('/api/requests', { processId: card.processId, requestId: card.requestId, values: card.values })
   const log = { cau: `xac_nhan gui ${card.processId}`, ket: r.status === 200 ? 'đã gửi' : 'không gửi được' }
   if (r.status === 200) return { text: `Đã gửi ${card.ten}: ${typed(sv(r.body?.title, 'title'))}. Theo dõi tại ${c.link('de-nghi')}`, log }
+  // It may have started. Confirming again asks about the same submission, where preparing it again would send a second one.
+  if (UNCONFIRMED.has(r.body?.code ?? '')) return { text: `${msg(r, 'Chưa xác nhận được đề nghị đã gửi hay chưa.')}\nĐừng chuẩn bị lại. Để kiểm tra, gọi xac_nhan với mã mới.\nMã xác nhận: ${c.the.dat(c.sub, card)} (${TTL}).`, isError: true, log }
   return { text: msg(r, 'Chưa gửi được đề nghị này.'), isError: true, log }
 }
 

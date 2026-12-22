@@ -35,7 +35,7 @@ function xmlOf(step: Step, reads?: string[]): string {
   return graphToPackage(g, { sources: SOURCES }).bpmn
 }
 
-async function fixture(t: TestContext, step: Step, reads?: string[]) {
+async function fixture(t: TestContext, step: Step, reads?: string[], ekg?: AppDeps['ekg']) {
   const xml = xmlOf(step, reads)
   const doc = parseXml(xml)
   const form = (tag: string, id: string) => ({ processDefinitionId: DEF, formProperties: byTag(byTag(doc, NS.bpmn, tag).find((x) => x.getAttribute('id') === id)!, NS.flowable, 'formProperty').map((p) => ({
@@ -47,8 +47,8 @@ async function fixture(t: TestContext, step: Step, reads?: string[]) {
     supplementChanges: JSON.stringify([{ id: 'note', before: 'SECRET-before', after: 'SECRET-after' }]), revisionHistory: JSON.stringify([{ at: '2026-01-01T00:00:00Z', by: 'sv1', question: 'SECRET-question', changes: [] }]) }
   const list = Object.entries(vars).map(([name, value]) => ({ name, value }))
   const task = { id: 't1', taskDefinitionKey: step, processInstanceId: 'p1', processDefinitionId: DEF, assignee: null, name: 'Bước', createTime: '2026-01-02T00:00:00Z' }
-  const state = { completed: [] as unknown[], drafted: [] as unknown[] }
-  const app = await buildApp({ logger: false,
+  const state = { completed: [] as unknown[], drafted: [] as unknown[], sealed: [] as Record<string, unknown>[] }
+  const app = await buildApp({ logger: false, ...(ekg && { ekg }),
     verifyUser: async () => ({ username: 'nv1', name: 'NV', roles: ['phong-a'], token: 'user' }) as AuthUser,
     bffToken: async () => 'service',
     ekgSync: { run: async () => ({}), touch() {}, start() {} } as unknown as AppDeps['ekgSync'],
@@ -57,6 +57,7 @@ async function fixture(t: TestContext, step: Step, reads?: string[]) {
     gw: async <T = unknown>(_t: string, path: string, opts: GwOptions = {}): Promise<T> => {
       const answer = (): unknown => {
         if (opts.raw) return xml
+        if (path === '/data/rpc/ghi_hop_den') { state.sealed.push((opts.body as { p: { noi_dung: Record<string, unknown> } }).p.noi_dung); return {} }
         if (path === '/workflow/runtime/tasks/t1') { if (opts.method === 'POST') state.completed.push((opts.body as { variables: unknown }).variables); return task }
         if (path === '/workflow/runtime/tasks/t1/identitylinks') return [{ type: 'candidate', group: 'phong-a' }]
         if (path.startsWith('/workflow/form/form-data?taskId')) return form('userTask', step)
@@ -156,4 +157,19 @@ test('a step with no reads still sees everything', async (t) => {
   assert.equal(body.ai.review, 'SECRET-review')
   assert.equal(body.linked.length, 1)
   assert.equal((await call('GET', `/api/files/${FILE}?task=t1`)).statusCode, 200)
+})
+
+test('a decision on a restricted step is sealed whole, with what the step showed; an open step seals as before', async (t) => {
+  const ekg = { sealFor: async () => ({ v: 1, request: { title: 'SECRET' }, impact: { level: 'cao' } }) } as unknown as AppDeps['ekg']
+  const decide = async (reads?: string[]) => {
+    const { call, state } = await fixture(t, 'approval1', reads, ekg)
+    const res = await call('POST', '/api/tasks/t1', { values: { decision: 'tu-choi', comment: 'Thiếu' } })
+    assert.equal(res.statusCode, 200, res.body)
+    return state.sealed[0]!
+  }
+  const limited = await decide(['title'])
+  assert.deepEqual(limited.gioiHan, { title: true, thietBi: [] })
+  assert.deepEqual(limited.impact, { level: 'cao' }, 'the audit record is not cut')
+  assert.deepEqual((await decide(['anh'])).gioiHan, { title: false, thietBi: ['anh'] })
+  assert.equal('gioiHan' in await decide(), false)
 })

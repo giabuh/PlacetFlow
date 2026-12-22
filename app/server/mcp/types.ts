@@ -144,6 +144,7 @@ export type WebCardConfirmResponse = {
 
 export type GuiCard = {
   loai: 'gui'
+  requestId: string // names this submission however often it is confirmed
   processId: string
   values: Record<string, string | number | boolean>
   ten: string
@@ -269,7 +270,7 @@ export type RequestRow = Partial<RequestListItem>
 
 export type RequestTimelineReply = Partial<RequestTimelineResponse>
 
-export type RequestCreateReply = Partial<CreateRequestResponse> & ErrorBody
+export type RequestCreateReply = Partial<CreateRequestResponse> & ErrorBody & { code?: string }
 
 export type HandledRow = Partial<HandledRequestItem>
 

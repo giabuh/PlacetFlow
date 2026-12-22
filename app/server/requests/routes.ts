@@ -29,6 +29,7 @@ import { OVERDUE_HOURS } from '../insights/operations.ts'
 import { loadConfig } from '../org/config.ts'
 import { t, T } from '../org/terms.ts'
 import { requestHistory } from './history.ts'
+import { UNDONE } from './access.ts'
 import { canStart } from './catalog.ts'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.ts'
 import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.ts'
@@ -217,7 +218,7 @@ async function startRequest(svc: string, username: string, processId: string, va
       })
     } catch (e) {
       // Without its row nobody could see the process, so undo it.
-      await gw(svc, `/workflow/runtime/process-instances/${enc(pi.id)}`, { method: 'DELETE' }).catch((err) => log.error(err))
+      await gw(svc, `/workflow/runtime/process-instances/${enc(pi.id)}?deleteReason=${UNDONE}`, { method: 'DELETE' }).catch((err) => log.error(err))
       throw e
     }
   }

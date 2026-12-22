@@ -179,6 +179,7 @@ function groupMayBeEmpty(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx |
   const groups = ctx?.roles == null || ctx.roles.includes('ban-giam-doc') ? ['ban-giam-doc'] : null
   const a2 = newBlock(g, used, (a as ApprovalNode | ApprovalTaskNode).kind, { x: a.position.x, y: a.position.y + 160 }, {
     groups, groupFrom: null, decisions: [...(a as ApprovalNode | ApprovalTaskNode).props.decisions], exceptionNote: (a as ApprovalNode | ApprovalTaskNode).props.exceptionNote, confirm: (a as ApprovalNode | ApprovalTaskNode).props.confirm,
+    ...((a as ApprovalNode | ApprovalTaskNode).props.reads && { reads: [...(a as ApprovalNode | ApprovalTaskNode).props.reads!] }),
   })
   a2.name = `${nameOf(g, ctx, a)} (không tìm thấy)`
   if (a.timer) a2.timer = { id: partId(a2.id, 'Timer', used), duration: a.timer.duration, edge: null }

@@ -24,6 +24,8 @@ import type { DeviceEvidenceEntry, FlowableProcessDefinition, FlowableProcessIns
 const enc = encodeURIComponent
 // Reserved for forms by workflow/reserved.ts (last + capital), so no field can be read in its place.
 export const COMPLETER_VAR = 'lastCompleter'
+// Why a case was removed when starting it failed halfway. dich-vu/routes.ts writes the same word.
+export const UNDONE = 'loi'
 export const TASK_CLOSED_MSG = 'Việc này đã được xử lý hoặc không còn chờ duyệt'
 export const TASK_CONFLICT_MSG = 'Hồ sơ vừa có xung đột cập nhật nhưng việc vẫn đang mở, hãy mở hồ sơ để kiểm tra'
 export const TASK_UNCONFIRMED_MSG = 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.'
@@ -261,6 +263,9 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
     const thietBi = await deviceEvidence(info.deviceFields, { ...previous, ...Object.fromEntries(variables.map((v) => [v.name, v.value])) })
     if (Object.keys(thietBi).length) seal = { ...seal, thietBi }
   }
+  // What the decider's step let them see, sealed with the decision: the record holds the whole picture for leaders and managers,
+  // and ekg/hop-den-routes.ts hides the rest from a decider who never had it.
+  if (seal && access.restricted) seal = { ...seal, gioiHan: { title: access.canRead('title'), thietBi: Object.keys(info.deviceFields).filter(access.canRead) } }
   const sealPayload = seal ? {
     process_instance_id: task.processInstanceId,
     task_id: task.id,

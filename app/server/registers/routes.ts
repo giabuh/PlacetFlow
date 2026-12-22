@@ -39,11 +39,11 @@ export function registerRoutes(app: FastifyInstance, ctx: RegisterCtx) {
   app.post('/api/registers/:id', handle)
 
   // For someone about to start a case kept in this register: the rows it may already be about. The process proves the right to
-  // ask; the answer holds nothing but the code and the columns that process fills. fields: values by start field.
+  // ask; the answer holds nothing but the code and the values the asker gave that the row has too. fields: values by start field.
   app.post('/api/registers/:id/match', matchLimit, async (req) => {
     const { id } = req.params as { id: string }
     const { processId, code, fields = {} } = (req.body ?? {}) as { processId?: unknown; code?: unknown; fields?: unknown }
-    if (typeof processId !== 'string' || typeof code !== 'string' || code.length > 80 || !fields || typeof fields !== 'object' || Array.isArray(fields) || Object.keys(fields).length > 20
+    if (typeof processId !== 'string' || typeof code !== 'string' || !code.trim() || code.length > 80 || !fields || typeof fields !== 'object' || Array.isArray(fields) || Object.keys(fields).length > 20
         || Object.values(fields).some((v) => !(typeof v === 'number' || (typeof v === 'string' && v.length <= 500)))) return fail('Kiểm tra lại mã và các trường cần đối chiếu.')
     const svc = await bffToken()
     const def = await startableDefinition(svc, req.user, processId)

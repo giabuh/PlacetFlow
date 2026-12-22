@@ -35,6 +35,12 @@ test('a person reads what the steps they completed, hold or are named for may re
   assert.deepEqual(await as({ vars: { initiator: 'an' } }), [SECRET, true], 'their own request')
 })
 
+test('a definition without read rules hides nothing, even when the rest of it is unreadable', async () => {
+  const shown = shownOf({ objects: { caNhan: '{broken' } })
+  assert.equal(title(await shown.atStep(OPEN_DEF, 'kiem')), SECRET)
+  assert.equal(title(await shown.atStep(RULED_DEF, 'kiem')), 'Hồ sơ, mã 9f3a21bc')
+})
+
 test('a definition that cannot be read shows nothing', async () => {
   const s = await shownOf().atStep('khac:1:x', 'kiem')
   assert.deepEqual([title(s), s.restricted, s.canRead('soTien')], ['Hồ sơ, mã 9f3a21bc', true, false])
