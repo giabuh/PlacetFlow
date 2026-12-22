@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { randomBytes, randomInt, createHash, timingSafeEqual, scrypt } from 'node:crypto'
 import type { ShareOptions } from './guest.ts'
-import { HttpError } from '../errors.ts'
+import { HttpError } from '../../errors.ts'
 
 export const freshToken = () => randomBytes(32).toString('base64url')
 export const digest = (token: string) => createHash('sha256').update(token).digest('hex')

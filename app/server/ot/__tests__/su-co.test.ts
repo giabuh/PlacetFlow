@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { FastifyBaseLogger } from 'fastify'
 import type { GwOptions } from '../../infra/platform.ts'
+import { HttpError } from '../../errors.ts'
 import { createSuCo, fillForm, nguong } from '../su-co.ts'
 import type { Vuot } from '../su-co.ts'
 
@@ -14,9 +15,10 @@ const B: Vuot = { thietBi: 'phong-may-chu', tenThietBi: 'Phòng máy chủ', chi
 
 type Claim = { moi: boolean; id: number; pid?: string | null; kiemLuc?: string }
 
-function world({ claims, endTime = null, startFails = false }: { claims: Claim[]; endTime?: string | null; startFails?: boolean }) {
+function world({ claims, endTime = null, startFails = false }: { claims: Claim[]; endTime?: string | null; startFails?: boolean | string }) {
   const calls: Array<{ path: string; method?: string; body?: unknown }> = []
   const files: Array<{ key: string; body: string; type: string; owner?: string }> = []
+  const sent: Array<{ requestId?: string; sameById?: boolean } | undefined> = []
   const started: Array<{ username: string; processId: string; values: Record<string, unknown> }> = []
   let t = Date.parse('2026-12-03T02:00:30Z')
   const gw = async (_token: string, path: string, opts: GwOptions = {}) => {
@@ -30,12 +32,13 @@ function world({ claims, endTime = null, startFails = false }: { claims: Claim[]
   }
   const suCo = createSuCo({ gw: gw as never, bffToken: async () => 'service', log: quiet, now: () => t,
     putFile: (async (key: string, body: string, type: string, owner?: string) => { files.push({ key, body, type, owner }) }) as never,
-    start: async (_svc, username, processId, values) => {
-      if (startFails) throw new Error('Thiếu "Loại chi"')
+    start: async (_svc, username, processId, values, _log, options) => {
+      sent.push(options)
+      if (startFails) throw typeof startFails === 'string' ? new HttpError(502, 'Chưa xác nhận', { code: startFails }) : new Error('Thiếu "Loại chi"')
       started.push({ username, processId, values: values as Record<string, unknown> })
       return { process_instance_id: 'pi-1', title: (values as { title: string }).title }
     } })
-  return { suCo, calls, files, started, tick: (ms: number) => { t += ms } }
+  return { suCo, calls, files, started, sent, tick: (ms: number) => { t += ms } }
 }
 
 test('nguong and fillForm', () => {
@@ -107,6 +110,21 @@ test('a failed start closes the claim with its reason and waits 5 minutes before
   w.tick(5 * 60_000)
   await w.suCo.handle([B])
   assert.ok(w.calls.length > n, 'tried again after it')
+})
+
+test('a start nobody could confirm keeps its incident, and the next try sends the same request id', async () => {
+  for (const code of ['start-uncertain', 'start-pending']) {
+    const w = world({ claims: [{ moi: true, id: 7 }, { moi: true, id: 7 }, { moi: true, id: 8 }], startFails: code })
+    await w.suCo.handle([B])
+    assert.equal(w.calls.some((c) => c.method === 'PATCH'), false, 'not closed: closing would open a second incident for the same breach')
+    await w.suCo.handle([B])
+    assert.equal(w.sent.length, 1, 'waits first')
+    for (let i = 0; i < 2; i++) { w.tick(6 * 60_000); await w.suCo.handle([{ ...B, giaTri: 33 + i }]) }
+    assert.match(w.sent[0]!.requestId!, /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
+    assert.deepEqual(w.sent[1], w.sent[0])
+    assert.equal(w.sent[0]!.sameById, true, 'the readings differ by then')
+    assert.notEqual(w.sent[2]!.requestId, w.sent[0]!.requestId, 'another incident is another request')
+  }
 })
 
 test('a breach whose rule names no process starts nothing', async () => {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { definition, type Definition } from '../registers/model.ts'
 import { columns } from '../registers/inspection-list.ts'
-import { palettes, isLabel, validLayout, type PageLayout } from './manifest.ts'
+import { palettes, isLabel, validLayout, type PageLayout } from './presentation.ts'
 
 export const RESOURCE = 'resource.json'
 export const resourceFormat = 'placetflow-resource/1'

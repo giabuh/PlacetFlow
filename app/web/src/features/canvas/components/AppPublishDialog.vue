@@ -1,0 +1,60 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- What a publication changes and for whom, before it happens. The scope is chosen here and the report follows it. `inline` is for a test. -->
+<script setup lang="ts">
+import { computed, type PropType } from 'vue'
+import { t } from '../../../core/terms.ts'
+import UiAlert from '../../../ui/UiAlert.vue'
+import UiButton from '../../../ui/UiButton.vue'
+import UiDialog from '../../../ui/UiDialog.vue'
+import { SCOPES, type AppFinding, type AppReport, type AppScope } from '../model/app-release.ts'
+
+const props = defineProps({
+  report: { type: Object as PropType<AppReport>, required: true },
+  name: { type: String, default: '' },
+  error: { type: String, default: '' },
+  busy: Boolean,
+  inline: Boolean,
+})
+const emit = defineEmits(['close', 'confirm', 'scope', 'focus'])
+const LEVELS = [
+  { id: 'block', title: 'Cần sửa trước khi xuất bản', tone: 'text-red-deep' },
+  { id: 'warning', title: 'Cần lưu ý', tone: 'text-amber' },
+  { id: 'automatic', title: 'Tự cập nhật', tone: 'text-charcoal' },
+  { id: 'preserved', title: 'Giữ phần bạn đã chỉnh', tone: 'text-charcoal' },
+] as const
+const groups = computed(() => LEVELS.map((l) => ({ ...l, rows: props.report.findings.filter((f) => f.level === l.id) })).filter((g) => g.rows.length))
+const HELP: Record<AppScope, string> = {
+  all: `Áp dụng các bước, trang, nhóm phụ trách và thiết lập trong bản nháp.`,
+  page: 'Chỉ áp dụng trang và thiết lập ứng dụng. Các bước và nhóm phụ trách đang dùng giữ nguyên.',
+}
+const action = (f: AppFinding) => (f.page ? 'Mở trang' : f.node || f.edge ? 'Mở bước' : f.code === 'slug' || f.code === 'version' ? 'Mở gói' : 'Mở thông tin')
+const dialog = () => ({ open: true, wide: true, title: `Xuất bản ${props.name}`, confirmLabel: 'Xuất bản', confirmDisabled: props.report.blocked, busy: props.busy, onClose: () => emit('close'), onConfirm: () => emit('confirm') })
+</script>
+
+<template>
+  <component :is="inline ? 'div' : UiDialog" v-bind="inline ? {} : dialog()">
+    <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
+    <fieldset class="m-0 grid min-w-0 gap-2 border-0 p-0 sm:grid-cols-2" :disabled="busy">
+      <legend class="mb-1.5 p-0 text-small font-medium text-charcoal">Phạm vi</legend>
+      <label v-for="(label, id) in SCOPES" :key="id" class="flex items-start gap-2.5 rounded-card border border-smoke p-3 has-checked:border-blue has-checked:bg-blue-tint has-disabled:opacity-55" :class="id === 'all' || report.active ? 'cursor-pointer' : 'cursor-not-allowed'">
+        <input :id="`app-scope-${id}`" type="radio" name="app-scope" class="mt-1 shrink-0" :checked="report.scope === id" :disabled="id === 'page' && !report.active" @change="emit('scope', id)" />
+        <span><span class="block text-body font-medium">{{ label }}</span><span class="text-small text-slate">{{ id === 'page' && !report.active ? 'Dùng được từ lần xuất bản thứ hai.' : HELP[id] }}</span></span>
+      </label>
+    </fieldset>
+    <p id="app-report" class="text-body" role="status">
+      <b class="font-semibold">{{ report.blocked ? 'Chưa thể xuất bản.' : 'Có thể xuất bản.' }}</b>
+      {{ report.active ? `So với bản ${report.active} đang dùng.` : 'Đây là lần xuất bản đầu tiên.' }}
+      {{ groups.length ? '' : 'Không có thay đổi nào ảnh hưởng đến trang hoặc người dùng.' }}
+    </p>
+    <section v-for="g in groups" :key="g.id" :data-impact="g.id">
+      <h4 class="border-b border-ash pb-1.5 text-body font-semibold" :class="g.tone">{{ g.title }} ({{ g.rows.length }})</h4>
+      <ul class="divide-y divide-ash">
+        <li v-for="(f, i) in g.rows" :key="i" class="flex items-start justify-between gap-4 py-2 text-body">
+          <span class="min-w-0 wrap-anywhere">{{ f.message }}</span>
+          <UiButton variant="link" :data-finding="f.code" :disabled="busy" :aria-label="`${action(f)}: ${f.message}`" @click="emit('focus', f)">{{ action(f) }}</UiButton>
+        </li>
+      </ul>
+    </section>
+    <p class="text-small text-slate">Bản mới áp dụng cho {{ t('hoSo') }} tạo sau khi xuất bản. {{ report.active ? `${t('hoSo')[0].toLocaleUpperCase('vi')}${t('hoSo').slice(1)} đang xử lý giữ các bước của bản cũ.` : '' }}</p>
+  </component>
+</template>

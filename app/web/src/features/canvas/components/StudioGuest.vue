@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
-import { guestForm, shareOptions, accessModes, type GuestResult, type AccessMode, type GuestPage } from '../../../../../server/studio/guest.ts'
+import { guestForm, shareOptions, accessModes, type GuestResult, type AccessMode, type GuestPage } from '../../../../../server/studio/enrollment/guest.ts'
 import { T } from '../../../core/terms.ts'
 import { api } from '../../../core/api.ts'
 import UiButton from '../../../ui/UiButton.vue'

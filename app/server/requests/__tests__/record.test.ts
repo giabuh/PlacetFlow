@@ -9,6 +9,7 @@ import type { AuthUser, GwOptions } from '../../infra/platform.ts'
 import { HttpError } from '../../errors.ts'
 import { defaultWorkspace } from '../../studio/workspace.ts'
 
+type Json = any // any: JSON bodies that the assertions read field by field
 const BOOK = '11111111-1111-4111-8111-111111111111', LINK = '22222222-2222-4222-8222-222222222222', REQUEST = '33333333-3333-4333-8333-333333333333'
 const record = { register: BOOK, code: 'ma', columns: { 0: 'ten', 1: 'soLuong' } }
 const object = (id: string, value: unknown) => '<dataObject id="' + id + '" name="' + id + '" itemSubjectRef="xsd:string"><extensionElements><flowable:value>'
@@ -24,7 +25,7 @@ async function fixture(t: TestContext, xml = xmlOf(linked)) {
     reserve: { state: 'reserved', id: LINK, code: 'ĐT-01', created: true, differences: [] } as Record<string, unknown>,
     book: { id: BOOK, name: 'Sổ A', owner: 'chu-so', reader: null, editor: null, parent: null, revision: 4,
       fields: [{ name: 'Tên', type: 'text', required: true }, { name: 'Số lượng', type: 'number', required: false }] } as Record<string, unknown> | null,
-    start: null as Error | null, known: [] as unknown[], lookup: null as Error | null, attach: [] as (Error | 'gone')[], takeOver: false, calls: [] as { path: string; body: any }[],
+    start: null as Error | null, known: [] as unknown[], lookup: null as Error | null, attach: [] as (Error | 'gone')[], takeOver: false, calls: [] as { path: string; body: Json }[],
   }
   const app = await buildApp({ logger: false,
     verifyUser: async () => ({ id: 'u-lan', username: 'lan', name: 'Lan', roles: ['nv'], token: 'user' }) as AuthUser,
@@ -47,7 +48,7 @@ async function fixture(t: TestContext, xml = xmlOf(linked)) {
         if (path === '/data/rpc/register_attach') {
           const next = state.attach.shift()
           if (next instanceof Error) throw next
-          return next === 'gone' ? null : { id: 1, owner: 'lan', process_instance_id: (opts.body as any).p_run, title: (opts.body as any).p_title }
+          return next === 'gone' ? null : { id: 1, owner: 'lan', process_instance_id: (opts.body as Json).p_run, title: (opts.body as Json).p_title }
         }
         if (path === '/workflow/runtime/process-instances') { if (state.start) throw state.start; return { id: 'p1', processDefinitionKey: 'qt' } }
         if (path === '/workflow/query/historic-process-instances') { if (state.lookup) throw state.lookup; return { data: state.known } }
@@ -60,10 +61,10 @@ async function fixture(t: TestContext, xml = xmlOf(linked)) {
   t.after(() => app.close())
   const send = async (body: Record<string, unknown> = {}) => {
     const r = await app.inject({ method: 'POST', url: '/api/requests', headers: { authorization: 'Bearer x' }, payload: { processId: 'qt:1:x', values, requestId: REQUEST, ...body } })
-    return { status: r.statusCode, body: r.json() as any }
+    return { status: r.statusCode, body: r.json() as Json }
   }
   const did = () => state.calls.map((c) => c.path)
-  return { state, send, did }
+  return { state, send, did, app }
 }
 
 test('the row is reserved before the case starts, and the instance carries the reservation', async (t) => {
@@ -118,6 +119,16 @@ test('values the register cannot hold are refused before anything is reserved', 
   state.book!.fields = [{ name: 'Duyệt', type: 'status', required: true }]
   assert.equal((await send()).body.code, 'record-invalid')
   assert.deepEqual(did(), [])
+})
+test('a system sender is recognised by its request id, whatever it measured since', async (t) => {
+  const { state, app } = await fixture(t)
+  const send = (ten: string, sameById?: boolean) => app.startRequest('service', 'lan', 'qt:1:x', { ...values, ten }, app.log, { requestId: REQUEST, sameById })
+  await send('31 độ', true)
+  await send('33 độ', true)
+  await send('33 độ')
+  const digests = state.calls.filter((c) => c.path === 'register_reserve').map((c) => c.body.p_digest)
+  assert.equal(digests[0], digests[1])
+  assert.notEqual(digests[1], digests[2])
 })
 test('a masked personal value never becomes the code of a row', async (t) => {
   const { send, did } = await fixture(t, xmlOf(linked, object('caNhan', { ma: { mode: 'mask' } })))

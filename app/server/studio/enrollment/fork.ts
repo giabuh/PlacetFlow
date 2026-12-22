@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { esc } from '../builder/build.ts'
-import { REJECTED_END_ID } from '../workflow/progress.ts'
+import { esc } from '../../builder/build.ts'
+import { REJECTED_END_ID } from '../../workflow/progress.ts'
 import { checks, resultKey, checkName } from './parallel.ts'
 
 // Emit only this closed two-branch template. No user expressions or arbitrary BPMN.

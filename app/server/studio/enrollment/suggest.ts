@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { toolArgs } from '../ai/agent.ts'
-import type { ChatFn, ChatTool } from '../ai/types.ts'
-import { HttpError } from '../errors.ts'
+import { toolArgs } from '../../ai/agent.ts'
+import type { ChatFn, ChatTool } from '../../ai/types.ts'
+import { HttpError } from '../../errors.ts'
 import { readDraft, type Draft } from './application.ts'
 import { review } from './impact.ts'
-import { destinations, requirementsFor } from './manifest.ts'
+import { requirementsFor } from './manifest.ts'
+import { destinations } from '../presentation.ts'
 import { proposedPage,proposalKeys,type Proposal } from './proposal.ts'
 
 const tool:ChatTool = {type:'function',function:{name:'suggest_placement',description:'Gợi ý nhãn dữ liệu và trang sau khi xếp lớp.',

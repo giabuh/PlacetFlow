@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { computed, inject, ref, watch } from 'vue'
-import type { CustomerEntry } from '../../../../server/studio/tracking.ts'
+import type { CustomerEntry } from '../../../../server/studio/enrollment/tracking.ts'
 import { api } from '../../core/api.ts'
 import { NAVIGATE, RELOAD, ROUTE } from '../../core/run.ts'
 import { shortDateTime } from '../../core/format.ts'

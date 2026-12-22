@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { nextTick, onMounted, ref } from 'vue'
-import { guestForm, type GuestForm, type AccessMode } from '../../../../server/studio/guest.ts'
+import { guestForm, type GuestForm, type AccessMode } from '../../../../server/studio/enrollment/guest.ts'
 import { LOI, NEN, NHAN, NUT, O, PHU, TIEU_DE, TRANG } from '../dich-vu/lop.ts'
 import GuestIntake from './GuestIntake.vue'
 

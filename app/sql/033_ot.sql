@@ -120,10 +120,14 @@ DECLARE
   cs text := p ->> 'chiSo';
   r jsonb;
 BEGIN
-  UPDATE api.ot_su_co SET mo = false, dong_luc = now(), loi = coalesce(loi, 'Bỏ dở khi đang mở đề nghị')
-    WHERE thiet_bi = tb AND chi_so = cs AND mo AND pid IS NULL AND tao_luc < now() - interval '5 minutes';
-  INSERT INTO api.ot_su_co (thiet_bi, chi_so) VALUES (tb, cs) ON CONFLICT (thiet_bi, chi_so) WHERE mo DO NOTHING
+  -- An opening left unfinished for 5 minutes is taken over as the same incident: its request may already have been sent.
+  UPDATE api.ot_su_co SET kiem_luc = now()
+    WHERE thiet_bi = tb AND chi_so = cs AND mo AND pid IS NULL AND kiem_luc < now() - interval '5 minutes'
     RETURNING jsonb_build_object('moi', true, 'id', id) INTO r;
+  IF r IS NULL THEN
+    INSERT INTO api.ot_su_co (thiet_bi, chi_so) VALUES (tb, cs) ON CONFLICT (thiet_bi, chi_so) WHERE mo DO NOTHING
+      RETURNING jsonb_build_object('moi', true, 'id', id) INTO r;
+  END IF;
   IF r IS NULL THEN
     SELECT jsonb_build_object('moi', false, 'id', id, 'pid', pid, 'kiemLuc', kiem_luc) INTO r
       FROM api.ot_su_co WHERE thiet_bi = tb AND chi_so = cs AND mo;

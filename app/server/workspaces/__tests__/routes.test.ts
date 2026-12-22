@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ResolvedBlock } from '../../studio/app.ts'
 import type { RecordDetail, RecordPage, WorkspaceSummary, WorkspaceView } from '../types.ts'
-import { checking, engine, KEY, SECRETS, V2, workspace, xmlOf, type Person } from './engine.ts'
+import { checking, engine, KEY, SECRETS, V1, V2, workspace, xmlOf, type Person } from './engine.ts'
 
 const at = '/' + KEY
 type Row = { view: string[] | 404; waiting: number; canStart: boolean; manage: boolean; cases: Record<string, string[]>; counts: Record<string, number> }
@@ -146,6 +146,35 @@ test('events: names only for those who read them elsewhere, comments for nobody'
   assert.deepEqual(await text('kho.cu'), ['Gửi đề nghị', 'Duyệt cấp: đã xử lý'], 'their step has read rules')
 })
 
+test('the history of a case tells every finished step once, in order', async (t) => {
+  const { get, state } = await engine(t)
+  const texts = async (person: Person, id = 'c3') => (await get<RecordDetail>(person, at + '/records/' + id)).body.events.map((e) => e.text)
+  const c3 = state.cases[2]
+  c3.vars.check_by = 'kho.cu'
+  c3.vars.revisionHistory = JSON.stringify([{ at: '2026-12-02T01:30:00Z', actor: 'an', question: 'ý kiến riêng', comment: '', changes: [] }])
+  const check = { step: 'check', name: 'Kiểm kho' }, approve = { step: 'approve', name: 'Duyệt cấp' }
+  c3.done = [
+    { ...check, at: '2026-12-02T01:10:00Z' },
+    { ...approve, at: '2026-12-02T01:20:00Z' }, // older than the one row the trail still has
+    { step: 'more', name: 'Bổ sung', at: '2026-12-02T01:30:01Z' },
+    { ...check, at: '2026-12-02T01:40:00Z' }, // the same step again, after the supplement
+    { ...check, at: '2026-12-02T01:45:00Z', reason: 'boundary event' }, // stopped by a timer: nobody finished it
+    { ...approve, at: '2026-12-02T02:00:01Z' },
+    { step: 'handover', name: 'Bàn giao', at: '2026-12-02T03:00:00Z' },
+  ]
+  const start = ['Gửi đề nghị', 'Kiểm kho: đã hoàn thành', 'Duyệt cấp: đã xử lý', 'Bổ sung hồ sơ', 'Kiểm kho: đã hoàn thành']
+  for (const person of ['an', 'quan.ly'] as Person[]) assert.deepEqual(await texts(person), [...start, 'Duyệt cấp: Sếp Cũ đã duyệt', 'Bàn giao: đã hoàn thành', 'Đã cập nhật vào dữ liệu Kho'], person)
+  // A handler with read rules learns neither who decided nor what.
+  assert.deepEqual(await texts('kho.cu'), [...start, 'Duyệt cấp: đã xử lý', 'Bàn giao: đã hoàn thành'])
+  assert.ok(!(await get('kho.cu', at + '/records/c3')).text.includes('ý kiến riêng'))
+  // Only the case asked for, even from an engine that ignores the filter.
+  state.cases[0].done = [{ ...check, name: 'Của hồ sơ khác', at: '2026-12-02T01:10:00Z' }]
+  state.ignoreFilters = true
+  assert.ok(!(await texts('an')).some((x) => x.includes('Của hồ sơ khác')))
+  state.down = (path) => path.includes('historic-task-instances')
+  assert.equal((await get('an', at + '/records/c3')).status, 502, 'an outage is not an empty history')
+})
+
 test('a case of one application is not reached through another', async (t) => {
   const { get } = await engine(t)
   assert.equal((await get('an', '/khac/records/c9')).status, 200)
@@ -160,15 +189,89 @@ test('system processes and keys of the release store are not applications', asyn
 })
 
 test('a suspended newest version leaves the application on the one before it, in the list and on its own page', async (t) => {
-  const { get, state } = await engine(t)
+  const { get, send, state } = await engine(t)
   state.deployed[0].suspended = true
   state.deployed.unshift({ ...state.deployed[0], id: KEY + ':1:a', version: 1, suspended: false })
   state.starters[KEY + ':1:a'] = ['nhan-vien']
-  assert.ok((await get<WorkspaceSummary[]>('dung')).body.some((a) => a.key === KEY))
-  assert.equal((await get<WorkspaceView>('dung', at)).body.definition, KEY + ':1:a')
-  state.deployed[0].suspended = true
+  // Their cases stay open to them, but nothing new starts: sending refuses a version that is not the newest.
+  const listed = (await get<WorkspaceSummary[]>('an')).body.find((a) => a.key === KEY)!
+  const view = (await get<WorkspaceView>('an', at)).body
+  assert.deepEqual([listed.canStart, view.canStart, view.definition, view.pages.some((p) => p.kind === 'create')], [false, false, KEY + ':1:a', false])
+  assert.equal(await send('an', KEY + ':1:a'), 409)
+  // Someone who could only start has nothing left here.
   assert.deepEqual((await get<WorkspaceSummary[]>('dung')).body, [])
   assert.equal((await get('dung', at)).status, 404)
+  state.deployed[0].suspended = true
+  assert.ok(!(await get<WorkspaceSummary[]>('an')).body.some((a) => a.key === KEY))
+  assert.equal((await get('an', at)).status, 404)
+})
+
+const RELEASED = 'pfapp-0123456789abcdef'
+// An application of the release store with three deployed versions. The engine only knows that :3 is the newest.
+async function released(t: Parameters<typeof engine>[0]) {
+  const all = await engine(t)
+  const { state } = all
+  const xml = (shape: typeof V1) => xmlOf(shape).replace('id="' + KEY + '"', 'id="' + RELEASED + '"')
+  state.deployed = [1, 2, 3].map((version) => ({ id: RELEASED + ':' + version + ':r', key: RELEASED, version, name: 'Cấp thiết bị', deploymentId: 'r' + version }))
+  for (const [i, shape] of [V1, V2, V2].entries()) state.xml[state.deployed[i].id] = xml(shape)
+  for (const d of state.deployed) state.starters[d.id] = ['nhan-vien']
+  state.cases = state.cases.slice(0, 4).map((c) => ({ ...c, def: RELEASED + (c.def.endsWith(':1:a') ? ':1:r' : ':2:r') }))
+  const use = (version: number) => { state.active = [{ key: RELEASED, definition: RELEASED + ':' + version + ':r' }] }
+  return { ...all, use }
+}
+
+test('a released application is on its active release, whatever was deployed last, before and after a rollback', async (t) => {
+  const { get, send, use } = await released(t)
+  for (const version of [2, 1]) {
+    use(version)
+    const definition = RELEASED + ':' + version + ':r'
+    const view = (await get<WorkspaceView>('an', '/' + RELEASED)).body
+    assert.deepEqual([view.definition, view.canStart, (await get<WorkspaceSummary[]>('an')).body.map((a) => [a.key, a.canStart])], [definition, true, [[RELEASED, true]]])
+    // The price belongs to the first release only.
+    const asked = view.pages.find((p) => p.kind === 'create')!.blocks.find((b) => b.type === 'form')!.fields!.map((f) => f.id)
+    assert.deepEqual(asked, version === 1 ? START1 : START2)
+    // What is offered is what sending accepts, and nothing else is.
+    assert.equal(await send('an', definition), 200)
+    for (const other of [1, 2, 3].filter((v) => v !== version)) assert.equal(await send('an', RELEASED + ':' + other + ':r'), 409)
+  }
+})
+
+test('cases of another release keep the fields and the read rules they started with', async (t) => {
+  const { get, use } = await released(t)
+  use(2)
+  const values = async (person: Person) => Object.fromEntries((await get<RecordPage>(person, '/' + RELEASED + '/records')).body.rows.map((r) => [r.id, Object.keys(r.values)]))
+  for (const person of ['an', 'binh', 'kho.moi', 'sep', 'kho.cu', 'sep.cu', 'quan.ly'] as Person[]) assert.deepEqual(await values(person), MATRIX[person].cases, person)
+  assert.equal((await get<RecordDetail>('an', '/' + RELEASED + '/records/c1')).body.row.values.price, 900)
+  // After a rollback the case of the withdrawn release is still there, as it was.
+  use(1)
+  for (const person of ['binh', 'kho.moi', 'quan.ly'] as Person[]) assert.deepEqual(await values(person), MATRIX[person].cases, person)
+})
+
+test('an application that was never published, or whose release is suspended or gone, is nobody\'s', async (t) => {
+  const { get, send, state, use } = await released(t)
+  const absent = async (why: string) => {
+    for (const person of ['an', 'quan.ly'] as Person[]) {
+      assert.deepEqual((await get<WorkspaceSummary[]>(person)).body, [], why)
+      for (const path of ['', '/records', '/records/c1']) assert.equal((await get(person, '/' + RELEASED + path)).status, 404, why + path)
+    }
+  }
+  await absent('never published')
+  assert.equal(await send('an', RELEASED + ':3:r'), 403)
+  use(1)
+  state.deployed[0].suspended = true
+  await absent('suspended')
+  use(9)
+  await absent('gone from the engine')
+  state.down = (path) => path === '/data/rpc/studio_active'
+  assert.equal((await get('an')).status, 502, 'an outage is not an unpublished application')
+})
+
+test('a newer suspended deployment does not close the active release', async (t) => {
+  const { get, send, state, use } = await released(t)
+  use(2)
+  state.deployed[2].suspended = true
+  const view = (await get<WorkspaceView>('an', '/' + RELEASED)).body
+  assert.deepEqual([view.definition, view.canStart, await send('an', view.definition)], [RELEASED + ':2:r', true, 200])
 })
 
 test('an engine that ignores the history filters still gives nobody another case', async (t) => {

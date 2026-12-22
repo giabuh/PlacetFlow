@@ -5,7 +5,7 @@ import { checks, simulateJoin } from '../parallel.ts'
 import { compile, imported, portable } from '../application.ts'
 import { example, requirementsFor, validPayment } from '../manifest.ts'
 import { paymentPage } from '../payment.ts'
-import { releasedPage } from '../routes.ts'
+import { releasedPage } from '../page.ts'
 
 test('a refusal also waits for the other reviewer before closing', () => {
   assert.deepEqual(simulateJoin({}).active,checks)

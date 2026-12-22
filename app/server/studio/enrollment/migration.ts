@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Draft } from './application.ts'
+import type { MigrationPreview } from '../generic.ts'
 import { audience } from './selection.ts'
 import { checkName, isCheck, resultKey } from './parallel.ts'
 
@@ -14,7 +15,7 @@ function contract(source:Draft, step:string) {
 }
 
 // Compare only validated releases of the closed enrollment schema. Never guess a replacement by label.
-export function migrationPreview(before:Draft, after:Draft, tasks:string[]) {
+export function migrationPreview(before:Draft, after:Draft, tasks:string[]): MigrationPreview {
   const counts = new Map<string,number>()
   for (const step of tasks) counts.set(step,(counts.get(step) ?? 0)+1)
   const rows = [...counts].map(([step,count]) => {
@@ -31,4 +32,3 @@ export function migrationPreview(before:Draft, after:Draft, tasks:string[]) {
   })
   return { total:tasks.length, blocked:rows.some(r => r.reason), rows }
 }
-export type MigrationPreview = ReturnType<typeof migrationPreview>

@@ -17,7 +17,7 @@ import { labelCtx } from './structure.ts'
 import { prepareGraph, fillIds, followKey, endRenames, writeDecl, writeProps, portsOf } from './model.ts'
 import { withWrites } from './ghi.ts'
 import { graphToPackage, packageToGraph, specToGraph } from './codec.ts'
-import { graphLinkFindings } from '../registers/publish.ts'
+import { applicationFindings } from '../registers/publish.ts'
 import { simulations, manifestsFor } from './replay.ts'
 import type { TryRecording } from './types.ts'
 import { canvasVariables, tryGraph, tryGraphs, MAX_VISITS } from './try.ts'
@@ -296,7 +296,7 @@ export function canvasRoutes(
   app.post('/api/admin/canvas/check', { bodyLimit: BODY_LIMIT, config: { rateLimit: limitOf(120) } }, guarded(async (req): Promise<CanvasCheckResponse> => {
     requireAdmin(req.user)
     const { svc, status, current, graph, findings, dataMap } = await prepare(req, (req.body as { graph?: unknown } | undefined)?.graph, (req.body as { baseVersion?: unknown } | undefined)?.baseVersion, readPendingRoles((req.body as { pendingRoles?: unknown } | undefined)?.pendingRoles))
-    findings.push(...await graphLinkFindings(gw, svc, req.user, graph))
+    findings.push(...await applicationFindings(gw, svc, req.user, graph))
     const yours = status === 'yours'
     return {
       graph, findings, dataMap, keyStatus: status,
@@ -309,8 +309,8 @@ export function canvasRoutes(
     requireAdmin(req.user)
     const baseVersion = (req.body as { baseVersion?: unknown } | undefined)?.baseVersion
     const { svc, sources, plugins, key, current, files, graph } = await checked(req, baseVersion)
-    const unlinked = await graphLinkFindings(gw, svc, req.user, graph)
-    if (unlinked.length) throw refusal(400, HAS_ERRORS, unlinked)
+    const pages = await applicationFindings(gw, svc, req.user, graph)
+    if (pages.some(isError)) throw refusal(400, HAS_ERRORS, pages)
     const result = await deployChecked({ gw, svc, user: req.user, key, files, sources, plugins, current, baseVersion, ownershipRefusal, log: req.log, from: 'canvas' } as Parameters<typeof deployChecked>[0])
     app.dichVu.reset()
     if ((result as { conflict?: { message: string; version: number | null } }).conflict) return reply.code(409).send({ message: (result as { conflict: { message: string; version: number | null } }).conflict.message, version: (result as { conflict: { message: string; version: number | null } }).conflict.version })

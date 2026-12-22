@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { dropAt, scrollStep, type Zone } from '../drop.ts'
+import { clip, dropAt, scrollStep, type Zone } from '../drop.ts'
 
 const box = (x: number, y: number, w: number, h: number) => ({ x, y, w, h })
 // A page 400 wide: a, then a section holding two blocks side by side, then an empty section.
@@ -54,6 +54,12 @@ test('beside the only open tab the position still counts the closed ones', () =>
 test('outside the page nothing is aimed at; an empty page takes the first block', () => {
   assert.equal(dropAt(zones, { x: 500, y: 20 }), null)
   assert.deepEqual(dropAt([{ parent: null, box: box(0, 0, 100, 100), items: [] }], { x: 5, y: 5 })?.place, { parent: null, index: 0 })
+})
+
+test('the line stops at the edge of the part that scrolls', () => {
+  assert.deepEqual(clip(box(50, 40, 600, 0), box(100, 0, 300, 400)), box(100, 40, 300, 0))
+  assert.deepEqual(clip(box(120, 350, 0, 200), box(100, 0, 300, 400)), box(120, 350, 0, 50))
+  assert.deepEqual(clip(box(120, 40, 100, 0), box(100, 0, 300, 400)), box(120, 40, 100, 0))
 })
 
 test('near the top or bottom edge the page scrolls, faster the closer it gets', () => {

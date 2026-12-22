@@ -7,8 +7,8 @@ import type { AuthUser } from '../infra/platform.ts'
 import type { DeviceKind } from '../canvas/types.ts'
 import { checkDeviceFiles, headFrom, instanceFiles, BAD_FILE, MAX_FILE_BYTES } from './device.ts'
 import { checkStepUp } from './step-up.ts'
-import { isCheck } from '../studio/parallel.ts'
-import { releasedPage } from '../studio/routes.ts'
+import { isCheck } from '../studio/enrollment/parallel.ts'
+import { releasedPage, requireIndependent } from '../studio/enrollment/page.ts'
 import { requireActive } from '../studio/generic-active.ts'
 import { isStudioKey, isSystemProcess, keyOf } from '../workflow/system.ts'
 import { HANG_CHO } from '../workflow/cong-khai.ts'
@@ -201,11 +201,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
   if (passkey && troLy) throw new HttpError(403, 'Bước này cần xác nhận bằng passkey, trợ lý không duyệt thay được.')
   const vars = await gw<FlowableVariable[]>(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
   const previous = Object.fromEntries(vars.map((v) => [v.name, v.value]))
-  if (page && isCheck(task.taskDefinitionKey)) {
-    const other = task.taskDefinitionKey === 'reviewOne' ? 'reviewTwo_by' : 'reviewOne_by'
-    if (!user.username || previous.initiator === user.username || previous[other] === user.username)
-      throw new HttpError(403,'Cần người khác xét duyệt độc lập.')
-  }
+  if (page) requireIndependent(page, user.username, previous)
   const draft = validateDraft(props, values, false, { previous })
   checkAttachment(draft.values)
   // A file the request already holds stays attachable (a revision keeps earlier files, legacy ones included).

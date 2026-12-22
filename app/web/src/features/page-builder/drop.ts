@@ -32,6 +32,13 @@ export function dropAt(zones: Zone[], p: Point): { place: Place; line: Box } | n
   return { place: { parent, index: items[at].index + (after ? 1 : 0) }, line: { x: near.x, y: after ? near.y + near.h + GAP : near.y - GAP, w: near.w, h: 0 } }
 }
 
+// The part of a line that is inside the view, so it never runs over the panels beside it.
+export function clip(line: Box, view: Box): Box {
+  const x = Math.max(line.x, view.x)
+  const y = Math.max(line.y, view.y)
+  return { x, y, w: Math.max(Math.min(line.x + line.w, view.x + view.w) - x, 0), h: Math.max(Math.min(line.y + line.h, view.y + view.h) - y, 0) }
+}
+
 const EDGE = 56
 // Pixels to scroll this frame while the pointer is near an edge of the view.
 export function scrollStep(y: number, top: number, bottom: number): number {

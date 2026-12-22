@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { example, pageProblem, type PageLayout } from '../manifest.ts'
+import { example, pageProblem } from '../manifest.ts'
+import { type PageLayout } from '../../presentation.ts'
 import { imported, portable, readDraft } from '../application.ts'
 import { selection } from '../selection.ts'
 import { review } from '../impact.ts'

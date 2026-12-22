@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import type { NoteBlock, PageLayout } from '../../../../server/studio/manifest.ts'
+import type { NoteBlock, PageLayout } from '../../../../server/studio/presentation.ts'
 defineProps<{ layout?: PageLayout; section: NoteBlock['section'] }>()
 </script>
 

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Build this per draft. Stable IDs, never translated words or array positions, connect the two pages.
-import type { StaffNode } from '../canvas/types.ts'
-import { checkGraphShape } from '../canvas/shape.ts'
-import { HttpError } from '../errors.ts'
+import type { StaffNode } from '../../canvas/types.ts'
+import { checkGraphShape } from '../../canvas/shape.ts'
+import { HttpError } from '../../errors.ts'
 import { compile, type Draft } from './application.ts'
 import { cashier } from './payment.ts'
-import { validPayment, ACTION, isDestination, STEP, defaultPage, fields, fieldTypes, intakeFields, placementContext, isLabel, pageProblem, validLayout, validOrder, type FieldId, type SourceField, type StepPage } from './manifest.ts'
+import { validPayment, ACTION, STEP, defaultPage, fields, fieldTypes, intakeFields, placementContext, pageProblem, validOrder, type FieldId, type SourceField, type StepPage } from './manifest.ts'
+import { isDestination, isLabel, validLayout } from '../presentation.ts'
 
 type Audience = 'accounting' | 'intake' | 'placement' | 'management'
 export type Target = 'reviewOne' | 'payment-links' | 'graph' | 'context' | 'heading' | 'button' | 'reorder' | 'manager' | 'starter' | 'accountant' | 'handler' | 'local' |

@@ -14,9 +14,16 @@ import { availableTemplates } from '../workflow/templates.ts'
 import { validatePackage } from '../workflow/validate.ts'
 import { t, T } from '../org/terms.ts'
 import { flowOf, resolveApp, type App, type FlowField, type ResolvedBlock, type ResolvedPage } from './app.ts'
-import type { MigrationPreview } from './migration.ts'
 import { defaultWorkspace, studioKey } from './workspace.ts'
 
+// What one publication changes. 'mobile' exists for enrollment pages only.
+export type Scope = 'all' | 'page' | 'mobile'
+// Open tasks of an earlier release, by step, and why a step could not continue on the active one.
+export type MigrationPreview = {
+  total: number
+  blocked: boolean
+  rows: { name: string; target: string | undefined; count: number; reason: string | null; fields: string[] }[]
+}
 export type AppDraft = { kind: 'app'; graph: CanvasGraph; slug: string; version: string }
 // roles: every group code of the organization. actor: the groups of the administrator. also: findings only the server can
 // compute (the people holding a group, the other public services). book: the register the cases are kept in, absent when
@@ -201,7 +208,7 @@ function changes(base: AppDraft, graph: CanvasGraph, app: App, env: Env): Findin
   return out
 }
 
-export function selectApp(input: unknown, active: AppDraft | null, scope: unknown = 'all'): { source: AppDraft; scope: 'all' | 'page' } {
+export function selectApp(input: unknown, active: AppDraft | null, scope: unknown = 'all'): { source: AppDraft; scope: Scope } {
   const draft = input as AppDraft
   const pages = active && { ...active, graph: { ...active.graph, process: { ...active.graph.process, workspace: draft.graph.process.workspace } } }
   // The administrator still confirms the explicit scope returned by impact.

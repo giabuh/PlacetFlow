@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
-import type { Ctx } from '../index.ts'
-import { HttpError } from '../errors.ts'
-import { guestInput, validId, type AccessMode, type GuestForm } from './guest.ts'
+import type { Ctx } from '../../index.ts'
+import { HttpError } from '../../errors.ts'
+import { guestInput, type AccessMode, type GuestForm } from './guest.ts'
+import { validId } from '../http.ts'
 import { digest, freshToken, matchesVerifier } from './guest-secrets.ts'
 
 const closed = () => new HttpError(404, 'Biểu mẫu không còn nhận đăng ký.')

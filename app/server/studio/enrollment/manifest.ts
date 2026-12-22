@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The portable subset has no local roles, credentials, samples or engine identifiers.
 // Imported by the Hub worker, Canvas and the API. Keep it independent of Node.
+import { exact, isDestination, isLabel, validLayout, type Destination, type PageLayout } from '../presentation.ts'
+
 export const FORMAT = 'placetflow-application/1'
 export const FILE = 'application.json'
 export const WORKFLOW = 'enrollment'
@@ -13,13 +15,6 @@ export const fields = ['lop', 'soBuoi'] as const
 export const fieldTypes = { title: 'string', phone: 'string', fee: 'long', lop: 'string', soBuoi: 'long' } as const
 export type SourceField = keyof typeof fieldTypes
 export type FieldId = typeof fields[number]
-export type NoteBlock = { section: 'context' | 'form'; text: string; style: 'plain' | 'accent' }
-export const palettes = ['blue','teal','indigo'] as const
-export type Palette = typeof palettes[number]
-export type PageLayout = { palette?: Palette; columns: 1 | 2; density: 'normal' | 'compact'; notes: NoteBlock[] }
-export const destinations = ['tasks','workbench','catalog'] as const
-export type Destination = typeof destinations[number]
-export const isDestination = (v: unknown): v is Destination => destinations.some(d => d === v)
 export type StepPage = {
   afterSubmit?: Destination
   layout?: PageLayout
@@ -65,22 +60,8 @@ export function requirementsFor(page: StepPage, payment?: PaymentPage): Requirem
   if (payment?.child) operations.push('workflow.call')
   return [...new Set(operations)].sort().map((id) => ({ id, version: '1.0.0' }))
 }
-export const isLabel = (s: unknown): s is string =>
-  typeof s === 'string' && s.length <= 96 && !!s.trim() && /^[\p{L}\p{M}\p{N} .(),–'/-]+$/u.test(s) && !/\d{7}|www\.|\/\//i.test(s)
-const exact = (v: unknown, keys: string): v is Record<string, unknown> =>
-  !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).sort().join(' ') === keys.split(' ').sort().join(' ') &&
-  keys.split(' ').every((key) => Object.hasOwn(v, key))
-
 export const validOrder = (items: unknown): items is FieldId[] =>
   Array.isArray(items) && items.length === fields.length && fields.every((id) => items.includes(id))
-
-export function validLayout(v: unknown): v is PageLayout {
-  const themed = !!v && typeof v === 'object' && Object.hasOwn(v,'palette')
-  return exact(v, 'columns density notes'+(themed?' palette':'')) && (!themed || palettes.some(p => p === v.palette)) && (v.columns === 1 || v.columns === 2)
-    && (v.density === 'normal' || v.density === 'compact') && Array.isArray(v.notes) && v.notes.length <= 4
-    && v.notes.every(n => exact(n, 'section text style') && (n.section === 'context' || n.section === 'form')
-      && (n.style === 'plain' || n.style === 'accent') && isLabel(n.text))
-}
 
 export function pageProblem(v: unknown): string | null {
   const event = v != null && typeof v === 'object' && Object.hasOwn(v, 'afterSubmit')

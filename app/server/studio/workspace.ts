@@ -2,7 +2,7 @@
 // Presentation of an application, carried inside the deployed definition (data object giaoDien). Only what an administrator
 // changed is stored: a page the workflow can generate is never written down, so it keeps following the workflow (app.ts).
 // Nothing here grants access. The server filters pages, fields and records for the viewer before it answers.
-import { palettes, type Palette } from './manifest.ts'
+import { palettes, type Palette } from './presentation.ts'
 
 export const blockTypes = ['heading', 'text', 'divider', 'section', 'columns', 'tabs', 'button', 'links',
   'stats', 'chart', 'tasks', 'records', 'register', 'form', 'summary', 'history'] as const

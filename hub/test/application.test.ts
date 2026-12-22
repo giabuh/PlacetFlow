@@ -9,7 +9,7 @@ import type { PackDetailResponse, UploadCheckResponse } from '../src/worker/type
 import { call, login, makeEnv, mstText } from './helpers.ts'
 import { checkPack } from '../src/worker/rules.ts'
 
-const fixture = (name: string) => readFileSync(new URL('../../app/server/studio/fixtures/' + name + '.json', import.meta.url), 'utf8')
+const fixture = (name: string) => readFileSync(new URL('../../app/server/studio/enrollment/fixtures/' + name + '.json', import.meta.url), 'utf8')
 const preview = (name: string, version = '1.0.0') => checkPack({ slug: 'ghi-danh', version,
   files: [{ name: 'application.json', content: fixture(name) }] })
 

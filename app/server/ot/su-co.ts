@@ -2,7 +2,7 @@
 // IT/OT convergence: a reading past its threshold starts the rule's business request (api.ot_nguong) through the same path as
 // POST /api/requests, as the rule's requester, with the recent readings attached as a file. One open incident per device and
 // metric (api.ot_mo_su_co) de-duplicates it; the incident closes once its request has ended, so the next breach opens another.
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { FastifyBaseLogger } from 'fastify'
 import type { Ctx } from '../index.ts'
 
@@ -22,11 +22,14 @@ export type Vuot = {
 }
 
 type Claim = { moi: boolean; id: number; pid?: string | null; kiemLuc?: string }
-type StartFn = (svc: string, username: string, processId: string, values: unknown, log: FastifyBaseLogger) => Promise<{ process_instance_id: string; title?: string | null }>
+type StartFn = (svc: string, username: string, processId: string, values: unknown, log: FastifyBaseLogger, sent?: { requestId: string; sameById: boolean }) => Promise<{ process_instance_id: string; title?: string | null }>
 
 const enc = encodeURIComponent
 // An open request is asked about at most once a minute; a rule that failed waits 5 minutes before it tries again.
 const CHECK_MS = 60_000
+// One request per incident: the same id on every try, so a start whose answer was lost is found instead of repeated.
+const requestIdOf = (incident: number): string => createHash('sha256').update(`ot_su_co:${incident}`).digest('hex').slice(0, 32).replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
+const UNCONFIRMED = new Set(['start-uncertain', 'start-pending'])
 const RETRY_MS = 5 * 60_000
 const EVIDENCE = 20
 
@@ -74,10 +77,12 @@ export function createSuCo({ gw, bffToken, putFile, start, log, now = Date.now }
         await putFile(key, text, 'text/plain', b.nguoiDeNghi!)
         vars.bangChung = key
       }
-      started = await start(svc, b.nguoiDeNghi!, def.id, fillForm(b.mau, vars), log)
+      started = await start(svc, b.nguoiDeNghi!, def.id, fillForm(b.mau, vars), log, { requestId: requestIdOf(id), sameById: true })
     } catch (err) {
       failedAt.set(`${b.thietBi}:${b.chiSo}`, now())
       log.warn({ err, detail: (err as { detail?: unknown }).detail, thietBi: b.thietBi, chiSo: b.chiSo }, 'ot: breach request not started')
+      // It may exist. The incident stays open, and api.ot_mo_su_co hands the same one to the next breach after the wait.
+      if (UNCONFIRMED.has((err as { code?: string }).code ?? '')) return
       await patch(svc, id, { mo: false, dong_luc: new Date(now()).toISOString(), loi: String((err as Error).message ?? err).slice(0, 300) })
         .catch((e) => log.error({ err: e }, 'ot: incident not closed'))
       return

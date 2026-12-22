@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { FastifyInstance } from 'fastify'
-import type { Ctx } from '../index.ts'
-import type { FlowableHistoricInstance } from '../requests/types.ts'
-import { HttpError } from '../errors.ts'
-import { APPROVED_END_ID } from '../workflow/progress.ts'
+import type { Ctx } from '../../index.ts'
+import type { FlowableHistoricInstance } from '../../requests/types.ts'
+import { HttpError } from '../../errors.ts'
+import { APPROVED_END_ID } from '../../workflow/progress.ts'
 import { isCheck } from './parallel.ts'
-import { validId } from './guest.ts'
+import { validId } from '../http.ts'
 
 export type CustomerEntry = {
   id: string

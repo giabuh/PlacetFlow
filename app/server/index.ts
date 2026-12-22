@@ -260,7 +260,7 @@ declare module 'fastify' {
     chat: ReturnType<typeof startChatNotifier> | null
     pluginCatalog: { start: () => void; [key: string]: unknown }
     processCatalog: (user: AuthUser, log: FastifyBaseLogger) => Promise<unknown[]>
-    startRequest: (svc: string, username: string, processId: string, values: unknown, log: FastifyBaseLogger) => Promise<{ process_instance_id: string; title?: string | null }>
+    startRequest: (svc: string, username: string, processId: string, values: unknown, log: FastifyBaseLogger, sent?: { requestId?: string; userId?: string; sameById?: boolean }) => Promise<{ process_instance_id: string; title?: string | null }>
   }
 }
 

@@ -193,7 +193,8 @@ const editable = computed(() => held.value && wide && viewOnly.value === null)
 const creating = computed(() => baseVersion.value === null)
 // The application's findings are worked out from the graph on the board, so they are never older than it.
 const pageFindings = computed((): AppCanvasFinding[] => (studio.value ? [] : appFindings(graph.value)))
-const findings = computed((): CanvasFinding[] => [...state.value.findings, ...pageFindings.value])
+// The server sends the page findings too (codes app-*); the ones computed here follow the draft at once and can be repaired.
+const findings = computed((): CanvasFinding[] => [...state.value.findings.filter((f) => !f.code.startsWith('app-')), ...pageFindings.value])
 const flowErrors = computed(() => state.value.findings.filter((f) => f.severity === 'error'))
 const errors = computed(() => findings.value.filter((f) => f.severity === 'error'))
 const warnings = computed(() => findings.value.filter((f) => f.severity === 'warning').map((f) => f.message))

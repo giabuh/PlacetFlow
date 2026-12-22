@@ -30,6 +30,11 @@ BEGIN
   ASSERT (c ->> 'moi')::boolean, 'the first claim opens the incident';
   r := api.ot_mo_su_co('{"thietBi": "t-tb", "chiSo": "nhiet-do"}');
   ASSERT NOT (r ->> 'moi')::boolean AND r ->> 'id' = c ->> 'id', 'a second claim gets the open one';
+  UPDATE api.ot_su_co SET kiem_luc = now() - interval '6 minutes' WHERE id = (c ->> 'id')::bigint;
+  r := api.ot_mo_su_co('{"thietBi": "t-tb", "chiSo": "nhiet-do"}');
+  ASSERT (r ->> 'moi')::boolean AND r ->> 'id' = c ->> 'id', 'an unfinished opening is taken over as the same incident';
+  r := api.ot_mo_su_co('{"thietBi": "t-tb", "chiSo": "nhiet-do"}');
+  ASSERT NOT (r ->> 'moi')::boolean, 'by one caller only';
   UPDATE api.ot_su_co SET mo = false WHERE id = (c ->> 'id')::bigint;
   r := api.ot_mo_su_co('{"thietBi": "t-tb", "chiSo": "nhiet-do"}');
   ASSERT (r ->> 'moi')::boolean AND r ->> 'id' <> c ->> 'id', 'after it closes a new one opens';

@@ -3,7 +3,7 @@
      is made, and an empty name shows what the workflow generates. `inline` is for a test, as in DeployDialog. -->
 <script setup lang="ts">
 import { computed, ref, type PropType } from 'vue'
-import { palettes } from '../../../../../server/studio/manifest.ts'
+import { palettes } from '../../../../../server/studio/presentation.ts'
 import { views, type View, type Workspace } from '../../../../../server/studio/workspace.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'

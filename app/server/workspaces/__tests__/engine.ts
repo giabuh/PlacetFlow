@@ -63,7 +63,9 @@ export const V2: Shape = { ...V1, start: [title, item, field('urgent', 'Mức g�
   workspace: { ...workspace, pages: [workspace.pages[0]] } }
 
 type Task = { step: string; name: string; groups: string[]; assignee?: string; category?: string }
-export type FakeCase = { id: string; def: string; at: string; end?: string; endId?: string; vars: Record<string, unknown>; task?: Task }
+export type FakeCase = { id: string; def: string; at: string; end?: string; endId?: string; vars: Record<string, unknown>; task?: Task; done?: Done[] }
+// Finished tasks as the engine keeps them: the service account completes them, so no person is named. reason: ended by a timer or a stop.
+type Done = { step: string; name: string; at: string; reason?: string }
 export const checking: Task = { step: 'check', name: 'Kiểm kho', groups: ['kho'] }
 const approving: Task = { step: 'approve', name: 'Duyệt cấp', groups: ['truong-phong'] }
 // What the platform leaves in the variables of every case. None of it may ever come out.
@@ -81,12 +83,13 @@ export const CASES = (): FakeCase[] => [
 
 export type Engine = {
   as: Person; roles?: string[]; cases: FakeCase[]; xml: Record<string, string>; starters: Record<string, string[]>; deployed: FlowableProcessDefinition[]
+  active: { key: string; definition: string }[] // releases in use, as api.studio_active answers
   ignoreFilters?: boolean; bareBatches?: boolean; down?: (path: string) => boolean; calls: { path: string; body?: Record<string, unknown> }[]; before?: (path: string) => void
 }
 const def = (key: string, version: number, tag: string): FlowableProcessDefinition => ({ id: `${key}:${version}:${tag}`, key, version, name: key, deploymentId: 'd' + version })
 
 export async function engine(t: TestContext) {
-  const state: Engine = { as: 'an', cases: CASES(), calls: [],
+  const state: Engine = { as: 'an', cases: CASES(), calls: [], active: [],
     deployed: [def(KEY, 2, 'b'), def('khac', 1, 'x'), def('xac-nhan-lien-thong', 1, 's'), def('pfapp-0123456789abcdef', 1, 'e')],
     xml: { [KEY + ':1:a']: xmlOf(V1), [KEY + ':2:b']: xmlOf(V2), 'khac:1:x': xmlOf(V1).replace('id="' + KEY + '"', 'id="khac"').replace('Cấp thiết bị', 'Việc khác') },
     starters: { [KEY + ':2:b']: ['nhan-vien'], 'khac:1:x': ['khong-ai'], 'xac-nhan-lien-thong:1:s': [], 'pfapp-0123456789abcdef:1:e': [] } }
@@ -117,7 +120,16 @@ export async function engine(t: TestContext) {
       if (url.searchParams.get('sort') === 'version') found.sort((a, b) => url.searchParams.get('order') === 'desc' ? b.version - a.version : a.version - b.version)
       return page(found, { size: url.searchParams.get('size') ?? 10, start: url.searchParams.get('start') ?? 0 })
     }
+    if (path === '/data/rpc/studio_active') return state.active.filter((a) => (b.p_keys as string[]).includes(a.key))
     if (path.endsWith('/identitylinks')) return state.starters[id].map((group) => ({ type: 'candidate', group }))
+    if (/^\/workflow\/repository\/process-definitions\/[^/]+$/.test(path)) { const d = state.deployed.find((x) => x.id === id); if (!d) throw gone(); return d }
+    if (url.pathname === '/workflow/form/form-data') return { formProperties: [] }
+    if (path === '/workflow/runtime/process-instances') {
+      if (state.deployed.find((d) => d.id === b.processDefinitionId)?.suspended) throw new HttpError(502, 'suspended')
+      return { id: 'new', processDefinitionId: b.processDefinitionId }
+    }
+    if (path === '/workflow/query/historic-task-instances') return page(state.cases.filter((c) => state.ignoreFilters || c.id === b.processInstanceId).flatMap((c) => (c.done ?? []).map((x, i) => ({ id: c.id + '-' + i, name: x.name,
+      taskDefinitionKey: x.step, processInstanceId: c.id, endTime: x.at, deleteReason: x.reason ?? null, assignee: null }))), b)
     if (path === '/workflow/query/historic-process-instances' && (b.variables as { name?: string; operation: string }[] | undefined)?.some((q) => !q.name && q.operation !== 'equals')) throw new HttpError(502, 'Value-only query needs equals')
     if (path === '/workflow/query/historic-process-instances') return page(state.cases.filter((c) => matches(c, b)).map((c) => history(c, !(state.bareBatches && b.processInstanceIds))), b)
     if (path === '/workflow/query/tasks') return page(state.cases.filter((c) => c.task && (b.processDefinitionKey === undefined || c.def.split(':')[0] === b.processDefinitionKey)
@@ -130,7 +142,7 @@ export async function engine(t: TestContext) {
     if (url.pathname.startsWith('/data/')) return []
     throw new Error('unexpected ' + path)
   }
-  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service',
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ekgSync: { run: async () => ({}), touch() {}, start() {} },
     verifyUser: async () => ({ username: state.as, name: state.as, roles: state.roles ?? PEOPLE[state.as], token: 'user' }) as AuthUser } as unknown as AppDeps)
   t.after(() => app.close())
   const get = async <T>(person: Person, path = '') => {
@@ -138,5 +150,9 @@ export async function engine(t: TestContext) {
     const res = await app.inject({ method: 'GET', url: '/api/workspaces' + path, headers: { authorization: 'Bearer x' } })
     return { status: res.statusCode, text: res.body, body: res.json() as T }
   }
-  return { state, get }
+  const send = async (person: Person, processId: string) => {
+    state.as = person
+    return (await app.inject({ method: 'POST', url: '/api/requests', headers: { authorization: 'Bearer x' }, payload: { processId, values: {} } })).statusCode
+  }
+  return { state, get, send }
 }

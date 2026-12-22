@@ -2,9 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { childBlocks, extractChild, transfer } from '../child.ts'
-import { imported } from '../../studio/application.ts'
-import { example } from '../../studio/manifest.ts'
-import { paymentPage } from '../../studio/payment.ts'
+import { imported } from '../../studio/enrollment/application.ts'
+import { example } from '../../studio/enrollment/manifest.ts'
+import { paymentPage } from '../../studio/enrollment/payment.ts'
 
 const group = {id:'nhom1',name:'Xử lý',nodes:['placement','payment'],auto:false,collapsed:true}
 const graph = () => imported({...example(),payment:paymentPage()}).graph

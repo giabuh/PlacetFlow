@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Disposable workspace per mock page load. The actual review and validation stay shared.
 import { SOURCES } from '../../test/support/test-sources.ts'
-import { imported, portable, type Saved } from '../../server/studio/application.ts'
+import { imported, portable, type Saved } from '../../server/studio/enrollment/application.ts'
 import { created, enrollmentOnly, isApp, kindOf, type AnyDraft } from '../../server/studio/kind.ts'
-import type { Scope } from '../../server/studio/selection.ts'
-import { example } from '../../server/studio/manifest.ts'
+import type { Scope } from '../../server/studio/generic.ts'
+import { example } from '../../server/studio/enrollment/manifest.ts'
 import { apiError } from '../src/core/api-error.ts'
 import { pluginManifests } from './builder-fixtures.ts'
 import { roles } from './fixtures.ts'
 import { ownBook } from './registers.mock.ts'
 
-import { guestForm, shareOptions, type GuestPage, type Interest } from '../../server/studio/guest.ts'
+import { guestForm, shareOptions, type GuestPage, type Interest } from '../../server/studio/enrollment/guest.ts'
 import { demoCustomer, host } from './guest-channel.ts'
 
 const presets = new Map<string, { heading: string; courses: string[] }>()

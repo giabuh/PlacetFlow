@@ -3,7 +3,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { api } from '../../core/api.ts'
 import { RELOAD, REFRESH, ROUTE, NAVIGATE } from '../../core/run.ts'
-import type { Interest } from '../../../../server/studio/guest.ts'
+import type { Interest } from '../../../../server/studio/enrollment/guest.ts'
 import type { ApiError } from '../../core/api-error.ts'
 import { routeOf } from '../../core/router.ts'
 import { toast } from '../../ui/toast.ts'

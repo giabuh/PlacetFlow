@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { isLabel } from './manifest.ts'
+import { isLabel } from '../presentation.ts'
+import { validId } from '../http.ts'
 
 export type GuestForm = { heading: string; courses: string[] }
 export type GuestPage = GuestForm & { id: string; mode?: AccessMode; expires?: string | null; recipient?: string | null; used?: string | null }
 export type Interest = { id: string; name: string; phone: string; course: string; received: string }
-export const validId = (id: unknown): id is string => typeof id === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)
 export const guestForm = (value: unknown): GuestForm | null => {
   if (!value || typeof value !== 'object' || Object.keys(value).sort().join() !== 'courses,heading') return null
   const { heading, courses } = value as GuestForm

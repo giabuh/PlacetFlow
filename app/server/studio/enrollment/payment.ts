@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { CanvasGraph, StaffNode } from '../canvas/types.ts'
+import type { CanvasGraph, StaffNode } from '../../canvas/types.ts'
 import { ACTION, STEP } from './manifest.ts'
 
 export const paymentPage = () => ({

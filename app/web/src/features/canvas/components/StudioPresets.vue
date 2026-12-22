@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
-import type { PageLayout } from '../../../../../server/studio/manifest.ts'
+import type { PageLayout } from '../../../../../server/studio/presentation.ts'
 import { resourceFormat } from '../../../../../server/studio/resource.ts'
 import { createPresetWorker } from '../model/create-preset-worker.ts'
 import { checkPreset, type Preset } from '../model/preset.ts'

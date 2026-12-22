@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { ref, computed, provide, watch, watchEffect, onMounted, onBeforeUnmount, defineAsyncComponent, type AsyncComponentLoader, type Component } from 'vue'
 import { kc, api } from './core/api.ts'
-import { isDestination } from '../../server/studio/manifest.ts'
+import { isDestination } from '../../server/studio/presentation.ts'
 import { personName } from './core/format.ts'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './core/run.ts'
 import { knownRoute, parseRoute, routeOf, type ParsedRoute, type RouteName, type RouteParamValues, type RouteQuery, type RouteQueryValues } from './core/router.ts'

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The mock workspace lives in its original tab. No guest data is saved in browser storage.
 import { apiError } from '../src/core/api-error.ts'
-import { guestInput, type GuestPage, type Interest } from '../../server/studio/guest.ts'
+import { guestInput, type GuestPage, type Interest } from '../../server/studio/enrollment/guest.ts'
 
 export const demoCustomer = '00000000-0000-4000-8000-000000000037'
 export function visitor(page: string) {

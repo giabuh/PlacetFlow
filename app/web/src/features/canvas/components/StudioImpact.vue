@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { Finding, Impact, Target } from '../../../../../server/studio/impact.ts'
+import type { Finding, Impact, Target } from '../../../../../server/studio/enrollment/impact.ts'
 import UiButton from '../../../ui/UiButton.vue'
 
 const props = defineProps<{

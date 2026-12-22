@@ -7,9 +7,9 @@ import { fieldAccess, taskFieldsOf } from '../workflow/task-fields.ts'
 import { HttpError } from '../errors.ts'
 import type { Ctx } from '../index.ts'
 import type { AuthUser, IdpResponse } from '../infra/platform.ts'
-import { releasedPage } from '../studio/routes.ts'
+import { releasedPage } from '../studio/enrollment/page.ts'
 import { requireActive, startableNow } from '../studio/generic-active.ts'
-import { isCheck } from '../studio/parallel.ts'
+import { isCheck } from '../studio/enrollment/parallel.ts'
 import { isStudioKey, isSystemProcess, keyOf } from '../workflow/system.ts'
 import { toVariables, describe, processName } from '../workflow/forms.ts'
 import { intakeOrThrow } from '../workflow/intake.ts'
@@ -183,7 +183,7 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
 // Starts a request as `username`; the caller has already checked that this person may start this definition.
 // Shared with the device page's breach rules (server/ot/su-co.ts), which start one for the device's requester.
 // A case that belongs to a register row (Workspace.record) is reserved first. sent.requestId then makes sending it again safe.
-async function startRequest(svc: string, username: string, processId: string, values: unknown, log: FastifyBaseLogger, sent: { requestId?: string; userId?: string } = {}): Promise<CreateRequestResponse> {
+async function startRequest(svc: string, username: string, processId: string, values: unknown, log: FastifyBaseLogger, sent: { requestId?: string; userId?: string; sameById?: boolean } = {}): Promise<CreateRequestResponse> {
   await requireActive(gw, svc, processId, W)
   // A public process is started through the ticket handler only (dich-vu/routes.ts): every case of it has a number.
   // Here, not in the POST route, because this function is shared (ot/su-co.ts starts requests through it).
@@ -203,7 +203,7 @@ async function startRequest(svc: string, username: string, processId: string, va
   const link = workspaceOf(config)?.record
   let row: RequestRow
   if (link) {
-    row = await startLinked({ gw, words, log }, svc, link, { username, userId: sent.userId ?? username, requestId: sent.requestId ?? randomUUID(), definition: processId,
+    row = await startLinked({ gw, words, log }, svc, link, { username, userId: sent.userId ?? username, requestId: sent.requestId ?? randomUUID(), sameById: sent.sameById, definition: processId,
       processKey: keyOf(processId) ?? (await gw<FlowableProcessDefinition>(svc, `/workflow/repository/process-definitions/${enc(processId)}`)).key,
       values: taken.values, personal: Object.keys(personalOf(config)), title: titled }, start)
   } else {
@@ -450,6 +450,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     }
   }
   const page = isStudioKey(pi.processDefinitionId) ? await releasedPage(gw, svc, pi.processDefinitionId, task.taskDefinitionKey, req.user.roles) : undefined
+  const captions = new Map(Object.entries(page?.captions ?? {}))
   return {
     id: task.id,
     taskDefinitionKey: task.taskDefinitionKey,
@@ -465,7 +466,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     // supplement round is the earlier decision ('bo-sung') and question (kept apart in lastComment). The requester's
     // supplement step keeps their earlier answers to edit.
     form: withHints(access.editable(form).map((p) => ({ ...p,
-      ...(page?.captions && (p.id === 'lop' || p.id === 'soBuoi') && page.captions[p.id] && { name: page.captions[p.id] }),
+      ...(captions.get(p.id) && { name: captions.get(p.id) }),
       value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })), hints),
     details: describe(start.filter((p) => access.canRead(p.id)), vars),
     // The AI label helps whoever decides; the requester's supplement step never shows it.

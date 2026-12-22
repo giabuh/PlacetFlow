@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { nextTick, onMounted, ref } from 'vue'
-import type { GuestForm } from '../../../../server/studio/guest.ts'
-import { guestForm, guestInput, validGuestName } from '../../../../server/studio/guest.ts'
+import type { GuestForm } from '../../../../server/studio/enrollment/guest.ts'
+import { guestForm, guestInput, validGuestName } from '../../../../server/studio/enrollment/guest.ts'
 import { BAO, CHON, LOI, NEN, NHAN, NUT, O, PHU, TIEU_DE, TRANG } from '../dich-vu/lop.ts'
 
 const props = defineProps<{ send?: (body?: unknown) => Promise<unknown>; preview?: GuestForm }>()

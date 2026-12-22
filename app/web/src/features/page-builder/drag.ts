@@ -2,7 +2,7 @@
 // Pointer dragging over the page and over the structure list. Both are measured the same way, so both take the same drops.
 import { onBeforeUnmount, ref } from 'vue'
 import type { Block, BlockType } from '../../../../server/studio/workspace.ts'
-import { dropAt, scrollStep, type Box, type Zone } from './drop.ts'
+import { clip, dropAt, scrollStep, type Box, type Zone } from './drop.ts'
 import type { Place, Refusal } from './ops.ts'
 
 export type Held = { kind: 'new'; type: BlockType } | { kind: 'move'; id: string }
@@ -40,7 +40,7 @@ export function useDrag({ surfaces, blocks, refuse, drop }: Options) {
     const refusal = found && refuse(held, found.place)
     // Over itself a block simply stays; that needs no message.
     const idle = !found || refusal === 'inside-itself'
-    drag.value = { held, x, y, at: idle || refusal ? null : found.place, line: idle ? null : found.line, refusal: idle ? null : refusal }
+    drag.value = { held, x, y, at: idle || refusal ? null : found.place, line: idle ? null : clip(found.line, boxOf(surface!.view)), refusal: idle ? null : refusal }
     return surface
   }
   function tick() {

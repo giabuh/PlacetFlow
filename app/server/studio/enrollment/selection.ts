@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { HttpError } from '../errors.ts'
+import { HttpError } from '../../errors.ts'
 import type { Draft } from './application.ts'
 import { cashier } from './payment.ts'
 import { STEP } from './manifest.ts'
+import type { Scope } from '../generic.ts'
 
-export type Scope = 'all' | 'page' | 'mobile'
 export type History = {
   active: number | null
   revision: number

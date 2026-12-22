@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { ref } from 'vue'
-import type { Draft,Saved } from '../../../../../server/studio/application.ts'
-import { proposedPage,type Proposal } from '../../../../../server/studio/proposal.ts'
-import type { Destination,StepPage } from '../../../../../server/studio/manifest.ts'
+import type { Draft,Saved } from '../../../../../server/studio/enrollment/application.ts'
+import { proposedPage,type Proposal } from '../../../../../server/studio/enrollment/proposal.ts'
+import type { StepPage } from '../../../../../server/studio/enrollment/manifest.ts'
+import type { Destination } from '../../../../../server/studio/presentation.ts'
 import { api } from '../../../core/api.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import { input } from '../../../ui/classes.ts'

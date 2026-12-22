@@ -60,7 +60,7 @@ const TABS = { pages: 'Trang', library: 'Thêm khối', tree: 'Cấu trúc' }
 const pane = ref<'tools' | 'page' | 'settings'>('page')
 const PANES = { tools: 'Trang và khối', page: 'Xem trang', settings: 'Cài đặt' }
 const device = ref<Device>(typeof innerWidth === 'number' && deviceOf(innerWidth) === 'phone' ? 'phone' : 'desktop')
-const FRAME: Record<Device, Record<string, string>> = { desktop: { minWidth: '720px' }, tablet: { width: '820px' }, phone: { maxWidth: '390px' } }
+const FRAME: Record<Device, Record<string, string>> = { desktop: { minWidth: '560px' }, tablet: { minWidth: '560px', maxWidth: '820px' }, phone: { maxWidth: '390px' } }
 
 const view = computed<WorkspaceView>(() => ({ key: app.value.key, name: app.value.name, subject: app.value.subject, create: app.value.create,
   palette: props.workspace.palette, waiting: 0, canStart: true, manage: true, definition: '', open: props.workspace.open, steps: app.value.steps, pages: app.value.pages }))

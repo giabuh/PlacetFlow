@@ -38,12 +38,16 @@ const CASE = /^[\w.:-]{1,100}$/
 const STAGE = /^[A-Za-z_][\w.-]{0,79}$/
 
 // The definition new cases of an application start on: every application, or the one named. A release store plugs in here.
-export type CurrentDefinitions = (svc: string, key?: string) => Promise<FlowableProcessDefinition[]>
+// closed: a newer version exists and is suspended, so this one still describes the application but takes no new case.
+export type CurrentDefinition = FlowableProcessDefinition & { closed?: true }
+export type CurrentDefinitions = (svc: string, key?: string) => Promise<CurrentDefinition[]>
 // The newest version of each key that is not suspended.
 export const latestDefinitions = (gw: Ctx['gw']): CurrentDefinitions => async (svc, key) => {
   const read = (query: string) => gw<{ data: FlowableProcessDefinition[]; total?: number }>(svc, '/workflow/repository/process-definitions?' + query)
-  const newest = async (of: string) => (await read(`key=${enc(of)}&suspended=false&sort=version&order=desc&size=1`)).data
-  if (key !== undefined) return newest(key)
+  // latest names the newest version even when it is suspended; then the one before it that is not takes its place.
+  const usable = async (newest: FlowableProcessDefinition[]): Promise<CurrentDefinition[]> => (await Promise.all(newest.map(async (d) => !d.suspended ? [d]
+    : (await read(`key=${enc(d.key)}&suspended=false&sort=version&order=desc&size=1`)).data.map((x) => ({ ...x, closed: true as const }))))).flat()
+  if (key !== undefined) return usable((await read(`key=${enc(key)}&latest=true`)).data)
   const out: FlowableProcessDefinition[] = []
   for (let start = 0; start < CAP;) {
     const page = await read(`latest=true&size=100&sort=name${start ? '&start=' + start : ''}`)
@@ -51,13 +55,13 @@ export const latestDefinitions = (gw: Ctx['gw']): CurrentDefinitions => async (s
     start += page.data.length
     if (!page.data.length || start >= (page.total ?? 0)) break
   }
-  // latest names the newest version even when it is suspended; then the one before it that is not takes its place.
-  return (await Promise.all(out.map((d) => d.suspended ? newest(d.key) : [d]))).flat()
+  return usable(out)
 }
 // Default: the engine does not know which release of the Studio store is active, so those keys are left out until the store answers.
 const withoutReleases = (latest: CurrentDefinitions): CurrentDefinitions => async (svc, key) => (await latest(svc, key)).filter((d) => !isStudioKey(d.key))
 
 type Case = { id: string; key: string | null; definition: string; start: string; end: string | null; endId: string | null; vars: Record<string, unknown> }
+type FinishedTask = Pick<FlowableTask, 'id' | 'name' | 'taskDefinitionKey' | 'processInstanceId'> & { endTime: string | null; deleteReason?: string | null }
 // Open tasks by case.
 type Tasks = Map<string, FlowableTask[]>
 type Found<T> = { rows: T[]; truncated: boolean }
@@ -159,8 +163,10 @@ async function held(svc: string, user: AuthUser, scope: Record<string, unknown> 
   const rows = [...mine.rows.filter((x) => x.assignee === user.username), ...offered.flatMap((f) => f.rows).filter((x) => x.category !== HANG_CHO)]
   return { rows: [...new Map(rows.map((x) => [x.id, x])).values()], truncated: [mine, ...offered].some((f) => f.truncated) }
 }
-const isStarter = async (svc: string, definition: string, user: AuthUser): Promise<boolean> =>
-  canStart(await gw<IdentityLink[]>(svc, `/workflow/repository/process-definitions/${enc(definition)}/identitylinks`), user.roles)
+// Whether POST /api/requests lets this person start this definition. It takes only the newest version of a process, or the active
+// release of a released application, which stays open whatever was deployed after it.
+const isStarter = async (svc: string, d: CurrentDefinition, user: AuthUser): Promise<boolean> => !(d.closed && !isStudioKey(d.key)) &&
+  canStart(await gw<IdentityLink[]>(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`), user.roles)
 
 async function single(svc: string, id: string): Promise<Case | null> {
   const gone = (e: unknown) => { if (statusOf(e) === 404) return null; throw e }
@@ -222,7 +228,7 @@ async function waitingIn(svc: string, user: AuthUser, tasks: FlowableTask[]): Pr
 }
 
 // The application named, or a 404. An unreadable definition is a 503 only for someone who has a part in it.
-async function currentOf(svc: string, key: string): Promise<FlowableProcessDefinition | null> {
+async function currentOf(svc: string, key: string): Promise<CurrentDefinition | null> {
   if (!KEY.test(key) || isSystemProcess(key)) return null
   return (await current(svc, key)).find((d) => d.key === key) ?? null
 }
@@ -235,7 +241,7 @@ app.get('/api/workspaces', async (req): Promise<WorkspaceSummary[]> => {
   const [all, mine] = await Promise.all([current(svc), held(svc, user, { includeProcessVariables: true })])
   const defs = all.filter((d) => !isSystemProcess(d.key))
   const [read, waiting, starts] = await Promise.all([definitionsOf(svc, defs.map((d) => d.id)), waitingIn(svc, user, mine.rows),
-    Promise.all(defs.map((d) => isStarter(svc, d.id, user)))])
+    Promise.all(defs.map((d) => isStarter(svc, d, user)))])
   const holds = new Set(mine.rows.map((x) => keyOf(x.processDefinitionId)))
   const apps = defs.flatMap((d, i) => {
     const def = read.get(d.id)
@@ -266,7 +272,7 @@ app.get('/api/workspaces/:key', async (req): Promise<WorkspaceView> => {
   const svc = await bffToken()
   const d = await currentOf(svc, key)
   if (!d) throw noApp()
-  const [starts, mine, part] = await Promise.all([isStarter(svc, d.id, user), held(svc, user, { processDefinitionKey: key, includeProcessVariables: true }), partOf(svc, user, key)])
+  const [starts, mine, part] = await Promise.all([isStarter(svc, d, user), held(svc, user, { processDefinitionKey: key, includeProcessVariables: true }), partOf(svc, user, key)])
   const tasks = mine.rows.filter((x) => keyOf(x.processDefinitionId) === key)
   const versions = await definitionsOf(svc, part.rows.filter((c) => c.key === key).map((c) => c.definition))
   const taken = part.rows.flatMap((c) => { const def = versions.get(c.definition); return c.key === key && def ? [rolesOn(def, c.vars, user.username)] : [] })
@@ -311,7 +317,7 @@ app.get('/api/workspaces/:key/records', async (req): Promise<RecordPage> => {
     const access = accessTo(own, c, user, manager, holding)
     return sees(access) ? [rowOf(c, access, user, open, holding)] : []
   }).sort((a, b) => b.startedAt.localeCompare(a.startedAt) || a.id.localeCompare(b.id))
-  if (!manager && !rows.length && !await isStarter(svc, d.id, user)) throw def instanceof Error && maybeManager(user) ? def : noApp()
+  if (!manager && !rows.length && !await isStarter(svc, d, user)) throw def instanceof Error && maybeManager(user) ? def : noApp()
   if (def instanceof Error) throw def
 
   const inScope = rows.filter((r) => query.scope === 'all' || (query.scope === 'mine' ? r.mine : query.scope === 'waiting' ? r.taskId !== null : r.outcome !== 'open'))
@@ -350,15 +356,36 @@ app.get('/api/workspaces/:key/records/:id', async (req): Promise<RecordDetail> =
 // The timeline of GET /api/requests/:pid/timeline. The sender reads it there with the names of who decided, and a manager reads the
 // same lines in the overview, so both get it whole. The task screen shows a handler no trail: they get what happened at each step
 // without the names of others, without the decision when one of their steps has read rules, and nothing about papers or data tickets.
+// Steps that leave no line there (staff steps, and decisions older than the trail keeps) come from the engine's finished tasks. They name
+// nobody: the engine only knows the service account that completed them, and no other screen says who did a staff step.
 async function eventsOf(svc: string, c: Case, { def, grants }: Access, user: AuthUser, terms: Terms): Promise<RecordDetail['events']> {
   const whole = grants.starter || grants.manager
   const limited = [...grants.current, ...grants.past.flat()].some((step) => fieldAccess(def.policy, step).restricted)
   const tickets = whole ? await gw<Parameters<typeof phieuEvents>[0]>(svc, `/data/phieu_du_lieu?ho_so=eq.${enc(c.id)}&select=phong_ban,trang_thai,tao_luc,doi_luc,khop_luc&order=id`)
     .catch((err) => { app.log.warn({ err, pid: c.id }, 'tickets unreadable for the timeline'); return [] }) : []
+  const trail = parseTrail(c.vars.approvalTrail), revisions = parseRevisions(c.vars.revisionHistory, terms)
+  // Newest first, as is what the trail keeps: a finished task whose line is already there is not told twice.
+  const told = new Map<string, number>()
+  for (const name of trail.map((r) => r.step)) told.set(name, (told.get(name) ?? 0) + 1)
+  let supplements = revisions.length
+  const finished = (await collect<FinishedTask>(svc, '/workflow/query/historic-task-instances', { processInstanceId: c.id, finished: true, sort: 'endTime', order: 'desc' })).rows
+    // A timer or a stopped case ends a task with a reason: nobody completed it.
+    .filter((x) => x.processInstanceId === c.id && x.endTime && !x.deleteReason)
+    .toSorted((a, b) => Date.parse(b.endTime!) - Date.parse(a.endTime!))
+  const steps = finished.flatMap((x) => {
+    const step = def.flow.steps.find((s) => s.id === x.taskDefinitionKey)
+    const name = x.name || step?.name || x.taskDefinitionKey
+    if (step?.kind === 'revise') return supplements-- > 0 ? [] : [{ at: x.endTime, text: `Bổ sung ${t(terms, 'hoSo')}` }]
+    if (step?.kind !== 'review') return [{ at: x.endTime, text: `${name}: đã hoàn thành` }]
+    const left = told.get(name) ?? 0
+    told.set(name, left - 1)
+    return left > 0 ? [] : [{ at: x.endTime, text: `${name}: đã xử lý` }]
+  })
   const events: { at: string | null | undefined; text: string }[] = [
     { at: c.start, text: `Gửi ${t(terms, 'deNghi')}` },
-    ...parseRevisions(c.vars.revisionHistory, terms).map((r) => ({ at: r.at, text: `Bổ sung ${t(terms, 'hoSo')}` })),
-    ...parseTrail(c.vars.approvalTrail).map((r) => ({ at: r.at, text: whole || r.by === user.username ? trailLine(r) : `${r.step}: ${limited ? 'đã xử lý' : decisionVerb(r.decision)}` })),
+    ...revisions.map((r) => ({ at: r.at, text: `Bổ sung ${t(terms, 'hoSo')}` })),
+    ...trail.map((r) => ({ at: r.at, text: whole || r.by === user.username ? trailLine(r) : `${r.step}: ${limited ? 'đã xử lý' : decisionVerb(r.decision)}` })),
+    ...steps,
     ...(whole && c.vars.documentId && c.end ? [{ at: c.end, text: `Đã cấp ${t(terms, 'vanBan')}` }] : []),
     ...phieuEvents(tickets),
   ]

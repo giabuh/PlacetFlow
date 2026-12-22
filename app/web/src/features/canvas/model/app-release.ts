@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: Apache-2.0
+// An application's draft and releases on the server (/api/admin/studio, kind 'app'). Only requests and comparisons: the graph being
+// edited stays in the Canvas's own store.
+import type { AppDraft, Finding, Impact } from '../../../../../server/studio/generic.ts'
+import type { describeApp } from '../../../../../server/studio/generic.ts'
+import type { MigrationPreview } from '../../../../../server/studio/generic.ts'
+import { studioKey } from '../../../../../server/studio/workspace.ts'
+import type { ApiOptions } from '../../../core/api.ts'
+import { T } from '../../../core/terms.ts'
+import { maTuTen } from './cong-khai.ts'
+import type { CanvasGraph } from './types.ts'
+
+export type AppScope = 'all' | 'page'
+export type AppRow = { id: string; revision: number; active: number | null; slug: string; version: string }
+export type AppSummary = { id: string; name: string; revision: number; active: number | null; kind?: string }
+export type AppHistory = { active: number | null; revision: number; pending: { token: string; scope: AppScope } | null; releases: ReturnType<typeof describeApp>[] }
+export type AppReport = Impact & { active: number | null; scope: AppScope }
+export type AppFinding = Finding
+export type AppAction = 'recover' | 'cancel' | 'rollback'
+type Api = <X>(path: string, options?: ApiOptions) => Promise<X>
+type Answer = Pick<AppRow, 'id' | 'revision' | 'active'> & { source: AppDraft }
+
+export const SCOPES: Record<AppScope, string> = { all: 'Toàn bộ', page: 'Chỉ giao diện' }
+const NEW_KEY = 'pfapp-moi'
+
+// The key of an application comes from its id. A graph not saved yet carries a stand-in, so it never competes with a process of the same name.
+export function asApp(graph: CanvasGraph, id?: string): CanvasGraph {
+  const key = id ? studioKey(id) : NEW_KEY
+  return graph.process.key === key && graph.process.keySource === 'imported' ? graph : { ...graph, process: { ...graph.process, key, keySource: 'imported' } }
+}
+export const slugOf = (name: string): string => {
+  const slug = maTuTen(name).replace(/^[^a-z]+/, '')
+  return slug.length > 2 ? slug : 'ung-dung'
+}
+
+export function appClient(api: Api) {
+  const post = <X>(row: AppRow, op: string, body: object) => api<X>(`/admin/studio/${row.id}/${op}`, { method: 'POST', body: { revision: row.revision, base: row.active, ...body } })
+  return {
+    list: async () => (await api<AppSummary[]>('/admin/studio')).filter((a) => a.kind === 'app'),
+    async open(id: string): Promise<{ row: AppRow; graph: CanvasGraph }> {
+      const { revision, active, source } = await api<Answer>(`/admin/studio/${encodeURIComponent(id)}`)
+      if (source.kind !== 'app') throw new Error('Ứng dụng này tạo bằng phiên bản trước. Mở từ mục Ứng dụng bản trước ở màn hình bắt đầu.')
+      return { row: { id, revision, active, slug: source.slug, version: source.version }, graph: asApp(source.graph, id) }
+    },
+    async save(row: AppRow | null, graph: CanvasGraph): Promise<AppRow> {
+      const meta = { slug: row?.slug ?? slugOf(graph.process.name), version: row?.version ?? '1.0.0' }
+      const { id, revision, active } = row ? await post<Answer>(row, 'save', { source: { kind: 'app', graph, ...meta } })
+        : await api<Answer>('/admin/studio', { method: 'POST', body: { graph, ...meta } })
+      return { id, revision, active, ...meta }
+    },
+    review: (row: AppRow, graph: CanvasGraph, scope: AppScope | 'auto') =>
+      post<AppReport>(row, 'impact', { source: { kind: 'app', graph, slug: row.slug, version: row.version }, scope }),
+    publish: (row: AppRow, scope: AppScope) => post<{ active: number }>(row, 'publish', { scope }),
+    history: (row: AppRow) => api<AppHistory>(`/admin/studio/${row.id}/releases`),
+    change: (row: AppRow, action: AppAction, at: { target?: number; token?: string }) => post<Pick<AppRow, 'revision' | 'active'>>(row, action, at),
+    compare: (row: AppRow, target: number) => post<MigrationPreview>(row, 'migration-preview', { target }),
+  }
+}
+export type AppClient = ReturnType<typeof appClient>
+
+const canonical = (v: unknown): string => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x)
+  ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x)) ?? ''
+const same = (a: unknown, b: unknown) => canonical(a) === canonical(b)
+
+// In the words of the person choosing between two copies; where blocks stand on the board is not a difference worth a line.
+export function compareDrafts(server: CanvasGraph, mine: CanvasGraph): string[] {
+  const out: string[] = []
+  if (server.process.name !== mine.process.name) out.push(`Tên: “${server.process.name}” trên máy chủ, “${mine.process.name}” ở đây.`)
+  const both = <X extends { id: string }>(word: string, a: X[], b: X[], name: (x: X) => string, body: (x: X) => unknown) => {
+    const old = new Map(a.map((x) => [x.id, x]))
+    for (const x of b) {
+      const other = old.get(x.id)
+      old.delete(x.id)
+      if (!other) out.push(`${word} “${name(x)}” chỉ có ở đây.`)
+      else if (!same(body(other), body(x))) out.push(`${word} “${name(x)}” khác nhau.`)
+    }
+    for (const x of old.values()) out.push(`${word} “${name(x)}” chỉ có trên máy chủ.`)
+  }
+  both('Bước', server.nodes, mine.nodes, (n) => n.name || n.id, ({ position, size, ...n }) => n)
+  if (!same(server.edges, mine.edges)) out.push('Đường nối giữa các bước khác nhau.')
+  const { pages: before = [], ...settings } = server.process.workspace ?? {}
+  const { pages: after = [], ...now } = mine.process.workspace ?? {}
+  both('Trang', before, after, (p) => p.title, (p) => p)
+  if (!same(settings, now)) out.push('Thiết lập ứng dụng khác nhau.')
+  const rest = ({ nodes, edges, notes, process: { name, workspace, key, keySource, ...process }, ...g }: CanvasGraph) => ({ ...g, process })
+  if (!same(rest(server), rest(mine))) out.push(`Nhóm phụ trách hoặc thiết lập ${T('quyTrinh').toLocaleLowerCase('vi')} khác nhau.`)
+  return out
+}

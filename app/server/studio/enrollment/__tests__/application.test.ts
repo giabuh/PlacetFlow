@@ -4,9 +4,9 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { compile, imported, portable, readDraft } from '../application.ts'
 import { example, manifestProblem, requirementsFor } from '../manifest.ts'
-import { fieldAccess, taskFieldsOf } from '../../workflow/task-fields.ts'
-import { parseXml } from '../../workflow/bpmn.ts'
-import { releasedPage } from '../routes.ts'
+import { fieldAccess, taskFieldsOf } from '../../../workflow/task-fields.ts'
+import { parseXml } from '../../../workflow/bpmn.ts'
+import { releasedPage } from '../page.ts'
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL('../fixtures/' + name + '.json', import.meta.url), 'utf8'))
 test('application v1 round trip strips local grants, private settings and employee data', () => {
@@ -83,8 +83,8 @@ test('accounting uses a portable page, private group assignment, a receipt and a
 
 test('a released child has exactly one pinned native call and never returns the receipt', async () => {
   const { cashier,paymentPage } = await import('../payment.ts')
-  const { validate } = await import('../release.ts')
-  const { isStudioKey } = await import('../../workflow/system.ts')
+  const { validate } = await import('../build.ts')
+  const { isStudioKey } = await import('../../../workflow/system.ts')
   const payment = { ...paymentPage(), child:true as const }
   const manifest = { ...example(), payment }
   assert.throws(() => imported(manifest),/workflow.call/)

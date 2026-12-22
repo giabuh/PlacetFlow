@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Draft } from './application.ts'
-import { isLabel, isDestination, pageProblem, type Destination } from './manifest.ts'
+import { pageProblem } from './manifest.ts'
+import { isLabel, isDestination, type Destination } from '../presentation.ts'
 
 export type Proposal = { explanation:string; heading:string; button:string; classLabel:string; sessionsLabel:string; afterSubmit:Destination }
 export const proposalKeys = ['explanation','heading','button','classLabel','sessionsLabel','afterSubmit'] as const

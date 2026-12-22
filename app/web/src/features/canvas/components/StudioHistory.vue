@@ -2,8 +2,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { api } from '../../../core/api.ts'
-import type { MigrationPreview } from '../../../../../server/studio/migration.ts'
-import type { History, Scope } from '../../../../../server/studio/selection.ts'
+import type { MigrationPreview } from '../../../../../server/studio/generic.ts'
+import type { History } from '../../../../../server/studio/enrollment/selection.ts'
+import type { Scope } from '../../../../../server/studio/generic.ts'
 import UiButton from '../../../ui/UiButton.vue'
 
 const props = defineProps<{ appId:string; history: History; groupName: (id: string) => string; labels: Record<Scope, string> }>()

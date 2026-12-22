@@ -6,7 +6,9 @@ const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
 const errors: string[] = []
 const base = 'http://127.0.0.1:' + (process.env.VITE_PORT || '5196') + '/dev/page-builder.html'
-type Block = { id: string; children?: Block[]; fields?: unknown }
+type Block = { id: string; title?: string; action?: unknown; children?: Block[]; fields?: unknown }
+// The page's own handle (app/web/dev/page-builder.ts), read inside evaluate and waitForFunction.
+declare const builder: { workspace: { pages: { id: string; blocks: Block[] }[]; workflows: string[] }; edits: number }
 const outline = (blocks: Block[]): string => blocks.map((b) => b.id + (b.children ? '(' + outline(b.children) + ')' : '')).join(' ')
 async function start(options = {}) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', ...options })
@@ -16,9 +18,9 @@ async function start(options = {}) {
   return page
 }
 let page = await start()
-const stored = async (id = 'home') => (await page.evaluate(() => (globalThis as any).builder.workspace.pages)).find((p) => p.id === id)
+const stored = async (id = 'home') => (await page.evaluate(() => builder.workspace.pages)).find((p) => p.id === id)
 const shape = async (id = 'home') => outline((await stored(id)).blocks)
-const edits = () => page.evaluate(() => (globalThis as any).builder.edits)
+const edits = () => page.evaluate(() => builder.edits)
 const by = (id: string) => page.locator('#' + id)
 const box = async (id: string) => (await page.locator('[data-block="' + id + '"]').boundingBox())!
 const focused = () => page.evaluate(() => document.activeElement?.id)
@@ -62,7 +64,7 @@ try {
   const text = await box('text')
   await carry({ x: stats.x + 300, y: stats.y + 40 }, { x: text.x + 200, y: text.y + text.height - 7 })
   await page.mouse.up()
-  await page.waitForFunction(() => (globalThis as any).builder.edits === 3)
+  await page.waitForFunction(() => builder.edits === 3)
   assert.equal(await shape(), 'section(text stats) tasks records')
 
   // Escape leaves everything as it was.
@@ -111,7 +113,7 @@ try {
   assert.equal(await edits(), before)
   const list = await box('records')
   await page.mouse.click(list.x + 30, list.y + 30)
-  await page.waitForFunction((n) => (globalThis as any).builder.edits === n, before + 1)
+  await page.waitForFunction((n) => builder.edits === n, before + 1)
   assert.equal((await stored()).blocks[1].title, 'Cần kiểm đếm')
   assert.equal(await by('pb-block-records').getAttribute('aria-current'), 'true')
 
@@ -122,13 +124,13 @@ try {
   await carry({ x: row.x + 60, y: row.y + 18 }, { x: top.x + 60, y: top.y + 4 })
   await capture('03-cau-truc')
   await page.mouse.up()
-  await page.waitForFunction((n) => (globalThis as any).builder.edits === n, before + 2)
+  await page.waitForFunction((n) => builder.edits === n, before + 2)
   assert.equal(await shape(), 'records section(text stats) tasks')
 
   // The keys work from a row of the list as well, and stay there.
   await by('pb-row-tasks').focus()
   await page.keyboard.press('Alt+ArrowUp')
-  await page.waitForFunction((n) => (globalThis as any).builder.edits === n && document.activeElement?.id === 'pb-row-tasks', before + 3)
+  await page.waitForFunction((n) => builder.edits === n && document.activeElement?.id === 'pb-row-tasks', before + 3)
   assert.equal(await shape(), 'records tasks section(text stats)')
 
   // A field is moved, renamed and hidden on top of the workflow; the page shows it at once.
@@ -161,7 +163,7 @@ try {
   // Back to the generated page, and the parent's undo brings the edits back.
   await by('pb-to-page').click()
   await by('pb-reset').click()
-  await page.waitForFunction(() => !(globalThis as any).builder.workspace.pages.some((p) => p.id === 'step-stage2'))
+  await page.waitForFunction(() => !builder.workspace.pages.some((p) => p.id === 'step-stage2'))
   await by('dev-undo').click()
   assert.ok(await stored('step-stage2'))
 
@@ -175,7 +177,7 @@ try {
   await carry({ x: left.x + 30, y: left.y + 14 }, { x: right.x + right.width - 30, y: right.y + 12 })
   await capture('11-cot')
   await page.mouse.up()
-  await page.waitForFunction(() => (globalThis as any).builder.edits === 4)
+  await page.waitForFunction(() => builder.edits === 4)
   assert.equal(await shape(), 'stats tasks records columns(text heading)')
   await by('pb-block-columns').focus()
   await page.keyboard.press('Escape')
@@ -194,7 +196,7 @@ try {
   await carry(await middle('pb-add-text'), { x: divider.x + 300, y: divider.y + divider.height - 6 })
   await capture('13-canh-the-dang-mo')
   await page.mouse.up()
-  await page.waitForFunction(() => (globalThis as any).builder.edits === 8)
+  await page.waitForFunction(() => builder.edits === 8)
   assert.equal(await shape(), 'stats tasks records columns(text heading) tabs(section() divider text-2)')
   await by('pb-tab-tree').click()
   await by('pb-row-section').click()
@@ -221,7 +223,7 @@ try {
   await by('pb-findings').waitFor()
   await capture('06-can-sua')
   await by('pb-repair').click()
-  await page.waitForFunction(() => !(globalThis as any).builder.workspace.pages.some((p) => p.id === 'step-gone'))
+  await page.waitForFunction(() => !builder.workspace.pages.some((p) => p.id === 'step-gone'))
   await page.getByRole('button', { name: 'Chọn thao tác cho nút.' }).click()
   await by('pb-action').click()
   await page.getByRole('option', { name: 'Mở một trang' }).click()
@@ -249,7 +251,7 @@ try {
   await page.locator('[data-block="heading"]').waitFor()
   assert.equal(await shape(), 'stats tasks records heading')
   await by('pb-up').tap()
-  await page.waitForFunction(() => (globalThis as any).builder.edits === 2)
+  await page.waitForFunction(() => builder.edits === 2)
   assert.equal(await shape(), 'stats tasks heading records')
   await capture('09-xem-trang-390')
   await page.locator('section[aria-label="Xem trang"] .overflow-auto').evaluate((el) => { el.scrollTop = 0 })
@@ -262,7 +264,7 @@ try {
   for (let i = 1; i <= 10; i++) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(from.x, from.y + (above.y + 20 - from.y) * i / 10) })
   await page.locator('[data-drop-line]').waitFor()
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await page.waitForFunction(() => (globalThis as any).builder.edits === 3)
+  await page.waitForFunction(() => builder.edits === 3)
   assert.equal(await shape(), 'stats heading tasks records')
   // Chrome ignores a tap that starts while it still settles the fling of the last touch.
   await page.waitForTimeout(500)

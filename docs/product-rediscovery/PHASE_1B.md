@@ -59,7 +59,7 @@ The local Hub worker used its test sessions and in-memory database. The test che
 | `register.enroll` | 1.0.0 | One enrollment |
 | `task.complete` | 1.0.0 | One placement action |
 
-The app and Hub use the same [valid](../../app/server/studio/fixtures/valid.json) and [incompatible](../../app/server/studio/fixtures/incompatible.json) packages. Unknown operations, incorrect versions and extra record payloads fail validation. The export excludes local permissions, connections, enrollment records and deployment IDs.
+The app and Hub use the same [valid](../../app/server/studio/enrollment/fixtures/valid.json) and [incompatible](../../app/server/studio/enrollment/fixtures/incompatible.json) packages. Unknown operations, incorrect versions and extra record payloads fail validation. The export excludes local permissions, connections, enrollment records and deployment IDs.
 
 ## Operational limits
 

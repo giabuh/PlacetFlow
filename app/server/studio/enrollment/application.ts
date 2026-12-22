@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { CanvasField, CanvasGraph } from '../canvas/types.ts'
-import { checkGraphShape } from '../canvas/shape.ts'
-import { graphToPackage } from '../canvas/write.ts'
-import { APPROVED_END_ID } from '../workflow/progress.ts'
-import { validatePackage } from '../workflow/validate.ts'
-import { HttpError } from '../errors.ts'
+import type { CanvasField, CanvasGraph } from '../../canvas/types.ts'
+import { checkGraphShape } from '../../canvas/shape.ts'
+import { graphToPackage } from '../../canvas/write.ts'
+import { APPROVED_END_ID } from '../../workflow/progress.ts'
+import { validatePackage } from '../../workflow/validate.ts'
+import { HttpError } from '../../errors.ts'
 import { cashier, insertPayment } from './payment.ts'
 import { validPayment, type PaymentPage, example, fieldTypes, fields, intakeFields, placementContext, manifestProblem, pageProblem, requirementsFor, STEP, type Manifest, type StepPage } from './manifest.ts'
 

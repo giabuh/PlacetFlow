@@ -2,7 +2,7 @@
 import { RESERVED } from '../workflow/reserved.ts'
 import { APPROVED_END_ID } from '../workflow/progress.ts'
 import type { CanvasField, CanvasGraph, StaffNode } from '../canvas/types.ts'
-import { isLabel } from './manifest.ts'
+import { isLabel } from './presentation.ts'
 import { defaultWorkspace, isWorkspace, type Workspace } from './workspace.ts'
 
 // Portable sequential forms. No role codes, local links, records or executable strings.
