@@ -391,7 +391,7 @@ const labelCls = 'mb-1.5 block text-small font-semibold text-slate'
             <span>{{ kind === 'pack' ? 'Chọn hoặc kéo thả các tệp của gói để hệ thống kiểm tra tự động.' : 'Chọn tệp hoặc dán nội dung plugin.json để kiểm tra tự động.' }}</span>
           </div>
           <ul v-if="kind === 'pack'" class="mb-0 mt-3 list-none space-y-1.5 p-0 text-small text-fog">
-            <li>Mẫu sổ, tự động hóa, thành phần giao diện và chủ đề dùng resource.json.</li>
+            <li>Mẫu sổ, tự động hóa, thành phần giao diện, chủ đề và mẫu trang dùng resource.json.</li>
             <li>Ứng dụng chỉ cần một tệp <code class="font-mono text-micro text-slate">application.json</code>. Mã gói và phiên bản phải giống trong tệp.</li>
             <li>Khi xuất, tên nhóm, dữ liệu và thiết lập riêng của đơn vị được thay bằng vị trí trống. Tên bước, nhãn và lời hướng dẫn vẫn giữ nguyên, nên hãy đọc lại trước khi đăng.</li>
             <li>Gói BPMN cần goi.json, don-vi.csv và ít nhất một sơ đồ *.bpmn20.xml.</li>

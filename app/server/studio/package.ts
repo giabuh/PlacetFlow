@@ -9,6 +9,8 @@ import { definition, type Field } from '../registers/model.ts'
 import { SEMVER } from '../plugins/manifest.ts'
 import { templateLabel } from '../workflow/templates.ts'
 import { flowOf, resolveApp } from './app.ts'
+import { privateText } from './private-text.ts'
+import { instantiate, isSolution } from './solution.ts'
 import { blockTypes, defaultWorkspace, isWorkspace, type Block } from './workspace.ts'
 
 export const packageFormat = 'placetflow-application/3'
@@ -52,19 +54,6 @@ const exact = (v: unknown, need: string[], may: string[] = []): v is Obj => isOb
 const text = (v: unknown, max: number, min = 1): v is string => typeof v === 'string' && v.length <= max && v.trim().length >= min && !/[\x00-\x1f\x7f]/.test(v)
 const own = <T>(map: Record<string, T> | undefined, k: string): T | undefined => (map && Object.hasOwn(map, k) ? map[k] : undefined)
 const unique = <T>(list: T[]): T[] => [...new Set(list)]
-
-const PRIVATE: [RegExp, string][] = [
-  [/[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}/i, 'địa chỉ email'],
-  [/:\/\/|\bwww\./i, 'địa chỉ mạng'],
-  [/(?<![\d.,])(?:\+\d{1,2}|0)(?:[ .-]?\d){8,11}(?!\d)/, 'số điện thoại hoặc số giấy tờ'],
-]
-// Identifiers are held to their own grammar. Everything else is text a person wrote.
-function privateText(v: unknown, out: string[]): void {
-  if (typeof v === 'string') {
-    if (/^[A-Za-z_][\w.-]*$/.test(v)) return
-    for (const [re, what] of PRIVATE) if (re.test(v)) out.push('Nội dung “' + (v.length > 60 ? v.slice(0, 60) + '…' : v) + '” có ' + what + '. Hãy xóa trước khi chia sẻ.')
-  } else if (v && typeof v === 'object') for (const x of Object.values(v)) privateText(x, out)
-}
 
 const fieldsOf = (n: CanvasGraph['nodes'][number]): CanvasField[] => (n.props as { fields?: CanvasField[] }).fields ?? []
 const blocksOf = (blocks: Block[]): Block[] => blocks.flatMap((b) => [b, ...blocksOf(b.children ?? [])])
@@ -358,6 +347,20 @@ export function readPackage(input: unknown): Package | Problems {
   privateText(p, problems)
   problems.push(...resolveApp(flowOf(g), workspace ?? defaultWorkspace()).findings.filter((f) => f.level === 'block').map((f) => f.message))
   return problems.length ? refuse(...problems) : p
+}
+
+// Opens a file of format 2 or 3 as one package. Format 1 belongs to the earlier application and has its own importer.
+export function openPackage(input: unknown): Package | Problems {
+  let v: unknown = input
+  if (typeof input === 'string') {
+    if (input.length > MAX_PACKAGE) return readPackage(input)
+    try { v = JSON.parse(input.replace(/^\uFEFF/, '')) } catch { return readPackage(input) }
+  }
+  if (isSolution(v)) return pack(instantiate(v, 'quan-ly', 'nguoi-tao', v.steps.map((_, i) => 'buoc-' + (i + 1))), { id: v.id, version: v.version })
+  const format = isObj(v) ? v.format : undefined
+  if (format === 'placetflow-application/1') return { problems: ['Gói này thuộc định dạng 1. Hãy mở gói bằng phần ứng dụng bản trước trên khung vẽ.'] }
+  if (format === 'placetflow-application/2') return { problems: ['Gói định dạng 2 không hợp lệ. Kiểm tra mã, phiên bản, tên bước và danh sách trường.'] }
+  return readPackage(input)
 }
 
 // Turns a checked package into a draft. Groups and registers must be chosen. Sources left out stay as unresolved entries the

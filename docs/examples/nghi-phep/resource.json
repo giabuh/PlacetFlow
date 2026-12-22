@@ -1,0 +1,41 @@
+{
+  "format": "placetflow-resource/1",
+  "id": "theo-doi-nghi-phep",
+  "version": "1.0.0",
+  "title": "Theo dõi đơn nghỉ",
+  "kind": "page",
+  "use": "page",
+  "blocks": [
+    {
+      "id": "so-lieu",
+      "type": "stats",
+      "title": "Tổng số ngày nghỉ",
+      "measure": {
+        "sum": "days"
+      }
+    },
+    {
+      "id": "theo-thang",
+      "type": "chart",
+      "title": "Theo tháng",
+      "measure": {
+        "by": "month"
+      }
+    },
+    {
+      "id": "danh-sach",
+      "type": "records",
+      "view": "table",
+      "scope": "all",
+      "fields": {
+        "order": [
+          "title",
+          "days"
+        ],
+        "labels": {
+          "days": "Số ngày"
+        }
+      }
+    }
+  ]
+}

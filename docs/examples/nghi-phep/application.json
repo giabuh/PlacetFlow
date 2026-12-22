@@ -1,0 +1,291 @@
+{
+  "format": "placetflow-application/3",
+  "id": "nghi-phep",
+  "version": "1.0.0",
+  "name": "Nghỉ phép",
+  "description": "Gửi đơn nghỉ, người phụ trách duyệt hoặc từ chối, rồi ghi nhận ngày phép.",
+  "registers": [],
+  "requirements": [],
+  "graph": {
+    "format": "placetflow-canvas/1",
+    "process": {
+      "key": "nghi-phep",
+      "keySource": "imported",
+      "name": "Nghỉ phép",
+      "description": "Gửi đơn nghỉ, người phụ trách duyệt hoặc từ chối, rồi ghi nhận ngày phép.",
+      "department": "",
+      "managers": [
+        "quan-ly"
+      ],
+      "starters": [
+        "nguoi-tao"
+      ],
+      "licence": null,
+      "doc": "",
+      "workspace": {
+        "version": 2,
+        "subject": "Đơn nghỉ",
+        "create": "Xin nghỉ",
+        "open": "page",
+        "view": "list",
+        "palette": "blue",
+        "pages": [
+          {
+            "id": "step-approve",
+            "kind": "step",
+            "step": "approve",
+            "title": "Duyệt đơn nghỉ",
+            "audience": [],
+            "nav": false,
+            "blocks": [
+              {
+                "id": "note",
+                "type": "text",
+                "text": "Kiểm tra người nhận bàn giao trước khi duyệt.",
+                "tone": "accent"
+              },
+              {
+                "id": "summary",
+                "type": "summary",
+                "fields": {
+                  "order": [
+                    "title",
+                    "days"
+                  ]
+                }
+              },
+              {
+                "id": "form",
+                "type": "form"
+              }
+            ]
+          },
+          {
+            "id": "lich",
+            "kind": "custom",
+            "title": "Đơn đang chờ",
+            "audience": [],
+            "nav": true,
+            "blocks": [
+              {
+                "id": "cho",
+                "type": "records",
+                "view": "table",
+                "scope": "waiting"
+              }
+            ]
+          }
+        ],
+        "registers": [],
+        "workflows": []
+      }
+    },
+    "layout": "di",
+    "viewOnly": null,
+    "lookups": [],
+    "tables": [],
+    "screening": null,
+    "document": null,
+    "nodes": [
+      {
+        "position": {
+          "x": 0,
+          "y": 80
+        },
+        "size": {
+          "w": 240,
+          "h": 96
+        },
+        "doc": "",
+        "parts": {},
+        "timer": null,
+        "id": "start",
+        "name": "Xin nghỉ",
+        "kind": "start",
+        "props": {
+          "fields": [
+            {
+              "id": "title",
+              "name": "Lý do nghỉ",
+              "type": "string",
+              "required": true
+            },
+            {
+              "id": "fromDate",
+              "name": "Nghỉ từ ngày",
+              "type": "string",
+              "required": true
+            },
+            {
+              "id": "days",
+              "name": "Số ngày nghỉ",
+              "type": "long",
+              "required": true
+            },
+            {
+              "id": "handover",
+              "name": "Người nhận bàn giao",
+              "type": "string",
+              "required": true
+            }
+          ]
+        }
+      },
+      {
+        "position": {
+          "x": 320,
+          "y": 80
+        },
+        "size": {
+          "w": 240,
+          "h": 96
+        },
+        "doc": "",
+        "parts": {
+          "gateway": "approveGw",
+          "doneFlow": "approveDone"
+        },
+        "timer": null,
+        "id": "approve",
+        "name": "Duyệt đơn",
+        "kind": "approval",
+        "props": {
+          "groups": [
+            "approve"
+          ],
+          "groupFrom": null,
+          "decisions": [
+            "duyet",
+            "tu-choi"
+          ],
+          "exceptionNote": false,
+          "confirm": null
+        }
+      },
+      {
+        "position": {
+          "x": 640,
+          "y": 80
+        },
+        "size": {
+          "w": 240,
+          "h": 96
+        },
+        "doc": "",
+        "parts": {},
+        "timer": null,
+        "id": "record",
+        "name": "Ghi nhận ngày phép",
+        "kind": "staff",
+        "props": {
+          "groups": [
+            "record"
+          ],
+          "groupFrom": null,
+          "fields": [
+            {
+              "id": "remaining",
+              "name": "Số ngày phép còn lại",
+              "type": "long",
+              "required": true
+            }
+          ]
+        }
+      },
+      {
+        "position": {
+          "x": 960,
+          "y": 80
+        },
+        "size": {
+          "w": 240,
+          "h": 96
+        },
+        "doc": "",
+        "parts": {},
+        "timer": null,
+        "id": "end-approved",
+        "name": "Đã ghi nhận",
+        "kind": "end",
+        "props": {
+          "outcome": "approved"
+        }
+      },
+      {
+        "position": {
+          "x": 640,
+          "y": 260
+        },
+        "size": {
+          "w": 240,
+          "h": 96
+        },
+        "doc": "",
+        "parts": {},
+        "timer": null,
+        "id": "end-rejected",
+        "name": "Không duyệt",
+        "kind": "end",
+        "props": {
+          "outcome": "rejected"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "f1",
+        "source": "start",
+        "port": "out",
+        "target": "approve",
+        "label": ""
+      },
+      {
+        "id": "f2",
+        "source": "approve",
+        "port": "duyet",
+        "target": "record",
+        "label": "Duyệt"
+      },
+      {
+        "id": "f3",
+        "source": "approve",
+        "port": "tu-choi",
+        "target": "end-rejected",
+        "label": "Từ chối"
+      },
+      {
+        "id": "f4",
+        "source": "record",
+        "port": "out",
+        "target": "end-approved",
+        "label": ""
+      }
+    ],
+    "notes": [],
+    "groups": [],
+    "imports": null,
+    "dropped": []
+  },
+  "slots": [
+    {
+      "id": "quan-ly",
+      "name": "Quản lý ứng dụng",
+      "use": "Quản lý"
+    },
+    {
+      "id": "nguoi-tao",
+      "name": "Người tạo hồ sơ",
+      "use": "Tạo hồ sơ"
+    },
+    {
+      "id": "approve",
+      "name": "Duyệt đơn",
+      "use": "Bước “Duyệt đơn”"
+    },
+    {
+      "id": "record",
+      "name": "Ghi nhận ngày phép",
+      "use": "Bước “Ghi nhận ngày phép”"
+    }
+  ]
+}

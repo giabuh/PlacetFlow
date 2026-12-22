@@ -1,0 +1,489 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PlacetFlow page layout",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "placetflow-resource/1"
+    },
+    "kind": {
+      "const": "page"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{2,39}$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d{0,5})\\.(0|[1-9]\\d{0,5})\\.(0|[1-9]\\d{0,5})$"
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 60,
+      "minLength": 1
+    },
+    "use": {
+      "enum": [
+        "page",
+        "blocks"
+      ]
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/block"
+      },
+      "maxItems": 60,
+      "minItems": 1
+    }
+  },
+  "required": [
+    "format",
+    "kind",
+    "id",
+    "version",
+    "title",
+    "use",
+    "blocks"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "fields": {
+      "type": "object",
+      "properties": {
+        "order": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+          },
+          "maxItems": 100
+        },
+        "hide": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+          },
+          "maxItems": 100
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1
+          },
+          "maxProperties": 100
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "block": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,79}$"
+            },
+            "type": {
+              "enum": [
+                "heading",
+                "text",
+                "divider",
+                "button",
+                "links",
+                "stats",
+                "chart",
+                "tasks",
+                "records",
+                "register",
+                "summary",
+                "history"
+              ]
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "tone": {
+              "enum": [
+                "plain",
+                "accent",
+                "quiet"
+              ]
+            },
+            "fields": {
+              "$ref": "#/$defs/fields"
+            },
+            "view": {
+              "enum": [
+                "list",
+                "table",
+                "board",
+                "calendar",
+                "gallery"
+              ]
+            },
+            "scope": {
+              "enum": [
+                "all",
+                "mine",
+                "waiting",
+                "done"
+              ]
+            },
+            "measure": {
+              "type": "object",
+              "properties": {
+                "sum": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "by": {
+                  "enum": [
+                    "stage",
+                    "month",
+                    "field"
+                  ]
+                },
+                "field": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "action": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "create"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "page"
+                    },
+                    "page": {
+                      "enum": [
+                        "home",
+                        "create",
+                        "record"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "page"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "when": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                  },
+                  "op": {
+                    "enum": [
+                      "eq",
+                      "ne",
+                      "gt",
+                      "lt",
+                      "filled",
+                      "empty"
+                    ]
+                  },
+                  "value": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  }
+                },
+                "required": [
+                  "field",
+                  "op"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 5
+            },
+            "width": {
+              "type": "object",
+              "properties": {
+                "desktop": {
+                  "enum": [
+                    3,
+                    4,
+                    6,
+                    8,
+                    12
+                  ]
+                },
+                "tablet": {
+                  "enum": [
+                    3,
+                    4,
+                    6,
+                    8,
+                    12
+                  ]
+                },
+                "phone": {
+                  "enum": [
+                    3,
+                    4,
+                    6,
+                    8,
+                    12
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "hideOn": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "desktop",
+                  "tablet",
+                  "phone"
+                ]
+              },
+              "maxItems": 2
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,79}$"
+            },
+            "type": {
+              "enum": [
+                "section",
+                "columns",
+                "tabs"
+              ]
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/block"
+              },
+              "maxItems": 60
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "tone": {
+              "enum": [
+                "plain",
+                "accent",
+                "quiet"
+              ]
+            },
+            "fields": {
+              "$ref": "#/$defs/fields"
+            },
+            "view": {
+              "enum": [
+                "list",
+                "table",
+                "board",
+                "calendar",
+                "gallery"
+              ]
+            },
+            "scope": {
+              "enum": [
+                "all",
+                "mine",
+                "waiting",
+                "done"
+              ]
+            },
+            "measure": {
+              "type": "object",
+              "properties": {
+                "sum": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                },
+                "by": {
+                  "enum": [
+                    "stage",
+                    "month",
+                    "field"
+                  ]
+                },
+                "field": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "action": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "create"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "page"
+                    },
+                    "page": {
+                      "enum": [
+                        "home",
+                        "create",
+                        "record"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "page"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "when": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"
+                  },
+                  "op": {
+                    "enum": [
+                      "eq",
+                      "ne",
+                      "gt",
+                      "lt",
+                      "filled",
+                      "empty"
+                    ]
+                  },
+                  "value": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  }
+                },
+                "required": [
+                  "field",
+                  "op"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 5
+            },
+            "width": {
+              "type": "object",
+              "properties": {
+                "desktop": {
+                  "enum": [
+                    3,
+                    4,
+                    6,
+                    8,
+                    12
+                  ]
+                },
+                "tablet": {
+                  "enum": [
+                    3,
+                    4,
+                    6,
+                    8,
+                    12
+                  ]
+                },
+                "phone": {
+                  "enum": [
+                    3,
+                    4,
+                    6,
+                    8,
+                    12
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "hideOn": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "desktop",
+                  "tablet",
+                  "phone"
+                ]
+              },
+              "maxItems": 2
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "children"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

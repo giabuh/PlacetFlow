@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { pack, packageFormat, type Package } from '../../app/server/studio/package.ts'
 import { plugins, purchase, registers } from '../../app/server/studio/fixtures/purchase.ts'
+import { board } from '../../app/server/studio/fixtures/layout.ts'
 import { packages } from '../../app/server/studio/templates.ts'
 import type { PackDetailResponse, UploadCheckResponse } from '../src/worker/types.ts'
 import { call, login, makeEnv, mstText } from './helpers.ts'
@@ -177,4 +178,20 @@ test('a plugin the hub already has gives no warning', async () => {
   await call(env, 'POST', '/api/review/' + up.json.id + '/approve', { cookie: admin, body: {} })
   const body = { kind: 'pack', slug: shared.id, version: shared.version, tags: ['khac'], files: [{ name: 'application.json', content: JSON.stringify(shared) }] }
   assert.deepEqual((await call<UploadCheckResponse>(env, 'POST', '/api/upload/check', { cookie: admin, body })).json.warnings, [])
+})
+
+test('a shared page layout is checked, listed as its own kind and outlined', async () => {
+  const env = await makeEnv(), admin = await login(env, 9, 'kiem-duyet')
+  const body = (value: unknown) => ({ kind: 'pack', slug: board.id, version: board.version, tags: ['khac'], files: [{ name: 'resource.json', content: JSON.stringify(value) }] })
+  const bad = await call<UploadCheckResponse>(env, 'POST', '/api/upload/check', { cookie: admin, body: body({ ...board, blocks: [{ id: 'f', type: 'form' }] }) })
+  assert.match(bad.json.problems.join(), /biểu mẫu/)
+  const up = await call<{ id: string }>(env, 'POST', '/api/upload', { cookie: admin, body: body(board) })
+  assert.equal(up.status, 201, up.text)
+  await call(env, 'POST', '/api/review/' + up.json.id + '/approve', { cookie: admin, body: {} })
+  assert.equal((await call<unknown[]>(env, 'GET', '/api/items?resource=page')).json.length, 1)
+  const { layout, application, description } = (await call<PackDetailResponse>(env, 'GET', '/api/items/pack/' + board.id)).json
+  assert.equal(application, null)
+  assert.equal(description, 'Mẫu trang · cả trang · 6 khối')
+  assert.deepEqual(layout!.map((b) => b.type), board.blocks.map((b) => b.type))
+  assert.deepEqual(layout!.find((b) => b.type === 'records')!.fields!.map((f) => f.name), ['Tên lô'])
 })

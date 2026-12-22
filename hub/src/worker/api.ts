@@ -7,7 +7,7 @@ import { requireUser, requireMaintainer, sessionOf, isMaintainer } from './auth.
 import * as q from './db.ts'
 import { publishWith, bundleOf } from './catalog.ts'
 import { loadKey, sha256Hex } from './sign.ts'
-import { TAGS, fold, cmpSemver, checkTags, checkVersionRules, checkPlugin, checkPack, applicationView } from './rules.ts'
+import { TAGS, fold, cmpSemver, checkTags, checkVersionRules, checkPlugin, checkPack, applicationView, layoutView } from './rules.ts'
 import type { ApprovedPluginRow, CatalogGuard, EntryKind, EntryListRow, EntryRow, HubEnv, InsertEntryInput, PackFile, PackGraph, PackNeed, PublishResult, ReviewAction, SessionUser, VersionRuleInput } from './types.ts'
 
 type RouteParams = { url: URL; id: string; kind: EntryKind; slug: string; version: string }
@@ -111,7 +111,7 @@ async function itemDetail(req: Request, env: HubEnv, { kind, slug }: RouteParams
   } else {
     const plugins = new Map(latestApproved(live.filter((r) => r.kind === 'plugin')).map((r) => [r.slug, r.title]))
     const files = JSON.parse(e.content) as PackFile[]
-    Object.assign(out, { files: files.map((f) => f.name), graphs: e.graphs, application: applicationView(files),
+    Object.assign(out, { files: files.map((f) => f.name), graphs: e.graphs, application: applicationView(files), layout: layoutView(files),
       needs: (e.needs ?? []).map((n) => ({ ...n, onHub: plugins.has(n.id), ...(plugins.has(n.id) && { title: plugins.get(n.id) }) })) })
   }
   return json(out)

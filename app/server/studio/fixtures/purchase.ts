@@ -2,6 +2,7 @@
 // One application that uses everything a package has to carry or leave behind. Every value that belongs to one
 // organization contains "canary", so a test can look for it in what is shared.
 import type { CanvasEdge, CanvasField, CanvasGraph, CanvasNode } from '../../canvas/types.ts'
+import { APPROVED_END_ID, REJECTED_END_ID } from '../../workflow/progress.ts'
 import { defaultWorkspace } from '../workspace.ts'
 
 export const REGISTER = 'ca4a7700-0000-4000-8000-00000000c0de'
@@ -27,8 +28,8 @@ export function purchase(): CanvasGraph {
       field('maNv', 'Mã nhân viên', 'string', { hint: 'Ghi trên thẻ' }), field('mst', 'Mã số thuế'), shift()] } },
     { ...base('approval1', 'Duyệt mua', { gateway: 'approval1Gw', doneFlow: 'approval1Done' }), kind: 'approval',
       props: { groups: null, groupFrom: 'capDuyet', decisions: ['duyet', 'tu-choi', 'bo-sung'], exceptionNote: false, confirm: null } },
-    { ...base('end-approved', 'Đã mua'), kind: 'end', props: { outcome: 'approved' } },
-    { ...base('end-rejected', 'Không mua'), kind: 'end', props: { outcome: 'rejected' } },
+    { ...base(APPROVED_END_ID, 'Đã mua'), kind: 'end', props: { outcome: 'approved' } },
+    { ...base(REJECTED_END_ID, 'Không mua'), kind: 'end', props: { outcome: 'rejected' } },
     { ...base('gw1', 'Cần giám đốc?'), kind: 'branch', props: { rows: [{ id: 'r1', when: [{ var: 'capDuyet', op: '==', value: 'canary-giam-doc' }], reason: '' }], otherwise: true } },
     { ...base('lookup1', 'Tra nhân sự'), kind: 'lookup', props: {} },
     { ...base('plugin1', 'Kiểm tra mã số thuế', { gateway: 'plugin1Gw', toFlow: 'plugin1Done', ports: ['valid', 'invalid'] }), kind: 'plugin',
@@ -67,11 +68,11 @@ export function purchase(): CanvasGraph {
         { id: 'r3', cells: ['-', '-', '-'], out: ['"canary-giam-doc"'], note: '' }] }],
     screening: null, document: null, nodes,
     edges: [
-      edge('f1', 'start', 'out', 'lookup1'), edge('f13', 'approval1', 'duyet', 'staff1', 'Duyệt'), edge('f7', 'approval1', 'tu-choi', 'end-rejected', 'Từ chối'),
+      edge('f1', 'start', 'out', 'lookup1'), edge('f13', 'approval1', 'duyet', 'staff1', 'Duyệt'), edge('f7', 'approval1', 'tu-choi', REJECTED_END_ID, 'Từ chối'),
       edge('f8', 'approval1', 'bo-sung', 'revise1', 'Bổ sung'), edge('f3', 'gw1', 'r1', 'plugin1', 'Có'), edge('f4', 'gw1', 'otherwise', 'approval1', 'Không'),
-      edge('f2', 'lookup1', 'out', 'rule1'), edge('f5', 'plugin1', 'valid', 'approval1'), edge('f6', 'plugin1', 'invalid', 'end-rejected'),
+      edge('f2', 'lookup1', 'out', 'rule1'), edge('f5', 'plugin1', 'valid', 'approval1'), edge('f6', 'plugin1', 'invalid', REJECTED_END_ID),
       edge('f9', 'revise1', 'out', 'rule1'), edge('f10', 'rule1', 'out', 'gw1'), edge('f11', 'staff1', 'out', 'staff2'), edge('f12', 'staff2', 'out', 'write1'),
-      edge('f14', 'write1', 'out', 'end-approved')],
+      edge('f14', 'write1', 'out', APPROVED_END_ID)],
     notes: [{ id: 'note1', text: 'Gọi canary 0912 345 678', position: { x: 0, y: 0 }, size: { w: 200, h: 90 }, attachedTo: null, linkId: null }],
     groups: [], ungrouped: [], imports: null, dropped: ['Chú thích: canary'],
   }

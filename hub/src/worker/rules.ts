@@ -4,9 +4,10 @@
 import { RESOURCE, resource } from '../../../app/server/studio/resource.ts'
 import { resources } from '../resources.ts'
 import { graphToPackage } from '../../../app/server/canvas/write.ts'
-import { flowOf, resolveApp } from '../../../app/server/studio/app.ts'
-import { pack, readPackage, type LinkRequirement, type Package, type Problems } from '../../../app/server/studio/package.ts'
-import { instantiate, isSolution } from '../../../app/server/studio/solution.ts'
+import { flowOf, resolveApp, type ResolvedBlock } from '../../../app/server/studio/app.ts'
+import type { Block } from '../../../app/server/studio/workspace.ts'
+import { openPackage, type LinkRequirement, type Package, type Problems } from '../../../app/server/studio/package.ts'
+import { isSolution } from '../../../app/server/studio/solution.ts'
 import { FILE, manifestProblem, type Manifest } from '../../../app/server/studio/enrollment/manifest.ts'
 import { checkManifest, MAX_MANIFEST, SEMVER } from '../../../app/server/plugins/manifest.ts'
 import { parseXml, dataObjects, parsePlugins } from '../../../app/server/workflow/bpmn.ts'
@@ -87,9 +88,8 @@ export function checkPlugin(text: unknown): PluginCheckResult {
 
 // Formats 2 and 3 as one package. Undefined for format 1, which has its own check.
 function applicationPackage(raw: unknown, text: string): Package | Problems | undefined {
-  if (isSolution(raw)) return pack(instantiate(raw, 'quan-ly', 'nguoi-tao', raw.steps.map((_, i) => 'buoc-' + (i + 1))), { id: raw.id, version: raw.version })
   const format = String((raw as { format?: unknown } | null)?.format)
-  return /^placetflow-application\/(?![12]$)\d+$/.test(format) ? readPackage(text) : undefined
+  return isSolution(raw) || /^placetflow-application\/(?![12]$)\d+$/.test(format) ? openPackage(text) : undefined
 }
 // What the detail page shows of an application: its pages as an employee's screen is laid out, never live data.
 export function applicationView(files: PackFile[]): ApplicationView | null {
@@ -99,6 +99,17 @@ export function applicationView(files: PackFile[]): ApplicationView | null {
   if (!pkg || 'problems' in pkg) return null
   const { pages } = resolveApp(flowOf(pkg.graph), pkg.graph.process.workspace)
   return { pages, slots: pkg.slots, registers: pkg.registers, links: pkg.requirements.filter((r): r is LinkRequirement => r.kind !== undefined) }
+}
+
+// The outline of a shared page layout. No workflow is known here, so a field shows its given label or its id.
+export function layoutView(files: PackFile[]): ResolvedBlock[] | null {
+  const text = files.find((f) => f.name.toLowerCase() === RESOURCE)?.content
+  const item = text ? resource(JSON.parse(text)) : undefined
+  if (item?.kind !== 'page') return null
+  const outline = ({ fields, children, ...b }: Block): ResolvedBlock => ({ ...b,
+    ...(fields && { fields: [...new Set([...fields.order ?? [], ...Object.keys(fields.labels ?? {})])].map((id) => ({ id, name: fields.labels?.[id] ?? id, type: 'string', required: false })) }),
+    ...(children && { children: children.map(outline) }) })
+  return item.blocks.map(outline)
 }
 
 export function checkPack({ slug, version, files }: CheckPackInput): PackCheckResult {
@@ -119,7 +130,8 @@ export function checkPack({ slug, version, files }: CheckPackInput): PackCheckRe
       out.title = item.title
       out.description = resources[item.kind] + ('fields' in item
         ? ' · ' + item.fields.map(f => f.name).join(' · ') + (item.kind === 'automation' ? ' · Chưa bật lịch' : '')
-        : item.kind === 'theme' ? ' · ' + item.palette : ' · ' + item.layout.columns + ' cột')
+        : item.kind === 'theme' ? ' · ' + item.palette
+        : item.kind === 'page' ? ' · ' + (item.use === 'page' ? 'cả trang' : 'nhóm khối') + ' · ' + item.blocks.length + ' khối' : ' · ' + item.layout.columns + ' cột')
       out.content = JSON.stringify([{name:RESOURCE,content:JSON.stringify(item)}])
     } catch (e) { bad(e instanceof SyntaxError ? 'Không đọc được resource.json.' : (e as Error).message) }
     return out

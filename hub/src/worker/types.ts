@@ -309,6 +309,7 @@ export type PackDetailResponse = {
   graphs: PackGraph[] | null
   needs: PackNeedInfo[]
   application: ApplicationView | null
+  layout: import('../../../app/server/studio/app.ts').ResolvedBlock[] | null // blocks of a shared page layout
 }
 
 export type ApplicationView = {
