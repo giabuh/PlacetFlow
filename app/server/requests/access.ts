@@ -22,6 +22,8 @@ import { ATTEMPT_VAR } from '../ekg/hop-den-outbox.ts'
 import type { DeviceEvidenceEntry, FlowableProcessDefinition, FlowableProcessInstance, FlowableTask, FlowableTaskVariable, FlowableVariable, FormProperty, IdentityLink, RequestAccess, RequestAccessCtx, TroLyMark } from './types.ts'
 
 const enc = encodeURIComponent
+// Reserved for forms by workflow/reserved.ts (last + capital), so no field can be read in its place.
+export const COMPLETER_VAR = 'lastCompleter'
 export const TASK_CLOSED_MSG = 'Việc này đã được xử lý hoặc không còn chờ duyệt'
 export const TASK_CONFLICT_MSG = 'Hồ sơ vừa có xung đột cập nhật nhưng việc vẫn đang mở, hãy mở hồ sơ để kiểm tra'
 export const TASK_UNCONFIRMED_MSG = 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.'
@@ -277,6 +279,9 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
     }
   }
   variables = [...variables, { name: `${task.taskDefinitionKey}_by`, type: 'string', value: user.username }]
+  // Task-local as well: a step done again overwrites <step>_by, and only this keeps who did it before (workspaces reads it for their right
+  // to the case). It is never shown.
+  variables = [...variables, { name: COMPLETER_VAR, type: 'string', value: user.username, scope: 'local' }]
   if (stageId) {
     // Task-local variable committed atomically with this task completion: identifies the exact winning click for this task_id
     // even across same-user two-tab races or later loop-backs to the same review step.

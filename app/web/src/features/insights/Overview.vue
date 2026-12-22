@@ -13,6 +13,9 @@ import { t, T } from '../../core/terms.ts'
 import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
 import { ago, dateTime, hours, number, personName, vietnamHour, type PersonClaims } from '../../core/format.ts'
 import { itemTime, sourceQuery, sourceText, type SourceParams, type SourceText } from './source.ts'
+import { routeOf } from '../../core/router.ts'
+import { appOf, listBehind, nounOf, type AppRef } from './app-lists.ts'
+import RunningFigure from './RunningFigure.vue'
 import BanTinPanel from '../ekg/BanTinPanel.vue'
 import { askAssistant } from '../tro-ly/ask.ts'
 import { datTrang, roiTrang } from '../tro-ly/ngu-canh.ts'
@@ -44,6 +47,7 @@ type SourceState =
 
 // hoiDap: GET /api/hoi-dap/quyen lets the user ask the assistant (the graph has an expense process).
 const props = defineProps({
+  apps: Array as PropType<AppRef[]>,
   busy: String,
   hoiDap: Boolean,
   callApi: { type: Function as PropType<ApiCall>, default: api },
@@ -299,14 +303,21 @@ const openTrack = (id: string) => { if (id) navigate('track', { id }) }
 // By process: merge approval columns into one 2-colour bar + ✓ / ✕ source buttons; fold rows with all-zero activity.
 const rateOf = (r: OverviewTableRow) => (r.approved + r.rejected > 0 ? Math.round((100 * r.approved) / (r.approved + r.rejected)) : null)
 const percent = (n: number | null | undefined) => (Number.isFinite(n) ? `${number(n as number)}%` : '—')
+const appHref = (key: string) => (appOf(props.apps, key) ? routeOf('app', { key }) : undefined)
 const isZeroProcess = (r: OverviewTableRow) => r.running === 0 && r.approved === 0 && r.rejected === 0
 const activeProcesses = computed(() => (data.value?.table ?? []).filter((r) => !isZeroProcess(r)))
 const zeroProcesses = computed(() => (data.value?.table ?? []).filter(isZeroProcess))
 
 // "Nguồn": where one figure comes from. Loaded apart from the page (own loading and error), and only the latest request's answer is shown.
 const source = ref<SourceState | null>(null)
+// The results of a period are part of the application's list of all results.
+const sourceList = ref<{ href: string; text: string } | null>(null)
+const RESULTS: Record<string, [stage: string, words: string]> = { 'process.approved': ['approved', 'đã duyệt'], 'process.rejected': ['rejected', 'bị từ chối'] }
 let sourceToken = 0
 async function openSource(params: SourceParams, label: string) {
+  const app = appOf(props.apps, params.quyTrinh ?? ''), result = RESULTS[params.so ?? '']
+  const href = result && listBehind(app, result[0], 1)
+  sourceList.value = href ? { href, text: `Xem mọi ${nounOf(app)} ${result[1]} trong ứng dụng` } : null
   const token = ++sourceToken
   source.value = { label, loading: true, error: null, answer: null }
   try {
@@ -446,18 +457,18 @@ function onBulletinOpen(l: BulletinLink) {
         </UiPanel>
 
         <UiPanel v-if="Array.isArray(data.table)" v-reveal class="rise-in min-w-0 lg:order-3"
-          :class="hasQuotas ? 'lg:col-span-3' : 'lg:col-span-5'" :style="delay(300)" :title="`Theo ${t('quyTrinh')}`">
+          :class="hasQuotas ? 'lg:col-span-3' : 'lg:col-span-5'" :style="delay(300)" title="Theo ứng dụng">
           <template #actions>
-            <UiInfo id="quy-trinh-ghi-chu" :lines="['Đang chạy là số hiện tại; các cột khác tính trong kỳ.', 'Bấm vào số để xem nguồn.']" />
+            <UiInfo id="quy-trinh-ghi-chu" :lines="['Đang chạy là số hiện tại; các cột khác tính trong kỳ.', 'Bấm vào số để xem danh sách hoặc nguồn.']" />
           </template>
-          <p v-if="!data.table.length" class="py-6 text-center text-body text-fog">Chưa có {{ t('quyTrinh') }} nào trong phạm vi.</p>
+          <p v-if="!data.table.length" class="py-6 text-center text-body text-fog">Bạn chưa phụ trách ứng dụng nào.<template v-if="data.view === 'admin'"> <a :href="routeOf('canvas')" class="font-semibold text-blue-deep hover:underline">Tạo ứng dụng</a></template></p>
           <template v-else>
             <!-- Wide screens: 5-column table with 2-colour bar + ✓ / ✕ source links and folded zero-activity rows. -->
             <div class="hidden overflow-x-auto md:block">
               <table class="w-full border-collapse text-small">
                 <thead>
                   <tr class="border-b border-ash text-left text-micro font-semibold text-fog">
-                    <th scope="col" class="pb-2 pr-3">{{ T('quyTrinh') }}</th>
+                    <th scope="col" class="pb-2 pr-3">Ứng dụng</th>
                     <th scope="col" class="px-2.5 pb-2 whitespace-nowrap">Đang chạy</th>
                     <th scope="col" class="px-2.5 pb-2 whitespace-nowrap">Kết quả trong kỳ</th>
                     <th scope="col" class="px-2.5 pb-2 whitespace-nowrap">Xử lý TB</th>
@@ -466,11 +477,9 @@ function onBulletinOpen(l: BulletinLink) {
                 </thead>
                 <tbody v-if="activeProcesses.length">
                   <tr v-for="row in activeProcesses" :key="row.key" class="border-b border-ash last:border-b-0">
-                    <td class="py-2.5 pr-3 font-medium text-charcoal wrap-anywhere"><span :id="`quy-trinh-${row.key}`">{{ row.name }}</span></td>
+                    <td class="py-2.5 pr-3 font-medium text-charcoal wrap-anywhere"><component :is="appOf(apps, row.key) ? 'a' : 'span'" :id="`quy-trinh-${row.key}`" :href="appHref(row.key)">{{ row.name }}</component></td>
                     <td class="px-2.5 py-2.5 whitespace-nowrap">
-                      <button type="button" :aria-label="`Nguồn của Đang chạy, ${row.name}: ${number(row.running)}`"
-                        class="cursor-pointer font-semibold tabular-nums text-blue hover:underline"
-                        @click="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang chạy, ${row.name}`)">{{ number(row.running) }}</button>
+                      <RunningFigure :row="row" :app="appOf(apps, row.key)" @source="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang chạy, ${row.name}`)" />
                     </td>
                     <td class="px-2.5 py-2.5 whitespace-nowrap">
                       <div class="flex items-center gap-2.5">
@@ -503,11 +512,9 @@ function onBulletinOpen(l: BulletinLink) {
                 </tbody>
                 <tbody v-if="zeroProcesses.length" id="quy-trinh-trong-ban" :hidden="!showZeroProcesses || undefined">
                   <tr v-for="row in zeroProcesses" :key="row.key" class="border-b border-ash text-fog">
-                    <td class="py-2.5 pr-3 wrap-anywhere"><span :id="`quy-trinh-${row.key}`">{{ row.name }}</span></td>
+                    <td class="py-2.5 pr-3 wrap-anywhere"><component :is="appOf(apps, row.key) ? 'a' : 'span'" :id="`quy-trinh-${row.key}`" :href="appHref(row.key)">{{ row.name }}</component></td>
                     <td class="px-2.5 py-2.5 whitespace-nowrap">
-                      <button type="button" :aria-label="`Nguồn của Đang chạy, ${row.name}: 0`"
-                        class="cursor-pointer font-semibold tabular-nums text-blue hover:underline"
-                        @click="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang chạy, ${row.name}`)">0</button>
+                      <RunningFigure :row="row" :app="appOf(apps, row.key)" @source="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang chạy, ${row.name}`)" />
                     </td>
                     <td class="px-2.5 py-2.5 whitespace-nowrap">
                       <div class="flex items-center gap-2.5">
@@ -543,10 +550,8 @@ function onBulletinOpen(l: BulletinLink) {
             <div class="flex flex-col md:hidden">
               <div v-for="row in activeProcesses" :key="row.key" class="flex flex-col gap-1 border-b border-ash py-2.5 text-small first:pt-0 last:border-b-0 last:pb-0">
                 <div class="flex flex-wrap items-baseline justify-between gap-2 font-semibold">
-                  <span :id="`quy-trinh-${row.key}`" class="min-w-0 text-charcoal wrap-anywhere">{{ row.name }}</span>
-                  <button type="button" :aria-label="`Nguồn của Đang chạy, ${row.name}: ${number(row.running)}`"
-                    class="cursor-pointer font-semibold tabular-nums text-blue hover:underline"
-                    @click="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang chạy, ${row.name}`)">{{ number(row.running) }} đang chạy</button>
+                  <component :is="appOf(apps, row.key) ? 'a' : 'span'" :id="`quy-trinh-${row.key}`" class="min-w-0 text-charcoal wrap-anywhere" :href="appHref(row.key)">{{ row.name }}</component>
+                  <RunningFigure :row="row" :app="appOf(apps, row.key)" words @source="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang chạy, ${row.name}`)" />
                 </div>
                 <div class="flex items-center gap-2">
                   <div :title="rateOf(row) !== null ? `Tỷ lệ duyệt ${rateOf(row)}%` : 'Chưa có kết quả trong kỳ'"
@@ -578,10 +583,8 @@ function onBulletinOpen(l: BulletinLink) {
               <div v-if="zeroProcesses.length" id="quy-trinh-trong-dien-thoai" :hidden="!showZeroProcesses || undefined" class="flex flex-col">
                 <div v-for="row in zeroProcesses" :key="row.key" class="flex flex-col gap-1 border-b border-ash py-2.5 text-small text-fog">
                   <div class="flex flex-wrap items-baseline justify-between gap-2 font-medium">
-                    <span :id="`quy-trinh-${row.key}`" class="min-w-0 wrap-anywhere">{{ row.name }}</span>
-                    <button type="button" :aria-label="`Nguồn của Đang chạy, ${row.name}: 0`"
-                      class="cursor-pointer font-semibold tabular-nums text-blue hover:underline"
-                      @click="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang chạy, ${row.name}`)">0 đang chạy</button>
+                    <component :is="appOf(apps, row.key) ? 'a' : 'span'" :id="`quy-trinh-${row.key}`" class="min-w-0 wrap-anywhere" :href="appHref(row.key)">{{ row.name }}</component>
+                    <RunningFigure :row="row" :app="appOf(apps, row.key)" words @source="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang chạy, ${row.name}`)" />
                   </div>
                 </div>
               </div>
@@ -626,6 +629,7 @@ function onBulletinOpen(l: BulletinLink) {
             </li>
           </ul>
           <p v-if="(source as SourceLoaded).text.more" class="text-small text-fog">{{ (source as SourceLoaded).text.more }}</p>
+          <a v-if="sourceList" id="nguon-danh-sach" :href="sourceList.href" class="font-semibold text-blue-deep hover:underline">{{ sourceList.text }}</a>
           <UiAlert v-if="(source as SourceLoaded).text.check && ((source as SourceLoaded).answer.check as LineageCheck).matches === false" tone="wait">{{ (source as SourceLoaded).text.check }}</UiAlert>
           <p v-else-if="(source as SourceLoaded).text.check" class="text-small text-fog">{{ (source as SourceLoaded).text.check }}</p>
         </template>

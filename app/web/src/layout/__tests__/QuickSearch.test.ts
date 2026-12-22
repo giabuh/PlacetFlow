@@ -87,3 +87,24 @@ test('Escape emits close without navigating; empty results offer a shortcut to t
   await page.click('quick-search-catalog')
   assert.deepEqual(navTo, { name: 'catalog', params: {}, query: {} })
 })
+
+test('typing reads the pages of the applications once; one that cannot be read leaves the others usable', async () => {
+  const asked: string[] = []
+  const to: QuickRouteTarget[] = []
+  const apps = [{ key: 'nhap-kho', name: 'Nhập kho', subject: 'Phiếu nhập', canStart: true }, { key: 'hong', name: 'Hỏng', subject: 'Hỏng', canStart: false }]
+  const page = await mount({ apps, onNavigate: (x: QuickRouteTarget) => to.push(x), callApi: async (path: string) => {
+    asked.push(path)
+    if (path.endsWith('/hong')) throw new Error('503')
+    return { pages: [{ id: 'home', kind: 'home', nav: true, title: 'Nhập kho' }, { id: 'create', kind: 'create', nav: true, title: 'Tạo phiếu nhập' },
+      { id: 'an', kind: 'custom', nav: false, title: 'Trang ẩn' }, { id: 'ton', kind: 'custom', nav: true, title: 'Tồn kho' }] }
+  } })
+  assert.deepEqual(asked, [])
+  await page.input('quick-search-input', 'ton')
+  await page.input('quick-search-input', 'ton kho')
+  await page.settle()
+  assert.deepEqual(asked, ['/workspaces/nhap-kho', '/workspaces/hong'])
+  await key(page, 'Enter')
+  assert.deepEqual(to, [{ name: 'appPage', params: { key: 'nhap-kho', page: 'ton' }, query: {} }])
+  await page.input('quick-search-input', 'trang an')
+  assert.match(page.text, /Không tìm thấy/)
+})

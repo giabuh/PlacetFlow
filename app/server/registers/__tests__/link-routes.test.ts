@@ -20,7 +20,7 @@ const ROLES: Record<string, string[]> = { chu: ['quan-tri-quy-trinh'], doc: ['xe
 async function fixture(t: TestContext) {
   const row = (code: string, ...fields: string[]) => ({ id: ROW, code, fields: [...fields, 'ghi chú riêng', 'Đang sử dụng'], linked: null })
   const state = {
-    withdrawn: [] as unknown[], grants: [{ owner: 'chu', columns: [0, 1], process_key: 'qt', allowed_at: '2026-12-01T00:00:00Z' }] as unknown[], down: false, attached: [] as unknown[],
+    xml, withdrawn: [] as unknown[], grants: [{ owner: 'chu', columns: [0, 1], process_key: 'qt', allowed_at: '2026-12-01T00:00:00Z' }] as unknown[], down: false, attached: [] as unknown[],
     rows: [row('ĐT-01', 'Nguyễn An', '0901'), row('ĐT-02', 'Nguyễn An', '0902'), row('KH-9', 'Trần Bình', '0909')] as Json[],
     links: [] as Json[], instances: [] as Json[], pending: [] as Json[],
   }
@@ -32,7 +32,7 @@ async function fixture(t: TestContext) {
     gw: async <T = unknown>(_t: string, path: string, opts: GwOptions = {}): Promise<T> => {
       const answer = (): unknown => {
         const body = opts.body as Json
-        if (opts.raw) return xml
+        if (opts.raw) return state.xml
         if (path.startsWith('/data/register_book')) return [book]
         if (path.startsWith('/data/register_workflow')) return state.grants
         if (path.startsWith('/data/register_row')) return state.rows
@@ -112,6 +112,17 @@ test('a row lists its cases, and details only for people who may see them', asyn
   assert.equal((await call('doc', '/rows/' + BOOK + '/cases')).status, 404)
   state.down = true
   assert.equal((await call('doc', path)).status, 502)
+})
+test('a title no step of theirs may read is worded by the application, for an approver as for the leadership', async (t) => {
+  const { state, call } = await fixture(t)
+  const rule = '<dataObject id="taskFields" name="r" itemSubjectRef="xsd:string"><extensionElements><flowable:value>{"xet":{"read":[],"write":["decision"]}}</flowable:value></extensionElements></dataObject>'
+  state.xml = xml.replace('<userTask', rule + '<userTask')
+  state.links = [{ id: 'l1', run: 'p1-23456789', process_key: 'qt', created_at: '2026-12-02T00:00:00Z' }]
+  state.instances = [{ id: 'p1-23456789', processDefinitionId: 'qt:1:x', processDefinitionName: 'Tiếp nhận', startTime: '2026-12-02T01:00:00Z', endTime: null,
+    variables: [{ name: 'initiator', value: 'mai' }, { name: 'approvers', value: ',doc,' }, { name: 'title', value: 'Hồ sơ kín' }] }]
+  const title = async (user: string) => (await call(user, '/rows/' + ROW + '/cases')).body.cases[0].title
+  for (const user of ['doc', 'gd', 'xuly']) assert.equal(await title(user), 'Tiếp nhận, mã p1-23456', user)
+  assert.equal(await title('chu'), 'Hồ sơ kín', 'who manages the process')
 })
 test('opening the history completes a start whose answer was lost', async (t) => {
   const { state, call } = await fixture(t)

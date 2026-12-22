@@ -12,9 +12,9 @@ export type WaitingTimelineLike = {
 } | null | undefined
 
 // "Đang chờ <bước> từ <ngày giờ> (n ngày)"; running (no open task yet) says the system is checking; nothing to say once done or when the time is unknown.
-export function waitingLine(tl: WaitingTimelineLike, now = Date.now()): string {
+export function waitingLine(tl: WaitingTimelineLike, now = Date.now(), noun = 'hồ sơ'): string {
   if (!tl || tl.done) return ''
-  if (tl.running) return 'Hệ thống đang kiểm tra hồ sơ'
+  if (tl.running) return `Hệ thống đang kiểm tra ${noun}`
   const since = Date.parse(tl.waitingSince!)
   if (!Number.isFinite(since)) return ''
   const days = Math.max(0, Math.floor((now - since) / DAY))

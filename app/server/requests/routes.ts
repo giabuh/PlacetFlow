@@ -83,7 +83,7 @@ const enc = encodeURIComponent
 export function requestRoutes(app: FastifyInstance, ctx: Ctx): void {
 const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification,
   webSuggestClarification = suggestClarification, internalWebSurfaceToken, reviewContent,
-  deviceInfoOf, startForm, taskForm, readTaskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, taskHasFile, idp, ekg, ekgSync, lienThong, live } = ctx
+  deviceInfoOf, startForm, taskForm, readTaskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, taskHasFile, idp, ekg, ekgSync, lienThong, live, shown } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -474,10 +474,10 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     ruleReasons: access.restricted ? null : v.ruleReasons || null,
     issueError: access.restricted ? null : v.issueError || null,
     escalation: access.restricted ? null : escalationOf(v, task),
-    lastComment: access.canRead('comment') ? v.comment ?? null : null,
+    lastComment: access.canRead('approvalTrail') ? v.comment ?? null : null,
     changes: visibleChanges(v.supplementChanges ? JSON.parse(v.supplementChanges as string) : []),
     revisions: parseRevisions(v.revisionHistory, await words()).map((r) => ({
-      ...(access.restricted ? { at: r.at, actor: '', question: '', comment: '' } : r), changes: visibleChanges(r?.changes),
+      ...(!access.restricted ? r : access.canRead('approvalTrail') ? { at: r.at, actor: '', question: r.question, comment: r.comment } : { at: r.at, actor: '', question: '', comment: '' }), changes: visibleChanges(r?.changes),
     })),
     linked,
     rule,
@@ -595,6 +595,11 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
         skipped.push({ id: task.id, message: 'Bước này cần xác nhận bằng passkey, hãy duyệt từng hồ sơ.' })
         continue
       }
+      // Neither the verdict nor the impact may show here, not even as the reason a request was left out.
+      if (fieldAccess((await deviceInfoOf(svc, task.processDefinitionId)).taskFields, task.taskDefinitionKey, form).restricted) {
+        skipped.push({ id: task.id, message: `Bước này chỉ xem được một phần ${await w('hoSo')}, hãy mở từng ${await w('hoSo')} để duyệt` })
+        continue
+      }
       if (verdict !== 'hop-le') {
         skipped.push({ id: task.id, message: `${await W('hoSo')} chưa được AI xác nhận là hợp lệ, hãy xem từng ${await w('hoSo')}` })
         continue
@@ -631,7 +636,7 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
   return { done, skipped, ...(unconfirmed.length && { unconfirmed }) }
 })
 
-// Requests this user approved that are still running, with where they wait (e.g. moved up to Ban Giám đốc).
+// Requests this user approved, read as the steps they completed may read them, that are still running, with where they wait (e.g. moved up to Ban Giám đốc).
 app.get('/api/handled', async (req): Promise<HandledResponse> => {
   const svc = await bffToken()
   const list = await gw<{ data: FlowableHistoricInstance[] }>(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: {
@@ -641,8 +646,9 @@ app.get('/api/handled', async (req): Promise<HandledResponse> => {
   return Promise.all(list.data.map(async (h) => {
     const v = Object.fromEntries((h.variables ?? []).map((x) => [x.name, x.value]))
     const current = (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(h.id!)}`)).data[0] ?? null
-    return { processInstanceId: h.id!, process: instanceProcess(h), title: v.title ?? null, waitingFor: current?.name ?? 'Đang xử lý tự động',
-      escalation: escalationOf(v, current), issueError: v.issueError || null }
+    const seen = await shown.forPerson(h.processDefinitionId, { username: req.user.username, vars: v })
+    return { processInstanceId: h.id!, process: instanceProcess(h), title: seen.title(v.title ?? null, h.id!), waitingFor: current?.name ?? 'Đang xử lý tự động',
+      escalation: seen.restricted ? null : escalationOf(v, current), issueError: seen.restricted ? null : v.issueError || null }
   }))
 })
 

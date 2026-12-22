@@ -3,7 +3,7 @@
 import { computed, inject, nextTick, ref, watch } from 'vue'
 import { NAVIGATE, ROUTE } from '../../core/run.ts'
 import { t, T } from '../../core/terms.ts'
-import type { RequestListItem } from '../../../../server/requests/types.ts'
+import type { ProcessCatalogItem, RequestListItem } from '../../../../server/requests/types.ts'
 import { dateTime } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -11,9 +11,10 @@ import UiButton from '../../ui/UiButton.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import { useModal } from '../../ui/modal.ts'
 import { taskAction } from './inbox.ts'
+import { nounOf, useApplications } from './applications.ts'
 import { workbench, type WorkItem } from './workbench.ts'
 
-const props = defineProps<{ tasks: WorkItem[]; processes: { key: string; congKhai: string | null }[]; requests: RequestListItem[]; busy: string; loaded: boolean; error: string; pending?: string | null; passkey?: boolean }>()
+const props = defineProps<{ tasks: WorkItem[]; processes: Pick<ProcessCatalogItem, 'key' | 'congKhai' | 'workspace'>[]; requests: RequestListItem[]; busy: string; loaded: boolean; error: string; pending?: string | null; passkey?: boolean }>()
 import { mockApi as sample } from '../../core/api.ts'
 const route = inject(ROUTE)!
 const navigate = inject(NAVIGATE)!
@@ -24,6 +25,8 @@ const source = computed(() => route.value.query.tu === 'operations' ? 'operation
 const filters = computed(() => ({ tu: route.value.query.tu, mot: board.value.first, hai: board.value.second, kieu: board.value.mode }))
 const single = computed(() => board.value.second ? undefined : board.value.first)
 const starter = computed(() => props.processes.find(p => p.key === single.value))
+const apps = useApplications(() => props.processes, () => props.tasks)
+const app = computed(() => apps.value.get(single.value ?? ''))
 const mine = computed(() => single.value ? props.requests.filter(r => r.process_key === single.value) : [])
 const waiting = computed(() => board.value.groups.reduce((count, group) => count + group.items.length, 0))
 const list = ref<HTMLElement | null>(null)
@@ -59,19 +62,26 @@ watch([() => selected.value?.id, mode], async () => {
         <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
         Về {{ source === 'operations' ? 'vận hành' : source === 'home' ? 'trang chính' : source === 'catalog' ? 'danh mục' : t('hopViec') }}
       </button>
+      <div class="flex flex-wrap items-center gap-3">
+      <a v-if="app" id="open-app" :href="routeOf('app', { key: app.key })" class="shrink-0 text-small font-semibold text-blue-deep underline underline-offset-2">Mở ứng dụng</a>
       <UiButton v-if="starter?.congKhai" :disabled="!!busy" @click="navigate('laySo', { ma: starter.congKhai })">Cấp {{ t('phieu') }}</UiButton>
+      <UiButton v-else-if="starter && app" id="work-create" :variant="waiting ? 'secondary' : 'primary'" :disabled="!!busy" @click="navigate('appPage', { key: app.key, page: 'create' })">{{ app.create }}</UiButton>
       <UiButton v-else-if="starter" :variant="waiting ? 'secondary' : 'primary'" :disabled="!!busy" @click="navigate('start', { key: starter.key }, { mot: starter.key, tu: source })">Tạo {{ t('deNghi') }}</UiButton>
+      </div>
     </div>
     <UiAlert v-if="loaded && route.query.viec && !selected && !busy" tone="wait">Việc này không còn trong danh sách được giao.</UiAlert>
     <div class="flex min-w-0 flex-col-reverse gap-5 lg:flex-row">
       <div v-if="!selected || mode !== 'page'" ref="list" tabindex="-1" aria-label="Danh sách công việc"
         class="min-w-0 space-y-4" :class="selected && mode === 'panel' ? 'hidden lg:block lg:w-64 lg:shrink-0' : 'w-full'">
         <p v-if="!loaded || !waiting" role="status" class="rounded-card border border-ash bg-canvas p-5 text-body text-steel">
-          {{ !loaded ? 'Đang tải công việc…' : single ? `Bạn không có việc đang chờ trong ${t('quyTrinh')} này.` : 'Bạn chưa có việc nào đang chờ.' }}
+          {{ !loaded ? 'Đang tải công việc…' : app ? `Không có ${nounOf(app, t('hoSo'))} nào đang chờ bạn.` : single ? `Bạn không có việc đang chờ trong ${t('quyTrinh')} này.` : 'Bạn chưa có việc nào đang chờ.' }}
         </p>
         <template v-for="g in board.groups" :key="g.key">
           <UiPanel v-if="g.items.length" :title="single ? 'Cần bạn xử lý' : g.title" flush>
-            <template #actions><span class="text-small text-steel tabular-nums">{{ g.items.length }} việc</span></template>
+            <template #actions>
+              <a v-if="!single && apps.has(g.key)" :href="routeOf('app', { key: g.key })" :aria-label="`Mở ứng dụng ${g.title}`" class="shrink-0 text-small font-semibold text-blue-deep underline underline-offset-2">Mở ứng dụng</a>
+              <span class="text-small text-steel tabular-nums">{{ g.items.length }} việc</span>
+            </template>
             <ul class="divide-y divide-ash">
               <li v-for="row in g.items" :key="row.id">
                 <button type="button" :disabled="!!busy || !!selected" :aria-current="selected?.id === row.id ? 'true' : undefined" :data-job="row.id"

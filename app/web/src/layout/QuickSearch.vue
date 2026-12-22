@@ -2,14 +2,19 @@
 <!-- Quick search palette (Ctrl+K): searches only what the BFF already answered for the signed-in viewer. -->
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, Teleport, type PropType } from 'vue'
-import { quickItems, quickSearch, type QuickDocumentInput, type QuickHandledInput, type QuickItem, type QuickPageInput, type QuickProcessInput, type QuickRequestInput, type QuickRouteTarget, type QuickTaskInput } from '../ui/quick-search.ts'
+import type { WorkspaceView } from '../../../server/workspaces/types.ts'
+import { api } from '../core/api.ts'
+import { quickItems, quickSearch, type QuickAppInput, type QuickAppPageInput, type QuickDocumentInput, type QuickHandledInput, type QuickItem, type QuickPageInput, type QuickProcessInput, type QuickRequestInput, type QuickRouteTarget, type QuickTaskInput } from '../ui/quick-search.ts'
 import { useModal } from '../ui/modal.ts'
 import { input } from '../ui/classes.ts'
 import { t, T } from '../core/terms.ts'
 
 defineOptions({ inheritAttrs: false })
+type CallApi = <T = unknown>(path: string) => Promise<T>
 const props = defineProps({
   open: Boolean,
+  apps: Array as PropType<QuickAppInput[] | null>,
+  callApi: { type: Function as PropType<CallApi>, default: api },
   inline: Boolean,
   pages: Array as PropType<QuickPageInput[] | null>,
   processes: Array as PropType<QuickProcessInput[] | null>,
@@ -33,9 +38,28 @@ watch(() => props.open, (isOpen) => {
   active.value = 0
 })
 
+// The pages each application shows in its own menu, read when the person first types. One that cannot be read adds nothing.
+const appPages = ref<QuickAppPageInput[]>([])
+const READS = 4
+let read = new Set<string>()
+watch(() => props.apps, () => { read = new Set(); appPages.value = [] })
+async function loadAppPages() {
+  const from = read
+  const left = (props.apps ?? []).map((a) => a.key).filter((key) => !from.has(key))
+  left.forEach((key) => from.add(key))
+  for (let i = 0; i < left.length; i += READS) {
+    const found = await Promise.all(left.slice(i, i + READS).map((app) => props.callApi<WorkspaceView>(`/workspaces/${encodeURIComponent(app)}`)
+      .then((view) => view.pages.filter((p) => p.nav && ['step', 'custom'].includes(p.kind)).map((p) => ({ app, id: p.id, title: p.title })), () => [])))
+    if (from !== read) return
+    appPages.value = [...appPages.value, ...found.flat()]
+  }
+}
+
 // shortcut: chỉ dựng nguồn từ danh sách của chính người đang xem (pages, processes, requests, tasks, handled, documents);
 // Ban Giám đốc hay quản trị viên không tìm hồ sơ của người khác qua hộp này.
 const items = computed(() => quickItems({
+  apps: props.apps,
+  appPages: appPages.value,
   pages: props.pages,
   processes: props.processes,
   requests: props.requests,
@@ -57,7 +81,7 @@ const grouped = computed(() => {
 const flat = computed(() => grouped.value.flatMap((g) => g.entries))
 const activeEntry = computed(() => flat.value[active.value] ?? flat.value[0] ?? null)
 const statusText = computed(() => {
-  if (!query.value.trim()) return `${flat.value.length} lối tắt trang`
+  if (!query.value.trim()) return `${flat.value.length} lối tắt`
   return flat.value.length ? `${flat.value.length} kết quả` : 'Không có kết quả'
 })
 
@@ -70,6 +94,7 @@ watch(active, async () => {
 function onInput(event: Event) {
   query.value = (event.target as HTMLInputElement).value
   active.value = 0
+  if (query.value.trim()) loadAppPages()
 }
 
 function go(to: QuickRouteTarget | null | undefined) {
@@ -115,7 +140,7 @@ function onKeydown(event: KeyboardEvent) {
         <div class="flex items-center gap-2 border-b border-ash p-3">
           <input id="quick-search-input" type="text" role="combobox" aria-label="Tìm nhanh"
             :aria-expanded="flat.length > 0" aria-controls="quick-search-list" :aria-activedescendant="activeEntry?.id"
-            autocomplete="off" :placeholder="`Tìm trang, việc, ${t('deNghi')}, ${t('quyTrinh')}, ${t('vanBan')} (không cần dấu)…`"
+            autocomplete="off" :placeholder="`Tìm ứng dụng, trang, việc, ${t('deNghi')}, ${t('vanBan')} (không cần dấu)…`"
             :value="query" :class="input" @input="onInput" @keydown="onKeydown" />
           <button id="quick-search-close" type="button"
             class="h-9 shrink-0 cursor-pointer rounded-button border border-ash bg-canvas px-2.5 text-small font-medium text-slate hover:bg-paper"

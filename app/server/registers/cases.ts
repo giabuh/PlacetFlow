@@ -9,7 +9,9 @@ import type { FlowableHistoricInstance, FlowableProcessInstance, FlowableTask, R
 import { HttpError } from '../errors.ts'
 import { upstreamStatusOf } from '../requests/access.ts'
 import { hasApprover, instanceProcess, varsOf } from '../requests/instances.ts'
-import { fieldAccess } from '../workflow/task-fields.ts'
+import { managersOf } from '../workflow/definitions.ts'
+import { manages } from '../workflow/ownership.ts'
+import { EVERYTHING } from '../workspaces/shown.ts'
 import { outcomeOf } from '../workflow/progress.ts'
 import { t } from '../org/terms.ts'
 import { cell, controlled, type Book } from './model.ts'
@@ -113,8 +115,9 @@ type Link = { id: string; run: string | null; process_key: string; created_at: s
 const SHOWN = 20
 
 // The cases of one row, newest first. The caller has checked that this person reads the register; that alone shows no more
-// than when a case started. Its sender, an approver, whoever holds its open step and the people who follow the process see the rest.
-export async function linkedCases({ gw, watchable, allowedTask, deviceInfoOf }: Pick<Ctx, 'gw' | 'watchable' | 'allowedTask' | 'deviceInfoOf'>, svc: string,
+// than when a case started. Its sender, an approver, whoever holds its open step and the people who follow the process see the rest,
+// with its title only when a step of theirs may read it.
+export async function linkedCases({ gw, watchable, allowedTask, shown: rules }: Pick<Ctx, 'gw' | 'watchable' | 'allowedTask' | 'shown'>, svc: string,
   user: AuthUser, book: string, row: string): Promise<{ cases: LinkedCase[]; more: boolean }> {
   const links = await gw<Link[]>(svc, '/data/register_case?select=id,run,process_key,created_at&book=eq.' + book + '&item=eq.' + row + '&order=created_at.desc&limit=' + (SHOWN + 1))
   const shown = links.slice(0, SHOWN)
@@ -140,12 +143,14 @@ export async function linkedCases({ gw, watchable, allowedTask, deviceInfoOf }: 
     if (!h) return hidden
     const v = varsOf(h.variables)
     const [task] = h.endTime ? [] : (await gw<{ data: FlowableTask[] }>(svc, '/workflow/runtime/tasks?processInstanceId=' + encodeURIComponent(h.id))).data
-    let title = v.title
-    if (v.initiator !== user.username && !hasApprover(v.approvers, user.username) && !watched.some((w) => w.key === l.process_key)) {
+    const seat = watched.find((w) => w.key === l.process_key)
+    let seen = EVERYTHING
+    if (v.initiator !== user.username && !(seat && manages(user.roles, managersOf(seat.doc)))) {
       const held = task && await allowedTask(svc, user, task.id).catch((err) => { if ([403, 404].includes(upstreamStatusOf(err))) return null; throw err })
-      if (!held) return hidden
-      if (!fieldAccess((await deviceInfoOf(svc, h.processDefinitionId)).taskFields, held.taskDefinitionKey).canRead('title')) title = null
+      if (!held && !seat && !hasApprover(v.approvers, user.username)) return hidden
+      seen = await rules.forPerson(h.processDefinitionId, { username: user.username, vars: v, roles: user.roles, current: held ? [held.taskDefinitionKey] : [] })
     }
+    const title = seen.title(v.title, h.id)
     const outcome = outcomeOf(h.endActivityId)
     return { process: instanceProcess(h), title: title == null ? null : String(title), startedAt: at, endedAt: h.endTime ?? null,
       status: h.endTime ? outcome === 'approved' ? 'Đã duyệt' : outcome === 'rejected' ? 'Từ chối' : 'Đã kết thúc' : task?.name ?? 'Đang xử lý' }

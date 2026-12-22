@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- New request for the process `processKey` (route #/quy-trinh/:key); its form comes from the BPMN file. Kept alive by App.vue,
-     so a half-filled form survives a visit to another page and is reset only when another process is opened or it is sent. -->
+<!-- New request for the process `processKey` (route #/quy-trinh/:key, and the create page of its application); its form comes from
+     the BPMN file. What is typed lives in start.ts, so a half-filled form survives a visit to another page until it is sent. -->
 <script setup lang="ts">
 import { ref, computed, watch, inject, nextTick, onActivated, type PropType } from 'vue'
 import type { BaiHocCanhBaoResponse } from '../../../../server/ekg/types.ts'
@@ -9,7 +9,10 @@ import { api, type ApiOptions } from '../../core/api.ts'
 import type { ApiError } from '../../core/api-error.ts'
 import { t, T } from '../../core/terms.ts'
 import { diVaoSo } from './cong-khai.ts'
-import { mergeDraft, keepValues } from './assistance.ts'
+import { mergeDraft } from './assistance.ts'
+import { draftOf, newDraft, openDraft } from './start.ts'
+import RegisterMatch from './RegisterMatch.vue'
+import type { WorkspaceView } from '../../../../server/workspaces/types.ts'
 import { layNhap, nhapMoi, type KeptDraft } from '../tro-ly/nhap.ts'
 import { RUN, REFRESH, NAVIGATE } from '../../core/run.ts'
 import { VERDICT_LABEL, toneOf } from '../../ui/status.ts'
@@ -31,7 +34,9 @@ type ProcessOption = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: stri
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 
 // `loaded`: the process list has arrived, so a key missing from it means the user may not start that process.
-const props = defineProps({ origin: String, fromWorkflow: Boolean, processKey: { type: String, required: true }, processes: { type: Array as PropType<ProcessOption[]>, required: true }, loaded: Boolean, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
+// record: the register row a new case belongs to, when it has one.
+const props = defineProps({ record: Object as PropType<WorkspaceView['record']>, origin: String, fromWorkflow: Boolean, processKey: { type: String, required: true }, processes: { type: Array as PropType<ProcessOption[]>, required: true }, loaded: Boolean, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
+const emit = defineEmits<{ values: [values: Record<string, string>] }>()
 // A missing field's link: the app routes on the hash, so a plain #f-<id> would read as an unknown page and leave the form.
 function toField(id: string) {
   const el = document.getElementById(`f-${id}`)
@@ -49,13 +54,12 @@ const selected = ref<ProcessOption | null>(null)
 const diVao = (): boolean => diVaoSo(selected.value, (h) => location.replace(h))
 watch(selected, diVao, { immediate: true })
 onActivated(diVao)
-const values = ref<Record<string, string>>({})
-const prompt = ref('')
+const kept = computed(() => selected.value ? draftOf(selected.value.key) : undefined)
+const values = computed<Record<string, string>>({ get: () => kept.value?.values ?? {}, set: (next) => { if (kept.value) kept.value.values = next } })
+const prompt = computed({ get: () => kept.value?.prompt ?? '', set: (next) => { if (kept.value) kept.value.prompt = next } })
 const preflight = ref<PreflightResponse | null>(null)
-const notice = ref('')
-// The notice is the assistant's (a draft it filled), not a version change: it carries the AI mark.
-const tuTroLy = ref(false)
-const tuTroLyNgoai = ref(false)
+const filled = computed(() => selected.value?.fields.filter((f) => f.writable && kept.value?.from?.filled.includes(f.id)).map((f) => f.name).join(', '))
+watch(values, (now) => emit('values', { ...now }), { deep: true, immediate: true })
 
 watch(values, () => { preflight.value = null }, { deep: true, flush: 'sync' })
 
@@ -70,27 +74,24 @@ async function loadLessons(processId: string, key: string) {
   } catch { /* advisory only */ }
 }
 
-function applyNhap(nhap: KeptDraft | null) {
-  values.value = nhap ? mergeDraft({}, nhap.values) as Record<string, string> : {}
-  prompt.value = nhap?.cau ?? ''
-  preflight.value = null
-  notice.value = nhap ? 'Trợ lý đã điền sẵn từ bản nháp. Hãy kiểm tra từng ô trước khi gửi.' : ''
-  tuTroLy.value = !!nhap
-  tuTroLyNgoai.value = !!nhap?.aiNgoai
-}
+// The notice is the assistant's (a draft it filled), not a version change: it carries the AI mark.
+const applyNhap = (p: ProcessOption, nhap: KeptDraft) => newDraft(p, { values: mergeDraft({}, nhap.values) as Record<string, string>, prompt: nhap.cau ?? '',
+  notice: 'Trợ lý đã điền sẵn từ bản nháp. Hãy kiểm tra từng ô trước khi gửi.', ai: true, aiExternal: !!nhap.aiNgoai })
 
 function pick(p: ProcessOption) {
-  selected.value = p
   loadLessons(p.id, p.key)
   // A draft the assistant made for this process opens filled once; the person checks it before Gửi.
-  applyNhap(layNhap(p.key))
+  const nhap = layNhap(p.key)
+  if (nhap) applyNhap(p, nhap)
+  else openDraft(p)
+  selected.value = p
 }
 
 // Re-apply when the user edits the draft in chat and presses "Mở bản nháp" while this form is already open or kept alive.
 function loadPendingNhap() {
   if (!selected.value) return
   const nhap = layNhap(selected.value.key)
-  if (nhap) applyNhap(nhap)
+  if (nhap) applyNhap(selected.value, nhap)
 }
 watch(nhapMoi, loadPendingNhap)
 onActivated(loadPendingNhap)
@@ -99,21 +100,13 @@ onActivated(loadPendingNhap)
 watch(() => [props.processKey, props.processes] as const, ([key, list]) => {
   const found = list.find((p) => p.key === key)
   if (selected.value?.key === key) {
-    if (found && found.id !== selected.value.id) adopt(found)
+    // A new version keeps what was typed (start.ts), and says so.
+    if (found && found.id !== selected.value.id) { openDraft(found); selected.value = found }
     return
   }
   if (found) pick(found)
   else selected.value = null
 }, { immediate: true })
-
-function adopt(fresh: ProcessOption) {
-  const { values: kept, dropped } = keepValues(values.value, selected.value!.fields, fresh.fields)
-  selected.value = fresh
-  values.value = kept as Record<string, string>
-  tuTroLy.value = false
-  tuTroLyNgoai.value = false
-  notice.value = dropped.length ? `Biểu mẫu vừa được cập nhật, các mục sau đã thay đổi nên cần điền lại: ${dropped.join(', ')}` : 'Biểu mẫu vừa được cập nhật. Những gì bạn đã điền vẫn còn.'
-}
 
 // A 409 reloads the list, and the watch above adopts the new version. The request is not resent: the person reads the
 // form first. If the list still has the old id, the refusal shows as it is.
@@ -125,7 +118,8 @@ async function onStale(e: unknown, processId: string) {
 }
 
 function sendValues(fields: FormFieldView[] | undefined, raw: Record<string, unknown>) {
-  const out: Record<string, unknown> = { ...raw }
+  // Only what this form shows: the same draft may hold a field that another page of the process left out.
+  const out: Record<string, unknown> = Object.fromEntries(Object.entries(raw).filter(([id]) => fields?.some((f) => f.id === id)))
   for (const f of fields ?? []) {
     if (f.type !== 'long' || typeof out[f.id] !== 'string') continue
     const s = (out[f.id] as string).trim().replace(/\s*(?:đ|₫|vnđ|vnd)\s*$/i, '').trim()
@@ -169,18 +163,34 @@ const upload = (event: Event, id: string) => run('Đang tải tệp…', async (
 const { fields, submit } = useFormSubmit(() => !!props.busy || !selected.value, () => run('Đang gửi…', async () => {
   const processId = selected.value!.id
   try {
-    await props.callApi('/requests', { method: 'POST', body: { processId, values: sendValues(selected.value!.fields, values.value) } })
+    await props.callApi('/requests', { method: 'POST', body: { processId, requestId: kept.value!.requestId, values: sendValues(selected.value!.fields, values.value) } })
   } catch (e) {
     await onStale(e, processId)
     return
   }
   const name = processTitle(selected.value!)
-  pick(selected.value!)
+  newDraft(selected.value!)
+  preflight.value = null
+  loadLessons(selected.value!.id, selected.value!.key)
   await refresh()
   if (props.fromWorkflow) backToWorkflow()
   else navigate('mine')
   toast({ title: `Đã gửi ${t('deNghi')} ${name}`, message: `Hệ thống đang kiểm tra ${t('hoSo')}, bạn theo dõi ở danh sách.` })
 }))
+
+const match = ref<{ ask(): Promise<void> } | null>(null)
+const left = (id: string) => { if (id === props.record?.code) match.value?.ask() }
+const toCode = () => nextTick(() => toField(props.record!.code))
+function fillFrom(row: Record<string, string>) {
+  values.value = { ...values.value, ...row }
+  toCode()
+}
+function leave() {
+  const back = kept.value?.from?.back
+  if (back) navigate(back.name, back.params, back.query)
+  else if (props.fromWorkflow) backToWorkflow()
+  else navigate('catalog')
+}
 </script>
 
 <template>
@@ -193,9 +203,15 @@ const { fields, submit } = useFormSubmit(() => !!props.busy || !selected.value, 
     </UiPanel>
 
     <form v-else-if="selected" novalidate @submit.prevent="submit">
-      <UiAlert v-if="notice" class="mb-4"><DauAi v-if="tuTroLy" nhan="AI điền sẵn" class="mr-2" /><NhanAiNgoai v-if="tuTroLy && tuTroLyNgoai" class="mr-2" />{{ notice }}</UiAlert>
+      <UiAlert v-if="kept?.notice" class="mb-4"><DauAi v-if="kept.ai" nhan="AI điền sẵn" class="mr-2" /><NhanAiNgoai v-if="kept.ai && kept.aiExternal" class="mr-2" />{{ kept.notice }}</UiAlert>
+      <UiAlert v-if="kept?.from" class="mb-4 wrap-anywhere">
+        <p>Tạo từ “{{ kept.from.title }}”. {{ filled ? `Đã điền sẵn: ${filled}. Bạn sửa được trước khi gửi.` : 'Không có mục nào điền sẵn được.' }}</p>
+        <UiButton size="sm" class="mt-2" @click="newDraft(selected)">Bỏ và điền từ đầu</UiButton>
+      </UiAlert>
       <UiPanel>
-        <div class="grid gap-4 md:grid-cols-2"><Fields ref="fields" :key="selected.id" v-model="values" :fields="selected.fields" @upload="upload" /></div>
+        <div class="grid gap-4 md:grid-cols-2"><Fields ref="fields" :key="selected.id" v-model="values" :fields="selected.fields" @upload="upload" @leave="left">
+          <template #after="{ field }"><RegisterMatch v-if="record && field.id === record.code" ref="match" :record="record" :definition="selected.id" :fields="selected.fields" :values="values" :call-api="callApi" @choose="fillFrom" @close="toCode" /></template>
+        </Fields></div>
 
         <details class="mt-4 text-small">
           <summary class="w-fit cursor-pointer font-medium text-blue">Nhờ trợ lý AI điền trước</summary>
@@ -239,7 +255,7 @@ const { fields, submit } = useFormSubmit(() => !!props.busy || !selected.value, 
         </aside>
 
         <template #footer>
-          <UiButton variant="link" @click="fromWorkflow ? backToWorkflow() : navigate('catalog')">Quay lại</UiButton>
+          <UiButton variant="link" @click="leave">Quay lại</UiButton>
           <UiButton type="submit" variant="primary" :disabled="!!busy">Gửi {{ t('deNghi') }}</UiButton>
         </template>
       </UiPanel>

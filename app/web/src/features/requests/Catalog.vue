@@ -7,6 +7,8 @@ import { ref, computed, inject, type PropType } from 'vue'
 import type { ProcessCatalogItem } from '../../../../server/requests/types.ts'
 import { NAVIGATE } from '../../core/run.ts'
 import { t, T } from '../../core/terms.ts'
+import { routeOf } from '../../core/router.ts'
+import { useApplications } from './applications.ts'
 import { processTitle, roleName, type RoleCatalogItem } from '../../layout/nav.ts'
 import UiButton from '../../ui/UiButton.vue'
 import { card } from '../../ui/classes.ts'
@@ -23,6 +25,10 @@ const waiting = computed(() => {
   return counts
 })
 
+const apps = useApplications(() => props.processes)
+// "Phiếu nhập · 2 bước: Kiểm đếm, Duyệt"
+const aboutApp = (p: CatalogRow) => [apps.value.get(p.key)?.subject, p.steps?.length ? `${p.steps.length} bước: ${p.steps.map((s) => s.name).join(', ')}` : ''].filter(Boolean).join(' · ')
+
 const search = ref('')
 const normalize = (s: string) => s.trim().toLocaleLowerCase('vi').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd')
 const OTHER = 'Khác'
@@ -33,7 +39,7 @@ const ready = computed(() => props.loaded && props.roles != null)
 const groups = computed(() => {
   const byOffice = new Map<string, CatalogRow[]>()
   for (const p of props.processes) {
-    if (search.value && !normalize([p.name, p.department, p.description].join(' ')).includes(normalize(search.value))) continue
+    if (search.value && !normalize([p.name, p.department, p.description, apps.value.get(p.key)?.subject].join(' ')).includes(normalize(search.value))) continue
     const office = p.department?.trim() || OTHER
     if (!byOffice.has(office)) byOffice.set(office, [])
     byOffice.get(office)!.push(p)
@@ -70,17 +76,28 @@ const chips = (p: CatalogRow) => (p.steps ?? []).map((s, i) => ({
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="flex min-w-0 flex-1 basis-60 flex-col gap-1">
               <h4 class="font-display text-title font-bold">
-                <button type="button" class="cursor-pointer text-left text-blue-deep hover:underline" :disabled="!!busy"
+                <a v-if="apps.has(p.key)" :href="routeOf('app', { key: p.key })" class="text-blue-deep hover:underline">{{ processTitle(p) }}</a>
+                <button v-else type="button" class="cursor-pointer text-left text-blue-deep hover:underline" :disabled="!!busy"
                   @click="navigate('workbench', {}, { mot: p.key, tu: 'catalog' })">{{ processTitle(p) }}</button>
               </h4>
               <p v-if="p.description" class="text-small text-fog">{{ p.description }}</p>
+              <p v-if="apps.has(p.key) && aboutApp(p)" class="text-small text-steel">{{ aboutApp(p) }}</p>
+              <p v-if="apps.has(p.key) && waiting.has(p.key)" class="text-small font-semibold text-blue-deep">{{ waiting.get(p.key) }} việc đang chờ bạn</p>
             </div>
+            <div v-if="apps.has(p.key)" class="flex w-full flex-wrap items-center gap-2">
+              <a :id="`app-${p.key}`" :href="routeOf('app', { key: p.key })" :aria-label="`Mở ứng dụng ${processTitle(p)}`"
+                class="inline-flex h-8 shrink-0 items-center rounded-full border border-blue bg-blue px-3 text-body font-semibold text-canvas shadow-press transition hover:bg-blue-deep active:translate-y-0.75 active:shadow-none">Mở ứng dụng</a>
+              <UiButton v-if="p.congKhai" size="sm" :aria-label="`Cấp ${t('phieu')}: ${processTitle(p)}`" @click="navigate('laySo', { ma: p.congKhai })">Cấp {{ t('phieu') }}</UiButton>
+              <UiButton v-else :id="`create-${p.key}`" size="sm" :disabled="!!busy" @click="navigate('appPage', { key: p.key, page: 'create' })">{{ apps.get(p.key)!.create }}</UiButton>
+            </div>
+            <template v-else>
             <UiButton v-if="waiting.has(p.key)" :disabled="!!busy" size="sm" :aria-label="`Mở ${waiting.get(p.key)} việc của ${processTitle(p)}`"
               @click="navigate('workbench', {}, { mot: p.key, tu: 'catalog' })">{{ waiting.get(p.key) }} việc cần xử lý</UiButton>
             <UiButton v-if="p.congKhai" variant="primary" size="sm" :aria-label="`Cấp ${t('phieu')}: ${processTitle(p)}`"
               @click="navigate('laySo', { ma: p.congKhai })">Cấp {{ t('phieu') }}</UiButton>
-            <UiButton v-else variant="primary" size="sm" :aria-label="`Gửi ${t('deNghi')}: ${processTitle(p)}`"
+            <UiButton v-else :id="`create-${p.key}`" variant="primary" size="sm" :aria-label="`Gửi ${t('deNghi')}: ${processTitle(p)}`"
               @click="navigate('start', { key: p.key })">Gửi {{ t('deNghi') }}</UiButton>
+            </template>
           </div>
           <details class="mt-auto text-small">
             <summary class="cursor-pointer py-2 font-medium text-blue-deep">Thông tin {{ t('quyTrinh') }}</summary>

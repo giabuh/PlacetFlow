@@ -55,6 +55,33 @@ test('groups keep a fixed order, at most 5 items each and 20 in all', () => {
   assert.equal(labels(quickSearch(wide, 'ho so')).length, 20)
 })
 
+const APPS = [
+  { key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên', subject: 'Phiếu xác nhận', canStart: true },
+  { key: 'nhap-kho', name: 'Nhập kho', subject: 'KPI', canStart: false },
+]
+const APP_PAGES = [{ app: 'nhap-kho', id: 'bao-cao', title: 'Báo cáo tháng' }, { app: 'da-go', id: 'x', title: 'Báo cáo cũ' }]
+
+test('applications, their pages and "Tạo <subject>" open inside the application, before everything else', () => {
+  const items = quickItems({ ...SOURCES, apps: APPS, appPages: APP_PAGES })
+  const [first] = quickSearch(items, 'xac nhan')
+  assert.equal(first!.group, 'Ứng dụng')
+  const to = Object.fromEntries(items.filter((it) => it.group === 'Ứng dụng').map((it) => [it.label, it.to]))
+  assert.deepEqual(to, {
+    'Giấy xác nhận sinh viên': { name: 'app', params: { key: 'xac-nhan-sinh-vien' }, query: {} },
+    'Tạo phiếu xác nhận': { name: 'appPage', params: { key: 'xac-nhan-sinh-vien', page: 'create' }, query: {} },
+    'Nhập kho': { name: 'app', params: { key: 'nhap-kho' }, query: {} },
+    'Báo cáo tháng': { name: 'appPage', params: { key: 'nhap-kho', page: 'bao-cao' }, query: {} },
+  }, 'nobody is offered a case they may not start, nor a page of an application they do not have')
+  assert.deepEqual(labels(quickSearch(items, 'tao phieu')), ['Tạo phiếu xác nhận'])
+})
+
+test('an application takes the place of its sidebar item and of its plain start form', () => {
+  const items = quickItems({ pages: [{ id: 'overview', title: 'Tổng quan' }, { id: 'app:nhap-kho', title: 'Nhập kho' }], processes: SOURCES.processes, apps: APPS })
+  assert.equal(items.filter((it) => it.label === 'Nhập kho').length, 1)
+  assert.equal(items.filter((it) => it.label === 'Giấy xác nhận sinh viên').length, 1)
+  assert.deepEqual(quickSearch(items, '').map((g) => [g.group, g.items.map((it) => it.label)]), [['Ứng dụng', ['Giấy xác nhận sinh viên', 'Nhập kho']], ['Trang', ['Tổng quan']]])
+})
+
 test('an empty query offers the pages only, as shortcuts', () => {
   const groups = quickSearch(ITEMS, '   ')
   assert.deepEqual(groups.map((g) => g.group), [GROUPS()[0]])

@@ -65,9 +65,11 @@ const props = defineProps({
   presentation: String,
   initialImpact: Object as PropType<TaskImpactResponse | null>,
   impact: Object as PropType<TaskImpactResponse | null>,
-  callApi: { type: Function as PropType<CallApi>, default: api }
+  callApi: { type: Function as PropType<CallApi>, default: api },
+  // The page puts the facts of the case after its form (features/workspace).
+  factsLast: Boolean,
 })
-const emit = defineEmits(['back', 'done'])
+const emit = defineEmits(['back', 'done', 'values'])
 const run = inject(RUN, null)
 const refresh = inject(REFRESH, null)
 const runTask = (label: string, fn: () => Promise<unknown> | unknown) => (run ? run(label, fn) : fn())
@@ -76,6 +78,7 @@ const taskValues = ref<Record<string, string>>({})
 watch(() => props.task, (t) => {
   taskValues.value = Object.fromEntries(t.form.filter((f) => f.writable).map((f) => [f.id, f.value as string ?? '']))
 }, { immediate: true })
+watch(taskValues, (now) => emit('values', { ...now }), { deep: true, immediate: true })
 
 // A review step is any task whose form has a writable `decision` field (the BPMN convention the BFF uses).
 const isReview = computed(() => props.task.form.some((f) => f.id === 'decision' && f.writable))
@@ -458,9 +461,9 @@ const download = (key: string) => runTask('Đang tải…', async () => {
     <div class="flex flex-col gap-4" :class="hasAside && presentation !== 'panel' && 'lg:grid lg:grid-cols-3 lg:items-start'">
     <div class="contents" :class="hasAside && presentation !== 'panel' && 'lg:col-span-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-4'">
     <div v-if="!isSupplement || task.page?.layout || task.page?.context || task.staffData?.length || task.revisions?.length || task.issueError || task.escalation || task.ruleReasons"
-      id="case-details" class="flex flex-col gap-4">
+      id="case-details" class="flex flex-col gap-4" :class="factsLast && 'order-last'">
       <UiPanel :data-palette="task.page?.layout?.palette" :title="task.page?.context || task.name" :description="lienThong || !task.initiator ? undefined : `${T('nguoiGui')}: ${task.initiator}`">
-        <template v-if="!isSupplement && !task.ownRequest && (!isStaff || (task.details?.length ?? 0) > 4 || task.staffData?.length || hasAside)" #actions>
+        <template v-if="!factsLast && !isSupplement && !task.ownRequest && (!isStaff || (task.details?.length ?? 0) > 4 || task.staffData?.length || hasAside)" #actions>
           <UiButton variant="link" @click="jumpToForm">{{ isStaff ? 'Đến phần nhập liệu' : 'Đến quyết định' }}</UiButton>
         </template>
         <div class="flex flex-col gap-4">
@@ -510,7 +513,7 @@ const download = (key: string) => runTask('Đang tải…', async () => {
       </UiPanel>
     </div>
 
-    <div ref="decisionBox" :class="presentation === 'panel' ? 'order-last' : 'max-lg:order-last'">
+    <div ref="decisionBox" :class="!factsLast && (presentation === 'panel' ? 'order-last' : 'max-lg:order-last')">
       <UiPanel :data-palette="task.page?.layout?.palette" :title="isReview ? 'Quyết định' : isStaff ? (task.page?.heading || 'Thông tin cần điền') : 'Nội dung cần bổ sung'" :sticky-footer="!presentation">
         <div class="flex flex-col gap-4">
           <!-- The suggestion card already offers "Trả lại kèm câu hỏi đã soạn" (same clarify): one button, not two. -->

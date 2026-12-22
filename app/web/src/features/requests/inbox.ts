@@ -15,6 +15,7 @@ export type TaskFilterable = {
   review?: boolean | null
   ownRequest?: boolean
   initiator?: unknown
+  workspace?: unknown // declared by its process: the task belongs to an application
 }
 export type InboxFilter = { process: string; buoc: string; ai: string; muc: string }
 export type InboxFilterInput = Partial<InboxFilter>
@@ -82,7 +83,8 @@ export const filterQuery = ({ process = '', buoc = '', ai = '', muc = '' }: Inbo
 // A selected key that no task has gets a readable placeholder, never the raw key.
 export function processOptions(tasks: TaskFilterable[], selected = ''): { value: string; label: string }[] {
   const counts = processCounts(tasks)
-  const options = [{ value: '', label: `Tất cả ${t('quyTrinh')} (${tasks.length})` }, ...counts.map((p) => ({ value: p.key, label: `${p.name} (${p.count})` }))]
+  const word = tasks.length && tasks.every((x) => x.workspace) ? 'ứng dụng' : t('quyTrinh')
+  const options = [{ value: '', label: `Tất cả ${word} (${tasks.length})` }, ...counts.map((p) => ({ value: p.key, label: `${p.name} (${p.count})` }))]
   if (selected && !counts.some((p) => p.key === selected)) options.push({ value: selected, label: `${T('quyTrinh')} đã chọn (0)` })
   return options
 }

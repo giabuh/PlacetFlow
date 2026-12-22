@@ -10,8 +10,10 @@ import { askAssistant } from '../tro-ly/ask.ts'
 import { sapXep, theoThuTu } from '../tro-ly/lam-giup.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
+import { routeOf } from '../../core/router.ts'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.ts'
 import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, filterTasks, processName, processOptions, processCounts, readFilter, senderName, taskAction, type InboxFilterInput } from './inbox.ts'
+import { nounOf, useApplications } from './applications.ts'
 import { VERDICT_LABEL, IMPACT_LABEL, toneOf } from '../../ui/status.ts'
 import { dateTime } from '../../core/format.ts'
 import { filterRows } from '../../ui/table.ts'
@@ -44,6 +46,12 @@ const aiOptions = toOptions(AI_FILTERS)
 const impactOptions = toOptions(IMPACT_FILTERS)
 const workflows = computed(() => processCounts(props.tasks))
 const options = computed(() => processOptions(props.tasks, filter.value.process))
+const apps = useApplications(() => [], () => props.tasks)
+const appOf = (row: TaskRow) => apps.value.get(row.processKey ?? '')
+// The application the list is about: the one filtered on, else the only one with work.
+const scope = computed(() => apps.value.get(filter.value.process || (workflows.value.length === 1 && workflows.value[0]!.count === props.tasks.length ? workflows.value[0]!.key : '')))
+const noun = computed(() => nounOf(scope.value, t('hoSo')))
+const allApps = computed(() => props.tasks.length > 0 && props.tasks.every((x) => x.workspace))
 const setFilter = (change: InboxFilterInput) => navigate('tasks', {}, filterQuery({ ...filter.value, ...change }))
 // The assistant's suggested order, while the person keeps it (TheLamGiup.vue); only the view changes.
 const filtered = computed(() => theoThuTu(filterTasks(props.tasks, filter.value), sapXep.value?.ids))
@@ -55,7 +63,7 @@ const stepLabel = computed(() => {
 })
 
 // The table's search box is shared, and the same filterRows over the same fields gives exactly the rows the table shows.
-const searchFields = (t: TaskRow) => [t.title, t.name, processName(t), senderName(t)]
+const searchFields = (t: TaskRow) => [t.title, t.name, processName(t), senderName(t), appOf(t)?.subject]
 const query = defineModel('query', { type: String, default: '' })
 const singleWorkflow = computed(() => workflows.value.length === 1 && workflows.value[0]!.count === props.tasks.length && !filterCount.value && !query.value.trim())
 const filtersOpen = ref(false)
@@ -70,6 +78,7 @@ const shown = computed(() => filterRows(filtered.value, query.value, searchField
 // The lists are refreshed even when a later call fails, so the tasks already approved leave the table, and the error
 // says how many earlier calls had already approved or skipped.
 const validTasks = computed(() => shown.value.filter(batchable))
+const validNoun = computed(() => (new Set(validTasks.value.map((x) => x.processKey)).size === 1 ? nounOf(appOf(validTasks.value[0]!), t('hoSo')) : t('hoSo')))
 const approveValid = () => run('Đang duyệt…', async () => {
   let counts: { done: number; skipped: number; unconfirmed?: number }
   try {
@@ -112,25 +121,32 @@ const handledColumns = [
       </span>
     </div>
     <UiPanel id="viec-list" :title="singleWorkflow ? undefined : 'Việc đang chờ'" flush>
-      <template v-if="workflows.length > 4 || validTasks.length" #actions>
-        <UiButton v-if="workflows.length > 4" size="sm" @click="navigate('workbench')">Xem theo {{ t('quyTrinh') }}</UiButton>
-        <UiButton v-if="validTasks.length" size="sm" :disabled="!!busy" @click="approveValid">Duyệt {{ validTasks.length }} {{ t('hoSo') }} hợp lệ</UiButton>
+      <template v-if="workflows.length > 4 || validTasks.length || (filter.process && scope)" #actions>
+        <a v-if="filter.process && scope" id="open-app" :href="routeOf('app', { key: scope.key })" class="shrink-0 text-small font-semibold text-blue-deep underline underline-offset-2">Mở ứng dụng {{ scope.name }}</a>
+        <UiButton v-if="workflows.length > 4" size="sm" @click="navigate('workbench')">Xem theo {{ allApps ? 'ứng dụng' : t('quyTrinh') }}</UiButton>
+        <UiButton v-if="validTasks.length" size="sm" :disabled="!!busy" @click="approveValid">Duyệt {{ validTasks.length }} {{ validNoun }} hợp lệ</UiButton>
       </template>
       <nav v-if="workflows.length && workflows.length <= 4 && !filterCount && !query.trim()" :aria-label="`Mở ${t('quyTrinh')} đang có việc`"
         class="flex flex-wrap gap-x-6 gap-y-1 border-b border-ash px-4.5 py-2">
-        <button v-for="p in workflows" :key="p.key" type="button" :disabled="!!busy"
-          class="flex min-h-10 min-w-0 cursor-pointer items-center gap-2 text-left text-body font-semibold text-blue-deep hover:underline"
-          @click="navigate('workbench', {}, { mot: p.key })">
-          <span class="wrap-anywhere">{{ p.name }}</span><span class="shrink-0 text-small font-medium text-steel">{{ p.count }} việc</span>
-        </button>
+        <template v-for="p in workflows" :key="p.key">
+          <a v-if="apps.has(p.key)" :id="`open-app-${p.key}`" :href="routeOf('app', { key: p.key })" :title="`Mở ứng dụng ${p.name}`"
+            class="flex min-h-10 min-w-0 items-center gap-2 text-left text-body font-semibold text-blue-deep hover:underline">
+            <span class="wrap-anywhere"><span class="font-medium text-steel">Mở ứng dụng</span> {{ p.name }}</span><span class="shrink-0 text-small font-medium text-steel">{{ p.count }} việc</span>
+          </a>
+          <button v-else :id="`open-work-${p.key}`" type="button" :disabled="!!busy"
+            class="flex min-h-10 min-w-0 cursor-pointer items-center gap-2 text-left text-body font-semibold text-blue-deep hover:underline"
+            @click="navigate('workbench', {}, { mot: p.key })">
+            <span class="wrap-anywhere">{{ p.name }}</span><span class="shrink-0 text-small font-medium text-steel">{{ p.count }} việc</span>
+          </button>
+        </template>
       </nav>
       <UiTable :columns="[]" :rows="shown"
-        :empty="busy ? 'Đang tải…' : query.trim() || filterCount ? 'Không tìm thấy việc phù hợp. Thử đổi từ khóa hoặc bỏ bộ lọc.' : 'Không có việc nào đang chờ bạn.'">
+        :empty="busy ? 'Đang tải…' : scope && !query.trim() && filterCount === 1 ? `Không có ${noun} nào đang chờ bạn.` : query.trim() || filterCount ? 'Không tìm thấy việc phù hợp. Thử đổi từ khóa hoặc bỏ bộ lọc.' : 'Không có việc nào đang chờ bạn.'">
         <template #toolbar>
           <div class="flex w-full items-center gap-2 sm:w-auto sm:flex-1">
             <label class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-input border border-smoke bg-canvas px-3 focus-within:border-blue focus-within:shadow-focus sm:max-w-md">
               <svg class="size-4 shrink-0 text-steel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" /></svg>
-              <input v-model="query" type="search" :placeholder="`Tìm ${t('hoSo')}, bước…`" :aria-label="`Tìm theo ${t('hoSo')}, bước, ${t('quyTrinh')} hoặc ${t('nguoiGui')}`"
+              <input v-model="query" type="search" :placeholder="`Tìm ${noun}, bước…`" :aria-label="`Tìm theo ${noun}, bước, ${t('quyTrinh')} hoặc ${t('nguoiGui')}`"
                 class="min-w-0 flex-1 bg-transparent text-body caret-blue outline-none placeholder:text-steel" />
             </label>
             <UiButton id="toggle-filters" class="min-h-11" :aria-expanded="filtersOpen" aria-controls="task-filters" @click="filtersOpen = !filtersOpen">
@@ -139,7 +155,7 @@ const handledColumns = [
             <UiButton v-if="filterCount || query.trim()" variant="link" aria-label="Xóa tìm kiếm và bộ lọc" @click="reset">Xóa</UiButton>
           </div>
           <div v-if="filtersOpen" id="task-filters" class="flex w-full flex-wrap gap-3">
-            <UiField id="tasks-process" :label="T('quyTrinh')" class="w-full sm:w-72">
+            <UiField id="tasks-process" :label="allApps ? 'Ứng dụng' : T('quyTrinh')" class="w-full sm:w-72">
               <UiSelect id="tasks-process" :model-value="filter.process" :options="options" @update:model-value="(v) => setFilter({ process: v, buoc: '' })" />
             </UiField>
             <UiField v-if="hasReview || filter.ai" id="tasks-ai" label="Nhãn AI" class="w-full sm:w-60">
@@ -162,8 +178,8 @@ const handledColumns = [
                 class="task-open grid w-full cursor-pointer grid-cols-5 items-center gap-x-3 gap-y-2 px-4.5 py-4 text-left wrap-anywhere hover:bg-row-hover focus-visible:bg-row-hover disabled:cursor-wait lg:grid-cols-12 lg:gap-x-6"
                 @click="emit('open-task', row.id)">
                 <span class="col-span-3 min-w-0 lg:col-span-6">
-                  <strong class="block text-body font-semibold text-charcoal">{{ row.title || row.name }}</strong>
-                  <span v-if="row.title && row.name !== row.title" class="block mt-0.5 text-small font-medium text-blue">{{ row.name }}</span>
+                  <strong class="block text-body font-semibold text-charcoal">{{ row.title || appOf(row)?.subject || row.name }}</strong>
+                  <span v-if="(row.title || appOf(row)?.subject) && row.name !== row.title" class="block mt-0.5 text-small font-medium text-blue">{{ row.name }}</span>
                   <span v-if="row.escalation" class="block mt-1 text-small text-amber">Tự động chuyển cấp: {{ row.escalation }}</span>
                   <span v-if="row.aiVerdict || row.impactLevel || row.impactFailed" class="mt-2 flex flex-wrap gap-2">
                     <UiBadge v-if="row.aiVerdict" :tone="toneOf('verdict', row.aiVerdict)">{{ VERDICT_LABEL[row.aiVerdict] }}</UiBadge>

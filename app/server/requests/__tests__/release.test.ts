@@ -23,8 +23,8 @@ async function fixture(t: TestContext) {
   const start = [{ id: 'title', name: 'Thiết bị', type: 'string', required: true, writable: true }, { id: 'quantity', name: 'Số lượng', type: 'long', required: true, writable: true }]
   const app = await server({ logger: false, verifyUser: async () => state.user, bffToken: async () => 'svc', live: { publish() {} },
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
-    gw: async (_: string, path: string, opts: { method?: string; body?: any; raw?: boolean } = {}) => {
-      if (path === '/data/rpc/studio_active') return state.active && state.kind && opts.body.p_keys.includes(key) ? [{ app: 'a', revision: 2, key, definition: state.active }] : []
+    gw: async (_: string, path: string, opts: { method?: string; body?: { p_keys: string[]; processDefinitionId: string }; raw?: boolean } = {}) => {
+      if (path === '/data/rpc/studio_active') return state.active && state.kind && opts.body!.p_keys.includes(key) ? [{ app: 'a', revision: 2, key, definition: state.active }] : []
       if (path.startsWith('/data/studio_release?')) return [{ source: draft, definition: one }]
       if (opts.raw) return files[0].xml
       if (path.includes('/identitylinks')) return path.includes('/runtime/tasks/') ? [{ type: 'candidate', group: 'kho' }] : []
@@ -35,7 +35,7 @@ async function fixture(t: TestContext) {
       }
       if (path.startsWith('/workflow/form/form-data?processDefinitionId')) return { formProperties: start }
       if (path.startsWith('/workflow/form/form-data?taskId')) return { processDefinitionId: one, formProperties: [{ id: 'serial', name: 'Số máy', type: 'string', required: true, writable: true }] }
-      if (path === '/workflow/runtime/process-instances') { state.started.push(opts.body.processDefinitionId); return { id: 'p1', processDefinitionKey: key } }
+      if (path === '/workflow/runtime/process-instances') { state.started.push(opts.body!.processDefinitionId); return { id: 'p1', processDefinitionKey: key } }
       if (path === '/workflow/runtime/process-instances/p1') return { id: 'p1', processDefinitionId: one, processDefinitionName: 'Mượn thiết bị' }
       if (path.endsWith('/variables')) return [{ name: 'initiator', value: 'an' }, { name: 'title', value: 'Máy chiếu' }]
       if (path === '/workflow/runtime/tasks/t1') {

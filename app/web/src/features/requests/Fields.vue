@@ -21,7 +21,9 @@ export type FormFieldView = Omit<ProcessCatalogField, 'name' | 'enumValues'> & {
 // task: the open task this form belongs to, so a reviser still sees the request's earlier photos and signature.
 const props = defineProps({ fields: { type: Array as PropType<FormFieldView[]>, required: true }, task: { type: String, default: '' } })
 const values = defineModel<Record<string, string>>({ type: Object, required: true })
-const emit = defineEmits(['upload'])
+const emit = defineEmits(['upload', 'leave'])
+// after: more under one field, for example what a look-up of its value found.
+defineSlots<{ after?(p: { field: FormFieldView }): unknown }>()
 // Fields people write sentences in (an opinion, a reason, a note): a box that wraps and grows with the text.
 const PROSE = new Set(['comment', 'exceptionNote', 'lyDo', 'note', 'ghiChuPhong'])
 const DEVICE: Record<DeviceKind, Component> = { photo: PhotoInput, signature: SignaturePad, location: LocationInput, scan: ScanInput }
@@ -59,7 +61,8 @@ defineExpose({ validate })
 </script>
 
 <template>
-  <UiField v-for="f in writable" v-slot="{ attrs }" :error="errors[f.id]" :key="f.id" :id="`f-${f.id}`" :label="f.name" :required="f.required"
+  <template v-for="f in writable" :key="f.id">
+  <UiField v-slot="{ attrs }" :data-field="f.id" @focusout="emit('leave', f.id)" :error="errors[f.id]" :id="`f-${f.id}`" :label="f.name" :required="f.required"
     :hint="f.hint" :wide="f.type === 'string' || !!f.device">
     <component :is="DEVICE[f.device as DeviceKind]" v-if="DEVICE[f.device as DeviceKind]" :id="`f-${f.id}`" v-model="values[f.id]" v-bind="f.device === 'photo' || f.device === 'signature' ? { task } : {}" />
     <UiSelect :invalid="!!errors[f.id]" v-else-if="f.type === 'enum'" :id="`f-${f.id}`" v-model="values[f.id]" :required="f.required"
@@ -86,4 +89,6 @@ defineExpose({ validate })
       :class="input"
     />
   </UiField>
+  <slot name="after" :field="f" />
+  </template>
 </template>

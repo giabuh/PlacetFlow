@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Role-aware portal helpers: only surface routes the signed-in user is permitted to open (matches nav.ts shown()).
 import type { PortalApp } from '../../../../server/integrations/types.ts'
+import type { WorkspaceSummary } from '../../../../server/workspaces/types.ts'
 import { t, T } from '../../core/terms.ts'
 import { routeOf } from '../../core/router.ts'
 import { shown, type NavContext } from '../../layout/nav.ts'
@@ -25,6 +26,15 @@ export function workspaceUrl(ctx: NavContext): string {
 export function portalApps<T extends Pick<PortalApp, 'id' | 'url'>>(apps: T[] | null | undefined, ctx: NavContext): T[] {
   const homeUrl = workspaceUrl(ctx)
   return (apps ?? []).map((a) => (a.id === 'placetflow' ? { ...a, url: homeUrl } : a))
+}
+
+// Applications with work for the viewer first, then by name.
+export const byWaiting = (apps: WorkspaceSummary[]): WorkspaceSummary[] => [...apps].sort((a, b) => b.waiting - a.waiting || a.name.localeCompare(b.name, 'vi'))
+
+export function appAction({ key, waiting, canStart, create }: WorkspaceSummary): { label: string; url: string; urgent: boolean } {
+  if (waiting > 0) return { label: `Xử lý ${waiting} việc`, url: routeOf('app', { key }), urgent: true }
+  if (canStart) return { label: create, url: routeOf('appPage', { key, page: 'create' }), urgent: false }
+  return { label: 'Mở ứng dụng', url: routeOf('app', { key }), urgent: false }
 }
 
 // Zone 2 cards filtered strictly to what the user can open without being redirected away.

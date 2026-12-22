@@ -10,7 +10,7 @@ import { definitionConfig } from '../workflow/bpmn.ts'
 import { linkedCases } from './cases.ts'
 import { covers, nearMatches, type Grant } from './link.ts'
 
-type RegisterCtx = Pick<Ctx, 'gw' | 'bffToken' | 'startableDefinition' | 'requireLatest' | 'watchable' | 'allowedTask' | 'deviceInfoOf'>
+type RegisterCtx = Pick<Ctx, 'gw' | 'bffToken' | 'startableDefinition' | 'requireLatest' | 'watchable' | 'allowedTask' | 'shown'>
 export type OpenWorkflow = { key: string; name: string; columns: string[]; allowedAt: string }
 const UUID = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 const absent = () => new HttpError(404, 'Không tìm thấy sổ hoặc bạn không có quyền xem.')

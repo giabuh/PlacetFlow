@@ -179,7 +179,7 @@ async function fileInput(e: Event) {
           <option v-for="b in books.filter(x => x.manage)" :key="b.id" :value="b.id">{{ b.name }}</option>
         </select>
       </UiField>
-      <p class="text-body text-steel">Mỗi dòng có một mã riêng. {{ draft.parent ? 'Thêm mã liên kết để tra dòng trong sổ đã chọn.' : 'Dùng mã có sẵn như số thiết bị hoặc mã học viên.' }}</p>
+      <p class="text-body text-steel">Mỗi dòng có một mã riêng. {{ draft.parent ? 'Thêm mã liên kết để tra dòng trong sổ đã chọn.' : 'Dùng mã có sẵn như số thiết bị hoặc số hợp đồng.' }}</p>
       <div v-for="(f,i) in draft.fields" :key="i" class="grid items-end gap-2 border-t border-ash pt-3 sm:grid-cols-2">
         <UiField :id="'column-'+i" :label="'Tên cột ' + (i+1)" required><input :id="'column-'+i" v-model="f.name" :class="input" required maxlength="60"></UiField>
         <UiField :id="'type-'+i" label="Kiểu dữ liệu">
