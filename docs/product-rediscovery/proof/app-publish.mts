@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: Apache-2.0
+// One application from its template to a second release and back, on the Canvas over the in-memory mock.
+// Serve a build, not the dev server, while files are being edited: a reload in the middle loses the applications of the mock.
+//   (cd app && npx vite build --mode mock --outDir /tmp/pf && npx vite preview --mode mock --outDir /tmp/pf --port 5303)
+import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+page.setDefaultTimeout(12000)
+const errors: string[] = []
+page.on('pageerror', (err: Error) => { errors.push(err.message); console.error(err.message) })
+const by = (id: string) => page.locator('#' + id)
+const button = (name: string) => page.getByRole('button', { name, exact: true })
+const submit = () => page.getByRole('dialog').locator('button[type=submit]')
+const capture = async (name: string) => {
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'overflow: ' + name)
+  if (!process.env.CAPTURE_DIR) return
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: process.env.CAPTURE_DIR + '/' + name + '.png' })
+}
+const group = async (id: string) => { await by(id + '-q').click(); await page.keyboard.press('Enter') }
+const setting = async (label: string) => {
+  await by('app-settings').click()
+  await by('app-create').fill(label)
+  await by('app-create').press('Tab')
+  await page.keyboard.press('Escape')
+}
+const active = (n: number) => page.locator('li', { hasText: 'Đang dùng' }).filter({ hasText: 'Bản ' + n + ' ·' }).waitFor()
+try {
+  await page.goto('http://127.0.0.1:' + (process.env.VITE_PORT || '5196') + '/?as=admin&instant#/khung-ve')
+  await by('start-app-nhap-kho').click()
+  await group('app-starter')
+  await by('app-one-group').check()
+  await group('app-shared')
+  await submit().click()
+  await by('c-app-publish').waitFor()
+  // The toolbar stays on one row while the draft status shows.
+  const row = await by('c-app-publish').evaluate((el) => el.closest('.border-b')!.getBoundingClientRect().height)
+  assert.ok(row < 64, 'toolbar wraps: ' + row)
+  await capture('01-ban-nhap')
+
+  await by('c-view-app').click()
+  await setting('Nhận hàng')
+  await by('c-app-publish').click()
+  await by('app-report').waitFor()
+  await capture('02-xuat-ban-lan-dau')
+  assert.equal(await by('app-scope-page').isDisabled(), true)
+  await submit().click()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  assert.match(page.url(), /ung-dung=/)
+  console.log('First publication passed')
+
+  await setting('Nhận hàng mới')
+  await by('c-app-publish').click()
+  await by('app-report').waitFor()
+  assert.equal(await by('app-scope-page').isChecked(), true, 'a page-only edit suggests the page scope')
+  await by('app-scope-all').click()
+  await page.locator('#app-scope-all:checked').waitFor()
+  await by('app-scope-page').click()
+  await page.locator('#app-scope-page:checked').waitFor()
+  await capture('03-chi-giao-dien')
+  await submit().click()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await by('c-app-history').click()
+  await active(2)
+  assert.match(await page.getByRole('dialog').innerText(), /Bản 2 · Chỉ giao diện/)
+  console.log('Interface-only publication passed')
+
+  await by('app-use-1').click()
+  await by('app-use-yes').waitFor()
+  await capture('04-dung-lai')
+  await by('app-use-yes').click()
+  await active(1)
+  await capture('05-lich-su')
+  await by('app-history-close').click()
+  console.log('Rollback passed')
+
+  await by('c-import').click()
+  await by('imp-pack').click()
+  await by('app-pack-version').fill('1.1.0')
+  await capture('06-xuat-goi')
+  const [file] = await Promise.all([page.waitForEvent('download'), submit().click()])
+  assert.equal(file.suggestedFilename(), 'application.json')
+  const made = JSON.parse(readFileSync(await file.path(), 'utf8'))
+  assert.deepEqual([made.format, made.id, made.version], ['placetflow-application/3', 'nhap-kho', '1.1.0'])
+  console.log('Package export passed')
+
+  const exported = await file.path()
+
+  // Within one mock session: the start screen knows the application, and its address opens it.
+  const id = /ung-dung=([^&]+)/.exec(page.url())![1]
+  await page.evaluate(() => { location.hash = '#/viec' })
+  await by('c-app-publish').waitFor({ state: 'detached' })
+  await page.evaluate(() => { location.hash = '#/khung-ve' })
+  await by('start-mine-' + id).waitFor()
+  await capture('07-bat-dau')
+  await by('start-install').click()
+  await by('install-file').setInputFiles({ name: 'application.json', mimeType: 'application/json', buffer: readFileSync(exported) })
+  const next = page.getByRole('dialog').locator('button[type=submit]:enabled')
+  await next.click()
+  await by('install-shared-q').click()
+  await page.keyboard.press('Enter')
+  await by('install-fill').click()
+  await capture('08-cai-goi')
+  await next.click()
+  await next.click()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await by('c-app-save').click()
+  await by('c-app-history').waitFor()
+  assert.ok(!page.url().includes(id), 'an installed package is a new application')
+  console.log('Installation as a new draft passed')
+  await page.evaluate(() => { location.hash = '#/viec' })
+  await by('c-app-save').waitFor({ state: 'detached' })
+  await page.evaluate(() => { location.hash = '#/khung-ve' })
+  await by('start-mine-' + id).click()
+  await by('c-app-history').waitFor()
+  assert.match(page.url(), /ung-dung=/)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => { location.hash = '#/viec' })
+  await by('c-app-history').waitFor({ state: 'detached' })
+  await page.evaluate((at) => { location.hash = '#/khung-ve?ung-dung=' + at }, id)
+  await by('app-settings').waitFor()
+  await page.waitForTimeout(500)
+  await capture('09-dien-thoai')
+  assert.deepEqual(errors, [])
+  console.log('Start list, address and phone view passed')
+} catch (error) {
+  console.error((await page.locator('body').innerText()).slice(-850))
+  throw error
+} finally { await browser.close() }

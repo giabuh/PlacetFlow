@@ -12,6 +12,7 @@ import { SOURCES } from '../../../../../test/support/test-sources.ts'
 import { availableTemplates } from '../../../../../server/workflow/templates.ts'
 import { autoLayout } from '../model/layout.ts'
 import { checkGraphShape } from '../../../../../server/canvas/check.ts'
+import { selectApp, type AppDraft } from '../../../../../server/studio/generic.ts'
 import { canvasNoteText } from '../model/assistant.ts'
 import { routeOf } from '../../../core/router.ts'
 import type { ApprovalNode, BoardOverlay, CanvasBranchRow, CanvasDataMap, CanvasField, CanvasFinding, CanvasGraph, CanvasProcessMeta, CanvasTable, GraphOp, PathViewStep, RuleNode, StartNode, StorageLike } from '../model/types.ts'
@@ -22,7 +23,7 @@ await import('../../../../dev/render-sfc.mts')
 register(`data:text/javascript,${encodeURIComponent(`
   export async function load(url, context, next) {
     if (url.endsWith('/src/core/api.ts')) return { format: 'module', shortCircuit: true, source: 'export const api = (...args) => globalThis.canvasApi(...args)' }
-    if (url.endsWith('/canvas/model/app-builder.ts')) return { format: 'module', shortCircuit: true, source: "export const loadPageBuilder = async () => ({ props: ['graph', 'workspace', 'roles', 'registers', 'workflows', 'readonly', 'focus'], emits: ['update:workspace', 'repair'], setup(props, { emit }) { globalThis.pageBuilder = { props, emit }; return () => null } })" }
+    if (url.endsWith('/canvas/model/app-builder.ts')) return { format: 'module', shortCircuit: true, source: "export const hasInstallDialog = () => true; export const loadInstallDialog = async () => ({ props: ['roles', 'registers', 'workflows'], emits: ['install', 'close'], setup(props, { emit }) { globalThis.installDialog = { props, emit }; return () => null } }); export const loadPageBuilder = async () => ({ props: ['graph', 'workspace', 'roles', 'registers', 'workflows', 'readonly', 'focus'], emits: ['update:workspace', 'repair'], setup(props, { emit }) { globalThis.pageBuilder = { props, emit }; return () => null } })" }
     if (url.endsWith('/canvas/components/CanvasBoard.vue')) return { format: 'module', shortCircuit: true, source: \`
       import { h } from 'vue'
       export default {
@@ -208,7 +209,7 @@ const thrown = (status: number, body: { message: string; [k: string]: unknown })
 const conflict = (version: number | null, message = 'Có bản mới') => thrown(409, { message, version })
 
 // `routes` answers by path, each a function of the request's body; what it throws is what the api throws.
-async function open({ processKey = KEY as string | null, storage = memoryStorage() as StorageLike, routes = {}, wide = true, reduced = false, describe, draft, serverDraft, focusField }: { processKey?: string | null; storage?: StorageLike; routes?: Record<string, (body: RouteBody) => unknown>; wide?: boolean; reduced?: boolean; describe?: string; draft?: string; serverDraft?: string; focusField?: string } = {}) {
+async function open({ processKey = KEY as string | null, storage = memoryStorage() as StorageLike, routes = {}, wide = true, reduced = false, describe, draft, serverDraft, focusField, appId }: { processKey?: string | null; storage?: StorageLike; routes?: Record<string, (body: RouteBody) => unknown>; wide?: boolean; reduced?: boolean; describe?: string; draft?: string; serverDraft?: string; focusField?: string; appId?: string } = {}) {
   const calls: ApiCall[] = []
   const answers: Record<string, (body: RouteBody) => unknown> = { '/admin/builder/catalog': () => CATALOG, [PROCESS_PATH]: () => served(), [CHECK]: echo, [READINESS]: () => READY, ...routes };
   (globalThis as unknown as Record<string, unknown>).canvasBoard = null;
@@ -240,7 +241,7 @@ async function open({ processKey = KEY as string | null, storage = memoryStorage
   const reload = ref(0)
   const app = {
     provide: { [RUN]: createRun({ busy, error: ref('') }), [NAVIGATE]: (...args: unknown[]) => navigated.push(args), [REFRESH]: async () => {}, [RELOAD]: reload },
-    render: () => h(Canvas, { processKey: processKey ?? undefined, userRoles: ['hanh-chinh'], username: 'an', busy: busy.value, describe, draft, serverDraft, focusField }),
+    render: () => h(Canvas, { processKey: processKey ?? undefined, userRoles: ['hanh-chinh'], username: 'an', busy: busy.value, describe, draft, serverDraft, focusField, appId }),
   }
   render(h(app), root)
   await settle()
@@ -2325,7 +2326,7 @@ test('an application template asks for its groups, then opens as a checked, save
   assert.equal(screen.posted(CHECK).at(-1)?.body.graph.process.name, '')
   await screen.confirm()
   const g = screen.board.props.graph
-  assert.deepEqual([g.process.name, g.process.key, g.process.managers, g.process.starters], ['Nhập kho', '', ['hanh-chinh'], ['nhan-vien']])
+  assert.deepEqual([g.process.name, g.process.key, g.process.managers, g.process.starters], ['Nhập kho', 'pfapp-moi', ['hanh-chinh'], ['nhan-vien']])
   assert.deepEqual(g.nodes.flatMap((n) => (n.kind === 'staff' ? n.props.groups : [])), ['ban-giam-doc', 'ban-giam-doc'])
   assert.equal(screen.posted(CHECK).at(-1)!.body.graph.process.name, 'Nhập kho')
   screen.pageListeners.get('pagehide')!()
@@ -2390,18 +2391,17 @@ test('a page of a deleted step stops the deploy, opens from the list and is repa
   await screen.confirm()
   const page = { id: 'step-stage2', kind: 'step', step: 'stage2', title: 'Cất hàng', audience: [], nav: false, blocks: [{ id: 'form', type: 'form' }] }
   await screen.emit('ops', [{ op: 'setProcess', path: 'process.workspace', value: { ...screen.board.props.graph.process.workspace, pages: [page] } }, { op: 'removeNode', id: 'stage2' }] as GraphOp[])
-  assert.equal(screen.button('Triển khai bản mới').props.disabled, true)
-  await screen.click('Còn 1 việc trước khi triển khai')
+  await screen.click('Còn 1 việc trước khi xuất bản')
   await screen.click('Sửa giúp')
   assert.deepEqual(screen.board.props.graph.process.workspace!.pages, [])
   await screen.click('↶ Hoàn tác')
-  if (!screen.button('Mở trang')) await screen.click('Còn 1 việc trước khi triển khai')
+  if (!screen.button('Mở trang')) await screen.click('Còn 1 việc trước khi xuất bản')
   await screen.click('Mở trang')
-  assert.match(screen.text(), /1 chỗ cần sửa trước khi triển khai/)
+  assert.match(screen.text(), /1 chỗ cần sửa trước khi xuất bản/)
   assert.deepEqual((globalThis as unknown as { pageBuilder: { props: Record<string, unknown> } }).pageBuilder.props.focus, { page: 'step-stage2' })
   await screen.click('Sửa giúp')
   assert.deepEqual(screen.board.props.graph.process.workspace!.pages, [])
-  assert.doesNotMatch(screen.text(), /cần sửa trước khi triển khai/)
+  assert.doesNotMatch(screen.text(), /cần sửa trước khi xuất bản/)
   await screen.click('↶ Hoàn tác')
   assert.equal(screen.board.props.graph.process.workspace!.pages.length, 1)
 })
@@ -2436,6 +2436,164 @@ test('applications of the earlier version still open from the server, and new on
   await screen.click('Ứng dụng bản trước')
   assert.match(screen.text(), /Ứng dụng tạo bằng phiên bản trước/)
   assert.match(screen.text(), /Ghi danh hè/)
-  assert.doesNotMatch(screen.text(), /Kho mới/)
+  assert.doesNotMatch(textOf(body), /Kho mới/)
   assert.ok(!screen.find('studio-create'))
+})
+
+// The release store, as far as the Canvas sees it: one application, its draft and its releases.
+const APP = '0a1b2c3d-0000-4000-8000-000000000000'
+const APP_KEY = 'pfapp-0a1b2c3d00004000'
+const APP_STORE = `placetflow.canvas.an.ung-dung+${APP}`
+type StudioBody = { revision: number; base: number | null; scope: 'all' | 'page' | 'auto'; target: number; token: string; source: { graph: CanvasGraph }; graph: CanvasGraph; slug: string; version: string }
+function appServer(findings: unknown[] = []) {
+  const row = { id: APP, revision: 0, active: null as number | null, source: null as { kind: string; graph: CanvasGraph; slug: string; version: string } | null, pending: null as { token: string; scope: string } | null, name: '' }
+  const releases: { revision: number; scope: string; name: string; version: string; steps: string[]; pages: string[]; groups: unknown }[] = []
+  const stale = () => { throw Object.assign(new Error('Bản nháp đã đổi ở nơi khác.'), { status: 409 }) }
+  const on = (path: string, fn: (b: StudioBody) => unknown) => ({ [`/admin/studio/${APP}${path}`]: (b: RouteBody) => fn(b as unknown as StudioBody) })
+  const guard = (b: StudioBody) => { if (b.revision !== row.revision || b.base !== row.active) stale() }
+  let published: typeof row.source = null
+  const release = (scope: string) => { row.active = row.revision; published = structuredClone(row.source); releases.unshift({ revision: row.revision, scope, name: row.source!.graph.process.name, version: '1.0.0', steps: ['Kiểm đếm'], pages: [], groups: { managers: ['ban-giam-doc'], starters: ['nhan-vien'], steps: [] } }) }
+  const routes: Record<string, (b: RouteBody) => unknown> = {
+    '/admin/studio': (b) => {
+      if (!b) return row.source ? [{ id: APP, name: row.source.graph.process.name, revision: row.revision, active: row.active, kind: 'app' }] : []
+      const { graph, slug, version } = b as unknown as StudioBody
+      Object.assign(row, { revision: 1, source: { kind: 'app', graph, slug, version } })
+      return { id: APP, revision: 1, active: null }
+    },
+    ...on('', () => ({ id: APP, revision: row.revision, active: row.active, source: row.source })),
+    ...on('/save', (b) => { guard(b); row.revision++; row.source = b.source as typeof row.source; return { id: APP, revision: row.revision, active: row.active } }),
+    ...on('/impact', (b) => ({ findings, blocked: findings.some((f) => (f as { level: string }).level === 'block'), active: row.active, scope: b.scope === 'auto' ? (selectApp(b.source as unknown as AppDraft, published as AppDraft | null, 'auto').scope) : b.scope, groups: {} })),
+    ...on('/publish', (b) => { guard(b); release(b.scope); return { active: row.active, revision: row.revision } }),
+    ...on('/releases', () => ({ active: row.active, revision: row.revision, pending: row.pending, releases })),
+    ...on('/migration-preview', () => ({ total: 2, blocked: false, rows: [{ name: 'Kiểm đếm', target: 'Kiểm đếm', count: 2, reason: null, fields: [] }] })),
+    ...on('/rollback', (b) => { row.active = b.target; return { active: row.active, revision: row.revision } }),
+    ...on('/cancel', (b) => { assert.equal(b.token, row.pending!.token); row.pending = null; return { active: row.active, revision: row.revision } }),
+  }
+  return { row, releases, routes }
+}
+const sent = (screen: Screen, op: string) => screen.posted(`/admin/studio/${APP}/${op}`).map((c) => c.body as unknown as StudioBody)
+
+test('an application is saved to the release store, reviewed, published and rolled back; it is never deployed as a process', async () => {
+  const server = appServer([{ level: 'automatic', code: 'step-new', message: 'Thêm bước.', node: 'stage1' }])
+  const screen = await fromTemplate(server.routes)
+  await screen.confirm()
+  assert.ok(!screen.button('Triển khai bản mới'))
+  await screen.click('Xuất bản')
+  assert.equal((screen.posted('/admin/studio')[0].body as unknown as StudioBody).slug, 'nhap-kho')
+  assert.equal(screen.board.props.graph.process.key, APP_KEY)
+  assert.ok(screen.addresses.at(-1)!.includes(`ung-dung=${APP}`))
+  assert.match(screen.text(), /Đây là lần xuất bản đầu tiên/)
+  assert.equal(screen.find('app-scope-page').props.disabled, true)
+  await screen.confirm()
+  assert.deepEqual(sent(screen, 'publish').map(({ revision, base, scope }) => [revision, base, scope]), [[1, null, 'all']])
+
+  await screen.emit('ops', [{ op: 'setProcess', path: 'process.workspace', value: { ...screen.board.props.graph.process.workspace, view: 'board' } }] as GraphOp[])
+  await screen.click('Xuất bản')
+  await screen.confirm()
+  assert.deepEqual(sent(screen, 'publish').map(({ revision, base, scope }) => [revision, base, scope])[1], [2, 1, 'page'])
+  await screen.click('Phiên bản')
+  await screen.click('Dùng lại bản 1')
+  assert.match(screen.text(), /2 việc của bản 1 đang mở/)
+  screen.find('app-use-yes').props.onClick()
+  await settle()
+  assert.deepEqual([sent(screen, 'rollback')[0].target, server.row.active], [1, 1])
+  assert.deepEqual(screen.posted(DEPLOY), [])
+})
+
+test('a blocked report cannot be published, and each line opens the page or the step it speaks of', async () => {
+  const server = appServer([{ level: 'block', code: 'app-form', message: 'Trang thiếu biểu mẫu.', page: 'home', block: 'form' }, { level: 'warning', code: 'group-step', message: 'Đổi nhóm.', node: 'stage1' }])
+  const screen = await fromTemplate(server.routes)
+  await screen.confirm()
+  await screen.click('Xuất bản')
+  assert.match(screen.text(), /Chưa thể xuất bản/)
+  assert.equal([...buttons(body)].find((b) => b.props.type === 'submit')!.props.disabled, true)
+  await screen.click('Mở trang')
+  assert.deepEqual((globalThis as unknown as { pageBuilder: { props: Record<string, unknown> } }).pageBuilder.props.focus, { page: 'home', block: 'form' })
+  await screen.click('Xuất bản')
+  await screen.click('Mở bước')
+  assert.ok(screen.board.focused.includes('stage1') || screen.board.props.selection.includes('stage1'))
+})
+
+test('a draft saved elsewhere is not overwritten: the edits stay, and the person picks a copy', async () => {
+  const server = appServer()
+  const made = await fromTemplate(server.routes)
+  await made.confirm()
+  await made.click('Lưu bản nháp')
+  made.close()
+  const screen = await open({ processKey: null, appId: APP, routes: { ...APP_ROUTES, ...server.routes } })
+  assert.equal(screen.board.props.graph.process.name, 'Nhập kho')
+  assert.equal(screen.button('Lưu bản nháp').props.disabled, true)
+  await screen.emit('ops', named('Kho của tôi'))
+  Object.assign(server.row, { revision: 7, source: { ...server.row.source!, graph: { ...server.row.source!.graph, process: { ...server.row.source!.graph.process, name: 'Kho chung' } } } })
+  await screen.click('Lưu bản nháp')
+  assert.match(screen.text(), /Bản nháp trên máy chủ đã đổi/)
+  assert.match(screen.text(), /“Kho chung” trên máy chủ, “Kho của tôi” ở đây/)
+  assert.equal(screen.board.props.graph.process.name, 'Kho của tôi')
+  await screen.click('Dùng bản trên máy chủ')
+  assert.equal(screen.board.props.graph.process.name, 'Kho chung')
+  await screen.click('↶ Hoàn tác')
+  assert.equal(screen.board.props.graph.process.name, 'Kho của tôi')
+  server.row.revision = 9
+  await screen.click('Lưu bản nháp')
+  await screen.confirm()
+  assert.deepEqual([server.row.revision, server.row.source!.graph.process.name], [10, 'Kho của tôi'])
+})
+
+test('unsaved edits of an application wait in its own slot and keep the revision they were made on', async () => {
+  const server = appServer()
+  const made = await fromTemplate(server.routes)
+  await made.confirm()
+  await made.click('Lưu bản nháp')
+  await made.emit('ops', named('Kho dở dang'))
+  made.pageListeners.get('pagehide')!()
+  const { storage } = made
+  made.close()
+  assert.equal(storage.getItem('placetflow.canvas.an.+moi'), null)
+  assert.equal((JSON.parse(storage.getItem(APP_STORE)!) as SavedDraft).baseVersion, 1)
+  server.row.revision = 3
+  const screen = await open({ processKey: null, appId: APP, storage, routes: { ...APP_ROUTES, ...server.routes } })
+  assert.equal(screen.board.props.graph.process.name, 'Nhập kho')
+  await screen.confirm()
+  assert.equal(screen.board.props.graph.process.name, 'Kho dở dang')
+  await screen.click('Lưu bản nháp')
+  assert.match(screen.text(), /Bản nháp trên máy chủ đã đổi/)
+})
+
+test('an interrupted publication is announced on opening and can be cancelled', async () => {
+  const server = appServer()
+  const made = await fromTemplate(server.routes)
+  await made.confirm()
+  await made.click('Lưu bản nháp')
+  made.close()
+  server.row.pending = { token: 'mã-1', scope: 'all' }
+  const screen = await open({ processKey: null, appId: APP, routes: { ...APP_ROUTES, ...server.routes } })
+  assert.match(screen.text(), /Lần xuất bản gần nhất chưa hoàn tất/)
+  await screen.click('Xuất bản')
+  assert.deepEqual(sent(screen, 'impact'), [])
+  screen.find('app-cancel').props.onClick()
+  await settle()
+  screen.find('app-cancel-yes').props.onClick()
+  await settle()
+  assert.equal(server.row.pending, null)
+  assert.doesNotMatch(screen.text(), /chưa hoàn tất/)
+})
+
+test('the start screen lists the applications with their state, and an installed package opens as a new one', async () => {
+  const server = appServer()
+  const made = await fromTemplate(server.routes)
+  await made.confirm()
+  await made.click('Lưu bản nháp')
+  const graph = structuredClone(server.row.source!.graph)
+  made.close()
+  const screen = await open({ processKey: null, routes: { ...APP_ROUTES, ...server.routes } })
+  assert.match(screen.text(), /Nhập khoChưa xuất bản/)
+  screen.find(`start-mine-${APP}`).props.onClick()
+  assert.deepEqual(screen.navigated.at(-1), ['canvas', {}, { 'ung-dung': APP }])
+  await screen.click('Cài từ gói ứng dụng')
+  const dialog = (globalThis as unknown as { installDialog: { props: { workflows: unknown }; emit: (name: string, value: unknown) => void } }).installDialog
+  assert.deepEqual(dialog.props.workflows, [{ key: KEY, name: 'Duyệt đề cương' }, { key: 'mua-sam', name: 'Mua sắm' }])
+  dialog.emit('install', graph)
+  await settle()
+  assert.equal(screen.board.props.graph.process.key, 'pfapp-moi')
+  assert.ok(screen.button('Xuất bản'))
 })

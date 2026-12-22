@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // An application's draft and releases on the server (/api/admin/studio, kind 'app'). Only requests and comparisons: the graph being
 // edited stays in the Canvas's own store.
-import type { AppDraft, Finding, Impact } from '../../../../../server/studio/generic.ts'
-import type { describeApp } from '../../../../../server/studio/generic.ts'
+import type { AppDraft, describeApp, Finding, Impact } from '../../../../../server/studio/generic.ts'
 import type { MigrationPreview } from '../../../../../server/studio/generic.ts'
 import { studioKey } from '../../../../../server/studio/workspace.ts'
 import type { ApiOptions } from '../../../core/api.ts'
-import { T } from '../../../core/terms.ts'
+import { t } from '../../../core/terms.ts'
 import { maTuTen } from './cong-khai.ts'
 import type { CanvasGraph } from './types.ts'
 
@@ -24,6 +23,8 @@ export const SCOPES: Record<AppScope, string> = { all: 'Toàn bộ', page: 'Ch�
 const NEW_KEY = 'pfapp-moi'
 
 // The key of an application comes from its id. A graph not saved yet carries a stand-in, so it never competes with a process of the same name.
+// What is sent carries the stand-in too: the server sets the key itself, and one that changed between two saves would read as a
+// changed workflow, which cannot be published as "Chỉ giao diện".
 export function asApp(graph: CanvasGraph, id?: string): CanvasGraph {
   const key = id ? studioKey(id) : NEW_KEY
   return graph.process.key === key && graph.process.keySource === 'imported' ? graph : { ...graph, process: { ...graph.process, key, keySource: 'imported' } }
@@ -42,14 +43,16 @@ export function appClient(api: Api) {
       if (source.kind !== 'app') throw new Error('Ứng dụng này tạo bằng phiên bản trước. Mở từ mục Ứng dụng bản trước ở màn hình bắt đầu.')
       return { row: { id, revision, active, slug: source.slug, version: source.version }, graph: asApp(source.graph, id) }
     },
-    async save(row: AppRow | null, graph: CanvasGraph): Promise<AppRow> {
-      const meta = { slug: row?.slug ?? slugOf(graph.process.name), version: row?.version ?? '1.0.0' }
+    async save(row: AppRow | null, edited: CanvasGraph, first?: { slug: string; version: string } | null): Promise<AppRow> {
+      const { slug, version } = row ?? first ?? { slug: slugOf(edited.process.name), version: '1.0.0' }
+      const meta = { slug, version }
+      const graph = asApp(edited)
       const { id, revision, active } = row ? await post<Answer>(row, 'save', { source: { kind: 'app', graph, ...meta } })
         : await api<Answer>('/admin/studio', { method: 'POST', body: { graph, ...meta } })
       return { id, revision, active, ...meta }
     },
     review: (row: AppRow, graph: CanvasGraph, scope: AppScope | 'auto') =>
-      post<AppReport>(row, 'impact', { source: { kind: 'app', graph, slug: row.slug, version: row.version }, scope }),
+      post<AppReport>(row, 'impact', { source: { kind: 'app', graph: asApp(graph), slug: row.slug, version: row.version }, scope }),
     publish: (row: AppRow, scope: AppScope) => post<{ active: number }>(row, 'publish', { scope }),
     history: (row: AppRow) => api<AppHistory>(`/admin/studio/${row.id}/releases`),
     change: (row: AppRow, action: AppAction, at: { target?: number; token?: string }) => post<Pick<AppRow, 'revision' | 'active'>>(row, action, at),
@@ -83,6 +86,6 @@ export function compareDrafts(server: CanvasGraph, mine: CanvasGraph): string[] 
   both('Trang', before, after, (p) => p.title, (p) => p)
   if (!same(settings, now)) out.push('Thiết lập ứng dụng khác nhau.')
   const rest = ({ nodes, edges, notes, process: { name, workspace, key, keySource, ...process }, ...g }: CanvasGraph) => ({ ...g, process })
-  if (!same(rest(server), rest(mine))) out.push(`Nhóm phụ trách hoặc thiết lập ${T('quyTrinh').toLocaleLowerCase('vi')} khác nhau.`)
+  if (!same(rest(server), rest(mine))) out.push(`Nhóm phụ trách hoặc thiết lập ${t('quyTrinh')} khác nhau.`)
   return out
 }

@@ -61,7 +61,7 @@ const SYSTEM_WORDS: Record<string, (c: WordsCtx) => string> = {
   comment: (c) => `Ý kiến ${t(c, 'nguoiDuyet')}`,
   lastApprover: (c) => `${T(c, 'nguoiDuyet')} gần nhất`,
   lastApproverGroup: () => 'Nhóm duyệt gần nhất',
-  approvalTrail: () => 'Lịch sử duyệt',
+  approvalTrail: () => 'Ý kiến các bước duyệt trước',
   approvers: () => 'Những người đã duyệt',
   exceptionNote: () => 'Ghi chú ngoại lệ',
   supplementBefore: (c) => `${T(c, 'hoSo')} trước khi bổ sung`,

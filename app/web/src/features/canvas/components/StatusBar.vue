@@ -5,7 +5,7 @@
 import { computed, type PropType } from 'vue'
 import type { CanvasFinding } from '../model/types.ts'
 
-const props = defineProps({ findings: { type: Array as PropType<CanvasFinding[]>, default: () => [] }, answered: Boolean, failed: Boolean, dataOn: Boolean })
+const props = defineProps({ findings: { type: Array as PropType<CanvasFinding[]>, default: () => [] }, answered: Boolean, failed: Boolean, dataOn: Boolean, goal: { type: String, default: 'triển khai' } })
 const emit = defineEmits(['open', 'data', 'note'])
 const errors = computed(() => props.findings.filter((f) => f.severity === 'error').length)
 const warnings = computed(() => props.findings.length - errors.value)
@@ -13,9 +13,9 @@ const warnings = computed(() => props.findings.length - errors.value)
 
 <template>
   <div class="flex max-w-full items-center gap-3 overflow-x-auto whitespace-nowrap rounded-pill border border-ash bg-canvas px-4 py-1.5 text-small shadow-pop" aria-live="polite">
-    <button v-if="errors" id="c-todo" type="button" class="shrink-0 cursor-pointer font-medium text-red-deep hover:underline" @click="emit('open')">Còn {{ errors }} việc trước khi triển khai</button>
+    <button v-if="errors" id="c-todo" type="button" class="shrink-0 cursor-pointer font-medium text-red-deep hover:underline" @click="emit('open')">Còn {{ errors }} việc trước khi {{ goal }}</button>
     <span v-if="failed" class="text-fog">Chưa kiểm tra được với máy chủ.</span>
-    <span v-else-if="answered && !errors" class="text-green">Sẵn sàng triển khai</span>
+    <span v-else-if="answered && !errors" class="text-green">Sẵn sàng {{ goal }}</span>
     <button v-if="!errors && warnings" id="c-todo" type="button" class="cursor-pointer font-medium text-amber hover:underline" @click="emit('open')">{{ warnings }} lưu ý</button>
     <span class="h-4 border-l border-ash" aria-hidden="true"></span>
     <button id="c-data" type="button" class="cursor-pointer font-medium hover:underline" :class="dataOn ? 'text-blue-deep' : 'text-charcoal'" :aria-pressed="dataOn" @click="emit('data')">◎ Bản đồ dữ liệu</button>

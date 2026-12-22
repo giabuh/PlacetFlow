@@ -60,7 +60,7 @@ const dialog = () => ({ open: true, wide: true, info: true, title: 'Phiên bản
           <p v-if="r.pages.length" class="text-small text-slate wrap-anywhere">Trang đã chỉnh: {{ r.pages.join(', ') }}</p>
         </div>
         <UiButton v-if="r.revision !== history.active && !history.pending && asking !== r.revision" :id="`app-use-${r.revision}`" :disabled="busy" @click="ask(r.revision)">Dùng lại bản {{ r.revision }}</UiButton>
-        <div v-if="asking === r.revision" class="flex w-full flex-col items-start gap-2 rounded-card bg-paper p-3 text-small" role="status">
+        <div v-if="asking === r.revision && r.revision !== history.active" class="flex w-full flex-col items-start gap-2 rounded-card bg-paper p-3 text-small" role="status">
           <p>Quản lý: {{ names(r.groups.managers) }}. Tạo {{ t('hoSo') }}: {{ names(r.groups.starters) }}.</p>
           <p v-if="previewError">Chưa so sánh được việc đang mở: {{ previewError }}</p>
           <p v-else-if="!preview">Đang kiểm tra việc đang mở của bản {{ r.revision }}…</p>

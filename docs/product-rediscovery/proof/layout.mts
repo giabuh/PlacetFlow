@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { gzipSync } from 'node:zlib'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
+import { openEarlierVersion } from './earlier-version.mts'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright')
 const { build } = require('../../../app/node_modules/esbuild')
@@ -44,10 +45,7 @@ const el = (name: string) => page.locator('#studio-' + name)
 const click = (name: string) => el(name).click()
 try {
   await page.goto('http://127.0.0.1:' + (process.env.VITE_PORT || '5196') + '/?as=admin&instant#/khung-ve')
-  await click('open')
-  await click('create')
-  await el('create').waitFor({state:'detached'})
-  await click('open')
+  await openEarlierVersion(page)
   await click('layout')
   await el('columns').selectOption('1')
   await el('density').selectOption('compact')

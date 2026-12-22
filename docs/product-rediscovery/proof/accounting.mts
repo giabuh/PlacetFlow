@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
+import { openEarlierVersion } from './earlier-version.mts'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
 const ctx = await browser.newContext({ viewport: { width: Number(process.env.WIDTH || 1440), height: 900 }, reducedMotion: 'reduce' })
@@ -15,10 +16,7 @@ const capture = async (page, name) => {
 }
 try {
   await admin.goto(base + '/?as=admin&instant#/khung-ve')
-  await studio('open').click()
-  await studio('create').click()
-  await studio('create').waitFor({state:'detached'})
-  await studio('open').click()
+  await openEarlierVersion(admin)
   await studio('guest').click()
   await admin.getByText(/Hãy xuất bản ứng dụng trước/).waitFor()
   await studio('page').click()

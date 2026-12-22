@@ -39,10 +39,11 @@ const readFindings = (g: CanvasGraph) => checkGraph(g, { sources, templates: [],
 test('a step is offered what earlier steps entered, grouped by step, and the server accepts all of it', () => {
   const g = graph()
   const groups = readableAt(g, CATALOG, 'approval2')
-  assert.deepEqual(groups.map((x) => x.name), ['Người gửi nộp hồ sơ', 'Tra dữ liệu: Hồ sơ nhân viên', 'Tiếp nhận', 'Duyệt một'])
+  assert.deepEqual(groups.map((x) => x.name), ['Người gửi nộp hồ sơ', 'Tra dữ liệu: Hồ sơ nhân viên', 'Tiếp nhận', 'Các bước duyệt trước'])
   assert.deepEqual(groups[0].fields, [{ id: 'title', name: 'Tiêu đề' }, { id: 'muc1', name: 'Địa chỉ' }])
   assert.deepEqual(groups[2].fields, [{ id: 'muc2', name: 'Số phòng' }])
-  assert.deepEqual(groups[3].fields, [{ id: 'comment', name: 'Ý kiến người duyệt' }])
+  assert.deepEqual(groups[3].fields, [{ id: 'approvalTrail', name: 'Ý kiến các bước duyệt trước' }])
+  assert.equal(readableAt(g, CATALOG, 'approval1').some((x) => x.fields.some((f) => f.id === 'approvalTrail')), false, 'no approval comes before the first one')
   for (const n of ['staff1', 'approval1', 'approval2', 'staff2']) {
     const h = graph()
     at<ApprovalNode>(h, n).props.reads = readableAt(h, CATALOG, n).flatMap((x) => x.fields.map((f) => f.id))

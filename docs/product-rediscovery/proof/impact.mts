@@ -2,6 +2,7 @@
 // Drive the ordinary Canvas route, using the in-memory dev:mock workspace.
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
+import { openEarlierVersion } from './earlier-version.mts'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
@@ -22,13 +23,10 @@ async function review(blocked: boolean) {
 }
 try {
   await page.goto('http://127.0.0.1:' + (process.env.VITE_PORT || '5196') + '/?as=admin&instant#/khung-ve')
-  await click('open')
-  await click('create')
-  await el('create').waitFor({ state: 'detached' })
-  await click('open')
+  await openEarlierVersion(page)
   await review(true)
   assert.equal(await page.locator('[data-impact=block] li').count(), 4)
-  assert.match(await page.locator('[data-target=manager]').getAttribute('aria-label'), /Chưa chọn nhóm/)
+  assert.match(await page.locator('li', { has: page.locator('[data-target=manager]') }).innerText(), /Chưa chọn nhóm/)
   await go('manager')
   for (const name of ['manager', 'starter', 'handler']) await el(name).selectOption('ctsv')
   await el('local').check()
@@ -49,9 +47,9 @@ try {
   assert.equal(await page.locator('[data-impact=automatic] [data-target=field-phone]').count(), 2)
   assert.equal(await page.locator('[data-impact=preserved] [data-target=caption-lop]').count(), 1)
   assert.equal(await page.locator('[data-impact=warning] li').count(), 1)
-  const phoneRows = page.locator('[data-impact=automatic] [data-target=field-phone]')
-  assert.match(await phoneRows.first().getAttribute('aria-label'), /Cán bộ Công tác sinh viên/)
-  assert.match(await phoneRows.last().getAttribute('aria-label'), /Giảng viên/)
+  const phoneRows = page.locator('[data-impact=automatic] li', { has: page.locator('[data-target=field-phone]') })
+  assert.match(await phoneRows.first().innerText(), /Cán bộ Công tác sinh viên/)
+  assert.match(await phoneRows.last().innerText(), /Giảng viên/)
   await go('caption-lop')
   assert.equal(await el('caption-lop').inputValue(), 'Nhóm học')
   await review(false)

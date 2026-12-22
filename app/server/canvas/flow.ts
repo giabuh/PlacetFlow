@@ -252,11 +252,13 @@ export function badReads(g: CanvasGraph, node: CanvasNode, ctx?: CanvasCheckCtx)
   const wired = g.nodes.some((n) => n.kind === 'start' && before.has(n.id)) // an unconnected step has its own finding
   const writes = new Map(g.nodes.map((n) => [n.id, new Set([...((n.props as { fields?: { id: string }[] }).fields ?? []).map((f) => f.id), ...portsOf(n).flatMap((p) => [...genOf(g, n, p, ctx)])])]))
   for (const id of node.props.reads) {
+    // The variables every approval form shares open nothing; what earlier approvals said is approvalTrail.
+    if (['decision', 'comment', 'exceptionNote'].includes(id)) { out.missing.push(id); continue }
     // Columns of a source that is not here yet cannot be judged; the lookup has its own finding.
     if (g.lookups.some((l) => id.startsWith(`${l.name}_`) && !ctx?.sources?.[l.view])) continue
     const from = g.nodes.filter((n) => writes.get(n.id)!.has(id))
     if (!from.length) out.missing.push(id)
-    else if (wired && !from.some((n) => n.id === node.id || before.has(n.id))) out.later.push(id)
+    else if (wired && !from.some((n) => (n.id === node.id && id !== 'approvalTrail') || before.has(n.id))) out.later.push(id)
   }
   return out
 }

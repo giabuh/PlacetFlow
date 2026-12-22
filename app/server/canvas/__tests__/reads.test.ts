@@ -132,8 +132,32 @@ const other = (id: string): StaffNode => ({ ...structuredClone(staff(base())), i
 test('reads of anything that came before, required or not, is fine', () => {
   const g = base()
   staff(g).props.reads = ['title', 'note', 'cb_ho_ten', 'cb_found']
-  approval(g).props.reads = ['ghiThem', 'soPhong', 'comment']
+  approval(g).props.reads = ['ghiThem', 'soPhong']
   assert.deepEqual(findings(g), [])
+})
+
+test('earlier opinions can be read only after an approval step, and survive the round trip', () => {
+  const g = base()
+  g.edges = g.edges.filter((e) => !(e.source === 'issue1' && e.target === 'approval1')) // no way back to the approval
+  g.edges.push({ id: 'f40', source: 'issue1', port: 'failed', target: 'end-rejected', label: '' })
+  approval(g).props.reads = ['title', 'approvalTrail']
+  assert.deepEqual(findings(g).map((f) => [f.code, f.node, f.var]), [['read-later', 'approval1', 'approvalTrail']], 'its own opinion is not an earlier one')
+  staff(g).props.reads = ['approvalTrail', 'comment']
+  assert.deepEqual(findings(g).filter((f) => f.node === 'staff1').map((f) => [f.code, f.var]), [['read-missing', undefined], ['read-later', 'approvalTrail']])
+
+  const first: ApprovalNode = structuredClone(approval(base()))
+  Object.assign(first, { id: 'approval0', name: 'Xem trước', parts: { gateway: 'approval0Gw', doneFlow: 'approval0Done' } })
+  first.props = { ...first.props, exceptionNote: false }
+  delete staff(g).props.reads
+  g.nodes.push(first)
+  g.edges.find((e) => e.id === 'f20')!.target = 'approval0'
+  g.edges.push({ id: 'f21', source: 'approval0', port: 'duyet', target: 'approval1', label: '' }, { id: 'f22', source: 'approval0', port: 'tu-choi', target: 'end-rejected', label: '' })
+  assert.deepEqual(findings(g), [])
+  const p = write(g)
+  const back = read(p)
+  assert.equal(back.viewOnly, null)
+  assert.deepEqual(approval(back).props.reads, ['title', 'approvalTrail'])
+  assert.deepEqual(write(back), p)
 })
 
 test('a removed field is an error whose fix drops only the dead references, and never widens the step', () => {

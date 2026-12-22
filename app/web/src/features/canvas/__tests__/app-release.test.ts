@@ -8,6 +8,7 @@ import { checkGraphShape } from '../../../../../server/canvas/check.ts'
 import { appClient, asApp, compareDrafts, slugOf } from '../model/app-release.ts'
 import { graphFromTemplate, workspaceOps } from '../model/app-workspace.ts'
 import { applyOps } from '../model/ops.ts'
+import type { CanvasGraph } from '../model/types.ts'
 
 const ID = '0a1b2c3d-0000-4000-8000-000000000000'
 const template = applicationTemplates.find((m) => m.id === 'nhap-kho')!
@@ -21,9 +22,10 @@ test('the first save creates the application, later ones name the revision and t
   const { calls, client } = server({ id: ID, revision: 1, active: null })
   const row = await client.save(null, made())
   assert.deepEqual(row, { id: ID, revision: 1, active: null, slug: 'nhap-kho', version: '1.0.0' })
-  await client.save({ ...row, revision: 4, active: 2 }, made())
+  await client.save({ ...row, revision: 4, active: 2 }, asApp(made(), ID))
   assert.deepEqual(calls.map((c) => c.path), ['/admin/studio', `/admin/studio/${ID}/save`])
-  const { source, ...rest } = calls[1].body as { source: { kind: string; slug: string } }
+  const { source, ...rest } = calls[1].body as { source: { kind: string; slug: string; graph: CanvasGraph } }
+  assert.deepEqual(source.graph.process, (calls[0].body as { graph: CanvasGraph }).graph.process, 'the key does not change between two saves')
   assert.deepEqual([rest, source.kind, source.slug], [{ revision: 4, base: 2 }, 'app', 'nhap-kho'])
 })
 

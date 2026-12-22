@@ -18,6 +18,8 @@ const props = defineProps({
   stale: Boolean,
   // Navigation feedback when a target block/source/row was deleted or is missing.
   notice: { type: String, default: '' },
+  // What the errors stand in the way of: a process is deployed, an application is published.
+  goal: { type: String, default: 'triển khai' },
 })
 const emit = defineEmits(['pick', 'close', 'fix', 'ack', 'select-path', 'recheck'])
 const root = ref<HTMLElement | null>(null)
@@ -52,7 +54,7 @@ const toggleExpand = (row: { key: string; index: number }) => { expandedKey.valu
 </script>
 
 <template>
-  <section ref="root" class="flex max-h-full w-full min-w-80 max-w-dialog flex-col overflow-hidden rounded-card border border-ash bg-canvas shadow-pop" aria-label="Việc cần làm trước khi triển khai">
+  <section ref="root" class="flex max-h-full w-full min-w-80 max-w-dialog flex-col overflow-hidden rounded-card border border-ash bg-canvas shadow-pop" :aria-label="`Việc cần làm trước khi ${goal}`">
     <div class="flex shrink-0 items-center justify-between gap-2 border-b border-ash px-3.5 py-2.5">
       <div class="flex flex-wrap items-center gap-2">
         <h2 class="text-title font-semibold">Việc cần làm</h2>
@@ -66,9 +68,9 @@ const toggleExpand = (row: { key: string; index: number }) => { expandedKey.valu
       <span class="min-w-0 flex-1">{{ notice }}</span>
       <UiButton id="c-list-recheck" size="sm" class="shrink-0" @click="emit('recheck')">Kiểm tra lại bản nháp</UiButton>
     </div>
-    <p v-if="!rows.length" class="p-3.5 text-small text-fog">Không còn việc nào, sẵn sàng triển khai.</p>
+    <p v-if="!rows.length" class="p-3.5 text-small text-fog">Không còn việc nào, sẵn sàng {{ goal }}.</p>
     <div v-else class="flex flex-col gap-2 overflow-auto bg-paper-soft p-2.5">
-      <template v-for="group in [{ id: 'err', title: `Bắt buộc trước khi triển khai (${errorRows.length})`, list: errorRows, isErr: true }, { id: 'warn', title: `Lưu ý — không chặn triển khai (${warningRows.length})`, list: warningRows, isErr: false }]" :key="group.id">
+      <template v-for="group in [{ id: 'err', title: `Bắt buộc trước khi ${goal} (${errorRows.length})`, list: errorRows, isErr: true }, { id: 'warn', title: `Lưu ý — không chặn ${goal} (${warningRows.length})`, list: warningRows, isErr: false }]" :key="group.id">
         <div v-if="group.list.length" class="flex flex-col gap-1.5">
           <p class="px-1 text-label font-semibold uppercase tracking-wide text-fog">{{ group.title }}</p>
           <ul class="flex flex-col gap-1.5">

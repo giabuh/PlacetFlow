@@ -9,8 +9,8 @@ import { area } from '../../../ui/classes.ts'
 import { t } from '../../../core/terms.ts'
 import { cleanText } from '../model/text.ts'
 
-const emit = defineEmits(['describe', 'blank', 'files', 'template', 'app'])
-defineProps({ templates: { type: Array as PropType<CanvasTemplateItem[]>, default: () => [] } })
+const emit = defineEmits(['describe', 'blank', 'files', 'template', 'app', 'install'])
+defineProps({ templates: { type: Array as PropType<CanvasTemplateItem[]>, default: () => [] }, canInstall: Boolean })
 const text = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
 const length = computed(() => text.value.trim().length)
@@ -33,10 +33,10 @@ const tile = 'flex h-full flex-col gap-3 rounded-card border border-smoke bg-can
   <!-- display:contents: the cards are cells of the grid in Canvas.vue. -->
   <div class="contents">
     <section class="col-span-full flex flex-col gap-3 rounded-card border border-smoke bg-canvas p-4" aria-labelledby="start-apps">
-      <div>
+      <div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0">
         <h3 id="start-apps" class="text-title font-semibold">Tạo ứng dụng từ mẫu</h3>
         <p class="text-small text-slate">Chọn mẫu gần với công việc của bạn rồi giao nhóm phụ trách. Mọi bước, mục nhập và trang đều sửa được sau đó.</p>
-      </div>
+      </div><UiButton v-if="canInstall" id="start-install" @click="emit('install')">Cài từ gói ứng dụng</UiButton></div>
       <ul class="grid grid-cols-1 gap-2 @2xl:grid-cols-2 @4xl:grid-cols-3">
         <li v-for="m in apps" :key="m.id">
           <button :id="`start-app-${m.id}`" type="button"

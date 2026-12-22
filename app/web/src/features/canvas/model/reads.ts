@@ -38,10 +38,13 @@ export function readableAt(graph: CanvasGraph, catalog: CanvasCatalog, nodeId: s
     if (!n || id === nodeId || !before.has(id)) continue
     const name = nodeLabel(graph, ctx, id)
     if (n.kind === 'start' || n.kind === 'staff') add(id, name, n.props.fields.map((f) => ({ id: f.id, name: fieldLabel(graph, f.id)! })))
-    else if (n.kind === 'approval' || n.kind === 'approvalTask') add(id, name, [{ id: 'comment', name: labelOf(graph, ctx, 'comment') }])
     else if (n.kind === 'lookup') for (const l of byOrder(graph.lookups)) {
       add(`${id}-${l.name}`, `Tra dữ liệu: ${sourceLabel(ctx, l.view)}`, columnsIn(ctx.sources[l.view]).map(({ id: c }) => ({ id: `${l.name}_${c}`, name: columnLabel(ctx, l.view, c) })))
     }
+  }
+  // One entry for all of them: the approval forms share their variables, so there is nothing to choose between.
+  if (graph.nodes.some((n) => (n.kind === 'approval' || n.kind === 'approvalTask') && before.has(n.id))) {
+    add('approvals', 'Các bước duyệt trước', [{ id: 'approvalTrail', name: labelOf(graph, ctx, 'approvalTrail') }])
   }
   return groups
 }

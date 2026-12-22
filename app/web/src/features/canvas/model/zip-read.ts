@@ -6,6 +6,8 @@ const MAX_ENTRIES = 10
 // The board's view file (block groups) an export writes beside the package; equal to server/canvas/view-file.ts.
 export const VIEW_FILE = 'canvas-view.json'
 const MAX_SIZE = 262144
+// application.json may be as large as server/studio/package.ts reads.
+const MAX_APPLICATION = 524288
 const SLICE = 16384
 const EOCD_SPAN = 22 + 0xffff
 // The server takes at most 3 MB of package JSON, so a bigger .zip cannot be a valid package: refuse before reading it all.
@@ -36,9 +38,9 @@ const crc32 = (bytes: Uint8Array): number => {
   return (c ^ 0xffffffff) >>> 0
 }
 
-// Inflates raw deflate, refusing as soon as the output passes MAX_SIZE (the header's size is not trusted).
-async function inflate(data: Uint8Array, name: string): Promise<Uint8Array> {
-  const tooBig = (): never => fail(`Tệp "${name}" vượt quá 256 KB`)
+// Inflates raw deflate, refusing as soon as the output passes max (the header's size is not trusted).
+async function inflate(data: Uint8Array, name: string, max: number): Promise<Uint8Array> {
+  const tooBig = (): never => fail(`Tệp "${name}" vượt quá ${max / 1024} KB`)
   const ds = new DecompressionStream('deflate-raw')
   const writer = ds.writable.getWriter()
   // Feed small slices so a bomb cannot expand inside one transform before the cap is checked.
@@ -54,11 +56,11 @@ async function inflate(data: Uint8Array, name: string): Promise<Uint8Array> {
       const { done, value } = await reader.read()
       if (done) break
       total += value.length
-      if (total > MAX_SIZE) { reader.cancel().catch(() => {}); tooBig() }
+      if (total > max) { reader.cancel().catch(() => {}); tooBig() }
       chunks.push(value)
     }
   } catch (e) {
-    if (total > MAX_SIZE) throw e
+    if (total > max) throw e
     fail(`Tệp "${name}" bị hỏng`)
   }
   const out = new Uint8Array(total)
@@ -68,6 +70,7 @@ async function inflate(data: Uint8Array, name: string): Promise<Uint8Array> {
 }
 
 export async function readZip(bytes: Uint8Array, application:boolean|'resource' = false): Promise<ZipEntry[]> {
+  const max = application === true ? MAX_APPLICATION : MAX_SIZE
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const len = bytes.length
   let eocd = -1
@@ -112,7 +115,7 @@ export async function readZip(bytes: Uint8Array, application:boolean|'resource' 
     if (e.flags & 1) fail('Tệp nén có mật khẩu: hãy nén lại không mật khẩu')
     if (e.method !== 0 && e.method !== 8) fail('Tệp nén dùng cách nén chưa hỗ trợ')
     if (/[/\\]|\.\./.test(e.name) || !(application ? e.name === (application === 'resource' ? 'resource.json' : 'application.json') : FILE_NAME.test(e.name) || e.name === VIEW_FILE)) fail(`Tên tệp "${e.name}" không hợp lệ`)
-    if (e.usize > MAX_SIZE) fail(`Tệp "${e.name}" vượt quá 256 KB`)
+    if (e.usize > max) fail(`Tệp "${e.name}" vượt quá ${max / 1024} KB`)
   }
   if (new Set(entries.map((e) => e.name)).size !== entries.length) {
     const seen = new Set<string>()
@@ -125,12 +128,12 @@ export async function readZip(bytes: Uint8Array, application:boolean|'resource' 
     const start = e.local + 30 + v.getUint16(e.local + 26, true) + v.getUint16(e.local + 28, true)
     if (start + e.csize > len) fail(BAD)
     const data = bytes.subarray(start, start + e.csize)
-    if (e.method === 8 && e.csize > MAX_SIZE + 1024) fail(`Tệp "${e.name}" vượt quá 256 KB`)
+    if (e.method === 8 && e.csize > max + 1024) fail(`Tệp "${e.name}" vượt quá ${max / 1024} KB`)
     let plain: Uint8Array
     if (e.method === 0) {
-      if (data.length > MAX_SIZE) fail(`Tệp "${e.name}" vượt quá 256 KB`)
+      if (data.length > max) fail(`Tệp "${e.name}" vượt quá ${max / 1024} KB`)
       plain = data
-    } else plain = await inflate(data, e.name)
+    } else plain = await inflate(data, e.name, max)
     if (plain.length !== e.usize || crc32(plain) !== e.crc) fail(`Tệp "${e.name}" bị hỏng`)
     let content: string
     try { content = new TextDecoder('utf-8', { fatal: true }).decode(plain) } catch { fail(`Tệp "${e.name}" không phải văn bản UTF-8`) }

@@ -2,6 +2,7 @@
 // Drive the ordinary Canvas route, using the in-memory dev:mock workspace.
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
+import { openEarlierVersion } from './earlier-version.mts'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
@@ -18,13 +19,10 @@ async function review(blocked: boolean) {
 }
 try {
   await page.goto('http://127.0.0.1:' + (process.env.VITE_PORT || '5196') + '/?as=admin&instant#/khung-ve')
-  await click('open')
   const creating = process.env.STUDIO_CONNECTED === '1' ? page.waitForResponse(r =>
     r.url().endsWith('/studio-proof/admin/admin/studio') && r.request().method() === 'POST') : null
-  await click('create')
+  await openEarlierVersion(page)
   const id = creating ? (await (await creating).json()).id : null
-  await el('create').waitFor({ state: 'detached' })
-  await click('open')
   await click('roles')
   for (const name of ['manager', 'starter', 'handler']) await el(name).selectOption('ctsv')
   await el('local').check()

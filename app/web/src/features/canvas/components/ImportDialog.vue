@@ -22,7 +22,7 @@ const props = defineProps({
   // An import the screen already read (the start card's files), shown as if picked here.
   answer: { type: Object as PropType<ImportAnswer | null>, default: null },
 })
-const emit = defineEmits(['open', 'close'])
+const emit = defineEmits(['open', 'close', 'pack'])
 
 const result = shallowRef<ImportAnswer | null>(props.answer)
 const picks = reactive<Record<string, string>>({})
@@ -135,7 +135,7 @@ const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá tr�
 
       <section v-if="!entryId" class="flex flex-col gap-2">
         <h3 class="text-body font-medium">Xuất gói</h3>
-        <div class="flex"><UiButton id="imp-export" :disabled="exporting" @click="download">{{ `Tải gói ${t('quyTrinh')} về máy` }}</UiButton></div>
+        <div class="flex flex-wrap gap-2"><UiButton id="imp-pack" @click="emit('pack')">Xuất gói ứng dụng</UiButton><UiButton id="imp-export" :disabled="exporting" @click="download">{{ `Tải gói ${t('quyTrinh')} về máy` }}</UiButton></div>
         <UiAlert v-if="exportError" tone="error">{{ exportError }}</UiAlert>
       </section>
     </div>

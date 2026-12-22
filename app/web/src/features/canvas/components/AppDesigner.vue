@@ -25,6 +25,7 @@ const props = defineProps({
   focus: { type: Object as PropType<PageRef | null>, default: null },
   todo: { type: Number, default: 0 }, // errors left in the workflow itself
   readonly: Boolean,
+  goal: { type: String, default: 'triển khai' },
 })
 const emit = defineEmits(['ops', 'todo'])
 const app = computed(() => appOf(props.graph))
@@ -71,7 +72,7 @@ const builderWorkflows = computed(() => otherWorkflows.value.items.map(({ id, na
     <div class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-ash bg-canvas px-3 py-2 text-small">
       <UiButton id="app-settings" size="sm" @click="settings = true">Thiết lập ứng dụng</UiButton>
       <div v-if="faulty.length" class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" role="status">
-        <span class="font-semibold text-red-deep">{{ app.findings.length }} chỗ cần sửa trước khi triển khai:</span>
+        <span class="font-semibold text-red-deep">{{ app.findings.length }} chỗ cần sửa trước khi {{ goal }}:</span>
         <button v-for="p in faulty" :id="`app-page-${p.id}`" :key="p.id" type="button" class="max-w-full cursor-pointer text-left text-red-deep underline underline-offset-2 wrap-anywhere" @click="at = { page: p.id }">{{ p.title }}</button>
         <UiButton v-if="canRepair" id="app-repair" size="sm" :title="`Gỡ các liên kết tới bước hoặc mục không còn trong ${t('quyTrinh')}, giữ nguyên phần khác. Hoàn tác được.`" @click="fix">Sửa giúp</UiButton>
       </div>

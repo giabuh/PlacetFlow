@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
+import { openEarlierVersion } from './earlier-version.mts'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
@@ -62,10 +63,7 @@ try {
   // Use the same mock session from Studio publication through the inbox.
   await page.goto(base + '/?as=admin&instant#/khung-ve')
   const studio = (name) => page.locator('#studio-' + name)
-  await studio('open').click()
-  await studio('create').click()
-  await studio('create').waitFor({state:'detached'})
-  await studio('open').click()
+  await openEarlierVersion(page)
   await studio('fields').click()
   await studio('field-phone').fill('Số liên hệ ghi danh')
   await studio('roles').click()
