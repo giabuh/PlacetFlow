@@ -21,6 +21,9 @@ export type WorkspaceView = WorkspaceSummary & {
   open: Workspace['open']
   steps: Pick<FlowStep, 'id' | 'name' | 'kind'>[]
   pages: ResolvedPage[]
+  // Present when the viewer can start a case that belongs to a register row: the start field that holds its code, and the
+  // start fields copied to the row. POST /api/registers/:register/match suggests existing rows.
+  record?: { register: string; code: string; fields: string[] }
 }
 export type RecordValue = string | number | boolean | null
 export type RecordRow = {
@@ -38,5 +41,9 @@ export type RecordRow = {
 // GET /api/workspaces/:key/records?scope=&stage=&q=&limit=&offset=
 // counts: every visible case by step id, plus 'approved' and 'rejected', before stage and q are applied.
 export type RecordPage = { rows: RecordRow[]; total: number; counts: Record<string, number>; truncated: boolean }
+// GET /api/workspaces/:key/measure?by=stage|month|field&field=&sum=&scope=&stage=
+// Computed on the server over every case the viewer can see, with the same rules as records. sum is null unless asked for.
+export type MeasureGroup = { key: string; name: string; count: number; sum: number | null }
+export type MeasurePage = { groups: MeasureGroup[]; count: number; sum: number | null; truncated: boolean }
 // GET /api/workspaces/:key/records/:id
 export type RecordDetail = { row: RecordRow; events: { at: string; text: string }[] }
