@@ -19,6 +19,7 @@ import ApprovalValues from './ApprovalValues.vue'
 import { labelsFor } from '../model/label-ctx.ts'
 import { eligibleOutputs, resultOutput } from './approval-result.ts'
 import GroupPicker from './GroupPicker.vue'
+import ReadsField from './ReadsField.vue'
 import VariablePicker from './VariablePicker.vue'
 import type { ApprovalNode, ApprovalTaskNode, CanvasDecision, StaffNode } from '../model/types.ts'
 import { formProps, type FocusableEl, type FocusTarget, type FormProps } from './form-props.ts'
@@ -38,6 +39,7 @@ const whoBox = ref<HTMLElement | null>(null)
 const whoFixed = ref<HTMLInputElement | null>(null)
 const groupPicker = ref<{ focusFirst?: () => void } | null>(null)
 const resultSelect = ref<FocusableEl | null>(null)
+const readsField = ref<{ focus: () => void } | null>(null)
 const sentence = computed(() => approvalSentence(props.node as ApprovalNode | ApprovalTaskNode, props.graph, props.catalog))
 const id = computed(() => props.node.id)
 const eligible = computed(() => eligibleOutputs(props.graph, props.catalog, props.dataMap, props.node.id))
@@ -60,13 +62,15 @@ function decide(d: CanvasDecision, on: boolean) {
 }
 
 const focusGroups = computed(() => props.focusTarget?.section === 'groups' && !fromColumn.value && !byResult.value)
-const focusWho = computed(() => Boolean(props.focusTarget?.section))
+const focusReads = computed(() => props.focusTarget?.section === 'reads')
+const focusWho = computed(() => Boolean(props.focusTarget?.section) && !focusReads.value)
 
 async function applyFocus() {
   const sec = props.focusTarget?.section
   if (!sec) return
   await nextTick()
   await nextTick()
+  if (focusReads.value) { readsField.value?.focus(); return }
   whoBox.value?.scrollIntoView?.({ block: 'center' })
   if (sec === 'groups' && !fromColumn.value && !byResult.value) groupPicker.value?.focusFirst?.()
   else if (sec === 'result' && byResult.value) resultSelect.value?.focus?.()
@@ -111,6 +115,7 @@ watch(() => props.focusTarget, applyFocus)
         <VariablePicker id="i-from" label="Cột dữ liệu" :vars="columns" :model-value="node.props.groupFrom" @update:model-value="emit('ops', [set('groupFrom', $event)])" />
       </UiField>
     </fieldset>
+    <ReadsField ref="readsField" :graph="graph" :node="node" :catalog="catalog" :highlight="focusReads" @ops="emit('ops', $event)" />
     <template v-if="node.kind === 'approval'">
       <label class="flex items-center gap-2 text-body">
         <input id="i-dec-tu-choi" type="checkbox" :checked="decisionOn('tu-choi')" @change="decide('tu-choi', ($event.target as HTMLInputElement).checked)" />

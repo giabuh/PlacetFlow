@@ -9,6 +9,7 @@ import { labelCtx } from './label-ctx.ts'
 import { MISSING_TEMPLATE, columnLabel, labelsOf, sourceLabel, valueNamer } from './labels.ts'
 import { t } from '../../../core/terms.ts'
 import { bodySize } from './geometry.ts'
+import { readsText } from './reads.ts'
 import { byOrder } from '../forms/lookup-columns.ts'
 import { manifestOf } from '../forms/plugin-options.ts'
 import type { ApprovalNode, ApprovalTaskNode, BlockSummary, BranchNode, CanvasApprovalProps, CanvasCatalog, CanvasDecision, CanvasField, CanvasGraph, CanvasLookup, CanvasNode, CanvasPluginProps, CanvasSize, CanvasStaffProps, CanvasTable, CanvasWriteProps, CatalogPlugin, GraphOp, RuleNode, RuleThenValue, StartNode, SummaryLine } from './types.ts'
@@ -58,6 +59,7 @@ export function linesOf(node: CanvasNode, graph: CanvasGraph, catalog: CanvasCat
       if ((props as CanvasApprovalProps | CanvasStaffProps).groupFrom) out.push(line(`Theo ${labelOf((props as CanvasApprovalProps | CanvasStaffProps).groupFrom!)}`))
       else if ((props as CanvasApprovalProps | CanvasStaffProps).groups?.length) out.push(...(props as CanvasApprovalProps | CanvasStaffProps).groups!.map((g) => line(roleOf(g))))
       else if (node.kind !== 'staff') out.push(prompt('Chưa chọn nhóm duyệt'))
+      if (readsText(node)) out.push(line(readsText(node)))
       if (node.kind === 'staff') out.push(...fieldLines((props as CanvasStaffProps).fields))
       return out
     }
@@ -111,7 +113,7 @@ export function approvalSentence(node: ApprovalNode | ApprovalTaskNode, graph: C
   const who = whoOf(node, graph, catalog)
   const han = node.timer ? `, ${hanOf(node.timer.duration).replace(/^Hạn/, 'hạn')}` : ''
   const chosen = DECISION_ORDER.filter((d) => (props.decisions ?? ['duyet']).includes(d)).map((d) => DECISION[d]).join(', ')
-  return `${who ? `${who} duyệt${han}` : `Chưa chọn ai duyệt${han}`}. Được chọn: ${chosen}.`
+  return `${who ? `${who} duyệt${han}` : `Chưa chọn ai duyệt${han}`}. Được chọn: ${chosen}.${readsText(node) && ` ${readsText(node)}.`}`
 }
 
 export type DetailMode = 'auto' | 'compact' | 'detail'

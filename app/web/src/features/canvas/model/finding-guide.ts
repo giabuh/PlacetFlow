@@ -44,7 +44,7 @@ export type FindingTarget =
   | { kind: 'missing'; reason: string; message: string }
   | { kind: 'lookup'; nodeId: string; lookupName: string; control: 'view' | 'del' | 'from' | 'add'; missingLookup: boolean; sharedCount: number; title: string; detail: string; suggestions: FindingSuggestion[]; missingHint: string; sharedNote: string }
   | { kind: 'process'; section: 'managers' | 'starters' | 'name'; title: string; detail: string }
-  | { kind: 'approval'; nodeId: string; section: 'from' | 'result' | 'who' | 'groups'; title: string; detail: string }
+  | { kind: 'approval'; nodeId: string; section: 'from' | 'result' | 'who' | 'groups' | 'reads'; title: string; detail: string }
   | { kind: 'revise'; nodeId: string; fieldId: string; title: string; detail: string }
   | { kind: 'field'; nodeId: string; fieldId: string; focusPart: string; title: string; detail: string }
   | { kind: 'edge'; edgeId: string; nodeId: string }
@@ -62,6 +62,7 @@ export type FindingTarget =
 
 export const LOOKUP_CODES = new Set(['lookup-key-match', 'lookup-source', 'lookup-key-column', 'lookup-from', 'lookup-privacy', 'lookup-duplicate'])
 export const APPROVAL_GROUP_CODES = new Set(['approval-group-missing', 'approval-group-both', 'group-column', 'approver-result-invalid', 'group-may-be-empty'])
+export const READ_CODES = new Set(['read-missing', 'read-later'])
 export const PROCESS_NAME_CODES = new Set(['process-name', 'system-key', 'key-taken'])
 export const RULE_TABLE_CODES = new Set([
   'cell-value-gone',
@@ -608,6 +609,17 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
     }, technical)
   }
 
+  if (READ_CODES.has(finding.code)) {
+    const step = blockName || 'bước này'
+    return makeCard({
+      stepLabel: `Bước: ${step}`,
+      title: `Chọn lại các mục “${step}” được xem`,
+      shortTitle: `Mục được xem không còn dùng được · ${step}`,
+      summary: finding.message,
+      actionLabel: 'Mở danh sách được xem',
+    }, technical)
+  }
+
   if (FORM_FIELD_CODES.has(finding.code)) {
     const loc = locateFormField(finding, graph)
     const formStep = loc.node?.kind === 'start'
@@ -1069,6 +1081,9 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
     }, technical)
   }
 
+  // A page of the application (model/app-workspace.ts), not a block of the board.
+  if (finding.code?.startsWith('app-')) return makeCard({ stepLabel: 'Giao diện ứng dụng', title: finding.message, shortTitle: finding.message, actionLabel: 'Mở trang' }, technical)
+
   if (finding.code === 'not-found-unhandled') {
     return makeCard({
       stepLabel: blockName ? `Bước: ${blockName}` : '',
@@ -1147,6 +1162,11 @@ export function resolveFindingTarget(finding: CanvasFinding, graph: CanvasGraph 
           ? 'who'
           : 'groups'
     return { kind: 'approval', nodeId: finding.node!, section, title: guide.title, detail: guide.summary }
+  }
+
+  if (READ_CODES.has(finding.code)) {
+    if (!nodeById(graph, finding.node)) return { kind: 'missing', reason: 'node-deleted', message: 'Bước cần sửa không còn trên sơ đồ. Hãy kiểm tra lại bản nháp.' }
+    return { kind: 'approval', nodeId: finding.node!, section: 'reads', title: guide.title, detail: guide.summary }
   }
 
   if (FORM_FIELD_CODES.has(finding.code)) {

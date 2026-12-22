@@ -6,6 +6,8 @@ import { COMPARE, ENTRY } from '../workflow/validate.ts'
 import { camel, processKeyFromName } from '../builder/spec-normalize.ts'
 import { outcomeOf } from '../workflow/progress.ts'
 import type {
+  ApprovalNode,
+  ApprovalTaskNode,
   BranchNode,
   CanvasBranchRow,
   CanvasCondition,
@@ -30,6 +32,7 @@ import type {
   CanvasWriteProps,
   EndNode,
   NodeKind,
+  StaffNode,
   StartNode,
 } from './types.ts'
 
@@ -51,6 +54,11 @@ export const PREFIX: Record<NodeKind | 'edge' | 'note' | 'row', string> = {
 }
 export const NODE_SIZE: CanvasSize = { w: 96, h: 96 }
 
+// The steps a read rule applies to, and the form fields such a step writes itself (always visible to it).
+export type ReadingNode = ApprovalNode | ApprovalTaskNode | StaffNode
+export const isReading = (n: CanvasNode | undefined): n is ReadingNode => n?.kind === 'staff' || n?.kind === 'approval' || n?.kind === 'approvalTask'
+export const ownWrites = (n: ReadingNode): string[] => (n.kind === 'staff' ? n.props.fields.map((f) => f.id) : ['decision', 'comment', ...(n.props.exceptionNote ? ['exceptionNote'] : [])])
+
 // The write block's props as the BPMN declaration holds them (bpmn.ts parseWrite): a column maps from a form field or a fixed value.
 export const writeDecl = (p: CanvasWriteProps): CanvasWriteDecl => ({ view: p.view, op: p.op, key: { column: p.key.column, from: p.key.from },
   fields: p.fields.map((f) => (f.from ? { column: f.column, from: f.from } : { column: f.column, value: f.value })) })
@@ -62,7 +70,7 @@ export const pluginProps = (d: CanvasPluginDecl): CanvasPluginProps => pluginDec
 export const NOTE_SIZE: CanvasSize = { w: 200, h: 90 }
 
 const FIXED_OBJECTS = ['giaoDien', 'moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
-  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'deviceFields', 'passkeySteps']
+  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'taskFields', 'deviceFields', 'passkeySteps']
 const GENERATED_KEY = /^[a-zA-Z0-9]+_(dieuKien|capDuyet|t\d+|nhanh\d+)$/
 const MAX_BASE = 55
 const HIDDEN_OUT = /^nhanh[1-9]\d*$/

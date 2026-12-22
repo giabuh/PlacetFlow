@@ -20,10 +20,11 @@ const WRITE_NAME = /^[a-z][a-z0-9_]*$/
 // A plugin's config, read and port ids (plugins/manifest.ts ITEM_ID).
 const ITEM_ID = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/
 const PLUGIN_VALUES_MAX = 20
+const READS_MAX = 500
 const MAX_DEPTH = 8
 const MAX_STRING = 2000
 const FIXED_OBJECTS = ['giaoDien', 'moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
-  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'deviceFields', 'passkeySteps']
+  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'taskFields', 'deviceFields', 'passkeySteps']
 const TYPES3 = ['string', 'number', 'boolean']
 const OPS = ['==', '!=', '<', '>', '<=', '>=']
 // Fields filled from the phone (spec B §1): each is a string form property in the BPMN, told apart by the deviceFields data object.
@@ -77,9 +78,10 @@ const finding = (path: string, reason: string, node?: string, stepName?: string)
   ...(node === undefined ? {} : { node }),
 })
 
-// Returns the path of the first value nested deeper than MAX_DEPTH levels below the root, or null.
+// Returns the path of the first value nested deeper than MAX_DEPTH levels below the root, or null. The page settings nest
+// deeper by design: isWorkspace bounds their depth and size itself, and stops at the first value it does not know.
 function deepPath(v: unknown, path = '', depth = 0): string | null {
-  if (v === null || typeof v !== 'object') return null
+  if (v === null || typeof v !== 'object' || path === 'process.workspace') return null
   if (depth > MAX_DEPTH) return path
   for (const [k, c] of Array.isArray(v) ? v.entries() : Object.entries(v)) {
     const p = deepPath(c, Array.isArray(v) ? `${path}[${k}]` : path === '' ? k as string : `${path}.${k}`, depth + 1)
@@ -310,8 +312,12 @@ function walk(g: unknown, findings: CanvasFinding[]): void {
     // `confirm` is optional so a draft saved before it existed still opens; prepareGraph writes it back as null.
     const baseKeys = KEYS.props[n.kind as string]
     const keys = n.kind === 'plugin' && isObj(v) && (has(v, 'operation') || has(v, 'version')) ? [...baseKeys, 'operation', 'version'] : baseKeys
-    const optional = (n.kind === 'approval' || n.kind === 'approvalTask') ? 'confirm' : n.kind === 'staff' ? 'dispatch' : ''
-    if (!object(v, pp, optional && isObj(v) && has(v, optional) ? [...keys, optional] : keys)) return
+    const optional = (n.kind === 'approval' || n.kind === 'approvalTask') ? ['confirm', 'reads'] : n.kind === 'staff' ? ['dispatch', 'reads'] : []
+    if (!object(v, pp, [...keys, ...optional.filter((k) => isObj(v) && has(v, k))])) return
+    if (optional.length && has(v, 'reads')) {
+      const seen = new Set<string>()
+      each(v.reads, `${pp}.reads`, READS_MAX, (id, p) => { if (code(id, p, NAME)) dupCheck(seen, id, p) })
+    }
     if (n.kind === 'staff' && has(v, 'dispatch') && v.dispatch !== true) bad(`${pp}.dispatch`, 'sai kiểu dữ liệu')
     const groups = (): void => {
       nullable(v.groups, () => groupCodes(v.groups, `${pp}.groups`, 1))

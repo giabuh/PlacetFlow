@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Quick fixes (spec §10.1): each fixable finding gets one `fix: { id, label, ops }` of plain graph ops against the same graph.
-import { NODE_SIZE, PREFIX, ISSUE, nextId, partId, usedIds, sortCanonical } from './model.ts'
+import { NODE_SIZE, PREFIX, ISSUE, nextId, partId, usedIds, isReading, sortCanonical } from './model.ts'
 import { condEq, labelCtx } from './structure.ts'
-import { kindTitle, nodeLabel, UNNAMED_FIELD } from './labels.ts'
+import { kindTitle, labelOf, nodeLabel, UNNAMED_FIELD } from './labels.ts'
 import { flowFix } from './fixes-flow.ts'
+import { badReads } from './flow.ts'
 import type {
   BranchNode,
   CanvasCheckCtx,
@@ -182,6 +183,18 @@ const BUILDERS: Record<string, (f: CanvasFinding, g: CanvasGraph, ctx: CanvasChe
     const n = g.nodes.find((x) => x.id === f.node)
     if (!(n as StartNode | StaffNode | ReviseNode | undefined)?.props.fields?.some((x) => x.id === f.field)) return null
     return { label: `Bỏ mục "${(n as StartNode | StaffNode | ReviseNode).props.fields.find((x) => x.id === f.field)!.name?.trim() || UNNAMED_FIELD}"`, ops: [{ op: 'setProps', id: n!.id, path: 'props.fields', value: (n as StartNode | StaffNode | ReviseNode).props.fields.filter((x) => x.id !== f.field) }] }
+  },
+  // Both only shorten the list: an empty one still hides everything, dropping it would show everything.
+  'read-missing'(f, g, ctx) {
+    const n = g.nodes.find((x) => x.id === f.node)
+    if (!isReading(n) || !n.props.reads) return null
+    const { missing } = badReads(g, n, ctx)
+    return { label: 'Bỏ các mục không còn khỏi danh sách được xem', ops: [{ op: 'setProps', id: n.id, path: 'props.reads', value: n.props.reads.filter((id) => !missing.includes(id)) }] }
+  },
+  'read-later'(f, g, ctx) {
+    const n = g.nodes.find((x) => x.id === f.node)
+    if (!isReading(n) || !n.props.reads?.includes(f.var!)) return null
+    return { label: `Bỏ "${labelOf(g, labelCtx(ctx), f.var!)}" khỏi danh sách được xem`, ops: [{ op: 'setProps', id: n.id, path: 'props.reads', value: n.props.reads.filter((id) => id !== f.var) }] }
   },
   'no-screening'(f, g, ctx, used) {
     const c = sortCanonical(g)

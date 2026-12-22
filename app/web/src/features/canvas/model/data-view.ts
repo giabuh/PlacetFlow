@@ -16,7 +16,7 @@ export function blockData(dataMap: CanvasDataMap | null | undefined, nodeId: str
   return { produces: of('producers'), uses: of('users') }
 }
 
-// Variables some block before this one writes, sorted by name.
+// Variables some block before this one writes, sorted by name; only the chosen ones when the step is restricted.
 export function reviewerSees(graph: CanvasGraph, dataMap: CanvasDataMap | null | undefined, nodeId: string): string[] {
   const before = new Set<string>()
   const stack = [nodeId]
@@ -24,7 +24,8 @@ export function reviewerSees(graph: CanvasGraph, dataMap: CanvasDataMap | null |
     const at = stack.pop()!
     for (const e of graph.edges) if (e.target === at && !before.has(e.source)) { before.add(e.source); stack.push(e.source) }
   }
-  return variablesOf(dataMap).filter((v) => !internal(v.name) && dataMap![v.name].producers.some((p) => before.has(p))).map((v) => v.name)
+  const reads = (graph.nodes.find((n) => n.id === nodeId)?.props as { reads?: string[] } | undefined)?.reads
+  return variablesOf(dataMap).filter((v) => !internal(v.name) && (!reads || reads.includes(v.name)) && dataMap![v.name].producers.some((p) => before.has(p))).map((v) => v.name)
 }
 
 // What the data panels show: the shared labels (model/labels.ts) with the current org's words.

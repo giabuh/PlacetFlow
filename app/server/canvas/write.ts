@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // graphToPackage: a canvas graph written as BPMN (with DI) and DMN files. Pure and byte-stable: the same graph always
 // writes the same bytes, and each element is written with the strings builder/build.ts writes for it.
-import { prepareGraph, portsOf, entryOf, exitOf, writeDecl, pluginDecl, DECISION_ORDER } from './model.ts'
+import { prepareGraph, portsOf, entryOf, exitOf, writeDecl, pluginDecl, isReading, ownWrites, DECISION_ORDER } from './model.ts'
 import { esc, litFlow, formXml, dataObjectXml, dmnFile, DEFAULT_LABELS } from '../builder/build.ts'
 import { DEVICE_KINDS } from '../workflow/bpmn.ts'
 import { HANG_CHO, UU_TIEN_EXPR, canonCongKhai, canonPersonal } from '../workflow/cong-khai.ts'
@@ -150,6 +150,7 @@ ${[...shapes, ...edges].join('\n')}
   </bpmndi:BPMNDiagram>`
 }
 
+// taskFields: a caller's own policy (the application Studio); it wins over the graph's reads for the steps it names.
 export function graphToPackage(graph: CanvasGraph, { sources }: { sources: CanvasSources }, taskFields?: Record<string, { read: string[]; write: string[] }>): CanvasPackage {
   const g = prepareGraph(graph, { sources })
   const { key, name, licence } = g.process
@@ -178,7 +179,9 @@ export function graphToPackage(graph: CanvasGraph, { sources }: { sources: Canva
   const ruleKey = g.tables.find((t) => t.role === 'reasons')?.key ?? null
   const objects: string[] = dataObjectXml({ description: g.process.description, department: g.process.department, managers: g.process.managers,
     lookups: [], document: g.document && { template: g.document.template, ledger: g.document.ledger }, ai: g.screening }, ruleKey)
-  if (taskFields) objects.push(`    <dataObject id="taskFields" name="taskFields" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${esc(JSON.stringify(taskFields))}</flowable:value></extensionElements></dataObject>`)
+  const reads = Object.fromEntries(g.nodes.flatMap((n) => (isReading(n) && n.props.reads ? [[n.id, { read: n.props.reads, write: ownWrites(n) }]] : [])))
+  const rules = { ...reads, ...taskFields }
+  if (taskFields || Object.keys(rules).length) objects.push(`    <dataObject id="taskFields" name="taskFields" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${esc(JSON.stringify(rules))}</flowable:value></extensionElements></dataObject>`)
   // dataObjectXml numbers lookups by position; the ids reserved for them use order, so they are written here, where it puts them.
   objects.splice(objects.findIndex((o) => o.includes('id="quanLyNhom"')) + 1, 0, ...g.lookups.map((l) => {
     const id = esc(`lookup_${l.order}_${l.name}`)

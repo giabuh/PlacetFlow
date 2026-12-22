@@ -4,7 +4,8 @@
 // keeps running. The renderers themselves are in documents.ts.
 import type { TemplateCode } from './types.ts'
 
-export const DEMO_DATA = process.env.DEMO_DATA !== 'false'
+// The package reader brings this file into the browser and the Hub, where there may be no process.
+export const DEMO_DATA = globalThis.process?.env.DEMO_DATA !== 'false'
 
 type TemplateEntry = { label: string; title: string; demo: boolean }
 

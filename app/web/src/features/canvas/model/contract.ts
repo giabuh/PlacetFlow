@@ -24,7 +24,7 @@ export const MEANINGS = ['amount', 'unit', 'category', 'vendor'] as const
 export const MEANING_LABEL: Record<string, string> = { amount: 'Số tiền', unit: 'Đơn vị chịu chi', category: 'Loại chi', vendor: 'Nhà cung cấp (mã số thuế)' }
 
 const FIXED_OBJECTS = ['giaoDien', 'moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
-  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'deviceFields', 'passkeySteps']
+  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'taskFields', 'deviceFields', 'passkeySteps']
 const MAX_BASE = 55
 const blank = (v: unknown): boolean => v === undefined || v === null || v === ''
 const cap = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : '')

@@ -176,6 +176,7 @@ export type CanvasApprovalProps = {
   decisions: CanvasDecision[]
   exceptionNote: boolean
   confirm?: 'passkey' | null
+  reads?: string[] // what this step may see of what came before it; absent means all of it
 }
 
 export type CanvasStaffProps = {
@@ -183,6 +184,7 @@ export type CanvasStaffProps = {
   groupFrom: string | null
   fields: CanvasField[]
   dispatch?: true
+  reads?: string[]
 }
 
 export type CanvasNodeTimer = {

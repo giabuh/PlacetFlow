@@ -21,6 +21,7 @@ import { loadConfig } from '../org/config.ts'
 import { managersOf } from './definitions.ts'
 import { previewPackage } from './preview.ts'
 import { requireAdmin } from './admin.ts'
+import { allowPackageLink, checkPackageLink } from '../registers/publish.ts'
 
 const enc = encodeURIComponent
 
@@ -69,6 +70,8 @@ app.post('/api/admin/processes', { bodyLimit: 3 * 1024 * 1024 }, async (req): Pr
   if (refusal) throw new HttpError(403, refusal)
   const bpmn = checked.files.find((f) => f.name.endsWith('.bpmn20.xml'))?.xml
   if (bpmn) await refuseUnknownGroups(svc, bpmn)
+  // Also for a file already live: sending it again is how an owner reopens a register they had closed to it.
+  if (bpmn) await allowPackageLink(gw, svc, req.user, bpmn)
   const same = bpmn && await latestIsSame(gw, svc, checked.files.map((f) => ({ name: f.name, xml: f.xml })))
   if (same) return { ...same, specStripped: checked.specStripped }
   const result = await deployPackage(gw, svc, checked.files, sources)
@@ -91,6 +94,7 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
     pack = checkPackageFiles(checked.files)
     ;({ key } = validatePackage({ bpmn: pack.bpmn.xml, dmns: pack.dmns.map((f) => f.xml) }, sources, undefined, await pluginsFor(gw, svc, pack.bpmn.xml)))
     await refuseUnknownGroups(svc, pack.bpmn.xml)
+    await checkPackageLink(gw, svc, req.user, pack.bpmn.xml)
   } catch (err) {
     if (!(err instanceof HttpError && err.status === 400)) throw err
     let graph: FlowGraphJson | null = null

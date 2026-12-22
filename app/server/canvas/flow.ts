@@ -2,7 +2,7 @@
 import { resolveOperation } from '../plugins/operations.ts'
 // The flow rules of the graph checks (spec §6.2, §6.3) and the data map (§6.5): must-analyses over the edges, solved
 // to a fixpoint, with witness paths for what may be undefined or stale.
-import { portsOf, HUMAN, ISSUE, effectiveExceptionNote, hiddenPlan, sortCanonical } from './model.ts'
+import { portsOf, HUMAN, ISSUE, effectiveExceptionNote, hiddenPlan, isReading, sortCanonical } from './model.ts'
 import { labelCtx, tableLabel } from './structure.ts'
 import { hasCatchAll } from './output-values.ts'
 import { bienSinhRa } from '../workflow/cong-khai.ts'
@@ -32,7 +32,7 @@ import type {
 const APPROVALS = new Set(['approval', 'approvalTask'])
 const REVISE_GEN = ['revisionHistory', 'supplementChanges', 'decision', 'exceptionNote', 'aiVerdict', 'aiReview', 'ruleReasons',
   'issueError', 'workerError', 'ruleOk']
-const CODES = ['undefined-var', 'table-no-otherwise', 'stale-screening', 'issue-stale-note', 'no-recheck', 'group-may-be-empty', 'not-found-unhandled']
+const CODES = ['undefined-var', 'table-no-otherwise', 'stale-screening', 'issue-stale-note', 'no-recheck', 'group-may-be-empty', 'not-found-unhandled', 'read-missing', 'read-later']
 // Freshness facts share the variable lattice; '#' never appears in a variable name.
 const R = '#R', F = '#F', L = '#L', LK = '#LK', RK = '#RK', G = (l: string): string => `#G:${l}`
 
@@ -243,6 +243,24 @@ function ancestors(g: CanvasGraph, id: string): Set<string> {
   return seen
 }
 
+// The reads of a step that name nothing: `missing` is in no step at all, `later` only in steps the case has not passed.
+// A field on one of two branches that meet again counts as passed, and so does an optional one: seeing a blank does no harm.
+export function badReads(g: CanvasGraph, node: CanvasNode, ctx?: CanvasCheckCtx): { missing: string[]; later: string[] } {
+  const out = { missing: [] as string[], later: [] as string[] }
+  if (!isReading(node) || !node.props.reads?.length) return out
+  const before = ancestors(g, node.id)
+  const wired = g.nodes.some((n) => n.kind === 'start' && before.has(n.id)) // an unconnected step has its own finding
+  const writes = new Map(g.nodes.map((n) => [n.id, new Set([...((n.props as { fields?: { id: string }[] }).fields ?? []).map((f) => f.id), ...portsOf(n).flatMap((p) => [...genOf(g, n, p, ctx)])])]))
+  for (const id of node.props.reads) {
+    // Columns of a source that is not here yet cannot be judged; the lookup has its own finding.
+    if (g.lookups.some((l) => id.startsWith(`${l.name}_`) && !ctx?.sources?.[l.view])) continue
+    const from = g.nodes.filter((n) => writes.get(n.id)!.has(id))
+    if (!from.length) out.missing.push(id)
+    else if (wired && !from.some((n) => n.id === node.id || before.has(n.id))) out.later.push(id)
+  }
+  return out
+}
+
 export function flowFindings(graph: CanvasGraph, ctx?: CanvasCheckCtx): CanvasFinding[] {
   const g = sortCanonical(graph)
   const sources = ctx?.sources ?? {}
@@ -324,6 +342,12 @@ export function flowFindings(graph: CanvasGraph, ctx?: CanvasCheckCtx): CanvasFi
       report('warning', 'not-found-unhandled', n, `Chưa xử lý trường hợp không tìm thấy dữ liệu "${sourceLabel(lc, l.view)}" trước bước "${nameOf(n)}"`,
         { var: `${l.name}_found` })
     }
+  }
+
+  for (const n of g.nodes) {
+    const { missing, later } = badReads(g, n, ctx)
+    if (missing.length) report('error', 'read-missing', n, `Bước "${nameOf(n)}" cho xem ${missing.length} mục không còn trong ${lc.words.t('quyTrinh')}`)
+    for (const v of later) report('error', 'read-later', n, `Bước "${nameOf(n)}" cho xem "${label(v)}", nhưng mục này chưa được nhập trước khi tới bước đó`, { var: v })
   }
 
   const rank = (f: CanvasFinding): [number, number, string] => [CODES.indexOf(f.code), at.get(f.node as string)!, f.var ?? '']

@@ -37,6 +37,8 @@ export function extractChild(graph: CanvasGraph, group:CanvasGroup, version:stri
     if (seen.has(current) || edges.length !== 1 || edges[0].port !== 'out') return invalid('Nhóm không được có vòng lặp hoặc nhánh phụ.')
     if (n?.kind !== 'staff' || n.timer || n.props.dispatch || n.props.groupFrom || !n.props.fields.length)
       return invalid('Chỉ tách các bước nhập liệu có trường dữ liệu, không có hẹn giờ hoặc phân công tự động.')
+    // The snapshot has no place for a read rule, and a step without one sees everything.
+    if (n.props.reads) return invalid('Bước “' + n.name + '” đang giới hạn mục được xem nên chưa tách ra dùng lại được.')
     seen.add(current)
     steps.push({name:n.name,fields:n.props.fields.map(port)})
     current = edges[0].target

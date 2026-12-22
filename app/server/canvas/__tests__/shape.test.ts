@@ -4,6 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { checkGraphShape } from '../shape.ts'
+import { defaultWorkspace } from '../../studio/workspace.ts'
 
 type ShapeNode = {
   id: string; kind: string; name: string; position: { x: number; y: number }; size: { w: number; h: number }
@@ -350,4 +351,20 @@ test('output values: valid lists pass, bad ones fail at outputs[i].values', () =
   fails(withValues('number', [{ from: 'custom', code: 'x', label: '' }]), P)
   fails(withValues('boolean', [{ from: 'custom', code: true }, { from: 'custom', code: false }, { from: 'custom', code: true }]), P)
   fails(withValues('number', [{ from: 'data', var: 'cb_nhom', label: '' }]), P)
+})
+
+test('page blocks nest as deep as the workspace allows, and hostile depth is still refused', () => {
+  const withBlocks = (blocks: unknown) => {
+    const g = JSON.parse(readFileSync(new URL('./fixtures/minimal.json', import.meta.url), 'utf8'))
+    g.process.workspace = { ...defaultWorkspace(), pages: [{ id: 'x', kind: 'custom', title: 'X', audience: [], nav: true, blocks }] }
+    return checkGraphShape(g).findings.map((f) => f.jsonPath)
+  }
+  const nested = (levels: number): unknown => (levels === 1 ? { id: 'b1', type: 'records', fields: { hide: ['phone'], labels: { title: 'Tên' } } } : { id: `b${levels}`, type: 'section', children: [nested(levels - 1)] })
+  assert.deepEqual(withBlocks([nested(2)]), [])
+  assert.deepEqual(withBlocks([nested(4)]), [])
+  assert.deepEqual(withBlocks([nested(5)]), ['process.workspace'])
+  let deep: unknown = {}
+  for (let i = 0; i < 100_000; i++) deep = { a: deep }
+  assert.deepEqual(withBlocks([{ id: 'b', type: 'records', fields: deep }]), ['process.workspace'])
+  assert.deepEqual(withBlocks(deep), ['process.workspace'])
 })

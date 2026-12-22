@@ -6,12 +6,13 @@ import { resolveOperation } from '../plugins/operations.ts'
 import { HttpError } from '../errors.ts'
 import { parseMeanings } from '../workflow/meanings.ts'
 import { HANG_CHO, UU_TIEN_EXPR, congKhaiOf, hangChoOf, personalOf, luuTruOf } from '../workflow/cong-khai.ts'
+import { taskFieldsOf } from '../workflow/task-fields.ts'
 import { NS, DEVICE_KINDS, parseXml, serializeXml, all, byTag, walk, dataObjects, deviceFieldsOf, passkeyStepsOf, processMeta, parseLookups, parseWrites, parsePlugins, fieldHints } from '../workflow/bpmn.ts'
 import { checkLanguage, checkReferences, COMPARE } from '../workflow/validate.ts'
 import { flowGraph, graphJson, outcomeOf } from '../workflow/progress.ts'
 import { DEFAULT_LABELS } from '../builder/build.ts'
 import { CODE } from './output-values.ts'
-import { FORMAT, DECISION_ORDER, NODE_SIZE, NOTE_SIZE, FILE_PART, TIMER_KINDS, sortCanonical, hiddenRows, litValue, hiddenPlan, hiddenTable, writeProps, pluginProps } from './model.ts'
+import { FORMAT, DECISION_ORDER, NODE_SIZE, NOTE_SIZE, FILE_PART, TIMER_KINDS, sortCanonical, hiddenRows, litValue, hiddenPlan, hiddenTable, writeProps, pluginProps, isReading, ownWrites } from './model.ts'
 import type { PluginManifest } from '../plugins/types.ts'
 import type { UnresolvedRef } from '../workflow/types.ts'
 import type {
@@ -110,6 +111,18 @@ function deviceReasons(objects: Record<string, string>, doc: Document, nodes: Ca
     else for (const id of a) if (!nodes.some((n) => n.id === id && (n.kind === 'approval' || n.kind === 'approvalTask'))) out.push(`Bước cần passkey "${String(id)}" không phải một bước duyệt`)
   }
   return out
+}
+
+// taskFields as each step's reads. False when a rule says what a graph cannot: another kind of step, or a form field locked.
+function applyReads(doc: Document, nodes: CanvasNode[]): boolean {
+  let rules
+  try { rules = taskFieldsOf(doc)?.rules ?? {} } catch { return false }
+  return Object.entries(rules).every(([step, { read, write }]) => {
+    const n = nodes.find((x) => x.id === step)
+    if (!isReading(n) || new Set(read).size !== read.length || JSON.stringify([...write].sort()) !== JSON.stringify(ownWrites(n).sort())) return false
+    n.props.reads = [...read]
+    return true
+  })
 }
 
 // The approval form exactly as builder writes it, labels aside: null when it is anything else.
@@ -474,8 +487,6 @@ export function packageToGraph(
   const licence = comments(doc, dropped)
   for (const d of dmnDocs) comments(d, dropped)
   const objects = dataObjects(doc) as Record<string, string>
-  // The legacy writer cannot round-trip field restrictions. Never silently strip them on republish.
-  if (objects.taskFields !== undefined) language.push('Quy trình có quyền theo trường (taskFields), chỉ có thể xem trong khung vẽ này.')
   const proc = (byTag(doc, NS.bpmn, 'process') as Element[])[0]
   const key = attr(proc, 'id')
   const starters = fattr(proc, 'candidateStarterGroups')
@@ -496,6 +507,10 @@ export function packageToGraph(
     : readFlow(proc, tables, lookups, objects.screeningRule, dropped, deviceFieldsOf(doc), new Set(passkeyStepsOf(doc)))
   const deviceBad = flow.reasons.length ? [] : deviceReasons(objects, doc, flow.nodes)
   if (deviceBad.length) flow = { reasons: deviceBad, nodes: [], edges: [], notes: [], owner: new Map() }
+  // Never silently strip a restriction the graph cannot hold on republish.
+  if (!flow.reasons.length && !applyReads(doc, flow.nodes)) {
+    flow = { reasons: ['Quy trình có quyền theo trường (taskFields), chỉ có thể xem trong khung vẽ này.'], nodes: [], edges: [], notes: [], owner: new Map() }
+  }
   // A plugin block with no readable declaration cannot be drawn: written back it would run another plugin or none.
   const lost = flow.nodes.filter((n) => n.kind === 'plugin' && !plugins.some((x) => x.task === n.id)).map((n) => n.id)
   if (!flow.reasons.length && (pluginBad || lost.length)) {

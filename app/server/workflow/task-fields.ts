@@ -36,14 +36,17 @@ export function taskFieldsOf(doc: Document): TaskFields | undefined {
   return { rules: rules as TaskFields['rules'], hidden }
 }
 
+// Every approval step writes these same three variables, so what they hold on arrival is an earlier step's decision.
+const SHARED = new Set(['decision', 'comment', 'exceptionNote'])
+
 // A step may narrow existing form rights. Fields edited here must also be visible.
 export function fieldAccess(policy: TaskFields | undefined, step: string, ...forms: FormProperty[][]) {
   const rules = policy?.rules
   const rule = rules && Object.hasOwn(rules, step) ? rules[step] : undefined
   const hidden = new Set(forms.flat().filter((p) => p.readable === false).map((p) => p.id))
   for (const key of ['', step]) for (const id of policy?.hidden.get(key) ?? []) hidden.add(id)
-  const canRead = (id: string) => !hidden.has(id) && (!rule || rule.read.includes(id) || rule.write.includes(id))
-  const editable = (form: FormProperty[]) => form.filter((p) => canRead(p.id))
+  const canRead = (id: string) => !hidden.has(id) && (!rule || rule.read.includes(id) || (rule.write.includes(id) && !SHARED.has(id)))
+  const editable = (form: FormProperty[]) => form.filter((p) => canRead(p.id) || (!hidden.has(p.id) && rule?.write.includes(p.id)))
     .map((p) => p.writable && rule && !rule.write.includes(p.id) ? { ...p, writable: false } : p)
   const project = (vars: Record<string, unknown>) => Object.fromEntries(Object.entries(vars).filter(([id]) => canRead(id)))
   return { canRead, editable, project, restricted: !!rule || hidden.size > 0 }

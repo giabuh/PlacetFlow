@@ -13,6 +13,7 @@ const props = defineProps({
   legend: { type: String, required: true },
   highlight: Boolean,
   autofocusFirst: Boolean,
+  single: Boolean, // one group only: a choice replaces the last one and closes the list
   emptyWarn: { type: String, default: '' }, // shown in amber while nothing is chosen
 })
 const emit = defineEmits(['change'])
@@ -54,7 +55,11 @@ function parts(name: string, q: string): [string, string, string] {
 }
 
 const change = (ma: string, on: boolean) => emit('change', props.choices.map((r) => r.ma).filter((m) => (m === ma ? on : props.modelValue.includes(m))))
-const toggle = (r: CanvasCatalogRole) => change(r.ma, !props.modelValue.includes(r.ma))
+const toggle = (r: CanvasCatalogRole) => {
+  if (!props.single) return change(r.ma, !props.modelValue.includes(r.ma))
+  emit('change', [r.ma])
+  hide()
+}
 const show = () => { open.value = true }
 const hide = () => { open.value = false; query.value = ''; act.value = 0 }
 const type = (e: Event) => { query.value = (e.target as HTMLInputElement).value; act.value = 0; open.value = true }
@@ -95,20 +100,20 @@ defineExpose({
       </span>
       <input ref="field" :id="`${idPrefix}-q`" :data-autofocus="autofocusFirst ? '' : undefined" type="text" role="combobox" autocomplete="off" class="h-7 min-w-30 flex-1 basis-35 border-0 bg-transparent px-1 text-body text-charcoal outline-none placeholder:text-silver"
         aria-autocomplete="list" aria-haspopup="listbox" :aria-expanded="open ? 'true' : 'false'" :aria-controls="listId" :aria-activedescendant="activeId" :aria-labelledby="legendId"
-        :placeholder="chosen.length ? 'Thêm nhóm…' : 'Tìm và thêm nhóm…'" :value="query" @focus="show" @blur="hide" @input="type" @keydown="key" />
-      <ul v-if="open" :id="listId" ref="list" role="listbox" aria-multiselectable="true" :aria-labelledby="legendId" class="-mx-1.5 mt-1 -mb-1.5 max-h-65 basis-full overflow-y-auto rounded-b-input border-t border-smoke bg-canvas py-1" @mousedown.prevent>
+        :placeholder="single ? (chosen.length ? 'Đổi nhóm…' : 'Tìm và chọn nhóm…') : chosen.length ? 'Thêm nhóm…' : 'Tìm và thêm nhóm…'" :value="query" @focus="show" @click="single && show()" @blur="hide" @input="type" @keydown="key" />
+      <ul v-if="open" :id="listId" ref="list" role="listbox" :aria-multiselectable="single ? undefined : 'true'" :aria-labelledby="legendId" class="-mx-1.5 mt-1 -mb-1.5 max-h-65 basis-full overflow-y-auto rounded-b-input border-t border-smoke bg-canvas py-1" @mousedown.prevent>
         <li v-if="!flat.length" class="px-3 py-3 text-small text-fog">Không có nhóm nào khớp “{{ query.trim() }}”.</li>
         <template v-for="g in shown" :key="g.name">
           <li role="presentation" class="sticky -top-1 border-t border-ash bg-canvas px-3 pt-2 pb-1 text-micro font-semibold text-fog first:border-t-0">{{ g.name }}</li>
           <li v-for="r in g.roles" :id="optId(r)" :key="r.ma" role="option" :aria-selected="modelValue.includes(r.ma) ? 'true' : 'false'" :data-active="flat[act]?.ma === r.ma ? '' : undefined"
             class="group flex cursor-pointer items-center gap-2.5 px-3 py-1.5 text-body text-charcoal" :class="flat[act]?.ma === r.ma && 'bg-paper'" @click="act = flat.indexOf(r); toggle(r)">
-            <input type="checkbox" tabindex="-1" aria-hidden="true" class="pointer-events-none shrink-0" :checked="modelValue.includes(r.ma)" />
+            <input :type="single ? 'radio' : 'checkbox'" tabindex="-1" aria-hidden="true" class="pointer-events-none shrink-0" :checked="modelValue.includes(r.ma)" />
             <span><template v-for="(p, i) in parts(r.ten, query)" :key="i"><mark v-if="i === 1" class="bg-transparent font-semibold text-blue-deep">{{ p }}</mark><template v-else>{{ p }}</template></template></span>
           </li>
         </template>
       </ul>
     </div>
-    <div class="flex items-center justify-between text-micro text-fog">
+    <div v-if="!single" class="flex items-center justify-between text-micro text-fog">
       <span v-if="chosen.length">{{ chosen.length }} / {{ choices.length }} nhóm</span>
       <span v-else>{{ choices.length }} nhóm để chọn</span>
       <button v-if="chosen.length" type="button" class="cursor-pointer underline hover:text-charcoal focus-visible:shadow-ring" @click="clear">Bỏ hết</button>

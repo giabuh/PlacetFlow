@@ -40,6 +40,7 @@ export function valid(p: unknown): p is ClipboardPayload {
     if (n.size !== undefined && !(obj(n.size) && Number.isFinite(n.size.w) && Number.isFinite(n.size.h))) return false
     if (n.timer !== null && !obj(n.timer)) return false
     if (n.kind === 'staff' && !(Array.isArray(n.props.fields) && n.props.fields.every((f) => obj(f) && text(f.id)))) return false
+    if (n.props.reads !== undefined && !(Array.isArray(n.props.reads) && n.props.reads.every(text))) return false
     if (n.kind === 'plugin' && !(obj(n.props.inputs) && Object.values(n.props.inputs).every(text))) return false
     if (n.kind === 'branch' && !(Array.isArray(n.props.rows) && n.props.rows.every((row) => obj(row) && Array.isArray(row.when) && row.when.every(obj)))) return false
     if (n.kind === 'write' && !(obj(n.props.key) && Array.isArray(n.props.fields) && n.props.fields.every(obj))) return false
@@ -194,6 +195,7 @@ export function pasteOps(graph: CanvasGraph, payload: ClipboardPayload, at: Canv
     if ((node.kind === 'approval' || node.kind === 'approvalTask' || node.kind === 'staff') && node.props.groupFrom) {
       node.props.groupFrom = reference(node.props.groupFrom)
     }
+    if ((node.kind === 'approval' || node.kind === 'approvalTask' || node.kind === 'staff') && node.props.reads) node.props.reads = [...new Set(node.props.reads.map(reference))]
   }
   for (const op of ops) if (op.op === 'setTable') {
     const table = op.value as CanvasTable

@@ -9,6 +9,7 @@ import { labelCtx } from './label-ctx.ts'
 import { MISSING_TEMPLATE, sourceLabel } from './labels.ts'
 import { rulesOf } from './sentences.ts'
 import { hanOf, whoOf } from './summary.ts'
+import { readsText } from './reads.ts'
 import { byOrder } from '../forms/lookup-columns.ts'
 import { t } from '../../../core/terms.ts'
 import type { CanvasCatalog, CanvasDataMap, CanvasEdge, CanvasFinding, CanvasGraph, CanvasLookup, CanvasNode, EndNode, RuleNode, StartNode } from './types.ts'
@@ -119,6 +120,7 @@ export function blockFacts(node: CanvasNode, graph: CanvasGraph, { catalog, data
       if (node.kind === 'staff') text('NGƯỜI XỬ LÝ', whoOf(node, graph, catalog) || 'Chưa chọn ai xử lý')
       else text('AI DUYỆT', whoOf(node, graph, catalog))
       if (node.kind === 'staff' && node.props.dispatch) text('GỌI SỐ', 'Theo số thứ tự')
+      text('ĐƯỢC XEM', readsText(node))
       text('HẠN', timer)
       ports()
       const decisions = portsOf(node).filter((p) => ICON[p]).length

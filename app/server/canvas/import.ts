@@ -170,6 +170,8 @@ function renameVars(g: CanvasGraph, rename: Map<string, string>): void {
   for (const t of g.tables) for (const i of t.inputs) i.var = re(i.var)
   for (const n of g.nodes) {
     if ((n.props as { groupFrom?: string | null }).groupFrom != null) (n.props as { groupFrom: string }).groupFrom = re((n.props as { groupFrom: string }).groupFrom)
+    const props = n.props as { reads?: string[] }
+    if (props.reads) props.reads = [...new Set(props.reads.map(re))]
     for (const r of n.kind === 'branch' ? n.props.rows : []) for (const c of r.when) { c.var = re(c.var); if ('ref' in c) c.ref = re(c.ref!) }
   }
   if (g.screening) { g.screening.fields = g.screening.fields.map(re); g.screening.context = g.screening.context.map(re) }
