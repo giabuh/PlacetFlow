@@ -106,3 +106,18 @@ test('the summary says how many photos and which file there are, without asking 
   assert.ok(!m.text.includes('Đang tải ảnh') && !m.text.includes('Chưa có ảnh'))
   m.unmount()
 })
+
+test('a chart and a sum ask the server to count, once each, and say when it could not count everything', async () => {
+  const asked: unknown[] = []
+  const good = sampleData(app(page([{ id: 'r', type: 'records', fields: FIELDS }])))
+  const m = await mount(page([{ id: 'c', type: 'chart', scope: 'mine', measure: { by: 'month', sum: 'kg' } }, { id: 's', type: 'stats', stages: ['mot'], measure: { sum: 'kg' } }]),
+    { records: async () => { throw new Error('không dùng danh sách để tính') }, measure: async (q) => { asked.push(JSON.parse(JSON.stringify(q))); return q.by ? { groups: [{ key: '2026-01', name: '01/2026', count: 900, sum: 81000 }], count: 900, sum: 81000, truncated: false } : { groups: [], count: 2000, sum: 123456, truncated: true } } })
+  await m.settle()
+  assert.deepEqual(asked, [{ by: 'month', sum: 'kg', scope: 'mine' }, { sum: 'kg', stages: ['mot'] }])
+  for (const words of ['01/2026', '81.000', '123.456', 'chưa tính hết']) assert.ok(m.text.includes(words), words)
+  m.unmount()
+  // The Page Builder's preview counts its invented rows by the same rules.
+  const groups = await good.measure({ by: 'stage' })
+  assert.deepEqual([groups.count, groups.groups.reduce((n, g) => n + g.count, 0), groups.groups[0]!.key], [groups.count, groups.count, 'mot'])
+  assert.equal((await good.measure({ sum: 'kg' })).sum, (await good.records({ limit: 200 })).rows.reduce((n, r) => n + Number(r.values.kg), 0))
+})

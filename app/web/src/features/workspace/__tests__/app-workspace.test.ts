@@ -10,7 +10,10 @@ import { flowOf, resolveApp } from '../../../../../server/studio/app.ts'
 import { templates } from '../../../../../server/studio/templates.ts'
 import { instantiate } from '../../../../../server/studio/solution.ts'
 import type { WorkspaceView } from '../../../../../server/workspaces/types.ts'
+import type { ResolvedBlock } from '../../../../../server/studio/app.ts'
+import { draftOf } from '../../requests/start.ts'
 import { sampleData } from '../data.ts'
+import { findBlock, findPage } from '../shape.ts'
 
 const graph = instantiate(templates[1], 'quan-tri-quy-trinh', 'nhan-vien', ['kho', 'kho'])
 const app = resolveApp(flowOf(graph), graph.process.workspace)
@@ -123,4 +126,101 @@ test('sending again after an uncertain answer repeats the same request; the next
   await send()
   assert.notEqual(sent[2]!.requestId, sent[0]!.requestId)
   m.unmount()
+})
+
+const settle = async (m: { settle(): Promise<void> }) => { for (let i = 0; i < 5; i++) await m.settle() }
+const type = async (m: Awaited<ReturnType<typeof open>>['m'], id: string, value: string) => {
+  const el = m.need(id)
+  el.value = value
+  ;(el.props['onUpdate:modelValue'] as (v: string) => void)(value)
+  await settle(m)
+}
+const field = (id: string, name: string, type = 'string', over: Record<string, unknown> = {}) => ({ id, name, type, required: false, readable: true, writable: true, ...over })
+const process = (key: string, fields: ReturnType<typeof field>[]) => ({ id: key + ':1', key, name: key, fields, steps: [], starters: [], description: '', department: '', document: null, congKhai: null })
+// The application with its pages changed as an administrator would.
+const withPage = (kind: string, change: (blocks: ResolvedBlock[]) => ResolvedBlock[]): WorkspaceView => ({ ...view, pages: view.pages.map((p) => p.kind === kind ? { ...p, blocks: change(p.blocks) } : p) })
+const goOut: ResolvedBlock = { id: 'xuat', type: 'button', title: 'Xuất kho lô này', action: { kind: 'start', workflow: 'xuat-kho', map: { ten: 'title', soLuong: 'quantity', anh: 'title', la: 'quantity' } } }
+
+test('a button starts the linked workflow with the values of the open record, in memory, and leads back to it', async () => {
+  const processes = [process('xuat-kho', [field('ten', 'Tên lô'), field('soLuong', 'Số xuất', 'long'), field('anh', 'Ảnh', 'string', { device: 'photo' })])]
+  const linked = withPage('record', (b) => [...b, goOut])
+  const { m, route } = await open('#/ung-dung/nhap-kho/ho-so/mau-1', { '/workspaces/nhap-kho': () => linked }, { processes })
+  const row = sample.record!.row
+  await m.press('Xuất kho lô này')
+  assert.deepEqual(route.value, { name: 'start', params: { key: 'xuat-kho' }, query: {} }, 'no value in the address')
+  assert.deepEqual({ ...draftOf('xuat-kho')!.values }, { ten: String(row.values.title), ...(row.values.quantity != null && { soLuong: String(row.values.quantity) }) })
+  assert.equal(draftOf('xuat-kho')!.from!.title, row.title)
+  assert.equal(draftOf('xuat-kho')!.from!.back.params.id, 'mau-1')
+  m.unmount()
+  // Inside its own application when the viewer has it.
+  const inside = await open('#/ung-dung/nhap-kho/ho-so/mau-1', { '/workspaces/nhap-kho': () => linked }, { processes, apps: [{ key: 'xuat-kho', canStart: true }] })
+  await inside.m.press('Xuất kho lô này')
+  assert.deepEqual(inside.route.value.params, { key: 'xuat-kho', page: 'create' })
+  inside.m.unmount()
+})
+
+test('a workflow the viewer may not start has no button', async () => {
+  const { m } = await open('#/ung-dung/nhap-kho/ho-so/mau-1', { '/workspaces/nhap-kho': () => withPage('record', (b) => [...b, goOut]) })
+  assert.ok(m.text.includes('Quá trình xử lý') && !m.text.includes('Xuất kho lô này'))
+  m.unmount()
+})
+
+test('what is typed on a step page shows and hides blocks at once, asks the server nothing and never takes the form away', async () => {
+  const many: ResolvedBlock = { id: 'nhieu', type: 'text', text: 'Số lượng lớn, cần cân lại', when: [{ field: 'counted', op: 'gt', value: 100 }] }
+  const inTabs = withPage('step', (b) => [many, { id: 'the', type: 'tabs', children: [{ id: 'mot', type: 'section', title: 'Phiếu', when: [{ field: 'counted', op: 'empty' }], children: b }] }])
+  const { m, calls } = await open('#/ung-dung/nhap-kho/ho-so/mau-1?lam=1', { '/workspaces/nhap-kho': () => inTabs })
+  assert.ok(!m.text.includes('cần cân lại'))
+  const before = calls.length
+  await type(m, 'f-counted', '120')
+  assert.ok(m.text.includes('cần cân lại'))
+  assert.equal(m.need('f-counted').value, '120')
+  await type(m, 'f-counted', '20')
+  assert.ok(!m.text.includes('cần cân lại'))
+  assert.equal(calls.length, before)
+  m.unmount()
+})
+
+test('what is typed on the create page drives its conditions, and is there again after leaving', async () => {
+  const kinds = [{ id: 'k1', name: 'Hàng khô' }, { id: 'k2', name: 'Hàng lạnh' }]
+  const start = findPage(view, 'create')!
+  const fields = [{ id: 'nhom', name: 'Nhóm', type: 'enum', required: false }, { id: 'ghi', name: 'Ghi chú', type: 'string', required: false }]
+  // A condition compares with the name of a choice, as a record shows it.
+  const cold: ResolvedBlock = { id: 'lanh', type: 'text', text: 'Cần kho lạnh', when: [{ field: 'nhom', op: 'eq', value: 'Hàng lạnh' }] }
+  const shaped = { ...view, key: 'kho-lanh', pages: view.pages.map((p) => p === start ? { ...p, blocks: [cold, { id: 'form', type: 'form' as const, fields }] } : p) }
+  const { m, route } = await open('#/ung-dung/kho-lanh/create', { '/workspaces/kho-lanh': () => shaped, '/workspaces/kho-lanh/records': () => sample.records({}) },
+    { processes: [process('kho-lanh', [field('nhom', 'Nhóm', 'enum', { enumValues: kinds }), field('ghi', 'Ghi chú')])] })
+  assert.ok(!m.text.includes('Cần kho lạnh'))
+  await type(m, 'f-ghi', 'Đang viết dở')
+  draftOf('kho-lanh')!.values.nhom = 'k2'
+  await settle(m)
+  assert.ok(m.text.includes('Cần kho lạnh'))
+  await m.press('Quay lại')
+  await settle(m)
+  assert.equal(route.value.name, 'app')
+  route.value = parseRoute('#/ung-dung/kho-lanh/create')
+  await settle(m)
+  assert.equal(m.need('f-ghi').value, 'Đang viết dở')
+  m.unmount()
+})
+
+test('someone who manages the application gets a way to change it, others do not', async () => {
+  const none = await open('#/ung-dung/nhap-kho')
+  assert.ok(!none.m.text.includes('Sửa ứng dụng'))
+  none.m.unmount()
+  const { m } = await open('#/ung-dung/nhap-kho', { '/workspaces/nhap-kho': () => ({ ...view, manage: true }) })
+  assert.ok(m.find((p) => p.href === '#/khung-ve/nhap-kho'))
+  m.unmount()
+})
+
+test('the facts of a step page stand after the form when the administrator put them there', async () => {
+  const task = () => ({ ...(answers['/tasks/mau-viec-1']!() as object), details: [{ id: 'title', name: 'Tên', value: 'Lô A' }] })
+  const step = view.pages.find((p) => p.kind === 'step')!
+  const facts: ResolvedBlock = { id: 'tt', type: 'summary', fields: [{ id: 'title', name: 'Tên', type: 'string', required: true }] }
+  const form = findBlock(step.blocks, 'form')!
+  for (const [blocks, last] of [[[facts, form], false], [[form, facts], true]] as const) {
+    const { m } = await open('#/ung-dung/nhap-kho/ho-so/mau-1?lam=1', { '/tasks/mau-viec-1': task, '/workspaces/nhap-kho': () => ({ ...view, pages: view.pages.map((p) => p === step ? { ...p, blocks: [...blocks] } : p) }) })
+    assert.ok(m.text.includes('Lô A'))
+    assert.equal([m.need('case-details').props.class].flat().includes('order-last') || String(m.need('case-details').props.class).includes('order-last'), last)
+    m.unmount()
+  }
 })

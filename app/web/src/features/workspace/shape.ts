@@ -2,7 +2,9 @@
 // Fits the page the administrator arranged onto the existing forms: the same form components, with the labels and the order
 // of the page's blocks. Pure.
 import type { ResolvedBlock, ResolvedPage } from '../../../../server/studio/app.ts'
-import type { WorkspaceView } from '../../../../server/workspaces/types.ts'
+import type { RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
+import type { FormFieldView } from '../requests/Fields.vue'
+import { photoKeys } from '../requests/device/capture.ts'
 
 type Item = { id: string | null; name?: string | null; required?: boolean }
 type Named = { id: string; name: string }
@@ -35,7 +37,7 @@ type TaskLike = { processDefinitionId?: string; mode?: string; form: Item[]; det
 // The page and the task for one step. The form component already shows what was entered before, with photos, signatures and
 // downloads, so it takes over the summary block: the same facts never stand on the page twice. The sender's own supplement
 // step has no such part and keeps the block.
-export function shapeStep<T extends TaskLike>(app: Pick<WorkspaceView, 'pages' | 'definition'>, step: { id: string; name: string }, task: T): { page: ResolvedPage; task: T } {
+export function shapeStep<T extends TaskLike>(app: Pick<WorkspaceView, 'pages' | 'definition'>, step: { id: string; name: string }, task: T): { page: ResolvedPage; task: T; factsLast?: boolean } {
   const plain: ResolvedPage = { id: 'step', kind: 'step', step: step.id, title: step.name, audience: [], nav: false, generated: true, blocks: [{ id: 'form', type: 'form' }] }
   const found = app.pages.find((p) => p.kind === 'step' && p.step === step.id)
   const form = found && findBlock(found.blocks, 'form')
@@ -50,5 +52,27 @@ export function shapeStep<T extends TaskLike>(app: Pick<WorkspaceView, 'pages' |
   const facts = <F extends Item>(list: F[]) => summary ? arrange(list, summary.fields ?? [], strict) : strict ? [] : list
   if (task.details) shaped.details = facts(task.details)
   if (task.staffData) shaped.staffData = task.staffData.map((s) => ({ ...s, fields: facts(s.fields) })).filter((s) => s.fields.length)
-  return { page: { ...found, blocks: without(found.blocks, 'summary') }, task: shaped }
+  return { page: { ...found, blocks: without(found.blocks, 'summary') }, task: shaped, factsLast: factsLast(found.blocks) }
+}
+
+// What a form holds, written as app/server/workspaces/access.ts writes a record: the name of a choice, a number, a count of
+// photos, null for nothing. A condition then gives one answer while typing and after sending.
+export function typedValues(fields: FormFieldView[], raw: Record<string, unknown>): Record<string, RecordValue> {
+  return Object.fromEntries(fields.filter((f) => f.writable).map((f) => {
+    const text = String(raw[f.id] ?? '').trim()
+    if (!text) return [f.id, null]
+    if (f.type === 'enum') return [f.id, f.enumValues?.find((v) => v.id === text)?.name ?? text]
+    if (f.type === 'long') return [f.id, Number.isFinite(Number(text)) ? Number(text) : text]
+    if (f.device === 'photo') return [f.id, photoKeys(text).length || null]
+    if (f.device === 'signature') return [f.id, 1]
+    if (f.id === 'attachment' || f.type === 'file') return [f.id, text.split('/').pop()!]
+    return [f.id, text]
+  }))
+}
+// Whether the page puts the facts of the case after its form.
+export function factsLast(blocks: ResolvedBlock[]): boolean {
+  const order: string[] = []
+  const walk = (list: ResolvedBlock[]) => { for (const b of list) { order.push(b.type); walk(b.children ?? []) } }
+  walk(blocks)
+  return order.includes('summary') && order.indexOf('summary') > order.indexOf('form')
 }

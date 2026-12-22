@@ -5,12 +5,13 @@
 import { computed, inject, nextTick, ref, shallowRef, watch, type PropType } from 'vue'
 import type { RecordResult } from '../../../../server/registers/cases.ts'
 import type { ProcessCatalogItem } from '../../../../server/requests/types.ts'
-import type { WorkspaceView } from '../../../../server/workspaces/types.ts'
+import type { RecordDetail, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
 import type { ResolvedPage } from '../../../../server/studio/app.ts'
 import { api } from '../../core/api.ts'
 import type { ApiError } from '../../core/api-error.ts'
 import { NAVIGATE, RELOAD, ROUTE } from '../../core/run.ts'
 import { routeOf } from '../../core/router.ts'
+import { startFrom } from '../requests/start.ts'
 import { useModal } from '../../ui/modal.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -19,14 +20,14 @@ import CaseView from './CaseView.vue'
 import CreatePage from './CreatePage.vue'
 import Gone from './Gone.vue'
 import PageView from './PageView.vue'
-import type { BlockAct } from './data.ts'
+import { fieldsOf, type BlockAct } from './data.ts'
 import { liveData, workspacePath, type CallApi } from './live.ts'
 import { findBlock, findPage } from './shape.ts'
 
 type Process = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: string; fields: FormFieldView[] }
 const props = defineProps({
   processes: { type: Array as PropType<Process[]>, required: true },
-  apps: { type: Array as PropType<{ key: string }[]>, default: () => [] },
+  apps: { type: Array as PropType<{ key: string; canStart?: boolean }[]>, default: () => [] },
   loaded: Boolean,
   busy: { type: String, default: '' },
   error: { type: String, default: '' },
@@ -123,15 +124,23 @@ function created(differences: RecordResult['differences']) {
   goPage()
   load()
 }
-function act(a: BlockAct) {
+// The list the server gave of what this person may start. Asked while drawing, so a refresh of it reads no block again.
+const mayStart = (workflow: string) => props.processes.some((p) => p.key === workflow)
+function act(a: BlockAct, record?: RecordDetail) {
   if (a.kind === 'record' || a.kind === 'task') return openCase(a.id, a.kind === 'task')
   if (a.kind === 'page') return goPage(a.page)
   if (a.kind === 'create') return navigate('appPage', { key: key.value, page: findPage(app.value!, 'create')?.id ?? 'create' })
+  const target = props.processes.find((p) => p.key === a.workflow)
+  if (!target) return
+  if (record) startFrom(target, record.row, a.map, Object.fromEntries(fieldsOf(app.value!).map((f) => [f.id, f.type])), route.value)
   // The other workflow opens as an application when the viewer has it, else on its plain form.
-  if (props.apps.some((x) => x.key === a.workflow)) return navigate('appPage', { key: a.workflow, page: 'create' })
+  if (props.apps.some((x) => x.key === a.workflow && x.canStart !== false)) return navigate('appPage', { key: a.workflow, page: 'create' })
   navigate('start', { key: a.workflow })
 }
-const data = computed(() => { void version.value; return liveData(key.value, props.callApi, act) })
+const data = computed(() => { void version.value; return liveData(key.value, props.callApi, act, mayStart) })
+// What the create form holds right now, for the conditions of the page around it.
+const typed = shallowRef<Record<string, RecordValue> | undefined>()
+watch(() => page.value?.kind === 'create' && key.value, (now) => { if (!now) typed.value = undefined })
 
 const dialog = computed(() => !!caseId.value && surface.value === 'dialog')
 const box = ref<HTMLElement | null>(null)
@@ -153,25 +162,28 @@ useModal(dialog, { box, close: () => { if (!props.busy) closeCase() } })
         <ul class="mt-1 list-disc pl-5"><li v-for="d in kept" :key="d.field" class="wrap-anywhere">{{ d.name }}: giữ “{{ d.kept }}”, bạn gửi “{{ d.sent }}”</li></ul>
         <UiButton size="sm" class="mt-2" @click="kept = []">Đã hiểu</UiButton>
       </UiAlert>
-      <div v-if="!(caseId && surface === 'page') && (tabs.length > 1 || offersCreate || page?.id !== home?.id)" class="mb-4 flex flex-wrap items-center gap-2">
+      <div v-if="!(caseId && surface === 'page') && (tabs.length > 1 || offersCreate || app.manage || page?.id !== home?.id)" class="mb-4 flex flex-wrap items-center gap-2">
         <nav v-if="tabs.length > 1 || page?.id !== home?.id" aria-label="Các trang của ứng dụng" class="flex min-w-0 flex-wrap gap-2">
           <a v-for="p in tabs.length ? tabs : home ? [home] : []" :key="p.id" :href="p.id === home?.id ? routeOf('app', { key }) : routeOf('appPage', { key, page: p.id })" :aria-current="p.id === page?.id ? 'page' : undefined"
             class="inline-flex min-h-10 items-center rounded-button border px-4 text-body font-semibold wrap-anywhere"
             :class="p.id === page?.id ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-charcoal hover:bg-paper'">{{ p.kind === 'home' && p.title === app.name ? 'Trang chính' : p.title }}</a>
         </nav>
-        <UiButton v-if="offersCreate" variant="primary" class="ml-auto" :disabled="!!busy" @click="act({ kind: 'create' })">{{ app.create }}</UiButton>
+        <div v-if="offersCreate || app.manage" class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
+          <a v-if="app.manage" :href="routeOf('canvasOpen', { key })" class="inline-flex min-h-10 items-center text-body font-semibold text-blue hover:underline">Sửa ứng dụng</a>
+          <UiButton v-if="offersCreate" variant="primary" :disabled="!!busy" @click="act({ kind: 'create' })">{{ app.create }}</UiButton>
+        </div>
       </div>
 
-      <CaseView v-if="caseId && surface === 'page'" :app="app" :id="caseId" :work="work" surface="page" :version="version" :busy="busy" :back="page && page.id !== home?.id ? `Về ${page.title}` : 'Về danh sách'" :call-api="callApi"
+      <CaseView v-if="caseId && surface === 'page'" :app="app" :id="caseId" :work="work" surface="page" :version="version" :busy="busy" :back="page && page.id !== home?.id ? `Về ${page.title}` : 'Về danh sách'" :call-api="callApi" :may-start="mayStart"
         @close="closeCase" @work="openCase(caseId, true)" @left="left" @done="finished" @act="act" @title="caseTitle = $event" @passkey="passkey = $event" />
       <Gone v-else-if="!page" :title="pageId ? 'Trang này không còn' : 'Chưa có trang nào cho bạn'" :text="pageId ? 'Trang đã được đổi hoặc gỡ khỏi ứng dụng, hoặc bạn không có quyền xem.' : 'Ứng dụng chưa có trang nào dành cho nhóm của bạn.'"
         :back="home && pageId ? 'Về trang chính của ứng dụng' : 'Về cổng ứng dụng'" @back="home && pageId ? goPage() : navigate('home')" />
       <div v-else class="flex min-w-0 items-start gap-5">
         <div class="min-w-0 flex-1" :class="caseId && surface === 'panel' && 'max-lg:hidden'">
           <h2 v-if="page.id !== home?.id" :class="tabs.length > 1 && tabs.includes(page) ? 'sr-only' : 'mb-3 font-display text-heading font-bold wrap-anywhere'">{{ page.title }}</h2>
-          <PageView :key="page.id" :page="page" :app="app" :data="data" :device="caseId && surface === 'panel' ? 'phone' : undefined">
+          <PageView :key="page.id" :page="page" :app="app" :data="data" :device="caseId && surface === 'panel' ? 'phone' : undefined" :typed="typed">
             <template v-if="page.kind === 'create'" #form="{ block }">
-              <CreatePage :app="app" :block="block" :processes="processes" :loaded="loaded" :busy="busy" :call-api="callApi" @created="created" @cancel="goPage()" />
+              <CreatePage :app="app" :block="block" :processes="processes" :loaded="loaded" :busy="busy" :call-api="callApi" @typed="typed = $event" @created="created" @cancel="goPage()" />
             </template>
           </PageView>
         </div>
@@ -179,7 +191,7 @@ useModal(dialog, { box, close: () => { if (!props.busy) closeCase() } })
           <div v-if="caseId" ref="box" :class="dialog ? 'fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-3' : 'min-w-0 flex-1'" @click.self="dialog && !busy && closeCase()">
             <div :role="dialog ? 'dialog' : undefined" :aria-modal="dialog || undefined" :aria-labelledby="dialog ? 'case-heading' : undefined"
               :class="dialog ? 'max-h-dialog w-full max-w-portal overflow-auto rounded-lg bg-paper-soft p-4 shadow-overlay' : 'min-w-0'">
-              <CaseView :app="app" :id="caseId" :work="work" :surface="surface" :version="version" :busy="busy" :error="error" back="Về danh sách" :call-api="callApi"
+              <CaseView :app="app" :id="caseId" :work="work" :surface="surface" :version="version" :busy="busy" :error="error" back="Về danh sách" :call-api="callApi" :may-start="mayStart"
                 @close="closeCase" @work="openCase(caseId, true)" @left="left" @done="finished" @act="act" @title="caseTitle = $event" @passkey="passkey = $event" />
             </div>
           </div>

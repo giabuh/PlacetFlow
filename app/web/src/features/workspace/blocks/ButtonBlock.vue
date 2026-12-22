@@ -12,7 +12,8 @@ const target = computed(() => { const a = props.block.action; return a?.kind ===
 const usable = computed(() => {
   const a = props.block.action
   if (a?.kind === 'create') return page.value.app.canStart
-  return a?.kind === 'page' ? !!target.value : !!a
+  if (a?.kind === 'start') return !!page.value.data.mayStart?.(a.workflow)
+  return !!target.value
 })
 const label = computed(() => props.block.title || (props.block.action?.kind === 'create' ? page.value.app.create : target.value?.title) || 'Mở')
 </script>

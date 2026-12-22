@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Page edits as pure functions. Each takes the workspace the parent owns and answers with a complete valid one, or says why
 // not. Editing a page the workflow generates stores that page first, in the same step.
-import { generatedPages, type AppFlow } from '../../../../server/studio/app.ts'
+import { generatedPages, slot, type AppFlow } from '../../../../server/studio/app.ts'
 import { isWorkspace, LIMITS, type Block, type BlockType, type Page, type Workspace } from '../../../../server/studio/workspace.ts'
 import { allowedOn, catalog, isContainer, kindName } from './catalog.ts'
 
@@ -13,7 +13,6 @@ export type Edit = { ok: true; workspace: Workspace; id: string } | { ok: false;
 export type Place = { parent: string | null; index: number }
 
 const no = (reason: Refusal): Edit => ({ ok: false, reason })
-const slot = (p: Pick<Page, 'id' | 'kind' | 'step'>) => (p.kind === 'custom' ? 'custom:' + p.id : p.kind + ':' + (p.step ?? ''))
 
 // Stored pages over generated ones, in the order resolveApp shows them, with blocks as they are stored.
 export function pagesOf(flow: AppFlow, w: Workspace): Page[] {

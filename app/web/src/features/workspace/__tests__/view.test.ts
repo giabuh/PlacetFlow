@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { RecordPage, RecordRow } from '../../../../../server/workspaces/types.ts'
+import type { MeasurePage, RecordPage, RecordRow } from '../../../../../server/workspaces/types.ts'
 import { boardColumns, calendarField, dayOf, figures, monthGrid, showValue } from '../view.ts'
 
 const row = (id: string, step: string | null, extra: Partial<RecordRow> = {}): RecordRow => ({ id, title: id, step: step ? { id: step, name: 'Bước ' + step } : null,
@@ -43,23 +43,15 @@ test('a month is drawn in whole weeks from Monday', () => {
   assert.deepEqual([weeks[0]![0], weeks[0]![6], weeks.at(-1)!.at(-1), weeks.length], ['2026-01-26', '2026-02-01', '2026-03-01', 5])
 })
 
-test('figures by step come from the counts of every case, not from the rows of one page', () => {
-  const r = figures({ by: 'stage' }, page([row('1', 'a')], { a: 40, b: 2, approved: 5 }, 47), { steps, fields: [] })
-  assert.deepEqual(r, { items: [{ id: 'a', label: 'Bước a', value: 40 }, { id: 'b', label: 'Bước b', value: 2 }, { id: 'approved', label: 'Hoàn thành', value: 5 }], partial: false })
-})
-
-test('a sum over rows that are not all here says so', () => {
+test('figures are the ones the server counted: a sum when asked for, else the number of cases', () => {
   const fields = [{ id: 'soLuong', name: 'Số lượng', type: 'long', required: true }]
-  const rows = [row('1', 'a', { values: { soLuong: 5 } }), row('2', 'b', { values: { soLuong: '7' } }), row('3', 'b', { values: { soLuong: null } })]
-  assert.deepEqual(figures({ sum: 'soLuong' }, page(rows, {}), { steps, fields }), { items: [{ id: 'sum', label: 'Tổng số lượng', value: 12 }], partial: false })
-  assert.equal(figures({ sum: 'soLuong' }, page(rows, {}, 90), { steps, fields }).partial, true)
-  assert.equal(figures({ sum: 'soLuong' }, page(rows, {}, 3, true), { steps, fields }).partial, true)
-})
-
-test('figures by month run in time order, by field start with the largest', () => {
-  const rows = [row('1', 'a', { startedAt: '2026-02-01T03:00:00Z', values: { kho: 'B' } }), row('2', 'a', { values: { kho: 'A' } }), row('3', 'a', { values: { kho: 'A' } }), row('4', 'a')]
-  assert.deepEqual(figures({ by: 'month' }, page(rows, {}), { steps, fields: [] }).items.map((f) => [f.label, f.value]), [['01/2026', 3], ['02/2026', 1]])
-  assert.deepEqual(figures({ by: 'field', field: 'kho' }, page(rows, {}), { steps, fields: [] }).items.map((f) => [f.label, f.value]), [['A', 2], ['B', 1], ['Chưa điền', 1]])
+  const g = (key: string, name: string, count: number, sum: number | null = null) => ({ key, name, count, sum })
+  const answer = (groups: MeasurePage['groups'], count = 3, sum: number | null = null): MeasurePage => ({ groups, count, sum, truncated: false })
+  assert.deepEqual(figures({ sum: 'soLuong' }, answer([], 412, 9000), fields), [{ id: 'sum', label: 'Tổng số lượng', value: 9000 }])
+  assert.deepEqual(figures({}, answer([], 412), fields), [{ id: 'sum', label: 'Tổng số', value: 412 }])
+  // An end nobody reached takes no place; a step without a case does, so the flow reads whole.
+  assert.deepEqual(figures({ by: 'stage' }, answer([g('a', 'Bước a', 2), g('b', 'Bước b', 0), g('approved', 'Hoàn thành', 1), g('cancelled', 'Đã hủy', 0)]), fields).map((f) => [f.label, f.value]), [['Bước a', 2], ['Bước b', 0], ['Hoàn thành', 1]])
+  assert.deepEqual(figures({ by: 'field', field: 'kho', sum: 'soLuong' }, answer([g('A', 'A', 2, 50), g(' rest', 'Các giá trị khác', 9, 7), g('', 'Chưa điền', 1, 0)]), fields).map((f) => [f.label, f.value]), [['A', 50], ['Các giá trị khác', 7], ['Chưa điền', 0]])
 })
 
 test('a value reads as a person writes it', () => {

@@ -8,6 +8,6 @@ defineProps<{ row: RecordRow }>()
 </script>
 
 <template>
-  <UiBadge v-if="row.outcome !== 'open'" :tone="row.outcome === 'approved' ? 'good' : 'bad'">{{ OUTCOME[row.outcome] }}</UiBadge>
+  <UiBadge v-if="row.outcome !== 'open'" :tone="{ approved: 'good', rejected: 'bad', cancelled: 'neutral' }[row.outcome]">{{ OUTCOME[row.outcome] }}</UiBadge>
   <UiBadge v-else :tone="!row.step || row.step.id === AUTO ? 'system' : row.taskId ? 'wait' : 'current'">{{ row.step?.name ?? 'Đang xử lý tự động' }}</UiBadge>
 </template>

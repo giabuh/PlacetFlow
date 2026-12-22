@@ -2,14 +2,16 @@
 // The applications of the mock: the shipped templates, turned into pages by the server's own resolver, with invented cases.
 // ?as=nv is an employee (starts cases, handles the first step), ?as=ql a manager (sees every case, handles none), any other
 // account has no application. ?empty=1: no cases, ?many=1: a long and cut list, ?mo=page|panel|dialog and ?xem=<view> change
-// how cases open and are listed, ?gap=1: twice as many applications, ?muon=1: someone else finishes the step first.
+// how cases open and are listed, ?chuaRo=1: the first answer to a new case is lost, ?gap=1: twice as many applications, ?muon=1: someone else finishes the step first.
 import type { CanvasField } from '../../server/canvas/types.ts'
-import type { ProcessCatalogItem, TaskDetailResponse } from '../../server/requests/types.ts'
-import { flowOf, resolveApp } from '../../server/studio/app.ts'
+import type { ProcessCatalogItem, RequestListItem, RequestTimelineResponse, TaskDetailResponse, TaskSummary } from '../../server/requests/types.ts'
+import { requestGuidance } from '../../server/requests/assistance.ts'
+import { flowOf, resolveApp, type ResolvedBlock } from '../../server/studio/app.ts'
 import { applicationTemplates } from '../../server/studio/templates.ts'
 import { views, type Block, type Workspace } from '../../server/studio/workspace.ts'
-import type { RecordDetail, RecordPage, RecordRow, RecordValue, WorkspaceSummary, WorkspaceView } from '../../server/workspaces/types.ts'
+import type { MeasurePage, RecordDetail, RecordPage, RecordRow, RecordValue, WorkspaceSummary, WorkspaceView } from '../../server/workspaces/types.ts'
 import { apiError } from '../src/core/api-error.ts'
+import { measureRows } from '../src/features/workspace/data.ts'
 
 const MANAGER = 'quan-tri-quy-trinh', STARTER = 'nhan-vien', MINE = 'nhom-mot', OTHERS = 'nhom-hai'
 // Kept out of fixtures.ts, whose accounts shots.mts walks one by one.
@@ -32,6 +34,18 @@ const report = (number: string): Block[] => [
   { id: 'them', type: 'button', tone: 'accent', action: { kind: 'create' } },
 ]
 
+// What an administrator adds around a form or a case: a note that follows a number, and starts of two other workflows, one of
+// which nobody here may start.
+const linked = (p: { kind: string; step?: string }, start: CanvasField[], counted: string): ResolvedBlock[] => {
+  const [name, code, number] = start as [CanvasField, CanvasField, CanvasField]
+  if (p.kind === 'create' || p.step === 'stage1') return [{ id: 'luu-y', type: 'text', tone: 'accent', title: 'Lô lớn', text: 'Trên 100 thì cần hai người cùng kiểm đếm.', when: [{ field: p.step ? counted : number.id, op: 'gt', value: 100 }] }]
+  return p.kind === 'record' ? [{ id: 'ban', type: 'button', title: 'Tạo đơn bán cho lô này', action: { kind: 'start', workflow: 'ban-hang', map: { product: name.id, title: code.id } } },
+    { id: 'ke-toan', type: 'button', title: 'Gửi kế toán', action: { kind: 'start', workflow: 'ke-toan', map: {} } }] : []
+}
+// A register row a case belongs to: the start field with its code, and those copied to it.
+const RECORDS: Record<string, NonNullable<WorkspaceView['record']>> = { 'thiet-bi': { register: 'so-mau', code: 'assetCode', fields: ['title', 'assetCode'] } }
+const KEPT = [['MAY-01', 'Máy in tầng 2'], ['MAY-02', 'Máy chiếu phòng họp'], ['MAY-10', 'Máy lạnh sảnh chính']].map(([code, title]) => ({ code: code!, fields: { title: title!, assetCode: code! } }))
+
 const DAY = 86400_000
 const iso = (at: number) => new Date(at).toISOString()
 const valueOf = (f: CanvasField, i: number, now: number): RecordValue => f.type === 'long' ? ((i * 7) % 23 + 1) * (/phí|giá/i.test(f.name) ? 250_000 : 5)
@@ -44,6 +58,8 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   const manager = known && roles.includes(MANAGER)
   const now = Date.now()
   let made = 0
+  // As the BFF: one request id, one case.
+  const sent = new Map<string, string>()
 
   const kinds = params.has('gap') ? [...applicationTemplates, ...applicationTemplates.map((t) => ({ ...t, id: t.id + '-2', name: t.name + ' 2' }))] : applicationTemplates
   const apps = known ? kinds.map((t, n) => {
@@ -61,6 +77,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     w.palette = (['blue', 'teal', 'indigo'] as const)[n % 3]!
     if (t.id === 'nhap-kho' && number) w.pages.push({ id: 'bao-cao', kind: 'custom', title: 'Báo cáo', audience: [], nav: true, blocks: report(number.id) })
     const app = resolveApp(flow, w)
+    if (t.id === 'nhap-kho') for (const p of app.pages) p.blocks.push(...linked(p, start, flow.steps[0]!.fields[0]!.id))
     const count = params.has('empty') ? 0 : params.has('many') ? 400 : 26
     const cases = Array.from({ length: count }, (_, i): Case => {
       const place = i % (flow.steps.length + 2)
@@ -73,7 +90,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
         values: Object.fromEntries([...start, ...handled.flatMap((s) => inputs(s.id))].filter((f) => f.id !== 'title').map((f) => [f.id, valueOf(f, i, now)])),
         past: handled.map((s, k) => ({ at: at + (k + 1) * 0.02 * DAY, step: s.name, by: k % 2 ? 'nv.khac' : me })) }
     })
-    const item: ProcessCatalogItem = { id: `${t.id}:1:mock`, key: t.id, name: t.name, description: t.summary, department: '', starters: [STARTER], document: null, congKhai: null,
+    const item: ProcessCatalogItem = { workspace: w, id: `${t.id}:1:mock`, key: t.id, name: t.name, description: t.summary, department: '', starters: [STARTER], document: null, congKhai: null,
       fields: start.map(formField), steps: flow.steps.map((s) => ({ id: s.id, name: s.name, state: 'next' })) }
     return { id: t.id, app, flow, w, inputs, start, cases, item }
   }) : []
@@ -103,6 +120,11 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     const offset = Number(query.get('offset') ?? 0)
     return { rows: hits.slice(offset, offset + Number(query.get('limit') ?? 50)), total: hits.length, counts, truncated: params.has('many') }
   }
+  const measureOf = (a: App, query: URLSearchParams): MeasurePage => {
+    const [by, field, sum] = ['by', 'field', 'sum'].map((k) => query.get(k) ?? undefined)
+    const all = new URLSearchParams([...query, ['limit', '100000']])
+    return { ...measureRows(pageOf(a, all).rows, a.flow.steps, { by: by as 'stage', field, sum }), truncated: params.has('many') }
+  }
   const taskOf = (id: string) => { for (const a of apps) for (const c of a.cases) if (rowOf(a, c).taskId === id) return { a, c }; return null }
   const closed = () => apiError(404, { message: 'Việc này không còn chờ bạn xử lý.' })
   function advance(a: App, c: Case, values: Record<string, RecordValue>, by: string) {
@@ -128,13 +150,34 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       ai: null, ruleReasons: null, issueError: null, escalation: null, lastComment: null, changes: [], revisions: [], linked: [], rule: null, mode: review ? 'review' : 'staff', ghi: [], needsPasskey: false } as TaskDetailResponse
   }
 
+  const caseOf = (id: string) => { for (const a of apps) for (const c of a.cases) if (c.id === id && c.by === me) return { a, c }; return null }
+  const statusOf = (a: App, c: Case) => c.outcome === 'open' ? a.flow.steps[c.step]!.name : c.outcome === 'approved' ? 'Đã duyệt' : 'Từ chối'
+  function timeline(id: string): RequestTimelineResponse {
+    const { a, c } = caseOf(id)!
+    const state = (i: number) => i < c.step ? 'done' : c.outcome !== 'open' ? 'skipped' : i === c.step ? 'current' : 'next'
+    return { processInstanceId: id, process: a.app.name, title: c.title, status: statusOf(a, c), done: c.outcome !== 'open', running: false, waitingSince: c.outcome === 'open' ? iso(c.since) : null, overdue: false, taskId: null, documentId: null,
+      steps: a.flow.steps.map((s, i) => ({ id: s.id, name: s.name, state: state(i), ...(c.past[i] && { at: iso(c.past[i]!.at), byName: c.past[i]!.by }) })), progress: null,
+      events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step }))], seals: [] } as unknown as RequestTimelineResponse
+  }
+
   return {
+    // The everyday lists (GET /api/tasks, /api/requests) carry the same cases.
+    tasks: (): TaskSummary[] => apps.flatMap((a) => a.cases.filter((c) => mayDo(a, c)).slice(0, 4).map((c) => { const step = a.flow.steps[c.step]!; return { workspace: a.w, id: rowOf(a, c).taskId!, name: step.name, taskDefinitionKey: step.id,
+      processDefinitionId: a.item.id, mode: step.kind === 'review' ? 'review' : 'staff', createTime: iso(c.since), title: c.title, initiator: c.by, aiVerdict: undefined, ownRequest: false, escalation: null, processKey: a.id, process: a.app.name,
+      impactLevel: null, impactFailed: false, review: step.kind === 'review' } as TaskSummary })),
+    requests: (): RequestListItem[] => apps.flatMap((a) => a.cases.filter((c) => c.by === me).slice(0, 4).map((c) => ({ owner: me, process_instance_id: c.id, process_key: a.id, title: c.title, created_at: iso(c.at), process: a.app.name, status: statusOf(a, c),
+      done: c.outcome !== 'open', running: false, comment: null, taskId: null, escalation: null, guidance: requestGuidance(c.outcome === 'open' ? {} : { endTime: iso(c.since), endActivityId: c.outcome === 'approved' ? 'end-approved' : 'end-rejected' }, { initiator: me }, null), revisions: [] }) as RequestListItem)),
     processes: (): ProcessCatalogItem[] => manager ? [] : apps.map((a) => a.item),
-    owns: (route: string, body: unknown): boolean => route === '/workspaces' || route.startsWith('/workspaces/') || route.startsWith('/tasks/wt-')
+    owns: (route: string, body: unknown): boolean => route === '/registers/so-mau/match' || route === '/workspaces' || route.startsWith('/workspaces/') || route.startsWith('/tasks/wt-') || (/^\/requests\/[\w-]+\/timeline$/.test(route) && !!caseOf(route.split('/')[2]!))
       || (['/requests', '/agent/preflight'].includes(route) && apps.some((a) => a.item.id === (body as { processId?: string } | undefined)?.processId)),
     respond(route: string, get: boolean, body: unknown, query: string): unknown {
-      const input = (body ?? {}) as { processId?: string; values?: Record<string, RecordValue> }
+      const input = (body ?? {}) as { processId?: string; requestId?: string; values?: Record<string, RecordValue> }
       if (route === '/workspaces') return apps.map(summary)
+      if (route === '/registers/so-mau/match') {
+        const bare = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/(\D)0+/g, '$1')
+        return KEPT.filter((r) => bare(r.code).startsWith(bare(String((body as { code: string }).code))))
+      }
+      if (route.startsWith('/requests/')) return timeline(route.split('/')[2]!)
       if (route.startsWith('/tasks/')) {
         const [, , id, tail] = route.split('/')
         if (tail) throw apiError(404, { message: 'Không có' })
@@ -152,14 +195,19 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
         const at = Date.now()
         const c: Case = { id: `${a.id}-moi-${++made}`, title: String(title), by: me, at, since: at, step: 0, outcome: 'open', past: [],
           values: Object.fromEntries(a.start.filter((f) => f.id in values).map((f) => [f.id, f.type === 'long' ? Number(values[f.id]) : values[f.id]!])) }
+        const again = sent.get(input.requestId ?? '')
+        if (again) return { process_instance_id: again, title: c.title }
         a.cases.unshift(c)
+        if (input.requestId) sent.set(input.requestId, c.id)
+        if (params.has('chuaRo') && sent.size === 1) throw apiError(502, { code: 'start-uncertain', message: 'Chưa xác nhận được đã gửi hay chưa. Gửi lại để kiểm tra, hệ thống không tạo trùng.' })
         return { process_instance_id: c.id, title: c.title }
       }
       const [, , key, , id] = route.split('/').map(decodeURIComponent)
       const a = apps.find((x) => x.id === key)
       if (!a) throw apiError(404, { message: 'Không tìm thấy ứng dụng' })
       if (route.split('/').length === 3) return { ...summary(a), definition: a.item.id, open: a.w.open, steps: a.flow.steps.map(({ id, name, kind }) => ({ id, name, kind })),
-        pages: a.app.pages.filter((p) => !manager || p.kind !== 'create') } satisfies WorkspaceView
+        pages: a.app.pages.filter((p) => !manager || p.kind !== 'create'), ...(!manager && RECORDS[a.id] && { record: RECORDS[a.id] }) } satisfies WorkspaceView
+      if (route.endsWith('/measure')) return measureOf(a, new URLSearchParams(query))
       if (!id) return pageOf(a, new URLSearchParams(query))
       const c = a.cases.find((x) => x.id === id)
       if (!c || !sees(a, c)) throw apiError(404, { message: 'Không tìm thấy' })

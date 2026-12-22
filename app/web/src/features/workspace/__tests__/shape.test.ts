@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { arrange, findPage, shapeStep } from '../shape.ts'
-import { recordsPath } from '../live.ts'
+import { measurePath, recordsPath } from '../live.ts'
 import type { ResolvedBlock, ResolvedPage } from '../../../../../server/studio/app.ts'
 
 const field = (id: string, name = id) => ({ id, name, type: 'string', required: false })
@@ -44,6 +44,8 @@ test('an address finds its page by id, home and create by kind as well; a page t
 test('a record query names its steps and leaves out what is not set', () => {
   assert.equal(recordsPath('kho/1', { scope: 'all' }), '/workspaces/kho%2F1/records')
   assert.equal(recordsPath('kho', { scope: 'mine', stages: ['a', 'b'], q: ' lô 1 ', limit: 20, offset: 40 }), '/workspaces/kho/records?scope=mine&stage=a%2Cb&q=l%C3%B4+1&limit=20&offset=40')
+  assert.equal(measurePath('kho', { by: 'field', field: 'loai', sum: 'gia', scope: 'mine', stages: ['a', 'b'] }), '/workspaces/kho/measure?scope=mine&stage=a%2Cb&by=field&field=loai&sum=gia')
+  assert.equal(measurePath('kho', {}), '/workspaces/kho/measure')
 })
 
 test('only a staff step hides what its page leaves out: a supplement or a review keeps every field it was sent', () => {

@@ -2,7 +2,7 @@
 <!-- One case: its page to read it, or the page of its open step when the viewer works on it. -->
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
-import type { RecordDetail, WorkspaceView } from '../../../../server/workspaces/types.ts'
+import type { RecordDetail, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
 import type { TaskDetailResponse } from '../../../../server/requests/types.ts'
 import type { ApiError } from '../../core/api-error.ts'
 import { dateTime } from '../../core/format.ts'
@@ -15,7 +15,7 @@ import Gone from './Gone.vue'
 import PageView from './PageView.vue'
 import type { BlockAct } from './data.ts'
 import { liveData, workspacePath, type CallApi } from './live.ts'
-import { shapeStep } from './shape.ts'
+import { shapeStep, typedValues } from './shape.ts'
 import { inline } from './view.ts'
 
 type Task = Omit<TaskDetailResponse, 'form' | 'ai' | 'process' | 'initiator' | 'staffData'> & {
@@ -27,8 +27,8 @@ type Task = Omit<TaskDetailResponse, 'form' | 'ai' | 'process' | 'initiator' | '
   staffData?: Array<{ step: string | null; fields: Array<{ id: string; name: string | null; value: unknown }> }>
 }
 // surface: where the case is drawn. version: a new number reads the case again.
-const props = defineProps<{ app: WorkspaceView; id: string; work: boolean; surface: 'page' | 'panel' | 'dialog'; version: number; busy: string; error?: string; back: string; callApi: CallApi }>()
-const emit = defineEmits<{ close: []; work: []; left: []; done: []; act: [action: BlockAct]; title: [title: string]; passkey: [needed: boolean] }>()
+const props = defineProps<{ app: WorkspaceView; id: string; work: boolean; surface: 'page' | 'panel' | 'dialog'; version: number; busy: string; error?: string; back: string; callApi: CallApi; mayStart: (workflow: string) => boolean }>()
+const emit = defineEmits<{ close: []; work: []; left: []; done: []; act: [action: BlockAct, record?: RecordDetail]; title: [title: string]; passkey: [needed: boolean] }>()
 
 const record = shallowRef<RecordDetail | null>(null)
 const task = shallowRef<Task | null>(null)
@@ -83,7 +83,9 @@ const step = computed(() => task.value && row.value?.step ? shapeStep(props.app,
 const page = computed(() => step.value?.page ?? props.app.pages.find((p) => p.kind === 'record')
   // The viewer may read the case but was given no page for it: show what the server sent.
   ?? { id: 'record', kind: 'record' as const, title: '', audience: [], nav: false, generated: true, blocks: [{ id: 'history', type: 'history' as const }] })
-const data = computed(() => liveData(props.app.key, props.callApi, (a) => emit('act', a), record.value ?? undefined))
+const data = computed(() => liveData(props.app.key, props.callApi, (a) => emit('act', a, record.value ?? undefined), props.mayStart, record.value ?? undefined))
+const typed = shallowRef<Record<string, RecordValue> | undefined>()
+watch(() => step.value?.task.id, (now) => { if (!now) typed.value = undefined })
 </script>
 
 <template>
@@ -106,9 +108,9 @@ const data = computed(() => liveData(props.app.key, props.callApi, (a) => emit('
       <UiAlert v-if="late" tone="wait" class="mb-4">
         <p>Bước này không còn chờ bạn xử lý. Có thể người khác trong nhóm vừa hoàn thành.</p>
       </UiAlert>
-      <PageView :page="page" :app="app" :data="data" :device="surface === 'panel' ? 'phone' : undefined">
+      <PageView :page="page" :app="app" :data="data" :device="surface === 'panel' ? 'phone' : undefined" :typed="typed">
         <template v-if="step" #form>
-          <TaskDetail :key="step.task.id" :task="step.task" :busy="busy" :presentation="surface === 'page' ? undefined : surface" :call-api="callApi" @back="emit('left')" @done="emit('done')" />
+          <TaskDetail :key="step.task.id" :task="step.task" :busy="busy" :presentation="surface === 'page' ? undefined : surface" :facts-last="step.factsLast" :call-api="callApi" @values="typed = typedValues(step.task.form, $event)" @back="emit('left')" @done="emit('done')" />
         </template>
       </PageView>
     </template>

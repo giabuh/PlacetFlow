@@ -238,7 +238,7 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
     throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
   }
   if (route === '/quy-che' || route.startsWith('/quy-che/')) return quyCheRoute(route, method, body as Record<string, unknown>, query)
-  if (get && route === '/requests') return state.requests
+  if (get && route === '/requests') return [...list(workspaces.requests()), ...state.requests]
   if (get && route === '/hang-cho') return F.hangCho(dv, dangGoi)
   if (dv && route === '/hang-cho/goi') { dv = 'goi'; dangGoi = {}; return { task: F.hangCho(dv).dangGoi } }
   if (dv && route.startsWith('/hang-cho/')) {
@@ -260,7 +260,7 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
   }
   if (dv && get && route === `/dich-vu/${F.DICH_VU_MA}`) return F.dichVuChiTiet()
   if (dv && method === 'POST' && route === `/dich-vu/${F.DICH_VU_MA}/phieu`) return F.phieuMoi()
-  if (get && route === '/tasks') return state.tasks
+  if (get && route === '/tasks') return [...list(workspaces.tasks()), ...state.tasks]
   if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())
   if (get && route === '/insights/processes') return list(F.insightProcesses(who))
   if (get && route === '/operations') return list(F.operations(who))

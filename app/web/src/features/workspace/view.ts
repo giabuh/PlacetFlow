@@ -2,15 +2,15 @@
 // How the blocks arrange and write records. Pure: no component, no request.
 import type { Measure } from '../../../../server/studio/workspace.ts'
 import type { FlowField } from '../../../../server/studio/app.ts'
-import type { RecordPage, RecordRow, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
+import type { MeasurePage, RecordPage, RecordRow, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
 import { date, dateTime, number } from '../../core/format.ts'
 import { parseLocation } from '../requests/device/capture.ts'
 
 type Steps = Pick<WorkspaceView['steps'][number], 'id' | 'name'>[]
 // The step id the server gives a case that runs by itself (server/insights/operations.ts).
 export const AUTO = 'auto'
-export const OUTCOME: Record<'approved' | 'rejected', string> = { approved: 'Hoàn thành', rejected: 'Từ chối' }
-const ENDED = ['approved', 'rejected'] as const
+export const OUTCOME: Record<Exclude<RecordRow['outcome'], 'open'>, string> = { approved: 'Hoàn thành', rejected: 'Từ chối', cancelled: 'Đã hủy' }
+const ENDED = ['approved', 'rejected', 'cancelled'] as const
 
 // An administrator's word inside a sentence: "Lô hàng" reads "lô hàng", "KPI" stays.
 export const inline = (word: string): string => /^\p{Lu}\p{Ll}/u.test(word) || /^\p{Lu}(\s|$)/u.test(word) ? word.charAt(0).toLocaleLowerCase('vi') + word.slice(1) : word
@@ -60,28 +60,12 @@ export function monthGrid(month: string): string[][] {
   return weeks
 }
 
-const numberOf = (v: RecordValue | undefined): number => {
-  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN
-  return Number.isFinite(n) ? n : 0
-}
 export type Figure = { id: string; label: string; value: number }
-// partial: the figures come from the rows at hand and there are more cases than that, so the screen must say so.
-export function figures(measure: Measure, page: RecordPage, { steps, fields, stages }: { steps: Steps; fields: FlowField[]; stages?: string[] }): { items: Figure[]; partial: boolean } {
-  const { sum, by, field } = measure
-  if (by === 'stage' && !sum) return { items: boardColumns(steps, page, { stages }).map(({ id, name, total }) => ({ id, label: name, value: total })), partial: false }
-  const partial = page.truncated || page.total > page.rows.length
-  const value = (rows: RecordRow[]) => sum ? rows.reduce((n, r) => n + numberOf(r.values[sum]), 0) : rows.length
-  if (by === 'stage') return { items: boardColumns(steps, page, { stages, searching: true }).map((c) => ({ id: c.id, label: c.name, value: value(c.rows) })), partial }
-  if (!by) return { items: [{ id: 'sum', label: sum ? 'Tổng ' + inline(fields.find((f) => f.id === sum)?.name ?? sum) : 'Tổng số', value: value(page.rows) }], partial }
-  const groups = new Map<string, RecordRow[]>()
-  for (const r of page.rows) {
-    const found = by === 'month' ? dayOf(r.startedAt).slice(0, 7) : String(r.values[field!] ?? '').trim()
-    groups.set(found, [...groups.get(found) ?? [], r])
-  }
-  const items = [...groups].map(([id, rows]) => ({ id, label: !id ? 'Chưa điền' : by === 'month' ? monthName(id) : id, value: value(rows) }))
-  // A stable sort: equal groups keep the order they were met in, "Chưa điền" last.
-  items.sort((a, b) => by === 'month' ? a.id.localeCompare(b.id) : Number(!a.id) - Number(!b.id) || b.value - a.value)
-  return { items, partial }
+// What /measure counted (server/workspaces/routes.ts), in its order. An end no case reached is left out.
+export function figures(measure: Measure, page: MeasurePage, fields: FlowField[]): Figure[] {
+  const { sum, by } = measure
+  if (!by) return [{ id: 'sum', label: sum ? 'Tổng ' + inline(fields.find((f) => f.id === sum)?.name ?? sum) : 'Tổng số', value: page.sum ?? page.count }]
+  return page.groups.filter((g) => g.count || by !== 'stage' || !Object.hasOwn(OUTCOME, g.key)).map((g) => ({ id: g.key, label: g.name, value: g.sum ?? g.count }))
 }
 
 export function showValue(type: string, value: RecordValue | undefined): string {

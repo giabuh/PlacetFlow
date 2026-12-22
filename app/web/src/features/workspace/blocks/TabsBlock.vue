@@ -2,18 +2,20 @@
 <!-- Each child is one tab, named by its own title. A tab is drawn when first opened and then kept, so a
      half-filled form survives a look at another tab and unseen ones ask the server nothing. The tab strip stays usable while designing, so every tab can be reached. -->
 <script setup lang="ts">
-import { computed, reactive, ref, useId, watch } from 'vue'
+import { computed, inject, reactive, ref, useId, watch } from 'vue'
 import type { ResolvedBlock } from '../../../../../server/studio/app.ts'
-import { usePage } from '../context.ts'
-import { conditionsHold } from '../layout.ts'
+import { VALUES, usePage } from '../context.ts'
+import { shows } from '../layout.ts'
+import { findBlock } from '../shape.ts'
 
 const props = defineProps<{ block: ResolvedBlock }>()
 defineSlots<{ default(p: { child: ResolvedBlock }): unknown }>()
 const page = usePage()
+const values = inject(VALUES)!
 const id = useId()
 const chosen = ref('')
-const tabs = computed(() => (props.block.children ?? []).filter((c) => page.value.designing
-  || (!c.hideOn?.includes(page.value.device) && conditionsHold(c.when, page.value.data.record?.row.values))))
+const tabs = computed(() => (props.block.children ?? []).filter((c) => page.value.designing || findBlock([c], 'form')
+  || shows(c, page.value.device, values.value)))
 const open = computed(() => tabs.value.find((c) => c.id === chosen.value) ?? tabs.value[0])
 const seen = reactive(new Set<string>())
 watch(() => open.value?.id, (now) => { if (now) seen.add(now) }, { immediate: true })

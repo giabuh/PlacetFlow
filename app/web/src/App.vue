@@ -188,9 +188,11 @@ const onHash = () => {
   route.value = parseRoute(location.hash)
 }
 provide(ROUTE, route)
+// Applications of the earlier Studio this person may start. Their screen exists only when there is one, or to explain a link
+// that no longer opens.
 const studioCount = ref(0)
+const reception = computed(() => studioCount.value > 0 || !!route.value.query.ghiDanh)
 watch(reloads, async (_, __, cleanup) => {
-  if (['tasks','catalog','workbench'].includes(route.value.name) && !route.value.query.viec && !route.value.query.mot && !route.value.query.hai) return
   let current = true
   cleanup(() => { current = false })
   const forms = await api<unknown[]>('/studio').catch(() => [])
@@ -377,7 +379,7 @@ onBeforeUnmount(() => {
     <Overview v-if="route.name === 'overview'" :busy="busy" :hoi-dap="hoiDap.xem" />
     <!-- The assistant on every page; the canvas needs the whole screen. -->
     <TroLyNoi v-if="hoiDap.xem && !['canvas', 'canvasOpen'].includes(route.name)" :busy="busy" />
-    <Enrollment v-if="route.name === 'catalog'" :key="route.name" @available="studioCount = $event" />
+    <Enrollment v-if="reception && route.name === 'catalog'" :key="route.name" @available="studioCount = $event" />
     <Catalog v-if="route.name === 'catalog'" :tasks="tasks" :studio-count="studioCount" :processes="processes" :loaded="loaded" :roles="roleCatalog" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->
     <KeepAlive>
@@ -393,7 +395,7 @@ onBeforeUnmount(() => {
     </Workbench>
     <AppWorkspace v-if="inApp" :processes="processes" :apps="apps" :loaded="loaded" :busy="busy" :error="error" @title="appTitle = $event" />
     <Tasks v-if="route.name === 'tasks'" v-model:query="inboxSearch" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" />
-    <Enrollment v-if="['tasks','workbench'].includes(route.name) && !route.query.viec && !route.query.mot && !route.query.hai" :key="route.name" @available="studioCount = $event" />
+    <Enrollment v-if="reception && ['tasks','workbench'].includes(route.name) && !route.query.viec && !route.query.mot && !route.query.hai" :key="route.name" @available="studioCount = $event" />
     <TaskDetail v-if="route.name === 'task' && task" :task="task" :busy="busy" @back="toInbox" @done="onCompleted" />
     <UiPanel v-if="route.name === 'task' && taskError">
       <UiAlert tone="error">Không mở được {{ t('hoSo') }} này: {{ taskError }}</UiAlert>
@@ -413,7 +415,7 @@ onBeforeUnmount(() => {
     <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" :username="user.username" />
     <Registers v-if="route.name === 'registers'" :admin="roles.includes('quan-tri-quy-trinh')" :roles="roleCatalog ?? []" :user="user.username" />
     <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :roles="roleCatalog" :busy="busy" />
-    <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :describe="route.query['mo-ta']" :draft="route.query.nhap" :server-draft="route.query['ban-nhap']" :focus-field="route.query.muc" :user-roles="roles" :username="user.username" :busy="busy" />
+    <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? route.query['ung-dung'] ?? 'moi'" :process-key="route.params.key" :app-id="route.query['ung-dung']" :describe="route.query['mo-ta']" :draft="route.query.nhap" :server-draft="route.query['ban-nhap']" :focus-field="route.query.muc" :user-roles="roles" :username="user.username" :busy="busy" />
     <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />
     <Units v-if="route.name === 'units' && allowed" :roles="roleCatalog" :busy="busy" />
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" />

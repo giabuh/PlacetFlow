@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the blocks of an application page read and do. The employee application answers from the API (live.ts), the Page
 // Builder and the previews from sampleData: the same components draw both.
-import type { Action, Scope } from '../../../../server/studio/workspace.ts'
+import type { Action, Measure, Scope } from '../../../../server/studio/workspace.ts'
 import type { FlowField, ResolvedBlock } from '../../../../server/studio/app.ts'
-import type { RecordDetail, RecordPage, RecordRow, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
+import type { MeasureGroup, MeasurePage, RecordDetail, RecordPage, RecordRow, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
 import type { Sheet } from '../../../../server/registers/model.ts'
+import { OUTCOME, dayOf, monthName } from './view.ts'
 
 export type RecordQuery = { scope?: Scope; stages?: string[]; q?: string; limit?: number; offset?: number }
+export type MeasureQuery = Measure & Pick<RecordQuery, 'scope' | 'stages'>
 // record: open a case to read it. task: open a case on the step that waits for the viewer. Both carry the case id.
 export type BlockAct = Action | { kind: 'record'; id: string } | { kind: 'task'; id: string }
 // A new object means the data may have changed: every block reads again.
 export interface BlockData {
   records(q: RecordQuery): Promise<RecordPage>
+  measure(q: MeasureQuery): Promise<MeasurePage>
   record?: RecordDetail
   register(id: string): Promise<Sheet>
   act(action: BlockAct): void
+  // Whether the server lets the viewer start this workflow; unknown counts as no.
+  mayStart?(workflow: string): boolean
 }
 
 const walk = (blocks: ResolvedBlock[]): ResolvedBlock[] => blocks.flatMap((b) => [b, ...walk(b.children ?? [])])
@@ -34,6 +39,27 @@ function sampleValue(f: FlowField, i: number): RecordValue {
   return `${f.name} ${i + 1}`
 }
 
+// Counts invented rows the way GET /measure counts real ones (server/workspaces/routes.ts).
+export function measureRows(rows: RecordRow[], steps: { id: string; name: string }[], { by, field, sum }: MeasureQuery): MeasurePage {
+  const groups = new Map<string, MeasureGroup>()
+  const add = (key: string, name: string, count: number, more: number) => {
+    const g = groups.get(key) ?? { key, name, count: 0, sum: sum ? 0 : null }
+    groups.set(key, { ...g, count: g.count + count, sum: g.sum === null ? null : g.sum + more })
+  }
+  const valueOf = (r: RecordRow) => sum ? Number(r.values[sum]) || 0 : 0
+  if (by === 'stage') for (const s of [...steps, ...Object.entries(OUTCOME).map(([id, name]) => ({ id, name }))]) add(s.id, s.name, 0, 0)
+  for (const r of rows) {
+    const month = dayOf(r.startedAt).slice(0, 7), value = String(r.values[field ?? ''] ?? '').trim()
+    if (by === 'stage') add(r.step?.id ?? r.outcome, r.step?.name ?? '', 1, valueOf(r))
+    if (by === 'month') add(month, monthName(month), 1, valueOf(r))
+    if (by === 'field') add(value, value || 'Chưa điền', 1, valueOf(r))
+  }
+  const list = [...groups.values()]
+  if (by === 'month') list.sort((a, b) => a.key.localeCompare(b.key))
+  if (by === 'field') list.sort((a, b) => Number(!a.key) - Number(!b.key) || (b.sum ?? b.count) - (a.sum ?? a.count))
+  return { groups: list, count: rows.length, sum: sum ? rows.reduce((n, r) => n + valueOf(r), 0) : null, truncated: false }
+}
+
 // Invented rows for a preview: the same application always gives the same rows, and no text comes from a real case.
 export function sampleData(app: WorkspaceView): BlockData {
   const fields = fieldsOf(app)
@@ -50,14 +76,16 @@ export function sampleData(app: WorkspaceView): BlockData {
     }
   })
   const first = rows[0]!
+  const inScope = (scope: Scope) => rows.filter((r) => scope === 'all' || (scope === 'mine' ? r.mine : scope === 'waiting' ? r.taskId : r.outcome !== 'open'))
   return {
     async records({ scope = 'all', stages, q = '', limit = 50, offset = 0 }) {
-      const seen = rows.filter((r) => scope === 'all' || (scope === 'mine' ? r.mine : scope === 'waiting' ? r.taskId : r.outcome !== 'open'))
+      const seen = inScope(scope)
       const counts: Record<string, number> = {}
       for (const r of seen) { const k = r.step?.id ?? r.outcome; counts[k] = (counts[k] ?? 0) + 1 }
       const found = seen.filter((r) => (!stages?.length || (r.step && stages.includes(r.step.id))) && r.title.toLocaleLowerCase('vi').includes(q.trim().toLocaleLowerCase('vi')))
       return { rows: found.slice(offset, offset + limit), total: found.length, counts, truncated: false }
     },
+    async measure(q) { return measureRows(inScope(q.scope ?? 'all').filter((r) => !q.stages?.length || q.stages.includes(r.step?.id ?? r.outcome)), app.steps, q) },
     record: { row: first, events: [{ at: first.startedAt, text: app.create }, ...(first.step ? [{ at: first.startedAt, text: first.step.name }] : [])] },
     async register(id) {
       return { id, name: 'Sổ dữ liệu', revision: 1, parent: null, manage: false, edit: false, links: [],
