@@ -35,5 +35,5 @@ test('parallel requires a bundled child, two distinct local groups and a clean i
   const get = async <T>() => [{source}] as T
   const page = (step:string) => releasedPage(get,'svc','pfapp-0123456789abcdef:1:123',step,['local-a','local-b'])
   await assert.rejects(page('reviewTwo'),/độc lập/)
-  assert.equal((await page('reviewOne')).step,'reviewOne')
+  assert.equal((await page('reviewOne'))?.step,'reviewOne')
 })

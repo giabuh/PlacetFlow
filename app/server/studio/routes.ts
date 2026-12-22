@@ -3,19 +3,22 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Ctx } from '../index.ts'
 import { HttpError } from '../errors.ts'
 import { requireAdmin } from '../builder/routes.ts'
-import { deploy, locate, validate, verify, type Workspace, type Prepared, type Frozen } from './release.ts'
-import { audience, describeRelease, selection } from './selection.ts'
+import { deploy, locate, prepare, verify, type Workspace, type Prepared, type Frozen } from './release.ts'
+import { platformOf } from './generic-platform.ts'
+import type { Env } from './generic.ts'
+import { created, enrollmentOnly, isApp, kindOf, type AnyDraft } from './kind.ts'
+import type { Scope } from './selection.ts'
 import { manages } from '../workflow/ownership.ts'
-import { imported, portable, readDraft, type Draft, type Saved } from './application.ts'
+import { allowRecordLink } from '../registers/link.ts'
+import { studioKey } from './workspace.ts'
+import { imported, portable, readDraft, type Draft } from './application.ts'
 import { chat } from '../ai/agent.ts'
 import { suggest } from './suggest.ts'
-import { migrationPreview } from './migration.ts'
 import { trackingRoutes } from './tracking.ts'
 import { guestRoutes } from './guest-routes.ts'
 import { makeVerifier } from './guest-secrets.ts'
 import { shareOptions, guestForm, validId, type GuestPage, type Interest } from './guest.ts'
 import { isCheck, checkName } from './parallel.ts'
-import { review } from './impact.ts'
 import { example, pageProblem, STEP, validPayment, type TaskPage } from './manifest.ts'
 
 const enc = encodeURIComponent
@@ -32,8 +35,9 @@ const owner = (req: FastifyRequest) => {
   return enc(req.user.id)
 }
 
-type Release = { source: Draft; definition: string; revision: number }
-export async function releasedPage(gw: Ctx['gw'], svc: string, definition: string, step: string, roles:readonly string[] = []): Promise<TaskPage> {
+type Release<S = AnyDraft> = { source: S; definition: string; revision: number }
+// The page of an enrollment step. Undefined for any other application: its steps complete like those of an ordinary workflow.
+export async function releasedPage(gw: Ctx['gw'], svc: string, definition: string, step: string, roles:readonly string[] = []): Promise<TaskPage | undefined> {
   const child = definition.startsWith('pfsub-')
   let query = 'definition=eq.' + enc(definition)
   if (child) {
@@ -41,7 +45,12 @@ export async function releasedPage(gw: Ctx['gw'], svc: string, definition: strin
     if (!def.deploymentId || def.id !== definition) throw notFound()
     query = 'deployment=eq.'+enc(def.deploymentId)
   }
-  const [row] = await gw<Release[]>(svc, '/data/studio_release?select=source,definition&' + query)
+  const [found] = await gw<Release[]>(svc, '/data/studio_release?select=source,definition&' + query)
+  if (found?.source && isApp(found.source)) {
+    if (child) throw notFound()
+    return
+  }
+  const row = found as Release<Draft>
   if (child && (!row?.source.payment?.child || row.definition.split(':')[0] !== definition.split(':')[0].replace('pfsub-','pfapp-')))
     throw notFound()
   const payment = row?.source?.payment
@@ -59,11 +68,11 @@ export async function releasedPage(gw: Ctx['gw'], svc: string, definition: strin
   return page
 }
 
-export function studioRoutes(app: FastifyInstance, { gw, bffToken, deps, aiLimit }: Ctx) {
+export function studioRoutes(app: FastifyInstance, { gw, bffToken, idp, deps, aiLimit }: Ctx) {
   trackingRoutes(app, { gw, bffToken })
   guestRoutes(app, { gw, bffToken })
   const drafts = '/data/studio_app'
-  const guard = (row: Saved) => `revision=eq.${row.revision}&pending=is.null&active=${row.active === null ? 'is.null' : 'eq.' + row.active}`
+  const guard = (row: Workspace) => `revision=eq.${row.revision}&pending=is.null&active=${row.active === null ? 'is.null' : 'eq.' + row.active}`
   async function load(req: FastifyRequest) {
     const match = `id=eq.${param(req)}&owner=eq.${owner(req)}`
     const svc = await bffToken()
@@ -73,7 +82,8 @@ export function studioRoutes(app: FastifyInstance, { gw, bffToken, deps, aiLimit
   }
   app.get('/api/admin/studio', async (req) => {
     const user = owner(req)
-    return gw(await bffToken(), `${drafts}?owner=eq.${user}&select=id,active,revision,name:source->graph->process->>name&order=id`)
+    const rows = await gw<{ kind: string | null }[]>(await bffToken(), `${drafts}?owner=eq.${user}&select=id,active,revision,name:source->graph->process->>name,kind:source->>kind&order=id`)
+    return rows.map((row) => ({ ...row, kind: row.kind ?? 'enrollment' }))
   })
   app.get('/api/admin/studio/:id', async (req) => {
     const { id, revision, active, source } = (await load(req)).row
@@ -83,11 +93,12 @@ export function studioRoutes(app: FastifyInstance, { gw, bffToken, deps, aiLimit
     requireAdmin(req.user)
     return portable(imported(input(req).manifest))
   })
-  // Import creates a fresh workspace. Identity, role bindings and the register never travel.
+  // A graph starts an application from any workflow. An enrollment manifest creates a fresh workspace: identity, role
+  // bindings and the register never travel.
   app.post('/api/admin/studio', async (req) => {
     requireAdmin(req.user)
-    const source = imported(input(req).manifest === undefined ? example() : input(req).manifest)
-    const [row] = await gw<Saved[]>(await bffToken(), drafts + '?select=id,active,revision,source', {
+    const source = created(input(req))
+    const [row] = await gw<Workspace[]>(await bffToken(), drafts + '?select=id,active,revision,source', {
       method: 'POST', body: { owner: req.user.id, source },
     })
     return row
@@ -95,8 +106,8 @@ export function studioRoutes(app: FastifyInstance, { gw, bffToken, deps, aiLimit
   app.post('/api/admin/studio/:id/save', async (req) => {
     const { svc, match, row } = await load(req)
     if (row.revision !== input(req).revision || ('base' in input(req) && input(req).base !== row.active)) throw stale()
-    const source = readDraft(input(req).source)
-    const [next] = await gw<Saved[]>(svc, `${drafts}?${match}&${guard(row)}&select=id,active,revision,source`, {
+    const source = kindOf(row.source).read(input(req).source)
+    const [next] = await gw<Workspace[]>(svc, `${drafts}?${match}&${guard(row)}&select=id,active,revision,source`, {
       method: 'PATCH', prefer: 'return=representation', body: { source, revision: row.revision + 1 },
     })
     if (!next) throw stale()
@@ -104,7 +115,7 @@ export function studioRoutes(app: FastifyInstance, { gw, bffToken, deps, aiLimit
   })
   app.get('/api/admin/studio/:id/export', async (req) => {
     const { row } = await load(req)
-    return portable(row.source)
+    return kindOf(row.source).portable(row.source)
   })
   async function releaseContext(req: FastifyRequest) {
     const ctx = await load(req)
@@ -112,19 +123,23 @@ export function studioRoutes(app: FastifyInstance, { gw, bffToken, deps, aiLimit
     const body = input(req)
     if (req.method === 'POST' && (row.revision !== body.revision ||
         (body.base !== undefined || (body.scope ?? 'all') !== 'all') && body.base !== row.active)) throw stale()
-    let base: Draft | null = null
+    let base: AnyDraft | null = null
     if (row.active !== null) {
       const [prior] = await gw<Release[]>(svc, `/data/studio_release?select=source&app_id=eq.${row.id}&revision=eq.${row.active}`)
       if (!prior || !manages(req.user.roles, prior.source.graph.process.managers)) throw notFound()
       base = prior.source
     }
-    const local = await gw<{ ma: string }[]>(svc, '/data/vai_tro?select=ma')
-    return { ...ctx, gw, base, roles: local.map((role) => role.ma) }
+    const local = await gw<{ ma: string; ten: string }[]>(svc, '/data/vai_tro?select=ma,ten')
+    const roles = local.map((role) => role.ma)
+    // What a check of this source needs to know. Read again for every request, so a removed group or plugin is noticed.
+    const env = async (source: AnyDraft): Promise<Env> => ({ id: row.id, roles, actor: req.user.roles,
+      ...(kindOf(source).wide && await platformOf(app, { gw, bffToken, idp }, req, svc, row.id, source.graph, local)) })
+    return { ...ctx, gw, base, roles, env, kind: kindOf(row.source) }
   }
   app.get('/api/admin/studio/:id/guest', async (req, reply) => {
     reply.header('Cache-Control', 'no-store')
     const { svc, row, base } = await releaseContext(req)
-    if (!base) throw notFound()
+    enrollmentOnly(base)
     const [page] = await gw<GuestPage[]>(svc, '/data/studio_guest_page?select=id,heading,courses,mode,expires,recipient,used:used_at&app_id=eq.' + row.id + '&revision=eq.' + row.active)
     const [preset] = page ? [] : await gw<{ guest_preset: unknown }[]>(svc, drafts + '?select=guest_preset&id=eq.' + row.id + '&active=eq.' + row.active)
     if (!page && !preset) throw stale()
@@ -133,6 +148,7 @@ export function studioRoutes(app: FastifyInstance, { gw, bffToken, deps, aiLimit
   app.post('/api/admin/studio/:id/guest', async (req,reply) => {
     reply.header('Cache-Control', 'no-store')
     const { svc, row, base } = await releaseContext(req)
+    enrollmentOnly(row.source)
     const { previous, page, base: expected } = input(req)
     if (!base || expected !== row.active || row.pending || (previous !== null && !validId(previous))) throw stale()
     const form = guestForm(page)
@@ -149,28 +165,33 @@ export function studioRoutes(app: FastifyInstance, { gw, bffToken, deps, aiLimit
     return { active: row.active, page: 'closed' in result ? null : result, secret }
   })
   app.get('/api/admin/studio/:id/releases', async (req) => {
-    const { svc, row } = await releaseContext(req)
-    const rows = await gw<Parameters<typeof describeRelease>[0][]>(svc,
+    const { svc, row, kind } = await releaseContext(req)
+    const rows = await gw<{ revision: number; scope: Scope; source: AnyDraft }[]>(svc,
       `/data/studio_release?app_id=eq.${row.id}&select=revision,scope,source&order=revision.desc`)
-    const releases = rows.map(describeRelease)
+    const releases = rows.map(kind.describe)
     const pending = row.pending && { token: row.pending.token, scope: row.pending.scope }
     return { active: row.active, revision: row.revision, releases, pending }
   })
   app.post('/api/admin/studio/:id/suggest',aiLimit,async (req,reply) => {
     reply.header('Cache-Control','no-store')
     const {row,base,roles} = await releaseContext(req)
+    enrollmentOnly(row.source)
     if (row.pending || row.active !== input(req).base) throw stale()
     const source = readDraft(input(req).source)
-    return suggest(deps.chat ?? chat,source,base ?? imported(example()),roles,req.user.roles,input(req).goal)
+    return suggest(deps.chat ?? chat,source,base ? enrollmentOnly(base) : imported(example()),roles,req.user.roles,input(req).goal)
   })
   app.post('/api/admin/studio/:id/impact', async (req) => {
-    const { row, base, roles } = await releaseContext(req)
-    const { source, scope } = selection(input(req).source, base, input(req).scope)
-    const report = review(source, base ?? imported(example()), roles, req.user.roles)
-    return { ...report, active: row.active, scope, groups: audience(source.graph) }
+    const { row, base, env, kind } = await releaseContext(req)
+    const { source, scope } = kind.select(input(req).source, base, input(req).scope)
+    const report = kind.review(source, base, await env(source))
+    return { ...report, active: row.active, scope, groups: kind.groups(source) }
   })
 
   type Context = Awaited<ReturnType<typeof releaseContext>>
+  // Naming a register gives no right to it: its owner allows the application here, or already has.
+  async function allowRegister(req: FastifyRequest, { svc, row }: Context, { graph }: AnyDraft) {
+    if (graph.process.workspace) await allowRecordLink(gw, svc, req.user, graph.process.workspace, studioKey(row.id))
+  }
   async function activate(req: FastifyRequest, ctx: Context, release: Prepared | Frozen, deployment: string, groups: string[]) {
     const { svc, row } = ctx
     const definition = await verify(ctx, row.id, deployment, release.artifact)
@@ -181,31 +202,37 @@ export function studioRoutes(app: FastifyInstance, { gw, bffToken, deps, aiLimit
       p_token: 'token' in release ? release.token : null, p_definition: definition, p_deployment: deployment, p_groups: groups,
     } })
     if (!ok) throw stale()
+    app.dichVu.reset()
     return { active, definition, revision: 'token' in release ? row.revision : row.revision + 1 }
   }
   app.post('/api/admin/studio/:id/publish', async (req) => {
     const ctx = await releaseContext(req)
-    const { svc, row, match, roles, base } = ctx
+    const { svc, row, match, base, kind } = ctx
     if (row.pending || row.active === row.revision) throw stale()
     if (input(req).scope === 'auto') throw stale()
-    const { source, scope } = selection(row.source, base, input(req).scope)
-    const { xml, groups, artifact } = validate(row.id, source, roles, req.user.roles)
+    const { source, scope } = kind.select(row.source, base, input(req).scope)
+    const env = await ctx.env(source)
+    const release = prepare(source, env)
+    const { groups, artifact } = release
+    // Before the reservation, so a refusal leaves the draft as it was.
+    await allowRegister(req, ctx, source)
     const token = crypto.randomUUID()
     const pending = { token, scope, base: row.active, source, artifact }
     const [locked] = await gw<{ id: string }[]>(svc, `${drafts}?${match}&${guard(row)}&select=id`, {
       method: 'PATCH', prefer: 'return=representation', body: { pending },
     })
     if (!locked) throw stale()
-    const deployment = await deploy(ctx, row.id, token, xml, artifact)
+    const deployment = await deploy(ctx, row.id, token, release, env)
     return activate(req, ctx, pending, deployment, groups)
   })
   app.post('/api/admin/studio/:id/recover', async (req) => {
     const ctx = await releaseContext(req)
-    const { row, roles } = ctx
+    const { row } = ctx
     const pending = row.pending
     if (!pending || pending.token !== input(req).token || pending.base !== row.active) throw stale()
-    const { groups, artifact } = validate(row.id, pending.source, roles, req.user.roles)
+    const { groups, artifact } = prepare(pending.source, await ctx.env(pending.source))
     if (artifact !== pending.artifact) throw stale()
+    await allowRegister(req, ctx, pending.source)
     const deployment = await locate(ctx, row.id, pending.token)
     return activate(req, ctx, pending, deployment, groups)
   })
@@ -220,17 +247,18 @@ export function studioRoutes(app: FastifyInstance, { gw, bffToken, deps, aiLimit
   })
   app.post('/api/admin/studio/:id/migration-preview', async (req,reply) => {
     reply.header('Cache-Control','no-store')
-    const {svc,row,base,roles} = await releaseContext(req)
+    const {svc,row,base,env,kind} = await releaseContext(req)
     const {target} = input(req)
     if (!base || input(req).base !== row.active || row.pending || target === row.active || !Number.isSafeInteger(target)) throw stale()
     const [prior] = await gw<Frozen[]>(svc,`/data/studio_release?app_id=eq.${row.id}&revision=eq.${target}&select=source,definition,deployment,artifact,revision`)
     if (!prior || !manages(req.user.roles,prior.source.graph.process.managers)) throw notFound()
-    validate(row.id,base,roles,req.user.roles)
+    prepare(base,await env(base))
+    const [,...children] = kind.definitions(row.id,prior.source)
     const defs = await gw<{data:{id:string;deploymentId:string}[]}>(svc,
       '/workflow/repository/process-definitions?deploymentId='+enc(prior.deployment))
     const ids = defs.data.filter(d => d.deploymentId === prior.deployment && (d.id === prior.definition ||
-      (prior.source.payment?.child && d.id.startsWith(prior.definition.split(':')[0].replace('pfapp-','pfsub-')+':'))))
-    if (!ids.some(d => d.id === prior.definition) || ids.length !== (prior.source.payment?.child ? 2 : 1)) throw stale()
+      children.some(key => d.id.startsWith(key+':'))))
+    if (!ids.some(d => d.id === prior.definition) || ids.length !== children.length+1) throw stale()
     const tasks:string[] = []
     for (const {id} of ids) {
       const page = await gw<{total:number;data:{processDefinitionId:string;taskDefinitionKey:string}[]}>(svc,
@@ -239,16 +267,17 @@ export function studioRoutes(app: FastifyInstance, { gw, bffToken, deps, aiLimit
         throw new HttpError(409,'Không đọc được đầy đủ danh sách việc đang mở. Chưa thể so sánh.')
       tasks.push(...page.data.map(t => t.taskDefinitionKey))
     }
-    return migrationPreview(prior.source,base,tasks)
+    return kind.compare(prior.source,base,tasks)
   })
   app.post('/api/admin/studio/:id/rollback', async (req) => {
     const ctx = await releaseContext(req)
-    const { svc, row, roles } = ctx
+    const { svc, row } = ctx
     const { target, base } = input(req)
     if (base !== row.active || row.pending || target === base || !Number.isSafeInteger(target)) throw stale()
     const [prior] = await gw<Frozen[]>(svc, `/data/studio_release?app_id=eq.${row.id}&revision=eq.${target}&select=source,definition,deployment,artifact,revision`)
     if (!prior) throw notFound()
-    const { groups } = validate(row.id, prior.source, roles, req.user.roles)
+    const { groups } = prepare(prior.source, await ctx.env(prior.source))
+    await allowRegister(req, ctx, prior.source)
     return activate(req, ctx, prior, prior.deployment, groups)
   })
 
@@ -266,7 +295,7 @@ export function studioRoutes(app: FastifyInstance, { gw, bffToken, deps, aiLimit
     const body = input(req)
     const revision = await activeRevision(svc, id)
     const [release] = await gw<Release[]>(svc, `/data/studio_release?app_id=eq.${id}&revision=eq.${revision}&select=source,definition,revision`)
-    if (!release?.source.graph.process.starters?.some((role) => req.user.roles.includes(role))) throw notFound()
+    if (!release || !enrollmentOnly(release.source).graph.process.starters?.some((role) => req.user.roles.includes(role))) throw notFound()
     if (revision !== body.revision) throw new HttpError(409, 'Phiên bản đã thay đổi. Mở lại biểu mẫu trước khi ghi danh.', { code: 'intake-changed' })
     return { id, svc, body, release }
   }

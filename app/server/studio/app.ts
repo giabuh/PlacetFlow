@@ -13,6 +13,8 @@ export type ResolvedPage = Omit<Page, 'blocks'> & { blocks: ResolvedBlock[]; gen
 export type AppFinding = { level: 'block' | 'warning'; code: string; message: string; page: string; block?: string; field?: string }
 export type App = { key: string; name: string; subject: string; create: string; steps: FlowStep[]; pages: ResolvedPage[]; findings: AppFinding[] }
 
+// A start step may have no name of its own. The page still needs one a person can read.
+const createLabel = (flow: AppFlow, w: Workspace) => w.create || flow.start.name || 'Tạo ' + (w.subject || 'hồ sơ').toLowerCase()
 const HUMAN = { staff: 'staff', approval: 'review', approvalTask: 'review', revise: 'revise' } as const
 export const stepPageId = (step: string) => 'step-' + step
 
@@ -50,7 +52,7 @@ export function generatedPages(flow: AppFlow, w: Workspace = defaultWorkspace())
       { id: 'tasks', type: 'tasks' },
       { id: 'records', type: 'records', view: w.view, scope: 'all' },
     ]),
-    page('create', 'create', w.create || flow.start.name, [{ id: 'form', type: 'form' }]),
+    page('create', 'create', createLabel(flow, w), [{ id: 'form', type: 'form' }]),
     page('record', 'record', w.subject || flow.name, [{ id: 'summary', type: 'summary' }, { id: 'history', type: 'history' }]),
     ...flow.steps.map((s) => page(stepPageId(s.id), 'step', s.name, [{ id: 'summary', type: 'summary' }, { id: 'form', type: 'form' }], s.id)),
   ]
@@ -131,7 +133,7 @@ export function resolveApp(flow: AppFlow, workspace: Workspace = defaultWorkspac
     if (!workspace.registers.includes(link.register))
       findings.push({ level: 'block', code: 'register-missing', page: 'create', message: 'Chọn lại sổ dữ liệu lưu hồ sơ.' })
   }
-  return { key: flow.key, name: flow.name, subject: workspace.subject || flow.name, create: workspace.create || flow.start.name, steps: flow.steps, pages: resolved, findings }
+  return { key: flow.key, name: flow.name, subject: workspace.subject || flow.name, create: createLabel(flow, workspace), steps: flow.steps, pages: resolved, findings }
 }
 
 // Drops references to steps, fields, pages and stages that no longer exist. Everything else the administrator set stays.

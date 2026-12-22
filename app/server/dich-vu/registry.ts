@@ -6,6 +6,7 @@ import { definitionConfig } from '../workflow/bpmn.ts'
 import { congKhaiOf } from '../workflow/cong-khai.ts'
 import type { CongKhai } from '../workflow/cong-khai.ts'
 import type { GwCall } from '../workflow/types.ts'
+import { startableNow } from '../studio/generic-active.ts'
 
 export type DichVu = { ma: string; definitionId: string; key: string; ten: string; cfg: CongKhai; config: Record<string, string> }
 export type Registry = { list(): Promise<DichVu[]>; byMa(ma: string): Promise<DichVu | null>; configOf(definitionId: string): Promise<Record<string, string>>; reset(): void }
@@ -24,7 +25,9 @@ export function createRegistry({ gw, bffToken, now = Date.now, ttlMs = 30_000 }:
     return c
   }
   const load = async (): Promise<DichVu[]> => {
-    const defs = ((await gw(await bffToken(), '/workflow/repository/process-definitions?latest=true&suspended=false&size=1000&sort=name')) as { data: Def[] }).data
+    const svc = await bffToken()
+    const latest = ((await gw(svc, '/workflow/repository/process-definitions?latest=true&suspended=false&size=1000&sort=name')) as { data: Def[] }).data
+    const defs = await startableNow(gw, svc, latest)
     const rows = await Promise.all(defs.map(async (d): Promise<DichVu | null> => {
       // One definition whose read fails is left out of this load; it is not remembered (configOf drops it) and is tried again next time.
       const config = await configOf(d.id).catch(() => null)

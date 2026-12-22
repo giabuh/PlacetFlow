@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: Apache-2.0
+// The release rules of an application made from any workflow (D37). Pure: the caller brings what the organization and the
+// platform know (Env), so the API and the mock agree. The enrollment drafts keep their own rules in application.ts.
+import type { CanvasCheckCtx, CanvasFinding, CanvasGraph } from '../canvas/types.ts'
+import { packageFiles } from '../builder/build.ts'
+import { checkFiles, checkGraph, checkGraphShape } from '../canvas/check.ts'
+import { prepareGraph } from '../canvas/model.ts'
+import { groupsNamedBy } from '../canvas/output-values.ts'
+import { graphToPackage } from '../canvas/write.ts'
+import { HttpError } from '../errors.ts'
+import { checkRecordLink } from '../registers/link.ts'
+import type { Book } from '../registers/model.ts'
+import { availableTemplates } from '../workflow/templates.ts'
+import { validatePackage } from '../workflow/validate.ts'
+import { t, T } from '../org/terms.ts'
+import { flowOf, resolveApp, type App, type FlowField, type ResolvedBlock, type ResolvedPage } from './app.ts'
+import type { MigrationPreview } from './migration.ts'
+import { defaultWorkspace, studioKey } from './workspace.ts'
+
+export type AppDraft = { kind: 'app'; graph: CanvasGraph; slug: string; version: string }
+// roles: every group code of the organization. actor: the groups of the administrator. also: findings only the server can
+// compute (the people holding a group, the other public services). book: the register the cases are kept in, absent when
+// the administrator may not use it.
+export type Env = Pick<CanvasCheckCtx, 'sources' | 'plugins' | 'roleList' | 'terms'> & {
+  id: string
+  roles: string[]
+  actor: string[]
+  also?: (graph: CanvasGraph) => CanvasFinding[]
+  book?: Book
+}
+// A finding opens a page (block, field) or a workflow step (node, field). Without either it concerns the application settings.
+export type Finding = {
+  level: 'block' | 'warning' | 'automatic' | 'preserved'
+  code: string
+  message: string
+  page?: string
+  block?: string
+  node?: string
+  edge?: string
+  field?: string
+  column?: number // of the linked register
+}
+export type Impact = { findings: Finding[]; blocked: boolean }
+export type Built = { key: string; groups: string[]; files: { name: string; xml: string }[] }
+
+export function readApp(input: unknown): AppDraft {
+  const draft = input as AppDraft | null
+  if (draft?.kind !== 'app') throw new HttpError(400, 'Bản nháp không đúng loại ứng dụng.')
+  const shape = checkGraphShape(draft.graph)
+  if (!shape.ok) throw new HttpError(400, shape.findings[0]?.message ?? 'Luồng không hợp lệ.')
+  const { graph, slug, version } = draft
+  if (typeof slug !== 'string' || slug.length > 40 || typeof version !== 'string' || version.length > 24) throw new HttpError(400, 'Kiểm tra mã và phiên bản gói.')
+  return { kind: 'app', slug, version, graph: { ...graph, process: { ...graph.process, workspace: graph.process.workspace ?? defaultWorkspace() } } }
+}
+
+const HANDLED = ['approval', 'approvalTask', 'staff']
+type Handler = { groups: string[] | null; groupFrom: string | null }
+const handlers = (graph: CanvasGraph) => graph.nodes.filter((n) => HANDLED.includes(n.kind)).map((n) => ({ node: n.id, name: n.name, ...n.props as Handler }))
+
+// Every group the release depends on. The database checks them again when it switches versions.
+function groupsIn(graph: CanvasGraph): string[] {
+  return [...new Set([...graph.process.managers, ...graph.process.starters ?? [],
+    ...handlers(graph).flatMap((h) => h.groupFrom ? groupsNamedBy(graph.tables, h.groupFrom) : h.groups ?? []),
+    ...(graph.process.workspace?.pages ?? []).flatMap((p) => p.audience)])].sort()
+}
+
+// Everything that can stop a release, found with the checks an ordinary Canvas deployment runs.
+function inspect(draft: AppDraft, env: Env): { findings: Finding[]; graph: CanvasGraph; app: App; built?: Built } {
+  const { id, roles, actor, also, book, ...known } = env
+  const sources = known.sources ?? {}
+  const templates = availableTemplates()
+  const key = studioKey(id)
+  const graph = prepareGraph({ ...draft.graph, process: { ...draft.graph.process, key, keySource: 'deployed' } }, { sources })
+  const findings: Finding[] = []
+  const add = (level: Finding['level'], code: string, message: string, at: Partial<Finding> = {}) => findings.push({ level, code, message, ...at })
+  const canvas = (list: CanvasFinding[]) => {
+    for (const { severity, code, message, node, edge, field } of list)
+      add(severity === 'error' ? 'block' : 'warning', code, message, { ...(node && { node }), ...(edge && { edge }), ...(field && { field }) })
+  }
+  if (!graph.process.name.trim()) add('block', 'process-name', 'Hãy đặt tên ứng dụng.')
+  if (!/^[a-z][a-z0-9-]{2,39}$/.test(draft.slug)) add('block', 'slug', 'Kiểm tra mã gói.')
+  if (!/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(draft.version)) add('block', 'version', 'Kiểm tra phiên bản gói.')
+  canvas(checkGraph(graph, { ...known, sources, templates, roles, callerGroups: actor, isNewKey: true }).findings)
+  canvas(also?.(graph) ?? [])
+  const app = resolveApp(flowOf(graph), graph.process.workspace)
+  findings.push(...app.findings)
+  const start = graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? []
+  const create = app.pages.find((p) => p.kind === 'create')!.id
+  const reported = new Set(app.findings.filter((f) => !f.block && f.page === 'create').map((f) => f.field ?? f.code))
+  for (const { message, code, ...at } of checkRecordLink(graph.process.workspace!, start, book, start.filter((f) => f.personal).map((f) => f.id)))
+    if (!reported.has(at.field ?? code)) add('block', code, message, { page: create, ...at })
+  for (const page of app.pages) if (page.audience.some((g) => !roles.includes(g)))
+    add('block', 'audience-unknown', 'Trang “' + page.title + '” dành cho một nhóm không còn trong tổ chức.', { page: page.id })
+  const blocked = () => findings.some((f) => f.level === 'block')
+  if (blocked()) return { findings, graph, app }
+  const out = graphToPackage(graph, { sources })
+  const files = packageFiles(key, out)
+  canvas(checkFiles(files))
+  if (blocked()) return { findings, graph, app }
+  try {
+    validatePackage({ bpmn: out.bpmn, dmns: Object.values(out.dmns) }, sources, templates, known.plugins)
+  } catch (err) {
+    if (!(err instanceof HttpError)) throw err
+    add('block', 'package', err.message)
+    return { findings, graph, app }
+  }
+  return { findings, graph, app, built: { key, groups: groupsIn(graph), files } }
+}
+
+export function buildApp(draft: AppDraft, env: Env): Built {
+  const { findings, built } = inspect(draft, env)
+  if (!built) throw new HttpError(400, findings.find((f) => f.level === 'block')!.message)
+  return built
+}
+
+const same = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b)
+// A stored draft comes back with its keys in another order.
+const canonical = (v: unknown): string => JSON.stringify(v, (_, x) => x && typeof x === 'object' && !Array.isArray(x)
+  ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x) ?? ''
+
+export function reviewApp(draft: AppDraft, base: AppDraft | null, env: Env): Impact {
+  const { findings: all, graph, app } = inspect(draft, env)
+  // Advice the active release already lives with is not an effect of this one.
+  const known = new Set(base ? inspect(base, env).findings.filter((f) => f.level === 'warning').map(canonical) : [])
+  const findings = all.filter((f) => !known.has(canonical(f)))
+  if (base) {
+    const broken = new Set(findings.filter((f) => f.level === 'block').map((f) => f.page))
+    findings.push(...changes(base, graph, app, env).filter((f) => f.code !== 'page-kept' || !broken.has(f.page)))
+  }
+  return { findings, blocked: findings.some((f) => f.level === 'block') }
+}
+
+function changes(base: AppDraft, graph: CanvasGraph, app: App, env: Env): Finding[] {
+  const out: Finding[] = []
+  const note = (level: Finding['level'], code: string, message: string, at: Partial<Finding> = {}) => out.push({ level, code, message, ...at })
+  const [old, now] = [flowOf(base.graph), flowOf(graph)]
+  const record = t(env.terms, 'hoSo')
+  if (old.name !== now.name) note('automatic', 'renamed', 'Tên hiển thị đổi từ “' + old.name + '” sang “' + now.name + '”.')
+
+  const startId = graph.nodes.find((n) => n.kind === 'start')?.id
+  const pageOf = (step?: string) => app.pages.find((p) => step === undefined ? p.kind === 'create' : p.step === step)
+  const labelOf = (page: ResolvedPage | undefined, field: string) => {
+    const find = (blocks: ResolvedBlock[]): string | undefined => {
+      for (const b of blocks) {
+        const name = b.type === 'form' ? b.fields?.find((f) => f.id === field)?.name : find(b.children ?? [])
+        if (name !== undefined) return name
+      }
+    }
+    return find(page?.blocks ?? [])
+  }
+  function fields(before: FlowField[], after: FlowField[], node?: string, step?: string) {
+    const page = pageOf(step)
+    const at = (field: string) => ({ ...(page && { page: page.id }), ...(node && { node }), field })
+    const place = ' ở “' + (page?.title ?? '') + '”.'
+    const known = new Map(before.map((f) => [f.id, f]))
+    for (const f of after) {
+      const prior = known.get(f.id)
+      known.delete(f.id)
+      const shown = labelOf(page, f.id) ?? f.name
+      if (!prior) note('automatic', 'field-new', 'Thêm mục “' + f.name + '”' + place, at(f.id))
+      else {
+        if (prior.name !== f.name) shown === f.name ? note('automatic', 'field-renamed', 'Mục “' + prior.name + '” đổi thành “' + f.name + '”' + place, at(f.id))
+          : note('preserved', 'label-kept', 'Giữ nhãn riêng “' + shown + '” cho mục “' + f.name + '”' + place, at(f.id))
+        if (prior.type !== f.type || prior.required !== f.required) note('automatic', 'field-changed', 'Mục “' + f.name + '” đổi kiểu dữ liệu hoặc yêu cầu bắt buộc' + place, at(f.id))
+      }
+    }
+    for (const f of known.values()) note('automatic', 'field-removed', 'Bỏ mục “' + f.name + '”' + place, at(f.id))
+  }
+  fields(old.start.fields, now.start.fields, startId)
+  const steps = new Map(old.steps.map((s) => [s.id, s]))
+  for (const s of now.steps) {
+    const prior = steps.get(s.id)
+    steps.delete(s.id)
+    const at = { page: pageOf(s.id)?.id, node: s.id }
+    if (!prior) { note('automatic', 'step-new', 'Thêm bước “' + s.name + '” cùng trang của bước.', at); continue }
+    if (prior.name !== s.name) note('automatic', 'step-renamed', 'Bước “' + prior.name + '” đổi thành “' + s.name + '”.', at)
+    if (!same(prior.reads, s.reads)) note('warning', 'reads-changed', 'Bước “' + s.name + '” thay đổi dữ liệu được xem.', at)
+    fields(prior.fields, s.fields, s.id, s.id)
+  }
+  for (const s of steps.values()) note('warning', 'step-removed', 'Bỏ bước “' + s.name + '” với ' + record + ' mới. ' + T(env.terms, 'hoSo') + ' đang xử lý vẫn theo bản cũ.', { node: s.id })
+
+  // A changed page is worth a line. A customized page the workflow did not touch is not.
+  const before = new Map(resolveApp(old, base.graph.process.workspace).pages.map((p) => [p.id, p]))
+  for (const p of app.pages) {
+    const prior = before.get(p.id)
+    if (p.generated && prior && !prior.generated) note('automatic', 'page-reset', 'Trang “' + p.title + '” trở lại nội dung theo quy trình.', { page: p.id })
+    else if (!p.generated && !same(prior, p)) note('preserved', 'page-kept', 'Trang “' + p.title + '” dùng cách trình bày đã chỉnh.', { page: p.id })
+  }
+
+  const names = new Map((env.roleList ?? []).map((r) => [r.ma, r.ten]))
+  const list = (h: Handler | undefined) => h?.groupFrom ? 'nhóm lấy theo dữ liệu' : h?.groups ? h.groups.map((g) => names.get(g) || g).join(', ') : 'mọi người'
+  const moved = (code: string, what: string, a: Handler, b: Handler, node?: string) => {
+    const key = (h: Handler) => h.groupFrom ? { from: h.groupFrom } : h.groups && [...h.groups].sort()
+    if (!same(key(a), key(b))) note('warning', code, what + ' đổi từ “' + list(a) + '” sang “' + list(b) + '” với ' + record + ' mới.', { ...(node && { node }) })
+  }
+  const fixed = (groups: string[] | null) => ({ groups, groupFrom: null })
+  moved('group-managers', 'Nhóm quản lý', fixed(base.graph.process.managers), fixed(graph.process.managers))
+  moved('group-starters', 'Nhóm được tạo ' + record, fixed(base.graph.process.starters), fixed(graph.process.starters))
+  const was = new Map(handlers(base.graph).map((h) => [h.node, h]))
+  for (const h of handlers(graph)) if (was.has(h.node)) moved('group-step', 'Nhóm xử lý “' + h.name + '”', was.get(h.node)!, h, h.node)
+  return out
+}
+
+export function selectApp(input: unknown, active: AppDraft | null, scope: unknown = 'all'): { source: AppDraft; scope: 'all' | 'page' } {
+  const draft = input as AppDraft
+  const pages = active && { ...active, graph: { ...active.graph, process: { ...active.graph.process, workspace: draft.graph.process.workspace } } }
+  // The administrator still confirms the explicit scope returned by impact.
+  if (scope === 'auto') scope = pages && !same(draft.graph, active.graph) && same(draft.graph, pages.graph) ? 'page' : 'all'
+  if (scope === 'all') return { source: draft, scope }
+  if (scope !== 'page') throw new HttpError(400, 'Chọn lại phạm vi xuất bản.')
+  if (!pages) throw new HttpError(400, 'Cần xuất bản ứng dụng trước khi cập nhật riêng trang.')
+  return { source: pages, scope }
+}
+
+export function appGroups(graph: CanvasGraph) {
+  return { managers: graph.process.managers, starters: graph.process.starters,
+    steps: handlers(graph).map(({ node, name, groups, groupFrom }) => ({ node, name, groups, groupFrom })) }
+}
+export const describeApp = ({ revision, scope, source }: { revision: number; scope: string; source: AppDraft }) => ({
+  revision, scope, name: source.graph.process.name, version: source.version,
+  steps: flowOf(source.graph).steps.map((s) => s.name),
+  pages: (source.graph.process.workspace?.pages ?? []).map((p) => p.title),
+  groups: appGroups(source.graph),
+})
+
+// Steps are matched by ID. Never guess a replacement by name.
+export function compareApp(before: AppDraft, after: AppDraft, tasks: string[]): MigrationPreview {
+  const counts = new Map<string, number>()
+  for (const step of tasks) counts.set(step, (counts.get(step) ?? 0) + 1)
+  const contracts = (graph: CanvasGraph) => {
+    const groups = new Map(handlers(graph).map((h) => [h.node, h.groupFrom ? { from: h.groupFrom } : [...h.groups ?? []].sort()]))
+    return new Map(flowOf(graph).steps.map((s) => [s.id, { ...s, group: groups.get(s.id) ?? null,
+      inputs: s.fields.map(({ id, type, required }) => ({ id, type, required })).sort((a, b) => (a.id < b.id ? -1 : 1)) }]))
+  }
+  const [old, now] = [contracts(before.graph), contracts(after.graph)]
+  const rows = [...counts].map(([step, count]) => {
+    const [from, to] = [old.get(step), now.get(step)]
+    const reason = !from || !to || from.kind !== to.kind ? 'Không có bước tương ứng'
+      : !same(from.group, to.group) ? 'Thay đổi nhóm xử lý'
+      : !same(from.inputs, to.inputs) ? 'Thay đổi dữ liệu cần nhập'
+      : !same(from.reads, to.reads) ? 'Thay đổi dữ liệu được xem'
+      : null
+    return { name: from?.name ?? 'Bước không xác định', target: to?.name, count, reason, fields: from?.fields.map((f) => f.id) ?? [] }
+  })
+  return { total: tasks.length, blocked: rows.some((r) => r.reason), rows }
+}

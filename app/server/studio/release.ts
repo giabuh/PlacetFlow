@@ -9,11 +9,13 @@ import { extractChild } from '../canvas/child.ts'
 import { zipStore } from '../canvas/zip.ts'
 import { manages } from '../workflow/ownership.ts'
 import { compile, type Draft, type Saved } from './application.ts'
+import { buildApp, type AppDraft, type Built, type Env } from './generic.ts'
+import { kindOf, type AnyDraft, type KindName } from './kind.ts'
 import type { Scope } from './selection.ts'
 
-export type Prepared = { token: string; base: number | null; source: Draft; artifact: string; scope: Scope }
-export type Workspace = Saved & { pending: Prepared | null }
-export type Frozen = { source: Draft; artifact: string; definition: string; deployment: string; revision: number }
+export type Prepared = { token: string; base: number | null; source: AnyDraft; artifact: string; scope: Scope }
+export type Workspace = Omit<Saved, 'source'> & { source: AnyDraft; pending: Prepared | null }
+export type Frozen = { source: AnyDraft; artifact: string; definition: string; deployment: string; revision: number }
 type Engine = { gw: Ctx['gw']; svc: string }
 import { studioKey as keyFor } from './workspace.ts'
 const attemptName = (id: string, token: string) => keyFor(id) + '@' + token
@@ -45,16 +47,32 @@ ${fork(source.reviewers)}
   return { key, xml, groups, artifact: JSON.stringify({[key]:parent,[childKey]:leaf}) }
 }
 
+export type Release = Built & { artifact: string }
+const builders: Record<KindName, (source: never, env: Env) => Release> = {
+  enrollment(source: Draft, { id, roles, actor }: Env) {
+    const { key, xml, groups, artifact } = validate(id, source, roles, actor)
+    return { key, groups, artifact, files: [{ name: key + '.bpmn20.xml', xml }] }
+  },
+  app(source: AppDraft, env: Env) {
+    if (!manages(env.actor, source.graph.process.managers)) throw new HttpError(403, 'Bạn phải thuộc nhóm quản lý đã chọn.')
+    const built = buildApp(source, env)
+    const [bpmn, ...dmns] = built.files
+    return { ...built, artifact: pinDecisions(bpmn.xml, dmns).bpmn }
+  },
+}
+// Every check a release must pass, then the exact files to deploy and the workflow the engine must hold afterwards.
+export const prepare = (source: AnyDraft, env: Env): Release => builders[kindOf(source).name](source as never, env)
+
 // Only the winner of the database reservation calls this. A retry is read-only in Flowable.
-export async function deploy({ gw, svc }: Engine, id: string, token: string, xml: string, artifact:string) {
+export async function deploy({ gw, svc }: Engine, id: string, token: string, { files, artifact }: Release, { sources = {}, plugins }: Pick<Env, 'sources' | 'plugins'> = {}) {
   if (artifact.startsWith('{')) {
-    const files = Object.entries(JSON.parse(artifact) as Record<string,string>).map(([key,data]) => ({ name:key+'.bpmn20.xml',data }))
+    const parts = Object.entries(JSON.parse(artifact) as Record<string,string>).map(([key,data]) => ({ name:key+'.bpmn20.xml',data }))
     const form = new FormData()
-    form.append('file', new Blob([new Uint8Array(zipStore(files))], {type:'application/zip'}),'release.zip')
+    form.append('file', new Blob([new Uint8Array(zipStore(parts))], {type:'application/zip'}),'release.zip')
     const dep = await gw<{id:string}>(svc,repository+'deployments?deploymentName='+enc(attemptName(id, token)),{method:'POST',form})
     return dep.id
   }
-  const dep = await deployPackage(gw, svc, [{ name: keyFor(id) + '.bpmn20.xml', xml }], {}, undefined, attemptName(id, token))
+  const dep = await deployPackage(gw, svc, files, sources, plugins, attemptName(id, token))
   return dep.deploymentId
 }
 

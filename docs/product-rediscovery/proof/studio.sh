@@ -40,6 +40,7 @@ for round in 1 2; do docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <a
 for round in 1 2; do docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <app/sql/040_studio_access.sql; done
 docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <app/sql/041_studio_tracking.sql
 docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <app/sql/042_studio_accounting.sql
+for round in 1 2; do docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <app/sql/047_studio_generic.sql; done
 docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <app/sql/001_app.sql
 docker exec "$pg" psql -v ON_ERROR_STOP=1 -U postgres -c 'grant select on api.requests to app_user'
 for round in 1 2; do docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <app/sql/046_requests_owner_time.sql; done

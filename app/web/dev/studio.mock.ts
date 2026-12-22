@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Disposable workspace per mock page load. The actual review and validation stay shared.
-import { imported, portable, readDraft, type Draft, type Saved } from '../../server/studio/application.ts'
-import { audience, describeRelease, selection, type Scope } from '../../server/studio/selection.ts'
+import { SOURCES } from '../../test/support/test-sources.ts'
+import { imported, portable, type Saved } from '../../server/studio/application.ts'
+import { created, enrollmentOnly, isApp, kindOf, type AnyDraft } from '../../server/studio/kind.ts'
+import type { Scope } from '../../server/studio/selection.ts'
 import { example } from '../../server/studio/manifest.ts'
-import { migrationPreview } from '../../server/studio/migration.ts'
-import { review } from '../../server/studio/impact.ts'
 import { apiError } from '../src/core/api-error.ts'
+import { pluginManifests } from './builder-fixtures.ts'
 import { roles } from './fixtures.ts'
+import { ownBook } from './registers.mock.ts'
 
 import { guestForm, shareOptions, type GuestPage, type Interest } from '../../server/studio/guest.ts'
 import { demoCustomer, host } from './guest-channel.ts'
@@ -18,23 +20,25 @@ function revoke(id: string) {
   publicPages.get(id)?.channel.close()
   publicPages.delete(id)
 }
-const apps = new Map<string, Saved>()
-const live = new Map<string, { revision: number; scope: Scope; source: Draft }[]>()
+const apps = new Map<string, Omit<Saved, 'source'> & { source: AnyDraft }>()
+const live = new Map<string, { revision: number; scope: Scope; source: AnyDraft }[]>()
 
 export function studioMock(route: string, get: boolean, body: unknown, actor: string[]) {
   if (!actor.includes('quan-tri-quy-trinh')) throw apiError(403, { message: 'Bạn không có quyền quản trị.' })
-  const input = (body ?? {}) as { manifest?: unknown; revision?: number; source?: unknown; base?: number | null; scope?: Scope; target?: number }
+  const input = (body ?? {}) as { manifest?: unknown; revision?: number; source?: unknown; base?: number | null; scope?: Scope; target?: number; graph?: unknown }
   if (route === '/admin/studio/preview') return portable(imported(input.manifest))
   if (route === '/admin/studio') {
-    if (get) return [...apps.values()].map(({ id, revision, active, source }) => ({ id, revision, active, name: source.graph.process.name }))
+    if (get) return [...apps.values()].map(({ id, revision, active, source }) => ({ id, revision, active, name: source.graph.process.name, kind: kindOf(source).name }))
     const id = crypto.randomUUID()
-    const saved = { id, revision: 1, active: null, source: imported(input.manifest ?? example()) }
+    const saved = { id, revision: 1, active: null, source: created(input) }
     apps.set(id, saved)
     return saved
   }
   const [, , , id, op] = route.split('/')
   const row = apps.get(id)
   if (!row) throw apiError(404, { message: 'Không tìm thấy ứng dụng.' })
+  const kind = kindOf(row.source)
+  if (isApp(row.source) && (op === 'guest' || op === 'suggest')) throw apiError(404, { message: 'Không tìm thấy ứng dụng.' })
   if (op === 'guest') {
     const previous = publicPages.get(id)?.page ?? null
     if (get) return { active: row.active, page: previous, preset: presets.get(id) }
@@ -57,16 +61,16 @@ export function studioMock(route: string, get: boolean, body: unknown, actor: st
     }
     return { active: row.active, page, secret }
   }
-  if (get && op === 'export') return portable(row.source)
+  if (get && op === 'export') return kind.portable(row.source)
   const history = live.get(id) ?? []
   if (get && op === 'releases') return {
     revision: row.revision, active: row.active, pending: null,
-    releases: history.map(describeRelease),
+    releases: history.map(kind.describe),
   }
   if (get) return row
   if (row.revision !== input.revision) throw apiError(409, { message: 'Bản nháp đã thay đổi.' })
   if (op === 'save') {
-    row.source = readDraft(input.source)
+    row.source = kind.read(input.source)
     row.revision++
     return row
   }
@@ -83,11 +87,12 @@ export function studioMock(route: string, get: boolean, body: unknown, actor: st
   if (op === 'migration-preview') {
     const previous = history.find(r => r.revision === input.target)
     if (!previous || !base || row.active !== input.base) throw apiError(409,null)
-    return migrationPreview(previous.source, base, previous.source.payment ? ['payment'] : [])
+    return kind.compare(previous.source, base, 'payment' in previous.source ? ['payment'] : [])
   }
-  const { source, scope } = selection(op === 'impact' ? input.source : row.source, base, input.scope)
-  const result = review(source, base ?? imported(example()), roles().map((r) => r.ma), actor)
-  if (op === 'impact') return { ...result, active: row.active, scope, groups: audience(source.graph) }
+  const { source, scope } = kind.select(op === 'impact' ? input.source : row.source, base, input.scope)
+  const result = kind.review(source, base, { id, roles: roles().map((r) => r.ma), roleList: roles(), actor, sources: SOURCES, book: ownBook(source.graph.process.workspace?.record?.register),
+    plugins: new Map(pluginManifests.map((p) => [`plugin.${p.id}.v${Number(p.version.split('.')[0])}`, p])) })
+  if (op === 'impact') return { ...result, active: row.active, scope, groups: kind.groups(source) }
   if (op !== 'publish' || result.blocked) throw apiError(400, { message: 'Kiểm tra các mục còn thiếu.' })
   revoke(id)
   row.active = row.revision
@@ -108,8 +113,8 @@ export function receptionMock(route: string, get: boolean, body: unknown, actor:
   }
   const forms = [...apps.values()].flatMap(({ id, active }) => {
     const release = live.get(id)?.find(item => item.revision === active)
-    if (!release || !release.source.graph.process.starters?.some(role => actor.includes(role))) return []
-    const manifest = portable(release.source)
+    if (!release || isApp(release.source) || !release.source.graph.process.starters?.some(role => actor.includes(role))) return []
+    const manifest = portable(enrollmentOnly(release.source))
     const { title, phone, fee } = manifest.labels
     return [{ id, revision: release.revision, name: manifest.workflow.label, labels: { title, phone, fee } }]
   })
