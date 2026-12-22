@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Process administration: deployed processes, their impact, and the way to the canvas. -->
+<!-- Process administration: applications and processes, drafts included, their impact, and the way to both views of the canvas. -->
 <script setup lang="ts">
-import { ref, inject, watch, onMounted, type PropType } from 'vue'
+import { computed, ref, inject, watch, onMounted, type PropType } from 'vue'
 import type { NhapListResponse } from '../../../../server/canvas/types.ts'
 import type { ThayDoiImpactResponse } from '../../../../server/ekg/types.ts'
-import type { AdminProcessesResponse, AdminProcessRow, DeadLetterJob, DeadLettersResponse } from '../../../../server/workflow/types.ts'
+import type { AdminProcessesResponse, DeadLetterJob, DeadLettersResponse } from '../../../../server/workflow/types.ts'
 import { api } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
 import { NAVIGATE, RUN, RELOAD } from '../../core/run.ts'
@@ -18,20 +18,30 @@ import UiBadge from '../../ui/UiBadge.vue'
 import TacDong from '../thay-doi/TacDong.vue'
 import { processTitle, roleName, type RoleCatalogItem } from '../../layout/nav.ts'
 import { processHealth } from './admin-health.ts'
+import { adminRows, canvasOf, releaseOf, type AdminRow, type StudioRow } from './admin-apps.ts'
 import { newDraft, dropNewDraft } from '../canvas/model/session.ts'
 
-type AdminRow = Omit<AdminProcessRow, 'name'> & { name?: string }
+type CallApi = <T = unknown>(path: string) => Promise<T>
 type LeftoverDraft = { graph: { process: { name?: string } } }
 type ServerDraft = NhapListResponse['items'][number]
 type ImpactModal = { name: string; result: ThayDoiImpactResponse | null; error: string }
 type StuckModal = { key: string; name: string; items: DeadLettersResponse | null; error: string }
 
 // `roles`: /api/roles as App.vue loaded it, null until it arrives.
-const props = defineProps({ roles: Array as PropType<RoleCatalogItem[] | null>, username: { type: String, required: true }, busy: String })
+const props = defineProps({ roles: Array as PropType<RoleCatalogItem[] | null>, username: { type: String, required: true }, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
 const run = inject(RUN)!
 const navigate = inject(NAVIGATE)!
 
-const list = ref<AdminRow[]>([])
+const deployed = ref<AdminProcessesResponse>([])
+const studio = ref<StudioRow[]>([])
+const studioError = ref(false)
+const list = computed(() => adminRows(deployed.value, studio.value))
+const loadDeployed = async () => { deployed.value = await props.callApi<AdminProcessesResponse>('/admin/processes') }
+async function loadStudio() {
+  studioError.value = false
+  try { const found = await props.callApi<StudioRow[]>('/admin/studio'); studio.value = Array.isArray(found) ? found : [] } catch { studioError.value = true }
+}
+const open = (row: AdminRow, view: 'flow' | 'app') => navigate(...canvasOf(row, view))
 
 // A leftover canvas draft is asked about here, before the canvas opens. Closing the dialog stays on the list.
 const leftover = ref<LeftoverDraft | null>(null)
@@ -47,18 +57,19 @@ const discard = () => { dropNewDraft(storage!, props.username); leftover.value =
 // A process that declares no managing group (quanLyNhom) can be changed by every process administrator. Until the role
 // list arrives the cell stays empty, so a role code never shows before its label.
 const managersOf = (row: AdminRow) => {
+  if (!row.version) return 'Chỉ bạn'
   if (!row.managers?.length) return 'Mọi quản trị'
   return props.roles ? row.managers.map((r) => roleName(r, props.roles)).join(', ') : ''
 }
 
 // Drafts an AI assistant built on the server (Task 13's routes); a failed call just leaves the block out.
 const serverDrafts = ref<ServerDraft[]>([])
-const loadDrafts = async () => { try { serverDrafts.value = (await api<NhapListResponse>('/admin/canvas/nhap')).items ?? [] } catch { serverDrafts.value = [] } }
+const loadDrafts = async () => { try { serverDrafts.value = (await props.callApi<NhapListResponse>('/admin/canvas/nhap')).items ?? [] } catch { serverDrafts.value = [] } }
 const dropServerDraft = (row: ServerDraft) => run('Đang xóa…', async () => {
   try { await api(`/admin/canvas/nhap/${encodeURIComponent(row.id)}`, { method: 'DELETE' }) } finally { await loadDrafts() }
 })
 
-const load = () => Promise.all([loadDrafts(), run('Đang tải…', async () => { list.value = await api<AdminProcessesResponse>('/admin/processes') as AdminRow[] })])
+const load = () => Promise.all([loadDrafts(), run('Đang tải…', async () => { await Promise.all([loadDeployed(), loadStudio()]) })])
 
 // "Tác động" of a row: the running version against the one before (GET /api/thay-doi/:key), in a dialog on this page.
 // A process with one version answers 400 with the sentence to show.
@@ -87,15 +98,15 @@ const retryStuck = (job: DeadLetterJob) => run('Đang thử chạy lại…', as
   if (stuck.value) {
     stuck.value = { ...stuck.value, items: await api<DeadLettersResponse>(`/admin/processes/${encodeURIComponent(stuck.value.key)}/deadletters`) }
   }
-  list.value = await api<AdminProcessesResponse>('/admin/processes') as AdminRow[]
+  await loadDeployed()
 })
 
 const columns = [
   { key: 'name', label: 'Tên', primary: true, class: 'w-full min-w-40 wrap-anywhere' },
+  { key: 'kind', label: 'Loại' },
   { key: 'health', label: 'Tình trạng' },
   { key: 'managers', label: 'Nhóm quản lý' },
   { key: 'version', label: 'Phiên bản' },
-  { key: 'deployedAt', label: 'Triển khai' },
   { key: 'running', label: 'Đang chạy' },
   { key: 'open', label: 'Thao tác', actions: true },
 ]
@@ -112,24 +123,31 @@ watch(inject(RELOAD)!, load)
 
 <template>
   <div class="flex flex-col gap-4">
-    <UiPanel :title="`${T('quyTrinh')} đã triển khai`" flush>
+    <UiPanel :title="`Ứng dụng và ${t('quyTrinh')}`" flush>
       <template #actions>
         <UiButton @click="navigate('registers')">Sổ dữ liệu</UiButton>
         <UiButton variant="primary" @click="create">Tạo {{ t('quyTrinh') }}</UiButton>
       </template>
-      <UiTable :columns="columns" :rows="list" row-key="key" :empty="busy ? 'Đang tải…' : `Chưa có ${t('quyTrinh')} nào.`">
+      <UiAlert v-if="studioError" tone="wait" class="m-4">Chưa tải được các bản nháp ứng dụng của bạn. <UiButton variant="link" :disabled="!!busy" @click="loadStudio">Thử lại</UiButton></UiAlert>
+      <UiTable :columns="columns" :rows="list" row-key="key" :empty="busy ? 'Đang tải…' : `Chưa có ứng dụng nào. Bấm “Tạo ${t('quyTrinh')}” để vẽ các bước, PlacetFlow tạo sẵn trang làm việc.`">
         <template #cell-name="{ row }">
           <span class="font-medium">{{ processTitle(row) }}</span>
           <span class="block font-mono text-micro text-fog"><span class="sr-only">Mã {{ t('quyTrinh') }} </span>{{ row.key }}</span>
         </template>
-        <template #cell-managers="{ row }"><span class="inline-block max-w-44 whitespace-normal">{{ managersOf(row) }}</span></template>
-        <template #cell-deployedAt="{ row }"><span :title="dateTime(row.deployedAt)">{{ date(row.deployedAt) }}</span></template>
-        <template #cell-health="{ row }"><UiBadge :tone="processHealth(row).tone">{{ processHealth(row).text }}</UiBadge></template>
+        <template #cell-kind="{ row }">
+          <span class="block">{{ row.pages === null ? T('quyTrinh') : 'Ứng dụng' }}</span>
+          <span v-if="row.pages !== null" class="block text-micro text-fog">{{ row.pages ? `${row.pages} trang tự sắp xếp` : 'Trang tạo sẵn' }}</span>
+        </template>
+        <template #cell-version="{ row }"><span class="inline-block max-w-44 min-w-24 whitespace-normal" :class="row.draft && 'text-amber'">{{ releaseOf(row) }}</span><span v-if="row.deployedAt && !row.draft" :title="dateTime(row.deployedAt)" class="block text-micro text-fog">{{ date(row.deployedAt) }}</span></template>
+        <template #cell-running="{ row }">{{ row.draft && !row.running ? '—' : row.running }}</template>
+        <template #cell-managers="{ row }"><span class="inline-block max-w-44 min-w-36 whitespace-normal">{{ managersOf(row) }}</span></template>
+        <template #cell-health="{ row }"><span v-if="row.version === null">—</span><UiBadge v-else :tone="processHealth(row).tone">{{ processHealth(row).text }}</UiBadge></template>
         <template #cell-open="{ row }">
-          <span class="flex gap-3">
+          <span class="flex flex-wrap gap-x-3 gap-y-1 md:min-w-60">
             <UiButton v-if="(row.health?.deadLetters as number) > 0" variant="link" :disabled="!!busy" @click="openStuck(row)">Việc bị kẹt<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
-            <UiButton variant="link" @click="navigate('canvasOpen', { key: row.key })">Mở<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
-            <UiButton variant="link" :disabled="!!busy" @click="openImpact(row)">Tác động<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
+            <UiButton variant="link" @click="open(row, 'flow')">{{ T('quyTrinh') }}<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
+            <UiButton variant="link" @click="open(row, 'app')">Giao diện<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
+            <UiButton v-if="row.version !== null" variant="link" :disabled="!!busy" @click="openImpact(row)">Tác động<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
           </span>
         </template>
       </UiTable>

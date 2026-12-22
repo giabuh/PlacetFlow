@@ -152,7 +152,7 @@ watch(inject(RELOAD)!, load)
               </div>
             </div>
             <a :id="`app-main-${a.key}`" :href="appAction(a).url" class="flex min-h-10 items-center justify-center rounded-button border px-4 py-2 text-center text-body font-semibold wrap-anywhere"
-              :class="appAction(a).urgent ? 'border-blue bg-blue text-canvas hover:bg-blue-deep' : 'border-smoke bg-canvas text-charcoal hover:bg-paper'">{{ appAction(a).label }}<span class="sr-only"> trong {{ a.name }}</span></a>
+              :class="appAction(a).urgent ? 'border-blue bg-blue-tint text-blue-deep hover:bg-blue hover:text-canvas' : 'border-smoke bg-canvas text-charcoal hover:bg-paper'">{{ appAction(a).label }}<span class="sr-only"> trong {{ a.name }}</span></a>
           </li>
         </ul>
         <UiButton v-if="!query.trim() && foundApps.length > SHOWN" variant="link" :aria-expanded="showAll" @click="showAll = !showAll">{{ showAll ? 'Thu gọn' : `Xem tất cả ${foundApps.length} ứng dụng` }}</UiButton>

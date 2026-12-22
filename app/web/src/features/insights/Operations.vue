@@ -36,7 +36,7 @@ const loadedList = ref(false)
 const board = ref<OperationsBoardResponse | null>(null)
 const loadError = ref('')
 
-const selectedKey = computed(() => pickProcessKey(processes.value, route.value.query['quy-trinh']))
+const selectedKey = computed(() => (processes.value.length ? pickProcessKey(processes.value, route.value.query['quy-trinh']) : ''))
 
 const app = computed(() => appOf(props.apps, selectedKey.value))
 const noun = computed(() => nounOf(app.value))
@@ -134,7 +134,7 @@ watch(inject(RELOAD)!, loadAll)
     </div>
 
     <div v-else-if="loadedList && !processes.length" class="flex flex-col items-start gap-3 rounded-card border border-ash bg-canvas p-5 text-body">
-      <p class="text-steel wrap-anywhere">Bạn chưa theo dõi ứng dụng nào. Trang này cho người duyệt và người quản lý thấy {{ t('hoSo') }} đang ở bước nào.</p>
+      <p class="text-steel wrap-anywhere">Bạn chưa theo dõi ứng dụng nào. Trang này cho {{ t('nguoiDuyet') }} và quản trị viên thấy {{ t('hoSo') }} đang ở bước nào.</p>
       <a :href="routeOf('tasks')" class="font-semibold text-blue-deep hover:underline">Mở việc đang chờ bạn</a>
     </div>
 

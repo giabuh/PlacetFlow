@@ -335,6 +335,7 @@ test('"Gọi số" shows for whoever has a line, with the number of people waiti
 })
 
 const APPS = [{ key: 'nhap-kho', name: 'Nhập kho', waiting: 3 }, { key: 'tuyen-dung', name: 'Tuyển dụng', waiting: 0 }]
+  .map((a) => ({ ...a, subject: 'Việc', create: 'Tạo', palette: 'blue' as const, canStart: true, manage: false }))
 test('the applications of the viewer are a group of their own, with what waits; without any the sidebar is as before', () => {
   const base = { roles: ['ctsv'], taskCount: 0, hasInsights: false, processes: [] }
   const groups = navGroups({ ...base, apps: APPS })

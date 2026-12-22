@@ -6,6 +6,7 @@ import { computed, ref, watch } from 'vue'
 import type { Candidate } from '../../../../server/registers/link.ts'
 import type { WorkspaceView } from '../../../../server/workspaces/types.ts'
 import type { ApiOptions } from '../../core/api.ts'
+import { T } from '../../core/terms.ts'
 import UiButton from '../../ui/UiButton.vue'
 import type { FormFieldView } from './Fields.vue'
 import { fitValue } from './start.ts'
@@ -40,8 +41,8 @@ const nameOf = (id: string, value: string | number) => props.fields.find((f) => 
 const facts = (row: Candidate) => Object.entries(row.fields).filter(([id, v]) => id !== props.record.code && String(v ?? '').trim()).map(([id, v]) => nameOf(id, v)).join(' · ')
 const same = computed(() => rows.value.some((r) => r.code.trim().toLowerCase() === code.value.toLowerCase()))
 const says = computed(() => rows.value.length
-  ? same.value ? 'Mã này đã có. Chọn dòng để điền theo sổ, hoặc giữ nội dung bạn đã điền.' : 'Chọn dòng đúng để điền theo sổ, hoặc tiếp tục nếu đây là dòng mới.'
-  : taken.value ? `Đã điền theo dòng ${taken.value} trong sổ. Bạn vẫn sửa được.` : '')
+  ? same.value ? `Mã này đã có. ${T('hoSo')} gửi đi sẽ gắn với dòng đó, nội dung trong sổ được giữ nguyên.` : 'Chọn dòng đúng để dùng mã của dòng đó, hoặc tiếp tục nếu đây là dòng mới.'
+  : taken.value ? `Đã dùng mã ${taken.value} trong sổ. Bạn vẫn sửa được.` : '')
 function choose(row: Candidate) {
   const values = Object.fromEntries(Object.entries({ ...row.fields, [props.record.code]: row.code }).flatMap(([id, v]) => {
     const field = props.fields.find((f) => f.id === id)
@@ -71,7 +72,7 @@ function skip() {
           </button>
         </li>
       </ul>
-      <UiButton size="sm" @click="skip">{{ same ? 'Giữ nội dung đã điền' : 'Đây là dòng mới' }}</UiButton>
+      <UiButton size="sm" @click="skip">{{ same ? 'Tiếp tục với mã này' : 'Đây là dòng mới' }}</UiButton>
     </template>
   </div>
 </template>

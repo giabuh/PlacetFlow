@@ -18,13 +18,14 @@ test('the canvas and its neighbours have no school wording and never say Trườ
 
 test('the management page lists processes first and has no file upload: a new process starts on the canvas', () => {
   const admin = readFileSync(new URL('../Admin.vue', import.meta.url), 'utf8')
-  assert.ok(admin.indexOf("đã triển khai`") < admin.indexOf('<UiDialog'))
+  assert.ok(admin.indexOf('<UiTable :columns="columns"') < admin.indexOf('<UiDialog'))
   assert.doesNotMatch(admin, /<details|<summary|dành cho người viết tệp|upload|UiFilePicker|Tải tệp BPMN/)
 })
 
 test('every process opens on the canvas from one button, and a new one starts there', () => {
   const admin = readFileSync(new URL('../Admin.vue', import.meta.url), 'utf8')
-  assert.match(admin, /navigate\('canvasOpen', \{ key: row\.key \}\)">Mở<span class="sr-only">/)
+  assert.match(admin, /@click="open\(row, 'flow'\)">\{\{ T\('quyTrinh'\) \}\}<span class="sr-only">/)
+  assert.match(admin, /@click="open\(row, 'app'\)">Giao diện<span class="sr-only">/)
   // Tác động opens the impact of the running version in a dialog on this page (the Tác động thay đổi tab is gone).
   assert.match(admin, /@click="openImpact\(row\)">Tác động<span class="sr-only">/)
   assert.match(admin, /<TacDong v-else-if="impact\?\.result" :result="impact\.result" canvas-link \/>/)

@@ -175,7 +175,7 @@ const HEAD = 'text-small font-semibold text-charcoal'
       <UiField v-if="has('scope')" id="pb-scope" :label="`${T('hoSo')} được đưa vào`">
         <UiSelect id="pb-scope" :model-value="block.scope ?? 'all'" :options="scopes.map((s) => ({ value: s, label: SCOPE[s] }))" @update:model-value="emit('block', { scope: $event })" />
       </UiField>
-      <UiField v-if="has('register')" id="pb-register" label="Sổ dữ liệu" :hint="registers.length ? undefined : 'Chưa có sổ nào để chọn.'">
+      <UiField v-if="has('register')" id="pb-register" label="Sổ dữ liệu" :hint="registers.length ? 'Chỉ người được xem sổ này mới thấy khối, người khác không thấy gì ở chỗ này. Quyền xem đặt ở trang Sổ dữ liệu.' : 'Chưa có sổ nào để chọn.'">
         <UiSelect id="pb-register" placeholder="Chọn sổ" :model-value="block.register ?? ''" :options="withKept(registers.map(option), block.register)" @update:model-value="emit('block', { register: $event })" />
       </UiField>
       <UiField v-if="has('by')" id="pb-by" label="So sánh">

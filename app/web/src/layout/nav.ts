@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Pages of the app, how the sidebar groups them for the signed-in user, and which item each route lights up.
 
+import type { WorkspaceSummary } from '../../../server/workspaces/types.ts'
 import { t, T } from '../core/terms.ts'
 
 export type PageMeta = { title: string; desc: string; alias?: string }
@@ -9,7 +10,7 @@ export type NavProcess = { key?: string; name?: string | null }
 export type NavContext = {
   registers?: boolean
   studioCount?: number
-  apps?: { key: string; name: string; waiting: number }[] // GET /api/workspaces: what the viewer may open
+  apps?: WorkspaceSummary[] // GET /api/workspaces: what the viewer may open
   roles: string[]
   reviewer?: boolean
   taskCount?: number
