@@ -12,6 +12,7 @@ import { controlled, lifecycle, headers, statusOptions, types, type Definition, 
 import RegisterViews from './RegisterViews.vue'
 import RegisterHub from './RegisterHub.vue'
 import Inspection from './Inspection.vue'
+import RegisterWorkflows from './RegisterWorkflows.vue'
 
 defineProps<{ admin: boolean; roles: RoleCatalogItem[]; user: string }>()
 const field = (name = '', type: Field['type'] = 'text', required = false): Field => ({ name, type, required })
@@ -278,6 +279,7 @@ async function fileInput(e: Event) {
       <UiField id="editor" label="Nhóm được sửa"><select id="editor" v-model="editor" :class="input">
         <option :value="null">Không cấp quyền</option><option v-for="r in roles" :key="r.ma" :value="r.ma">{{ r.ten || r.ma }}</option>
       </select></UiField>
+      <RegisterWorkflows v-if="sheet" :book="sheet.id" />
     </UiDialog>
   </div>
 </template>

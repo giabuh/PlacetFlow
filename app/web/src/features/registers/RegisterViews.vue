@@ -4,9 +4,12 @@ import { computed, ref, watch } from 'vue'
 import { controlled, lifecycle, type Entry, type Sheet } from '../../../../server/registers/model.ts'
 import UiButton from '../../ui/UiButton.vue'
 import { input } from '../../ui/classes.ts'
+import { t } from '../../core/terms.ts'
+import RelatedCases from './RelatedCases.vue'
 
 const props = defineProps<{ sheet: Sheet; user: string }>()
 const emit = defineEmits<{ edit: [row: Entry, column: number] }>()
+const related = ref<Entry>()
 const modes = ['Bảng', 'Kanban', 'Lịch', 'Thư viện']
 const mode = ref(modes[0])
 const query = ref('')
@@ -92,7 +95,7 @@ const groups = computed(() => {
         <UiButton size="sm" :disabled="!page" @click="page--">Trước</UiButton>
         <UiButton size="sm" :disabled="(page+1)*limit >= match.length" @click="page++">Sau</UiButton>
       </template>
-      <span v-if="sheet.edit && match.length">Chọn một ô để sửa.</span>
+      <span v-if="match.length">Chọn mã để xem {{ t('hoSo') }} liên quan.{{ sheet.edit ? ' Chọn một ô để sửa.' : '' }}</span>
     </div>
     <p v-if="visible.length && mode === 'Bảng'" class="text-small text-steel md:hidden">Vuốt ngang để xem thêm cột. Cột mã luôn ở bên trái.</p>
     <p v-if="mode === 'Kanban' && groups.length > 1" class="text-small text-steel md:hidden">Vuốt ngang để xem {{ groups.length }} nhóm.</p>
@@ -104,7 +107,10 @@ const groups = computed(() => {
           <th v-for="f in sheet.fields" :key="f.name" class="min-w-36 p-3 wrap-anywhere">{{ f.name }}</th>
         </tr></thead>
         <tbody><tr v-for="row in visible" :key="row.id" class="border-t border-ash">
-          <th class="sticky left-0 min-w-24 max-w-40 bg-canvas p-3 font-semibold wrap-anywhere">{{ row.code }}</th>
+          <th class="sticky left-0 min-w-24 max-w-40 bg-canvas font-semibold wrap-anywhere">
+            <button type="button" class="w-full cursor-pointer p-3 text-left text-blue-deep hover:underline focus-visible:bg-blue-tint"
+              :aria-label="row.code + ' · Xem ' + t('hoSo') + ' liên quan'" @click="related = row">{{ row.code }}</button>
+          </th>
           <td v-if="sheet.parent" class="p-3 wrap-anywhere">{{ link(row) }}</td>
           <td v-for="(v,i) in row.fields" :key="i" class="max-w-xs wrap-anywhere">
             <button v-if="editable(i,v)" type="button" class="w-full cursor-pointer px-3 py-3 text-left hover:bg-blue-tint focus-visible:bg-blue-tint"
@@ -119,7 +125,8 @@ const groups = computed(() => {
         <h3 v-if="title" class="mb-2 text-body font-semibold wrap-anywhere">{{ title }} · {{ rows.length }}</h3>
         <div class="grid gap-3" :class="mode !== 'Kanban' && 'sm:grid-cols-2 xl:grid-cols-3'">
           <article v-for="r in rows" :key="r.id" class="min-w-0 space-y-2 rounded-card border border-ash bg-canvas p-4 wrap-anywhere">
-            <h4 class="font-semibold">{{ r.code }}</h4>
+            <h4 class="font-semibold"><button type="button" class="max-w-full cursor-pointer text-left text-blue-deep hover:underline"
+              :aria-label="r.code + ' · Xem ' + t('hoSo') + ' liên quan'" @click="related = r">{{ r.code }}</button></h4>
             <p v-if="sheet.parent" class="text-small">Mã liên kết · {{ link(r) }}</p>
             <dl><div v-for="(v,i) in r.fields" :key="i" class="grid grid-cols-2 items-center gap-2 border-t border-ash text-body">
               <dt class="py-2 text-steel">{{ sheet.fields[i].name }}</dt>
@@ -131,5 +138,6 @@ const groups = computed(() => {
         </div>
       </section>
     </div>
+    <RelatedCases v-if="related" :book="sheet.id" :row="related" @close="related = undefined" />
   </section>
 </template>

@@ -9,6 +9,7 @@ import { checkDeviceFiles, headFrom, instanceFiles, BAD_FILE, MAX_FILE_BYTES } f
 import { checkStepUp } from './step-up.ts'
 import { isCheck } from '../studio/parallel.ts'
 import { releasedPage } from '../studio/routes.ts'
+import { requireActive } from '../studio/generic-active.ts'
 import { isStudioKey, isSystemProcess, keyOf } from '../workflow/system.ts'
 import { HANG_CHO } from '../workflow/cong-khai.ts'
 import { toVariables } from '../workflow/forms.ts'
@@ -142,7 +143,8 @@ async function startableDefinition(svc: string, user: AuthUser, processId: unkno
     gw<FlowableProcessDefinition>(svc, `/workflow/repository/process-definitions/${enc(String(processId))}`),
     gw<IdentityLink[]>(svc, `/workflow/repository/process-definitions/${enc(String(processId))}/identitylinks`),
   ])
-  if (isStudioKey(def.key) || isSystemProcess(def.key) || !canStart(links, user.roles)) throw new HttpError(403, `Bạn không được khởi tạo ${await w('quyTrinh')} này`)
+  if (isSystemProcess(def.key) || !canStart(links, user.roles)) throw new HttpError(403, `Bạn không được khởi tạo ${await w('quyTrinh')} này`)
+  await requireActive(gw, svc, def.id, W)
   return def
 }
 
@@ -150,6 +152,8 @@ async function startableDefinition(svc: string, user: AuthUser, processId: unkno
 // accepting requests on the old path. Only these two routes: an old id on /agent/draft is harmless.
 // Staff read this, so the message follows the organization's word for a process.
 async function requireLatest(svc: string, def: Pick<FlowableProcessDefinition, 'id' | 'key'>): Promise<void> {
+  // A released application starts on its active version, checked in startableDefinition.
+  if (isStudioKey(def.key)) return
   const latest = (await gw<{ data?: FlowableProcessDefinition[] }>(svc, `/workflow/repository/process-definitions?key=${enc(def.key)}&latest=true`)).data?.[0]
   if (latest && latest.id !== def.id) throw new HttpError(409, `${await W('quyTrinh')} vừa được cập nhật, hãy tải lại biểu mẫu`)
 }
@@ -186,7 +190,7 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
 async function submitTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy }: { troLy?: TroLyMark } = {}): Promise<void> {
   const form = await readTaskForm(svc, task.id)
   const info = await deviceInfoOf(svc, task.processDefinitionId)
-  if (isStudioKey(task.processDefinitionId)) await releasedPage(gw, svc, task.processDefinitionId, task.taskDefinitionKey, user.roles)
+  const page = isStudioKey(task.processDefinitionId) && await releasedPage(gw, svc, task.processDefinitionId, task.taskDefinitionKey, user.roles)
   const access = fieldAccess(info.taskFields, task.taskDefinitionKey, form)
   const props = access.editable(form)
   const permitted = new Set(props.filter((p) => p.writable).map((p) => p.id))
@@ -197,7 +201,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
   if (passkey && troLy) throw new HttpError(403, 'Bước này cần xác nhận bằng passkey, trợ lý không duyệt thay được.')
   const vars = await gw<FlowableVariable[]>(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
   const previous = Object.fromEntries(vars.map((v) => [v.name, v.value]))
-  if (isStudioKey(task.processDefinitionId) && isCheck(task.taskDefinitionKey)) {
+  if (page && isCheck(task.taskDefinitionKey)) {
     const other = task.taskDefinitionKey === 'reviewOne' ? 'reviewTwo_by' : 'reviewOne_by'
     if (!user.username || previous.initiator === user.username || previous[other] === user.username)
       throw new HttpError(403,'Cần người khác xét duyệt độc lập.')

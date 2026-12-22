@@ -21,7 +21,7 @@ const clean = (s: unknown, max: number) => {
   if (typeof s !== 'string' || !s.trim() || s.trim().length > max || /[\x00-\x1F]/.test(s)) return fail('Kiểm tra lại tên sổ và tên các cột.')
   return s.trim().normalize('NFC')
 }
-const fold = (s: string) => s.normalize('NFC').trim().toLowerCase()
+export const fold = (s: string) => s.normalize('NFC').trim().toLowerCase()
 export const headers = (b: Definition) => ['Mã', ...(b.parent ? ['Mã liên kết'] : []), ...b.fields.filter(f => !controlled(f)).map(f => f.name)]
 export function definition(input: Record<string, unknown>): Definition {
   if (!Array.isArray(input.fields) || !input.fields.length || input.fields.length > 20) return fail('Thêm từ 1 đến 20 cột.')

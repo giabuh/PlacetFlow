@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { defaultWorkspace } from '../../studio/workspace.ts'
+import { checkRecordLink } from '../link.ts'
+import type { Book } from '../model.ts'
+
+const id = '11111111-1111-4111-8111-111111111111'
+const book: Book = { id, name: 'Sổ A', owner: 'chu-so', reader: null, editor: null, parent: null, revision: 1, fields: [
+  { name: 'Tên', type: 'text', required: true }, { name: 'Số lượng', type: 'number', required: false },
+  { name: 'Ngày', type: 'date', required: false }, { name: 'Duyệt', type: 'status', required: true },
+] }
+const field = (key: string, type = 'string', required = true) => ({ id: key, name: 'Mục ' + key, type, required })
+const start = [field('ma'), field('ten'), field('soLuong', 'long', false), field('ngay', 'string', false), field('anh', 'photo', false), field('tuyChon', 'string', false)]
+const linked = (columns: Record<string, string>, code = 'ma') => ({ ...defaultWorkspace(), registers: [id], record: { register: id, code, columns } })
+const codes = (...args: Parameters<typeof checkRecordLink>) => checkRecordLink(...args).map((p) => p.code)
+
+test('a link that covers the register can be published, and so can an application without one', () => {
+  assert.deepEqual(checkRecordLink(linked({ 0: 'ten', 1: 'soLuong', 2: 'ngay' }), start, book), [])
+  assert.deepEqual(checkRecordLink(defaultWorkspace(), start, undefined), [])
+})
+test('publication names every column the link cannot fill', () => {
+  assert.deepEqual(codes(linked({ 0: 'ten', 7: 'ten' }), start, book), ['column-missing'])
+  assert.deepEqual(codes(linked({ 0: 'ten', 1: 'ten' }), start, book), ['type-mismatch'])
+  assert.deepEqual(codes(linked({ 0: 'anh' }), start, book), ['type-mismatch'])
+  assert.deepEqual(codes(linked({ 1: 'soLuong' }), start, book), ['required-unmapped'])
+  assert.deepEqual(codes(linked({ 0: 'tuyChon' }), start, book), ['required-optional'])
+  assert.deepEqual(codes(linked({ 0: 'ten', 3: 'ten' }), start, book), ['controlled-column'])
+})
+test('the code must be a required, readable start field and the register must accept new rows', () => {
+  assert.deepEqual(codes(linked({ 0: 'ten' }, 'tuyChon'), start, book), ['code-field'])
+  assert.deepEqual(codes(linked({ 0: 'ten' }, 'khongCo'), start, book), ['code-field'])
+  assert.deepEqual(codes(linked({ 0: 'ten' }), start, book, ['ma']), ['code-personal'])
+  assert.deepEqual(codes(linked({ 0: 'khongCo' }), start, book), ['field-missing'])
+  assert.deepEqual(codes(linked({ 0: 'ten' }), start, undefined), ['register-missing'])
+  assert.deepEqual(codes(linked({ 0: 'ten' }), start, { ...book, parent: 'khac' }), ['linked-register'])
+})

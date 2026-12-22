@@ -9,6 +9,7 @@ import { deployPackage } from '../workflow/deploy.ts'
 import { validatePackage, MAX_FILE, isNamespaceDecl } from '../workflow/validate.ts'
 import { manages, ADMIN_ROLE } from '../workflow/ownership.ts'
 import { loadCatalog } from './catalog.ts'
+import { allowPackageLink } from '../registers/publish.ts'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Ctx } from '../index.ts'
 import type { AuthUser, GwOptions } from '../infra/platform.ts'
@@ -106,7 +107,7 @@ export const latestOf = async (gw: GwLike, svc: string, key: string): Promise<Pr
 export async function deployChecked({ gw, svc, user, key, files, sources, plugins, current, baseVersion, ownershipRefusal, log, from = 'designer' }: {
   gw: GwLike
   svc: string
-  user: Pick<AuthUser, 'username' | 'roles'>
+  user: Pick<AuthUser, 'username' | 'roles'> & { id?: string }
   key: string
   files: PackageFile[]
   sources: SourceRegistry
@@ -129,6 +130,9 @@ export async function deployChecked({ gw, svc, user, key, files, sources, plugin
         : `Quy trình đã có phiên bản ${current.version} mới hơn bản bạn đang sửa`
     return { conflict: { message, version: current?.version ?? null } }
   }
+  // Before the version is live: a case may start on it at once, and only the owner of a linked register may open it.
+  const bpmn = files.find((f) => f.name.endsWith('.bpmn20.xml'))?.xml
+  if (bpmn) await allowPackageLink(gw, svc, user, bpmn)
   await deployPackage(gw, svc, files, sources, plugins)
   // The version is live: a failed read of its number must not tell the author the deploy failed.
   const latest = await latestOf(gw, svc, key).catch((err: unknown) => { log.warn({ err, detail: (err as { detail?: unknown }).detail, key }, 'deployed version unavailable'); return null })

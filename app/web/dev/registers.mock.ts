@@ -2,13 +2,27 @@
 import { rule, type Rule } from '../../server/registers/automation.ts'
 import { registers, type Store } from '../../server/registers/service.ts'
 import { lifecycle, type Book, type Entry } from '../../server/registers/model.ts'
+import type { LinkedCase } from '../../server/registers/cases.ts'
+import type { OpenWorkflow } from '../../server/registers/routes.ts'
 import { roles } from './fixtures.ts'
+let open: OpenWorkflow[] = [
+  { key: 'bao-hong', name: 'Báo hỏng thiết bị', columns: ['Ghi chú'], allowedAt: '2026-11-20T02:00:00Z' },
+  { key: 'muon-thiet-bi', name: 'Mượn thiết bị cho sự kiện ngoài cơ quan', columns: [], allowedAt: '2026-10-02T02:00:00Z' },
+]
+// The ?retirement register's row: a case still open, one refused, and one the viewer may not see.
+const cases: LinkedCase[] = [
+  { process: 'Báo hỏng thiết bị', title: 'Máy in tầng 2 kẹt giấy liên tục', status: 'Kiểm tra tại chỗ', startedAt: '2026-12-18T02:10:00Z', endedAt: null },
+  { process: 'Báo hỏng thiết bị', title: 'Thay trống mực', status: 'Từ chối', startedAt: '2026-10-02T03:00:00Z', endedAt: '2026-10-05T08:30:00Z' },
+  { process: null, title: null, status: null, startedAt: '2026-06-11T01:00:00Z', endedAt: null },
+]
 const rules = new Map<string, { version:number; config:Rule | null }>()
 const sent = new Set<string>()
 const issues = new Map<string,{item:string;code:string;due:string;version:number;book:string}>()
 const skipped = new Set<string>()
 const books: Book[] = []
 const rows = new Map<string, Entry[]>()
+// What the Studio mock checks a register link against: every register but the demo owner's.
+export const ownBook = (id?: string) => structuredClone(books.find(b => b.id === id && b.owner !== 'asset-owner'))
 const store: Store = {
   roles: async () => roles().map(r => r.ma),
   books: async () => structuredClone(books),
@@ -53,6 +67,13 @@ export function registerMock(route: string, get: boolean, body: unknown, id: str
   }
   if (route === '/registers/notices') return []
   const book = books.find(b => b.id === route.split('/')[2])
+  if (book && get && route.endsWith('/cases')) return { cases: route.includes('/asset-1/') && !new URLSearchParams(location.search).has('chuaCo') ? cases : [], more: false }
+  if (book && !get && route.endsWith('/match')) return []
+  if (book && route.split('/')[3] === 'workflows') {
+    if (get) return book.id === 'asset-demo' ? open : []
+    open = open.filter(w => w.key !== decodeURIComponent(route.split('/')[4]))
+    return { withdrawn: true }
+  }
   if (book && route.split('/')[3] === 'inspection' && book.owner === id) {
     const current = rules.get(book.id) ?? {version:0,config:null}
     if (get) return {...current,exceptions:[...issues.values()].filter(e => e.book===book.id && e.version===current.version)}

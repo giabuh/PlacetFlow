@@ -8,6 +8,7 @@ import { HttpError } from '../errors.ts'
 import type { Ctx } from '../index.ts'
 import type { AuthUser, IdpResponse } from '../infra/platform.ts'
 import { releasedPage } from '../studio/routes.ts'
+import { requireActive, startableNow } from '../studio/generic-active.ts'
 import { isCheck } from '../studio/parallel.ts'
 import { isStudioKey, isSystemProcess, keyOf } from '../workflow/system.ts'
 import { toVariables, describe, processName } from '../workflow/forms.ts'
@@ -34,6 +35,7 @@ import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf, vars
 import { LEVEL_LABEL } from '../ekg/format.ts'
 import { checkDeviceFiles, headFrom } from './device.ts'
 import { ownedBy, ownFile } from '../infra/platform.ts'
+import { startLinked } from '../registers/cases.ts'
 import { sealsOf } from '../ekg/hop-den-routes.ts'
 import { phieuEvents } from '../ekg/phieu.ts'
 import type {
@@ -90,7 +92,7 @@ async function processCatalog(user: AuthUser, log: FastifyBaseLogger): Promise<P
   const svc = await bffToken()
   const defs = await gw<{ data: FlowableProcessDefinition[] }>(svc, '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name')
   // shortcut: a few calls per definition; fine for a handful of processes.
-  const rows = await Promise.all(defs.data.filter((d) => !isStudioKey(d.key) && !isSystemProcess(d.key)).map(async (d) => {
+  const rows = await Promise.all((await startableNow(gw, svc, defs.data, log)).filter((d) => !isSystemProcess(d.key)).map(async (d) => {
     // Gateway calls fail the request (an outage must not look like an empty catalog); only a definition that cannot be
     // read or derived is skipped.
     const links = await gw<IdentityLink[]>(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)
@@ -180,7 +182,9 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
 
 // Starts a request as `username`; the caller has already checked that this person may start this definition.
 // Shared with the device page's breach rules (server/ot/su-co.ts), which start one for the device's requester.
-async function startRequest(svc: string, username: string, processId: string, values: unknown, log: FastifyBaseLogger): Promise<CreateRequestResponse> {
+// A case that belongs to a register row (Workspace.record) is reserved first. sent.requestId then makes sending it again safe.
+async function startRequest(svc: string, username: string, processId: string, values: unknown, log: FastifyBaseLogger, sent: { requestId?: string; userId?: string } = {}): Promise<CreateRequestResponse> {
+  await requireActive(gw, svc, processId, W)
   // A public process is started through the ticket handler only (dich-vu/routes.ts): every case of it has a number.
   // Here, not in the POST route, because this function is shared (ot/su-co.ts starts requests through it).
   const config = await definitionConfig(gw, svc, processId)
@@ -194,19 +198,28 @@ async function startRequest(svc: string, username: string, processId: string, va
   const variables = [...toVariables(props, taken.values), ...taken.extra,
     ...(Object.keys(hangChoOf(config)).length ? [{ name: 'uuTien', type: 'long', value: UU_TIEN_THUONG }] : []),
     { name: 'initiator', type: 'string', value: username }]
-  const pi = await gw<FlowableProcessInstance>(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, variables } })
-  const title = variables.find((v) => v.name === 'title')?.value ?? pi.processDefinitionName ?? pi.processDefinitionId
+  const start = (businessKey?: string) => gw<FlowableProcessInstance>(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, ...(businessKey && { businessKey }), variables } })
+  const titled = variables.find((v) => v.name === 'title')?.value
+  const link = workspaceOf(config)?.record
   let row: RequestRow
-  try {
-    // Through the service token: only the BFF may write these rows (app/sql/001_app.sql), and the split check reads them.
-    ;[row] = await gw<RequestRow[]>(svc, '/data/requests', {
-      method: 'POST',
-      body: { owner: username, process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? keyOf(processId), title },
-    })
-  } catch (e) {
-    // Without its row nobody could see the process, so undo it.
-    await gw(svc, `/workflow/runtime/process-instances/${enc(pi.id)}`, { method: 'DELETE' }).catch((err) => log.error(err))
-    throw e
+  if (link) {
+    row = await startLinked({ gw, words, log }, svc, link, { username, userId: sent.userId ?? username, requestId: sent.requestId ?? randomUUID(), definition: processId,
+      processKey: keyOf(processId) ?? (await gw<FlowableProcessDefinition>(svc, `/workflow/repository/process-definitions/${enc(processId)}`)).key,
+      values: taken.values, personal: Object.keys(personalOf(config)), title: titled }, start)
+  } else {
+    const pi = await start()
+    const title = titled ?? pi.processDefinitionName ?? pi.processDefinitionId
+    try {
+      // Through the service token: only the BFF may write these rows (app/sql/001_app.sql), and the split check reads them.
+      ;[row] = await gw<RequestRow[]>(svc, '/data/requests', {
+        method: 'POST',
+        body: { owner: username, process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? keyOf(processId), title },
+      })
+    } catch (e) {
+      // Without its row nobody could see the process, so undo it.
+      await gw(svc, `/workflow/runtime/process-instances/${enc(pi.id)}`, { method: 'DELETE' }).catch((err) => log.error(err))
+      throw e
+    }
   }
   // After the request is safely created: nothing here may undo it.
   const quyTrinh = row?.process_key ?? keyOf(processId)
@@ -217,10 +230,12 @@ async function startRequest(svc: string, username: string, processId: string, va
 app.startRequest = startRequest
 
 app.post('/api/requests', async (req): Promise<CreateRequestResponse> => {
-  const { processId, values } = req.body as { processId?: unknown; values?: unknown } ?? {}
+  const { processId, values, requestId } = req.body as { processId?: unknown; values?: unknown; requestId?: unknown } ?? {}
+  // Optional: the same id sent again returns the case it started (only cases kept in a register remember it).
+  if (requestId !== undefined && (typeof requestId !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(requestId))) throw new HttpError(400, 'Mã lần gửi không hợp lệ')
   const svc = await bffToken()
   await requireLatest(svc, await startableDefinition(svc, req.user, processId))
-  return startRequest(svc, req.user.username, String(processId), values, req.log)
+  return startRequest(svc, req.user.username, String(processId), values, req.log, { requestId, userId: req.user.id })
 })
 
 app.get('/api/requests', async (req): Promise<RequestsResponse> => {
@@ -445,7 +460,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     processKey: keyOf(pi.processDefinitionId) || null,
     initiator: v.initiator,
     // The web shows a notice instead of the decision buttons (completeTask is the real guard).
-    ownRequest: (review || (isStudioKey(pi.processDefinitionId) && isCheck(task.taskDefinitionKey))) && v.initiator === req.user.username,
+    ownRequest: (review || (page && isCheck(task.taskDefinitionKey)) || false) && v.initiator === req.user.username,
     // A reviewer decides afresh each round: Flowable fills a property from the variable of the same name, which after a
     // supplement round is the earlier decision ('bo-sung') and question (kept apart in lastComment). The requester's
     // supplement step keeps their earlier answers to edit.
