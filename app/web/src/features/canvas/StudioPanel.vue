@@ -1,4 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Applications made with the earlier version of the Studio: opened, edited and published here. New ones start from an application
+     template (components/AppTemplateDialog.vue). -->
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import type { CanvasCatalogRole, CanvasGraph } from './model/types.ts'
@@ -209,7 +211,8 @@ function open() {
   show.value = true
   preview.value = undefined
   message.value = error.value = ''
-  if (!current.value) return attempt(async () => { list.value = await api(root) })
+  // The server keeps applications of any workflow in the same store; this screen reads only the enrollment ones.
+  if (!current.value) return attempt(async () => { list.value = (await api<(typeof list.value[number] & { kind?: string })[]>(root)).filter((row) => (row.kind ?? 'enrollment') === 'enrollment') })
   void attempt(() => versions())
   const bindings = JSON.stringify([props.graph.process.managers, props.graph.process.starters, staff(props.graph)?.props.groups, cashier(props.graph)?.props.groups, current.value.source.connection])
   if (bound === bindings) return
@@ -346,8 +349,8 @@ function download() {
 </script>
 
 <template>
-  <UiButton id="studio-open" :variant="current ? 'primary' : 'secondary'" @click="open">{{ current ? 'Trang và xuất bản' : 'Ứng dụng ghi danh' }}</UiButton>
-  <UiDialog :open="show" :wide="!!current" :busy="pending" :title="current ? graph.process.name : 'Ứng dụng ghi danh'"
+  <UiButton id="studio-open" :variant="current ? 'primary' : 'secondary'" @click="open">{{ current ? 'Trang và xuất bản' : 'Ứng dụng bản trước' }}</UiButton>
+  <UiDialog :open="show" :wide="!!current" :busy="pending" :title="current ? graph.process.name : 'Ứng dụng tạo bằng phiên bản trước'"
     :info="!current || tab === 'history' || tab === 'guest'" close-label="Đóng" cancel-label="Về khung vẽ" confirm-label="Lưu bản nháp"
     @close="show = false" @confirm="attempt(save)">
     <UiAlert v-if="error" tone="error" role="alert">
@@ -356,13 +359,10 @@ function download() {
     </UiAlert>
     <p v-if="message" class="text-body font-medium text-blue" role="status">{{ message }}</p>
     <template v-if="!current">
-      <p class="text-body text-steel">Mẫu gồm ba bước cố định. Bạn có thể đổi nhãn, sắp xếp mục và chọn nhóm phụ trách.</p>
-      <div class="flex flex-wrap items-center gap-3">
-        <UiButton id="studio-create" variant="primary" :disabled="pending" @click="incoming = undefined; load()">Tạo từ mẫu</UiButton>
-        <label class="cursor-pointer text-body font-semibold text-blue underline-offset-4 hover:underline focus-within:underline">Nhập từ Hub
-          <input id="studio-file" type="file" accept=".json,.zip" class="sr-only" :disabled="pending" @change="pickFile" />
-        </label>
-      </div>
+      <p class="text-body text-steel">Các ứng dụng này vẫn mở, sửa và xuất bản được tại đây. Ứng dụng mới bắt đầu từ mục Tạo ứng dụng từ mẫu.</p>
+      <label class="w-fit cursor-pointer text-body font-semibold text-blue underline-offset-4 hover:underline focus-within:underline">Nhập gói bản trước từ Hub
+        <input id="studio-file" type="file" accept=".json,.zip" class="sr-only" :disabled="pending" @change="pickFile" />
+      </label>
       <div v-if="incoming" class="space-y-2 border-t border-ash pt-4">
         <h4 class="font-semibold">{{ incoming.workflow.label }} · {{ incoming.version }}</h4>
         <p v-if="incoming.payment?.parallel">Hai nhóm xét duyệt song song. Chọn lại cả hai nhóm sau khi nhập.</p>
@@ -371,8 +371,9 @@ function download() {
         <p class="text-small">Tạo sổ trống và bản nháp chưa cấp quyền. Chưa có thao tác nào chạy.</p>
         <UiButton id="studio-import" :disabled="pending" @click="load()">Nhập bản nháp</UiButton>
       </div>
-      <div v-if="list.length" class="mt-2 border-t border-ash pt-4">
-        <h4 class="mb-1 font-semibold">Mở lại bản đã lưu</h4>
+      <p v-if="pending && !list.length" class="text-body text-fog" role="status">Đang tải…</p>
+      <p v-else-if="!list.length && !error" class="text-body text-fog">Không có ứng dụng nào từ phiên bản trước.</p>
+      <div v-if="list.length" class="border-t border-ash pt-2">
         <button v-for="row in list" :key="row.id" type="button" :disabled="pending" class="flex w-full cursor-pointer flex-wrap justify-between gap-2 py-3 text-left hover:text-blue" @click="load(row.id)">
           <span>{{ row.name }} · {{ row.id.slice(0, 8) }}</span><span class="text-small text-steel">Bản {{ row.revision }} · {{ row.active ? 'Đang dùng bản ' + row.active : 'Chưa xuất bản' }}</span>
         </button>

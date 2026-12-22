@@ -1,14 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The three ways to start a process: describe it to the assistant, draw it, or load a package. -->
+<!-- The ways to start: an application template, or a process described to the assistant, drawn, or loaded from a package. -->
 <script setup lang="ts">
 import { ref, computed, type PropType } from 'vue'
 import type { CanvasTemplateItem } from '../../../../../server/canvas/types.ts'
+import { applicationTemplates as apps } from '../../../../../server/studio/templates.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import { area } from '../../../ui/classes.ts'
 import { t } from '../../../core/terms.ts'
 import { cleanText } from '../model/text.ts'
 
-const emit = defineEmits(['describe', 'blank', 'files', 'template'])
+const emit = defineEmits(['describe', 'blank', 'files', 'template', 'app'])
 defineProps({ templates: { type: Array as PropType<CanvasTemplateItem[]>, default: () => [] } })
 const text = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -29,8 +30,25 @@ const tile = 'flex h-full flex-col gap-3 rounded-card border border-smoke bg-can
 </script>
 
 <template>
-  <!-- display:contents: the four cards are cells of the grid in Canvas.vue. -->
+  <!-- display:contents: the cards are cells of the grid in Canvas.vue. -->
   <div class="contents">
+    <section class="col-span-full flex flex-col gap-3 rounded-card border border-smoke bg-canvas p-4" aria-labelledby="start-apps">
+      <div>
+        <h3 id="start-apps" class="text-title font-semibold">Tạo ứng dụng từ mẫu</h3>
+        <p class="text-small text-slate">Chọn mẫu gần với công việc của bạn rồi giao nhóm phụ trách. Mọi bước, mục nhập và trang đều sửa được sau đó.</p>
+      </div>
+      <ul class="grid grid-cols-1 gap-2 @2xl:grid-cols-2 @4xl:grid-cols-3">
+        <li v-for="m in apps" :key="m.id">
+          <button :id="`start-app-${m.id}`" type="button"
+            class="flex h-full w-full cursor-pointer flex-col items-start gap-1 rounded-card border border-smoke bg-canvas p-3 text-left hover:border-blue hover:bg-paper-soft"
+            @click="emit('app', m.id)">
+            <span class="text-body font-semibold">{{ m.name }}</span>
+            <span class="text-small text-slate">Theo dõi: {{ m.subject }}</span>
+            <span class="text-small text-fog">{{ m.steps.map((s) => s.name).join(' → ') }}</span>
+          </button>
+        </li>
+      </ul>
+    </section>
     <section :class="tile">
       <h3 class="text-title font-semibold">✦ Mô tả bằng lời, AI vẽ giúp</h3>
       <label for="start-describe" class="text-small text-slate">Mô tả {{ t('quyTrinh') }} bạn muốn (20 đến 4000 ký tự)</label>

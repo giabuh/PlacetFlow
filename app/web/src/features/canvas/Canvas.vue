@@ -41,6 +41,11 @@ import FindingList from './components/FindingList.vue'
 import RunLog from './components/RunLog.vue'
 import RunResultCard from './components/RunResultCard.vue'
 import StartCard from './components/StartCard.vue'
+import AppTemplateDialog from './components/AppTemplateDialog.vue'
+import AppDesigner from './components/AppDesigner.vue'
+import ViewSwitch from './components/AppViewSwitch.vue'
+import { appFindings, type AppCanvasFinding, type PageRef } from './model/app-workspace.ts'
+import { applicationTemplates as apps } from '../../../../server/studio/templates.ts'
 import ReadinessCard from './components/ReadinessCard.vue'
 import CanvasAssistant from './components/CanvasAssistant.vue'
 import AssistantNotes from './components/AssistantNotes.vue'
@@ -186,8 +191,12 @@ const graph = computed(() => state.value.graph)
 const viewOnly = computed(() => state.value.viewOnly)
 const editable = computed(() => held.value && wide && viewOnly.value === null)
 const creating = computed(() => baseVersion.value === null)
-const errors = computed(() => state.value.findings.filter((f) => f.severity === 'error'))
-const warnings = computed(() => state.value.findings.filter((f) => f.severity === 'warning').map((f) => f.message))
+// The application's findings are worked out from the graph on the board, so they are never older than it.
+const pageFindings = computed((): AppCanvasFinding[] => (studio.value ? [] : appFindings(graph.value)))
+const findings = computed((): CanvasFinding[] => [...state.value.findings, ...pageFindings.value])
+const flowErrors = computed(() => state.value.findings.filter((f) => f.severity === 'error'))
+const errors = computed(() => findings.value.filter((f) => f.severity === 'error'))
+const warnings = computed(() => findings.value.filter((f) => f.severity === 'warning').map((f) => f.message))
 const inspector = ref<{ openSetup: (target?: FocusTarget | null) => void } | null>(null)
 // A double-click on a block: select it, then open its setup dialog once the panel is there.
 async function openSetup(id: string, target?: FocusTarget) {
@@ -227,8 +236,17 @@ const processName = computed(() => graph.value.process.name || `${T('quyTrinh')}
 const isNew = computed(() => baseVersion.value === null && !props.processKey)
 const studio = ref(false)
 const guide = ref(false)
+// "Quy trình" or "Giao diện": two views of the one draft. The board stays mounted, so its zoom and place are kept.
+const view = ref<'flow' | 'app'>('flow')
+const pageFocus = shallowRef<PageRef | null>(null)
+function openView(next: 'flow' | 'app', at: PageRef | null = null) {
+  if (next === 'app') { store.select(null); listOpen.value = false; setMode(null); pageFocus.value = at }
+  view.value = next
+}
+// What only the board can show brings it back.
+for (const shown of [listOpen, side, conflict]) watch(shown, (now) => { if (now) view.value = 'flow' })
 const showStart = computed(() => isNew.value && !started.value)
-const visibleFindings = computed(() => state.value.findings.filter((f) => !acknowledged.value.has(ackKey(f))))
+const visibleFindings = computed(() => findings.value.filter((f) => !acknowledged.value.has(ackKey(f))))
 const blockNotes = computed(() => {
   const out: Record<string, number> = {}
   for (const n of goiY.value?.notes ?? []) if (n.node != null) out[n.node] = (out[n.node] ?? 0) + 1
@@ -571,6 +589,8 @@ function selectPath(path: string[]) {
 function fix(ops: GraphOp[] | null | undefined) {
   fixStale.value = false
   if (!ops?.length) return
+  // The repair of the pages comes from the graph on the board itself, so it cannot be stale.
+  if (pageFindings.value.some((f) => f.fix?.ops === ops)) return dispatch(ops)
   if (graph.value !== answered || !store.dispatch(ops)) {
     fixStale.value = true
     listOpen.value = true
@@ -693,6 +713,7 @@ function onImportOpen({ graph: next, diagram }: ImportAnswer) {
 }
 function openGraph(next: CanvasGraph, diagram: CanvasDiagram | null) {
   started.value = true
+  view.value = 'flow'
   baseVersion.value = null
   bundled.value = false
   overwrites.value = null
@@ -719,6 +740,14 @@ const startTemplate = (id: string) => run('Đang mở mẫu…', async () => {
     startError.value = (e as ApiErrorLike)?.message || 'Lỗi không rõ'
   }
 })
+// An application template: the groups are asked first, then the graph opens as any new one. It holds choices already, so it is a draft at once.
+const appTemplate = shallowRef<(typeof apps)[number] | null>(null)
+const startApp = (id: string) => { startError.value = ''; appTemplate.value = apps.find((m) => m.id === id) ?? null }
+function createApp(next: CanvasGraph) {
+  appTemplate.value = null
+  openGraph(next, null)
+  saveDraft()
+}
 const startFiles = (files: FileList | File[]) => run('Đang nạp…', async () => {
   startError.value = ''
   let out: CanvasOpenResponse
@@ -737,6 +766,7 @@ const startFiles = (files: FileList | File[]) => run('Đang nạp…', async () 
 async function askDeploy() {
   await preview()
   if (checkFailed.value) {
+    view.value = 'flow'
     reveal(checkFailedBox)
     return
   }
@@ -764,6 +794,7 @@ function closeDeploy() {
 let infoSeq = 0
 async function pick(finding: CanvasFinding) {
   listNotice.value = ''
+  if ('at' in finding) return openView('app', finding.at as PageRef)
   const target = resolveFindingTarget(finding, graph.value, catalog.value)
   if (target.kind === 'missing' || target.kind === 'info') {
     listNotice.value = target.message
@@ -901,9 +932,11 @@ const openNewer = () => run('Đang mở…', async () => {
           <li v-for="(r, i) in viewOnly.reasons" :key="i">{{ r }}</li>
         </ul>
       </UiAlert>
-      <UiPanel title="Sơ đồ các bước">
+      <ViewSwitch :view="view" @change="openView($event)" />
+      <UiPanel v-if="view === 'flow'" title="Sơ đồ các bước">
         <FlowDiagram v-if="state.diagram" :graph="state.diagram" direction="right" toggle />
       </UiPanel>
+      <AppDesigner v-else readonly class="rounded-card border border-ash bg-canvas" :graph="graph" :roles="catalog?.roles ?? []" />
     </template>
 
     <template v-else-if="editable && catalog">
@@ -915,14 +948,15 @@ const openNewer = () => run('Đang mở…', async () => {
         <button id="c-name" type="button" class="flex min-w-0 cursor-pointer items-center gap-1 rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="(infoTarget = null, infoOpen = true)"><span class="min-w-0 truncate">{{ processName }}</span><span class="shrink-0 text-small text-fog" aria-hidden="true">✎</span></button>
         <span v-if="draftStatus" class="shrink-0 text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
       </div>
+      <ViewSwitch v-if="!showStart && !studio" class="mr-auto" :view="view" @change="openView($event)" />
       <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
         <div class="flex items-center gap-1">
           <UiButton id="c-undo" size="sm" aria-label="Hoàn tác" title="Hoàn tác (Ctrl+Z)" :disabled="!state.canUndo" @click="store.undo()">↶ Hoàn tác</UiButton>
           <UiButton id="c-redo" size="sm" aria-label="Làm lại" title="Làm lại (Ctrl+Shift+Z)" :disabled="!state.canRedo" @click="store.redo()">↷ Làm lại</UiButton>
         </div>
-        <UiButton v-if="isNew && !studio" id="c-ai" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `✦ AI vẽ ${t('quyTrinh')}` }}</UiButton>
-        <JsonEditor v-if="!showStart && !offer && !busy && editable" :graph="graph" :base-version="baseVersion" @apply="store.swap($event)" />
-        <UiButton v-if="!showStart" id="c-try" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">▶ Chạy thử</UiButton>
+        <UiButton v-if="isNew && !studio && view === 'flow'" id="c-ai" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `✦ AI vẽ ${t('quyTrinh')}` }}</UiButton>
+        <JsonEditor v-if="view === 'flow' && !showStart && !offer && !busy && editable" :graph="graph" :base-version="baseVersion" @apply="store.swap($event)" />
+        <UiButton v-if="!showStart && view === 'flow'" id="c-try" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">▶ Chạy thử</UiButton>
         <UiButton v-if="showStart && !offer" id="c-registers" @click="navigate('registers')">Sổ dữ liệu</UiButton>
         <StudioPanel v-if="(showStart || studio) && !offer" :graph="graph" :roles="catalog.roles" :user-roles="userRoles"
           @edit-field="(id, fieldId) => openSetup(id, { kind: 'field', nodeId: id, fieldId })"
@@ -931,7 +965,9 @@ const openNewer = () => run('Đang mở…', async () => {
         <UiButton v-if="!studio" id="c-deploy" variant="primary" :disabled="!!busy || !!offer || errors.length > 0 || checkFailed || !!conflict || viewOnly !== null" @click="askDeploy">Triển khai bản mới</UiButton>
       </div>
       </div>
-      <div class="flex min-h-0 flex-1">
+      <UiAlert v-if="view === 'app' && checkFailed">Chưa kiểm tra được với máy chủ. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn sửa.</UiAlert>
+      <AppDesigner v-if="view === 'app'" :graph="graph" :roles="catalog.roles" :focus="pageFocus" :todo="flowErrors.length" @ops="dispatch" @todo="(openView('flow'), listOpen = true)" />
+      <div v-show="view === 'flow'" class="flex min-h-0 flex-1">
         <Palette :away="side === 'try'" @pick="board.pick($event)" @drag="board.drag($event)" />
         <div class="flex min-h-0 min-w-0 flex-1 flex-col">
         <div v-if="guide && !showStart && !studio && side !== 'try'" class="flex flex-wrap items-center gap-3 border-b border-ash bg-canvas px-4 py-2 text-small">
@@ -953,7 +989,7 @@ const openNewer = () => run('Đang mở…', async () => {
           <div class="flex flex-col gap-4">
             <UiAlert v-if="startError" tone="error">{{ startError }}</UiAlert>
             <div class="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @4xl:grid-cols-4">
-              <StartCard @describe="openAssistant" @blank="started = true; guide = true" @files="startFiles" :templates="templates" @template="startTemplate" />
+              <StartCard @describe="openAssistant" @blank="started = true; guide = true" @files="startFiles" :templates="templates" @template="startTemplate" @app="startApp" />
               <ReadinessCard v-if="readiness !== undefined" class="min-w-0" :data="readiness" :catalog="catalog" :user-roles="userRoles" @go="navigate" />
             </div>
           </div>
@@ -997,7 +1033,7 @@ const openNewer = () => run('Đang mở…', async () => {
             <UiButton id="c-reveal-stop" size="sm" @click="endReveal">Dừng</UiButton>
           </p>
           <DataPanel v-if="dataOpen" class="pointer-events-auto" :data-map="state.dataMap ?? {}" :graph="graph" :catalog="catalog" :variable="dataVariable" @pick="dataVariable = $event" @close="setMode(null)" />
-          <FindingList v-if="listOpen" class="pointer-events-auto min-h-0" :findings="state.findings" :acknowledged="acknowledged" :user-roles="userRoles" :catalog="catalog" :graph="graph" :stale="fixStale" :notice="listNotice"
+          <FindingList v-if="listOpen" class="pointer-events-auto min-h-0" :findings="findings" :acknowledged="acknowledged" :user-roles="userRoles" :catalog="catalog" :graph="graph" :stale="fixStale" :notice="listNotice"
             @pick="pick" @close="closeList" @fix="fix" @ack="ack" @select-path="selectPath" @recheck="recheckList" />
           <StatusBar v-if="!showStart" class="pointer-events-auto shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
         </div>
@@ -1009,7 +1045,7 @@ const openNewer = () => run('Đang mở…', async () => {
         </div>
         <!-- The dry-run docks as a column beside the board (the board narrows); v-show keeps its run under the inspector. -->
         <aside v-if="side === 'try'" v-show="!panelOpen" aria-label="Chạy thử" class="flex w-inspector shrink-0 flex-col border-l border-ash bg-canvas">
-          <TryPanel :graph="graph" :base-version="baseVersion" :catalog="catalog" :error-count="errors.length" :ask="askTry" :test-plugin="testPlugin" :ask-batch="askBatch" @play="onPlay" @coverage="onCoverage" @focus-edge="board.run.focusEdge($event)" />
+          <TryPanel :graph="graph" :base-version="baseVersion" :catalog="catalog" :error-count="flowErrors.length" :ask="askTry" :test-plugin="testPlugin" :ask-batch="askBatch" @play="onPlay" @coverage="onCoverage" @focus-edge="board.run.focusEdge($event)" />
           <div class="shrink-0 border-t border-ash px-4 py-2"><UiButton id="c-try-close" variant="link" @click="setMode(null)">Đóng chạy thử</UiButton></div>
         </aside>
         <aside v-if="selectedGroup" aria-label="Nhóm khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4">
@@ -1027,6 +1063,7 @@ const openNewer = () => run('Đang mở…', async () => {
       <ImportDialog v-if="importOpen" :key="importEntry" open :graph="graph" :catalog="catalog" :ask="askPost" :entry-id="importEntry" :answer="importAnswer"
         @open="onImportOpen" @close="closeImport" />
       <ProcessInfoDialog :open="infoOpen" :graph="graph" :catalog="catalog" :server-name="originalName" :focus-target="infoTarget" @ops="dispatch" @close="(infoOpen = false, infoTarget = null)" />
+      <AppTemplateDialog v-if="appTemplate" :key="appTemplate.id" :template="appTemplate" :roles="catalog.roles" :user-roles="userRoles" @create="createApp" @close="appTemplate = null" @roles="navigate('roles')" />
       <DeployDialog :open="confirming" :running="replaces?.running ?? 0" :renamed="!!renamed" :overwrites="overwrites" :warnings="warnings" :impact="impact" :impact-error="impactError" :error="deployError" :busy="!!busy" @close="closeDeploy" @confirm="deploy" />
     </template>
 

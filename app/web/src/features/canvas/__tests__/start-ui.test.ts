@@ -71,6 +71,14 @@ test('the start card emits its three ways, the describe button needs 20 to 4000 
   assert.equal(page.need('start-describe-go').props.disabled, true)
 })
 
+test('the start card lists every application template with its subject and steps', async () => {
+  const seen: string[] = []
+  const page = await mountSfc('features/canvas/components/StartCard.vue', { spec: null, onApp: (id: string) => seen.push(id) })
+  for (const s of ['Tuyển sinh', 'Nhập kho', 'Theo dõi: Lô hàng', 'Kiểm đếm → Cất hàng', 'Kiểm tra → Duyệt chi phí → Sửa chữa', 'Cơ hội bán hàng', 'Tuyển dụng']) assert.ok(page.text.includes(s), s)
+  await page.click('start-app-tuyen-dung')
+  assert.deepEqual(seen, ['tuyen-dung'])
+})
+
 test('the start card lists the bundled templates and emits the chosen id', async () => {
   const seen: string[] = []
   const templates = [{ id: 'mua-sam', name: 'Mua sắm', description: 'Đề nghị mua hàng' }, { id: 'nghi-phep', name: 'Nghỉ phép', description: '' }]

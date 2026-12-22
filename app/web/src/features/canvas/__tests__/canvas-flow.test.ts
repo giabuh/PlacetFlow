@@ -22,6 +22,7 @@ await import('../../../../dev/render-sfc.mts')
 register(`data:text/javascript,${encodeURIComponent(`
   export async function load(url, context, next) {
     if (url.endsWith('/src/core/api.ts')) return { format: 'module', shortCircuit: true, source: 'export const api = (...args) => globalThis.canvasApi(...args)' }
+    if (url.endsWith('/canvas/model/app-builder.ts')) return { format: 'module', shortCircuit: true, source: "export const loadPageBuilder = async () => ({ props: ['graph', 'workspace', 'roles', 'registers', 'workflows', 'readonly', 'focus'], emits: ['update:workspace', 'repair'], setup(props, { emit }) { globalThis.pageBuilder = { props, emit }; return () => null } })" }
     if (url.endsWith('/canvas/components/CanvasBoard.vue')) return { format: 'module', shortCircuit: true, source: \`
       import { h } from 'vue'
       export default {
@@ -2297,4 +2298,144 @@ test('the board stays inert until the server draft has arrived, so no edit can b
   arrive({ spec: { name: 'Mua sắm' }, notes: [], aiCriteria: [], ghi: [] })
   await settle()
   assert.equal((screen.board as FakeBoard).props.graph.process.name, 'Từ trợ lý')
+})
+
+// ---- Applications: a template into the session, settings, pages and repair ----
+const TEMPLATE_KEY = 'placetflow.canvas.an.+moi'
+const pickGroup = async (screen: Screen, prefix: string, role: string) => {
+  screen.find(`${prefix}-q`).props.onClick()
+  await settle()
+  screen.find(`${prefix}-o-${role}`).props.onClick()
+  await settle()
+}
+const APP_ROUTES = { '/registers': () => [{ id: '11111111-1111-4111-8111-111111111111', name: 'Kho chính' }], '/admin/processes': () => [{ key: KEY, name: 'Duyệt đề cương' }, { key: 'mua-sam', name: 'Mua sắm' }] }
+async function fromTemplate(routes: Record<string, (body: RouteBody) => unknown> = {}, id = 'nhap-kho') {
+  const screen = await open({ processKey: null, routes: { ...APP_ROUTES, ...routes } })
+  screen.named(`start-app-${id}`).props.onClick()
+  await settle()
+  await pickGroup(screen, 'app-starter', 'nhan-vien')
+  screen.find('app-one-group').props.onChange({ target: { checked: true } })
+  await settle()
+  await pickGroup(screen, 'app-shared', 'ban-giam-doc')
+  return screen
+}
+
+test('an application template asks for its groups, then opens as a checked, saved draft', async () => {
+  const screen = await fromTemplate()
+  assert.equal(screen.posted(CHECK).at(-1)?.body.graph.process.name, '')
+  await screen.confirm()
+  const g = screen.board.props.graph
+  assert.deepEqual([g.process.name, g.process.key, g.process.managers, g.process.starters], ['Nhập kho', '', ['hanh-chinh'], ['nhan-vien']])
+  assert.deepEqual(g.nodes.flatMap((n) => (n.kind === 'staff' ? n.props.groups : [])), ['ban-giam-doc', 'ban-giam-doc'])
+  assert.equal(screen.posted(CHECK).at(-1)!.body.graph.process.name, 'Nhập kho')
+  screen.pageListeners.get('pagehide')!()
+  assert.equal(JSON.parse(screen.storage.getItem(TEMPLATE_KEY)!).graph.process.name, 'Nhập kho')
+  await screen.emit('ops', named('Kho phía Nam'))
+  await screen.emit('undo')
+  assert.equal(screen.board.props.graph.process.name, 'Nhập kho')
+})
+
+test('a template cannot be created while a group is missing', async () => {
+  const screen = await open({ processKey: null })
+  screen.named('start-app-ban-hang').props.onClick()
+  await settle()
+  assert.equal(screen.button('Tạo bản nháp').props.disabled, true)
+})
+
+test('with no groups in the organization the template dialog leads to Vai trò', async () => {
+  const screen = await open({ processKey: null, routes: { '/admin/builder/catalog': () => ({ ...CATALOG, roles: [] }) } })
+  screen.named('start-app-nhap-kho').props.onClick()
+  await settle()
+  assert.match(screen.text(), /Tổ chức chưa có nhóm nào/)
+  await screen.click('Mở Vai trò')
+  assert.deepEqual(screen.navigated.at(-1), ['roles'])
+})
+
+test('opening Giao diện changes nothing; a setting is one undo entry', async () => {
+  const screen = await open({ routes: APP_ROUTES })
+  await screen.click('Giao diện')
+  assert.ok(!('workspace' in screen.board.props.graph.process))
+  assert.equal(screen.button('↶ Hoàn tác').props.disabled, true)
+  await screen.click('Thiết lập ứng dụng')
+  assert.equal((screen.find('app-subject').props as unknown as { placeholder: string }).placeholder, 'Duyệt đề cương học phần')
+  assert.ok(!screen.find(`app-workflows-${KEY}`), 'a workflow is not linked to itself')
+  screen.find('app-subject').props.onChange({ target: { value: ' Đề cương ' } })
+  await settle()
+  screen.find('app-registers-11111111-1111-4111-8111-111111111111').props.onChange({ target: { checked: true } })
+  await settle()
+  assert.deepEqual([screen.board.props.graph.process.workspace!.subject, screen.board.props.graph.process.workspace!.registers.length], ['Đề cương', 1])
+  await screen.click('↶ Hoàn tác')
+  assert.deepEqual(screen.board.props.graph.process.workspace!.registers, [])
+  await screen.click('↶ Hoàn tác')
+  assert.ok(!('workspace' in screen.board.props.graph.process))
+})
+
+test('a failed register list says so, keeps what is linked and can be read again', async () => {
+  let down = true
+  const linked = graphOf()
+  linked.process.workspace = { version: 2, subject: '', create: '', open: 'page', view: 'list', palette: 'blue', pages: [], workflows: [], registers: ['11111111-1111-4111-8111-111111111111'] }
+  const screen = await open({ routes: { ...APP_ROUTES, [PROCESS_PATH]: () => served({ graph: linked }), '/registers': () => { if (down) throw new Error('Mất kết nối'); return APP_ROUTES['/registers']() } } })
+  await screen.click('Giao diện')
+  await screen.click('Thiết lập ứng dụng')
+  assert.match(screen.text(), /Chưa tải được danh sách: Mất kết nối/)
+  assert.match(screen.text(), /1 liên kết đang có vẫn được giữ/)
+  down = false
+  await screen.click('Tải lại')
+  assert.match(screen.text(), /Kho chính/)
+  assert.equal(screen.board.props.graph.process.workspace!.registers.length, 1)
+})
+
+test('a page of a deleted step stops the deploy, opens from the list and is repaired as one undo entry', async () => {
+  const screen = await fromTemplate()
+  await screen.confirm()
+  const page = { id: 'step-stage2', kind: 'step', step: 'stage2', title: 'Cất hàng', audience: [], nav: false, blocks: [{ id: 'form', type: 'form' }] }
+  await screen.emit('ops', [{ op: 'setProcess', path: 'process.workspace', value: { ...screen.board.props.graph.process.workspace, pages: [page] } }, { op: 'removeNode', id: 'stage2' }] as GraphOp[])
+  assert.equal(screen.button('Triển khai bản mới').props.disabled, true)
+  await screen.click('Còn 1 việc trước khi triển khai')
+  await screen.click('Sửa giúp')
+  assert.deepEqual(screen.board.props.graph.process.workspace!.pages, [])
+  await screen.click('↶ Hoàn tác')
+  if (!screen.button('Mở trang')) await screen.click('Còn 1 việc trước khi triển khai')
+  await screen.click('Mở trang')
+  assert.match(screen.text(), /1 chỗ cần sửa trước khi triển khai/)
+  assert.deepEqual((globalThis as unknown as { pageBuilder: { props: Record<string, unknown> } }).pageBuilder.props.focus, { page: 'step-stage2' })
+  await screen.click('Sửa giúp')
+  assert.deepEqual(screen.board.props.graph.process.workspace!.pages, [])
+  assert.doesNotMatch(screen.text(), /cần sửa trước khi triển khai/)
+  await screen.click('↶ Hoàn tác')
+  assert.equal(screen.board.props.graph.process.workspace!.pages.length, 1)
+})
+
+test('the page builder edits the same draft: its change is one undo entry, and an invalid one never reaches it', async () => {
+  const screen = await open({ routes: APP_ROUTES })
+  await screen.click('Giao diện')
+  const { props, emit } = (globalThis as unknown as { pageBuilder: { props: Record<string, any>; emit: (name: string, value?: unknown) => void } }).pageBuilder
+  assert.deepEqual([props.readonly, props.focus, props.workflows], [false, undefined, [{ key: 'mua-sam', name: 'Mua sắm' }]])
+  const page = { id: 'home', kind: 'home', title: 'Bàn làm việc', audience: [], nav: true, blocks: [] }
+  emit('update:workspace', { ...props.workspace, pages: [page] })
+  await settle()
+  assert.deepEqual(screen.board.props.graph.process.workspace!.pages, [page])
+  emit('update:workspace', { ...props.workspace, pages: [{ ...page, title: '' }] })
+  await settle()
+  assert.match(screen.text(), /Chưa lưu được thay đổi này/)
+  await screen.click('↶ Hoàn tác')
+  assert.ok(!('workspace' in screen.board.props.graph.process))
+})
+
+test('a view-only process shows its pages and settings without a way to change them', async () => {
+  const viewOnly = { reasons: ['Có nhánh song song'] }
+  const screen = await open({ routes: { ...APP_ROUTES, [PROCESS_PATH]: () => served({ graph: { ...graphOf(), viewOnly } }) } })
+  await screen.click('Giao diện')
+  assert.equal((globalThis as unknown as { pageBuilder: { props: Record<string, unknown> } }).pageBuilder.props.readonly, true)
+  await screen.click('Thiết lập ứng dụng')
+  assert.equal(walk(body).find((n) => n.tag === 'fieldset')!.props.disabled, true)
+})
+
+test('applications of the earlier version still open from the server, and new ones are not made there', async () => {
+  const screen = await open({ processKey: null, routes: { '/admin/studio': () => [{ id: '2b1c0000-0000-4000-8000-000000000000', name: 'Ghi danh hè', revision: 4, active: 2, kind: 'enrollment' }, { id: '3b1c0000-0000-4000-8000-000000000000', name: 'Kho mới', revision: 1, active: null, kind: 'app' }] } })
+  await screen.click('Ứng dụng bản trước')
+  assert.match(screen.text(), /Ứng dụng tạo bằng phiên bản trước/)
+  assert.match(screen.text(), /Ghi danh hè/)
+  assert.doesNotMatch(screen.text(), /Kho mới/)
+  assert.ok(!screen.find('studio-create'))
 })
