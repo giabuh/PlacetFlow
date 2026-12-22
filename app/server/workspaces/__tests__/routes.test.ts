@@ -421,3 +421,71 @@ test('a case that ended without a decision is cancelled, not refused', async (t)
   assert.deepEqual([counts.approved, counts.rejected, counts.cancelled], [1, 1, 2])
   assert.deepEqual((await get<RecordPage>('quan.ly', at + '/records?stage=cancelled')).body.rows.map((r) => r.id).sort(), ['c1', 'c2'])
 })
+
+test('a case undone while it was being sent never existed for anyone', async (t) => {
+  const { get, state } = await engine(t)
+  Object.assign(state.cases[0], { task: undefined, end: '2026-12-01T01:00:01Z', deleteReason: 'loi' })
+  for (const [bare, person] of [[false, 'an'], [false, 'quan.ly'], [true, 'an']] as [boolean, Person][]) {
+    state.bareBatches = bare
+    assert.ok(!(await get<RecordPage>(person, at + '/records')).body.rows.some((r) => r.id === 'c1'), person)
+    assert.equal((await get(person, at + '/records/c1')).status, 404, person)
+  }
+})
+
+test('a task handed to someone opens its case to them, until it is taken back or claimed by another', async (t) => {
+  const { get, state } = await engine(t)
+  const task = { ...checking, users: ['khach'] }
+  state.cases[0].task = task
+  const { row } = (await get<RecordDetail>('khach', at + '/records/c1')).body
+  assert.deepEqual([row.taskId, row.step?.id, Object.keys(row.values)], ['t-c1', 'check', MATRIX['kho.moi'].cases.c1])
+  assert.deepEqual((await get<RecordPage>('khach', at + '/records')).body.rows, [row])
+  assert.deepEqual((await get<WorkspaceSummary[]>('khach')).body.map((a) => [a.key, a.waiting, a.canStart]), [[KEY, 1, false]])
+  for (const gone of [{ ...task, users: [] }, { ...task, assignee: 'ai.khac' }]) {
+    state.cases[0].task = gone
+    for (const path of ['', '/records', '/records/c1']) assert.equal((await get('khach', at + path)).status, 404, path)
+  }
+})
+
+test('a step a shorter way also leads to is not earlier than the steps of the longer way', async (t) => {
+  const { get, state } = await engine(t)
+  // start -> handover directly, or start -> check -> approve -> handover.
+  const direct = (from: string, to: string) => `<sequenceFlow id="${from}-${to}" sourceRef="${from}" targetRef="${to}"></sequenceFlow>`
+  const xml = xmlOf({ ...V1, rules: {} })
+  state.xml[KEY + ':1:a'] = xml.replace(direct('start', 'check'), '<exclusiveGateway id="size"/>' + direct('start', 'size') + direct('size', 'handover') + direct('size', 'check'))
+  assert.notEqual(state.xml[KEY + ':1:a'], xml)
+  // kho.cu did the check, before the handover wrote its shelf.
+  Object.assign(state.cases[1], { task: { step: 'handover', name: 'Bàn giao', groups: ['ban-giao'] } })
+  state.cases[1].vars.bin = 'KE-SAU-CUNG'
+  const { row } = (await get<RecordDetail>('kho.cu', at + '/records/c2')).body
+  assert.equal(row.values.title, 'Máy chiếu')
+  assert.ok(!Object.hasOwn(row.values, 'bin'))
+  assert.equal((await get<RecordPage>('kho.cu', at + '/records?q=ke-sau')).body.total, 0)
+  assert.equal((await get<RecordPage>('quan.ly', at + '/records?q=ke-sau')).body.total, 1)
+  // The other way round: whoever holds the handover reads what the check counted.
+  state.roles = ['ban-giao']
+  assert.equal((await get<RecordDetail>('khach', at + '/records/c2')).body.row.values.counted, 4)
+})
+
+test('an unreadable application answers the same for a case that exists and one that does not', async (t) => {
+  const { get, state } = await engine(t)
+  delete state.xml[KEY + ':2:b']
+  const ask = async (person: Person, id: string) => { const r = await get(person, at + '/records/' + id); return [r.status, r.text] }
+  for (const own of [true, false]) {
+    if (!own) delete state.xml[KEY + ':1:a']
+    for (const [person, status] of [['quan.tri.khac', 503], ['khach', 404]] as const) {
+      const unknown = await ask(person, 'khong-co')
+      assert.equal(unknown[0], status)
+      for (const id of ['c1', 'c4', 'c9']) assert.deepEqual(await ask(person, id), unknown, person + id)
+    }
+  }
+})
+
+test('the step of an old case is right even when the application has more open tasks than one answer reads', async (t) => {
+  const { get, state } = await engine(t)
+  const [old] = state.cases
+  // The engine answers newest first, so the oldest task comes last.
+  const others = Array.from({ length: 2100 }, (_, i) => ({ ...old, id: 'm' + i, vars: { initiator: 'ai.khac', title: 'Khác' } }))
+  state.cases = [...others, old]
+  const { rows, counts, truncated } = (await get<RecordPage>('an', at + '/records')).body
+  assert.deepEqual([rows.map((r) => [r.id, r.step?.id]), counts.check, counts.auto, truncated], [[['c1', 'check']], 1, undefined, false])
+})

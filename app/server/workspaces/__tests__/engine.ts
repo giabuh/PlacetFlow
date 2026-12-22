@@ -64,8 +64,8 @@ export const V1: Shape = { start: [title, item, field('price', 'Giá', 'long'), 
 export const V2: Shape = { ...V1, start: [title, item, field('urgent', 'Mức gấp'), idCard], rules: { check: { read: ['title', 'item', 'urgent'], write: ['counted'] } },
   workspace: { ...workspace, pages: [workspace.pages[0]] } }
 
-type Task = { step: string; name: string; groups: string[]; assignee?: string; category?: string }
-export type FakeCase = { id: string; def: string; at: string; end?: string; endId?: string; vars: Record<string, unknown>; task?: Task; done?: Done[] }
+type Task = { step: string; name: string; groups: string[]; users?: string[]; assignee?: string; category?: string }
+export type FakeCase = { id: string; def: string; at: string; end?: string; endId?: string; vars: Record<string, unknown>; task?: Task; done?: Done[]; deleteReason?: string }
 // Finished tasks as the engine keeps them: the service account completes them, so the person is only in the task's own variable (by), which
 // tasks finished before it existed do not have. reason: ended by a timer or a stop.
 type Done = { step: string; name: string; at: string; reason?: string; by?: string }
@@ -92,13 +92,14 @@ export type Engine = {
 }
 const def = (key: string, version: number, tag: string): FlowableProcessDefinition => ({ id: `${key}:${version}:${tag}`, key, version, name: key, deploymentId: 'd' + version })
 
-export async function engine(t: TestContext) {
+// first: answers a call before this engine does; undefined leaves it to the engine.
+export async function engine(t: TestContext, { first, deps }: { first?: (path: string, options: GwOptions) => Promise<unknown>; deps?: object } = {}) {
   const state: Engine = { as: 'an', cases: CASES(), calls: [], active: [], books: [], grants: [],
     deployed: [def(KEY, 2, 'b'), def('khac', 1, 'x'), def('xac-nhan-lien-thong', 1, 's'), def('pfapp-0123456789abcdef', 1, 'e')],
     xml: { [KEY + ':1:a']: xmlOf(V1), [KEY + ':2:b']: xmlOf(V2), 'khac:1:x': xmlOf(V1).replace('id="' + KEY + '"', 'id="khac"').replace('Cấp thiết bị', 'Việc khác') },
     starters: { [KEY + ':2:b']: ['nhan-vien'], 'khac:1:x': ['khong-ai'], 'xac-nhan-lien-thong:1:s': [], 'pfapp-0123456789abcdef:1:e': [] } }
   const variables = (vars: Record<string, unknown>) => Object.entries(vars).map(([name, value]) => ({ name, value }))
-  const history = (c: FakeCase, vars = true) => ({ id: c.id, processDefinitionId: c.def, processDefinitionKey: c.def.split(':')[0], startTime: c.at, endTime: c.end ?? null, endActivityId: c.endId ?? null, ...(vars && { variables: variables(c.vars) }) })
+  const history = (c: FakeCase, vars = true) => ({ id: c.id, processDefinitionId: c.def, processDefinitionKey: c.def.split(':')[0], startTime: c.at, endTime: c.end ?? null, endActivityId: c.endId ?? null, deleteReason: c.deleteReason ?? null, ...(vars && { variables: variables(c.vars) }) })
   const taskOf = (c: FakeCase) => ({ id: 't-' + c.id, name: c.task!.name, taskDefinitionKey: c.task!.step, processInstanceId: c.id, processDefinitionId: c.def, assignee: c.task!.assignee ?? null, category: c.task!.category ?? null,
     createTime: '2026-12-10T00:00:00Z', variables: variables(c.vars) })
   const page = <T>(rows: T[], b: Record<string, unknown>) => ({ total: rows.length, data: rows.slice(Number(b.start ?? 0), Number(b.start ?? 0) + Number(b.size ?? 10)) })
@@ -107,11 +108,14 @@ export async function engine(t: TestContext) {
     && ((b.variables ?? []) as { name?: string; value: string; operation: string }[]).every((q) => Object.entries(c.vars).some(([name, value]) => (q.name === undefined || q.name === name)
       && (q.operation === 'like' ? String(value).includes(q.value.slice(1, -1)) : value === q.value))))
 
-  const gw = async (_token: string, path: string, { body, raw }: GwOptions = {}): Promise<unknown> => {
+  const gw = async (_token: string, path: string, options: GwOptions = {}): Promise<unknown> => {
+    const { body, raw } = options
     state.before?.(path)
     const b = (body ?? {}) as Record<string, unknown>
     state.calls.push({ path, ...(body !== undefined && { body: b }) })
     if (state.down?.(path)) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
+    const answer = await first?.(path, options)
+    if (answer !== undefined) return answer
     const gone = () => new HttpError(404, 'Nền tảng từ chối yêu cầu')
     const url = new URL(path, 'http://x')
     const id = decodeURIComponent(url.pathname.split('/')[4] ?? '')
@@ -143,7 +147,7 @@ export async function engine(t: TestContext) {
     if (path === '/workflow/query/historic-process-instances' && (b.variables as { name?: string; operation: string }[] | undefined)?.some((q) => !q.name && q.operation !== 'equals')) throw new HttpError(502, 'Value-only query needs equals')
     if (path === '/workflow/query/historic-process-instances') return page(state.cases.filter((c) => matches(c, b)).map((c) => history(c, !(state.bareBatches && b.processInstanceIds))), b)
     if (path === '/workflow/query/tasks') return page(state.cases.filter((c) => c.task && (b.processDefinitionKey === undefined || c.def.split(':')[0] === b.processDefinitionKey)
-      && (b.processInstanceId === undefined || c.id === b.processInstanceId) && (b.assignee === undefined || c.task.assignee === b.assignee) && b.candidateUser === undefined
+      && (b.processInstanceId === undefined || c.id === b.processInstanceId) && (b.assignee === undefined || c.task.assignee === b.assignee) && (b.candidateUser === undefined || (!c.task.assignee && (c.task.users ?? []).includes(b.candidateUser as string)))
       && (!b.withoutCategory || !c.task.category) && (b.candidateGroupIn === undefined || (!c.task.assignee && c.task.groups.some((g) => (b.candidateGroupIn as string[]).includes(g))))).map(taskOf), b)
     if (url.pathname === '/workflow/runtime/tasks') return page(state.cases.filter((c) => c.task && c.id === url.searchParams.get('processInstanceId')).map(taskOf), {})
     if (url.pathname.startsWith('/workflow/history/historic-process-instances/')) { const c = state.cases.find((x) => x.id === id); if (!c) throw gone(); return history(c, false) }
@@ -157,7 +161,7 @@ export async function engine(t: TestContext) {
     throw new Error('unexpected ' + path)
   }
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ekgSync: { run: async () => ({}), touch() {}, start() {} },
-    verifyUser: async () => ({ id: 'id-' + state.as, username: state.as, name: state.as, roles: state.roles ?? PEOPLE[state.as], token: 'user' }) as AuthUser } as unknown as AppDeps)
+    verifyUser: async () => ({ id: 'id-' + state.as, username: state.as, name: state.as, roles: state.roles ?? PEOPLE[state.as], token: 'user' }) as AuthUser, ...deps } as unknown as AppDeps)
   t.after(() => app.close())
   const get = async <T>(person: Person, path = '') => {
     state.as = person
@@ -173,5 +177,5 @@ export async function engine(t: TestContext) {
     state.as = person
     return (await app.inject({ method: 'POST', url: '/api/requests', headers: { authorization: 'Bearer x' }, payload: { processId, values: {} } })).statusCode
   }
-  return { state, get, send, register }
+  return { app, state, get, send, register }
 }

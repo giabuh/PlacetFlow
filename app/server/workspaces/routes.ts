@@ -14,7 +14,7 @@ import type { Terms } from '../org/types.ts'
 import { covers, type Grant } from '../registers/link.ts'
 import { access as registerAccess, controlled, type Book } from '../registers/model.ts'
 import { parseRevisions } from '../requests/assistance.ts'
-import { COMPLETER_VAR } from '../requests/access.ts'
+import { COMPLETER_VAR, UNDONE } from '../requests/access.ts'
 import { canStart } from '../requests/catalog.ts'
 import { hasApprover, parseTrail, varsOf } from '../requests/instances.ts'
 import type { FlowableHistoricInstance, FlowableHistoricVarItem, FlowableTask, IdentityLink } from '../requests/types.ts'
@@ -86,6 +86,8 @@ type Access = { def: Definition; manager: boolean; grants: Grants }
 const iso = (at: string | null | undefined): string | null => { const ms = Date.parse(at ?? ''); return Number.isFinite(ms) ? new Date(ms).toISOString() : null }
 const caseOf = (h: FlowableHistoricInstance, id = h.id!): Case => ({ id, key: h.processDefinitionKey ?? keyOf(h.processDefinitionId), definition: h.processDefinitionId,
   start: iso(h.startTime) ?? '', end: iso(h.endTime), endId: h.endActivityId ?? null, vars: varsOf(h.variables), did: [] })
+// A case removed because sending it failed halfway (UNDONE): its sender was told so, and nobody was ever asked to act on it.
+const undone = (h: FlowableHistoricInstance & { deleteReason?: string | null }): boolean => h.deleteReason === UNDONE
 const byCase = (rows: FlowableTask[]): Tasks => Map.groupBy(rows, (x) => x.processInstanceId)
 const statusOf = (e: unknown): number | undefined => (e as { status?: number } | null)?.status
 const invalid = (name: string) => new HttpError(400, `Tham số ${name} không hợp lệ`)
@@ -167,7 +169,7 @@ async function collect<R extends { id?: string }>(svc: string, path: string, bod
 }
 async function cases(svc: string, body: Record<string, unknown>): Promise<Found<Case>> {
   const found = await collect<FlowableHistoricInstance>(svc, '/workflow/query/historic-process-instances', { ...body, includeProcessVariables: true, sort: 'startTime', order: 'desc' })
-  return { rows: found.rows.map((h) => caseOf(h)), truncated: found.truncated }
+  return { rows: found.rows.filter((h) => !undone(h)).map((h) => caseOf(h)), truncated: found.truncated }
 }
 // Cases a person may have sent or worked on. Completing any step writes their name into <step>_by and sending writes initiator, so
 // one search by value finds both; approvers also keeps an approval a later round overwrote. The search is wider than the
@@ -213,8 +215,9 @@ async function single(svc: string, id: string): Promise<Case | null> {
     gw<FlowableHistoricInstance>(svc, `/workflow/history/historic-process-instances/${enc(id)}`).catch(gone),
     gw<{ data: FlowableHistoricVarItem[] }>(svc, `/workflow/history/historic-variable-instances?processInstanceId=${enc(id)}&size=1000`).catch(gone),
   ])
-  return h && vars && caseOf({ ...h, variables: vars.data.map((x) => x.variable) }, id)
+  return h && !undone(h) && vars ? caseOf({ ...h, variables: vars.data.map((x) => x.variable) }, id) : null
 }
+const tasksOf = (svc: string, id: string): Promise<FlowableTask[]> => gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(id)}`).then((r) => r.data)
 // Cases by id in batches. An engine that ignores the filter or leaves variables out is asked again, for the missing ones only.
 async function byId(svc: string, ids: string[]): Promise<Case[]> {
   const out: Case[] = []
@@ -222,7 +225,7 @@ async function byId(svc: string, ids: string[]): Promise<Case[]> {
     const wanted = new Set(ids.slice(i, i + ID_CHUNK))
     const page = await gw<{ data: FlowableHistoricInstance[] }>(svc, '/workflow/query/historic-process-instances',
       { method: 'POST', body: { processInstanceIds: [...wanted], includeProcessVariables: true, size: wanted.size } })
-    for (const h of page.data) if (Array.isArray(h.variables) && Object.hasOwn(h, 'endTime') && wanted.delete(h.id!)) out.push(caseOf(h))
+    for (const h of page.data) if (Array.isArray(h.variables) && Object.hasOwn(h, 'endTime') && wanted.delete(h.id!) && !undone(h)) out.push(caseOf(h))
     for (const c of await Promise.all([...wanted].map((id) => single(svc, id)))) if (c) out.push(c)
   }
   return out
@@ -377,14 +380,23 @@ async function seenIn(svc: string, user: AuthUser, key: string): Promise<{ def: 
   const all = [...found.rows, ...await byId(svc, waiting)].filter((c) => c.key === key)
   const versions = await definitionsOf(svc, all.map((c) => c.definition))
   const [open, holding] = [byCase(tasks.rows), byCase(mine.rows)]
-  let truncated = found.truncated || mine.truncated || tasks.truncated
+  let truncated = found.truncated || mine.truncated
   // Built only for cases the viewer may see: every count, total and search below works on these rows alone.
-  const seen = all.flatMap((c): Seen[] => {
+  const visible = all.flatMap((c): { c: Case; access: Access }[] => {
     const own = versions.get(c.definition)
     if (!own) { truncated = true; return [] }
     const access = accessTo(own, c, user, manager, holding)
-    return sees(access) ? [{ access, row: rowOf(c, access, user, open, holding) }] : []
-  }).sort(({ row: a }, { row: b }) => b.startedAt.localeCompare(a.startedAt) || a.id.localeCompare(b.id))
+    return sees(access) ? [{ c, access }] : []
+  })
+  // More open tasks than one answer reads: the oldest are missing, so those of the viewer's own cases are read case by case. A manager
+  // sees every case, and is told the answer is not whole.
+  if (tasks.truncated && manager) truncated = true
+  else if (tasks.truncated) {
+    const running = visible.filter((x) => !x.c.end).map((x) => x.c.id)
+    for (let i = 0; i < running.length; i += ID_CHUNK) await Promise.all(running.slice(i, i + ID_CHUNK).map(async (id) => { open.set(id, await tasksOf(svc, id)) }))
+  }
+  const seen = visible.map(({ c, access }): Seen => ({ access, row: rowOf(c, access, user, open, holding) }))
+    .sort(({ row: a }, { row: b }) => b.startedAt.localeCompare(a.startedAt) || a.id.localeCompare(b.id))
   if (!manager && !seen.length && !await isStarter(svc, d, user)) throw def instanceof Error && maybeManager(user) ? def : noApp()
   if (def instanceof Error) throw def
   return { def, seen, truncated, readsAnywhere: async () => readable(def, standing(def, user, manager, await isStarter(svc, d, user), mine.rows.filter((x) => keyOf(x.processDefinitionId) === key), seen.map((x) => x.access.grants))) }
@@ -450,23 +462,26 @@ app.get('/api/workspaces/:key/records/:id', async (req): Promise<RecordDetail> =
   const key = keyParam(req), { id } = req.params as { id: string }
   const svc = await bffToken()
   const d = CASE.test(id) ? await currentOf(svc, key) : null
-  const [found, did] = d ? await Promise.all([single(svc, id), completed(svc, user, { processInstanceId: id })]) : []
-  const [c] = found && did ? did.mark([found]) : []
-  if (!c || c.key !== key) throw await noCase()
-  const [mine, tasks, latest] = await Promise.all([
+  if (!d) throw await noCase()
+  const [latest, found, did] = await Promise.all([definitionOf(svc, d.id).catch((e) => { if (statusOf(e) !== 503) throw e; return e as HttpError }),
+    single(svc, id), completed(svc, user, { processInstanceId: id })])
+  // One answer for a case that is not there and one that is not theirs, or the difference would tell which ids exist.
+  const absent = async () => latest instanceof Error && maybeManager(user) ? latest : noCase()
+  const [c] = found ? did.mark([found]) : []
+  if (!c || c.key !== key) throw await absent()
+  const [mine, tasks] = await Promise.all([
     held(svc, user, { processInstanceId: id }),
-    c.end ? [] : gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(id)}`).then((r) => r.data),
-    definitionOf(svc, d!.id).catch((e) => { if (statusOf(e) !== 503) throw e; return e as HttpError }),
+    c.end ? [] : tasksOf(svc, id),
   ])
   const own = mine.rows.filter((x) => x.processInstanceId === id)
-  const manager = !(latest instanceof Error) && !d!.lost && manages(user.roles, latest.managers)
+  const manager = !(latest instanceof Error) && !d.lost && manages(user.roles, latest.managers)
   const def = await definitionOf(svc, c.definition).catch(async (e) => {
     const part = manager || own.length > 0 || tookPart(c, user)
-    throw statusOf(e) !== 503 || part ? e : await noCase()
+    throw statusOf(e) !== 503 || part ? e : await absent()
   })
   const holding = byCase(own)
   const access = accessTo(def, c, user, manager, holding)
-  if (!sees(access)) throw latest instanceof Error && maybeManager(user) ? latest : await noCase()
+  if (!sees(access)) throw await absent()
   return { row: rowOf(c, access, user, byCase(tasks), holding), events: await eventsOf(svc, c, access, user, await words()) }
 })
 
