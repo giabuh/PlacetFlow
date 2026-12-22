@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pages, navGroups, crumbOf, canReview, tasksTitle, SUPPLEMENT_TITLE, initials, itemOf, pageOf, processTitle, routeOfItem, roleLabel, roleName, tabsOf, searchItems, shown, type NavContext } from '../nav.ts'
+import { pages, navGroups, crumbOf, canReview, tasksTitle, SUPPLEMENT_TITLE, initials, itemOf, pageOf, processTitle, routeOfItem, roleLabel, roleName, tabsOf, searchItems, shown, foldItems, type NavContext } from '../nav.ts'
 
 const PROCESSES = [{ key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên' }, { key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần' }]
 const route = (name: string, params: Record<string, string> = {}, query: Record<string, string> = {}) => ({ name, params, query })
@@ -332,4 +332,31 @@ test('"Gọi số" shows for whoever has a line, with the number of people waiti
   assert.deepEqual(work(4).find((i) => i.id === 'hangCho'), { id: 'hangCho', title: 'Gọi số', icon: 'megaphone', count: 4 })
   assert.equal(work(0).find((i) => i.id === 'hangCho')!.count, undefined, 'an empty line keeps the item, without a count')
   assert.deepEqual(work(4).map((i) => i.id).slice(0, 2), ['tasks', 'hangCho'])
+})
+
+const APPS = [{ key: 'nhap-kho', name: 'Nhập kho', waiting: 3 }, { key: 'tuyen-dung', name: 'Tuyển dụng', waiting: 0 }]
+test('the applications of the viewer are a group of their own, with what waits; without any the sidebar is as before', () => {
+  const base = { roles: ['ctsv'], taskCount: 0, hasInsights: false, processes: [] }
+  const groups = navGroups({ ...base, apps: APPS })
+  assert.deepEqual(groups.map((g) => g.label), ['Công việc', 'Ứng dụng'])
+  assert.deepEqual(groups[1].items.map((i) => [i.id, i.title, i.count, i.letters]), [['app:nhap-kho', 'Nhập kho', 3, 'NK'], ['app:tuyen-dung', 'Tuyển dụng', undefined, 'TD']])
+  assert.deepEqual(navGroups({ ...base, apps: [] }), navGroups(base))
+})
+
+test('an application item opens the application and stays lit on its pages and cases', () => {
+  assert.deepEqual(routeOfItem('app:nhap-kho'), { name: 'app', params: { key: 'nhap-kho' } })
+  for (const name of ['app', 'appPage', 'appCase']) {
+    assert.equal(itemOf(route(name, { key: 'nhap-kho' })), 'app:nhap-kho')
+    assert.equal(crumbOf(route(name, { key: 'nhap-kho' }), 'Nhập kho'), 'Ứng dụng / Nhập kho')
+    assert.ok(pages()[pageOf({ name })])
+  }
+})
+
+test('a long list of applications folds, and the open one stays in sight', () => {
+  const items = Array.from({ length: 9 }, (_, i) => ({ id: 'app:' + i, title: 'U' + i, icon: 'app-window' }))
+  assert.deepEqual(foldItems(items.slice(0, 7), undefined, false), { shown: items.slice(0, 7), more: 0 }, 'hiding one line would not save any')
+  assert.deepEqual([foldItems(items, 'app:1', false).shown.length, foldItems(items, 'app:1', false).more], [6, 3])
+  assert.deepEqual(foldItems(items, 'app:8', false).shown.map((i) => i.id).slice(-2), ['app:5', 'app:8'])
+  assert.equal(foldItems(items, 'app:8', false).more, 2)
+  assert.equal(foldItems(items, undefined, true).shown.length, 9)
 })

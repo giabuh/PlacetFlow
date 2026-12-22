@@ -1,0 +1,180 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- An application generated from a workflow (GET /api/workspaces/:key): its pages as tabs, its cases on the surface the
+     administrator chose. Everything that can be seen here was already filtered by the server. -->
+<script setup lang="ts">
+import { computed, inject, nextTick, ref, shallowRef, watch, type PropType } from 'vue'
+import type { ProcessCatalogItem } from '../../../../server/requests/types.ts'
+import type { WorkspaceView } from '../../../../server/workspaces/types.ts'
+import type { ResolvedPage } from '../../../../server/studio/app.ts'
+import { api } from '../../core/api.ts'
+import type { ApiError } from '../../core/api-error.ts'
+import { NAVIGATE, RELOAD, ROUTE } from '../../core/run.ts'
+import { routeOf } from '../../core/router.ts'
+import { useModal } from '../../ui/modal.ts'
+import UiAlert from '../../ui/UiAlert.vue'
+import UiButton from '../../ui/UiButton.vue'
+import type { FormFieldView } from '../requests/Fields.vue'
+import CaseView from './CaseView.vue'
+import CreatePage from './CreatePage.vue'
+import Gone from './Gone.vue'
+import PageView from './PageView.vue'
+import type { BlockAct } from './data.ts'
+import { liveData, workspacePath, type CallApi } from './live.ts'
+import { findBlock, findPage } from './shape.ts'
+
+type Process = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: string; fields: FormFieldView[] }
+const props = defineProps({
+  processes: { type: Array as PropType<Process[]>, required: true },
+  apps: { type: Array as PropType<{ key: string }[]>, default: () => [] },
+  loaded: Boolean,
+  busy: { type: String, default: '' },
+  error: { type: String, default: '' },
+  callApi: { type: Function as PropType<CallApi>, default: api },
+})
+const emit = defineEmits<{ title: [title: { app: string; page: string }] }>()
+const route = inject(ROUTE)!
+const navigate = inject(NAVIGATE)!
+const reloads = inject(RELOAD)!
+
+const key = computed(() => route.value.params.key ?? '')
+const app = shallowRef<WorkspaceView | null>(null)
+const failed = ref<{ gone: boolean; message: string } | null>(null)
+const loading = ref(false)
+// Raised whenever cases may have changed: blocks and the open case read again.
+const version = ref(0)
+let turn = 0
+async function load() {
+  const mine = ++turn
+  loading.value = true
+  try {
+    const found = await props.callApi<WorkspaceView>(workspacePath(key.value))
+    if (mine !== turn) return
+    app.value = found
+    failed.value = null
+    version.value++
+  } catch (e) {
+    if (mine !== turn) return
+    const gone = [403, 404].includes((e as ApiError)?.status)
+    failed.value = { gone, message: (e as Error)?.message || 'Lỗi không rõ' }
+    // Access that was taken away also takes away what is on screen.
+    if (gone) app.value = null
+  } finally {
+    if (mine === turn) loading.value = false
+  }
+}
+watch(key, () => { app.value = null; failed.value = null; load() }, { immediate: true })
+watch(reloads, load)
+
+const caseId = computed(() => (route.value.name === 'appCase' ? route.value.params.id : route.value.query.hoSo) || '')
+const work = computed(() => route.value.query.lam === '1')
+const pageId = computed(() => route.value.name === 'appCase' ? route.value.query.tu : route.value.params.page)
+const page = computed((): ResolvedPage | undefined => {
+  const found = app.value && findPage(app.value, pageId.value)
+  if (!found || found.kind === 'record') return undefined
+  // A step's own page needs a case. Opened by itself it lists the cases standing on that step.
+  return found.kind === 'step' ? { ...found, blocks: [{ id: 'records', type: 'records', view: 'list', stages: [found.step!] }] } : found
+})
+const home = computed(() => app.value ? findPage(app.value, undefined) : undefined)
+const tabs = computed(() => app.value?.pages.filter((p) => p.nav && p.kind !== 'record' && p.kind !== 'step') ?? [])
+const offersCreate = computed(() => !!app.value?.canStart && page.value?.kind !== 'create'
+  && !(page.value && findBlock(page.value.blocks, 'button')?.action?.kind === 'create'))
+
+// A step that needs a passkey leaves for the sign-in page and comes back to this address: it gets the whole page.
+const passkey = ref(false)
+watch(caseId, () => { passkey.value = false })
+const surface = computed((): 'page' | 'panel' | 'dialog' => route.value.name === 'appCase' || passkey.value || !app.value || !page.value ? 'page' : app.value.open)
+const caseTitle = ref('')
+watch([app, page, caseId, caseTitle], () => {
+  if (app.value) emit('title', { app: app.value.name, page: caseId.value ? caseTitle.value : page.value && page.value.id !== home.value?.id ? page.value.title : '' })
+}, { immediate: true })
+
+const params = computed(() => ({ key: key.value, page: page.value?.id }))
+const goPage = (id?: string) => id && id !== home.value?.id ? navigate('appPage', { key: key.value, page: id }) : navigate('app', { key: key.value })
+function openCase(id: string, working: boolean) {
+  const lam = working ? 1 : undefined
+  if (!app.value) return
+  if (route.value.name === 'appCase' || app.value.open === 'page') navigate('appCase', { key: key.value, id }, { tu: page.value?.id === home.value?.id ? undefined : page.value?.id, lam })
+  else navigate(route.value.name, params.value, { hoSo: id, lam })
+}
+const root = ref<HTMLElement | null>(null)
+// Back to the list, on the row the case was opened from.
+async function closeCase() {
+  const id = caseId.value
+  goPage(page.value?.id)
+  await nextTick()
+  const rows = root.value?.querySelectorAll?.<HTMLElement>('[data-case]') ?? []
+  ;[...rows].find((el) => el.dataset.case === id)?.focus()
+}
+// Left without finishing, also when someone else had finished the step first.
+function left() {
+  closeCase()
+  load()
+}
+async function finished() {
+  closeCase()
+  await load()
+}
+function created() {
+  goPage()
+  load()
+}
+function act(a: BlockAct) {
+  if (a.kind === 'record' || a.kind === 'task') return openCase(a.id, a.kind === 'task')
+  if (a.kind === 'page') return goPage(a.page)
+  if (a.kind === 'create') return navigate('appPage', { key: key.value, page: findPage(app.value!, 'create')?.id ?? 'create' })
+  // The other workflow opens as an application when the viewer has it, else on its plain form.
+  if (props.apps.some((x) => x.key === a.workflow)) return navigate('appPage', { key: a.workflow, page: 'create' })
+  navigate('start', { key: a.workflow })
+}
+const data = computed(() => { void version.value; return liveData(key.value, props.callApi, act) })
+
+const dialog = computed(() => !!caseId.value && surface.value === 'dialog')
+const box = ref<HTMLElement | null>(null)
+useModal(dialog, { box, close: () => { if (!props.busy) closeCase() } })
+</script>
+
+<template>
+  <div ref="root" class="min-w-0">
+    <Gone v-if="failed?.gone" title="Không mở được ứng dụng này" text="Ứng dụng không còn hoạt động, hoặc bạn không có quyền dùng." back="Về cổng ứng dụng" @back="navigate('home')" />
+    <Gone v-else-if="failed && !app" title="Chưa tải được ứng dụng" :text="failed.message" back="Về cổng ứng dụng" retry :busy="loading" @retry="load" @back="navigate('home')" />
+    <p v-else-if="!app" role="status" class="rounded-card border border-ash bg-canvas p-4.5 text-body text-fog">Đang mở ứng dụng…</p>
+    <template v-else>
+      <UiAlert v-if="failed" tone="error" class="mb-4">
+        <p>Chưa cập nhật được số liệu mới: {{ failed.message }}</p>
+        <UiButton size="sm" class="mt-2" :disabled="loading" @click="load">Thử lại</UiButton>
+      </UiAlert>
+      <div v-if="!(caseId && surface === 'page') && (tabs.length > 1 || offersCreate || page?.id !== home?.id)" class="mb-4 flex flex-wrap items-center gap-2">
+        <nav v-if="tabs.length > 1 || page?.id !== home?.id" aria-label="Các trang của ứng dụng" class="flex min-w-0 flex-wrap gap-2">
+          <a v-for="p in tabs.length ? tabs : home ? [home] : []" :key="p.id" :href="p.id === home?.id ? routeOf('app', { key }) : routeOf('appPage', { key, page: p.id })" :aria-current="p.id === page?.id ? 'page' : undefined"
+            class="inline-flex min-h-10 items-center rounded-button border px-4 text-body font-semibold wrap-anywhere"
+            :class="p.id === page?.id ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-charcoal hover:bg-paper'">{{ p.kind === 'home' && p.title === app.name ? 'Trang chính' : p.title }}</a>
+        </nav>
+        <UiButton v-if="offersCreate" variant="primary" class="ml-auto" :disabled="!!busy" @click="act({ kind: 'create' })">{{ app.create }}</UiButton>
+      </div>
+
+      <CaseView v-if="caseId && surface === 'page'" :app="app" :id="caseId" :work="work" surface="page" :version="version" :busy="busy" :back="page && page.id !== home?.id ? `Về ${page.title}` : 'Về danh sách'" :call-api="callApi"
+        @close="closeCase" @work="openCase(caseId, true)" @left="left" @done="finished" @act="act" @title="caseTitle = $event" @passkey="passkey = $event" />
+      <Gone v-else-if="!page" :title="pageId ? 'Trang này không còn' : 'Chưa có trang nào cho bạn'" :text="pageId ? 'Trang đã được đổi hoặc gỡ khỏi ứng dụng, hoặc bạn không có quyền xem.' : 'Ứng dụng chưa có trang nào dành cho nhóm của bạn.'"
+        :back="home && pageId ? 'Về trang chính của ứng dụng' : 'Về cổng ứng dụng'" @back="home && pageId ? goPage() : navigate('home')" />
+      <div v-else class="flex min-w-0 items-start gap-5">
+        <div class="min-w-0 flex-1" :class="caseId && surface === 'panel' && 'max-lg:hidden'">
+          <h2 v-if="page.id !== home?.id" :class="tabs.length > 1 && tabs.includes(page) ? 'sr-only' : 'mb-3 font-display text-heading font-bold wrap-anywhere'">{{ page.title }}</h2>
+          <PageView :key="page.id" :page="page" :app="app" :data="data" :device="caseId && surface === 'panel' ? 'phone' : undefined">
+            <template v-if="page.kind === 'create'" #form="{ block }">
+              <CreatePage :app="app" :block="block" :processes="processes" :loaded="loaded" :busy="busy" :call-api="callApi" @created="created" @cancel="goPage()" />
+            </template>
+          </PageView>
+        </div>
+        <Teleport to="body" :disabled="!dialog">
+          <div v-if="caseId" ref="box" :class="dialog ? 'fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-3' : 'min-w-0 flex-1'" @click.self="dialog && !busy && closeCase()">
+            <div :role="dialog ? 'dialog' : undefined" :aria-modal="dialog || undefined" :aria-labelledby="dialog ? 'case-heading' : undefined"
+              :class="dialog ? 'max-h-dialog w-full max-w-portal overflow-auto rounded-lg bg-paper-soft p-4 shadow-overlay' : 'min-w-0'">
+              <CaseView :app="app" :id="caseId" :work="work" :surface="surface" :version="version" :busy="busy" :error="error" back="Về danh sách" :call-api="callApi"
+                @close="closeCase" @work="openCase(caseId, true)" @left="left" @done="finished" @act="act" @title="caseTitle = $event" @passkey="passkey = $event" />
+            </div>
+          </div>
+        </Teleport>
+      </div>
+    </template>
+  </div>
+</template>

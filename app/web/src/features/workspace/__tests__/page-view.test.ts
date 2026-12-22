@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { h } from 'vue'
+import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { blockTypes } from '../../../../../server/studio/workspace.ts'
+import type { ResolvedBlock, ResolvedPage } from '../../../../../server/studio/app.ts'
+import type { RecordPage, WorkspaceView } from '../../../../../server/workspaces/types.ts'
+import { sampleData, type BlockAct, type BlockData } from '../data.ts'
+
+const FIELDS = [{ id: 'title', name: 'Tên', type: 'string', required: true }, { id: 'kg', name: 'Khối lượng', type: 'long', required: true }]
+const REGISTER = '11111111-1111-4111-8111-111111111111'
+const all: ResolvedBlock[] = blockTypes.map((type): ResolvedBlock => ({ id: 'b-' + type, type,
+  ...(type === 'heading' && { title: 'Đầu mục' }), ...(type === 'text' && { text: '<img src=x onerror=alert(1)>' }),
+  ...(['section', 'columns', 'tabs'].includes(type) && { children: [{ id: type + '-con', type: 'text', title: 'Con ' + type, text: 'Bên trong ' + type }] }),
+  ...(['records', 'form', 'summary'].includes(type) && { fields: FIELDS }), ...(type === 'register' && { register: REGISTER }),
+  ...(type === 'button' && { action: { kind: 'create' as const } }) }))
+const page = (blocks: ResolvedBlock[], over: Partial<ResolvedPage> = {}): ResolvedPage => ({ id: 'home', kind: 'home', title: 'Trang chính', audience: [], nav: true, generated: false, blocks, ...over })
+const app = (p: ResolvedPage): WorkspaceView => ({ key: 'x', name: 'Ứng dụng X', subject: 'Kiện hàng', create: 'Thêm kiện', palette: 'teal', waiting: 3, canStart: true, manage: false, definition: 'x:1', open: 'page',
+  steps: [{ id: 'mot', name: 'Bước một', kind: 'staff' }, { id: 'hai', name: 'Bước hai', kind: 'review' }], pages: [p, page([], { id: 'rieng', kind: 'custom', title: 'Trang riêng' })] })
+const mount = (p: ResolvedPage, over: Partial<BlockData> = {}, props: Record<string, unknown> = {}) => {
+  const a = app(p)
+  return mountSfc('features/workspace/PageView.vue', { page: p, app: a, data: { ...sampleData(a), ...over }, device: 'desktop', ...props })
+}
+const ids = (m: Awaited<ReturnType<typeof mount>>) => { const seen: string[] = []; m.find((p) => { if (p['data-block']) seen.push(String(p['data-block'])); return false }); return seen }
+
+test('one page draws every block type, containers with what they hold, and text as text', async () => {
+  const m = await mount(page([...all, { id: 'la', type: 'video' as never, title: 'Khối lạ' }]))
+  await m.settle()
+  for (const type of blockTypes) assert.ok(ids(m).includes('b-' + type), type)
+  for (const words of ['Đầu mục', '<img src=x onerror=alert(1)>', 'Bên trong section', 'Bên trong columns', 'Bên trong tabs', 'Thêm kiện', 'Trang riêng', 'Cần bạn xử lý', 'theo bước', 'Kiện hàng 1', 'Khối lượng', 'Dòng mẫu 1', 'Quá trình xử lý'])
+    assert.ok(m.text.includes(words), words)
+  assert.ok(!m.text.includes('Khối lạ') && !ids(m).includes('la'), 'an unknown type draws nothing')
+  assert.equal(m.find((p) => p.onerror !== undefined), null)
+  m.unmount()
+})
+
+test('each view shows the same cases and opens the one pressed', async () => {
+  for (const view of ['list', 'table', 'board', 'calendar', 'gallery'] as const) for (const device of ['desktop', 'phone'] as const) {
+    const acts: BlockAct[] = []
+    const m = await mount(page([{ id: 'r', type: 'records', view, fields: FIELDS }]), { act: (a) => acts.push(a) }, { device })
+    await m.settle()
+    const row = m.find((p) => p['data-case'] === 'mau-1')
+    assert.ok(row, view + ' ' + device)
+    ;(row.props.onClick as () => void)()
+    assert.deepEqual(acts, [{ kind: 'record', id: 'mau-1' }])
+    m.unmount()
+  }
+})
+
+test('rows that fail to load say so in their block, the page stays, and trying again fills it', async () => {
+  let fail = true
+  const good = sampleData(app(page([])))
+  const m = await mount(page([{ id: 't', type: 'text', text: 'Vẫn còn đây' }, { id: 'r', type: 'records' }]), { records: async (q) => { if (fail) throw new Error('Mất kết nối'); return good.records(q) } })
+  await m.settle()
+  assert.ok(m.text.includes('Vẫn còn đây') && m.text.includes('Mất kết nối'))
+  fail = false
+  await m.press('Thử lại')
+  assert.ok(!m.text.includes('Mất kết nối') && m.text.includes('Kiện hàng 1'))
+  m.unmount()
+})
+
+test('an empty application offers the first case, and a cut list says it is cut', async () => {
+  const none: RecordPage = { rows: [], total: 0, counts: {}, truncated: false }
+  const m = await mount(page([{ id: 'r', type: 'records' }]), { records: async () => none })
+  assert.ok(m.text.includes('Chưa có kiện hàng nào.') && m.text.includes('Thêm kiện'))
+  m.unmount()
+  const some = await sampleData(app(page([]))).records({})
+  const cut = await mount(page([{ id: 'r', type: 'records' }]), { records: async () => ({ ...some, truncated: true }) })
+  assert.ok(cut.text.includes('chưa hiện hết'))
+  cut.unmount()
+})
+
+test('while designing every block is marked and still, hidden ones stay in sight, and the overlay slot reaches nested blocks', async () => {
+  const p = page([{ id: 'hop', type: 'section', children: [{ id: 'con', type: 'text', text: 'Con', hideOn: ['desktop'] }] }])
+  const designing = await mount(p, {}, { designing: true })
+  assert.deepEqual(ids(designing), ['hop', 'con'])
+  assert.equal(designing.find((x) => x['data-block'] === 'con')!.props['data-off'], true)
+  assert.ok(designing.find((x) => x.inert === true))
+  designing.unmount()
+  const live = await mount(p)
+  assert.deepEqual(ids(live), ['hop'])
+  live.unmount()
+  const { renderSfc } = await import('../../../../dev/render-sfc.mts')
+  const html = await renderSfc('features/workspace/PageView.vue', { page: p, app: app(p), data: sampleData(app(p)), device: 'desktop', designing: true },
+    { block: (({ block }: { block: ResolvedBlock }) => h('i', 'khung-' + block.id)) as never })
+  assert.ok(html.includes('khung-hop') && html.includes('khung-con'))
+})
+
+test('a condition follows the open case', async () => {
+  const p = page([{ id: 'nang', type: 'text', text: 'Cần xe nâng', when: [{ field: 'kg', op: 'gt', value: 500 }] }])
+  const base = sampleData(app(p)).record!
+  const of = (kg: number) => mount(p, { record: { ...base, row: { ...base.row, values: { kg } } } })
+  const heavy = await of(900), light = await of(10)
+  assert.ok(heavy.text.includes('Cần xe nâng'))
+  assert.ok(!ids(light).includes('nang'))
+})

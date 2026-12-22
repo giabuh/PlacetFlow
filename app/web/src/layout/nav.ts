@@ -9,6 +9,7 @@ export type NavProcess = { key?: string; name?: string | null }
 export type NavContext = {
   registers?: boolean
   studioCount?: number
+  apps?: { key: string; name: string; waiting: number }[] // GET /api/workspaces: what the viewer may open
   roles: string[]
   reviewer?: boolean
   taskCount?: number
@@ -19,8 +20,8 @@ export type NavContext = {
   capPhat?: boolean
   hoiDap?: boolean
 }
-export type NavItem = { id: string; title: string; icon: string; count?: number; sub?: string }
-export type NavGroup = { label: string; items: NavItem[] }
+export type NavItem = { id: string; title: string; icon: string; letters?: string; count?: number; sub?: string }
+export type NavGroup = { label: string; items: NavItem[]; fold?: boolean }
 export type ShellUser = { name: string; username?: string }
 
 // A function, not a constant: the words are known only after main.ts has read /api/config.
@@ -60,6 +61,7 @@ export const pages = (reviewer = true): Record<PageKey, PageMeta> => ({
   roles: { title: 'Vai trò', desc: 'Nhóm duyệt và tên hiển thị của vai trò.' },
   system: { title: 'Trạng thái hệ thống', desc: 'Sức khỏe các dịch vụ lõi, đo lúc bạn mở trang.' },
   canvas: { title: `Khung vẽ ${t('quyTrinh')}`, desc: `Vẽ và sửa ${t('quyTrinh')} bằng các khối.` },
+  app: { title: 'Ứng dụng', desc: '' },
   home: { title: 'Ứng dụng', desc: 'Các ứng dụng dùng chung một lần đăng nhập.' },
 })
 
@@ -68,7 +70,7 @@ export type PageKey =
   | 'operations' | 'lienThong' | 'hoiDap' | 'baiHoc' | 'hopDen' | 'theoNgay'
   | 'banSao' | 'thietBi' | 'xemTep' | 'quyChe' | 'thayDoi' | 'insights' | 'xacNhan'
   | 'ketNoiAI' | 'settings' | 'admin' | 'users' | 'units' | 'passkey'
-  | 'registers' | 'plugins' | 'roles' | 'system' | 'canvas' | 'home'
+  | 'registers' | 'plugins' | 'roles' | 'system' | 'canvas' | 'home' | 'app'
 
 export type HubId = 'admin' | 'operations' | 'banSao' | 'users'
 export type HubConfig = { title: string; crumb?: string; tabs: [PageKey, string][] }
@@ -80,7 +82,10 @@ export const WORK = 'Công việc'
 export const DESIGN = 'Thiết kế & vận hành'
 export const SYSTEM = 'Quản trị'
 export const SUPPLEMENT_TITLE = 'Cần bổ sung'
+export const APPS = 'Ứng dụng'
 const START = 'start:'
+const APP = 'app:'
+const inApp = (name: string): boolean => name === 'app' || name === 'appPage' || name === 'appCase'
 // The title of a process ({ key, name }): a BPMN without a name is shown by its key, never as a blank title.
 export const processTitle = (p: NavProcess | null | undefined): string => p?.name || p?.key || ''
 
@@ -152,10 +157,20 @@ export function navGroups(ctx: NavContext): NavGroup[] {
   const work = [shown('overview', ctx) && item('overview'), withCount('tasks', taskCount, reviewer), hangCho !== undefined && withCount('hangCho', hangCho), count && withCount('catalog', count), item('mine'), !!ctx.registers && item('registers'), shown('docs', ctx) && item('docs')]
   const hubItem = (hub: HubId): NavItem | false => shownTabs(hub, ctx).length > 0 && { id: hub, title: hubs()[hub].title, icon: ICON[hub]! }
   const design = [hubItem('admin'), hubItem('operations'), hubItem('banSao'), shown('hopDen', ctx) && item('hopDen')]
+  // Told apart by their letters: one drawing for all of them would say nothing.
+  const apps = (ctx.apps ?? []).map((a): NavItem => ({ id: APP + a.key, title: a.name, icon: 'app-window', letters: initials(a.name), ...(a.waiting > 0 && { count: a.waiting }) }))
   const system = [hubItem('users'), ...(['units', 'system', 'plugins', 'settings'] as PageKey[]).filter((id) => shown(id, ctx)).map((id) => item(id))]
-  return ([[WORK, work], [design[0] ? DESIGN : 'Theo dõi', design], [SYSTEM, system]] as [string, (NavItem | false | 0)[]][])
-    .map(([label, items]) => ({ label, items: items.filter(Boolean) as NavItem[] }))
+  return ([[WORK, work], [APPS, apps], [design[0] ? DESIGN : 'Theo dõi', design], [SYSTEM, system]] as [string, (NavItem | false | 0)[]][])
+    .map(([label, items]) => ({ label, items: items.filter(Boolean) as NavItem[], ...(label === APPS && { fold: true }) }))
     .filter((g) => g.items.length)
+}
+
+// A long group shows its first items and the open one; `more` is how many it leaves out.
+const FOLD = 6
+export function foldItems(items: NavItem[], current: string | undefined, open: boolean): { shown: NavItem[]; more: number } {
+  if (open || items.length <= FOLD + 1) return { shown: items, more: 0 }
+  const shown = items.filter((i, at) => at < FOLD || i.id === current)
+  return { shown, more: items.length - shown.length }
 }
 
 // Quick search lists a hub by its tabs ("Hub · Tab"), so no id appears twice and a hub never opens a tab the user lacks.
@@ -167,10 +182,11 @@ export function searchItems(ctx: NavContext): NavItem[] {
 }
 
 // The page (key of pages()) a route shows: a task is a page of the inbox, a started process a new request.
-export const pageOf = (route: { name: string }): PageKey => (({ task: 'tasks', start: 'new', canvasOpen: 'canvas', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', laySo: 'catalog' }) as Record<string, PageKey>)[route.name] ?? route.name as PageKey
+export const pageOf = (route: { name: string }): PageKey => (({ appPage: 'app', appCase: 'app', task: 'tasks', start: 'new', canvasOpen: 'canvas', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', laySo: 'catalog' }) as Record<string, PageKey>)[route.name] ?? route.name as PageKey
 
 // The sidebar item a route lights up.
-export function itemOf(route: { name: string }): string {
+export function itemOf(route: { name: string; params?: Record<string, string> }): string {
+  if (inApp(route.name)) return APP + route.params?.key
   return (({ workbench: 'tasks', start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview', thayDoi: 'admin', laySo: 'catalog' }) as Record<string, string>)[route.name] ?? hubOfRoute(route.name) ?? route.name
 }
 
@@ -178,6 +194,7 @@ export function itemOf(route: { name: string }): string {
 // A hub opens its first shown tab (ctx as navGroups takes it).
 export function routeOfItem(id: string, ctx?: NavContext): { name: string; params: Record<string, string> } {
   if ((hubs() as Partial<Record<string, HubConfig>>)[id] && ctx) return { name: shownTabs(id as HubId, ctx)[0]?.id ?? id, params: {} }
+  if (id.startsWith(APP)) return { name: 'app', params: { key: id.slice(APP.length) } }
   if (id.startsWith(START)) return { name: 'start', params: { key: id.slice(START.length) } }
   return { name: id, params: {} }
 }
@@ -189,6 +206,7 @@ export function crumbOf(route: { name: string }, extra?: string, reviewer?: bool
   const page = map[pageOf(route)].title
   const hub = hubOfRoute(route.name)
   if (hub) return `${hubs()[hub].crumb ?? hubs()[hub].title} / ${hubs()[hub].tabs.find(([id]) => id === route.name)![1]}`
+  if (inApp(route.name)) return extra ? `${APPS} / ${extra}` : APPS
   if (route.name === 'start') return `${map.catalog.title} / ${extra || page}`
   if (route.name === 'track') return `${map.mine.title} / ${extra || page}`
   if (route.name === 'task' && extra) return `${page} / ${extra}`

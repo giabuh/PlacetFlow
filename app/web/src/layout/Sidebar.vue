@@ -3,16 +3,18 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, type PropType } from 'vue'
 import { routeOf } from '../core/router.ts'
-import { initials, type NavGroup, type ShellUser } from './nav.ts'
+import { foldItems, initials, type NavGroup, type ShellUser } from './nav.ts'
 import { config } from '../core/terms.ts'
 import NavIcon from './NavIcon.vue'
 
-defineProps({ groups: { type: Array as PropType<NavGroup[]>, required: true }, current: String, user: { type: Object as PropType<ShellUser>, required: true }, unit: String, open: Boolean, collapsed: Boolean })
+const props = defineProps({ groups: { type: Array as PropType<NavGroup[]>, required: true }, current: String, user: { type: Object as PropType<ShellUser>, required: true }, unit: String, open: Boolean, collapsed: Boolean })
 const emit = defineEmits(['navigate', 'logout', 'close'])
 const org = computed(() => config.value.orgName)
 const orgInitial = computed(() => ([...org.value][0] ?? '').toLocaleUpperCase('vi'))
 const menu = ref(false)
+const unfolded = ref(false)
 const footer = ref<HTMLElement | null>(null)
+const view = computed(() => props.groups.map((g) => ({ ...g, ...(g.fold ? foldItems(g.items, props.current, unfolded.value) : { shown: g.items, more: 0 }) })))
 
 const outside = (event: MouseEvent) => { if (menu.value && !footer.value?.contains(event.target as Node | null)) menu.value = false }
 const escape = (event: KeyboardEvent) => {
@@ -63,7 +65,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
     </div>
 
     <nav aria-label="Chức năng" class="sidebar-scroll flex flex-1 flex-col overflow-y-auto py-2" :class="collapsed ? 'gap-2 px-2' : 'gap-3 px-3'">
-      <div v-for="g in groups" :key="g.label" class="flex flex-col gap-1 rounded-md border border-sidebar-border bg-canvas shadow-subtle"
+      <div v-for="g in view" :key="g.label" class="flex flex-col gap-1 rounded-md border border-sidebar-border bg-canvas shadow-subtle"
         :class="collapsed ? 'items-center p-1.5' : 'p-2'">
         <div v-if="!collapsed" class="mb-0.5 flex items-center justify-between gap-2 border-b border-dashed border-ash px-1.5 pb-1.5">
           <p class="text-label font-extrabold tracking-wider uppercase text-charcoal">{{ g.label }}</p>
@@ -71,7 +73,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
         <p v-else class="sr-only">{{ g.label }}</p>
         <!-- A long name is cut to one line: `title` shows it in full on hover, and on keyboard focus the line wraps
              (min-h, not h, so the wrapped row can grow). The accessible name is the full text either way. -->
-        <button v-for="i in g.items" :key="i.id" type="button" :aria-current="i.id === current ? 'page' : undefined"
+        <button v-for="i in g.shown" :key="i.id" type="button" :aria-current="i.id === current ? 'page' : undefined"
           :title="i.count ? `${i.title} (${i.count})` : i.title"
           class="group relative flex cursor-pointer items-center rounded-input border text-left text-small transition-colors"
           :class="[
@@ -80,13 +82,17 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
           ]" @click="emit('navigate', i.id)">
           <span v-if="i.id === current" class="absolute inset-y-1.5 -left-1 w-1 rounded-r-full bg-blue" aria-hidden="true"></span>
           <span aria-hidden="true" class="grid size-7 shrink-0 place-items-center rounded-input border transition-colors"
-            :class="i.id === current ? 'border-blue-deep bg-blue text-canvas shadow-press' : 'border-ash bg-paper-soft text-slate group-hover:border-blue group-hover:bg-blue-tint group-hover:text-blue-deep'"><NavIcon :name="i.icon" /></span>
+            :class="i.id === current ? 'border-blue-deep bg-blue text-canvas shadow-press' : 'border-ash bg-paper-soft text-slate group-hover:border-blue group-hover:bg-blue-tint group-hover:text-blue-deep'"><span v-if="i.letters" class="text-label font-bold">{{ i.letters }}</span><NavIcon v-else :name="i.icon" /></span>
           <span :class="collapsed ? 'sr-only' : 'min-w-0 flex-1 truncate group-focus-visible:py-1.5 group-focus-visible:whitespace-normal'">{{ i.title }}</span>
           <span v-if="i.count && !collapsed" class="rounded-pill border px-1.75 py-0.25 font-mono text-micro font-bold tabular-nums"
             :class="i.id === current ? 'border-blue-deep bg-blue text-canvas' : 'border-ash bg-paper text-slate'">{{ i.count }}</span>
           <span v-if="i.count && collapsed" aria-hidden="true"
             class="absolute -top-1 -right-1 grid min-w-4.5 place-items-center rounded-pill border border-canvas px-1 font-mono text-label leading-4 font-bold tabular-nums shadow-subtle"
             :class="i.id === current ? 'bg-blue-deep text-canvas' : 'bg-blue text-canvas'">{{ i.count > 99 ? '99+' : i.count }}</span>
+        </button>
+        <button v-if="g.more || (g.fold && unfolded && foldItems(g.items, current, false).more)" type="button" :aria-expanded="unfolded" :title="g.more ? `Xem thêm ${g.more}` : 'Thu gọn'"
+          class="min-h-8 cursor-pointer rounded-input text-left text-small font-medium text-blue-deep hover:underline" :class="collapsed ? 'px-1 text-center' : 'px-2'" @click="unfolded = !unfolded">
+          {{ g.more ? (collapsed ? `+${g.more}` : `Xem thêm ${g.more} ứng dụng`) : 'Thu gọn' }}
         </button>
       </div>
     </nav>

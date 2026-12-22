@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Stand-in for web/src/core/api.ts under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp picks the user,
+// Stand-in for web/src/core/api.ts under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp|nv|ql picks the user,
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail,
 // ?slow=1 answers in 1 s, ?stale=1 makes a deploy on the current version answer 409, ?stripped=1 makes an upload lose its spec,
 // ?limited=1 makes the change-impact answers say they were cut short, ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503. The canvas routes run the
@@ -11,6 +11,7 @@ import * as B from './builder-fixtures.ts'
 import { defaultPage, isDestination } from '../../server/studio/manifest.ts'
 import { studioMock, receptionMock } from './studio.mock.ts'
 import { registerMock } from './registers.mock.ts'
+import { ACCOUNTS, workspacesMock } from './workspaces.mock.ts'
 import { apiError } from '../src/core/api-error.ts'
 import type { ApiOptions } from '../src/core/api.ts'
 import { validateConfig, configFrom } from '../../server/org/terms.ts'
@@ -32,12 +33,14 @@ import type { UnitApprover, UnitSummary } from '../../server/org/types.ts'
 import type { ProcessSpec } from '../../server/builder/types.ts'
 
 const params = new URLSearchParams(location.search)
+Object.assign(F.USERS, ACCOUNTS)
 const who: string = F.USERS[params.get('as')!] ? params.get('as')! : 'ctsv'
 const empty = params.has('empty')
 const user = F.USERS[who]
 // ?dv=cho | ?dv=goi: the public service and the counter's line (fixtures.ts hangCho). Without it they do not exist.
 let dv = params.get('dv')
 let dangGoi: Partial<DangGoi> = {}
+const workspaces = workspacesMock(params, user)
 const list = <T>(rows: T[]): T[] => (empty ? [] : rows)
 
 export const mockApi = true
@@ -127,12 +130,13 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
   if (params.get('fail') === path.split('?')[0]) throw new Error('Lỗi thử nghiệm')
   const [route, query = ''] = path.split('?')
   const get = method === 'GET'
+  if (workspaces.owns(route, body)) return workspaces.respond(route, get, body, query)
   if (route === '/registers' || route.startsWith('/registers/')) return registerMock(route, get, body, user.preferred_username, user.realm_access.roles)
   if (route === '/studio' || route.startsWith('/studio/')) return receptionMock(route, get, body, user.realm_access.roles, params.has('intake'))
   if (route === '/admin/studio' || route.startsWith('/admin/studio/')) return studioMock(route, get, body, user.realm_access.roles)
   // As the BFF: only the processes one of the user's roles may start (a process with no starter group is open to all).
   if (get && route === '/processes') {
-    const rows = list([...F.startable(who), ...(dv ? [F.dichVuRow] : [])])
+    const rows = list([...F.startable(who), ...workspaces.processes(), ...(dv ? [F.dichVuRow] : [])])
     return state.staleForm ? rows.map((p) => ({ ...p, id: `${p.id}-moi`, fields: p.fields.slice(0, -1) })) : rows
   }
   if (get && route === '/roles') return F.roles()

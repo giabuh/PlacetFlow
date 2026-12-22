@@ -26,7 +26,7 @@ test('routeOf and parseRoute round-trip', () => {
 
 test('every route round-trips through its own path', () => {
   for (const [name, path] of Object.entries(ROUTES)) {
-    const params = path.includes(':') ? { [path.split(':')[1]]: 'a b/ê' } : {}
+    const params = Object.fromEntries([...path.matchAll(/:(\w+)/g)].map((m) => [m[1], 'a b/ê']))
     assert.deepEqual(parseRoute(routeOf(name, params)), { name, params, query: {} }, name)
   }
 })
@@ -99,4 +99,11 @@ test('the kiosk and the counter have their own addresses', () => {
   assert.equal(routeOf('laySo', { ma: 'ho-tich' }), '#/lay-so/ho-tich')
   assert.deepEqual(parseRoute('#/lay-so/ho-tich'), { name: 'laySo', params: { ma: 'ho-tich' }, query: {} })
   assert.equal(routeOf('hangCho'), '#/hang-cho')
+})
+
+test('an application, one of its pages and one of its cases have their own address', () => {
+  assert.equal(routeOf('app', { key: 'nhap-kho' }), '#/ung-dung/nhap-kho')
+  assert.deepEqual(parseRoute('#/ung-dung/nhap-kho/bao-cao?hoSo=pi-1'), { name: 'appPage', params: { key: 'nhap-kho', page: 'bao-cao' }, query: { hoSo: 'pi-1' } })
+  assert.deepEqual(parseRoute('#/ung-dung/nhap-kho/ho-so/pi-1'), { name: 'appCase', params: { key: 'nhap-kho', id: 'pi-1' }, query: {} })
+  assert.equal(knownRoute('#/ung-dung/nhap-kho/ho-so/pi-1/x'), false)
 })

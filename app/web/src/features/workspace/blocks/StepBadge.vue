@@ -1,0 +1,13 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<script setup lang="ts">
+import type { RecordRow } from '../../../../../server/workspaces/types.ts'
+import UiBadge from '../../../ui/UiBadge.vue'
+import { AUTO, OUTCOME } from '../view.ts'
+
+defineProps<{ row: RecordRow }>()
+</script>
+
+<template>
+  <UiBadge v-if="row.outcome !== 'open'" :tone="row.outcome === 'approved' ? 'good' : 'bad'">{{ OUTCOME[row.outcome] }}</UiBadge>
+  <UiBadge v-else :tone="!row.step || row.step.id === AUTO ? 'system' : row.taskId ? 'wait' : 'current'">{{ row.step?.name ?? 'Đang xử lý tự động' }}</UiBadge>
+</template>

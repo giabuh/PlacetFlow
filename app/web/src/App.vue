@@ -30,6 +30,7 @@ import Documents from './features/documents/Documents.vue'
 import Admin from './features/workflow/Admin.vue'
 import Passkey from './features/account/Passkey.vue'
 import { workbench } from './features/requests/workbench.ts'
+import AppWorkspace from './features/workspace/AppWorkspace.vue'
 import PageLoading from './layout/PageLoading.vue'
 
 // Fetch specialist tools on first use. A failed chunk must leave a recovery action in the shell.
@@ -66,6 +67,7 @@ import type { DeviceKind } from '../../server/canvas/types.ts'
 import type { DocumentPermissionResponse } from '../../server/documents/types.ts'
 import type { HoiDapQuyenResponse, LienThongQuyenResponse, TaskImpactResponse } from '../../server/ekg/types.ts'
 import type { AppsResponse } from '../../server/integrations/types.ts'
+import type { WorkspaceSummary } from '../../server/workspaces/types.ts'
 import type { HandledRequestItem, ProcessCatalogItem, RequestsResponse, TaskDetailResponse, TaskSummary } from '../../server/requests/types.ts'
 import type { FormFieldView } from './features/requests/Fields.vue'
 
@@ -98,6 +100,7 @@ const tasks = ref<AppTaskRow[]>([])
 const handled = ref<AppHandledRow[]>([])
 const insightProcesses = ref<Record<string, unknown>[]>([])
 const lienThong = ref<LienThongQuyen>({ xem: false, quanTri: false })
+const apps = ref<WorkspaceSummary[]>([])
 const hangCho = ref<HangChoData>({ nhom: [], dangGoi: null, cho: [] })
 const hoiDap = ref<HoiDapQuyen>({ xem: false })
 const roleCatalog = ref<RoleCatalogItem[] | null>(null)
@@ -115,7 +118,7 @@ provide(RUN, run)
 provide(RELOAD, reloads)
 
 const refresh = () => run('Đang tải…', async () => {
-  ;[processes.value, requests.value, tasks.value, handled.value, insightProcesses.value, lienThong.value, hoiDap.value, issuing.value, hangCho.value] = await Promise.all([
+  ;[processes.value, requests.value, tasks.value, handled.value, insightProcesses.value, lienThong.value, hoiDap.value, issuing.value, hangCho.value, apps.value] = await Promise.all([
     api<AppProcess[]>('/processes'), api<RequestsResponse>('/requests'), api<AppTaskRow[]>('/tasks'), api<AppHandledRow[]>('/handled'), api<Record<string, unknown>[]>('/insights/processes'),
     // The map's sidebar item: a failed call keeps the last answer, so a brief error does not throw the user off the map; the
     // first load starts from { xem: false, quanTri: false }, so a BFF without the route (the dev mock server) shows no item.
@@ -124,7 +127,9 @@ const refresh = () => run('Đang tải…', async () => {
     api<HoiDapQuyen>('/hoi-dap/quyen').catch(() => hoiDap.value),
     api<IssuingQuyen>('/documents/quyen').catch(() => issuing.value),
     // The counter item: same rule as the map's, a failed call keeps the last answer.
-    api<HangChoData>('/hang-cho').catch(() => hangCho.value)])
+    api<HangChoData>('/hang-cho').catch(() => hangCho.value),
+    // The applications of the sidebar: same rule.
+    api<WorkspaceSummary[]>('/workspaces').then((list) => Array.isArray(list) ? list : [], () => apps.value)])
   loaded.value = true
 })
 provide(REFRESH, refresh)
@@ -270,7 +275,7 @@ const openTask = (id: string | null | undefined) => { if (id) navigate('task', {
 
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
 const hasRegisters = ref(roles.includes('quan-tri-quy-trinh'))
-const navCtx = computed(() => ({ roles, studioCount: studioCount.value, registers: hasRegisters.value, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat }))
+const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat }))
 // Pages the user may not open go to the app portal (an overview the user may not see goes to their own requests);
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.ts shown).
 const allowed = computed(() => {
@@ -298,11 +303,16 @@ watch(allowed, (ok) => { if (!ok) location.replace(routeOf(route.value.name === 
 const MOVED: Partial<Record<RouteName, (q: RouteQuery) => string>> = { thayDoi: () => routeOf('admin'), baiHoc: () => routeOf('insights'), theoNgay: (q) => routeOf('banSao', {}, q.ngay ? { ngay: q.ngay } : {}), hoiDap: () => routeOf('overview') }
 watch(() => route.value.name, (name) => { if (MOVED[name]) location.replace(MOVED[name]!(route.value.query ?? {})) }, { immediate: true })
 
+// The words of an open application come from the application itself.
+const inApp = computed(() => ['app', 'appPage', 'appCase'].includes(route.value.name))
+const appTitle = ref({ app: '', page: '' })
+const appName = computed(() => inApp.value ? apps.value.find((a) => a.key === route.value.params.key)?.name || appTitle.value.app : '')
+watch(() => route.value.params.key, () => { appTitle.value = { app: '', page: '' } })
 const page = computed(() => pages(reviewer.value)[pageOf(route.value)])
 const simplePages = new Set<RouteName>(['tasks', 'workbench', 'task', 'start', 'mine', 'track', 'catalog', 'docs', 'registers', 'hangCho', 'operations', 'passkey'])
 const pageDesc = computed(() => simplePages.has(route.value.name) ? '' : page.value.desc)
 const started = computed(() => (route.value.name === 'start' ? processes.value.find((p) => p.key === route.value.params.key) : undefined))
-const extra = computed(() => (route.value.name === 'task' ? task.value?.name : started.value && processTitle(started.value)))
+const extra = computed(() => appName.value ? [appName.value, appTitle.value.page].filter(Boolean).join(' / ') : (route.value.name === 'task' ? task.value?.name : started.value && processTitle(started.value)))
 // On a hub page the heading is the hub's, the description stays the tab page's own.
 const hubTabs = computed(() => tabsOf(route.value.name, navCtx.value))
 // Keep the workflow name after completing its last assignment, only while this scope stays open.
@@ -314,12 +324,13 @@ const activeWorkflow = computed<{ key: string; label: string } | undefined>((pre
   return label ? { key, label } : previous?.key === key ? previous : undefined
 })
 const heading = computed(() => {
+  if (appName.value) return appName.value
   if (started.value) return processTitle(started.value)
   if (activeWorkflow.value) return activeWorkflow.value.label
   if (route.value.name === 'task' && task.value?.process) return task.value.process
   return hubTabs.value?.title ?? page.value.title
 })
-const title = computed(() => extra.value ?? heading.value)
+const title = computed(() => (appName.value && [appTitle.value.page, appName.value].filter(Boolean).join(' · ')) || (extra.value ?? heading.value))
 watchEffect(() => { document.title = `${title.value} · ${config.value.orgName || 'PlacetFlow'}` })
 
 const groups = computed(() => navGroups(navCtx.value))
@@ -328,13 +339,14 @@ const groups = computed(() => navGroups(navCtx.value))
 const searchPages = computed(() => searchItems(navCtx.value))
 const current = computed(() => itemOf(route.value))
 // The top bar's "Tạo đề nghị" opens the catalog: on the catalog it would do nothing, on a form it would lead away from it.
-const canStart = computed(() => (processes.value.length + studioCount.value) > 0 && !['catalog', 'start', 'task', 'workbench'].includes(route.value.name))
+const canStart = computed(() => !inApp.value && (processes.value.length + studioCount.value) > 0 && !['catalog', 'start', 'task', 'workbench'].includes(route.value.name))
 const user = { name: personName(me), username: me.preferred_username }
 const unit = computed(() => roleLabel(roles, roleCatalog.value))
 
 // A click on the item already lit does nothing: "Hộp việc" with a task open keeps the task and what was typed into it.
+// An application's own item leads back to its first page.
 function openItem(id: string) {
-  if (id === current.value) return
+  if (id === current.value && !['appPage', 'appCase'].includes(route.value.name)) return
   const { name, params } = routeOfItem(id, navCtx.value)
   navigate(name, params)
 }
@@ -379,6 +391,7 @@ onBeforeUnmount(() => {
       :pending="taskId && !task && !taskError ? 'Đang mở công việc…' : null" :passkey="task?.needsPasskey">
       <TaskDetail v-if="task" :presentation="mode" :key="task.id" :task="task" :busy="busy" @back="toInbox" @done="onCompleted" />
     </Workbench>
+    <AppWorkspace v-if="inApp" :processes="processes" :apps="apps" :loaded="loaded" :busy="busy" :error="error" @title="appTitle = $event" />
     <Tasks v-if="route.name === 'tasks'" v-model:query="inboxSearch" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" />
     <Enrollment v-if="['tasks','workbench'].includes(route.name) && !route.query.viec && !route.query.mot && !route.query.hai" :key="route.name" @available="studioCount = $event" />
     <TaskDetail v-if="route.name === 'task' && task" :task="task" :busy="busy" @back="toInbox" @done="onCompleted" />
@@ -410,5 +423,5 @@ onBeforeUnmount(() => {
   </AppShell>
   <QuickSearch :open="searchOpen" :pages="searchPages" :processes="processes" :requests="requests" :tasks="tasks"
     :handled="handled" :documents="canSeeDocs ? searchDocs : []" :documents-error="searchDocsError"
-    @close="searchOpen = false" @navigate="(to) => navigate(to.name, to.params, to.query)" />
+    @close="searchOpen = false" @navigate="(to) => to.name.startsWith('app:') ? openItem(to.name) : navigate(to.name, to.params, to.query)" />
 </template>

@@ -1,0 +1,116 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- One case: its page to read it, or the page of its open step when the viewer works on it. -->
+<script setup lang="ts">
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import type { RecordDetail, WorkspaceView } from '../../../../server/workspaces/types.ts'
+import type { TaskDetailResponse } from '../../../../server/requests/types.ts'
+import type { ApiError } from '../../core/api-error.ts'
+import { dateTime } from '../../core/format.ts'
+import UiAlert from '../../ui/UiAlert.vue'
+import UiButton from '../../ui/UiButton.vue'
+import TaskDetail from '../requests/TaskDetail.vue'
+import type { FormFieldView } from '../requests/Fields.vue'
+import StepBadge from './blocks/StepBadge.vue'
+import Gone from './Gone.vue'
+import PageView from './PageView.vue'
+import type { BlockAct } from './data.ts'
+import { liveData, workspacePath, type CallApi } from './live.ts'
+import { shapeStep } from './shape.ts'
+import { inline } from './view.ts'
+
+type Task = Omit<TaskDetailResponse, 'form' | 'ai' | 'process' | 'initiator' | 'staffData'> & {
+  form: FormFieldView[]
+  ai: { verdict: string; review: string; aiNgoai?: boolean } | null
+  process?: string
+  initiator?: string
+  title?: string
+  staffData?: Array<{ step: string | null; fields: Array<{ id: string; name: string | null; value: unknown }> }>
+}
+// surface: where the case is drawn. version: a new number reads the case again.
+const props = defineProps<{ app: WorkspaceView; id: string; work: boolean; surface: 'page' | 'panel' | 'dialog'; version: number; busy: string; error?: string; back: string; callApi: CallApi }>()
+const emit = defineEmits<{ close: []; work: []; left: []; done: []; act: [action: BlockAct]; title: [title: string]; passkey: [needed: boolean] }>()
+
+const record = shallowRef<RecordDetail | null>(null)
+const task = shallowRef<Task | null>(null)
+const failed = ref<{ gone: boolean; message: string } | null>(null)
+// The step was asked for, and it no longer waits for this person.
+const late = ref(false)
+const loading = ref(false)
+const heading = ref<HTMLElement | null>(null)
+let turn = 0
+async function load() {
+  const mine = ++turn
+  loading.value = true
+  failed.value = null
+  late.value = false
+  let opened: Task | null = null
+  try {
+    const found = await props.callApi<RecordDetail>(`${workspacePath(props.app.key)}/records/${encodeURIComponent(props.id)}`)
+    if (mine !== turn) return
+    const wanted = found.row.taskId
+    if (props.work && wanted) {
+      try {
+        opened = await props.callApi<Task>('/tasks/' + encodeURIComponent(wanted))
+      } catch (e) {
+        if (![403, 404].includes((e as ApiError)?.status)) throw e
+      }
+    }
+    if (mine !== turn) return
+    late.value = props.work && !opened
+    record.value = found
+    // The same open step keeps its form object, so a refresh never clears what was typed.
+    if (!opened || opened.id !== task.value?.id) task.value = opened
+    emit('title', found.row.title)
+    emit('passkey', !!opened?.needsPasskey)
+  } catch (e) {
+    if (mine !== turn) return
+    failed.value = { gone: [403, 404].includes((e as ApiError)?.status), message: (e as Error)?.message || 'Lỗi không rõ' }
+  } finally {
+    if (mine === turn) loading.value = false
+  }
+}
+watch(() => [props.app.key, props.id, props.work] as const, async (now, before) => {
+  if (!before || now[0] !== before[0] || now[1] !== before[1]) record.value = null
+  task.value = null
+  await load()
+  await nextTick()
+  if (props.surface !== 'dialog') heading.value?.focus?.({ preventScroll: true })
+}, { immediate: true })
+watch(() => props.version, load)
+
+const row = computed(() => record.value?.row)
+const step = computed(() => task.value && row.value?.step ? shapeStep(props.app, row.value.step, task.value) : null)
+const page = computed(() => step.value?.page ?? props.app.pages.find((p) => p.kind === 'record')
+  // The viewer may read the case but was given no page for it: show what the server sent.
+  ?? { id: 'record', kind: 'record' as const, title: '', audience: [], nav: false, generated: true, blocks: [{ id: 'history', type: 'history' as const }] })
+const data = computed(() => liveData(props.app.key, props.callApi, (a) => emit('act', a), record.value ?? undefined))
+</script>
+
+<template>
+  <section aria-labelledby="case-heading" :aria-busy="loading">
+    <div class="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div class="min-w-0">
+        <h2 id="case-heading" ref="heading" tabindex="-1" class="font-display text-heading font-bold wrap-anywhere">{{ row?.title ?? app.subject }}</h2>
+        <p v-if="row" class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-steel"><StepBadge :row="row" /><span>Tạo lúc {{ dateTime(row.startedAt) }}</span></p>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <UiButton v-if="row?.taskId && !work" variant="primary" wrap :disabled="!!busy" @click="emit('work')">Xử lý bước {{ row.step?.name }}</UiButton>
+        <UiButton data-autofocus :disabled="!!busy" @click="emit('close')">{{ back }}</UiButton>
+      </div>
+    </div>
+    <UiAlert v-if="error && surface === 'dialog'" tone="error" class="mb-4">{{ error }}</UiAlert>
+    <Gone v-if="failed?.gone" :title="`Không mở được ${inline(app.subject)} này`" text="Đường dẫn đã cũ, hoặc bạn không còn quyền xem." :back="back" @back="emit('close')" />
+    <Gone v-else-if="failed" title="Chưa tải được" :text="failed.message" :back="back" retry :busy="loading" @retry="load" @back="emit('close')" />
+    <p v-else-if="!record || (work && !task && !late)" role="status" class="rounded-card border border-ash bg-canvas p-4.5 text-body text-fog">Đang mở…</p>
+    <template v-else>
+      <UiAlert v-if="late" tone="wait" class="mb-4">
+        <p>Bước này không còn chờ bạn xử lý. Có thể người khác trong nhóm vừa hoàn thành.</p>
+      </UiAlert>
+      <PageView :page="page" :app="app" :data="data" :device="surface === 'panel' ? 'phone' : undefined">
+        <template v-if="step" #form>
+          <TaskDetail :key="step.task.id" :task="step.task" :busy="busy" :presentation="surface === 'page' ? undefined : surface" :call-api="callApi" @back="emit('left')" @done="emit('done')" />
+        </template>
+      </PageView>
+    </template>
+  </section>
+</template>
