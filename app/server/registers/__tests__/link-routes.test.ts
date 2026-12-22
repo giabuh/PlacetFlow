@@ -9,6 +9,7 @@ import { HttpError } from '../../errors.ts'
 import { defaultWorkspace } from '../../studio/workspace.ts'
 import { allowRecordLink } from '../link.ts'
 
+type Json = any // any: JSON bodies that the assertions read field by field
 const BOOK = '11111111-1111-4111-8111-111111111111', ROW = '22222222-2222-4222-8222-222222222222'
 const workspace = { ...defaultWorkspace(), registers: [BOOK], record: { register: BOOK, code: 'ma', columns: { 0: 'ten', 1: 'dienThoai' } } }
 const xml = '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="qt" name="Tiếp nhận">'
@@ -20,8 +21,8 @@ async function fixture(t: TestContext) {
   const row = (code: string, ...fields: string[]) => ({ id: ROW, code, fields: [...fields, 'ghi chú riêng', 'Đang sử dụng'], linked: null })
   const state = {
     withdrawn: [] as unknown[], grants: [{ owner: 'chu', columns: [0, 1], process_key: 'qt', allowed_at: '2026-12-01T00:00:00Z' }] as unknown[], down: false, attached: [] as unknown[],
-    rows: [row('ĐT-01', 'Nguyễn An', '0901'), row('ĐT-02', 'Nguyễn An', '0902'), row('KH-9', 'Trần Bình', '0909')] as any[],
-    links: [] as any[], instances: [] as any[], pending: [] as any[],
+    rows: [row('ĐT-01', 'Nguyễn An', '0901'), row('ĐT-02', 'Nguyễn An', '0902'), row('KH-9', 'Trần Bình', '0909')] as Json[],
+    links: [] as Json[], instances: [] as Json[], pending: [] as Json[],
   }
   const book = { id: BOOK, name: 'Khách', owner: 'chu', reader: 'xem', editor: null, parent: null, revision: 1, fields: [
     { name: 'Tên', type: 'text', required: true }, { name: 'Điện thoại', type: 'text', required: false }, { name: 'Ghi chú', type: 'text', required: false }, { name: 'Dùng', type: 'lifecycle', required: true }] }
@@ -30,7 +31,7 @@ async function fixture(t: TestContext) {
     bffToken: async () => 'service', ekgSync: { run: async () => ({}), touch() {}, start() {} } as unknown as AppDeps['ekgSync'],
     gw: async <T = unknown>(_t: string, path: string, opts: GwOptions = {}): Promise<T> => {
       const answer = (): unknown => {
-        const body = opts.body as any
+        const body = opts.body as Json
         if (opts.raw) return xml
         if (path.startsWith('/data/register_book')) return [book]
         if (path.startsWith('/data/register_workflow')) return state.grants
@@ -57,7 +58,7 @@ async function fixture(t: TestContext) {
   t.after(() => app.close())
   const call = async (user: string, path: string, payload?: Record<string, unknown>) => {
     const r = await app.inject({ method: payload ? 'POST' : 'GET', url: '/api/registers/' + BOOK + path, headers: { authorization: 'Bearer ' + user }, ...(payload && { payload }) })
-    return { status: r.statusCode, body: r.json() as any }
+    return { status: r.statusCode, body: r.json() as Json }
   }
   const withdraw = async (user: string) => (await app.inject({ method: 'DELETE', url: '/api/registers/' + BOOK + '/workflows/qt', headers: { authorization: 'Bearer ' + user } })).statusCode
   return { state, call, book, withdraw }
@@ -70,8 +71,8 @@ test('someone who may start the linked process sees near matches, limited to the
   const near = await call('lan', '/match', ask('dt 1'))
   assert.deepEqual(near, { status: 200, body: [{ code: 'ĐT-01', fields: { ten: 'Nguyễn An', dienThoai: '0901' } }] })
   // The same person under a different code: both mapped values agree.
-  assert.deepEqual((await call('lan', '/match', ask('ĐT-77', { ten: 'nguyen an', dienThoai: '0902' }))).body.map((c: any) => c.code), ['ĐT-02'])
-  assert.deepEqual((await call('lan', '/match', ask('ĐT-77', { ten: 'Nguyễn An' }))).body.map((c: any) => c.code), ['ĐT-01', 'ĐT-02'])
+  assert.deepEqual((await call('lan', '/match', ask('ĐT-77', { ten: 'nguyen an', dienThoai: '0902' }))).body.map((c: Json) => c.code), ['ĐT-02'])
+  assert.deepEqual((await call('lan', '/match', ask('ĐT-77', { ten: 'Nguyễn An' }))).body.map((c: Json) => c.code), ['ĐT-01', 'ĐT-02'])
   assert.deepEqual((await call('lan', '/match', ask('ĐT-77', { ten: 'Nguyễn An', dienThoai: '0999' }))).body, [])
   state.rows = Array.from({ length: 9 }, (_, i) => ({ ...state.rows[0], code: 'A' + i }))
   assert.equal((await call('lan', '/match', ask('x', { ten: 'Nguyễn An' }))).body.length, 5)
@@ -119,7 +120,7 @@ test('opening the history completes a start whose answer was lost', async (t) =>
   state.pending = [found]
   state.instances = [found]
   const r = await call('doc', '/rows/' + ROW + '/cases')
-  assert.deepEqual(r.body.cases.map((c: any) => c.title), ['Hồ sơ mở'])
+  assert.deepEqual(r.body.cases.map((c: Json) => c.title), ['Hồ sơ mở'])
   assert.deepEqual(state.attached, [{ p_id: 'l1', p_run: 'p1', p_title: 'Hồ sơ mở' }])
 })
 test('only the owner sees and withdraws the processes a register is open to', async (t) => {

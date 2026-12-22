@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// The register link at deployment, for a canvas graph and for a BPMN package. The Studio has its own release path (studio/generic.ts).
+// Pages and register link at deployment, for a canvas graph; the link alone for a BPMN package. The Studio has its own release path (studio/generic.ts).
 import type { gw as platformGw } from '../infra/platform.ts'
 import type { Workspace } from '../studio/workspace.ts'
+import { flowOf, resolveApp } from '../studio/app.ts'
 import { workspaceOf } from '../studio/workspace.ts'
 import type { CanvasFinding, CanvasGraph } from '../canvas/types.ts'
 import { HttpError } from '../errors.ts'
@@ -26,11 +27,20 @@ async function problemsOf(gw: Gw, svc: string, user: Publisher, key: string, wor
   return checkRecordLink(workspace, start, book, personal)
 }
 
-export async function graphLinkFindings(gw: Gw, svc: string, user: Publisher, graph: CanvasGraph): Promise<CanvasFinding[]> {
+// What stops the application of a graph: its pages first, then the register link unless a page finding already names the cause.
+// Codes and jsonPath match the web's own list (features/canvas/model/app-workspace.ts).
+export async function applicationFindings(gw: Gw, svc: string, user: Publisher, graph: CanvasGraph): Promise<CanvasFinding[]> {
   const start = graph.nodes.find((n) => n.kind === 'start')
   const fields = start?.props.fields ?? []
+  const pages = graph.process.workspace ? resolveApp(flowOf(graph), graph.process.workspace).findings : []
+  const named = new Set(pages.filter((f) => f.page === 'create' && !f.block).map((f) => f.field ?? f.code))
   const problems = await problemsOf(gw, svc, user, graph.process.key, graph.process.workspace, fields, fields.filter((f) => f.personal).map((f) => f.id))
-  return problems.map(({ code, message, field }) => ({ severity: 'error', code: 'record-' + code, message, ...(start && { node: start.id }), ...(field && { field }) }))
+  return [
+    ...pages.map((f): CanvasFinding => ({ severity: f.level === 'block' ? 'error' : 'warning', code: 'app-' + f.code, message: f.message, node: null,
+      jsonPath: ['pages', f.page, f.block].filter(Boolean).join('.'), ...(f.field && { field: f.field }) })),
+    ...problems.filter((p) => !named.has(p.field ?? p.code)).map(({ code, message, field }): CanvasFinding =>
+      ({ severity: 'error', code: 'record-' + code, message, ...(start && { node: start.id }), ...(field && { field }) })),
+  ]
 }
 
 // Refuses a package whose link cannot work; opens nothing.

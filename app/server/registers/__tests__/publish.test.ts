@@ -15,6 +15,7 @@ import type { StartNode } from '../../canvas/types.ts'
 import { defaultWorkspace } from '../../studio/workspace.ts'
 import { availableTemplates } from '../../workflow/templates.ts'
 
+type Json = any // any: JSON bodies that the assertions read field by field
 const BOOK = '11111111-1111-4111-8111-111111111111', KEY = 'xac-nhan-sinh-vien'
 function linkedGraph(columns: Record<string, string>) {
   const built = build(normalizeSpec(JSON.parse(readFileSync(new URL('../../../processes/specs/' + KEY + '.json', import.meta.url), 'utf8'))), SOURCES)
@@ -46,11 +47,11 @@ async function fixture(t: TestContext, user: string) {
   t.after(() => app.close())
   const post = async (url: string, payload: Record<string, unknown>) => {
     const r = await app.inject({ method: 'POST', url, headers: { authorization: 'Bearer x' }, payload })
-    return { status: r.statusCode, body: r.json() as any }
+    return { status: r.statusCode, body: r.json() as Json }
   }
   const canvas = (what: string, graph = linkedGraph({ 0: 'maSo' })) => post('/api/admin/canvas/' + what, { graph, baseVersion: null })
   const upload = (what = '', graph = linkedGraph({ 0: 'maSo' })) => post('/api/admin/processes' + what, { files: packageFiles(KEY, graphToPackage(graph, { sources: SOURCES })).map((f) => ({ name: f.name, content: f.xml })) })
-  const linkCodes = (body: any) => body.findings.map((f: any) => f.code).filter((c: string) => c.startsWith('record-'))
+  const linkCodes = (body: Json) => body.findings.map((f: Json) => f.code).filter((c: string) => c.startsWith('record-'))
   return { state, canvas, upload, linkCodes }
 }
 const grant = { p_book: BOOK, p_actor: 'chu', p_process: KEY, p_columns: [0] }
@@ -70,13 +71,27 @@ test('canvas: a link that cannot work is a finding on the start step and stops t
   const wrong = linkedGraph({ 0: 'maSo', 1: 'maSo' })
   const checked = await canvas('check', wrong)
   assert.deepEqual(linkCodes(checked.body), ['record-type-mismatch'])
-  const found = checked.body.findings.find((f: any) => f.code === 'record-type-mismatch')
+  const found = checked.body.findings.find((f: Json) => f.code === 'record-type-mismatch')
   assert.equal(found.severity, 'error')
   assert.equal(found.field, 'maSo')
   assert.equal(found.node, wrong.nodes.find((n) => n.kind === 'start')!.id)
   const r = await canvas('deploy', wrong)
   assert.equal(r.status, 400)
   assert.deepEqual(linkCodes(r.body), ['record-type-mismatch'])
+  assert.deepEqual(state.order, [])
+})
+test('canvas: a page that lost its step or field blocks on the server, once for each cause', async (t) => {
+  const { state, canvas } = await fixture(t, 'chu')
+  const graph = linkedGraph({ 0: 'maSo' })
+  graph.process.workspace!.pages = [{ id: 'cu', kind: 'step', step: 'buocCu', title: 'Bước cũ', audience: [], nav: false, blocks: [] }]
+  const found = (body: Json) => body.findings.filter((f: Json) => /^(app|record)-/.test(f.code)).map((f: Json) => [f.code, f.severity, f.jsonPath ?? null])
+  assert.deepEqual(found((await canvas('check', graph)).body), [['app-step-missing', 'error', 'pages.cu']])
+  const r = await canvas('deploy', graph)
+  assert.equal(r.status, 400)
+  assert.deepEqual(found(r.body), [['app-step-missing', 'error', 'pages.cu']])
+  const gone = linkedGraph({ 0: 'khongCon' })
+  assert.deepEqual(found((await canvas('check', gone)).body), [['app-field-missing', 'error', 'pages.create']], 'the link does not repeat it')
+  assert.equal((await canvas('deploy', gone)).status, 400)
   assert.deepEqual(state.order, [])
 })
 test('another administrator deploys only with the owner\'s live permission', async (t) => {

@@ -18,6 +18,7 @@ type Submission = {
   username: string
   userId: string // register_change names people as the register screen does
   requestId: string
+  sameById?: boolean // a sender whose values change between tries (device readings): the id alone names the submission
   processKey: string
   definition: string
   values: Record<string, unknown> // after intake: what the case itself stores
@@ -66,7 +67,7 @@ export async function startLinked({ gw, words, log }: Pick<Ctx, 'gw' | 'words' |
     // Whether a blank is allowed depends on the row: one that exists keeps its value (SQL answers 'required' for a new one).
     return [i, cell({ ...field, required: false }, s.values[id] ?? '')]
   }))
-  const digest = createHash('sha256').update(JSON.stringify([s.processKey, Object.entries(s.values).sort(([a], [b]) => a < b ? -1 : 1)])).digest('hex')
+  const digest = createHash('sha256').update(JSON.stringify([s.processKey, s.sameById || Object.entries(s.values).sort(([a], [b]) => a < b ? -1 : 1)])).digest('hex')
   const held = await rpc<Reservation>('register_reserve', { p_book: book.id, p_actor: s.username, p_user: s.userId, p_request: s.requestId,
     p_process: s.processKey, p_definition: s.definition, p_digest: digest, p_code: code, p_columns: columns })
   if (held.state === 'required') throw new HttpError(400, 'Mã “' + code + '” chưa có trong sổ. Cần điền ' + held.column + ' để thêm dòng mới.')
