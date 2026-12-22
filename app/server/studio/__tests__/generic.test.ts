@@ -176,6 +176,19 @@ test('a button that starts its own application follows the key the release gives
   assert.deepEqual(brief(reviewApp(source, active, env())), ['preserved page-kept board'])
 })
 
+test('a stand-in key against the released one is not a change of the workflow', () => {
+  const own = (key: string, palette: 'blue' | 'teal') => {
+    const draft = receiving()
+    draft.graph.process.key = key
+    Object.assign(draft.graph.process.workspace!, { palette, workflows: [key] })
+    return draft
+  }
+  for (const [now, before] of [['pfapp-moi', 'pfapp-1234567812344321'], ['pfapp-1234567812344321', 'pfapp-moi']]) {
+    const { source, scope } = selectApp(own(now, 'teal'), own(before, 'blue'), 'auto')
+    assert.deepEqual([scope, source.graph.process.workspace!.workflows], ['page', [before]])
+  }
+})
+
 test('open work moves only between identical steps', () => {
   const before = receiving()
   const after = structuredClone(before)
