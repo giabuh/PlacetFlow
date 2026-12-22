@@ -22,10 +22,11 @@ const answers: Record<string, () => unknown> = {
   '/workspaces/nhap-kho/records/mau-1': () => sample.record,
   '/tasks/mau-viec-1': () => ({ id: 'mau-viec-1', name: 'Kiểm đếm', mode: 'staff', processDefinitionId: 'd:1', form: [{ id: 'counted', name: 'Số cũ', type: 'long', required: true, writable: true }], details: [], staffData: [] }),
 }
-async function open(hash: string, over: Record<string, () => unknown> = {}) {
+async function open(hash: string, over: Record<string, () => unknown> = {}, extra: Record<string, unknown> = {}, sent: Record<string, unknown>[] = []) {
   const route = ref(parseRoute(hash))
   const calls: string[] = []
-  const callApi = async (path: string, o?: { method?: string }) => {
+  const callApi = async (path: string, o?: { method?: string; body?: unknown }) => {
+    if (path === '/requests') sent.push(o!.body as Record<string, unknown>)
     const at = path.split('?')[0]!
     calls.push((o?.method ?? 'GET') + ' ' + path)
     const answer = { ...answers, ...over }[at]
@@ -33,8 +34,8 @@ async function open(hash: string, over: Record<string, () => unknown> = {}) {
     return structuredClone(await answer())
   }
   const navigate = (name: string, params = {}, query = {}) => { route.value = parseRoute(routeOf(name, params, query)) }
-  const m = await mountSfc('features/workspace/AppWorkspace.vue', { processes: [], loaded: true, busy: '', callApi,
-    provide: { [ROUTE]: route, [NAVIGATE]: navigate, [REFRESH]: async () => {}, [RELOAD]: ref(0), [RUN]: async (_: string, fn: () => unknown) => { await fn() } } })
+  const m = await mountSfc('features/workspace/AppWorkspace.vue', { processes: [], loaded: true, busy: '', callApi, ...extra,
+    provide: { [ROUTE]: route, [NAVIGATE]: navigate, [REFRESH]: async () => {}, [RELOAD]: ref(0), [RUN]: async (_: string, fn: () => unknown) => { try { await fn() } catch { /* App.vue shows it */ } } } })
   for (let i = 0; i < 5; i++) await m.settle()
   return { m, route, calls }
 }
@@ -97,5 +98,29 @@ test('finishing a step sends it once, goes back to the application and reads it 
   assert.equal(calls.filter((c) => c.startsWith('POST')).length, 1)
   assert.equal(route.value.name, 'app')
   assert.equal(calls.filter((c) => c === 'GET /workspaces/nhap-kho').length, before + 1)
+  m.unmount()
+})
+
+test('sending again after an uncertain answer repeats the same request; the next form gets a new one, and what the register kept is shown', async () => {
+  const processes = [{ id: 'd:1', key: 'nhap-kho', name: 'Nhập kho', fields: [{ id: 'title', name: 'Tên', type: 'string', required: false, writable: true }], steps: [], starters: [], description: '', department: '', document: null, congKhai: null }]
+  const sent: Record<string, unknown>[] = []
+  let fail = true
+  const { m, route } = await open('#/ung-dung/nhap-kho/create', { '/requests': () => {
+    if (fail) throw apiError(502, { code: 'start-uncertain', message: 'Chưa rõ đã tạo hay chưa' })
+    return { process_instance_id: 'pi-9', record: { code: 'KH-1', created: false, differences: [{ field: 'title', name: 'Tên', kept: 'Bình', sent: 'An' }] } }
+  } }, { processes }, sent)
+  const send = async () => { await m.press('Gửi đề nghị'); for (let i = 0; i < 5; i++) await m.settle() }
+  await send()
+  assert.equal(route.value.name, 'appPage', 'the form stays')
+  fail = false
+  await send()
+  assert.match(String(sent[0]!.requestId), /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
+  assert.equal(sent[1]!.requestId, sent[0]!.requestId)
+  assert.equal(route.value.name, 'app')
+  assert.ok(m.text.includes('Bình') && m.text.includes('An'))
+  route.value = parseRoute('#/ung-dung/nhap-kho/create')
+  for (let i = 0; i < 3; i++) await m.settle()
+  await send()
+  assert.notEqual(sent[2]!.requestId, sent[0]!.requestId)
   m.unmount()
 })

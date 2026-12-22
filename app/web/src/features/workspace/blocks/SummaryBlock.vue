@@ -10,11 +10,10 @@ import BlockCard from './BlockCard.vue'
 
 const props = defineProps<{ block: ResolvedBlock }>()
 const page = usePage()
-const DEVICE = new Set(['photo', 'signature', 'location', 'scan'])
 const row = computed(() => page.value.data.record?.row)
 const long = (v: unknown) => String(v ?? '').length > 60
-// A preview has no file behind its invented values.
-const captured = (type: string) => DEVICE.has(type) && !page.value.designing
+// Photos and signatures arrive as a count, so only a place has more to show here: its link to the map.
+const place = (type: string) => type === 'location' && !page.value.designing
 </script>
 
 <template>
@@ -23,7 +22,7 @@ const captured = (type: string) => DEVICE.has(type) && !page.value.designing
       <div v-for="f in block.fields" :key="f.id" class="min-w-0" :class="page.device !== 'phone' && long(row.values[f.id]) && 'col-span-2'">
         <dt class="mb-1 text-small text-steel">{{ f.name }}</dt>
         <dd class="text-body font-medium whitespace-pre-line wrap-anywhere">
-          <DeviceValue v-if="captured(f.type)" :kind="f.type" :value="String(row.values[f.id] ?? '')" :task="row.taskId ?? ''" />
+          <DeviceValue v-if="place(f.type)" :kind="f.type" :value="String(row.values[f.id] ?? '')" />
           <template v-else>{{ showValue(f.type, row.values[f.id]) }}</template>
         </dd>
       </div>

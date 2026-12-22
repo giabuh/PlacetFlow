@@ -65,6 +65,8 @@ test('figures by month run in time order, by field start with the largest', () =
 test('a value reads as a person writes it', () => {
   assert.deepEqual([showValue('long', 1200000), showValue('long', '1200'), showValue('string', '0901234567'), showValue('string', '2026-03-04'), showValue('string', true), showValue('string', null), showValue('string', '')],
     ['1.200.000', '1.200', '0901234567', '04/03/2026', 'Có', '—', '—'])
-  assert.deepEqual([showValue('file', 'u1/abc/bien-ban.pdf'), showValue('photo', '["k1","k2"]'), showValue('signature', 'k')], ['bien-ban.pdf', '2 ảnh', 'Đã ký'])
+  // As app/server/workspaces/access.ts sends them: a count or a name, never a storage key.
+  assert.deepEqual([showValue('file', 'bien-ban.pdf'), showValue('file', 1), showValue('photo', 2), showValue('signature', 1), showValue('photo', null)], ['bien-ban.pdf', '1 tệp', '2 ảnh', 'Đã ký', '—'])
+  assert.equal(showValue('location', '{"lat":10.5,"lng":106.25,"acc":5}'), '10.500000, 106.250000')
   assert.equal(showValue('string', '<b>x</b>'), '<b>x</b>', 'text stays text')
 })

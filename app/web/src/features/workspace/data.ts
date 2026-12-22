@@ -27,6 +27,8 @@ export function fieldsOf(app: Pick<WorkspaceView, 'pages'>): FlowField[] {
 const day = (i: number) => `2026-01-${String(28 - (i % 27)).padStart(2, '0')}`
 function sampleValue(f: FlowField, i: number): RecordValue {
   if (f.type === 'long' || f.type === 'integer' || f.type === 'double') return (i + 1) * 10
+  if (f.type === 'photo') return (i % 3) + 1
+  if (f.type === 'signature') return 1
   if (f.type === 'date') return day(i)
   if (f.type === 'boolean') return i % 2 === 0
   return `${f.name} ${i + 1}`

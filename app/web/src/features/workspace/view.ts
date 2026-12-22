@@ -4,7 +4,7 @@ import type { Measure } from '../../../../server/studio/workspace.ts'
 import type { FlowField } from '../../../../server/studio/app.ts'
 import type { RecordPage, RecordRow, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
 import { date, dateTime, number } from '../../core/format.ts'
-import { photoKeys } from '../requests/device/capture.ts'
+import { parseLocation } from '../requests/device/capture.ts'
 
 type Steps = Pick<WorkspaceView['steps'][number], 'id' | 'name'>[]
 // The step id the server gives a case that runs by itself (server/insights/operations.ts).
@@ -87,9 +87,11 @@ export function figures(measure: Measure, page: RecordPage, { steps, fields, sta
 export function showValue(type: string, value: RecordValue | undefined): string {
   if (value === null || value === undefined || value === '') return '—'
   if (typeof value === 'boolean') return value ? 'Có' : 'Không'
-  if (type === 'photo') return `${photoKeys(String(value)).length} ảnh`
+  // The server sends a count of photos and the name of a file, never where they are stored. They open on the step's page.
+  if (type === 'photo') return `${value} ảnh`
   if (type === 'signature') return 'Đã ký'
-  if (type === 'file') return String(value).split('/').pop()!
+  if (type === 'file') return typeof value === 'number' ? `${value} tệp` : value
+  if (type === 'location') { const at = parseLocation(String(value)); return at ? `${at.lat.toFixed(6)}, ${at.lng.toFixed(6)}` : String(value) }
   if (typeof value === 'number') return String(number(value, 2))
   if (type === 'long' && Number.isFinite(Number(value))) return String(number(Number(value), 2))
   if (isDay(value)) return date(value)

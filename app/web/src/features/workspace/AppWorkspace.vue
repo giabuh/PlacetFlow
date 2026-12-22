@@ -3,6 +3,7 @@
      administrator chose. Everything that can be seen here was already filtered by the server. -->
 <script setup lang="ts">
 import { computed, inject, nextTick, ref, shallowRef, watch, type PropType } from 'vue'
+import type { RecordResult } from '../../../../server/registers/cases.ts'
 import type { ProcessCatalogItem } from '../../../../server/requests/types.ts'
 import type { WorkspaceView } from '../../../../server/workspaces/types.ts'
 import type { ResolvedPage } from '../../../../server/studio/app.ts'
@@ -114,7 +115,11 @@ async function finished() {
   closeCase()
   await load()
 }
-function created() {
+// Values the register kept instead of the ones just sent: shown until the sender has read them.
+const kept = ref<RecordResult['differences']>([])
+watch(key, () => { kept.value = [] })
+function created(differences: RecordResult['differences']) {
+  kept.value = differences
   goPage()
   load()
 }
@@ -142,6 +147,11 @@ useModal(dialog, { box, close: () => { if (!props.busy) closeCase() } })
       <UiAlert v-if="failed" tone="error" class="mb-4">
         <p>Chưa cập nhật được số liệu mới: {{ failed.message }}</p>
         <UiButton size="sm" class="mt-2" :disabled="loading" @click="load">Thử lại</UiButton>
+      </UiAlert>
+      <UiAlert v-if="kept.length" tone="wait" class="mb-4">
+        <p>Đã gửi. Sổ dữ liệu đã có thông tin này nên giữ giá trị cũ:</p>
+        <ul class="mt-1 list-disc pl-5"><li v-for="d in kept" :key="d.field" class="wrap-anywhere">{{ d.name }}: giữ “{{ d.kept }}”, bạn gửi “{{ d.sent }}”</li></ul>
+        <UiButton size="sm" class="mt-2" @click="kept = []">Đã hiểu</UiButton>
       </UiAlert>
       <div v-if="!(caseId && surface === 'page') && (tabs.length > 1 || offersCreate || page?.id !== home?.id)" class="mb-4 flex flex-wrap items-center gap-2">
         <nav v-if="tabs.length > 1 || page?.id !== home?.id" aria-label="Các trang của ứng dụng" class="flex min-w-0 flex-wrap gap-2">

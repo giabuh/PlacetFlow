@@ -95,3 +95,14 @@ test('a condition follows the open case', async () => {
   assert.ok(heavy.text.includes('Cần xe nâng'))
   assert.ok(!ids(light).includes('nang'))
 })
+
+test('the summary says how many photos and which file there are, without asking for them', async () => {
+  const fields = [['anh', 'photo'], ['ky', 'signature'], ['tep', 'file'], ['cho', 'location']].map(([id, type]) => ({ id: id!, name: id!, type: type!, required: false }))
+  const p = page([{ id: 's', type: 'summary', fields }])
+  const base = sampleData(app(p))
+  assert.deepEqual(['anh', 'ky'].map((id) => typeof base.record!.row.values[id]), ['number', 'number'], 'a preview follows the server')
+  const m = await mount(p, { record: { ...base.record!, row: { ...base.record!.row, values: { anh: 2, ky: 1, tep: 'bao-gia.pdf', cho: '{"lat":10.5,"lng":106.25}' } } } })
+  for (const words of ['2 ảnh', 'Đã ký', 'bao-gia.pdf', '10.500000, 106.250000']) assert.ok(m.text.includes(words), words)
+  assert.ok(!m.text.includes('Đang tải ảnh') && !m.text.includes('Chưa có ảnh'))
+  m.unmount()
+})
