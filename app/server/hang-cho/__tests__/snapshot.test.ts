@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createSnapshot } from '../snapshot.ts'
 import { createDem } from '../pick.ts'
+import { CASE, LABEL, OPEN_DEF, RULED_DEF, SECRET, shownOf } from '../../../test/support/read-rules.ts'
+import { noRules } from '../../../test/support/shown.ts'
 
 const v = (name: string, value: unknown, scope = 'global') => ({ name, value, scope })
 const task = (id: string, o: Record<string, unknown> = {}, variables: unknown[] = []) => ({ id, processInstanceId: `pi-${id}`, processDefinitionId: 'ho-tich:1:a', taskDefinitionKey: 'quay1', name: 'Phục vụ tại quầy',
@@ -15,7 +17,7 @@ const CONFIGS: Record<string, Record<string, string>> = {
 function make(tasks: unknown[]) {
   let t = 0; const bodies: unknown[] = []
   const gw = async (_tok: string | null, path: string, opts: { body?: unknown } = {}) => { assert.equal(path, '/workflow/query/tasks'); bodies.push(opts.body); return { data: tasks, total: tasks.length } }
-  const snap = createSnapshot({ gw: gw as never, bffToken: async () => 'svc', registry: { configOf: async (id) => CONFIGS[id] ?? {} }, dem: createDem(), now: () => t, ttlMs: 2000 })
+  const snap = createSnapshot({ gw: gw as never, bffToken: async () => 'svc', registry: { configOf: async (id) => CONFIGS[id] ?? {} }, dem: createDem(), shown: noRules, now: () => t, ttlMs: 2000 })
   return { snap, bodies, tick: (ms: number) => { t += ms } }
 }
 
@@ -46,6 +48,15 @@ test('a task is filed under its step\'s group, a group variable, or the group it
   const it = a.cho('it')[0]
   assert.deepEqual([it.so, it.tieuDe, it.xenKe], [null, 'Máy in hỏng', 2], 'an internal process has no number: the title stands in')
   assert.deepEqual(a.viec.find((x) => x.taskId === 't5')!.nhom, [], 'an undeclared step is in nobody\'s line')
+})
+
+test('the line shows a title only when the step may read it', async () => {
+  const line = async (definition: string) => {
+    const waiting = task('t1', { processInstanceId: CASE, processDefinitionId: definition, taskDefinitionKey: 'kiem', variables: [v('title', SECRET)] })
+    const snap = createSnapshot({ gw: (async () => ({ data: [waiting] })) as never, bffToken: async () => 'svc', registry: { configOf: async () => ({}) }, dem: createDem(), shown: shownOf() })
+    return (await snap.lay()).viec[0].tieuDe
+  }
+  assert.deepEqual([await line(RULED_DEF), await line(OPEN_DEF)], [LABEL, SECRET])
 })
 
 test('waiting and called are told apart by the assignee, with the counter and call time from task-local variables', async () => {

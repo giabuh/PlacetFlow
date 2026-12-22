@@ -113,8 +113,22 @@ test('a restricted approval sees chosen staff input, and an earlier comment only
   assert.deepEqual([body.details, body.linked, body.rule, body.lastComment], [[], [], null, null])
   assert.doesNotMatch(res.body.replace('SECRET-earlier', ''), /SECRET/)
   assert.deepEqual(body.form.map((f: { id: string }) => f.id), ['decision', 'comment', 'exceptionNote'], 'its own form is whole')
-  const chosen = await fixture(t, 'approval1', ['comment'])
-  assert.equal((await chosen.call('GET', '/api/tasks/t1')).json().lastComment, 'SECRET-comment')
+})
+
+test('approvalTrail opens what earlier reviewers said, and nothing else', async (t) => {
+  for (const step of ['approval1', 'staff1'] as const) {
+    const { call } = await fixture(t, step, ['title', 'approvalTrail'])
+    const res = await call('GET', '/api/tasks/t1')
+    assert.equal(res.statusCode, 200, res.body)
+    const body = res.json()
+    assert.equal(body.lastComment, 'SECRET-comment')
+    assert.deepEqual(body.revisions.map((r: Record<string, unknown>) => [r.question, r.actor]), [['SECRET-question', '']])
+    assert.doesNotMatch(res.body.replaceAll(/SECRET-(comment|question)/g, ''), /SECRET|sv1.*sv1/)
+    assert.deepEqual([body.details.map((d: { id: string }) => d.id), body.linked, body.ai, body.rule, body.ruleReasons, body.staffData], [['title'], [], null, null, null, []])
+  }
+  // The variable the forms share is not a way in: only the entry the control offers is.
+  const named = await fixture(t, 'approval1', ['comment'])
+  assert.equal((await named.call('GET', '/api/tasks/t1')).json().lastComment, null)
 })
 
 test('a restricted approval still decides with a comment', async (t) => {

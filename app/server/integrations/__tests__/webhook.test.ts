@@ -2,9 +2,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
-import { createWebhook, eventsFor, signature, startWebhook, webhookConfig, webhookStatus } from '../webhook.ts'
+import { createWebhook as webhookWith, eventsFor as eventsOf, signature, startWebhook, webhookConfig, webhookStatus } from '../webhook.ts'
 import type { GwOptions } from '../../infra/platform.ts'
 import type { ChatEndedInstance, ChatTask, WebhookOutboxRow } from '../types.ts'
+import { noRules, unruled } from '../../../test/support/shown.ts'
+
+const eventsFor = ({ tasks, ended, ...rest }: Omit<Parameters<typeof eventsOf>[0], 'tasks' | 'ended'> & { tasks?: ChatTask[]; ended?: ChatEndedInstance[] }) =>
+  eventsOf({ ...rest, tasks: unruled(tasks), ended: unruled(ended) })
+const createWebhook = (opts: Omit<Parameters<typeof webhookWith>[0], 'shown'>) => webhookWith({ ...opts, shown: noRules })
 
 const url = 'http://dx'
 const vars = (o: Record<string, unknown>) => Object.entries(o).map(([name, value]) => ({ name, value }))

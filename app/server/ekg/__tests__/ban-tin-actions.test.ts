@@ -52,6 +52,7 @@ async function harness(t: TestContext, user: MockUser, { checked = [], chat = tr
     if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep') || path.startsWith('/data/ekg_nguon?view=like.ngoai_')) return []
     if (path.startsWith('/data/phieu_du_lieu?')) return []
     if (path === '/workflow/query/tasks') return { data: taskList }
+    if (opts.raw) return '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="mua-sam"/></definitions>'
     if (path.startsWith('/workflow/repository/process-definitions?')) return { data: [{ id: 'mua-sam:2:x', key: 'mua-sam', name: 'Mua sắm' }] }
     const linkMatch = path.match(/^\/workflow\/runtime\/tasks\/([^/]+)\/identitylinks$/)
     if (linkMatch) {

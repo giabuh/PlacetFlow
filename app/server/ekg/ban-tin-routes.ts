@@ -14,6 +14,7 @@ import { T } from './thresholds.ts'
 import { LEADERS, assetWindow, bulletinOf, forViewer, overdueItems, sortItems, viewerOf } from './ban-tin.ts'
 import { theOf } from '../tro-ly/the-ban-tin.ts'
 import { plain } from '../integrations/chat-notify.ts'
+import { shownVariables } from '../workspaces/shown.ts'
 import type {
   BanTinDaKiemTraResponse,
   BanTinGiaoTamListResponse,
@@ -145,7 +146,7 @@ export async function readBulletin({ gw, svc, viewer, units, today, now = Date.n
 }
 
 export function banTinRoutes(app: FastifyInstance, ctx: Ctx & { today?: () => string }): void {
-const { gw, bffToken, idp, narrateBulletin, today = vnToday } = ctx
+const { gw, bffToken, idp, narrateBulletin, shown, today = vnToday } = ctx
 
 // gon=1: the items only, without the AI summary (the assistant reads them to prepare a reminder).
 app.get('/api/ban-tin', async (req: FastifyRequest): Promise<BanTinResponse> => {
@@ -189,7 +190,8 @@ async function itemFor(req: FastifyRequest, key: unknown): Promise<{ svc: string
   return { svc, units, viewer, item }
 }
 
-// The waiting reviews behind an overdue item, as the bulletin counted them, with who may decide each.
+// The waiting reviews behind an overdue item, as the bulletin counted them, with who may decide each. Each is named as the step
+// it waits at may read it, for those reminded of it and for the leaders who hand it over.
 async function waitingOf({ svc, units, viewer, item }: { svc: string; units: UnitRef[]; viewer: BulletinViewer; item: BulletinItem }): Promise<WaitingTask[]> {
   if (item.code !== 'overdue') throw new HttpError(422, 'Mục này không có hồ sơ đang chờ')
   const f = item.facts as { processKey: string; stepKey: string; process: string; step: string }
@@ -206,7 +208,8 @@ async function waitingOf({ svc, units, viewer, item }: { svc: string; units: Uni
   }
   return Promise.all(data.filter((t) => !t.assignee).map(async (t) => {
     const links = (await gw(svc, `/workflow/runtime/tasks/${enc(t.id)}/identitylinks`) as Array<{ type?: string; group?: string; user?: string }>).filter((l) => l.type === 'candidate')
-    return { ...t, groups: links.filter((l) => l.group).map((l) => l.group!), users: links.filter((l) => l.user).map((l) => l.user!) }
+    const variables = shownVariables(await shown.atStep(t.processDefinitionId, t.taskDefinitionKey), t.processInstanceId, t.variables)
+    return { ...t, variables, groups: links.filter((l) => l.group).map((l) => l.group!), users: links.filter((l) => l.user).map((l) => l.user!) }
   }))
 }
 

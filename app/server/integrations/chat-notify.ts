@@ -24,6 +24,7 @@ import { readBulletin } from '../ekg/ban-tin-routes.ts'
 import { vnToday } from '../ekg/dates.ts'
 import { LEVEL_LABEL, day } from '../ekg/format.ts'
 import type { HttpError } from '../errors.ts'
+import type { Shown, ShownReader } from '../workspaces/shown.ts'
 import type { KeycloakUser, RoleRow, Terms, UnitRow, WarnLogger } from '../org/types.ts'
 import type { FlowableVariable } from '../workflow/types.ts'
 import type { IdentityLink } from '../requests/types.ts'
@@ -92,9 +93,9 @@ export async function recentWork(gw: IntegrationGw, svc: string, since: string, 
 }
 
 type MessagesForInput = {
-  tasks?: ChatTask[]
+  tasks?: (ChatTask & { shown: Shown })[]
   ended?: ChatEndedInstance[]
-  late?: ChatTask[]
+  late?: (ChatTask & { shown: Shown })[]
   threads?: Map<string, string[]>
   levels?: Map<string, ImpactLevelEntry>
   rooms?: Map<string, string>
@@ -103,7 +104,8 @@ type MessagesForInput = {
   url: string
 }
 
-// The outbox rows for what happened. tasks: Flowable tasks with their process variables and `groups`;
+// The outbox rows for what happened. tasks: Flowable tasks with their process variables, `groups`, and `shown`: what their step
+// may read, which binds every message about them except those to the person who sent the request;
 // ended: finished process instances with variables; threads: request id → channels holding a thread about it;
 // late: tasks (as `tasks`) open for OVERDUE_HOURS or more.
 // levels: task id → { level } from the impact service, for review tasks of a spending process.
@@ -121,15 +123,15 @@ export function messagesFor({ tasks = [], ended = [], late = [], threads = new M
   for (const task of tasks) {
     const v = varsOf(task.variables)
     const pid = task.processInstanceId
-    const title = plain(v.title || task.name)
     const step = plain(task.name)
     if (task.assignee && task.assignee === v.initiator) {
       row(`task:${task.id}:dm:${task.assignee}`, `dm:${task.assignee}`, pid,
-        `${HoSo} **${title}** cần bổ sung ở bước *${step}*. [Mở ${hoSo}](${url}/#/de-nghi/${enc(pid)})`)
+        `${HoSo} **${plain(v.title || task.name)}** cần bổ sung ở bước *${step}*. [Mở ${hoSo}](${url}/#/de-nghi/${enc(pid)})`)
       continue
     }
-    const from = v.initiator ? ` · ${T(terms, 'nguoiGui')}: ${plain(v.initiator)}` : ''
-    const level = LEVEL_LABEL[levels.get(task.id)?.level as ImpactLevel]
+    const title = plain(task.shown.title(v.title, pid) || task.name)
+    const from = v.initiator && task.shown.canRead('initiator') ? ` · ${T(terms, 'nguoiGui')}: ${plain(v.initiator)}` : ''
+    const level = !task.shown.restricted && LEVEL_LABEL[levels.get(task.id)?.level as ImpactLevel]
     // No approve button in chat: the review screen shows the impact before a decision.
     const risk = level ? ` · Mức tác động: **${level}**` : ''
     const text = `Việc mới: **${title}** đang chờ ở bước *${step}*${from}${risk}. [Mở việc](${url}/#/viec/${enc(task.id)})`
@@ -139,13 +141,13 @@ export function messagesFor({ tasks = [], ended = [], late = [], threads = new M
   for (const task of late) {
     const v = varsOf(task.variables)
     const pid = task.processInstanceId
-    const title = plain(v.title || task.name)
     const step = plain(task.name)
     if (task.assignee && task.assignee === v.initiator) {
       row(`late:${task.id}:dm:${task.assignee}`, `dm:${task.assignee}`, pid,
-        `Nhắc: ${hoSo} **${title}** vẫn chờ bạn bổ sung ở bước *${step}* sau hơn ${OVERDUE_HOURS / 24} ngày. [Mở ${hoSo}](${url}/#/de-nghi/${enc(pid)})`)
+        `Nhắc: ${hoSo} **${plain(v.title || task.name)}** vẫn chờ bạn bổ sung ở bước *${step}* sau hơn ${OVERDUE_HOURS / 24} ngày. [Mở ${hoSo}](${url}/#/de-nghi/${enc(pid)})`)
       continue
     }
+    const title = plain(task.shown.title(v.title, pid) || task.name)
     const text = `Chờ quá ${OVERDUE_HOURS / 24} ngày: **${title}** vẫn chờ ở bước *${step}*. [Mở việc](${url}/#/viec/${enc(task.id)})`
     if (task.groups?.length) for (const [r, people] of toRooms(task.groups)) row(`late:${task.id}:ch:${r}`, `ch:${r}`, pid, tag(people) + text)
     else if (task.assignee) row(`late:${task.id}:dm:${task.assignee}`, `dm:${task.assignee}`, pid, text)
@@ -195,11 +197,12 @@ type CreateNotifierOpts = {
   idp: IntegrationIdp
   url: string
   levelsFor?: LevelsForFn
+  shown: ShownReader
   log?: WarnLogger
   now?: () => number
 }
 
-export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = console, now = Date.now }: CreateNotifierOpts): ChatNotifier {
+export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, shown: rules, log = console, now = Date.now }: CreateNotifierOpts): ChatNotifier {
   const ids: { bot: string | null; team: string | null } = { bot: null, team: null }
   const channels = new Map<string, string>() // role → channel id
   const shown = new Map<string, string | undefined>() // role → the channel's display name in Mattermost
@@ -358,7 +361,8 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
       const links = await gw<IdentityLink[]>(svc, `/workflow/runtime/tasks/${enc(task.id)}/identitylinks`).catch((e: unknown) => ((e as HttpError).status === 404 ? null : Promise.reject(e)))
       return links && { ...task, groups: links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group!) }
     }))).filter(Boolean) as (WorkTask & { groups: string[] })[]
-    const [open, overdue] = [await withGroups(tasks), await withGroups(late)]
+    const withShown = <T extends WorkTask>(list: T[]) => Promise.all(list.map(async (x) => ({ ...x, shown: await rules.atStep(x.processDefinitionId, x.taskDefinitionKey) })))
+    const [open, overdue] = [await withShown(await withGroups(tasks)), await withShown(await withGroups(late))]
     const threads = new Map<string, string[]>()
     if (ended.length) {
       for (const r of await gw<ChatThreadRow[]>(svc, `/data/chat_threads?case_id=in.(${ended.map((h) => `"${h.id}"`).join(',')})`)) {
@@ -465,15 +469,16 @@ type StartChatNotifierOpts = {
   bffToken?: () => Promise<string>
   idp?: IntegrationIdp
   levelsFor?: LevelsForFn
+  shown?: ShownReader
   log?: WarnLogger
   env?: NodeJS.ProcessEnv
 }
 
-export function startChatNotifier({ gw, bffToken, idp, levelsFor, log, env = process.env }: StartChatNotifierOpts): ChatNotifier | null {
+export function startChatNotifier({ gw, bffToken, idp, levelsFor, shown, log, env = process.env }: StartChatNotifierOpts): ChatNotifier | null {
   if (!env.MATTERMOST_BOT_TOKEN || !env.MATTERMOST_URL) return null
   const mm = mattermost({ url: env.MATTERMOST_URL, token: env.MATTERMOST_BOT_TOKEN })
   const url = String(env.PUBLIC_URL || 'http://localhost:9080').replace(/\/+$/, '')
-  const notifier = createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log } as CreateNotifierOpts)
+  const notifier = createNotifier({ mm, gw, bffToken, idp, url, levelsFor, shown, log } as CreateNotifierOpts)
   setInterval(notifier.tick, TICK_MS).unref?.()
   notifier.tick()
   return notifier

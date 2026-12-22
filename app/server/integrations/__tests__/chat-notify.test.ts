@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bulletinMessage, channelName, createNotifier, messagesFor, plain, retryDelay, startChatNotifier } from '../chat-notify.ts'
+import { bulletinMessage, channelName, createNotifier as notifierWith, messagesFor as messagesOf, plain, retryDelay, startChatNotifier } from '../chat-notify.ts'
+import { noRules, unruled } from '../../../test/support/shown.ts'
 import type { GwOptions } from '../../infra/platform.ts'
-import type { ChatOutboxRow, ChatThreadRow } from '../types.ts'
+import type { ChatOutboxRow, ChatTask, ChatThreadRow } from '../types.ts'
+
+const messagesFor = ({ tasks, late, ...rest }: Omit<Parameters<typeof messagesOf>[0], 'tasks' | 'late'> & { tasks?: ChatTask[]; late?: ChatTask[] }) =>
+  messagesOf({ ...rest, tasks: unruled(tasks), late: unruled(late) })
+const createNotifier = (opts: Omit<Parameters<typeof notifierWith>[0], 'shown'>) => notifierWith({ ...opts, shown: noRules })
 
 const url = 'http://dx'
 const vars = (o: Record<string, unknown>) => Object.entries(o).map(([name, value]) => ({ name, value }))

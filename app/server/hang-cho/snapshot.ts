@@ -7,6 +7,7 @@ import { thuTu } from './pick.ts'
 import type { Dem } from './pick.ts'
 import type { Registry } from '../dich-vu/registry.ts'
 import type { GwCall } from '../workflow/types.ts'
+import type { ShownReader } from '../workspaces/shown.ts'
 
 export type Viec = {
   taskId: string; pid: string; definitionId: string; buocId: string; buoc: string; taoLuc: string
@@ -37,7 +38,7 @@ export function anhTu(viec: Viec[], dem: Dem, luc: number): Anh {
   }
 }
 
-export function createSnapshot({ gw, bffToken, registry, dem, now = Date.now, ttlMs = 2000 }: { gw: GwCall; bffToken: () => Promise<string>; registry: Pick<Registry, 'configOf'>; dem: Dem; now?: () => number; ttlMs?: number }): Snapshot {
+export function createSnapshot({ gw, bffToken, registry, dem, shown, now = Date.now, ttlMs = 2000 }: { gw: GwCall; bffToken: () => Promise<string>; registry: Pick<Registry, 'configOf'>; dem: Dem; shown: Pick<ShownReader, 'atStep'>; now?: () => number; ttlMs?: number }): Snapshot {
   let kept: { at: number; anh: Promise<Anh> } | null = null
   const read = async (): Promise<Anh> => {
     const res = (await gw(await bffToken(), '/workflow/query/tasks', { method: 'POST', body: QUERY })) as { data: Task[] }
@@ -52,7 +53,7 @@ export function createSnapshot({ gw, bffToken, registry, dem, now = Date.now, tt
       return {
         taskId: t.id, pid: t.processInstanceId, definitionId: t.processDefinitionId, buocId: t.taskDefinitionKey, buoc: t.name ?? t.taskDefinitionKey, taoLuc: t.createTime,
         uuTien: t.priority, xenKe: congKhaiOf(config)?.xenKe ?? CONG_KHAI_DEFAULTS.xenKe, nguoi: t.assignee ?? null, nhom,
-        so, tieuDe: so ?? text(global.title) ?? t.name ?? t.taskDefinitionKey,
+        so, tieuDe: so ?? text((await shown.atStep(t.processDefinitionId, t.taskDefinitionKey)).title(global.title, t.processInstanceId)) ?? t.name ?? t.taskDefinitionKey,
         quay: text(local.quay), goiLuc: text(local.goiLuc), goiLai: Number(local.goiLai) || 0,
         doiChieu: local.doiChieu === 'khop' || local.doiChieu === 'khong-khop' ? local.doiChieu : null,
       }

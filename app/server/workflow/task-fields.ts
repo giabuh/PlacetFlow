@@ -36,7 +36,8 @@ export function taskFieldsOf(doc: Document): TaskFields | undefined {
   return { rules: rules as TaskFields['rules'], hidden }
 }
 
-// Every approval step writes these same three variables, so what they hold on arrival is an earlier step's decision.
+// Every approval step writes these same three variables, so what they hold on arrival is an earlier step's decision. A step
+// reads that only through `approvalTrail` in its read list ("Ý kiến các bước duyệt trước" on the Canvas).
 const SHARED = new Set(['decision', 'comment', 'exceptionNote'])
 
 // A step may narrow existing form rights. Fields edited here must also be visible.

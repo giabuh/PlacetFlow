@@ -17,6 +17,7 @@ import { LEADERS } from '../ekg/ban-tin.ts'
 import { readBulletin } from '../ekg/ban-tin-routes.ts'
 import { vnToday } from '../ekg/dates.ts'
 import type { HttpError } from '../errors.ts'
+import type { Shown, ShownReader } from '../workspaces/shown.ts'
 import type { UnitRow } from '../org/types.ts'
 import type { FlowableVariable } from '../workflow/types.ts'
 import type { BulletinItem } from '../ekg/types.ts'
@@ -52,38 +53,38 @@ export function webhookConfig(env: NodeJS.ProcessEnv = process.env): WebhookConf
 }
 
 type EventsForInput = {
-  tasks?: ChatTask[]
-  ended?: ChatEndedInstance[]
+  tasks?: (ChatTask & { shown: Shown })[]
+  ended?: (ChatEndedInstance & { shown: Shown })[]
   names?: Map<string, string>
   org: string
   url: string
   at: string
 }
 
-// The outbox rows for what happened: { key, event, body } with body the signed JSON.
+// The outbox rows for what happened: { key, event, body } with body the signed JSON. shown: what may be sent of each.
 export function eventsFor({ tasks = [], ended = [], names = new Map(), org, url, at }: EventsForInput): WebhookOutboxRow[] {
   const rows: WebhookOutboxRow[] = []
   const add = (event: string, id: string, data: Record<string, unknown>) => {
     const key = `${event}:${id}`
     rows.push({ key, event, body: JSON.stringify({ id: key, event, at, org, data }) })
   }
-  const request = (vars: Record<string, unknown>, processKey: string) => {
+  const request = (vars: Record<string, unknown>, processKey: string, shown: Shown, caseId: string) => {
     const cfg = expenseConfig(vars)
-    const amount = cfg ? Number(vars[cfg.amount]) : NaN
-    const unit = cfg ? String(vars[cfg.unit] ?? '').trim() : ''
-    return { processKey, process: names.get(processKey) ?? processKey, title: String(vars.title ?? ''),
+    const amount = cfg && shown.canRead(cfg.amount) ? Number(vars[cfg.amount]) : NaN
+    const unit = cfg && shown.canRead(cfg.unit) ? String(vars[cfg.unit] ?? '').trim() : ''
+    return { processKey, process: names.get(processKey) ?? processKey, title: String(shown.title(vars.title, caseId) ?? ''),
       ...(Number.isFinite(amount) ? { amount } : {}), ...(unit ? { unit } : {}) }
   }
   for (const task of tasks) {
     const v = varsOf(task.variables)
-    const base = { ...request(v, keyOf(task.processDefinitionId!)!), step: String(task.name ?? '') }
+    const base = { ...request(v, keyOf(task.processDefinitionId!)!, task.shown, task.processInstanceId), step: String(task.name ?? '') }
     if (task.assignee && task.assignee === v.initiator) add('ho-so.can-bo-sung', task.id, { ...base, link: `${url}/#/de-nghi/${enc(task.processInstanceId)}` })
     else add('ho-so.can-duyet', task.id, { ...base, link: `${url}/#/viec/${enc(task.id)}` })
   }
   for (const h of ended) {
     const v = varsOf(h.variables)
     const key = h.processDefinitionKey ?? keyOf(h.processDefinitionId!)!
-    add('ho-so.ket-thuc', h.id, { ...request(v, key), outcome: outcomeOf(h.endActivityId) === 'approved' ? 'approved' : 'rejected',
+    add('ho-so.ket-thuc', h.id, { ...request(v, key, h.shown, h.id), outcome: outcomeOf(h.endActivityId) === 'approved' ? 'approved' : 'rejected',
       link: `${url}/#/de-nghi/${enc(h.id)}` })
   }
   return rows
@@ -94,12 +95,13 @@ type CreateWebhookOpts = {
   bffToken: () => Promise<string>
   config: WebhookActiveConfig
   url: string
+  shown: ShownReader
   fetcher?: (input: string, init?: RequestInit) => Promise<{ status: number }>
   log?: WebhookLogger
   now?: () => number
 }
 
-export function createWebhook({ gw, bffToken, config, url, fetcher = fetch, log = console, now = Date.now }: CreateWebhookOpts): WebhookRunner {
+export function createWebhook({ gw, bffToken, config, url, shown, fetcher = fetch, log = console, now = Date.now }: CreateWebhookOpts): WebhookRunner {
   let cutoff: number | null = null // first run ever: nothing before the webhook was turned on is sent
   let busy = false
   let bulletinDay: string | null = null
@@ -115,7 +117,10 @@ export function createWebhook({ gw, bffToken, config, url, fetcher = fetch, log 
     const defs = await gw<{ data?: { key: string; name?: string }[] }>(svc, '/workflow/repository/process-definitions?latest=true&size=200')
     const names = new Map((defs?.data ?? []).map((d) => [d.key, d.name || d.key]))
     const { orgName } = await loadConfig(gw, svc, log)
-    const rows = eventsFor({ tasks, ended, names, org: orgName, url, at: iso(now()) })
+    // A finished case stands at no step: its event carries only what every step may read.
+    const [asked, over] = await Promise.all([Promise.all(tasks.map(async (x) => ({ ...x, shown: await shown.atStep(x.processDefinitionId, x.taskDefinitionKey) }))),
+      Promise.all(ended.map(async (h) => ({ ...h, shown: await shown.atEveryStep(h.processDefinitionId!) })))])
+    const rows = eventsFor({ tasks: asked, ended: over, names, org: orgName, url, at: iso(now()) })
     await write(svc, rows)
     return rows.length
   }
@@ -200,12 +205,12 @@ export async function webhookStatus({ gw, bffToken, env = process.env }: { gw: I
   }
 }
 
-export function startWebhook({ gw, bffToken, log = console, env = process.env }: { gw?: IntegrationGw; bffToken?: () => Promise<string>; log?: WebhookLogger; env?: NodeJS.ProcessEnv }): WebhookRunner | null {
+export function startWebhook({ gw, bffToken, shown, log = console, env = process.env }: { gw?: IntegrationGw; bffToken?: () => Promise<string>; shown?: ShownReader; log?: WebhookLogger; env?: NodeJS.ProcessEnv }): WebhookRunner | null {
   const config = webhookConfig(env)
   if (config?.off) log.warn(`webhook off: ${config.off}`)
   if (!config?.url) return null
   const url = String(env.PUBLIC_URL || 'http://localhost:9080').replace(/\/+$/, '')
-  const webhook = createWebhook({ gw, bffToken, config, url, log } as CreateWebhookOpts)
+  const webhook = createWebhook({ gw, bffToken, config, url, shown, log } as CreateWebhookOpts)
   setInterval(webhook.tick, TICK_MS).unref?.()
   webhook.tick()
   return webhook

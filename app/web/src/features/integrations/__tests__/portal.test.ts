@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { workspaceUrl, portalApps, portalDomainTools } from '../portal.ts'
+import type { WorkspaceSummary } from '../../../../../server/workspaces/types.ts'
+import { appAction, byWaiting, workspaceUrl, portalApps, portalDomainTools } from '../portal.ts'
 
 const BASE_APPS = [
   { id: 'placetflow', name: 'Đề nghị và phê duyệt', url: '#/tong-quan', icon: 'workspace' },
@@ -55,4 +56,17 @@ test('quan-tri-he-thong lands on #/nguoi-dung and sees only system admin + permi
     ['ekg', '#/lien-thong'],
     ['system', '#/nguoi-dung'],
   ])
+})
+
+const app = (over: Partial<WorkspaceSummary> = {}): WorkspaceSummary => ({ key: 'nhap-kho', name: 'Nhập kho', subject: 'Phiếu nhập', create: 'Tạo phiếu nhập', palette: 'teal', waiting: 0, canStart: true, manage: false, ...over })
+
+test('an application offers one main action: the waiting work, else a new case, else opening it', () => {
+  assert.deepEqual(appAction(app({ waiting: 3 })), { label: 'Xử lý 3 việc', url: '#/ung-dung/nhap-kho', urgent: true })
+  assert.deepEqual(appAction(app()), { label: 'Tạo phiếu nhập', url: '#/ung-dung/nhap-kho/create', urgent: false })
+  assert.deepEqual(appAction(app({ canStart: false })), { label: 'Mở ứng dụng', url: '#/ung-dung/nhap-kho', urgent: false })
+})
+
+test('applications with waiting work come first, the others by name', () => {
+  const list = [app({ key: 'c', name: 'Cấp phát' }), app({ key: 'b', name: 'Bảo trì' }), app({ key: 'd', name: 'Đặt phòng', waiting: 1 }), app({ key: 'x', name: 'Xe', waiting: 4 })]
+  assert.deepEqual(byWaiting(list).map((a) => a.key), ['x', 'd', 'b', 'c'])
 })
