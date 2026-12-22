@@ -5,6 +5,8 @@ import type { TestContext } from 'node:test'
 import { buildApp, type AppDeps } from '../../index.ts'
 import type { AuthUser, GwOptions } from '../../infra/platform.ts'
 import { HttpError } from '../../errors.ts'
+import type { Grant } from '../../registers/link.ts'
+import type { Book } from '../../registers/model.ts'
 import type { FlowableProcessDefinition } from '../../workflow/types.ts'
 
 export const KEY = 'cap-thiet-bi'
@@ -64,8 +66,9 @@ export const V2: Shape = { ...V1, start: [title, item, field('urgent', 'Mức g�
 
 type Task = { step: string; name: string; groups: string[]; assignee?: string; category?: string }
 export type FakeCase = { id: string; def: string; at: string; end?: string; endId?: string; vars: Record<string, unknown>; task?: Task; done?: Done[] }
-// Finished tasks as the engine keeps them: the service account completes them, so no person is named. reason: ended by a timer or a stop.
-type Done = { step: string; name: string; at: string; reason?: string }
+// Finished tasks as the engine keeps them: the service account completes them, so the person is only in the task's own variable (by), which
+// tasks finished before it existed do not have. reason: ended by a timer or a stop.
+type Done = { step: string; name: string; at: string; reason?: string; by?: string }
 export const checking: Task = { step: 'check', name: 'Kiểm kho', groups: ['kho'] }
 const approving: Task = { step: 'approve', name: 'Duyệt cấp', groups: ['truong-phong'] }
 // What the platform leaves in the variables of every case. None of it may ever come out.
@@ -83,13 +86,14 @@ export const CASES = (): FakeCase[] => [
 
 export type Engine = {
   as: Person; roles?: string[]; cases: FakeCase[]; xml: Record<string, string>; starters: Record<string, string[]>; deployed: FlowableProcessDefinition[]
+  books: Book[]; grants: (Grant & { book: string; process_key: string })[]
   active: { key: string; definition: string }[] // releases in use, as api.studio_active answers
   ignoreFilters?: boolean; bareBatches?: boolean; down?: (path: string) => boolean; calls: { path: string; body?: Record<string, unknown> }[]; before?: (path: string) => void
 }
 const def = (key: string, version: number, tag: string): FlowableProcessDefinition => ({ id: `${key}:${version}:${tag}`, key, version, name: key, deploymentId: 'd' + version })
 
 export async function engine(t: TestContext) {
-  const state: Engine = { as: 'an', cases: CASES(), calls: [], active: [],
+  const state: Engine = { as: 'an', cases: CASES(), calls: [], active: [], books: [], grants: [],
     deployed: [def(KEY, 2, 'b'), def('khac', 1, 'x'), def('xac-nhan-lien-thong', 1, 's'), def('pfapp-0123456789abcdef', 1, 'e')],
     xml: { [KEY + ':1:a']: xmlOf(V1), [KEY + ':2:b']: xmlOf(V2), 'khac:1:x': xmlOf(V1).replace('id="' + KEY + '"', 'id="khac"').replace('Cấp thiết bị', 'Việc khác') },
     starters: { [KEY + ':2:b']: ['nhan-vien'], 'khac:1:x': ['khong-ai'], 'xac-nhan-lien-thong:1:s': [], 'pfapp-0123456789abcdef:1:e': [] } }
@@ -128,8 +132,14 @@ export async function engine(t: TestContext) {
       if (state.deployed.find((d) => d.id === b.processDefinitionId)?.suspended) throw new HttpError(502, 'suspended')
       return { id: 'new', processDefinitionId: b.processDefinitionId }
     }
-    if (path === '/workflow/query/historic-task-instances') return page(state.cases.filter((c) => state.ignoreFilters || c.id === b.processInstanceId).flatMap((c) => (c.done ?? []).map((x, i) => ({ id: c.id + '-' + i, name: x.name,
-      taskDefinitionKey: x.step, processInstanceId: c.id, endTime: x.at, deleteReason: x.reason ?? null, assignee: null }))), b)
+    if (path === '/workflow/query/historic-task-instances') {
+      const named = (b.taskVariables ?? []) as { name?: string; value: string; operation: string }[]
+      if (named.some((q) => !q.name || q.operation !== 'equals')) throw new HttpError(502, 'taskVariables need a name and equals')
+      return page(state.cases.filter((c) => state.ignoreFilters || ((b.processInstanceId === undefined || c.id === b.processInstanceId) && (b.processDefinitionKey === undefined || c.def.split(':')[0] === b.processDefinitionKey)))
+        .flatMap((c) => (c.done ?? []).flatMap((x, i) => state.ignoreFilters || named.every((q) => q.name === 'lastCompleter' && x.by === q.value) ? [{ id: c.id + '-' + i, name: x.name,
+          taskDefinitionKey: x.step, processInstanceId: c.id, processDefinitionId: c.def, endTime: x.at, deleteReason: x.reason ?? null, assignee: null,
+          ...(b.includeTaskLocalVariables === true && x.by && { variables: [{ name: 'lastCompleter', value: x.by, scope: 'local' }] }) }] : [])), b)
+    }
     if (path === '/workflow/query/historic-process-instances' && (b.variables as { name?: string; operation: string }[] | undefined)?.some((q) => !q.name && q.operation !== 'equals')) throw new HttpError(502, 'Value-only query needs equals')
     if (path === '/workflow/query/historic-process-instances') return page(state.cases.filter((c) => matches(c, b)).map((c) => history(c, !(state.bareBatches && b.processInstanceIds))), b)
     if (path === '/workflow/query/tasks') return page(state.cases.filter((c) => c.task && (b.processDefinitionKey === undefined || c.def.split(':')[0] === b.processDefinitionKey)
@@ -137,22 +147,31 @@ export async function engine(t: TestContext) {
       && (!b.withoutCategory || !c.task.category) && (b.candidateGroupIn === undefined || (!c.task.assignee && c.task.groups.some((g) => (b.candidateGroupIn as string[]).includes(g))))).map(taskOf), b)
     if (url.pathname === '/workflow/runtime/tasks') return page(state.cases.filter((c) => c.task && c.id === url.searchParams.get('processInstanceId')).map(taskOf), {})
     if (url.pathname.startsWith('/workflow/history/historic-process-instances/')) { const c = state.cases.find((x) => x.id === id); if (!c) throw gone(); return history(c, false) }
-    if (url.pathname === '/workflow/history/historic-variable-instances') return { data: variables(state.cases.find((c) => c.id === url.searchParams.get('processInstanceId'))?.vars ?? {}).map((variable) => ({ variable })) }
+    if (url.pathname === '/workflow/history/historic-variable-instances') return { data: variables(state.cases.find((c) => c.id === url.searchParams.get('processInstanceId'))?.vars ?? {}).concat((state.cases.find((c) => c.id === url.searchParams.get('processInstanceId'))?.done ?? []).flatMap((x) => x.by ? [{ name: 'lastCompleter', value: x.by }] : [])).map((variable) => ({ variable })) }
     if (url.pathname === '/data/phieu_du_lieu') return url.searchParams.get('ho_so') === 'eq.c3' ? [{ phong_ban: 'Kho', trang_thai: 'da-khop', khop_luc: '2026-12-02T04:00:00Z' }] : []
+    // eq.x or in.(x,y); no filter gives every row, as PostgREST does.
+    const among = (name: string, value: string) => { const q = url.searchParams.get(name); return !q || q === 'eq.' + value || (q.startsWith('in.(') && q.slice(4, -1).split(',').includes(value)) }
+    if (url.pathname === '/data/register_book') return state.books.filter((x) => among('id', x.id))
+    if (url.pathname === '/data/register_workflow') return state.grants.filter((x) => among('book', x.book) && among('process_key', x.process_key))
     if (url.pathname.startsWith('/data/')) return []
     throw new Error('unexpected ' + path)
   }
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ekgSync: { run: async () => ({}), touch() {}, start() {} },
-    verifyUser: async () => ({ username: state.as, name: state.as, roles: state.roles ?? PEOPLE[state.as], token: 'user' }) as AuthUser } as unknown as AppDeps)
+    verifyUser: async () => ({ id: 'id-' + state.as, username: state.as, name: state.as, roles: state.roles ?? PEOPLE[state.as], token: 'user' }) as AuthUser } as unknown as AppDeps)
   t.after(() => app.close())
   const get = async <T>(person: Person, path = '') => {
     state.as = person
     const res = await app.inject({ method: 'GET', url: '/api/workspaces' + path, headers: { authorization: 'Bearer x' } })
     return { status: res.statusCode, text: res.body, body: res.json() as T }
   }
+  // The register screen's own answer, to compare with what an application page offers.
+  const register = async (person: Person, id: string) => {
+    state.as = person
+    return (await app.inject({ method: 'GET', url: '/api/registers/' + id, headers: { authorization: 'Bearer x' } })).statusCode
+  }
   const send = async (person: Person, processId: string) => {
     state.as = person
     return (await app.inject({ method: 'POST', url: '/api/requests', headers: { authorization: 'Bearer x' }, payload: { processId, values: {} } })).statusCode
   }
-  return { state, get, send }
+  return { state, get, send, register }
 }

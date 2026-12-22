@@ -41,11 +41,13 @@ export function readable(def: Definition, g: Grants): Set<string> {
 
 // What the variables of a case say about a person: they sent it, or completed one of its steps. A step repeated by someone else
 // overwrites <step>_by; an approval is also kept in approvers and the trail.
-export function rolesOn(def: Definition, vars: Record<string, unknown>, username: string): Pick<Grants, 'starter' | 'past'> {
+// did: the steps the engine's finished tasks say they completed.
+export function rolesOn(def: Definition, vars: Record<string, unknown>, username: string, did: string[] = []): Pick<Grants, 'starter' | 'past'> {
   if (!username) return { starter: false, past: [] }
   // A form field called like a completion mark holds what someone typed, not who completed the step.
   const typed = new Set([def.flow.start, ...def.flow.steps].flatMap((s) => s.fields.map((f) => f.id)))
   const past = def.flow.steps.filter((s) => vars[s.id + '_by'] === username && !typed.has(s.id + '_by')).map((s) => [s.id])
+  past.push(...did.filter((id) => !past.some(([known]) => known === id)).map((id) => [id]))
   if (hasApprover(vars.approvers, username)) {
     const names = new Set(parseTrail(vars.approvalTrail).filter((r) => r.by === username).map((r) => r.step))
     past.push([], ...[...names].map((name) => def.flow.steps.filter((s) => s.kind === 'review' && s.name === name).map((s) => s.id)))
@@ -59,6 +61,7 @@ export const canAct = (def: Definition, step: string, initiator: unknown, userna
   return kind === 'review' ? initiator !== username : kind === 'revise' ? initiator === username : kind === 'staff'
 }
 
+export const isNumeric = (type: string | undefined): boolean => type === 'long' || type === 'integer' || type === 'double'
 const EMPTY = new Set<unknown>([undefined, null, ''])
 function valueOf(def: Definition, f: FlowField, raw: unknown): RecordValue {
   if (EMPTY.has(raw)) return null
@@ -66,7 +69,7 @@ function valueOf(def: Definition, f: FlowField, raw: unknown): RecordValue {
   if (f.type === 'file') return typeof raw === 'string' && raw.includes('/') ? raw.slice(raw.lastIndexOf('/') + 1) : 1
   if (f.type === 'signature') return 1
   if (f.type === 'photo') { try { const keys: unknown = JSON.parse(String(raw)); return Array.isArray(keys) ? keys.length : 1 } catch { return 1 } }
-  if (f.type === 'long') { const n = Number(raw); return Number.isFinite(n) ? n : String(raw) }
+  if (isNumeric(f.type)) { const n = Number(raw); return Number.isFinite(n) ? n : String(raw) }
   const shown = shownValue({ type: f.type, enumValues: def.choices.get(f.id) }, raw)
   return typeof shown === 'string' || typeof shown === 'number' || typeof shown === 'boolean' ? shown : null
 }
@@ -74,7 +77,8 @@ function valueOf(def: Definition, f: FlowField, raw: unknown): RecordValue {
 export const project = (def: Definition, may: Set<string>, vars: Record<string, unknown>): Record<string, RecordValue> =>
   Object.fromEntries([...fieldsOf(def).values()].filter((f) => may.has(f.id)).map((f) => [f.id, valueOf(def, f, Object.hasOwn(vars, f.id) ? vars[f.id] : null)]))
 
-export type Viewer = Grants & { roles: readonly string[]; canStart: boolean }
+// registers: those the viewer may open on the register screen; its own rule decides, a page only shows one.
+export type Viewer = Grants & { roles: readonly string[]; canStart: boolean; registers: ReadonlySet<string> }
 
 const holdsForm = (b: ResolvedBlock): boolean => b.type === 'form' || !!b.children?.some(holdsForm)
 
@@ -99,6 +103,7 @@ export function pagesFor(app: App, def: Definition, viewer: Viewer): ResolvedPag
       // Without its form a page cannot finish the work, so only the condition is dropped there.
       if (!form && known?.length !== when?.length) return []
       if ([b.measure?.sum, b.measure?.field].some((id) => id !== undefined && !may.has(id))) return []
+      if (b.type === 'register' && !viewer.registers.has(b.register ?? '')) return []
       if (b.action?.kind === 'create' && !viewer.canStart) return []
       if (b.action?.kind === 'page' && !ids.has(b.action.page)) return []
       const kept = children?.flatMap(walk)

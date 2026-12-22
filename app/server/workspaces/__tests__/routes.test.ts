@@ -8,7 +8,7 @@ import { checking, engine, KEY, SECRETS, V1, V2, workspace, xmlOf, type Person }
 
 const at = '/' + KEY
 type Row = { view: string[] | 404; waiting: number; canStart: boolean; manage: boolean; cases: Record<string, string[]>; counts: Record<string, number> }
-const zero = { check: 0, approve: 0, more: 0, handover: 0, approved: 0, rejected: 0 }
+const zero = { check: 0, approve: 0, more: 0, handover: 0, approved: 0, rejected: 0, cancelled: 0 }
 const START1 = ['title', 'item', 'price', 'idCard', 'attachment', 'kind'], START2 = ['title', 'item', 'urgent', 'idCard']
 const STAFF = ['counted', 'bin', 'photo']
 const without = (list: string[], ...drop: string[]) => list.filter((x) => !drop.includes(x))
@@ -175,6 +175,35 @@ test('the history of a case tells every finished step once, in order', async (t)
   assert.equal((await get('an', at + '/records/c3')).status, 502, 'an outage is not an empty history')
 })
 
+test('whoever completed a step keeps the case when someone else does the step again', async (t) => {
+  const { get, state } = await engine(t)
+  const c2 = state.cases[1]
+  const check = { step: 'check', name: 'Kiểm kho' }
+  c2.vars.check_by = 'ai.khac'
+  c2.done = [{ ...check, at: '2026-12-03T02:00:00Z', by: 'kho.cu' }, { ...check, at: '2026-12-03T04:00:00Z', by: 'ai.khac' }]
+  const detail = await get<RecordDetail>('kho.cu', at + '/records/c2')
+  assert.deepEqual(Object.keys(detail.body.row.values), MATRIX['kho.cu'].cases.c2, 'what their step showed, no more')
+  assert.deepEqual((await get<RecordPage>('kho.cu', at + '/records')).body.rows, [detail.body.row])
+  assert.ok((await get<WorkspaceSummary[]>('kho.cu')).body.some((a) => a.key === KEY))
+  assert.equal((await get<WorkspaceView>('kho.cu', at)).status, 200)
+  // The name serves the right alone. Nobody reads it, not even a manager.
+  for (const person of ['kho.cu', 'binh', 'sep', 'quan.ly'] as Person[]) for (const path of ['/records/c2', '/records', '/records?q=lastCompleter', '/measure?by=stage', '']) {
+    const { text } = await get(person, at + path)
+    assert.ok(!text.includes('lastCompleter') && !text.includes('ai.khac') && !text.includes('kho.cu'), person + path)
+  }
+  assert.equal((await get('quan.ly', at + '/measure?by=field&field=lastCompleter')).status, 400)
+  // A task that a timer ended was completed by nobody, a stranger's search finds nothing, and a loose engine changes neither.
+  c2.done = [{ ...check, at: '2026-12-03T02:00:00Z', by: 'kho.cu', reason: 'boundary event' }]
+  assert.equal((await get('kho.cu', at + '/records/c2')).status, 404)
+  c2.done = [{ ...check, at: '2026-12-03T02:00:00Z', by: 'kho.cu' }]
+  assert.equal((await get('khach', at + '/records/c2')).status, 404)
+  state.ignoreFilters = true
+  for (const path of ['', '/records', '/records/c2']) assert.equal((await get('khach', at + path)).status, 404, path)
+  state.ignoreFilters = false
+  state.down = (path) => path.includes('historic-task-instances')
+  assert.equal((await get('kho.cu', at + '/records')).status, 502)
+})
+
 test('a case of one application is not reached through another', async (t) => {
   const { get } = await engine(t)
   assert.equal((await get('an', '/khac/records/c9')).status, 200)
@@ -202,8 +231,10 @@ test('a suspended newest version leaves the application on the one before it, in
   assert.deepEqual((await get<WorkspaceSummary[]>('dung')).body, [])
   assert.equal((await get('dung', at)).status, 404)
   state.deployed[0].suspended = true
-  assert.ok(!(await get<WorkspaceSummary[]>('an')).body.some((a) => a.key === KEY))
-  assert.equal((await get('an', at)).status, 404)
+  // Every version suspended: the same, on the newest one.
+  const last = (await get<WorkspaceView>('an', at)).body
+  assert.deepEqual([last.definition, last.canStart, last.pages.some((p) => p.kind === 'create'), (await get<RecordPage>('an', at + '/records')).body.total], [KEY + ':2:b', false, false, 2])
+  assert.equal((await get('dung', at)).status, 404)
 })
 
 const RELEASED = 'pfapp-0123456789abcdef'
@@ -247,21 +278,32 @@ test('cases of another release keep the fields and the read rules they started w
   for (const person of ['binh', 'kho.moi', 'quan.ly'] as Person[]) assert.deepEqual(await values(person), MATRIX[person].cases, person)
 })
 
-test('an application that was never published, or whose release is suspended or gone, is nobody\'s', async (t) => {
+test('an application that was never published is nobody\'s; one whose release is suspended or gone stays for people with cases', async (t) => {
   const { get, send, state, use } = await released(t)
-  const absent = async (why: string) => {
-    for (const person of ['an', 'quan.ly'] as Person[]) {
-      assert.deepEqual((await get<WorkspaceSummary[]>(person)).body, [], why)
-      for (const path of ['', '/records', '/records/c1']) assert.equal((await get(person, '/' + RELEASED + path)).status, 404, why + path)
-    }
+  const base = '/' + RELEASED
+  for (const person of ['an', 'quan.ly'] as Person[]) {
+    assert.deepEqual((await get<WorkspaceSummary[]>(person)).body, [])
+    for (const path of ['', '/records', '/records/c1']) assert.equal((await get(person, base + path)).status, 404, 'never published' + path)
   }
-  await absent('never published')
   assert.equal(await send('an', RELEASED + ':3:r'), 403)
+  const stays = async (why: string, manage: boolean) => {
+    assert.deepEqual((await get<WorkspaceSummary[]>('an')).body.map((a) => [a.key, a.canStart]), [[RELEASED, false]], why)
+    const view = (await get<WorkspaceView>('an', base)).body
+    assert.deepEqual([view.canStart, view.pages.some((p) => p.kind === 'create')], [false, false], why)
+    assert.deepEqual((await get<RecordPage>('an', base + '/records')).body.rows.map((r) => r.id).sort(), ['c1', 'c3'], why)
+    assert.equal((await get('an', base + '/records/c1')).status, 200, why)
+    for (const path of ['', '/records', '/measure', '/records/c1']) {
+      assert.equal((await get('dung', base + path)).status, 404, why + path)
+      assert.equal((await get('quan.ly', base + path)).status, manage ? 200 : 404, why + path)
+    }
+    assert.equal((await get<WorkspaceSummary[]>('quan.ly')).body.length, manage ? 1 : 0, why)
+  }
   use(1)
   state.deployed[0].suspended = true
-  await absent('suspended')
+  await stays('suspended', true)
+  // The newest version only draws the pages then. It may never have gone live, so whoever it names as a manager is none.
   use(9)
-  await absent('gone from the engine')
+  await stays('gone from the engine', false)
   state.down = (path) => path === '/data/rpc/studio_active'
   assert.equal((await get('an')).status, 502, 'an outage is not an unpublished application')
 })
@@ -368,4 +410,14 @@ test('a public service has no create form here: its cases start with a ticket nu
   const { body } = await get<WorkspaceView>('an', at)
   assert.equal(body.canStart, false)
   assert.ok(!body.pages.some((p) => p.kind === 'create'))
+})
+
+test('a case that ended without a decision is cancelled, not refused', async (t) => {
+  const { get, state } = await engine(t)
+  // c1 was removed while it ran, c2 ended where nobody decides, c4 was refused.
+  for (const [i, endId] of [[0, undefined], [1, 'end-expired'], [3, 'end-rejected']] as const) Object.assign(state.cases[i], { task: undefined, end: '2026-12-06T01:00:00Z', endId })
+  const { rows, counts } = (await get<RecordPage>('quan.ly', at + '/records')).body
+  assert.deepEqual(Object.fromEntries(rows.map((r) => [r.id, r.outcome])), { c1: 'cancelled', c2: 'cancelled', c3: 'approved', c4: 'rejected' })
+  assert.deepEqual([counts.approved, counts.rejected, counts.cancelled], [1, 1, 2])
+  assert.deepEqual((await get<RecordPage>('quan.ly', at + '/records?stage=cancelled')).body.rows.map((r) => r.id).sort(), ['c1', 'c2'])
 })
