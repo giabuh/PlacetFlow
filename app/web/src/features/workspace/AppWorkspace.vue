@@ -5,7 +5,7 @@
 import { computed, inject, nextTick, ref, shallowRef, watch, type PropType } from 'vue'
 import type { RecordResult } from '../../../../server/registers/cases.ts'
 import type { ProcessCatalogItem } from '../../../../server/requests/types.ts'
-import type { RecordDetail, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
+import type { RecordDetail, RecordPage, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
 import type { ResolvedPage } from '../../../../server/studio/app.ts'
 import { api } from '../../core/api.ts'
 import type { ApiError } from '../../core/api-error.ts'
@@ -21,8 +21,10 @@ import CreatePage from './CreatePage.vue'
 import Gone from './Gone.vue'
 import PageView from './PageView.vue'
 import { fieldsOf, type BlockAct } from './data.ts'
-import { liveData, workspacePath, type CallApi } from './live.ts'
+import { liveData, recordsPath, workspacePath, type CallApi } from './live.ts'
 import { findBlock, findPage } from './shape.ts'
+import { AUTO, OUTCOME, inline } from './view.ts'
+import { adminRows, canvasOf, type StudioRow } from '../workflow/admin-apps.ts'
 
 type Process = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: string; fields: FormFieldView[] }
 const props = defineProps({
@@ -67,16 +69,45 @@ async function load() {
 watch(key, () => { app.value = null; failed.value = null; load() }, { immediate: true })
 watch(reloads, load)
 
+// Where a manager changes this application. One released from the canvas is known there by its own id.
+const editor = ref('')
+watch(() => app.value?.manage && app.value.key, async (now) => {
+  editor.value = ''
+  if (!now) return
+  const own = now.startsWith('pfapp-') ? await props.callApi<StudioRow[]>('/admin/studio').catch(() => []) : []
+  const row = adminRows([], own).find((r) => r.key === now)
+  if (app.value?.key === now) editor.value = row ? routeOf(...canvasOf(row, 'app')) : routeOf('canvasOpen', { key: now }, { xem: 'giao-dien' })
+}, { immediate: true })
+
 const caseId = computed(() => (route.value.name === 'appCase' ? route.value.params.id : route.value.query.hoSo) || '')
 const work = computed(() => route.value.query.lam === '1')
 const pageId = computed(() => route.value.name === 'appCase' ? route.value.query.tu : route.value.params.page)
+const home = computed(() => app.value ? findPage(app.value, undefined) : undefined)
+// ?buoc=: the home page narrowed to one step or outcome, or to every open case (dang-mo). A figure on another screen opens it.
+const OPEN = 'dang-mo'
+const buoc = computed(() => pageId.value === undefined ? route.value.query.buoc : undefined)
+// Open cases on a step only an older version has are known from the counts alone.
+const older = ref<string[]>([])
+watch(() => buoc.value === OPEN && app.value, async (now) => {
+  older.value = []
+  if (!now) return
+  const { counts } = await props.callApi<RecordPage>(recordsPath(now.key, { limit: 1 })).catch(() => ({ counts: {} }))
+  if (app.value === now) older.value = Object.keys(counts).filter((id) => id !== AUTO && !Object.hasOwn(OUTCOME, id) && !now.steps.some((s) => s.id === id))
+}, { immediate: true })
+const narrowed = computed((): { title: string; stages: string[] } | undefined => {
+  const id = buoc.value, steps = app.value?.steps ?? []
+  if (!id) return undefined
+  if (id === OPEN) return { title: 'Đang xử lý', stages: [...steps.map((s) => s.id), AUTO, ...older.value] }
+  const title = steps.find((s) => s.id === id)?.name ?? (id === AUTO ? 'Đang xử lý tự động' : Object.hasOwn(OUTCOME, id) ? OUTCOME[id as keyof typeof OUTCOME] : undefined)
+  return title === undefined ? undefined : { title, stages: [id] }
+})
 const page = computed((): ResolvedPage | undefined => {
   const found = app.value && findPage(app.value, pageId.value)
   if (!found || found.kind === 'record') return undefined
+  if (narrowed.value) return { ...found, title: narrowed.value.title, blocks: [{ id: 'records', type: 'records', view: 'list', stages: narrowed.value.stages, fields: findBlock(found.blocks, 'records')?.fields }] }
   // A step's own page needs a case. Opened by itself it lists the cases standing on that step.
   return found.kind === 'step' ? { ...found, blocks: [{ id: 'records', type: 'records', view: 'list', stages: [found.step!] }] } : found
 })
-const home = computed(() => app.value ? findPage(app.value, undefined) : undefined)
 const tabs = computed(() => app.value?.pages.filter((p) => p.nav && p.kind !== 'record' && p.kind !== 'step') ?? [])
 const offersCreate = computed(() => !!app.value?.canStart && page.value?.kind !== 'create'
   && !(page.value && findBlock(page.value.blocks, 'button')?.action?.kind === 'create'))
@@ -87,22 +118,23 @@ watch(caseId, () => { passkey.value = false })
 const surface = computed((): 'page' | 'panel' | 'dialog' => route.value.name === 'appCase' || passkey.value || !app.value || !page.value ? 'page' : app.value.open)
 const caseTitle = ref('')
 watch([app, page, caseId, caseTitle], () => {
-  if (app.value) emit('title', { app: app.value.name, page: caseId.value ? caseTitle.value : page.value && page.value.id !== home.value?.id ? page.value.title : '' })
+  if (app.value) emit('title', { app: app.value.name, page: caseId.value ? caseTitle.value : page.value && (narrowed.value || page.value.id !== home.value?.id) ? page.value.title : '' })
 }, { immediate: true })
 
 const params = computed(() => ({ key: key.value, page: page.value?.id }))
 const goPage = (id?: string) => id && id !== home.value?.id ? navigate('appPage', { key: key.value, page: id }) : navigate('app', { key: key.value })
 function openCase(id: string, working: boolean) {
-  const lam = working ? 1 : undefined
+  const lam = working ? 1 : undefined, stays = narrowed.value && buoc.value
   if (!app.value) return
-  if (route.value.name === 'appCase' || app.value.open === 'page') navigate('appCase', { key: key.value, id }, { tu: page.value?.id === home.value?.id ? undefined : page.value?.id, lam })
-  else navigate(route.value.name, params.value, { hoSo: id, lam })
+  if (route.value.name === 'appCase' || app.value.open === 'page') navigate('appCase', { key: key.value, id }, { tu: page.value?.id === home.value?.id ? undefined : page.value?.id, buoc: stays, lam })
+  else navigate(route.value.name, params.value, { buoc: stays, hoSo: id, lam })
 }
 const root = ref<HTMLElement | null>(null)
 // Back to the list, on the row the case was opened from.
 async function closeCase() {
   const id = caseId.value
-  goPage(page.value?.id)
+  if (narrowed.value) navigate('app', { key: key.value }, { buoc: buoc.value })
+  else goPage(page.value?.id)
   await nextTick()
   const rows = root.value?.querySelectorAll?.<HTMLElement>('[data-case]') ?? []
   ;[...rows].find((el) => el.dataset.case === id)?.focus()
@@ -162,14 +194,14 @@ useModal(dialog, { box, close: () => { if (!props.busy) closeCase() } })
         <ul class="mt-1 list-disc pl-5"><li v-for="d in kept" :key="d.field" class="wrap-anywhere">{{ d.name }}: giữ “{{ d.kept }}”, bạn gửi “{{ d.sent }}”</li></ul>
         <UiButton size="sm" class="mt-2" @click="kept = []">Đã hiểu</UiButton>
       </UiAlert>
-      <div v-if="!(caseId && surface === 'page') && (tabs.length > 1 || offersCreate || app.manage || page?.id !== home?.id)" class="mb-4 flex flex-wrap items-center gap-2">
+      <div v-if="!(caseId && surface === 'page') && (tabs.length > 1 || offersCreate || editor || page?.id !== home?.id)" class="mb-4 flex flex-wrap items-center gap-2">
         <nav v-if="tabs.length > 1 || page?.id !== home?.id" aria-label="Các trang của ứng dụng" class="flex min-w-0 flex-wrap gap-2">
-          <a v-for="p in tabs.length ? tabs : home ? [home] : []" :key="p.id" :href="p.id === home?.id ? routeOf('app', { key }) : routeOf('appPage', { key, page: p.id })" :aria-current="p.id === page?.id ? 'page' : undefined"
+          <a v-for="p in tabs.length ? tabs : home ? [home] : []" :key="p.id" :href="p.id === home?.id ? routeOf('app', { key }) : routeOf('appPage', { key, page: p.id })" :aria-current="p.id === page?.id && !narrowed ? 'page' : undefined"
             class="inline-flex min-h-10 items-center rounded-button border px-4 text-body font-semibold wrap-anywhere"
-            :class="p.id === page?.id ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-charcoal hover:bg-paper'">{{ p.kind === 'home' && p.title === app.name ? 'Trang chính' : p.title }}</a>
+            :class="p.id === page?.id && !narrowed ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-charcoal hover:bg-paper'">{{ p.kind === 'home' && p.title === app.name ? 'Trang chính' : p.title }}</a>
         </nav>
-        <div v-if="offersCreate || app.manage" class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
-          <a v-if="app.manage" :href="routeOf('canvasOpen', { key })" class="inline-flex min-h-10 items-center text-body font-semibold text-blue hover:underline">Sửa ứng dụng</a>
+        <div v-if="offersCreate || editor" class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
+          <a v-if="editor" :href="editor" class="inline-flex min-h-10 items-center text-body font-semibold text-blue hover:underline">Sửa ứng dụng</a>
           <UiButton v-if="offersCreate" variant="primary" :disabled="!!busy" @click="act({ kind: 'create' })">{{ app.create }}</UiButton>
         </div>
       </div>
@@ -181,7 +213,11 @@ useModal(dialog, { box, close: () => { if (!props.busy) closeCase() } })
       <div v-else class="flex min-w-0 items-start gap-5">
         <div class="min-w-0 flex-1" :class="caseId && surface === 'panel' && 'max-lg:hidden'">
           <h2 v-if="page.id !== home?.id" :class="tabs.length > 1 && tabs.includes(page) ? 'sr-only' : 'mb-3 font-display text-heading font-bold wrap-anywhere'">{{ page.title }}</h2>
-          <PageView :key="page.id" :page="page" :app="app" :data="data" :device="caseId && surface === 'panel' ? 'phone' : undefined" :typed="typed">
+          <div v-if="narrowed" class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <h2 class="min-w-0 font-display text-heading font-bold wrap-anywhere">{{ narrowed.title }}</h2>
+            <UiButton @click="goPage()">Xem tất cả {{ inline(app.subject) }}</UiButton>
+          </div>
+          <PageView :key="page.id + (narrowed ? ' ' + buoc : '')" :page="page" :app="app" :data="data" :device="caseId && surface === 'panel' ? 'phone' : undefined" :typed="typed">
             <template v-if="page.kind === 'create'" #form="{ block }">
               <CreatePage :app="app" :block="block" :processes="processes" :loaded="loaded" :busy="busy" :call-api="callApi" @typed="typed = $event" @created="created" @cancel="goPage()" />
             </template>

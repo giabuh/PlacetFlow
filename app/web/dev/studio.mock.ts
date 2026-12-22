@@ -23,9 +23,13 @@ function revoke(id: string) {
 const apps = new Map<string, Omit<Saved, 'source'> & { source: AnyDraft }>()
 const live = new Map<string, { revision: number; scope: Scope; source: AnyDraft }[]>()
 
+// ?interrupt stops the first publication of each application half way, as a lost connection to the engine would.
+const halted = new Map<string, { token: string; scope: Scope; source: AnyDraft; done?: boolean }>()
+const pendingOf = (id: string) => { const p = halted.get(id); return p && !p.done ? p : null }
+
 export function studioMock(route: string, get: boolean, body: unknown, actor: string[]) {
   if (!actor.includes('quan-tri-quy-trinh')) throw apiError(403, { message: 'Bạn không có quyền quản trị.' })
-  const input = (body ?? {}) as { manifest?: unknown; revision?: number; source?: unknown; base?: number | null; scope?: Scope; target?: number; graph?: unknown }
+  const input = (body ?? {}) as { manifest?: unknown; revision?: number; source?: unknown; base?: number | null; scope?: Scope; target?: number; graph?: unknown; token?: string }
   if (route === '/admin/studio/preview') return portable(imported(input.manifest))
   if (route === '/admin/studio') {
     if (get) return [...apps.values()].map(({ id, revision, active, source }) => ({ id, revision, active, name: source.graph.process.name, kind: kindOf(source).name }))
@@ -64,11 +68,24 @@ export function studioMock(route: string, get: boolean, body: unknown, actor: st
   if (get && op === 'export') return kind.portable(row.source)
   const history = live.get(id) ?? []
   if (get && op === 'releases') return {
-    revision: row.revision, active: row.active, pending: null,
+    revision: row.revision, active: row.active, pending: pendingOf(id) && { token: pendingOf(id)!.token, scope: pendingOf(id)!.scope },
     releases: history.map(kind.describe),
   }
   if (get) return row
   if (row.revision !== input.revision) throw apiError(409, { message: 'Bản nháp đã thay đổi.' })
+  const waiting = pendingOf(id)
+  const activate = (source: AnyDraft, scope: Scope) => {
+    revoke(id)
+    row.active = row.revision
+    live.set(id, [{ revision: row.revision, source: structuredClone(source), scope }, ...history])
+    return { active: row.revision, revision: row.revision }
+  }
+  if (op === 'recover' || op === 'cancel') {
+    if (!waiting || waiting.token !== input.token) throw apiError(409, { message: 'Lần xuất bản đã thay đổi.' })
+    waiting.done = true
+    return op === 'recover' ? activate(waiting.source, waiting.scope) : { revision: ++row.revision, active: row.active }
+  }
+  if (waiting && ['save', 'publish', 'rollback'].includes(op)) throw apiError(409, { message: 'Lần xuất bản trước chưa hoàn tất.' })
   if (op === 'save') {
     row.source = kind.read(input.source)
     row.revision++
@@ -94,10 +111,11 @@ export function studioMock(route: string, get: boolean, body: unknown, actor: st
     plugins: new Map(pluginManifests.map((p) => [`plugin.${p.id}.v${Number(p.version.split('.')[0])}`, p])) })
   if (op === 'impact') return { ...result, active: row.active, scope, groups: kind.groups(source) }
   if (op !== 'publish' || result.blocked) throw apiError(400, { message: 'Kiểm tra các mục còn thiếu.' })
-  revoke(id)
-  row.active = row.revision
-  live.set(id, [{ revision: row.revision, source: structuredClone(source), scope }, ...history])
-  return { active: row.revision }
+  if (new URLSearchParams(location.search).has('interrupt') && !halted.has(id)) {
+    halted.set(id, { token: crypto.randomUUID(), scope, source: structuredClone(source) })
+    throw apiError(502, { message: 'Mất kết nối tới máy chạy quy trình.' })
+  }
+  return activate(source, scope)
 }
 
 // Use ?intake for a repeatable reception example, or publish a workflow in this mock session.

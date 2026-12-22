@@ -86,7 +86,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       const handled = flow.steps.slice(0, step)
       const rejects = flow.steps.some((s) => s.kind === 'review') && i % 11 === 6
       return { id: `${t.id}-${i + 1}`, title: `${app.subject} ${String(i + 1).padStart(3, '0')}`, by: i % 3 ? 'nv.khac' : me, at, since: at + 0.1 * DAY, step,
-        outcome: step < flow.steps.length ? 'open' : rejects ? 'rejected' : 'approved',
+        outcome: step < flow.steps.length ? 'open' : rejects ? 'rejected' : i % 13 === 11 ? 'cancelled' : 'approved',
         values: Object.fromEntries([...start, ...handled.flatMap((s) => inputs(s.id))].filter((f) => f.id !== 'title').map((f) => [f.id, valueOf(f, i, now)])),
         past: handled.map((s, k) => ({ at: at + (k + 1) * 0.02 * DAY, step: s.name, by: k % 2 ? 'nv.khac' : me })) }
     })
@@ -115,7 +115,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     const rows = a.cases.filter((c) => sees(a, c)).map((c) => rowOf(a, c)).filter((r) => scope === 'all' || (scope === 'mine' ? r.mine : scope === 'waiting' ? r.taskId : r.outcome !== 'open'))
       .sort((x, y) => y.startedAt.localeCompare(x.startedAt))
     const placeOf = (r: RecordRow) => r.step?.id ?? r.outcome
-    const counts: Record<string, number> = Object.fromEntries([...a.flow.steps.map((s) => s.id), 'approved', 'rejected'].map((id) => [id, rows.filter((r) => placeOf(r) === id).length]))
+    const counts: Record<string, number> = Object.fromEntries([...a.flow.steps.map((s) => s.id), 'approved', 'rejected', 'cancelled'].map((id) => [id, rows.filter((r) => placeOf(r) === id).length]))
     const hits = rows.filter((r) => (!stages.length || stages.includes(placeOf(r))) && (!q || Object.values(r.values).some((v) => String(v).toLocaleLowerCase('vi').includes(q))))
     const offset = Number(query.get('offset') ?? 0)
     return { rows: hits.slice(offset, offset + Number(query.get('limit') ?? 50)), total: hits.length, counts, truncated: params.has('many') }
@@ -151,7 +151,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   }
 
   const caseOf = (id: string) => { for (const a of apps) for (const c of a.cases) if (c.id === id && c.by === me) return { a, c }; return null }
-  const statusOf = (a: App, c: Case) => c.outcome === 'open' ? a.flow.steps[c.step]!.name : c.outcome === 'approved' ? 'Đã duyệt' : 'Từ chối'
+  const statusOf = (a: App, c: Case) => c.outcome === 'open' ? a.flow.steps[c.step]!.name : { approved: 'Đã duyệt', rejected: 'Từ chối', cancelled: 'Đã hủy' }[c.outcome]
   function timeline(id: string): RequestTimelineResponse {
     const { a, c } = caseOf(id)!
     const state = (i: number) => i < c.step ? 'done' : c.outcome !== 'open' ? 'skipped' : i === c.step ? 'current' : 'next'
@@ -175,7 +175,8 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       if (route === '/workspaces') return apps.map(summary)
       if (route === '/registers/so-mau/match') {
         const bare = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/(\D)0+/g, '$1')
-        return KEPT.filter((r) => bare(r.code).startsWith(bare(String((body as { code: string }).code))))
+        const { code, fields } = body as { code: string; fields: Record<string, string> }
+        return KEPT.filter((r) => bare(r.code).startsWith(bare(code))).map((r) => ({ code: r.code, fields: r.fields.title === fields.title ? { title: r.fields.title } : {} }))
       }
       if (route.startsWith('/requests/')) return timeline(route.split('/')[2]!)
       if (route.startsWith('/tasks/')) {
@@ -200,7 +201,9 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
         a.cases.unshift(c)
         if (input.requestId) sent.set(input.requestId, c.id)
         if (params.has('chuaRo') && sent.size === 1) throw apiError(502, { code: 'start-uncertain', message: 'Chưa xác nhận được đã gửi hay chưa. Gửi lại để kiểm tra, hệ thống không tạo trùng.' })
-        return { process_instance_id: c.id, title: c.title }
+        // A register keeps its own values when a new case names a row it already has.
+        const row = RECORDS[a.id] && KEPT.find((r) => r.code === values.assetCode)
+        return { process_instance_id: c.id, title: c.title, ...(row && { record: { code: row.code, created: false, differences: row.fields.title === c.title ? [] : [{ field: 'title', name: a.start[0]!.name, kept: row.fields.title, sent: c.title }] } }) }
       }
       const [, , key, , id] = route.split('/').map(decodeURIComponent)
       const a = apps.find((x) => x.id === key)

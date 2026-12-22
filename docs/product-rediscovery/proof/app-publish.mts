@@ -125,8 +125,34 @@ try {
   await by('app-settings').waitFor()
   await page.waitForTimeout(500)
   await capture('09-dien-thoai')
-  assert.deepEqual(errors, [])
+  await page.setViewportSize({ width: 1440, height: 900 })
   console.log('Start list, address and phone view passed')
+
+  // The exported package comes back as a new draft, whose first publication breaks half way and is then completed.
+  await page.goto(page.url().split('?')[0] + '?as=admin&instant&interrupt#/khung-ve')
+  await by('start-install').click()
+  await by('install-file').setInputFiles({ name: 'application.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(made)) })
+  await page.getByRole('dialog').getByText('Nhập kho').first().waitFor()
+  await capture('09-cai-goi')
+  await submit().click()
+  // The person who installs has to be in the managing group.
+  for (const s of made.slots) {
+    await by('install-slot-' + s.id + '-q').fill(s.use.includes('Quản lý') ? 'Công tác' : '')
+    await group('install-slot-' + s.id)
+  }
+  await capture('10-cai-nhom')
+  while (await page.getByRole('dialog').count()) { await submit().click(); await page.waitForTimeout(300) }
+  await by('c-app-publish').click()
+  await by('app-report').waitFor()
+  await submit().click()
+  await by('app-recover').waitFor()
+  await capture('11-dang-do')
+  await by('app-recover').click()
+  await active(1)
+  await by('app-recover').waitFor({ state: 'detached' })
+  await capture('12-hoan-tat')
+  assert.deepEqual(errors, [])
+  console.log('Install and recovery passed')
 } catch (error) {
   console.error((await page.locator('body').innerText()).slice(-850))
   throw error

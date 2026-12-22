@@ -40,7 +40,7 @@ Ví dụ đầy đủ nằm ở [docs/examples/nghi-phep](../examples/nghi-phep/
 
 ## Tạo gói
 
-Chép thư mục ví dụ ra ngoài rồi sửa. Khai báo `$schema` không được nhận trong tệp, nên hãy gắn schema trong trình soạn thảo: [application-v3.schema.json](../schema/application-v3.schema.json) cho ứng dụng và [page-layout.schema.json](../schema/page-layout.schema.json) cho mẫu trang.
+Cách nhanh nhất là dựng ứng dụng trên khung vẽ, mở **Nạp / Xuất** rồi bấm **Xuất gói ứng dụng**. Để viết tay, chép thư mục ví dụ ra ngoài rồi sửa. Khai báo `$schema` không được nhận trong tệp, nên hãy gắn schema trong trình soạn thảo: [application-v3.schema.json](../schema/application-v3.schema.json) cho ứng dụng và [page-layout.schema.json](../schema/page-layout.schema.json) cho mẫu trang.
 
 | Phần của `application.json` | Nội dung |
 | --- | --- |
@@ -68,7 +68,7 @@ JSON Schema bắt lỗi tên trường, kiểu và giới hạn ngay khi soạn.
 
 Chạy Hub trên máy theo [hướng dẫn của Hub](../../hub/README.md) rồi đăng gói vào đó. Trang chi tiết của ứng dụng hiện sơ đồ, từng trang với các khối, vị trí nhóm, sổ và tiện ích cần có. Trang chi tiết của mẫu trang hiện bố cục các khối.
 
-Để thử ứng dụng thật, dùng hộp thoại **Cài ứng dụng** trên khung vẽ của một máy chủ thử. Chọn `application.json`, chọn nhóm, tạo hoặc chọn sổ rồi mở bản nháp. Chưa có gì được xuất bản ở bước này. Phần chưa nối, như nguồn dữ liệu hay tiện ích chưa cài, được liệt kê để làm tiếp trên khung vẽ.
+Để thử ứng dụng thật, bấm **Cài từ gói ứng dụng** ở màn hình bắt đầu của khung vẽ trên một máy chủ thử. Chọn `application.json`, chọn nhóm, tạo hoặc chọn sổ rồi mở bản nháp. Chưa có gì được xuất bản ở bước này. Phần chưa nối, như nguồn dữ liệu hay tiện ích chưa cài, được liệt kê để làm tiếp trên khung vẽ.
 
 ## Đăng lên Hub
 

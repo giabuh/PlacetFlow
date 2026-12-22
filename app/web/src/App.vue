@@ -18,6 +18,7 @@ import UiAlert from './ui/UiAlert.vue'
 import Overview from './features/insights/Overview.vue'
 import Catalog from './features/requests/Catalog.vue'
 import NewRequest from './features/requests/NewRequest.vue'
+import { APPLICATIONS, applicationsOf } from './features/requests/applications.ts'
 import MyRequests from './features/requests/MyRequests.vue'
 import RequestTrack from './features/requests/RequestTrack.vue'
 import Enrollment from './features/requests/Enrollment.vue'
@@ -133,6 +134,7 @@ const refresh = () => run('Đang tải…', async () => {
   loaded.value = true
 })
 provide(REFRESH, refresh)
+provide(APPLICATIONS, computed(() => applicationsOf(processes.value, tasks.value, apps.value)))
 
 
 async function loadSearchDocs() {
@@ -192,7 +194,8 @@ provide(ROUTE, route)
 // that no longer opens.
 const studioCount = ref(0)
 const reception = computed(() => studioCount.value > 0 || !!route.value.query.ghiDanh)
-watch(reloads, async (_, __, cleanup) => {
+// Asked again on the way to a page that shows them: one may have been published since.
+watch([reloads, () => ['tasks', 'catalog', 'workbench'].includes(route.value.name)], async (_, __, cleanup) => {
   let current = true
   cleanup(() => { current = false })
   const forms = await api<unknown[]>('/studio').catch(() => [])
@@ -376,7 +379,7 @@ onBeforeUnmount(() => {
     :crumb="crumbOf(route, extra, reviewer)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
-    <Overview v-if="route.name === 'overview'" :busy="busy" :hoi-dap="hoiDap.xem" />
+    <Overview v-if="route.name === 'overview'" :apps="apps" :busy="busy" :hoi-dap="hoiDap.xem" />
     <!-- The assistant on every page; the canvas needs the whole screen. -->
     <TroLyNoi v-if="hoiDap.xem && !['canvas', 'canvasOpen'].includes(route.name)" :busy="busy" />
     <Enrollment v-if="reception && route.name === 'catalog'" :key="route.name" @available="studioCount = $event" />
@@ -387,7 +390,7 @@ onBeforeUnmount(() => {
     </KeepAlive>
     <MyRequests v-if="route.name === 'mine' && !route.query.dangKy" :requests="requests" :busy="busy" />
     <CustomerHistory v-if="route.name === 'mine'" />
-    <RequestTrack :workflow="route.query.mot" :origin="route.query.tu" v-if="route.name === 'track'" :id="route.params.id" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
+    <RequestTrack :process-key="requests.find((r) => r.process_instance_id === route.params.id)?.process_key" :workflow="route.query.mot" :origin="route.query.tu" v-if="route.name === 'track'" :id="route.params.id" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <HangCho v-if="route.name === 'hangCho' && allowed" :roles="roleCatalog" :busy="busy" />
     <Workbench v-if="route.name === 'workbench'" :processes="processes" :requests="requests" v-slot="{ mode }" :tasks="tasks" :busy="busy" :loaded="loaded" :error="taskError || error"
       :pending="taskId && !task && !taskError ? 'Đang mở công việc…' : null" :passkey="task?.needsPasskey">
@@ -402,7 +405,7 @@ onBeforeUnmount(() => {
       <UiButton variant="primary" class="mt-4" @click="toInbox">Về {{ t('hopViec') }}</UiButton>
     </UiPanel>
     <Documents v-if="route.name === 'docs'" :busy="busy" />
-    <Operations :tasks="tasks" v-if="route.name === 'operations' && allowed" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
+    <Operations :tasks="tasks" :apps="apps" v-if="route.name === 'operations' && allowed" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <BanDo v-if="route.name === 'lienThong' && loaded && allowed" :quan-tri="lienThong.quanTri" :ban-do="lienThong.banDo !== false" :busy="busy" />
     <Passkey v-if="route.name === 'passkey'" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />
@@ -423,7 +426,7 @@ onBeforeUnmount(() => {
     <PluginAdmin v-if="route.name === 'plugins' && allowed" :busy="busy" />
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :roles="roles" />
   </AppShell>
-  <QuickSearch :open="searchOpen" :pages="searchPages" :processes="processes" :requests="requests" :tasks="tasks"
+  <QuickSearch :open="searchOpen" :apps="apps" :pages="searchPages" :processes="processes" :requests="requests" :tasks="tasks"
     :handled="handled" :documents="canSeeDocs ? searchDocs : []" :documents-error="searchDocsError"
     @close="searchOpen = false" @navigate="(to) => to.name.startsWith('app:') ? openItem(to.name) : navigate(to.name, to.params, to.query)" />
 </template>

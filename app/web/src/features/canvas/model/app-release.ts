@@ -3,6 +3,7 @@
 // edited stays in the Canvas's own store.
 import type { AppDraft, describeApp, Finding, Impact } from '../../../../../server/studio/generic.ts'
 import type { MigrationPreview } from '../../../../../server/studio/generic.ts'
+import { rekey } from '../../../../../server/studio/rekey.ts'
 import { studioKey } from '../../../../../server/studio/workspace.ts'
 import type { ApiOptions } from '../../../core/api.ts'
 import { t } from '../../../core/terms.ts'
@@ -27,7 +28,7 @@ const NEW_KEY = 'pfapp-moi'
 // changed workflow, which cannot be published as "Chỉ giao diện".
 export function asApp(graph: CanvasGraph, id?: string): CanvasGraph {
   const key = id ? studioKey(id) : NEW_KEY
-  return graph.process.key === key && graph.process.keySource === 'imported' ? graph : { ...graph, process: { ...graph.process, key, keySource: 'imported' } }
+  return graph.process.key === key && graph.process.keySource === 'imported' ? graph : rekey(graph, key, 'imported')
 }
 export const slugOf = (name: string): string => {
   const slug = maTuTen(name).replace(/^[^a-z]+/, '')

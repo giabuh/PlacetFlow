@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { createRenderer, h, nextTick, ref } from 'vue'
-import { NAVIGATE, REFRESH, RELOAD, RUN, createRun } from '../../../core/run.ts'
+import { NAVIGATE, REFRESH, RELOAD, ROUTE, RUN, createRun } from '../../../core/run.ts'
 import { CATALOG } from './test-catalog.ts'
 import { packageToGraph } from '../../../../../server/canvas/codec.ts'
 import { SOURCES } from '../../../../../test/support/test-sources.ts'
@@ -209,7 +209,7 @@ const thrown = (status: number, body: { message: string; [k: string]: unknown })
 const conflict = (version: number | null, message = 'Có bản mới') => thrown(409, { message, version })
 
 // `routes` answers by path, each a function of the request's body; what it throws is what the api throws.
-async function open({ processKey = KEY as string | null, storage = memoryStorage() as StorageLike, routes = {}, wide = true, reduced = false, describe, draft, serverDraft, focusField, appId }: { processKey?: string | null; storage?: StorageLike; routes?: Record<string, (body: RouteBody) => unknown>; wide?: boolean; reduced?: boolean; describe?: string; draft?: string; serverDraft?: string; focusField?: string; appId?: string } = {}) {
+async function open({ processKey = KEY as string | null, storage = memoryStorage() as StorageLike, routes = {}, wide = true, reduced = false, describe, draft, serverDraft, focusField, appId, query = {} }: { processKey?: string | null; storage?: StorageLike; routes?: Record<string, (body: RouteBody) => unknown>; wide?: boolean; reduced?: boolean; describe?: string; draft?: string; serverDraft?: string; focusField?: string; appId?: string; query?: Record<string, string> } = {}) {
   const calls: ApiCall[] = []
   const answers: Record<string, (body: RouteBody) => unknown> = { '/admin/builder/catalog': () => CATALOG, [PROCESS_PATH]: () => served(), [CHECK]: echo, [READINESS]: () => READY, ...routes };
   (globalThis as unknown as Record<string, unknown>).canvasBoard = null;
@@ -240,7 +240,7 @@ async function open({ processKey = KEY as string | null, storage = memoryStorage
   const busy = ref('')
   const reload = ref(0)
   const app = {
-    provide: { [RUN]: createRun({ busy, error: ref('') }), [NAVIGATE]: (...args: unknown[]) => navigated.push(args), [REFRESH]: async () => {}, [RELOAD]: reload },
+    provide: { [RUN]: createRun({ busy, error: ref('') }), [NAVIGATE]: (...args: unknown[]) => navigated.push(args), [REFRESH]: async () => {}, [RELOAD]: reload, [ROUTE]: ref({ name: 'canvasOpen', params: {}, query }) },
     render: () => h(Canvas, { processKey: processKey ?? undefined, userRoles: ['hanh-chinh'], username: 'an', busy: busy.value, describe, draft, serverDraft, focusField, appId }),
   }
   render(h(app), root)
@@ -2576,6 +2576,34 @@ test('an interrupted publication is announced on opening and can be cancelled', 
   await settle()
   assert.equal(server.row.pending, null)
   assert.doesNotMatch(screen.text(), /chưa hoàn tất/)
+})
+
+test('a publication that breaks half way shows what is left to do instead of a bare error', async () => {
+  const server = appServer()
+  const path = `/admin/studio/${APP}/publish`
+  const screen = await fromTemplate({ ...server.routes, [path]: () => { server.row.pending = { token: 'mã-2', scope: 'all' }; throw Object.assign(new Error('Mất kết nối'), { status: 502 }) } })
+  await screen.confirm()
+  await screen.click('Xuất bản')
+  await screen.confirm()
+  assert.match(screen.text(), /Lần xuất bản bản 1 chưa hoàn tất/)
+  assert.match(screen.text(), /Mất kết nối/)
+})
+
+test('?xem=giao-dien opens a process or an application on its pages; a view-only graph and any other value stay on the workflow', async () => {
+  const pressed = (screen: Screen) => screen.find('c-view-app').props['aria-pressed']
+  const query = { xem: 'giao-dien' }
+  const screen = await open({ query, routes: APP_ROUTES })
+  assert.equal(pressed(screen), true)
+  await screen.click('Quy trình')
+  assert.equal(pressed(screen), false)
+  assert.equal(pressed(await open({ query: { xem: 'khac' }, routes: APP_ROUTES })), false)
+  assert.equal(pressed(await open({ query, routes: { ...APP_ROUTES, [PROCESS_PATH]: () => served({ graph: { ...graphOf(), viewOnly: { reasons: ['Chỉ xem'] } } }) } })), false)
+  const server = appServer()
+  const made = await fromTemplate(server.routes)
+  await made.confirm()
+  await made.click('Lưu bản nháp')
+  assert.equal(pressed(await open({ processKey: null, appId: APP, query, routes: { ...APP_ROUTES, ...server.routes } })), true)
+  assert.equal(pressed(made), false)
 })
 
 test('the start screen lists the applications with their state, and an installed package opens as a new one', async () => {

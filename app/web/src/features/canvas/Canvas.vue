@@ -9,7 +9,7 @@ import type { ThayDoiImpactResponse } from '../../../../server/ekg/types.ts'
 import type { AdminProcessesResponse } from '../../../../server/workflow/types.ts'
 import type { Field, Summary } from '../../../../server/registers/model.ts'
 import { api } from '../../core/api.ts'
-import { NAVIGATE, REFRESH, RELOAD, RUN } from '../../core/run.ts'
+import { NAVIGATE, REFRESH, RELOAD, ROUTE, RUN } from '../../core/run.ts'
 import { t, T } from '../../core/terms.ts'
 import { toast } from '../../ui/toast.ts'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -275,6 +275,7 @@ const guide = ref(false)
 // "Quy trình" or "Giao diện": two views of the one draft. The board stays mounted, so its zoom and place are kept.
 const view = ref<'flow' | 'app'>('flow')
 const pageFocus = shallowRef<PageRef | null>(null)
+const linked = inject(ROUTE, null)
 function openView(next: 'flow' | 'app', at: PageRef | null = null) {
   if (next === 'app') { store.select(null); listOpen.value = false; setMode(null); pageFocus.value = at }
   view.value = next
@@ -421,6 +422,8 @@ const open = () => {
     }
     if (!mounted) return
     held.value = true
+    // The management page links to either side of a process or an application.
+    if ((props.processKey || props.appId) && viewOnly.value === null && linked?.value.query.xem === 'giao-dien') openView('app')
     // The management page already asked: "Vẽ tiếp bản nháp" arrives as ?nhap=tiep, so the offer is not shown twice.
     if (fetched) { if (offer.value) serverAsk.value = fetched; else answerServer(fetched) }
     else if (props.draft === 'tiep' && offer.value) restore()

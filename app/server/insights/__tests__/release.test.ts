@@ -17,10 +17,11 @@ const xml = (step: string, group: string, managers: string) => `<definitions xml
 <sequenceFlow id="f2" sourceRef="${step}" targetRef="end"/><endEvent id="end"/></process></definitions>`
 
 async function fixture(t: TestContext, roles: string[]) {
-  const state = { active: one as string | null, gone: false, down: false }
+  const state = { active: one as string | null, gone: false, down: false, asked: [] as string[] }
   const def = (id: string) => ({ id, key, name: id === one ? 'Bản một' : 'Bản hai', version: id === one ? 1 : 2, deploymentId: 'dep-' + (id === one ? 1 : 2) })
   const app = await buildApp({ logger: false, verifyUser: async () => ({ id: 'u', username: 'an', name: 'An', roles, token: 'user' }), bffToken: async () => 'svc',
     gw: async (_: string, path: string, opts: { raw?: boolean } = {}) => {
+      state.asked.push(path)
       if (path === '/data/rpc/studio_active') {
         if (state.down) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
         return state.active ? [{ app: 'a', revision: 1, key, definition: state.active }] : []
@@ -71,6 +72,18 @@ test('administration lists the version in use, and only its managers reach the s
   assert.equal((await other.call(`/api/admin/processes/${key}/deadletters`)).status, 403, 'managers of a rolled back release')
   mine.state.down = true
   assert.equal((await mine.call(`/api/admin/processes/${key}/deadletters`)).status, 502, 'no answer about the release in use gives no access')
+})
+
+test('sealed decisions open for the managers of the release in use only', async (t) => {
+  const reads = async (roles: string[], active: string) => {
+    const { state, call } = await fixture(t, roles)
+    state.active = active
+    assert.equal((await call('/api/hop-den')).status, 200)
+    return state.asked.some((p) => p.startsWith('/data/hop_den?') && decodeURIComponent(p).includes(key))
+  }
+  assert.equal(await reads([ADMIN, 'nhom-mot'], one), true)
+  assert.equal(await reads([ADMIN, 'nhom-hai'], one), false, 'managers of a rolled back release')
+  assert.equal(await reads([ADMIN, 'nhom-hai'], two), true)
 })
 
 test('administration says which processes are applications and how many pages were arranged by hand', async (t) => {

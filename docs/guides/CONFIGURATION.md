@@ -287,7 +287,7 @@ Gói tin, ví dụ một việc duyệt:
 }
 ```
 
-`amount` và `unit` chỉ có khi quy trình khai báo số tiền và đơn vị chịu chi. Mục bản tin có `data: { code, level, text, link }`. Gói tin không chứa số điện thoại, email, số tài khoản hay tên đăng nhập.
+`amount` và `unit` chỉ có khi quy trình khai báo số tiền và đơn vị chịu chi. Bước có giới hạn dữ liệu được đọc thì gói tin cũng theo giới hạn đó: `title` thay bằng tên gọi hồ sơ và mã ngắn, thiếu `amount`, `unit`; `ho-so.ket-thuc` chỉ gửi những gì mọi bước đều được đọc. Mục bản tin có `data: { code, level, text, link }`. Gói tin không chứa số điện thoại, email, số tài khoản hay tên đăng nhập.
 
 Tiêu đề HTTP: `X-PlacetFlow-Event` (tên sự kiện), `X-PlacetFlow-Delivery` (bằng `id`, không đổi khi gửi lại: bên nhận dùng nó để bỏ tin trùng) và `X-PlacetFlow-Signature: sha256=<HMAC-SHA256 của thân gói tin bằng WEBHOOK_SECRET, dạng hex>`. Bên nhận tính lại HMAC trên đúng các byte nhận được và so sánh trước khi tin gói tin.
 

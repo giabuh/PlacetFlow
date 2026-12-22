@@ -14,6 +14,11 @@ test('the board has one column per step in workflow order, then the ended cases'
   assert.deepEqual(columns.map((c) => [c.name, c.total, c.rows.map((r) => r.id)]), [['Bước a', 0, []], ['Bước b', 7, ['1', '3']], ['Hoàn thành', 1, ['2']]])
 })
 
+test('a cancelled case is neither finished nor refused: it has its own column', () => {
+  const columns = boardColumns(steps, page([row('1', null, { outcome: 'cancelled' })], { cancelled: 1, approved: 0 }))
+  assert.deepEqual(columns.slice(2).map((c) => [c.name, c.total]), [['Đã hủy', 1]])
+})
+
 test('a case on a step the current version no longer has keeps its own column', () => {
   const columns = boardColumns(steps, page([row('1', 'cu')], { cu: 1 }))
   assert.deepEqual(columns.map((c) => c.id), ['a', 'b', 'cu'])

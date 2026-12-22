@@ -240,7 +240,7 @@ const h = 'text-title font-semibold outline-none'
         </UiField>
         <UiAlert v-if="lacks.length" tone="wait">Nguồn này thiếu cột {{ lacks.join(', ') }}. Khung vẽ sẽ báo để bạn chọn cột khác.</UiAlert>
       </div>
-      <UiField v-for="n in needs('workflow')" :id="`install-flow-${n.id}`" :key="n.id" :label="`Nút “${n.name}” mở ${t('quyTrinh')} nào?`" hint="Thử nút sau khi tạo bản nháp để kiểm tra các trường được chuyển sang.">
+      <UiField v-for="n in needs('workflow')" :id="`install-flow-${n.id}`" :key="n.id" :label="`Nút “${n.name}” mở ${t('quyTrinh')} nào?`" hint="Thử nút sau khi tạo bản nháp để kiểm tra các mục được chuyển sang.">
         <UiSelect :id="`install-flow-${n.id}`" compact :options="[{ value: '', label: 'Để sau' }, ...workflows.map((w) => ({ value: w.key, label: w.name }))]"
           :model-value="choices.workflows[n.id]" @update:model-value="choices.workflows[n.id] = String($event)" />
       </UiField>

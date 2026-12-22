@@ -321,7 +321,7 @@ test('a request whose row cannot be written is undone; reading the list keeps th
   const { state, call } = await fixture(t, { failInsert: true })
   const failed = await call('/api/requests', { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt' } })
   assert.equal(failed.statusCode, 500)
-  assert.ok(state.writes.some((w) => w.path === '/workflow/runtime/process-instances/p1' && w.method === 'DELETE'))
+  assert.ok(state.writes.some((w) => w.path === '/workflow/runtime/process-instances/p1?deleteReason=loi' && w.method === 'DELETE'))
   await call('/api/requests', undefined, 'GET')
   assert.equal(state.paths.find((p) => p.path.startsWith('/data/requests?'))!.token, 'user')
 })

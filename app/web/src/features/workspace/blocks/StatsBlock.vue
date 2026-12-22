@@ -28,7 +28,7 @@ const items = computed((): Figure[] => {
       ...(['rejected', 'cancelled'] as const).filter((id) => counts[id]).map((id) => ({ id, label: OUTCOME[id], value: counts[id]! }))]),
   ]
 })
-const columns = computed(() => page.value.device === 'phone' ? 'grid-cols-2' : { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3' }[items.value.length] ?? 'grid-cols-4')
+const columns = computed(() => page.value.device === 'phone' ? 'grid-cols-2' : { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 5: 'grid-cols-5' }[items.value.length] ?? 'grid-cols-4')
 </script>
 
 <template>

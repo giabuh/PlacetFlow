@@ -47,10 +47,11 @@ export function useAppSession({ client, graph, store, run, attached, released }:
     return found.graph
   }
 
-  // A 409 has three causes: a publication still open, a draft saved elsewhere, or a deployment nobody could verify.
+  // A 409 has three causes: a publication still open, a draft saved elsewhere, or a deployment nobody could verify. A server that
+  // failed or never answered may have left a publication half done too.
   async function fail(e: unknown, shown: typeof error) {
     const { status, message } = e as { status?: number; message?: string }
-    if (status === 409 && row.value) {
+    if ((!status || status === 409 || status >= 500) && row.value) {
       try {
         await readHistory()
         if (history.value!.pending) {

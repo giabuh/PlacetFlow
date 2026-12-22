@@ -11,6 +11,7 @@ import { templates } from '../../../../../server/studio/templates.ts'
 import { instantiate } from '../../../../../server/studio/solution.ts'
 import type { WorkspaceView } from '../../../../../server/workspaces/types.ts'
 import type { ResolvedBlock } from '../../../../../server/studio/app.ts'
+import { studioKey } from '../../../../../server/studio/workspace.ts'
 import { draftOf } from '../../requests/start.ts'
 import { sampleData } from '../data.ts'
 import { findBlock, findPage } from '../shape.ts'
@@ -208,8 +209,14 @@ test('someone who manages the application gets a way to change it, others do not
   assert.ok(!none.m.text.includes('Sửa ứng dụng'))
   none.m.unmount()
   const { m } = await open('#/ung-dung/nhap-kho', { '/workspaces/nhap-kho': () => ({ ...view, manage: true }) })
-  assert.ok(m.find((p) => p.href === '#/khung-ve/nhap-kho'))
+  assert.ok(m.find((p) => String(p.href).startsWith('#/khung-ve/nhap-kho')))
   m.unmount()
+  // One that was released from the canvas opens as the application it is edited in, not as the process it became.
+  const id = '0123abcd-4567-4def-8901-23456789abcd', key = studioKey(id)
+  const released = await open('#/ung-dung/' + key, { ['/workspaces/' + key]: () => ({ ...view, key, manage: true }), [`/workspaces/${key}/records`]: () => sample.records({}),
+    '/admin/studio': () => [{ id, name: 'Kho', kind: 'app', active: 1, revision: 1, pages: 1 }] })
+  assert.ok(released.m.find((p) => String(p.href).startsWith('#/khung-ve?ung-dung=' + id)))
+  released.m.unmount()
 })
 
 test('the facts of a step page stand after the form when the administrator put them there', async () => {
@@ -221,6 +228,31 @@ test('the facts of a step page stand after the form when the administrator put t
     const { m } = await open('#/ung-dung/nhap-kho/ho-so/mau-1?lam=1', { '/tasks/mau-viec-1': task, '/workspaces/nhap-kho': () => ({ ...view, pages: view.pages.map((p) => p === step ? { ...p, blocks: [...blocks] } : p) }) })
     assert.ok(m.text.includes('Lô A'))
     assert.equal([m.need('case-details').props.class].flat().includes('order-last') || String(m.need('case-details').props.class).includes('order-last'), last)
+    m.unmount()
+  }
+})
+
+test('a figure elsewhere opens the cases of one step, or every open one; opening a case and closing it comes back there', async () => {
+  const step = view.steps[0]!
+  const one = await open('#/ung-dung/nhap-kho?buoc=' + step.id)
+  assert.ok(one.m.text.includes(step.name) && !one.m.text.includes('Cần bạn xử lý'))
+  assert.ok(one.calls.some((c) => c.includes('/records?stage=' + step.id + '&')))
+  ;(one.m.find((p) => p['data-case'] === 'mau-1')!.props.onClick as () => void)()
+  await settle(one.m)
+  assert.deepEqual(one.route.value, { name: 'appCase', params: { key: 'nhap-kho', id: 'mau-1' }, query: { buoc: step.id } })
+  await one.m.press('Về danh sách')
+  assert.deepEqual(one.route.value, { name: 'app', params: { key: 'nhap-kho' }, query: { buoc: step.id } })
+  await one.m.press('Xem tất cả lô hàng')
+  assert.deepEqual(one.route.value.query, {})
+  one.m.unmount()
+  // Open cases can also stand on a step only an older version has.
+  const all = await open('#/ung-dung/nhap-kho?buoc=dang-mo', { '/workspaces/nhap-kho/records': async () => ({ ...await sample.records({}), counts: { [step.id]: 1, cu: 2, auto: 1, approved: 4, cancelled: 1 } }) })
+  assert.ok(all.m.text.includes('Đang xử lý'))
+  assert.ok(all.calls.at(-1)!.includes('stage=' + encodeURIComponent([...view.steps.map((s) => s.id), 'auto', 'cu'].join(','))))
+  all.m.unmount()
+  for (const [value, words] of [['cancelled', 'Đã hủy'], ['khong-co', 'Cần bạn xử lý'], ['constructor', 'Cần bạn xử lý']] as const) {
+    const { m } = await open('#/ung-dung/nhap-kho?buoc=' + value)
+    assert.ok(m.text.includes(words), value)
     m.unmount()
   }
 })

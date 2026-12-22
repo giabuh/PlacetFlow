@@ -13,6 +13,7 @@ import { isDestination } from '../../server/studio/presentation.ts'
 import { studioMock, receptionMock } from './studio.mock.ts'
 import { registerMock } from './registers.mock.ts'
 import { ACCOUNTS, workspacesMock } from './workspaces.mock.ts'
+import { figuresMock } from './figures.mock.ts'
 import { apiError } from '../src/core/api-error.ts'
 import type { ApiOptions } from '../src/core/api.ts'
 import { validateConfig, configFrom } from '../../server/org/terms.ts'
@@ -42,6 +43,7 @@ const user = F.USERS[who]
 let dv = params.get('dv')
 let dangGoi: Partial<DangGoi> = {}
 const workspaces = workspacesMock(params, user)
+const figures = figuresMock(workspaces)
 const list = <T>(rows: T[]): T[] => (empty ? [] : rows)
 
 export const mockApi = true
@@ -167,7 +169,8 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
     // As the BFF: days defaults to 30; anything but 7, 30 or 90 is a 400 with this message.
     const days = DAYS.find((d) => String(d) === (new URLSearchParams(query).get('days') ?? '30'))
     if (!days) throw new Error(`Kỳ thống kê chỉ nhận ${DAYS.join(', ')} ngày`)
-    return F.overview(who, days, empty)
+    const answer = F.overview(who, days, empty)
+    return answer.table ? { ...answer, table: [...answer.table, ...figures.table()] } : answer
   }
   if (get && route === '/overview/nguon-goc') {
     const q = new URLSearchParams(query)
@@ -263,9 +266,11 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
   if (get && route === '/tasks') return [...list(workspaces.tasks()), ...state.tasks]
   if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())
   if (get && route === '/insights/processes') return list(F.insightProcesses(who))
-  if (get && route === '/operations') return list(F.operations(who))
+  if (get && route === '/operations') return list([...F.operations(who), ...figures.operations()])
   if (get && /^\/operations\/[\w-]+$/.test(route)) {
     const key = route.split('/')[2]
+    const own = figures.board(key)
+    if (own) return own
     if (!F.operations(who).some((p) => p.key === key)) throw apiError(403, { message: F.NOT_WATCHING })
     return F.operationsBoard(key, empty)
   }
@@ -273,7 +278,7 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
   if (get && route === '/documents/quyen') return { capPhat: state.documents.some((d) => user.realm_access.roles.includes(d.issuer_group)) }
   if (get && route === '/admin/processes') {
     if (!F.isAdmin(who)) throw new Error(F.NOT_ADMIN)
-    return list(B.adminRows(who))
+    return list([...B.adminRows(who), ...figures.processes()])
   }
   if (get && /^\/admin\/processes\/[\w-]+\/deadletters$/.test(route)) {
     if (!F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })

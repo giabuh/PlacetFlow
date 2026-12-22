@@ -10,6 +10,7 @@ import { packages, templates } from '../../../../../server/studio/templates.ts'
 import { plugins, purchase, registers } from '../../../../../server/studio/fixtures/purchase.ts'
 import valid from '../../../../../server/studio/enrollment/fixtures/valid.json' with { type: 'json' }
 import { appFindings } from '../model/app-workspace.ts'
+import { asApp } from '../model/app-release.ts'
 import { compareRegister, draftOf, emptyChoices, leftOver, missingColumns, linksOf, pluginStates, readApplication, suggestedRole, type Choices, type InstallBook } from '../model/app-install.ts'
 import type { CatalogPlugin } from '../model/types.ts'
 
@@ -107,7 +108,8 @@ test('a button that starts the same application follows every change of its key'
   const draft = draftOf(shared, choices(), { 'so-1': BOOK })
   const renamed = draftOf({ ...shared, graph: { ...shared.graph, process: { ...shared.graph.process, name: 'Mua sắm' } } }, choices(), { 'so-1': BOOK })
   assert.deepEqual([renamed.process.key, started(renamed)], ['mua-sam', ['quy-trinh-1', 'mua-sam']])
-  const saved = rekey(rekey(draft, 'pfapp-moi', 'imported'), 'pfapp-0123456789abcdef', 'deployed')
+  // The Canvas puts its stand-in there, then the server the real key.
+  const saved = rekey(asApp(draft), 'pfapp-0123456789abcdef', 'deployed')
   assert.deepEqual(started(saved), ['quy-trinh-1', 'pfapp-0123456789abcdef'])
   assert.deepEqual(saved.process.workspace!.workflows, ['pfapp-0123456789abcdef'])
   assert.deepEqual(started(draft), ['quy-trinh-1', 'mua-hang'])

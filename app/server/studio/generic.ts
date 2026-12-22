@@ -223,9 +223,11 @@ function presentation(workspace: Workspace | undefined, record: RecordLink | und
 
 export function selectApp(input: unknown, active: AppDraft | null, scope: unknown = 'all'): { source: AppDraft; scope: Scope } {
   const draft = input as AppDraft
-  const pages = active && { ...active, graph: { ...active.graph, process: { ...active.graph.process, workspace: presentation(rekey(draft.graph, active.graph.process.key, active.graph.process.keySource).process.workspace, active.graph.process.workspace?.record) } } }
+  // One may hold a stand-in for the key where the other holds the released one. That is no change.
+  const graph = active ? rekey(draft.graph, active.graph.process.key, active.graph.process.keySource) : draft.graph
+  const pages = active && { ...active, graph: { ...active.graph, process: { ...active.graph.process, workspace: presentation(graph.process.workspace, active.graph.process.workspace?.record) } } }
   // The administrator still confirms the explicit scope returned by impact.
-  if (scope === 'auto') scope = pages && !same(draft.graph, active.graph) && same(draft.graph, pages.graph) ? 'page' : 'all'
+  if (scope === 'auto') scope = pages && !same(graph, active.graph) && same(graph, pages.graph) ? 'page' : 'all'
   if (scope === 'all') return { source: draft, scope }
   if (scope !== 'page') throw new HttpError(400, 'Chọn lại phạm vi xuất bản.')
   if (!pages) throw new HttpError(400, 'Cần xuất bản ứng dụng trước khi cập nhật riêng trang.')
