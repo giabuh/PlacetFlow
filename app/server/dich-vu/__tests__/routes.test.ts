@@ -202,6 +202,22 @@ test('a malformed number or a missing field is refused before any row exists', a
   assert.equal(starts().length, 0)
 })
 
+test('a release replaced or withdrawn since the list was read issues no number, and the next look reads the list again', async (t) => {
+  const [old, released] = ['pfapp-1111111111111111:1:a', 'pfapp-1111111111111111:2:b']
+  dv.definitionId = old
+  const reset = t.mock.method(h.app.dichVu, 'reset')
+  t.after(() => { dv.definitionId = DV.definitionId })
+  let active: { definition: string }[] = [{ definition: released }]
+  h.state.route = (path) => (path === '/data/rpc/studio_active' ? active : undefined)
+  assert.equal((await lay()).statusCode, 409)
+  active = []
+  assert.equal((await lay()).statusCode, 403)
+  assert.deepEqual([h.so.rows.length, starts().length, reset.mock.callCount()], [0, 0, 2])
+  active = [{ definition: old }]
+  assert.equal((await lay()).statusCode, 201)
+  assert.equal(starts().length, 1)
+})
+
 test('when Flowable fails at the start the number is given back', async () => {
   h.state.route = (path, o) => { if (path === '/workflow/runtime/process-instances' && o.method === 'POST') throw new HttpError(500, 'Flowable hỏng') }
   const res = await lay()

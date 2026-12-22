@@ -188,7 +188,7 @@ function figures(input: OverviewInput) {
   const perProcess: ProcessFigureData[] = processes.map((p) => {
     const own = instances.filter((i) => i.processKey === p.key)
     const ended = own.filter((i) => inPeriod(i.endTime))
-    const started = own.filter((i) => inPeriod(i.startTime))
+    const started = own.filter((i) => inPeriod(i.startTime) && !i.aiHidden)
     // A negative duration (an end before its start: clock skew, an imported row) is no duration at all.
     const hoursOf = new Map<OverviewInstance, number>(ended.map((i): [OverviewInstance, number] => [i, (msOf(i.endTime) - msOf(i.startTime)) / HOUR]).filter(([, h]) => Number.isFinite(h) && h >= 0))
     const timed = [...hoursOf.keys()]

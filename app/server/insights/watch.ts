@@ -5,6 +5,7 @@ import { processName } from '../workflow/forms.ts'
 import { manages } from '../workflow/ownership.ts'
 import { managersOf } from '../workflow/definitions.ts'
 import { isSystemProcess } from '../workflow/system.ts'
+import { definitionsInUse } from '../studio/generic-active.ts'
 import type { FlowablePage, FlowableProcessDefinition } from '../workflow/types.ts'
 import type { AuthUser, gw as platformGw } from '../infra/platform.ts'
 import type { AnalyzableProcess, WatchableProcess } from './types.ts'
@@ -25,17 +26,17 @@ export function watching(ctx: WatchCtx) {
 const { gw, definitionXml } = ctx
 
 const reviewGroups = async (svc: string, definitionId: string): Promise<string[]> => fixedReviewGroups(await definitionXml(svc, definitionId))
+const current = async (svc: string): Promise<FlowableProcessDefinition[]> => (await definitionsInUse(gw, svc,
+  (await gw<FlowablePage<FlowableProcessDefinition>>(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data)).filter((d) => !isSystemProcess(d.key))
 async function analyzable(svc: string, user: Pick<AuthUser, 'roles'>): Promise<AnalyzableProcess[]> {
-  const defs = await gw<FlowablePage<FlowableProcessDefinition>>(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')
-  const rows = await Promise.all(defs.data.filter((d) => !isSystemProcess(d.key)).map(async (d) => ((await reviewGroups(svc, d.id)).some((g) => user.roles.includes(g)) ? { key: d.key, name: processName(d) } : null)))
+  const rows = await Promise.all((await current(svc)).map(async (d) => ((await reviewGroups(svc, d.id)).some((g) => user.roles.includes(g)) ? { key: d.key, name: processName(d) } : null)))
   return rows.filter(Boolean) as AnalyzableProcess[]
 }
 
 // Operations board (K15): the processes a viewer may watch as a whole, as the overview scopes them: the leadership
 // sees every process, a process administrator the ones they manage, a reviewer those whose fixed review group they hold.
 async function watchable(svc: string, roles: string[]): Promise<WatchableProcess[]> {
-  const defs = (await gw<FlowablePage<FlowableProcessDefinition>>(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data.filter((d) => !isSystemProcess(d.key))
-  const rows = await Promise.all(defs.map(async (d) => {
+  const rows = await Promise.all((await current(svc)).map(async (d) => {
     const doc = await definitionXml(svc, d.id)
     const sees = roles.includes('ban-giam-doc') || manages(roles, managersOf(doc)) || fixedReviewGroups(doc).some((g) => roles.includes(g))
     return sees ? { key: d.key, name: processName(d), doc } : null

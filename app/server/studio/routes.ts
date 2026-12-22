@@ -36,8 +36,8 @@ export function studioRoutes(app: FastifyInstance, ctx: Ctx) {
   }
   app.get('/api/admin/studio', async (req) => {
     const user = owner(req)
-    const rows = await gw<{ kind: string | null }[]>(await bffToken(), `${drafts}?owner=eq.${user}&select=id,active,revision,name:source->graph->process->>name,kind:source->>kind&order=id`)
-    return rows.map((row) => ({ ...row, kind: row.kind ?? 'enrollment' }))
+    const rows = await gw<{ kind: string | null; pages: unknown[] | null }[]>(await bffToken(), `${drafts}?owner=eq.${user}&select=id,active,revision,name:source->graph->process->>name,kind:source->>kind,pages:source->graph->process->workspace->pages&order=id`)
+    return rows.map((row) => ({ ...row, kind: row.kind ?? 'enrollment', pages: row.pages?.length ?? 0 }))
   })
   app.get('/api/admin/studio/:id', async (req) => {
     const { id, revision, active, source } = (await load(req)).row

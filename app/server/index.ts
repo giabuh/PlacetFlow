@@ -47,7 +47,7 @@ import { deployBundled, deploySystem } from './workflow/deploy.ts'
 import { packageToGraph } from './canvas/codec.ts'
 import { studioRoutes } from './studio/routes.ts'
 import { latestDefinitions, workspaceRoutes } from './workspaces/routes.ts'
-import { startableNow } from './studio/generic-active.ts'
+import { currentDefinitions } from './studio/generic-active.ts'
 import { startInspections } from './registers/automation.ts'
 import { registerRoutes } from './registers/routes.ts'
 import { canvasRoutes } from './canvas/routes.ts'
@@ -80,6 +80,7 @@ import { startDonDep as startDonDepDichVu } from './dich-vu/don-dep.ts'
 import { hangChoRoutes } from './hang-cho/routes.ts'
 import { createDem } from './hang-cho/pick.ts'
 import { createSnapshot } from './hang-cho/snapshot.ts'
+import { createShown } from './workspaces/shown.ts'
 import { createLichSu } from './hang-cho/uoc-tinh.ts'
 import { startPhieuGui } from './ekg/phieu-gui.ts'
 import { createNguonNgoai } from './ekg/nguon-ngoai.ts'
@@ -211,6 +212,7 @@ type BaseCtx = {
   liveTiming: Record<string, unknown> | undefined
   lienThong: ReturnType<typeof createLienThong>
   phieu: ReturnType<typeof createPhieu>
+  shown: ReturnType<typeof createShown>
   nguonNgoai: ReturnType<typeof createNguonNgoai>
   mapper: ReturnType<typeof createMapper>
   embedder: ReturnType<typeof createEmbedder>
@@ -250,6 +252,7 @@ declare module 'fastify' {
     soThuTu: ReturnType<typeof createSoThuTu>
     dem: ReturnType<typeof createDem>
     hangCho: ReturnType<typeof createSnapshot>
+    shown: ReturnType<typeof createShown>
     lichSu: ReturnType<typeof createLichSu>
     nguonNgoai: ReturnType<typeof createNguonNgoai>
     ekg: ReturnType<typeof createImpactService>
@@ -340,7 +343,9 @@ const dichVu = deps.dichVu ?? createRegistry({ gw, bffToken })
 const thu = deps.thu ?? createPow()
 const soThuTu = deps.soThuTu ?? createSoThuTu({ gw, bffToken })
 const dem = deps.dem ?? createDem()
-const hangCho = deps.hangCho ?? createSnapshot({ gw, bffToken, registry: dichVu, dem })
+// ctx.definitionXml exists once the definitions are built below; it is only called while a request or a tick is served.
+const shown = createShown({ definitionXml: (svc, id) => ctx.definitionXml(svc, id), bffToken, words, log: app.log })
+const hangCho = deps.hangCho ?? createSnapshot({ gw, bffToken, registry: dichVu, dem, shown })
 const lichSu = deps.lichSu ?? createLichSu({ gw, bffToken })
 const lienThong = deps.lienThong ?? createLienThong({ gw, bffToken, log: app.log, touch: () => ekgSync.touch(), phieu })
 const nguonNgoai = deps.nguonNgoai ?? createNguonNgoai({ gw, bffToken, log: app.log, touch: () => ekgSync.touch() })
@@ -387,7 +392,7 @@ const routeDeps: AppDeps = isolatedAi ? { ...deps, chat: deps.chat ?? systemAgen
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps: routeDeps, aiLimit, words, w, W,
   draftForm, suggestClarification, webSuggestClarification, internalWebSurfaceToken, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, hopDenOutbox, live, liveTiming: deps.liveTiming, lienThong, phieu, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyWeb, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc,
+  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, hopDenOutbox, live, liveTiming: deps.liveTiming, lienThong, phieu, shown, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyWeb, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc,
   reissue: deps.reissue ?? reissue, reissueFields: deps.reissueFields ?? reissueFields, tokenFor, verifyUser } as Ctx
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
@@ -405,7 +410,7 @@ suggestRoutes(app, ctx)
 builderRoutes(app, ctx)
 canvasRoutes(app, { ...ctx, testReceiver: env.CANVAS_TEST_RECEIVER })
 studioRoutes(app, ctx)
-workspaceRoutes(app, ctx, async (svc, key) => startableNow(ctx.gw, svc, await latestDefinitions(ctx.gw)(svc, key), app.log))
+workspaceRoutes(app, ctx, async (svc, key) => currentDefinitions(ctx.gw, svc, await latestDefinitions(ctx.gw)(svc, key), { log: app.log }))
 registerRoutes(app, ctx)
 nhapRoutes(app, ctx)
 goiRoutes(app, ctx)
@@ -430,6 +435,7 @@ app.decorate('dichVu', dichVu)
 app.decorate('thu', thu)
 app.decorate('dem', dem)
 app.decorate('hangCho', hangCho)
+app.decorate('shown', shown)
 app.decorate('lichSu', lichSu)
 app.decorate('soThuTu', soThuTu)
 // After the decorations: the routes read them when they register.
@@ -501,12 +507,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // A write block (Liên thông, luồng ghi): idempotent by the ticket's fingerprint, so its job may be retried until it succeeds.
   startWorker('ghi-du-lieu', (job: unknown, vars: unknown) => app.phieu.fromRequest(job, vars), app.log, { retry: true, untilDone: true })
   startDonDepDichVu({ gw: platform.gw, bffToken: platform.bffToken, soThuTu: app.soThuTu, registry: app.dichVu, log: app.log })
-  app.chat = startChatNotifier({ gw: platform.gw, bffToken: platform.bffToken, idp: platform.idp, levelsFor: app.ekg.levelsFor, log: app.log })
+  app.chat = startChatNotifier({ gw: platform.gw, bffToken: platform.bffToken, idp: platform.idp, levelsFor: app.ekg.levelsFor, shown: app.shown, log: app.log })
   if (process.env.MATTERMOST_BOT_TOKEN && process.env.MATTERMOST_URL) {
     app.troLyChat.start({ wsUrl: `${process.env.MATTERMOST_URL.replace(/^http/, 'ws')}/api/v4/websocket`, token: process.env.MATTERMOST_BOT_TOKEN })
       .catch((err: unknown) => app.log.warn({ err }, 'tro ly chat did not start'))
   }
-  startWebhook({ gw: platform.gw, bffToken: platform.bffToken, log: app.log })
+  startWebhook({ gw: platform.gw, bffToken: platform.bffToken, shown: app.shown, log: app.log })
   startDonDep({ gw: platform.gw, bffToken: platform.bffToken, log: app.log })
   // Mức 3: agreed tickets go to their source's receive address; a link source is read again at once, a database view at the next sync.
   startPhieuGui({ gw: platform.gw, bffToken: platform.bffToken, log: app.log,

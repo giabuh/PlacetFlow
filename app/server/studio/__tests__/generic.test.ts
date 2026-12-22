@@ -7,6 +7,7 @@ import type { CanvasGraph, StaffNode } from '../../canvas/types.ts'
 import { buildApp, compareApp, readApp, reviewApp, selectApp, type AppDraft, type Env } from '../generic.ts'
 import { instantiate } from '../solution.ts'
 import { templates } from '../templates.ts'
+import type { RecordLink } from '../workspace.ts'
 import { branching } from './generic-fixtures.ts'
 
 const id = '12345678-1234-4321-a000-000000000000'
@@ -128,6 +129,51 @@ test('a page release takes the pages of the draft and nothing else', () => {
   // The new pages may need a step the active workflow does not have.
   draft.graph.process.workspace!.pages.push({ id: 'new', kind: 'step', step: 'later', title: 'Bước mới', audience: [], nav: false, blocks: [{ id: 'form', type: 'form' }] })
   assert.equal(reviewApp(selectApp(draft, active, 'page').source, active, env()).blocked, true)
+})
+
+test('a page release never adds, changes or removes what is written to a register', () => {
+  const book = '11111111-1111-4111-8111-111111111111'
+  const other = book.replaceAll('1', '2')
+  const register: RecordLink = { register: book, code: 'sku', columns: { 0: 'title' } }
+  const linked = (record?: RecordLink) => {
+    const draft = receiving()
+    Object.assign(draft.graph.process.workspace!, { registers: record ? [record.register] : [], ...(record && { record }) })
+    return draft
+  }
+  const warned = (a: AppDraft, b: AppDraft) => brief(reviewApp(a, b, env())).filter((x) => x.includes('record'))
+  for (const [now, before] of [[linked(register), linked()], [linked(), linked(register)], [linked({ ...register, columns: { 0: 'title', 1: 'title' } }), linked(register)], [linked({ ...register, register: other }), linked(register)]]) {
+    now.graph.process.workspace!.palette = 'teal'
+    assert.equal(selectApp(now, before, 'auto').scope, 'all')
+    const page = selectApp(now, before, 'page').source.graph.process.workspace!
+    assert.deepEqual([page.palette, page.record], ['teal', before.graph.process.workspace!.record])
+    assert.ok(!page.record || page.registers.includes(page.record.register), 'the kept link still names a register of the application')
+    assert.deepEqual(warned(now, before), ['warning record-changed create'])
+    assert.deepEqual(warned(selectApp(now, before, 'page').source, before), [])
+  }
+  const pages = linked(register)
+  pages.graph.process.workspace!.palette = 'teal'
+  assert.equal(selectApp(pages, linked(register), 'auto').scope, 'page')
+})
+
+test('a button that starts its own application follows the key the release gives it', () => {
+  const key = 'pfapp-1234567812344321'
+  const again = (label: string, own: string) => {
+    const draft = receiving()
+    draft.graph.process.key = own
+    Object.assign(draft.graph.process.workspace!, { workflows: [own], pages: [{ id: 'board', kind: 'custom', title: 'Bảng', audience: [], nav: true,
+      blocks: [{ id: 'again', type: 'button', text: label, action: { kind: 'start', workflow: own, map: {} } }] }] })
+    return draft
+  }
+  const active = again('Nhập tiếp', 'pfapp-moi')
+  const xml = buildApp(active, env()).files[0].xml
+  assert.ok(xml.includes(key + '&quot;') && !xml.includes('pfapp-moi'), 'the deployed pages name the released key')
+  assert.deepEqual(reviewApp(active, active, env()).findings, [], 'the change of key is not an effect of a release')
+  // The draft may have been opened under another key than the active release.
+  const { source } = selectApp(again('Nhập thêm', key), active, 'page')
+  assert.deepEqual([source.graph.process.key, source.graph.process.workspace!.workflows], ['pfapp-moi', ['pfapp-moi']])
+  const page = buildApp(source, env()).files[0].xml
+  assert.ok(page.includes('Nhập thêm') && !page.includes('pfapp-moi'))
+  assert.deepEqual(brief(reviewApp(source, active, env())), ['preserved page-kept board'])
 })
 
 test('open work moves only between identical steps', () => {

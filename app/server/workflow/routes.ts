@@ -8,7 +8,7 @@ import type { AdminProcessRow, AdminProcessesResponse, DeadLettersResponse, Depl
 import { HttpError } from '../errors.ts'
 import { isSystemProcess } from './system.ts'
 import { processName } from './forms.ts'
-import { parseXml, byTag, NS } from './bpmn.ts'
+import { parseXml, byTag, dataObjects, NS } from './bpmn.ts'
 import { flowGraph, graphJson } from './progress.ts'
 import { manages } from './ownership.ts'
 import { loadSources } from '../sources/lookup.ts'
@@ -19,8 +19,10 @@ import { checkGraphShape } from '../canvas/check.ts'
 import { availableTemplates } from './templates.ts'
 import { loadConfig } from '../org/config.ts'
 import { managersOf } from './definitions.ts'
+import { workspaceOf } from '../studio/workspace.ts'
 import { previewPackage } from './preview.ts'
 import { requireAdmin } from './admin.ts'
+import { definitionsInUse } from '../studio/generic-active.ts'
 import { allowPackageLink, checkPackageLink } from '../registers/publish.ts'
 
 const enc = encodeURIComponent
@@ -43,7 +45,7 @@ app.get('/api/admin/processes', async (req): Promise<AdminProcessesResponse> => 
   requireAdmin(req.user)
   const svc = await bffToken()
   const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name') as FlowablePage<FlowableProcessDefinition>
-  const rows = await Promise.all(defs.data.filter((d) => !isSystemProcess(d.key)).map(async (d): Promise<AdminProcessRow | null> => {
+  const rows = await Promise.all((await definitionsInUse(gw, svc, defs.data, req.log)).filter((d) => !isSystemProcess(d.key)).map(async (d): Promise<AdminProcessRow | null> => {
     const doc = await definitionXml(svc, d.id)
     const managers = managersOf(doc)
     if (!manages(req.user.roles, managers)) return null
@@ -52,8 +54,9 @@ app.get('/api/admin/processes', async (req): Promise<AdminProcessesResponse> => 
       gw(svc, `/workflow/repository/deployments/${enc(d.deploymentId)}`) as Promise<{ deploymentTime: string }>,
       processHealth(svc, req.log, d.key),
     ])
+    const workspace = workspaceOf(dataObjects(doc))
     return { key: d.key, name: processName(d), version: d.version, deployedAt: dep.deploymentTime, running: running.total, managers,
-      hasSpec: byTag(doc, NS.spec, 'spec').length > 0, health }
+      hasSpec: byTag(doc, NS.spec, 'spec').length > 0, health, ...(workspace && { app: { pages: workspace.pages.length } }) }
   }))
   return rows.filter(Boolean) as AdminProcessRow[]
 })
@@ -133,7 +136,8 @@ async function requireDeadLetterAccess(svc: string, user: AuthUser, key: unknown
   const processKey = String(key ?? '').trim()
   if (!processKey) throw new HttpError(403, 'Không xác định được quy trình sở hữu việc tự động bị kẹt này')
   if (isSystemProcess(processKey)) throw new HttpError(403, 'Không thể thao tác việc tự động của quy trình hệ thống')
-  const latest = (await gw(svc, `/workflow/repository/process-definitions?key=${enc(processKey)}&latest=true`) as FlowablePage<FlowableProcessDefinition>).data?.[0]
+  const found = await gw(svc, `/workflow/repository/process-definitions?key=${enc(processKey)}&latest=true`) as FlowablePage<FlowableProcessDefinition>
+  const [latest] = await definitionsInUse(gw, svc, found.data ?? [])
   if (!latest) {
     if (denyUnknown) throw new HttpError(403, 'Không xác định được quy trình sở hữu việc tự động bị kẹt này')
     throw new HttpError(404, 'Không tìm thấy quy trình này')

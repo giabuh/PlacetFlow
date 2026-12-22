@@ -14,11 +14,13 @@ import { varsOf, keyOf, hasApprover, parseTrail } from '../requests/instances.ts
 import { UUID, labelOf } from '../documents/labels.ts'
 import { managersOf } from '../workflow/definitions.ts'
 import { isSystemProcess } from '../workflow/system.ts'
+import { shownVariables, type ShownReader } from '../workspaces/shown.ts'
 import type { ApprovalTrailRow, FlowablePage, FlowableProcessDefinition, SourceRegistry } from '../workflow/types.ts'
 import type { FlowableHistoricInstance, FlowableTask } from '../requests/types.ts'
 import { summarize, lineageOf, LINEAGE_ITEMS, chooseView, periodBounds, DAYS } from './overview.ts'
 import { operationsBoard } from './operations.ts'
 import { fixedReviewGroups } from './watch.ts'
+import { definitionsInUse } from '../studio/generic-active.ts'
 import { vnd } from '../ekg/format.ts'
 import type {
   AnalyzableProcess,
@@ -55,10 +57,11 @@ type InsightRoutesCtx = {
   docLabels: (svc: string, keys: readonly string[]) => Promise<DocLabelsMap>
   analyzable: (svc: string, user: Pick<AuthUser, 'roles'>) => Promise<AnalyzableProcess[]>
   watchable: (svc: string, roles: string[]) => Promise<WatchableProcess[]>
+  shown: ShownReader
 }
 
 export function insightRoutes(app: FastifyInstance, ctx: InsightRoutesCtx): void {
-const { gw, bffToken, w, definitionXml, labelledSources, docLabels, analyzable, watchable } = ctx
+const { gw, bffToken, w, definitionXml, labelledSources, docLabels, analyzable, watchable, shown } = ctx
 
 app.get('/api/insights/processes', async (req): Promise<OperationsProcessResponse> => analyzable(await bffToken(), req.user))
 
@@ -73,8 +76,12 @@ app.get('/api/operations/:key', async (req): Promise<OperationsBoardResponse> =>
       { method: 'POST', body: { processDefinitionKey: p.key, finished: false, includeProcessVariables: true, size: QUERY_LIMIT } }),
     gw<FlowablePage<BoardTask>>(svc, '/workflow/query/tasks', { method: 'POST', body: { processDefinitionKey: p.key, size: QUERY_LIMIT } }),
   ])
+  // Whoever manages the process sees all of a case; anyone else what the steps of their groups or their own part may read.
+  const { username, roles } = req.user
+  const instances = manages(roles, managersOf(p.doc)) ? hist.data : await Promise.all(hist.data.map(async (h) => ({ ...h,
+    variables: shownVariables(await shown.forPerson(h.processDefinitionId!, { username, roles, vars: varsOf(h.variables) }), h.id, h.variables) })))
   const limited = (hist.total ?? 0) > QUERY_LIMIT || (tasks.total ?? 0) > QUERY_LIMIT
-  return { key: p.key, name: p.name, limited, ...operationsBoard({ graph: flowGraph(p.doc), instances: hist.data, tasks: tasks.data, now: Date.now() }) }
+  return { key: p.key, name: p.name, limited, ...operationsBoard({ graph: flowGraph(p.doc), instances, tasks: tasks.data, now: Date.now() }) }
 })
 
 // Overview by role (spec §5.3, §9.2, §9.3): the BFF reads the history, open tasks and documents of the user's scope
@@ -93,24 +100,27 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
   const xml = new Map<string, Promise<Document>>()
   const xmlOf = (definitionId: string): Promise<Document> => { if (!xml.has(definitionId)) xml.set(definitionId, definitionXml(svc, definitionId)); return xml.get(definitionId)! }
 
-  const defs = (await gw<FlowablePage<FlowableProcessDefinition>>(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data.filter((d) => !isSystemProcess(d.key))
+  const defs = (await definitionsInUse(gw, svc, (await gw<FlowablePage<FlowableProcessDefinition>>(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data, req.log)).filter((d) => !isSystemProcess(d.key))
   const catalog = await Promise.all(defs.map(async (d) => {
     const doc = await xmlOf(d.id)
     return { key: d.key, name: processName(d)!, managers: managersOf(doc), groups: fixedReviewGroups(doc) }
   }))
   const nameOf = new Map(catalog.map((p) => [p.key, p.name]))
 
+  const varsById = new Map<string, Record<string, unknown>>()
   const instanceOf = (h: FlowableHistoricInstance): OverviewInstance => {
     const v = varsOf(h.variables)
+    varsById.set(h.id!, v)
     return { id: h.id!, processKey: h.processDefinitionKey ?? keyOf(h.processDefinitionId)!, processDefinitionId: h.processDefinitionId,
       process: h.processDefinitionName || null, startTime: h.startTime ?? null, endTime: h.endTime ?? null, endActivityId: h.endActivityId ?? null,
       title: (v.title as string | null) ?? null, aiVerdict: (v.aiVerdict as string | null) ?? null, initiator: (v.initiator as string | null) ?? null, approvers: (v.approvers as string) ?? '',
       trail: parseTrail(v.approvalTrail), revisions: parseRevisions(v.revisionHistory, terms) }
   }
-  const taskOf = (t: FlowableTask): OverviewTask => {
+  const taskOf = async (t: FlowableTask): Promise<OverviewTask> => {
     const v = varsOf(t.variables)
+    const { restricted } = await shown.atStep(t.processDefinitionId, t.taskDefinitionKey)
     return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, processInstanceId: t.processInstanceId, processKey: keyOf(t.processDefinitionId)!,
-      createTime: t.createTime, aiVerdict: (v.aiVerdict as string | null) ?? null, review: !(t.assignee && t.assignee === v.initiator) }
+      createTime: t.createTime, aiVerdict: restricted ? null : (v.aiVerdict as string | null) ?? null, review: !(t.assignee && t.assignee === v.initiator) }
   }
   const unique = <T extends { id?: string }>(lists: T[][]): T[] => [...new Map(lists.flat().map((x): [string | undefined, T] => [x.id, x])).values()]
   // One request shape for every history read; figures go through capped, the approver probe does not.
@@ -127,7 +137,7 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
   let scope: AnalyzableProcess[] = [], instances: OverviewInstance[], tasks: OverviewTask[]
   if (view === 'admin' || view === 'leader') {
     scope = view === 'admin' ? catalog.filter((p) => manages(roles, p.managers)) : catalog
-    ;[instances, tasks] = await Promise.all([perProcess(scope, instancesWhere), perProcess(scope, taskQuery).then((list) => list.map(taskOf))])
+    ;[instances, tasks] = await Promise.all([perProcess(scope, instancesWhere), perProcess(scope, taskQuery).then((list) => Promise.all(list.map(taskOf)))])
   } else {
     // Tasks waiting on the user, as in /api/tasks; only review tasks (not their own supplement step) make them a reviewer.
     const [byGroup, mine, approved] = await Promise.all([
@@ -136,7 +146,7 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
       // A scope probe, not a figure: it only finds which processes the user approved in, so its size does not set `limited`.
       historicPage({ variables: [{ name: 'approvers', value: `%,${username},%`, operation: 'like', type: 'string' }] }).then((r) => r?.data ?? []),
     ])
-    tasks = unique([byGroup, mine]).map(taskOf)
+    tasks = await Promise.all(unique([byGroup, mine]).map(taskOf))
     const reviews = tasks.filter((t) => t.review)
     const waitingOn = new Set(reviews.map((t) => t.processInstanceId))
     // A fixed review group shows the whole process; a process reached only through a dynamic group or approvers shows
@@ -155,6 +165,17 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
       instances = (await instancesWhere({ variables: [{ name: 'initiator', value: username, operation: 'equals', type: 'string' }] }))
         .filter((i) => i.initiator === username)
     }
+  }
+  // Read rules: a manager's processes and a requester's own requests are shown whole. A reviewer or a leader reads a case as the
+  // steps they completed, hold or are named for may read it, with the version it runs on.
+  if (view === 'reviewer' || view === 'leader') {
+    const held = new Map<string, string[]>()
+    if (view === 'reviewer') for (const x of tasks) held.set(x.processInstanceId!, [...(held.get(x.processInstanceId!) ?? []), x.taskDefinitionKey!])
+    instances = await Promise.all(instances.map(async (i) => {
+      const seen = await shown.forPerson(i.processDefinitionId!, { username, roles, vars: varsById.get(i.id)!, current: held.get(i.id) })
+      return { ...i, title: seen.title(i.title, i.id) as string | null, ...(seen.restricted && { aiVerdict: null, aiHidden: true }),
+        trail: seen.canRead('approvalTrail') ? i.trail : i.trail?.filter((r) => r.by === username) }
+    }))
   }
   // Every view's table in Vietnamese name order: Flowable's sort=name follows the database collation.
   scope = [...scope].sort((a, b) => a.name.localeCompare(b.name, 'vi'))

@@ -1678,7 +1678,8 @@ test('a member of the candidate group completes a staff step: typed values and _
   const res = await call('/api/tasks/t1', { values: { soLieu: '1200' } })
   assert.equal(res.statusCode, 200, res.body)
   const complete = state.writes.find((w) => w.path === '/workflow/runtime/tasks/t1')
-  assert.deepEqual(complete!.body!.variables, [{ name: 'soLieu', type: 'long', value: 1200 }, { name: 'nhap_by', type: 'string', value: 'tc1' }])
+  assert.deepEqual(complete!.body!.variables, [{ name: 'soLieu', type: 'long', value: 1200 }, { name: 'nhap_by', type: 'string', value: 'tc1' },
+    { name: 'lastCompleter', type: 'string', value: 'tc1', scope: 'local' }])
 })
 
 test('a user outside the candidate groups cannot complete a staff step', async (t) => {

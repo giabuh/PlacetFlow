@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The release rules of an application made from any workflow (D37). Pure: the caller brings what the organization and the
-// platform know (Env), so the API and the mock agree. The enrollment drafts keep their own rules in application.ts.
+// platform know (Env), so the API and the mock agree. The earlier drafts keep their own rules in enrollment/.
 import type { CanvasCheckCtx, CanvasFinding, CanvasGraph } from '../canvas/types.ts'
 import { packageFiles } from '../builder/build.ts'
 import { checkFiles, checkGraph, checkGraphShape } from '../canvas/check.ts'
@@ -14,9 +14,10 @@ import { availableTemplates } from '../workflow/templates.ts'
 import { validatePackage } from '../workflow/validate.ts'
 import { t, T } from '../org/terms.ts'
 import { flowOf, resolveApp, type App, type FlowField, type ResolvedBlock, type ResolvedPage } from './app.ts'
-import { defaultWorkspace, studioKey } from './workspace.ts'
+import { rekey } from './rekey.ts'
+import { defaultWorkspace, studioKey, type RecordLink, type Workspace } from './workspace.ts'
 
-// What one publication changes. 'mobile' exists for enrollment pages only.
+// What one publication changes. 'mobile' exists for the earlier drafts only (enrollment/).
 export type Scope = 'all' | 'page' | 'mobile'
 // Open tasks of an earlier release, by step, and why a step could not continue on the active one.
 export type MigrationPreview = {
@@ -77,7 +78,7 @@ function inspect(draft: AppDraft, env: Env): { findings: Finding[]; graph: Canva
   const sources = known.sources ?? {}
   const templates = availableTemplates()
   const key = studioKey(id)
-  const graph = prepareGraph({ ...draft.graph, process: { ...draft.graph.process, key, keySource: 'deployed' } }, { sources })
+  const graph = prepareGraph(rekey(draft.graph, key, 'deployed'), { sources })
   const findings: Finding[] = []
   const add = (level: Finding['level'], code: string, message: string, at: Partial<Finding> = {}) => findings.push({ level, code, message, ...at })
   const canvas = (list: CanvasFinding[]) => {
@@ -132,7 +133,7 @@ export function reviewApp(draft: AppDraft, base: AppDraft | null, env: Env): Imp
   const findings = all.filter((f) => !known.has(canonical(f)))
   if (base) {
     const broken = new Set(findings.filter((f) => f.level === 'block').map((f) => f.page))
-    findings.push(...changes(base, graph, app, env).filter((f) => f.code !== 'page-kept' || !broken.has(f.page)))
+    findings.push(...changes({ ...base, graph: rekey(base.graph, graph.process.key, 'deployed') }, graph, app, env).filter((f) => f.code !== 'page-kept' || !broken.has(f.page)))
   }
   return { findings, blocked: findings.some((f) => f.level === 'block') }
 }
@@ -186,6 +187,10 @@ function changes(base: AppDraft, graph: CanvasGraph, app: App, env: Env): Findin
   }
   for (const s of steps.values()) note('warning', 'step-removed', 'Bỏ bước “' + s.name + '” với ' + record + ' mới. ' + T(env.terms, 'hoSo') + ' đang xử lý vẫn theo bản cũ.', { node: s.id })
 
+  const [link, next] = [base.graph.process.workspace?.record, graph.process.workspace?.record]
+  if (!same(link, next)) note('warning', 'record-changed', T(env.terms, 'hoSo') + (!next ? ' mới không còn được ghi vào sổ dữ liệu.'
+    : !link ? ' mới sẽ được ghi vào sổ dữ liệu' + (env.book ? ' “' + env.book.name + '”' : '') + '.' : ' mới đổi cách ghi vào sổ dữ liệu.'), { page: pageOf()?.id })
+
   // A changed page is worth a line. A customized page the workflow did not touch is not.
   const before = new Map(resolveApp(old, base.graph.process.workspace).pages.map((p) => [p.id, p]))
   for (const p of app.pages) {
@@ -208,9 +213,17 @@ function changes(base: AppDraft, graph: CanvasGraph, app: App, env: Env): Findin
   return out
 }
 
+// The pages of a draft with the register link of the active release: where cases are written is not presentation.
+function presentation(workspace: Workspace | undefined, record: RecordLink | undefined): Workspace | undefined {
+  if (!workspace) return workspace
+  const { record: _, ...pages } = workspace
+  if (!record) return pages
+  return { ...pages, record, registers: pages.registers.includes(record.register) ? pages.registers : [...pages.registers, record.register] }
+}
+
 export function selectApp(input: unknown, active: AppDraft | null, scope: unknown = 'all'): { source: AppDraft; scope: Scope } {
   const draft = input as AppDraft
-  const pages = active && { ...active, graph: { ...active.graph, process: { ...active.graph.process, workspace: draft.graph.process.workspace } } }
+  const pages = active && { ...active, graph: { ...active.graph, process: { ...active.graph.process, workspace: presentation(rekey(draft.graph, active.graph.process.key, active.graph.process.keySource).process.workspace, active.graph.process.workspace?.record) } } }
   // The administrator still confirms the explicit scope returned by impact.
   if (scope === 'auto') scope = pages && !same(draft.graph, active.graph) && same(draft.graph, pages.graph) ? 'page' : 'all'
   if (scope === 'all') return { source: draft, scope }

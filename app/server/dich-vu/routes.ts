@@ -17,6 +17,7 @@ import type { IdentityLink } from '../requests/types.ts'
 import { intakeOrThrow } from '../workflow/intake.ts'
 import { keyOf } from '../workflow/system.ts'
 import { personalOf, UU_TIEN_THUONG, UU_TIEN_UU_TIEN } from '../workflow/cong-khai.ts'
+import { requireActive } from '../studio/generic-active.ts'
 import { moCua } from './registry.ts'
 import { soHienThi } from './so-thu-tu.ts'
 import { uocTinhPhut } from '../hang-cho/uoc-tinh.ts'
@@ -32,7 +33,7 @@ const LAY = { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }
 const XEM = { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }
 
 export function dichVuRoutes(app: FastifyInstance, ctx: Ctx): void {
-  const { gw, bffToken, startForm, words, definitionXml } = ctx
+  const { gw, bffToken, startForm, words, W, definitionXml } = ctx
   const { dichVu, thu, soThuTu, hangCho, lichSu } = app
   const alive = new Map<string, { at: number; song: Promise<boolean> }>()   // is the case still running: asked at most every 5 s per case
 
@@ -76,6 +77,8 @@ export function dichVuRoutes(app: FastifyInstance, ctx: Ctx): void {
   async function lay(dv: DichVu, raw: unknown, nguon: 'tu-xa' | 'tai-cho'): Promise<PhieuMoi> {
     if (!moCua(dv.cfg, Date.now())) throw coded(409, 'ngoai-gio', `Hôm nay nhận số từ ${dv.cfg.gioMo} đến ${dv.cfg.gioDong}. Mời bạn quay lại trong giờ này.`)
     const svc = await bffToken()
+    // The list of services may be older than the last publication. After a refusal the next look reads it again.
+    await requireActive(gw, svc, dv.definitionId, W).catch((err) => { dichVu.reset(); throw err })
     const props = await startForm(svc, dv.definitionId)
     const draft = validateDraft(props, raw, false)
     const taken = intakeOrThrow(dv.config, dv.key, draft.values)

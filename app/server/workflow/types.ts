@@ -284,6 +284,7 @@ export type AdminProcessRow = {
   managers: string[]
   hasSpec: boolean
   health: ProcessHealth | null
+  app?: { pages: number } // an application (it declares giaoDien), and how many pages were arranged by hand
 }
 
 export type AdminProcessesResponse = AdminProcessRow[]

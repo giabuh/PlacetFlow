@@ -42,6 +42,7 @@ export type BoardColumn = {
 
 export type BoardInstance = {
   id: string
+  processDefinitionId?: string
   startTime?: string | null
   variables?: FlowableVariable[]
 }
@@ -103,6 +104,7 @@ export type OverviewInstance = {
   endActivityId?: string | null
   title?: string | null
   aiVerdict?: string | null
+  aiHidden?: boolean // the viewer may not know the verdict, so no rate counts the request
   initiator?: string | null
   approvers?: string
   trail?: TrailEntry[]
