@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: Apache-2.0
+// What one viewer may see of an application and of one of its cases. Pure: the routes read the engine and pass facts in.
+// Rules add up over the roles a viewer really has on a case. The presentation (giaoDien) is never consulted for a right.
+import { contextOf, type App, type FlowField, type ResolvedBlock, type ResolvedPage } from '../studio/app.ts'
+import { hasApprover, parseTrail } from '../requests/instances.ts'
+import { shownValue } from '../workflow/forms.ts'
+import { fieldAccess } from '../workflow/task-fields.ts'
+import type { Definition } from './definition.ts'
+import type { RecordValue } from './types.ts'
+
+// past: one entry per step the viewer completed. An entry with several ids is a step the trail names ambiguously, and grants
+// only what all of them allow; an empty one proves the viewer took part and grants no field.
+export type Grants = { manager: boolean; starter: boolean; current: string[]; past: string[][] }
+
+export const fieldsOf = (def: Definition): Map<string, FlowField> => {
+  const out = new Map<string, FlowField>()
+  for (const f of [...def.flow.start.fields, ...def.flow.steps.flatMap((s) => s.fields)]) if (!def.internal(f.id) && !out.has(f.id)) out.set(f.id, f)
+  return out
+}
+
+// live: the step is open now, so it may also hold what a later step entered before the case came back.
+function readableAt(def: Definition, id: string, live: boolean): Set<string> {
+  const step = def.flow.steps.find((s) => s.id === id)
+  if (!step) return new Set()
+  const { canRead } = fieldAccess(def.policy, id)
+  // A supplement belongs to the sender. As on the task screen, it never shows what staff entered.
+  const before = step.kind === 'revise' ? def.flow.start.fields : live ? [...fieldsOf(def).values()] : contextOf(def.flow, id)
+  return new Set([...before, ...step.fields].map((f) => f.id).filter(canRead))
+}
+
+export function readable(def: Definition, g: Grants): Set<string> {
+  const all = [...fieldsOf(def).keys()]
+  const sets = [
+    ...(g.manager ? [new Set(all.filter((id) => !def.personal.has(id)))] : []),
+    ...(g.starter ? [new Set(def.flow.start.fields.map((f) => f.id))] : []),
+    ...g.current.map((id) => readableAt(def, id, true)),
+  ]
+  const past = g.past.map((ids) => ids.map((id) => readableAt(def, id, false)))
+  return new Set(all.filter((id) => sets.some((s) => s.has(id)) || past.some((any) => any.length > 0 && any.every((s) => s.has(id)))))
+}
+
+// What the variables of a case say about a person: they sent it, or completed one of its steps. A step repeated by someone else
+// overwrites <step>_by; an approval is also kept in approvers and the trail.
+export function rolesOn(def: Definition, vars: Record<string, unknown>, username: string): Pick<Grants, 'starter' | 'past'> {
+  if (!username) return { starter: false, past: [] }
+  // A form field called like a completion mark holds what someone typed, not who completed the step.
+  const typed = new Set([def.flow.start, ...def.flow.steps].flatMap((s) => s.fields.map((f) => f.id)))
+  const past = def.flow.steps.filter((s) => vars[s.id + '_by'] === username && !typed.has(s.id + '_by')).map((s) => [s.id])
+  if (hasApprover(vars.approvers, username)) {
+    const names = new Set(parseTrail(vars.approvalTrail).filter((r) => r.by === username).map((r) => r.step))
+    past.push([], ...[...names].map((name) => def.flow.steps.filter((s) => s.kind === 'review' && s.name === name).map((s) => s.id)))
+  }
+  return { starter: vars.initiator === username, past }
+}
+
+// A sender never decides on their own case, and a supplement belongs to its sender (requests/access.ts completeTask).
+export const canAct = (def: Definition, step: string, initiator: unknown, username: string): boolean => {
+  const kind = def.flow.steps.find((s) => s.id === step)?.kind
+  return kind === 'review' ? initiator !== username : kind === 'revise' ? initiator === username : kind === 'staff'
+}
+
+const EMPTY = new Set<unknown>([undefined, null, ''])
+function valueOf(def: Definition, f: FlowField, raw: unknown): RecordValue {
+  if (EMPTY.has(raw)) return null
+  // A storage key never leaves here. The file itself is opened from the task (GET /api/files ?task=).
+  if (f.type === 'file') return typeof raw === 'string' && raw.includes('/') ? raw.slice(raw.lastIndexOf('/') + 1) : 1
+  if (f.type === 'signature') return 1
+  if (f.type === 'photo') { try { const keys: unknown = JSON.parse(String(raw)); return Array.isArray(keys) ? keys.length : 1 } catch { return 1 } }
+  if (f.type === 'long') { const n = Number(raw); return Number.isFinite(n) ? n : String(raw) }
+  const shown = shownValue({ type: f.type, enumValues: def.choices.get(f.id) }, raw)
+  return typeof shown === 'string' || typeof shown === 'number' || typeof shown === 'boolean' ? shown : null
+}
+// Every readable field is present, null while nothing was entered, so an absent one means "not yours to see".
+export const project = (def: Definition, may: Set<string>, vars: Record<string, unknown>): Record<string, RecordValue> =>
+  Object.fromEntries([...fieldsOf(def).values()].filter((f) => may.has(f.id)).map((f) => [f.id, valueOf(def, f, Object.hasOwn(vars, f.id) ? vars[f.id] : null)]))
+
+export type Viewer = Grants & { roles: readonly string[]; canStart: boolean }
+
+const holdsForm = (b: ResolvedBlock): boolean => b.type === 'form' || !!b.children?.some(holdsForm)
+
+// The pages a viewer may open, with every field they may not read taken out of every block. A block that depends on such a field
+// (a condition, a figure) goes too: the client could not evaluate it, and its settings would tell what the field holds.
+export function pagesFor(app: App, def: Definition, viewer: Viewer): ResolvedPage[] {
+  const steps = new Set(app.steps.map((s) => s.id))
+  const acts = new Set(viewer.current)
+  const open = app.pages.filter((p) => (p.kind !== 'step' || steps.has(p.step!)) && (viewer.manager || (
+    (!p.audience.length || p.audience.some((r) => viewer.roles.includes(r))) && (p.kind !== 'create' || viewer.canStart) && (p.kind !== 'step' || acts.has(p.step!)))))
+  const ids = new Set(open.map((p) => p.id))
+  const general = readable(def, viewer)
+  return open.map((page) => {
+    const may = page.kind === 'create' ? new Set(def.flow.start.fields.map((f) => f.id))
+      : page.kind === 'step' ? readable(def, { manager: viewer.manager, starter: false, current: acts.has(page.step!) ? [page.step!] : [], past: [] }) : general
+    const access = fieldAccess(def.policy, page.step ?? '')
+    const asks = (f: FlowField) => page.kind !== 'step' || access.editable([{ ...f, writable: true }]).length > 0
+    const walk = (b: ResolvedBlock): ResolvedBlock[] => {
+      const { when, fields, children, ...rest } = b
+      const form = holdsForm(b)
+      const known = when?.filter((c) => may.has(c.field))
+      // Without its form a page cannot finish the work, so only the condition is dropped there.
+      if (!form && known?.length !== when?.length) return []
+      if ([b.measure?.sum, b.measure?.field].some((id) => id !== undefined && !may.has(id))) return []
+      if (b.action?.kind === 'create' && !viewer.canStart) return []
+      if (b.action?.kind === 'page' && !ids.has(b.action.page)) return []
+      const kept = children?.flatMap(walk)
+      if (children?.length && !kept!.length) return []
+      return [{ ...rest,
+        ...(b.action?.kind === 'start' && { action: { ...b.action, map: Object.fromEntries(Object.entries(b.action.map).filter(([, from]) => may.has(from))) } }),
+        ...(known?.length && { when: known }),
+        ...(fields && { fields: fields.filter((f) => b.type === 'form' ? asks(f) : may.has(f.id)) }),
+        ...(kept && { children: kept }) }]
+    }
+    return { ...page, blocks: page.blocks.flatMap(walk) }
+  })
+}

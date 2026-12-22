@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: Apache-2.0
+// Who sees what of a generated application. The matrix is the contract: every number and value is written out by hand.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { ResolvedBlock } from '../../studio/app.ts'
+import type { RecordDetail, RecordPage, WorkspaceSummary, WorkspaceView } from '../types.ts'
+import { checking, engine, KEY, SECRETS, V2, workspace, xmlOf, type Person } from './engine.ts'
+
+const at = '/' + KEY
+type Row = { view: string[] | 404; waiting: number; canStart: boolean; manage: boolean; cases: Record<string, string[]>; counts: Record<string, number> }
+const zero = { check: 0, approve: 0, more: 0, handover: 0, approved: 0, rejected: 0 }
+const START1 = ['title', 'item', 'price', 'idCard', 'attachment', 'kind'], START2 = ['title', 'item', 'urgent', 'idCard']
+const STAFF = ['counted', 'bin', 'photo']
+const without = (list: string[], ...drop: string[]) => list.filter((x) => !drop.includes(x))
+const home = ['home', 'create', 'record']
+const MATRIX: Record<Person, Row> = {
+  // Someone outside the application is told what a wrong address is told.
+  'khach': { view: 404, waiting: 0, canStart: false, manage: false, cases: {}, counts: zero },
+  'quan.tri.khac': { view: 404, waiting: 0, canStart: false, manage: false, cases: {}, counts: zero },
+  // May send, and never did: the application without anyone's case.
+  'dung': { view: [...home, 'step-more'], waiting: 0, canStart: true, manage: false, cases: {}, counts: zero },
+  // A sender reads what they sent, never what staff entered.
+  'an': { view: [...home, 'step-more'], waiting: 0, canStart: true, manage: false, cases: { c3: START1, c1: START1 }, counts: { ...zero, check: 1, approved: 1 } },
+  // The open step, by the read rule of the version each case runs on.
+  'kho.moi': { view: ['home', 'record', 'step-check', 'kho'], waiting: 2, canStart: false, manage: false, cases: { c4: ['title', 'item', 'urgent', 'counted'], c1: ['title', 'item', 'idCard', 'counted'] }, counts: { ...zero, check: 2 } },
+  'sep': { view: ['home', 'record', 'step-approve'], waiting: 1, canStart: false, manage: false, cases: { c2: [...START1, ...STAFF] }, counts: { ...zero, approve: 1 } },
+  // Past handlers keep what their step showed them, and nothing entered after it.
+  'kho.cu': { view: ['home', 'record'], waiting: 0, canStart: false, manage: false, cases: { c2: ['title', 'item', 'idCard', 'counted'] }, counts: { ...zero, approve: 1 } },
+  'sep.cu': { view: ['home', 'record'], waiting: 0, canStart: false, manage: false, cases: { c3: [...START1, 'counted'] }, counts: { ...zero, approved: 1 } },
+  // A manager reads everything but what is declared personal.
+  'quan.ly': { view: [...home, 'step-check', 'step-approve', 'step-handover', 'step-more', 'kho'], waiting: 0, canStart: false, manage: true,
+    cases: { c4: [...without(START2, 'idCard'), ...STAFF], c2: [...without(START1, 'idCard'), ...STAFF], c3: [...without(START1, 'idCard'), ...STAFF], c1: [...without(START1, 'idCard'), ...STAFF] },
+    counts: { ...zero, check: 2, approve: 1, approved: 1 } },
+  'binh': { view: [...home, 'step-more'], waiting: 0, canStart: true, manage: false, cases: { c4: START2, c2: START1 }, counts: { ...zero, check: 1, approve: 1 } },
+}
+
+for (const [person, want] of Object.entries(MATRIX) as [Person, Row][]) test(person + ': applications, pages, cases, values and counts', async (t) => {
+  const { get } = await engine(t)
+  const list = await get<WorkspaceSummary[]>(person)
+  assert.equal(list.status, 200)
+  const summary = { key: KEY, name: 'Cấp thiết bị', subject: 'Phiếu thiết bị', create: 'Xin thiết bị', palette: 'teal', waiting: want.waiting, canStart: want.canStart, manage: want.manage }
+  assert.deepEqual(list.body.filter((a) => a.key === KEY), want.view === 404 ? [] : [summary])
+
+  const view = await get<WorkspaceView>(person, at)
+  const records = await get<RecordPage>(person, at + '/records')
+  if (want.view === 404) {
+    const unknown = await get(person, '/khong-co')
+    assert.deepEqual([view.status, view.text], [404, unknown.text])
+    assert.deepEqual([records.status, records.text], [404, unknown.text])
+  } else {
+    assert.equal(view.status, 200, view.text)
+    const { definition, open, steps, pages, ...head } = view.body
+    assert.deepEqual(head, summary)
+    assert.deepEqual([definition, open, steps.map((s) => s.kind)], [KEY + ':2:b', 'panel', ['staff', 'review', 'staff', 'revise']])
+    assert.deepEqual(pages.map((p) => p.id), want.view)
+    assert.equal(records.status, 200, records.text)
+    assert.deepEqual(Object.fromEntries(records.body.rows.map((r) => [r.id, Object.keys(r.values)])), want.cases)
+    assert.deepEqual(records.body.rows.map((r) => r.id), Object.keys(want.cases), 'newest first')
+    assert.deepEqual([records.body.total, records.body.counts, records.body.truncated], [Object.keys(want.cases).length, want.counts, false])
+  }
+  const missing = await get(person, at + '/records/khong-co')
+  assert.equal(missing.status, 404)
+  for (const id of ['c1', 'c2', 'c3', 'c4']) {
+    const one = await get<RecordDetail>(person, at + '/records/' + id)
+    if (!(id in want.cases)) assert.deepEqual([one.status, one.text], [404, missing.text], id)
+    else assert.deepEqual(one.body.row, records.body.rows.find((r) => r.id === id), id)
+    for (const secret of [...Object.values(SECRETS), 'ý kiến riêng', '0b6f3c1e']) assert.ok(!one.text.includes(secret), id + ' ' + secret)
+  }
+  for (const secret of [...Object.values(SECRETS), 'ý kiến riêng', '0b6f3c1e', 'approvalTrail', '_by']) assert.ok(!records.text.includes(secret), secret)
+  // A search answers only from what this person reads: the price is there for some and not for others.
+  const byPrice = await get<RecordPage>(person, at + '/records?q=777')
+  assert.deepEqual(byPrice.status === 404 ? [] : byPrice.body.rows.map((r) => r.id), want.cases.c2?.includes('price') ? ['c2'] : [])
+  if (want.view !== 404) assert.deepEqual(byPrice.body.counts, want.counts, 'counts come before the search')
+})
+
+test('values are what a person reads: a choice by name, a file by name, photos by number, nothing entered as null', async (t) => {
+  const { get } = await engine(t)
+  const { rows } = (await get<RecordPage>('quan.ly', at + '/records')).body
+  const values = Object.fromEntries(rows.map((r) => [r.id, r.values]))
+  assert.deepEqual(values.c1, { title: 'Máy in tầng 2', item: 'Máy in', price: 900, attachment: 'bao-gia.pdf', kind: 'Máy móc', counted: null, bin: null, photo: null })
+  assert.equal(values.c3.photo, 2)
+  const c3 = rows.find((r) => r.id === 'c3')!
+  assert.deepEqual([c3.step, c3.outcome, c3.endedAt, c3.taskId, c3.mine], [null, 'approved', '2026-12-02T05:00:00.000Z', null, false])
+  const own = (await get<RecordPage>('kho.moi', at + '/records?scope=waiting')).body.rows[1]
+  assert.deepEqual([own.id, own.taskId, own.step, own.since], ['c1', 't-c1', { id: 'check', name: 'Kiểm kho' }, '2026-12-10T00:00:00.000Z'])
+})
+
+test('scope, stage and paging narrow what is already allowed', async (t) => {
+  const { get } = await engine(t)
+  const ids = async (person: Person, query: string) => { const { body } = await get<RecordPage>(person, at + '/records?' + query); return [body.rows.map((r) => r.id).join(), body.total] }
+  assert.deepEqual(await ids('quan.ly', 'scope=done'), ['c3', 1])
+  assert.deepEqual(await ids('quan.ly', 'scope=mine'), ['', 0])
+  assert.deepEqual(await ids('quan.ly', 'stage=check,approved'), ['c4,c3,c1', 3])
+  assert.deepEqual(await ids('quan.ly', 'stage=check&stage=approved'), ['c4,c3,c1', 3], 'as the page asks for several stages')
+  assert.deepEqual(await ids('quan.ly', 'limit=1&offset=1'), ['c2', 4])
+  assert.deepEqual(await ids('an', 'stage=approve'), ['', 0])
+  assert.deepEqual(await ids('quan.ly', 'q=' + encodeURIComponent('MÁY CHIẾU')), ['c2', 1])
+  for (const q of ['scope=tat-ca', 'scope=all&scope=mine', 'stage=a%20b', 'limit=0', 'limit=x', 'limit=99999', 'offset=-1', 'offset=1.5', 'q=' + 'x'.repeat(201)])
+    assert.equal((await get('quan.ly', at + '/records?' + q)).status, 400, q)
+})
+
+const blocks = (list: ResolvedBlock[]): Record<string, string[] | null> => Object.assign({}, ...list.map((b) => ({ [b.id]: b.fields?.map((f) => f.id) ?? null, ...blocks(b.children ?? []) })))
+test('a page never names a field its reader cannot see, at any depth', async (t) => {
+  const { get, state } = await engine(t)
+  // The version with a price is the current one here, with a page whose blocks depend on that price.
+  state.deployed[0] = { ...state.deployed[0], id: KEY + ':1:a', version: 1 }
+  state.starters[KEY + ':1:a'] = ['nhan-vien']
+  const page = async (person: Person, id: string) => (await get<WorkspaceView>(person, at)).body.pages.find((p) => p.id === id)!
+  const reader = await page('kho.moi', 'all')
+  assert.deepEqual(blocks(reader.blocks), { box: null, inner: ['title', 'item', 'idCard', 'counted'], go: null, buy: null })
+  assert.deepEqual(reader.blocks[0].children![2].action, { kind: 'start', workflow: 'mua-moi', map: { name: 'item' } })
+  assert.ok(!JSON.stringify((await get('kho.moi', at)).body).includes('price'))
+  const sender = blocks((await page('an', 'all')).blocks)
+  assert.deepEqual(sender, { costly: null, sum: null, box: null, inner: ['title', 'item', 'price', 'idCard', 'attachment', 'kind'], buy: null, only: null, total: null, new: null }, 'no button to a page they cannot open')
+  assert.deepEqual(blocks((await page('quan.ly', 'all')).blocks).inner, ['title', 'item', 'price', 'attachment', 'kind', 'counted', 'bin', 'photo'])
+  assert.deepEqual(blocks((await page('sep', 'step-approve')).blocks), { summary: [...START1, 'counted'], form: [] })
+  // The supplement step is the sender's: it shows no field of a staff step.
+  assert.deepEqual(blocks((await page('an', 'step-more')).blocks), { summary: START1, form: ['title'] })
+})
+
+test('the sender asked to supplement still sees nothing staff entered', async (t) => {
+  const { get, state } = await engine(t)
+  Object.assign(state.cases[1], { task: { step: 'more', name: 'Bổ sung', groups: [], assignee: 'binh' } })
+  state.cases[1].vars.more_by = 'binh'
+  const { row } = (await get<RecordDetail>('binh', at + '/records/c2')).body
+  assert.deepEqual([Object.keys(row.values), row.taskId], [START1, 't-c2'])
+  assert.equal((await get<WorkspaceSummary[]>('binh')).body[0].waiting, 1)
+})
+
+test('a sender in the reviewing group reads the case but is not offered the decision', async (t) => {
+  const { get, state } = await engine(t)
+  state.cases[1].vars.initiator = 'sep'
+  const { row } = (await get<RecordDetail>('sep', at + '/records/c2')).body
+  assert.deepEqual([row.mine, row.taskId], [true, null])
+  assert.equal((await get<WorkspaceSummary[]>('sep')).body[0].waiting, 0)
+})
+
+test('events: names only for those who read them elsewhere, comments for nobody', async (t) => {
+  const { get, state } = await engine(t)
+  const text = async (person: Person) => (await get<RecordDetail>(person, at + '/records/c3')).body.events.map((e) => e.text)
+  const whole = ['Gửi đề nghị', 'Duyệt cấp: Sếp Cũ đã duyệt', 'Đã cập nhật vào dữ liệu Kho']
+  assert.deepEqual(await text('an'), whole)
+  assert.deepEqual(await text('quan.ly'), whole)
+  assert.deepEqual(await text('sep.cu'), whole.slice(0, 2), 'their own decision')
+  state.cases[2].vars.check_by = 'kho.cu'
+  assert.deepEqual(await text('kho.cu'), ['Gửi đề nghị', 'Duyệt cấp: đã xử lý'], 'their step has read rules')
+})
+
+test('a case of one application is not reached through another', async (t) => {
+  const { get } = await engine(t)
+  assert.equal((await get('an', '/khac/records/c9')).status, 200)
+  for (const person of ['an', 'quan.ly', 'kho.moi'] as Person[]) assert.equal((await get(person, at + '/records/c9')).status, 404, person)
+})
+
+test('system processes and keys of the release store are not applications', async (t) => {
+  const { get } = await engine(t)
+  const { body } = await get<WorkspaceSummary[]>('quan.ly')
+  assert.deepEqual(body.map((a) => a.key), [KEY, 'khac'])
+  for (const key of ['xac-nhan-lien-thong', 'pfapp-0123456789abcdef', '..%2Fx', 'a%20b']) assert.equal((await get('quan.ly', '/' + key)).status, 404, key)
+})
+
+test('a suspended newest version leaves the application on the one before it, in the list and on its own page', async (t) => {
+  const { get, state } = await engine(t)
+  state.deployed[0].suspended = true
+  state.deployed.unshift({ ...state.deployed[0], id: KEY + ':1:a', version: 1, suspended: false })
+  state.starters[KEY + ':1:a'] = ['nhan-vien']
+  assert.ok((await get<WorkspaceSummary[]>('dung')).body.some((a) => a.key === KEY))
+  assert.equal((await get<WorkspaceView>('dung', at)).body.definition, KEY + ':1:a')
+  state.deployed[0].suspended = true
+  assert.deepEqual((await get<WorkspaceSummary[]>('dung')).body, [])
+  assert.equal((await get('dung', at)).status, 404)
+})
+
+test('an engine that ignores the history filters still gives nobody another case', async (t) => {
+  const { get, state } = await engine(t)
+  state.ignoreFilters = true
+  for (const person of ['an', 'kho.cu', 'sep.cu', 'dung'] as Person[])
+    assert.deepEqual((await get<RecordPage>(person, at + '/records')).body.rows.map((r) => r.id), Object.keys(MATRIX[person].cases), person)
+  assert.equal((await get('khach', at + '/records')).status, 404)
+  assert.deepEqual((await get<WorkspaceSummary[]>('khach')).body, [])
+})
+
+test('a name typed into a form field gives that person nothing', async (t) => {
+  const { get, state } = await engine(t)
+  Object.assign(state.cases[0].vars, { item: 'khach', title: 'khach' })
+  assert.deepEqual((await get<WorkspaceSummary[]>('khach')).body, [])
+  assert.equal((await get('khach', at + '/records/c1')).status, 404)
+})
+
+test('a role taken away between two calls takes its cases with it, and no roles never means no filter', async (t) => {
+  const { get, state } = await engine(t)
+  assert.equal((await get<RecordPage>('kho.moi', at + '/records')).body.total, 2)
+  state.roles = []
+  state.calls.length = 0
+  assert.equal((await get('kho.moi', at + '/records')).status, 404)
+  assert.equal((await get('kho.moi', at + '/records/c1')).status, 404)
+  assert.deepEqual((await get<WorkspaceSummary[]>('kho.moi')).body, [])
+  assert.ok(state.calls.every((c) => !c.body || !('candidateGroupIn' in c.body)))
+})
+
+test('a case that ends while it is being listed is shown as ended, to those who still have a part in it', async (t) => {
+  const { get, state } = await engine(t)
+  // History already has the end while the task lists still carry the task.
+  Object.assign(state.cases[0], { end: '2026-12-11T00:00:00Z', endId: 'end-rejected' })
+  const { rows, counts } = (await get<RecordPage>('an', at + '/records')).body
+  assert.deepEqual([rows[1].step, rows[1].outcome, rows[1].taskId, counts.check, counts.rejected], [null, 'rejected', null, 0, 1])
+  assert.deepEqual((await get<RecordPage>('kho.moi', at + '/records')).body.rows.map((r) => r.id), ['c4'])
+})
+
+test('a task called in line is only its caller\'s', async (t) => {
+  const { get, state } = await engine(t)
+  state.cases[0].task = { ...checking, category: 'hang-cho', assignee: 'sep' }
+  assert.deepEqual((await get<RecordPage>('kho.moi', at + '/records')).body.rows.map((r) => r.id), ['c4'])
+  assert.equal((await get<RecordDetail>('sep', at + '/records/c1')).body.row.taskId, 't-c1')
+})
+
+test('an outage fails the answer; it never looks like an empty list', async (t) => {
+  const { get, state } = await engine(t)
+  for (const part of ['process-definitions?', '/identitylinks', '/resourcedata', '/query/tasks', '/query/historic']) {
+    state.down = (path) => path.includes(part)
+    // A definition already read stays known, so each part meets a server that has read nothing yet.
+    for (const path of ['', at, at + '/records']) if (!(part === '/identitylinks' && path.endsWith('/records'))) assert.equal((await get('kho.cu', path)).status, 502, part + ' ' + path)
+  }
+})
+
+test('a definition that cannot be read is left out of the list and is a 503 for those with a part in it', async (t) => {
+  const { get, state } = await engine(t)
+  state.xml[KEY + ':2:b'] = xmlOf({ ...V2, rules: { nowhere: { read: [], write: [] } } })
+  assert.deepEqual((await get<WorkspaceSummary[]>('an')).body.map((a) => a.key), ['khac'])
+  for (const path of [at, at + '/records']) {
+    assert.equal((await get('an', path)).status, 503, path)
+    assert.equal((await get('quan.ly', path)).status, 503, path)
+    assert.equal((await get('khach', path)).status, 404, path)
+  }
+  // A case on a readable version still opens for its sender; one on the unreadable version says so to its own sender only.
+  assert.equal((await get('an', at + '/records/c1')).status, 200)
+  assert.equal((await get('binh', at + '/records/c4')).status, 503)
+  assert.equal((await get('an', at + '/records/c4')).status, 404)
+})
+
+test('cases are read in batches: the number of calls does not follow the number of cases', async (t) => {
+  const { get, state } = await engine(t)
+  const [first] = state.cases
+  const fill = (n: number) => { state.cases = Array.from({ length: n }, (_, i) => ({ ...first, id: 'n' + i })) }
+  const callsFor = async (person: Person, n: number) => { fill(n); state.calls.length = 0; const r = await get<RecordPage>(person, at + '/records'); return [r.body.total, r.body.truncated, state.calls.length] as const }
+  await callsFor('quan.ly', 1)
+  for (const person of ['quan.ly', 'an', 'kho.moi'] as Person[]) {
+    const few = await callsFor(person, 3), many = await callsFor(person, 100)
+    assert.deepEqual([few[0], many[0], many[2]], [3, 100, few[2]], person)
+  }
+  const [total, truncated, calls] = await callsFor('quan.ly', 2300)
+  assert.deepEqual([total, truncated], [2000, true])
+  assert.ok(calls < 30, String(calls))
+})
+
+test('an engine that leaves the variables out of a batch is asked case by case, not trusted', async (t) => {
+  const { get, state } = await engine(t)
+  state.bareBatches = true
+  assert.deepEqual(Object.keys((await get<RecordPage>('kho.moi', at + '/records')).body.rows[1].values), MATRIX['kho.moi'].cases.c1)
+})
+
+test('a public service has no create form here: its cases start with a ticket number', async (t) => {
+  const { get, state } = await engine(t)
+  state.xml[KEY + ':2:b'] = xmlOf({ ...V2, workspace, extra: '<dataObject id="congKhai"><extensionElements><flowable:value>{}</flowable:value></extensionElements></dataObject>' })
+  const { body } = await get<WorkspaceView>('an', at)
+  assert.equal(body.canStart, false)
+  assert.ok(!body.pages.some((p) => p.kind === 'create'))
+})

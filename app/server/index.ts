@@ -46,6 +46,8 @@ import { loadSources, lookupHandler } from './sources/lookup.ts'
 import { deployBundled, deploySystem } from './workflow/deploy.ts'
 import { packageToGraph } from './canvas/codec.ts'
 import { studioRoutes } from './studio/routes.ts'
+import { latestDefinitions, workspaceRoutes } from './workspaces/routes.ts'
+import { startableNow } from './studio/generic-active.ts'
 import { startInspections } from './registers/automation.ts'
 import { registerRoutes } from './registers/routes.ts'
 import { canvasRoutes } from './canvas/routes.ts'
@@ -403,6 +405,7 @@ suggestRoutes(app, ctx)
 builderRoutes(app, ctx)
 canvasRoutes(app, { ...ctx, testReceiver: env.CANVAS_TEST_RECEIVER })
 studioRoutes(app, ctx)
+workspaceRoutes(app, ctx, async (svc, key) => startableNow(ctx.gw, svc, await latestDefinitions(ctx.gw)(svc, key), app.log))
 registerRoutes(app, ctx)
 nhapRoutes(app, ctx)
 goiRoutes(app, ctx)
