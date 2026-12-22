@@ -31,6 +31,8 @@ test('reject malformed, duplicate, active and local data', () => {
     assert.equal(isWorkspace(workspace),false)
     assert.equal(workspaceOf({giaoDien:JSON.stringify(workspace)}),undefined)
   }
-  for (const extra of [{password:'x'},{steps:[m.start]},{steps:[]},{workspace:{...m.workspace,workflows:['other']}}])
+  for (const extra of [{password:'x'},{steps:[m.start]},{steps:[]},{workspace:{...m.workspace,workflows:['other']}},
+    ...[{audience:['ke-toan']},{blocks:[{id:'r',type:'register',register:'00000000-0000-4000-8000-000000000000'}]}].map(x =>
+      ({workspace:{...m.workspace,pages:[{id:'p',kind:'custom',title:'Trang',audience:[],nav:true,blocks:[],...x}]}}))])
     assert.equal(isSolution({...m,...extra}),false)
 })

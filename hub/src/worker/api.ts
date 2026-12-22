@@ -7,7 +7,7 @@ import { requireUser, requireMaintainer, sessionOf, isMaintainer } from './auth.
 import * as q from './db.ts'
 import { publishWith, bundleOf } from './catalog.ts'
 import { loadKey, sha256Hex } from './sign.ts'
-import { TAGS, fold, cmpSemver, checkTags, checkVersionRules, checkPlugin, checkPack } from './rules.ts'
+import { TAGS, fold, cmpSemver, checkTags, checkVersionRules, checkPlugin, checkPack, applicationView } from './rules.ts'
 import type { ApprovedPluginRow, CatalogGuard, EntryKind, EntryListRow, EntryRow, HubEnv, InsertEntryInput, PackFile, PackGraph, PackNeed, PublishResult, ReviewAction, SessionUser, VersionRuleInput } from './types.ts'
 
 type RouteParams = { url: URL; id: string; kind: EntryKind; slug: string; version: string }
@@ -51,6 +51,11 @@ async function analyse(env: HubEnv, user: SessionUser, body: UploadBody | null |
   } else {
     const c = checkPack(body!)
     ;({ problems, warnings, title, description, needs, graphs, content } = c); slug = body!.slug as string; version = body!.version as string
+  }
+  if (needs?.length) {
+    const known = new Set((await q.listEntries(env.DB, { status: 'approved', kind: 'plugin' })).map((r) => r.slug))
+    const unknown = needs.filter((n) => !known.has(n.id)).map((n) => n.id)
+    if (unknown.length) warnings.push('Kho chưa có tiện ích: ' + unknown.join(', ') + '. Người cài phải tự tìm tiện ích này.')
   }
   problems.push(...checkTags(body!.tags))
   if (!problems.length) problems.push(...checkVersionRules({ uploaderId: user.id, owner: await q.ownerOf(env.DB, kind, slug!), versions: await q.versionsOf(env.DB, kind, slug!), version } as VersionRuleInput))
@@ -105,7 +110,8 @@ async function itemDetail(req: Request, env: HubEnv, { kind, slug }: RouteParams
       usedBy: latestApproved(live.filter((r) => r.kind === 'pack' && r.needs?.some((n) => n.id === slug))).map((r) => ({ slug: r.slug, title: r.title })) })
   } else {
     const plugins = new Map(latestApproved(live.filter((r) => r.kind === 'plugin')).map((r) => [r.slug, r.title]))
-    Object.assign(out, { files: (JSON.parse(e.content) as PackFile[]).map((f) => f.name), graphs: e.graphs,
+    const files = JSON.parse(e.content) as PackFile[]
+    Object.assign(out, { files: files.map((f) => f.name), graphs: e.graphs, application: applicationView(files),
       needs: (e.needs ?? []).map((n) => ({ ...n, onHub: plugins.has(n.id), ...(plugins.has(n.id) && { title: plugins.get(n.id) }) })) })
   }
   return json(out)

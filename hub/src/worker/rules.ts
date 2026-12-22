@@ -3,13 +3,16 @@
 // does the full check when a business imports the files.
 import { RESOURCE, resource } from '../../../app/server/studio/resource.ts'
 import { resources } from '../resources.ts'
-import { isSolution } from '../../../app/server/studio/solution.ts'
+import { graphToPackage } from '../../../app/server/canvas/write.ts'
+import { flowOf, resolveApp } from '../../../app/server/studio/app.ts'
+import { pack, readPackage, type LinkRequirement, type Package, type Problems } from '../../../app/server/studio/package.ts'
+import { instantiate, isSolution } from '../../../app/server/studio/solution.ts'
 import { FILE, manifestProblem, type Manifest } from '../../../app/server/studio/manifest.ts'
 import { checkManifest, MAX_MANIFEST, SEMVER } from '../../../app/server/plugins/manifest.ts'
 import { parseXml, dataObjects, parsePlugins } from '../../../app/server/workflow/bpmn.ts'
 import { checks, checkName } from '../../../app/server/studio/parallel.ts'
 import { REJECTED_END_ID, APPROVED_END_ID, flowGraph, graphJson } from '../../../app/server/workflow/progress.ts'
-import type { CheckPackInput, PackCheckResult, PackFile, PackNeed, PluginCheckResult, Tag, VersionRuleInput } from './types.ts'
+import type { ApplicationView, CheckPackInput, PackCheckResult, PackFile, PackNeed, PluginCheckResult, Tag, VersionRuleInput } from './types.ts'
 
 export const TAGS: Tag[] = [
   { id: 'ke-toan', label: 'Kế toán' }, { id: 'mua-sam', label: 'Mua sắm' }, { id: 'nhan-su', label: 'Nhân sự' },
@@ -82,6 +85,22 @@ export function checkPlugin(text: unknown): PluginCheckResult {
   return { problems, warnings, manifest }
 }
 
+// Formats 2 and 3 as one package. Undefined for format 1, which has its own check.
+function applicationPackage(raw: unknown, text: string): Package | Problems | undefined {
+  if (isSolution(raw)) return pack(instantiate(raw, 'quan-ly', 'nguoi-tao', raw.steps.map((_, i) => 'buoc-' + (i + 1))), { id: raw.id, version: raw.version })
+  const format = String((raw as { format?: unknown } | null)?.format)
+  return /^placetflow-application\/(?![12]$)\d+$/.test(format) ? readPackage(text) : undefined
+}
+// What the detail page shows of an application: its pages as an employee's screen is laid out, never live data.
+export function applicationView(files: PackFile[]): ApplicationView | null {
+  const text = files.find((f) => f.name.toLowerCase() === FILE)?.content
+  if (!text) return null
+  const pkg = applicationPackage(JSON.parse(text), text)
+  if (!pkg || 'problems' in pkg) return null
+  const { pages } = resolveApp(flowOf(pkg.graph), pkg.graph.process.workspace)
+  return { pages, slots: pkg.slots, registers: pkg.registers, links: pkg.requirements.filter((r): r is LinkRequirement => r.kind !== undefined) }
+}
+
 export function checkPack({ slug, version, files }: CheckPackInput): PackCheckResult {
   const out: PackCheckResult = { problems: [], warnings: [], title: '', description: '', needs: null, graphs: [], content: '' }
   const bad = (p: string) => out.problems.push(p)
@@ -109,18 +128,20 @@ export function checkPack({ slug, version, files }: CheckPackInput): PackCheckRe
     if (files.length !== 1) bad('Gói ứng dụng chỉ nhận application.json.')
     let raw: unknown
     try { raw = JSON.parse(byName.get(FILE)!) } catch { bad('Không đọc được application.json.'); return out }
-    if (isSolution(raw)) {
-      if (raw.id !== slug || raw.version !== version) bad('Mã hoặc phiên bản không khớp application.json.')
-      out.title = raw.name
-      out.description = [raw.start, ...raw.steps].map(s => s.name).concat(raw.finish).join(' → ')
-      const flags = { review:false, supplement:false, issue:false }
-      const nodes = [
-        { ...flags, id:'start', kind:'startEvent' as const, name:raw.start.name },
-        ...raw.steps.map((s,i) => ({ ...flags, id:'stage'+(i+1), kind:'userTask' as const, name:s.name, staff:true })),
-        { ...flags, id:APPROVED_END_ID, kind:'endEvent' as const, name:raw.finish },
-      ]
-      out.graphs = [{ key:raw.id, name:raw.name, graph:{ start:'start', nodes,
-        edges:nodes.slice(1).map((n,i) => ({ from:nodes[i].id, to:n.id })) } }]
+    const pkg = applicationPackage(raw, byName.get(FILE)!)
+    if (pkg) {
+      if ('problems' in pkg) { out.problems.push(...pkg.problems); return out }
+      if (pkg.id !== slug || pkg.version !== version) bad('Mã hoặc phiên bản không khớp application.json.')
+      out.title = pkg.name
+      try {
+        const { bpmn } = graphToPackage(pkg.graph, { sources: {} })
+        const graph = graphJson(flowGraph(parseXml(bpmn)))
+        out.graphs = [{ key: pkg.id, name: pkg.name, graph }]
+      } catch { bad('Quy trình trong gói chưa vẽ xong.'); return out }
+      out.description = pkg.description || (isSolution(raw) ? [raw.start, ...raw.steps].map(s => s.name).concat(raw.finish).join(' → ') : flowOf(pkg.graph).steps.map(s => s.name).join(' → '))
+      const needs = new Map<string, string>()
+      for (const r of pkg.requirements) if (r.kind === undefined && (!needs.has(r.id) || cmpSemver(needs.get(r.id)!, r.version) < 0)) needs.set(r.id, r.version)
+      if (needs.size) out.needs = [...needs].map(([id, minVersion]) => ({ id, minVersion }))
       out.content = JSON.stringify([{name:FILE,content:JSON.stringify(raw)}])
       return out
     }

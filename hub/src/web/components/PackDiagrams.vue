@@ -8,6 +8,8 @@ const props = defineProps({ graphs: { type: Array as PropType<PackGraph[]>, defa
 const sel = ref(0)
 const failed = ref(false)
 const tabs = ref<(Element | ComponentPublicInstance | null)[]>([])
+// On a phone a long process stays readable and scrolls inside its frame instead of shrinking to fit.
+const wide = matchMedia('(min-width: 760px)').matches
 const current = computed(() => props.graphs[sel.value] ?? props.graphs[0])
 
 // A new pack or a different tab gets a fresh try.
@@ -41,7 +43,7 @@ async function key(e: KeyboardEvent) {
     </div>
     <div id="xem-truoc-panel" role="tabpanel" :aria-labelledby="'tab-' + sel" class="min-w-0 rounded-card border border-ash bg-canvas p-2">
       <p v-if="failed" class="m-0 p-3 text-fog" role="alert">Không vẽ được sơ đồ này</p>
-      <FlowDiagram v-else :key="current.key" :graph="current.graph" direction="right" fit toggle :label="current.name" />
+      <FlowDiagram v-else :key="current.key" :graph="current.graph" direction="right" :fit="wide" toggle :label="current.name" />
     </div>
   </div>
 </template>

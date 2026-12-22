@@ -2,6 +2,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
+import { pack, packageFormat, type Package } from '../../app/server/studio/package.ts'
+import { plugins, purchase, registers } from '../../app/server/studio/fixtures/purchase.ts'
+import { packages } from '../../app/server/studio/templates.ts'
+import type { PackDetailResponse, UploadCheckResponse } from '../src/worker/types.ts'
+import { call, login, makeEnv, mstText } from './helpers.ts'
 import { checkPack } from '../src/worker/rules.ts'
 
 const fixture = (name: string) => readFileSync(new URL('../../app/server/studio/fixtures/' + name + '.json', import.meta.url), 'utf8')
@@ -109,4 +114,67 @@ for (const m of templates) test('portable staff workflow ' + m.id, () => {
   assert.equal(result.graphs[0].graph.nodes.length,m.steps.length+2)
   assert.deepEqual(JSON.parse(JSON.parse(result.content)[0].content),m)
   assert.ok(check({...m,managers:['local']}).problems.length)
+})
+
+const shared = pack(purchase(), { id: 'mua-hang', version: '1.0.0', registers, plugins }) as Package
+const inspect = (value: unknown, slug = 'mua-hang') => checkPack({ slug, version: '1.0.0', files: [{ name: 'application.json', content: typeof value === 'string' ? value : JSON.stringify(value) }] })
+
+test('a full application shows its diagram, needs and description, and is stored as uploaded', () => {
+  assert.equal(shared.format, packageFormat)
+  const r = inspect(shared)
+  assert.deepEqual(r.problems, [])
+  assert.deepEqual([r.title, r.description], ['Mua hàng', 'Đề nghị, duyệt và nhận hàng'])
+  assert.deepEqual(r.needs, [{ id: 'mst-check', minVersion: '1.4.0' }])
+  const { nodes, edges } = r.graphs[0].graph
+  assert.equal(nodes.find((n) => n.id === 'approval1')!.review, true)
+  assert.ok(edges.some((e) => e.to === 'end-rejected' && e.label === 'Từ chối'))
+  assert.deepEqual(JSON.parse(JSON.parse(r.content)[0].content), shared)
+  for (const p of packages) assert.deepEqual(inspect(p, p.id).problems, [])
+})
+
+test('an application the hub cannot vouch for is refused with a reason', () => {
+  assert.match(inspect({ ...shared, format: 'placetflow-application/4' }).problems[0], /mới hơn/)
+  assert.match(inspect({ ...shared, slots: [...shared.slots, shared.slots[0]] }).problems.join(), /trùng/)
+  assert.match(inspect({ ...shared, slots: shared.slots.slice(1) }).problems.join(), /không khai báo/)
+  assert.match(inspect({ ...shared, description: 'x'.repeat(513 * 1024) }).problems[0], /512 KB/)
+  assert.match(inspect(JSON.stringify(shared).replace('"type":"tabs"', '"type":"iframe"')).problems[0], /“iframe”/)
+  assert.ok(inspect(shared, 'ten-khac').problems.length)
+  assert.ok(inspect(null).problems.length)
+})
+
+test('the page of an application lists its pages, groups, registers and links, for formats 2 and 3', async () => {
+  const env = await makeEnv(), admin = await login(env, 9, 'kiem-duyet')
+  const publish = async (value: { id: string; version: string }) => {
+    const body = { kind: 'pack', slug: value.id, version: value.version, tags: ['khac'], files: [{ name: 'application.json', content: JSON.stringify(value) }] }
+    const checked = await call<UploadCheckResponse>(env, 'POST', '/api/upload/check', { cookie: admin, body })
+    const up = await call<{ id: string }>(env, 'POST', '/api/upload', { cookie: admin, body })
+    assert.equal(up.status, 201, up.text)
+    assert.equal((await call(env, 'POST', '/api/review/' + up.json.id + '/approve', { cookie: admin, body: {} })).status, 200)
+    return { checked: checked.json, detail: (await call<PackDetailResponse>(env, 'GET', '/api/items/pack/' + value.id)).json }
+  }
+  const { checked, detail } = await publish(shared)
+  assert.match(checked.warnings.join(), /mst-check/)
+  assert.equal(detail.resource, 'application')
+  assert.deepEqual(detail.needs, [{ id: 'mst-check', minVersion: '1.4.0', onHub: false }])
+  const app = detail.application!
+  assert.deepEqual(app.pages.map((p) => [p.title, p.generated]).filter(([, generated]) => !generated), [['Nhận hàng', false], ['Bảng kho', false]])
+  assert.deepEqual(app.slots, shared.slots)
+  assert.deepEqual(app.registers, shared.registers)
+  assert.deepEqual(app.links.map((l) => l.kind), ['source', 'source', 'workflow'])
+  const form = app.pages.find((p) => p.kind === 'create')!.blocks[0]
+  assert.deepEqual(form.fields!.slice(0, 2).map((f) => f.name), ['Nội dung', 'Số tiền'])
+
+  const older = await publish(templates[0])
+  assert.deepEqual(older.detail.application!.slots.map((s) => s.name), ['Quản lý ứng dụng', 'Người tạo hồ sơ', ...templates[0].steps.map((s) => s.name)])
+  assert.equal(older.detail.application!.pages.length, 3 + templates[0].steps.length)
+  const oldest = await publish(JSON.parse(fixture('valid')))
+  assert.equal(oldest.detail.application, null)
+})
+
+test('a plugin the hub already has gives no warning', async () => {
+  const env = await makeEnv(), admin = await login(env, 9, 'kiem-duyet')
+  const up = await call<{ id: string }>(env, 'POST', '/api/upload', { cookie: admin, body: { kind: 'plugin', manifest: mstText, tags: ['ke-toan'] } })
+  await call(env, 'POST', '/api/review/' + up.json.id + '/approve', { cookie: admin, body: {} })
+  const body = { kind: 'pack', slug: shared.id, version: shared.version, tags: ['khac'], files: [{ name: 'application.json', content: JSON.stringify(shared) }] }
+  assert.deepEqual((await call<UploadCheckResponse>(env, 'POST', '/api/upload/check', { cookie: admin, body })).json.warnings, [])
 })

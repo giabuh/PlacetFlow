@@ -40,6 +40,7 @@ Trước khi bấm **Duyệt**, mở mục chờ và đọc phần cảnh báo, 
 - **Mã nguồn.** `repository` có thật, mở được và khớp với mô tả. Thiếu `repository` là cảnh báo, không phải lỗi, nhưng nên hỏi lại.
 - **Ảnh container.** `runtime.image` ghim bằng digest `sha256` và ảnh đó có thật; không có thẻ `:latest`.
 - **Gói quy trình.** Không có dữ liệu cá nhân (họ tên, số điện thoại, email, mã số thuế thật); `nhan-vien.csv` chỉ có dòng tiêu đề và cột `truong` của `don-vi.csv` để trống. Hub chỉ kiểm cấu trúc: người duyệt phải xem các sơ đồ quy trình trong trang xem trước và các plugin gói đòi (`needs`).
+- **Ứng dụng (`application.json`).** Hub nhận định dạng 1, 2 và 3. Định dạng 3 mang cả quy trình, trang, cấu trúc sổ và tiện ích cần có; nhóm, sổ, nguồn dữ liệu của nơi tạo được thay bằng vị trí trống. Hub từ chối tệp còn email, số điện thoại hay địa chỉ mạng, nhưng không nhận ra tên người trong nhãn và lời hướng dẫn: hãy đọc các trang ở phần xem trước.
 - **Tên và phiên bản.** Tên không giả mạo mục chính thức; phiên bản cao hơn mọi bản đã duyệt.
 
 Bị từ chối hay thu hồi thì ghi lý do 5–500 ký tự; thu hồi một plugin ký lại danh mục ngay và lõi của doanh nghiệp tự tắt plugin ở lần làm mới kế tiếp.

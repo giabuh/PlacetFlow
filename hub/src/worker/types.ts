@@ -308,6 +308,14 @@ export type PackDetailResponse = {
   files: string[]
   graphs: PackGraph[] | null
   needs: PackNeedInfo[]
+  application: ApplicationView | null
+}
+
+export type ApplicationView = {
+  pages: import('../../../app/server/studio/app.ts').ResolvedPage[]
+  slots: import('../../../app/server/studio/package.ts').Slot[]
+  registers: import('../../../app/server/studio/package.ts').PackageRegister[]
+  links: import('../../../app/server/studio/package.ts').LinkRequirement[]
 }
 
 export type MeResponse = {

@@ -24,6 +24,9 @@ function exact(v: unknown, keys: string): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v) &&
     Object.keys(v).sort().join(' ') === keys.split(' ').sort().join(' ')
 }
+// Format 2 has no slots, so a page that names a local group, register or process cannot travel in it.
+const portable = (w: Workspace) => !w.workflows.length && !w.registers.length && !w.record &&
+  w.pages.every(p => !p.audience.length && !/"(register|workflow)":/.test(JSON.stringify(p.blocks)))
 export function isSolution(v: unknown): v is Solution {
   const used = new Set(['constructor','prototype','initiator','decision','comment','reason','giaoDien','quanLyNhom','moTa','phongBan'])
   const stage = (s: unknown) => exact(s,'name fields') && isLabel(s.name) &&
@@ -39,7 +42,7 @@ export function isSolution(v: unknown): v is Solution {
     isLabel(v.name) && isLabel(v.finish) && stage(v.start) &&
     (v.start as Stage).fields.some(f => f.id === 'title' && f.type === 'string' && f.required) &&
     Array.isArray(v.steps) && v.steps.length > 0 && v.steps.length <= 12 && v.steps.every(stage) &&
-    isWorkspace(v.workspace) && !v.workspace.workflows.length && !v.workspace.registers.length &&
+    isWorkspace(v.workspace) && portable(v.workspace) &&
     [v.workspace.subject,v.workspace.create].every(s => !s || isLabel(s))
 }
 
@@ -87,7 +90,7 @@ export function solutionFromGraph(g: CanvasGraph, id: string, version: string): 
     if (edges.length !== 1 || !next || seen.has(next.id) || next.timer) throw unsupported()
     seen.add(next.id)
     if (next.kind === 'end' && next.props.outcome === 'approved') { finish = next.name; break }
-    if (next.kind !== 'staff' || next.props.groupFrom || next.props.dispatch) throw unsupported()
+    if (next.kind !== 'staff' || next.props.groupFrom || next.props.dispatch || next.props.reads) throw unsupported()
     steps.push(stage(next.name,next.props.fields))
     key = next.id
   }
