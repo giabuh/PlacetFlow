@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { flowOf, generatedPages, repair, resolveApp } from '../app.ts'
+import { instantiate } from '../solution.ts'
+import { templates } from '../templates.ts'
+import { defaultWorkspace, isWorkspace, workspaceOf, type Page, type Workspace } from '../workspace.ts'
+
+const receiving = templates.find((m) => m.id === 'nhap-kho')!
+const graph = () => instantiate(receiving, 'quan-ly', 'nhan-vien', ['kho', 'kho'])
+const flow = () => flowOf(graph())
+const customized = (page: Partial<Page>, more: Partial<Workspace> = {}): Workspace => ({ ...defaultWorkspace(), ...more, pages: [
+  { id: 'step-stage1', kind: 'step', step: 'stage1', title: 'Kiểm đếm', audience: [], nav: false, blocks: [{ id: 'form', type: 'form' }], ...page }] })
+const codes = (w: Workspace, f = flow()) => resolveApp(f, w).findings.map((x) => x.code)
+
+for (const m of templates) test(m.id + ' becomes an application without any page being drawn', () => {
+  const app = resolveApp(flowOf(instantiate(m, 'manager', 'starter', m.steps.map(() => 'team'))), m.workspace)
+  assert.deepEqual(app.findings, [])
+  assert.deepEqual(app.pages.map((p) => p.title), [m.name, m.workspace.create, m.workspace.subject, ...m.steps.map((s) => s.name)])
+  assert.ok(app.pages.every((p) => p.generated))
+})
+
+test('a step page shows what was entered before it and asks for its own fields', () => {
+  const page = resolveApp(flow()).pages.find((p) => p.step === 'stage2')!
+  assert.deepEqual(page.blocks.map((b) => [b.type, b.fields?.map((f) => f.id)]),
+    [['summary', ['title', 'sku', 'quantity', 'counted']], ['form', ['bin']]])
+})
+
+test('a field added to the workflow reaches a customized page, in the order the administrator kept', () => {
+  const g = graph()
+  const stage = g.nodes.find((n) => n.id === 'stage1')!
+  if (stage.kind !== 'staff') throw new Error('fixture')
+  stage.props.fields.push({ id: 'damaged', name: 'Số lượng hỏng', type: 'long', required: false })
+  const w = customized({ blocks: [{ id: 'form', type: 'form', fields: { order: ['counted'], labels: { counted: 'Đếm được' } } }] })
+  const app = resolveApp(flowOf(g), w)
+  assert.deepEqual(app.findings, [])
+  assert.deepEqual(app.pages.find((p) => p.step === 'stage1')!.blocks[0].fields!.map((f) => f.name), ['Đếm được', 'Số lượng hỏng'])
+})
+
+test('a removed step or field blocks the page that used it, and repair keeps the rest', () => {
+  const g = graph()
+  g.nodes = g.nodes.filter((n) => n.id !== 'stage1')
+  g.edges = [{ id: 'f1', source: 'start', port: 'out', target: 'stage2', label: '' }, { id: 'f3', source: 'stage2', port: 'out', target: 'end-approved', label: '' }]
+  const w = customized({})
+  w.pages.push({ id: 'board', kind: 'custom', title: 'Bảng kho', audience: ['kho'], nav: true, blocks: [
+    { id: 'r', type: 'records', view: 'board', stages: ['stage1', 'stage2'], fields: { hide: ['sku', 'counted'] } },
+    { id: 'b', type: 'button', title: 'Mở', action: { kind: 'page', page: 'step-stage1' } }] })
+  assert.deepEqual(codes(w, flowOf(g)).sort(), ['field-missing', 'page-missing', 'stage-missing', 'step-missing'])
+  const fixed = repair(flowOf(g), w)
+  assert.ok(isWorkspace(fixed))
+  assert.deepEqual(fixed.pages.map((p) => p.id), ['board'])
+  assert.deepEqual(fixed.pages[0].blocks, [{ id: 'r', type: 'records', view: 'board', stages: ['stage2'], fields: { hide: ['sku'] } }])
+  assert.deepEqual(codes(fixed, flowOf(g)), [])
+})
+
+test('a page cannot lose its form, hide a required field or point outside the application', () => {
+  assert.deepEqual(codes(customized({ blocks: [{ id: 't', type: 'text', text: 'Chào' }] })), ['form-missing'])
+  assert.deepEqual(codes(customized({ blocks: [{ id: 'form', type: 'form', fields: { hide: ['counted'] } }] })), ['required-hidden'])
+  assert.deepEqual(codes(customized({ blocks: [{ id: 'form', type: 'form' }, { id: 'b', type: 'button', action: { kind: 'start', workflow: 'khac', map: { a: 'bin' } } }] })),
+    ['workflow-missing', 'field-missing'])
+  assert.deepEqual(codes({ ...defaultWorkspace(), record: { register: '00000000-0000-4000-8000-000000000000', code: 'gone', columns: {} } }), ['field-missing', 'register-missing'])
+})
+
+test('a step that may not read a field never offers it', () => {
+  const g = graph()
+  ;(g.nodes.find((n) => n.id === 'stage2')!.props as { reads?: string[] }).reads = ['title', 'counted']
+  assert.deepEqual(resolveApp(flowOf(g)).pages.find((p) => p.step === 'stage2')!.blocks[0].fields!.map((f) => f.id), ['title', 'counted'])
+})
+
+test('the stored form is closed: unknown keys, expressions, repeats and deep nesting are refused', () => {
+  const w = customized({})
+  assert.ok(isWorkspace(w))
+  const block = (b: object) => isWorkspace(customized({ blocks: [b] as Page['blocks'] }))
+  for (const b of [{ id: 'x', type: 'script' }, { id: 'x', type: 'text', text: '$' + '{bad}' }, { id: 'x', type: 'text', html: '<b>' }, { id: 'x', type: 'form', children: [] },
+    { id: 'x', type: 'section' }, { id: 'x', type: 'text', width: { phone: 5 } }, { id: 'x', type: 'stats', measure: { by: 'field' } },
+    { id: 'a', type: 'section', children: [{ id: 'a', type: 'form' }] }]) assert.equal(block(b), false, JSON.stringify(b))
+  assert.equal(isWorkspace({ ...w, pages: [...w.pages, { ...w.pages[0], id: 'again' }] }), false)
+  assert.equal(isWorkspace({ ...w, script: 1 }), false)
+  const nested = (n: number): object => n ? { id: 's' + n, type: 'section', children: [nested(n - 1)] } : { id: 'leaf', type: 'form' }
+  assert.equal(block(nested(3)), true)
+  assert.equal(block(nested(4)), false)
+})
+
+test('a definition from version 1 keeps its names and gets generated pages', () => {
+  const old = { version: 1, blocks: ['tasks'], open: 'panel', view: 'board', create: 'Tạo phiếu', subject: 'Lô hàng', registers: [], workflows: [] }
+  const w = workspaceOf({ giaoDien: JSON.stringify(old) })!
+  assert.deepEqual([w.version, w.open, w.view, w.create, w.subject, w.pages], [2, 'panel', 'board', 'Tạo phiếu', 'Lô hàng', []])
+  assert.equal(generatedPages(flow(), w)[1].title, 'Tạo phiếu')
+})

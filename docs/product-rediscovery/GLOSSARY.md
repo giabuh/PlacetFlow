@@ -79,3 +79,13 @@ _Tránh dùng_ “kết nối” để chỉ đường nối giữa các **bư�
 **Nhóm bước** là tập hợp các **bước** được sắp xếp cùng nhau để dễ đọc và chỉnh sửa sơ đồ. Thu gọn nhóm giữ nguyên cách chạy của **quy trình**.
 
 **Xuất bản có chọn lọc** là việc đưa các thay đổi đã chọn cùng những phần phụ thuộc bắt buộc vào một **bản phát hành nội bộ**, trong khi các bản nháp khác vẫn được giữ riêng.
+
+**Trang tự sinh** là **trang** PlacetFlow dựng từ các bước và trường của **quy trình** khi **quản trị viên** chưa chỉnh gì. Trang tự sinh luôn đi theo quy trình.
+
+**Trang tùy chỉnh** là **trang** đã được **quản trị viên** sửa. Bản lưu chỉ ghi phần đã sửa, phần còn lại vẫn lấy từ **quy trình**.
+
+**Hồ sơ** là một **lần chạy** nhìn từ phía nhân viên, kèm dữ liệu đã nhập và bước đang chờ.
+
+**Đối tượng** là tên gọi của **hồ sơ** trong một **ứng dụng**, chẳng hạn học viên, lô hàng, ứng viên.
+
+**Vị trí nhóm (slot)** là tên vai trò mà một **gói** cần, chưa gắn với nhóm nào. Người cài đặt chọn nhóm trong đơn vị cho từng vị trí.

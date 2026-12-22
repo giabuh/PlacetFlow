@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { RESERVED } from '../workflow/reserved.ts'
+import { APPROVED_END_ID } from '../workflow/progress.ts'
 import type { CanvasField, CanvasGraph, StaffNode } from '../canvas/types.ts'
 import { isLabel } from './manifest.ts'
 import { defaultWorkspace, isWorkspace, type Workspace } from './workspace.ts'
@@ -54,7 +55,7 @@ export function instantiate(value: unknown, manager: string, starter: string, as
     { ...node('start',m.start.name,0), kind:'start', props: { fields:m.start.fields } },
     ...m.steps.map((s,i): StaffNode => ({ ...node('stage'+(i+1),s.name,i+1), kind:'staff',
       props: { groups:[assignees[i]], groupFrom:null, fields:s.fields } })),
-    { ...node('end-approved',m.finish,m.steps.length+1), kind:'end', props: { outcome:'approved' } },
+    { ...node(APPROVED_END_ID,m.finish,m.steps.length+1), kind:'end', props: { outcome:'approved' } },
   ]
   return {
     format:'placetflow-canvas/1',

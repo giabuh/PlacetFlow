@@ -200,3 +200,23 @@ Q54 B starts the package contract and basic sharing and installation with the fi
 ## D36 · CONFIRMED · Optional AI throughout Studio · 2026-12-21
 
 Q56 B extends assistance across workflow creation, registers, pages, mappings, formulas, diagnostics and explaining community resources. Show proposed edits before applying them. Keep manual creation, testing, publication and operation available with AI disabled. See the [product specification](PRODUCT_SPEC.md), [architecture specification](ARCHITECTURE_SPEC.md) and [implementation plan](IMPLEMENTATION_PLAN.md).
+
+## D37 · DELEGATED · One application model · 2026-12-22
+
+The owner asked for a low-code core without enrollment logic. A deployed definition carries its own presentation (giaoDien) and field rules (taskFields), and the employee application reads only those. The release store in studio_app keeps drafts, selective publication and rollback for any graph. Enrollment becomes a template. Releases published by the earlier enrollment Studio stay readable through a single adapter. The alternative was to generalize the enrollment manifest in place, which would have kept fixed step and field names in every layer. No table is dropped.
+
+## D38 · DELEGATED · Pages are overrides · 2026-12-22
+
+Store only the pages an administrator changed, by stable step and field ID. Generate the rest from the workflow every time. New fields appear by default and hiding one is explicit. A missing step or field blocks publication under D30, with a repair that keeps unrelated edits.
+
+## D39 · DELEGATED · Layout never grants access · 2026-12-22
+
+Page audiences, conditions and hidden blocks organize a page. Step read rules, group membership and case ownership decide access, on the server, before anything is sent.
+
+## D40 · DELEGATED · Page Builder in Vue · 2026-12-22
+
+The Phase 3B measurement showed no benefit from React that would justify a second framework. This closes the experiment D24 allowed.
+
+## D41 · DELEGATED · Packages carry group slots · 2026-12-22
+
+Package format 3 names the groups a solution needs. Local role codes, register identifiers and records never travel. The installing administrator maps each slot. Formats 1 and 2 remain readable.

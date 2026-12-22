@@ -20,7 +20,7 @@ for (const m of templates) test(m.id + ' binds locally, compiles, reopens and ex
   assert.deepEqual(reopened.process.workspace,m.workspace)
   assert.deepEqual(solutionFromGraph(reopened,m.id,m.version),m)
   assert.throws(() => instantiate(m,'manager','',[]))
-  const broken = bpmn.replace('"version":1','"version":7').replace('&quot;version&quot;:1','&quot;version&quot;:7')
+  const broken = bpmn.replace('"version":2','"version":7').replace('&quot;version&quot;:2','&quot;version&quot;:7')
   assert.throws(() => validatePackage({bpmn:broken,dmns:[]},{}))
 })
 test('reject malformed, duplicate, active and local data', () => {

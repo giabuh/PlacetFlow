@@ -144,6 +144,63 @@ Branch `super-upgrade` · Baseline `12fcfe10` · [Product](PRODUCT_SPEC.md) · [
 
 **Exit:** review evidence for both cases, update administrator and developer documentation, and identify any remaining blockers before a production release.
 
+## Phases 7–13 · One application model for every business
+
+**Rule for these phases.** The workflow is the source. An administrator designs and publishes. An employee opens an application whose pages follow the published workflow. No screen, table or label may assume enrollment. Extend the existing application, keep old links and old cases working.
+
+**Shared contract** (7.01). [workspace.ts](../../app/server/studio/workspace.ts) defines what a definition stores. [app.ts](../../app/server/studio/app.ts) turns a workflow plus those overrides into pages and findings. [workspaces/types.ts](../../app/server/workspaces/types.ts) is what the employee client receives. API, Canvas, Page Builder and Hub use these three files and never derive pages on their own. Decisions D37–D41 record why.
+
+**Checks for every task.** Run the tests of the touched module with `(cd app && node --test <files>)` or `(cd hub && npm test)`. The full suite, typecheck and build run when a wave is integrated. UI tasks use Impeccable, are exercised at 390 and 1440 px with the keyboard, and cover loading, empty, error and no-permission states.
+
+Progress and evidence are in the [ledger](PROGRESS.md).
+
+### Phase 7 · Generalize the low-code core
+
+- [x] 7.01 Workspace contract v2 and the workflow-to-pages resolver. Four industries resolve with no drawn page. A new field appears by itself. A removed one blocks the page that used it, and repair keeps the rest.
+- [ ] 7.02 Let the release store carry any application. Drafts, impact, selective publication, recovery and rollback work on a generic graph. Published enrollment applications stay readable through one legacy adapter.
+- [ ] 7.03 Per-step read rules on the Canvas. The server enforces them through taskFields, and a graph with rules stays editable after reopening.
+- [ ] 7.04 Start from an application template in the Canvas, choose local groups, and edit application settings. Enrollment becomes one template among the others.
+- [ ] 7.05 A guard test fails when enrollment identifiers appear outside templates, fixtures and the legacy adapter.
+
+### Phase 8 · Generate the employee application
+
+- [ ] 8.01 Serve `/api/workspaces` with pages, fields and cases filtered on the server for the starter, step handler, past handler, manager and a stranger.
+- [ ] 8.02 Render the application from the resolved pages: home, list, board, table, calendar, gallery, record, create and step pages.
+- [ ] 8.03 List applications in navigation. Starting a case and completing a step reuse the existing submission, device, passkey and conflict handling.
+
+### Phase 9 · Page Builder
+
+- [ ] 9.01 Drag blocks from a library, reorder and nest them, edit settings, switch device, and undo. Everything drag does is possible with the keyboard.
+- [ ] 9.02 Edit pages inside the Canvas on the same draft and undo history as the workflow. Findings open the affected block, and repair is one action.
+
+### Phase 10 · Data, events and permissions
+
+- [ ] 10.01 Link a case to a register row that outlives it. Repeated submissions never create a second row. An ambiguous match is resolved by staff.
+- [ ] 10.02 Buttons open pages, start a case or start a linked workflow with mapped values. The server checks the right to start and the readable source fields.
+- [ ] 10.03 Register blocks, page audiences and conditions work together. A role matrix proves that layout never widens access.
+
+### Phase 11 · Dependent screens
+
+- [ ] 11.01 Inbox, task, catalog, new request, my requests and tracking use the application's words and pages.
+- [ ] 11.02 Overview, operations, portal, search and process administration lead to applications.
+
+### Phase 12 · Hub, SDK and packaging
+
+- [ ] 12.01 Package format 3: workflow, pages, register schemas and plugin requirements, with groups replaced by named slots. No local role, record or credential can leave.
+- [ ] 12.02 Hub checks and previews format 3, including its pages.
+- [ ] 12.03 Install from a package into a draft: map groups, create or choose registers, resolve plugins. Nothing becomes active during installation.
+- [ ] 12.04 Share a page layout as a resource. SDK guide, schema and contract tests let an outside author validate a package offline.
+
+### Phase 13 · Cross-industry verification
+
+- [ ] 13.01 Enrollment, warehouse, sales, recruitment, equipment and one application known only to the test run through the same compile, publish, access and render path.
+- [ ] 13.02 Run them on an isolated Flowable and PostgreSQL stack, including an upgrade with open cases, a role change and a restart.
+- [ ] 13.03 Exercise administrator and employee journeys in a browser at phone and desktop widths.
+- [ ] 13.04 Measure the record list with a realistic number of cases and record the limits.
+- [ ] 13.05 Update user, administrator and developer guides.
+
+Still open from Phase 6, and outside what an automated run can prove: installation on independent machines (6.04) and observation of real administrators and employees (6.06).
+
 ## Verification commands
 
 Run from the repository root after installing locked dependencies in the relevant project. The first command targets 1A. The broader commands cover application and Hub changes. Use isolated test infrastructure for integrated scenarios. A successful build alone does not establish runtime behavior.
