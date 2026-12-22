@@ -3,7 +3,7 @@
      Giao diện V2: one card per process with its steps as a row of chips (a step that may be skipped is dashed, the
      issuing step green), who may send it and the paper it gives. A process opens with NAVIGATE('start', { key }). -->
 <script setup lang="ts">
-import { computed, inject, type PropType } from 'vue'
+import { ref, computed, inject, type PropType } from 'vue'
 import type { ProcessCatalogItem } from '../../../../server/requests/types.ts'
 import { NAVIGATE } from '../../core/run.ts'
 import { t, T } from '../../core/terms.ts'
@@ -15,9 +15,16 @@ type CatalogRow = Omit<ProcessCatalogItem, 'name'> & { name?: string }
 
 // `loaded`: the process list has arrived, so an empty list means there is nothing to start (not "still loading").
 // `roles`: /api/roles as App.vue loaded it, null until it arrives ([] when it failed: role codes are shown then).
-const props = defineProps({ processes: { type: Array as PropType<CatalogRow[]>, required: true }, loaded: Boolean, roles: Array as PropType<RoleCatalogItem[] | null>, busy: String })
+const props = defineProps({ tasks: Array as PropType<{ processKey?: string | null }[]>, studioCount: Number, processes: { type: Array as PropType<CatalogRow[]>, required: true }, loaded: Boolean, roles: Array as PropType<RoleCatalogItem[] | null>, busy: String })
 const navigate = inject(NAVIGATE)!
+const waiting = computed(() => {
+  const counts = new Map<string,number>()
+  for (const row of props.tasks ?? []) if (row.processKey) counts.set(row.processKey, (counts.get(row.processKey) ?? 0) + 1)
+  return counts
+})
 
+const search = ref('')
+const normalize = (s: string) => s.trim().toLocaleLowerCase('vi').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd')
 const OTHER = 'Khác'
 // The cards wait for the role labels, so a role code never shows before its label.
 const ready = computed(() => props.loaded && props.roles != null)
@@ -26,6 +33,7 @@ const ready = computed(() => props.loaded && props.roles != null)
 const groups = computed(() => {
   const byOffice = new Map<string, CatalogRow[]>()
   for (const p of props.processes) {
+    if (search.value && !normalize([p.name, p.department, p.description].join(' ')).includes(normalize(search.value))) continue
     const office = p.department?.trim() || OTHER
     if (!byOffice.has(office)) byOffice.set(office, [])
     byOffice.get(office)!.push(p)
@@ -50,33 +58,44 @@ const chips = (p: CatalogRow) => (p.steps ?? []).map((s, i) => ({
 <template>
   <div class="flex flex-col gap-6">
     <p v-if="(!loaded && busy) || (loaded && !ready)" class="text-fog">Đang tải danh mục {{ t('quyTrinh') }}…</p>
-    <p v-else-if="ready && !processes.length" class="text-fog wrap-anywhere">Hiện chưa có {{ t('quyTrinh') }} nào bạn được gửi {{ t('deNghi') }}.</p>
+    <p v-else-if="ready && !processes.length && !studioCount" class="text-fog wrap-anywhere">Hiện chưa có {{ t('quyTrinh') }} nào bạn được gửi {{ t('deNghi') }}.</p>
 
+    <input v-if="ready && processes.length > 4" v-model="search" type="search" :aria-label="`Tìm ${t('quyTrinh')} hoặc ${t('phongBan')}`" :placeholder="`Tìm ${t('quyTrinh')} hoặc ${t('phongBan')}`"
+      class="min-h-11 w-full max-w-lg rounded-input border border-ash bg-canvas px-3 text-body">
+    <p v-if="ready && search && !groups.length" role="status">Không tìm thấy {{ t('quyTrinh') }} phù hợp.</p>
     <section v-for="g in ready ? groups : []" :key="g.office" class="flex flex-col gap-3" :aria-label="g.office">
       <h3 class="font-display text-heading font-bold">{{ g.office }}</h3>
       <div class="grid gap-3 lg:grid-cols-2">
         <article v-for="p in g.list" :key="p.key" class="flex min-w-0 flex-col gap-3 p-4.5 wrap-anywhere" :class="card">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="flex min-w-0 flex-1 basis-60 flex-col gap-1">
-              <h4 class="font-display text-title font-bold">{{ processTitle(p) }}</h4>
+              <h4 class="font-display text-title font-bold">
+                <button type="button" class="cursor-pointer text-left text-blue-deep hover:underline" :disabled="!!busy"
+                  @click="navigate('workbench', {}, { mot: p.key, tu: 'catalog' })">{{ processTitle(p) }}</button>
+              </h4>
               <p v-if="p.description" class="text-small text-fog">{{ p.description }}</p>
             </div>
+            <UiButton v-if="waiting.has(p.key)" :disabled="!!busy" size="sm" :aria-label="`Mở ${waiting.get(p.key)} việc của ${processTitle(p)}`"
+              @click="navigate('workbench', {}, { mot: p.key, tu: 'catalog' })">{{ waiting.get(p.key) }} việc cần xử lý</UiButton>
             <UiButton v-if="p.congKhai" variant="primary" size="sm" :aria-label="`Cấp ${t('phieu')}: ${processTitle(p)}`"
               @click="navigate('laySo', { ma: p.congKhai })">Cấp {{ t('phieu') }}</UiButton>
             <UiButton v-else variant="primary" size="sm" :aria-label="`Gửi ${t('deNghi')}: ${processTitle(p)}`"
               @click="navigate('start', { key: p.key })">Gửi {{ t('deNghi') }}</UiButton>
           </div>
-          <ol v-if="p.steps?.length" class="flex flex-wrap items-center gap-1.5 rounded-card border border-ash bg-paper-soft p-2.5 text-small"
-            :aria-label="`Các bước của ${processTitle(p)}`">
-            <li v-for="(c, i) in chips(p)" :key="c.key" class="flex items-center gap-1.5">
-              <span v-if="i > 0" class="text-fog" aria-hidden="true">→</span>
-              <span class="rounded-button border px-2 py-0.5" :class="c.cls">{{ c.text }}<span class="text-fog">{{ c.extra }}</span></span>
-            </li>
-          </ol>
-          <dl class="mt-auto flex flex-wrap justify-between gap-x-4 gap-y-1 text-small">
-            <div><dt class="inline text-fog">Ai được gửi: </dt><dd class="inline">{{ starters(p) }}</dd></div>
-            <div><dt class="inline text-fog">{{ T('vanBan') }}: </dt><dd class="inline">{{ p.document ?? `Không cấp ${t('vanBan')}` }}</dd></div>
-          </dl>
+          <details class="mt-auto text-small">
+            <summary class="cursor-pointer py-2 font-medium text-blue-deep">Thông tin {{ t('quyTrinh') }}</summary>
+            <ol v-if="p.steps?.length" class="flex flex-wrap items-center gap-1.5 rounded-card border border-ash bg-paper-soft p-2.5 text-small"
+              :aria-label="`Các bước của ${processTitle(p)}`">
+              <li v-for="(c, i) in chips(p)" :key="c.key" class="flex items-center gap-1.5">
+                <span v-if="i > 0" class="text-fog" aria-hidden="true">→</span>
+                <span class="rounded-button border px-2 py-0.5" :class="c.cls">{{ c.text }}<span class="text-fog">{{ c.extra }}</span></span>
+              </li>
+            </ol>
+            <dl class="mt-2 flex flex-wrap justify-between gap-x-4 gap-y-1 text-small">
+              <div><dt class="inline text-fog">Ai được gửi: </dt><dd class="inline">{{ starters(p) }}</dd></div>
+              <div><dt class="inline text-fog">{{ T('vanBan') }}: </dt><dd class="inline">{{ p.document ?? `Không cấp ${t('vanBan')}` }}</dd></div>
+            </dl>
+          </details>
         </article>
       </div>
     </section>

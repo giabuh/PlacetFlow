@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { isDeepStrictEqual } from 'node:util'
 // Admin routes for plugins: preview, install or upgrade, enable or disable, rotate the secret, list.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { HttpError } from '../errors.ts'
@@ -112,9 +113,10 @@ export function pluginRoutes(app: FastifyInstance, { gw, bffToken, idp, log, dep
     const old = await current(manifest)
     const g = await gate(manifest, old, source, replace)
     if (g.code) return reply.code(g.code).send({ message: g.message, ...(g.sourceChange && { code: 'NGUON_KHAC' }) })
-    if (old && majorOf(old.version) !== majorOf(manifest.version)) {
+    const pinned = old && (manifest.schema === 2 || old.manifest.schema === 2)
+    if (old && (majorOf(old.version) !== majorOf(manifest.version) || (pinned && !isDeepStrictEqual(old.manifest, manifest)))) {
       const usedBy = await deployedUsing(topicOf(old.manifest))
-      if (usedBy.length) return reply.code(409).send({ message: 'Còn quy trình đang dùng phiên bản lớn cũ', usedBy })
+      if (usedBy.length) return reply.code(409).send({ message: pinned ? 'Còn quy trình đang dùng thao tác của phiên bản đã cài' : 'Còn quy trình đang dùng phiên bản lớn cũ', usedBy })
     }
     // A Keycloak failure throws before anything is saved; the 4xx for an unlocked client carries its own Vietnamese message.
     let client: { clientId: string; secret: string | null | undefined; created: boolean }

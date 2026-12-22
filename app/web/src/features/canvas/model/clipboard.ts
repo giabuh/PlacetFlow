@@ -19,6 +19,7 @@ export type PasteResult = {
   ops: GraphOp[]
   ids: string[]
   error?: string
+  unresolved?: string[]
 }
 
 export const KEY = 'placetflow.canvas.clipboard'
@@ -38,10 +39,15 @@ export function valid(p: unknown): p is ClipboardPayload {
     if (!obj(n.position) || !Number.isFinite(n.position.x) || !Number.isFinite(n.position.y)) return false
     if (n.size !== undefined && !(obj(n.size) && Number.isFinite(n.size.w) && Number.isFinite(n.size.h))) return false
     if (n.timer !== null && !obj(n.timer)) return false
+    if (n.kind === 'staff' && !(Array.isArray(n.props.fields) && n.props.fields.every((f) => obj(f) && text(f.id)))) return false
+    if (n.kind === 'plugin' && !(obj(n.props.inputs) && Object.values(n.props.inputs).every(text))) return false
+    if (n.kind === 'branch' && !(Array.isArray(n.props.rows) && n.props.rows.every((row) => obj(row) && Array.isArray(row.when) && row.when.every(obj)))) return false
+    if (n.kind === 'write' && !(obj(n.props.key) && Array.isArray(n.props.fields) && n.props.fields.every(obj))) return false
     ids.add(n.id)
   }
   if (!p.edges.every((e) => obj(e) && text(e.id) && text(e.port) && ids.has(e.source as string) && ids.has(e.target as string))) return false
-  if (!p.tables.every((t) => obj(t) && text(t.key))) return false
+  if (!p.tables.every((t) => obj(t) && text(t.key) && Array.isArray(t.inputs) && t.inputs.every(obj)
+    && Array.isArray(t.outputs) && t.outputs.every((o) => obj(o) && (o.values == null || (Array.isArray(o.values) && o.values.every(obj)))))) return false
   if (p.lookups !== undefined && !(list(p.lookups, 200) && p.lookups.every((l) => obj(l) && text(l.name)))) return false
   return p.groups === undefined || (list(p.groups, 200) && p.groups.every((g) => obj(g) && Array.isArray(g.nodes) && g.nodes.every((m) => ids.has(m as string))))
 }
@@ -135,6 +141,10 @@ export function pasteOps(graph: CanvasGraph, payload: ClipboardPayload, at: Canv
   for (let i = 0; i < 200 && covers(dx, dy); i++) { dx += PUSH; dy += PUSH }
 
   const idOf = new Map<string, string>()
+  const fields = new Set(graph.nodes.flatMap((n) => (n.kind === 'start' || n.kind === 'staff') ? (n.props.fields ?? []).map((f) => f.id) : []))
+  const takenFields = new Set([...fields, ...used, ...payload.nodes.flatMap((n) => n.kind === 'staff' ? n.props.fields.map((f) => f.id) : [])])
+  const fieldIds = new Map<string, string>()
+  const unresolved = new Set<string>()
   const nodeOps = payload.nodes.map((src) => {
     const node = structuredClone(src)
     node.id = nextId(used, PREFIX[src.kind])
@@ -146,9 +156,53 @@ export function pasteOps(graph: CanvasGraph, payload: ClipboardPayload, at: Canv
     if (node.parts) delete node.parts.dmn
     // The timer's edge comes back only if that edge was copied (addEdge sets it).
     if (node.timer) node.timer = { ...node.timer, id: partId(node.id, 'Timer', used), edge: null }
+    if (node.kind === 'staff') for (const field of node.props.fields) {
+      const old = field.id
+      if (fields.has(old) || used.has(old)) field.id = nextId(takenFields, 'muc')
+      takenFields.add(field.id)
+      fields.add(field.id)
+      fieldIds.set(old, field.id)
+    }
     if (node.kind === 'rule' && keyOf.has(node.props.table)) node.props.table = keyOf.get(node.props.table)!
     return { op: 'addNode' as const, node }
   })
+  // Resolve after assigning every ID so consumers can precede producers in the array.
+  // Only rewrite typed references. Never search/replace labels, constants or code.
+  function reference(value: string): string {
+    if (typeof value !== 'string') return value
+    if (fieldIds.has(value)) return fieldIds.get(value)!
+    for (const src of payload.nodes) {
+      if (src.kind === 'plugin' && value.startsWith('pl_' + src.id + '_')) return 'pl_' + idOf.get(src.id)! + value.slice(3 + src.id.length)
+      if (value === src.id + '_by') return idOf.get(src.id)! + '_by'
+    }
+    return value
+  }
+  for (const { node } of nodeOps) {
+    if (node.kind === 'plugin') for (const [key, value] of Object.entries(node.props.inputs)) {
+      const mapped = reference(value)
+      if (value && !fields.has(mapped)) unresolved.add(value)
+      node.props.inputs[key] = mapped
+    }
+    if (node.kind === 'branch') for (const row of node.props.rows) for (const condition of row.when) {
+      condition.var = reference(condition.var)
+      if (condition.ref) condition.ref = reference(condition.ref)
+    }
+    if (node.kind === 'write') {
+      node.props.key.from = reference(node.props.key.from)
+      for (const field of node.props.fields) if (field.from) field.from = reference(field.from)
+    }
+    if ((node.kind === 'approval' || node.kind === 'approvalTask' || node.kind === 'staff') && node.props.groupFrom) {
+      node.props.groupFrom = reference(node.props.groupFrom)
+    }
+  }
+  for (const op of ops) if (op.op === 'setTable') {
+    const table = op.value as CanvasTable
+    for (const input of table.inputs) if (input.var) input.var = reference(input.var)
+    for (const output of table.outputs) for (const value of output.values ?? []) {
+      if (value.from === 'data') value.var = reference(value.var)
+      if (value.from === 'choice') value.field = reference(value.field)
+    }
+  }
   const edgeOps: GraphOp[] = payload.edges.map((e) => {
     const id = nextId(used, PREFIX.edge)
     used.add(id)
@@ -160,7 +214,7 @@ export function pasteOps(graph: CanvasGraph, payload: ClipboardPayload, at: Canv
   const groups = (payload.groups ?? []).map((g) => { const id = nextId(taken, 'nhom'); taken.add(id); return { ...structuredClone(g), id, nodes: g.nodes.map((m) => idOf.get(m)!) } })
   const groupOps: GraphOp[] = groups.length ? [{ op: 'setProcess', path: 'groups', value: [...(graph.groups ?? []), ...groups] }] : []
 
-  return { ops: [...nodeOps, ...ops, ...edgeOps, ...groupOps], ids: nodeOps.map((o) => o.node.id) }
+  return { ops: [...nodeOps, ...ops, ...edgeOps, ...groupOps], ids: nodeOps.map((o) => o.node.id), ...(unresolved.size && { unresolved: [...unresolved] }) }
 }
 
 // Ctrl+D: copy and paste in one go, beside the blocks, without touching the clipboard. null when nothing can be copied.

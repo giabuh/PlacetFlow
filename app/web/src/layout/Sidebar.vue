@@ -25,7 +25,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
 </script>
 
 <template>
-  <aside id="sidebar" :data-collapsed="collapsed ? 'true' : undefined"
+  <aside id="sidebar" :role="open ? 'dialog' : undefined" :aria-modal="open || undefined" aria-label="Điều hướng" :data-collapsed="collapsed ? 'true' : undefined"
     class="print:hidden fixed inset-y-0 left-0 z-40 sidebar-focus sidebar-slide flex flex-col border-r-2 border-sidebar-border bg-sidebar-bg text-sidebar-text shadow-subtle motion-reduce:transition-none md:translate-x-0"
     :class="[open ? 'translate-x-0 shadow-pop' : '-translate-x-full', collapsed ? 'w-68 md:w-18' : 'w-68']">
     <div v-if="collapsed" class="mx-2 mt-3 mb-1 shrink-0 rounded-md border border-sidebar-border bg-canvas p-1.5 shadow-subtle">

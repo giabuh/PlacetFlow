@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the hub accepts. Plugins: the core's own manifest check. Packs: a structural check only; the core's pack preview
 // does the full check when a business imports the files.
+import { RESOURCE, resource } from '../../../app/server/studio/resource.ts'
+import { resources } from '../resources.ts'
+import { isSolution } from '../../../app/server/studio/solution.ts'
+import { FILE, manifestProblem, type Manifest } from '../../../app/server/studio/manifest.ts'
 import { checkManifest, MAX_MANIFEST, SEMVER } from '../../../app/server/plugins/manifest.ts'
-import { parseXml } from '../../../app/server/workflow/bpmn.ts'
-import { flowGraph, graphJson } from '../../../app/server/workflow/progress.ts'
+import { parseXml, dataObjects, parsePlugins } from '../../../app/server/workflow/bpmn.ts'
+import { checks, checkName } from '../../../app/server/studio/parallel.ts'
+import { REJECTED_END_ID, APPROVED_END_ID, flowGraph, graphJson } from '../../../app/server/workflow/progress.ts'
 import type { CheckPackInput, PackCheckResult, PackFile, PackNeed, PluginCheckResult, Tag, VersionRuleInput } from './types.ts'
 
 export const TAGS: Tag[] = [
@@ -87,6 +92,73 @@ export function checkPack({ slug, version, files }: CheckPackInput): PackCheckRe
   if (files.reduce((n: number, f: PackFile) => n + bytes(f.content), 0) > MAX_PACK) { bad('Gói vượt quá 1 MB'); return out }
   const byName = new Map<string, string>(files.map((f: PackFile) => [f.name.toLowerCase(), f.content]))
   if (byName.size !== files.length) bad('Có hai tệp trùng tên (không phân biệt hoa thường)')
+  if (byName.has(RESOURCE)) {
+    if (files.length !== 1) bad('Chỉ chọn một tệp resource.json.')
+    try {
+      const item = resource(JSON.parse(byName.get(RESOURCE)!))
+      if (item.id !== slug || item.version !== version) bad('Mã hoặc phiên bản không khớp resource.json.')
+      out.title = item.title
+      out.description = resources[item.kind] + ('fields' in item
+        ? ' · ' + item.fields.map(f => f.name).join(' · ') + (item.kind === 'automation' ? ' · Chưa bật lịch' : '')
+        : item.kind === 'theme' ? ' · ' + item.palette : ' · ' + item.layout.columns + ' cột')
+      out.content = JSON.stringify([{name:RESOURCE,content:JSON.stringify(item)}])
+    } catch (e) { bad(e instanceof SyntaxError ? 'Không đọc được resource.json.' : (e as Error).message) }
+    return out
+  }
+  if (byName.has(FILE)) {
+    if (files.length !== 1) bad('Gói ứng dụng chỉ nhận application.json.')
+    let raw: unknown
+    try { raw = JSON.parse(byName.get(FILE)!) } catch { bad('Không đọc được application.json.'); return out }
+    if (isSolution(raw)) {
+      if (raw.id !== slug || raw.version !== version) bad('Mã hoặc phiên bản không khớp application.json.')
+      out.title = raw.name
+      out.description = [raw.start, ...raw.steps].map(s => s.name).concat(raw.finish).join(' → ')
+      const flags = { review:false, supplement:false, issue:false }
+      const nodes = [
+        { ...flags, id:'start', kind:'startEvent' as const, name:raw.start.name },
+        ...raw.steps.map((s,i) => ({ ...flags, id:'stage'+(i+1), kind:'userTask' as const, name:s.name, staff:true })),
+        { ...flags, id:APPROVED_END_ID, kind:'endEvent' as const, name:raw.finish },
+      ]
+      out.graphs = [{ key:raw.id, name:raw.name, graph:{ start:'start', nodes,
+        edges:nodes.slice(1).map((n,i) => ({ from:nodes[i].id, to:n.id })) } }]
+      out.content = JSON.stringify([{name:FILE,content:JSON.stringify(raw)}])
+      return out
+    }
+    const problem = manifestProblem(raw)
+    if (problem) { bad(problem); return out }
+    const m = raw as Manifest
+    if (m.id !== slug || m.version !== version) bad('Mã hoặc phiên bản không khớp application.json.')
+    out.title = m.workflow.label
+    const parallel = m.payment?.parallel
+    out.description = 'Sổ ghi danh · ' + (parallel ? 'Hai nhóm xét duyệt song song → ' : '') + (m.payment ? (m.payment.child ? 'Luồng con · ' : '') + m.payment.heading + ' → ' : '') + m.workflow.labelStep + ' · ' + m.requirements.map((r) => r.id + ' ' + r.version).join(', ')
+    const flags = { review: false, supplement: false, issue: false }
+    out.graphs = [{ key: m.workflow.id, name: out.title, graph: {
+      start: 'start', nodes: [
+        { ...flags, id: 'start', kind: 'startEvent', name: 'Ghi danh' },
+        ...(parallel ? [
+          { ...flags, id:'split', kind:'parallelGateway', name:'Xét duyệt song song' },
+          ...checks.map(id => ({ ...flags, id, kind:'userTask', name:checkName(id), staff:true })),
+          { ...flags, id:'join', kind:'parallelGateway', name:'Chờ đủ hai kết quả' },
+          { ...flags, id:'outcome', kind:'exclusiveGateway', name:'Cả hai đồng ý?' },
+          { ...flags, id:REJECTED_END_ID, kind:'endEvent', name:'Không ghi danh' },
+        ] : []),
+        ...(m.payment ? [{ ...flags, id:m.payment.step, kind:'userTask' as const, name:m.payment.heading, staff:true }] : []),
+        { ...flags, id: m.workflow.step, kind: 'userTask', name: m.workflow.labelStep, staff: true },
+        { ...flags, id: APPROVED_END_ID, kind: 'endEvent', name: 'Đã xếp lớp' },
+      ], edges: [...(parallel && m.payment ? [
+          { from:'start', to:'split' },
+          ...checks.flatMap(id => [{from:'split',to:id},{from:id,to:'join'}]),
+          { from:'join', to:'outcome' },
+          { from:'outcome', to:m.payment.step, label:'Có' },
+          { from:'outcome', to:REJECTED_END_ID, label:'Không' },
+        ] : [{ from:'start', to:m.payment?.step ?? m.workflow.step }]),
+        ...(m.payment ? [{from:m.payment.step,to:m.workflow.step}] : []),
+        { from:m.workflow.step, to:APPROVED_END_ID }],
+    } }]
+    // Built-ins are part of the core, never dependencies on third-party workers.
+    out.content = JSON.stringify([{ name: FILE, content: JSON.stringify(m) }])
+    return out
+  }
   let goi: { ten?: unknown; nguon?: unknown; plugins?: unknown } | null = null
   try { goi = JSON.parse((byName.get('goi.json') ?? '').replace(/^\uFEFF/, '')) } catch { /* reported below */ }
   if (!goi || typeof goi !== 'object' || Array.isArray(goi) || !String(goi.ten ?? '').trim()) bad('Thiếu goi.json hợp lệ có trường "ten"')
@@ -108,10 +180,26 @@ export function checkPack({ slug, version, files }: CheckPackInput): PackCheckRe
   }
   const processes = [...byName.keys()].filter((n) => n.endsWith('.bpmn20.xml'))
   if (!processes.length) bad('Gói cần ít nhất một quy trình (.bpmn20.xml)')
+  const pins = new Map<string,{major:number;version?:string}>()
   for (const name of [...byName.keys()].filter((n) => n.endsWith('.xml') || n.endsWith('.dmn'))) {
     let doc: ReturnType<typeof parseXml>
     try { doc = parseXml(byName.get(name)) } catch (e) { bad(`${name}: ${(e as Error).message}`); continue }
     if (name.endsWith('.bpmn20.xml')) {
+      try {
+        for (const decl of parsePlugins(dataObjects(doc))) {
+          const need = out.needs?.find(n => n.id === decl.plugin)
+          const prior = pins.get(decl.plugin)
+          if ((prior && (prior.major !== decl.major || prior.version !== decl.version)) ||
+              (decl.version && Number(decl.version.split('.')[0]) !== decl.major) ||
+              (need && (Number(need.minVersion.split('.')[0]) > decl.major ||
+                (decl.version && cmpSemver(need.minVersion,decl.version)>0))))
+            bad(name+' · Phiên bản yêu cầu không khớp bước '+decl.task)
+          pins.set(decl.plugin,{major:decl.major,version:decl.version})
+          const required = decl.version ?? decl.major+'.0.0'
+          if (!need) (out.needs ??= []).push({id:decl.plugin,minVersion:required})
+          else if (cmpSemver(need.minVersion,required)<0) need.minVersion = required
+        }
+      } catch { bad(name+' · Không đọc được khai báo tiện ích.') }
       const graph = graphJson(flowGraph(doc))
       if (!graph.start) bad(`${name}: quy trình không có sự kiện bắt đầu`)
       const proc = doc.getElementsByTagNameNS('http://www.omg.org/spec/BPMN/20100524/MODEL', 'process')[0]

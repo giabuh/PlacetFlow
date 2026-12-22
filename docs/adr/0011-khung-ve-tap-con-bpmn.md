@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # ADR 0011: Khung vẽ dựng trên một tập con BPMN, gói BPMN là nguồn sự thật
 
-Trạng thái: chấp nhận
+Trạng thái: áp dụng cho phiên bản hiện tại. [ADR 0018](0018-json-workflow-source.md) thay đổi nguồn định nghĩa chính cho phiên bản nâng cấp.
 
 ## Bối cảnh
 

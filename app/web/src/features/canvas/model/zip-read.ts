@@ -67,7 +67,7 @@ async function inflate(data: Uint8Array, name: string): Promise<Uint8Array> {
   return out
 }
 
-export async function readZip(bytes: Uint8Array): Promise<ZipEntry[]> {
+export async function readZip(bytes: Uint8Array, application:boolean|'resource' = false): Promise<ZipEntry[]> {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const len = bytes.length
   let eocd = -1
@@ -111,7 +111,7 @@ export async function readZip(bytes: Uint8Array): Promise<ZipEntry[]> {
   for (const e of entries) {
     if (e.flags & 1) fail('Tệp nén có mật khẩu: hãy nén lại không mật khẩu')
     if (e.method !== 0 && e.method !== 8) fail('Tệp nén dùng cách nén chưa hỗ trợ')
-    if (/[/\\]|\.\./.test(e.name) || !(FILE_NAME.test(e.name) || e.name === VIEW_FILE)) fail(`Tên tệp "${e.name}" không hợp lệ`)
+    if (/[/\\]|\.\./.test(e.name) || !(application ? e.name === (application === 'resource' ? 'resource.json' : 'application.json') : FILE_NAME.test(e.name) || e.name === VIEW_FILE)) fail(`Tên tệp "${e.name}" không hợp lệ`)
     if (e.usize > MAX_SIZE) fail(`Tệp "${e.name}" vượt quá 256 KB`)
   }
   if (new Set(entries.map((e) => e.name)).size !== entries.length) {

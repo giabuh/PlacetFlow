@@ -45,6 +45,9 @@ import { cleanupDraftsLater } from './builder/try.ts'
 import { loadSources, lookupHandler } from './sources/lookup.ts'
 import { deployBundled, deploySystem } from './workflow/deploy.ts'
 import { packageToGraph } from './canvas/codec.ts'
+import { studioRoutes } from './studio/routes.ts'
+import { startInspections } from './registers/automation.ts'
+import { registerRoutes } from './registers/routes.ts'
 import { canvasRoutes } from './canvas/routes.ts'
 import { nhapRoutes } from './canvas/nhap.ts'
 import { clearOrgCache } from './canvas/org.ts'
@@ -398,7 +401,9 @@ chatRoutes(app, ctx)
 appRoutes(app, ctx as Parameters<typeof appRoutes>[1])
 suggestRoutes(app, ctx)
 builderRoutes(app, ctx)
-canvasRoutes(app, ctx)
+canvasRoutes(app, { ...ctx, testReceiver: env.CANVAS_TEST_RECEIVER })
+studioRoutes(app, ctx)
+registerRoutes(app, ctx)
 nhapRoutes(app, ctx)
 goiRoutes(app, ctx)
 pluginRoutes(app, ctx)
@@ -471,6 +476,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(1)
   }
   const app = await buildApp()
+  let stopInspections: (() => void) | undefined
+  app.addHook('onClose', async () => stopInspections?.())
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
   // Recover any decision black box seals left pending before a restart and keep retrying transient failures.
@@ -483,6 +490,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   app.pluginCatalog.start()
   // On every deployment: a draft left by a crash is never used again. In the background, so it delays nothing.
   cleanupDraftsLater(platform.gw, platform.bffToken, app.log)
+  stopInspections = startInspections(platform, err => app.log.warn({ err }, 'register inspection failed'))
   startWorker('lookup', lookupHandler(app.log, platform), app.log, { retry: true })
   startWorker('ai-screen', screenHandler(app.log), app.log)
   startWorker('issue-document', issueHandler(app.log), app.log, { retry: true })

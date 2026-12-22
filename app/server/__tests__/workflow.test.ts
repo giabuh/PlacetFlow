@@ -192,7 +192,11 @@ test('staff requests supplement with a question; only owner edits original field
   state.user = { username: 'sv2', roles: ['sinh-vien'] }
   assert.equal((await call('/api/tasks/t1', { values: { title: 'Hack', docType: 'xe-buyt' } })).statusCode, 403)
   state.user = { username: 'sv1', roles: ['sinh-vien'] }
-  const res = await call('/api/tasks/t1', { values: { title: 'Đi xe buýt tuyến 19', docType: 'xe-buyt', initiator: 'sv2', aiVerdict: 'hop-le' } })
+  const values = { title: 'Đi xe buýt tuyến 19', docType: 'xe-buyt' }
+  const injected = await call('/api/tasks/t1', { values: { ...values, initiator: 'sv2', aiVerdict: 'hop-le' } })
+  assert.equal(injected.statusCode, 400)
+  assert.equal(state.vars.title, 'Đi xe buýt')
+  const res = await call('/api/tasks/t1', { values })
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(state.vars.initiator, 'sv1')
   assert.equal(state.vars.aiVerdict, '')
@@ -584,7 +588,7 @@ test('catalog fields and the supplement step carry the hint goiYMuc gives a fiel
   assert.equal(review.json().form.some((f: Record<string, unknown>) => 'hint' in f), false)
 })
 
-test('inbox rows carry the process key and the latest name of that process', async (t) => {
+test('inbox rows carry the process key and name of their deployed definition', async (t) => {
   const { call } = await fixture(t, {
     user: { username: 'officer', roles: ['ctsv'] },
     queryTasks: [{ id: 't1', taskDefinitionKey: 'ctsvReview', name: 'Phòng CTSV duyệt', processDefinitionId: 'xac-nhan-sinh-vien:1:7', variables: [] }],
@@ -1836,4 +1840,50 @@ test('nobody decides on a case they sent: single 403, batch skipped, the supplem
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'bo-sung', comment: 'Nêu rõ tuyến xe' } })).statusCode, 200)
   state.user = { username: 'sv1', roles: ['sinh-vien'] }
   assert.equal((await call('/api/tasks/t1', { values: { title: 'Đi xe buýt tuyến 19', docType: 'xe-buyt' } })).statusCode, 200)
+})
+
+test('staff receive only permitted context, changes and linked fields and cannot inject another field', async (t) => {
+  const policy = '<dataObject id="taskFields" name="taskFields"><extensionElements><flowable:value>{"nhap":{"read":["title","sv_class_name"],"write":["soLieu"]}}</flowable:value></extensionElements></dataObject>'
+  const { call, state } = await staffFixture(t, {
+    task: { ...staffTask, processDefinitionId: 'xac-nhan-sinh-vien:2:1' },
+    bpmnXml: BPMN_XML.replace('</process>', policy + '<userTask id="nhap"><extensionElements><flowable:formProperty id="soLieu" type="long"/></extensionElements></userTask></process>'),
+    vars: { ...LOOKED_UP, initiator: 'sv1', title: 'Ghi danh lần hai', note: 'private-fee', sv_full_name: 'private-student',
+      comment: 'private-comment', aiVerdict: 'hop-le', aiReview: 'private-review', issueError: 'private-details',
+      revisionHistory: JSON.stringify([{ comment: 'private-revision', changes: [] }]),
+      supplementChanges: JSON.stringify([{ id: 'note', before: 'private-fee', after: 'private-change' }]) },
+  })
+  const res = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.doesNotMatch(res.body, /private-/)
+  assert.deepEqual(res.json().details.map((d: { id: string }) => d.id), ['title'])
+  assert.equal(res.json().linked[0].fields[0].value, 'K22')
+  assert.equal((await call('/api/tasks/t1', { values: { soLieu: 1, note: 'no' } })).statusCode, 400)
+  assert.ok(!state.writes.some((w) => w.path === '/workflow/runtime/tasks/t1'))
+  assert.equal((await call('/api/tasks/t1', { values: { soLieu: 1 } })).statusCode, 200)
+})
+
+test('inbox uses the running definition for each version of the same staff step', async (t) => {
+  const ids = ['enroll:1:a', 'enroll:2:b']
+  const { call } = await staffFixture(t, {
+    queryTasks: ids.map((id) => ({ ...staffTask, id, processDefinitionId: id, variables: [] })),
+    route: (path, opts) => opts.raw ? BPMN_XML.replace('Giấy xác nhận sinh viên', path.includes('1') ? 'Old enrollment' : 'New enrollment')
+      .replace('userTask id="ctsvReview"', 'userTask id="nhap"').replace('id="decision"', 'id="amount"') : undefined,
+  })
+  const rows = (await call('/api/tasks', undefined, 'GET')).json()
+  assert.deepEqual(rows.map((r: { processDefinitionId: string }) => r.processDefinitionId), ids)
+  assert.deepEqual(rows.map((r: { process: string }) => r.process), ['Old enrollment', 'New enrollment'])
+  assert.equal(rows[0].mode, 'staff')
+})
+
+test('a previously opened staff task rechecks membership on read and write after revocation', async (t) => {
+  const { call, state } = await staffFixture(t, { vars: { title: 'Private enrollment' } })
+  assert.match((await call('/api/tasks/t1', undefined, 'GET')).body, /Private enrollment/)
+  state.user = { username: 'tc1', roles: [] }
+  assert.deepEqual((await call('/api/tasks', undefined, 'GET')).json(), [])
+  assert.ok(!state.paths.some((p) => p.path === '/workflow/query/tasks' && p.body?.candidateGroupIn))
+  const read = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(read.statusCode, 403)
+  assert.doesNotMatch(read.body, /Private enrollment/)
+  assert.equal((await call('/api/tasks/t1', { values: { soLieu: 2 } })).statusCode, 403)
+  assert.ok(!state.writes.some((w) => w.path === '/workflow/runtime/tasks/t1'))
 })

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
+import { createServer } from 'node:http'
 import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -72,7 +73,8 @@ const zipNames = (buf: Buffer) => {
 }
 
 // Flowable, PostgREST and Keycloak in small: `deployed` maps a key to { version, name, xml, dmns: [{ name, xml }] }.
-async function harness(t: TestContext, { user = ADMIN, deployed = {}, missingDmn = [], failDmn = null, orgDown = false, rows = {}, pluginRows = [], bundledKeys, executeOk = Infinity, dichVu }: {
+async function harness(t: TestContext, { testReceiver, user = ADMIN, deployed = {}, missingDmn = [], failDmn = null, orgDown = false, rows = {}, pluginRows = [], bundledKeys, executeOk = Infinity, dichVu }: {
+  testReceiver?: string
   user?: AuthUser
   deployed?: Record<string, DeployedEntry>
   missingDmn?: string[]
@@ -143,7 +145,7 @@ async function harness(t: TestContext, { user = ADMIN, deployed = {}, missingDmn
     return { status: 200, body: [{ id: 'kc-1111', username: 'alice' }] }
   }
   const logger = { level: 'info', stream: { write: (l: string) => lines.push(JSON.parse(l)) } }
-  const app = await buildApp({ logger, gw, idp, bffToken: async () => 'service', verifyUser: async () => user, ...(bundledKeys && { bundledKeys }), ...(dichVu !== undefined && { dichVu }) } as unknown as AppDeps)
+  const app = await buildApp({ logger, gw, idp, ...(testReceiver && { env: { CANVAS_TEST_RECEIVER: testReceiver } }), bffToken: async () => 'service', verifyUser: async () => user, ...(bundledKeys && { bundledKeys }), ...(dichVu !== undefined && { dichVu }) } as unknown as AppDeps)
   t.after(() => app.close())
   const call = (url: string, payload?: unknown, method: 'GET' | 'POST' = 'POST') => app.inject({ method, url, headers: { authorization: 'Bearer t' }, ...(payload === undefined ? {} : { payload } as { payload: Record<string, unknown> }) })
   return { call, calls, lines, deployed, deps }
@@ -1004,3 +1006,100 @@ test('try and try-batch accept a plugin block of an enabled plugin and refuse a 
   const refused = await off.call('/api/admin/canvas/try', body)
   assert.equal(refused.statusCode >= 400, true)
 }) 
+
+const samplePlugin = () => ({ graph: pluginGraph(), inspect: true, values: { mst: '123456', title: 'Private title', soTien: 1 },
+  looked: { cb: { found: false, columns: {} } }, choices: { approval1: 'duyet' } })
+const canvasTry = '/api/admin/canvas/try'
+const testPlugin = '/api/admin/canvas/test-plugin'
+const installed = [{ id: PLUGIN.id, manifest: PLUGIN, enabled: true }]
+test('simulation and replay never send a job, load a record or accept caller checkpoints', async (t) => {
+  const { call, calls } = await harness(t, { pluginRows: installed })
+  const body = samplePlugin()
+  const res = await call(canvasTry, body)
+  assert.equal(res.statusCode, 200, res.body)
+  const trace = res.json<CanvasTryResponse>().trace!
+  const index = trace.frames.findIndex(f => f.node === 'plugin1')
+  assert.ok(index > 0)
+  assert.deepEqual(trace.frames[index].input.map(v => v.value), ['123456'])
+  assert.deepEqual(trace.frames[index].output.map(v => v.value), ['0101234567'])
+  assert.equal(trace.frames[index].test, undefined)
+  const replay = { graph: body.graph, id: trace.id, index, port: 'invalid' }
+  const one = await call(canvasTry, { ...replay, mode: 'step' })
+  assert.equal(one.statusCode, 200, one.body)
+  assert.equal(one.json().trace.paused, true)
+  assert.equal(one.json().trace.frames.length, index + 1)
+  assert.equal(one.json().path.at(-1).port, 'invalid')
+  const rest = await call(canvasTry, { ...replay, mode: 'continue', variables: [{ name: 'mst', value: 'fake' }] })
+  assert.equal(rest.json().outcome, 'rejected')
+  assert.deepEqual(rest.json().trace.frames[index].input, trace.frames[index].input)
+  assert.equal((await call(canvasTry, { ...replay, index: 400, mode: 'step' })).statusCode, 400)
+  assert.equal((await call(canvasTry, { ...replay, port: 'fake', mode: 'step' })).statusCode, 400)
+  assert.equal((await call(canvasTry, { ...body, useOwnRecord: true })).statusCode, 400)
+  assert.equal((await call(canvasTry, { ...body, readKeys: { cb: 'x' } })).statusCode, 400)
+  assert.equal((await call(testPlugin, { ...replay, confirm: true, url: 'https://example.invalid' })).statusCode, 403)
+  body.graph.nodes[0].name = 'Đổi tên'
+  assert.equal((await call(canvasTry, { ...replay, mode: 'step' })).statusCode, 409)
+  assert.deepEqual(reads(calls), [])
+  assert.deepEqual(calls.filter(c => c.path.startsWith('/workflow/runtime/') || c.path.includes('external-worker') || c.path.includes('plugin_run')), [])
+})
+
+test('integration test sends once to the pinned test receiver with fresh authorization, even across replay', async t => {
+  const requests: { auth?: string; body: string }[] = []
+  const server = createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    requests.push({ auth: req.headers.authorization, body })
+    res.writeHead(requests.length === 1 ? 200 : 503).end('private-receiver-details')
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => { server.close() })
+  const address = server.address()
+  assert.ok(address && typeof address === 'object')
+  const testReceiver = JSON.stringify({ url: 'http://127.0.0.1:' + address.port + '/sink', label: 'Test only',
+    token: 'receiver-secret', role: 'tester', plugin: PLUGIN.id, version: PLUGIN.version })
+  const user = { ...ADMIN, id: 'a', roles: [...ADMIN.roles, 'tester'] }
+  const { call, lines } = await harness(t, { user, pluginRows: installed, testReceiver })
+  const body = samplePlugin()
+  const res = await call(canvasTry, body)
+  const trace = res.json<CanvasTryResponse>().trace!
+  const index = trace.frames.findIndex(f => f.node === 'plugin1')
+  assert.equal(trace.frames[index].test?.label, 'Test only')
+  assert.doesNotMatch(res.body, /receiver-secret|127.0.0.1/)
+  const target = { graph: body.graph, id: trace.id, index, confirm: true }
+  const retry = await call(canvasTry, { ...target, mode: 'continue' })
+  assert.equal((await call(testPlugin, { ...target, confirm: false })).statusCode, 403)
+  user.id = 'b'
+  assert.equal((await call(testPlugin, target)).statusCode, 409)
+  user.id = 'a'
+  user.roles.pop()
+  assert.equal((await call(testPlugin, target)).statusCode, 403)
+  user.roles.push('tester')
+  assert.equal(requests.length, 0)
+  const results = await Promise.all([call(testPlugin, target), call(testPlugin, { ...target, id: retry.json().trace.id })])
+  assert.deepEqual(results.map(r => r.statusCode).sort(), [200, 409])
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].auth, 'Bearer receiver-secret')
+  assert.deepEqual(JSON.parse(requests[0].body).inputs, { taxCode: '123456' })
+  assert.doesNotMatch(requests[0].body, /Private title|allowBranch|receiver-secret/)
+  const fresh = { ...target, id: (await call(canvasTry, body)).json().trace.id }
+  const uncertain = await call(testPlugin, fresh)
+  assert.equal(uncertain.statusCode, 502)
+  assert.doesNotMatch(uncertain.body, /private-receiver-details/)
+  assert.equal((await call(testPlugin, fresh)).statusCode, 409)
+  assert.equal(requests.length, 2)
+  assert.doesNotMatch(JSON.stringify(lines.filter(l => l.msg === 'canvas integration test')), /123456|receiver-secret/)
+})
+
+test('replaying a later visit never executes the rule tables in its prefix again', async t => {
+  const { call, calls } = await harness(t)
+  const body = TRY({ inspect: true })
+  const result = await call(canvasTry, body)
+  const trace = result.json<CanvasTryResponse>().trace!
+  const index = trace.frames.length - 1
+  assert.ok(calls.some(c => c.path.includes('dmn-rule/execute')))
+  calls.length = 0
+  const again = await call(canvasTry, { graph: body.graph, id: trace.id, index, mode: 'continue' })
+  assert.equal(again.statusCode, 200, again.body)
+  assert.deepEqual(again.json().path, result.json().path)
+  assert.ok(!calls.some(c => c.path.includes('dmn-rule/execute')))
+})

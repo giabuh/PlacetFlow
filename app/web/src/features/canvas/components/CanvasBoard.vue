@@ -14,14 +14,16 @@ import NoteNode from './NoteNode.vue'
 import GroupNode from './GroupNode.vue'
 import GroupFrame from './GroupFrame.vue'
 import FlowEdge from './FlowEdge.vue'
+import UiDialog from '../../../ui/UiDialog.vue'
 import InsertPicker from './InsertPicker.vue'
 import BlockHoverCard from './BlockHoverCard.vue'
 import SelectionToolbar from './SelectionToolbar.vue'
+import { detailMode, showDetail, type DetailMode } from '../model/summary.ts'
 import { blockFacts } from '../model/block-facts.ts'
 import { clipboardKey, withoutRemovals, dropOps, isBlockKind, isPan, isStepKey, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges, revealShift, startViewport, viewCentre, type EdgeChangeLike, type NodeChangeLike } from '../model/board-events.ts'
-import { KIND_FAMILY, KIND_SVG, newBlockOps, titleOf } from '../model/blocks.ts'
+import { KIND_FAMILY, KIND_SVG, newBlockOps, PORT_LABEL, titleOf } from '../model/blocks.ts'
 import { TILE } from '../model/tile-tones.ts'
-import { MULTI_WIRED, insertExistingOnEdgeOps, insertOnEdgeOps, insertOnPortOps, spliceChainOps, type FreePort } from '../model/insert.ts'
+import { chooseContinuation, continuation, insertionTarget, MULTI_WIRED, insertExistingOnEdgeOps, insertOnEdgeOps, insertOnPortOps, spliceChainOps, type FreePort } from '../model/insert.ts'
 import { dropTarget, placeHits, shiftOf, snap } from '../model/drop-hint.ts'
 import { NODE_SIZE } from '../model/contract.ts'
 import { bodySize, LABEL_H } from '../model/geometry.ts'
@@ -82,6 +84,7 @@ const props = defineProps({
   dataMap: { type: Object as PropType<CanvasDataMap>, default: () => ({}) },
   selection: { type: Array as PropType<string[]>, default: () => [] }, // the store's list of selected ids
   editing: Boolean,
+  displayOptions: Boolean,
   overlay: { type: Object as PropType<BoardOverlay | null>, default: null },
   assistantNotes: { type: Object as PropType<Record<string, number>>, default: () => ({}) },
   catalog: { type: Object as PropType<CanvasCatalog | null>, default: null },
@@ -187,7 +190,16 @@ function openFor(id: string) {
   return nextTick()
 }
 
+const vp = ref<Viewport>({ x: 0, y: 0, zoom: 1 })
+const displayKey = 'placetflow.canvas.detail'
+const display = ref<DetailMode>('auto')
+try { display.value = detailMode(localStorage.getItem(displayKey)) } catch { /* storage disabled */ }
+watch(display, (value) => {
+  try { localStorage.setItem(displayKey, value) } catch { /* keep this session's choice */ }
+})
+
 provide<CanvasBoardCtx>('canvas-board', {
+  detailed: computed(() => showDetail(display.value, vp.value.zoom)),
   flow,
   originals,
   toggleGroup,
@@ -277,7 +289,25 @@ watch(only, hideCard)
 watch(() => props.graph.nodes, (nodes) => { if (hover.value && !nodes.some((n) => n.id === hover.value.id)) hideCard() })
 onBeforeUnmount(hideCard)
 
-const onConnect = (c: Connection) => send(opsFromConnect(props.graph, c))
+let connecting: FreePort | null = null
+function startConnection({ nodeId, handleId, handleType }: { nodeId?: string; handleId: string | null; handleType?: string }) {
+  connecting = nodeId && handleId && handleType === 'source' ? { source: lastOf(nodeId), port: handleId } : null
+}
+function onConnect(c: Connection) {
+  connecting = null
+  send(opsFromConnect(props.graph, c))
+}
+function endConnection(event?: MouseEvent | TouchEvent) {
+  const source = connecting
+  connecting = null
+  if (!source || !event || props.tryOpen) return
+  const at = 'changedTouches' in event ? event.changedTouches[0] : event
+  if (!at) return
+  const el = document.elementFromPoint(at.clientX, at.clientY)
+  if (!el || !root.value?.contains(el) || !el.closest('.vue-flow__pane') || el.closest('.vue-flow__node, .vue-flow__edge')) return
+  const target = insertionTarget(props.graph, source.source, source.port)
+  if (target) openPicker(target, null, { x: at.clientX, y: at.clientY })
+}
 
 const typing = (el: EventTarget | null) => (el as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"]')
 // What Delete removes: the clicked copy's edge for one selected block, every selected block otherwise.
@@ -317,7 +347,7 @@ function placed(make: () => PasteResult | null | false | undefined, word: string
     applyOps(props.graph, r.ops!)
     send(r.ops)
     emit('select-many', r.ids)
-    toast({ title: `Đã ${word} ${r.ids!.length} khối` })
+    toast({ title: `Đã ${word} ${r.ids!.length} khối`, message: r.unresolved?.length ? 'Cần nối lại dữ liệu cho plugin · ' + r.unresolved.join(', ') : '' })
     return true
   } catch (err) {
     console.warn('canvas: paste refused', (err as Error).message)
@@ -349,7 +379,15 @@ const bar = computed(() => {
 })
 
 function onKey(e: KeyboardEvent) {
-  if (typing(e.target)) return
+  if (typing(e.target) || picker.value || pending.value) return
+  if (e.key === '/' && !props.tryOpen && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault()
+    const source = only.value ?? props.graph.nodes.find((n) => n.kind === 'start')?.id
+    const target = source && insertionTarget(props.graph, lastOf(source))
+    if (target) openPicker(target, null)
+    else toast({ title: 'Chọn một đường nối hoặc dấu cộng của nhánh muốn chèn.' })
+    return
+  }
   if (stepKeys && isStepKey(e, root.value)) { e.preventDefault(); return driver.next() }
   const clip = clipboardKey(e)
   if (clip) {
@@ -377,10 +415,12 @@ function pick(kind: string) {
 
 // The + picker: opens under the button; a pick inserts on the edge or after the port. Focus returns to the + (or the board).
 const picker = ref<PickerState | null>(null) // { target: { edge } | { port }, trigger, at }
-function openPicker(target: PickerTarget, trigger: HTMLElement | null) {
+function openPicker(target: PickerTarget, trigger: HTMLElement | null, point?: CanvasPoint) {
   if (picker.value?.trigger === trigger) return closePicker()
   const box = root.value!.getBoundingClientRect()
-  const r = trigger!.getBoundingClientRect()
+  const r = trigger?.getBoundingClientRect() ?? {
+    left: point?.x ?? box.left + box.width / 2 - 144, bottom: point?.y ?? box.top + 36,
+  }
   picker.value = { target, trigger, at: {
     x: Math.round(Math.max(8, Math.min(r.left - box.left, box.width - 296))),
     y: Math.round(Math.max(8, Math.min(r.bottom - box.top + 6, box.height - 328))),
@@ -391,10 +431,35 @@ function closePicker() {
   picker.value = null
   nextTick(() => (t?.isConnected ? t : root.value)?.focus())
 }
+const pickerTitle = computed(() => {
+  const target = picker.value?.target
+  const edge = props.graph.edges.find((e) => e.id === target?.edge)
+  return edge ? `Chèn giữa ${nameOf(edge.source)} và ${nameOf(edge.target)}` : target?.port ? `Thêm sau ${nameOf(target.port.source)}` : ''
+})
+const pending = shallowRef<{ graph: CanvasGraph; ops: GraphOp[]; plan: NonNullable<ReturnType<typeof continuation>> } | null>(null)
+const chosen = ref('')
+function preview(ops: GraphOp[]) {
+  const plan = continuation(props.graph, ops)
+  if (!plan) return false
+  chosen.value = ''
+  pending.value = { graph: props.graph, ops, plan }
+  return true
+}
+function confirmInsert() {
+  const request = pending.value
+  if (!request || !chosen.value) return
+  pending.value = null
+  // A validation response may replace the graph with an equivalent object while the dialog is open.
+  if (request.graph !== props.graph && JSON.stringify(request.graph) !== JSON.stringify(props.graph)) return toast({ title: 'Sơ đồ vừa thay đổi. Hãy chọn lại vị trí chèn.' })
+  send(chooseContinuation(props.graph, request.ops, chosen.value))
+}
 function insertPicked(kind: string) {
   const { edge, port } = picker.value!.target
-  try { send((edge ? insertOnEdgeOps(props.graph, edge, kind) : insertOnPortOps(props.graph, port!, kind)).ops) } catch (err) { toast({ title: (err as Error).message, tone: 'bad' }) }
   closePicker()
+  try {
+    const { ops } = edge ? insertOnEdgeOps(props.graph, edge, kind) : insertOnPortOps(props.graph, port!, kind)
+    if (!preview(ops)) send(ops)
+  } catch (err) { toast({ title: (err as Error).message, tone: 'bad' }) }
 }
 
 // Drag and drop (spec §4): from the palette ({ kind }, pointer events on the window) or an unconnected block on the board
@@ -543,6 +608,7 @@ function finish(dropped: boolean) {
 // The drop: the preview's own ops, one emit. The rebuild that follows puts every block where the preview had it; if the
 // graph did not change (the screen refused the ops), the shifted blocks slide back.
 function drop(ops: GraphOp[], id = (ops.find((o) => o.op === 'addNode') as { node: CanvasNode } | undefined)?.node.id) {
+  if (!session?.chain && preview(ops)) { finish(false); return }
   const before = props.graph
   finish(true)
   if (!still()) { settled = id!; setTimeout(() => { settled = null }, 300) }
@@ -612,7 +678,6 @@ watch(() => dimensions.value.width, (w) => {
 // the player and the camera; everything it needs from the DOM and Vue Flow comes from here. A dot and a viewport per frame stay in
 // refs of their own, so nothing in the overlay (and so no route) is rebuilt.
 const dot = shallowRef<CanvasPoint | null>(null)
-const vp = ref<Viewport>({ x: 0, y: 0, zoom: 1 })
 const cardBox = ref<HTMLElement | null>(null)
 let stepKeys = false
 // The part of the board the person can see: the try panel floats over its right side.
@@ -722,7 +787,7 @@ defineExpose({
 <template>
   <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey" @pointerdown.capture="onPanDown" @pointermove.capture="onPanMove" @pointerup.capture="endPan" @pointercancel.capture="endPan" @pointerleave="pointerOut" @wheel.capture="driver.userMoved()">
     <VueFlow :nodes="nodes" :edges="edges" :class="{ 'blk-focus': flow, 'blk-moving': sliding, 'blk-chain-drag': chainDrag }" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true"
-      :min-zoom="0.2" :max-zoom="2" :zoom-on-double-click="false" @nodes-change="onNodesChange" @edges-change="onEdgesChange" @connect="onConnect"
+      :min-zoom="0.2" :max-zoom="2" :zoom-on-double-click="false" @nodes-change="onNodesChange" @edges-change="onEdgesChange" @connect="onConnect" @connect-start="startConnection" @connect-end="endConnection"
       @viewport-change="onViewport" @node-click="onNodeClick" @selection-end="onSelectionEnd" @node-double-click="onNodeDouble" @node-drag-start="onNodeDragStart" @node-drag="onNodeDrag" @node-drag-stop="finish(false)" @node-mouse-enter="onEnter" @node-mouse-leave="onLeave"
       @move-start="moveTo(true)" @move-end="moveTo(false)" @edge-click="({ edge }) => graph.edges.some((x) => x.id === edge.id) && emit('select', edge.id)"
       @pane-click="emit('select', null); linking = null">
@@ -776,6 +841,28 @@ defineExpose({
       </div>
     </Teleport>
     <BlockHoverCard v-if="hover" ref="cardRef" :facts="hover.facts" :at="hover.at" />
-    <InsertPicker v-if="picker" :at="picker.at" :with-end="!!picker.target.port" @pick="insertPicked" @close="closePicker" />
+    <select v-if="displayOptions && !tryOpen" :value="display" @change="display = detailMode(($event.target as HTMLSelectElement).value)" aria-label="Chi tiết khối" title="Chi tiết khối"
+      class="absolute top-3 right-3 z-10 h-9 max-w-44 cursor-pointer rounded-button border border-smoke bg-canvas px-2 text-small text-steel hover:border-blue">
+      <option value="auto">Theo mức thu phóng</option>
+      <option value="compact">Thu gọn</option>
+      <option value="detail">Luôn hiện chi tiết</option>
+    </select>
+    <UiDialog :open="!!pending" title="Chọn nhánh đi tiếp" confirm-label="Chèn khối" cancel-label="Hủy"
+      :confirm-disabled="!chosen" @confirm="confirmInsert" @close="pending = null">
+      <template v-if="pending">
+        <p class="text-body wrap-anywhere">Chèn <strong>{{ pending.plan.node.name }}</strong> sau {{ nameOf(pending.plan.from) }}.</p>
+        <fieldset class="flex min-w-0 flex-col gap-2">
+          <legend class="mb-2 text-body font-semibold wrap-anywhere">Nhánh nào sẽ nối đến {{ nameOf(pending.plan.to) }}?</legend>
+          <label v-for="port in pending.plan.ports" :key="port" class="flex min-h-11 cursor-pointer items-center gap-3 rounded-button border px-3 py-2 text-body"
+            :class="chosen === port ? 'border-blue bg-blue-tint' : 'border-smoke hover:bg-paper'">
+            <input v-model="chosen" type="radio" name="continuation" :value="port" />
+            <span class="wrap-anywhere">{{ PORT_LABEL(pending.plan.node)[port] || 'Đi tiếp' }}</span>
+            <span v-if="chosen && chosen !== port" class="ml-auto text-small text-steel">Chưa nối</span>
+          </label>
+        </fieldset>
+        <p class="text-small text-steel">Nối các nhánh còn lại bằng dấu cộng trên sơ đồ trước khi triển khai.</p>
+      </template>
+    </UiDialog>
+    <InsertPicker v-if="picker" :context="pickerTitle" :at="picker.at" :with-end="!!picker.target.port" @pick="insertPicked" @close="closePicker" />
   </div>
 </template>

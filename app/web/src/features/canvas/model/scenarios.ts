@@ -11,6 +11,8 @@ import type { BranchNode, CanvasBranchRow, CanvasCatalogRole, CanvasCondition, C
 
 type EvalValue = string | number | boolean | typeof UNKNOWN | undefined
 
+type Observer = (node: CanvasNode, seen: number, vars: ReadonlyMap<string, EvalValue>) => () => void
+
 type WalkStep = {
   node: string
   port: string | null
@@ -214,7 +216,7 @@ function withGuards(lookups: CanvasLookup[], when: CanvasCondition[]): CanvasCon
 }
 
 // One walk. `reread` (generator only): values a lookup block reads on every lookup visit after the first.
-function walk(graph: CanvasGraph, state: Partial<TryState>, inputs: TryInputs | null, reread: Record<string, EvalValue> | null = null): WalkResult {
+function walk(graph: CanvasGraph, state: Partial<TryState>, inputs: TryInputs | null, reread: Record<string, EvalValue> | null = null, observe?: Observer): WalkResult {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   const vars = variablesOf(graph, state, inputs)
   const edges: string[] = []
@@ -285,6 +287,14 @@ function walk(graph: CanvasGraph, state: Partial<TryState>, inputs: TryInputs | 
       }
       return { port: 'out' }
     }
+    if (kind === 'plugin') {
+      const sample = inputs?.plugins?.find(p => p.id === node.id)?.sample
+      if (!sample) return { unknown: true }
+      for (const [id, value] of Object.entries(sample.writes)) vars.set(`pl_${node.id}_${id}`, value)
+      const port = state.pluginPorts?.[node.id] ?? sample.port
+      vars.set(`pl_${node.id}_port`, port)
+      return { port }
+    }
     if (kind === 'issue') return { port: state.issueFails ? 'failed' : 'issued' }
     return { port: 'out' }
   }
@@ -295,11 +305,13 @@ function walk(graph: CanvasGraph, state: Partial<TryState>, inputs: TryInputs | 
     const seen = (visits.get(node.id) ?? 0) + 1
     if (seen > MAX_VISITS) return done({ stoppedAt: node.id })
     visits.set(node.id, seen)
+    const finish = observe?.(node, seen, vars)
     if (node.kind === 'end') {
       steps.push({ node: node.id, port: null, edge: null })
       return done({ end: node.id })
     }
     const s = stepOf(node, seen)
+    finish?.()
     if (s.unknown) return done({ unknown: node.id })
     if (s.stop) return done({ stoppedAt: node.id })
     const edge = s.port === 'timer'
@@ -315,8 +327,8 @@ function walk(graph: CanvasGraph, state: Partial<TryState>, inputs: TryInputs | 
 
 // The path the server would answer for this try state: `edges` in walk order, the end reached or the block it stopped at.
 // `unknown` is the block the client cannot evaluate (the path is cut there). `inputs` (tryInputs) types the lookup columns.
-export function predictPath(graph: CanvasGraph, state: Partial<TryState>, inputs: TryInputs | null = null): PredictedPath {
-  const p = walk(graph, state, inputs)
+export function predictPath(graph: CanvasGraph, state: Partial<TryState>, inputs: TryInputs | null = null, observe?: Observer): PredictedPath {
+  const p = walk(graph, state, inputs, null, observe)
   return { edges: p.edges, end: p.end, stoppedAt: p.stoppedAt, unknown: p.unknown, steps: p.steps }
 }
 

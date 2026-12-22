@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Inserting a block on an edge or a free port, shifting downstream blocks to make room, and the drag-and-drop hit tests.
-import { newBlockOps } from './blocks.ts'
+import { newBlockOps, PORT_LABEL } from './blocks.ts'
+import { portLabelReserve } from './geometry.ts'
 import { applyOps, connectOps, moveOps } from './ops.ts'
 import { portsOf } from './contract.ts'
 import { chainOf, expandGroups } from './groups.ts'
@@ -12,6 +13,8 @@ export type SpliceChainResult =
   | { ok: false; reason: string; order?: undefined; ops?: undefined }
 
 const GAP = 80
+// Leave a lane for each outcome label and its + button before the next step.
+const labelRoom = (node: CanvasNode) => portsOf(node).length > 1 ? portLabelReserve(node, PORT_LABEL(node)) : 0
 const byId = (g: CanvasGraph, id: string): CanvasNode | undefined => g.nodes.find((n) => n.id === id)
 const box = (n: { position: CanvasPoint; size: CanvasSize }, p: CanvasPoint = n.position): Rect => ({ x: p.x, y: p.y, w: n.size.w, h: n.size.h })
 const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
@@ -19,26 +22,35 @@ const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a
 // Anything (any block or note, wired or not) the inserted block (or chain: its bounding box) lands on is pushed right, and so is whatever that push lands on.
 export function makeRoomOps(graph: CanvasGraph, insertedId: string | string[]): GraphOp[] {
   const ids = [insertedId].flat()
-  const parts = ids.map((id) => box(byId(graph, id)!))
+  const parts = ids.map((id) => {
+    const node = byId(graph, id)!
+    const body = box(node)
+    return { ...body, w: body.w + labelRoom(node) }
+  })
   const x0 = Math.min(...parts.map((b) => b.x))
   const y0 = Math.min(...parts.map((b) => b.y))
   const ins = { x: x0, y: y0, w: Math.max(...parts.map((b) => b.x + b.w)) - x0, h: Math.max(...parts.map((b) => b.y + b.h)) - y0 }
   const items = new Map([...graph.nodes, ...graph.notes].filter((n) => !ids.includes(n.id)).map((n) => [n.id, n]))
   const dx = ins.w + GAP
-  const moved = new Set<string>()
+  const moved = new Map<string, Rect>()
   // A shifted item can land on the next one, so repeat until nothing new is pushed.
   for (let grew = true; grew;) {
     grew = false
     for (const [id, n] of items) {
       if (moved.has(id)) continue
-      const hit = overlaps(box(n), ins) || [...moved].some((m) => overlaps(box(n), box(items.get(m)!, { x: items.get(m)!.position.x + dx, y: items.get(m)!.position.y })))
-      if (hit) { moved.add(id); grew = true }
+      const body = box(n)
+      if (!overlaps(body, ins) && ![...moved.values()].some((other) => overlaps(body, other))) continue
+      // A shifted block's free handle must stay clickable beside its label.
+      const free = 'kind' in n && portsOf(n).some((port) => !graph.edges.some((e) => e.source === id && e.port === port))
+      const extra = 'kind' in n ? labelRoom(n) + (free ? 56 : 0) : 0
+      moved.set(id, { ...body, x: body.x + dx, w: body.w + extra })
+      grew = true
     }
   }
-  return moveOps(Object.fromEntries([...moved].map((id) => { const p = items.get(id)!.position; return [id, { x: p.x + dx, y: p.y }] })))
+  return moveOps(Object.fromEntries([...moved].map(([id, { x, y }]) => [id, { x, y }])))
 }
 
-const rightOf = (src: CanvasNode): CanvasPoint => ({ x: src.position.x + src.size.w + GAP, y: src.position.y })
+const rightOf = (src: CanvasNode): CanvasPoint => ({ x: src.position.x + src.size.w + GAP + labelRoom(src), y: src.position.y })
 
 // After `first` (which puts block `id` right of `source`), wires `source:port` to it, then the extra ops, and makes room: one undo step.
 function wireOps(graph: CanvasGraph, first: GraphOp[], id: string, source: string, port: string, extra: { remove: GraphOp[]; target?: string }): GraphOp[] {
@@ -151,4 +163,41 @@ export function nearestFreePort(graph: CanvasGraph, point: CanvasPoint, portPoin
     if (d <= tolerance && d < bestD) { best = fp; bestD = d }
   }
   return best
+}
+
+// A preview is derived from the same edit the board will commit. Selecting a
+// continuation changes one newly created edge and keeps the entire edit undoable.
+export function continuation(graph: CanvasGraph, ops: GraphOp[]) {
+  const removed = ops.find((o) => o.op === 'removeEdge')
+  const original = removed && graph.edges.find((e) => e.id === removed.id)
+  if (!original) return null
+  const onward = ops.find((o) => o.op === 'addEdge' && o.edge.target === original.target)
+  if (onward?.op !== 'addEdge') return null
+  const added = ops.find((o) => o.op === 'addNode' && o.node.id === onward.edge.source)
+  const node = added?.op === 'addNode' ? added.node : byId(graph, onward.edge.source)
+  if (!node || !ops.some((o) => o.op === 'addEdge' && o.edge.target === node.id && o.edge.source === original.source)) return null
+  const ports = portsOf(node)
+  if (ports.length < 2) return null
+  return { node, ports, from: original.source, to: original.target, edge: onward.edge.id }
+}
+
+export function chooseContinuation(graph: CanvasGraph, ops: GraphOp[], port: string): GraphOp[] {
+  const plan = continuation(graph, ops)
+  if (!plan?.ports.includes(port)) throw new Error('Chọn nhánh đi tiếp trước khi chèn.')
+  return ops.map((op) => op.op === 'addEdge' && op.edge.id === plan.edge ? { ...op, edge: { ...op.edge, port } } : op)
+}
+
+export type InsertTarget = { edge: string; port?: never } | { edge?: never; port: FreePort }
+
+// Dragging a connection out of an occupied handle keeps its destination.
+export function insertionTarget(graph: CanvasGraph, source: string, port?: string): InsertTarget | null {
+  const selected = graph.edges.find((e) => e.id === source)
+  if (selected) return { edge: selected.id }
+  const node = byId(graph, source)
+  if (!node) return null
+  const ports = portsOf(node)
+  const out = port ?? (ports.length === 1 ? ports[0] : null)
+  if (!out || !ports.includes(out)) return null
+  const edge = graph.edges.find((e) => e.source === source && e.port === out)
+  return edge ? { edge: edge.id } : { port: { source, port: out } }
 }

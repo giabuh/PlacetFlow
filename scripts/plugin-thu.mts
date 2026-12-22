@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Usage: node scripts/plugin-thu.mts <plugin.json> --input '{"id":"giá trị"}' [--config k=v]... [--timeout ms] [--port n]
+// Usage: node scripts/plugin-thu.mts <plugin.json> --input '{"id":"giá trị"}' [--operation id] [--config k=v]... [--timeout ms] [--port n]
 // A local stand-in for Keycloak's token endpoint and the BFF's /api/plugin/jobs/*: runs the plugin's main.mts (or a plain-JS main.mjs) next to
 // plugin.json, hands it one job and checks the answer with the broker's own checkCompletion. Exit 0 = accepted.
 import { createServer, type ServerResponse } from 'node:http'
@@ -9,6 +9,7 @@ import type { AddressInfo } from 'node:net'
 import { dirname, resolve } from 'node:path'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { checkManifest } from '../app/server/plugins/manifest.ts'
+import { resolveOperation } from '../app/server/plugins/operations.ts'
 import { checkCompletion } from '../app/server/plugins/broker.ts'
 import type { PluginIOItem } from '../app/server/plugins/types.ts'
 
@@ -17,19 +18,22 @@ const opt = (name: string): string | undefined => { const i = args.indexOf(name)
 const PORT = Number(opt('--port') ?? process.env.PLUGIN_THU_PORT ?? 18765) // 0 = any free port
 const file = args[0]?.startsWith('--') ? undefined : args[0]
 const die: (msg: string, code?: number) => never = (msg, code = 1) => { console.error(msg); process.exit(code) }
-if (!file) die("Cách dùng: node scripts/plugin-thu.mts <plugin.json> --input '{\"…\":\"…\"}' [--config k=v]... [--timeout ms] [--port n]", 2)
+if (!file) die("Cách dùng: node scripts/plugin-thu.mts <plugin.json> --input '{\"…\":\"…\"}' [--operation id] [--config k=v]... [--timeout ms] [--port n]", 2)
 
 const json = (what: string, text: string): Record<string, unknown> => { try { return JSON.parse(text) as Record<string, unknown> } catch { return die(`${what} không phải JSON hợp lệ`, 2) } }
 const manifestFile = resolve(file)
 const { manifest, problems } = checkManifest(json(file, readFileSync(manifestFile, 'utf8')))
 if (problems.length) die(`Bản kê khai sai:\n${problems.map((p) => `- ${p}`).join('\n')}`)
+const operation = opt('--operation')
+const pin = operation ? { operation, version: manifest!.version } : {}
+const contract = resolveOperation(manifest!, pin) ?? die('Chọn đúng --operation <id> cho plugin nhiều thao tác.', 2)
 const inputs = json('--input', opt('--input') ?? '{}')
 // Only the config keys the user passes are sent, as in the broker.
 const config: Record<string, string> = Object.fromEntries(args.flatMap((a, i) => (a === '--config' ? [(args[i + 1] ?? '').split(/=(.*)/s).slice(0, 2)] : [])))
 const timeout = Number(opt('--timeout') ?? 30000)
 // Only what the manifest declares reaches the plugin, as in the broker.
 const pick = (src: Record<string, unknown>, list: PluginIOItem[]): Record<string, unknown> => Object.fromEntries(list.map((x) => [x.id, src[x.id] ?? null]))
-const job = { jobId: 'thu-1', config: Object.fromEntries(manifest!.config.filter((c) => Object.hasOwn(config, c.id)).map((c) => [c.id, config[c.id]])), inputs: pick(inputs, manifest!.reads) }
+const job = { jobId: 'thu-1', ...pin, config: Object.fromEntries(contract.config.filter((c) => Object.hasOwn(config, c.id)).map((c) => [c.id, c.type === 'long' ? Number(config[c.id]) : config[c.id]])), inputs: pick(inputs, contract.reads) }
 
 let given = false, finished = false
 let child: ChildProcess | undefined
@@ -54,7 +58,7 @@ const server = createServer(async (req, res) => {
   let body: { message?: string } & Record<string, unknown>
   try { body = JSON.parse(raw) as { message?: string } & Record<string, unknown> } catch { return send(res, 400, { message: 'JSON sai' }) }
   if (m[2] === 'fail') { send(res, 200, { ok: true }); return end(1, `Plugin báo lỗi: ${body?.message}`) }
-  const r = checkCompletion(manifest!, body)
+  const r = checkCompletion(contract, body)
   if (!r.ok) { send(res, 400, { message: r.problems[0] }); return end(1, `Kết quả bị từ chối:\n${r.problems.map((p) => `- ${p}`).join('\n')}`) }
   send(res, 200, { ok: true })
   end(0, `Kết quả được chấp nhận:\n${JSON.stringify(body, null, 2)}`)

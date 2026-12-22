@@ -57,11 +57,11 @@ export const writeDecl = (p: CanvasWriteProps): CanvasWriteDecl => ({ view: p.vi
 export const writeProps = (w: CanvasWriteDecl): CanvasWriteProps => ({ view: w.view, op: w.op, key: { ...w.key },
   fields: w.fields.map((f) => ({ column: f.column, from: f.from ?? null, value: f.value ?? null })) })
 // The plugin block's props as the BPMN declaration holds them (bpmn.ts parsePlugin). Its ports are the gateway's, not the declaration's.
-export const pluginDecl = (p: CanvasPluginProps): CanvasPluginDecl => ({ plugin: p.plugin, major: p.major, config: { ...p.config }, inputs: { ...p.inputs } })
-export const pluginProps = (d: CanvasPluginDecl): CanvasPluginProps => ({ plugin: d.plugin, major: d.major, config: { ...d.config }, inputs: { ...d.inputs } })
+export const pluginDecl = (p: CanvasPluginProps): CanvasPluginDecl => ({ plugin: p.plugin, major: p.major, ...(p.operation === undefined ? {} : { operation: p.operation, version: p.version }), config: { ...p.config }, inputs: { ...p.inputs } })
+export const pluginProps = (d: CanvasPluginDecl): CanvasPluginProps => pluginDecl(d)
 export const NOTE_SIZE: CanvasSize = { w: 200, h: 90 }
 
-const FIXED_OBJECTS = ['moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
+const FIXED_OBJECTS = ['giaoDien', 'moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
   'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'deviceFields', 'passkeySteps']
 const GENERATED_KEY = /^[a-zA-Z0-9]+_(dieuKien|capDuyet|t\d+|nhanh\d+)$/
 const MAX_BASE = 55

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Từ quy trình đến ứng dụng · PlacetFlow</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#0f172a;font:16px/1.55 system-ui,sans-serif}
+header,main,footer{width:min(880px,92%);margin:auto}header,.line,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding:18px 0;border-bottom:1px solid #cbd5e1}header strong{font-size:20px;color:#1d4ed8}small,footer,p,dt{color:#475569}small,footer{font-size:.9rem}h1{margin:6px 0 8px;font-size:1.95rem;line-height:1.25;letter-spacing:-.03em;text-wrap:balance}h2{font-size:1.16rem;margin:0 0 8px}p{margin:4px 0 12px;max-width:68ch}main{padding:26px 0 14px}
+section{background:#fff;border:1px solid #cbd5e1;border-radius:12px;margin:22px 0 14px;padding:24px}
+button,select{background:white;border:1px solid #94a3b8;border-radius:7px;font:inherit;padding:10px 15px;min-height:44px;color:inherit;cursor:pointer;max-width:100%}
+button:hover,select:hover{background:#eff6ff;border-color:#2563eb}button.primary{background:#1d4ed8;border-color:#1d4ed8;color:white;font-weight:600}button.primary:hover{background:#153ba2}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #2563eb;outline-offset:3px}
+label{display:flex;align-items:flex-start;gap:10px;cursor:pointer;padding:12px 0}input{accent-color:#1d4ed8;width:20px;height:20px;flex:none;margin:3px 0 0}label small,dd small{display:block}
+ol{padding:0;display:flex;align-items:center;list-style:none;gap:12px;margin:12px 0 0}li{flex:1}li small{display:block}li+li:before{content:"→";float:left;color:#1d4ed8;margin:9px 12px 0 0}
+.rule{border-block:1px solid #dde4ef;margin:16px 0}.note{background:#eff6ff;color:#193d85;padding:14px 16px;border-radius:7px;margin-top:16px}.ok{color:#115e59;background:#ecfdf5}nav{margin-top:18px}footer{padding:12px 0 30px}dl{margin:8px 0 0}dl div{display:grid;grid-template-columns:32% 1fr;padding:12px 0;border-top:1px solid #dde4ef}dd{margin:0;font-weight:600}dd small{font-weight:400}h1:focus{outline:none}::selection{background:#bfdbfe}a{color:#1d4ed8}
+@media(max-width:640px){h1{font-size:1.55rem}section{padding:16px}main{padding:18px 0 8px}ol{display:block;list-style:decimal;padding-left:24px}li+li:before{display:none}li{margin:10px 0}dl div{grid-template-columns:1fr;gap:4px}nav .primary{width:100%;order:-1}header small{display:none}header{padding:12px 0}}
+</style>
+<header><strong>PlacetFlow</strong><small>Trung tâm An Bình · Mô phỏng</small><button id="reset">Làm lại</button></header>
+<main id="app"></main>
+<footer>Dữ liệu mẫu. Mọi thay đổi chỉ tồn tại trong lần thử này. Không thu tiền thật.</footer>
+<script>
+const app=document.querySelector('#app')
+let step=0,paidFirst=true
+function show(focus=true){
+ const stages=paidFirst?['Thiết kế','Xem ứng dụng','Tư vấn','Kế toán','Giáo vụ','Kết quả']:['Thiết kế','Xem ứng dụng','Tư vấn','Giáo vụ','Kết quả']
+ const stage=stages[step], done=stage==='Kết quả'
+ const rows=items=>'<dl>'+items.map(([key,value])=>'<div><dt>'+key+'</dt><dd>'+value+'</dd></div>').join('')+'</dl>'
+ const history=rows([['Học viên','Nguyễn Lan · HV-017'],['Đăng ký 01','Tiếng Anh A1 · Đã hoàn thành']])
+ let title,lead,body,action
+ switch(stage){
+ case 'Thiết kế':
+ title='Lan học tiếp A2. Trung tâm xử lý thế nào?'
+ lead='Lan đã học xong A1. Bạn là trưởng vận hành. Hãy đặt một quy tắc cho mọi học viên quay lại, rồi xem PlacetFlow tạo công việc cho từng bộ phận.'
+ body='<h2>Quy trình ghi danh</h2><div class="rule"><label><input id="payment" type="checkbox" '+(paidFirst?'checked':'')+'><span><b>Kế toán phải xác nhận học phí trước khi xếp lớp</b><small>Thử bỏ dấu chọn để xem quy trình thay đổi.</small></span></label></div><div id="flow" aria-live="polite"></div>'
+ action='Xem ứng dụng được tạo';break
+ case 'Xem ứng dụng':
+ title='Nhân viên sẽ dùng những gì?'
+ lead='Từ quy trình vừa chọn, bản thử đề xuất các màn hình sau. Hãy chạy thử một lượt để xem dữ liệu đi từ người này sang người khác.'
+ body='<h2>Ứng dụng ghi danh</h2>'+rows([['Tư vấn','Phiếu đăng ký khóa mới<small>Chọn hồ sơ đã có để giữ lịch sử học.</small>'],...(paidFirst?[['Kế toán','Việc xác nhận học phí<small>Hiện số tiền và mã lượt đăng ký.</small>']]:[]),['Giáo vụ','Danh sách chờ xếp lớp<small>'+(paidFirst?'Chỉ hiện lượt đã xác nhận, ẩn số tiền.':'Nhận việc ngay khi tư vấn ghi danh.')+'</small>'],['Sổ học viên','Một hồ sơ cho mỗi người, nhiều lượt đăng ký']])+'<div class="note">'+(paidFirst?'Bạn đã bật bước kế toán. Giáo vụ phải đợi xác nhận.':'Bạn cho phép xếp lớp trước khi thu phí. Chưa có bước xác nhận tiền trong luồng này.')+'</div>'
+ action='Thử ghi danh cho Lan';break
+ case 'Tư vấn':
+ title='Thêm khóa A2 vào hồ sơ của Lan'
+ lead='Bây giờ bạn đóng vai nhân viên tư vấn. Lan đã có mã học viên nên chỉ cần tạo lượt đăng ký mới.'
+ body='<h2>Sổ học viên hiện tại</h2>'+history+'<div class="note"><b>Đăng ký mới · Tiếng Anh A2</b><br>Sau khi ghi danh, '+(paidFirst?'kế toán nhận việc xác nhận học phí.':'giáo vụ nhận việc xếp lớp ngay.')+'</div>'
+ action='Tạo lượt đăng ký A2';break
+ case 'Kế toán':
+ title='Xác nhận khoản thu của Lan'
+ lead='Bạn đang xem việc vừa chuyển đến kế toán. Trong tình huống mẫu, kế toán đã đối chiếu và nhận đủ tiền.'
+ body='<h2>Việc cần xử lý · ĐK-002</h2>'+rows([['Học viên','Nguyễn Lan · HV-017'],['Khóa học','Tiếng Anh A2'],['Đã nhận','2.400.000 ₫']])+'<div class="note">Giáo vụ chưa nhận việc. Sau khi bạn xác nhận, họ chỉ thấy trạng thái đủ điều kiện.</div>'
+ action='Xác nhận đã thu đủ';break
+ case 'Giáo vụ':
+ title='Xếp Lan vào lớp A2'
+ lead='Bạn đang xem việc của giáo vụ. '+(paidFirst?'Kế toán đã xác nhận. Số tiền được ẩn ở màn hình này.':'Theo quy tắc bạn chọn, giáo vụ được xếp lớp ngay sau ghi danh.')
+ body='<h2>Chờ xếp lớp · ĐK-002</h2>'+rows([['Học viên','Nguyễn Lan · HV-017'],['Điều kiện',paidFirst?'Đã xác nhận học phí':'Cho phép xếp lớp trước khi thu']])+'<label for="group"><b>Lớp còn chỗ</b></label><select id="group"><option>A2-03 · Tối thứ 2 và 4</option><option>A2-05 · Sáng thứ 7</option></select>'
+ action='Xác nhận xếp lớp';break
+ default:
+ title='Một học viên, hai lượt đăng ký'
+ lead='Lan vẫn có mã HV-017. Cả lớp cũ và lớp vừa chọn đều nằm trong cùng một hồ sơ.'
+ body='<h2>Sổ học viên sau khi ghi danh</h2>'+rows([['Học viên','Nguyễn Lan · HV-017'],['Đăng ký 01','Tiếng Anh A1 · Đã hoàn thành'],['Đăng ký 02',groupName+'<small>'+(paidFirst?'Đã xác nhận học phí':'Chưa xác nhận học phí')+'</small>']])+'<div class="note ok"><b>Quy tắc bạn chọn đã thay đổi công việc của nhân viên.</b><br>'+(paidFirst?'Kế toán nhận việc trước giáo vụ.':'Tư vấn chuyển thẳng cho giáo vụ. Việc thu tiền vẫn cần được xử lý riêng.')+'</div>'
+ action=paidFirst?'Thử lại khi bỏ bước kế toán':'Thử lại khi có bước kế toán'
+ }
+ app.innerHTML='<small>Bước '+(step+1)+' / '+stages.length+' · '+stage+'</small><h1 tabindex="-1">'+title+'</h1><p>'+lead+'</p><section>'+body+'</section><nav>'+(step&&!done?'<button id="prev">Quay lại</button>':'<span></span>')+'<button class="primary" id="next">'+action+' →</button></nav>'
+ if(!step){
+  const update=()=>{paidFirst=document.querySelector('#payment').checked
+  document.querySelector('#flow').innerHTML='<ol><li><small>Tư vấn</small><b>Ghi danh</b></li>'+(paidFirst?'<li><small>Kế toán</small><b>Xác nhận học phí</b></li>':'')+'<li><small>Giáo vụ</small><b>Xếp lớp</b></li></ol><div class="note">'+(paidFirst?'Giáo vụ nhận việc sau khi kế toán xác nhận.':'Giáo vụ nhận việc ngay sau khi tư vấn ghi danh.')+'</div>'}
+  document.querySelector('#payment').onchange=update;update()
+ }
+ if(step&&!done)document.querySelector('#prev').onclick=()=>{step--;show()}
+ document.querySelector('#next').onclick=()=>{if(stage==='Giáo vụ')groupName=document.querySelector('#group').value;if(done){step=0;paidFirst=!paidFirst}else step++;show()}
+ if(focus){app.querySelector('h1').focus({preventScroll:true});window.scrollTo(0,0)}
+}
+let groupName=''
+document.querySelector('#reset').onclick=()=>{step=0;paidFirst=true;show()}
+show(false)
+</script></html>

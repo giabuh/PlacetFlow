@@ -341,3 +341,33 @@ test('preview lists the groups the pack will create; the AI prompt knows the pro
   assert.equal(dx.statusCode, 422, dx.body)
   assert.ok(prompt.includes('mua-hang'), prompt)
 })
+
+test('installation follows implicit workflow operations even if goi.json omits the plugin',async t => {
+  const {post,state} = await fixture(t)
+  const decl = {plugin:'training-tools',major:1,config:{},inputs:{},operation:'estimate',version:'1.0.0'}
+  const xml = '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:f="http://flowable.org/bpmn"><process><dataObject id="plugin_calculate"><extensionElements><f:value>'+JSON.stringify(decl)+'</f:value></extensionElements></dataObject></process></definitions>'
+  const result = await post('/api/admin/goi/cai',[...good(),file('fees.bpmn20.xml',xml)])
+  assert.equal(result.statusCode,400)
+  assert.match(result.json().message,/fees → calculate → training-tools → estimate → 1.0.0/)
+  assert.deepEqual(state.writes,[])
+})
+
+test('worker readiness is rechecked before installing exact operation dependencies', async () => {
+  const {observed} = await import('../../plugins/readiness.ts')
+  const {dependencies} = await import('../dependencies.ts')
+  const app = {}
+  const manifest = JSON.parse(readFileSync(new URL('../../plugins/__tests__/fixtures/training-tools.json',import.meta.url),'utf8'))
+  const row = {id:manifest.id,version:manifest.version,enabled:true,manifest}
+  const ref = {workflow:'a',task:'b',plugin:manifest.id,major:1,operation:'estimate',version:manifest.version}
+  const problems = (version:string) => {
+    const pack = parse(good())
+    dependencies(app,pack,[{...ref,version}],[row])
+    return pack.problems
+  }
+  assert.match(problems(row.version)[0],/90 giây/)
+  observed(app,row,null)
+  assert.match(problems(row.version)[0],/chưa xác nhận/)
+  observed(app,row,row.version)
+  assert.deepEqual(problems(row.version),[])
+  assert.match(problems('1.1.0')[0],/Đang cài bản/)
+})

@@ -87,9 +87,10 @@ const inSo = (): void => { cham(); window.print() }
         <button type="button" :class="NUT" @click="navigate('catalog')">Về danh mục</button>
       </template>
       <template v-else-if="so && chiTiet">
+        <h1 class="sr-only" role="status">{{ tu.phieu }} {{ so.so }}</h1>
         <SoLon :so="so.so" :nhan="so.daCo ? `Bạn đã có ${tu.phieu} hôm nay` : `${chiTiet.ten}`" :uu-tien="so.uuTien" />
         <p class="text-center">{{ ngay() }}</p>
-        <p class="text-center print:hidden">Mời bạn ngồi chờ. Số của bạn sẽ hiện trên màn hình và được đọc to.</p>
+        <p class="text-center print:hidden">Ghi nhớ số này hoặc in số. Mời bạn chờ đến khi màn hình gọi số.</p>
         <button type="button" :class="NUT" class="print:hidden" @click="lamMoi">Xong, mời người tiếp theo</button>
         <button type="button" :class="NUT_PHU" class="print:hidden" @click="inSo">In số</button>
       </template>

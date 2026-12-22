@@ -152,7 +152,7 @@ const plugin: McpTool<{ hanhDong: string; id: string; phienBan?: string }> = {
       const out = lay(c, { kind: 'plugin', title: `Cài plugin ${e.id} ${e.version} từ danh mục`,
         lines: [{ field: 'id', label: 'Plugin', after: `${e.id} · ${m.title ?? e.title ?? ''}` }, { field: 'version', label: 'Phiên bản', before: p.body?.upgrade?.from, after: e.version },
           { field: 'catalog', label: 'Danh mục', after: e.catalog?.name ?? e.catalog?.url ?? '' },
-          { field: 'quyen', label: 'Quyền khai báo', after: `đọc ${list(m.reads)}; ghi ${list(m.writes)}; ra ngoài ${list(m.egress)}` },
+          { field: 'quyen', label: 'Quyền khai báo', after: `đọc ${list(m.operations?.flatMap((op) => op.reads) ?? m.reads)}; ghi ${list(m.operations?.flatMap((op) => op.writes) ?? m.writes)}; ra ngoài ${list(m.egress)}` },
           { field: 'luuY', label: 'Mật khẩu client', after: 'Không hiện ở đây; cấp một lần trên trang plugin sau khi cài' },
           ...(p.body?.upgrade?.major ? [{ field: 'lon', label: 'Lưu ý', after: 'Nâng lên phiên bản lớn mới' }] : [])],
         calls: [{ method: 'POST', path: '/api/admin/plugins/catalog/install', body }] }, cau)

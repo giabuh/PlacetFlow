@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { ref, computed, provide, watch, watchEffect, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
+import { ref, computed, provide, watch, watchEffect, onMounted, onBeforeUnmount, defineAsyncComponent, type AsyncComponentLoader, type Component } from 'vue'
 import { kc, api } from './core/api.ts'
+import { isDestination } from '../../server/studio/manifest.ts'
 import { personName } from './core/format.ts'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './core/run.ts'
 import { knownRoute, parseRoute, routeOf, type ParsedRoute, type RouteName, type RouteParamValues, type RouteQuery, type RouteQueryValues } from './core/router.ts'
@@ -19,35 +20,46 @@ import Catalog from './features/requests/Catalog.vue'
 import NewRequest from './features/requests/NewRequest.vue'
 import MyRequests from './features/requests/MyRequests.vue'
 import RequestTrack from './features/requests/RequestTrack.vue'
+import Enrollment from './features/requests/Enrollment.vue'
 import Tasks from './features/requests/Tasks.vue'
 import HangCho from './features/hang-cho/HangCho.vue'
 import { coHang, tongCho } from './features/hang-cho/hang-cho.ts'
 import type { HangCho as HangChoData } from '../../server/dich-vu/types.ts'
 import TaskDetail from './features/requests/TaskDetail.vue'
 import Documents from './features/documents/Documents.vue'
-import Operations from './features/insights/Operations.vue'
 import Admin from './features/workflow/Admin.vue'
-import Users from './features/org/Users.vue'
-import Units from './features/org/Units.vue'
-import Roles from './features/org/Roles.vue'
-import SystemStatus from './features/system/SystemStatus.vue'
-import PluginAdmin from './features/system/PluginAdmin.vue'
-import Settings from './features/org/Settings.vue'
-import BanDo from './features/ekg/BanDo.vue'
-import BaiHoc from './features/bai-hoc/BaiHoc.vue'
 import Passkey from './features/account/Passkey.vue'
-import HopDen from './features/ekg/HopDen.vue'
-import BanSao from './features/ban-sao/BanSao.vue'
-import XemTep from './features/ban-sao/XemTep.vue'
-import ThietBi from './features/ot/ThietBi.vue'
-import QuyChe from './features/quy-che/QuyChe.vue'
+import { workbench } from './features/requests/workbench.ts'
+import PageLoading from './layout/PageLoading.vue'
+
+// Fetch specialist tools on first use. A failed chunk must leave a recovery action in the shell.
+const loadPage = <T extends Component>(loader: AsyncComponentLoader<T>) => defineAsyncComponent({
+  loader, loadingComponent: PageLoading, errorComponent: PageLoading,
+})
+const Users = loadPage(() => import('./features/org/Users.vue'))
+const Units = loadPage(() => import('./features/org/Units.vue'))
+const Roles = loadPage(() => import('./features/org/Roles.vue'))
+const SystemStatus = loadPage(() => import('./features/system/SystemStatus.vue'))
+const PluginAdmin = loadPage(() => import('./features/system/PluginAdmin.vue'))
+const Settings = loadPage(() => import('./features/org/Settings.vue'))
+const BanDo = loadPage(() => import('./features/ekg/BanDo.vue'))
+const BaiHoc = loadPage(() => import('./features/bai-hoc/BaiHoc.vue'))
+const HopDen = loadPage(() => import('./features/ekg/HopDen.vue'))
+const BanSao = loadPage(() => import('./features/ban-sao/BanSao.vue'))
+const XemTep = loadPage(() => import('./features/ban-sao/XemTep.vue'))
+const ThietBi = loadPage(() => import('./features/ot/ThietBi.vue'))
+const QuyChe = loadPage(() => import('./features/quy-che/QuyChe.vue'))
+const KetNoiAI = loadPage(() => import('./features/integrations/KetNoiAI.vue'))
+const XacNhan = loadPage(() => import('./features/mcp/XacNhan.vue'))
+const TrinhDien = loadPage(() => import('./features/ban-sao/TrinhDien.vue'))
+const Kiosk = loadPage(() => import('./features/dich-vu/Kiosk.vue'))
+const Operations = loadPage(() => import('./features/insights/Operations.vue'))
+const CustomerHistory = loadPage(() => import('./features/requests/CustomerHistory.vue'))
+const Workbench = loadPage(() => import('./features/requests/Workbench.vue'))
+const Registers = loadPage(() => import('./features/registers/Registers.vue'))
 // Vue Flow and dagre load only when the canvas opens.
-const Canvas = defineAsyncComponent(() => import('./features/canvas/Canvas.vue'))
+const Canvas = loadPage(() => import('./features/canvas/Canvas.vue'))
 import Apps from './features/integrations/Apps.vue'
-import KetNoiAI from './features/integrations/KetNoiAI.vue'
-import XacNhan from './features/mcp/XacNhan.vue'
-import TrinhDien from './features/ban-sao/TrinhDien.vue'
-import Kiosk from './features/dich-vu/Kiosk.vue'
 import TroLyNoi from './features/tro-ly/TroLyNoi.vue'
 
 import type { DeviceKind } from '../../server/canvas/types.ts'
@@ -117,6 +129,7 @@ const refresh = () => run('Đang tải…', async () => {
 })
 provide(REFRESH, refresh)
 
+
 async function loadSearchDocs() {
   searchDocsError.value = false
   if (!canSeeDocs.value) return
@@ -170,6 +183,14 @@ const onHash = () => {
   route.value = parseRoute(location.hash)
 }
 provide(ROUTE, route)
+const studioCount = ref(0)
+watch(reloads, async (_, __, cleanup) => {
+  if (['tasks','catalog','workbench'].includes(route.value.name) && !route.value.query.viec && !route.value.query.mot && !route.value.query.hai) return
+  let current = true
+  cleanup(() => { current = false })
+  const forms = await api<unknown[]>('/studio').catch(() => [])
+  if (current && Array.isArray(forms)) studioCount.value = forms.length
+}, { immediate: true })
 // The route changes at once (not on the later hashchange), so a screen that navigates at the end of a run is gone
 // before the busy lock lifts.
 function navigate(name: string, params: RouteParamValues = {}, query: RouteQueryValues = {}) {
@@ -186,16 +207,52 @@ watch(route, (now, before) => { if (!samePage(now, before)) error.value = '' })
 
 // The inbox filters a task was opened from, so "Quay lại" and a decision return to the same list.
 const inboxQuery = ref(route.value.name === 'tasks' ? route.value.query : {})
-watch(route, (r) => { if (r.name === 'tasks') inboxQuery.value = r.query })
-const toInbox = () => navigate('tasks', {}, inboxQuery.value)
+// Keep free text out of the URL and discard it when leaving the inbox journey.
+const inboxSearch = ref('')
+watch(route, (r) => {
+  if (r.name === 'tasks') inboxQuery.value = r.query
+  else if (r.name !== 'task') inboxSearch.value = ''
+})
+const toInbox = () => {
+  const { tu, hoSo, mot: scope } = route.value.query
+  if (route.value.name === 'task') {
+    if (tu === 'home' || tu === 'mine') return navigate(tu)
+    if (tu === 'track' && hoSo) return navigate('track', { id: hoSo }, { mot: scope, tu: route.value.query.via })
+  }
+  if (route.value.name !== 'workbench') return navigate('tasks', {}, inboxQuery.value)
+  const { mot, hai, kieu, tu: origin } = route.value.query
+  navigate('workbench', {}, { mot, hai, kieu, tu: origin })
+}
+
+function onCompleted(destination?: unknown) {
+  if (!isDestination(destination)) return toInbox()
+  const { mot, hai, kieu, tu: origin } = route.value.query
+  const query = destination === 'tasks' ? inboxQuery.value : destination === 'workbench' ? { mot, hai, kieu, tu: origin } : {}
+  location.replace(routeOf(destination, {}, query))
+  onHash()
+}
 
 // The open task follows the route's id: loaded inside a run so the busy lock holds, and an answer for an id the route
 // has already left is dropped. A failure is kept with the task, not in the shared error, so a later run ("Làm mới")
 // does not clear it and leave the way back to the inbox without its reason.
-const taskId = computed(() => (route.value.name === 'task' ? route.value.params.id : null))
+const taskId = computed(() => {
+  const { name, params, query } = route.value
+  if (name === 'task') return params.id
+  if (name !== 'workbench' || !query.viec) return null
+  const board = workbench(tasks.value, query)
+  return board.groups.some(g => g.items.some(r => r.id === query.viec)) ? query.viec : null
+})
 const task = ref<AppTaskDetail | null>(null)
 const taskError = ref('')
-watch(taskId, (id) => {
+watch(taskId, (id, previous) => {
+  // Completing a step refreshes the queue before the detail can emit done.
+  // Remove the finished selection without adding a broken entry to browser history.
+  const { name, query } = route.value
+  if (!id && previous && name === 'workbench' && query.viec === previous) {
+    const { mot, hai, kieu, tu: origin } = query
+    location.replace(routeOf('workbench', {}, { mot, hai, kieu, tu: origin }))
+    onHash()
+  }
   task.value = null
   taskError.value = ''
   if (!id) return
@@ -212,7 +269,8 @@ watch(taskId, (id) => {
 const openTask = (id: string | null | undefined) => { if (id) navigate('task', { id }) }
 
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
-const navCtx = computed(() => ({ roles, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat }))
+const hasRegisters = ref(roles.includes('quan-tri-quy-trinh'))
+const navCtx = computed(() => ({ roles, studioCount: studioCount.value, registers: hasRegisters.value, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat }))
 // Pages the user may not open go to the app portal (an overview the user may not see goes to their own requests);
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.ts shown).
 const allowed = computed(() => {
@@ -241,13 +299,26 @@ const MOVED: Partial<Record<RouteName, (q: RouteQuery) => string>> = { thayDoi: 
 watch(() => route.value.name, (name) => { if (MOVED[name]) location.replace(MOVED[name]!(route.value.query ?? {})) }, { immediate: true })
 
 const page = computed(() => pages(reviewer.value)[pageOf(route.value)])
-const isSupplementTask = computed(() => route.value.name === 'task' && task.value?.mode === 'supplement')
-const pageDesc = computed(() => isSupplementTask.value ? `${T('nguoiDuyet')} cần bạn bổ sung thông tin cho ${t('hoSo')} này.` : page.value.desc)
+const simplePages = new Set<RouteName>(['tasks', 'workbench', 'task', 'start', 'mine', 'track', 'catalog', 'docs', 'registers', 'hangCho', 'operations', 'passkey'])
+const pageDesc = computed(() => simplePages.has(route.value.name) ? '' : page.value.desc)
 const started = computed(() => (route.value.name === 'start' ? processes.value.find((p) => p.key === route.value.params.key) : undefined))
 const extra = computed(() => (route.value.name === 'task' ? task.value?.name : started.value && processTitle(started.value)))
 // On a hub page the heading is the hub's, the description stays the tab page's own.
 const hubTabs = computed(() => tabsOf(route.value.name, navCtx.value))
-const heading = computed(() => hubTabs.value?.title ?? page.value.title)
+// Keep the workflow name after completing its last assignment, only while this scope stays open.
+const activeWorkflow = computed<{ key: string; label: string } | undefined>((previous) => {
+  const { name, query } = route.value
+  if (name !== 'workbench' || !query.mot || query.hai) return
+  const key = query.mot
+  const label = tasks.value.find(row => row.processKey === key)?.process || processes.value.find(p => p.key === key)?.name
+  return label ? { key, label } : previous?.key === key ? previous : undefined
+})
+const heading = computed(() => {
+  if (started.value) return processTitle(started.value)
+  if (activeWorkflow.value) return activeWorkflow.value.label
+  if (route.value.name === 'task' && task.value?.process) return task.value.process
+  return hubTabs.value?.title ?? page.value.title
+})
 const title = computed(() => extra.value ?? heading.value)
 watchEffect(() => { document.title = `${title.value} · ${config.value.orgName || 'PlacetFlow'}` })
 
@@ -257,7 +328,7 @@ const groups = computed(() => navGroups(navCtx.value))
 const searchPages = computed(() => searchItems(navCtx.value))
 const current = computed(() => itemOf(route.value))
 // The top bar's "Tạo đề nghị" opens the catalog: on the catalog it would do nothing, on a form it would lead away from it.
-const canStart = computed(() => processes.value.length > 0 && !['catalog', 'start'].includes(route.value.name))
+const canStart = computed(() => (processes.value.length + studioCount.value) > 0 && !['catalog', 'start', 'task', 'workbench'].includes(route.value.name))
 const user = { name: personName(me), username: me.preferred_username }
 const unit = computed(() => roleLabel(roles, roleCatalog.value))
 
@@ -274,6 +345,7 @@ onMounted(() => {
   refresh()
   // Loaded once for every role label (the unit under the logo, the catalog, process administration); a failure leaves
   // the role codes in their place.
+  if (!hasRegisters.value) api<unknown[]>('/registers').then(list => { hasRegisters.value = list.length > 0 }, () => {})
   api<RoleCatalogItem[]>('/roles').then((list) => { roleCatalog.value = list }, () => { roleCatalog.value = [] })
 })
 onBeforeUnmount(() => {
@@ -285,7 +357,7 @@ onBeforeUnmount(() => {
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
-  <Apps v-else-if="route.name === 'home'" :user="user" :nav-context="navCtx" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
+  <Apps v-else-if="route.name === 'home'" :user="user" :nav-context="navCtx" :tasks="tasks" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
   <AppShell v-else :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'overview'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
     :crumb="crumbOf(route, extra, reviewer)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
@@ -293,22 +365,29 @@ onBeforeUnmount(() => {
     <Overview v-if="route.name === 'overview'" :busy="busy" :hoi-dap="hoiDap.xem" />
     <!-- The assistant on every page; the canvas needs the whole screen. -->
     <TroLyNoi v-if="hoiDap.xem && !['canvas', 'canvasOpen'].includes(route.name)" :busy="busy" />
-    <Catalog v-if="route.name === 'catalog'" :processes="processes" :loaded="loaded" :roles="roleCatalog" :busy="busy" />
+    <Enrollment v-if="route.name === 'catalog'" :key="route.name" @available="studioCount = $event" />
+    <Catalog v-if="route.name === 'catalog'" :tasks="tasks" :studio-count="studioCount" :processes="processes" :loaded="loaded" :roles="roleCatalog" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->
     <KeepAlive>
-      <NewRequest v-if="route.name === 'start'" :process-key="route.params.key" :processes="processes" :loaded="loaded" :busy="busy" />
+      <NewRequest v-if="route.name === 'start'" :process-key="route.params.key" :from-workflow="route.query.mot === route.params.key" :origin="route.query.tu" :processes="processes" :loaded="loaded" :busy="busy" />
     </KeepAlive>
-    <MyRequests v-if="route.name === 'mine'" :requests="requests" :busy="busy" />
-    <RequestTrack v-if="route.name === 'track'" :id="route.params.id" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
+    <MyRequests v-if="route.name === 'mine' && !route.query.dangKy" :requests="requests" :busy="busy" />
+    <CustomerHistory v-if="route.name === 'mine'" />
+    <RequestTrack :workflow="route.query.mot" :origin="route.query.tu" v-if="route.name === 'track'" :id="route.params.id" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <HangCho v-if="route.name === 'hangCho' && allowed" :roles="roleCatalog" :busy="busy" />
-    <Tasks v-if="route.name === 'tasks'" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" />
-    <TaskDetail v-if="route.name === 'task' && task" :task="task" :busy="busy" @back="toInbox" @done="toInbox" />
+    <Workbench v-if="route.name === 'workbench'" :processes="processes" :requests="requests" v-slot="{ mode }" :tasks="tasks" :busy="busy" :loaded="loaded" :error="taskError || error"
+      :pending="taskId && !task && !taskError ? 'Đang mở công việc…' : null" :passkey="task?.needsPasskey">
+      <TaskDetail v-if="task" :presentation="mode" :key="task.id" :task="task" :busy="busy" @back="toInbox" @done="onCompleted" />
+    </Workbench>
+    <Tasks v-if="route.name === 'tasks'" v-model:query="inboxSearch" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" />
+    <Enrollment v-if="['tasks','workbench'].includes(route.name) && !route.query.viec && !route.query.mot && !route.query.hai" :key="route.name" @available="studioCount = $event" />
+    <TaskDetail v-if="route.name === 'task' && task" :task="task" :busy="busy" @back="toInbox" @done="onCompleted" />
     <UiPanel v-if="route.name === 'task' && taskError">
       <UiAlert tone="error">Không mở được {{ t('hoSo') }} này: {{ taskError }}</UiAlert>
       <UiButton variant="primary" class="mt-4" @click="toInbox">Về {{ t('hopViec') }}</UiButton>
     </UiPanel>
     <Documents v-if="route.name === 'docs'" :busy="busy" />
-    <Operations v-if="route.name === 'operations' && allowed" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
+    <Operations :tasks="tasks" v-if="route.name === 'operations' && allowed" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <BanDo v-if="route.name === 'lienThong' && loaded && allowed" :quan-tri="lienThong.quanTri" :ban-do="lienThong.banDo !== false" :busy="busy" />
     <Passkey v-if="route.name === 'passkey'" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />
@@ -319,6 +398,7 @@ onBeforeUnmount(() => {
     <ThietBi v-if="route.name === 'thietBi' && allowed" :busy="busy" />
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />
     <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" :username="user.username" />
+    <Registers v-if="route.name === 'registers'" :admin="roles.includes('quan-tri-quy-trinh')" :roles="roleCatalog ?? []" :user="user.username" />
     <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :roles="roleCatalog" :busy="busy" />
     <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :describe="route.query['mo-ta']" :draft="route.query.nhap" :server-draft="route.query['ban-nhap']" :focus-field="route.query.muc" :user-roles="roles" :username="user.username" :busy="busy" />
     <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />

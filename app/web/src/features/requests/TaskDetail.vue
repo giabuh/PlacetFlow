@@ -16,10 +16,13 @@ import { fileUrl } from './device/capture.ts'
 import UiDialog from '../../ui/UiDialog.vue'
 import { toast } from '../../ui/toast.ts'
 import { DEFAULT_TERMS, capitalize, t, T } from '../../core/terms.ts'
+import { isDestination } from '../../../../server/studio/manifest.ts'
 import { RUN, REFRESH } from '../../core/run.ts'
 import { VERDICT_LABEL, IMPACT_LABEL, toneOf, ruleVerdict, type Tone } from '../../ui/status.ts'
 import { date, dateTime, money } from '../../core/format.ts'
+import StepNotes from './StepNotes.vue'
 import Fields from './Fields.vue'
+import { useFormSubmit } from './form-submit.ts'
 import type { FormFieldView } from './Fields.vue'
 import ImpactPanel from '../ekg/ImpactPanel.vue'
 import { chuoiHeQua, chipNgoaiChuoi, fetchImpact, fetchSimilar, groupFactors, lit, stale, yeuToKhac, type ChuoiMat } from '../ekg/impact.ts'
@@ -59,6 +62,7 @@ type SimilarItemView = Omit<HoiDapSimilarResponse['items'][number], 'status' | '
 const props = defineProps({
   task: { type: Object as PropType<TaskDetailView>, required: true },
   busy: String,
+  presentation: String,
   initialImpact: Object as PropType<TaskImpactResponse | null>,
   impact: Object as PropType<TaskImpactResponse | null>,
   callApi: { type: Function as PropType<CallApi>, default: api }
@@ -84,7 +88,7 @@ const isStaff = computed(() => mode.value === 'staff')
 const isSupplement = computed(() => !isReview.value && !isStaff.value)
 // A confirmation of the knowledge graph (spec 2): its proposal replaces the impact of approving.
 const lienThong = computed(() => isLienThong(props.task))
-const hasSummary = computed(() => !isSupplement.value && !lienThong.value)
+const hasSummary = computed(() => isReview.value && !lienThong.value)
 
 const proposal = ref<TaskLienThongResponse | null>(null)
 const proposalError = ref('')
@@ -186,6 +190,9 @@ const detailOf = (id: string) => {
   return val != null && String(val).trim() && val !== '—' ? String(val).trim() : ''
 }
 const caseTitle = computed(() => detailOf('title') || props.task.title || props.task.name)
+const showCaseTitle = computed(() => props.task.title && props.task.title !== props.task.name
+  && !['panel', 'dialog'].includes(props.presentation ?? '')
+  && !props.task.details?.some(d => d.value === props.task.title))
 const mat = computed(() => chuoiHeQua(impact.value, caseTitle.value))
 const goiYGon = computed(() => chipNgoaiChuoi(impact.value?.goiY, mat.value))
 const chonMat = ref<ChuoiMat | null>(null)
@@ -236,6 +243,13 @@ const caseSummary = computed(() => {
 })
 
 const decisionBox = ref<HTMLElement | null>(null)
+const jumpToForm = () => {
+  const panel = decisionBox.value
+  const first = panel?.querySelector<HTMLElement>('fieldset :is(input, textarea, button):not(:disabled, [tabindex="-1"], [type="hidden"])')
+  const target = first ?? panel
+  target?.scrollIntoView({ block: 'center' })
+  first?.focus({ preventScroll: true })
+}
 const scrollToDecision = () => {
   decisionBox.value?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
   globalThis.document?.getElementById?.('f-decision')?.focus?.()
@@ -264,9 +278,20 @@ const clarify = () => runTask('Đang soạn câu hỏi…', async () => {
 })
 
 // The candidates of a knowledge-graph confirmation come from its panel; the exception note matters only when approving.
-const formShown = computed(() => props.task.form.filter((f) => !(lienThong.value && (f.id === 'ungVien' || f.id === 'giaTriDung'))
+const visibleFields = computed(() => props.task.form.filter((f) => !(lienThong.value && (f.id === 'ungVien' || f.id === 'giaTriDung'))
   && !(f.id === 'exceptionNote' && approveChoice.value && taskValues.value.decision !== approveChoice.value)))
 
+const wideLayout = typeof matchMedia === 'function' ? matchMedia('(min-width: 760px)') : null
+const wideForm = ref(wideLayout?.matches ?? true)
+const resizeLayout = () => { wideForm.value = wideLayout?.matches ?? true }
+onMounted(() => wideLayout?.addEventListener('change', resizeLayout))
+onBeforeUnmount(() => wideLayout?.removeEventListener('change', resizeLayout))
+
+const formShown = computed(() => {
+  const page = props.task.page
+  const order: readonly string[] | undefined = (!wideForm.value && page?.mobileOrder) || page?.order
+  return order ? [...visibleFields.value].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)) : visibleFields.value
+})
 const pickApprove = () => {
   if (approveChoice.value) taskValues.value = { ...taskValues.value, decision: approveChoice.value }
   scrollToDecision()
@@ -323,15 +348,24 @@ async function send(afterStepUp: boolean) {
   } catch (e) {
     // A token aged out: one step-up; a second refusal after it shows the server's message.
     if ((e as ApiError).status === 401 && (e as ApiError).body?.code === 'CAN_XAC_THUC_PASSKEY' && !afterStepUp) { await goStepUp(); return false }
+    if ([403, 404].includes((e as ApiError).status)) {
+      emit('back')
+      await refresh?.()
+    }
     throw e
   }
+  // A successful write can unmount the task during refresh. Dispatch once while still mounted.
+  const destination = props.task.page?.afterSubmit
+  if (isDestination(destination)) emit('done', destination)
   if (props.task.needsPasskey) toast({ title: 'Đã xác nhận bằng passkey' })
   await refresh?.()
+  if (isStaff.value && !props.task.needsPasskey) toast({ title: `Đã hoàn thành ${props.task.name}`, message: caseTitle.value === props.task.name ? '' : caseTitle.value })
   if (isSupplement.value) toast({ title: `Đã gửi bổ sung ${t('hoSo')} ${caseTitle.value}` })
-  emit('done')
+  if (!isDestination(destination)) emit('done')
   return true
 }
-const decide = () => runTask('Đang lưu…', () => send(false))
+const { fields, submit: decide } = useFormSubmit(() => !!props.busy || !!props.task.ownRequest,
+  () => runTask('Đang lưu…', () => send(false)))
 
 // Back from Keycloak: the stored decision is sent once, only with a fresh passkey token.
 onMounted(() => {
@@ -361,68 +395,79 @@ const download = (key: string) => runTask('Đang tải…', async () => {
 </script>
 
 <template>
-  <form class="flex flex-col gap-4 max-md:pb-20" @submit.prevent="decide">
+  <form class="vao-rieng flex flex-col gap-4" :class="!presentation && 'max-md:pb-24'" novalidate @submit.prevent="decide">
     <UiAlert v-if="isSupplement && task.lastComment" tone="wait">
       <p class="font-semibold text-amber">Yêu cầu bổ sung</p>
       <p class="mt-0.5 wrap-anywhere">{{ task.lastComment }}</p>
     </UiAlert>
 
-    <p v-if="hasSummary && caseSummary" class="text-title font-medium text-charcoal wrap-anywhere">{{ caseSummary }}</p>
+    <p v-if="hasSummary && caseSummary" class="text-title font-semibold text-charcoal wrap-anywhere">{{ caseSummary }}</p>
+    <p v-else-if="showCaseTitle" class="text-title font-semibold text-charcoal wrap-anywhere">{{ task.title }}</p>
 
-    <div v-if="impactLoading || impact?.goiY" id="goi-y-tro-ly">
-    <GoiYTroLy :goi-y="goiYGon" :loading="impactLoading">
-      <template v-if="mat.length || moAi || moDoThi || moGanGiong || moKhac || doThiCu" #hinh>
-        <ChuoiHeQua v-if="mat.length" :mat="mat" @chon="chonMat = $event" />
-        <div v-if="moAi && impact?.summary" id="goi-y-ai" class="flex flex-col gap-1 rounded-md bg-paper-soft p-3">
-          <div class="flex flex-wrap items-center gap-1.5"><DauAi nhan="AI tóm tắt" /><NhanAiNgoai v-if="impact.summary.aiNgoai" /></div>
-          <p class="wrap-anywhere">{{ impact.summary.text }}</p>
-        </div>
-        <div v-if="moDoThi && impact?.graph" id="goi-y-do-thi"><MiniGraph :graph="impact.graph" :lit="[...lit(chonMat ? { path: chonMat.canCu, related: chonMat.related } : null)]" /></div>
-        <div v-if="moKhac && soKhac" id="goi-y-yeu-to-khac" class="flex flex-col gap-3">
-          <GiaDiem v-if="(impact as TaskImpactResponse).goiY?.gia" :gia="(impact as TaskImpactResponse).goiY!.gia as GoiYGia" />
-          <div v-for="g in nhomKhac" :key="g.dimension" class="flex flex-col gap-1.5">
-            <h4 v-if="nhomKhac.length > 1" class="text-small font-medium">{{ g.title }}</h4>
-            <ul class="flex flex-col gap-1.5">
-              <li v-for="(f, k) in g.factors" :key="`${f.code}-${k}`" class="flex items-start gap-2 text-small">
-                <UiBadge class="shrink-0 whitespace-nowrap" :tone="levelTone(f.level)">{{ levelText(f.level) }}</UiBadge>
-                <span class="min-w-0 wrap-anywhere">{{ f.text }}</span>
-              </li>
-            </ul>
+    <details v-if="impactLoading || impact?.goiY" id="goi-y-tro-ly" class="rounded-card border border-ash bg-canvas"
+      :open="impact?.level === 'cao' || impact?.level === 'nghiem-trong'">
+      <summary class="cursor-pointer px-4 py-3 text-body font-semibold text-charcoal">
+        {{ impactLoading ? 'Đang kiểm tra tác động…' : 'Phân tích và gợi ý' }}
+        <UiBadge v-if="impact?.level" class="ml-2" :tone="levelTone(impact.level)">Tác động {{ levelText(impact.level) }}</UiBadge>
+      </summary>
+      <GoiYTroLy :goi-y="goiYGon" :loading="impactLoading">
+        <template v-if="mat.length || moAi || moDoThi || moGanGiong || moKhac || doThiCu" #hinh>
+          <ChuoiHeQua v-if="mat.length" :mat="mat" @chon="chonMat = $event" />
+          <div v-if="moAi && impact?.summary" id="goi-y-ai" class="flex flex-col gap-1 rounded-md bg-paper-soft p-3">
+            <div class="flex flex-wrap items-center gap-1.5"><DauAi nhan="AI tóm tắt" /><NhanAiNgoai v-if="impact.summary.aiNgoai" /></div>
+            <p class="wrap-anywhere">{{ impact.summary.text }}</p>
           </div>
-        </div>
-        <ul v-if="moGanGiong && ganGiong.length" id="goi-y-gan-giong" class="flex flex-col gap-1.5">
-          <li v-for="s in ganGiong" :id="`tien-le-${s.key}`" :key="s.key" class="flex flex-wrap items-center gap-2 text-small">
-            <span class="min-w-0 wrap-anywhere">{{ s.label }}</span>
-            <UiBadge :tone="SIMILAR_TONE[s.status] ?? 'neutral'">{{ s.statusLabel }}</UiBadge>
-            <span class="text-fog" :title="money(s.amount)">{{ gon(s.amount) }}</span>
-            <span v-if="s.submittedAt" class="text-fog">{{ date(s.submittedAt) }}</span>
-            <span class="text-fog">giống {{ Math.round(s.similarity * 100) }}%</span>
-          </li>
-        </ul>
-        <p v-if="doThiCu" class="text-micro text-amber">Đồ thị tri thức có thể chưa mới{{ (impact as TaskImpactResponse).syncError ? ' (lần đồng bộ gần nhất bị lỗi)' : '' }}.</p>
-      </template>
-      <template v-if="impact" #nut>
-        <template v-if="isReview && !task.ownRequest"><UiButton v-for="b in goiYButtons" :key="b.key" :variant="b.variant" :disabled="!!busy" @click="b.act">{{ b.label }}</UiButton></template>
-        <UiButton variant="link" @click="openAssistant">Hỏi thêm về {{ t('hoSo') }} này</UiButton>
-        <UiButton v-if="impact?.summary?.by === 'ai'" id="mo-ai-tom-tat" variant="link" :aria-expanded="moAi" @click="moAi = !moAi">✦ AI tóm tắt</UiButton>
-        <UiButton v-if="impact?.graph" id="mo-do-thi" variant="link" :aria-expanded="moDoThi" @click="moDoThi = !moDoThi">{{ moDoThi ? 'Ẩn đồ thị' : 'Xem đồ thị' }}</UiButton>
-        <UiButton v-if="soKhac" id="mo-yeu-to-khac" variant="link" :aria-expanded="moKhac" @click="moKhac = !moKhac">Yếu tố khác ({{ soKhac }})</UiButton>
-        <UiButton v-if="ganGiong.length" id="mo-gan-giong" variant="link" :aria-expanded="moGanGiong" @click="moGanGiong = !moGanGiong">{{ ganGiong.length }} {{ t('hoSo') }} gần giống</UiButton>
-        <UiInfo id="goi-y-ghi-chu" :lines="ghiChu" />
-      </template>
-    </GoiYTroLy>
-    </div>
+          <div v-if="moDoThi && impact?.graph" id="goi-y-do-thi"><MiniGraph :graph="impact.graph" :lit="[...lit(chonMat ? { path: chonMat.canCu, related: chonMat.related } : null)]" /></div>
+          <div v-if="moKhac && soKhac" id="goi-y-yeu-to-khac" class="flex flex-col gap-3">
+            <GiaDiem v-if="(impact as TaskImpactResponse).goiY?.gia" :gia="(impact as TaskImpactResponse).goiY!.gia as GoiYGia" />
+            <div v-for="g in nhomKhac" :key="g.dimension" class="flex flex-col gap-1.5">
+              <h4 v-if="nhomKhac.length > 1" class="text-small font-medium">{{ g.title }}</h4>
+              <ul class="flex flex-col gap-1.5">
+                <li v-for="(f, k) in g.factors" :key="`${f.code}-${k}`" class="flex items-start gap-2 text-small">
+                  <UiBadge class="shrink-0 whitespace-nowrap" :tone="levelTone(f.level)">{{ levelText(f.level) }}</UiBadge>
+                  <span class="min-w-0 wrap-anywhere">{{ f.text }}</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+          <ul v-if="moGanGiong && ganGiong.length" id="goi-y-gan-giong" class="flex flex-col gap-1.5">
+            <li v-for="s in ganGiong" :id="`tien-le-${s.key}`" :key="s.key" class="flex flex-wrap items-center gap-2 text-small">
+              <span class="min-w-0 wrap-anywhere">{{ s.label }}</span>
+              <UiBadge :tone="SIMILAR_TONE[s.status] ?? 'neutral'">{{ s.statusLabel }}</UiBadge>
+              <span class="text-fog" :title="money(s.amount)">{{ gon(s.amount) }}</span>
+              <span v-if="s.submittedAt" class="text-fog">{{ date(s.submittedAt) }}</span>
+              <span class="text-fog">giống {{ Math.round(s.similarity * 100) }}%</span>
+            </li>
+          </ul>
+          <p v-if="doThiCu" class="text-micro text-amber">Đồ thị tri thức có thể chưa mới{{ (impact as TaskImpactResponse).syncError ? ' (lần đồng bộ gần nhất bị lỗi)' : '' }}.</p>
+        </template>
+        <template v-if="impact" #nut>
+          <template v-if="isReview && !task.ownRequest"><UiButton v-for="b in goiYButtons" :key="b.key" :variant="b.variant" :disabled="!!busy" @click="b.act">{{ b.label }}</UiButton></template>
+          <UiButton v-if="presentation !== 'dialog'" variant="link" @click="openAssistant">Hỏi thêm về {{ t('hoSo') }} này</UiButton>
+          <UiButton v-if="impact?.summary?.by === 'ai'" id="mo-ai-tom-tat" variant="link" :aria-expanded="moAi" @click="moAi = !moAi">✦ AI tóm tắt</UiButton>
+          <UiButton v-if="impact?.graph" id="mo-do-thi" variant="link" :aria-expanded="moDoThi" @click="moDoThi = !moDoThi">{{ moDoThi ? 'Ẩn đồ thị' : 'Xem đồ thị' }}</UiButton>
+          <UiButton v-if="soKhac" id="mo-yeu-to-khac" variant="link" :aria-expanded="moKhac" @click="moKhac = !moKhac">Yếu tố khác ({{ soKhac }})</UiButton>
+          <UiButton v-if="ganGiong.length" id="mo-gan-giong" variant="link" :aria-expanded="moGanGiong" @click="moGanGiong = !moGanGiong">{{ ganGiong.length }} {{ t('hoSo') }} gần giống</UiButton>
+          <UiInfo id="goi-y-ghi-chu" :lines="ghiChu" />
+        </template>
+      </GoiYTroLy>
+    </details>
 
     <!-- From lg: the case with the decision right under it (two thirds), the department data beside them, so
          a long right column never leaves a hole under the case. On a phone: case, department data, then the decision. -->
-    <div class="flex flex-col gap-4" :class="hasAside && 'lg:grid lg:grid-cols-3 lg:items-start'">
-    <div class="contents" :class="hasAside && 'lg:col-span-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-4'">
-    <div id="case-details" class="flex flex-col gap-4">
-      <UiPanel :title="task.name" :description="lienThong ? task.process : `${task.process} · ${t('nguoiGui')}: ${task.initiator}`">
+    <div class="flex flex-col gap-4" :class="hasAside && presentation !== 'panel' && 'lg:grid lg:grid-cols-3 lg:items-start'">
+    <div class="contents" :class="hasAside && presentation !== 'panel' && 'lg:col-span-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-4'">
+    <div v-if="!isSupplement || task.page?.layout || task.page?.context || task.staffData?.length || task.revisions?.length || task.issueError || task.escalation || task.ruleReasons"
+      id="case-details" class="flex flex-col gap-4">
+      <UiPanel :data-palette="task.page?.layout?.palette" :title="task.page?.context || task.name" :description="lienThong || !task.initiator ? undefined : `${T('nguoiGui')}: ${task.initiator}`">
+        <template v-if="!isSupplement && !task.ownRequest && (!isStaff || (task.details?.length ?? 0) > 4 || task.staffData?.length || hasAside)" #actions>
+          <UiButton variant="link" @click="jumpToForm">{{ isStaff ? 'Đến phần nhập liệu' : 'Đến quyết định' }}</UiButton>
+        </template>
         <div class="flex flex-col gap-4">
-          <dl v-if="isReview || isStaff" class="flex flex-wrap gap-x-5 gap-y-1.5">
-            <div v-for="d in task.details" :key="d.id" class="flex min-w-0 items-baseline gap-1.5" :class="isLong(d) && 'basis-full'">
-              <dt class="shrink-0 text-small text-fog">{{ d.name }}</dt>
+          <StepNotes v-if="task.page?.layout" :layout="task.page.layout" section="context" />
+          <dl v-if="isReview || isStaff" class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+            <div v-for="d in task.details" :key="d.id" class="min-w-0" :class="isLong(d) && 'sm:col-span-2'">
+              <dt class="mb-1 text-small text-steel">{{ d.name }}</dt>
               <dd class="font-medium wrap-anywhere">
                 <UiButton v-if="d.id === 'attachment'" variant="link" @click="download(d.value as string)">{{ (d.value as string).split('/').pop() }}</UiButton>
                 <DeviceValue v-else-if="d.device" :kind="d.device" :value="String(d.value ?? '')" :task="task.id" />
@@ -431,7 +476,7 @@ const download = (key: string) => runTask('Đang tải…', async () => {
             </div>
           </dl>
 
-          <section v-for="(entry, index) in task.staffData ?? []" :key="index" class="rounded-card border border-ash p-4" :aria-labelledby="`h-staff-${index}`">
+          <section v-for="(entry, index) in task.staffData ?? []" :key="index" class="border-t border-ash pt-4" :aria-labelledby="`h-staff-${index}`">
             <h4 :id="`h-staff-${index}`" class="text-title font-semibold">Thông tin đã nhập ở bước “{{ entry.step }}”</h4>
             <dl class="mt-2 grid gap-2 sm:grid-cols-2">
               <div v-for="f in entry.fields" :key="f.id"><dt class="text-small text-fog">{{ f.name }}</dt><dd class="font-medium wrap-anywhere"><DeviceValue v-if="f.device" :kind="f.device" :value="String(f.value ?? '')" :task="task.id" /><template v-else>{{ f.value }}</template></dd></div>
@@ -455,7 +500,7 @@ const download = (key: string) => runTask('Đang tải…', async () => {
           </section>
           <details v-if="task.revisions?.length" class="rounded-card border border-ash p-4">
             <summary class="cursor-pointer font-medium">Lịch sử bổ sung ({{ task.revisions.length }} lượt)</summary>
-            <article v-for="(revision, index) in task.revisions" :key="index" class="mt-3 border-l-2 border-ash pl-3 wrap-anywhere">
+            <article v-for="(revision, index) in task.revisions" :key="index" class="mt-3 border-t border-ash pt-3 wrap-anywhere">
               <p><b class="font-medium">Lượt {{ index + 1 }}</b><span v-if="revision.at" class="text-fog"> · {{ dateTime(revision.at) }}</span></p>
               <p v-if="revision.question || revision.comment">Yêu cầu: {{ revision.question || revision.comment }}</p>
               <p v-for="change in revision.changes ?? []" :key="change.id">{{ change.name }}: {{ change.before || '(trống)' }} → {{ change.after || '(trống)' }}</p>
@@ -465,16 +510,20 @@ const download = (key: string) => runTask('Đang tải…', async () => {
       </UiPanel>
     </div>
 
-    <div ref="decisionBox" class="max-lg:order-last">
-      <UiPanel :title="isReview ? 'Quyết định' : isStaff ? 'Thông tin cần điền' : 'Nội dung cần bổ sung'" sticky-footer>
+    <div ref="decisionBox" :class="presentation === 'panel' ? 'order-last' : 'max-lg:order-last'">
+      <UiPanel :data-palette="task.page?.layout?.palette" :title="isReview ? 'Quyết định' : isStaff ? (task.page?.heading || 'Thông tin cần điền') : 'Nội dung cần bổ sung'" :sticky-footer="!presentation">
         <div class="flex flex-col gap-4">
           <!-- The suggestion card already offers "Trả lại kèm câu hỏi đã soạn" (same clarify): one button, not two. -->
           <div v-if="canAskBack && !task.ownRequest && !impactLoading && !impact?.goiY" class="flex flex-wrap items-center gap-3">
             <UiButton :disabled="!!busy" title="Trợ lý điền ý kiến và chọn “Yêu cầu bổ sung”. Bạn chỉnh lại trước khi xác nhận." @click="clarify">Soạn câu hỏi bổ sung</UiButton>
           </div>
           <UiAlert v-if="task.ownRequest" id="tu-duyet-bi-chan" tone="wait">Bạn là {{ t('nguoiGui') }} {{ t('hoSo') }} này nên không tự duyệt được. Người khác trong nhóm sẽ duyệt.</UiAlert>
-          <p v-if="daTroLyDien" id="tro-ly-da-dien" class="text-small text-violet">✦ Trợ lý đã điền theo lời anh/chị. Xem lại, sửa nếu cần, rồi tự bấm Xác nhận.</p>
-          <fieldset class="m-0 grid min-w-0 gap-4 border-0 p-0 md:grid-cols-2" :disabled="task.ownRequest || undefined" :class="{ 'rounded-input border-2 border-violet bg-paper-soft p-3': daTroLyDien }"><Fields v-model="taskValues" :fields="formShown" :task="task.id" @upload="upload" /></fieldset>
+          <p v-if="daTroLyDien" id="tro-ly-da-dien" class="text-small text-violet">Trợ lý đã điền theo lời anh/chị. Xem lại, sửa nếu cần, rồi tự bấm Xác nhận.</p>
+          <p v-if="isSupplement && !task.page?.layout" class="text-small text-steel">Sửa các mục được yêu cầu. Giữ nguyên thông tin đã đúng.</p>
+          <StepNotes v-if="task.page?.layout" :layout="task.page.layout" section="form" />
+          <fieldset class="m-0 grid min-w-0 border-0 p-0" :disabled="task.ownRequest || undefined"
+            :class="[task.page?.layout?.columns !== 1 && 'md:grid-cols-2', task.page?.layout?.density === 'compact' ? 'gap-2' : 'gap-4',
+              daTroLyDien && 'rounded-input border-2 border-violet bg-paper-soft p-3']"><Fields ref="fields" :key="task.id" v-model="taskValues" :fields="formShown" :task="task.id" @upload="upload" /></fieldset>
           <p v-if="isReview && taskValues.decision === 'bo-sung'" class="text-steel">Nêu rõ thông tin {{ t('nguoiGui') }} cần bổ sung trong ô Ý kiến. {{ T('hoSo') }} sẽ được trả về để {{ t('nguoiGui') }} cập nhật.</p>
           <UiAlert v-if="isReview && !lienThong && task.ghi?.length" tone="info">
             <p v-for="(w, i) in task.ghi" :key="i">Duyệt xong, {{ t('hoSo') }} sẽ {{ w.thaoTac === 'sua' ? 'sửa một dòng trong' : 'thêm một dòng vào' }} dữ liệu {{ w.nguon }}{{ w.phongBan ? ` của ${w.phongBan}` : '' }}.</p>
@@ -483,8 +532,8 @@ const download = (key: string) => runTask('Đang tải…', async () => {
 
         <!-- Below 760px the decision bar stays at the bottom of the screen while the case scrolls (the form keeps room for it). -->
         <template #footer>
-          <UiButton variant="link" @click="emit('back')">Quay lại</UiButton>
-          <UiButton type="submit" variant="primary" :disabled="!!busy || task.ownRequest">{{ isReview ? 'Xác nhận' : isStaff ? 'Hoàn thành' : 'Gửi bổ sung' }}</UiButton>
+          <UiButton v-if="!presentation" variant="link" @click="emit('back')">Quay lại</UiButton>
+          <UiButton type="submit" variant="primary" class="ml-auto" :wrap="!!task.page" :disabled="!!busy || task.ownRequest">{{ isReview ? 'Xác nhận' : isStaff ? (task.page?.button || 'Hoàn thành') : 'Gửi bổ sung' }}</UiButton>
         </template>
       </UiPanel>
     </div>
@@ -505,12 +554,15 @@ const download = (key: string) => runTask('Đang tải…', async () => {
           <template #actions><UiBadge :tone="toneOf('lookup', card.found)">{{ card.found ? 'Đã đối chiếu' : 'Không tìm thấy' }}</UiBadge></template>
           <p v-if="!card.found" class="text-steel">Không tìm thấy dữ liệu</p>
           <p v-else-if="!card.fields?.length" class="text-steel">Có dữ liệu nhưng nguồn chưa khai báo cột nào để hiển thị.</p>
-          <dl v-else class="grid grid-cols-2 gap-x-3 gap-y-2">
+          <details v-else :open="impact?.level === 'cao' || impact?.level === 'nghiem-trong' || verdict?.tone === 'bad'">
+            <summary class="cursor-pointer py-1 text-small font-semibold text-blue-deep">Xem {{ card.fields.length }} mục đối chiếu</summary>
+            <dl class="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
             <template v-for="(field, index) in card.fields" :key="index">
               <dt class="text-small text-fog" :class="isLong(field) && 'col-span-2'">{{ field.label }}</dt>
               <dd class="font-medium wrap-anywhere" :class="isLong(field) && 'col-span-2'">{{ field.value }}</dd>
             </template>
-          </dl>
+            </dl>
+          </details>
         </UiPanel>
         <AiOpinion v-if="task.ai" id="ai-tham-dinh" :ai="task.ai" />
       </aside>

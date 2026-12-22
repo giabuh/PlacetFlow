@@ -72,12 +72,15 @@ const gui = (viec: () => void): void => { hop.value = ''; viec() }
           <template v-for="d in viec.details" :key="d.id"><dt class="text-fog">{{ d.name }}</dt><dd>{{ d.value }}</dd></template>
         </dl>
         <div v-if="viec && oNhap.length" class="grid gap-4 md:grid-cols-2"><Fields v-model="giaTri" :fields="oNhap" :task="viec.id" /></div>
-        <div class="flex flex-wrap gap-x-4 gap-y-2 border-t border-ash pt-3">
+        <UiButton v-if="goi.coPhieu" variant="link" :disabled="!!busy" @click="mo('doi-chieu')">Đối chiếu căn cước</UiButton>
+        <details class="border-t border-ash pt-2">
+          <summary class="cursor-pointer py-2 text-small font-semibold text-steel">Chuyển, trả hoặc ưu tiên số</summary>
+          <div class="flex flex-wrap gap-x-4 gap-y-2">
           <UiButton variant="link" :disabled="!!busy" @click="emit('tra-ve')">Trả về hàng</UiButton>
           <UiButton v-if="goi.chuyenToi.length" variant="link" :disabled="!!busy" @click="mo('chuyen')">Chuyển sang nơi khác</UiButton>
           <UiButton v-if="!goi.uuTien" variant="link" :disabled="!!busy" @click="mo('uu-tien')">Đánh dấu ưu tiên</UiButton>
-          <UiButton v-if="goi.coPhieu" variant="link" :disabled="!!busy" @click="mo('doi-chieu')">Đối chiếu căn cước</UiButton>
-        </div>
+          </div>
+        </details>
       </div>
       <template #footer>
         <div class="flex flex-wrap gap-2">

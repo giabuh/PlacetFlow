@@ -29,7 +29,7 @@ type TimelineView = Omit<RequestTimelineResponse, 'title' | 'process' | 'steps'>
 }
 
 // leader: the black box answers leaders and process admins only, so only they get the link to a seal.
-const props = defineProps({ id: { type: String, required: true }, busy: String, leader: Boolean, callApi: { type: Function as PropType<CallApi>, default: api } })
+const props = defineProps({ origin: String, workflow: String, id: { type: String, required: true }, busy: String, leader: Boolean, callApi: { type: Function as PropType<CallApi>, default: api } })
 const run = inject(RUN)!
 const navigate = inject(NAVIGATE)!
 const paperIssuedAt = () => timeline.value?.events?.findLast?.((e) => e.text?.startsWith('Đã cấp'))?.at ?? timeline.value?.events?.at(-1)?.at
@@ -64,7 +64,8 @@ watch(inject(RELOAD)!, () => load(false))
 
 // The way back to the list. App.vue clears the shared error on the route change, so a 403/404 of this request does not
 // follow the user; the run keeps the busy lock while the page changes (the button is disabled while busy).
-const back = () => run('Đang mở…', async () => navigate('mine'))
+const back = () => run('Đang mở…', async () => props.workflow ? navigate('workbench', {}, { mot: props.workflow, tu: props.origin }) : navigate('mine'))
+const supplement = (id: string) => navigate('task', { id }, { tu: 'track', hoSo: props.id, mot: props.workflow, via: props.origin })
 
 // While an automated step runs, progress may come with no position yet.
 const hasProgress = (p: StepProgress | null | undefined): p is StepProgress => p?.at != null && p?.of != null
@@ -80,13 +81,13 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
       <UiPanel :title="timeline.title || timeline.process || T('deNghi')" :description="timeline.title ? timeline.process : undefined">
         <template #actions>
           <UiBadge :tone="toneOf('request', timeline)">{{ requestStatus(timeline) }}</UiBadge>
-          <span v-if="hasProgress(timeline.progress)" class="text-small text-fog">Bước {{ timeline.progress.at }}/{{ timeline.progress.of }}</span>
+          <span v-if="hasProgress(timeline.progress) && timeline.progress.of === timeline.steps.length" class="text-small text-fog">Bước {{ timeline.progress.at }}/{{ timeline.progress.of }}</span>
         </template>
         <p v-if="waitingLine(timeline)" class="mb-3 flex flex-wrap items-center gap-2 text-small">
           <span class="min-w-0 wrap-anywhere">{{ waitingLine(timeline) }}</span>
           <UiBadge v-if="timeline.overdue" tone="bad">Quá hạn</UiBadge>
         </p>
-        <UiStepCards :steps="timeline.steps" :task-id="timeline.taskId" :busy="busy" @supplement="navigate('task', { id: $event })" />
+        <UiStepCards :steps="timeline.steps" :task-id="timeline.taskId" :busy="busy" @supplement="supplement($event)" />
         <UiAlert v-for="o in orphans(timeline)" :key="o.seq" tone="error" class="mt-3">Niêm phong không khớp: {{ decisionLabel(o.decision) }} lúc {{ dateTime(o.at) }}</UiAlert>
         <ul v-if="sealed(timeline).length" class="mt-3 flex flex-col gap-1.5" aria-label="Niêm phong quyết định">
           <li v-for="x in sealed(timeline)" :key="x.seal.seq" class="flex flex-wrap items-center gap-2 text-small">
@@ -98,7 +99,7 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
         <template #footer>
           <UiButton :disabled="!!busy" @click="back">Quay lại</UiButton>
           <div v-if="(timeline.taskId && !hasStepSupplement(timeline)) || timeline.documentId" class="flex flex-wrap items-center gap-2">
-            <UiButton v-if="timeline.taskId && !hasStepSupplement(timeline)" variant="primary" :disabled="!!busy" @click="navigate('task', { id: timeline.taskId })">Bổ sung ngay</UiButton>
+            <UiButton v-if="timeline.taskId && !hasStepSupplement(timeline)" variant="primary" :disabled="!!busy" @click="supplement(timeline.taskId)">Bổ sung ngay</UiButton>
             <template v-if="timeline.documentId">
               <UiButton :disabled="!!busy" @click="downloadPaper">Tải PDF</UiButton>
               <UiButton :variant="timeline.taskId ? 'secondary' : 'primary'" :disabled="!!busy" @click="openPaper">Xem {{ t('vanBan') }}</UiButton>
@@ -107,15 +108,17 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
         </template>
       </UiPanel>
 
-      <UiPanel title="Lịch sử xử lý">
-        <ol v-if="timeline.events.length" class="flex flex-col gap-3">
+      <details class="rounded-card border border-ash bg-canvas p-4">
+        <summary class="cursor-pointer font-semibold">Lịch sử xử lý · {{ timeline.events.length }}</summary>
+
+        <ol v-if="timeline.events.length" class="mt-3 flex flex-col gap-3">
           <li v-for="(event, i) in timeline.events" :key="i" class="flex flex-col gap-0.5 sm:flex-row sm:gap-4">
             <time :datetime="event.at" class="shrink-0 text-small text-fog tabular-nums">{{ dateTime(event.at) }}</time>
             <span class="min-w-0 wrap-anywhere">{{ event.text }}</span>
           </li>
         </ol>
         <p v-else class="text-fog">Chưa có mốc nào.</p>
-      </UiPanel>
+      </details>
     </template>
 
     <!-- Loading, or the timeline could not be loaded (the reason is in the shared error): the way back stays. -->

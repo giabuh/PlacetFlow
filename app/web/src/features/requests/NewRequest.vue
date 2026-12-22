@@ -18,6 +18,7 @@ import { processTitle } from '../../layout/nav.ts'
 import { toast } from '../../ui/toast.ts'
 import { matchingWarnings } from '../bai-hoc/lessons.ts'
 import Fields from './Fields.vue'
+import { useFormSubmit } from './form-submit.ts'
 import type { FormFieldView } from './Fields.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -30,7 +31,7 @@ type ProcessOption = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: stri
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 
 // `loaded`: the process list has arrived, so a key missing from it means the user may not start that process.
-const props = defineProps({ processKey: { type: String, required: true }, processes: { type: Array as PropType<ProcessOption[]>, required: true }, loaded: Boolean, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
+const props = defineProps({ origin: String, fromWorkflow: Boolean, processKey: { type: String, required: true }, processes: { type: Array as PropType<ProcessOption[]>, required: true }, loaded: Boolean, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
 // A missing field's link: the app routes on the hash, so a plain #f-<id> would read as an unknown page and leave the form.
 function toField(id: string) {
   const el = document.getElementById(`f-${id}`)
@@ -40,6 +41,7 @@ function toField(id: string) {
 const run = inject(RUN)!
 const refresh = inject(REFRESH)!
 const navigate = inject(NAVIGATE)!
+const backToWorkflow = () => navigate('workbench', {}, { mot: props.processKey, tu: props.origin })
 
 const selected = ref<ProcessOption | null>(null)
 // A public service has one way in, its number page: an old link or the quick search lands there, not on a form the server refuses.
@@ -164,7 +166,7 @@ const upload = (event: Event, id: string) => run('Đang tải tệp…', async (
   values.value = { ...values.value, [id]: key }
 })
 
-const submit = () => run('Đang gửi…', async () => {
+const { fields, submit } = useFormSubmit(() => !!props.busy || !selected.value, () => run('Đang gửi…', async () => {
   const processId = selected.value!.id
   try {
     await props.callApi('/requests', { method: 'POST', body: { processId, values: sendValues(selected.value!.fields, values.value) } })
@@ -175,9 +177,10 @@ const submit = () => run('Đang gửi…', async () => {
   const name = processTitle(selected.value!)
   pick(selected.value!)
   await refresh()
-  navigate('mine')
+  if (props.fromWorkflow) backToWorkflow()
+  else navigate('mine')
   toast({ title: `Đã gửi ${t('deNghi')} ${name}`, message: `Hệ thống đang kiểm tra ${t('hoSo')}, bạn theo dõi ở danh sách.` })
-})
+}))
 </script>
 
 <template>
@@ -189,10 +192,14 @@ const submit = () => run('Đang gửi…', async () => {
       </template>
     </UiPanel>
 
-    <form v-else-if="selected" @submit.prevent="submit">
+    <form v-else-if="selected" novalidate @submit.prevent="submit">
       <UiAlert v-if="notice" class="mb-4"><DauAi v-if="tuTroLy" nhan="AI điền sẵn" class="mr-2" /><NhanAiNgoai v-if="tuTroLy && tuTroLyNgoai" class="mr-2" />{{ notice }}</UiAlert>
-      <UiPanel :title="processTitle(selected)" :description="`Mẫu ${t('deNghi')}`">
-        <div class="flex flex-col gap-2 rounded-card border border-ash bg-paper-soft p-4">
+      <UiPanel>
+        <div class="grid gap-4 md:grid-cols-2"><Fields ref="fields" :key="selected.id" v-model="values" :fields="selected.fields" @upload="upload" /></div>
+
+        <details class="mt-4 text-small">
+          <summary class="w-fit cursor-pointer font-medium text-blue">Nhờ trợ lý AI điền trước</summary>
+          <div class="mt-3 flex flex-col gap-2">
           <label for="assist" class="text-small font-medium">Mô tả bằng lời, trợ lý AI điền giúp — bạn kiểm tra lại trước khi gửi</label>
           <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
             <textarea id="assist" v-model="prompt" rows="2" maxlength="2000" :class="textarea" class="flex-1"
@@ -200,9 +207,8 @@ const submit = () => run('Đang gửi…', async () => {
             <UiButton :disabled="!prompt.trim() || !!busy" @click="draft">Điền giúp</UiButton>
           </div>
           <small class="text-micro text-fog">Trợ lý chỉ điền các mục còn trống. Bạn có thể sửa trực tiếp trên biểu mẫu.</small>
-        </div>
-
-        <div class="mt-5 grid gap-4 md:grid-cols-2"><Fields v-model="values" :fields="selected.fields" @upload="upload" /></div>
+          </div>
+        </details>
 
         <UiAlert v-if="warnings.length" tone="wait" class="mt-5" aria-label="Lưu ý từ các lần trước">
           <h4 class="text-title font-semibold">Lưu ý từ các lần trước</h4>
@@ -214,7 +220,7 @@ const submit = () => run('Đang gửi…', async () => {
 
         <div class="mt-5 flex flex-wrap items-center gap-3">
           <UiButton :disabled="!!busy" @click="check">Kiểm tra trước khi gửi</UiButton>
-          <small class="text-small text-fog">Kiểm tra điều kiện và thông tin còn thiếu trước khi tạo {{ t('hoSo') }}.</small>
+
         </div>
         <aside v-if="preflight" class="mt-4 flex flex-col gap-2 rounded-card border border-ash p-4" aria-live="polite" aria-label="Kết quả kiểm tra bản nháp">
           <h4 class="flex flex-wrap items-center gap-2 text-title font-semibold">
@@ -233,7 +239,7 @@ const submit = () => run('Đang gửi…', async () => {
         </aside>
 
         <template #footer>
-          <UiButton variant="link" @click="navigate('catalog')">Quay lại</UiButton>
+          <UiButton variant="link" @click="fromWorkflow ? backToWorkflow() : navigate('catalog')">Quay lại</UiButton>
           <UiButton type="submit" variant="primary" :disabled="!!busy">Gửi {{ t('deNghi') }}</UiButton>
         </template>
       </UiPanel>

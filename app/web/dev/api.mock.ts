@@ -6,20 +6,23 @@
 // server's own codec and checks on the designer's sample processes.
 import './node-shim.ts'
 import * as F from './fixtures.ts'
+import { requestGuidance } from '../../server/requests/assistance.ts'
 import * as B from './builder-fixtures.ts'
+import { defaultPage, isDestination } from '../../server/studio/manifest.ts'
+import { studioMock, receptionMock } from './studio.mock.ts'
+import { registerMock } from './registers.mock.ts'
 import { apiError } from '../src/core/api-error.ts'
 import type { ApiOptions } from '../src/core/api.ts'
 import { validateConfig, configFrom } from '../../server/org/terms.ts'
 import { DAYS } from '../../server/insights/overview.ts'
 import { build, packageFiles } from '../../server/builder/build.ts'
 import { graphToPackage, packageToGraph, specToGraph } from '../../server/canvas/codec.ts'
-import { portText } from '../../server/canvas/structure.ts'
+import { simulate } from './simulation.mock.ts'
 import { checkGraph, checkGraphShape } from '../../server/canvas/check.ts'
 import { checkManifest, majorOf } from '../../server/plugins/manifest.ts'
 import { prepareGraph } from '../../server/canvas/model.ts'
 import { remapGraph } from '../../server/canvas/import.ts'
 import { normalizeSpec } from '../../server/builder/spec-normalize.ts'
-import { portsOf } from '../src/features/canvas/model/contract.ts'
 import { availableTemplates } from '../../server/workflow/templates.ts'
 import type { DangGoi } from '../../server/dich-vu/types.ts'
 import { SOURCES } from '../../test/support/test-sources.ts'
@@ -37,6 +40,8 @@ let dv = params.get('dv')
 let dangGoi: Partial<DangGoi> = {}
 const list = <T>(rows: T[]): T[] => (empty ? [] : rows)
 
+export const mockApi = true
+
 export const kc = {
   authServerUrl: import.meta.env.VITE_KEYCLOAK_URL ?? `${location.origin}/auth`,
   realm: 'placetflow',
@@ -50,7 +55,7 @@ export const kc = {
 type BaiHocOverride = { hidden?: boolean; rule?: F.MockBaiHocRule }
 const state = {
   config: F.config(params.has('long')),
-  tasks: list(F.tasks(who)),
+  tasks: list(F.tasks(params.has('staff') ? 'staff' : who)),
   documents: list(F.documents(user.preferred_username)),
   reminded: new Set<string>(),
   staleForm: false,
@@ -64,7 +69,9 @@ const state = {
   requests: list(who === 'sv' ? F.requests() : F.requests().slice(0, 3)),
 }
 
-const pause = () => new Promise((r) => setTimeout(r, params.has('slow') ? 1000 : 150))
+// Keep the mock list and tracking detail consistent with writes made in this session.
+const receiptEvents = new Map<string, { at: string; text: string }>()
+const pause = () => new Promise((r) => setTimeout(r, params.has('slow') ? 1000 : params.has('instant') ? 0 : 150))
 const pdf = () => new Blob(['%PDF-1.7 mock'], { type: 'application/pdf' })
 
 // Spec 4: the regulation pages, in the shapes of the BFF (spec C3); one regulation held in `state.quyChe`.
@@ -120,6 +127,9 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
   if (params.get('fail') === path.split('?')[0]) throw new Error('Lỗi thử nghiệm')
   const [route, query = ''] = path.split('?')
   const get = method === 'GET'
+  if (route === '/registers' || route.startsWith('/registers/')) return registerMock(route, get, body, user.preferred_username, user.realm_access.roles)
+  if (route === '/studio' || route.startsWith('/studio/')) return receptionMock(route, get, body, user.realm_access.roles, params.has('intake'))
+  if (route === '/admin/studio' || route.startsWith('/admin/studio/')) return studioMock(route, get, body, user.realm_access.roles)
   // As the BFF: only the processes one of the user's roles may start (a process with no starter group is open to all).
   if (get && route === '/processes') {
     const rows = list([...F.startable(who), ...(dv ? [F.dichVuRow] : [])])
@@ -163,7 +173,18 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
     return answer
   }
   if (get && /^\/requests\/[\w-]+\/timeline$/.test(route)) {
-    const timeline = F.timeline(route.split('/')[2])
+    const id = route.split('/')[2]
+    const receipt = receiptEvents.get(id)
+    const current = state.requests.find(r => r.process_instance_id === id)
+    const timeline = F.timeline(id)
+    if (current && receipt && current.owner === user.preferred_username) {
+      return {
+        processInstanceId: id, process: current.process, title: current.title, status: current.status, done: false,
+        running: true, taskId: null, documentId: null, waitingSince: null, overdue: false, progress: null,
+        steps: timeline?.steps.filter(step => step.state === 'done') ?? [],
+        events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [],
+      }
+    }
     // As the BFF: an unknown id is a 404, someone else's request a 403.
     if (!timeline) throw new Error(F.NO_REQUEST)
     if (who !== 'sv') throw new Error(F.NOT_OWNER)
@@ -276,7 +297,12 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
   if (route === '/tro-ly' && !get) return F.hoiDapAnswer()
   if (get && route.startsWith('/hoi-dap/nut/')) return F.hoiDapNode(decodeURIComponent(route.slice('/hoi-dap/nut/'.length)))
   if (route.startsWith('/bai-hoc')) return baiHocRoute(route, method, query, body as Record<string, unknown> | undefined)
-  if (get && /^\/tasks\/[\w-]+$/.test(route)) return F.taskDetail(route.split('/')[2])
+  if (get && /^\/tasks\/[\w-]+$/.test(route)) {
+    const detail = F.taskDetail(route.split('/')[2])
+    const afterSubmit = params.get('afterSubmit')
+    if (route.includes('task-staff-') && isDestination(afterSubmit)) return { ...detail, page: { ...defaultPage(), afterSubmit } }
+    return detail
+  }
   if (get && (route.startsWith('/files/') || /^\/documents\/[\w-]+\/pdf$/.test(route))) return pdf()
   if (params.has('staleForm') && !state.staleForm && ['/agent/preflight', '/requests'].includes(route)) {
     state.staleForm = true
@@ -288,7 +314,19 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
     return F.draft((body as { processId: string }).processId)
   }
   if (route === '/files') return { key: `mock/${crypto.randomUUID()}/tep-dinh-kem.pdf` }
-  if (route === '/requests') return F.created((body as { processId: string; values: Record<string, unknown> }).processId, (body as { processId: string; values: Record<string, unknown> }).values)
+  if (route === '/requests') {
+    const { processId, values } = body as { processId: string; values: Record<string, unknown> }
+    const created = F.created(processId, values)
+    const id = created.id + receiptEvents.size
+    const row = { ...created, id, owner: user.preferred_username, process_instance_id: 'pi-new-' + id }
+    state.requests.unshift({
+      ...row, title: String(row.title), process: F.processes.find(p => p.key === row.process_key)?.name ?? row.process_key,
+      status: 'Hồ sơ đang được xử lý', running: true, done: false, escalation: null, revisions: [],
+      taskId: null, guidance: requestGuidance({}, { initiator: row.owner }, null),
+    })
+    receiptEvents.set(row.process_instance_id, { at: row.created_at, text: 'Gửi đề nghị' })
+    return row
+  }
   if (route === '/tasks/batch') {
     const result = F.batch(state.tasks, (body as { ids: string[] }).ids)
     state.tasks = state.tasks.filter((t) => !result.done.includes(t.id))
@@ -296,7 +334,17 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
   }
   if (/^\/tasks\/[\w-]+\/clarification$/.test(route)) return F.clarification(route.split('/')[2])
   if (/^\/tasks\/[\w-]+$/.test(route)) {
-    state.tasks = state.tasks.filter((t) => t.id !== route.split('/')[2])
+    const id = route.split('/')[2]
+    const request = state.requests.find(r => r.taskId === id && r.owner === user.preferred_username)
+    if (request && state.tasks.some(t => t.id === id && t.mode === 'supplement')) {
+      request.taskId = null
+      request.comment = undefined
+      request.running = true
+      request.status = 'Hồ sơ đang được xử lý'
+      request.guidance = requestGuidance({}, { initiator: request.owner }, null)
+      receiptEvents.set(request.process_instance_id, { at: new Date().toISOString(), text: 'Bổ sung hồ sơ' })
+    }
+    state.tasks = state.tasks.filter((t) => t.id !== id)
     return { ok: true }
   }
   if (/^\/documents\/[\w-]+\/revoke$/.test(route)) {
@@ -503,7 +551,10 @@ function canvasRoute(route: string, method: string, body?: Record<string, unknow
   const p = prepareCanvas(body!.graph as CanvasGraph, body!.baseVersion as number | null ?? null, (body!.pendingRoles as { ma: string }[] | undefined) ?? [])
   if (route === '/admin/canvas/try') {
     if (p.findings.some((f) => f.severity === 'error')) throw apiError(400, { message: 'Bản thiết kế còn lỗi, hãy sửa rồi thử lại', findings: p.findings })
-    return tryWalk(p.graph)
+    return simulate(p.graph, body!)
+  }
+  if (route === '/admin/canvas/try-batch') {
+    return { results: (body!.runs as Record<string, unknown>[]).map(run => simulate(p.graph, run)) }
   }
   if (route === '/admin/canvas/export') {
     if (p.findings.some((f) => f.severity === 'error')) throw apiError(400, { message: 'Bản thiết kế còn lỗi, hãy sửa rồi thử lại', findings: p.findings })
@@ -588,25 +639,6 @@ function readiness() {
     canManageOrg: user.realm_access.roles.includes('quan-tri-he-thong'),
   }
 }
-// A canned dry-run: the first port of each block from Start until an End, at most 30 steps.
-function tryWalk(graph: CanvasGraph) {
-  const path: { node: string; port: string | null; edge: string | null; why: string }[] = []
-  const answer = (outcome: string, stoppedAt: { node: string | null; message: string } | null = null) => ({ path, reasons: [], outcome, stoppedAt, defaults: [] })
-  let node: CanvasNode | undefined = graph.nodes.find((n) => n.kind === 'start')
-  while (node && path.length < 30) {
-    if (node.kind === 'end') {
-      path.push({ node: node.id, port: null, edge: null, why: '' })
-      return answer(node.props.outcome)
-    }
-    const port: string = portsOf(node)[0]
-    const edge: CanvasGraph['edges'][number] | undefined = graph.edges.find((e) => e.source === node!.id && e.port === port)
-    path.push({ node: node.id, port, edge: edge?.id ?? null, why: '' })
-    // @ts-expect-error pre-existing 3-arg call to 5-arg portText; keep runtime unchanged in types-only migration
-    if (!edge) return answer('stopped', { node: node.id, message: portText(node, port, 'chưa nối tới bước nào') })
-    node = graph.nodes.find((n) => n.id === edge.target)
-  }
-  return answer('stopped', { node: path.at(-1)?.node ?? null, message: 'Quy trình sẽ lặp lại ở bước này' })
-}
 // The real reader on the files; nothing is unresolved except one made-up group when a file name holds "lien-truong".
 function importRoute(files: { name: string; content: string }[]) {
   const bpmn = files.find((f) => f.name.endsWith('.bpmn20.xml'))
@@ -630,7 +662,7 @@ function prepareCanvas(input: CanvasGraph, baseVersion: number | null, pendingRo
   const key = graph.process.key
   const refusal = key ? B.specRefusal(key, who) : apiError(404, {})
   const status = !refusal ? 'yours' : refusal.status === 404 ? 'new' : 'other'
-  const { findings, dataMap } = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), plugins: new Map(B.catalog().plugins.map((p) => [`plugin.${p.id}.v${Number(p.version.split('.')[0])}`, p as PluginManifest])), roles: [...B.catalog().roles.map((r) => r.ma), ...pendingRoles.map((r) => r.ma)], callerGroups: user.realm_access.roles, isNewKey: status === 'new' })
+  const { findings, dataMap } = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), plugins: new Map(B.pluginManifests.map((p) => [`plugin.${p.id}.v${Number(p.version.split('.')[0])}`, p])), roles: [...B.catalog().roles.map((r) => r.ma), ...pendingRoles.map((r) => r.ma)], callerGroups: user.realm_access.roles, isNewKey: status === 'new' })
   if (baseVersion === null && (status === 'other' || (status === 'yours' && graph.process.keySource === 'name'))) findings.push({ severity: 'error', code: 'key-taken', message: 'Tên này trùng một quy trình đã có' })
   return { graph, key, status, findings, dataMap }
 }

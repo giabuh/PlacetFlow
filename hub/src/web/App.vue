@@ -21,6 +21,7 @@ const link = 'rounded-input px-3 py-1.5 text-small font-semibold text-steel tran
 
 <template>
   <div class="flex min-h-screen flex-col">
+    <a class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-canvas focus:p-3" href="#hub-content">Đến nội dung chính</a>
     <header class="sticky top-0 z-20 border-b border-ash bg-canvas/90 backdrop-blur-md">
       <div class="mx-auto flex max-w-page flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
         <RouterLink to="/" class="flex flex-1 items-center gap-2.5 font-display text-[16px] font-extrabold tracking-page text-ink hover:no-underline lg:flex-none">
@@ -58,7 +59,7 @@ const link = 'rounded-input px-3 py-1.5 text-small font-semibold text-steel tran
       </div>
     </header>
 
-    <main class="mx-auto w-full max-w-page flex-1 px-4 pb-16 pt-6"><RouterView /></main>
+    <main id="hub-content" tabindex="-1" class="mx-auto w-full max-w-page flex-1 px-4 pb-16 pt-6"><RouterView /></main>
 
     <footer class="border-t border-ash bg-canvas px-4 py-5 text-center text-small text-fog">
       Kho cộng đồng PlacetFlow · mã nguồn mở Apache-2.0 · <a :href="repo" target="_blank" rel="noopener" class="font-medium text-blue hover:underline">Mã nguồn PlacetFlow</a>

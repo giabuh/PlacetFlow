@@ -458,8 +458,13 @@ export type UsersReply = Partial<UsersResponse>
 
 export type PluginUsedBy = string | (Partial<PluginUsedProcess> & { process?: string })
 
+type PluginSummary = Partial<Omit<PluginManifest, 'egress'> & import('../plugins/types.ts').PluginContract> & {
+  operations?: import('../plugins/types.ts').PluginOperation[]
+  egress?: Array<string | { host?: string }>
+}
+
 export type AdminPluginRow = Pick<PluginListItem, 'id'> & Partial<Omit<PluginListItem, 'id' | 'manifest' | 'usedBy'>> & {
-  manifest?: Partial<Omit<PluginManifest, 'egress'>> & { egress?: Array<string | { host?: string }> }
+  manifest?: PluginSummary
   usedBy?: PluginUsedBy[]
 }
 
@@ -468,7 +473,7 @@ export type PluginCatalogEntry = CatalogListedEntry
 export type PluginCatalogReply = Partial<PluginCatalogResponse>
 
 export type PluginCatalogPreviewReply = Partial<Omit<PluginPreviewResponse, 'manifest'>> & {
-  manifest?: Partial<Omit<PluginManifest, 'egress'>> & { egress?: Array<string | { host?: string }> }
+  manifest?: PluginSummary
 } & ErrorBody
 
 export type BuilderCatalogReply = Partial<CatalogResponse>

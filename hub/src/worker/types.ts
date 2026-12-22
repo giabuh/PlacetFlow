@@ -90,6 +90,7 @@ export type EntryDbRow = {
 }
 
 export type EntryListDbRow = {
+  resource: import('../resources.ts').ResourceKind
   id: string
   kind: EntryKind
   slug: string
@@ -262,6 +263,7 @@ export type TrustResponse = {
 export type TagsResponse = Tag[]
 
 export type ItemSummary = {
+  resource: import('../resources.ts').ResourceKind
   kind: EntryKind
   slug: string
   version: string
@@ -295,6 +297,7 @@ export type PackNeedInfo = PackNeed & {
 }
 
 export type PackDetailResponse = {
+  resource: import('../resources.ts').ResourceKind
   kind: 'pack'
   slug: string
   version: string

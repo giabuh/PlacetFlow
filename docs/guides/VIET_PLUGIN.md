@@ -1,7 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
+
+[Tạo tiện ích nhiều thao tác với SDK v2](SDK_V2.md)
+
 # Viết một plugin
 
-Plugin là một khối mới trên khung vẽ quy trình, do cộng đồng viết và chạy ở ngoài lõi: một bản kê khai `plugin.json` cộng một dịch vụ tự chạy (ngôn ngữ nào cũng được, container riêng hoặc máy văn phòng). Lõi đọc bản kê khai để hiện khối; khi quy trình chạy tới khối, dịch vụ của bạn lấy việc từ BFF, làm, rồi trả kết quả. Lý do thiết kế ở [ADR 0012](../adr/0012-plugin-ngoai-loi.md). Ví dụ đầy đủ: [`plugins/mst-check`](../../plugins/mst-check/README.md) (Python, chỉ dùng thư viện chuẩn). Mẫu để bắt đầu: [`plugins/mau-node`](../../plugins/mau-node/README.md) (Node.js 22.18+, TypeScript chạy trực tiếp, chỉ dùng thư viện chuẩn).
+Một plugin có thể cung cấp nhiều khối trên khung vẽ quy trình. Tác giả khai báo các thao tác trong `plugin.json` và chạy một dịch vụ riêng bằng ngôn ngữ tùy chọn. Lõi đọc bản kê khai để hiện từng khối. Khi quy trình chạy tới khối, dịch vụ của bạn lấy việc từ BFF, xử lý rồi trả kết quả. Lý do thiết kế ở [ADR 0012](../adr/0012-plugin-ngoai-loi.md). Ví dụ đầy đủ: [`plugins/mst-check`](../../plugins/mst-check/README.md) (Python, chỉ dùng thư viện chuẩn). Mẫu để bắt đầu: [`plugins/mau-node`](../../plugins/mau-node/README.md) (Node.js 22.18+, TypeScript chạy trực tiếp, chỉ dùng thư viện chuẩn).
 
 ## Các bước làm một plugin
 
@@ -56,7 +59,7 @@ Bản kê khai lấy từ `plugins/mst-check/plugin.json`. Khóa viết bằng t
 
 | Trường | Ý nghĩa và giới hạn |
 |---|---|
-| `schema` | Luôn là `1`. |
+| `schema` | Ví dụ này dùng `1` cho một thao tác. Dùng `2` khi khai báo danh sách thao tác. |
 | `id` | Mã plugin: chữ thường, số, gạch ngang (`^[a-z0-9]+(-[a-z0-9]+)*$`), tối đa 29 ký tự (client Keycloak `plugin-<id>` phải vừa 36 ký tự). Đổi `id` là một plugin khác. |
 | `version` | SemVer 2.0 (`1.0.0`). Cùng phiên bản lớn thì nâng cấp thẳng; đổi phiên bản lớn là topic khác (xem mục 6). |
 | `license` | Mã SPDX (ví dụ `Apache-2.0`, `MIT`). |
@@ -69,6 +72,20 @@ Bản kê khai lấy từ `plugins/mst-check/plugin.json`. Khóa viết bằng t
 | `egress` | Tối đa 20 tên máy chủ (không có `http://`, không có đường dẫn) mà dịch vụ sẽ gửi dữ liệu tới. Lõi hiện cho quản trị viên đọc nhưng không ép được. Hãy khai thật. |
 
 `id` của mục trong `config`, `reads`, `writes` bắt đầu bằng chữ cái, chỉ gồm chữ và số, tối đa 40 ký tự, không trùng nhau trong cùng danh sách. Cả tệp tối đa 64 KB và không được có khóa lạ ở bất cứ đâu. Xem trước trên trang quản trị (mục 5) cho biết mọi lỗi bằng tiếng Việt.
+
+### Một plugin có nhiều thao tác
+
+Với [schema 2](../schema/plugin-v2.schema.json), khai báo từ 1 đến 20 phần tử trong `operations`. Mỗi phần tử có `id` riêng trong gói, `kind` là `action` và một `title` để người dùng tìm trên khung vẽ. Đặt `config`, `reads`, `writes`, `ports` và `tryResult` trong từng thao tác. Các thông tin chung như phiên bản, giấy phép và đích gửi dữ liệu thuộc về gói.
+
+Ví dụ [Đào tạo](../../app/server/plugins/__tests__/fixtures/training-tools.json) tạo hai khối. **Kiểm tra mã học viên** nhận mã, đọc định dạng và trả một trong hai nhánh. **Tính học phí** nhận số buổi và đơn giá. Xem [hàm xử lý](../product-rediscovery/proof/canvas/logic.mts) và chạy lệnh sau từ thư mục gốc để thử cả hai bằng dịch vụ mẫu và máy chủ cục bộ.
+
+```sh
+bash docs/product-rediscovery/proof/canvas/plugin.sh
+```
+
+Khi thử gói của bạn bằng `scripts/plugin-thu.mts`, thêm `--operation <id>` và đặt `main.mts` hoặc `main.mjs` cạnh bản kê khai. Dịch vụ nhận thêm `job.operation` và `job.version`. Hãy kiểm tra cả hai trước khi xử lý. Nếu không nhận ra thao tác, báo lỗi và dừng việc đó. Kết quả phải khớp với cổng và dữ liệu đầu ra của đúng thao tác đã chọn.
+
+Mỗi khối dùng schema 2 lưu cả mã thao tác và phiên bản đầy đủ. Hệ thống chặn thay bản kê khai đang được quy trình đã triển khai sử dụng, kể cả khi chỉ đổi phiên bản nhỏ. Quy tắc theo phiên bản lớn trong mục 6 áp dụng cho schema 1.
 
 ## 2. Vòng nhận việc
 

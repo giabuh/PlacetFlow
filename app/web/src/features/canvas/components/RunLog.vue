@@ -36,7 +36,7 @@ watch(() => [props.current, props.lines.length], async () => {
       <span v-else class="flex-1" />
       <UiButton v-if="paused" id="run-pause" size="sm" variant="primary" :disabled="!hasRun || done" @click="emit('resume')">Tiếp tục</UiButton>
       <UiButton v-else id="run-pause" size="sm" :disabled="!hasRun || done" @click="emit('pause')">Tạm dừng</UiButton>
-      <UiButton id="run-step" size="sm" :variant="stepMode ? 'primary' : 'secondary'" :aria-pressed="stepMode" :disabled="!hasRun" @click="emit('step-mode', !stepMode)">Từng bước</UiButton>
+      <UiButton id="run-step" size="sm" :variant="stepMode ? 'primary' : 'secondary'" :aria-pressed="stepMode" :disabled="!hasRun" @click="emit('step-mode', !stepMode)">Chạy từng bước</UiButton>
       <UiButton v-if="stepMode" id="run-next" size="sm" :disabled="!hasRun || done" @click="emit('next')">Bước tiếp ▶</UiButton>
       <span class="inline-flex gap-1" role="group" aria-label="Tốc độ">
         <UiButton id="run-speed-1" size="sm" :variant="speed === 1 ? 'primary' : 'secondary'" :aria-pressed="speed === 1" @click="emit('speed', 1)">×1</UiButton>

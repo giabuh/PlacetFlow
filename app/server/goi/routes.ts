@@ -7,6 +7,7 @@ import { chat as realChat } from '../ai/agent.ts'
 import { providerOf } from '../ai/llm.ts'
 import { loadConfig } from '../org/config.ts'
 import { BUSY_MESSAGE } from '../builder/suggest.ts'
+import { references, dependencies } from './dependencies.ts'
 import { parsePack } from './parse.ts'
 import { listPlugins } from '../plugins/registry.ts'
 import { installPack } from './install.ts'
@@ -56,8 +57,11 @@ export function goiRoutes(app: FastifyInstance, { gw, bffToken, deps: { chat = r
   }
   // A failing listPlugins throws, so an install never goes through on a guess.
   const checkPlugins = async (pack: ParsedPack): Promise<void> => {
-    if (!pack.plugins.length) return
-    const have = new Map(((await listPlugins({ gw, bffToken })) as Array<{ id: string; enabled: boolean; version: string }>).map((p) => [p.id, p]))
+    const refs = references(pack)
+    if (!pack.plugins.length && !refs.length) return
+    const installed = await listPlugins({gw,bffToken})
+    dependencies(app,pack,refs,installed)
+    const have = new Map(installed.map(p => [p.id,p]))
     for (const { id, minVersion } of pack.plugins) {
       const p = have.get(id)
       const why = !p ? 'chưa cài' : !p.enabled ? 'đang tắt' : cmpVersion(p.version, minVersion) < 0 ? `đang là ${p.version}` : null

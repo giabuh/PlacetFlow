@@ -23,6 +23,29 @@ function graph(key = 'p'): CanvasGraph {
   } as unknown as CanvasGraph
 }
 
+test('paste remaps field collisions, keeps operation pins and reports missing inputs', () => {
+  const src = graph('source')
+  const staff = node('staff1', 'staff', 0, 300, { props: { groups: null, groupFrom: null, fields: [{ id: 'studentCode', name: 'Mã', type: 'string', required: true }] } })
+  const pin = { plugin: 'training-tools', major: 1, operation: 'checkCode', version: '1.0.0', inputs: { code: 'studentCode' }, config: { format: 'digits' } }
+  src.nodes.push(node('plugin1', 'plugin', 200, 300, { props: pin, parts: { gateway: 'plugin1Gw', toFlow: 'plugin1Done', ports: ['valid', 'invalid'] } }), staff)
+  const dest = graph('other')
+  dest.nodes.push(structuredClone(staff))
+  const payload = copyOf(src, ['staff1', 'plugin1'])!
+  assert.equal(valid(payload), true)
+  const copied = pasteOps(dest, payload, { x: 0, y: 600 })
+  const after = applyOps(dest, copied.ops)
+  const [plugin, person] = copied.ids.map((id) => after.nodes.find((n) => n.id === id)!)
+  assert.equal(person.kind, 'staff')
+  assert.equal(plugin.kind, 'plugin')
+  const mapped = person.props.fields[0].id
+  assert.notEqual(mapped, 'studentCode')
+  assert.deepEqual(plugin.props, { ...pin, inputs: { code: mapped } })
+  assert.equal(copied.unresolved, undefined)
+  assert.deepEqual(pasteOps(graph('other'), copyOf(src, ['plugin1'])!, { x: 0, y: 0 }).unresolved, ['studentCode'])
+  payload.nodes[0].props = {} as never
+  assert.equal(valid(payload), false)
+})
+
 test('copyOf takes the blocks, the edges between them, their tables and the lookups; the start block is skipped', () => {
   const p = copyOf(graph(), ['start', 'lookup1', 'rule1'])!
   assert.equal(p.v, 1)

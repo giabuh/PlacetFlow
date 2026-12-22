@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { resolveOperation } from '../plugins/operations.ts'
 // canonGraph (spec §5.10): the graph the reader returns for what the writer writes, computed from the graph alone, so the
 // round-trip tests can hold the reader, the writer and the meaning function to one answer.
 import { prepareGraph, renameNodes, sortCanonical, withoutGuards, hiddenRows, DECISION_ORDER } from './model.ts'
@@ -112,7 +113,7 @@ export function canonGraph(graph: CanvasGraph, { sources, plugins }: { sources: 
   // The reader names a plugin block's ports: the installed manifest's, then the gateway's flows (the connected ports).
   for (const n of g.nodes) {
     if (n.kind !== 'plugin') continue
-    const m = plugins?.get(`plugin.${n.props.plugin}.v${n.props.major}`)
+    const m = resolveOperation(plugins?.get(`plugin.${n.props.plugin}.v${n.props.major}`), n.props)
     const connected = n.parts.ports!.filter((p) => g.edges.some((e) => e.source === n.id && e.port === p))
     n.parts.ports = m ? [...new Set([...m.ports.map((x) => x.id), ...connected])] : connected
   }

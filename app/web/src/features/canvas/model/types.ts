@@ -360,6 +360,7 @@ export type TryTimedInput = {
 }
 
 export type TryPluginInput = {
+  sample?: CatalogPlugin['tryResult']
   id: string
   name: string
   ports: { value: string; label: string }[]

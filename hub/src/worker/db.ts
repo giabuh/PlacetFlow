@@ -26,7 +26,15 @@ type ParsedRow<T extends RawParseable> = Omit<T, 'tags' | 'needs' | 'graphs'> & 
 const now = (): string => new Date().toISOString()
 const parse = <T extends RawParseable>(r: T | null): ParsedRow<T> | null => r && { ...r, tags: JSON.parse(r.tags ?? '[]'), needs: r.needs ? JSON.parse(r.needs) : null, graphs: r.graphs ? JSON.parse(r.graphs) : null }
 const LIST_COLS = 'e.id, e.kind, e.slug, e.version, e.title, e.description, e.tags, e.needs, e.status, e.reason, e.uploader_id, e.created_at, e.decided_at'
-const SELECT_LIST = `SELECT ${LIST_COLS}, e.search, u.login AS author FROM entries e LEFT JOIN users u ON u.id = e.uploader_id`
+const SELECT_LIST = `SELECT ${LIST_COLS}, e.search, u.login AS author,
+  case when e.kind='plugin' then 'node'
+    when not json_valid(e.content) then 'workflow'
+    when json_extract(e.content,'$[0].name')='application.json' then 'application'
+    when json_extract(e.content,'$[0].name')='resource.json' and json_valid(json_extract(e.content,'$[0].content'))
+      then json_extract(json_extract(e.content,'$[0].content'),'$.kind')
+    when json_array_length(e.graphs)>1 then 'application'
+    else 'workflow' end as resource
+  FROM entries e LEFT JOIN users u ON u.id = e.uploader_id`
 
 export const upsertUser = (db: D1Database, u: UpsertUserInput): Promise<D1Result<Record<string, unknown>>> => db.prepare(
   'INSERT INTO users (id, login, name, avatar_url, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET login = excluded.login, name = excluded.name, avatar_url = excluded.avatar_url',

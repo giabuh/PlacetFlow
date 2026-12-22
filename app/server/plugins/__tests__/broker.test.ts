@@ -9,7 +9,7 @@ import { HttpError } from '../../errors.ts'
 import { checkResult, inputsFor, resultVariables } from '../broker.ts'
 import type { PluginAcquireResponse, PluginDecl, PluginManifest, PluginRow, PluginRunRow } from '../types.ts'
 
-const GOOD = JSON.parse(readFileSync(new URL('./fixtures/mst-check.json', import.meta.url), 'utf8')) as PluginManifest
+const GOOD = JSON.parse(readFileSync(new URL('./fixtures/mst-check.json', import.meta.url), 'utf8')) as Extract<PluginManifest, { schema: 1 }>
 const OTHER: PluginManifest = { ...GOOD, id: 'other', title: 'Khác' }
 const row = (manifest: PluginManifest = GOOD, enabled = true): PluginRow => ({ id: manifest.id, version: manifest.version, manifest, enabled })
 const DECL: PluginDecl = { task: 'plugin1', plugin: 'mst-check', major: 1, config: { allowBranch: 'yes', secretCfg: 'x' }, inputs: { taxCode: 'mst', hidden: 'soTien' } }
@@ -245,7 +245,7 @@ test('the request body limit holds', async (t) => {
 })
 
 test('a maximal valid result fits the body limit even with every Vietnamese letter escaped', async (t) => {
-  const WIDE: PluginManifest = { ...GOOD, writes: Array.from({ length: 20 }, (_, i) => ({ id: `w${i}`, label: `Kết quả ${i}`, type: 'string' })) }
+  const WIDE: typeof GOOD = { ...GOOD, writes: Array.from({ length: 20 }, (_, i) => ({ id: `w${i}`, label: `Kết quả ${i}`, type: 'string' })) }
   const { post } = await harness(t, { plugins: [row(WIDE)] })
   await post('/api/plugin/jobs/acquire', {})
   const writes = Object.fromEntries(WIDE.writes.map((w) => [w.id, 'ệ'.repeat(2000)]))
@@ -254,4 +254,37 @@ test('a maximal valid result fits the body limit even with every Vietnamese lett
   assert.ok(payload.length > 128 * 1024)
   const res = await post('/api/plugin/jobs/job1/complete', payload, { authorization: 'Bearer t', 'content-type': 'application/json' })
   assert.equal(res.statusCode, 200)
+})
+
+const training: PluginManifest = JSON.parse(readFileSync(new URL('./fixtures/training-tools.json', import.meta.url), 'utf8'))
+const codeJob = { ...DECL, plugin: training.id, version: training.version, operation: 'checkCode',
+  config: { format: 'digits', price: 42 }, inputs: { code: 'mst', sessions: 'soTien' } }
+
+test('schema 2 dispatches only the pinned operation and refuses another action’s result', async (t) => {
+  const { post } = await harness(t, { plugins: [row(training)], pluginId: training.id, declOf: async () => codeJob })
+  const response = await post('/api/plugin/jobs/acquire', {})
+  assert.deepEqual(response.json(), { jobs: [{ jobId: 'job1', operation: 'checkCode', version: '1.0.0', config: { format: 'digits' }, inputs: { code: '0300588569' } }] })
+  assert.equal((await post('/api/plugin/jobs/job1/complete', { port: 'done', writes: { fee: 42 } })).statusCode, 400)
+})
+
+test('a package update cannot silently redirect a pinned operation', async (t) => {
+  const { post, runs } = await harness(t, { plugins: [row(training)], pluginId: training.id, declOf: async () => ({ ...codeJob, version: '1.0.1' }) })
+  assert.deepEqual((await post('/api/plugin/jobs/acquire', {})).json(), { jobs: [] })
+  assert.equal(runs[0].outcome, 'failed')
+})
+
+test('only a successful authenticated poll makes an installation ready, invalidated by reinstallation or timeout',async t => {
+  const {readiness} = await import('../readiness.ts')
+  const {app,post,flowable} = await harness(t,{jobs:[]})
+  const poll = (version:string) => post('/api/plugin/jobs/acquire',{}, {authorization:'Bearer t','x-placetflow-version':version})
+  assert.equal((await poll('3.4.5')).statusCode,409)
+  assert.deepEqual(flowable(),[])
+  assert.equal(readiness(app,row()),'offline')
+  await post('/api/plugin/jobs/acquire',{})
+  assert.equal(readiness(app,row()),'unverified')
+  assert.equal((await poll(GOOD.version)).statusCode,200)
+  assert.equal(readiness(app,row()),'ready')
+  assert.equal(readiness({},row()),'offline')
+  assert.equal(readiness(app,{...row(),updated_at:'new'}),'offline')
+  assert.equal(readiness(app,row(),Date.now()+90_001),'offline')
 })

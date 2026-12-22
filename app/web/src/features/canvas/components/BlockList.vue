@@ -10,7 +10,7 @@ const groups = computed(() => {
   const needle = props.query.trim().toLowerCase()
   const all: PaletteGroup[] = [...PALETTE(undefined, livePlugins.value), ...(props.withEnd ? [{ group: END_ITEM.title, blocks: [END_ITEM] }] : [])]
   return all
-    .map((g) => ({ ...g, blocks: g.blocks.filter((b) => !needle || `${b.title} ${b.desc}`.toLowerCase().includes(needle)) }))
+    .map((g) => ({ ...g, blocks: g.blocks.filter((b) => !needle || `${b.title} ${b.desc ?? ''} ${b.tag ?? ''} ${b.plugin ?? ''}`.toLowerCase().includes(needle)) }))
     .filter((g) => g.blocks.length)
 })
 // A press that moves more than 4px hands the drag to the board (`drag`); the click that ends it then picks nothing.

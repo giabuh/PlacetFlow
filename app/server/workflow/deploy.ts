@@ -9,7 +9,7 @@ import { HttpError } from '../errors.ts'
 import { NS, parseXml, serializeXml, byTag, all } from './bpmn.ts'
 import { validatePackage } from './validate.ts'
 import { enabledPlugins } from '../plugins/registry.ts'
-import { SYSTEM_PROCESSES } from './system.ts'
+import { SYSTEM_PROCESSES, isStudioKey } from './system.ts'
 import type { PluginManifest } from '../plugins/types.ts'
 import type { DeployPackageResult, FlowablePage, FlowableProcessDefinition, GwCall, LogFn, PackageXmlFile, SourceRegistry, UnchangedPackageResult, UploadedFile } from './types.ts'
 
@@ -99,9 +99,10 @@ export function checkPackageFiles(files: readonly PackageXmlFile[]): { bpmn: Pac
 export const pluginsFor = async (gw: GwCall, svc: string, xml: string): Promise<Map<string, PluginManifest>> => xml.includes('plugin.') ? enabledPlugins({ gw, bffToken: async () => svc }) as Promise<Map<string, PluginManifest>> : new Map<string, PluginManifest>()
 
 // plugins: topic -> manifest of the enabled plugins; read from the platform when the caller has not.
-export async function deployPackage(gw: GwCall, svc: string, files: readonly PackageXmlFile[], sources: SourceRegistry, plugins?: Map<string, PluginManifest>): Promise<DeployPackageResult> {
+export async function deployPackage(gw: GwCall, svc: string, files: readonly PackageXmlFile[], sources: SourceRegistry, plugins?: Map<string, PluginManifest>, studioDeployment?: string): Promise<DeployPackageResult> {
   const { bpmn: bpmnFile, dmns: dmnFiles } = checkPackageFiles(files)
   const { key } = validatePackage({ bpmn: bpmnFile.xml, dmns: dmnFiles.map((f) => f.xml) }, sources, undefined, plugins ?? await pluginsFor(gw, svc, bpmnFile.xml))
+  if (isStudioKey(key) !== !!studioDeployment) throw new HttpError(400, 'Khóa triển khai không đúng loại ứng dụng.')
   const out = pinDecisions(bpmnFile.xml, dmnFiles)
   // Decide for every file before uploading any. A file is all-or-nothing: uploading one whose keys partly exist
   // would add a version to an existing pinned key, which running instances would then pick up.
@@ -127,7 +128,7 @@ export async function deployPackage(gw: GwCall, svc: string, files: readonly Pac
   }
   // The pinned decisions stay if the BPMN fails; they are unused until a BPMN references them and harmless.
   const dep = await platform(`${uploaded ? 'DMN đã được nạp nhưng ' : ''}Flowable từ chối BPMN`,
-    () => gw(svc, `/workflow/repository/deployments?deploymentName=${enc(bundleName(key, files))}`,
+    () => gw(svc, `/workflow/repository/deployments?deploymentName=${enc(studioDeployment ?? bundleName(key, files))}`,
       { method: 'POST', form: upload(bpmnFile.name, out.bpmn) }) as Promise<{ id: string }>)
   return { key, deploymentId: dep.id, decisions: [...out.pinned.values()] }
 }

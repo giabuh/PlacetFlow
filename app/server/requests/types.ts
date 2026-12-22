@@ -171,6 +171,7 @@ export type ProcessCatalogField = FormProperty & {
 }
 
 export type ProcessCatalogItem = {
+  workspace?: import('../studio/workspace.ts').Workspace
   id: string
   key: string
   name: string | null
@@ -235,6 +236,9 @@ export type RequestTimelineResponse = {
 }
 
 export type TaskSummary = {
+  workspace?: import('../studio/workspace.ts').Workspace
+  processDefinitionId?: string
+  mode?: 'staff' | 'review' | 'supplement'
   id: string
   name: string
   taskDefinitionKey: string
@@ -265,6 +269,8 @@ export type TaskStaffStep = {
 }
 
 export type TaskDetailResponse = {
+  page?: import('../studio/manifest.ts').TaskPage
+  processDefinitionId?: string
   id: string
   taskDefinitionKey: string
   name: string

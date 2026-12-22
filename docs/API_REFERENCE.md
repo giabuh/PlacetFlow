@@ -22,6 +22,11 @@ API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route 
 | `POST /api/requests` | Người được gửi quy trình đó | `{ processId, values }` | Tạo hồ sơ, trả dòng `requests` mới. `400` thiếu trường bắt buộc, giá trị mục thiết bị sai (xem [Giá trị mục thiết bị](#giá-trị-mục-thiết-bị)), `403`, `409` quy trình vừa được cập nhật; `403` với quy trình hệ thống |
 | `GET /api/requests` | Người đăng nhập; chỉ hồ sơ do mình gửi | | 50 hồ sơ gần nhất: `status`, `guidance` (việc cần làm tiếp), `comment`, `taskId` khi đang chờ chính mình bổ sung. Không có nhãn AI hay kết quả luật |
 | `GET /api/requests/:pid/timeline` | Chỉ người gửi hồ sơ | | `steps` (các bước: `done`, `current`, `next`, `maybe`; cờ `issue`, `supplement`), `progress`, `events`, `seals: [{ seq, at, decision, ok }]` (niêm phong quyết định, không kèm nội dung). `events` có cả mốc phiếu thay đổi dữ liệu của hồ sơ (đã gửi tới, đã cập nhật vào, hoặc phòng không áp dụng vào dữ liệu của phòng). Không trả sơ đồ luồng nội bộ. `403`, `404` |
+| `GET /api/studio/mine` | Tài khoản hiện tại | | Mã tài khoản và tối đa 100 đăng ký mới nhất của chính mình |
+| `GET /api/studio/mine/:id` | Tài khoản đã gửi | Mã yêu cầu | Tên trang đã chia sẻ, khóa học, phiên bản, thời điểm và trạng thái. 404 nếu không phải chủ yêu cầu |
+| `GET /api/studio` | Nhóm ghi danh | | Ứng dụng đang hoạt động, mã, phiên bản và ba nhãn ghi danh của bản đang dùng trong `labels` |
+| `POST /api/studio/:id/students` | Nhóm ghi danh của bản hiện hành | `{ revision, phone }` | Các học viên trùng số trong sổ này, chỉ trả tên và mã. Trả 404 khi không có quyền hoặc bản đang dùng đổi trong lúc tra cứu. Trả 409 với mã `intake-changed` khi người có quyền mở bản cũ |
+| `POST /api/studio/:id/enroll` | Như trên | `{ revision, request, phone, name, fee, student?, create?, interest? }` | Mã ghi danh, học viên và lần chạy. Khi có interest, kiểm tra số điện thoại và nhận yêu cầu một lần trong cùng giao dịch. Giữ nguyên UUID request khi thử lại. 404 khi không có quyền. 409 khi bản đã đổi, cần chọn người hoặc đối soát |
 | `GET /api/tasks` | Người đăng nhập | | Việc của các nhóm mình thuộc và việc giao riêng cho mình (bổ sung), kèm `aiVerdict` để lọc, `review` (`true`/`false`/`null` theo `isReview(form)`), `impactLevel` (mức tác động nếu duyệt, `null` khi đồ thị không tính cho quy trình đó) và `impactFailed` (true khi không tính được mức: đồ thị không đọc được, số tiền hoặc đơn vị không hợp lệ; việc như vậy không được duyệt hàng loạt) |
 | `GET /api/tasks/:id` | Người được giao hoặc thuộc nhóm của việc | | `form` (ở bước nhân viên và bước bổ sung, mục có gợi ý mang thêm `hint`), `details`, `mode` (`review`, `staff`, `supplement`), `processKey` (khóa quy trình của việc), `ownRequest` (true khi người xem là người gửi hồ sơ ở bước duyệt, không được tự duyệt), `staffData`, `ghi`. Bước duyệt có thêm `linked` (dữ liệu tra từ phòng ban), `rule`, `ruleReasons`, `ai` (`{ verdict, review, aiNgoai? }`), và `ghi` (`[{ nguon, phongBan, thaoTac: 'them' \| 'sua' }]`, các khối ghi dữ liệu của quy trình duyệt, rỗng nếu không có hoặc là quy trình hệ thống); bước bổ sung của người gửi có `ai: null`, không có dữ liệu phòng ban. `403`, `404` việc đã xử lý |
 | `POST /api/tasks/:id` | Như trên; bước bổ sung chỉ người gửi | `{ values: { decision, comment, ... }, troLy? }` | `{ ok: true }`. `400` yêu cầu bổ sung mà không nêu nội dung, `403` (kể cả khi người duyệt chính là người gửi hồ sơ; ở `POST /api/tasks/batch` việc đó vào `skipped`), `401` mã `CAN_XAC_THUC_PASSKEY` khi bước đòi passkey mà token không do passkey cấp, quá 300 giây hoặc lần chạm đã dùng (không ghi gì; yêu cầu có `troLy` thì `403`), `409` đã bổ sung 50 lần. Việc xác nhận liên thông: `400` trả lại không có ý kiến, chấp nhận khác biệt không có lý do, hoặc nhà cung cấp ngoài danh sách gợi ý, `400 Quyết định không hợp lệ cho việc này` khi quyết định không thuộc các lựa chọn của việc; `409` nội dung đã được xử lý, `404` không còn nội dung cần xác nhận (cả hai xóa việc khỏi hộp việc) |
@@ -63,6 +68,23 @@ Tải tệp lên là `POST /api/files` (byte đầu của JPEG và PNG được 
 | `GET /phieu/:maXem` | Bất kỳ ai | | Trang công dân (HTML, dựng từ `web/dich-vu.html`): trạng thái số thứ tự theo mã xem `:maXem` |
 | `GET /man-hinh` | Bất kỳ ai | Tham số `dv=<mã>[,<mã>]`: các dịch vụ hiện trên màn hình | Màn hình sảnh (HTML): số đang được gọi tại các quầy |
 | `GET /public/to-chuc` | Bất kỳ ai | | `{ orgName, terms, mau }` cho trang giới thiệu trước khi đăng nhập: tên tổ chức, từ ngữ trên màn hình, bộ mẫu đang chạy (`doanh-nghiep`, `truong`, hoặc `null` trên bản cài sạch). 30 lần/phút theo địa chỉ IP |
+
+## Đăng ký khóa học cho khách
+
+Biểu mẫu gắn với một bản đã xuất của Studio. Thay đổi trang công khai tạo liên kết mới. Chuyển bản hoặc khôi phục phiên bản trước sẽ đóng liên kết. Mở lại trang giữ tiêu đề và danh sách khóa học để quản trị viên kiểm tra trước khi công khai. Tối đa 1.000 yêu cầu chờ mỗi ứng dụng.
+
+| Route | Ai được gọi | Vào | Ra, lỗi chính |
+|---|---|---|---|
+| `GET /ghi-danh/:page` | Bất kỳ ai | Mã trang | Trang HTML đăng ký |
+| `GET /public/ghi-danh/:page` | Bất kỳ ai, 120 lần/phút theo IP | Mã trang | Trang mở trả `{ heading, courses }`. Trang hạn chế chỉ trả `{ mode }`. 404 khi đã đóng hoặc hết hạn |
+| `POST /public/ghi-danh/:page/unlock` | Người có liên kết riêng, mật khẩu hoặc OTP | `{ secret }` | `{ form, session }`. Chuyển session trong X-Intake-Session khi gửi. 403 khi sai, 429 khi tạm khóa |
+| `GET /api/studio/customer/:page` | Tài khoản được chỉ định | | Tiêu đề và danh sách khóa học |
+| `POST /api/studio/customer/:page` | Tài khoản được chỉ định | `{ request, name, phone, course }` | `{ received: true }`. Tài khoản lấy từ phiên đăng nhập |
+| `POST /public/ghi-danh/:page` | Bất kỳ ai, 15 lần/phút theo IP | `{ request, name, phone, course }`. Dùng lại UUID request khi thử lại | `{ received: true }`. 400 khi có trường lạ hoặc dữ liệu sai, 404 khi đã đóng, 429 khi đầy |
+| `GET /api/admin/studio/:id/guest` | Chủ ứng dụng có quyền quản lý bản đang dùng | | `{ active, page, preset }`. Trang đang mở có mã chia sẻ. Khi đóng, cấu hình lần trước nằm trong preset |
+| `POST /api/admin/studio/:id/guest` | Như trên | `{ revision, base, previous, page, access? }`. access có mode (public, link, password, otp, customer), minutes và password hoặc recipient nếu cần. previous là mã liên kết hiện tại hoặc null. page gồm heading và courses, gửi null để đóng | `{ active, page, secret? }`. Chỉ trả secret lúc tạo liên kết riêng hoặc OTP. 409 khi phiên bản hoặc liên kết đã đổi |
+| `POST /api/studio/:id/interests` | Nhóm ghi danh hiện tại | `{ revision }` | 50 yêu cầu cũ nhất đang chờ, gồm mã, tên, điện thoại, khóa học và thời điểm gửi |
+| `POST /api/studio/:id/dismiss` | Như trên | `{ revision, interest }` | `{ dismissed: true }`. Xóa tên và điện thoại khỏi yêu cầu chờ, 409 nếu đã xử lý |
 
 ## Dịch vụ công khai và hàng chờ
 
@@ -109,10 +131,36 @@ Mọi route khung vẽ cần `quan-tri-quy-trinh`; sửa quy trình đã có c�
 | Route | Ai được gọi | Vào | Ra, lỗi chính |
 |---|---|---|---|
 | `GET /api/admin/canvas/process/:key` | Nhóm quản lý quy trình | | Sơ đồ của bản đang chạy để mở trên khung vẽ. `403` quy trình của nhóm khác |
+| `GET /api/admin/studio` | Quản trị quy trình | | Các bản nháp của tôi |
+| `GET /api/admin/studio/:id` | Quản trị sở hữu bản nháp | | JSON nguồn, revision và active |
+| `POST /api/admin/studio/preview` | Quản trị quy trình | `{ manifest }` | Kiểm tra gói mà không cài đặt |
+| `POST /api/admin/studio` | Quản trị quy trình | `{ manifest? }` | Tạo nháp mới từ mẫu hoặc gói, chưa cấp quyền |
+| `POST /api/admin/studio/:id/save` | Quản trị sở hữu bản nháp | `{ source, revision, base? }` | Lưu nếu phiên bản còn khớp, trả 409 khi có xung đột |
+| `GET /api/admin/studio/:id/export` | Quản trị sở hữu bản nháp | | application.json cùng các thành phần bắt buộc |
+| `POST /api/admin/studio/:id/suggest` | Chủ bản nháp quản lý bản đang dùng | `{ source, revision, base, goal }` | Gợi ý nhãn và trang tiếp theo, giải thích gói và liệt kê lỗi. Không lưu bản nháp. |
+| `POST /api/admin/studio/:id/impact` | Chủ bản nháp có quyền quản lý bản đang dùng | `{ source, revision, base?, scope? }` | So sánh với bản đang dùng hoặc mẫu gốc, trả `{ active, blocked, findings, groups, scope }`. Không lưu hay triển khai. Trả 409 nếu bản nháp đã đổi |
+| `POST /api/admin/studio/:id/publish` | Chủ bản nháp thuộc nhóm quản lý | `{ revision, base?, scope? }` | Xuất bản `all` (mặc định), `page` hoặc `mobile`. Hai phạm vi sau cần base khớp bản đang dùng. Chỉ impact nhận `auto` để đề xuất phạm vi |
+| `GET /api/admin/studio/:id/releases` | Như trên | | Danh sách bản đã xuất, bản hiện tại và mã lần xuất bản đang chờ |
+| `POST /api/admin/studio/:id/recover` | Như trên | `{ revision, token }` | Đối chiếu lần triển khai đang chờ và kích hoạt nếu khớp. Không gửi lại |
+| `POST /api/admin/studio/:id/cancel` | Như trên | `{ revision, token }` | Hủy lần xuất bản đang chờ, giữ bản hiện tại |
+| `POST /api/admin/studio/:id/migration-preview` | Chủ bản nháp quản lý cả hai bản | `{ revision, base, target }` | So sánh việc đang mở ở bản target với bản đang dùng. Chỉ đọc số lượng và bước, không chuyển việc |
+| `POST /api/admin/studio/:id/rollback` | Chủ bản nháp quản lý cả hai bản | `{ revision, base, target }` | Chuyển lần ghi danh mới sang bản đã xuất, giữ lại bản nháp và các lần chạy cũ |
 | `POST /api/admin/canvas/check` | `quan-tri-quy-trinh` | `{ graph, baseVersion }` | Lỗi và cảnh báo (`findings`), bản đồ dữ liệu |
 | `POST /api/admin/canvas/deploy` | Nhóm quản lý (hoặc người tạo quy trình mới) | `{ graph, baseVersion }` | Triển khai bản mới. `400` khi khóa dành cho quy trình hệ thống (`Khóa quy trình "<key>" dành cho quy trình hệ thống`), `409` có người vừa triển khai bản khác (kèm `version`) |
 | `POST /api/admin/canvas/export` | `quan-tri-quy-trinh` | `{ graph, baseVersion }` | Gói `.zip` BPMN và DMN |
-| `POST /api/admin/canvas/try` | `quan-tri-quy-trinh` | Sơ đồ và giá trị thử | Đường đi của một hồ sơ thử qua sơ đồ, không tạo hồ sơ thật |
+| `POST /api/admin/canvas/try` | `quan-tri-quy-trinh` | Sơ đồ và giá trị thử, `inspect: true` để xem từng bước. Phát lại dùng `{ graph, baseVersion, id, index, mode, port? }` | Mô phỏng, không gọi plugin. Chỉ dữ liệu mẫu được phát lại với `step` hoặc `continue` |
+| `POST /api/admin/canvas/test-plugin` | Quản trị có quyền thử kết nối, được quản lý luồng | `{ graph, baseVersion, id, index, confirm: true }` | Gửi một lần đến kết nối thử do máy chủ cấu hình, chỉ nhận dữ liệu mẫu của bước đã chọn |
+| `GET /api/registers` | Đăng nhập | — | Các sổ được phép mở |
+| `POST /api/registers` | Quản trị quy trình | `{ name, fields, parent }` | Tạo sổ riêng, có thể liên kết sổ cùng chủ |
+| `GET /api/registers/:id` | Chủ sổ hoặc nhóm được cấp quyền | — | Cột, dòng và mã liên kết được phép xem |
+| `POST /api/registers/:id` | Nhóm được sửa hoặc chủ sổ | `{ revision, action, ... }` | preview, insert, edit. Chỉ chủ sổ được share và confirm. Sổ từ Hub hỗ trợ upgrade với template và choices, detach và restore-template cho chủ sổ |
+| `POST /api/registers/:id` | Người được sửa gửi yêu cầu, chủ sổ xét duyệt | `{ revision, action, id, column, reason, confirm: true }` | Cột `lifecycle` hỗ trợ `request-retirement`, `approve-retirement`, `decline-retirement`. Duyệt xong không thể đổi lại trạng thái |
+| `GET /api/registers/:id/inspection` | Chủ sổ | — | Cấu hình và phiên bản lịch kiểm tra |
+| `POST /api/registers/:id/inspection` | Chủ sổ | `{ version, config }` | Cột nhóm, cột ngày, lịch và các kết nối được cấp quyền. Đặt config bằng null để tắt |
+| `POST /api/registers/:id/inspection/resolve` | Chủ sổ | `{ version, revision, item, day, action }` | Thử lại một dòng chưa khớp nhóm (retry) hoặc bỏ qua kỳ hiện tại (skip) |
+| `POST /api/registers/:id/inspection/:origin` | Người có quyền sửa | `{ day, occurrence }` | manual, api hoặc webhook. Hai nguồn sau phải đúng mã ứng dụng đã cấp quyền |
+| `POST /api/plugin/registers/:id/inspection` | Tiện ích được cấp quyền | `{ day, occurrence }` | Chỉ phiên bản đang bật và khớp cấu hình |
+| `GET /api/registers/notices` | Nhóm phụ trách được phép mở sổ | — | Tối đa 100 thiết bị đến hạn, không kèm ghi chú |
 | `POST /api/admin/canvas/try-batch` | `quan-tri-quy-trinh` | Sơ đồ và 1-12 bộ giá trị thử | Đường đi của từng bộ giá trị thử, không đọc hồ sơ nào |
 | `POST /api/admin/canvas/import` | `quan-tri-quy-trinh` | Gói tệp BPMN và DMN (tối đa 3 MB) | Sơ đồ đọc từ gói và các tham chiếu chưa khớp với tổ chức |
 | `POST /api/admin/canvas/nhap` | `quan-tri-quy-trinh` | `{ nhap?, phan, noiDung }` | Gửi phần 1-3 của bản nháp quy trình mới (soạn từng phần bằng mã sửa của trợ lý trong ứng dụng); đủ ba phần thì trả thêm kết quả kiểm tra. `404` bản nháp của người khác |

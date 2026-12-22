@@ -8,6 +8,8 @@ import type { ApprovalTrailRow, FlowGraph, FlowGraphJson, FlowNode, PlannedStep,
 const FLOW_NODE = /(?:Event|Task|Gateway)$|^(?:task|subProcess|callActivity|transaction)$/
 const TRAIL_FIELDS = ['by', 'byName', 'at', 'decision', 'comment'] as const
 
+export const REJECTED_END_ID = 'end-rejected'
+export const APPROVED_END_ID = 'end-approved'
 const APPROVED_END = /^end-approved(-[a-z0-9]+)?$/
 const REJECTED_END = /^end-rejected(-[a-z0-9]+)?$/
 // How a finished request ended, by its end event: a process may have several of each (end-approved-2, ...). The only place

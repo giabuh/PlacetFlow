@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { inspectStep } from './inspect.ts'
+import { resolveOperation } from '../plugins/operations.ts'
 // The canvas dry-run (spec §8.3): walks the graph with typed test data, evaluates branch rows in JS and runs a rule
 // block's table through a single-table draft, deployed only when first reached and always deleted.
 import { randomBytes } from 'node:crypto'
@@ -205,9 +207,10 @@ async function step(
   }
   if (kind === 'plugin') {
     // Never calls the plugin: the manifest's own tryResult stands in, and the designer may pick another port.
-    const result = run.plugins?.get(`plugin.${props.plugin}.v${props.major}`)?.tryResult
+    const op = resolveOperation(run.plugins?.get(`plugin.${props.plugin}.v${props.major}`), props)
+    const result = op?.tryResult
     if (!result) return { stop: 'Plugin này chưa được cài hoặc đã bị tắt nên chưa chạy thử được' }
-    const types = new Map(run.plugins!.get(`plugin.${props.plugin}.v${props.major}`)!.writes.map((w) => [w.id, w.type]))
+    const types = new Map(op.writes.map((w) => [w.id, w.type]))
     for (const [w, value] of Object.entries(result.writes)) set(typed(`pl_${node.id}_${w}`, value, types.get(w) === 'long' ? 'number' : 'text'))
     const port = run.pluginPorts?.[node.id] ?? result.port
     set(typed(`pl_${node.id}_port`, port, 'text'))
@@ -226,21 +229,48 @@ async function step(
 export async function walkGraph(graph: CanvasGraph, run: CanvasTryRunInput, runTable: RunTableFn): Promise<CanvasTryWalkResult> {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   const vars = new Map((run.variables ?? []).map((v) => [v.name, v]))
-  const set = (v: CanvasTypedVar): Map<string, CanvasTypedVar> => vars.set(v.name, v)
-  const path: CanvasTryStep[] = []
+  const recording = run.recording
+  const path: CanvasTryStep[] = [...(recording?.prefix ?? [])]
+  const label = recording && labelsFor(graph, run)
   const reasons: string[] = []
   const visits = new Map<string, number>()
   const stopped = (node: string, message: string): CanvasTryWalkResult => ({ path, reasons, outcome: 'stopped', stoppedAt: { node, message } })
   let node: CanvasNode = startOf(graph)!
+  // A checkpoint is a server-owned prefix of successful visits. Rebuild the variable
+  // map from its writes, retaining each loop counter without re-executing earlier rules.
+  for (const entry of recording?.frames ?? []) {
+    for (const v of entry.writes) vars.set(v.name, v)
+    reasons.push(...entry.reasons)
+    visits.set(entry.frame.node, entry.frame.visit)
+  }
+  if (path.length) node = byId.get(graph.edges.find(e => e.id === path.at(-1)!.edge)!.target)!
+  const start = path.length
   for (;;) {
     const seen = (visits.get(node.id) ?? 0) + 1
     if (seen > MAX_VISITS) return stopped(node.id, `${wordsFrom(run.terms).T('quyTrinh')} sẽ lặp lại ở bước này`)
     visits.set(node.id, seen)
+    const capture = recording && inspectStep(graph, node, run, seen, vars, label!)
+    const before = reasons.length
     if (node.kind === 'end') {
+      if (capture) recording!.frames.push({ frame: capture.frame, writes: [], reasons: [] })
       path.push({ node: node.id, port: null, edge: null, why: '' })
       return { path, reasons, outcome: node.props.outcome, stoppedAt: null }
     }
-    const s = await step(graph, node, run, vars, set, reasons, runTable, seen)
+    const set = (v: CanvasTypedVar) => { capture?.record(v); vars.set(v.name, v) }
+    const option = path.length === start && recording?.port
+    const selected = !option ? run : node.kind === 'plugin'
+      ? { ...run, pluginPorts: { ...run.pluginPorts, [node.id]: option } }
+      : { ...run, choices: { ...run.choices, [node.id]: option as CanvasDecision } }
+    const s = await step(graph, node, selected, vars, set, reasons, runTable, seen)
+    if (capture) {
+      const { frame, writes } = capture
+      const added = reasons.slice(before)
+      frame.port = s.port ?? null
+      frame.why = s.stop ?? s.why ?? ''
+      for (const value of added) frame.output.push({ label: 'Lý do', value })
+      if (s.port === 'timer') delete frame.options
+      recording!.frames.push({ frame, writes, reasons: added })
+    }
     if (s.stop) return stopped(node.id, s.stop)
     const edge = s.port === 'timer'
       ? graph.edges.find((e) => e.id === node.timer!.edge)
@@ -248,6 +278,7 @@ export async function walkGraph(graph: CanvasGraph, run: CanvasTryRunInput, runT
     path.push({ node: node.id, port: s.port!, edge: edge?.id ?? null, why: s.why! })
     if (!edge) return stopped(node.id, portText(graph, labelCtxOf(run), node, s.port!, 'chưa nối tới bước nào'))
     node = byId.get(edge.target)!
+    if (recording?.one) return stopped(node.id, 'Tạm dừng sau bước đã chọn')
   }
 }
 

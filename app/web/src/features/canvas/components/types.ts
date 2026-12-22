@@ -30,6 +30,7 @@ export type BoardFlowHighlight = {
 }
 
 export type CanvasBoardCtx = {
+  detailed?: ComputedRef<boolean>
   flow: ComputedRef<BoardFlowHighlight | null>
   originals: ComputedRef<IdLookup>
   toggleGroup: (gid: string) => void

@@ -187,7 +187,6 @@ test('the inbox offers the assistant hint, which asks at once, and keeps the sug
   const page = await mountSfc('features/requests/Tasks.vue', { tasks, handled: [], busy: '', callApi,
     provide: { [RUN]: () => {}, [REFRESH]: () => {}, [NAVIGATE]: () => {}, [ROUTE]: ref({ name: 'tasks', params: {}, query: {} }) } } as Parameters<typeof mountSfc>[1]) as Awaited<ReturnType<typeof mountSfc>> & { unmount: () => void }
   await page.settle()
-  // UiTable draws the rows twice (table and phone cards); the first three are the table.
   const order = () => page.text.match(/Hồ sơ [abc]/g)!.slice(0, 3).join(',')
   assert.equal(order(), 'Hồ sơ c,Hồ sơ a,Hồ sơ b')
   await page.click('goi-y-lam-giup')
@@ -201,4 +200,27 @@ test('the inbox offers the assistant hint, which asks at once, and keeps the sug
 
 test('a case the user sent is never batchable', () => {
   assert.equal(batchable({ aiVerdict: 'hop-le', impactLevel: 'thap', ownRequest: true }), false)
+})
+
+test('staff inbox distinguishes enrollments with a shared phone, searches by step and offers no review tools', async () => {
+  const { tasks, taskDetail } = await import('../../../../dev/fixtures.ts')
+  const { mountSfc } = await import('../../../../dev/mount-sfc.mts')
+  const { ref } = await import('vue')
+  const { RUN, REFRESH, NAVIGATE, ROUTE } = await import('../../../core/run.ts')
+  const rows = tasks('staff')
+  assert.equal(taskDetail(rows[0].id).details.find((d) => d.id === 'phone')?.value, '0900000000')
+  assert.equal(taskDetail(rows[1].id).details.find((d) => d.id === 'phone')?.value, '0900000000')
+  let opened = ''
+  const page = await mountSfc('features/requests/Tasks.vue', { tasks: rows, handled: [], query: 'Xếp lớp',
+    onOpenTask: (id: string) => { opened = id },
+    provide: { [RUN]: () => {}, [REFRESH]: () => {}, [NAVIGATE]: () => {}, [ROUTE]: ref({ query: {} }) } })
+  await page.click('toggle-filters')
+  assert.match(page.text, /TS-001 · Nguyễn Minh An/)
+  assert.match(page.text, /TS-002 · Nguyễn Minh Bình/)
+  assert.match(page.text, /Nhập liệu/)
+  assert.match(page.text, /Nhận \d\d\/\d\d/)
+  assert.doesNotMatch(page.text, /duyệt hàng loạt|Nhãn AI|Mức tác động|0900000000/)
+  await page.click('open-task-staff-1')
+  assert.equal(opened, 'task-staff-1')
+  page.unmount()
 })

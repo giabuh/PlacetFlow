@@ -74,7 +74,7 @@ const XML = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xm
 const USERS: Record<string, string[]> = { sv1: ['sinh-vien'], sv2: ['sinh-vien'], nv1: ['nv'] }
 const gone = () => Object.assign(new Error('x'), { detail: 'GET -> 404 {}' })
 
-async function requestFixture(t: TestContext) {
+async function requestFixture(t: TestContext, xml = XML) {
   const state: { as: string; completed: unknown[]; started: unknown[]; down?: boolean; linksDown?: boolean;
     task: Record<string, unknown>; vars: Record<string, unknown> } = { as: 'nv1', completed: [], started: [],
     task: { id: 't1', taskDefinitionKey: 'kiemTra', processInstanceId: 'p1', processDefinitionId: 'qt:1:x', assignee: null, name: 'Kiểm tra' },
@@ -89,7 +89,7 @@ async function requestFixture(t: TestContext) {
       return new Response('BYTES', { headers: { 'Content-Type': 'image/jpeg', ...(OWNERS[key] && { 'x-amz-meta-owner': OWNERS[key]! }) } })
     },
     gw: async <T = unknown>(_t: string, path: string, opts: GwOptions = {}): Promise<T> => {
-      if (opts.raw) return XML as T
+      if (opts.raw) return xml as T
       if (path === '/workflow/runtime/tasks/t1') {
         if (opts.method === 'POST') { state.completed.push((opts.body as { variables: unknown }).variables); return null as T }
         return state.task as T
@@ -174,4 +174,18 @@ test('completing a task: a file must be the submitter\'s own upload or already a
   assert.equal(state.completed.length, 0)
   assert.equal((await done([KN, KP, KS])).statusCode, 200, 'own upload, plus files the request already holds (legacy included)')
   assert.equal(state.completed.length, 1)
+})
+
+test('a task holder may only download files allowed at this step', async (t) => {
+  const policy = '<dataObject id="taskFields" name="taskFields"><extensionElements><flowable:value>{"kiemTra":{"read":["anh"],"write":[]}}</flowable:value></extensionElements></dataObject>'
+  const { get } = await requestFixture(t, XML.replace('</process>', policy + '<userTask id="kiemTra"/></process>'))
+  assert.equal((await get(`/api/files/${KP}?task=t1`)).statusCode, 200)
+  for (const key of [KA, KE, KS]) assert.equal((await get(`/api/files/${key}?task=t1`)).statusCode, 404)
+})
+
+test('an unreadable attachment cannot be downloaded from its direct task URL even without a policy', async (t) => {
+  const xml = XML.replace('</process>', '<startEvent id="start"><extensionElements><flowable:formProperty id="attachment" readable="false"/></extensionElements></startEvent></process>')
+  const { get } = await requestFixture(t, xml)
+  assert.equal((await get(`/api/files/${KA}?task=t1`)).statusCode, 404)
+  assert.equal((await get(`/api/files/${KP}?task=t1`)).statusCode, 200)
 })

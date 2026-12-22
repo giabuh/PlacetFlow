@@ -53,6 +53,13 @@ test('make room shifts the chain downstream and nothing else', () => {
   assert.deepEqual(posOf(next, 'D'), { x: 320, y: 400 })
 })
 
+test('a shifted block keeps its free + button clear of a nearby end', () => {
+  const g = base([node('A', 'lookup', 0), node('B', 'lookup', 320), node('C', 'end', 752, 0, { outcome: 'approved' })], [['f1', 'A', 'out', 'B']])
+  const next = applyOps(g, insertOnEdgeOps(g, 'f1', 'lookup').ops)
+  assert.equal(posOf(next, 'B').x, 496)
+  assert.ok(posOf(next, 'C').x >= 496 + 240 + 56)
+})
+
 test('make room leaves a block that is already clear', () => {
   const g = base([node('A', 'lookup', 0), node('B', 'lookup', 900)], [['f1', 'A', 'out', 'B']])
   assert.deepEqual(posOf(applyOps(g, insertOnEdgeOps(g, 'f1', 'lookup').ops), 'B'), { x: 900, y: 0 })
@@ -102,7 +109,7 @@ test('an unconnected block dropped on an edge splits it, moves next to the sourc
   assert.equal(edgeOf(next, 'N', 'duyet').target, 'B')
   assert.ok(!next.edges.some((e) => e.source === 'A' && e.target === 'B'))
   assert.deepEqual(posOf(next, 'N'), { x: 320, y: 0 })
-  assert.deepEqual(posOf(next, 'B'), { x: 640, y: 0 })
+  assert.deepEqual(posOf(next, 'B'), { x: 712, y: 0 }, 'includes the 72px reserved for the decision label')
   assert.equal(next.nodes.length, 3)
 })
 
@@ -113,4 +120,34 @@ test('only an unconnected block with an input and an output can be inserted that
   assert.throws(() => insertExistingOnEdgeOps(g, 'D', 'f1'), /connected/)
   assert.throws(() => insertExistingOnEdgeOps(g, 'fin', 'f1'), /no output/)
   assert.throws(() => insertExistingOnEdgeOps(g, 'A', 'nope'), /no edge/)
+})
+
+test('plus, connection drop, keyboard and palette share one preview and one undo entry', async () => {
+  const { continuation, chooseContinuation, insertionTarget } = await import('../model/insert.ts')
+  const { dropOps } = await import('../model/board-events.ts')
+  const { createGraphState } = await import('../model/graph-state.ts')
+  const g = base([node('start', 'start', 0, 0, { fields: [] }), node('fin', 'end', 320, 0, { outcome: 'approved' })], [['f1', 'start', 'out', 'fin']])
+  const plus = insertOnEdgeOps(g, 'f1', 'approval')
+  const connection = insertionTarget(g, 'start', 'out')
+  const keyboard = insertionTarget(g, 'f1')
+  assert.deepEqual(connection, { edge: 'f1' })
+  assert.deepEqual(keyboard, connection)
+  assert.equal(insertionTarget(g, 'fin'), null)
+  const palette = dropOps(g, 'approval', { x: 150, y: 20 }, { target: { edge: 'f1' } })
+  assert.deepEqual(palette, plus.ops)
+  const plan = continuation(g, palette)!
+  assert.deepEqual(plan.ports, ['duyet', 'tu-choi'])
+  assert.equal(plan.to, 'fin')
+  assert.throws(() => chooseContinuation(g, palette, 'other'))
+  const store = createGraphState({ graph: g })
+  assert.equal(store.get().canUndo, false)
+  store.dispatch(chooseContinuation(g, palette, 'tu-choi'))
+  assert.equal(edgeOf(store.get().graph, plus.id, 'tu-choi').target, 'fin')
+  const placed = store.get().graph
+  const block = placed.nodes.find((n) => n.id === plus.id)!
+  assert.ok(posOf(placed, 'fin').x - block.position.x - block.size.w > 100, 'reserve space for the other outcome and its + button')
+  assert.ok(freePorts(store.get().graph).some((p) => p.source === plus.id && p.port === 'duyet'))
+  store.undo()
+  assert.deepEqual(store.get().graph, g)
+  assert.equal(store.get().canUndo, false)
 })

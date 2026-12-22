@@ -669,3 +669,11 @@ main > [data-theme-legacy] {
 @media (prefers-reduced-motion: reduce) {
   .vao-trang > * > * { animation: none; }
 }
+
+/* Community themes choose a fixed accent. No author-provided CSS or selectors. */
+[data-palette="teal"] > header h3, h4[data-palette="teal"] { color: #115e59; }
+[data-palette="indigo"] > header h3, h4[data-palette="indigo"] { color: #3730a3; }
+[data-palette="blue"] > header h3, h4[data-palette="blue"] { color: var(--color-blue-deep); }
+[data-accent="teal"] { color: #115e59; background-color: #f0fdfa; border-color: #0f766e; }
+[data-accent="indigo"] { color: #3730a3; background-color: #eef2ff; border-color: #4338ca; }
+[data-accent="blue"] { color: var(--color-blue-deep); background-color: var(--color-blue-tint); }

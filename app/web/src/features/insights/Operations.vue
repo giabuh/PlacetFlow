@@ -8,6 +8,8 @@ import { showTarget } from '../../core/target.ts'
 import { api } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
 import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
+import type { WorkItem } from '../requests/workbench.ts'
+import { taskAction } from '../requests/inbox.ts'
 import { card } from '../../ui/classes.ts'
 import { VERDICT_LABEL, toneOf } from '../../ui/status.ts'
 import { waitText, overdueDays, overdueText, pickProcessKey } from './operations-view.ts'
@@ -20,7 +22,7 @@ import DuongDi from '../thay-doi/DuongDi.vue'
 
 // leader: leaders and process admins also see Đường đi thực tế (GET /api/thay-doi/:key/duong-di answers only them).
 // paths: a loaded answer to show first (the render tests feed it).
-const props = defineProps({ busy: String, leader: Boolean, paths: Object as PropType<ThayDoiDuongDiResponse | null> })
+const props = defineProps({ tasks: Array as PropType<WorkItem[]>, busy: String, leader: Boolean, paths: Object as PropType<ThayDoiDuongDiResponse | null> })
 const run = inject(RUN)!
 const navigate = inject(NAVIGATE)!
 const route = inject(ROUTE)!
@@ -31,6 +33,10 @@ const board = ref<OperationsBoardResponse | null>(null)
 const loadError = ref('')
 
 const selectedKey = computed(() => pickProcessKey(processes.value, route.value.query['quy-trinh']))
+
+const assigned = computed(() => props.tasks?.filter(row => row.processKey === selectedKey.value) ?? [])
+const waiting = computed(() => assigned.value.length)
+const openAssigned = (viec?: string) => navigate('workbench', {}, { mot: selectedKey.value, tu: 'operations', viec })
 
 // Đường đi thực tế of the selected process's latest version, opened on demand; another process closes it.
 const paths = ref<ThayDoiDuongDiResponse | null>(props.paths ?? null)
@@ -89,7 +95,7 @@ watch(inject(RELOAD)!, loadAll)
 <template>
   <div class="flex flex-col gap-4">
     <div v-if="processes.length" class="flex flex-wrap items-end justify-between gap-3">
-      <p v-if="board" role="status" class="min-w-0 text-small text-slate wrap-anywhere">
+      <p v-if="board && board.open" role="status" class="min-w-0 text-small text-slate wrap-anywhere">
         <span>{{ board.open }} {{ t('hoSo') }} đang mở · </span>
         <span :class="board.overdue > 0 ? 'font-semibold text-red-deep' : 'text-fog'">
           {{ board.overdue }} {{ t('hoSo') }} chờ quá {{ overdueDays(board.overdueHours) }} ngày
@@ -101,6 +107,7 @@ watch(inject(RELOAD)!, loadAll)
         <UiSelect id="operations-process" :model-value="selectedKey" :options="processes.map((p) => ({ value: p.key, label: p.name }))" :disabled="!!busy"
           @update:model-value="onSelect" />
       </div>
+      <UiButton v-if="waiting && selectedKey" variant="primary" :disabled="!!busy" @click="openAssigned()">Xử lý {{ waiting }} việc của tôi</UiButton>
       <UiButton v-if="leader && selectedKey && !paths" variant="secondary" :disabled="!!busy" @click="showPaths">Đường đi thực tế</UiButton>
     </div>
 
@@ -129,7 +136,20 @@ watch(inject(RELOAD)!, loadAll)
     <template v-else-if="board">
       <UiAlert v-if="board.limited">Chỉ hiện 1000 {{ t('hoSo') }} đầu tiên.</UiAlert>
 
-      <div tabindex="0" role="region" :aria-label="`Các bước của ${t('quyTrinh')}`" class="flex flex-col gap-4 lg:flex-row lg:items-start lg:overflow-x-auto lg:pb-2">
+      <UiPanel v-if="!board.open && !route.query.buoc && waiting" title="Cần bạn xử lý" flush>
+        <ul class="divide-y divide-ash">
+          <li v-for="row in assigned.slice(0, 5)" :key="row.id">
+            <button type="button" :disabled="!!busy" class="flex w-full cursor-pointer items-center justify-between gap-4 px-4 py-3 text-left text-body hover:bg-paper" @click="openAssigned(row.id)">
+              <span class="min-w-0 wrap-anywhere"><strong class="block font-semibold">{{ row.title || row.name }}</strong>
+                <span v-if="row.title && row.name !== row.title" class="text-small text-steel">{{ row.name }}</span>
+              </span>
+              <span class="shrink-0 font-semibold text-blue-deep">{{ taskAction(row) }} →</span>
+            </button>
+          </li>
+        </ul>
+      </UiPanel>
+      <p v-else-if="!board.open && !route.query.buoc" role="status" class="rounded-card border border-ash bg-canvas p-5 text-body text-steel">Hiện không có {{ t('hoSo') }} nào đang xử lý.</p>
+      <div v-else-if="board.open || route.query.buoc" tabindex="0" role="region" :aria-label="`Các bước của ${t('quyTrinh')}`" class="flex flex-col gap-4 lg:flex-row lg:items-start lg:overflow-x-auto lg:pb-2">
         <section v-for="col in board.columns" :id="`buoc-${col.id}`" :key="col.id" :aria-labelledby="`col-${col.id}`"
           class="flex min-w-0 flex-col gap-3 rounded-card border p-4 lg:w-72 lg:shrink-0"
           :class="col.id === 'auto' ? 'border-ash border-dashed bg-paper' : 'border-ash bg-paper-soft'">

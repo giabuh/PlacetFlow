@@ -10,7 +10,7 @@ const trangCongKhai = (): Plugin => ({
   configureServer(server) {
     server.middlewares.use((req, _res, next) => {
       const [path, query] = (req.url ?? '').split('?')
-      const file = /^\/(dich-vu|phieu)(\/[^./]*)?$/.test(path) ? '/dich-vu.html' : path === '/man-hinh' ? '/man-hinh.html' : null
+      const file = /^\/ghi-danh\/[^./]+$/.test(path) ? '/ghi-danh.html' : /^\/(dich-vu|phieu)(\/[^./]*)?$/.test(path) ? '/dich-vu.html' : path === '/man-hinh' ? '/man-hinh.html' : null
       if (file) req.url = file + (query ? `?${query}` : '')
       next()
     })
@@ -28,7 +28,7 @@ export default defineConfig(({ mode }) => ({
     outDir: '../dist',
     emptyOutDir: true,
     target: 'es2022',
-    rollupOptions: { input: { main: resolve('web/index.html'), verify: resolve('web/verify.html'), dichVu: resolve('web/dich-vu.html'), manHinh: resolve('web/man-hinh.html') } },
+    rollupOptions: { input: { guest: resolve('web/ghi-danh.html'), main: resolve('web/index.html'), verify: resolve('web/verify.html'), dichVu: resolve('web/dich-vu.html'), manHinh: resolve('web/man-hinh.html') } },
   },
   server: { port: 5173, proxy: { '/api': 'http://localhost:9080', '/auth': 'http://localhost:9080', '/public': 'http://localhost:9080', '^/v/': 'http://localhost:9080' } },
 }))

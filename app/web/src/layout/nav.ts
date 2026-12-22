@@ -7,6 +7,8 @@ export type PageMeta = { title: string; desc: string; alias?: string }
 export type RoleCatalogItem = { ma: string; ten?: string; phong_ban?: string | null }
 export type NavProcess = { key?: string; name?: string | null }
 export type NavContext = {
+  registers?: boolean
+  studioCount?: number
   roles: string[]
   reviewer?: boolean
   taskCount?: number
@@ -27,9 +29,11 @@ export const pages = (reviewer = true): Record<PageKey, PageMeta> => ({
   overview: { title: 'Tổng quan', desc: 'Số liệu và việc nổi bật theo vai trò của bạn.' },
   catalog: { title: `Danh mục ${t('quyTrinh')}`, desc: `Các ${t('quyTrinh')} bạn được gửi, nhóm theo ${t('phongBan')}.` },
   new: { title: `Tạo ${t('deNghi')}`, desc: `Chọn ${t('quyTrinh')}, điền biểu mẫu và kiểm tra trước khi gửi.` },
+  registers: { title: 'Sổ dữ liệu', desc: 'Tra cứu, nhập bảng tính và cập nhật từng dòng theo quyền của bạn.' },
   mine: { title: `${T('deNghi')} của tôi`, desc: `Theo dõi trạng thái và bổ sung ${t('hoSo')} khi được yêu cầu.` },
   track: { title: `Theo dõi ${t('hoSo')}`, desc: 'Các bước đã qua, bước hiện tại và bước còn lại.' },
-  tasks: { title: tasksTitle(reviewer), desc: reviewer ? `${T('hoSo')} đang chờ bạn duyệt hoặc bổ sung.` : `Các ${t('hoSo')} của bạn đang chờ bạn bổ sung thông tin.` },
+  workbench: { title: 'Việc theo ' + t('quyTrinh'), desc: '' },
+  tasks: { title: tasksTitle(reviewer), desc: reviewer ? `${T('hoSo')} đang chờ bạn điền thông tin, duyệt hoặc bổ sung.` : `Các ${t('hoSo')} của bạn đang chờ bạn bổ sung thông tin.` },
   hangCho: { title: 'Gọi số', desc: `Gọi người tiếp theo trong hàng chờ đến ${t('quay')} của bạn.` },
   docs: { title: T('vanBan'), desc: `${T('vanBan')} đã cấp: tải bản PDF, thu hồi khi cần.` },
   operations: { title: 'Vận hành', desc: `${T('hoSo')} đang ở bước nào, ${t('hoSo')} nào chờ quá lâu.` },
@@ -60,11 +64,11 @@ export const pages = (reviewer = true): Record<PageKey, PageMeta> => ({
 })
 
 export type PageKey =
-  | 'overview' | 'catalog' | 'new' | 'mine' | 'track' | 'tasks' | 'hangCho' | 'docs'
+  | 'overview' | 'catalog' | 'new' | 'mine' | 'track' | 'tasks' | 'workbench' | 'hangCho' | 'docs'
   | 'operations' | 'lienThong' | 'hoiDap' | 'baiHoc' | 'hopDen' | 'theoNgay'
   | 'banSao' | 'thietBi' | 'xemTep' | 'quyChe' | 'thayDoi' | 'insights' | 'xacNhan'
   | 'ketNoiAI' | 'settings' | 'admin' | 'users' | 'units' | 'passkey'
-  | 'plugins' | 'roles' | 'system' | 'canvas' | 'home'
+  | 'registers' | 'plugins' | 'roles' | 'system' | 'canvas' | 'home'
 
 export type HubId = 'admin' | 'operations' | 'banSao' | 'users'
 export type HubConfig = { title: string; crumb?: string; tabs: [PageKey, string][] }
@@ -91,7 +95,7 @@ export function canReview(roles: string[], catalog: RoleCatalogItem[] | null | u
 export const tasksTitle = (reviewer = true): string => (reviewer ? T('hopViec') : SUPPLEMENT_TITLE)
 
 // Lucide icon name of each sidebar item (drawn by NavIcon.vue).
-const ICON: Partial<Record<PageKey, string>> = { overview: 'layout-dashboard', tasks: 'inbox', hangCho: 'megaphone', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', plugins: 'puzzle', lienThong: 'network', hopDen: 'shield-check', theoNgay: 'history', banSao: 'waypoints', quyChe: 'scroll-text', hoiDap: 'message-circle-question', baiHoc: 'lightbulb', thayDoi: 'git-compare' }
+const ICON: Partial<Record<PageKey, string>> = { registers: 'table', overview: 'layout-dashboard', tasks: 'inbox', hangCho: 'megaphone', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', plugins: 'puzzle', lienThong: 'network', hopDen: 'shield-check', theoNgay: 'history', banSao: 'waypoints', quyChe: 'scroll-text', hoiDap: 'message-circle-question', baiHoc: 'lightbulb', thayDoi: 'git-compare' }
 const item = (id: PageKey, extra: Partial<NavItem> = {}, reviewer?: boolean): NavItem => ({ id, title: pages(reviewer)[id].title, icon: ICON[id]!, ...extra })
 const withCount = (id: PageKey, n: number | undefined, reviewer?: boolean): NavItem => item(id, (n as number) > 0 ? { count: n } : {}, reviewer)
 
@@ -144,11 +148,12 @@ export function tabsOf(routeName: string, ctx: NavContext): HubTabs | null {
 // The integration map shows for whoever the BFF lets see it (a unit head too), so App.vue passes its answer as lienThong.
 export function navGroups(ctx: NavContext): NavGroup[] {
   const { reviewer, taskCount, hangCho, processes = [] } = ctx
-  const work = [shown('overview', ctx) && item('overview'), withCount('tasks', taskCount, reviewer), hangCho !== undefined && withCount('hangCho', hangCho), processes.length && withCount('catalog', processes.length), item('mine'), shown('docs', ctx) && item('docs')]
+  const count = processes.length + (ctx.studioCount ?? 0)
+  const work = [shown('overview', ctx) && item('overview'), withCount('tasks', taskCount, reviewer), hangCho !== undefined && withCount('hangCho', hangCho), count && withCount('catalog', count), item('mine'), !!ctx.registers && item('registers'), shown('docs', ctx) && item('docs')]
   const hubItem = (hub: HubId): NavItem | false => shownTabs(hub, ctx).length > 0 && { id: hub, title: hubs()[hub].title, icon: ICON[hub]! }
   const design = [hubItem('admin'), hubItem('operations'), hubItem('banSao'), shown('hopDen', ctx) && item('hopDen')]
   const system = [hubItem('users'), ...(['units', 'system', 'plugins', 'settings'] as PageKey[]).filter((id) => shown(id, ctx)).map((id) => item(id))]
-  return ([[WORK, work], [DESIGN, design], [SYSTEM, system]] as [string, (NavItem | false | 0)[]][])
+  return ([[WORK, work], [design[0] ? DESIGN : 'Theo dõi', design], [SYSTEM, system]] as [string, (NavItem | false | 0)[]][])
     .map(([label, items]) => ({ label, items: items.filter(Boolean) as NavItem[] }))
     .filter((g) => g.items.length)
 }
@@ -166,7 +171,7 @@ export const pageOf = (route: { name: string }): PageKey => (({ task: 'tasks', s
 
 // The sidebar item a route lights up.
 export function itemOf(route: { name: string }): string {
-  return (({ start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview', thayDoi: 'admin', laySo: 'catalog' }) as Record<string, string>)[route.name] ?? hubOfRoute(route.name) ?? route.name
+  return (({ workbench: 'tasks', start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview', thayDoi: 'admin', laySo: 'catalog' }) as Record<string, string>)[route.name] ?? hubOfRoute(route.name) ?? route.name
 }
 
 // The route a sidebar item opens: { name, params } for routeOf.

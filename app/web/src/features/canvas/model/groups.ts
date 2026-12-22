@@ -62,13 +62,14 @@ export function chainOf(graph: CanvasGraph, ids: string[], { open = false }: { o
   return into.every((e) => e.target === order[0]) && outOf.every((e) => e.source === order.at(-1)) ? { order } : { reason: NOT_CHAIN }
 }
 
+// Pasted chains are initially detached. Keep their internal grouping while the user connects the two ends.
 // Stored manual groups still in chain shape, in chain order; one that an edit broke is left out (dissolved silently).
 function manualGroups(graph: CanvasGraph): CanvasGroup[] {
   const seen = new Set<string>()
   const out: CanvasGroup[] = []
   for (const g of graph.groups ?? []) {
     if (g.auto) continue
-    const { order } = chainOf(graph, g.nodes)
+    const { order } = chainOf(graph, g.nodes, { open: true })
     if (!order || order.some((id) => seen.has(id))) continue
     order.forEach((id) => seen.add(id))
     out.push({ ...g, nodes: order })

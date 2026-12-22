@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { isWorkspace } from '../studio/workspace.ts'
 // The shape gate of the graph checks: the input contract every canvas route applies before it trusts a graph (spec 5.11).
 import { KINDS, DECISION_ORDER, IMPORTED_ID, ROW_ID, FILE_PART, LICENCE_ID, FORMAT, NEW_ID, portsOf } from './model.ts'
 import { NAME, DECISION_KEY } from '../workflow/validate.ts'
@@ -8,7 +9,7 @@ import { isCongKhai, isPersonal, int } from '../workflow/cong-khai.ts'
 import { ID, ENUM_ID, LOOKUP_NAME, VIEW_OR_COLUMN, GROUP, KEY, CONTROL } from '../builder/spec.ts'
 import { LIMITS } from '../builder/spec-normalize.ts'
 import { CODE as CODE_RE } from './output-values.ts'
-import { PLUGIN_ID } from '../plugins/manifest.ts'
+import { PLUGIN_ID, SEMVER } from '../plugins/manifest.ts'
 import type { CanvasFinding, CanvasNode } from './types.ts'
 
 type Obj = Record<string, unknown>
@@ -21,7 +22,7 @@ const ITEM_ID = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/
 const PLUGIN_VALUES_MAX = 20
 const MAX_DEPTH = 8
 const MAX_STRING = 2000
-const FIXED_OBJECTS = ['moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
+const FIXED_OBJECTS = ['giaoDien', 'moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
   'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'deviceFields', 'passkeySteps']
 const TYPES3 = ['string', 'number', 'boolean']
 const OPS = ['==', '!=', '<', '>', '<=', '>=']
@@ -174,8 +175,9 @@ function walk(g: unknown, findings: CanvasFinding[]): void {
 
   // process
   const p = g.process
-  if (object(p, 'process', [...KEYS.process, ...(isObj(p) ? ['congKhai', 'luuTru'].filter((k) => has(p, k)) : [])])) {
+  if (object(p, 'process', [...KEYS.process, ...(isObj(p) ? ['congKhai', 'luuTru', 'workspace'].filter((k) => has(p, k)) : [])])) {
     if (has(p, 'congKhai') && !isCongKhai(p.congKhai)) bad('process.congKhai', 'sai kiểu dữ liệu')
+    if (has(p, 'workspace') && !isWorkspace(p.workspace)) bad('process.workspace', 'Kiểm tra cấu hình trang làm việc')
     if (has(p, 'luuTru') && !int(p.luuTru, 1, 3650)) bad('process.luuTru', 'sai kiểu dữ liệu')
     oneOf(p.keySource, 'process.keySource', ['name', 'imported', 'deployed'])
     if (!(p.key === '' && p.keySource === 'name')) code(p.key, 'process.key', KEY)
@@ -306,7 +308,8 @@ function walk(g: unknown, findings: CanvasFinding[]): void {
   const props = (n: Obj, pp: string): void => {
     const v = n.props
     // `confirm` is optional so a draft saved before it existed still opens; prepareGraph writes it back as null.
-    const keys = KEYS.props[n.kind as string]
+    const baseKeys = KEYS.props[n.kind as string]
+    const keys = n.kind === 'plugin' && isObj(v) && (has(v, 'operation') || has(v, 'version')) ? [...baseKeys, 'operation', 'version'] : baseKeys
     const optional = (n.kind === 'approval' || n.kind === 'approvalTask') ? 'confirm' : n.kind === 'staff' ? 'dispatch' : ''
     if (!object(v, pp, optional && isObj(v) && has(v, optional) ? [...keys, optional] : keys)) return
     if (n.kind === 'staff' && has(v, 'dispatch') && v.dispatch !== true) bad(`${pp}.dispatch`, 'sai kiểu dữ liệu')
@@ -336,6 +339,10 @@ function walk(g: unknown, findings: CanvasFinding[]): void {
       // Its id becomes the plugin_<id> declaration and pl_<id>_<port> variables, so no "-" or ".".
       code(n.id, `${pp.replace(/\.props$/, "")}.id`, NEW_ID)
       code(v.plugin, `${pp}.plugin`, PLUGIN_ID, 29)
+      if (has(v, 'operation')) {
+        code(v.operation, `${pp}.operation`, ITEM_ID, 40)
+        code(v.version, `${pp}.version`, SEMVER, 80)
+      }
       if (!Number.isSafeInteger(v.major) || (v.major as number) < 1) bad(`${pp}.major`, 'phải là số nguyên dương')
       for (const k of ['config', 'inputs']) {
         if (!isObj(v[k])) { bad(`${pp}.${k}`, 'sai kiểu dữ liệu'); continue }

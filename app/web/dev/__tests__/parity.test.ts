@@ -17,7 +17,6 @@ import { HttpError } from '../../../server/errors.ts'
 import { parseXml, byTag, NS } from '../../../server/workflow/bpmn.ts'
 import { flowGraph, planSteps, graphJson, requesterGraph } from '../../../server/workflow/progress.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
-import MST_CHECK from '../../../server/plugins/__tests__/fixtures/mst-check.json' with { type: 'json' }
 import { templateSummary } from '../../../server/ekg/narrate.ts'
 import { createHoiDap } from '../../../server/ekg/hoi-dap.ts'
 import * as F from '../fixtures.ts'
@@ -240,7 +239,7 @@ async function real(user: FakeUser, { empty = false, other = false, flagNote = f
     if (path === '/data/cau_hinh?on_conflict=id') return [opts.body]
     if (path.startsWith('/data/cau_hinh?')) return []
     if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
-    if (path.startsWith('/data/plugin?')) return [{ id: MST_CHECK.id, version: MST_CHECK.version, enabled: true, manifest: MST_CHECK }]
+    if (path.startsWith('/data/plugin?')) return B.pluginManifests.map((manifest) => ({ id: manifest.id, version: manifest.version, enabled: true, manifest }))
     if (path.startsWith('/data/document_events?')) return empty ? [] : [{ document_id: DOC, kind: 'cap', at: ago(8) }]
     if (path.startsWith('/data/document_list?')) return empty ? [] : DOCS
     if (path.startsWith('/data/documents?')) return empty ? [] : DOCS.map(({ status, ...d }) => ({ ...d, process_instance_id: 'p4' }))

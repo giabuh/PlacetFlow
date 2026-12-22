@@ -90,3 +90,14 @@ test('the JSON Schema file has the catalog keys', { skip: noDocs }, () => {
   for (const k of ['author', 'homepage', 'repository', 'runtime', 'minCore']) assert.ok(p[k], k)
   assert.match(`x@sha256:${SHA}`, new RegExp(p.runtime.properties.image.pattern))
 })
+
+test('schema 2 validates each contract independently and rejects partial or ambiguous operations', () => {
+  const m = load('training-tools.json')
+  assert.deepEqual(checkManifest(m).problems, [])
+  const first = m.operations[0]
+  for (const invalid of [
+    { operations: [] }, { operations: [first, first] }, { reads: [] }, { operations: [{ ...first, kind: 'script' }] },
+    { operations: [{ ...first, tryResult: m.operations[1].tryResult }] }, { operations: [{ ...first, config: null }] },
+    { operations: [{ ...first, script: 'unexpected' }] }, { operations: [null] }, { version: '0.0.1' },
+  ]) assert.equal(checkManifest({ ...m, ...invalid }).manifest, null)
+})

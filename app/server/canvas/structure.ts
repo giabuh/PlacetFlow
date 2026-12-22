@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { resolveOperation } from '../plugins/operations.ts'
 // The graph-structure rules of the graph checks (spec §6.1): ports, reachability, cycles, branches, fields and counts.
 import { portsOf, sortCanonical, HUMAN, AUTOMATIC, ISSUE, TIMER_KINDS, isDmnReadable, varKind, hiddenPlan } from './model.ts'
 import { DURATION, RESERVED } from '../workflow/validate.ts'
@@ -332,13 +333,18 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
   const asLong = (f: CanvasField): boolean => f.type === 'long'
   for (const n of of('plugin')) {
     const { plugin: id, major, config, inputs } = n.props
-    const m = (ctx?.plugins ?? new Map<string, PluginManifest>()).get(`plugin.${id}.v${major}`)
+    const pkg = ctx?.plugins?.get(`plugin.${id}.v${major}`)
+    const m = resolveOperation(pkg, n.props)
     const at = { node: n.id }
     if (!m) {
       const other = installed.find((x) => x.id === id)
-      if (other) err('plugin-major', `Bước "${nameOf(n)}" dùng plugin "${id}" bản ${major}, nhưng hệ thống đang cài bản ${Number(other.version.split('.')[0])}: hãy thay khối này bằng khối của bản đang cài`, at)
+      if (pkg) err('plugin-operation', `Bước "${nameOf(n)}" dùng thao tác hoặc phiên bản không có trong plugin đã cài. Chọn lại thao tác.`, at)
+      else if (other) err('plugin-major', `Bước "${nameOf(n)}" dùng plugin "${id}" bản ${major}, nhưng hệ thống đang cài bản ${Number(other.version.split('.')[0])}: hãy thay khối này bằng khối của bản đang cài`, at)
       else err('plugin-missing', `Bước "${nameOf(n)}" dùng plugin "${id}" chưa được cài hoặc đã bị tắt: bản nháp vẫn lưu được nhưng chưa phát hành được`, at)
       continue
+    }
+    if (pkg?.schema === 2 && (n.parts.ports?.length !== m.ports.length || !m.ports.every((port) => n.parts.ports?.includes(port.id)))) {
+      err('plugin-ports', `Nhánh ra của bước "${nameOf(n)}" không khớp với thao tác đã chọn`, at)
     }
     for (const r of m.reads) {
       const f = formFields.find((x) => x.id === inputs[r.id])

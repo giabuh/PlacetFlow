@@ -126,8 +126,8 @@ export type SpecValidationError = {
 
 export type CatalogPlugin = Pick<
   PluginManifest,
-  'id' | 'version' | 'title' | 'description' | 'config' | 'reads' | 'writes' | 'ports' | 'tryResult' | 'egress'
->
+  'id' | 'version' | 'title' | 'description' | 'egress'
+> & import('../plugins/types.ts').PluginContract & { operation?: string; pluginTitle?: string }
 
 export type CatalogTemplate = {
   code: string

@@ -10,6 +10,12 @@ import type { CanvasBoardCtx } from './types.ts'
 defineOptions({ inheritAttrs: false })
 const props = defineProps({ id: String, data: { type: Object as PropType<BlockNodeData & { settle?: boolean }>, required: true }, selected: Boolean })
 const board = inject<CanvasBoardCtx | null>('canvas-board', null)
+const detail = computed(() => {
+  if (!board?.detailed?.value) return ''
+  const lines = props.data.summary?.lines ?? []
+  const first = lines.find((line) => line.muted) ?? lines.find((line) => line.text !== props.data.name)
+  return first?.text || ''
+})
 const RING: Record<string, string> = { producer: 'ring-2 ring-green', user: 'ring-2 ring-blue', path: 'ring-2 ring-blue', dim: 'opacity-40' }
 // A reached outcome lights up by what it is, beyond its static tint.
 const reached = () => (props.data.milestone === 'end' ? { approved: 'ring-4 ring-green', rejected: 'ring-4 ring-red' }[props.data.outcome!] : null)
@@ -57,17 +63,20 @@ const mid = computed(() => (props.data.h ? `${props.data.h / 2}px` : undefined))
     <div v-if="copy" class="pointer-events-none absolute left-11 top-1/2 -translate-y-1/2 whitespace-nowrap text-small font-medium text-steel">{{ data.name }}</div>
     <div v-else class="pointer-events-none absolute left-1/2 top-full mt-2 w-40 -translate-x-1/2 text-center">
       <div class="line-clamp-2 text-small font-semibold leading-4 text-charcoal">{{ data.name }}</div>
-      <div v-if="!end && data.name !== data.title" class="mt-0.5 truncate text-micro text-fog">{{ data.title }}</div>
+      <div v-if="!end && detail" class="mt-0.5 truncate text-small text-steel" :title="detail">{{ detail }}</div>
+      <div v-else-if="!end && data.name !== data.title" class="mt-0.5 truncate text-micro text-fog">{{ data.title }}</div>
       <div v-if="data.chip" :title="data.chip" class="mx-auto mt-1 max-w-full truncate rounded-pill bg-blue-tint px-2 text-small text-blue-deep">{{ data.chip }}</div>
     </div>
     <template v-for="row in data.rows" :key="row.port">
       <Handle :id="row.port" type="source" :position="Position.Right" :title="row.label" :style="{ top: `${row.y}px` }"
         class="blk-out after:absolute after:-inset-2" :class="[DOT[row.tone], { 'handle-error': row.error }]" />
-      <span v-if="row.short" class="blk-port-label pointer-events-none absolute -mt-1 -translate-y-full whitespace-nowrap text-small font-semibold"
-        :class="row.error ? 'text-red-deep' : TONE[row.tone] ?? TONE.neutral" :style="{ top: `${row.y}px` }">{{ row.short }}</span>
+      <span v-if="row.short" class="blk-port-label pointer-events-none absolute whitespace-nowrap text-small font-semibold"
+        :class="[row.free && data.rows.length > 1 ? 'ml-11 -translate-y-1/2' : '-mt-1 -translate-y-full', row.error ? 'text-red-deep' : TONE[row.tone] ?? TONE.neutral]" :style="{ top: `${row.y}px` }">{{ row.short }}</span>
       <template v-if="row.free">
         <span class="blk-stub absolute h-0 w-6 border-t border-dashed border-silver" :style="{ top: `${row.y}px` }" />
         <button type="button" :aria-label="row.label ? `Thêm khối sau cổng ${row.label}` : 'Thêm khối tiếp theo'" data-insert-trigger
+          :title="row.label ? `Chưa nối · ${row.label}` : 'Thêm khối tiếp theo'"
+          :class="{ 'bg-amber-tint! border-amber!': data.rows.length > 1 }"
           class="blk-add nodrag nopan absolute grid size-5 -translate-y-1/2 cursor-pointer place-items-center rounded-md border border-silver bg-canvas text-title leading-none text-steel hover:border-blue hover:text-blue"
           :style="{ top: `${row.y}px` }" @click.stop="addAfter(row, $event)">＋</button>
       </template>

@@ -201,3 +201,15 @@ test('GET /api/version answers the core version to a signed-in user', async (t) 
   assert.equal(res.statusCode, 200)
   assert.match(res.json<{ version: string }>().version, /^\d+\.\d+\.\d+/)
 })
+
+test('a deployment pins the multi-operation contract even across minor upgrades', async (t) => {
+  const manifest: PluginManifest = JSON.parse(readFileSync(new URL('./fixtures/training-tools.json', import.meta.url), 'utf8'))
+  const rows = [{ id: manifest.id, version: manifest.version, manifest, enabled: true }]
+  const used = { 'plugin.training-tools.v1': [{ key: 'placement', name: 'Xếp lớp' }] }
+  const { call, table, ensured } = await harness(t, { rows, used })
+  const reply = await call('/api/admin/plugins', { manifest: { ...manifest, version: '1.1.0' } })
+  assert.equal(reply.statusCode, 409)
+  assert.deepEqual(reply.json<{ usedBy: PluginUsedProcess[] }>().usedBy, used['plugin.training-tools.v1'])
+  assert.equal(table.get(manifest.id)?.version, '1.0.0')
+  assert.deepEqual(ensured, [])
+})

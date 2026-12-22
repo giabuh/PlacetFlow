@@ -6,7 +6,7 @@ import { computed, inject } from 'vue'
 
 const props = defineProps({ id: { type: String, required: true }, label: { type: String, required: true }, required: Boolean, hint: String, error: String, wide: Boolean })
 const legacy = inject('legacyTheme', false)
-const attrs = computed(() => (props.error ? { 'aria-invalid': 'true', 'aria-describedby': `${props.id}-error` } : {}))
+const attrs = computed(() => (props.error ? { 'aria-invalid': 'true' as const, 'aria-describedby': `${props.id}-error` } : {}))
 </script>
 
 <template>

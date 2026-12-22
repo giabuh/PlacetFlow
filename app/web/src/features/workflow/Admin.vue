@@ -93,7 +93,6 @@ const retryStuck = (job: DeadLetterJob) => run('Đang thử chạy lại…', as
 const columns = [
   { key: 'name', label: 'Tên', primary: true, class: 'w-full min-w-40 wrap-anywhere' },
   { key: 'health', label: 'Tình trạng' },
-  { key: 'key', label: `Mã ${t('quyTrinh')}` },
   { key: 'managers', label: 'Nhóm quản lý' },
   { key: 'version', label: 'Phiên bản' },
   { key: 'deployedAt', label: 'Triển khai' },
@@ -115,11 +114,14 @@ watch(inject(RELOAD)!, load)
   <div class="flex flex-col gap-4">
     <UiPanel :title="`${T('quyTrinh')} đã triển khai`" flush>
       <template #actions>
+        <UiButton @click="navigate('registers')">Sổ dữ liệu</UiButton>
         <UiButton variant="primary" @click="create">Tạo {{ t('quyTrinh') }}</UiButton>
       </template>
       <UiTable :columns="columns" :rows="list" row-key="key" :empty="busy ? 'Đang tải…' : `Chưa có ${t('quyTrinh')} nào.`">
-        <template #cell-key="{ row }"><span class="font-mono">{{ row.key }}</span></template>
-        <template #cell-name="{ row }"><span class="font-medium">{{ processTitle(row) }}</span></template>
+        <template #cell-name="{ row }">
+          <span class="font-medium">{{ processTitle(row) }}</span>
+          <span class="block font-mono text-micro text-fog"><span class="sr-only">Mã {{ t('quyTrinh') }} </span>{{ row.key }}</span>
+        </template>
         <template #cell-managers="{ row }"><span class="inline-block max-w-44 whitespace-normal">{{ managersOf(row) }}</span></template>
         <template #cell-deployedAt="{ row }"><span :title="dateTime(row.deployedAt)">{{ date(row.deployedAt) }}</span></template>
         <template #cell-health="{ row }"><UiBadge :tone="processHealth(row).tone">{{ processHealth(row).text }}</UiBadge></template>

@@ -20,14 +20,14 @@ const register = () => kc.login({ action: 'webauthn-register-passwordless', redi
 </script>
 
 <template>
-  <UiPanel title="Passkey của tôi">
+  <UiPanel>
     <div class="flex flex-col gap-3">
       <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
       <p v-else-if="registered === null" class="text-fog">Đang kiểm tra…</p>
       <p v-else class="flex items-center gap-2">
-        Tài khoản của bạn: <UiBadge :tone="registered ? 'good' : 'wait'">{{ registered ? 'Đã đăng ký passkey' : 'Chưa đăng ký passkey' }}</UiBadge>
+        <UiBadge :tone="registered ? 'good' : 'wait'">{{ registered ? 'Đã đăng ký passkey' : 'Chưa đăng ký passkey' }}</UiBadge>
       </p>
-      <p class="text-small text-fog">Vân tay và khuôn mặt không rời khỏi thiết bị; hệ thống chỉ nhận xác nhận đã ký.</p>
+      <p class="text-small text-fog">Dùng vân tay, khuôn mặt hoặc mã PIN của thiết bị để xác nhận khi được yêu cầu.</p>
     </div>
     <template #footer><UiButton v-if="error" @click="check">Thử lại</UiButton>
       <UiButton v-else variant="primary" :disabled="registered === null" @click="register">{{ registered ? 'Đăng ký thêm passkey' : 'Đăng ký passkey' }}</UiButton></template>

@@ -18,7 +18,7 @@ import { SOURCES } from '../../../test/support/test-sources.ts'
 import type { PluginManifest } from '../../plugins/types.ts'
 import type { ApprovalNode, CanvasCheckCtx, CanvasEdge, CanvasGraph, CanvasPackage, CanvasPluginProps, CanvasTypedVar, StartNode } from '../types.ts'
 
-const M1: PluginManifest = JSON.parse(readFileSync(new URL('../../plugins/__tests__/fixtures/mst-check.json', import.meta.url), 'utf8'))
+const M1: Extract<PluginManifest, { schema: 1 }> = JSON.parse(readFileSync(new URL('../../plugins/__tests__/fixtures/mst-check.json', import.meta.url), 'utf8'))
 const M2: PluginManifest = { ...M1, version: '2.0.0' }
 const base = { sources: SOURCES, templates: availableTemplates(), roles: null, callerGroups: [], isNewKey: false }
 const withManifest = (m: PluginManifest = M1) => ({ ...base, plugins: new Map([[topicOf(m), m]]) })
@@ -156,4 +156,28 @@ test('a plugin node id with "-" or "." is a shape finding, not a 500', () => {
   const g = withPlugin()
   g.nodes.find((n) => n.id === 'plugin1')!.id = 'plugin-1'
   assert.equal(checkGraphShape(g).ok, false)
+})
+
+test('schema 2 preserves the selected operation and exact version across Canvas, publication and simulation', async () => {
+  const training: PluginManifest = JSON.parse(readFileSync(new URL('../../plugins/__tests__/fixtures/training-tools.json', import.meta.url), 'utf8'))
+  const ctx = withManifest(training)
+  const props = { plugin: training.id, version: training.version, operation: 'checkCode', config: { format: 'digits' }, inputs: { code: 'mst' } }
+  const g = withPlugin(props)
+  assert.deepEqual(errors(g, ctx), [])
+  const pkg = write(g)
+  const roundTrip = read(pkg, ctx)
+  assert.deepEqual(roundTrip.nodes.find((n) => n.id === 'plugin1')?.props, { major: 1, ...props })
+  const publish = (graph: CanvasGraph) => {
+    const { bpmn, dmns } = write(graph)
+    validatePackage({ bpmn, dmns: Object.values(dmns) }, SOURCES, undefined, ctx.plugins)
+  }
+  assert.doesNotThrow(() => publish(g))
+  for (const mismatch of [{ operation: 'unknown' }, { version: '1.0.1' }, { operation: 'estimate' }, { config: { format: 'bad' } }]) {
+    const bad = withPlugin({ ...props, ...mismatch })
+    assert.ok(errors(bad, ctx).length)
+    assert.throws(() => publish(bad), /thao tác|thiết lập|chưa chọn dữ liệu/)
+  }
+  assert.equal(checkGraphShape(withPlugin({ ...props, version: null })).ok, false)
+  const run = await walkGraph(g, { plugins: ctx.plugins, variables: [{ name: 'mst', type: 'string', value: '001' }] }, async () => [])
+  assert.equal(run.path.find((p) => p.node === 'plugin1')?.port, 'valid')
 })

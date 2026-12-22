@@ -96,9 +96,30 @@ test('every plugin-* code has a Vietnamese guide', () => {
 test('try: a port choice per plugin step, sent only when chosen', () => {
   const { id, graph } = dropped()
   const inputs = tryInputs(graph, catalog)
-  assert.deepEqual(inputs.plugins, [{ id, name: mst.title, ports: [{ value: 'ok', label: 'Hợp lệ' }, { value: 'bad', label: 'Không hợp lệ' }] }])
+  assert.deepEqual(inputs.plugins, [{ id, name: mst.title, sample: mst.tryResult, ports: [{ value: 'ok', label: 'Hợp lệ' }, { value: 'bad', label: 'Không hợp lệ' }] }])
   assert.equal('pluginPorts' in tryBody(graph, 1, inputs, emptyTry()), false)
   const state = { ...emptyTry(), pluginPorts: { [id]: 'bad', ghost: 'x' } }
   assert.deepEqual(tryBody(graph, 1, inputs, state).pluginPorts, { [id]: 'bad' })
   assert.equal(tryInputs(graph, { ...catalog, plugins: [] }).plugins.length, 0)
+})
+
+test('two actions from one plugin have distinct tokens, settings and output ports', async () => {
+  const { catalogOperations } = await import('../../../../../server/plugins/operations.ts')
+  const { readFileSync } = await import('node:fs')
+  const manifest = JSON.parse(readFileSync(new URL('../../../../../server/plugins/__tests__/fixtures/training-tools.json', import.meta.url), 'utf8'))
+  const plugins = catalogOperations(manifest)
+  const items = PALETTE(words, plugins).find((g) => g.group === 'Plugin')!.blocks
+  assert.deepEqual(items.map((item) => item.plugin), ['training-tools:estimate', 'training-tools:checkCode'])
+  let graph = newGraph({ managers: [] })
+  for (const [index, item] of items.entries()) {
+    const { id, ops } = newBlockOps(graph, 'plugin:' + item.plugin, { x: 0, y: 0 }, { catalog: { plugins } })
+    graph = applyOps(graph, ops)
+    const node = graph.nodes.find((n) => n.id === id) as PluginNode
+    assert.equal(node.props.version, '1.0.0')
+    assert.equal(node.props.operation, plugins[index].operation)
+    assert.deepEqual(node.parts.ports, plugins[index].ports.map((p) => p.id))
+    assert.deepEqual(manifestOf({ plugins }, node)?.config, plugins[index].config)
+    assert.equal(manifestOf({ plugins }, { ...node, props: { ...node.props, version: '2.0.0' } }), null)
+  }
+  assert.equal(checkGraphShape(graph).ok, true)
 })

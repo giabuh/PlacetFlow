@@ -44,19 +44,28 @@ export type PluginRuntime = {
   image: string
 }
 
-export type PluginManifest = {
-  $schema?: string
-  schema: 1
-  id: string
-  version: string
-  license: string
-  title: string
-  description?: string
+export type PluginContract = {
   config: PluginConfigItem[]
   reads: PluginIOItem[]
   writes: PluginIOItem[]
   ports: PluginPort[]
   tryResult: PluginTryResult
+}
+
+export type PluginOperation = PluginContract & {
+  id: string
+  title: string
+  kind: 'action'
+  description?: string
+}
+
+export type PluginManifest = ({ schema: 1 } & PluginContract | { schema: 2; operations: PluginOperation[] }) & {
+  $schema?: string
+  id: string
+  version: string
+  license: string
+  title: string
+  description?: string
   egress: string[]
   author?: PluginAuthor
   homepage?: string
@@ -65,7 +74,12 @@ export type PluginManifest = {
   minCore?: string
 }
 
-export type PluginJob = {
+export type PluginPin = {
+  operation?: string
+  version?: string
+}
+
+export type PluginJob = PluginPin & {
   jobId: string
   config: Record<string, string | number>
   inputs: Record<string, string | number | boolean | null>
@@ -131,7 +145,7 @@ export type PluginRunRow = {
   at?: string
 }
 
-export type PluginDecl = {
+export type PluginDecl = PluginPin & {
   task: string
   plugin: string
   major: number

@@ -17,6 +17,8 @@ import { labelCtx } from './structure.ts'
 import { prepareGraph, fillIds, followKey, endRenames, writeDecl, writeProps, portsOf } from './model.ts'
 import { withWrites } from './ghi.ts'
 import { graphToPackage, packageToGraph, specToGraph } from './codec.ts'
+import { simulations, manifestsFor } from './replay.ts'
+import type { TryRecording } from './types.ts'
 import { canvasVariables, tryGraph, tryGraphs, MAX_VISITS } from './try.ts'
 import { importUnresolved, remapGraph } from './import.ts'
 import { checkPackageFiles, uploadedFiles } from '../workflow/deploy.ts'
@@ -70,6 +72,7 @@ type KeptNote = { step: number; code: string; params: Record<string, unknown> }
 type TryAudit = { by: string; key: string | null; outcome: string; views: string[] }
 type TryBatchAudit = { by: string; key: string | null; outcome: string; runs: number }
 type CanvasRoutesCtx = {
+  testReceiver?: string
   gw: (token: string, path: string, opts?: GwOptions) => Promise<unknown>
   bffToken: () => Promise<string>
   idp?: typeof platformIdp | ((path: string, opts?: IdpOptions) => Promise<{ status: number; body: unknown; headers?: Headers }>)
@@ -157,8 +160,9 @@ export const limitOf = (max: number) => ({ max, timeWindow: '1 minute', hook: 'p
 
 export function canvasRoutes(
   app: FastifyInstance,
-  { gw, bffToken, idp, definitionXml, managersOf, ownershipRefusal, bundledKeys = new Set(), templatesDir, codec = { graphToPackage, validatePackage } }: CanvasRoutesCtx,
+  { gw, bffToken, testReceiver, idp, definitionXml, managersOf, ownershipRefusal, bundledKeys = new Set(), templatesDir, codec = { graphToPackage, validatePackage } }: CanvasRoutesCtx,
 ): void {
+  const sessions = simulations(testReceiver)
   const kc = keycloak(idp as typeof platformIdp)
   const guarded = <T>(handler: (req: FastifyRequest, reply: FastifyReply) => Promise<T>) => async (req: FastifyRequest, reply: FastifyReply) => {
     try {
@@ -343,6 +347,9 @@ export function canvasRoutes(
   async function tryRun(req: FastifyRequest, audit: TryAudit): Promise<CanvasTryResponse> {
     const { body, p, refuse } = await vetted(req, audit)
     const { svc, sources, templates, graph, pkg, org, terms, plugins } = p
+    const inspect = body.inspect === true || body.mode !== undefined
+    if (inspect && (body.useOwnRecord || body.readKeys)) throw refuse('reads-row', new HttpError(400, 'Chỉ phát lại được dữ liệu mẫu.'))
+    const replay = body.mode !== undefined ? sessions.resume(body, req.user, graph, plugins) : undefined
     const { values, looked, useOwnRecord, readKeys, choices = {}, timeouts = [], staffValues = {}, issueFails, pluginPorts = {} } = body
     if (!runOk(graph, { choices, timeouts, staffValues, issueFails, useOwnRecord, pluginPorts })) throw refuse('bad-input', new HttpError(400, BAD_RUN))
 
@@ -373,15 +380,38 @@ export function canvasRoutes(
         rows[l.name] = (await readLookupRow(gw, svc, l, source, req.user.username)) ?? null
       }
     }
-    const { variables, defaults, errors } = canvasVariables(graph, sources, { values, looked, username: req.user.username, rows })
+    const { variables, defaults, errors } = replay
+      ? { variables: replay.run.variables, defaults: replay.run.defaults, errors: [] }
+      : canvasVariables(graph, sources, { values, looked, username: inspect ? 'sample' : req.user.username, rows })
     if (errors.length) {
       throw refuse('missing-input', refusal(400, 'Hãy điền đủ giá trị để chạy thử', errors.map((e) => ({ severity: 'error', code: 'try-input', message: e.message, field: e.field }))))
     }
     const context = validateBpmn(pkg.bpmn, sources, templates, approverOutputs(Object.values(pkg.dmns)), plugins)
-    const r = await tryGraph({ gw, svc, log: req.log }, { graph, pkg, context, variables, run: { sources, choices, timeouts, staffValues, issueFails, plugins, pluginPorts, roles: org?.roles ?? null, terms } as CanvasTryRunInput })
+    const samples = replay?.run.samples ?? { choices, timeouts, staffValues, issueFails, pluginPorts } as CanvasTryRunInput
+    const recording: TryRecording | undefined = replay?.recording ?? (inspect ? { frames: [], prefix: [] } : undefined)
+    const r = await tryGraph({ gw, svc, log: req.log }, {
+      graph, pkg, context, variables, run: { ...samples, sources, plugins, roles: org?.roles ?? null, terms, recording },
+    })
+    const trace = recording && sessions.remember({
+      owner: req.user.id || req.user.username, graph, version: body.baseVersion ?? null,
+      samples, variables, defaults, path: r.path, frames: recording.frames,
+      manifests: manifestsFor(graph, plugins), deliveries: replay?.run.deliveries ?? new Map(),
+    }, req.user, plugins, !!recording.one && !!r.stoppedAt && r.path.length === recording.prefix.length + 1 && !!r.path.at(-1)?.edge)
     audit.outcome = 'ok'
-    return { path: r.path, reasons: r.reasons, outcome: r.outcome, stoppedAt: r.stoppedAt, defaults }
+    return { ...r, defaults, ...(trace && { trace }) }
   }
+
+  app.post('/api/admin/canvas/test-plugin', { bodyLimit: BODY_LIMIT, config: { rateLimit: TRY_LIMIT } }, guarded(async (req) => {
+    const audit: TryAudit = { by: req.user.username, key: null, outcome: 'failed', views: [] }
+    try {
+      const { body, p } = await vetted(req, audit)
+      const sent = await sessions.send(body, req.user, p.graph, p.plugins)
+      audit.outcome = 'sent'
+      return sent
+    } finally {
+      req.log.info(audit, 'canvas integration test')
+    }
+  }))
 
   app.post('/api/admin/canvas/try', { bodyLimit: BODY_LIMIT, config: { rateLimit: TRY_LIMIT } }, guarded(async (req) => {
     // Every call, whatever it answered: who, which process, what happened, which views. Never a value or a typed key.

@@ -87,7 +87,7 @@ const danhMucPlugin: McpTool<{ id?: string }> = {
       const runs = Array.isArray(p.runs) ? p.runs : []
       const revoked = p.revokedRuns
       return `- ${idOf(p.id)} ${sv(p.version)} · ${label(m.title ?? p.id)} · nguồn: ${sv(p.source?.kind)} · ${p.enabled ? 'đang bật' : `đang tắt${p.disabled_reason ? `: ${ty(p.disabled_reason)}` : ''}`}`
-        + (id ? `\n  quyền khai báo: đọc ${(m.reads ?? []).map((x) => idOf(x.id)).join(', ') || 'không'}; ghi ${(m.writes ?? []).map((x) => idOf(x.id)).join(', ') || 'không'}; ra ngoài ${(m.egress ?? []).map((h) => sv((h as { host?: string } | null)?.host ?? h)).join(', ') || 'không'}` : '')
+        + (id ? `\n  quyền khai báo: đọc ${(m.operations?.flatMap((op) => op.reads) ?? m.reads ?? []).map((x) => idOf(x.id)).join(', ') || 'không'}; ghi ${(m.operations?.flatMap((op) => op.writes) ?? m.writes ?? []).map((x) => idOf(x.id)).join(', ') || 'không'}; ra ngoài ${(m.egress ?? []).map((h) => sv((h as { host?: string } | null)?.host ?? h)).join(', ') || 'không'}` : '')
         + `\n  quy trình đang dùng: ${(p.usedBy ?? []).map((u) => ty(used(u))).join(', ') || 'không'}`
         + `\n  lần chạy gần đây: ${runs.length}${runs[0] ? `, lần cuối: ${RUN[runs[0].outcome] ?? '?'}` : ''}`
         + (revoked === null ? '\n  chưa kiểm tra được phiên bản bị thu hồi' : revoked?.count ? `\n  CẢNH BÁO: ${revoked.count}${revoked.truncated ? '+' : ''} lần chạy dùng phiên bản bị thu hồi (${(revoked.requestIds ?? []).length} hồ sơ)` : '')

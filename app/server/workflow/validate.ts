@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+import { workspaceOf } from '../studio/workspace.ts'
+import { resolveOperation } from '../plugins/operations.ts'
 // Allow-list check for uploaded BPMN/DMN. Flowable executes scripts, Java classes and JUEL method calls, so an
 // arbitrary process could run code on the engine; only the elements and expressions PlacetFlow uses get through.
+import { taskFieldsOf } from './task-fields.ts'
 import { HttpError } from '../errors.ts'
 import { availableTemplates } from './templates.ts'
 import { DEVICE_KINDS, NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, deviceFieldsOf, passkeyStepsOf, fieldHints, parseLookups, parseWrite, screeningConfig, parsePlugin, hintLines, HINT_MAX } from './bpmn.ts'
@@ -42,12 +45,13 @@ const FLOWABLE_ATTRS = new Set(['type', 'topic', 'candidateGroups', 'candidateSt
 // The note elements take only these plain attributes, whatever PLAIN_ATTRS lets other elements carry.
 const NOTE_ATTRS: Record<string, Set<string>> = { association: new Set(['id', 'sourceRef', 'targetRef']), textAnnotation: new Set(['id']), text: new Set() }
 const DMN_ATTRS = new Set(['id', 'name', 'label', 'hitPolicy', 'typeRef', 'namespace'])
-export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|ghi_[A-Za-z_][A-Za-z0-9_-]{0,63}|plugin_[A-Za-z_][A-Za-z0-9_]{0,40}|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|fieldMeanings|moTa|phongBan|quanLyNhom|goiYMuc|deviceFields|passkeySteps|congKhai|hangCho|caNhan|luuTru)$/
+export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|ghi_[A-Za-z_][A-Za-z0-9_-]{0,63}|plugin_[A-Za-z_][A-Za-z0-9_]{0,40}|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|fieldMeanings|moTa|phongBan|quanLyNhom|goiYMuc|taskFields|deviceFields|passkeySteps|congKhai|hangCho|caNhan|luuTru|giaoDien)$/
 // Variables the platform writes itself: a form field with one of these names could overwrite them.
 // screening*: a form field of that name would let a submitter rewrite what the AI is asked to look for.
 // fieldMeanings: a form field of that name would let a submitter say which field is the amount.
 // le, ne, not and the rest: a DMN input is evaluated as #{<input> <entry>}, where a JUEL word is an operator, not a variable.
-export const RESERVED = /^(pl_|plugin_|lookup_|ghi_write|initiator$|screening[A-Z]|documentTemplate$|ledger[A-Z]|fieldMeanings$|last[A-Z]|approv|ai[A-Z]|rule[A-Z]|issue|workerError$|documentId$|capDuyet$|lyDoChuyenCap$|revision|supplement|(?:le|ne|eq|lt|gt|ge|div|mod|and|or|not|empty|null|true|false|instanceof)$)/
+import { RESERVED } from './reserved.ts'
+export { RESERVED }
 // The platform's own approval fields: a start form or the requester's supplement step must not write them (decision
 // would turn the step into a review, exceptionNote would unlock issuing). A task with candidate groups may declare them.
 const APPROVAL_FIELDS = new Set(['decision', 'comment', 'exceptionNote'])
@@ -299,6 +303,10 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
     const id = d.getAttribute('id') as string
     if (!DATA_OBJECT.test(id) || d.getAttribute('name') !== id) problems.push(`dataObject "${id}" không được hỗ trợ (id và name phải trùng)`)
   }
+  if (objects.giaoDien !== undefined && !workspaceOf(objects)) problems.push('giaoDien: cấu hình trang làm việc không hợp lệ')
+  if (objects.taskFields !== undefined) {
+    try { taskFieldsOf(doc) } catch { problems.push('taskFields: kiểm tra mã bước, danh sách trường đọc và các trường bắt buộc được ghi') }
+  }
   const fieldIds = byTag(doc, NS.flowable, 'formProperty').map((p) => p.getAttribute('id') as string)
   for (const p of byTag(doc, NS.flowable, 'formProperty')) {
     // A field id becomes a variable name, and a DMN input naming it is evaluated as JUEL (see validateDmn).
@@ -404,8 +412,19 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
     }
     const topic = pluginTasks.get(task)
     if (topic !== `plugin.${p.plugin}.v${p.major}`) { problems.push(`${id} khai báo plugin "${p.plugin}" bản ${p.major}, không khớp topic "${topic}" của bước`); continue }
-    const m = plugins?.get(topic!)
-    if (!m) continue
+    const installed = plugins?.get(topic!)
+    if (!installed) continue
+    const m = resolveOperation(installed, p)
+    if (!m) { problems.push(`${id}: thao tác hoặc phiên bản plugin không khớp bản đã cài`); continue }
+    if (installed.schema === 2) {
+      for (const r of m.reads) if (!Object.hasOwn(p.inputs, r.id)) problems.push(`${id}: chưa chọn dữ liệu cho "${r.label}"`)
+      for (const c of m.config) {
+        const v = Object.hasOwn(p.config, c.id) ? p.config[c.id] : undefined
+        const missing = v === undefined || v === ''
+        const valid = c.type === 'long' ? Number.isSafeInteger(v) : c.type === 'enum' ? c.options!.some((o) => o.value === v) : typeof v === 'string'
+        if (missing ? c.required : !valid) problems.push(`${id}: thiết lập "${c.label}" không hợp lệ`)
+      }
+    }
     for (const k of Object.keys(p.config)) if (!m.config.some((c) => c.id === k)) problems.push(`${id}: plugin không có thiết lập "${k}"`)
     for (const [k, v] of Object.entries(p.inputs)) {
       if (!m.reads.some((r) => r.id === k)) problems.push(`${id}: plugin không đọc dữ liệu "${k}"`)

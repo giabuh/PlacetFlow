@@ -536,3 +536,31 @@ test('every output name the builder can write has a plain-word label', () => {
     assert.ok(Object.hasOwn(WEB_OUTPUT_WORDS, n), `web OUTPUT_WORDS lacks ${n}`)
   }
 })
+
+test('replay targets a visit, keeps prior writes and counts repeated visits against the same guard', async () => {
+  const graph = G([N('start', 'start', { fields: [] }), approval('a'), N('v', 'revise', { fields: [] }), END, NO],
+    [E('start', 'out', 'a'), E('a', 'duyet', 'end'), E('a', 'tu-choi', 'no'), E('a', 'bo-sung', 'v'), E('v', 'out', 'a')])
+  const recording: NonNullable<CanvasTryRunInput['recording']> = { frames: [], prefix: [] }
+  const choices = { a: ['bo-sung', 'duyet'] as CanvasDecision[] }
+  const first = await walk(graph, { choices, recording })
+  assert.deepEqual(recording.frames.map(f => f.frame.visit), [1, 1, 1, 2, 1])
+  const second = { frames: recording.frames.slice(0, 3), prefix: first.path.slice(0, 3), port: 'tu-choi' }
+  const changed = await walk(graph, { choices, recording: second })
+  assert.equal(changed.outcome, 'rejected')
+  assert.deepEqual(changed.path.slice(0, 3), first.path.slice(0, 3))
+  assert.equal(second.frames[3].frame.visit, 2)
+  assert.equal(second.frames[3].frame.output[0].value, 'tu-choi')
+  assert.equal(recording.frames[3].frame.output[0].value, 'duyet')
+  const loop = await walk(graph, { choices: { a: 'bo-sung' }, recording: { frames: recording.frames.slice(0, 3), prefix: first.path.slice(0, 3) } })
+  assert.equal(loop.outcome, 'stopped')
+  assert.equal(loop.path.filter(p => p.node === 'a').length, 3)
+})
+
+test('inspection redacts personal inputs and their derivatives and does not dump the variable bag', async () => {
+  const graph = G([N('start', 'start', { fields: [{ id: 'identity', name: 'ID', personal: { mode: 'hash' } }] }), END],
+    [E('start', 'out', 'end')])
+  const recording: NonNullable<CanvasTryRunInput['recording']> = { frames: [], prefix: [] }
+  await walk(graph, { recording }, [typed('identity', 'secret-id', 'text'), typed('identity_bam', 'private', 'text'), typed('other', 'private', 'text')])
+  assert.equal(recording.frames[0].frame.input[0].value, 'Đã ẩn')
+  assert.doesNotMatch(JSON.stringify(recording.frames.map(f => f.frame)), /private|secret-id|_bam/)
+})

@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+import { workspaceOf } from '../studio/workspace.ts'
 // Requests and tasks: the catalog, AI drafting and the pre-send check, sending, tracking, the inbox, deciding, attachments.
 import { randomUUID } from 'node:crypto'
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify'
+import { fieldAccess, taskFieldsOf } from '../workflow/task-fields.ts'
 import { HttpError } from '../errors.ts'
 import type { Ctx } from '../index.ts'
 import type { AuthUser, IdpResponse } from '../infra/platform.ts'
-import { isSystemProcess, keyOf } from '../workflow/system.ts'
+import { releasedPage } from '../studio/routes.ts'
+import { isCheck } from '../studio/parallel.ts'
+import { isStudioKey, isSystemProcess, keyOf } from '../workflow/system.ts'
 import { toVariables, describe, processName } from '../workflow/forms.ts'
 import { intakeOrThrow } from '../workflow/intake.ts'
 import { hangChoOf, congKhaiOf, personalOf, UU_TIEN_THUONG, HANG_CHO } from '../workflow/cong-khai.ts'
@@ -23,6 +27,7 @@ import { trailLine } from '../insights/overview.ts'
 import { OVERDUE_HOURS } from '../insights/operations.ts'
 import { loadConfig } from '../org/config.ts'
 import { t, T } from '../org/terms.ts'
+import { requestHistory } from './history.ts'
 import { canStart } from './catalog.ts'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.ts'
 import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.ts'
@@ -76,7 +81,7 @@ const enc = encodeURIComponent
 export function requestRoutes(app: FastifyInstance, ctx: Ctx): void {
 const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification,
   webSuggestClarification = suggestClarification, internalWebSurfaceToken, reviewContent,
-  startForm, taskForm, readTaskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, taskHasFile, idp, ekg, ekgSync, lienThong, live } = ctx
+  deviceInfoOf, startForm, taskForm, readTaskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, taskHasFile, idp, ekg, ekgSync, lienThong, live } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -85,7 +90,7 @@ async function processCatalog(user: AuthUser, log: FastifyBaseLogger): Promise<P
   const svc = await bffToken()
   const defs = await gw<{ data: FlowableProcessDefinition[] }>(svc, '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name')
   // shortcut: a few calls per definition; fine for a handful of processes.
-  const rows = await Promise.all(defs.data.filter((d) => !isSystemProcess(d.key)).map(async (d) => {
+  const rows = await Promise.all(defs.data.filter((d) => !isStudioKey(d.key) && !isSystemProcess(d.key)).map(async (d) => {
     // Gateway calls fail the request (an outage must not look like an empty catalog); only a definition that cannot be
     // read or derived is skipped.
     const links = await gw<IdentityLink[]>(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)
@@ -105,7 +110,8 @@ async function processCatalog(user: AuthUser, log: FastifyBaseLogger): Promise<P
       const { description, department } = processMeta(objects)
       const starters = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group!)
       const steps = planSteps(flowGraph(doc)).filter((s) => s.state !== 'current').map(({ id, name, state }) => ({ id, name, state }))
-      return { id: d.id, key: d.key, name: processName(d), fields: withHints(fields, fieldHints(objects)), description, department, starters, steps, document: templateLabel(objects.documentTemplate), congKhai: congKhaiOf(objects)?.ma ?? null }
+      const workspace = workspaceOf(objects)
+      return { ...(workspace && { workspace }), id: d.id, key: d.key, name: processName(d), fields: withHints(fields, fieldHints(objects)), description, department, starters, steps, document: templateLabel(objects.documentTemplate), congKhai: congKhaiOf(objects)?.ma ?? null }
     } catch (err) {
       // One definition whose BPMN cannot be read must not empty the whole catalog.
       log.warn({ err, definition: d.id }, 'process skipped in the catalog')
@@ -230,14 +236,18 @@ app.get('/api/requests', async (req): Promise<RequestsResponse> => {
       .catch((err) => { req.log.warn({ err, definition: definitionId }, 'definition unreadable for guidance'); return true }))
     return issues.get(definitionId)!
   }
-  // shortcut: 2-3 workflow calls per row; fine for 50 rows, use one Flowable query when lists grow.
-  return Promise.all(rows.map(async (r) => {
-    const pid = enc(r.process_instance_id)
+  const batch = await requestHistory(gw, svc, rows.map(r => r.process_instance_id))
+  const single = async (pid: string) => {
     const [hist, vars] = await Promise.all([
       gw<FlowableHistoricInstance>(svc, `/workflow/history/historic-process-instances/${pid}`),
       gw<{ data: FlowableHistoricVarItem[] }>(svc, `/workflow/history/historic-variable-instances?processInstanceId=${pid}&size=1000`),
     ])
-    const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
+    return { ...hist, variables: vars.data.map(x => x.variable) }
+  }
+  return Promise.all(rows.map(async (r) => {
+    const pid = enc(r.process_instance_id)
+    const hist = batch?.get(r.process_instance_id) ?? await single(pid)
+    const v = varsOf(hist.variables)
     // Rows from before only the BFF could write them may point at any process, so a row only counts for its initiator.
     if (v.initiator !== req.user.username) return null
     let status: string, currentTask: FlowableTask | null = null
@@ -322,17 +332,23 @@ app.get('/api/tasks', async (req): Promise<TasksResponse> => {
     }
     return { data }
   }
-  const [byGroup, mine, standIn, defs] = await Promise.all([query({ candidateGroupIn: req.user.roles }), query({ assignee: req.user.username }),
+  // An empty group filter must never become an unfiltered engine query after a role is revoked.
+  const [byGroup, mine, standIn] = await Promise.all([
+    req.user.roles.length ? query({ candidateGroupIn: req.user.roles }) : { data: [] },
+    query({ assignee: req.user.username }),
     query({ candidateUser: req.user.username }),
-    gw<{ data: FlowableProcessDefinition[] }>(svc, '/workflow/repository/process-definitions?latest=true&size=100')])
-  // A task of an older version is named after the latest version of its process.
-  const names = new Map(defs.data.map((d) => [d.key, processName(d)]))
+  ])
   // Newest first, like the requests list: the two queries overlap and come back in no shared order.
   const tasks = [...new Map([...byGroup.data, ...mine.data, ...standIn.data].map((t) => [t.id, t])).values()].sort((x, y) => Date.parse(y.createTime!) - Date.parse(x.createTime!))
   // Determine whether each step is a review step using the same isReview(form) rule as POST /api/tasks/batch,
   // reading each distinct BPMN definition at most once instead of fetching full task detail per row.
   const defIds = [...new Set(tasks.map((t) => t.processDefinitionId).filter(Boolean))]
   const docs = new Map<string, Document | null>(await Promise.all(defIds.map(async (id): Promise<[string, Document | null]> => [id, await definitionXml(svc, id).catch(() => null)])))
+  const definitions = new Map([...docs].map(([id, doc]) => [id, {
+    name: doc && byTag(doc, NS.bpmn, 'process')[0]?.getAttribute('name'),
+    workspace: doc ? workspaceOf(dataObjects(doc)) : undefined,
+    fields: doc ? taskFieldsOf(doc) : undefined,
+  }]))
   const [levels, reviewFlags] = await Promise.all([
     // Advisory only: a level that cannot be computed (also an expense request without a valid amount) is null with impactFailed, so the inbox
     // tells it from a task the graph does not rate (null alone) and leaves it out of batch approval.
@@ -346,11 +362,18 @@ app.get('/api/tasks', async (req): Promise<TasksResponse> => {
   return tasks.map((t, i) => {
     const v = Object.fromEntries((t.variables ?? []).map((x) => [x.name, x.value]))
     const processKey = keyOf(t.processDefinitionId) || null
-    return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, createTime: t.createTime, title: v.title, initiator: v.initiator, aiVerdict: v.aiVerdict,
+    const definition = definitions.get(t.processDefinitionId)
+    const access = fieldAccess(definition?.fields, t.taskDefinitionKey)
+    const diagnostics = docs.get(t.processDefinitionId) && !access.restricted
+    const mode = reviewFlags[i] === null ? undefined : reviewFlags[i] ? 'review' : t.assignee && t.category !== HANG_CHO ? 'supplement' : 'staff'
+    return { ...(definition?.workspace && { workspace: definition.workspace }), id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, processDefinitionId: t.processDefinitionId, mode,
+      createTime: t.createTime, title: docs.get(t.processDefinitionId) && access.canRead('title') ? v.title : undefined,
+      initiator: v.initiator, aiVerdict: diagnostics ? v.aiVerdict : undefined,
       // A review task of a case the caller sent: they cannot decide it (completeTask), so batch approval leaves it out.
       ownRequest: !t.assignee && v.initiator === req.user.username,
-      escalation: escalationOf(v, t), processKey, process: names.get(processKey!) ?? null, impactLevel: levels.get(t.id)?.level ?? null,
-      impactFailed: levels.get(t.id)?.failed ?? false, review: reviewFlags[i] }
+      escalation: access.restricted ? null : escalationOf(v, t), processKey, process: definition?.name || processKey,
+      impactLevel: diagnostics ? levels.get(t.id)?.level ?? null : null,
+      impactFailed: !!diagnostics && (levels.get(t.id)?.failed ?? false), review: reviewFlags[i] }
   })
 })
 
@@ -363,7 +386,10 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     gw<FlowableProcessInstance>(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}`),
   ])
   const start = await startForm(svc, pi.processDefinitionId)
+  const info = await deviceInfoOf(svc, pi.processDefinitionId)
+  const access = fieldAccess(info.taskFields, task.taskDefinitionKey, start, form)
   const v = Object.fromEntries(vars.map((x) => [x.name, x.value]))
+  const visibleChanges = (changes: unknown) => shownChanges(start, changes).filter((c) => access.canRead(c.id))
   // Department data is for reviewers and staff steps: the requester's supplement step gets none.
   const review = isReview(form)
   // A staff step: candidate groups, no decision, no assignee (spec §7 #3). Its people need the department data too.
@@ -372,10 +398,10 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
   let docP: Promise<Document> | null = null, sourcesP: Promise<SourceRegistry> | null = null
   const docOf = (): Promise<Document> => (docP ??= definitionXml(svc, pi.processDefinitionId))
   const sourcesOf = (): Promise<SourceRegistry> => (sourcesP ??= labelledSources(svc))
-  if (review) rule = ruleOf(v)
+  if (review && !access.restricted) rule = ruleOf(v)
   if (review || staff) {
     try {
-      linked = linkedData(dataObjects(await docOf()), v, await sourcesOf())
+      linked = linkedData(dataObjects(await docOf()), v, await sourcesOf(), access.canRead)
     } catch (e) {
       // A bad lookup declaration or an unreachable registry must not hide the task itself.
       req.log.warn({ err: e, task: task.id }, 'linked data unavailable')
@@ -390,7 +416,11 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     try {
       const doc = await docOf()
       const kinds = deviceFieldsOf(doc)
-      staffValues = staffData(doc, v).map((st) => ({ ...st, fields: st.fields.map((f) => (Object.hasOwn(kinds, f.id!) ? { ...f, device: kinds[f.id!] } : f)) }))
+      staffValues = staffData(doc, v).map((st) => ({
+        ...st,
+        fields: st.fields.filter((f) => access.canRead(f.id!))
+          .map((f) => Object.hasOwn(kinds, f.id!) ? { ...f, device: kinds[f.id!] } : f),
+      })).filter((st) => st.fields.length)
     } catch (e) { req.log.warn({ err: e, task: task.id }, 'staff data unavailable') }
     if (!isSystemProcess(pi.processDefinitionId)) {
       try {
@@ -404,28 +434,35 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
       }
     }
   }
+  const page = isStudioKey(pi.processDefinitionId) ? await releasedPage(gw, svc, pi.processDefinitionId, task.taskDefinitionKey, req.user.roles) : undefined
   return {
     id: task.id,
     taskDefinitionKey: task.taskDefinitionKey,
+    ...(page && { page }),
+    processDefinitionId: pi.processDefinitionId,
     name: task.name,
     process: instanceProcess(pi),
     processKey: keyOf(pi.processDefinitionId) || null,
     initiator: v.initiator,
     // The web shows a notice instead of the decision buttons (completeTask is the real guard).
-    ownRequest: review && v.initiator === req.user.username,
+    ownRequest: (review || (isStudioKey(pi.processDefinitionId) && isCheck(task.taskDefinitionKey))) && v.initiator === req.user.username,
     // A reviewer decides afresh each round: Flowable fills a property from the variable of the same name, which after a
     // supplement round is the earlier decision ('bo-sung') and question (kept apart in lastComment). The requester's
     // supplement step keeps their earlier answers to edit.
-    form: withHints(form.map((p) => ({ ...p, value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })), hints),
-    details: describe(start, vars),
+    form: withHints(access.editable(form).map((p) => ({ ...p,
+      ...(page?.captions && (p.id === 'lop' || p.id === 'soBuoi') && page.captions[p.id] && { name: page.captions[p.id] }),
+      value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })), hints),
+    details: describe(start.filter((p) => access.canRead(p.id)), vars),
     // The AI label helps whoever decides; the requester's supplement step never shows it.
-    ai: (review || staff) && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview, ...(v.aiNgoai as boolean && { aiNgoai: true as const }) } : null,
-    ruleReasons: v.ruleReasons || null,
-    issueError: v.issueError || null,
-    escalation: escalationOf(v, task),
-    lastComment: v.comment ?? null,
-    changes: shownChanges(start, v.supplementChanges ? JSON.parse(v.supplementChanges as string) : []),
-    revisions: parseRevisions(v.revisionHistory, await words()).map((r) => ({ ...r, changes: shownChanges(start, r?.changes) })),
+    ai: !access.restricted && (review || staff) && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview, ...(v.aiNgoai as boolean && { aiNgoai: true as const }) } : null,
+    ruleReasons: access.restricted ? null : v.ruleReasons || null,
+    issueError: access.restricted ? null : v.issueError || null,
+    escalation: access.restricted ? null : escalationOf(v, task),
+    lastComment: access.canRead('comment') ? v.comment ?? null : null,
+    changes: visibleChanges(v.supplementChanges ? JSON.parse(v.supplementChanges as string) : []),
+    revisions: parseRevisions(v.revisionHistory, await words()).map((r) => ({
+      ...(access.restricted ? { at: r.at, actor: '', question: '', comment: '' } : r), changes: visibleChanges(r?.changes),
+    })),
     linked,
     rule,
     mode: review ? 'review' : staff ? 'staff' : 'supplement',
@@ -463,7 +500,9 @@ app.post('/api/tasks/:id/clarification', aiLimit, async (req) => {
   const clarify = internalWebSurfaceToken && req.headers['x-placetflow-internal-surface'] === internalWebSurfaceToken
     ? webSuggestClarification
     : suggestClarification
-  return clarify(describe(await startForm(svc, pi.processDefinitionId), vars) as Parameters<typeof clarify>[0], v.aiReview as string ?? '', { log: req.log, huong })
+  const start = await startForm(svc, pi.processDefinitionId)
+  const access = fieldAccess((await deviceInfoOf(svc, pi.processDefinitionId)).taskFields, task.taskDefinitionKey, start, form)
+  return clarify(describe(start.filter((p) => access.canRead(p.id)), vars) as Parameters<typeof clarify>[0], access.restricted ? '' : v.aiReview as string ?? '', { log: req.log, huong })
 })
 
 app.post('/api/tasks/:id', async (req): Promise<TaskCompleteResponse> => {

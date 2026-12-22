@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The canvas block catalog: palette, titles, icons, port labels, and the ops that add a new block or start a new graph.
 import { shallowRef } from 'vue'
+import { matchesPlugin } from '../forms/plugin-options.ts'
 import { words } from '../../../core/terms.ts'
 import { FORMAT, NODE_SIZE, PREFIX, baseOf, nextId, partId, portsOf, usedIds } from './contract.ts'
 import { branchWord, kindTitle } from './labels.ts'
@@ -23,6 +24,8 @@ export type PaletteGroup = {
 export type NewBlockExtra = {
   plugin?: string
   major?: number
+  operation?: string
+  version?: string
   ports?: string[]
   title?: string
   catalog?: CanvasCatalog
@@ -33,10 +36,10 @@ export const titleOf = (kind: string, w: WordsLike = words): string => kindTitle
 
 // The installed plugins the palette offers (catalog.plugins), set by the canvas screen once the catalog is read.
 export const livePlugins = shallowRef<CatalogPlugin[]>([])
-// A plugin block travels through drag, pick and insert as the string "plugin:<id>", so those paths need no second argument.
+// Operation IDs are scoped to the package. Legacy tokens keep their original shape.
 export const PLUGIN_TOKEN = 'plugin:'
 export const blockToken = (b: { kind: string | null; plugin?: string }): string | null => (b.kind === 'plugin' ? `${PLUGIN_TOKEN}${b.plugin}` : b.kind)
-const pluginOf = (token: string): CatalogPlugin | undefined => livePlugins.value.find((p) => `${PLUGIN_TOKEN}${p.id}` === token)
+const pluginKey = (p: CatalogPlugin) => p.operation ? `${p.id}:${p.operation}` : p.id
 
 export const PALETTE = (w: WordsLike = words, plugins: CatalogPlugin[] = []): PaletteGroup[] => [
   { group: 'Dữ liệu & luật', blocks: [
@@ -54,7 +57,7 @@ export const PALETTE = (w: WordsLike = words, plugins: CatalogPlugin[] = []): Pa
     { kind: 'screening', title: titleOf('screening', w), desc: `AI đọc ${w.t('hoSo')} theo tiêu chí` },
     { kind: 'issue', title: titleOf('issue', w), desc: `Tạo và ký ${w.t('vanBan')}` },
   ] },
-  ...(plugins.length ? [{ group: 'Plugin', blocks: plugins.map((p): PaletteBlock => ({ kind: 'plugin', plugin: p.id, title: p.title, desc: p.description, tag: `${p.id}@${p.version}` })) }] : []),
+  ...(plugins.length ? [{ group: 'Plugin', blocks: plugins.map((p): PaletteBlock => ({ kind: 'plugin', plugin: pluginKey(p), title: p.title, desc: p.description, tag: `${p.pluginTitle ?? p.id}@${p.version}` })) }] : []),
   { group: 'Sắp có', disabled: true, blocks: [{ kind: null, title: 'Song song', desc: 'Nhiều nhóm duyệt cùng lúc' }] },
 ]
 
@@ -96,7 +99,7 @@ const FIXED_LABEL: Record<string, string> = {
 export function PORT_LABEL(node: CanvasNode): Record<string, string> {
   const label: Record<string, string> = {}
   // A plugin's ports are named by its manifest (the live catalog), so the edge reads "Hợp lệ", not "Một đường ra".
-  const named = node.kind === 'plugin' ? livePlugins.value.find((p) => p.id === node.props.plugin && Number(p.version.split('.')[0]) === node.props.major)?.ports ?? [] : []
+  const named = node.kind === 'plugin' ? livePlugins.value.find((p) => matchesPlugin(p, node.props))?.ports ?? [] : []
   for (const port of portsOf(node)) {
     const at = node.kind === 'branch' ? node.props.rows.findIndex((r) => r.id === port) : -1
     label[port] = at >= 0 ? branchWord(at) : named.find((p) => p.id === port)?.label ?? FIXED_LABEL[port] ?? 'Một đường ra'
@@ -129,9 +132,9 @@ function defaultName(graph: CanvasGraph, kind: string): string {
 // extra (plugin only): { plugin, major, ports, title }; a "plugin:<id>" kind fills it from extra.catalog.plugins or the live list.
 export function newBlockOps(graph: CanvasGraph, kind: string, position: CanvasPoint, extra: NewBlockExtra = {}): { id: string; ops: GraphOp[] } {
   if (kind.startsWith(PLUGIN_TOKEN)) {
-    const m = (extra.catalog?.plugins ? extra.catalog.plugins.find((p) => `${PLUGIN_TOKEN}${p.id}` === kind) : pluginOf(kind))
+    const m = (extra.catalog?.plugins ?? livePlugins.value).find((p) => PLUGIN_TOKEN + pluginKey(p) === kind)
     if (!m) throw new Error(`block: plugin ${kind.slice(PLUGIN_TOKEN.length)} is not installed`)
-    return newBlockOps(graph, 'plugin', position, { plugin: m.id, major: Number(m.version.split('.')[0]), ports: m.ports.map((x) => x.id), title: m.title })
+    return newBlockOps(graph, 'plugin', position, { plugin: m.id, operation: m.operation, version: m.version, major: Number(m.version.split('.')[0]), ports: m.ports.map((x) => x.id), title: m.title })
   }
   if (!Object.hasOwn(PROPS, kind)) throw new Error(`block: unknown kind ${kind}`)
   const used = usedIds(graph)
@@ -159,7 +162,8 @@ export function newBlockOps(graph: CanvasGraph, kind: string, position: CanvasPo
     : kind === 'issue' ? { gateway: partId(id, 'Gw', used), toFlow: partId(id, 'Done', used) }
       : kind === 'plugin' ? { gateway: partId(id, 'Gw', used), toFlow: partId(id, 'Done', used), ports: [...(extra.ports ?? [])] } : {}
   const props = PROPS[kind](table)
-  if (kind === 'plugin') Object.assign(props, { plugin: extra.plugin ?? '', major: extra.major ?? 1 })
+  if (kind === 'plugin') Object.assign(props, { plugin: extra.plugin ?? '', major: extra.major ?? 1,
+    ...(extra.operation ? { operation: extra.operation, version: extra.version } : {}) })
   const node = { id, kind, name, position: { ...position }, size: { ...NODE_SIZE }, doc: '', props, parts,
     timer: kind === 'screening' ? { id: partId(id, 'Timer', used), duration: 'PT2M', edge: null } : null } as CanvasNode
   return { id, ops: [{ op: 'addNode', node }, ...side] }

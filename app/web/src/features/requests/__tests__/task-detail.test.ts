@@ -298,3 +298,18 @@ test('a reviewer who sent the case sees a notice and cannot confirm', async () =
   assert.doesNotMatch(other, /nên không tự duyệt được/)
   assert.doesNotMatch(other, /<fieldset[^>]*disabled/)
 })
+
+test('released layout puts instructions in their own sections and preserves both staff inputs', async () => {
+  const task = { ...taskDetail('task-staff-0'), page: {
+    context: 'Học viên', heading: 'Chọn lịch học', order: ['soBuoi', 'lop'], button: 'Lưu lớp',
+    layout: { columns: 1, density: 'compact', notes: [
+      { section: 'context', style: 'plain', text: 'Kiểm tra đúng học viên' },
+      { section: 'form', style: 'accent', text: 'Đọc lại lịch học' },
+    ] },
+  } }
+  const html = await renderSfc('features/requests/TaskDetail.vue', { task, busy: '' })
+  assert.match(html, /Kiểm tra đúng học viên[\s\S]+Chọn lịch học[\s\S]+Đọc lại lịch học[\s\S]+f-soBuoi[\s\S]+f-lop[\s\S]+Lưu lớp/)
+  const fieldset = html.match(/<fieldset[^>]*>/)?.[0]
+  assert.ok(fieldset && fieldset.includes('gap-2'))
+  assert.ok(!fieldset.includes('md:grid-cols-2'))
+})

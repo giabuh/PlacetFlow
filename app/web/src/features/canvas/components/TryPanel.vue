@@ -5,7 +5,8 @@
      that changed meanwhile is dropped. -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch, type PropType } from 'vue'
-import type { CanvasTryBatchResponse, CanvasTryResponse } from '../../../../../server/canvas/types.ts'
+import TryInspector from './TryInspector.vue'
+import type { TryTrace, CanvasTryBatchResponse, CanvasTryResponse } from '../../../../../server/canvas/types.ts'
 import { t } from '../../../core/terms.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiBadge from '../../../ui/UiBadge.vue'
@@ -34,6 +35,7 @@ const props = defineProps({
   catalog: { type: Object as PropType<CanvasCatalog>, required: true },
   errorCount: { type: Number, default: 0 },
   ask: { type: Function as PropType<(body: unknown) => Promise<CanvasTryResponse>>, required: true },
+  testPlugin: { type: Function as PropType<(body: unknown) => Promise<unknown>> },
   askBatch: { type: Function as PropType<(body: unknown) => Promise<CanvasTryBatchResponse>>, required: true },
   timers: { type: Object as PropType<TryTimers | null>, default: null }, // setTimeout / clearTimeout stand-ins for tests
 })
@@ -51,6 +53,13 @@ const coverage = shallowRef<TryCoverage | null>(null) // { covered, total, gaps:
 const failure = ref('')
 const findings = ref<string[]>([])
 const trying = ref(false)
+const inspector = ref(false)
+const inspected = shallowRef<{ answer: CanvasTryResponse & { trace: TryTrace }; asked: CanvasGraph }>()
+function clearTrace() {
+  inspector.value = false
+  inspected.value = undefined
+}
+watch(() => props.baseVersion, clearTrace)
 const editing = ref<Scenario | null>(null) // the scenario open in the form
 const state = ref<TryFormState>(emptyTry() as TryFormState) // the form's state
 const typedKeys = ref<Record<string, string>>({})
@@ -84,6 +93,7 @@ const clearTimer = () => { if (timer !== null) (props.timers ?? globalThis).clea
 // A change to the design (a moved block does not count) clears what was answered about the old one and makes the scenarios again.
 watch(() => props.graph, (next) => {
   if (sameGraph(next, base!)) return
+  clearTrace()
   emit('play', null)
   emit('coverage', null)
   clearTimer()
@@ -113,6 +123,7 @@ function edgeText(id: string | undefined) {
 
 // One try on the single route. Null on failure (the reason is in `failure`).
 async function single(st: TryState) {
+  clearTrace()
   failure.value = ''
   findings.value = []
   const missing = missingValues(inputs.value, st)
@@ -123,9 +134,11 @@ async function single(st: TryState) {
   trying.value = true
   try {
     const snapshot = clone(props.graph)
-    const reply = await props.ask(tryBody(snapshot, props.baseVersion, inputs.value, st))
+    const version = props.baseVersion
+    const body = tryBody(snapshot, props.baseVersion, inputs.value, st)
+    const reply = await props.ask(body.useOwnRecord || body.readKeys ? body : { ...body, inspect: true })
     // Edited while the question was out: this answer is about a design no longer on screen.
-    if (sameGraph(snapshot, props.graph)) return { answer: reply, asked: snapshot }
+    if (version === props.baseVersion && sameGraph(snapshot, props.graph)) return { answer: reply, asked: snapshot }
     failure.value = 'Bản thiết kế vừa đổi. Hãy chạy thử lại.'
   } catch (e) {
     failure.value = (e as TryErrorLike)?.message || 'Lỗi không rõ'
@@ -138,9 +151,41 @@ async function single(st: TryState) {
 function show(name: string, res: { answer: CanvasTryResponse; asked: CanvasGraph }, ok: boolean | null | undefined) {
   emit('coverage', null)
   coverage.value = null
+  const { trace } = res.answer
+  if (trace?.frames.length) inspected.value = { asked: res.asked, answer: { ...res.answer, trace } }
   emit('play', { name, answer: res.answer, view: pathView(res.asked, res.answer), ok })
 }
 
+async function revisit(index: number, mode: 'step' | 'continue' | 'send', port?: string) {
+  const current = inspected.value
+  if (blocked.value || !current) return
+  const { answer, asked } = current
+  const target = { graph: asked, baseVersion: props.baseVersion, id: answer.trace.id, index }
+  trying.value = true
+  failure.value = ''
+  try {
+    if (mode === 'send') {
+      const test = answer.trace.frames[index].test
+      if (!test || test.status || !props.testPlugin) return
+      try {
+        await props.testPlugin({ ...target, confirm: true })
+        test.status = 'sent'
+      } catch (error) {
+        test.status = 'uncertain'
+        throw error
+      } finally {
+        if (current === inspected.value) inspected.value = { ...current, answer: clone(answer) }
+      }
+    } else {
+      const reply = await props.ask({ ...target, mode, port })
+      if (current !== inspected.value || !sameGraph(asked, props.graph)) return
+      if (!reply.trace?.frames[index]) throw new Error('Không tìm thấy bước này. Hãy chạy lại kịch bản.')
+      show((mode === 'step' ? 'Chạy riêng · ' : 'Chạy lại từ · ') + nodeName(answer.trace.frames[index].node), { asked, answer: reply }, null)
+    }
+  } catch (e) {
+    if (current === inspected.value || mode === 'send') failure.value = (e as Error).message
+  } finally { trying.value = false }
+}
 async function runOne(sc: Scenario) {
   if (sc.hand) return openForm(sc)
   emit('play', null)
@@ -159,6 +204,7 @@ const REASON: Record<string, string> = {
   'data-change': 'chỉ xảy ra khi dữ liệu thay đổi giữa hai lần tra — chạy thử không giả lập được',
 }
 async function runAll() {
+  clearTrace()
   emit('play', null)
   failure.value = ''
   findings.value = []
@@ -209,6 +255,7 @@ async function runAll() {
 }
 
 function reset() {
+  clearTrace()
   emit('play', null)
   emit('coverage', null)
   failure.value = ''
@@ -291,9 +338,10 @@ async function readReal(name: string) {
           <UiButton id="try-reset" size="sm" :disabled="trying" @click="reset">Đặt lại</UiButton>
         </div>
       </div>
+      <UiButton v-if="inspected" id="try-inspect" :disabled="blocked" @click="inspector = true">Xem dữ liệu từng bước ({{ inspected.answer.trace.frames.length }})</UiButton>
       <p v-if="errorCount > 0" class="text-small text-fog">Sửa hết lỗi rồi mới chạy thử được.</p>
       <p v-else-if="!batchable.length && scenarios.length" class="text-small text-fog">{{ `Không có kịch bản nào chạy hàng loạt được: mỗi kịch bản cần điền tay hoặc tra ${t('hoSo')} thật.` }}</p>
-      <UiAlert v-if="failure && !editing" tone="error">
+      <UiAlert v-if="failure && !editing && !inspector" tone="error">
         {{ failure }}
         <ul v-if="findings.length" class="list-disc pl-5"><li v-for="(m, i) in findings" :key="i">{{ m }}</li></ul>
       </UiAlert>
@@ -322,7 +370,7 @@ async function readReal(name: string) {
             <div class="flex items-center justify-end gap-3">
               <UiButton v-if="!grp.hand" :id="`try-edit-${sc.id}`" size="sm" variant="link" :disabled="trying" @click="openForm(sc)">Sửa giá trị</UiButton>
               <UiButton v-else :id="`try-edit-${sc.id}`" size="sm" variant="primary" :disabled="trying" @click="openForm(sc)">{{ grp.run }}</UiButton>
-              <UiButton v-if="!grp.hand" :id="`try-run-${sc.id}`" size="sm" :disabled="blocked" @click="runOne(sc)">▶ Chạy</UiButton>
+              <UiButton v-if="!grp.hand" :id="`try-run-${sc.id}`" :aria-label="`Chạy kịch bản ${sc.name}`" size="sm" :disabled="blocked" @click="runOne(sc)">▶ Chạy</UiButton>
             </div>
           </article>
         </section>
@@ -334,6 +382,8 @@ async function readReal(name: string) {
       <p>{{ `Không dùng ${t('hoSo')} thật của người khác` }}</p>
     </footer>
 
+    <TryInspector v-if="inspector && inspected" :graph="inspected.asked" :answer="inspected.answer" :busy="trying" :failure="failure"
+      @close="inspector = false; failure = ''" @replay="revisit" @send="revisit($event, 'send')" />
     <UiDialog v-if="editing" open title="Sửa giá trị chạy thử" :description="editing.name" confirm-label="Lưu và chạy" :confirm-disabled="blocked" wide @close="editing = null" @confirm="saveAndRun">
       <div class="flex flex-col gap-4">
         <Fields :fields="formFields" v-model="state.values" />

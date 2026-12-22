@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Checks a plugin manifest (plugin.json, schema 1) before it is stored: the only description of a third-party block the
+// Checks a plugin manifest (plugin.json, schemas 1 and 2) before it is stored: the only description of a third-party block the
 // core trusts. Unknown keys are refused, not ignored: a key we do not read is a promise we do not keep.
 import type { ManifestCheckResult, PluginManifest } from './types.ts'
 
@@ -24,19 +24,11 @@ const httpsUrl = (v: unknown): boolean => {
 }
 const typed = (type: string, v: unknown): boolean => (type === 'long' ? Number.isSafeInteger(v) : typeof v === 'string' && v.length <= 2000)
 
-export function checkManifest(json: unknown): ManifestCheckResult {
-  const problems: string[] = []
-  const bad = (p: string) => problems.push(p)
-  if (!isObj(json)) return { manifest: null, problems: ['Tệp mô tả phải là một đối tượng JSON'] }
-  if (Buffer.byteLength(JSON.stringify(json)) > MAX_MANIFEST) bad('Tệp mô tả vượt quá 64 KB')
-  for (const k of Object.keys(json)) if (!TOP.includes(k)) bad(`Khóa không được hỗ trợ: ${k}`)
-  if (json.schema !== 1) bad('schema phải là 1')
-  if (!(typeof json.id === 'string' && json.id.length <= 29 && PLUGIN_ID.test(json.id))) bad('id chỉ gồm chữ thường, số và dấu gạch ngang, tối đa 29 ký tự')
-  if (!(typeof json.version === 'string' && SEMVER.test(json.version))) bad('version phải theo SemVer, ví dụ 1.0.0')
-  if (!(typeof json.license === 'string' && SPDX.test(json.license))) bad('license phải là mã SPDX, ví dụ Apache-2.0')
-  if (!str(json.title, 60)) bad('title bắt buộc, tối đa 60 ký tự')
-  if (json.description !== undefined && !(typeof json.description === 'string' && json.description.length <= 300)) bad('description tối đa 300 ký tự')
+const INTERFACE = ['config', 'reads', 'writes', 'ports', 'tryResult']
+const OP_KEYS = ['id', 'kind', 'title', 'description', ...INTERFACE]
+const TOP_V2 = [...TOP.filter((key) => !INTERFACE.includes(key)), 'operations']
 
+function checkContract(json: Record<string, unknown>, bad: (why: string) => void) {
   const list = (name: string, max: number, each: (it: Record<string, unknown>, where: string) => void): unknown[] => {
     const v = json[name]
     if (!Array.isArray(v)) return bad(`${name} phải là một danh sách`), []
@@ -84,6 +76,39 @@ export function checkManifest(json: unknown): ManifestCheckResult {
         bad('tryResult.writes phải có đúng các biến trong writes, đúng kiểu')
     }
   }
+}
+
+export function checkManifest(json: unknown): ManifestCheckResult {
+  const problems: string[] = []
+  const bad = (p: string) => problems.push(p)
+  if (!isObj(json)) return { manifest: null, problems: ['Tệp mô tả phải là một đối tượng JSON'] }
+  if (Buffer.byteLength(JSON.stringify(json)) > MAX_MANIFEST) bad('Tệp mô tả vượt quá 64 KB')
+  for (const k of Object.keys(json)) if (!(json.schema === 2 ? TOP_V2 : TOP).includes(k)) bad(`Khóa không được hỗ trợ: ${k}`)
+  if (json.schema !== 1 && json.schema !== 2) bad('schema phải là 1 hoặc 2')
+  if (!(typeof json.id === 'string' && json.id.length <= 29 && PLUGIN_ID.test(json.id))) bad('id chỉ gồm chữ thường, số và dấu gạch ngang, tối đa 29 ký tự')
+  if (!(typeof json.version === 'string' && SEMVER.test(json.version))) bad('version phải theo SemVer, ví dụ 1.0.0')
+  if (!(typeof json.license === 'string' && SPDX.test(json.license))) bad('license phải là mã SPDX, ví dụ Apache-2.0')
+  if (!str(json.title, 60)) bad('title bắt buộc, tối đa 60 ký tự')
+  if (json.description !== undefined && !(typeof json.description === 'string' && json.description.length <= 300)) bad('description tối đa 300 ký tự')
+
+  if (json.schema === 2) {
+    if (typeof json.version === 'string' && (json.version.length > 80 || !Number.isSafeInteger(majorOf(json.version)) || majorOf(json.version) < 1)) bad('Phiên bản thao tác cần major dương và tối đa 80 ký tự')
+    if (!Array.isArray(json.operations) || !json.operations.length || json.operations.length > 20) bad('operations cần từ 1 đến 20 thao tác')
+    else {
+      const seen = new Set<string>()
+      json.operations.forEach((op, index) => {
+        const where = 'operations[' + index + ']'
+        if (!isObj(op) || typeof op.id !== 'string' || !ITEM_ID.test(op.id)) return bad(where + ': id không hợp lệ')
+        if (seen.has(op.id)) bad(where + ': id bị trùng')
+        seen.add(op.id)
+        for (const k of Object.keys(op)) if (!OP_KEYS.includes(k)) bad(where + ': khóa không được hỗ trợ ' + k)
+        if (op.kind !== 'action') bad(where + ': kind phải là action')
+        if (!str(op.title, 60)) bad(where + ': title bắt buộc, tối đa 60 ký tự')
+        if (op.description !== undefined && !(typeof op.description === 'string' && op.description.length <= 300)) bad(where + ': description tối đa 300 ký tự')
+        checkContract(op, (why) => bad(where + '.' + why))
+      })
+    }
+  } else checkContract(json, bad)
   if (!Array.isArray(json.egress) || json.egress.length > 20 || json.egress.some((h) => typeof h !== 'string' || !HOST.test(h)))
     bad('egress là danh sách tối đa 20 tên máy, không có http:// hay đường dẫn')
   for (const k of ['homepage', 'repository']) if (json[k] !== undefined && !httpsUrl(json[k])) bad(`${k} phải là địa chỉ https, tối đa 300 ký tự`)

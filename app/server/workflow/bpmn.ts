@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { SEMVER } from '../plugins/manifest.ts'
 // Reads what a process declares in its BPMN: data objects (lookups, rule, template) and the start form.
 // The deployed BPMN is the only copy of a process's configuration; the BFF keeps none of its own.
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
@@ -191,12 +192,15 @@ export function parsePlugin(text: unknown): PluginDecl {
   const bad: (why: string) => never = (why) => { throw new HttpError(400, `Khai báo khối plugin không hợp lệ: ${why}`) }
   let p: unknown = null
   try { p = JSON.parse(String(text ?? '')) } catch { bad('không đọc được JSON') }
-  if (!exactly(p, ['plugin', 'major', 'config', 'inputs'])) bad('cần đúng các mục plugin, major, config, inputs')
+  const keys = ['plugin', 'major', 'config', 'inputs']
+  if (!exactly(p, keys) && !exactly(p, [...keys, 'operation', 'version'])) bad('cần đúng các mục plugin, major, config, inputs và cặp operation, version nếu có')
+  if (Object.hasOwn(p, 'operation') && (typeof p.operation !== 'string' || !/^[a-zA-Z][a-zA-Z0-9]{0,39}$/.test(p.operation)
+    || typeof p.version !== 'string' || p.version.length > 80 || !SEMVER.test(p.version))) bad('mã thao tác hoặc phiên bản')
   if (typeof p.plugin !== 'string' || p.plugin.length > 29 || !PLUGIN_ID.test(p.plugin)) bad('mã plugin')
   if (!Number.isSafeInteger(p.major) || (p.major as number) < 1) bad('major phải là số nguyên dương')
   if (!valuesOf(p.config)) bad(`config là một đối tượng tối đa ${PLUGIN_VALUES_MAX} giá trị chữ hoặc số`)
   if (!valuesOf(p.inputs) || !Object.values(p.inputs).every((v) => typeof v === 'string')) bad(`inputs là một đối tượng tối đa ${PLUGIN_VALUES_MAX} mục, mỗi mục trỏ tới một mã dữ liệu`)
-  return { plugin: p.plugin, major: p.major as number, config: { ...p.config }, inputs: { ...p.inputs as Record<string, string> } }
+  return { plugin: p.plugin, major: p.major as number, ...(typeof p.operation === 'string' ? { operation: p.operation, version: p.version as string } : {}), config: { ...p.config }, inputs: { ...p.inputs as Record<string, string> } }
 }
 
 // Every plugin_<task id> of a process with the task it belongs to; the first bad one throws.

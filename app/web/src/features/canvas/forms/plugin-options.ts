@@ -4,9 +4,12 @@ import type { PluginIOItem } from '../../../../../server/plugins/types.ts'
 import type { CanvasCatalog, CanvasGraph, CatalogPlugin, PluginNode, StaffNode, StartNode } from '../model/types.ts'
 import { fieldChoices, type SelectChoice } from './write-options.ts'
 
-// The enabled manifest for this block's plugin id and major version, or null (not installed, switched off, or another major).
+export const matchesPlugin = (entry: CatalogPlugin, ref: PluginNode['props']): boolean =>
+  entry.id === ref.plugin && Number(entry.version.split('.')[0]) === ref.major && entry.operation === ref.operation &&
+  (ref.operation ? entry.version === ref.version : ref.version === undefined)
+
 export const manifestOf = (catalog: CanvasCatalog | null | undefined, node: PluginNode): CatalogPlugin | null =>
-  (catalog?.plugins ?? []).find((p) => p.id === node.props.plugin && Number(p.version.split('.')[0]) === node.props.major) ?? null
+  (catalog?.plugins ?? []).find((p) => matchesPlugin(p, node.props)) ?? null
 
 // Start and staff fields a read can take: a text read takes anything but a number or a file, a number read only a number (as structure.ts checks).
 export const pluginChoices = (graph: CanvasGraph, read: PluginIOItem): SelectChoice[] => {

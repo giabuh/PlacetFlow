@@ -84,7 +84,7 @@ async function harness(t: TestContext, over: HarnessOver = {}) {
     }
     if (path === '/workflow/runtime/tasks/t1/identitylinks') return [{ type: 'candidate', group: 'tp-mkt' }]
     if (path.startsWith('/workflow/form/form-data?taskId=')) {
-      return { formProperties: state.review ? [{ id: 'decision', name: 'Quyết định', type: 'enum', writable: true, required: true, enumValues: [{ id: 'duyet' }, { id: 'tu-choi' }] }]
+      return { formProperties: state.review ? [{ id: 'decision', name: 'Quyết định', type: 'enum', writable: true, required: true, enumValues: [{ id: 'duyet' }, { id: 'tu-choi' }] }, { id: 'comment', name: 'Ý kiến', type: 'string', writable: true }]
         : [{ id: 'title', name: 'Tiêu đề', type: 'string', writable: true }] }
     }
     if (path === '/workflow/runtime/process-instances/p1/variables') return list(state.vars)

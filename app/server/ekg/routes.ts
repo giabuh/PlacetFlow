@@ -3,6 +3,7 @@
 // review or staff step; the requester's own supplement step never shows a level.
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Ctx } from '../index.ts'
+import { fieldAccess } from '../workflow/task-fields.ts'
 import { HttpError } from '../errors.ts'
 import { isReview, varsOf } from '../requests/instances.ts'
 import { isSystemAdmin } from '../system/status.ts'
@@ -17,7 +18,9 @@ export async function expenseTask(ctx: Ctx, req: FastifyRequest): Promise<{ svc:
   const svc = await bffToken()
   const task = await allowedTask(svc, req.user, (req.params as { id: string }).id) as FlowableTask
   const form = await taskForm(svc, task.id)
-  if (!isReview(form) && task.assignee) throw new HttpError(404, 'Bước này không có đánh giá tác động')
+  // An impact narrative can reveal a fee even if the record itself was redacted.
+  const policy = (await ctx.deviceInfoOf(svc, task.processDefinitionId)).taskFields
+  if (fieldAccess(policy, task.taskDefinitionKey, form).restricted || (!isReview(form) && task.assignee)) throw new HttpError(404, 'Bước này không có đánh giá tác động')
   const vars = varsOf(await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)) as Record<string, unknown>
   if (!expenseConfig(vars)) throw new HttpError(404, 'Quy trình này không có số tiền và đơn vị chịu chi')
   return { svc, task, vars }

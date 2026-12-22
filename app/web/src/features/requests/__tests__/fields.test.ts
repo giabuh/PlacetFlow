@@ -61,3 +61,31 @@ test('supplement task in TaskDetail lets the user remove an existing attachment 
   assert.equal((posted[0] as { values: Record<string, string> }).values.attachment, '')
   page.unmount()
 })
+
+test('staff submission focuses the first invalid field, recovers and sends once during repeated submits', async () => {
+  const task = taskDetail('task-staff-0')
+  const posts: unknown[] = []
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, busy: '',
+    callApi: async (_path: string, init: { body?: unknown } = {}) => {
+      if (init.body) posts.push(init.body)
+      return null
+    },
+  })
+  await page.press('Hoàn thành')
+  assert.equal(page.focused, 'f-lop')
+  assert.equal(page.need('f-lop').props['aria-invalid'], 'true')
+  assert.match(page.text, /Vui lòng điền tên lớp/)
+  assert.equal(posts.length, 0)
+  page.unmount()
+
+  const ready = { ...task, form: task.form.map((f) => ({ ...f, value: f.id === 'lop' ? 'A1' : '3' })) }
+  const filled = await mountSfc('features/requests/TaskDetail.vue', { task: ready, busy: '',
+    callApi: async (_path: string, init: { body?: unknown } = {}) => {
+      if (init.body) posts.push(init.body)
+      return null
+    },
+  })
+  await Promise.all([filled.press('Hoàn thành'), filled.press('Hoàn thành')])
+  assert.deepEqual(posts, [{ values: { lop: 'A1', soBuoi: '3' } }])
+  filled.unmount()
+})

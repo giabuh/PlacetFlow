@@ -774,7 +774,8 @@ test('selecting an edge keeps the inspector closed and passes the selection back
 
 test('the canvas screen is loaded lazily', () => {
   const app = readFileSync(new URL('../../../App.vue', import.meta.url), 'utf8')
-  assert.match(app, /defineAsyncComponent\(\(\) => import\('\.\/features\/canvas\/Canvas\.vue'\)\)/)
+  assert.match(app, /const loadPage = .*=> defineAsyncComponent/)
+  assert.match(app, /loadPage\(\(\) => import\('\.\/features\/canvas\/Canvas\.vue'\)\)/)
 })
 
 // ---- P5 Task 11: the features wired into the screen ----
@@ -966,7 +967,7 @@ test('the log strip: step toggle is a pressed button, a line click pans there, a
   await screen.click('▶ Chạy')
   await screen.emit('run-state', state(1))
   assert.equal(screen.named('run-step').props['aria-pressed'], false)
-  await screen.click('Từng bước')
+  await screen.click('Chạy từng bước')
   assert.equal(screen.named('run-step').props['aria-pressed'], true)
   assert.deepEqual(screen.board.calls.at(-1), ['setStep', true])
   await screen.click('Bước tiếp ▶')

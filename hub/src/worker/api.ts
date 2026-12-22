@@ -86,9 +86,11 @@ async function upload(req: Request, env: HubEnv): Promise<Response> {
 // shortcut: search filters approved rows in JS; move to SQL LIKE when the hub passes a few thousand entries.
 async function items(req: Request, env: HubEnv, { url }: RouteParams): Promise<Response> {
   const needle = fold(url.searchParams.get('q') ?? ''), kind = url.searchParams.get('kind'), tag = url.searchParams.get('tag')
+  const resource = url.searchParams.get('resource')
   const rows = latestApproved(await q.listEntries(env.DB, { status: 'approved', kind }))
+    .filter(r => !resource || resource === r.resource)
     .filter((r) => r.search.includes(needle) && (!tag || r.tags.includes(tag)))
-  const out = rows.map((r) => ({ kind: r.kind, slug: r.slug, version: r.version, title: r.title, description: r.description.slice(0, 200), tags: r.tags, author: r.author ?? '' }))
+  const out = rows.map((r) => ({ resource:r.resource, kind: r.kind, slug: r.slug, version: r.version, title: r.title, description: r.description.slice(0, 200), tags: r.tags, author: r.author ?? '' }))
   return json(out.sort((a, b) => a.title.localeCompare(b.title, 'vi')))
 }
 
@@ -96,7 +98,7 @@ async function itemDetail(req: Request, env: HubEnv, { kind, slug }: RouteParams
   const all = (await q.listEntries(env.DB, { status: 'approved', kind })).filter((r) => r.slug === slug).sort((a, b) => cmpSemver(b.version, a.version))
   if (!all.length) throw notFound()
   const e = await q.getEntry(env.DB, all[0].id) as EntryRow
-  const out = { kind, slug, version: e.version, title: e.title, description: e.description, tags: e.tags, versions: all.map((r) => ({ version: r.version, decided_at: r.decided_at })) }
+  const out = { resource:all[0].resource, kind, slug, version: e.version, title: e.title, description: e.description, tags: e.tags, versions: all.map((r) => ({ version: r.version, decided_at: r.decided_at })) }
   const live = await q.listEntries(env.DB, { status: 'approved' })
   if (kind === 'plugin') {
     Object.assign(out, { manifest: JSON.parse(e.content), warnings: checkPlugin(e.content).warnings,

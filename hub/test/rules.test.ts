@@ -49,8 +49,18 @@ test('checkPlugin accepts the official manifest with a warning about source and 
   assert.match(r.warnings[0], /Chưa có mã nguồn hoặc ảnh container/)
 })
 
+test('checkPlugin preserves both Canvas operations and rejects a duplicate operation ID', () => {
+  const raw = readFileSync(new URL('app/server/plugins/__tests__/fixtures/training-tools.json', root), 'utf8')
+  const { manifest, problems } = checkPlugin(raw)
+  assert.deepEqual(problems, [])
+  assert.ok(manifest?.schema === 2)
+  assert.deepEqual(manifest.operations.map((op) => op.id), ['estimate', 'checkCode'])
+  const duplicate = { ...manifest, operations: [manifest.operations[0], manifest.operations[0]] }
+  assert.match(checkPlugin(JSON.stringify(duplicate)).problems.join(' '), /id bị trùng/)
+})
+
 test('checkPlugin passes the core problems through and refuses non-JSON and oversize text', () => {
-  assert.ok(checkPlugin('{"schema":2}').problems.some((p) => p.includes('schema phải là 1')))
+  assert.ok(checkPlugin('{"schema":3}').problems.some((p) => p.includes('schema phải là 1 hoặc 2')))
   assert.match(checkPlugin('không phải json').problems[0], /JSON/)
   assert.match(checkPlugin(' '.repeat(64 * 1024 + 1)).problems[0], /64 KB/)
 })

@@ -71,7 +71,7 @@ test('Chạy sends that scenario once, shows ✓ Khớp and plays the answer', a
   const { page, calls, events } = await mount()
   await page.click(`try-run-${first.id}`)
   assert.equal(calls.length, 1)
-  assert.deepEqual(calls[0], tryBody(graph, 4, inputs, first.state))
+  assert.deepEqual(calls[0], { ...tryBody(graph, 4, inputs, first.state), inspect: true })
   assert.ok(!('useOwnRecord' in calls[0]) && !('readKeys' in calls[0]))
   const play = plays(events).at(-1)![1]!
   assert.equal(play.name, first.name)
@@ -125,7 +125,7 @@ test('Sửa giá trị opens the form on the scenario; saving updates, renames, 
   await page.click(`try-edit-${first.id}`)
   assert.ok(page.text.includes('Sửa giá trị chạy thử'))
   await page.press('Lưu và chạy')
-  assert.deepEqual(calls[0], tryBody(graph, 4, inputs, first.state), 'the form was prefilled from the scenario')
+  assert.deepEqual(calls[0], { ...tryBody(graph, 4, inputs, first.state), inspect: true }, 'the form was prefilled from the scenario')
   assert.ok(page.text.includes('Giá trị đã sửa'))
   assert.ok(!page.text.includes(first.name))
   assert.equal(plays(events).at(-1)![1]!.name.startsWith('Giá trị đã sửa'), true)
@@ -150,6 +150,7 @@ test('the form keeps own record, a typed key sent once, a timeout, the issue tog
   assert.ok(page.text.includes('Hãy điền: Mã cần tra'))
   await page.input(`try-key-${keyable.name}`, ' K1 ')
   await page.click(`try-read-${keyable.name}`)
+  assert.equal(calls.at(-1)!.inspect, undefined)
   assert.deepEqual(calls.at(-1)!.readKeys, { [keyable.name]: 'K1' })
   await page.click(`try-edit-${first.id}`)
   await page.check('try-own')
@@ -160,6 +161,7 @@ test('the form keeps own record, a typed key sent once, a timeout, the issue tog
   const b = calls.at(-1)!
   assert.ok(!('readKeys' in b))
   assert.equal(b.useOwnRecord, true)
+  assert.equal(b.inspect, undefined)
   assert.deepEqual(b.timeouts, ['screen'])
   assert.equal(b.issueFails, true)
   assert.equal(b.choices.tpReview, 'tu-choi')
@@ -231,4 +233,42 @@ test('a graph that changes while the batch is out leaves no scenario saying Đan
   await page.click('try-all')
   assert.ok(page.text.includes('Bản thiết kế vừa đổi. Hãy chạy thử lại.'))
   assert.ok(!page.text.includes('Đang chạy…'))
+})
+
+test('replaying a visit uses the checkpoint, the selected port and the original graph, then reset hides the inspector', async () => {
+  const frame = { node: 'tpReview', visit: 1, input: [{ label: 'Nội dung', value: 'Mẫu' }], output: [{ label: 'Kết quả', value: 'duyet' }],
+    options: [{ id: 'duyet', label: 'Duyệt' }, { id: 'tu-choi', label: 'Từ chối' }], port: 'duyet', why: '' }
+  const { page, calls } = await mount({ answer: { ...answerFor(first), trace: { id: 'a', frames: [frame] } } })
+  await page.click('try-run-' + first.id)
+  await page.click('try-inspect')
+  assert.match(page.text, /Đầu vào.*Mẫu.*Đầu ra/s)
+  await page.change('try-option', 'tu-choi')
+  await page.click('try-step')
+  assert.deepEqual(calls[1], { graph, baseVersion: 4, id: 'a', index: 0, mode: 'step', port: 'tu-choi' })
+  await page.press('Về khung vẽ')
+  await page.click('try-reset')
+  assert.ok(!page.text.includes('Xem từng bước'))
+})
+
+test('the dedicated test receiver needs a second explicit action and the browser supplies no delivery data', async () => {
+  const g = JSON.parse(JSON.stringify(graph))
+  g.nodes.push({ id: 'samplePlugin', kind: 'plugin', name: 'Gửi thử', parts: { ports: ['sent'] },
+    props: { plugin: 'notify', major: 1, inputs: {}, config: {} }, timer: null })
+  const deliveries: unknown[] = []
+  const frame = { node: 'samplePlugin', visit: 1, input: [], output: [], port: 'sent', why: '',
+    test: { label: 'Hộp thư mẫu', inputs: [{ label: 'Nội dung', value: 'Thử nghiệm' }] } }
+  const { page } = await mount({ graph: g, answer: { ...answerFor(first), trace: { id: 'a', frames: [frame] } },
+    props: { testPlugin: async (payload: unknown) => { deliveries.push(payload) } } })
+  await page.click('try-run-' + first.id)
+  await page.click('try-inspect')
+  await page.click('try-test')
+  assert.match(page.text, /Hộp thư mẫu.*Thử nghiệm/s)
+  assert.deepEqual(deliveries, [])
+  await page.press('Hủy')
+  assert.equal(page.el('try-send'), null)
+  await page.click('try-test')
+  await page.click('try-send')
+  assert.deepEqual(deliveries, [{ graph: g, baseVersion: 4, id: 'a', index: 0, confirm: true }])
+  assert.equal(page.el('try-test'), null)
+  assert.match(page.text, /Đã gửi đến Hộp thư mẫu/)
 })

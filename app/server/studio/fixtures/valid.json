@@ -1,0 +1,50 @@
+{
+  "format": "placetflow-application/1",
+  "id": "ghi-danh",
+  "version": "1.0.0",
+  "workflow": {
+    "id": "enrollment",
+    "label": "Ghi danh học viên",
+    "register": "enrollments",
+    "page": "placementPage",
+    "step": "placement",
+    "labelStep": "Xếp lớp"
+  },
+  "register": {
+    "id": "enrollments",
+    "type": "student-enrollment/1"
+  },
+  "page": {
+    "id": "placementPage",
+    "step": "placement",
+    "context": "Thông tin học viên",
+    "heading": "Xếp lớp",
+    "order": [
+      "lop",
+      "soBuoi"
+    ],
+    "action": "task.complete",
+    "button": "Hoàn thành"
+  },
+  "labels": {
+    "title": "Học viên",
+    "phone": "Điện thoại",
+    "fee": "Học phí",
+    "lop": "Tên lớp",
+    "soBuoi": "Số buổi mỗi tuần"
+  },
+  "requirements": [
+    {
+      "id": "form.field",
+      "version": "1.0.0"
+    },
+    {
+      "id": "register.enroll",
+      "version": "1.0.0"
+    },
+    {
+      "id": "task.complete",
+      "version": "1.0.0"
+    }
+  ]
+}

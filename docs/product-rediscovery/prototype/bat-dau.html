@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tạo quy trình · PlacetFlow</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#0f172a;font:16px/1.5 system-ui,sans-serif}
+header,main,footer{width:min(1060px,93%);margin:auto}header,.line,nav,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.line{justify-content:space-between}header{padding:17px 0;border-bottom:1px solid #cbd5e1}header strong{color:#1d4ed8;font-size:21px;letter-spacing:-.04em}header small{margin-right:auto}
+h1,h2,h3,p{margin:0}h1{font-size:1.85rem;letter-spacing:-.035em;line-height:1.25;margin:26px 0 8px;text-wrap:balance}h2{font-size:1.2rem;line-height:1.35}h3{font-size:1rem;margin:20px 0 8px}p,small,footer{color:#475569}p{max-width:72ch;margin:7px 0 16px}small,footer{font-size:.875rem}button,textarea,select{font:inherit;color:inherit;border:1px solid #94a3b8;border-radius:7px;background:white;padding:9px 13px;min-height:44px;max-width:100%}button,select,label{cursor:pointer}button:hover{color:#1d4ed8;border-color:#2563eb;background:#eff6ff}button:disabled{color:#64748b;border-color:#dde4ef;cursor:default;background:#f5f7fb}button.primary{background:#1d4ed8;border-color:#1d4ed8;color:white;font-weight:600}button.primary:hover{background:#16399a}button:focus-visible,textarea:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #2563eb;outline-offset:3px}h2:focus{outline:none}::selection{background:#bfdbfe}
+nav{margin:22px 0 0;gap:0;border-bottom:1px solid #cbd5e1}nav button{border:0;border-bottom:3px solid transparent;border-radius:0;background:transparent;color:#475569;font-weight:600;padding:13px 20px}nav button[aria-pressed=true]{color:#1d4ed8;border-color:#1d4ed8}nav button:hover{border-color:#94a3b8}
+.grid{display:grid;grid-template-columns:1.22fr 1fr;background:white;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;margin:20px 0}section,aside{padding:26px;min-width:0}aside{background:#fbfcff;border-left:1px solid #dde4ef}
+ol{list-style:none;margin:10px 0 16px;padding:0}li{display:flex;align-items:center;gap:8px;padding:12px 0;border-bottom:1px solid #dde4ef}li[draggable]{cursor:grab}li b{flex:1}li small,label small,.record small{display:block;font-weight:400}li button{padding:6px 10px;min-width:38px}i{font:600 14px system-ui;background:#eff6ff;color:#1d4ed8;border-radius:50%;padding:6px 11px}.notice,.warning,.success{background:#eff6ff;color:#183e83;padding:13px 15px;border-radius:7px;margin:16px 0}.warning{background:#fffbeb;color:#85440a}.success{background:#ecfdf5;color:#115e59}label{display:flex;gap:10px;align-items:flex-start;padding:13px 0;border-bottom:1px solid #dde4ef}input{accent-color:#1d4ed8;width:19px;height:19px;margin:3px 0 0;flex:none}textarea{width:100%;min-height:115px;resize:vertical;display:block;margin:8px 0 12px}.record{padding:14px 0;border-bottom:1px solid #dde4ef}.record b{display:block}.actions{margin-top:18px}footer{padding:2px 0 28px}.sub{border:0;background:transparent;color:#1d4ed8;padding:7px 0}.muted{font-size:.9rem;color:#475569}table{width:100%;border-collapse:collapse;font-size:.95rem}td,th{text-align:left;padding:14px 8px;border-bottom:1px solid #dde4ef;vertical-align:top}th{background:#f5f7fb}td button{margin-top:6px}#compare{margin-left:auto}.active{color:#115e59;font-weight:600}select{display:block;width:100%;margin:8px 0}
+@media(max-width:780px){.grid{display:block}aside{border:0;border-top:1px solid #dde4ef}section,aside{padding:18px}nav{display:grid;grid-template-columns:repeat(3,1fr)}nav button{font-size:.9rem;padding:10px 2px}header small{display:none}header{padding:12px 0}h1{font-size:1.5rem}li{gap:5px}li button{padding:5px;min-width:34px}i{padding:5px 9px}body{font-size:15px}thead{display:none}table,tbody,tr,td{display:block}td{border:0;padding:3px 0}tr{padding:12px 0;border-bottom:1px solid #dde4ef}td:before{content:attr(data-title);display:block;font-size:.82rem;color:#475569}td:first-child{font-weight:700}header button{font-size:.88rem;padding:8px}#compare{margin:0}}
+ .choices{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:28px 0}
+.choice{display:flex;flex-direction:column;align-items:flex-start;padding:26px;border:1px solid #cbd5e1;border-radius:12px;text-align:left;gap:12px}
+.choice b{font-size:1.25rem}.choice span{color:#475569}.choice em{font-style:normal;color:#1d4ed8;font-weight:600;margin-top:auto}
+.choice svg{width:100%;height:92px;background:#f5f7fb;border-radius:6px;color:#1d4ed8}
+#work{margin-top:16px}.prompt{background:white;border:1px solid #cbd5e1;border-radius:12px;margin-bottom:20px}
+@media(max-width:640px){.choices{grid-template-columns:1fr;gap:12px;margin:12px 0}.choice{padding:16px;gap:6px}.choice svg{height:60px}.choice b{font-size:1.1rem}}
+</style>
+<header><strong>PlacetFlow</strong><small>Trung tâm An Bình · Bản thử</small><button id="home" hidden>Đổi cách tạo</button></header>
+<main>
+<h1>Tạo quy trình</h1>
+<p>Thử với tình huống ghi danh. Tư vấn đăng ký khóa A2 cho Lan, kế toán xác nhận học phí rồi giáo vụ xếp lớp.</p>
+<div id="work"></div>
+</main>
+<footer>Dữ liệu giả lập · Không kết nối AI, không thu tiền thật. Tải lại trang để xóa toàn bộ lượt thử.</footer>
+<script>
+const $=s=>document.querySelector(s)
+const tasks=['Ghi danh','Xác nhận học phí','Xếp lớp'],roles=['Tư vấn','Kế toán','Giáo vụ']
+const states=[0,1].map(()=>({flow:[],stage:-1,text:'',problem:'',group:0,started:false}))
+let current=-1,writing=false
+const sample='Tư vấn ghi danh học viên. Kế toán xác nhận học phí. Giáo vụ xếp lớp.'
+const btn=(text,act,cls='',more='')=>'<button class="'+cls+'" data-act="'+act+'" '+more+'>'+text+'</button>'
+const item=(title,info)=>'<div class="record"><b>'+title+'</b><small>'+info+'</small></div>'
+const summary=f=>f.map(x=>roles[x]).join(' → ')
+const valid=f=>['012','02'].includes(f.join(''))
+function editor(s){
+ if(!s.flow.length)return '<div class="notice">Chưa có bước nào. Chọn việc đầu tiên mà nhân viên cần làm.</div>'
+ return '<ol>'+s.flow.map((n,i)=>'<li draggable="true" data-index="'+i+'"><i>'+(i+1)+'</i><b>'+tasks[n]+'<small>'+roles[n]+'</small></b>'+['↑','↓','×'].map((t,j)=>btn(t,['up','down','del'][j]+i,'','aria-label="'+['Đưa lên','Đưa xuống','Bỏ bước'][j]+' '+tasks[n]+'" '+((j===0&&!i||j===1&&i===s.flow.length-1)?'disabled':''))).join('')+'</li>').join('')+'</ol>'
+}
+function setup(s){
+ const f=s.flow
+ const add=tasks.map((t,i)=>!f.includes(i)?btn('+ '+t,'add'+i):'').join('')
+ const heading=current===1?'Bản nháp từ mô tả':'Quy trình ghi danh'
+ return '<h2>'+heading+'</h2><p>Thêm bước, kéo để sắp xếp hoặc dùng mũi tên. Kiểm tra người phụ trách từng bước trước khi chạy thử.</p>'+editor(s)+(add?'<div class="actions">'+add+'</div>':'')+(current===1?'<div class="actions">'+btn('Sửa mô tả','rewrite','sub')+'</div>':'')
+}
+function preview(s){
+ const f=s.flow,fee=f.includes(1)
+ let reason=!f.length?'Khi bạn tạo quy trình, các màn hình cho nhân viên sẽ hiện ở đây.':!f.includes(0)?'Thêm bước ghi danh để biết cần xếp lớp cho ai.':!f.includes(2)?'Thêm bước xếp lớp để hoàn tất lượt đăng ký.':!valid(f)?'Sắp lại thứ tự. Ghi danh trước, xếp lớp cuối.':!fee?'Thiếu xác nhận học phí. Bạn có thể chạy thử để thấy hệ quả hoặc thêm bước kế toán và đưa lên vị trí thứ hai.':'Quy trình đúng với đề bài. Giáo vụ chỉ nhận việc sau khi kế toán xác nhận.'
+ return '<h2>Ứng dụng dự kiến</h2>'+f.map(n=>item(['Phiếu ghi danh','Hộp việc kế toán','Danh sách chờ xếp lớp'][n],['Tư vấn dùng lại hồ sơ HV-017, thêm lượt A2.','Kế toán kiểm tra khoản thu 2.400.000 ₫.',fee?'Giáo vụ chỉ thấy trạng thái đủ điều kiện.':'Giáo vụ nhận việc ngay sau ghi danh.'][n])).join('')+'<div aria-live="polite" class="'+(f.join('')==='012'?'success':f.length?'warning':'notice')+'">'+reason+'</div>'+(valid(f)?btn('Chạy thử với Lan →','run','primary'):'')
+}
+function run(s){
+ const n=s.flow[s.stage],end=n===undefined,fee=s.flow.includes(1),paid=fee&&s.stage>s.flow.indexOf(1)
+ const group=['A2-03 · Tối thứ 2 và 4','A2-05 · Sáng thứ 7'][s.group]
+ let body=end?'<h2>Kết quả ghi danh</h2><div class="'+(paid?'success':'warning')+'">'+(paid?'Đúng yêu cầu. Kế toán xác nhận trước khi xếp lớp.':'Lan đã được xếp lớp khi học phí chưa được xác nhận. Hãy sửa quy trình rồi thử lại.')+'</div>'+btn('Chạy lại','run','primary'):
+ '<small>Bước '+(s.stage+1)+' / '+s.flow.length+' · '+roles[n]+'</small><h2>'+tasks[n]+'</h2><p>'+['Lan đã có mã HV-017. Tạo thêm lượt đăng ký A2 cho Lan.','Giả sử bạn đã đối chiếu đủ 2.400.000 ₫ cho lượt ĐK-002.',paid?'Bạn là giáo vụ. Học phí đã được xác nhận.':'Giáo vụ đã nhận việc dù chưa xác nhận học phí.'][n]+'</p>'+(n===2?'<select id="group" aria-label="Chọn lớp"><option>A2-03 · Tối thứ 2 và 4</option><option>A2-05 · Sáng thứ 7</option></select>':'')+btn(['Tạo lượt đăng ký A2','Xác nhận đã thu đủ','Xác nhận xếp lớp'][n],'advance','primary')
+ return '<section>'+body+'<div class="actions">'+btn('Sửa quy trình','edit','sub')+'</div></section><aside><h2>Nguyễn Lan · HV-017</h2>'+item('ĐK-001 · Tiếng Anh A1','Đã hoàn thành')+(s.stage?item('ĐK-002 · Tiếng Anh A2',(end?group:'Chờ xếp lớp')+' · '+(paid?'Đã xác nhận học phí':'Chưa xác nhận học phí')):'')+'<h3>Bàn giao công việc</h3>'+summary(s.flow)+'</aside>'
+}
+function choice(i,title,body,cta,icon){
+ const svg='<svg aria-hidden="true" viewBox="0 0 300 90" fill="white" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">'+icon+'</svg>'
+ return btn(svg+'<b>'+title+'</b><span>'+body+'</span><em>'+cta+' →</em>','tab'+i,'choice')
+}
+function render(focus=''){
+ const w=$('#work')
+ $('#home').hidden=current===-1
+ if(current===-1){
+  w.innerHTML='<div class="choices">'+choice(0,'1. Tự xây dựng','Bắt đầu với khung trống. Thêm và sắp xếp từng bước theo cách bạn làm việc.',states[0].started?'Tiếp tục chỉnh sửa':'Bắt đầu vẽ','<path d="M90 45h36m48 0h36M119 39l7 6-7 6m84-12 7 6-7 6"/><rect x="40" y="27" width="50" height="36" rx="6"/><rect x="126" y="27" width="48" height="36" rx="6"/><rect x="210" y="27" width="50" height="36" rx="6" stroke-dasharray="4 4"/><path d="M227 45h16m-8-8v16"/>')+choice(1,'2. Mô tả cho AI','Viết yêu cầu bằng tiếng Việt. Kiểm tra và chỉnh sửa quy trình AI đề xuất.',states[1].started?'Mở lại bản nháp':'Nhập yêu cầu','<path d="M47 20h110v44H72L57 75V64H47Z"/><path d="M62 35h78M62 47h52M172 43h29m-7-6 7 6-7 6"/><rect x="218" y="12" width="44" height="24" rx="5"/><path d="M240 36v17"/><rect x="218" y="53" width="44" height="24" rx="5"/>')+'</div>'
+ }else{
+ const s=states[current]
+ if(writing){
+ w.innerHTML='<section class="prompt"><h2>Mô tả quy trình bạn muốn tạo</h2><p>Nêu từng bước và người phụ trách theo thứ tự thực hiện. Tránh nhập thông tin cá nhân.</p><small id="hint">Bản thử dùng từ khóa ghi danh, xác nhận học phí và xếp lớp. Chưa kết nối AI thật.</small><textarea maxlength="4000" id="story" aria-label="Mô tả quy trình" aria-describedby="hint" placeholder="Tư vấn ghi danh học viên, sau đó…"></textarea><div role="alert" id="problem"></div><div class="line">'+btn('Điền ví dụ','example','sub')+btn('Đề xuất quy trình','parse','primary')+'</div>'+(s.started?btn('Quay lại bản nháp','cancel','sub'):'')+'<div id="proposal"></div></section>'
+ $('#story').value=s.text
+ }else{
+ w.innerHTML='<div class="grid">'+(s.stage<0?'<section>'+setup(s)+'</section><aside>'+preview(s)+'</aside>':run(s))+'</div>'
+ if($('#group'))$('#group').selectedIndex=s.group
+ }
+ }
+ if(focus==='heading'){const h=w.querySelector('h2,button');h.tabIndex=h.tagName==='H2'?-1:0;h.focus({preventScroll:true});window.scrollTo(0,0)}
+ else if(focus)document.querySelector(focus)?.focus({preventScroll:true})
+}
+function move(a,b){
+ const s=states[current]
+ if(a<0||b<0||a>=s.flow.length||b>=s.flow.length||a===b)return
+ s.flow.splice(b,0,s.flow.splice(a,1)[0]);render('li[data-index="'+b+'"] button:enabled')
+}
+let drag=-1
+document.addEventListener('dragstart',e=>{const row=e.target.closest('li');if(row){drag=Number(row.dataset.index);e.dataTransfer.setData('text/plain',String(drag))}})
+document.addEventListener('dragover',e=>{if(e.target.closest('li'))e.preventDefault()})
+document.addEventListener('drop',e=>{const row=e.target.closest('li');if(row){e.preventDefault();move(drag,Number(row.dataset.index));drag=-1}})
+document.addEventListener('dragend',()=>drag=-1)
+let proposal=null
+document.addEventListener('input',e=>{
+ if(e.target.id==='story'){states[1].text=e.target.value;proposal=null;$('#problem').textContent='';$('#proposal').innerHTML=''}
+})
+document.addEventListener('change',e=>{if(e.target.id==='group')states[current].group=e.target.selectedIndex})
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return
+ const act=b.dataset.act||b.id
+ const i=Number(act.slice(-1))
+ if(act==='home'){current=-1;writing=false;return render('heading')}
+ if(act.startsWith('tab')){
+ current=i;const draft=states[i];draft.stage=-1
+ if(current===0)draft.started=true
+ writing=current===1&&!draft.started
+ return render(writing?'#story':'heading')
+ }
+ const s=states[current]
+ if(act==='rewrite'||act==='cancel'){writing=act==='rewrite';return render(writing?'#story':'heading')}
+ if(act==='example'){s.text=sample;return render('#story')}
+ if(act==='parse'){
+ const text=s.text.trim().toLowerCase().normalize('NFC')
+ const matches=[...text.matchAll(/ghi danh|đăng ký|xác nhận học phí|thu học phí|thu phí|xếp lớp/g)]
+ proposal=matches.map(m=>/ghi danh|đăng ký/.test(m[0])?0:m[0]==='xếp lớp'?2:1)
+ $('#proposal').innerHTML=''
+ let error=''
+ if(text.length<20)error='Hãy mô tả chi tiết hơn, từ 20 ký tự trở lên.'
+ else if(!proposal.length)error='Bản thử chỉ nhận diện các bước ghi danh. Hãy dùng ví dụ hoặc chọn Tự xây dựng.'
+ else if(/không|chưa|bỏ qua|nếu|trước khi|sau khi|miễn|đừng/.test(text)||new Set(proposal).size!==proposal.length)error='Chưa hiểu rõ điều kiện. Hãy viết từng bước một lần theo thứ tự thực hiện.'
+ $('#problem').textContent=error
+ if(error){proposal=null;return}
+ $('#proposal').innerHTML='<div class="notice" role="status"><b>Đề xuất cần bạn xem lại</b><br>'+proposal.map(n=>tasks[n]+' ('+roles[n]+')').join(' → ')+'<br><small>Chỉ các bước nhận diện được mới xuất hiện ở đây.'+(s.started?' Áp dụng sẽ thay các bước trong bản nháp hiện có.':'')+'</small></div>'+btn(s.started?'Thay các bước trong bản nháp':'Mở trong trình chỉnh sửa','accept','primary')
+ $('#proposal button').focus()
+ return
+ }
+ if(act==='accept'&&proposal){s.flow=proposal.slice();s.started=true;writing=false;return render('heading')}
+ if(act==='run'||act==='advance'){s.stage=act==='run'?0:s.stage+1;return render('heading')}
+ if(act==='edit'){s.stage=-1;return render('heading')}
+ if(act.startsWith('up'))return move(i,i-1)
+ if(act.startsWith('down'))return move(i,i+1)
+ if(act.startsWith('add'))s.flow.push(i)
+ else if(act.startsWith('del'))s.flow.splice(i,1)
+ else return
+ render('li:last-child button:enabled, button[data-act^="add"]')
+})
+render()
+</script></html>

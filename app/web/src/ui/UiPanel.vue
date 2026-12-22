@@ -24,7 +24,7 @@ const TITLE = legacy ? 'min-w-0 text-title font-semibold wrap-anywhere' : 'min-w
     </header>
     <div class="wrap-anywhere" :class="flush ? '' : 'p-4.5 print:p-3'"><slot /></div>
     <footer v-if="$slots.footer" class="flex flex-wrap items-center justify-between gap-2 border-t border-ash px-4.5 py-3.5 print:hidden"
-      :class="stickyFooter && 'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-10 max-md:bg-canvas max-md:shadow-pop'">
+      :class="stickyFooter && 'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:min-h-20 max-md:pr-20 max-md:z-10 max-md:bg-canvas max-md:shadow-pop'">
       <slot name="footer" />
     </footer>
   </section>

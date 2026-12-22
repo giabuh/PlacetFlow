@@ -113,3 +113,7 @@ export function approvalSentence(node: ApprovalNode | ApprovalTaskNode, graph: C
   const chosen = DECISION_ORDER.filter((d) => (props.decisions ?? ['duyet']).includes(d)).map((d) => DECISION[d]).join(', ')
   return `${who ? `${who} duyệt${han}` : `Chưa chọn ai duyệt${han}`}. Được chọn: ${chosen}.`
 }
+
+export type DetailMode = 'auto' | 'compact' | 'detail'
+export const detailMode = (stored: unknown): DetailMode => stored === 'compact' || stored === 'detail' ? stored : 'auto'
+export const showDetail = (mode: DetailMode, zoom: number) => mode === 'detail' || (mode === 'auto' && zoom >= 1.15)

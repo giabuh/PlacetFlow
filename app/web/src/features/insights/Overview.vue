@@ -346,15 +346,11 @@ function onBulletinOpen(l: BulletinLink) {
       </div>
     </div>
 
-    <div v-if="showBanTinRow" v-reveal class="rise-in" :style="delay(80)">
-      <BanTinPanel :ban-tin="(banTin as BanTinResponse)" :call-api="callApi" :can-ask="hoiDap" hide-empty @empty="(v) => { allChecked = v }" @hoi="askFromCard" @open="onBulletinOpen" />
-    </div>
-
     <template v-if="data">
       <!-- Reviewer: merge waiting + quick into one action card; other two cards keep compact labels. -->
       <div v-if="data.view === 'reviewer' && waitingCard" class="rise-in grid grid-cols-2 gap-3 lg:grid-cols-4" :style="delay(120)">
         <div id="so-lieu-waiting" class="col-span-2 flex flex-wrap items-center justify-between gap-3 border-brand-500/40 bg-blue-tint/65 px-4.5 py-3.5" :class="card">
-          <div class="flex min-w-0 flex-1 items-center gap-3.5">
+          <div class="flex min-w-0 flex-1 items-center gap-3.5 max-sm:basis-full">
             <button id="so-lieu-nut-waiting" type="button" title="Bấm để xem nguồn" :aria-label="cardSourceAria(waitingCard)"
               class="cursor-pointer font-display text-stat font-extrabold tabular-nums tracking-stat text-charcoal underline decoration-silver decoration-dotted underline-offset-4 hover:text-blue"
               @click="openSource({ so: 'waiting' }, waitingCard.label)">{{ reviewerDisplay(waitingCard) }}</button>
@@ -388,6 +384,13 @@ function onBulletinOpen(l: BulletinLink) {
       </div>
 
       <UiStatStrip v-else class="rise-in" :style="delay(120)" :items="stripItems" :on-source="(c) => openSource({ so: c.id }, c.label)" />
+    </template>
+
+    <div v-if="showBanTinRow" v-reveal class="rise-in" :style="delay(80)">
+      <BanTinPanel :ban-tin="(banTin as BanTinResponse)" :call-api="callApi" :can-ask="hoiDap" hide-empty @empty="(v) => { allChecked = v }" @hoi="askFromCard" @open="onBulletinOpen" />
+    </div>
+
+    <template v-if="data">
 
       <!-- Desktop order uses lg:order-* to pair (flow | quotas) then (processes | activity) for leaders, or
            (flow | activity) then (processes) without quotas; DOM order matches the phone screen (19c). -->

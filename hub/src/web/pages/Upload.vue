@@ -195,8 +195,8 @@ const labelCls = 'mb-1.5 block text-small font-semibold text-slate'
                 </svg>
               </span>
               <span class="min-w-0">
-                <span class="block text-body font-bold text-ink">Gói quy trình</span>
-                <span class="mt-0.5 block text-micro text-fog">goi.json, don-vi.csv, sơ đồ BPMN &amp; DMN</span>
+                <span class="block text-body font-bold text-ink">Gói tài nguyên</span>
+                <span class="mt-0.5 block text-micro text-fog">resource.json, application.json hoặc gói BPMN &amp; DMN</span>
               </span>
             </button>
           </div>
@@ -267,7 +267,7 @@ const labelCls = 'mb-1.5 block text-small font-semibold text-slate'
                 </svg>
               </span>
               <span class="text-body font-semibold text-ink"><span class="text-blue underline underline-offset-2">Chọn nhiều tệp từ máy</span> hoặc kéo thả vào đây</span>
-              <span class="text-micro text-fog">goi.json, don-vi.csv, *.bpmn20.xml, *.dmn · Tối đa 40 tệp, tổng 1 MB</span>
+              <span class="text-micro text-fog">resource.json, application.json hoặc các tệp của gói BPMN · Tối đa 40 tệp, tổng 1 MB</span>
               <input ref="packInputEl" type="file" multiple accept=".json,.txt,.csv,.xml,.dmn" class="sr-only" @change="pickFiles" />
             </label>
 
@@ -391,8 +391,9 @@ const labelCls = 'mb-1.5 block text-small font-semibold text-slate'
             <span>{{ kind === 'pack' ? 'Chọn hoặc kéo thả các tệp của gói để hệ thống kiểm tra tự động.' : 'Chọn tệp hoặc dán nội dung plugin.json để kiểm tra tự động.' }}</span>
           </div>
           <ul v-if="kind === 'pack'" class="mb-0 mt-3 list-none space-y-1.5 p-0 text-small text-fog">
-            <li>• Bắt buộc có <code class="font-mono text-micro text-slate">goi.json</code> và <code class="font-mono text-micro text-slate">don-vi.csv</code></li>
-            <li>• Ít nhất một sơ đồ <code class="font-mono text-micro text-slate">*.bpmn20.xml</code></li>
+            <li>Mẫu sổ, tự động hóa, thành phần giao diện và chủ đề dùng resource.json.</li>
+            <li>Ứng dụng ghi danh chỉ cần <code class="font-mono text-micro text-slate">application.json</code>. Dùng mã và phiên bản trong tệp.</li>
+            <li>Gói BPMN cần goi.json, don-vi.csv và ít nhất một sơ đồ *.bpmn20.xml.</li>
             <li>• Chọn từ 1 đến 3 nhãn phân loại</li>
           </ul>
         </template>

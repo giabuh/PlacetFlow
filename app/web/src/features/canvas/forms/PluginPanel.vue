@@ -36,11 +36,12 @@ defineExpose({ openSetup })
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
+  <div class="flex flex-col gap-4 [&_.text-silver]:text-steel">
     <div class="flex flex-col gap-1.5">
       <div class="text-body font-semibold">{{ m ? m.title : p.plugin }}</div>
-      <div class="text-micro text-fog">{{ m ? `${m.id}@${m.version}` : `${p.plugin}@${p.major}` }}</div>
-      <UiBadge v-if="!m" tone="wait">Plugin chưa cài hoặc đang tắt</UiBadge>
+      <div class="text-small text-steel wrap-anywhere">{{ m ? `${m.pluginTitle ?? m.id} · ${m.version}` : `${p.plugin} · ${p.version ?? p.major}` }}</div>
+      <p v-if="m?.operation && m.description" class="text-small text-steel">{{ m.description }}</p>
+      <UiBadge v-if="!m" tone="wait">{{ p.operation ? 'Thiếu thao tác hoặc sai phiên bản' : 'Plugin chưa cài hoặc đang tắt' }}</UiBadge>
     </div>
     <template v-if="m">
       <section v-if="m.config.length" class="flex flex-col gap-3" aria-label="Cấu hình">
@@ -56,6 +57,11 @@ defineExpose({ openSetup })
         <UiField v-for="r in m.reads" :id="`i-pl-in-${r.id}`" :key="r.id" :label="r.label" required>
           <UiSelect :id="`i-pl-in-${r.id}`" compact :model-value="p.inputs[r.id] ?? ''" placeholder="Chọn mục…" :options="pluginChoices(graph, r)" @update:model-value="setInput(r.id, $event)" />
         </UiField>
+      </section>
+      <section v-if="m.operation" aria-label="Kết quả" class="space-y-2 border-t border-ash pt-3 text-small">
+        <h4 class="text-body font-semibold">Kết quả</h4>
+        <p v-for="field in m.writes" :key="field.id">{{ field.label }} · {{ field.type === 'long' ? 'Số' : 'Chuỗi ký tự' }}</p>
+        <p class="text-steel">Nhánh ra · {{ m.ports.map((port) => port.label).join(', ') }}</p>
       </section>
       <p class="text-small text-steel">{{ egress.length ? `Gửi dữ liệu tới: ${egress.join(', ')}` : 'Không gửi dữ liệu ra ngoài' }}</p>
     </template>

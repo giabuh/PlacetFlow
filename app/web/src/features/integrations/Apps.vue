@@ -10,14 +10,18 @@ import { config, t, T } from '../../core/terms.ts'
 import { portalApps, portalDomainTools } from './portal.ts'
 import AppIcon from '../../ui/AppIcon.vue'
 import UiAlert from '../../ui/UiAlert.vue'
-import UiBadge from '../../ui/UiBadge.vue'
+import { tasksTitle, shown } from '../../layout/nav.ts'
+import { processCounts, taskAction } from '../requests/inbox.ts'
+import type { WorkItem } from '../requests/workbench.ts'
 import UiButton from '../../ui/UiButton.vue'
 import UiToastStack from '../../ui/UiToastStack.vue'
-import { card } from '../../ui/classes.ts'
+import { routeOf } from '../../core/router.ts'
+import { card, input } from '../../ui/classes.ts'
 
 const props = defineProps({
   navContext: { type: Object as PropType<NavContext>, required: true },
   user: { type: Object as PropType<ShellUser>, required: true },
+  tasks: Array as PropType<WorkItem[]>,
   taskCount: { type: Number, default: 0 },
   busy: String,
 })
@@ -40,8 +44,27 @@ const ICON_TONE: Record<string, string> = {
 }
 const iconTone = (icon: string) => ICON_TONE[icon] ?? ICON_TONE.app
 
-const visibleApps = computed(() => portalApps(apps.value, props.navContext))
-const domainTools = computed(() => portalDomainTools(props.navContext))
+const query = ref('')
+const search = ref<HTMLInputElement>()
+const fold = (text:string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replaceAll('đ','d').trim()
+const matches = (a:{name:string;description:string}) => fold(a.name+' '+a.description).includes(fold(query.value))
+const visibleApps = computed(() => portalApps(apps.value, props.navContext).filter(matches))
+const pending = computed(() => processCounts(props.tasks ?? []))
+const daily = computed(() => {
+  const c = props.navContext
+  return [
+    ...((c.processes?.length || c.studioCount) ? [{ title: 'Tạo ' + t('deNghi'), url: routeOf('catalog') }] : []),
+    { title: T('deNghi') + ' của tôi', url: routeOf('mine') },
+    ...(c.registers ? [{ title: 'Sổ dữ liệu', url: routeOf('registers') }] : []),
+    ...(c.hangCho !== undefined ? [{ title: 'Gọi số', url: routeOf('hangCho') }] : []),
+    ...(shown('docs', c) ? [{ title: T('vanBan'), url: routeOf('docs') }] : []),
+  ]
+})
+const domainTools = computed(() => portalDomainTools(props.navContext).filter(matches))
+function reset() {
+  query.value = ''
+  search.value?.focus()
+}
 
 const load = () => run('Đang tải…', async () => {
   loadError.value = ''
@@ -59,57 +82,56 @@ watch(inject(RELOAD)!, load)
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col bg-ledger">
+  <div class="flex min-h-screen flex-col bg-paper-soft">
     <header class="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-ash bg-canvas px-4 md:px-6">
       <div class="flex min-w-0 items-center gap-2.5">
         <img src="/logo.svg" alt="" class="size-9 shrink-0" />
         <div class="min-w-0">
-          <p class="truncate font-display text-title font-extrabold text-charcoal">PlacetFlow · Cổng ứng dụng</p>
+          <p class="truncate font-display text-title font-extrabold text-charcoal">PlacetFlow<span class="max-sm:hidden"> · Cổng ứng dụng</span></p>
           <p v-if="org" class="truncate text-micro text-fog">{{ org }}</p>
         </div>
       </div>
       <div class="flex shrink-0 items-center gap-3">
         <span role="status" class="sr-only">{{ busy }}</span>
-        <span class="inline-flex items-center gap-1.5 rounded-pill border border-ash bg-paper-soft px-2.5 py-1 text-micro font-semibold text-green max-sm:hidden">
-          <span class="size-1.5 rounded-full bg-green" aria-hidden="true"></span>
-          <span>SSO · OIDC</span>
-        </span>
-        <span class="max-w-44 truncate text-small font-semibold text-charcoal">{{ user.name }}</span>
+        <span class="max-sm:hidden max-w-44 truncate text-small font-semibold text-charcoal">{{ user.name }}</span>
         <UiButton size="sm" @click="emit('logout')">Đăng xuất</UiButton>
       </div>
     </header>
 
     <main class="mx-auto flex w-full max-w-portal flex-1 flex-col gap-6 px-4 py-8 md:px-6 md:py-10">
-      <!-- Centered Portal Hero & 4-Step Flow Strip -->
-      <div class="flex flex-col items-center gap-2.5 text-center">
-        <span class="inline-flex items-center gap-2 rounded-pill border border-blue bg-blue-tint px-3 py-1 text-micro font-bold text-blue-deep">
-          <span class="size-1.5 rounded-full bg-blue" aria-hidden="true"></span>
-          <span>CỔNG ĐIỀU HÀNH DOANH NGHIỆP SỐ<template v-if="org"> · {{ org }}</template></span>
-        </span>
-        <h1 class="font-display text-page font-extrabold tracking-page text-charcoal wrap-anywhere">Chào {{ user.name }}</h1>
-        <p class="max-w-xl text-body text-fog wrap-anywhere">Chọn phân hệ bên dưới để bắt đầu. Bạn đã đăng nhập một lần (SSO) cho toàn bộ hệ thống.</p>
-
-        <div class="mt-1 flex flex-wrap items-center justify-center gap-2" aria-label="Luồng vận hành 4 bước">
-          <span class="inline-flex items-center gap-1.5 rounded-pill border border-ash bg-canvas px-3 py-1 text-micro font-semibold text-slate shadow-subtle">
-            <span class="grid size-4 place-items-center rounded-full bg-blue text-label font-extrabold text-canvas" aria-hidden="true">1</span>
-            <span>Gửi {{ t('deNghi') }}</span>
-          </span>
-          <span class="text-silver max-sm:hidden" aria-hidden="true">→</span>
-          <span class="inline-flex items-center gap-1.5 rounded-pill border border-ash bg-canvas px-3 py-1 text-micro font-semibold text-slate shadow-subtle">
-            <span class="grid size-4 place-items-center rounded-full bg-amber text-label font-extrabold text-canvas" aria-hidden="true">2</span>
-            <span>Sàng lọc &amp; Duyệt {{ t('hoSo') }}</span>
-          </span>
-          <span class="text-silver max-sm:hidden" aria-hidden="true">→</span>
-          <span class="inline-flex items-center gap-1.5 rounded-pill border border-ash bg-canvas px-3 py-1 text-micro font-semibold text-slate shadow-subtle">
-            <span class="grid size-4 place-items-center rounded-full bg-violet text-label font-extrabold text-canvas" aria-hidden="true">3</span>
-            <span>Đồ thị &amp; Sổ cái</span>
-          </span>
-          <span class="text-silver max-sm:hidden" aria-hidden="true">→</span>
-          <span class="inline-flex items-center gap-1.5 rounded-pill border border-ash bg-canvas px-3 py-1 text-micro font-semibold text-slate shadow-subtle">
-            <span class="grid size-4 place-items-center rounded-full bg-green text-label font-extrabold text-canvas" aria-hidden="true">4</span>
-            <span>Cấp {{ t('vanBan') }} QR</span>
-          </span>
+      <section v-if="!query.trim()" aria-labelledby="my-work" class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h1 id="my-work" class="font-display text-page font-extrabold tracking-page text-charcoal">Công việc của tôi</h1>
+          <a :href="routeOf('tasks')" class="rounded-button bg-blue px-4 py-2 text-body font-semibold text-canvas">
+            {{ tasksTitle(navContext.reviewer) }}<template v-if="taskCount"> · {{ taskCount }}</template>
+          </a>
         </div>
+        <div v-if="tasks?.length" :class="card" class="divide-y divide-ash overflow-hidden">
+          <a v-for="row in tasks.slice(0, 3)" :key="row.id" :href="routeOf('task', { id: row.id }, { tu: 'home' })"
+            class="flex min-h-16 items-center justify-between gap-3 px-4 py-3 text-body hover:bg-paper">
+            <span class="min-w-0 wrap-anywhere">
+              <strong class="block font-semibold">{{ row.title || row.name }}</strong>
+              <span class="text-small text-steel">{{ [row.process, row.title && row.title !== row.name ? row.name : ''].filter(Boolean).join(' · ') }}</span>
+            </span>
+            <span class="shrink-0 font-semibold text-blue-deep">{{ taskAction(row) }} →</span>
+          </a>
+          <a v-if="tasks.length > 3" :href="routeOf('tasks')" class="block p-3 text-center text-small font-semibold text-blue-deep hover:bg-paper">Xem tất cả {{ tasks.length }} việc</a>
+        </div>
+        <nav aria-label="Lối tắt công việc" class="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <a v-for="link in daily" :key="link.url" :href="link.url" class="inline-flex min-h-10 items-center text-body font-semibold text-blue-deep hover:underline">{{ link.title }}</a>
+        </nav>
+        <nav v-if="pending.length" :aria-label="'Việc theo ' + t('quyTrinh')" class="flex flex-wrap items-center gap-2 border-t border-ash pt-3">
+          <span class="text-small text-steel">Theo {{ t('quyTrinh') }}</span>
+          <a v-for="item in pending.slice(0,4)" :key="item.key" :href="routeOf('workbench', {}, { mot:item.key, tu:'home' })"
+            class="rounded-input border border-ash bg-canvas px-3 py-2 text-small font-semibold text-blue-deep wrap-anywhere hover:underline">{{ item.name }} · {{ item.count }}</a>
+          <a v-if="pending.length > 4" :href="routeOf('workbench', {}, { tu:'home' })" class="text-small text-blue-deep underline">Xem tất cả</a>
+        </nav>
+      </section>
+      <h1 v-else class="font-display text-heading font-bold">Tìm ứng dụng</h1>
+      <div class="flex items-center gap-3">
+        <input ref="search" v-model="query" type="search" aria-label="Tìm ứng dụng" placeholder="Tìm ứng dụng hoặc công cụ"
+          :class="input" class="min-w-0 max-w-lg" @keydown.esc="reset">
+        <UiButton v-if="query" variant="link" @click="reset">Xóa lọc</UiButton>
       </div>
 
       <div v-if="loadError" class="flex flex-col items-start gap-3">
@@ -127,100 +149,33 @@ watch(inject(RELOAD)!, load)
         </div>
       </div>
 
-      <p v-else-if="loaded && !visibleApps.length" class="text-center text-fog wrap-anywhere">Hiện chưa có ứng dụng nào khả dụng.</p>
+      <p v-else-if="loaded && !visibleApps.length && !domainTools.length" role="status" class="text-body text-steel wrap-anywhere">{{ query ? 'Không tìm thấy ứng dụng. Thử tên khác hoặc xóa lọc.' : 'Chưa có ứng dụng nào được chia sẻ với bạn.' }}</p>
 
-      <!-- 2 Separated Zones: Daily SSO Apps & Deep Domain / Governance Modules -->
-      <div v-else-if="loaded" class="flex flex-col gap-6">
-        <!-- Zone 1: Daily Workspace & SSO Apps -->
-        <section aria-labelledby="portal-zone-1" class="rounded-lg border-2 border-card-border bg-canvas/85 p-4 shadow-subtle sm:p-6">
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-ash pb-3">
-            <div class="flex items-center gap-2.5">
-              <span class="rounded-input bg-blue px-2 py-0.5 font-mono text-label font-extrabold tracking-wider uppercase text-canvas shadow-press" aria-hidden="true">VÙNG 01</span>
-              <h2 id="portal-zone-1" class="font-display text-heading font-extrabold text-charcoal">Ứng dụng làm việc hàng ngày</h2>
-            </div>
-            <span class="text-micro font-medium text-fog">Chọn ứng dụng cần dùng (Đã đăng nhập SSO)</span>
-          </div>
-
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <a v-for="a in visibleApps" :key="a.id" :href="a.url"
-              :target="a.external ? '_blank' : undefined" :rel="a.external ? 'noopener' : undefined"
-              class="group flex min-h-48 min-w-0 flex-col justify-between overflow-hidden transition hover:-translate-y-0.5 hover:border-blue wrap-anywhere"
-              :class="[card, a.icon === 'workspace' ? 'border-blue' : '']">
-              <div class="flex flex-1 flex-col justify-between gap-3.5 p-5">
-                <div class="flex items-start justify-between gap-3">
-                  <span class="grid size-13 shrink-0 place-items-center rounded-md border shadow-subtle transition-transform group-hover:scale-105" :class="iconTone(a.icon)" aria-hidden="true">
-                    <AppIcon :name="a.icon" />
-                  </span>
-                  <UiBadge v-if="a.icon === 'workspace' && taskCount > 0" tone="current">{{ taskCount }} việc cần xử lý</UiBadge>
-                  <UiBadge v-else-if="a.icon === 'workspace'" tone="current">Trọng tâm</UiBadge>
-                  <span v-else class="rounded-pill border border-ash bg-paper-soft px-2.5 py-0.5 text-micro font-semibold text-slate">SSO</span>
-                </div>
-                <div class="flex flex-col gap-1">
-                  <h3 class="font-display text-title font-extrabold text-charcoal group-hover:text-blue-deep">
-                    <span>{{ a.name }}</span>
-                    <span v-if="a.external" class="sr-only"> (mở thẻ mới)</span>
-                  </h3>
-                  <p v-if="a.description" class="text-small text-fog">{{ a.description }}</p>
-                </div>
-              </div>
-
-              <div class="flex items-center justify-between gap-2 border-t border-ash bg-paper/75 px-5 py-2.75">
-                <span class="min-w-0 truncate font-mono text-micro text-fog">{{ a.url }}</span>
-                <span class="inline-flex shrink-0 items-center gap-1 rounded-input border px-2.5 py-1 text-micro font-bold transition"
-                  :class="a.icon === 'workspace'
-                    ? 'border-blue-deep bg-blue text-canvas shadow-press group-hover:bg-blue-deep'
-                    : 'border-smoke bg-canvas text-charcoal shadow-press-neutral group-hover:border-blue-deep group-hover:bg-blue group-hover:text-canvas'"
-                  aria-hidden="true">
-                  <span>{{ a.icon === 'workspace' ? 'Mở ứng dụng' : 'Mở' }}</span>
-                  <span>{{ a.external ? '↗' : '→' }}</span>
-                </span>
-              </div>
+      <div v-else-if="loaded" class="space-y-6">
+        <section v-if="visibleApps.length" aria-labelledby="portal-zone-1">
+          <h2 id="portal-zone-1" class="mb-3 font-display text-title font-bold">Ứng dụng của bạn</h2>
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <a v-for="a in visibleApps" :key="a.id" :href="a.url" :target="a.external ? '_blank' : undefined" :rel="a.external ? 'noopener' : undefined"
+              class="flex min-w-0 items-center gap-3 rounded-card border border-ash bg-canvas p-4 text-body font-semibold hover:border-blue">
+              <span class="grid size-10 shrink-0 place-items-center rounded-input border" :class="iconTone(a.icon)" aria-hidden="true"><AppIcon :name="a.icon" /></span>
+              <span class="min-w-0 wrap-anywhere">{{ a.name }}<span v-if="a.external" class="sr-only"> (mở thẻ mới)</span>
+                <span v-if="a.description" class="mt-1 block text-small font-normal text-steel">{{ a.description }}</span>
+              </span>
+              <span aria-hidden="true" class="ml-auto text-blue-deep">{{ a.external ? '↗' : '→' }}</span>
             </a>
           </div>
         </section>
-
-        <!-- Zone 2: Knowledge Graph, Process Studio & Immutable Ledger (only items permitted for this role) -->
-        <section v-if="domainTools.length" aria-labelledby="portal-zone-2" class="rounded-lg border-2 border-card-border bg-canvas/85 p-4 shadow-subtle sm:p-6">
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-ash pb-3">
-            <div class="flex items-center gap-2.5">
-              <span class="rounded-input bg-slate px-2 py-0.5 font-mono text-label font-extrabold tracking-wider uppercase text-canvas shadow-press-neutral" aria-hidden="true">VÙNG 02</span>
-              <h2 id="portal-zone-2" class="font-display text-heading font-extrabold text-charcoal">Đồ thị tri thức, {{ T('quyTrinh') }} &amp; Kiểm chứng sổ cái</h2>
-            </div>
-            <span class="text-micro font-medium text-fog">Dành cho điều hành, quản trị {{ t('quyTrinh') }} và kiểm chứng {{ t('vanBan') }}</span>
-          </div>
-
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <a v-for="d in domainTools" :key="d.id" :href="d.url"
-              class="group flex min-h-48 min-w-0 flex-col justify-between overflow-hidden transition hover:-translate-y-0.5 hover:border-blue wrap-anywhere"
-              :class="card">
-              <div class="flex flex-1 flex-col justify-between gap-3.5 p-5">
-                <div class="flex items-start justify-between gap-3">
-                  <span class="grid size-13 shrink-0 place-items-center rounded-md border shadow-subtle transition-transform group-hover:scale-105" :class="iconTone(d.icon)" aria-hidden="true">
-                    <AppIcon :name="d.icon" />
-                  </span>
-                  <span class="rounded-pill border border-ash bg-paper-soft px-2.5 py-0.5 text-micro font-semibold text-slate">{{ d.badge }}</span>
-                </div>
-                <div class="flex flex-col gap-1">
-                  <h3 class="font-display text-title font-extrabold text-charcoal group-hover:text-blue-deep">{{ d.name }}</h3>
-                  <p class="text-small text-fog">{{ d.description }}</p>
-                </div>
-              </div>
-
-              <div class="flex items-center justify-between gap-2 border-t border-ash bg-paper/75 px-5 py-2.75">
-                <span class="min-w-0 truncate font-mono text-micro text-fog">{{ d.displayUrl }}</span>
-                <span class="inline-flex shrink-0 items-center gap-1 rounded-input border border-smoke bg-canvas px-2.5 py-1 text-micro font-bold text-charcoal shadow-press-neutral transition group-hover:border-blue-deep group-hover:bg-blue group-hover:text-canvas" aria-hidden="true">
-                  <span>Mở</span>
-                  <span>→</span>
-                </span>
-              </div>
-            </a>
+        <section v-if="domainTools.length" aria-labelledby="portal-zone-2">
+          <h2 id="portal-zone-2" class="mb-2 font-display text-title font-bold">Quản lý và vận hành</h2>
+          <div class="grid gap-x-6 sm:grid-cols-2">
+            <a v-for="d in domainTools" :key="d.id" :href="d.url" class="border-b border-ash py-3 text-body font-semibold text-blue-deep wrap-anywhere hover:underline">{{ d.name }}</a>
           </div>
         </section>
       </div>
     </main>
 
     <footer class="mx-auto w-full max-w-portal px-4 pb-8 text-center text-small text-fog md:px-6 wrap-anywhere">
-      Đăng xuất khỏi PlacetFlow không tự đóng Chat đang mở; dùng máy chung thì đóng thẻ Chat sau khi dùng.
+      Nếu dùng máy chung, hãy đóng cả thẻ Chat sau khi đăng xuất.
     </footer>
     <UiToastStack />
   </div>

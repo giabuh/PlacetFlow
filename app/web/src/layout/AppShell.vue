@@ -38,6 +38,7 @@ const emit = defineEmits(['navigate', 'search', 'refresh', 'create', 'logout'])
 
 // Below 760px the sidebar is a drawer: while closed it is inert (no Tab stops, hidden from screen readers);
 // opening moves focus into it and closing gives focus back to the ☰ button.
+const main = ref<HTMLElement>()
 const drawer = ref(false)
 const desktop = ref(true)
 const collapsed = ref(readCollapsed())
@@ -54,7 +55,7 @@ function openDrawer(event?: Event) {
 function closeDrawer() {
   if (!drawer.value) return
   drawer.value = false
-  opener?.focus()
+  nextTick(() => opener?.focus())
 }
 function toggleSidebar() {
   collapsed.value = !collapsed.value
@@ -63,6 +64,7 @@ function toggleSidebar() {
 function navigate(id: string) {
   closeDrawer()
   emit('navigate', id)
+  nextTick(() => main.value?.focus({preventScroll:true}))
 }
 const onKeydown = (event: KeyboardEvent) => {
   if (event.key === 'Escape') { closeDrawer(); return }
@@ -91,16 +93,17 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-ledger">
+  <div class="min-h-screen" :class="bleed ? 'bg-ledger' : 'bg-paper-soft'">
+    <button v-if="!drawer" type="button" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-canvas focus:p-3" @click="main?.focus()">Đến nội dung chính</button>
     <div v-if="drawer" class="fixed inset-0 z-30 bg-ink/45 md:hidden" aria-hidden="true" @click="closeDrawer"></div>
     <Sidebar ref="sidebar" :groups="groups" :current="current" :user="user" :unit="unit" :open="drawer" :collapsed="rail" :inert="(!drawer && !desktop) || undefined"
       @navigate="navigate" @logout="emit('logout')" @close="closeDrawer" />
-    <div class="shell-slide min-w-0 motion-reduce:transition-none md:min-h-screen print:ml-0"
+    <div :inert="drawer || undefined" class="shell-slide min-w-0 motion-reduce:transition-none md:min-h-screen print:ml-0"
       :class="rail ? 'md:ml-18' : 'md:ml-68'">
       <Topbar :crumb="crumb" :busy="busy" :can-start="canStart" :menu-open="drawer" :sidebar-collapsed="rail"
         @menu="openDrawer" @toggle-sidebar="toggleSidebar" @apps="navigate('home')" @search="emit('search')" @refresh="emit('refresh')" @create="emit('create')" />
       <!-- The page name is the one h1, here; the top bar keeps the breadcrumb and the buttons. -->
-      <main :class="bleed ? 'flex min-h-0 flex-col' : 'mx-auto max-w-wide px-4 py-5 sm:px-6 lg:px-8 lg:py-6'">
+      <main ref="main" tabindex="-1" class="scroll-mt-16" :class="bleed ? 'flex min-h-0 flex-col' : 'mx-auto max-w-wide px-4 py-5 sm:px-6 lg:px-8 lg:py-6'">
         <h1 v-if="bleed || noHeader" class="sr-only">{{ heading || title }}</h1>
         <header v-else :key="heading || title" class="rise-in mb-5 flex print:hidden flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div class="min-w-0 flex-1">

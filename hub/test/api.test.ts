@@ -277,3 +277,31 @@ test('22: uploader can withdraw own pending or rejected entry and release its sl
   assert.equal(nope.status, 409)
   assert.match(nope.json.message, /không thể tự xoá/)
 })
+
+test('discovery classifies approved resources from their validated payload, including a multi-workflow pack', async () => {
+  const multi = await approvedPack()
+  const listed = (await call<ItemSummary[]>(multi.env,'GET','/api/items?resource=application')).json
+  assert.equal(listed[0].resource,'application')
+  const {env,author,boss} = await approvedPlugin()
+  const fields = [{name:'Ngày',type:'date',required:true},{name:'Đội',type:'text',required:true}]
+  for (const variant of [
+    {kind:'register',fields}, {kind:'automation',fields,inspection:{due:0,team:1}},
+    {kind:'component',layout:{columns:2,density:'normal',notes:[]}}, {kind:'theme',palette:'teal'},
+  ]) {
+    const item = {format:'placetflow-resource/1',title:'Mẫu cộng đồng',version:'1.0.0',id:'sample-'+variant.kind,...variant}
+    const files = [{name:'resource.json',content:JSON.stringify(item)}]
+    const up = await call<UploadResponse>(env,'POST','/api/upload',{cookie:author,body:packBody({slug:item.id,files})})
+    assert.equal(up.status,201,up.text)
+    const route = '/api/items?resource='+variant.kind
+    assert.deepEqual((await call(env,'GET',route)).json,[])
+    assert.equal((await call(env,'POST','/api/review/'+up.json.id+'/approve',{cookie:boss,body:{}})).status,200)
+    const rows = (await call<ItemSummary[]>(env,'GET',route)).json
+    assert.deepEqual(rows.map(r => r.slug),[item.id])
+    const detail = await call<PackDetailResponse>(env,'GET','/api/items/pack/'+item.id)
+    assert.deepEqual(detail.json.graphs,[])
+    assert.equal(detail.json.resource,variant.kind)
+    const download = await call(env,'GET','/api/packs/'+item.id+'/1.0.0/download')
+    assert.deepEqual(JSON.parse(Buffer.from(unzipSync(download.raw)['resource.json']).toString()),item)
+  }
+  assert.equal((await call<ItemSummary[]>(env,'GET','/api/items?resource=node')).json[0].slug,'mst-check')
+})

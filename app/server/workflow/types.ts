@@ -66,7 +66,7 @@ export type WriteDecl = {
 
 export type WriteTaskDecl = WriteDecl & { task: string }
 
-export type PluginDecl = {
+export type PluginDecl = import('../plugins/types.ts').PluginPin & {
   plugin: string
   major: number
   config: Record<string, string | number>
@@ -76,6 +76,7 @@ export type PluginDecl = {
 export type PluginTaskDecl = PluginDecl & { task: string }
 
 export type DeviceInfo = {
+  taskFields?: import('./task-fields.ts').TaskFields
   deviceFields: Record<string, DeviceKind>
   passkeySteps: string[]
 }

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { workspaceOf } from '../studio/workspace.ts'
+import { resolveOperation } from '../plugins/operations.ts'
 // packageToGraph (spec §5.6): reads a BPMN and its DMN files as a canvas graph. Only exact builder patterns fold into
 // blocks; whatever the graph cannot represent makes it view-only, because a loose match would change what a deployed process does.
 import { HttpError } from '../errors.ts'
@@ -472,6 +474,8 @@ export function packageToGraph(
   const licence = comments(doc, dropped)
   for (const d of dmnDocs) comments(d, dropped)
   const objects = dataObjects(doc) as Record<string, string>
+  // The legacy writer cannot round-trip field restrictions. Never silently strip them on republish.
+  if (objects.taskFields !== undefined) language.push('Quy trình có quyền theo trường (taskFields), chỉ có thể xem trong khung vẽ này.')
   const proc = (byTag(doc, NS.bpmn, 'process') as Element[])[0]
   const key = attr(proc, 'id')
   const starters = fattr(proc, 'candidateStarterGroups')
@@ -502,7 +506,7 @@ export function packageToGraph(
     n.props = pluginProps(p)
     // An installed plugin of that topic names its ports, and the gateway's stay too: a same-major manifest that dropped a
     // port must not make a deployed process unreadable.
-    const m = installed?.get(`plugin.${p.plugin}.v${p.major}`)
+    const m = resolveOperation(installed?.get(`plugin.${p.plugin}.v${p.major}`), p)
     if (m) n.parts.ports = [...new Set([...m.ports.map((x) => x.id), ...n.parts.ports!])]
   }
   for (const n of flow.nodes) if (n.kind === 'write') {
@@ -515,6 +519,8 @@ export function packageToGraph(
   for (const n of flow.nodes) for (const f of (n.props as { fields?: CanvasField[] }).fields ?? []) if (hints.has(f.id)) f.hint = hints.get(f.id)
   // The public-service declarations: one that is present but unreadable, or that points at nothing, keeps the process view-only.
   const note = (r: string): void => { if (!flow.reasons.includes(r)) flow.reasons.push(r) }
+  const workspace = workspaceOf(objects)
+  if ('giaoDien' in objects && !workspace) note('Cấu hình trang làm việc không hợp lệ')
   const startNode = flow.nodes.find((n): n is StartNode => n.kind === 'start')
   for (const [id, read] of [['congKhai', congKhaiOf], ['hangCho', hangChoOf], ['caNhan', personalOf], ['luuTru', luuTruOf]] as const) {
     const v = read(objects)
@@ -534,7 +540,7 @@ export function packageToGraph(
   const layout = flow.nodes.length && flow.nodes.every((n) => shapes.has(n.id)) ? 'di' : 'auto'
   const g = sortCanonical({
     format: FORMAT,
-    process: { key, keySource: 'imported', name: attr(proc, 'name'), ...processMeta(objects),
+    process: { key, keySource: 'imported', name: attr(proc, 'name'), ...processMeta(objects), ...(workspace && { workspace }),
       ...(congKhaiOf(objects) && { congKhai: congKhaiOf(objects)! }), ...(luuTruOf(objects) !== null && { luuTru: luuTruOf(objects)! }),
       starters: starters ? starters.split(',').map((s) => s.trim()).filter(Boolean) : null, licence, doc: docOf(proc) },
     layout,

@@ -1,0 +1,26 @@
+{
+  "schema": 2,
+  "id": "asset-calendar",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "title": "Lịch bảo trì",
+  "egress": [],
+  "operations": [
+    {
+      "id":"nextDate", "kind":"action","title":"Tính ngày bảo trì","description":"Cộng số ngày vào lần bảo trì gần nhất",
+      "config":[{"id":"interval","type":"long","label":"Chu kỳ theo ngày","required":true}],
+      "reads":[{"id":"lastDate","type":"string","label":"Ngày bảo trì gần nhất"}],
+      "writes":[{"id":"deadline","type":"string","label":"Hạn bảo trì"}],
+      "ports":[{"id":"done","label":"Đã tính"}],
+      "tryResult":{"port":"done","writes":{"deadline":"2028-02-29"}}
+    },
+    {
+      "id":"classify", "kind":"action","title":"Kiểm tra hạn bảo trì","description":"So sánh ngày kiểm tra với hạn bảo trì",
+      "config":[],
+      "reads":[{"id":"asOf","type":"string","label":"Ngày kiểm tra"},{"id":"deadline","type":"string","label":"Hạn bảo trì"}],
+      "writes":[{"id":"remaining","type":"long","label":"Số ngày còn lại"}],
+      "ports":[{"id":"due","label":"Đã đến hạn"},{"id":"later","label":"Chưa đến hạn"}],
+      "tryResult":{"port":"due","writes":{"remaining":0}}
+    }
+  ]
+}

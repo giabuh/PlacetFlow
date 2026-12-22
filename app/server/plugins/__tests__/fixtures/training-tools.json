@@ -1,0 +1,34 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin-v2.schema.json",
+  "schema": 2,
+  "id": "training-tools",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "title": "Đào tạo",
+  "egress": [],
+  "operations": [
+    {
+      "id": "estimate",
+      "kind": "action",
+      "title": "Tính học phí",
+      "description": "Tính tổng tiền theo số buổi học",
+      "config": [{ "id": "price", "type": "long", "label": "Đơn giá mỗi buổi", "required": true }],
+      "reads": [{ "id": "sessions", "label": "Số buổi", "type": "long" }],
+      "writes": [{ "id": "fee", "label": "Học phí", "type": "long" }],
+      "ports": [{ "id": "done", "label": "Đã tính" }],
+      "tryResult": { "port": "done", "writes": { "fee": 300000 } }
+    },
+    {
+      "id": "checkCode",
+      "kind": "action",
+      "title": "Kiểm tra mã học viên",
+      "description": "Phân loại mã trước khi xếp lớp",
+      "config": [{ "id": "format", "label": "Định dạng mã", "type": "enum", "required": true,
+        "options": [{ "value": "digits", "label": "Chỉ chữ số" }, { "value": "mixed", "label": "Chữ và số" }] }],
+      "reads": [{ "id": "code", "label": "Mã học viên", "type": "string" }],
+      "writes": [{ "id": "normalized", "label": "Mã đã chuẩn hóa", "type": "string" }],
+      "ports": [{ "id": "valid", "label": "Hợp lệ" }, { "id": "invalid", "label": "Cần kiểm tra" }],
+      "tryResult": { "port": "valid", "writes": { "normalized": "HV01" } }
+    }
+  ]
+}

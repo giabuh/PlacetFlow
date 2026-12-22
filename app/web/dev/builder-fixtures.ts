@@ -8,6 +8,8 @@ import type { FlowGraphJson, FlowGraphJsonEdge, FlowGraphJsonNode } from '../../
 import { SOURCES } from '../../test/support/test-sources.ts'
 import { apiError, type ApiError } from '../src/core/api-error.ts'
 import { adminProcess, adminProcesses, manages, roles } from './fixtures.ts'
+import { catalogOperations } from '../../server/plugins/operations.ts'
+import TRAINING from '../../server/plugins/__tests__/fixtures/training-tools.json' with { type: 'json' }
 import MST_CHECK from '../../server/plugins/__tests__/fixtures/mst-check.json' with { type: 'json' }
 import XAC_NHAN from '../../processes/specs/xac-nhan-sinh-vien.json' with { type: 'json' }
 import DE_CUONG from '../../processes/specs/duyet-de-cuong.json' with { type: 'json' }
@@ -33,7 +35,8 @@ type AdminHealth = { deadLetters: number; oldestReviewDays: number | null } | nu
 const row = (key: string, name: string, hasSpec: boolean, health: AdminHealth) => ({ key, name, version: 4, deployedAt: new Date(Date.now() - 864e5).toISOString(), running: 3, managers: ['ctsv'], hasSpec, health })
 
 // The enabled plugins, picked as server/builder/catalog.ts picks them.
-const plugins = (): CatalogPlugin[] => [MST_CHECK as PluginManifest].map(({ id, version, title, description, config, reads, writes, ports, tryResult, egress }) => ({ id, version, title, description, config, reads, writes, ports, tryResult, egress }))
+export const pluginManifests = [MST_CHECK, TRAINING] as PluginManifest[]
+const plugins = (): CatalogPlugin[] => pluginManifests.flatMap(catalogOperations)
 export const catalog = () => ({ plugins: plugins(), sources: Object.values(SOURCES), roles: roles().filter((r) => r.ma !== 'admin'), templates: [{ code: 'phieu-xac-nhan-chung', label: 'Phiếu xác nhận', title: 'PHIẾU XÁC NHẬN' }, { code: 'phieu-phe-duyet', label: 'Phiếu phê duyệt', title: 'PHIẾU PHÊ DUYỆT' }] })
 
 // A bundled process has its own version and count; the two below stand for processes made in the designer.

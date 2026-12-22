@@ -27,8 +27,8 @@ const trail = computed(() => String(props.crumb ?? '').split(' / ').filter(Boole
       </button>
       <nav aria-label="Vị trí" class="min-w-0 truncate text-small text-fog">
         <template v-for="(c, i) in trail" :key="i">
-          <span v-if="i" class="px-1 text-silver" aria-hidden="true">/</span>
-          <span :class="i === trail.length - 1 ? 'font-semibold text-charcoal' : ''" :aria-current="i === trail.length - 1 ? 'page' : undefined">{{ c }}</span>
+          <span v-if="i" class="px-1 text-silver max-sm:hidden" aria-hidden="true">/</span>
+          <span :class="i === trail.length - 1 ? 'font-semibold text-charcoal' : 'max-sm:hidden'" :aria-current="i === trail.length - 1 ? 'page' : undefined">{{ c }}</span>
         </template>
       </nav>
     </div>
@@ -36,7 +36,8 @@ const trail = computed(() => String(props.crumb ?? '').split(' / ').filter(Boole
       <span role="status" class="text-small text-fog max-sm:sr-only">{{ busy }}</span>
       <button type="button" aria-keyshortcuts="Control+K Meta+K"
         class="flex h-9 cursor-pointer items-center gap-3 rounded-button border border-smoke bg-paper-soft px-3 text-small text-fog shadow-subtle transition hover:border-smoke-hover hover:text-charcoal max-sm:px-2.5" @click="emit('search')">
-        <span>Tìm nhanh</span>
+        <svg class="size-4 sm:hidden" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <span class="max-sm:sr-only">Tìm nhanh</span>
         <kbd class="rounded-input border border-ash bg-canvas px-1.5 font-mono text-micro font-semibold text-slate max-md:hidden" aria-hidden="true">Ctrl K</kbd>
       </button>
       <UiButton :disabled="!!busy" class="max-sm:px-2.5" @click="emit('refresh')">Làm mới</UiButton>

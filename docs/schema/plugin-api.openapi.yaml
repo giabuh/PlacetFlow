@@ -15,6 +15,11 @@ paths:
   /jobs/acquire:
     post:
       operationId: acquireJob
+      parameters:
+        - name: X-PlacetFlow-Version
+          in: header
+          description: Worker package version. Exact operation installs require a matching authenticated poll in the last 90 seconds.
+          schema: { type: string }
       summary: Take the next job for this plugin's topic, if any
       requestBody:
         required: false
@@ -40,6 +45,8 @@ paths:
                       additionalProperties: false
                       properties:
                         jobId: { type: string }
+                        operation: { type: string, description: Selected action ID for a schema 2 worker. }
+                        version: { type: string, description: Exact package version for a schema 2 worker. }
                         config:
                           type: object
                           description: Config values set on the block, by manifest config id.

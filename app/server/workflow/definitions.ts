@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Reading deployed definitions: start and task forms, the BPMN XML, the data-source registry with people's labels.
+import { taskFieldsOf } from './task-fields.ts'
 import { HttpError } from '../errors.ts'
 import { parseXml, dataObjects, processMeta, deviceFieldsOf, passkeyStepsOf } from './bpmn.ts'
 import { loadSources } from '../sources/lookup.ts'
@@ -18,7 +19,10 @@ const deviceInfoOf = async (svc: string, definitionId: string): Promise<DeviceIn
   if (!deviceCache.has(definitionId)) {
     // Fail closed: a device prop left unmarked would be stored unchecked. A failure is not cached.
     let info: DeviceInfo
-    try { const doc = parseXml(await rawXml(svc, definitionId)); info = { deviceFields: deviceFieldsOf(doc), passkeySteps: passkeyStepsOf(doc) } } catch {
+    try {
+      const doc = parseXml(await rawXml(svc, definitionId))
+      info = { taskFields: taskFieldsOf(doc), deviceFields: deviceFieldsOf(doc), passkeySteps: passkeyStepsOf(doc) }
+    } catch {
       throw new HttpError(503, 'Chưa đọc được định nghĩa quy trình, thử lại sau.')
     }
     deviceCache.set(definitionId, info)

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ghi danh lần hai · PlacetFlow</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#0f172a;font:16px/1.5 system-ui,sans-serif}header,main{width:min(1100px,94%);margin:auto}header,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{padding:20px 0;border-bottom:1px solid #cbd5e1}header strong{font-size:20px;color:#1d4ed8}h1{font-size:1.85rem;letter-spacing:-.03em;margin:28px 0 4px}h2{font-size:1.15rem;margin:0 0 16px}p{margin:5px 0 18px;color:#475569}small,.sub{display:block;color:#475569;font-size:.88rem}button,select{font:inherit;border:1px solid #94a3b8;background:white;color:#0f172a;padding:9px 13px;border-radius:7px;cursor:pointer;max-width:100%;min-height:44px}button:hover,select:hover{background:#eff6ff;border-color:#2563eb}button:disabled{opacity:.45;cursor:default}.primary{background:#1d4ed8;color:white;border-color:#1d4ed8;font-weight:600}.primary:hover{background:#153ba2}button:focus-visible,select:focus-visible{outline:3px solid #2563eb;outline-offset:3px}.grid{display:grid;grid-template-columns:1fr 1fr;background:white;border:1px solid #cbd5e1;border-radius:12px;margin:24px 0 15px;overflow:hidden}section{padding:26px;min-width:0}section+section{border-left:1px solid #dde4ef}label{display:block;font-weight:600;margin:12px 0 6px}select{width:100%}ol{padding:0;list-style:none;margin:16px 0}li{display:flex;align-items:center;gap:10px;border-top:1px solid #dde4ef;padding:13px 0}li[draggable=true]{cursor:grab}li span{flex:1}li button{padding:5px 10px;min-width:40px}i{font:600 14px system-ui;color:#1d4ed8;background:#eff6ff;border-radius:50%;padding:6px 11px}article{padding:15px 0;border-bottom:1px solid #dde4ef}article b{display:block}output{display:block;padding:12px 14px;background:#eff6ff;color:#153b89;margin:14px 0;border-radius:6px}output.warn{background:#fffbeb;color:#85440a}output.done{background:#ecfdf5;color:#115e59}footer{padding:0 0 24px;color:#475569;font-size:.88rem}::selection{background:#bfdbfe} @media(max-width:800px){.grid{display:block}section+section{border-left:0;border-top:1px solid #dde4ef}section{padding:18px}h1{font-size:1.55rem}header{padding:12px 0}li{gap:6px}li button{min-width:34px;padding:4px 8px}body{font-size:15px}}
+details{border:1px solid #cbd5e1;background:white;border-radius:12px;padding:14px 20px}summary{cursor:pointer;color:#1d4ed8;font-weight:600;padding:6px 0}summary:focus-visible{outline:3px solid #2563eb}details article{display:grid;gap:6px;grid-template-columns:1fr 1fr 1.4fr}details article span:last-child{color:#115e59;font-weight:600}details small{margin-top:10px}details select{margin-bottom:10px} @media(max-width:650px){details article{display:block}details article span{display:block}details{padding:12px}header span{order:3;width:100%}}
+</style>
+<header><strong>PlacetFlow</strong><span>Trung tâm An Bình · Dữ liệu mẫu</span><button id="reset">Làm lại</button></header>
+<main>
+<h1>Ghi danh lần hai</h1>
+<p>Lan đã học xong lớp A1. Lần này bạn cần xếp Lan vào lớp A2 và giữ nguyên lịch sử A1.</p>
+<details id="importPanel"><summary>Đối chiếu sổ Excel mẫu trước khi ghi danh · 4 dòng</summary>
+<p>Hai anh em dùng chung số điện thoại. Bài thử riêng. Đối chiếu với sổ mẫu có sẵn HV-017 và HV-018. Mã ĐK xác định từng lượt, kể cả khi học viên học lại cùng một khóa.</p>
+<article><b>Nguyễn Lan · HV-017</b><span>A1 · ĐK-001</span><span>Thêm lịch sử cho Lan</span></article>
+<article><b>Nguyễn Lan · HV-017</b><span>A1 · ĐK-001</span><span>Bỏ qua dòng lặp</span></article>
+<article><b>Mai Trần · HV-019</b><span>B1 · ĐK-010</span><span>Tạo học viên và lượt đăng ký</span></article>
+<article><b>Anh · thiếu mã</b><span>A1 · ĐK-011 · 090…218</span><span id="resolution">Cần đối chiếu</span></article>
+<label for="match">Xử lý dòng thiếu mã</label>
+<select id="match"><option>Chọn cách xử lý</option><option>Để riêng, chờ tư vấn đối chiếu</option><option>Đã xác minh với gia đình là Duy Anh · HV-018</option><option>Gộp tự động theo số điện thoại</option></select>
+<output id="count" aria-live="polite"></output>
+<button class="primary" id="importBtn">Thử nhập vào sổ</button>
+<small>Chỉ mô phỏng các dòng trên. Không đọc tệp từ máy của bạn.</small></details>
+<div class="grid">
+<section><h2>Thiết kế quy trình</h2>
+<label for="source">Sổ học viên do ai quản lý?</label>
+<select id="source"><option>PlacetFlow của trung tâm</option><option>Phần mềm đào tạo bên ngoài</option><option>Mỗi phiếu lưu thông tin riêng</option></select>
+<label for="student">Tìm theo số điện thoại · 090…218</label>
+<select id="student"><option value="">2 người cùng số, chọn theo mã học viên</option><option value="017">HV-017 · Nguyễn Lan</option><option value="018">HV-018 · Duy Anh</option></select>
+<ol id="steps"></ol>
+<small>Kéo bước hoặc dùng mũi tên để đổi thứ tự. Thay đổi thiết kế sẽ bắt đầu lại lượt thử.</small>
+</section>
+<section><h2>Xem trước công việc</h2>
+<label for="role">Xem thông tin theo vai trò</label>
+<select id="role"><option>Trưởng vận hành</option><option>Kế toán</option><option>Giáo vụ</option></select>
+<div id="preview" aria-live="polite"></div>
+<small style="margin-bottom:8px">Điều khiển mô phỏng mọi vai trò</small><div class="row"><button class="primary" id="next"></button><button id="back">Trả lại</button><button id="cancel">Hủy lượt</button></div>
+</section></div>
+<footer>Bản thử độc lập · Không lưu dữ liệu, không thu tiền hoặc gọi hệ thống thật.<span>Thử chuyển vai sau mỗi bước.</span></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id), source=el('source'),student=el('student'),role=el('role'),next=el('next'),back=el('back'),cancel=el('cancel')
+let order=[0,1,2],stage=0,drag=-1,note='',cancelled=false
+const names=['Ghi nhận đăng ký','Xác nhận học phí','Xếp lớp A2'], owners=['Tư vấn','Kế toán','Giáo vụ']
+function clearRun(){stage=0;note='';cancelled=false;render()}
+function move(a,b){if(a<0||b<0||b>2||a===b)return;order.splice(b,0,order.splice(a,1)[0]);clearRun();el('steps').children[b].querySelector('button:enabled').focus()}
+function render(){
+const mode=source.selectedIndex,view=role.selectedIndex,who=student.value,remote=mode===1,loose=mode===2
+const flow=remote?['Ghi nhận đăng ký','Chờ sổ ngoài xác nhận','Xác nhận học phí','Xếp lớp A2']:names
+const paid=stage>=(remote?3:2),complete=stage===flow.length,invalid=order.some((x,i)=>x!==i)
+el('steps').innerHTML=order.map((x,i)=>'<li draggable="true"><i>'+(i+1)+'</i><span><b>'+names[x]+'</b><small>'+owners[x]+(remote&&x===0?' · Chờ phản hồi từ sổ ngoài':'')+'</small></span><button aria-label="Đưa '+names[x]+' lên" '+(i?'':'disabled')+'>↑</button><button aria-label="Đưa '+names[x]+' xuống" '+(i===2?'disabled':'')+'>↓</button></li>').join('')
+Array.from(el('steps').children).forEach((li,i)=>{li.ondragstart=e=>{drag=i;e.dataTransfer.setData('text/plain',String(i))};li.ondragover=e=>e.preventDefault();li.ondrop=e=>{e.preventDefault();move(drag,i);drag=-1};li.ondragend=()=>drag=-1;li.children[2].onclick=()=>move(i,i-1);li.children[3].onclick=()=>move(i,i+1)})
+let warn=invalid?'Cần ghi nhận trước khi thu phí và xác nhận học phí trước khi xếp lớp. Hãy sắp lại các bước.':!who?'Số điện thoại trùng. Hãy đối chiếu mã học viên trước khi tiếp tục.':who==='018'?'HV-018 là Duy Anh. Hãy chọn đúng mã của Lan.':''
+const msg=warn|| (cancelled?'Đăng ký A2 đã hủy. '+(paid?'Kế toán cần đối soát khoản đã thu.':''):complete?(loose?'Đã xếp lớp A2 nhưng chưa liên kết với phiếu A1.':'Lan đã được xếp vào lớp A2.'):note|| (remote&&stage===1?'Đã gửi yêu cầu. Chưa thể thu phí khi sổ ngoài chưa xác nhận.':loose?'Hai phiếu rời. Chưa xác định được tổng số khóa của Lan.':'Bước tiếp theo · '+flow[stage]))
+el('preview').innerHTML=(who==='017'?'<article><b>Nguyễn Lan · HV-017</b>'+ (loose?'Phiếu A1 không được liên kết':(remote?'Sổ ngoài':'Sổ học viên')+' · A1 đã hoàn thành')+'</article><article><b>Tiếng Anh A2 · DK-002</b>'+(cancelled?'Đã hủy':complete?'Lớp A2-03':stage?'Đang xử lý':'Dự kiến')+'<span class="sub">'+(view===1?'Học phí 2.400.000 ₫ · '+(paid?'Đã thu':'Chưa thu'):cancelled?'Dừng xếp lớp':paid?'Đủ điều kiện xếp lớp':'Chưa đủ điều kiện xếp lớp')+'</span></article>':'')+'<output class="'+(warn||cancelled||loose?'warn':complete?'done':'')+'">'+msg+'</output>'
+next.textContent=complete||cancelled?'Thử lại':remote&&stage===1?'Mô phỏng sổ đã xác nhận':flow[stage]
+next.disabled=!!warn;back.hidden=cancel.hidden=!!warn||!stage||complete||cancelled;back.hidden=back.hidden||paid
+}
+next.onclick=()=>{if(cancelled||stage===(source.selectedIndex===1?4:3))return clearRun();note='';stage++;render()}
+back.onclick=()=>{stage=0;note='Đã trả về tư vấn để bổ sung. Giữ nguyên mã đăng ký.';render()}
+cancel.onclick=()=>{cancelled=true;render()}
+source.onchange=student.onchange=clearRun;role.onchange=render
+const match=el('match'),importBtn=el('importBtn'),count=el('count')
+let imported=false
+function compare(){
+const option=match.selectedIndex
+importBtn.disabled=option===0||option===3
+el('resolution').textContent=['Cần đối chiếu','Chờ tư vấn','Nối với HV-018','Không xác định được người'][option]
+count.className=option===3?'warn':imported?'done':''
+count.textContent=option===3?'Không thể gộp. Số này thuộc cả Lan và Duy Anh.':imported?'Đã nhập thử. Sổ có 3 học viên, '+(option===2?3:2)+' lượt đăng ký. '+(option===1?'Còn 1 dòng chờ đối chiếu.':'Đã xử lý hết.'):'Dự kiến thêm 1 học viên, '+(option===2?3:2)+' lượt đăng ký. Bỏ qua 1 dòng lặp. '+(option===2?'':'Còn 1 dòng chưa rõ người.')
+importBtn.textContent=imported?'Thử nhập lại cùng tệp':'Thử nhập vào sổ'
+}
+match.onchange=()=>{imported=false;compare()}
+importBtn.onclick=()=>{if(imported){count.textContent='Không thêm dòng mới. Các mã đã nhập đều trùng với lần trước. '+(match.selectedIndex===1?'Còn 1 dòng chờ đối chiếu.':'');return}imported=true;compare()}
+compare()
+el('reset').onclick=()=>{match.selectedIndex=0;imported=false;compare();el('importPanel').open=false;source.selectedIndex=role.selectedIndex=student.selectedIndex=0;order=[0,1,2];clearRun()}
+render()
+</script></html>

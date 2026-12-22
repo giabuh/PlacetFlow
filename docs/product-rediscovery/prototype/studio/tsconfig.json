@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": ["node", "vite/client", "react", "react-dom"],
+    "moduleResolution": "bundler",
+    "module": "ESNext"
+  },
+  "include": ["*.tsx", "*.ts", "../web/src/**/*.vue"]
+}

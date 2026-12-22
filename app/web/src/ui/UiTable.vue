@@ -68,7 +68,8 @@ const current = 'border-blue bg-blue text-canvas hover:bg-blue-deep'
       <span class="ml-auto text-body text-fog" aria-live="polite"><b class="font-bold tabular-nums text-charcoal">{{ view.total }}</b> kết quả</span>
     </div>
 
-    <template v-if="view.total">
+    <slot v-if="view.total && $slots.list" name="list" :rows="view.rows" />
+    <template v-else-if="view.total">
       <div class="relative hidden md:block">
         <div ref="scroller" class="relative overflow-x-auto" @scroll.passive="measure">
           <table class="w-full border-collapse">

@@ -21,6 +21,7 @@ import { createPreview } from './model/preview-state.ts'
 import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, dropDraft as dropStored, readDraft, restoreOffer, type DeployConflict, type DraftRecord, type RestoreOffer } from './model/session.ts'
 import { sameDraft } from './model/graph-equal.ts'
 import DeployDialog from './components/DeployDialog.vue'
+import StudioPanel from './StudioPanel.vue'
 import { createGraphState } from './model/graph-state.ts'
 import { livePlugins, newGraph, titleOf } from './model/blocks.ts'
 import { applyOps, moveOps } from './model/ops.ts'
@@ -29,6 +30,7 @@ import { historyShortcut } from './model/board-events.ts'
 import { foldSteps, groupNodeId, groupsOf, renameGroupOps, toggleGroupOps, ungroupOps, type FoldedStep } from './model/groups.ts'
 import { loadLayout, withLayout } from './model/group-actions.ts'
 import { sizeOps } from './model/summary.ts'
+import JsonEditor from './components/JsonEditor.vue'
 import CanvasBoard from './components/CanvasBoard.vue'
 import Palette from './components/Palette.vue'
 import Inspector from './components/Inspector.vue'
@@ -188,11 +190,11 @@ const errors = computed(() => state.value.findings.filter((f) => f.severity === 
 const warnings = computed(() => state.value.findings.filter((f) => f.severity === 'warning').map((f) => f.message))
 const inspector = ref<{ openSetup: (target?: FocusTarget | null) => void } | null>(null)
 // A double-click on a block: select it, then open its setup dialog once the panel is there.
-async function openSetup(id: string) {
+async function openSetup(id: string, target?: FocusTarget) {
   clearTimeout(clickPanTimer!)
   store.select(id)
   await nextTick()
-  inspector.value?.openSetup()
+  inspector.value?.openSetup(target)
   board.value?.revealNode?.(id)
 }
 // Single-item behaviour (inspector, reveal, path marks) applies only when exactly one thing is selected.
@@ -223,6 +225,8 @@ function closeGroup() {
 const conflictIs = computed(() => (conflict.value ? conflictKind(conflict.value, baseVersion.value) : ''))
 const processName = computed(() => graph.value.process.name || `${T('quyTrinh')} chưa đặt tên`)
 const isNew = computed(() => baseVersion.value === null && !props.processKey)
+const studio = ref(false)
+const guide = ref(false)
 const showStart = computed(() => isNew.value && !started.value)
 const visibleFindings = computed(() => state.value.findings.filter((f) => !acknowledged.value.has(ackKey(f))))
 const blockNotes = computed(() => {
@@ -386,6 +390,7 @@ const preview = createPreview<{ graph: CanvasGraph; baseVersion: number | null }
 })
 // What is stored carries what the confirm screen must still say: the version this draft was told it replaces.
 const saveDraft = () => {
+  if (studio.value) return
   // Not saved again until this write lands.
   saved.value = false
   autosave.schedule({ graph: graph.value, baseVersion: baseVersion.value, ...(overwrites.value !== null && { overwrites: overwrites.value }) })
@@ -511,6 +516,7 @@ function toggleTry() {
   store.select(null) // the inspector covers the right-hand card
 }
 const askTry = (body: unknown) => api<CanvasTryResponse>('/admin/canvas/try', { method: 'POST', body })
+const testPlugin = (body: unknown) => api('/admin/canvas/test-plugin', { method: 'POST', body })
 const askBatch = (body: unknown) => api<CanvasTryBatchResponse>('/admin/canvas/try-batch', { method: 'POST', body })
 function clearRun() {
   board.value?.run?.stop()
@@ -542,6 +548,7 @@ const runLines = computed((): RunLine[] => (tryRun.value?.view.steps ?? []).slic
 const cardText = computed(() => {
   const a = tryRun.value?.answer
   if (!a) return ''
+  if (a.trace?.paused) return 'Đã chạy riêng bước ' + nameOfBlock(a.path.at(-1)?.node)
   return a.outcome === 'stopped' ? `Dừng ở ${nameOfBlock(a.stoppedAt?.node)}: ${a.stoppedAt?.message ?? ''}` : `Kết thúc: ${nameOfBlock(tryRun.value!.view.steps.at(-1)?.node)}`
 })
 function setStepMode(on: boolean) { wantStep.value = on; board.value?.run?.setStep(on) }
@@ -913,17 +920,27 @@ const openNewer = () => run('Đang mở…', async () => {
           <UiButton id="c-undo" size="sm" aria-label="Hoàn tác" title="Hoàn tác (Ctrl+Z)" :disabled="!state.canUndo" @click="store.undo()">↶ Hoàn tác</UiButton>
           <UiButton id="c-redo" size="sm" aria-label="Làm lại" title="Làm lại (Ctrl+Shift+Z)" :disabled="!state.canRedo" @click="store.redo()">↷ Làm lại</UiButton>
         </div>
-        <UiButton v-if="isNew" id="c-ai" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `✦ AI vẽ ${t('quyTrinh')}` }}</UiButton>
+        <UiButton v-if="isNew && !studio" id="c-ai" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `✦ AI vẽ ${t('quyTrinh')}` }}</UiButton>
+        <JsonEditor v-if="!showStart && !offer && !busy && editable" :graph="graph" :base-version="baseVersion" @apply="store.swap($event)" />
         <UiButton v-if="!showStart" id="c-try" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">▶ Chạy thử</UiButton>
-        <UiButton id="c-import" aria-label="Nạp / Xuất gói" @click="openImport()">⇅ Nạp / Xuất</UiButton>
-        <UiButton id="c-deploy" variant="primary" :disabled="!!busy || !!offer || errors.length > 0 || checkFailed || !!conflict || viewOnly !== null" @click="askDeploy">Triển khai bản mới</UiButton>
+        <UiButton v-if="showStart && !offer" id="c-registers" @click="navigate('registers')">Sổ dữ liệu</UiButton>
+        <StudioPanel v-if="(showStart || studio) && !offer" :graph="graph" :roles="catalog.roles" :user-roles="userRoles"
+          @edit-field="(id, fieldId) => openSetup(id, { kind: 'field', nodeId: id, fieldId })"
+          @load="(g) => { studio = true; openGraph(g, null) }" @update="(g) => store.swap(g)" />
+        <UiButton v-if="!studio" id="c-import" aria-label="Nạp / Xuất gói" @click="openImport()">⇅ Nạp / Xuất</UiButton>
+        <UiButton v-if="!studio" id="c-deploy" variant="primary" :disabled="!!busy || !!offer || errors.length > 0 || checkFailed || !!conflict || viewOnly !== null" @click="askDeploy">Triển khai bản mới</UiButton>
       </div>
       </div>
       <div class="flex min-h-0 flex-1">
         <Palette :away="side === 'try'" @pick="board.pick($event)" @drag="board.drag($event)" />
         <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div v-if="guide && !showStart && !studio && side !== 'try'" class="flex flex-wrap items-center gap-3 border-b border-ash bg-canvas px-4 py-2 text-small">
+          <p class="min-w-48 flex-1">{{ T('quyTrinh') }} bắt đầu khi có người nộp biểu mẫu. Chọn đường nối rồi nhấn <kbd class="font-semibold">/</kbd> để chèn bước.</p>
+          <UiButton size="sm" @click="openSetup('start')">Thiết lập biểu mẫu</UiButton>
+          <UiButton size="sm" variant="link" @click="guide = false">Ẩn hướng dẫn</UiButton>
+        </div>
         <div class="@container relative min-h-80 min-w-0 flex-1 overflow-hidden">
-        <CanvasBoard ref="board" :graph="graph" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
+        <CanvasBoard ref="board" display-options :graph="graph" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
           :overlay="overlay" :assistant-notes="blockNotes" :catalog="catalog" :try-open="side === 'try'" @run-state="runState = $event"
           @ops="dispatch" @select="pickBlock($event)" @toggle="store.toggle($event)" @select-many="store.selectMany($event)" @open-setup="openSetup" @undo="store.undo()" @redo="store.redo()"
           @unresolved="openImport($event)" @note-text="noteText" @note-link="noteLink">
@@ -936,7 +953,7 @@ const openNewer = () => run('Đang mở…', async () => {
           <div class="flex flex-col gap-4">
             <UiAlert v-if="startError" tone="error">{{ startError }}</UiAlert>
             <div class="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @4xl:grid-cols-4">
-              <StartCard @describe="openAssistant" @blank="started = true" @files="startFiles" :templates="templates" @template="startTemplate" />
+              <StartCard @describe="openAssistant" @blank="started = true; guide = true" @files="startFiles" :templates="templates" @template="startTemplate" />
               <ReadinessCard v-if="readiness !== undefined" class="min-w-0" :data="readiness" :catalog="catalog" :user-roles="userRoles" @go="navigate" />
             </div>
           </div>
@@ -992,7 +1009,7 @@ const openNewer = () => run('Đang mở…', async () => {
         </div>
         <!-- The dry-run docks as a column beside the board (the board narrows); v-show keeps its run under the inspector. -->
         <aside v-if="side === 'try'" v-show="!panelOpen" aria-label="Chạy thử" class="flex w-inspector shrink-0 flex-col border-l border-ash bg-canvas">
-          <TryPanel :graph="graph" :base-version="baseVersion" :catalog="catalog" :error-count="errors.length" :ask="askTry" :ask-batch="askBatch" @play="onPlay" @coverage="onCoverage" @focus-edge="board.run.focusEdge($event)" />
+          <TryPanel :graph="graph" :base-version="baseVersion" :catalog="catalog" :error-count="errors.length" :ask="askTry" :test-plugin="testPlugin" :ask-batch="askBatch" @play="onPlay" @coverage="onCoverage" @focus-edge="board.run.focusEdge($event)" />
           <div class="shrink-0 border-t border-ash px-4 py-2"><UiButton id="c-try-close" variant="link" @click="setMode(null)">Đóng chạy thử</UiButton></div>
         </aside>
         <aside v-if="selectedGroup" aria-label="Nhóm khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4">

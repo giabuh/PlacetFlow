@@ -5,6 +5,8 @@
 import { computed, nextTick, ref, type PropType } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
+import { childBlocks, extractChild } from '../../../../../server/canvas/child.ts'
+import { setClipboard } from '../model/clipboard.ts'
 import { titleOf } from '../model/blocks.ts'
 import { control } from '../../../ui/classes.ts'
 import type { CanvasGraph, CanvasGroup, CanvasNode } from '../model/types.ts'
@@ -33,6 +35,29 @@ function rename(value: string) {
   if (value.trim() && value.trim() !== props.group.name) emit('rename', value.trim())
   stopRenaming()
 }
+const version = ref('1.0.0')
+const inputs = ref<string[]>([])
+const outputs = ref<string[]>([])
+const status = ref('')
+const available = computed(() => props.graph.nodes.find(n => n.kind === 'start')?.props.fields.filter(f =>
+  !f.personal && !f.hint && !f.meaning && (f.type === 'string' || f.type === 'long')) ?? [])
+const snapshot = computed(() => {
+  try { return { child:extractChild(props.graph,props.group,version.value,inputs.value,outputs.value) } }
+  catch (err) { return { error:(err as Error).message } }
+})
+function copyNode() {
+  if (!snapshot.value.child) return
+  setClipboard(childBlocks(snapshot.value.child))
+  status.value = 'Đã sao chép các bước. Dán vào khung vẽ rồi chọn nhóm phụ trách từng bước.'
+}
+function download() {
+  if (!snapshot.value.child) return
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(snapshot.value.child,null,2)],{type:'application/json'}))
+  link.download = 'child-' + version.value + '.json'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href),1000)
+}
 </script>
 
 <template>
@@ -56,6 +81,35 @@ function rename(value: string) {
       <UiButton v-if="!group.auto" id="gp-rename" @click="editName">Đổi tên</UiButton>
       <UiButton id="gp-ungroup" variant="danger" @click="emit('ungroup')">Bỏ nhóm</UiButton>
     </div>
+    <details v-if="!group.auto" class="space-y-3 border-y border-ash py-3 text-body">
+      <summary id="gp-reuse" class="cursor-pointer font-semibold">Tạo khối dùng lại</summary>
+      <p class="text-small text-steel">Sao chép nhóm dưới dạng khối thu gọn, không kèm quyền. Khi dán, bạn có thể chỉnh từng bước độc lập.</p>
+      <UiField id="gp-version" label="Phiên bản">
+        <input id="gp-version" v-model="version" @input="status = ''" :class="control" maxlength="24">
+      </UiField>
+      <p v-if="snapshot.error" role="alert" class="text-small text-red-deep">{{ snapshot.error }}</p>
+      <template v-if="snapshot.child">
+        <UiButton id="gp-copy" @click="copyNode">Sao chép khối</UiButton>
+        <p v-if="status" role="status" class="text-small">{{ status }}</p>
+        <details class="space-y-3">
+          <summary class="cursor-pointer font-medium">Khai báo dữ liệu cho bản nháp</summary>
+          <p class="text-small text-steel">Các lựa chọn dưới đây chỉ áp dụng cho tệp JSON. Bản nháp chưa thể chạy riêng.</p>
+          <fieldset v-if="available.length">
+            <legend class="font-medium">Nhận từ bước bắt đầu</legend>
+            <label v-for="field in available" :key="field.id" class="flex items-center gap-2 py-1">
+              <input v-model="inputs" type="checkbox" :value="field.id">{{ field.name }}
+            </label>
+          </fieldset>
+          <fieldset>
+            <legend class="font-medium">Trả về sau khi hoàn thành</legend>
+            <label v-for="field in snapshot.child.steps.flatMap(s => s.fields)" :key="field.id" class="flex items-center gap-2 py-1">
+              <input v-model="outputs" type="checkbox" :value="field.id">{{ field.name }}
+            </label>
+          </fieldset>
+          <UiButton id="gp-download" @click="download">Tải bản nháp JSON</UiButton>
+        </details>
+      </template>
+    </details>
     <section class="flex flex-col gap-1">
       <h3 class="text-label font-semibold uppercase tracking-wider text-fog">Các khối trong nhóm</h3>
       <ol class="flex flex-col gap-1">

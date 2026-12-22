@@ -40,13 +40,15 @@ const inOrder = (cot: Record<string, SourceColumn>): [string, SourceColumn][] =>
 
 // objects: the process's data objects (lookup_<n>_<name>); sources: api.nguon_du_lieu rows keyed by view.
 // A lookup whose view is not registered is skipped; a lookup that found no row has no fields to show.
-export function linkedData(objects: Record<string, unknown> | null | undefined, vars: Record<string, unknown> | null | undefined, sources: SourceRegistry | null | undefined): LinkedBlock[] {
+export function linkedData(objects: Record<string, unknown> | null | undefined, vars: Record<string, unknown> | null | undefined, sources: SourceRegistry | null | undefined, canRead: (id: string) => boolean = () => true): LinkedBlock[] {
   return (parseLookups(objects ?? {}) as LookupSpec[]).flatMap((l) => {
     const source = Object.hasOwn(sources ?? {}, l.view) ? sources![l.view] : undefined
     if (!source?.cot) return []
     const found = isTrue(vars?.[`${l.name}_found`])
+    const columns = inOrder(source.cot).filter(([column]) => canRead(`${l.name}_${column}`))
+    if (!columns.length) return []
     const fields = found
-      ? inOrder(source.cot).map(([column, { nhan, kieu, gia_tri }]) => ({ label: nhan, value: show(vars![`${l.name}_${column}`], kieu, gia_tri) }))
+      ? columns.map(([column, { nhan, kieu, gia_tri }]) => ({ label: nhan, value: show(vars![`${l.name}_${column}`], kieu, gia_tri) }))
       : []
     return [{ name: l.name, source: source.nhan, department: source.phong_ban, found, fields }]
   })
@@ -83,7 +85,7 @@ export function staffData(doc: Document, vars: Record<string, unknown> | null | 
     const props = byTag(t, NS.flowable, 'formProperty') as Element[]
     const id = t.getAttribute('id')
     if (t.hasAttributeNS(NS.flowable, 'assignee') || props.some((p) => p.getAttribute('id') === 'decision') || !vars?.[`${id}_by`]) return []
-    const fields = props.filter((p) => vars[p.getAttribute('id')!] !== undefined).map((p) => {
+    const fields = props.filter((p) => p.getAttribute('readable') !== 'false' && vars[p.getAttribute('id')!] !== undefined).map((p) => {
       const field = { type: p.getAttribute('type') || 'string', enumValues: (byTag(p, NS.flowable, 'value') as Element[]).map((v) => ({ id: v.getAttribute('id') as string, name: v.getAttribute('name') as string })) }
       return { id: p.getAttribute('id'), name: p.getAttribute('name') || p.getAttribute('id'), value: shownValue(field, vars[p.getAttribute('id')!]) }
     })

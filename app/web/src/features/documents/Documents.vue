@@ -234,10 +234,6 @@ watch(inject(RELOAD)!, load)
               <dt class="shrink-0 text-fog">Hiệu lực đến</dt>
               <dd class="font-medium text-charcoal">{{ date(d.expires_at) || '—' }}</dd>
             </div>
-            <div class="flex items-baseline justify-between gap-3">
-              <dt class="shrink-0 text-fog">Mã băm</dt>
-              <dd class="font-mono text-micro text-slate">{{ shortId(d.id) }}</dd>
-            </div>
           </dl>
 
           <div v-if="d.revoked_at" class="flex flex-col gap-0.5 rounded-input bg-red-tint px-2.5 py-1.5 text-small" data-thu-hoi>
@@ -256,12 +252,15 @@ watch(inject(RELOAD)!, load)
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5 border-t border-ash pt-3">
+          <UiButton size="sm" variant="primary" :disabled="!!busy" @click="viewPdf(d)">Xem PDF</UiButton>
           <UiButton size="sm" :disabled="!!busy" @click="download(d)">Tải PDF</UiButton>
-          <UiButton size="sm" :disabled="!!busy" @click="viewPdf(d)">Xem PDF</UiButton>
           <a :href="`/v/${d.id}`" target="_blank" rel="noopener"
             class="inline-flex h-8 items-center rounded-button border border-ash bg-canvas px-2.5 text-small font-medium text-charcoal hover:bg-paper">Mở trang kiểm chứng</a>
-          <UiButton v-if="d.can_revoke" class="ml-auto" variant="link-danger" size="sm" :disabled="!!busy" @click="startRevoke(d)">Thu hồi</UiButton>
-          <UiButton v-if="d.can_reissue" class="ml-auto" size="sm" :disabled="!!busy" @click="startReissue(d)">Cấp lại</UiButton>
+          <details v-if="d.can_revoke || d.can_reissue" class="w-full">
+            <summary class="cursor-pointer py-2 text-small font-medium text-steel">Quản lý hiệu lực</summary>
+            <UiButton v-if="d.can_revoke" class="ml-auto" variant="link-danger" size="sm" :disabled="!!busy" @click="startRevoke(d)">Thu hồi</UiButton>
+            <UiButton v-if="d.can_reissue" class="ml-auto" size="sm" :disabled="!!busy" @click="startReissue(d)">Cấp lại</UiButton>
+          </details>
         </div>
       </li>
     </ul>
@@ -277,11 +276,8 @@ watch(inject(RELOAD)!, load)
       <p class="text-fog">{{ busy ? 'Đang tải…' : docs.length ? `Không có ${t('vanBan')} nào khớp bộ lọc.` : `Chưa có ${t('vanBan')} nào.` }}</p>
     </UiPanel>
 
-    <UiPanel v-if="docs.length" :title="`Sổ ghi ${t('vanBan')}`"
-      description="Mỗi lần cấp, thu hồi được ghi nối tiếp; mã băm sau chứa mã băm trước, sửa một dòng là đứt chuỗi." flush>
-      <template #actions>
-        <UiBadge tone="good">Chuỗi nguyên vẹn · {{ docs.length }} dòng</UiBadge>
-      </template>
+    <details v-if="docs.length" class="rounded-card border border-ash bg-canvas">
+      <summary class="cursor-pointer p-4 text-body font-semibold">Sổ ghi {{ t('vanBan') }} · {{ docs.length }}</summary>
       <UiTable :columns="ledgerColumns" :rows="docs" :page-size="5">
         <template #cell-at="{ row: d }"><span class="text-slate">{{ shortDateTime(d.issued_at) }}</span></template>
         <template #cell-event="{ row: d }">
@@ -291,7 +287,7 @@ watch(inject(RELOAD)!, load)
         <template #cell-holder="{ row: d }">{{ d.full_name ? `${d.full_name} (${d.holder_id})` : d.holder_id }}</template>
         <template #cell-hash="{ row: d }"><span class="font-mono text-micro text-slate">{{ shortId(d.id) }}</span></template>
       </UiTable>
-    </UiPanel>
+    </details>
 
     <UiDialog :open="!!revoking" danger :title="`Thu hồi ${t('vanBan')}`"
       :description="revoking ? `${revoking.doc_type_label} — ${revoking.full_name} (${revoking.holder_id})` : ''"

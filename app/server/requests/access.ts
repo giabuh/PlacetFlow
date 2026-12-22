@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Who may start a process and who may act on a task; completing a task with its approval trail.
 import { createHash } from 'node:crypto'
+import { fieldAccess } from '../workflow/task-fields.ts'
 import { HttpError } from '../errors.ts'
 import type { AuthUser } from '../infra/platform.ts'
 import type { DeviceKind } from '../canvas/types.ts'
 import { checkDeviceFiles, headFrom, instanceFiles, BAD_FILE, MAX_FILE_BYTES } from './device.ts'
 import { checkStepUp } from './step-up.ts'
-import { isSystemProcess, keyOf } from '../workflow/system.ts'
+import { isCheck } from '../studio/parallel.ts'
+import { releasedPage } from '../studio/routes.ts'
+import { isStudioKey, isSystemProcess, keyOf } from '../workflow/system.ts'
 import { HANG_CHO } from '../workflow/cong-khai.ts'
 import { toVariables } from '../workflow/forms.ts'
 import { canStart } from './catalog.ts'
@@ -129,7 +132,8 @@ async function taskHasFile(svc: string, user: AuthUser, taskId: unknown, key: st
     gw<FlowableVariable[]>(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`),
     deviceInfoOf(svc, task.processDefinitionId),
   ])
-  return instanceFiles(info.deviceFields, Object.fromEntries(vars.map((v) => [v.name, v.value]))).has(key)
+  const access = fieldAccess(info.taskFields, task.taskDefinitionKey)
+  return instanceFiles(info.deviceFields, access.project(Object.fromEntries(vars.map((v) => [v.name, v.value])))).has(key)
 }
 
 // Returns the definition when the user may start it; hidden processes answer 403 on every route.
@@ -138,7 +142,7 @@ async function startableDefinition(svc: string, user: AuthUser, processId: unkno
     gw<FlowableProcessDefinition>(svc, `/workflow/repository/process-definitions/${enc(String(processId))}`),
     gw<IdentityLink[]>(svc, `/workflow/repository/process-definitions/${enc(String(processId))}/identitylinks`),
   ])
-  if (isSystemProcess(def.key) || !canStart(links, user.roles)) throw new HttpError(403, `Bạn không được khởi tạo ${await w('quyTrinh')} này`)
+  if (isStudioKey(def.key) || isSystemProcess(def.key) || !canStart(links, user.roles)) throw new HttpError(403, `Bạn không được khởi tạo ${await w('quyTrinh')} này`)
   return def
 }
 
@@ -166,17 +170,42 @@ async function readTaskForm(svc: string, taskId: string): Promise<FormProperty[]
 }
 
 // troLy: { viec, cau } when the assistant prepared this decision; recorded in the black box only, never in the workflow.
-async function completeTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy }: { troLy?: TroLyMark } = {}): Promise<void> {
-  const props = await readTaskForm(svc, task.id)
+// Flowable's join updates the same execution tree. Serialize only sibling decisions
+// in this BFF and re-read variables inside the queue. Never replay an uncertain write.
+const decisions = new Map<string,Promise<void>>()
+async function completeTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, options: { troLy?: TroLyMark } = {}) {
+  const submit = () => submitTask(svc, user, task, values, options)
+  if (!isStudioKey(task.processDefinitionId) || !isCheck(task.taskDefinitionKey)) return submit()
+  const id = task.processInstanceId
+  const current = (decisions.get(id) ?? Promise.resolve()).then(submit, submit)
+  decisions.set(id, current)
+  try { await current }
+  finally { if (decisions.get(id) === current) decisions.delete(id) }
+}
+
+async function submitTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy }: { troLy?: TroLyMark } = {}): Promise<void> {
+  const form = await readTaskForm(svc, task.id)
   const info = await deviceInfoOf(svc, task.processDefinitionId)
+  if (isStudioKey(task.processDefinitionId)) await releasedPage(gw, svc, task.processDefinitionId, task.taskDefinitionKey, user.roles)
+  const access = fieldAccess(info.taskFields, task.taskDefinitionKey, form)
+  const props = access.editable(form)
+  const permitted = new Set(props.filter((p) => p.writable).map((p) => p.id))
+  if (values && typeof values === 'object' && Object.keys(values).some((key) => !permitted.has(key))) {
+    throw new HttpError(400, 'Có trường không được phép sửa ở bước này')
+  }
   const passkey = info.passkeySteps.includes(task.taskDefinitionKey)
   if (passkey && troLy) throw new HttpError(403, 'Bước này cần xác nhận bằng passkey, trợ lý không duyệt thay được.')
   const vars = await gw<FlowableVariable[]>(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
   const previous = Object.fromEntries(vars.map((v) => [v.name, v.value]))
+  if (isStudioKey(task.processDefinitionId) && isCheck(task.taskDefinitionKey)) {
+    const other = task.taskDefinitionKey === 'reviewOne' ? 'reviewTwo_by' : 'reviewOne_by'
+    if (!user.username || previous.initiator === user.username || previous[other] === user.username)
+      throw new HttpError(403,'Cần người khác xét duyệt độc lập.')
+  }
   const draft = validateDraft(props, values, false, { previous })
   checkAttachment(draft.values)
   // A file the request already holds stays attachable (a revision keeps earlier files, legacy ones included).
-  await checkDeviceFiles(headFrom(getFile, (res) => ownedBy(res, user.username)), props, draft.values, instanceFiles(info.deviceFields, previous))
+  await checkDeviceFiles(headFrom(getFile, (res) => ownedBy(res, user.username)), props, draft.values, instanceFiles(info.deviceFields, access.project(previous)))
   let variables: FlowableTaskVariable[] = toVariables(props, draft.values, { previous })
   const decidedAt = hopDenOutbox?.nowIso ? hopDenOutbox.nowIso() : new Date().toISOString()
   if (!isReview(props)) {

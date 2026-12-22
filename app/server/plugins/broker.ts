@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { observed } from './readiness.ts'
+import { resolveOperation } from './operations.ts'
 // The only door a plugin has to Flowable. A plugin calls /api/plugin/jobs/* with its own token; the BFF takes the external-worker
 // job on its behalf, hands over only the inputs and config the block declares, checks the answer against the manifest and
 // completes (or fails) the job. The plugin never sees a process id, an initiator or any other variable.
@@ -8,7 +10,7 @@ import type { Ctx } from '../index.ts'
 import { definitionConfig, parsePlugins } from '../workflow/bpmn.ts'
 import { topicOf, majorOf } from './manifest.ts'
 import { getPlugin, logRun } from './registry.ts'
-import type { PluginAcquireResponse, PluginCompletion, PluginDecl, PluginGw, PluginJobOkResponse, PluginManifest, PluginRow, PluginRunRow, PluginValueType } from './types.ts'
+import type { PluginAcquireResponse, PluginCompletion, PluginContract, PluginDecl, PluginGw, PluginJobOkResponse, PluginManifest, PluginRow, PluginRunRow, PluginValueType } from './types.ts'
 
 const enc = encodeURIComponent
 // A maximal valid result (20 writes x 2000 chars) is ~240 KB when the plugin's JSON escapes non-ASCII text (Python's default).
@@ -62,8 +64,8 @@ function defaultDeclOf(gw: PluginGw): DeclOfFn {
 }
 
 // Only what the manifest declares: a read id it does not list is never sent.
-const sentInputs = (plugin: PluginRow, decl: PluginDecl, variables: Record<string, unknown>): Record<string, string | number | boolean | null> => {
-  const reads = new Set(plugin.manifest.reads.map((r) => r.id))
+const sentInputs = (op: PluginContract, decl: PluginDecl, variables: Record<string, unknown>): Record<string, string | number | boolean | null> => {
+  const reads = new Set(op.reads.map((r) => r.id))
   return Object.fromEntries(Object.entries(inputsFor(decl, variables)).filter(([k]) => reads.has(k))) as Record<string, string | number | boolean | null>
 }
 
@@ -110,35 +112,42 @@ export function pluginBroker(app: FastifyInstance, { gw, bffToken, deps = {} }: 
   })
   // The job as Flowable holds it: it must be locked by this plugin (Flowable answers 404 for an unknown job) and its element's declaration
   // must be this plugin at the installed major, so a plugin upgraded since acquiring cannot finish an old-major job.
-  const own = async (plugin: PluginRow, jobId: string): Promise<JobEntry> => {
+  const own = async (plugin: PluginRow, jobId: string): Promise<JobEntry & { op: PluginContract }> => {
     const svc = await bffToken()
     const job = await gw<BrokerJob | null>(svc, `/workflow-jobs/jobs/${enc(jobId)}`)
     if (job?.lockOwner !== workerOf(plugin)) throw new HttpError(403, 'Việc này không thuộc plugin')
     const decl = await declOf(svc, job.processDefinitionId, job.elementId)
     if (!decl || decl.plugin !== plugin.id || decl.major !== majorOf(plugin.manifest.version)) throw new HttpError(403, 'Việc này không thuộc plugin')
+    const op = resolveOperation(plugin.manifest, decl)
+    if (!op) throw new HttpError(403, 'Thao tác hoặc phiên bản plugin không khớp')
     // For the run log only, so a failed read never blocks the job ({} since plugin_run.inputs is NOT NULL).
     // shortcut: recomputed now, so a parallel branch that changed a bound field since acquire shows its new value; store inputs at acquire if that matters.
-    const inputs = await variablesOf(svc, job.processInstanceId).then((v) => sentInputs(plugin, decl, v), () => ({}))
-    return { processInstanceId: job.processInstanceId, elementId: job.elementId, retries: job.retries, inputs }
+    const inputs = await variablesOf(svc, job.processInstanceId).then((v) => sentInputs(op, decl, v), () => ({}))
+    return { processInstanceId: job.processInstanceId, elementId: job.elementId, retries: job.retries, inputs, op }
   }
 
   app.post('/api/plugin/jobs/acquire', { ...BODY, ...limit }, async (req): Promise<PluginAcquireResponse> => {
     const plugin = await enabled(req)
+    const reported = req.headers['x-placetflow-version']
+    if (reported !== undefined && reported !== plugin.version) throw new HttpError(409,'Phiên bản tiến trình không khớp tiện ích đã cài.')
     const topic = topicOf(plugin.manifest)
     const svc = await bffToken()
     const [job] = await gw<BrokerJob[]>(svc, '/workflow-jobs/acquire/jobs', {
       method: 'POST', body: { topic, workerId: workerOf(plugin), lockDuration: 'PT5M', numberOfTasks: 1 },
     })
+    observed(app,plugin,reported)
     if (!job) return { jobs: [] }
     const entry: JobEntry & { pluginId: string; topic: string } = { pluginId: plugin.id, topic, processInstanceId: job.processInstanceId, elementId: job.elementId, retries: job.retries, inputs: {} }
     try {
       const decl = await declOf(svc, job.processDefinitionId, job.elementId)
       if (!decl || decl.plugin !== plugin.id || decl.major !== majorOf(plugin.manifest.version)) throw new Error('Khai báo khối plugin không khớp với plugin đã cài')
-      entry.inputs = sentInputs(plugin, decl, await variablesOf(svc, job.processInstanceId))
+      const op = resolveOperation(plugin.manifest, decl)
+      if (!op) throw new Error('Thao tác hoặc phiên bản plugin không khớp')
+      entry.inputs = sentInputs(op, decl, await variablesOf(svc, job.processInstanceId))
       // Only what the manifest declares: a config id it does not list is never sent.
-      const keys = new Set(plugin.manifest.config.map((c) => c.id))
+      const keys = new Set(op.config.map((c) => c.id))
       const config = Object.fromEntries(Object.entries(decl.config).filter(([k]) => keys.has(k)))
-      return { jobs: [{ jobId: job.id, config, inputs: entry.inputs }] }
+      return { jobs: [{ jobId: job.id, ...(decl.operation ? { operation: decl.operation, version: decl.version } : {}), config, inputs: entry.inputs }] }
     } catch (err) {
       // Never leave the job locked for five minutes because the BFF could not prepare it.
       app.log.error({ err, detail: (err as { detail?: unknown }).detail, job: job.id, plugin: plugin.id }, 'plugin job not prepared')
@@ -153,14 +162,14 @@ export function pluginBroker(app: FastifyInstance, { gw, bffToken, deps = {} }: 
     const { jobId } = req.params as { jobId: string }
     const entry = await own(plugin, jobId)
     let result: PluginCompletion
-    try { result = checkResult(plugin.manifest, req.body) } catch (err) {
+    try { result = checkResult(entry.op, req.body) } catch (err) {
       await failJob(plugin, jobId, entry, (err as Error).message).catch((e) => app.log.error({ err: e, job: jobId }, 'plugin job fail report'))
       await record(plugin, jobId, entry, { outcome: 'rejected', message: (err as Error).message.slice(0, 500) })
       throw err
     }
     // A Flowable error here propagates as a failure: the job stays locked so the plugin may try again.
     await gw(await bffToken(), `/workflow-jobs/acquire/jobs/${enc(jobId)}/complete`, {
-      method: 'POST', body: { workerId: workerOf(plugin), variables: resultVariables(entry.elementId, plugin.manifest, result) },
+      method: 'POST', body: { workerId: workerOf(plugin), variables: resultVariables(entry.elementId, entry.op, result) },
     })
     await record(plugin, jobId, entry, { outcome: 'done', port: result.port, writes: result.writes })
     return { ok: true }

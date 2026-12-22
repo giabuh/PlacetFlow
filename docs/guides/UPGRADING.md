@@ -3,6 +3,14 @@
 
 Các bước cho máy đã cài bản trước. Bản cài mới không cần đọc trang này. Quy trình chung (sao lưu, kéo mã, dựng lại bằng `--force-recreate`, kiểm) nằm ở [Vận hành](VAN_HANH.md); trang này chỉ ghi bước riêng của từng thay đổi.
 
+## Nhánh super-upgrade · thử nghiệm trước khi phát hành
+
+Giữ bản sao của toàn bộ hệ thống và kiểm tra trên môi trường riêng trước khi nâng cấp. Chạy các migration theo thứ tự đến 046 bằng công cụ nâng cấp của dự án. Chỉ mục mới phục vụ danh sách đề nghị có thể chặn ghi trong lúc tạo. Với bảng lớn, lên lịch bảo trì hoặc nhờ quản trị cơ sở dữ liệu tạo trước cùng chỉ mục bằng `CREATE INDEX CONCURRENTLY` ngoài giao dịch. Kiểm tra chỉ mục hợp lệ trước khi tiếp tục.
+
+Trong **Quản lý quy trình**, kiểm tra bản nháp bằng từng vai, thử liên kết khách đã hết hạn và mở một việc của phiên bản trước. Khi quay về bản phát hành cũ, xem lại liên kết công khai và kiểm tra các việc đang chạy. Thao tác này chỉ đổi phiên bản dùng cho lượt khởi tạo tiếp theo. Dữ liệu và cấu trúc bảng vẫn giữ nguyên.
+
+Trong **Sổ dữ liệu**, kiểm tra nhóm được xem và chỉnh sửa. Sau khi nhập mẫu từ Hub, gán quyền và kiểm tra lịch trước khi bật. Khi khôi phục, đối chiếu mã thiết bị, các dòng liên kết, người duyệt, lịch sử và số lần thông báo trước khi bật lại tiến trình chạy lịch. Xem [kết quả thử khôi phục và giới hạn](../product-rediscovery/PHASE_6.md).
+
 ## Cổng lưu trữ tệp, giới hạn theo người dùng, kho Parquet và quét mã độc (12/2026)
 
 Sau `git pull`, chạy lại `./scripts/up.sh`: script này dựng lại ứng dụng và khởi động lại cổng đang chạy (cổng đọc `platform/apisix/apisix.yaml` chỉ lúc khởi động). Nếu tự dựng bằng `docker compose up -d --build --force-recreate app` thì phải chạy thêm `docker compose restart gateway`, nếu không route `/storage` rơi vào ứng dụng và `app` thoát sau khoảng 5 phút chờ nền tảng. `./scripts/up.sh` tự thêm `LAKE_DB_PASSWORD` vào `.env` cũ (không đổi giá trị nào khác). Bốn thay đổi này đều không bắt buộc bật gì thêm: `lake`, `scan` và số liệu cảm biến là profile tùy chọn ([ARCHITECTURE.md](../ARCHITECTURE.md#nguyên-lý-thiết-kế-dx-os-i-iv)). Mô hình nhúng mặc định đổi sang `bge-m3`; nếu đã đặt `EMBED_MODEL=embeddinggemma` thì giữ nguyên. Chat, Node-RED và plugin mẫu nay khai trong `app/compose.yml`, nên `.env` cần `COMPOSE_FILE=docker-compose.yml:app/compose.yml` (bản cài do `init-env.sh` sinh đã có).

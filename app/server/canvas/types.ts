@@ -51,6 +51,7 @@ export type CanvasProcessMeta = {
   licence: CanvasLicence | null
   doc: string
   congKhai?: CongKhai
+  workspace?: import('../studio/workspace.ts').Workspace
   luuTru?: number
 }
 
@@ -162,7 +163,7 @@ export type CanvasWriteProps = {
   fields: CanvasWriteField[]
 }
 
-export type CanvasPluginProps = {
+export type CanvasPluginProps = import('../plugins/types.ts').PluginPin & {
   plugin: string
   major: number
   config: Record<string, string | number>
@@ -412,7 +413,7 @@ export type CanvasWriteDecl = {
   fields: CanvasWriteDeclField[]
 }
 
-export type CanvasPluginDecl = {
+export type CanvasPluginDecl = import('../plugins/types.ts').PluginPin & {
   plugin: string
   major: number
   config: Record<string, string | number>
@@ -474,7 +475,27 @@ export type CanvasTryDefault = {
   column: string
 }
 
+export type TryDatum = { label: string; value: string | number | boolean }
+export type TryFrame = {
+  node: string
+  visit: number
+  input: TryDatum[]
+  output: TryDatum[]
+  why: string
+  port: string | null
+  options?: { id: string; label: string }[]
+  test?: { label: string; inputs: TryDatum[]; status?: 'pending' | 'sent' | 'uncertain' }
+}
+export type TryTrace = { id: string; frames: TryFrame[]; paused?: boolean }
+export type TryRecording = {
+  frames: { frame: TryFrame; writes: CanvasTypedVar[]; reasons: string[] }[]
+  prefix: CanvasTryStep[]
+  one?: boolean
+  port?: string
+}
+
 export type CanvasTryRunInput = {
+  recording?: TryRecording
   sources?: CanvasSources
   roles?: CanvasRole[] | null
   terms?: Partial<Terms>
@@ -535,6 +556,7 @@ export type CanvasFromSpecResponse = {
 }
 
 export type CanvasTryResponse = CanvasTryWalkResult & {
+  trace?: TryTrace
   defaults: CanvasTryDefault[]
 }
 

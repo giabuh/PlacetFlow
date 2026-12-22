@@ -55,8 +55,8 @@ test('plugin-thu: a plugin that never completes times out', { skip }, () => {
 test('plugin-kiem: template ok, bad manifest exits 1 with problems', { skip }, () => {
   assert.equal(run('plugin-kiem.mts', manifest).status, 0)
   const bad = join(mkdtempSync(join(tmpdir(), 'pk-')), 'plugin.json')
-  writeFileSync(bad, '{"schema":2}')
+  writeFileSync(bad, '{"schema":3}')
   const r = run('plugin-kiem.mts', bad)
   assert.equal(r.status, 1)
-  assert.match(r.stderr, /schema phải là 1/)
+  assert.match(r.stderr, /schema phải là 1 hoặc 2/)
 })

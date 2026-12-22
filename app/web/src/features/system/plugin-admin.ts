@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Pure helpers of the plugin admin page: what a manifest may touch, and what an install preview allows.
-import type { PluginInstallResponse, PluginManifest, PluginPreviewResponse } from '../../../../server/plugins/types.ts'
+import type { PluginContract, PluginInstallResponse, PluginManifest, PluginPreviewResponse } from '../../../../server/plugins/types.ts'
 
 export type InstallState = 'invalid' | 'new' | 'upgrade' | 'major-blocked'
 export type InstallOutcome = 'secret' | 'no-secret' | 'upgrade'
@@ -8,12 +8,19 @@ export type InstallOutcome = 'secret' | 'no-secret' | 'upgrade'
 const names = (list: Array<{ id: string; label?: string }> | null | undefined): string => (list ?? []).map((x) => x.label || x.id).join(', ')
 
 // The lines an admin reads before installing: reads, writes, branches, egress, license.
-export function permissionLines(m: Pick<PluginManifest, 'reads' | 'writes' | 'ports' | 'egress' | 'license'>): string[] {
-  const reads = names(m.reads), writes = names(m.writes), egress = m.egress ?? []
+function dataLines(m: PluginContract): string[] {
+  const reads = names(m.reads), writes = names(m.writes)
   return [
     reads ? `Đọc từ hồ sơ: ${reads}` : 'Không đọc dữ liệu nào của hồ sơ',
     writes ? `Ghi lại vào hồ sơ: ${writes}` : 'Không ghi dữ liệu nào vào hồ sơ',
     `Rẽ nhánh: ${names(m.ports)}`,
+  ]
+}
+
+export function permissionLines(m: PluginManifest): string[] {
+  const egress = m.egress ?? []
+  return [
+    ...(m.schema === 2 ? m.operations.flatMap((op) => [op.title, ...dataLines(op)]) : dataLines(m)),
     egress.length ? `Gửi dữ liệu ra ngoài tới: ${egress.join(', ')}` : 'Không gửi dữ liệu ra ngoài',
     `Giấy phép: ${m.license}`,
   ]

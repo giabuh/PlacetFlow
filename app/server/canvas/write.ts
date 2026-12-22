@@ -150,7 +150,7 @@ ${[...shapes, ...edges].join('\n')}
   </bpmndi:BPMNDiagram>`
 }
 
-export function graphToPackage(graph: CanvasGraph, { sources }: { sources: CanvasSources }): CanvasPackage {
+export function graphToPackage(graph: CanvasGraph, { sources }: { sources: CanvasSources }, taskFields?: Record<string, { read: string[]; write: string[] }>): CanvasPackage {
   const g = prepareGraph(graph, { sources })
   const { key, name, licence } = g.process
   const byId = new Map(g.nodes.map((n) => [n.id, n]))
@@ -178,6 +178,7 @@ export function graphToPackage(graph: CanvasGraph, { sources }: { sources: Canva
   const ruleKey = g.tables.find((t) => t.role === 'reasons')?.key ?? null
   const objects: string[] = dataObjectXml({ description: g.process.description, department: g.process.department, managers: g.process.managers,
     lookups: [], document: g.document && { template: g.document.template, ledger: g.document.ledger }, ai: g.screening }, ruleKey)
+  if (taskFields) objects.push(`    <dataObject id="taskFields" name="taskFields" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${esc(JSON.stringify(taskFields))}</flowable:value></extensionElements></dataObject>`)
   // dataObjectXml numbers lookups by position; the ids reserved for them use order, so they are written here, where it puts them.
   objects.splice(objects.findIndex((o) => o.includes('id="quanLyNhom"')) + 1, 0, ...g.lookups.map((l) => {
     const id = esc(`lookup_${l.order}_${l.name}`)
@@ -213,6 +214,7 @@ export function graphToPackage(graph: CanvasGraph, { sources }: { sources: Canva
     ['congKhai', g.process.congKhai && JSON.stringify(canonCongKhai(g.process.congKhai))],
     ['hangCho', Object.keys(hangCho).length && JSON.stringify(hangCho)],
     ['caNhan', Object.keys(caNhan).length && JSON.stringify(caNhan)],
+    ['giaoDien', g.process.workspace && JSON.stringify(g.process.workspace)],
     ['luuTru', g.process.luuTru !== undefined && String(g.process.luuTru)],
   ] as [string, string | false | 0 | undefined][]) {
     if (text) objects.push(`    <dataObject id="${id}" name="${id}" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>${esc(text)}</flowable:value></extensionElements>\n    </dataObject>`)

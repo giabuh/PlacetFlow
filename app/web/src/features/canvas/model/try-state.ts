@@ -55,7 +55,7 @@ export function tryInputs(graph: CanvasGraph, catalog: CanvasCatalog): TryInputs
     // A plugin step is never called in a dry run: its manifest says which port it takes, and the person may pick another.
     plugins: of('plugin').flatMap((n) => {
       const m = manifestOf(catalog, n as PluginNode) as CatalogPlugin | null
-      return m ? [{ id: n.id, name: nameOf(n), ports: m.ports.map((p) => ({ value: p.id, label: p.label })) }] : []
+      return m ? [{ id: n.id, name: nameOf(n), sample: m.tryResult, ports: m.ports.map((p) => ({ value: p.id, label: p.label })) }] : []
     }),
   }
 }

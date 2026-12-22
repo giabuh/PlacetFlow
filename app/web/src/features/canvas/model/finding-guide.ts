@@ -109,10 +109,12 @@ export const EDGE_PORT_PATH_CODES = new Set([
 ])
 export const ISSUE_LEDGER_CODES = new Set(['template-missing', 'template-unknown', 'ledger-template', 'ledger-lookup', 'ledger-unit', 'ledger-bgd', 'issue-path', 'issue-stale-note', 'no-recheck'])
 export const WRITE_CODES = new Set(['write-setup', 'write-path'])
-export const PLUGIN_CODES = new Set(['plugin-missing', 'plugin-major', 'plugin-input', 'plugin-config'])
+export const PLUGIN_CODES = new Set(['plugin-missing', 'plugin-major', 'plugin-operation', 'plugin-ports', 'plugin-input', 'plugin-config'])
 const PLUGIN_GUIDE: Record<string, [string, string, string]> = {
   'plugin-missing': ['Cài hoặc bật lại plugin, hoặc thay khối', 'Plugin chưa cài', 'Mở khối'],
   'plugin-major': ['Thay khối bằng bản plugin đang cài', 'Plugin khác bản', 'Mở khối'],
+  'plugin-operation': ['Chọn lại thao tác từ bản plugin đã cài', 'Thiếu thao tác', 'Mở khối'],
+  'plugin-ports': ['Kiểm tra các nhánh ra của thao tác', 'Nhánh ra không khớp', 'Mở khối'],
   'plugin-input': ['Chọn mục dữ liệu gửi cho plugin', 'Thiếu dữ liệu gửi đi', 'Chọn dữ liệu gửi đi'],
   'plugin-config': ['Hoàn tất thiết lập của plugin', 'Thiết lập plugin chưa đúng', 'Mở thiết lập plugin'],
 }

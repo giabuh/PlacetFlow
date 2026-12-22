@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { resolveOperation } from '../plugins/operations.ts'
 // The flow rules of the graph checks (spec §6.2, §6.3) and the data map (§6.5): must-analyses over the edges, solved
 // to a fixpoint, with witness paths for what may be undefined or stale.
 import { portsOf, HUMAN, ISSUE, effectiveExceptionNote, hiddenPlan, sortCanonical } from './model.ts'
@@ -107,7 +108,7 @@ export function genOf(graph: CanvasGraph, node: CanvasNode, port: string, ctx?: 
       add('issued')
       break
     case 'plugin':
-      add(`pl_${node.id}_port`, ...(ctx?.plugins?.get(`plugin.${(props as PluginNode['props']).plugin}.v${(props as PluginNode['props']).major}`)?.writes ?? []).map((w) => `pl_${node.id}_${w.id}`))
+      add(`pl_${node.id}_port`, ...(resolveOperation(ctx?.plugins?.get(`plugin.${node.props.plugin}.v${node.props.major}`), node.props)?.writes ?? []).map((w) => `pl_${node.id}_${w.id}`))
       break
   }
   return gen

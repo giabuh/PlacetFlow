@@ -9,6 +9,8 @@ export type ApiOptions = {
   raw?: boolean
 }
 
+export const mockApi = false
+
 export const kc = new Keycloak({
   url: import.meta.env.VITE_KEYCLOAK_URL ?? `${location.origin}/auth`,
   realm: 'placetflow',
