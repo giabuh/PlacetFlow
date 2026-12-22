@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { flowOf, generatedPages, repair, resolveApp } from '../app.ts'
+import { contextOf, flowOf, generatedPages, repair, resolveApp } from '../app.ts'
 import { instantiate } from '../solution.ts'
 import { templates } from '../templates.ts'
 import { defaultWorkspace, isWorkspace, workspaceOf, type Page, type Workspace } from '../workspace.ts'
@@ -59,6 +59,23 @@ test('a page cannot lose its form, hide a required field or point outside the ap
   assert.deepEqual(codes(customized({ blocks: [{ id: 'form', type: 'form' }, { id: 'b', type: 'button', action: { kind: 'start', workflow: 'khac', map: { a: 'bin' } } }] })),
     ['workflow-missing', 'field-missing'])
   assert.deepEqual(codes({ ...defaultWorkspace(), record: { register: '00000000-0000-4000-8000-000000000000', code: 'gone', columns: {} } }), ['field-missing', 'register-missing'])
+})
+
+test('before means on a path to the step, not earlier in the drawing: a shortcut hides nothing and reveals nothing', () => {
+  // small cases go straight to check, large ones pass count and approve first; approve can send a case back for more information
+  const g = graph()
+  const staff = (id: string, field: string) => ({ ...g.nodes.find((n) => n.id === 'stage1')!, id, name: id, props: { groups: ['kho'], groupFrom: null, fields: [{ id: field, name: field, type: 'string', required: true }] } })
+  const line = (source: string, target: string, port = 'out') => ({ id: source + target, source, port, target, label: '' })
+  g.nodes = [g.nodes[0], { id: 'size', kind: 'branch', name: 'Cỡ' }, staff('check', 'account'), staff('count', 'counted'), staff('approve', 'opinion'), staff('back', 'more'), g.nodes.at(-1)!] as typeof g.nodes
+  g.edges = [line('start', 'size'), line('size', 'check', 'small'), line('size', 'count', 'large'), line('count', 'approve'), line('approve', 'check'),
+    line('approve', 'back', 'more'), line('back', 'count'), line('check', 'end-approved')]
+  const f = flowOf(g)
+  const sees = (step: string) => contextOf(f, step).map((x) => x.id).filter((id) => !['title', 'sku', 'quantity'].includes(id))
+  assert.deepEqual(f.steps.map((s) => s.id).slice(0, 2), ['count', 'approve'])
+  assert.deepEqual(sees('check').sort(), ['counted', 'opinion'])
+  assert.deepEqual(sees('approve'), ['counted'])
+  assert.deepEqual(sees('count'), [])
+  assert.deepEqual(sees('back').sort(), ['counted', 'opinion'])
 })
 
 test('a step that may not read a field never offers it', () => {

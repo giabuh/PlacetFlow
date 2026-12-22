@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Reads the workflow of an application from its deployed BPMN: the same AppFlow the Canvas derives from the graph, plus what
 // access needs (managers, groups, read rules, personal fields). Throws when the declaration cannot be read (access fails closed).
-import type { AppFlow, FlowField, FlowStep } from '../studio/app.ts'
+import { orderSteps, type AppFlow, type FlowField, type FlowStep } from '../studio/app.ts'
 import { workspaceOf, type Workspace } from '../studio/workspace.ts'
 import { byTag, dataObjects, deviceFieldsOf, NS, processMeta } from '../workflow/bpmn.ts'
 import { isPersonalMap } from '../workflow/cong-khai.ts'
@@ -27,7 +27,7 @@ export type Definition = {
 
 // Human steps in the order a case reaches them. The gateway behind an approval, issuing or plugin block and a timer are one
 // block on the Canvas, so they take no turn of their own here.
-function humanSteps({ start, nodes, next }: FlowGraph): string[] {
+function humanSteps({ start, nodes, next }: FlowGraph): { id: string; before: string[] }[] {
   const into = new Map<string, number>()
   for (const targets of next.values()) for (const id of targets) into.set(id, (into.get(id) ?? 0) + 1)
   const inner = (from: string, id: string) => {
@@ -40,10 +40,7 @@ function humanSteps({ start, nodes, next }: FlowGraph): string[] {
     const timer = (x: string) => Number(nodes.get(x)!.kind === 'boundaryEvent')
     return [...targets].sort((a, b) => timer(a) - timer(b)).flatMap((t) => inner(id, t) ? after(t) : [t])
   }
-  const queue = start ? [start] : []
-  const seen = new Set(queue)
-  for (const id of queue) for (const t of after(id)) if (!seen.has(t)) { seen.add(t); queue.push(t) }
-  return queue.filter((id) => nodes.get(id)!.kind === 'userTask')
+  return orderSteps(start ?? undefined, after, (id) => nodes.get(id)!.kind === 'userTask')
 }
 
 export function readDefinition(doc: Document): Definition {
@@ -69,13 +66,13 @@ export function readDefinition(doc: Document): Definition {
     })
   }
   const groups = new Map<string, string[]>()
-  const steps = humanSteps(graph).map((id): FlowStep => {
+  const steps = humanSteps(graph).map(({ id, before }): FlowStep => {
     const n = graph.nodes.get(id)!
     groups.set(id, (elements.get(id)!.getAttributeNS(NS.flowable, 'candidateGroups') || '').split(',').map((g) => g.trim()).filter((g) => /^[a-z0-9-]+$/.test(g)))
     const fields = fieldsOf(id)
     return { id, name: n.name, kind: n.review ? 'review' : n.supplement ? 'revise' : 'staff',
       fields: n.review ? fields.filter((f) => !REVIEW_FIELDS.has(f.id)) : fields,
-      reads: policy && Object.hasOwn(policy.rules, id) ? policy.rules[id].read : null }
+      reads: policy && Object.hasOwn(policy.rules, id) ? policy.rules[id].read : null, before }
   })
   const written = new Set(steps.map((s) => s.id + '_by'))
   return {

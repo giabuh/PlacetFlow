@@ -6,7 +6,8 @@ import { defaultWorkspace, type Action, type Block, type FieldRule, type Page, t
 
 export type FlowField = { id: string; name: string; type: string; required: boolean }
 // reads: the fields this step may see; null leaves every earlier field visible.
-export type FlowStep = { id: string; name: string; kind: 'staff' | 'review' | 'revise'; fields: FlowField[]; reads: string[] | null }
+// before: the human steps a case can have passed on its way here, without counting a way back.
+export type FlowStep = { id: string; name: string; kind: 'staff' | 'review' | 'revise'; fields: FlowField[]; reads: string[] | null; before: string[] }
 export type AppFlow = { key: string; name: string; start: { name: string; fields: FlowField[] }; steps: FlowStep[] }
 export type ResolvedBlock = Omit<Block, 'fields' | 'children'> & { fields?: FlowField[]; children?: ResolvedBlock[] }
 export type ResolvedPage = Omit<Page, 'blocks'> & { blocks: ResolvedBlock[]; generated: boolean }
@@ -18,28 +19,48 @@ const createLabel = (flow: AppFlow, w: Workspace) => w.create || flow.start.name
 const HUMAN = { staff: 'staff', approval: 'review', approvalTask: 'review', revise: 'revise' } as const
 export const stepPageId = (step: string) => 'step-' + step
 
-// Human steps in the order a case reaches them. Automatic steps need no page.
+// Human steps so that each comes after every step that can precede it. The Canvas graph and the deployed definition both use
+// this, because "earlier" decides what a past handler may still read: position in the drawing is not enough once a branch
+// skips steps, and an edge that leads back must not make a later step count as an earlier one.
+export function orderSteps(start: string | undefined, next: (id: string) => string[], human: (id: string) => boolean): { id: string; before: string[] }[] {
+  const order: string[] = [], from = new Map<string, string[]>(), state = new Map<string, 'open' | 'done'>()
+  const visit = (id: string) => {
+    state.set(id, 'open')
+    for (const t of [...next(id)].reverse()) {
+      if (state.get(t) === 'open') continue
+      from.set(t, [...from.get(t) ?? [], id])
+      if (!state.has(t)) visit(t)
+    }
+    state.set(id, 'done')
+    order.unshift(id)
+  }
+  if (start !== undefined) visit(start)
+  const passed = new Map<string, Set<string>>()
+  for (const id of order) passed.set(id, new Set((from.get(id) ?? []).flatMap((p) => [...passed.get(p)!, ...(human(p) ? [p] : [])])))
+  const steps = order.filter(human)
+  return steps.map((id) => ({ id, before: steps.filter((s) => passed.get(id)!.has(s)) }))
+}
+
+// Automatic steps need no page.
 export function flowOf(graph: CanvasGraph): AppFlow {
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]))
   const start = graph.nodes.find((n) => n.kind === 'start')
   const fields = (n: unknown): FlowField[] => ((n as { props?: { fields?: FlowField[] } } | undefined)?.props?.fields ?? [])
     .map(({ id, name, type, required }) => ({ id, name, type, required }))
-  const queue = start ? [start.id] : []
-  const seen = new Set(queue)
-  for (const id of queue) for (const e of graph.edges) if (e.source === id && !seen.has(e.target)) { seen.add(e.target); queue.push(e.target) }
-  const steps = queue.flatMap((id): FlowStep[] => {
-    const n = nodes.get(id)
-    if (!n || !Object.hasOwn(HUMAN, n.kind)) return []
-    return [{ id, name: n.name, kind: HUMAN[n.kind as keyof typeof HUMAN], fields: fields(n), reads: (n.props as { reads?: string[] }).reads ?? null }]
+  const next = (id: string) => graph.edges.filter((e) => e.source === id && nodes.has(e.target)).map((e) => e.target)
+  const steps = orderSteps(start?.id, next, (id) => Object.hasOwn(HUMAN, nodes.get(id)!.kind)).map(({ id, before }): FlowStep => {
+    const n = nodes.get(id)!
+    return { id, name: n.name, kind: HUMAN[n.kind as keyof typeof HUMAN], fields: fields(n), reads: (n.props as { reads?: string[] }).reads ?? null, before }
   })
   return { key: graph.process.key, name: graph.process.name, start: { name: start?.name ?? '', fields: fields(start) }, steps }
 }
 
 // What a step can show: everything entered before it, narrowed by its own read list.
 export function contextOf(flow: AppFlow, step?: string): FlowField[] {
-  const at = step === undefined ? flow.steps.length : flow.steps.findIndex((s) => s.id === step)
-  const all = new Map([...flow.start.fields, ...flow.steps.slice(0, Math.max(at, 0)).flatMap((s) => s.kind === 'revise' ? [] : s.fields)].map((f) => [f.id, f]))
-  const reads = flow.steps[at]?.reads
+  const at = flow.steps.find((s) => s.id === step)
+  const earlier = flow.steps.filter((s) => s.kind !== 'revise' && (step === undefined || at?.before.includes(s.id)))
+  const all = new Map([...flow.start.fields, ...earlier.flatMap((s) => s.fields)].map((f) => [f.id, f]))
+  const reads = at?.reads
   return [...all.values()].filter((f) => !reads || reads.includes(f.id))
 }
 
@@ -58,7 +79,7 @@ export function generatedPages(flow: AppFlow, w: Workspace = defaultWorkspace())
   ]
 }
 
-const slot = (p: Pick<Page, 'id' | 'kind' | 'step'>) => p.kind === 'custom' ? 'custom:' + p.id : p.kind + ':' + (p.step ?? '')
+export const slot = (p: Pick<Page, 'id' | 'kind' | 'step'>) => p.kind === 'custom' ? 'custom:' + p.id : p.kind + ':' + (p.step ?? '')
 
 export function resolveApp(flow: AppFlow, workspace: Workspace = defaultWorkspace()): App {
   const findings: AppFinding[] = []
