@@ -160,7 +160,7 @@ Progress and evidence are in the [ledger](PROGRESS.md).
 - [ ] 7.02 Let the release store carry any application. Drafts, impact, selective publication, recovery and rollback work on a generic graph. Published enrollment applications stay readable through one legacy adapter.
 - [ ] 7.03 Per-step read rules on the Canvas. The server enforces them through taskFields, and a graph with rules stays editable after reopening.
 - [ ] 7.04 Start from an application template in the Canvas, choose local groups, and edit application settings. Enrollment becomes one template among the others.
-- [ ] 7.05 A guard test fails when enrollment identifiers appear outside templates, fixtures and the legacy adapter.
+- [x] 7.05 A guard test fails when enrollment identifiers appear outside templates, fixtures and the legacy adapter.
 
 ### Phase 8 · Generate the employee application
 
@@ -170,7 +170,7 @@ Progress and evidence are in the [ledger](PROGRESS.md).
 
 ### Phase 9 · Page Builder
 
-- [ ] 9.01 Drag blocks from a library, reorder and nest them, edit settings, switch device, and undo. Everything drag does is possible with the keyboard.
+- [x] 9.01 Drag blocks from a library, reorder and nest them, edit settings, switch device, and undo. Everything drag does is possible with the keyboard.
 - [ ] 9.02 Edit pages inside the Canvas on the same draft and undo history as the workflow. Findings open the affected block, and repair is one action.
 
 ### Phase 10 · Data, events and permissions
@@ -186,8 +186,8 @@ Progress and evidence are in the [ledger](PROGRESS.md).
 
 ### Phase 12 · Hub, SDK and packaging
 
-- [ ] 12.01 Package format 3: workflow, pages, register schemas and plugin requirements, with groups replaced by named slots. No local role, record or credential can leave.
-- [ ] 12.02 Hub checks and previews format 3, including its pages.
+- [x] 12.01 Package format 3: workflow, pages, register schemas and plugin requirements, with groups replaced by named slots. No local role, record or credential can leave.
+- [x] 12.02 Hub checks and previews format 3, including its pages.
 - [ ] 12.03 Install from a package into a draft: map groups, create or choose registers, resolve plugins. Nothing becomes active during installation.
 - [ ] 12.04 Share a page layout as a resource. SDK guide, schema and contract tests let an outside author validate a package offline.
 
