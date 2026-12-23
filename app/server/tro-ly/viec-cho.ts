@@ -4,16 +4,16 @@
 import { vnd } from '../ekg/format.ts'
 import { OVERDUE_HOURS } from '../insights/operations.ts'
 import { isReview } from '../requests/instances.ts'
+import { verdictLabel } from '../requests/verdict.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import type { AppReader, DuyetNhanhDanhGia, ImpactData, PageFact, TaskDetail, TaskSummary, ViecChoResult, ViecChoThuTu } from './types.ts'
 
 const MAX = 8
-const VERDICT: Record<string, string> = { 'hop-le': 'Hợp lệ', 'can-luu-y': 'Cần lưu ý', 'khong-du-dieu-kien': 'Không đủ điều kiện', 'khong-kha-dung': 'AI không khả dụng' }
 const LEVEL: Record<string, string> = { thap: 'Thấp', 'trung-binh': 'Trung bình', cao: 'Cao', 'nghiem-trong': 'Nghiêm trọng' }
 const HIGH = new Set(['cao', 'nghiem-trong'])
 
 // Single source of truth for quick-approval eligibility shared by viec-cho.ts, chuan-bi.ts, and duong-tat.ts.
-// Mirrors POST /api/tasks/batch (review step, non-system, AI 'hop-le', impact not failed and below Cao) plus budget remaining >= 0 when known.
+// Mirrors POST /api/tasks/batch (review step, non-system, verdict 'hop-le', impact not failed and below Cao) plus budget remaining after this one >= 0 when known.
 export function danhGiaDuyetNhanh(t: Partial<TaskSummary> | null | undefined, { review, budget }: { review?: boolean | null; budget?: { remaining?: number | null } | null } = {}): DuyetNhanhDanhGia {
   if (isSystemProcess(t?.processKey)) {
     return { ok: false, lyDo: `Việc "${t!.name}" là xác nhận liên thông, hãy mở hồ sơ để xử lý`, nhomLyDo: 'là xác nhận liên thông, hãy mở hồ sơ để xử lý' }
@@ -35,8 +35,11 @@ export function danhGiaDuyetNhanh(t: Partial<TaskSummary> | null | undefined, { 
     const label = LEVEL[t!.impactLevel!] ?? t!.impactLevel
     return { ok: false, lyDo: `Tác động ${label}, hãy xem riêng`, nhomLyDo: `tác động ${label}` }
   }
+  if (t?.aiVerdict === 'khong-kha-dung') {
+    return { ok: false, lyDo: 'Nội dung chưa được đọc trước, hãy xem riêng', nhomLyDo: 'nội dung chưa được đọc trước' }
+  }
   if (t?.aiVerdict !== 'hop-le') {
-    return { ok: false, lyDo: 'AI chưa đánh giá Hợp lệ', nhomLyDo: 'AI chưa đánh giá Hợp lệ' }
+    return { ok: false, lyDo: 'Chưa đạt kiểm tra tự động', nhomLyDo: 'chưa đạt kiểm tra tự động' }
   }
   return { ok: true, lyDo: null, nhomLyDo: null }
 }
@@ -88,7 +91,7 @@ export async function docViecCho(get: AppReader, { now = Date.now, cho = false }
   // Look closely first (over budget or high impact), then the longest waiting, last those quick to approve.
   const group = (r: TaskRow): number => (r.over || r.high ? 0 : r.quick ? 2 : 1)
   const ordered = [...rows].sort((x, y) => group(x) - group(y) || y.hours - x.hours)
-  const quickWhy = (r: TaskRow): string => ['AI đánh giá Hợp lệ', r.t.impactLevel && `tác động ${LEVEL[r.t.impactLevel] ?? r.t.impactLevel}`, 'duyệt nhanh được'].filter(Boolean).join(', ')
+  const quickWhy = (r: TaskRow): string => ['đạt kiểm tra', r.t.impactLevel && `tác động ${LEVEL[r.t.impactLevel] ?? r.t.impactLevel}`, 'duyệt nhanh được'].filter(Boolean).join(', ')
   const why = (r: TaskRow): string => (r.review === false ? `không phải bước duyệt (${r.t.name}), hãy mở hồ sơ để xử lý`
     : r.review === null ? 'chưa xác nhận được bước duyệt, hãy mở hồ sơ để kiểm tra'
       : r.t.impactFailed ? 'chưa tính được tác động, hãy mở xem riêng'
@@ -98,14 +101,14 @@ export async function docViecCho(get: AppReader, { now = Date.now, cho = false }
   const facts: PageFact[] = [
     { key: 'viec-cho:tong', id: 'viec-cho:tong', kind: 'TongHop', loai: 'Việc đang chờ', ten: 'Hộp việc của bạn', chiTiet: [`Số việc: ${list.length}`,
       `Chờ quá ${OVERDUE_HOURS / 24} ngày: ${rows.filter((r) => r.hours > OVERDUE_HOURS).length}`,
-      `AI đánh giá Hợp lệ: ${rows.filter((r) => r.review === true && r.t.aiVerdict === 'hop-le').length}`,
+      `Đạt kiểm tra: ${rows.filter((r) => r.review === true && r.t.aiVerdict === 'hop-le').length}`,
       `Tác động Cao: ${rows.filter((r) => r.high).length}`] },
     { key: 'viec-cho:thu-tu', id: 'viec-cho:thu-tu', kind: 'TongHop', loai: 'Việc đang chờ', ten: 'Thứ tự gợi ý', chiTiet: ordered.map((r, i) => `${i + 1}. ${r.t.title}: ${why(r)}`) },
     ...ordered.map((r): PageFact => ({ key: `Task:${r.t.id}`, id: `Task:${r.t.id}`, kind: 'Task', loai: 'Việc đang chờ', ten: r.t.title ?? r.t.name, href: `#/viec/${r.t.id}`,
       ...(cho && { cho: `viec-${r.t.id}` }),
       duyetNhanh: { du: r.dg.ok, lyDo: r.dg.nhomLyDo },
       chiTiet: [`Quy trình: ${r.t.process}`, `Bước: ${r.t.name}`, `Bước duyệt: ${r.review === true ? 'Có' : r.review === false ? 'Không' : 'Chưa xác nhận'}`,
-        `Đã chờ: ${r.days} ngày`, r.review !== false && r.t.aiVerdict && `AI: ${VERDICT[r.t.aiVerdict] ?? r.t.aiVerdict}`,
+        `Đã chờ: ${r.days} ngày`, r.review !== false && r.t.aiVerdict && `Kết quả kiểm tra: ${verdictLabel(r.t.aiVerdict, r.t.aiBy)}`,
         r.t.impactFailed ? 'Tác động: Chưa tính được' : r.t.impactLevel && `Tác động: ${LEVEL[r.t.impactLevel] ?? r.t.impactLevel}`,
         Number.isFinite(r.b?.amount) && `Số tiền: ${vnd(r.b!.amount)}`,
         r.over ? `Vượt ngân sách: ${vnd(r.over)}` : Number.isFinite(r.b?.remaining) && `Còn lại sau khi duyệt: ${vnd(r.b!.remaining)}`,

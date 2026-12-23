@@ -18,7 +18,7 @@ const hs = (o: Record<string, unknown> = {}) => ({ id: 't1', name: 'Trưởng ph
 test('viec_cho_duyet shows each task with its flag and level', async () => {
   const t = (id: string, o?: Record<string, unknown>) => ({ id, title: `Hồ sơ ${id}`, process: 'Đề nghị tạm ứng', processKey: 'tam-ung', initiator: 'nv.mkt', createTime: ago(3), aiVerdict: 'hop-le', impactLevel: 'cao', impactFailed: false, ...o })
   const r = await by.viec_cho_duyet.run({}, ctx({ '/api/tasks': [t('a'), t('b', { impactLevel: null, impactFailed: true })] }))
-  for (const s of ['«Hồ sơ a»', 'tam-ung', 'nv.mkt', '3 ngày', 'hop-le', 'cao', 'chưa tính được']) assert.ok(r.text.includes(s), s)
+  for (const s of ['«Hồ sơ a»', 'tam-ung', 'nv.mkt', '3 ngày', 'kiểm tra: Đạt quy tắc', 'cao', 'chưa tính được']) assert.ok(r.text.includes(s), s)
   assert.equal(r.log!.ket, '2')
   assert.equal((await by.viec_cho_duyet.run({}, ctx({ '/api/tasks': [] }))).text, 'Không có việc nào đang chờ bạn.')
 })
@@ -27,9 +27,9 @@ test('viec_cho_duyet never offers a task the person raised, and lists a non-revi
   const t = (id: string, o?: Record<string, unknown>) => ({ id, title: `Hồ sơ ${id}`, process: 'Đề nghị tạm ứng', processKey: 'tam-ung', initiator: 'nv.mkt', createTime: ago(3), aiVerdict: 'hop-le', impactLevel: 'thap', impactFailed: false, review: true, ...o })
   const r = await by.viec_cho_duyet.run({}, ctx({ '/api/tasks': [t('own', { ownRequest: true }), t('sup', { review: false }), t('ok')] }))
   const line = (id: string) => r.text.split('\n').find((l) => l.includes(`mã: ${id} `))!
-  assert.ok(line('own').includes('hồ sơ do bạn gửi') && !line('own').includes('AI:'), line('own'))
-  assert.ok(line('sup').includes('không phải bước duyệt') && !line('sup').includes('AI:'), line('sup'))
-  assert.ok(line('ok').includes('AI: hop-le') && line('ok').includes('tác động: thap'), line('ok'))
+  assert.ok(line('own').includes('hồ sơ do bạn gửi') && !line('own').includes('kiểm tra:'), line('own'))
+  assert.ok(line('sup').includes('không phải bước duyệt') && !line('sup').includes('kiểm tra:'), line('sup'))
+  assert.ok(line('ok').includes('kiểm tra: Đạt quy tắc') && line('ok').includes('tác động: thap'), line('ok'))
 })
 
 test('xem_ho_so puts requester text under its label and never sends looked-up rows', async () => {

@@ -7,7 +7,7 @@ import { computed, ref, type PropType } from 'vue'
 import type { CanvasCatalog, CanvasCatalogRole } from '../canvas/model/types.ts'
 import { roleChoices } from '../canvas/model/managers.ts'
 import { textarea } from '../../ui/classes.ts'
-import { t, capitalize } from '../../core/terms.ts'
+import { config, t, capitalize } from '../../core/terms.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiField from '../../ui/UiField.vue'
@@ -72,8 +72,8 @@ const redraw = () => {
 
     <div class="flex flex-wrap items-center gap-2">
       <UiButton :variant="editing ? 'primary' : 'secondary'" :disabled="!!busy || !card.graph || locked" :aria-expanded="editing" :aria-label="`Sửa ${card.proposal.ten}`" @click="editing = !editing">{{ editing ? 'Xem bản vẽ' : 'Sửa' }}</UiButton>
-      <UiButton variant="secondary" :disabled="!!busy || drawing || locked" :aria-label="`Vẽ lại ${card.proposal.ten}`" @click="redraw">Vẽ lại</UiButton>
-      <UiDisclosure summary="Mô tả AI dùng khi vẽ lại" class="min-w-0 basis-full">
+      <UiButton v-if="config.ai" variant="secondary" :disabled="!!busy || drawing || locked" :aria-label="`Vẽ lại ${card.proposal.ten}`" @click="redraw">Vẽ lại</UiButton>
+      <UiDisclosure v-if="config.ai" summary="Mô tả AI dùng khi vẽ lại" class="min-w-0 basis-full">
         <UiField class="mt-2" :id="`pc-desc-${index}`" label="Mô tả để AI vẽ lại">
           <textarea :id="`pc-desc-${index}`" :class="textarea" rows="3" v-model="description"></textarea>
         </UiField>

@@ -3,7 +3,7 @@
 // graph older than 15 minutes is stale, the small graph's rings, and which steps load the panel at all.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { budgetBar, pathText, groupFactors, stale, lit, ringLayout, fetchImpact, chuoiHeQua, chipNgoaiChuoi, yeuToKhac } from '../impact.ts'
+import { budgetBar, pathText, groupFactors, stale, lit, ringLayout, fetchImpact, fetchSummary, chuoiHeQua, chipNgoaiChuoi, yeuToKhac } from '../impact.ts'
 
 test('the budget bar: shares of the limit, or of the total past it with the limit marked', () => {
   assert.deepEqual(budgetBar({ limit: 600, approved: 300, pending: 100, amount: 45 }), { approved: 50, pending: 16.7, amount: 7.5, limitAt: 100, over: false })
@@ -53,11 +53,11 @@ test('only review and staff steps load the panel; a process without amount and u
     { impact: null, error: 'Chưa tính được tác động, hãy thử lại sau' })
 })
 
-const BUDGET_PATH = [{ node: 'Request:pi:x', label: 'Hồ sơ này' }, { edge: 'chargedTo' }, { node: 'Budget:qtvt:2026', label: 'Ngân sách Phòng Quản trị - Vật tư 2026' }, { fact: 'đã dùng 109%' }]
+const BUDGET_PATH = [{ node: 'Request:pi:x', label: 'Hồ sơ này' }, { edge: 'chargedTo' }, { node: 'Budget:qtvt:2026', label: 'Ngân sách Phòng Quản trị - Vật tư 2026' }, { fact: 'đã dùng 79%' }]
 const XE_NANG = {
-  budget: { limit: 30_000_000, approved: 11_700_000, pending: 9_000_000, amount: 12_000_000, remaining: -2_700_000, runOut: '2026-11-13', yearEnd: '2026-12-31' },
+  budget: { limit: 30_000_000, approved: 11_700_000, pending: 9_000_000, amount: 12_000_000, remaining: 6_300_000, runOut: '2026-11-13', yearEnd: '2026-12-31' },
   factors: [
-    { code: 'budget.usage', dimension: 'budget', level: 'nghiem-trong', text: 'Nếu duyệt, … đã dùng 109% …', facts: { used: 109 }, path: BUDGET_PATH },
+    { code: 'budget.usage', dimension: 'budget', level: 'trung-binh', text: 'Nếu duyệt, … đã dùng 79% …', facts: { used: 79 }, path: BUDGET_PATH },
     { code: 'knockon.pendingShortfall', dimension: 'knockon', level: 'cao', text: 'Sau khi duyệt còn 6.300.000 đ, không đủ cho 2 đề nghị đang chờ (9.000.000 đ).', facts: { left: 6_300_000, pending: 9_000_000, count: 2 }, path: BUDGET_PATH },
     { code: 'precedent.insufficient', dimension: 'precedent', level: null, text: '…', facts: { similar: 1 }, path: [] },
   ],
@@ -67,7 +67,7 @@ test('the chain of approving: the case, its budget before ➜ after, the request
   const mat = chuoiHeQua(XE_NANG, 'Mua xe nâng tay cho kho')
   assert.deepEqual(mat.map((m) => [m.ma, m.icon, m.nhan, m.phu ?? '', m.truoc ?? '', m.sau, m.muc]), [
     ['ho-so', 'ho-so', 'Mua xe nâng tay cho kho', '', '', '+12 tr', 'trung-tinh'],
-    ['budget.usage', 'tien', 'Ngân sách Phòng Quản trị - Vật tư 2026', '/ 30 tr', '20,7 tr', '32,7 tr · 109%', 'chan'],
+    ['budget.usage', 'tien', 'Ngân sách Phòng Quản trị - Vật tư 2026', '/ 30 tr', '11,7 tr', '23,7 tr · 79%', 'luu-y'],
     ['knockon.pendingShortfall', 'cho', '2 đề nghị đang chờ cần 9 tr', '', 'còn 18,3 tr', 'còn 6,3 tr', 'luu-y'],
   ])
   assert.equal(mat[2].day, XE_NANG.factors[1].text)
@@ -92,6 +92,19 @@ test('a negative rest reads "âm", run-out and a recurring cost join the chain; 
   ])
   assert.deepEqual(chuoiHeQua({ budget: null, factors: [XE_NANG.factors[2]] }, 'X'), [])
   assert.deepEqual(chuoiHeQua(null, 'X'), [])
+})
+
+test('a budget crowded by others is told as their need against what is left, with no before and after', () => {
+  const crowded = { ...XE_NANG, factors: [XE_NANG.factors[0], { code: 'budget.crowded', dimension: 'budget', level: 'trung-binh', text: 'c', facts: { room: 18_300_000, pending: 900_000_000, count: 1 }, path: BUDGET_PATH }] }
+  const last = chuoiHeQua(crowded, 'X').at(-1)!
+  assert.deepEqual([last.ma, last.nhan, last.truoc, last.sau, last.muc], ['budget.crowded', '1 đề nghị khác đang chờ cần 900 tr', undefined, 'ngân sách còn 18,3 tr', 'luu-y'])
+})
+
+test('the sentence of a model is taken only for the figures on the screen', async () => {
+  const get = async <T = unknown>() => ({ dau: 'a', summary: { text: 'Câu của AI', by: 'ai' } }) as T
+  assert.equal((await fetchSummary(get, 't1', 'a'))!.text, 'Câu của AI')
+  assert.equal(await fetchSummary(get, 't1', 'b'), null, 'the figures moved meanwhile')
+  assert.equal(await fetchSummary(async () => { throw new Error('503') }, 't1', 'a'), null)
 })
 
 test('chips already in the chain are dropped from the chip row, the rest keep their order', () => {

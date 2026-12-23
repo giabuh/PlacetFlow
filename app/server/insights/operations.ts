@@ -4,6 +4,7 @@
 // is one open request; a request waiting OVERDUE_HOURS (3 days, as the overview counts) on a person is flagged.
 
 import { STALE_HOURS } from './overview.ts'
+import { verdictBy } from '../requests/verdict.ts'
 import type { FlowableVariable } from '../workflow/types.ts'
 import type { BoardColumn, BoardColumnSpec, BoardGraph, BoardInstance, BoardTask, OperationsBoardResult } from './types.ts'
 
@@ -52,7 +53,7 @@ export function operationsBoard({ graph, instances, tasks, now }: { graph: Board
       if (!columns.has(task.taskDefinitionKey)) columns.set(task.taskDefinitionKey, { id: task.taskDefinitionKey, name: task.name, kind: 'review', cases: [] })
       column = columns.get(task.taskDefinitionKey)!
     }
-    column.cases.push({ id: i.id, title: (v.title as string | null) ?? null, initiator: (v.initiator as string | null) ?? null, aiVerdict: (v.aiVerdict as string | null) ?? null,
+    column.cases.push({ id: i.id, title: (v.title as string | null) ?? null, initiator: (v.initiator as string | null) ?? null, aiVerdict: (v.aiVerdict as string | null) ?? null, ...(v.aiVerdict ? { aiBy: verdictBy(v) } : {}),
       startTime: i.startTime ?? null, since, hours, overdue: late })
   }
   const list = [...columns.values(), auto]

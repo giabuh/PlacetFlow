@@ -492,7 +492,7 @@ export function traLoiTrang(question: string, facts: DuongTatFact[]): { text: st
   const has = (...ws: string[]): boolean => ws.some((w) => t.includes(` ${w} `))
   if (has('tinh the nao', 'tinh sao', 'tinh ra sao', 'cach tinh')) {
     const seen = new Set<string>()
-    // A figure card is named by its own label; any other fact by what it is ("Kiểm tra theo luật", not its value "Đạt").
+    // A figure card is named by its own label; any other fact by what it is ("Kiểm tra theo quy tắc", not its value "Đạt").
     const all = facts.map((f) => ({ f, nhan: f.loai === 'Thẻ số liệu' ? f.ten! : f.loai!, how: valueOf(f, 'Cách tính') }))
       .filter((x) => x.how && !seen.has(x.nhan) && seen.add(x.nhan))
     // The card the question names: the most of its label's words in the question, at least three ("Hồ sơ kết thúc" → "Hồ sơ kết thúc trong kỳ").
@@ -647,7 +647,8 @@ const SAY: Record<string, ((step: RawPlanStep, facts: DuongTatFact[]) => { text:
         if (lv === 'Chưa tính được') return 'chưa tính được tác động, hãy mở xem riêng'
         if (valueOf(f, 'Vượt ngân sách')) return 'vượt ngân sách'
         if (lv === 'Cao' || lv === 'Nghiêm trọng') return `tác động ${lv}`
-        if (valueOf(f, 'AI') !== 'Hợp lệ') return 'AI chưa đánh giá Hợp lệ'
+        if (valueOf(f, 'Kết quả kiểm tra') === 'Chưa có nhận xét') return 'nội dung chưa được đọc trước'
+        if (!['Đạt quy tắc', 'Không thấy vấn đề'].includes(valueOf(f, 'Kết quả kiểm tra')!)) return 'chưa đạt kiểm tra tự động'
         return null
       }
       const hit = tasks.filter((f) => (step.loc === 'vuot' ? valueOf(f, 'Vượt ngân sách') : !why(f)))
@@ -660,7 +661,7 @@ const SAY: Record<string, ((step: RawPlanStep, facts: DuongTatFact[]) => { text:
       if (hit.length) {
         const allLow = hit.every((f) => valueOf(f, 'Tác động') === 'Thấp')
         const allBudgetOk = hit.every((f) => valueOf(f, 'Còn lại sau khi duyệt') !== null && !valueOf(f, 'Vượt ngân sách'))
-        const quals = ['AI đánh giá Hợp lệ', ...(allLow ? ['tác động Thấp'] : []), ...(allBudgetOk ? ['trong ngân sách'] : [])]
+        const quals = ['đạt kiểm tra', ...(allLow ? ['tác động Thấp'] : []), ...(allBudgetOk ? ['trong ngân sách'] : [])]
         return { text: `${hit.length} trong ${scope} duyệt nhanh được (${quals.join(', ')}):${dong(hit.map((f) => f.ten!))}`, ids }
       }
       const count = new Map<string | null, number>()

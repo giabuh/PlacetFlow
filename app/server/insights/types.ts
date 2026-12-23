@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Terms } from '../org/types.ts'
+import type { VerdictBy } from '../requests/types.ts'
 import type { FlowableVariable } from '../workflow/types.ts'
 
 export type BoardNode = {
@@ -27,6 +28,7 @@ export type BoardCase = {
   title: string | null
   initiator: string | null
   aiVerdict: string | null
+  aiBy?: VerdictBy // with aiVerdict: who found it
   startTime: string | null
   since: string | null
   hours: number | null

@@ -42,7 +42,7 @@ test('TheBanNhap shows manual-fill guidance when model failed (loiModel) and sti
   let opened = 0
   const failed = { ...DRAFT, values: {}, muc: [], daCapNhat: [], conThieu: ['Nội dung đề nghị', 'Số tiền (đồng)'], loiModel: true }
   const page = await mountSfc('features/tro-ly/TheBanNhap.vue', { d: failed, onMo: () => { opened++ } } as Parameters<typeof mountSfc>[1])
-  assert.match(page.text, /điền tay/i)
+  assert.match(page.text, /điền tiếp/i)
   assert.match(page.text, /Nội dung đề nghị/)
   await page.press('Mở bản nháp')
   assert.equal(opened, 1)

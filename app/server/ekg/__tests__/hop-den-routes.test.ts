@@ -74,11 +74,11 @@ test('a leader reads every record; the list is newest first with the body fields
   const { state, call } = await harness(t, U('gd', ['ban-giam-doc']))
   const res = await call('/api/hop-den')
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json().items[0], { seq: 5, at: 'a', processInstanceId: 'p5', process: 'Mua sắm', title: 'Mua', decision: 'duyet', by: { username: 'tp.mkt', name: 'Trưởng phòng' }, level: 'high' })
+  assert.deepEqual(res.json().items[0], { seq: 5, at: 'a', processInstanceId: 'p5', process: 'Mua sắm', title: 'Mua', decision: 'duyet', by: { username: 'tp.mkt', name: 'Trưởng phòng' }, level: 'high', hienThi: null })
   assert.deepEqual(res.json().items[1].by, { username: 'tp.kho', name: 'tp.kho' })
   assert.equal(res.json().next, null)
   const path = listPath(state)
-  assert.ok(path.includes('title:noi_dung->request->>title,level:noi_dung->impact->>level,name:noi_dung->decider->>name'))
+  assert.ok(path.includes('title:noi_dung->request->>title,level:noi_dung->impact->>level,hienThi:noi_dung->>hienThi,name:noi_dung->decider->>name'))
   assert.ok(!path.includes('or=') && path.includes('order=seq.desc&limit=31'))
 })
 

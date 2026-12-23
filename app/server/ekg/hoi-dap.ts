@@ -68,7 +68,7 @@ const MAU_HOI = ['Năm nay {don_vi} đã chi bao nhiêu?', 'Ngân sách {don_vi}
   'Vì sao {quy_trinh} hay bị trả lại?', 'Năm nay có bao nhiêu đề nghị bị từ chối?', 'Việc nào nên duyệt trước?']
 const MAX_ANSWER = 1200
 const ROWS_TEXT = 'Trợ lý chưa hiểu rõ câu này. Đây là các đề nghị có chữ trùng với câu hỏi, có thể chưa đúng ý anh/chị.'
-const FACTS_TEXT = 'AI chưa viết được câu trả lời khớp với dữ liệu. Đây là dữ liệu trợ lý đã tra cho câu hỏi.'
+const FACTS_TEXT = 'Đây là dữ liệu trợ lý đã tra cho câu hỏi này.'
 const KHONG_DU_TEXT = 'Dữ liệu anh/chị được xem chưa trả lời được câu này.'
 const HOI_LAI_WORD: Record<HoiLaiCan, string> = { don_vi: 'đơn vị', nam: 'năm', quy_trinh: 'quy trình', viec: 'việc' }
 const OUT_TEXT = 'Câu này nằm ngoài dữ liệu mình có. Mình tra được đề nghị chi, ngân sách và hạn mức, nhà cung cấp, loại chi và quy trình của tổ chức. Ví dụ: “Năm nay phòng mình đã chi bao nhiêu?”, “Ngân sách phòng mình còn bao nhiêu?”.'
@@ -356,8 +356,8 @@ function budgetBasisFor(step: { filters?: HoiDapFilters; phrases?: string[][] },
   return { unit: f.unit, year: f.year! }
 }
 
-// duongTat: common questions skip the plan and answer calls (duong-tat.ts); on by default for the small local model.
-export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, model: '' }, log, now = () => new Date(), duongTat = providerOf() === 'ollama' }: {
+// duongTat: common questions skip the plan and answer calls (duong-tat.ts); on by default for the small local model and without one.
+export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, model: '' }, log, now = () => new Date(), duongTat = ['ollama', 'off'].includes(providerOf()) }: {
   gw: GwClient
   chat?: ChatFn
   embedder?: { enabled: boolean; model: string; embed?: Embedder['embed'] }
@@ -1022,7 +1022,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         a = toolArgs(ansMsg, 'tra_loi')
       } catch (err) {
         log?.warn({ err }, 'hoi dap: no answer from the AI, fixed answer shown')
-        emit({ ma: 'viet', loai: 'viet', trangThai: 'loi', nhan: 'AI chưa viết được, dùng câu mẫu' })
+        emit({ ma: 'viet', loai: 'viet', trangThai: 'loi', nhan: 'Chưa viết được câu trả lời, dùng câu mẫu' })
         return done(await fallback(user, cauHoi, cat, steps, nguon, readFacts))
       }
       // narrate.ts's rule (dates split on '/'), plus the absolute value of a negative figure ("vượt 5.000.000 đ").

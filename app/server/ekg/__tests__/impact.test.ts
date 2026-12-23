@@ -30,8 +30,8 @@ test('budget used after approval: < 70% thấp, < 90% trung bình, up to 100% ca
     assert.equal(factor(run({ peers: [peer({ amount: approved, submittedAt: '2026-03-01' })] }), 'budget.usage')!.level, level, `${approved}`)
   }
   const i = run({ peers: [peer({ amount: 300e6, submittedAt: '2026-03-01' }), peer({ amount: 100e6, status: 'pending', submittedAt: '2026-10-30' })] })
-  assert.deepEqual(i.budget, { limit: 600e6, approved: 300e6, pending: 100e6, amount: 45e6, remaining: 155e6, runOut: null, yearEnd: '2026-12-31' })
-  assert.match(factor(i, 'budget.usage')!.text, /đã dùng 74% \(445\.000\.000 đ trên 600\.000\.000 đ, gồm 100\.000\.000 đ đang chờ duyệt\)/)
+  assert.deepEqual(i.budget, { limit: 600e6, approved: 300e6, pending: 100e6, amount: 45e6, remaining: 255e6, runOut: null, yearEnd: '2026-12-31' })
+  assert.match(factor(i, 'budget.usage')!.text, /đã dùng 57% \(345\.000\.000 đ trên 600\.000\.000 đ\)/)
 })
 
 test('a request whose figures a step may not read counts in the budget and is named, priced and compared nowhere', () => {
@@ -39,10 +39,26 @@ test('a request whose figures a step may not read counts in the budget and is na
   const hidden = [peer({ ...secret, amount: 123_456_789, submittedAt: '2026-10-30', status: 'pending' }), peer({ ...secret, amount: 400e6, submittedAt: '2026-10-29' })]
   const i = run({ peers: [...hidden, ...RENEWALS] }, { category: null })
   assert.deepEqual([i.budget!.pending, i.budget!.approved], [123_456_789, 480e6])
-  assert.ok(factor(i, 'knockon.pendingShortfall'), 'the waiting ones still weigh')
+  assert.ok(factor(i, 'budget.crowded'), 'the waiting ones are still told')
   const told = JSON.stringify([i.price, i.graph, i.factors.filter((f) => f.dimension !== 'budget' && f.code !== 'knockon.pendingShortfall'), i.factors.map((f) => f.related)])
   for (const p of hidden) assert.ok(!told.includes(p.key) && !told.includes(p.label + '"') && !told.includes(String(p.props.amount)))
   assert.deepEqual(factor(i, 'precedent.similar'), factor(run({ peers: RENEWALS }, { category: null }), 'precedent.similar'))
+})
+
+test('a huge waiting request does not make a small one serious: the crowded budget is a factor of its own', () => {
+  const spent = peer({ amount: 100e6, submittedAt: '2026-03-01' })
+  const huge = peer({ amount: 900e6, status: 'pending', submittedAt: '2026-10-30' })
+  const i = run({ peers: [spent, huge] }, { amount: 5e6 })
+  assert.equal(factor(i, 'budget.usage')!.level, 'thap')
+  assert.equal(i.level, 'trung-binh')
+  assert.equal(factor(i, 'budget.crowded')!.level, 'trung-binh')
+  assert.match(factor(i, 'budget.crowded')!.text, /1 đề nghị khác đang chờ \(900\.000\.000 đ\).*còn lại \(500\.000\.000 đ\), dù có duyệt khoản này hay không/)
+  assert.equal(factor(i, 'knockon.pendingShortfall'), undefined)
+  // This one takes what the waiting ones would have fitted into: that is its own doing.
+  const own = run({ peers: [spent, peer({ amount: 480e6, status: 'pending', submittedAt: '2026-10-30' })] })
+  assert.equal(factor(own, 'budget.crowded'), undefined)
+  assert.match(factor(own, 'knockon.pendingShortfall')!.text, /còn 455\.000\.000 đ, không đủ cho 1 đề nghị/)
+  assert.equal(run({ peers: [spent, huge] }, { amount: 501e6 }).level, 'nghiem-trong', 'the huge one itself still is')
 })
 
 test('no budget for the unit and year: the dimension says so and has no level', () => {

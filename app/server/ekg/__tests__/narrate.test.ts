@@ -3,7 +3,7 @@
 // does a failure, a timeout or an empty answer. Without any level there is nothing to word.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { numbersOf, templateSummary, createNarrator } from '../narrate.ts'
+import { numbersOf, templateSummary, createNarrator, readyNow } from '../narrate.ts'
 import type { ChatFn, ImpactLevel } from '../types.ts'
 
 const impact: { level: ImpactLevel | null; factors: Array<{ level: ImpactLevel | null; text: string }> } = { level: 'cao', factors: [
@@ -55,6 +55,21 @@ test('money written with triệu or tr matches the exact dot-grouped figure in t
   assert.equal((await createNarrator({ chat: answering('Ngân sách 2026 đã dùng 12%.') })(f)).by, 'template')
   const neg: typeof impact = { level: 'cao', factors: [{ level: 'cao', text: 'Sau khi duyệt còn -12.000.000 đ.' }] }
   assert.equal((await createNarrator({ chat: answering('Sau khi duyệt còn 12 triệu.') })(neg)).by, 'template')
+})
+
+test('whoever asks for the same figures meanwhile waits for one call; what is known at once is not waited for', async () => {
+  let calls = 0
+  let say!: (r: { role: string; content: string }) => void
+  const narrate = createNarrator({ chat: () => { calls++; return new Promise((r) => { say = r }) } })
+  const first = narrate(impact)
+  const second = narrate(impact)
+  assert.equal(await readyNow(first), null, 'still writing')
+  say({ role: 'assistant', content: 'Ngân sách Marketing 2026 đã dùng 92%.' })
+  assert.deepEqual([await first, await second].map((r) => r.by), ['ai', 'ai'])
+  assert.equal(calls, 1)
+  assert.equal((await readyNow(narrate(impact)))!.by, 'ai', 'kept')
+  const off = createNarrator({ chat: async () => { throw new Error('no model') } })
+  assert.deepEqual(await readyNow(off(impact)), { text: templateSummary(impact), by: 'template' }, 'no model: nothing to come back for')
 })
 
 test('a stray number, an empty or long answer, a failure or a timeout gives the fixed sentence', async () => {

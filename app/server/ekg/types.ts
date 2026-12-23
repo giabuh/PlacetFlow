@@ -761,8 +761,10 @@ export type NarrateResult = {
 export type NarratorFn = (impact: { level: ImpactLevel | null; factors: Array<{ level: ImpactLevel | null; text: string }> }) => Promise<NarrateResult>
 
 export type TaskImpactResponse = {
+  dau: string // names these figures: the web sends it back with the decision to say what was on the screen
   level: ImpactLevel | null
   summary: NarrateResult | null
+  dangViet?: true // the model is still wording the summary (GET .../impact/tom-tat); until then it is the fixed sentence
   budget: ImpactBudget | null
   factors: ImpactFactor[]
   graph: ImpactGraph
@@ -771,9 +773,16 @@ export type TaskImpactResponse = {
   syncError: boolean
 }
 
+export type ImpactSummaryResponse = { dau: string; summary: NarrateResult }
+
+// What of the impact was on the decider's screen, sealed with the decision: shown, not on the screen yet, other figures than
+// the server can vouch for, or not known (decided away from the case page: in bulk, in chat, through an assistant).
+export type HienThi = 'da-hien' | 'chua-hien' | 'khong-khop' | 'khong-ro'
+
 export type ImpactLevelResult = {
   level: ImpactLevel | null
   failed: boolean
+  budget?: { key: string; remaining: number; amount: number } // what batch approval adds up, for one unit and year
 }
 
 // --- phieu.ts / phieu-gui.ts / lien-thong.ts / lien-thong-routes.ts ---
@@ -1864,9 +1873,12 @@ export type BanTinResponse = {
   items: BulletinItem[]
   the: unknown[]
   summary: unknown
+  dangViet?: true // as in TaskImpactResponse; the sentence is at GET /api/ban-tin/tom-tat
   syncedAt: string | null
   syncError: boolean
 }
+
+export type BanTinTomTatResponse = { summary: NarrateResult | null }
 
 export type BanTinGuiResponse = {
   posts: unknown
@@ -2012,6 +2024,7 @@ export type HopDenListItem = {
   decision: string
   by: { username: string; name: string }
   level: string | null
+  hienThi?: HienThi | null // absent on a record sealed before it was kept
 }
 
 export type HopDenListResponse = {

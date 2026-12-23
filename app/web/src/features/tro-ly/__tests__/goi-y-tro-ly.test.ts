@@ -22,8 +22,8 @@ const GOI_Y = {
 
 test('GoiYTroLy renders region, label, verdict with muc colour and the exact number of chip buttons', async () => {
   const html = await renderSfc('features/tro-ly/GoiYTroLy.vue', { goiY: GOI_Y, loading: false })
-  assert.match(html, /role="region"[^>]*aria-label="Gợi ý của trợ lý"/)
-  assert.match(html, /GỢI Ý CỦA TRỢ LÝ/)
+  assert.match(html, /role="region"[^>]*aria-label="Gợi ý theo quy tắc"/)
+  assert.match(html, /GỢI Ý THEO QUY TẮC/)
   assert.match(html, /text-amber[^>]*>Nên duyệt, nhưng xem lại giá</)
   const buttons = html.match(/<button\b/g) ?? []
   assert.equal(buttons.length, 3)

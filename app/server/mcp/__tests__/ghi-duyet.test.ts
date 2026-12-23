@@ -44,7 +44,7 @@ const none = (r: ToolResult) => assert.doesNotMatch(r.text, /Mã xác nhận: [0
 test('chuan_bi_duyet lists what it would approve and what it leaves out with a web link', async () => {
   const c = ctx({ list: [row('t1'), row('t2', { impactLevel: 'cao' }), row('t3', { aiVerdict: 'can-luu-y' })], impact: { t1: budget(1e6, 9e6), t2: budget(2e6, 9e6), t3: budget(3e6, 9e6) } })
   const r = await by.chuan_bi_duyet.run({}, c)
-  for (const s of ['Duyệt nhanh 1 hồ sơ', 'Hồ sơ t1', 'Hợp lệ, tác động Thấp', 'Hồ sơ t2', 'Tác động Cao, hãy xem riêng', 'http://x/#/viec/t2', 'http://x/#/viec/t3', 'AI chưa đánh giá Hợp lệ', '1.000.000 đ']) assert.ok(r.text.includes(s), s)
+  for (const s of ['Duyệt nhanh 1 hồ sơ', 'Hồ sơ t1', 'Đạt quy tắc, tác động Thấp', 'Hồ sơ t2', 'Tác động Cao, hãy xem riêng', 'http://x/#/viec/t2', 'http://x/#/viec/t3', 'Chưa đạt kiểm tra tự động', '1.000.000 đ']) assert.ok(r.text.includes(s), s)
   assert.match(r.text, /Mã xác nhận: [0-9a-f]{8} \(dùng một lần, trong 5 phút\)\.$/)
   assert.equal(c.posts.length, 0)
   assert.deepEqual(c.the.lay('u1', code(r)!), { loai: 'duyet', ids: ['t1'], cau: 'duyệt 1 hồ sơ qua MCP' })

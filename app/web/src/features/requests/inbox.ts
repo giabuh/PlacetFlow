@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Filters of the task inbox: pure functions over the rows of GET /api/tasks and the #/viec?quy-trinh=<key>&buoc=<stepKey>&ai=<verdict>&muc=<level> query.
-import { VERDICT_LABEL, IMPACT_LABEL } from '../../ui/status.ts'
+import { verdictLabel, IMPACT_LABEL } from '../../ui/status.ts'
 import { t, T } from '../../core/terms.ts'
 
 export type TaskFilterable = {
@@ -21,15 +21,15 @@ export type InboxFilter = { process: string; buoc: string; ai: string; muc: stri
 export type InboxFilterInput = Partial<InboxFilter>
 export type BatchSendResult = { done: unknown[]; skipped: unknown[]; unconfirmed?: unknown[] }
 
-// The verdict names are those of the badges (ui/status.ts), so the filter and the table say the same thing.
+// The verdict names are those of the badges (ui/status.ts). One entry holds what passed, by the rules alone or read by a model too.
 export const AI_FILTERS: [string, string][] = [
   ['', 'Tất cả'],
-  ...['hop-le', 'can-luu-y', 'khong-du-dieu-kien', 'khong-kha-dung'].map((v): [string, string] => [v, VERDICT_LABEL[v]]),
+  ['hop-le', 'Đạt kiểm tra'], ...['can-luu-y', 'khong-du-dieu-kien', 'khong-kha-dung'].map((v): [string, string] => [v, verdictLabel(v)]),
 ]
 
 export const IMPACT_FILTERS: [string, string][] = [['', 'Tất cả'], ...['thap', 'trung-binh', 'cao', 'nghiem-trong'].map((v): [string, string] => [v, IMPACT_LABEL[v]])]
 
-// Bulk approval takes only confirmed review steps (excluding the user's own requests) that the AI found valid and the graph
+// Bulk approval takes only confirmed review steps (excluding the user's own requests) that passed the check and the graph
 // rates below Cao or does not rate (not an expense process); a level that could not be computed (impactFailed) is read one by one.
 // The BFF checks everything again.
 export const batchable = (t: TaskFilterable): boolean => !t.ownRequest && (!t.mode || t.mode === 'review') && t.review === true && t.aiVerdict === 'hop-le' && !t.impactFailed && t.impactLevel !== 'cao' && t.impactLevel !== 'nghiem-trong'

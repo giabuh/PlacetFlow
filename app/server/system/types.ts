@@ -18,6 +18,7 @@ export type ServiceSpec = {
 export type CheckResult = {
   ok?: boolean
   note?: string
+  off?: true // switched off on purpose: neither healthy nor failing
 }
 
 export type CheckFn = (ctx: { signal: AbortSignal }) => Promise<CheckResult | void> | CheckResult | void
@@ -34,6 +35,7 @@ export type ServiceStatus = {
   ok: boolean
   ms: number
   note?: string
+  off?: true
 }
 
 export type SystemStatusResponse = {

@@ -51,7 +51,7 @@ Chạy 3 lệnh sau tại thư mục gốc repository. Lần đầu mất khoả
 
 | Chế độ | Biến trong `.env` | Ghi chú |
 |---|---|---|
-| **A · Tại chỗ (tùy chọn, bật profile)** | `COMPOSE_PROFILES=ollama` | Không cần API key, dữ liệu ở lại máy chủ (~2,5 GB lần đầu) |
+| **A · Tại chỗ (tùy chọn, bật profile)** | `COMPOSE_PROFILES=ollama`, `LLM_PROVIDER=ollama` | Không cần API key, dữ liệu ở lại máy chủ (~2,5 GB lần đầu) |
 | **B · Claude** | `LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY` | Gửi ngữ cảnh ra ngoài; có số đo holdout tại [Mô hình AI](../../README.md#mô-hình-ai) |
 | **C · Chuẩn OpenAI** | `LLM_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | Dùng với ChatGPT, Gemini, OpenRouter… *(tắt hết AI thì luật DMN vẫn chạy đủ)* |
 

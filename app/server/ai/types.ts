@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type Anthropic from '@anthropic-ai/sdk'
 
-export type LlmProvider = 'ollama' | 'anthropic' | 'openai'
+export type LlmProvider = 'ollama' | 'anthropic' | 'openai' | 'off'
 export type LlmFallback = 'anthropic' | null
 export type LlmEnv = Record<string, string | undefined>
 
