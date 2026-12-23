@@ -2,6 +2,7 @@
 // Edit the pages of an application with the pointer, the keyboard and a finger, on the development host of the page builder.
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
+import { steady } from './steady.mts'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
 const errors: string[] = []
@@ -13,6 +14,7 @@ const outline = (blocks: Block[]): string => blocks.map((b) => b.id + (b.childre
 async function start(options = {}) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', ...options })
   page.setDefaultTimeout(12000)
+  await steady(page)
   page.on('pageerror', (err: Error) => { errors.push(err.message); console.error(err.message) })
   page.on('console', (m) => { if (m.type() === 'error' || m.text().includes('[Vue warn]')) { errors.push(m.text()); console.error(m.text()) } })
   return page
@@ -266,8 +268,6 @@ try {
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await page.waitForFunction(() => builder.edits === 3)
   assert.equal(await shape(), 'stats heading tasks records')
-  // Chrome ignores a tap that starts while it still settles the fling of the last touch.
-  await page.waitForTimeout(500)
   await by('pb-settings').tap()
   await by('pb-title').fill('Lô hàng hôm nay')
   await by('pb-title').blur()

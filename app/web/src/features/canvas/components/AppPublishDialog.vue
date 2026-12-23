@@ -33,6 +33,8 @@ function choose(id: AppScope) {
   emit('scope', id)
   for (const radio of fields.value?.querySelectorAll('input') ?? []) radio.checked = radio.id === `app-scope-${props.report.scope}`
 }
+// A remark about the workflow as a whole has nothing to open.
+const opens = (f: AppFinding) => !!(f.level === 'block' || f.page || f.node || f.edge || f.field || f.code.startsWith('group-'))
 const action = (f: AppFinding) => (f.page ? 'Mở trang' : f.node || f.edge ? 'Mở bước' : f.code === 'slug' || f.code === 'version' ? 'Mở gói' : 'Mở thông tin')
 const dialog = () => ({ open: true, wide: true, title: `Xuất bản ${props.name}`, confirmLabel: 'Xuất bản', confirmDisabled: props.report.blocked, busy: props.busy, onClose: () => emit('close'), onConfirm: () => emit('confirm') })
 </script>
@@ -57,7 +59,7 @@ const dialog = () => ({ open: true, wide: true, title: `Xuất bản ${props.nam
       <ul class="divide-y divide-ash">
         <li v-for="(f, i) in g.rows" :key="i" class="flex items-start justify-between gap-4 py-2 text-body">
           <span class="min-w-0 wrap-anywhere">{{ f.message }}</span>
-          <UiButton variant="link" :data-finding="f.code" :disabled="busy" :aria-label="`${action(f)}: ${f.message}`" @click="emit('focus', f)">{{ action(f) }}</UiButton>
+          <UiButton v-if="opens(f)" variant="link" :data-finding="f.code" :disabled="busy" :aria-label="`${action(f)}: ${f.message}`" @click="emit('focus', f)">{{ action(f) }}</UiButton>
         </li>
       </ul>
     </section>

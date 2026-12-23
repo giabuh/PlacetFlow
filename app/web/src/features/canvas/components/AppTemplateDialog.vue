@@ -51,7 +51,7 @@ const dialog = () => ({
 <template>
   <component :is="inline ? 'div' : UiDialog" v-bind="inline ? {} : dialog()">
     <!-- First focus lands on the explanation: a focused picker opens its list over the rest of the form. -->
-    <p tabindex="-1" data-autofocus class="text-body text-slate outline-none">Chọn nhóm phụ trách trong tổ chức của bạn. Chưa có gì chạy cho tới khi bạn triển khai.</p>
+    <p tabindex="-1" data-autofocus class="text-body text-slate outline-none">Chọn nhóm phụ trách trong tổ chức của bạn. Chưa có gì chạy cho tới khi bạn xuất bản.</p>
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
     <div v-if="!choices.length" class="flex flex-col items-start gap-2">
       <UiAlert tone="wait">Tổ chức chưa có nhóm nào để giao việc. Hãy tạo nhóm trước rồi quay lại chọn mẫu.</UiAlert>

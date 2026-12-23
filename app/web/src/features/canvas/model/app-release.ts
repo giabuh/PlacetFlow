@@ -12,7 +12,7 @@ import type { CanvasGraph } from './types.ts'
 
 export type AppScope = 'all' | 'page'
 export type AppRow = { id: string; revision: number; active: number | null; slug: string; version: string }
-export type AppSummary = { id: string; name: string; revision: number; active: number | null; kind?: string }
+export type AppSummary = { id: string; name: string; revision: number; active: number | null; kind?: string; edited?: boolean }
 export type AppHistory = { active: number | null; revision: number; pending: { token: string; scope: AppScope } | null; releases: ReturnType<typeof describeApp>[] }
 export type AppReport = Impact & { active: number | null; scope: AppScope }
 export type AppFinding = Finding

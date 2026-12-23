@@ -20,6 +20,7 @@ import FlowDiagram from '../../ui/FlowDiagram.vue'
 import { defaultManager } from './model/managers.ts'
 import { CHECK_AFTER_MS, debounce } from '../../core/debounce.ts'
 import { createPreview } from './model/preview-state.ts'
+import { watchTyping } from './model/typing.ts'
 import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, dropDraft as dropStored, readDraft, restoreOffer, type DeployConflict, type DraftRecord, type RestoreOffer } from './model/session.ts'
 import { sameDraft } from './model/graph-equal.ts'
 import DeployDialog from './components/DeployDialog.vue'
@@ -433,11 +434,13 @@ const open = () => {
 }
 
 // The race is in model/preview-state.ts: an answer applies only to the graph it was asked about, else the current one is asked.
+const typing = watchTyping(document)
+onBeforeUnmount(typing.stop)
 let listAfterDraw = false
 let drawnFromPack = false
 const preview = createPreview<{ graph: CanvasGraph; baseVersion: number | null }, CanvasCheckResponse>({
   wireOf: () => (editable.value ? { graph: app.row.value ? asApp(graph.value, app.row.value.id) : isApp.value && graph.value.process.keySource === 'name' ? asApp(graph.value) : graph.value, baseVersion: baseVersion.value } : null),
-  ask: (wire) => api<CanvasCheckResponse>('/admin/canvas/check', { method: 'POST', body: wire }),
+  ask: (wire) => api<CanvasCheckResponse>('/admin/canvas/check', { method: 'POST', body: wire }).finally(typing.done),
   onAnswer(answer) {
     checkFailed.value = false
     answeredOnce.value = true
@@ -1040,7 +1043,7 @@ const openNewer = () => run('Đang mở…', async () => {
       </div>
       <ViewSwitch v-if="!showStart && !studio" class="mr-auto" :view="view" @change="openView($event)" />
       <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
-        <div class="flex items-center gap-1">
+        <div v-if="!showStart" class="flex items-center gap-1">
           <UiButton id="c-undo" size="sm" aria-label="Hoàn tác" title="Hoàn tác (Ctrl+Z)" :disabled="!state.canUndo" @click="store.undo()">↶ <span class="sr-only">Hoàn tác</span></UiButton>
           <UiButton id="c-redo" size="sm" aria-label="Làm lại" title="Làm lại (Ctrl+Shift+Z)" :disabled="!state.canRedo" @click="store.redo()">↷ <span class="sr-only">Làm lại</span></UiButton>
         </div>
@@ -1057,7 +1060,7 @@ const openNewer = () => run('Đang mở…', async () => {
           <UiButton id="c-app-save" :disabled="!!busy || !!offer || !app.dirty.value" @click="app.save">Lưu bản nháp</UiButton>
           <UiButton id="c-app-publish" variant="primary" :disabled="!!busy || !!offer" @click="app.review">Xuất bản</UiButton>
         </template>
-        <UiButton v-if="!studio && !isApp" id="c-deploy" variant="primary" :disabled="!!busy || !!offer || errors.length > 0 || checkFailed || !!conflict || viewOnly !== null" @click="askDeploy">Triển khai bản mới</UiButton>
+        <UiButton v-if="!studio && !isApp && !showStart" id="c-deploy" variant="primary" :disabled="!!busy || !!offer || errors.length > 0 || checkFailed || !!conflict || viewOnly !== null" @click="askDeploy">Triển khai bản mới</UiButton>
       </div>
       </div>
       <UiAlert v-if="isApp && app.error.value" tone="error">{{ app.error.value }}</UiAlert>
@@ -1065,7 +1068,7 @@ const openNewer = () => run('Đang mở…', async () => {
       <UiAlert v-if="view === 'app' && checkFailed">Chưa kiểm tra được với máy chủ. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn sửa.</UiAlert>
       <AppDesigner v-if="view === 'app'" :graph="graph" :roles="catalog.roles" :focus="pageFocus" :todo="flowErrors.length" :goal="goal" @ops="dispatch" @todo="(openView('flow'), listOpen = true)" />
       <div v-show="view === 'flow'" class="flex min-h-0 flex-1">
-        <Palette :away="side === 'try'" @pick="board.pick($event)" @drag="board.drag($event)" />
+        <Palette :away="side === 'try' || showStart" @pick="board.pick($event)" @drag="board.drag($event)" />
         <div class="flex min-h-0 min-w-0 flex-1 flex-col">
         <div v-if="guide && !showStart && !studio && side !== 'try'" class="flex flex-wrap items-center gap-3 border-b border-ash bg-canvas px-4 py-2 text-small">
           <p class="min-w-48 flex-1">{{ T('quyTrinh') }} bắt đầu khi có người nộp biểu mẫu. Chọn đường nối rồi nhấn <kbd class="font-semibold">/</kbd> để chèn bước.</p>
@@ -1163,7 +1166,7 @@ const openNewer = () => run('Đang mở…', async () => {
       <ProcessInfoDialog :open="infoOpen" :graph="graph" :catalog="catalog" :server-name="originalName" :focus-target="infoTarget" @ops="dispatch" @close="(infoOpen = false, infoTarget = null)" />
       <AppTemplateDialog v-if="appTemplate" :key="appTemplate.id" :template="appTemplate" :roles="catalog.roles" :user-roles="userRoles" @create="createApp" @close="appTemplate = null" @roles="navigate('roles')" />
       <InstallDialog v-if="install" :roles="catalog.roles" :registers="install.registers" :workflows="install.workflows" :plugins="catalog.plugins ?? []" :sources="catalog.sources ?? []" :create-register="createRegister" @registers="rereadRegisters" @install="(install = null, createApp(asApp($event)))" @close="install = null" />
-      <AppExportDialog v-if="exporting" :graph="graph" :slug="app.pack.value.slug" :version="app.pack.value.version" :plugins="catalog.plugins ?? []" @meta="app.setPack" @close="exporting = false" />
+      <AppExportDialog v-if="exporting" :graph="graph" :slug="app.pack.value.slug" :version="app.pack.value.version" :plugins="catalog.plugins ?? []" :roles="catalog.roles" @meta="app.setPack" @close="exporting = false" />
       <AppPublishDialog v-if="app.report.value" :report="app.report.value" :name="graph.process.name" :error="app.dialogError.value" :busy="!!busy" @scope="app.setScope" @confirm="app.publish" @focus="openAppFinding" @close="app.report.value = null" />
       <AppHistory v-if="app.historyOpen.value && app.history.value" :history="app.history.value" :compare="app.compare" :group-name="groupName" :error="app.dialogError.value" :busy="!!busy" @change="app.change" @close="app.historyOpen.value = false" />
       <!-- Closing decides nothing: the edits stay here and the next save asks again. -->

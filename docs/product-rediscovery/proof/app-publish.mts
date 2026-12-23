@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // One application from its template to a second release and back, on the Canvas over the in-memory mock.
-// Serve a build, not the dev server, while files are being edited: a reload in the middle loses the applications of the mock.
-//   (cd app && npx vite build --mode mock --outDir /tmp/pf && npx vite preview --mode mock --outDir /tmp/pf --port 5303)
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
+import { steady } from './steady.mts'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
 page.setDefaultTimeout(12000)
+await steady(page)
 const errors: string[] = []
 page.on('pageerror', (err: Error) => { errors.push(err.message); console.error(err.message) })
 const by = (id: string) => page.locator('#' + id)
@@ -44,6 +44,11 @@ try {
 
   await by('c-view-app').click()
   await setting('Nhận hàng')
+  // The answer to that change arrives in the middle of this name, and must not take back what is typed.
+  await by('pb-page-title').fill('')
+  await page.keyboard.type('Kho hàng tổng', { delay: 120 })
+  await page.keyboard.press('Tab')
+  assert.equal(await by('pb-page-title').inputValue(), 'Kho hàng tổng')
   await by('c-app-publish').click()
   await by('app-report').waitFor()
   await capture('02-xuat-ban-lan-dau')

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict'
+import { steady } from './steady.mts'
 import { createRequire } from 'node:module'
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH})
@@ -10,6 +11,7 @@ page.on('pageerror',e=>errors.push(e.message))
 page.on('response',r=>{if(r.status()>=400) console.error(r.status(),r.url())})
 page.on('requestfailed',r=>console.error(r.failure(),r.url()))
 page.setDefaultTimeout(18000)
+await steady(page)
 const button = name=>page.getByRole('button',{name,exact:true})
 const focus = locator=>page.waitForFunction(e=>document.activeElement===e,locator)
 async function capture(name) {
@@ -54,6 +56,7 @@ try {
     await focus(await button('Tìm nhanh').elementHandle())
   }
   const interrupted = await browser.newPage({viewport:{width:1280,height:820}})
+  await steady(interrupted)
   await interrupted.route(/\/features\/canvas\/Canvas\.vue(?:\?.*)?$/,route=>route.abort('failed'),{times:1})
   await interrupted.goto(base+'thiet-ke')
   await interrupted.getByText('Không tải được màn hình này.').waitFor()

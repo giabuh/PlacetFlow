@@ -33,12 +33,15 @@ function finish() {
   if (done && rows.value.findIndex((r) => r.id === done.id) !== done.to) move(done.id, done.to)
 }
 const cancel = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); stop() } }
+// As in drag.ts: a drag by finger must not end as a fling.
+const hold = (e: Event) => e.preventDefault()
 function listen(on: boolean) {
   const m = on ? 'addEventListener' : 'removeEventListener'
   document[m]('pointermove', track as EventListener)
   document[m]('pointerup', finish)
   document[m]('pointercancel', stop)
   document[m]('keydown', cancel as EventListener, true)
+  document[m]('touchmove', hold, { passive: false })
 }
 function stop() { if (held.value) listen(false); held.value = null }
 function grab(e: PointerEvent, id: string, at: number) {

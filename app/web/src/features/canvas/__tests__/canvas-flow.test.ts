@@ -600,6 +600,7 @@ test('each kind of 409 says what happened and keeps the draft', async () => {
     body.children = []
   }
   const creating = await open({ processKey: null, routes: { [DEPLOY]: conflict(5) } })
+  await creating.click('Bắt đầu vẽ')
   await creating.click('Triển khai bản mới')
   await creating.confirm()
   assert.match(creating.text(), /Quy trình trùng tên này đã có trên máy chủ, phiên bản 5\./)
@@ -2604,6 +2605,24 @@ test('?xem=giao-dien opens a process or an application on its pages; a view-only
   await made.click('Lưu bản nháp')
   assert.equal(pressed(await open({ processKey: null, appId: APP, query, routes: { ...APP_ROUTES, ...server.routes } })), true)
   assert.equal(pressed(made), false)
+})
+
+test('the server answer waits while a text box is being typed in, so nothing typed is redrawn away', async () => {
+  let answered = 0
+  const screen = await open({ routes: { [CHECK]: (b) => { answered++; return { ...echo(b), findings: answered > 1 ? [{ severity: 'warning', code: 'x', message: 'Câu trả lời mới', node: null }] : [] } } } })
+  const doc = (globalThis as unknown as { document: { activeElement: unknown } }).document
+  const box = { isConnected: true, matches: () => true }
+  const fire = (name: string) => { for (const fn of screen.docListeners.get(name) ?? []) fn({ target: box }) }
+  const later = async (ms: number) => { await new Promise((r) => { setTimeout(r, ms) }); await settle() }
+  await screen.emit('ops', named('Tên khác'))
+  doc.activeElement = box
+  fire('input')
+  await later(1100)
+  assert.equal(answered, 2)
+  assert.equal(screen.board.props.findings.length, 0, 'the answer is held')
+  fire('change')
+  await later(400)
+  assert.equal(screen.board.props.findings.length, 1)
 })
 
 test('the start screen lists the applications with their state, and an installed package opens as a new one', async () => {

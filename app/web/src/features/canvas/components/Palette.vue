@@ -6,11 +6,13 @@ import BlockList from './BlockList.vue'
 import { input } from '../../../ui/classes.ts'
 
 const emit = defineEmits(['pick', 'drag'])
-// The try panel needs the room: `away` hides the palette without touching the remembered choice.
+// The try panel and the start screen need the room: `away` hides the palette without touching the remembered choice.
 defineProps({ away: Boolean })
 const KEY = 'placetflow.canvas.palette'
 const stored = () => { try { return localStorage.getItem(KEY) } catch { return null } }
-const open = ref(stored() !== 'closed')
+// On a tablet the board needs the room until the person asks for the list.
+const roomy = () => globalThis.matchMedia?.('(min-width: 1100px)').matches ?? true
+const open = ref((stored() ?? (roomy() ? 'open' : 'closed')) !== 'closed')
 const q = ref('')
 function set(v: boolean) {
   open.value = v

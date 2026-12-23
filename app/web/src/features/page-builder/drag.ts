@@ -75,12 +75,15 @@ export function useDrag({ surfaces, blocks, refuse, drop }: Options) {
     e.stopPropagation()
     stop()
   }
+  // Without this Chrome reads the end of a drag by finger as a fling, and ignores the next tap.
+  const hold = (e: Event) => e.preventDefault()
   function listen(on: boolean) {
     const m = on ? 'addEventListener' : 'removeEventListener'
     document[m]('pointermove', move as EventListener)
     document[m]('pointerup', up)
     document[m]('pointercancel', stop)
     document[m]('keydown', key as EventListener, true)
+    document[m]('touchmove', hold, { passive: false })
   }
   function stop() {
     if (start) listen(false)
