@@ -6,13 +6,13 @@ import { computed, ref, type PropType } from 'vue'
 import type { SharedList } from '../../core/shared-list.ts'
 import type { WorkspaceSummary } from '../../../../server/workspaces/types.ts'
 import type { ProcessCatalogItem, RequestListItem } from '../../../../server/requests/types.ts'
-import type { WorkItem } from '../requests/workbench.ts'
 import { ago, shortDateTime } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
 import { t, T } from '../../core/terms.ts'
 import { initials, pages, processTitle, shown, type NavContext } from '../../layout/nav.ts'
 import { requestStatus, toneOf } from '../../ui/status.ts'
-import { senderName } from '../requests/inbox.ts'
+import { forMe, senderName, type WorkItem } from '../requests/inbox.ts'
+import { startHref } from '../requests/applications.ts'
 import { drafts, unfinished } from '../requests/start.ts'
 import ListProblem from '../../layout/ListProblem.vue'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -41,14 +41,17 @@ const known = (list: { loaded: boolean; failed: string }) => list.loaded || !!li
 // What needs this person: what came back to them, then what they started to fill in, then the work of others.
 const ROWS = 5
 const requestOf = (row: WorkItem) => props.requests.value.find((r) => r.taskId === row.id)
-const waiting = computed(() => [...props.tasks.value].sort((a, b) => Number(b.mode === 'supplement') - Number(a.mode === 'supplement')))
+const waiting = computed(() => forMe(props.tasks.value).sort((a, b) => Number(b.mode === 'supplement') - Number(a.mode === 'supplement')))
+// "3 giờ trước" is how long ago it came, so it has waited 3 giờ.
+const waited = (at: string) => { const since = ago(at).toLocaleLowerCase('vi'); return /^\d.* trước$/.test(since) ? `chờ ${since.replace(/ trước$/, '')}` : `chờ từ ${since}` }
 const asked = (row: WorkItem): string => {
   if (row.mode === 'supplement') return `Cần bạn bổ sung: ${requestOf(row)?.comment || `mở ra để xem ${t('nguoiDuyet')} cần gì`}`
-  return [row.title && row.name, row.process !== row.title && row.process, row.initiator && `${senderName(row)} gửi`, row.createTime && `chờ từ ${ago(row.createTime).toLocaleLowerCase('vi')}`].filter(Boolean).join(' · ')
+  return [row.title && row.name, row.process !== row.title && row.process, row.initiator && `${senderName(row)} gửi`, row.createTime && waited(row.createTime)].filter(Boolean).join(' · ')
 }
 const app = (key: string) => props.apps.value.find((a) => a.key === key)
-// Where a new case of a process begins: in its application, at the counter's kiosk, or on the plain form.
-const createHref = (p: { key: string; congKhai?: string | null }) => p.congKhai ? routeOf('laySo', { ma: p.congKhai }) : app(p.key)?.canStart ? routeOf('appPage', { key: p.key, page: 'create' }) : routeOf('start', { key: p.key })
+const createHref = (p: { key: string; congKhai?: string | null }) => startHref(p, !!app(p.key)?.canStart)
+// What came back to the sender is answered on the page of the request.
+const workHref = (row: WorkItem) => { const own = row.mode === 'supplement' && requestOf(row)?.process_instance_id; return own ? routeOf('track', { id: own }, { tu: 'home' }) : routeOf('task', { id: row.id }, { tu: 'home' }) }
 const half = computed(() => unfinished().map((key) => ({ key, name: processTitle(props.processes.value.find((p) => p.key === key)) || app(key)?.name })).filter((d) => d.name))
 const dropping = ref<{ key: string; name?: string } | null>(null)
 function drop() {
@@ -98,8 +101,8 @@ const nothing = computed(() => [props.tasks, props.requests, props.processes, pr
         <div v-if="!known(tasks)" role="status" aria-label="Đang tải việc" :class="card" class="flex flex-col gap-3 p-4.5"><div v-for="n in 2" :key="n" class="h-5 rounded-input bg-paper"></div></div>
         <!-- One list for everything that waits for this person: register rows that are due (ticket G1) are more rows of it. -->
         <ul v-else-if="needs" id="needs" :class="card" class="divide-y divide-ash overflow-hidden">
-          <UiRow short v-for="row in waiting.slice(0, ROWS)" :key="row.id" :title="row.title || row.name" :meta="asked(row)" :href="routeOf('task', { id: row.id }, { tu: 'home' })">
-            <template #action><UiButton :id="`need-${row.id}`" size="sm" :href="routeOf('task', { id: row.id }, { tu: 'home' })">Xử lý<span class="sr-only"> {{ row.title || row.name }}</span></UiButton></template>
+          <UiRow short v-for="row in waiting.slice(0, ROWS)" :key="row.id" :title="row.title || row.name" :meta="asked(row)" :href="workHref(row)">
+            <template #action><UiButton :id="`need-${row.id}`" size="sm" :href="workHref(row)">{{ row.mode === 'supplement' ? 'Bổ sung' : 'Xử lý' }}<span class="sr-only"> {{ row.title || row.name }}</span></UiButton></template>
           </UiRow>
           <li v-if="waiting.length > ROWS" class="px-4.5 py-2"><UiButton id="needs-all" variant="quiet" :href="routeOf('tasks')">Xem tất cả {{ waiting.length }} việc</UiButton></li>
           <UiRow v-for="d in half" :key="d.key" :title="d.name" meta="Bạn đang điền dở, chưa gửi." :href="createHref(d)">

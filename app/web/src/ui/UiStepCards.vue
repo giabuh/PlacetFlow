@@ -1,19 +1,17 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Giao diện V2: the steps of one request as a horizontal stepper with arrows from 768px up, and a vertical stack with
-     downward arrows below. A step is { id, name, state: 'done'|'current'|'next'|'maybe', by?, byName?, at?, decision?,
-     comment?, issue?: true, supplement?: true }. -->
+<!-- The steps of one request, one under the other on a line: who, when, what they said, and what is still ahead. A step is { id, name,
+     state: 'done'|'current'|'next'|'maybe', byName?, at?, decision?, comment?, issue?: true, supplement?: true }. mine: the open step
+     waits for the reader. -->
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
 import { stepTone, type Tone } from './status.ts'
 import { shortDateTime } from '../core/format.ts'
-import UiButton from './UiButton.vue'
 import UiIcon from './UiIcon.vue'
 
 type StepCardItem = {
   id: string
   name: string
   state: 'done' | 'current' | 'next' | 'maybe'
-  by?: string
   byName?: string
   at?: string
   decision?: 'duyet' | 'tu-choi' | 'bo-sung'
@@ -22,83 +20,43 @@ type StepCardItem = {
   supplement?: boolean
 }
 
-const props = defineProps({
-  steps: { type: Array as PropType<StepCardItem[]>, required: true },
-  taskId: { type: String as PropType<string | null>, default: null },
-  busy: { type: String, default: '' },
-})
-const emit = defineEmits(['supplement'])
+const props = defineProps({ steps: { type: Array as PropType<StepCardItem[]>, required: true }, mine: Boolean })
 
 const DECISION: Record<string, string> = { duyet: 'Đã duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
-const SPOKEN: Record<string, string> = { done: 'Đã xong', current: 'Đang chờ xử lý', next: 'Chưa tới', maybe: 'Nếu cần' }
-const CARD: Record<Tone, string> = {
-  good: 'border-ash bg-green-tint/40',
-  current: 'border-blue bg-blue-tint',
-  system: 'border-dashed border-smoke bg-paper',
-  wait: 'border-dashed border-smoke bg-canvas',
-  bad: 'border-red/40 bg-red-tint/50',
-  neutral: 'border-dashed border-smoke bg-canvas',
-}
 const MARK: Record<Tone, string> = {
-  good: 'bg-green text-canvas',
-  current: 'border-2 border-blue bg-canvas',
-  system: 'border border-dashed border-steel text-steel',
-  wait: 'border border-dashed border-amber text-amber',
-  bad: 'bg-red text-canvas',
-  neutral: 'border border-dashed border-smoke text-fog',
+  good: 'border-green bg-green text-canvas',
+  current: 'border-blue bg-canvas',
+  system: 'border-dashed border-field bg-canvas',
+  wait: 'border-amber bg-amber-tint text-amber',
+  bad: 'border-red bg-red text-canvas',
+  neutral: 'border-dashed border-field bg-canvas',
 }
-const TOP: Record<Tone, string> = { good: 'text-green', current: 'text-blue-deep', system: 'text-steel', wait: 'text-amber', bad: 'text-red-deep', neutral: 'text-fog' }
+const TEXT: Partial<Record<Tone, string>> = { good: 'text-green', wait: 'text-amber', bad: 'text-red-deep', current: 'text-blue-deep' }
 
-const cards = computed(() => {
-  let ahead = 0
-  const doneCount = props.steps.filter((s) => s.state === 'done').length
-  return props.steps.map((step, i) => {
-    const tone = stepTone(step)
-    if (step.state !== 'done') ahead += 1
-    const isSupplement = step.state === 'current' && Boolean(step.supplement || props.taskId)
-    const top = step.state === 'done'
-      ? [DECISION[step.decision!] ?? 'Đã xong', shortDateTime(step.at)].filter(Boolean).join(' · ')
-      : step.state === 'current'
-        ? (isSupplement ? 'Đang chờ bạn bổ sung' : tone === 'system' ? 'Hệ thống đang chạy' : `Đang chờ ${step.name}`)
-        : step.issue ? 'Hệ thống tự cấp' : step.state === 'maybe' ? 'Nếu cần' : 'Chưa tới'
-    const sub = step.state === 'done'
-      ? (step.byName || step.by || (step.issue ? 'Hệ thống tự cấp' : ''))
-      : step.state === 'current'
-        ? ''
-        : (step.issue || step.state === 'maybe') ? 'Chưa tới' : ''
-    // Steps ahead are numbered from the first one not done, so a step done twice never pushes the numbers on.
-    const number = step.state === 'done' ? '' : String(doneCount + ahead)
-    return { key: `${step.id}-${i}`, step, tone, top, sub, isSupplement, number }
-  })
-})
+const rows = computed(() => props.steps.map((step, i) => {
+  const tone = step.state === 'maybe' ? 'neutral' : stepTone(step)
+  const said = step.state === 'done' ? DECISION[step.decision!] ?? 'Đã xong'
+    : step.state === 'current' ? (step.supplement || props.mine ? 'Đang chờ bạn bổ sung' : step.issue ? 'Hệ thống đang làm' : 'Đang ở bước này')
+      : step.state === 'maybe' ? 'Chỉ khi cần' : step.issue ? 'Hệ thống tự cấp khi được duyệt' : 'Chưa tới'
+  return { key: `${step.id}-${i}`, step, tone, said, who: step.state === 'done' ? [step.byName, shortDateTime(step.at)].filter(Boolean).join(' · ') : '', ahead: step.state === 'next' || step.state === 'maybe' }
+}))
 </script>
 
 <template>
-  <ol class="flex flex-col gap-2 md:flex-row md:items-stretch">
-    <li v-for="(c, idx) in cards" :key="c.key" class="flex min-w-0 flex-1 flex-col gap-2 md:flex-row md:items-stretch"
-      :aria-current="c.step.state === 'current' ? 'step' : undefined">
-      <div class="flex min-w-0 flex-1 flex-col justify-between gap-2 rounded-card border p-3" :class="CARD[c.tone]">
-        <div class="flex flex-col gap-1.5">
-          <div class="flex items-center justify-between gap-2" aria-hidden="true">
-            <span class="grid size-5.5 shrink-0 place-items-center rounded-pill text-micro font-semibold" :class="MARK[c.tone]">
-              <template v-if="c.step.state === 'done'"><UiIcon :name="c.tone === 'bad' ? 'x' : 'check'" class="size-3.5" /></template>
-              <span v-else-if="c.step.state === 'current' && c.tone === 'current'" class="size-2.5 rounded-pill bg-blue"></span>
-              <template v-else>{{ c.number }}</template>
-            </span>
-            <span class="min-w-0 truncate text-micro font-medium" :class="TOP[c.tone]">{{ c.top }}</span>
-          </div>
-          <p class="font-semibold wrap-anywhere" :class="c.step.state === 'current' ? 'text-blue-deep' : c.step.state !== 'done' ? 'text-slate' : ''">
-            <span class="sr-only">{{ SPOKEN[c.step.state] }}: </span>{{ c.step.name }}
-          </p>
-          <p v-if="c.sub" class="text-small text-fog wrap-anywhere">{{ c.sub }}</p>
-          <p v-if="c.step.state === 'done' && c.step.comment" class="text-small text-steel wrap-anywhere">{{ c.step.comment }}</p>
-        </div>
-        <div v-if="c.isSupplement && taskId" class="pt-1">
-          <UiButton variant="primary" size="sm" :disabled="!!busy" @click="emit('supplement', taskId)">Xử lý</UiButton>
-        </div>
+  <ol class="flex flex-col">
+    <li v-for="(r, i) in rows" :key="r.key" class="flex gap-3" :aria-current="r.step.state === 'current' ? 'step' : undefined">
+      <div class="flex shrink-0 flex-col items-center" aria-hidden="true">
+        <span class="grid size-6 place-items-center rounded-pill border" :class="MARK[r.tone]">
+          <UiIcon v-if="r.step.state === 'done'" :name="r.tone === 'bad' ? 'x' : r.tone === 'wait' ? 'undo-2' : 'check'" class="size-3.5" />
+          <span v-else-if="r.step.state === 'current'" class="size-2.5 rounded-pill bg-blue"></span>
+        </span>
+        <span v-if="i < rows.length - 1" class="min-h-4 w-px flex-1 bg-smoke"></span>
       </div>
-      <span v-if="idx < cards.length - 1" class="self-center text-field md:hidden" aria-hidden="true"><UiIcon name="arrow-down" /></span>
-      <span v-if="idx < cards.length - 1" class="hidden self-center text-field md:inline" aria-hidden="true"><UiIcon name="arrow-right" /></span>
+      <div class="min-w-0 flex-1 pb-5 wrap-anywhere">
+        <p class="font-semibold" :class="r.ahead ? 'text-steel' : 'text-charcoal'">{{ r.step.name }}</p>
+        <p class="text-small text-fog"><span :class="!r.ahead && ['font-semibold', TEXT[r.tone]]">{{ r.said }}</span><template v-if="r.who"> · {{ r.who }}</template></p>
+        <p v-if="r.step.state === 'done' && r.step.comment" class="mt-1 text-body text-charcoal">“{{ r.step.comment }}”</p>
+      </div>
     </li>
   </ol>
 </template>

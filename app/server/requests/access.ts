@@ -207,7 +207,7 @@ async function readTaskForm(svc: string, taskId: string): Promise<FormProperty[]
 // Flowable's join updates the same execution tree. Serialize only sibling decisions
 // in this BFF and re-read variables inside the queue. Never replay an uncertain write.
 const decisions = new Map<string,Promise<void>>()
-async function completeTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, options: { troLy?: TroLyMark; daXem?: string | null } = {}) {
+async function completeTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, options: { troLy?: TroLyMark; daXem?: string | null; reply?: string } = {}) {
   const submit = () => submitTask(svc, user, task, values, options).catch(async (e: unknown) => {
     // Everything a decision reads answers 404 once the case is gone.
     throw e instanceof HttpError && (e.code === 'TASK_CLOSED' || (e.status === 404 && !e.code)) ? await closedError(svc, user, task.id, e) : e
@@ -222,7 +222,7 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
 
 const ownCaseError = async (vars: Record<string, unknown>, task: { id: string }) => new HttpError(403, `Bạn là ${await w('nguoiGui')} ${await w('hoSo')} này nên không tự duyệt được. ${whoDecides(levelUpOf(vars, task))}`)
 
-async function submitTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy, daXem }: { troLy?: TroLyMark; daXem?: string | null } = {}): Promise<void> {
+async function submitTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy, daXem, reply }: { troLy?: TroLyMark; daXem?: string | null; reply?: string } = {}): Promise<void> {
   const form = await readTaskForm(svc, task.id)
   const info = await deviceInfoOf(svc, task.processDefinitionId)
   const page = isStudioKey(task.processDefinitionId) && await releasedPage(gw, svc, task.processDefinitionId, task.taskDefinitionKey, user.roles)
@@ -232,6 +232,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
   if (values && typeof values === 'object' && Object.keys(values).some((key) => !permitted.has(key))) {
     throw new HttpError(400, 'Có trường không được phép sửa ở bước này')
   }
+  if (reply && (isReview(props) || !task.assignee || task.category === HANG_CHO)) throw new HttpError(400, 'Chỉ bước bổ sung nhận lời nhắn cho người duyệt')
   const passkey = info.passkeySteps.includes(task.taskDefinitionKey)
   if (passkey && troLy) throw new HttpError(403, 'Bước này cần xác nhận bằng passkey, trợ lý không duyệt thay được.')
   const vars = await gw<FlowableVariable[]>(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
@@ -250,7 +251,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
     if (task.category !== HANG_CHO && task.assignee) {
       // The requester's own supplement step: only they complete it.
       if (previous.initiator !== user.username || task.assignee !== user.username) throw new HttpError(403, `Chỉ ${await w('nguoiGui')} được bổ sung ${await w('hoSo')}`)
-      variables = revisionVariables(props, previous, draft.values, user.username, await words())
+      variables = revisionVariables(props, previous, draft.values, user.username, await words(), reply)
     } else if (task.category !== HANG_CHO && !(task.groups ?? []).some((g) => user.roles.includes(g)) && !(task.users ?? []).includes(user.username)) {
       // A staff step belongs to its candidate groups (allowedTask checked it too; this keeps the rule next to the write).
       throw new HttpError(403, 'Bạn không có quyền xử lý việc này')

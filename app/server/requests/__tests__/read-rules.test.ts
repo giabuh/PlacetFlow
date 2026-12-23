@@ -95,7 +95,9 @@ test('an empty list hides everything, the title in the inbox included', async (t
   const { call } = await fixture(t, 'staff1', [])
   const body = (await call('GET', '/api/tasks/t1')).json()
   assert.deepEqual([body.details, body.linked], [[], []])
-  assert.equal((await call('GET', '/api/tasks')).json()[0].title, undefined)
+  assert.deepEqual([body.amount, body.initiatorName], [null, null], 'neither the amount nor the name in the record of the case')
+  const [row] = (await call('GET', '/api/tasks')).json()
+  assert.deepEqual([row.title, row.amount, row.initiatorName], [undefined, null, null])
 })
 
 test('a restricted step cannot write what it may only read, nor anything else', async (t) => {

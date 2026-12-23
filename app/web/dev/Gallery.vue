@@ -6,7 +6,6 @@ import UiButton from '../src/ui/UiButton.vue'
 import UiPanel from '../src/ui/UiPanel.vue'
 import UiStatStrip from '../src/ui/UiStatStrip.vue'
 import UiBadge from '../src/ui/UiBadge.vue'
-import ChuoiHeQua from '../src/ui/ChuoiHeQua.vue'
 import UiTable from '../src/ui/UiTable.vue'
 import Sidebar from '../src/layout/Sidebar.vue'
 import type { NavGroup } from '../src/layout/nav.ts'
@@ -43,10 +42,6 @@ import { TONES, type Tone } from '../src/ui/status.ts'
 import { toast } from '../src/ui/toast.ts'
 import type { SuggestResponse } from '../src/features/canvas/model/types.ts'
 
-const chuoiMat = [
-  { ma: 'ho-so', icon: 'ho-so', nhan: 'Mua xe nâng tay', sau: '+12 tr', muc: 'trung-tinh', day: '', canCu: [] },
-  { ma: 'budget.usage', icon: 'tien', nhan: 'Ngân sách QTVT', phu: '/ 30 tr', truoc: '20,7 tr', sau: '32,7 tr · 109%', muc: 'chan', day: 'Nếu duyệt, vượt ngân sách 109%', canCu: [{ node: 'Request:x', label: 'Hồ sơ này' }, { edge: 'chargedTo' }, { node: 'Budget:q', label: 'Ngân sách QTVT' }] },
-]
 const variants = ['primary', 'secondary', 'quiet', 'danger', 'quiet-danger'] as const
 const icons = ['plus', 'search', 'pencil', 'trash-2', 'check', 'x', 'arrow-left', 'chevron-down', 'ellipsis', 'refresh-cw', 'download', 'upload', 'sparkles', 'triangle-alert', 'circle-alert', 'info', 'lock', 'paperclip', 'calendar', 'printer', 'bell', 'mail', 'house', 'inbox']
 const part = ref('info')
@@ -209,11 +204,6 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
     </section>
 
     <section class="flex flex-col gap-3">
-      <h2 class="font-display text-heading font-bold">Chuỗi hệ quả (ChuoiHeQua)</h2>
-      <ChuoiHeQua :mat="chuoiMat" />
-    </section>
-
-    <section class="flex flex-col gap-3">
       <h2 class="font-display text-heading font-bold">Nhãn trạng thái (UiBadge)</h2>
       <div class="flex flex-wrap gap-2"><UiBadge v-for="t in tones" :key="t" :tone="t">{{ t }}</UiBadge></div>
     </section>
@@ -239,7 +229,7 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
 
     <section class="flex flex-col gap-3">
       <h2 class="font-display text-heading font-bold">Các bước của một đề nghị (UiStepCards)</h2>
-      <UiPanel title="Thẻ bước V2" description="Dãy thẻ ngang trên màn rộng, dọc ở 390px"><UiStepCards :steps="steps" /></UiPanel>
+      <UiPanel title="Đang chờ người duyệt"><UiStepCards :steps="steps" /></UiPanel>
       <UiPanel title="Đề nghị bị từ chối (UiStepCards)"><UiStepCards :steps="rejectedSteps" /></UiPanel>
     </section>
 

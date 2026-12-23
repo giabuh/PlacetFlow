@@ -14,7 +14,9 @@ const [a, b] = [process('a'), process('b')]
 beforeEach(() => forgetForms())
 async function open(key: string, callApi: (path: string, o?: { body?: { requestId: string } }) => Promise<unknown> = async () => ({}), processes = [a, b]) {
   const went: string[] = [], errors: string[] = []
-  const m = await mountSfc('features/requests/NewRequest.vue', { processKey: key, processes, loaded: true, busy: '', callApi,
+  // The check of the rules has tests of its own (new-request.test.ts).
+  const send = async (path: string, o?: { body?: { requestId: string } }) => path === '/agent/preflight' ? null : callApi(path, o)
+  const m = await mountSfc('features/requests/NewRequest.vue', { processKey: key, processes, loaded: true, busy: '', callApi: send,
     provide: { [NAVIGATE]: (name: string, params = {}) => { went.push(name + ' ' + JSON.stringify(params)) }, [REFRESH]: async () => {}, [RUN]: async (_: string, fn: () => unknown) => { try { await fn() } catch (e) { errors.push((e as Error).message) } } } })
   const settle = async () => { for (let i = 0; i < 6; i++) await m.settle() }
   await settle()
@@ -232,7 +234,7 @@ test('a send whose answer was lost says so beside the button, and one whose word
   await press('Kiểm tra lại')
   assert.ok(m.text.includes('Vẫn chưa rõ'))
   await press('Kiểm tra lại')
-  assert.deepEqual([sends, went, { ...draftOf('a')!.values }], [1, ['mine {}'], {}])
+  assert.deepEqual([sends, went, { ...draftOf('a')!.values }], [1, ['track {"id":"pi-1"}'], {}])
   m.unmount()
 })
 test('any other refusal of the form shows beside the button, and goes when the person tries again', async () => {
@@ -265,7 +267,7 @@ test('what is known about a lost send follows the values that may have arrived',
   assert.ok(!refused.m.text.includes('chưa được gửi'), 'the refused values hold nothing')
   await refused.m.press('Kiểm tra lại')
   await refused.settle()
-  assert.deepEqual(refused.went, ['mine {}'])
+  assert.deepEqual(refused.went, ['track {"id":"pi-1"}'])
   refused.m.unmount()
   const twice = await script([lost, lost])
   assert.ok(!twice.m.text.includes('chưa được gửi'), 'either of the two may have arrived')

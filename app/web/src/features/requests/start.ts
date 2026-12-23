@@ -30,6 +30,7 @@ export type StartDraft = {
   notice: string
   ai: boolean
   aiExternal: boolean
+  byAi?: Record<string, string> // what the assistant wrote, by field
   from?: Origin
 }
 export const drafts = reactive(new Map<string, StartDraft>())

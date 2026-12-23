@@ -12,11 +12,11 @@ page.on('console', msg => { if (msg.text().startsWith('[mock] POST')) writes.pus
 const base = 'http://127.0.0.1:' + (process.env.VITE_PORT || '5196') + '/?as=ctsv&instant&'
 const noOverflow = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
 try {
-  for (const [width, target, expected] of [[390, 'catalog', 'quy-trinh'], [768, 'tasks', 'viec'], [1440, 'workbench', 'bang-cong-viec']] as const) {
+  for (const [width, target, expected] of [[390, 'catalog', 'quy-trinh'], [768, 'tasks', 'viec'], [1440, 'workbench', 'viec']] as const) {
     await page.setViewportSize({ width, height: 844 })
-    const start = width === 390 ? 'bang-cong-viec?kieu=dialog' : 'viec/task-staff-0'
+    const start = width === 390 ? 'viec' : 'viec/task-staff-0'
     await page.goto(base + 'staff&afterSubmit=' + target + '#/' + start)
-    if (width === 390) await page.getByRole('button', { name: /TS-001.*Xử lý/ }).click()
+    if (width === 390) await page.locator('#open-task-staff-0').click()
     const submit = page.getByRole('button', { name: 'Hoàn thành', exact: true })
     await submit.waitFor()
     writes.length = 0

@@ -233,7 +233,7 @@ try {
 
   // 6. The approval in the browser: step-up through Keycloak, then the decision is sent.
   await go(tp.page, `#/viec/${review!.id}`)
-  await tp.page.waitForSelector('#f-decision', { timeout: 20_000 })
+  await tp.page.waitForSelector('#quyet-dinh-duyet', { timeout: 20_000 })
   tp.page.on('response', async (r) => {
     if (!r.url().includes('/protocol/openid-connect/token')) return
     const t = (await r.json().catch(() => ({})) as { access_token?: string }).access_token
@@ -241,11 +241,11 @@ try {
   })
   const shows = await tp.page.locator('body').innerText()
   check('review: the reviewer sees the requester photos, location and signature', await tp.page.locator('img').count() >= 3 && /21[.,]0285/.test(shows), '')
-  await tp.page.focus('#f-decision')
-  await tp.page.keyboard.press('Enter') // opens the list on "Duyệt", the first choice
-  await tp.page.keyboard.press('Enter')
+  await tp.page.focus('#quyet-dinh-duyet')
+  await tp.page.keyboard.press('Enter') // opens its sheet
+  await tp.page.waitForSelector('#gui-quyet-dinh')
   await shot(tp.page, 'review-before-confirm')
-  await tp.page.getByRole('button', { name: 'Xác nhận' }).click()
+  await tp.page.click('#gui-quyet-dinh')
   // Keycloak asks for the passkey (the virtual authenticator answers), then the app sends the stored decision.
   for (let i = 0; i < 6 && new URL(tp.page.url()).origin === new URL(APP).origin && tp.page.url().includes('/auth/') === false; i++) {
     if (await tp.page.locator('#authenticateWebAuthnButton').count()) break

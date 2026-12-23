@@ -783,6 +783,7 @@ export type HienThi = 'da-hien' | 'chua-hien' | 'khong-khop' | 'khong-ro'
 export type ImpactLevelResult = {
   level: ImpactLevel | null
   failed: boolean
+  why?: string // of a high level: the worst signal, in the words of the suggestion
   budget?: { key: string; limit: number; remaining: number; amount: number } // what batch approval adds up, for one unit and year
 }
 

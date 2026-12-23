@@ -10,7 +10,7 @@ import type { BanTinResponse, BanTinTomTatResponse } from '../../../../server/ek
 import type { BulletinLink } from '../../../../server/tro-ly/types.ts'
 import { revealTarget, showTarget } from '../../core/target.ts'
 import type { SharedList } from '../../core/shared-list.ts'
-import type { WorkItem } from '../requests/workbench.ts'
+import { filterQuery, forMe, type WorkItem } from '../requests/inbox.ts'
 import type { AdminProcessRow } from '../../../../server/workflow/types.ts'
 import { kc, api } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
@@ -160,11 +160,12 @@ watch(() => data.value?.view, (view) => {
 }, { immediate: true })
 
 // The reader's own rows above the bulletin: the work that waits for them, then what a process administrator answers for.
-const LATE_MS = 72 * 3600_000
 const cardOf = (id: string) => data.value?.cards.find((c) => c.id === id)
+// As the number in the sidebar counts them.
+const mine = computed(() => forMe(props.tasks?.news ?? props.tasks?.value ?? []))
 const own = computed((): OwnRow[] => {
-  const waiting = props.tasks?.value ?? []
-  const late = waiting.filter((x) => x.createTime && Date.now() - Date.parse(x.createTime) > LATE_MS)
+  const waiting = mine.value
+  const late = waiting.filter((x) => x.overdue)
   const oldest = late.reduce<WorkItem | null>((a, b) => (a && a.createTime! <= b.createTime! ? a : b), null)
   const stale = data.value?.view === 'admin' ? cardOf('stale')?.value ?? 0 : 0
   return [
@@ -175,7 +176,7 @@ const own = computed((): OwnRow[] => {
   ]
 })
 function openOwn(id: string) {
-  if (id === 'viec-cua-toi') navigate('tasks')
+  if (id === 'viec-cua-toi') navigate('tasks', {}, filterQuery({ han: mine.value.some((x) => x.overdue) ? 'qua' : '' }))
   else if (id === 'cho-lau') openSource({ so: 'stale' }, cardOf('stale')!.label)
   else navigate('admin')
 }
@@ -321,7 +322,7 @@ function onBulletinOpen(l: BulletinLink) {
 
 <template>
   <div class="flex flex-col gap-6">
-    <BanTinPanel :ban-tin="banTin" :own="own" :own-work="!!tasks?.value.length" :loading="!banTin && !banTinFailed" :failed="banTinFailed || tasks?.failed || ''" :reload="reloadWork" :call-api="callApi" :can-ask="hoiDap"
+    <BanTinPanel :ban-tin="banTin" :own="own" :own-work="!!mine.length" :loading="!banTin && !banTinFailed" :failed="banTinFailed || tasks?.failed || ''" :reload="reloadWork" :call-api="callApi" :can-ask="hoiDap"
       @own="openOwn" @hoi="(cau) => askFromCard(cau ?? '')" @open="onBulletinOpen" />
 
     <section aria-labelledby="so-lieu-tieu-de" class="flex flex-col gap-3">

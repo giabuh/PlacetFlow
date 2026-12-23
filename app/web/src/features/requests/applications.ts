@@ -3,6 +3,7 @@
 import { computed, inject, type ComputedRef, type InjectionKey, type Ref } from 'vue'
 import type { Workspace } from '../../../../server/studio/workspace.ts'
 import type { WorkspaceSummary } from '../../../../server/workspaces/types.ts'
+import { routeOf } from '../../core/router.ts'
 import { t } from '../../core/terms.ts'
 import { inline } from '../workspace/view.ts'
 
@@ -32,6 +33,16 @@ export const APPLICATIONS: InjectionKey<Ref<Applications>> = Symbol('application
 export function useApplications(processes: () => ProcessLike[] = () => [], tasks: () => TaskLike[] = () => []): ComputedRef<Applications> {
   const shared = inject(APPLICATIONS, null)
   return computed(() => new Map([...[...applicationsOf(processes(), tasks(), []).values()].map((a): [string, Application] => [a.key, { ...a, open: true }]), ...shared?.value ?? []]))
+}
+
+// Where a new case of a process begins: at the counter's kiosk, in its application when the person may open it, or on the plain form.
+export const startHref = (p: { key: string; congKhai?: string | null }, inApp: boolean): string =>
+  p.congKhai ? routeOf('laySo', { ma: p.congKhai }) : inApp ? routeOf('appPage', { key: p.key, page: 'create' }) : routeOf('start', { key: p.key })
+
+// Who a request goes to and what comes out, for whoever is about to send it. The issuing step is the paper.
+export function pathOf(p: { steps?: { id: string; name: string; state: string }[]; document?: string | null }): { people: string; paper: string } {
+  const people = (p.steps ?? []).filter((s) => !(p.document && s.id === 'issue')).map((s) => s.name + (s.state === 'maybe' ? ' (nếu cần)' : ''))
+  return { people: [...people.slice(0, 3), ...people.length > 3 ? [`${people.length - 3} bước nữa`] : []].join(', rồi '), paper: p.document ?? '' }
 }
 
 // What a case is called inside a sentence: the application's subject, else the organization's own word.

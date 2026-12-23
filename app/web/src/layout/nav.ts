@@ -16,7 +16,6 @@ export type NavContext = {
   roles: string[]
   reviewer?: boolean
   taskCount?: number
-  mineCount?: number // requests of one's own that wait for their sender
   hasInsights?: boolean
   processes?: NavProcess[]
   processesFailed?: boolean // the catalog stays in reach and says so itself
@@ -36,10 +35,10 @@ export type ShellUser = { name: string; username?: string }
 export const pages = (): Record<PageKey, PageMeta> => ({
   overview: { title: 'Tổng quan', desc: 'Việc cần bạn hôm nay, rồi đến số liệu.' },
   catalog: { title: `Tạo ${t('deNghi')}`, desc: 'Bạn muốn gửi gì?', alias: `Danh mục ${t('quyTrinh')}, Gửi ${t('deNghi')}` },
-  new: { title: `Tạo ${t('deNghi')}`, desc: `Chọn ${t('quyTrinh')}, điền biểu mẫu và kiểm tra trước khi gửi.` },
+  new: { title: `Tạo ${t('deNghi')}`, desc: '' },
   registers: { title: 'Sổ dữ liệu', desc: 'Tra cứu, nhập bảng tính và cập nhật từng dòng theo quyền của bạn.' },
   mine: { title: `${T('deNghi')} của tôi`, desc: `Theo dõi trạng thái và bổ sung ${t('hoSo')} khi được yêu cầu.`, alias: `Theo dõi ${t('hoSo')}` },
-  track: { title: `Theo dõi ${t('hoSo')}`, desc: 'Các bước đã qua, bước hiện tại và bước còn lại.' },
+  track: { title: T('deNghi'), desc: '' },
   workbench: { title: T('hopViec'), desc: '' },
   tasks: { title: T('hopViec'), desc: `${T('hoSo')} đang chờ bạn điền thông tin, duyệt hoặc bổ sung.`, alias: 'Hộp việc, Cần bổ sung, Công việc của tôi' },
   hangCho: { title: 'Gọi số', desc: `Gọi người tiếp theo trong hàng chờ đến ${t('quay')} của bạn.` },
@@ -166,12 +165,12 @@ export const canCreate = ({ processes = [], studioCount = 0, processesFailed }: 
 // Creating is a button above the list (canCreate), not an item. A group with no item the user may open is left out.
 // The integration map shows for whoever the BFF lets see it (a unit head too), so App.vue passes its answer as lienThong.
 export function navGroups(ctx: NavContext): NavGroup[] {
-  const { taskCount, mineCount, hangCho } = ctx
+  const { taskCount, hangCho } = ctx
   const hubItem = (hub: HubId): NavItem | false => {
     const tabs = shownTabs(hub, ctx)
     return tabs.length > 0 && { id: hub, ...faceOf(hub, tabs), href: routeOf(tabs[0]!.id) }
   }
-  const work = [item('home'), withCount('tasks', taskCount), withCount('mine', mineCount), shown('docs', ctx) && item('docs'), hangCho !== undefined && withCount('hangCho', hangCho)]
+  const work = [item('home'), withCount('tasks', taskCount), item('mine'), shown('docs', ctx) && item('docs'), hangCho !== undefined && withCount('hangCho', hangCho)]
   // Told apart by their letters: one drawing for all of them would say nothing.
   const apps = (ctx.apps ?? []).map((a): NavItem => ({ id: APP + a.key, title: a.name, icon: 'app-window', href: routeOf('app', { key: a.key }), letters: initials(a.name), ...(a.waiting > 0 && { count: a.waiting }) }))
   const manage = [shown('overview', ctx) && item('overview'), hubItem('operations'), hubItem('admin'), !!ctx.registers && item('registers'), hubItem('banSao'), shown('hopDen', ctx) && item('hopDen')]

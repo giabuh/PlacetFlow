@@ -3,7 +3,7 @@
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail,
 // ?slow=1 answers in 1 s, ?stale=1 makes a deploy on the current version answer 409, ?stripped=1 makes an upload lose its spec,
 // ?limited=1 makes the change-impact answers say they were cut short, ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503,
-// ?khongAI=1 is a server without a model, ?tacDongCham=<ms> makes the impact of a task take that long. The canvas routes run the
+// ?tiep=1 lets a request that was just sent reach its first reviewer, ?khongAI=1 is a server without a model, ?tacDongCham=<ms> makes the impact of a task take that long. The canvas routes run the
 // server's own codec and checks on the designer's sample processes.
 import './node-shim.ts'
 import * as F from './fixtures.ts'
@@ -29,6 +29,7 @@ import { checkManifest, majorOf } from '../../server/plugins/manifest.ts'
 import { prepareGraph } from '../../server/canvas/model.ts'
 import { remapGraph } from '../../server/canvas/import.ts'
 import { normalizeSpec } from '../../server/builder/spec-normalize.ts'
+import { stepSamples } from './steps.mock.ts'
 import { availableTemplates } from '../../server/workflow/templates.ts'
 import type { DangGoi } from '../../server/dich-vu/types.ts'
 import { SOURCES } from '../../test/support/test-sources.ts'
@@ -85,9 +86,13 @@ const state = {
   requests: list(who === 'sv' ? F.requests() : F.requests().slice(0, 3)),
 }
 
+const samples = params.has('mau') ? stepSamples() : []
+const finished = new Set<string>() // tasks done in this session
+let reads = 0
 // Keep the mock list and tracking detail consistent with writes made in this session.
 const receiptEvents = new Map<string, { at: string; text: string }>()
 const sentNow = new Map<string, { sent: ReturnType<typeof F.details>; resend: ReturnType<typeof F.resendOf> }>()
+const looked = new Set<string>()
 const pause = () => new Promise((r) => setTimeout(r, params.has('slow') ? 1000 : params.has('instant') ? 0 : 150))
 const pdf = () => new Blob(['%PDF-1.7 mock'], { type: 'application/pdf' })
 
@@ -209,14 +214,22 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     if (current?.guidance.label === 'Đã rút lại') {
       const { sent, resend } = sentNow.get(id)!
       return { processInstanceId: id, process: current.process, title: current.title, status: current.status, done: true, running: false, taskId: null, documentId: null, paper: null, waitingSince: null, overdue: false, progress: null,
-        steps: [], events: [{ at: current.created_at, text: 'Gửi đề nghị' }, receipt], seals: [], sent, resend, canWithdraw: false }
+        steps: [], events: [{ at: current.created_at, text: 'Gửi đề nghị' }, receipt], seals: [], sent, resend, guidance: current.guidance, canWithdraw: false }
     }
     if (current && receipt && current.owner === user.preferred_username) {
+      // ?tiep=1: the system is done with it by the second look, and the first reviewer has it.
+      if (params.has('tiep') && looked.has(id)) {
+        const step = F.processes.find((p) => p.key === current.process_key)!.steps[0]!
+        Object.assign(current, { status: step.name, running: false, guidance: requestGuidance({}, { initiator: current.owner }, { name: step.name }) })
+        return { processInstanceId: id, process: current.process, title: current.title, status: step.name, done: false, running: false, taskId: null, documentId: null, waitingSince: receipt.at, overdue: false, progress: null,
+          steps: F.processes.find((p) => p.key === current.process_key)!.steps.map((s, i) => i ? s : { ...s, state: 'current' as const }), events: [receipt], seals: [], sent: sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, canWithdraw: true }
+      }
+      looked.add(id)
       return {
         processInstanceId: id, process: current.process, title: current.title, status: current.status, done: false,
         running: true, taskId: null, documentId: null, paper: null, waitingSince: null, overdue: false, progress: null,
-        steps: timeline?.steps.filter(step => step.state === 'done') ?? [],
-        events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [], sent: timeline?.sent ?? sentNow.get(id)?.sent ?? [], resend: null, canWithdraw: !timeline,
+        steps: timeline?.steps.filter(step => step.state === 'done') ?? F.processes.find((p) => p.key === current.process_key)?.steps ?? [],
+        events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [], sent: timeline?.sent ?? sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, canWithdraw: !timeline,
       }
     }
     // As the BFF: an unknown id is a 404, someone else's request a 403.
@@ -308,6 +321,8 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   }
   if (dv && get && route === `/dich-vu/${F.DICH_VU_MA}`) return F.dichVuChiTiet()
   if (dv && method === 'POST' && route === `/dich-vu/${F.DICH_VU_MA}/phieu`) return F.phieuMoi()
+  // ?viecMoi=1: every later read of the list holds one more task, as when somebody sends one meanwhile.
+  if (get && route === '/tasks' && params.has('viecMoi') && reads++) state.tasks = [{ ...state.tasks[0]!, id: `task-moi-${reads}`, title: `Việc vừa đến số ${reads - 1}`, createTime: new Date().toISOString(), overdue: false }, ...state.tasks]
   if (get && route === '/tasks') return [...list(workspaces.tasks()), ...state.tasks]
   if (get && route === '/handled') {
     const q = new URLSearchParams(query), offset = Number(q.get('offset') ?? 0)
@@ -365,7 +380,13 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (route === '/tro-ly' && !get) return F.hoiDapAnswer()
   if (get && route.startsWith('/hoi-dap/nut/')) return F.hoiDapNode(decodeURIComponent(route.slice('/hoi-dap/nut/'.length)))
   if (route.startsWith('/bai-hoc')) return baiHocRoute(route, method, query, body as Record<string, unknown> | undefined)
+  if (get && /^\/tasks\/[\w-]+\/lien-thong$/.test(route)) return samples.find((s) => s.row.id === route.split('/')[2])?.proposal
   if (get && /^\/tasks\/[\w-]+$/.test(route)) {
+    const asked = route.split('/')[2]!, open = state.tasks.find((t) => t.id === asked)
+    if (finished.has(asked)) throw apiError(404, { code: 'TASK_CLOSED', message: 'Việc này đã được xử lý hoặc không còn chờ duyệt' })
+    const own = samples.find((s) => s.row.id === asked)
+    if (own) return own.detail
+    if (open && asked.startsWith('task-moi-')) return { ...F.taskDetail('task-hc1'), id: asked, details: [{ id: 'title', name: 'Nội dung', value: open.title }] }
     const detail = F.taskDetail(route.split('/')[2])
     const afterSubmit = params.get('afterSubmit')
     if (route.includes('task-staff-') && isDestination(afterSubmit)) return { ...detail, page: { ...defaultPage(), afterSubmit } }
@@ -376,7 +397,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     state.staleForm = true
     throw apiError(409, { message: 'Quy trình vừa được cập nhật, hãy tải lại biểu mẫu' })
   }
-  if (route === '/agent/preflight') return F.preflight((body as { processId: string; values: Record<string, unknown> }).processId, (body as { processId: string; values: Record<string, unknown> }).values)
+  if (route === '/agent/preflight') return F.preflight((body as { processId: string; values: Record<string, unknown> }).processId, (body as { processId: string; values: Record<string, unknown> }).values, (body as { rulesOnly?: boolean }).rulesOnly)
   if (route === '/agent/draft') {
     if (typeof (body as { text?: unknown }).text !== 'string' || !(body as { text: string }).text.trim() || (body as { text: string }).text.length > 2000) throw new Error('Hãy mô tả yêu cầu (tối đa 2000 ký tự)')
     return F.draft((body as { processId: string }).processId)
@@ -399,6 +420,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (route === '/tasks/batch') {
     const result = F.batch(state.tasks, (body as { ids: string[] }).ids)
     state.tasks = state.tasks.filter((t) => !result.done.includes(t.id))
+    for (const id of result.done) finished.add(id)
     return result
   }
   if (/^\/tasks\/[\w-]+\/clarification$/.test(route)) return F.clarification(route.split('/')[2])
@@ -414,6 +436,8 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
       request.guidance = requestGuidance({}, { initiator: request.owner }, null)
       receiptEvents.set(request.process_instance_id, { at: new Date().toISOString(), text: 'Bổ sung hồ sơ' })
     }
+    if (finished.has(id!)) throw apiError(409, { code: 'TASK_CLOSED', message: 'Việc này đã được xử lý hoặc không còn chờ duyệt' })
+    finished.add(id!)
     state.tasks = state.tasks.filter((t) => t.id !== id)
     return { ok: true }
   }
@@ -889,6 +913,7 @@ function roleAdminRoute(route: string, method: string, body: Record<string, unkn
 const SELF = 'Không thể tự khóa hoặc tự gỡ quyền quản trị của mình'
 
 // ?many=1: 400 tasks, to see paging with many pages.
+if (params.has('mau')) state.tasks.push(...samples.map((s) => s.row))
 if (params.has('many')) state.tasks = Array.from({ length: 400 }, (_, i) => ({ ...state.tasks[i % state.tasks.length], id: `task-m${i}` }))
 
 for (const d of state.documents) {

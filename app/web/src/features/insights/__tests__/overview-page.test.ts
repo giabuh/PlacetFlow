@@ -10,7 +10,7 @@ import { NAVIGATE, RELOAD, ROUTE, RUN } from '../../../core/run.ts'
 const SYNCED = '2026-11-07T07:29:47Z'
 const EMPTY_BULLETIN = { level: null, items: [], the: [], summary: null, syncedAt: SYNCED, syncError: false, daXuLy: [] }
 
-function provideEnv({ onNavigate = () => {}, query = {} }: { onNavigate?: (route: string) => unknown; query?: Record<string, string> } = {}) {
+function provideEnv({ onNavigate = () => {}, query = {} }: { onNavigate?: (...a: unknown[]) => unknown; query?: Record<string, string> } = {}) {
   return {
     [RUN]: (_label: string, fn: () => unknown) => fn(),
     [RELOAD]: ref(0),
@@ -34,17 +34,18 @@ async function open(answers: Answers, props: Record<string, unknown> = {}, env: 
   await page.settle()
   return { page, calls }
 }
-const list = (value: unknown[], failed = '') => ({ value, loaded: !failed, failed, load: async () => {} })
-const H = 3600_000, waits = (...hours: number[]) => hours.map((h, i) => ({ ...tasks('tp')[0]!, id: `w${i}`, title: `Đơn ${i}`, createTime: new Date(Date.now() - h * H).toISOString() }))
+const list = (value: unknown[], failed = '') => ({ news: null, value, loaded: !failed, failed, load: async () => {} })
+const H = 3600_000, waits = (...hours: number[]) => hours.map((h, i) => ({ ...tasks('tp')[0]!, id: `w${i}`, title: `Đơn ${i}`, createTime: new Date(Date.now() - h * H).toISOString(), overdue: h >= 72, ownRequest: false }))
 
 test('what waits for the reader stands first, with how much of it is late, and opens the inbox', async () => {
-  const went: string[] = []
-  const { page } = await open({ '/overview': overview('tp', 30), '/ban-tin': banTin('tp') }, { tasks: list(waits(100, 80, 5)) }, { onNavigate: (r) => went.push(r) })
+  const went: unknown[] = []
+  const { page } = await open({ '/overview': overview('tp', 30), '/ban-tin': banTin('tp') }, { tasks: list([...waits(100, 80, 5), { ...waits(200)[0]!, id: 'sent', ownRequest: true }]) }, { onNavigate: (...a: unknown[]) => went.push(a) })
   assert.match(page.text, /3 việc đang chờ bạn, 2 việc quá 3 ngày/)
   assert.match(page.text, /Chờ lâu nhất: Đơn 0, từ 4 ngày trước\./)
   assert.ok(page.text.indexOf('Cần bạn xử lý') < page.text.indexOf('Số liệu'))
   await page.click('the-viec-cua-toi-own')
-  assert.deepEqual(went, ['tasks'])
+  const [name, , query] = went[0] as [string, unknown, { han: string }]
+  assert.deepEqual([name, query.han], ['tasks', 'qua'])
 })
 
 test('a process administrator reads failed automatic steps and late cases of their processes, and the late ones open as a list', async () => {
