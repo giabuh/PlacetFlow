@@ -492,7 +492,7 @@ export function traLoiTrang(question: string, facts: DuongTatFact[]): { text: st
   const has = (...ws: string[]): boolean => ws.some((w) => t.includes(` ${w} `))
   if (has('tinh the nao', 'tinh sao', 'tinh ra sao', 'cach tinh')) {
     const seen = new Set<string>()
-    // A figure card is named by its own label; any other fact by what it is ("Kiểm tra theo luật", not its value "Đạt").
+    // A figure card is named by its own label; any other fact by what it is ("Kiểm tra theo quy tắc", not its value "Đạt").
     const all = facts.map((f) => ({ f, nhan: f.loai === 'Thẻ số liệu' ? f.ten! : f.loai!, how: valueOf(f, 'Cách tính') }))
       .filter((x) => x.how && !seen.has(x.nhan) && seen.add(x.nhan))
     // The card the question names: the most of its label's words in the question, at least three ("Hồ sơ kết thúc" → "Hồ sơ kết thúc trong kỳ").
