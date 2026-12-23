@@ -233,7 +233,7 @@ async function onEdit(c: PackCard, ops: GraphOp[]) {
   try {
     await editCard(c, ops, deps())
   } catch (e) {
-    toast({ title: (e as Error).message })
+    toast({ title: (e as Error).message, tone: 'bad' })
   }
 }
 function onRedraw(c: PackCard, moTaVe: string) {
@@ -248,7 +248,7 @@ function draw(c: PackCard) {
   try {
     localStorage.setItem(`${DESCRIBE_KEY}${id}`, c.input ? JSON.stringify(c.input) : c.proposal.moTaVe)
   } catch {
-    toast({ title: 'Trình duyệt chặn lưu tạm. Hãy mở "Xem mô tả", sao chép rồi dán vào khung vẽ.' })
+    toast({ title: 'Trình duyệt chặn lưu tạm. Hãy mở "Xem mô tả", sao chép rồi dán vào khung vẽ.', tone: 'bad' })
     return
   }
   navigate('canvas', {}, { 'mo-ta': id })

@@ -3,6 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { renderSfc } from '../../../dev/render-sfc.mts'
+import { toasts } from '../../ui/toast.ts'
 
 const props = { groups: [], current: 'x', title: 'Khung vẽ', desc: 'Mô tả trang', crumb: 'x', user: { username: 'a', name: 'A' } }
 const h1s = (html: string) => html.match(/<h1/g)?.length ?? 0
@@ -28,6 +29,18 @@ test('a noHeader page drops the heading row and description, keeps padding and o
   assert.equal(h1s(html), 1)
   assert.match(html, /<h1[^>]*sr-only[^>]*>Khung vẽ/)
   assert.match(html, /max-w-wide/)
+})
+
+test('good news takes the room of the breadcrumb in the top bar; only failures stay in the corner', async (t) => {
+  t.after(() => { toasts.length = 0 })
+  toasts.push({ id: 1, tone: 'good', title: 'Đã lưu', message: '' }, { id: 2, tone: 'bad', title: 'Chưa gửi được', message: '' })
+  const html = await renderSfc('layout/AppShell.vue', props)
+  const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'))
+  assert.match(bar, /Đã lưu/)
+  assert.doesNotMatch(bar, /Chưa gửi được/)
+  const rest = html.slice(html.indexOf('</header>'))
+  assert.match(rest, /Chưa gửi được/)
+  assert.doesNotMatch(rest, /Đã lưu/)
 })
 
 test('Topbar exposes the desktop sidebar toggle with matching aria-label, expanded state, and shortcut', async () => {

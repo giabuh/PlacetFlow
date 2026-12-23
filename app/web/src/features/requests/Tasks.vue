@@ -92,7 +92,7 @@ const approveValid = () => run('Đang duyệt…', async () => {
   const { done, skipped, unconfirmed = 0 } = counts
   toast({ title: unconfirmed
     ? `Đã xác nhận duyệt ${done}, chưa xác nhận ${unconfirmed}${skipped ? `, bỏ qua ${skipped}` : ''} — hãy làm mới ${T('hopViec')}`
-    : `Đã duyệt ${done}, bỏ qua ${skipped}` })
+    : `Đã duyệt ${done}, bỏ qua ${skipped}`, tone: unconfirmed ? 'bad' : 'good' })
 })
 
 // The assistant's hint ("Có 3 hồ sơ duyệt nhanh được, xem?"), read again when the list changes; no hint on any error.

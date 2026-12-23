@@ -119,6 +119,6 @@ onBeforeUnmount(() => {
         <slot v-else />
       </main>
     </div>
-    <UiToastStack />
+    <UiToastStack top-bar />
   </div>
 </template>

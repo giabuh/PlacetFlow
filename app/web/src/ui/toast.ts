@@ -6,6 +6,7 @@ export type ToastTone = 'good' | 'bad'
 export type ToastItem = { id: number; title: string; message: string; tone: ToastTone }
 
 export const toasts = reactive<ToastItem[]>([])
+export const news = (): ToastItem[] => toasts.filter((t) => t.tone === 'good')
 let next = 0
 
 export function dismiss(id: number): void {

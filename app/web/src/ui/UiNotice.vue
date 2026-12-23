@@ -1,0 +1,18 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The last good news (ui/toast.ts), inside the room the top bar gives it. The region is always there, so what appears in it is read out. -->
+<script setup lang="ts">
+import { computed } from 'vue'
+import { dismiss, news } from './toast.ts'
+
+const notice = computed(() => news().at(-1))
+</script>
+
+<template>
+  <div aria-live="polite" class="flex items-center">
+    <div v-if="notice" :key="notice.id" data-notice class="flex max-h-full max-w-full items-center gap-2 rounded-input bg-green-tint px-2.5 py-1 max-sm:gap-1 max-sm:py-0 max-sm:pr-1 max-sm:pl-2">
+      <span class="font-semibold text-green max-sm:hidden" aria-hidden="true">✓</span>
+      <p class="line-clamp-2 min-w-0 text-small text-charcoal wrap-anywhere max-sm:line-clamp-3"><b class="font-semibold">{{ notice.title }}</b><template v-if="notice.message"> · {{ notice.message }}</template></p>
+      <button type="button" class="grid size-6 shrink-0 cursor-pointer place-items-center text-slate hover:text-charcoal" aria-label="Đóng thông báo" @click="news().forEach((x) => dismiss(x.id))">×</button>
+    </div>
+  </div>
+</template>
