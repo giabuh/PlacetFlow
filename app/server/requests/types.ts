@@ -354,8 +354,8 @@ export type HandledRequestItem = {
   href: string | null // where this person reads the case
 }
 
-// GET /api/handled?limit=&offset=&dang-chay=1 (the running ones only). Newest first.
-export type HandledResponse = { rows: HandledRequestItem[]; total: number }
+// GET /api/handled?limit=&offset=&dang-chay=1 (the running ones only). Newest first. next: the offset of the older ones, null when there are none.
+export type HandledResponse = { rows: HandledRequestItem[]; total: number; next: number | null }
 
 export type UploadFileResponse = {
   key: string
@@ -390,6 +390,7 @@ export type RequestAccess = {
   startableDefinition: (svc: string, user: AuthUser, processId: unknown) => Promise<FlowableProcessDefinition>
   requireLatest: (svc: string, def: Pick<FlowableProcessDefinition, 'id' | 'key'>) => Promise<void>
   completeTask: (svc: string, user: AuthUser, task: FlowableTask, values: unknown, opts?: { troLy?: TroLyMark; daXem?: string | null }) => Promise<void>
+  ownCaseError: () => Promise<Error>
   checkAttachment: (values: Record<string, unknown>) => void
   passkeyTask: (svc: string, task: Pick<FlowableTask, 'processDefinitionId' | 'taskDefinitionKey'>) => Promise<boolean>
   taskHasFile: (svc: string, user: AuthUser, taskId: unknown, key: string) => Promise<boolean>

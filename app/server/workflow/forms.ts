@@ -3,6 +3,7 @@
 import { HttpError } from '../errors.ts'
 import { deviceValue } from '../requests/device.ts'
 import { BAD_DAY, isDay, showDay } from './day.ts'
+import { readWhole } from './number.ts'
 import type { DescribedField, FlowableVariable, FormEnumValue, FormProperty, TypedFlowableVariable } from './types.ts'
 
 const MAX_TEXT = 2000
@@ -16,8 +17,8 @@ export function toVariables(props: readonly FormProperty[], values: Record<strin
     }
     if (p.device) return [{ name: p.id, type: 'string', value: deviceValue(p.device, raw, { previous: previous?.[p.id], label: p.name }) }]
     if (p.type === 'long') {
-      const n = typeof raw === 'number' ? raw : Number(String(raw).trim())
-      if (!Number.isSafeInteger(n)) throw new HttpError(400, `"${p.name}" phải là số nguyên`)
+      const n = readWhole(raw)
+      if (n === null) throw new HttpError(400, `"${p.name}" phải là số nguyên`)
       return [{ name: p.id, type: 'long', value: n }]
     }
     const text = String(raw).trim()

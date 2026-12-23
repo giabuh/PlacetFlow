@@ -15,8 +15,8 @@ export type Sheet = Summary & { canRestore?:boolean; template?:RegisterTemplate;
 type Actor = { id: string; roles: string[] }
 type DraftRow = Omit<Entry, 'id'>
 // titles: the header line of the sheet. columns: for each name of headers(), the place of its column there, null when it is not found.
-// ignored: the places nothing is read from. rows is empty while a required column is not found.
-export type Preview = { titles: string[]; columns: (number | null)[]; ignored: number[]; rows: { row: number; data: DraftRow; errors: string[] }[] }
+// ignored: the places nothing is read from. rows is empty while a required column is not found. hints: read, but perhaps not as it was meant.
+export type Preview = { titles: string[]; columns: (number | null)[]; ignored: number[]; rows: { row: number; data: DraftRow; errors: string[]; hints?: string[] }[] }
 export const lifecycle = { active: 'Đang sử dụng', pending: 'Chờ duyệt ngừng sử dụng', retired: 'Đã ngừng sử dụng' } as const
 export const controlled = (field: Field) => field.type === 'status' || field.type === 'lifecycle'
 export const statusOptions = ['Chờ xử lý', 'Đã xác nhận', 'Cần bổ sung']
@@ -74,10 +74,12 @@ export const showCell = (field: Field, value: string | number): string =>
 // Accept pasted spreadsheet ranges and UTF-8 CSV, including escaped quotes and quoted line breaks.
 function parse(text: string, delimiter: string, headerOnly = false) {
   const rows: string[][] = []
-  let row: string[] = [], value = '', quoted = false, closed = false
+  let row: string[] = [], value = '', quoted = false, closed = false, opened = 0
   for (let i = 0; i <= text.length; i++) {
     const c = text[i] ?? '\n'
     if (quoted) {
+      // A quote that opens a cell and is no quoting ends at one in another cell, with everything between.
+      if (c === '\t' && delimiter === c) return fail('Ô ở dòng ' + opened + ' mở đầu bằng dấu ngoặc kép (") nhưng không đóng trong chính ô đó. Xóa dấu này rồi xem trước lại.')
       if (c !== '"') value += c
       else if (text[i + 1] === '"') { value += '"'; i++ }
       else { quoted = false; closed = true }
@@ -93,19 +95,22 @@ function parse(text: string, delimiter: string, headerOnly = false) {
       closed = false
     } else if (closed) return fail('Kiểm tra dấu ngoặc kép ở dòng ' + (rows.length + 1))
     // Inside a cell it is an inch mark or a quotation, as Excel copies it.
-    else if (c === '"' && !value.trim()) { quoted = true; value = '' }
+    else if (c === '"' && !value.trim()) { quoted = true; value = ''; opened = rows.length + 1 }
     else value += c
   }
   if (quoted) return fail('Thiếu dấu ngoặc kép cuối ô.')
   return rows
 }
 
-// A name is matched as it is written, then without case, marks and spaces. Two columns that could both be meant are left to the person.
+// A name is matched as it is written, then without spaces and, when one of the two has no marks at all, without marks: Lượng is not Lương.
+// Two columns that could both be meant are left to the person.
+const near = (a: string, b: string) => bare(a) === fold(a) || bare(b) === fold(b) || tight(fold(a)) === tight(fold(b))
+const tight = (s: string) => s.replace(/\s+/g, '')
 function locate(names: string[], titles: string[]): (number | null)[] {
   const found: (number | null)[] = names.map(() => null)
-  for (const key of [fold, (s: string) => bare(s).replace(/\s+/g, '')]) names.forEach((name, i) => {
+  for (const key of [fold, (s: string) => tight(bare(s))]) names.forEach((name, i) => {
     if (found[i] !== null) return
-    const at = titles.flatMap((t, j) => key(t) === key(name) && !found.includes(j) ? [j] : [])
+    const at = titles.flatMap((t, j) => key(t) === key(name) && near(t, name) && !found.includes(j) ? [j] : [])
     if (at.length === 1 && names.filter((n, j) => found[j] === null && key(n) === key(name)).length === 1) found[i] = at[0]
   })
   return found
@@ -127,6 +132,14 @@ function sheetOf(raw: unknown, names: string[]) {
   const filled = rows.map((cells, i) => ({ row: i + 2, cells })).filter(r => r.cells.some(Boolean))
   if (!filled.length || filled.length > 500) return fail('Cần hàng tiêu đề và từ 1 đến 500 dòng dữ liệu.')
   return { titles, rows: filled }
+}
+
+// An English Excel writes one thousand two hundred as 1,200, which is read as 1,2.
+function commaHint(field: Field, raw: string): string[] {
+  const s = raw.replace(/\s/g, '')
+  if (!/^-?[1-9]\d{0,2},\d{3}$/.test(s)) return []
+  const meant = Number(s.replace(',', ''))
+  return [field.name + ': “' + raw + '” được đọc là ' + showNumber(readNumber(s)!) + '. Nếu ý bạn là ' + meant + ', hãy viết ' + showNumber(meant)]
 }
 
 // The choice of a person who pointed at the columns: for each name of headers() a place in the sheet or null.
@@ -163,12 +176,14 @@ export function preview(sheet: Sheet, raw: unknown, choice?: unknown): Preview {
     // A state in the sheet that the new row will not have must not be dropped without a word.
     for (const { field, at } of states) if (cells[at] && fold(cells[at]) !== fold(initial(field)))
       errors.push(field.name + ' của dòng mới luôn là “' + initial(field) + '”. Để trống ô này rồi đổi trong sổ sau khi nhập')
+    const hints: string[] = []
     let j = sheet.parent ? 2 : 1
     const fields = sheet.fields.map(f => {
       if (controlled(f)) return initial(f)
       const raw = value(cells, j++)
+      if (f.type === 'number') hints.push(...commaHint(f, raw))
       try { return cell(f, raw) } catch (e) { errors.push((e as Error).message); return raw }
     })
-    return { row, data: { code, fields, linked }, errors }
+    return { row, data: { code, fields, linked }, errors, ...(hints.length && { hints }) }
   }) }
 }

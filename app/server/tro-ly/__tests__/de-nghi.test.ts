@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createDeNghi, theoTuKhoa, nhanSuaNhap } from '../de-nghi.ts'
+import { createDeNghi, mucOf, theoTuKhoa, nhanSuaNhap } from '../de-nghi.ts'
 import type { DraftFormFn } from '../types.ts'
 
 const FIELDS = [
@@ -193,4 +193,9 @@ test('a date in a draft is typed as people write it, kept as YYYY-MM-DD and show
   assert.equal(r.deNghi!.muc.find((m) => m.id === 'tuNgay')!.giaTri, '05/01/2027')
   const bad = await deNghi.sua(USER, base, 'Đổi từ ngày thành 30/2/2027')
   assert.match(bad.answer.text, /Từ ngày.*25\/12\/2026/)
+})
+
+test('the draft card reads an amount as the server will', () => {
+  const fields = [{ id: 'tien', name: 'Số tiền', type: 'long' }, { id: 'sl', name: 'Số lượng', type: 'long' }] as never
+  assert.deepEqual(mucOf(fields, { tien: '12.000', sl: '1.200' }), mucOf(fields, { tien: 12000, sl: 1200 }))
 })

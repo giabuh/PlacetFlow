@@ -4,6 +4,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, type PropType } from 'vue'
 import Fields, { type FormFieldView } from '../requests/Fields.vue'
+import { wireValues } from '../requests/amount.ts'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
@@ -87,7 +88,7 @@ const gui = (viec: () => void): void => { hop.value = ''; viec() }
           <UiButton :disabled="!!busy" @click="emit('goi-lai')">Gọi lại</UiButton>
           <UiButton v-if="duocBaoVang(goi)" :disabled="!!busy" @click="mo('vang')">Không đến</UiButton>
         </div>
-        <UiButton variant="primary" :disabled="!!busy" @click="emit('xong', giaTri)">Xong</UiButton>
+        <UiButton variant="primary" :disabled="!!busy" @click="emit('xong', wireValues(oNhap, giaTri) as Record<string, string>)">Xong</UiButton>
       </template>
     </UiPanel>
 

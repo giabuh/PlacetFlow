@@ -298,7 +298,8 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (get && route === '/handled') {
     const q = new URLSearchParams(query), offset = Number(q.get('offset') ?? 0)
     const all = list([...workspaces.handled(), ...(who === 'sv' ? [] : F.handled())]).sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt)))
-    return { rows: all.slice(offset, offset + Number(q.get('limit') ?? 20)), total: all.length }
+    const end = offset + Number(q.get('limit') ?? 20)
+    return { rows: all.slice(offset, end), total: all.length, next: end < all.length ? end : null }
   }
   if (get && route === '/insights/processes') return list(F.insightProcesses(who))
   if (get && route === '/operations') return list([...(params.has('ungdung') ? [] : F.operations(who)), ...figures.operations()])

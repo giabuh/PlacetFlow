@@ -2075,6 +2075,11 @@ test('nobody decides on a case they sent: single 403, batch skipped, the supplem
   assert.equal(batch.statusCode, 200, batch.body)
   assert.deepEqual(batch.json().done, [])
   assert.match(batch.json().skipped[0].message, /nên không tự duyệt được/)
+  // The assistant's opinion is for whoever decides: the answer to the sender is the same whatever it is.
+  for (const aiVerdict of ['can-luu-y', 'khong-kha-dung', '']) {
+    state.vars = { ...state.vars, aiVerdict }
+    assert.deepEqual((await call('/api/tasks/batch', { ids: ['t1'] })).json(), batch.json(), aiVerdict)
+  }
   state.user = { username: 'officer', roles: ['ctsv'] }
   assert.equal((await call('/api/tasks/t1', undefined, 'GET')).json().ownRequest, false)
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'bo-sung', comment: 'Nêu rõ tuyến xe' } })).statusCode, 200)
