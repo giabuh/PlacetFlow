@@ -13,6 +13,7 @@ import UiTable from '../../ui/UiTable.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiInfo from '../../ui/UiInfo.vue'
+import UiSegment from '../../ui/UiSegment.vue'
 
 // ghi: the views at mức 3, which the tickets panel knows from their receive address.
 const props = defineProps({ map: { type: Object as PropType<BanDoMapData>, required: true }, ghi: { type: Array as PropType<string[]>, default: () => [] } })
@@ -51,10 +52,7 @@ const columns = computed(() => [
     <UiAlert v-if="map.state?.error" tone="error">Lần đồng bộ gần nhất bị lỗi: {{ map.state.error }}</UiAlert>
     <UiPanel title="Bản đồ liên thông" :description="synced">
       <template v-if="map.sources.length" #actions>
-        <div class="hidden gap-1 md:flex" role="group" aria-label="Cách xem">
-          <UiButton size="sm" class="aria-pressed:border-charcoal aria-pressed:bg-ash" :aria-pressed="view === 'so-do'" @click="view = 'so-do'">Sơ đồ</UiButton>
-          <UiButton size="sm" class="aria-pressed:border-charcoal aria-pressed:bg-ash" :aria-pressed="view === 'bang'" @click="view = 'bang'">Bảng</UiButton>
-        </div>
+        <UiSegment v-model="view" label="Cách xem" class="max-md:hidden" :items="[{ id: 'so-do', label: 'Sơ đồ' }, { id: 'bang', label: 'Bảng' }]" />
       </template>
       <p v-if="!map.sources.length" class="text-body text-fog">Chưa có nguồn nào được đưa vào đồ thị tri thức.</p>
       <template v-else>

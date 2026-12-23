@@ -127,13 +127,13 @@ test('activity feed groups consecutive ago() strings, maps icons & text, keeps <
   )
   assert.equal((html.match(/<time\b[^>]*datetime="/g) ?? []).length, 4)
   assert.match(html, /aria-label="Hoàng Văn Dũng đã duyệt &quot;Mua mực máy in&quot;"/)
-  assert.match(html, />✓</)
-  assert.match(html, />✕</)
-  assert.match(html, />↩</)
-  assert.match(html, />▤</)
+  assert.match(html, /data-icon="check"/)
+  assert.match(html, /data-icon="x"/)
+  assert.match(html, /data-icon="undo-2"/)
+  assert.match(html, /data-icon="file-text"/)
 })
 
-test('process table merges approval columns into 2-color bar + ✓/✕ source links, folds zero-activity rows, and has 3-line phone rows', async () => {
+test('process table merges approval columns into 2-color bar + source links, folds zero-activity rows, and has 3-line phone rows', async () => {
   const base = overview('lead', 30)
   const table = [
     { key: 'duyet-to-trinh', name: 'Duyệt tờ trình', running: 4, completed: 6, approved: 5, rejected: 2, approvalRate: 71, avgHours: 0.04, aiWarnRate: 91 },
@@ -160,7 +160,7 @@ test('process table merges approval columns into 2-color bar + ✓/✕ source li
   assert.match(html, /aria-label="Nguồn của Hoàn thành, Nhập kho: 3"/)
   assert.doesNotMatch(html, /Nguồn của Đã duyệt, Nhập kho/)
   assert.match(html, /title="Không có tỷ lệ duyệt: [^"]+"[^>]*><span aria-hidden="true">—<\/span><span class="sr-only">Không có tỷ lệ duyệt/)
-  assert.match(html, /▸ 2 quy trình chưa có hồ sơ trong kỳ/)
+  assert.match(html, /2 quy trình chưa có hồ sơ trong kỳ/)
   // Zero rows stay hidden initially.
   assert.match(html, /id="quy-trinh-trong-ban"[^>]*hidden/)
   // Phone 3-line view has "4 đang chạy" and "TB ... · AI cảnh báo 91%".
@@ -176,7 +176,7 @@ test('process table merges approval columns into 2-color bar + ✓/✕ source li
   assert.equal(page.need('quy-trinh-trong-ban').props.hidden, true)
   await page.click('quy-trinh-an-nut')
   assert.equal(page.need('quy-trinh-trong-ban').props.hidden, undefined)
-  assert.match(page.text, /▾ 2 quy trình chưa có hồ sơ trong kỳ/)
+  assert.match(page.text, /2 quy trình chưa có hồ sơ trong kỳ/)
   page.unmount()
 })
 

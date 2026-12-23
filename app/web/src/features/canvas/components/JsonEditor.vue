@@ -8,7 +8,7 @@ import { api } from '../../../core/api.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
-import { area } from '../../../ui/classes.ts'
+import { textarea } from '../../../ui/classes.ts'
 
 const props = defineProps<{ graph: CanvasGraph; baseVersion: number | null }>()
 const emit = defineEmits<{ apply: [CanvasGraph] }>()
@@ -78,7 +78,7 @@ async function confirm() {
     <UiAlert v-if="problem" tone="error" role="alert" class="wrap-anywhere">{{ problem }}</UiAlert>
     <div class="grid min-h-0 gap-4" :class="candidate && 'lg:grid-cols-2'">
       <textarea id="graph-json" v-model="source" aria-label="JSON khung vẽ" spellcheck="false" autocomplete="off" :disabled="busy"
-        :class="area" class="h-80 w-full resize-none whitespace-pre font-mono! text-small! tabular-nums" @input="reset" />
+        :class="textarea" class="h-80 w-full resize-none whitespace-pre font-mono! text-small! tabular-nums" @input="reset" />
       <section v-if="candidate" aria-live="polite" class="max-h-80 min-w-0 overflow-auto text-small">
         <h4 class="sticky top-0 border-b border-ash bg-canvas pb-2 font-semibold">{{ changes.length ? changes.length + ' thay đổi' : 'Không có thay đổi' }}</h4>
         <div v-for="item in changes.slice(0, 100)" :key="item.path" class="space-y-1 border-b border-ash py-2 font-mono wrap-anywhere">

@@ -26,7 +26,7 @@ async function tap(ui: MountedPage, id: string) {
 }
 // Presses a key on a block handle; the builder listens on its root.
 async function key(ui: MountedPage, block: string, name: string, more = {}) {
-  const handler = ui.find((p) => 'data-theme-current' in p && p.onKeydown)!.props.onKeydown as (e: unknown) => void
+  const handler = ui.find((p) => String(p.class ?? '').startsWith('@container') && p.onKeydown)!.props.onKeydown as (e: unknown) => void
   handler(event({ dataset: { handle: block } }, { key: name, ...more }))
   await ui.settle()
 }

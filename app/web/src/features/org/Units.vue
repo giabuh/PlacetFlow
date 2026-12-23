@@ -18,6 +18,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
+import UiIconButton from '../../ui/UiIconButton.vue'
 
 defineProps({ busy: String })
 const emit = defineEmits(['changed']) // an approver role can be made or renamed here: App.vue loads the role names again
@@ -175,7 +176,7 @@ watch(inject(RELOAD)!, load)
           <UiBadge v-if="row.roleMissing" :tone="toneOf('lookup', false)" class="ml-1.5">Thiếu vai trò</UiBadge>
         </template>
         <template #cell-actions="{ row }">
-          <UiButton variant="link" :disabled="!!busy" @click="openForm(row)" :aria-label="`Sửa ${row.ten}`">Sửa</UiButton>
+          <UiButton variant="quiet" :disabled="!!busy" @click="openForm(row)" :aria-label="`Sửa ${row.ten}`">Sửa</UiButton>
         </template>
       </UiTable>
     </UiPanel>
@@ -203,7 +204,7 @@ watch(inject(RELOAD)!, load)
           <li v-for="a in form.approvers" :key="a.id" class="inline-flex max-w-full items-center gap-1.5 rounded-pill bg-paper py-1 pl-3 pr-1 text-small">
             <span class="min-w-0 wrap-anywhere">{{ a.name }}</span>
             <UiBadge v-if="!a.enabled" :tone="toneOf('account', a.enabled)">Đã khóa</UiBadge>
-            <button v-if="!locked" type="button" class="grid size-6 place-items-center rounded-pill text-steel hover:bg-smoke" :aria-label="`Bỏ ${a.name}`" @click="remove(a.id)">×</button>
+            <UiIconButton v-if="!locked" icon="x" size="sm" :label="`Bỏ ${a.name}`" @click="remove(a.id)" />
           </li>
         </ul>
         <small v-else class="text-micro text-fog">Để trống: {{ fallback }} duyệt</small>
@@ -212,9 +213,9 @@ watch(inject(RELOAD)!, load)
             aria-autocomplete="list" aria-haspopup="listbox" aria-controls="unit-found" :aria-expanded="listed ? 'true' : 'false'" :aria-activedescendant="listed && active ? `unit-found-${active}` : undefined"
             @input="lookup.schedule()" @keydown="onSearchKey" />
           <small v-if="full" class="text-micro text-fog">Tối đa {{ MAX_APPROVERS }} {{ t('nguoiDuyet') }}.</small>
-          <ul v-if="listed && choices.length" id="unit-found" role="listbox" class="flex max-h-44 flex-col overflow-y-auto rounded-input border border-smoke" aria-label="Kết quả tìm kiếm" @mousedown.prevent>
+          <ul v-if="listed && choices.length" id="unit-found" role="listbox" class="flex max-h-44 flex-col overflow-y-auto rounded-input border border-field" aria-label="Kết quả tìm kiếm" @mousedown.prevent>
             <li v-for="u in choices" :id="`unit-found-${u.id}`" :key="u.id" role="option" :aria-selected="u.id === active" :aria-disabled="!u.enabled"
-              class="flex shrink-0 items-center gap-2 border-b border-smoke px-2.5 py-2 text-body last:border-b-0" :class="[u.enabled ? 'cursor-pointer' : 'cursor-not-allowed text-fog', u.id === active && 'bg-blue-tint']" @mousemove="u.enabled && (active = u.id)" @click="add(u)">
+              class="flex shrink-0 items-center gap-2 border-b border-ash px-2.5 py-2 text-body last:border-b-0" :class="[u.enabled ? 'cursor-pointer' : 'cursor-not-allowed text-fog', u.id === active && 'bg-blue-tint']" @mousemove="u.enabled && (active = u.id)" @click="add(u)">
               <span class="min-w-0 flex-1 wrap-anywhere">{{ nameOf(u) }} <span class="font-mono text-micro text-fog">{{ u.username }}</span></span>
               <UiBadge v-if="!u.enabled" :tone="toneOf('account', u.enabled)">Đã khóa</UiBadge>
             </li>

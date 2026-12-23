@@ -36,7 +36,7 @@ const dongY = (): void => { hop.value?.close(); emit('huy') }
     <a v-if="!canh.conHieuLuc" :href="duongLaySo(phieu.ma)" :class="NUT">Lấy số mới</a>
     <template v-if="canh.huyDuoc">
       <button type="button" :class="LIEN_KET" @click="hop?.showModal()">{{ dangHuy ? 'Đang hủy…' : 'Hủy số này' }}</button>
-      <dialog ref="hop" class="m-auto w-cd-dialog rounded-card border-2 border-card-border bg-canvas p-5 text-ink backdrop:bg-ink/50" aria-labelledby="cd-huy-tieu-de">
+      <dialog ref="hop" class="m-auto w-cd-dialog rounded-card border-2 border-ash bg-canvas p-5 text-ink backdrop:bg-ink/50" aria-labelledby="cd-huy-tieu-de">
         <h2 id="cd-huy-tieu-de" class="text-cd-lead font-bold">Hủy số {{ phieu.so }}?</h2>
         <p class="mt-2">Nếu hủy, bạn phải lấy số mới và chờ lại từ đầu.</p>
         <div class="mt-5 flex flex-col gap-3">

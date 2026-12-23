@@ -3,7 +3,7 @@
      through ops. Drafts, the server check, deploy and the 409 paths are handled here; the check's prepared graph comes from
      POST …/canvas/check, since web code does not import from app/server at run time. -->
 <script setup lang="ts">
-import { computed, defineAsyncComponent, inject, nextTick, provide, onBeforeUnmount, onMounted, ref, shallowRef, watch, type PropType, type Ref } from 'vue'
+import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type PropType, type Ref } from 'vue'
 import type { CanvasAssistantNote, CanvasCheckResponse, CanvasFromSpecResponse, CanvasOpenResponse, CanvasProcessResponse, CanvasReadinessResponse, CanvasTemplateItem, CanvasTemplatesResponse, CanvasTryBatchResponse, CanvasTryResponse, NhapDetailResponse } from '../../../../server/canvas/types.ts'
 import type { ThayDoiImpactResponse } from '../../../../server/ekg/types.ts'
 import type { AdminProcessesResponse } from '../../../../server/workflow/types.ts'
@@ -18,6 +18,8 @@ import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import FlowDiagram from '../../ui/FlowDiagram.vue'
+import UiIconButton from '../../ui/UiIconButton.vue'
+import UiIcon from '../../ui/UiIcon.vue'
 import { defaultManager } from './model/managers.ts'
 import { CHECK_AFTER_MS, debounce } from '../../core/debounce.ts'
 import { createPreview } from './model/preview-state.ts'
@@ -90,7 +92,6 @@ const props = defineProps({ processKey: String, appId: String, describe: String,
 const run = inject(RUN)!
 const navigate = inject(NAVIGATE)!
 const refresh = inject(REFRESH)!
-provide('legacyTheme', true)
 
 // Read once: a window widened later must not turn a phone's read-only page into a board that skipped the draft offer.
 const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 760px)').matches : true
@@ -667,11 +668,10 @@ const lineOf = (s: PathViewStep): RunLine => {
   const why = cleanWhy(s.why)
   return { name: s.name?.trim() ? s.name : nameOfBlock(s.node), why: why || s.portLabel, portLabel: why ? s.portLabel : '', port: s.port! }
 }
-// A folded group is one line, "↻ Kiểm tra lại", with its member steps indented under it.
+// A folded group is one line, "Kiểm tra lại", with its member steps indented under it.
 const runLines = computed((): RunLine[] => (tryRun.value?.view.steps ?? []).slice(0, (runState.value?.index ?? 0) + 1).map((s) => {
   if (!s.members) return lineOf(s)
-  const auto = groupsOf(graph.value).find((g) => g.id === s.group)?.auto
-  return { name: `${auto ? '↻' : '▣'} ${s.name}`, why: '', portLabel: '', port: s.port!, children: s.members.map(lineOf) }
+  return { name: s.name, why: '', portLabel: '', port: s.port!, children: s.members.map(lineOf) }
 }))
 const cardText = computed(() => {
   const a = tryRun.value?.answer
@@ -1063,9 +1063,9 @@ const openNewer = () => run('Đang mở…', async () => {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col" :class="editable && catalog ? '' : 'gap-4 p-4 sm:p-6'" data-theme-legacy :data-canvas-screen="editable && catalog ? '' : undefined">
+  <div class="flex min-h-0 flex-1 flex-col" :class="editable && catalog ? '' : 'gap-4 p-4 sm:p-6'" :data-canvas-screen="editable && catalog ? '' : undefined">
     <div v-if="!(editable && catalog)">
-      <button id="c-back" type="button" :aria-label="back.label" class="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="navigate(back.to)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4 shrink-0"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg><span class="min-w-0 truncate">{{ back.name }}</span></button>
+      <UiButton id="c-back" variant="quiet" icon="arrow-left" :aria-label="back.label" @click="navigate(back.to)">{{ back.name }}</UiButton>
     </div>
 
     <UiAlert v-if="convertError" tone="error">{{ convertError }}</UiAlert>
@@ -1091,24 +1091,24 @@ const openNewer = () => run('Đang mở…', async () => {
       <div class="flex min-h-0 flex-1 flex-col">
       <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-ash bg-canvas px-3 py-2">
       <div class="flex max-w-max min-w-0 grow basis-52 items-center gap-2 px-1 py-1">
-        <button id="c-back" type="button" :aria-label="back.label" class="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-charcoal transition-colors hover:bg-paper hover:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="navigate(back.to)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4 shrink-0"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg></button>
-        <button id="c-name" type="button" :title="processName" class="flex min-w-0 cursor-pointer items-center gap-1 rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="(infoTarget = null, infoOpen = true)"><span class="min-w-0 truncate">{{ processName }}</span><span class="shrink-0 text-small text-fog" aria-hidden="true">✎</span></button>
+        <UiIconButton id="c-back" icon="arrow-left" :label="back.label" size="sm" @click="navigate(back.to)" />
+        <button id="c-name" type="button" :title="processName" class="flex min-w-0 cursor-pointer items-center gap-1 rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="(infoTarget = null, infoOpen = true)"><span class="min-w-0 truncate">{{ processName }}</span><UiIcon name="pencil" class="size-3.5 text-fog" /></button>
         <span v-if="draftStatus" class="shrink-0 text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
       </div>
       <ViewSwitch v-if="!showStart && !studio" class="mr-auto" :view="view" @change="openView($event)" />
       <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
         <div v-if="!showStart" class="flex items-center gap-1">
-          <UiButton id="c-undo" size="sm" aria-label="Hoàn tác" title="Hoàn tác (Ctrl+Z)" :disabled="!state.canUndo" @click="store.undo()">↶ <span class="sr-only">Hoàn tác</span></UiButton>
-          <UiButton id="c-redo" size="sm" aria-label="Làm lại" title="Làm lại (Ctrl+Shift+Z)" :disabled="!state.canRedo" @click="store.redo()">↷ <span class="sr-only">Làm lại</span></UiButton>
+          <UiIconButton id="c-undo" icon="undo-2" size="sm" variant="secondary" label="Hoàn tác" title="Hoàn tác (Ctrl+Z)" :disabled="!state.canUndo" @click="store.undo()" />
+          <UiIconButton id="c-redo" icon="redo-2" size="sm" variant="secondary" label="Làm lại" title="Làm lại (Ctrl+Shift+Z)" :disabled="!state.canRedo" @click="store.redo()" />
         </div>
-        <UiButton v-if="isNew && !studio && !isApp && view === 'flow'" id="c-ai" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `✦ AI vẽ ${t('quyTrinh')}` }}</UiButton>
+        <UiButton v-if="isNew && !studio && !isApp && view === 'flow'" id="c-ai" icon="sparkles" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `AI vẽ ${t('quyTrinh')}` }}</UiButton>
         <JsonEditor v-if="view === 'flow' && !showStart && !offer && !busy && editable" :graph="graph" :base-version="baseVersion" @apply="store.swap($event)" />
-        <UiButton v-if="!showStart && view === 'flow'" id="c-try" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">▶ Chạy thử</UiButton>
+        <UiButton v-if="!showStart && view === 'flow'" id="c-try" icon="play" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">Chạy thử</UiButton>
         <UiButton v-if="showStart && !offer" id="c-registers" @click="navigate('registers')">Sổ dữ liệu</UiButton>
         <StudioPanel v-if="(showStart || studio) && !offer" :graph="graph" :roles="catalog.roles" :user-roles="userRoles"
           @edit-field="(id, fieldId) => openSetup(id, { kind: 'field', nodeId: id, fieldId })"
           @load="(g) => { studio = true; openGraph(g, null) }" @update="(g) => store.swap(g)" />
-        <UiButton v-if="!studio" id="c-import" aria-label="Nạp / Xuất gói" @click="openImport()">⇅ Nạp / Xuất</UiButton>
+        <UiButton v-if="!studio" id="c-import" icon="arrow-up-down" aria-label="Nạp / Xuất gói" @click="openImport()">Nạp / Xuất</UiButton>
         <template v-if="isApp">
           <UiButton v-if="app.row.value" id="c-app-history" :disabled="!!busy" @click="app.openHistory">Phiên bản</UiButton>
           <UiButton id="c-app-save" :disabled="!!busy || !!offer || !app.dirty.value" @click="app.save">Lưu bản nháp</UiButton>
@@ -1127,7 +1127,7 @@ const openNewer = () => run('Đang mở…', async () => {
         <div v-if="guide && !showStart && !studio && side !== 'try'" class="flex flex-wrap items-center gap-3 border-b border-ash bg-canvas px-4 py-2 text-small">
           <p class="min-w-48 flex-1">{{ T('quyTrinh') }} bắt đầu khi có người nộp biểu mẫu. Chọn đường nối rồi nhấn <kbd class="font-semibold">/</kbd> để chèn bước.</p>
           <UiButton size="sm" @click="openSetup('start')">Thiết lập biểu mẫu</UiButton>
-          <UiButton size="sm" variant="link" @click="guide = false">Ẩn hướng dẫn</UiButton>
+          <UiButton size="sm" variant="quiet" @click="guide = false">Ẩn hướng dẫn</UiButton>
         </div>
         <div class="@container relative min-h-80 min-w-0 flex-1 overflow-hidden">
         <CanvasBoard ref="board" :inert="showStart || undefined" display-options :graph="graph" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
@@ -1201,7 +1201,7 @@ const openNewer = () => run('Đang mở…', async () => {
         <!-- The dry-run docks as a column beside the board (the board narrows); v-show keeps its run under the inspector. -->
         <aside v-if="side === 'try'" v-show="!panelOpen" aria-label="Chạy thử" class="flex w-inspector shrink-0 flex-col border-l border-ash bg-canvas">
           <TryPanel :graph="graph" :base-version="baseVersion" :catalog="catalog" :error-count="flowErrors.length" :ask="askTry" :test-plugin="testPlugin" :ask-batch="askBatch" @play="onPlay" @coverage="onCoverage" @focus-edge="board.run.focusEdge($event)" />
-          <div class="shrink-0 border-t border-ash px-4 py-2"><UiButton id="c-try-close" variant="link" @click="setMode(null)">Đóng chạy thử</UiButton></div>
+          <div class="shrink-0 border-t border-ash px-4 py-2"><UiButton id="c-try-close" variant="quiet" @click="setMode(null)">Đóng chạy thử</UiButton></div>
         </aside>
         <aside v-if="selectedGroup" aria-label="Nhóm khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4">
           <GroupPanel :key="selectedGroup.id" :group="selectedGroup" :graph="graph" @open="openGroup" @ungroup="groupEdit(ungroupOps(graph, selectedGroup.id))"
@@ -1248,13 +1248,13 @@ const openNewer = () => run('Đang mở…', async () => {
       :confirm-label="app.row.value ? 'Sửa tiếp' : 'Vẽ tiếp bản nháp'" :extra-label="app.row.value ? 'Bỏ thay đổi, dùng bản đã lưu' : 'Bỏ nháp, tạo mới'" @close="restore" @confirm="restore" @extra="discard">
       <fieldset v-if="offers.length > 1" class="m-0 grid min-w-0 gap-2 border-0 p-0">
         <legend class="sr-only">Bản nháp</legend>
-        <label v-for="(o, i) in offers" :key="o.key" class="flex cursor-pointer items-start gap-2.5 rounded-card border border-smoke p-3 has-checked:border-blue has-checked:bg-blue-tint">
+        <label v-for="(o, i) in offers" :key="o.key" class="flex cursor-pointer items-start gap-2.5 rounded-card border border-field p-3 has-checked:border-blue has-checked:bg-blue-tint">
           <input :id="`offer-${i}`" type="radio" name="offer" class="mt-1 shrink-0" :checked="o.key === offer.key" @change="choose(o)" />
           <span class="min-w-0"><span class="block text-body font-medium wrap-anywhere">{{ offerName(o) }}</span><span v-if="offerTime(o)" class="text-small text-slate">Lưu lúc {{ offerTime(o) }}</span></span>
         </label>
       </fieldset>
       <p v-else-if="offerTime(offer)" class="text-small text-slate">Lưu lúc {{ offerTime(offer) }}</p>
-      <UiButton v-if="!loadError" id="offer-later" variant="link" class="self-start" @click="later">{{ app.row.value || processKey ? 'Để lại, mở bản trên máy chủ' : 'Để lại, tạo mới' }}</UiButton>
+      <UiButton v-if="!loadError" id="offer-later" variant="quiet" class="self-start" @click="later">{{ app.row.value || processKey ? 'Để lại, mở bản trên máy chủ' : 'Để lại, tạo mới' }}</UiButton>
       <UiAlert v-if="loadError" tone="error">{{ `Không mở được ${t('quyTrinh')} trên máy chủ: ${loadError}` }}</UiAlert>
       <UiAlert v-if="offer.moved && offer.from === null">{{ `Khi lưu bản nháp, ${t('quyTrinh')} này chưa có trên máy chủ; giờ đã có phiên bản ${offer.to}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.` }}</UiAlert>
       <UiAlert v-else-if="offer.moved && app.row.value">Bản trên máy chủ đã được lưu lại từ nơi khác (bản {{ offer.from }} thành bản {{ offer.to }}). Khi lưu, bạn chọn giữ bản nào.</UiAlert>

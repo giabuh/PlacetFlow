@@ -104,13 +104,13 @@ const fullDay = (iso: string) => date(iso) || String(iso)
         </div>
         <div class="min-w-0 flex-1">
           <!-- Focusable for the arrow keys; the day's figures are also in the table below for a screen reader. -->
-          <div class="relative cursor-crosshair rounded-input outline-none focus-visible:shadow-focus" role="group" tabindex="0"
+          <div class="relative cursor-crosshair rounded-input outline-none" role="group" tabindex="0"
             aria-label="Biểu đồ: dùng phím mũi tên trái, phải để xem từng ngày" @pointermove="point" @pointerleave="hover = null"
             @keydown="step" @blur="hover = null">
             <svg role="img" :aria-label="ariaLabel" :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" class="block h-28 w-full sm:h-38">
               <line v-for="g in grid" :key="g.v" x1="0" :x2="W" :y1="g.y" :y2="g.y" class="stroke-grid-line" stroke-width="1" vector-effect="non-scaling-stroke" />
               <!-- Keyed by the period, so the lines draw again from the left when it changes. -->
-              <g :key="labels.length" class="reveal-x">
+              <g :key="labels.length">
                 <path v-if="paths[0]" :d="paths[0].area" class="fill-blue-tint stroke-none" />
                 <path v-for="(p, i) in paths" :key="lines[i].id" :d="p.line" fill="none" :class="STROKE[i]" stroke-width="2"
                   stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
@@ -123,7 +123,7 @@ const fullDay = (iso: string) => date(iso) || String(iso)
             <template v-if="hover !== null">
               <span v-for="l in lines" :key="l.id" class="pointer-events-none absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-pill border-2 border-canvas"
                 :class="DOT[l.index]" :style="{ left: pct(xOf(hover), W), top: pct(yOf(l.values[hover]), H) }" aria-hidden="true"></span>
-              <div class="pointer-events-none absolute top-0 z-10 min-w-36 rounded-card border border-ash bg-canvas px-3 py-2 shadow-subtle"
+              <div class="pointer-events-none absolute top-0 z-10 min-w-36 rounded-card border border-ash bg-canvas px-3 py-2 shadow-overlay"
                 :class="hover < days / 2 ? 'ml-3' : '-ml-3 -translate-x-full'" :style="{ left: pct(xOf(hover), W) }" aria-hidden="true">
                 <p class="text-micro font-semibold text-charcoal">{{ fullDay(labels[hover]) }}</p>
                 <p v-for="l in lines" :key="l.id" class="mt-1 flex items-center justify-between gap-4 text-micro text-steel">

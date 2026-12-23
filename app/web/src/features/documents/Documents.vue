@@ -22,6 +22,8 @@ import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import UiAlert from '../../ui/UiAlert.vue'
+import UiFilterTabs from '../../ui/UiFilterTabs.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
 
 type DocItem = DocumentListItem & {
   full_name?: string | null
@@ -193,15 +195,7 @@ watch(inject(RELOAD)!, load)
 <template>
   <div class="flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-1.5" role="tablist" :aria-label="`Lọc ${t('vanBan')}`">
-        <button v-for="tab in tabs" :key="tab.id" type="button" role="tab" :aria-selected="statusFilter === tab.id"
-          class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-button border px-3 text-body transition-colors"
-          :class="statusFilter === tab.id ? 'border-ash bg-canvas font-semibold text-charcoal' : 'border-canvas text-slate hover:bg-paper'"
-          @click="statusFilter = tab.id">
-          <span>{{ tab.label }}</span>
-          <span class="rounded-pill bg-paper px-1.5 py-0.5 text-micro text-fog">{{ tab.count }}</span>
-        </button>
-      </div>
+      <UiFilterTabs v-model="statusFilter" :label="`Lọc ${t('vanBan')}`" :items="tabs" />
       <div class="w-full sm:w-72">
         <input v-model="query" type="search" :placeholder="`Tìm theo loại ${t('vanBan')}, họ tên, mã…`"
           :aria-label="`Tìm theo loại ${t('vanBan')}, họ tên, mã…`" :class="input" />
@@ -241,7 +235,7 @@ watch(inject(RELOAD)!, load)
             <span class="text-micro text-red-deep">Thu hồi {{ dateTime(d.revoked_at) }}<template v-if="d.revoked_by"> · bởi {{ d.revoked_by }}</template></span>
             <span v-if="reasonParts(d.revoke_reason).kind" class="font-medium text-charcoal">{{ reasonParts(d.revoke_reason).kind }}</span>
             <span v-if="reasonParts(d.revoke_reason).note" class="wrap-anywhere text-slate">“{{ reasonParts(d.revoke_reason).note }}”</span>
-            <span v-if="d.replaced_by" class="text-slate">Đã cấp lại: <a :href="`/v/${d.replaced_by}`" target="_blank" rel="noopener" class="font-mono text-blue hover:underline">{{ codeOf(d.replaced_by) }} →</a></span>
+            <span v-if="d.replaced_by" class="text-slate">Đã cấp lại: <a :href="`/v/${d.replaced_by}`" target="_blank" rel="noopener" class="font-mono text-blue hover:underline">{{ codeOf(d.replaced_by) }}</a></span>
           </div>
           <p v-if="d.replaces" class="wrap-anywhere rounded-input bg-paper px-2.5 py-1.5 text-small text-slate" data-cap-lai>
             Cấp lại thay <a :href="`/v/${d.replaces}`" target="_blank" rel="noopener" class="font-mono text-blue hover:underline">{{ codeOf(d.replaces) }}</a><template v-if="d.reissue_note">: {{ d.reissue_note }}</template>
@@ -255,14 +249,12 @@ watch(inject(RELOAD)!, load)
         <div class="flex flex-wrap items-center gap-1.5 border-t border-ash pt-3">
           <UiButton size="sm" variant="primary" :disabled="!!busy" @click="viewPdf(d)">Xem PDF</UiButton>
           <UiButton size="sm" :disabled="!!busy" @click="download(d)">Tải PDF</UiButton>
-          <a :href="`/v/${d.id}`" target="_blank" rel="noopener"
-            class="inline-flex h-8 items-center rounded-button border border-ash bg-canvas px-2.5 text-small font-medium text-charcoal hover:bg-paper">Mở trang kiểm chứng</a>
+          <UiButton size="sm" :href="`/v/${d.id}`" target="_blank" rel="noopener">Mở trang kiểm chứng</UiButton>
           <BlockedTab v-if="blocked?.id === d.id" :url="blocked.url" class="w-full" />
-          <details v-if="d.can_revoke || d.can_reissue" class="w-full">
-            <summary class="cursor-pointer py-2 text-small font-medium text-steel">Quản lý hiệu lực</summary>
-            <UiButton v-if="d.can_revoke" class="ml-auto" variant="link-danger" size="sm" :disabled="!!busy" @click="startRevoke(d)">Thu hồi</UiButton>
+          <UiDisclosure v-if="d.can_revoke || d.can_reissue" summary="Quản lý hiệu lực" class="w-full">
+            <UiButton v-if="d.can_revoke" class="ml-auto" variant="quiet-danger" size="sm" :disabled="!!busy" @click="startRevoke(d)">Thu hồi</UiButton>
             <UiButton v-if="d.can_reissue" class="ml-auto" size="sm" :disabled="!!busy" @click="startReissue(d)">Cấp lại</UiButton>
-          </details>
+          </UiDisclosure>
         </div>
       </li>
     </ul>
@@ -270,16 +262,16 @@ watch(inject(RELOAD)!, load)
     <div v-if="shown.length > STEP" class="flex flex-wrap items-center justify-center gap-3">
       <span class="text-small text-fog">Đang hiện {{ visible.length }} / {{ shown.length }} {{ t('vanBan') }}</span>
       <UiButton v-if="visible.length < shown.length" size="sm" @click="limit += STEP">Xem thêm {{ Math.min(STEP, shown.length - visible.length) }}</UiButton>
-      <UiButton v-if="visible.length < shown.length" size="sm" variant="link" @click="limit = shown.length">Hiện tất cả</UiButton>
-      <UiButton v-else size="sm" variant="link" @click="limit = STEP">Thu gọn</UiButton>
+      <UiButton v-if="visible.length < shown.length" size="sm" variant="quiet" @click="limit = shown.length">Hiện tất cả</UiButton>
+      <UiButton v-else size="sm" variant="quiet" @click="limit = STEP">Thu gọn</UiButton>
     </div>
 
     <UiPanel v-if="!shown.length" :title="`${T('vanBan')} đã cấp`">
       <p class="text-fog">{{ busy ? 'Đang tải…' : docs.length ? `Không có ${t('vanBan')} nào khớp bộ lọc.` : `Chưa có ${t('vanBan')} nào.` }}</p>
     </UiPanel>
 
-    <details v-if="docs.length" class="rounded-card border border-ash bg-canvas">
-      <summary class="cursor-pointer p-4 text-body font-semibold">Sổ ghi {{ t('vanBan') }} · {{ docs.length }}</summary>
+    <UiDisclosure v-if="docs.length" framed>
+      <template #summary>Sổ ghi {{ t('vanBan') }} · {{ docs.length }}</template>
       <UiTable :columns="ledgerColumns" :rows="docs" :page-size="5">
         <template #cell-at="{ row: d }"><span class="text-slate">{{ shortDateTime(d.issued_at) }}</span></template>
         <template #cell-event="{ row: d }">
@@ -289,7 +281,7 @@ watch(inject(RELOAD)!, load)
         <template #cell-holder="{ row: d }">{{ d.full_name ? `${d.full_name} (${d.holder_id})` : d.holder_id }}</template>
         <template #cell-hash="{ row: d }"><span class="font-mono text-micro text-slate">{{ shortId(d.id) }}</span></template>
       </UiTable>
-    </details>
+    </UiDisclosure>
 
     <UiDialog :open="!!revoking" danger :title="`Thu hồi ${t('vanBan')}`"
       :description="revoking ? `${revoking.doc_type_label} — ${revoking.full_name} (${revoking.holder_id})` : ''"

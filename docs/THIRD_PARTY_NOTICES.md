@@ -37,7 +37,7 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | Qwen3 4B Instruct (mô hình ngôn ngữ) | thẻ Ollama `qwen3:4b-instruct` | Apache-2.0 | https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507 (qua https://ollama.com/library/qwen3, app/compose.yml ollama-pull) |
 | bge-m3 (mô hình nhúng) | thẻ Ollama `bge-m3` (latest) | MIT | https://huggingface.co/BAAI/bge-m3 (qua https://ollama.com/library/bge-m3, app/compose.yml ollama-pull-embed) |
 
-## Thư viện npm theo giấy phép (648 gói)
+## Thư viện npm theo giấy phép (647 gói)
 
 | Giấy phép | Số gói |
 |---|---|
@@ -52,8 +52,8 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | 0BSD | 3 |
 | Apache-2.0 AND LGPL-3.0-or-later | 3 |
 | BSD-2-Clause | 3 |
-| OFL-1.1 | 3 |
 | CC0-1.0 | 2 |
+| OFL-1.1 | 2 |
 | (MIT AND Zlib) | 1 |
 | Apache-2.0 AND LGPL-3.0-or-later AND MIT | 1 |
 | Unlicense | 1 |
@@ -252,7 +252,7 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 
 ## Thư viện chỉ dùng khi build
 
-`devDependencies`: thư viện giao diện được Vite đóng vào bản build (Vue, Vue Flow, keycloak-js, font Inter…) và công cụ build.
+`devDependencies`: thư viện giao diện được Vite đóng vào bản build (Vue, Vue Flow, keycloak-js, font Be Vietnam Pro…) và công cụ build.
 
 Gói LGPL-3.0-or-later (libvips trong `@img/sharp-*`, do `wrangler` dùng khi chạy thử hub) và MPL-2.0 (`lightningcss`, do Vite và Tailwind dùng để xử lý CSS) chỉ là công cụ chạy lúc build, dùng nguyên bản: mã của chúng không được đóng vào bản build hay phân phối kèm PlacetFlow, nên không ảnh hưởng giấy phép Apache-2.0 của dự án. Mỗi công cụ có bản biên dịch sẵn cho từng hệ điều hành/CPU được gộp thành một dòng; npm chỉ cài bản hợp với máy.
 
@@ -297,7 +297,6 @@ Gói LGPL-3.0-or-later (libvips trong `@img/sharp-*`, do `wrangler` dùng khi ch
 | @emnapi/wasi-threads | 1.2.3 | MIT |
 | `@esbuild/*` (23 bản theo hệ điều hành/CPU) | 0.21.5 | MIT |
 | `@esbuild/*` (26 bản theo hệ điều hành/CPU) | 0.28.2 | MIT |
-| @fontsource-variable/inter | 5.3.0 | OFL-1.1 |
 | @fontsource-variable/plus-jakarta-sans | 5.3.0 | OFL-1.1 |
 | @fontsource/be-vietnam-pro | 5.3.0 | OFL-1.1 |
 | @iconify-json/simple-icons | 1.2.104 | CC0-1.0 |

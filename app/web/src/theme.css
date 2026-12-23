@@ -8,8 +8,8 @@
   --color-paper: #eef2f8;         /* subtle: table header, secondary area, recessed dock */
   --color-paper-soft: #f5f7fb;    /* app background */
   --color-ash: #dde4ef;           /* border-subtle */
-  --color-smoke: #cbd5e1;         /* strong border, inputs, secondary button edge */
-  --color-smoke-hover: #94a3b8;   /* input border on hover */
+  --color-smoke: #cbd5e1;         /* strong border of a box, drawn lines */
+  --color-field: #7c8ba1;         /* edge of every input and button: 3:1 on the light surfaces (WCAG 1.4.11) */
   --color-ink: #0f172a;
   --color-charcoal: #0f172a;      /* text-primary */
   --color-slate: #334155;
@@ -19,8 +19,6 @@
   --color-blue: #2563eb;          /* Cobalt Slate primary (brand-600) */
   --color-blue-deep: #1d4ed8;     /* Cobalt Slate deep (brand-700) */
   --color-blue-tint: #eff6ff;     /* Cobalt Slate soft tint */
-  --color-brand-500: #3b82f6;
-  --color-accent-400: #fbbf24;
   --color-accent-500: #f5a700;
   --color-accent-text: #704700;
   --color-green: #0f766e;         /* text-safe success */
@@ -31,8 +29,6 @@
   --color-red-deep: #991b1b;
   --color-red-tint: #fef2f2;
   --color-violet: #6d28d9;
-  --color-card-border: #d5dfec;
-  --color-card-edge: #bccbe0;
   --color-grid-line: #e2e8f0;
   --color-row-hover: #f1f5f9;
   --color-sidebar-bg: #eef2f8;
@@ -56,22 +52,22 @@
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --text-*: initial;
-  --text-micro: 12px;
-  --text-micro--line-height: 16px;
-  --text-small: 13px;
-  --text-small--line-height: 18px;
-  --text-body: 14px;
-  --text-body--line-height: 1.43;  /* unchanged: it sets the canvas's vertical position */
-  --text-title: 15px;
-  --text-title--line-height: 22px;
-  --text-heading: 18px;
+  --text-label: 12px;
+  --text-label--line-height: 16px;
+  --text-micro: 13px;
+  --text-micro--line-height: 18px;
+  --text-small: 14px;
+  --text-small--line-height: 20px;
+  --text-body: 15px;
+  --text-body--line-height: 22px;
+  --text-title: 16px;
+  --text-title--line-height: 24px;
+  --text-heading: 19px;
   --text-heading--line-height: 26px;
   --text-page: 26px;
   --text-page--line-height: 34px;
-  --text-label: 10.5px;
-  --text-label--line-height: 16px;
-  --text-stat: 30px;
-  --text-stat--line-height: 1.1;
+  --text-stat: 28px;
+  --text-stat--line-height: 34px;
   /* Public screens (citizens, kiosk): sizes in rem so the phone's own text size applies. */
   --text-cd-small: 1rem;
   --text-cd-body: 1.125rem;
@@ -101,21 +97,13 @@
   --radius-pill: 9999px;
   --radius-input: 8px;
   --radius-md: 12px;
-  --radius-card: 14px;
-  --radius-lg: 16px;
+  --radius-card: 12px;
+  --radius-lg: 12px;
   --radius-button: 8px;
 
   --shadow-*: initial;
-  --shadow-subtle: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --shadow-ring: 0 0 0 3px rgba(37, 99, 235, 0.14);
-  --shadow-pop: 0 10px 28px rgba(15, 23, 42, 0.09);
+  /* Only what floats over the page has a shadow. */
   --shadow-overlay: 0 12px 32px -8px rgba(15, 23, 42, 0.18), 0 4px 8px -4px rgba(15, 23, 42, 0.08);
-  --shadow-focus: 0 0 0 3px rgba(37, 99, 235, 0.18);
-  --shadow-lift: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 20px -8px rgba(15, 23, 42, 0.08);
-  --shadow-press: 0 2px 0 0 #1e40af;
-  --shadow-press-neutral: 0 2px 0 0 #cbd5e1;
-  --shadow-press-danger: 0 2px 0 0 #991b1b;
-  --shadow-press-accent: 0 2px 0 0 #c98a00;
 
   --breakpoint-*: initial;
   --breakpoint-sm: 520px;
@@ -127,6 +115,8 @@
   --container-portal: 1080px;
   --container-dialog: 420px;
   --container-verify: 560px;
+  --container-sheet: 480px;
+  --container-quiet: calc(100% + 14px); /* a quiet button reaches 7 px past each side of its text */
   --container-toast: 320px;
   --container-chat: 384px;
   --container-chat-wide: 760px;
@@ -139,119 +129,6 @@
   --spacing-vw2: 2vw; --spacing-vw3: 3vw; --spacing-vw4: 4vw; --spacing-vw15: 1.5vw; /* hall screen gaps */
   --spacing-vh1: 1vh; --spacing-vh2: 2vh; --spacing-vh3: 3vh; --spacing-vh15: 1.5vh;
   --spacing-mini-board: 520px; /* the small canvas on the pack screen: room for a whole process at a readable zoom */
-}
-
-/* The canvas screen keeps the look it was designed with (spec 2026-11-06-hutech-restyle). Canvas.vue and UiDialog
-   (for dialogs the canvas opens) set this attribute. Every token the restyle changed returns to its old value here. */
-[data-theme-legacy] {
-  --color-paper: #f5f5f5; --color-paper-soft: #fafafa; --color-ash: #e5e5e5; --color-smoke: #d4d4d4;
-  --color-ink: #0a0a0a; --color-charcoal: #171717; --color-slate: #404040; --color-steel: #525252; --color-fog: #666666;
-  --color-silver: #a3a3a3; --color-blue: #2563eb; --color-blue-deep: #1e40af; --color-blue-tint: #eaf2ff;
-  --color-green: #15803d; --color-green-tint: #dcfce7; --color-amber: #b45309; --color-amber-tint: #fef3c7;
-  --color-red: #dc2626; --color-red-deep: #b91c1c; --color-red-tint: #fee2e2;
-  --color-smoke-hover: #d4d4d4;
-  --color-violet: #7c3aed;
-  --color-brand-500: #2563eb;
-  --color-accent-400: #b45309; --color-accent-500: #b45309; --color-accent-text: #b45309;
-  --color-card-border: #e5e5e5; --color-card-edge: #e5e5e5; --color-grid-line: #e5e5e5; --color-row-hover: #f5f5f5;
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --text-micro: 11px; --text-micro--line-height: 1.5; --text-small: 12px; --text-small--line-height: 1.5;
-  --text-title--line-height: 1.4;
-  --text-heading--line-height: 1.4; --text-page: 24px; --text-page--line-height: 1.33;
-  --text-stat--line-height: 1.2; --tracking-stat: -0.03em; --tracking-page: 0em;
-  --text-label: 11px; --text-label--line-height: 1.5;
-  --default-transition-duration: 150ms; --default-transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  --radius-input: 6px; --radius-md: 12px; --radius-card: 12px; --radius-lg: 16px; --radius-button: 8px;
-  /* No shadow lines: Tailwind inlines shadow values, so they cannot be scoped; old shadow tokens keep their values and
-     the new shadow names are never used inside the canvas (legacy branches use the old classes). */
-  font-family: var(--font-sans);
-  color: var(--color-charcoal);
-  font-size: var(--text-body);
-  line-height: var(--text-body--line-height);
-}
-
-/* The one canvas part in the new look: the block palette sets data-theme-current, which brings back every token the legacy
-   block changed. Custom properties inherit, so the new values are kept under --current-* at the root (var() is resolved
-   there, before the legacy block overrides the originals) and restored from them: no value is written twice. */
-:root {
-  --current-color-paper: var(--color-paper);
-  --current-color-paper-soft: var(--color-paper-soft); --current-color-ash: var(--color-ash);
-  --current-color-smoke: var(--color-smoke); --current-color-ink: var(--color-ink);
-  --current-color-charcoal: var(--color-charcoal); --current-color-slate: var(--color-slate);
-  --current-color-steel: var(--color-steel); --current-color-fog: var(--color-fog);
-  --current-color-silver: var(--color-silver); --current-color-blue: var(--color-blue);
-  --current-color-blue-deep: var(--color-blue-deep); --current-color-blue-tint: var(--color-blue-tint);
-  --current-color-green: var(--color-green); --current-color-green-tint: var(--color-green-tint);
-  --current-color-amber: var(--color-amber);
-  --current-color-amber-tint: var(--color-amber-tint);
-  --current-color-red: var(--color-red); --current-color-red-deep: var(--color-red-deep);
-  --current-color-red-tint: var(--color-red-tint);
-  --current-color-smoke-hover: var(--color-smoke-hover);
-  --current-color-violet: var(--color-violet);
-  --current-color-brand-500: var(--color-brand-500);
-  --current-color-accent-400: var(--color-accent-400); --current-color-accent-500: var(--color-accent-500);
-  --current-color-accent-text: var(--color-accent-text);
-  --current-color-card-border: var(--color-card-border); --current-color-card-edge: var(--color-card-edge);
-  --current-color-grid-line: var(--color-grid-line); --current-color-row-hover: var(--color-row-hover);
-  --current-font-sans: var(--font-sans); --current-font-display: var(--font-display);
-  --current-text-micro: var(--text-micro); --current-text-micro--line-height: var(--text-micro--line-height);
-  --current-text-small: var(--text-small); --current-text-small--line-height: var(--text-small--line-height);
-  --current-text-title--line-height: var(--text-title--line-height);
-  --current-text-heading--line-height: var(--text-heading--line-height);
-  --current-text-page: var(--text-page); --current-text-page--line-height: var(--text-page--line-height);
-  --current-text-stat--line-height: var(--text-stat--line-height);
-  --current-tracking-stat: var(--tracking-stat); --current-tracking-page: var(--tracking-page);
-  --current-text-label: var(--text-label); --current-text-label--line-height: var(--text-label--line-height);
-  --current-default-transition-duration: var(--default-transition-duration);
-  --current-default-transition-timing-function: var(--default-transition-timing-function);
-  --current-radius-input: var(--radius-input); --current-radius-md: var(--radius-md);
-  --current-radius-card: var(--radius-card); --current-radius-lg: var(--radius-lg);
-  --current-radius-button: var(--radius-button);
-}
-[data-theme-current] {
-  --color-paper: var(--current-color-paper);
-  --color-paper-soft: var(--current-color-paper-soft); --color-ash: var(--current-color-ash);
-  --color-smoke: var(--current-color-smoke); --color-ink: var(--current-color-ink);
-  --color-charcoal: var(--current-color-charcoal); --color-slate: var(--current-color-slate);
-  --color-steel: var(--current-color-steel); --color-fog: var(--current-color-fog);
-  --color-silver: var(--current-color-silver); --color-blue: var(--current-color-blue);
-  --color-blue-deep: var(--current-color-blue-deep); --color-blue-tint: var(--current-color-blue-tint);
-  --color-green: var(--current-color-green); --color-green-tint: var(--current-color-green-tint);
-  --color-amber: var(--current-color-amber);
-  --color-amber-tint: var(--current-color-amber-tint);
-  --color-red: var(--current-color-red); --color-red-deep: var(--current-color-red-deep);
-  --color-red-tint: var(--current-color-red-tint);
-  --color-smoke-hover: var(--current-color-smoke-hover);
-  --color-violet: var(--current-color-violet);
-  --color-brand-500: var(--current-color-brand-500);
-  --color-accent-400: var(--current-color-accent-400); --color-accent-500: var(--current-color-accent-500);
-  --color-accent-text: var(--current-color-accent-text);
-  --color-card-border: var(--current-color-card-border); --color-card-edge: var(--current-color-card-edge);
-  --color-grid-line: var(--current-color-grid-line); --color-row-hover: var(--current-color-row-hover);
-  --font-sans: var(--current-font-sans); --font-display: var(--current-font-display);
-  --text-micro: var(--current-text-micro); --text-micro--line-height: var(--current-text-micro--line-height);
-  --text-small: var(--current-text-small); --text-small--line-height: var(--current-text-small--line-height);
-  --text-title--line-height: var(--current-text-title--line-height);
-  --text-heading--line-height: var(--current-text-heading--line-height);
-  --text-page: var(--current-text-page); --text-page--line-height: var(--current-text-page--line-height);
-  --text-stat--line-height: var(--current-text-stat--line-height);
-  --tracking-stat: var(--current-tracking-stat); --tracking-page: var(--current-tracking-page);
-  --text-label: var(--current-text-label); --text-label--line-height: var(--current-text-label--line-height);
-  --default-transition-duration: var(--current-default-transition-duration);
-  --default-transition-timing-function: var(--current-default-transition-timing-function);
-  --radius-input: var(--current-radius-input); --radius-md: var(--current-radius-md);
-  --radius-card: var(--current-radius-card); --radius-lg: var(--current-radius-lg);
-  --radius-button: var(--current-radius-button);
-  font-family: var(--font-sans);
-  color: var(--color-charcoal);
-  font-size: var(--text-body);
-  line-height: var(--text-body--line-height);
-}
-
-/* The canvas root has no background of its own: the board's rounded corners would show the shell's page colour, which is outside the scope. Needs the canvas root to be a direct child of <main>. */
-main > [data-theme-legacy] {
-  background: var(--color-paper-soft);
 }
 
 /* The canvas palette fills the screen under the top bar and scrolls inside itself; 10rem = top bar 60px + main padding + page header row + board offset. */
@@ -275,7 +152,7 @@ main > [data-theme-legacy] {
   &::-webkit-scrollbar-track { background: transparent; }
   &::-webkit-scrollbar-button { display: none; }
   &::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: var(--radius-pill); background: var(--color-smoke) padding-box; }
-  &::-webkit-scrollbar-thumb:hover { background-color: var(--color-smoke-hover); }
+  &::-webkit-scrollbar-thumb:hover { background-color: var(--color-field); }
 }
 /* Keyboard focus on the blue sidebar is white: the blue ring would vanish there. */
 @utility sidebar-focus {
@@ -293,6 +170,34 @@ main > [data-theme-legacy] {
   transition-timing-function: var(--default-transition-timing-function);
 }
 
+/* The frame of a search box or drop zone: the control inside has no outline of its own, so keyboard focus lights the whole box. */
+@utility focus-frame {
+  &:has(:focus-visible) {
+    border-color: var(--color-blue);
+    outline: 2px solid var(--color-blue);
+    outline-offset: 2px;
+  }
+  & :focus-visible { outline: none; }
+}
+
+/* The action bar (UiActionBar.vue) stays at the bottom of the content column; on a very low window (a phone at 400% zoom)
+   it is an ordinary last row, so it cannot take half of what is left. Focus never lands under it. */
+@utility action-bar {
+  @media (min-height: 500px) {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+  }
+}
+@media (min-height: 500px) {
+  html:has([data-action-bar]) { scroll-padding-bottom: 7rem; }
+}
+
+/* Until the assistant leaves its floating button (decision D53), the bar keeps the corner under it free. */
+@media (min-width: 520px) {
+  body:has(button.fixed[aria-controls='tro-ly-noi']) [data-action-bar] { padding-right: 4.5rem; }
+}
+
 /* Two columns, a label then its value (a list of details). */
 @utility grid-cols-label-value {
   grid-template-columns: auto 1fr;
@@ -303,20 +208,17 @@ main > [data-theme-legacy] {
   grid-template-columns: 18rem minmax(0, 1fr);
 }
 
+/* The bottom edge of what touches the end of a phone's screen: clear of its home bar. */
+@utility pb-safe {
+  padding-bottom: max(calc(var(--spacing) * 3), env(safe-area-inset-bottom));
+}
+@utility max-h-sheet {
+  max-height: 88dvh;
+}
+
 /* A dialog never outgrows the screen; its body scrolls inside it. */
 @utility max-h-dialog {
   max-height: calc(100dvh - 2rem);
-}
-
-/* Subtle architectural ledger grid background with soft Cobalt top-lighting (Giao diện V3). */
-@utility bg-ledger {
-  background-color: var(--color-paper-soft);
-  background-image:
-    radial-gradient(900px 380px at 15% -5%, rgba(37, 99, 235, 0.06), transparent 65%),
-    radial-gradient(800px 360px at 88% 0%, rgba(29, 78, 216, 0.045), transparent 60%),
-    linear-gradient(to right, rgba(15, 23, 42, 0.032) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 23, 42, 0.032) 1px, transparent 1px);
-  background-size: auto, auto, 28px 28px, 28px 28px;
 }
 
 /* The canvas screen is full-bleed: while the board shows, the page column is one screen high under the top bar (h-15) and
@@ -326,6 +228,7 @@ main > [data-theme-legacy] {
   main:has(> [data-canvas-screen]) {
     display: flex;
     flex-direction: column;
+    flex: none; /* not the growing row it is on other pages */
     max-width: none;
     height: calc(100vh - 3.75rem);
   }
@@ -401,7 +304,6 @@ main > [data-theme-legacy] {
   border: 1px solid var(--color-smoke);
   border-radius: var(--radius-button);
   background-color: var(--color-canvas);
-  box-shadow: var(--shadow-subtle);
   overflow: hidden;
 }
 .vue-flow .vue-flow__controls-button {
@@ -413,8 +315,7 @@ main > [data-theme-legacy] {
   background: var(--color-paper);
 }
 
-/* Drag and drop (spec 2026-11-11 §4). The ghost is teleported to the document, outside .vue-flow and any theme scope (it
-   sets data-theme-legacy itself on the canvas page), so its rules hang off .blk-ghost alone; the drop marks live in the
+/* Drag and drop (spec 2026-11-11 §4). The ghost is teleported to the document, outside .vue-flow, so its rules hang off .blk-ghost alone; the drop marks live in the
    board's own overlay and the settle on the block's card, on every board. Runtime place, size and scale are inline. */
 .blk-drag-from { opacity: 0.4; }
 .blk-ghost {
@@ -457,7 +358,7 @@ main > [data-theme-legacy] {
   background: var(--color-canvas);
   color: var(--color-blue);
   padding: 2px 12px;
-  font-size: 13px;
+  font-size: var(--text-micro);
   font-weight: 600;
   line-height: 20px;
   white-space: nowrap;
@@ -556,7 +457,7 @@ main > [data-theme-legacy] {
   background: var(--color-canvas);
   color: var(--color-red-deep);
   padding: 0 6px;
-  font-size: 11px;
+  font-size: var(--text-label);
   font-weight: 600;
   line-height: 18px;
   white-space: nowrap;
@@ -593,8 +494,23 @@ main > [data-theme-legacy] {
     font-size: var(--text-body);
     line-height: var(--text-body--line-height);
   }
+  /* What the browser draws is drawn from the same palette. */
+  :root {
+    accent-color: var(--color-blue);
+    caret-color: var(--color-blue);
+    scrollbar-color: var(--color-field) transparent;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-blue) 22%, transparent);
+  }
+  a {
+    text-underline-offset: 3px;
+  }
+  table, time, input[inputmode='numeric'], input[inputmode='decimal'], input[type='number'] {
+    font-variant-numeric: tabular-nums;
+  }
   :focus-visible {
-    outline: 2px solid var(--color-brand-500);
+    outline: 2px solid var(--color-blue);
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {
@@ -629,47 +545,6 @@ main > [data-theme-legacy] {
 @keyframes ai-quay { to { --ai-goc: 360deg; } }
 @keyframes ai-sang {
   50% { box-shadow: 0 0 0 1px var(--color-violet), 0 0 44px color-mix(in srgb, var(--color-violet) 50%, transparent); }
-}
-
-/* Entrance motion (Tổng quan): blocks rise in turn, chart lines draw left to right, quota bars grow. None with reduced motion. */
-@utility rise-in {
-  animation: rise-in 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-@utility reveal-x {
-  animation: reveal-x 1100ms cubic-bezier(0.4, 0, 0.2, 1) both;
-}
-@utility grow-x {
-  transform-origin: left;
-  animation: grow-x 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-@keyframes rise-in {
-  from { opacity: 0; transform: translateY(10px); }
-}
-@keyframes reveal-x {
-  from { clip-path: inset(0 100% 0 0); }
-  to { clip-path: inset(0 0 0 0); }
-}
-@keyframes grow-x {
-  from { transform: scaleX(0); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .rise-in, .reveal-x, .grow-x { animation: none; }
-}
-/* v-reveal (ui/reveal.ts): a block not yet scrolled to holds its entrance at the first frame. */
-.reveal-wait, .reveal-wait * {
-  animation-play-state: paused;
-}
-/* v-vao-trang (ui/reveal.ts): a page's top-level blocks rise in turn; a page with its own entrance opts out with .vao-rieng. */
-.vao-trang > :not(.vao-rieng) > * {
-  animation: rise-in 480ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-.vao-trang > :not(.vao-rieng) > :nth-child(2) { animation-delay: 70ms; }
-.vao-trang > :not(.vao-rieng) > :nth-child(3) { animation-delay: 140ms; }
-.vao-trang > :not(.vao-rieng) > :nth-child(4) { animation-delay: 210ms; }
-.vao-trang > :not(.vao-rieng) > :nth-child(5) { animation-delay: 280ms; }
-.vao-trang > :not(.vao-rieng) > :nth-child(n + 6) { animation-delay: 350ms; }
-@media (prefers-reduced-motion: reduce) {
-  .vao-trang > * > * { animation: none; }
 }
 
 /* Community themes choose a fixed accent. No author-provided CSS or selectors. */

@@ -20,7 +20,7 @@ const label = computed(() => props.block.title || (props.block.action?.kind === 
 
 <template>
   <div v-if="usable || page.designing">
-    <UiButton wrap :variant="block.tone === 'quiet' ? 'link' : block.tone === 'accent' ? 'primary' : 'secondary'" @click="block.action && page.data.act(block.action)">{{ label }}</UiButton>
+    <UiButton wrap :variant="block.tone === 'quiet' ? 'quiet' : block.tone === 'accent' ? 'primary' : 'secondary'" @click="block.action && page.data.act(block.action)">{{ label }}</UiButton>
     <p v-if="block.text" class="mt-1.5 max-w-prose text-small text-steel wrap-anywhere">{{ block.text }}</p>
   </div>
 </template>

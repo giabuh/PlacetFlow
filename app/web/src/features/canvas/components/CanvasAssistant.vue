@@ -4,13 +4,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch, type PropType } from 'vue'
 import { t } from '../../../core/terms.ts'
-import { area } from '../../../ui/classes.ts'
+import { textarea } from '../../../ui/classes.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiPanel from '../../../ui/UiPanel.vue'
 import NhanAiNgoai from '../../../ui/NhanAiNgoai.vue'
+import UiIcon from '../../../ui/UiIcon.vue'
 import { createRun, handoffOf, PART_LABELS, STATE_LABEL, waitedSeconds, waitingText } from '../model/assistant.ts'
 import type { ProcessSpec, ProposalNote, ProposalPart, ProposedWrite, SuggestResponse } from '../model/types.ts'
 
@@ -111,37 +112,37 @@ if (props.start) {
 
 <template>
   <div id="c-assistant-card" class="rounded-card" :class="glowing && 'ai-vien'">
-  <UiPanel :title="status === 'idle' ? 'Vẽ giúp tôi' : `✦ AI ${glowing ? 'đang vẽ' : 'vẽ'} ${t('quyTrinh')}`"
+  <UiPanel :title="status === 'idle' ? 'Vẽ giúp tôi' : `AI ${glowing ? 'đang vẽ' : 'vẽ'} ${t('quyTrinh')}`"
     :description="status === 'idle' ? 'Mô tả bạn muốn vẽ gì, trợ lý vẽ sẵn bản nháp để bạn xem lại, sửa và chạy thử. Trợ lý không triển khai được.' : said">
     <div v-if="status === 'idle'" class="flex flex-col gap-3">
       <UiField id="c-assistant-text" label="Mô tả" hint="Mô tả được gửi tới mô hình AI mà tổ chức đã cấu hình. Đừng đưa họ tên hay thông tin cá nhân vào.">
-        <textarea id="c-assistant-text" :value="description" :class="area" rows="5" :maxlength="MAX" @input="description = ($event.target as HTMLTextAreaElement).value" />
+        <textarea id="c-assistant-text" :value="description" :class="textarea" rows="5" :maxlength="MAX" @input="description = ($event.target as HTMLTextAreaElement).value" />
       </UiField>
       <p class="-mt-2 text-micro text-fog">{{ description.length }}/{{ MAX }} ký tự</p>
       <p v-if="description && outside" id="c-assistant-range" class="text-small text-red">Hãy mô tả trong khoảng 20 đến 4000 ký tự</p>
       <div class="flex flex-wrap items-center gap-2">
         <UiButton id="c-assistant-go" :disabled="outside" @click="ask">Vẽ giúp tôi</UiButton>
-        <UiButton id="c-assistant-close" variant="link" @click="emit('close')">Đóng</UiButton>
+        <UiButton id="c-assistant-close" variant="quiet" @click="emit('close')">Đóng</UiButton>
       </div>
     </div>
     <div v-else class="flex flex-col gap-3">
       <ul aria-live="polite" class="flex flex-col gap-1 text-body">
         <li v-for="(label, i) in PART_LABELS()" :key="label" class="flex flex-wrap items-center gap-1.5">
           <span aria-hidden="true" class="inline-flex size-4 shrink-0 items-center justify-center rounded-full text-micro"
-            :class="{ done: 'bg-violet text-canvas', doing: 'bg-violet animate-pulse', failed: 'bg-red text-canvas', todo: 'border border-ash' }[view.parts[i]]">{{ { done: '✓', failed: '!' }[view.parts[i] as 'done' | 'failed'] ?? '' }}</span>
+            :class="{ done: 'bg-violet text-canvas', doing: 'bg-violet animate-pulse', failed: 'bg-red text-canvas', todo: 'border border-ash' }[view.parts[i]]"><UiIcon v-if="view.parts[i] === 'done'" name="check" class="size-3.5" /><template v-else-if="view.parts[i] === 'failed'">!</template></span>
           <span>{{ label }}: <strong>{{ STATE_LABEL[view.parts[i]] }}</strong></span>
           <NhanAiNgoai v-if="view.partsAiNgoai?.[i]" />
         </li>
       </ul>
       <p v-if="waiting" aria-live="polite" class="text-small text-fog">{{ waitingText(waited) }}</p>
       <p v-if="status === 'busy'" aria-live="polite" class="text-small text-fog">Trợ lý đang bận với một yêu cầu khác, đang chờ đến lượt.</p>
-      <p v-if="handing" aria-live="polite" class="text-small text-violet">✦ Đang đặt các khối lên khung vẽ…</p>
+      <p v-if="handing" aria-live="polite" class="text-small text-violet">Đang đặt các khối lên khung vẽ…</p>
       <UiAlert v-if="message" :tone="status === 'stopped' ? 'info' : 'error'">{{ message }}</UiAlert>
       <div v-if="!handing" class="flex flex-wrap items-center gap-2">
         <UiButton v-if="waiting" id="c-assistant-stop" @click="stop">Dừng</UiButton>
         <UiButton v-if="canRetry" id="c-assistant-retry" @click="retry">Thử lại bước này</UiButton>
         <UiButton v-if="!waiting && canOpen" id="c-assistant-open" @click="handOff">Mở phần đã có</UiButton>
-        <UiButton v-if="!waiting" id="c-assistant-back" variant="link" @click="emit('close')">Đóng</UiButton>
+        <UiButton v-if="!waiting" id="c-assistant-back" variant="quiet" @click="emit('close')">Đóng</UiButton>
       </div>
     </div>
     <UiDialog :open="confirming" title="Thay nội dung đang có?" description="Khi bản vẽ xong, nội dung đang có trên khung vẽ sẽ được thay. Dừng giữa chừng thì nội dung cũ vẫn còn." confirm-label="Vẽ" @close="confirming = false" @confirm="start" />

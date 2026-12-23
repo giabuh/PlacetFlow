@@ -59,7 +59,7 @@ test('the card glows only while a part runs, tells its phase, and keeps the part
   await page.click('c-assistant-go')
   await page.settle()
   assert.equal(glows(), true)
-  assert.match(page.text, /✦ AI đang vẽ quy trình/)
+  assert.match(page.text, /AI đang vẽ quy trình/)
   release()
   await page.settle()
   await page.settle()

@@ -9,6 +9,7 @@ import UiPanel from '../../ui/UiPanel.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
 import { linesOf, resultRows, expiresText, isExpired, loadCard, confirmCard, dropCard, GONE, type CardApi, type CardState } from './xac-nhan.ts'
 
 const props = defineProps({ id: { type: String, required: true }, busy: String, callApi: { type: Function as PropType<CardApi>, default: api } })
@@ -71,13 +72,12 @@ const drop = () => run('Đang bỏ…', () => dropCard(s, props.callApi, props.i
           </template>
         </div>
 
-        <details class="text-small text-fog">
-          <summary class="cursor-pointer">Chi tiết kỹ thuật</summary>
+        <UiDisclosure summary="Chi tiết kỹ thuật">
           <pre class="mt-2 overflow-x-auto rounded-input border border-smoke bg-paper p-3 font-mono text-micro text-charcoal">{{ calls }}</pre>
           <ul v-if="s.phase === 'done'" class="mt-2 flex flex-col gap-1 font-mono text-micro">
             <li v-for="(r, i) in rows" :key="i" class="wrap-anywhere">{{ r.call }}: {{ r.text }}</li>
           </ul>
-        </details>
+        </UiDisclosure>
       </div>
       <template #footer>
         <span></span>

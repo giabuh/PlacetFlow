@@ -76,7 +76,7 @@ const add = () => { if (result.value?.ok) emit('add', result.value.workspace, re
 <template>
   <UiDialog open wide title="Dùng mẫu trang" :confirm-label="item?.use === 'blocks' ? 'Thêm khối vào trang' : 'Thêm trang'" :confirm-disabled="!result?.ok" @close="emit('close')" @confirm="add">
     <input id="pb-layout-file" ref="picker" type="file" accept=".json,.zip" tabindex="-1" aria-hidden="true" class="sr-only" @change="pick" />
-    <div class="flex flex-col items-center gap-2 rounded-md border border-dashed p-4 text-center text-small text-steel" :class="dragging ? 'border-blue bg-blue-tint' : 'border-smoke'"
+    <div class="flex flex-col items-center gap-2 rounded-md border border-dashed p-4 text-center text-small text-steel" :class="dragging ? 'border-blue bg-blue-tint' : 'border-field'"
       @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="drop">
       <UiButton id="pb-layout-pick" data-autofocus @click="picker?.click()">{{ item ? 'Chọn tệp khác' : 'Chọn tệp' }}</UiButton>
       <span v-if="busy" role="status">Đang đọc tệp…</span>

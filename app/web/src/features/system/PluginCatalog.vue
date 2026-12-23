@@ -166,7 +166,7 @@ onMounted(load)
   <div class="flex flex-col gap-4">
     <UiAlert v-if="pageError" tone="error">
       <span>{{ pageError }}</span>
-      <UiButton v-if="!loaded" variant="link" class="ml-2" :disabled="!!busy" @click="load">Thử lại</UiButton>
+      <UiButton v-if="!loaded" variant="quiet" class="ml-2" :disabled="!!busy" @click="load">Thử lại</UiButton>
     </UiAlert>
     <UiAlert v-if="importError" tone="error">{{ importError }}</UiAlert>
     <UiAlert v-if="missing" tone="wait">Chưa thấy plugin <span class="font-mono">{{ focus }}</span> trong danh mục: kiểm tra PLUGIN_CATALOGS và PLUGIN_TRUSTED_KEYS trong .env</UiAlert>
@@ -175,7 +175,7 @@ onMounted(load)
       <template #actions>
         <UiButton :disabled="!!busy" @click="refresh">Làm mới</UiButton>
         <UiButton :disabled="!!busy" @click="openUrl">Cài từ đường dẫn</UiButton>
-        <label class="inline-flex h-9 cursor-pointer focus-within:shadow-focus items-center rounded-button border border-ash bg-canvas px-3 text-body font-semibold text-charcoal hover:bg-paper" :class="busy ? 'pointer-events-none opacity-50' : ''">
+        <label class="inline-flex h-10 cursor-pointer focus-frame items-center rounded-button border border-field bg-canvas px-4 text-body font-semibold text-charcoal hover:border-steel hover:bg-paper" :class="busy ? 'pointer-events-none opacity-50' : ''">
           Nhập gói ngoại tuyến
           <input type="file" accept=".json,application/json" class="sr-only" :disabled="!!busy" @change="importBundle" />
         </label>
@@ -207,9 +207,9 @@ onMounted(load)
         <template #cell-trust="{ row }"><UiBadge :tone="trustTone(row.trust)">{{ trustLabel(row.trust) }}</UiBadge></template>
         <template #cell-state="{ row }"><UiBadge :tone="entryBadge(row)[0]">{{ entryBadge(row)[1] }}</UiBadge></template>
         <template #cell-actions="{ row }">
-          <UiButton v-if="actionOf(row) === 'cai'" variant="link" :disabled="!!busy" :aria-label="`Cài ${row.id}`" @click="openCatalog(row)">Cài</UiButton>
-          <UiButton v-else-if="actionOf(row) === 'cap-nhat'" variant="link" :disabled="!!busy" :aria-label="`Cập nhật ${row.id} lên ${row.version}`" @click="openCatalog(row)">Cập nhật lên {{ row.version }}</UiButton>
-          <UiButton v-else-if="actionOf(row) === 'thay-nguon'" variant="link" :disabled="!!busy" :aria-label="`Thay nguồn cài đặt của ${row.id}`" @click="openCatalog(row)">Thay nguồn</UiButton>
+          <UiButton v-if="actionOf(row) === 'cai'" variant="quiet" :disabled="!!busy" :aria-label="`Cài ${row.id}`" @click="openCatalog(row)">Cài</UiButton>
+          <UiButton v-else-if="actionOf(row) === 'cap-nhat'" variant="quiet" :disabled="!!busy" :aria-label="`Cập nhật ${row.id} lên ${row.version}`" @click="openCatalog(row)">Cập nhật lên {{ row.version }}</UiButton>
+          <UiButton v-else-if="actionOf(row) === 'thay-nguon'" variant="quiet" :disabled="!!busy" :aria-label="`Thay nguồn cài đặt của ${row.id}`" @click="openCatalog(row)">Thay nguồn</UiButton>
           <span v-else-if="actionOf(row) === 'thu-hoi'" class="text-small text-red-deep">Không cài được</span>
         </template>
       </UiTable>

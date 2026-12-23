@@ -40,5 +40,5 @@ const options = computed(() => {
 </script>
 
 <template>
-  <UiSelect ref="sel" :id="id" compact :autofocus="autofocus" :aria-label="label" :options="options" :model-value="modelValue as string | undefined" placeholder="Chọn dữ liệu" @update:model-value="emit('update:modelValue', $event)" />
+  <UiSelect ref="sel" :id="id" :autofocus="autofocus" :aria-label="label" :options="options" :model-value="modelValue as string | undefined" placeholder="Chọn dữ liệu" @update:model-value="emit('update:modelValue', $event)" />
 </template>

@@ -49,7 +49,7 @@ const dialog = () => ({ open: true, wide: true, info: true, title: 'Phiên bản
       <div v-else class="flex flex-wrap items-center gap-2">
         <span class="text-body">Bỏ lần này và mở lại bản nháp để sửa?</span>
         <UiButton id="app-cancel-yes" :disabled="busy" @click="emit('change', 'cancel')">Hủy lần xuất bản</UiButton>
-        <UiButton variant="link" @click="asking = null">Quay lại</UiButton>
+        <UiButton variant="quiet" @click="asking = null">Quay lại</UiButton>
       </div>
     </section>
     <p class="text-body text-slate">{{ history.releases.length ? `Dùng lại một bản sẽ áp dụng các bước, trang và nhóm phụ trách của bản đó cho ${t('hoSo')} mới. Bản nháp và ${t('hoSo')} đang xử lý giữ nguyên.` : 'Ứng dụng chưa xuất bản lần nào.' }}</p>
@@ -72,7 +72,7 @@ const dialog = () => ({ open: true, wide: true, info: true, title: 'Phiên bản
           </template>
           <div class="flex flex-wrap items-center gap-2">
             <UiButton :id="`app-use-yes`" variant="primary" :disabled="busy" @click="emit('change', 'rollback', r.revision)">Dùng bản {{ r.revision }} cho {{ t('hoSo') }} mới</UiButton>
-            <UiButton variant="link" @click="asking = null">Quay lại</UiButton>
+            <UiButton variant="quiet" @click="asking = null">Quay lại</UiButton>
           </div>
         </div>
       </li>

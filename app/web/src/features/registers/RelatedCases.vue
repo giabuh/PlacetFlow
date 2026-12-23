@@ -36,7 +36,7 @@ const tone = (c: LinkedCase): Tone => !c.endedAt ? 'current' : c.status === 'Đ�
   <UiDialog :open="open" info :title="T('hoSo') + ' liên quan · ' + row.code" @close="close">
     <UiAlert v-if="error" tone="error">
       <p>{{ error }}</p>
-      <UiButton variant="link" class="mt-1" @click="load">Thử lại</UiButton>
+      <UiButton variant="quiet" class="mt-1" @click="load">Thử lại</UiButton>
     </UiAlert>
     <p v-else-if="!answer" role="status" class="text-body text-steel">Đang tải {{ t('hoSo') }}…</p>
     <p v-else-if="!answer.cases.length" class="text-body text-steel">Chưa có {{ t('hoSo') }} nào dùng mã này. {{ T('hoSo') }} mới gửi với mã {{ row.code }} sẽ hiện ở đây.</p>

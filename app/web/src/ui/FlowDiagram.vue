@@ -5,7 +5,7 @@
      steps one by one (otherwise they are always shown). Reduction lives in flow-simplify.ts, layout in
      flow-layout.ts. -->
 <script setup lang="ts">
-import { computed, ref, onMounted, watch, useId, inject, type PropType } from 'vue'
+import { computed, ref, onMounted, watch, useId, type PropType } from 'vue'
 import UiButton from './UiButton.vue'
 import { simplifyGraph, type FlowGraph } from './flow-simplify.ts'
 import { layoutGraph, stepList, wrapLabel, scrollFor, nodeLabel, NAME_CHARS, type FlowDirection, type LayoutNode, type StepListNext } from './flow-layout.ts'
@@ -19,8 +19,6 @@ const props = defineProps({
   label: { type: String, default: 'Sơ đồ các bước' },
 })
 
-// Canvas.vue provides true: the process canvas keeps its old look.
-const legacy = inject('legacyTheme', false)
 const arrow = useId()
 const toggleId = useId()
 const frame = ref<HTMLElement | null>(null)
@@ -54,7 +52,7 @@ const dashed = (n: LayoutNode) => n.kind === 'serviceTask' || n.kind === 'group'
 const boxClass = (n: LayoutNode) => {
   if (isCurrent(n)) return 'fill-blue-tint stroke-blue'
   if (n.kind === 'endEvent') return rejected.value.has(n.ref ?? n.id) ? 'fill-red-tint stroke-red' : 'fill-green-tint stroke-green'
-  return n.review ? 'fill-canvas stroke-charcoal' : legacy ? 'fill-canvas stroke-smoke' : 'fill-canvas stroke-card-border'
+  return n.review ? 'fill-canvas stroke-charcoal' : 'fill-canvas stroke-field'
 }
 const diamond = (n: LayoutNode) => `${n.cx},${n.cy - 24} ${n.cx + 24},${n.cy} ${n.cx},${n.cy + 24} ${n.cx - 24},${n.cy}`
 const next = (s: StepListNext) => (s.label ? `${s.label}: tiếp theo ${nodeLabel(s)}` : `tiếp theo ${nodeLabel(s)}`)
@@ -74,16 +72,16 @@ watch(() => [props.current, props.graph], reveal, { flush: 'post' })
   <div>
     <UiButton v-if="toggle"
       :id="toggleId" size="sm" class="mb-2 aria-pressed:bg-ash aria-pressed:border-charcoal" :aria-pressed="detail" @click="detail = !detail">Chi tiết các bước tự động</UiButton>
-    <div ref="frame" tabindex="0" role="group" :aria-label="label" :class="[fit ? '' : 'max-h-screen', 'overflow-auto rounded-card', legacy ? 'border border-ash bg-paper-soft' : 'border-2 border-card-border bg-paper']">
+    <div ref="frame" tabindex="0" role="group" :aria-label="label" class="overflow-auto rounded-card border border-ash bg-paper-soft" :class="fit ? '' : 'max-h-screen'">
       <svg :width="fit ? '100%' : layout.width" :height="fit ? undefined : layout.height" :viewBox="`0 0 ${layout.width} ${layout.height}`"
         :style="fit ? `max-width: ${layout.width}px` : undefined" :preserveAspectRatio="fit ? 'xMidYMin meet' : undefined" class="block" aria-hidden="true">
         <defs>
           <marker :id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" :class="legacy ? 'fill-fog' : 'fill-smoke'" />
+            <path d="M 0 0 L 10 5 L 0 10 z" class="fill-field" />
           </marker>
         </defs>
         <template v-for="e in layout.edges" :key="`${e.from}>${e.to}`">
-          <polyline :points="e.points.map((p) => p.join(',')).join(' ')" fill="none" :class="legacy ? 'stroke-fog' : 'stroke-smoke'" stroke-width="1"
+          <polyline :points="e.points.map((p) => p.join(',')).join(' ')" fill="none" class="stroke-field" stroke-width="1"
             :stroke-dasharray="e.back ? '4 4' : undefined" :marker-end="`url(#${arrow})`" />
           <text v-if="e.label" :x="e.labelAt[0]" :y="e.labelAt[1]" :text-anchor="e.labelAnchor" class="fill-steel text-small">{{ e.label }}</text>
         </template>

@@ -120,7 +120,7 @@ const heads = computed(() => (mine.value?.donVi ?? []).length > 0)
             <div class="flex flex-wrap items-center gap-2">
               <UiButton v-if="n.laTruong && n.dangKy === 'chua-dang-ky'" variant="secondary" :disabled="!!busy || !!registering" @click="registering = n">Đăng ký</UiButton>
               <UiButton variant="secondary" :disabled="!!busy || !!upload" @click="upload = { nguon: n }">Tải bản mới</UiButton>
-              <UiButton variant="link" :aria-expanded="opened.includes(n.slug)" :aria-controls="`nguon-chi-tiet-${n.slug}`" @click="toggle(n.slug)">Chi tiết</UiButton>
+              <UiButton variant="quiet" :aria-expanded="opened.includes(n.slug)" :aria-controls="`nguon-chi-tiet-${n.slug}`" @click="toggle(n.slug)">Chi tiết</UiButton>
             </div>
           </div>
 
@@ -144,7 +144,7 @@ const heads = computed(() => (mine.value?.donVi ?? []).length > 0)
               <span v-else class="font-medium">bạn</span>
             </div>
             <div>
-              <UiButton variant="link" :disabled="!!busy" @click="template(n)">Tải tệp mẫu</UiButton>
+              <UiButton variant="quiet" :disabled="!!busy" @click="template(n)">Tải tệp mẫu</UiButton>
             </div>
           </div>
         </li>

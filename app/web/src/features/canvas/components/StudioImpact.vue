@@ -49,7 +49,7 @@ function action({ target }: Finding) {
             <p v-if="item.target !== 'payment-links'" class="text-small text-steel">{{ props.groups[item.audience] }}</p>
           </div>
           <span class="min-w-36 flex-1 wrap-anywhere">{{ item.message }}</span>
-          <UiButton size="sm" variant="link" :data-target="item.target" :aria-label="action(item) + ' · ' + names[item.audience] + ' · ' + item.message"
+          <UiButton size="sm" variant="quiet" :data-target="item.target" :aria-label="action(item) + ' · ' + names[item.audience] + ' · ' + item.message"
             @click="$emit('focus', item.target)">{{ action(item) }}</UiButton>
         </li>
       </ul>

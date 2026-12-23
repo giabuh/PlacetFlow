@@ -5,7 +5,7 @@ import { computed, nextTick } from 'vue'
 import UiBadge from '../../../ui/UiBadge.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
 import type { PluginNode } from '../model/types.ts'
 import { formProps, type FocusTarget, type FormProps } from './form-props.ts'
 import { manifestOf, pluginChoices } from './plugin-options.ts'
@@ -47,15 +47,15 @@ defineExpose({ openSetup })
       <section v-if="m.config.length" class="flex flex-col gap-3" aria-label="Cấu hình">
         <h4 class="text-body font-semibold">Cấu hình</h4>
         <UiField v-for="c in m.config" :id="`i-pl-cf-${c.id}`" :key="c.id" :label="c.label" :required="c.required === true">
-          <UiSelect v-if="c.type === 'enum'" :id="`i-pl-cf-${c.id}`" compact :model-value="p.config[c.id] ?? ''" placeholder="Chọn…" :options="c.options" @update:model-value="setConfig(c.id, $event)" />
-          <input v-else-if="c.type === 'long'" :id="`i-pl-cf-${c.id}`" type="number" step="1" :class="control" :value="p.config[c.id] ?? ''" @change="setNumber(c.id, ($event.target as HTMLInputElement).value)" />
-          <input v-else :id="`i-pl-cf-${c.id}`" type="text" :class="control" :value="p.config[c.id] ?? ''" @change="setConfig(c.id, ($event.target as HTMLInputElement).value)" />
+          <UiSelect v-if="c.type === 'enum'" :id="`i-pl-cf-${c.id}`" :model-value="p.config[c.id] ?? ''" placeholder="Chọn…" :options="c.options" @update:model-value="setConfig(c.id, $event)" />
+          <input v-else-if="c.type === 'long'" :id="`i-pl-cf-${c.id}`" type="number" step="1" :class="input" :value="p.config[c.id] ?? ''" @change="setNumber(c.id, ($event.target as HTMLInputElement).value)" />
+          <input v-else :id="`i-pl-cf-${c.id}`" type="text" :class="input" :value="p.config[c.id] ?? ''" @change="setConfig(c.id, ($event.target as HTMLInputElement).value)" />
         </UiField>
       </section>
       <section v-if="m.reads.length" class="flex flex-col gap-3" aria-label="Dữ liệu gửi đi">
         <h4 class="text-body font-semibold">Dữ liệu gửi đi</h4>
         <UiField v-for="r in m.reads" :id="`i-pl-in-${r.id}`" :key="r.id" :label="r.label" required>
-          <UiSelect :id="`i-pl-in-${r.id}`" compact :model-value="p.inputs[r.id] ?? ''" placeholder="Chọn mục…" :options="pluginChoices(graph, r)" @update:model-value="setInput(r.id, $event)" />
+          <UiSelect :id="`i-pl-in-${r.id}`" :model-value="p.inputs[r.id] ?? ''" placeholder="Chọn mục…" :options="pluginChoices(graph, r)" @update:model-value="setInput(r.id, $event)" />
         </UiField>
       </section>
       <section v-if="m.operation" aria-label="Kết quả" class="space-y-2 border-t border-ash pt-3 text-small">

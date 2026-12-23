@@ -196,7 +196,7 @@ async function submit() {
   <UiAlert v-if="notice" tone="error" role="alert">
     {{ notice }}
     <UiButton size="sm" @click="attempt++">Tải lại biểu mẫu</UiButton>
-    <UiButton size="sm" variant="link" @click="close">Đóng</UiButton>
+    <UiButton size="sm" variant="quiet" @click="close">Đóng</UiButton>
   </UiAlert>
   <div v-if="apps.length && !notice" class="flex flex-wrap gap-2">
     <h3 class="w-full font-display text-title font-bold">{{ route.name === 'catalog' ? 'Ghi danh đang mở' : 'Tiếp nhận học viên' }}</h3>
@@ -212,11 +212,11 @@ async function submit() {
       <div v-if="dismissing" class="space-y-2">
         <p role="alert">Bỏ qua yêu cầu này sẽ xóa tên và số điện thoại đã gửi. Không thể hoàn tác.</p>
         <UiButton :disabled="pending" variant="danger" @click="dismiss">Xác nhận bỏ qua</UiButton>
-        <UiButton :disabled="pending" variant="link" @click="dismissing = false">Quay lại</UiButton>
+        <UiButton :disabled="pending" variant="quiet" @click="dismissing = false">Quay lại</UiButton>
       </div>
       <div v-else class="flex flex-wrap gap-2">
         <UiButton :disabled="pending" size="sm" @click="choose()">Về danh sách</UiButton>
-        <UiButton :disabled="pending" size="sm" variant="link-danger" @click="dismissing = true">Bỏ qua yêu cầu</UiButton>
+        <UiButton :disabled="pending" size="sm" variant="quiet-danger" @click="dismissing = true">Bỏ qua yêu cầu</UiButton>
       </div>
     </section>
     <section v-else-if="interests.length && !matches" class="space-y-2 border-b border-ash pb-3">

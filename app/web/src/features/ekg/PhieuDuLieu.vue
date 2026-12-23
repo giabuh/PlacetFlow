@@ -20,6 +20,8 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiField from '../../ui/UiField.vue'
 import UiInfo from '../../ui/UiInfo.vue'
+import UiFilterTabs from '../../ui/UiFilterTabs.vue'
+import UiIcon from '../../ui/UiIcon.vue'
 
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 
@@ -36,13 +38,12 @@ const opened = ref<number | null>(null)
 const editing = ref<string | null>(null)
 const filter = ref<'tat-ca' | 'mo' | 'dong'>('tat-ca')
 const settingsOpen = ref(false)
-const FILTERS = [{ key: 'tat-ca', label: 'Tất cả' }, { key: 'mo', label: 'Đang mở' }, { key: 'dong', label: 'Đã đóng' }] as const
-const chip = 'cursor-pointer rounded-pill border px-3 py-1 text-small'
+const FILTERS = [{ id: 'tat-ca', label: 'Tất cả' }, { id: 'mo', label: 'Đang mở' }, { id: 'dong', label: 'Đã đóng' }] as const
 const STEP_CLASS: Record<StepState, string> = {
   done: 'border-green bg-green text-canvas', current: 'border-blue bg-blue text-canvas', bad: 'border-red bg-red text-canvas',
   stopped: 'border-steel bg-steel text-canvas', todo: 'border-ash bg-canvas text-fog',
 }
-const stepMark = (s: { n: number; state: StepState }) => (s.state === 'done' ? '✓' : s.state === 'bad' || s.state === 'stopped' ? '✗' : String(s.n))
+const stepIcon = (s: { state: StepState }) => (s.state === 'done' ? 'check' : s.state === 'bad' || s.state === 'stopped' ? 'x' : '')
 const EMPTY = { diaChi: '', khoaBiMat: '' }
 const form = ref({ ...EMPTY })
 
@@ -109,9 +110,7 @@ const reason = (p: PhieuView) => (p.lyDo?.loai === 'ho-so'
         <li>① Có phiếu</li><li>② Trưởng phòng xác nhận</li><li>③ Phòng sửa dữ liệu</li><li>④ Tự đóng phiếu</li>
       </ol>
 
-      <div class="flex flex-wrap gap-2" role="group" aria-label="Lọc phiếu">
-        <button v-for="f in FILTERS" :key="f.key" type="button" :aria-pressed="filter === f.key" :class="[chip, filter === f.key ? 'border-blue bg-blue text-canvas' : 'border-ash bg-canvas text-charcoal hover:bg-paper']" @click="filter = f.key">{{ f.label }}</button>
-      </div>
+      <UiFilterTabs v-model="filter" label="Lọc phiếu" :items="FILTERS" />
 
       <p v-if="!shown.length" class="text-small text-fog">Chưa có phiếu nào.</p>
       <ul v-else class="flex flex-col divide-y divide-ash border-t border-ash">
@@ -128,7 +127,7 @@ const reason = (p: PhieuView) => (p.lyDo?.loai === 'ho-so'
             </span>
             <span class="flex shrink-0 flex-col gap-1 md:items-end">
               <span class="flex items-center gap-1" role="img" :aria-label="ticketSteps(p).map((s) => s.title).join('; ')">
-                <span v-for="s in ticketSteps(p)" :key="s.n" :title="s.title" class="grid size-6 place-items-center rounded-pill border text-micro font-semibold" :class="STEP_CLASS[s.state]" aria-hidden="true">{{ stepMark(s) }}</span>
+                <span v-for="s in ticketSteps(p)" :key="s.n" :title="s.title" class="grid size-6 place-items-center rounded-pill border text-micro font-semibold" :class="STEP_CLASS[s.state]" aria-hidden="true"><UiIcon v-if="stepIcon(s)" :name="stepIcon(s)" class="size-3.5" /><template v-else>{{ s.n }}</template></span>
               </span>
               <span class="text-micro text-steel wrap-anywhere md:text-right">{{ nextActor(p) }}</span>
             </span>
@@ -171,7 +170,7 @@ const reason = (p: PhieuView) => (p.lyDo?.loai === 'ho-so'
                 <span class="flex items-center gap-2"><span class="text-micro text-fog md:hidden">Gửi tự động:</span>{{ s.muc === 'tep' ? '—' : s.coDiaChi ? 'Có' : 'Không' }}</span>
                 <span v-if="quanTri && s.muc !== 'tep' && editing !== s.view" class="flex flex-wrap items-center gap-2">
                   <UiButton :id="`dich-${s.view}`" size="sm" :disabled="!!busy" :aria-label="`${s.coDiaChi ? 'Đổi' : 'Thiết lập'} gửi tự động: ${s.nhan}`" @click="editDich(s)">{{ s.coDiaChi ? 'Đổi' : 'Thiết lập' }}</UiButton>
-                  <UiButton v-if="s.coDiaChi" :id="`tat-dich-${s.view}`" size="sm" variant="link-danger" :disabled="!!busy" :aria-label="`Tắt gửi tự động: ${s.nhan}`" @click="tatDich(s)">Tắt gửi tự động</UiButton>
+                  <UiButton v-if="s.coDiaChi" :id="`tat-dich-${s.view}`" size="sm" variant="quiet-danger" :disabled="!!busy" :aria-label="`Tắt gửi tự động: ${s.nhan}`" @click="tatDich(s)">Tắt gửi tự động</UiButton>
                 </span>
                 <span v-else></span>
               </div>
@@ -184,7 +183,7 @@ const reason = (p: PhieuView) => (p.lyDo?.loai === 'ho-so'
                 </UiField>
                 <div class="flex flex-wrap gap-2 md:col-span-2">
                   <UiButton type="submit" :disabled="!!busy">Lưu</UiButton>
-                  <UiButton variant="link" @click="closeDich">Hủy</UiButton>
+                  <UiButton variant="quiet" @click="closeDich">Hủy</UiButton>
                 </div>
               </form>
             </li>

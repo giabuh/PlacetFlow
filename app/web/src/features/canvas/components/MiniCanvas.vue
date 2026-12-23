@@ -4,7 +4,7 @@
      Emits `drawn` with the assistant's answer as sent to from-spec (`input`, so the canvas can draw the same again) and the
      laid-out graph; `close` when the person closes the assistant before it finished. -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type PropType } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type PropType } from 'vue'
 import type { CatalogResponse } from '../../../../../server/builder/types.ts'
 import type { CanvasFromSpecResponse } from '../../../../../server/canvas/types.ts'
 import type { RoleRow } from '../../../../../server/org/types.ts'
@@ -25,7 +25,6 @@ type MiniDrawn = { input?: HandoffPayload; graph: CanvasGraph }
 // `extraRoles`: groups that do not exist yet (a pack's), so the board names them instead of showing them missing.
 const props = defineProps({ description: { type: String, required: true }, drawn: { type: Object as PropType<MiniDrawn | null>, default: null }, extraRoles: { type: Array as PropType<RoleRow[]>, default: () => [] } })
 const emit = defineEmits(['drawn', 'close'])
-provide('legacyTheme', true) // the look of the canvas page
 const graph = shallowRef<CanvasGraph | null>(props.drawn?.graph ?? null)
 const aiNgoai = ref(Boolean(props.drawn?.input?.aiNgoai))
 const fetched = shallowRef<CatalogResponse | null>(null)
@@ -85,7 +84,7 @@ async function draw(input: HandoffPayload) {
       </div>
       <div class="relative h-mini-board overflow-hidden rounded-card border border-ash bg-paper">
         <CanvasBoard ref="board" :graph="graph" :catalog="catalog" :overlay="overlay" />
-        <p v-if="shown" class="absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-pill border border-violet bg-canvas px-4 py-1.5 text-small shadow-pop" aria-live="polite">
+        <p v-if="shown" class="absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-pill border border-violet bg-canvas px-4 py-1.5 text-small shadow-overlay" aria-live="polite">
           Đang vẽ {{ Math.min(count, graph.nodes.length) }} / {{ graph.nodes.length }} khối
         </p>
       </div>

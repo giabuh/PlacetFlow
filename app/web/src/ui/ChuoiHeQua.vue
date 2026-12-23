@@ -3,6 +3,7 @@
      A row with evidence is a button; pressing it opens "Căn cứ" right under it and tells the parent (to light the graph). -->
 <script setup lang="ts">
 import { ref, watch, type PropType } from 'vue'
+import UiIcon from './UiIcon.vue'
 import { pathText } from '../features/ekg/impact.ts'
 
 type ChuoiCanCu = { node?: string; label?: string; edge?: string; fact?: string }
@@ -45,17 +46,17 @@ function toggle(m: ChuoiLink) {
 <template>
   <ol class="flex flex-col" aria-label="Nếu duyệt">
     <li v-for="(m, i) in mat" :key="m.ma" class="flex flex-col">
-      <span v-if="i" aria-hidden="true" class="pl-4 text-small leading-5 text-fog">↓</span>
+      <span v-if="i" aria-hidden="true" class="py-0.5 pl-3.5 text-fog"><UiIcon name="arrow-down" class="size-4" /></span>
       <component :is="m.canCu.length ? 'button' : 'div'" :id="`chuoi-${m.ma}`" :type="m.canCu.length ? 'button' : undefined"
         :aria-expanded="m.canCu.length ? open === m.ma : undefined" :title="m.day || undefined"
-        class="flex w-full flex-wrap items-center gap-x-2.5 gap-y-1 rounded-button border-2 px-3 py-2 text-left"
-        :class="[TONE[m.muc] ?? TONE['trung-tinh'], open === m.ma && 'shadow-focus']" @click="m.canCu.length && toggle(m)">
+        class="flex w-full flex-wrap items-center gap-x-2.5 gap-y-1 rounded-button border px-3 py-2 text-left"
+        :class="[TONE[m.muc] ?? TONE['trung-tinh'], open === m.ma && '']" @click="m.canCu.length && toggle(m)">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-5 shrink-0 text-steel">
           <path v-for="d in ICON[m.icon] ?? []" :key="d" :d="d" />
         </svg>
         <span class="min-w-0 flex-1 basis-40 wrap-anywhere">{{ m.nhan }}<span v-if="m.phu" class="ml-1 text-small text-fog">{{ m.phu }}</span></span>
         <span class="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-          <template v-if="m.truoc"><span class="sr-only">trước </span><s class="text-small text-fog">{{ m.truoc }}</s><span aria-hidden="true" class="text-fog">➜</span><span class="sr-only">, sau khi duyệt </span></template>
+          <template v-if="m.truoc"><span class="sr-only">trước </span><s class="text-small text-fog">{{ m.truoc }}</s><UiIcon name="arrow-right" class="size-4 text-fog" /><span class="sr-only">, sau khi duyệt </span></template>
           <b class="font-semibold" :class="VALUE[m.muc]">{{ m.sau }}</b>
         </span>
       </component>

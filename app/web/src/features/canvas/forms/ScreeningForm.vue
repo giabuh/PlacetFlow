@@ -3,7 +3,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch, type PropType } from 'vue'
 import UiField from '../../../ui/UiField.vue'
-import { area } from '../../../ui/classes.ts'
+import { textarea } from '../../../ui/classes.ts'
 import { availableVars } from '../model/sentences.ts'
 import type { CanvasScreening, StartNode } from '../model/types.ts'
 import { formProps, type FocusTarget } from './form-props.ts'
@@ -77,10 +77,10 @@ watch(() => props.focusTarget, applyFocus)
       </div>
     </section>
     <UiField id="i-sc-criteria" label="Tiêu chí" hint="Mỗi dòng một tiêu chí.">
-      <textarea id="i-sc-criteria" maxlength="2000" :class="area" rows="4" :value="sc.criteria.join('\n')" @change="set('criteria', lines(($event.target as HTMLTextAreaElement).value))"></textarea>
+      <textarea id="i-sc-criteria" maxlength="2000" :class="textarea" rows="4" :value="sc.criteria.join('\n')" @change="set('criteria', lines(($event.target as HTMLTextAreaElement).value))"></textarea>
     </UiField>
     <UiField id="i-sc-normal" label="Trường hợp bình thường" hint="Mỗi dòng một trường hợp.">
-      <textarea id="i-sc-normal" maxlength="2000" :class="area" rows="3" :value="sc.normal.join('\n')" @change="set('normal', lines(($event.target as HTMLTextAreaElement).value))"></textarea>
+      <textarea id="i-sc-normal" maxlength="2000" :class="textarea" rows="3" :value="sc.normal.join('\n')" @change="set('normal', lines(($event.target as HTMLTextAreaElement).value))"></textarea>
     </UiField>
     <fieldset ref="fieldsBox" class="flex flex-col gap-1.5" :class="focusFields && 'rounded-card border border-blue bg-blue-tint/35 p-3'">
       <legend class="text-small font-medium">Mục AI được đọc</legend>

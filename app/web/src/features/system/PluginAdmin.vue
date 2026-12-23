@@ -17,6 +17,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
+import UiTabs from '../../ui/UiTabs.vue'
 import { permissionLines, installState, installOutcome, deepLinkOf } from './plugin-admin.ts'
 import { sourceLabel, sourceChanged, replaceContainerNote, revokedRunsInfo, type RevokedRunsInfo } from './plugin-catalog.ts'
 import PluginCatalog from './PluginCatalog.vue'
@@ -194,20 +195,14 @@ watch(inject(RELOAD)!, load)
 </script>
 
 <template>
-  <div role="tablist" aria-label="Các mục plugin" class="mb-4 flex flex-wrap gap-2">
-    <button v-for="x in TABS" :id="`plugin-tab-${x.id}`" :key="x.id" type="button" role="tab" :aria-selected="tab === x.id" :aria-controls="`plugin-panel-${x.id}`"
-      class="h-10 cursor-pointer rounded-button border px-4 text-body font-semibold"
-      :class="tab === x.id ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-charcoal hover:bg-paper'" @click="tab = x.id">
-      {{ x.name }}
-    </button>
-  </div>
+  <UiTabs id="plugin" v-model="tab" label="Các mục plugin" class="mb-5" :items="TABS.map((x) => ({ id: x.id, label: x.name }))" />
   <div v-if="tab === 'catalog'" id="plugin-panel-catalog" role="tabpanel" aria-labelledby="plugin-tab-catalog">
     <PluginCatalog :busy="busy" :focus="link.plugin" @changed="load" />
   </div>
   <div id="plugin-panel-installed" role="tabpanel" aria-labelledby="plugin-tab-installed" :hidden="tab !== 'installed'" class="flex flex-col gap-4">
     <UiAlert v-if="pageError" tone="error">
       <span>{{ pageError }}</span>
-      <UiButton v-if="!loaded" variant="link" class="ml-2" :disabled="!!busy" @click="load">Thử lại</UiButton>
+      <UiButton v-if="!loaded" variant="quiet" class="ml-2" :disabled="!!busy" @click="load">Thử lại</UiButton>
     </UiAlert>
     <UiAlert v-if="replaceNotice" tone="wait">{{ replaceNotice }}</UiAlert>
     <UiPanel title="Plugin" :description="`Dịch vụ ngoài làm thêm một bước trong ${t('quyTrinh')}. Mỗi plugin chỉ đọc và ghi những dữ liệu nó khai báo.`" flush>
@@ -239,10 +234,10 @@ watch(inject(RELOAD)!, load)
           </UiAlert>
         </template>
         <template #cell-actions="{ row }">
-          <UiButton v-if="row.enabled" variant="link" :disabled="!!busy" :aria-label="`Tắt ${row.id}`" @click="ask('disable', row)">Tắt</UiButton>
-          <UiButton v-else variant="link" :disabled="!!busy" :aria-label="`Bật ${row.id}`" @click="setEnabled(row, true)">Bật</UiButton>
-          <UiButton variant="link" :disabled="!!busy" :aria-label="`Cấp lại secret của ${row.id}`" @click="ask('secret', row)">Cấp lại secret</UiButton>
-          <UiButton variant="link" :disabled="!!busy" :aria-label="`Gỡ ${row.id}`" @click="askRemove(row)">Gỡ</UiButton>
+          <UiButton v-if="row.enabled" variant="quiet" :disabled="!!busy" :aria-label="`Tắt ${row.id}`" @click="ask('disable', row)">Tắt</UiButton>
+          <UiButton v-else variant="quiet" :disabled="!!busy" :aria-label="`Bật ${row.id}`" @click="setEnabled(row, true)">Bật</UiButton>
+          <UiButton variant="quiet" :disabled="!!busy" :aria-label="`Cấp lại secret của ${row.id}`" @click="ask('secret', row)">Cấp lại secret</UiButton>
+          <UiButton variant="quiet" :disabled="!!busy" :aria-label="`Gỡ ${row.id}`" @click="askRemove(row)">Gỡ</UiButton>
         </template>
       </UiTable>
     </UiPanel>
