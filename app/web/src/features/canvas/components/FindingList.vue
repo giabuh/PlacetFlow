@@ -57,10 +57,10 @@ const toggleExpand = (row: { key: string; index: number }) => { expandedKey.valu
 </script>
 
 <template>
-  <section ref="root" class="flex max-h-full w-full min-w-80 max-w-dialog flex-col overflow-hidden rounded-card border border-ash bg-canvas shadow-overlay" :aria-label="`Việc cần làm trước khi ${goal}`">
+  <section ref="root" class="flex max-h-full w-full min-w-80 max-w-dialog flex-col overflow-hidden rounded-card border border-ash bg-canvas shadow-overlay" :aria-label="`Cần hoàn thiện trước khi ${goal}`">
     <div class="flex shrink-0 items-center justify-between gap-2 border-b border-ash px-3.5 py-2.5">
       <div class="flex flex-wrap items-center gap-2">
-        <h2 class="text-title font-semibold">Việc cần làm</h2>
+        <h2 class="text-title font-semibold">Cần hoàn thiện</h2>
         <span v-if="errorRows.length" class="rounded-pill bg-red-tint px-2 py-0.5 text-micro font-semibold text-red-deep">{{ errorRows.length }} bắt buộc</span>
         <span v-if="warningRows.length" class="rounded-pill bg-amber-tint px-2 py-0.5 text-micro font-semibold text-amber">{{ warningRows.length }} lưu ý</span>
       </div>

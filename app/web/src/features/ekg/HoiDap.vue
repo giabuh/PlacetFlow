@@ -36,7 +36,7 @@ const props = defineProps({ initial: Object as PropType<HoiDapAnswerView | null>
 const WRAP = 'max-w-full cursor-pointer rounded-full border border-ash bg-canvas px-3 py-1.5 text-left text-small font-semibold text-charcoal transition hover:bg-paper disabled:cursor-not-allowed disabled:opacity-55'
 const id = useId()
 const question = ref('')
-// Immediate: the floating assistant mounts this box only once a card has handed the question over.
+// Immediate: the assistant panel mounts this box only once a card has handed the question over.
 watch(() => props.cau, (c) => { if (c?.text) question.value = String(c.text).slice(0, MAX) }, { immediate: true })
 const answer = ref<HoiDapAnswerView | null>(props.initial ?? null)
 const loading = ref(false)

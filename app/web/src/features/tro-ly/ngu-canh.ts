@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The page the floating assistant is asked from (spec trợ lý theo trang): a review task or Tổng quan sets it while it is open.
+// The page the assistant panel is asked from (spec trợ lý theo trang): a review task or Tổng quan sets it while it is open.
 // Only which page goes to the server; the server reads the figures again as the asker.
 import { ref } from 'vue'
 
@@ -17,7 +17,7 @@ export const cungTrang = (a: PageContextRef | null | undefined, b: PageContextRe
 export const thamSo = (t: PageContextRef | null | undefined): { trang?: string; id?: string; ky?: number } => (!t ? {} : t.loai === 'hop-viec' ? { trang: t.loai } : t.loai === 'ho-so' ? { trang: t.loai, id: t.id } : { trang: t.loai, ky: t.ky })
 // ↗ on a source: it names an element and the person is still on the page the answer was given for.
 export const chiDuoc = (m: { trang?: PageContextRef | null } | null | undefined, c: { cho?: string } | null | undefined, hienTai: PageContextRef | null | undefined): boolean => Boolean(c?.cho) && cungTrang(m?.trang, hienTai)
-export const moTaTrang = (t: PageContextRef | null | undefined): string => (t?.loai === 'hop-viec' ? 'Hộp việc' : t?.loai === 'ho-so' ? `Hồ sơ “${t.ten}”` : t?.loai === 'tong-quan' ? `Tổng quan ${t.ky} ngày` : '')
+export const moTaTrang = (t: PageContextRef | null | undefined): string => (t?.loai === 'hop-viec' ? 'Việc cần làm' : t?.loai === 'ho-so' ? `Hồ sơ “${t.ten}”` : t?.loai === 'tong-quan' ? `Tổng quan ${t.ky} ngày` : '')
 export const GOI_Y_TRANG: Record<PageContextRef['loai'], string[]> = {
   'ho-so': ['Hồ sơ này có vượt ngân sách không?', 'Hồ sơ này giống những hồ sơ nào đã duyệt?', 'Các con số trên trang này tính thế nào?'],
   'hop-viec': ['Việc nào nên duyệt trước?', 'Có việc nào làm vượt ngân sách không?', 'Việc nào duyệt nhanh được?'],

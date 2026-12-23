@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Pages of the app, how the sidebar groups them for the signed-in user, and which item each route lights up.
 
+import type { PortalApp } from '../../../server/integrations/types.ts'
 import type { WorkspaceSummary } from '../../../server/workspaces/types.ts'
 import { t, T } from '../core/terms.ts'
+import { routeOf } from '../core/router.ts'
 
 export type PageMeta = { title: string; desc: string; alias?: string }
 export type RoleCatalogItem = { ma: string; ten?: string; phong_ban?: string | null }
@@ -13,59 +15,59 @@ export type NavContext = {
   apps?: WorkspaceSummary[] // GET /api/workspaces: what the viewer may open
   roles: string[]
   reviewer?: boolean
-  works?: boolean // holds a step to fill in or decide, whatever the roles say
   taskCount?: number
+  mineCount?: number // requests of one's own that wait for their sender
   hasInsights?: boolean
   processes?: NavProcess[]
   processesFailed?: boolean // the catalog stays in reach and says so itself
   lienThong?: boolean
   hangCho?: number // people waiting in the user's lines; left out when the user has none (GET /api/hang-cho)
   capPhat?: boolean
-  hoiDap?: boolean
+  mcp?: boolean // an outside assistant may be connected (GET /api/apps lists the page)
 }
-export type NavItem = { id: string; title: string; icon: string; letters?: string; count?: number; sub?: string }
-export type NavGroup = { label: string; items: NavItem[]; fold?: boolean }
+export type NavItem = { id: string; title: string; icon: string; href: string; letters?: string; count?: number; sub?: string }
+export type NavGroup = { id: 'work' | 'apps' | 'manage' | 'system'; label: string; items: NavItem[] }
+export type AccountLink = { id: string; label: string; href: string; external?: boolean } // the account menu, above Đăng xuất
 export type ShellUser = { name: string; username?: string }
 
 // A function, not a constant: the words are known only after main.ts has read /api/config.
-// reviewer: canReview of the signed-in user; left out, the inbox keeps its reviewers' name.
-export const pages = (reviewer = true): Record<PageKey, PageMeta> => ({
+// alias: older names of the page, still found by the quick search.
+export const pages = (): Record<PageKey, PageMeta> => ({
   overview: { title: 'Tổng quan', desc: 'Số liệu và việc nổi bật theo vai trò của bạn.' },
-  catalog: { title: `Danh mục ${t('quyTrinh')}`, desc: `Các ${t('quyTrinh')} bạn được gửi, nhóm theo ${t('phongBan')}.` },
+  catalog: { title: `Tạo ${t('deNghi')}`, desc: 'Bạn muốn gửi gì?', alias: `Danh mục ${t('quyTrinh')}, Gửi ${t('deNghi')}` },
   new: { title: `Tạo ${t('deNghi')}`, desc: `Chọn ${t('quyTrinh')}, điền biểu mẫu và kiểm tra trước khi gửi.` },
   registers: { title: 'Sổ dữ liệu', desc: 'Tra cứu, nhập bảng tính và cập nhật từng dòng theo quyền của bạn.' },
-  mine: { title: `${T('deNghi')} của tôi`, desc: `Theo dõi trạng thái và bổ sung ${t('hoSo')} khi được yêu cầu.` },
+  mine: { title: `${T('deNghi')} của tôi`, desc: `Theo dõi trạng thái và bổ sung ${t('hoSo')} khi được yêu cầu.`, alias: `Theo dõi ${t('hoSo')}` },
   track: { title: `Theo dõi ${t('hoSo')}`, desc: 'Các bước đã qua, bước hiện tại và bước còn lại.' },
-  workbench: { title: 'Việc theo ' + t('quyTrinh'), desc: '' },
-  tasks: { title: tasksTitle(reviewer), desc: reviewer ? `${T('hoSo')} đang chờ bạn điền thông tin, duyệt hoặc bổ sung.` : `Các ${t('hoSo')} của bạn đang chờ bạn bổ sung thông tin.` },
+  workbench: { title: T('hopViec'), desc: '' },
+  tasks: { title: T('hopViec'), desc: `${T('hoSo')} đang chờ bạn điền thông tin, duyệt hoặc bổ sung.`, alias: 'Hộp việc, Cần bổ sung, Công việc của tôi' },
   hangCho: { title: 'Gọi số', desc: `Gọi người tiếp theo trong hàng chờ đến ${t('quay')} của bạn.` },
-  docs: { title: T('vanBan'), desc: `${T('vanBan')} đã cấp: tải bản PDF, thu hồi khi cần.` },
-  operations: { title: 'Vận hành', desc: `${T('hoSo')} đang ở bước nào, ${t('hoSo')} nào chờ quá lâu.` },
-  lienThong: { title: 'Bản đồ liên thông', desc: `Dữ liệu của các ${t('phongBan')} nối với nhau ở đâu, và việc xác nhận nào đang chờ.` },
+  docs: { title: `${T('vanBan')} đã cấp`, desc: 'Tải bản PDF, thu hồi khi cần.' },
+  operations: { title: 'Theo dõi tiến độ', desc: `${T('hoSo')} đang ở bước nào, ${t('hoSo')} nào chờ quá lâu.`, alias: `Vận hành, ${T('hoSo')} đang chạy` },
+  lienThong: { title: 'Dữ liệu của phòng', desc: `Dữ liệu của các ${t('phongBan')} nối với nhau ở đâu, và việc xác nhận nào đang chờ.`, alias: 'Liên thông dữ liệu, Bản đồ liên thông' },
   hoiDap: { title: 'Hỏi đáp', desc: `Hỏi bằng lời thường về chi tiêu, ngân sách và các ${t('deNghi')}; câu trả lời dẫn về dữ liệu gốc.` },
   baiHoc: { title: 'Bài học', desc: `Lý do ${t('hoSo')} bị trả về lặp lại nhiều lần, và luật có thể rút ra từ đó.` },
-  hopDen: { title: 'Hộp đen quyết định', desc: `Mỗi quyết định duyệt, từ chối hay yêu cầu bổ sung được niêm phong cùng tác động lúc đó, để kiểm tra lại về sau.` },
+  hopDen: { title: 'Nhật ký quyết định', desc: `Mỗi quyết định duyệt, từ chối hay yêu cầu bổ sung được niêm phong cùng tác động lúc đó, để kiểm tra lại về sau.`, alias: 'Hộp đen quyết định' },
   theoNgay: { title: 'Tổ chức theo ngày', desc: `Xem ${t('donVi')}, người đứng đầu, hạn mức và số liệu chi tiêu như tại một ngày trong quá khứ.` },
-  banSao: { title: 'Bản sao số', desc: 'Toàn cảnh tổ chức như đồ thị tri thức đang giữ: tìm, mở từng mục, xem như tại một ngày và xuất theo chuẩn mở.' },
+  banSao: { title: 'Dữ liệu tổ chức', desc: 'Toàn cảnh tổ chức: tìm, mở từng mục, xem như tại một ngày và xuất theo chuẩn mở.', alias: 'Đồ thị tổ chức, Bản sao số, EKG' },
   thietBi: { title: 'Thiết bị · Bản sao số', desc: `Số liệu cảm biến trực tiếp của từng thiết bị, ngưỡng của mỗi chỉ số và ${t('deNghi')} được mở khi vượt ngưỡng.` },
   xemTep: { title: 'Xem tệp dữ liệu liên kết', desc: 'Mở tệp JSON-LD hoặc NGSI-LD ngay trong trình duyệt: kiểm tra tệp, xem từng mục và các liên kết của nó.' },
-  // alias: the page's older name, still found by the quick search.
   quyChe: { title: 'Quy chế', desc: `Quy chế nội bộ tách thành các Điều, điều nào đã có luật thực thi và phiên bản mới ảnh hưởng ${t('quyTrinh')} nào.` },
   thayDoi: { title: 'Tác động thay đổi', desc: `Một thay đổi của ${t('quyTrinh')} chạm bước, luật, quy chế và ${t('hoSo')} đang chạy nào; đường đi thực tế so với thiết kế.` },
-  insights: { title: 'Vướng mắc', desc: `Lý do ${t('hoSo')} bị trả về hoặc từ chối lặp lại nhiều lần, và luật có thể rút ra từ đó.` },
-  xacNhan: { title: 'Xác nhận việc trợ lý AI chuẩn bị', desc: 'Xem việc trợ lý AI bên ngoài đã chuẩn bị, rồi xác nhận hoặc bỏ.' },
-  ketNoiAI: { title: 'Kết nối trợ lý AI', desc: 'Dùng PlacetFlow từ Claude hoặc ChatGPT bằng tài khoản của bạn.' },
+  insights: { title: 'Lý do hay bị trả lại', desc: `${T('hoSo')} hay bị trả về hoặc từ chối vì sao, và quy tắc có thể rút ra từ đó.`, alias: 'Vướng mắc, Bài học' },
+  xacNhan: { title: 'Xem lại trước khi thay đổi', desc: '' },
+  ketNoiAI: { title: 'Kết nối trợ lý AI', desc: 'Hỏi và xử lý việc trong PlacetFlow ngay từ Claude hoặc ChatGPT, bằng tài khoản của bạn.' },
   settings: { title: 'Cài đặt', desc: 'Tên tổ chức, từ ngữ dùng trên giao diện và cài gói ngành.' },
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo ${t('quyTrinh')} trên khung vẽ, sửa ${t('quyTrinh')} đã có và theo dõi tình trạng các ${t('quyTrinh')} đang chạy.` },
   users: { title: 'Người dùng', desc: 'Tài khoản, vai trò và trạng thái đăng nhập.' },
   units: { title: T('donVi'), desc: `Các ${t('donVi')}, ${t('nguoiDuyet')} và số người.` },
-  passkey: { title: 'Passkey của tôi', desc: 'Đăng ký vân tay hoặc Face ID để xác nhận các bước quan trọng.' },
-  plugins: { title: 'Plugin', desc: 'Cài, bật, tắt plugin và cấp secret cho dịch vụ plugin.' },
+  passkey: { title: 'Xác nhận bằng vân tay hoặc khuôn mặt', desc: '', alias: 'Passkey' },
+  plugins: { title: 'Tiện ích mở rộng', desc: 'Cài, bật, tắt tiện ích và cấp khóa cho dịch vụ của nó.', alias: 'Plugin' },
   roles: { title: 'Vai trò', desc: 'Nhóm duyệt và tên hiển thị của vai trò.' },
   system: { title: 'Trạng thái hệ thống', desc: 'Sức khỏe các dịch vụ lõi, đo lúc bạn mở trang.' },
   canvas: { title: `Khung vẽ ${t('quyTrinh')}`, desc: `Vẽ và sửa ${t('quyTrinh')} bằng các khối.` },
   app: { title: 'Ứng dụng', desc: '' },
-  home: { title: 'Ứng dụng', desc: 'Các ứng dụng dùng chung một lần đăng nhập.' },
+  home: { title: 'Trang chính', desc: '', alias: 'Cổng ứng dụng' },
 })
 
 export type PageKey =
@@ -76,15 +78,14 @@ export type PageKey =
   | 'registers' | 'plugins' | 'roles' | 'system' | 'canvas' | 'home' | 'app'
 
 export type HubId = 'admin' | 'operations' | 'banSao' | 'users'
-export type HubConfig = { title: string; crumb?: string; tabs: [PageKey, string][] }
+export type HubConfig = { title: string; tabs: [PageKey, string][] }
 export type TabItem = { id: PageKey; title: string }
 export type HubTabs = { hub: HubId; title: string; tabs: TabItem[] }
 
-// Sidebar groups (Giao diện V2): daily work, designing and running processes, system administration.
-export const WORK = 'Công việc'
-export const DESIGN = 'Thiết kế & vận hành'
-export const SYSTEM = 'Quản trị'
-export const SUPPLEMENT_TITLE = 'Cần bổ sung'
+// Sidebar groups: daily work (its label is only read aloud), applications, managing, system administration.
+export const WORK = 'Công việc hằng ngày'
+export const MANAGE = 'Quản lý'
+export const SYSTEM = 'Hệ thống'
 export const APPS = 'Ứng dụng'
 const START = 'start:'
 const APP = 'app:'
@@ -94,28 +95,24 @@ export const processTitle = (p: NavProcess | null | undefined): string => p?.nam
 
 // Whether the user reviews anything: a role with a department (api.vai_tro.phong_ban, as /api/roles lists them) is a
 // reviewing group, the rule the chat channels follow, so an organization's own roles need no list in the code. Someone
-// with none only gets their own supplement steps. Until the role list loads, everyone keeps the inbox name.
+// with none only gets their own supplement steps.
 export function canReview(roles: string[], catalog: RoleCatalogItem[] | null | undefined): boolean {
   if (!catalog?.length) return true
   const reviewing = new Set(catalog.filter((r) => r.phong_ban).map((r) => r.ma))
   return roles.some((r) => reviewing.has(r))
 }
-// Whether the inbox is for work, or only for what was sent back to its sender.
-export const inboxOf = ({ reviewer, works }: Pick<NavContext, 'reviewer' | 'works'>): boolean | undefined => works || reviewer
-export const tasksTitle = (reviewer = true): string => (reviewer ? T('hopViec') : SUPPLEMENT_TITLE)
-
 // Lucide icon name of each sidebar item (drawn by UiIcon.vue).
-const ICON: Partial<Record<PageKey, string>> = { registers: 'table', overview: 'layout-dashboard', tasks: 'inbox', hangCho: 'megaphone', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', plugins: 'puzzle', lienThong: 'network', hopDen: 'shield-check', theoNgay: 'history', banSao: 'waypoints', quyChe: 'scroll-text', hoiDap: 'message-circle-question', baiHoc: 'lightbulb', thayDoi: 'git-compare' }
-const item = (id: PageKey, extra: Partial<NavItem> = {}, reviewer?: boolean): NavItem => ({ id, title: pages(reviewer)[id].title, icon: ICON[id]!, ...extra })
-const withCount = (id: PageKey, n: number | undefined, reviewer?: boolean): NavItem => item(id, (n as number) > 0 ? { count: n } : {}, reviewer)
+const ICON: Partial<Record<PageKey, string>> = { home: 'house', passkey: 'key-round', ketNoiAI: 'plug', registers: 'table', overview: 'layout-dashboard', tasks: 'inbox', hangCho: 'megaphone', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', plugins: 'puzzle', lienThong: 'network', hopDen: 'shield-check', theoNgay: 'history', banSao: 'waypoints', quyChe: 'scroll-text', hoiDap: 'message-circle-question', baiHoc: 'lightbulb', thayDoi: 'git-compare' }
+const item = (id: PageKey, extra: Partial<NavItem> = {}): NavItem => ({ id, title: pages()[id].title, icon: ICON[id]!, href: routeOf(id), ...extra })
+const withCount = (id: PageKey, n: number | undefined): NavItem => item(id, (n as number) > 0 ? { count: n } : {})
 
 // Hubs: one sidebar item that groups several pages as tabs (PageTabs.vue). The hub id is also its first tab's route.
 // A function, like pages(): the dictionary words are known only after main.ts has read /api/config.
 export const hubs = (): Record<HubId, HubConfig> => ({
   admin: { title: pages().admin.title, tabs: [['admin', T('quyTrinh')], ['quyChe', 'Quy chế']] },
-  operations: { title: pages().operations.title, tabs: [['operations', `${T('hoSo')} đang chạy`], ['insights', 'Vướng mắc']] },
-  banSao: { title: 'Đồ thị tổ chức', tabs: [['banSao', 'Toàn cảnh'], ['lienThong', 'Liên thông dữ liệu'], ['xemTep', 'Xem tệp']] },
-  users: { title: pages().users.title, crumb: 'Quản trị', tabs: [['users', 'Người dùng'], ['roles', 'Vai trò']] },
+  operations: { title: pages().operations.title, tabs: [['operations', 'Tiến độ'], ['insights', pages().insights.title]] },
+  banSao: { title: pages().banSao.title, tabs: [['banSao', 'Toàn cảnh'], ['lienThong', pages().lienThong.title], ['xemTep', 'Xem tệp']] },
+  users: { title: pages().users.title, tabs: [['users', 'Người dùng'], ['roles', 'Vai trò']] },
 })
 const hubOfRoute = (name: string): HubId | undefined => Object.entries(hubs()).find(([, h]) => h.tabs.some(([id]) => id === name))?.[0] as HubId | undefined
 
@@ -147,27 +144,54 @@ export function shown(id: string, { roles, reviewer, hasInsights, lienThong = fa
 
 const shownTabs = (hub: HubId, ctx: NavContext): TabItem[] => hubs()[hub].tabs.filter(([id]) => shown(id, ctx)).map(([id, title]) => ({ id, title }))
 
+// A hub of which the viewer sees one page only is that page, by its name and icon: somebody who may only read the regulations is
+// not sent to an empty "Quản lý quy trình".
+function faceOf(hub: HubId, tabs: TabItem[]): { title: string; icon: string } {
+  const only = tabs.length === 1 ? tabs[0]!.id : undefined
+  return only ? { title: pages()[only].title, icon: ICON[only] ?? ICON[hub]! } : { title: hubs()[hub].title, icon: ICON[hub]! }
+}
+
 // The tab strip of a route: { hub, title, tabs } for a hub member, else null.
 export function tabsOf(routeName: string, ctx: NavContext): HubTabs | null {
   const hub = hubOfRoute(routeName)
-  return hub ? { hub, title: hubs()[hub].title, tabs: shownTabs(hub, ctx) } : null
+  if (!hub) return null
+  const tabs = shownTabs(hub, ctx)
+  return { hub, title: faceOf(hub, tabs).title, tabs }
 }
 
-// The processes the user may start are listed on the catalog page, not one by one in the sidebar; the catalog item
-// shows only when there is at least one, with their number. A group with no item the user may open is left out.
+// Whether there is anything to start; a list that did not load keeps the way in, and the page says so itself.
+export const canCreate = ({ processes = [], studioCount = 0, processesFailed }: Pick<NavContext, 'processes' | 'studioCount' | 'processesFailed'>): boolean => processes.length + studioCount > 0 || !!processesFailed
+
+// Creating is a button above the list (canCreate), not an item. A group with no item the user may open is left out.
 // The integration map shows for whoever the BFF lets see it (a unit head too), so App.vue passes its answer as lienThong.
 export function navGroups(ctx: NavContext): NavGroup[] {
-  const { taskCount, hangCho, processes = [] } = ctx
-  const count = processes.length + (ctx.studioCount ?? 0)
-  const work = [shown('overview', ctx) && item('overview'), withCount('tasks', taskCount, inboxOf(ctx)), hangCho !== undefined && withCount('hangCho', hangCho), (count > 0 || !!ctx.processesFailed) && withCount('catalog', count), item('mine'), !!ctx.registers && item('registers'), shown('docs', ctx) && item('docs')]
-  const hubItem = (hub: HubId): NavItem | false => shownTabs(hub, ctx).length > 0 && { id: hub, title: hubs()[hub].title, icon: ICON[hub]! }
-  const design = [hubItem('admin'), hubItem('operations'), hubItem('banSao'), shown('hopDen', ctx) && item('hopDen')]
+  const { taskCount, mineCount, hangCho } = ctx
+  const hubItem = (hub: HubId): NavItem | false => {
+    const tabs = shownTabs(hub, ctx)
+    return tabs.length > 0 && { id: hub, ...faceOf(hub, tabs), href: routeOf(tabs[0]!.id) }
+  }
+  const work = [item('home'), withCount('tasks', taskCount), withCount('mine', mineCount), shown('docs', ctx) && item('docs'), hangCho !== undefined && withCount('hangCho', hangCho)]
   // Told apart by their letters: one drawing for all of them would say nothing.
-  const apps = (ctx.apps ?? []).map((a): NavItem => ({ id: APP + a.key, title: a.name, icon: 'app-window', letters: initials(a.name), ...(a.waiting > 0 && { count: a.waiting }) }))
+  const apps = (ctx.apps ?? []).map((a): NavItem => ({ id: APP + a.key, title: a.name, icon: 'app-window', href: routeOf('app', { key: a.key }), letters: initials(a.name), ...(a.waiting > 0 && { count: a.waiting }) }))
+  const manage = [shown('overview', ctx) && item('overview'), hubItem('operations'), hubItem('admin'), !!ctx.registers && item('registers'), hubItem('banSao'), shown('hopDen', ctx) && item('hopDen')]
   const system = [hubItem('users'), ...(['units', 'system', 'plugins', 'settings'] as PageKey[]).filter((id) => shown(id, ctx)).map((id) => item(id))]
-  return ([[WORK, work], [APPS, apps], [design[0] ? DESIGN : 'Theo dõi', design], [SYSTEM, system]] as [string, (NavItem | false | 0)[]][])
-    .map(([label, items]) => ({ label, items: items.filter(Boolean) as NavItem[], ...(label === APPS && { fold: true }) }))
+  return ([['work', WORK, work], ['apps', APPS, apps], ['manage', MANAGE, manage], ['system', SYSTEM, system]] as [NavGroup['id'], string, (NavItem | false)[]][])
+    .map(([id, label, items]) => ({ id, label, items: items.filter(Boolean) as NavItem[] }))
     .filter((g) => g.items.length)
+}
+
+// The bar at the bottom of a phone: the daily places, with creating in the middle.
+export function dailyBar(ctx: NavContext): NavItem[] {
+  const work = navGroups(ctx)[0]!.items
+  const [home, tasks, mine] = ['home', 'tasks', 'mine'].map((id) => work.find((i) => i.id === id)!) as [NavItem, NavItem, NavItem]
+  return [home, tasks, ...canCreate(ctx) ? [item('catalog', { title: 'Tạo', icon: 'plus' })] : [], { ...mine, title: T('deNghi') }]
+}
+
+// The account menu: the person's account, their confirmation, the outside assistant, then whatever else apps.json lists (Chat).
+export function accountLinks(listed: Pick<PortalApp, 'id' | 'name' | 'url' | 'external'>[]): AccountLink[] {
+  const known = (id: string, label?: string): AccountLink[] => listed.filter((a) => a.id === id).map((a) => ({ id, label: label ?? a.name, href: a.url, external: a.external }))
+  return [...known('tai-khoan', 'Tài khoản và mật khẩu'), { id: 'passkey', label: pages().passkey.title, href: routeOf('passkey') }, ...known('mcp'),
+    ...listed.filter((a) => !['tai-khoan', 'mcp'].includes(a.id)).flatMap((a) => known(a.id))]
 }
 
 // A long group shows its first items and the open one; `more` is how many it leaves out.
@@ -178,18 +202,19 @@ export function foldItems(items: NavItem[], current: string | undefined, open: b
   return { shown, more: items.length - shown.length }
 }
 
-// Quick search lists a hub by its tabs ("Hub · Tab"), so no id appears twice and a hub never opens a tab the user lacks.
+// What the quick search finds by name: every item of the sidebar (a hub by its pages, so it never opens one the user lacks), creating,
+// and the pages of the account menu. An older name of a page finds it too, and is written beside it.
 export function searchItems(ctx: NavContext): NavItem[] {
-  const map = pages(inboxOf(ctx))
-  return navGroups(ctx).flatMap((g) => g.items).flatMap((i) => ((hubs() as Partial<Record<string, HubConfig>>)[i.id]
-    ? shownTabs(i.id as HubId, ctx).map((x) => ({ id: x.id, title: `${i.title} · ${x.title}`, icon: i.icon, ...((map[x.id].title !== x.title || map[x.id].alias) && { sub: map[x.id].title !== x.title ? map[x.id].title : map[x.id].alias }) }))
-    : [i]))
+  const map = pages()
+  const found = navGroups(ctx).flatMap((g) => g.items).flatMap((i) => ((hubs() as Partial<Record<string, HubConfig>>)[i.id] ? shownTabs(i.id as HubId, ctx).map((x) => item(x.id, { icon: ICON[x.id] ?? i.icon })) : [i]))
+  return [...canCreate(ctx) ? [item('catalog')] : [], ...found, item('passkey'), ...ctx.mcp ? [item('ketNoiAI')] : []]
+    .map(({ count: _, ...i }) => { const old = map[i.id as PageKey]?.alias; return old ? { ...i, sub: `Tên cũ: ${old}` } : i })
 }
 
 // The page (key of pages()) a route shows: a task is a page of the inbox, a started process a new request.
 export const pageOf = (route: { name: string }): PageKey => (({ appPage: 'app', appCase: 'app', task: 'tasks', start: 'new', canvasOpen: 'canvas', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', laySo: 'catalog' }) as Record<string, PageKey>)[route.name] ?? route.name as PageKey
 
-// The sidebar item a route lights up.
+// The sidebar item a route lights up; creating lights its button.
 export function itemOf(route: { name: string; params?: Record<string, string> }): string {
   if (inApp(route.name)) return APP + route.params?.key
   return (({ workbench: 'tasks', start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview', thayDoi: 'admin', laySo: 'catalog' }) as Record<string, string>)[route.name] ?? hubOfRoute(route.name) ?? route.name
@@ -202,20 +227,6 @@ export function routeOfItem(id: string, ctx?: NavContext): { name: string; param
   if (id.startsWith(APP)) return { name: 'app', params: { key: id.slice(APP.length) } }
   if (id.startsWith(START)) return { name: 'start', params: { key: id.slice(START.length) } }
   return { name: id, params: {} }
-}
-
-// "Group / page"; on a task, a started process or a tracked request, `extra` (its name) replaces the group.
-const GROUP_OF: Record<string, string> = { hopDen: DESIGN, hopDenChiTiet: DESIGN, canvas: DESIGN, canvasOpen: DESIGN, settings: SYSTEM, users: SYSTEM, units: SYSTEM, roles: SYSTEM, system: SYSTEM, plugins: SYSTEM }
-export function crumbOf(route: { name: string }, extra?: string, reviewer?: boolean): string {
-  const map = pages(reviewer)
-  const page = map[pageOf(route)].title
-  const hub = hubOfRoute(route.name)
-  if (hub) return `${hubs()[hub].crumb ?? hubs()[hub].title} / ${hubs()[hub].tabs.find(([id]) => id === route.name)![1]}`
-  if (inApp(route.name)) return extra ? `${APPS} / ${extra}` : APPS
-  if (route.name === 'start') return `${map.catalog.title} / ${extra || page}`
-  if (route.name === 'track') return `${map.mine.title} / ${extra || page}`
-  if (route.name === 'task' && extra) return `${page} / ${extra}`
-  return `${GROUP_OF[route.name] ?? WORK} / ${page}`
 }
 
 // Roles Keycloak gives every account: never shown as the user's unit.

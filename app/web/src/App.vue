@@ -1,13 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { ref, computed, provide, watch, watchEffect, onMounted, onBeforeUnmount, defineAsyncComponent, type AsyncComponentLoader, type Component } from 'vue'
+import { ref, computed, nextTick, provide, watch, watchEffect, onMounted, onBeforeUnmount, defineAsyncComponent, type AsyncComponentLoader, type Component } from 'vue'
 import { kc, api } from './core/api.ts'
+import type { ApiError } from './core/api-error.ts'
 import { isDestination } from '../../server/studio/presentation.ts'
 import { personName } from './core/format.ts'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './core/run.ts'
 import { sharedList } from './core/shared-list.ts'
 import { knownRoute, parseRoute, routeOf, type ParsedRoute, type RouteName, type RouteParamValues, type RouteQuery, type RouteQueryValues } from './core/router.ts'
-import { pages, navGroups, crumbOf, canReview, inboxOf, shown, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems, type HubTabs, type RoleCatalogItem } from './layout/nav.ts'
+import { accountLinks, pages, navGroups, canCreate, canReview, dailyBar, shown, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems, type HubTabs, type RoleCatalogItem } from './layout/nav.ts'
+import { createPlaces } from './layout/places.ts'
 import type { QuickDocumentInput } from './ui/quick-search.ts'
 import { config, t, T } from './core/terms.ts'
 import AppShell from './layout/AppShell.vue'
@@ -17,6 +19,8 @@ import QuickSearch from './layout/QuickSearch.vue'
 import UiButton from './ui/UiButton.vue'
 import UiPanel from './ui/UiPanel.vue'
 import UiAlert from './ui/UiAlert.vue'
+import UiDialog from './ui/UiDialog.vue'
+import Home from './features/home/Home.vue'
 import Overview from './features/insights/Overview.vue'
 import Catalog from './features/requests/Catalog.vue'
 import NewRequest from './features/requests/NewRequest.vue'
@@ -32,6 +36,7 @@ import TaskDetail from './features/requests/TaskDetail.vue'
 import KeptAnswers from './features/requests/KeptAnswers.vue'
 import { answersOf, closedStep, loseAnswers, readCase, settle } from './features/requests/step-answers.ts'
 import { forgetForms, keepForms } from './features/requests/keep-forms.ts'
+import { unfinished } from './features/requests/start.ts'
 import { openTalks } from './features/tro-ly/hoi-thoai.ts'
 import Documents from './features/documents/Documents.vue'
 import Admin from './features/workflow/Admin.vue'
@@ -67,7 +72,6 @@ const Workbench = loadPage(() => import('./features/requests/Workbench.vue'))
 const Registers = loadPage(() => import('./features/registers/Registers.vue'))
 // Vue Flow and dagre load only when the canvas opens.
 const Canvas = loadPage(() => import('./features/canvas/Canvas.vue'))
-import Apps from './features/integrations/Apps.vue'
 import TroLyNoi from './features/tro-ly/TroLyNoi.vue'
 
 import type { DeviceKind } from '../../server/canvas/types.ts'
@@ -100,7 +104,10 @@ const me = kc.tokenParsed! as TokenClaims
 const roles = me.realm_access?.roles ?? []
 keepForms((() => { try { return sessionStorage } catch { return null } })(), me.sub)
 openTalks((() => { try { return localStorage } catch { return null } })(), me.preferred_username)
-function logout() {
+// Signing out empties the forms of this browser, so a half-filled one is asked about first.
+const leaving = ref(false)
+const logout = () => (unfinished().length ? leaving.value = true : signOut())
+function signOut() {
   forgetForms()
   kc.logout()
 }
@@ -116,12 +123,15 @@ const tasks = sharedList(() => api<AppTaskRow[]>('/tasks'), [])
 const handled = sharedList(() => api<AppHandled>('/handled'), { rows: [], total: 0, next: null })
 const insightProcesses = sharedList(() => api<Record<string, unknown>[]>('/insights/processes'), [])
 const lienThong = sharedList(() => api<LienThongQuyen>('/lien-thong/quyen'), { xem: false, quanTri: false })
-const apps = sharedList(() => api<WorkspaceSummary[]>('/workspaces').then((list) => Array.isArray(list) ? list : []), [])
+// Not allowed to see any is the same as having none.
+const apps = sharedList(() => api<WorkspaceSummary[]>('/workspaces').then((list) => Array.isArray(list) ? list : [], (e: ApiError) => { if ([403, 404].includes(e?.status)) return []; throw e }), [])
+// The places outside the workspace (apps.json): the account, the outside assistant, Chat.
+const portal = sharedList(() => api<AppsResponse>('/apps').then((r) => r?.apps ?? []), [])
 const hangCho = sharedList(() => api<HangChoData>('/hang-cho'), { nhom: [], dangGoi: null, cho: [] })
 const hoiDap = sharedList(() => api<HoiDapQuyen>('/hoi-dap/quyen'), { xem: false })
 // Whether the user gets the Văn bản page (and documents in quick search): Ban Giám đốc or a group that issued papers.
 const issuing = sharedList(() => api<IssuingQuyen>('/documents/quyen'), { capPhat: false })
-const lists = [processes, requests, tasks, handled, insightProcesses, lienThong, hoiDap, issuing, hangCho, apps]
+const lists = [processes, requests, tasks, handled, insightProcesses, lienThong, hoiDap, issuing, hangCho, apps, portal]
 const roleCatalog = ref<RoleCatalogItem[] | null>(null)
 const searchOpen = ref(false)
 const searchDocs = ref<QuickDocumentInput[] | null>(null)
@@ -182,24 +192,26 @@ async function reloadAll() {
 }
 
 // The page lives in location.hash, so a reload keeps it and Back returns to the previous page. An address that names no
-// page shows the app portal under its own address (#/); replace() leaves no history entry to come Back to.
-const toKnown = () => { if (!knownRoute(location.hash)) location.replace(routeOf('home')) }
+// page shows Trang chính under its own address (#/), which says so; replace() leaves no history entry to come Back to.
+const notice = ref('')
+const goHome = (why: string) => { notice.value = why; location.replace(routeOf('home')) }
+const toKnown = () => { if (!knownRoute(location.hash)) goHome('Không tìm thấy trang này. Đây là trang chính của bạn.') }
 toKnown()
 const route = ref(parseRoute(location.hash))
-const connectionAllowed = ref(false)
-watch(() => route.value.name, async (name, _, onCleanup) => {
-  connectionAllowed.value = false
-  if (name !== 'ketNoiAI') return
-  let active = true
-  onCleanup(() => { active = false })
-  const result = await api<AppsResponse>('/apps').catch(() => null)
-  if (!active) return
-  connectionAllowed.value = !!result?.apps?.some(a => a.id === 'mcp')
-  if (!connectionAllowed.value) location.replace(routeOf('home'))
-}, { immediate: true })
+const shell = ref<InstanceType<typeof AppShell> | null>(null)
+const places = createPlaces()
+const APP_ROUTES = ['app', 'appPage', 'appCase']
+let here = location.hash
 const onHash = () => {
   toKnown()
-  route.value = parseRoute(location.hash)
+  const next = parseRoute(location.hash), before = route.value, from = here
+  here = location.hash
+  // An application keeps the reader's place among its own pages (AppWorkspace.vue).
+  const moved = !samePage(next, before) && !(APP_ROUTES.includes(next.name) && APP_ROUTES.includes(before.name) && next.params.key === before.params.key)
+  if (moved) places.leave(from)
+  route.value = next
+  if (moved) nextTick(() => places.arrive(here, () => shell.value?.focusHeading()))
+  else places.stay()
 }
 provide(ROUTE, route)
 // Applications of the earlier Studio this person may start. Their screen exists only when there is one, or to explain a link
@@ -225,7 +237,11 @@ provide(NAVIGATE, navigate)
 // never follows the user. A new query on the same page (the inbox filters) or the hashchange that repeats a navigate()
 // keeps it.
 const samePage = (a: ParsedRoute, b: ParsedRoute) => a.name === b.name && JSON.stringify(a.params) === JSON.stringify(b.params)
-watch(route, (now, before) => { if (!samePage(now, before)) error.value = '' })
+watch(route, (now, before) => {
+  if (samePage(now, before)) return
+  error.value = ''
+  if (before.name === 'home') notice.value = ''
+})
 
 // The inbox filters a task was opened from, so "Quay lại" and a decision return to the same list.
 const inboxQuery = ref(route.value.name === 'tasks' ? route.value.query : {})
@@ -294,11 +310,9 @@ watch(taskId, (id, previous) => {
 const openTask = (id: string | null | undefined) => { if (id) navigate('task', { id }) }
 
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
-const works = computed(() => tasks.value.some((x) => x.mode === 'staff' || x.mode === 'review'))
-const inbox = computed(() => inboxOf({ reviewer: reviewer.value, works: works.value }))
 const hasRegisters = ref(roles.includes('quan-tri-quy-trinh'))
-const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value, reviewer: reviewer.value, works: works.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat }))
-// Pages the user may not open go to the app portal (an overview the user may not see goes to their own requests);
+const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value, reviewer: reviewer.value, mcp: portal.value.some((a) => a.id === 'mcp'), taskCount: tasks.value.length, mineCount: requests.value.filter((r) => r.guidance?.nextAction === 'supplement').length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat }))
+// Pages the user may not open lead to Trang chính, which says so;
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.ts shown).
 const allowed = computed(() => {
   if (route.value.name === 'admin') return roles.includes('quan-tri-quy-trinh')
@@ -317,26 +331,27 @@ const allowed = computed(() => {
   if (route.value.name === 'hopDen') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'overview') return shown('overview', navCtx.value)
   if (route.value.name === 'docs') return !issuing.loaded || canSeeDocs.value
+  if (route.value.name === 'ketNoiAI') return !portal.loaded || navCtx.value.mcp
   return true
 })
-watch(allowed, (ok) => { if (!ok) location.replace(routeOf(route.value.name === 'overview' ? 'mine' : 'home')) }, { immediate: true })
-// Pages folded into others keep their old addresses: Bài học is the Vướng mắc tab, Theo ngày the past-day block of Toàn
+watch(allowed, (ok) => { if (!ok) goHome('Tài khoản của bạn không mở được trang đó. Đây là trang chính của bạn.') }, { immediate: true })
+// Pages folded into others keep their old addresses: Bài học is the "Lý do hay bị trả lại" tab, Theo ngày the past-day block of Toàn
 // cảnh (the day kept), Hỏi đáp the box on Tổng quan, Tác động thay đổi the deploy confirm and the process list's dialog.
 const MOVED: Partial<Record<RouteName, (q: RouteQuery) => string>> = { thayDoi: () => routeOf('admin'), baiHoc: () => routeOf('insights'), theoNgay: (q) => routeOf('banSao', {}, q.ngay ? { ngay: q.ngay } : {}), hoiDap: () => routeOf('overview') }
 watch(() => route.value.name, (name) => { if (MOVED[name]) location.replace(MOVED[name]!(route.value.query ?? {})) }, { immediate: true })
 
 // The words of an open application come from the application itself.
-const inApp = computed(() => ['app', 'appPage', 'appCase'].includes(route.value.name))
+const inApp = computed(() => APP_ROUTES.includes(route.value.name))
 const appTitle = ref({ app: '', page: '' })
 const appName = computed(() => inApp.value ? apps.value.find((a) => a.key === route.value.params.key)?.name || appTitle.value.app : '')
 watch(() => route.value.params.key, () => { appTitle.value = { app: '', page: '' } })
 const page = computed(() => {
-  const found = pages(inbox.value)[pageOf(route.value)]
+  const found = pages()[pageOf(route.value)]
   if (route.value.name !== 'track') return found
   const { id } = route.value.params, app = applications.value.get(requests.value.find((r) => r.process_instance_id === id)?.process_key ?? '')
   return app ? { ...found, title: `Theo dõi ${nounOf(app, t('hoSo'))}` } : found
 })
-const simplePages = new Set<RouteName>(['tasks', 'workbench', 'task', 'start', 'mine', 'track', 'catalog', 'docs', 'registers', 'hangCho', 'operations', 'passkey'])
+const simplePages = new Set<RouteName>(['tasks', 'workbench', 'task', 'start', 'mine', 'track', 'docs', 'registers', 'hangCho', 'operations', 'passkey'])
 const pageDesc = computed(() => simplePages.has(route.value.name) ? '' : page.value.desc)
 const started = computed(() => (route.value.name === 'start' ? processes.value.find((p) => p.key === route.value.params.key) : undefined))
 const extra = computed(() => appName.value ? [appName.value, appTitle.value.page].filter(Boolean).join(' / ') : (route.value.name === 'track' ? page.value.title : route.value.name === 'task' ? task.value?.name : started.value && processTitle(started.value)))
@@ -351,35 +366,47 @@ const activeWorkflow = computed<{ key: string; label: string } | undefined>((pre
   return label ? { key, label } : previous?.key === key ? previous : undefined
 })
 const heading = computed(() => {
+  if (route.value.name === 'home') return `Chào ${user.name}`
   if (appName.value) return appName.value
   if (started.value) return processTitle(started.value)
   if (activeWorkflow.value) return activeWorkflow.value.label
   if (route.value.name === 'task' && task.value?.process) return task.value.process
   return hubTabs.value?.title ?? page.value.title
 })
-const title = computed(() => (appName.value && [appTitle.value.page, appName.value].filter(Boolean).join(' · ')) || (extra.value ?? heading.value))
+const title = computed(() => (route.value.name === 'home' && page.value.title) || (appName.value && [appTitle.value.page, appName.value].filter(Boolean).join(' · ')) || (extra.value ?? heading.value))
 watchEffect(() => { document.title = `${title.value} · ${config.value.orgName || 'PlacetFlow'}` })
 
 const groups = computed(() => navGroups(navCtx.value))
+const links = computed(() => accountLinks(portal.value))
+// The way back of a page below the first level: where it was opened from, by its name.
+const back = computed(() => {
+  const { name, params: { key }, query: { tu, mot, hoSo } } = route.value
+  const to = (id: 'home' | 'mine' | 'tasks' | 'catalog' | 'hopDen', query: RouteQuery = {}) => ({ label: pages()[id].title, href: routeOf(id, {}, query) })
+  if (name === 'task') return tu === 'home' || tu === 'mine' ? to(tu) : tu === 'track' && hoSo ? { label: pages().track.title, href: routeOf('track', { id: hoSo }, { mot }) } : to('tasks', inboxQuery.value)
+  if ((name === 'start' && mot === key) || (name === 'track' && mot)) return { label: T('hopViec'), href: routeOf('workbench', {}, { mot, tu }) }
+  if (name === 'start') return to(tu === 'home' ? 'home' : 'catalog')
+  if (name === 'track') return to(tu === 'home' ? 'home' : 'mine')
+  if (name === 'hopDenChiTiet') return to('hopDen')
+  return undefined
+})
 // shortcut: chỉ tìm trên dữ liệu BFF đã trả cho chính người đang xem (các trang trên thanh bên, quy trình được gửi,
 // đề nghị của mình, việc của mình, văn bản đã cấp); không mở rộng sang hồ sơ của người khác.
-// The assistant, on every page but the canvas, which needs the whole screen. On a phone its button is in the top bar.
+// The assistant, on every page but the canvas, which needs the whole screen. Its button is in the top bar.
 const hasAssistant = computed(() => hoiDap.value.xem && !['canvas', 'canvasOpen'].includes(route.value.name))
 const assistant = ref<InstanceType<typeof TroLyNoi> | null>(null)
 const assistantOpen = ref(false)
-const searchPages = computed(() => searchItems(navCtx.value))
+const searchPages = computed(() => [...searchItems(navCtx.value), ...links.value.filter((l) => l.external).map((l) => ({ id: `link:${l.id}`, title: l.label, sub: 'Mở thẻ mới' })), { id: 'logout', title: 'Đăng xuất' }])
+function openFound(to: { name: string; params: Record<string, string>; query: Record<string, string> }) {
+  const link = links.value.find((l) => to.name === `link:${l.id}`)
+  if (link) window.open(link.href, '_blank', 'noopener')
+  else if (to.name === 'logout') logout()
+  else if (to.name.startsWith('app:')) openItem(to.name)
+  else navigate(to.name, to.params, to.query)
+}
 const current = computed(() => itemOf(route.value))
-// The top bar's "Tạo đề nghị" opens the catalog: on the catalog it would do nothing, on a form it would lead away from it.
-const canStart = computed(() => !inApp.value && (processes.value.length + studioCount.value > 0 || !!processes.failed) && !['catalog', 'start', 'task', 'workbench'].includes(route.value.name))
 const user = { name: personName(me), username: me.preferred_username }
 const unit = computed(() => roleLabel(roles, roleCatalog.value))
-// What the portal could not read, by name; what did load is shown beside it.
-const homeProblem = computed(() => {
-  const missing = [{ list: tasks, name: 'việc đang chờ bạn' }, { list: requests, name: `${t('deNghi')} của bạn` }, { list: processes, name: `danh mục ${t('quyTrinh')}` }].filter(({ list }) => list.failed)
-  return missing.length ? { what: missing.map((m) => m.name).join(', '), failed: missing[0]!.list.failed, stale: missing.every((m) => m.list.loaded) } : null
-})
-
-// A click on the item already lit does nothing: "Hộp việc" with a task open keeps the task and what was typed into it.
+// A click on the item already lit does nothing: "Việc cần làm" with a task open keeps the task and what was typed into it.
 // An application's own item leads back to its first page, and the canvas to the list it was opened from (its draft is kept).
 function openItem(id: string) {
   if (id === current.value && !['appPage', 'appCase', 'canvas', 'canvasOpen'].includes(route.value.name)) return
@@ -403,10 +430,11 @@ onBeforeUnmount(() => {
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
-  <Apps v-else-if="route.name === 'home'" :user="user" :nav-context="navCtx" :tasks="tasks.value" :task-count="tasks.value.length" :problem="homeProblem" :busy="busy" @logout="logout" />
-  <AppShell v-else :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'overview' || route.name === 'appCase'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
-    :crumb="crumbOf(route, extra, inbox)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :assistant="hasAssistant ? assistantOpen : undefined" :error="error"
-    @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @assistant="assistant?.toggle()" @logout="logout">
+  <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'overview' || route.name === 'appCase'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
+    :busy="busy" :user="user" :unit="unit" :can-create="canCreate(navCtx)" :links="links" :daily="dailyBar(navCtx)" :ready="apps.loaded || !!apps.failed" :assistant="hasAssistant ? assistantOpen : undefined" :error="error"
+    @navigate="openItem" @search="openSearch" @refresh="reloadAll" @assistant="assistant?.toggle()" @logout="logout">
+    <template v-if="['home', 'mine'].includes(route.name) && canCreate(navCtx)" #page-actions><UiButton id="create" variant="primary" icon="plus" :href="routeOf('catalog')">Tạo {{ t('deNghi') }}</UiButton></template>
+    <Home v-if="route.name === 'home'" :context="navCtx" :tasks="tasks" :requests="requests" :processes="processes" :apps="apps" :notice="notice" :busy="busy" />
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
     <Overview v-if="route.name === 'overview'" :apps="apps.value" :busy="busy" :hoi-dap="hoiDap.value.xem" />
     <TroLyNoi v-if="hasAssistant" ref="assistant" v-model:open="assistantOpen" :busy="busy" />
@@ -439,7 +467,8 @@ onBeforeUnmount(() => {
     <BanDo v-if="route.name === 'lienThong' && lienThong.loaded && allowed" :quan-tri="lienThong.value.quanTri" :ban-do="lienThong.value.banDo !== false" :busy="busy" />
     <Passkey v-if="route.name === 'passkey'" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />
-    <KetNoiAI v-if="route.name === 'ketNoiAI' && connectionAllowed" />
+    <ListProblem v-if="route.name === 'ketNoiAI' && !portal.loaded && portal.failed" what="trang này" :failed="portal.failed" :busy="busy" />
+    <KetNoiAI v-if="route.name === 'ketNoiAI' && portal.loaded && allowed" :admin="roles.includes('quan-tri-he-thong')" />
     <XacNhan v-if="route.name === 'xacNhan'" :id="route.params.id" :busy="busy" />
     <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
     <XemTep v-if="route.name === 'xemTep' && allowed" :busy="busy" />
@@ -458,5 +487,6 @@ onBeforeUnmount(() => {
   </AppShell>
   <QuickSearch :open="searchOpen" :apps="apps.value" :pages="searchPages" :processes="processes.value" :requests="requests.value" :tasks="tasks.value"
     :handled="handled.value.rows" :documents="canSeeDocs ? searchDocs : []" :documents-error="searchDocsError"
-    @close="searchOpen = false" @navigate="(to) => to.name.startsWith('app:') ? openItem(to.name) : navigate(to.name, to.params, to.query)" />
+    @close="searchOpen = false" @navigate="openFound" />
+  <UiDialog :open="leaving" title="Bạn còn phần đang điền dở" description="Đăng xuất sẽ xóa những gì bạn đã điền mà chưa gửi trên máy này." confirm-label="Đăng xuất" cancel-label="Ở lại" @close="leaving = false" @confirm="signOut" />
 </template>

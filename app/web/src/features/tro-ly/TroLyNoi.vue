@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- One assistant on every page but the canvas (spec AI làm giúp, K3+K4), as a chat: a round button that can be dragged
-     anywhere (on a phone, a button of the top bar) opens a messenger-style window beside it. The person's messages are blue on the right, the assistant's grey
-     on the left with the sources it read; suggestion bubbles float above the box. The talk is kept for this sign-in
-     (hoi-thoai.ts): closing the window, a reload or another page keeps it. Esc closes the window. -->
+<!-- One assistant on every page but the canvas (spec AI làm giúp, K3+K4), as a chat: "Trợ lý" in the top bar opens a window under it.
+     The person's messages are blue on the right, the assistant's grey on the left with the sources it read; suggestion bubbles float
+     above the box. The talk is kept for this sign-in (hoi-thoai.ts): closing the window, a reload or another page keeps it. Esc closes
+     the window. -->
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, type CSSProperties, type PropType } from 'vue'
 import type { GoiYChiResult, GoiYGia, GoiYNganSach, KhaNangNut } from '../../../../server/tro-ly/types.ts'
@@ -15,7 +15,7 @@ import { giuNhap } from './nhap.ts'
 import { gon } from './gon.ts'
 import { budgetBar } from '../ekg/impact.ts'
 import { BADGE, EXAMPLES, MAX, canAsk, errorText } from '../ekg/hoi-dap.ts'
-import { keyOf, readTalk, writeTalk, clampSpot, suggestionsFor, truocTu, nhapTu, soanTu, type ChatAnswer, type ChatCitation, type TalkMessage } from './hoi-thoai.ts'
+import { keyOf, readTalk, writeTalk, suggestionsFor, truocTu, nhapTu, soanTu, type ChatAnswer, type ChatCitation, type TalkMessage } from './hoi-thoai.ts'
 import type { ActionOutcome } from './lam-giup.ts'
 import { trang, thamSo, chiDuoc, moTaTrang, GOI_Y_TRANG, type PageContextRef } from './ngu-canh.ts'
 import { revealTarget } from '../../core/target.ts'
@@ -38,7 +38,6 @@ type NutDoThiHandle = { open: (key: string) => void; close: () => void; busy: bo
 type BudgetBarView = { approved: number; pending: number; amount: number; limitAt: number; over: boolean }
 
 const props = defineProps({ busy: String, openStream: { type: Function as PropType<OpenStreamFn>, default: stream } })
-const SIZE = 56
 const store = (() => { try { return localStorage } catch { return null } })()
 const user = kc.tokenParsed?.preferred_username
 
@@ -182,9 +181,6 @@ function moBieuMau(m: AiAnswerMessage) {
   navigate?.('start', { key: m.answer.deNghi.key })
 }
 
-// The launcher: dragged anywhere on screen (kept in this browser), a press without moving opens or closes.
-const SPOT_KEY = 'placetflow-tro-ly-vi-tri'
-const spot = ref({ right: 16, bottom: 16 })
 const view = ref({ w: 1440, h: 900, top: 0, kbOpen: false })
 const fit = () => {
   const vv = globalThis.visualViewport
@@ -194,29 +190,7 @@ const fit = () => {
   const wasKb = view.value.kbOpen
   const kbOpen = innerHeight - h > 100
   view.value = { w, h, top, kbOpen }
-  spot.value = clampSpot(spot.value, innerWidth, innerHeight, SIZE)
   if (!wasKb && kbOpen && open.value) nextTick(scrollDown)
-}
-let drag: { x: number; y: number; from: { right: number; bottom: number }; moved: boolean } | null = null
-function down(e: PointerEvent) {
-  if (e.button !== 0) return
-  drag = { x: e.clientX, y: e.clientY, from: { ...spot.value }, moved: false }
-  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-}
-function move(e: PointerEvent) {
-  if (!drag) return
-  const dx = e.clientX - drag.x
-  const dy = e.clientY - drag.y
-  if (!drag.moved && Math.hypot(dx, dy) < 6) return
-  drag.moved = true
-  spot.value = clampSpot({ right: drag.from.right - dx, bottom: drag.from.bottom - dy }, innerWidth, innerHeight, SIZE)
-}
-function up() {
-  if (!drag) return
-  const moved = drag.moved
-  drag = null
-  if (moved) { try { store?.setItem(SPOT_KEY, JSON.stringify(spot.value)) } catch { /* the spot is a convenience */ } return }
-  toggle()
 }
 const closePanel = () => { open.value = false; expanded.value = false }
 let opener: HTMLElement | null = null
@@ -247,9 +221,9 @@ async function toggleExpand() {
   }
 }
 
-// The window sits beside the launcher, on the side with room; when expanded on desktop it opens as a centered workspace
+// The window hangs under the top bar at the right; when expanded on desktop it opens as a centered workspace
 // dialog (max 860x760) so wide screens do not leave empty side wings, while phones keep a full-fit sheet above the keyboard.
-const PANEL_W = 384
+const BAR = 60
 const EXPANDED_MAX_W = 860
 const EXPANDED_MAX_H = 760
 const panelStyle = computed<CSSProperties>(() => {
@@ -269,19 +243,7 @@ const panelStyle = computed<CSSProperties>(() => {
     if (kbOpen) return { left: '8px', right: '8px', top: `${top + 8}px`, height: `${Math.max(220, h - 16)}px`, transformOrigin: 'bottom right' }
     return { left: '12px', right: '12px', top: `${top + 12}px`, height: `${Math.max(240, h - 24)}px`, transformOrigin: 'top right' }
   }
-  const height = Math.min(620, h - 32)
-  const btnTop = h - spot.value.bottom - SIZE
-  const btnLeft = w - spot.value.right - SIZE
-  const clampX = (x: number) => Math.min(Math.max(16, x), w - PANEL_W - 16)
-  const clampY = (y: number) => Math.min(Math.max(16, y), h - height - 16)
-  // It grows out of the launcher and shrinks back into it, as a messenger bubble does.
-  const px = (left: number, topY: number) => ({ left: `${left}px`, top: `${topY}px`, height: `${height}px`,
-    transformOrigin: `${btnLeft + SIZE / 2 - left}px ${btnTop + SIZE / 2 - topY}px` })
-  // Above or below when it fits there, else to the side, so the window never covers its own button.
-  if (btnTop - 24 >= height) return px(clampX(btnLeft + SIZE / 2 - PANEL_W / 2), btnTop - 8 - height)
-  if (spot.value.bottom - 24 >= height) return px(clampX(btnLeft + SIZE / 2 - PANEL_W / 2), btnTop + SIZE + 8)
-  const left = btnLeft >= PANEL_W + 24 ? btnLeft - 8 - PANEL_W : btnLeft + SIZE + 8
-  return px(clampX(left), clampY(btnTop + SIZE / 2 - height / 2))
+  return { right: '16px', top: `${top + BAR + 8}px`, height: `${Math.min(620, h - BAR - 24)}px`, transformOrigin: 'top right' }
 })
 
 const onKey = (e: KeyboardEvent) => {
@@ -296,7 +258,7 @@ const onStorage = (e: StorageEvent) => { if (e.key === keyOf(user) && e.newValue
 onMounted(() => {
   addEventListener('hashchange', shut)
   addEventListener('storage', onStorage)
-  try { const s = JSON.parse(store?.getItem(SPOT_KEY) ?? 'null'); if (s) spot.value = s } catch { /* default spot */ }
+  try { store?.removeItem('placetflow-tro-ly-vi-tri') } catch { /* where the old floating button stood */ }
   fit()
   addEventListener('keydown', onKey)
   addEventListener('resize', fit)
@@ -461,21 +423,5 @@ onBeforeUnmount(() => {
       <NutDoThi ref="nut" />
     </section>
     </Transition>
-
-    <button type="button" aria-controls="tro-ly-noi" :aria-expanded="open" :aria-label="open ? 'Đóng trợ lý' : 'Mở trợ lý'"
-      :title="open ? 'Đóng trợ lý' : 'Trợ lý (kéo để đổi chỗ)'" :style="{ right: `${spot.right}px`, bottom: `${spot.bottom}px` }"
-      class="fixed z-40 flex size-14 max-sm:hidden cursor-pointer touch-none items-center justify-center rounded-pill bg-blue text-canvas shadow-overlay transition select-none hover:bg-blue-deep active:scale-95 motion-reduce:transition-none"
-      :class="expanded && 'hidden'"
-      @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="drag = null" @keydown.enter.prevent="toggle" @keydown.space.prevent="toggle">
-      <Transition mode="out-in" enter-from-class="opacity-0 -rotate-90 scale-50" leave-to-class="opacity-0 rotate-90 scale-50"
-        enter-active-class="transition duration-150 ease-out motion-reduce:transition-none" leave-active-class="transition duration-100 ease-in motion-reduce:transition-none">
-      <svg v-if="!open" key="mo" viewBox="0 0 24 24" class="size-7" aria-hidden="true">
-        <path fill="currentColor" d="M12 2C6.5 2 2 6.1 2 11.2c0 2.9 1.4 5.4 3.7 7.1V22l3.4-1.9c.9.3 1.9.4 2.9.4 5.5 0 10-4.1 10-9.2S17.5 2 12 2z" />
-        <path class="fill-blue" d="M12 6.5l1.1 3.1 3.1 1.1-3.1 1.1L12 15l-1.1-3.2-3.1-1.1 3.1-1.1z" />
-      </svg>
-      <svg v-else key="dong" viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-      </Transition>
-      <span v-if="loading && !open" class="absolute top-0 right-0 size-3.5 animate-pulse rounded-pill border-2 border-canvas bg-green" aria-hidden="true"></span>
-    </button>
   </div>
 </template>

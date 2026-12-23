@@ -118,7 +118,7 @@ let page!: Page
 try {
   // The administrator keeps the machines of the workshop in a register first.
   page = await signIn(people.admin, 1440)
-  await seen('Ứng dụng của bạn')
+  await seen(/^Chào /)
   await link('Sổ dữ liệu').click()
   await button('Tạo sổ').first().click()
   await field(/^Tên sổ/).fill('Máy móc ' + run)
@@ -140,7 +140,7 @@ try {
   await capture(page, 'so-co-du-lieu')
 
   // From the portal to a template, and the groups of the organization.
-  await page.getByRole('link', { name: 'Cổng' }).or(page.getByRole('button', { name: 'Cổng' })).first().click()
+  await page.getByRole('navigation', { name: 'Chức năng' }).getByRole('link', { name: 'Trang chính' }).click()
   await button('Tạo ứng dụng').or(link('Tạo ứng dụng')).first().click()
   await seen('Tạo ứng dụng từ mẫu')
   await capture(page, 'chon-mau')
@@ -228,6 +228,8 @@ try {
 
   // In the list of applications, and back from it to the pages: only the look changes this time.
   const inMenu = (name: string) => page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name }).or(page.getByRole('navigation', { name: 'Chức năng' }).getByRole('link', { name })).first()
+  // Beside applications the managing pages are folded; once opened they stay open.
+  if (!await inMenu('Quản lý quy trình').isVisible()) await page.locator('#nav-fold-manage').click()
   await inMenu('Quản lý quy trình').click()
   await page.getByRole('heading', { name: 'Quản lý quy trình' }).waitFor()
   await capture(page, 'danh-sach')
@@ -259,8 +261,8 @@ try {
   await seen('Ứng dụng của bạn')
   await button(/^Bảo trì thiết bị\s*Đang dùng bản 2$/).waitFor()
   await capture(page, 'ung-dung-cua-ban')
-  await page.getByRole('link', { name: 'Cổng' }).or(page.getByRole('button', { name: 'Cổng' })).first().click()
-  await link('Tạo ứng dụng').waitFor()
+  await inMenu('Trang chính').click()
+  await page.locator('#apps a').first().waitFor()
   await capture(page, 'cong-da-co-ung-dung')
 
   // The employee and the colleague, once with each of them on a phone. The second case is dear enough to need an approval.

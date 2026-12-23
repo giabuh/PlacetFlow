@@ -72,7 +72,7 @@ watch([() => selected.value?.id, mode], async () => {
   <div class="min-w-0 space-y-4">
     <div v-if="!selected" class="flex flex-wrap items-center justify-between gap-3">
       <UiButton variant="quiet" icon="arrow-left"
-        :disabled="!!busy" @click="navigate(source, {}, source === 'operations' ? { 'quy-trinh': single } : {})">Về {{ source === 'operations' ? 'vận hành' : source === 'home' ? 'trang chính' : source === 'catalog' ? 'danh mục' : t('hopViec') }}</UiButton>
+        :disabled="!!busy" @click="navigate(source, {}, source === 'operations' ? { 'quy-trinh': single } : {})">Về {{ source === 'operations' ? 'theo dõi tiến độ' : source === 'home' ? 'trang chính' : source === 'catalog' ? 'danh mục' : t('hopViec') }}</UiButton>
       <div class="flex flex-wrap items-center gap-3">
       <a v-if="app" id="open-app" :href="routeOf('app', { key: app.key })" class="shrink-0 text-small font-semibold text-blue-deep underline underline-offset-2">Mở ứng dụng</a>
       <UiButton v-if="starter?.congKhai" :disabled="!!busy" @click="navigate('laySo', { ma: starter.congKhai })">Cấp {{ t('phieu') }}</UiButton>

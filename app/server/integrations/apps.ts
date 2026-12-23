@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The app portal (Tier 3, the first page after sign-in): every app sits behind the one gateway and the one Keycloak sign-in. The list lives in apps.json
+// The places outside the workspace, listed in the account menu: every one sits behind the one gateway and the one Keycloak sign-in. The list lives in apps.json
 // (docs/guides/CONFIGURATION.md); an entry with "needs": "chat" shows only while the team chat answers, "needs": "mcp" only while the MCP door is on.
 import { readFileSync } from 'node:fs'
 import type { FastifyInstance } from 'fastify'
@@ -20,7 +20,7 @@ export function appsFor(apps: readonly AppEntry[], roles: readonly string[], run
 let chatSeen: { ok: boolean; at: number } | null = null // { ok, at }
 export function clearChatPing(): void { chatSeen = null }
 
-// On when setup-chat.sh gave the bot a token and Mattermost answers; cached so the portal stays fast.
+// On when setup-chat.sh gave the bot a token and Mattermost answers; cached so the menu stays fast.
 export async function chatRunning(env: NodeJS.ProcessEnv = process.env, fetcher: (input: string, init?: RequestInit) => Promise<{ ok: boolean }> = fetch): Promise<boolean> {
   if (!env.MATTERMOST_BOT_TOKEN || !env.MATTERMOST_URL) return false
   if (chatSeen && Date.now() - chatSeen.at < PING_TTL) return chatSeen.ok

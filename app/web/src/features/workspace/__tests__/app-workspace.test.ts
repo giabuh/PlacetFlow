@@ -70,7 +70,7 @@ test('the home page shows five of the cases that wait and opens the whole list o
 
 // The fake page has no focus of its own: this one records where it went. Only names are compared, never the elements.
 function keyboard(m: Awaited<ReturnType<typeof open>>['m'], rows: () => { dataset: { case: string }; focus: () => void }[] = () => []) {
-  const root = m.find((p) => p.tabindex === '-1' && String(p.class).includes('sm:pb-16'))! as unknown as { focus: () => void; querySelectorAll: () => unknown[] }
+  const root = m.find((p) => p.tabindex === '-1' && String(p.class).includes('scroll-mt-below-topbar'))! as unknown as { focus: () => void; querySelectorAll: () => unknown[] }
   const body = globalThis.document.body as unknown
   const at = { now: body, body, seen: [] as string[] }
   Object.defineProperty(globalThis.document, 'activeElement', { configurable: true, get: () => at.now })
@@ -136,12 +136,12 @@ test('a case offers its waiting step as "Xử lý", with the step named beside i
 test('without access, or with an old link, the screen says so and leads out', async () => {
   const none = await open('#/ung-dung/la')
   assert.ok(none.m.text.includes('Không mở được ứng dụng này'))
-  await none.m.press('Về cổng ứng dụng')
+  await none.m.press('Về trang chính')
   assert.equal(none.route.value.name, 'home')
   none.m.unmount()
   const old = await open('#/ung-dung/nhap-kho/trang-cu')
   assert.ok(old.m.text.includes('Trang này không còn'))
-  await old.m.press('Về trang chính của ứng dụng')
+  await old.m.press('Về trang đầu của ứng dụng')
   assert.equal(old.route.value.name, 'app')
   old.m.unmount()
   const gone = await open('#/ung-dung/nhap-kho/ho-so/mat')

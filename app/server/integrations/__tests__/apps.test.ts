@@ -20,7 +20,7 @@ test('appsFor keeps the apps of the viewer roles and hides chat while it is off'
   assert.equal(appsFor([{ ...list[0], icon: 'chat' }], [], {})[0].icon, 'chat')
 })
 
-test('the AI tile shows only while the door is on', () => {
+test('the AI entry shows only while the door is on', () => {
   const mcp: AppEntry[] = [{ id: 'mcp', name: 'M', description: 'm', url: '#/ket-noi-ai', needs: 'mcp', roles: ['*'] }]
   assert.deepEqual(appsFor(mcp, ['nhan-vien'], { chat: false, mcp: false }), [])
   assert.deepEqual(appsFor(mcp, ['nhan-vien'], { chat: false, mcp: true }).map((a) => a.id), ['mcp'])
@@ -56,7 +56,7 @@ test('GET /api/apps answers the signed-in viewer', async () => {
     verifyUser: async () => ({ username: 'x', roles: ['sinh-vien'] }) as AuthUser })
   const res = await app.inject({ url: '/api/apps', headers: { authorization: 'Bearer x' } })
   assert.equal(res.statusCode, 200)
-  assert.deepEqual(res.json().apps.map((a: PortalApp) => a.id), ['placetflow', 'tai-khoan'])
+  assert.deepEqual(res.json().apps.map((a: PortalApp) => a.id), ['tai-khoan'])
   await app.close()
   const routes: Record<string, (req: { user: { roles: string[] } }) => Promise<AppsResponse>> = {}
   appRoutes({ get: (path: string, h: (req: { user: { roles: string[] } }) => Promise<AppsResponse>) => { routes[path] = h } } as unknown as Pick<FastifyInstance, 'get'>, { deps: { isChatRunning: async () => false, mcpEnabled: () => true } })

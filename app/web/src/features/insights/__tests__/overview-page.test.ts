@@ -180,7 +180,7 @@ test('process table merges approval columns into 2-color bar + source links, fol
   page.unmount()
 })
 
-test('reviewer merges waiting + quick into action card with Mở hộp việc, shortens labels, and opens Nguồn on figure press', async () => {
+test('reviewer merges waiting + quick into action card with Mở việc cần làm, shortens labels, and opens Nguồn on figure press', async () => {
   const navigated: string[] = []
   const calls: string[] = []
   const tpData = {

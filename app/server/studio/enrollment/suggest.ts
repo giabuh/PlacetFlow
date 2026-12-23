@@ -11,7 +11,7 @@ import { proposedPage,proposalKeys,type Proposal } from './proposal.ts'
 const tool:ChatTool = {type:'function',function:{name:'suggest_placement',description:'Gợi ý nhãn dữ liệu và trang sau khi xếp lớp.',
   parameters:{type:'object',additionalProperties:false,required:[...proposalKeys],
     properties:Object.fromEntries(proposalKeys.map(key=>[key,key==='afterSubmit'?{type:'string',enum:destinations}:{type:'string'}]))}}}
-const system = 'Trả lời bằng suggest_placement. Đề xuất tiếng Việt cho trang xếp lớp gồm heading, button tối đa 32 ký tự, classLabel tên lớp và sessionsLabel số buổi. Nhãn dùng chữ, số, khoảng trắng, dấu chấm hoặc dấu gạch ngang. afterSubmit là tasks cho hộp việc, catalog cho danh mục hoặc workbench cho bảng công việc. Trong explanation dưới 600 ký tự, giải thích các bước trong gói, cảnh báo và lý do chọn. Không đưa mã lệnh, tên người, dữ liệu khách hay liên kết. Chỉ dùng các mã được cung cấp.'
+const system = 'Trả lời bằng suggest_placement. Đề xuất tiếng Việt cho trang xếp lớp gồm heading, button tối đa 32 ký tự, classLabel tên lớp và sessionsLabel số buổi. Nhãn dùng chữ, số, khoảng trắng, dấu chấm hoặc dấu gạch ngang. afterSubmit là tasks cho việc cần làm, catalog cho danh mục hoặc workbench cho bảng công việc. Trong explanation dưới 600 ký tự, giải thích các bước trong gói, cảnh báo và lý do chọn. Không đưa mã lệnh, tên người, dữ liệu khách hay liên kết. Chỉ dùng các mã được cung cấp.'
 
 export async function suggest(chat:ChatFn,source:Draft,base:Draft,roles:string[],actor:string[],goal:unknown) {
   if (goal!=='concise' && goal!=='explain' && goal!=='mobile') throw new HttpError(400,'Chọn mục tiêu cần hỗ trợ.')

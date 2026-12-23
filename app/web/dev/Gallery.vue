@@ -9,6 +9,7 @@ import UiBadge from '../src/ui/UiBadge.vue'
 import ChuoiHeQua from '../src/ui/ChuoiHeQua.vue'
 import UiTable from '../src/ui/UiTable.vue'
 import Sidebar from '../src/layout/Sidebar.vue'
+import type { NavGroup } from '../src/layout/nav.ts'
 import UiField from '../src/ui/UiField.vue'
 import UiAlert from '../src/ui/UiAlert.vue'
 import UiDialog from '../src/ui/UiDialog.vue'
@@ -125,9 +126,9 @@ const colors = [
   ['bg-amber', 'amber'], ['bg-amber-tint', 'amber-tint'], ['bg-red', 'red'], ['bg-red-deep', 'red-deep'], ['bg-red-tint', 'red-tint'], ['bg-violet', 'violet'],
 ]
 const sizes = [['text-label', '12px'], ['text-micro', '13px'], ['text-small', '14px'], ['text-body', '15px'], ['text-title', '16px'], ['text-heading', '19px'], ['text-page', '26px'], ['text-stat', '28px']]
-const navGroups = [
-  { label: 'Việc của tôi', items: [{ id: 'home', title: 'Trang chủ', icon: 'layout-dashboard' }, { id: 'tasks', title: 'Việc cần xử lý', icon: 'inbox', count: 4 }, { id: 'mine', title: 'Đề nghị của tôi', icon: 'file-text' }] },
-  { label: 'Quản trị', items: [{ id: 'users', title: 'Người dùng', icon: 'user-cog' }, { id: 'system', title: 'Hệ thống với một tên rất dài để thử cắt dòng', icon: 'heart-pulse' }] },
+const navGroups: NavGroup[] = [
+  { id: 'work', label: 'Công việc hằng ngày', items: [{ id: 'home', title: 'Trang chính', icon: 'house', href: '#' }, { id: 'tasks', title: 'Việc cần làm', icon: 'inbox', count: 4, href: '#' }, { id: 'mine', title: 'Đề nghị của tôi', icon: 'file-text', href: '#' }] },
+  { id: 'system', label: 'Hệ thống', items: [{ id: 'users', title: 'Người dùng', icon: 'user-cog', href: '#' }, { id: 'system', title: 'Hệ thống với một tên rất dài để thử cắt dòng', icon: 'heart-pulse', href: '#' }] },
 ]
 const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
 </script>
@@ -330,8 +331,8 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
     <section class="flex flex-col gap-3">
       <h2 class="font-display text-heading font-bold">Thanh bên (Sidebar): mục đang chọn, mục thường, số đếm, tên dài</h2>
       <div class="flex flex-wrap gap-6">
-        <div v-for="cur in ['tasks', 'system']" :key="cur" class="relative h-80 w-68 will-change-transform overflow-hidden rounded-card">
-          <Sidebar :groups="navGroups" :current="cur" :user="galleryUser" unit="Quản trị viên" open />
+        <div v-for="cur in ['tasks', 'system']" :key="cur" class="relative h-80 w-72 will-change-transform overflow-hidden rounded-card">
+          <Sidebar :groups="navGroups" :current="cur" :user="galleryUser" unit="Quản trị viên" can-create open />
         </div>
       </div>
     </section>
