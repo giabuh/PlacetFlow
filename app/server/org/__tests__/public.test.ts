@@ -3,10 +3,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { publicOrg, servesSample } from '../public.ts'
 
-const config = { orgName: 'CÔNG TY A', terms: { hoSo: 'hồ sơ' }, printNationalHeader: true }
+const config = { orgName: 'CÔNG TY A', phone: '0236 3841 000', terms: { hoSo: 'hồ sơ' }, printNationalHeader: true }
 
 test('publicOrg names the running sample only on a demo deployment', () => {
-  assert.deepEqual(publicOrg(config, { demoData: true, demoOrg: 'doanh-nghiep' }), { orgName: 'CÔNG TY A', terms: { hoSo: 'hồ sơ' }, mau: 'doanh-nghiep' })
+  assert.deepEqual(publicOrg(config, { demoData: true, demoOrg: 'doanh-nghiep' }), { orgName: 'CÔNG TY A', phone: '0236 3841 000', terms: { hoSo: 'hồ sơ' }, mau: 'doanh-nghiep' })
   assert.equal(publicOrg(config, { demoData: true, demoOrg: 'truong' }).mau, 'truong')
   assert.equal(publicOrg(config, { demoData: false, demoOrg: 'doanh-nghiep' }).mau, null)
 })
@@ -18,7 +18,7 @@ test('GET /public/to-chuc answers without a token and leaks no other setting', a
   const res = await app.inject({ method: 'GET', url: '/public/to-chuc' })
   assert.equal(res.statusCode, 200)
   const body = res.json()
-  assert.deepEqual(Object.keys(body).sort(), ['mau', 'orgName', 'terms'])
+  assert.deepEqual(Object.keys(body).sort(), ['mau', 'orgName', 'phone', 'terms'])
   assert.equal(typeof body.orgName, 'string')
   assert.equal(typeof body.terms.hoSo, 'string')
 })

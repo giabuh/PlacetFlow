@@ -38,9 +38,9 @@ export function publicAnswer(path: string, page: URLSearchParams): { status: num
   if (page.has('loi')) return { status: 503, body: null }
   const [, , route, id, tail] = path.split('/')
   if (route === 'to-chuc') {
-    const { orgName, terms } = F.config(page.has('long'))
+    const { orgName, phone, terms } = F.config(page.has('long'))
     const khach = page.get('khach')
-    return ok({ orgName, terms, mau: khach === null || khach === 'sach' ? null : khach === 'truong' ? 'truong' : 'doanh-nghiep' } satisfies PublicOrgResponse)
+    return ok({ orgName, phone, terms, mau: khach === null || khach === 'sach' ? null : khach === 'truong' ? 'truong' : 'doanh-nghiep' } satisfies PublicOrgResponse)
   }
   if (route === 'verify') return id.endsWith('9') ? { status: 500, body: null } : ok(PAPERS[id]?.() ?? F.verify('khong-ton-tai'))
   if (route === 'dich-vu' && !id) return ok({ dichVu: page.get('dv') === 'khong' ? [] : SERVICES })

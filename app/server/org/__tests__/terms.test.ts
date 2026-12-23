@@ -20,7 +20,7 @@ test('a hand-edited row cannot break a route: only usable words count', () => {
   const merged = mergeTerms({ hoSo: 5, vanBan: '  ', deNghi: ' phiếu ', khac: 'x', constructor: 'y' })
   assert.deepEqual(merged, { ...DEFAULT_TERMS, deNghi: 'phiếu' })
   for (const junk of [null, undefined, [], 'x', 3]) assert.deepEqual(mergeTerms(junk), { ...DEFAULT_TERMS })
-  assert.deepEqual(configFrom(undefined, ENV), { orgName: ENV, terms: { ...DEFAULT_TERMS }, printNationalHeader: true })
+  assert.deepEqual(configFrom(undefined, ENV), { orgName: ENV, phone: '', terms: { ...DEFAULT_TERMS }, printNationalHeader: true })
   assert.equal(configFrom({ ten_to_chuc: '  ' }, ENV).orgName, ENV)
   assert.equal(configFrom({ ten_to_chuc: 'Khác' }, ENV).orgName, 'Khác')
   assert.equal(configFrom({ in_quoc_hieu: false }, ENV).printNationalHeader, false)
@@ -65,6 +65,14 @@ test('what looks blank or cannot be read is refused: a name is sealed as a perso
     refused({ orgName: bad })
     refused({ terms: { hoSo: bad } })
   }
+})
+
+test('the telephone is kept as it is written, left alone when it is not sent, and refused when it is not one', () => {
+  assert.equal(validateConfig(body({ phone: ' 0236 3.841.000 ' }), ENV).dien_thoai, '0236 3.841.000')
+  assert.equal(validateConfig(body({ phone: '' }), ENV).dien_thoai, null)
+  assert.ok(!Object.hasOwn(validateConfig(body({}), ENV), 'dien_thoai'))
+  for (const bad of ['gọi An', '12', '0901<b>', 5]) refused({ phone: bad })
+  assert.equal(configFrom({ dien_thoai: '1900 1234' }, ENV).phone, '1900 1234')
 })
 
 test('ordinary names and words still pass', () => {

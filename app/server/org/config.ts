@@ -12,7 +12,7 @@ export const ORG_NAME = process.env.ORG_NAME || process.env.SCHOOL_NAME || (DEMO
 // A company's internal approval slip does not carry the national header; a public body's papers do.
 export const NATIONAL_HEADER = !(DEMO_DATA && DEMO_ORG === 'doanh-nghiep')
 const TTL = 30_000
-const ROW = '/data/cau_hinh?select=ten_to_chuc,thuat_ngu,in_quoc_hieu&limit=1'
+const ROW = '/data/cau_hinh?select=ten_to_chuc,thuat_ngu,in_quoc_hieu,dien_thoai&limit=1'
 
 export const CONFIG_ROLE = 'ban-giam-doc'
 

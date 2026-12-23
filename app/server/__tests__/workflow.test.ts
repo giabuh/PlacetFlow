@@ -1845,7 +1845,7 @@ test('GET /api/config: any signed-in user, defaults filled in, and it survives a
   const { state, app, call } = await fixture(t)
   assert.equal((await app.inject({ method: 'GET', url: '/api/config' })).statusCode, 401)
   const first = (await call('/api/config', undefined, 'GET')).json()
-  assert.deepEqual(first, { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: NATIONAL_HEADER, ai: true })
+  assert.deepEqual(first, { orgName: ORG_NAME, phone: '', terms: DEFAULT_TERMS, printNationalHeader: NATIONAL_HEADER, ai: true })
   clearConfigCache()
   state.failConfig = true
   assert.deepEqual((await call('/api/config', undefined, 'GET')).json(), first)
@@ -1889,7 +1889,7 @@ test('GET /api/config survives a token failure: the last value, else the default
   state.tokenDown = true
   const cold = await call('/api/config', undefined, 'GET')
   assert.equal(cold.statusCode, 200, cold.body)
-  assert.deepEqual(cold.json(), { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: NATIONAL_HEADER, ai: true })
+  assert.deepEqual(cold.json(), { orgName: ORG_NAME, phone: '', terms: DEFAULT_TERMS, printNationalHeader: NATIONAL_HEADER, ai: true })
   assert.equal(state.paths.at(-1)!.token, null, 'the read is tried without a token, so it fails and warns')
   state.tokenDown = false
   state.user = { username: 'lead', roles: ['ban-giam-doc'] }

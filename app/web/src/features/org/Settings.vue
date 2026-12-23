@@ -27,11 +27,12 @@ const route = inject(ROUTE, null)
 watch(() => route?.value.query.tab, (wanted) => { if (wanted === 'pack' && canInstall.value) tab.value = 'pack' }, { immediate: true })
 const run = inject(RUN)!
 const keys = Object.keys(DEFAULT_TERMS) as TermKey[]
-const form = reactive({ name: '', words: Object.fromEntries(keys.map((k) => [k, ''])) as Record<TermKey, string>, header: true })
+const form = reactive({ name: '', phone: '', words: Object.fromEntries(keys.map((k) => [k, ''])) as Record<TermKey, string>, header: true })
 const restoring = ref(false)
 // A word equal to the default shows as empty, with the default as placeholder: it has not been changed.
 function fill() {
   form.name = config.value.orgName
+  form.phone = config.value.phone
   for (const k of keys) form.words[k] = config.value.terms[k] === DEFAULT_TERMS[k] ? '' : config.value.terms[k]
   form.header = config.value.printNationalHeader
 }
@@ -43,7 +44,7 @@ function saved(answer: PartialOrgConfig, title: string) {
 }
 
 const save = () => run('Đang lưu…', async () => {
-  saved(await api<ConfigResponse>('/admin/config', { method: 'PUT', body: { orgName: form.name, terms: form.words, printNationalHeader: form.header } }), 'Đã lưu cài đặt')
+  saved(await api<ConfigResponse>('/admin/config', { method: 'PUT', body: { orgName: form.name, phone: form.phone, terms: form.words, printNationalHeader: form.header } }), 'Đã lưu cài đặt')
 })
 
 const restore = () => run('Đang khôi phục…', async () => {
@@ -65,6 +66,9 @@ fill()
       <div class="flex flex-col gap-4">
         <UiField id="settings-name" label="Tên tổ chức" required hint="Tối đa 100 ký tự; in trên giấy và trang kiểm tra công khai.">
           <input id="settings-name" v-model="form.name" :class="input" maxlength="100" required />
+        </UiField>
+        <UiField id="settings-phone" label="Số điện thoại" hint="Hiện cho khách mở biểu mẫu đăng ký không cần tài khoản. Để trống nếu không muốn hiện.">
+          <input id="settings-phone" v-model="form.phone" type="tel" :class="input" maxlength="30" />
         </UiField>
         <label class="flex items-center gap-2.25">
           <input id="settings-header" v-model="form.header" type="checkbox" />
