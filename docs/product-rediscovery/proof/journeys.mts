@@ -245,7 +245,8 @@ try {
   await dialog().getByRole('button', { name: /^Xuất bản/ }).click()
   await dialog().waitFor({ state: 'detached' })
   // The refused attempt was saved as number 1, so the releases are 2 and 3.
-  await button('Phiên bản').click()
+  await button('Thao tác khác').click()
+  await page.getByRole('menuitem', { name: 'Phiên bản' }).click()
   await button('Dùng lại bản 2').click()
   await seen(/Không có việc nào của bản 2/)
   await capture(page, 'dung-lai')

@@ -1135,7 +1135,7 @@ const openNewer = () => run('Đang mở…', async () => {
     <template v-else-if="editable && catalog">
       <!-- One row on top; under it the view that is chosen, and what is left to do at the bottom. -->
       <div class="flex min-h-0 flex-1 flex-col">
-      <div class="flex shrink-0 items-center gap-2 border-b border-ash bg-canvas px-3 py-2">
+      <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-ash bg-canvas px-3 py-2">
         <UiIconButton id="c-back" icon="arrow-left" :label="back.label" size="sm" @click="navigate(back.to)" />
         <div class="flex min-w-52 flex-1 flex-col items-start">
           <button id="c-name" type="button" :title="processName" class="flex max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-button text-body font-semibold text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="(infoTarget = null, infoOpen = true)"><span class="min-w-0 truncate">{{ processName }}</span><UiIcon name="pencil" class="size-3.5 shrink-0 text-fog" /></button>

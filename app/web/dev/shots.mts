@@ -969,12 +969,13 @@ try {
   }
   if (want('canvas') || want('canvasOpen')) {
     const page = await open(browser, `?as=admin${routeOf('canvasOpen', { key: 'de-nghi-chi-phi' })}`, 1440)
+    await page.locator('#c-view-flow').click()
     await settle(page)
     const zoomInfo = await page.evaluate(() => {
       const vp = document.querySelector('.vue-flow__transformationpane')
       const m = vp && getComputedStyle(vp).transform.match(/matrix\(([^,]+)/)
       const zoom = m ? Number(m[1]) : 1
-      const startEl = [...document.querySelectorAll('.vue-flow__node')].find((el) => el.textContent!.includes('Bắt đầu'))
+      const startEl = [...document.querySelectorAll('.vue-flow__node')].find((el) => el.textContent!.includes('Người gửi nộp hồ sơ'))
       const boardRect = document.querySelector('[aria-label="Khung vẽ"]')?.getBoundingClientRect()
       const startRect = startEl?.getBoundingClientRect()
       return {

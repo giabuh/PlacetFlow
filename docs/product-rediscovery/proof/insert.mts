@@ -10,7 +10,9 @@ const canvas = (role: string) => 'http://127.0.0.1:' + (process.env.VITE_PORT ||
 try {
   await page.goto(canvas('admin'))
   await page.locator('#start-blank').click()
-  await page.getByText('Ẩn hướng dẫn').click()
+  await page.locator('#c-view-flow').click()
+  // The first fit is a pan, and a pan closes the picker.
+  await page.waitForFunction(() => !/translate\(0px, ?0px\)/.test(document.querySelector<HTMLElement>('.vue-flow__transformationpane')?.style.transform ?? 'translate(0px, 0px)'))
   const board = page.locator('[aria-label="Khung vẽ"]')
   const search = page.getByRole('dialog').getByRole('searchbox')
   const target = 'Kiểm tra mã học viên'
@@ -31,7 +33,11 @@ try {
     await page.mouse.move(to.x, to.y, { steps: 18 })
     await page.mouse.up()
   }
+  const lines = await page.locator('.vue-flow__edge').count()
   for (const mode of ['plus', 'keyboard', 'connection', 'palette']) {
+    // A new step opens its settings beside the board; without them the first line is in view again.
+    if (await page.locator('#i-close').isVisible()) await page.locator('#i-close').click()
+    await page.getByRole('button', { name: 'Vừa khung nhìn', exact: true }).click()
     await plus.waitFor()
     if (mode === 'palette') {
       const edge = await plus.boundingBox()
@@ -44,7 +50,7 @@ try {
       await choose(target)
     }
     const dialog = page.getByRole('dialog')
-    await dialog.getByText('Chọn nhánh đi tiếp', { exact: true }).waitFor()
+    await dialog.getByText('Chọn trường hợp đi tiếp', { exact: true }).waitFor()
     const confirm = dialog.getByRole('button', { name: 'Chèn bước', exact: true })
     assert.ok(await confirm.isDisabled())
     await dialog.getByText('Cần kiểm tra', { exact: true }).click()
@@ -52,10 +58,10 @@ try {
     await node.waitFor()
     assert.equal(await node.locator('[data-insert-trigger]').count(), 1)
     assert.match(await node.locator('[data-insert-trigger]').getAttribute('aria-label'), /Hợp lệ/)
-    assert.equal(await page.locator('.vue-flow__edge').count(), 2)
+    assert.equal(await page.locator('.vue-flow__edge').count(), lines + 1)
     await page.locator('#c-undo').click()
     await node.waitFor({ state: 'detached' })
-    assert.equal(await page.locator('.vue-flow__edge').count(), 1)
+    assert.equal(await page.locator('.vue-flow__edge').count(), lines)
     console.log(mode, 'insert and undo passed')
   }
   await page.locator('#c-redo').click()
@@ -69,13 +75,14 @@ try {
   await node.getByText(/Chưa chọn mục/).waitFor()
   await detail.selectOption('compact')
   await node.getByText(/Chưa chọn mục/).waitFor({ state: 'detached' })
-  await page.locator('#c-json').click()
+  await page.locator('#c-more button').click()
+  await page.locator('[data-item=json]').click()
   const input = page.locator('#graph-json')
   const source = JSON.parse(await input.inputValue())
   const check = page.getByRole('button', { name: 'Kiểm tra thay đổi' })
   await input.fill('{')
   await check.click()
-  await page.getByText(/JSON chưa hợp lệ/).waitFor()
+  await page.getByText(/^Dòng 1 viết sai JSON/).waitFor()
   const broken = structuredClone(source)
   broken.edges[0].target = 'missing'
   await input.fill(JSON.stringify(broken))
@@ -96,12 +103,12 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.reload()
   await page.getByText(/Hãy mở trên máy tính để vẽ/).waitFor()
-  assert.equal(await page.locator('#c-json, #start-blank').count(), 0)
+  assert.equal(await page.locator('#c-more, #start-blank').count(), 0)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(canvas('ctsv'))
   await page.waitForLoadState('networkidle')
-  assert.equal(await page.locator('#c-json, #start-blank, [data-canvas-screen]').count(), 0)
+  assert.equal(await page.locator('#c-more, #start-blank, [data-canvas-screen]').count(), 0)
   console.log('phone guidance and staff route restrictions passed')
 } catch (error) {
   console.error((await page.locator('body').innerText()).slice(-450))
