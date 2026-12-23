@@ -46,11 +46,11 @@ test('quick approval: only valid, rated, not high and within budget; a range by 
   const h1 = await h.cb.duyetNhanh({ text: 'duyệt giúp các hồ sơ hợp lệ dưới 5tr', tien: { duoi: 5e6 } })
   assert.deepEqual(h1.muc!.map((m) => m.id), ['a', 'f'])
   assert.equal(h1.muc![0].dong, 'Hồ sơ a · nv.mkt · 2.000.000 đ')
-  assert.equal(h1.muc![0].lyDo, 'Hợp lệ, tác động Thấp, còn 40.000.000 đ sau khoản này')
+  assert.equal(h1.muc![0].lyDo, 'Đạt quy tắc, tác động Thấp, còn 40.000.000 đ sau khoản này')
   assert.equal(h1.muc![0].href, '#/viec/a')
   assert.deepEqual(h1.muc!.map((m) => m.soTien), [2e6, 4.5e6])
   assert.ok(h1.muc!.every((m) => m.chon === true))
-  assert.deepEqual(h1.boQua!.map((m) => [m.id, m.lyDo]), [['b', 'AI chưa đánh giá Hợp lệ'], ['c', 'Tác động Cao, hãy xem riêng'],
+  assert.deepEqual(h1.boQua!.map((m) => [m.id, m.lyDo]), [['b', 'Chưa đạt kiểm tra tự động'], ['c', 'Tác động Cao, hãy xem riêng'],
     ['d', 'Chưa tính được tác động, hãy xem riêng'], ['e', 'Vượt ngân sách 1.000.000 đ, hãy xem riêng']])
   assert.equal(h1.tong, 6.5e6)
   assert.deepEqual(h1.xacNhan, { nhan: 'Duyệt 2 hồ sơ (tổng 6.500.000 đ)', cach: 'mot-lan', url: '/api/tasks/batch', truongId: 'ids', body: { values: { decision: 'duyet' } } })
@@ -80,8 +80,8 @@ test('quick approval names one process when the sentence does', async () => {
 
 test('nothing to approve is said, not an empty card; more than 20 are cut with a note', async () => {
   const none = harness({ tasks: [task('b', { aiVerdict: 'can-luu-y' })], impact: { b: budget(1e6, 9e6) } })
-  assert.deepEqual(await none.cb.duyetNhanh({ text: '', tien: { duoi: 5e6 } }), { khongCo: 'Chưa có hồ sơ nào dưới 5.000.000 đ duyệt nhanh được. 1 hồ sơ cần anh/chị xem riêng:\n• Hồ sơ b · nv.mkt · 1.000.000 đ (AI chưa đánh giá Hợp lệ)',
-    boQua: [{ id: 'b', dong: 'Hồ sơ b · nv.mkt · 1.000.000 đ', lyDo: 'AI chưa đánh giá Hợp lệ' }], boQuaTong: 1 })
+  assert.deepEqual(await none.cb.duyetNhanh({ text: '', tien: { duoi: 5e6 } }), { khongCo: 'Chưa có hồ sơ nào dưới 5.000.000 đ duyệt nhanh được. 1 hồ sơ cần anh/chị xem riêng:\n• Hồ sơ b · nv.mkt · 1.000.000 đ (Chưa đạt kiểm tra tự động)',
+    boQua: [{ id: 'b', dong: 'Hồ sơ b · nv.mkt · 1.000.000 đ', lyDo: 'Chưa đạt kiểm tra tự động' }], boQuaTong: 1 })
   const ids = Array.from({ length: 25 }, (_, i) => `t${i}`)
   const many = harness({ tasks: ids.map((id) => task(id)), impact: Object.fromEntries(ids.map((id) => [id, budget(1e6, 9e6)])) })
   const r = await many.cb.duyetNhanh({ text: '', tien: {} })
@@ -127,9 +127,9 @@ test('the inbox order: rows in the order code computed, a sort that only changes
   const r = await h.cb.xepViec()
   assert.deepEqual(r.muc!.map((m) => [m.id, m.dong]), [['c', '1. Hồ sơ c'], ['b', '2. Hồ sơ b'], ['a', '3. Hồ sơ a']])
   assert.equal(r.muc![0].lyDo, 'xem kỹ, tác động Cao')
-  assert.deepEqual(r.xacNhan, { nhan: 'Sắp hộp việc theo thứ tự này', cach: 'sap-xep', sapXep: ['c', 'b', 'a'] })
+  assert.deepEqual(r.xacNhan, { nhan: 'Sắp danh sách việc theo thứ tự này', cach: 'sap-xep', sapXep: ['c', 'b', 'a'] })
   assert.deepEqual(r.phu, { nhan: 'Duyệt nhanh nhóm này', cau: 'duyệt giúp các hồ sơ hợp lệ' })
-  assert.deepEqual(await harness().cb.xepViec(), { khongCo: 'Hộp việc của anh/chị đang trống.' })
+  assert.deepEqual(await harness().cb.xepViec(), { khongCo: 'Anh/chị không có việc nào đang chờ.' })
 })
 
 const OVERDUE = (key: string, process: string, days: number, count = 2) => ({ key, code: 'overdue', facts: { count, process, step: 'Trưởng phòng duyệt', days } })
@@ -184,7 +184,7 @@ test('when every request is left out, the answer says which and why', async () =
   const h = harness({ tasks: [task('c', { impactLevel: 'cao' }), task('b', { aiVerdict: 'can-luu-y' })], impact: { c: budget(3e6, 5e6), b: budget(1e6, 9e6) } })
   const r = await h.cb.duyetNhanh({ text: '', tien: {} })
   assert.equal(r.khongCo, 'Chưa có hồ sơ nào duyệt nhanh được. 2 hồ sơ cần anh/chị xem riêng:'
-    + '\n• Hồ sơ c · nv.mkt · 3.000.000 đ (Tác động Cao)\n• Hồ sơ b · nv.mkt · 1.000.000 đ (AI chưa đánh giá Hợp lệ)')
+    + '\n• Hồ sơ c · nv.mkt · 3.000.000 đ (Tác động Cao)\n• Hồ sơ b · nv.mkt · 1.000.000 đ (Chưa đạt kiểm tra tự động)')
   assert.deepEqual(r.boQua!.map((b) => b.id), ['c', 'b'])
   assert.equal(r.boQuaTong, 2)
   const five = harness({ tasks: ['a', 'b', 'c', 'd', 'e'].map((id) => task(id, { aiVerdict: 'can-luu-y' })), impact: {} })

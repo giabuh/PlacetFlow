@@ -6,19 +6,20 @@ import { shallowRef } from 'vue'
 
 export const DEFAULT_TERMS = Object.freeze({
   hoSo: 'hồ sơ', deNghi: 'đề nghị', vanBan: 'văn bản', quyTrinh: 'quy trình', nguoiGui: 'người gửi',
-  nguoiDuyet: 'người duyệt', nguoiNhan: 'người nhận', donVi: 'đơn vị', phongBan: 'phòng ban', hopViec: 'hộp việc',
+  nguoiDuyet: 'người duyệt', nguoiNhan: 'người nhận', donVi: 'đơn vị', phongBan: 'phòng ban', hopViec: 'việc cần làm',
   phieu: 'số thứ tự', quay: 'quầy',
 })
 
 export type TermKey = keyof typeof DEFAULT_TERMS
 export type Terms = Record<TermKey, string>
-export type OrgConfig = { orgName: string; terms: Terms; printNationalHeader: boolean }
-export type PartialOrgConfig = { orgName?: string; terms?: Partial<Terms>; printNationalHeader?: boolean } | null | undefined
+// ai: whether a model can help now with drafts and suggestions (GET /api/config). The assistant is offered either way: it answers from the data.
+export type OrgConfig = { orgName: string; terms: Terms; printNationalHeader: boolean; ai: boolean }
+export type PartialOrgConfig = { orgName?: string; terms?: Partial<Terms>; printNationalHeader?: boolean; ai?: boolean } | null | undefined
 
-export const config = shallowRef<OrgConfig>({ orgName: '', terms: { ...DEFAULT_TERMS }, printNationalHeader: true })
+export const config = shallowRef<OrgConfig>({ orgName: '', terms: { ...DEFAULT_TERMS }, printNationalHeader: true, ai: true })
 
 export function applyConfig(answer: PartialOrgConfig): void {
-  config.value = { orgName: answer?.orgName ?? '', terms: { ...DEFAULT_TERMS, ...answer?.terms }, printNationalHeader: answer?.printNationalHeader !== false }
+  config.value = { orgName: answer?.orgName ?? '', terms: { ...DEFAULT_TERMS, ...answer?.terms }, printNationalHeader: answer?.printNationalHeader !== false, ai: answer?.ai ?? config.value.ai }
 }
 
 const firstRest = ([first = '', ...rest]: string): [string, string] => [first, rest.join('')]

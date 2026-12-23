@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// A page hands the floating assistant a question ("Hỏi trợ lý" on a bulletin card): the assistant opens with it filled in,
+// A page hands the assistant panel a question ("Hỏi trợ lý" on a bulletin card): the assistant opens with it filled in,
 // and the reader still presses "Hỏi" (gui: true sends it at once, for a hint the reader tapped). { text, at, gui? }: `at` makes the same
 // question asked twice a new request.
 import { ref } from 'vue'

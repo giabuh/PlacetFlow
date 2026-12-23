@@ -143,7 +143,7 @@ const SEAL_BODY = { v: 1, quyChe: QUY_CHE, request: { pid: 'p1', key: 'Request:p
     factors: [{ code: 'budget.usage', dimension: 'budget', level: 'trung-binh', text: 'Nếu duyệt, đã dùng 99%', facts: {} }],
     goiY: { muc: 'luu-y', ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', chips: [{ ma: 'budget.usage', muc: 'luu-y', nhan: 'Ngân sách 99% sau khoản này' }] } } }
 const SEALS = [
-  { seq: 128, at: ago(5), process_instance_id: 'p1', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'duyet', nguoi: 'tp.hcth', noi_dung: SEAL_BODY },
+  { seq: 128, at: ago(5), process_instance_id: 'p1', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'duyet', nguoi: 'tp.hcth', noi_dung: { ...SEAL_BODY, hienThi: 'da-hien' } },
   { seq: 121, at: ago(30), process_instance_id: 'p2', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'bo-sung', nguoi: 'tp.hcth', noi_dung: { ...SEAL_BODY, quyChe: null, quyCheLoi: true, impact: null, graph: null, loi: 'Không đọc được đồ thị lúc quyết định' } },
 ]
 function hopDenRows(path: string, q: URLSearchParams) {
@@ -153,7 +153,7 @@ function hopDenRows(path: string, q: URLSearchParams) {
   if (path.includes('select=*')) return rows
   if (path.includes('muc:noi_dung->impact->goiY->>muc')) return rows.map((r) => ({ quyet_dinh: r.quyet_dinh, muc: r.noi_dung.impact?.goiY?.muc ?? null }))
   if (path.includes('title:')) {
-    const list = rows.map(({ noi_dung: n, ...r }) => ({ ...r, title: n.request.title, level: n.impact?.level ?? null, name: n.decider.name }))
+    const list = rows.map(({ noi_dung: n, ...r }) => ({ ...r, title: n.request.title, level: n.impact?.level ?? null, hienThi: (n as { hienThi?: string }).hienThi ?? null, name: n.decider.name }))
     // The first page is full (31 rows read: a next cursor); a page after a cursor is the short last one.
     return path.includes('seq=lt.') ? list : Array.from({ length: 31 }, (_, k) => ({ ...list[k % list.length], seq: 200 - k }))
   }
@@ -693,11 +693,11 @@ for (const key of ['xac-nhan-sinh-vien', 'duyet-to-trinh']) {
   })
 }
 
-test('mock /api/apps has the BFF shape and lists the three apps of apps.json', async () => {
+test('mock /api/apps has the BFF shape and lists the apps of apps.json', async () => {
   const [realApps] = await realAll('sv', ['/api/apps'])
   sameShape([realApps], [F.apps('sv'), F.apps('ctsv')])
-  assert.deepEqual(F.apps('sv').apps.map((a) => a.id), ['placetflow', 'chat', 'tai-khoan'])
-  assert.deepEqual(F.apps('ctsv').apps.map((a) => a.id), ['placetflow', 'chat', 'tai-khoan'])
+  assert.deepEqual(F.apps('sv').apps.map((a) => a.id), ['chat', 'mcp', 'tai-khoan'])
+  assert.deepEqual(F.apps('ctsv').apps.map((a) => a.id), ['chat', 'mcp', 'tai-khoan'])
 })
 
 test('mock operations list and board have the BFF shape and refuse unwatched processes', async () => {

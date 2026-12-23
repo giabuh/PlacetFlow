@@ -142,7 +142,7 @@ test('a refused or unanswered look-up says nothing and never stops the form from
   m.unmount()
 })
 
-test('inside an application the form speaks of its own work, and leaves room for the floating assistant', async () => {
+test('inside an application the form speaks of its own work', async () => {
   const { mount } = await open('loi-rieng', () => ({}), { send: 'Xin nghỉ', subject: 'Đơn nghỉ' })
   const m = await mount()
   assert.ok(!m.text.includes('Gửi đề nghị'))

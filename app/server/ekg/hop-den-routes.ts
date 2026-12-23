@@ -17,6 +17,7 @@ import { theoGoiY } from '../tro-ly/goi-y.ts'
 import { SYSTEM_ADMIN } from '../org/users.ts'
 import type {
   GwClient,
+  HienThi,
   HopDenChoResponse,
   HopDenDetailResponse,
   HopDenListResponse,
@@ -102,6 +103,7 @@ type HopDenListRow = SealedStep & {
   nguoi: string
   title?: string | null
   level?: string | null
+  hienThi?: HienThi | null
   name?: string | null
 }
 
@@ -194,16 +196,16 @@ app.get('/api/hop-den', async (req: FastifyRequest): Promise<HopDenListResponse>
   if (cursor !== undefined && !/^\d{1,15}$/.test(String(cursor))) throw new HttpError(400, 'Con trỏ không hợp lệ')
   const svc = await bffToken()
   const { filter, names, whole } = await readable(svc, req.user)
-  const select = 'seq,at,process_instance_id,task_id,quy_trinh,quyet_dinh,nguoi,title:noi_dung->request->>title,level:noi_dung->impact->>level,name:noi_dung->decider->>name,gioiHan:noi_dung->gioiHan'
+  const select = 'seq,at,process_instance_id,task_id,quy_trinh,quyet_dinh,nguoi,title:noi_dung->request->>title,level:noi_dung->impact->>level,hienThi:noi_dung->>hienThi,name:noi_dung->decider->>name,gioiHan:noi_dung->gioiHan'
   const rows = await gw(svc, `/data/hop_den?select=${select}&order=seq.desc&limit=${PAGE + 1}${cursor !== undefined ? `&seq=lt.${enc(cursor as string)}` : ''}${filter ? `&${filter}` : ''}`) as HopDenListRow[]
   const seen = rows.slice(0, PAGE)
   const limitOf = await limitsOf(svc, seen.filter((r) => !r.gioiHan && !whole(r.quy_trinh)))
   const page = seen.map((r) => {
     const limit = whole(r.quy_trinh) ? null : r.gioiHan ?? limitOf(r)
-    return limit ? { ...r, title: limit.title ? r.title : null, level: null } : r
+    return limit ? { ...r, title: limit.title ? r.title : null, level: null, hienThi: null } : r
   })
   return { items: page.map((r) => ({ seq: r.seq, at: r.at, processInstanceId: r.process_instance_id, process: names.get(r.quy_trinh) ?? r.quy_trinh,
-    title: r.title ?? null, decision: r.quyet_dinh, by: { username: r.nguoi, name: r.name ?? r.nguoi }, level: r.level ?? null })),
+    title: r.title ?? null, decision: r.quyet_dinh, by: { username: r.nguoi, name: r.name ?? r.nguoi }, level: r.level ?? null, hienThi: r.hienThi ?? null })),
   next: rows.length > PAGE ? page[PAGE - 1].seq : null }
 })
 

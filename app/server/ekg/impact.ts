@@ -86,7 +86,7 @@ export function impactOf({ request: r, slice, viewer, today }: {
   // Same kind of spending: the same category, or the same process when the process has no category field.
   const sameKind = (p: SlicePeer): boolean => (r.category ? p.props.category === r.category : p.props.process === r.process)
 
-  // Budget, and what approving leaves for the requests already waiting on it.
+  // Budget: this request is judged by its own share on top of what is approved. What waits beside it is said as a factor of its own.
   let budget: ImpactBudget | null = null
   if (!b) {
     add('budget.none', 'budget', null, `${unitName} chưa có định mức năm ${r.year}: chưa đủ dữ liệu về ngân sách.`, { unit: r.unit, year: r.year },
@@ -98,7 +98,7 @@ export function impactOf({ request: r, slice, viewer, today }: {
     const approved = sum(ofUnit.filter((p) => p.props.status === 'approved' && String(p.props.decidedAt ?? '').startsWith(`${r.year}-`)))
     const pending = sum(pendingList)
     const limit = b.props.limit
-    const after = approved + pending + r.amount
+    const after = approved + r.amount
     const used = after / limit
     const remaining = limit - after
     const burn = sum(all.filter((p) => p.props.unit === r.unit && p.props.status === 'approved' && within(p.props.decidedAt, today, T.burnDays)))
@@ -107,16 +107,21 @@ export function impactOf({ request: r, slice, viewer, today }: {
     budget = { limit, approved, pending, amount: r.amount, remaining, runOut, yearEnd }
     const atBudget: ImpactPathStep[] = [here, { edge: 'chargedTo' }, { node: b.key, label: b.label }]
     const usage: ImpactLevel = used < T.usage.medium ? 'thap' : used < T.usage.high ? 'trung-binh' : used <= T.usage.over ? 'cao' : 'nghiem-trong'
-    add('budget.usage', 'budget', usage, `Nếu duyệt, ${b.label} đã dùng ${pct(used)} (${vnd(after)} trên ${vnd(limit)}, gồm ${vnd(pending)} đang chờ duyệt).`,
+    add('budget.usage', 'budget', usage, `Nếu duyệt, ${b.label} đã dùng ${pct(used)} (${vnd(after)} trên ${vnd(limit)}).`,
       { approved, pending, amount: r.amount, limit, used: Math.floor(used * 100 + 1e-9) }, [...atBudget, { fact: `đã dùng ${pct(used)}` }])
     if (remaining > 0 && runOut && runOut < yearEnd && daysBetween(runOut, yearEnd) > T.runOutMarginDays) {
       add('budget.runOut', 'budget', 'cao', `Với tốc độ chi ${vnd(burn / 3)} mỗi tháng trong 90 ngày qua, phần còn lại hết vào khoảng ${day(runOut)}, trước cuối năm ${daysBetween(runOut, yearEnd)} ngày.`,
         { burnPerMonth: Math.round(burn / 3), runOut, yearEnd }, [...atBudget, { fact: `hết vào khoảng ${day(runOut)}` }])
     }
-    const left = limit - approved - r.amount
-    if (pendingList.length && left < pending) {
-      add('knockon.pendingShortfall', 'knockon', 'cao', `Sau khi duyệt còn ${vnd(left)}, không đủ cho ${pendingList.length} đề nghị đang chờ (${vnd(pending)}).`,
-        { left, pending, count: pendingList.length }, [...atBudget, { fact: `${pendingList.length} đề nghị đang chờ` }], pendingList.filter((p) => !p.props.hidden).map((p) => p.key))
+    const room = limit - approved
+    const waiting = pendingList.filter((p) => !p.props.hidden).map((p) => p.key)
+    if (room > 0 && pending > room) {
+      // Too much is waiting whether or not this one is approved, so it is no consequence of this one.
+      add('budget.crowded', 'budget', 'trung-binh', `Riêng ${pendingList.length} đề nghị khác đang chờ (${vnd(pending)}) đã nhiều hơn phần ngân sách còn lại (${vnd(room)}), dù có duyệt khoản này hay không.`,
+        { room, pending, count: pendingList.length }, [...atBudget, { fact: `${pendingList.length} đề nghị đang chờ` }], waiting)
+    } else if (pendingList.length && remaining < pending) {
+      add('knockon.pendingShortfall', 'knockon', 'cao', `Sau khi duyệt còn ${vnd(remaining)}, không đủ cho ${pendingList.length} đề nghị đang chờ (${vnd(pending)}).`,
+        { left: remaining, pending, count: pendingList.length }, [...atBudget, { fact: `${pendingList.length} đề nghị đang chờ` }], waiting)
     }
   }
 

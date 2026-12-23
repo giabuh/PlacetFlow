@@ -29,9 +29,9 @@ export const COMPLETER_VAR = 'lastCompleter'
 export const UNDONE = 'loi'
 export const TASK_CLOSED_MSG = 'Việc này đã được xử lý hoặc không còn chờ duyệt'
 export const TASK_CONFLICT_MSG = 'Hồ sơ vừa có xung đột cập nhật nhưng việc vẫn đang mở, hãy mở hồ sơ để kiểm tra'
-export const TASK_UNCONFIRMED_MSG = 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.'
+export const TASK_UNCONFIRMED_MSG = 'Chưa xác nhận được kết quả. Hãy làm mới Việc cần làm để kiểm tra.'
 export const TASK_FORM_ERROR_MSG = 'Không đọc được biểu mẫu của việc này, hãy mở hồ sơ để kiểm tra'
-export const TASK_FORM_CHECK_FAILED_MSG = 'Không xác nhận được trạng thái việc khi đọc biểu mẫu. Hãy làm mới Hộp việc để kiểm tra.'
+export const TASK_FORM_CHECK_FAILED_MSG = 'Không xác nhận được trạng thái việc khi đọc biểu mẫu. Hãy làm mới Việc cần làm để kiểm tra.'
 const taskClosedError = (status = 404): HttpError => Object.assign(new HttpError(status, TASK_CLOSED_MSG), { code: 'TASK_CLOSED' })
 // CASE_WITHDRAWN: its sender took the case back (withdraw.ts).
 export const isClosed = (e: HttpError): boolean => e.code === 'TASK_CLOSED' || e.code === 'CASE_WITHDRAWN'
@@ -202,10 +202,11 @@ async function readTaskForm(svc: string, taskId: string): Promise<FormProperty[]
 }
 
 // troLy: { viec, cau } when the assistant prepared this decision; recorded in the black box only, never in the workflow.
+// daXem: which impact figures the case page showed (routes.ts daXemOf).
 // Flowable's join updates the same execution tree. Serialize only sibling decisions
 // in this BFF and re-read variables inside the queue. Never replay an uncertain write.
 const decisions = new Map<string,Promise<void>>()
-async function completeTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, options: { troLy?: TroLyMark } = {}) {
+async function completeTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, options: { troLy?: TroLyMark; daXem?: string | null } = {}) {
   const submit = () => submitTask(svc, user, task, values, options).catch(async (e: unknown) => {
     // Everything a decision reads answers 404 once the case is gone.
     throw e instanceof HttpError && (e.code === 'TASK_CLOSED' || (e.status === 404 && !e.code)) ? await closedError(svc, user, task.id, e) : e
@@ -220,7 +221,7 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
 
 const ownCaseError = async () => new HttpError(403, `Bạn là ${await w('nguoiGui')} ${await w('hoSo')} này nên không tự duyệt được; người khác trong nhóm sẽ duyệt`)
 
-async function submitTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy }: { troLy?: TroLyMark } = {}): Promise<void> {
+async function submitTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy, daXem }: { troLy?: TroLyMark; daXem?: string | null } = {}): Promise<void> {
   const form = await readTaskForm(svc, task.id)
   const info = await deviceInfoOf(svc, task.processDefinitionId)
   const page = isStudioKey(task.processDefinitionId) && await releasedPage(gw, svc, task.processDefinitionId, task.taskDefinitionKey, user.roles)
@@ -287,7 +288,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
   const release = passkey ? checkStepUp(user) : null
   // The impact as the reviewer saw it, read before the decision syncs into the graph.
   const xacThuc = passkey ? { xacThuc: { acr: user.acr, authTime: user.authTime, sid: user.sid } } : {}
-  let seal: Record<string, unknown> | null = isReview(props) ? await ekg?.sealFor?.(user, task, previous, xacThuc).catch(() => null) as Record<string, unknown> | null : null
+  let seal: Record<string, unknown> | null = isReview(props) ? await ekg?.sealFor?.(user, task, previous, xacThuc, daXem).catch(() => null) as Record<string, unknown> | null : null
   // A passkey step of a process the graph does not rate still leaves its proof in the black box. (validate.ts does not
   // confine passkeySteps to approval steps: a step with no decision is sealed as 'duyet', the nearest value ghi_hop_den takes.)
   if (!seal && passkey) seal = { v: 1, request: { pid: task.processInstanceId, key: keyOf(task.processDefinitionId), title: previous.title }, decider: { username: user.username, name: user.name ?? user.username }, step: task.name, ...xacThuc }

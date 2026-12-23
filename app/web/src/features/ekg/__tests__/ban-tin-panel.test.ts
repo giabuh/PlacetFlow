@@ -40,8 +40,11 @@ test('the leader sees one card per item: a number, a verdict, the buttons; the s
   assert.match(html, /Giao tạm cho…/)
   assert.match(html, /Đã kiểm tra/)
   assert.match(html, /Cập nhật lúc 14:29/)
-  assert.match(html, /Tóm tắt của trợ lý/)
+  assert.match(html, />Tóm tắt của trợ lý</)
   assert.ok(!html.includes(data.summary!.text))
+  const fixed = await renderSfc('features/ekg/BanTinPanel.vue', { banTin: { ...data, summary: { text: 'x', by: 'template' } } })
+  assert.match(fixed, />Tóm tắt</)
+  assert.doesNotMatch(fixed, /của trợ lý/, 'a fixed sentence is nobody\'s')
 })
 
 test('a unit head has no hand-over and no "Đã kiểm tra"', async () => {

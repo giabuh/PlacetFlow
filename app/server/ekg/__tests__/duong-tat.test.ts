@@ -56,7 +56,7 @@ test('each shape maps to the plan the model should have made', () => {
     ['Phòng nào hết ngân sách sớm nhất?', [{ cong_cu: 'ngan_sach', sap_het: true, nam: 2026 }]],
     ['Viec nao nen duyet truoc?', [{ cong_cu: 'viec_cho' }]],
     ['Việc nào vượt ngân sách?', [{ cong_cu: 'viec_cho', loc: 'vuot' }]],
-    ['Hộp việc của tôi', [{ cong_cu: 'viec_cho' }]],
+    ['Việc cần làm của tôi', [{ cong_cu: 'viec_cho' }]],
   ]
   for (const [q, want] of cases) assert.deepEqual(plan(q), want, q)
 })
@@ -165,10 +165,10 @@ test('a budget, the reasons and the waiting tasks answered from their facts', ()
   assert.equal(out.text, 'Bị từ chối: 9 đề nghị có ghi lý do. Hay gặp nhất:\n• Thiếu báo giá (4 đề nghị)\n• Sai mã (3 đề nghị)\n• Quá hạn (1 đề nghị)')
   assert.deepEqual(out.trichDan, ['ly-do:1:0', 'ly-do:1:1', 'ly-do:1:2', 'ly-do:1:3'])
 
-  const viec = [{ key: 'viec-cho:tong', id: 'viec-cho:tong', kind: 'TongHop', ten: 'Hộp việc của bạn', chiTiet: ['Số việc: 4', 'Chờ quá 3 ngày: 1'] },
+  const viec = [{ key: 'viec-cho:tong', id: 'viec-cho:tong', kind: 'TongHop', ten: 'Việc cần làm của bạn', chiTiet: ['Số việc: 4', 'Chờ quá 3 ngày: 1'] },
     { key: 'viec-cho:thu-tu', id: 'viec-cho:thu-tu', kind: 'TongHop', ten: 'Thứ tự gợi ý', chiTiet: ['1. In tờ rơi: xem kỹ, vượt ngân sách 5.000.000 đ', '2. Thuê xe: đã chờ 4 ngày', '3. Mua mực: đã chờ 1 ngày', '4. Bút: duyệt nhanh được'] }]
   assert.deepEqual(vietTraLoi([{ cong_cu: 'viec_cho' }], [{ facts: viec }]), {
-    text: 'Hộp việc của bạn có 4 việc. Thứ tự gợi ý:\n1. In tờ rơi: xem kỹ, vượt ngân sách 5.000.000 đ\n2. Thuê xe: đã chờ 4 ngày\n3. Mua mực: đã chờ 1 ngày',
+    text: 'Bạn có 4 việc cần làm. Thứ tự gợi ý:\n1. In tờ rơi: xem kỹ, vượt ngân sách 5.000.000 đ\n2. Thuê xe: đã chờ 4 ngày\n3. Mua mực: đã chờ 1 ngày',
     trichDan: ['viec-cho:tong', 'viec-cho:thu-tu'] })
 })
 
@@ -178,31 +178,31 @@ test('a question about the inbox is answered for what it asks: over budget, quic
   assert.deepEqual(plan('Việc nào nên duyệt trước?'), [{ cong_cu: 'viec_cho' }])
 
   const task = (id: string, ten: string, ...chiTiet: string[]) => ({ key: `Task:${id}`, id: `Task:${id}`, kind: 'Task', ten, chiTiet: ['Quy trình: Mua sắm', ...chiTiet] })
-  const tong = (n: number) => ({ key: 'viec-cho:tong', id: 'viec-cho:tong', kind: 'TongHop', ten: 'Hộp việc của bạn', chiTiet: [`Số việc: ${n}`] })
+  const tong = (n: number) => ({ key: 'viec-cho:tong', id: 'viec-cho:tong', kind: 'TongHop', ten: 'Việc cần làm của bạn', chiTiet: [`Số việc: ${n}`] })
   const thuTu = { key: 'viec-cho:thu-tu', id: 'viec-cho:thu-tu', kind: 'TongHop', ten: 'Thứ tự gợi ý', chiTiet: ['1. In tờ rơi: xem kỹ'] }
-  const facts = [tong(3), thuTu, task('a', 'In tờ rơi', 'Bước duyệt: Có', 'AI: Hợp lệ', 'Tác động: Cao', 'Vượt ngân sách: 5.000.000 đ'),
-    task('b', 'Thuê xe', 'Bước duyệt: Có', 'AI: Cần lưu ý', 'Tác động: Thấp', 'Còn lại sau khi duyệt: 9.000.000 đ'),
-    task('c', 'Mua bút', 'Bước duyệt: Có', 'AI: Hợp lệ', 'Tác động: Thấp', 'Còn lại sau khi duyệt: 9.000.000 đ')]
+  const facts = [tong(3), thuTu, task('a', 'In tờ rơi', 'Bước duyệt: Có', 'Kết quả kiểm tra: Đạt quy tắc', 'Tác động: Cao', 'Vượt ngân sách: 5.000.000 đ'),
+    task('b', 'Thuê xe', 'Bước duyệt: Có', 'Kết quả kiểm tra: Cần xem kỹ', 'Tác động: Thấp', 'Còn lại sau khi duyệt: 9.000.000 đ'),
+    task('c', 'Mua bút', 'Bước duyệt: Có', 'Kết quả kiểm tra: Đạt quy tắc', 'Tác động: Thấp', 'Còn lại sau khi duyệt: 9.000.000 đ')]
   assert.deepEqual(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'vuot' }], [{ facts }]), {
     text: '1 trong 3 việc đang chờ làm vượt ngân sách nếu duyệt:\n• In tờ rơi: vượt 5.000.000 đ', trichDan: ['viec-cho:tong', 'Task:a'] })
   assert.deepEqual(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts }]), {
-    text: '1 trong 3 việc đang chờ duyệt nhanh được (AI đánh giá Hợp lệ, tác động Thấp, trong ngân sách):\n• Mua bút', trichDan: ['viec-cho:tong', 'Task:c'] })
+    text: '1 trong 3 việc đang chờ duyệt nhanh được (đạt kiểm tra, tác động Thấp, trong ngân sách):\n• Mua bút', trichDan: ['viec-cho:tong', 'Task:c'] })
   // Only mention "tác động Thấp" / "trong ngân sách" when the corresponding figures exist.
-  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(1), thuTu, task('c1', 'Mua bút', 'Bước duyệt: Có', 'AI: Hợp lệ', 'Tác động: Thấp')] }])!.text,
-    '1 trong 1 việc đang chờ duyệt nhanh được (AI đánh giá Hợp lệ, tác động Thấp):\n• Mua bút')
-  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(1), thuTu, task('c2', 'Đề nghị khác', 'Bước duyệt: Có', 'AI: Hợp lệ')] }])!.text,
-    '1 trong 1 việc đang chờ duyệt nhanh được (AI đánh giá Hợp lệ):\n• Đề nghị khác')
+  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(1), thuTu, task('c1', 'Mua bút', 'Bước duyệt: Có', 'Kết quả kiểm tra: Đạt quy tắc', 'Tác động: Thấp')] }])!.text,
+    '1 trong 1 việc đang chờ duyệt nhanh được (đạt kiểm tra, tác động Thấp):\n• Mua bút')
+  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(1), thuTu, task('c2', 'Đề nghị khác', 'Bước duyệt: Có', 'Kết quả kiểm tra: Đạt quy tắc')] }])!.text,
+    '1 trong 1 việc đang chờ duyệt nhanh được (đạt kiểm tra):\n• Đề nghị khác')
 
-  const none = [tong(2), thuTu, task('a', 'In tờ rơi', 'Bước duyệt: Có', 'AI: Hợp lệ', 'Tác động: Cao'), task('b', 'Thuê xe', 'Bước duyệt: Có', 'AI: Cần lưu ý', 'Tác động: Thấp')]
+  const none = [tong(2), thuTu, task('a', 'In tờ rơi', 'Bước duyệt: Có', 'Kết quả kiểm tra: Đạt quy tắc', 'Tác động: Cao'), task('b', 'Thuê xe', 'Bước duyệt: Có', 'Kết quả kiểm tra: Cần xem kỹ', 'Tác động: Thấp')]
   assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'vuot' }], [{ facts: none }])!.text, 'Không việc nào trong 2 việc đang chờ làm vượt ngân sách.')
   assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: none }])!.text,
-    'Chưa có việc nào trong 2 việc đang chờ duyệt nhanh được:\n• 1 việc tác động Cao\n• 1 việc AI chưa đánh giá Hợp lệ')
-  const nonReview = [tong(2), thuTu, task('s1', 'Tạm ứng máy lạnh', 'Bước duyệt: Không', 'AI: Hợp lệ'), task('s2', 'Hồ sơ thiếu dữ kiện', 'AI: Hợp lệ')]
+    'Chưa có việc nào trong 2 việc đang chờ duyệt nhanh được:\n• 1 việc tác động Cao\n• 1 việc chưa đạt kiểm tra tự động')
+  const nonReview = [tong(2), thuTu, task('s1', 'Tạm ứng máy lạnh', 'Bước duyệt: Không', 'Kết quả kiểm tra: Đạt quy tắc'), task('s2', 'Hồ sơ thiếu dữ kiện', 'Kết quả kiểm tra: Đạt quy tắc')]
   assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: nonReview }])!.text,
     'Chưa có việc nào trong 2 việc đang chờ duyệt nhanh được:\n• 1 việc không phải bước duyệt, hãy mở hồ sơ để xử lý\n• 1 việc chưa xác nhận được bước duyệt, hãy mở hồ sơ')
-  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(0), thuTu] }])!.text, 'Hộp việc của bạn đang trống.')
+  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(0), thuTu] }])!.text, 'Bạn không có việc nào cần làm.')
   // Only the newest tasks are read in detail: the answer says so.
-  assert.match(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'vuot' }], [{ facts: [tong(22), ...facts.slice(1)] }])!.text, /^1 trong 3 việc mới nhất \(hộp việc có 22 việc\)/)
+  assert.match(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'vuot' }], [{ facts: [tong(22), ...facts.slice(1)] }])!.text, /^1 trong 3 việc mới nhất \(bạn có 22 việc\)/)
 })
 
 const read = (q: string, truoc?: PreviousTurn | null, cat: DuongTatCatalog = CAT) => hieuNhanh(q, cat, { ...OPTS, truoc })
@@ -260,7 +260,7 @@ test('topics the data never holds are known; a person or a request word is not o
 
 test('a how-to question gets the steps and the page to open; a question about the data is not one', () => {
   const tao = huongDan('tôi muốn tạo đơn thì làm sao')!
-  assert.match(tao.text, /Danh mục quy trình/)
+  assert.match(tao.text, /Tạo đề nghị/)
   assert.deepEqual(tao.trang.map((p) => p.href), ['#/quy-trinh', '#/de-nghi'])
   assert.equal(huongDan('cái dơn này tạo sao')!.trang[0].href, '#/quy-trinh')
   assert.equal(huongDan('Làm thế nào để gửi đề nghị mua sắm?')!.trang[0].href, '#/quy-trinh')

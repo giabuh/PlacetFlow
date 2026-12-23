@@ -10,6 +10,7 @@ import { newestDefinitions } from '../workflow/newest.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { OVERDUE_HOURS } from '../insights/operations.ts'
 import { highest } from './format.ts'
+import { readyNow, templateSummary } from './narrate.ts'
 import { vnToday } from './dates.ts'
 import { T } from './thresholds.ts'
 import { LEADERS, assetWindow, bulletinOf, forViewer, overdueItems, sortItems, viewerOf } from './ban-tin.ts'
@@ -22,6 +23,7 @@ import type {
   BanTinGiaoTamResponse,
   BanTinGuiResponse,
   BanTinNhacRecipient,
+  BanTinTomTatResponse,
   BanTinNhacResponse,
   BanTinResponse,
   BulletinData,
@@ -68,8 +70,8 @@ const titleOf = (t: NhacTaskLike): string => (t.variables?.find((v) => v.name ==
 const waitDaysOf = (t: NhacTaskLike, now: number): number => Math.max(0, Math.floor((now - Date.parse(t.createTime)) / (24 * HOUR)))
 
 // Builds one concise Mattermost DM tailored strictly to the overdue tasks a single recipient may act on.
-// 1 task -> direct link "Mở hồ sơ"; multiple tasks -> up to 3 oldest + remaining count + "Mở Hộp việc tại bước này"
-// (when both processKey and stepKey are filterable) or "Mở Hộp việc" fallback.
+// 1 task -> direct link "Mở hồ sơ"; multiple tasks -> up to 3 oldest + remaining count + "Mở Việc cần làm tại bước này"
+// (when both processKey and stepKey are filterable) or "Mở Việc cần làm" fallback.
 export function nhacMessage({ sender, process, step, processKey, stepKey, tasks, now = Date.now(), publicUrl }: {
   sender: string
   process: string
@@ -96,8 +98,8 @@ export function nhacMessage({ sender, process, step, processKey, stepKey, tasks,
   const maxDays = waitDaysOf(sorted[0], now)
   const canFilterStep = Boolean(processKey && !UUID.test(processKey) && stepKey)
   const link = canFilterStep
-    ? `[Mở Hộp việc tại bước này](${base}/#/viec?quy-trinh=${enc(processKey!)}&buoc=${enc(stepKey!)})`
-    : `[Mở Hộp việc](${base}/#/viec)`
+    ? `[Mở Việc cần làm tại bước này](${base}/#/viec?quy-trinh=${enc(processKey!)}&buoc=${enc(stepKey!)})`
+    : `[Mở Việc cần làm](${base}/#/viec)`
   return [
     `${plain(sender)} nhắc: ${sorted.length} hồ sơ "${plain(process)}" chờ anh/chị ở bước "${plain(step)}" (lâu nhất ${maxDays} ngày):`,
     ...shown.map((t) => `- ${plain(titleOf(t), 90)} (chờ ${waitDaysOf(t, now)} ngày)`),
@@ -149,16 +151,31 @@ export async function readBulletin({ gw, svc, viewer, units, today, now = Date.n
 export function banTinRoutes(app: FastifyInstance, ctx: Ctx & { today?: () => string }): void {
 const { gw, bffToken, idp, narrateBulletin, shown, today = vnToday } = ctx
 
-// gon=1: the items only, without the AI summary (the assistant reads them to prepare a reminder).
-app.get('/api/ban-tin', async (req: FastifyRequest): Promise<BanTinResponse> => {
+async function bulletinFor(req: FastifyRequest) {
   const svc = await bffToken()
   const units = await gw(svc, UNITS) as UnitRef[]
   const viewer = viewerOf(req.user.roles, units)
-  if (!viewer.leader && !viewer.heads.length && !viewer.admin) return NOTHING
+  if (!viewer.leader && !viewer.heads.length && !viewer.admin) return null
   const { items, state } = await readBulletin({ gw, svc, viewer, units, today: today() })
-  const level = highest(items.map((i) => i.level))
-  return { level, items, the: items.map((i) => theOf(i, viewer)), summary: items.length && (req.query as { gon?: unknown } | undefined)?.gon !== '1' ? await narrateBulletin({ level, factors: items }) : null,
+  return { viewer, items, state, level: highest(items.map((i) => i.level)) }
+}
+
+// gon=1: the items only, without the AI summary (the assistant reads them to prepare a reminder).
+app.get('/api/ban-tin', async (req: FastifyRequest): Promise<BanTinResponse> => {
+  const found = await bulletinFor(req)
+  if (!found) return NOTHING
+  const { viewer, items, state, level } = found
+  const told = { level, factors: items }
+  const wanted = items.length > 0 && (req.query as { gon?: unknown } | undefined)?.gon !== '1'
+  const ready = wanted ? await readyNow(narrateBulletin(told)) : null
+  return { level, items, the: items.map((i) => theOf(i, viewer)), summary: wanted ? ready ?? { text: templateSummary(told), by: 'template' } : null, ...(wanted && !ready && { dangViet: true as const }),
     syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) }
+})
+
+// The model's sentence about the items, for a page that already shows them.
+app.get('/api/ban-tin/tom-tat', async (req: FastifyRequest): Promise<BanTinTomTatResponse> => {
+  const found = await bulletinFor(req)
+  return { summary: found?.items.length ? await narrateBulletin({ level: found.level, factors: found.items }) : null }
 })
 
 // "Gửi bản tin ngay" for the system administrators: the new items go to chat now instead of at 7:30.
@@ -357,7 +374,7 @@ app.post('/api/ban-tin/giao-tam', LIMIT, async (req: FastifyRequest): Promise<Ba
   if (app.chat) {
     const f = item.facts as { process: string; step: string }
     await toOutbox(svc, [{ key: `giao-tam:${item.key}:${to.username}:${Date.now()}`, target: `dm:${to.username}`,
-      message: `${plain(req.user.name ?? req.user.username)} giao tạm cho anh/chị ${chosen.length} hồ sơ "${plain(f.process)}" ở bước "${plain(f.step)}". Lý do: ${plain(lyDo, 300)}. Mở Hộp việc: ${PUBLIC_URL}/#/viec` }])
+      message: `${plain(req.user.name ?? req.user.username)} giao tạm cho anh/chị ${chosen.length} hồ sơ "${plain(f.process)}" ở bước "${plain(f.step)}". Lý do: ${plain(lyDo, 300)}. Mở Việc cần làm: ${PUBLIC_URL}/#/viec` }])
       .catch((err) => req.log.error({ err }, 'hand-over message not queued'))
   }
   return { daGiao: chosen.length }

@@ -23,6 +23,8 @@ type HarnessOver = {
   nguon?: Array<Record<string, unknown>>
   dangKy?: Array<Record<string, unknown>>
   narrated?: number[]
+  narrate?: () => Promise<{ text: string; by: 'ai' }>
+  peers?: unknown[]
   canCu?: (svc: string, task: FlowableTask) => Promise<unknown>
 }
 
@@ -32,7 +34,9 @@ type SealBody = {
   decider: Record<string, unknown>
   step: string
   graph: { version?: number; syncedAt?: string | null; syncError?: boolean; nguonCu?: unknown[] } | null
-  impact: { factors: Array<Record<string, unknown>>; goiY: { muc: string; ketLuan: string; chips: Array<{ ma: string; muc: string; nhan: string }> } } | null
+  impact: { budget?: { approved: number }; factors: Array<Record<string, unknown>>; goiY: { muc: string; ketLuan: string; chips: Array<{ ma: string; muc: string; nhan: string }> } } | null
+  hienThi?: string
+  tinhToan?: SealBody['impact']
   loi?: string
   quyChe?: unknown
   quyCheLoi?: boolean
@@ -51,7 +55,7 @@ function harness(over: HarnessOver = {}) {
     if (path === '/data/rpc/ekg_slice') {
       if (over.sliceDown) throw new Error('database down')
       assert.deepEqual((opts!.body as { p: unknown }).p, { exclude: 'Request:pi:p1', unit: 'mkt', year: 2026, vendorTaxCode: null, category: null, process: 'mua-sam', submitter: 'nv.mkt' })
-      return { ...SLICE, state: { version: over.sliceVersion ?? version } }
+      return { ...SLICE, peers: over.peers ?? [], state: { version: over.sliceVersion ?? version } }
     }
     if (path.startsWith('/data/nguon_ngoai?')) {
       if (over.nguonDown) throw new Error('database down')
@@ -60,7 +64,7 @@ function harness(over: HarnessOver = {}) {
     if (path.startsWith('/data/ekg_nguon?')) return over.dangKy ?? []
     throw new Error(`Unexpected gateway request: ${path}`)
   }
-  const service = createImpactService({ gw, bffToken: async () => 'service', narrate: async (i) => { over.narrated?.push(1); return ({ text: `Mức ${i.level}`, by: 'template' }) },
+  const service = createImpactService({ gw, bffToken: async () => 'service', narrate: over.narrate ?? (async (i) => { over.narrated?.push(1); return ({ text: `Mức ${i.level}`, by: 'template' }) }),
     log: { warn() {}, error() {} }, today: () => '2026-11-01', canCu: over.canCu })
   return { service, calls, bump: () => { version++ } }
 }
@@ -69,7 +73,7 @@ const count = (calls: string[], prefix: string): number => calls.filter((p) => p
 test('the impact of a task: level, summary, budget, factors, graph and the sync time', async () => {
   const { service } = harness()
   const res = await service.impactFor(REVIEWER, TASK, VARS) as TaskImpactResponse
-  assert.deepEqual(Object.keys(res), ['level', 'summary', 'budget', 'factors', 'graph', 'goiY', 'syncedAt', 'syncError'])
+  assert.deepEqual(Object.keys(res), ['dau', 'level', 'summary', 'budget', 'factors', 'graph', 'goiY', 'syncedAt', 'syncError'])
   assert.equal(typeof res.goiY.ketLuan, 'string')
   assert.ok(['ok', 'luu-y', 'chan', 'chua-kiem-tra'].includes(res.goiY.muc))
   assert.equal(res.level, 'trung-binh', '45.000.000 đ is within 90% of the head\'s threshold')
@@ -111,6 +115,7 @@ test('inbox levels: nothing to do costs no call, the submitter\'s own step gets 
   assert.equal(await service.levelOf(REVIEWER, plain, { initiator: 'sv1' }), null)
   const supplement = { ...TASK, id: 't3', assignee: 'nv.mkt' }
   assert.deepEqual([...await service.levelsFor(REVIEWER, [TASK, supplement, plain])], [['t1', { level: 'trung-binh', failed: false }]])
+  assert.deepEqual((await service.levelOf(REVIEWER, TASK, VARS))!.budget, { key: 'mkt:2026', remaining: 555_000_000, amount: 45_000_000 }, 'what a batch adds up')
   const noAmount = { ...TASK, id: 't4', variables: list({ ...VARS, soTien: '' }) }
   assert.deepEqual(await service.levelOf(REVIEWER, noAmount, { ...VARS, soTien: '' }), { level: null, failed: true }, 'unreadable facts are a failure, not "no data"')
   assert.deepEqual([...await service.levelsFor(REVIEWER, [noAmount])], [['t4', { level: null, failed: true }]])
@@ -125,8 +130,11 @@ test('sealFor: the body of what the reviewer saw, without the narration; a graph
   const mk = (over: HarnessOver) => harness(over)
   const { service } = mk({ narrated })
   const user = { username: 'tp.mkt', name: 'Trần Phương' }
-  const body = await service.sealFor(user, { ...TASK, name: 'Trưởng phòng duyệt' }, VARS) as SealBody
-  assert.deepEqual(Object.keys(body), ['v', 'request', 'decider', 'step', 'graph', 'impact'])
+  const { dau } = await service.impactFor(user, TASK, VARS) as TaskImpactResponse
+  narrated.length = 0
+  const body = await service.sealFor(user, { ...TASK, name: 'Trưởng phòng duyệt' }, VARS, {}, dau) as SealBody
+  assert.deepEqual(Object.keys(body), ['v', 'request', 'decider', 'step', 'graph', 'hienThi', 'impact'])
+  assert.equal(body.hienThi, 'da-hien')
   assert.deepEqual(body.request, { pid: 'p1', key: 'Request:pi:p1', title: 'Mua bản quyền', amount: 45_000_000, unit: 'mkt', category: null })
   assert.deepEqual(body.decider, { username: 'tp.mkt', name: 'Trần Phương' })
   assert.deepEqual(body.graph, { version: 1, syncedAt: '2026-11-01T01:00:00Z', syncError: false })
@@ -143,6 +151,47 @@ test('sealFor: the body of what the reviewer saw, without the narration; a graph
 })
 
 const USER = { username: 'tp.mkt', name: 'Trần Phương' }
+test('the seal says what was on the screen: these figures, older ones this server showed, none yet, or none it can vouch for', async () => {
+  const over: HarnessOver = {}
+  const { service, bump } = harness(over)
+  const task = { ...TASK, name: 'S' }
+  const { dau } = await service.impactFor(USER, TASK, VARS) as TaskImpactResponse
+  const seal = async (seen?: string | null) => await service.sealFor(USER, task, VARS, {}, seen) as SealBody
+
+  const none = await seal(null)
+  assert.deepEqual([none.hienThi, none.impact], ['chua-hien', null])
+  assert.ok(none.tinhToan!.factors.length, 'what the server worked out is kept, apart from what was seen')
+  assert.deepEqual([(await seal('0123456789abcdef')).hienThi, (await seal('0123456789abcdef')).impact], ['khong-khop', null], 'a name this server never gave')
+  assert.equal((await seal()).hienThi, 'khong-ro', 'decided away from the case page')
+  const other = await service.sealFor({ username: 'gd', name: 'G' }, { ...task, id: 't9' }, { ...VARS, soTien: 1_000_000 }, {}, dau) as SealBody
+  assert.equal(other.hienThi, 'khong-khop', 'figures shown to somebody else, on another case')
+
+  // The graph moved after the page was read: the figures of the page are sealed, with the version they came from.
+  over.peers = [{ key: 'Request:import:T-1', label: 'Khoản cũ', props: { unit: 'mkt', year: 2026, process: 'x', category: null, vendor: null, submitter: 'nv.kho',
+    status: 'approved', sentBack: false, reasons: [], amount: 590_000_000, submittedAt: '2026-03-01', decidedAt: '2026-03-01' } }]
+  bump()
+  const late = await seal(dau)
+  assert.equal(late.hienThi, 'da-hien')
+  assert.deepEqual([late.graph!.version, late.impact!.budget!.approved], [1, 0])
+  over.sliceDown = true
+  bump()
+  const down = await seal(dau)
+  assert.deepEqual([down.hienThi, down.impact!.budget!.approved, down.loi], ['da-hien', 0, 'Không đọc được đồ thị lúc quyết định'])
+})
+
+test('figures come at once with the fixed sentence while a model words them; its sentence is asked for apart', async () => {
+  let write!: (r: { text: string; by: 'ai' }) => void
+  const over: HarnessOver = { narrate: () => new Promise((r) => { write = r }) }
+  const { service } = harness(over)
+  const res = await service.impactFor(USER, TASK, VARS) as TaskImpactResponse
+  assert.equal(res.dangViet, true)
+  assert.equal(res.summary!.by, 'template')
+  const later = service.summaryFor(USER, TASK, VARS)
+  while (!write) await new Promise((r) => setImmediate(r))
+  await new Promise((r) => setImmediate(r))
+  write({ text: 'Câu của AI', by: 'ai' })
+  assert.deepEqual(await later, { dau: res.dau, summary: { text: 'Câu của AI', by: 'ai' } })
+})
 test('sealFor adds the clauses when canCu is given', async () => {
   const seal = await harness({ canCu: async () => [{ ref: 'Điều 4' }] }).service.sealFor(USER, { ...TASK, name: 'S' }, VARS) as SealBody
   assert.deepEqual(seal.quyChe, [{ ref: 'Điều 4' }])
@@ -152,7 +201,7 @@ test('sealFor records a failed clause read and keeps the impact', async () => {
   const seal = await harness({ canCu: async () => { throw new Error('down') } }).service.sealFor(USER, { ...TASK, name: 'S' }, VARS) as SealBody
   assert.equal(seal.quyChe, null)
   assert.equal(seal.quyCheLoi, true)
-  assert.ok(seal.impact)
+  assert.ok(seal.tinhToan)
 })
 test('sealFor keeps the clauses when the impact is unreadable', async () => {
   const seal = await harness({ sliceDown: true, canCu: async () => [] }).service.sealFor(USER, { ...TASK, name: 'S' }, VARS) as SealBody
@@ -178,7 +227,7 @@ test('a stale registered source: its chip in the suggestion, its row in the seal
   assert.equal(count(calls, '/data/nguon_ngoai?'), 2)
   const seal = await harness(STALE).service.sealFor(USER, { ...TASK, name: 'S' }, VARS) as SealBody
   assert.deepEqual(seal.graph!.nguonCu, [{ ten: 'Danh bạ NCC', phongBan: 'QTVT', ngay: 61, loiTu: null }])
-  assert.ok(seal.impact!.goiY.chips.some((c) => c.ma === 'nguon.cu'))
+  assert.ok(seal.tinhToan!.goiY.chips.some((c) => c.ma === 'nguon.cu'))
 })
 
 test('sources that cannot be read leave the suggestion as it was', async () => {

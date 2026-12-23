@@ -67,7 +67,9 @@ function measure() {
   load()
 }
 
-const okCount = computed(() => services.value.filter((s) => s.ok).length)
+// A service nobody turned on is not counted: it is neither well nor in trouble.
+const used = computed(() => services.value.filter((s) => !s.off))
+const okCount = computed(() => used.value.filter((s) => s.ok).length)
 const downCount = computed(() => services.value.filter((s) => !s.ok).length)
 // "gửi gần nhất 08/11 10:20 · 2 tin chờ · 1 tin lỗi"; off: why, or how to turn it on.
 const webhookLine = computed(() => {
@@ -118,7 +120,7 @@ watch(inject(RELOAD)!, load)
 
 <template>
   <div class="flex flex-col gap-4">
-    <UiPanel :title="loaded ? `${okCount}/${services.length} dịch vụ hoạt động bình thường` : 'Đang đo…'"
+    <UiPanel :title="loaded ? `${okCount}/${used.length} dịch vụ hoạt động bình thường` : 'Đang đo…'"
       :description="checkedAt ? `Đo trực tiếp lúc ${clockTime(checkedAt)} · mỗi dịch vụ chờ tối đa 3 giây` : ''" flush>
       <template #actions>
         <UiBadge v-if="loaded" :tone="downCount ? 'wait' : 'good'">{{ downCount ? `${downCount} dịch vụ cần xem` : 'Tất cả ổn định' }}</UiBadge>
@@ -127,9 +129,9 @@ watch(inject(RELOAD)!, load)
       <UiTable :columns="columns" :rows="services" :page-size="10" :empty="busy || !loaded ? 'Đang đo…' : 'Chưa có dữ liệu.'">
         <template #cell-label="{ row }"><span class="font-medium">{{ row.label }}</span></template>
         <template #cell-ok="{ row }">
-          <UiBadge :tone="toneOf('service', row.ok)">{{ row.ok ? 'Hoạt động' : 'Không phản hồi' }}</UiBadge>
+          <UiBadge :tone="row.off ? 'neutral' : toneOf('service', row.ok)">{{ row.off ? 'Chưa bật' : row.ok ? 'Hoạt động' : 'Không phản hồi' }}</UiBadge>
         </template>
-        <template #cell-ms="{ row }"><span class="font-mono">{{ number(row.ms, 0) }} ms</span></template>
+        <template #cell-ms="{ row }"><span class="font-mono">{{ row.off ? '—' : `${number(row.ms, 0)} ms` }}</span></template>
         <template #cell-note="{ row }"><span class="text-fog">{{ row.note || '—' }}</span></template>
       </UiTable>
     </UiPanel>
@@ -141,7 +143,7 @@ watch(inject(RELOAD)!, load)
     </div>
 
     <div v-if="hopDen" class="flex flex-wrap items-center gap-2 rounded-card border border-ash px-3.5 py-2.5 text-small">
-      <span class="font-medium">Hộp đen quyết định</span>
+      <span class="font-medium">Nhật ký quyết định</span>
       <UiBadge :tone="(hopDen.pending > 0 || hopDen.reconciling > 0) ? 'wait' : 'good'">{{ hopDen.pending > 0 ? 'Chờ phục hồi' : hopDen.reconciling > 0 ? 'Chờ đối chiếu' : 'Ổn định' }}</UiBadge>
       <span class="text-fog">{{ hopDenLine }}</span>
     </div>

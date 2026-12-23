@@ -12,7 +12,7 @@ test('the two copies of the defaults are equal, and they are the words before an
   assert.deepEqual({ ...DEFAULT_TERMS }, { ...SERVER_TERMS })
   assert.equal(t('hoSo'), 'hồ sơ')
   assert.equal(T('donVi'), 'Đơn vị')
-  assert.equal(pages().tasks.title, 'Hộp việc')
+  assert.equal(pages().tasks.title, 'Việc cần làm')
 })
 
 test('an answer changes the words every caller reads, also a page list built after import', () => {

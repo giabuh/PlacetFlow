@@ -49,7 +49,7 @@ test('exact screenshot sentence splits reviewer+sender vs sender-only cleanly wi
   assert.equal(both.khaNang!.gioiHan!.length, 0)
   const [duyet, soan] = both.khaNang!.muc!
   assert.equal(duyet.ten, 'Duyệt nhanh')
-  assert.equal(duyet.moTa, 'Tôi lọc hồ sơ trong Hộp việc để anh/chị xem và chọn trước khi xác nhận.')
+  assert.equal(duyet.moTa, 'Tôi lọc hồ sơ trong Việc cần làm để anh/chị xem và chọn trước khi xác nhận.')
   assert.deepEqual(duyet.nut.map((b) => b.nhan), ['Xem danh sách duyệt nhanh', 'Xem điều kiện'])
   assert.doesNotMatch(JSON.stringify(duyet), /không duyệt hồ sơ lẻ|AI thẩm định/i)
 
@@ -138,7 +138,7 @@ test('"Khi nào hồ sơ được duyệt nhanh?" returns exact ordered general 
   assert.equal(rev.khaNang!.dieuKien!.length, 4)
   assert.match(rev.khaNang!.dieuKien![0], /bước duyệt/i)
   assert.match(rev.khaNang!.dieuKien![0], /xác nhận liên thông/i)
-  assert.match(rev.khaNang!.dieuKien![1], /AI sàng lọc: Hợp lệ/)
+  assert.match(rev.khaNang!.dieuKien![1], /đạt kiểm tra tự động/)
   assert.match(rev.khaNang!.dieuKien![1], /Cao\/Nghiêm trọng/)
   assert.match(rev.khaNang!.dieuKien![2], /nhỏ hơn 0/)
   assert.match(rev.khaNang!.dieuKien![2], /đúng 0/)
@@ -150,9 +150,9 @@ test('"Khi nào hồ sơ được duyệt nhanh?" returns exact ordered general 
   assert.equal(sender.khaNang!.dieuKien!.length, 4)
   assert.deepEqual(sender.khaNang!.nut, [], 'sender-only sees conditions but no quick-approval button')
 
-  // Off action pages (trang === null), reviewer buttons navigate cleanly to Hộp việc instead of sending a dead command.
+  // Off action pages (trang === null), reviewer buttons navigate cleanly to Việc cần làm instead of sending a dead command.
   const offPage = traLoiKhaNang({ loai: 'dieu-kien-duyet-nhanh' }, { quyen: FULL_HEAD, trang: null })
-  assert.deepEqual(offPage.khaNang!.nut, [{ nhan: 'Mở Hộp việc', loai: 'mo-trang', trang: 'tasks' }])
+  assert.deepEqual(offPage.khaNang!.nut, [{ nhan: 'Mở Việc cần làm', loai: 'mo-trang', trang: 'tasks' }])
 })
 
 test('real data queries, specific-task questions, drafting requests and approval commands return null (stay on existing flows)', () => {

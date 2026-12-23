@@ -7,7 +7,7 @@ import type { BulletinResponseLike, ImpactData } from '../types.ts'
 const ID = '07a34093-dcfa-11f1-9bfd-4276d83d2a5f'
 const TASK = { id: ID, name: 'Trưởng phòng duyệt', process: 'Đề nghị tạm ứng', initiator: 'nv.kho',
   details: [{ id: 'title', name: 'Mục đích tạm ứng', value: 'Sửa mái che' }, { id: 'soTien', name: 'Số tiền (đồng)', value: '5.200.000' }, { id: 'attachment', name: 'Tệp', value: 'a/b.pdf' }],
-  ai: { verdict: 'hop-le', review: 'Đủ điều kiện theo luật của quy trình.' }, rule: { ok: true },
+  ai: { verdict: 'hop-le', review: 'Trợ lý AI đã đọc nội dung và không thấy vấn đề.', by: 'ai' as const }, rule: { ok: true },
   linked: [{ name: 'cb', source: 'Hồ sơ nhân viên', department: 'Nhân sự', found: true, fields: [{ label: 'Họ tên', value: 'Bùi Văn Tài' }] },
     { name: 'dm', source: 'Định mức', department: 'Tài chính', found: false }] }
 const IMPACT: ImpactData = { budget: { limit: 400e6, approved: 338_736_000, pending: 3_121_000, amount: 5_200_000, remaining: 52_943_000, runOut: '2026-12-31', yearEnd: '2026-12-31' },
@@ -47,7 +47,9 @@ test('a review task: the case, the suggestion, the budget, each factor, the simi
   assert.equal(by['trang:luat'].ten, 'Đạt')
   assert.equal(by['trang:doi-chieu:cb'].cho, 'doi-chieu-cb')
   assert.equal(by['trang:doi-chieu:dm'].ten, 'Không tìm thấy')
-  assert.equal(by['trang:ai'].ten, 'Hợp lệ')
+  assert.deepEqual([by['trang:ai'].loai, by['trang:ai'].ten], ['Nhận xét của trợ lý AI', 'Không thấy vấn đề'])
+  const ruled = factsHoSo({ task: { ...TASK, ai: { verdict: 'hop-le', review: 'Đủ điều kiện theo quy tắc của quy trình.', by: 'luat' } } })
+  assert.ok(!ruled.some((f) => /AI/.test(JSON.stringify(f))), 'without a model nothing is said of one')
   assert.ok(facts.every((f) => f.key && f.id && f.loai && typeof f.ten === 'string' && Array.isArray(f.chiTiet) && f.chiTiet.every((l) => typeof l === 'string')))
 })
 

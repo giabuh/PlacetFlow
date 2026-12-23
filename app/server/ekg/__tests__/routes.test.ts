@@ -30,7 +30,7 @@ const HIGH = { ...SLICE, peers: [{ key: 'Request:import:T-1', label: 'Khoản c�
 
 type SealRecord = {
   token: string
-  body: { p: { process_instance_id: string; task_id: string; quy_trinh: string; quyet_dinh: string; nguoi: string; noi_dung: { impact: { level: string }; troLy?: { viec: string; cau: string; kenh?: string } } } }
+  body: { p: { process_instance_id: string; task_id: string; quy_trinh: string; quyet_dinh: string; nguoi: string; noi_dung: { impact: { level: string } | null; hienThi?: string; tinhToan?: { level: string }; troLy?: { viec: string; cau: string; kenh?: string } } } }
   order: number
 }
 
@@ -47,6 +47,8 @@ type HarnessOver = {
   tokenDownAfterComplete?: boolean
   ekgSync?: { run: () => Promise<Record<string, unknown>>; touch: () => void; start: () => void }
   logger?: boolean | Record<string, unknown>
+  narrate?: () => Promise<{ text: string; by: string }>
+  more?: string[] // tasks beside t1, the same request again
   task?: { id: string; name: string; taskDefinitionKey: string; processInstanceId: string; processDefinitionId: string; assignee: string | null }
 }
 
@@ -71,7 +73,9 @@ async function harness(t: TestContext, over: HarnessOver = {}) {
     task: { id: string; name: string; taskDefinitionKey: string; processInstanceId: string; processDefinitionId: string; assignee: string | null }
   } = { user: { username: 'tp.mkt', roles: ['tp-mkt'], token: 'user' }, review: true, vars: VARS, slice: SLICE, version: 1, touches: 0, seals: [], order: [],
     task: { id: 't1', name: 'Trưởng phòng duyệt', taskDefinitionKey: 'tpReview', processInstanceId: 'p1', processDefinitionId: 'mua-sam:1:5', assignee: null }, ...over }
-  const gw = async (_token: string, path: string, opts: GwOptions = {}): Promise<unknown> => {
+  const gw = async (_token: string, asked: string, opts: GwOptions = {}): Promise<unknown> => {
+    const twin = over.more?.find((id) => new RegExp(`\\b${id}\\b`).test(asked))
+    const path = twin ? asked.replace(twin, 't1') : asked
     if (opts.raw) return '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="p"/></definitions>'
     if (path === '/data/rpc/ghi_hop_den') {
       state.seals.push({ token: _token, body: opts.body as SealRecord['body'], order: state.order.length })
@@ -80,7 +84,7 @@ async function harness(t: TestContext, over: HarnessOver = {}) {
     }
     if (path === '/workflow/runtime/tasks/t1') {
       if (opts.method) { state.order.push('complete'); (state.completes ??= []).push(opts.body); if (state.reject) throw Object.assign(new Error('x'), { detail: 'POST -> 409' }) }
-      return opts.method ? null : state.task
+      return opts.method ? null : { ...state.task, id: twin ?? state.task.id }
     }
     if (path === '/workflow/runtime/tasks/t1/identitylinks') return [{ type: 'candidate', group: 'tp-mkt' }]
     if (path.startsWith('/workflow/form/form-data?taskId=')) {
@@ -106,7 +110,7 @@ async function harness(t: TestContext, over: HarnessOver = {}) {
   const ekgSync = state.ekgSync ?? { run: async () => ({}), touch: () => { state.touches++ }, start() {} }
   const app = await buildApp({ logger: state.logger ?? false, gw, bffToken: async () => { if (state.tokenDownAfterComplete && state.order.includes('complete')) throw new Error('keycloak down'); return 'service' }, ekgSync,
     verifyUser: async (header: string | undefined) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
-    narrateImpact: async () => ({ text: 'Tóm tắt', by: 'template' }) } as unknown as AppDeps)
+    narrateImpact: over.narrate ?? (async () => ({ text: 'Tóm tắt', by: 'template' })) } as unknown as AppDeps)
   t.after(() => app.close())
   const call = (method: 'GET' | 'POST', url: string, payload?: object) => app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })
   return { state, call }
@@ -195,18 +199,53 @@ test('only a system administrator runs a sync now; a failure says so without int
 
 test('a review decision seals the impact the reviewer saw: after Flowable accepts, with the service token; a failed seal never fails the decision', async (t) => {
   const { state, call } = await harness(t)
-  const res = await call('POST', '/api/tasks/t1', { values: { decision: 'duyet' } })
+  const { dau } = (await call('GET', '/api/tasks/t1/impact')).json()
+  const res = await call('POST', '/api/tasks/t1', { values: { decision: 'duyet' }, daXem: { tacDong: dau } })
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(state.seals.length, 1)
   const [{ token, body }] = state.seals
   assert.equal(token, 'service')
   assert.deepEqual(Object.keys(body.p), ['process_instance_id', 'task_id', 'quy_trinh', 'quyet_dinh', 'nguoi', 'noi_dung'])
   assert.deepEqual([body.p.process_instance_id, body.p.task_id, body.p.quy_trinh, body.p.quyet_dinh, body.p.nguoi], ['p1', 't1', 'mua-sam', 'duyet', 'tp.mkt'])
-  assert.equal(body.p.noi_dung.impact.level, 'trung-binh')
+  assert.deepEqual([body.p.noi_dung.hienThi, body.p.noi_dung.impact!.level], ['da-hien', 'trung-binh'])
   assert.equal(state.order[state.seals[0].order - 1], 'complete', 'written after the Flowable complete')
   state.sealDown = true
   assert.equal((await call('POST', '/api/tasks/t1', { values: { decision: 'tu-choi', comment: 'Hết hạn mức' } })).statusCode, 200)
   assert.equal(state.seals.length, 2)
+})
+
+test('a decision made before the impact was on the screen is sealed as such; what the browser sends is a name, never figures', async (t) => {
+  const { state, call } = await harness(t)
+  const decide = async (daXem?: unknown) => (await call('POST', '/api/tasks/t1', { values: { decision: 'duyet' }, ...(daXem !== undefined && { daXem }) })).statusCode
+  assert.equal(await decide({ tacDong: null }), 200)
+  assert.equal(await decide({ tacDong: 'ffffffffffffffff' }), 200)
+  assert.equal(await decide(), 200)
+  assert.deepEqual(state.seals.map(({ body: { p } }) => [p.noi_dung.hienThi, p.noi_dung.impact, p.noi_dung.tinhToan!.level]),
+    [['chua-hien', null, 'trung-binh'], ['khong-khop', null, 'trung-binh'], ['khong-ro', null, 'trung-binh']])
+  assert.ok(state.completes!.every((b) => !JSON.stringify(b).includes('tacDong')), 'never in the workflow')
+  for (const bad of [null, 'x', {}, { tacDong: 'thap' }, { tacDong: { level: 'thap' } }, { tacDong: 1 }]) assert.equal(await decide(bad), 400, JSON.stringify(bad))
+  assert.equal(state.seals.length, 3)
+})
+
+test('the impact answers while the model still writes; its sentence has its own route, read under the same rules', async (t) => {
+  let write!: (r: { text: string; by: string }) => void
+  const { state, call } = await harness(t, { narrate: () => new Promise((r) => { write = r }) })
+  const res = (await call('GET', '/api/tasks/t1/impact')).json()
+  assert.deepEqual([res.level, res.summary.by, res.dangViet], ['trung-binh', 'template', true])
+  const later = call('GET', '/api/tasks/t1/impact/tom-tat')
+  setTimeout(() => write({ text: 'Câu của AI', by: 'ai' }), 50)
+  const words = await later
+  assert.deepEqual(words.json(), { dau: res.dau, summary: { text: 'Câu của AI', by: 'ai' } })
+  state.user = { ...state.user, roles: ['khac'] }
+  assert.equal((await call('GET', '/api/tasks/t1/impact/tom-tat')).statusCode, 403)
+})
+
+test('a batch stops where the budget ends: each request fits alone, together they do not', async (t) => {
+  // 45.000.000 đ each with 86.000.000 đ left: one fits, two do not, and the graph learns of the first only later.
+  const { state, call } = await harness(t, { more: ['t2'], slice: { ...SLICE, budget: { ...BUDGET, props: { ...BUDGET.props, limit: 400_000_000 } }, peers: [{ ...HIGH.peers[0], props: { ...(HIGH.peers[0] as { props: object }).props, amount: 314_000_000 } }] } })
+  const res = (await call('POST', '/api/tasks/batch', { ids: ['t1', 't2'] })).json()
+  assert.deepEqual(res, { done: ['t1'], skipped: [{ id: 't2', message: 'Ngân sách không còn đủ sau các hồ sơ vừa duyệt, hãy xem từng hồ sơ' }] })
+  assert.equal(state.seals.length, 1)
 })
 
 test('no seal when Flowable rejects, on a staff step, or for a non-expense request', async (t) => {

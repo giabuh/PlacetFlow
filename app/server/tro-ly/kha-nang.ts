@@ -21,8 +21,8 @@ const has = (w: string, ...phrases: string[]): boolean => phrases.some((p) => w.
 
 export const DIEU_KIEN_DUYET_NHANH: string[] = [
   'Anh/chị có quyền xử lý hồ sơ ở bước duyệt. Việc xác nhận liên thông được xử lý riêng.',
-  'Hồ sơ đã được sàng lọc với nhãn AI sàng lọc: Hợp lệ. Nếu tính tác động bị lỗi hoặc kết quả là Cao/Nghiêm trọng, hồ sơ cần xem riêng.',
-  'Khi có số liệu ngân sách, trợ lý loại khoản làm số dư sau duyệt nhỏ hơn 0. Số dư đúng 0 vẫn qua điều kiện này. Khi thiếu số liệu, không khẳng định ngân sách đã đủ.',
+  'Hồ sơ đã đạt kiểm tra tự động của quy trình. Nếu tính tác động bị lỗi hoặc kết quả là Cao/Nghiêm trọng, hồ sơ cần xem riêng.',
+  'Khi có số liệu ngân sách, trợ lý loại khoản làm số dư sau duyệt nhỏ hơn 0 (không tính các khoản khác còn đang chờ). Số dư đúng 0 vẫn qua điều kiện này. Khi thiếu số liệu, không khẳng định ngân sách đã đủ.',
   'Người dùng xem danh sách, chọn hồ sơ và xác nhận. Máy chủ kiểm lại quyền và điều kiện ở bước xác nhận.',
 ]
 
@@ -37,14 +37,14 @@ export const DANH_MUC: CapDef[] = [
     id: 'duyet-nhanh',
     nhom: 'thao-tac',
     ten: 'Duyệt nhanh',
-    moTa: 'Tôi lọc hồ sơ trong Hộp việc để anh/chị xem và chọn trước khi xác nhận.',
+    moTa: 'Tôi lọc hồ sơ trong Việc cần làm để anh/chị xem và chọn trước khi xác nhận.',
     dieuKien: (_q, trang) => (onActionPage(trang)
-      ? 'Chỉ áp dụng ở bước duyệt cho hồ sơ có AI sàng lọc: Hợp lệ, tác động ngoài Cao/Nghiêm trọng.'
-      : 'Mở Hộp việc để lọc hồ sơ bước duyệt có AI sàng lọc: Hợp lệ, tác động ngoài Cao/Nghiêm trọng.'),
+      ? 'Chỉ áp dụng ở bước duyệt cho hồ sơ đạt kiểm tra tự động, tác động ngoài Cao/Nghiêm trọng.'
+      : 'Mở Việc cần làm để lọc hồ sơ bước duyệt đạt kiểm tra tự động, tác động ngoài Cao/Nghiêm trọng.'),
     nut: (_q, trang) => [
       onActionPage(trang)
         ? { nhan: 'Xem danh sách duyệt nhanh', loai: 'gui', cau: 'duyệt giúp các hồ sơ hợp lệ' }
-        : { nhan: 'Mở Hộp việc', loai: 'mo-trang', trang: 'tasks' },
+        : { nhan: 'Mở Việc cần làm', loai: 'mo-trang', trang: 'tasks' },
       { nhan: 'Xem điều kiện', loai: 'gui', cau: 'Khi nào hồ sơ được duyệt nhanh?' },
     ],
     duocDung: (q) => Boolean(q?.coDuyet),
@@ -79,11 +79,11 @@ export const DANH_MUC: CapDef[] = [
     id: 'xep-viec',
     nhom: 'thao-tac',
     ten: 'Xếp thứ tự việc chờ duyệt',
-    moTa: 'Gợi ý hồ sơ cần xem trước và sắp lại Hộp việc ngay trên màn hình.',
-    dieuKien: (_q, trang) => (onActionPage(trang) ? '' : 'Mở Hộp việc để áp dụng thứ tự sắp xếp ngay trên màn hình.'),
+    moTa: 'Gợi ý hồ sơ cần xem trước và sắp lại Việc cần làm ngay trên màn hình.',
+    dieuKien: (_q, trang) => (onActionPage(trang) ? '' : 'Mở Việc cần làm để áp dụng thứ tự sắp xếp ngay trên màn hình.'),
     nut: (_q, trang) => [onActionPage(trang)
       ? { nhan: 'Gợi ý thứ tự duyệt', loai: 'gui', cau: 'hôm nay tôi nên duyệt gì trước?' }
-      : { nhan: 'Mở Hộp việc', loai: 'mo-trang', trang: 'tasks' }],
+      : { nhan: 'Mở Việc cần làm', loai: 'mo-trang', trang: 'tasks' }],
     duocDung: (q) => Boolean(q?.coDuyet),
     lyDoThieuQuyen: 'Tài khoản của anh/chị chưa thuộc nhóm duyệt nên không có danh sách việc chờ duyệt để sắp xếp.',
     aliases: ['xep viec', 'xep thu tu', 'sap xep hop viec', 'sap xep viec', 'uu tien viec', 'uu tien ho so', 'nen duyet gi truoc', 'viec nao nen lam truoc', 'uu tien'],
@@ -126,7 +126,7 @@ export const DANH_MUC: CapDef[] = [
     moTa: 'Chuẩn bị danh sách hồ sơ đang kẹt và người nhận thay gợi ý để anh/chị xác nhận.',
     dieuKien: (_q, trang) => (onActionPage(trang)
       ? 'Cần chọn người trong danh sách gợi ý và ghi lý do giao tạm.'
-      : 'Mở Tổng quan hoặc Hộp việc, chọn người trong danh sách gợi ý và ghi lý do giao tạm.'),
+      : 'Mở Tổng quan hoặc Việc cần làm, chọn người trong danh sách gợi ý và ghi lý do giao tạm.'),
     nut: (_q, trang) => [onActionPage(trang)
       ? { nhan: 'Thử câu mẫu giao tạm', loai: 'dien-o', cau: 'Giao tạm hồ sơ kẹt cho ... vì ...' }
       : { nhan: 'Mở Tổng quan', loai: 'mo-trang', trang: 'overview' }],
@@ -161,7 +161,7 @@ export const DANH_MUC: CapDef[] = [
     nhom: 'tra-cuu',
     ten: 'Giải thích số liệu trên trang đang mở',
     moTa: 'Đọc đúng dữ kiện trên trang hiện tại và dẫn tới vị trí tương ứng bằng nút ↗.',
-    dieuKien: (_q, trang) => (trang ? '' : 'Dùng khi đang mở Hộp việc, một hồ sơ cụ thể hoặc Tổng quan.'),
+    dieuKien: (_q, trang) => (trang ? '' : 'Dùng khi đang mở Việc cần làm, một hồ sơ cụ thể hoặc Tổng quan.'),
     nut: () => [],
     duocDung: () => true,
     lyDoThieuQuyen: '',
@@ -395,7 +395,7 @@ export function traLoiKhaNang(phanTich: PhanTichKhaNang, { quyen = {}, trang = n
     const nut: KhaNangNut[] = q.coDuyet
       ? [onActionPage(trang)
         ? { nhan: 'Xem danh sách duyệt nhanh', loai: 'gui', cau: 'duyệt giúp các hồ sơ hợp lệ' }
-        : { nhan: 'Mở Hộp việc', loai: 'mo-trang', trang: 'tasks' }]
+        : { nhan: 'Mở Việc cần làm', loai: 'mo-trang', trang: 'tasks' }]
       : []
     const text = 'Một hồ sơ được đưa vào danh sách duyệt nhanh khi đáp ứng đủ các điều kiện sau:'
     return {

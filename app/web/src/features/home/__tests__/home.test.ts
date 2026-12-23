@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: Apache-2.0
+// Trang chính: what each kind of person finds first.
+import { test, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { drafts, newDraft } from '../../requests/start.ts'
+
+const list = <T,>(value: T[], over: object = {}) => ({ value, loaded: true, failed: '', load: async () => {}, ...over })
+const PROCESSES = [{ key: 'giay', name: 'Giấy xác nhận', description: 'Xin giấy vay vốn', department: 'CTSV', congKhai: null }, { key: 'nghi', name: 'Đơn nghỉ', description: '', department: '', congKhai: null }]
+const REQUEST = { process_instance_id: 'pi-1', title: 'Giấy vay vốn', process: 'Giấy xác nhận', process_key: 'giay', created_at: '2026-12-20T02:00:00Z', status: 'Phòng CTSV duyệt', done: false, running: false, taskId: null }
+const task = (id: string, over: object = {}) => ({ id, title: 'Tờ trình ' + id, name: 'Trưởng phòng duyệt', process: 'Tờ trình', mode: 'review', initiator: 'nv.an', createTime: new Date().toISOString(), ...over })
+const app = (key: string, waiting = 0) => ({ key, name: 'Ứng dụng ' + key, subject: 'Phiếu', create: 'Tạo phiếu', palette: 'teal', waiting, canStart: true, manage: false })
+const mount = (over: Record<string, unknown> = {}, context: object = {}) => mountSfc('features/home/Home.vue', { context: { roles: ['nhan-vien'], reviewer: false, ...context }, tasks: list([]), requests: list([]), processes: list(PROCESSES), apps: list([]), ...over })
+afterEach(() => drafts.clear())
+
+test('a first visit asks what to send, with at most six choices that open their form', async () => {
+  const page = await mount({ processes: list(Array.from({ length: 9 }, (_, i) => ({ ...PROCESSES[0], key: 'p' + i, name: 'Loại ' + i }))) })
+  assert.match(page.text, /Bạn muốn gửi gì\?/)
+  assert.ok(page.find((p) => p.href === '#/quy-trinh/p5'))
+  assert.equal(page.find((p) => p.href === '#/quy-trinh/p6'), null)
+  assert.match(page.text, /Xem tất cả 9 lựa chọn/)
+})
+
+test('a row says what is asked: what came back first, with the words of the reviewer, then the work of others', async () => {
+  const page = await mount({ tasks: list([task('t1'), task('t2', { mode: 'supplement', title: 'Giấy vay vốn' })]), requests: list([{ ...REQUEST, taskId: 't2', comment: 'Ghi rõ phường' }, { ...REQUEST, process_instance_id: 'pi-2', title: 'Đơn khác' }]) })
+  assert.match(page.text, /Giấy vay vốn[\s\S]*Cần bạn bổ sung: Ghi rõ phường[\s\S]*Tờ trình t1[\s\S]*Trưởng phòng duyệt · Tờ trình · nv\.an gửi/)
+  assert.equal(page.need('need-t2').props.href, '#/viec/t2?tu=home')
+  assert.match(page.text, /Đề nghị gần đây[\s\S]*Đơn khác/)
+  assert.doesNotMatch(page.text, /Bạn muốn gửi gì/)
+})
+
+test('five rows, then the way to all of them', async () => {
+  const page = await mount({ tasks: list(Array.from({ length: 12 }, (_, i) => task('t' + i))) })
+  assert.ok(page.el('need-t4') && !page.el('need-t5'))
+  assert.match(page.text, /Xem tất cả 12 việc/)
+})
+
+test('a half-filled form leads back to where it was, and is let go only after a question', async () => {
+  newDraft({ id: 'giay:1', key: 'giay', fields: [] })
+  assert.doesNotMatch((await mount()).text, /điền dở/, 'nothing was typed')
+  drafts.get('giay')!.values.note = 'Em ở phường 7'
+  const page = await mount()
+  assert.match(page.text, /Giấy xác nhận[\s\S]*đang điền dở/)
+  assert.equal(page.need('draft-giay').props.href, '#/quy-trinh/giay')
+  await page.press('Bỏ phần đang điền của Giấy xác nhận')
+  assert.equal(drafts.size, 1)
+  assert.match(page.text, /sẽ bị xóa/)
+})
+
+test('a list that did not load is never read as nothing to do; the others stay', async () => {
+  const page = await mount({ tasks: list([], { loaded: false, failed: 'Mất kết nối' }), requests: list([REQUEST]), apps: list([app('kho', 2)], { failed: 'Mất kết nối' }) })
+  assert.match(page.text, /Chưa tải được việc đang chờ bạn: Mất kết nối/)
+  assert.doesNotMatch(page.text, /Không có việc nào/)
+  assert.match(page.text, /Giấy vay vốn/)
+  assert.match(page.text, /Chưa cập nhật được ứng dụng của bạn[\s\S]*Ứng dụng kho/)
+  const waiting = await mount({ tasks: list([], { loaded: false }), requests: list([], { loaded: false }) })
+  assert.doesNotMatch(waiting.text, /Không có việc nào|Bạn muốn gửi gì/)
+})
+
+test('applications with waiting work come first; eight tiles, then all of them', async () => {
+  const page = await mount({ apps: list([...Array.from({ length: 15 }, (_, i) => app('a' + String(i).padStart(2, '0'))), app('gap', 4)]) })
+  assert.ok(page.el('app-gap') && page.el('app-a06') && !page.el('app-a07'))
+  assert.equal(page.need('app-gap').props.href, '#/ung-dung/gap')
+  await page.click('apps-all')
+  assert.ok(page.el('app-a14'))
+})
+
+test('whoever manages finds their first step: the overview, the people, the first process', async () => {
+  const lead = await mount({}, { roles: ['ban-giam-doc'] })
+  assert.equal(lead.need('door-overview').props.href, '#/tong-quan')
+  const admin = await mount({ processes: list([]) }, { roles: ['quan-tri-quy-trinh'] })
+  assert.equal(admin.need('door-first-process').props.href, '#/khung-ve')
+  assert.equal((await mount({}, { roles: ['quan-tri-quy-trinh'] })).el('door-first-process'), null)
+  assert.equal((await mount({ processes: list([]) }, { roles: ['quan-tri-he-thong'] })).need('door-users').props.href, '#/nguoi-dung')
+})
+
+test('an account to which nothing is open is told when that changes', async () => {
+  assert.match((await mount({ processes: list([]) })).text, /Chưa có gì mở cho bạn/)
+})

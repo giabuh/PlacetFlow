@@ -288,4 +288,4 @@ curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $svc" -
 | DMN lỗi "Unknown property" | Bảng luật đọc một biến không có: thường là trường tùy chọn bị để trống, hoặc cột tra cứu viết sai tên |
 | Không ai thấy việc | `candidateGroups` trỏ tới nhóm không ai có; kiểm tra vai trò trong Keycloak và giá trị `nhom_truong_*` của view; hoặc `candidateGroups` lấy từ một tra cứu mà `<ten>_found = false` thì nhóm rỗng, BPMN phải rẽ nhánh theo `<ten>_found` trước |
 | Mọi hồ sơ đều "Không đủ điều kiện" | Khóa tra cứu không khớp dữ liệu (`<ten>_found = false`): kiểm tra biến dùng làm khóa và dữ liệu trong silo |
-| Hồ sơ có dòng "Trợ lý AI không khả dụng" | Ollama chưa tải xong model hoặc chưa chạy; luật vẫn quyết định, người duyệt tự đọc ghi chú |
+| Hồ sơ có dòng "Nội dung chưa được đọc trước" | Chưa bật AI (`LLM_PROVIDER=off`), hoặc Ollama chưa tải xong model hoặc chưa chạy; luật vẫn quyết định, người duyệt tự đọc ghi chú |

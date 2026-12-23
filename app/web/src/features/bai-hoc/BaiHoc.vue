@@ -11,7 +11,7 @@ import type { ApiError } from '../../core/api-error.ts'
 import { api } from '../../core/api.ts'
 import { NAVIGATE } from '../../core/run.ts'
 import { date } from '../../core/format.ts'
-import { t, T } from '../../core/terms.ts'
+import { config, t, T } from '../../core/terms.ts'
 import { input } from '../../ui/classes.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
@@ -237,7 +237,7 @@ async function deploy() {
         </template>
         <template #cell-act="{ row }">
           <div class="flex flex-col items-start gap-1">
-            <UiButton v-if="!row.rule" icon="sparkles" size="sm" variant="primary" :disabled="working || !!busy" @click="askChange(row)">Trợ lý đề xuất sửa</UiButton>
+            <UiButton v-if="!row.rule" :icon="config.ai ? 'sparkles' : undefined" size="sm" variant="primary" :disabled="working || !!busy" @click="askChange(row)">{{ config.ai ? 'Trợ lý đề xuất sửa' : 'Đề xuất sửa' }}</UiButton>
             <UiButton v-if="canRule(row)" size="sm" :disabled="working || !!busy" @click="openRule(row)">Đưa vào luật</UiButton>
             <UiButton variant="quiet" :disabled="working || !!busy" @click="hide(row, !row.hidden)">{{ row.hidden ? 'Hiện lại' : `Ẩn với ${t('nguoiGui')}` }}</UiButton>
           </div>
@@ -246,9 +246,9 @@ async function deploy() {
     </UiPanel>
 
     <UiDialog :open="mounted && !!deXuat" :title="`Đề xuất sửa ${t('quyTrinh')}`" :busy="working" :confirm-label="deXuat?.d.loai === 'luat' ? 'Mở hộp thêm luật' : 'Mở trên khung vẽ'"
-      description="Trợ lý chỉ đề xuất. Bạn xem bản nháp trên khung vẽ, kiểm tra rồi tự triển khai." @close="closeChange" @confirm="openChange">
+      description="Đây chỉ là đề xuất. Bạn xem bản nháp trên khung vẽ, kiểm tra rồi tự triển khai." @close="closeChange" @confirm="openChange">
       <div v-if="deXuat" class="flex flex-col gap-3">
-        <div><DauAi v-if="deXuat.d.boi === 'ai'" nhan="AI đề xuất" /><UiBadge v-else tone="neutral">Đề xuất theo luật (AI không dùng được)</UiBadge></div>
+        <div><DauAi v-if="deXuat.d.boi === 'ai'" nhan="AI đề xuất" /><UiBadge v-else tone="neutral">Đề xuất theo quy tắc</UiBadge></div>
         <p class="text-small text-steel wrap-anywhere">Lý do bị trả: "{{ deXuat.l.text }}"</p>
         <p class="font-semibold wrap-anywhere">{{ deXuatChu(deXuat.d) }}</p>
         <p class="text-small wrap-anywhere">{{ deXuat.d.lyDo }}</p>

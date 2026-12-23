@@ -6,6 +6,7 @@
 // routes that check everything again.
 import { isSystemProcess } from '../workflow/system.ts'
 import { vnd, LEVEL_LABEL, dong } from '../ekg/format.ts'
+import { verdictLabel } from '../requests/verdict.ts'
 import { fold } from './so-tien.ts'
 import { docViecCho, reviewStatusOf, danhGiaDuyetNhanh } from './viec-cho.ts'
 import type { AppPoster, AppReader, BulletinItem, BulletinResponseLike, ChuanBiBoQua, ChuanBiResult, ImpactData, MoneyRange, QuyetDinhSoan, TaskDetail, TaskSummary } from './types.ts'
@@ -77,7 +78,7 @@ export function createChuanBi({ get, post, now = Date.now }: { get: AppReader; p
       const levelPart = t.impactLevel ? `, tác động ${(LEVEL_LABEL as Record<string, string>)[t.impactLevel] ?? t.impactLevel}` : ''
       const budgetPart = Number.isFinite(b?.remaining) ? `, còn ${vnd(b!.remaining)} sau khoản này` : ''
       muc.push({ id: t.id, dong, amount, chon: true, href: `#/viec/${t.id}`,
-        lyDo: `Hợp lệ${levelPart}${budgetPart}` })
+        lyDo: `${verdictLabel(t.aiVerdict, t.aiBy)}${levelPart}${budgetPart}` })
     })
     const scope = `${rangeWords(tien)}${process ? ` của quy trình "${process}"` : ''}`
     if (!muc.length && boQua.length) {
@@ -86,7 +87,7 @@ export function createChuanBi({ get, post, now = Date.now }: { get: AppReader; p
       if (boQua.length > 3) why.push(`… và ${boQua.length - 3} hồ sơ khác`)
       return { khongCo: `Chưa có hồ sơ nào${scope} duyệt nhanh được. ${boQua.length} hồ sơ cần anh/chị xem riêng:${dong(why)}`, boQua: boQua.slice(0, LEFT_OUT), boQuaTong: boQua.length }
     }
-    if (!muc.length) return { khongCo: `Không có hồ sơ hợp lệ${scope} duyệt nhanh được trong hộp việc của anh/chị.` }
+    if (!muc.length) return { khongCo: `Không có hồ sơ hợp lệ${scope} duyệt nhanh được trong Việc cần làm của anh/chị.` }
     // soTien lets the card recount the total when the person unticks a row.
     const shown = muc.slice(0, SHOWN).map(({ amount, ...m }) => ({ ...m, ...(amount !== null && { soTien: amount }) }))
     const tong = muc.slice(0, SHOWN).reduce((s, m) => s + (m.amount ?? 0), 0)
@@ -136,13 +137,13 @@ export function createChuanBi({ get, post, now = Date.now }: { get: AppReader; p
   async function xepViec(): Promise<ChuanBiResult> {
     const r = await docViecCho(get, { now })
     if (!r) throw new Error('the task list could not be read')
-    if (!r.thuTu.length) return { khongCo: 'Hộp việc của anh/chị đang trống.' }
+    if (!r.thuTu.length) return { khongCo: 'Anh/chị không có việc nào đang chờ.' }
     return {
       viec: 'xep-viec',
       tieuDe: `Thứ tự gợi ý cho ${r.thuTu.length} việc đang chờ anh/chị`,
       muc: r.thuTu.map((v, i) => ({ id: v.id, dong: `${i + 1}. ${v.title}`, lyDo: v.lyDo, chon: true, href: `#/viec/${v.id}` })),
       boQua: [],
-      xacNhan: { nhan: 'Sắp hộp việc theo thứ tự này', cach: 'sap-xep', sapXep: r.thuTu.map((v) => v.id) },
+      xacNhan: { nhan: 'Sắp danh sách việc theo thứ tự này', cach: 'sap-xep', sapXep: r.thuTu.map((v) => v.id) },
       ...(r.thuTu.some((v) => v.nhom === 'nhanh') && { phu: { nhan: 'Duyệt nhanh nhóm này', cau: 'duyệt giúp các hồ sơ hợp lệ' } }),
     }
   }

@@ -61,12 +61,16 @@ const banTin: McpTool<{ muc?: string }> = {
 const ago = (ms: number): string => (ms >= 36e5 ? Math.floor(ms / 36e5) + ' giờ' : Math.max(1, Math.floor(ms / 6e4)) + ' phút')
 const yn = (v: unknown): string => (v ? 'có' : 'không')
 
+// Records sealed before this was kept say nothing about it.
+const HIEN_THI: Record<string, string> = { 'da-hien': 'đã hiện trên màn hình lúc quyết định', 'chua-hien': 'chưa hiện trên màn hình lúc quyết định',
+  'khong-khop': 'không đối chiếu được số liệu đã hiện', 'khong-ro': 'quyết định không đi từ trang hồ sơ' }
+
 const hopDen: McpTool<{ seq?: number; cho?: boolean; theoGoiY?: boolean }> = {
-  name: 'hop_den', title: 'Hộp đen quyết định', kind: 'read', for: 'anyone', routes: [['GET', '/api/hop-den'], ['GET', '/api/hop-den/theo-goi-y'], ['GET', '/api/hop-den/cho'], ['GET', '/api/hop-den/:seq']],
+  name: 'hop_den', title: 'Nhật ký quyết định', kind: 'read', for: 'anyone', routes: [['GET', '/api/hop-den'], ['GET', '/api/hop-den/theo-goi-y'], ['GET', '/api/hop-den/cho'], ['GET', '/api/hop-den/:seq']],
   input: { type: 'object', properties: {
     seq: { type: 'integer', minimum: 0, description: 'Số thứ tự của một bản ghi quyết định để xem và kiểm tra chữ ký niêm phong' },
     cho: { type: 'boolean', description: 'true để xem hàng chờ niêm phong (ban giám đốc, quản trị quy trình)' },
-    theoGoiY: { type: 'boolean', description: 'true để xem tỷ lệ người duyệt làm theo gợi ý của trợ lý' } }, additionalProperties: false },
+    theoGoiY: { type: 'boolean', description: 'true để xem tỷ lệ người duyệt làm theo gợi ý của hệ thống' } }, additionalProperties: false },
   description: 'Các quyết định đã niêm phong mà bạn được xem (của bạn, hoặc của quy trình bạn quản lý): danh sách, một bản ghi kèm kết quả kiểm tra, hàng chờ niêm phong, hoặc tỷ lệ làm theo gợi ý.',
   async run({ seq, cho, theoGoiY } = {}, c) {
     if (cho) {
@@ -81,7 +85,7 @@ const hopDen: McpTool<{ seq?: number; cho?: boolean; theoGoiY?: boolean }> = {
       const r = await c.get<HopDenTheoGoiYReply>('/api/hop-den/theo-goi-y')
       if (r.status !== 200) return fail(r, 'tỷ lệ làm theo gợi ý')
       const b = r.body ?? {}
-      return { text: b.coGoiY ? 'Trong ' + b.coGoiY + ' quyết định có gợi ý của trợ lý, người duyệt làm theo ' + b.theo + '.' : 'Chưa có quyết định nào kèm gợi ý của trợ lý.' }
+      return { text: b.coGoiY ? 'Trong ' + b.coGoiY + ' quyết định có gợi ý trên màn hình, người duyệt làm theo ' + b.theo + '.' : 'Chưa có quyết định nào kèm gợi ý.' }
     }
     if (seq !== undefined) {
       if (!Number.isInteger(seq) || seq < 0) return { text: 'Số thứ tự không hợp lệ.', isError: true }
@@ -93,6 +97,7 @@ const hopDen: McpTool<{ seq?: number; cho?: boolean; theoGoiY?: boolean }> = {
       return { text: [ 'Bản ghi #' + d.seq + ' · ' + sv(d.at, 'at') + ' · ' + sv(d.process), 'Đề nghị: ' + typed(sv(d.title, 'title')),
         'Quyết định: ' + sv(d.decision, 'decision') + ' · bởi ' + sv(d.by?.name ?? d.by?.username, 'name') + (d.step ? ' · bước: ' + sv(d.step) : ''),
         'Xác thực bằng passkey: ' + yn(d.xacThuc) + ' · có bằng chứng thiết bị: ' + yn(d.thietBi),
+        ...(HIEN_THI[String(d.body?.hienThi)] ? ['Bảng tác động: ' + HIEN_THI[String(d.body?.hienThi)]] : []),
         'Kiểm tra niêm phong: ' + (ok ? 'đạt' : 'KHÔNG đạt') + ' (băm ' + (k.bamKhop ? 'đạt' : 'không đạt') + ', số ' + (k.soKhop ? 'đạt' : 'không đạt') + ', chuỗi ' + (k.chuoiKhop ? 'đạt' : 'không đạt') + ')' ].join('\n'),
       log: { cau: 'hop_den ' + idOf(String(seq)), ket: ok ? 'dat' : 'khong-dat' } }
     }

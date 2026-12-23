@@ -172,7 +172,10 @@ try {
     const places = () => watched.locator('header button:visible, main button:visible, main input:visible').evaluateAll((all) => all.filter((x) => !x.closest('[data-notice]')).map((x) => { const r = x.getBoundingClientRect(); return [r.x, r.y] }))
     const before = await places()
     await watched.getByRole('button', { name: 'Đóng thông báo' }).click()
-    assert.deepEqual(await places(), before, 'nothing moves when the notice goes at ' + width)
+    // The search field, on a phone the buttons beside it too, comes back where the notice stood; all that was there stays where it was.
+    const after = (await places()).map(String)
+    assert.deepEqual(before.filter((x) => !after.includes(String(x))), [], 'nothing moves when the notice goes at ' + width)
+    assert.ok(await watched.locator('#open-search').isVisible())
   }
   await watched.close()
 

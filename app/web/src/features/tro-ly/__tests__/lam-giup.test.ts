@@ -15,7 +15,7 @@ test('unticked rows leave the call and the button recounts them', () => {
   assert.equal(nhanXacNhan(DUYET), 'Duyệt 3 hồ sơ (tổng 7.500.000 đ)')
   assert.equal(nhanXacNhan(DUYET, { f: false, g: false }), 'Duyệt 1 hồ sơ (tổng 2.000.000 đ)')
   assert.equal(nhanXacNhan(GIAO, { t2: false }), 'Giao tạm 1 hồ sơ')
-  assert.equal(nhanXacNhan({ viec: 'xep-viec', xacNhan: { nhan: 'Sắp hộp việc theo thứ tự này' } }), 'Sắp hộp việc theo thứ tự này')
+  assert.equal(nhanXacNhan({ viec: 'xep-viec', xacNhan: { nhan: 'Sắp danh sách việc theo thứ tự này' } }), 'Sắp danh sách việc theo thứ tự này')
 })
 
 test('a quick approval calls the batch route with the ticked ids and the assistant mark', () => {
@@ -66,7 +66,7 @@ test('ketQuaDuyetNhanh reflects done/selected denominator across all 3 states, h
   assert.equal(zero.canLamMoi, true)
 
   // Compatibility wrapper ketQuaText still works cleanly
-  assert.equal(ketQuaText(GIAO, {}), 'Đã giao tạm. Người nhận thấy hồ sơ trong Hộp việc của họ.')
+  assert.equal(ketQuaText(GIAO, {}), 'Đã giao tạm. Người nhận thấy hồ sơ trong Việc cần làm của họ.')
 })
 
 test('ketQuaDuyetNhanh represents per-item unconfirmed outcomes in mixed and single batches without losing confirmed count', () => {
@@ -74,7 +74,7 @@ test('ketQuaDuyetNhanh represents per-item unconfirmed outcomes in mixed and sin
   const mixed = ketQuaDuyetNhanh(DUYET, tickedTwo, {
     done: ['a'],
     skipped: [],
-    unconfirmed: [{ id: 'f', message: 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.' }],
+    unconfirmed: [{ id: 'f', message: 'Chưa xác nhận được kết quả. Hãy làm mới Việc cần làm để kiểm tra.' }],
   })
   assert.equal(mixed.trangThai, 'chua-ro')
   assert.equal(mixed.daDuyet, 1)
@@ -82,7 +82,7 @@ test('ketQuaDuyetNhanh represents per-item unconfirmed outcomes in mixed and sin
   assert.equal(mixed.canLamMoi, true)
   assert.deepEqual(mixed.doneIds, ['a'])
   assert.deepEqual(mixed.chuaRoIds, ['f'])
-  assert.equal(mixed.text, 'Đã xác nhận duyệt 1/2 hồ sơ. Một hồ sơ cần làm mới Hộp việc để kiểm tra.')
+  assert.equal(mixed.text, 'Đã xác nhận duyệt 1/2 hồ sơ. Một hồ sơ cần làm mới Việc cần làm để kiểm tra.')
   assert.equal(mixed.chuaRoChiTiet.length, 1)
   assert.equal(mixed.chuaRoChiTiet[0].ten, 'Tạm ứng · 4.500.000 đ')
 
@@ -90,20 +90,20 @@ test('ketQuaDuyetNhanh represents per-item unconfirmed outcomes in mixed and sin
     done: ['a'],
     skipped: [],
     unconfirmed: [
-      { id: 'f', message: 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.' },
-      { id: 'g', message: 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.' },
+      { id: 'f', message: 'Chưa xác nhận được kết quả. Hãy làm mới Việc cần làm để kiểm tra.' },
+      { id: 'g', message: 'Chưa xác nhận được kết quả. Hãy làm mới Việc cần làm để kiểm tra.' },
     ],
   })
   assert.equal(twoUnconfirmed.trangThai, 'chua-ro')
-  assert.equal(twoUnconfirmed.text, 'Đã xác nhận duyệt 1/3 hồ sơ. 2 hồ sơ cần làm mới Hộp việc để kiểm tra.')
+  assert.equal(twoUnconfirmed.text, 'Đã xác nhận duyệt 1/3 hồ sơ. 2 hồ sơ cần làm mới Việc cần làm để kiểm tra.')
 
   const onlyUnconfirmed = ketQuaDuyetNhanh(DUYET, [DUYET.muc![0]], {
     done: [],
     skipped: [],
-    unconfirmed: [{ id: 'a', message: 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.' }],
+    unconfirmed: [{ id: 'a', message: 'Chưa xác nhận được kết quả. Hãy làm mới Việc cần làm để kiểm tra.' }],
   })
   assert.equal(onlyUnconfirmed.trangThai, 'chua-ro')
-  assert.equal(onlyUnconfirmed.text, 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.')
+  assert.equal(onlyUnconfirmed.text, 'Chưa xác nhận được kết quả. Hãy làm mới Việc cần làm để kiểm tra.')
 })
 
 test('the suggested order puts its ids first and keeps the rest', () => {

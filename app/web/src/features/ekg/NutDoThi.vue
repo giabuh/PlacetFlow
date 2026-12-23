@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The source a Hỏi đáp answer cites, opened in a dialog: its facts and the nodes it links to, which open on top
-     ("Quay lại" pops one). Shared by the Hỏi đáp page and the floating assistant: call open(key) through a ref. -->
+     ("Quay lại" pops one). Shared by the Hỏi đáp page and the assistant panel: call open(key) through a ref. -->
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import type { HoiDapNodeResponse } from '../../../../server/ekg/types.ts'

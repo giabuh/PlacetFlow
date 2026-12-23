@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// "Gợi ý của trợ lý" for whoever reviews a request (spec AI làm giúp, K1): the impact of approving (ekg/impact.ts) read as
+// "Gợi ý theo quy tắc" for whoever reviews a request (spec AI làm giúp, K1): the impact of approving (ekg/impact.ts) read as
 // one verdict of at most 12 words, at most 4 chips (the worst signal of each dimension) plus one for stale sources, and the two pictures (budget, price).
 // Rules only, no AI: every word traces back to a factor the reviewer can open. The reviewer decides; nut only says which
 // button goes first.
@@ -24,6 +24,7 @@ const pct = (x: number): string => `${Math.round(x * 100)}%`
 // A chip's words (≤ 40 characters) from the factor's own numbers.
 const NHAN: Record<string, (x: ImpactFactor) => string> = {
   'budget.usage': (x) => `Ngân sách ${x.facts!.used}% sau khoản này`,
+  'budget.crowded': (x) => `${x.facts!.count} đề nghị đang chờ vượt phần còn lại`,
   'budget.none': () => 'Chưa có định mức ngân sách',
   'budget.runOut': () => 'Ngân sách hết trước cuối năm',
   'budget.nearThreshold': (x) => `Sát ngưỡng trưởng phòng ${gon(x.facts!.headThreshold as number)}`,
@@ -44,7 +45,7 @@ const DIM: Record<string, string> = { budget: 'Ngân sách', precedent: 'Tiền 
 // What "xem lại …" names for a warning.
 const CHU_DE: Record<string, string> = { gia: 'giá', 'precedent.highAmount': 'giá', 'anomaly.split': 'việc chia nhỏ', 'anomaly.newVendor': 'nhà cung cấp',
   'anomaly.sharedContact': 'nhà cung cấp', 'anomaly.dataConflict': 'dữ liệu nhà cung cấp', 'anomaly.assetHeld': 'tài sản đang có',
-  'budget.nearThreshold': 'thẩm quyền', 'knockon.pendingShortfall': 'các đề nghị đang chờ', 'precedent.similar': 'lý do hay bị trả' }
+  'budget.nearThreshold': 'thẩm quyền', 'knockon.pendingShortfall': 'các đề nghị đang chờ', 'budget.crowded': 'các đề nghị đang chờ', 'precedent.similar': 'lý do hay bị trả' }
 const TOPIC: Record<string, string> = { budget: 'ngân sách', precedent: 'tiền lệ', anomaly: 'điểm bất thường', knockon: 'ảnh hưởng' }
 
 function chipOf(x: ImpactFactor): DimensionChip {
@@ -83,7 +84,7 @@ export function goiYOf(impact: ImpactData, nguonCu: StaleSource[] = []): GoiYRes
   const b = impact.budget
   const p = impact.price
   return { muc, ketLuan, nut: muc === 'chan' ? 'tra-lai' : 'duyet', chips,
-    nganSach: b ? { han: b.limit, daDung: b.approved + b.pending, khoanNay: b.amount, con: b.remaining } : null,
+    nganSach: b ? { han: b.limit, daDung: b.approved, khoanNay: b.amount, con: b.remaining } : null,
     gia: p ? { diem: p.amounts, trungVi: p.median, khoanNay: p.amount, chenh: p.diff } : null }
 }
 

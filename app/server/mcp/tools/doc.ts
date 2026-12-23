@@ -3,6 +3,7 @@
 import { rows, idOf, typed, quoted, refused, REQUESTER, REVIEWER } from '../van-ban.ts'
 import { needsPasskey, PASSKEY, isDevice } from './ghi.ts'
 import * as che from '../che.ts'
+import { verdictLabel } from '../../requests/verdict.ts'
 import type { BanTinReply, MaskOptions, McpTool, MeReply, OperationDetailReply, OperationProcessRow, OverviewReply, ProcessCatalogItem, RequestRow, RequestTimelineReply, TaskDetailReply, TaskImpactReply, TaskRow, TaskSimilarReply, ToolResponse, ToolResult } from '../types.ts'
 
 // A value the server read, masked for the chat (kind D becomes empty). A form field value passes { field: true } so an id like 'ma' stays maskable.
@@ -28,7 +29,7 @@ const homNay: McpTool<Record<string, never>> = {
     if (me) out.push(`Người dùng: ${sv(me.username, 'username')}; vai trò: ${(me.roles ?? []).join(', ') || 'không có'}`)
     if (overview?.cards?.length) out.push('Tổng quan 7 ngày:\n' + rows(overview.cards, (k) => `- ${k.label}: ${sv(k.value, 'value', k.label)}${k.note ? ` (${sv(k.note)})` : ''}`))
     if (Array.isArray(tasks) && tasks.length) out.push(`Việc đang chờ bạn: ${tasks.length}\n` + rows(tasks.slice(0, 5), (t) =>
-      `- ${typed(sv(t.title ?? t.name, 'title'))} · ${t.process ?? ''} · chờ ${days(t.createTime)} ngày · ${verdict(t) ?? `AI: ${t.aiVerdict ?? 'chưa rõ'} · tác động: ${t.impactLevel ?? 'chưa rõ'}`}`))
+      `- ${typed(sv(t.title ?? t.name, 'title'))} · ${t.process ?? ''} · chờ ${days(t.createTime)} ngày · ${verdict(t) ?? `kiểm tra: ${verdictLabel(t.aiVerdict, t.aiBy)} · tác động: ${t.impactLevel ?? 'chưa rõ'}`}`))
     const back = Array.isArray(requests) ? requests.filter((r) => r.taskId) : []
     if (back.length) out.push('Hồ sơ của bạn đang chờ bạn bổ sung:\n' + rows(back, (r) => `- ${typed(sv(r.title, 'title'))} · ${c.link(`viec/${encodeURIComponent(r.taskId!)}`)} · mã việc: ${r.taskId} (bổ sung bằng chuan_bi_bo_sung)`))
     if (ban?.items?.length) out.push('Bản tin:\n' + rows(ban.items, (i) => `- ${typed(sv(i.text), 300)}`))
@@ -77,13 +78,13 @@ const num = (n: number): string => Number(n).toLocaleString('vi-VN')
 
 const viecChoDuyet: McpTool<Record<string, never>> = {
   name: 'viec_cho_duyet', title: 'Việc chờ duyệt', kind: 'read', for: 'anyone', routes: [['GET', '/api/tasks']], input: none,
-  description: 'Các việc đang chờ bạn duyệt: tiêu đề, quy trình, người gửi, số ngày chờ, nhãn AI và mức tác động.',
+  description: 'Các việc đang chờ bạn duyệt: tiêu đề, quy trình, người gửi, số ngày chờ, kết quả kiểm tra tự động và mức tác động.',
   async run(_, c) {
     const r = await c.get<TaskRow[]>('/api/tasks')
     if (r.status !== 200 || !Array.isArray(r.body)) return fail(r, 'danh sách việc')
     if (!r.body.length) return { text: 'Không có việc nào đang chờ bạn.', log: { ket: '0' } }
     return { text: `Việc đang chờ bạn: ${r.body.length}\n` + rows(r.body, (t) =>
-      `- mã: ${t.id} · ${typed(sv(t.title, 'title'))} · ${t.process ?? ''} (${t.processKey ?? ''}) · người gửi: ${sv(t.initiator, 'initiator')} · chờ ${days(t.createTime)} ngày · ${verdict(t) ?? `AI: ${t.aiVerdict ?? 'chưa rõ'} · tác động: ${t.impactFailed ? 'chưa tính được' : t.impactLevel ?? 'không xếp mức'}`}`),
+      `- mã: ${t.id} · ${typed(sv(t.title, 'title'))} · ${t.process ?? ''} (${t.processKey ?? ''}) · người gửi: ${sv(t.initiator, 'initiator')} · chờ ${days(t.createTime)} ngày · ${verdict(t) ?? `kiểm tra: ${verdictLabel(t.aiVerdict, t.aiBy)} · tác động: ${t.impactFailed ? 'chưa tính được' : t.impactLevel ?? 'không xếp mức'}`}`),
     log: { ket: String(r.body.length) } }
   },
 }
@@ -91,7 +92,7 @@ const viecChoDuyet: McpTool<Record<string, never>> = {
 const xemHoSo: McpTool<{ viec: string }> = {
   name: 'xem_ho_so', title: 'Xem hồ sơ', kind: 'read', for: 'anyone', routes: [['GET', '/api/tasks/:id'], ['GET', '/api/tasks/:id/impact'], ['GET', '/api/tasks/:id/tuong-tu']],
   input: { type: 'object', properties: { viec: { type: 'string', description: 'Mã việc (task id) trong viec_cho_duyet' } }, required: ['viec'], additionalProperties: false },
-  description: 'Một hồ sơ đang chờ bạn: nội dung người gửi điền, nhãn AI, mức tác động, ý kiến các lượt trước, hồ sơ tương tự và các quyết định có thể chọn.',
+  description: 'Một hồ sơ đang chờ bạn: nội dung người gửi điền, kết quả kiểm tra tự động, mức tác động, ý kiến các lượt trước, hồ sơ tương tự và các quyết định có thể chọn.',
   async run({ viec } = {} as { viec: string }, c) {
     const id = enc(viec)
     const log = { cau: `xem_ho_so ${idOf(viec)}` }
@@ -122,7 +123,7 @@ const xemHoSo: McpTool<{ viec: string }> = {
       const per = Math.max(30, Math.floor(1800 / Math.min(t.details.length, 20)) - 40)
       out.push(quoted(REQUESTER, rows(t.details, (d) => `${short(d.name, 60)}: ${d.id === 'attachment' ? (d.value ? FILE : '') : dev.has(d.id) ? '(xem trên web)' : short(m(d.value, d.id, d.name, { field: true }), per)}`)))
     }
-    if (t.ai) out.push(`Nhãn AI: ${t.ai.verdict}` + (t.ai.review ? '\n' + block('Nhận xét của AI về nội dung người gửi', m(t.ai.review)) : ''))
+    if (t.ai) out.push(`${t.ai.by === 'ai' ? 'Trợ lý AI đã đọc nội dung' : 'Kiểm tra tự động'}: ${verdictLabel(t.ai.verdict, t.ai.by)}` + (t.ai.review ? '\n' + block('Nhận xét khi kiểm tra nội dung người gửi', m(t.ai.review)) : ''))
     if (t.rule) out.push(`Quy tắc sàng lọc: ${t.rule.ok ? 'đạt' : 'không đạt'}${t.rule.reasons?.length ? '\n' + rows(t.rule.reasons, (x) => `- ${typed(m(x), 300)}`) : ''}`)
     if (imp) {
       const b = imp.budget
@@ -142,12 +143,12 @@ const xemHoSo: McpTool<{ viec: string }> = {
 }
 
 const vanHanh: McpTool<{ quyTrinhKey?: string }> = {
-  name: 'van_hanh', title: 'Vận hành', kind: 'read', for: 'anyone', routes: [['GET', '/api/operations'], ['GET', '/api/operations/:key'], ['GET', '/api/ban-tin']],
+  name: 'van_hanh', title: 'Theo dõi tiến độ', kind: 'read', for: 'anyone', routes: [['GET', '/api/operations'], ['GET', '/api/operations/:key'], ['GET', '/api/ban-tin']],
   input: { type: 'object', properties: { quyTrinhKey: { type: 'string', description: 'Khóa quy trình để xem hồ sơ đang chờ ở từng bước' } }, additionalProperties: false },
   description: 'Các quy trình bạn theo dõi; truyền quyTrinhKey để xem mỗi bước đang chờ bao nhiêu hồ sơ và chờ lâu nhất bao lâu. Kèm các mục quá hạn của bản tin.',
   async run({ quyTrinhKey } = {}, c) {
     const [r, ban] = await Promise.all([c.get(quyTrinhKey ? `/api/operations/${enc(quyTrinhKey)}` : '/api/operations'), c.get<BanTinReply>('/api/ban-tin?gon=1')])
-    if (r.status !== 200) return fail(r, 'tình hình vận hành')
+    if (r.status !== 200) return fail(r, 'tiến độ hồ sơ')
     const out: string[] = []
     if (quyTrinhKey) {
       const b = r.body as OperationDetailReply

@@ -192,7 +192,7 @@ export function troLyRoutes(app: FastifyInstance, { troLy, troLyWeb = troLy, tro
     if (!closed) raw.end()
   })
 
-  // A hint for Hộp việc ("Có 3 hồ sơ duyệt nhanh được, xem?"); nothing for other pages.
+  // A hint for Việc cần làm ("Có 3 hồ sơ duyệt nhanh được, xem?"); nothing for other pages.
   app.get('/api/tro-ly/goi-y-viec', ROUTE_LIMIT, async (req): Promise<GoiYViecResponse> => {
     if ((req.query as Record<string, unknown> | undefined)?.trang !== 'hop-viec' || !lamGiup) return {}
     return (await lamGiup.goiY({ get: getAs(req) })) ?? {}

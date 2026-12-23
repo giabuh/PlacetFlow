@@ -30,10 +30,10 @@ test('processCounts groups by process and sorts by name', () => {
 test('AI_FILTERS lists the verdict choices', () => {
   assert.deepEqual(AI_FILTERS, [
     ['', 'Tất cả'],
-    ['hop-le', 'Hợp lệ'],
-    ['can-luu-y', 'Cần lưu ý'],
+    ['hop-le', 'Đạt kiểm tra'],
+    ['can-luu-y', 'Cần xem kỹ'],
     ['khong-du-dieu-kien', 'Không đủ điều kiện'],
-    ['khong-kha-dung', 'AI không khả dụng'],
+    ['khong-kha-dung', 'Chưa có nhận xét'],
   ])
 })
 
@@ -219,7 +219,7 @@ test('staff inbox distinguishes enrollments with a shared phone, searches by ste
   assert.match(page.text, /TS-002 · Nguyễn Minh Bình/)
   assert.match(page.text, /Xử lý/)
   assert.match(page.text, /Nhận \d\d\/\d\d/)
-  assert.doesNotMatch(page.text, /duyệt hàng loạt|Nhãn AI|Mức tác động|0900000000/)
+  assert.doesNotMatch(page.text, /duyệt hàng loạt|Kết quả kiểm tra|Mức tác động|0900000000/)
   await page.click('open-task-staff-1')
   assert.equal(opened, 'task-staff-1')
   page.unmount()

@@ -175,13 +175,13 @@ test('Nhắc demo 1: 7 overdue tasks split across 2 reviewers with different per
   assert.match(dmMkt, /- Mua 50 thùng giấy in A4 \(chờ 9 ngày\)\n- In banner sự kiện quý 4 \(chờ 7 ngày\)\n- Thuê hội trường khách hàng \(chờ 6 ngày\)/)
   assert.match(dmMkt, /Còn 2 hồ sơ quá hạn khác\./)
   assert.doesNotMatch(dmMkt, /Mua 4 hộp mực|Đặt áo đồng phục|xe nâng tay|đèn LED|Xem đúng/)
-  assert.match(dmMkt, /\[Mở Hộp việc tại bước này\]\(http:\/\/localhost:9080\/#\/viec\?quy-trinh=mua-sam&buoc=b1\)/)
+  assert.match(dmMkt, /\[Mở Việc cần làm tại bước này\]\(http:\/\/localhost:9080\/#\/viec\?quy-trinh=mua-sam&buoc=b1\)/)
 
   // tp.kho sees ONLY their 2 tasks, no overflow line, never tp.mkt's titles
   assert.match(dmKho, /Khang nhắc: 2 hồ sơ "Mua sắm" chờ anh\/chị ở bước "Trưởng phòng duyệt" \(lâu nhất 8 ngày\):/)
   assert.match(dmKho, /- Mua xe nâng tay kho B \(chờ 8 ngày\)\n- Thay đèn LED kho chính \(chờ 4 ngày\)/)
   assert.doesNotMatch(dmKho, /Còn \d+ hồ sơ quá hạn khác|giấy in A4|banner/)
-  assert.match(dmKho, /\[Mở Hộp việc tại bước này\]\(http:\/\/localhost:9080\/#\/viec\?quy-trinh=mua-sam&buoc=b1\)/)
+  assert.match(dmKho, /\[Mở Việc cần làm tại bước này\]\(http:\/\/localhost:9080\/#\/viec\?quy-trinh=mua-sam&buoc=b1\)/)
 
   // Pressing again the same day -> all recipients already reminded today
   const again = await send('POST', '/api/ban-tin/nhac', { key: OVERDUE })
@@ -266,7 +266,7 @@ test('Nhắc demo 3: when only the presser holds the step, writes nothing and ex
   assert.equal(asked.some((a) => a.path === '/data/chat_outbox'), false)
 })
 
-test('nhacMessage chooses link label matching destination: Mở hồ sơ, Mở Hộp việc tại bước này, or Mở Hộp việc fallback', () => {
+test('nhacMessage chooses link label matching destination: Mở hồ sơ, Mở Việc cần làm tại bước này, or Mở Việc cần làm fallback', () => {
   const now = Date.parse('2026-11-24T12:00:00Z')
   const t1 = { id: 't1', name: 'Duyệt', createTime: '2026-11-19T12:00:00Z', variables: [{ name: 'title', value: 'Mua máy in' }] }
   const t2 = { id: 't2', name: 'Duyệt', createTime: '2026-11-20T12:00:00Z', variables: [{ name: 'title', value: 'Mua giấy' }] }
@@ -274,10 +274,10 @@ test('nhacMessage chooses link label matching destination: Mở hồ sơ, Mở H
   assert.match(one, /\[Mở hồ sơ\]\(http:\/\/localhost:9080\/#\/viec\/t1\)/)
 
   const stepFiltered = nhacMessage({ sender: 'Khang', process: 'Mua sắm', step: 'Duyệt', processKey: 'mua-sam', stepKey: 'tpReview', tasks: [t1, t2], now, publicUrl: 'http://localhost:9080' })
-  assert.match(stepFiltered, /\[Mở Hộp việc tại bước này\]\(http:\/\/localhost:9080\/#\/viec\?quy-trinh=mua-sam&buoc=tpReview\)/)
+  assert.match(stepFiltered, /\[Mở Việc cần làm tại bước này\]\(http:\/\/localhost:9080\/#\/viec\?quy-trinh=mua-sam&buoc=tpReview\)/)
 
   const uuidFallback = nhacMessage({ sender: 'Khang', process: 'Mua sắm', step: 'Duyệt', processKey: '90981fba-e6df-11f1-8d32-46f659fe38c2', stepKey: 'tpReview', tasks: [t1, t2], now, publicUrl: 'http://localhost:9080' })
-  assert.match(uuidFallback, /\[Mở Hộp việc\]\(http:\/\/localhost:9080\/#\/viec\)/)
+  assert.match(uuidFallback, /\[Mở Việc cần làm\]\(http:\/\/localhost:9080\/#\/viec\)/)
 })
 
 test('Nhắc: a definition id Flowable left without its key is queried by id, never by a null key', async (t) => {

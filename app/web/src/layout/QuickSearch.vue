@@ -140,7 +140,7 @@ function onKeydown(event: KeyboardEvent) {
         <div class="flex items-center gap-2 border-b border-ash p-3">
           <input id="quick-search-input" type="text" role="combobox" aria-label="Tìm nhanh"
             :aria-expanded="flat.length > 0" aria-controls="quick-search-list" :aria-activedescendant="activeEntry?.id"
-            autocomplete="off" :placeholder="`Tìm ứng dụng, trang, việc, ${t('deNghi')}, ${t('vanBan')} (không cần dấu)…`"
+            autocomplete="off" :placeholder="`Tìm việc, ${t('deNghi')}, trang… (không cần dấu)`"
             :value="query" :class="input" @input="onInput" @keydown="onKeydown" />
           <button id="quick-search-close" type="button"
             class="h-9 shrink-0 cursor-pointer rounded-button border border-ash bg-canvas px-2.5 text-small font-medium text-slate hover:bg-paper"
@@ -168,7 +168,7 @@ function onKeydown(event: KeyboardEvent) {
           <div v-else class="flex flex-col items-start gap-2 px-2.5 py-3 text-body text-fog">
             <p>Không tìm thấy kết quả phù hợp<template v-if="query.trim()"> với “{{ query.trim() }}”</template>.</p>
             <button id="quick-search-catalog" type="button" class="cursor-pointer font-medium text-blue hover:underline"
-              @click="go({ name: 'catalog', params: {}, query: {} })">Mở Danh mục {{ t('quyTrinh') }}</button>
+              @click="go({ name: 'catalog', params: {}, query: {} })">Tạo {{ t('deNghi') }}</button>
           </div>
         </div>
 

@@ -66,7 +66,7 @@ test('the old stylesheet is gone', () => {
 
 // Spec §11: a word of the dictionary written literally is a word the organization cannot change. The public verification
 // page keeps fixed words on purpose (spec §4.6), so verify.ts is not scanned. An entry here needs a reason.
-const DICTIONARY = /hồ sơ|đề nghị|văn bản|quy trình|người gửi|người duyệt|người nhận|đơn vị|phòng ban|hộp việc/i
+const DICTIONARY = /hồ sơ|đề nghị|văn bản|quy trình|người gửi|người duyệt|người nhận|đơn vị|phòng ban|việc cần làm/i
 const LITERAL_ALLOWED: string[] = []
 const uncommented = (text: string): string => text.replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*\/\/.*$/gm, '')
 

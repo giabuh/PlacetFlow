@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The app routes on the hash (core/router.ts), so a link to an element of the page (href="#f-x") would be read as an
-// unknown page and send the user to the app portal. Such a link must handle its click itself.
+// unknown page and send the user to Trang chính. Such a link must handle its click itself.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'

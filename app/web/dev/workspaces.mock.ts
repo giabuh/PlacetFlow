@@ -246,7 +246,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
         if (params.has('muon')) throw closed()
         return { ok: true }
       }
-      if (route === '/agent/preflight') return { missing: [], rule: null, ai: null, verdict: 'hop-le', review: 'Đã đủ thông tin bắt buộc.', nextSteps: [] }
+      if (route === '/agent/preflight') return { missing: [], rule: null, ai: null, verdict: 'hop-le', by: 'luat', review: 'Đã đủ thông tin bắt buộc.', nextSteps: [] }
       if (route === '/requests') {
         const a = apps.find((x) => x.item.id === input.processId)!
         const { title, ...values } = input.values ?? {}

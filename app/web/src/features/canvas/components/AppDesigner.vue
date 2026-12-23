@@ -97,7 +97,7 @@ const builderWorkflows = computed(() => otherWorkflows.value.items.map(({ id, na
         <UiButton v-if="canRepair" id="app-repair" size="sm" :title="`Gỡ các liên kết tới bước hoặc mục không còn trong ${t('quyTrinh')}, giữ nguyên phần khác. Hoàn tác được.`" @click="fix">Sửa giúp</UiButton>
       </div>
       <p v-else class="min-w-0 text-slate">Trang bạn chưa sửa sẽ tự đổi khi {{ t('quyTrinh') }} đổi.</p>
-      <UiButton v-if="todo" id="app-todo" class="ml-auto text-small!" variant="quiet" @click="emit('todo')">{{ `${T('quyTrinh')} còn ${todo} việc cần làm` }}</UiButton>
+      <UiButton v-if="todo" id="app-todo" class="ml-auto text-small!" variant="quiet" @click="emit('todo')">{{ `${T('quyTrinh')} còn ${todo} chỗ cần hoàn thiện` }}</UiButton>
     </div>
     <UiAlert v-if="refused && !settings" tone="error">{{ refused }}</UiAlert>
     <PageBuilder class="min-h-0 flex-1" :graph="graph" :workspace="workspace" :roles="roles" :registers="registers.items" :workflows="builderWorkflows" :readonly="readonly" :focus="at"
