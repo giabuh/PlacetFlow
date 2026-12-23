@@ -16,7 +16,7 @@ Tệp cấu hình, tên và từ ngữ của tổ chức, vai trò, nạp dữ l
 | `app/processes/*.bpmn20.xml` | Quy trình được BFF triển khai lúc khởi động (nếu chưa có) |
 | `app/sql/*.sql` | Bảng của Tầng 2, chạy mỗi lần `up` (an toàn khi chạy lại) |
 | `platform/apisix/apisix.yaml` | Tuyến đường và plugin của cổng |
-| `app/server/integrations/apps.json` | Các ô trên trang **Ứng dụng**, xem [Trang Ứng dụng](#trang-ứng-dụng) |
+| `app/server/integrations/apps.json` | Các ứng dụng dùng chung một lần đăng nhập, mở từ menu tài khoản, xem [Ứng dụng trong menu tài khoản](#ứng-dụng-trong-menu-tài-khoản) |
 | `.env`: `MCP_ENABLED=1` | Bật cửa MCP, xem [Cửa MCP](#cửa-mcp-claude-chatgpt) |
 | `.env`: `COMPOSE_PROFILES=chat` | Bật Chat nội bộ, xem [Chat nội bộ](#chat-nội-bộ-mattermost) |
 | `.env`: `COMPOSE_PROFILES=plugin-mst`, `PLUGIN_MST_SECRET` | Bật plugin mẫu kiểm mã số thuế, xem [Plugin mẫu](#plugin-mẫu-kiểm-mã-số-thuế) |
@@ -314,9 +314,9 @@ WEBHOOK_ALLOW_HTTP=true     # chỉ cho demo nội bộ: Node-RED chạy cùng m
 
 Chạy `./scripts/up.sh`, gửi một đề nghị, rồi mở `http://localhost:1880` (thẻ Debug hiện dòng vừa ghi) hoặc đọc tệp: `docker compose exec nodered cat /data/du-lieu/nhat-ky.csv`. Trình soạn Node-RED chỉ mở trên chính máy chạy và không có đăng nhập, nên đừng mở cổng 1880 ra mạng.
 
-## Trang Ứng dụng
+## Ứng dụng trong menu tài khoản
 
-Các ô trên trang **Ứng dụng** nằm trong `app/server/integrations/apps.json`. Mỗi ô gồm `id`, `name`, `description`, `url` và `roles` (`["*"]` là mọi người, hoặc danh sách mã vai trò). Thêm `"external": true` cho ứng dụng mở ở thẻ mới, và `"needs": "chat"` để ô chỉ hiện khi Chat đang chạy. `url` phải là đường dẫn sau cổng `:9080` (bắt đầu bằng `/` hoặc `#/`), để mọi ứng dụng dùng chung một lần đăng nhập. Sửa xong thì dựng lại ứng dụng: `docker compose up -d --build app`.
+Tài khoản, Chat và Kết nối trợ lý AI mở từ menu tài khoản, ở cuối thanh bên. Danh sách nằm trong `app/server/integrations/apps.json`. Mỗi mục gồm `id`, `name`, `description`, `url` và `roles` (`["*"]` là mọi người, hoặc danh sách mã vai trò). Thêm `"external": true` cho ứng dụng mở ở thẻ mới, và `"needs": "chat"` để mục chỉ hiện khi Chat đang chạy. `url` phải là đường dẫn sau cổng `:9080` (bắt đầu bằng `/` hoặc `#/`), để mọi ứng dụng dùng chung một lần đăng nhập. Sửa xong thì dựng lại ứng dụng: `docker compose up -d --build app`.
 
 ## Liên thông dữ liệu: mức 2 và mức 3
 

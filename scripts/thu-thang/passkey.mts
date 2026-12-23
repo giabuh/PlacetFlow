@@ -86,7 +86,7 @@ export async function decideWithPasskey({ base, user, password, taskId, decision
     // First use: register the passkey on the "Tài khoản và mật khẩu" page (Keycloak required action, then back).
     if (!known) {
       await page.goto(`${base}/#/tai-khoan`); await idle()
-      await page.getByRole('button', { name: /Đăng ký (thêm )?thiết bị/ }).click(); await idle()
+      await page.getByRole('button', { name: /Cài đặt trên máy này|Thêm thiết bị khác/ }).click(); await idle()
       if (await page.locator('#password').count()) await login()
       await page.locator('#registerWebAuthn').click()
       // Keycloak may ask for a label; registration is only done once the browser is back on the app (not under /auth).

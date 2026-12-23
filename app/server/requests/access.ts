@@ -16,6 +16,7 @@ import { toVariables } from '../workflow/forms.ts'
 import { canStart } from './catalog.ts'
 import { validateDraft, revisionVariables, parseRevisions } from './assistance.ts'
 import { isReview, parseTrail } from './instances.ts'
+import { levelUpOf, whoDecides } from './level-up.ts'
 import { KEY } from '../infra/pdftext.ts'
 import { ownedBy } from '../infra/platform.ts'
 import { ATTEMPT_VAR } from '../ekg/hop-den-outbox.ts'
@@ -29,9 +30,9 @@ export const COMPLETER_VAR = 'lastCompleter'
 export const UNDONE = 'loi'
 export const TASK_CLOSED_MSG = 'Việc này đã được xử lý hoặc không còn chờ duyệt'
 export const TASK_CONFLICT_MSG = 'Hồ sơ vừa có xung đột cập nhật nhưng việc vẫn đang mở, hãy mở hồ sơ để kiểm tra'
-export const TASK_UNCONFIRMED_MSG = 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.'
+export const TASK_UNCONFIRMED_MSG = 'Chưa xác nhận được kết quả. Hãy làm mới Việc cần làm để kiểm tra.'
 export const TASK_FORM_ERROR_MSG = 'Không đọc được biểu mẫu của việc này, hãy mở hồ sơ để kiểm tra'
-export const TASK_FORM_CHECK_FAILED_MSG = 'Không xác nhận được trạng thái việc khi đọc biểu mẫu. Hãy làm mới Hộp việc để kiểm tra.'
+export const TASK_FORM_CHECK_FAILED_MSG = 'Không xác nhận được trạng thái việc khi đọc biểu mẫu. Hãy làm mới Việc cần làm để kiểm tra.'
 const taskClosedError = (status = 404): HttpError => Object.assign(new HttpError(status, TASK_CLOSED_MSG), { code: 'TASK_CLOSED' })
 // CASE_WITHDRAWN: its sender took the case back (withdraw.ts).
 export const isClosed = (e: HttpError): boolean => e.code === 'TASK_CLOSED' || e.code === 'CASE_WITHDRAWN'
@@ -219,7 +220,7 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
   finally { if (decisions.get(id) === current) decisions.delete(id) }
 }
 
-const ownCaseError = async () => new HttpError(403, `Bạn là ${await w('nguoiGui')} ${await w('hoSo')} này nên không tự duyệt được; người khác trong nhóm sẽ duyệt`)
+const ownCaseError = async (vars: Record<string, unknown>, task: { id: string }) => new HttpError(403, `Bạn là ${await w('nguoiGui')} ${await w('hoSo')} này nên không tự duyệt được. ${whoDecides(levelUpOf(vars, task))}`)
 
 async function submitTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy, daXem }: { troLy?: TroLyMark; daXem?: string | null } = {}): Promise<void> {
   const form = await readTaskForm(svc, task.id)
@@ -257,7 +258,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
     // A staff step writes its typed values and <id>_by only: no trail row, the trail is printed on the document.
   } else {
     // Every decision path (task, batch, assistant) ends here: nobody decides on a case they sent. The task stays for the rest of the group.
-    if (previous.initiator === user.username) throw await ownCaseError()
+    if (previous.initiator === user.username) throw await ownCaseError(previous, task)
     if (draft.values.decision === 'bo-sung') {
       if (!(draft.values.comment as string | undefined)?.trim()) throw new HttpError(400, `Hãy nêu rõ thông tin ${await w('nguoiGui')} cần bổ sung`)
       if (parseRevisions(previous.revisionHistory, await words()).length >= 50) throw new HttpError(409, `${await W('hoSo')} đã bổ sung 50 lần; hãy liên hệ ${await w('donVi')} xử lý`)

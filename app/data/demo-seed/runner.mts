@@ -65,7 +65,7 @@ export function checkShape(scenarios: DemoScenario[]): void {
 export async function seed({ base, password, scenarios, log = console.log, fetch = globalThis.fetch as DemoFetch, pdf, pollMs = 1500, waitMs = 180_000 }: SeedOptions): Promise<{ done: number; skipped: number }> {
   const tokens = new Map<string, { token: string; until: number }>() // user -> { token, until }
   const definitions = new Map<string, Array<{ id: string; key: string }>>() // owner -> processes list
-  let pdfKey: string | undefined
+  const pdfKeys = new Map<string, string>() // owner -> key: the server refuses a file somebody else uploaded
 
   async function token(user: string): Promise<string> {
     const cached = tokens.get(user)
@@ -126,9 +126,9 @@ export async function seed({ base, password, scenarios, log = console.log, fetch
       const values: Record<string, unknown> = { ...s.values }
       if (s.attachment === 'de-cuong') {
         if (!pdf) { skipped++; log(`Bỏ qua "${title}": thiếu tệp đề cương`); continue }
-        pdfKey ??= (await call<{ key: string }>(s.owner, '/files', { method: 'POST',
-          headers: { 'Content-Type': 'application/pdf', 'X-File-Name': encodeURIComponent('de-cuong-mau.pdf') }, body: pdf })).key
-        values.attachment = pdfKey
+        if (!pdfKeys.has(s.owner)) pdfKeys.set(s.owner, (await call<{ key: string }>(s.owner, '/files', { method: 'POST',
+          headers: { 'Content-Type': 'application/pdf', 'X-File-Name': encodeURIComponent('de-cuong-mau.pdf') }, body: pdf })).key)
+        values.attachment = pdfKeys.get(s.owner)
       }
       await api(s.owner, '/requests', { processId: def.id, values })
       for (const step of s.steps ?? []) {

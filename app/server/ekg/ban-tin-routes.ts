@@ -70,8 +70,8 @@ const titleOf = (t: NhacTaskLike): string => (t.variables?.find((v) => v.name ==
 const waitDaysOf = (t: NhacTaskLike, now: number): number => Math.max(0, Math.floor((now - Date.parse(t.createTime)) / (24 * HOUR)))
 
 // Builds one concise Mattermost DM tailored strictly to the overdue tasks a single recipient may act on.
-// 1 task -> direct link "Mở hồ sơ"; multiple tasks -> up to 3 oldest + remaining count + "Mở Hộp việc tại bước này"
-// (when both processKey and stepKey are filterable) or "Mở Hộp việc" fallback.
+// 1 task -> direct link "Mở hồ sơ"; multiple tasks -> up to 3 oldest + remaining count + "Mở Việc cần làm tại bước này"
+// (when both processKey and stepKey are filterable) or "Mở Việc cần làm" fallback.
 export function nhacMessage({ sender, process, step, processKey, stepKey, tasks, now = Date.now(), publicUrl }: {
   sender: string
   process: string
@@ -98,8 +98,8 @@ export function nhacMessage({ sender, process, step, processKey, stepKey, tasks,
   const maxDays = waitDaysOf(sorted[0], now)
   const canFilterStep = Boolean(processKey && !UUID.test(processKey) && stepKey)
   const link = canFilterStep
-    ? `[Mở Hộp việc tại bước này](${base}/#/viec?quy-trinh=${enc(processKey!)}&buoc=${enc(stepKey!)})`
-    : `[Mở Hộp việc](${base}/#/viec)`
+    ? `[Mở Việc cần làm tại bước này](${base}/#/viec?quy-trinh=${enc(processKey!)}&buoc=${enc(stepKey!)})`
+    : `[Mở Việc cần làm](${base}/#/viec)`
   return [
     `${plain(sender)} nhắc: ${sorted.length} hồ sơ "${plain(process)}" chờ anh/chị ở bước "${plain(step)}" (lâu nhất ${maxDays} ngày):`,
     ...shown.map((t) => `- ${plain(titleOf(t), 90)} (chờ ${waitDaysOf(t, now)} ngày)`),
@@ -374,7 +374,7 @@ app.post('/api/ban-tin/giao-tam', LIMIT, async (req: FastifyRequest): Promise<Ba
   if (app.chat) {
     const f = item.facts as { process: string; step: string }
     await toOutbox(svc, [{ key: `giao-tam:${item.key}:${to.username}:${Date.now()}`, target: `dm:${to.username}`,
-      message: `${plain(await recordName(req.user.username))} giao tạm cho anh/chị ${chosen.length} hồ sơ "${plain(f.process)}" ở bước "${plain(f.step)}". Lý do: ${plain(lyDo, 300)}. Mở Hộp việc: ${PUBLIC_URL}/#/viec` }])
+      message: `${plain(await recordName(req.user.username))} giao tạm cho anh/chị ${chosen.length} hồ sơ "${plain(f.process)}" ở bước "${plain(f.step)}". Lý do: ${plain(lyDo, 300)}. Mở Việc cần làm: ${PUBLIC_URL}/#/viec` }])
       .catch((err) => req.log.error({ err }, 'hand-over message not queued'))
   }
   return { daGiao: chosen.length }

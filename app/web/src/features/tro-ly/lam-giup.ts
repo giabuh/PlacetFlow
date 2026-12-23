@@ -92,7 +92,7 @@ export function yeuCau(h: ActionCardLike, chon: Record<string, boolean> = {}, ly
   return { path: x.url!.replace(/^\/api/, ''), body }
 }
 
-export const KET_QUA_CHUA_RO = 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.'
+export const KET_QUA_CHUA_RO = 'Chưa xác nhận được kết quả. Hãy làm mới Việc cần làm để kiểm tra.'
 
 // Structured outcome for quick-approval cards (persisted in talk history so reopening chat restores exact state).
 // `selectedRows`: the exact rows ticked by the user at confirmation time (denominator).

@@ -95,7 +95,7 @@
       "id": "note",
       "name": "Ngày dự kiến hoàn ứng",
       "required": false,
-      "type": "string"
+      "type": "date"
     }
   ],
   "key": "tam-ung",

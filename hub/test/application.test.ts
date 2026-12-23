@@ -191,7 +191,7 @@ test('the page of an application lists its pages, groups, registers and links, f
   const { checked, detail } = await publish(shared)
   assert.match(checked.warnings.join(), /mst-check/)
   assert.equal(detail.resource, 'application')
-  assert.deepEqual(detail.needs, [{ id: 'mst-check', minVersion: '1.4.0', onHub: false }])
+  assert.deepEqual(detail.needs, [{ id: 'mst-check', minVersion: '1.4.0', onHub: false, ready: false }])
   const app = detail.application!
   assert.deepEqual(app.pages.map((p) => [p.title, p.generated]).filter(([, generated]) => !generated), [['Nhận hàng', false], ['Bảng kho', false]])
   const { slots, effects } = reviewPackage(shared)
@@ -228,7 +228,7 @@ test('a shared page layout is checked, listed as its own kind and outlined', asy
   assert.equal((await call<unknown[]>(env, 'GET', '/api/items?resource=page')).json.length, 1)
   const { layout, application, description } = (await call<PackDetailResponse>(env, 'GET', '/api/items/pack/' + board.id)).json
   assert.equal(application, null)
-  assert.equal(description, 'Mẫu trang · cả trang · 6 khối')
+  assert.equal(description, 'Một trang, gồm 6 khối.')
   assert.deepEqual(layout!.map((b) => b.type), board.blocks.map((b) => b.type))
   assert.deepEqual(layout!.find((b) => b.type === 'records')!.fields!.map((f) => f.name), ['Tên lô'])
 })

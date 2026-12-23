@@ -13,7 +13,7 @@ function dataLines(m: PluginContract): string[] {
   return [
     reads ? `Đọc từ hồ sơ: ${reads}` : 'Không đọc dữ liệu nào của hồ sơ',
     writes ? `Ghi lại vào hồ sơ: ${writes}` : 'Không ghi dữ liệu nào vào hồ sơ',
-    `Rẽ nhánh: ${names(m.ports)}`,
+    `Chia trường hợp: ${names(m.ports)}`,
   ]
 }
 

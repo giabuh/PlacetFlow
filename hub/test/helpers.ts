@@ -12,7 +12,7 @@ export const mstText = readFileSync(new URL('catalog/plugins/mst-check/1.0.0/plu
 
 export async function makeEnv(): Promise<HubEnv> {
   const pem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
-  return { DB: fakeD1(), HUB_SIGNING_KEY: pem, HUB_KEY_ID: (await loadKey(pem)).keyId, HUB_NAME: 'Kho cộng đồng PlacetFlow',
+  return { DB: fakeD1(), HUB_SIGNING_KEY: pem, HUB_KEY_ID: (await loadKey(pem)).keyId, HUB_NAME: 'Kho mẫu PlacetFlow',
     SESSION_SECRET: 's'.repeat(32), HUB_MAINTAINERS: '9', HUB_TEST_LOGIN: '1' } as HubEnv
 }
 

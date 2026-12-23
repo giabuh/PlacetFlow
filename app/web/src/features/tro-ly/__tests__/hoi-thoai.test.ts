@@ -2,7 +2,7 @@
 import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
-import { forgetTalk, keyOf, openTalks, readTalk, writeTalk, clampSpot, suggestionsFor, KEEP, type TalkMessage } from '../hoi-thoai.ts'
+import { forgetTalk, keyOf, openTalks, readTalk, writeTalk, suggestionsFor, KEEP, type TalkMessage } from '../hoi-thoai.ts'
 
 const memory = () => {
   const m = new Map<string, string>()
@@ -59,11 +59,6 @@ test('a tab still open when the person signs out in another one lets its talk go
   assert.ok(!page.text.includes('Lương của phòng Kho'))
   assert.ok(!(s.getItem(keyOf(undefined)) ?? '').includes('Lương'))
   page.unmount()
-})
-
-test('the launcher never leaves the screen', () => {
-  assert.deepEqual(clampSpot({ right: -40, bottom: 5000 }, 1440, 900), { right: 8, bottom: 836 })
-  assert.deepEqual(clampSpot({ right: 100, bottom: 100 }, 1440, 900), { right: 100, bottom: 100 })
 })
 
 test('suggestions skip what was already asked', () => {

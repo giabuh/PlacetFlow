@@ -59,7 +59,7 @@ test('three quick-approval outcome states (all / partial / zero), stale link hid
   assert.equal(hasClass(all, 'bg-green-tint'), true)
   assert.equal(all.el('xac-nhan-lam-giup'), null)
 
-  // 2) Partial (1/2, second task already handled by someone else) -> amber (no green tick), shows name + reason, hides stale link, guides "Làm mới Hộp việc"
+  // 2) Partial (1/2, second task already handled by someone else) -> amber (no green tick), shows name + reason, hides stale link, guides "Làm mới Việc cần làm"
   const partial = setup(DUYET, { reply: { done: ['a'], skipped: [{ id: 'f', message: 'Việc này đã được xử lý hoặc không còn chờ duyệt', closed: true }] } })
   const pPage = await partial.mount()
   await pPage.click('xac-nhan-lam-giup')
@@ -75,7 +75,7 @@ test('three quick-approval outcome states (all / partial / zero), stale link hid
   assert.match(reopenedPartial.text, /Đã duyệt 1\/2 hồ sơ\./)
   assert.match(reopenedPartial.text, /Tạm ứng/)
   assert.match(reopenedPartial.text, /Việc này đã được xử lý/)
-  assert.match(reopenedPartial.text, /Làm mới Hộp việc/)
+  assert.match(reopenedPartial.text, /Làm mới Việc cần làm/)
   assert.equal(hasClass(reopenedPartial, 'bg-amber-tint'), true)
   assert.equal(hasClass(reopenedPartial, 'bg-green-tint'), false)
   assert.equal(ticked(reopenedPartial), false)
@@ -89,14 +89,14 @@ test('three quick-approval outcome states (all / partial / zero), stale link hid
   assert.equal(zero.done[0].text, 'Chưa duyệt được hồ sơ nào.')
   const reopenedZero = await setup(DUYET, { props: { ketQua: zero.done[0] } }).mount()
   assert.match(reopenedZero.text, /Chưa duyệt được hồ sơ nào\./)
-  assert.match(reopenedZero.text, /Làm mới Hộp việc/)
+  assert.match(reopenedZero.text, /Làm mới Việc cần làm/)
   assert.equal(hasClass(reopenedZero, 'bg-red-tint'), true)
   assert.equal(hasClass(reopenedZero, 'bg-green-tint'), false)
   assert.equal(ticked(reopenedZero), false)
   assert.equal(hasHref(reopenedZero, '#/viec/a'), false, 'closed task link hidden')
   assert.equal(hasHref(reopenedZero, '#/viec/f'), true, 'still-open skipped task keeps link to inspect')
 
-  // 4) Lost response (network drop / 503) -> "Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra."
+  // 4) Lost response (network drop / 503) -> "Chưa xác nhận được kết quả. Hãy làm mới Việc cần làm để kiểm tra."
   const lostDone: ActionOutcome[] = []
   const lostPage = await mountSfc('features/tro-ly/TheLamGiup.vue', {
     h: DUYET,
@@ -106,7 +106,7 @@ test('three quick-approval outcome states (all / partial / zero), stale link hid
   } as Parameters<typeof mountSfc>[1])
   await lostPage.click('xac-nhan-lam-giup')
   assert.equal(lostDone[0].trangThai, 'chua-ro')
-  assert.equal(lostDone[0].text, 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.')
+  assert.equal(lostDone[0].text, 'Chưa xác nhận được kết quả. Hãy làm mới Việc cần làm để kiểm tra.')
 
   // 5) Legacy persisted card (text-only without trangThai) -> neutral display (no green tick)
   const legacy = await setup(DUYET, { props: { ketQua: { text: 'Đã duyệt 0 hồ sơ. 1 hồ sơ không duyệt.' } } }).mount()
@@ -121,17 +121,17 @@ test('three quick-approval outcome states (all / partial / zero), stale link hid
     reply: {
       done: ['a'],
       skipped: [],
-      unconfirmed: [{ id: 'f', message: 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.' }],
+      unconfirmed: [{ id: 'f', message: 'Chưa xác nhận được kết quả. Hãy làm mới Việc cần làm để kiểm tra.' }],
     },
   })
   const mPage = await mixed.mount()
   await mPage.click('xac-nhan-lam-giup')
   assert.equal(mixed.done[0].trangThai, 'chua-ro')
-  assert.equal(mixed.done[0].text, 'Đã xác nhận duyệt 1/2 hồ sơ. Một hồ sơ cần làm mới Hộp việc để kiểm tra.')
+  assert.equal(mixed.done[0].text, 'Đã xác nhận duyệt 1/2 hồ sơ. Một hồ sơ cần làm mới Việc cần làm để kiểm tra.')
   const reopenedMixed = await setup(DUYET, { props: { ketQua: mixed.done[0] } }).mount()
-  assert.match(reopenedMixed.text, /Đã xác nhận duyệt 1\/2 hồ sơ\. Một hồ sơ cần làm mới Hộp việc để kiểm tra\./)
+  assert.match(reopenedMixed.text, /Đã xác nhận duyệt 1\/2 hồ sơ\. Một hồ sơ cần làm mới Việc cần làm để kiểm tra\./)
   assert.match(reopenedMixed.text, /Tạm ứng/)
-  assert.match(reopenedMixed.text, /Làm mới Hộp việc/)
+  assert.match(reopenedMixed.text, /Làm mới Việc cần làm/)
   assert.equal(hasClass(reopenedMixed, 'bg-amber-tint'), true)
   assert.equal(hasClass(reopenedMixed, 'bg-green-tint'), false)
   assert.equal(ticked(reopenedMixed), false)
@@ -152,18 +152,18 @@ test('three quick-approval outcome states (all / partial / zero), stale link hid
   assert.match(reopenedConflict.text, /Chưa duyệt được hồ sơ nào\./)
   assert.equal(hasHref(reopenedConflict, '#/viec/a'), true, 'still-open conflict task must keep Mở ↗ link')
 
-  // 8) Form 404 whose task cross-check failed (refresh: true, NO closed: true) -> shows Làm mới Hộp việc while keeping Mở ↗ link
+  // 8) Form 404 whose task cross-check failed (refresh: true, NO closed: true) -> shows Làm mới Việc cần làm while keeping Mở ↗ link
   const formCheckErr = setup(DUYET, {
     reply: {
       done: [],
-      skipped: [{ id: 'a', message: 'Không xác nhận được trạng thái việc khi đọc biểu mẫu. Hãy làm mới Hộp việc để kiểm tra.', refresh: true }],
+      skipped: [{ id: 'a', message: 'Không xác nhận được trạng thái việc khi đọc biểu mẫu. Hãy làm mới Việc cần làm để kiểm tra.', refresh: true }],
     },
   })
   const fcePage = await formCheckErr.mount()
   await fcePage.click('xac-nhan-lam-giup')
   const reopenedFce = await setup(DUYET, { props: { ketQua: formCheckErr.done[0] } }).mount()
   assert.match(reopenedFce.text, /Chưa duyệt được hồ sơ nào\./)
-  assert.match(reopenedFce.text, /Làm mới Hộp việc/)
+  assert.match(reopenedFce.text, /Làm mới Việc cần làm/)
   assert.equal(hasHref(reopenedFce, '#/viec/a'), true, 'unverified form-404 task without closed:true keeps Mở ↗ link')
 })
 
@@ -183,7 +183,7 @@ test('a return fills the open task, or goes to it first; nothing is sent', async
 
 test('the order only sorts the inbox view', async () => {
   const h: ActionCardLike = { viec: 'xep-viec', tieuDe: 'Thứ tự gợi ý', troLy: { viec: 'xep-viec', cau: 'x' }, muc: [{ id: 'c', dong: '1. C', lyDo: 'xem kỹ' }], boQua: [],
-    xacNhan: { nhan: 'Sắp hộp việc theo thứ tự này', cach: 'sap-xep', sapXep: ['c', 'a'] }, phu: { nhan: 'Duyệt nhanh nhóm này', cau: 'duyệt giúp các hồ sơ hợp lệ' } }
+    xacNhan: { nhan: 'Sắp danh sách việc theo thứ tự này', cach: 'sap-xep', sapXep: ['c', 'a'] }, phu: { nhan: 'Duyệt nhanh nhóm này', cau: 'duyệt giúp các hồ sơ hợp lệ' } }
   const s = setup(h, { props: { trang: { loai: 'hop-viec' } } })
   const asked: string[] = []
   const page = await mountSfc('features/tro-ly/TheLamGiup.vue', { h, callApi: async () => { throw new Error('no call') }, onXong: () => {}, onHoi: (c: string) => asked.push(c),

@@ -20,8 +20,8 @@ export const NODE_SIZE: CanvasSize = { w: 96, h: 96 }
 export const NOTE_SIZE: CanvasSize = { w: 200, h: 90 }
 export const LOOKUP_LIMIT = 20
 // What a start field can mean to the knowledge graph; equal to server/workflow/meanings.ts (contract.test.ts).
-export const MEANINGS = ['amount', 'unit', 'category', 'vendor'] as const
-export const MEANING_LABEL: Record<string, string> = { amount: 'Số tiền', unit: 'Đơn vị chịu chi', category: 'Loại chi', vendor: 'Nhà cung cấp (mã số thuế)' }
+export const MEANINGS = ['amount', 'unit', 'category', 'vendor', 'deadline', 'wording'] as const
+export const MEANING_LABEL: Record<string, string> = { amount: 'Số tiền', unit: 'Đơn vị chịu chi', category: 'Loại chi', vendor: 'Nhà cung cấp (mã số thuế)', deadline: 'Hạn: từ hôm nay trở đi', wording: 'Lời văn: được sửa khi cấp lại' }
 
 const FIXED_OBJECTS = ['giaoDien', 'moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
   'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'taskFields', 'deviceFields', 'dateFields', 'passkeySteps']

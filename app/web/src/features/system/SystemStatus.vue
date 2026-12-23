@@ -143,7 +143,7 @@ watch(inject(RELOAD)!, load)
     </div>
 
     <div v-if="hopDen" class="flex flex-wrap items-center gap-2 rounded-card border border-ash px-3.5 py-2.5 text-small">
-      <span class="font-medium">Hộp đen quyết định</span>
+      <span class="font-medium">Nhật ký quyết định</span>
       <UiBadge :tone="(hopDen.pending > 0 || hopDen.reconciling > 0) ? 'wait' : 'good'">{{ hopDen.pending > 0 ? 'Chờ phục hồi' : hopDen.reconciling > 0 ? 'Chờ đối chiếu' : 'Ổn định' }}</UiBadge>
       <span class="text-fog">{{ hopDenLine }}</span>
     </div>

@@ -2,6 +2,7 @@
 // Reading a process instance and its variables: plain functions, no I/O.
 import { shownValue } from '../workflow/forms.ts'
 import { keyOf } from '../workflow/system.ts'
+import { levelUpOf } from './level-up.ts'
 import type { FlowableVariable, FormProperty, RevisionChange } from './types.ts'
 
 export const varsOf = (list: FlowableVariable[] | null | undefined): Record<string, unknown> => Object.fromEntries((list ?? []).map((x) => [x.name, x.value]))
@@ -18,5 +19,9 @@ export const shownChanges = (props: FormProperty[], changes: unknown): RevisionC
 
 export { isReview } from '../workflow/bpmn.ts'
 export { parseTrail } from '../workflow/progress.ts'
-// Shown when a later rule check moved an already-approved request to a higher level.
-export const escalationOf = (v: Record<string, unknown>, current: unknown): string | null => (current && v.approvers && v.lyDoChuyenCap ? v.lyDoChuyenCap as string : null)
+// Shown when a later rule check moved an already-approved request to a higher level, or when its sender was the only approver of the open step.
+export const escalationOf = (v: Record<string, unknown>, current: { id?: string } | null | undefined): string | null => {
+  const up = levelUpOf(v, current)
+  if (up?.to) return `Người gửi là người duyệt duy nhất của bước này nên ${up.name} duyệt thay`
+  return current && v.approvers && v.lyDoChuyenCap ? v.lyDoChuyenCap as string : null
+}

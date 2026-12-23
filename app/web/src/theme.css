@@ -193,10 +193,20 @@
   html:has([data-action-bar]) { scroll-padding-bottom: 7rem; }
 }
 
-/* Until the assistant leaves its floating button (decision D53), the bar keeps the corner under it free. */
-@media (min-width: 520px) {
-  body:has(button.fixed[aria-controls='tro-ly-noi']) [data-action-bar] { padding-right: 4.5rem; }
+/* The daily places at the bottom of a phone (BottomNav.vue): the last row of the column, as the action bar is, and gone while a page
+   has such a bar. */
+@utility bottom-nav {
+  padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+  @media (min-height: 500px) {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+  }
 }
+@media (min-height: 500px) and (max-width: 759px) {
+  html:has(.bottom-nav) { scroll-padding-bottom: 5.5rem; }
+}
+body:has([data-action-bar]) .bottom-nav { display: none; }
 
 /* Two columns, a label then its value (a list of details). */
 @utility grid-cols-label-value {

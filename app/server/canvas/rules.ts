@@ -2,7 +2,7 @@
 // The data and organization rules of the graph checks (spec §6.1): groups, lookups, text, document and ledger, tables, screening.
 // Each message is the one spec.ts gives the same mistake.
 import { ENTRY, OUTPUT } from '../workflow/validate.ts'
-import { MEANING_LABEL } from '../workflow/meanings.ts'
+import { GRAPH_MEANINGS, MEANING_LABEL } from '../workflow/meanings.ts'
 import { UNSAFE_LITERAL, KEY, isLedgerUnit } from '../builder/spec.ts'
 import { ADMIN_ROLE } from '../workflow/ownership.ts'
 import { ISSUE, deriveKey } from './model.ts'
@@ -249,7 +249,7 @@ export function ruleFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): CanvasFin
     if (!ok) add('ledger-bgd', `Cần một bước duyệt của nhóm "${lc.roles?.find((r) => r.ma === 'ban-giam-doc')?.ten || 'Ban Giám đốc'}" trước bước "${kindTitle(lc, 'issue')}": phiếu vượt định mức do nhóm này duyệt`, at)
   })
   // What start fields mean to the knowledge graph (spec B9): one field per meaning, a type that holds it, amount with unit.
-  const meant = fields.filter((f) => f.meaning)
+  const meant = fields.filter((f) => f.meaning && GRAPH_MEANINGS.includes(f.meaning))
   rule(() => {
     const seen = new Set<string>()
     for (const f of meant) {
@@ -265,6 +265,12 @@ export function ruleFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): CanvasFin
   rule(() => {
     for (const f of meant) {
       if (f.meaning !== 'amount' && !['string', 'enum'].includes(f.type)) add('field-meaning-type', `Mục "${fieldName(f)}" phải là chữ hoặc chọn một để mang ý nghĩa "${(MEANING_LABEL as Record<string, string>)[f.meaning!]}"`, { ...atStart, field: f.id })
+    }
+  })
+  rule(() => {
+    for (const f of fields) {
+      if (f.meaning === 'deadline' && f.type !== 'date') add('field-meaning-type', `Mục "${fieldName(f)}" phải là một ngày để mang ý nghĩa "${MEANING_LABEL.deadline}"`, { ...atStart, field: f.id })
+      if (f.meaning === 'wording' && f.type !== 'string') add('field-meaning-type', `Mục "${fieldName(f)}" phải là chữ để mang ý nghĩa "${MEANING_LABEL.wording}"`, { ...atStart, field: f.id })
     }
   })
   rule(() => {

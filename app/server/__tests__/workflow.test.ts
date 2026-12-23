@@ -69,6 +69,7 @@ type WorkflowState = {
   revoked?: unknown
   issued?: Record<string, unknown>[]
   deployed?: number
+  holders?: Record<string, string[]> // who holds a role in Keycloak
 }
 
 async function fixture(t: TestContext, options: Partial<WorkflowState> = {}) {
@@ -84,11 +85,12 @@ async function fixture(t: TestContext, options: Partial<WorkflowState> = {}) {
     reviewContent: state.reviewContent ?? (async () => ({ flag: false, reason: '' })),
     suggestClarification: state.suggestClarification ?? (async () => ({ comment: 'Em bổ sung mục đích cụ thể giúp phòng.' })),
     draftForm: async () => ({ docType: 'xe-buyt', title: 'Đi xe buýt' }),
+    idp: async (path: string) => { const people = state.holders?.[path.split('/')[2]!]; return people ? { status: 200, body: people.map((username) => ({ username, enabled: true })) } : { status: 404, body: null } },
     putFile: async (key: string, body: unknown) => { state.file = { key, body } },
     getFile: async () => new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf', 'x-amz-meta-owner': 'sv1' } }),
     live: { publish: (e: unknown) => { if (state.liveFails) throw new Error('boom'); (state.events ??= []).push(e) } },
     reissue: async (doc: unknown, values: Record<string, unknown>, who: unknown) => { state.reissued = { doc, values, who }; return 'new-id' },
-    reissueFields: async () => [{ id: 'title', name: 'Nội dung', type: 'string', value: 'Cũ' }],
+    reissueFields: async () => ({ note: '', fields: [{ id: 'title', name: 'Nội dung', type: 'string', value: 'Cũ' }] }),
     ekgSync: { run: async () => ({}), touch: () => { if (state.touchFails) throw new Error('boom'); state.touches = (state.touches ?? 0) + 1 }, start() {} },
     gw: async (token: string | null, path: string, opts: WorkflowOpts = {}) => {
       state.paths.push({ token, path, body: opts.body })
@@ -921,6 +923,31 @@ test('a finished timeline lists the decisions by name, then the issued document'
   assert.equal(body.progress, null)
   assert.deepEqual(body.events.map((e: { text: string }) => e.text), ['Gửi đề nghị', 'Phòng CTSV duyệt: canbo yêu cầu bổ sung', 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt', 'Đã cấp văn bản'])
   assert.equal(body.events.at(-1).at, '2026-10-31T02:00:00.000Z')
+})
+
+test('a revoked paper: the sender reads it with the reason, in the list, on the page and in the history, then the way to the new one', async (t) => {
+  const { state, call } = await fixture(t, { requests: [{ id: 1, process_instance_id: 'p1', title: 'T' }],
+    histories: { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', startTime: '2026-10-30T01:00:00.000Z', endTime: '2026-10-31T02:00:00.000Z', endActivityId: 'end-approved' } },
+    ledger: [{ id: 'doc1', process_instance_id: 'p1', issued_at: '2026-10-31T02:00:00.000Z', replaces: null }],
+    docEvents: [{ document_id: 'doc1', kind: 'cap', at: '2026-10-31T02:00:00.000Z' }] })
+  state.vars = { ...state.vars, documentId: 'doc1', approvalTrail: JSON.stringify([{ step: 'Phòng CTSV duyệt', by: 'canbo', at: '2026-10-31T01:00:00.000Z', decision: 'duyet' }]) }
+  const list = async () => (await call('/api/requests', undefined, 'GET')).json()[0]
+  const page = async () => (await call('/api/requests/p1/timeline', undefined, 'GET')).json()
+  assert.deepEqual([(await list()).status, (await page()).paper], ['Đã duyệt', null])
+
+  state.docEvents!.push({ document_id: 'doc1', kind: 'thu-hoi', reason: 'Thông tin trên văn bản sai: Sai lớp', at: '2026-11-02T18:00:00.000Z' })
+  const row = await list(), one = await page()
+  assert.deepEqual([row.status, one.status, one.documentId, one.paper.revoked], ['Đã thu hồi', 'Đã thu hồi', 'doc1', true])
+  for (const said of [row.guidance.summary, one.paper.note]) assert.match(said, /^Văn bản đã bị thu hồi ngày 03\/11\/2026 và không còn giá trị. Lý do thu hồi: Thông tin trên văn bản sai\. Sai lớp\./)
+  assert.equal(one.events.at(-1).text, 'Đã thu hồi văn bản: Thông tin trên văn bản sai. Sai lớp')
+  assert.ok(one.resend, 'what a new copy may not correct is sent again')
+
+  state.ledger!.push({ id: 'doc2', process_instance_id: 'p1', issued_at: '2026-11-03T02:00:00.000Z', replaces: 'doc1' })
+  state.docEvents!.push({ document_id: 'doc2', kind: 'cap', reason: 'Ghi đúng lớp', at: '2026-11-03T02:00:00.000Z' })
+  const after = await page()
+  assert.deepEqual([(await list()).status, after.documentId, after.paper.revoked], ['Đã duyệt', 'doc2', false])
+  assert.match(after.paper.note, /^Văn bản đã được cấp lại ngày 03\/11\/2026, thay cho bản đã thu hồi/)
+  assert.deepEqual(after.events.slice(-2).map((e: { text: string }) => e.text), ['Đã thu hồi văn bản: Thông tin trên văn bản sai. Sai lớp', 'Đã cấp lại văn bản: Ghi đúng lớp'])
 })
 
 test('a completed review records the reviewer\'s full name in the trail', async (t) => {
@@ -2086,6 +2113,31 @@ test('nobody decides on a case they sent: single 403, batch skipped, the supplem
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'bo-sung', comment: 'Nêu rõ tuyến xe' } })).statusCode, 200)
   state.user = { username: 'sv1', roles: ['sinh-vien'] }
   assert.equal((await call('/api/tasks/t1', { values: { title: 'Đi xe buýt tuyến 19', docType: 'xe-buyt' } })).statusCode, 200)
+})
+
+test('a request that only its sender could approve is refused before anything starts, and the check before sending says so', async (t) => {
+  const { state, call } = await fixture(t, { holders: { ctsv: ['sv1'], 'ban-giam-doc': ['sv1'] } })
+  const body = { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt' } }
+  const res = await call('/api/requests', body)
+  assert.deepEqual([res.statusCode, res.json().code], [409, 'self-approval'])
+  assert.match(res.json().message, /^Chưa gửi được: bước “Phòng CTSV duyệt” chỉ có bạn duyệt được.*thêm một người vào/)
+  assert.deepEqual(state.writes.filter((w) => w.path.startsWith('/workflow/runtime') || w.path.startsWith('/data/requests')), [])
+  assert.match((await call('/api/agent/preflight', body)).json().nextSteps[0], /^Chưa gửi được/)
+  state.holders = undefined
+  const other = await fixture(t, { holders: { ctsv: ['sv1', 'officer'], 'ban-giam-doc': ['sv1'] } })
+  assert.equal((await other.call('/api/requests', body)).statusCode, 200)
+})
+
+test('a review that went to the next level: the sender reads who decides, whoever decides reads why, the history has it', async (t) => {
+  const up = JSON.stringify([{ task: 't1', step: 'Phòng CTSV duyệt', at: '2026-12-23T01:00:00.000Z', to: 'ban-giam-doc', name: 'Ban Giám đốc' }])
+  const { state, call } = await fixture(t, { user: { username: 'sv1', roles: ['ctsv'], token: 'user' }, requests: [{ id: 1, process_instance_id: 'p1', title: 'T' }] })
+  state.vars.lastLevelUp = up
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).json().ownRequestNote, 'Ban Giám đốc sẽ duyệt.')
+  assert.match((await call('/api/tasks/t1', { values: { decision: 'duyet' } })).json().message, /nên không tự duyệt được. Ban Giám đốc sẽ duyệt.$/)
+  assert.match((await call('/api/requests', undefined, 'GET')).json()[0].guidance.summary, /đang chờ Ban Giám đốc ở bước Phòng CTSV duyệt/)
+  assert.deepEqual((await call('/api/requests/p1/timeline', undefined, 'GET')).json().events.map((e: { text: string }) => e.text), ['Chuyển Ban Giám đốc duyệt bước Phòng CTSV duyệt, vì bạn là người duyệt duy nhất của bước này'])
+  state.user = { username: 'officer', roles: ['ctsv'] }
+  assert.match((await call('/api/tasks/t1', undefined, 'GET')).json().escalation, /người duyệt duy nhất/)
 })
 
 test('staff receive only permitted context, changes and linked fields and cannot inject another field', async (t) => {

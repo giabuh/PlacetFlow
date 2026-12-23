@@ -240,7 +240,7 @@ async function real(user: FakeUser, { empty = false, other = false, flagNote = f
     if (path.startsWith('/data/cau_hinh?')) return []
     if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
     if (path.startsWith('/data/plugin?')) return B.pluginManifests.map((manifest) => ({ id: manifest.id, version: manifest.version, enabled: true, manifest }))
-    if (path.startsWith('/data/document_events?')) return empty ? [] : [{ document_id: DOC, kind: 'cap', at: ago(8) }]
+    if (path.startsWith('/data/document_events?')) return empty ? [] : [{ document_id: DOC, kind: 'cap', at: ago(8) }, ...(path.includes('document_id=in.') ? [{ document_id: DOCS[1]!.id, kind: 'thu-hoi', reason: 'Cấp nhầm: x', at: ago(2) }] : [])]
     if (path.startsWith('/data/document_list?')) return empty ? [] : DOCS
     if (path.startsWith('/data/documents?')) return empty ? [] : DOCS.map(({ status, ...d }) => ({ ...d, process_instance_id: 'p4' }))
     if (path === '/data/dinh_muc_con_lai') return empty ? [] : [{ don_vi: 'hcth', nam: 2026, han_muc: 50000000, da_duyet: 18500000, con_lai: 31500000 }]
@@ -693,11 +693,11 @@ for (const key of ['xac-nhan-sinh-vien', 'duyet-to-trinh']) {
   })
 }
 
-test('mock /api/apps has the BFF shape and lists the three apps of apps.json', async () => {
+test('mock /api/apps has the BFF shape and lists the apps of apps.json', async () => {
   const [realApps] = await realAll('sv', ['/api/apps'])
   sameShape([realApps], [F.apps('sv'), F.apps('ctsv')])
-  assert.deepEqual(F.apps('sv').apps.map((a) => a.id), ['placetflow', 'chat', 'tai-khoan'])
-  assert.deepEqual(F.apps('ctsv').apps.map((a) => a.id), ['placetflow', 'chat', 'tai-khoan'])
+  assert.deepEqual(F.apps('sv').apps.map((a) => a.id), ['chat', 'mcp', 'tai-khoan'])
+  assert.deepEqual(F.apps('ctsv').apps.map((a) => a.id), ['chat', 'mcp', 'tai-khoan'])
 })
 
 test('mock operations list and board have the BFF shape and refuse unwatched processes', async () => {

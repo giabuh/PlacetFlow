@@ -189,7 +189,10 @@ async function step(
     const given = run.choices?.[node.id]
     const choice: CanvasDecision = (Array.isArray(given) ? given[Math.min(visit - 1, given.length - 1)] : given) ?? 'duyet'
     set(typed('decision', choice, 'text'))
-    return { port: kind === 'approval' ? choice : 'out', why: props.confirm === 'passkey' ? `${(DEFAULT_LABELS as Record<string, string>)[choice]}. Bước này cần passkey khi chạy thật` : (DEFAULT_LABELS as Record<string, string>)[choice] }
+    const from = props.groupFrom && vars.get(props.groupFrom)?.value
+    const groups = props.groups ?? (typeof from === 'string' ? from.split(',').map((g) => g.trim()).filter(Boolean) : [])
+    const alone = groups.length ? await run.whenAlone?.(groups) : ''
+    return { port: kind === 'approval' ? choice : 'out', why: [(DEFAULT_LABELS as Record<string, string>)[choice], props.confirm === 'passkey' && 'Bước này cần passkey khi chạy thật', alone].filter(Boolean).join('. ') }
   }
   if (kind === 'staff') {
     const sampled = withSamples(props.fields, run.staffValues?.[node.id])

@@ -52,7 +52,7 @@ const values = (i: number, fn: (vs: CanvasEnumValue[]) => CanvasEnumValue[]) => 
         <input :id="`i-f${i}-required`" type="checkbox" :checked="f.required" @change="patch(i, { required: ($event.target as HTMLInputElement).checked })" />
         Bắt buộc
       </label>
-      <UiField v-if="node.kind === 'start' && f.type !== 'file' && f.type !== 'date' && !isDeviceKind(f.type)" :id="`i-f${i}-meaning`" label="Ý nghĩa của mục">
+      <UiField v-if="node.kind === 'start' && f.type !== 'file' && !isDeviceKind(f.type)" :id="`i-f${i}-meaning`" label="Ý nghĩa của mục">
         <UiSelect :id="`i-f${i}-meaning`" :model-value="f.meaning || ''" :options="[{ value: '', label: 'Không' }, ...meanings(f).map((m) => ({ value: m, label: MEANING_LABEL[m] }))]" @update:model-value="mean(i, $event)" />
       </UiField>
       <div v-if="f.type === 'enum'" class="flex flex-col gap-2">

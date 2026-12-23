@@ -2,17 +2,23 @@
 // The page that explains how to connect an AI assistant (Claude, ChatGPT) to the MCP door.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { renderSfc } from '../../../../dev/render-sfc.mts'
+import { mountSfc } from '../../../../dev/mount-sfc.mts'
 
-test('the page shows the address, the client id and how to disconnect', async () => {
+const open = (props: Record<string, unknown> = {}) => {
   globalThis.location = { origin: 'https://placet.example' } as Location
-  const html = await renderSfc('features/integrations/KetNoiAI.vue', {})
-  for (const s of ['https://placet.example/mcp', 'placetflow-mcp', 'Tài khoản và mật khẩu', 'Làm được', 'Phải làm trên web', 'Cần biết', 'chưa thử']) assert.ok(html.includes(s), s)
+  return mountSfc('features/integrations/KetNoiAI.vue', props)
+}
+
+test('the steps of the chosen assistant carry the value each of them needs', async () => {
+  const page = await open()
+  assert.match(page.text, /Connectors[\s\S]*Dán địa chỉ[\s\S]*https:\/\/placet\.example\/mcp[\s\S]*Sao chép địa chỉ kết nối[\s\S]*placetflow-mcp[\s\S]*Sao chép mã kết nối/)
+  assert.doesNotMatch(page.text, /Developer mode/)
+  await page.press('ChatGPT')
+  assert.match(page.text, /Developer mode[\s\S]*https:\/\/placet\.example\/mcp[\s\S]*placetflow-mcp/)
+  assert.match(page.text, /Ngắt kết nối/)
 })
 
-test('copy buttons say what they copy in their visible text, with the acronyms intact', async () => {
-  globalThis.location = { origin: 'https://placet.example' } as Location
-  const html = await renderSfc('features/integrations/KetNoiAI.vue', {})
-  assert.ok(html.includes('Chép địa chỉ cửa MCP') && html.includes('Chép mã máy khách'))
-  assert.doesNotMatch(html, /aria-label="Chép/)
+test('what concerns the administrator is told to them only', async () => {
+  assert.doesNotMatch((await open()).text, /HTTPS công khai/)
+  assert.match((await open({ admin: true })).text, /HTTPS công khai/)
 })

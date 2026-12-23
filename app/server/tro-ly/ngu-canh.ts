@@ -114,7 +114,7 @@ export function factsTongQuan({ overview, banTin, nganSach, ky, today = vnToday(
 export async function docTrang(t: PageRef, get: AppReader, { docNganSach, today }: { docNganSach?: (() => Promise<NganSachRow[]>) | null; today?: string } = {}): Promise<PageContext | null> {
   if (t.loai === 'hop-viec') {
     const r = await docViecCho(get, { cho: true })
-    return r && { moTa: `Hộp việc: ${r.viec.length} việc đang chờ`, facts: r.facts }
+    return r && { moTa: `Việc cần làm: ${r.viec.length} việc đang chờ`, facts: r.facts }
   }
   if (t.loai === 'ho-so') {
     const enc = encodeURIComponent(t.id)

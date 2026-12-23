@@ -37,7 +37,7 @@ type DocItem = DocumentListItem & {
   student_changed?: boolean
 }
 type ReissueFormField = ReissueField & { name: string }
-type ReissueState = { doc: DocItem; fields: ReissueFormField[]; values: Record<string, string | number>; note: string; error: string }
+type ReissueState = { doc: DocItem; fields: ReissueFormField[]; kept: string; values: Record<string, string | number>; note: string; error: string }
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 
 const props = defineProps({ busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
@@ -67,11 +67,11 @@ const codeOf = (id: string) => (byId.value.get(id) ? docCode(byId.value.get(id)!
 const load = () => run('Đang tải…', async () => { docs.value = await props.callApi<DocumentsListResponse>('/documents') as DocItem[] })
 
 const download = (d: DocItem) => run('Đang tải PDF…', async () => {
-  saveBlob(await props.callApi<Blob>(`/documents/${d.id}/pdf`), pdfFilename(d.id, d.issued_at))
+  saveBlob(await props.callApi<Blob>(`/documents/${d.id}/pdf`), pdfFilename(d.id, d.issued_at, d.status === 'da-thu-hoi'))
 })
 
 const { blocked, open } = useOpenFile()
-const viewPdf = (d: DocItem) => run('Đang mở PDF…', () => open(d.id, pdfFilename(d.id, d.issued_at), () => props.callApi<Blob>(`/documents/${d.id}/pdf`)))
+const viewPdf = (d: DocItem) => run('Đang mở PDF…', () => open(d.id, pdfFilename(d.id, d.issued_at, d.status === 'da-thu-hoi'), () => props.callApi<Blob>(`/documents/${d.id}/pdf`)))
 
 function startRevoke(d: DocItem) {
   revoking.value = d
@@ -81,8 +81,8 @@ function startRevoke(d: DocItem) {
 }
 
 const startReissue = (d: DocItem) => run('Đang mở…', async () => {
-  const { fields } = await props.callApi<ReissueFieldsResponse>(`/documents/${d.id}/cap-lai`) as { fields: ReissueFormField[] }
-  reissuing.value = { doc: d, fields, values: Object.fromEntries(fields.map((f) => [f.id, f.value as string | number ?? ''])), note: '', error: '' }
+  const { fields, note: kept } = await props.callApi<ReissueFieldsResponse>(`/documents/${d.id}/cap-lai`) as { fields: ReissueFormField[]; note: string }
+  reissuing.value = { doc: d, fields, kept, values: Object.fromEntries(fields.map((f) => [f.id, f.value as string | number ?? ''])), note: '', error: '' }
 })
 
 // As revoke: a refusal (the budget, a field) keeps the dialog open with what was typed.
@@ -248,7 +248,7 @@ watch(inject(RELOAD)!, load)
 
         <div class="flex flex-wrap items-center gap-1.5 border-t border-ash pt-3">
           <UiButton size="sm" variant="primary" :disabled="!!busy" @click="viewPdf(d)">Xem PDF</UiButton>
-          <UiButton size="sm" :disabled="!!busy" @click="download(d)">Tải PDF</UiButton>
+          <UiButton size="sm" :disabled="!!busy" @click="download(d)">{{ d.status === 'da-thu-hoi' ? 'Tải bản đã thu hồi' : 'Tải PDF' }}</UiButton>
           <UiButton size="sm" :href="`/v/${d.id}`" target="_blank" rel="noopener">Mở trang kiểm chứng</UiButton>
           <BlockedTab v-if="blocked?.id === d.id" :url="blocked.url" class="w-full" />
           <UiDisclosure v-if="d.can_revoke || d.can_reissue" summary="Quản lý hiệu lực" class="w-full">
@@ -293,13 +293,13 @@ watch(inject(RELOAD)!, load)
           <input v-model="loai" type="radio" name="loai-thu-hoi" :value="k" class="accent-blue" /> {{ k }}
         </label>
       </fieldset>
-      <UiField id="revoke-note" label="Ghi chú nội bộ (không công khai)" required>
+      <UiField id="revoke-note" :label="`Ghi chú (${t('nguoiGui')} đọc được, không hiện công khai)`" required>
         <input id="revoke-note" v-model="ghiChu" required maxlength="400" :class="input" />
       </UiField>
     </UiDialog>
 
     <UiDialog :open="!!reissuing" :title="`Cấp lại ${t('vanBan')}`"
-      :description="reissuing ? `${reissuing.doc.doc_type_label} — ${codeOf(reissuing.doc.id)}: sửa mục sai rồi cấp. Không chạy lại các bước duyệt; số tiền không được tăng.` : ''"
+      :description="reissuing ? `${reissuing.doc.doc_type_label} — ${codeOf(reissuing.doc.id)}: ${reissuing.fields.length ? 'sửa chỗ sai rồi cấp.' : 'cấp một bản mới cùng nội dung.'} Không cần duyệt lại.` : ''"
       :confirm-label="`Cấp lại ${t('vanBan')}`" :confirm-disabled="!reissuing?.note.trim()" :busy="!!busy" @close="reissuing = null" @confirm="reissue">
       <template v-if="reissuing">
         <UiAlert v-if="reissuing.error" tone="error">{{ reissuing.error }}</UiAlert>
@@ -309,6 +309,7 @@ watch(inject(RELOAD)!, load)
           </select>
           <input v-else :id="`cap-lai-${f.id}`" v-model="reissuing.values[f.id]" :type="f.type === 'long' ? 'number' : f.type === 'date' ? 'date' : 'text'" :class="input" />
         </UiField>
+        <p v-if="reissuing.kept" class="text-small text-steel">{{ reissuing.kept }}</p>
         <!-- Not cap-lai-*: those ids are the form's own fields, and a form may have one named "note". -->
         <UiField id="ly-do-cap-lai" label="Lý do cấp lại (ghi vào sổ)" required>
           <input id="ly-do-cap-lai" v-model="reissuing.note" required maxlength="300" :class="input" />

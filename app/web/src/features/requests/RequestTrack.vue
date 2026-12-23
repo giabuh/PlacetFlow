@@ -49,12 +49,13 @@ const noun = computed(() => nounOf(app.value, t('hoSo')))
 const paperIssuedAt = () => timeline.value?.events?.findLast?.((e) => e.text?.startsWith('Đã cấp'))?.at ?? timeline.value?.events?.at(-1)?.at
 // The holder's paper opens or downloads here: the Văn bản page is for the groups that issue papers.
 const { blocked, open } = useOpenFile()
+const revoked = computed(() => !!timeline.value?.paper?.revoked)
 const openPaper = () => {
   const id = timeline.value!.documentId!
-  return run('Đang mở PDF…', () => open(id, pdfFilename(id, paperIssuedAt()), () => props.callApi<Blob>(`/documents/${id}/pdf`)))
+  return run('Đang mở PDF…', () => open(id, pdfFilename(id, paperIssuedAt(), revoked.value), () => props.callApi<Blob>(`/documents/${id}/pdf`)))
 }
 const downloadPaper = () => run('Đang tải PDF…', async () => {
-  saveBlob(await props.callApi<Blob>(`/documents/${timeline.value!.documentId}/pdf`), pdfFilename(timeline.value!.documentId, paperIssuedAt()))
+  saveBlob(await props.callApi<Blob>(`/documents/${timeline.value!.documentId}/pdf`), pdfFilename(timeline.value!.documentId, paperIssuedAt(), revoked.value))
 })
 
 // A file of the sender's own opens without a task.
@@ -124,6 +125,7 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
           <UiBadge v-if="timeline.overdue" tone="bad">Quá hạn</UiBadge>
         </p>
         <p v-if="timeline.status === 'Đã rút lại'" ref="withdrawn" tabindex="-1" class="max-w-prose focus:outline-none">Bạn đã rút lại {{ noun }} này. Không ai phải xử lý nữa.</p>
+        <UiAlert v-if="timeline.paper" id="paper-news" :tone="timeline.paper.revoked ? 'error' : 'info'" class="mb-3">{{ timeline.paper.note }}</UiAlert>
         <UiStepCards v-if="timeline.steps.length" :steps="timeline.steps" :task-id="timeline.taskId" :busy="busy" @supplement="supplement($event)" />
         <UiAlert v-for="o in orphans(timeline)" :key="o.seq" tone="error" class="mt-3">Niêm phong không khớp: {{ decisionLabel(o.decision) }} lúc {{ dateTime(o.at) }}</UiAlert>
         <ul v-if="sealed(timeline).length" class="mt-3 flex flex-col gap-1.5" aria-label="Niêm phong quyết định">
@@ -143,8 +145,8 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
             <UiButton v-if="startable" id="send-again" variant="primary" :disabled="!!busy" @click="correct">{{ timeline.status === 'Đã rút lại' ? `Tạo ${t('deNghi')} mới` : 'Sửa và gửi lại' }}</UiButton>
             <UiButton v-if="timeline.taskId && !hasStepSupplement(timeline)" variant="primary" :disabled="!!busy" @click="supplement(timeline.taskId)">Xử lý</UiButton>
             <template v-if="timeline.documentId">
-              <UiButton :disabled="!!busy" @click="downloadPaper">Tải PDF</UiButton>
-              <UiButton :variant="timeline.taskId ? 'secondary' : 'primary'" :disabled="!!busy" @click="openPaper">Xem {{ t('vanBan') }}</UiButton>
+              <UiButton :disabled="!!busy" @click="downloadPaper">{{ revoked ? 'Tải bản đã thu hồi' : 'Tải PDF' }}</UiButton>
+              <UiButton :variant="timeline.taskId || revoked ? 'secondary' : 'primary'" :disabled="!!busy" @click="openPaper">{{ revoked ? 'Xem bản đã thu hồi' : `Xem ${t('vanBan')}` }}</UiButton>
               <BlockedTab v-if="blocked?.id === timeline.documentId" :url="blocked.url" />
             </template>
           </div>

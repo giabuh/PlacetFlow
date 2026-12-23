@@ -1,13 +1,5 @@
 [
   {
-    "id": "placetflow",
-    "name": "Đề nghị và phê duyệt",
-    "description": "Gửi đề nghị, duyệt hồ sơ và tải kết quả có mã QR",
-    "url": "#/tong-quan",
-    "icon": "workspace",
-    "roles": ["*"]
-  },
-  {
     "id": "chat",
     "name": "Chat",
     "description": "Trao đổi theo phòng ban và nhận thông báo việc từ bot PlacetFlow",

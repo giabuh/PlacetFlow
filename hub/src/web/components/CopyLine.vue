@@ -1,23 +1,23 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { ref, onBeforeUnmount } from 'vue'
-const props = defineProps({ text: { type: String, required: true }, label: { type: String, default: 'Chép dòng này' } })
-const done = ref(false)
-const failed = ref(false)
+import UiButton from '@core-ui/UiButton.vue'
+
+const props = defineProps<{ text: string; label: string }>()
+const said = ref('')
 let timer: ReturnType<typeof setTimeout> | undefined
 async function copy() {
-  try { await navigator.clipboard.writeText(props.text); done.value = true; failed.value = false } catch { failed.value = true; done.value = false }
+  try { await navigator.clipboard.writeText(props.text); said.value = 'Đã sao chép' } catch { said.value = 'Hãy chọn dòng này rồi sao chép bằng tay' }
   clearTimeout(timer)
-  timer = setTimeout(() => { done.value = false; failed.value = false }, 2000)
+  timer = setTimeout(() => { said.value = '' }, 3000)
 }
 onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <template>
-  <div class="my-1.5 flex items-center gap-2 rounded-input bg-ink px-2.5 py-2 text-slate-200">
-    <code class="min-w-0 flex-1 break-all font-mono text-small text-[#e2e8f0]">{{ text }}</code>
-    <button type="button" :aria-label="label" class="shrink-0 cursor-pointer rounded-button border border-[#334155] bg-[#1e293b] px-2.5 py-1 text-small text-[#e2e8f0] hover:bg-[#334155]" @click="copy">
-      {{ done ? 'Đã chép' : failed ? 'Không chép được' : 'Chép' }}
-    </button>
+  <div class="flex flex-wrap items-center gap-2">
+    <code class="min-w-0 grow basis-48 rounded-input border border-ash bg-paper-soft px-3 py-1.5 font-mono text-micro break-all select-all">{{ text }}</code>
+    <UiButton size="sm" icon="copy" :aria-label="label" @click="copy">Sao chép</UiButton>
+    <span role="status" class="text-micro text-fog" :class="said ? 'basis-full' : 'sr-only'">{{ said }}</span>
   </div>
 </template>

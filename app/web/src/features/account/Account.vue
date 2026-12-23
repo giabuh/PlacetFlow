@@ -2,7 +2,7 @@
 <!-- "Tài khoản và mật khẩu": who the organization knows this person as, a new password, and the fingerprint or face that confirms a
      decision. Both happen on Keycloak's own pages (kc_action), which come back here. -->
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, type PropType } from 'vue'
 import type { PasskeyStatusResponse } from '../../../../server/requests/types.ts'
 import { takeAction } from '../../core/account-action.ts'
 import { api, kc } from '../../core/api.ts'
@@ -22,16 +22,17 @@ const ended = takeAction(globalThis.location?.hash ?? '')
 const result = computed(() => {
   if (!ended) return null
   const password = ended.action === PASSWORD
-  if (ended.status === 'success') return { tone: 'good', text: password ? 'Đã đổi mật khẩu. Lần sau hãy đăng nhập bằng mật khẩu mới.' : 'Đã đăng ký. Khi một bước duyệt hỏi, hãy dùng vân tay hoặc khuôn mặt trên thiết bị này.' }
-  if (ended.status === 'cancelled') return { tone: 'info', text: password ? 'Bạn đã dừng giữa chừng. Mật khẩu cũ vẫn dùng được.' : 'Bạn đã dừng giữa chừng. Thiết bị này chưa được đăng ký.' }
-  return { tone: 'error', text: password ? 'Chưa đổi được mật khẩu. Mật khẩu cũ vẫn dùng được, hãy thử lại.' : 'Chưa đăng ký được thiết bị này, hãy thử lại.' }
+  if (ended.status === 'success') return { tone: 'good', text: password ? 'Đã đổi mật khẩu. Lần sau hãy đăng nhập bằng mật khẩu mới.' : 'Đã cài đặt trên máy này. Khi một bước hỏi, hãy chạm vân tay hoặc nhìn vào máy.' }
+  if (ended.status === 'cancelled') return { tone: 'info', text: password ? 'Bạn đã dừng giữa chừng. Mật khẩu cũ vẫn dùng được.' : 'Bạn đã dừng giữa chừng. Máy này chưa được cài đặt.' }
+  return { tone: 'error', text: password ? 'Chưa đổi được mật khẩu. Mật khẩu cũ vẫn dùng được, hãy thử lại.' : 'Chưa cài đặt được trên máy này, hãy thử lại.' }
 })
 
+const props = defineProps({ callApi: { type: Function as PropType<(path: string) => Promise<unknown>>, default: api } })
 const registered = ref<boolean | null>(null)
 const error = ref(false)
 async function check() {
   error.value = false
-  try { registered.value = (await api<PasskeyStatusResponse>('/me/passkey')).registered === true } catch { error.value = true }
+  try { registered.value = (await props.callApi('/me/passkey') as PasskeyStatusResponse).registered === true } catch { error.value = true }
 }
 onMounted(check)
 const start = (action: string) => kc.login({ action, redirectUri: globalThis.location.href })
@@ -55,15 +56,15 @@ const start = (action: string) => kc.login({ action, redirectUri: globalThis.loc
     </UiPanel>
     <UiPanel title="Xác nhận bằng vân tay hoặc khuôn mặt">
       <template v-if="registered !== null && !error" #actions>
-        <UiBadge :tone="registered ? 'good' : 'neutral'">{{ registered ? 'Đã đăng ký' : 'Chưa đăng ký' }}</UiBadge>
+        <UiBadge :tone="registered ? 'good' : 'neutral'">{{ registered ? 'Đã sẵn sàng' : 'Chưa cài đặt' }}</UiBadge>
       </template>
-      <p class="mb-3">Một số bước duyệt quan trọng hỏi thêm vân tay, khuôn mặt hoặc mã PIN của thiết bị để chắc chắn là bạn. Bạn chỉ cần đăng ký khi có bước hỏi tới, trên thiết bị bạn dùng để duyệt.</p>
-      <div v-if="error" class="flex flex-col items-start gap-3">
-        <UiAlert tone="error">Chưa kiểm tra được bạn đã đăng ký hay chưa.</UiAlert>
-        <UiButton @click="check">Thử lại</UiButton>
-      </div>
-      <p v-else-if="registered === null" class="text-fog">Đang kiểm tra…</p>
-      <UiButton v-else id="register-passkey" @click="start(PASSKEY)">{{ registered ? 'Đăng ký thêm thiết bị' : 'Đăng ký thiết bị này' }}</UiButton>
+      <p>Một vài bước quan trọng cần chắc chắn là chính bạn. Khi đó, thay vì gõ mật khẩu, bạn chạm vân tay, nhìn vào máy hoặc nhập mã PIN của máy. Vân tay và khuôn mặt không rời khỏi máy của bạn.</p>
+      <UiAlert v-if="error" tone="error" class="mt-3">Chưa kiểm tra được thiết bị nào đã đăng ký.<template #action><UiButton size="sm" @click="check">Thử lại</UiButton></template></UiAlert>
+      <p v-else-if="registered === null" role="status" class="mt-3 text-fog">Đang kiểm tra…</p>
+      <template v-else>
+        <p class="mt-2 mb-3 text-steel">{{ registered ? 'Bạn chỉ cần thêm khi dùng máy hoặc điện thoại khác.' : 'Nếu chưa gặp bước nào hỏi, bạn chưa cần cài đặt. Khi cần, PlacetFlow sẽ nhắc.' }}</p>
+        <UiButton id="passkey-add" @click="start(PASSKEY)">{{ registered ? 'Thêm thiết bị khác' : 'Cài đặt trên máy này' }}</UiButton>
+      </template>
     </UiPanel>
     <p class="text-small text-fog">
       Cần gỡ một thiết bị đã đăng ký, đăng xuất ở máy khác hoặc ngắt trợ lý AI đã kết nối?

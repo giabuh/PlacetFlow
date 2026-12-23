@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The floating assistant's talk, kept in the browser for one person until they sign out: a reload, another page or signing in again
+// The assistant's talk, kept in the browser for one person until they sign out: a reload, another page or signing in again
 // after an expired session finds it. It can hold what cases say, so signing out removes it, and so does somebody else signing in.
 
 import type { DeNghiDraft, HanhDongCard, HoiDapChi, HoiDapCitation, HoiLai, KhaNangPayload, LuaChon, TroLyAnswer } from '../../../../server/tro-ly/types.ts'
@@ -68,12 +68,6 @@ export function forgetTalk(): void {
   forget()
   signedOut = true
 }
-
-// The launcher's distance from the right and bottom edges, kept so the whole button stays on screen.
-export const clampSpot = ({ right, bottom }: { right: number; bottom: number }, w: number, h: number, size = 56, gap = 8): { right: number; bottom: number } => ({
-  right: Math.round(Math.min(Math.max(gap, right), w - size - gap)),
-  bottom: Math.round(Math.min(Math.max(gap, bottom), h - size - gap)),
-})
 
 // The suggestion bubbles: examples not asked yet in this talk.
 export const suggestionsFor = (examples: string[], tin: Array<{ ai: boolean; text?: string }>, n = 3): string[] => examples.filter((e) => !tin.some((m) => !m.ai && m.text === e)).slice(0, n)

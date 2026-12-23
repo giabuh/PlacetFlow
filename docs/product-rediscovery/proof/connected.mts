@@ -37,7 +37,7 @@ try {
   await page.getByText('Không tìm thấy yêu cầu đăng ký của bạn.').waitFor()
   assert.ok(!(await page.locator('body').innerText()).includes('Màu nước'))
   await open('tp','quy-trinh')
-  await page.getByText(/Danh mục/i).first().waitFor()
+  await page.getByRole('heading',{level:1,name:'Tạo đề nghị'}).waitFor()
   assert.equal(await button(/Ghi danh học viên/).count(),0)
   assert.deepEqual(errors,[])
   console.log('Catalog, dashboard, inbox, personal history, reload and a different account passed.')

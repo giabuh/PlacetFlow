@@ -13,5 +13,8 @@ export function validBase(text: unknown): string | null {
   return u.origin + u.pathname.replace(/\/+$/, '')
 }
 
-export const pluginLink = (base: string, id: string): string => `${base}/#/plugin?tab=catalog&plugin=${encodeURIComponent(id)}`
-export const packLink = (base: string): string => `${base}/#/cai-dat`
+// Addresses inside PlacetFlow, after the visitor's own base.
+export const pluginPath = (id: string): string => `/#/plugin?tab=catalog&plugin=${encodeURIComponent(id)}`
+export const PACK_PATH = '/#/cai-dat?tab=pack'
+export const CANVAS_PATH = '/#/khung-ve'
+export const REGISTERS_PATH = '/#/so-du-lieu'
