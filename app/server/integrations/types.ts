@@ -35,8 +35,6 @@ export type RunningServices = Partial<Record<AppNeed, boolean>>
 export type GitlabUserInput = {
   id?: string
   username?: string
-  firstName?: string
-  lastName?: string
   name?: string
   email?: string
 }

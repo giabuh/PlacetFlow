@@ -112,7 +112,7 @@ export const systemStatus = () => ({
 const PORTAL_APPS = [
   { id: 'chat', name: 'Chat', description: 'Trao đổi theo phòng ban và nhận thông báo việc từ bot PlacetFlow', url: '/chat/oauth/gitlab/login', icon: 'chat', external: true, roles: ['*'] },
   { id: 'mcp', name: 'Kết nối trợ lý AI', description: 'Dùng PlacetFlow từ Claude hoặc ChatGPT bằng tài khoản của bạn', url: '#/ket-noi-ai', icon: 'app', external: false, roles: ['*'] },
-  { id: 'tai-khoan', name: 'Tài khoản của tôi', description: 'Đổi mật khẩu và xem các phiên đăng nhập một lần đang mở', url: '/auth/realms/placetflow/account/', icon: 'account', external: true, roles: ['*'] },
+  { id: 'tai-khoan', name: 'Tài khoản và mật khẩu', description: 'Đổi mật khẩu, đăng ký vân tay hoặc khuôn mặt để xác nhận', url: '#/tai-khoan', icon: 'account', external: false, roles: ['*'] },
 ]
 export const apps = (who = 'ctsv') => ({
   apps: PORTAL_APPS

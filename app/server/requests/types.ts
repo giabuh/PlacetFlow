@@ -8,6 +8,7 @@ import type { createHopDenOutbox } from '../ekg/hop-den-outbox.ts'
 import type { createImpactService } from '../ekg/service.ts'
 import type { createSync } from '../ekg/sync.ts'
 import type { LiveHub, RequestSeal } from '../ekg/types.ts'
+import type { RecordName } from '../org/record-name.ts'
 import type { TermKey, Terms } from '../org/types.ts'
 import type { LinkedBlock, RuleResult, SourceRegistry, StaffStep } from '../sources/types.ts'
 import type { Withdrawal } from './withdraw.ts'
@@ -384,6 +385,7 @@ export type RequestAccessCtx = {
   taskForm: (svc: string, taskId: string) => Promise<FormProperty[]>
   startForm: (svc: string, processId: string) => Promise<FormProperty[]>
   deviceInfoOf: (svc: string, definitionId: string) => Promise<DeviceInfo>
+  recordName: RecordName
   ekg?: ReturnType<typeof createImpactService> | null
   ekgSync?: ReturnType<typeof createSync> | null
   hopDenOutbox?: ReturnType<typeof createHopDenOutbox> | null

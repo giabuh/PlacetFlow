@@ -832,6 +832,13 @@ try {
     await act(probe, kept.id, step('xem'), 1, 'bo-sung', probe.graph, { comment: 'Thiếu' })
     assert.deepEqual([(await track(kept.id)).canWithdraw, (await takeBack(kept.id)).body.code], [false, 'withdraw-late'])
     assert.equal(inEngineDb("select count(*) from act_ru_execution where suspension_state_=2"), '0', 'nothing is left suspended')
+    assert.equal(inEngineDb("select count(*) from act_ru_variable where name_='lastWithdrawer'"), '0', 'nor marked')
+    // An operator's suspension is no withdrawal: it stands, and the case can be taken back once it runs again.
+    const held = (await send(probe, 1, good('RUT-3'))).id, at = '/workflow/runtime/process-instances/' + held
+    await raw(at, { action: 'suspend' }, 'PUT')
+    assert.deepEqual([(await takeBack(held)).body.code, (await raw<{ suspended: boolean }>(at)).suspended], ['withdraw-paused', true])
+    await raw(at, { action: 'activate' }, 'PUT')
+    ok(await takeBack(held))
   })
   await check('a sender takes a request back while somebody acts on it, 40 times: one of them wins, the other is told', async () => {
     const wrong: string[] = [], won = { sender: 0, handler: 0 }
@@ -848,6 +855,7 @@ try {
       // Whoever won: a case that runs on takes the next step.
       if (row.outcome === 'open') assert.equal((await raw<{ suspended: boolean }>('/workflow/runtime/process-instances/' + id)).suspended, false)
     }
+    assert.equal(inEngineDb("select count(*) from act_ru_variable where name_='lastWithdrawer'"), '0', 'a withdrawal that came too late leaves no mark')
     console.log('     the sender ' + won.sender + ' times, the handler ' + won.handler + ' times')
     assert.deepEqual(wrong, [])
   })

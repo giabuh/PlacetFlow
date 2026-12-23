@@ -322,11 +322,12 @@ test('sync makes the chat account of every enabled company account that has none
     return f.mm<T>(method, path, body)
   }
   const kc = [{ id: 'beec5d8f-14e6-4fb4-a94d-155d3ea1938b', username: 'giamdoc' },
-    { id: '07156ad2-27bf-44b8-be4c-9740eff6e6ec', username: 'nv.mkt', firstName: 'An', lastName: 'Nguyễn Văn', email: 'an@x.vn' },
+    { id: '07156ad2-27bf-44b8-be4c-9740eff6e6ec', username: 'nv.mkt', firstName: 'Giám', lastName: 'Đốc', email: 'an@x.vn' },
     { id: '11111111-2222-3333-4444-555555555555', username: 'trung' },
     { id: '22222222-2222-3333-4444-555555555555', username: 'nghi.viec', enabled: false }]
   const idp = async <T = unknown>(path: string) => ({ status: 200, body: path.startsWith('/users?') ? kc as T : [] as T })
-  await createNotifier({ mm, gw: f.gw, bffToken: async () => 'svc', idp, url, log: { warn() {} } }).sync()
+  const gw = async <T = unknown>(svc: string, path: string, opts?: GwOptions): Promise<T> => (path === '/data/ns_can_bo?select=ma_cb,ho_ten' ? [{ ma_cb: 'nv.mkt', ho_ten: 'Nguyễn Văn An' }] as T : f.gw<T>(svc, path, opts))
+  await createNotifier({ mm, gw, bffToken: async () => 'svc', idp, url, log: { warn() {} } }).sync()
   assert.deepEqual(made.map((u) => u.username), ['nv.mkt', 'trung'], 'only the missing, enabled ones; a refusal does not stop the rest')
   assert.deepEqual(made[0], { username: 'nv.mkt', email: 'an@x.vn', first_name: 'Nguyễn', last_name: 'Văn An', auth_service: 'gitlab', auth_data: String(parseInt('07156ad227bf4', 16)) })
 })

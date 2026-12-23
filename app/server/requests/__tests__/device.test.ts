@@ -163,7 +163,7 @@ test('device fields never reach the AI: the draft tool, the clarification and th
   assert.ok(!seen.some((b) => b.includes('Ảnh hiện trường')))
 })
 
-test('upload: the body must match its declared image type', async (t) => {
+test('upload: the body must match its declared type', async (t) => {
   const stored: string[] = []
   const app = await buildApp({ logger: false, verifyUser: async () => ({ username: 'u', roles: [], token: 'x' }) as unknown as AuthUser, bffToken: async () => 's',
     gw: async () => assert.fail('no gateway call'), putFile: async (k) => { stored.push(k) } })
@@ -173,11 +173,43 @@ test('upload: the body must match its declared image type', async (t) => {
   const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2])
   assert.equal((await post('image/png', png)).statusCode, 200)
   assert.equal((await post('image/jpeg', jpg)).statusCode, 200)
-  for (const [type, body] of [['image/png', jpg], ['image/jpeg', png], ['image/png', Buffer.from('hello')], ['image/jpeg', Buffer.from([0xff])]] as [string, Buffer][]) {
+  for (const [type, body] of [['image/png', jpg], ['image/jpeg', png], ['image/png', Buffer.from('hello')], ['image/jpeg', Buffer.from([0xff])], ['application/pdf', Buffer.from('<html>')], ['application/pdf', png], ['application/pdf; charset=x', Buffer.concat([Buffer.alloc(1024, 32), Buffer.from('%PDF-1.7')])]] as [string, Buffer][]) {
     const r = await post(type, body)
     assert.equal(r.statusCode, 400)
-    assert.match((r.json() as { error?: string }).error ?? r.body, /không đúng định dạng ảnh/)
+    assert.match((r.json() as { error?: string }).error ?? r.body, /Nội dung tệp không phải là (PDF|ảnh PNG|ảnh JPEG)/)
   }
   assert.equal((await post('text/plain', Buffer.from('hello'))).statusCode, 200)
-  assert.equal(stored.length, 3)
+  assert.equal((await post('application/pdf', Buffer.from('%PDF-1.4'))).statusCode, 200)
+  assert.equal((await post('application/pdf', Buffer.from('\ufeff\n%PDF-1.4'))).statusCode, 200, 'readers accept a few bytes before the header')
+  assert.equal(stored.length, 5)
+})
+
+test('upload: what is stored is the type that was checked, without what the sender wrote after it', async (t) => {
+  const types: string[] = []
+  const app = await buildApp({ logger: false, verifyUser: async () => ({ username: 'u', roles: [], token: 'x' }) as unknown as AuthUser, bffToken: async () => 's',
+    gw: async () => assert.fail('no gateway call'), putFile: async (_k, _body, type) => { types.push(type) } })
+  t.after(() => app.close())
+  for (const [type, body] of [['application/pdf;a, text/html', '<script>1</script>%PDF-'], ['Application/PDF', '%PDF-1.4'], ['text/plain; charset=utf-8', 'x']])
+    assert.equal((await app.inject({ method: 'POST', url: '/api/files', headers: { authorization: 'Bearer x', 'content-type': type }, payload: Buffer.from(body!) })).statusCode, 200, type)
+  assert.deepEqual(types, ['application/pdf', 'application/pdf', 'text/plain'])
+})
+
+test('upload: the name says the same type as the claim, also when it is long', async (t) => {
+  const stored: string[] = []
+  const app = await buildApp({ logger: false, verifyUser: async () => ({ username: 'u', roles: [], token: 'x' }) as unknown as AuthUser, bffToken: async () => 's',
+    gw: async () => assert.fail('no gateway call'), putFile: async (k) => { stored.push(k.split('/')[1]!) } })
+  t.after(() => app.close())
+  const post = (type: string, body: string, name: string) => app.inject({ method: 'POST', url: '/api/files',
+    headers: { authorization: 'Bearer x', 'content-type': type, 'x-file-name': encodeURIComponent(name) }, payload: Buffer.from(body) })
+  // Any bytes may call themselves text, so a text named as a paper or as a program would reach the approver under that name.
+  for (const [type, body, name] of [['text/plain', 'junk', 'hop-dong.pdf'], ['text/plain', 'MZ', 'bang-luong.exe'], ['application/pdf', '%PDF-1.4', 'trang.html'],
+    ['application/pdf', '%PDF-1.4', 'x'.repeat(96) + '.hta.pdf.exe']] as const) {
+    const r = await post(type, body, name)
+    assert.equal(r.statusCode, 400, name)
+    assert.match(r.body, /đuôi tên/, name)
+  }
+  assert.deepEqual(stored, [])
+  for (const [type, body, name] of [['application/pdf', '%PDF-1.4', 'Hợp đồng.PDF'], ['text/plain', 'x', 'ghi chú.txt'], ['application/pdf', '%PDF-1.4', 'a'.repeat(120) + '.pdf']] as const)
+    assert.equal((await post(type, body, name)).statusCode, 200, name)
+  assert.deepEqual(stored, ['Hợp_đồng.PDF', 'ghi_chú.txt', 'a'.repeat(96) + '.pdf'])
 })

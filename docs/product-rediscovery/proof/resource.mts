@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { createServer } from 'node:http'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
-import { makeEnv, login, call, repoPackFiles } from '../../../hub/test/helpers.ts'
+import { login, call, repoPackFiles } from '../../../hub/test/helpers.ts'
+import { serveHub } from '../../../hub/test/serve.mts'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({executablePath:process.env.CHROME_PATH})
 const admin = await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
@@ -15,7 +15,7 @@ const screenshot = async (name:string) => {
   assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   if (process.env.CAPTURE_DIR) await admin.screenshot({path:process.env.CAPTURE_DIR+'/'+name+'.png'})
 }
-let server
+let hub: Awaited<ReturnType<typeof serveHub>> | undefined
 try {
   const base = 'http://127.0.0.1:'+(process.env.VITE_PORT||'5196')+'/?as=admin&instant#/so-du-lieu'
   await admin.goto(base)
@@ -31,43 +31,32 @@ try {
   const content = readFileSync(await exported.path(),'utf8')
   assert.deepEqual(JSON.parse(content).inspection,{due:1,team:0})
   assert.doesNotMatch(content,/schedule|reader|owner|rows|webhook/)
-  const env = await makeEnv()
+  hub = await serveHub()
+  const { env } = hub
   const author = await login(env,1,'tacgia'), boss = await login(env,9,'duytri')
   for (const [slug,files] of [['asset-checks',[{name:'resource.json',content}]],['three-flows',repoPackFiles()]]) {
     const upload = await call(env,'POST','/api/upload',{cookie:author,body:{kind:'pack',slug,version:'1.0.0',tags:['khac'],files}})
     assert.equal(upload.status,201,upload.text)
     assert.equal((await call(env,'POST','/api/review/'+upload.json.id+'/approve',{cookie:boss,body:{}})).status,200)
   }
-  server = createServer(async (req,reply) => {
-    const u = new URL(req.url,'http://localhost')
-    if (u.pathname.startsWith('/api/')) {
-      const res = await call(env,'GET',u.pathname+u.search)
-      reply.writeHead(res.status,Object.fromEntries(res.headers.entries()))
-      reply.end(res.raw)
-      return
-    }
-    const asset = /^\/assets\/[\w.-]+\.(js|css)$/.exec(u.pathname)
-    reply.setHeader('Content-Type',asset ? (asset[1]==='js'?'text/javascript':'text/css') : 'text/html')
-    reply.end(readFileSync('hub/dist'+(asset?u.pathname:'/index.html')))
-  })
-  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
-  await admin.goto('http://127.0.0.1:'+server.address().port+'/')
+  await admin.goto(hub.url+'/')
   await admin.keyboard.press('Tab')
   assert.equal(await admin.evaluate(()=>document.activeElement.getAttribute('href')),'#hub-content')
   await admin.keyboard.press('Enter')
   await admin.waitForFunction(()=>document.activeElement.id==='hub-content')
   await admin.locator('#tim').fill('xyz-no-resource')
-  await admin.getByText(/Không có mục nào khớp/).waitFor()
+  await admin.getByText('Không có mẫu nào khớp').waitFor()
   await admin.locator('#tim').press('Escape')
   assert.equal(await admin.locator('#tim').inputValue(),'')
-  const filter = admin.getByLabel('Loại tài nguyên')
-  await filter.selectOption('application')
+  const kinds = admin.getByRole('group',{name:'Loại mẫu'})
+  await kinds.getByRole('button',{name:/Quy trình và ứng dụng/}).click()
   await admin.locator('a[href="/goi/three-flows"]').waitFor()
-  await filter.selectOption('automation')
+  await kinds.getByRole('button',{name:/Sổ và lịch nhắc/}).click()
+  await admin.locator('a[href="/goi/three-flows"]').waitFor({state:'detached'})
   await admin.locator('a[href="/goi/asset-checks"]').waitFor()
   await screenshot('discovery')
   await admin.locator('a[href="/goi/asset-checks"]').click()
-  await admin.getByText(/Trong Sổ dữ liệu/).waitFor()
+  await admin.getByText('Bấm nút nhập mẫu rồi chọn tệp vừa tải').waitFor()
   const [archive] = await Promise.all([admin.waitForEvent('download'),admin.getByText('Tải về (.zip)').click()])
   const bytes = readFileSync(await archive.path())
   await admin.goto(base)
@@ -100,4 +89,4 @@ try {
 } catch(e) {
   console.error(errors,(await admin.locator('body').innerText()).slice(-800))
   throw e
-} finally { await browser.close(); server?.close() }
+} finally { await browser.close(); hub?.close() }

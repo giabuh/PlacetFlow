@@ -79,7 +79,7 @@ const forAdmin = [
 
     <UiPanel title="Trợ lý được làm gì">
       <ul class="flex list-disc flex-col gap-2 pl-5"><li v-for="s in may" :key="s">{{ s }}</li></ul>
-      <p class="mt-3 text-small text-fog">Ngắt kết nối: mở menu tài khoản → Tài khoản và mật khẩu → Applications, rồi gỡ “Trợ lý AI (Claude, ChatGPT)”.</p>
+      <p class="mt-3 text-small text-fog">Ngắt kết nối: mở menu tài khoản → Tài khoản và mật khẩu → Mở trang quản lý đăng nhập → Applications, rồi gỡ “Trợ lý AI (Claude, ChatGPT)”.</p>
     </UiPanel>
 
     <UiDisclosure framed summary="Chi tiết kỹ thuật">

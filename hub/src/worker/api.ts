@@ -7,7 +7,8 @@ import { requireUser, requireMaintainer, sessionOf, isMaintainer } from './auth.
 import * as q from './db.ts'
 import { publishWith, bundleOf } from './catalog.ts'
 import { loadKey, sha256Hex } from './sign.ts'
-import { TAGS, fold, cmpSemver, checkTags, checkVersionRules, checkPlugin, checkPack, applicationView, layoutView } from './rules.ts'
+import { TAGS, fold, matches, cmpSemver, checkTags, checkVersionRules, checkPlugin, checkPack, applicationView, layoutView } from './rules.ts'
+import { runnable } from '../resources.ts'
 import type { ApprovedPluginRow, CatalogGuard, EntryKind, EntryListRow, EntryRow, HubEnv, InsertEntryInput, PackFile, PackGraph, PackNeed, PublishResult, ReviewAction, SessionUser, VersionRuleInput } from './types.ts'
 
 type RouteParams = { url: URL; id: string; kind: EntryKind; slug: string; version: string }
@@ -22,7 +23,7 @@ const KINDS: readonly string[] = ['plugin', 'pack']
 const text = (body: BodyInit | Uint8Array | null, type: string, extra: Record<string, string> = {}): Response => new Response(body as BodyInit | null, { headers: { 'content-type': type, ...extra } })
 const download = (name: string): Record<string, string> => ({ 'content-disposition': `attachment; filename="${name}"` })
 const notFound = (): HubError => new HubError(404, 'Không tìm thấy')
-const brief = <T extends { search: string }>({ search, ...e }: T): Omit<T, 'search'> => e
+const brief = <T extends { search: string; image?: unknown; repository?: unknown; processes?: unknown }>({ search, image, repository, processes, ...e }: T): Omit<T, 'search' | 'image' | 'repository' | 'processes'> => e
 
 // Latest approved version per (kind, slug).
 function latestApproved(rows: EntryListRow[]): EntryListRow[] {
@@ -33,6 +34,9 @@ function latestApproved(rows: EntryListRow[]): EntryListRow[] {
   }
   return [...best.values()]
 }
+
+// What the packs of the hub can rely on: the plugins it has, each with whether it can run.
+const pluginsOf = (live: EntryListRow[]) => new Map(latestApproved(live.filter((r) => r.kind === 'plugin')).map((r) => [r.slug, { title: r.title, ready: runnable(r) }]))
 
 // Shared by check and upload: every rule, plus the row to store.
 async function analyse(env: HubEnv, user: SessionUser, body: UploadBody | null | undefined): Promise<{ problems: string[]; warnings: string[]; title: string; entry: InsertEntryInput | null }> {
@@ -78,7 +82,8 @@ async function upload(req: Request, env: HubEnv): Promise<Response> {
   const user = await requireUser(req, env)
   const { problems, entry } = await analyse(env, user, await readJson(req, MAX_BODY) as UploadBody | null | undefined)
   if (problems.length) return json({ message: problems[0], problems }, 400)
-  if (await q.uploadsSince(env.DB, user.id, new Date(Date.now() - DAY).toISOString()) >= 20) throw new HubError(429, 'Bạn đã tải lên đủ 20 lần trong 24 giờ')
+  // Maintainers approve what is uploaded anyway, and filling a new hub takes more than a day's share.
+  if (!isMaintainer(env, user.id) && await q.uploadsSince(env.DB, user.id, new Date(Date.now() - DAY).toISOString()) >= 20) throw new HubError(429, 'Bạn đã tải lên đủ 20 lần trong 24 giờ')
   let ins: D1Result<unknown>
   try { [, ins] = await q.insertEntry(env.DB, entry!) } catch (e) {
     if (/UNIQUE/i.test((e as Error).message)) throw new HubError(400, `Phiên bản ${entry!.version} đã có`) // a concurrent duplicate upload
@@ -92,27 +97,30 @@ async function upload(req: Request, env: HubEnv): Promise<Response> {
 async function items(req: Request, env: HubEnv, { url }: RouteParams): Promise<Response> {
   const needle = fold(url.searchParams.get('q') ?? ''), kind = url.searchParams.get('kind'), tag = url.searchParams.get('tag')
   const resource = url.searchParams.get('resource')
-  const rows = latestApproved(await q.listEntries(env.DB, { status: 'approved', kind }))
-    .filter(r => !resource || resource === r.resource)
-    .filter((r) => r.search.includes(needle) && (!tag || r.tags.includes(tag)))
-  const out = rows.map((r) => ({ resource:r.resource, kind: r.kind, slug: r.slug, version: r.version, title: r.title, description: r.description.slice(0, 200), tags: r.tags, author: r.author ?? '' }))
-  return json(out.sort((a, b) => a.title.localeCompare(b.title, 'vi')))
+  const live = await q.listEntries(env.DB, { status: 'approved' }), plugins = pluginsOf(live)
+  const rows = latestApproved(live)
+    .filter((r) => (!kind || kind === r.kind) && (!resource || resource === r.resource) && (!tag || r.tags.includes(tag)))
+    .filter((r) => matches(r.search + ' ' + fold(r.processes), needle))
+  const inside = (r: EntryListRow) => (r.processes ? `Gồm ${r.processes.split(' · ').length} quy trình: ${r.processes.replaceAll(' · ', ', ')}` : '')
+  const out = rows.map((r) => ({ resource: r.resource, kind: r.kind, slug: r.slug, version: r.version, title: r.title, description: (r.description || inside(r)).slice(0, 200), tags: r.tags, author: r.author ?? '',
+    ready: r.kind === 'plugin' ? runnable(r) : (r.needs ?? []).every((n) => plugins.get(n.id)?.ready) }))
+  return json(out.sort((a, b) => Number(b.ready) - Number(a.ready) || a.title.localeCompare(b.title, 'vi')))
 }
 
 async function itemDetail(req: Request, env: HubEnv, { kind, slug }: RouteParams): Promise<Response> {
   const all = (await q.listEntries(env.DB, { status: 'approved', kind })).filter((r) => r.slug === slug).sort((a, b) => cmpSemver(b.version, a.version))
   if (!all.length) throw notFound()
   const e = await q.getEntry(env.DB, all[0].id) as EntryRow
-  const out = { resource:all[0].resource, kind, slug, version: e.version, title: e.title, description: e.description, tags: e.tags, versions: all.map((r) => ({ version: r.version, decided_at: r.decided_at })) }
+  const out = { resource:all[0].resource, kind, slug, author: all[0].author ?? '', version: e.version, title: e.title, description: e.description, tags: e.tags, versions: all.map((r) => ({ version: r.version, decided_at: r.decided_at })) }
   const live = await q.listEntries(env.DB, { status: 'approved' })
   if (kind === 'plugin') {
-    Object.assign(out, { manifest: JSON.parse(e.content), warnings: checkPlugin(e.content).warnings,
+    Object.assign(out, { manifest: JSON.parse(e.content),
       usedBy: latestApproved(live.filter((r) => r.kind === 'pack' && r.needs?.some((n) => n.id === slug))).map((r) => ({ slug: r.slug, title: r.title })) })
   } else {
-    const plugins = new Map(latestApproved(live.filter((r) => r.kind === 'plugin')).map((r) => [r.slug, r.title]))
+    const plugins = pluginsOf(live)
     const files = JSON.parse(e.content) as PackFile[]
     Object.assign(out, { files: files.map((f) => f.name), graphs: e.graphs, application: applicationView(files), layout: layoutView(files),
-      needs: (e.needs ?? []).map((n) => ({ ...n, onHub: plugins.has(n.id), ...(plugins.has(n.id) && { title: plugins.get(n.id) }) })) })
+      needs: (e.needs ?? []).map((n) => ({ ...n, onHub: plugins.has(n.id), ready: false, ...plugins.get(n.id) })) })
   }
   return json(out)
 }
@@ -163,10 +171,10 @@ async function deleteMyEntry(req: Request, env: HubEnv, { id }: RouteParams): Pr
   const user = await requireUser(req, env)
   const e = await q.getEntry(env.DB, id)
   if (!e) throw notFound()
-  if (e.uploader_id !== user.id) throw new HubError(403, 'Bạn chỉ có thể xoá mục do mình đăng')
-  if (!['pending', 'rejected'].includes(e.status)) throw new HubError(409, 'Mục đã được duyệt hoặc thu hồi không thể tự xoá')
+  if (e.uploader_id !== user.id) throw new HubError(403, 'Bạn chỉ có thể xóa mục do mình đăng')
+  if (!['pending', 'rejected'].includes(e.status)) throw new HubError(409, 'Mục đã được duyệt hoặc thu hồi không thể tự xóa')
   const [del] = await q.deleteOwnEntry(env.DB, { id, uploaderId: user.id, kind: e.kind, slug: e.slug, at: new Date().toISOString() })
-  if (del.meta.changes === 0) throw new HubError(409, 'Mục đã được xử lý, không thể xoá')
+  if (del.meta.changes === 0) throw new HubError(409, 'Mục đã được xử lý, không thể xóa')
   return json({ ok: true })
 }
 

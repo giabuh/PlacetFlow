@@ -11,6 +11,8 @@ Trong **Quản lý quy trình**, kiểm tra bản nháp bằng từng vai, thử
 
 **SQL và máy chủ ứng dụng phải lên cùng nhau.** Bản này sửa cả hai đầu: SQL 048 thêm cột `ended`, hàm `register_ended` và đổi câu trả lời của `register_reserve`, `register_retry`; SQL 049 thêm bảng `request_start` để gửi lại một đề nghị không tạo hồ sơ thứ hai (thiếu nó thì mọi lần gửi đều lỗi; đã chạy bản 049 trước đó thì chạy lại, vì `request_reserve` nay nhận thêm dấu của nội dung đã gửi); SQL 009 và 022 đổi phần đọc đồ thị tri thức. Chạy `docker compose stop app`, rồi `./scripts/up.sh`: script chạy migration xong mới bật bản mới. Chạy lẫn bản cũ với bản mới thì việc gửi hồ sơ vào sổ có thể bị từ chối nhầm.
 
+**Tên người và mật khẩu.** `./scripts/up.sh` chạy thêm `scripts/setup-accounts.sh`: từ đó chỉ người quản trị sửa được họ tên và email, mật khẩu mới cần ít nhất 8 ký tự, và nhập sai 10 lần thì tài khoản tạm khóa. Nếu tự dựng thì chạy script này một lần. Quyết định mới ghi tên theo danh sách nhân sự, người chưa có trong danh sách hiện bằng tên đăng nhập: xem lại **Người dùng** để ai duyệt hồ sơ cũng có đơn vị. Trước đó ai cũng tự đổi được tên của mình, nên hãy xem lại họ tên trong **Người dùng**. Bản ghi đã niêm phong giữ nguyên và vẫn kiểm tra được. Tệp tải lên có đuôi tên hoặc nội dung khác loại đã khai (ví dụ tệp bất kỳ mang tên `.pdf`) nay bị từ chối. Xem [Cấu hình](CONFIGURATION.md#tài-khoản-và-mật-khẩu).
+
 **Nhật ký của cổng không còn ghi phần sau dấu `?` của địa chỉ.** Cổng chỉ đọc `platform/apisix/config.yaml` lúc khởi động: `./scripts/up.sh` tự khởi động lại cổng, còn tự dựng thì chạy thêm `docker compose restart gateway`. Kiểm bằng lệnh dưới; dòng in ra phải có `"GET /healthz"` và không có `thu-nhat-ky`:
 
 ```bash
@@ -25,7 +27,7 @@ Nhật ký ghi trước đó, của cả cổng và ứng dụng, vẫn giữ ch
 
 **Mức tác động tính theo phần của chính hồ sơ.** Các đề nghị khác đang chờ không còn cộng vào tỷ lệ dùng ngân sách của từng hồ sơ; khi riêng chúng đã nhiều hơn phần còn lại thì đó là một yếu tố riêng, mức Trung bình. Duyệt hàng loạt tự cộng các khoản trong cùng lượt và dừng khi ngân sách không còn đủ.
 
-**Nhật ký quyết định ghi số liệu có trên màn hình lúc quyết định.** Bản ghi mới có `hienThi` (`da-hien`, `chua-hien`, `khong-khop`, `khong-ro`); khi bảng tác động chưa hiện thì `impact` là `null` và số máy chủ tính nằm ở `tinhToan`. Bản ghi cũ giữ nguyên và vẫn kiểm tra được. Bên ngoài đang đọc `noi_dung.impact` cần nhận được `null`.
+**Nhật ký quyết định ghi số liệu có trên màn hình lúc quyết định.** Bản ghi mới có `hienThi` (`da-hien`, `chua-hien`, `khong-khop`, `khong-ro`); khi bảng tác động chưa hiện thì `impact` là `null` và số máy chủ tính nằm ở `tinhToan`. `daGui: true` nghĩa là máy chủ đã gửi số liệu cho người quyết định dù trang không xác nhận đã hiện. Bản ghi cũ giữ nguyên và vẫn kiểm tra được. Bên ngoài đang đọc `noi_dung.impact` cần nhận được `null`.
 
 **Từ dùng khi hồ sơ kết thúc.** Hồ sơ dừng ở điểm kết thúc có mã khác `end-approved…` và `end-rejected…` nay ghi **Đã hủy**, trước đây ghi Từ chối. Webhook `ho-so.ket-thuc` cũng gửi `outcome: cancelled`: bên nhận chỉ biết `approved` và `rejected` cần thêm trường hợp này. Quy trình đã triển khai không phải sửa; khi tải tệp lên lại, hệ thống nêu tên từng điểm kết thúc như vậy. Hồ sơ dừng ở `end-approved…` chỉ ghi **Đã duyệt** khi có bước duyệt đã quyết định, còn lại ghi **Hoàn thành**; webhook vẫn gửi `approved` cho cả hai.
 

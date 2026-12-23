@@ -19,6 +19,7 @@ import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, pr
 import { endWord, flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.ts'
 import { readAttachment, KEY } from '../infra/pdftext.ts'
 import { screenUpload } from '../infra/scan.ts'
+import { checkKind } from '../infra/file-kind.ts'
 import { verdictBy, verdictFrom } from './verdict.ts'
 import { linkedData, ruleOf, staffData } from '../sources/linked.ts'
 import { runLookups, loadSources } from '../sources/lookup.ts'
@@ -42,6 +43,7 @@ import { validateDraft, requestGuidance, parseRevisions } from './assistance.ts'
 import { recordedName, staffNames } from './people.ts'
 import { hasApprover, instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.ts'
 import { LEVEL_LABEL } from '../ekg/format.ts'
+import { T as THRESHOLDS } from '../ekg/thresholds.ts'
 import { expenseConfig } from '../ekg/expense.ts'
 import { checkDeviceFiles, headFrom } from './device.ts'
 import { ownedBy, ownFile } from '../infra/platform.ts'
@@ -692,7 +694,7 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
         continue
       }
       // A request that would cost the organization much is read one by one, never approved in bulk (spec B7).
-      const impact = await ekg.levelOf(req.user, task, varsOf(vars)) as { level?: string | null; failed?: boolean; budget?: { key: string; remaining: number; amount: number } } | null
+      const impact = await ekg.levelOf(req.user, task, varsOf(vars)) as { level?: string | null; failed?: boolean; budget?: { key: string; limit: number; remaining: number; amount: number } } | null
       if (impact?.failed) {
         skipped.push({ id: task.id, message: `Chưa tính được mức tác động, hãy xem từng ${await w('hoSo')}` })
         continue
@@ -704,6 +706,11 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
       const b = impact?.budget
       if (b && taken.has(b.key) && b.remaining < taken.get(b.key)!) {
         skipped.push({ id: task.id, message: `Ngân sách không còn đủ sau các ${await w('hoSo')} vừa duyệt, hãy xem từng ${await w('hoSo')}` })
+        continue
+      }
+      // The level above does not know what this batch took: with it, this one may use as much as makes a request Cao.
+      if (b && taken.has(b.key) && (b.limit - b.remaining + taken.get(b.key)!) / b.limit >= THRESHOLDS.usage.high) {
+        skipped.push({ id: task.id, message: `Mức tác động ${LEVEL_LABEL.cao} sau các ${await w('hoSo')} vừa duyệt, hãy xem từng ${await w('hoSo')}` })
         continue
       }
       await completeTask(svc, req.user, task, { ...values, decision: 'duyet' }, { troLy })
@@ -779,12 +786,16 @@ app.post('/api/files', async (req): Promise<UploadFileResponse> => {
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Chỉ nhận PDF, PNG, JPEG hoặc TXT, tối đa 10 MB')
   let name = String(req.headers['x-file-name'] ?? 'tep')
   try { name = decodeURIComponent(name) } catch { /* keep the raw header; it is sanitised below */ }
-  name = name.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 100)
+  name = name.replace(/[^\p{L}\p{N}._-]+/gu, '_')
+  // A long name is cut before its ending, never through it.
+  const ending = /\.[^.]{1,5}$/.exec(name)?.[0] ?? ''
+  if (name.length > 100) name = name.slice(0, 100 - ending.length) + ending
   // An empty or dots-only name would give a key that KEY (and so the download route) refuses.
   if (!/[^.]/.test(name)) name = 'tep'
   const key = `${randomUUID()}/${name}`
+  const type = checkKind(req.body, req.headers['content-type']!, name)
   await screenUpload(req.body, { name, user: req.user.username, log: req.log })
-  await putFile(key, req.body as Buffer<ArrayBuffer>, req.headers['content-type']!, req.user.username)
+  await putFile(key, req.body as Buffer<ArrayBuffer>, type, req.user.username)
   return { key }
 })
 

@@ -149,7 +149,7 @@ export async function readBulletin({ gw, svc, viewer, units, today, now = Date.n
 }
 
 export function banTinRoutes(app: FastifyInstance, ctx: Ctx & { today?: () => string }): void {
-const { gw, bffToken, idp, narrateBulletin, shown, today = vnToday } = ctx
+const { gw, bffToken, idp, narrateBulletin, shown, recordName, today = vnToday } = ctx
 
 async function bulletinFor(req: FastifyRequest) {
   const svc = await bffToken()
@@ -281,7 +281,7 @@ app.post('/api/ban-tin/nhac', LIMIT, async (req: FastifyRequest): Promise<BanTin
   const staff = await gw(found.svc, '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi').catch(() => []) as Array<{ ma_cb: string; ho_ten: string; don_vi: string }>
   const names = new Map((Array.isArray(staff) ? staff : []).map((p) => [p.ma_cb, p.ho_ten]))
   const f = found.item.facts as { process: string; step: string; processKey: string; stepKey: string }
-  const sender = req.user.name ?? req.user.username
+  const sender = names.get(req.user.username) ?? req.user.username
   const now = Date.now()
   const day = today()
   // One message per person, item and day in chat_outbox: pressing again the same day inserts nothing for that person.
@@ -374,7 +374,7 @@ app.post('/api/ban-tin/giao-tam', LIMIT, async (req: FastifyRequest): Promise<Ba
   if (app.chat) {
     const f = item.facts as { process: string; step: string }
     await toOutbox(svc, [{ key: `giao-tam:${item.key}:${to.username}:${Date.now()}`, target: `dm:${to.username}`,
-      message: `${plain(req.user.name ?? req.user.username)} giao tạm cho anh/chị ${chosen.length} hồ sơ "${plain(f.process)}" ở bước "${plain(f.step)}". Lý do: ${plain(lyDo, 300)}. Mở Việc cần làm: ${PUBLIC_URL}/#/viec` }])
+      message: `${plain(await recordName(req.user.username))} giao tạm cho anh/chị ${chosen.length} hồ sơ "${plain(f.process)}" ở bước "${plain(f.step)}". Lý do: ${plain(lyDo, 300)}. Mở Việc cần làm: ${PUBLIC_URL}/#/viec` }])
       .catch((err) => req.log.error({ err }, 'hand-over message not queued'))
   }
   return { daGiao: chosen.length }

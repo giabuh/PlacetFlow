@@ -19,11 +19,11 @@ test('everybody has the same daily places by the same names; creating is a butto
   assert.deepEqual(ids(dailyBar({ ...ctx, processes: [] })), ['home', 'tasks', 'mine'])
 })
 
-test('the account menu: the account, the confirmation, the outside assistant, then what else is listed', () => {
+test('the account menu: the account, the outside assistant, then what else is listed', () => {
   const app = (id: string, name: string, external = true) => ({ id, name, url: '/' + id, external })
-  assert.deepEqual(accountLinks([app('chat', 'Chat'), app('mcp', 'Kết nối trợ lý AI', false), app('tai-khoan', 'Tài khoản của tôi')]).map((l) => [l.label, l.href, l.external]), [
-    ['Tài khoản và mật khẩu', '/tai-khoan', true], ['Xác nhận bằng vân tay hoặc khuôn mặt', '#/passkey', undefined], ['Kết nối trợ lý AI', '/mcp', false], ['Chat', '/chat', true]])
-  assert.deepEqual(ids(accountLinks([])), ['passkey'], 'nothing is listed: what the web has itself stays')
+  assert.deepEqual(accountLinks([app('chat', 'Chat'), app('mcp', 'Kết nối trợ lý AI', false), app('tai-khoan', 'Tài khoản và mật khẩu', false)]).map((l) => [l.label, l.href, l.external]), [
+    ['Tài khoản và mật khẩu', '#/tai-khoan', undefined], ['Kết nối trợ lý AI', '/mcp', false], ['Chat', '/chat', true]])
+  assert.deepEqual(ids(accountLinks([])), ['account'], 'nothing is listed: what the web has itself stays')
 })
 
 test('managing and administration follow the role', () => {
@@ -53,7 +53,7 @@ test('the quick search finds a page by its older name, and what is only in the a
   assert.match(sub('operations')!, /Vận hành/)
   assert.match(sub('insights')!, /Vướng mắc/)
   assert.match(sub('catalog')!, /Danh mục quy trình/)
-  assert.match(sub('passkey')!, /Passkey/)
+  assert.match(sub('account')!, /vân tay.*Passkey/)
   assert.ok(found.some((i) => i.id === 'ketNoiAI'))
   assert.ok(!searchItems({ roles: [], processes: [] }).some((i) => ['catalog', 'ketNoiAI', 'operations'].includes(i.id)))
 })

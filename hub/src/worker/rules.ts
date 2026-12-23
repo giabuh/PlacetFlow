@@ -2,7 +2,7 @@
 // What the hub accepts. Plugins: the core's own manifest check. Packs: a structural check only; the core's pack preview
 // does the full check when a business imports the files.
 import { RESOURCE, resource } from '../../../app/server/studio/resource.ts'
-import { resources } from '../resources.ts'
+import { runnable } from '../resources.ts'
 import { graphToPackage } from '../../../app/server/canvas/write.ts'
 import { flowOf, resolveApp, type ResolvedBlock } from '../../../app/server/studio/app.ts'
 import type { Block } from '../../../app/server/studio/workspace.ts'
@@ -56,6 +56,9 @@ export function csvRows(text: string | undefined): Record<string, string>[] {
 
 export const fold = (s: unknown): string => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim()
 
+// Every word somewhere, in any order: "thue ma so" finds "Kiểm tra mã số thuế".
+export const matches = (text: string, needle: string): boolean => needle.split(' ').every((w) => text.includes(w))
+
 export function cmpSemver(a: string, b: string): number {
   const [na, pa] = a.split('+')[0].split(/-(.*)/s), [nb, pb] = b.split('+')[0].split(/-(.*)/s)
   const x = na.split('.').map(Number), y = nb.split('.').map(Number)
@@ -65,9 +68,9 @@ export function cmpSemver(a: string, b: string): number {
 }
 
 export function checkTags(tags: unknown): string[] {
-  if (!Array.isArray(tags) || tags.length < 1 || tags.length > 3) return ['Chọn từ 1 đến 3 nhãn']
+  if (!Array.isArray(tags) || tags.length < 1 || tags.length > 3) return ['Chọn từ 1 đến 3 chủ đề']
   const bad = tags.filter((t) => !TAG_IDS.has(t as string))
-  return bad.length ? [`Nhãn không có trong danh sách: ${bad.join(', ')}`] : []
+  return bad.length ? [`Chủ đề không có trong danh sách: ${bad.join(', ')}`] : []
 }
 
 export function checkVersionRules({ uploaderId, owner, versions, version }: VersionRuleInput): string[] {
@@ -82,8 +85,8 @@ export function checkPlugin(text: unknown): PluginCheckResult {
   let json: unknown
   try { json = JSON.parse(String(text).replace(/^\uFEFF/, '')) } catch { return { problems: ['plugin.json không phải JSON hợp lệ'], warnings: [], manifest: null } }
   const { manifest, problems } = checkManifest(json)
-  const warnings = manifest && !manifest.repository && !manifest.runtime?.image
-    ? ['Chưa có mã nguồn hoặc ảnh container: doanh nghiệp sẽ không chạy được plugin này'] : []
+  const warnings = manifest && !runnable({ image: manifest.runtime?.image, repository: manifest.repository })
+    ? ['Chưa kèm bản chạy: thiếu cả ảnh container (runtime.image) lẫn mã nguồn (repository). Kho sẽ ghi “Chưa cài được” cho tiện ích này.'] : []
   return { problems, warnings, manifest }
 }
 
@@ -131,7 +134,7 @@ export function layoutView(files: PackFile[]): ResolvedBlock[] | null {
 export function checkPack({ slug, version, files }: CheckPackInput): PackCheckResult {
   const out: PackCheckResult = { problems: [], warnings: [], title: '', description: '', needs: null, graphs: [], content: '' }
   const bad = (p: string) => out.problems.push(p)
-  if (!SLUG.test(String(slug ?? ''))) bad('Mã gói chỉ gồm chữ thường không dấu, số và gạch ngang, 3 đến 40 ký tự')
+  if (!SLUG.test(String(slug ?? ''))) bad('Mã mẫu chỉ gồm chữ thường không dấu, số và gạch ngang, 3 đến 40 ký tự')
   if (!SEMVER.test(String(version ?? ''))) bad('Phiên bản phải theo SemVer, ví dụ 1.0.0')
   if (!Array.isArray(files) || !files.length || !files.every((f: { name?: unknown; content?: unknown } | null | undefined) => typeof f?.name === 'string' && typeof f?.content === 'string')) { bad('Hãy chọn các tệp của gói'); return out }
   if (files.length > MAX_FILES) { bad(`Gói tối đa ${MAX_FILES} tệp`); return out }
@@ -144,16 +147,17 @@ export function checkPack({ slug, version, files }: CheckPackInput): PackCheckRe
       const item = resource(JSON.parse(byName.get(RESOURCE)!))
       if (item.id !== slug || item.version !== version) bad('Mã hoặc phiên bản không khớp resource.json.')
       out.title = item.title
-      out.description = resources[item.kind] + ('fields' in item
-        ? ' · ' + item.fields.map(f => f.name).join(' · ') + (item.kind === 'automation' ? ' · Chưa bật lịch' : '')
-        : item.kind === 'theme' ? ' · ' + item.palette
-        : item.kind === 'page' ? ' · ' + (item.use === 'page' ? 'cả trang' : 'nhóm khối') + ' · ' + item.blocks.length + ' khối' : ' · ' + item.layout.columns + ' cột')
+      out.description = 'fields' in item
+        ? `Sổ có ${item.fields.length} cột: ${item.fields.map(f => f.name).join(', ')}.` + (item.kind === 'automation' ? ' Kèm lịch nhắc, tắt cho tới khi bạn bật.' : '')
+        : item.kind === 'theme' ? `Màu nhấn ${{ teal: 'xanh ngọc', indigo: 'chàm', blue: 'xanh dương' }[item.palette]} cho trang của ứng dụng.`
+        : item.kind === 'page' ? `${item.use === 'page' ? 'Một trang' : 'Một nhóm khối để thêm vào trang'}, gồm ${item.blocks.length} khối.`
+        : `Cách bày các mục trên trang thành ${item.layout.columns} cột.`
       out.content = JSON.stringify([{name:RESOURCE,content:JSON.stringify(item)}])
     } catch (e) { bad(e instanceof SyntaxError ? 'Không đọc được resource.json.' : (e as Error).message) }
     return out
   }
   if (byName.has(FILE)) {
-    if (files.length !== 1) bad('Gói ứng dụng chỉ nhận application.json.')
+    if (files.length !== 1) bad('Ứng dụng chỉ cần tệp application.json. Hãy bỏ các tệp khác.')
     let raw: unknown
     try { raw = JSON.parse(byName.get(FILE)!) } catch { bad('Không đọc được application.json.'); return out }
     const pkg = applicationPackage(raw, byName.get(FILE)!)

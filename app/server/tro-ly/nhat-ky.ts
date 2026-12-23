@@ -3,6 +3,7 @@
 // the asker's units; they are read through api.tro_ly_nhat_ky_xem with the reader's own token, so the view decides which
 // rows and columns a reader sees. A failed write is only logged: the person still gets their answer.
 import type { AuthUser } from '../infra/platform.ts'
+import type { RecordName } from '../org/record-name.ts'
 import type { GwCall, Kenh, KetQua, NhatKyFilter, NhatKyRow, NhatKyService, NhatKyThongKe, NhatKyTuanRow, NhatKyWriteRow, SimpleLog } from './types.ts'
 
 export const KEEP_DAYS = 180
@@ -11,14 +12,15 @@ const WEEK_ROWS = 2000
 export const KENH: readonly Kenh[] = ['web', 'rieng', 'kenh', 'lenh', 'mcp']
 export const KET_QUA: readonly KetQua[] = ['tra-loi', 'khong-du', 'gioi-han', 'ban', 'loi', 'chua-lien-ket']
 
-export function createNhatKy({ gw, bffToken, log, now = Date.now }: { gw: GwCall; bffToken: () => Promise<string>; log?: SimpleLog; now?: () => number }): NhatKyService {
+export function createNhatKy({ gw, bffToken, log, now = Date.now, recordName }: { gw: GwCall; bffToken: () => Promise<string>; log?: SimpleLog; now?: () => number; recordName?: RecordName }): NhatKyService {
   let prunedAt = -Infinity
 
   async function ghi(row: NhatKyWriteRow): Promise<void> {
     let svc: string
     try {
       svc = await bffToken()
-      await gw(svc, '/data/rpc/tro_ly_ghi', { method: 'POST', body: { p: row } })
+      const p = recordName && row.ho_ten ? { ...row, ho_ten: await recordName(row.username) } : row
+      await gw(svc, '/data/rpc/tro_ly_ghi', { method: 'POST', body: { p } })
     } catch (err) {
       log?.warn({ err, detail: (err as { detail?: unknown }).detail }, 'tro ly: log row not written')
       return
