@@ -59,11 +59,12 @@ export function stepTone(step: TimelineStepLike, node: { issue?: boolean } | nul
 }
 
 // Who holds a step, when its name says so: "Phòng CTSV duyệt" is with Phòng CTSV. Empty for a name that says what is done and not by
-// whom ("Kiểm đếm", "Kiểm tra và duyệt").
-const HOLDER = /^((?:phòng|ban|khoa|viện|tổ|đội|nhóm|bộ phận|văn phòng|trung tâm|hội đồng|lãnh đạo|tổng giám đốc|giám đốc|phó giám đốc|trưởng|phó|quản lý|chủ nhiệm|chủ tịch|hiệu trưởng|hiệu phó|thủ trưởng|kế toán|thủ kho|thủ quỹ|cán bộ|nhân viên)(?=\s).*?)\s+(?:phê\s+|xét\s+|ký\s+)?duyệt$/iu
+// whom ("Kiểm đếm", "Kiểm tra và duyệt", "Trình duyệt"): then the step is named instead.
+const HOLDER = /^(.+?)\s+(?:phê\s+|xét\s+|ký\s+)?duyệt$/iu
+const NOBODY = /,|(?:^|\s)(?:và|rồi|để|chờ|xin|trình|gửi|nộp|kiểm|xem|đã|được|cần|tự|không|chưa|đang|sẽ)$|^người$|^(?:kiểm|xem|đánh giá|thẩm|xác|đối|rà|soạn|lập|ký|duyệt|bước|lần|vòng|cấp \d)(?:\s|$)/iu
 export function holderOf(step: string): string {
   const who = HOLDER.exec(step.trim())?.[1] ?? ''
-  return /,|\s(?:và|rồi|để|chờ)$/iu.test(who) ? '' : who
+  return NOBODY.test(who) ? '' : who
 }
 export const standsAt = (step: string, holder?: string): string => { const who = holder ?? holderOf(step); return who ? `${who} đang xem` : `Đang ở bước “${step}”` }
 

@@ -10,7 +10,7 @@ export function readAmount(text: string): number | null {
 
 // Whether a whole number of a form is an amount of money: only its name says so.
 export const isMoney = (f: { type: string; name: string }): boolean =>
-  f.type === 'long' && /(?<!\p{L})(?:tiền(?!\s+(?:lệ|sử|đề|án))|đơn giá|học phí|chi phí|kinh phí|lệ phí|ngân sách)(?!\p{L})|\(\s*(?:đồng|đ|vnđ|vnd)\s*\)/iu.test(f.name)
+  f.type === 'long' && /(?<!\p{L})(?:tiền(?!\s+(?:lệ|sử|đề|án))|đơn giá|(?<!miễn )phí|ngân sách)(?!\p{L})|\(\s*(?:đồng|đ|vnđ|vnd)\s*\)/iu.test(f.name)
 
 const group = (digits: string): string => digits.replace(/^0+(?=\d)/, '').replace(/\B(?=(?:\d{3})+$)/g, '.')
 // An amount in its box, with its thousands apart: 12.500.000. What cannot be read stays as it is, for the check to name it.

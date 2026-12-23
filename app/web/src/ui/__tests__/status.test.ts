@@ -40,7 +40,7 @@ test('request status line', () => {
 
 test('who holds a step is told only when its name says who', () => {
   for (const [step, who] of [['Phòng CTSV duyệt', 'Phòng CTSV'], ['Trưởng phòng duyệt', 'Trưởng phòng'], ['Ban Giám đốc phê duyệt', 'Ban Giám đốc'], ['Phòng Hành chính - Tổng hợp duyệt', 'Phòng Hành chính - Tổng hợp'],
-    ['Duyệt', ''], ['Kiểm đếm', ''], ['Người duyệt', ''], ['Kiểm tra và duyệt', ''], ['Phòng Kho kiểm tra và duyệt', ''], ['Bản nháp chờ duyệt', '']] as const) assert.equal(holderOf(step), who, step)
+    ['Khoa duyệt', 'Khoa'], ['Tổ mua hàng xét duyệt', 'Tổ mua hàng'], ['Trình duyệt', ''], ['Hồ sơ trình ký duyệt', ''], ['Thẩm định duyệt', ''], ['Duyệt', ''], ['Kiểm đếm', ''], ['Người duyệt', ''], ['Kiểm tra và duyệt', ''], ['Phòng Kho kiểm tra và duyệt', ''], ['Bản nháp chờ duyệt', '']] as const) assert.equal(holderOf(step), who, step)
   assert.equal(standsAt('Kiểm đếm'), 'Đang ở bước “Kiểm đếm”')
 })
 

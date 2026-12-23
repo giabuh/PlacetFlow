@@ -14,7 +14,7 @@ test('an amount is read as people write it, and what could mean something else i
 
 test('an amount is money when its name says so', () => {
   for (const name of ['Số tiền', 'Số tiền (đồng)', 'Đơn giá', 'Giá trị (VNĐ)', 'Học phí', 'Tiền tạm ứng']) assert.ok(isMoney({ type: 'long', name }), name)
-  for (const name of ['Số buổi mỗi tuần', 'Năm sinh', 'Số hợp đồng', 'Số đồng nghiệp', 'Số tiền lệ']) assert.ok(!isMoney({ type: 'long', name }), name)
+  for (const name of ['Số buổi mỗi tuần', 'Năm sinh', 'Số hợp đồng', 'Số đồng nghiệp', 'Số tiền lệ', 'Số vé miễn phí']) assert.ok(!isMoney({ type: 'long', name }), name)
   assert.ok(!isMoney({ type: 'string', name: 'Số tiền' }))
 })
 
