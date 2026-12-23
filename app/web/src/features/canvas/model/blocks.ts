@@ -3,6 +3,7 @@
 import { shallowRef } from 'vue'
 import { matchesPlugin } from '../forms/plugin-options.ts'
 import { words } from '../../../core/terms.ts'
+import { plain } from '../../../ui/table.ts'
 import { FORMAT, NODE_SIZE, PREFIX, baseOf, nextId, partId, portsOf, usedIds } from './contract.ts'
 import { branchWord, kindTitle } from './labels.ts'
 import type { CanvasCatalog, CanvasEnumValue, CanvasField, CanvasGraph, CanvasNode, CanvasPoint, CatalogPlugin, GraphOp, NodeKind, WordsLike } from './types.ts'
@@ -10,9 +11,11 @@ import type { CanvasCatalog, CanvasEnumValue, CanvasField, CanvasGraph, CanvasNo
 export type PaletteBlock = {
   kind: NodeKind | null
   plugin?: string
+  outcome?: 'approved' | 'rejected' // an end
   title: string
   desc?: string
   tag?: string
+  words?: string // what people also call it: found by search, never shown
 }
 
 export type PaletteGroup = {
@@ -38,31 +41,52 @@ export const titleOf = (kind: string, w: WordsLike = words): string => kindTitle
 export const livePlugins = shallowRef<CatalogPlugin[]>([])
 // Operation IDs are scoped to the package. Legacy tokens keep their original shape.
 export const PLUGIN_TOKEN = 'plugin:'
-export const blockToken = (b: { kind: string | null; plugin?: string }): string | null => (b.kind === 'plugin' ? `${PLUGIN_TOKEN}${b.plugin}` : b.kind)
+export const blockToken = (b: { kind: string | null; plugin?: string; outcome?: string }): string | null => (b.kind === 'plugin' ? `${PLUGIN_TOKEN}${b.plugin}` : b.outcome ? `${END_TOKEN}${b.outcome}` : b.kind)
 const pluginKey = (p: CatalogPlugin) => p.operation ? `${p.id}:${p.operation}` : p.id
 
 export const PALETTE = (w: WordsLike = words, plugins: CatalogPlugin[] = []): PaletteGroup[] => [
   { group: 'Dữ liệu & luật', blocks: [
-    { kind: 'lookup', title: titleOf('lookup', w), desc: 'Đọc dữ liệu từ nguồn đã đăng ký' },
-    { kind: 'write', title: titleOf('write', w), desc: `Gửi ${w.t('phongBan')} chủ nguồn phiếu thêm hoặc sửa một dòng` },
-    { kind: 'rule', title: titleOf('rule', w), desc: 'Bảng luật cho ra giá trị hoặc lý do' },
-    { kind: 'branch', title: titleOf('branch', w), desc: 'Chọn đường đi theo điều kiện' },
+    { kind: 'lookup', title: titleOf('lookup', w), desc: 'Đọc dữ liệu từ nguồn đã đăng ký', words: 'tra cứu, tìm kiếm, lấy thông tin, danh sách, sổ' },
+    { kind: 'write', title: titleOf('write', w), desc: `Gửi ${w.t('phongBan')} chủ nguồn phiếu thêm hoặc sửa một dòng`, words: 'lưu, cập nhật, sổ' },
+    { kind: 'rule', title: titleOf('rule', w), desc: 'Bảng luật cho ra giá trị hoặc lý do', words: 'luật, tính toán, định mức, hạn mức' },
+    { kind: 'branch', title: titleOf('branch', w), desc: 'Chọn đường đi theo điều kiện', words: 'điều kiện, nếu, trường hợp, chia nhánh, tùy theo, tuỳ theo' },
   ] },
   { group: 'Con người', blocks: [
-    { kind: 'approval', title: titleOf('approval', w), desc: 'Một nhóm duyệt, từ chối hoặc yêu cầu bổ sung' },
-    { kind: 'staff', title: titleOf('staff', w), desc: `${w.T('nguoiDuyet')} điền thêm thông tin` },
-    { kind: 'revise', title: titleOf('revise', w), desc: `${w.T('nguoiGui')} sửa lại ${w.t('hoSo')}` },
+    { kind: 'approval', title: titleOf('approval', w), desc: 'Một nhóm duyệt, từ chối hoặc yêu cầu bổ sung', words: 'phê duyệt, ký duyệt, sếp, lãnh đạo, trưởng phòng, giám đốc, xác nhận, đồng ý, quyết định' },
+    { kind: 'staff', title: titleOf('staff', w), desc: `${w.T('nguoiDuyet')} điền thêm thông tin`, words: 'nhập liệu, biểu mẫu, xử lý, kiểm tra, ghi nhận' },
+    { kind: 'revise', title: titleOf('revise', w), desc: `${w.T('nguoiGui')} sửa lại ${w.t('hoSo')}`, words: 'bổ sung, trả về, gửi lại' },
   ] },
   { group: 'Hệ thống', blocks: [
-    { kind: 'screening', title: titleOf('screening', w), desc: `AI đọc ${w.t('hoSo')} theo tiêu chí` },
-    { kind: 'issue', title: titleOf('issue', w), desc: `Tạo và ký ${w.t('vanBan')}` },
+    { kind: 'screening', title: titleOf('screening', w), desc: `AI đọc ${w.t('hoSo')} theo tiêu chí`, words: 'trí tuệ nhân tạo, kiểm tra trước, máy đọc' },
+    { kind: 'issue', title: titleOf('issue', w), desc: `Tạo và ký ${w.t('vanBan')}`, words: 'giấy tờ, chứng nhận, phiếu, quyết định, in' },
   ] },
   ...(plugins.length ? [{ group: 'Plugin', blocks: plugins.map((p): PaletteBlock => ({ kind: 'plugin', plugin: pluginKey(p), title: p.title, desc: p.description, tag: `${p.pluginTitle ?? p.id}@${p.version}` })) }] : []),
   { group: 'Sắp có', disabled: true, blocks: [{ kind: null, title: 'Song song', desc: 'Nhiều nhóm duyệt cùng lúc' }] },
 ]
 
 // `desc` reads the org's word when asked, never at import (core/terms.ts is filled after the imports have run).
-export const END_ITEM: PaletteBlock = { kind: 'end', title: 'Kết quả', get desc() { return `Một kết quả cuối của ${words.t('hoSo')}` } }
+// One entry per outcome, so nobody ends a case the other way without choosing it.
+export const END_TOKEN = 'end:'
+type Outcome = 'approved' | 'rejected'
+const END_NAME: Record<Outcome, string> = { approved: 'Được duyệt', rejected: 'Bị từ chối' }
+const END_ITEMS: PaletteBlock[] = [
+  { kind: 'end', outcome: 'approved', title: 'Kết thúc: được duyệt', get desc() { return `${words.T('hoSo')} kết thúc, đề nghị được chấp nhận` }, words: 'kết quả, hoàn thành, xong, đồng ý, thành công' },
+  { kind: 'end', outcome: 'rejected', title: 'Kết thúc: bị từ chối', get desc() { return `${words.T('hoSo')} kết thúc, đề nghị không được chấp nhận` }, words: 'kết quả, xong, không duyệt, hủy, huỷ, dừng' },
+]
+
+// Search as people type: without accents, by the words they use. What the title or a synonym names comes before what only the
+// description mentions, so Enter takes the first. After "Từ chối" the rejected end leads the whole list.
+export function findBlocks(query: string, { plugins = [], ends = false, port }: { plugins?: CatalogPlugin[]; ends?: boolean; port?: string } = {}): PaletteGroup[] {
+  const refused = port === 'tu-choi'
+  const end: PaletteGroup = { group: 'Kết thúc', blocks: refused ? [...END_ITEMS].reverse() : END_ITEMS }
+  const all = [...(ends && refused ? [end] : []), ...PALETTE(undefined, plugins), ...(ends && !refused ? [end] : [])]
+  const q = plain(query).trim()
+  if (!q) return all
+  const rank = (b: PaletteBlock): number => (plain(`${b.title}, ${b.words ?? ''}`).includes(q) ? 2 : plain(`${b.desc ?? ''} ${b.tag ?? ''} ${b.plugin ?? ''}`).includes(q) ? 1 : 0)
+  const best = (g: PaletteGroup): number => Math.max(...g.blocks.map(rank))
+  return all.map((g) => ({ ...g, blocks: g.blocks.filter(rank).sort((a, b) => rank(b) - rank(a)) }))
+    .filter((g) => g.blocks.length).sort((a, b) => best(b) - best(a))
+}
 
 export const KIND_ICON: Record<NodeKind, string> = {
   start: '▶', lookup: '⌕', rule: '≡', branch: '⑂', approval: '✓', approvalTask: '✓', staff: '✎', revise: '↺', screening: '✦', issue: '▣', issueTask: '▣', write: '⇥', plugin: '⧉', end: '■',
@@ -121,8 +145,7 @@ const PROPS: Record<string, (table: string) => Record<string, unknown>> = {
   end: () => ({ outcome: 'approved' }),
 }
 
-function defaultName(graph: CanvasGraph, kind: string): string {
-  const title = titleOf(kind)
+function defaultName(graph: CanvasGraph, title: string): string {
   const taken = new Set(graph.nodes.map((n) => n.name))
   let name = title
   for (let n = 2; taken.has(name); n++) name = `${title} ${n}`
@@ -136,11 +159,17 @@ export function newBlockOps(graph: CanvasGraph, kind: string, position: CanvasPo
     if (!m) throw new Error(`block: plugin ${kind.slice(PLUGIN_TOKEN.length)} is not installed`)
     return newBlockOps(graph, 'plugin', position, { plugin: m.id, operation: m.operation, version: m.version, major: Number(m.version.split('.')[0]), ports: m.ports.map((x) => x.id), title: m.title })
   }
+  if (kind.startsWith(END_TOKEN)) {
+    const outcome = kind.slice(END_TOKEN.length) as Outcome
+    const { id, ops } = newBlockOps(graph, 'end', position)
+    const { node } = ops[0] as Extract<GraphOp, { op: 'addNode' }>
+    return { id, ops: [{ op: 'addNode', node: { ...node, name: defaultName(graph, END_NAME[outcome]), props: { outcome } } as CanvasNode }] }
+  }
   if (!Object.hasOwn(PROPS, kind)) throw new Error(`block: unknown kind ${kind}`)
   const used = usedIds(graph)
   const id = nextId(used, PREFIX[kind as NodeKind])
   used.add(id)
-  const name = kind === 'plugin' && extra.title ? extra.title : defaultName(graph, kind)
+  const name = kind === 'plugin' && extra.title ? extra.title : defaultName(graph, titleOf(kind))
   const side: GraphOp[] = []
   let table = ''
   if (kind === 'rule') {

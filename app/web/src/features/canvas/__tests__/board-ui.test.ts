@@ -171,13 +171,14 @@ test('no repeated subtitle for a default name; unconnected ends are dashed witho
   assert.doesNotMatch(start, /rounded-pill/)
 })
 
-test('the insert picker offers Kết quả only when asked, and labels its search', async () => {
+test('the insert picker offers the two ends only when asked, and labels its search', async () => {
   const on = await renderSfc('features/canvas/components/InsertPicker.vue', { at: { x: 0, y: 0 }, withEnd: true })
   assert.match(on, /aria-label="Tìm khối"/)
-  assert.match(on, /Kết quả/)
+  assert.match(on, /Kết thúc: được duyệt[^]*Kết thúc: bị từ chối/)
+  assert.match(await renderSfc('features/canvas/components/InsertPicker.vue', { at: { x: 0, y: 0 }, withEnd: true, port: 'tu-choi' }), /Kết thúc: bị từ chối[^]*Kết thúc: được duyệt[^]*Rẽ nhánh/)
   assert.match(on, /Rẽ nhánh/)
   const off = await renderSfc('features/canvas/components/InsertPicker.vue', { at: { x: 0, y: 0 }, withEnd: false })
-  assert.doesNotMatch(off, /Kết quả/)
+  assert.doesNotMatch(off, /Kết thúc/)
 })
 
 test('the palette hides while away without writing the remembered choice', async () => {

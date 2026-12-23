@@ -154,5 +154,21 @@ export function matchOf(expected: ScenarioExpected | null | undefined, answer: P
   return { ok, at }
 }
 
+// The last answer given on the way when the case ended the other way, else null. A time that ran out is nobody's answer.
+export function answerAgainst(graph: CanvasGraph, choices: TryState['choices'], answer: Partial<CanvasTryWalkResult>): { step: string; answer: 'duyet' | 'tu-choi' } | null {
+  const visits = new Map<string, number>()
+  let last: { step: string; answer: CanvasDecision } | null = null
+  for (const p of answer.path ?? []) {
+    const n = graph.nodes.find((x) => x.id === p.node)
+    if (n?.kind !== 'approval' && n?.kind !== 'approvalTask') continue
+    const nth = visits.get(n.id) ?? 0
+    visits.set(n.id, nth + 1)
+    const given = [choices[n.id] ?? 'duyet'].flat()
+    last = p.port === 'timer' ? null : { step: n.id, answer: n.kind === 'approval' ? p.port as CanvasDecision : given[Math.min(nth, given.length - 1)]! }
+  }
+  if (last?.answer === 'tu-choi' && answer.outcome === 'approved') return { step: last.step, answer: 'tu-choi' }
+  return last?.answer === 'duyet' && answer.outcome === 'rejected' ? { step: last.step, answer: 'duyet' } : null
+}
+
 // The server's "why" shows a rule output as `X = value`; one that came out empty says nothing to a person, so it is left out (display only).
 export const cleanWhy = (why: string | null | undefined): string => (why ?? '').replace(/(?:^|,\s*)[^,]*? = ""(?=,|$)/g, '').replace(/^,\s*/, '')

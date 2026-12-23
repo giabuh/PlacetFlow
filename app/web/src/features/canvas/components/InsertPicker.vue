@@ -6,7 +6,7 @@ import BlockList from './BlockList.vue'
 import { input } from '../../../ui/classes.ts'
 import type { CanvasPoint } from '../model/types.ts'
 
-defineProps({ context: String, at: { type: Object as PropType<CanvasPoint>, required: true }, withEnd: Boolean })
+defineProps({ context: String, at: { type: Object as PropType<CanvasPoint>, required: true }, withEnd: Boolean, port: { type: String, default: undefined } })
 const emit = defineEmits(['pick', 'close'])
 const q = ref('')
 const root = ref<HTMLElement | null>(null)
@@ -26,6 +26,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside, true)
       <p v-if="context" class="mb-2 line-clamp-2 text-small font-semibold wrap-anywhere">{{ context }}</p>
       <input ref="search" @keydown.enter.prevent.stop="firstMatch" v-model="q" type="search" aria-label="Tìm khối" placeholder="Tìm khối" :class="input" class="w-full">
     </div>
-    <div class="p-2"><BlockList :query="q" :with-end="withEnd" @pick="emit('pick', $event)" /></div>
+    <div class="p-2"><BlockList :query="q" :with-end="withEnd" :port="port" @pick="emit('pick', $event)" /></div>
   </div>
 </template>

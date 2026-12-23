@@ -28,7 +28,7 @@ const [first, , looped] = auto
 // What the server would answer for a scenario if the prediction were exact.
 const answerFor = (sc: Scenario) => {
   const p = predictPath(graph, sc.state, inputs)
-  return { path: p.steps.map((x) => ({ node: x.node, port: x.port, edge: x.edge, why: '' })), reasons: [], outcome: p.end ? 'approved' : 'stopped', stoppedAt: p.stoppedAt ? { node: p.stoppedAt, message: 'x' } : null, defaults: [] }
+  return { path: p.steps.map((x) => ({ node: x.node, port: x.port, edge: x.edge, why: '' })), reasons: [], outcome: p.end ? (graph.nodes.find((n) => n.id === p.end)!.props as { outcome: string }).outcome : 'stopped', stoppedAt: p.stoppedAt ? { node: p.stoppedAt, message: 'x' } : null, defaults: [] }
 }
 const WRONG = { path: [{ node: graph.nodes[0].id, port: null, edge: null, why: '' }], reasons: [], outcome: 'rejected', stoppedAt: null, defaults: [] }
 
@@ -88,6 +88,17 @@ test('a different path is ✕ Lệch and says where; an unexpected stop reads D�
   const stop = await mount({ answer: { ...WRONG, outcome: 'stopped', stoppedAt: { node: graph.nodes[0].id, message: 'Cổng chưa nối' } } })
   await stop.page.click(`try-run-${first.id}`)
   assert.ok(stop.page.text.includes('Dừng: Cổng chưa nối'))
+})
+
+test('a refusal that ends approved is never ✓ Khớp, though the way is the one that was drawn', async () => {
+  const wrong = structuredClone(graph)
+  for (const n of wrong.nodes) if (n.kind === 'end') n.props.outcome = 'approved'
+  const refused = auto.find((s) => answerFor(s).outcome === 'rejected')!
+  const { page, events } = await mount({ graph: wrong, answer: { ...answerFor(refused), outcome: 'approved' } })
+  await page.click(`try-run-${refused.id}`)
+  assert.ok(page.text.includes('Từ chối nhưng được duyệt'), page.text)
+  assert.ok(!page.text.includes('✓ Khớp'))
+  assert.equal(plays(events).at(-1)![1]!.ok, false)
 })
 
 test('Chạy hết sends one batch without own record or keys, then marks what was not walked', async () => {
