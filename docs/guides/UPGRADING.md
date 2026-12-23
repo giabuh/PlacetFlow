@@ -27,7 +27,7 @@ Nhật ký ghi trước đó, của cả cổng và ứng dụng, vẫn giữ ch
 
 **Mức tác động tính theo phần của chính hồ sơ.** Các đề nghị khác đang chờ không còn cộng vào tỷ lệ dùng ngân sách của từng hồ sơ; khi riêng chúng đã nhiều hơn phần còn lại thì đó là một yếu tố riêng, mức Trung bình. Duyệt hàng loạt tự cộng các khoản trong cùng lượt và dừng khi ngân sách không còn đủ.
 
-**Nhật ký quyết định ghi số liệu có trên màn hình lúc quyết định.** Bản ghi mới có `hienThi` (`da-hien`, `chua-hien`, `khong-khop`, `khong-ro`); khi bảng tác động chưa hiện thì `impact` là `null` và số máy chủ tính nằm ở `tinhToan`. Bản ghi cũ giữ nguyên và vẫn kiểm tra được. Bên ngoài đang đọc `noi_dung.impact` cần nhận được `null`.
+**Nhật ký quyết định ghi số liệu có trên màn hình lúc quyết định.** Bản ghi mới có `hienThi` (`da-hien`, `chua-hien`, `khong-khop`, `khong-ro`); khi bảng tác động chưa hiện thì `impact` là `null` và số máy chủ tính nằm ở `tinhToan`. `daGui: true` nghĩa là máy chủ đã gửi số liệu cho người quyết định dù trang không xác nhận đã hiện. Bản ghi cũ giữ nguyên và vẫn kiểm tra được. Bên ngoài đang đọc `noi_dung.impact` cần nhận được `null`.
 
 **Từ dùng khi hồ sơ kết thúc.** Hồ sơ dừng ở điểm kết thúc có mã khác `end-approved…` và `end-rejected…` nay ghi **Đã hủy**, trước đây ghi Từ chối. Webhook `ho-so.ket-thuc` cũng gửi `outcome: cancelled`: bên nhận chỉ biết `approved` và `rejected` cần thêm trường hợp này. Quy trình đã triển khai không phải sửa; khi tải tệp lên lại, hệ thống nêu tên từng điểm kết thúc như vậy. Hồ sơ dừng ở `end-approved…` chỉ ghi **Đã duyệt** khi có bước duyệt đã quyết định, còn lại ghi **Hoàn thành**; webhook vẫn gửi `approved` cho cả hai.
 
