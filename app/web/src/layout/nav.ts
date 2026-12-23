@@ -59,7 +59,7 @@ export const pages = (reviewer = true): Record<PageKey, PageMeta> => ({
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo ${t('quyTrinh')} trên khung vẽ, sửa ${t('quyTrinh')} đã có và theo dõi tình trạng các ${t('quyTrinh')} đang chạy.` },
   users: { title: 'Người dùng', desc: 'Tài khoản, vai trò và trạng thái đăng nhập.' },
   units: { title: T('donVi'), desc: `Các ${t('donVi')}, ${t('nguoiDuyet')} và số người.` },
-  passkey: { title: 'Passkey của tôi', desc: 'Đăng ký vân tay hoặc Face ID để xác nhận các bước quan trọng.' },
+  account: { title: 'Tài khoản và mật khẩu', desc: 'Đổi mật khẩu, đăng ký vân tay hoặc khuôn mặt để xác nhận.', alias: 'Passkey của tôi' },
   plugins: { title: 'Plugin', desc: 'Cài, bật, tắt plugin và cấp secret cho dịch vụ plugin.' },
   roles: { title: 'Vai trò', desc: 'Nhóm duyệt và tên hiển thị của vai trò.' },
   system: { title: 'Trạng thái hệ thống', desc: 'Sức khỏe các dịch vụ lõi, đo lúc bạn mở trang.' },
@@ -72,7 +72,7 @@ export type PageKey =
   | 'overview' | 'catalog' | 'new' | 'mine' | 'track' | 'tasks' | 'workbench' | 'hangCho' | 'docs'
   | 'operations' | 'lienThong' | 'hoiDap' | 'baiHoc' | 'hopDen' | 'theoNgay'
   | 'banSao' | 'thietBi' | 'xemTep' | 'quyChe' | 'thayDoi' | 'insights' | 'xacNhan'
-  | 'ketNoiAI' | 'settings' | 'admin' | 'users' | 'units' | 'passkey'
+  | 'ketNoiAI' | 'settings' | 'admin' | 'users' | 'units' | 'account'
   | 'registers' | 'plugins' | 'roles' | 'system' | 'canvas' | 'home' | 'app'
 
 export type HubId = 'admin' | 'operations' | 'banSao' | 'users'

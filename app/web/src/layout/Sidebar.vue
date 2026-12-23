@@ -118,7 +118,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
           <p class="truncate text-small font-bold text-charcoal">{{ user.name }}</p>
           <p class="truncate font-mono text-micro text-sidebar-muted">{{ user.username }}</p>
         </div>
-        <a :href="routeOf('passkey')" class="block w-full rounded-input px-2.5 py-2 text-left font-medium text-charcoal hover:bg-sidebar-hover" @click="menu = false">Passkey của tôi</a>
+        <a :href="routeOf('account')" class="block w-full rounded-input px-2.5 py-2 text-left font-medium text-charcoal hover:bg-sidebar-hover" @click="menu = false">Tài khoản và mật khẩu</a>
         <button type="button" class="w-full cursor-pointer rounded-input px-2.5 py-2 text-left font-medium text-red hover:bg-red-tint" @click="emit('logout')">Đăng xuất</button>
       </div>
     </div>

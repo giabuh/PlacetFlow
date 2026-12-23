@@ -206,19 +206,19 @@ try {
   check('staff: the step is done', (await call(ketoanTok, `/tasks/${staff!.id}`)).status !== 200)
   await ketoan.context.close()
 
-  // 4. The approver registers a passkey on /passkey.
+  // 4. The approver registers a passkey on /tai-khoan.
   const tp = await session('tp.mkt', { authenticator: true })
   const tpTok = await token('tp.mkt')
-  await go(tp.page, '#/passkey')
-  await tp.page.waitForSelector('text=Chưa đăng ký passkey', { timeout: 20_000 })
+  await go(tp.page, '#/tai-khoan')
+  await tp.page.waitForSelector('text=Chưa đăng ký', { timeout: 20_000 })
   await shot(tp.page, 'passkey-before')
-  await tp.page.getByRole('button', { name: 'Đăng ký passkey' }).click()
+  await tp.page.getByRole('button', { name: 'Đăng ký thiết bị này' }).click()
   await tp.page.waitForSelector('#registerWebAuthn', { timeout: 20_000 })
   await shot(tp.page, 'passkey-keycloak')
   await tp.page.click('#registerWebAuthn')
   await tp.page.waitForURL((u) => u.origin === new URL(APP).origin && !u.pathname.startsWith('/auth'), { timeout: 30_000 })
-  await tp.page.waitForSelector('text=Đã đăng ký passkey', { timeout: 20_000 })
-    .then(() => check('passkey: tp.mkt registers one on /passkey', true), () => check('passkey: tp.mkt registers one on /passkey', false))
+  await tp.page.waitForSelector('text=Đã đăng ký', { timeout: 20_000 })
+    .then(() => check('passkey: tp.mkt registers one on /tai-khoan', true), () => check('passkey: tp.mkt registers one on /tai-khoan', false))
   await shot(tp.page, 'passkey-after')
 
   // 5. Guards through the API with a password token (acr pw).

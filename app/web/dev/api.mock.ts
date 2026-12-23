@@ -14,6 +14,7 @@ import { studioMock, receptionMock } from './studio.mock.ts'
 import { registerMock } from './registers.mock.ts'
 import { ACCOUNTS, needReason, workspacesMock } from './workspaces.mock.ts'
 import { figuresMock } from './figures.mock.ts'
+import { noteAction } from '../src/core/account-action.ts'
 import { apiError, noAnswer } from '../src/core/api-error.ts'
 import type { ApiOptions } from '../src/core/api.ts'
 import { validateConfig, configFrom } from '../../server/org/terms.ts'
@@ -56,7 +57,12 @@ export const kc = {
   init: async () => !new URLSearchParams(location.search).has('khach'), // ?khach opens the public landing page
   updateToken: async () => true,
   logout: () => { location.search = '' },
+  // Keycloak's page answers at once: the app starts again and is told how it ended (?dung = stopped half way).
+  login: async ({ action }: { action?: string } = {}) => { sessionStorage.setItem('mock-kc-action', action ?? ''); location.reload() },
 }
+
+const kcAction = sessionStorage.getItem('mock-kc-action')
+if (kcAction) { sessionStorage.removeItem('mock-kc-action'); noteAction(params.has('dung') ? 'cancelled' : 'success', kcAction) }
 
 type BaiHocOverride = { hidden?: boolean; rule?: F.MockBaiHocRule }
 const state = {

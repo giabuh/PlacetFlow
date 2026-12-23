@@ -7,7 +7,7 @@ import { renderSfc } from '../../../../dev/render-sfc.mts'
 test('the page shows the address, the client id and how to disconnect', async () => {
   globalThis.location = { origin: 'https://placet.example' } as Location
   const html = await renderSfc('features/integrations/KetNoiAI.vue', {})
-  for (const s of ['https://placet.example/mcp', 'placetflow-mcp', 'Tài khoản của tôi', 'Làm được', 'Phải làm trên web', 'Cần biết', 'chưa thử']) assert.ok(html.includes(s), s)
+  for (const s of ['https://placet.example/mcp', 'placetflow-mcp', 'Tài khoản và mật khẩu', 'Làm được', 'Phải làm trên web', 'Cần biết', 'chưa thử']) assert.ok(html.includes(s), s)
 })
 
 test('copy buttons say what they copy in their visible text, with the acronyms intact', async () => {

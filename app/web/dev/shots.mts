@@ -451,9 +451,9 @@ async function behaviour(browser: PwBrowser): Promise<void> {
   page = await open(browser, '?as=ctsv', 1440)
   const appsText = await page.locator('main').innerText()
   report((await page.locator('h1').innerText()).trim() === `Chào ${USERS.ctsv.name}` &&
-    ['Đề nghị và phê duyệt', 'Chat', 'Tài khoản của tôi', `${tasksOf('ctsv').length} việc cần xử lý`].every((t) => appsText.includes(t)),
+    ['Đề nghị và phê duyệt', 'Chat', 'Tài khoản và mật khẩu', `${tasksOf('ctsv').length} việc cần xử lý`].every((t) => appsText.includes(t)),
     'cổng ứng dụng: trang đầu hiện lời chào, đủ 3 ô và số việc cần xử lý')
-  const extAttrs = await page.getByRole('link', { name: /Tài khoản của tôi/ }).evaluate((a) => ({ target: a.getAttribute('target'), rel: a.getAttribute('rel') ?? '' }))
+  const extAttrs = await page.getByRole('link', { name: /^Chat/ }).evaluate((a) => ({ target: a.getAttribute('target'), rel: a.getAttribute('rel') ?? '' }))
   report(extAttrs.target === '_blank' && extAttrs.rel.includes('noopener'), 'cổng ứng dụng: liên kết ngoài có target=_blank và rel chứa noopener')
   await page.getByRole('link', { name: /Đề nghị và phê duyệt/ }).click()
   await settle(page)

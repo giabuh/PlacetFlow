@@ -40,7 +40,7 @@ export const ROUTES = {
   roles: 'vai-tro',
   system: 'he-thong',
   plugins: 'plugin',
-  passkey: 'passkey',
+  account: 'tai-khoan',
   ketNoiAI: 'ket-noi-ai',
   xacNhan: 'xac-nhan/:id',
   laySo: 'lay-so/:ma',
@@ -59,8 +59,8 @@ export const DESCRIBE_KEY = 'placetflow-mo-ta:'
 export const DRAW_CHANNEL = 'placetflow-goi-ve'
 
 const FALLBACK: RouteName = 'home'
-// The old address of the 6-step form still opens the canvas; links are only ever built from ROUTES.
-const ALIASES = { canvas: 'thiet-ke', canvasOpen: 'thiet-ke/:key' } as const
+// Old addresses still open their page (the 6-step form's opens the canvas); links are only ever built from ROUTES.
+const ALIASES = { canvas: 'thiet-ke', canvasOpen: 'thiet-ke/:key', account: 'passkey' } as const
 const PATTERNS = [...Object.entries(ROUTES), ...Object.entries(ALIASES)].map(([name, path]) => ({ name, parts: path.split('/') })) as { name: RouteName; parts: string[] }[]
 
 const decode = (part: string): string | null => {

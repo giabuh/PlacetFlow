@@ -7,7 +7,7 @@ import { appAction, byWaiting, workspaceUrl, portalApps, portalDomainTools } fro
 const BASE_APPS = [
   { id: 'placetflow', name: 'Đề nghị và phê duyệt', url: '#/tong-quan', icon: 'workspace' },
   { id: 'mcp', name: 'Kết nối trợ lý AI', url: '#/ket-noi-ai', icon: 'app' },
-  { id: 'tai-khoan', name: 'Tài khoản của tôi', url: '/auth/realms/placetflow/account/', icon: 'account', external: true },
+  { id: 'tai-khoan', name: 'Tài khoản và mật khẩu', url: '#/tai-khoan', icon: 'account' },
 ]
 
 test('nhan-vien without overview permission lands on #/de-nghi, keeps MCP card when enabled, and sees zero Zone 2 cards', () => {
