@@ -298,6 +298,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const limited = params.has('limited')
     if (get && route === '/thay-doi') { const all = F.thayDoiList(who); return empty ? { processes: [] } : all }
     const [, , key, tail] = route.split('/')
+    if (get && !tail && B.specAnswer(key)) return { ...F.thayDoiCompare('admin', 'mua-sam'), key, name: B.specAnswer(key)!.spec?.name ?? key }
     if (get && !tail) return F.thayDoiCompare(who, decodeURIComponent(key), { tu: q.get('tu'), den: q.get('den'), limited })
     if (method === 'POST' && tail === 'nhap' && B.specAnswer(key)) {
       // A process of the canvas mock: the sentences that really changed, without the tables.
