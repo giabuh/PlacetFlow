@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ref } from 'vue'
 import { renderSfc, tagWith } from '../../../../dev/render-sfc.mts'
-import { RUN, RELOAD } from '../../../core/run.ts'
+import { RELOAD } from '../../../core/run.ts'
 import { thietBi } from '../../../../dev/fixtures.ts'
 import { firstOpen, incidentOf, spark, stateOf, threshold, withUnit, type OtResponse } from '../thiet-bi.ts'
 
@@ -68,19 +68,24 @@ test('the view: devices, values, sparklines, the open metric with history and it
   assert.ok(tagWith(html, 'aria-controls="ot-phong-may-chu-nhiet-do"').includes('aria-expanded="true"'))
   assert.ok(tagWith(html, 'aria-controls="ot-kho-hang-do-am"').includes('aria-expanded="false"'))
   assert.ok(html.includes('role="img"') && html.includes('stroke-dasharray'), 'history chart with its threshold line')
-  assert.ok(!html.includes('Chưa có số liệu cảm biến'))
+  assert.ok(!html.includes('Chưa có thiết bị nào'))
   assert.ok(!/class="[^"]*\b(?:bg|text|fill|stroke)-\[/.test(html), 'design tokens only')
 })
 
 test('the view with no readings is the empty state, and before the first answer it is quiet', async () => {
   const html = await renderSfc('features/ot/ThietBiView.vue', { data: thietBi(true), open: null, live: 'live' })
-  assert.ok(html.includes('Chưa có số liệu cảm biến') && html.includes('bộ mô phỏng cảm biến'))
+  assert.ok(html.includes('Chưa có thiết bị nào gửi số đo') && !/Node-RED|cổng API|bản sao số/i.test(html))
   assert.ok(!html.includes('Phòng máy chủ'))
   const none = await renderSfc('features/ot/ThietBiView.vue', { data: null, live: 'connecting' })
-  assert.ok(none.includes('Đang kết nối') && !none.includes('Chưa có số liệu cảm biến'))
+  assert.ok(none.includes('Đang kết nối') && !none.includes('Chưa có thiết bị nào'))
+})
+
+test('a read that fails says so and offers another try, over the last data', async () => {
+  const html = await renderSfc('features/ot/ThietBiView.vue', { data: thietBi(), failed: 'Mạng chậm' })
+  assert.ok(html.includes('Chưa đọc được số đo mới: Mạng chậm') && html.includes('Thử lại') && html.includes('Phòng máy chủ'))
 })
 
 test('the page renders its view', async () => {
-  const html = await renderSfc('features/ot/ThietBi.vue', {}, {}, { [RUN]: async () => {}, [RELOAD]: ref(0) })
+  const html = await renderSfc('features/ot/ThietBi.vue', {}, {}, { [RELOAD]: ref(0) })
   assert.ok(html.includes('role="status"') && html.includes('Đang kết nối'))
 })

@@ -23,6 +23,7 @@ export type NavContext = {
   lienThong?: boolean
   hangCho?: number // people waiting in the user's lines; left out when the user has none (GET /api/hang-cho)
   capPhat?: boolean
+  thietBi?: boolean // a device sends readings (GET /api/thiet-bi)
   mcp?: boolean // an outside assistant may be connected (GET /api/apps lists the page)
 }
 export type NavItem = { id: string; title: string; icon: string; href: string; letters?: string; count?: number; sub?: string }
@@ -33,7 +34,7 @@ export type ShellUser = { name: string; username?: string }
 // A function, not a constant: the words are known only after main.ts has read /api/config.
 // alias: older names of the page, still found by the quick search.
 export const pages = (): Record<PageKey, PageMeta> => ({
-  overview: { title: 'Tổng quan', desc: 'Số liệu và việc nổi bật theo vai trò của bạn.' },
+  overview: { title: 'Tổng quan', desc: 'Việc cần bạn hôm nay, rồi đến số liệu.' },
   catalog: { title: `Tạo ${t('deNghi')}`, desc: 'Bạn muốn gửi gì?', alias: `Danh mục ${t('quyTrinh')}, Gửi ${t('deNghi')}` },
   new: { title: `Tạo ${t('deNghi')}`, desc: `Chọn ${t('quyTrinh')}, điền biểu mẫu và kiểm tra trước khi gửi.` },
   registers: { title: 'Sổ dữ liệu', desc: 'Tra cứu, nhập bảng tính và cập nhật từng dòng theo quyền của bạn.' },
@@ -47,10 +48,10 @@ export const pages = (): Record<PageKey, PageMeta> => ({
   lienThong: { title: 'Dữ liệu của phòng', desc: `Dữ liệu của các ${t('phongBan')} nối với nhau ở đâu, và việc xác nhận nào đang chờ.`, alias: 'Liên thông dữ liệu, Bản đồ liên thông' },
   hoiDap: { title: 'Hỏi đáp', desc: `Hỏi bằng lời thường về chi tiêu, ngân sách và các ${t('deNghi')}; câu trả lời dẫn về dữ liệu gốc.` },
   baiHoc: { title: 'Bài học', desc: `Lý do ${t('hoSo')} bị trả về lặp lại nhiều lần, và luật có thể rút ra từ đó.` },
-  hopDen: { title: 'Nhật ký quyết định', desc: `Mỗi quyết định duyệt, từ chối hay yêu cầu bổ sung được niêm phong cùng tác động lúc đó, để kiểm tra lại về sau.`, alias: 'Hộp đen quyết định' },
+  hopDen: { title: 'Nhật ký quyết định', desc: 'Ai đã quyết định gì, lúc nào, và đã thấy gì lúc đó. Bản ghi không ai sửa được.', alias: 'Hộp đen quyết định' },
   theoNgay: { title: 'Tổ chức theo ngày', desc: `Xem ${t('donVi')}, người đứng đầu, hạn mức và số liệu chi tiêu như tại một ngày trong quá khứ.` },
   banSao: { title: 'Dữ liệu tổ chức', desc: 'Toàn cảnh tổ chức: tìm, mở từng mục, xem như tại một ngày và xuất theo chuẩn mở.', alias: 'Đồ thị tổ chức, Bản sao số, EKG' },
-  thietBi: { title: 'Thiết bị · Bản sao số', desc: `Số liệu cảm biến trực tiếp của từng thiết bị, ngưỡng của mỗi chỉ số và ${t('deNghi')} được mở khi vượt ngưỡng.` },
+  thietBi: { title: 'Thiết bị', desc: `Số đo trực tiếp của từng thiết bị và ${t('deNghi')} được mở khi vượt ngưỡng.`, alias: 'Bản sao số của thiết bị' },
   xemTep: { title: 'Xem tệp dữ liệu liên kết', desc: 'Mở tệp JSON-LD hoặc NGSI-LD ngay trong trình duyệt: kiểm tra tệp, xem từng mục và các liên kết của nó.' },
   quyChe: { title: 'Quy chế', desc: `Quy chế nội bộ tách thành các Điều, điều nào đã có luật thực thi và phiên bản mới ảnh hưởng ${t('quyTrinh')} nào.` },
   thayDoi: { title: 'Tác động thay đổi', desc: `Một thay đổi của ${t('quyTrinh')} chạm bước, luật, quy chế và ${t('hoSo')} đang chạy nào; đường đi thực tế so với thiết kế.` },
@@ -111,7 +112,7 @@ const withCount = (id: PageKey, n: number | undefined): NavItem => item(id, (n a
 export const hubs = (): Record<HubId, HubConfig> => ({
   admin: { title: pages().admin.title, tabs: [['admin', T('quyTrinh')], ['quyChe', 'Quy chế']] },
   operations: { title: pages().operations.title, tabs: [['operations', 'Tiến độ'], ['insights', pages().insights.title]] },
-  banSao: { title: pages().banSao.title, tabs: [['banSao', 'Toàn cảnh'], ['lienThong', pages().lienThong.title], ['xemTep', 'Xem tệp']] },
+  banSao: { title: pages().banSao.title, tabs: [['banSao', 'Toàn cảnh'], ['lienThong', pages().lienThong.title], ['thietBi', pages().thietBi.title], ['xemTep', 'Xem tệp']] },
   users: { title: pages().users.title, tabs: [['users', 'Người dùng'], ['roles', 'Vai trò']] },
 })
 const hubOfRoute = (name: string): HubId | undefined => Object.entries(hubs()).find(([, h]) => h.tabs.some(([id]) => id === name))?.[0] as HubId | undefined
@@ -120,7 +121,7 @@ const hubOfRoute = (name: string): HubId | undefined => Object.entries(hubs()).f
 // route guard asks the same). The overview is for whoever needs the whole picture; a requester's own requests are
 // "Đề nghị của tôi". The documents page is for the groups that issue papers (capPhat, GET /api/documents/quyen):
 // a holder takes a paper from its tracking page. reviewer is unknown (undefined) until the role list loads.
-export function shown(id: string, { roles, reviewer, hasInsights, lienThong = false, capPhat = false }: NavContext): boolean {
+export function shown(id: string, { roles, reviewer, hasInsights, lienThong = false, capPhat = false, thietBi = false }: NavContext): boolean {
   const admin = roles.includes('quan-tri-quy-trinh')
   const board = roles.includes('ban-giam-doc')
   const leaders = board || admin
@@ -131,10 +132,10 @@ export function shown(id: string, { roles, reviewer, hasInsights, lienThong = fa
     case 'insights': case 'baiHoc': return admin || !!hasInsights
     case 'overview': return leaders || reviewer !== false
     case 'docs': return board || capPhat === true
-    // The black box answers leaders and process admins only (hop-den-routes.ts).
+    // The decision log answers leaders and process admins only (hop-den-routes.ts).
     case 'hopDen': return leaders
     case 'banSao': case 'xemTep': case 'quyChe': return leaders
-    case 'thietBi': return false
+    case 'thietBi': return leaders && thietBi
     case 'lienThong': return !!lienThong
     case 'settings': return board
     case 'users': case 'units': case 'roles': case 'system': case 'plugins': return roles.includes('quan-tri-he-thong')
