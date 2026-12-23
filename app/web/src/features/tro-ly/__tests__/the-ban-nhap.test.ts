@@ -90,13 +90,13 @@ test('NewRequest adopts updated draft values when "Mở bản nháp" is pressed 
       provide: { [RUN]: async (_l: string, fn: () => unknown) => fn(), [REFRESH]: async () => {}, [NAVIGATE]: () => {} },
     } as Parameters<typeof mountSfc>[1]) as MountedPage
     assert.equal(page.need('f-title').value, 'Mua 4 hộp mực cho Kho')
-    assert.equal(page.need('f-soTien').value, 1_500_000)
+    assert.equal(page.need('f-soTien').value, '1.500.000')
 
     // Now user edits draft in chat (adds note, keeps 1.500.000) and clicks "Mở bản nháp" again on the same process.
     giuNhap({ key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000, note: 'Kho chỉ còn một hộp dự phòng' } }, 'Bổ sung lý do', false, undefined)
     await page.settle()
     assert.equal(page.need('f-title').value, 'Mua 4 hộp mực cho Kho')
-    assert.equal(page.need('f-soTien').value, 1_500_000)
+    assert.equal(page.need('f-soTien').value, '1.500.000')
     assert.equal(page.need('f-note').value, 'Kho chỉ còn một hộp dự phòng')
     page.unmount()
   } finally {
@@ -157,7 +157,7 @@ test('draft -> edit -> reopen creates 0 submitted requests; pressing Gửi creat
     await lastRun
     assert.equal(submitted.length, 1)
     assert.equal(submitted[0].processId, 'mua-sam:1:a')
-    assert.equal(submitted[0].values.soTien, 1_500_000)
+    assert.equal(submitted[0].values.soTien, '1500000')
     assert.equal(submitted[0].values.note, 'Kho chỉ còn một hộp dự phòng')
     p1.unmount()
 
@@ -172,7 +172,7 @@ test('draft -> edit -> reopen creates 0 submitted requests; pressing Gửi creat
     await lastRun
     assert.equal(submitted.length, 2)
     assert.equal(submitted[1].processId, 'tam-ung:1:a')
-    assert.equal(submitted[1].values.soTien, 5_000_000)
+    assert.equal(submitted[1].values.soTien, '5000000')
     p2.unmount()
   } finally {
     if (prevStorage === undefined) delete (globalThis as { sessionStorage?: Storage }).sessionStorage

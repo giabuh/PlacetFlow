@@ -36,7 +36,7 @@ test('the dialog says what happens; afterwards the page says it is withdrawn and
   assert.deepEqual(t.posts, [], 'nothing before the confirmation')
   await t.confirm()
   assert.deepEqual([t.posts, t.refreshed()], [['/requests/' + open + '/withdraw'], 1])
-  assert.match(t.page.text, /Bạn đã rút lại hồ sơ này/)
+  assert.match(t.page.text, /Bạn đã rút lại đề nghị này/)
   assert.equal(t.page.el('withdraw'), null)
   assert.match(t.page.text, /Tạo đề nghị mới/)
   await t.page.click('send-again')

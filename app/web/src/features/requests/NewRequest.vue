@@ -2,9 +2,9 @@
 <!-- New request for the process `processKey` (route #/quy-trinh/:key, and the create page of its application); its form comes from
      the BPMN file. What is typed lives in start.ts, so a half-filled form survives a visit to another page until it is sent. -->
 <script setup lang="ts">
-import { ref, shallowRef, computed, watch, inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, type PropType } from 'vue'
+import { ref, shallowRef, computed, watch, inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, useId, type PropType } from 'vue'
 import type { BaiHocCanhBaoResponse } from '../../../../server/ekg/types.ts'
-import type { PreflightResponse, ProcessCatalogItem, SentResponse, UploadFileResponse } from '../../../../server/requests/types.ts'
+import type { CreateRequestResponse, PreflightResponse, ProcessCatalogItem, SentResponse, UploadFileResponse } from '../../../../server/requests/types.ts'
 import { api, kc, type ApiOptions } from '../../core/api.ts'
 import { isNoAnswer, type ApiError } from '../../core/api-error.ts'
 import { capitalize, config, t, T } from '../../core/terms.ts'
@@ -12,14 +12,14 @@ import { newId } from '../../core/id.ts'
 import { diVaoSo } from './cong-khai.ts'
 import { wireValues } from './amount.ts'
 import { mergeDraft } from './assistance.ts'
-import { useApplications } from './applications.ts'
-import { answerOffer, draftOf, newDraft, offerDraft, openDraft } from './start.ts'
+import { pathOf, useApplications } from './applications.ts'
+import { answerOffer, draftOf, newDraft, offerDraft, openDraft, unfinished, type StartDraft } from './start.ts'
+import { justSent } from './state.ts'
 import RegisterMatch from './RegisterMatch.vue'
 import type { WorkspaceView } from '../../../../server/workspaces/types.ts'
 import { layNhap, nhapMoi, type KeptDraft } from '../tro-ly/nhap.ts'
 import { RUN, REFRESH, NAVIGATE } from '../../core/run.ts'
-import { verdictLabel, toneOf } from '../../ui/status.ts'
-import { textarea } from '../../ui/classes.ts'
+import { card, textarea } from '../../ui/classes.ts'
 import { processTitle } from '../../layout/nav.ts'
 import { inline } from '../workspace/view.ts'
 import { toast } from '../../ui/toast.ts'
@@ -30,7 +30,8 @@ import { useFormSubmit } from './form-submit.ts'
 import type { FormFieldView } from './Fields.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
-import UiBadge from '../../ui/UiBadge.vue'
+import UiActionBar from '../../ui/UiActionBar.vue'
+import UiEmpty from '../../ui/UiEmpty.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import DauAi from '../../ui/DauAi.vue'
 import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
@@ -54,18 +55,18 @@ const runShared = inject(RUN)!
 // What went wrong is said beside the buttons, where the person is, and not above the page. A form left meanwhile has no such place.
 const problem = ref('')
 const notice = ref<HTMLElement | null>(null)
-let here = true
-onActivated(() => { here = true })
-onDeactivated(() => { here = false })
-onBeforeUnmount(() => { here = false })
+const here = ref(true)
+onActivated(() => { here.value = true })
+onDeactivated(() => { here.value = false })
+onBeforeUnmount(() => { here.value = false })
 const run = (label: string, fn: () => Promise<unknown>) => runShared(label, async () => {
   const form = kept.value
   problem.value = ''
   try { await fn() } catch (e) {
-    if (!here || kept.value !== form) throw e
+    if (!here.value || kept.value !== form) throw e
     problem.value = (e as Error)?.message || 'Lỗi không rõ'
   }
-  if (!problem.value && !earlier.value) return
+  if (!problem.value && !earlier.value && !unmet.value) return
   await nextTick()
   notice.value?.scrollIntoView?.({ block: 'center' })
 })
@@ -82,11 +83,16 @@ onActivated(diVao)
 const kept = computed(() => selected.value ? draftOf(selected.value.key) : undefined)
 const values = computed<Record<string, string>>({ get: () => kept.value?.values ?? {}, set: (next) => { if (kept.value) kept.value.values = next } })
 const prompt = computed({ get: () => kept.value?.prompt ?? '', set: (next) => { if (kept.value) kept.value.prompt = next } })
-const preflight = ref<PreflightResponse | null>(null)
+// The conditions of the process that this form does not meet. The person corrects it, or sends it as it is.
+const unmet = ref<PreflightResponse | null>(null)
+let agreed = false
 const filled = computed(() => selected.value?.fields.filter((f) => f.writable && kept.value?.from?.filled.includes(f.id)).map((f) => f.name).join(', '))
 watch(values, (now) => emit('values', { ...now }), { deep: true, immediate: true })
 
-watch(values, () => { preflight.value = null }, { deep: true, flush: 'sync' })
+watch(values, () => { unmet.value = null; agreed = false }, { deep: true, flush: 'sync' })
+const path = computed(() => pathOf(selected.value ?? {}))
+// A field is the assistant's until the person changes it.
+const byAi = computed(() => Object.entries(kept.value?.byAi ?? {}).filter(([id, value]) => values.value[id] === value).map(([id]) => id))
 
 // "Lưu ý từ các lần trước": loaded once when the form opens; a failed load shows nothing, and nothing blocks sending.
 const lessons = ref<BaiHocCanhBaoResponse | null>(null)
@@ -100,8 +106,9 @@ async function loadLessons(processId: string, key: string) {
 }
 
 // The notice is the assistant's (a draft it filled), not a version change: it carries the AI mark.
-const applyNhap = (p: ProcessOption, nhap: KeptDraft) => offerDraft(p, { values: mergeDraft({}, nhap.values) as Record<string, string>, prompt: nhap.cau ?? '', ...(nhap.requestId && { requestId: nhap.requestId }),
-  notice: 'Trợ lý đã điền sẵn từ bản nháp. Hãy kiểm tra từng ô trước khi gửi.', ai: true, aiExternal: !!nhap.aiNgoai })
+const textOf = (values: Record<string, unknown>) => Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([id, v]) => [id, String(v)]))
+const applyNhap = (p: ProcessOption, nhap: KeptDraft) => offerDraft(p, { values: textOf(nhap.values), prompt: nhap.cau ?? '', ...(nhap.requestId && { requestId: nhap.requestId }),
+  notice: 'Trợ lý đã điền sẵn từ bản nháp. Hãy kiểm tra từng ô trước khi gửi.', ai: true, byAi: textOf(nhap.values), aiExternal: !!nhap.aiNgoai })
 
 function pick(p: ProcessOption) {
   loadLessons(p.id, p.key)
@@ -143,29 +150,46 @@ async function onStale(e: unknown, processId: string) {
   document.getElementById('start-notice')?.scrollIntoView({ block: 'center' })
 }
 
-async function checkDraft() {
-  const processId = selected.value!.id
-  const snapshot = JSON.stringify(values.value)
-  let result: PreflightResponse
+// The rules of the process, asked as part of sending. False: they are not met, or the form changed under the person, and the page says
+// so. A check that cannot answer stops nobody: whoever approves looks at the same conditions.
+async function meetsRules(form: StartDraft, processId: string): Promise<boolean> {
+  if (agreed) return true
+  let found: PreflightResponse | null
   try {
-    result = await api<PreflightResponse>('/agent/preflight', { method: 'POST', body: { processId, values: wireValues(selected.value!.fields, JSON.parse(snapshot)) } })
+    found = await props.callApi<PreflightResponse | null>('/agent/preflight', { method: 'POST', body: { processId, values: wireValues(selected.value!.fields, form.values), rulesOnly: true } })
   } catch (e) {
+    if ((e as ApiError).status !== 409) return true
     await onStale(e, processId)
-    return
+    return false
   }
-  if (selected.value?.id === processId && JSON.stringify(values.value) === snapshot) preflight.value = result
+  if (!found?.rule || found.rule.ok) return true
+  if (!here.value || kept.value !== form) throw new Error(`Chưa gửi “${processTitle(selected.value)}”, nội dung vẫn còn trong biểu mẫu đó: ${found.rule.reasons.join('; ')}`)
+  unmet.value = found
+  return false
+}
+function sendAnyway() {
+  agreed = true
+  unmet.value = null
+  submit()
+}
+function correct() {
+  unmet.value = null
+  const first = selected.value?.fields.find((f) => f.writable)
+  if (first) nextTick(() => toField(first.id))
 }
 
-// Nobody read the content, but the rules did answer: that is the result to lead with.
-const rulesPassed = computed(() => preflight.value?.verdict === 'khong-kha-dung' && !!preflight.value.rule?.ok)
-const check = () => run(`Đang kiểm tra ${t('hoSo')}…`, checkDraft)
-
+const aiSaid = ref('')
 const draft = () => run('Trợ lý AI đang điền…', async () => {
-  const processId = selected.value!.id
-  const filled = await api<Record<string, unknown>>('/agent/draft', { method: 'POST', body: { processId, text: prompt.value } })
-  if (selected.value?.id !== processId) return
-  values.value = mergeDraft(values.value, filled) as Record<string, string>
-  await checkDraft()
+  const p = selected.value!, form = kept.value!
+  aiSaid.value = ''
+  const filled = await api<Record<string, unknown>>('/agent/draft', { method: 'POST', body: { processId: p.id, text: prompt.value } })
+  if (kept.value !== form) return
+  const before = form.values
+  const written = Object.fromEntries(Object.entries(textOf(filled)).filter(([id]) => !String(before[id] ?? '').trim()))
+  form.values = mergeDraft(before, written) as Record<string, string>
+  form.byAi = { ...form.byAi, ...written }
+  const names = p.fields.filter((f) => f.id in written).map((f) => f.name).join(', ')
+  aiSaid.value = names ? `Trợ lý đã điền: ${names}. Bạn kiểm tra lại từng ô.` : 'Trợ lý chưa điền thêm được mục nào. Hãy mô tả rõ hơn hoặc tự điền.'
 })
 
 const upload = (event: Event, id: string) => run('Đang tải tệp…', async () => {
@@ -173,7 +197,14 @@ const upload = (event: Event, id: string) => run('Đang tải tệp…', async (
   const file = target.files?.[0], form = kept.value
   target.value = ''
   if (!file) return
-  const { key } = await api<UploadFileResponse>('/files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } })
+  let key: string
+  try {
+    ;({ key } = await api<UploadFileResponse>('/files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } }))
+  } catch (e) {
+    // Beside the file, when its form is still open.
+    if (!here.value || kept.value !== form || !fields.value) throw e
+    return fields.value.refuse(id, (e as Error)?.message || 'Chưa tải được tệp. Hãy thử lại.')
+  }
   // The form the file was picked on, also when another one is open by now.
   if (form) form.values = { ...form.values, [id]: key }
 })
@@ -198,7 +229,7 @@ const unsure = computed(() => earlier.value?.state === 'unknown' || earlier.valu
 const first = shallowRef<{ id: string; held: string } | null>(null)
 const holds = () => JSON.stringify(wireValues(selected.value?.fields, values.value))
 const same = computed(() => !!first.value && first.value.id === kept.value?.requestId ? first.value.held === holds() : undefined)
-watch(selected, () => { earlier.value = null; problem.value = '' })
+watch(selected, () => { earlier.value = null; problem.value = aiSaid.value = '' })
 const apps = useApplications()
 const noun = computed(() => props.subject ? inline(props.subject) : t('deNghi'))
 function openEarlier(id: string) {
@@ -211,7 +242,7 @@ async function askEarlier() {
   const form = kept.value!, { requestId } = form
   const found = await props.callApi<SentResponse>('/requests/sent', { method: 'POST', body: { requestId } })
   if (kept.value !== form || form.requestId !== requestId) return
-  if (found.state === 'received' && same.value) return accepted(selected.value!, requestId, String(values.value.title ?? '').trim())
+  if (found.state === 'received' && same.value) return accepted(selected.value!, requestId, String(values.value.title ?? '').trim(), found.process_instance_id)
   const old = found.state === 'none' && isOld(form)
   earlier.value = { state: old ? 'old' : found.state, run: found.state === 'received' ? found.process_instance_id : undefined }
   // Let go: the next send of this id is its first.
@@ -229,36 +260,44 @@ async function sendAsNew() {
   earlier.value = null
   return submit()
 }
-// The send became a case: its form is done, and the person goes on to the list.
-async function accepted(sent: ProcessOption, requestId: string, title: string) {
-  const { subject, fromWorkflow } = props
-  const open = () => here && selected.value?.key === sent.key
+// The send became a case: its form is done, and the person goes on to its page, or to the list of the application.
+async function accepted(sent: ProcessOption, requestId: string, title: string, id?: string) {
+  const { subject, fromWorkflow, origin } = props
+  const open = () => here.value && selected.value?.key === sent.key
   if (open()) earlier.value = null
   // Only the form that was sent: by now another one may be open, or this one started again.
   if (draftOf(sent.key)?.requestId === requestId) newDraft(sent)
   if (open()) {
-    preflight.value = null
+    agreed = false
+    aiSaid.value = ''
     loadLessons(sent.id, sent.key)
+    if (id && !subject) {
+      justSent.value = id
+      navigate('track', { id }, fromWorkflow ? { mot: sent.key, tu: origin } : {})
+      return refresh()
+    }
   }
   await refresh()
-  if (open()) {
-    if (fromWorkflow) backToWorkflow()
-    else navigate('mine')
-  }
+  if (open()) navigate('mine')
   if (subject) toast({ title: `Đã gửi ${inline(subject)}${title && ` “${title}”`}`, message: 'Bạn theo dõi ở danh sách.' })
-  else toast({ title: `Đã gửi ${t('deNghi')} ${processTitle(sent)}`, message: `Hệ thống đang kiểm tra ${t('hoSo')}, bạn theo dõi ở danh sách.` })
+  else toast({ title: `Đã gửi ${t('deNghi')} ${processTitle(sent)}`, message: 'Bạn theo dõi ở danh sách.' })
 }
+const formId = useId()
 const { fields, submit } = useFormSubmit(() => !!props.busy || !selected.value, () => run('Đang gửi…', async () => {
-  const sent = selected.value!, { requestId } = kept.value!
-  const name = processTitle(sent), title = String(values.value.title ?? '').trim()
-  const open = () => here && selected.value?.key === sent.key
+  const sent = selected.value!, form = kept.value!, { requestId } = form
+  const name = processTitle(sent)
+  const open = () => here.value && selected.value?.key === sent.key
   earlier.value = null
   // Sending it again would start a second case if the server has forgotten the first.
-  if (isOld(kept.value!)) return askEarlier()
-  const form = kept.value!, held = holds(), fresh = !form.tried
+  if (isOld(form)) return askEarlier()
+  // A form that was already sent once has passed here.
+  if (!form.tried && !await meetsRules(form, sent.id)) return
+  const body = wireValues(sent.fields, form.values), held = JSON.stringify(body), fresh = !form.tried
+  const title = String(form.values.title ?? '').trim()
   if (fresh) { form.tried = Date.now(); first.value = { id: requestId, held } }
+  let made: CreateRequestResponse | null
   try {
-    await props.callApi('/requests', { method: 'POST', body: { processId: sent.id, requestId, values: wireValues(sent.fields, values.value) } })
+    made = await props.callApi<CreateRequestResponse | null>('/requests', { method: 'POST', body: { processId: sent.id, requestId, values: body } })
   } catch (e) {
     const { code, process_instance_id: run } = (e as ApiError).body ?? {}
     const unclear = isNoAnswer(e) || code === 'start-uncertain' || code === 'start-pending'
@@ -281,7 +320,7 @@ const { fields, submit } = useFormSubmit(() => !!props.busy || !selected.value, 
     await onStale(e, sent.id).catch(() => {})
     return
   }
-  await accepted(sent, requestId, title)
+  await accepted(sent, requestId, title, made?.process_instance_id)
 }))
 
 const match = ref<{ ask(): Promise<void> } | null>(null)
@@ -293,6 +332,7 @@ function fillFrom(row: Record<string, string>) {
 }
 // Files and captures a reload could not keep, until they are added again.
 const addAgain = computed(() => selected.value?.fields.filter((f) => f.writable && kept.value?.again?.includes(f.id) && !values.value[f.id]).map((f) => f.name).join(', '))
+const typing = computed(() => !!selected.value && unfinished().includes(selected.value.key))
 function leave() {
   const back = (kept.value?.offer?.from ?? kept.value?.from)?.back
   if (kept.value?.offer) answerOffer(selected.value!, false)
@@ -303,16 +343,19 @@ function leave() {
 </script>
 
 <template>
-  <section :aria-label="send || `Tạo ${t('deNghi')}`">
+  <section :aria-label="send || `Tạo ${t('deNghi')}`" class="max-w-chat-wide">
     <ListProblem v-if="!selected && !loaded && failed" what="biểu mẫu" :failed="failed" :busy="busy" />
-    <UiPanel v-else-if="!selected && loaded" :title="`Bạn không được gửi ${t('quyTrinh')} này`">
-      <p class="text-fog">{{ T('quyTrinh') }} không có trong danh sách bạn được gửi, hoặc đã ngừng triển khai.</p>
-      <template #footer>
-        <UiButton @click="navigate('catalog')">Về danh mục {{ t('quyTrinh') }}</UiButton>
-      </template>
+    <UiPanel v-else-if="!selected && loaded">
+      <UiEmpty icon="file-text" :title="`Bạn không gửi được ${t('deNghi')} này`" :text="`${T('quyTrinh')} đã ngừng nhận, hoặc không dành cho nhóm của bạn.`">
+        <template #action><UiButton @click="navigate('catalog')">Xem những gì bạn gửi được</UiButton></template>
+      </UiEmpty>
     </UiPanel>
+    <div v-else-if="!selected" role="status" class="flex flex-col gap-5 p-4.5" :class="card">
+      <span class="sr-only">Đang tải biểu mẫu…</span>
+      <div v-for="n in 4" :key="n" class="flex flex-col gap-2"><div class="h-4 w-1/3 rounded-input bg-paper"></div><div class="h-10 rounded-input bg-paper"></div></div>
+    </div>
 
-    <UiPanel v-else-if="selected && kept?.offer" title="Biểu mẫu này đang có nội dung bạn điền dở">
+    <UiPanel v-else-if="kept?.offer" title="Biểu mẫu này đang có nội dung bạn điền dở">
       <p class="max-w-prose text-body text-steel wrap-anywhere">{{ kept.from ? `Nội dung đang điền được tạo từ “${kept.from.title}”. ` : '' }}Nếu {{ kept.offer.from ? `tạo từ “${kept.offer.from.title}”` : 'dùng bản nháp của trợ lý' }}, nội dung đang điền sẽ bị bỏ.</p>
       <div class="mt-4 flex flex-wrap gap-2">
         <UiButton variant="primary" wrap @click="answerOffer(selected, false)">Tiếp tục nội dung đang điền</UiButton>
@@ -321,60 +364,49 @@ function leave() {
       <template #footer><UiButton variant="quiet" @click="leave">Quay lại</UiButton></template>
     </UiPanel>
 
-    <form v-else-if="selected" novalidate @submit.prevent="submit">
-      <UiAlert v-if="kept?.notice" id="start-notice" class="mb-4"><DauAi v-if="kept.ai" nhan="AI điền sẵn" class="mr-2" /><NhanAiNgoai v-if="kept.ai && kept.aiExternal" class="mr-2" />{{ kept.notice }}</UiAlert>
-      <UiAlert v-if="kept?.from" class="mb-4 wrap-anywhere">
+    <form v-else :id="formId" novalidate class="flex flex-col gap-4" @submit.prevent="submit">
+      <p v-if="path.people || path.paper" class="text-body text-steel wrap-anywhere">Sau khi gửi: {{ path.people }}{{ path.paper ? `${path.people ? '. Khi được duyệt, bạn' : 'bạn'} nhận ${path.paper}` : '' }}.</p>
+      <UiAlert v-if="kept?.notice" id="start-notice"><DauAi v-if="kept.ai" nhan="AI điền sẵn" class="mr-2" /><NhanAiNgoai v-if="kept.ai && kept.aiExternal" class="mr-2" />{{ kept.notice }}</UiAlert>
+      <UiAlert v-if="kept?.from" class="wrap-anywhere">
         <p>Tạo từ “{{ kept.from.title }}”. {{ filled ? `Đã điền sẵn: ${filled}. Bạn sửa được trước khi gửi.` : 'Không có mục nào điền sẵn được.' }}</p>
         <UiButton size="sm" class="mt-2" @click="newDraft(selected)">Bỏ và điền từ đầu</UiButton>
       </UiAlert>
-      <UiAlert v-if="addAgain" tone="wait" class="mb-4"><p class="wrap-anywhere">Tệp, ảnh, chữ ký và vị trí không giữ được khi tải lại trang. Bạn cần thêm lại: {{ addAgain }}.</p></UiAlert>
+      <UiAlert v-if="addAgain" tone="wait"><p class="wrap-anywhere">Tệp, ảnh, chữ ký và vị trí không giữ được khi tải lại trang. Bạn cần thêm lại: {{ addAgain }}.</p></UiAlert>
+      <UiAlert v-if="warnings.length" tone="wait" aria-label="Lưu ý từ các lần trước">
+        <p class="font-semibold">Hay bị trả lại vì:</p>
+        <ul class="list-disc pl-5">
+          <li v-for="w in warnings" :key="w.text" class="wrap-anywhere">{{ w.text }} <span class="text-steel">({{ w.count }} lần)</span></li>
+        </ul>
+      </UiAlert>
+
+      <UiDisclosure v-if="config.ai" framed summary="Mô tả bằng lời để AI điền giúp">
+        <div class="flex flex-col gap-2">
+          <label for="assist" class="text-small text-steel">Viết như nói với đồng nghiệp. Trợ lý chỉ điền ô còn trống, bạn kiểm tra lại trước khi gửi.</label>
+          <textarea id="assist" v-model="prompt" rows="2" maxlength="2000" :class="textarea" placeholder="Bạn cần gì, vì sao, số tiền, thời hạn…"></textarea>
+          <UiButton class="self-start" :disabled="!prompt.trim() || !!busy" @click="draft">Điền giúp</UiButton>
+        </div>
+      </UiDisclosure>
+      <p role="status" class="text-small text-steel wrap-anywhere" :class="!aiSaid && 'sr-only'">{{ aiSaid }}</p>
+
       <UiPanel>
-        <div class="grid gap-4 md:grid-cols-2"><Fields ref="fields" :key="selected.id" v-model="values" :fields="selected.fields" @upload="upload" @leave="left">
+        <div class="flex flex-col gap-5"><Fields ref="fields" :key="selected.id" v-model="values" :fields="selected.fields" :by-ai="byAi" @upload="upload" @leave="left">
           <template #after="{ field }"><RegisterMatch v-if="record && field.id === record.code" ref="match" :record="record" :definition="selected.id" :fields="selected.fields" :values="values" :call-api="callApi" @choose="fillFrom" @close="toCode" /></template>
         </Fields></div>
+      </UiPanel>
 
-        <UiDisclosure v-if="config.ai" summary="Nhờ trợ lý AI điền trước" class="mt-4">
-          <div class="mt-3 flex flex-col gap-2">
-          <label for="assist" class="text-small font-medium">Mô tả bằng lời, trợ lý AI điền giúp — bạn kiểm tra lại trước khi gửi</label>
-          <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
-            <textarea id="assist" v-model="prompt" rows="2" maxlength="2000" :class="textarea" class="flex-1"
-              placeholder="Mô tả ngắn gọn việc cần xử lý và thời hạn cần có kết quả"></textarea>
-            <UiButton :disabled="!prompt.trim() || !!busy" @click="draft">Điền giúp</UiButton>
+      <div v-if="problem || earlier || unmet" ref="notice" class="flex flex-col gap-4">
+        <UiAlert v-if="problem" tone="error"><p class="max-w-prose wrap-anywhere">{{ problem }}</p></UiAlert>
+        <UiAlert v-if="unmet" id="unmet" tone="wait" role="alert">
+          <p class="font-semibold">Chưa gửi: nội dung này chưa đạt điều kiện.</p>
+          <ul class="list-disc pl-5"><li v-for="reason in unmet.rule!.reasons" :key="reason" class="wrap-anywhere">{{ reason }}</li></ul>
+          <p v-for="step in unmet.nextSteps" :key="step" class="mt-1 max-w-prose wrap-anywhere">{{ step }}</p>
+          <p class="mt-1 max-w-prose">Bạn vẫn gửi được, nhưng dễ bị trả lại hoặc từ chối.</p>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <UiButton id="unmet-correct" variant="primary" @click="correct">Sửa lại</UiButton>
+            <UiButton id="unmet-send" :disabled="!!busy" @click="sendAnyway">Vẫn gửi</UiButton>
           </div>
-          <small class="text-micro text-fog">Trợ lý chỉ điền các mục còn trống. Bạn có thể sửa trực tiếp trên biểu mẫu.</small>
-          </div>
-        </UiDisclosure>
-
-        <UiAlert v-if="warnings.length" tone="wait" class="mt-5" aria-label="Lưu ý từ các lần trước">
-          <h4 class="text-title font-semibold">Lưu ý từ các lần trước</h4>
-          <ul class="mt-1.5 list-disc pl-5">
-            <li v-for="w in warnings" :key="w.text" class="wrap-anywhere">{{ w.text }} <span class="text-fog">({{ w.count }} lần bị trả về)</span></li>
-          </ul>
-          <small class="mt-1.5 block text-micro text-steel">Chỉ để bạn tham khảo, {{ t('nguoiDuyet') }} sẽ quyết định.</small>
         </UiAlert>
-
-        <div class="mt-5 flex flex-wrap items-center gap-3">
-          <UiButton :disabled="!!busy" @click="check">Kiểm tra trước khi gửi</UiButton>
-
-        </div>
-        <aside v-if="preflight" class="mt-4 flex flex-col gap-2 rounded-card border border-ash p-4" aria-live="polite" aria-label="Kết quả kiểm tra bản nháp">
-          <h4 class="flex flex-wrap items-center gap-2 text-title font-semibold">
-            <UiBadge :tone="rulesPassed ? 'good' : toneOf('preflight', preflight)">
-              {{ preflight.missing.length ? 'Cần bổ sung thông tin' : rulesPassed ? 'Đạt quy tắc' : verdictLabel(preflight.verdict, preflight.by) }}
-            </UiBadge>
-            <NhanAiNgoai v-if="preflight.ai?.aiNgoai" />
-          </h4>
-          <p v-if="preflight.missing.length">Bạn bổ sung <a class="text-blue underline" :href="`#f-${preflight.missing[0].id}`" @click.prevent="toField(preflight.missing[0].id)">{{ preflight.missing[0].name }}</a> trước nhé.</p>
-          <ul v-if="preflight.missing.length > 1" class="list-disc pl-5">
-            <li v-for="field in preflight.missing.slice(1)" :key="field.id">Còn thiếu: <a class="text-blue underline" :href="`#f-${field.id}`" @click.prevent="toField(field.id)">{{ field.name }}</a></li>
-          </ul>
-          <p>{{ preflight.review }}</p>
-          <ul v-if="preflight.nextSteps.length" class="list-disc pl-5"><li v-for="step in preflight.nextSteps" :key="step">{{ step }}</li></ul>
-          <small class="text-micro text-fog">Kết quả áp dụng cho bản nháp hiện tại. {{ T('hoSo') }} được kiểm tra lại sau khi gửi và do {{ t('nguoiDuyet') }} quyết định.</small>
-        </aside>
-        <div ref="notice">
-        <UiAlert v-if="problem" tone="error" class="mt-4"><p class="max-w-prose wrap-anywhere">{{ problem }}</p></UiAlert>
-        <UiAlert v-if="earlier" tone="wait" role="alert" class="mt-4">
+        <UiAlert v-if="earlier" tone="wait" role="alert">
           <p class="max-w-prose">{{ EARLIER[earlier.state] }} {{ earlier.state === 'none' || same === false ? 'Nội dung đang hiện chưa được gửi.' : 'Nội dung vẫn còn trong biểu mẫu.' }}</p>
           <p v-if="unsure" class="mt-1 max-w-prose">Chậm nhất 10 phút sau lần gửi đó, bấm Kiểm tra lại sẽ biết chắc. {{ capitalize(noun) }} mới chỉ được gửi khi lần trước không được nhận.</p>
           <p v-else-if="earlier.run" class="mt-1 max-w-prose">Gửi mới sẽ có hai {{ noun }}.</p>
@@ -386,13 +418,16 @@ function leave() {
             <UiButton wrap :disabled="!!busy" @click="sendAsNew">Gửi thành {{ noun }} mới</UiButton>
           </div>
         </UiAlert>
-        </div>
+      </div>
 
-        <template #footer>
-          <UiButton variant="quiet" class="min-h-10" @click="leave">Quay lại</UiButton>
-          <UiButton type="submit" variant="primary" :disabled="!!busy" wrap>{{ send || `Gửi ${t('deNghi')}` }}</UiButton>
+      <UiActionBar :label="send || `Gửi ${t('deNghi')}`">
+        <template #info>
+          <span v-if="fields?.left" class="font-semibold text-red-deep" role="status">Còn {{ fields.left }} mục cần điền hoặc sửa.</span>
+          <span v-else-if="typing">Phần đang điền được giữ trong thẻ này.</span>
         </template>
-      </UiPanel>
+        <UiButton @click="leave">Quay lại</UiButton>
+        <UiButton type="submit" :form="formId" variant="primary" :disabled="!!busy" wrap>{{ send || `Gửi ${t('deNghi')}` }}</UiButton>
+      </UiActionBar>
     </form>
   </section>
 </template>

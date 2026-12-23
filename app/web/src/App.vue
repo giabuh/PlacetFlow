@@ -118,7 +118,11 @@ const reloads = ref(0)
 // The shared lists, each with its own state (core/shared-list.ts). A brief error keeps the last answer, so it does not throw the person off
 // a page (the map, the counter) that the answer opened.
 const processes = sharedList(() => api<AppProcess[]>('/processes'), [])
-const requests = sharedList(() => api<RequestsResponse>('/requests'), [])
+// The newest requests; "Xem cũ hơn" asks for a longer list, so reading it again keeps what is on screen.
+const REQUESTS = 50, REQUESTS_MAX = 500
+const asked = ref(REQUESTS)
+const requests = sharedList(() => api<RequestsResponse>(asked.value > REQUESTS ? `/requests?limit=${asked.value}` : '/requests'), [])
+const olderRequests = () => { asked.value += REQUESTS; return run('Đang tải…', () => requests.load()) }
 const tasks = sharedList(() => api<AppTaskRow[]>('/tasks'), [])
 const handled = sharedList(() => api<AppHandled>('/handled'), { rows: [], total: 0, next: null })
 const insightProcesses = sharedList(() => api<Record<string, unknown>[]>('/insights/processes'), [])
@@ -245,18 +249,20 @@ watch(route, (now, before) => {
 
 // The inbox filters a task was opened from, so "Quay lại" and a decision return to the same list.
 const inboxQuery = ref(route.value.name === 'tasks' ? route.value.query : {})
+// The filter and the page of one's own requests, for the way back from one of them.
+const mineQuery = ref<RouteQuery>({})
 // Keep free text out of the URL and discard it when leaving the inbox journey.
 const inboxSearch = ref('')
 watch(route, (r) => {
+  if (r.name === 'mine') mineQuery.value = r.query
   if (r.name === 'tasks') inboxQuery.value = r.query
   else if (r.name !== 'task') inboxSearch.value = ''
 })
 const toInbox = () => {
-  const { tu, hoSo, mot: scope } = route.value.query
+  const { tu } = route.value.query
   // Why a step closed is told on the inbox.
   if (route.value.name === 'task' && !closedStep.value) {
-    if (tu === 'home' || tu === 'mine') return navigate(tu)
-    if (tu === 'track' && hoSo) return navigate('track', { id: hoSo }, { mot: scope, tu: route.value.query.via })
+    if (tu === 'home') return navigate(tu)
   }
   if (route.value.name !== 'workbench') return navigate('tasks', {}, inboxQuery.value)
   const { mot, hai, kieu, tu: origin } = route.value.query
@@ -299,7 +305,13 @@ watch(taskId, (id, previous) => {
   run('Đang mở…', async () => {
     try {
       const found = await api<AppTaskDetail>(`/tasks/${encodeURIComponent(id)}`)
-      if (taskId.value === id) task.value = found
+      if (taskId.value !== id) return
+      // The sender answers on the page of their request, whichever link brought them to the step.
+      if (route.value.name === 'task' && found.mode === 'supplement' && found.processInstanceId) {
+        location.replace(routeOf('track', { id: found.processInstanceId }, { tu: route.value.query.tu ?? 'tasks' }))
+        return onHash()
+      }
+      task.value = found
     } catch (e) {
       if ([403, 404].includes((e as { status?: number })?.status ?? 0)) settle(id, await readCase(api, answersOf(id)?.from))
       if (taskId.value === id) taskError.value = (e as Error)?.message || 'Lỗi không rõ'
@@ -311,7 +323,7 @@ const openTask = (id: string | null | undefined) => { if (id) navigate('task', {
 
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
 const hasRegisters = ref(roles.includes('quan-tri-quy-trinh'))
-const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value, reviewer: reviewer.value, mcp: portal.value.some((a) => a.id === 'mcp'), taskCount: tasks.value.length, mineCount: requests.value.filter((r) => r.guidance?.nextAction === 'supplement').length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat }))
+const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value, reviewer: reviewer.value, mcp: portal.value.some((a) => a.id === 'mcp'), taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat }))
 // Pages the user may not open lead to Trang chính, which says so;
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.ts shown).
 const allowed = computed(() => {
@@ -345,16 +357,20 @@ const inApp = computed(() => APP_ROUTES.includes(route.value.name))
 const appTitle = ref({ app: '', page: '' })
 const appName = computed(() => inApp.value ? apps.value.find((a) => a.key === route.value.params.key)?.name || appTitle.value.app : '')
 watch(() => route.value.params.key, () => { appTitle.value = { app: '', page: '' } })
-const page = computed(() => {
-  const found = pages()[pageOf(route.value)]
-  if (route.value.name !== 'track') return found
-  const { id } = route.value.params, app = applications.value.get(requests.value.find((r) => r.process_instance_id === id)?.process_key ?? '')
-  return app ? { ...found, title: `Theo dõi ${nounOf(app, t('hoSo'))}` } : found
+const page = computed(() => pages()[pageOf(route.value)])
+// A request is headed by its own name: from the list at once, then as its page read it.
+const tracked = ref<{ id: string; title: string; about: string } | null>(null)
+const request = computed(() => {
+  const { name, params: { id } } = route.value
+  if (name !== 'track') return undefined
+  if (tracked.value?.id === id) return tracked.value
+  const row = requests.value.find((r) => r.process_instance_id === id)
+  return { title: row?.title || row?.process || page.value.title, about: '' }
 })
 const simplePages = new Set<RouteName>(['tasks', 'workbench', 'task', 'start', 'mine', 'track', 'docs', 'registers', 'hangCho', 'operations', 'passkey'])
-const pageDesc = computed(() => simplePages.has(route.value.name) ? '' : page.value.desc)
+const pageDesc = computed(() => request.value ? request.value.about : simplePages.has(route.value.name) ? '' : page.value.desc)
 const started = computed(() => (route.value.name === 'start' ? processes.value.find((p) => p.key === route.value.params.key) : undefined))
-const extra = computed(() => appName.value ? [appName.value, appTitle.value.page].filter(Boolean).join(' / ') : (route.value.name === 'track' ? page.value.title : route.value.name === 'task' ? task.value?.name : started.value && processTitle(started.value)))
+const extra = computed(() => appName.value ? [appName.value, appTitle.value.page].filter(Boolean).join(' / ') : (request.value ? request.value.title : route.value.name === 'task' ? task.value?.name : started.value && processTitle(started.value)))
 // On a hub page the heading is the hub's, the description stays the tab page's own.
 const hubTabs = computed(() => tabsOf(route.value.name, navCtx.value))
 // Keep the workflow name after completing its last assignment, only while this scope stays open.
@@ -369,6 +385,7 @@ const heading = computed(() => {
   if (route.value.name === 'home') return `Chào ${user.name}`
   if (appName.value) return appName.value
   if (started.value) return processTitle(started.value)
+  if (request.value) return request.value.title
   if (activeWorkflow.value) return activeWorkflow.value.label
   if (route.value.name === 'task' && task.value?.process) return task.value.process
   return hubTabs.value?.title ?? page.value.title
@@ -380,12 +397,12 @@ const groups = computed(() => navGroups(navCtx.value))
 const links = computed(() => accountLinks(portal.value))
 // The way back of a page below the first level: where it was opened from, by its name.
 const back = computed(() => {
-  const { name, params: { key }, query: { tu, mot, hoSo } } = route.value
+  const { name, params: { key }, query: { tu, mot } } = route.value
   const to = (id: 'home' | 'mine' | 'tasks' | 'catalog' | 'hopDen', query: RouteQuery = {}) => ({ label: pages()[id].title, href: routeOf(id, {}, query) })
-  if (name === 'task') return tu === 'home' || tu === 'mine' ? to(tu) : tu === 'track' && hoSo ? { label: pages().track.title, href: routeOf('track', { id: hoSo }, { mot }) } : to('tasks', inboxQuery.value)
+  if (name === 'task') return tu === 'home' ? to('home') : to('tasks', inboxQuery.value)
   if ((name === 'start' && mot === key) || (name === 'track' && mot)) return { label: T('hopViec'), href: routeOf('workbench', {}, { mot, tu }) }
   if (name === 'start') return to(tu === 'home' ? 'home' : 'catalog')
-  if (name === 'track') return to(tu === 'home' ? 'home' : 'mine')
+  if (name === 'track') return tu === 'tasks' ? to('tasks', inboxQuery.value) : tu === 'home' ? to('home') : to('mine', mineQuery.value)
   if (name === 'hopDenChiTiet') return to('hopDen')
   return undefined
 })
@@ -439,14 +456,14 @@ onBeforeUnmount(() => {
     <Overview v-if="route.name === 'overview'" :apps="apps.value" :busy="busy" :hoi-dap="hoiDap.value.xem" />
     <TroLyNoi v-if="hasAssistant" ref="assistant" v-model:open="assistantOpen" :busy="busy" />
     <Enrollment v-if="reception && route.name === 'catalog'" :key="route.name" @available="studioCount = $event" />
-    <Catalog v-if="route.name === 'catalog'" :tasks="tasks.value" :studio-count="studioCount" :processes="processes.value" :loaded="processes.loaded" :failed="processes.failed" :roles="roleCatalog" :busy="busy" />
+    <Catalog v-if="route.name === 'catalog'" :studio-count="studioCount" :processes="processes.value" :loaded="processes.loaded" :failed="processes.failed" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->
     <KeepAlive>
       <NewRequest v-if="route.name === 'start'" :process-key="route.params.key" :from-workflow="route.query.mot === route.params.key" :origin="route.query.tu" :processes="processes.value" :loaded="processes.loaded" :failed="processes.failed" :busy="busy" />
     </KeepAlive>
-    <MyRequests v-if="route.name === 'mine' && !route.query.dangKy" :requests="requests.value" :loaded="requests.loaded" :failed="requests.failed" :busy="busy" />
+    <MyRequests v-if="route.name === 'mine' && !route.query.dangKy" :requests="requests.value" :processes="processes.value" :more="requests.value.length >= asked && asked < REQUESTS_MAX" :loaded="requests.loaded" :failed="requests.failed" :busy="busy" @more="olderRequests" />
     <CustomerHistory v-if="route.name === 'mine'" />
-    <RequestTrack :processes="processes.value" :process-key="requests.value.find((r) => r.process_instance_id === route.params.id)?.process_key" :workflow="route.query.mot" :origin="route.query.tu" v-if="route.name === 'track'" :id="route.params.id" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
+    <RequestTrack :processes="processes.value" :process-key="requests.value.find((r) => r.process_instance_id === route.params.id)?.process_key" :workflow="route.query.mot" :origin="route.query.tu" v-if="route.name === 'track'" :key="route.params.id" @title="tracked = $event" :id="route.params.id" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <HangCho v-if="route.name === 'hangCho' && allowed" :roles="roleCatalog" :busy="busy" />
     <Workbench v-if="route.name === 'workbench'" :processes="processes.value" :requests="requests.value" v-slot="{ mode }" :tasks="tasks.value" :busy="busy" :loaded="tasks.loaded" :failed="tasks.failed" :error="taskError || error"
       :pending="taskId && !task && !taskError ? 'Đang mở công việc…' : null" :passkey="task?.needsPasskey">

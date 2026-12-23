@@ -43,11 +43,24 @@ test('revision history keeps before and after and clears stale screening and app
 })
 
 test('guidance follows the organization\'s words, and the default words read as before', () => {
-  const words = { hoSo: 'phiếu', vanBan: 'giấy tờ', donVi: 'bộ phận', nguoiDuyet: 'quản lý' }
-  assert.equal(requestGuidance({}, {}, null, words).summary, 'Phiếu đang được kiểm tra và xử lý. Hiện bạn chưa cần bổ sung thông tin.')
-  assert.equal(requestGuidance({}, {}, null).summary, 'Hồ sơ đang được kiểm tra và xử lý. Hiện bạn chưa cần bổ sung thông tin.')
-  assert.match(requestGuidance({ endTime: 'x', endActivityId: 'end-rejected' }, {}, null, words).summary, /^Phiếu đã bị từ chối\. Hãy đọc ý kiến quản lý; liên hệ bộ phận xử lý/)
+  const words = { deNghi: 'phiếu', vanBan: 'giấy tờ', donVi: 'bộ phận', nguoiDuyet: 'quản lý' }
+  assert.equal(requestGuidance({}, {}, null, words).summary, 'Phiếu đang được kiểm tra và xử lý. Bạn chưa cần làm gì.')
+  assert.equal(requestGuidance({}, {}, null).summary, 'Đề nghị đang được kiểm tra và xử lý. Bạn chưa cần làm gì.')
+  assert.match(requestGuidance({ endTime: 'x', endActivityId: 'end-rejected' }, {}, null, words).summary, /^Phiếu đã bị từ chối\. Hãy đọc ý kiến quản lý, rồi sửa và gửi lại/)
   assert.equal(requestGuidance({ endTime: 'x', endActivityId: 'end-approved' }, { documentId: 'd' }, null, words).label, 'Xem giấy tờ')
+})
+
+test('guidance marks what the state alone does not say', () => {
+  assert.equal(requestGuidance({}, { issueError: 'Quota' }, { assignee: null, name: 'Duyệt' }).problem, true)
+  assert.equal(requestGuidance({ endTime: 'x', endActivityId: 'end-approved' }, {}, null).problem, true, 'approved, and no paper came')
+  assert.equal(requestGuidance({ endTime: 'x', endActivityId: 'end-rejected' }, {}, null).problem, undefined)
+  assert.equal(requestGuidance({}, {}, { assignee: null, name: 'Duyệt' }).problem, undefined)
+})
+
+test('the sender\'s answer to the reviewer is kept with the round it belongs to', () => {
+  const rounds = (reply?: string) => parseRevisions(revisionVariables(fields, { comment: 'Vì sao?' }, { docType: 'xe-buyt', title: 'A' }, 'sv1', undefined, reply).find((v) => v.name === 'revisionHistory')!.value)
+  assert.equal(rounds('Đã nộp bản giấy')[0]!.reply, 'Đã nộp bản giấy')
+  assert.equal('reply' in rounds()[0]!, false)
 })
 
 test('an approved end reads approved whatever its suffix; with no issue step it says approved, not "no document"', () => {
@@ -59,10 +72,10 @@ test('an approved end reads approved whatever its suffix; with no issue step it 
   assert.deepEqual({ nextAction: plain.nextAction, label: plain.label }, { nextAction: 'done', label: 'Đã duyệt' })
   assert.match(plain.summary, /đã được duyệt/)
   const alone = requestGuidance(ended('end-approved'), {}, null, undefined, { hasIssue: false })
-  assert.deepEqual([alone.label, alone.summary], ['Hoàn thành', 'Hồ sơ đã hoàn thành.'], 'nobody approved it')
+  assert.deepEqual([alone.label, alone.summary], ['Hoàn thành', 'Đề nghị đã hoàn thành.'], 'nobody approved it')
   for (const history of [ended('end-other'), { endTime: '2026-11-05T00:00:00Z', endActivityId: null }]) {
     const { summary, nextAction } = requestGuidance(history, {}, null)
-    assert.match(summary, /^Hồ sơ đã hủy, không có quyết định/)
+    assert.match(summary, /^Đề nghị đã hủy, không có quyết định/)
     assert.equal(nextAction, 'done')
   }
 })

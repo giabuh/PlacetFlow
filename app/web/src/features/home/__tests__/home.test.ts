@@ -24,9 +24,17 @@ test('a first visit asks what to send, with at most six choices that open their 
 test('a row says what is asked: what came back first, with the words of the reviewer, then the work of others', async () => {
   const page = await mount({ tasks: list([task('t1'), task('t2', { mode: 'supplement', title: 'Giấy vay vốn' })]), requests: list([{ ...REQUEST, taskId: 't2', comment: 'Ghi rõ phường' }, { ...REQUEST, process_instance_id: 'pi-2', title: 'Đơn khác' }]) })
   assert.match(page.text, /Giấy vay vốn[\s\S]*Cần bạn bổ sung: Ghi rõ phường[\s\S]*Tờ trình t1[\s\S]*Trưởng phòng duyệt · Tờ trình · nv\.an gửi/)
-  assert.equal(page.need('need-t2').props.href, '#/viec/t2?tu=home')
+  assert.equal(page.need('need-t2').props.href, '#/de-nghi/pi-1?tu=home', 'answered on the page of the request')
+  assert.equal(page.need('need-t1').props.href, '#/viec/t1?tu=home')
   assert.match(page.text, /Đề nghị gần đây[\s\S]*Đơn khác/)
   assert.doesNotMatch(page.text, /Bạn muốn gửi gì/)
+})
+
+test('how long something waits reads as a length of time', async () => {
+  const page = await mount({ tasks: list([task('t1', { createTime: new Date(Date.now() - 3 * 3600e3).toISOString() }), task('t2', { createTime: new Date(Date.now() - 24 * 3600e3).toISOString() })]) })
+  assert.match(page.text, /chờ 3 giờ/)
+  assert.doesNotMatch(page.text, /giờ trước/)
+  assert.match(page.text, /chờ từ hôm qua/)
 })
 
 test('five rows, then the way to all of them', async () => {
