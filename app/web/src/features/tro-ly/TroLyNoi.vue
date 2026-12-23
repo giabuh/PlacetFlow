@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- One assistant on every page but the canvas (spec AI làm giúp, K3+K4), as a chat: a round button that can be dragged
-     anywhere opens a messenger-style window beside it. The person's messages are blue on the right, the assistant's grey
+     anywhere (on a phone, a button of the top bar) opens a messenger-style window beside it. The person's messages are blue on the right, the assistant's grey
      on the left with the sources it read; suggestion bubbles float above the box. The talk is kept for this sign-in
      (hoi-thoai.ts): closing the window, a reload or another page keeps it. Esc closes the window. -->
 <script setup lang="ts">
@@ -15,7 +15,7 @@ import { giuNhap } from './nhap.ts'
 import { gon } from './gon.ts'
 import { budgetBar } from '../ekg/impact.ts'
 import { BADGE, EXAMPLES, MAX, canAsk, errorText } from '../ekg/hoi-dap.ts'
-import { readTalk, writeTalk, clampSpot, suggestionsFor, truocTu, nhapTu, soanTu, type ChatAnswer, type ChatCitation, type TalkMessage } from './hoi-thoai.ts'
+import { keyOf, readTalk, writeTalk, clampSpot, suggestionsFor, truocTu, nhapTu, soanTu, type ChatAnswer, type ChatCitation, type TalkMessage } from './hoi-thoai.ts'
 import type { ActionOutcome } from './lam-giup.ts'
 import { trang, thamSo, chiDuoc, moTaTrang, GOI_Y_TRANG, type PageContextRef } from './ngu-canh.ts'
 import { revealTarget } from '../../core/target.ts'
@@ -29,7 +29,7 @@ import NutDoThi from '../ekg/NutDoThi.vue'
 import UiButton from '../../ui/UiButton.vue'
 import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 
-type OpenStreamFn = (path: string, opts?: { signal?: AbortSignal }) => Promise<ReadableStream<Uint8Array> | null>
+type OpenStreamFn = (path: string, opts?: { signal?: AbortSignal; body?: unknown }) => Promise<ReadableStream<Uint8Array> | null>
 type TroLyAnswerView = ChatAnswer & { answer: { text: string; by: string } }
 type AiAnswerMessage = { ai: true; error?: string; cau?: string; answer: TroLyAnswerView; trang?: PageContextRef | null; ketQua?: ActionOutcome; text?: string }
 type ChatEntry = { ai: false; text: string } | AiAnswerMessage
@@ -40,12 +40,11 @@ const props = defineProps({ busy: String, openStream: { type: Function as PropTy
 const SIZE = 56
 const store = (() => { try { return localStorage } catch { return null } })()
 const user = kc.tokenParsed?.preferred_username
-const sid = kc.tokenParsed?.sid ?? kc.sessionId
 
-const open = ref(false)
+const open = defineModel<boolean>('open', { default: false })
 const expanded = ref(false)
-const tin = ref<ChatEntry[]>(readTalk(store, user, sid) as ChatEntry[])
-watch(tin, (v) => writeTalk(store, user, sid, v as TalkMessage[]), { deep: true })
+const tin = ref<ChatEntry[]>(readTalk(store, user) as ChatEntry[])
+watch(tin, (v) => writeTalk(store, user, v as TalkMessage[]), { deep: true })
 const question = ref('')
 const loading = ref(false)
 const buoc = ref<SuyLuanStep[]>([])
@@ -77,10 +76,9 @@ onBeforeUnmount(() => abort?.abort())
 async function send(text = question.value, shown: string | null = null) {
   if (!canAsk(text, loading.value)) return
   const cau = text.trim().slice(0, MAX)
-  const truoc = truocTu(tin.value as TalkMessage[])
-  const nhap = nhapTu(tin.value as TalkMessage[])
-  const soan = soanTu(tin.value as TalkMessage[])
+  const talk = tin.value as TalkMessage[]
   const page = trang.value ? { ...trang.value } : null
+  const body = { cau, ...thamSo(page), ...truocTu(talk), ...nhapTu(talk), ...soanTu(talk) }
   question.value = ''
   tin.value = [...tin.value, { ai: false, text: shown ?? cau }]
   loading.value = true
@@ -89,7 +87,7 @@ async function send(text = question.value, shown: string | null = null) {
   await nextTick(); scrollDown()
   abort = new AbortController()
   try {
-    const answer = await docSuyLuan<TroLyAnswerView>({ open: (signal) => props.openStream(`/tro-ly/suy-luan?cau=${encodeURIComponent(cau)}${thamSo(page)}${truoc}${nhap}${soan}`, { signal }),
+    const answer = await docSuyLuan<TroLyAnswerView>({ open: (signal) => props.openStream('/tro-ly/suy-luan', { signal, body }),
       onBuoc: (e) => { buoc.value = apBuoc(buoc.value, e); nextTick(scrollDown) }, signal: abort.signal })
     // The page it was asked on, so its ↗ shows only while the person is still there.
     tin.value = [...tin.value, { ai: true, cau, answer, trang: answer.trang ? page : null }]
@@ -178,7 +176,7 @@ const barOf = (m: AiAnswerMessage): BudgetBarView | null | undefined => {
 // "Mở bản nháp": hands the latest draft to its form and closes the panel so the user reviews and presses Gửi there.
 function moBieuMau(m: AiAnswerMessage) {
   if (!m.answer?.deNghi) return
-  giuNhap(m.answer.deNghi, m.answer.deNghi.moTa ?? m.cau, m.answer.aiNgoai)
+  giuNhap(m.answer.deNghi, m.answer.deNghi.moTa ?? m.cau, m.answer.aiNgoai, kc.tokenParsed?.sub)
   closePanel()
   navigate?.('start', { key: m.answer.deNghi.key })
 }
@@ -220,8 +218,18 @@ function up() {
   toggle()
 }
 const closePanel = () => { open.value = false; expanded.value = false }
-const toggle = () => (open.value ? closePanel() : show())
-const fabHidden = computed(() => expanded.value || (open.value && view.value.w < 640 && view.value.kbOpen))
+let opener: HTMLElement | null = null
+function toggle() {
+  if (open.value) return closePanel()
+  opener = document.activeElement as HTMLElement | null
+  show()
+}
+// Closed from inside the window: the keyboard goes back to the button that opened it.
+function dismiss() {
+  closePanel()
+  opener?.focus?.()
+}
+defineExpose({ toggle })
 const isExpandedEmpty = computed(() => expanded.value && !tin.value.length && !loading.value)
 
 async function toggleExpand() {
@@ -258,7 +266,7 @@ const panelStyle = computed<CSSProperties>(() => {
   }
   if (w < 640) {
     if (kbOpen) return { left: '8px', right: '8px', top: `${top + 8}px`, height: `${Math.max(220, h - 16)}px`, transformOrigin: 'bottom right' }
-    return { left: '12px', right: '12px', top: `${top + 12}px`, height: `${Math.max(240, h - spot.value.bottom - SIZE - 20)}px`, transformOrigin: 'bottom right' }
+    return { left: '12px', right: '12px', top: `${top + 12}px`, height: `${Math.max(240, h - 24)}px`, transformOrigin: 'top right' }
   }
   const height = Math.min(620, h - 32)
   const btnTop = h - spot.value.bottom - SIZE
@@ -278,22 +286,15 @@ const panelStyle = computed<CSSProperties>(() => {
 const onKey = (e: KeyboardEvent) => {
   if (e.key !== 'Escape' || !open.value) return
   if (expanded.value) { expanded.value = false; return }
-  open.value = false
+  dismiss()
 }
 // Going to another page closes the window (the talk stays), so the page it leads to is not hidden.
 const shut = () => { closePanel() }
-// On a phone the launcher covers the buttons at the end of a row: it steps aside while the page scrolls down.
-const aside = ref(false)
-let lastY = 0
-const onScroll = () => {
-  const y = scrollY
-  if (Math.abs(y - lastY) < 8) return
-  aside.value = innerWidth < 520 && y > lastY && y > 40
-  lastY = y
-}
+// Signed out in another tab: the talk leaves this one too.
+const onStorage = (e: StorageEvent) => { if (e.key === keyOf(user) && e.newValue === null) fresh() }
 onMounted(() => {
   addEventListener('hashchange', shut)
-  addEventListener('scroll', onScroll, { passive: true })
+  addEventListener('storage', onStorage)
   try { const s = JSON.parse(store?.getItem(SPOT_KEY) ?? 'null'); if (s) spot.value = s } catch { /* default spot */ }
   fit()
   addEventListener('keydown', onKey)
@@ -305,7 +306,7 @@ onBeforeUnmount(() => {
   removeEventListener('keydown', onKey)
   removeEventListener('resize', fit)
   removeEventListener('hashchange', shut)
-  removeEventListener('scroll', onScroll)
+  removeEventListener('storage', onStorage)
   globalThis.visualViewport?.removeEventListener?.('resize', fit)
   globalThis.visualViewport?.removeEventListener?.('scroll', fit)
 })
@@ -336,7 +337,7 @@ onBeforeUnmount(() => {
             <svg v-else viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7" /></svg>
             <span class="hidden sm:inline">{{ expanded ? 'Thu nhỏ' : 'Mở rộng' }}</span>
           </button>
-          <button type="button" aria-label="Đóng trợ lý" class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-pill text-steel transition-colors hover:bg-paper hover:text-charcoal" @click="closePanel">
+          <button type="button" aria-label="Đóng trợ lý" class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-pill text-steel transition-colors hover:bg-paper hover:text-charcoal" @click="dismiss">
             <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
@@ -462,8 +463,8 @@ onBeforeUnmount(() => {
 
     <button type="button" aria-controls="tro-ly-noi" :aria-expanded="open" :aria-label="open ? 'Đóng trợ lý' : 'Mở trợ lý'"
       :title="open ? 'Đóng trợ lý' : 'Trợ lý (kéo để đổi chỗ)'" :style="{ right: `${spot.right}px`, bottom: `${spot.bottom}px` }"
-      class="fixed z-40 flex size-14 cursor-pointer touch-none items-center justify-center rounded-pill bg-blue text-canvas shadow-overlay transition select-none hover:bg-blue-deep active:scale-95 motion-reduce:transition-none"
-      :class="[fabHidden && 'hidden', aside && !open && 'pointer-events-none translate-y-24 opacity-0']" @focus="aside = false"
+      class="fixed z-40 flex size-14 max-sm:hidden cursor-pointer touch-none items-center justify-center rounded-pill bg-blue text-canvas shadow-overlay transition select-none hover:bg-blue-deep active:scale-95 motion-reduce:transition-none"
+      :class="expanded && 'hidden'"
       @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="drag = null" @keydown.enter.prevent="toggle" @keydown.space.prevent="toggle">
       <Transition mode="out-in" enter-from-class="opacity-0 -rotate-90 scale-50" leave-to-class="opacity-0 rotate-90 scale-50"
         enter-active-class="transition duration-150 ease-out motion-reduce:transition-none" leave-active-class="transition duration-100 ease-in motion-reduce:transition-none">

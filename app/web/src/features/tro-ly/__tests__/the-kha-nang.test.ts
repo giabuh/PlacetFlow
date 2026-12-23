@@ -215,8 +215,10 @@ test('TroLyNoi expand/shrink toggles workspace overlay, keeps typed text, caret,
   // Controlled SSE stream so we can toggle expand/shrink mid-stream and verify only 1 stream runs and finishes cleanly.
   let streamCalls = 0
   let finishStream: (() => void) | null = null
-  const openStream = async () => {
+  const sent: Array<[string, unknown]> = []
+  const openStream = async (path: string, opts?: { body?: unknown }) => {
     streamCalls++
+    sent.push([path, opts?.body])
     return new ReadableStream({
       start(controller) {
         controller.enqueue(new TextEncoder().encode('event: buoc\ndata: {"ma":"hieu","loai":"hieu","trangThai":"dang","nhan":"Đang xử lý"}\n\n'))
@@ -262,6 +264,7 @@ test('TroLyNoi expand/shrink toggles workspace overlay, keeps typed text, caret,
   form.props.onSubmit!({ preventDefault() {} })
   await page.settle()
   assert.equal(streamCalls, 1)
+  assert.deepEqual([sent[0][0], (sent[0][1] as { cau: string }).cau], ['/tro-ly/suy-luan', 'Kiểm tra ngân sách'], 'the question goes in the body, never in the address')
 
   // Type draft text for next turn with caret at index 5 while streaming
   box.props['onUpdate:modelValue']!('Mua 4 hộp mực')

@@ -3,6 +3,8 @@
 // reach the user in words of their own. fetch is stubbed: the token endpoint answers a service token, the rest is recorded.
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { getFile, putFile, ensureBucket, gw } from '../platform.ts'
 import type { HttpError } from '../../errors.ts'
 
@@ -10,6 +12,7 @@ const STORAGE = `${process.env.S3_URL ?? `${process.env.GATEWAY_URL ?? 'http://g
 let calls: { url: string; init: RequestInit }[] = []
 let answer: () => Response = () => new Response('ok')
 beforeEach(() => { calls = []; answer = () => new Response('ok') })
+const realFetch = globalThis.fetch
 globalThis.fetch = (async (url: string | URL, init: RequestInit = {}) => {
   if (String(url).endsWith('/protocol/openid-connect/token')) return Response.json({ access_token: 'svc', expires_in: 300 })
   calls.push({ url: String(url), init })
@@ -58,8 +61,40 @@ test('gw: 429 is a 429 the user can act on, 503 a 502 that says the platform is 
   assert.equal(auth(0), 'Bearer t')
 })
 
+test('gw names the path of a refused call and never its query, which can hold what a person typed', async () => {
+  answer = () => new Response('{}', { status: 500 })
+  await assert.rejects(gw('t', '/data/register_row?code=eq.rieng-tu&limit=2'), (e: HttpError) => e.detail === 'GET /data/register_row -> 500 {}')
+  await assert.rejects(gw('t', '/data/' + 'a'.repeat(300) + '?x=1'), (e: HttpError) => e.detail === `GET /data/${'a'.repeat(194)}… -> 500 {}`)
+})
+
 test('gw keeps what the engine says about a lost race, which comes after two ids and a name', async () => {
   const id = 'ffffffff-ffff-ffff-ffff-ffffffffffff'
   answer = () => Response.json({ message: 'Internal server error', exception: `ActivityInstanceEntity[id=${id}, activityId=approve, activityName=${'Bước '.repeat(50)}, executionId=${id}, definitionId=pfapp-0123456789abcdef:1:${id}] was updated by another transaction concurrently` }, { status: 500 })
   await assert.rejects(gw('t', '/workflow/runtime/tasks/x', { method: 'POST', body: {} }), (e: HttpError) => /by another transaction/.test(String(e.detail)))
+})
+
+test('gw asks once more for a read whose connection broke before any answer, and never sends a write twice', async (t) => {
+  const seen: string[] = []
+  let broken = 1
+  // A real server, for the errors a real connection gives.
+  const server = http.createServer((req, res) => {
+    seen.push(req.method + ' ' + req.url)
+    if (seen.length > broken) return void res.end('[1]')
+    if (req.url !== '/data/half') return void req.socket.destroy()
+    res.writeHead(200, { 'content-length': 10 }).write('[1', () => req.socket.destroy())
+  })
+  await new Promise<void>((r) => { server.listen(0, '127.0.0.1', r) })
+  const stub = globalThis.fetch
+  t.after(() => { globalThis.fetch = stub; server.closeAllConnections(); server.close() })
+  globalThis.fetch = ((url: string, init: RequestInit) => realFetch('http://127.0.0.1:' + (server.address() as AddressInfo).port + url.slice((process.env.GATEWAY_URL ?? 'http://gateway:9080').length), init)) as typeof fetch
+  const sent = async (method: string, path: string, times = 1) => {
+    seen.length = 0; broken = times
+    return [await gw('t', path, { method, ...(method !== 'GET' && { body: {} }) }).catch(() => 'failed'), seen.length]
+  }
+  assert.deepEqual(await sent('GET', '/data/x'), [[1], 2])
+  assert.deepEqual(await sent('POST', '/workflow/query/historic-process-instances'), [[1], 2], 'the engine takes its queries by POST')
+  assert.deepEqual(await sent('GET', '/data/x', 9), ['failed', 2], 'once more, not until it works')
+  assert.deepEqual(await sent('GET', '/data/half'), ['failed', 1], 'an answer had begun')
+  for (const [method, path] of [['POST', '/workflow/runtime/process-instances'], ['POST', '/workflow/runtime/tasks/1'], ['POST', '/data/rpc/x'], ['POST', '/data/x'], ['PATCH', '/data/x'], ['PUT', '/workflow/repository/process-definitions/x'], ['DELETE', '/data/x']])
+    assert.deepEqual(await sent(method, path), ['failed', 1], method + ' ' + path)
 })

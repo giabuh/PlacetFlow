@@ -96,8 +96,10 @@ export function troLyRoutes(app: FastifyInstance, { troLy, troLyWeb = troLy, tro
     }
   })
 
-  app.get('/api/tro-ly/suy-luan', ROUTE_LIMIT, async (req, reply) => {
-    const q = typeof (req.query as Record<string, unknown> | undefined)?.cau === 'string' ? ((req.query as Record<string, unknown>).cau as string).trim() : ''
+  // A POST, so the question, the answer before it and the draft stay out of every log of addresses.
+  app.post('/api/tro-ly/suy-luan', ROUTE_LIMIT, async (req, reply) => {
+    const body = req.body as Record<string, unknown> | null | undefined
+    const q = typeof body?.cau === 'string' ? body.cau.trim() : ''
     if (q.length < MIN || q.length > MAX) throw new HttpError(400, TEXT.ngan)
     const raw = reply.raw
     let closed = false
@@ -112,10 +114,10 @@ export function troLyRoutes(app: FastifyInstance, { troLy, troLyWeb = troLy, tro
     // A model call can take longer than the gateway waits for a byte (60 s): an SSE comment line keeps the stream open.
     const ping = setInterval(() => { if (!closed) try { raw.write(': ping\n\n') } catch { closed = true } }, (deps.pingMs as number | undefined) ?? 15_000)
     try {
-      const page = trangOf(req.query as Record<string, unknown>)
-      const truoc = truocOf(req.query as Record<string, unknown>)
-      const nhap = nhapOf(req.query as Record<string, unknown>)
-      const soanMoi = (req.query as Record<string, unknown> | undefined)?.soan === '1'
+      const page = trangOf(body)
+      const truoc = truocOf(body)
+      const nhap = nhapOf(body)
+      const soanMoi = body?.soan === true
       // Capability & quick-approval condition questions answer deterministically before docTrang, lamGiup, or any LLM call.
       const kn = nhanKhaNang(q, page)
       if (kn) {
@@ -152,6 +154,7 @@ export function troLyRoutes(app: FastifyInstance, { troLy, troLyWeb = troLy, tro
           : { ma: 'trang', loai: 'trang', trangThai: 'loi', nhan: 'Đọc trang đang mở', chiTiet: 'Không đọc được trang đang mở' })
       }
       // A request to do something on this page (spec AI làm giúp người duyệt): the card to confirm, and Hỏi đáp is not asked.
+      if (closed) return clearInterval(ping) // whoever left while the page was read is owed no answer
       const start = Date.now()
       const lg = page && lamGiup && !soanMoi ? await lamGiup.thu({ text: q, trang: page, get: reqGet, post: postAs(req), user: req.user }) : null
       if (lg) {
@@ -166,7 +169,7 @@ export function troLyRoutes(app: FastifyInstance, { troLy, troLyWeb = troLy, tro
       const nguon = nguonAs(app, req.headers.authorization)
       const out = await troLyWeb.hoi({ user: req.user, text: q, kenh: 'web', onStep: (e: HoiDapStep) => send('buoc', e), nguCanh, truoc, nguon })
       let draft: DeNghiDraft | null = null
-      if ((out.chi || soanMoi) && deNghi) {
+      if ((out.chi || soanMoi) && deNghi && !closed) {
         send('buoc', { ma: 'de-nghi', loai: 'de-nghi', trangThai: 'dang', nhan: 'Soạn sẵn đề nghị' })
         draft = await deNghi.soan(req.user, q).catch((err: unknown) => {
           log.warn({ err }, 'tro ly: the request could not be drafted')

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Evaluation runner for the PlacetFlow web assistant (GET /api/tro-ly/suy-luan).
+// Evaluation runner for the PlacetFlow web assistant (POST /api/tro-ly/suy-luan).
 // Replays the 12 scenarios from app/eval/tro-ly-web-demo-12.json x N repetitions through the exact SSE flow
 // used by TroLyNoi.vue (including multi-turn truoc/nhap serialization from hoi-thoai.ts), starting every repetition
 // from clean conversation state on the exact same read-only dataset. Never mutates approvals or submits requests.
@@ -927,16 +927,10 @@ async function main(): Promise<void> {
         const mayDoubleQueue = Boolean(resolvedTrang?.loai) && !/\?\s*$/.test(l.cau)
         await waitUserQuota(c.user, mayDoubleQueue ? 2 : 1)
         const tok = await tokenOf(c.user)
-        const qs = new URLSearchParams({ cau: l.cau })
-        if (resolvedTrang?.loai) {
-          qs.set('trang', resolvedTrang.loai)
-          if (resolvedTrang.id) qs.set('id', resolvedTrang.id)
-          if (resolvedTrang.ky) qs.set('ky', String(resolvedTrang.ky))
-        }
-        const sentTruocStr = truocTu(tin as Parameters<typeof truocTu>[0])
-        const sentNhapStr = nhapTu(tin as Parameters<typeof nhapTu>[0])
-        const extra = `${sentTruocStr}${sentNhapStr}${l.soan ? '&soan=1' : ''}`
-        const url = `${opts.base}/api/tro-ly/suy-luan?${qs.toString()}${extra}`
+        const sentTruoc = truocTu(tin as Parameters<typeof truocTu>[0])
+        const sentNhap = nhapTu(tin as Parameters<typeof nhapTu>[0])
+        const asked = { cau: l.cau, ...(resolvedTrang?.loai && { trang: resolvedTrang.loai, ...(resolvedTrang.id && { id: resolvedTrang.id }), ...(resolvedTrang.ky && { ky: Number(resolvedTrang.ky) }) }),
+          ...sentTruoc, ...sentNhap, ...(l.soan && { soan: true }) }
 
         const ollamaBefore = dockerCombinedLogLines(opts.ollamaContainer)
         const appBefore = dockerCombinedLogLines(opts.appContainer)
@@ -948,8 +942,8 @@ async function main(): Promise<void> {
         let rawSse = ''
         let errMsg: string | null = null
         try {
-          const res = await fetch(url, {
-            headers: { Authorization: `Bearer ${tok}`, Accept: 'text/event-stream' },
+          const res = await fetch(`${opts.base}/api/tro-ly/suy-luan`, { method: 'POST', body: JSON.stringify(asked),
+            headers: { Authorization: `Bearer ${tok}`, Accept: 'text/event-stream', 'Content-Type': 'application/json' },
             signal: AbortSignal.timeout(120_000),
           })
           httpStatus = res.status
@@ -987,8 +981,8 @@ async function main(): Promise<void> {
           buoc: l.buoc,
           cau: l.cau,
           soan: Boolean(l.soan),
-          sentTruoc: Boolean(sentTruocStr),
-          sentNhap: Boolean(sentNhapStr),
+          sentTruoc: Boolean(sentTruoc.truoc),
+          sentNhap: Boolean(sentNhap.nhap),
           startedAt,
           ms: elapsedMs,
           httpStatus,

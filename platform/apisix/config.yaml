@@ -10,3 +10,9 @@ apisix:
   # IPv4 only: the gateway is reached through Docker's IPv4 network and published ports; listening on [::] fails to
   # start on hosts with IPv6 turned off.
   enable_ipv6: false
+nginx_config:
+  http:
+    # The default format writes $request, $upstream_uri and $http_referer, so a search or a name typed into an address stays in the log.
+    # $uri is the path without the query. $request_id tells the lines of this log apart; no other service receives it.
+    access_log_format: '$remote_addr [$time_iso8601] "$request_method $uri" $status $body_bytes_sent $request_time $upstream_status $upstream_response_time $request_id'
+    access_log_format_escape: default # quotes and control characters in a path become \xXX, so a path cannot forge a line

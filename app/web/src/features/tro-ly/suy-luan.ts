@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The assistant's live reading on the web (GET /api/tro-ly/suy-luan): the stream read event by event, the steps kept in
+// The assistant's live reading on the web (POST /api/tro-ly/suy-luan): the stream read event by event, the steps kept in
 // order, and what each step is called and found. Pure but for the read; the box (HoiDap.vue) shows them.
 import { parseSse } from '../ban-sao/stream.ts'
 

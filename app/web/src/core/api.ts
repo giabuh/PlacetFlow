@@ -36,10 +36,11 @@ export async function api<T = unknown>(path: string, { method = 'GET', body, hea
 }
 
 // The live screen's server push: the body of a text/event-stream response, to be read by features/ban-sao/stream.ts. The token
-// is refreshed on every call, so each reconnect carries a fresh one.
-export async function stream(path: string, { signal }: { signal?: AbortSignal } = {}): Promise<ReadableStream<Uint8Array> | null> {
+// is refreshed on every call, so each reconnect carries a fresh one. With a body it is a POST: what a person typed never goes in the address.
+export async function stream(path: string, { signal, body }: { signal?: AbortSignal; body?: unknown } = {}): Promise<ReadableStream<Uint8Array> | null> {
   await freshToken()
-  const res = await fetch(`/api${path}`, { headers: { Authorization: `Bearer ${kc.token}`, Accept: 'text/event-stream' }, signal })
+  const res = await fetch(`/api${path}`, { headers: { Authorization: `Bearer ${kc.token}`, Accept: 'text/event-stream', ...(body !== undefined && { 'Content-Type': 'application/json' }) }, signal,
+    ...(body !== undefined && { method: 'POST', body: JSON.stringify(body) }) })
   if (!res.ok) throw apiError(res.status, await res.json().catch(() => null))
   return res.body
 }

@@ -150,6 +150,11 @@ export async function idp<T = unknown>(path: string, { method = 'GET', body }: I
   return { status: res.status, body: parsed as T, headers: res.headers }
 }
 
+// The gateway may close an idle connection just as a request goes out on it. A read is then sent once more. A write never is: it may
+// have arrived. The engine takes its queries by POST. A refused or slow connection is an outage, not this.
+const BROKEN = new Set(['UND_ERR_SOCKET', 'ECONNRESET', 'EPIPE'])
+const isRead = (method: string, path: string) => method === 'GET' || (method === 'POST' && path.startsWith('/workflow/query/'))
+
 export async function gw(token: string, path: string, opts: GwOptions & { raw: true }): Promise<string>
 export async function gw<T = unknown>(token: string, path: string, opts?: GwOptions): Promise<T>
 export async function gw(token: string, path: string, { method = 'GET', body, form, raw = false, prefer }: GwOptions = {}): Promise<unknown> {
@@ -157,16 +162,21 @@ export async function gw(token: string, path: string, { method = 'GET', body, fo
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   // A PATCH that needs the changed rows back (or a guard's miss as []) names its Prefer.
   if (path.startsWith('/data/') && (method === 'POST' || prefer)) headers.Prefer = prefer ?? 'return=representation'
-  const res = await fetch(GATEWAY + path, {
+  const send = () => fetch(GATEWAY + path, {
     method,
     headers,
     body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
   })
+  const res = await send().catch((err) => {
+    if (!isRead(method, path) || !BROKEN.has(err.cause?.code)) throw err
+    return send()
+  })
   const text = await res.text()
   if (!res.ok) {
     const err = refused(res.status)
-    // The path can carry a user-typed key: keep the log line bounded.
-    const shown = path.length > 200 ? `${path.slice(0, 200)}…` : path
+    // The query can hold what a person typed, so it is left out. The path can carry a key: keep the log line bounded.
+    const [where] = path.split('?')
+    const shown = where.length > 200 ? `${where.slice(0, 200)}…` : where
     // Long enough for what callers look for: the engine names two ids and a step before it says that another transaction was first.
     err.detail = `${method} ${shown} -> ${res.status} ${text.slice(0, 1000)}`
     throw err

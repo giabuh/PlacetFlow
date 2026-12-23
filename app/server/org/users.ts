@@ -33,7 +33,7 @@ export function adminGuard(req: FastifyRequest): void {
 export const keycloak = (idp: typeof platformIdp): KeycloakClient => async function kc<T = unknown>(req: { log: WarnLogger }, path: string, opts?: IdpOptions, { password = false, notFound = 'Không tìm thấy người dùng' }: KeycloakCallOptions = {}): Promise<IdpResponse<T>> {
   const res = await idp<T>(path, opts)
   if (res.status < 400) return res
-  const detail = `${opts?.method ?? 'GET'} ${path.slice(0, 200)} -> ${res.status} ${JSON.stringify(res.body ?? '').slice(0, 300)}`
+  const detail = `${opts?.method ?? 'GET'} ${path.split('?')[0].slice(0, 200)} -> ${res.status} ${JSON.stringify(res.body ?? '').slice(0, 300)}`
   if (res.status === 404) throw new HttpError(404, notFound)
   if (res.status === 409) throw new HttpError(409, 'Tên đăng nhập hoặc email đã được dùng')
   if (res.status === 400 && password) {

@@ -322,3 +322,12 @@ test('up.sh runs the passkey step-up setup, which sets the LoA map, the two-leve
   assert.ok(!/grep[^\n]*COMPOSE_PROJECT_NAME/.test(sh), 'the script must not require COMPOSE_PROJECT_NAME in .env (default installs have none)')
   assert.match(sh, /trap '[^\n]*' ERR INT TERM/, 'an interrupted build must remove the half-built flow')
 })
+
+// An address can hold what a person typed: a search, a name, a phone number.
+test('the access log of the gateway names the path of a request, never its query or the page before it', { skip }, () => {
+  const formats = [...read('platform/apisix/config.yaml').matchAll(/^    access_log_format: (.+)$/gm)].map((m) => m[1])
+  assert.equal(formats.length, 1)
+  const used = [...formats[0].matchAll(/\$\{?(\w+)/g)].map((m) => m[1])
+  assert.deepEqual(used.filter((v) => ['request', 'request_uri', 'request_line', 'args', 'query_string', 'upstream_uri', 'http_referer'].includes(v) || v.startsWith('arg_')), [])
+  for (const v of ['request_method', 'uri', 'status', 'request_time', 'body_bytes_sent', 'upstream_status', 'upstream_response_time', 'request_id', 'remote_addr']) assert.ok(used.includes(v), v)
+})

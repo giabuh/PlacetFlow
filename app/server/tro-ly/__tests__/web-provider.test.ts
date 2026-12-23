@@ -381,17 +381,17 @@ test('hybrid mode: Web Assistant uses Haiku across Q&A, draft/edit, action class
 
   // 1) Rule paths (kha-nang): 0 LLM calls on both reviewer & sender-only accounts
   let s = since()
-  const knRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Hiện tại bạn có thể giúp tôi duyệt đề nghị và tạo đề nghị được không?')}&trang=hop-viec`, headers: auth })
+  const knRes = await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'Hiện tại bạn có thể giúp tôi duyệt đề nghị và tạo đề nghị được không?', trang: 'hop-viec' }, headers: auth })
   const knOut = sseEvents(knRes.body).at(-1)![1]
   assert.equal(knOut.cach, 'kha-nang')
   assert.deepEqual(knOut.khaNang!.muc!.map((m) => m.id), ['duyet-nhanh', 'soan-de-nghi'])
-  const condRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Khi nào hồ sơ được duyệt nhanh?')}&trang=hop-viec`, headers: auth })
+  const condRes = await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'Khi nào hồ sơ được duyệt nhanh?', trang: 'hop-viec' }, headers: auth })
   assert.equal(sseEvents(condRes.body).at(-1)![1].khaNang!.loai, 'dieu-kien-duyet-nhanh')
   assert.deepEqual(delta(s), [], 'capability & quick-approval condition queries stay on deterministic rule path with 0 LLM calls')
 
   // 2) Web Assistant Q&A on ho-so page: docTrang uses ?gon=1 (0 auxiliary narrate calls) + Q&A runs on Haiku
   s = since()
-  const qaRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Hồ sơ này có điểm gì cần lưu ý?')}&trang=ho-so&id=${TASK_ID}`, headers: auth })
+  const qaRes = await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'Hồ sơ này có điểm gì cần lưu ý?', trang: 'ho-so', id: TASK_ID }, headers: auth })
   const qaOut = sseEvents(qaRes.body).at(-1)![1]
   assert.equal(qaOut.answer!.by, 'ai')
   assert.match(qaOut.answer!.text, /anthropic/)
@@ -404,7 +404,7 @@ test('hybrid mode: Web Assistant uses Haiku across Q&A, draft/edit, action class
 
   // 3) Web Assistant Q&A on tong-quan page: also passes ?gon=1 (0 auxiliary narrate calls) + runs on Haiku
   s = since()
-  const tqRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Tình hình ngân sách trang này thế nào?')}&trang=tong-quan&ky=30`, headers: auth })
+  const tqRes = await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'Tình hình ngân sách trang này thế nào?', trang: 'tong-quan', ky: 30 }, headers: auth })
   assert.equal(sseEvents(tqRes.body).at(-1)![1].answer!.by, 'ai')
   const tqCalls = delta(s)
   assert.deepEqual(tqCalls.map((c) => [c.provider, c.feature]), [
@@ -415,7 +415,7 @@ test('hybrid mode: Web Assistant uses Haiku across Q&A, draft/edit, action class
 
   // 4) Web Assistant spending check + draft create (de-nghi.soan) -> Haiku (never submits)
   s = since()
-  const draftRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Tôi định mua 3 màn hình thiết kế cho Phòng Marketing tầm 36 triệu có ổn không?')}`, headers: auth })
+  const draftRes = await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'Tôi định mua 3 màn hình thiết kế cho Phòng Marketing tầm 36 triệu có ổn không?' }, headers: auth })
   const draftOut = sseEvents(draftRes.body).at(-1)![1]
   assert.equal(draftOut.deNghi!.key, 'mua-sam')
   assert.equal(draftOut.deNghi!.values.soTien, 36_000_000)
@@ -429,8 +429,8 @@ test('hybrid mode: Web Assistant uses Haiku across Q&A, draft/edit, action class
 
   // 5a) Web Assistant deterministic single-field draft edit -> 0 LLM calls
   s = since()
-  const activeDraft = encodeURIComponent(JSON.stringify({ key: 'mua-sam', values: { title: 'Mua 3 màn hình', soTien: 36_000_000 } }))
-  const detEditRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Bổ sung lý do là cho đội thiết kế dùng chung')}&nhap=${activeDraft}`, headers: auth })
+  const activeDraft = { key: 'mua-sam', values: { title: 'Mua 3 màn hình', soTien: 36_000_000 } }
+  const detEditRes = await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'Bổ sung lý do là cho đội thiết kế dùng chung', nhap: activeDraft }, headers: auth })
   const detEditOut = sseEvents(detEditRes.body).at(-1)![1]
   assert.equal(detEditOut.cach, 'sua-nhap')
   assert.equal(detEditOut.deNghi!.values.note, 'Cho đội thiết kế dùng chung')
@@ -438,7 +438,7 @@ test('hybrid mode: Web Assistant uses Haiku across Q&A, draft/edit, action class
 
   // 5b) Web Assistant AI freeform draft edit (de-nghi.sua -> cap_nhat_nhap) -> Haiku
   s = since()
-  const editRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Chỉnh phương án dùng chung cho nhóm thiết kế mới')}&nhap=${activeDraft}`, headers: auth })
+  const editRes = await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'Chỉnh phương án dùng chung cho nhóm thiết kế mới', nhap: activeDraft }, headers: auth })
   const editOut = sseEvents(editRes.body).at(-1)![1]
   assert.equal(editOut.cach, 'sua-nhap')
   assert.equal(editOut.deNghi!.values.note, 'Cập nhật bởi anthropic')
@@ -446,7 +446,7 @@ test('hybrid mode: Web Assistant uses Haiku across Q&A, draft/edit, action class
 
   // 6) Web Assistant action classifier (phan-loai) -> Haiku
   s = since()
-  const clsRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('duyệt')}&trang=hop-viec`, headers: auth })
+  const clsRes = await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'duyệt', trang: 'hop-viec' }, headers: auth })
   const clsOut = sseEvents(clsRes.body).at(-1)![1]
   assert.equal(clsOut.hanhDong!.viec, 'xep-viec')
   assert.deepEqual(delta(s).map((c) => [c.provider, c.feature]), [['anthropic', 'tro-ly-viec']])
@@ -454,7 +454,7 @@ test('hybrid mode: Web Assistant uses Haiku across Q&A, draft/edit, action class
   // 7) Web Assistant clarification drafting (soan-y-kien -> internal /api/tasks/:id/clarification) -> Haiku;
   //    Direct standalone review page button POST /api/tasks/:id/clarification (even with forged header!) -> Ollama!
   s = since()
-  const webClarRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('trả lại, thiếu báo giá')}&trang=ho-so&id=${TASK_ID}`, headers: auth })
+  const webClarRes = await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'trả lại, thiếu báo giá', trang: 'ho-so', id: TASK_ID }, headers: auth })
   const webClarOut = sseEvents(webClarRes.body).at(-1)![1]
   assert.equal(webClarOut.hanhDong!.viec, 'soan-y-kien')
   assert.match(webClarOut.hanhDong!.xacNhan.dien!.comment, /anthropic/)
@@ -556,7 +556,7 @@ test('missing ANTHROPIC_API_KEY when WEB_ASSISTANT_LLM_PROVIDER=anthropic fails 
   const auth = { authorization: 'Bearer tp-mkt' }
 
   // 1) Web Q&A degrades cleanly to safe fallback (no 500 crash, no raw key/error leak)
-  const qaRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Chi quảng cáo mạng xã hội có hồ sơ nào?')}`, headers: auth })
+  const qaRes = await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'Chi quảng cáo mạng xã hội có hồ sơ nào?' }, headers: auth })
   assert.equal(qaRes.statusCode, 200)
   const qaOut = sseEvents(qaRes.body).at(-1)![1]
   assert.equal(qaOut.answer!.by, 'mau')
@@ -564,7 +564,7 @@ test('missing ANTHROPIC_API_KEY when WEB_ASSISTANT_LLM_PROVIDER=anthropic fails 
   assert.ok(warnings.some((w) => /WEB_ASSISTANT_LLM_PROVIDER=anthropic.*ANTHROPIC_API_KEY/.test(w)))
 
   // 2) Web capability rule path still works (0 model calls)
-  const knRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Khi nào hồ sơ được duyệt nhanh?')}`, headers: auth })
+  const knRes = await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'Khi nào hồ sơ được duyệt nhanh?' }, headers: auth })
   assert.equal(sseEvents(knRes.body).at(-1)![1].cach, 'kha-nang')
 
   // 3) System features on Ollama (Mattermost + screening) remain completely unaffected!
@@ -590,20 +590,20 @@ test('Anthropic network outage degrades Web Assistant gracefully across Q&A, dra
   const auth = { authorization: 'Bearer tp-mkt' }
 
   // 1) Web Q&A degrades cleanly without leaking internal network error
-  const qaRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Chi quảng cáo mạng xã hội có hồ sơ nào?')}`, headers: auth })
+  const qaRes = await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'Chi quảng cáo mạng xã hội có hồ sơ nào?' }, headers: auth })
   const qaOut = sseEvents(qaRes.body).at(-1)![1]
   assert.equal(qaOut.answer!.by, 'mau')
   assert.doesNotMatch(qaOut.answer!.text, /ECONNRESET|unreachable/i)
 
   // 2) Web spending draft still opens empty with loiModel: true (using keyword process match)
-  const draftRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Mua 3 màn hình thiết kế 36 triệu được không?')}`, headers: auth })
+  const draftRes = await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'Mua 3 màn hình thiết kế 36 triệu được không?' }, headers: auth })
   const draftOut = sseEvents(draftRes.body).at(-1)![1]
   assert.equal(draftOut.deNghi!.key, 'mua-sam')
   assert.equal(draftOut.deNghi!.boi, 'tu-khoa')
   assert.equal(draftOut.deNghi!.loiModel, true)
 
   // 3) Web clarification degrades to template comment (mau: true)
-  const clarRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('trả lại, thiếu báo giá')}&trang=ho-so&id=${TASK_ID}`, headers: auth })
+  const clarRes = await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'trả lại, thiếu báo giá', trang: 'ho-so', id: TASK_ID }, headers: auth })
   const clarOut = sseEvents(clarRes.body).at(-1)![1]
   assert.equal(clarOut.hanhDong!.viec, 'soan-y-kien')
   assert.equal(clarOut.hanhDong!.mau, true)
@@ -637,10 +637,10 @@ test('unsetting WEB_ASSISTANT_LLM_PROVIDER reverts Web Assistant cleanly back to
   const auth = { authorization: 'Bearer tp-mkt' }
 
   // Web Q&A, draft, action classify, and web clarification must ALL use Ollama and make 0 Anthropic calls.
-  await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Chi quảng cáo mạng xã hội có hồ sơ nào?')}`, headers: auth })
-  await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Tôi định mua 3 màn hình thiết kế cho Phòng Marketing tầm 36 triệu có ổn không?')}`, headers: auth })
-  await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('duyệt')}&trang=hop-viec`, headers: auth })
-  await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('trả lại, thiếu báo giá')}&trang=ho-so&id=${TASK_ID}`, headers: auth })
+  await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'Chi quảng cáo mạng xã hội có hồ sơ nào?' }, headers: auth })
+  await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'Tôi định mua 3 màn hình thiết kế cho Phòng Marketing tầm 36 triệu có ổn không?' }, headers: auth })
+  await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'duyệt', trang: 'hop-viec' }, headers: auth })
+  await app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau: 'trả lại, thiếu báo giá', trang: 'ho-so', id: TASK_ID }, headers: auth })
 
   assert.ok(calls.length >= 5, `expected multiple Ollama calls, got ${calls.length}`)
   assert.equal(calls.filter((c) => c.provider === 'anthropic').length, 0, '0 Anthropic calls when web override is unset')

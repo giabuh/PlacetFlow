@@ -6,7 +6,7 @@
 import { computed, inject, onBeforeUnmount, ref, useId, watch, type PropType } from 'vue'
 import type { HoiDapAskResponse } from '../../../../server/ekg/types.ts'
 import type { DeNghiDraft } from '../../../../server/tro-ly/types.ts'
-import { stream } from '../../core/api.ts'
+import { kc, stream } from '../../core/api.ts'
 import { NAVIGATE } from '../../core/run.ts'
 import { gon } from '../tro-ly/gon.ts'
 import { budgetBar } from './impact.ts'
@@ -43,7 +43,7 @@ const loading = ref(false)
 const error = ref('')
 const nut = ref<NutDoThiHandle | null>(null)
 
-// The reading streams (GET /tro-ly/suy-luan): each step shows as it runs, and the graph lights the data it read.
+// The reading streams (POST /tro-ly/suy-luan): each step shows as it runs, and the graph lights the data it read.
 const buoc = ref<SuyLuanStep[]>([])
 const navigate = inject(NAVIGATE, null)
 let abort: AbortController | null = null
@@ -57,7 +57,7 @@ async function ask() {
   abort = new AbortController()
   const cau = question.value.trim()
   try {
-    answer.value = await docSuyLuan<HoiDapAnswerView>({ open: (signal) => stream(`/tro-ly/suy-luan?cau=${encodeURIComponent(cau)}`, { signal }),
+    answer.value = await docSuyLuan<HoiDapAnswerView>({ open: (signal) => stream('/tro-ly/suy-luan', { signal, body: { cau } }),
       onBuoc: (e) => { buoc.value = apBuoc(buoc.value, e) }, signal: abort.signal })
     answer.value.cau = cau
   } catch (e) {
@@ -74,7 +74,7 @@ const bar = computed(() => ngan.value && budgetBar({ limit: ngan.value.han, appr
 function moBieuMau() {
   const d = answer.value?.deNghi
   if (!d) return
-  giuNhap(d, answer.value!.cau, answer.value!.aiNgoai)
+  giuNhap(d, answer.value!.cau, answer.value!.aiNgoai, kc.tokenParsed?.sub)
   navigate?.('start', { key: d.key })
 }
 

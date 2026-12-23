@@ -37,7 +37,7 @@ async function harness(t: TestContext, { leader = true, ask, deNghi, docTrang, l
     verifyUser: async (header: string | undefined) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'nv.mkt', name: 'Long', roles: ['nhan-vien'], token: 'user' } } } as unknown as AppDeps)
   t.after(() => app.close())
   const call = (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, payload?: Record<string, unknown>, auth = true) => app.inject({ method, url, headers: auth ? { authorization: 'Bearer test' } : {}, ...(payload && { payload }) })
-  return { seen, asked, call }
+  return { app, seen, asked, call }
 }
 
 test('POST /api/tro-ly answers as the signed-in person and writes the log with the service token', async (t) => {
@@ -128,7 +128,7 @@ const events = (body: string): Array<[string, SseData]> => body.trim().split(Str
   return [e.slice('event: '.length), JSON.parse(d.slice('data: '.length))]
 })
 
-test('GET /api/tro-ly/suy-luan streams each step, then the answer and the request drafted for a spending question', async (t) => {
+test('POST /api/tro-ly/suy-luan streams each step, then the answer and the request drafted for a spending question', async (t) => {
   const drafted: Array<[string, string]> = []
   const { call } = await harness(t, {
     ask: async (_user, q, { onStep }) => {
@@ -138,7 +138,7 @@ test('GET /api/tro-ly/suy-luan streams each step, then the answer and the reques
     },
     deNghi: { soan: async (user, q) => (drafted.push([user.username, q]), { processId: 'mua-sam:1:a', key: 'mua-sam', name: 'Mua sắm', values: {}, conThieu: [], buocDuyet: [], dieu: [{ ma: 'qc', ref: 'Điều 5', tieuDe: 'Thẩm quyền' }], boi: 'ai' }) },
   })
-  const res = await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Mua laptop 80 triệu được không?')}`)
+  const res = await call('POST', '/api/tro-ly/suy-luan', { cau: 'Mua laptop 80 triệu được không?' })
   assert.equal(res.statusCode, 200)
   assert.match(res.headers['content-type'] as string, /text\/event-stream/)
   const ev = events(res.body)
@@ -150,27 +150,70 @@ test('GET /api/tro-ly/suy-luan streams each step, then the answer and the reques
 
 test('the live reading: a short question is a 400 before the stream; a failure is a loi event; no spending, no draft', async (t) => {
   const { call } = await harness(t, { ask: async () => { throw new HttpError(502, 'Chưa tra cứu được đồ thị, hãy thử lại sau') } })
-  assert.equal((await call('GET', '/api/tro-ly/suy-luan?cau=a')).statusCode, 400)
-  assert.deepEqual(events((await call('GET', '/api/tro-ly/suy-luan?cau=ng%C3%A2n%20s%C3%A1ch%20c%C3%B2n%20bao%20nhi%C3%AAu')).body),
+  assert.equal((await call('POST', '/api/tro-ly/suy-luan', { cau: 'a' })).statusCode, 400)
+  assert.deepEqual(events((await call('POST', '/api/tro-ly/suy-luan', { cau: 'ngân sách còn bao nhiêu' })).body),
     [['loi', { message: 'Chưa tra cứu được đồ thị, hãy thử lại sau' }]])
   const plain = await harness(t)
-  const ev = events((await plain.call('GET', '/api/tro-ly/suy-luan?cau=ng%C3%A2n%20s%C3%A1ch%20c%C3%B2n%20bao%20nhi%C3%AAu')).body)
+  const ev = events((await plain.call('POST', '/api/tro-ly/suy-luan', { cau: 'ngân sách còn bao nhiêu' })).body)
   assert.deepEqual(ev.map(([e]) => e), ['ket-qua'])
   assert.equal(ev[0][1].deNghi, null)
+})
+
+test('the question is read from the body alone: the old address is gone, and a body without text is a 400', async (t) => {
+  const { asked, call } = await harness(t)
+  assert.equal((await call('GET', '/api/tro-ly/suy-luan?cau=ngan-sach')).statusCode, 404)
+  assert.equal((await call('POST', '/api/tro-ly/suy-luan?cau=ngan-sach', {})).statusCode, 400)
+  for (const cau of [undefined, null, 42, ['ngân sách'], 'x'.repeat(501)]) assert.equal((await call('POST', '/api/tro-ly/suy-luan', { cau })).statusCode, 400)
+  assert.equal(asked.length, 0)
+  assert.equal((await call('POST', '/api/tro-ly/suy-luan', { cau: 'ngân sách' }, false)).statusCode, 401)
+})
+
+test('the live reading takes 60 requests a minute from one client', async (t) => {
+  const { call } = await harness(t)
+  for (let i = 0; i < 60; i++) assert.equal((await call('POST', '/api/tro-ly/suy-luan', { cau: 'a' })).statusCode, 400, `call ${i + 1}`)
+  assert.equal((await call('POST', '/api/tro-ly/suy-luan', { cau: 'a' })).statusCode, 429)
+})
+
+test('whoever leaves while the page is read starts no answer; whoever has sent the question and waits still gets one', async (t) => {
+  let entered: () => void = () => {}, release: () => void = () => {}, left: () => void = () => {}
+  let questions = 0
+  const { app } = await harness(t, { pingMs: 5, ask: async () => { questions++; return { answer: { text: 'a', by: 'ai' }, citations: [], steps: [], search: null } },
+    docTrang: async () => { entered(); await new Promise<void>((r) => { release = r }); return { moTa: 'Hộp việc', facts: [] } } })
+  app.addHook('onRequest', async (_req, reply) => { reply.raw.on('close', () => left()) })
+  const base = await app.listen({ port: 0, host: '127.0.0.1' })
+  const ask = (signal?: AbortSignal) => fetch(base + '/api/tro-ly/suy-luan', { method: 'POST', signal, body: JSON.stringify({ cau: 'ngân sách còn bao nhiêu', trang: 'hop-viec' }), headers: { authorization: 'Bearer test', 'content-type': 'application/json' } })
+  // The body has long been read by now, so only the answer's own close can tell that nobody is there.
+  const stay = new Promise<void>((r) => { entered = r })
+  const waiting = ask()
+  await stay
+  await new Promise((r) => setTimeout(r, 30))
+  release()
+  assert.match(await (await waiting).text(), /: ping[\s\S]*event: ket-qua/)
+  assert.equal(questions, 1)
+
+  const gone = new Promise<void>((r) => { left = r }), reading = new Promise<void>((r) => { entered = r }), abort = new AbortController()
+  const res = await ask(abort.signal)
+  await reading
+  abort.abort()
+  await assert.rejects(res.text())
+  await gone
+  release()
+  await new Promise((r) => setTimeout(r, 30))
+  assert.equal(questions, 1, 'no model is asked for someone who left')
 })
 
 test('the live reading takes the page: it is read first, given to Hỏi đáp, and named on the answer; an unreadable page says so', async (t) => {
   let given: PageContext | null | undefined
   const { call } = await harness(t, { ask: async (_u, _q, { nguCanh }) => { given = nguCanh; return { answer: { text: 'Đúng 48.', by: 'ai' }, citations: [], steps: [], search: null } },
     docTrang: async (p) => ({ moTa: `Trang Tổng quan, kỳ ${(p as { ky: number }).ky} ngày`, facts: [{ key: 'trang:x', id: 'trang:x', kind: 'Trang', loai: 'Thẻ', ten: 'x', chiTiet: [], cho: 'so-lieu-x' }] }) })
-  const ev = events((await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('con số này tính thế nào?')}&trang=tong-quan&ky=30`)).body)
+  const ev = events((await call('POST', '/api/tro-ly/suy-luan', { cau: 'con số này tính thế nào?', trang: 'tong-quan', ky: 30 })).body)
   assert.deepEqual(ev.map(([e, d]) => `${e}:${d.ma ?? ''}:${d.trangThai ?? ''}`), ['buoc:trang:dang', 'buoc:trang:xong', 'ket-qua::'])
   assert.equal(given!.moTa, 'Trang Tổng quan, kỳ 30 ngày')
   assert.deepEqual(ev.at(-1)![1].trang, { loai: 'tong-quan', ky: 30 })
   assert.equal(ev.at(-1)![1].nguCanhLoi, false)
 
   const down = await harness(t, { ask: async (_u, _q, { nguCanh }) => { given = nguCanh; return { answer: { text: 'a', by: 'mau' }, citations: [], steps: [], search: null } }, docTrang: async () => null })
-  const ev2 = events((await down.call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('hồ sơ này ổn không?')}&trang=ho-so&id=07a34093-dcfa-11f1-9bfd-4276d83d2a5f`)).body)
+  const ev2 = events((await down.call('POST', '/api/tro-ly/suy-luan', { cau: 'hồ sơ này ổn không?', trang: 'ho-so', id: '07a34093-dcfa-11f1-9bfd-4276d83d2a5f' })).body)
   assert.equal(given, null)
   assert.equal(ev2.at(-1)![1].nguCanhLoi, true)
   assert.equal(ev2.at(-1)![1].trang, null)
@@ -180,7 +223,7 @@ test('the live reading passes the previous turn and the asker\'s task reader to 
   let opts: { truoc?: PreviousTurn | null; nguon?: LiveSources | null } | undefined
   const { call } = await harness(t, { ask: async (_u, _q, o) => { opts = o; return { answer: { text: 'a', by: 'ai' }, citations: [], steps: [], search: null } } })
   const truoc = { cau: 'Năm 2026 có bao nhiêu đề nghị bị từ chối?', traLoi: 'Có 3.' }
-  await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Còn 2025?')}&truoc=${encodeURIComponent(JSON.stringify(truoc))}`)
+  await call('POST', '/api/tro-ly/suy-luan', { cau: 'Còn 2025?', truoc })
   assert.deepEqual(opts!.truoc, truoc)
   assert.equal(typeof opts!.nguon!.viecCho, 'function')
 })
@@ -194,7 +237,7 @@ test('a request to do something on a page comes back as a card to confirm, and H
     goiY: async () => ({ cau: 'duyệt giúp các hồ sơ hợp lệ', nhan: 'Có 2 hồ sơ duyệt nhanh được, xem?' }),
   }
   const { asked, seen, call } = await harness(t, { lamGiup, docTrang: async () => ({ moTa: 'Hộp việc', facts: [] }) })
-  const ev = events((await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('duyệt giúp các hồ sơ hợp lệ')}&trang=hop-viec`)).body)
+  const ev = events((await call('POST', '/api/tro-ly/suy-luan', { cau: 'duyệt giúp các hồ sơ hợp lệ', trang: 'hop-viec' })).body)
   assert.deepEqual(ev.map(([e, d]) => `${e}:${d.ma ?? ''}`), ['buoc:trang', 'buoc:trang', 'buoc:lam-giup', 'ket-qua:'])
   const out = ev.at(-1)![1]
   assert.equal(out.hanhDong!.viec, 'duyet-nhanh')
@@ -203,8 +246,8 @@ test('a request to do something on a page comes back as a card to confirm, and H
   assert.equal(asked.length, 0)
   assert.equal((seen.find((s) => s[2] === '/data/rpc/tro_ly_ghi')![3]!.p as { ket_qua: string }).ket_qua, 'tra-loi')
   // A question on the same page, or any sentence without a page, still goes to Hỏi đáp.
-  assert.equal(events((await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('ngân sách còn bao nhiêu')}&trang=hop-viec`)).body).at(-1)![1].answer!.by, 'ai')
-  await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('duyệt giúp các hồ sơ hợp lệ')}`)
+  assert.equal(events((await call('POST', '/api/tro-ly/suy-luan', { cau: 'ngân sách còn bao nhiêu', trang: 'hop-viec' })).body).at(-1)![1].answer!.by, 'ai')
+  await call('POST', '/api/tro-ly/suy-luan', { cau: 'duyệt giúp các hồ sơ hợp lệ' })
   assert.equal(tried.length, 2)
   assert.equal(asked.length, 2)
   assert.deepEqual((await call('GET', '/api/tro-ly/goi-y-viec?trang=hop-viec')).json(), { cau: 'duyệt giúp các hồ sơ hợp lệ', nhan: 'Có 2 hồ sơ duyệt nhanh được, xem?' })
@@ -213,7 +256,7 @@ test('a request to do something on a page comes back as a card to confirm, and H
 
 test('a slow answer keeps the stream open with comment lines, which a reader of events skips', async (t) => {
   const { call } = await harness(t, { pingMs: 10, ask: async () => { await new Promise((r) => setTimeout(r, 60)); return { answer: { text: 'a', by: 'ai' }, citations: [], steps: [], search: null } } })
-  const res = await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('ngân sách còn bao nhiêu')}`)
+  const res = await call('POST', '/api/tro-ly/suy-luan', { cau: 'ngân sách còn bao nhiêu' })
   assert.match(res.body, /^: ping$/m)
   assert.deepEqual(events(res.body).map(([e]) => e), ['ket-qua'])
 })
@@ -245,7 +288,7 @@ test('capability and condition queries answer via SSE without calling model, doc
   } as unknown as AppDeps)
   app.processCatalog = async () => [{ id: 'mua-sam:1:a', key: 'mua-sam', name: 'Đề nghị mua sắm' }]
   t.after(() => app.close())
-  const ask = (q: string, extra = '&trang=hop-viec') => app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent(q)}${extra}`, headers: { authorization: 'Bearer test' } })
+  const ask = (cau: string) => app.inject({ method: 'POST', url: '/api/tro-ly/suy-luan', payload: { cau, trang: 'hop-viec' }, headers: { authorization: 'Bearer test' } })
 
   // 1) Screenshot question for reviewer+sender
   const ev1 = events((await ask('Hiện tại bạn có thể giúp tôi duyệt đề nghị và tạo đề nghị được không?')).body)
@@ -299,16 +342,16 @@ test('real drafting need and approval criteria still route to existing drafting 
     ask: async (_u, q) => ({ answer: { text: 'Có thể gửi.', by: 'tra-thang' }, citations: [], steps: [], search: null, chi: { moTa: q, soTien: 1_500_000, goiY: { muc: 'ok', chips: [] } } }),
     deNghi: { soan: async (_u, q) => (drafted.push(q), { processId: 'mua-sam:1:a', key: 'mua-sam', name: 'Đề nghị mua sắm', values: { title: 'Mua 4 hộp mực', soTien: 1500000 }, conThieu: [], buocDuyet: [], dieu: [], boi: 'tu-khoa' }) },
   })
-  const evDraft = events((await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu')}&trang=hop-viec`)).body)
+  const evDraft = events((await call('POST', '/api/tro-ly/suy-luan', { cau: 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu', trang: 'hop-viec' })).body)
   assert.equal(evDraft.at(-1)![1].deNghi!.key, 'mua-sam')
   assert.deepEqual(drafted, ['Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu'])
 
-  const evApp = events((await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Duyệt giúp các hồ sơ hợp lệ dưới 5 triệu được không?')}&trang=hop-viec`)).body)
+  const evApp = events((await call('POST', '/api/tro-ly/suy-luan', { cau: 'Duyệt giúp các hồ sơ hợp lệ dưới 5 triệu được không?', trang: 'hop-viec' })).body)
   assert.equal(evApp.at(-1)![1].hanhDong!.viec, 'duyet-nhanh')
   assert.equal(approved.length, 1)
 })
 
-test('multi-turn draft edit via &nhap updates active draft without hitting lamGiup or docTrang; distinct need starts a new draft; fresh talk separates context', async (t) => {
+test('multi-turn draft edit via nhap updates active draft without hitting lamGiup or docTrang; distinct need starts a new draft; fresh talk separates context', async (t) => {
   const edited: Array<[string, string]> = []
   const drafted: string[] = []
   let lamGiupCalls = 0
@@ -329,9 +372,9 @@ test('multi-turn draft edit via &nhap updates active draft without hitting lamGi
     },
   })
 
-  const nhap = encodeURIComponent(JSON.stringify({ key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000 } }))
+  const nhap = { key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000 } }
   // 1) Follow-up edit on hop-viec with active draft -> calls deNghi.sua directly, skipping lamGiup & docTrang
-  const evEdit = events((await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Bổ sung lý do là kho chỉ còn một hộp dự phòng')}&trang=hop-viec&nhap=${nhap}`)).body)
+  const evEdit = events((await call('POST', '/api/tro-ly/suy-luan', { cau: 'Bổ sung lý do là kho chỉ còn một hộp dự phòng', trang: 'hop-viec', nhap })).body)
   const outEdit = evEdit.at(-1)![1]
   assert.equal(outEdit.cach, 'sua-nhap')
   assert.equal(outEdit.deNghi!.values.soTien, 1_500_000)
@@ -341,17 +384,17 @@ test('multi-turn draft edit via &nhap updates active draft without hitting lamGi
   assert.equal(pageReads, 0)
 
   // 2) Distinct second business need even while old draft is in talk -> starts a new draft via deNghi.soan
-  const evNew = events((await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Tạm ứng 5 triệu đi công tác Hà Nội')}&trang=hop-viec&nhap=${nhap}`)).body)
+  const evNew = events((await call('POST', '/api/tro-ly/suy-luan', { cau: 'Tạm ứng 5 triệu đi công tác Hà Nội', trang: 'hop-viec', nhap })).body)
   assert.equal(evNew.at(-1)![1].deNghi!.key, 'tam-ung')
   assert.deepEqual(drafted, ['Tạm ứng 5 triệu đi công tác Hà Nội'])
 
-  // 3) After "Trò chuyện mới" (no &nhap) -> same sentence does NOT call deNghi.sua
+  // 3) After "Trò chuyện mới" (no nhap) -> same sentence does NOT call deNghi.sua
   const editedBefore = edited.length
-  await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Bổ sung lý do là kho chỉ còn một hộp dự phòng')}`)
+  await call('POST', '/api/tro-ly/suy-luan', { cau: 'Bổ sung lý do là kho chỉ còn một hộp dự phòng' })
   assert.equal(edited.length, editedBefore)
 
-  // 4) Entry via "Soạn đề nghị" (&soan=1) without money still drafts via deNghi.soan
-  const evPrompted = events((await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Mua 4 hộp mực cho Kho')}&soan=1`)).body)
+  // 4) Entry via "Soạn đề nghị" (soan) without money still drafts via deNghi.soan
+  const evPrompted = events((await call('POST', '/api/tro-ly/suy-luan', { cau: 'Mua 4 hộp mực cho Kho', soan: true })).body)
   assert.equal(evPrompted.at(-1)![1].deNghi!.key, 'tam-ung')
   assert.equal(drafted.at(-1), 'Mua 4 hộp mực cho Kho')
 })

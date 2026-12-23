@@ -39,13 +39,13 @@ test('the draft goes to the new-request page once, for its own process only', ()
   const store = new Map<string, string>()
   globalThis.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) } as unknown as Storage
   try {
-    giuNhap({ key: 'mua-sam', values: { title: 'Mua laptop' } }, 'Mua laptop 80 triệu')
-    assert.equal(layNhap('cong-tac'), null)
-    assert.deepEqual(layNhap('mua-sam'), { key: 'mua-sam', values: { title: 'Mua laptop' }, cau: 'Mua laptop 80 triệu' })
-    assert.equal(layNhap('mua-sam'), null)
+    giuNhap({ key: 'mua-sam', values: { title: 'Mua laptop' } }, 'Mua laptop 80 triệu', false, undefined)
+    assert.equal(layNhap('cong-tac', undefined), null)
+    assert.deepEqual(layNhap('mua-sam', undefined), { key: 'mua-sam', values: { title: 'Mua laptop' }, cau: 'Mua laptop 80 triệu' })
+    assert.equal(layNhap('mua-sam', undefined), null)
     globalThis.sessionStorage = { getItem() { throw new Error('blocked') }, setItem() { throw new Error('blocked') } } as unknown as Storage
-    giuNhap({ key: 'x', values: {} }, 'y')
-    assert.equal(layNhap('x'), null)
+    giuNhap({ key: 'x', values: {} }, 'y', false, undefined)
+    assert.equal(layNhap('x', undefined), null)
   } finally {
     delete (globalThis as { sessionStorage?: Storage }).sessionStorage
   }

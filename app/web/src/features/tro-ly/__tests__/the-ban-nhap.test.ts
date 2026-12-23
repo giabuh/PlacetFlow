@@ -54,13 +54,13 @@ test('giuNhap bumps nhapMoi signal so an already-open form receives the latest e
   globalThis.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) } as unknown as Storage
   try {
     const before = nhapMoi.value
-    giuNhap({ key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000 } }, 'Mua 4 hộp mực')
+    giuNhap({ key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000 } }, 'Mua 4 hộp mực', false, undefined)
     assert.equal(nhapMoi.value, before + 1)
-    assert.equal(layNhap('mua-sam')!.values.soTien, 1_500_000)
+    assert.equal(layNhap('mua-sam', undefined)!.values.soTien, 1_500_000)
 
-    giuNhap({ key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000, note: 'Kho chỉ còn một hộp dự phòng' } }, 'Bổ sung lý do')
+    giuNhap({ key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000, note: 'Kho chỉ còn một hộp dự phòng' } }, 'Bổ sung lý do', false, undefined)
     assert.equal(nhapMoi.value, before + 2)
-    assert.equal(layNhap('mua-sam')!.values.note, 'Kho chỉ còn một hộp dự phòng')
+    assert.equal(layNhap('mua-sam', undefined)!.values.note, 'Kho chỉ còn một hộp dự phòng')
   } finally {
     if (prev === undefined) delete (globalThis as { sessionStorage?: Storage }).sessionStorage
     else globalThis.sessionStorage = prev
@@ -82,7 +82,7 @@ test('NewRequest adopts updated draft values when "Mở bản nháp" is pressed 
     ],
   }]
   try {
-    giuNhap({ key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000 } }, 'Mua 4 hộp mực')
+    giuNhap({ key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000 } }, 'Mua 4 hộp mực', false, undefined)
     const page = await mountSfc('features/requests/NewRequest.vue', {
       processKey: 'mua-sam',
       processes,
@@ -93,7 +93,7 @@ test('NewRequest adopts updated draft values when "Mở bản nháp" is pressed 
     assert.equal(page.need('f-soTien').value, 1_500_000)
 
     // Now user edits draft in chat (adds note, keeps 1.500.000) and clicks "Mở bản nháp" again on the same process.
-    giuNhap({ key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000, note: 'Kho chỉ còn một hộp dự phòng' } }, 'Bổ sung lý do')
+    giuNhap({ key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000, note: 'Kho chỉ còn một hộp dự phòng' } }, 'Bổ sung lý do', false, undefined)
     await page.settle()
     assert.equal(page.need('f-title').value, 'Mua 4 hộp mực cho Kho')
     assert.equal(page.need('f-soTien').value, 1_500_000)
@@ -141,14 +141,14 @@ test('draft -> edit -> reopen creates 0 submitted requests; pressing Gửi creat
 
   try {
     // 1) Draft v1 -> open -> edit v2 -> reopen -> STILL 0 submitted requests
-    giuNhap({ key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000 } }, 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu')
+    giuNhap({ key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000 } }, 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu', false, undefined)
     const p1 = await mountSfc('features/requests/NewRequest.vue', {
       processKey: 'mua-sam', processes, loaded: true, callApi,
       provide: { [RUN]: run, [REFRESH]: async () => {}, [NAVIGATE]: () => {} },
     } as Parameters<typeof mountSfc>[1]) as MountedPage
     assert.equal(submitted.length, 0)
 
-    giuNhap({ key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000, note: 'Kho chỉ còn một hộp dự phòng' } }, 'Bổ sung lý do là kho chỉ còn một hộp dự phòng')
+    giuNhap({ key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000, note: 'Kho chỉ còn một hộp dự phòng' } }, 'Bổ sung lý do là kho chỉ còn một hộp dự phòng', false, undefined)
     await p1.settle()
     assert.equal(submitted.length, 0, 'drafting, editing and reopening must create 0 requests')
 
@@ -162,7 +162,7 @@ test('draft -> edit -> reopen creates 0 submitted requests; pressing Gửi creat
     p1.unmount()
 
     // 3) Distinct second business need -> opens its own form and submits a separate second request
-    giuNhap({ key: 'tam-ung', values: { title: 'Tạm ứng công tác Hà Nội', soTien: 5_000_000 } }, 'Tạm ứng 5 triệu đi công tác Hà Nội')
+    giuNhap({ key: 'tam-ung', values: { title: 'Tạm ứng công tác Hà Nội', soTien: 5_000_000 } }, 'Tạm ứng 5 triệu đi công tác Hà Nội', false, undefined)
     const p2 = await mountSfc('features/requests/NewRequest.vue', {
       processKey: 'tam-ung', processes, loaded: true, callApi,
       provide: { [RUN]: run, [REFRESH]: async () => {}, [NAVIGATE]: () => {} },
@@ -196,17 +196,52 @@ test('sending a prepared draft again after an unanswered try carries the same id
   const card = (requestId: string) => ({ key: 'mua-sam', requestId, values: { title: 'Mua mực' } })
   const [first, second] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']
   try {
-    giuNhap(card(first), 'Mua mực')
+    giuNhap(card(first), 'Mua mực', false, undefined)
     const page = await mountSfc('features/requests/NewRequest.vue', { processKey: 'mua-sam', processes, loaded: true, callApi,
       provide: { [RUN]: run, [REFRESH]: async () => {}, [NAVIGATE]: () => {} } } as Parameters<typeof mountSfc>[1]) as MountedPage
     const send = async () => { await page.press('Gửi đề nghị'); await lastRun; await page.settle() }
     await send()
     await send()
-    for (const id of [first, second]) { giuNhap(card(id), 'Mua mực'); await page.settle(); await send() }
+    for (const id of [first, second]) { giuNhap(card(id), 'Mua mực', false, undefined); await page.settle(); await send() }
     assert.deepEqual(sent, [first, first, first, second])
     page.unmount()
   } finally {
     if (prevStorage === undefined) delete (globalThis as { sessionStorage?: Storage }).sessionStorage
     else globalThis.sessionStorage = prevStorage
+  }
+})
+
+test('a draft of the assistant opens only for the person it was made for, and is gone once somebody else looks', () => {
+  const held = new Map<string, string>()
+  const prev = globalThis.sessionStorage
+  globalThis.sessionStorage = { getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => held.set(k, v), removeItem: (k: string) => held.delete(k) } as unknown as Storage
+  try {
+    giuNhap({ key: 'mua-sam', values: { title: 'Của Lan' } }, '', false, 'lan')
+    assert.equal(layNhap('mua-sam', 'lan')!.values.title, 'Của Lan')
+    giuNhap({ key: 'mua-sam', values: { title: 'Của Lan' } }, '', false, 'lan')
+    assert.equal(layNhap('mua-sam', 'minh'), null)
+    assert.equal(held.size, 0)
+  } finally {
+    if (prev === undefined) delete (globalThis as { sessionStorage?: Storage }).sessionStorage
+    else globalThis.sessionStorage = prev
+  }
+})
+
+test('the form opened from an answer of the question page gets its draft, under the person who asked', async () => {
+  const store = new Map<string, string>(), prev = globalThis.sessionStorage
+  globalThis.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) } as unknown as Storage
+  // Imported here: only once dev/mount-sfc.mts has put its own core/api.ts in place.
+  const { kc } = await import('../../../core/api.ts')
+  kc.tokenParsed = { sub: 'lan' }
+  try {
+    const went: string[] = []
+    const page = await mountSfc('features/ekg/HoiDap.vue', { initial: { cau: 'Mua mực', answer: { by: 'mau', text: '' }, citations: [], steps: [], deNghi: DRAFT }, provide: { [NAVIGATE]: (name: string) => went.push(name) } } as unknown as Parameters<typeof mountSfc>[1])
+    await page.press('Mở biểu mẫu đã điền')
+    assert.deepEqual(went, ['start'])
+    assert.equal(layNhap('mua-sam', 'lan')?.values.title, 'Mua 4 hộp mực cho Kho')
+    page.unmount()
+  } finally {
+    delete kc.tokenParsed
+    globalThis.sessionStorage = prev
   }
 })

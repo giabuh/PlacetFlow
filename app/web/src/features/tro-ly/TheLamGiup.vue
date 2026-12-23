@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The card of a prepared action in the assistant's answer (hanhDong from GET /api/tro-ly/suy-luan): the rows it would act on with
+<!-- The card of a prepared action in the assistant's answer (hanhDong from POST /api/tro-ly/suy-luan): the rows it would act on with
      why, the rows it left out with why, and one button that says what it does. Nothing happens before that press; the server
      checks everything again. The outcome (ketQua) is kept by the talk, so a reopened window shows the card as done. -->
 <script setup lang="ts">
