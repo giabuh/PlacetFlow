@@ -253,7 +253,7 @@ async function open({ processKey = KEY as string | null, storage = memoryStorage
     root, calls, navigated, storage, pageListeners, docListeners, reload, addresses,
     get board(): FakeBoard { return (globalThis as unknown as { canvasBoard: FakeBoard }).canvasBoard },
     text: () => textOf(root) + textOf(body),
-    button: (name: string) => [...buttons(root), ...buttons(body)].find((b) => textOf(b).trim() === name) as FakeNode,
+    button: (name: string) => { const all = [...buttons(root), ...buttons(body)]; return (all.find((b) => textOf(b).trim() === name) ?? all.find((b) => b.props['aria-label'] === name)) as FakeNode },
     async click(name: string) {
       const button = screen.button(name)
       assert.ok(button, `no button "${name}" in: ${screen.text()}`)
@@ -2546,8 +2546,6 @@ test('an application is saved to the release store, reviewed, published and roll
   await screen.confirm()
   assert.match(screen.text(), /gửi được “Nhập kho” từ bây giờ/)
   assert.equal(screen.find('in-use-app').props.href, `#/ung-dung/${APP_KEY}`)
-  await screen.confirm()
-  assert.deepEqual(screen.navigated.at(-1), ['start', { key: APP_KEY }], 'the way to a first request')
   await screen.click('Xong')
   assert.equal(screen.find('c-app-publish').props.disabled, true, 'the draft is what is in use')
   assert.match(screen.text(), /Chưa có thay đổi/)
@@ -2565,6 +2563,21 @@ test('an application is saved to the release store, reviewed, published and roll
   await settle()
   assert.deepEqual([sent(screen, 'rollback')[0].target, server.row.active], [1, 1])
   assert.deepEqual(screen.posted(DEPLOY), [])
+})
+
+test('from an idea to a first request: one answer, one look, and the way to send it', async () => {
+  const server = appServer()
+  const screen = await open({ processKey: null, routes: { ...APP_ROUTES, ...server.routes, '/admin/builder/catalog': () => ({ ...CATALOG, sources: HEAD_SOURCES }) } })
+  screen.named('start-app-nghi-phep').props.onClick()
+  await settle()
+  await pickGroup(screen, 'app-step-1', 'hanh-chinh')
+  await screen.confirm()
+  await screen.click('Đưa vào sử dụng')
+  assert.match(screen.text(), /Mọi người gửi được\..*Trưởng đơn vị của người gửi duyệt/s)
+  await screen.confirm()
+  assert.match(screen.text(), /Mọi người gửi được “Nghỉ phép” từ bây giờ/)
+  await screen.confirm()
+  assert.deepEqual(screen.navigated.at(-1), ['start', { key: APP_KEY }])
 })
 
 test('a blocked report cannot be published, and each line opens the page or the step it speaks of', async () => {
