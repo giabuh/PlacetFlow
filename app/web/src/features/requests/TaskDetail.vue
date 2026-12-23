@@ -21,6 +21,7 @@ import { RUN, REFRESH } from '../../core/run.ts'
 import { VERDICT_LABEL, IMPACT_LABEL, toneOf, ruleVerdict, type Tone } from '../../ui/status.ts'
 import { date, dateTime, money } from '../../core/format.ts'
 import StepNotes from './StepNotes.vue'
+import { wireValues } from './amount.ts'
 import { nounOf, useApplications } from './applications.ts'
 import Fields from './Fields.vue'
 import { useFormSubmit } from './form-submit.ts'
@@ -346,10 +347,13 @@ const resizeLayout = () => { wideForm.value = wideLayout?.matches ?? true }
 onMounted(() => wideLayout?.addEventListener('change', resizeLayout))
 onBeforeUnmount(() => wideLayout?.removeEventListener('change', resizeLayout))
 
+// A refusal or a call for a supplement goes to the sender with its reason (the server asks for it too).
+const needsReason = computed(() => isReview.value && ['tu-choi', 'bo-sung'].includes(taskValues.value.decision ?? ''))
 const formShown = computed(() => {
   const page = props.task.page
   const order: readonly string[] | undefined = (!wideForm.value && page?.mobileOrder) || page?.order
-  return order ? [...visibleFields.value].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)) : visibleFields.value
+  const fields = visibleFields.value.map((f) => (needsReason.value && f.id === 'comment' ? { ...f, required: true, hint: `${T('nguoiGui')} sẽ đọc lý do này.` } : f))
+  return order ? fields.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)) : fields
 })
 const pickApprove = () => {
   if (approveChoice.value) taskValues.value = { ...taskValues.value, decision: approveChoice.value }
@@ -392,7 +396,7 @@ const goStepUp = () => {
   return kc.login({ acr: { values: ['passkey'], essential: true }, redirectUri: globalThis.location.href })
 }
 const registerPasskey = () => kc.login({ action: 'webauthn-register-passwordless', redirectUri: globalThis.location.href })
-const post = () => props.callApi(`/tasks/${props.task.id}`, { method: 'POST', body: { values: decisionValues(sentValues(), lienThong.value),
+const post = () => props.callApi(`/tasks/${props.task.id}`, { method: 'POST', body: { values: decisionValues(wireValues(props.task.form, sentValues()) as Record<string, string>, lienThong.value),
   ...(daTroLyDien.value && { troLy: troLyDien.value!.troLy }) } })
 
 // The place the person lands on says why (closedStep): the open case around this step, or the inbox.

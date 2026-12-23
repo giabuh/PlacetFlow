@@ -205,7 +205,7 @@ test('a review decision seals the impact the reviewer saw: after Flowable accept
   assert.equal(body.p.noi_dung.impact.level, 'trung-binh')
   assert.equal(state.order[state.seals[0].order - 1], 'complete', 'written after the Flowable complete')
   state.sealDown = true
-  assert.equal((await call('POST', '/api/tasks/t1', { values: { decision: 'tu-choi' } })).statusCode, 200)
+  assert.equal((await call('POST', '/api/tasks/t1', { values: { decision: 'tu-choi', comment: 'Hết hạn mức' } })).statusCode, 200)
   assert.equal(state.seals.length, 2)
 })
 

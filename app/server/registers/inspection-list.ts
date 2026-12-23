@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { cell, fail, lifecycle, type Field, type Sheet } from './model.ts'
+import { isDay } from '../workflow/day.ts'
+import { fail, lifecycle, type Field, type Sheet } from './model.ts'
 
 type Columns = { due:number; team:number }
 type Mapping = Columns | string
@@ -21,9 +22,8 @@ export function columns(fields:Field[], mapping:Mapping):Columns {
   return { due:mapping.due, team:mapping.team }
 }
 
-const date = (value:unknown) => cell({name:'Ngày',type:'date',required:true},value)
 export function inspectionList(sheet: Pick<Sheet,'rows'|'fields'|'reader'|'editor'>, mapping:Mapping, day:string) {
-  date(day)
+  if (!isDay(day)) return fail('Ngày kiểm tra không hợp lệ.')
   if (sheet.rows.length > 1000) return fail('Chỉ kiểm tra tối đa 1.000 dòng mỗi lượt.')
   const { due, team } = columns(sheet.fields,mapping)
   const state = sheet.fields.findIndex(f => f.type === 'lifecycle')
@@ -31,8 +31,7 @@ export function inspectionList(sheet: Pick<Sheet,'rows'|'fields'|'reader'|'edito
     const code = row.code
     if (state >= 0 && row.fields[state] !== lifecycle.active) return {code,status:'inactive'}
     const deadline = row.fields[due]
-    if (typeof deadline !== 'string') return {code,status:'invalid'}
-    try { date(deadline) } catch { return {code,status:'invalid'} }
+    if (!isDay(deadline)) return {code,status:'invalid'}
     if (deadline > day) return {code,status:'pending',due:deadline}
     const recipient = row.fields[team]
     if (typeof recipient !== 'string' || !recipient || (recipient !== sheet.reader && recipient !== sheet.editor))

@@ -2,7 +2,7 @@
 <!-- Groups as a chip combobox: the chosen ones are chips in the box, and typing opens a filtered list grouped by department.
      The list is in the page flow (not a floating layer), so a dialog's scroll area never clips it. Emits the new list of codes in the order of `choices`. -->
 <script setup lang="ts">
-import { computed, nextTick, ref, watch, type PropType } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch, type PropType } from 'vue'
 import { plain } from '../../../ui/table.ts'
 import UiIcon from '../../../ui/UiIcon.vue'
 import type { CanvasCatalogRole } from '../model/types.ts'
@@ -62,7 +62,21 @@ const toggle = (r: CanvasCatalogRole) => {
   hide()
 }
 const show = () => { open.value = true }
-const hide = () => { open.value = false; query.value = ''; act.value = 0 }
+const hide = () => { listen(false); leaving = false; open.value = false; query.value = ''; act.value = 0 }
+// A press outside takes the focus on mouse down. The list is in the page flow, so closing it then would move what is being
+// pressed from under the mouse and lose the click: it closes once the click has landed.
+let pressed = false
+let leaving = false
+const down = () => { pressed = true }
+const up = () => { pressed = false; if (leaving) setTimeout(() => { if (leaving) hide() }) }
+const blur = () => { if (pressed) leaving = true; else hide() }
+const focus = () => { leaving = false; listen(true); show() }
+function listen(on: boolean) {
+  const set = on ? document.addEventListener : document.removeEventListener
+  set.call(document, 'mousedown', down, true)
+  set.call(document, 'mouseup', up, true)
+}
+onBeforeUnmount(() => listen(false))
 const type = (e: Event) => { query.value = (e.target as HTMLInputElement).value; act.value = 0; open.value = true }
 const clear = () => emit('change', [])
 function drop(ma: string) { change(ma, false); field.value?.focus?.() }
@@ -101,7 +115,7 @@ defineExpose({
       </span>
       <input ref="field" :id="`${idPrefix}-q`" :data-autofocus="autofocusFirst ? '' : undefined" type="text" role="combobox" autocomplete="off" class="h-7 min-w-30 flex-1 basis-35 border-0 bg-transparent px-1 text-body text-charcoal outline-none placeholder:text-silver"
         aria-autocomplete="list" aria-haspopup="listbox" :aria-expanded="open ? 'true' : 'false'" :aria-controls="listId" :aria-activedescendant="activeId" :aria-labelledby="legendId"
-        :placeholder="single ? (chosen.length ? 'Đổi nhóm…' : 'Tìm và chọn nhóm…') : chosen.length ? 'Thêm nhóm…' : 'Tìm và thêm nhóm…'" :value="query" @focus="show" @click="single && show()" @blur="hide" @input="type" @keydown="key" />
+        :placeholder="single ? (chosen.length ? 'Đổi nhóm…' : 'Tìm và chọn nhóm…') : chosen.length ? 'Thêm nhóm…' : 'Tìm và thêm nhóm…'" :value="query" @focus="focus" @click="single && show()" @blur="blur" @input="type" @keydown="key" />
       <ul v-if="open" :id="listId" ref="list" role="listbox" tabindex="-1" :aria-multiselectable="single ? undefined : 'true'" :aria-labelledby="legendId" class="-mx-1.5 mt-1 -mb-1.5 max-h-65 basis-full overflow-y-auto rounded-b-input border-t border-field bg-canvas py-1" @mousedown.prevent>
         <li v-if="!flat.length" class="px-3 py-3 text-small text-fog">Không có nhóm nào khớp “{{ query.trim() }}”.</li>
         <template v-for="g in shown" :key="g.name">

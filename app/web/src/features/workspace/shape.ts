@@ -5,6 +5,7 @@ import type { ResolvedBlock, ResolvedPage } from '../../../../server/studio/app.
 import type { RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
 import type { FormFieldView } from '../requests/Fields.vue'
 import { showValue } from './view.ts'
+import { readAmount } from '../requests/amount.ts'
 import { photoKeys } from '../requests/device/capture.ts'
 
 type Item = { id: string | null; name?: string | null; required?: boolean }
@@ -65,7 +66,7 @@ export function typedValues(fields: FormFieldView[], raw: Record<string, unknown
     const text = String(raw[f.id] ?? '').trim()
     if (!text) return [f.id, null]
     if (f.type === 'enum') return [f.id, f.enumValues?.find((v) => v.id === text)?.name ?? text]
-    if (f.type === 'long') return [f.id, Number.isFinite(Number(text)) ? Number(text) : text]
+    if (f.type === 'long') return [f.id, readAmount(text) ?? text]
     if (f.device === 'photo') return [f.id, photoKeys(text).length || null]
     if (f.device === 'signature') return [f.id, 1]
     if (f.id === 'attachment' || f.type === 'file') return [f.id, text.split('/').pop()!]

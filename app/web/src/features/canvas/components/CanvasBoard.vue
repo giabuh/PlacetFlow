@@ -866,6 +866,6 @@ defineExpose({
         <p class="text-small text-steel">Nối các nhánh còn lại bằng dấu cộng trên sơ đồ trước khi triển khai.</p>
       </template>
     </UiDialog>
-    <InsertPicker v-if="picker" :context="pickerTitle" :at="picker.at" :with-end="!!picker.target.port" @pick="insertPicked" @close="closePicker" />
+    <InsertPicker v-if="picker" :context="pickerTitle" :at="picker.at" :with-end="!!picker.target.port" :port="picker.target.port?.port" @pick="insertPicked" @close="closePicker" />
   </div>
 </template>

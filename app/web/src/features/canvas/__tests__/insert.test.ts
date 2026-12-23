@@ -151,3 +151,14 @@ test('plus, connection drop, keyboard and palette share one preview and one undo
   assert.deepEqual(store.get().graph, g)
   assert.equal(store.get().canUndo, false)
 })
+
+test('an end picked after a way out is the one with that outcome that nothing leads to yet, else a new one', () => {
+  const g = base([node('a', 'approval', 0, 0, { decisions: ['duyet', 'tu-choi'] }), node('ok', 'end', 320, 0, { outcome: 'approved' }), node('no', 'end', 320, 200, { outcome: 'rejected' })])
+  const joined = applyOps(g, insertOnPortOps(g, { source: 'a', port: 'tu-choi' }, 'end:rejected').ops)
+  assert.equal(edgeOf(joined, 'a', 'tu-choi').target, 'no')
+  assert.equal(joined.nodes.length, 3)
+  const { id, ops } = insertOnPortOps(joined, { source: 'a', port: 'duyet' }, 'end:rejected')
+  const second = applyOps(joined, ops)
+  assert.equal(edgeOf(second, 'a', 'duyet').target, id)
+  assert.equal((second.nodes.find((n) => n.id === id) as EndNode).props.outcome, 'rejected')
+})

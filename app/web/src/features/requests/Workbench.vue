@@ -14,9 +14,10 @@ import { nounOf, useApplications } from './applications.ts'
 import { workbench, type WorkItem } from './workbench.ts'
 import ClosedStep from './ClosedStep.vue'
 import KeptAnswers from './KeptAnswers.vue'
+import ListProblem from '../../layout/ListProblem.vue'
 import { closedStep } from './step-answers.ts'
 
-const props = defineProps<{ tasks: WorkItem[]; processes: Pick<ProcessCatalogItem, 'key' | 'congKhai' | 'workspace'>[]; requests: RequestListItem[]; busy: string; loaded: boolean; error: string; pending?: string | null; passkey?: boolean }>()
+const props = defineProps<{ tasks: WorkItem[]; processes: Pick<ProcessCatalogItem, 'key' | 'congKhai' | 'workspace'>[]; requests: RequestListItem[]; busy: string; loaded: boolean; failed?: string; error: string; pending?: string | null; passkey?: boolean }>()
 import { mockApi as sample } from '../../core/api.ts'
 const route = inject(ROUTE)!
 const navigate = inject(NAVIGATE)!
@@ -85,8 +86,9 @@ watch([() => selected.value?.id, mode], async () => {
     <div class="flex min-w-0 flex-col-reverse gap-5 lg:flex-row">
       <div v-if="!selected || mode !== 'page'" ref="list" tabindex="-1" aria-label="Danh sách công việc"
         class="min-w-0 space-y-4" :class="selected && mode === 'panel' ? 'hidden lg:block lg:w-64 lg:shrink-0' : 'w-full'">
-        <p v-if="!loaded || !waiting" role="status" class="rounded-card border border-ash bg-canvas p-5 text-body text-steel">
-          {{ !loaded ? (busy ? 'Đang tải công việc…' : 'Chưa tải được danh sách. Bấm Làm mới để thử lại.') : app ? `Không có ${nounOf(app, t('hoSo'))} nào đang chờ bạn.` : single ? `Bạn không có việc đang chờ trong ${t('quyTrinh')} này.` : 'Bạn chưa có việc nào đang chờ.' }}
+        <ListProblem v-if="failed" what="việc đang chờ bạn" :failed="failed" :stale="loaded" :busy="busy" />
+        <p v-if="loaded ? !waiting : !failed" role="status" class="rounded-card border border-ash bg-canvas p-5 text-body text-steel">
+          {{ !loaded ? 'Đang tải công việc…' : app ? `Không có ${nounOf(app, t('hoSo'))} nào đang chờ bạn.` : single ? `Bạn không có việc đang chờ trong ${t('quyTrinh')} này.` : 'Bạn chưa có việc nào đang chờ.' }}
         </p>
         <template v-for="g in board.groups" :key="g.key">
           <UiPanel v-if="g.items.length" :title="single ? 'Cần bạn xử lý' : g.title" flush>

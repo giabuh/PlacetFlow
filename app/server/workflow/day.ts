@@ -14,6 +14,8 @@ export function readDay(text: unknown): string | null {
   const day = /^\d{4}-/.test(found[0]) ? found[0] : found[0].split(/[/.-]/).reverse().map((p) => p.padStart(2, '0')).join('-')
   return isDay(day) ? day : null
 }
+// The same for a cell that holds nothing but the date.
+export const typedDay = (text: string): string | null => (/^\d+([-/.])\d+\1\d+$/.test(text) ? readDay(text) : null)
 // Today in Vietnam (UTC+7, no summer time).
 export const today = (now: number = Date.now()): string => new Date(now + 7 * 3600_000).toISOString().slice(0, 10)
 // With its weekday: a browser draws the date box in its own language, where 03/01 may be the third of January or the first of March.

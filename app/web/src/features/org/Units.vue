@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Units and their approvers for quan-tri-he-thong (App.vue, and the BFF again): list, add, rename, pick 0 to 10 approvers. -->
 <script setup lang="ts">
-import { ref, reactive, computed, inject, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, computed, inject, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import type { UnitApprover, UnitsResponse, UnitSummary, UserListRow, UsersResponse } from '../../../../server/org/types.ts'
 import { api } from '../../core/api.ts'
 import type { ApiError } from '../../core/api-error.ts'
@@ -21,6 +21,7 @@ import UiField from '../../ui/UiField.vue'
 import UiIconButton from '../../ui/UiIconButton.vue'
 
 defineProps({ busy: String })
+const emit = defineEmits(['changed']) // an approver role can be made or renamed here: App.vue loads the role names again
 const run = inject(RUN)!
 
 const MAX_APPROVERS = 10
@@ -49,6 +50,8 @@ const editing = ref<'add' | 'edit' | null>(null) // 'add' | 'edit' | null
 const formError = ref('')
 const q = ref('')
 const found = ref<UserListRow[]>([])
+const answered = ref('') // the text `found` answers; while it differs from the box, the list is still on its way
+const active = ref<string | null>(null) // the person Enter picks
 
 const lockReason = computed(() => {
   const u = unit.value
@@ -60,38 +63,72 @@ const lockReason = computed(() => {
 const locked = computed(() => !!unit.value?.locked)
 const full = computed(() => form.approvers.length >= MAX_APPROVERS)
 const choices = computed(() => found.value.filter((u) => !form.approvers.some((a) => a.id === u.id)))
+const listed = computed(() => !!answered.value && answered.value === q.value.trim() && !full.value)
+const nameOf = (u: UserListRow) => `${u.lastName ?? ''} ${u.firstName ?? ''}`.trim() || u.username
 
 function openForm(row?: UnitSummary) {
   unit.value = row ?? null
   Object.assign(form, { ma: row?.ma ?? '', ten: row?.ten ?? '', approvers: row ? row.approvers.map((a) => ({ ...a })) : [] })
-  q.value = ''
-  found.value = []
+  clearSearch()
   formError.value = ''
-  lookup.cancel()
-  latest++
   editing.value = row ? 'edit' : 'add'
 }
 
 // An answer for a search the user has already changed is dropped.
 let latest = 0
-const lookup = debounce(async () => {
+async function find() {
+  lookup.cancel()
   const mine = ++latest
   const text = q.value.trim()
-  if (!text) { found.value = []; return }
+  if (!text) return clearSearch()
   try {
     const answer = await api<UsersResponse>(`/users?${new URLSearchParams({ q: text })}`)
-    if (mine === latest) found.value = answer.rows
+    if (mine !== latest) return
+    found.value = answer.rows
+    answered.value = text
+    active.value = choices.value.find((u) => u.enabled)?.id ?? null
   } catch (e) {
-    if (mine === latest) { found.value = []; formError.value = (e as Error).message }
+    if (mine === latest) { found.value = []; answered.value = ''; formError.value = (e as Error).message }
   }
-}, 300)
-const add = (u: UserListRow) => {
-  form.approvers.push({ id: u.id, username: u.username, name: `${u.lastName ?? ''} ${u.firstName ?? ''}`.trim() || u.username, enabled: u.enabled })
-  q.value = ''
+}
+const lookup = debounce(find, 300)
+function clearSearch() {
+  lookup.cancel()
+  latest++
+  q.value = answered.value = ''
   found.value = []
+  active.value = null
+}
+const add = (u: UserListRow) => {
+  if (!u.enabled) return
+  form.approvers.push({ id: u.id, username: u.username, name: nameOf(u), enabled: u.enabled })
+  clearSearch()
+}
+// Enter belongs to the search, never to the form: it would save the unit without the person being looked for. It picks only from a
+// list that is on screen for this very text; before that it asks at once.
+function onSearchKey(event: KeyboardEvent) {
+  if (event.isComposing) return
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    const u = listed.value && choices.value.find((x) => x.id === active.value)
+    if (u) add(u)
+    else if (!listed.value) find()
+  } else if (event.key === 'Escape' && q.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    clearSearch()
+  } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && listed.value) {
+    event.preventDefault()
+    const able = choices.value.filter((u) => u.enabled)
+    if (!able.length) return
+    const at = able.findIndex((u) => u.id === active.value)
+    active.value = able[(at + (event.key === 'ArrowDown' ? 1 : -1) + able.length) % able.length].id
+    nextTick(() => document.getElementById(`unit-found-${active.value}`)?.scrollIntoView?.({ block: 'nearest' }))
+  }
 }
 const remove = (id: string) => { form.approvers = form.approvers.filter((a) => a.id !== id) }
 
+const reload = () => { emit('changed'); return load() }
 const save = () => run('Đang lưu…', async () => {
   const adding = editing.value === 'add'
   const body: { ten: string; ma?: string; approvers?: string[] } = { ten: form.ten.trim() }
@@ -103,16 +140,16 @@ const save = () => run('Đang lưu…', async () => {
     if (adding && (e as ApiError).status === 502) { // created, approvers not saved: saving again would add a duplicate
       editing.value = null
       toast({ title: (e as Error).message, tone: 'bad' })
-      await load()
+      await reload()
       return
     }
     formError.value = (e as Error).message
-    if ((e as ApiError).status === 502 || (e as ApiError).status === 404) await load() // a partial save or a unit gone: show what is there now
+    if ((e as ApiError).status === 502 || (e as ApiError).status === 404) await reload() // a partial save or a unit gone: show what is there now
     return
   }
   editing.value = null
   toast({ title: adding ? `Đã thêm ${t('donVi')}` : 'Đã lưu thay đổi' })
-  await load()
+  await reload()
 })
 
 onMounted(load)
@@ -172,17 +209,18 @@ watch(inject(RELOAD)!, load)
         </ul>
         <small v-else class="text-micro text-fog">Để trống: {{ fallback }} duyệt</small>
         <template v-if="!locked">
-          <input id="unit-search" v-model="q" type="search" :class="input" :disabled="full" placeholder="Tìm theo tên hoặc email…" :aria-label="`Tìm ${t('nguoiDuyet')}`" autocomplete="off" @input="lookup.schedule()" />
+          <input id="unit-search" v-model="q" type="search" role="combobox" :class="input" :disabled="full" placeholder="Tìm theo tên hoặc email…" :aria-label="`Tìm ${t('nguoiDuyet')}`" autocomplete="off"
+            aria-autocomplete="list" aria-haspopup="listbox" aria-controls="unit-found" :aria-expanded="listed ? 'true' : 'false'" :aria-activedescendant="listed && active ? `unit-found-${active}` : undefined"
+            @input="lookup.schedule()" @keydown="onSearchKey" />
           <small v-if="full" class="text-micro text-fog">Tối đa {{ MAX_APPROVERS }} {{ t('nguoiDuyet') }}.</small>
-          <ul v-if="choices.length && !full" class="flex max-h-44 flex-col overflow-y-auto rounded-input border border-smoke" aria-label="Kết quả tìm kiếm">
-            <li v-for="u in choices" :key="u.id" class="border-b border-smoke last:border-b-0">
-              <button type="button" class="flex w-full items-center gap-2 px-2.5 py-2 text-left text-body hover:bg-paper disabled:cursor-not-allowed disabled:text-fog"
-                :disabled="!u.enabled" @click="add(u)">
-                <span class="min-w-0 flex-1 wrap-anywhere">{{ `${u.lastName ?? ''} ${u.firstName ?? ''}`.trim() || u.username }} <span class="font-mono text-micro text-fog">{{ u.username }}</span></span>
-                <UiBadge v-if="!u.enabled" :tone="toneOf('account', u.enabled)">Đã khóa</UiBadge>
-              </button>
+          <ul v-if="listed && choices.length" id="unit-found" role="listbox" class="flex max-h-44 flex-col overflow-y-auto rounded-input border border-field" aria-label="Kết quả tìm kiếm" @mousedown.prevent>
+            <li v-for="u in choices" :id="`unit-found-${u.id}`" :key="u.id" role="option" :aria-selected="u.id === active" :aria-disabled="!u.enabled"
+              class="flex shrink-0 items-center gap-2 border-b border-ash px-2.5 py-2 text-body last:border-b-0" :class="[u.enabled ? 'cursor-pointer' : 'cursor-not-allowed text-fog', u.id === active && 'bg-blue-tint']" @mousemove="u.enabled && (active = u.id)" @click="add(u)">
+              <span class="min-w-0 flex-1 wrap-anywhere">{{ nameOf(u) }} <span class="font-mono text-micro text-fog">{{ u.username }}</span></span>
+              <UiBadge v-if="!u.enabled" :tone="toneOf('account', u.enabled)">Đã khóa</UiBadge>
             </li>
           </ul>
+          <p v-else-if="listed" class="text-small text-steel wrap-anywhere" role="status">{{ found.length ? 'Những người khớp đều đã được chọn.' : `Không tìm thấy ai khớp “${answered}”.` }}</p>
         </template>
       </fieldset>
     </div>

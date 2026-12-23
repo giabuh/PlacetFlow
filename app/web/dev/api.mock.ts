@@ -12,7 +12,7 @@ import { defaultPage } from '../../server/studio/enrollment/manifest.ts'
 import { isDestination } from '../../server/studio/presentation.ts'
 import { studioMock, receptionMock } from './studio.mock.ts'
 import { registerMock } from './registers.mock.ts'
-import { ACCOUNTS, workspacesMock } from './workspaces.mock.ts'
+import { ACCOUNTS, needReason, workspacesMock } from './workspaces.mock.ts'
 import { figuresMock } from './figures.mock.ts'
 import { apiError, noAnswer } from '../src/core/api-error.ts'
 import type { ApiOptions } from '../src/core/api.ts'
@@ -77,6 +77,7 @@ const state = {
 
 // Keep the mock list and tracking detail consistent with writes made in this session.
 const receiptEvents = new Map<string, { at: string; text: string }>()
+const sentNow = new Map<string, ReturnType<typeof F.details>>()
 const pause = () => new Promise((r) => setTimeout(r, params.has('slow') ? 1000 : params.has('instant') ? 0 : 150))
 const pdf = () => new Blob(['%PDF-1.7 mock'], { type: 'application/pdf' })
 
@@ -152,7 +153,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const rows = list([...F.startable(who), ...workspaces.processes(), ...(dv ? [F.dichVuRow] : [])])
     return state.staleForm ? rows.map((p) => ({ ...p, id: `${p.id}-moi`, fields: p.fields.slice(0, -1) })) : rows
   }
-  if (get && route === '/roles') return F.roles()
+  if (get && route === '/roles') return state.roleAdmin.rows.map(({ ma, ten, phong_ban }) => ({ ma, ten, phong_ban }))
   if (get && route === '/apps') return { apps: list(F.apps(who).apps) }
   if (get && route === '/config') return state.config
   if (method === 'PUT' && route === '/admin/config') {
@@ -200,7 +201,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
         processInstanceId: id, process: current.process, title: current.title, status: current.status, done: false,
         running: true, taskId: null, documentId: null, waitingSince: null, overdue: false, progress: null,
         steps: timeline?.steps.filter(step => step.state === 'done') ?? [],
-        events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [],
+        events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [], sent: timeline?.sent ?? sentNow.get(id) ?? [], resend: null,
       }
     }
     // As the BFF: an unknown id is a 404, someone else's request a 403.
@@ -274,7 +275,11 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (dv && get && route === `/dich-vu/${F.DICH_VU_MA}`) return F.dichVuChiTiet()
   if (dv && method === 'POST' && route === `/dich-vu/${F.DICH_VU_MA}/phieu`) return F.phieuMoi()
   if (get && route === '/tasks') return [...list(workspaces.tasks()), ...state.tasks]
-  if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())
+  if (get && route === '/handled') {
+    const q = new URLSearchParams(query), offset = Number(q.get('offset') ?? 0)
+    const all = list([...workspaces.handled(), ...(who === 'sv' ? [] : F.handled())]).sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt)))
+    return { rows: all.slice(offset, offset + Number(q.get('limit') ?? 20)), total: all.length }
+  }
   if (get && route === '/insights/processes') return list(F.insightProcesses(who))
   if (get && route === '/operations') return list([...(params.has('ungdung') ? [] : F.operations(who)), ...figures.operations()])
   if (get && /^\/operations\/[\w-]+$/.test(route)) {
@@ -350,6 +355,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
       taskId: null, guidance: requestGuidance({}, { initiator: row.owner }, null),
     })
     receiptEvents.set(row.process_instance_id, { at: row.created_at, text: 'Gửi đề nghị' })
+    sentNow.set(row.process_instance_id, F.details(row.process_key, values))
     return row
   }
   if (route === '/tasks/batch') {
@@ -360,6 +366,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (/^\/tasks\/[\w-]+\/clarification$/.test(route)) return F.clarification(route.split('/')[2])
   if (/^\/tasks\/[\w-]+$/.test(route)) {
     const id = route.split('/')[2]
+    needReason((body as { values?: Record<string, unknown> } | undefined)?.values)
     const request = state.requests.find(r => r.taskId === id && r.owner === user.preferred_username)
     if (request && state.tasks.some(t => t.id === id && t.mode === 'supplement')) {
       request.taskId = null
@@ -718,10 +725,12 @@ function usersRoute(route: string, method: string, body: Record<string, unknown>
   }
   if (method === 'POST' && !id) {
     if (state.users.some((u) => u.username === body.username || u.email === body.email)) throw apiError(409, { message: 'Tên đăng nhập hoặc email đã được dùng' })
-    const { unit, title, ...rest } = body
-    const user: F.MockManagedUser = { id: `u-${crypto.randomUUID()}`, enabled: true, ...rest as { username: string; firstName: string; lastName: string; email: string }, roles: (body.roles as string[]).filter((r) => !managed.has(r)), unit: null, title: '', ...staff(false) }
+    const { unit, title, firstPassword, ...rest } = body
+    const user: F.MockManagedUser = { id: `u-${crypto.randomUUID()}`, enabled: true, ...rest as { username: string; firstName: string; lastName: string; email: string }, roles: (body.roles as string[]).filter((r) => !managed.has(r)), unit: null, title: '', hasPassword: !!firstPassword && params.get('fail') !== 'first-password', ...staff(false) }
     state.users.push(user)
-    return user
+    if (params.get('fail') === 'create-lost') throw noAnswer(true) // ?fail=create-lost: made, and the answer lost on the way
+    const { unit: _, title: __, hasPassword, ...made } = user
+    return firstPassword ? { ...made, password: hasPassword ? 'm4kt-7xqe-hd2p' : null } : made // ?fail=first-password: made without one
   }
   const user = state.users.find((u) => u.id === id)
   if (!user) throw apiError(404, { message: 'Không tìm thấy người dùng' })
@@ -739,6 +748,7 @@ function usersRoute(route: string, method: string, body: Record<string, unknown>
   }
   if (action === 'password') {
     if ((body.password as string).length < 8) throw apiError(400, { message: 'Mật khẩu cần ít nhất 8 ký tự, không trùng tên đăng nhập hay email' })
+    user.hasPassword = true
     return { ok: true }
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)

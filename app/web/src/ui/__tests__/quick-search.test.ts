@@ -8,7 +8,7 @@ const SOURCES = {
   processes: [{ key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên', department: 'Phòng Công tác sinh viên' }, { key: 'k-trong', name: '' }],
   requests: [{ title: 'Giấy xác nhận vay vốn', status: 'Đã duyệt', process_instance_id: 'pi-1' }, { title: 'Chưa có mã', status: 'Đang xử lý' }],
   tasks: [{ id: 't-1', title: 'Đề cương Cơ sở dữ liệu', name: 'Trưởng bộ môn duyệt', process: 'Duyệt đề cương học phần' }],
-  handled: [{ processInstanceId: 'pi-h', title: 'Tờ trình mua máy chiếu', waitingFor: 'Ban Giám đốc duyệt', process: 'Duyệt tờ trình' }],
+  handled: [{ processInstanceId: 'pi-h', title: 'Tờ trình mua máy chiếu', waitingFor: 'Ban Giám đốc duyệt', process: 'Duyệt tờ trình', href: '#/ung-dung/duyet-to-trinh/ho-so/pi-h' }, { processInstanceId: 'pi-x', title: 'Không có địa chỉ', process: 'Duyệt tờ trình', href: null }],
   documents: [{ id: 'd-1', doc_type_label: 'Giấy xác nhận vay vốn', full_name: 'Nguyễn Văn An', holder_id: '2280600001' }],
 }
 const ITEMS = quickItems(SOURCES)
@@ -19,7 +19,8 @@ test('every source becomes items that open the right page; a row without an id o
   const [, TASK, REQUEST, PROCESS, DOCUMENT] = GROUPS()
   assert.deepEqual(to[`Giấy xác nhận vay vốn|${REQUEST}`], { name: 'track', params: { id: 'pi-1' }, query: {} })
   assert.deepEqual(to[`Đề cương Cơ sở dữ liệu|${TASK}`], { name: 'task', params: { id: 't-1' }, query: {} })
-  assert.deepEqual(to[`Tờ trình mua máy chiếu|${TASK}`], { name: 'track', params: { id: 'pi-h' }, query: {} })
+  assert.deepEqual(to[`Tờ trình mua máy chiếu|${TASK}`], { name: 'appCase', params: { key: 'duyet-to-trinh', id: 'pi-h' }, query: {} }, 'the case page: the tracking page is the sender\'s')
+  assert.ok(!ITEMS.some((it) => it.label === 'Không có địa chỉ'))
   assert.deepEqual(to[`Giấy xác nhận sinh viên|${PROCESS}`], { name: 'start', params: { key: 'xac-nhan-sinh-vien' }, query: {} })
   assert.deepEqual(to[`Giấy xác nhận vay vốn|${DOCUMENT}`], { name: 'docs', params: {}, query: { q: '2280600001' } })
   assert.ok(!ITEMS.some((it) => it.label === 'Chưa có mã'))

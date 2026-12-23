@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Inserting a block on an edge or a free port, shifting downstream blocks to make room, and the drag-and-drop hit tests.
-import { newBlockOps, PORT_LABEL } from './blocks.ts'
+import { END_TOKEN, newBlockOps, PORT_LABEL } from './blocks.ts'
 import { portLabelReserve } from './geometry.ts'
 import { applyOps, connectOps, moveOps } from './ops.ts'
 import { portsOf } from './contract.ts'
@@ -128,7 +128,12 @@ export function spliceChainOps(graph: CanvasGraph, ids: string[], edgeId: string
   return { ok: true, order, ops: [...all, ...makeRoomOps(g, order)] }
 }
 
-export const insertOnPortOps = (graph: CanvasGraph, { source, port }: FreePort, kind: string): { id: string; ops: GraphOp[] } => insertOps(graph, source, kind, port, { remove: [] })
+export function insertOnPortOps(graph: CanvasGraph, { source, port }: FreePort, kind: string): { id: string; ops: GraphOp[] } {
+  // An end with this outcome that nothing leads to yet is the one that was meant: a second one would leave it over.
+  const end = graph.nodes.find((n) => n.kind === 'end' && kind === END_TOKEN + n.props.outcome && !graph.edges.some((e) => e.target === n.id))
+  if (end) return { id: end.id, ops: connectOps(graph, { source, port, target: end.id }) }
+  return insertOps(graph, source, kind, port, { remove: [] })
+}
 
 export function freePorts(graph: CanvasGraph): FreePort[] {
   return graph.nodes.flatMap((n) => portsOf(n).filter((port) => !graph.edges.some((e) => e.source === n.id && e.port === port)).map((port) => ({ source: n.id, port })))

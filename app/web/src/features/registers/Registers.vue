@@ -1,14 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, watch, onMounted } from 'vue'
 import { api } from '../../core/api.ts'
 import type { RoleCatalogItem } from '../../layout/nav.ts'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import UiAlert from '../../ui/UiAlert.vue'
+import UiSelect from '../../ui/UiSelect.vue'
 import { input, textarea } from '../../ui/classes.ts'
-import { controlled, lifecycle, headers, statusOptions, types, type Definition, type Entry, type Field, type Preview, type Sheet, type Summary } from '../../../../server/registers/model.ts'
+import { controlled, lifecycle, headers, requiredHeaders, showCell, statusOptions, types, type Definition, type Entry, type Field, type Preview, type Sheet, type Summary } from '../../../../server/registers/model.ts'
 import RegisterViews from './RegisterViews.vue'
 import RegisterHub from './RegisterHub.vue'
 import Inspection from './Inspection.vue'
@@ -31,7 +32,23 @@ const text = ref('')
 const paste = ref<HTMLTextAreaElement>()
 const filePicker = ref<HTMLInputElement>()
 const filename = ref('')
-const preview = ref<Preview>([])
+const check = ref<Preview>()
+const preview = computed(() => check.value?.rows ?? [])
+// The columns of the register that the sheet does not have by name, and the places in the sheet that nothing uses. The person
+// points one at the other; that holds as long as the header line does.
+const unmatched = ref<{ columns: number[]; places: number[] }>({ columns: [], places: [] })
+const columns = ref<Preview['columns']>()
+watch(() => text.value.split('\n', 1)[0], () => { unmatched.value = { columns: [], places: [] }; columns.value = undefined })
+const place = (i: number) => (columns.value ?? check.value?.columns)?.[i] ?? null
+const mustHave = (i: number) => requiredHeaders(sheet.value!)[i]
+const sheetColumn = (at: number) => check.value?.titles[at] || 'Cột ' + (at + 1)
+const quoted = (list: string[]) => list.map(name => '“' + name + '”').join(', ')
+const missing = (required: boolean) => unmatched.value.columns.filter(i => place(i) === null && mustHave(i) === required).map(i => headers(sheet.value!)[i])
+const offered = (i: number) => unmatched.value.places.filter(at => at === place(i) || !columns.value?.includes(at))
+function point(i: number, at: string) {
+  columns.value = check.value!.columns.map((_, j) => j === i ? at === '' ? null : Number(at) : place(j))
+  check.value = { ...check.value!, rows: [] }
+}
 const single = ref<string[]>([])
 const writable = computed(() => sheet.value?.fields.filter(f => !controlled(f)) ?? [])
 function addRow() {
@@ -72,14 +89,14 @@ function open(mode: typeof modal.value) {
   error.value = message.value = ''
   modal.value = mode
   if (mode === 'create') draft.value = blank()
-  if (mode === 'add' || mode === 'import') { filename.value = ''; text.value = ''; preview.value = [] }
+  if (mode === 'add' || mode === 'import') { filename.value = ''; text.value = ''; check.value = undefined }
   if (mode === 'add') single.value = headers(sheet.value!).map(() => '')
   if (mode === 'share') { reader.value = sheet.value?.reader ?? null; editor.value = sheet.value?.editor ?? null }
 }
 function edit(row: Entry, column: number) {
   const f = sheet.value!.fields[column]
   selected.value = { row, column, field: f }
-  value.value = controlled(f) ? '' : String(row.fields[column])
+  value.value = controlled(f) ? '' : f.type === 'number' ? showCell(f, row.fields[column]) : String(row.fields[column])
   reason.value = ''
   open('edit')
 }
@@ -103,13 +120,17 @@ function write() {
   const action = mode === 'import' ? preview.value.length ? 'insert' : 'preview'
     : mode === 'share' ? 'share' : retiring.value ? s.manage ? value.value : 'request-retirement' : locked.value ? 'confirm' : 'edit'
   if (!action) { error.value = 'Chọn quyết định trước khi xác nhận.'; return }
-  const data = mode === 'import' ? { text: text.value, confirm: action === 'insert' }
+  const data = mode === 'import' ? { text: text.value, columns: columns.value, confirm: action === 'insert' }
     : mode === 'share' ? { reader: reader.value, editor: editor.value }
     : retiring.value ? { id: selection!.row.id, column: selection!.column, reason: reason.value, confirm: true }
     : { id: selection!.row.id, column: selection!.column, value: value.value, reason: reason.value, confirm: action === 'confirm' }
   perform(async () => {
     const result = await api<Preview>(endpoint(s.id), { method: 'POST', body: { revision: s.revision, action, ...data } })
-    if (action === 'preview') { preview.value = result; return }
+    if (action === 'preview') {
+      check.value = result
+      if (!columns.value) unmatched.value = { columns: result.columns.flatMap((at, i) => at === null ? [i] : []), places: result.ignored }
+      return
+    }
     open('')
     try { sheet.value = await api<Sheet>(endpoint(s.id)) }
     catch { sheet.value = undefined; throw new Error('Đã lưu. Tải lại sổ để xem dữ liệu mới nhất.') }
@@ -123,7 +144,7 @@ async function fileInput(e: Event) {
   picker.value = ''
   filename.value = file.name
   await perform(async () => {
-    preview.value = []
+    check.value = undefined
     text.value = ''
     if (file.size > 1000000) throw new Error('Tệp vượt quá 1 MB.')
     text.value = await file.text()
@@ -202,14 +223,14 @@ async function fileInput(e: Event) {
         </select>
       </UiField>
       <UiField v-for="(f,i) in writable" :id="'row-field-' + i" :key="f.name" :label="f.name" :required="f.required">
-        <input :id="'row-field-' + i" v-model="single[i + (sheet.parent ? 2 : 1)]" :type="f.type" :required="f.required" maxlength="500" step="any" :class="input">
+        <input :id="'row-field-' + i" v-model="single[i + (sheet.parent ? 2 : 1)]" :type="f.type === 'number' ? 'text' : f.type" :inputmode="f.type === 'number' ? 'decimal' : undefined" :required="f.required" maxlength="500" :class="input">
       </UiField>
     </UiDialog>
     <UiDialog v-if="modal === 'import' && sheet" open wide :title="'Nhập dữ liệu vào ' + sheet.name" :busy="busy"
       :confirm-label="invalid ? 'Sửa dữ liệu' : preview.length ? 'Nhập ' + preview.length + ' dòng' : 'Xem trước'" :confirm-disabled="!text.trim()" @close="open('')" @confirm="write">
       <UiAlert v-if="error" tone="error" role="alert">{{ error }}</UiAlert>
       <fieldset :disabled="busy" class="min-w-0 space-y-3">
-        <p class="text-body text-steel">Dán cả hàng tiêu đề từ Excel hoặc chọn tệp CSV. Mỗi lần nhập tối đa 500 dòng. Dùng ngày dạng YYYY-MM-DD.</p>
+        <p class="text-body text-steel">Dán cả hàng tiêu đề từ Excel hoặc chọn tệp CSV. Mỗi lần nhập tối đa 500 dòng. Cột được nhận theo tên, thứ tự nào cũng được. Viết số như 1.200.000 hoặc 1,5 và ngày như 31/12/2026.</p>
         <p class="text-body font-semibold wrap-anywhere">{{ headers(sheet).join(' · ') }}</p>
         <div class="flex flex-wrap items-center gap-3">
           <input ref="filePicker" type="file" accept=".csv,.tsv,text/csv" hidden @change="fileInput">
@@ -218,10 +239,23 @@ async function fileInput(e: Event) {
           <UiButton v-if="!text" variant="quiet" @click="text = hint + '\n'">Chèn hàng tiêu đề</UiButton>
         </div>
         <UiField id="paste" label="Dán hoặc sửa dữ liệu tại đây">
-          <textarea id="paste" ref="paste" v-model="text" :class="textarea" rows="4" spellcheck="false" @input="preview = []; error = ''"></textarea>
+          <textarea id="paste" ref="paste" v-model="text" :class="textarea" rows="4" spellcheck="false" @input="check = undefined; error = ''"></textarea>
         </UiField>
-        <p v-if="text && !preview.length" role="status" class="text-small text-steel">Đã nhận dữ liệu. Chọn “Xem trước” để kiểm tra từng dòng.</p>
+        <p v-if="text && !check" role="status" class="text-small text-steel">Đã nhận dữ liệu. Chọn “Xem trước” để kiểm tra từng dòng.</p>
       </fieldset>
+      <template v-if="check">
+        <UiAlert v-if="missing(true).length" tone="error">Không thấy cột {{ quoted(missing(true)) }} trong hàng đầu tiên của bảng. {{ check.columns.every(at => at === null)
+          ? 'Nếu hàng đầu tiên chưa phải là tên cột, hãy thêm hàng tên cột ở trên cùng. Nếu đã là tên cột, chọn cột tương ứng ở dưới, rồi xem trước lại.'
+          : unmatched.places.length ? 'Chọn cột tương ứng ở dưới, rồi xem trước lại.' : 'Thêm cột này vào bảng, rồi xem trước lại.' }}</UiAlert>
+        <div v-if="unmatched.columns.length && unmatched.places.length" class="grid gap-3 sm:grid-cols-2">
+          <UiField v-for="i in unmatched.columns" :id="'match-' + i" :key="i" :label="quoted([headers(sheet)[i]]) + ' lấy từ cột'" :required="mustHave(i)">
+            <UiSelect :id="'match-' + i" :model-value="String(place(i) ?? '')" :required="mustHave(i)" :disabled="busy"
+              :options="[{ value: '', label: mustHave(i) ? 'Chọn cột' : 'Không có, để trống' }, ...offered(i).map(at => ({ value: String(at), label: sheetColumn(at) }))]" @update:model-value="point(i, $event)" />
+          </UiField>
+        </div>
+        <p v-else-if="preview.length && missing(false).length" class="text-body wrap-anywhere">Bảng không có cột {{ quoted(missing(false)) }} nên các ô đó để trống.</p>
+        <p v-if="preview.length && check.ignored.length" class="text-body wrap-anywhere">Không nhập cột {{ quoted(check.ignored.map(sheetColumn)) }} vì sổ không có cột này.</p>
+      </template>
       <template v-if="preview.length">
         <p role="status" class="text-body font-semibold" :class="!!invalid && 'text-red-deep'">{{ invalid ? invalid + ' dòng cần sửa. Chưa nhập dòng nào.' : preview.length + ' dòng hợp lệ. Kiểm tra trước khi nhập.' }}</p>
         <p v-if="invalid" class="text-body text-steel">Chọn “Sửa dữ liệu” để quay lại bảng nhập. Với mã trùng, đổi mã hoặc xóa dòng thừa. Sửa các ô báo lỗi rồi chọn “Xem trước” lần nữa.</p>
@@ -231,7 +265,7 @@ async function fileInput(e: Event) {
             <tbody><tr v-for="r in preview" :key="r.row" class="border-t border-ash">
               <td class="p-2">{{ r.row }}</td><td class="min-w-32 p-2" :class="!!r.errors.length && 'text-red-deep'">{{ r.errors.join(' · ') || 'Hợp lệ' }}</td>
               <td class="p-2">{{ r.data.code }}</td><td v-if="sheet.parent" class="p-2">{{ sheet.links.find(l => l.id === r.data.linked)?.code }}</td>
-              <template v-for="(v,i) in r.data.fields" :key="i"><td v-if="!controlled(sheet.fields[i])" class="p-2">{{ v }}</td></template>
+              <template v-for="(v,i) in r.data.fields" :key="i"><td v-if="!controlled(sheet.fields[i])" class="p-2">{{ showCell(sheet.fields[i], v) }}</td></template>
             </tr></tbody>
           </table>
         </div>
@@ -267,7 +301,7 @@ async function fileInput(e: Event) {
       </template>
       <UiField v-else id="edit-value" :label="selected.field.name" :required="selected.field.required">
         <textarea v-if="selected.field.type === 'text'" id="edit-value" v-model="value" rows="3" maxlength="500" :class="textarea" :required="selected.field.required"></textarea>
-        <input v-else id="edit-value" v-model="value" :class="input" :type="selected.field.type" :required="selected.field.required" step="any">
+        <input v-else id="edit-value" v-model="value" :class="input" :type="selected.field.type === 'number' ? 'text' : selected.field.type" :inputmode="selected.field.type === 'number' ? 'decimal' : undefined" maxlength="500" :required="selected.field.required">
       </UiField>
     </UiDialog>
     <UiDialog v-if="modal === 'share'" open title="Phân quyền cho sổ" confirm-label="Lưu quyền" :busy="busy" @close="open('')" @confirm="write">

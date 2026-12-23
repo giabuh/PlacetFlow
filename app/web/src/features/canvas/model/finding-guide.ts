@@ -99,6 +99,7 @@ export const EDGE_PORT_PATH_CODES = new Set([
   'port-multi',
   'unreachable',
   'dead-end',
+  'outcome-against',
   'auto-cycle',
   'revise-entry',
   'start-count',
@@ -764,6 +765,16 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
         shortTitle: `Chưa đi tới Kết quả · ${step}`,
         summary: `${T('hoSo')} đi qua “${step}” hiện không có lối ra tới kết thúc Được duyệt hoặc Từ chối.`,
         actionLabel: 'Tới bước này',
+      }, technical)
+    }
+    if (finding.code === 'outcome-against') {
+      const refused = finding.message.startsWith('Bấm "Từ chối"')
+      return makeCard({
+        stepLabel: `Bước: ${step} · ${refused ? 'Từ chối' : 'Duyệt'}`,
+        title: `“${refused ? 'Từ chối' : 'Duyệt'}” ở “${step}” đang dẫn tới kết quả ${refused ? 'được duyệt' : 'bị từ chối'}`,
+        shortTitle: `${refused ? 'Từ chối mà lại được duyệt' : 'Duyệt mà lại bị từ chối'} · ${step}`,
+        summary: `${finding.message}.`,
+        actionLabel: 'Xem đường đi',
       }, technical)
     }
     if (finding.code === 'auto-cycle') {

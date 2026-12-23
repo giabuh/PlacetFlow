@@ -20,6 +20,7 @@ import UiField from '../../ui/UiField.vue'
 type RoleFormMode = 'add' | 'edit' | 'name'
 
 defineProps({ busy: String })
+const emit = defineEmits(['changed']) // role names are read by other screens too: App.vue loads them again
 const run = inject(RUN)!
 
 const rows = ref<RoleAdminRow[]>([])
@@ -58,6 +59,7 @@ function openForm(mode: RoleFormMode, row?: { ma: string; ten?: string; phong_ba
   editing.value = mode
 }
 
+const reload = () => { emit('changed'); return load() }
 const save = () => run('Đang lưu…', async () => {
   const adding = editing.value === 'add'
   const body = { ten: form.ten.trim(), phong_ban: form.phong_ban.trim() }
@@ -65,12 +67,12 @@ const save = () => run('Đang lưu…', async () => {
     await (adding ? api('/role-admin', { method: 'POST', body }) : api(`/role-admin/${encodeURIComponent(form.ma)}`, { method: 'PUT', body }))
   } catch (e) {
     formError.value = (e as Error).message
-    if ((e as ApiError).status === 404) await load() // the role is gone: show what is there now
+    if ((e as ApiError).status === 404) await reload() // the role is gone: show what is there now
     return
   }
   editing.value = null
   toast({ title: adding ? 'Đã thêm vai trò' : 'Đã lưu thay đổi' })
-  await load()
+  await reload()
 })
 
 onMounted(load)

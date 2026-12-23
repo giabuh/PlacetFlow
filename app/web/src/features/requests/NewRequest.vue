@@ -10,6 +10,7 @@ import { isNoAnswer, type ApiError } from '../../core/api-error.ts'
 import { capitalize, t, T } from '../../core/terms.ts'
 import { newId } from '../../core/id.ts'
 import { diVaoSo } from './cong-khai.ts'
+import { wireValues } from './amount.ts'
 import { mergeDraft } from './assistance.ts'
 import { useApplications } from './applications.ts'
 import { answerOffer, draftOf, newDraft, offerDraft, openDraft } from './start.ts'
@@ -23,6 +24,7 @@ import { processTitle } from '../../layout/nav.ts'
 import { inline } from '../workspace/view.ts'
 import { toast } from '../../ui/toast.ts'
 import { matchingWarnings } from '../bai-hoc/lessons.ts'
+import ListProblem from '../../layout/ListProblem.vue'
 import Fields from './Fields.vue'
 import { useFormSubmit } from './form-submit.ts'
 import type { FormFieldView } from './Fields.vue'
@@ -40,7 +42,7 @@ type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 // `loaded`: the process list has arrived, so a key missing from it means the user may not start that process.
 // record: the register row a new case belongs to, when it has one. send and subject: inside an application, its own words for
 // sending a new case and for what a case is.
-const props = defineProps({ send: String, subject: String, record: Object as PropType<WorkspaceView['record']>, origin: String, fromWorkflow: Boolean, processKey: { type: String, required: true }, processes: { type: Array as PropType<ProcessOption[]>, required: true }, loaded: Boolean, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
+const props = defineProps({ send: String, subject: String, record: Object as PropType<WorkspaceView['record']>, origin: String, fromWorkflow: Boolean, processKey: { type: String, required: true }, processes: { type: Array as PropType<ProcessOption[]>, required: true }, loaded: Boolean, failed: { type: String, default: '' }, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
 const emit = defineEmits<{ values: [values: Record<string, string>] }>()
 // A missing field's link: the app routes on the hash, so a plain #f-<id> would read as an unknown page and leave the form.
 function toField(id: string) {
@@ -141,23 +143,12 @@ async function onStale(e: unknown, processId: string) {
   document.getElementById('start-notice')?.scrollIntoView({ block: 'center' })
 }
 
-function sendValues(fields: FormFieldView[] | undefined, raw: Record<string, unknown>) {
-  // Only what this form shows: the same draft may hold a field that another page of the process left out.
-  const out: Record<string, unknown> = Object.fromEntries(Object.entries(raw).filter(([id]) => fields?.some((f) => f.id === id)))
-  for (const f of fields ?? []) {
-    if (f.type !== 'long' || typeof out[f.id] !== 'string') continue
-    const s = (out[f.id] as string).trim().replace(/\s*(?:đ|₫|vnđ|vnd)\s*$/i, '').trim()
-    out[f.id] = /^-?\d{1,3}([.,\s]\d{3})+$/.test(s) ? s.replace(/[.,\s]/g, '') : s
-  }
-  return out
-}
-
 async function checkDraft() {
   const processId = selected.value!.id
   const snapshot = JSON.stringify(values.value)
   let result: PreflightResponse
   try {
-    result = await api<PreflightResponse>('/agent/preflight', { method: 'POST', body: { processId, values: sendValues(selected.value!.fields, JSON.parse(snapshot)) } })
+    result = await api<PreflightResponse>('/agent/preflight', { method: 'POST', body: { processId, values: wireValues(selected.value!.fields, JSON.parse(snapshot)) } })
   } catch (e) {
     await onStale(e, processId)
     return
@@ -203,7 +194,7 @@ const isOld = (form: { tried?: number }) => !!form.tried && Date.now() - form.tr
 const unsure = computed(() => earlier.value?.state === 'unknown' || earlier.value?.state === 'waiting')
 // What the first try of this id held, when this page sent it: the same values need no second look once it is known.
 const first = shallowRef<{ id: string; held: string } | null>(null)
-const holds = () => JSON.stringify(sendValues(selected.value?.fields, values.value))
+const holds = () => JSON.stringify(wireValues(selected.value?.fields, values.value))
 const same = computed(() => !!first.value && first.value.id === kept.value?.requestId ? first.value.held === holds() : undefined)
 watch(selected, () => { earlier.value = null; problem.value = '' })
 const apps = useApplications()
@@ -265,7 +256,7 @@ const { fields, submit } = useFormSubmit(() => !!props.busy || !selected.value, 
   const form = kept.value!, held = holds(), fresh = !form.tried
   if (fresh) { form.tried = Date.now(); first.value = { id: requestId, held } }
   try {
-    await props.callApi('/requests', { method: 'POST', body: { processId: sent.id, requestId, values: sendValues(sent.fields, values.value) } })
+    await props.callApi('/requests', { method: 'POST', body: { processId: sent.id, requestId, values: wireValues(sent.fields, values.value) } })
   } catch (e) {
     const { code, process_instance_id: run } = (e as ApiError).body ?? {}
     const unclear = isNoAnswer(e) || code === 'start-uncertain' || code === 'start-pending'
@@ -312,7 +303,8 @@ function leave() {
 <template>
   <!-- The floating assistant stands in the corner: the last button must be able to scroll clear of it. -->
   <section :aria-label="send || `Tạo ${t('deNghi')}`" :class="!subject && 'sm:pb-16'">
-    <UiPanel v-if="!selected && loaded" :title="`Bạn không được gửi ${t('quyTrinh')} này`">
+    <ListProblem v-if="!selected && !loaded && failed" what="biểu mẫu" :failed="failed" :busy="busy" />
+    <UiPanel v-else-if="!selected && loaded" :title="`Bạn không được gửi ${t('quyTrinh')} này`">
       <p class="text-fog">{{ T('quyTrinh') }} không có trong danh sách bạn được gửi, hoặc đã ngừng triển khai.</p>
       <template #footer>
         <UiButton @click="navigate('catalog')">Về danh mục {{ t('quyTrinh') }}</UiButton>

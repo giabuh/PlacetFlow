@@ -245,7 +245,7 @@ async function act(app: App, id: string, step: Step, size: number, decision: str
   assert.deepEqual([seen.step?.id, seen.step?.name, seen.taskId !== null, seen.mine], [step.id, step.name, true, false])
   assert.deepEqual(Object.keys(seen.values).sort(), readsAt(graph, step, true), 'open ' + step.id)
   for (const who of [app.sender, app.stranger, app.manager]) assert.equal((await call(who, '/tasks/' + seen.taskId, { values: {} })).status, 403, who.name)
-  ok(await call(me, '/tasks/' + seen.taskId, { values: step.kind === 'approval' ? { decision, ...more } : { ...fill(fieldsOf(step), size), ...more } }), step.id)
+  ok(await call(me, '/tasks/' + seen.taskId, { values: step.kind === 'approval' ? { decision, ...(decision === 'tu-choi' && { comment: 'Chưa cần đến' }), ...more } : { ...fill(fieldsOf(step), size), ...more } }), step.id)
   const past = ok(await record(app, app.left(step), id), 'past ' + step.id).row
   assert.deepEqual([past.taskId, Object.keys(past.values).sort()], [null, readsAt(graph, step, false)], 'past ' + step.id)
 }
@@ -797,7 +797,7 @@ try {
       // Half of the pairs decide (the case may end or go on), half fill in a staff step.
       const app = i % 2 ? apps[2] : apps[0], first = app.graph.nodes.find((n) => isStep(n)) as Step, { id } = await send(app, 1)
       const task = ok(await record(app, app.handler(first), id)).row.taskId, second: User = { name: 'nguoi-thu-hai', roles: app.handler(first).roles }
-      const values = (decision: string) => first.kind === 'approval' ? { decision } : fill(fieldsOf(first), 1), from = log.length
+      const values = (decision: string) => first.kind === 'approval' ? { decision, ...(decision === 'tu-choi' && { comment: 'Chưa cần đến' }) } : fill(fieldsOf(first), 1), from = log.length
       const both = await Promise.all([call<{ code?: string }>(app.handler(first), '/tasks/' + task, { values: values('duyet') }), call<{ code?: string }>(second, '/tasks/' + task, { values: values(i % 4 === 1 ? 'tu-choi' : 'duyet') })])
       for (const l of log.slice(from)) if (l.method === 'POST' && l.status >= 400) { const k = l.status + ' ' + l.answer!.replace(/\\n/g, ' ').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '<id>').replace(/pfapp-[0-9a-f]+/g, '<app>').slice(0, 900); shapes.set(k, (shapes.get(k) ?? 0) + 1) }
       const won = both.findIndex((r) => r.status === 200), lost = both[1 - won]

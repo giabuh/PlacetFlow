@@ -30,10 +30,11 @@ type HarnessOpts = {
   tasks?: TestTask[]
   tasksFail?: boolean
   holders?: KeycloakUser[]
+  credentials?: Record<string, { type: string }[]>
 }
 
 // A small Keycloak admin API. `fail(method, path)` may return a status to answer instead.
-async function harness(t: TestContext, { user = ADMIN, users = [], fail = () => null, logger = false, unlisted = [], units = [{ ma_dv: 'hanh-chinh', nhom_truong: null }], staff = [], staffFail = false, tasks = [], tasksFail = false, holders = [] }: HarnessOpts = {}) {
+async function harness(t: TestContext, { user = ADMIN, users = [], fail = () => null, logger = false, unlisted = [], units = [{ ma_dv: 'hanh-chinh', nhom_truong: null }], staff = [], staffFail = false, tasks = [], tasksFail = false, holders = [], credentials = {} }: HarnessOpts = {}) {
   const store = new Map<string, KeycloakUser & { enabled: boolean; roles: string[] }>(users.map((u) => [u.id, { enabled: true, roles: [], ...u }]))
   const calls: { path: string; method: string; body: unknown }[] = []
   const idp = async <T = unknown>(path: string, { method = 'GET', body }: IdpOptions = {}): Promise<IdpResponse<T>> => {
@@ -59,6 +60,8 @@ async function harness(t: TestContext, { user = ADMIN, users = [], fail = () => 
       if (method === 'GET') return ok(u.roles.map((name) => ({ id: ROLE_ID(name), name })))
       return ok()
     }
+    m = p.match(/^\/users\/([^/]+)\/credentials$/)
+    if (m) return ok(credentials[m[1]] ?? [])
     m = p.match(/^\/users\/([^/]+)\/reset-password$/)
     if (m) return ok()
     m = p.match(/^\/users\/([^/]+)$/)
@@ -147,6 +150,45 @@ test('create maps only catalog roles', async (t) => {
   assert.equal(r2.statusCode, 400)
   assert.equal(r2.json().message, 'Vai trò không hợp lệ')
   assert.ok(!bad.calls.some((c) => c.method === 'POST' && c.path === '/users'))
+})
+
+const NEW_USER = { username: 'an.moi', firstName: 'An', lastName: 'Lê', email: 'an@x.vn', roles: ['nhan-vien'] }
+const reset = (h: { calls: { path: string; body: unknown }[] }) => h.calls.filter((c) => c.path.endsWith('/reset-password'))
+
+test('a new account gets a temporary password when the caller asks, answered once and never logged', async (t) => {
+  const h = await harness(t, { logger: true })
+  const res = await h.call('POST', '/api/users', { ...NEW_USER, firstPassword: true })
+  assert.equal(res.statusCode, 200)
+  const { password } = res.json()
+  assert.match(password, /^[a-km-np-z2-9]{4}(-[a-km-np-z2-9]{4}){2}$/)
+  assert.deepEqual(reset(h).map((c) => [c.path, c.body]), [['/users/new-0/reset-password', { type: 'password', value: password, temporary: true }]])
+  assert.equal(res.headers['cache-control'], 'no-store')
+  assert.ok(h.lines.some((l) => l.includes('password reset')))
+  assert.ok(!h.lines.join('').includes(password))
+  assert.notEqual((await h.call('POST', '/api/users', { ...NEW_USER, username: 'an.hai', firstPassword: true })).json().password, password)
+})
+
+test('without being asked no password is made: the caller could not show it', async (t) => {
+  const h = await harness(t)
+  assert.equal('password' in (await h.call('POST', '/api/users', NEW_USER)).json(), false)
+  assert.equal(reset(h).length, 0)
+})
+
+test('a first password that could not be set still answers the new account, without one', async (t) => {
+  const h = await harness(t, { logger: true, fail: (_m, p) => (p.endsWith('/reset-password') ? 500 : null) })
+  const res = await h.call('POST', '/api/users', { ...NEW_USER, firstPassword: true })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual([res.json().username, res.json().password], ['an.moi', null])
+  const tried = (reset(h)[0].body as { value: string }).value
+  assert.ok(!h.lines.join('').includes(tried))
+})
+
+test('the list says which account has no password, and does not guess when Keycloak does not answer', async (t) => {
+  const [a, b] = [U1, 'aaaaaaaa-0000-4000-8000-000000000002']
+  const users = [{ id: a, username: 'a' }, { id: b, username: 'b' }]
+  const said = async (h: Awaited<ReturnType<typeof harness>>) => (await h.call('GET', '/api/users')).json().rows.map((r: UserListRow) => r.hasPassword)
+  assert.deepEqual(await said(await harness(t, { users, credentials: { [a]: [{ type: 'password' }] } })), [true, false])
+  assert.deepEqual(await said(await harness(t, { users, fail: (_m, p) => (p.endsWith('/credentials') ? 403 : null) })), [null, null])
 })
 
 test('roles outside the catalog are kept', async (t) => {

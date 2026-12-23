@@ -5,6 +5,8 @@
 // upgrade with a BFF route that checks the viewer's scope if that is ever needed.
 import { plain } from './table.ts'
 import { T } from '../core/terms.ts'
+import { parseRoute } from '../core/router.ts'
+import { handledNow } from './status.ts'
 import { APPS, processTitle } from '../layout/nav.ts'
 import { inline } from '../features/workspace/view.ts'
 
@@ -30,7 +32,7 @@ export type QuickPageInput = { id?: string; title?: string; sub?: string }
 export type QuickProcessInput = { key?: string; name?: string | null; department?: string | null }
 export type QuickRequestInput = { process_instance_id?: string; title?: string; status?: string; process?: string | null }
 export type QuickTaskInput = { id?: string; title?: unknown; name?: string; process?: string | null }
-export type QuickHandledInput = { processInstanceId?: string; title?: unknown; waitingFor?: string | null; process?: string | null }
+export type QuickHandledInput = { processInstanceId?: string; title?: unknown; waitingFor?: string | null; ending?: string | null; process?: string | null; href?: string | null }
 export type QuickDocumentInput = { id?: string; doc_type_label?: string; full_name?: string; holder_id?: string }
 
 export type QuickAppInput = { key: string; name: string; subject: string; canStart: boolean }
@@ -70,7 +72,8 @@ export function quickItems({ apps, appPages, pages, processes, requests, tasks, 
     // The sidebar lists the applications among the pages.
     ...list(pages).filter((p) => p.id && !(p.id.startsWith('app:') && mine.has(p.id.slice(4)))).map((p) => item(PAGE, p.title, p.sub, p.id!)),
     ...list(tasks).filter((x) => x.id).map((x) => item(TASK, x.title || x.name, [x.name, x.process].filter(Boolean).join(' · '), 'task', { id: x.id! })),
-    ...list(handled).filter((x) => x.processInstanceId).map((x) => item(TASK, x.title, [x.waitingFor && `Chờ ${x.waitingFor}`, x.process].filter(Boolean).join(' · '), 'track', { id: x.processInstanceId! })),
+    // Only with the address the server gave: the tracking page is the sender's.
+    ...list(handled).filter((x) => x.href).map((x) => { const to = parseRoute(x.href); return item(TASK, x.title, [handledNow(x), x.process].filter(Boolean).join(' · '), to.name, to.params) }),
     ...list(requests).filter((r) => r.process_instance_id).map((r) => item(REQUEST, r.title, [r.status, r.process].filter(Boolean).join(' · '), 'track', { id: r.process_instance_id! })),
     ...list(processes).filter((p) => p.key && !mine.get(p.key)?.canStart).map((p) => item(PROCESS, processTitle(p), p.department, 'start', { key: p.key! })),
     // The documents page filters by the same words, so the item opens it already narrowed to this paper.

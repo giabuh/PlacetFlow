@@ -68,21 +68,24 @@ test('step 3 shows cards only; the one hand-off to the canvas is for a card that
 test('the work is kept in the browser per user and shared by its tabs, never with the first-time passwords', async () => {
   const screen = readFileSync(new URL('../PackInstall.vue', import.meta.url), 'utf8')
   const settings = readFileSync(new URL('../Settings.vue', import.meta.url), 'utf8')
-  assert.match(screen, /const \{ files, preview, result, suggestion, failure, asking, table, at, cards \} = kept/)
+  assert.match(screen, /const \{ files, preview, result, suggestion, failure, asking, table, at, cards, accounts, downloadedAt \} = kept/)
   assert.doesNotMatch(screen, /const (files|preview|result|suggestion|failure|table) = ref\(/)
   assert.match(settings, /const \{ tab \} = kept/)
-  const { kept, keepInBrowser, restore } = await import('../pack.ts')
+  const { kept, keepInBrowser, restore, holdAccounts } = await import('../pack.ts')
   const store = new Map([['placetflow-goi:an', JSON.stringify({ files: [{ name: 'don-vi.csv', content: 'x' }], tab: 'pack', table: 'people' })]])
   const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) }
   keepInBrowser(storage, 'an')
   assert.deepEqual([kept.files.value.length, kept.tab.value, kept.table.value], [1, 'pack', 'people'], 'a reload or another tab finds the work')
   kept.result.value = { ok: true, done: ['Đơn vị: 6'], accounts: [{ ma: 'lx.son', hoTen: 'Sơn', matKhau: 'bi-mat-1' }] }
+  holdAccounts(kept.result.value.accounts)
   const saved = store.get('placetflow-goi:an')!
   assert.match(saved, /Đơn vị: 6/)
   assert.doesNotMatch(saved, /bi-mat-1|lx\.son/, 'the passwords are never written')
-  assert.equal(kept.result.value.accounts.length, 1, 'this tab still shows them')
+  assert.equal(kept.accounts.value.length, 1, 'this tab still shows them')
   restore(JSON.stringify({ result: { ok: true, done: ['Đơn vị: 6'], accounts: [] }, table: 'units' }))
-  assert.deepEqual([kept.result.value.accounts.length, kept.table.value], [1, 'units'], 'another tab writing keeps this tab\'s passwords')
+  assert.deepEqual([kept.accounts.value.length, kept.table.value], [1, 'units'], 'another tab writing keeps this tab\'s passwords')
+  restore(JSON.stringify({ result: null }))
+  assert.equal(kept.accounts.value.length, 1, 'also when it starts again with other files')
   assert.equal(restore('không phải JSON'), false)
 })
 

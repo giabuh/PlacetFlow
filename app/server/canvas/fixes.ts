@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Quick fixes (spec §10.1): each fixable finding gets one `fix: { id, label, ops }` of plain graph ops against the same graph.
 import { NODE_SIZE, PREFIX, ISSUE, nextId, partId, usedIds, isReading, sortCanonical } from './model.ts'
-import { condEq, labelCtx } from './structure.ts'
+import { againstIn, condEq, labelCtx, wayName } from './structure.ts'
 import { kindTitle, labelOf, nodeLabel, UNNAMED_FIELD } from './labels.ts'
 import { flowFix } from './fixes-flow.ts'
 import { badReads } from './flow.ts'
+import { endFor, joinOf, openWayTo, wrongEdges } from './fixes-join.ts'
 import type {
   BranchNode,
   CanvasCheckCtx,
@@ -28,7 +29,6 @@ export type FixResult = { label: string; ops: CanvasFixOp[] } | null
 type NodePropsOf<K extends Exclude<NodeKind, 'start'>> = Partial<Extract<CanvasNode, { kind: K }>['props']>
 export type FixHelpers = {
   insertOps: typeof insertOps
-  rejectedEnd: typeof rejectedEnd
   newBlock: <K extends Exclude<NodeKind, 'start'>>(graph: CanvasGraph, used: Set<string>, kind: K, position: CanvasPoint, props?: NodePropsOf<K>) => Extract<CanvasNode, { kind: K }>
   freshEdge: typeof freshEdge
 }
@@ -49,6 +49,7 @@ PROPS.approvalTask = PROPS.approval
 PROPS.issue = PROPS.issueTask = () => ({})
 const SCREENING = (): CanvasScreening => ({ criteria: [], normal: [], fields: [], context: [], attachment: false })
 
+const lowerFirst = (s: string): string => s[0].toLowerCase() + s.slice(1)
 const round = (p: CanvasPoint): CanvasPoint => ({ x: Math.round(p.x), y: Math.round(p.y) })
 
 // A new block with the P4 defaults; `used` gets its ids. Names come from the graph's nodes only, so a caller making two blocks of
@@ -96,16 +97,9 @@ export function insertOps(graph: CanvasGraph, used: Set<string>, edge: CanvasEdg
   ]
 }
 
-// The first rejected end in node order, or ops that add one near `near`.
-export function rejectedEnd(graph: CanvasGraph, used: Set<string>, near: CanvasPoint): { id: string; ops: CanvasFixOp[] } {
-  const found = sortCanonical(graph).nodes.find((n): n is EndNode => n.kind === 'end' && n.props.outcome === 'rejected')
-  if (found) return { id: found.id, ops: [] }
-  const node = newBlock(graph, used, 'end', { x: near.x + 320, y: near.y + 140 }, { outcome: 'rejected' })
-  node.name = 'Từ chối'
-  return { id: node.id, ops: [{ op: 'addNode', node }] }
-}
-
 const edgeTo = (used: Set<string>, source: string, port: string, target: string): CanvasFixOp => ({ op: 'addEdge', edge: { id: freshEdge(used), source, port, target, label: '' } })
+const makes = (ctx: CanvasCheckCtx): Parameters<typeof joinOf>[4] => ({ newBlock: (g, u, kind, at, props) => newBlock(g, u, kind, at, props, labelCtx(ctx)), freshEdge })
+const moveTo = (e: CanvasEdge, target: string): CanvasFixOp[] => [{ op: 'removeEdge', id: e.id }, { op: 'addEdge', edge: { ...e, target } }]
 const smallest = (taken: Set<string>, make: (n: number) => string): string => { for (let n = 2; ; n++) if (!taken.has(make(n))) return make(n) }
 
 const BUILDERS: Record<string, (f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx, used?: Set<string>) => FixResult> = {
@@ -117,12 +111,30 @@ const BUILDERS: Record<string, (f: CanvasFinding, g: CanvasGraph, ctx: CanvasChe
   'port-open'(f, g, ctx, used) {
     const n = g.nodes.find((x) => x.id === f.node)
     if (!n || !f.port) return null
-    const end = rejectedEnd(g, used!, n.position)
-    return { label: 'Nối tới Kết quả · Từ chối', ops: [...end.ops, edgeTo(used!, n.id, f.port, end.id)] }
+    const to = joinOf(g, used!, n, f.port, makes(ctx))
+    if (!to) return null
+    return { label: to.made ? `Thêm "${to.name}" và nối tới đó` : `Nối tới "${to.name}"`, ops: [...to.ops, edgeTo(used!, n.id, f.port, to.id)] }
   },
-  unreachable(f, g) {
+  // An answer that ends against itself: its ways into the wrong end go to the right one.
+  'outcome-against'(f, g, ctx, used) {
+    const n = g.nodes.find((x) => x.id === f.node)
+    const wrong = n?.kind === 'approval' ? wrongEdges(g, n.id, f.port!) : []
+    if (!wrong.length) return null
+    const end = endFor(g, used!, f.port === 'duyet' ? 'approved' : 'rejected', n!, makes(ctx))
+    return { label: end.made ? `Thêm "${end.name}" và nối tới đó` : `Nối tới "${end.name}"`, ops: [...end.ops, ...wrong.flatMap((e) => moveTo(e, end.id))] }
+  },
+  unreachable(f, g, ctx, used) {
     const n = g.nodes.find((x) => x.id === f.node)
     if (!n) return null
+    // An end is joined to the way that is meant for it; one that a step already leads to waits for that step.
+    if (n.kind === 'end') {
+      const way = openWayTo(g, n)
+      if (way) return { label: `Nối từ ${lowerFirst(wayName(g, labelCtx(ctx), way.node, way.port))} tới "${nodeLabel(g, labelCtx(ctx), n.id)}"`, ops: [edgeTo(used!, way.node.id, way.port, n.id)] }
+      if (g.edges.some((e) => e.target === n.id)) return null
+      // Or it is the end an answer should have gone to instead of the one drawn.
+      const a = againstIn(g).find((x) => (x.answer === 'duyet') === (n.props.outcome === 'approved') && wrongEdges(g, x.step, x.answer).length)
+      if (a) return { label: `Nối từ ${lowerFirst(wayName(g, labelCtx(ctx), g.nodes.find((x) => x.id === a.step)!, a.answer))} tới "${nodeLabel(g, labelCtx(ctx), n.id)}"`, ops: wrongEdges(g, a.step, a.answer).flatMap((e) => moveTo(e, n.id)) }
+    }
     const ops: CanvasFixOp[] = [{ op: 'removeNode', id: n.id }]
     const last = (test: (x: CanvasNode) => boolean): boolean => test(n) && !g.nodes.some((o) => o.id !== n.id && test(o))
     if (g.document !== null && last((x) => ISSUE.has(x.kind))) ops.push({ op: 'setProcess', path: 'document', value: null })
@@ -136,8 +148,9 @@ const BUILDERS: Record<string, (f: CanvasFinding, g: CanvasGraph, ctx: CanvasChe
   'branch-otherwise'(f, g, ctx, used) {
     const n = g.nodes.find((x) => x.id === f.node)
     if (n?.kind !== 'branch' || n.props.otherwise) return null
-    const end = rejectedEnd(g, used!, n.position)
-    return { label: 'Thêm dòng Còn lại → Kết quả · Từ chối', ops: [{ op: 'setProps', id: n.id, path: 'props.otherwise', value: true }, ...end.ops, edgeTo(used!, n.id, 'otherwise', end.id)] }
+    const to = joinOf(g, used!, n, 'otherwise', makes(ctx))
+    if (!to) return null
+    return { label: `Thêm dòng "Còn lại" và nối tới "${to.name}"`, ops: [{ op: 'setProps', id: n.id, path: 'props.otherwise', value: true }, ...to.ops, edgeTo(used!, n.id, 'otherwise', to.id)] }
   },
   'row-shadowed'(f, g) {
     const n = g.nodes.find((x) => x.id === f.node)
@@ -236,7 +249,7 @@ export function withFix(finding: CanvasFinding, graph: CanvasGraph, ctx: CanvasC
   try {
     const used = usedIds(graph)
     const lc = labelCtx(ctx)
-    const helpers: FixHelpers = { insertOps, rejectedEnd, newBlock: (g, u, k, p, props) => newBlock(g, u, k, p, props, lc), freshEdge }
+    const helpers: FixHelpers = { insertOps, newBlock: (g, u, k, p, props) => newBlock(g, u, k, p, props, lc), freshEdge }
     const made = Object.hasOwn(BUILDERS, finding.code) ? BUILDERS[finding.code](finding, graph, ctx, used) : flowFix(finding, graph, ctx, helpers)
     if (!made?.ops?.length) return finding
     return { ...finding, fix: { id: `${finding.code}:${finding.node ?? ''}:${finding.port ?? finding.row ?? finding.field ?? finding.var ?? ''}`, label: made.label, ops: made.ops } }

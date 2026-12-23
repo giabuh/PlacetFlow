@@ -21,11 +21,11 @@ test('the four tools exist and are read tools', () => {
 
 test('da_duyet_dang_chay shows a short code, the wait and the title as typed text', async () => {
   const h = { processInstanceId: 'abcdef12-3456-7890', process: 'Tạm ứng', title: 'Xin ứng 0912345678', waitingFor: 'Ban Giám đốc duyệt', escalation: 'Đã chuyển lên BGD', issueError: null }
-  const r = await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled': [h] }))
+  const r = await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled?dang-chay=1': { rows: [h], total: 1 } }))
   for (const s of ['«Xin ứng …678»', 'abcdef12', 'Ban Giám đốc duyệt', 'Đã chuyển lên BGD']) assert.ok(r.text.includes(s), s)
   assert.ok(!r.text.includes('3456-7890') && !r.text.includes('0912345678'))
-  assert.equal((await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled': [] }))).text, 'Không có hồ sơ nào bạn đã duyệt mà còn đang chạy.')
-  assert.equal((await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled': 500 }))).isError, true)
+  assert.equal((await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled?dang-chay=1': { rows: [], total: 0 } }))).text, 'Không có hồ sơ nào bạn đã duyệt mà còn đang chạy.')
+  assert.equal((await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled?dang-chay=1': 500 }))).isError, true)
 })
 
 const items20 = (text: string) => text.split('\n').filter((l) => l.startsWith('- ')).length
@@ -33,7 +33,7 @@ const many = <T>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_
 
 test('the row cap: 25 rows print exactly 20 lines and "… còn 5"', async () => {
   const h = (i: number) => ({ processInstanceId: 'abcdef12-' + i, process: 'P', title: 't' + i, waitingFor: 'x' })
-  const a = await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled': many(25, h) }))
+  const a = await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled?dang-chay=1': { rows: many(25, h), total: 25 } }))
   const v = await by.van_ban_cua_toi.run({}, ctx('van_ban_cua_toi', { '/api/documents': many(25, (i) => doc({ id: 'd' + i })), '/api/documents/quyen': 404 }))
   const n = await by.nhat_ky_tro_ly.run({}, ctx('nhat_ky_tro_ly', { '/api/tro-ly/nhat-ky/quyen': { xem: true }, '/api/tro-ly/nhat-ky': { items: many(25, (i) => ({ at: '2026-11-20T08:30:00Z', ho_ten: 'A B', kenh: 'mcp', ket_qua: 'tra-loi', ms: i })) } }))
   for (const r of [a, v, n]) { assert.equal(items20(r.text), 20); assert.ok(r.text.includes('… còn 5')) }
@@ -75,7 +75,7 @@ test('tong_quan shows cards, per-process table and quotas for the chosen period'
 })
 
 test('403 is refused for da_duyet_dang_chay and tong_quan; the drill-down says 404 plainly', async () => {
-  assert.equal((await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled': 403 }))).text, 'Bạn không có quyền với việc này.')
+  assert.equal((await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled?dang-chay=1': 403 }))).text, 'Bạn không có quyền với việc này.')
   assert.equal((await by.tong_quan.run({}, ctx('tong_quan', { '/api/overview?days=30': 403 }))).text, 'Bạn không có quyền với việc này.')
   assert.equal((await by.tong_quan.run({ so: 'x' }, ctx('tong_quan', { '/api/overview/nguon-goc?days=30&so=x': 404 }))).text, 'Không có con số này trên trang tổng quan của bạn.')
 })

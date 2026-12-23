@@ -235,7 +235,11 @@ export type RequestTimelineResponse = {
   progress: StepProgress | null
   events: TimelineEvent[]
   seals: TimelineSeal[]
+  sent: DescribedField[] | null // what the sender entered, as the case holds it now; null when the definition cannot be read
+  resend: ResendForm | null // only for a refused request
 }
+// The start form of a refused request as it was sent. again: the fields to be filled in anew, by name.
+export type ResendForm = { definition: string; fields: { id: string; name: string; type: string; device?: DeviceKind }[]; values: Record<string, string>; again: string[] }
 
 export type TaskSummary = {
   workspace?: import('../studio/workspace.ts').Workspace
@@ -330,12 +334,18 @@ export type HandledRequestItem = {
   processInstanceId: string
   process: string | null
   title: unknown
-  waitingFor: string
+  decision: string | null // this person's own last decision on it, and when
+  decidedAt: string | null
+  waitingFor: string | null // null once it has ended
+  ending: string | null // how it ended (workflow/progress.ts endWord)
+  endedAt: string | null
   escalation: string | null
   issueError: unknown
+  href: string | null // where this person reads the case
 }
 
-export type HandledResponse = HandledRequestItem[]
+// GET /api/handled?limit=&offset=&dang-chay=1 (the running ones only). Newest first.
+export type HandledResponse = { rows: HandledRequestItem[]; total: number }
 
 export type UploadFileResponse = {
   key: string

@@ -10,7 +10,7 @@ export const IMPACT_LABEL: Record<string, string> = { thap: 'Thấp', 'trung-bin
 export type Tone = 'current' | 'system' | 'good' | 'wait' | 'bad' | 'neutral'
 export type ToneKind = 'request' | 'handled' | 'preflight' | 'lookup' | 'deploy' | 'service' | 'account' | 'impact' | 'verdict' | 'document'
 export type RequestStatusLike = { done?: boolean; running?: boolean; status: string; taskId?: string | null }
-export type HandledLike = { waitingFor?: string | null }
+export type HandledLike = { waitingFor?: string | null; ending?: string | null }
 export type PreflightLike = { missing?: unknown[]; verdict?: string | null }
 export type DeployLike = { replaces?: unknown }
 export type TimelineStepLike = { state: string; decision?: string | null; issue?: boolean }
@@ -27,7 +27,7 @@ const IMPACT_TONE: Record<string, Tone> = { thap: 'good', 'trung-binh': 'wait', 
 export const TONES: readonly Tone[] = ['current', 'system', 'good', 'wait', 'bad', 'neutral']
 
 // kind 'request' takes a request row ({ done, running, status, taskId? }): while it runs, an automated step is grey, the
-// requester's own supplement task (taskId) amber, a person's review blue. 'handled' takes an inbox handled row ({ waitingFor });
+// requester's own supplement task (taskId) amber, a person's review blue. 'handled' takes an inbox handled row ({ waitingFor, ending });
 // 'preflight' a draft check ({ missing, verdict }); 'lookup' whether a linked record was found; 'deploy' an upload preview
 // ({ replaces }); 'service' and 'account' a boolean health/enabled flag. The others take the state id.
 export function toneOf(kind: ToneKind, value: unknown): Tone {
@@ -35,7 +35,10 @@ export function toneOf(kind: ToneKind, value: unknown): Tone {
     if ((value as RequestStatusLike).done) return ({ 'Đã duyệt': 'good', 'Hoàn thành': 'good', 'Từ chối': 'bad' } as Record<string, Tone>)[(value as RequestStatusLike).status] ?? 'neutral'
     return (value as RequestStatusLike).running ? 'system' : (value as RequestStatusLike).taskId ? 'wait' : 'current'
   }
-  if (kind === 'handled') return (value as HandledLike | null | undefined)?.waitingFor === 'Đang xử lý tự động' ? 'system' : 'current'
+  if (kind === 'handled') {
+    const { waitingFor, ending } = value as HandledLike ?? {}
+    return ending ? toneOf('request', { done: true, status: ending }) : waitingFor === 'Đang xử lý tự động' ? 'system' : 'current'
+  }
   if (kind === 'preflight') return (value as PreflightLike | null | undefined)?.missing?.length ? 'wait' : toneOf('verdict', (value as PreflightLike | null | undefined)?.verdict)
   if (kind === 'lookup') return value ? 'good' : 'wait'
   if (kind === 'deploy') return (value as DeployLike | null | undefined)?.replaces ? 'wait' : 'good'
@@ -43,6 +46,9 @@ export function toneOf(kind: ToneKind, value: unknown): Tone {
   if (kind === 'impact') return IMPACT_TONE[value as string] ?? 'neutral'
   return (kind === 'verdict' ? VERDICT_TONE : DOCUMENT_TONE)[value as string] ?? 'neutral'
 }
+
+// Where a handled case is now: its ending, or the step it waits for.
+export const handledNow = ({ waitingFor, ending }: HandledLike): string => ending ?? (!waitingFor || waitingFor === 'Đang xử lý tự động' ? 'Đang xử lý tự động' : `Chờ ${waitingFor}`)
 
 // The tone of one timeline step ({ state, decision? }, see UiStepper) and, when the timeline's graph is known, its node:
 // the issuing step is the system's, a step that may not happen ('maybe') is a condition.

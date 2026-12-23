@@ -13,6 +13,7 @@ import { config, t, T } from '../../core/terms.ts'
 import { appAction, byWaiting, portalApps, portalDomainTools } from './portal.ts'
 import AppIcon from '../../ui/AppIcon.vue'
 import UiAlert from '../../ui/UiAlert.vue'
+import ListProblem from '../../layout/ListProblem.vue'
 import { initials, inboxOf, tasksTitle, shown } from '../../layout/nav.ts'
 import { processCounts } from '../requests/inbox.ts'
 import type { WorkItem } from '../requests/workbench.ts'
@@ -28,6 +29,7 @@ const props = defineProps({
   user: { type: Object as PropType<ShellUser>, required: true },
   tasks: Array as PropType<WorkItem[]>,
   taskCount: { type: Number, default: 0 },
+  problem: { type: Object as PropType<{ what: string; failed: string; stale: boolean } | null>, default: null }, // the shared lists that did not load
   busy: String,
   callApi: { type: Function as PropType<CallApi>, default: api },
 })
@@ -69,7 +71,7 @@ const pending = computed(() => processCounts(props.tasks ?? []).filter((p) => !k
 const daily = computed(() => {
   const c = props.navContext
   return [
-    ...((c.processes?.length || c.studioCount) ? [{ title: 'Tạo ' + t('deNghi'), url: routeOf('catalog') }] : []),
+    ...((c.processes?.length || c.processesFailed || c.studioCount) ? [{ title: 'Tạo ' + t('deNghi'), url: routeOf('catalog') }] : []),
     { title: T('deNghi') + ' của tôi', url: routeOf('mine') },
     ...(c.registers ? [{ title: 'Sổ dữ liệu', url: routeOf('registers') }] : []),
     ...(c.hangCho !== undefined ? [{ title: 'Gọi số', url: routeOf('hangCho') }] : []),
@@ -177,6 +179,7 @@ watch(inject(RELOAD)!, load)
             {{ tasksTitle(inboxOf(navContext)) }}<template v-if="taskCount"> · {{ taskCount }}</template>
           </a>
         </div>
+        <ListProblem v-if="problem" v-bind="problem" :busy="busy" />
         <div v-if="tasks?.length" :class="card" class="divide-y divide-ash overflow-hidden">
           <a v-for="row in tasks.slice(0, 3)" :key="row.id" :href="routeOf('task', { id: row.id }, { tu: 'home' })"
             class="flex min-h-16 items-center justify-between gap-3 px-4 py-3 text-body hover:bg-paper">

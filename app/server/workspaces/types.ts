@@ -47,6 +47,8 @@ export type RecordPage = { rows: RecordRow[]; total: number; counts: Record<stri
 // Computed on the server over every case the viewer can see, with the same rules as records. sum is null unless asked for.
 export type MeasureGroup = { key: string; name: string; count: number; sum: number | null }
 export type MeasurePage = { groups: MeasureGroup[]; count: number; sum: number | null; truncated: boolean }
+// The pages of these cases that a person may open, by case id, and the open tasks they may act on.
+export type CaseLinks = { cases: Map<string, string>; tasks: Set<string> }
 // GET /api/workspaces/:key/records/:id
 // done: the tasks this viewer completed themselves, by id: whether a send whose answer was lost is what closed a step.
 export type RecordDetail = { row: RecordRow; events: { at: string; text: string }[]; done: string[] }

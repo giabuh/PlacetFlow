@@ -3,7 +3,7 @@
      board (cards, nothing written yet), then one install of the organisation and the processes left in the list. A failure shows in the
      step it belongs to. The work waits in pack.ts, the first-time passwords in this tab's memory. -->
 <script setup lang="ts">
-import { ref, computed, inject, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, inject, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import type { GoiDeXuatResponse, GoiPreviewResponse } from '../../../../server/goi/types.ts'
 import type { CatalogResponse } from '../../../../server/builder/types.ts'
 import { api, kc } from '../../core/api.ts'
@@ -24,14 +24,14 @@ import UiDisclosure from '../../ui/UiDisclosure.vue'
 import UiIcon from '../../ui/UiIcon.vue'
 import PackProcessCard from './PackProcessCard.vue'
 import type { CanvasCatalog, CanvasCatalogRole, GraphOp } from '../canvas/model/types.ts'
-import { mergeFiles, hasFile, missingFiles, stepStates, reach, REQUIRED_FILES, kept, keepInBrowser, type PackStepState } from './pack.ts'
+import { mergeFiles, hasFile, missingFiles, stepStates, reach, REQUIRED_FILES, kept, keepInBrowser, accountsDownloaded, dropDownloaded, type PackStepState } from './pack.ts'
 import { cardsOf, runQueue, editCard, removeCard, restoreCard, blockerOf, installAll, type DraftDeps, type PackCard, type RemovedCard } from './drafts.ts'
 
 defineProps({ busy: String })
 const emit = defineEmits(['installed'])
 const run = inject(RUN)!
 const navigate = inject(NAVIGATE)!
-const { files, preview, result, suggestion, failure, asking, table, at, cards } = kept // failure: { step, message }
+const { files, preview, result, suggestion, failure, asking, table, at, cards, accounts, downloadedAt } = kept // failure: { step, message }
 const userRoles: string[] = kc.tokenParsed?.realm_access?.roles ?? []
 const catalog = ref<CatalogResponse | null>(null)
 const stopped = ref(false) // the install ran into the rate limit
@@ -102,7 +102,7 @@ const shownTable = computed(() => (tables.value.some((x) => x.id === table.value
 const money = (n: number | string) => Number(n).toLocaleString('vi-VN')
 const unitName = (ma: string) => preview.value?.units.find((u) => u.ma === ma)?.ten ?? ma
 const personName = (ma: string) => preview.value?.people.find((p) => p.ma === ma)?.hoTen ?? ma
-const searchPeople = (p: GoiPreviewResponse['people'][number]): unknown[] => `${p.hoTen} ${p.ma} ${unitName(p.donVi)} ${p.chucVu}` as unknown as unknown[]
+const searchPeople = (p: GoiPreviewResponse['people'][number]) => [p.hoTen, p.ma, unitName(p.donVi), p.chucVu]
 const newOf = (rows: { status: string }[]) => rows.filter((r) => r.status === 'new').length
 const noteOf = (rows: { status: string }[]) => `${newOf(rows)} thêm mới, ${rows.length - newOf(rows)} cập nhật`
 const totals = computed(() => {
@@ -171,6 +171,7 @@ const check = () => act(2, 'Đang đọc tệp…', async () => {
 // Only the latest choice may fill the page, so what is previewed is what is installed.
 async function take(list: Iterable<File>) {
   const mine = ++kept.picks
+  dropDownloaded()
   preview.value = result.value = suggestion.value = failure.value = null
   cards.value = []
   const read = await Promise.all([...list].map(async (f) => ({ name: f.name, content: await f.text() })))
@@ -187,6 +188,7 @@ const pick = (e: Event) => {
 const drop = (e: DragEvent) => { if (e.dataTransfer?.files?.length) take(e.dataTransfer.files) }
 const clear = () => {
   kept.picks++
+  dropDownloaded()
   files.value = []
   preview.value = result.value = suggestion.value = failure.value = null
   cards.value = []
@@ -217,6 +219,8 @@ function startQueue() {
 // Step 3 opens: ask the AI once, else carry on drawing what a reload left undrawn.
 const enter = () => (suggestion.value ? startQueue() : asking.value || askAi())
 onMounted(() => { if (on.value === 2) enter() })
+// Asked from here or from an earlier visit of this screen: whoever is on screen when the answer comes draws the cards.
+watch(asking, (now) => { if (!now) startQueue() })
 const askAi = async () => {
   await act(3, 'AI đang đọc tệp…', async () => {
     asking.value = true
@@ -230,7 +234,6 @@ const askAi = async () => {
       asking.value = false
     }
   })
-  startQueue()
 }
 function onRemove(c: PackCard) {
   const gone = removeCard(cards, c)
@@ -270,12 +273,14 @@ function draw(c: PackCard) {
 }
 function saveAccounts() {
   const quote = (v: unknown) => `"${String(v).replaceAll('"', '""')}"`
-  const csv = [['Họ tên', 'Tên đăng nhập', 'Mật khẩu lần đầu'], ...result.value!.accounts.map((a) => [a.hoTen, a.ma, a.matKhau])].map((r) => r.map(quote).join(',')).join('\r\n')
+  const csv = [['Họ tên', 'Tên đăng nhập', 'Mật khẩu lần đầu'], ...accounts.value.map((a) => [a.hoTen, a.ma, a.matKhau])].map((r) => r.map(quote).join(',')).join('\r\n')
   const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' }))
   const a = Object.assign(document.createElement('a'), { href: url, download: 'mat-khau-lan-dau.csv' })
   a.click()
   URL.revokeObjectURL(url)
+  accountsDownloaded()
 }
+const downloadedSaid = computed(() => downloadedAt.value && `Đã tải lúc ${downloadedAt.value.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`)
 </script>
 <template>
   <div ref="top" class="flex scroll-mt-20 flex-col gap-4">
@@ -456,11 +461,15 @@ function saveAccounts() {
           <UiButton id="pack-install" :variant="result?.ok ? 'secondary' : 'primary'" :disabled="!!busy || !(preview as GoiPreviewResponse).ok" @click="install">{{ result ? 'Cài lại' : 'Cài vào hệ thống' }}</UiButton>
         </template>
       </UiPanel>
-
-      <UiPanel v-if="result?.accounts?.length" flush :title="`Mật khẩu lần đầu (${result.accounts.length})`" description="Chỉ hiện một lần ở đây. Hãy lưu lại và gửi riêng cho từng người; họ phải đổi mật khẩu khi đăng nhập lần đầu.">
-        <template #actions><UiButton id="pack-save" icon="download" variant="primary" @click="saveAccounts">Tải danh sách mật khẩu</UiButton></template>
-        <UiTable :columns="accountColumns" :rows="result.accounts" row-key="ma" :page-size="50" />
-      </UiPanel>
     </template>
+
+    <!-- On every step until downloaded: nothing else can show these passwords again. -->
+    <UiPanel v-if="accounts.length && (on === 3 || !downloadedAt)" id="pack-accounts" flush :title="`Mật khẩu lần đầu (${accounts.length})`" description="Chỉ hiện một lần ở đây. Hãy tải về và gửi riêng cho từng người; họ phải đổi mật khẩu khi đăng nhập lần đầu.">
+      <template #actions>
+        <span v-if="downloadedSaid" class="inline-flex items-center gap-1.5 text-small font-medium text-green" role="status"><UiIcon name="check" class="size-4" />{{ downloadedSaid }}</span>
+        <UiButton id="pack-save" icon="download" :variant="downloadedAt ? 'secondary' : 'primary'" @click="saveAccounts">{{ downloadedAt ? 'Tải lại' : 'Tải danh sách mật khẩu' }}</UiButton>
+      </template>
+      <UiTable :columns="accountColumns" :rows="accounts" row-key="ma" :page-size="50" />
+    </UiPanel>
   </div>
 </template>

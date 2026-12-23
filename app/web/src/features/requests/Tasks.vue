@@ -14,12 +14,14 @@ import { routeOf } from '../../core/router.ts'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.ts'
 import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, filterTasks, processName, processOptions, processCounts, readFilter, senderName, type InboxFilterInput } from './inbox.ts'
 import { nounOf, useApplications } from './applications.ts'
-import { VERDICT_LABEL, IMPACT_LABEL, toneOf } from '../../ui/status.ts'
+import { handledNow, VERDICT_LABEL, IMPACT_LABEL, toneOf } from '../../ui/status.ts'
 import { dateTime } from '../../core/format.ts'
 import { filterRows } from '../../ui/table.ts'
 import { toast } from '../../ui/toast.ts'
 import ClosedStep from './ClosedStep.vue'
 import KeptAnswers from './KeptAnswers.vue'
+import ListProblem from '../../layout/ListProblem.vue'
+import { decisionLabel } from '../ekg/hop-den.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -34,11 +36,13 @@ type HandledRow = Omit<HandledRequestItem, 'title' | 'issueError'> & { title?: s
 type GoiYViecHint = { cau: string; nhan: string }
 
 const props = defineProps({ tasks: { type: Array as PropType<TaskRow[]>, required: true }, handled: { type: Array as PropType<HandledRow[]>, required: true }, busy: String, callApi: { type: Function as PropType<CallApi>, default: api },
+  handledTotal: { type: Number, default: 0 }, // all of them; `handled` holds the pages read so far
+  handledFailed: { type: String, default: '' }, failed: { type: String, default: '' }, // why the list did not load
   loaded: { type: Boolean, default: true } }) // false: the list has not arrived, so nothing may be said about it
 // The assistant reads this list as "this page" while it is open.
 onMounted(() => datTrang({ loai: 'hop-viec' }))
 onBeforeUnmount(() => roiTrang({ loai: 'hop-viec' }))
-const emit = defineEmits(['open-task'])
+const emit = defineEmits(['open-task', 'more-handled'])
 const run = inject(RUN)!
 const refresh = inject(REFRESH)!
 const navigate = inject(NAVIGATE)!
@@ -109,7 +113,8 @@ watch([() => props.tasks.length, hasReview], docGoiY)
 
 const handledColumns = [
   { key: 'request', label: T('hoSo'), primary: true },
-  { key: 'waiting', label: 'Đang chờ' },
+  { key: 'decision', label: 'Bạn đã xử lý' },
+  { key: 'waiting', label: 'Bây giờ' },
 ]
 </script>
 
@@ -124,7 +129,8 @@ const handledColumns = [
         <UiButton id="bo-sap-xep" variant="quiet" @click="boSapXep">Bỏ sắp xếp</UiButton>
       </span>
     </div>
-    <UiPanel id="viec-list" :title="singleWorkflow ? undefined : 'Việc đang chờ'" flush>
+    <ListProblem v-if="failed" what="việc đang chờ bạn" :failed="failed" :stale="loaded" :busy="busy" />
+    <UiPanel v-if="loaded || !failed" id="viec-list" :title="singleWorkflow ? undefined : 'Việc đang chờ'" flush>
       <template v-if="workflows.length > 4 || validTasks.length || (filter.process && scope)" #actions>
         <a v-if="filter.process && scope" id="open-app" :href="routeOf('app', { key: scope.key })" class="shrink-0 text-small font-semibold text-blue-deep underline underline-offset-2">Mở ứng dụng {{ scope.name }}</a>
         <UiButton v-if="workflows.length > 4" size="sm" @click="navigate('workbench')">Xem theo {{ allApps ? 'ứng dụng' : t('quyTrinh') }}</UiButton>
@@ -145,7 +151,7 @@ const handledColumns = [
         </template>
       </nav>
       <UiTable :columns="[]" :rows="shown"
-        :empty="busy ? 'Đang tải…' : !loaded ? 'Chưa tải được danh sách. Bấm Làm mới để thử lại.' : scope && !query.trim() && filterCount === 1 ? `Không có ${noun} nào đang chờ bạn.` : query.trim() || filterCount ? 'Không tìm thấy việc phù hợp. Thử đổi từ khóa hoặc bỏ bộ lọc.' : 'Không có việc nào đang chờ bạn.'">
+        :empty="busy || !loaded ? 'Đang tải…' : scope && !query.trim() && filterCount === 1 ? `Không có ${noun} nào đang chờ bạn.` : query.trim() || filterCount ? 'Không tìm thấy việc phù hợp. Thử đổi từ khóa hoặc bỏ bộ lọc.' : 'Không có việc nào đang chờ bạn.'">
         <template #toolbar>
           <div class="flex w-full items-center gap-2 sm:w-auto sm:flex-1">
             <label class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-input border border-field bg-canvas px-3 focus-frame sm:max-w-md">
@@ -211,21 +217,26 @@ const handledColumns = [
       <p class="mt-2 max-w-prose">Chỉ áp dụng cho {{ t('hoSo') }} của người khác có nhãn AI hợp lệ. Bạn cần xem từng {{ t('hoSo') }} nếu mức tác động từ Cao trở lên hoặc hệ thống chưa tính được mức tác động. AI không tự duyệt.</p>
     </UiDisclosure>
 
-    <UiDisclosure v-if="handled.length" :open="!tasks.length">
-      <template #summary>Đã xử lý, đang chờ bước sau ({{ handled.length }})
+    <ListProblem v-if="handledFailed" :what="`${t('hoSo')} bạn đã xử lý`" :failed="handledFailed" :stale="!!handled.length" :busy="busy" />
+    <UiDisclosure v-if="handled.length" id="da-xu-ly" :open="!tasks.length">
+      <template #summary>Đã xử lý ({{ Math.max(handledTotal, handled.length) }})
         <span v-if="handled.some(h => h.issueError || h.escalation)" class="ml-1 text-small text-amber max-sm:ml-4 max-sm:block">Có cập nhật cần xem</span></template>
       <UiPanel flush>
-        <UiTable :columns="handledColumns" :rows="handled" row-key="processInstanceId">
+        <!-- All that is loaded in one list: older ones come with the button below, not with a second pager. -->
+        <UiTable :columns="handledColumns" :rows="handled" row-key="processInstanceId" :page-size="Math.max(handled.length, 1)">
           <template #cell-request="{ row: h }">
             <div class="flex min-w-0 flex-col gap-1">
-              <span class="wrap-anywhere font-medium">{{ h.title }}</span>
+              <a v-if="h.href" :href="h.href" class="wrap-anywhere font-semibold text-blue-deep hover:underline">{{ h.title || h.process }}</a>
+              <span v-else class="wrap-anywhere font-medium">{{ h.title || h.process }}</span>
               <span class="text-micro text-fog">{{ h.process }}</span>
               <p v-if="h.escalation" class="text-amber">Tự động chuyển cấp: {{ h.escalation }}</p>
               <p v-if="h.issueError" class="text-red">{{ h.issueError }}</p>
             </div>
           </template>
-          <template #cell-waiting="{ row: h }"><UiBadge :tone="toneOf('handled', h)">{{ h.waitingFor }}</UiBadge></template>
+          <template #cell-decision="{ row: h }"><span v-if="h.decision" class="block">{{ decisionLabel(h.decision) }}</span><time v-if="dateTime(h.decidedAt)" :datetime="h.decidedAt!" class="text-small text-steel tabular-nums">{{ dateTime(h.decidedAt) }}</time></template>
+          <template #cell-waiting="{ row: h }"><UiBadge :tone="toneOf('handled', h)">{{ handledNow(h) }}</UiBadge></template>
         </UiTable>
+        <div v-if="handled.length < handledTotal" class="border-t border-ash px-4.5 py-3"><UiButton id="handled-more" size="sm" :disabled="!!busy" @click="emit('more-handled')">Xem thêm {{ t('hoSo') }} cũ hơn</UiButton></div>
       </UiPanel>
     </UiDisclosure>
   </div>

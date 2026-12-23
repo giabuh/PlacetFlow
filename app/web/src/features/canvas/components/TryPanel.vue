@@ -20,7 +20,7 @@ import { sameGraph } from '../model/graph-equal.ts'
 import { PORT_LABEL, titleOf } from '../model/blocks.ts'
 import { toFormFields } from '../model/form-fields.ts'
 import { generateScenarios, predictPath } from '../model/scenarios.ts'
-import { answeredEdges, emptyTry, lookedOf, matchOf, missingValues, pathView, tryBody, tryInputs } from '../model/try-state.ts'
+import { answerAgainst, answeredEdges, emptyTry, lookedOf, matchOf, missingValues, pathView, tryBody, tryInputs } from '../model/try-state.ts'
 import type { CanvasCatalog, CanvasDecision, CanvasFinding, CanvasGraph, Scenario, StartNode, TryApprovalInput, TryFieldInput, TryLookedEntry, TryLookupInput, TryState, UncoveredEdge } from '../model/types.ts'
 
 type TryTimers = { setTimeout: typeof setTimeout; clearTimeout: typeof clearTimeout }
@@ -106,6 +106,12 @@ const statusOf = (sc: Scenario) => status[sc.id] ?? RAN.idle
 function describe(sc: Scenario, answer: CanvasTryResponse): ScenarioStatus {
   const { ok, at } = matchOf(sc.expected, answer)
   const stopped = answer.outcome === 'stopped'
+  // The way was the one drawn, but the end is not what the person answered.
+  const against = ok ? answerAgainst(props.graph, sc.state.choices, answer) : null
+  if (against) {
+    const [said, end] = against.answer === 'duyet' ? ['Duyệt', 'bị từ chối'] : ['Từ chối', 'được duyệt']
+    return { ok: false, tone: against.answer === 'duyet' ? 'wait' : 'bad', text: `${said} nhưng ${end}`, tip: `Đã bấm “${said}” ở “${nodeName(against.step)}” nhưng ${t('hoSo')} kết thúc là ${end}` }
+  }
   if (ok) return { ok, tone: 'good', text: stopped ? `Khớp · dừng ở ${nodeName(answer.stoppedAt?.node)}` : 'Khớp' }
   if (stopped) return { ok, tone: 'wait', text: `Dừng: ${answer.stoppedAt?.message ?? ''}` }
   const want = sc.expected?.edges?.[at]

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { controlled, lifecycle, type Entry, type Sheet } from '../../../../server/registers/model.ts'
+import { controlled, lifecycle, showCell, type Entry, type Sheet } from '../../../../server/registers/model.ts'
 import UiButton from '../../ui/UiButton.vue'
 import { input } from '../../ui/classes.ts'
 import UiSegment from '../../ui/UiSegment.vue'
@@ -27,6 +27,7 @@ function editable(i: number, v: string | number) {
 function action(i: number) {
   if (props.sheet.fields[i].type === 'lifecycle') return props.sheet.manage ? 'Xem yêu cầu' : 'Yêu cầu ngừng sử dụng'
 }
+const shown = (i: number, v: string | number) => v === '' ? '—' : showCell(props.sheet.fields[i], v)
 const link = (r: Entry) => codes.value.get(r.linked ?? '') || 'Chưa có quyền xem'
 const storageKey = 'register-filters/' + props.user + '/' + props.sheet.id
 const saved = ref<string[]>([])
@@ -44,7 +45,7 @@ function toggle() {
 }
 const match = computed(() => {
   const term = query.value.trim().toLowerCase()
-  return props.sheet.rows.filter(r => !term || [r.code, ...r.fields, codes.value.get(r.linked ?? '') ?? '']
+  return props.sheet.rows.filter(r => !term || [r.code, ...r.fields, ...r.fields.map((v, i) => shown(i, v)), codes.value.get(r.linked ?? '') ?? '']
     .some(v => String(v).toLowerCase().includes(term)))
 })
 const page = ref(0)
@@ -59,7 +60,8 @@ const visible = computed(() => {
 const groups = computed(() => {
   const result = new Map<string, Entry[]>()
   for (const r of visible.value) {
-    const key = mode.value === 'Thư viện' ? '' : String(r.fields[mode.value === 'Lịch' ? dateColumn.value : group.value] || 'Chưa điền')
+    const column = mode.value === 'Lịch' ? dateColumn.value : group.value
+    const key = mode.value === 'Thư viện' ? '' : r.fields[column] === '' ? 'Chưa điền' : shown(column, r.fields[column])
     if (!result.has(key)) result.set(key, [])
     result.get(key)!.push(r)
   }
@@ -111,8 +113,8 @@ const groups = computed(() => {
           <td v-if="sheet.parent" class="p-3 wrap-anywhere">{{ link(row) }}</td>
           <td v-for="(v,i) in row.fields" :key="i" class="max-w-xs wrap-anywhere">
             <button v-if="editable(i,v)" type="button" class="w-full cursor-pointer px-3 py-3 text-left hover:bg-blue-tint focus-visible:bg-blue-tint"
-              :aria-label="row.code + ' · ' + sheet.fields[i].name + ' · ' + (v === '' ? 'Chưa điền' : v) + (action(i) ? ' · ' + action(i) : '')" @click="emit('edit',row,i)">{{ v === '' ? '—' : v }}<span v-if="action(i)" class="block text-small font-semibold text-blue-deep">{{ action(i) }}</span></button>
-            <span v-else class="block p-3">{{ v === '' ? '—' : v }}</span>
+              :aria-label="row.code + ' · ' + sheet.fields[i].name + ' · ' + (v === '' ? 'Chưa điền' : shown(i, v)) + (action(i) ? ' · ' + action(i) : '')" @click="emit('edit',row,i)">{{ shown(i, v) }}<span v-if="action(i)" class="block text-small font-semibold text-blue-deep">{{ action(i) }}</span></button>
+            <span v-else class="block p-3">{{ shown(i, v) }}</span>
           </td>
         </tr></tbody>
       </table>
@@ -127,9 +129,9 @@ const groups = computed(() => {
             <p v-if="sheet.parent" class="text-small">Mã liên kết · {{ link(r) }}</p>
             <dl><div v-for="(v,i) in r.fields" :key="i" class="grid grid-cols-2 items-center gap-2 border-t border-ash text-body">
               <dt class="py-2 text-steel">{{ sheet.fields[i].name }}</dt>
-              <dd><button v-if="editable(i,v)" type="button" :aria-label="r.code + ' · ' + sheet.fields[i].name + ' · ' + v + (action(i) ? ' · ' + action(i) : '')"
-                class="w-full cursor-pointer py-2 text-left hover:text-blue-deep hover:underline" @click="emit('edit',r,i)">{{ v === '' ? '—' : v }}<span v-if="action(i)" class="block text-small font-semibold text-blue-deep">{{ action(i) }}</span></button>
-                <span v-else>{{ v === '' ? '—' : v }}</span></dd>
+              <dd><button v-if="editable(i,v)" type="button" :aria-label="r.code + ' · ' + sheet.fields[i].name + ' · ' + shown(i, v) + (action(i) ? ' · ' + action(i) : '')"
+                class="w-full cursor-pointer py-2 text-left hover:text-blue-deep hover:underline" @click="emit('edit',r,i)">{{ shown(i, v) }}<span v-if="action(i)" class="block text-small font-semibold text-blue-deep">{{ action(i) }}</span></button>
+                <span v-else>{{ shown(i, v) }}</span></dd>
             </div></dl>
           </article>
         </div>

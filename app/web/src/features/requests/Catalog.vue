@@ -11,6 +11,7 @@ import { routeOf } from '../../core/router.ts'
 import { useApplications } from './applications.ts'
 import { processTitle, roleName, type RoleCatalogItem } from '../../layout/nav.ts'
 import UiButton from '../../ui/UiButton.vue'
+import ListProblem from '../../layout/ListProblem.vue'
 import { card } from '../../ui/classes.ts'
 import UiDisclosure from '../../ui/UiDisclosure.vue'
 import UiIcon from '../../ui/UiIcon.vue'
@@ -19,7 +20,7 @@ type CatalogRow = Omit<ProcessCatalogItem, 'name'> & { name?: string }
 
 // `loaded`: the process list has arrived, so an empty list means there is nothing to start (not "still loading").
 // `roles`: /api/roles as App.vue loaded it, null until it arrives ([] when it failed: role codes are shown then).
-const props = defineProps({ tasks: Array as PropType<{ processKey?: string | null }[]>, studioCount: Number, processes: { type: Array as PropType<CatalogRow[]>, required: true }, loaded: Boolean, roles: Array as PropType<RoleCatalogItem[] | null>, busy: String })
+const props = defineProps({ tasks: Array as PropType<{ processKey?: string | null }[]>, studioCount: Number, processes: { type: Array as PropType<CatalogRow[]>, required: true }, loaded: Boolean, failed: { type: String, default: '' }, roles: Array as PropType<RoleCatalogItem[] | null>, busy: String })
 const navigate = inject(NAVIGATE)!
 const waiting = computed(() => {
   const counts = new Map<string,number>()
@@ -65,8 +66,8 @@ const chips = (p: CatalogRow) => (p.steps ?? []).map((s, i) => ({
 
 <template>
   <div class="flex flex-col gap-6">
-    <p v-if="(!loaded && busy) || (loaded && !ready)" class="text-fog">Đang tải danh mục {{ t('quyTrinh') }}…</p>
-    <p v-else-if="!loaded" class="text-fog">Chưa tải được danh sách. Bấm Làm mới để thử lại.</p>
+    <ListProblem v-if="failed" :what="`danh mục ${t('quyTrinh')}`" :failed="failed" :stale="loaded" :busy="busy" />
+    <p v-if="!ready && (loaded || !failed)" class="text-fog">Đang tải danh mục {{ t('quyTrinh') }}…</p>
     <p v-else-if="ready && !processes.length && !studioCount" class="text-fog wrap-anywhere">Hiện chưa có {{ t('quyTrinh') }} nào bạn được gửi {{ t('deNghi') }}.</p>
 
     <input v-if="ready && processes.length > 4" v-model="search" type="search" :aria-label="`Tìm ${t('quyTrinh')} hoặc ${t('phongBan')}`" :placeholder="`Tìm ${t('quyTrinh')} hoặc ${t('phongBan')}`"

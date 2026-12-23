@@ -3,7 +3,6 @@
      a sparkline, threshold and state; the open metric shows its history and the request its breach opened. -->
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
-import { routeOf } from '../../core/router.ts'
 import { ago, shortDateTime } from '../../core/format.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -90,7 +89,8 @@ const stats = (m: OtMetric) => {
                 <p v-if="!incidentOf(m.suCo)" class="text-steel">Chưa có lần vượt ngưỡng nào mở {{ t('deNghi') }}.</p>
                 <p v-else class="flex flex-wrap items-center gap-2">
                   <UiBadge :tone="incidentOf(m.suCo)!.tone">{{ incidentOf(m.suCo)!.label }}</UiBadge>
-                  <a v-if="incidentOf(m.suCo)!.pid" :href="routeOf('track', { id: incidentOf(m.suCo)!.pid })" class="min-w-0 font-medium text-blue wrap-anywhere hover:underline">{{ incidentOf(m.suCo)!.title }}</a>
+                  <a v-if="incidentOf(m.suCo)!.href" :href="incidentOf(m.suCo)!.href!" class="min-w-0 font-medium text-blue wrap-anywhere hover:underline">{{ incidentOf(m.suCo)!.title }}</a>
+                  <span v-else-if="incidentOf(m.suCo)!.title" class="min-w-0 font-medium wrap-anywhere">{{ incidentOf(m.suCo)!.title }}</span>
                   <span v-else-if="incidentOf(m.suCo)!.detail" class="text-steel wrap-anywhere">{{ incidentOf(m.suCo)!.detail }}</span>
                   <span class="text-small text-steel">mở lúc {{ shortDateTime(m.suCo!.taoLuc) }}</span>
                 </p>
