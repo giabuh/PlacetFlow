@@ -243,7 +243,7 @@ const boQua = () => emit('xong', { boQua: true, trangThai: 'bo-qua', text: 'Đã
         <template v-else>Chưa có gì được làm cho tới khi anh/chị bấm.</template>
       </p>
     </div>
-    <p v-if="cach === 'tung-dong' && !xong" class="border-t border-ash px-3 py-2 text-micro text-fog">Mỗi dòng một nút; lời nhắc được xếp hàng gửi qua tin nhắn riêng Mattermost (tối đa một lần mỗi ngày cho mỗi người).</p>
+    <p v-if="cach === 'tung-dong' && !xong" class="border-t border-ash px-3 py-2 text-micro text-fog">Mỗi dòng một nút; lời nhắc được gửi qua tin nhắn Chat (tối đa một lần mỗi ngày cho mỗi người).</p>
     <p v-if="loi" class="border-t border-ash bg-red-tint px-3 py-2 text-micro text-red-deep" role="alert">{{ loi }}</p>
   </section>
 </template>

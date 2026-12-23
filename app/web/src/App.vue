@@ -34,6 +34,7 @@ import { coHang, tongCho } from './features/hang-cho/hang-cho.ts'
 import type { HangCho as HangChoData } from '../../server/dich-vu/types.ts'
 import TaskDetail from './features/requests/TaskDetail.vue'
 import KeptAnswers from './features/requests/KeptAnswers.vue'
+import type { OtResponse } from './features/ot/thiet-bi.ts'
 import { answersOf, closedStep, loseAnswers, readCase, settle } from './features/requests/step-answers.ts'
 import { forgetForms, keepForms } from './features/requests/keep-forms.ts'
 import { unfinished } from './features/requests/start.ts'
@@ -131,7 +132,10 @@ const hangCho = sharedList(() => api<HangChoData>('/hang-cho'), { nhom: [], dang
 const hoiDap = sharedList(() => api<HoiDapQuyen>('/hoi-dap/quyen'), { xem: false })
 // Whether the user gets the Văn bản page (and documents in quick search): Ban Giám đốc or a group that issued papers.
 const issuing = sharedList(() => api<IssuingQuyen>('/documents/quyen'), { capPhat: false })
-const lists = [processes, requests, tasks, handled, insightProcesses, lienThong, hoiDap, issuing, hangCho, apps, portal]
+const leads = roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+// Whether any device sends readings: only then is there a page about them.
+const devices = sharedList(() => api<OtResponse>('/thiet-bi').then((r) => r.coSoLieu), false)
+const lists = [processes, requests, tasks, handled, insightProcesses, lienThong, hoiDap, issuing, hangCho, apps, portal, ...leads ? [devices] : []]
 const roleCatalog = ref<RoleCatalogItem[] | null>(null)
 const searchOpen = ref(false)
 const searchDocs = ref<QuickDocumentInput[] | null>(null)
@@ -311,7 +315,7 @@ const openTask = (id: string | null | undefined) => { if (id) navigate('task', {
 
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
 const hasRegisters = ref(roles.includes('quan-tri-quy-trinh'))
-const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value, reviewer: reviewer.value, mcp: portal.value.some((a) => a.id === 'mcp'), taskCount: tasks.value.length, mineCount: requests.value.filter((r) => r.guidance?.nextAction === 'supplement').length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat }))
+const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value, reviewer: reviewer.value, mcp: portal.value.some((a) => a.id === 'mcp'), taskCount: tasks.value.length, mineCount: requests.value.filter((r) => r.guidance?.nextAction === 'supplement').length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat, thietBi: devices.value }))
 // Pages the user may not open lead to Trang chính, which says so;
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.ts shown).
 const allowed = computed(() => {
@@ -326,7 +330,7 @@ const allowed = computed(() => {
   if (route.value.name === 'hangCho') return !hangCho.loaded || coHang(hangCho.value)
   if (['banSao', 'xemTep', 'trinhDien', 'quyChe'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   // The device page reads with the service token behind the twin's guard (server/ot/routes.ts).
-  if (route.value.name === 'thietBi') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+  if (route.value.name === 'thietBi') return leads
   // A record is open to any signed-in user; the server answers 404 unless they decided it, lead, or administer its process.
   if (route.value.name === 'hopDen') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'overview') return shown('overview', navCtx.value)
@@ -352,7 +356,7 @@ const page = computed(() => {
   return app ? { ...found, title: `Theo dõi ${nounOf(app, t('hoSo'))}` } : found
 })
 const simplePages = new Set<RouteName>(['tasks', 'workbench', 'task', 'start', 'mine', 'track', 'docs', 'registers', 'hangCho', 'operations', 'account'])
-const pageDesc = computed(() => simplePages.has(route.value.name) ? '' : page.value.desc)
+const pageDesc = computed(() => simplePages.has(route.value.name) || route.value.name === 'hopDenChiTiet' ? '' : page.value.desc)
 const started = computed(() => (route.value.name === 'start' ? processes.value.find((p) => p.key === route.value.params.key) : undefined))
 const extra = computed(() => appName.value ? [appName.value, appTitle.value.page].filter(Boolean).join(' / ') : (route.value.name === 'track' ? page.value.title : route.value.name === 'task' ? task.value?.name : started.value && processTitle(started.value)))
 // On a hub page the heading is the hub's, the description stays the tab page's own.
@@ -369,6 +373,7 @@ const heading = computed(() => {
   if (route.value.name === 'home') return `Chào ${user.name}`
   if (appName.value) return appName.value
   if (started.value) return processTitle(started.value)
+  if (route.value.name === 'hopDenChiTiet') return 'Quyết định đã ghi'
   if (activeWorkflow.value) return activeWorkflow.value.label
   if (route.value.name === 'task' && task.value?.process) return task.value.process
   return hubTabs.value?.title ?? page.value.title
@@ -430,13 +435,13 @@ onBeforeUnmount(() => {
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
-  <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'overview' || route.name === 'appCase'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
+  <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'appCase'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
     :busy="busy" :user="user" :unit="unit" :can-create="canCreate(navCtx)" :links="links" :daily="dailyBar(navCtx)" :ready="apps.loaded || !!apps.failed" :assistant="hasAssistant ? assistantOpen : undefined" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @assistant="assistant?.toggle()" @logout="logout">
     <template v-if="['home', 'mine'].includes(route.name) && canCreate(navCtx)" #page-actions><UiButton id="create" variant="primary" icon="plus" :href="routeOf('catalog')">Tạo {{ t('deNghi') }}</UiButton></template>
     <Home v-if="route.name === 'home'" :context="navCtx" :tasks="tasks" :requests="requests" :processes="processes" :apps="apps" :notice="notice" :busy="busy" />
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
-    <Overview v-if="route.name === 'overview'" :apps="apps.value" :busy="busy" :hoi-dap="hoiDap.value.xem" />
+    <Overview v-if="route.name === 'overview'" :leader="roles.includes('ban-giam-doc')" :apps="apps.value" :tasks="tasks" :busy="busy" :hoi-dap="hoiDap.value.xem" />
     <TroLyNoi v-if="hasAssistant" ref="assistant" v-model:open="assistantOpen" :busy="busy" />
     <Enrollment v-if="reception && route.name === 'catalog'" :key="route.name" @available="studioCount = $event" />
     <Catalog v-if="route.name === 'catalog'" :tasks="tasks.value" :studio-count="studioCount" :processes="processes.value" :loaded="processes.loaded" :failed="processes.failed" :roles="roleCatalog" :busy="busy" />
@@ -472,7 +477,7 @@ onBeforeUnmount(() => {
     <XacNhan v-if="route.name === 'xacNhan'" :id="route.params.id" :busy="busy" />
     <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
     <XemTep v-if="route.name === 'xemTep' && allowed" :busy="busy" />
-    <ThietBi v-if="route.name === 'thietBi' && allowed" :busy="busy" />
+    <ThietBi v-if="route.name === 'thietBi' && allowed" />
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />
     <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" :username="user.username" />
     <Registers v-if="route.name === 'registers'" :admin="roles.includes('quan-tri-quy-trinh')" :roles="roleCatalog ?? []" :user="user.username" />
