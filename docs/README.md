@@ -24,7 +24,7 @@ flowchart LR
 
 | Tài liệu | Nội dung |
 |---|---|
-| [Hướng dẫn sử dụng](USER_GUIDE.md) | Việc hằng ngày của từng vai trò, ai thấy màn hình nào |
+| [Hướng dẫn sử dụng](USER_GUIDE.md) | Dùng ứng dụng, việc hằng ngày của từng vai trò, ai thấy màn hình nào; [tạo và quản lý ứng dụng](USER_GUIDE.md#tạo-và-quản-lý-ứng-dụng) |
 
 ## Quản trị và triển khai
 
@@ -45,6 +45,7 @@ flowchart LR
 | [Môi trường phát triển](DEVELOPMENT_SETUP.md) | Cài đặt, tài khoản thử, chạy test |
 | [Quy ước mã](CODE_STYLE_GUIDE.md) | Đặt tên, từ ngữ, giao diện, SPDX |
 | [Tài liệu API](API_REFERENCE.md) | Mọi route, ai được gọi, dữ liệu vào và ra |
+| [SDK: tiện ích, gói ứng dụng, mẫu trang](guides/SDK_V2.md) | Tạo, kiểm tra ngoại tuyến, xem trước và đăng lên Hub; ví dụ [`examples/nghi-phep`](examples/nghi-phep/) |
 | [Hệ thống giao diện](design/DESIGN_SYSTEM.md) | Token, component, cách xem thử |
 | [Mô hình AI và kết quả đo](AI_EVALUATION.md) | Dữ liệu gửi đi, bộ đo, giới hạn |
 | [Hạn chế đã biết](LIMITATIONS.md) | Những gì bản hiện tại chưa làm |

@@ -3,7 +3,7 @@
 
 PlacetFlow hiện màn hình theo vai trò của người đăng nhập: mỗi người chỉ thấy các mục mình được dùng ở thanh bên. Một người có thể giữ nhiều vai trò. Các từ "đề nghị", "hồ sơ", "văn bản", "quy trình", "đơn vị"… theo từ ngữ tổ chức đặt ở **Cài đặt**, nên trên máy của bạn có thể khác với hướng dẫn này.
 
-Sau khi đăng nhập, trang **Ứng dụng** mở PlacetFlow, Chat nội bộ (khi bật) và trang tài khoản Keycloak bằng cùng một lần đăng nhập.
+Sau khi đăng nhập, bạn vào cổng ứng dụng. Phần **Ứng dụng của bạn** liệt kê các ứng dụng bạn dùng được, **Công việc của tôi** liệt kê việc đang chờ, **Công cụ khác** mở Chat nội bộ (khi bật) và trang tài khoản Keycloak bằng cùng một lần đăng nhập. Nút **Cổng** ở đầu thanh bên đưa bạn quay lại đây.
 
 ## Vai trò và màn hình
 
@@ -11,6 +11,8 @@ Quy tắc lấy từ `app/web/src/layout/nav.ts` và `app/web/src/App.vue`; serv
 
 | Màn hình | Địa chỉ | Ai thấy |
 |---|---|---|
+| Cổng ứng dụng | `#/` | Mọi người đăng nhập |
+| Ứng dụng › tên ứng dụng | `#/ung-dung/<mã>` | Người được tạo hồ sơ, đang giữ việc, từng tham gia một hồ sơ của ứng dụng, hoặc thuộc nhóm quản lý |
 | Tổng quan | `#/tong-quan` | `ban-giam-doc`, `quan-tri-quy-trinh` và người duyệt; số liệu theo vai trò. Người khác mở thì về **Đề nghị của tôi** |
 | Hộp việc | `#/viec` | Người thuộc ít nhất một nhóm duyệt (vai trò có đơn vị). Người khác thấy cùng mục này với tên **Cần bổ sung**, chỉ chứa hồ sơ của chính họ đang chờ bổ sung |
 | Danh mục quy trình, Tạo đề nghị | `#/quy-trinh` | Người được gửi ít nhất một quy trình |
@@ -27,9 +29,23 @@ Quy tắc lấy từ `app/web/src/layout/nav.ts` và `app/web/src/App.vue`; serv
 | Đồ thị tổ chức › Liên thông dữ liệu | `#/lien-thong` | Người mà máy chủ cho xem bản đồ liên thông (kể cả trưởng đơn vị); người được giao tải tệp của đơn vị chỉ thấy phần **Dữ liệu của phòng tôi**. Trang có thẻ **Tình hình** cho mọi người; quản trị hệ thống có thêm thẻ **Cấu hình nguồn** |
 | Trang kiểm chứng | `/v/<mã văn bản>` | Bất kỳ ai, không cần đăng nhập |
 
-Mở thẳng địa chỉ của màn hình mình không được dùng thì trình duyệt quay về trang **Ứng dụng**.
+Mở thẳng địa chỉ của màn hình mình không được dùng thì trình duyệt quay về cổng ứng dụng.
 
 Cột đầu ghi vị trí trên thanh bên theo dạng **Mục › Thẻ**. Mục là một dòng ở thanh bên; thẻ là các tab trên đầu trang của mục đó, và thanh thẻ chỉ hiện khi bạn thấy từ hai thẻ trở lên. Mỗi người chỉ thấy các thẻ mình được mở; bấm một mục thì mở thẻ đầu bạn thấy. Địa chỉ `#/…` cũ vẫn mở đúng thẻ.
+
+## Dùng một ứng dụng
+
+Một ứng dụng gom một quy trình với các trang để làm việc với nó: nhập kho, bảo trì thiết bị, nghỉ phép… Bạn không cần biết quy trình bên trong. Tên trang, chữ trên nút và cách bày do quản trị viên đặt, nên mỗi ứng dụng có thể khác nhau.
+
+![Ứng dụng Nhập kho: số liệu, việc đang chờ và danh sách lô hàng](design/anh-ung-dung.png)
+
+1. **Mở ứng dụng.** Bấm tên ứng dụng ở cổng hoặc ở nhóm **Ứng dụng** trên thanh bên. Con số cạnh tên là số việc đang chờ bạn. Nút trên thẻ ở cổng đưa thẳng tới việc cần làm: xử lý việc đang chờ, tạo mới, hoặc **Mở ứng dụng**.
+2. **Tạo mới.** Bấm nút tạo ở góc phải (ví dụ "Tạo phiếu nhập"), điền biểu mẫu rồi gửi. Nếu ứng dụng gắn với một sổ dữ liệu, khi bạn nhập mã, khung **Đã có trong sổ** gợi ý các dòng có thể trùng: chọn dòng đúng để dùng mã của dòng đó, hoặc bấm **Đây là dòng mới**. Thông tin đang có trong sổ không bị ghi đè; sau khi gửi, trang báo mục nào sổ giữ giá trị cũ.
+3. **Hoàn thành việc.** Bấm **Xử lý** ở danh sách việc, hoặc mở một mục rồi bấm nút **Xử lý bước …**. Trang của bước cho thấy thông tin các bước trước đã nhập mà bạn được xem, và các mục bạn cần điền. Điền xong thì bấm **Hoàn thành**; bước duyệt dùng nút **Xác nhận**. Nếu người khác trong nhóm vừa làm xong, trang báo bước không còn chờ bạn.
+4. **Theo dõi.** Tìm theo tên hoặc lọc theo bước trong danh sách, bấm một mục để xem đang ở bước nào và lịch sử xử lý. Bạn chỉ thấy những mục mình tạo, đang giữ, từng xử lý hoặc quản lý.
+5. **Bắt đầu việc liên quan.** Một nút trong trang có thể mở biểu mẫu của ứng dụng khác và điền sẵn vài mục. Đọc lại rồi mới gửi, hoặc bấm **Bỏ và điền từ đầu**.
+
+**Hộp việc** và **Đề nghị của tôi** vẫn gom việc và đề nghị của mọi ứng dụng. Trang theo dõi có nút **Mở trong …** để quay về ứng dụng.
 
 ## Người gửi
 
@@ -94,19 +110,75 @@ Hỏi trong Chat nội bộ (khi bật):
 
 ## Người vận hành quy trình
 
-Vai trò `quan-tri-quy-trinh`: dựng và sửa quy trình của nhóm mình quản lý.
+Vai trò `quan-tri-quy-trinh`: dựng và sửa quy trình của nhóm mình quản lý. Muốn có trang làm việc riêng cho nhân viên, xem [Tạo và quản lý ứng dụng](#tạo-và-quản-lý-ứng-dụng).
 
-1. **Quản lý quy trình › Quy trình** liệt kê quy trình của nhóm bạn: phiên bản, số hồ sơ đang chạy, tình trạng. Cột **Thao tác** có **Mở** và **Tác động** (hộp thoại so phiên bản đang chạy với phiên bản trước, xem phần Tác động thay đổi).
+1. **Quản lý quy trình › Quy trình** liệt kê ứng dụng và quy trình của nhóm bạn, kể cả bản nháp ứng dụng của riêng bạn: loại, tình trạng, nhóm quản lý, phiên bản, số hồ sơ đang chạy. Mỗi dòng có **Quy trình** (mở khung vẽ), **Giao diện** (mở các trang) và **Tác động** (hộp thoại so phiên bản đang chạy với phiên bản trước, xem phần Tác động thay đổi). Dòng có bước tự động bị dừng hiện thêm **Việc bị kẹt**: mở ra để xem lỗi và bấm **Thử chạy lại**.
 2. **Tạo quy trình** (nút trên trang Quy trình) mở khung vẽ; ô **Bắt đầu từ mẫu** mở một quy trình mẫu có sẵn (ở bản doanh nghiệp: Đề nghị mua sắm, Đề nghị tạm ứng, Đề nghị thanh toán) thành bản nháp mới. Thẻ **Tổ chức đã sẵn sàng chưa?** cho biết tổ chức đã đủ đơn vị, trưởng đơn vị, người dùng và vai trò có người giữ chưa.
-3. Vẽ trên khung vẽ toàn màn hình: bảng khối nằm bên trái (thu gọn được), nút **Hoàn tác** / **Làm lại** trên thanh công cụ (hoặc Ctrl+Z / Ctrl+Shift+Z) dùng được ở mọi nơi trên trang, ngăn bên phải chỉ hiện khi bạn chọn một thứ. Mốc **Người gửi nộp hồ sơ** có sẵn (không xóa được); bấm vào đó để dựng **Biểu mẫu người gửi** ba cột (loại trường, bản xem trước, thiết lập trường; **Tiêu đề** luôn có và bắt buộc). Hai kết quả **Được duyệt** và **Bị từ chối** có sẵn, đổi tên được; thêm bằng ⊕ **Kết quả**. Thêm khối bằng ⊕ trên đường nối (chèn vào giữa), ⊕ ở cổng "Chưa nối" (thêm và nối sẵn), hoặc kéo từ bảng khối thả lên đường nối hay gần cổng trống; thả ra chỗ trống thì khối có viền đứt "Chưa nối vào luồng". Khối rẽ nhánh và **Quy tắc tính** (trước đây là Luật) sửa bằng câu "Nếu … thì …"; **Xem dạng bảng** để xem bảng cũ. Khối **Trả lại người gửi sửa** (trước đây là Bổ sung) gửi hồ sơ về cho người gửi. Hoặc mô tả bằng lời rồi bấm **Vẽ giúp tôi** để AI vẽ. Chỗ trợ lý muốn nhắc nằm ở thẻ **Trợ lý ghi chú**. Trợ lý không tự chọn ai được gửi và không triển khai.
-4. Chip **Còn N việc trước khi triển khai** (hoặc **N lưu ý**) ở thanh trạng thái mở danh sách **Việc cần làm**, tách thành **Bắt buộc trước khi triển khai** và **Lưu ý — không chặn triển khai**. Thẻ bắt buộc đầu tiên mở sẵn với tên đối tượng, giải thích ngắn ảnh hưởng tới người chạy quy trình, gợi ý mục tương thích trong bản nháp (nếu có), phần **Chi tiết kỹ thuật** thu gọn và nút đưa thẳng tới đúng mục biểu mẫu, dòng tra cứu, dòng bảng luật, nhánh, cạnh/cổng, quyền gửi/quản lý/duyệt hoặc mục nhập gói cần ghép; các thẻ khác thu gọn thành một dòng cho tới khi bạn mở rộng. Nút sửa nhanh hiện tên thao tác thật (kèm giải thích tác động quyền nếu đổi quyền, và hoàn tác được); nút **Đã hiểu** chỉ hiện với cảnh báo cho phép xác nhận. Nếu đối tượng vừa bị xóa hoặc đích chưa rõ, danh sách giữ nguyên kèm nút **Kiểm tra lại bản nháp**; chỉ mở rồi đóng mà chưa sửa thì số việc giữ nguyên. Mở **Bản đồ dữ liệu** để xem mỗi mục dữ liệu đi từ khối nào tới khối nào.
-5. **▶ Chạy thử**: điền bản xem trước biểu mẫu người gửi bằng dữ liệu mẫu, lần chạy diễn ra trên khung vẽ từng khối một và chỗ rẽ nhánh nêu lý do chọn nhánh (bấm **Từng bước** để đi chậm, **Chạy lại** để chạy lại). Chạy thử không tạo hồ sơ thật.
+3. Vẽ trên khung vẽ toàn màn hình: bảng khối nằm bên trái (thu gọn được), nút **Hoàn tác** / **Làm lại** trên thanh công cụ (hoặc Ctrl+Z / Ctrl+Shift+Z) dùng được ở mọi nơi trên trang, ngăn bên phải chỉ hiện khi bạn chọn một thứ. Mốc **Người gửi nộp hồ sơ** có sẵn (không xóa được); bấm vào đó để dựng **Biểu mẫu người gửi** ba cột (loại trường, bản xem trước, thiết lập trường; **Tiêu đề** luôn có và bắt buộc). Hai kết quả **Được duyệt** và **Bị từ chối** có sẵn, đổi tên được; thêm bằng ⊕ **Kết quả**. Thêm khối bằng ⊕ trên đường nối (chèn vào giữa), ⊕ ở cổng "Chưa nối" (thêm và nối sẵn), hoặc kéo từ bảng khối thả lên đường nối hay gần cổng trống; thả ra chỗ trống thì khối có viền đứt "Chưa nối vào luồng". Khối rẽ nhánh và **Quy tắc tính** (trước đây là Luật) sửa bằng câu "Nếu … thì …". Khối **Trả lại người gửi sửa** (trước đây là Bổ sung) gửi hồ sơ về cho người gửi. Hoặc mô tả bằng lời rồi bấm **Vẽ giúp tôi** để AI vẽ. Chỗ trợ lý muốn nhắc nằm ở thẻ **Trợ lý ghi chú**. Trợ lý không tự chọn ai được gửi và không triển khai.
+4. Chip **Còn N việc trước khi triển khai** (với ứng dụng là **… trước khi xuất bản**; hết lỗi thì ghi **N lưu ý**) ở thanh trạng thái mở danh sách **Việc cần làm**, tách thành **Bắt buộc trước khi triển khai** và **Lưu ý — không chặn triển khai**. Thẻ bắt buộc đầu tiên mở sẵn với tên đối tượng, giải thích ngắn ảnh hưởng tới người chạy quy trình, gợi ý mục tương thích trong bản nháp (nếu có), phần **Chi tiết kỹ thuật** thu gọn và nút đưa thẳng tới đúng mục biểu mẫu, dòng tra cứu, dòng bảng luật, nhánh, cạnh/cổng, quyền gửi/quản lý/duyệt hoặc mục nhập gói cần ghép; các thẻ khác thu gọn thành một dòng cho tới khi bạn mở rộng. Nút sửa nhanh hiện tên thao tác thật (kèm giải thích tác động quyền nếu đổi quyền, và hoàn tác được); nút **Đã hiểu** chỉ hiện với cảnh báo cho phép xác nhận. Nếu đối tượng vừa bị xóa hoặc đích chưa rõ, danh sách giữ nguyên kèm nút **Kiểm tra lại bản nháp**; chỉ mở rồi đóng mà chưa sửa thì số việc giữ nguyên. Mở **Bản đồ dữ liệu** để xem mỗi mục dữ liệu đi từ khối nào tới khối nào.
+5. **▶ Chạy thử**: khung bên phải có các kịch bản tự tạo từ quy trình. Bấm **▶ Chạy hết**, hoặc **▶ Chạy** ở một kịch bản; **Sửa giá trị** để đổi dữ liệu mẫu. Kịch bản cần điền tay nằm ở nhóm riêng. Lần chạy diễn ra trên khung vẽ từng khối một và chỗ rẽ nhánh nêu lý do chọn nhánh (bấm **Từng bước** để đi chậm, **Chạy lại** để chạy lại). Sau khi chạy, khung cho biết đường nối nào chưa kịch bản nào đi qua. Chạy thử không tạo hồ sơ thật.
 6. **Triển khai bản mới** khi thanh dưới báo **Sẵn sàng triển khai**. Với quy trình đã có, hộp xác nhận cho biết thay đổi chạm vào đâu trước khi bạn bấm **Triển khai**. Hồ sơ đang chạy giữ phiên bản cũ.
-7. **Ý nghĩa với đồ thị tri thức:** ở khối Nhập thông tin, mỗi trường có thể chọn "Ý nghĩa với đồ thị tri thức": Số tiền, Đơn vị chịu chi, Loại chi hoặc Nhà cung cấp (mã số thuế). Quy trình có bảng **Tác động nếu duyệt** khi biết số tiền và đơn vị chịu chi, từ các ý nghĩa này hoặc từ tờ trình của nó.
+7. **Ý nghĩa của mục:** trong **Biểu mẫu người gửi**, mỗi mục có thể chọn ý nghĩa để đồ thị tri thức hiểu: Số tiền, Đơn vị chịu chi, Loại chi hoặc Nhà cung cấp (mã số thuế). Quy trình có bảng **Tác động nếu duyệt** khi biết số tiền và đơn vị chịu chi, từ các ý nghĩa này hoặc từ tờ trình của nó.
 8. **Vận hành › Vướng mắc:** thẻ này gom lý do từ chối và yêu cầu bổ sung trong 12 tháng qua của một quy trình (từ 3 đề nghị trở lên). **Ẩn với người gửi** để lưu ý đó không hiện trên biểu mẫu. Khi bài học gắn với một loại chi và một mức tiền, **Đưa vào luật** mở hộp thoại: đọc luật bằng lời và bằng chứng, sửa chữ hoặc mức tối thiểu, bấm **Kiểm tra**, rồi **Triển khai phiên bản mới**. Chỉ khi quy trình có bảng lý do và hai trường Loại chi, Số tiền là bắt buộc. **✦ Trợ lý đề xuất sửa** (mọi bài học chưa thành luật): trợ lý đề xuất đúng một thay đổi cho biểu mẫu gửi để lý do đó không lặp lại (một mục đã có thành bắt buộc hoặc có câu gợi ý, thêm một mục mới, hay dòng luật ở trên), kèm lý do bằng số lần bị trả. **Mở trên khung vẽ** mở khung vẽ của quy trình với bản nháp đã sửa sẵn: bấm **Vẽ tiếp bản nháp**, xem lại, rồi tự **Triển khai bản mới** như mọi lần sửa. Trợ lý không triển khai; khi AI không dùng được, chỉ còn đề xuất dòng luật.
 9. **Doanh nghiệp mẫu:** `qt.quytrinh` (vai trò `qt-tai-chinh`) quản lý ba quy trình chi, nên thấy cả **Vận hành › Hồ sơ đang chạy** của chúng.
 10. **Ghi vào dữ liệu phòng ban:** khối này biến một hồ sơ đã duyệt thành một phiếu thay đổi dữ liệu gửi phòng chủ nguồn (thêm một dòng, hoặc sửa một dòng tìm theo một cột khóa). Trong ngăn thiết lập, chọn nguồn đã đăng ký, thao tác, cột khóa và trường biểu mẫu chứa giá trị khóa, rồi nối từng cột với một trường biểu mẫu hoặc một giá trị cố định (1 đến 20 cột). Khối chỉ đứng được sau bước duyệt cuối, trên đường dẫn tới **Được duyệt**; đặt sai chỗ thì danh sách việc trước khi triển khai báo lỗi. PlacetFlow không tự ghi: phiếu đi theo mức kết nối của nguồn (mục Phiếu thay đổi dữ liệu), còn hồ sơ đi tiếp ngay. **Vẽ giúp tôi** có thể tự đề xuất khối này khi mô tả nói kết quả cần vào dữ liệu của một phòng. Bản demo có thêm mẫu **Đăng ký nhà cung cấp mới** khi chạy cùng Node-RED (`DEMO=1`, xem [CONFIGURATION.md](guides/CONFIGURATION.md#liên-thông-dữ-liệu-mức-2-và-mức-3)).
-11. **Nạp gói có sẵn** và **Xuất gói** để chuyển quy trình (BPMN + DMN) giữa các hệ thống; tệp .zip tối đa 3 MB, mỗi tệp trong gói tối đa 256 KB. Khung vẽ chỉ dùng một tập con BPMN ([ADR 0011](adr/0011-khung-ve-tap-con-bpmn.md)). Viết tệp bằng tay: [ADD_A_PROCESS.md](guides/ADD_A_PROCESS.md).
+11. **Nạp gói có sẵn** ở màn hình bắt đầu và **⇅ Nạp / Xuất** trên thanh công cụ (nút **Tải gói quy trình về máy**) để chuyển quy trình (BPMN + DMN) giữa các hệ thống; tệp .zip tối đa 3 MB, mỗi tệp trong gói tối đa 256 KB. Khung vẽ chỉ dùng một tập con BPMN ([ADR 0011](adr/0011-khung-ve-tap-con-bpmn.md)). Viết tệp bằng tay: [ADD_A_PROCESS.md](guides/ADD_A_PROCESS.md).
+
+## Tạo và quản lý ứng dụng
+
+Dành cho `quan-tri-quy-trinh`. Mỗi quy trình đang chạy đều có sẵn các trang: trang đầu, trang tạo mới, trang xem một hồ sơ và một trang cho mỗi bước có người làm. Bạn chỉ sửa trang khi cần bày khác đi. Trang chưa sửa tự đổi theo quy trình.
+
+### Bắt đầu từ mẫu
+
+1. Ở **Quản lý quy trình**, bấm **Tạo quy trình**. Phần **Tạo ứng dụng từ mẫu** có sẵn Tuyển sinh, Nhập kho, Cơ hội bán hàng, Tuyển dụng, Bảo trì thiết bị và Nghỉ phép. Chọn mẫu gần nhất với công việc của bạn; mọi bước, mục nhập và trang đều sửa được sau đó.
+2. Chọn **Nhóm quản lý ứng dụng**, **Nhóm tạo hồ sơ** và nhóm cho từng bước. Tích **Cùng một nhóm cho mọi bước** nếu một nhóm làm hết. Bấm **Tạo bản nháp**.
+3. Sửa ở hai phần, chuyển bằng nút **Quy trình** và **Giao diện** trên thanh công cụ.
+
+Không có mẫu phù hợp thì vẽ từ đầu hoặc mô tả bằng lời như phần trên. Quy trình mới trở thành ứng dụng khi bạn sửa trang hoặc thiết lập ở **Giao diện**; lúc đó nút **Triển khai bản mới** đổi thành **Xuất bản**. Quy trình đã triển khai từ trước vẫn dùng **Triển khai bản mới** cho cả thay đổi trang.
+
+Bản nháp được giữ trong trình duyệt. Bấm **Lưu bản nháp** để lưu lên máy chủ và mở lại được từ máy khác, ở phần **Ứng dụng của bạn** trên màn hình bắt đầu. Bản nháp và danh sách phiên bản chỉ người tạo mở được. Nếu bản trên máy chủ đã đổi ở nơi khác, PlacetFlow hỏi bạn giữ bản nào.
+
+### Sửa trang
+
+![Sửa trang: danh sách trang, bản xem trước và cài đặt trang](design/anh-sua-trang.png)
+
+- **Trang** liệt kê mọi trang, ghi **Tự sinh** hay **Đã chỉnh**. **Thêm trang** tạo một trang riêng, ví dụ trang báo cáo. **Dùng lại bản tự sinh** bỏ phần đã chỉnh của một trang.
+- **Thêm khối** có các nhóm Bố cục, Nội dung, Dữ liệu, Thao tác và Biểu mẫu. Bấm để thêm hoặc kéo vào trang. **Cấu trúc** cho thấy khối nào nằm trong khối nào. Di chuyển khối bằng cách kéo, bằng các nút **Lên**, **Xuống**, **Vào trong**, **Ra ngoài**, hoặc bằng phím Alt và mũi tên.
+- Cài đặt của khối: tiêu đề, các mục hiện ra và nhãn của chúng, kiểu hiển thị (danh sách, bảng, bảng cột, lịch, thẻ), điều kiện **Chỉ hiện khi**, bề rộng và ẩn hiện theo máy tính, máy tính bảng, điện thoại. Xem thử từng cỡ bằng ba nút trên bản xem trước.
+- Khối **Nút** tạo hồ sơ mới, mở một trang, hoặc bắt đầu quy trình khác. Khi bắt đầu quy trình khác từ trang đang mở một hồ sơ, bạn chọn mục nào được chuyển sang.
+- **Nhóm thấy trang này** chỉ quyết định ai thấy trang. Lựa chọn này và điều kiện hiện khối không cấp thêm quyền xem dữ liệu, cũng không thay cho phân quyền.
+- **Thiết lập ứng dụng**: tên gọi của một mục (ví dụ "Lô hàng"), nhãn nút tạo mới, cách xem mặc định, mở một hồ sơ bằng trang riêng, khung bên cạnh hay hộp thoại, màu, các sổ dữ liệu và quy trình liên kết.
+
+Khi quy trình đổi làm một trang trỏ tới bước hoặc mục không còn, trang đó ghi **Cần sửa**. **Sửa giúp** gỡ đúng các liên kết hỏng và giữ phần còn lại; hoàn tác được.
+
+Khung vẽ và phần sửa trang cần màn hình từ cỡ máy tính bảng. Ứng dụng đã xuất bản dùng được trên điện thoại.
+
+### Xuất bản
+
+![Hộp thoại xuất bản: phạm vi và các mục cần lưu ý](design/anh-xuat-ban-ung-dung.png)
+
+1. Bấm **Xuất bản**. PlacetFlow lưu bản nháp, so với bản đang dùng và liệt kê: **Cần sửa trước khi xuất bản**, **Cần lưu ý**, **Tự cập nhật**, **Giữ phần bạn đã chỉnh**. Mỗi dòng có nút mở đúng trang hoặc bước. Còn mục cần sửa thì chưa xuất bản được.
+2. Chọn phạm vi. **Toàn bộ** áp dụng các bước, trang, nhóm và thiết lập. **Chỉ giao diện** chỉ áp dụng trang và thiết lập ứng dụng, dùng được từ lần xuất bản thứ hai.
+3. Bấm **Xuất bản** trong hộp thoại. Hồ sơ tạo sau đó dùng bản mới; hồ sơ đang xử lý giữ các bước của bản cũ.
+
+Mất kết nối giữa chừng thì bản cũ vẫn được dùng. Bấm **Xem và xử lý**, rồi **Kiểm tra và hoàn tất** hoặc **Hủy lần xuất bản**.
+
+### Dùng lại bản trước
+
+Bấm **Phiên bản**, chọn **Dùng lại bản …** ở bản muốn quay về. PlacetFlow cho biết nhóm nào quản lý, nhóm nào được tạo hồ sơ và bao nhiêu việc của bản đó đang mở. Xác nhận bằng **Dùng bản … cho hồ sơ mới**. Bản nháp và hồ sơ đang xử lý giữ nguyên.
+
+### Cài và chia sẻ
+
+**Cài một ứng dụng** tải từ Hub hoặc do nơi khác gửi:
+
+1. Ở màn hình bắt đầu của khung vẽ, bấm **Cài từ gói ứng dụng** và chọn tệp ZIP hoặc `application.json`. Bạn thấy các bước, trang, vị trí nhóm, sổ và tiện ích cần có trước khi làm gì.
+2. Chọn nhóm của bạn cho từng vị trí. **Dùng cho các vị trí còn trống** điền cùng một nhóm. Nhóm trùng tên chỉ được gợi ý, không tự chọn.
+3. Với mỗi sổ, chọn **Tạo sổ mới** hoặc một sổ đang có. Sổ thiếu cột hoặc khác kiểu dữ liệu được giải thích từng cột. Nguồn dữ liệu và quy trình liên kết có thể **Để sau**.
+4. Xem lại rồi bấm **Tạo bản nháp** (hoặc **Tạo sổ và bản nháp**). Nếu một sổ không tạo được, các sổ đã tạo được nêu tên và dùng lại khi bạn bấm lần nữa.
+
+Cài đặt chỉ tạo sổ bạn đã chọn và một bản nháp. Không có gì được xuất bản, cấp quyền hay chạy cho tới khi bạn bấm **Xuất bản**. Tiện ích còn thiếu không chặn bản nháp nhưng cần cài trước khi xuất bản. Gói định dạng 1 mở bằng nút **Ứng dụng bản trước**. Gói tạo từ phiên bản PlacetFlow mới hơn bị từ chối kèm lời nhắc cập nhật.
+
+**Chia sẻ:** mở **⇅ Nạp / Xuất**, bấm **Xuất gói ứng dụng**, đặt mã gói và phiên bản rồi **Tải application.json**. Tên nhóm, dòng dữ liệu và tài khoản của bạn không đi kèm. Tên bước, nhãn và lời hướng dẫn thì có, nên hãy đọc lại trước khi gửi. Cách kiểm tra và đăng lên Hub: [SDK_V2.md](guides/SDK_V2.md#đóng-gói-ứng-dụng-và-mẫu-trang).
 
 ## Quy chế
 
@@ -140,8 +212,8 @@ Vai trò `ban-giam-doc`.
    - **Nhắc người duyệt** (thẻ hồ sơ quá hạn): gửi tin Chat cho những người đang giữ bước đó; mỗi người được nhắc tối đa một lần mỗi ngày. Trưởng đơn vị cũng dùng được.
    - **Giao tạm cho…** (chỉ Ban Giám đốc): trợ lý gợi ý người cùng đơn vị với nhóm duyệt và người của Ban Giám đốc; bạn chọn người, chọn hồ sơ và ghi lý do. Người được giao thấy hồ sơ trong **Hộp việc**, quyết định thay nhóm, và nhận tin Chat. Lần giao được ghi lại.
    - **Đã kiểm tra** (chỉ Ban Giám đốc, với mục chỉ Ban Giám đốc thấy như nhà cung cấp trùng liên hệ với nhân viên): ghi lý do, mục rời bản tin.
-   - **Hỏi trợ lý** mở khung trợ lý ở góc dưới bên phải với câu hỏi điền sẵn, bạn bấm **Hỏi**; **Xem…** mở đúng chỗ xử lý. **▸ Chi tiết** hiện câu đầy đủ và căn cứ; **▸ Tóm tắt của trợ lý** hiện câu tóm tắt.
-2. **Số liệu** luôn hiện, chọn kỳ 7, 30 hoặc 90 ngày ở góc trên: hàng bốn số lớn (so với kỳ trước), **Lưu lượng hồ sơ** (hồ sơ đến và kết thúc mỗi ngày), **Định mức theo bộ phận**, **Vừa diễn ra** và bảng **Theo quy trình** (có tỷ lệ duyệt). Nút **Nguồn** cạnh mỗi thẻ, mỗi số trong bảng theo quy trình và mỗi dòng định mức mở hộp "Nguồn của số liệu": cách tính, kỳ, nơi lấy dữ liệu, thời điểm tính và tối đa 50 bản ghi mới nhất làm nên số đó (bấm để mở hồ sơ hoặc việc). Với định mức, hộp còn ghi tổng các dòng có khớp số trên thẻ không. Người gửi và người duyệt cũng có nút này trên các thẻ của mình.
+   - **Hỏi trợ lý** mở khung trợ lý ở góc dưới bên phải với câu hỏi điền sẵn, bạn bấm **Hỏi**; **Xem…** mở đúng chỗ xử lý. **▸ Chi tiết** hiện câu đầy đủ và căn cứ.
+2. **Số liệu** luôn hiện, chọn kỳ 7, 30 hoặc 90 ngày ở góc trên: hàng bốn số lớn (so với kỳ trước), **Lưu lượng hồ sơ** (hồ sơ đến và kết thúc mỗi ngày), **Định mức năm**, **Vừa diễn ra** và bảng **Theo quy trình** (có tỷ lệ duyệt). Nút **Nguồn** cạnh mỗi thẻ, mỗi số trong bảng theo quy trình và mỗi dòng định mức mở hộp "Nguồn của số liệu": cách tính, kỳ, nơi lấy dữ liệu, thời điểm tính và tối đa 50 bản ghi mới nhất làm nên số đó (bấm để mở hồ sơ hoặc việc). Với định mức, hộp còn ghi tổng các dòng có khớp số trên thẻ không. Người gửi và người duyệt cũng có nút này trên các thẻ của mình.
 3. **Hộp đen quyết định** và **tổ chức tại một ngày:** hộp đen liệt kê mọi quyết định duyệt, từ chối, bổ sung kèm tác động lúc đó và kết quả kiểm. Chọn một ngày đã qua ở ô **Xem tại ngày** của **Đồ thị tổ chức › Toàn cảnh** để xem thêm từng đơn vị tại ngày đó (người đứng đầu, hạn mức, đã duyệt, đang chờ, số đề nghị) cạnh hôm nay, và những thay đổi từ ngày đó. Ngày trước lần đồng bộ đầu tiên của đơn vị hiện "chưa ghi nhận trước …". Người gửi không đọc được nội dung đã niêm phong; trang theo dõi chỉ báo "Đã niêm phong" hoặc "Niêm phong không khớp".
 4. **Đồ thị tổ chức › Toàn cảnh:** toàn cảnh tổ chức như đồ thị đang giữ. Gõ tên vào ô tìm (có dấu hay không đều được), bấm một kết quả để xem thông tin, nguồn và các liên kết; **Thêm các mục liên quan vào hình** vẽ thêm lân cận (hình tối đa 300 mục), **Xem dạng danh sách** là bản chữ của hình. Chọn một ngày để xem cấu trúc như lúc đó (lịch sử chỉ bắt đầu từ lần đồng bộ đầu của bản cài). **Tải JSON-LD** (ORG, PROV-O) và **Tải NGSI-LD** lưu những gì bạn được đọc; tệp không có tên đăng nhập hay mã người. **Mở màn hình trình chiếu** (`#/trinh-dien`) là màn hình toàn khung: khi có đề nghị được gửi hoặc quyết định, quy trình và bước tương ứng sáng lên và dòng chữ chạy ghi lại.
 5. **Vận hành › Hồ sơ đang chạy:** mỗi quy trình, hồ sơ đang nằm ở bước nào, hồ sơ nào chờ quá lâu. Nút **Đường đi thực tế** so lối thiết kế của phiên bản đang chạy với lối các hồ sơ đã đi: cạnh ngoài thiết kế, cạnh chưa ai đi, bước lặp lại và giờ trung bình mỗi bước.
@@ -192,7 +264,7 @@ Ngân hàng, cơ quan, đối tác nhận văn bản không cần tài khoản.
 
 ## Làm việc qua Claude hoặc ChatGPT
 
-Khi quản trị hệ thống bật cửa MCP, bạn thấy ô **Kết nối trợ lý AI** ở trang **Ứng dụng**. Nối Claude (claude.ai, Claude Code) hoặc ChatGPT vào PlacetFlow thì bạn làm việc hằng ngày bằng lời, với đúng quyền của tài khoản mình. Điều bạn không làm được trên PlacetFlow thì trợ lý cũng không làm được.
+Khi quản trị hệ thống bật cửa MCP, bạn thấy ô **Kết nối trợ lý AI** ở cổng ứng dụng. Nối Claude (claude.ai, Claude Code) hoặc ChatGPT vào PlacetFlow thì bạn làm việc hằng ngày bằng lời, với đúng quyền của tài khoản mình. Điều bạn không làm được trên PlacetFlow thì trợ lý cũng không làm được.
 
 **Kết nối.**
 1. Mở **Kết nối trợ lý AI**: trang cho địa chỉ máy chủ (kết thúc bằng `/mcp`) và mã client `placetflow-mcp`.

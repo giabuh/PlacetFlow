@@ -54,13 +54,15 @@ Từ mã TypeScript, hàm `pack` trong `app/server/studio/package.ts` đổi m�
 
 Mẫu trang chọn `use: "page"` cho cả trang hoặc `use: "blocks"` cho một nhóm khối. Mẫu không nhận biểu mẫu, mã sổ, quy trình liên kết, bộ lọc bước hay quyền xem, vì những thứ đó thuộc về từng ứng dụng. Nút chỉ mở được trang `home`, `create` hoặc `record`.
 
+Trình sửa trang chưa có nút thêm mẫu trang. Hàm `placeLayout` trong `app/server/studio/page-resource.ts` thêm mẫu vào một ứng dụng với mã khối mới và trả về các trường mà quy trình đích không có.
+
 ## Kiểm tra
 
 ```bash
 node scripts/sdk/validate.mts docs/examples/nghi-phep/application.json docs/examples/nghi-phep/resource.json
 ```
 
-Lệnh chạy trên máy của bạn, không gửi gì đi, và dùng cùng bộ kiểm tra với PlacetFlow và Hub. Tệp đạt được tóm tắt theo trang, nhóm, sổ và tiện ích. Tệp lỗi được liệt kê từng chỗ cần sửa. Mã thoát là 0 khi mọi tệp đạt, 1 khi có tệp cần sửa và 2 khi gọi sai cách.
+Lệnh chạy trên máy của bạn, không gửi gì đi, và dùng cùng bộ kiểm tra với PlacetFlow và Hub. Tệp đạt được tóm tắt theo trang, nhóm, sổ và tiện ích. Tệp lỗi được liệt kê chỗ cần sửa, kèm tên trang và khối nếu lỗi nằm ở đó. Lỗi cấu trúc được báo trước; sửa xong thì chạy lại để thấy các lỗi còn lại. Mã thoát là 0 khi mọi tệp đạt, 1 khi có tệp cần sửa và 2 khi gọi sai cách.
 
 JSON Schema bắt lỗi tên trường, kiểu và giới hạn ngay khi soạn. Lệnh trên còn kiểm tra những gì schema không diễn đạt được: vị trí nhóm có được khai báo và sử dụng, trang có trỏ tới trường và bước có thật, và nội dung có email, số điện thoại hay địa chỉ mạng. Công cụ không nhận ra tên người trong nhãn, nên hãy đọc lại toàn bộ chữ trước khi chia sẻ.
 
@@ -68,7 +70,7 @@ JSON Schema bắt lỗi tên trường, kiểu và giới hạn ngay khi soạn.
 
 Chạy Hub trên máy theo [hướng dẫn của Hub](../../hub/README.md) rồi đăng gói vào đó. Trang chi tiết của ứng dụng hiện sơ đồ, từng trang với các khối, vị trí nhóm, sổ và tiện ích cần có. Trang chi tiết của mẫu trang hiện bố cục các khối.
 
-Để thử ứng dụng thật, bấm **Cài từ gói ứng dụng** ở màn hình bắt đầu của khung vẽ trên một máy chủ thử. Chọn `application.json`, chọn nhóm, tạo hoặc chọn sổ rồi mở bản nháp. Chưa có gì được xuất bản ở bước này. Phần chưa nối, như nguồn dữ liệu hay tiện ích chưa cài, được liệt kê để làm tiếp trên khung vẽ.
+Để thử ứng dụng thật, bấm **Cài từ gói ứng dụng** ở màn hình bắt đầu của khung vẽ trên một máy chủ thử. Chọn `application.json`, chọn nhóm, tạo hoặc chọn sổ rồi mở bản nháp. Chưa có gì được xuất bản ở bước này. Bản nháp nằm trong trình duyệt cho tới khi bạn bấm **Lưu bản nháp**. Phần chưa nối, như nguồn dữ liệu hay tiện ích chưa cài, được liệt kê để làm tiếp trên khung vẽ.
 
 ## Đăng lên Hub
 
