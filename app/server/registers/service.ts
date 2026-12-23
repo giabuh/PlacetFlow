@@ -83,11 +83,11 @@ export async function registers(store: Store, actor: Actor, id?: string, body?: 
   }
   if (input.action === 'preview' || input.action === 'insert') {
     if (a.parent && !parent) throw denied()
-    const result = preview(sheet, input.text)
-    if (rows.length + result.length > 1000) return fail('Sổ này giới hạn 1.000 dòng. Hãy giảm số dòng nhập.')
+    const result = preview(sheet, input.text, input.columns)
+    if (rows.length + result.rows.length > 1000) return fail('Sổ này giới hạn 1.000 dòng. Hãy giảm số dòng nhập.')
     if (input.action === 'preview') return result
-    if (result.some(r => r.errors.length) || input.confirm !== true) return fail('Kiểm tra và xác nhận các dòng hợp lệ trước khi nhập.')
-    return save({ action: 'insert', data: result.map(r => r.data) })
+    if (!result.rows.length || result.rows.some(r => r.errors.length) || input.confirm !== true) return fail('Kiểm tra và xác nhận các dòng hợp lệ trước khi nhập.')
+    return save({ action: 'insert', data: result.rows.map(r => r.data) })
   }
   const row = rows.find(r => r.id === input.id)
   const index = input.column

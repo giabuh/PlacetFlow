@@ -44,7 +44,7 @@ try {
   await call(id, undefined, 'admin2', 404)
   const batch = insert('Mã,Mã liên kết,Ghi chú\nA,IT,"A, B"\nB,IT,X')
   const invalid = { ...batch, text: batch.text + '\na,wrong,duplicate' }
-  const rows = await call(id, { ...invalid, action: 'preview' })
+  const { rows } = await call(id, { ...invalid, action: 'preview' })
   assert.equal(rows[2].errors.length, 2)
   await call(id, invalid, 'admin', 400)
   assert.equal((await call(id)).rows.length, 0)
@@ -63,6 +63,13 @@ try {
   await call(id, edit, 'ctsv')
   await call(id, { ...edit, column: 1, revision: 4, action: 'confirm', value: 'Đã xác nhận', confirm: true, reason: 'Kiểm tra' })
   assert.deepEqual((await call(id)).rows[0].fields, ['Đã sửa', 'Đã xác nhận'])
+  const stock = await call('', { name:'Kho', fields:[{ name:'Số lượng', type:'number', required:true }, { name:'Ngày nhập', type:'date' }] })
+  const excel = insert('\uFEFFNgày nhập;Ghi chú;Mã;SL\r\n15/03/2025;"a; b";K1;1.200\r\n5/1/2025;;K2;1.200,5\r\n')
+  assert.deepEqual((await call(stock.id, { ...excel, action:'preview' })).columns, [2, null, 0])
+  await call(stock.id, excel, 'admin', 400)
+  await call(stock.id, { ...excel, columns:[2, 3, 0] })
+  assert.deepEqual((await call(stock.id)).rows.map(r => r.fields), [[1200, '2025-03-15'], [1200.5, '2025-01-05']])
+  console.log('An Excel sheet with Vietnamese numbers, days and separator kept its meaning in PostgreSQL.')
   await call(id, { ...share, revision: 5, reader: null, editor: null })
   await call(id, undefined, 'ctsv', 404)
   const assets = await call('', { name:'Thiết bị', fields: [

@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { defaultWorkspace } from '../../studio/workspace.ts'
-import { checkRecordLink } from '../link.ts'
+import { checkRecordLink, nearMatches } from '../link.ts'
 import type { Book } from '../model.ts'
 
 const id = '11111111-1111-4111-8111-111111111111'
@@ -36,4 +36,10 @@ test('the code must be a required, readable start field and the register must ac
   assert.deepEqual(codes(linked({ 0: 'khongCo' }), start, book), ['field-missing'])
   assert.deepEqual(codes(linked({ 0: 'ten' }), start, undefined), ['register-missing'])
   assert.deepEqual(codes(linked({ 0: 'ten' }), start, { ...book, parent: 'khac' }), ['linked-register'])
+})
+test('a date typed the Vietnamese way finds the row that stores it', () => {
+  const rows = [{ id: 'r', code: 'A', fields: ['An', 5, '2025-03-15', 'Chờ xử lý'], linked: null }]
+  const link = { register: id, code: 'ma', columns: { 2: 'ngay' } }
+  for (const typed of ['15/03/2025', '15-3-2025', '2025-03-15']) assert.deepEqual(nearMatches(book, rows, link, 'B', { ngay: typed }), [{ code: 'A', fields: { ngay: '2025-03-15' } }], typed)
+  assert.deepEqual(nearMatches(book, rows, link, 'B', { ngay: '16/03/2025' }), [])
 })

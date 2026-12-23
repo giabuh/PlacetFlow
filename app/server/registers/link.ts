@@ -4,7 +4,8 @@
 import type { gw as platformGw } from '../infra/platform.ts'
 import type { RecordLink, Workspace } from '../studio/workspace.ts'
 import { HttpError } from '../errors.ts'
-import { controlled, fold, lifecycle, type Book, type Entry } from './model.ts'
+import { typedDay } from '../workflow/day.ts'
+import { bare, controlled, fold, lifecycle, type Book, type Entry } from './model.ts'
 
 export type StartField = { id: string; name?: string; type: string; required?: boolean }
 export type LinkProblem = { code: string; message: string; column?: number; field?: string }
@@ -61,20 +62,21 @@ export const covers = (book: Book, grants: Grant[], link: RecordLink): boolean =
 // fields: only what the asker typed and the row holds too. A guessed code must not open the rest of the row.
 export type Candidate = { code: string; fields: Record<string, string | number> }
 // ĐT-01, dt 1 and Đt01 are one code to a person: no marks, case, separators or leading zeros.
-const plain = (v: unknown) => fold(String(v)).normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+const plain = (v: unknown) => bare(String(v)).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 const plainCode = (v: string) => plain(v).replace(/(^|\D)0+(?=\d)/g, '$1').replaceAll(' ', '')
 
 // Rows a new case may really be about: the same code written differently, or the same person or thing under another code.
 // One shared value is only enough when nothing else was given, so a common value does not list the register.
 export function nearMatches(book: Book, rows: Entry[], link: RecordLink, code: string, values: Record<string, unknown>): Candidate[] {
   const mapped = Object.entries(link.columns).map(([i, field]) => ({ i: Number(i), field })).filter(({ i }) => book.fields[i] && !controlled(book.fields[i]))
-  const wanted = mapped.filter(({ i, field }) => book.fields[i].type !== 'number' && plain(values[field] ?? '').length >= 3)
+    .map(({ i, field }) => ({ i, field, given: plain(book.fields[i].type === 'date' && typedDay(String(values[field] ?? '').trim()) || (values[field] ?? '')) }))
+  const wanted = mapped.filter(({ i, given }) => book.fields[i].type !== 'number' && given.length >= 3)
   const life = book.fields.findIndex((f) => f.type === 'lifecycle')
   return rows.filter((r) => life < 0 || r.fields[life] !== lifecycle.retired)
     .map((r) => ({ r, exact: fold(r.code) === fold(code), code: plainCode(code) !== '' && plainCode(r.code) === plainCode(code),
-      same: wanted.filter(({ i, field }) => plain(r.fields[i]) === plain(values[field])).length }))
+      same: wanted.filter(({ i, given }) => plain(r.fields[i]) === given).length }))
     .filter((m) => m.exact || m.code || (m.same > 0 && m.same >= Math.min(2, wanted.length)))
     .sort((a, b) => Number(b.exact) - Number(a.exact) || Number(b.code) - Number(a.code) || b.same - a.same)
     .slice(0, 5)
-    .map(({ r }) => ({ code: r.code, fields: Object.fromEntries(mapped.filter(({ i, field }) => plain(values[field] ?? '') !== '' && plain(r.fields[i]) === plain(values[field])).map(({ i, field }) => [field, r.fields[i]])) }))
+    .map(({ r }) => ({ code: r.code, fields: Object.fromEntries(mapped.filter(({ i, given }) => given !== '' && plain(r.fields[i]) === given).map(({ i, field }) => [field, r.fields[i]])) }))
 }
