@@ -204,7 +204,7 @@ const UNSUPPORTED = [
   },
 ]
 
-// Page-aware ordering for "Bạn làm được gì?" (top 3 shown first, rest behind "Xem thêm N chức năng").
+// Page-aware ordering for "Bạn làm được gì?" (top 3 shown first, rest behind "Xem thêm N việc").
 const RANK: Record<string, string[]> = {
   'hop-viec': ['duyet-nhanh', 'xep-viec', 'soan-de-nghi', 'kiem-tra-chi', 'nhac', 'soan-y-kien', 'tra-du-lieu', 'giao-tam', 'hoi-trang', 'ly-do-tra-lai', 'huong-dan'],
   'ho-so': ['soan-y-kien', 'hoi-trang', 'duyet-nhanh', 'soan-de-nghi', 'kiem-tra-chi', 'xep-viec', 'tra-du-lieu', 'nhac', 'giao-tam', 'ly-do-tra-lai', 'huong-dan'],

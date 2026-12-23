@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The assistant's talk, kept in the browser for one person until they sign out: a reload, another page or signing in again
-// after an expired session finds it. It can hold what cases say, so signing out removes it, and so does somebody else signing in.
+// after an expired session finds it, and with it the question still being typed. It can hold what cases say, so signing out removes it, and so
+// does somebody else signing in.
 
 import type { DeNghiDraft, HanhDongCard, HoiDapChi, HoiDapCitation, HoiLai, KhaNangPayload, LuaChon, TroLyAnswer } from '../../../../server/tro-ly/types.ts'
 import type { ActionOutcome } from './lam-giup.ts'
@@ -32,7 +33,7 @@ export type ChatAnswer = Partial<Omit<TroLyAnswer, 'answer' | 'citations'>> & {
   dangSoan?: boolean
 }
 export type TalkMessage =
-  | { ai: false; text: string }
+  | { ai: false; text: string; cau?: string; trang?: PageContextRef | null } // cau: the whole question when a short label is shown; trang: the page it was asked on
   | { ai: true; error: string; cau?: string; answer?: undefined; trang?: PageContextRef | null; ketQua?: ActionOutcome; text?: string }
   | { ai: true; error?: undefined; cau?: string; answer: ChatAnswer; trang?: PageContextRef | null; ketQua?: ActionOutcome; text?: string }
 
@@ -40,19 +41,24 @@ export const KEEP = 30
 const PREFIX = 'placetflow-tro-ly:'
 export const keyOf = (user: string | null | undefined): string => PREFIX + (user || 'khach')
 
+const kept = (storage: TalkStorage | null | undefined, user: string | null | undefined): { tin?: unknown; go?: unknown } | null => {
+  try { return JSON.parse(storage?.getItem(keyOf(user)) ?? 'null') } catch { return null }
+}
 export function readTalk(storage: TalkStorage | null | undefined, user: string | null | undefined): TalkMessage[] {
-  try {
-    const d = JSON.parse(storage?.getItem(keyOf(user)) ?? 'null')
-    return Array.isArray(d?.tin) ? d.tin : []
-  } catch { return [] }
+  const tin = kept(storage, user)?.tin
+  return Array.isArray(tin) ? tin : []
+}
+export function readTyped(storage: TalkStorage | null | undefined, user: string | null | undefined): string {
+  const go = kept(storage, user)?.go
+  return typeof go === 'string' ? go : ''
 }
 
 // An answer may still arrive between the press on sign-out and the page leaving.
 let signedOut = false
 let forget = () => {}
-export function writeTalk(storage: TalkStorage | null | undefined, user: string | null | undefined, tin: TalkMessage[]): void {
+export function writeTalk(storage: TalkStorage | null | undefined, user: string | null | undefined, tin: TalkMessage[], go = ''): void {
   if (signedOut) return
-  try { storage?.setItem!(keyOf(user), JSON.stringify({ tin: tin.slice(-KEEP) })) } catch { /* blocked or full: the talk stays in memory */ }
+  try { storage?.setItem!(keyOf(user), JSON.stringify({ tin: tin.slice(-KEEP), ...(go && { go }) })) } catch { /* blocked or full: the talk stays in memory */ }
 }
 
 // The page opened for this person: talks others left here go.
@@ -69,8 +75,8 @@ export function forgetTalk(): void {
   signedOut = true
 }
 
-// The suggestion bubbles: examples not asked yet in this talk.
-export const suggestionsFor = (examples: string[], tin: Array<{ ai: boolean; text?: string }>, n = 3): string[] => examples.filter((e) => !tin.some((m) => !m.ai && m.text === e)).slice(0, n)
+// The suggestions of a page not asked yet in this talk.
+export const suggestionsFor = <S extends { nhan: string }>(list: S[], tin: Array<{ ai: boolean; text?: string }>): S[] => list.filter((s) => !tin.some((m) => !m.ai && m.text === s.nhan))
 
 // The previous turn for the server: the last answer in the talk (the whole question it answered, its text cut short, the question it asked back).
 export function truocTu(tin: TalkMessage[]): { truoc?: { cau: string; traLoi: string; hoiLai?: unknown } } {

@@ -80,7 +80,7 @@ async function xacNhan() {
     const taskId = h.muc![0].id
     dien.value = { taskId, ...h.xacNhan!.dien!, troLy: h.troLy, at: Date.now() }
     if (!(props.trang?.loai === 'ho-so' && props.trang.id === taskId)) navigate?.('task', { id: taskId })
-    emit('xong', { trangThai: 'xong', text: 'Đã điền vào ô quyết định. Anh/chị xem lại rồi tự bấm Xác nhận.' })
+    emit('xong', { trangThai: 'xong', text: 'Đã điền sẵn quyết định. Bạn xem lại rồi tự gửi.' })
     return
   }
   if (cach.value === 'sap-xep') {
@@ -180,9 +180,9 @@ const boQua = () => emit('xong', { boQua: true, trangThai: 'bo-qua', text: 'Đã
       </li>
     </ul>
 
-    <UiDisclosure v-if="h.boQua?.length" class="border-t border-ash py-2">
-      <template #summary>Để lại {{ h.boQua.length }} {{ t('hoSo') }}, anh/chị xem riêng</template>
-      <ul class="mt-1 flex list-disc flex-col gap-0.5 pl-4">
+    <UiDisclosure v-if="h.boQua?.length" class="border-t border-ash px-3 py-1">
+      <template #summary><span class="text-small">Để lại {{ h.boQua.length }} {{ t('hoSo') }}, bạn xem riêng</span></template>
+      <ul class="flex list-disc flex-col gap-0.5 pl-4 text-small text-steel">
         <li v-for="b in h.boQua" :key="b.id">{{ b.dong }}: {{ b.lyDo }}</li>
       </ul>
     </UiDisclosure>
@@ -237,13 +237,13 @@ const boQua = () => emit('xong', { boQua: true, trangThai: 'bo-qua', text: 'Đã
         <UiButton id="bo-qua-lam-giup" size="sm" :disabled="dang" @click="boQua">Bỏ qua</UiButton>
       </div>
       <p class="text-micro text-fog">
-        <template v-if="cach === 'dien'">Chỉ điền sẵn, chưa gửi; anh/chị sửa được rồi tự bấm Xác nhận.</template>
+        <template v-if="cach === 'dien'">Chỉ điền sẵn, chưa gửi. Bạn sửa được rồi tự gửi.</template>
         <template v-else-if="cach === 'sap-xep'">Chỉ đổi thứ tự trên màn hình, không gửi gì.</template>
-        <template v-else-if="h.viec === 'duyet-nhanh'">Máy chủ kiểm lại từng {{ t('hoSo') }} khi duyệt; hộp đen ghi "trợ lý chuẩn bị".</template>
-        <template v-else>Chưa có gì được làm cho tới khi anh/chị bấm.</template>
+        <template v-else-if="h.viec === 'duyet-nhanh'">Máy chủ kiểm lại từng {{ t('hoSo') }} khi duyệt; nhật ký quyết định ghi "trợ lý chuẩn bị".</template>
+        <template v-else>Chưa có gì được làm cho tới khi bạn bấm.</template>
       </p>
     </div>
-    <p v-if="cach === 'tung-dong' && !xong" class="border-t border-ash px-3 py-2 text-micro text-fog">Mỗi dòng một nút; lời nhắc được xếp hàng gửi qua tin nhắn riêng Mattermost (tối đa một lần mỗi ngày cho mỗi người).</p>
+    <p v-if="cach === 'tung-dong' && !xong" class="border-t border-ash px-3 py-2 text-micro text-fog">Mỗi dòng một nút; lời nhắc được gửi qua tin nhắn Chat, mỗi người nhiều nhất một lần mỗi ngày.</p>
     <p v-if="loi" class="border-t border-ash bg-red-tint px-3 py-2 text-micro text-red-deep" role="alert">{{ loi }}</p>
   </section>
 </template>

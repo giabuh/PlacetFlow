@@ -3,7 +3,7 @@
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail,
 // ?slow=1 answers in 1 s, ?stale=1 makes a deploy on the current version answer 409, ?stripped=1 makes an upload lose its spec,
 // ?limited=1 makes the change-impact answers say they were cut short, ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503,
-// ?tiep=1 lets a request that was just sent reach its first reviewer, ?khongAI=1 is a server without a model, ?tacDongCham=<ms> makes the impact of a task take that long. The canvas routes run the
+// ?tiep=1 lets a request that was just sent reach its first reviewer, ?khongAI=1 is a server without a model, ?troLyLoi=1 fails the first question to the assistant, ?tacDongCham=<ms> makes the impact of a task take that long. The canvas routes run the
 // server's own codec and checks on the designer's sample processes.
 import './node-shim.ts'
 import * as F from './fixtures.ts'
@@ -36,6 +36,10 @@ import type { CanvasGraph, CanvasNode } from '../../server/canvas/types.ts'
 import type { PluginManifest } from '../../server/plugins/types.ts'
 import type { UnitApprover, UnitSummary } from '../../server/org/types.ts'
 import type { ProcessSpec } from '../../server/builder/types.ts'
+import { createChuanBi } from '../../server/tro-ly/chuan-bi.ts'
+import { nhanViec } from '../../server/tro-ly/dan-duong.ts'
+import { nhanKhaNang, traLoiKhaNang } from '../../server/tro-ly/kha-nang.ts'
+import { trangOf } from '../../server/tro-ly/ngu-canh.ts'
 
 const params = new URLSearchParams(location.search)
 Object.assign(F.USERS, ACCOUNTS)
@@ -897,8 +901,8 @@ for (const d of state.documents) {
 
 // The live screen's push: `chao`, then every 3 s one scripted event over the mock graph's own processes and steps, with a
 // `: ping` comment between; it stops on cancel or abort. The first events come quickly so the page shows life at once.
-export async function stream(path: string, { signal }: { signal?: AbortSignal; body?: unknown } = {}): Promise<ReadableStream<Uint8Array>> {
-  if (path === '/tro-ly/suy-luan') return suyLuan(signal)
+export async function stream(path: string, { signal, body }: { signal?: AbortSignal; body?: unknown } = {}): Promise<ReadableStream<Uint8Array>> {
+  if (path === '/tro-ly/suy-luan') return suyLuan(body as Record<string, unknown>, signal)
   if (path.startsWith('/thiet-bi/truc-tiep')) return otStream(signal)
   if (!path.startsWith('/ban-sao/truc-tiep')) throw apiError(404, { message: 'Không tìm thấy' })
   const { nodes } = F.banSaoKhung(who)
@@ -950,22 +954,43 @@ function otStream(signal: AbortSignal | undefined): ReadableStream<Uint8Array> {
   })
 }
 
-// The assistant's live reading, one step every 450 ms, then the answer.
-function suyLuan(signal: AbortSignal | undefined): ReadableStream<Uint8Array> {
+// The assistant's live reading, one step every 450 ms, then the answer: what the server's own rules make of the question on the mock's data
+// (what it can do, a prepared action), the drafted request for something to buy, else one answer about spending. ?troLyLoi=1 fails the first question.
+let failing = params.has('troLyLoi')
+async function suyLuan(body: Record<string, unknown>, signal: AbortSignal | undefined): Promise<ReadableStream<Uint8Array>> {
+  // The mock's tasks have readable ids, which the server would refuse.
+  const cau = String(body.cau), page = trangOf(body) ?? (body.trang === 'ho-so' ? { loai: 'ho-so' as const, id: String(body.id) } : null)
+  const get = (path: string) => api(path.replace(/^\/api/, '')).catch(() => null)
+  const post = (path: string, sent: unknown) => api(path.replace(/^\/api/, ''), { method: 'POST', body: sent })
+  const plain = { citations: [], steps: [], search: null, trang: page }
+  const one = (loai: string, nhan: string): [string, unknown][] => [['buoc', { ma: loai, loai, trangThai: 'dang', nhan }], ['buoc', { ma: loai, loai, trangThai: 'xong', nhan }]]
+  const read = async (): Promise<[string, unknown][]> => {
+    if (failing) { failing = false; return [...one('hieu', 'Đọc câu hỏi'), ['loi', { message: 'Trợ lý đang bận, thử lại sau ít phút.' }]] }
+    const leader = user.realm_access.roles.includes('ban-giam-doc'), reviews = state.tasks.length > 0
+    const kn = nhanKhaNang(cau, page)
+    if (kn) return [...one('hieu', 'Xem khả năng hỗ trợ'), ['ket-qua', { ...plain, ...traLoiKhaNang(kn, { trang: page, quyen: { coGui: true, coDuyet: reviews, coNhac: leader, coGiaoTam: leader, chatBat: true } }) }]]
+    const v = nhanViec(cau, page), cb = createChuanBi({ get, post })
+    const h = v.viec === 'duyet-nhanh' ? await cb.duyetNhanh({ text: cau, tien: v.tien }) : v.viec === 'xep-viec' ? await cb.xepViec() : v.viec === 'nhac' ? await cb.nhac({ text: cau })
+      : v.viec === 'soan-y-kien' && page?.loai === 'ho-so' ? await cb.soanYKien({ taskId: page.id, quyetDinh: v.quyetDinh, lyDo: v.lyDo }) : null
+    if (h) return [...one('trang', 'Đọc trang đang mở'), ...one('lam-giup', 'Chuẩn bị việc'), ['ket-qua', { ...plain, ...(h.khongCo ? { answer: { text: h.khongCo, by: 'tro-ly' } }
+      : { answer: { text: `${h.tieuDe}. Bạn xem lại rồi bấm xác nhận.`, by: 'tro-ly' }, hanhDong: { ...h, troLy: { viec: v.viec, cau } } }) }]]
+    if (/mua|thuê|laptop|mực/i.test(cau)) return [...F.suyLuanBuoc().map((e): [string, unknown] => ['buoc', e]), ['ket-qua', F.suyLuanKetQua()]]
+    return [...one('hieu', 'Đọc câu hỏi'), ...one('ngan_sach', 'Ngân sách của Phòng Hành chính'), ...one('viet', 'Viết câu trả lời'), ['ket-qua', { ...F.hoiDapAnswer(), ...(!F.model.on && { answer: { ...F.hoiDapAnswer().answer, by: 'tra-thang' } }), trang: page }]]
+  }
+  const events = await read()
   const enc = new TextEncoder()
-  const events: [string, unknown][] = [...F.suyLuanBuoc().map((e): [string, unknown] => ['buoc', e]), ['ket-qua', F.suyLuanKetQua()]]
   let timer: ReturnType<typeof setTimeout> | undefined
   return new ReadableStream<Uint8Array>({
     start(c) {
       let i = 0
       const next = () => {
         if (i === events.length) { try { c.close() } catch { /* closed */ } return }
-        const [event, data] = events[i++]
+        const [event, data] = events[i++]!
         try { c.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)) } catch { return }
         timer = setTimeout(next, 450)
       }
       next()
-      signal?.addEventListener('abort', () => { clearTimeout(timer); try { c.close() } catch { /* closed */ } }, { once: true })
+      signal?.addEventListener('abort', () => { clearTimeout(timer); try { c.error(new DOMException('stopped', 'AbortError')) } catch { /* closed */ } }, { once: true })
     },
     cancel() { clearTimeout(timer) },
   })

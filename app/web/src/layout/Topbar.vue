@@ -13,7 +13,8 @@ import { news } from '../ui/toast.ts'
 
 defineProps({ busy: String, menuOpen: Boolean, sidebarCollapsed: Boolean,
   // Whether the assistant is open; left out for who has none.
-  assistant: { type: Boolean, default: undefined } })
+  assistant: { type: Boolean, default: undefined },
+  unread: Boolean }) // an answer waits behind it
 const emit = defineEmits(['menu', 'toggle-sidebar', 'search', 'refresh', 'assistant'])
 const told = computed(() => news().length > 0)
 </script>
@@ -36,7 +37,10 @@ const told = computed(() => news().length > 0)
     <div class="flex shrink-0 items-center gap-2" :class="{ 'max-sm:hidden': told }">
       <span role="status" class="text-small text-fog max-lg:sr-only">{{ busy }}</span>
       <UiIconButton icon="refresh-cw" label="Làm mới" :disabled="!!busy" @click="emit('refresh')" />
-      <UiButton v-if="assistant !== undefined" id="open-assistant" icon="sparkles" aria-controls="tro-ly-noi" :aria-expanded="assistant" @click="emit('assistant')">Trợ lý</UiButton>
+      <span v-if="assistant !== undefined" class="relative">
+        <UiButton id="open-assistant" icon="sparkles" title="Trợ lý (Ctrl+J)" aria-keyshortcuts="Control+J Meta+J" aria-controls="tro-ly" :aria-expanded="assistant" @click="emit('assistant')">Trợ lý<span v-if="unread" class="sr-only">, có câu trả lời mới</span></UiButton>
+        <span v-if="unread" id="assistant-unread" class="pointer-events-none absolute -top-1 -right-1 size-3 rounded-pill border-2 border-canvas bg-blue" aria-hidden="true"></span>
+      </span>
     </div>
   </header>
 </template>

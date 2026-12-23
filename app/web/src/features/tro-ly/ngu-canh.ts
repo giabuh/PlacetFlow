@@ -2,6 +2,8 @@
 // The page the assistant panel is asked from (spec trợ lý theo trang): a review task or Tổng quan sets it while it is open.
 // Only which page goes to the server; the server reads the figures again as the asker.
 import { ref } from 'vue'
+import type { KhaNangNut } from '../../../../server/tro-ly/types.ts'
+import { t as word, T } from '../../core/terms.ts'
 
 export type PageContextRef =
   | { loai: 'hop-viec'; id?: undefined; ky?: undefined; ten?: undefined }
@@ -18,8 +20,27 @@ export const thamSo = (t: PageContextRef | null | undefined): { trang?: string; 
 // ↗ on a source: it names an element and the person is still on the page the answer was given for.
 export const chiDuoc = (m: { trang?: PageContextRef | null } | null | undefined, c: { cho?: string } | null | undefined, hienTai: PageContextRef | null | undefined): boolean => Boolean(c?.cho) && cungTrang(m?.trang, hienTai)
 export const moTaTrang = (t: PageContextRef | null | undefined): string => (t?.loai === 'hop-viec' ? 'Việc cần làm' : t?.loai === 'ho-so' ? `Hồ sơ “${t.ten}”` : t?.loai === 'tong-quan' ? `Tổng quan ${t.ky} ngày` : '')
-export const GOI_Y_TRANG: Record<PageContextRef['loai'], string[]> = {
-  'ho-so': ['Hồ sơ này có vượt ngân sách không?', 'Hồ sơ này giống những hồ sơ nào đã duyệt?', 'Các con số trên trang này tính thế nào?'],
-  'hop-viec': ['Việc nào nên duyệt trước?', 'Có việc nào làm vượt ngân sách không?', 'Việc nào duyệt nhanh được?'],
-  'tong-quan': ['Vì sao hồ sơ hay bị từ chối?', 'Con số Hồ sơ kết thúc tính thế nào?', 'Phòng nào sắp hết định mức?'],
+// Three things to begin with on this page, two of them something to do. Each is answered by rules, so they also hold where no model is
+// installed (__tests__/ngu-canh.test.ts asks the server's own readers).
+export function goiYTrang(t: PageContextRef | null | undefined): KhaNangNut[] {
+  if (t?.loai === 'hop-viec') return [
+    { nhan: `Lọc ${word('hoSo')} duyệt nhanh được`, loai: 'gui', cau: 'duyệt giúp các hồ sơ hợp lệ' },
+    { nhan: 'Sắp việc theo thứ tự nên xem', loai: 'gui', cau: 'hôm nay tôi nên duyệt gì trước?' },
+    { nhan: 'Có việc nào làm vượt ngân sách không?', loai: 'gui', cau: 'Có việc nào làm vượt ngân sách không?' },
+  ]
+  if (t?.loai === 'ho-so') return [
+    { nhan: 'Soạn yêu cầu bổ sung', loai: 'dien-o', cau: 'Trả lại, thiếu ' },
+    { nhan: 'Soạn lời từ chối', loai: 'dien-o', cau: 'Từ chối vì ' },
+    { nhan: `${T('hoSo')} này có vượt ngân sách không?`, loai: 'gui', cau: 'Hồ sơ này có vượt ngân sách không?' },
+  ]
+  if (t?.loai === 'tong-quan') return [
+    { nhan: `Nhắc người đang giữ ${word('hoSo')} quá hạn`, loai: 'gui', cau: 'nhắc người duyệt các hồ sơ kẹt' },
+    { nhan: 'Phòng nào sắp hết ngân sách?', loai: 'gui', cau: 'Phòng nào sắp hết ngân sách?' },
+    { nhan: 'Các con số trên trang này tính thế nào?', loai: 'gui', cau: 'Các con số trên trang này tính thế nào?' },
+  ]
+  return [
+    { nhan: `Soạn ${word('deNghi')}`, loai: 'soan', loiHoi: 'Bạn cần gì? Hãy nêu món cần mua hoặc dịch vụ, và số tiền dự kiến nếu biết.', goiY: 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu' },
+    { nhan: 'Ngân sách phòng mình còn bao nhiêu?', loai: 'gui', cau: 'Ngân sách phòng mình còn bao nhiêu?' },
+    { nhan: 'Bạn làm được gì?', loai: 'gui', cau: 'Bạn làm được gì?' },
+  ]
 }

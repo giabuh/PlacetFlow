@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Evaluation runner for the PlacetFlow web assistant (POST /api/tro-ly/suy-luan).
 // Replays the 12 scenarios from app/eval/tro-ly-web-demo-12.json x N repetitions through the exact SSE flow
-// used by TroLyNoi.vue (including multi-turn truoc/nhap serialization from hoi-thoai.ts), starting every repetition
+// used by TroChuyen.vue (including multi-turn truoc/nhap serialization from hoi-thoai.ts), starting every repetition
 // from clean conversation state on the exact same read-only dataset. Never mutates approvals or submits requests.
 // Supports both local Ollama (counting /v1/chat/completions + /api/embed from Ollama logs) and Anthropic Claude Haiku
 // (counting calls, input/output tokens, retries, and USD cost via anthropic-meter.ts while still counting local Ollama embeds).

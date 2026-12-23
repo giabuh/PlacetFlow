@@ -1839,6 +1839,7 @@ export const suyLuanKetQua = () => ({
   rieng: true,
   deNghi: { processId: 'de-nghi-khac:1:4', key: 'de-nghi-khac', name: 'Đề nghị khác gửi Phòng Hành chính - Tổng hợp',
     values: { title: 'Mua 5 laptop cho phòng Marketing, khoảng 80.000.000 đ', note: 'Kèm báo giá của ít nhất 3 nhà cung cấp' },
+    muc: [{ id: 'title', ten: 'Nội dung đề nghị', giaTri: 'Mua 5 laptop cho phòng Marketing, khoảng 80.000.000 đ' }, { id: 'note', ten: 'Thuyết minh', giaTri: 'Kèm báo giá của ít nhất 3 nhà cung cấp' }],
     conThieu: [], buocDuyet: ['Phòng Hành chính - Tổng hợp duyệt'],
     dieu: [{ ma: 'quy-che-chi', ref: 'Điều 5', tieuDe: 'Thẩm quyền duyệt chi' }], boi: 'ai' },
 })

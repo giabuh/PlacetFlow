@@ -33,7 +33,8 @@ defineProps({
   links: Array as PropType<AccountLink[]>,
   ready: Boolean, // the applications are known
   daily: { type: Array as PropType<NavItem[]>, default: () => [] }, // the bar at the bottom of a phone
-  assistant: { type: Boolean, default: undefined },
+  assistant: { type: Boolean, default: undefined }, // open; on a wide screen its column takes room beside the page
+  unread: Boolean,
   error: String,
   // A full-bleed page (the canvas) fills the area under the top bar: no heading row, no page padding.
   bleed: Boolean,
@@ -108,8 +109,8 @@ onBeforeUnmount(() => {
     <Sidebar ref="sidebar" :groups="groups" :current="current" :user="user" :unit="unit" :can-create="canCreate" :links="links" :ready="ready" :open="drawer" :collapsed="rail" :inert="(!drawer && !desktop) || undefined"
       @navigate="navigate" @logout="emit('logout')" @close="closeDrawer" />
     <div :inert="drawer || undefined" class="shell-slide flex min-h-dvh min-w-0 flex-col motion-reduce:transition-none print:ml-0"
-      :class="rail ? 'md:ml-18' : 'md:ml-60'">
-      <Topbar :busy="busy" :assistant="assistant" :menu-open="drawer" :sidebar-collapsed="rail"
+      :class="[rail ? 'md:ml-18' : 'md:ml-60', assistant && 'dock:mr-assistant print:mr-0']">
+      <Topbar :busy="busy" :assistant="assistant" :unread="unread" :menu-open="drawer" :sidebar-collapsed="rail"
         @menu="openDrawer" @toggle-sidebar="toggleSidebar" @search="emit('search')" @refresh="emit('refresh')" @assistant="emit('assistant')" />
       <!-- The page name is the one h1, here, with the way back above it. -->
       <main ref="main" tabindex="-1" class="scroll-mt-16 flex-1 focus:outline-none" :class="bleed ? 'flex min-h-0 flex-col' : 'mx-auto w-full max-w-wide px-4 py-5 sm:px-6 lg:px-8 lg:py-6'">
@@ -124,6 +125,6 @@ onBeforeUnmount(() => {
       <div id="action-bar" class="action-bar"></div>
       <BottomNav v-if="!bleed && daily.length" :items="daily" :current="current" @navigate="navigate" />
     </div>
-    <UiToastStack top-bar />
+    <UiToastStack top-bar :class="assistant && 'dock:right-beside-assistant'" />
   </div>
 </template>

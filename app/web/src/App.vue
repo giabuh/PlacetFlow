@@ -72,7 +72,7 @@ const Workbench = loadPage(() => import('./features/requests/Workbench.vue'))
 const Registers = loadPage(() => import('./features/registers/Registers.vue'))
 // Vue Flow and dagre load only when the canvas opens.
 const Canvas = loadPage(() => import('./features/canvas/Canvas.vue'))
-import TroLyNoi from './features/tro-ly/TroLyNoi.vue'
+import TroLy from './features/tro-ly/TroLy.vue'
 
 import type { DeviceKind } from '../../server/canvas/types.ts'
 import type { DocumentPermissionResponse } from '../../server/documents/types.ts'
@@ -408,10 +408,10 @@ const back = computed(() => {
 })
 // shortcut: chỉ tìm trên dữ liệu BFF đã trả cho chính người đang xem (các trang trên thanh bên, quy trình được gửi,
 // đề nghị của mình, việc của mình, văn bản đã cấp); không mở rộng sang hồ sơ của người khác.
-// The assistant, on every page but the canvas, which needs the whole screen. Its button is in the top bar.
-const hasAssistant = computed(() => hoiDap.value.xem && !['canvas', 'canvasOpen'].includes(route.value.name))
-const assistant = ref<InstanceType<typeof TroLyNoi> | null>(null)
+// The assistant, on every page of the shell but the canvas, which needs the whole screen. Its button is in the top bar.
+const hasAssistant = computed(() => hoiDap.value.xem && !['canvas', 'canvasOpen', 'trinhDien', 'laySo'].includes(route.value.name))
 const assistantOpen = ref(false)
+const assistantUnread = ref(false)
 const searchPages = computed(() => [...searchItems(navCtx.value), ...links.value.filter((l) => l.external).map((l) => ({ id: `link:${l.id}`, title: l.label, sub: 'Mở thẻ mới' })), { id: 'logout', title: 'Đăng xuất' }])
 function openFound(to: { name: string; params: Record<string, string>; query: Record<string, string> }) {
   const link = links.value.find((l) => to.name === `link:${l.id}`)
@@ -448,13 +448,12 @@ onBeforeUnmount(() => {
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
   <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'overview' || route.name === 'appCase'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
-    :busy="busy" :user="user" :unit="unit" :can-create="canCreate(navCtx)" :links="links" :daily="dailyBar(navCtx)" :ready="apps.loaded || !!apps.failed" :assistant="hasAssistant ? assistantOpen : undefined" :error="error"
-    @navigate="openItem" @search="openSearch" @refresh="reloadAll" @assistant="assistant?.toggle()" @logout="logout">
+    :busy="busy" :user="user" :unit="unit" :can-create="canCreate(navCtx)" :links="links" :daily="dailyBar(navCtx)" :ready="apps.loaded || !!apps.failed" :assistant="hasAssistant ? assistantOpen : undefined" :unread="assistantUnread" :error="error"
+    @navigate="openItem" @search="openSearch" @refresh="reloadAll" @assistant="assistantOpen = !assistantOpen" @logout="logout">
     <template v-if="['home', 'mine'].includes(route.name) && canCreate(navCtx)" #page-actions><UiButton id="create" variant="primary" icon="plus" :href="routeOf('catalog')">Tạo {{ t('deNghi') }}</UiButton></template>
     <Home v-if="route.name === 'home'" :context="navCtx" :tasks="tasks" :requests="requests" :processes="processes" :apps="apps" :notice="notice" :busy="busy" />
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
     <Overview v-if="route.name === 'overview'" :apps="apps.value" :busy="busy" :hoi-dap="hoiDap.value.xem" />
-    <TroLyNoi v-if="hasAssistant" ref="assistant" v-model:open="assistantOpen" :busy="busy" />
     <Enrollment v-if="reception && route.name === 'catalog'" :key="route.name" @available="studioCount = $event" />
     <Catalog v-if="route.name === 'catalog'" :studio-count="studioCount" :processes="processes.value" :loaded="processes.loaded" :failed="processes.failed" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->
@@ -502,6 +501,7 @@ onBeforeUnmount(() => {
     <PluginAdmin v-if="route.name === 'plugins' && allowed" :busy="busy" />
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :roles="roles" @installed="loadRoles" />
   </AppShell>
+  <TroLy v-if="hasAssistant" v-model:open="assistantOpen" v-model:unread="assistantUnread" :busy="busy" />
   <QuickSearch :open="searchOpen" :apps="apps.value" :pages="searchPages" :processes="processes.value" :requests="requests.value" :tasks="tasks.value"
     :handled="handled.value.rows" :documents="canSeeDocs ? searchDocs : []" :documents-error="searchDocsError"
     @close="searchOpen = false" @navigate="openFound" />
