@@ -31,6 +31,9 @@ import { newestDefinitions } from '../workflow/newest.ts'
 import { isStudioKey, isSystemProcess, keyOf } from '../workflow/system.ts'
 import { fieldAccess } from '../workflow/task-fields.ts'
 import type { FlowableProcessDefinition } from '../workflow/types.ts'
+import { tallyOf } from './tally.ts'
+import { caseSteps, type FinishedStep } from './steps.ts'
+import { levelUpOf } from '../requests/level-up.ts'
 import { canAct, caseAddress, fieldsOf, fileOf, isNumeric, pagesFor, project, readable, rolesOn, type Grants } from './access.ts'
 import { readDefinition, type Definition } from './definition.ts'
 import type { CaseLinks, MeasureGroup, MeasurePage, RecordDetail, RecordPage, RecordRow, WorkspaceSummary, WorkspaceView } from './types.ts'
@@ -119,7 +122,7 @@ function measureQuery(req: FastifyRequest): { by?: typeof MEASURES[number]; fiel
   if ((by === 'field') !== (field !== undefined)) throw invalid('field')
   return { by, field, sum } as ReturnType<typeof measureQuery>
 }
-const inScope = (r: RecordRow, scope: Scope): boolean => scope === 'all' || (scope === 'mine' ? r.mine : scope === 'waiting' ? r.taskId !== null : r.outcome !== 'open')
+const inScope = (r: RecordRow, scope: Scope): boolean => scope === 'all' || (scope === 'mine' ? r.mine : scope === 'waiting' ? r.taskId !== null : (r.outcome === 'open') === (scope === 'open'))
 const stageOf = (r: RecordRow): string => r.step?.id ?? r.outcome
 
 export function workspaceRoutes(app: FastifyInstance, ctx: Ctx, current: CurrentDefinitions = withoutReleases(latestDefinitions(ctx.gw))): void {
@@ -395,12 +398,13 @@ async function seenIn(svc: string, user: AuthUser, key: string): Promise<{ def: 
 app.get('/api/workspaces/:key/records', async (req): Promise<RecordPage> => {
   const query = recordQuery(req)
   const { def, seen, truncated } = await seenIn(await bffToken(), req.user, keyParam(req))
-  const scoped = seen.map((x) => x.row).filter((r) => inScope(r, query.scope))
+  const rows = seen.map((x) => x.row), scoped = rows.filter((r) => inScope(r, query.scope))
+  if (query.scope === 'waiting') scoped.sort((a, b) => (a.since ?? '').localeCompare(b.since ?? ''))
   const counts: Record<string, number> = Object.fromEntries([...def.flow.steps.map((s) => s.id), ...Object.keys(OUTCOME)].map((id) => [id, 0]))
   for (const r of scoped) counts[stageOf(r)] = (counts[stageOf(r)] ?? 0) + 1
   const hits = scoped.filter((r) => (!query.stages.length || query.stages.includes(stageOf(r)))
     && (!query.q || Object.values(r.values).some((v) => v !== null && [v, showDay(v)].some((x) => fold(String(x)).includes(query.q)))))
-  return { rows: hits.slice(query.offset, query.offset + query.limit), total: hits.length, counts, truncated }
+  return { rows: hits.slice(query.offset, query.offset + query.limit), total: hits.length, counts, tally: tallyOf(rows), truncated }
 })
 
 // Figures over the same cases. A case where a field asked for is not the viewer's to read, or is not a number to add up, is left out
@@ -493,8 +497,12 @@ app.get('/api/workspaces/:key/records/:id', async (req): Promise<RecordDetail> =
   const { user } = req
   const svc = await bffToken()
   const { c, access, holding, done } = await openCase(svc, req)
-  const [tasks, events] = await Promise.all([c.end ? [] : tasksOf(svc, c.id), words().then((terms) => eventsOf(svc, c, access, user, terms))])
-  return { row: rowOf(c, access, user, byCase(tasks), holding), events, done }
+  const [tasks, terms] = await Promise.all([c.end ? [] : tasksOf(svc, c.id), words()])
+  const row = rowOf(c, access, user, byCase(tasks), holding)
+  const current = row.step && row.step.id !== AUTO ? row.step.id : null
+  // A review that went to the next level waits for one person, not for its group; the sender's page names them.
+  const raised = tasks.some((x) => x.taskDefinitionKey === current && levelUpOf(c.vars, x))
+  return { row, ...await historyOf(svc, c, access, user, terms, current, done), done, holders: current && !raised ? access.def.groups.get(current) ?? [] : [] }
 })
 
 // The file of one field of a case, for who reads that field on that case (readable). The address names the field, never the key: a caller
@@ -516,7 +524,8 @@ async function sendFile(req: FastifyRequest, reply: FastifyReply): Promise<Fasti
 // without the names of others, without the decision when one of their steps has read rules, and nothing about papers or data tickets.
 // Steps that leave no line there (staff steps, and decisions older than the trail keeps) come from the engine's finished tasks. They name
 // nobody: the engine only knows the service account that completed them, and no other screen says who did a staff step.
-async function eventsOf(svc: string, c: Case, { def, grants }: Access, user: AuthUser, terms: Terms): Promise<RecordDetail['events']> {
+// The steps follow the same rules; own: the finished tasks of this person, by id.
+async function historyOf(svc: string, c: Case, { def, grants }: Access, user: AuthUser, terms: Terms, current: string | null, own: string[]): Promise<Pick<RecordDetail, 'events' | 'steps'>> {
   const whole = grants.starter || grants.manager
   const limited = [...grants.current, ...grants.past.flat()].some((step) => fieldAccess(def.policy, step).restricted)
   const tickets = whole ? await gw<Parameters<typeof phieuEvents>[0]>(svc, `/data/phieu_du_lieu?ho_so=eq.${enc(c.id)}&select=phong_ban,trang_thai,tao_luc,doi_luc,khop_luc&order=id`)
@@ -531,14 +540,18 @@ async function eventsOf(svc: string, c: Case, { def, grants }: Access, user: Aut
     // A timer or a stopped case ends a task with a reason: nobody completed it.
     .filter((x) => x.processInstanceId === c.id && x.endTime && !x.deleteReason)
     .toSorted((a, b) => Date.parse(b.endTime!) - Date.parse(a.endTime!))
+  const untold: FinishedStep[] = []
   const steps = finished.flatMap((x) => {
     const step = def.flow.steps.find((s) => s.id === x.taskDefinitionKey)
     const name = x.name || step?.name || x.taskDefinitionKey
+    const keep = () => { untold.push({ id: x.id, step: x.taskDefinitionKey, name, at: iso(x.endTime)! }) }
     if (step?.kind === 'revise') return supplements-- > 0 ? [] : [{ at: x.endTime, text: `Bổ sung ${t(terms, 'hoSo')}` }]
-    if (step?.kind !== 'review') return [{ at: x.endTime, text: `${name}: đã hoàn thành` }]
+    if (step?.kind !== 'review') { keep(); return [{ at: x.endTime, text: `${name}: đã hoàn thành` }] }
     const left = told.get(name) ?? 0
     told.set(name, left - 1)
-    return left > 0 ? [] : [{ at: x.endTime, text: `${name}: đã xử lý` }]
+    if (left > 0) return []
+    keep()
+    return [{ at: x.endTime, text: `${name}: đã xử lý` }]
   })
   const events: { at: string | null | undefined; text: string }[] = [
     { at: c.start, text: def.workspace?.create || `Gửi ${t(terms, 'deNghi')}` },
@@ -550,6 +563,8 @@ async function eventsOf(svc: string, c: Case, { def, grants }: Access, user: Aut
     ...paperEvents(papers, terms, grants.starter),
     ...phieuEvents(tickets),
   ]
-  return events.flatMap((e) => { const at = iso(e.at); return at ? [{ at, text: e.text }] : [] }).sort((a, b) => a.at.localeCompare(b.at))
+  return { events: events.flatMap((e) => { const at = iso(e.at); return at ? [{ at, text: e.text }] : [] }).sort((a, b) => a.at.localeCompare(b.at)),
+    steps: caseSteps(def.graph, { trail, finished: untold, current, ended: !!c.end, approved: !!c.end && outcomeOf(c.endId, c.why) === 'approved' },
+      { username: user.username, whole, limited, own: new Set(own) }) }
 }
 }

@@ -53,10 +53,10 @@ test('a group of blocks goes into the page that is open, also a generated one', 
   const flow = flowFor('nhap-kho')
   const item = { ...board, use: 'blocks' as const, blocks: [{ id: 'stats', type: 'stats', title: 'Trong tháng' }] as Block[] }
   const r = placed(placeLayout(flow, defaultWorkspace(), item, { page: 'home', index: 1 }))
-  assert.deepEqual(r.workspace.pages[0].blocks.map((b) => b.id), ['stats', 'stats-2', 'tasks', 'records'])
+  assert.deepEqual(r.workspace.pages[0].blocks.map((b) => b.id), ['records', 'stats'])
   assert.deepEqual(resolveApp(flow, r.workspace).findings, [])
   assert.equal(placeLayout(flow, defaultWorkspace(), item).ok, false)
   assert.equal(placeLayout(flow, defaultWorkspace(), item, { page: 'khong-co' }).ok, false)
-  const many = { ...item, blocks: Array.from({ length: 58 }, (_, i) => ({ id: 'b' + i, type: 'divider' as const })) }
+  const many = { ...item, blocks: Array.from({ length: 60 }, (_, i) => ({ id: 'b' + i, type: 'divider' as const })) }
   assert.equal(placeLayout(flow, defaultWorkspace(), many, { page: 'home' }).ok, false)
 })
