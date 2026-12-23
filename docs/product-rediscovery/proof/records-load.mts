@@ -21,7 +21,8 @@ const paths: [string, string][] = [['records, 50 rows', '/records'], ['records, 
 console.log(`Synthetic engine, ${DELAY} ms per call. Median of 5.`)
 console.log('| Cases | Viewer | Request | Seen | Calls | Time, ms | Answer, KB | Truncated |\n|---:|---|---|---:|---:|---:|---:|---|')
 for (const size of [100, 1000, 2000, 2500]) {
-  state.cases = Array.from({ length: size }, (_, i) => caseOf(i))
+  // Newest first, as the query asks: the fake engine keeps the order it is given.
+  state.cases = Array.from({ length: size }, (_, i) => caseOf(size - 1 - i))
   for (const [viewer, person] of people) for (const [name, path] of paths) {
     await get(person, '/' + KEY + path)
     const times: number[] = []
@@ -37,5 +38,10 @@ for (const size of [100, 1000, 2000, 2500]) {
     const kb = (n: number) => Math.round(n / 102.4) / 10
     console.log(`| ${size} | ${viewer} | ${name} | ${answer.body.total ?? answer.body.count} | ${calls} | ${Math.round(times.sort((a, b) => a - b)[2])} | ${kb(Buffer.byteLength(answer.text))} | ${answer.body.truncated ? 'yes' : 'no'} |`)
   }
+}
+// The last size is over the limit. A search runs on the cases that were read, so it cannot find one that was cut.
+for (const i of [state.cases.length - 1, 0]) {
+  const { body } = await get<{ total: number; truncated: boolean }>('quan.ly', '/' + KEY + '/records?q=' + encodeURIComponent('Đề nghị số ' + i))
+  console.log(`Manager searches the ${i ? 'newest' : 'oldest'} of ${state.cases.length} cases by title: ${body.total} found, truncated ${body.truncated}`)
 }
 for (const close of closers) await close()

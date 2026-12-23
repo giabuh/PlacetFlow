@@ -151,6 +151,7 @@ test('a chart, a register, a linked workflow and a condition are set from lists'
   const blocks = () => last().pages[0].blocks
   await ui.click('pb-tab-library')
   await ui.click('pb-add-register')
+  assert.match(ui.text, /Chỉ người được xem sổ này mới thấy khối/)
   await choose(ui, 'pb-register', 'Kho hàng')
   assert.equal(last().registers.length, 1)
   await ui.click('pb-add-button')

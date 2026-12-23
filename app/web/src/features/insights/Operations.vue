@@ -106,14 +106,14 @@ watch(inject(RELOAD)!, loadAll)
 
 <template>
   <div class="flex flex-col gap-4">
-    <div v-if="processes.length" class="flex flex-wrap items-end justify-between gap-3">
-      <p v-if="board && board.open" role="status" class="min-w-0 text-small text-slate wrap-anywhere">
+    <div v-if="processes.length" class="flex flex-wrap items-end gap-3">
+      <p v-if="board && board.open" role="status" class="mr-auto min-w-0 text-small text-slate wrap-anywhere">
         <component :is="openList ? 'a' : 'span'" :id="openList ? 'so-dang-mo' : undefined" :href="openList ?? undefined" :class="openList && 'font-semibold text-blue-deep hover:underline'">{{ board.open }} {{ noun }} đang mở</component><span> · </span>
         <span :class="board.overdue > 0 ? 'font-semibold text-red-deep' : 'text-fog'">
           {{ board.overdue }} {{ noun }} chờ quá {{ overdueDays(board.overdueHours) }} ngày
         </span>
       </p>
-      <span v-else class="min-w-0"></span>
+      <span v-else class="mr-auto"></span>
       <div class="flex w-full flex-col gap-1.5 sm:w-72">
         <label for="operations-process" class="text-small font-medium wrap-anywhere">Ứng dụng</label>
         <UiSelect id="operations-process" :model-value="selectedKey" :options="processes.map((p) => ({ value: p.key, label: p.name }))" :disabled="!!busy"

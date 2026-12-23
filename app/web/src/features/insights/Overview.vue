@@ -461,7 +461,7 @@ function onBulletinOpen(l: BulletinLink) {
           <template #actions>
             <UiInfo id="quy-trinh-ghi-chu" :lines="['Đang chạy là số hiện tại; các cột khác tính trong kỳ.', 'Bấm vào số để xem danh sách hoặc nguồn.']" />
           </template>
-          <p v-if="!data.table.length" class="py-6 text-center text-body text-fog">Bạn chưa phụ trách ứng dụng nào.<template v-if="data.view === 'admin'"> <a :href="routeOf('canvas')" class="font-semibold text-blue-deep hover:underline">Tạo ứng dụng</a></template></p>
+          <p v-if="!data.table.length" class="py-6 text-center text-body text-fog">Bạn chưa phụ trách ứng dụng nào.<template v-if="data.view === 'admin'"><a :href="routeOf('canvas')" class="mt-2 block font-semibold text-blue-deep hover:underline">Tạo ứng dụng</a></template></p>
           <template v-else>
             <!-- Wide screens: 5-column table with 2-colour bar + ✓ / ✕ source links and folded zero-activity rows. -->
             <div class="hidden overflow-x-auto md:block">
