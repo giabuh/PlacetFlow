@@ -676,6 +676,33 @@ test('the inbox lists the newest task first, so a new one is never pushed to a l
   for (const p of state.paths.filter((p) => p.path === '/workflow/query/tasks')) assert.deepEqual([p.body!.sort, p.body!.order], ['createTime', 'desc'])
 })
 
+test('a row and a task name their sender, by the staff list or by the record the case looked up, else by login', async (t) => {
+  const looked = { sv_found: true, sv_full_name: 'Nguyễn Văn An' }
+  const row = (initiator: string, variables: Record<string, unknown> = {}) => [{ id: 't1', taskDefinitionKey: 'ctsvReview', name: 'Duyệt', processDefinitionId: 'xac-nhan-sinh-vien:1:7',
+    variables: Object.entries({ initiator, ...variables }).map(([name, value]) => ({ name, value })) }]
+  const staff = [{ ma_cb: 'nv.hcth', ho_ten: 'Đỗ Minh Hải' }]
+  for (const [initiator, vars, name] of [['nv.hcth', {}, 'Đỗ Minh Hải'], ['sv1', looked, 'Nguyễn Văn An'], ['sv1', {}, null]] as const) {
+    const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] }, queryTasks: row(initiator, vars), vars: { initiator, ...vars },
+      route: (path) => path.startsWith('/data/ns_can_bo?select=ma_cb,ho_ten&ma_cb=in.') ? staff.filter((s) => decodeURIComponent(path).includes(`"${s.ma_cb}"`)) : path === '/data/nguon_du_lieu' ? Object.values(SOURCES) : undefined })
+    state.task = { ...state.task, processDefinitionId: 'xac-nhan-sinh-vien:1:7' }
+    assert.equal((await call('/api/tasks', undefined, 'GET')).json()[0].initiatorName, name)
+    assert.equal((await call('/api/tasks/t1', undefined, 'GET')).json().initiatorName, name)
+  }
+  // Without the staff list the inbox still opens.
+  const { call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] }, queryTasks: row('nv.hcth'), route: (path) => { if (path.startsWith('/data/ns_can_bo')) throw new Error('down'); return undefined } })
+  const res = await call('/api/tasks', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json()[0].initiatorName, null)
+})
+
+test('a row says what the case would spend and whether it waited too long', async (t) => {
+  const task = (id: string, days: number, spent: Record<string, unknown>) => ({ id, taskDefinitionKey: 'ctsvReview', name: 'Duyệt', processDefinitionId: 'xac-nhan-sinh-vien:1:7',
+    createTime: new Date(Date.now() - days * 864e5 - 1000).toISOString(), variables: Object.entries(spent).map(([name, value]) => ({ name, value })) })
+  const { call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] },
+    queryTasks: [task('a', 1, { ledgerAmount: 'soTien', ledgerUnit: 'donVi', soTien: 36000000 }), task('b', 4, { soTien: 5 })] })
+  assert.deepEqual((await call('/api/tasks', undefined, 'GET')).json().map((r: Record<string, unknown>) => [r.id, r.amount, r.overdue]), [['a', 36000000, false], ['b', null, true]])
+})
+
 const LOOKED_UP = { sv_found: true, sv_student_id: 'sv1', sv_full_name: 'Nguyễn Văn An', sv_class_name: 'K22', sv_faculty: 'CNTT', sv_status: 'dang-hoc', sv_disciplined: false,
   hm_found: false, ruleOk: false, ruleReasons: 'Đã đủ số giấy vay vốn; Đang bị kỷ luật' }
 
