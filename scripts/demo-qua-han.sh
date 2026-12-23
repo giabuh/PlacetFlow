@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Demo: make the oldest waiting review task look N days old (default 4, over the 72-hour threshold), so the leaders'
-# "Hôm nay anh/chị cần biết" shows an overdue card with Nhắc and Giao tạm. Only the task's creation time changes, in
+# "Cần bạn xử lý" shows late reviews with Nhắc người duyệt and Giao người khác. Only the task's creation time changes, in
 # Flowable's tables; the original is kept and put back by hoan-tac.
 #   DEMO=1 scripts/demo-qua-han.sh lui [số ngày]
 #   DEMO=1 scripts/demo-qua-han.sh hoan-tac

@@ -617,7 +617,7 @@ async function behaviour(browser: PwBrowser): Promise<void> {
   report((await hash(page)) === twoFilters && (await page.locator('#tasks-process').inputValue()) === 'xac-nhan-sinh-vien', `xác nhận một việc thì về ${twoFilters} với bộ lọc cũ`)
   await page.close()
 
-  // A reviewer with nothing in the period sees the chart say so, not an empty frame.
+  // A reviewer with nothing in the period reads so in the place of the bars.
   page = await open(browser, `?as=ctsv&empty=1${routeOf('overview')}`, 1440)
   report((await page.getByText('Chưa có dữ liệu trong kỳ').count()) === 1, 'Tổng quan ctsv ?empty=1: hiện "Chưa có dữ liệu trong kỳ"')
   await page.close()
@@ -721,7 +721,7 @@ async function canvasChecks(browser: PwBrowser): Promise<void> {
   report(!!stepRing && !stepRing.hasDiagram && stepRing.arrows > 0 && stepRing.border !== stepRing.plainBorder && stepRing.fill !== stepRing.plainFill,
     `Đề nghị: thanh bước có mũi tên, không vẽ sơ đồ khối và tô nổi bước hiện tại (${stepRing?.fill} / ${stepRing?.border})`)
   // The seal link is for leaders (the black box refuses everyone else); the requester sees the badge only.
-  report(await page.locator('a[href^="#/hop-den/"]').count() === 0, 'Đề nghị: người gửi thấy nhãn niêm phong, không thấy liên kết sang Hộp đen')
+  report(await page.locator('a[href^="#/hop-den/"]').count() === 0, 'Đề nghị: người gửi thấy bản ghi quyết định, không thấy liên kết sang Nhật ký quyết định')
   await page.close()
 
   page = await newPage(browser, { viewport: { width: 1440, height: 900 } })
@@ -731,9 +731,9 @@ async function canvasChecks(browser: PwBrowser): Promise<void> {
   report(!(await go(page, '?as=sv', ['docs'])), 'sv bị chuyển khỏi Văn bản')
   report(await go(page, '?as=ctsv', ['docs']), 'ctsv mở được Văn bản')
   report(await go(page, '?as=ctsv', ['overview']), 'ctsv mở được Tổng quan')
-  // A bulletin item opens where it is handled: a unit's quota source, a node of the twin.
+  // A bulletin item opens where it is handled: a unit's budget, a node of the twin.
   await go(page, '?as=lead', ['overview', {}, { 'dinh-muc': 'qtvt' }])
-  report(await page.getByRole('dialog').getByText('Định mức', { exact: false }).count() > 0, 'lead mở Tổng quan?dinh-muc=qtvt thì thấy nguồn định mức đó')
+  report(await page.locator('#dinh-muc-qtvt.ring-2').count() === 1, 'lead mở Tổng quan?dinh-muc=qtvt thì tới đúng ngân sách đó')
   await go(page, '?as=lead', ['banSao', {}, { nut: 'Unit:kho' }])
   report(await page.getByText('Nguồn: view · ns_don_vi').count() > 0, 'lead mở Toàn cảnh?nut=Unit:kho thì thẻ của nút đó mở sẵn')
   report(!(await go(page, '?as=sv', ['settings'])), 'sv bị chuyển khỏi Cài đặt')
@@ -1013,7 +1013,7 @@ try {
     report(!(await go(svPage, '?as=sv', ['operations'])), 'bản đồ vận hành: sv mở #/van-hanh bị chuyển về cổng ứng dụng')
     await svPage.close()
   }
-  // The device page (Thiết bị / Bản sao số, server/ot), at the three widths of its task: with readings (the breaching metric
+  // The device page (Thiết bị, server/ot), at the three widths of its task: with readings (the breaching metric
   // open with its history and linked request) and the install with no simulator (?empty=1).
   if (want('thiet-bi')) {
     for (const w of [375, 768, 1280]) {
@@ -1022,7 +1022,7 @@ try {
         report(await go(page, `?as=lead${flag}`, ['thietBi']), `lead/${name}/${w}: mở #/thiet-bi`)
         await shoot(page, `lead-${name}-${w}`, `lead/${name}/${w}`)
         report(flag
-          ? (await page.getByText('Chưa có số liệu cảm biến').count()) === 1
+          ? (await page.getByText('Chưa có thiết bị nào gửi số đo').count()) === 1
           : (await page.getByRole('link', { name: /Sửa điều hòa Phòng máy chủ/ }).count()) === 1,
         `lead/${name}/${w}: ${flag ? 'trang trống khi chưa có số liệu' : 'chỉ số vượt ngưỡng mở sẵn, có đề nghị liên kết'}`)
         await page.close()
