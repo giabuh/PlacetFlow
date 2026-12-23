@@ -12,11 +12,13 @@ import { createRequire } from 'node:module'
 import type { AddressInfo } from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { CanvasField, CanvasGraph, CanvasNode } from '../../../app/server/canvas/types.ts'
+import { graphToPackage } from '../../../app/server/canvas/write.ts'
 import { openPackage, pack, unpack } from '../../../app/server/studio/package.ts'
 import { applicationTemplates } from '../../../app/server/studio/templates.ts'
 import { defaultWorkspace } from '../../../app/server/studio/workspace.ts'
 import type { MeasurePage, RecordDetail, RecordPage, WorkspaceSummary, WorkspaceView } from '../../../app/server/workspaces/types.ts'
 import { instrumentRepair, instruments } from '../../../app/test/support/instrument-repair.ts'
+import { readZip } from '../../../app/web/src/features/canvas/model/zip-read.ts'
 
 const jose = createRequire(new URL('../../../app/package.json', import.meta.url))('jose') as typeof import('../../../app/node_modules/jose')
 if (process.argv[2] === 'keys') {
@@ -897,9 +899,9 @@ try {
   await check('an uploaded file that issues a paper past its approval is refused, the same file put right is taken', async () => {
     await ensureRoles(['tai-quan-ly', 'tai-duyet'])
     const admin: User = { name: 'tai.quan-ly', roles: ['quan-tri-quy-trinh', 'tai-quan-ly'] }
-    const answers = (writable = true) => '<extensionElements><flowable:formProperty id="decision" name="Quyết định" type="enum" required="true"' + (writable ? '' : ' writable="false"') + '>' +
+    const answers = (rights = '') => '<extensionElements><flowable:formProperty id="decision" name="Quyết định" type="enum" required="true"' + rights + '>' +
       [['duyet', 'Duyệt'], ['tu-choi', 'Từ chối'], ['bo-sung', 'Yêu cầu bổ sung']].map(([id, name]) => '<flowable:value id="' + id + '" name="' + name + '"/>').join('') + '</flowable:formProperty></extensionElements>'
-    const approval = (id: string, name: string, more = '', writable = true) => '<userTask id="' + id + '" name="' + name + '" flowable:candidateGroups="tai-duyet"' + more + '>' + answers(writable) + '</userTask>'
+    const approval = (id: string, name: string, more = '', rights = '') => '<userTask id="' + id + '" name="' + name + '" flowable:candidateGroups="tai-duyet"' + more + '>' + answers(rights) + '</userTask>'
     const flow = (id: string, from: string, to: string, when = '') => '<sequenceFlow id="' + id + '" sourceRef="' + from + '" targetRef="' + to + '"' +
       (when ? '><conditionExpression xsi:type="tFormalExpression">${' + when + '}</conditionExpression></sequenceFlow>' : '/>')
     const yes = "decision == 'duyet'", no = "decision != 'duyet'"
@@ -912,7 +914,10 @@ try {
       'tai-mac-dinh': flow('a', 'start', 'mot') + approval('mot', 'Duyệt một', ' default="b"') + flow('b', 'mot', 'cap', yes) + flow('c', 'mot', 'end-rejected', "decision == 'tu-choi'"),
       // The second step only shows the decision, so a refusal passes through it to the paper.
       'tai-chi-doc': flow('a', 'start', 'mot') + approval('mot', 'Duyệt một') + '<exclusiveGateway id="re" default="c"/>' + flow('r', 'mot', 're') + flow('b', 're', 'cap', yes) + flow('c', 're', 'hai') +
-        approval('hai', 'Xem lại', '', false) + flow('d', 'hai', 'cap'),
+        approval('hai', 'Xem lại', '', ' writable="false"') + flow('d', 'hai', 'cap'),
+      // The step after the approval asks for the decision again without showing it, so nobody sees what is answered there.
+      'tai-an': flow('a', 'start', 'mot') + approval('mot', 'Duyệt một') + '<exclusiveGateway id="re" default="c"/>' + flow('r', 'mot', 're') + flow('b', 're', 'hai', yes) + flow('c', 're', 'end-rejected') +
+        approval('hai', 'Xem lại', '', ' writable="true" readable="false"') + flow('d', 'hai', 'cap'),
       // Two approvals side by side share one answer: a yes to the second can let the refusal of the first by.
       'tai-hai-duong': flow('a', 'start', 'mot') + approval('mot', 'Duyệt một') + '<exclusiveGateway id="re" default="c"/>' + flow('r', 'mot', 're') + flow('b', 're', 'cap', yes) + flow('c', 're', 'end-rejected') +
         flow('d', 'start', 'hai') + approval('hai', 'Duyệt hai') + flow('e', 'hai', 'end-rejected'),
@@ -928,6 +933,45 @@ try {
     assert.deepEqual(got, Object.fromEntries(Object.keys(wrong).map((k) => [k, [400, 0]])))
     ok(await call(admin, '/admin/processes', file('tai-dung', right)), 'the right one')
     assert.equal(await deployed('tai-dung'), 1)
+  })
+  await check('the file of a deployed process: downloaded with its table, taken again unchanged, and nobody but its managers learns of it', async () => {
+    await ensureRoles(['tai-quan-ly', 'tai-duyet'])
+    const admin: User = { name: 'tai.quan-ly', roles: ['quan-tri-quy-trinh', 'tai-quan-ly'] }
+    const at = '/admin/processes/tai-bang/file', sources = {}
+    const drawn = JSON.parse(readFileSync(new URL('../../../app/server/canvas/__tests__/fixtures/minimal.json', import.meta.url), 'utf8')) as CanvasGraph
+    Object.assign(drawn.process, { key: 'tai-bang', managers: ['tai-quan-ly'], starters: ['tai-duyet'] })
+    for (const n of drawn.nodes) if (n.kind === 'approval') n.props.groups = ['tai-duyet']
+    drawn.lookups = []; drawn.nodes = drawn.nodes.filter((n) => n.id !== 'lookup1')
+    drawn.edges = drawn.edges.filter((e) => e.source !== 'lookup1').map((e) => (e.target === 'lookup1' ? { ...e, target: 'rule1' } : e))
+    Object.assign(drawn.tables[0]!, { inputs: [{ var: 'soTien', type: 'number', label: 'Số tiền' }] }); drawn.tables[0]!.rows[0]!.cells = ['> 1000']
+    const made = graphToPackage(drawn, { sources }), sent = [{ name: 'tai-bang.bpmn20.xml', content: made.bpmn }, ...Object.entries(made.dmns).map(([name, content]) => ({ name: 'tai-bang.' + name + '.dmn', content }))]
+    assert.equal(sent.length, 2, 'one table')
+    ok(await call(admin, '/admin/processes', { files: sent }), 'first upload')
+    const fetched = async () => {
+      const r = await fetch('http://127.0.0.1:' + port + '/api' + at, { headers: { connection: 'close', authorization: 'Bearer ' + await tokenOf(admin) } })
+      const bytes = new Uint8Array(await r.arrayBuffer())
+      // Never drawn by the browser: a download without a type of its own (infra/stored-file.ts).
+      assert.deepEqual([r.status, r.headers.get('content-type'), r.headers.get('content-disposition'), r.headers.get('cache-control')], [200, 'application/octet-stream', "attachment; filename*=UTF-8''tai-bang.zip", 'no-store'])
+      return readZip(bytes)
+    }
+    const versions = async () => (await raw<{ total: number }>('/workflow/repository/process-definitions?key=tai-bang')).total
+    const files = await fetched()
+    assert.deepEqual(files.map((f) => f.name).sort(), sent.map((f) => f.name).sort())
+    assert.ok(files.every((f) => !/__[0-9a-f]{32}/.test(f.content)), 'the keys of the engine are not in it')
+    assert.equal(await versions(), 1, 'reading changes nothing')
+    const again = ok(await call<{ unchanged?: boolean }>(admin, '/admin/processes', { files }), 'uploaded as it was downloaded'), after = await versions()
+    console.log('     uploaded as downloaded: unchanged ' + (again.unchanged ?? false) + ', versions ' + after)
+    assert.deepEqual(await fetched(), files, 'the same file comes back')
+    assert.equal(ok(await call<{ unchanged?: boolean }>(admin, '/admin/processes', { files }), 'and once more').unchanged, true)
+    assert.equal(await versions(), after)
+    // It still runs, with its table: a case passes the rule and waits for the approval.
+    const sender: User = { name: 'tai.gui', roles: ['tai-duyet'] }, [now] = (await raw<{ data: { id: string }[] }>('/workflow/repository/process-definitions?key=tai-bang&latest=true')).data
+    const { process_instance_id: id } = ok(await call<{ process_instance_id: string }>(sender, '/requests', { processId: now.id, requestId: randomUUID(), values: { title: 'Thử', soTien: 5000 } }))
+    await until('the approval', async () => (await raw<{ data: { taskDefinitionKey: string }[] }>('/workflow/runtime/tasks?processInstanceId=' + id)).data[0]?.taskDefinitionKey === 'approval1', 60)
+    for (const who of [probe.stranger, { name: 'tai.khac', roles: ['quan-tri-quy-trinh', 'nhom-la'] }, { name: 'tai.thuong', roles: ['tai-quan-ly'] }]) {
+      const no = await call(who, at), none = await call(who, '/admin/processes/khong-co/file')
+      assert.deepEqual([no.status, no.text], [404, none.text], who.name + ' cannot tell it from one that does not exist')
+    }
   })
   await check('the catalog names every process someone may start, 120 of one name', async () => {
     const ids = Array.from({ length: 120 }, (_, i) => 'nhieu-' + i), form = new FormData()

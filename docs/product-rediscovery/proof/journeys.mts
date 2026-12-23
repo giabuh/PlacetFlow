@@ -42,7 +42,7 @@ async function get<T>(u: Person, path: string): Promise<T> {
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
 const errors: string[] = []
-let answers = 0
+let answers = 0, signedOut = 0
 async function signIn(u: Person, width: 1440 | 390): Promise<Page> {
   const phone = width === 390
   const context = await browser.newContext({ viewport: { width, height: phone ? 844 : 900 }, reducedMotion: 'reduce', locale: 'vi-VN', ...(phone && { hasTouch: true, isMobile: true }) })
@@ -58,6 +58,7 @@ async function signIn(u: Person, width: 1440 | 390): Promise<Page> {
       return route.fulfill({ status: 302, headers: { location: back.href } })
     }
     if (url.pathname.endsWith('/token')) return route.fulfill({ json: { access_token: await token(u), id_token: await token(u, { nonce, aud: 'placetflow-web' }), refresh_token: await token(u, { typ: 'Refresh' }), expires_in: 7200, token_type: 'Bearer' } })
+    if (url.pathname.endsWith('/logout')) { signedOut++; return route.fulfill({ status: 302, headers: { location: url.searchParams.get('post_logout_redirect_uri')! } }) }
     return route.fulfill({ status: 404 })
   })
   const page = await context.newPage()
@@ -179,7 +180,7 @@ try {
   await button('Xuất bản').click()
   await dialog().waitFor()
   // The name of the machine was left open above. The server refuses, and the way back leads to that very place.
-  await seen('Chọn trường cho cột bắt buộc “Tên máy”.')
+  await seen('Chọn mục cho cột bắt buộc “Tên máy”.')
   assert.equal(await dialog().getByRole('button', { name: /^Xuất bản/ }).isDisabled(), true)
   // One remark for a group, however many steps it has.
   assert.equal(await dialog().getByRole('listitem').filter({ hasText: 'Tổ kỹ thuật ' + run }).count(), 1)
@@ -239,7 +240,7 @@ try {
   // The employee and the colleague, once with each of them on a phone. The second case is dear enough to need an approval.
   const records = async (u: Person) => {
     const [app] = await get<{ key: string }[]>(u, '/workspaces')
-    return (await get<{ rows: { title: string; outcome: string; step: { name: string } | null }[] }>(u, '/workspaces/' + app.key + '/records')).rows
+    return (await get<{ rows: { title: string; outcome: string; step: { name: string } | null; values: Record<string, unknown> }[] }>(u, '/workspaces/' + app.key + '/records')).rows
   }
   for (const { sender, fitter, code, typed, name, cost } of [
     { sender: 1440, fitter: 390, code: 'MAY-01', typed: 'may01', name: 'Máy tiện số 1', cost: 1200000 },
@@ -320,6 +321,50 @@ try {
     assert.deepEqual((await records(people.sender)).filter((r) => r.title === name).map((r) => [r.outcome, r.step]), [['approved', null]])
     console.log('Case of ' + name + ' passed: sender ' + sender + ' px, colleague ' + fitter + ' px')
   }
+  // The answer to a first send is lost. The person corrects the form and sends it again: told that the first one arrived, they decide.
+  page = await signIn(people.sender, 1440)
+  await link(/^Báo hỏng/).click()
+  const send = () => page.locator('form').getByRole('button', { name: 'Báo hỏng' }).click()
+  await field(/^Thiết bị/).fill('Dao phay')
+  await field(/^Mã thiết bị/).fill('MAY-02')
+  await field(/^Tình trạng/).fill('Dao mòn')
+  await page.getByRole('combobox', { name: /Mức độ/ }).click()
+  await page.getByRole('option', { name: 'Cần xử lý ngay' }).click()
+  const before = errors.length
+  await page.route((url) => url.pathname === '/api/requests', async (route) => { await route.fetch(); await route.abort() }, { times: 1 })
+  await send()
+  await page.getByRole('alert').first().waitFor()
+  await capture(page, 'nguoi-gui-mat-tra-loi')
+  await field(/^Tình trạng/).fill('Dao mòn và mẻ')
+  await send()
+  await seen('Lần gửi trước của biểu mẫu này đã được nhận. Nội dung đang hiện chưa được gửi.')
+  await button('Mở phiếu bảo trì đã gửi').waitFor()
+  await capture(page, 'nguoi-gui-da-sua')
+  await button('Gửi thành phiếu bảo trì mới').click()
+  await seen(/Đã gửi phiếu bảo trì/)
+  assert.deepEqual((await records(people.sender)).filter((r) => r.title === 'Dao phay').map((r) => Object.values(r.values).find((v) => String(v).startsWith('Dao mòn'))).sort(), ['Dao mòn', 'Dao mòn và mẻ'])
+  // The browser itself reports the lost answer and the refusal, nothing else.
+  const caused = errors.splice(before)
+  assert.ok(caused.length === 2 && caused[0].includes('ERR_FAILED') && caused[1].includes('409'), caused.join('\n'))
+  console.log('A corrected form after a lost answer: told, then sent as a case of its own')
+
+  // Signing out takes along what was typed and not sent.
+  await button('Báo hỏng').or(link('Báo hỏng')).first().click()
+  await field(/^Tình trạng/).fill('Chữ gõ dở')
+  const typedKept = () => page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }).includes('Chữ gõ dở'))
+  await page.waitForTimeout(300)
+  assert.equal(await typedKept(), true, 'an unsent form is kept for a reload')
+  await button('Tài khoản').click()
+  await capture(page, 'nguoi-gui-dang-xuat')
+  // Signed out and in again, the browser is back on the same form.
+  await Promise.all([page.waitForResponse(/\/token$/), button('Đăng xuất').click()])
+  await field(/^Tình trạng/).waitFor()
+  assert.equal(signedOut, 1)
+  assert.equal(await typedKept(), false, 'nothing typed is left after signing out')
+  assert.equal(await field(/^Tình trạng/).inputValue(), '')
+  await capture(page, 'nguoi-gui-sau-dang-xuat')
+  console.log('Signed out: the unsent form is gone')
+
   // The administrator on a phone: the list and the pages can be read, drawing needs a computer.
   page = await signIn(people.admin, 390)
   await seen('Bảo trì thiết bị')
