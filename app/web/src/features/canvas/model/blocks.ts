@@ -214,6 +214,17 @@ export function newGraph({ managers }: { managers: string[] }): CanvasGraph {
   }
 }
 
+// What a person starts from: the sender, one approval and both ends, already joined. A leave request then needs its fields, its approver
+// and a name.
+export function starterGraph(from: { managers: string[] }): CanvasGraph {
+  const g = newGraph(from)
+  const { ops } = newBlockOps(g, 'approval', { x: 280, y: 0 })
+  g.nodes.splice(1, 0, (ops[0] as Extract<GraphOp, { op: 'addNode' }>).node)
+  g.edges = [['start', 'out', 'approval1'], ['approval1', 'duyet', 'end-approved'], ['approval1', 'tu-choi', 'end-rejected']]
+    .map(([source, port, target], i) => ({ id: `f${i + 1}`, source: source!, port: port!, target: target!, label: '' }))
+  return g
+}
+
 const idsOf = (list: { id: string }[]): Set<string> => new Set(list.map((x) => x.id))
 export function newFieldId(graph: CanvasGraph): string {
   return nextId(new Set([...usedIds(graph), ...graph.nodes.flatMap((n) => [...idsOf((n.props as { fields?: CanvasField[] }).fields ?? [])])]), 'muc')
