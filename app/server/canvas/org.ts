@@ -87,9 +87,10 @@ export function orgFindings(graph: CanvasGraph, org: CanvasOrg, lc: CanvasLabelC
   const unit = lc.words.t('donVi')
   const roleOf = new Map(org.roles.map((r) => [r.ma, r]))
   const empty = (code: string): boolean => roleOf.has(code) && org.holders[code] === 0
+  // Without a node the group is one that creates cases: nobody waits for work there, nobody can send.
   const noHolder = (code: string, node?: string): CanvasFinding => ({
     severity: 'warning', code: 'org-role-no-holder',
-    message: `Nhóm "${roleOf.get(code)!.ten}" chưa có ai giữ: không ai nhận được việc`,
+    message: `Nhóm "${roleOf.get(code)!.ten}" chưa có ai giữ: ${node ? 'không ai nhận được việc' : `không ai trong nhóm này tạo được ${lc.words.t('hoSo')}`}`,
     ...(node && { node }),
   })
   const out: CanvasFinding[] = [...new Set(graph.process.starters ?? [])].filter(empty).map((c) => noHolder(c))

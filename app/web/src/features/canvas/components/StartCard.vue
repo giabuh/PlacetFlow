@@ -53,7 +53,7 @@ const tile = 'flex h-full flex-col gap-3 rounded-card border border-smoke bg-can
       <h3 class="text-title font-semibold">✦ Mô tả bằng lời, AI vẽ giúp</h3>
       <label for="start-describe" class="text-small text-slate">Mô tả {{ t('quyTrinh') }} bạn muốn (20 đến 4000 ký tự)</label>
       <textarea id="start-describe" :value="text" @input="text = ($event.target as HTMLTextAreaElement).value" :class="[area, 'flex-1']" rows="5" maxlength="4000"></textarea>
-      <UiButton id="start-describe-go" class="mt-auto w-full" variant="primary" :disabled="!ready" @click="describe">Vẽ giúp tôi</UiButton>
+      <UiButton id="start-describe-go" class="mt-auto w-full" :disabled="!ready" @click="describe">Vẽ giúp tôi</UiButton>
     </section>
     <section :class="tile">
       <h3 class="text-title font-semibold">▷ Tự vẽ từ đầu</h3>
@@ -73,7 +73,7 @@ const tile = 'flex h-full flex-col gap-3 rounded-card border border-smoke bg-can
       <UiButton id="start-pick" class="mt-auto w-full" @click="openPicker">Chọn tệp từ máy</UiButton>
     </section>
     <section v-if="templates.length" :class="tile">
-      <h3 class="text-title font-semibold">▤ Bắt đầu từ mẫu</h3>
+      <h3 class="text-title font-semibold">▤ Mở {{ t('quyTrinh') }} mẫu</h3>
       <ul class="flex flex-col gap-2">
         <li v-for="m in templates" :key="m.id">
           <button :id="`start-template-${m.id}`" type="button"

@@ -98,7 +98,7 @@ watch(() => step.value?.task.id, (now) => { if (!now) typed.value = undefined })
   <section aria-labelledby="case-heading" :aria-busy="loading">
     <div class="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
       <div class="min-w-0">
-        <h2 id="case-heading" ref="heading" tabindex="-1" class="font-display text-heading font-bold wrap-anywhere">{{ row?.title ?? app.subject }}</h2>
+        <h2 id="case-heading" ref="heading" tabindex="-1" class="font-display wrap-anywhere" :class="surface === 'page' ? 'text-page font-extrabold tracking-page' : 'text-heading font-bold'">{{ row?.title ?? app.subject }}</h2>
         <p v-if="row" class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-steel"><StepBadge :row="row" /><span>Tạo lúc {{ dateTime(row.startedAt) }}</span></p>
       </div>
       <div class="flex flex-wrap items-center gap-3">

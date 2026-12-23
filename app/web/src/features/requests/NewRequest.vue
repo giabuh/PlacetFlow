@@ -292,7 +292,7 @@ function leave() {
         <p v-if="received" class="mt-4 text-body"><a :href="routeOf('mine')" class="text-blue-deep underline">Mở {{ T('deNghi') }} của tôi</a></p>
 
         <template #footer>
-          <UiButton variant="link" @click="leave">Quay lại</UiButton>
+          <UiButton variant="link" class="min-h-10" @click="leave">Quay lại</UiButton>
           <UiButton type="submit" variant="primary" :disabled="!!busy" wrap>{{ send || `Gửi ${t('deNghi')}` }}</UiButton>
         </template>
       </UiPanel>

@@ -38,6 +38,14 @@ test('a block card shows its badges and one row per port', async () => {
 })
 
 
+test('the name under a block takes the press; the space beside it does not', async () => {
+  const data = { kind: 'approval', name: 'Duyệt 1', title: 'Duyệt', icon: '✓', hasInput: true, errors: 0, warnings: 0, personal: false, unresolvedIds: [], assistant: 0, role: null, current: false, rows: [] }
+  for (const [file, more] of [['BlockNode', {}], ['GroupNode', { group: 'g' }]] as const) {
+    const html = await renderSfc(`features/canvas/components/${file}.vue`, { id: 'a1', data: { ...data, ...more } })
+    assert.match(html, /<div class="pointer-events-none [^"]*top-full[^"]*"><div class="pointer-events-auto [^"]*w-fit[^"]*">Duyệt 1</, file)
+  }
+})
+
 test('a block card shows the overlay: ring, dim, chip, and one button per open reference', async () => {
   const data = { kind: 'approval', name: 'A', title: 'Duyệt', icon: '✓', hasInput: true, errors: 0, warnings: 0, personal: false, unresolvedIds: ['u1', 'u2'],
     assistant: 2, chip: 'Đạt', role: 'producer', tried: null, current: false, rows: [] }

@@ -103,7 +103,8 @@ test('orgFindings: role without holder', () => {
   assert.deepEqual(orgFindings(graph([node('a', 'approval', { groups: ['ban-giam-doc'], groupFrom: null })]), ORG, LC), [])
   const fs = orgFindings(graph([node('a', 'approval', { groups: ['ghost', 'ghost'], groupFrom: null }), node('s', 'staff', { groups: ['ghost'], groupFrom: null })], ['ghost', 'unknown']), ORG, LC)
   assert.deepEqual(codes(fs), ['org-role-no-holder', 'org-role-no-holder@a', 'org-role-no-holder@s'])
-  assert.equal(fs[0].message, 'Nhóm "Ma" chưa có ai giữ: không ai nhận được việc')
+  assert.equal(fs[0].message, 'Nhóm "Ma" chưa có ai giữ: không ai trong nhóm này tạo được hồ sơ')
+  assert.equal(fs[1].message, 'Nhóm "Ma" chưa có ai giữ: không ai nhận được việc')
   assert.equal(fs[0].severity, 'warning')
 })
 

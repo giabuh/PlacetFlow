@@ -31,7 +31,7 @@ defineProps({
   error: String,
   // A full-bleed page (the canvas) fills the area under the top bar: no heading row, no page padding.
   bleed: Boolean,
-  // A page with its own compact top row (Tổng quan) drops the visual heading row while keeping padding and an sr-only h1.
+  // A page with its own top row (Tổng quan, an open case) drops the visual heading row while keeping padding and an sr-only h1.
   noHeader: Boolean,
 })
 const emit = defineEmits(['navigate', 'search', 'refresh', 'create', 'logout'])

@@ -569,7 +569,7 @@ const download = (key: string) => runTask('Đang tải…', async () => {
 
         <!-- Below 760px the decision bar stays at the bottom of the screen while the case scrolls (the form keeps room for it). -->
         <template #footer>
-          <UiButton v-if="!presentation" variant="link" @click="emit('back')">Quay lại</UiButton>
+          <UiButton v-if="!presentation" variant="link" class="min-h-10" @click="emit('back')">Quay lại</UiButton>
           <UiButton type="submit" variant="primary" class="ml-auto" :wrap="!!task.page" :disabled="!!busy || task.ownRequest">{{ isReview ? 'Xác nhận' : isStaff ? (task.page?.button || 'Hoàn thành') : 'Gửi bổ sung' }}</UiButton>
         </template>
       </UiPanel>

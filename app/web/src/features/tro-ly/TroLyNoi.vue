@@ -282,8 +282,18 @@ const onKey = (e: KeyboardEvent) => {
 }
 // Going to another page closes the window (the talk stays), so the page it leads to is not hidden.
 const shut = () => { closePanel() }
+// On a phone the launcher covers the buttons at the end of a row: it steps aside while the page scrolls down.
+const aside = ref(false)
+let lastY = 0
+const onScroll = () => {
+  const y = scrollY
+  if (Math.abs(y - lastY) < 8) return
+  aside.value = innerWidth < 520 && y > lastY && y > 40
+  lastY = y
+}
 onMounted(() => {
   addEventListener('hashchange', shut)
+  addEventListener('scroll', onScroll, { passive: true })
   try { const s = JSON.parse(store?.getItem(SPOT_KEY) ?? 'null'); if (s) spot.value = s } catch { /* default spot */ }
   fit()
   addEventListener('keydown', onKey)
@@ -295,6 +305,7 @@ onBeforeUnmount(() => {
   removeEventListener('keydown', onKey)
   removeEventListener('resize', fit)
   removeEventListener('hashchange', shut)
+  removeEventListener('scroll', onScroll)
   globalThis.visualViewport?.removeEventListener?.('resize', fit)
   globalThis.visualViewport?.removeEventListener?.('scroll', fit)
 })
@@ -435,7 +446,7 @@ onBeforeUnmount(() => {
         <div class="mx-auto flex w-full items-end gap-2" :class="expanded ? 'max-w-chat-wide rounded-card border border-smoke bg-canvas p-1.5 pl-3.5 shadow-subtle transition-colors focus-within:border-blue focus-within:shadow-ring' : ''">
           <label for="tro-ly-cau" class="sr-only">Câu hỏi cho trợ lý</label>
           <textarea id="tro-ly-cau" ref="box" v-model="question" rows="1" :maxlength="MAX" placeholder="Nhắn cho trợ lý…"
-            class="max-h-28 flex-1 resize-none text-small text-charcoal placeholder:text-silver focus:outline-none"
+            class="max-h-28 flex-1 resize-none text-small text-charcoal placeholder:text-fog focus:outline-none"
             :class="expanded ? 'min-h-9 bg-transparent py-1.5' : 'min-h-10 rounded-lg border border-ash bg-paper px-3.5 py-2 focus:border-blue focus:bg-canvas'"
             @keydown.enter="onEnter"></textarea>
           <button type="submit" aria-label="Gửi" :disabled="!canAsk(question, loading || !!busy)"
@@ -452,7 +463,7 @@ onBeforeUnmount(() => {
     <button type="button" aria-controls="tro-ly-noi" :aria-expanded="open" :aria-label="open ? 'Đóng trợ lý' : 'Mở trợ lý'"
       :title="open ? 'Đóng trợ lý' : 'Trợ lý (kéo để đổi chỗ)'" :style="{ right: `${spot.right}px`, bottom: `${spot.bottom}px` }"
       class="fixed z-40 flex size-14 cursor-pointer touch-none items-center justify-center rounded-pill bg-blue text-canvas shadow-overlay transition select-none hover:bg-blue-deep active:scale-95 motion-reduce:transition-none"
-      :class="fabHidden && 'hidden'"
+      :class="[fabHidden && 'hidden', aside && !open && 'pointer-events-none translate-y-24 opacity-0']" @focus="aside = false"
       @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="drag = null" @keydown.enter.prevent="toggle" @keydown.space.prevent="toggle">
       <Transition mode="out-in" enter-from-class="opacity-0 -rotate-90 scale-50" leave-to-class="opacity-0 rotate-90 scale-50"
         enter-active-class="transition duration-150 ease-out motion-reduce:transition-none" leave-active-class="transition duration-100 ease-in motion-reduce:transition-none">

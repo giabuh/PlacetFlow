@@ -23,7 +23,17 @@ const LEVELS = [
   { id: 'automatic', title: 'Tự cập nhật', tone: 'text-charcoal' },
   { id: 'preserved', title: 'Giữ phần bạn đã chỉnh', tone: 'text-charcoal' },
 ] as const
-const groups = computed(() => LEVELS.map((l) => ({ ...l, rows: props.report.findings.filter((f) => f.level === l.id) })).filter((g) => g.rows.length))
+// The same remark about several steps is one line that opens the first of them.
+function linesOf(level: string) {
+  const lines = new Map<string, { f: AppFinding; steps: Set<string> }>()
+  for (const f of props.report.findings.filter((x) => x.level === level)) {
+    const key = f.code + '\n' + f.message, line = lines.get(key) ?? { f, steps: new Set() }
+    if (f.node) line.steps.add(f.node)
+    lines.set(key, line)
+  }
+  return [...lines.values()].map(({ f, steps }) => ({ f, text: steps.size > 1 ? `${f.message} (${steps.size} bước)` : f.message }))
+}
+const groups = computed(() => LEVELS.map((l) => ({ ...l, rows: linesOf(l.id) })).filter((g) => g.rows.length))
 const HELP: Record<AppScope, string> = {
   all: `Áp dụng các bước, trang, nhóm phụ trách và thiết lập trong bản nháp.`,
   page: 'Chỉ áp dụng trang và thiết lập ứng dụng. Các bước và nhóm phụ trách đang dùng giữ nguyên.',
@@ -58,9 +68,9 @@ const dialog = () => ({ open: true, wide: true, title: `Xuất bản ${props.nam
     <section v-for="g in groups" :key="g.id" :data-impact="g.id">
       <h4 class="border-b border-ash pb-1.5 text-body font-semibold" :class="g.tone">{{ g.title }} ({{ g.rows.length }})</h4>
       <ul class="divide-y divide-ash">
-        <li v-for="(f, i) in g.rows" :key="i" class="flex items-start justify-between gap-4 py-2 text-body">
-          <span class="min-w-0 wrap-anywhere">{{ f.message }}</span>
-          <UiButton v-if="opens(f)" variant="link" :data-finding="f.code" :disabled="busy" :aria-label="`${action(f)}: ${f.message}`" @click="emit('focus', f)">{{ action(f) }}</UiButton>
+        <li v-for="({ f, text }, i) in g.rows" :key="i" class="flex items-start justify-between gap-4 py-2 text-body">
+          <span class="min-w-0 wrap-anywhere">{{ text }}</span>
+          <UiButton v-if="opens(f)" variant="link" :data-finding="f.code" :disabled="busy" :aria-label="`${action(f)}: ${text}`" @click="emit('focus', f)">{{ action(f) }}</UiButton>
         </li>
       </ul>
     </section>

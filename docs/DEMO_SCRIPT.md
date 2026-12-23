@@ -109,7 +109,7 @@ Sau buổi demo: `DEMO=1 scripts/demo-sua-so.sh hoan-tac`; ở **Quản trị �
 Khi được hỏi "tổ chức khác dùng thế nào". Cần một bản cài `--sach` (`./scripts/init-env.sh --sach "<Tên đơn vị>"` trên volume trống, rồi `./scripts/up.sh`).
 
 1. Đăng nhập `quan.tri`, **Quản lý quy trình › Quy trình**, **Tạo quy trình**. Thẻ **Tổ chức đã sẵn sàng chưa?** báo ⚠ vì tổ chức còn trống: bấm vào dòng đó để sang **Đơn vị** và **Người dùng** thêm dữ liệu.
-2. Quay lại khung vẽ, bấm **Nạp gói có sẵn** (hoặc, để xem nhanh, **Bắt đầu từ mẫu** mở một quy trình mẫu thành bản nháp mới: Đề nghị mua sắm, Đề nghị tạm ứng, Đề nghị thanh toán), thả `app/examples/de-nghi-chung/de-nghi-chung.bpmn20.xml` cùng `de-nghi-chung.dieu-kien.dmn`.
+2. Quay lại khung vẽ, bấm **Nạp gói có sẵn** (hoặc, để xem nhanh, **Mở quy trình mẫu** mở một quy trình mẫu thành bản nháp mới: Đề nghị mua sắm, Đề nghị tạm ứng, Đề nghị thanh toán), thả `app/examples/de-nghi-chung/de-nghi-chung.bpmn20.xml` cùng `de-nghi-chung.dieu-kien.dmn`.
 3. Tham chiếu chưa khớp (vai trò hay nguồn dữ liệu tổ chức chưa có) hiện chấm "?" đỏ: chọn giá trị thay thế trong hộp thoại, rồi mở lên khung vẽ.
 4. **▶ Chạy thử**, **Triển khai bản mới**, gửi một đề nghị để thấy nó chạy. **Xuất gói** tải lại gói `.zip` của quy trình vừa triển khai.
 

@@ -40,7 +40,7 @@ const edge = () => (props.data.errors ? 'border-red' : props.selected ? 'border-
     </div>
     <span v-if="original" class="blk-original-badge pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-pill bg-blue px-2 text-micro font-semibold text-canvas">↻ bước gốc</span>
     <div class="pointer-events-none absolute left-1/2 top-full mt-2 w-40 -translate-x-1/2 text-center">
-      <div class="line-clamp-2 text-small font-semibold leading-4 text-blue-deep">{{ data.name }}</div>
+      <div class="pointer-events-auto mx-auto line-clamp-2 w-fit max-w-full text-small font-semibold leading-4 text-blue-deep">{{ data.name }}</div>
       <div class="mt-0.5 truncate text-micro text-fog">{{ data.title }}</div>
       <div v-if="data.badge" :title="data.badge" class="mx-auto mt-1 max-w-full truncate rounded-pill bg-blue-tint px-2 text-small text-blue-deep">{{ data.badge }}</div>
     </div>

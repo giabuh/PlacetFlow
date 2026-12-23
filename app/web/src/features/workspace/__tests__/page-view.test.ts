@@ -130,8 +130,11 @@ test('when the server only read the newest cases, the list says older ones are m
   assert.ok(m.text.includes('chỉ gồm những kiện hàng mới nhất') && m.text.includes('Tìm hay lọc cũng không thấy'))
   assert.ok(!m.text.includes('để thấy phần còn lại'))
   none = true
-  const select = m.find((p) => p['aria-label'] === 'Lọc theo bước')!
-  ;(select.props.onChange as (e: unknown) => void)({ target: { value: 'mot' } })
+  ;(m.find((p) => p['aria-label'] === 'Lọc theo bước')!.props.onClick as () => void)()
+  await m.settle()
+  // The first option is every step, the second is the step "mot".
+  const step = m.find((p) => p.role === 'listbox')!.children.flatMap((n) => [n, ...n.children]).filter((n) => n.props.role === 'option')[1]!
+  ;(step.props.onClick as () => void)()
   await m.settle()
   assert.ok(m.text.includes('Không có kiện hàng nào khớp') && m.text.includes('chỉ gồm những kiện hàng mới nhất'))
   m.unmount()

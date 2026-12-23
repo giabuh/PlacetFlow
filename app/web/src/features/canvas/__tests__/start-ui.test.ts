@@ -83,10 +83,10 @@ test('the start card lists the bundled templates and emits the chosen id', async
   const seen: string[] = []
   const templates = [{ id: 'mua-sam', name: 'Mua sắm', description: 'Đề nghị mua hàng' }, { id: 'nghi-phep', name: 'Nghỉ phép', description: '' }]
   const page = await mountSfc('features/canvas/components/StartCard.vue', { spec: null, templates, onTemplate: (id: string) => seen.push(id) })
-  assert.ok(page.text.includes('Bắt đầu từ mẫu') && page.text.includes('Đề nghị mua hàng'))
+  assert.ok(page.text.includes('Mở quy trình mẫu') && page.text.includes('Đề nghị mua hàng'))
   await page.click('start-template-nghi-phep')
   await page.click('start-template-mua-sam')
   assert.deepEqual(seen, ['nghi-phep', 'mua-sam'])
   const none = await mountSfc('features/canvas/components/StartCard.vue', { spec: null, templates: [] })
-  assert.ok(!none.text.includes('Bắt đầu từ mẫu'))
+  assert.ok(!none.text.includes('Mở quy trình mẫu'))
 })

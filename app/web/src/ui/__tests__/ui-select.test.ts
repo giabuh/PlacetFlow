@@ -22,7 +22,7 @@ test('renders a combobox button named by its label, showing the selected label',
   assert.match(btn, /aria-expanded="false"/)
   assert.match(html, /<span class="truncate[^"]*">Hai<\/span>/)
   assert.equal(html.match(/aria-selected="true"/g), null, 'closed: no list')
-  assert.match(await renderSfc('ui/UiSelect.vue', { options, modelValue: '', placeholder: 'Chọn…' }), /text-silver">Chọn…</)
+  assert.match(await renderSfc('ui/UiSelect.vue', { options, modelValue: '', placeholder: 'Chọn…' }), /text-fog">Chọn…</)
   assert.match(tagWith(await renderSfc('ui/UiSelect.vue', { id: 's', options, disabled: true }), 'id="s"'), /disabled/)
 })
 

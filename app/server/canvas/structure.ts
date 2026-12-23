@@ -288,7 +288,8 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
     if (lookupNames.includes(n.id) || fieldIds.has(n.id) || lookupNames.some((l) => n.id.startsWith(`${l}_`))) err('id-collision', `Bước "${nameOf(n)}" có mã nội bộ trùng với một dữ liệu khác: hãy dùng gợi ý sửa để đổi`, { node: n.id })
   }
 
-  if (!of('screening').length) add('warning', 'no-screening', `${lc.words.T('quyTrinh')} chưa có bước "${kindTitle(lc, 'screening')}": ${word('nguoiDuyet')} sẽ không thấy lý do cần xem xét và không duyệt hàng loạt được`)
+  // Only an approver reads what the screening found.
+  if (!of('screening').length && nodes.some((n) => n.kind === 'approval' || n.kind === 'approvalTask')) add('warning', 'no-screening', `${lc.words.T('quyTrinh')} chưa có bước "${kindTitle(lc, 'screening')}": ${word('nguoiDuyet')} sẽ không thấy lý do cần xem xét và không duyệt hàng loạt được`)
 
   for (const t of of('revise')) {
     const e = edges.find((x) => {

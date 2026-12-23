@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, ref, watch, type Component } from 'vue'
 import type { ResolvedBlock } from '../../../../../server/studio/app.ts'
 import { debounce } from '../../../core/debounce.ts'
 import UiButton from '../../../ui/UiButton.vue'
+import UiSelect from '../../../ui/UiSelect.vue'
 import { input } from '../../../ui/classes.ts'
 import { usePage } from '../context.ts'
 import { useRecords } from '../records.ts'
@@ -48,10 +49,7 @@ const open = (id: string) => page.value.data.act({ kind: 'record', id })
   <BlockCard :block="block" :title="page.app.subject" flush>
     <div class="flex flex-wrap items-center gap-2 border-b border-ash px-4.5 py-3">
       <input v-model="typed" type="search" :aria-label="`Tìm ${subject}`" placeholder="Tìm theo tên hoặc nội dung" maxlength="100" :class="input" class="max-w-xs placeholder:text-steel!">
-      <select v-if="steps.length > 1" :value="stage" aria-label="Lọc theo bước" :class="input" class="max-w-xs" @change="stage = ($event.target as HTMLSelectElement).value">
-        <option value="">Tất cả các bước</option>
-        <option v-for="s in steps" :key="s.id" :value="s.id">{{ s.name }}</option>
-      </select>
+      <UiSelect v-if="steps.length > 1" v-model="stage" aria-label="Lọc theo bước" class="w-full max-w-xs" :options="[{ value: '', label: 'Tất cả các bước' }, ...steps.map((s) => ({ value: s.id, label: s.name }))]" />
       <span v-if="found" role="status" class="ml-auto text-small text-steel tabular-nums">{{ loading ? 'Đang tải…' : `${found.total} ${subject}` }}</span>
     </div>
     <BlockState :error="error" :loading="loading" :ready="!!found" :empty="!found?.total && (narrowed || view !== 'board')"

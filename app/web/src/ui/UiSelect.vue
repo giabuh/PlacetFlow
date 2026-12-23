@@ -93,7 +93,7 @@ defineExpose({
       :aria-activedescendant="open && active >= 0 ? optionId(active) : undefined" :disabled="disabled"
       :class="[compact ? control : input, 'flex cursor-pointer items-center justify-between gap-2 text-left disabled:cursor-not-allowed disabled:opacity-55']"
       @click="open ? (open = false) : show()" @keydown="onKey">
-      <span class="truncate" :class="index < 0 && 'text-silver'">{{ label }}</span>
+      <span class="truncate" :class="index < 0 && 'text-fog'">{{ label }}</span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
         class="size-4 shrink-0 text-fog transition-transform" :class="open && 'rotate-180'"><path d="m6 9 6 6 6-6" /></svg>
     </button>

@@ -62,7 +62,7 @@ const mid = computed(() => (props.data.h ? `${props.data.h / 2}px` : undefined))
     <!-- The end's name beside its copy; every other block names itself under its body. -->
     <div v-if="copy" class="pointer-events-none absolute left-11 top-1/2 -translate-y-1/2 whitespace-nowrap text-small font-medium text-steel">{{ data.name }}</div>
     <div v-else class="pointer-events-none absolute left-1/2 top-full mt-2 w-40 -translate-x-1/2 text-center">
-      <div class="line-clamp-2 text-small font-semibold leading-4 text-charcoal">{{ data.name }}</div>
+      <div class="pointer-events-auto mx-auto line-clamp-2 w-fit max-w-full text-small font-semibold leading-4 text-charcoal">{{ data.name }}</div>
       <div v-if="!end && detail" class="mt-0.5 truncate text-small text-steel" :title="detail">{{ detail }}</div>
       <div v-else-if="!end && data.name !== data.title" class="mt-0.5 truncate text-micro text-fog">{{ data.title }}</div>
       <div v-if="data.chip" :title="data.chip" class="mx-auto mt-1 max-w-full truncate rounded-pill bg-blue-tint px-2 text-small text-blue-deep">{{ data.chip }}</div>
