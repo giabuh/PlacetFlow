@@ -77,6 +77,7 @@ import type {
   ProposedWrite,
   SuggestResponse,
 } from '../../../../../server/builder/types.ts'
+import type { CanvasReadinessResponse } from '../../../../../server/canvas/types.ts'
 import type { TermKey, Terms } from '../../../core/terms.ts'
 
 export type {
@@ -199,6 +200,7 @@ export type CanvasCatalog = {
   roles?: CanvasCatalogRole[] | null
   templates?: CanvasCatalogTemplate[]
   plugins?: CatalogPlugin[]
+  org?: CanvasReadinessResponse | null // read after the rest; null when it could not be
 }
 
 export type GraphOp =

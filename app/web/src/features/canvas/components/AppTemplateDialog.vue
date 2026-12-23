@@ -1,33 +1,46 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The groups an application template needs before it becomes a draft: who manages it, who creates cases, who does each step. -->
+<!-- What a template needs before it becomes a draft: who may send, and who does each step. An approval goes to the head of the sender's
+     unit unless a group is chosen; the group that manages the process is asked for only when the person belongs to none. -->
 <script setup lang="ts">
 import { computed, ref, type PropType } from 'vue'
 import type { ApplicationTemplate } from '../../../../../server/studio/templates.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
-import { t } from '../../../core/terms.ts'
+import { capitalize, t } from '../../../core/terms.ts'
 import GroupPicker from '../forms/GroupPicker.vue'
 import { graphFromTemplate } from '../model/app-workspace.ts'
-import { defaultManager, roleChoices } from '../model/managers.ts'
-import type { CanvasCatalogRole } from '../model/types.ts'
+import { headGaps } from '../model/head.ts'
+import { defaultManager, roleChoices, roleNamer } from '../model/managers.ts'
+import type { CanvasCatalog } from '../model/types.ts'
+import HeadNote from './HeadNote.vue'
 
 const props = defineProps({
   template: { type: Object as PropType<ApplicationTemplate>, required: true },
-  roles: { type: Array as PropType<CanvasCatalogRole[]>, default: () => [] },
+  catalog: { type: Object as PropType<CanvasCatalog>, required: true },
   userRoles: { type: Array as PropType<string[]>, default: () => [] },
   inline: Boolean, // for a test, as in DeployDialog
 })
 const emit = defineEmits(['create', 'close', 'roles'])
-const choices = computed(() => roleChoices(props.roles))
-const manager = ref(defaultManager(props.userRoles, props.roles) ?? '')
-const starter = ref('')
+const roles = computed(() => props.catalog.roles ?? [])
+const choices = computed(() => roleChoices(roles.value))
+const own = defaultManager(props.userRoles, roles.value)
+const manager = ref(own ?? '')
+const everyone = ref(true)
+const starters = ref<string[]>([])
+const headless = computed(() => headGaps(props.catalog).some((g) => g.stop))
+const byHead = ref(props.template.steps.map((s) => s.approves && !headless.value))
 const oneGroup = ref(false)
 const shared = ref('')
 const assignees = ref(props.template.steps.map(() => ''))
 const error = ref('')
-const groups = computed(() => (oneGroup.value ? props.template.steps.map(() => shared.value) : [...assignees.value]))
-const ready = computed(() => [manager.value, starter.value, ...groups.value].every(Boolean))
+const steps = computed(() => props.template.steps.map((_, i) => (byHead.value[i] ? null : oneGroup.value ? shared.value : assignees.value[i]!)))
+const grouped = computed(() => byHead.value.filter((x) => !x).length)
+const missing = computed(() => [
+  ...(everyone.value || starters.value.length ? [] : ['nhóm được gửi']),
+  ...(oneGroup.value && grouped.value ? (shared.value ? [] : ['nhóm làm các bước']) : props.template.steps.flatMap((s, i) => (steps.value[i] === '' ? [`nhóm cho bước “${s.name}”`] : []))),
+  ...(manager.value ? [] : ['nhóm quản lý']),
+])
 const list = (code: string) => (code ? [code] : [])
 const first = (codes: string[]) => codes[0] ?? ''
 function toggleOne(on: boolean) {
@@ -37,13 +50,13 @@ function toggleOne(on: boolean) {
 function create() {
   error.value = ''
   try {
-    emit('create', graphFromTemplate(props.template, manager.value, starter.value, groups.value))
+    emit('create', graphFromTemplate(props.template, manager.value, everyone.value ? null : starters.value, steps.value, props.catalog))
   } catch (e) {
     error.value = (e as Error).message
   }
 }
 const dialog = () => ({
-  open: true, title: `Tạo ứng dụng ${props.template.name}`, confirmLabel: 'Tạo bản nháp', confirmDisabled: !ready.value,
+  open: true, title: `Tạo ${t('quyTrinh')} ${props.template.name}`, confirmLabel: 'Tạo bản nháp', confirmDisabled: !!missing.value.length,
   onClose: () => emit('close'), onConfirm: create,
 })
 </script>
@@ -51,26 +64,39 @@ const dialog = () => ({
 <template>
   <component :is="inline ? 'div' : UiDialog" v-bind="inline ? {} : dialog()">
     <!-- First focus lands on the explanation: a focused picker opens its list over the rest of the form. -->
-    <p tabindex="-1" data-autofocus class="text-body text-slate outline-none">Chọn nhóm phụ trách trong tổ chức của bạn. Chưa có gì chạy cho tới khi bạn xuất bản.</p>
+    <p tabindex="-1" data-autofocus class="text-body text-slate outline-none">Mọi thứ đều sửa được sau. Chưa ai gửi được cho tới khi bạn đưa vào sử dụng.</p>
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
     <div v-if="!choices.length" class="flex flex-col items-start gap-2">
       <UiAlert tone="wait">Tổ chức chưa có nhóm nào để giao việc. Hãy tạo nhóm trước rồi quay lại chọn mẫu.</UiAlert>
       <UiButton id="app-roles" @click="emit('roles')">Mở Vai trò</UiButton>
     </div>
-    <div v-else class="flex flex-col gap-4">
-      <GroupPicker single id-prefix="app-manager" legend="Nhóm quản lý ứng dụng" :choices="choices" :model-value="list(manager)" @change="manager = first($event)" />
-      <GroupPicker single id-prefix="app-starter" :legend="`Nhóm tạo ${t('hoSo')}`" :choices="choices" :model-value="list(starter)" @change="starter = first($event)" />
-      <div class="flex flex-col gap-3 border-t border-ash pt-4">
-        <label v-if="template.steps.length > 1" class="flex cursor-pointer items-center gap-2 text-body text-charcoal">
-          <input id="app-one-group" type="checkbox" :checked="oneGroup" @change="toggleOne(($event.target as HTMLInputElement).checked)" />
-          Cùng một nhóm cho mọi bước
-        </label>
-        <GroupPicker v-if="oneGroup" single id-prefix="app-shared" legend="Nhóm xử lý mọi bước" :choices="choices" :model-value="list(shared)" @change="shared = first($event)" />
-        <template v-else>
-          <GroupPicker v-for="(step, i) in template.steps" :key="i" single :id-prefix="`app-step-${i}`" :legend="`Bước ${i + 1}: ${step.name}`" :choices="choices"
-            :model-value="list(assignees[i])" @change="assignees[i] = first($event)" />
+    <div v-else class="flex flex-col gap-5">
+      <fieldset class="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+        <legend class="mb-1 p-0 text-body font-semibold">Ai được gửi?</legend>
+        <label class="flex cursor-pointer items-center gap-2 text-body"><input id="app-everyone" type="radio" name="app-senders" :checked="everyone" @change="everyone = true" /> Mọi người</label>
+        <label class="flex cursor-pointer items-center gap-2 text-body"><input id="app-some" type="radio" name="app-senders" :checked="!everyone" @change="everyone = false" /> Chọn nhóm</label>
+        <GroupPicker v-if="!everyone" id-prefix="app-starter" legend="Nhóm được gửi" :choices="choices" :model-value="starters" @change="starters = $event" />
+      </fieldset>
+      <fieldset v-for="(step, i) in template.steps" :key="i" v-show="byHead[i] || step.approves || !oneGroup" class="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+        <legend class="mb-1 p-0 text-body font-semibold">{{ step.approves ? `Ai duyệt bước “${step.name}”?` : `Ai làm bước “${step.name}”?` }}</legend>
+        <template v-if="step.approves">
+          <label class="flex items-center gap-2 text-body" :class="headless ? 'cursor-not-allowed text-fog' : 'cursor-pointer'"><input :id="`app-step-${i}-head`" type="radio" :name="`app-step-${i}`" :checked="byHead[i]" :disabled="headless" @change="byHead[i] = true" /> Trưởng {{ t('donVi') }} của {{ t('nguoiGui') }}</label>
+          <HeadNote :catalog="catalog" :chosen="byHead[i]" />
+          <label class="flex cursor-pointer items-center gap-2 text-body"><input :id="`app-step-${i}-group`" type="radio" :name="`app-step-${i}`" :checked="!byHead[i]" @change="byHead[i] = false" /> Một nhóm</label>
         </template>
+        <GroupPicker v-if="!byHead[i] && !oneGroup" single :id-prefix="`app-step-${i}`" :legend="step.approves ? 'Nhóm duyệt' : 'Nhóm làm bước này'" :choices="choices"
+          :model-value="list(assignees[i]!)" @change="assignees[i] = first($event)" />
+      </fieldset>
+      <div v-if="grouped > 1" class="flex flex-col gap-2">
+        <label class="flex cursor-pointer items-center gap-2 text-body">
+          <input id="app-one-group" type="checkbox" :checked="oneGroup" @change="toggleOne(($event.target as HTMLInputElement).checked)" />
+          Một nhóm làm mọi bước
+        </label>
+        <GroupPicker v-if="oneGroup" single id-prefix="app-shared" legend="Nhóm làm các bước" :choices="choices" :model-value="list(shared)" @change="shared = first($event)" />
       </div>
+      <GroupPicker v-if="!own" single id-prefix="app-manager" :legend="`Nhóm quản lý ${t('quyTrinh')} này`" :choices="choices" :model-value="list(manager)" @change="manager = first($event)" />
+      <p v-else class="text-small text-fog">{{ capitalize(t('quyTrinh')) }} này do nhóm {{ roleNamer(roles)(own) }} quản lý.</p>
+      <p v-if="missing.length" id="app-missing" class="text-small text-amber" role="status">Còn thiếu: {{ missing.join(', ') }}.</p>
     </div>
   </component>
 </template>

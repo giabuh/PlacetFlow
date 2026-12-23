@@ -45,7 +45,6 @@ export const sourceOf = (graph: CanvasGraph, { slug, version }: Pack): AppSource
 export function appClient(api: Api) {
   const post = <X>(row: AppRow, op: string, body: object) => api<X>(`/admin/studio/${row.id}/${op}`, { method: 'POST', body: { revision: row.revision, base: row.active, ...body } })
   return {
-    list: async () => (await api<AppSummary[]>('/admin/studio')).filter((a) => a.kind === 'app'),
     async open(id: string): Promise<{ row: AppRow; source: AppSource; graph: CanvasGraph }> {
       const { revision, active, source } = await api<Answer>(`/admin/studio/${encodeURIComponent(id)}`)
       if (source.kind !== 'app') throw new Error('Ứng dụng này tạo bằng phiên bản trước. Mở từ mục Ứng dụng bản trước ở màn hình bắt đầu.')

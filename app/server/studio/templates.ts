@@ -85,19 +85,19 @@ export type ApplicationTemplate = {
   name: string
   subject: string
   summary: string
-  steps: { id: string; name: string }[]
+  steps: { id: string; name: string; approves: boolean }[]
   create: (groups: { manager: string; starter: string; steps: string[] }) => CanvasGraph
 }
 export const applicationTemplates: ApplicationTemplate[] = [
   ...templates.map((m): ApplicationTemplate => ({
     id: m.id, name: m.name, subject: m.workspace.subject, summary: [m.start.name, ...m.steps.map((s) => s.name), m.finish].join(', '),
-    steps: m.steps.map((s, i) => ({ id: 'stage' + (i + 1), name: s.name })),
+    steps: m.steps.map((s, i) => ({ id: 'stage' + (i + 1), name: s.name, approves: false })),
     create: ({ manager, starter, steps }) => instantiate(m, manager, starter, steps),
   })),
   ...packages.map((p): ApplicationTemplate => {
     const steps = p.slots.slice(2)
     return {
-      id: p.id, name: p.name, subject: p.graph.process.workspace!.subject, summary: p.description, steps: steps.map(({ id, name }) => ({ id, name })),
+      id: p.id, name: p.name, subject: p.graph.process.workspace!.subject, summary: p.description, steps: steps.map(({ id, name }) => ({ id, name, approves: p.graph.nodes.some((n) => n.id === id && n.kind === 'approval') })),
       create: (groups) => unpack(p, { registers: {}, slots: { 'quan-ly': groups.manager, 'nguoi-tao': groups.starter, ...Object.fromEntries(steps.map((s, i) => [s.id, groups.steps[i]])) } }),
     }
   }),

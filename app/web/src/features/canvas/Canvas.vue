@@ -52,7 +52,6 @@ import AppDesigner from './components/AppDesigner.vue'
 import ViewSwitch from './components/AppViewSwitch.vue'
 import AppExportDialog from './components/AppExportDialog.vue'
 import AppHistory from './components/AppHistory.vue'
-import AppList from './components/AppList.vue'
 import AppPublishDialog from './components/AppPublishDialog.vue'
 import { hasInstallDialog, loadInstallDialog } from './model/app-builder.ts'
 import { appClient, asApp, type AppFinding, type AppSummary } from './model/app-release.ts'
@@ -62,7 +61,6 @@ import { roleNamer } from './model/managers.ts'
 import { isLinkProblem } from './model/record-link.ts'
 import { appFindings, type AppCanvasFinding, type PageRef } from './model/app-workspace.ts'
 import { applicationTemplates as apps } from '../../../../server/studio/templates.ts'
-import ReadinessCard from './components/ReadinessCard.vue'
 import CanvasAssistant from './components/CanvasAssistant.vue'
 import AssistantNotes from './components/AssistantNotes.vue'
 import TryPanel from './components/TryPanel.vue'
@@ -145,7 +143,6 @@ const board = ref<CanvasBoardExpose>(null!)
 // P5: the start card, the assistant, the modes (try, data, path: at most one), the reveal, fixes, notes and import.
 const started = ref(false)
 const startError = ref('')
-const readiness = shallowRef<CanvasReadinessResponse | null | undefined>(undefined) // undefined until answered; null when the read failed
 const side = ref<'assistant' | 'try' | null>(null) // the right-hand card: 'assistant' or 'try'
 const assistantText = ref('')
 const assistantRun = ref(0)
@@ -385,6 +382,7 @@ function layoutOnce(g: CanvasGraph) {
 }
 async function load() {
   catalog.value = await api<LiveCatalog>('/admin/builder/catalog')
+  readOrg()
   if (props.appId) {
     const next = await app.load(props.appId)
     started.value = true
@@ -397,7 +395,6 @@ async function load() {
   if (!props.processKey) {
     const manager = defaultManager(props.userRoles, catalog.value.roles)
     store.replace({ graph: newGraph({ managers: manager ? [manager] : [] }) })
-    if (readiness.value === undefined) api<CanvasReadinessResponse>('/admin/canvas-readiness').then((d) => { readiness.value = d }, () => { readiness.value = null })
     return
   }
   holdProcess(await readProcess(props.processKey))
@@ -432,7 +429,9 @@ async function convertOld() {
   const done = await convertOldDraft({ storage, username: props.username, key: props.processKey, canvasKey: slots.base, ask: (body) => api<CanvasFromSpecResponse>('/admin/canvas/from-spec', { method: 'POST', body }) })
   convertError.value = (done as { failed?: string })?.failed ? `Chưa chuyển được bản nháp cũ sang khung vẽ: ${(done as { failed?: string }).failed}` : ''
 }
-const reloadCatalog = () => api<LiveCatalog>('/admin/builder/catalog').then((c) => { catalog.value = c }, () => {})
+const reloadCatalog = () => api<LiveCatalog>('/admin/builder/catalog').then((c) => { catalog.value = c; readOrg() }, () => {})
+// Who lacks a unit or a head is said where an approver is chosen; without it that is only left out.
+const readOrg = () => { api<CanvasReadinessResponse>('/admin/canvas-readiness').then((org) => { if (catalog.value) catalog.value = { ...catalog.value, org } }, () => {}) }
 // One load at a time: a second answer arriving after the person began drawing would overwrite what was drawn.
 let loading: Promise<void> | null = null
 const open = () => {
@@ -845,14 +844,14 @@ function openGraph(next: CanvasGraph, diagram: CanvasDiagram | null) {
   startOver()
   fitBoard()
 }
-// What the start card offers: the person's own applications, and the bundled templates, whose failed read only hides the tile.
-const mine = shallowRef<AppSummary[]>([])
-const mineError = ref('')
-const readMine = () => { mineError.value = ''; appClient(api).list().then((list) => { mine.value = list }, (e) => { mineError.value = (e as ApiErrorLike).message || 'Lỗi không rõ' }) }
+// What the start offers beside its own templates: the bundled ones, and the way to an application of the earlier Studio when the person
+// has one. A failed read only leaves them out.
+const hasOld = ref(false)
+const readOld = () => { api<AppSummary[]>('/admin/studio').then((list) => { hasOld.value = list.some((a) => a.kind !== 'app') }, () => {}) }
 const templates = ref<CanvasTemplateItem[]>([])
 watch(showStart, (start) => {
   if (start && wide && !templates.value.length) api<CanvasTemplatesResponse>('/admin/canvas/templates').then((list) => { templates.value = list }, () => {})
-  if (start && wide) readMine()
+  if (start && wide) readOld()
 }, { immediate: true })
 const startTemplate = (id: string) => run('Đang mở mẫu…', async () => {
   startError.value = ''
@@ -1101,14 +1100,13 @@ const openNewer = () => run('Đang mở…', async () => {
           <UiIconButton id="c-undo" icon="undo-2" size="sm" variant="secondary" label="Hoàn tác" title="Hoàn tác (Ctrl+Z)" :disabled="!state.canUndo" @click="store.undo()" />
           <UiIconButton id="c-redo" icon="redo-2" size="sm" variant="secondary" label="Làm lại" title="Làm lại (Ctrl+Shift+Z)" :disabled="!state.canRedo" @click="store.redo()" />
         </div>
-        <UiButton v-if="config.ai && isNew && !studio && !isApp && view === 'flow'" id="c-ai" icon="sparkles" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `AI vẽ ${t('quyTrinh')}` }}</UiButton>
+        <UiButton v-if="config.ai && isNew && !showStart && !studio && !isApp && view === 'flow'" id="c-ai" icon="sparkles" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `AI vẽ ${t('quyTrinh')}` }}</UiButton>
         <JsonEditor v-if="view === 'flow' && !showStart && !offer && !busy && editable" :graph="graph" :base-version="baseVersion" @apply="store.swap($event)" />
         <UiButton v-if="!showStart && view === 'flow'" id="c-try" icon="play" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">Chạy thử</UiButton>
-        <UiButton v-if="showStart && !offer" id="c-registers" @click="navigate('registers')">Sổ dữ liệu</UiButton>
-        <StudioPanel v-if="(showStart || studio) && !offer" :graph="graph" :roles="catalog.roles" :user-roles="userRoles"
+        <StudioPanel v-if="((showStart && hasOld) || studio) && !offer" :graph="graph" :roles="catalog.roles" :user-roles="userRoles"
           @edit-field="(id, fieldId) => openSetup(id, { kind: 'field', nodeId: id, fieldId })"
           @load="(g) => { studio = true; openGraph(g, null) }" @update="(g) => store.swap(g)" />
-        <UiButton v-if="!studio" id="c-import" icon="arrow-up-down" aria-label="Nạp / Xuất gói" @click="openImport()">Nạp / Xuất</UiButton>
+        <UiButton v-if="!studio && !showStart" id="c-import" icon="arrow-up-down" aria-label="Nạp / Xuất gói" @click="openImport()">Nạp / Xuất</UiButton>
         <template v-if="isApp">
           <UiButton v-if="app.row.value" id="c-app-history" :disabled="!!busy" @click="app.openHistory">Phiên bản</UiButton>
           <UiButton id="c-app-save" :disabled="!!busy || !!offer || !app.dirty.value" @click="app.save">Lưu bản nháp</UiButton>
@@ -1142,11 +1140,7 @@ const openNewer = () => run('Đang mở…', async () => {
         <div v-if="showStart" class="absolute inset-0 z-10 overflow-auto bg-paper p-4">
           <div class="flex flex-col gap-4">
             <UiAlert v-if="startError" tone="error">{{ startError }}</UiAlert>
-            <div class="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @4xl:grid-cols-4">
-              <AppList class="col-span-full" :apps="mine" :error="mineError" @open="navigate('canvas', {}, { 'ung-dung': $event })" @retry="readMine" />
-              <StartCard :can-install="hasInstallDialog()" @install="openInstall" @describe="openAssistant" @blank="started = true; guide = true" @files="startFiles" :templates="templates" @template="startTemplate" @app="startApp" />
-              <ReadinessCard v-if="readiness !== undefined" class="col-span-full min-w-0" :data="readiness" :catalog="catalog" :user-roles="userRoles" @go="navigate" />
-            </div>
+            <StartCard :can-install="hasInstallDialog()" @install="openInstall" @describe="openAssistant" @blank="started = true; guide = true" @files="startFiles" :templates="templates" @template="startTemplate" @app="startApp" />
           </div>
         </div>
         <!-- Alerts stack at the top centre, under the pill and the buttons, above the inspector so they stay readable. -->
@@ -1218,7 +1212,7 @@ const openNewer = () => run('Đang mở…', async () => {
       <ImportDialog v-if="importOpen" :key="importEntry" open :graph="graph" :catalog="catalog" :ask="askPost" :entry-id="importEntry" :answer="importAnswer" @pack="(closeImport(), exporting = true)"
         @open="onImportOpen" @close="closeImport" />
       <ProcessInfoDialog :open="infoOpen" :graph="graph" :catalog="catalog" :server-name="originalName" :focus-target="infoTarget" @ops="dispatch" @close="(infoOpen = false, infoTarget = null)" />
-      <AppTemplateDialog v-if="appTemplate" :key="appTemplate.id" :template="appTemplate" :roles="catalog.roles" :user-roles="userRoles" @create="createApp" @close="appTemplate = null" @roles="navigate('roles')" />
+      <AppTemplateDialog v-if="appTemplate" :key="appTemplate.id" :template="appTemplate" :catalog="catalog" :user-roles="userRoles" @create="createApp" @close="appTemplate = null" @roles="navigate('roles')" />
       <InstallDialog v-if="install" :roles="catalog.roles" :registers="install.registers" :workflows="install.workflows" :plugins="catalog.plugins ?? []" :sources="catalog.sources ?? []" :create-register="createRegister" @registers="rereadRegisters" @install="(install = null, createApp(asApp($event)))" @close="install = null" />
       <AppExportDialog v-if="exporting" :graph="graph" :slug="app.pack.value.slug" :version="app.pack.value.version" :plugins="catalog.plugins ?? []" :roles="catalog.roles" @meta="app.setPack" @close="exporting = false" />
       <AppPublishDialog v-if="app.report.value" :report="app.report.value" :name="graph.process.name" :error="app.dialogError.value" :busy="!!busy" @scope="app.setScope" @confirm="app.publish" @focus="openAppFinding" @close="app.report.value = null" />

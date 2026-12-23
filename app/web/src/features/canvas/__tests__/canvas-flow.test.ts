@@ -198,6 +198,7 @@ const PROCESS_PATH = `/admin/canvas/process/${KEY}`
 const CHECK = '/admin/canvas/check'
 const DEPLOY = '/admin/canvas/deploy'
 const READINESS = '/admin/canvas-readiness'
+const HEAD_SOURCES = [{ view: 'can_bo', nhan: 'Hồ sơ nhân viên', ca_nhan: true, cot_nhom_duyet: ['nhom_truong_don_vi'], cot: { ma_cb: { nhan: 'Mã', kieu: 'text', thu_tu: 1 }, nhom_truong_don_vi: { nhan: 'Nhóm duyệt', kieu: 'text', thu_tu: 2 } } }]
 const READY = { units: 4, unitsWithoutHead: [{ ma: 'k', ten: 'Kho' }], usersWithoutUnit: 0, rolesWithoutHolder: [], myGroups: ['hanh-chinh'], canManageOrg: true }
 const graphOf = (process: Partial<CanvasProcessMeta> = {}) => {
   const g = structuredClone(BUNDLED.graph)
@@ -398,13 +399,13 @@ test('closing the draft dialog keeps drawing the draft, and a new canvas shows t
   const storage = memoryStorage({ [NEW_KEY]: draftOf(graphOf({ name: 'Bản dở' }), null) })
   const screen = await open({ processKey: null, storage })
   assert.ok(screen.dialogOpen())
-  assert.match(screen.text(), /Mô tả bằng lời/, 'the start screen is behind the dialog')
+  assert.match(screen.text(), /Bạn muốn làm quy trình gì/, 'the start screen is behind the dialog')
   const backdrop = walk(body).find((n) => n.props?.['aria-hidden'] === 'true' && n.props.onClick)!
   backdrop.props.onClick()
   await settle()
   assert.equal(screen.board.props.graph.process.name, 'Bản dở')
   assert.ok(kept(storage, NEW_KEY), 'nothing discarded')
-  assert.doesNotMatch(screen.text(), /Mô tả bằng lời/)
+  assert.doesNotMatch(screen.text(), /Bạn muốn làm quy trình gì/)
 })
 
 test('a draft whose only change is a moved block is offered; one equal with its positions is finished with', async () => {
@@ -611,7 +612,7 @@ test('each kind of 409 says what happened and keeps the draft', async () => {
     body.children = []
   }
   const creating = await open({ processKey: null, routes: { [DEPLOY]: conflict(5) } })
-  await creating.click('Bắt đầu vẽ')
+  await creating.click('Tự tạo từng bước')
   await creating.click('Triển khai bản mới')
   await creating.confirm()
   assert.match(creating.text(), /Quy trình trùng tên này đã có trên máy chủ, phiên bản 5\./)
@@ -742,7 +743,7 @@ test('"Làm mới" with a graph open reads the catalog again and nothing else', 
   const before = screen.calls.length
   screen.reload.value++
   await settle()
-  assert.deepEqual(screen.calls.slice(before).map((c) => c.path), ['/admin/builder/catalog'])
+  assert.deepEqual(screen.calls.slice(before).map((c) => c.path), ['/admin/builder/catalog', READINESS])
   assert.equal(screen.board.props.graph.process.name, 'Tên mới')
 })
 
@@ -805,26 +806,21 @@ const fromSpec = (layout: CanvasGraph['layout'] = 'auto') => () => {
 }
 const AI_ROUTES = { '/admin/builder/suggest': suggest, '/admin/canvas/from-spec': fromSpec() }
 const describe = async (screen: Screen, text = LONG) => {
-  screen.named('start-describe').props.onInput({ target: { value: text } })
+  screen.named('start-search').props.onInput({ target: { value: text } })
   await settle()
-  await screen.click('Vẽ giúp tôi')
+  await screen.click('Để AI vẽ theo mô tả')
 }
 const xmlFile = (name: string, text: string) => new File([text], name)
 const BPMN = () => xmlFile('duyet-de-cuong.bpmn20.xml', file('duyet-de-cuong.bpmn20.xml'))
 const imported = (over = {}) => () => ({ graph: { ...graphOf({ name: 'Đã nạp' }), ...over }, diagram: BUNDLED.diagram })
 const GROUP_ENTRY = { id: 'u1', kind: 'group', value: 'nhom-la', mappedTo: null, uses: [{ node: 'tbmReview', path: 'props.groups' }] }
 
-test('a new process shows the start card beside the readiness card; Bắt đầu vẽ leaves the default graph', async () => {
+test('a new process starts with one question; Tự tạo từng bước leaves the default graph', async () => {
   const screen = await open({ processKey: null })
-  assert.match(screen.text(), /Mô tả bằng lời, AI vẽ giúp/)
-  assert.match(screen.text(), /Tổ chức đã sẵn sàng chưa\?/)
-  assert.match(screen.text(), /1 đơn vị chưa có trưởng: Kho/)
-  assert.match(screen.text(), /Bạn thuộc nhóm Hành chính/)
-  assert.equal(screen.calls.filter((c) => c.path === READINESS).length, 1)
-  screen.named('go-1').props.onClick()
-  assert.deepEqual(screen.navigated.at(-1), ['units'])
-  await screen.click('Bắt đầu vẽ')
-  assert.doesNotMatch(screen.text(), /Tổ chức đã sẵn sàng chưa\?/)
+  assert.match(screen.text(), /Bạn muốn làm quy trình gì\?/)
+  assert.doesNotMatch(screen.text(), /Tổ chức đã sẵn sàng chưa|Ứng dụng bản trước/)
+  await screen.click('Tự tạo từng bước')
+  assert.doesNotMatch(screen.text(), /Bạn muốn làm quy trình gì/)
   assert.deepEqual(screen.board.props.graph.nodes.map((n) => n.id), ['start', 'end-approved', 'end-rejected'])
 })
 
@@ -836,7 +832,7 @@ test('leaving the start screen takes the keyboard to the name of the process, un
     const went: string[] = [], body = {}
     globalThis.document = { ...globalThis.document, body, activeElement: elsewhere ? {} : body, getElementById: (id: string) => ({ focus: () => { went.push(id) } }) } as unknown as Document
     assert.equal(screen.find('board')!.props.inert, true)
-    await screen.click('Bắt đầu vẽ')
+    await screen.click('Tự tạo từng bước')
     await settle()
     assert.equal(screen.find('board')!.props.inert === true, false)
     assert.deepEqual(went, elsewhere ? [] : ['c-name'])
@@ -844,22 +840,28 @@ test('leaving the start screen takes the keyboard to the name of the process, un
   }
 })
 
-test('a failed readiness read shows the card with no data; an existing process has neither card nor read', async () => {
-  const screen = await open({ processKey: null, routes: { [READINESS]: thrown(500, { message: 'x' }) } })
-  assert.match(screen.text(), /Chưa đọc được tình trạng tổ chức\./)
-  screen.close()
-  const editing = await open()
-  assert.doesNotMatch(editing.text(), /Tổ chức đã sẵn sàng chưa\?|Mô tả bằng lời/)
-  assert.equal(editing.calls.filter((c) => c.path === READINESS).length, 0)
+test('the way to an application of the earlier Studio shows only to whoever has one', async () => {
+  const one = await open({ processKey: null, routes: { '/admin/studio': () => [{ id: APP, name: 'Cũ', kind: 'enrollment', active: 1, revision: 1 }] } })
+  assert.match(one.text(), /Ứng dụng bản trước/)
+  one.close()
+  assert.doesNotMatch((await open({ processKey: null, routes: { '/admin/studio': () => [{ id: APP, name: 'Mới', kind: 'app', active: 1, revision: 1 }] } })).text(), /Ứng dụng bản trước/)
+})
+
+test('what the organization lacks is said where the head of a unit is chosen, and a failed read says nothing', async () => {
+  for (const [answer, said] of [[undefined, true], [thrown(500, { message: 'x' }), false]] as const) {
+    const screen = await open({ processKey: null, routes: { '/admin/builder/catalog': () => ({ ...CATALOG, sources: HEAD_SOURCES }), ...(answer && { [READINESS]: answer }) } })
+    screen.named('start-app-nghi-phep').props.onClick()
+    await settle()
+    assert.equal(/1 đơn vị chưa có trưởng \(Kho\)/.test(screen.text()), said)
+    screen.close()
+  }
 })
 
 test('the AI button shows only while creating', async () => {
   const creating = await open({ processKey: null })
-  assert.ok(creating.button('AI vẽ quy trình'))
-  assert.ok(creating.button('Nạp / Xuất'))
-  for (const live of ['Chạy thử', 'Bản đồ dữ liệu', 'Ghi chú']) assert.ok(!creating.button(live), `${live} waits under the start card`)
-  await creating.click('Bắt đầu vẽ')
-  for (const live of ['Chạy thử', 'Bản đồ dữ liệu', 'Ghi chú']) assert.ok(creating.button(live), live)
+  for (const live of ['AI vẽ quy trình', 'Nạp / Xuất', 'Chạy thử', 'Bản đồ dữ liệu', 'Ghi chú']) assert.ok(!creating.button(live), `${live} waits under the start card`)
+  await creating.click('Tự tạo từng bước')
+  for (const live of ['AI vẽ quy trình', 'Nạp / Xuất', 'Chạy thử', 'Bản đồ dữ liệu', 'Ghi chú']) assert.ok(creating.button(live), live)
   creating.close()
   const editing = await open()
   assert.ok(!editing.button('AI vẽ quy trình'))
@@ -868,7 +870,7 @@ test('the AI button shows only while creating', async () => {
 
 test('the assistant asks before replacing a canvas that has content', async () => {
   const screen = await open({ processKey: null, routes: AI_ROUTES })
-  await screen.click('Bắt đầu vẽ')
+  await screen.click('Tự tạo từng bước')
   await screen.emit('ops', named('Có tên'))
   await screen.click('AI vẽ quy trình')
   screen.named('c-assistant-text').props.onInput({ target: { value: LONG } })
@@ -950,7 +952,7 @@ test('goiY comes back with a restored draft, and Đã đọc keeps only the note
   const storage = memoryStorage({ [NEW_KEY]: draftOf(graphOf({ name: 'Nháp' }), null), [`${NEW_KEY}.goiY`]: JSON.stringify({ notes: [NOTE_ON, NOTE_FREE], aiCriteria: ['Giá cao'] }) })
   const screen = await open({ processKey: null, storage })
   await screen.confirm()
-  assert.doesNotMatch(screen.text(), /Mô tả bằng lời/, 'no start card over a restored draft')
+  assert.doesNotMatch(screen.text(), /Bạn muốn làm quy trình gì/, 'no start card over a restored draft')
   assert.deepEqual(screen.board.props.assistantNotes, { tbmReview: 1 })
   await screen.click('Đã đọc')
   assert.deepEqual(JSON.parse(storage.getItem(keptAt(storage, NEW_KEY) + '.goiY')!).notes, [NOTE_ON])
@@ -1146,7 +1148,7 @@ test('files from the start card open at once when nothing is unresolved, as a ne
   await settle()
   assert.equal(screen.posted('/admin/canvas/import')[0].body.files![0].name, 'duyet-de-cuong.bpmn20.xml')
   assert.equal(screen.board.props.graph.process.name, 'Đã nạp')
-  assert.doesNotMatch(screen.text(), /Mô tả bằng lời/)
+  assert.doesNotMatch(screen.text(), /Bạn muốn làm quy trình gì/)
   assert.equal(screen.posted(CHECK).at(-1)!.body.baseVersion, null)
   screen.pageListeners.get('pagehide')!()
   assert.equal(kept(screen.storage, NEW_KEY), null, 'no draft until an edit')
@@ -2332,7 +2334,7 @@ test('the board stays inert until the server draft has arrived, so no edit can b
 // ---- Applications: a template into the session, settings, pages and repair ----
 const TEMPLATE_KEY = 'placetflow.canvas.an.+moi'
 const pickGroup = async (screen: Screen, prefix: string, role: string) => {
-  screen.find(`${prefix}-q`).props.onClick()
+  (screen.find(`${prefix}-q`).props as unknown as { onFocus: () => void }).onFocus()
   await settle()
   screen.find(`${prefix}-o-${role}`).props.onClick()
   await settle()
@@ -2341,6 +2343,8 @@ const APP_ROUTES = { '/registers': () => [{ id: '11111111-1111-4111-8111-1111111
 async function fromTemplate(routes: Record<string, (body: RouteBody) => unknown> = {}, id = 'nhap-kho', storage = memoryStorage()) {
   const screen = await open({ processKey: null, storage, routes: { ...APP_ROUTES, ...routes } })
   screen.named(`start-app-${id}`).props.onClick()
+  await settle()
+  screen.find('app-some').props.onChange({ target: { checked: true } })
   await settle()
   await pickGroup(screen, 'app-starter', 'nhan-vien')
   screen.find('app-one-group').props.onChange({ target: { checked: true } })
@@ -2364,11 +2368,26 @@ test('an application template asks for its groups, then opens as a checked, save
   assert.equal(screen.board.props.graph.process.name, 'Nhập kho')
 })
 
+test('a leave request needs one answer: everyone may send and the head of the sender\'s unit approves', async () => {
+  const screen = await open({ processKey: null, routes: { '/admin/builder/catalog': () => ({ ...CATALOG, sources: HEAD_SOURCES }) } })
+  screen.named('start-app-nghi-phep').props.onClick()
+  await settle()
+  assert.equal(screen.button('Tạo bản nháp').props.disabled, true)
+  await pickGroup(screen, 'app-step-1', 'hanh-chinh')
+  await screen.confirm()
+  const g = screen.board.props.graph, approve = g.nodes.find((n) => n.kind === 'approval')!
+  assert.equal(g.process.starters, null)
+  assert.deepEqual([approve.props.groups, approve.props.groupFrom], [null, `${g.lookups[0]!.name}_nhom_truong_don_vi`])
+  const start = g.edges.find((e) => e.source === 'start')!
+  assert.equal(g.nodes.find((n) => n.id === start.target)!.kind, 'lookup')
+})
+
 test('a template cannot be created while a group is missing', async () => {
   const screen = await open({ processKey: null })
   screen.named('start-app-ban-hang').props.onClick()
   await settle()
   assert.equal(screen.button('Tạo bản nháp').props.disabled, true)
+  assert.match(screen.text(), /Còn thiếu: nhóm cho bước “Tư vấn”, nhóm cho bước “Báo giá”/)
 })
 
 test('with no groups in the organization the template dialog leads to Vai trò', async () => {
@@ -2822,7 +2841,7 @@ test('the server answer waits while a text box is being typed in, so nothing typ
   assert.equal(screen.board.props.findings.length, 1)
 })
 
-test('the start screen lists the applications with their state, and an installed package opens as a new one', async () => {
+test('an installed package opens as a new application', async () => {
   const server = appServer()
   const made = await fromTemplate(server.routes)
   await made.confirm()
@@ -2830,10 +2849,7 @@ test('the start screen lists the applications with their state, and an installed
   const graph = structuredClone(server.row.source!.graph)
   made.close()
   const screen = await open({ processKey: null, routes: { ...APP_ROUTES, ...server.routes } })
-  assert.match(screen.text(), /Nhập khoChưa xuất bản/)
-  screen.find(`start-mine-${APP}`).props.onClick()
-  assert.deepEqual(screen.navigated.at(-1), ['canvas', {}, { 'ung-dung': APP }])
-  await screen.click('Cài từ gói ứng dụng')
+  await screen.click('Cài từ gói')
   const dialog = (globalThis as unknown as { installDialog: { props: { workflows: unknown }; emit: (name: string, value: unknown) => void } }).installDialog
   assert.deepEqual(dialog.props.workflows, [{ key: KEY, name: 'Duyệt đề cương' }, { key: 'mua-sam', name: 'Mua sắm' }])
   dialog.emit('install', graph)

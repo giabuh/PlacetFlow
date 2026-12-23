@@ -56,7 +56,8 @@ export function rulesOf(table: CanvasTable): Rule[] {
 const listed = (names: string[], or: string, max = 3): string => (names.length > max ? `${names.slice(0, max).join(', ')} và ${names.length - max} nhóm khác`
   : names.length > 1 ? `${names.slice(0, -1).join(', ')} ${or} ${names.at(-1)}` : names[0] ?? '')
 
-const HEAD = /(^|_)truong_don_vi$/
+// The column of a source that names the head of the sender's unit. Shared with the approval settings (web).
+export const HEAD = /(^|_)truong_don_vi$/
 // Who does a step, '' while nobody is chosen.
 export function whoOf(node: ApprovalNode | ApprovalTaskNode | StaffNode, graph: CanvasGraph, ctx: SentenceCtx): string {
   const { groups, groupFrom } = node.props
