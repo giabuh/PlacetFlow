@@ -760,16 +760,19 @@ try {
     assert.deepEqual([refused.status, refused.body.code, refused.body.process_instance_id], [409, 'record-conflict', run.id])
     assert.deepEqual((await runs(late)).map((r) => [r.id, r.deleteReason]), [[run.id, null]], 'one case')
 
-    const never = form('H-2')
-    await unsure(never, 'unavailable')
-    inAppDb('update api.' + table + " set attempted_at = now() - interval '11 minutes' where request = '" + never.requestId + "'")
-    assert.deepEqual([ok(await ask(never, rival)).state, (await lines(never)).length], ['none', 1], 'somebody else lets nothing go')
-    assert.deepEqual(ok(await ask(never)), { state: 'none' })
-    assert.deepEqual([await lines(never), await runs(never)], [[], []])
-    if (linked) assert.ok(!(await rowsOf(owner, book)).some((r) => r.code === 'H-2'), 'the row it had added goes too')
-    const fresh: Form = { ...edited(never), requestId: randomUUID() }, made = ok(await press(fresh)).process_instance_id
-    assert.deepEqual([(await runs(never)).map((r) => [r.id, r.deleteReason]), await listed(made), ok(await ask(never)).state], [[[made, null]], 1, 'none'])
-    if (linked) assert.equal((await rowsOf(owner, book)).filter((r) => r.code === 'H-2').length, 1)
+    // Let go, the edited values may be sent under a new id or under the old one.
+    for (const [code, sameId] of [['H-2', false], ['H-3', true]] as const) {
+      const never = form(code)
+      await unsure(never, 'unavailable')
+      inAppDb('update api.' + table + " set attempted_at = now() - interval '11 minutes' where request = '" + never.requestId + "'")
+      assert.deepEqual([ok(await ask(never, rival)).state, (await lines(never)).length], ['none', 1], 'somebody else lets nothing go')
+      assert.deepEqual(ok(await ask(never)), { state: 'none' })
+      assert.deepEqual([await lines(never), await runs(never)], [[], []])
+      if (linked) assert.ok(!(await rowsOf(owner, book)).some((r) => r.code === code), 'the row it had added goes too')
+      const fresh: Form = { ...edited(never), requestId: sameId ? never.requestId : randomUUID() }, made = ok(await press(fresh)).process_instance_id
+      assert.deepEqual([(await runs(never)).map((r) => [r.id, r.deleteReason]), await listed(made), ok(await ask(never)).state], [[[made, null]], 1, sameId ? 'received' : 'none'])
+      if (linked) assert.equal((await rowsOf(owner, book)).filter((r) => r.code === code).length, 1)
+    }
   })
   await check('a connection the gateway closes: a read is sent once more and nobody notices, a write is not', async () => {
     const app = apps[0], at = '/workspaces/' + app.key + '/records'
@@ -910,9 +913,9 @@ try {
       // The second step only shows the decision, so a refusal passes through it to the paper.
       'tai-chi-doc': flow('a', 'start', 'mot') + approval('mot', 'Duyệt một') + '<exclusiveGateway id="re" default="c"/>' + flow('r', 'mot', 're') + flow('b', 're', 'cap', yes) + flow('c', 're', 'hai') +
         approval('hai', 'Xem lại', '', false) + flow('d', 'hai', 'cap'),
-      // One step goes two ways at once: the second approval holds nothing back.
-      'tai-hai-duong': flow('a', 'start', 'mot') + approval('mot', 'Duyệt một') + '<exclusiveGateway id="re" default="c"/>' + flow('r', 'mot', 're') + flow('b', 're', 'nhap', yes) + flow('c', 're', 'end-rejected') +
-        '<userTask id="nhap" name="Nhập" flowable:candidateGroups="tai-duyet"><extensionElements><flowable:formProperty id="ghiChu" name="Ghi chú" type="string"/></extensionElements></userTask>' + flow('d', 'nhap', 'cap') + flow('e', 'nhap', 'hai') + approval('hai', 'Duyệt hai') + flow('g', 'hai', 'end-approved', yes) + flow('h', 'hai', 'end-rejected', no),
+      // Two approvals side by side share one answer: a yes to the second can let the refusal of the first by.
+      'tai-hai-duong': flow('a', 'start', 'mot') + approval('mot', 'Duyệt một') + '<exclusiveGateway id="re" default="c"/>' + flow('r', 'mot', 're') + flow('b', 're', 'cap', yes) + flow('c', 're', 'end-rejected') +
+        flow('d', 'start', 'hai') + approval('hai', 'Duyệt hai') + flow('e', 'hai', 'end-rejected'),
     }
     const right = flow('a', 'start', 'mot') + approval('mot', 'Duyệt một') + '<exclusiveGateway id="re" default="c"/>' + flow('r', 'mot', 're') + flow('b', 're', 'cap', yes) + flow('c', 're', 'end-rejected')
     const deployed = async (key: string) => (await raw<{ total: number }>('/workflow/repository/process-definitions?key=' + key)).total
