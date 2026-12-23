@@ -16,7 +16,7 @@ const templates = availableTemplates()
 const ctx = { sources: SOURCES, templates, roles: null, callerGroups: [], isNewKey: true }
 const at = (path: string) => new URL(path, import.meta.url)
 const load = (path: string): ProcessSpec => normalizeSpec(JSON.parse(readFileSync(at(path), 'utf8')))
-const SPECS = ['../../../processes/specs/', '../../../examples/specs/'].flatMap((dir) => readdirSync(at(dir)).filter((f) => f.endsWith('.json')).map((f) => `${dir}${f}`))
+const SPECS = ['../../../processes/specs/', '../../../examples/specs/'].flatMap((dir) => readdirSync(at(dir)).filter((f) => /^[a-z0-9-]+\.json$/.test(f)).map((f) => `${dir}${f}`))
 const strip = (g: CanvasGraph) => {
   const { layout, ...rest } = structuredClone(g) as unknown as { layout: unknown; process: Record<string, unknown>; nodes: Record<string, unknown>[]; notes: Record<string, unknown>[] }
   delete rest.process.keySource

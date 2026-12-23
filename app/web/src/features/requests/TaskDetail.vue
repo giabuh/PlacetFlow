@@ -659,7 +659,7 @@ const download = (key: string) => {
           <div v-if="config.ai && canAskBack && !task.ownRequest && !impactLoading && !impact?.goiY" class="flex flex-wrap items-center gap-3">
             <UiButton :disabled="!!busy" title="Trợ lý điền ý kiến và chọn “Yêu cầu bổ sung”. Bạn chỉnh lại trước khi xác nhận." @click="clarify">Soạn câu hỏi bổ sung</UiButton>
           </div>
-          <UiAlert v-if="task.ownRequest" id="tu-duyet-bi-chan" tone="wait">Bạn là {{ t('nguoiGui') }} {{ noun }} này nên không tự duyệt được. Người khác trong nhóm sẽ duyệt.</UiAlert>
+          <UiAlert v-if="task.ownRequest" id="tu-duyet-bi-chan" tone="wait">Bạn là {{ t('nguoiGui') }} {{ noun }} này nên không tự duyệt được. {{ task.ownRequestNote }}</UiAlert>
           <UiAlert v-if="resumed && !task.ownRequest" id="dien-do"><p>Đây là nội dung bạn đã điền dở ở bước này.{{ addAgain ? ` Tệp, ảnh, chữ ký và vị trí không được giữ, bạn cần thêm lại: ${addAgain}.` : '' }}</p></UiAlert>
           <p v-if="daTroLyDien" id="tro-ly-da-dien" class="text-small text-violet">Trợ lý đã điền theo lời anh/chị. Xem lại, sửa nếu cần, rồi tự bấm Xác nhận.</p>
           <p v-if="isSupplement && !task.page?.layout" class="text-small text-steel">Sửa các mục được yêu cầu. Giữ nguyên thông tin đã đúng.</p>

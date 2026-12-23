@@ -194,12 +194,16 @@ a:hover, .pf-v5-c-button.pf-m-link:hover { color: var(--color-blue-deep); text-d
 .pf-v5-c-alert__title { font-weight: 500; }
 
 #kc-info, #kc-info-wrapper, #kc-content-wrapper { color: var(--color-fog); }
+#kc-info { margin-top: 16px; }
 #kc-form-options, #kc-registration { font-size: var(--text-body); }
 
 @media (max-width: 520px) {
   .pf-v5-c-login__container::before { margin-top: 24px; }
   .pf-v5-c-login__main { margin: 0 auto 16px; padding: 20px 16px; }
 }
+
+/* Whom to ask about a forgotten password (js/forgot-password.js). */
+#pf-forgot-password { margin: 0; font-size: var(--text-body); color: var(--color-fog); }
 
 /* Sample accounts under the form, demo deployments only (js/demo-accounts.js). */
 .pf-demo-accounts { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--color-ash); }

@@ -19,7 +19,7 @@ const row = (over: Partial<ApprovedPluginRow> = {}): ApprovedPluginRow => ({ slu
 async function env(): Promise<CatalogEnv & { key: SigningKey }> {
   const pem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
   const key = await loadKey(pem)
-  return { HUB_SIGNING_KEY: pem, HUB_KEY_ID: key.keyId, HUB_NAME: 'Kho cộng đồng PlacetFlow', key }
+  return { HUB_SIGNING_KEY: pem, HUB_KEY_ID: key.keyId, HUB_NAME: 'Kho mẫu PlacetFlow', key }
 }
 
 test('buildIndex output passes the core parseIndex with trust cong-dong and relative manifest paths', () => {

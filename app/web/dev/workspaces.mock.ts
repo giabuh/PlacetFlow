@@ -8,6 +8,7 @@
 import type { CanvasField } from '../../server/canvas/types.ts'
 import type { HandledRequestItem, ProcessCatalogItem, RequestListItem, RequestTimelineResponse, TaskDetailResponse, TaskSummary } from '../../server/requests/types.ts'
 import { requestGuidance } from '../../server/requests/assistance.ts'
+import { whoDecides } from '../../server/requests/level-up.ts'
 import { flowOf, resolveApp, type ResolvedBlock } from '../../server/studio/app.ts'
 import { applicationTemplates } from '../../server/studio/templates.ts'
 import { views, type Block, type Workspace } from '../../server/studio/workspace.ts'
@@ -169,7 +170,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     const review = step.kind === 'review'
     const shown = rowOf(a, c).values
     const described = (fields: CanvasField[]) => fields.filter((f) => Object.hasOwn(shown, f.id)).map((f) => ({ id: f.id, name: f.name, value: String(shown[f.id]) }))
-    return { id, taskDefinitionKey: step.id, processDefinitionId: a.item.id, processInstanceId: c.id, name: step.name, process: a.app.name, processKey: a.id, initiator: c.by, ownRequest: false,
+    return { id, taskDefinitionKey: step.id, processDefinitionId: a.item.id, processInstanceId: c.id, name: step.name, process: a.app.name, processKey: a.id, initiator: c.by, ownRequest: false, ownRequestNote: whoDecides(undefined),
       form: [...a.inputs(step.id).map(formField), ...(review ? [{ id: 'decision', name: 'Quyết định', type: 'enum', required: true, writable: true, enumValues: [{ id: 'duyet', name: 'Duyệt' }, { id: 'tu-choi', name: 'Từ chối' }] },
         { id: 'comment', name: 'Ý kiến', type: 'string', required: false, writable: true }] : [])],
       details: described(a.start), expense: false, staffData: a.flow.steps.slice(0, c.step).map((s) => ({ step: s.name, fields: described(a.inputs(s.id)) })).filter((s) => s.fields.length),
@@ -189,7 +190,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   function timeline(id: string): RequestTimelineResponse {
     const { a, c } = caseOf(id)!
     const state = (i: number) => i < c.step ? 'done' : c.outcome !== 'open' ? 'skipped' : i === c.step ? 'current' : 'next'
-    return { processInstanceId: id, process: a.app.name, title: c.title, status: statusOf(a, c), done: c.outcome !== 'open', running: false, waitingSince: c.outcome === 'open' ? iso(c.since) : null, overdue: false, taskId: null, documentId: null,
+    return { processInstanceId: id, process: a.app.name, title: c.title, status: statusOf(a, c), done: c.outcome !== 'open', running: false, waitingSince: c.outcome === 'open' ? iso(c.since) : null, overdue: false, taskId: null, documentId: null, paper: null,
       steps: c.outcome === 'withdrawn' ? [] : a.flow.steps.map((s, i) => ({ id: s.id, name: s.name, state: state(i), ...(c.past[i] && { at: iso(c.past[i]!.at), byName: c.past[i]!.by }) })), progress: null,
       events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step })), ...takenBack(c)], seals: [], sent: described(a, c),
       guidance: guidanceOf(a, c), resend: ['open', 'approved'].includes(c.outcome) ? null : resend(a, c), canWithdraw: c.outcome === 'open' && !c.past.length } as unknown as RequestTimelineResponse

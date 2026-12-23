@@ -2,7 +2,7 @@
 // What an answer says and how the case ends agree: checked on the canvas and on an uploaded file, and kept by every quick fix.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { applyOps } from '../../../web/src/features/canvas/model/ops.ts'
 import { newBlockOps, newGraph } from '../../../web/src/features/canvas/model/blocks.ts'
 import { applicationTemplates } from '../../studio/templates.ts'
@@ -86,8 +86,10 @@ test('an uploaded file whose end says neither is only warned about, as before', 
 
 test('no bundled process, pack or template is refused', () => {
   const root = new URL('../../../../', import.meta.url)
-  const files = ['app/processes', 'app/examples', 'app/goi', 'docs/examples', 'plugins'].flatMap((dir) => (readdirSync(new URL(dir + '/', root), { recursive: true }) as string[]).filter((f) => f.endsWith('.bpmn20.xml') && !f.includes('node_modules')).map((f) => `${dir}/${f}`))
-  assert.ok(files.length >= 17, String(files.length))
+  // Only app/ is there while the image is built.
+  const outside = ['docs/examples', 'plugins'].filter((dir) => existsSync(new URL(dir + '/', root)))
+  const files = ['app/processes', 'app/examples', 'app/goi', ...outside].flatMap((dir) => (readdirSync(new URL(dir + '/', root), { recursive: true }) as string[]).filter((f) => f.endsWith('.bpmn20.xml') && !f.includes('node_modules')).map((f) => `${dir}/${f}`))
+  assert.ok(files.length >= (outside.length === 2 ? 17 : 10), String(files.length))
   for (const f of files) {
     const bpmn = readFileSync(new URL(f, root), 'utf8')
     assert.deepEqual(placeProblems(parseXml(bpmn)), [], f)

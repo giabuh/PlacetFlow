@@ -9,7 +9,7 @@ export const IMPACT_LABEL: Record<string, string> = { thap: 'Thấp', 'trung-bin
 
 export type Tone = 'current' | 'system' | 'good' | 'wait' | 'bad' | 'neutral'
 export type ToneKind = 'request' | 'handled' | 'preflight' | 'lookup' | 'deploy' | 'service' | 'account' | 'impact' | 'verdict' | 'document'
-export type RequestStatusLike = { done?: boolean; running?: boolean; status: string; taskId?: string | null }
+export type RequestStatusLike = { done?: boolean; running?: boolean; status: string; taskId?: string | null; guidance?: { holder?: string } }
 export type HandledLike = { waitingFor?: string | null; ending?: string | null }
 export type PreflightLike = { missing?: unknown[]; verdict?: string | null }
 export type DeployLike = { replaces?: unknown }
@@ -32,7 +32,7 @@ export const TONES: readonly Tone[] = ['current', 'system', 'good', 'wait', 'bad
 // ({ replaces }); 'service' and 'account' a boolean health/enabled flag. The others take the state id.
 export function toneOf(kind: ToneKind, value: unknown): Tone {
   if (kind === 'request') {
-    if ((value as RequestStatusLike).done) return ({ 'Đã duyệt': 'good', 'Hoàn thành': 'good', 'Từ chối': 'bad' } as Record<string, Tone>)[(value as RequestStatusLike).status] ?? 'neutral'
+    if ((value as RequestStatusLike).done) return ({ 'Đã duyệt': 'good', 'Hoàn thành': 'good', 'Từ chối': 'bad', 'Đã thu hồi': 'bad' } as Record<string, Tone>)[(value as RequestStatusLike).status] ?? 'neutral'
     return (value as RequestStatusLike).running ? 'system' : (value as RequestStatusLike).taskId ? 'wait' : 'current'
   }
   if (kind === 'handled') {
@@ -65,13 +65,13 @@ export function holderOf(step: string): string {
   const who = HOLDER.exec(step.trim())?.[1] ?? ''
   return /,|\s(?:và|rồi|để|chờ)$/iu.test(who) ? '' : who
 }
-export const standsAt = (step: string): string => { const who = holderOf(step); return who ? `${who} đang xem` : `Đang ở bước “${step}”` }
+export const standsAt = (step: string, holder?: string): string => { const who = holder ?? holderOf(step); return who ? `${who} đang xem` : `Đang ở bước “${step}”` }
 
 // The state of a request row or timeline ({ done, running, status, taskId? }) for its sender: the outcome, or who has it now. taskId is
 // the sender's own task.
 export function requestStatus(r: RequestStatusLike): string {
   if (r.done) return r.status
-  return r.running ? 'Đang xử lý tự động' : r.taskId ? 'Cần bạn bổ sung' : standsAt(r.status)
+  return r.running ? 'Đang xử lý tự động' : r.taskId ? 'Cần bạn bổ sung' : standsAt(r.status, r.guidance?.holder)
 }
 
 // The screening rule's result as a badge: null (no rule ran) shows no card; a failed check needs at least one reason,

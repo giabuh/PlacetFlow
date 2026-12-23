@@ -2,15 +2,16 @@
 @import "tailwindcss" source("..");
 @source "../../../app/web/src/ui";
 
-/* Tokens copied verbatim from app/web/src/theme.css (the @theme block only); keep in sync by hand. */
+/* The @theme block and the base layer are copied word for word from app/web/src/theme.css, so that both look the same;
+   test/theme.test.ts fails when they differ. */
 @theme {
   --color-*: initial;
   --color-canvas: #ffffff;        /* surface */
   --color-paper: #eef2f8;         /* subtle: table header, secondary area, recessed dock */
   --color-paper-soft: #f5f7fb;    /* app background */
   --color-ash: #dde4ef;           /* border-subtle */
-  --color-smoke: #cbd5e1;         /* strong border, inputs, secondary button edge */
-  --color-smoke-hover: #94a3b8;   /* input border on hover */
+  --color-smoke: #cbd5e1;         /* strong border of a box, drawn lines */
+  --color-field: #7c8ba1;         /* edge of every input and button: 3:1 on the light surfaces (WCAG 1.4.11) */
   --color-ink: #0f172a;
   --color-charcoal: #0f172a;      /* text-primary */
   --color-slate: #334155;
@@ -20,8 +21,6 @@
   --color-blue: #2563eb;          /* Cobalt Slate primary (brand-600) */
   --color-blue-deep: #1d4ed8;     /* Cobalt Slate deep (brand-700) */
   --color-blue-tint: #eff6ff;     /* Cobalt Slate soft tint */
-  --color-brand-500: #3b82f6;
-  --color-accent-400: #fbbf24;
   --color-accent-500: #f5a700;
   --color-accent-text: #704700;
   --color-green: #0f766e;         /* text-safe success */
@@ -32,8 +31,6 @@
   --color-red-deep: #991b1b;
   --color-red-tint: #fef2f2;
   --color-violet: #6d28d9;
-  --color-card-border: #d5dfec;
-  --color-card-edge: #bccbe0;
   --color-grid-line: #e2e8f0;
   --color-row-hover: #f1f5f9;
   --color-sidebar-bg: #eef2f8;
@@ -57,22 +54,36 @@
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --text-*: initial;
-  --text-micro: 12px;
-  --text-micro--line-height: 16px;
-  --text-small: 13px;
-  --text-small--line-height: 18px;
-  --text-body: 14px;
-  --text-body--line-height: 1.43;  /* unchanged: it sets the canvas's vertical position */
-  --text-title: 15px;
-  --text-title--line-height: 22px;
-  --text-heading: 18px;
+  --text-label: 12px;
+  --text-label--line-height: 16px;
+  --text-micro: 13px;
+  --text-micro--line-height: 18px;
+  --text-small: 14px;
+  --text-small--line-height: 20px;
+  --text-body: 15px;
+  --text-body--line-height: 22px;
+  --text-title: 16px;
+  --text-title--line-height: 24px;
+  --text-heading: 19px;
   --text-heading--line-height: 26px;
   --text-page: 26px;
   --text-page--line-height: 34px;
-  --text-label: 10.5px;
-  --text-label--line-height: 16px;
-  --text-stat: 30px;
-  --text-stat--line-height: 1.1;
+  --text-stat: 28px;
+  --text-stat--line-height: 34px;
+  /* Public screens (citizens, kiosk): sizes in rem so the phone's own text size applies. */
+  --text-cd-small: 1rem;
+  --text-cd-body: 1.125rem;
+  --text-cd-lead: 1.25rem;
+  --text-cd-title: 1.5rem;
+  --text-cd-number: clamp(4.5rem, 26vw, 9rem);
+  /* Hall screen: sizes follow the screen's height and width, read from across a room. */
+  --text-hall-note: 2.5vh;
+  --text-hall-text: 3vh;
+  --text-hall-label: 4vh;
+  --text-hall-empty: 5vh;
+  --text-hall-turn: 6vh;
+  --text-hall-dest: 7vh;
+  --text-hall-number: min(22vw, 36vh);
 
   --tracking-stat: -0.01em;
   --tracking-page: -0.02em;
@@ -88,21 +99,13 @@
   --radius-pill: 9999px;
   --radius-input: 8px;
   --radius-md: 12px;
-  --radius-card: 14px;
-  --radius-lg: 16px;
+  --radius-card: 12px;
+  --radius-lg: 12px;
   --radius-button: 8px;
 
   --shadow-*: initial;
-  --shadow-subtle: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --shadow-ring: 0 0 0 3px rgba(37, 99, 235, 0.14);
-  --shadow-pop: 0 10px 28px rgba(15, 23, 42, 0.09);
+  /* Only what floats over the page has a shadow. */
   --shadow-overlay: 0 12px 32px -8px rgba(15, 23, 42, 0.18), 0 4px 8px -4px rgba(15, 23, 42, 0.08);
-  --shadow-focus: 0 0 0 3px rgba(37, 99, 235, 0.18);
-  --shadow-lift: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 20px -8px rgba(15, 23, 42, 0.08);
-  --shadow-press: 0 2px 0 0 #1e40af;
-  --shadow-press-neutral: 0 2px 0 0 #cbd5e1;
-  --shadow-press-danger: 0 2px 0 0 #991b1b;
-  --shadow-press-accent: 0 2px 0 0 #c98a00;
 
   --breakpoint-*: initial;
   --breakpoint-sm: 520px;
@@ -114,13 +117,67 @@
   --container-portal: 1080px;
   --container-dialog: 420px;
   --container-verify: 560px;
+  --container-sheet: 480px;
+  --container-quiet: calc(100% + 14px); /* a quiet button reaches 7 px past each side of its text */
   --container-toast: 320px;
   --container-chat: 384px;
   --container-chat-wide: 760px;
+  --container-cd-page: 30rem;     /* the column of the public screens */
+  --container-cd-dialog: min(92vw, 26rem);
 
+  --spacing-topbar: 3.75rem; /* the bar that stays at the top of the shell */
+  --spacing-below-topbar: calc(3.75rem + 1rem); /* scroll-mt-below-topbar: scrolled to, it stands clear of that bar */
   --spacing-inspector: 360px; /* the canvas side panel */
+  --spacing-vw2: 2vw; --spacing-vw3: 3vw; --spacing-vw4: 4vw; --spacing-vw15: 1.5vw; /* hall screen gaps */
+  --spacing-vh1: 1vh; --spacing-vh2: 2vh; --spacing-vh3: 3vh; --spacing-vh15: 1.5vh;
   --spacing-mini-board: 520px; /* the small canvas on the pack screen: room for a whole process at a readable zoom */
 }
 
-body { margin: 0; background: var(--color-paper-soft); color: var(--color-charcoal); font-family: var(--font-sans); font-size: 14px; line-height: 1.43; }
-:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+/* What the shared components of app/web/src/ui need from the app's own utilities. */
+@utility focus-frame {
+  &:has(:focus-visible) {
+    border-color: var(--color-blue);
+    outline: 2px solid var(--color-blue);
+    outline-offset: 2px;
+  }
+  & :focus-visible { outline: none; }
+}
+@utility max-h-dialog {
+  max-height: calc(100dvh - 2rem);
+}
+
+@layer base {
+  body {
+    margin: 0;
+    background: var(--color-canvas);
+    color: var(--color-charcoal);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+  /* What the browser draws is drawn from the same palette. */
+  :root {
+    accent-color: var(--color-blue);
+    caret-color: var(--color-blue);
+    scrollbar-color: var(--color-field) transparent;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-blue) 22%, transparent);
+  }
+  a {
+    text-underline-offset: 3px;
+  }
+  table, time, input[inputmode='numeric'], input[inputmode='decimal'], input[type='number'] {
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-blue);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+}

@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The organization's name, its words and the national header. Only ban-giam-doc reaches this (App.vue, and the BFF again). -->
 <script setup lang="ts">
-import { reactive, ref, computed, inject, onMounted, type PropType } from 'vue'
+import { reactive, ref, computed, inject, onMounted, watch, type PropType } from 'vue'
 import type { ConfigResponse } from '../../../../server/org/types.ts'
 import { api } from '../../core/api.ts'
-import { RUN } from '../../core/run.ts'
+import { RUN, ROUTE } from '../../core/run.ts'
 import { DEFAULT_TERMS, config, applyConfig, capitalize, t, type PartialOrgConfig, type TermKey } from '../../core/terms.ts'
 import { toast } from '../../ui/toast.ts'
 import { input } from '../../ui/classes.ts'
@@ -22,6 +22,9 @@ const PACK_ROLES = ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh']
 const canInstall = computed(() => PACK_ROLES.every((r) => props.roles.includes(r)))
 const TABS = [{ id: 'org', name: 'Tổ chức và từ ngữ' }, { id: 'pack', name: 'Cài gói ngành' }]
 const { tab } = kept
+// The template hub links to ?tab=pack.
+const route = inject(ROUTE, null)
+watch(() => route?.value.query.tab, (wanted) => { if (wanted === 'pack' && canInstall.value) tab.value = 'pack' }, { immediate: true })
 const run = inject(RUN)!
 const keys = Object.keys(DEFAULT_TERMS) as TermKey[]
 const form = reactive({ name: '', words: Object.fromEntries(keys.map((k) => [k, ''])) as Record<TermKey, string>, header: true })

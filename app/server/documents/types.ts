@@ -36,6 +36,7 @@ export type DocumentTrailRow = {
   step: string
   by: string
   byName?: string
+  byTitle?: string // position and unit; the group's name for somebody without a staff record
   group?: string
   at: string | Date
   decision: string
@@ -58,6 +59,7 @@ export type CertificateInput = {
   issuedAt: string | Date
   expiresAt: string | Date
   approvedBy: string
+  approverTitle?: string
   anchor?: LedgerAnchor | null
 }
 
@@ -81,6 +83,7 @@ export type RenderDocumentCtx = Omit<RecordInput, 'title'> & {
   docLabel?: string
   purpose?: string
   approvedBy?: string
+  approverTitle?: string
   student?: StudentRecord | null
   vars?: Record<string, unknown>
 }
@@ -152,6 +155,7 @@ export type ReissueField = {
 
 export type ReissueFieldsResponse = {
   fields: ReissueField[]
+  note: string // why the other fields are not offered ('' when all are)
 }
 
 export type ReissueDocumentResponse = {

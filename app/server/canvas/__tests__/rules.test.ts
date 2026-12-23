@@ -32,6 +32,12 @@ test('minimal graph and the ledger copy are clean', () => {
   assert.deepEqual(ruleFindings(copy((g) => meant(g, [['soTien', 'amount'], ['title', 'unit']])), ctx), [])
 })
 
+test('wording may be said of several fields without an amount, but only of text; a deadline is a date', () => {
+  assert.deepEqual(ruleFindings(copy((g) => meant(g, [['title', 'wording'], ['note', 'wording']])), ctx), [])
+  only(copy((g) => meant(g, [['soTien', 'wording']])), 'field-meaning-type')
+  only(copy((g) => meant(g, [['note', 'deadline']])), 'field-meaning-type')
+})
+
 const cases = {
   'field-meaning-duplicate': copy((g) => meant(g, [['soTien', 'amount'], ['title', 'unit'], ['note', 'unit']])),
   'field-meaning-amount': copy((g) => meant(g, [['title', 'amount'], ['note', 'unit']])),

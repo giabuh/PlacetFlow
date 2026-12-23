@@ -26,10 +26,15 @@ test('what somebody asked, refused or wrote comes with their name and their word
   assert.match(told({ done: true, status: 'Từ chối', steps: [step({ decision: 'tu-choi', byName: undefined })] }), /^Phòng CTSV đã từ chối .* \| Không có lý do/, 'never a login')
 })
 
+test('a review that went to the next level says who has it now', () => {
+  assert.equal(told({ status: 'Trưởng phòng duyệt', guidance: { summary: 'Vì bạn là người duyệt duy nhất.', nextAction: 'wait', label: '', holder: 'Ban Giám đốc' } }), 'Ban Giám đốc đang xem từ 22/11/2026 | Vì bạn là người duyệt duy nhất.')
+})
+
 test('an end is told by what it means', () => {
   assert.equal(told({ done: true, status: 'Đã duyệt', documentId: 'd', steps: [step({ decision: 'duyet' }), { ...step({}), name: 'Cấp giấy', issue: true }] }), 'Đã duyệt ngày 22/11/2026 | Văn bản đã được cấp.')
   assert.equal(told({ done: true, status: 'Hoàn thành' }), 'Hoàn thành')
   assert.equal(told({ done: true, status: 'Đã hủy' }), 'Đã hủy, không có quyết định nào')
+  assert.equal(told({ done: true, status: 'Đã thu hồi', documentId: 'd', steps: [step({ decision: 'duyet' })], guidance: { summary: 'Sai lớp.', nextAction: 'contact', label: '', problem: true } }), 'Văn bản đã bị thu hồi | Sai lớp.')
   assert.match(told({ done: true, status: 'Đã rút lại' }), /^Bạn đã rút lại đề nghị này/)
 })
 

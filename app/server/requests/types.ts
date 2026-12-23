@@ -8,6 +8,7 @@ import type { createHopDenOutbox } from '../ekg/hop-den-outbox.ts'
 import type { createImpactService } from '../ekg/service.ts'
 import type { createSync } from '../ekg/sync.ts'
 import type { LiveHub, RequestSeal } from '../ekg/types.ts'
+import type { RecordName } from '../org/record-name.ts'
 import type { TermKey, Terms } from '../org/types.ts'
 import type { LinkedBlock, RuleResult, SourceRegistry, StaffStep } from '../sources/types.ts'
 import type { Withdrawal } from './withdraw.ts'
@@ -89,7 +90,8 @@ export type RequestGuidance = {
   summary: string
   nextAction: 'supplement' | 'documents' | 'done' | 'contact' | 'wait'
   label: string
-  problem?: true // something went wrong that the state alone does not say
+  problem?: true // the summary says something the state alone does not
+  holder?: string // who has it, when that is not whom the step is named after (level-up.ts)
 }
 
 export type TroLyViec = 'duyet-nhanh' | 'soan-y-kien' | 'xep-viec' | 'nhac' | 'giao-tam'
@@ -241,13 +243,14 @@ export type RequestTimelineResponse = {
   overdue: boolean
   taskId: string | null
   documentId: string | null
+  paper: { revoked: boolean; note: string } | null // the newest paper was revoked or replaces a revoked one; null: nothing happened to it
   steps: PlannedStep[]
   progress: StepProgress | null
   events: TimelineEvent[]
   seals: TimelineSeal[]
   sent: DescribedField[] | null // what the sender entered, as the case holds it now; null when the definition cannot be read
   guidance: RequestGuidance
-  resend: ResendForm | null // only for a request that ended without an approval
+  resend: ResendForm | null // only for a request that ended without an approval, or one whose paper was revoked
   canWithdraw: boolean // no person has completed a step yet (withdraw.ts checks it again)
 }
 // The start form of such a request as it was sent. again: the fields to be filled in anew, by name.
@@ -298,6 +301,7 @@ export type TaskDetailResponse = {
   processKey: string | null
   initiator: unknown
   ownRequest: boolean
+  ownRequestNote: string // who decides instead of the sender
   form: ProcessCatalogField[]
   details: DescribedField[]
   ai: { verdict: unknown; review: unknown; by: VerdictBy; aiNgoai?: true } | null
@@ -379,6 +383,7 @@ export type RequestAccessCtx = {
   taskForm: (svc: string, taskId: string) => Promise<FormProperty[]>
   startForm: (svc: string, processId: string) => Promise<FormProperty[]>
   deviceInfoOf: (svc: string, definitionId: string) => Promise<DeviceInfo>
+  recordName: RecordName
   ekg?: ReturnType<typeof createImpactService> | null
   ekgSync?: ReturnType<typeof createSync> | null
   hopDenOutbox?: ReturnType<typeof createHopDenOutbox> | null
@@ -393,7 +398,7 @@ export type RequestAccess = {
   startableDefinition: (svc: string, user: AuthUser, processId: unknown) => Promise<FlowableProcessDefinition>
   requireLatest: (svc: string, def: Pick<FlowableProcessDefinition, 'id' | 'key'>) => Promise<void>
   completeTask: (svc: string, user: AuthUser, task: FlowableTask, values: unknown, opts?: { troLy?: TroLyMark; daXem?: string | null; reply?: string }) => Promise<void>
-  ownCaseError: () => Promise<Error>
+  ownCaseError: (vars: Record<string, unknown>, task: { id: string }) => Promise<Error>
   checkAttachment: (values: Record<string, unknown>) => void
   passkeyTask: (svc: string, task: Pick<FlowableTask, 'processDefinitionId' | 'taskDefinitionKey'>) => Promise<boolean>
   taskHasFile: (svc: string, user: AuthUser, taskId: unknown, key: string) => Promise<boolean>

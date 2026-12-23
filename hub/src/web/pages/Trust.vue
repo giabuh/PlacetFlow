@@ -1,58 +1,57 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import UiPageHeader from '@core-ui/UiPageHeader.vue'
+import UiPanel from '@core-ui/UiPanel.vue'
 import { api } from '../lib/api.ts'
 import CopyLine from '../components/CopyLine.vue'
+import PageState, { LOADING, OK, failed } from '../components/PageState.vue'
 import type { TrustResponse } from '../../worker/types.ts'
 
-const t = ref<TrustResponse>(null as unknown as TrustResponse)
-const state = ref('loading')
-const error = ref('')
+const t = ref<TrustResponse | null>(null)
+const at = ref(LOADING)
 async function load() {
-  state.value = 'loading'
-  try { t.value = await api.get<TrustResponse>('/api/trust'); state.value = 'ok' } catch (e) { error.value = (e as Error).message; state.value = 'error' }
+  at.value = LOADING
+  try { t.value = await api.get<TrustResponse>('/api/trust'); at.value = OK } catch (e) { at.value = failed(e) }
 }
 onMounted(load)
-const th = 'bg-paper px-3 py-2 text-left font-semibold text-slate'
-const td = 'border-b border-ash px-3 py-2'
 </script>
 
 <template>
-  <div class="max-w-3xl">
-    <h1 class="font-display text-page font-bold">Tin cậy và khoá ký</h1>
-    <p>Danh mục của kho được ký bằng <b>khoá cộng đồng</b>, khác với khoá chính thức của PlacetFlow. PlacetFlow chỉ hiện danh mục khi chữ ký khớp một khoá bạn đã khai báo trong <code class="font-mono">PLUGIN_TRUSTED_KEYS</code>.</p>
+  <div class="flex max-w-3xl flex-col gap-5">
+    <UiPageHeader title="Kho này đáng tin tới đâu" description="Ai kiểm tra mẫu, kiểm tra những gì, và làm sao PlacetFlow biết tệp đúng là của kho." />
 
-    <p v-if="state === 'loading'" class="py-6 text-fog" role="status">Đang tải…</p>
-    <div v-else-if="state === 'error'" class="rounded-card border border-[#fecaca] bg-red-tint p-4 text-red-deep" role="alert">
-      {{ error }} <button type="button" class="ml-2 cursor-pointer font-semibold underline" @click="load">Thử lại</button>
-    </div>
-    <template v-else>
-      <div class="rounded-card border border-ash bg-canvas p-4">
-        <p class="m-0 text-small font-semibold text-fog">Mã khoá</p>
-        <p class="mb-3 mt-0 break-all font-mono text-small">{{ t.keyId }}</p>
-        <p class="m-0 text-small font-semibold text-fog">Dòng khai báo (khoá công khai)</p>
-        <CopyLine :text="t.keyId + ':' + t.publicKey" label="Chép dòng PLUGIN_TRUSTED_KEYS" />
-        <p class="m-0 mt-3 text-small font-semibold text-fog">Địa chỉ danh mục</p>
-        <CopyLine :text="t.url" label="Chép địa chỉ danh mục" />
+    <UiPanel title="Người kiểm duyệt xem gì">
+      <ul class="flex list-disc flex-col gap-1.5 pl-5">
+        <li>Mỗi mẫu được một người đọc trước khi hiện trên kho: nội dung, quyền mà mẫu xin và dữ liệu cá nhân bị bỏ sót.</li>
+        <li>Người kiểm duyệt <b>không</b> đọc mã nguồn của tiện ích. Trước khi cài một tiện ích, hãy xem ai đăng và tiện ích gửi gì ra ngoài.</li>
+        <li>Mẫu có vấn đề bị thu hồi. PlacetFlow tự tắt tiện ích bị thu hồi ở lần làm mới danh mục kế tiếp.</li>
+      </ul>
+    </UiPanel>
+
+    <UiPanel title="Ba mức tin cậy trong PlacetFlow">
+      <ul class="flex flex-col gap-1.5">
+        <li><b>Chính thức</b>: do nhóm PlacetFlow phát hành.</li>
+        <li><b>Đã kiểm</b>: nhóm PlacetFlow đã đọc mã nguồn.</li>
+        <li><b>Cộng đồng</b>: mọi tiện ích của kho này.</li>
+      </ul>
+    </UiPanel>
+
+    <UiPanel title="Cho PlacetFlow cài tiện ích từ kho này" description="Việc của người quản lý máy chủ, chỉ làm một lần. Mẫu quy trình và sổ thì không cần bước này.">
+      <PageState :at="at" @retry="load" />
+      <div v-if="t" class="flex flex-col gap-3">
+        <p>Kho ký danh mục tiện ích bằng khóa riêng, khác khóa chính thức của PlacetFlow. PlacetFlow chỉ hiện danh mục khi bạn đã khai khóa này. Thêm hai dòng vào tệp <code class="font-mono">.env</code> của máy chủ rồi khởi động lại; dòng nào đã có thì nối giá trị mới vào sau dấu phẩy.</p>
+        <CopyLine :text="`PLUGIN_CATALOGS=${t.url}`" label="Sao chép dòng PLUGIN_CATALOGS" />
+        <CopyLine :text="`PLUGIN_TRUSTED_KEYS=${t.keyId}:${t.publicKey}`" label="Sao chép dòng PLUGIN_TRUSTED_KEYS" />
       </div>
-    </template>
+    </UiPanel>
 
-    <h2 class="mb-2.5 mt-7 font-display text-heading font-semibold">Mức tin cậy trong PlacetFlow</h2>
-    <div class="overflow-x-auto rounded-card border border-ash bg-canvas">
-      <table class="w-full border-collapse">
-        <thead><tr><th :class="th">Mức</th><th :class="th">Ý nghĩa</th></tr></thead>
-        <tbody>
-          <tr><td :class="td">Chính thức</td><td :class="td">Do nhóm PlacetFlow phát hành, khoá giữ ngoại tuyến</td></tr>
-          <tr><td :class="td">Đã kiểm</td><td :class="td">Được nhóm PlacetFlow rà soát mã nguồn</td></tr>
-          <tr><td :class="td"><b>Cộng đồng</b></td><td :class="td">Kho này: người kiểm duyệt xem nội dung, không rà soát mã nguồn</td></tr>
-        </tbody>
-      </table>
-    </div>
+    <UiPanel title="Máy chủ không ra được internet">
+      <p><a href="/catalog/bundle.json" download class="text-blue underline">Tải danh mục ngoại tuyến</a>, rồi mở phần tiện ích mở rộng của PlacetFlow, sang Danh mục và nhập tệp này.</p>
+    </UiPanel>
 
-    <h2 class="mb-2.5 mt-7 font-display text-heading font-semibold">Ngừng tin kho này</h2>
-    <p>Xoá dòng khoá của kho khỏi <code class="font-mono">PLUGIN_TRUSTED_KEYS</code> và khởi động lại PlacetFlow. Plugin đã cài vẫn chạy; danh mục của kho không hiện nữa.</p>
-
-    <h2 class="mb-2.5 mt-7 font-display text-heading font-semibold">Dùng ngoại tuyến</h2>
-    <p>Máy chủ không ra được internet? <a href="/catalog/bundle.json" download class="text-blue hover:underline">Tải gói ngoại tuyến</a> rồi nhập trong Quản trị → Plugin → Danh mục.</p>
+    <UiPanel title="Ngừng tin kho này">
+      <p>Xóa khóa của kho khỏi dòng <code class="font-mono">PLUGIN_TRUSTED_KEYS</code> rồi khởi động lại PlacetFlow. Tiện ích đã cài vẫn chạy; danh mục của kho không hiện nữa.</p>
+    </UiPanel>
   </div>
 </template>

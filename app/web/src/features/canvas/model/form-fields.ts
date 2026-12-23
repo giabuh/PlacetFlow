@@ -43,8 +43,9 @@ export const KINDS: FieldKindOption[] = [{ value: 'string', label: 'Chữ' }, { 
 export const KIND_MIME = 'application/x-dx-field-kind'
 const NAME: Record<string, string> = { string: 'Mục chữ', long: 'Mục số', date: 'Mục ngày', enum: 'Mục chọn', photo: 'Ảnh chụp', signature: 'Chữ ký tay', location: 'Vị trí', scan: 'Quét mã' }
 
-// The amount is a number; the unit, category and vendor's tax code are text or a choice.
-const fits = (meaning: string, type: string): boolean => (meaning === 'amount' ? type === 'long' : type === 'string' || type === 'enum')
+// The amount is a number, a deadline a date, wording text; the unit, category and vendor's tax code are text or a choice.
+const HOLDS: Record<string, string[]> = { amount: ['long'], deadline: ['date'], wording: ['string'] }
+const fits = (meaning: string, type: string): boolean => (HOLDS[meaning] ?? ['string', 'enum']).includes(type)
 // The checks of server/canvas (structure.ts, rules.ts) that concern the start form's fields; the builder shows only these, not flow findings.
 export const FIELD_FINDING_CODES = ['title-field', 'file-field-id', 'attachment-field-type', 'reserved-field', 'field-meaning-duplicate', 'field-meaning-amount', 'field-meaning-type', 'field-meaning-pair', 'ledger-amount']
 export const fieldFindings = (list: CanvasFinding[]): CanvasFinding[] => list.filter((f) => FIELD_FINDING_CODES.includes(f.code) || f.field)

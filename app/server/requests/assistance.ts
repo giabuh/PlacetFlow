@@ -4,6 +4,8 @@ import { toVariables } from '../workflow/forms.ts'
 import { DEFAULT_TERMS, t, T } from '../org/terms.ts'
 import type { Terms } from '../org/types.ts'
 import { endWord, outcomeOf, reviewed } from '../workflow/progress.ts'
+import { paperNote, type PaperNews } from '../documents/papers.ts'
+import { levelUpOf, whoDecides } from './level-up.ts'
 import type { DraftValidation, FlowableVariable, FormProperty, RequestGuidance, RevisionEntry } from './types.ts'
 
 // previous: the stored variables of the request ({ id: value }), read server-side, never from the client; an unchanged
@@ -27,7 +29,7 @@ export function validateDraft(props: FormProperty[], raw: unknown, partial = tru
 }
 
 // The submitter's own task (assigned to the initiator) is the only thing a requester can act on.
-export function requestGuidance(history: { endTime?: string | null; endActivityId?: string | null; deleteReason?: string | null }, vars: Record<string, unknown>, task: { assignee?: string | null; name?: string } | null, terms: Partial<Terms> = DEFAULT_TERMS, { hasIssue = true }: { hasIssue?: boolean } = {}): RequestGuidance {
+export function requestGuidance(history: { endTime?: string | null; endActivityId?: string | null; deleteReason?: string | null }, vars: Record<string, unknown>, task: { id?: string; assignee?: string | null; name?: string } | null, terms: Partial<Terms> = DEFAULT_TERMS, { hasIssue = true, paper = null }: { hasIssue?: boolean; paper?: PaperNews } = {}): RequestGuidance {
   if (task && task.assignee && task.assignee === vars.initiator) return {
     summary: `${T(terms, 'deNghi')} đang chờ bạn: ${task.name}.`, nextAction: 'supplement', label: task.name!,
   }
@@ -35,6 +37,9 @@ export function requestGuidance(history: { endTime?: string | null; endActivityI
     const outcome = outcomeOf(history.endActivityId, history.deleteReason)
     if (outcome === 'withdrawn') return { summary: `Bạn đã rút lại ${t(terms, 'deNghi')} này. Không ai phải xử lý nữa.`, nextAction: 'done', label: 'Đã rút lại' }
     if (outcome === 'cancelled') return { summary: `${T(terms, 'deNghi')} đã hủy, không có quyết định nào.`, nextAction: 'done', label: 'Đã hủy' }
+    if (outcome === 'approved' && vars.documentId && paper) return {
+      summary: paperNote(paper, terms), problem: true, ...(paper.revoked ? { nextAction: 'contact', label: 'Đã thu hồi' } : { nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}` }),
+    }
     if (outcome === 'approved' && vars.documentId) return {
       summary: `${T(terms, 'vanBan')} đã được cấp. Bạn xem và tải được ngay.`, nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}`,
     }
@@ -44,10 +49,13 @@ export function requestGuidance(history: { endTime?: string | null; endActivityI
     if (outcome === 'rejected') return { summary: `${T(terms, 'deNghi')} đã bị từ chối. Hãy đọc ý kiến ${t(terms, 'nguoiDuyet')}, rồi sửa và gửi lại nếu cần.`, nextAction: 'contact', label }
     return { summary: `${T(terms, 'quyTrinh')} đã kết thúc nhưng chưa ghi nhận ${t(terms, 'vanBan')} được cấp. Hãy liên hệ ${t(terms, 'donVi')} xử lý.`, nextAction: 'contact', label, problem: true }
   }
+  const up = task && levelUpOf(vars, task)
   return {
-    summary: vars.issueError ? `Chưa cấp được ${t(terms, 'vanBan')}; ${t(terms, 'nguoiDuyet')} đang kiểm tra lại. Bạn chưa cần làm gì.`
+    summary: up ? up.to ? `${T(terms, 'deNghi')} đang chờ ${up.name} ở bước ${task.name}, vì bạn là người duyệt duy nhất của bước này. Bạn chưa cần làm gì.`
+        : `${T(terms, 'deNghi')} đang chờ: ${task.name}. ${whoDecides(up)}`
+      : vars.issueError ? `Chưa cấp được ${t(terms, 'vanBan')}; ${t(terms, 'nguoiDuyet')} đang kiểm tra lại. Bạn chưa cần làm gì.`
       : task ? `${T(terms, 'deNghi')} đang chờ: ${task.name}. Bạn chưa cần làm gì.` : `${T(terms, 'deNghi')} đang được kiểm tra và xử lý. Bạn chưa cần làm gì.`,
-    nextAction: 'wait', label: 'Đang xử lý', ...(vars.issueError ? { problem: true as const } : {}),
+    nextAction: 'wait', label: 'Đang xử lý', ...(vars.issueError || up && !up.to ? { problem: true as const } : {}), ...(up?.to ? { holder: up.name } : {}),
   }
 }
 

@@ -4,7 +4,7 @@
 import { computed, inject, nextTick, ref, type Component, type PropType } from 'vue'
 import type { DeviceKind } from '../../../../server/canvas/types.ts'
 import type { ProcessCatalogField } from '../../../../server/requests/types.ts'
-import { dayWords, isDay } from '../../../../server/workflow/day.ts'
+import { PAST_DAY, dayWords, isDay, today } from '../../../../server/workflow/day.ts'
 import { api } from '../../core/api.ts'
 import { RUN } from '../../core/run.ts'
 import { inline } from '../workspace/view.ts'
@@ -94,6 +94,7 @@ function missing(field: FormFieldView) {
 function message(field: FormFieldView) {
   const text = String(values.value[field.id] ?? '').trim()
   if (field.type === 'date' && (text ? !isDay(text) : halfDates.value[field.id])) return 'Chọn đủ ngày, tháng, năm có thật.'
+  if (field.notPast && text && text < today()) return `${field.name} ${PAST_DAY}.`
   if (!text) return field.required ? missing(field) : ''
   if (field.type === 'long' && readAmount(text) === null) return 'Nhập số nguyên, ví dụ 12.500.000.'
   if (isMoney(field) && readAmount(text)! < 0) return 'Số tiền không được âm.'
@@ -139,7 +140,7 @@ defineExpose({ validate, refuse, left })
     </div>
     <textarea v-bind="attrs" v-else-if="PROSE.has(f.id)" :id="`f-${f.id}`" v-model="values[f.id]" rows="3" :required="f.required"
       :class="[textarea, 'field-sizing-content min-h-20 max-h-80 resize-y']"></textarea>
-    <input v-else-if="f.type === 'date'" v-bind="attrs" :id="`f-${f.id}`" v-model="values[f.id]" type="date" min="1000-01-01" max="9999-12-31" :required="f.required" :class="input"
+    <input v-else-if="f.type === 'date'" v-bind="attrs" :id="`f-${f.id}`" v-model="values[f.id]" type="date" :min="f.notPast ? today() : '1000-01-01'" max="9999-12-31" :required="f.required" :class="input"
       @blur="halfDates[f.id] = half($event.target)" />
     <AmountInput v-else-if="isMoney(f)" v-bind="attrs" :id="`f-${f.id}`" v-model="values[f.id]" :required="f.required" />
     <input

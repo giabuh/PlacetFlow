@@ -60,7 +60,7 @@ export const pages = (): Record<PageKey, PageMeta> => ({
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo ${t('quyTrinh')} trên khung vẽ, sửa ${t('quyTrinh')} đã có và theo dõi tình trạng các ${t('quyTrinh')} đang chạy.` },
   users: { title: 'Người dùng', desc: 'Tài khoản, vai trò và trạng thái đăng nhập.' },
   units: { title: T('donVi'), desc: `Các ${t('donVi')}, ${t('nguoiDuyet')} và số người.` },
-  passkey: { title: 'Xác nhận bằng vân tay hoặc khuôn mặt', desc: '', alias: 'Passkey' },
+  account: { title: 'Tài khoản và mật khẩu', desc: '', alias: 'Xác nhận bằng vân tay hoặc khuôn mặt, Passkey' },
   plugins: { title: 'Tiện ích mở rộng', desc: 'Cài, bật, tắt tiện ích và cấp khóa cho dịch vụ của nó.', alias: 'Plugin' },
   roles: { title: 'Vai trò', desc: 'Nhóm duyệt và tên hiển thị của vai trò.' },
   system: { title: 'Trạng thái hệ thống', desc: 'Sức khỏe các dịch vụ lõi, đo lúc bạn mở trang.' },
@@ -73,7 +73,7 @@ export type PageKey =
   | 'overview' | 'catalog' | 'new' | 'mine' | 'track' | 'tasks' | 'workbench' | 'hangCho' | 'docs'
   | 'operations' | 'lienThong' | 'hoiDap' | 'baiHoc' | 'hopDen' | 'theoNgay'
   | 'banSao' | 'thietBi' | 'xemTep' | 'quyChe' | 'thayDoi' | 'insights' | 'xacNhan'
-  | 'ketNoiAI' | 'settings' | 'admin' | 'users' | 'units' | 'passkey'
+  | 'ketNoiAI' | 'settings' | 'admin' | 'users' | 'units' | 'account'
   | 'registers' | 'plugins' | 'roles' | 'system' | 'canvas' | 'home' | 'app'
 
 export type HubId = 'admin' | 'operations' | 'banSao' | 'users'
@@ -101,7 +101,7 @@ export function canReview(roles: string[], catalog: RoleCatalogItem[] | null | u
   return roles.some((r) => reviewing.has(r))
 }
 // Lucide icon name of each sidebar item (drawn by UiIcon.vue).
-const ICON: Partial<Record<PageKey, string>> = { home: 'house', passkey: 'key-round', ketNoiAI: 'plug', registers: 'table', overview: 'layout-dashboard', tasks: 'inbox', hangCho: 'megaphone', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', plugins: 'puzzle', lienThong: 'network', hopDen: 'shield-check', theoNgay: 'history', banSao: 'waypoints', quyChe: 'scroll-text', hoiDap: 'message-circle-question', baiHoc: 'lightbulb', thayDoi: 'git-compare' }
+const ICON: Partial<Record<PageKey, string>> = { home: 'house', account: 'key-round', ketNoiAI: 'plug', registers: 'table', overview: 'layout-dashboard', tasks: 'inbox', hangCho: 'megaphone', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', plugins: 'puzzle', lienThong: 'network', hopDen: 'shield-check', theoNgay: 'history', banSao: 'waypoints', quyChe: 'scroll-text', hoiDap: 'message-circle-question', baiHoc: 'lightbulb', thayDoi: 'git-compare' }
 const item = (id: PageKey, extra: Partial<NavItem> = {}): NavItem => ({ id, title: pages()[id].title, icon: ICON[id]!, href: routeOf(id), ...extra })
 const withCount = (id: PageKey, n: number | undefined): NavItem => item(id, (n as number) > 0 ? { count: n } : {})
 
@@ -186,10 +186,10 @@ export function dailyBar(ctx: NavContext): NavItem[] {
   return [home, tasks, ...canCreate(ctx) ? [item('catalog', { title: 'Tạo', icon: 'plus' })] : [], { ...mine, title: T('deNghi') }]
 }
 
-// The account menu: the person's account, their confirmation, the outside assistant, then whatever else apps.json lists (Chat).
+// The account menu: the person's account, the outside assistant, then whatever else apps.json lists (Chat).
 export function accountLinks(listed: Pick<PortalApp, 'id' | 'name' | 'url' | 'external'>[]): AccountLink[] {
-  const known = (id: string, label?: string): AccountLink[] => listed.filter((a) => a.id === id).map((a) => ({ id, label: label ?? a.name, href: a.url, external: a.external }))
-  return [...known('tai-khoan', 'Tài khoản và mật khẩu'), { id: 'passkey', label: pages().passkey.title, href: routeOf('passkey') }, ...known('mcp'),
+  const known = (id: string): AccountLink[] => listed.filter((a) => a.id === id).map((a) => ({ id, label: a.name, href: a.url, external: a.external }))
+  return [{ id: 'account', label: pages().account.title, href: routeOf('account') }, ...known('mcp'),
     ...listed.filter((a) => !['tai-khoan', 'mcp'].includes(a.id)).flatMap((a) => known(a.id))]
 }
 
@@ -206,7 +206,7 @@ export function foldItems(items: NavItem[], current: string | undefined, open: b
 export function searchItems(ctx: NavContext): NavItem[] {
   const map = pages()
   const found = navGroups(ctx).flatMap((g) => g.items).flatMap((i) => ((hubs() as Partial<Record<string, HubConfig>>)[i.id] ? shownTabs(i.id as HubId, ctx).map((x) => item(x.id, { icon: ICON[x.id] ?? i.icon })) : [i]))
-  return [...canCreate(ctx) ? [item('catalog')] : [], ...found, item('passkey'), ...ctx.mcp ? [item('ketNoiAI')] : []]
+  return [...canCreate(ctx) ? [item('catalog')] : [], ...found, item('account'), ...ctx.mcp ? [item('ketNoiAI')] : []]
     .map(({ count: _, ...i }) => { const old = map[i.id as PageKey]?.alias; return old ? { ...i, sub: `Tên cũ: ${old}` } : i })
 }
 

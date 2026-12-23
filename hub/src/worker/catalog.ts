@@ -36,7 +36,7 @@ export function buildIndex({ rows, name, prevGeneratedAt, now }: BuildIndexInput
 // extraRows replace stored rows with the same slug@version, so an approval or revocation and its catalog commit in one batch.
 export async function signedCatalog(db: D1Database, env: CatalogEnv, { extraRows = [], guard = null }: SignedCatalogOptions = {}): Promise<SignedCatalogResult> {
   const key = await loadKey(env.HUB_SIGNING_KEY)
-  if (key.keyId !== env.HUB_KEY_ID) throw new Error('HUB_KEY_ID không khớp khoá ký')
+  if (key.keyId !== env.HUB_KEY_ID) throw new Error('HUB_KEY_ID không khớp khóa ký')
   const keyOf = (r: Pick<ApprovedPluginRow, 'slug' | 'version'>): string => `${r.slug}@${r.version}`
   const extra = new Set(extraRows.map(keyOf))
   // Catalog first, rows second: a publish landing between the reads then changes generated_at, so our conditional write fails and retries.

@@ -68,7 +68,7 @@ const tabs = computed(() => [
 const rows = computed(() => mine.value.filter((r) => tab.value === 'all' || r.done === (tab.value === 'done')).sort((a, b) => Number(isSupplement(b)) - Number(isSupplement(a))))
 // One sentence, only when the state does not say it all: what somebody wrote, or what went wrong.
 const LEAD: Record<string, string> = { 'Từ chối': 'Lý do' }
-const note = (r: RequestListItem): string => r.guidance?.problem ? r.guidance.summary : r.comment ? `${isSupplement(r) ? 'Cần bổ sung' : LEAD[r.status] ?? 'Ý kiến'}: ${r.comment}` : ''
+const note = (r: RequestListItem): string => r.guidance?.problem || r.guidance?.holder ? r.guidance.summary : r.comment ? `${isSupplement(r) ? 'Cần bổ sung' : LEAD[r.status] ?? 'Ý kiến'}: ${r.comment}` : ''
 
 const half = computed(() => unfinished().flatMap((key) => { const p = props.processes.find((x) => x.key === key); return p ? [{ key, name: processTitle(p), href: startHref(p, !!apps.value.get(key)?.open) }] : [] }))
 
@@ -118,7 +118,7 @@ async function openPaper(id: string) {
               <template #status><UiBadge :tone="toneOf('request', r)">{{ requestStatus(r) }}</UiBadge></template>
               <template #meta><template v-if="r.process && r.process !== r.title">{{ r.process }} · </template>gửi <time class="tabular-nums" :datetime="r.created_at">{{ shortDateTime(r.created_at) }}</time></template>
               <p v-if="note(r)" class="mt-1 line-clamp-2 max-w-prose text-body text-charcoal wrap-anywhere">{{ note(r) }}</p>
-              <p v-if="r.escalation" class="mt-1 text-small text-amber">Tự động chuyển cấp: {{ r.escalation }}</p>
+              <p v-if="r.escalation && !r.guidance?.holder" class="mt-1 text-small text-amber">Tự động chuyển cấp: {{ r.escalation }}</p>
               <UiAlert v-if="paper?.id === r.process_instance_id" tone="error" class="mt-2">Chưa mở được {{ t('vanBan') }}: {{ paper.problem }}</UiAlert>
               <BlockedTab v-if="blocked?.id === r.process_instance_id" :url="blocked.url" />
               <template v-if="isSupplement(r) || r.guidance?.nextAction === 'documents'" #action>

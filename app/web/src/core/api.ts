@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import Keycloak from 'keycloak-js'
+import { noteAction } from './account-action.ts'
 import { apiError, noAnswer } from './api-error.ts'
 
 export type ApiOptions = {
@@ -16,6 +17,7 @@ export const kc = new Keycloak({
   realm: 'placetflow',
   clientId: 'placetflow-web',
 })
+kc.onActionUpdate = noteAction
 
 // An ended session clears the refresh token (keycloak-js); any other failure is the network. Signing in again needs a reload.
 const freshToken = () => kc.updateToken(30).catch(() => {

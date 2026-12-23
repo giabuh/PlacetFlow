@@ -37,6 +37,8 @@ import { processRoutes } from './workflow/routes.ts'
 import { definitions, managersOf } from './workflow/definitions.ts'
 import { userRoutes } from './org/users.ts'
 import { unitRoutes } from './org/units.ts'
+import { UPLOAD_TYPES } from './infra/file-kind.ts'
+import { createRecordName } from './org/record-name.ts'
 import { chatRoutes } from './integrations/chat.ts'
 import { appRoutes } from './integrations/apps.ts'
 import { startChatNotifier, mattermost } from './integrations/chat-notify.ts'
@@ -82,6 +84,7 @@ import { hangChoRoutes } from './hang-cho/routes.ts'
 import { createDem } from './hang-cho/pick.ts'
 import { createSnapshot } from './hang-cho/snapshot.ts'
 import { createShown } from './workspaces/shown.ts'
+import { createSelfApproval } from './requests/self-approval.ts'
 import { createLichSu } from './hang-cho/uoc-tinh.ts'
 import { startPhieuGui } from './ekg/phieu-gui.ts'
 import { createNguonNgoai } from './ekg/nguon-ngoai.ts'
@@ -205,6 +208,7 @@ type BaseCtx = {
   canvasCheck: typeof checkGraph
   onOrgChange: typeof clearOrgCache
   managersOf: typeof managersOf
+  recordName: ReturnType<typeof createRecordName>
   bundledKeys: Set<string>
   templatesDir: string
   ekg: ReturnType<typeof createImpactService>
@@ -215,6 +219,7 @@ type BaseCtx = {
   lienThong: ReturnType<typeof createLienThong>
   phieu: ReturnType<typeof createPhieu>
   shown: ReturnType<typeof createShown>
+  selfApproval: ReturnType<typeof createSelfApproval>
   nguonNgoai: ReturnType<typeof createNguonNgoai>
   mapper: ReturnType<typeof createMapper>
   embedder: ReturnType<typeof createEmbedder>
@@ -256,6 +261,7 @@ declare module 'fastify' {
     dem: ReturnType<typeof createDem>
     hangCho: ReturnType<typeof createSnapshot>
     shown: ReturnType<typeof createShown>
+    selfApproval: ReturnType<typeof createSelfApproval>
     lichSu: ReturnType<typeof createLichSu>
     nguonNgoai: ReturnType<typeof createNguonNgoai>
     ekg: ReturnType<typeof createImpactService>
@@ -273,7 +279,6 @@ declare module 'fastify' {
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const MAX_UPLOAD = 10 * 1024 * 1024
-const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
 
 // What a person types can be in an address (a search, a name), so our own log lines name the path and never the query.
 const pathOf = (url: string | undefined): string => (url ?? '').split('?')[0]
@@ -317,12 +322,8 @@ const aiLimit: AiRateLimit = { config: { rateLimit: { max: 10, timeWindow: '1 mi
 // global: false, so only routes that opt in with config.rateLimit are limited.
 await app.register(rateLimit, { global: false })
 
-// An image body must start with its type's magic bytes (a device photo or signature is checked again by the browser's decoder, not by us).
-const MAGIC: Record<string, number[]> = { 'image/jpeg': [0xff, 0xd8, 0xff], 'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] }
-app.addContentTypeParser([...UPLOAD_TYPES], { parseAs: 'buffer', bodyLimit: MAX_UPLOAD }, (req, body: Buffer, done) => {
-  const magic = MAGIC[String(req.headers['content-type']).split(';')[0].trim().toLowerCase()]
-  done(magic && !magic.every((b, i) => body[i] === b) ? new HttpError(400, 'Tệp không đúng định dạng ảnh') : null, body)
-})
+// Whether the bytes are what the type says is checked by the route (checkKind), which also knows the name.
+app.addContentTypeParser(UPLOAD_TYPES, { parseAs: 'buffer', bodyLimit: MAX_UPLOAD }, (_req, body, done) => done(null, body))
 app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => {
   done(null, Object.fromEntries(new URLSearchParams(String(body ?? ''))))
 })
@@ -354,6 +355,7 @@ app.get('/healthz', async () => ({ ok: true }))
 // Liên thông, luồng ghi: data change tickets, made by decisions and write blocks, checked after every sync.
 // ctx.definitionXml exists once the definitions are built below; it is only called while a request or a tick is served.
 const shown = createShown({ definitionXml: (svc, id) => ctx.definitionXml(svc, id), bffToken, words, log: app.log })
+const selfApproval = createSelfApproval({ gw, bffToken, idp, definitionXml: (svc, id) => ctx.definitionXml(svc, id), log: app.log })
 const phieu = deps.phieu ?? createPhieu({ gw, bffToken, shown, log: app.log })
 const dichVu = deps.dichVu ?? createRegistry({ gw, bffToken })
 const thu = deps.thu ?? createPow()
@@ -377,7 +379,8 @@ const hopDenOutbox = deps.hopDenOutbox ?? createHopDenOutbox({ gw, bffToken, log
 const narrateBulletin = deps.narrateBulletin ?? createNarrator({ ...(isolatedAi && { chat: systemAgent.chat }), log: app.log, system: BULLETIN_SYSTEM })
 // System Hỏi đáp + Trợ lý (used by Mattermost and /api/hoi-dap/* metadata endpoints): follows LLM_PROVIDER.
 const hoiDap = deps.hoiDap ?? createHoiDap({ gw, chat: systemAgent.chat, embedder, log: app.log, duongTat: ['ollama', 'off'].includes(providerOf(env)) })
-const nhatKy = createNhatKy({ gw, bffToken, log: app.log })
+const recordName = createRecordName({ gw, bffToken })
+const nhatKy = createNhatKy({ gw, bffToken, log: app.log, recordName })
 const aiQueue = createQueue()
 const troLy = createTroLy({ hoiDap, queue: aiQueue, nhatKy })
 // Dedicated Web Assistant stack: inherits system config when WEB_ASSISTANT_LLM_* is unset, or runs on its own provider/model (e.g. Haiku) without affecting Mattermost, screening, builder or page narrators.
@@ -406,7 +409,7 @@ const routeDeps: AppDeps = isolatedAi ? { ...deps, chat: deps.chat ?? systemAgen
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps: routeDeps, aiLimit, words, w, W,
   draftForm, suggestClarification, webSuggestClarification, internalWebSurfaceToken, aiReady: () => aiReady(env), reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, hopDenOutbox, live, liveTiming: deps.liveTiming, lienThong, phieu, shown, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyWeb, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc,
+  onOrgChange: clearOrgCache, managersOf, recordName, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, hopDenOutbox, live, liveTiming: deps.liveTiming, lienThong, phieu, shown, selfApproval, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyWeb, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc,
   reissue: deps.reissue ?? reissue, reissueFields: deps.reissueFields ?? reissueFields, tokenFor, verifyUser } as Ctx
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, withdrawal(ctx))
@@ -451,6 +454,7 @@ app.decorate('thu', thu)
 app.decorate('dem', dem)
 app.decorate('hangCho', hangCho)
 app.decorate('shown', shown)
+app.decorate('selfApproval', selfApproval)
 app.decorate('lichSu', lichSu)
 app.decorate('soThuTu', soThuTu)
 // After the decorations: the routes read them when they register.
@@ -522,8 +526,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   startWorker('ekg-lien-thong', (job: unknown, vars: unknown) => app.lienThong.decide(job, vars), app.log, { retry: true, untilDone: true })
   // A write block (Liên thông, luồng ghi): idempotent by the ticket's fingerprint, so its job may be retried until it succeeds.
   startWorker('ghi-du-lieu', (job: unknown, vars: unknown) => app.phieu.fromRequest(job, vars), app.log, { retry: true, untilDone: true })
+  // Reviews whose sender is the only approver go to the next level, those already waiting too.
+  app.selfApproval.start()
   startDonDepDichVu({ gw: platform.gw, bffToken: platform.bffToken, soThuTu: app.soThuTu, registry: app.dichVu, log: app.log })
-  app.chat = startChatNotifier({ gw: platform.gw, bffToken: platform.bffToken, idp: platform.idp, levelsFor: app.ekg.levelsFor, shown: app.shown, log: app.log })
+  app.chat = startChatNotifier({ gw: platform.gw, bffToken: platform.bffToken, idp: platform.idp, levelsFor: app.ekg.levelsFor, shown: app.shown, ready: app.selfApproval.sweep, log: app.log })
   if (process.env.MATTERMOST_BOT_TOKEN && process.env.MATTERMOST_URL) {
     app.troLyChat.start({ wsUrl: `${process.env.MATTERMOST_URL.replace(/^http/, 'ws')}/api/v4/websocket`, token: process.env.MATTERMOST_BOT_TOKEN })
       .catch((err: unknown) => app.log.warn({ err }, 'tro ly chat did not start'))

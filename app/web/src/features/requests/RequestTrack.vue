@@ -58,12 +58,13 @@ const noun = computed(() => nounOf(app.value, t('deNghi')))
 const paperIssuedAt = () => timeline.value?.events?.findLast?.((e) => e.text?.startsWith('Đã cấp'))?.at ?? timeline.value?.events?.at(-1)?.at
 // The holder's paper opens or downloads here: the Văn bản page is for the groups that issue papers.
 const { blocked, open } = useOpenFile()
+const revoked = computed(() => !!timeline.value?.paper?.revoked)
 const openPaper = () => {
   const id = timeline.value!.documentId!
-  return run('Đang mở PDF…', () => open(id, pdfFilename(id, paperIssuedAt()), () => props.callApi<Blob>(`/documents/${id}/pdf`)))
+  return run('Đang mở PDF…', () => open(id, pdfFilename(id, paperIssuedAt(), revoked.value), () => props.callApi<Blob>(`/documents/${id}/pdf`)))
 }
 const downloadPaper = () => run('Đang tải PDF…', async () => {
-  saveBlob(await props.callApi<Blob>(`/documents/${timeline.value!.documentId}/pdf`), pdfFilename(timeline.value!.documentId, paperIssuedAt()))
+  saveBlob(await props.callApi<Blob>(`/documents/${timeline.value!.documentId}/pdf`), pdfFilename(timeline.value!.documentId, paperIssuedAt(), revoked.value))
 })
 
 // A file of the sender's own opens without a task.
@@ -192,11 +193,11 @@ const shownSeals = (found: TimelineView) => sealed(found).filter((x) => props.le
         <template v-if="timeline.documentId || startable || timeline.canWithdraw || app?.open" #footer>
           <div class="flex w-full flex-wrap items-center gap-2">
             <template v-if="timeline.documentId">
-              <UiButton id="open-paper" :variant="timeline.taskId ? 'secondary' : 'primary'" :disabled="!!busy" @click="openPaper">Xem {{ t('vanBan') }}</UiButton>
-              <UiButton :disabled="!!busy" icon="download" @click="downloadPaper">Tải PDF</UiButton>
+              <UiButton id="open-paper" :variant="revoked ? 'secondary' : 'primary'" :disabled="!!busy" @click="openPaper">{{ revoked ? 'Xem bản đã thu hồi' : `Xem ${t('vanBan')}` }}</UiButton>
+              <UiButton :disabled="!!busy" icon="download" @click="downloadPaper">{{ revoked ? 'Tải bản đã thu hồi' : 'Tải PDF' }}</UiButton>
               <BlockedTab v-if="blocked?.id === timeline.documentId" :url="blocked.url" />
             </template>
-            <UiButton v-if="startable" id="send-again" variant="primary" :disabled="!!busy" @click="correct">{{ timeline.status === 'Từ chối' ? 'Sửa và gửi lại' : `Tạo ${t('deNghi')} mới` }}</UiButton>
+            <UiButton v-if="startable" id="send-again" variant="primary" :disabled="!!busy" @click="correct">{{ timeline.status === 'Từ chối' || revoked ? 'Sửa và gửi lại' : `Tạo ${t('deNghi')} mới` }}</UiButton>
             <UiButton v-if="app?.open" id="track-open-app" :disabled="!!busy" @click="navigate('appCase', { key: app.key, id })">Mở trong {{ app.name }}</UiButton>
             <WithdrawRequest v-if="timeline.canWithdraw" :id="id" :title="timeline.title || timeline.process || T('deNghi')" :disabled="!!busy" :call-api="callApi" @changed="afterWithdrawal" />
           </div>

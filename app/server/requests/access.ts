@@ -16,6 +16,7 @@ import { toVariables } from '../workflow/forms.ts'
 import { canStart } from './catalog.ts'
 import { validateDraft, revisionVariables, parseRevisions } from './assistance.ts'
 import { isReview, parseTrail } from './instances.ts'
+import { levelUpOf, whoDecides } from './level-up.ts'
 import { KEY } from '../infra/pdftext.ts'
 import { ownedBy } from '../infra/platform.ts'
 import { ATTEMPT_VAR } from '../ekg/hop-den-outbox.ts'
@@ -65,7 +66,7 @@ function checkAttachment(values: Record<string, unknown>): void {
 }
 
 export function requestAccess(ctx: RequestAccessCtx): RequestAccess {
-const { gw, bffToken, taskForm, startForm, words, w, W, ekg, ekgSync, hopDenOutbox, live, log, getFile, deviceInfoOf, resumeWithdrawal, deps } = ctx
+const { gw, bffToken, taskForm, startForm, words, w, W, ekg, ekgSync, hopDenOutbox, live, log, getFile, deviceInfoOf, resumeWithdrawal, recordName, deps } = ctx
 const evidenceMs = (deps?.evidenceMs as number | undefined) ?? 10_000
 
 const passkeyTask = async (svc: string, task: Pick<FlowableTask, 'processDefinitionId' | 'taskDefinitionKey'>): Promise<boolean> =>
@@ -219,7 +220,7 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
   finally { if (decisions.get(id) === current) decisions.delete(id) }
 }
 
-const ownCaseError = async () => new HttpError(403, `Bạn là ${await w('nguoiGui')} ${await w('hoSo')} này nên không tự duyệt được; người khác trong nhóm sẽ duyệt`)
+const ownCaseError = async (vars: Record<string, unknown>, task: { id: string }) => new HttpError(403, `Bạn là ${await w('nguoiGui')} ${await w('hoSo')} này nên không tự duyệt được. ${whoDecides(levelUpOf(vars, task))}`)
 
 async function submitTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy, daXem, reply }: { troLy?: TroLyMark; daXem?: string | null; reply?: string } = {}): Promise<void> {
   const form = await readTaskForm(svc, task.id)
@@ -243,6 +244,8 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
   await checkDeviceFiles(headFrom(getFile, (res) => ownedBy(res, user.username)), props, draft.values, instanceFiles(info.deviceFields, access.project(previous)))
   let variables: FlowableTaskVariable[] = toVariables(props, draft.values, { previous })
   const decidedAt = hopDenOutbox?.nowIso ? hopDenOutbox.nowIso() : new Date().toISOString()
+  // Whoever signs is named by the staff list. Their own word for themself stays out of the trail and the seal.
+  const signer = isReview(props) || passkey ? { ...user, name: await recordName(user.username) } : user
   if (!isReview(props)) {
     // A called-in-line step has no sender (a public case has no initiator): allowedTask already limited it to the person who called it.
     if (task.category !== HANG_CHO && task.assignee) {
@@ -256,7 +259,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
     // A staff step writes its typed values and <id>_by only: no trail row, the trail is printed on the document.
   } else {
     // Every decision path (task, batch, assistant) ends here: nobody decides on a case they sent. The task stays for the rest of the group.
-    if (previous.initiator === user.username) throw await ownCaseError()
+    if (previous.initiator === user.username) throw await ownCaseError(previous, task)
     if (draft.values.decision === 'bo-sung') {
       if (!(draft.values.comment as string | undefined)?.trim()) throw new HttpError(400, `Hãy nêu rõ thông tin ${await w('nguoiGui')} cần bổ sung`)
       if (parseRevisions(previous.revisionHistory, await words()).length >= 50) throw new HttpError(409, `${await W('hoSo')} đã bổ sung 50 lần; hãy liên hệ ${await w('donVi')} xử lý`)
@@ -275,7 +278,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
     // A stand-in decides with the authority of the task's group.
     const group = (task.groups ?? []).find((g) => user.roles.includes(g)) ?? ((task.users ?? []).includes(user.username) ? task.groups?.[0] ?? '' : '')
     const trail = [...parseTrail(previous.approvalTrail), {
-      step: task.name, by: user.username, byName: user.name, group, at: decidedAt, decision: draft.values.decision, comment: draft.values.comment ?? '',
+      step: task.name, by: user.username, byName: signer.name, group, at: decidedAt, decision: draft.values.decision, comment: draft.values.comment ?? '',
     }].slice(-50)
     variables = [...variables,
       { name: 'lastApprover', type: 'string', value: user.username },
@@ -289,10 +292,10 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
   const release = passkey ? checkStepUp(user) : null
   // The impact as the reviewer saw it, read before the decision syncs into the graph.
   const xacThuc = passkey ? { xacThuc: { acr: user.acr, authTime: user.authTime, sid: user.sid } } : {}
-  let seal: Record<string, unknown> | null = isReview(props) ? await ekg?.sealFor?.(user, task, previous, xacThuc, daXem).catch(() => null) as Record<string, unknown> | null : null
+  let seal: Record<string, unknown> | null = isReview(props) ? await ekg?.sealFor?.(signer, task, previous, xacThuc, daXem).catch(() => null) as Record<string, unknown> | null : null
   // A passkey step of a process the graph does not rate still leaves its proof in the black box. (validate.ts does not
   // confine passkeySteps to approval steps: a step with no decision is sealed as 'duyet', the nearest value ghi_hop_den takes.)
-  if (!seal && passkey) seal = { v: 1, request: { pid: task.processInstanceId, key: keyOf(task.processDefinitionId), title: previous.title }, decider: { username: user.username, name: user.name ?? user.username }, step: task.name, ...xacThuc }
+  if (!seal && passkey) seal = { v: 1, request: { pid: task.processInstanceId, key: keyOf(task.processDefinitionId), title: previous.title }, decider: { username: user.username, name: signer.name }, step: task.name, ...xacThuc }
   // Device evidence is read from storage only when a seal will be written.
   if (seal && Object.keys(info.deviceFields).length) {
     const thietBi = await deviceEvidence(info.deviceFields, { ...previous, ...Object.fromEntries(variables.map((v) => [v.name, v.value])) })

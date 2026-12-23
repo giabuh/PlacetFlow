@@ -210,14 +210,8 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
     await settle(page)
     const portal = await look(page, '#/', 'cong-ung-dung', account, width, errors)
     check(`${account.user} ${width}: first page after sign-in is the app portal`,
-      portal.h1.startsWith('Chào ') && portal.text.includes('Duyệt và cấp văn bản') && portal.text.includes('Tài khoản của tôi'),
+      portal.h1.startsWith('Chào ') && portal.text.includes('Duyệt và cấp văn bản') && portal.text.includes('Tài khoản và mật khẩu'),
       portal.h1)
-    const ext = await page.getByRole('link', { name: /Tài khoản của tôi/ }).evaluate((a) => ({
-      target: a.getAttribute('target'),
-      rel: a.getAttribute('rel') ?? '',
-    })).catch(() => ({ target: null, rel: '' }))
-    check(`${account.user} ${width}: external app link has target=_blank and rel noopener`,
-      ext.target === '_blank' && ext.rel.includes('noopener'), JSON.stringify(ext))
     await page.getByRole('link', { name: /Duyệt và cấp văn bản/ }).click()
     await page.waitForTimeout(200)
     await settle(page)
