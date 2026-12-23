@@ -29,6 +29,8 @@ create table if not exists api.register_case (
 alter table api.register_case add column if not exists made boolean not null default false;
 -- ended: the engine said this case is over. Asked only when its sender is at the limit of new rows, so false may be out of date.
 alter table api.register_case add column if not exists ended boolean not null default false;
+-- withdrawn: its sender took the request back. The line stays while the row does, to tell what happened to the row.
+alter table api.register_case add column if not exists withdrawn boolean not null default false;
 create index if not exists register_case_row on api.register_case(book,item,created_at desc);
 revoke all on api.register_workflow,api.register_case from public,anon,app_user,app_service;
 grant select on api.register_workflow,api.register_case to app_service;
@@ -137,27 +139,47 @@ begin
   return (select to_jsonb(q) from api.requests q where q.process_instance_id=p_run);
 end $$;
 
--- The engine refused the start: the same submission may be corrected and sent again. The row it added goes too, unless someone
--- changed it or it is used elsewhere. Another submission still waiting on that row inherits the duty.
+-- Takes back the row that submission c added, unless someone changed it or it is used elsewhere. Another submission on that row
+-- inherits the duty. For the functions below, which hold the register and have let go of c.
+create or replace function api.register_take_back(c api.register_case)
+returns void language plpgsql security definer set search_path='' as $$
+declare rev int;
+begin
+  update api.register_case set made=true where id=(select id from api.register_case where book=c.book and item=c.item and id<>c.id and not withdrawn order by run nulls last,created_at limit 1);
+  if found or exists(select from api.register_change h where h.book=c.book and h.action<>'insert' and h.details->>'id'=c.item::text) then return; end if;
+  begin
+    delete from api.register_case where book=c.book and item=c.item and withdrawn;
+    delete from api.register_row where book=c.book and id=c.item;
+  exception when foreign_key_violation then return;
+  end;
+  update api.register_book set revision=revision+1 where id=c.book returning revision into rev;
+  insert into api.register_change(book,revision,actor,action,details)
+    select c.book,rev,h.actor,'withdraw',jsonb_build_array(c.item) from api.register_change h
+    where h.book=c.book and h.action='insert' and h.details @> jsonb_build_array(c.item) limit 1;
+end $$;
+
+-- The engine refused the start: the same submission may be corrected and sent again. The row it added goes too.
 create or replace function api.register_release(p_id uuid)
 returns boolean language plpgsql security definer set search_path='' as $$
-declare b api.register_book; c api.register_case;
+declare c api.register_case;
 begin
-  select k.* into b from api.register_book k join api.register_case x on x.book=k.id where x.id=p_id for update of k;
+  perform from api.register_book k join api.register_case x on x.book=k.id where x.id=p_id for update of k;
   delete from api.register_case where id=p_id and run is null returning * into c;
   if not found then return false; end if;
-  if not c.made then return true; end if;
-  update api.register_case set made=true where id=(select id from api.register_case where book=c.book and item=c.item order by run nulls last,created_at limit 1);
-  if found or exists(select from api.register_change h where h.book=c.book and h.action<>'insert' and h.details->>'id'=c.item::text) then return true; end if;
-  begin
-    delete from api.register_row where book=c.book and id=c.item;
-  exception when foreign_key_violation then return true;
-  end;
-  update api.register_book set revision=revision+1 where id=c.book;
-  insert into api.register_change(book,revision,actor,action,details)
-    select c.book,b.revision+1,h.actor,'withdraw',jsonb_build_array(c.item) from api.register_change h
-    where h.book=c.book and h.action='insert' and h.details @> jsonb_build_array(c.item) limit 1;
+  if c.made then perform api.register_take_back(c); end if;
   return true;
+end $$;
+
+-- The sender takes back a request nobody has worked on (server/requests/withdraw.ts). Safe to call twice, and for a case with no row.
+create or replace function api.register_withdraw(p_run text)
+returns void language plpgsql security definer set search_path='' as $$
+declare c api.register_case;
+begin
+  perform from api.register_book k join api.register_case x on x.book=k.id where x.run=p_run for update of k;
+  select * into c from api.register_case where run=p_run and not withdrawn;
+  if not found then return; end if;
+  update api.register_case set withdrawn=true,ended=true,made=false where id=c.id;
+  if c.made then perform api.register_take_back(c); end if;
 end $$;
 
 -- An attempt the engine does not know after ten minutes never reached it (every call times out long before). One caller takes over
@@ -179,7 +201,8 @@ begin
 end $$;
 
 revoke all on function api.register_allow(uuid,text,text,int[]),api.register_reserve(uuid,text,text,uuid,text,text,text,text,jsonb),
-  api.register_attach(uuid,text,text),api.register_release(uuid),api.register_retry(uuid),api.register_ended(text[]) from public,anon,app_user;
+  api.register_attach(uuid,text,text),api.register_release(uuid),api.register_retry(uuid),api.register_ended(text[]),api.register_withdraw(text) from public,anon,app_user;
+revoke all on function api.register_take_back(api.register_case) from public,anon,app_user,app_service;
 grant execute on function api.register_allow(uuid,text,text,int[]),api.register_reserve(uuid,text,text,uuid,text,text,text,text,jsonb),
-  api.register_attach(uuid,text,text),api.register_release(uuid),api.register_retry(uuid),api.register_ended(text[]) to app_service;
+  api.register_attach(uuid,text,text),api.register_release(uuid),api.register_retry(uuid),api.register_ended(text[]),api.register_withdraw(text) to app_service;
 NOTIFY pgrst, 'reload schema';

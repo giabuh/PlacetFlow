@@ -4,7 +4,7 @@
 // function as the chat bot, writes one row per event into api.webhook_outbox (sql/020_webhook.sql) and sends what is
 // due, signed, with the chat's retries. It runs whether chat is on or not. Events:
 //  - ho-so.can-duyet: a review task; ho-so.can-bo-sung: a task given back to its requester;
-//  - ho-so.ket-thuc: a request approved, rejected, or cancelled (it ended with no decision);
+//  - ho-so.ket-thuc: a request approved, rejected, withdrawn by its sender, or cancelled (it ended with no decision);
 //  - ban-tin.muc-moi: at 7:30 Vietnam time, the risk bulletin items the leaders were not told about in REMIND_DAYS.
 // A payload names the request, its step, amount and unit; never a phone number, an email or a bank account.
 import { createHmac } from 'node:crypto'
@@ -85,7 +85,7 @@ export function eventsFor({ tasks = [], ended = [], names = new Map(), org, url,
   for (const h of ended) {
     const v = varsOf(h.variables)
     const key = h.processDefinitionKey ?? keyOf(h.processDefinitionId!)!
-    add('ho-so.ket-thuc', h.id, { ...request(v, key, h.shown, h.id), outcome: outcomeOf(h.endActivityId),
+    add('ho-so.ket-thuc', h.id, { ...request(v, key, h.shown, h.id), outcome: outcomeOf(h.endActivityId, h.deleteReason),
       link: `${url}/#/de-nghi/${enc(h.id)}` })
   }
   return rows

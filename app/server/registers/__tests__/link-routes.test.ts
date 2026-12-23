@@ -108,6 +108,8 @@ test('a row lists its cases, and details only for people who may see them', asyn
   assert.equal(all.body.cases[1].status, 'Từ chối')
   state.instances[1].endActivityId = null
   assert.equal((await call('gd', path)).body.cases[1].status, 'Đã hủy')
+  state.instances[1].deleteReason = 'rut-lai'
+  assert.equal((await call('gd', path)).body.cases[1].status, 'Đã rút lại')
   state.instances[1].endActivityId = 'end-approved'
   assert.equal((await call('gd', path)).body.cases[1].status, 'Hoàn thành', 'nobody approved it')
   state.instances[1].variables.push({ name: 'approvalTrail', value: '[{"step":"Duyệt","by":"a","decision":"duyet"}]' })

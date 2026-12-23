@@ -29,6 +29,7 @@ import type {
 export const DAYS: readonly OverviewDays[] = [7, 30, 90]
 
 const HOUR = 3600 * 1000
+const withdrawn = (i: OverviewInstance): boolean => outcomeOf(i.endActivityId, i.deleteReason) === 'withdrawn'
 const DAY = 24 * HOUR
 // One threshold for "waiting too long" everywhere: these cards, the operations board and the chat reminder.
 export const STALE_HOURS = 72
@@ -190,7 +191,8 @@ function figures(input: OverviewInput) {
     const ended = own.filter((i) => inPeriod(i.endTime))
     const started = own.filter((i) => inPeriod(i.startTime) && !i.aiHidden)
     // A negative duration (an end before its start: clock skew, an imported row) is no duration at all.
-    const hoursOf = new Map<OverviewInstance, number>(ended.map((i): [OverviewInstance, number] => [i, (msOf(i.endTime) - msOf(i.startTime)) / HOUR]).filter(([, h]) => Number.isFinite(h) && h >= 0))
+    // One its sender took back was never handled, so it says nothing about how long handling takes.
+    const hoursOf = new Map<OverviewInstance, number>(ended.filter((i) => !withdrawn(i)).map((i): [OverviewInstance, number] => [i, (msOf(i.endTime) - msOf(i.startTime)) / HOUR]).filter(([, h]) => Number.isFinite(h) && h >= 0))
     const timed = [...hoursOf.keys()]
     const warned = started.filter((i) => AI_WARNING.has(i.aiVerdict))
     const completed = ended.filter((i) => outcomeOf(i.endActivityId) === 'approved')
@@ -280,7 +282,7 @@ const RULES: Record<string, (v: OverviewView, q: (key: TermKey) => string) => st
   'process.completed': (v, q) => `Số ${q('hoSo')} của ${q('quyTrinh')} này hoàn thành trong kỳ, có hoặc không qua bước duyệt; không tính ${q('hoSo')} bị từ chối hoặc đã hủy.`,
   'process.approved': (v, q) => `Trong các ${q('hoSo')} của ${q('quyTrinh')} này hoàn thành trong kỳ, số ${q('hoSo')} đã được duyệt ở một bước duyệt.`,
   'process.rejected': (v, q) => `Số ${q('hoSo')} của ${q('quyTrinh')} này kết thúc ở nhánh từ chối trong kỳ.`,
-  'process.avgHours': (v, q) => `Trung bình số giờ từ lúc gửi đến lúc kết thúc của các ${q('hoSo')} thuộc ${q('quyTrinh')} này kết thúc trong kỳ; bỏ các ${q('hoSo')} có thời gian âm.`,
+  'process.avgHours': (v, q) => `Trung bình số giờ từ lúc gửi đến lúc kết thúc của các ${q('hoSo')} thuộc ${q('quyTrinh')} này kết thúc trong kỳ; bỏ các ${q('hoSo')} đã rút lại hoặc có thời gian âm.`,
   'process.aiWarnRate': (v, q) => `Tỷ lệ ${q('hoSo')} gửi trong kỳ của ${q('quyTrinh')} này mà AI đánh giá "Cần lưu ý" hoặc "Không đủ điều kiện".`,
   'quota.used': (v, q) => `Tổng tiền các phiếu phê duyệt còn hiệu lực cấp trong năm nay cho ${q('donVi')} này, cộng các dòng đã duyệt của sổ chi cũ cùng năm.`,
 }
@@ -387,7 +389,7 @@ function activityOf(view: OverviewView, instances: OverviewInstance[], documents
       add(i.startTime, { kind: 'gui', title, text: `Bạn gửi "${title}"` })
       for (const r of i.trail ?? []) add(r.at, { ...decided(r), text: trailLine(r) })
       for (const r of i.revisions ?? []) add(r?.at, { kind: 'bo-sung-lai', title, text: `Bạn bổ sung "${title}"` })
-      if (i.endTime) add(i.endTime, { kind: 'ket-thuc', title, text: `"${title}" đã kết thúc` })
+      if (i.endTime) add(i.endTime, withdrawn(i) ? { kind: 'rut-lai', title, text: `Bạn rút lại "${title}"` } : { kind: 'ket-thuc', title, text: `"${title}" đã kết thúc` })
     } else {
       for (const r of i.trail ?? []) add(r.at, { ...decided(r), text: `${person(r)} ${decisionVerb(r.decision)} "${title}"` })
     }

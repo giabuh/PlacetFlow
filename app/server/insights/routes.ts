@@ -117,7 +117,7 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
     const v = varsOf(h.variables)
     varsById.set(h.id!, v)
     return { id: h.id!, processKey: h.processDefinitionKey ?? keyOf(h.processDefinitionId)!, processDefinitionId: h.processDefinitionId,
-      process: h.processDefinitionName || null, startTime: h.startTime ?? null, endTime: h.endTime ?? null, endActivityId: h.endActivityId ?? null,
+      process: h.processDefinitionName || null, startTime: h.startTime ?? null, endTime: h.endTime ?? null, endActivityId: h.endActivityId ?? null, deleteReason: h.deleteReason ?? null,
       title: (v.title as string | null) ?? null, aiVerdict: (v.aiVerdict as string | null) ?? null, initiator: (v.initiator as string | null) ?? null, approvers: (v.approvers as string) ?? '',
       trail: parseTrail(v.approvalTrail), reviewed: reviewed(v), revisions: parseRevisions(v.revisionHistory, terms) }
   }
