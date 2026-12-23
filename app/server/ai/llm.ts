@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // The one place the BFF talks to a language model. Callers send chat-style messages and tools and read back a
 // chat-style message ({ content, tool_calls }), whichever provider answers:
-// - "ollama" (default): the local model in Docker (qwen3:4b-instruct), started by the `ollama` compose profile;
+// - "off": no model. Every call fails at once, nothing waits, and the web offers nothing that needs one. A new installation
+//   starts here (scripts/init-env.sh);
+// - "ollama" (when nothing is set): the local model in Docker (qwen3:4b-instruct), started by the `ollama` compose profile;
 //   nothing leaves the server, no key. Without the container the AI features report "not available";
 // - "anthropic": opt-in with LLM_PROVIDER=anthropic and ANTHROPIC_API_KEY: Claude Haiku 5.5 through the Messages API.
 //   The prompts, and the department data the screening step reads, are sent to Anthropic.
@@ -22,9 +24,11 @@ import type {
   LlmProvider,
   WebConfig,
 } from './types.ts'
+import { checkNow, isDown, reaching } from './reach.ts'
 
-const PROVIDERS: readonly LlmProvider[] = ['ollama', 'anthropic', 'openai']
+const PROVIDERS: readonly LlmProvider[] = ['ollama', 'anthropic', 'openai', 'off']
 const TIMEOUT_MS = 60_000
+const off = (): Promise<ChatReply> => Promise.reject(new Error('no model: LLM_PROVIDER=off'))
 
 export function providerOf(env: LlmEnv = process.env): LlmProvider {
   const name = env.LLM_PROVIDER || 'ollama'
@@ -64,7 +68,8 @@ export function providerNote(env: LlmEnv = process.env): string | null {
 const localModel = (env: LlmEnv): string => env.LLM_MODEL ?? 'qwen3:4b-instruct'
 const claudeModel = (env: LlmEnv): string => env.ANTHROPIC_MODEL || 'claude-haiku-5-5'
 const openaiUrl = (env: LlmEnv): string => (env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '')
-export const modelOf = (env: LlmEnv = process.env): string => ({ anthropic: claudeModel, openai: (e: LlmEnv) => e.OPENAI_MODEL || '' })[providerOf(env) as 'anthropic' | 'openai']?.(env) ?? localModel(env)
+const localUrl = (env: LlmEnv): string => env.LLM_URL ?? 'http://ollama:11434/v1'
+export const modelOf = (env: LlmEnv = process.env): string => ({ anthropic: claudeModel, openai: (e: LlmEnv) => e.OPENAI_MODEL || '', off: () => '' })[providerOf(env) as 'anthropic' | 'openai' | 'off']?.(env) ?? localModel(env)
 // What claudeChat sends as effort unless a caller names one; the eval records and checks the same answer.
 export const effortOf = (env: LlmEnv = process.env): string => env.ANTHROPIC_EFFORT || 'low'
 
@@ -103,20 +108,34 @@ export function webConfigOf(env: LlmEnv = process.env): WebConfig {
   }
 }
 
+// Whether a model can answer now: set up, and not known to be out of reach. What the web asks before it offers help.
+export function aiReady(env: LlmEnv = process.env): boolean {
+  const provider = providerOf(env)
+  const claude = Boolean(env.ANTHROPIC_API_KEY?.trim()) && !isDown(claudeUrl())
+  if (provider === 'anthropic') return claude
+  if (provider === 'openai') return Boolean(env.OPENAI_API_KEY && modelOf(env)) && !isDown(openaiUrl(env))
+  return provider === 'ollama' && (!isDown(localUrl(env)) || (claude && fallbackOf(env) === 'anthropic'))
+}
+
+// The local model is the one that may not be running, so only it is looked for at startup.
+export async function lookForModel(env: LlmEnv = process.env): Promise<void> {
+  if ([providerOf(env), webProviderOf(env)].includes('ollama')) await checkNow(localUrl(env))
+}
+
 // --- ollama: an OpenAI-compatible /chat/completions endpoint (Ollama, vLLM). ---
 export async function ollamaChat(messages: ChatMessage[], tools?: ChatTool[], {
   timeoutMs = TIMEOUT_MS,
   env = process.env,
   model = localModel(env),
-  url = env.LLM_URL ?? 'http://ollama:11434/v1',
+  url = localUrl(env),
   fetch: fetchFn = fetch,
 }: ChatOptions = {}): Promise<ChatReply> {
-  const res = await fetchFn(`${url}/chat/completions`, {
+  const res = await reaching(url, () => fetchFn(`${url}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model, messages, tools, temperature: 0.2 }),
     signal: AbortSignal.timeout(timeoutMs),
-  })
+  }), fetchFn)
   if (!res.ok) throw new Error(`LLM HTTP ${res.status}`)
   return (await res.json() as { choices: Array<{ message: ChatReply }> }).choices[0].message
 }
@@ -125,17 +144,19 @@ export async function ollamaChat(messages: ChatMessage[], tools?: ChatTool[], {
 // reasoning models accept only their default) and no empty tools list (OpenAI rejects one).
 export async function openaiChat(messages: ChatMessage[], tools?: ChatTool[], { timeoutMs = TIMEOUT_MS, env = process.env }: ChatOptions = {}): Promise<ChatReply> {
   if (!env.OPENAI_API_KEY || !env.OPENAI_MODEL) throw new Error('LLM_PROVIDER=openai needs OPENAI_API_KEY and OPENAI_MODEL')
-  const res = await fetch(`${openaiUrl(env)}/chat/completions`, {
+  const res = await reaching(openaiUrl(env), () => fetch(`${openaiUrl(env)}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.OPENAI_API_KEY}` },
     body: JSON.stringify({ model: env.OPENAI_MODEL, messages, ...(tools?.length && { tools }) }),
     signal: AbortSignal.timeout(timeoutMs),
-  })
+  }))
   if (!res.ok) throw new Error(`LLM HTTP ${res.status}`)
   return (await res.json() as { choices: Array<{ message: ChatReply }> }).choices[0].message
 }
 
 // --- anthropic: the Messages API through the official SDK. ---
+// The SDK reads the same variable.
+const claudeUrl = (): string => process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com'
 // Models that take server-side `fallbacks: "default"`: a request their safety classifiers decline is re-run on the
 // model Anthropic recommends for that category instead of coming back as a refusal.
 const SERVER_FALLBACK = new Set(['claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5'])
@@ -191,13 +212,13 @@ export async function claudeChat(messages: ChatMessage[], tools?: ChatTool[], {
 }: ChatOptions = {}): Promise<ChatReply> {
   const sdk = client ?? sharedClient(env)
   const fallback = SERVER_FALLBACK.has(model)
-  const response = await sdk.beta.messages.create({
+  const response = await reaching(claudeUrl(), () => sdk.beta.messages.create({
     model,
     max_tokens: 16000,
     ...toClaudeRequest(messages, tools),
     output_config: { effort } as Anthropic.Beta.Messages.BetaOutputConfig,
     ...(fallback && { betas: ['server-side-fallback-2026-07-01'] as Anthropic.Beta.AnthropicBeta[], fallbacks: 'default' as const }),
-  })
+  }))
   return fromClaudeResponse(response as unknown as ClaudeResponseLike)
 }
 
@@ -224,6 +245,7 @@ export function createChat({
       const note = providerNote(env)
       if (note) warn(note)
     }
+    if (activeProvider === 'off') return off()
     if (activeProvider === 'anthropic') {
       return claude(messages, tools, { ...opts, env, ...(client && { client }), model: activeModel, effort: activeEffort })
     }
@@ -235,7 +257,7 @@ export function createChat({
       env,
       ...(fetchFn && { fetch: fetchFn }),
       model: activeModel,
-      url: env.LLM_URL ?? 'http://ollama:11434/v1',
+      url: localUrl(env),
     })
   }
 }
@@ -248,6 +270,7 @@ export function chat(messages: ChatMessage[], tools?: ChatTool[], opts?: ChatOpt
     if (note) console.warn(note)
   }
   const provider = providerOf()
+  if (provider === 'off') return off()
   if (provider === 'anthropic') return claudeChat(messages, tools)
   return provider === 'openai' ? openaiChat(messages, tools, opts) : ollamaChat(messages, tools, opts)
 }

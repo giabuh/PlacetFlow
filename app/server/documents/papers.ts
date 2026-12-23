@@ -34,9 +34,11 @@ export function paperNews(papers: Paper[] = []): PaperNews {
   return newest.replaces ? { revoked: false, at: newest.issuedAt, reason: papers.find((p) => p.id === newest.replaces)?.revoked?.reason ?? '' } : null
 }
 
+// "<kind>: <note>" of the ledger, read inside a sentence that has a colon of its own.
+const said = (reason: string): string => reason.replace(/^([^:]{1,40}): /, '$1. ')
 const ended = (text: string): string => (/[.!?…]$/.test(text) ? text : text + '.')
 export function paperNote(news: NonNullable<PaperNews>, terms: Partial<Terms>): string {
-  const day = showDay(today(Date.parse(news.at))), why = news.reason ? ` Lý do thu hồi: ${ended(news.reason)}` : ''
+  const day = showDay(today(Date.parse(news.at))), why = news.reason ? ` Lý do thu hồi: ${ended(said(news.reason))}` : ''
   return news.revoked ? `${T(terms, 'vanBan')} đã bị thu hồi ngày ${day} và không còn giá trị.${why} Nếu vẫn cần, hãy gửi lại ${t(terms, 'deNghi')} hoặc hỏi ${t(terms, 'donVi')} đã cấp.`
     : `${T(terms, 'vanBan')} đã được cấp lại ngày ${day}, thay cho bản đã thu hồi.${why} Hãy dùng bản mới, bản cũ không còn giá trị.`
 }
@@ -44,5 +46,5 @@ export function paperNote(news: NonNullable<PaperNews>, terms: Partial<Terms>): 
 // reasons: only for whoever the ledger shows them to, the holder and the group that issued the paper (api.document_list).
 export const paperEvents = (papers: Paper[], terms: Partial<Terms>, reasons = true): { at: string; text: string }[] => papers.flatMap((p) => [
   ...(p.replaces ? [{ at: p.issuedAt, text: `Đã cấp lại ${t(terms, 'vanBan')}${reasons && p.note ? `: ${p.note}` : ''}` }] : []),
-  ...(p.revoked ? [{ at: p.revoked.at, text: `Đã thu hồi ${t(terms, 'vanBan')}${reasons && p.revoked.reason ? `: ${p.revoked.reason}` : ''}` }] : []),
+  ...(p.revoked ? [{ at: p.revoked.at, text: `Đã thu hồi ${t(terms, 'vanBan')}${reasons && p.revoked.reason ? `: ${said(p.revoked.reason)}` : ''}` }] : []),
 ])

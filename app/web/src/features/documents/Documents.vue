@@ -293,7 +293,7 @@ watch(inject(RELOAD)!, load)
           <input v-model="loai" type="radio" name="loai-thu-hoi" :value="k" class="accent-blue" /> {{ k }}
         </label>
       </fieldset>
-      <UiField id="revoke-note" label="Ghi chú (người nhận đọc được, không hiện công khai)" required>
+      <UiField id="revoke-note" :label="`Ghi chú (${t('nguoiGui')} đọc được, không hiện công khai)`" required>
         <input id="revoke-note" v-model="ghiChu" required maxlength="400" :class="input" />
       </UiField>
     </UiDialog>

@@ -74,6 +74,26 @@ test('a file that neither writes nor issues may still split, but a default way s
   assert.match(verdict('none', REFUSED[0]![1]), /mặc định/)
 })
 
+test('a case on two ways at once is judged by how each of them ends', () => {
+  const says = (body: string): string[] => placeProblems(parseXml(file('none', body))).filter((p) => p.startsWith('Bấm'))
+  const answers = (id: string, yes: string, no: string) => flow(id + 'y', id, yes, "decision == 'duyet'") + flow(id + 'n', id, no, "decision == 'tu-choi'") + flow(id + 'm', id, 'end-rejected', "decision == 'bo-sung'")
+  const wrong = flow('fs', 'start', 'a') + A + answers('a', 'w', 'end-approved')
+  const refusal = 'Bấm "Từ chối" ở bước "Duyệt một" nhưng hồ sơ kết thúc là được duyệt: hãy nối đường này tới kết quả bị từ chối'
+  const remind = (on: string, to = 'end-approved') => timer('nhac' + on, on, 'cancelActivity="false"') + task('viec' + on, 'Nhắc việc', '') + flow('n1' + on, 'nhac' + on, 'viec' + on) + flow('n2' + on, 'viec' + on, to)
+  assert.deepEqual(says(wrong), [refusal])
+  // A reminder beside the approval, or anywhere before it, does not change what the answer leads to.
+  assert.deepEqual(says(wrong + remind('a')), [refusal])
+  assert.deepEqual(says(flow('fs', 'start', 'c') + task('c', 'Nhập', '') + flow('fc', 'c', 'a') + A + answers('a', 'w', 'end-approved') + remind('c')), [refusal])
+  // On the way of the answer every end counts, a split or not.
+  const behind = flow('fs', 'start', 'a') + A + answers('a', 'w', 'c') + task('c', 'Nhập', '') + flow('fc', 'c', 'end-approved')
+  assert.deepEqual(says(behind + remind('c')), [refusal])
+  assert.deepEqual(says(behind + remind('c', 'end-rejected')), [])
+  assert.deepEqual(says(behind + flow('fc2', 'c', 'end-rejected')), [])
+  // A step on one of two ways, or on the reminder's own way, does not say how the case ends.
+  assert.deepEqual(says(wrong + flow('fs2', 'start', 'c') + task('c', 'Nhập', '') + flow('fc', 'c', 'end-rejected')), [])
+  assert.deepEqual(says(OK + timer('nhac', 'a', 'cancelActivity="false"') + flow('n1', 'nhac', 'c') + task('c', 'Xem lời nhắc') + flow('fc', 'c', 'end-rejected')), [])
+})
+
 test('a step is a review by one rule: the person can see and answer its decision', () => {
   const of = (attrs: string) => flowGraph(parseXml(file('none', OK.replace('type="enum"', `type="enum" ${attrs}`)))).nodes.get('a')!
   assert.deepEqual(['', 'writable="true"', 'writable="false"', 'readable="false"'].map((x) => [of(x).review, of(x).staff]), [[true, false], [true, false], [false, true], [false, true]])

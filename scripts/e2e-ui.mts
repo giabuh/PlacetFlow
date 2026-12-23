@@ -280,7 +280,7 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
       const seen = await look(page, task, 'task', account, width, errors)
       check(`${account.user} ${width}: deep link ${task} opens the task directly`, seen.hash === task, seen.hash)
       const review = /Quyết định/.test(seen.text) && !/Bổ sung hồ sơ/.test(seen.h1)
-      if (review) check(`${account.user} ${width}: a review shows the rule check`, /Kiểm tra theo luật/.test(seen.text))
+      if (review) check(`${account.user} ${width}: a review shows the rule check`, /Kiểm tra theo quy tắc/.test(seen.text))
     }
     if (account.user === 'bgd.hieutruong') {
       const seen = await look(page, '#/tong-quan', 'overview-units', account, width, errors)

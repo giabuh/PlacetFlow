@@ -40,7 +40,7 @@ const bodyOf = (src: string, from: string, to: string) => src.slice(src.indexOf(
 
 test('the steps run: files, check, AI drafts, then one install of the organisation and the processes left in the list', () => {
   const screen = screenText()
-  assert.ok(screen.includes("['Chọn tệp', 'Kiểm tra dữ liệu', `AI đề xuất và vẽ ${t('quyTrinh')}`, 'Xem lại và cài']"))
+  assert.ok(screen.includes("['Chọn tệp', 'Kiểm tra dữ liệu', config.value.ai ? `AI đề xuất và vẽ ${t('quyTrinh')}` : capitalize(t('quyTrinh')), 'Xem lại và cài']"))
   const step4 = screen.slice(screen.indexOf('v-if="on === 3"'))
   assert.match(step4, /<UiButton id="pack-install"[^>]*@click="install"/)
   assert.doesNotMatch(screen.slice(0, screen.indexOf('v-if="on === 3"')), /id="pack-install"/)
@@ -62,7 +62,7 @@ test('step 3 shows cards only; the one hand-off to the canvas is for a card that
   assert.match(screen, /v-if="c\.status === 'install-failed'"[^>]*@click="draw\(c\)"/)
   assert.ok(screen.includes("navigate('canvasOpen', { key: c.key })"))
   const canvas = readFileSync(new URL('../../canvas/Canvas.vue', import.meta.url), 'utf8')
-  assert.match(canvas, /if \(!handed\) return openAssistant\(described\)/)
+  assert.match(canvas, /if \(!handed\) return config\.value\.ai \? openAssistant\(described\)/)
 })
 
 test('the work is kept in the browser per user and shared by its tabs, never with the first-time passwords', async () => {

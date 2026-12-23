@@ -10,7 +10,7 @@ import type { AdminProcessesResponse } from '../../../../server/workflow/types.t
 import type { Field, Summary } from '../../../../server/registers/model.ts'
 import { api } from '../../core/api.ts'
 import { NAVIGATE, REFRESH, RELOAD, ROUTE, RUN } from '../../core/run.ts'
-import { t, T } from '../../core/terms.ts'
+import { config, t, T } from '../../core/terms.ts'
 import { dateTime } from '../../core/format.ts'
 import { toast } from '../../ui/toast.ts'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -625,7 +625,7 @@ function startDescribed() {
   describedDone = true
   try { storage?.removeItem(describedKey) } catch { /* it is only read once per page anyway */ }
   history.replaceState(null, '', routeOf('canvas'))
-  if (!handed) return openAssistant(described)
+  if (!handed) return config.value.ai ? openAssistant(described) : undefined
   started.value = true
   handoff(handed)
 }
@@ -1101,7 +1101,7 @@ const openNewer = () => run('Đang mở…', async () => {
           <UiIconButton id="c-undo" icon="undo-2" size="sm" variant="secondary" label="Hoàn tác" title="Hoàn tác (Ctrl+Z)" :disabled="!state.canUndo" @click="store.undo()" />
           <UiIconButton id="c-redo" icon="redo-2" size="sm" variant="secondary" label="Làm lại" title="Làm lại (Ctrl+Shift+Z)" :disabled="!state.canRedo" @click="store.redo()" />
         </div>
-        <UiButton v-if="isNew && !studio && !isApp && view === 'flow'" id="c-ai" icon="sparkles" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `AI vẽ ${t('quyTrinh')}` }}</UiButton>
+        <UiButton v-if="config.ai && isNew && !studio && !isApp && view === 'flow'" id="c-ai" icon="sparkles" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `AI vẽ ${t('quyTrinh')}` }}</UiButton>
         <JsonEditor v-if="view === 'flow' && !showStart && !offer && !busy && editable" :graph="graph" :base-version="baseVersion" @apply="store.swap($event)" />
         <UiButton v-if="!showStart && view === 'flow'" id="c-try" icon="play" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">Chạy thử</UiButton>
         <UiButton v-if="showStart && !offer" id="c-registers" @click="navigate('registers')">Sổ dữ liệu</UiButton>

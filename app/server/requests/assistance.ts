@@ -38,7 +38,7 @@ export function requestGuidance(history: { endTime?: string | null; endActivityI
     if (outcome === 'withdrawn') return { summary: `Bạn đã rút lại ${t(terms, 'hoSo')} này. Không ai phải xử lý nữa.`, nextAction: 'done', label: 'Đã rút lại' }
     if (outcome === 'cancelled') return { summary: `${T(terms, 'hoSo')} đã hủy, không có quyết định nào.`, nextAction: 'done', label: 'Đã hủy' }
     if (outcome === 'approved' && vars.documentId && paper) return {
-      summary: paperNote(paper, terms), nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}`,
+      summary: paperNote(paper, terms), ...(paper.revoked ? { nextAction: 'contact', label: 'Đã thu hồi' } : { nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}` }),
     }
     if (outcome === 'approved' && vars.documentId) return {
       summary: `${T(terms, 'vanBan')} đã được cấp. Bạn có thể xem và tải trên trang theo dõi ${t(terms, 'hoSo')}.`, nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}`,

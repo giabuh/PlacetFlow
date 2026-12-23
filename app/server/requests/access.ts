@@ -203,10 +203,11 @@ async function readTaskForm(svc: string, taskId: string): Promise<FormProperty[]
 }
 
 // troLy: { viec, cau } when the assistant prepared this decision; recorded in the black box only, never in the workflow.
+// daXem: which impact figures the case page showed (routes.ts daXemOf).
 // Flowable's join updates the same execution tree. Serialize only sibling decisions
 // in this BFF and re-read variables inside the queue. Never replay an uncertain write.
 const decisions = new Map<string,Promise<void>>()
-async function completeTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, options: { troLy?: TroLyMark } = {}) {
+async function completeTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, options: { troLy?: TroLyMark; daXem?: string | null } = {}) {
   const submit = () => submitTask(svc, user, task, values, options).catch(async (e: unknown) => {
     // Everything a decision reads answers 404 once the case is gone.
     throw e instanceof HttpError && (e.code === 'TASK_CLOSED' || (e.status === 404 && !e.code)) ? await closedError(svc, user, task.id, e) : e
@@ -219,7 +220,9 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
   finally { if (decisions.get(id) === current) decisions.delete(id) }
 }
 
-async function submitTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy }: { troLy?: TroLyMark } = {}): Promise<void> {
+const ownCaseError = async (vars: Record<string, unknown>, task: { id: string }) => new HttpError(403, `Bạn là ${await w('nguoiGui')} ${await w('hoSo')} này nên không tự duyệt được. ${whoDecides(levelUpOf(vars, task))}`)
+
+async function submitTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy, daXem }: { troLy?: TroLyMark; daXem?: string | null } = {}): Promise<void> {
   const form = await readTaskForm(svc, task.id)
   const info = await deviceInfoOf(svc, task.processDefinitionId)
   const page = isStudioKey(task.processDefinitionId) && await releasedPage(gw, svc, task.processDefinitionId, task.taskDefinitionKey, user.roles)
@@ -253,7 +256,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
     // A staff step writes its typed values and <id>_by only: no trail row, the trail is printed on the document.
   } else {
     // Every decision path (task, batch, assistant) ends here: nobody decides on a case they sent. The task stays for the rest of the group.
-    if (previous.initiator === user.username) throw new HttpError(403, `Bạn là ${await w('nguoiGui')} ${await w('hoSo')} này nên không tự duyệt được. ${whoDecides(levelUpOf(previous, task))}`)
+    if (previous.initiator === user.username) throw await ownCaseError(previous, task)
     if (draft.values.decision === 'bo-sung') {
       if (!(draft.values.comment as string | undefined)?.trim()) throw new HttpError(400, `Hãy nêu rõ thông tin ${await w('nguoiGui')} cần bổ sung`)
       if (parseRevisions(previous.revisionHistory, await words()).length >= 50) throw new HttpError(409, `${await W('hoSo')} đã bổ sung 50 lần; hãy liên hệ ${await w('donVi')} xử lý`)
@@ -286,7 +289,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
   const release = passkey ? checkStepUp(user) : null
   // The impact as the reviewer saw it, read before the decision syncs into the graph.
   const xacThuc = passkey ? { xacThuc: { acr: user.acr, authTime: user.authTime, sid: user.sid } } : {}
-  let seal: Record<string, unknown> | null = isReview(props) ? await ekg?.sealFor?.(user, task, previous, xacThuc).catch(() => null) as Record<string, unknown> | null : null
+  let seal: Record<string, unknown> | null = isReview(props) ? await ekg?.sealFor?.(user, task, previous, xacThuc, daXem).catch(() => null) as Record<string, unknown> | null : null
   // A passkey step of a process the graph does not rate still leaves its proof in the black box. (validate.ts does not
   // confine passkeySteps to approval steps: a step with no decision is sealed as 'duyet', the nearest value ghi_hop_den takes.)
   if (!seal && passkey) seal = { v: 1, request: { pid: task.processInstanceId, key: keyOf(task.processDefinitionId), title: previous.title }, decider: { username: user.username, name: user.name ?? user.username }, step: task.name, ...xacThuc }
@@ -408,5 +411,5 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
   }
 }
 
-return { allowedTask, readTaskForm, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, taskHasFile }
+return { allowedTask, readTaskForm, startableDefinition, requireLatest, completeTask, ownCaseError, checkAttachment, passkeyTask, taskHasFile }
 }

@@ -29,6 +29,13 @@ export function templateSummary({ level, factors }: { level: ImpactLevel | null;
   return `Mức ${(LEVEL_LABEL as Record<string, string>)[level]}: ${top.text}${rest ? ` Còn ${rest} yếu tố khác.` : ''}`
 }
 
+// The figures never wait for the sentence: what the narrator knows at once (a sentence it kept, or none because no model
+// answers), else null while it goes on writing.
+export const readyNow = (sentence: Promise<NarrateResult>): Promise<NarrateResult | null> => {
+  sentence.catch(() => {})
+  return Promise.race([sentence, new Promise<null>((r) => setImmediate(() => r(null)))])
+}
+
 // Cleared, not unref'd: an unref'd timer lets Node 22 end the event loop under a pending call before the timeout fires.
 const timeout = <T>(promise: Promise<T>, ms: number): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -43,12 +50,18 @@ export function createNarrator({ chat = llmChat as ChatFn, timeoutMs = 20_000, l
   system?: string
 } = {}): NarratorFn {
   const cache = new Map<string, NarrateResult>()
+  const asked = new Map<string, Promise<NarrateResult>>() // being worded: whoever asks for the same meanwhile waits for the same answer
   return async function narrate(impact): Promise<NarrateResult> {
     const lines = impact.factors.filter((f) => f.level).map((f) => `- [${(LEVEL_LABEL as Record<string, string>)[f.level!]}] ${f.text}`)
     const fixed: NarrateResult = { text: templateSummary(impact), by: 'template' }
     if (!impact.level || !lines.length) return fixed
     const prompt = `Mức chung: ${(LEVEL_LABEL as Record<string, string>)[impact.level]}\n${lines.join('\n')}`
     if (cache.has(prompt)) return cache.get(prompt)!
+    if (!asked.has(prompt)) asked.set(prompt, word(prompt, lines, fixed).finally(() => asked.delete(prompt)))
+    return asked.get(prompt)!
+  }
+
+  async function word(prompt: string, lines: string[], fixed: NarrateResult): Promise<NarrateResult> {
     try {
       const outerMs = chat === llmChat && fallbackOf() === 'anthropic' ? timeoutMs * 2 : timeoutMs
       const answer = await timeout(Promise.resolve(chat([{ role: 'system', content: system }, { role: 'user', content: prompt }], [], { feature: 'narrate', timeoutMs, log })), outerMs) as ChatReply | null | undefined

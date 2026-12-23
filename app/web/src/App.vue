@@ -75,7 +75,7 @@ import type { DocumentPermissionResponse } from '../../server/documents/types.ts
 import type { HoiDapQuyenResponse, LienThongQuyenResponse, TaskImpactResponse } from '../../server/ekg/types.ts'
 import type { AppsResponse } from '../../server/integrations/types.ts'
 import type { WorkspaceSummary } from '../../server/workspaces/types.ts'
-import type { HandledRequestItem, ProcessCatalogItem, RequestsResponse, TaskDetailResponse, TaskSummary } from '../../server/requests/types.ts'
+import type { HandledRequestItem, ProcessCatalogItem, RequestsResponse, TaskDetailResponse, TaskSummary, VerdictBy } from '../../server/requests/types.ts'
 import type { FormFieldView } from './features/requests/Fields.vue'
 
 type AppProcess = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: string; fields: FormFieldView[] }
@@ -83,14 +83,14 @@ type AppTaskRow = Omit<TaskSummary, 'title' | 'initiator' | 'aiVerdict'> & { tit
 type AppHandledRow = Omit<HandledRequestItem, 'title' | 'issueError'> & { title?: string; issueError?: string | null }
 type AppTaskDetail = Omit<TaskDetailResponse, 'form' | 'ai' | 'process' | 'initiator' | 'staffData'> & {
   form: FormFieldView[]
-  ai: { verdict: string; review: string; aiNgoai?: boolean } | null
+  ai: { verdict: string; review: string; by: VerdictBy; aiNgoai?: boolean } | null
   process?: string
   initiator?: string
   title?: string
   impact?: TaskImpactResponse | null
   staffData?: Array<{ step: string | null; fields: Array<{ id: string; name: string | null; value: unknown; device?: DeviceKind }> }>
 }
-type AppHandled = { rows: AppHandledRow[]; total: number }
+type AppHandled = { rows: AppHandledRow[]; total: number; next: number | null }
 type LienThongQuyen = Partial<Pick<LienThongQuyenResponse, 'banDo'>> & Pick<LienThongQuyenResponse, 'xem' | 'quanTri'>
 type HoiDapQuyen = Pick<HoiDapQuyenResponse, 'xem'>
 type IssuingQuyen = DocumentPermissionResponse
@@ -113,7 +113,7 @@ const reloads = ref(0)
 const processes = sharedList(() => api<AppProcess[]>('/processes'), [])
 const requests = sharedList(() => api<RequestsResponse>('/requests'), [])
 const tasks = sharedList(() => api<AppTaskRow[]>('/tasks'), [])
-const handled = sharedList(() => api<AppHandled>('/handled'), { rows: [], total: 0 })
+const handled = sharedList(() => api<AppHandled>('/handled'), { rows: [], total: 0, next: null })
 const insightProcesses = sharedList(() => api<Record<string, unknown>[]>('/insights/processes'), [])
 const lienThong = sharedList(() => api<LienThongQuyen>('/lien-thong/quyen'), { xem: false, quanTri: false })
 const apps = sharedList(() => api<WorkspaceSummary[]>('/workspaces').then((list) => Array.isArray(list) ? list : []), [])
@@ -138,10 +138,11 @@ const applications = computed(() => applicationsOf(processes.value, tasks.value,
 provide(APPLICATIONS, applications)
 // The next page of what this person handled, after the ones on screen. "Làm mới" starts again from the first.
 const moreHandled = () => run('Đang tải…', async () => {
-  const { rows } = handled.value
-  const found = await api<AppHandled>(`/handled?offset=${rows.length}`)
+  const { rows, next } = handled.value
+  const found = await api<AppHandled>(`/handled?offset=${next}`)
   const known = new Set(rows.map((r) => r.processInstanceId))
-  handled.value = { rows: [...rows, ...found.rows.filter((r) => !known.has(r.processInstanceId))], total: found.total }
+  const all = [...rows, ...found.rows.filter((r) => !known.has(r.processInstanceId))]
+  handled.value = { rows: all, total: found.next === null ? all.length : found.total, next: found.next }
 })
 
 async function loadSearchDocs() {
@@ -424,7 +425,7 @@ onBeforeUnmount(() => {
       <TaskDetail v-if="task" :presentation="mode" :key="task.id" :task="task" :busy="busy" @back="toInbox" @done="onCompleted" />
     </Workbench>
     <AppWorkspace v-if="inApp" :processes="processes.value" :apps="apps.value" :loaded="processes.loaded" :processes-failed="processes.failed" :busy="busy" :error="error" @title="appTitle = $event" />
-    <Tasks v-if="route.name === 'tasks'" v-model:query="inboxSearch" :tasks="tasks.value" :handled="handled.value.rows" :handled-total="handled.value.total" :handled-failed="handled.failed" :loaded="tasks.loaded" :failed="tasks.failed" :busy="busy" @open-task="openTask" @more-handled="moreHandled" />
+    <Tasks v-if="route.name === 'tasks'" v-model:query="inboxSearch" :tasks="tasks.value" :handled="handled.value.rows" :handled-total="handled.value.total" :handled-more="handled.value.next !== null" :handled-failed="handled.failed" :loaded="tasks.loaded" :failed="tasks.failed" :busy="busy" @open-task="openTask" @more-handled="moreHandled" />
     <Enrollment v-if="reception && ['tasks','workbench'].includes(route.name) && !route.query.viec && !route.query.mot && !route.query.hai" :key="route.name" @available="studioCount = $event" />
     <TaskDetail v-if="route.name === 'task' && task" :task="task" :busy="busy" @back="toInbox" @done="onCompleted" />
     <UiPanel v-if="route.name === 'task' && taskError">

@@ -63,6 +63,7 @@ const gone = ref(new Set<string>())
 const expanded = ref(false)
 const detail = ref<string | null>(null)
 const showSummary = ref(false)
+const aiViet = computed(() => (props.banTin?.summary as NarrateResult | null)?.by === 'ai')
 const note = ref('')
 const cardFeedback = ref<Record<string, NhacFeedback>>({})
 watch(() => props.banTin, () => {
@@ -175,16 +176,16 @@ const close = () => {
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <h3 id="ban-tin-tieu-de" class="font-display text-title font-bold">Hôm nay anh/chị cần biết {{ cards.length }} việc</h3>
       <span class="flex flex-wrap items-center gap-3">
-        <UiButton v-if="banTin.summary" icon="sparkles" variant="quiet" size="sm" :aria-expanded="showSummary"
-          aria-controls="ban-tin-tom-tat" @click="showSummary = !showSummary">{{ showSummary ? 'Ẩn tóm tắt của trợ lý' : 'Tóm tắt của trợ lý' }}</UiButton>
+        <UiButton v-if="banTin.summary" :icon="aiViet ? 'sparkles' : undefined" variant="quiet" size="sm" :aria-expanded="showSummary"
+          aria-controls="ban-tin-tom-tat" @click="showSummary = !showSummary">{{ showSummary ? 'Ẩn tóm tắt' : 'Tóm tắt' }}{{ aiViet ? ' của trợ lý' : '' }}</UiButton>
         <span class="text-micro" :class="banTin.syncError ? 'text-amber' : 'text-fog'">Cập nhật lúc {{ syncedClock }}</span>
       </span>
     </div>
     <div v-if="banTin.summary && showSummary" id="ban-tin-tom-tat" class="flex flex-col gap-1 rounded-card border border-ash bg-paper-soft px-4 py-3">
-      <DauAi v-if="(banTin.summary as NarrateResult).by === 'ai'" nhan="AI tóm tắt" />
+      <DauAi v-if="aiViet" nhan="AI tóm tắt" />
       <p class="wrap-anywhere">{{ (banTin.summary as NarrateResult).text }}</p>
       <small class="text-micro text-fog">
-        {{ (banTin.summary as NarrateResult).by === 'ai' ? 'AI viết từ các mục trên; mọi con số đã được đối chiếu.' : 'Câu mẫu từ mục cao nhất.' }}
+        {{ aiViet ? 'AI viết từ các mục trên; mọi con số đã được đối chiếu.' : 'Câu mẫu từ mục cao nhất.' }}
       </small>
     </div>
     <UiAlert v-if="banTin.syncError" tone="wait">Đồ thị chưa đồng bộ được, bản tin có thể đã cũ.</UiAlert>

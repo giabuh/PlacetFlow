@@ -4,13 +4,13 @@
 // screen's figures under the asker's rights. Each fact carries `cho`, the id of its element on that page (the chat's ↗).
 import { vnd, day, budgetRunOutLines, compareRunOut } from '../ekg/format.ts'
 import { vnToday } from '../ekg/dates.ts'
+import { verdictLabel } from '../requests/verdict.ts'
 import { docViecCho } from './viec-cho.ts'
 import type { ActiveDraftInput, AppReader, BulletinResponseLike, HoiLaiCan, ImpactData, ImpactFactor, NganSachRow, OverviewData, PageContext, PageFact, PageRef, PreviousTurn, SimilarRequests, TaskDetail } from './types.ts'
 
 const TASK_ID = /^[0-9a-f-]{36}$/
 const KY = [7, 30, 90]
 const LEVEL: Record<string, string> = { cao: 'Cao', 'trung-binh': 'Trung bình', thap: 'Thấp' }
-const VERDICT: Record<string, string> = { 'hop-le': 'Hợp lệ', 'can-luu-y': 'Cần lưu ý', 'khong-du-dieu-kien': 'Không đủ điều kiện', 'khong-kha-dung': 'AI không khả dụng' }
 
 export const CHO = {
   hoSo: 'case-details', goiY: 'goi-y-tro-ly', tacDong: 'tac-dong', nganSach: 'tac-dong-ngan-sach', tienLe: (key: string) => `tien-le-${key}`,
@@ -40,13 +40,13 @@ export function factsHoSo({ task, impact, similar }: { task: TaskDetail; impact?
   // With a suggestion the review page folds the impact into its card (TaskDetail.vue): the facts point there instead.
   const cho = g ? { nganSach: CHO.chuoiNganSach, tienLe: () => CHO.moGanGiong,
     tacDong: (f: ImpactFactor) => (CHUOI.has(f.code) ? CHO.chuoi(f.code) : g.chips?.some((c) => c.ma === f.code) ? CHO.goiY : CHO.moYeuToKhac) } : { ...CHO, tacDong: () => CHO.tacDong }
-  if (g?.ketLuan) facts.push(fact('trang:goi-y', 'Gợi ý của trợ lý', g.ketLuan, (g.chips ?? []).map((c) => c.nhan), CHO.goiY))
+  if (g?.ketLuan) facts.push(fact('trang:goi-y', 'Gợi ý theo quy tắc', g.ketLuan, (g.chips ?? []).map((c) => c.nhan), CHO.goiY))
   const b = impact?.budget
   if (b && Number.isFinite(b.limit)) {
     facts.push(fact('trang:ngan-sach', 'Ngân sách nếu duyệt', 'Ngân sách của đơn vị chịu chi', [`Hạn mức năm: ${vnd(b.limit)}`, `Đã duyệt: ${vnd(b.approved)}`,
       `Đang chờ duyệt: ${vnd(b.pending)}`, `Hồ sơ này: ${vnd(b.amount)}`, b.remaining < 0 ? `Vượt: ${vnd(-b.remaining)}` : `Còn lại: ${vnd(b.remaining)}`,
       b.runOut && b.remaining > 0 && `Hết vào khoảng: ${day(b.runOut)}`,
-      'Cách tính: số đã duyệt trong năm, cộng các khoản đang chờ duyệt và hồ sơ này, so với hạn mức năm của đơn vị chịu chi.'], cho.nganSach))
+      'Cách tính: số đã duyệt trong năm cộng hồ sơ này, so với hạn mức năm của đơn vị chịu chi; các khoản khác đang chờ duyệt được nêu riêng.'], cho.nganSach))
   }
   for (const f of impact?.factors ?? []) {
     if (f.code === 'budget.usage') continue // the budget fact above says it with every figure
@@ -62,15 +62,16 @@ export function factsHoSo({ task, impact, similar }: { task: TaskDetail; impact?
   }
   if (task.rule) {
     const reasons = task.rule.ok ? [] : (task.rule.reasons ?? []).filter(Boolean) as string[]
-    facts.push(fact('trang:luat', 'Kiểm tra theo luật', task.rule.ok ? 'Đạt' : reasons.length ? 'Không đạt' : 'Chưa có kết quả',
+    facts.push(fact('trang:luat', 'Kiểm tra theo quy tắc', task.rule.ok ? 'Đạt' : reasons.length ? 'Không đạt' : 'Chưa có kết quả',
       [...reasons, 'Cách tính: bảng quyết định (DMN) của quy trình chạy trên các trường của hồ sơ.'], CHO.luat))
   }
   for (const c of task.linked ?? []) {
     facts.push(fact(`trang:doi-chieu:${c.name}`, `${c.department} · ${c.source}`, c.found ? 'Đã đối chiếu' : 'Không tìm thấy',
       (c.fields ?? []).map((x) => `${x.label}: ${x.value}`), CHO.doiChieu(c.name)))
   }
-  if (task.ai?.verdict) {
-    facts.push(fact('trang:ai', 'Trợ lý AI thẩm định', VERDICT[task.ai.verdict] ?? task.ai.verdict, [task.ai.review, 'AI chỉ góp ý; quyết định thuộc người duyệt.'], CHO.ai))
+  // Rules that found nothing are already told above.
+  if (task.ai?.verdict && !(task.rule && task.ai.by !== 'ai' && task.ai.verdict === 'hop-le')) {
+    facts.push(fact('trang:ai', task.ai.by === 'ai' ? 'Nhận xét của trợ lý AI' : 'Kết quả kiểm tra tự động', verdictLabel(task.ai.verdict, task.ai.by), [task.ai.review, 'Chỉ để tham khảo; quyết định thuộc người duyệt.'], CHO.ai))
   }
   return facts
 }
@@ -98,7 +99,7 @@ export function factsTongQuan({ overview, banTin, nganSach, ky, today = vnToday(
   for (const r of overview.table ?? []) {
     facts.push(fact(`trang:quy-trinh:${r.key}`, 'Theo quy trình', r.name, [`Đang chạy: ${r.running}`, `Hoàn thành trong kỳ: ${r.completed}`, r.approved > 0 && `Trong đó đã duyệt: ${r.approved}`,
       `Từ chối trong kỳ: ${r.rejected}`, r.approvalRate !== null && `Tỷ lệ duyệt: ${r.approvalRate}%`, Number.isFinite(r.avgHours) && `Xử lý trung bình: ${r.avgHours} giờ`,
-      Number.isFinite(r.aiWarnRate) && `AI cảnh báo: ${r.aiWarnRate}%`, how('process.avgHours')], CHO.quyTrinh(r.key)))
+      Number.isFinite(r.aiWarnRate) && `Có cảnh báo khi kiểm tra: ${r.aiWarnRate}%`, how('process.avgHours')], CHO.quyTrinh(r.key)))
   }
   if (overview.chart?.kind === 'lines') {
     facts.push(fact('trang:luu-luong', 'Biểu đồ', `Lưu lượng hồ sơ (${ky} ngày)`, overview.chart.series.map((s) => `${s.label}: ${sum(s.values)}`), CHO.luuLuong))

@@ -5,6 +5,7 @@
 import { codeLabel } from '../sources/linked.ts'
 import { outcomeOf } from '../workflow/progress.ts'
 import { DEFAULT_TERMS, t, T } from '../org/terms.ts'
+import { verdictLabel } from '../requests/verdict.ts'
 import type { TermKey, Terms } from '../org/types.ts'
 import type {
   LineageMember,
@@ -85,7 +86,6 @@ function dayLabels(now: Date, days: number): string[] {
 const count = <T>(list: T[], keep: (x: T) => boolean): number => list.reduce((n, x) => n + (keep(x) ? 1 : 0), 0)
 
 export const LINEAGE_ITEMS = 50
-const VERDICT: Record<string, string> = { 'can-luu-y': 'Cần lưu ý', 'khong-du-dieu-kien': 'Không đủ điều kiện' }
 const HOURS = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
 
 type OwnRow = TrailEntry & { instance: OverviewInstance }
@@ -169,7 +169,7 @@ function figures(input: OverviewInput) {
     scopeDocuments = documents.filter((d) => roles.includes(d.issuer_group))
     cards = [
       nowFig('waiting', 'Việc đang chờ tôi', 'viec', reviews, createTime, staleReviews.length > 0 ? `${staleReviews.length} việc quá 3 ngày` : null),
-      nowFig('quick', 'AI đánh giá "Hợp lệ", duyệt nhanh được', 'viec', reviews.filter((t) => t.aiVerdict === 'hop-le'), createTime),
+      nowFig('quick', 'Đạt kiểm tra, duyệt nhanh được', 'viec', reviews.filter((t) => t.aiVerdict === 'hop-le'), createTime),
       periodFig('handled', 'Tôi đã xử lý trong kỳ', 'quyetDinh', ownRows, rowAt),
       periodFig('issued', `${T(terms, 'vanBan')} nhóm tôi cấp trong kỳ`, 'vanBan', scopeDocuments, issuedAt),
     ]
@@ -273,7 +273,7 @@ const RULES: Record<string, (v: OverviewView, q: (key: TermKey) => string) => st
   finished: (v, q) => (v === 'requester' ? `Số ${q('deNghi')} của bạn kết thúc trong kỳ.`
     : `Số ${q('hoSo')} của các ${q('quyTrinh')} trong phạm vi của bạn kết thúc trong kỳ.`),
   waiting: () => 'Số việc duyệt đang chờ bạn hoặc nhóm của bạn, tính tại lúc xem.',
-  quick: () => 'Trong các việc duyệt đang chờ bạn, số việc AI đánh giá "Hợp lệ".',
+  quick: () => 'Trong các việc duyệt đang chờ bạn, số việc đạt kiểm tra tự động: đúng quy tắc của quy trình và, nếu có trợ lý AI đọc nội dung, không thấy vấn đề.',
   handled: () => 'Số lần bạn duyệt, từ chối hoặc yêu cầu bổ sung trong kỳ.',
   issued: (v, q) => (v === 'reviewer' ? `Số ${q('vanBan')} nhóm của bạn cấp trong kỳ.`
     : `Số ${q('vanBan')} của các ${q('quyTrinh')} trong phạm vi của bạn được cấp trong kỳ.`),
@@ -283,7 +283,7 @@ const RULES: Record<string, (v: OverviewView, q: (key: TermKey) => string) => st
   'process.approved': (v, q) => `Trong các ${q('hoSo')} của ${q('quyTrinh')} này hoàn thành trong kỳ, số ${q('hoSo')} đã được duyệt ở một bước duyệt.`,
   'process.rejected': (v, q) => `Số ${q('hoSo')} của ${q('quyTrinh')} này kết thúc ở nhánh từ chối trong kỳ.`,
   'process.avgHours': (v, q) => `Trung bình số giờ từ lúc gửi đến lúc kết thúc của các ${q('hoSo')} thuộc ${q('quyTrinh')} này kết thúc trong kỳ; bỏ các ${q('hoSo')} đã rút lại hoặc có thời gian âm.`,
-  'process.aiWarnRate': (v, q) => `Tỷ lệ ${q('hoSo')} gửi trong kỳ của ${q('quyTrinh')} này mà AI đánh giá "Cần lưu ý" hoặc "Không đủ điều kiện".`,
+  'process.aiWarnRate': (v, q) => `Tỷ lệ ${q('hoSo')} gửi trong kỳ của ${q('quyTrinh')} này có kết quả kiểm tra "Cần xem kỹ" hoặc "Không đủ điều kiện".`,
   'quota.used': (v, q) => `Tổng tiền các phiếu phê duyệt còn hiệu lực cấp trong năm nay cho ${q('donVi')} này, cộng các dòng đã duyệt của sổ chi cũ cùng năm.`,
 }
 
@@ -302,7 +302,7 @@ const PROCESS_FIGURES: Record<ProcessMetricKey, ProcessFigureSpec> = {
   approved: { label: 'Đã duyệt trong kỳ', list: (p) => p.lists.approved, at: (i) => i.endTime, period: true },
   rejected: { label: 'Từ chối trong kỳ', list: (p) => p.lists.rejected, at: (i) => i.endTime, period: true },
   avgHours: { label: 'Xử lý trung bình trong kỳ', list: (p) => p.timed, at: (i) => i.endTime, period: true, unit: 'hours' },
-  aiWarnRate: { label: 'AI cảnh báo trong kỳ', list: (p) => p.warned, at: (i) => i.startTime, period: true, unit: 'percent' },
+  aiWarnRate: { label: 'Có cảnh báo khi kiểm tra trong kỳ', list: (p) => p.warned, at: (i) => i.startTime, period: true, unit: 'percent' },
 }
 
 // One figure with its records (spec 7), or null when this viewer has no such figure. Members are the full list.
@@ -360,7 +360,7 @@ export function lineageOf(input: OverviewInput, metric: string, { process = null
     }
     if (kind === 'vanBan') return { kind, id: null, title: (x as OverviewDocument).doc_type_label || T(terms, 'vanBan'), at: (x as OverviewDocument).issued_at, note: null, href: null }
     const note = hoursOf ? `${HOURS.format(hoursOf.get(x as OverviewInstance)!)} giờ`
-      : metric === 'process.aiWarnRate' ? VERDICT[(x as OverviewInstance).aiVerdict!] ?? null
+      : metric === 'process.aiWarnRate' ? verdictLabel((x as OverviewInstance).aiVerdict)
       : (x as OverviewInstance).title ? f.names.get((x as OverviewInstance).processKey) ?? (x as OverviewInstance).processKey : null
     return { kind, id: (x as OverviewInstance).id, title: titleOf(x as OverviewInstance), at: fig!.atOf(x), note, ...(requester ? { href: `#/de-nghi/${(x as OverviewInstance).id}` } : { href: null, caseId: (x as OverviewInstance).id }) }
   }

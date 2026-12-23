@@ -20,9 +20,15 @@ test('types values from the form definition and drops read-only fields', () => {
   ])
 })
 
+test('a whole number is read as people write it, wherever it was typed', () => {
+  for (const [typed, value] of [['12.000', 12000], ['12.500.000', 12500000], [12000, 12000]] as const)
+    assert.deepEqual(toVariables(props, { title: 'a', quantity: typed })[1], { name: 'quantity', type: 'long', value }, String(typed))
+})
+
 test('rejects missing, non-integer and unknown enum values', () => {
   assert.throws(() => toVariables(props, { quantity: 1 }), HttpError)
   assert.throws(() => toVariables(props, { title: 'a', quantity: '1.5' }), /số nguyên/)
+  for (const bad of ['1,5', 12.125, ' ', '0x10', '1e3']) assert.throws(() => toVariables(props, { title: 'a', quantity: bad }), /số nguyên/, String(bad))
   assert.throws(() => toVariables(props, { title: 'a', quantity: 1, decision: 'tu-duyet' }), /không hợp lệ/)
 })
 
