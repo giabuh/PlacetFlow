@@ -8,11 +8,11 @@ const initial = (name: string): string => ([...name][0] ?? '').toLocaleUpperCase
 
 <template>
   <div class="flex min-h-screen flex-col bg-paper-soft text-body text-charcoal">
-    <main class="mx-auto flex w-full max-w-verify grow flex-col gap-5 px-4 pt-8 pb-10 sm:pt-14">
+    <main class="mx-auto flex w-full max-w-verify grow flex-col gap-5 px-4 pt-8 pb-10 wrap-anywhere sm:pt-14">
       <header class="flex min-w-0" :class="home ? 'flex-col gap-4' : 'items-center gap-3'">
         <span v-if="org" class="grid size-10 shrink-0 place-items-center rounded-input bg-blue font-display text-title font-extrabold text-canvas" aria-hidden="true">{{ initial(org) }}</span>
         <img v-else src="/logo.svg" alt="" class="size-10 shrink-0" />
-        <component :is="home ? 'h1' : 'p'" class="min-w-0 font-display font-bold wrap-anywhere" :class="home ? 'text-page tracking-page' : 'text-title'">{{ org || 'PlacetFlow' }}</component>
+        <component :is="home ? 'h1' : 'p'" class="min-w-0 font-display font-bold" :class="home ? 'text-page tracking-page' : 'text-title'">{{ org || 'PlacetFlow' }}</component>
       </header>
       <slot />
     </main>

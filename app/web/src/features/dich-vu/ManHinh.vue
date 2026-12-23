@@ -85,7 +85,7 @@ function batAm(): void {
       <ul v-if="goi.length > 1" class="grid grid-cols-4 gap-vw15">
         <li v-for="g in goi.slice(1, 5)" :key="g.so + g.luc" class="rounded-card border-2 border-ash p-vh15 text-center">
           <p class="font-display text-hall-turn leading-tight font-bold tabular-nums whitespace-nowrap">{{ g.so }}</p>
-          <p class="truncate text-hall-text">{{ g.quay }}</p>
+          <p class="truncate leading-normal text-hall-text">{{ g.quay }}</p>
         </li>
       </ul>
       <p v-if="matMang" role="status" class="text-center text-hall-note font-semibold text-red-deep">Mất mạng, đang thử lại</p>

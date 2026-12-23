@@ -37,7 +37,7 @@ onMounted(async () => { numbers.value = (await props.services().catch(() => []))
     <section aria-labelledby="guests" class="flex flex-col gap-2">
       <h2 id="guests" class="text-small font-semibold text-fog">Không cần tài khoản</h2>
       <UiDisclosure framed :summary="`Kiểm tra một ${t('vanBan')}`"><PaperCodeForm /></UiDisclosure>
-      <a v-if="numbers" :href="DUONG_DANH_SACH" class="flex min-h-10.5 items-center gap-2 rounded-card border border-ash bg-canvas px-4.5 font-semibold hover:text-blue-deep">
+      <a v-if="numbers" :href="DUONG_DANH_SACH" class="flex min-h-10.5 items-center gap-2 rounded-card border border-ash bg-canvas px-4.5 py-2 font-semibold hover:text-blue-deep">
         <UiIcon name="arrow-right" class="text-fog" />Lấy {{ t('phieu') }}
       </a>
     </section>
