@@ -799,7 +799,7 @@ test('an upload naming an approver group nobody has is refused; the same package
   bundle = bundleName('xac-nhan-sinh-vien', old.files.map((f) => ({ name: f.name, xml: f.content })))
   const live = await call('/api/admin/processes', old)
   assert.equal(live.json().unchanged, true, live.body)
-  assert.match(live.json().warnings.join(), /Lần phát hành sau sẽ bị từ chối.*mặc định/)
+  assert.match(live.json().warnings.join(), /Lần đưa vào sử dụng sau sẽ bị từ chối.*mặc định/)
   files.files[0].content = files.files[0].content.replaceAll('"end-rejected"', '"khong-cap"')
   const odd = await call('/api/admin/processes', files)
   assert.equal(odd.statusCode, 200, odd.body)

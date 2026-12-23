@@ -117,7 +117,7 @@ export const pluginsFor = async (gw: GwCall, svc: string, xml: string): Promise<
 export async function deployPackage(gw: GwCall, svc: string, files: readonly PackageXmlFile[], sources: SourceRegistry, plugins?: Map<string, PluginManifest>, studioDeployment?: string): Promise<DeployPackageResult> {
   const { bpmn: bpmnFile, dmns: dmnFiles } = checkPackageFiles(files)
   const { key } = validatePackage({ bpmn: bpmnFile.xml, dmns: dmnFiles.map((f) => f.xml) }, sources, undefined, plugins ?? await pluginsFor(gw, svc, bpmnFile.xml))
-  if (isStudioKey(key) !== !!studioDeployment) throw new HttpError(400, 'Khóa triển khai không đúng loại ứng dụng.')
+  if (isStudioKey(key) !== !!studioDeployment) throw new HttpError(400, 'Mã quy trình không đúng loại ứng dụng.')
   const out = pinDecisions(bpmnFile.xml, dmnFiles)
   // Decide for every file before uploading any. A file is all-or-nothing: uploading one whose keys partly exist
   // would add a version to an existing pinned key, which running instances would then pick up.

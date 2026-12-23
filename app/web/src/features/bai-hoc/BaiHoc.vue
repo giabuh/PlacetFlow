@@ -198,10 +198,10 @@ async function deploy() {
     try {
       const { item } = await api<BaiHocMutationResponse>('/bai-hoc/luat', { method: 'POST', body: { quyTrinh: key, ma: l.ma, version: answer.version, text: text.trim(), category: l.proposal.category.id, min: parseMin(min).min } })
       data.value = { ...data.value!, items: data.value!.items.map((x) => (x.ma === item!.ma ? item! : x)) }
-      notice.value = `Đã triển khai phiên bản ${answer.version} có luật mới.`
+      notice.value = `Đã đưa vào sử dụng phiên bản ${answer.version} có luật mới.`
     } catch (e) {
       // The new version is running; only the record of the lesson failed.
-      error.value = `Phiên bản ${answer.version} đã triển khai nhưng chưa ghi nhận được vào bài học: ${message(e)}`
+      error.value = `Phiên bản ${answer.version} đã đưa vào sử dụng nhưng chưa ghi nhận được vào bài học: ${message(e)}`
       await load(key)
     }
     dlg.value = null
@@ -246,7 +246,7 @@ async function deploy() {
     </UiPanel>
 
     <UiDialog :open="mounted && !!deXuat" :title="`Đề xuất sửa ${t('quyTrinh')}`" :busy="working" :confirm-label="deXuat?.d.loai === 'luat' ? 'Mở hộp thêm luật' : 'Mở trên khung vẽ'"
-      description="Đây chỉ là đề xuất. Bạn xem bản nháp trên khung vẽ, kiểm tra rồi tự triển khai." @close="closeChange" @confirm="openChange">
+      description="Đây chỉ là đề xuất. Bạn xem bản nháp trên khung vẽ, kiểm tra rồi tự đưa vào sử dụng." @close="closeChange" @confirm="openChange">
       <div v-if="deXuat" class="flex flex-col gap-3">
         <div><DauAi v-if="deXuat.d.boi === 'ai'" nhan="AI đề xuất" /><UiBadge v-else tone="neutral">Đề xuất theo quy tắc</UiBadge></div>
         <p class="text-small text-steel wrap-anywhere">Lý do bị trả: "{{ deXuat.l.text }}"</p>
@@ -255,7 +255,7 @@ async function deploy() {
       </div>
     </UiDialog>
 
-    <UiDialog :open="mounted && !!dlg" title="Đưa bài học vào luật" confirm-label="Triển khai phiên bản mới" :busy="working" :confirm-disabled="checked !== true"
+    <UiDialog :open="mounted && !!dlg" title="Đưa bài học vào luật" confirm-label="Đưa vào sử dụng" :busy="working" :confirm-disabled="checked !== true"
       description="Luật thành một dòng của bảng lý do; từ phiên bản mới, kiểm tra trước khi gửi và sàng lọc sẽ nêu lý do này." @close="closeRule" @confirm="deploy">
       <template v-if="dlg">
         <p class="font-semibold wrap-anywhere">{{ ruleWords(dlg.l.proposal, dlg.names) }}</p>
@@ -266,7 +266,7 @@ async function deploy() {
         <UiField :id="`${id}-min`" :label="`${dlg.names[dlg.l.proposal.amount.field] || 'Số tiền'} từ (đồng)`">
           <input :id="`${id}-min`" v-model="dlg.min" :class="input" inputmode="numeric" @input="edited" />
         </UiField>
-        <div class="flex flex-wrap items-center gap-3"><UiButton :disabled="working || !dlg.text.trim() || !dlg.min.trim()" @click="check">Kiểm tra</UiButton><small class="text-micro text-fog">Cần kiểm tra không có lỗi trước khi triển khai.</small></div>
+        <div class="flex flex-wrap items-center gap-3"><UiButton :disabled="working || !dlg.text.trim() || !dlg.min.trim()" @click="check">Kiểm tra</UiButton><small class="text-micro text-fog">Cần kiểm tra không có lỗi trước khi đưa vào sử dụng.</small></div>
         <div aria-live="polite" class="flex flex-col gap-3">
         <UiAlert v-if="dlgError" tone="error">{{ dlgError }}</UiAlert>
         <ul v-if="findings.length" class="flex flex-col gap-1.5">
@@ -274,7 +274,7 @@ async function deploy() {
             <UiAlert :tone="f.severity === 'error' ? 'error' : 'wait'">{{ f.message }}</UiAlert>
           </li>
         </ul>
-        <UiAlert v-else-if="checked">Không có vấn đề nào, có thể triển khai.</UiAlert>
+        <UiAlert v-else-if="checked">Không có vấn đề nào, có thể đưa vào sử dụng.</UiAlert>
         </div>
       </template>
     </UiDialog>

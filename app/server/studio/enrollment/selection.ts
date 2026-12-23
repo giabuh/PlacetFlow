@@ -33,9 +33,9 @@ export function selection(input: unknown, active: Draft | null, scope: unknown =
     scope = !active ? 'all' : changed ? 'page' : mobileChanged ? 'mobile' : 'all'
   }
   if (scope === 'all') return { source: draft, scope }
-  if (!active || !draft?.page) throw new HttpError(400, 'Cần xuất bản ứng dụng trước khi cập nhật riêng trang.')
+  if (!active || !draft?.page) throw new HttpError(400, 'Cần đưa ứng dụng vào sử dụng trước khi cập nhật riêng trang.')
   if (scope === 'page') return { source: { ...active, page: draft.page }, scope }
-  if (scope !== 'mobile') throw new HttpError(400, 'Chọn lại phạm vi xuất bản.')
+  if (scope !== 'mobile') throw new HttpError(400, 'Chọn lại phạm vi.')
   const page = { ...active.page }
   if (Object.hasOwn(draft.page, 'mobileOrder')) page.mobileOrder = draft.page.mobileOrder
   else delete page.mobileOrder

@@ -129,7 +129,9 @@ export function studioRoutes(app: FastifyInstance, ctx: Ctx) {
     const { svc, row, kind } = await releaseContext(req)
     const rows = await gw<{ revision: number; scope: Scope; source: AnyDraft; published_at: string | null; published_by: string | null }[]>(svc,
       `/data/studio_release?app_id=eq.${row.id}&select=revision,scope,source,published_at,published_by&order=revision.desc`)
-    const releases = rows.map(({ published_at, published_by, ...release }) => ({ ...kind.describe(release), published_at, published_by }))
+    // Kept releases only ever get older ones before them, so their place in the list is their number.
+    const releases = rows.map(({ published_at, published_by, ...release }, i) => ({ ...kind.describe(release), published_at, published_by,
+      so: rows.length - i, khac: kind.differs(rows[i + 1]?.source ?? null, release.source) }))
     const pending = row.pending && { token: row.pending.token, scope: row.pending.scope }
     return { active: row.active, revision: row.revision, releases, pending }
   })
@@ -138,9 +140,9 @@ export function studioRoutes(app: FastifyInstance, ctx: Ctx) {
     // The stored draft is what gets published. A report on anything else would have the administrator confirm something else.
     if (kind.name === 'app' && !same(kind.read(input(req).source), kind.read(row.source))) throw stale()
     const { source, scope } = kind.select(input(req).source, base, input(req).scope)
-    const report = kind.review(source, base, await env(source))
+    const known = await env(source), report = kind.review(source, base, known)
     const stopped = base !== null && (await publishedInUse(gw as GwCall, ctx.svc, studioKey(row.id), req.log))?.suspended === true
-    return { ...report, active: row.active, scope, groups: kind.groups(source), ...(stopped && { stopped }) }
+    return { ...report, active: row.active, scope, groups: kind.groups(source), cau: base && kind.changes(base, source, known), ...(stopped && { stopped }) }
   })
 
   // Naming a register gives no right to it: its owner allows the application here, or already has.
@@ -235,7 +237,7 @@ export function studioRoutes(app: FastifyInstance, ctx: Ctx) {
     const { groups } = ((): ReturnType<typeof prepare> => {
       try { return prepare(prior.source, env) } catch (err) {
         if (!(err instanceof HttpError && err.status === 400)) throw err
-        throw new HttpError(400, `Bản ${target} không dùng lại được vì không còn qua được kiểm tra hiện nay: ${err.message.replace(/\.$/, '')}. Hãy sửa trong bản nháp rồi xuất bản bản mới.`)
+        throw new HttpError(400, `Bản này không dùng lại được vì không còn qua được kiểm tra hiện nay: ${err.message.replace(/\.$/, '')}. Hãy sửa trong bản nháp rồi đưa bản mới vào sử dụng.`)
       }
     })()
     await allowRegister(req, ctx, prior.source)

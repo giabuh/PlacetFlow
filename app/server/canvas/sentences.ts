@@ -178,7 +178,15 @@ export function changedSentences(before: CanvasGraph, after: CanvasGraph, ctx: S
   // The one way out of a step counts too: two steps in another order read the same one by one.
   const whole = (s: Sentence) => [s.text, s.detail && s.detail + '.', (waysText(s) || s.ways.map((w) => `Sau đó ${w.then}`).join('')) + (s.ways.length ? '.' : '')].filter(Boolean).join(' ')
   const lines = (g: CanvasGraph) => new Map(sentencesOf(g, ctx).filter((s) => s.kind !== 'end').map((s) => [s.id, { name: s.name, text: whole(s) }]))
-  const old = lines(before), now = lines(after)
+  // A new name is a change of that step alone, not of every step that leads to it: the old version is read with the new names.
+  const names = new Map(after.nodes.map((n) => [n.id, n.name])), was = new Map(before.nodes.map((n) => [n.id, n.name]))
+  const old = lines({ ...before, nodes: before.nodes.map((n) => ({ ...n, name: names.get(n.id) ?? n.name })) }), now = lines(after)
+  for (const [id, s] of now) {
+    const prior = old.get(id)
+    if (!prior || was.get(id) === names.get(id)) continue
+    prior.text = `Tên bước: “${was.get(id)}”. ${prior.text}`
+    s.text = `Tên bước: “${s.name}”. ${s.text}`
+  }
   return [...[...now].filter(([id, s]) => old.get(id)?.text !== s.text).map(([id, s]) => ({ id, name: s.name, before: old.get(id)?.text ?? null, after: s.text })),
     ...[...old].filter(([id]) => !now.has(id)).map(([id, s]) => ({ id, name: s.name, before: s.text, after: null }))]
 }

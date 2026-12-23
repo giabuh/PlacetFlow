@@ -28,10 +28,18 @@ const setting = async (label: string) => {
   await by('app-create').press('Tab')
   await page.keyboard.press('Escape')
 }
-const active = (n: number) => page.locator('li', { hasText: 'Đang dùng' }).filter({ hasText: 'Bản ' + n + ' ·' }).waitFor()
+// What people do next, and nothing left to put into use.
+const done = async () => {
+  await by('in-use-copy').waitFor()
+  await page.getByRole('dialog').getByRole('button', { name: 'Xong', exact: true }).click()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  assert.equal(await by('c-app-publish').isDisabled(), true)
+}
+const active = (n: number) => page.locator('li', { hasText: 'Đang dùng' }).filter({ hasText: new RegExp('^\\s*Bản ' + n + '\\s') }).waitFor()
 try {
   await page.goto('http://127.0.0.1:' + (process.env.VITE_PORT || '5196') + '/?as=admin&instant#/khung-ve')
   await by('start-app-nhap-kho').click()
+  await by('app-some').check()
   await group('app-starter')
   await by('app-one-group').check()
   await group('app-shared')
@@ -51,10 +59,13 @@ try {
   assert.equal(await by('pb-page-title').inputValue(), 'Kho hàng tổng')
   await by('c-app-publish').click()
   await by('app-report').waitFor()
-  await capture('02-xuat-ban-lan-dau')
-  assert.equal(await by('app-scope-page').isDisabled(), true)
+  // The whole process in sentences and where every case ends, before anybody can send it.
+  await page.getByText('Quy trình sẽ chạy như sau').waitFor()
+  await page.getByText(/Đã thử \d+ trường hợp, tất cả đều đi tới kết quả/).waitFor()
+  await capture('02-lan-dau')
+  assert.equal(await by('app-scope-page').count(), 0)
   await submit().click()
-  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await done()
   assert.match(page.url(), /ung-dung=/)
   console.log('First publication passed')
 
@@ -68,10 +79,10 @@ try {
   await page.locator('#app-scope-page:checked').waitFor()
   await capture('03-chi-giao-dien')
   await submit().click()
-  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await done()
   await by('c-app-history').click()
   await active(2)
-  assert.match(await page.getByRole('dialog').innerText(), /Bản 2 · Chỉ giao diện/)
+  assert.match(await page.getByRole('dialog').innerText(), /Khác bản trước: đổi giao diện/)
   console.log('Interface-only publication passed')
 
   await by('app-use-1').click()
@@ -99,12 +110,11 @@ try {
 
   const exported = await file.path()
 
-  // Within one mock session: the start screen knows the application, and its address opens it.
+  // Within one mock session: the list of processes knows the application, and its address opens it.
   const id = /ung-dung=([^&]+)/.exec(page.url())![1]
   await page.evaluate(() => { location.hash = '#/viec' })
   await by('c-app-publish').waitFor({ state: 'detached' })
   await page.evaluate(() => { location.hash = '#/khung-ve' })
-  await by('start-mine-' + id).waitFor()
   await capture('07-bat-dau')
   await by('start-import').click()
   await by('start-install').click()
@@ -124,8 +134,8 @@ try {
   console.log('Installation as a new draft passed')
   await page.evaluate(() => { location.hash = '#/viec' })
   await by('c-app-save').waitFor({ state: 'detached' })
-  await page.evaluate(() => { location.hash = '#/khung-ve' })
-  await by('start-mine-' + id).click()
+  await page.evaluate(() => { location.hash = '#/quan-ly' })
+  await page.locator(`a[href*="${id}"]`).first().click()
   await by('c-app-history').waitFor()
   assert.match(page.url(), /ung-dung=/)
   await page.setViewportSize({ width: 390, height: 844 })
@@ -136,7 +146,7 @@ try {
   await page.waitForTimeout(500)
   await capture('09-dien-thoai')
   await page.setViewportSize({ width: 1440, height: 900 })
-  console.log('Start list, address and phone view passed')
+  console.log('List, address and phone view passed')
 
   // The exported package comes back as a new draft, whose first publication breaks half way and is then completed.
   await page.goto(page.url().split('?')[0] + '?as=admin&instant&interrupt#/khung-ve')

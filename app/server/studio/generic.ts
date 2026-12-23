@@ -12,7 +12,8 @@ import { checkRecordLink } from '../registers/link.ts'
 import type { Book } from '../registers/model.ts'
 import { availableTemplates } from '../workflow/templates.ts'
 import { validatePackage } from '../workflow/validate.ts'
-import { t, T } from '../org/terms.ts'
+import { t, T, wordsFrom } from '../org/terms.ts'
+import { changedSentences, type SentenceChange } from '../canvas/sentences.ts'
 import { flowOf, reachOf, resolveApp, slot, type App, type FlowField, type ResolvedBlock, type ResolvedPage } from './app.ts'
 import { effectsOf, type Effect, type Words } from './effects.ts'
 import { rekey } from './rekey.ts'
@@ -257,8 +258,8 @@ export function selectApp(input: unknown, active: AppDraft | null, scope: unknow
   // The administrator still confirms the explicit scope returned by impact.
   if (scope === 'auto') scope = pages && !sameGraph(draft.graph, active.graph) && same(graph, pages.graph) ? 'page' : 'all'
   if (scope === 'all') return { source: draft, scope }
-  if (scope !== 'page') throw new HttpError(400, 'Chọn lại phạm vi xuất bản.')
-  if (!pages) throw new HttpError(400, 'Cần xuất bản ứng dụng trước khi cập nhật riêng trang.')
+  if (scope !== 'page') throw new HttpError(400, 'Chọn lại phạm vi.')
+  if (!pages) throw new HttpError(400, 'Cần đưa ứng dụng vào sử dụng trước khi cập nhật riêng trang.')
   return { source: pages, scope }
 }
 
@@ -272,6 +273,19 @@ export const describeApp = ({ revision, scope, source }: { revision: number; sco
   pages: (source.graph.process.workspace?.pages ?? []).map((p) => p.title),
   groups: appGroups(source.graph),
 })
+
+export const changesOf = (before: AppDraft, after: AppDraft, { sources, roleList, terms }: Env): SentenceChange[] =>
+  changedSentences(before.graph, after.graph, { sources: sources ?? {}, roles: roleList ?? null, words: wordsFrom(terms) })
+
+// Beside each release: what it changed, without the words of the organization (names of steps are enough here).
+export function differsOf(before: AppDraft | null, after: AppDraft): string[] | null {
+  if (!before) return null
+  const steps = changedSentences(before.graph, after.graph, { sources: {}, roles: null, words: wordsFrom() })
+    .map((c) => `${c.before === null ? 'thêm' : c.after === null ? 'bỏ' : 'đổi'} “${c.name}”`)
+  const { name: was, workspace: old, managers: held } = before.graph.process, { name, workspace, managers } = after.graph.process
+  const out = [...(was !== name ? ['đổi tên'] : []), ...steps, ...(same(old, workspace) ? [] : ['đổi giao diện']), ...(same(held, managers) ? [] : ['đổi nhóm quản lý'])]
+  return out.length || same(before.graph, after.graph) ? out : ['đổi thiết lập']
+}
 
 // Steps are matched by ID. Never guess a replacement by name.
 export function compareApp(before: AppDraft, after: AppDraft, tasks: string[]): MigrationPreview {

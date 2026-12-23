@@ -124,15 +124,6 @@ test('table-count', () => {
   assert.equal(f.message, 'Tối đa 9 bảng luật, kể cả bảng luật tự tạo cho các bước rẽ nhánh nhiều điều kiện')
 })
 test('id-collision', () => one('id-collision', (g) => g.nodes.push(node('title', 'staff', { groups: ['g'], groupFrom: null, fields: [] })), { node: 'title' }) as unknown as void)
-test('no-screening', () => {
-  const f = one('no-screening', (g) => { g.nodes = g.nodes.filter((n) => n.id !== 'screen1') }, {})
-  assert.equal(f.severity, 'warning')
-  // One way out is still an approval. Without anybody who approves, the advice would be untrue.
-  one('no-screening', (g) => { g.nodes = g.nodes.filter((n) => n.id !== 'screen1'); Object.assign(node_(g, 'approval1'), { kind: 'approvalTask' }) }, {})
-  const g = minimal()
-  g.nodes = g.nodes.filter((n) => n.id !== 'screen1' && n.id !== 'approval1')
-  assert.deepEqual(run(g, 'no-screening'), [])
-})
 test('revise-entry', () => one('revise-entry', (g) => {
   g.nodes.push(node('revise1', 'revise', { fields: [] }))
   edge_(g, 'f9').target = 'revise1'

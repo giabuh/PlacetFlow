@@ -11,7 +11,7 @@ const props = defineProps<{
 defineEmits<{ focus: [Target] }>()
 const names = { accounting: 'Thu học phí', intake: 'Ghi danh', placement: 'Xếp lớp', management: 'Quản lý' }
 const levels = [
-  { id: 'block', title: 'Cần sửa trước khi xuất bản', color: 'text-red-deep' },
+  { id: 'block', title: 'Cần sửa trước khi đưa vào sử dụng', color: 'text-red-deep' },
   { id: 'warning', title: 'Cần lưu ý', color: 'text-charcoal' },
   { id: 'automatic', title: 'Tự cập nhật', color: 'text-charcoal' },
   { id: 'preserved', title: 'Giữ tùy chỉnh', color: 'text-charcoal' },
@@ -35,7 +35,7 @@ function action({ target }: Finding) {
   <section aria-labelledby="studio-result" class="space-y-5">
     <div class="space-y-1">
       <h4 id="studio-result" tabindex="-1" class="text-title font-semibold outline-none" role="status">
-        {{ report.blocked ? 'Chưa thể xuất bản' : 'Có thể xuất bản' }}
+        {{ report.blocked ? 'Chưa đưa vào sử dụng được' : 'Có thể đưa vào sử dụng' }}
       </h4>
       <p class="text-body text-steel">{{ report.active ? 'So với bản ' + report.active + ' đang dùng.' : 'So với mẫu ghi danh ban đầu.' }}
         {{ report.findings.length ? 'Chọn một mục để kiểm tra hoặc chỉnh sửa.' : 'Không có thay đổi ảnh hưởng đến trang hoặc quyền sử dụng.' }}</p>

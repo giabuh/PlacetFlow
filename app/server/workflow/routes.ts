@@ -160,7 +160,7 @@ app.post('/api/admin/processes', { bodyLimit: 3 * 1024 * 1024 }, async (req): Pr
   const uploaded = bpmn ? parseXml(bpmn) : null
   const warnings = uploaded ? [...placeWarnings(uploaded), ...endWarnings(flowGraph(uploaded))] : []
   // Already live, so nothing refuses it here: say what the next change of it will be refused for.
-  if (same) return { ...same, specStripped: checked.specStripped, warnings: [...new Set(placeProblems(uploaded!))].map((p) => `Lần phát hành sau sẽ bị từ chối: ${p}`).concat(warnings) }
+  if (same) return { ...same, specStripped: checked.specStripped, warnings: [...new Set(placeProblems(uploaded!))].map((p) => `Lần đưa vào sử dụng sau sẽ bị từ chối: ${p}`).concat(warnings) }
   const result = await deployPackage(gw, svc, checked.files, sources)
   req.log.info({ key: result.key, by: req.user.username, specStripped: checked.specStripped }, 'process uploaded')
   return { ...result, specStripped: checked.specStripped, warnings }

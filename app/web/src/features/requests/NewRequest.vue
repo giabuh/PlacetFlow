@@ -306,7 +306,7 @@ function leave() {
   <section :aria-label="send || `Tạo ${t('deNghi')}`">
     <ListProblem v-if="!selected && !loaded && failed" what="biểu mẫu" :failed="failed" :busy="busy" />
     <UiPanel v-else-if="!selected && loaded" :title="`Bạn không được gửi ${t('quyTrinh')} này`">
-      <p class="text-fog">{{ T('quyTrinh') }} không có trong danh sách bạn được gửi, hoặc đã ngừng triển khai.</p>
+      <p class="text-fog">{{ T('quyTrinh') }} không có trong danh sách bạn được gửi, hoặc đã ngừng nhận {{ t('hoSo') }} mới.</p>
       <template #footer>
         <UiButton @click="navigate('catalog')">Về danh mục {{ t('quyTrinh') }}</UiButton>
       </template>

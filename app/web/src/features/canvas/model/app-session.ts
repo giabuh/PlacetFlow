@@ -20,7 +20,7 @@ type Deps = {
   run: RunFn
   keep: () => void // write the draft and `first` to the browser now
   attached: (row: AppRow) => void // the draft on the server now holds the graph
-  released: (text: string) => Promise<unknown> | void
+  released: (text: string, first: boolean | null) => Promise<unknown> | void // first: this draft was just put into use, for the first time or again; null: anything else
 }
 
 export function useAppSession({ client, graph, store, run, keep, attached, released }: Deps) {
@@ -38,7 +38,10 @@ export function useAppSession({ client, graph, store, run, keep, attached, relea
   const stale = shallowRef<Stale | null>(null)
   const error = ref('') // beside the toolbar
   const dialogError = ref('') // inside the open dialog
+  const savedAt = ref<string | null>(null) // by this page; the server does not say when an opened draft was saved
   const dirty = computed(() => !row.value || !saved.value || !sameDraft(graph.value, saved.value))
+  // Nothing here that is not already in use. Going back to an earlier release leaves the draft ahead of it.
+  const unchanged = computed(() => !dirty.value && row.value!.active === row.value!.revision)
   const pack = computed(() => row.value ?? meta.value ?? packOf(graph.value))
 
   // Another new draft is on the board, or one kept in the browser with its id.
@@ -51,6 +54,7 @@ export function useAppSession({ client, graph, store, run, keep, attached, relea
     row.value = next
     saved.value = copy
     stored.value = null
+    savedAt.value = null
     meta.value = report.value = history.value = stale.value = null
     historyOpen.value = false
     error.value = dialogError.value = ''
@@ -114,6 +118,7 @@ export function useAppSession({ client, graph, store, run, keep, attached, relea
     row.value = next.row
     stored.value = next.source
     saved.value = sent && asApp(sent, next.row.id)
+    savedAt.value = new Date().toISOString()
     // Edits made while the request was on its way stay; only the key is taken over.
     const now = asApp(graph.value, next.row.id)
     if (now !== graph.value) store.adopt(now)
@@ -169,28 +174,30 @@ export function useAppSession({ client, graph, store, run, keep, attached, relea
       if (seq === asked && report.value) report.value = answer
     }, dialogError)
   })
-  const publish = () => run('Đang xuất bản…', async () => {
+  const publish = () => run('Đang đưa vào sử dụng…', async () => {
     dialogError.value = ''
-    const { scope } = report.value!
+    const { scope, active: was } = report.value!
     const done = async (active: number) => {
       row.value = { ...row.value!, active }
       report.value = null
       await readHistory().catch(() => {})
-      await released(`Bản ${active} đang được dùng.`)
+      await released('Đã đưa vào sử dụng.', was === null)
     }
     await attempt(async () => { await done((await client.publish(row.value!, scope)).active) }, dialogError, async () => {
       const { revision, active } = row.value!
       // This very release is out: its answer was lost, or another tab confirmed the same thing.
       if (active === revision && history.value!.releases.some((r) => r.revision === revision && r.scope === scope)) { await done(active); return true }
       // What was confirmed compared with a release no longer in use, so it has to be confirmed again.
-      if (await attempt(async () => { await ready(); await inspect(scope) }, dialogError)) dialogError.value = 'Ứng dụng vừa có thay đổi ở nơi khác. Xem lại các mục dưới đây rồi xuất bản.'
+      if (await attempt(async () => { await ready(); await inspect(scope) }, dialogError)) dialogError.value = 'Ứng dụng vừa có thay đổi ở nơi khác. Xem lại các mục dưới đây rồi đưa vào sử dụng.'
       return false
     })
   })
   const change = (action: AppAction, target?: number) => run('Đang cập nhật…', async () => {
     dialogError.value = ''
     const token = history.value?.pending?.token
-    const done = () => released(action === 'cancel' && row.value!.active !== row.value!.revision ? 'Đã hủy lần xuất bản. Bản nháp mở lại để sửa.' : `Bản ${row.value!.active} đang được dùng.`)
+    const was = history.value?.active ?? null
+    const done = () => (action === 'cancel' && row.value!.active !== row.value!.revision ? released('Đã hủy lần đưa vào sử dụng. Bản nháp mở lại để sửa.', null)
+      : action === 'rollback' ? released(`Bản ${history.value?.releases.find((r) => r.revision === row.value!.active)?.so ?? 'này'} đang được dùng.`, null) : released('Đã đưa vào sử dụng.', was === null))
     await attempt(async () => {
       const { revision, active } = await client.change(row.value!, action, { ...(target !== undefined && { target }), ...(token && { token }) })
       row.value = { ...row.value!, revision, active }
@@ -220,6 +227,6 @@ export function useAppSession({ client, graph, store, run, keep, attached, relea
     if (next.slug === pack.value.slug && next.version === pack.value.version) return
     if (row.value) { row.value = { ...row.value, ...next }; saved.value = null } else meta.value = next
   }
-  return { row, first, begin, saved, dirty, pack, report, history, historyOpen, stale, error, dialogError, hold, load, rebase, save, openHistory, review, setScope, publish, change, takeServer, keepMine, setPack,
+  return { row, first, begin, saved, savedAt, dirty, unchanged, pack, report, history, historyOpen, stale, error, dialogError, hold, load, rebase, save, openHistory, review, setScope, publish, change, takeServer, keepMine, setPack,
     compare: (target: number) => client.compare(row.value!, target) }
 }

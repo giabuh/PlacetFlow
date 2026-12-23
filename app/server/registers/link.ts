@@ -51,7 +51,7 @@ export async function allowRecordLink(gw: typeof platformGw, svc: string, user: 
   if (!workspace.record) return
   const ok = await gw<boolean>(svc, '/data/rpc/register_allow', { method: 'POST', body: { p_book: workspace.record.register, p_actor: user.id, p_process: processKey,
     p_columns: Object.keys(workspace.record.columns).map(Number) } })
-  if (!ok) throw new HttpError(403, 'Chủ sổ chưa cho phép quy trình này ghi vào các cột đã chọn. Nhờ chủ sổ xuất bản.')
+  if (!ok) throw new HttpError(403, 'Chủ sổ chưa cho phép quy trình này ghi vào các cột đã chọn. Nhờ chủ sổ đưa vào sử dụng.')
 }
 
 // What the owner opened, if the register still has that owner.

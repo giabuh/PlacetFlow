@@ -148,7 +148,7 @@ export function review(input: unknown, base: Draft, roles: readonly string[], ac
       else note('automatic','management','accountant','Hai nhóm xét duyệt cùng lúc. Chỉ thu học phí khi cả hai đồng ý.')
     } else if (base.payment?.parallel) note('warning','management','accountant','Lượt mới sẽ bỏ qua hai bước xét duyệt.')
     if (draft.payment?.child !== base.payment?.child) note('warning','accounting','accountant',draft.payment?.child
-      ? 'Đóng gói thu học phí và xếp lớp cùng bản phát hành. Số phiếu thu chỉ lưu trong luồng con.'
+      ? 'Đóng gói thu học phí và xếp lớp trong cùng một bản. Số phiếu thu chỉ lưu trong luồng con.'
       : 'Các bước thu học phí và xếp lớp sẽ chạy trực tiếp trong luồng chính.')
     if (!base.payment) note('automatic', 'placement', 'accountant', 'Chỉ xếp lớp sau khi có số phiếu thu.')
   } else if (base.payment) {

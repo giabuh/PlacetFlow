@@ -60,7 +60,7 @@ function apply(item:Preset) {
   const layout:PageLayout = props.layout ?? {columns:2,density:'normal',notes:[]}
   emit('apply',item.kind==='theme' ? {...layout,palette:item.palette}
     : {...item.layout,...(layout.palette && {palette:layout.palette})})
-  message.value = 'Đã áp dụng vào bản nháp. Kiểm tra trang trước khi xuất bản.'
+  message.value = 'Đã áp dụng vào bản nháp. Kiểm tra trang trước khi đưa vào sử dụng.'
   checked.value = undefined
 }
 function download(item:Preset) {

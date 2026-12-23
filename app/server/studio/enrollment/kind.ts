@@ -18,6 +18,8 @@ export const enrollment: Kind<Draft> = {
   select: selection,
   describe: describeRelease,
   groups: (source) => audience(source.graph),
+  changes: () => null,
+  differs: () => null,
   compare: migrationPreview,
   definitions: (id, source) => [studioKey(id), ...(source.payment?.child ? [studioKey(id).replace('pfapp-', 'pfsub-')] : [])],
 }

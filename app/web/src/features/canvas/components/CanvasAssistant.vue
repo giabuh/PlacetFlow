@@ -113,7 +113,7 @@ if (props.start) {
 <template>
   <div id="c-assistant-card" class="rounded-card" :class="glowing && 'ai-vien'">
   <UiPanel :title="status === 'idle' ? 'Vẽ giúp tôi' : `AI ${glowing ? 'đang vẽ' : 'vẽ'} ${t('quyTrinh')}`"
-    :description="status === 'idle' ? 'Mô tả bạn muốn vẽ gì, trợ lý vẽ sẵn bản nháp để bạn xem lại, sửa và chạy thử. Trợ lý không triển khai được.' : said">
+    :description="status === 'idle' ? 'Mô tả bạn muốn vẽ gì, trợ lý vẽ sẵn bản nháp để bạn xem lại, sửa và chạy thử. Trợ lý không tự đưa vào sử dụng.' : said">
     <div v-if="status === 'idle'" class="flex flex-col gap-3">
       <UiField id="c-assistant-text" label="Mô tả" hint="Mô tả được gửi tới mô hình AI mà tổ chức đã cấu hình. Đừng đưa họ tên hay thông tin cá nhân vào.">
         <textarea id="c-assistant-text" :value="description" :class="textarea" rows="5" :maxlength="MAX" @input="description = ($event.target as HTMLTextAreaElement).value" />

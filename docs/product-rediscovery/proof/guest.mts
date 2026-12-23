@@ -24,7 +24,7 @@ try {
   await admin.goto(base + '/?as=admin&instant#/khung-ve')
   await openEarlierVersion(admin)
   await studio('guest').click()
-  await admin.getByText(/Hãy xuất bản ứng dụng trước/).waitFor()
+  await admin.getByText(/Hãy đưa ứng dụng vào sử dụng trước/).waitFor()
   await studio('page').click()
   await studio('afterSubmit').selectOption('catalog')
   await studio('roles').click()

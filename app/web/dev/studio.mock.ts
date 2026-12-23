@@ -77,7 +77,7 @@ export function studioMock(route: string, get: boolean, body: unknown, actor: st
   const history = live.get(id) ?? []
   if (get && op === 'releases') return {
     revision: row.revision, active: row.active, pending: pendingOf(id) && { token: pendingOf(id)!.token, scope: pendingOf(id)!.scope },
-    releases: history.map(({ published_at, published_by, ...release }) => ({ ...kind.describe(release), published_at, published_by })),
+    releases: history.map(({ published_at, published_by, ...release }, i) => ({ ...kind.describe(release), published_at, published_by, so: history.length - i, khac: kind.differs(history[i + 1]?.source ?? null, release.source) })),
   }
   if (get) return row
   if (drop) {
@@ -94,11 +94,11 @@ export function studioMock(route: string, get: boolean, body: unknown, actor: st
     return { active: row.revision, revision: row.revision }
   }
   if (op === 'recover' || op === 'cancel') {
-    if (!waiting || waiting.token !== input.token) throw apiError(409, { message: 'Lần xuất bản đã thay đổi.' })
+    if (!waiting || waiting.token !== input.token) throw apiError(409, { message: 'Lần đưa vào sử dụng đã thay đổi.' })
     waiting.done = true
     return op === 'recover' ? activate(waiting.source, waiting.scope) : { revision: ++row.revision, active: row.active }
   }
-  if (waiting && ['save', 'publish', 'rollback'].includes(op)) throw apiError(409, { message: 'Lần xuất bản trước chưa hoàn tất.' })
+  if (waiting && ['save', 'publish', 'rollback'].includes(op)) throw apiError(409, { message: 'Lần đưa vào sử dụng trước chưa hoàn tất.' })
   if (op === 'save') {
     row.source = kind.read(input.source)
     row.revision++
@@ -122,9 +122,10 @@ export function studioMock(route: string, get: boolean, body: unknown, actor: st
   // Only the stored draft is reviewed, because that is what a publication releases.
   if (op === 'impact' && kind.name === 'app' && !same(kind.read(input.source), kind.read(row.source))) throw apiError(409, { message: 'Bản nháp đã thay đổi. Hãy tải lại.' })
   const { source, scope } = kind.select(op === 'impact' ? input.source : row.source, base, input.scope)
-  const result = kind.review(source, base, { id, roles: roles().map((r) => r.ma), roleList: roles(), actor, sources: SOURCES, book: ownBook(source.graph.process.workspace?.record?.register),
-    plugins: new Map(pluginManifests.map((p) => [`plugin.${p.id}.v${Number(p.version.split('.')[0])}`, p])) })
-  if (op === 'impact') return { ...result, active: row.active, scope, groups: kind.groups(source) }
+  const known = { id, roles: roles().map((r) => r.ma), roleList: roles(), actor, sources: SOURCES, book: ownBook(source.graph.process.workspace?.record?.register),
+    plugins: new Map(pluginManifests.map((p) => [`plugin.${p.id}.v${Number(p.version.split('.')[0])}`, p])) }
+  const result = kind.review(source, base, known)
+  if (op === 'impact') return { ...result, active: row.active, scope, groups: kind.groups(source), cau: base && kind.changes(base, source, known) }
   if (op !== 'publish' || result.blocked) throw apiError(400, { message: 'Kiểm tra các mục còn thiếu.' })
   if (new URLSearchParams(location.search).has('interrupt') && !halted.has(id)) {
     halted.set(id, { token: crypto.randomUUID(), scope, source: structuredClone(source) })

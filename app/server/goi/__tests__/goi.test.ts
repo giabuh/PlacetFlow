@@ -114,7 +114,7 @@ test('a pack whose process takes a service code another process holds is refused
   const { call, calls } = fakeRoutes()
   const refused = await installPack(withBpmn('ho-tich'), { call, writeBudgets: async () => {}, password: () => 'x', dichVu })
   assert.equal(refused.ok, false)
-  assert.equal((refused as { message: string }).message, 'Triển khai quy trình ho-tich-moi: Mã dịch vụ "ho-tich" đang được quy trình "Hộ tịch" dùng')
+  assert.equal((refused as { message: string }).message, 'Đưa quy trình ho-tich-moi vào sử dụng: Mã dịch vụ "ho-tich" đang được quy trình "Hộ tịch" dùng')
   assert.equal(calls.some((c) => c.url === '/api/admin/processes'), false)
   const free = await installPack(withBpmn('khai-sinh'), { call, writeBudgets: async () => {}, password: () => 'x', dichVu })
   assert.equal(free.ok, true)

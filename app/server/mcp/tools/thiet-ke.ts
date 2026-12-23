@@ -187,7 +187,7 @@ const chayThu: McpTool<{ nhap: string; ca: TryCaseInput[] }> = {
         found.length ? 'Hãy sửa bản nháp trước khi chạy thử' : 'Hãy kiểm tra lại quyetDinh: mã bước duyệt lấy từ kết quả soan_quy_trinh, quyết định phải là duyet, tu-choi hoặc bo-sung mà bước đó có.'].join('\n'), isError: true }
     }
     if (t.status !== 200 || !Array.isArray(t.body?.results)) return fail(t, 'Chưa chạy thử được.')
-    return { text: [...t.body.results.map((res, i) => caText(graph, res, i)), 'Chạy thử với nhóm quản lý mặc định và mọi người cùng gửi; hãy chọn hai mục này trên khung vẽ trước khi triển khai.'].join('\n\n'), log: { cau: `chay_thu_quy_trinh ${idOf(nhap)} ${ca.length} ca` } }
+    return { text: [...t.body.results.map((res, i) => caText(graph, res, i)), 'Chạy thử với nhóm quản lý mặc định và mọi người cùng gửi; hãy chọn hai mục này trên khung vẽ trước khi đưa vào sử dụng.'].join('\n\n'), log: { cau: `chay_thu_quy_trinh ${idOf(nhap)} ${ca.length} ca` } }
   },
 }
 

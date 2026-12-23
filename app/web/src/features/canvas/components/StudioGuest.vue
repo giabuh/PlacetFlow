@@ -91,7 +91,7 @@ onMounted(() => update('load'))
       <header class="space-y-1">
         <h3 class="text-title font-semibold">{{ expired ? 'Đã hết hạn' : live?.used ? 'Mã đã được sử dụng' : live ? 'Đang nhận đăng ký' : 'Chưa mở đăng ký' }}</h3>
         <p class="text-body">Khách gửi họ tên, điện thoại và khóa học. Nhóm ghi danh đối chiếu học viên và nhập học phí trong {{ T('hopViec') }}.</p>
-        <p class="text-small text-steel">Trang dùng bản {{ active }}. Xuất bản phiên bản khác hoặc khôi phục bản cũ sẽ đóng liên kết này.</p>
+        <p class="text-small text-steel">Trang dùng bản {{ active }}. Đưa bản khác vào sử dụng hoặc khôi phục bản cũ sẽ đóng liên kết này.</p>
       </header>
       <p v-if="status" class="text-body font-semibold text-blue-deep" role="status">{{ status }}</p>
       <div v-if="live" class="space-y-2">

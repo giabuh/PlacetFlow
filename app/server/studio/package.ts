@@ -475,7 +475,7 @@ export function openPackage(input: unknown): Package | Problems {
   }
   if (isSolution(v)) return pack(instantiate(v, 'quan-ly', 'nguoi-tao', v.steps.map((_, i) => 'buoc-' + (i + 1))), { id: v.id, version: v.version })
   const format = isObj(v) ? v.format : undefined
-  if (format === 'placetflow-application/1') return { problems: ['Gói này thuộc định dạng 1. Hãy mở gói bằng nút “Ứng dụng bản trước” trên khung vẽ.'] }
+  if (format === 'placetflow-application/1') return { problems: ['Gói này thuộc định dạng 1. Đóng cửa sổ này rồi mở gói bằng nút “Ứng dụng bản trước” ở đầu trang.'] }
   if (format === 'placetflow-application/2') return { problems: ['Gói định dạng 2 không hợp lệ. Kiểm tra mã, phiên bản, tên bước và danh sách trường.'] }
   return readPackage(input)
 }

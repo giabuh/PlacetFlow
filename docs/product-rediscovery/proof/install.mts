@@ -137,7 +137,7 @@ try {
 
     // The second installation uses the registers of the first and becomes a draft of its own.
     await page.evaluate(() => { location.hash = '#/quan-ly' })
-    await page.getByRole('row', { name: /Mua hàng.*Bản nháp, chưa xuất bản/ }).waitFor()
+    await page.getByRole('listitem').filter({ hasText: /Mua hàng[^]*Bản nháp/ }).waitFor()
     await capture('danh-sach')
     await page.evaluate(() => { location.hash = '#/khung-ve' })
     const kept = page.getByRole('button', { name: 'Bỏ nháp, tạo mới' })
@@ -160,7 +160,7 @@ try {
     await page.setViewportSize({ width: 1440, height: 900 })
     await save()
     await page.evaluate(() => { location.hash = '#/quan-ly' })
-    await page.getByRole('row', { name: /Mua hàng.*Bản nháp, chưa xuất bản/ }).nth(1).waitFor()
+    await page.getByRole('listitem').filter({ hasText: /Mua hàng[^]*Bản nháp/ }).nth(1).waitFor()
 
     // An application without open links can be shared again: the text is read before there is a file.
     await page.evaluate(() => { location.hash = '#/khung-ve' })

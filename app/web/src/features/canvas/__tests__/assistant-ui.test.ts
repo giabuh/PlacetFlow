@@ -127,7 +127,7 @@ test('Dừng stops a running call and offers the retry', async () => {
 test('AssistantNotes lists the step-free texts and Đã đọc emits read', async () => {
   let read = 0
   const page = await mountSfc('features/canvas/components/AssistantNotes.vue', { spec: null, notes: [{ node: null, code: 'source_repeated', params: { label: 'x' } }], onRead: () => { read++ } })
-  for (const text of ['Trợ lý ghi chú', 'Trợ lý đã vẽ bản nháp. Hãy xem lại từng khối, chạy thử rồi mới triển khai.', 'ở khối Tra dữ liệu']) assert.ok(page.text.includes(text), text)
+  for (const text of ['Trợ lý ghi chú', 'Trợ lý đã vẽ bản nháp. Hãy xem lại từng khối, chạy thử rồi mới đưa vào sử dụng.', 'ở khối Tra dữ liệu']) assert.ok(page.text.includes(text), text)
   assert.ok(!page.text.includes('Dùng AI ngoài'))
   await page.click('c-notes-read')
   assert.equal(read, 1)

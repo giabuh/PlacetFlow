@@ -51,7 +51,7 @@ async function withdraw(w: OpenWorkflow) {
     </UiAlert>
     <p v-if="done" data-done tabindex="-1" role="status" class="text-body">{{ done }}</p>
     <p v-if="!list && !error" role="status" class="text-body text-steel">Đang tải…</p>
-    <p v-else-if="list && !list.length" class="text-body text-steel">Chưa có {{ t('quyTrinh') }} nào. Khi bạn xuất bản một {{ t('quyTrinh') }} lưu {{ t('hoSo') }} vào sổ này, {{ t('quyTrinh') }} đó sẽ hiện ở đây.</p>
+    <p v-else-if="list && !list.length" class="text-body text-steel">Chưa có {{ t('quyTrinh') }} nào. Khi bạn đưa vào sử dụng một {{ t('quyTrinh') }} lưu {{ t('hoSo') }} vào sổ này, {{ t('quyTrinh') }} đó sẽ hiện ở đây.</p>
     <ul v-else-if="list" class="divide-y divide-ash">
       <li v-for="(w,i) in list" :key="w.key" class="space-y-2 py-3 text-body wrap-anywhere">
         <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
@@ -62,7 +62,7 @@ async function withdraw(w: OpenWorkflow) {
           <UiButton v-if="asking !== w.key" :data-close="i" variant="quiet-danger" :disabled="busy" :aria-label="'Ngừng cho phép ' + w.name" @click="ask(w.key)">Ngừng cho phép</UiButton>
         </div>
         <div v-if="asking === w.key" class="space-y-2">
-          <p>Sẽ không gửi được {{ t('hoSo') }} mới của {{ t('quyTrinh') }} này cho đến khi bạn xuất bản lại. {{ T('hoSo') }} đang mở vẫn tiếp tục.</p>
+          <p>Sẽ không gửi được {{ t('hoSo') }} mới của {{ t('quyTrinh') }} này cho đến khi bạn đưa bản mới vào sử dụng. {{ T('hoSo') }} đang mở vẫn tiếp tục.</p>
           <div class="flex flex-wrap gap-2">
             <UiButton data-keep size="sm" :disabled="busy" @click="keep(i)">Giữ lại</UiButton>
             <UiButton size="sm" variant="danger" :disabled="busy" @click="withdraw(w)">Ngừng cho phép</UiButton>
