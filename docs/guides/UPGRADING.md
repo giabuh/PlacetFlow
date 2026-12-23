@@ -11,6 +11,8 @@ Trong **Quản lý quy trình**, kiểm tra bản nháp bằng từng vai, thử
 
 **SQL và máy chủ ứng dụng phải lên cùng nhau.** Bản này sửa cả hai đầu: SQL 048 thêm cột `ended`, hàm `register_ended` và đổi câu trả lời của `register_reserve`, `register_retry`; SQL 049 thêm bảng `request_start` để gửi lại một đề nghị không tạo hồ sơ thứ hai (thiếu nó thì mọi lần gửi đều lỗi; đã chạy bản 049 trước đó thì chạy lại, vì `request_reserve` nay nhận thêm dấu của nội dung đã gửi); SQL 009 và 022 đổi phần đọc đồ thị tri thức. Chạy `docker compose stop app`, rồi `./scripts/up.sh`: script chạy migration xong mới bật bản mới. Chạy lẫn bản cũ với bản mới thì việc gửi hồ sơ vào sổ có thể bị từ chối nhầm.
 
+**Tên người và mật khẩu.** `./scripts/up.sh` chạy thêm `scripts/setup-accounts.sh`: từ đó chỉ người quản trị sửa được họ tên và email, mật khẩu mới cần ít nhất 8 ký tự, và nhập sai 10 lần thì tài khoản tạm khóa. Nếu tự dựng thì chạy script này một lần. Quyết định mới ghi tên theo danh sách nhân sự, người chưa có trong danh sách hiện bằng tên đăng nhập: xem lại **Người dùng** để ai duyệt hồ sơ cũng có đơn vị. Trước đó ai cũng tự đổi được tên của mình, nên hãy xem lại họ tên trong **Người dùng**. Bản ghi đã niêm phong giữ nguyên và vẫn kiểm tra được. Tệp tải lên có đuôi tên hoặc nội dung khác loại đã khai (ví dụ tệp bất kỳ mang tên `.pdf`) nay bị từ chối. Xem [Cấu hình](CONFIGURATION.md#tài-khoản-và-mật-khẩu).
+
 **Nhật ký của cổng không còn ghi phần sau dấu `?` của địa chỉ.** Cổng chỉ đọc `platform/apisix/config.yaml` lúc khởi động: `./scripts/up.sh` tự khởi động lại cổng, còn tự dựng thì chạy thêm `docker compose restart gateway`. Kiểm bằng lệnh dưới; dòng in ra phải có `"GET /healthz"` và không có `thu-nhat-ky`:
 
 ```bash

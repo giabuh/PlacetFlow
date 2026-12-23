@@ -172,7 +172,7 @@ Quy tắc:
 Ở khối duyệt, chọn ô **Yêu cầu xác nhận bằng vân tay / Face ID (passkey)**; khung vẽ ghi mã bước vào `passkeySteps`. Điều kiện:
 
 1. Cài đặt Keycloak đã chạy `scripts/setup-passkey.sh` (do `up.sh` tự chạy; xem [CONFIGURATION.md](CONFIGURATION.md#xác-thực-bằng-passkey-vân-tay--face-id)).
-2. Mỗi người duyệt đăng ký passkey một lần ở mục **Passkey của tôi** trong menu tài khoản, trên thiết bị họ dùng để duyệt. Vân tay hay khuôn mặt không rời khỏi thiết bị; hệ thống chỉ nhận một chữ ký của thiết bị trả lời thách thức.
+2. Mỗi người duyệt đăng ký passkey một lần ở mục **Tài khoản và mật khẩu** trong menu tài khoản, trên thiết bị họ dùng để duyệt. Vân tay hay khuôn mặt không rời khỏi thiết bị; hệ thống chỉ nhận một chữ ký của thiết bị trả lời thách thức.
 3. Khi duyệt, từ chối hoặc yêu cầu bổ sung ở bước này, trình duyệt chuyển sang trang xác nhận của Keycloak rồi quay lại đúng việc và gửi quyết định. Chưa có passkey thì hiện hộp thoại mời đăng ký.
 
 Cần biết thêm:

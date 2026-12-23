@@ -13,6 +13,7 @@
 
 ### Changed
 
+- **Tên người đáng tin và trang Tài khoản và mật khẩu.** Quyết định, nhật ký quyết định và tin nhắn ghi tên theo danh sách nhân sự, không theo tên người dùng tự đặt; chỉ người quản trị sửa được họ tên và email. Trang **Tài khoản và mật khẩu** (thay **Passkey của tôi**) để đổi mật khẩu và đăng ký vân tay hoặc khuôn mặt; mật khẩu có ít nhất 8 ký tự, nhập sai 10 lần thì tạm khóa; tệp tải lên phải đúng loại đã khai ([UPGRADING.md](docs/guides/UPGRADING.md)).
 - **Không có mô hình AI thì không nói tới AI, và không việc nào phải chờ.** `LLM_PROVIDER=off` là mặc định của bản cài mới; model không kết nối được thì các lượt sau báo ngay; số liệu tác động và bản tin hiện trước, câu của AI đến sau; kết quả kiểm tra ghi rõ từ quy tắc hay từ AI. Mức tác động tính theo phần của chính hồ sơ; nhật ký quyết định chỉ ghi số liệu đã hiện trên màn hình người duyệt ([UPGRADING.md](docs/guides/UPGRADING.md)).
 - **Câu hỏi gửi trợ lý không còn nằm trong địa chỉ.** `GET /api/tro-ly/suy-luan` thành `POST` với thân JSON; nhật ký của máy chủ và nhật ký truy cập của cổng chỉ ghi đường dẫn, không ghi phần sau dấu `?`. Phải khởi động lại cổng ([UPGRADING.md](docs/guides/UPGRADING.md)).
 - **Bước ghi dữ liệu và cấp văn bản chỉ phát hành được khi bước duyệt cuối trên mọi đường tới đó trả lời Duyệt.** Đường hết giờ, từ chối và yêu cầu bổ sung không còn được tính là đã duyệt, và người gửi sửa lại thì phải duyệt lại; gói tải lên cũng được kiểm. Bản đang chạy không đổi, trang quản trị quy trình đánh dấu bản nào cần sửa.

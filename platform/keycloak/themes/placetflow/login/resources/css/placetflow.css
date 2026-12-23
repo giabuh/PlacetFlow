@@ -201,6 +201,9 @@ a:hover, .pf-v5-c-button.pf-m-link:hover { color: var(--color-blue-deep); text-d
   .pf-v5-c-login__main { margin: 0 auto 16px; padding: 20px 16px; }
 }
 
+/* Whom to ask about a forgotten password (js/forgot-password.js). */
+#pf-forgot-password { margin: 0; font-size: var(--text-body); color: var(--color-fog); }
+
 /* Sample accounts under the form, demo deployments only (js/demo-accounts.js). */
 .pf-demo-accounts { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--color-ash); }
 .pf-demo-accounts__title { margin: 0 0 10px; font-size: var(--text-small); color: var(--color-fog); }

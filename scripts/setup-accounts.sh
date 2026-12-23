@@ -4,6 +4,7 @@
 #  1. A person's name and e-mail are changed by administrators only: whoever names themself could sign as somebody else.
 #  2. Passwords have at least 8 characters and are neither the username nor the e-mail. Old passwords keep working until changed.
 #  3. Ten wrong passwords lock the account for a minute, longer each time, never for good.
+#  4. The e-mail that resets a password is in Vietnamese. Sending it stays off until an administrator sets it up (docs/guides/CONFIGURATION.md).
 # A policy or a lock that an administrator set stays. scripts/up.sh runs it; it is safe to run again and never prints a secret.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -22,12 +23,13 @@ realm=$(curl -sf "${A[@]}" "$R") || die "không đọc được realm placetflow
 change=$(jq -c '
   (if .bruteForceProtected != true or .failureFactor == 30 then {bruteForceProtected: true, permanentLockout: false, failureFactor: 10,
     waitIncrementSeconds: 60, maxFailureWaitSeconds: 900, maxDeltaTimeSeconds: 43200, quickLoginCheckMilliSeconds: 1000, minimumQuickLoginWaitSeconds: 60} else {} end)
-  + (if (.passwordPolicy // "") == "" then {passwordPolicy: "length(8) and notUsername and notEmail"} else {} end)' <<<"$realm")
+  + (if (.passwordPolicy // "") == "" then {passwordPolicy: "length(8) and notUsername and notEmail"} else {} end)
+  + (if (.emailTheme // "") == "" then {emailTheme: "placetflow"} else {} end)' <<<"$realm")
 if [ "$change" = "{}" ]; then
-  echo "Quy định mật khẩu và khóa tạm: không đổi."
+  echo "Quy định mật khẩu, khóa tạm và email: không đổi."
 else
   curl -sf -X PUT "${A[@]}" -d "$change" "$R" >/dev/null || die "Keycloak từ chối quy định mật khẩu."
-  echo "Đã đặt quy định mật khẩu và khóa tạm khi nhập sai nhiều lần."
+  echo "Đã đặt quy định mật khẩu, khóa tạm khi nhập sai nhiều lần và email tiếng Việt."
 fi
 
 profile=$(curl -sf "${A[@]}" "$R/users/profile") || die "không đọc được hồ sơ người dùng."

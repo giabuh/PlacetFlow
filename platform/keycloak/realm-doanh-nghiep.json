@@ -12,6 +12,7 @@
   "minimumQuickLoginWaitSeconds": 60,
   "passwordPolicy": "length(8) and notUsername and notEmail",
   "loginTheme": "placetflow",
+  "emailTheme": "placetflow",
   "internationalizationEnabled": true,
   "defaultLocale": "vi",
   "supportedLocales": [

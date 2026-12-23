@@ -123,7 +123,22 @@ test('both realms use the Vietnamese login theme, which names no organization', 
   const messages = readFileSync(new URL('themes/placetflow/login/messages/messages_vi.properties', dir), 'utf8')
   for (const line of ['loginTitle=Đăng nhập', 'loginTitleHtml=Đăng nhập', 'loginAccountTitle=Đăng nhập']) assert.ok(messages.includes(line), line)
   // {0} is the client name on the consent page (or the account in differentUserAuthenticated); the login titles must not take any.
-  assert.ok(!messages.split('\n').some(l => l.includes('{0}') && !/^(oauthGrant|differentUserAuthenticated)/.test(l)))
+  assert.ok(!messages.split('\n').some(l => l.includes('{0}') && !/^(oauthGrant|differentUserAuthenticated|invalidPassword)/.test(l)))
+})
+
+type ProfileAttribute = { name: string; permissions: { view: string[]; edit: string[] } }
+test('every realm: names and e-mail are changed by administrators only, weak passwords and guessing are refused', { skip }, () => {
+  for (const realm of [demo, sach, doanh]) {
+    const profile = (realm as unknown as { components: Record<string, { config: Record<string, string[]> }[]> }).components['org.keycloak.userprofile.UserProfileProvider']![0]!
+    const attributes = (JSON.parse(profile.config['kc.user.profile.config']![0]!) as { attributes: ProfileAttribute[] }).attributes
+    for (const name of ['firstName', 'lastName', 'email']) {
+      const rights = attributes.find((a) => a.name === name)!.permissions
+      assert.deepEqual([rights.edit, rights.view], [['admin'], ['admin', 'user']], name)
+    }
+    assert.equal(realm.passwordPolicy, 'length(8) and notUsername and notEmail')
+    // Locked for a while, never for good: otherwise anybody could shut a colleague out.
+    assert.deepEqual([realm.bruteForceProtected, realm.permanentLockout, realm.failureFactor], [true, false, 10])
+  }
 })
 
 const saUser = (realm: RealmConfig, client: string): RealmUser | undefined => realm.users.find(u => u.serviceAccountClientId === client)

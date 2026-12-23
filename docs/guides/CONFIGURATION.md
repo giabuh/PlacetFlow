@@ -179,6 +179,16 @@ Dịch vụ lấy token ở địa chỉ nội bộ `http://keycloak:8080/auth/.
 
 Quyền để BFF tạo client plugin: tài khoản dịch vụ `placetflow-users` cần `view-clients` và `manage-clients` của `realm-management`. File realm có sẵn các quyền này, nhưng chỉ được nhập một lần, nên `scripts/setup-plugin.sh` cấp thêm cho realm đã tồn tại và `scripts/up.sh` tự chạy nó (an toàn khi chạy lại, không in secret). Cổng APISIX chỉ cho `placetflow-users` đọc và tạo client có tên `plugin-*`: `GET /clients` bắt buộc `?clientId=plugin-*`, và `POST /clients` bị kiểm thân (`id` bằng `clientId`, các cờ khóa chặt cố định). Một client `plugin-<id>` đã có sẵn mà chưa khóa chặt bị từ chối khi cài plugin.
 
+## Tài khoản và mật khẩu
+
+File realm đặt sẵn các quy định dưới đây cho bản cài mới. `scripts/setup-accounts.sh` (do `scripts/up.sh` tự chạy, an toàn khi chạy lại, không in mật khẩu) đặt chúng cho realm đã có:
+
+- **Họ tên và email chỉ người quản trị sửa được.** Tên cạnh một quyết định, trong nhật ký quyết định và trong tin nhắn lấy từ danh sách nhân sự (`ns_can_bo`); người chưa có trong danh sách hiện bằng tên đăng nhập. Tên trong token không bao giờ được dùng cho việc này.
+- **Mật khẩu có ít nhất 8 ký tự, không trùng tên đăng nhập hay email.** Mật khẩu cũ ngắn hơn vẫn dùng được cho tới khi đổi. Quy định mật khẩu do bạn tự đặt trong Keycloak được giữ nguyên.
+- **Nhập sai 10 lần thì tạm khóa 1 phút**, mỗi lần sau lâu hơn, nhiều nhất 15 phút, không bao giờ khóa hẳn. Ai biết tên đăng nhập cũng có thể cố tình làm tài khoản đó tạm khóa; mở khóa ngay ở trang quản trị Keycloak, **Users**, chọn người đó, **Unlock**.
+
+**Quên mật khẩu.** Trang đăng nhập nhắc người dùng nhờ người quản trị hệ thống, người này đặt mật khẩu tạm ở **Người dùng**. Muốn người dùng tự đặt lại qua email: mở trang quản trị Keycloak, realm `placetflow`, **Realm settings**, điền máy chủ thư ở thẻ **Email** (bấm **Test connection**), rồi bật **Forgot password** ở thẻ **Login**. Trang đăng nhập khi đó hiện đường dẫn **Quên mật khẩu?** thay cho câu nhắc, và thư gửi đi bằng tiếng Việt. Đừng bật khi chưa có máy chủ thư: người dùng sẽ chờ một email không bao giờ tới.
+
 ## Xác thực bằng passkey (vân tay / Face ID)
 
 `scripts/setup-passkey.sh` (do `scripts/up.sh` tự chạy, an toàn khi chạy lại, mỗi bước in một dòng, "không đổi" nếu đã có) chuẩn bị Keycloak để một bước xử lý có thể đòi người duyệt xác nhận lại bằng passkey:
@@ -199,7 +209,7 @@ Hoàn tác: `./scripts/setup-passkey.sh --undo` gắn lại luồng `browser` c�
 
 1. Mở trang quản trị Keycloak (`http://127.0.0.1:${KEYCLOAK_ADMIN_PORT:-8081}/auth/admin`, chỉ trên máy chủ), chọn realm `placetflow`, **Users**, chọn người đó, thẻ **Credentials**.
 2. Xóa mục **Passkey** / WebAuthn không mật khẩu (loại `webauthn-passwordless`).
-3. Người đó đăng nhập bình thường rồi đăng ký lại ở **Passkey của tôi** trong menu tài khoản.
+3. Người đó đăng nhập bình thường rồi đăng ký lại ở **Tài khoản và mật khẩu** trong menu tài khoản.
 
 Tương đương bằng dòng lệnh (đăng nhập `kcadm` trong container như `setup-passkey.sh` làm):
 
