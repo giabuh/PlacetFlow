@@ -63,7 +63,7 @@ const toggled = <X,>(list: X[] | undefined, x: X, on: boolean) => [...(list ?? [
 const ticked = (e: Event) => (e.target as HTMLInputElement).checked
 
 const VIEW = { list: 'Danh sách', table: 'Bảng', board: 'Bảng theo bước', calendar: 'Lịch', gallery: 'Lưới thẻ' }
-const SCOPE = computed(() => ({ all: `Mọi ${t('hoSo')} được xem`, mine: 'Do người xem gửi', waiting: 'Đang chờ người xem', done: 'Đã kết thúc' }))
+const SCOPE = computed(() => ({ all: `Mọi ${t('hoSo')} được xem`, mine: 'Do người xem gửi', waiting: 'Đang chờ người xem', open: 'Đang xử lý', done: 'Đã kết thúc' }))
 const TONE = [{ value: 'plain', label: 'Thường' }, { value: 'accent', label: 'Nổi bật' }, { value: 'quiet', label: 'Nền nhạt' }]
 const WIDTH: Record<Width, string> = { 3: 'Một phần tư', 4: 'Một phần ba', 6: 'Một nửa', 8: 'Hai phần ba', 12: 'Cả hàng' }
 const OP = { eq: 'bằng', ne: 'khác', gt: 'lớn hơn', lt: 'nhỏ hơn', filled: 'đã có giá trị', empty: 'còn trống' }

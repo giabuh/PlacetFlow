@@ -222,7 +222,7 @@ watch([() => props.tasks.length, hasReview], docGoiY)
       <ListProblem v-if="handledFailed" :what="`${t('hoSo')} bạn đã xử lý`" :failed="handledFailed" :stale="!!handled.length" :busy="busy" />
       <UiPanel v-if="handled.length || !handledFailed" id="da-xu-ly" flush>
         <ul v-if="handled.length" class="divide-y divide-ash">
-          <UiRow v-for="h in handled" :key="h.processInstanceId" :title="h.title || h.process || ''" :href="h.href ?? undefined"
+          <UiRow v-for="h in handled" :key="h.processInstanceId" :title="h.title || h.process || ''" :href="h.href ? `${h.href}?ve=tasks` : undefined"
             :meta="[h.decision && `Bạn đã chọn: ${decisionLabel(h.decision)}`, dateTime(h.decidedAt), h.process !== h.title && h.process].filter(Boolean).join(' · ')">
             <template #status><UiBadge :tone="toneOf('handled', h)">{{ handledNow(h) }}</UiBadge></template>
             <p v-if="h.escalation" class="mt-0.5 text-small text-steel">Tự động chuyển cấp: {{ h.escalation }}</p>

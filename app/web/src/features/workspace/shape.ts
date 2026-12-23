@@ -29,7 +29,9 @@ export function findBlock(blocks: ResolvedBlock[], type: ResolvedBlock['type']):
     if (found) return found
   }
 }
-const without = (blocks: ResolvedBlock[], type: ResolvedBlock['type']): ResolvedBlock[] =>
+// A list of every case: its reader narrows it, to one state or to one step.
+export const takesPlace = (b: ResolvedBlock): boolean => b.type === 'records' && (b.scope ?? 'all') === 'all' && !b.stages?.length
+export const without = (blocks: ResolvedBlock[], type: ResolvedBlock['type']): ResolvedBlock[] =>
   blocks.filter((b) => b.type !== type).map((b) => b.children ? { ...b, children: without(b.children, type) } : b)
 
 // home and create are found by kind too: an administrator's own copy of them has another id.

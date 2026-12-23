@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { requests, timeline } from '../../../../dev/fixtures.ts'
-import { stateOf, type TimelineLike } from '../state.ts'
+import { caseState, stateOf, type TimelineLike } from '../state.ts'
 
 const now = Date.parse('2026-11-24T05:00:00Z')
 const tl = (over: Partial<TimelineLike>): TimelineLike => ({ status: 'Phòng CTSV duyệt', done: false, running: false, taskId: null, waitingSince: '2026-11-22T03:00:00Z', overdue: false, documentId: null, steps: [], ...over })
@@ -40,4 +40,15 @@ test('an end is told by what it means', () => {
 
 test('every request of the sample has a sentence', () => {
   for (const r of requests()) assert.ok(stateOf(timeline(r.process_instance_id)! as TimelineLike, 'đề nghị').title, r.title)
+})
+
+test('whoever handles or manages a case reads where it stands, and that it waits for them', () => {
+  const row = { outcome: 'open' as const, step: { id: 'a', name: 'Kiểm đếm' }, since: '2026-11-22T03:00:00Z', endedAt: null, ending: null, taskId: null }
+  const said = (over: object, automatic = false) => { const { title, text } = caseState({ ...row, ...over }, automatic); return [title, text].filter(Boolean).join(' | ') }
+  assert.equal(said({ taskId: 't' }), 'Đang chờ bạn: Kiểm đếm | Chờ từ 22/11/2026 10:00.')
+  assert.equal(said({}), 'Đang ở bước “Kiểm đếm” từ 22/11/2026 10:00')
+  assert.match(said({}, true), /^Hệ thống đang xử lý/)
+  const ended = { step: null, since: null, endedAt: '2026-11-23T03:00:00Z' }
+  assert.equal(said({ ...ended, outcome: 'rejected', ending: 'Từ chối' }), 'Từ chối ngày 23/11/2026')
+  assert.equal(said({ ...ended, outcome: 'withdrawn', ending: 'Đã rút lại' }), 'Người gửi đã rút lại ngày 23/11/2026')
 })

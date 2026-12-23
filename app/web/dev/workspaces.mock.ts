@@ -17,6 +17,7 @@ import { apiError } from '../src/core/api-error.ts'
 import { showDay } from '../../server/workflow/day.ts'
 import { endWord, WITHDRAWN } from '../../server/workflow/progress.ts'
 import { measureRows } from '../src/features/workspace/data.ts'
+import { tallyOf } from '../../server/workspaces/tally.ts'
 
 const MANAGER = 'quan-tri-quy-trinh', STARTER = 'nhan-vien', MINE = 'nhom-mot', OTHERS = 'nhom-hai'
 // Kept out of fixtures.ts, whose accounts shots.mts walks one by one.
@@ -24,6 +25,9 @@ export const ACCOUNTS = {
   nv: { name: 'Đỗ Minh Anh', preferred_username: 'nv.minhanh', realm_access: { roles: [STARTER, MINE] } },
   ql: { name: 'Hoàng Gia Linh', preferred_username: 'ql.gialinh', realm_access: { roles: [STARTER, MANAGER] } },
 }
+// The names behind the logins and the groups of these invented cases (GET /api/roles carries the groups).
+export const GROUPS = [{ ma: MINE, ten: 'Tổ Kho', phong_ban: '' }, { ma: OTHERS, ten: 'Tổ Vận hành', phong_ban: '' }]
+const PEOPLE: Record<string, string> = { 'nv.minhanh': 'Đỗ Minh Anh', 'nv.khac': 'Lê Quốc Khánh' }
 type Case = { id: string; title: string; by: string; at: number; since: number; step: number; outcome: RecordRow['outcome']; values: Record<string, RecordValue>; past: { at: number; step: string; by: string }[] }
 
 // A page of one's own for the first application, so the mock shows what an administrator can add.
@@ -137,15 +141,17 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       mine: c.by === me, taskId: mayDo(a, c) ? `wt-${c.id}-${c.step}` : null, values: { title: c.title, ...shown } }
   }
   const summary = (a: App): WorkspaceSummary => ({ key: a.id, name: a.app.name, subject: a.app.subject, create: a.app.create, palette: a.w.palette, waiting: a.cases.filter((c) => mayDo(a, c)).length, canStart: !manager, manage: manager })
+  const LATE = 3 * DAY
   const pageOf = (a: App, query: URLSearchParams): RecordPage => {
     const scope = query.get('scope') ?? 'all', stages = query.get('stage')?.split(',') ?? [], q = (query.get('q') ?? '').toLocaleLowerCase('vi')
-    const rows = a.cases.filter((c) => sees(a, c)).map((c) => rowOf(a, c)).filter((r) => scope === 'all' || (scope === 'mine' ? r.mine : scope === 'waiting' ? r.taskId : r.outcome !== 'open'))
-      .sort((x, y) => y.startedAt.localeCompare(x.startedAt))
+    const all = a.cases.filter((c) => sees(a, c)).map((c) => rowOf(a, c))
+    const rows = all.filter((r) => scope === 'all' || (scope === 'mine' ? r.mine : scope === 'waiting' ? r.taskId : (r.outcome === 'open') === (scope === 'open')))
+      .sort((x, y) => scope === 'waiting' ? x.since!.localeCompare(y.since!) : y.startedAt.localeCompare(x.startedAt))
     const placeOf = (r: RecordRow) => r.step?.id ?? r.outcome
     const counts: Record<string, number> = Object.fromEntries([...a.flow.steps.map((s) => s.id), 'approved', 'rejected', 'cancelled', 'withdrawn'].map((id) => [id, rows.filter((r) => placeOf(r) === id).length]))
     const hits = rows.filter((r) => (!stages.length || stages.includes(placeOf(r))) && (!q || Object.values(r.values).some((v) => [v, showDay(v)].some((x) => String(x).toLocaleLowerCase('vi').includes(q)))))
     const offset = Number(query.get('offset') ?? 0)
-    return { rows: hits.slice(offset, offset + Number(query.get('limit') ?? 50)), total: hits.length, counts, truncated: params.has('many') }
+    return { rows: hits.slice(offset, offset + Number(query.get('limit') ?? 50)), total: hits.length, counts, tally: tallyOf(all), truncated: params.has('many') }
   }
   const measureOf = (a: App, query: URLSearchParams): MeasurePage => {
     const [by, field, sum] = ['by', 'field', 'sum'].map((k) => query.get(k) ?? undefined)
@@ -170,7 +176,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     const review = step.kind === 'review'
     const shown = rowOf(a, c).values
     const described = (fields: CanvasField[]) => fields.filter((f) => Object.hasOwn(shown, f.id)).map((f) => ({ id: f.id, name: f.name, value: String(shown[f.id]) }))
-    return { id, taskDefinitionKey: step.id, processDefinitionId: a.item.id, processInstanceId: c.id, name: step.name, process: a.app.name, processKey: a.id, initiator: c.by, initiatorName: null, amount: null, ownRequest: false, ownRequestNote: whoDecides(undefined),
+    return { id, taskDefinitionKey: step.id, processDefinitionId: a.item.id, processInstanceId: c.id, name: step.name, process: a.app.name, processKey: a.id, initiator: c.by, initiatorName: PEOPLE[c.by] ?? null, amount: null, ownRequest: false, ownRequestNote: whoDecides(undefined),
       form: [...a.inputs(step.id).map(formField), ...(review ? [{ id: 'decision', name: 'Quyết định', type: 'enum', required: true, writable: true, enumValues: [{ id: 'duyet', name: 'Duyệt' }, { id: 'tu-choi', name: 'Từ chối' }] },
         { id: 'comment', name: 'Ý kiến', type: 'string', required: false, writable: true }] : [])],
       details: described(a.start), expense: false, staffData: a.flow.steps.slice(0, c.step).map((s) => ({ step: s.name, fields: described(a.inputs(s.id)) })).filter((s) => s.fields.length),
@@ -190,8 +196,8 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   function timeline(id: string): RequestTimelineResponse {
     const { a, c } = caseOf(id)!
     const state = (i: number) => i < c.step ? 'done' : c.outcome !== 'open' ? 'skipped' : i === c.step ? 'current' : 'next'
-    return { processInstanceId: id, process: a.app.name, title: c.title, status: statusOf(a, c), done: c.outcome !== 'open', running: false, waitingSince: c.outcome === 'open' ? iso(c.since) : null, overdue: false, taskId: null, documentId: null, paper: null,
-      steps: c.outcome === 'withdrawn' ? [] : a.flow.steps.map((s, i) => ({ id: s.id, name: s.name, state: state(i), ...(c.past[i] && { at: iso(c.past[i]!.at), byName: c.past[i]!.by }) })), progress: null,
+    return { processInstanceId: id, process: a.app.name, processKey: a.id, title: c.title, status: statusOf(a, c), done: c.outcome !== 'open', running: false, waitingSince: c.outcome === 'open' ? iso(c.since) : null, overdue: c.outcome === 'open' && now - c.since >= LATE, taskId: null, documentId: null, paper: null,
+      steps: c.outcome === 'withdrawn' ? [] : a.flow.steps.map((s, i) => ({ id: s.id, name: s.name, state: state(i), ...(c.past[i] && { at: iso(c.past[i]!.at), byName: PEOPLE[c.past[i]!.by] ?? c.past[i]!.by }) })), progress: null,
       events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step })), ...takenBack(c)], seals: [], sent: described(a, c),
       guidance: guidanceOf(a, c), resend: ['open', 'approved'].includes(c.outcome) ? null : resend(a, c), canWithdraw: c.outcome === 'open' && !c.past.length } as unknown as RequestTimelineResponse
   }
@@ -199,7 +205,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   return {
     // The everyday lists (GET /api/tasks, /api/requests) carry the same cases.
     tasks: (): TaskSummary[] => apps.flatMap((a) => a.cases.filter((c) => mayDo(a, c)).slice(0, 4).map((c) => { const step = a.flow.steps[c.step]!; return { workspace: a.w, id: rowOf(a, c).taskId!, name: step.name, taskDefinitionKey: step.id,
-      processDefinitionId: a.item.id, mode: step.kind === 'review' ? 'review' : 'staff', createTime: iso(c.since), title: c.title, initiator: c.by, initiatorName: null, amount: null, overdue: Date.now() - c.since >= 72 * 3600_000, impactWhy: null, aiVerdict: undefined, ownRequest: false, escalation: null, processKey: a.id, process: a.app.name,
+      processDefinitionId: a.item.id, mode: step.kind === 'review' ? 'review' : 'staff', createTime: iso(c.since), title: c.title, initiator: c.by, initiatorName: PEOPLE[c.by] ?? null, amount: null, overdue: Date.now() - c.since >= 72 * 3600_000, impactWhy: null, aiVerdict: undefined, ownRequest: false, escalation: null, processKey: a.id, process: a.app.name,
       impactLevel: null, impactFailed: false, review: step.kind === 'review' } as TaskSummary })),
     handled: (): HandledRequestItem[] => apps.flatMap((a) => a.cases.filter((c) => c.past.some((p) => p.by === me)).map((c) => {
       const k = c.past.findLastIndex((p) => p.by === me)
@@ -287,7 +293,11 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
         if (!['photo', 'signature'].includes(type!) || Number(at) >= Number(held)) throw apiError(404, { message: 'Không tìm thấy' })
         return picture(`${c.title} · ${Number(at) + 1}`, (a.cases.indexOf(c) * 47 + Number(at) * 90) % 360)
       }
-      return { row: rowOf(a, c), events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step + (p.by === me ? ' (bạn)' : '') })), ...takenBack(c)], done: c.past.flatMap((p, i) => p.by === me ? [`wt-${c.id}-${i}`] : []) } satisfies RecordDetail
+      return { row: rowOf(a, c), events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step + (p.by === me ? ' (bạn)' : '') })), ...takenBack(c)], done: c.past.flatMap((p, i) => p.by === me ? [`wt-${c.id}-${i}`] : []),
+        steps: [...c.past.map((p, i) => ({ id: a.flow.steps[i]!.id, name: p.step, state: 'done' as const, at: iso(p.at), ...(a.flow.steps[i]!.kind === 'review' && { decision: c.outcome === 'rejected' && i === c.past.length - 1 ? 'tu-choi' : 'duyet' }),
+          ...(p.by === me ? { byName: 'Bạn' } : (manager || c.by === me) && a.flow.steps[i]!.kind === 'review' && { byName: PEOPLE[p.by] ?? p.by }) })),
+        ...(c.outcome === 'open' ? a.flow.steps.slice(c.step).map((s, i) => ({ id: s.id, name: s.name, state: i ? 'next' as const : 'current' as const })) : [])],
+        holders: c.outcome === 'open' ? [c.step % 2 ? OTHERS : MINE] : [] } satisfies RecordDetail
     },
   }
 }

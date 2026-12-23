@@ -41,9 +41,9 @@ async function carry(from: { x: number; y: number }, to: { x: number; y: number 
 }
 const middle = async (id: string) => { const b = (await by(id).boundingBox())!; return { x: b.x + 40, y: b.y + b.height / 2 } }
 try {
-  await page.goto(base)
+  await page.goto(base + '?state=arranged')
   await by('pb-page-home').waitFor()
-  assert.equal(await page.getByText('Tự sinh', { exact: true }).count(), 5)
+  assert.equal(await page.getByText('Tự sinh', { exact: true }).count(), 4)
 
   // Library to page, with the line in view; one drop is one change.
   await by('pb-tab-library').click()
@@ -170,7 +170,7 @@ try {
   assert.ok(await stored('step-stage2'))
 
   // Columns sit side by side; a block behind a closed tab is opened from the structure list.
-  await page.goto(base)
+  await page.goto(base + '?state=arranged')
   await by('pb-tab-library').click()
   for (const id of ['columns', 'heading', 'text']) { await by('pb-add-' + id).click(); await page.locator('[data-block="' + id + '"]').waitFor() }
   assert.equal(await shape(), 'stats tasks records columns(heading text)')
@@ -244,7 +244,7 @@ try {
 
   // A phone with a finger: add with the button, move with the buttons and with the grip.
   page = await start({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  await page.goto(base)
+  await page.goto(base + '?state=arranged')
   await by('pb-add-end').tap()
   await capture('08-them-khoi-390')
   await by('pb-add-heading').tap()

@@ -9,6 +9,9 @@ import { defaultWorkspace, isWorkspace, type Block, type Workspace } from '../..
 
 const receiving = () => instantiate(templates.find((m) => m.id === 'nhap-kho')!, 'quan-ly', 'nhan-vien', ['kho', 'kho'])
 const outline = (blocks: Block[]): string => blocks.map((b) => b.id + (b.children ? '(' + outline(b.children) + ')' : '')).join(' ')
+// The generated home page with two blocks more: stats tasks records.
+const arranged = (): Workspace => ({ ...defaultWorkspace(), pages: [{ id: 'home', kind: 'home', title: 'Trang đầu', audience: [], nav: true,
+  blocks: [{ id: 'stats', type: 'stats' }, { id: 'tasks', type: 'tasks' }, { id: 'records', type: 'records', view: 'list', scope: 'all' }] }] })
 async function open({ start = defaultWorkspace(), graph = receiving(), ...rest }: { start?: Workspace; graph?: CanvasGraph; readonly?: boolean; focus?: { page: string; block?: string } } = {}) {
   const log: Workspace[] = []
   let repaired = 0
@@ -47,7 +50,7 @@ test('every page of the workflow is listed as generated; adding a block customiz
   await ui.click('pb-tab-library')
   await ui.click('pb-add-section')
   assert.equal(log.length, 1)
-  assert.equal(shape(), 'stats tasks records section()')
+  assert.equal(shape(), 'records section()')
   await ui.click('pb-tab-pages')
   assert.match(ui.text, /Đã chỉnh/)
   await ui.click('pb-to-page')
@@ -58,10 +61,10 @@ test('every page of the workflow is listed as generated; adding a block customiz
 test('the page is filled with invented cases, says so, and its figure of waiting work agrees with its list', async () => {
   const { ui } = await open()
   assert.match(ui.text, /Dữ liệu mẫu/)
-  assert.match(ui.text, /2 việc/)
-  const figures = ui.find((p) => p['data-block'] === 'stats')!
-  const words = (n: typeof figures): string => n.text + n.children.map(words).join(' ')
-  assert.match(words(figures), /Cần bạn xử lý\s*2\b|\b2\s*Cần bạn xử lý/)
+  const chip = ui.find((p) => p['aria-pressed'] === true && String(p.class).includes('rounded-pill'))!
+  const words = (n: typeof chip): string => n.text + n.children.map(words).join(' ')
+  assert.match(words(chip), /Chờ bạn\s*2/)
+  assert.match(ui.text, /2 nhập kho/)
 })
 
 test('the library offers what fits the page and can be searched without accents', async () => {
@@ -86,7 +89,7 @@ test('the library offers what fits the page and can be searched without accents'
 })
 
 test('the buttons beside a block decide where the next one lands', async () => {
-  const { ui, shape } = await open()
+  const { ui, shape } = await open({ start: arranged() })
   await ui.click('pb-tab-tree')
   await ui.click('pb-row-tasks')
   await tap(ui, 'pb-before')
@@ -99,7 +102,7 @@ test('the buttons beside a block decide where the next one lands', async () => {
 })
 
 test('the keyboard selects, moves, nests, copies and removes; undo keys are left to the parent', async () => {
-  const { ui, log, shape } = await open()
+  const { ui, log, shape } = await open({ start: arranged() })
   await key(ui, 'stats', 'ArrowDown')
   assert.equal(ui.need('pb-block-tasks').props['aria-current'], 'true')
   assert.equal(log.length, 0)
@@ -123,7 +126,7 @@ test('the keyboard selects, moves, nests, copies and removes; undo keys are left
 })
 
 test('typing is one step, saved when the box is left; an expression is refused and the kept text returns', async () => {
-  const { ui, log, last } = await open()
+  const { ui, log, last } = await open({ start: arranged() })
   await ui.click('pb-tab-tree')
   await ui.click('pb-row-records')
   assert.equal(ui.need('pb-title').props.onInput, undefined)
@@ -234,7 +237,7 @@ test('without a human step the pages of the application still open, with a word 
 })
 
 test('a viewer can look and select, and nothing they press changes the pages', async () => {
-  const { ui, log } = await open({ readonly: true })
+  const { ui, log } = await open({ readonly: true, start: arranged() })
   for (const id of ['pb-add-page', 'pb-add-end', 'pb-reset']) assert.equal(ui.el(id), null)
   await key(ui, 'stats', 'Delete')
   await key(ui, 'stats', 'ArrowDown', { altKey: true })

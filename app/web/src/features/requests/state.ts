@@ -5,10 +5,11 @@ import { ref } from 'vue'
 import type { RequestGuidance } from '../../../../server/requests/types.ts'
 import type { PlannedStep } from '../../../../server/workflow/types.ts'
 import { t, T } from '../../core/terms.ts'
-import { date } from '../../core/format.ts'
+import type { RecordRow } from '../../../../server/workspaces/types.ts'
+import { date, dateTime } from '../../core/format.ts'
 import { holderOf, standsAt, toneOf, type Tone } from '../../ui/status.ts'
 
-export type RequestState = { tone: Tone; title: string; text?: string; quote?: string }
+export type RequestState = { tone: Tone; title: string; text?: string; quote?: string; icon?: string }
 export type TimelineLike = { status: string; done: boolean; running: boolean; taskId: string | null; waitingSince: string | null; overdue: boolean; documentId: string | null
   steps: Pick<PlannedStep, 'name' | 'state' | 'byName' | 'at' | 'decision' | 'comment' | 'issue'>[]; guidance?: RequestGuidance }
 
@@ -36,6 +37,16 @@ export function stateOf(tl: TimelineLike, noun: string, now = Date.now()): Reque
   if (problem) return { tone, title, text: problem }
   if (tl.overdue) return { tone: 'wait', title, text: `Đã chờ ${Math.floor((now - since) / DAY)} ngày, chậm hơn thường lệ. Bạn có thể hỏi ${holderOf(tl.status) || `${t('donVi')} xử lý`}.` }
   return { tone, title, text: CALM }
+}
+
+// The same for whoever handles or manages the case, and for a step that waits for the reader (its sender or not). automatic: no step is open,
+// the system works.
+export function caseState(row: Pick<RecordRow, 'outcome' | 'step' | 'since' | 'endedAt' | 'ending' | 'taskId'>, automatic: boolean): RequestState {
+  const from = row.since ? ` từ ${dateTime(row.since)}` : '', on = date(row.endedAt) && ` ngày ${date(row.endedAt)}`
+  if (row.outcome !== 'open') return { tone: ({ approved: 'good', rejected: 'bad', cancelled: 'neutral', withdrawn: 'neutral' } as const)[row.outcome], title: row.outcome === 'withdrawn' ? `${T('nguoiGui')} đã rút lại${on}` : `${row.ending}${on}` }
+  if (!row.step || automatic) return { tone: 'system', title: 'Hệ thống đang xử lý', text: 'Thường xong trong ít phút.' }
+  if (row.taskId) return { tone: 'wait', icon: 'bell', title: `Đang chờ bạn: ${row.step.name}`, text: from && `Chờ${from}.` }
+  return { tone: 'current', title: `${standsAt(row.step.name)}${from}` }
 }
 
 // The request this person sent a moment ago: its page says so once, until they leave it.

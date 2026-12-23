@@ -17,6 +17,8 @@ const done = (e: Edit): Workspace => {
   return e.workspace
 }
 const refused = (e: Edit) => (e.ok ? 'accepted' : e.reason)
+// A home page an administrator arranged: stats tasks records.
+const full = done(insertBlock(flow, done(insertBlock(flow, empty, 'home', 'tasks', { parent: null, index: 0 })), 'home', 'stats', { parent: null, index: 0 }))
 // The tree of a page as text, so a test reads as the page does.
 const outline = (blocks: Block[]): string => blocks.map((b) => b.id + (b.children ? '(' + outline(b.children) + ')' : '')).join(' ')
 const page = (w: Workspace, id = 'home') => pagesOf(flow, w).find((p) => p.id === id)!
@@ -24,7 +26,7 @@ const shape = (w: Workspace, id = 'home') => outline(page(w, id).blocks)
 
 test('inserting into a generated page stores that page with its place in the application', () => {
   const w = done(insertBlock(flow, empty, 'home', 'text', { parent: null, index: 1 }))
-  assert.equal(shape(w), 'stats text tasks records')
+  assert.equal(shape(w), 'records text')
   assert.deepEqual(w.pages.map((p) => [p.id, p.kind]), [['home', 'home']])
   assert.deepEqual(resolveApp(flow, w).pages.map((p) => [p.id, p.generated]),
     [['home', false], ['create', true], ['record', true], ['step-stage1', true], ['step-stage2', true]])
@@ -32,7 +34,7 @@ test('inserting into a generated page stores that page with its place in the app
 })
 
 test('a container accepts blocks, any other block does not', () => {
-  const w = done(insertBlock(flow, empty, 'home', 'section', { parent: null, index: 0 }))
+  const w = done(insertBlock(flow, full, 'home', 'section', { parent: null, index: 0 }))
   const nested = done(insertBlock(flow, w, 'home', 'text', { parent: 'section', index: 0 }))
   assert.equal(shape(nested), 'section(text) stats tasks records')
   assert.equal(refused(insertBlock(flow, w, 'home', 'text', { parent: 'stats', index: 0 })), 'not-container')
@@ -41,10 +43,10 @@ test('a container accepts blocks, any other block does not', () => {
 })
 
 test('a page stops at sixty blocks and four levels', () => {
-  let w = empty
+  let w = full
   for (let i = 0; i < 57; i++) w = done(insertBlock(flow, w, 'home', 'divider', { parent: null, index: 0 }))
   assert.equal(refused(insertBlock(flow, w, 'home', 'divider', { parent: null, index: 0 })), 'too-many-blocks')
-  w = empty
+  w = full
   for (const parent of [null, 'section', 'section-2']) w = done(insertBlock(flow, w, 'home', 'section', { parent, index: 0 }))
   w = done(insertBlock(flow, w, 'home', 'text', { parent: 'section-3', index: 0 }))
   assert.equal(shape(w), 'section(section-2(section-3(text))) stats tasks records')
@@ -53,13 +55,13 @@ test('a page stops at sixty blocks and four levels', () => {
 })
 
 test('a form goes once on the create page or a step page', () => {
-  assert.equal(refused(insertBlock(flow, empty, 'home', 'form', { parent: null, index: 0 })), 'wrong-page')
+  assert.equal(refused(insertBlock(flow, full, 'home', 'form', { parent: null, index: 0 })), 'wrong-page')
   assert.equal(refused(insertBlock(flow, empty, 'create', 'form', { parent: null, index: 0 })), 'one-form')
 })
 
 // section(text) columns() stats tasks records
 const nested = () => {
-  let w = done(insertBlock(flow, empty, 'home', 'columns', { parent: null, index: 0 }))
+  let w = done(insertBlock(flow, full, 'home', 'columns', { parent: null, index: 0 }))
   w = done(insertBlock(flow, w, 'home', 'section', { parent: null, index: 0 }))
   return done(insertBlock(flow, w, 'home', 'text', { parent: 'section', index: 0 }))
 }
@@ -75,7 +77,7 @@ test('a block moves within its container and across containers, counted on the p
 test('a move that changes nothing hands back the same workspace, so no undo step appears', () => {
   const w = nested()
   for (const index of [2, 3]) assert.equal(done(moveBlock(flow, w, 'home', 'stats', { parent: null, index })), w)
-  assert.equal(done(moveBlock(flow, empty, 'home', 'stats', { parent: null, index: 0 })), empty)
+  assert.equal(done(moveBlock(flow, full, 'home', 'stats', { parent: null, index: 0 })), full)
 })
 
 test('a container never goes inside itself or below the fourth level', () => {
@@ -104,16 +106,16 @@ test('the buttons and keys move a block up, down, into its neighbour and out aga
 test('a copy sits after the original with ids of its own', () => {
   const w = done(duplicateBlock(flow, nested(), 'home', 'section'))
   assert.equal(shape(w), 'section(text) section-2(text-2) columns() stats tasks records')
-  assert.equal(refused(duplicateBlock(flow, empty, 'create', 'form')), 'one-form')
+  assert.equal(refused(duplicateBlock(flow, full, 'create', 'form')), 'one-form')
 })
 
 test('removing a container removes what it holds', () => {
   assert.equal(shape(done(removeBlock(flow, nested(), 'home', 'section'))), 'columns() stats tasks records')
-  assert.equal(refused(removeBlock(flow, empty, 'home', 'gone')), 'not-found')
+  assert.equal(refused(removeBlock(flow, full, 'home', 'gone')), 'not-found')
 })
 
 test('a setting is written, cleared and checked; an expression never gets in', () => {
-  const w = done(updateBlock(flow, empty, 'home', 'records', { title: 'Lô hàng', view: 'board' }))
+  const w = done(updateBlock(flow, full, 'home', 'records', { title: 'Lô hàng', view: 'board' }))
   assert.deepEqual(page(w).blocks[2], { id: 'records', type: 'records', view: 'board', scope: 'all', title: 'Lô hàng' })
   assert.deepEqual(page(done(updateBlock(flow, w, 'home', 'records', { title: undefined }))).blocks[2], { id: 'records', type: 'records', view: 'board', scope: 'all' })
   assert.equal(done(updateBlock(flow, w, 'home', 'records', { title: 'Lô hàng' })), w)

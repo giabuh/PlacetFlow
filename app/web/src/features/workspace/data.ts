@@ -6,13 +6,14 @@ import type { FlowField, ResolvedBlock } from '../../../../server/studio/app.ts'
 import type { MeasureGroup, MeasurePage, RecordDetail, RecordPage, RecordRow, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
 import type { Sheet } from '../../../../server/registers/model.ts'
 import { showDay } from '../../../../server/workflow/day.ts'
+import { tallyOf } from '../../../../server/workspaces/tally.ts'
 import { OUTCOME, dayOf, monthName } from './view.ts'
 
 export type RecordQuery = { scope?: Scope; stages?: string[]; q?: string; limit?: number; offset?: number }
 export type MeasureQuery = Measure & Pick<RecordQuery, 'scope' | 'stages'>
 // record: open a case to read it. task: open a case on the step that waits for the viewer. Both carry the case id.
-// waiting: list every case that waits for the viewer, on these steps when there are any.
-export type BlockAct = Action | { kind: 'record'; id: string } | { kind: 'task'; id: string } | { kind: 'waiting'; stages?: string[] }
+// list: the application's list, narrowed to this (view.ts placeCode).
+export type BlockAct = Action | { kind: 'record'; id: string } | { kind: 'task'; id: string } | { kind: 'list'; at: string }
 // A new object means the data may have changed: every block reads again.
 export interface BlockData {
   records(q: RecordQuery): Promise<RecordPage>
@@ -80,17 +81,18 @@ export function sampleData(app: WorkspaceView): BlockData {
     }
   })
   const first = rows[0]!
-  const inScope = (scope: Scope) => rows.filter((r) => scope === 'all' || (scope === 'mine' ? r.mine : scope === 'waiting' ? r.taskId : r.outcome !== 'open'))
+  const inScope = (scope: Scope) => rows.filter((r) => scope === 'all' || (scope === 'mine' ? r.mine : scope === 'waiting' ? r.taskId : (r.outcome === 'open') === (scope === 'open')))
   return {
     async records({ scope = 'all', stages, q = '', limit = 50, offset = 0 }) {
       const seen = inScope(scope)
       const counts: Record<string, number> = {}
       for (const r of seen) { const k = r.step?.id ?? r.outcome; counts[k] = (counts[k] ?? 0) + 1 }
-      const found = seen.filter((r) => (!stages?.length || (r.step && stages.includes(r.step.id))) && r.title.toLocaleLowerCase('vi').includes(q.trim().toLocaleLowerCase('vi')))
-      return { rows: found.slice(offset, offset + limit), total: found.length, counts, truncated: false }
+      const found = seen.filter((r) => (!stages?.length || stages.includes(r.step?.id ?? r.outcome)) && r.title.toLocaleLowerCase('vi').includes(q.trim().toLocaleLowerCase('vi')))
+      return { rows: found.slice(offset, offset + limit), total: found.length, counts, tally: tallyOf(rows), truncated: false }
     },
     async measure(q) { return measureRows(inScope(q.scope ?? 'all').filter((r) => !q.stages?.length || q.stages.includes(r.step?.id ?? r.outcome)), app.steps, q) },
-    record: { row: first, events: [{ at: first.startedAt, text: app.create }, ...(first.step ? [{ at: first.startedAt, text: first.step.name }] : [])], done: [] },
+    record: { row: first, events: [{ at: first.startedAt, text: app.create }, ...(first.step ? [{ at: first.startedAt, text: first.step.name }] : [])], done: [], holders: [],
+      steps: app.steps.map((s) => ({ id: s.id, name: s.name, state: s.id === first.step?.id ? 'current' as const : 'next' as const })) },
     async register(id) {
       return { id, name: 'Sổ dữ liệu', revision: 1, parent: null, manage: false, edit: false, links: [],
         fields: [{ name: 'Nội dung', type: 'text', required: true }, { name: 'Ngày', type: 'date', required: false }],
