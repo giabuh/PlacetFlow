@@ -3,6 +3,7 @@
 import type { Measure } from '../../../../server/studio/workspace.ts'
 import type { FlowField } from '../../../../server/studio/app.ts'
 import type { MeasurePage, RecordPage, RecordRow, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
+import { isDay } from '../../../../server/workflow/day.ts'
 import { date, dateTime, number } from '../../core/format.ts'
 import { parseLocation } from '../requests/device/capture.ts'
 
@@ -30,7 +31,6 @@ export function boardColumns(steps: Steps, page: RecordPage, { stages, searching
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
-const isDay = (v: string) => DAY.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v
 // The day in Vietnam (UTC+7, no summer time) as yyyy-mm-dd; '' for anything that is not a time.
 export function dayOf(at: RecordValue | undefined): string {
   if (typeof at !== 'string' || !/^\d{4}-\d{2}-\d{2}(T|$)/.test(at)) return ''
@@ -38,11 +38,13 @@ export function dayOf(at: RecordValue | undefined): string {
   const ms = Date.parse(at)
   return Number.isNaN(ms) ? '' : new Date(ms + 7 * 3600_000).toISOString().slice(0, 10)
 }
+// The first date field with a value, else the first field that holds nothing but days (forms made before there were date fields).
 export function calendarField(fields: FlowField[], rows: RecordRow[]): FlowField | undefined {
-  return fields.find((f) => {
+  const holdsDays = (f: FlowField) => {
     const filled = rows.map((r) => r.values[f.id]).filter((v) => v !== null && v !== undefined && v !== '')
     return filled.length > 0 && filled.every((v) => dayOf(v))
-  })
+  }
+  return fields.find((f) => f.type === 'date' && holdsDays(f)) ?? fields.find(holdsDays)
 }
 export const dayIn = (row: RecordRow, field: FlowField | undefined): string => dayOf(field ? row.values[field.id] : row.startedAt)
 export const shiftMonth = (month: string, by: number): string => {

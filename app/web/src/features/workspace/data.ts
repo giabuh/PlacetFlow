@@ -5,6 +5,7 @@ import type { Action, Measure, Scope } from '../../../../server/studio/workspace
 import type { FlowField, ResolvedBlock } from '../../../../server/studio/app.ts'
 import type { MeasureGroup, MeasurePage, RecordDetail, RecordPage, RecordRow, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
 import type { Sheet } from '../../../../server/registers/model.ts'
+import { showDay } from '../../../../server/workflow/day.ts'
 import { OUTCOME, dayOf, monthName } from './view.ts'
 
 export type RecordQuery = { scope?: Scope; stages?: string[]; q?: string; limit?: number; offset?: number }
@@ -52,7 +53,7 @@ export function measureRows(rows: RecordRow[], steps: { id: string; name: string
     const month = dayOf(r.startedAt).slice(0, 7), value = String(r.values[field ?? ''] ?? '').trim()
     if (by === 'stage') add(r.step?.id ?? r.outcome, r.step?.name ?? '', 1, valueOf(r))
     if (by === 'month') add(month, monthName(month), 1, valueOf(r))
-    if (by === 'field') add(value, value || 'Chưa điền', 1, valueOf(r))
+    if (by === 'field') add(value, String(showDay(value)) || 'Chưa điền', 1, valueOf(r))
   }
   const list = [...groups.values()]
   if (by === 'month') list.sort((a, b) => a.key.localeCompare(b.key))

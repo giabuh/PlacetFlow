@@ -12,6 +12,8 @@ import { parsePack } from './parse.ts'
 import { listPlugins } from '../plugins/registry.ts'
 import { installPack } from './install.ts'
 import { futureRoles } from './future-roles.ts'
+import { parseXml } from '../workflow/bpmn.ts'
+import { endWarnings, flowGraph } from '../workflow/progress.ts'
 import { suggestProcesses, promptData } from './de-xuat.ts'
 import type { FastifyInstance, FastifyRequest, InjectOptions } from 'fastify'
 import type { AppDeps } from '../index.ts'
@@ -82,8 +84,11 @@ export function goiRoutes(app: FastifyInstance, { gw, bffToken, deps: { chat = r
     const processes: GoiPreviewResponse['processes'] = []
     for (const p of pack.packages) {
       const r = await call('POST', '/api/admin/processes/preview', { files: p.files })
-      if (r.status === 200 && r.body!.ok) processes.push({ key: p.key, name: r.body!.name as string, status: r.body!.replaces ? 'update' : 'new' })
-      else {
+      if (r.status === 200 && r.body!.ok) {
+        const bpmn = p.files.find((f) => f.name.endsWith('.bpmn20.xml'))!
+        pack.warnings.push(...endWarnings(flowGraph(parseXml(bpmn.content))).map((m) => `Quy trình ${p.key}: ${m}`))
+        processes.push({ key: p.key, name: r.body!.name as string, status: r.body!.replaces ? 'update' : 'new' })
+      } else {
         // A group of a unit this same pack creates does not exist yet: the real upload checks it again at the end.
         const said: string[] = r.body?.problems as string[] ?? [r.body?.message as string ?? `lỗi ${r.status}`]
         const real = said.filter((m) => !m.startsWith('Nhóm duyệt chưa có'))

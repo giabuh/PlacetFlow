@@ -45,6 +45,7 @@ test('only review and staff steps load the panel; a process without amount and u
   assert.deepEqual(await fetchImpact(get, { id: 't 1', mode: 'review' }), { impact: { level: 'cao' }, error: '' })
   assert.deepEqual(asked, ['/tasks/t%201/impact'])
   assert.deepEqual(await fetchImpact(get, { id: 't2', mode: 'supplement' }), { impact: null, error: '' })
+  assert.deepEqual(await fetchImpact(get, { id: 't2', mode: 'staff', expense: false }), { impact: null, error: '' }, 'the task said there is no expense, so nothing is asked')
   assert.equal(asked.length, 1)
   const fail = (status: number, message: string) => async () => { throw Object.assign(new Error(message), { status }) }
   assert.deepEqual(await fetchImpact(fail(404, 'không có'), { id: 't3', mode: 'staff' }), { impact: null, error: '' })

@@ -34,6 +34,11 @@ test('without an application the page says what happens next, and an administrat
   assert.equal((await mount([], { roles: ['quan-tri-quy-trinh'] })).need('apps-create').props.href, '#/khung-ve')
 })
 
+test('an administrator who already has applications can make another from the same page; nobody else is offered it', async () => {
+  assert.equal((await mount([app()], { roles: ['quan-tri-quy-trinh'] })).need('apps-create').props.href, '#/khung-ve')
+  assert.equal((await mount([app()])).el('apps-create'), null)
+})
+
 test('a failed read is an error with a way to try again, not an empty list; known applications stay', async () => {
   const page = await mount(apiError(502, { message: 'Nền tảng từ chối yêu cầu' }))
   assert.doesNotMatch(page.text, /chưa có ứng dụng/)

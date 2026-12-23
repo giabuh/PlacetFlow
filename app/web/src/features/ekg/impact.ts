@@ -93,7 +93,8 @@ export async function fetchSimilar(get: <T = unknown>(path: string) => Promise<T
 }
 
 // A review or staff step asks; a 404 (no amount and charged unit in this process) shows nothing, another failure says so.
-export async function fetchImpact<T = TaskImpactResponse>(get: (path: string) => Promise<T>, task: { id: string; mode: string }): Promise<{ impact: T | null; error: string }> {
+export async function fetchImpact<T = TaskImpactResponse>(get: (path: string) => Promise<T>, task: { id: string; mode: string; expense?: boolean }): Promise<{ impact: T | null; error: string }> {
+  if (task.expense === false) return { impact: null, error: '' }
   if (task.mode !== 'review' && task.mode !== 'staff') return { impact: null, error: '' }
   try {
     return { impact: await get(`/tasks/${encodeURIComponent(task.id)}/impact`), error: '' }

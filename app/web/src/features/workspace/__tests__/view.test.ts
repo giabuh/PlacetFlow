@@ -35,6 +35,10 @@ test('the calendar uses the first field that holds dates, else the start time', 
   const fields = [{ id: 'ten', name: 'Tên', type: 'string', required: true }, { id: 'hen', name: 'Hẹn', type: 'string', required: false }]
   assert.equal(calendarField(fields, [row('1', 'a', { values: { ten: 'x', hen: '2026-02-03' } }), row('2', 'a', { values: { ten: 'y', hen: null } })])?.id, 'hen')
   assert.equal(calendarField(fields, [row('1', 'a', { values: { ten: 'x', hen: '2026-02-31' } })]), undefined, 'not a day of any month')
+  // A field declared a date wins over text that happens to hold days.
+  const due = { id: 'han', name: 'Hạn', type: 'date', required: false }
+  assert.equal(calendarField([...fields, due], [row('1', 'a', { values: { ten: 'x', hen: '2026-02-03', han: '2026-02-05' } })])?.id, 'han')
+  assert.equal(calendarField([...fields, due], [row('1', 'a', { values: { ten: 'x', hen: '2026-02-03', han: null } })])?.id, 'hen')
 })
 
 test('a day is the day in Vietnam', () => {

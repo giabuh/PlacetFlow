@@ -1,12 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
-import { test } from 'node:test'
+import { beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc, type MountedPage } from '../../../../dev/mount-sfc.mts'
 import { labels, pick, shown } from '../../canvas/__tests__/pick.ts'
 import { renderSfc } from '../../../../dev/render-sfc.mts'
 import { impact, taskDetail } from '../../../../dev/fixtures.ts'
+import { forgetForms } from '../keep-forms.ts'
+import { answersOf, keepAnswers } from '../step-answers.ts'
+
+beforeEach(() => forgetForms())
 
 type FormItemLike = { id: string; [k: string]: unknown }
+
+test('a step opened again names the files and captures to add again', async () => {
+  const task = { ...taskDetail('task-1'), id: 'task-anh', mode: 'staff', form: [{ id: 'ghi', name: 'Ghi nhận', type: 'string', writable: true, value: '' }, { id: 'anh', name: 'Ảnh hiện trường', type: 'string', device: 'photo', writable: true, value: '' }] }
+  keepAnswers(task as unknown as Parameters<typeof keepAnswers>[0], { ghi: 'Đã đo', anh: '["a/b.jpg"]' })
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '' } as Parameters<typeof mountSfc>[1]) as MountedPage
+  assert.equal(page.need('f-ghi').value, 'Đã đo')
+  assert.match(page.text, /bạn cần thêm lại: Ảnh hiện trường\./)
+  page.unmount()
+  assert.deepEqual([...answersOf('task-anh')!.again], ['anh'], 'still named after leaving again')
+})
+
+test('a drafted question goes after what the reviewer wrote, and drafting again replaces only the draft', async () => {
+  const drafts = ['Bổ sung báo giá.', 'Bổ sung hợp đồng.']
+  const task = taskDetail('task-tp1')
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '', callApi: async (path: string) => path.endsWith('/clarification') ? { comment: drafts.shift() } : {} } as Parameters<typeof mountSfc>[1]) as MountedPage
+  ;(page.need('f-comment').props['onUpdate:modelValue'] as (v: string) => void)('Tôi đã gọi điện.')
+  await page.settle()
+  await page.press('Trả lại kèm câu hỏi đã soạn')
+  assert.equal(page.need('f-comment').value, 'Tôi đã gọi điện.\nBổ sung báo giá.')
+  await page.press('Trả lại kèm câu hỏi đã soạn')
+  assert.equal(page.need('f-comment').value, 'Tôi đã gọi điện.\nBổ sung hợp đồng.')
+  page.unmount()
+})
 
 test('supplement task leads with an amber alert showing what the reviewer asked, without old "Ý kiến trước:" or AI block', async () => {
   const supplement = taskDetail('task-supp')

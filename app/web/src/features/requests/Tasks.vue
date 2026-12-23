@@ -18,6 +18,7 @@ import { VERDICT_LABEL, IMPACT_LABEL, toneOf } from '../../ui/status.ts'
 import { dateTime } from '../../core/format.ts'
 import { filterRows } from '../../ui/table.ts'
 import { toast } from '../../ui/toast.ts'
+import KeptAnswers from './KeptAnswers.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -112,6 +113,7 @@ const handledColumns = [
 
 <template>
   <div class="flex flex-col gap-4">
+    <KeptAnswers />
     <div v-if="(hasReview && goiY) || sapXep" class="flex flex-wrap items-center gap-2">
       <button v-if="hasReview && goiY" id="goi-y-lam-giup" type="button" :disabled="!!busy"
         class="inline-flex cursor-pointer items-center gap-1.5 rounded-pill border border-blue bg-blue-tint px-3 py-1.5 text-small font-semibold text-blue hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-55"

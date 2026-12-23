@@ -1,20 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-// The unfinished start forms of this browser tab, one per process, in memory only: what was typed, the id that makes sending
-// it again safe, and the record it was started from. Both places that show a start form (#/quy-trinh/:key and the create page
+// The unfinished start forms of this browser tab, one per process: what was typed, the id that makes sending it again safe, and the
+// record it was started from. keep-forms.ts carries them over a reload. Both places that show a start form (#/quy-trinh/:key and the create page
 // of an application) read the same one, so leaving and coming back loses nothing and never sends a second id.
 import { reactive } from 'vue'
 import type { ParsedRoute } from '../../core/router.ts'
 import { keepValues, type FieldShape } from './assistance.ts'
 import { parseLocation } from './device/capture.ts'
+import { readDay, showDay } from '../../../../server/workflow/day.ts'
 import type { FormFieldView } from './Fields.vue'
 
 type Process = { id: string; key: string; fields: FormFieldView[] }
 // record: the open case the form was started from. filled: the start fields that came from it.
 export type Origin = { record: string; title: string; back: ParsedRoute; filled: string[] }
+// Values from elsewhere (a record, the assistant) for a form that already holds typed work: the person chooses (NewRequest.vue).
+type Offer = Partial<StartDraft>
 export type StartDraft = {
   definition: string
-  fields: FieldShape[]
+  fields: Shape[]
   values: Record<string, string>
+  given: { values: Record<string, string>; prompt: string } // what it was opened with: anything else was typed
+  offer?: Offer
+  again?: string[] // files and captures a reload could not keep
   requestId: string
   prompt: string
   notice: string
@@ -22,15 +28,32 @@ export type StartDraft = {
   aiExternal: boolean
   from?: Origin
 }
-const drafts = reactive(new Map<string, StartDraft>())
+export const drafts = reactive(new Map<string, StartDraft>())
 export const draftOf = (key: string): StartDraft | undefined => drafts.get(key)
 
 // Not crypto.randomUUID, which a page served over plain HTTP does not have.
 const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
-const shapes = (p: Process): FieldShape[] => p.fields.map(({ id, type, name }) => ({ id, type, name }))
+type Shape = FieldShape & { device?: string }
+const shapes = (p: Process): Shape[] => p.fields.map(({ id, type, name, device }) => ({ id, type, name, device }))
 
 export function newDraft(p: Process, over: Partial<StartDraft> = {}): void {
-  drafts.set(p.key, { definition: p.id, fields: shapes(p), values: {}, requestId: newId(), prompt: '', notice: '', ai: false, aiExternal: false, ...over })
+  drafts.set(p.key, { definition: p.id, fields: shapes(p), values: {}, given: { values: {}, prompt: '' }, requestId: newId(), prompt: '', notice: '', ai: false, aiExternal: false, ...over })
+}
+function typed(d: StartDraft): boolean {
+  const text = (v: unknown) => String(v ?? '').trim()
+  return text(d.prompt) !== text(d.given.prompt) || !!d.again?.length || [...new Set([...Object.keys(d.values), ...Object.keys(d.given.values)])].some((id) => text(d.values[id]) !== text(d.given.values[id]))
+}
+// For values that came from elsewhere. A form nobody changed since it was opened is simply replaced.
+export function offerDraft(p: Process, values: Offer): void {
+  const over = { ...values, given: { values: { ...values.values }, prompt: values.prompt ?? '' } }
+  const draft = drafts.get(p.key)
+  if (draft && typed(draft)) draft.offer = over
+  else newDraft(p, over)
+}
+export function answerOffer(p: Process, take: boolean): void {
+  const draft = drafts.get(p.key)
+  if (take) newDraft(p, draft?.offer)
+  else if (draft) draft.offer = undefined
 }
 // The form of this process opens: with what was left in it, moved to the newest version when there is one.
 export function openDraft(p: Process): void {
@@ -45,6 +68,7 @@ export function openDraft(p: Process): void {
 }
 
 const FILES = new Set(['file', 'photo', 'signature'])
+export const isCapture = (f: { id: string; type: string; device?: string | null }): boolean => FILES.has(f.type) || FILES.has(f.device ?? '') || f.device === 'location' || f.id === 'attachment'
 // A value read elsewhere (a record, a register row) as this form holds it; undefined when it does not fit. A choice is shown by
 // its name and held by its id. A file never moves: what a record shows of it is a count or a name.
 export function fitValue(field: FormFieldView, value: unknown, source = ''): string | undefined {
@@ -54,18 +78,22 @@ export function fitValue(field: FormFieldView, value: unknown, source = ''): str
   if (!text) return undefined
   if (field.type === 'enum') return (field.enumValues?.find((v) => v.id === text) ?? field.enumValues?.find((v) => v.name === text))?.id
   if (field.type === 'long') return Number.isSafeInteger(Number(text)) ? String(Number(text)) : undefined
+  if (field.type === 'date') return /^[\d/.-]+$/.test(text) ? readDay(text) ?? undefined : undefined
+  if (source === 'date') return String(showDay(text))
   if (field.device === 'location') return parseLocation(text) ? text : undefined
   return source === 'location' ? undefined : text
 }
 
 // Opens the form of p for an open record. sources: the record's own field types, by field id. The same record again
-// finds the form as it was left; another start replaces it, since one form about two cases would mix them.
+// finds the form as it was left; another start replaces an untouched form and asks about a typed one, since one form about two
+// cases would mix them.
 export function startFrom(p: Process, record: { id: string; title: string; values: Record<string, unknown> }, map: Record<string, string>, sources: Record<string, string>, back: ParsedRoute): void {
-  if (drafts.get(p.key)?.from?.record === record.id) { drafts.get(p.key)!.from!.back = back; return }
+  const same = drafts.get(p.key)
+  if (same?.from?.record === record.id) { same.from.back = back; same.offer = undefined; return }
   const values = Object.fromEntries(Object.entries(map).flatMap(([to, from]) => {
     const field = p.fields.find((f) => f.id === to && f.writable)
     const value = field && Object.hasOwn(record.values, from) ? fitValue(field, record.values[from], sources[from]) : undefined
     return value === undefined ? [] : [[to, value] as const]
   }))
-  newDraft(p, { values, from: { record: record.id, title: record.title, back, filled: Object.keys(values) } })
+  offerDraft(p, { values, from: { record: record.id, title: record.title, back, filled: Object.keys(values) } })
 }

@@ -13,7 +13,11 @@ import BlockState from './BlockState.vue'
 
 const props = defineProps<{ block: ResolvedBlock }>()
 const page = usePage()
-const { found, error, loading, load } = useFigures(() => props.block.measure ? { ...props.block.measure, scope: props.block.scope, stages: props.block.stages } : null, () => ({ scope: props.block.scope, limit: 1 }))
+// app.waiting is the whole application's. A block that shows less counts what waits among its own cases: a question takes one
+// scope, so for the viewer's own cases the rows that wait are read (at most what the server gives at once) and counted here.
+const narrowed = computed(() => !!props.block.stages?.length || (props.block.scope ?? 'all') !== 'all')
+const { found, error, loading, load } = useFigures(() => props.block.measure ? { ...props.block.measure, scope: props.block.scope, stages: props.block.stages } : null, () => ({ scope: props.block.scope, limit: 1 }),
+  () => narrowed.value && props.block.scope !== 'done' ? { scope: 'waiting', stages: props.block.stages, limit: props.block.scope === 'mine' ? 2000 : 1 } : null)
 const items = computed((): Figure[] => {
   const { app } = page.value
   if (found.value?.measured) return figures(props.block.measure ?? {}, found.value.measured, fieldsOf(app))
@@ -21,8 +25,10 @@ const items = computed((): Figure[] => {
   if (!counts) return []
   const only = props.block.stages?.length ? new Set(props.block.stages) : null
   const open = Object.entries(counts).filter(([id]) => !Object.hasOwn(OUTCOME, id) && (!only || only.has(id)))
+  const waits = found.value?.waiting
+  const waiting = !narrowed.value ? app.waiting : props.block.scope === 'mine' ? waits?.rows.filter((r) => r.mine).length : waits?.total
   return [
-    { id: 'waiting', label: 'Cần bạn xử lý', value: app.waiting },
+    ...(waiting === undefined ? [] : [{ id: 'waiting', label: 'Cần bạn xử lý', value: waiting }]),
     { id: 'open', label: 'Đang thực hiện', value: open.reduce((n, [, v]) => n + v, 0) },
     ...(only ? [] : [{ id: 'approved', label: OUTCOME.approved, value: counts.approved ?? 0 },
       ...(['rejected', 'cancelled'] as const).filter((id) => counts[id]).map((id) => ({ id, label: OUTCOME[id], value: counts[id]! }))]),
@@ -42,7 +48,7 @@ const columns = computed(() => page.value.device === 'phone' ? 'grid-cols-2' : {
             <dd class="font-display text-page font-extrabold tabular-nums wrap-anywhere">{{ number(f.value, 2) }}</dd>
           </div>
         </dl>
-        <p v-if="found!.measured?.truncated ?? found!.page?.truncated" class="border-t border-ash px-4 py-2 text-small text-amber">Có quá nhiều {{ inline(page.app.subject) }} nên số liệu chưa tính hết.</p>
+        <p v-if="found!.measured?.truncated ?? (found!.page?.truncated || found!.waiting?.truncated)" class="border-t border-ash px-4 py-2 text-small text-amber">Có quá nhiều {{ inline(page.app.subject) }} nên số liệu chưa tính hết.</p>
       </BlockState>
     </div>
   </section>

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, inject, nextTick, ref, watch } from 'vue'
+import { computed, inject, nextTick, ref, watch, watchEffect } from 'vue'
 import { NAVIGATE, ROUTE } from '../../core/run.ts'
 import { t, T } from '../../core/terms.ts'
 import type { ProcessCatalogItem, RequestListItem } from '../../../../server/requests/types.ts'
@@ -13,6 +13,7 @@ import { useModal } from '../../ui/modal.ts'
 import { taskAction } from './inbox.ts'
 import { nounOf, useApplications } from './applications.ts'
 import { workbench, type WorkItem } from './workbench.ts'
+import KeptAnswers from './KeptAnswers.vue'
 
 const props = defineProps<{ tasks: WorkItem[]; processes: Pick<ProcessCatalogItem, 'key' | 'congKhai' | 'workspace'>[]; requests: RequestListItem[]; busy: string; loaded: boolean; error: string; pending?: string | null; passkey?: boolean }>()
 import { mockApi as sample } from '../../core/api.ts'
@@ -32,7 +33,13 @@ const waiting = computed(() => board.value.groups.reduce((count, group) => count
 // A long group opens a page at a time; the open task always stays in it, so closing it can put the focus back.
 const PAGE = 20
 const limit = ref<Record<string, number>>({})
-const rowsOf = (g: { key: string; items: WorkItem[] }) => g.items.slice(0, Math.max(limit.value[g.key] ?? PAGE, g.items.findIndex(r => r.id === route.value.query.viec) + 1))
+const rowsOf = (g: { key: string; items: WorkItem[] }) => g.items.slice(0, limit.value[g.key] ?? PAGE)
+watchEffect(() => {
+  for (const g of board.value.groups) {
+    const place = g.items.findIndex(r => r.id === route.value.query.viec) + 1
+    if (place > (limit.value[g.key] ?? PAGE)) limit.value[g.key] = place
+  }
+})
 const list = ref<HTMLElement | null>(null)
 function open(row: WorkItem) {
   navigate('workbench', {}, { ...filters.value, viec: row.id })
@@ -74,6 +81,7 @@ watch([() => selected.value?.id, mode], async () => {
       </div>
     </div>
     <UiAlert v-if="loaded && route.query.viec && !selected && !busy" tone="wait">Việc này không còn trong danh sách được giao.</UiAlert>
+    <KeptAnswers v-if="!selected" />
     <div class="flex min-w-0 flex-col-reverse gap-5 lg:flex-row">
       <div v-if="!selected || mode !== 'page'" ref="list" tabindex="-1" aria-label="Danh sách công việc"
         class="min-w-0 space-y-4" :class="selected && mode === 'panel' ? 'hidden lg:block lg:w-64 lg:shrink-0' : 'w-full'">
@@ -104,7 +112,7 @@ watch([() => selected.value?.id, mode], async () => {
               </li>
             </ul>
             <div v-if="rowsOf(g).length < g.items.length" class="border-t border-ash px-4.5 py-3">
-              <UiButton :id="`more-${g.key}`" size="sm" @click="limit[g.key] = rowsOf(g).length + PAGE">Hiện thêm {{ Math.min(PAGE, g.items.length - rowsOf(g).length) }} việc</UiButton>
+              <UiButton :id="`more-${g.key}`" size="sm" :disabled="!!busy || !!selected" @click="limit[g.key] = rowsOf(g).length + PAGE">Hiện thêm {{ Math.min(PAGE, g.items.length - rowsOf(g).length) }} việc</UiButton>
             </div>
           </UiPanel>
         </template>

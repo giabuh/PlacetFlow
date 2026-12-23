@@ -27,6 +27,9 @@ import HangCho from './features/hang-cho/HangCho.vue'
 import { coHang, tongCho } from './features/hang-cho/hang-cho.ts'
 import type { HangCho as HangChoData } from '../../server/dich-vu/types.ts'
 import TaskDetail from './features/requests/TaskDetail.vue'
+import KeptAnswers from './features/requests/KeptAnswers.vue'
+import { loseAnswers } from './features/requests/step-answers.ts'
+import { forgetForms, keepForms } from './features/requests/keep-forms.ts'
 import Documents from './features/documents/Documents.vue'
 import Admin from './features/workflow/Admin.vue'
 import Passkey from './features/account/Passkey.vue'
@@ -91,6 +94,11 @@ type IssuingQuyen = DocumentPermissionResponse
 type TokenClaims = NonNullable<typeof kc.tokenParsed> & { family_name?: string; given_name?: string; name?: string; preferred_username: string }
 const me = kc.tokenParsed! as TokenClaims
 const roles = me.realm_access?.roles ?? []
+keepForms((() => { try { return sessionStorage } catch { return null } })(), me.sub)
+function logout() {
+  forgetForms()
+  kc.logout()
+}
 const error = ref('')
 const busy = ref('')
 const reloads = ref(0)
@@ -260,6 +268,7 @@ watch(taskId, (id, previous) => {
   // Remove the finished selection without adding a broken entry to browser history.
   const { name, query } = route.value
   if (!id && previous && name === 'workbench' && query.viec === previous) {
+    loseAnswers(previous)
     const { mot, hai, kieu, tu: origin } = query
     location.replace(routeOf('workbench', {}, { mot, hai, kieu, tu: origin }))
     onHash()
@@ -272,6 +281,7 @@ watch(taskId, (id, previous) => {
       const found = await api<AppTaskDetail>(`/tasks/${encodeURIComponent(id)}`)
       if (taskId.value === id) task.value = found
     } catch (e) {
+      if ([403, 404].includes((e as { status?: number })?.status ?? 0)) loseAnswers(id)
       if (taskId.value === id) taskError.value = (e as Error)?.message || 'Lỗi không rõ'
     }
   })
@@ -357,9 +367,9 @@ const user = { name: personName(me), username: me.preferred_username }
 const unit = computed(() => roleLabel(roles, roleCatalog.value))
 
 // A click on the item already lit does nothing: "Hộp việc" with a task open keeps the task and what was typed into it.
-// An application's own item leads back to its first page.
+// An application's own item leads back to its first page, and the canvas to the list it was opened from (its draft is kept).
 function openItem(id: string) {
-  if (id === current.value && !['appPage', 'appCase'].includes(route.value.name)) return
+  if (id === current.value && !['appPage', 'appCase', 'canvas', 'canvasOpen'].includes(route.value.name)) return
   const { name, params } = routeOfItem(id, navCtx.value)
   navigate(name, params)
 }
@@ -382,10 +392,10 @@ onBeforeUnmount(() => {
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
-  <Apps v-else-if="route.name === 'home'" :user="user" :nav-context="navCtx" :tasks="tasks" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
+  <Apps v-else-if="route.name === 'home'" :user="user" :nav-context="navCtx" :tasks="tasks" :task-count="tasks.length" :busy="busy" @logout="logout" />
   <AppShell v-else :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'overview'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
     :crumb="crumbOf(route, extra, inbox)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
-    @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
+    @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="logout">
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
     <Overview v-if="route.name === 'overview'" :apps="apps" :busy="busy" :hoi-dap="hoiDap.xem" />
     <!-- The assistant on every page; the canvas needs the whole screen. -->
@@ -410,6 +420,7 @@ onBeforeUnmount(() => {
     <TaskDetail v-if="route.name === 'task' && task" :task="task" :busy="busy" @back="toInbox" @done="onCompleted" />
     <UiPanel v-if="route.name === 'task' && taskError">
       <UiAlert tone="error">Không mở được {{ t('hoSo') }} này: {{ taskError }}</UiAlert>
+      <KeptAnswers class="mt-4" />
       <UiButton variant="primary" class="mt-4" @click="toInbox">Về {{ t('hopViec') }}</UiButton>
     </UiPanel>
     <Documents v-if="route.name === 'docs'" :busy="busy" />

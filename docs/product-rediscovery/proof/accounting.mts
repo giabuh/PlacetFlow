@@ -2,11 +2,13 @@
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
 import { openEarlierVersion } from './earlier-version.mts'
+import { steady } from './steady.mts'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
 const ctx = await browser.newContext({ viewport: { width: Number(process.env.WIDTH || 1440), height: 900 }, reducedMotion: 'reduce' })
 ctx.setDefaultTimeout(12000)
 const admin = await ctx.newPage()
+await steady(admin)
 const errors: string[] = []
 admin.on('pageerror', e => { errors.push(e.message); console.error(e.message) })
 const base = 'http://127.0.0.1:' + (process.env.VITE_PORT || '5196')

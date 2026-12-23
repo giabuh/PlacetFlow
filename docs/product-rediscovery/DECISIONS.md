@@ -220,3 +220,12 @@ The Phase 3B measurement showed no benefit from React that would justify a secon
 ## D41 · DELEGATED · Packages carry group slots · 2026-12-22
 
 Package format 3 names the groups a solution needs. Local role codes, register identifiers and records never travel. The installing administrator maps each slot. Formats 1 and 2 remain readable.
+
+## D42 · DELEGATED · A date is a string the definition marks · 2026-12-23
+
+A date field stores `YYYY-MM-DD`. Its form property stays `type="string"` and its ID is listed in the `dateFields` data object, so the engine converts nothing and deployed definitions stay valid. It is kept apart from `deviceFields` because device rules (black box, no AI, no plugin, never printed) must not apply to it.
+The server turns the mark into the form type `date` once, when it reads a form, and refuses a day that does not exist. The alternative was the engine's own date type, which would have changed variable types for rules, packages and every reader.
+
+## D43 · DELEGATED · An audience never takes away an action · 2026-12-23
+
+The audience of a page decides who gets the customized page. It never takes away an action. Whoever may start a case, handles a step or may open the application, and is outside the audience, gets the generated page in its place. This follows from D39: layout neither grants nor removes rights. Pages the administrator added stay hidden from everyone outside their audience. The alternative was to refuse such a release, which would have left dead ends in the ones already published.

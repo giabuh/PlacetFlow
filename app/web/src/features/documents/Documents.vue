@@ -313,7 +313,7 @@ watch(inject(RELOAD)!, load)
           <select v-if="f.type === 'enum'" :id="`cap-lai-${f.id}`" v-model="reissuing.values[f.id]" :class="input">
             <option v-for="o in f.enumValues" :key="o.id" :value="o.id">{{ o.name }}</option>
           </select>
-          <input v-else :id="`cap-lai-${f.id}`" v-model="reissuing.values[f.id]" :type="f.type === 'long' ? 'number' : 'text'" :class="input" />
+          <input v-else :id="`cap-lai-${f.id}`" v-model="reissuing.values[f.id]" :type="f.type === 'long' ? 'number' : f.type === 'date' ? 'date' : 'text'" :class="input" />
         </UiField>
         <!-- Not cap-lai-*: those ids are the form's own fields, and a form may have one named "note". -->
         <UiField id="ly-do-cap-lai" label="Lý do cấp lại (ghi vào sổ)" required>

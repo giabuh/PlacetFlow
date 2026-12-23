@@ -5,6 +5,7 @@ import { gzipSync } from 'node:zlib'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
 import { openEarlierVersion } from './earlier-version.mts'
+import { steady } from './steady.mts'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright')
 const { build } = require('../../../app/node_modules/esbuild')
@@ -39,6 +40,7 @@ console.log('Isolated React control bytes (minified / gzip)', bundle.contents.le
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
 const page = await browser.newPage({ viewport:{ width:1440,height:900 }, reducedMotion:'reduce' })
 page.setDefaultTimeout(10000)
+await steady(page)
 const errors: string[] = []
 page.on('pageerror', e => errors.push(e.message))
 const el = (name: string) => page.locator('#studio-' + name)

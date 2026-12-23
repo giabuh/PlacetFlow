@@ -2,7 +2,7 @@
 <!-- New request for the process `processKey` (route #/quy-trinh/:key, and the create page of its application); its form comes from
      the BPMN file. What is typed lives in start.ts, so a half-filled form survives a visit to another page until it is sent. -->
 <script setup lang="ts">
-import { ref, computed, watch, inject, nextTick, onActivated, type PropType } from 'vue'
+import { ref, computed, watch, inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, type PropType } from 'vue'
 import type { BaiHocCanhBaoResponse } from '../../../../server/ekg/types.ts'
 import type { PreflightResponse, ProcessCatalogItem, UploadFileResponse } from '../../../../server/requests/types.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
@@ -11,7 +11,7 @@ import { t, T } from '../../core/terms.ts'
 import { routeOf } from '../../core/router.ts'
 import { diVaoSo } from './cong-khai.ts'
 import { mergeDraft } from './assistance.ts'
-import { draftOf, newDraft, openDraft } from './start.ts'
+import { answerOffer, draftOf, newDraft, offerDraft, openDraft } from './start.ts'
 import RegisterMatch from './RegisterMatch.vue'
 import type { WorkspaceView } from '../../../../server/workspaces/types.ts'
 import { layNhap, nhapMoi, type KeptDraft } from '../tro-ly/nhap.ts'
@@ -78,15 +78,15 @@ async function loadLessons(processId: string, key: string) {
 }
 
 // The notice is the assistant's (a draft it filled), not a version change: it carries the AI mark.
-const applyNhap = (p: ProcessOption, nhap: KeptDraft) => newDraft(p, { values: mergeDraft({}, nhap.values) as Record<string, string>, prompt: nhap.cau ?? '', ...(nhap.requestId && { requestId: nhap.requestId }),
+const applyNhap = (p: ProcessOption, nhap: KeptDraft) => offerDraft(p, { values: mergeDraft({}, nhap.values) as Record<string, string>, prompt: nhap.cau ?? '', ...(nhap.requestId && { requestId: nhap.requestId }),
   notice: 'Trợ lý đã điền sẵn từ bản nháp. Hãy kiểm tra từng ô trước khi gửi.', ai: true, aiExternal: !!nhap.aiNgoai })
 
 function pick(p: ProcessOption) {
   loadLessons(p.id, p.key)
   // A draft the assistant made for this process opens filled once; the person checks it before Gửi.
   const nhap = layNhap(p.key)
+  openDraft(p)
   if (nhap) applyNhap(p, nhap)
-  else openDraft(p)
   selected.value = p
 }
 
@@ -156,34 +156,47 @@ const draft = () => run('Trợ lý AI đang điền…', async () => {
 
 const upload = (event: Event, id: string) => run('Đang tải tệp…', async () => {
   const target = event.target as HTMLInputElement
-  const file = target.files?.[0]
+  const file = target.files?.[0], form = kept.value
   target.value = ''
   if (!file) return
   const { key } = await api<UploadFileResponse>('/files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } })
-  values.value = { ...values.value, [id]: key }
+  // The form the file was picked on, also when another one is open by now.
+  if (form) form.values = { ...form.values, [id]: key }
 })
 
 // An earlier try of this form was received with other values: the server says to look in the sender's list first.
 const received = ref(false)
 watch(selected, () => { received.value = false })
+// Kept alive or gone: an answer may come after the person opened something else.
+let here = true
+onActivated(() => { here = true })
+onDeactivated(() => { here = false })
+onBeforeUnmount(() => { here = false })
 const { fields, submit } = useFormSubmit(() => !!props.busy || !selected.value, () => run('Đang gửi…', async () => {
-  const processId = selected.value!.id
+  const sent = selected.value!, { requestId } = kept.value!, { subject, fromWorkflow } = props
+  const name = processTitle(sent), title = String(values.value.title ?? '').trim()
+  const open = () => here && selected.value?.key === sent.key
   received.value = false
   try {
-    await props.callApi('/requests', { method: 'POST', body: { processId, requestId: kept.value!.requestId, values: sendValues(selected.value!.fields, values.value) } })
+    await props.callApi('/requests', { method: 'POST', body: { processId: sent.id, requestId, values: sendValues(sent.fields, values.value) } })
   } catch (e) {
+    if (!open()) throw new Error(`Chưa gửi được “${name}”, nội dung vẫn còn trong biểu mẫu đó: ${(e as Error)?.message || 'Lỗi không rõ'}`)
     received.value = (e as ApiError).body?.code === 'record-conflict'
-    await onStale(e, processId)
+    await onStale(e, sent.id)
     return
   }
-  const name = processTitle(selected.value!), title = String(values.value.title ?? '').trim()
-  newDraft(selected.value!)
-  preflight.value = null
-  loadLessons(selected.value!.id, selected.value!.key)
+  // Only the form that was sent: by now another one may be open, or this one started again.
+  if (draftOf(sent.key)?.requestId === requestId) newDraft(sent)
+  if (open()) {
+    preflight.value = null
+    loadLessons(sent.id, sent.key)
+  }
   await refresh()
-  if (props.fromWorkflow) backToWorkflow()
-  else navigate('mine')
-  if (props.subject) toast({ title: `Đã gửi ${inline(props.subject)}${title && ` “${title}”`}`, message: 'Bạn theo dõi ở danh sách.' })
+  if (open()) {
+    if (fromWorkflow) backToWorkflow()
+    else navigate('mine')
+  }
+  if (subject) toast({ title: `Đã gửi ${inline(subject)}${title && ` “${title}”`}`, message: 'Bạn theo dõi ở danh sách.' })
   else toast({ title: `Đã gửi ${t('deNghi')} ${name}`, message: `Hệ thống đang kiểm tra ${t('hoSo')}, bạn theo dõi ở danh sách.` })
 }))
 
@@ -194,8 +207,11 @@ function fillFrom(row: Record<string, string>) {
   values.value = { ...values.value, ...row }
   toCode()
 }
+// Files and captures a reload could not keep, until they are added again.
+const addAgain = computed(() => selected.value?.fields.filter((f) => f.writable && kept.value?.again?.includes(f.id) && !values.value[f.id]).map((f) => f.name).join(', '))
 function leave() {
-  const back = kept.value?.from?.back
+  const back = (kept.value?.offer?.from ?? kept.value?.from)?.back
+  if (kept.value?.offer) answerOffer(selected.value!, false)
   if (back) navigate(back.name, back.params, back.query)
   else if (props.fromWorkflow) backToWorkflow()
   else navigate('catalog')
@@ -212,12 +228,22 @@ function leave() {
       </template>
     </UiPanel>
 
+    <UiPanel v-else-if="selected && kept?.offer" title="Biểu mẫu này đang có nội dung bạn điền dở">
+      <p class="max-w-prose text-body text-steel wrap-anywhere">{{ kept.from ? `Nội dung đang điền được tạo từ “${kept.from.title}”. ` : '' }}Nếu {{ kept.offer.from ? `tạo từ “${kept.offer.from.title}”` : 'dùng bản nháp của trợ lý' }}, nội dung đang điền sẽ bị bỏ.</p>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <UiButton variant="primary" wrap @click="answerOffer(selected, false)">Tiếp tục nội dung đang điền</UiButton>
+        <UiButton wrap @click="answerOffer(selected, true)">{{ kept.offer.from ? `Tạo từ “${kept.offer.from.title}”` : 'Dùng bản nháp của trợ lý' }}</UiButton>
+      </div>
+      <template #footer><UiButton variant="link" @click="leave">Quay lại</UiButton></template>
+    </UiPanel>
+
     <form v-else-if="selected" novalidate @submit.prevent="submit">
       <UiAlert v-if="kept?.notice" class="mb-4"><DauAi v-if="kept.ai" nhan="AI điền sẵn" class="mr-2" /><NhanAiNgoai v-if="kept.ai && kept.aiExternal" class="mr-2" />{{ kept.notice }}</UiAlert>
       <UiAlert v-if="kept?.from" class="mb-4 wrap-anywhere">
         <p>Tạo từ “{{ kept.from.title }}”. {{ filled ? `Đã điền sẵn: ${filled}. Bạn sửa được trước khi gửi.` : 'Không có mục nào điền sẵn được.' }}</p>
         <UiButton size="sm" class="mt-2" @click="newDraft(selected)">Bỏ và điền từ đầu</UiButton>
       </UiAlert>
+      <UiAlert v-if="addAgain" tone="wait" class="mb-4"><p class="wrap-anywhere">Tệp, ảnh, chữ ký và vị trí không giữ được khi tải lại trang. Bạn cần thêm lại: {{ addAgain }}.</p></UiAlert>
       <UiPanel>
         <div class="grid gap-4 md:grid-cols-2"><Fields ref="fields" :key="selected.id" v-model="values" :fields="selected.fields" @upload="upload" @leave="left">
           <template #after="{ field }"><RegisterMatch v-if="record && field.id === record.code" ref="match" :record="record" :definition="selected.id" :fields="selected.fields" :values="values" :call-api="callApi" @choose="fillFrom" @close="toCode" /></template>

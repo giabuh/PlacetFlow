@@ -21,8 +21,10 @@ import { RUN, REFRESH } from '../../core/run.ts'
 import { VERDICT_LABEL, IMPACT_LABEL, toneOf, ruleVerdict, type Tone } from '../../ui/status.ts'
 import { date, dateTime, money } from '../../core/format.ts'
 import StepNotes from './StepNotes.vue'
+import { nounOf, useApplications } from './applications.ts'
 import Fields from './Fields.vue'
 import { useFormSubmit } from './form-submit.ts'
+import { answersOf, dropAnswers, givenValues, keepAnswers, loseAnswers } from './step-answers.ts'
 import type { FormFieldView } from './Fields.vue'
 import ImpactPanel from '../ekg/ImpactPanel.vue'
 import { chuoiHeQua, chipNgoaiChuoi, fetchImpact, fetchSimilar, groupFactors, lit, stale, yeuToKhac, type ChuoiMat } from '../ekg/impact.ts'
@@ -68,16 +70,39 @@ const props = defineProps({
   callApi: { type: Function as PropType<CallApi>, default: api },
   // The page puts the facts of the case after its form (features/workspace).
   factsLast: Boolean,
+  // The case this step belongs to, when it is open around it.
+  record: Object as PropType<{ id: string; title: string }>,
 })
 const emit = defineEmits(['back', 'done', 'values'])
+const apps = useApplications()
+// What this case is called: the subject of its application, else the organization's own word.
+const noun = computed(() => nounOf(apps.value.get(props.task.processKey ?? ''), t('hoSo')))
 const run = inject(RUN, null)
 const refresh = inject(REFRESH, null)
 const runTask = (label: string, fn: () => Promise<unknown> | unknown) => (run ? run(label, fn) : fn())
 
 const taskValues = ref<Record<string, string>>({})
-watch(() => props.task, (t) => {
-  taskValues.value = Object.fromEntries(t.form.filter((f) => f.writable).map((f) => [f.id, f.value as string ?? '']))
+// The assistant's card filled this task's decision (TheLamGiup.vue): the fields take it, framed so the reviewer sees what was
+// filled; it is sent only by their own Xác nhận, with the assistant's mark kept only while the decision is still the one filled.
+const troLyDien = ref<{ decision: string; troLy?: ActionCardLike['troLy'] } | null>(null)
+// Another task opens its own answers, as they were left (step-answers.ts). A refresh of the same one changes no value.
+const resumed = ref(false)
+const again = ref<string[]>([])
+let sent = false
+watch(() => props.task.id, (id) => {
+  const kept = answersOf(id), given = givenValues(props.task)
+  const fits = ([key, value]: [string, string]) => { const f = props.task.form.find((x) => x.id === key && x.writable); return !!f && (f.type !== 'enum' || !value || !!f.enumValues?.some((v) => v.id === value)) }
+  sent = false
+  resumed.value = !!kept
+  again.value = [...kept?.again ?? []]
+  troLyDien.value = kept?.assistant ?? null
+  taskValues.value = { ...given, ...Object.fromEntries(Object.entries(kept?.values ?? {}).filter(fits)) }
 }, { immediate: true })
+// At once, so leaving in the same moment loses nothing.
+watch(taskValues, (now) => {
+  if (!sent) keepAnswers(props.task, now, { record: props.record?.id, title: props.record?.title, assistant: troLyDien.value ?? undefined })
+}, { deep: true, immediate: true, flush: 'sync' })
+const addAgain = computed(() => { const given = givenValues(props.task); return props.task.form.filter((f) => again.value.includes(f.id) && f.writable && (taskValues.value[f.id] ?? '') === given[f.id]).map((f) => f.name).join(', ') })
 watch(taskValues, (now) => emit('values', { ...now }), { deep: true, immediate: true })
 
 // A review step is any task whose form has a writable `decision` field (the BPMN convention the BFF uses).
@@ -133,7 +158,7 @@ async function loadImpact() {
   impactError.value = ''
   impactLoading.value = !lienThong.value && (mode.value === 'review' || mode.value === 'staff')
   if (!impactLoading.value) return
-  const found = await fetchImpact(props.callApi, { id, mode: mode.value })
+  const found = await fetchImpact(props.callApi, { id, mode: mode.value, expense: props.task.expense })
   if (props.task.id !== id) return
   impact.value = found.impact as TaskImpactResponse | null
   impactError.value = found.error
@@ -258,14 +283,18 @@ const scrollToDecision = () => {
   globalThis.document?.getElementById?.('f-decision')?.focus?.()
 }
 
-// The assistant's card filled this task's decision (TheLamGiup.vue): the fields take it, framed so the reviewer sees what was
-// filled; it is sent only by their own Xác nhận, with the assistant's mark kept only while the decision is still the one filled.
-const troLyDien = ref<{ decision: string; troLy?: ActionCardLike['troLy'] } | null>(null)
-watch(() => props.task.id, () => { troLyDien.value = null })
+// A drafted opinion goes after what the person wrote; drafting again replaces only the drafted part.
+let drafted = ''
+function withTyped(text: string): string {
+  const now = String(taskValues.value.comment ?? '').trim()
+  const own = drafted && now.endsWith(drafted) ? now.slice(0, -drafted.length).trim() : now
+  drafted = text.trim()
+  return own && own !== drafted ? own + '\n' + text : text
+}
 watch([() => props.task.id, dien], ([id, d]) => {
   if (!d || d.taskId !== id || !isReview.value) return
-  taskValues.value = { ...taskValues.value, decision: d.decision, comment: d.comment }
   troLyDien.value = { decision: d.decision, troLy: d.troLy }
+  taskValues.value = { ...taskValues.value, decision: d.decision, comment: withTyped(d.comment) }
   dien.value = null
   scrollToDecision()
 }, { immediate: true })
@@ -277,7 +306,7 @@ const clarify = () => runTask('Đang soạn câu hỏi…', async () => {
   const { comment } = await props.callApi<{ comment: string }>(`/tasks/${id}/clarification`, { method: 'POST', body: {} })
   if (props.task.id !== id) return
   if (JSON.stringify(taskValues.value) !== snapshot) throw new Error('Bạn vừa sửa biểu mẫu. Hãy bấm soạn lại nếu vẫn cần câu hỏi gợi ý.')
-  taskValues.value = { ...taskValues.value, decision: 'bo-sung', comment }
+  taskValues.value = { ...taskValues.value, decision: 'bo-sung', comment: withTyped(comment) }
 })
 
 // The candidates of a knowledge-graph confirmation come from its panel; the exception note matters only when approving.
@@ -340,6 +369,7 @@ const post = () => props.callApi(`/tasks/${props.task.id}`, { method: 'POST', bo
 
 // Returns false when the page left for Keycloak or a dialog opened: the decision is sent after the way back.
 async function send(afterStepUp: boolean) {
+  const { id } = props.task
   if (props.task.needsPasskey && !afterStepUp) {
     let registered: boolean
     try { registered = (await props.callApi<PasskeyStatusResponse>('/me/passkey')).registered } catch { throw new Error('Chưa kiểm tra được passkey, thử lại sau.') }
@@ -352,18 +382,21 @@ async function send(afterStepUp: boolean) {
     // A token aged out: one step-up; a second refusal after it shows the server's message.
     if ((e as ApiError).status === 401 && (e as ApiError).body?.code === 'CAN_XAC_THUC_PASSKEY' && !afterStepUp) { await goStepUp(); return false }
     if ([403, 404].includes((e as ApiError).status)) {
+      loseAnswers(id)
       emit('back')
       await refresh?.()
     }
     throw e
   }
+  sent = true
+  dropAnswers(id)
   // A successful write can unmount the task during refresh. Dispatch once while still mounted.
   const destination = props.task.page?.afterSubmit
   if (isDestination(destination)) emit('done', destination)
   if (props.task.needsPasskey) toast({ title: 'Đã xác nhận bằng passkey' })
   await refresh?.()
   if (isStaff.value && !props.task.needsPasskey) toast({ title: `Đã hoàn thành ${props.task.name}`, message: caseTitle.value === props.task.name ? '' : caseTitle.value })
-  if (isSupplement.value) toast({ title: `Đã gửi bổ sung ${t('hoSo')} ${caseTitle.value}` })
+  if (isSupplement.value) toast({ title: `Đã gửi bổ sung ${noun.value} ${caseTitle.value}` })
   if (!isDestination(destination)) emit('done')
   return true
 }
@@ -385,11 +418,11 @@ onMounted(() => {
 
 const upload = (event: Event, id: string) => runTask('Đang tải tệp…', async () => {
   const target = event.target as HTMLInputElement
-  const file = target.files?.[0]
+  const file = target.files?.[0], task = props.task.id
   target.value = ''
   if (!file) return
   const { key } = await props.callApi<UploadFileResponse>('/files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } })
-  taskValues.value = { ...taskValues.value, [id]: key }
+  if (props.task.id === task) taskValues.value = { ...taskValues.value, [id]: key }
 })
 
 const download = (key: string) => runTask('Đang tải…', async () => {
@@ -446,11 +479,11 @@ const download = (key: string) => runTask('Đang tải…', async () => {
         </template>
         <template v-if="impact" #nut>
           <template v-if="isReview && !task.ownRequest"><UiButton v-for="b in goiYButtons" :key="b.key" :variant="b.variant" :disabled="!!busy" @click="b.act">{{ b.label }}</UiButton></template>
-          <UiButton v-if="presentation !== 'dialog'" variant="link" @click="openAssistant">Hỏi thêm về {{ t('hoSo') }} này</UiButton>
+          <UiButton v-if="presentation !== 'dialog'" variant="link" @click="openAssistant">Hỏi thêm về {{ noun }} này</UiButton>
           <UiButton v-if="impact?.summary?.by === 'ai'" id="mo-ai-tom-tat" variant="link" :aria-expanded="moAi" @click="moAi = !moAi">✦ AI tóm tắt</UiButton>
           <UiButton v-if="impact?.graph" id="mo-do-thi" variant="link" :aria-expanded="moDoThi" @click="moDoThi = !moDoThi">{{ moDoThi ? 'Ẩn đồ thị' : 'Xem đồ thị' }}</UiButton>
           <UiButton v-if="soKhac" id="mo-yeu-to-khac" variant="link" :aria-expanded="moKhac" @click="moKhac = !moKhac">Yếu tố khác ({{ soKhac }})</UiButton>
-          <UiButton v-if="ganGiong.length" id="mo-gan-giong" variant="link" :aria-expanded="moGanGiong" @click="moGanGiong = !moGanGiong">{{ ganGiong.length }} {{ t('hoSo') }} gần giống</UiButton>
+          <UiButton v-if="ganGiong.length" id="mo-gan-giong" variant="link" :aria-expanded="moGanGiong" @click="moGanGiong = !moGanGiong">{{ ganGiong.length }} {{ noun }} gần giống</UiButton>
           <UiInfo id="goi-y-ghi-chu" :lines="ghiChu" />
         </template>
       </GoiYTroLy>
@@ -520,16 +553,17 @@ const download = (key: string) => runTask('Đang tải…', async () => {
           <div v-if="canAskBack && !task.ownRequest && !impactLoading && !impact?.goiY" class="flex flex-wrap items-center gap-3">
             <UiButton :disabled="!!busy" title="Trợ lý điền ý kiến và chọn “Yêu cầu bổ sung”. Bạn chỉnh lại trước khi xác nhận." @click="clarify">Soạn câu hỏi bổ sung</UiButton>
           </div>
-          <UiAlert v-if="task.ownRequest" id="tu-duyet-bi-chan" tone="wait">Bạn là {{ t('nguoiGui') }} {{ t('hoSo') }} này nên không tự duyệt được. Người khác trong nhóm sẽ duyệt.</UiAlert>
+          <UiAlert v-if="task.ownRequest" id="tu-duyet-bi-chan" tone="wait">Bạn là {{ t('nguoiGui') }} {{ noun }} này nên không tự duyệt được. Người khác trong nhóm sẽ duyệt.</UiAlert>
+          <UiAlert v-if="resumed && !task.ownRequest" id="dien-do"><p>Đây là nội dung bạn đã điền dở ở bước này.{{ addAgain ? ` Tệp, ảnh, chữ ký và vị trí không được giữ, bạn cần thêm lại: ${addAgain}.` : '' }}</p></UiAlert>
           <p v-if="daTroLyDien" id="tro-ly-da-dien" class="text-small text-violet">Trợ lý đã điền theo lời anh/chị. Xem lại, sửa nếu cần, rồi tự bấm Xác nhận.</p>
           <p v-if="isSupplement && !task.page?.layout" class="text-small text-steel">Sửa các mục được yêu cầu. Giữ nguyên thông tin đã đúng.</p>
           <StepNotes v-if="task.page?.layout" :layout="task.page.layout" section="form" />
           <fieldset class="m-0 grid min-w-0 border-0 p-0" :disabled="task.ownRequest || undefined"
             :class="[task.page?.layout?.columns !== 1 && 'md:grid-cols-2', task.page?.layout?.density === 'compact' ? 'gap-2' : 'gap-4',
               daTroLyDien && 'rounded-input border-2 border-violet bg-paper-soft p-3']"><Fields ref="fields" :key="task.id" v-model="taskValues" :fields="formShown" :task="task.id" @upload="upload" /></fieldset>
-          <p v-if="isReview && taskValues.decision === 'bo-sung'" class="text-steel">Nêu rõ thông tin {{ t('nguoiGui') }} cần bổ sung trong ô Ý kiến. {{ T('hoSo') }} sẽ được trả về để {{ t('nguoiGui') }} cập nhật.</p>
+          <p v-if="isReview && taskValues.decision === 'bo-sung'" class="text-steel">Nêu rõ thông tin {{ t('nguoiGui') }} cần bổ sung trong ô Ý kiến. {{ capitalize(noun) }} sẽ được trả về để {{ t('nguoiGui') }} cập nhật.</p>
           <UiAlert v-if="isReview && !lienThong && task.ghi?.length" tone="info">
-            <p v-for="(w, i) in task.ghi" :key="i">Duyệt xong, {{ t('hoSo') }} sẽ {{ w.thaoTac === 'sua' ? 'sửa một dòng trong' : 'thêm một dòng vào' }} dữ liệu {{ w.nguon }}{{ w.phongBan ? ` của ${w.phongBan}` : '' }}.</p>
+            <p v-for="(w, i) in task.ghi" :key="i">Duyệt xong, {{ noun }} sẽ {{ w.thaoTac === 'sua' ? 'sửa một dòng trong' : 'thêm một dòng vào' }} dữ liệu {{ w.nguon }}{{ w.phongBan ? ` của ${w.phongBan}` : '' }}.</p>
           </UiAlert>
         </div>
 
@@ -550,7 +584,7 @@ const download = (key: string) => runTask('Đang tải…', async () => {
           <ul v-if="verdict.reasons.length" class="flex list-disc flex-col gap-1 pl-5">
             <li v-for="(reason, index) in verdict.reasons" :key="index">{{ reason }}</li>
           </ul>
-          <p v-else-if="verdict.tone === 'good'" class="text-steel">{{ T('hoSo') }} thỏa các điều kiện của {{ t('quyTrinh') }}.</p>
+          <p v-else-if="verdict.tone === 'good'" class="text-steel">{{ capitalize(noun) }} thỏa các điều kiện của {{ t('quyTrinh') }}.</p>
           <p v-else class="text-steel">Bước kiểm tra chưa trả về kết quả.</p>
         </UiPanel>
         <UiPanel v-for="card in linked" :id="`doi-chieu-${card.name}`" :key="card.name" :title="`${card.department} · ${card.source}`" :class="stripe(toneOf('lookup', card.found))">

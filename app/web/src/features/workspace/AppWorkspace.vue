@@ -207,7 +207,7 @@ useModal(dialog, { box, close: () => { if (!props.busy) closeCase() } })
       </div>
 
       <CaseView v-if="caseId && surface === 'page'" :app="app" :id="caseId" :work="work" surface="page" :version="version" :busy="busy" :back="page && page.id !== home?.id ? `Về ${page.title}` : 'Về danh sách'" :call-api="callApi" :may-start="mayStart"
-        @close="closeCase" @work="openCase(caseId, true)" @left="left" @done="finished" @act="act" @title="caseTitle = $event" @passkey="passkey = $event" />
+        @close="closeCase" @work="openCase(caseId, true)" @left="left" @lost="load" @done="finished" @act="act" @title="caseTitle = $event" @passkey="passkey = $event" />
       <Gone v-else-if="!page" :title="pageId ? 'Trang này không còn' : 'Chưa có trang nào cho bạn'" :text="pageId ? 'Trang đã được đổi hoặc gỡ khỏi ứng dụng, hoặc bạn không có quyền xem.' : 'Ứng dụng chưa có trang nào dành cho nhóm của bạn.'"
         :back="home && pageId ? 'Về trang chính của ứng dụng' : 'Về cổng ứng dụng'" @back="home && pageId ? goPage() : navigate('home')" />
       <div v-else class="flex min-w-0 items-start gap-5">
@@ -228,7 +228,7 @@ useModal(dialog, { box, close: () => { if (!props.busy) closeCase() } })
             <div :role="dialog ? 'dialog' : undefined" :aria-modal="dialog || undefined" :aria-labelledby="dialog ? 'case-heading' : undefined"
               :class="dialog ? 'max-h-dialog w-full max-w-portal overflow-auto rounded-lg bg-paper-soft p-4 shadow-overlay' : 'min-w-0'">
               <CaseView :app="app" :id="caseId" :work="work" :surface="surface" :version="version" :busy="busy" :error="error" back="Về danh sách" :call-api="callApi" :may-start="mayStart"
-                @close="closeCase" @work="openCase(caseId, true)" @left="left" @done="finished" @act="act" @title="caseTitle = $event" @passkey="passkey = $event" />
+                @close="closeCase" @work="openCase(caseId, true)" @left="left" @lost="load" @done="finished" @act="act" @title="caseTitle = $event" @passkey="passkey = $event" />
             </div>
           </div>
         </Teleport>

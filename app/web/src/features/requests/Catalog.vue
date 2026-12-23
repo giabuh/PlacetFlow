@@ -64,6 +64,7 @@ const chips = (p: CatalogRow) => (p.steps ?? []).map((s, i) => ({
 <template>
   <div class="flex flex-col gap-6">
     <p v-if="(!loaded && busy) || (loaded && !ready)" class="text-fog">Đang tải danh mục {{ t('quyTrinh') }}…</p>
+    <p v-else-if="!loaded" class="text-fog">Chưa tải được danh sách. Bấm Làm mới để thử lại.</p>
     <p v-else-if="ready && !processes.length && !studioCount" class="text-fog wrap-anywhere">Hiện chưa có {{ t('quyTrinh') }} nào bạn được gửi {{ t('deNghi') }}.</p>
 
     <input v-if="ready && processes.length > 4" v-model="search" type="search" :aria-label="`Tìm ${t('quyTrinh')} hoặc ${t('phongBan')}`" :placeholder="`Tìm ${t('quyTrinh')} hoặc ${t('phongBan')}`"

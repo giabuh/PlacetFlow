@@ -338,20 +338,20 @@ app.get('/healthz', async () => ({ ok: true }))
 // The knowledge graph: one sync per app (its timers start in the main block) and the impact service the routes share.
 // Spec 2: confirmations of the graph. The sync reconciles them after each write; their worker wakes the sync after a decision.
 // Liên thông, luồng ghi: data change tickets, made by decisions and write blocks, checked after every sync.
-const phieu = deps.phieu ?? createPhieu({ gw, bffToken, log: app.log })
+// ctx.definitionXml exists once the definitions are built below; it is only called while a request or a tick is served.
+const shown = createShown({ definitionXml: (svc, id) => ctx.definitionXml(svc, id), bffToken, words, log: app.log })
+const phieu = deps.phieu ?? createPhieu({ gw, bffToken, shown, log: app.log })
 const dichVu = deps.dichVu ?? createRegistry({ gw, bffToken })
 const thu = deps.thu ?? createPow()
 const soThuTu = deps.soThuTu ?? createSoThuTu({ gw, bffToken })
 const dem = deps.dem ?? createDem()
-// ctx.definitionXml exists once the definitions are built below; it is only called while a request or a tick is served.
-const shown = createShown({ definitionXml: (svc, id) => ctx.definitionXml(svc, id), bffToken, words, log: app.log })
 const hangCho = deps.hangCho ?? createSnapshot({ gw, bffToken, registry: dichVu, dem, shown })
 const lichSu = deps.lichSu ?? createLichSu({ gw, bffToken })
 const lienThong = deps.lienThong ?? createLienThong({ gw, bffToken, log: app.log, touch: () => ekgSync.touch(), phieu })
 const nguonNgoai = deps.nguonNgoai ?? createNguonNgoai({ gw, bffToken, log: app.log, touch: () => ekgSync.touch() })
 const embedder = deps.embedder ?? createEmbedder({ log: app.log })
 const live = deps.live ?? createLive()
-const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, log: app.log, reconcile: lienThong.reconcile, verify: (svc: string) => phieu.verify(svc),
+const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, shown, log: app.log, reconcile: lienThong.reconcile, verify: (svc: string) => phieu.verify(svc),
   onSynced: publishSynced(live),
   index: (svc: string) => indexRequests({ gw, svc, embedder, log: app.log }) })
 const mapper = deps.mapper ?? createMapper({ ...(isolatedAi && { chat: systemAgent.chat }), log: app.log })

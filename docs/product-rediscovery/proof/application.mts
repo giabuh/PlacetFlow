@@ -121,7 +121,7 @@ try {
     await page.locator('#f-urgency').click()
     await page.getByRole('option').nth(1).click()
     await page.locator('form button[type=submit]').click()
-    await has('giữ giá trị cũ')
+    await has('giữ nội dung cũ')
     await noOverflow('kept values')
     await capture('34-so-giu-gia-tri-' + width)
     await button('Đã hiểu').click()
@@ -172,6 +172,22 @@ try {
     await page.reload()
     await page.locator('#f-needs').waitFor()
 
+    // A date is picked, repeated in words, and half a date is not left out in silence. The calendar follows the date field.
+    await open('nv&mo=page', 'ung-dung/nghi-phep')
+    await button('Xin nghỉ').first().click()
+    await page.locator('#f-title').fill('Việc riêng')
+    await page.locator('#f-fromDate').fill('') // the second width finds the year of the first in the box
+    await page.locator('#f-fromDate').focus()
+    await page.keyboard.type('31')
+    await page.locator('#f-days').focus()
+    await has('Chọn đủ ngày, tháng, năm có thật.')
+    await page.locator('#f-fromDate').fill('2027-01-03')
+    await has('Chủ nhật, 03/01/2027')
+    await noOverflow('date field')
+    await capture('38-ngay-' + width)
+    await open('nv&xem=calendar', 'ung-dung/nghi-phep')
+    await has('theo Nghỉ từ ngày')
+
     // Approval: the decision field of the platform stays under the page's own fields.
     await open('nv&mo=page', 'ung-dung/nghi-phep')
     await page.locator('[data-block="tasks"] [data-case]').first().click()
@@ -184,7 +200,7 @@ try {
     await page.locator('#f-counted').fill('1')
     await button('Hoàn thành').click()
     await has('Việc này không còn chờ bạn xử lý.')
-    await page.locator('[data-block="records"]').waitFor()
+    await has('Nội dung bạn đã điền ở bước')
     await capture('13-nguoi-khac-lam-' + width)
 
     // What is missing says so, and leads on.

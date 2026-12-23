@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
+import { SOURCES as CATALOG } from '../../../test/support/test-sources.ts'
 import { buildApp } from '../../index.ts'
 import type { AppDeps } from '../../index.ts'
 import { HttpError } from '../../errors.ts'
@@ -167,8 +168,10 @@ function fixture(t: TestContext, { user, chat, plugins = [], pluginsFail }: { us
       if (path === '/data/ns_can_bo?select=ma_cb') return [{ ma_cb: 'gd.an' }]
       if (path.startsWith('/data/cau_hinh')) return []
       if (path.startsWith('/data/plugin?')) { if (pluginsFail) throw new Error('gateway down'); return plugins }
+      if (path.startsWith('/workflow/repository/process-definitions?key=')) return { data: [] }
+      if (path.startsWith('/data/vai_tro?select=ma,ten')) return ROLES.map((ma) => ({ ma, ten: ma }))
       if (path.startsWith('/workflow/repository/process-definitions?')) return { data: [{ name: 'Đã có' }] }
-      if (path === '/data/nguon_du_lieu') return []
+      if (path === '/data/nguon_du_lieu') return Object.values(CATALOG)
       throw new Error(`Unexpected gateway request: ${path}`)
     } } as unknown as AppDeps).then((app) => { t.after(() => app.close()); return { app, state, post: (url: string, files: PackFile[]) => app.inject({ method: 'POST', url, headers: { authorization: 'Bearer t' }, payload: { files } }) } })
 }
@@ -189,6 +192,16 @@ test('preview says what is new and what is updated and writes nothing', async (t
   assert.equal(body.hasDescription, true)
   assert.deepEqual(body.roles, [{ ma: 'truong-kho', ten: 'Trưởng Kho hàng', phong_ban: 'Kho hàng' }])
   assert.deepEqual(state.writes, [])
+})
+
+test('preview warns about an end of a carried process that reads neither approved nor rejected, and still lets it in', async (t) => {
+  const { post } = await fixture(t)
+  const read = (name: string) => readFileSync(new URL('../../../processes/' + name, import.meta.url), 'utf8')
+  const files = (end: string) => [...good(), file('xac-nhan-sinh-vien.bpmn20.xml', read('xac-nhan-sinh-vien.bpmn20.xml').replaceAll('"end-rejected"', '"' + end + '"').replaceAll('ctsv', 'ban-giam-doc')),
+    file('xac-nhan-sinh-vien.dieu-kien.dmn', read('xac-nhan-sinh-vien.dieu-kien.dmn'))]
+  const said = async (end: string) => { const { warnings, problems } = (await post('/api/admin/goi/xem-truoc', files(end))).json(); return [problems, warnings.filter((m: string) => m.includes('“Đã hủy”')).length] }
+  assert.deepEqual(await said('end-rejected'), [[], 0])
+  assert.deepEqual(await said('khong-cap'), [[], 1])
 })
 
 test('an install of a pack with problems writes nothing', async (t) => {

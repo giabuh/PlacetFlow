@@ -2,6 +2,7 @@
 // Rules of the public form (spec section 18.1): what is sent, what counts as a mistake, and the sentence shown for it.
 // The server checks again (workflow/intake.ts); these only spare the person a round trip.
 import type { TruongCongKhai } from '../../../../server/dich-vu/types.ts'
+import { isDay } from '../../../../server/workflow/day.ts'
 
 export type Tu = { phieu: string; quay: string }
 type LoiGoi = { status?: number; body?: { code?: string; message?: string } | null }
@@ -21,8 +22,9 @@ export const demSo = (t: TruongCongKhai, raw: string): { co: number; can: number
 export function loiTruong(t: TruongCongKhai, raw: string): string | null {
   const v = chuanHoa(t, raw)
   const chon = `Mời bạn chọn ${thuong(t.ten)}.`
-  if (!v) return t.batBuoc ? (t.kieu === 'enum' ? chon : `Mời bạn nhập ${thuong(t.ten)}.`) : null
+  if (!v) return t.batBuoc ? (t.kieu === 'enum' || t.kieu === 'date' ? chon : `Mời bạn nhập ${thuong(t.ten)}.`) : null
   if (t.kieu === 'enum') return t.giaTri?.some((g) => g.id === v) ? null : chon
+  if (t.kieu === 'date') return isDay(v) ? null : chon
   const c = t.caNhan
   if ((t.kieu === 'long' && !/^\d{1,15}$/.test(v)) || (c?.chars === 'digits' && !/^\d+$/.test(v))) return `${t.ten} chỉ gồm chữ số.`
   if (c?.chars === 'alnum' && !/^[A-Za-z0-9]+$/.test(v)) return `${t.ten} chỉ gồm chữ và số, không có dấu cách.`

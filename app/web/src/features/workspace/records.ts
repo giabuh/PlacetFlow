@@ -30,7 +30,10 @@ function useAnswer<Q, A>(question: () => Q, ask: (data: BlockData, q: Q) => Prom
 }
 export const useRecords = (query: () => RecordQuery) => useAnswer<RecordQuery, RecordPage>(query, (data, q) => data.records(q))
 export const useMeasure = (query: () => MeasureQuery) => useAnswer<MeasureQuery, MeasurePage>(query, (data, q) => data.measure(q))
-// A block with a measure asks for it, any other one for the counts of the list.
-export const useFigures = (query: () => MeasureQuery | null, counts: () => RecordQuery) =>
-  useAnswer(() => ({ measure: query(), counts: counts() }), async (data, q): Promise<{ measured?: MeasurePage; page?: RecordPage }> =>
-    q.measure ? { measured: await data.measure(q.measure) } : { page: await data.records(q.counts) })
+// A block with a measure asks for it, any other one for the counts of the list, and for what waits when it needs that apart.
+export const useFigures = (query: () => MeasureQuery | null, counts: () => RecordQuery, waiting: () => RecordQuery | null) =>
+  useAnswer(() => ({ measure: query(), counts: counts(), waiting: waiting() }), async (data, q): Promise<{ measured?: MeasurePage; page?: RecordPage; waiting?: RecordPage }> => {
+    if (q.measure) return { measured: await data.measure(q.measure) }
+    const [page, waits] = await Promise.all([data.records(q.counts), q.waiting ? data.records(q.waiting) : undefined])
+    return { page, waiting: waits }
+  })

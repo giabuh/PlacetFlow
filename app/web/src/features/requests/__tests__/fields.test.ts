@@ -89,3 +89,21 @@ test('staff submission focuses the first invalid field, recovers and sends once 
   assert.deepEqual(posts, [{ values: { lop: 'A1', soBuoi: '3' } }])
   filled.unmount()
 })
+
+test('a date is picked in a date box, and one typed halfway says so', async () => {
+  const fields = [{ id: 'tuNgay', name: 'Từ ngày', type: 'date', writable: true, readable: true, required: true }, { id: 'denNgay', name: 'Đến ngày', type: 'date', writable: true, readable: true, required: false }]
+  let latest: Record<string, string> = { tuNgay: '', denNgay: '' }
+  const page = await mountSfc('features/requests/Fields.vue', { fields, modelValue: latest, 'onUpdate:modelValue': (next: Record<string, string>) => { latest = next } } as Parameters<typeof mountSfc>[1]) as MountedPage
+  assert.deepEqual(page.need('f-tuNgay').parent!.children.filter((n) => n.tag === 'input').map((n) => n.props.type), ['date'])
+  // The browser reports half a date as no value with badInput: without a word it would be left out of what is sent.
+  const leave = (badInput: boolean) => { (page.need('f-denNgay').props.onBlur as (e: unknown) => void)({ target: { validity: { badInput } } }); return page.settle() }
+  await leave(true)
+  assert.match(page.text, /Chọn đủ ngày, tháng, năm có thật\./)
+  await leave(false)
+  assert.doesNotMatch(page.text, /Chọn đủ/)
+  page.unmount()
+  // What was picked is repeated in words: the box itself may read month first.
+  const picked = await mountSfc('features/requests/Fields.vue', { fields, modelValue: { tuNgay: '2027-01-03', denNgay: '' } } as Parameters<typeof mountSfc>[1]) as MountedPage
+  assert.match(picked.text, /Chủ nhật, 03\/01\/2027/)
+  picked.unmount()
+})

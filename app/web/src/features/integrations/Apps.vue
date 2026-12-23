@@ -132,6 +132,7 @@ watch(inject(RELOAD)!, load)
           <input ref="search" v-model="query" type="search" aria-label="Tìm ứng dụng" placeholder="Tìm ứng dụng hoặc công cụ"
             :class="input" class="min-w-0 sm:w-75!" @keydown.esc="reset">
           <UiButton v-if="query" variant="link" @click="reset">Xóa lọc</UiButton>
+          <a v-else-if="admin && known.length" id="apps-create" :href="routeOf('canvas')" class="inline-flex min-h-10 shrink-0 items-center max-sm:hidden rounded-button border border-smoke bg-canvas px-4 py-2 text-body font-semibold text-charcoal hover:bg-paper">Tạo ứng dụng</a>
         </div>
       </div>
 
@@ -158,7 +159,7 @@ watch(inject(RELOAD)!, load)
         <UiButton v-if="!query.trim() && foundApps.length > SHOWN" variant="link" :aria-expanded="showAll" @click="showAll = !showAll">{{ showAll ? 'Thu gọn' : `Xem tất cả ${foundApps.length} ứng dụng` }}</UiButton>
         <div v-if="mine && !known.length" class="w-full rounded-card border border-ash bg-canvas p-5">
           <template v-if="admin">
-            <p class="text-body text-steel">Bạn chưa có ứng dụng nào. Vẽ một {{ t('quyTrinh') }}, PlacetFlow sẽ tạo sẵn các trang để làm việc với nó.</p>
+            <p class="text-body text-steel">Bạn chưa có ứng dụng nào. Chọn một mẫu hoặc tự vẽ {{ t('quyTrinh') }}, PlacetFlow tạo sẵn các trang để làm việc với nó.</p>
             <a id="apps-create" :href="routeOf('canvas')" class="mt-3 inline-flex min-h-10 items-center rounded-button bg-blue px-4 py-2 text-body font-semibold text-canvas hover:bg-blue-deep">Tạo ứng dụng</a>
           </template>
           <p v-else class="text-body text-steel">Bạn chưa có ứng dụng nào. Khi quản trị viên mở một ứng dụng cho nhóm của bạn, ứng dụng sẽ hiện ở đây.</p>

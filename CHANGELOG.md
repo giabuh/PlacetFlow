@@ -13,6 +13,7 @@
 
 ### Changed
 
+- **Gửi lại một đề nghị không tạo hồ sơ thứ hai** ở mọi quy trình (cùng `requestId`). Hồ sơ gửi hỏng không còn nằm trong số liệu và **Vừa diễn ra**; hồ sơ không ai quyết định ghi **Đã hủy**; đồ thị tri thức, phiếu thay đổi dữ liệu và cấp lại văn bản theo giới hạn mục được xem của từng bước. SQL và máy chủ phải nâng cấp cùng nhau, xem [Nâng cấp](docs/guides/UPGRADING.md#nhánh-super-upgrade--thử-nghiệm-trước-khi-phát-hành).
 - **Trang Liên thông dữ liệu gọn lại (`app/web/src/features/ekg/`).** Hai thẻ **Tình hình** và **Cấu hình nguồn** (chỉ quản trị hệ thống); dải tóm tắt (việc chờ, ba mức kết nối, bản ghi đã liên kết, đối soát ngân sách); việc đang chờ có lọc theo loại, người xử lý, số ngày chờ và **Mở việc** cho người được giao; bản đồ có dạng **Sơ đồ** / **Bảng**, nhãn đường nối không còn đè lên khối; phiếu thay đổi dữ liệu là một danh sách với thanh bốn bước, phần **Cài đặt** gộp **Bỏ qua xác nhận** và **Gửi tự động**; nguồn dữ liệu và từ điển dữ liệu thành danh sách gập lại.
 - **Chuyển số sang nơi khác** chỉ trong cùng một bước (ví dụ sang phòng khám khác); bước lấy nhóm theo bảng luật có hàng chờ ngay từ đầu ngày.
 

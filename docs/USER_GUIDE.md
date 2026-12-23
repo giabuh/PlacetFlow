@@ -146,8 +146,10 @@ Bản nháp được giữ trong trình duyệt. Bấm **Lưu bản nháp** đ�
 - **Thêm khối** có các nhóm Bố cục, Nội dung, Dữ liệu, Thao tác và Biểu mẫu. Bấm để thêm hoặc kéo vào trang. **Cấu trúc** cho thấy khối nào nằm trong khối nào. Di chuyển khối bằng cách kéo, bằng các nút **Lên**, **Xuống**, **Vào trong**, **Ra ngoài**, hoặc bằng phím Alt và mũi tên.
 - Cài đặt của khối: tiêu đề, các mục hiện ra và nhãn của chúng, kiểu hiển thị (danh sách, bảng, bảng cột, lịch, thẻ), điều kiện **Chỉ hiện khi**, bề rộng và ẩn hiện theo máy tính, máy tính bảng, điện thoại. Xem thử từng cỡ bằng ba nút trên bản xem trước.
 - Khối **Nút** tạo hồ sơ mới, mở một trang, hoặc bắt đầu quy trình khác. Khi bắt đầu quy trình khác từ trang đang mở một hồ sơ, bạn chọn mục nào được chuyển sang.
-- **Nhóm thấy trang này** chỉ quyết định ai thấy trang. Lựa chọn này và điều kiện hiện khối không cấp thêm quyền xem dữ liệu, cũng không thay cho phân quyền.
+- **Nhóm thấy trang này** chỉ quyết định ai thấy trang. Với trang chính, trang tạo mới, trang hồ sơ và trang của bước, người có quyền mà không thuộc nhóm sẽ thấy bản tự sinh. Lựa chọn này và điều kiện hiện khối không cấp thêm quyền xem dữ liệu, cũng không thay cho phân quyền.
 - **Thiết lập ứng dụng**: tên gọi của một mục (ví dụ "Lô hàng"), nhãn nút tạo mới, cách xem mặc định, mở một hồ sơ bằng trang riêng, khung bên cạnh hay hộp thoại, màu, các sổ dữ liệu và quy trình liên kết.
+- **Lưu hồ sơ vào sổ dữ liệu**, ở cuối **Thiết lập ứng dụng**, gắn mỗi hồ sơ với một dòng của một sổ bạn quản lý. Bấm **Chọn sổ**, chọn **Mục chứa mã** (một mục chữ hoặc số bắt buộc của biểu mẫu tạo mới), rồi chọn mục điền vào từng cột. Cột trùng tên và cùng kiểu được chọn sẵn. Mỗi mã có một dòng: gửi lại cùng mã không tạo dòng thứ hai, và giá trị đang có trong sổ không bị ghi đè. Sổ không dùng được và cột còn thiếu có lý do ngay tại chỗ. **Bỏ liên kết** gỡ liên kết khỏi bản nháp; mọi thay đổi hoàn tác được.
+- **Mẫu trang** dùng lại bố cục giữa các ứng dụng. Ở cài đặt của trang, bấm **Lưu trang làm mẫu** để tải `resource.json`; sổ đang chọn, nhóm, bộ lọc theo bước, giá trị trong điều kiện và liên kết tới quy trình khác không đi kèm. Ở nơi nhận, bấm **Dùng mẫu trang** cạnh **Thêm trang**, chọn tệp, xem các khối, ghép từng mục với mục của quy trình rồi bấm **Thêm trang**. Mục chưa ghép được bỏ khỏi các khối. Mẫu lấy từ trang của một bước hoặc trang xem hồ sơ là một nhóm khối và được thêm vào trang đang mở.
 
 Khi quy trình đổi làm một trang trỏ tới bước hoặc mục không còn, trang đó ghi **Cần sửa**. **Sửa giúp** gỡ đúng các liên kết hỏng và giữ phần còn lại; hoàn tác được.
 
@@ -172,13 +174,14 @@ Bấm **Phiên bản**, chọn **Dùng lại bản …** ở bản muốn quay v
 **Cài một ứng dụng** tải từ Hub hoặc do nơi khác gửi:
 
 1. Ở màn hình bắt đầu của khung vẽ, bấm **Cài từ gói ứng dụng** và chọn tệp ZIP hoặc `application.json`. Bạn thấy các bước, trang, vị trí nhóm, sổ và tiện ích cần có trước khi làm gì.
-2. Chọn nhóm của bạn cho từng vị trí. **Dùng cho các vị trí còn trống** điền cùng một nhóm. Nhóm trùng tên chỉ được gợi ý, không tự chọn.
+2. Chọn nhóm của bạn cho từng vị trí. Tên trong ngoặc kép do người làm gói đặt; dòng ngay dưới là việc nhóm được làm, đọc từ quy trình, ví dụ duyệt bước nào hay xem trang nào. **Dùng cho các vị trí còn trống** điền cùng một nhóm. Nhóm trùng tên chỉ được gợi ý, không tự chọn.
 3. Với mỗi sổ, chọn **Tạo sổ mới** hoặc một sổ đang có. Sổ thiếu cột hoặc khác kiểu dữ liệu được giải thích từng cột. Nguồn dữ liệu và quy trình liên kết có thể **Để sau**.
-4. Xem lại rồi bấm **Tạo bản nháp** (hoặc **Tạo sổ và bản nháp**). Nếu một sổ không tạo được, các sổ đã tạo được nêu tên và dùng lại khi bạn bấm lần nữa.
+4. Xem lại. Mục **Khi chạy, ứng dụng này** nêu những việc không có vị trí nào để chọn: mọi người đều tạo được hồ sơ, bước ghi vào nguồn dữ liệu, tiện ích, AI. Nếu ứng dụng cho người ngoài tạo hồ sơ không cần đăng nhập hoặc tự xóa hồ sơ đã kết thúc, bạn phải đánh dấu đồng ý từng dòng.
+5. Bấm **Tạo bản nháp** (hoặc **Tạo sổ và bản nháp**). Nếu một sổ không tạo được, các sổ đã tạo được nêu tên và dùng lại khi bạn bấm lần nữa. Nếu đã đóng hộp thoại, mở lại cùng gói rồi chọn **Dùng sổ vừa tạo**.
 
 Cài đặt chỉ tạo sổ bạn đã chọn và một bản nháp. Không có gì được xuất bản, cấp quyền hay chạy cho tới khi bạn bấm **Xuất bản**. Tiện ích còn thiếu không chặn bản nháp nhưng cần cài trước khi xuất bản. Gói định dạng 1 mở bằng nút **Ứng dụng bản trước**. Gói tạo từ phiên bản PlacetFlow mới hơn bị từ chối kèm lời nhắc cập nhật.
 
-**Chia sẻ:** mở **⇅ Nạp / Xuất**, bấm **Xuất gói ứng dụng**, đặt mã gói và phiên bản rồi **Tải application.json**. Tên nhóm, dòng dữ liệu và tài khoản của bạn không đi kèm. Tên bước, nhãn và lời hướng dẫn thì có, nên hãy đọc lại trước khi gửi. Cách kiểm tra và đăng lên Hub: [SDK_V2.md](guides/SDK_V2.md#đóng-gói-ứng-dụng-và-mẫu-trang).
+**Chia sẻ:** mở **⇅ Nạp / Xuất**, bấm **Xuất gói ứng dụng**, đặt mã gói và phiên bản, bấm **Xem nội dung gói**, đọc danh sách chữ người nhận sẽ thấy rồi **Tải application.json**. Tên nhóm, dòng dữ liệu và tài khoản của bạn không đi kèm. Tên bước, nhãn và lời hướng dẫn thì có. Gói bị từ chối, kèm chỗ cần sửa, khi còn email, số điện thoại, số tài khoản, địa chỉ mạng, khóa truy cập, mã nhóm của tổ chức hoặc phép so sánh với tài khoản của một người. Cách kiểm tra và đăng lên Hub: [SDK_V2.md](guides/SDK_V2.md#đóng-gói-ứng-dụng-và-mẫu-trang).
 
 ## Quy chế
 

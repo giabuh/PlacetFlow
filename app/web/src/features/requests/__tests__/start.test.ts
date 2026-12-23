@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseRoute } from '../../../core/router.ts'
-import { draftOf, fitValue, startFrom } from '../start.ts'
+import { answerOffer, draftOf, fitValue, startFrom } from '../start.ts'
 import type { FormFieldView } from '../Fields.vue'
 
 const field = (id: string, type: string, over: Partial<FormFieldView> = {}): FormFieldView => ({ id, name: id, type, required: false, readable: true, writable: true, ...over })
@@ -34,6 +34,16 @@ test('a start from a record takes only what the viewer sees and the form can fil
   startFrom(p, { id: '1', title: 'Lô 1', values: { nhom: 'Hàng lạnh' } }, { loai: 'nhom' }, {}, back)
   assert.deepEqual({ ...draftOf('xuat')!.values }, { loai: 'k1', ten: 'Đang gõ' })
   startFrom(p, { id: '2', title: 'Lô 2', values: { nhom: 'Hàng lạnh' } }, { loai: 'nhom' }, {}, back)
+  assert.deepEqual({ ...draftOf('xuat')!.values }, { loai: 'k1', ten: 'Đang gõ' }, 'typed work is not replaced unasked')
+  answerOffer(p, true)
   assert.deepEqual({ ...draftOf('xuat')!.values }, { loai: 'k2' })
   assert.notEqual(draftOf('xuat')!.requestId, first.requestId)
+})
+
+test('a date enters a date field as a day, and a text field as people read it', () => {
+  const day = field('tuNgay', 'date')
+  assert.equal(fitValue(day, '2026-12-23', 'date'), '2026-12-23')
+  assert.equal(fitValue(day, '23/12/2026'), '2026-12-23')
+  for (const no of ['2026-02-30', 'giao 23/12/2026', 'mai', 12]) assert.equal(fitValue(day, no), undefined, String(no))
+  assert.equal(fitValue(field('chu', 'string'), '2026-12-23', 'date'), '23/12/2026')
 })

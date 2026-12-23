@@ -324,7 +324,7 @@ test('a request whose row cannot be written is undone; reading the list keeps th
   assert.equal(failed.statusCode, 500)
   assert.ok(state.writes.some((w) => w.path === '/workflow/runtime/process-instances/p1?deleteReason=loi' && w.method === 'DELETE'))
   await call('/api/requests', undefined, 'GET')
-  assert.equal(state.paths.find((p) => p.path.startsWith('/data/requests?'))!.token, 'user')
+  assert.equal(state.paths.findLast((p) => p.path.startsWith('/data/requests?'))!.token, 'user')
 })
 
 const dataObject = (id: string) => new RegExp(`<dataObject id="${id}"[^]*?</dataObject>`)
@@ -490,7 +490,8 @@ test('re-issuing: only the issuing group, only a revoked document not yet re-iss
   assert.equal((await call(`/api/documents/${id}/cap-lai`, { values: { title: 'Mới' } })).statusCode, 400, 'a note is needed')
   const res = await call(`/api/documents/${id}/cap-lai`, { values: { title: 'Mới' }, ghiChu: 'Sửa nội dung' })
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual([res.json().id, state.reissued!.values, state.reissued!.who], ['new-id', { title: 'Mới' }, { actor: 'tp.mkt', note: 'Sửa nội dung' }])
+  const { reader, ...who } = state.reissued!.who as { reader: unknown; actor: string; note: string }
+  assert.deepEqual([res.json().id, state.reissued!.values, who, typeof reader], ['new-id', { title: 'Mới' }, { actor: 'tp.mkt', note: 'Sửa nội dung' }, 'function'])
 
   state.documents = [{ ...doc, replaced_by: 'x' }]
   assert.equal((await call(`/api/documents/${id}/cap-lai`, { ghiChu: 'n' })).statusCode, 409, 'once')
@@ -694,6 +695,16 @@ test('a second click on an approval that already went through says it was handle
   }
   const lost = await call('/api/tasks/t1', { values: { decision: 'duyet' } })
   assert.deepEqual([lost.statusCode, lost.json().code], [409, 'TASK_CLOSED'])
+  // Any other wording: the history of the task says who completed it. Oneself, or nobody known, stays unconfirmed.
+  for (const [by, status, code] of [['nguoi-khac', 409, 'TASK_CLOSED'], ['officer', 502, 'TASK_UNCONFIRMED'], [undefined, 502, 'TASK_UNCONFIRMED']] as const) {
+    state.route = (path, opts) => {
+      if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /x -> 500 {"exception":"UserTask should not be signalled before complete for Task[id=t2]"}' })
+      if (path === '/workflow/history/historic-task-instances?taskId=t1&includeTaskLocalVariables=true')
+        return { data: [{ id: 't1', endTime: '2026-12-23T01:00:00Z', variables: by ? [{ name: 'lastCompleter', value: by, scope: 'local' }] : [] }] }
+    }
+    const answer = await call('/api/tasks/t1', { values: { decision: 'duyet' } })
+    assert.deepEqual([answer.statusCode, answer.json().code], [status, code], String(by))
+  }
   state.route = (path, opts) => {
     if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /x -> 500 {"exception":"out of memory"}' })
   }
@@ -726,6 +737,12 @@ test('an upload naming an approver group nobody has is refused; the same package
   assert.equal(again.statusCode, 200, again.body)
   assert.equal(again.json().unchanged, true)
   assert.equal(state.deployed, 1)
+  assert.deepEqual(again.json().warnings, [])
+  files.files[0].content = files.files[0].content.replaceAll('"end-rejected"', '"khong-cap"')
+  const odd = await call('/api/admin/processes', files)
+  assert.equal(odd.statusCode, 200, odd.body)
+  assert.equal(state.deployed, 2, 'an end with another id is not refused')
+  assert.match(odd.json().warnings.join(), /“Đã hủy”/)
 })
 
 test('a review task shows unit names and group labels from the org tables', async (t) => {
@@ -941,6 +958,23 @@ const definitions = (keys: string[], more: (path: string, opts: WorkflowOpts) =>
   }
   return more(path, opts)
 }
+
+test('a case that was undone because sending it failed is in no figure, list or activity of the overview', async (t) => {
+  const { state, call } = await fixture(t)
+  const ended = (id: string, title: string, deleteReason: string | null) => ({ id, processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionKey: 'xac-nhan-sinh-vien',
+    startTime: daysAgo(2), endTime: daysAgo(1), endActivityId: deleteReason ? null : 'end-approved', deleteReason, variables: vars({ title, initiator: 'sv1' }) })
+  state.route = (path, opts) => {
+    if (path !== '/workflow/query/historic-process-instances') return undefined
+    return opts.body!.finished === false ? { total: 0, data: [] } : { total: 3, data: [ended('p1', 'Gửi được', null), ended('p2', 'Gửi hỏng', 'loi'), ended('p3', 'Bị hủy sau khi gửi', 'huy')] }
+  }
+  const seen = await call('/api/overview?days=30', undefined, 'GET')
+  assert.equal(seen.statusCode, 200, seen.body)
+  assert.match(seen.body, /Gửi được/)
+  assert.match(seen.body, /Bị hủy sau khi gửi/)
+  assert.doesNotMatch(seen.body, /Gửi hỏng/)
+  const behind = (await call('/api/overview/nguon-goc?days=30&so=finished', undefined, 'GET')).json()
+  assert.deepEqual([behind.value, behind.items.map((i: { title: string }) => i.title).sort()], [2, ['Bị hủy sau khi gửi', 'Gửi được']])
+})
 
 test('the overview accepts only 7, 30 or 90 days and defaults to 30', async (t) => {
   const { call } = await fixture(t)

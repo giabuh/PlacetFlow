@@ -3,10 +3,12 @@
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
 import { openEarlierVersion } from './earlier-version.mts'
+import { steady } from './steady.mts'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
 page.setDefaultTimeout(12000)
+await steady(page)
 const errors: string[] = []
 page.on('pageerror', (err: Error) => { errors.push(err.message); console.error(err.message) })
 const el = (id: string) => page.locator('#studio-' + id)

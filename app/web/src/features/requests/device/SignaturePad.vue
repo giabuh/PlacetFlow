@@ -99,6 +99,7 @@ function clear() {
     <p v-else-if="!value" class="text-small text-fog">Đây là bằng chứng xác nhận bằng nét ký tay, không phải chữ ký số.</p>
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
     <div class="flex flex-wrap gap-2">
+      <UiButton v-if="error && drawn && !value" :disabled="busy" class="min-h-11" @click="save">Lưu lại chữ ký</UiButton>
       <UiButton :disabled="busy" class="min-h-11" @click="clear">{{ value ? 'Ký lại' : 'Xóa nét ký' }}</UiButton>
     </div>
   </div>

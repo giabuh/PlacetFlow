@@ -21,8 +21,8 @@ const paths: [string, string][] = [['records, 50 rows', '/records'], ['records, 
 console.log(`Synthetic engine, ${DELAY} ms per call. Median of 5.`)
 console.log('| Cases | Viewer | Request | Seen | Calls | Time, ms | Answer, KB | Truncated |\n|---:|---|---|---:|---:|---:|---:|---|')
 for (const size of [100, 1000, 2000, 2500]) {
-  // Newest first, as the query asks: the fake engine keeps the order it is given.
-  state.cases = Array.from({ length: size }, (_, i) => caseOf(size - 1 - i))
+  // Oldest first, so only a query that asks for the newest gets them.
+  state.cases = Array.from({ length: size }, (_, i) => caseOf(i))
   for (const [viewer, person] of people) for (const [name, path] of paths) {
     await get(person, '/' + KEY + path)
     const times: number[] = []

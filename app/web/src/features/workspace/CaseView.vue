@@ -8,7 +8,9 @@ import type { ApiError } from '../../core/api-error.ts'
 import { dateTime } from '../../core/format.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
+import KeptAnswers from '../requests/KeptAnswers.vue'
 import TaskDetail from '../requests/TaskDetail.vue'
+import { answersOf, lostAnswers, loseOthers } from '../requests/step-answers.ts'
 import type { FormFieldView } from '../requests/Fields.vue'
 import StepBadge from './blocks/StepBadge.vue'
 import Gone from './Gone.vue'
@@ -28,7 +30,7 @@ type Task = Omit<TaskDetailResponse, 'form' | 'ai' | 'process' | 'initiator' | '
 }
 // surface: where the case is drawn. version: a new number reads the case again.
 const props = defineProps<{ app: WorkspaceView; id: string; work: boolean; surface: 'page' | 'panel' | 'dialog'; version: number; busy: string; error?: string; back: string; callApi: CallApi; mayStart: (workflow: string) => boolean }>()
-const emit = defineEmits<{ close: []; work: []; left: []; done: []; act: [action: BlockAct, record?: RecordDetail]; title: [title: string]; passkey: [needed: boolean] }>()
+const emit = defineEmits<{ close: []; work: []; left: []; lost: []; done: []; act: [action: BlockAct, record?: RecordDetail]; title: [title: string]; passkey: [needed: boolean] }>()
 
 const record = shallowRef<RecordDetail | null>(null)
 const task = shallowRef<Task | null>(null)
@@ -41,8 +43,6 @@ let turn = 0
 async function load() {
   const mine = ++turn
   loading.value = true
-  failed.value = null
-  late.value = false
   let opened: Task | null = null
   try {
     const found = await props.callApi<RecordDetail>(`${workspacePath(props.app.key)}/records/${encodeURIComponent(props.id)}`)
@@ -56,7 +56,9 @@ async function load() {
       }
     }
     if (mine !== turn) return
+    failed.value = null
     late.value = props.work && !opened
+    loseOthers(props.id, props.work ? opened?.id : wanted ?? undefined)
     record.value = found
     // The same open step keeps its form object, so a refresh never clears what was typed.
     if (!opened || opened.id !== task.value?.id) task.value = opened
@@ -64,14 +66,18 @@ async function load() {
     emit('passkey', !!opened?.needsPasskey)
   } catch (e) {
     if (mine !== turn) return
-    failed.value = { gone: [403, 404].includes((e as ApiError)?.status), message: (e as Error)?.message || 'Lỗi không rõ' }
+    const gone = [403, 404].includes((e as ApiError)?.status)
+    failed.value = { gone, message: (e as Error)?.message || 'Lỗi không rõ' }
+    // Access that was taken away also takes the case off the screen. Any other failure leaves it, with the form being filled.
+    if (gone) { record.value = task.value = null; loseOthers(props.id, undefined) }
   } finally {
     if (mine === turn) loading.value = false
   }
 }
-watch(() => [props.app.key, props.id, props.work] as const, async (now, before) => {
+// One getter each: an array made by a single getter is new on every refresh, and would take the form away.
+watch([() => props.app.key, () => props.id, () => props.work] as const, async (now, before) => {
   if (!before || now[0] !== before[0] || now[1] !== before[1]) record.value = null
-  task.value = null
+  task.value = failed.value = null
   await load()
   await nextTick()
   if (props.surface !== 'dialog') heading.value?.focus?.({ preventScroll: true })
@@ -101,16 +107,25 @@ watch(() => step.value?.task.id, (now) => { if (!now) typed.value = undefined })
       </div>
     </div>
     <UiAlert v-if="error && surface === 'dialog'" tone="error" class="mb-4">{{ error }}</UiAlert>
-    <Gone v-if="failed?.gone" :title="`Không mở được ${inline(app.subject)} này`" text="Đường dẫn đã cũ, hoặc bạn không còn quyền xem." :back="back" @back="emit('close')" />
-    <Gone v-else-if="failed" title="Chưa tải được" :text="failed.message" :back="back" retry :busy="loading" @retry="load" @back="emit('close')" />
-    <p v-else-if="!record || (work && !task && !late)" role="status" class="rounded-card border border-ash bg-canvas p-4.5 text-body text-fog">Đang mở…</p>
+    <template v-if="failed?.gone">
+      <Gone :title="`Không mở được ${inline(app.subject)} này`" text="Đường dẫn đã cũ, hoặc bạn không còn quyền xem." :back="back" @back="emit('close')" />
+      <KeptAnswers :record="id" class="mt-4" />
+    </template>
+    <Gone v-else-if="failed && !record" title="Chưa tải được" :text="failed.message" :back="back" retry :busy="loading" @retry="load" @back="emit('close')" />
+    <p v-else-if="!record || (work && !task && !late && !failed)" role="status" class="rounded-card border border-ash bg-canvas p-4.5 text-body text-fog">Đang mở…</p>
     <template v-else>
-      <UiAlert v-if="late" tone="wait" class="mb-4">
+      <UiAlert v-if="failed" tone="error" class="mb-4">
+        <p>Chưa cập nhật được nội dung mới: {{ failed.message }}</p>
+        <p v-if="step">Những gì bạn đang điền vẫn còn.</p>
+        <UiButton size="sm" class="mt-2" :disabled="loading" @click="load">Thử lại</UiButton>
+      </UiAlert>
+      <KeptAnswers :record="id" class="mb-4" />
+      <UiAlert v-if="late && !lostAnswers(id).length" tone="wait" class="mb-4">
         <p>Bước này không còn chờ bạn xử lý. Có thể người khác trong nhóm vừa hoàn thành.</p>
       </UiAlert>
       <PageView :page="page" :app="app" :data="data" :device="surface === 'panel' ? 'phone' : undefined" :typed="typed">
         <template v-if="step" #form>
-          <TaskDetail :key="step.task.id" :task="step.task" :busy="busy" :presentation="surface === 'page' ? undefined : surface" :facts-last="step.factsLast" :call-api="callApi" @values="typed = typedValues(step.task.form, $event)" @back="emit('left')" @done="emit('done')" />
+          <TaskDetail :key="step.task.id" :task="step.task" :busy="busy" :presentation="surface === 'page' ? undefined : surface" :facts-last="step.factsLast" :record="record.row" :call-api="callApi" @values="typed = typedValues(step.task.form, $event)" @back="answersOf(step.task.id)?.lost ? emit('lost') : emit('left')" @done="emit('done')" />
         </template>
       </PageView>
     </template>

@@ -30,6 +30,10 @@ test('each mistake is one sentence saying what to do', () => {
   assert.equal(loiTruong(VIEC, 'ket-hon'), null)
   assert.equal(loiTruong(GHI, ''), null)
   assert.equal(loiTruong(TUOI, 'bảy mươi'), 'Tuổi chỉ gồm chữ số.')
+  const NGAY: TruongCongKhai = { id: 'ngaySinh', ten: 'Ngày sinh', kieu: 'date', batBuoc: true }
+  assert.equal(loiTruong(NGAY, ''), 'Mời bạn chọn ngày sinh.')
+  assert.equal(loiTruong(NGAY, '2026-02-30'), 'Mời bạn chọn ngày sinh.')
+  assert.equal(loiTruong(NGAY, '1975-02-28'), null)
   assert.equal(loiTruong({ ...GHI, caNhan: { chars: 'alnum', min: 10, max: 15 } }, 'GD4 79'), 'Ghi chú chỉ gồm chữ và số, không có dấu cách.')
   assert.equal(loiTruong({ ...GHI, caNhan: { chars: 'alnum', min: 10, max: 15 } }, 'GD479'), 'Ghi chú cần từ 10 đến 15 ký tự.')
 })

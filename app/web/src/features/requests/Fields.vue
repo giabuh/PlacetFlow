@@ -4,6 +4,7 @@
 import { computed, nextTick, ref, type Component, type PropType } from 'vue'
 import type { DeviceKind } from '../../../../server/canvas/types.ts'
 import type { ProcessCatalogField } from '../../../../server/requests/types.ts'
+import { dayWords, isDay } from '../../../../server/workflow/day.ts'
 import UiButton from '../../ui/UiButton.vue'
 import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
@@ -36,17 +37,22 @@ const clearFile = (id: string) => {
   if (el) el.value = ''
   values.value = { ...values.value, [id]: '' }
 }
+// A half-typed date reads as empty; only the browser knows. Told as soon as the person leaves the box, or it would be left out unseen.
+const halfDates = ref<Record<string, boolean>>({})
+const half = (el: unknown) => !!(el as HTMLInputElement | null)?.validity?.badInput
 const attempted = ref(false)
 const writable = computed(() => props.fields.filter((field) => field.writable))
 function message(field: FormFieldView) {
   const text = String(values.value[field.id] ?? '').trim()
+  if (field.type === 'date' && (text ? !isDay(text) : halfDates.value[field.id])) return 'Chọn đủ ngày, tháng, năm có thật.'
   if (!text) return field.required ? (field.id === 'attachment' ? 'Hãy chọn tệp đính kèm.' : `Vui lòng điền ${field.name.toLocaleLowerCase('vi')}.`) : ''
   if (field.type === 'long' && !Number.isSafeInteger(Number(text))) return 'Nhập số nguyên, không dùng dấu phân cách.'
   if (!field.device && text.length > 2000) return 'Rút gọn nội dung còn tối đa 2.000 ký tự.'
   return ''
 }
-const errors = computed(() => attempted.value ? Object.fromEntries(writable.value.map((f) => [f.id, message(f)])) : {})
+const errors = computed<Record<string, string>>(() => Object.fromEntries(writable.value.filter((f) => attempted.value || halfDates.value[f.id]).map((f) => [f.id, message(f)])))
 function validate() {
+  for (const f of writable.value) if (f.type === 'date') halfDates.value[f.id] = half(globalThis.document?.getElementById(`f-${f.id}`))
   attempted.value = true
   const first = writable.value.find((field) => errors.value[field.id])
   if (!first) return true
@@ -78,7 +84,8 @@ defineExpose({ validate })
     </div>
     <textarea v-bind="attrs" v-else-if="PROSE.has(f.id)" :id="`f-${f.id}`" v-model="values[f.id]" rows="3" :required="f.required"
       :class="[textarea, 'field-sizing-content min-h-20 max-h-80 resize-y']"></textarea>
-    <input
+    <input v-else-if="f.type === 'date'" v-bind="attrs" :id="`f-${f.id}`" v-model="values[f.id]" type="date" min="1000-01-01" max="9999-12-31" :required="f.required" :class="input"
+      @blur="halfDates[f.id] = half($event.target)" />    <input
       v-else
       v-bind="attrs"
       :id="`f-${f.id}`"
@@ -88,6 +95,7 @@ defineExpose({ validate })
       :required="f.required"
       :class="input"
     />
+    <p v-if="f.type === 'date' && isDay(values[f.id])" class="text-small text-steel">{{ dayWords(values[f.id]) }}</p>
   </UiField>
   <slot name="after" :field="f" />
   </template>
