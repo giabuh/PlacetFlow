@@ -21,6 +21,8 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
+import UiIconButton from '../../ui/UiIconButton.vue'
+import UiPager from '../../ui/UiPager.vue'
 
 // `roles`: /api/roles as App.vue loaded it, null until it arrives.
 const props = defineProps({ roles: Array as PropType<RoleCatalogItem[] | null>, busy: String })
@@ -82,7 +84,7 @@ const columns = [
   { key: 'actions', label: 'Thao tác', actions: true },
 ]
 
-// --- row overflow menu ("⋯") ---
+// --- row overflow menu ---
 const menuFor = ref<string | null>(null)
 let menuOpener: HTMLElement | null = null
 let menuBox: HTMLElement | null = null
@@ -267,13 +269,11 @@ watch(inject(RELOAD)!, () => { loadUnits(); load() })
         <template #cell-roles="{ row }"><span class="inline-block min-w-28 whitespace-normal">{{ rolesOf(row) }}</span></template>
         <template #cell-enabled="{ row }"><UiBadge :tone="toneOf('account', row.enabled)">{{ row.enabled ? 'Đang hoạt động' : 'Đã khóa' }}</UiBadge></template>
         <template #cell-actions="{ row }">
-          <UiButton variant="link" :disabled="!!busy" @click="openForm(row)" :aria-label="`Sửa ${row.username}`">Sửa</UiButton>
+          <UiButton variant="quiet" :disabled="!!busy" @click="openForm(row)" :aria-label="`Sửa ${row.username}`">Sửa</UiButton>
           <div class="relative">
-            <button type="button" :disabled="!!busy" :aria-label="`Thao tác khác cho ${row.username}`" :aria-expanded="menuFor === row.id" aria-haspopup="menu"
-              class="grid size-8 cursor-pointer place-items-center rounded-button text-fog hover:bg-paper hover:text-charcoal disabled:cursor-not-allowed disabled:opacity-55"
-              @click.stop="toggleMenu(row, $event)">⋯</button>
+            <UiIconButton icon="ellipsis" :label="`Thao tác khác cho ${row.username}`" size="sm" :disabled="!!busy" :aria-expanded="menuFor === row.id" aria-haspopup="menu" @click.stop="toggleMenu(row, $event)" />
             <div v-if="menuFor === row.id" role="menu" :class="row.nearBottom ? 'bottom-full mb-1' : 'top-full mt-1'"
-              class="absolute left-0 z-30 flex min-w-44 md:left-auto md:right-0 flex-col rounded-button border border-ash bg-canvas p-1.5 shadow-pop"
+              class="absolute left-0 z-30 flex min-w-44 md:left-auto md:right-0 flex-col rounded-button border border-ash bg-canvas p-1.5 shadow-overlay"
               @keydown="onMenuKey">
               <button type="button" role="menuitem" :disabled="!!busy" :aria-label="`Đặt mật khẩu tạm cho ${row.username}`"
                 class="w-full cursor-pointer whitespace-nowrap rounded-input px-2.5 py-2 text-left text-small font-medium text-charcoal hover:bg-paper"
@@ -290,13 +290,7 @@ watch(inject(RELOAD)!, () => { loadUnits(); load() })
           </div>
         </template>
       </UiTable>
-      <nav v-if="pages > 1" aria-label="Phân trang" class="flex flex-wrap items-center justify-between gap-3 px-4.5 py-3.5">
-        <span class="text-micro text-fog">Trang {{ page }} trên {{ pages }} · {{ total }} người dùng</span>
-        <div class="flex gap-2">
-          <UiButton size="sm" :disabled="page === 1 || !!busy" @click="goto(page - 1)">Trang trước</UiButton>
-          <UiButton size="sm" :disabled="page === pages || !!busy" @click="goto(page + 1)">Trang sau</UiButton>
-        </div>
-      </nav>
+      <UiPager v-if="pages > 1" :model-value="page" :pages="pages" :disabled="!!busy" :note="`Trang ${page} trên ${pages} · ${total} người dùng`" @update:model-value="goto" />
     </UiPanel>
   </div>
 
@@ -341,11 +335,11 @@ watch(inject(RELOAD)!, () => { loadUnits(); load() })
     <div v-if="created" class="flex flex-col gap-3">
       <template v-if="created.password">
         <p class="text-body">Gửi riêng cho người dùng hai dòng dưới đây. Họ phải đổi mật khẩu ở lần đăng nhập đầu tiên.</p>
-        <dl class="grid grid-cols-label-value gap-x-4 gap-y-2 rounded-input border border-smoke bg-paper px-3.5 py-3 text-body">
+        <dl class="grid grid-cols-label-value gap-x-4 gap-y-2 rounded-input border border-ash bg-paper px-3.5 py-3 text-body">
           <dt class="text-steel">Tên đăng nhập</dt><dd class="font-mono font-medium break-all select-all">{{ created.username }}</dd>
           <dt class="text-steel">Mật khẩu tạm</dt><dd id="user-created-password" class="font-mono font-medium break-all select-all">{{ created.password }}</dd>
         </dl>
-        <UiButton id="user-created-copy" class="self-start" data-autofocus @click="copyCreated">Sao chép tên đăng nhập và mật khẩu</UiButton>
+        <UiButton id="user-created-copy" icon="copy" wrap class="self-start" data-autofocus @click="copyCreated">Sao chép tên đăng nhập và mật khẩu</UiButton>
         <UiAlert tone="wait">Mật khẩu này chỉ hiện một lần. Nếu lỡ mất, đặt mật khẩu tạm khác ở nút ⋯ của người dùng.</UiAlert>
       </template>
       <template v-else>
@@ -367,6 +361,6 @@ watch(inject(RELOAD)!, () => { loadUnits(); load() })
     :confirm-label="lockWarn ? 'Vẫn khóa' : 'Khóa'" :busy="!!busy" @close="lockFor = null" @confirm="setEnabled(lockFor, false)">
     <UiAlert v-if="lockWarn" tone="wait">{{ lockError }}</UiAlert>
     <UiAlert v-else-if="lockError" tone="error">{{ lockError }}</UiAlert>
-    <UiButton v-if="lockWarn" variant="link" class="mt-2" @click="lockFor = null; navigate('units')">Mở trang {{ T('donVi') }}</UiButton>
+    <UiButton v-if="lockWarn" variant="quiet" class="mt-2" @click="lockFor = null; navigate('units')">Mở trang {{ T('donVi') }}</UiButton>
   </UiDialog>
 </template>

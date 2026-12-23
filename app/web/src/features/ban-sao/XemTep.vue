@@ -11,6 +11,8 @@ import UiTable from '../../ui/UiTable.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
+import UiIcon from '../../ui/UiIcon.vue'
 import GraphView from './GraphView.vue'
 import { kindLabel, exportName } from './ban-sao.ts'
 import { MAX_BYTES, readLinkedData, termHint, neighbourhood, filterItems, type LinkedDataView } from './xem-tep.ts'
@@ -99,7 +101,7 @@ const raw = computed(() => (item.value ? JSON.stringify(item.value.raw, null, 2)
             <h3 class="mb-1.5 text-small font-semibold text-charcoal">Kiểm tra</h3>
             <ul class="flex flex-col gap-1 text-small">
               <li v-for="c in view.checks" :key="c.text" class="flex gap-2">
-                <span aria-hidden="true" :class="c.info ? 'text-fog' : c.ok ? 'text-green' : 'text-red'">{{ c.info ? 'ⓘ' : c.ok ? '✓' : '⚠' }}</span>
+                <UiIcon :name="c.info ? 'info' : c.ok ? 'check' : 'triangle-alert'" class="mt-0.5" :class="c.info ? 'text-fog' : c.ok ? 'text-green' : 'text-red'" />
                 <span :class="c.ok || c.info ? 'text-charcoal' : 'font-medium text-red'">{{ c.text }}</span>
               </li>
             </ul>
@@ -137,7 +139,7 @@ const raw = computed(() => (item.value ? JSON.stringify(item.value.raw, null, 2)
             </label>
           </div>
           <UiTable :columns="columns" :rows="rows" row-key="id" :page-size="15" empty="Không có mục nào khớp.">
-            <template #cell-label="{ row }"><UiButton variant="link" :aria-pressed="row.id === selected" @click="pick(row.id)">{{ row.label }}</UiButton></template>
+            <template #cell-label="{ row }"><UiButton variant="quiet" :aria-pressed="row.id === selected" @click="pick(row.id)">{{ row.label }}</UiButton></template>
             <template #cell-kind="{ row }">{{ kindLabel(row.kind) }}</template>
           </UiTable>
         </UiPanel>
@@ -174,7 +176,7 @@ const raw = computed(() => (item.value ? JSON.stringify(item.value.raw, null, 2)
                 <li v-for="(l, i) in links.slice(0, 40)" :key="`${l.pred}|${l.id}|${i}`" class="flex items-baseline justify-between gap-2 rounded-input bg-paper-soft px-2.5 py-1.5 text-small">
                   <span class="min-w-0">
                     <span class="font-mono text-micro text-fog">{{ outward ? '' : '← ' }}{{ l.pred }}{{ outward ? ' →' : '' }}</span>
-                    <UiButton v-if="view.byId.has(l.id)" variant="link" class="ml-1.5 font-medium" @click="pick(l.id)">{{ labelOf(l.id) }}</UiButton>
+                    <UiButton v-if="view.byId.has(l.id)" variant="quiet" class="ml-1.5 font-medium" @click="pick(l.id)">{{ labelOf(l.id) }}</UiButton>
                     <span v-else class="ml-1.5 text-red">{{ l.id }} (không có trong tệp)</span>
                   </span>
                   <span class="shrink-0 text-micro text-fog">{{ kindLabel(kindOfId(l.id)) }}</span>
@@ -184,10 +186,9 @@ const raw = computed(() => (item.value ? JSON.stringify(item.value.raw, null, 2)
             </template>
           </section>
 
-          <details class="mt-3 border-t border-ash pt-3">
-            <summary class="cursor-pointer text-small font-semibold text-blue">Xem JSON gốc của mục này</summary>
+          <UiDisclosure summary="Xem JSON gốc của mục này" class="mt-3 border-t border-ash pt-3">
             <pre class="mt-2 max-h-80 overflow-auto rounded-input bg-paper-soft p-3 text-micro text-charcoal">{{ raw }}</pre>
-          </details>
+          </UiDisclosure>
         </UiPanel>
       </div>
     </template>

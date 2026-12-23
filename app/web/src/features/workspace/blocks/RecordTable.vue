@@ -23,7 +23,7 @@ const cell = 'border-b border-ash px-3.5 py-2.5 align-middle first:pl-4.5 last:p
   <div v-else tabindex="0" role="region" :aria-label="page.app.subject" class="overflow-x-auto">
     <table class="w-full border-collapse text-left text-body">
       <thead><tr>
-        <th v-for="h in [page.app.subject, ...fields.map((f) => f.name), 'Bước', 'Ngày tạo']" :key="h" scope="col" class="h-10 whitespace-nowrap border-b-2 border-card-border bg-paper px-3.5 text-micro font-semibold text-steel first:pl-4.5 last:pr-4.5">{{ h }}</th>
+        <th v-for="h in [page.app.subject, ...fields.map((f) => f.name), 'Bước', 'Ngày tạo']" :key="h" scope="col" class="h-10 whitespace-nowrap border-b border-ash bg-paper px-3.5 text-micro font-semibold text-steel first:pl-4.5 last:pr-4.5">{{ h }}</th>
       </tr></thead>
       <tbody>
         <tr v-for="r in found.rows" :key="r.id" class="hover:bg-row-hover last:*:border-b-0">

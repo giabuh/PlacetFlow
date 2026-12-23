@@ -9,6 +9,7 @@ import { summary } from '../../thay-doi/thay-doi.ts'
 import TacDong from '../../thay-doi/TacDong.vue'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
+import UiDisclosure from '../../../ui/UiDisclosure.vue'
 
 const props = defineProps({
   open: Boolean,
@@ -41,10 +42,9 @@ const dialog = () => ({ open: props.open, wide: !!props.impact, title: `Triển 
       </template>
       <template v-if="impact">
         <p class="font-medium">{{ summary(impact) }}</p>
-        <details>
-          <summary class="cursor-pointer text-small font-medium text-blue-deep">Xem tác động chi tiết</summary>
+        <UiDisclosure summary="Xem tác động chi tiết">
           <TacDong class="mt-3" :result="impact" :sentence="false" />
-        </details>
+        </UiDisclosure>
       </template>
       <UiAlert v-else-if="impactError" tone="wait">Chưa tính được tác động của thay đổi ({{ impactError }}). Vẫn có thể triển khai.</UiAlert>
       <p>Hệ thống kiểm tra lần cuối rồi triển khai.</p>

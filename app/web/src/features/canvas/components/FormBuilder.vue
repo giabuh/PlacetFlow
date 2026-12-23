@@ -7,6 +7,7 @@ import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { input } from '../../../ui/classes.ts'
+import UiDisclosure from '../../../ui/UiDisclosure.vue'
 import { newEnumId } from '../model/blocks.ts'
 import { MEANING_LABEL } from '../model/contract.ts'
 import { DEVICE_KINDS, KINDS, KIND_MIME, isDeviceKind, addFieldOps, meaningsOf, moveFieldOps, patchFieldOps, removeFieldOps, retypeField, fieldFindings, type FormFieldNode } from '../model/form-fields.ts'
@@ -137,12 +138,12 @@ const values = (fn: (vs: CanvasEnumValue[]) => CanvasEnumValue[]) => patch({ val
 const shift = (d: number) => send(moveFieldOps(props.node as FormFieldNode, at.value, at.value + d))
 const remove = () => send(removeFieldOps(props.node as FormFieldNode, at.value))
 const dragKind = (event: DragEvent, type: CanvasFieldType) => { event.dataTransfer?.setData(KIND_MIME, type) }
-const TILE = 'group flex w-full cursor-pointer items-center gap-2.5 rounded-md border border-ash bg-canvas px-2.5 py-2 text-left transition-colors hover:border-brand-500/60 hover:bg-blue-tint/40 focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-ash disabled:hover:bg-canvas'
+const TILE = 'group flex w-full cursor-pointer items-center gap-2.5 rounded-md border border-ash bg-canvas px-2.5 py-2 text-left transition-colors hover:border-blue/60 hover:bg-blue-tint/40 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-ash disabled:hover:bg-canvas'
 </script>
 
 <template>
   <UiDialog :open="open" full info :title="title || `Biểu mẫu ${t('nguoiGui')}`" description="Bấm một loại ô để thêm vào cuối biểu mẫu, hoặc kéo vào vị trí muốn đặt." @close="emit('close')">
-    <div data-theme-current class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-card-border bg-paper-soft md:flex-row">
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-ash bg-paper-soft md:flex-row">
       <!-- LEFT PANE: FIELD PALETTE -->
       <section aria-label="Loại ô" class="flex shrink-0 flex-col border-b border-ash bg-canvas md:min-h-0 md:w-60 md:border-r md:border-b-0">
         <div class="flex h-11 shrink-0 items-center justify-between border-b border-ash px-4">
@@ -229,11 +230,11 @@ const TILE = 'group flex w-full cursor-pointer items-center gap-2.5 rounded-md b
               <input ref="nameRef" id="fb-name" :data-autofocus="focusPart === 'name' ? '' : undefined" :class="input" maxlength="200" :value="field.name" @change="rename($event)" />
             </UiField>
             <UiField id="fb-type" label="Kiểu" :hint="isTitle ? 'Tiêu đề luôn là chữ và bắt buộc.' : DEVICE_KINDS.find((k) => k.value === field.type)?.hint">
-              <UiSelect ref="typeRef" id="fb-type" compact :autofocus="focusPart === 'type'" :disabled="lockTitleType" :model-value="field.type" :options="kinds.filter((k) => k.value !== 'file' || field.type === 'file')" @update:model-value="retype" />
+              <UiSelect ref="typeRef" id="fb-type" :autofocus="focusPart === 'type'" :disabled="lockTitleType" :model-value="field.type" :options="kinds.filter((k) => k.value !== 'file' || field.type === 'file')" @update:model-value="retype" />
             </UiField>
             <label class="flex items-center justify-between gap-3 rounded-md border px-3 py-2 transition-colors"
               :class="[
-                focusPart === 'required' ? 'border-blue bg-blue-tint/40' : 'border-ash bg-paper-soft/70 hover:border-smoke',
+                focusPart === 'required' ? 'border-blue bg-blue-tint/40' : 'border-ash bg-paper-soft/70 hover:border-field',
                 lockTitleReq ? 'cursor-not-allowed opacity-70' : 'cursor-pointer',
               ]">
               <span class="min-w-0">
@@ -242,29 +243,28 @@ const TILE = 'group flex w-full cursor-pointer items-center gap-2.5 rounded-md b
               </span>
               <span class="relative inline-flex shrink-0 items-center">
                 <input ref="requiredRef" id="fb-required" :data-autofocus="focusPart === 'required' ? '' : undefined" type="checkbox" class="peer sr-only" :checked="field.required" :disabled="lockTitleReq" @change="patch({ required: ($event.target as HTMLInputElement).checked })" />
-                <span class="h-5 w-9 rounded-pill bg-smoke transition-colors peer-checked:bg-blue peer-focus-visible:shadow-focus"></span>
-                <span class="pointer-events-none absolute left-0.5 size-4 rounded-pill bg-canvas shadow-subtle transition-transform peer-checked:translate-x-4"></span>
+                <span class="h-5 w-9 rounded-pill bg-smoke transition-colors peer-checked:bg-blue peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue"></span>
+                <span class="pointer-events-none absolute left-0.5 size-4 rounded-pill bg-canvas transition-transform peer-checked:translate-x-4"></span>
               </span>
             </label>
             <UiField id="fb-hint" label="Gợi ý">
               <input ref="hintRef" id="fb-hint" :data-autofocus="focusPart === 'hint' ? '' : undefined" :class="input" maxlength="200" placeholder="Hướng dẫn ngắn hiện dưới ô điền" :value="field.hint ?? ''" @change="setHint($event)" />
             </UiField>
             <UiField v-if="!noMeaning && field.type !== 'file' && field.type !== 'date' && !isDeviceKind(field.type)" id="fb-meaning" label="Ý nghĩa của mục">
-              <UiSelect ref="meaningRef" id="fb-meaning" compact :autofocus="focusPart === 'meaning'" :model-value="field.meaning || ''" :options="meaningOptions" @update:model-value="mean" />
+              <UiSelect ref="meaningRef" id="fb-meaning" :autofocus="focusPart === 'meaning'" :model-value="field.meaning || ''" :options="meaningOptions" @update:model-value="mean" />
             </UiField>
             <template v-if="node.kind === 'start' && !isTitle && (field.type === 'string' || field.personal)">
               <UiField id="fb-ca-nhan" label="Dữ liệu cá nhân" :hint="CA_NHAN_Y[kieuCaNhanOf(field)]">
-                <UiSelect id="fb-ca-nhan" compact :model-value="kieuCaNhanOf(field)" :options="CA_NHAN" @update:model-value="thay(datCaNhan(field, $event))" />
+                <UiSelect id="fb-ca-nhan" :model-value="kieuCaNhanOf(field)" :options="CA_NHAN" @update:model-value="thay(datCaNhan(field, $event))" />
               </UiField>
-              <details v-if="field.personal && field.personal.kind !== 'cccd'">
-                <summary class="cursor-pointer text-small font-medium">Nâng cao</summary>
+              <UiDisclosure v-if="field.personal && field.personal.kind !== 'cccd'" summary="Nâng cao">
                 <div class="mt-3 flex flex-col gap-3">
                   <label v-if="field.personal.mode === 'hash'" class="flex items-center gap-2 text-body">
                     <input id="fb-dinh-danh" type="checkbox" :checked="!!field.personal.identity" @change="thay(datDinhDanh(field, ($event.target as HTMLInputElement).checked))" />
                     Dùng để nhận ra một người (mỗi người một số mỗi ngày)
                   </label>
                   <UiField id="fb-dd-kieu" label="Kiểm tra khi nhập">
-                    <UiSelect id="fb-dd-kieu" compact :model-value="field.personal.format?.chars ?? ''" :options="[{ value: '', label: 'Không kiểm tra' }, { value: 'digits', label: 'Chỉ chữ số' }, { value: 'alnum', label: 'Chữ và số' }]" @update:model-value="dinhDang({ chars: $event })" />
+                    <UiSelect id="fb-dd-kieu" :model-value="field.personal.format?.chars ?? ''" :options="[{ value: '', label: 'Không kiểm tra' }, { value: 'digits', label: 'Chỉ chữ số' }, { value: 'alnum', label: 'Chữ và số' }]" @update:model-value="dinhDang({ chars: $event })" />
                   </UiField>
                   <div v-if="field.personal.format" class="grid grid-cols-2 gap-3">
                     <UiField id="fb-dd-min" label="Ít nhất (ký tự)"><input id="fb-dd-min" type="number" min="1" max="64" :class="input" :value="field.personal.format.min" @change="dinhDang({ min: ($event.target as HTMLInputElement).value })" /></UiField>
@@ -272,7 +272,7 @@ const TILE = 'group flex w-full cursor-pointer items-center gap-2.5 rounded-md b
                   </div>
                   <p v-if="field.personal.extract?.length" class="text-small text-fog">Mục này có {{ field.personal.extract.length }} phần được tách ra thành dữ liệu riêng; phần đó khai trong tệp gói {{ t('quyTrinh') }}.</p>
                 </div>
-              </details>
+              </UiDisclosure>
             </template>
             <div v-if="field.type === 'enum'" class="flex flex-col gap-2">
               <div class="flex items-center justify-between">
@@ -291,7 +291,7 @@ const TILE = 'group flex w-full cursor-pointer items-center gap-2.5 rounded-md b
                   </button>
                 </div>
                 <button id="fb-v-add" type="button"
-                  class="mt-1 flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-button border border-dashed border-smoke bg-canvas text-small font-semibold text-blue transition-colors hover:border-blue hover:bg-blue-tint"
+                  class="mt-1 flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-button border border-dashed border-field bg-canvas text-small font-semibold text-blue transition-colors hover:border-blue hover:bg-blue-tint"
                   @click="values((vs) => [...vs, { id: newEnumId(field), name: `Lựa chọn ${vs.length + 1}` }])">
                   <FieldKindIcon name="plus" />Thêm lựa chọn
                 </button>
@@ -300,7 +300,7 @@ const TILE = 'group flex w-full cursor-pointer items-center gap-2.5 rounded-md b
           </template>
         </div>
         <div v-if="field" class="flex shrink-0 items-center justify-between gap-2 border-t border-ash bg-paper-soft/80 px-4 py-2.5">
-          <div class="inline-flex items-center overflow-hidden rounded-button border border-smoke bg-canvas">
+          <div class="inline-flex items-center overflow-hidden rounded-button border border-field bg-canvas">
             <button id="fb-up" type="button" aria-label="Chuyển mục này lên" :disabled="at === 0"
               class="inline-flex h-8 cursor-pointer items-center gap-1 border-r border-ash px-2.5 text-micro font-medium text-charcoal transition-colors hover:bg-paper disabled:cursor-not-allowed disabled:opacity-40"
               @click="shift(-1)">

@@ -3,7 +3,7 @@
 <script setup lang="ts">
 import { computed, ref, type PropType } from 'vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
 import { OP_WORDS, comparable } from '../model/sentences.ts'
 import type { AvailableVar, RuleCondition } from '../model/types.ts'
 import type { FocusableEl } from './form-props.ts'
@@ -78,17 +78,17 @@ function setValue(raw: string) {
   <div v-if="'raw' in cond" :class="row">
     <slot name="before" />
     <VariablePicker ref="varRef" :id="`${id}-var`" :autofocus="autofocusPart === 'var'" :label-of="labelOf" :vars="offered" :model-value="cond.var" @update:model-value="emit('change', { var: $event, op: '==', value: start($event) })" />
-    <input ref="rawRef" :id="`${id}-raw`" :data-autofocus="autofocusPart === 'raw' || autofocusPart === 'value' ? '' : undefined" maxlength="2000" aria-label="Điều kiện viết tay" :class="[control, grow]" :value="cond.raw" @change="emit('change', { ...cond, raw: ($event.target as HTMLInputElement).value })" />
+    <input ref="rawRef" :id="`${id}-raw`" :data-autofocus="autofocusPart === 'raw' || autofocusPart === 'value' ? '' : undefined" maxlength="2000" aria-label="Điều kiện viết tay" :class="[input, grow]" :value="cond.raw" @change="emit('change', { ...cond, raw: ($event.target as HTMLInputElement).value })" />
     <slot name="after" />
   </div>
   <div v-else :class="row">
     <slot name="before" />
     <VariablePicker ref="varRef" :id="`${id}-var`" :autofocus="autofocusPart === 'var'" :label-of="labelOf" :vars="offered" :model-value="cond.var" @update:model-value="emit('change', { var: $event, op: '==', value: start($event) })" />
-    <UiSelect :id="`${id}-op`" compact aria-label="So sánh" :options="ops" :model-value="cond.op" @update:model-value="emit('change', { ...cond, op: $event })" />
+    <UiSelect :id="`${id}-op`" aria-label="So sánh" :options="ops" :model-value="cond.op" @update:model-value="emit('change', { ...cond, op: $event })" />
     <VariablePicker v-if="isRef" ref="refRef" :id="`${id}-ref`" :autofocus="autofocusPart === 'value'" :label-of="labelOf" label="Dữ liệu so sánh" :vars="vars.filter((v) => v.id !== cond.var)" :kind="kind" :model-value="cond.ref" @update:model-value="emit('change', { ...cond, ref: $event })" />
-    <UiSelect v-else-if="kind === 'boolean'" ref="valueRef" :id="`${id}-value`" compact :autofocus="autofocusPart === 'value'" aria-label="Giá trị" :options="BOOLS" :model-value="String(cond.value)" @update:model-value="setValue" />
-    <UiSelect v-else-if="valueOptions" ref="valueRef" :id="`${id}-value`" compact :autofocus="autofocusPart === 'value'" aria-label="Giá trị" placeholder="Chọn giá trị" :class="inline ? 'min-w-32 flex-1 basis-32' : ''" :options="valueOptions" :model-value="cond.value as string | number" @update:model-value="setValue" />
-    <input v-else ref="valueRef" :id="`${id}-value`" :data-autofocus="autofocusPart === 'value' ? '' : undefined" maxlength="2000" aria-label="Giá trị" :class="[control, grow]" :type="kind === 'number' ? 'number' : 'text'" :value="cond.value" @change="setValue(($event.target as HTMLInputElement).value)" />
+    <UiSelect v-else-if="kind === 'boolean'" ref="valueRef" :id="`${id}-value`" :autofocus="autofocusPart === 'value'" aria-label="Giá trị" :options="BOOLS" :model-value="String(cond.value)" @update:model-value="setValue" />
+    <UiSelect v-else-if="valueOptions" ref="valueRef" :id="`${id}-value`" :autofocus="autofocusPart === 'value'" aria-label="Giá trị" placeholder="Chọn giá trị" :class="inline ? 'min-w-32 flex-1 basis-32' : ''" :options="valueOptions" :model-value="cond.value as string | number" @update:model-value="setValue" />
+    <input v-else ref="valueRef" :id="`${id}-value`" :data-autofocus="autofocusPart === 'value' ? '' : undefined" maxlength="2000" aria-label="Giá trị" :class="[input, grow]" :type="kind === 'number' ? 'number' : 'text'" :value="cond.value" @change="setValue(($event.target as HTMLInputElement).value)" />
     <label class="flex items-center gap-1 text-small" :class="inline ? 'whitespace-nowrap' : ''" :title="noOther">
       <input :id="`${id}-isref`" type="checkbox" :checked="isRef" :disabled="!isRef && !other" :aria-label="noOther ? `So với dữ liệu khác. ${noOther}` : undefined" @change="toRef(($event.target as HTMLInputElement).checked)" />
       So với dữ liệu khác

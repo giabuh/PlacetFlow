@@ -10,7 +10,8 @@ import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
+import UiDisclosure from '../../../ui/UiDisclosure.vue'
 import type { CanvasGraph } from '../model/types.ts'
 
 const props = defineProps({
@@ -60,10 +61,10 @@ const dialog = () => ({ open: true, title: 'Xuất gói ứng dụng', confirmLa
       <ul class="list-disc pl-5"><li v-for="p in problems" :key="p">{{ p }}</li></ul>
     </UiAlert>
     <UiField id="app-pack-id" label="Mã gói" hint="Chữ thường không dấu, số và gạch ngang.">
-      <input id="app-pack-id" v-model="id" :class="control" maxlength="40" />
+      <input id="app-pack-id" v-model="id" :class="input" maxlength="40" />
     </UiField>
     <UiField id="app-pack-version" label="Phiên bản" hint="Ba số, ví dụ 1.2.0. Tăng số khi chia sẻ bản mới.">
-      <input id="app-pack-version" v-model="number" :class="control" maxlength="24" />
+      <input id="app-pack-version" v-model="number" :class="input" maxlength="24" />
     </UiField>
     <section v-if="made" class="flex min-w-0 flex-col gap-2">
       <h4 class="text-body font-medium">Nơi cài đặt đọc được các chữ sau</h4>
@@ -71,9 +72,9 @@ const dialog = () => ({ open: true, title: 'Xuất gói ứng dụng', confirmLa
       <ul id="app-pack-text" tabindex="0" aria-label="Chữ trong gói" class="max-h-60 list-disc overflow-y-auto rounded-button border border-ash bg-paper py-2 pr-3 pl-7 text-body">
         <li v-for="x in packageText(made)" :key="x" class="wrap-anywhere">{{ x }}</li>
       </ul>
-      <details class="min-w-0 text-small"><summary class="cursor-pointer text-slate">Toàn bộ tệp</summary>
+      <UiDisclosure summary="Toàn bộ tệp" class="min-w-0">
         <pre tabindex="0" class="mt-1.5 max-h-60 overflow-auto rounded-button border border-ash bg-paper p-3 whitespace-pre-wrap wrap-anywhere">{{ content }}</pre>
-      </details>
+      </UiDisclosure>
     </section>
     <UiButton v-if="inline" id="app-pack-next" :disabled="loading" @click="next">{{ dialog().confirmLabel }}</UiButton>
   </component>

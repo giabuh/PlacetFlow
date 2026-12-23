@@ -10,7 +10,11 @@ import { TILE } from '../model/tile-tones.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
-import { control, area } from '../../../ui/classes.ts'
+import { input, textarea } from '../../../ui/classes.ts'
+import UiTabs from '../../../ui/UiTabs.vue'
+import UiIconButton from '../../../ui/UiIconButton.vue'
+import UiIcon from '../../../ui/UiIcon.vue'
+import UiDisclosure from '../../../ui/UiDisclosure.vue'
 import { KIND_SVG, titleOf } from '../model/blocks.ts'
 import { UNNAMED_FIELD, valueNamer } from '../model/labels.ts'
 import { KINDS } from '../model/form-fields.ts'
@@ -120,33 +124,27 @@ const setProps = (path: string, value: unknown) => out([{ op: 'setProps', id: pr
         </span>
         <div class="min-w-0 flex-1">
           <UiField v-if="naming" id="i-name" label="Tên bước">
-            <input id="i-name" ref="nameBox" :class="control" maxlength="200" :value="node.name" @change="setProps('name', ($event.target as HTMLInputElement).value)"
+            <input id="i-name" ref="nameBox" :class="input" maxlength="200" :value="node.name" @change="setProps('name', ($event.target as HTMLInputElement).value)"
               @keydown.enter="($event.target as HTMLInputElement).blur()" @keydown.esc.stop="(($event.target as HTMLInputElement).value = node.name, naming = false)" @blur="naming = false" />
           </UiField>
           <div v-else class="flex min-w-0 items-start gap-1">
             <h2 id="i-name-text" class="min-w-0 flex-1 text-title font-semibold text-charcoal line-clamp-2 wrap-anywhere" :class="node.name ? '' : 'text-fog'">{{ node.name || titleOf(node.kind) }}</h2>
-            <UiButton id="i-name-edit" size="sm" aria-label="Sửa tên bước" @click="editName">✎</UiButton>
+            <UiIconButton id="i-name-edit" icon="pencil" size="sm" label="Sửa tên bước" @click="editName" />
           </div>
           <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-micro text-fog">
             <span>{{ facts.kind }}</span>
-            <span v-if="facts.badges.warnings" class="rounded-pill bg-amber-tint px-1.5 font-semibold text-amber">⚠ {{ facts.badges.warnings }} lưu ý</span>
+            <span v-if="facts.badges.warnings" class="inline-flex items-center gap-1 rounded-pill bg-amber-tint px-1.5 font-semibold text-amber"><UiIcon name="triangle-alert" class="size-3.5" />{{ facts.badges.warnings }} lưu ý</span>
             <span v-if="facts.badges.errors" class="rounded-pill bg-red-tint px-1.5 font-semibold text-red-deep">{{ facts.badges.errors }} lỗi</span>
-            <span v-if="facts.badges.personal" class="rounded-pill bg-paper px-1.5 font-semibold text-steel">🔒 Dữ liệu cá nhân</span>
+            <span v-if="facts.badges.personal" class="inline-flex items-center gap-1 rounded-pill bg-paper px-1.5 font-semibold text-steel"><UiIcon name="lock" class="size-3.5" />Dữ liệu cá nhân</span>
           </div>
         </div>
-        <UiButton id="i-close" size="sm" aria-label="Đóng bảng thiết lập" @click="emit('close')">×</UiButton>
+        <UiIconButton id="i-close" icon="x" label="Đóng bảng thiết lập" size="sm" @click="emit('close')" />
       </div>
-      <UiButton v-if="canSetup" :id="SETUP_ID[node.kind]" variant="primary" class="w-full" @click="openSetup">⚙ Thiết lập</UiButton>
+      <UiButton v-if="canSetup" :id="SETUP_ID[node.kind]" variant="primary" class="w-full" @click="openSetup" icon="settings-2">Thiết lập</UiButton>
       <p v-if="unconnected" id="i-unconnected" role="note" class="rounded-card border border-amber bg-amber-tint p-2 text-small text-amber">
         Khối này chưa nối vào luồng. Kéo từ một cổng ⊕ tới khối này, hoặc kéo khối thả lên một dây.
       </p>
-      <div role="tablist" aria-label="Bảng thiết lập" class="flex gap-4.5">
-        <button v-for="x in TABS" :id="`i-tab-${x.id}`" :key="x.id" type="button" role="tab" :aria-selected="tab === x.id" :aria-controls="`i-panel-${x.id}`"
-          class="-mb-px cursor-pointer border-b-2 pt-1 pb-2 text-small font-medium"
-          :class="tab === x.id ? 'border-blue text-blue-deep' : 'border-transparent text-fog hover:text-charcoal'" @click="tab = x.id">
-          {{ x.name }}
-        </button>
-      </div>
+      <UiTabs id="i" v-model="tab" label="Bảng thiết lập" :items="TABS.map((x) => ({ id: x.id, label: x.name }))" />
     </header>
     <div id="i-panel-set" role="tabpanel" aria-labelledby="i-tab-set" :hidden="tab !== 'set'" class="flex min-w-0 flex-col gap-4">
       <div v-if="lead.length" class="flex flex-col gap-2.5">
@@ -169,7 +167,7 @@ const setProps = (path: string, value: unknown) => out([{ op: 'setProps', id: pr
       <template v-else-if="node.kind === 'rule'">
         <template v-if="ruleTable">
           <RuleCards :table="ruleTable" :label-of="labelFor" :name-of="valueFor" />
-          <button v-if="ruleCount > 3" id="i-rule-all" type="button" class="cursor-pointer self-start text-small font-medium text-blue hover:underline" @click="openSetup">Xem cả {{ ruleCount }} luật ›</button>
+          <UiButton v-if="ruleCount > 3" id="i-rule-all" variant="quiet" size="sm" class="self-start" @click="openSetup">Xem cả {{ ruleCount }} luật</UiButton>
         </template>
         <p v-else class="text-body text-fog">Bảng luật của khối này không còn.</p>
       </template>
@@ -184,13 +182,13 @@ const setProps = (path: string, value: unknown) => out([{ op: 'setProps', id: pr
       </section>
       <section class="flex flex-col gap-1">
         <h3 class="text-label font-semibold uppercase tracking-wider text-fog">Ghi chú</h3>
-        <textarea v-if="noting" id="i-doc" ref="noteBox" :class="area" rows="3" maxlength="2000" :value="node.doc" aria-label="Ghi chú"
+        <textarea v-if="noting" id="i-doc" ref="noteBox" :class="textarea" rows="3" maxlength="2000" :value="node.doc" aria-label="Ghi chú"
           @change="setProps('doc', ($event.target as HTMLTextAreaElement).value)" @blur="noting = false"></textarea>
         <div v-else-if="node.doc" class="flex items-start gap-2">
           <p id="i-doc-text" class="min-w-0 flex-1 text-body text-charcoal wrap-anywhere">{{ node.doc }}</p>
-          <UiButton id="i-doc-edit" size="sm" aria-label="Sửa ghi chú" @click="editNote">✎</UiButton>
+          <UiIconButton id="i-doc-edit" icon="pencil" size="sm" label="Sửa ghi chú" @click="editNote" />
         </div>
-        <button v-else id="i-doc-add" type="button" class="cursor-pointer self-start text-small text-fog hover:text-blue" @click="editNote">+ Thêm ghi chú</button>
+        <UiButton v-else id="i-doc-add" variant="quiet" size="sm" icon="plus" class="self-start" @click="editNote">Thêm ghi chú</UiButton>
       </section>
     </div>
     <div id="i-panel-data" role="tabpanel" aria-labelledby="i-tab-data" :hidden="tab !== 'data'" class="flex min-w-0 flex-col gap-3">
@@ -202,30 +200,29 @@ const setProps = (path: string, value: unknown) => out([{ op: 'setProps', id: pr
             <li v-for="name in split(part.list).user" :key="name">
               <button :id="`i-var-${part.id}-${name}`" type="button" class="cursor-pointer rounded-button border px-2 py-0.5 text-small hover:bg-paper"
                 :class="part.id === 'out' ? 'border-green bg-green-tint' : 'border-blue bg-blue-tint'" @click="emit('pick-variable', name)">
-                {{ labelOf(graph, catalog, name) }}<span v-if="personal(name)" class="ml-1" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân">🔒</span>
+                {{ labelOf(graph, catalog, name) }}<span v-if="personal(name)" role="img" class="ml-1 inline-block align-middle" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân"><UiIcon name="lock" class="size-3.5" /></span>
               </button>
             </li>
           </ul>
-          <details v-if="split(part.list).system.length" class="mt-1">
-            <summary class="cursor-pointer text-small text-fog">Hệ thống tự ghi ({{ split(part.list).system.length }})</summary>
+          <UiDisclosure v-if="split(part.list).system.length" class="mt-1">
+            <template #summary>Hệ thống tự ghi ({{ split(part.list).system.length }})</template>
             <ul class="mt-1 flex flex-wrap gap-1">
               <li v-for="name in split(part.list).system" :key="name">
                 <button :id="`i-var-${part.id}-${name}`" type="button" class="cursor-pointer rounded-button border px-2 py-0.5 text-small hover:bg-paper"
                   :class="part.id === 'out' ? 'border-green bg-green-tint' : 'border-blue bg-blue-tint'" @click="emit('pick-variable', name)">
-                  {{ labelOf(graph, catalog, name) }}<span v-if="personal(name)" class="ml-1" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân">🔒</span>
+                  {{ labelOf(graph, catalog, name) }}<span v-if="personal(name)" role="img" class="ml-1 inline-block align-middle" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân"><UiIcon name="lock" class="size-3.5" /></span>
                 </button>
               </li>
             </ul>
-          </details>
+          </UiDisclosure>
         </template>
       </section>
     </div>
     <div id="i-panel-err" role="tabpanel" aria-labelledby="i-tab-err" :hidden="tab !== 'err'" class="min-w-0">
-      <p v-if="!mine.length" class="flex flex-col items-center gap-2 py-8 text-small text-fog"><span class="grid size-9 place-items-center rounded-full bg-green-tint text-green" aria-hidden="true">✓</span>Khối này không có lỗi.</p>
+      <p v-if="!mine.length" class="flex flex-col items-center gap-2 py-8 text-small text-fog"><span class="grid size-9 place-items-center rounded-full bg-green-tint text-green" aria-hidden="true"><UiIcon name="check" /></span>Khối này không có lỗi.</p>
       <ul v-else class="flex flex-col gap-2">
-        <li v-for="(f, i) in mine" :key="i" class="flex flex-col items-start gap-1.5 rounded-card border border-l-3 bg-canvas px-3 py-2.5 text-small text-charcoal"
-          :class="f.severity === 'error' ? 'border-ash border-l-red' : 'border-ash border-l-amber'">
-          {{ f.message }}
+        <li v-for="(f, i) in mine" :key="i" class="flex flex-col items-start gap-1.5 rounded-card border border-ash bg-canvas px-3 py-2.5 text-small text-charcoal">
+          <p class="flex items-start gap-2"><UiIcon :name="f.severity === 'error' ? 'circle-alert' : 'triangle-alert'" class="mt-0.25" :class="f.severity === 'error' ? 'text-red' : 'text-amber'" />{{ f.message }}</p>
           <FindingActions :id-prefix="`i-err-${i}`" :finding="f" :graph="graph" :user-roles="userRoles" :catalog="catalog" @fix="emit('fix', $event)" @ack="emit('ack', $event)" />
         </li>
       </ul>

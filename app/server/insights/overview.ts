@@ -279,7 +279,7 @@ const RULES: Record<string, (v: OverviewView, q: (key: TermKey) => string) => st
     : `Số ${q('vanBan')} của các ${q('quyTrinh')} trong phạm vi của bạn được cấp trong kỳ.`),
   stale: (v, q) => `Số việc duyệt của các ${q('quyTrinh')} trong phạm vi của bạn đã chờ hơn ${STALE_HOURS} giờ (3 ngày).`,
   'process.running': (v, q) => `Số ${q('hoSo')} chưa kết thúc của ${q('quyTrinh')} này, tính tại lúc xem.`,
-  'process.completed': (v, q) => `Số ${q('hoSo')} của ${q('quyTrinh')} này hoàn thành trong kỳ, có hoặc không qua bước duyệt; không tính ${q('hoSo')} bị từ chối hoặc đã hủy.`,
+  'process.completed': (v, q) => `Số ${q('hoSo')} của ${q('quyTrinh')} này hoàn thành trong kỳ, có hoặc không qua bước duyệt; không tính ${q('hoSo')} bị từ chối, đã rút lại hoặc đã hủy.`,
   'process.approved': (v, q) => `Trong các ${q('hoSo')} của ${q('quyTrinh')} này hoàn thành trong kỳ, số ${q('hoSo')} đã được duyệt ở một bước duyệt.`,
   'process.rejected': (v, q) => `Số ${q('hoSo')} của ${q('quyTrinh')} này kết thúc ở nhánh từ chối trong kỳ.`,
   'process.avgHours': (v, q) => `Trung bình số giờ từ lúc gửi đến lúc kết thúc của các ${q('hoSo')} thuộc ${q('quyTrinh')} này kết thúc trong kỳ; bỏ các ${q('hoSo')} đã rút lại hoặc có thời gian âm.`,

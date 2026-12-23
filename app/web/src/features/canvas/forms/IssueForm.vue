@@ -51,7 +51,7 @@ watch(() => props.focusTarget, applyFocus)
       <p v-if="focusTarget.detail && focusTarget.detail !== focusTarget.title" class="text-slate">{{ focusTarget.detail }}</p>
     </div>
     <UiField id="i-doc-template" :label="`Mẫu ${t('vanBan')}`">
-      <UiSelect ref="templateSel" id="i-doc-template" compact :autofocus="Boolean(focusTarget)" :model-value="doc.template ?? ''" :options="templateOptions" @update:model-value="setTemplate" />
+      <UiSelect ref="templateSel" id="i-doc-template" :autofocus="Boolean(focusTarget)" :model-value="doc.template ?? ''" :options="templateOptions" @update:model-value="setTemplate" />
     </UiField>
     <p id="i-doc-ledger" class="text-body text-charcoal">{{ ledger }}</p>
     <UiButton v-if="preview.title" id="i-doc-preview" @click="open = true">Xem trước {{ t('vanBan') }}</UiButton>

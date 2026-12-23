@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Fonts of the app shell and the dev gallery: Inter for the frozen canvas, Be Vietnam Pro for the body, Plus Jakarta Sans for display text.
-import '@fontsource-variable/inter'
+// Fonts of the app shell and the dev gallery: Be Vietnam Pro for the body, Plus Jakarta Sans for display text.
 import '@fontsource/be-vietnam-pro/vietnamese-400.css'
 import '@fontsource/be-vietnam-pro/vietnamese-500.css'
 import '@fontsource/be-vietnam-pro/vietnamese-600.css'

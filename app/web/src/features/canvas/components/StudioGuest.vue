@@ -101,7 +101,7 @@ onMounted(() => update('load'))
         <a v-if="link" :href="link" id="studio-guest-link" class="block text-body text-blue-deep underline wrap-anywhere" target="_blank" rel="noopener noreferrer">{{ link }}</a>
         <div class="flex flex-wrap gap-2">
           <UiButton v-if="link" @click="copy">Sao chép liên kết</UiButton>
-          <UiButton variant="link-danger" @click="confirm = 'close'">Đóng đăng ký</UiButton>
+          <UiButton variant="quiet-danger" @click="confirm = 'close'">Đóng đăng ký</UiButton>
         </div>
       </div>
       <div v-if="!confirm" class="grid gap-4 border-t border-ash pt-4 sm:grid-cols-2">

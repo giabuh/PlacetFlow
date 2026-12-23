@@ -11,6 +11,8 @@ import { t, capitalize } from '../../core/terms.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiField from '../../ui/UiField.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
+import UiIcon from '../../ui/UiIcon.vue'
 import MiniCanvas from '../canvas/components/MiniCanvas.vue'
 import PackProcessEditor from './PackProcessEditor.vue'
 import type { PackCard } from './drafts.ts'
@@ -62,8 +64,8 @@ const redraw = () => {
       <p class="wrap-anywhere">Chưa cài được<template v-if="card.message">: {{ card.message }}</template></p>
     </UiAlert>
     <p v-else-if="card.status === 'exists'" class="text-small text-steel">Đã có {{ t('quyTrinh') }} này trong hệ thống, nên không cài thêm.</p>
-    <p v-else-if="card.status === 'ready'" class="font-medium text-green" role="status">✓ Sẵn sàng để cài</p>
-    <p v-else-if="card.status === 'installed'" class="font-medium text-green" role="status">✓ Đã cài</p>
+    <p v-else-if="card.status === 'ready'" class="flex items-start gap-1.5 font-medium text-green" role="status"><UiIcon name="check" class="mt-0.5" /><span>Sẵn sàng để cài</span></p>
+    <p v-else-if="card.status === 'installed'" class="flex items-start gap-1.5 font-medium text-green" role="status"><UiIcon name="check" class="mt-0.5" /><span>Đã cài</span></p>
     <UiAlert v-if="warnings.length" tone="wait">
       <ul class="list-disc pl-5 wrap-anywhere"><li v-for="f in warnings" :key="f.code + f.message">{{ f.message }}</li></ul>
     </UiAlert>
@@ -71,12 +73,11 @@ const redraw = () => {
     <div class="flex flex-wrap items-center gap-2">
       <UiButton :variant="editing ? 'primary' : 'secondary'" :disabled="!!busy || !card.graph || locked" :aria-expanded="editing" :aria-label="`Sửa ${card.proposal.ten}`" @click="editing = !editing">{{ editing ? 'Xem bản vẽ' : 'Sửa' }}</UiButton>
       <UiButton variant="secondary" :disabled="!!busy || drawing || locked" :aria-label="`Vẽ lại ${card.proposal.ten}`" @click="redraw">Vẽ lại</UiButton>
-      <details class="min-w-0 basis-full text-small">
-        <summary class="cursor-pointer text-steel">Mô tả AI dùng khi vẽ lại</summary>
+      <UiDisclosure summary="Mô tả AI dùng khi vẽ lại" class="min-w-0 basis-full">
         <UiField class="mt-2" :id="`pc-desc-${index}`" label="Mô tả để AI vẽ lại">
           <textarea :id="`pc-desc-${index}`" :class="textarea" rows="3" v-model="description"></textarea>
         </UiField>
-      </details>
+      </UiDisclosure>
     </div>
     <p v-if="warned" class="text-small text-amber" role="status">Bản bạn đã sửa sẽ mất. Bấm Vẽ lại lần nữa để vẽ lại.</p>
 

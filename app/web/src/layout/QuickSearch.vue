@@ -136,7 +136,7 @@ function onKeydown(event: KeyboardEvent) {
     <template v-if="open">
       <div class="fixed inset-0 z-50 bg-ink/32 backdrop-blur-md" aria-hidden="true" @click="close"></div>
       <div ref="box" role="dialog" aria-modal="true" aria-label="Tìm nhanh"
-        class="fixed inset-x-3.5 top-16 z-50 mx-auto max-w-verify rounded-lg border-2 border-card-border bg-canvas shadow-overlay md:top-24">
+        class="fixed inset-x-3.5 top-16 z-50 mx-auto max-w-verify rounded-lg border border-ash bg-canvas shadow-overlay md:top-24">
         <div class="flex items-center gap-2 border-b border-ash p-3">
           <input id="quick-search-input" type="text" role="combobox" aria-label="Tìm nhanh"
             :aria-expanded="flat.length > 0" aria-controls="quick-search-list" :aria-activedescendant="activeEntry?.id"

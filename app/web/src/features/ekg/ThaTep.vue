@@ -73,7 +73,7 @@ const send = () => run('Đang lưu dữ liệu…', async () => {
   <UiPanel :title="nguon ? `Tải bản mới: ${nguon.ten}` : 'Thêm dữ liệu từ tệp'"
     description="Dữ liệu được đọc và so với bản trước ngay trên máy chủ; chưa lưu gì cho đến khi bạn bấm nút cuối.">
     <div class="flex flex-col gap-4">
-      <label for="tha-tep" class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-smoke bg-paper-soft px-4 py-8 text-center hover:border-blue hover:bg-blue-tint focus-within:border-blue focus-within:shadow-ring"
+      <label for="tha-tep" class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-field bg-paper-soft px-4 py-8 text-center hover:border-blue hover:bg-blue-tint focus-frame"
         @dragover.prevent @drop.prevent="drop">
         <input id="tha-tep" class="sr-only" type="file" accept=".csv,.xlsx,.xls" :disabled="!!busy" @change="pick" />
         <svg viewBox="0 0 24 24" class="size-8 text-blue" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

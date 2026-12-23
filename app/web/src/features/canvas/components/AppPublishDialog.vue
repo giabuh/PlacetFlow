@@ -55,7 +55,7 @@ const dialog = () => ({ open: true, wide: true, title: `Xuất bản ${props.nam
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
     <fieldset class="m-0 grid min-w-0 gap-2 border-0 p-0 sm:grid-cols-2" ref="fields">
       <legend class="mb-1.5 p-0 text-small font-medium text-charcoal">Phạm vi</legend>
-      <label v-for="(label, id) in SCOPES" :key="id" class="flex items-start gap-2.5 rounded-card border border-smoke p-3 has-checked:border-blue has-checked:bg-blue-tint has-disabled:opacity-55" :class="id === 'all' || report.active ? 'cursor-pointer' : 'cursor-not-allowed'">
+      <label v-for="(label, id) in SCOPES" :key="id" class="flex items-start gap-2.5 rounded-card border border-field p-3 has-checked:border-blue has-checked:bg-blue-tint has-disabled:opacity-55" :class="id === 'all' || report.active ? 'cursor-pointer' : 'cursor-not-allowed'">
         <input :id="`app-scope-${id}`" type="radio" name="app-scope" class="mt-1 shrink-0" :checked="report.scope === id" :disabled="id === 'page' && !report.active" @change="choose(id)" />
         <span><span class="block text-body font-medium">{{ label }}</span><span class="text-small text-slate">{{ id === 'page' && !report.active ? 'Dùng được từ lần xuất bản thứ hai.' : HELP[id] }}</span></span>
       </label>
@@ -70,7 +70,7 @@ const dialog = () => ({ open: true, wide: true, title: `Xuất bản ${props.nam
       <ul class="divide-y divide-ash">
         <li v-for="({ f, text }, i) in g.rows" :key="i" class="flex items-start justify-between gap-4 py-2 text-body">
           <span class="min-w-0 wrap-anywhere">{{ text }}</span>
-          <UiButton v-if="opens(f)" variant="link" :data-finding="f.code" :disabled="busy" :aria-label="`${action(f)}: ${text}`" @click="emit('focus', f)">{{ action(f) }}</UiButton>
+          <UiButton v-if="opens(f)" variant="quiet" :data-finding="f.code" :disabled="busy" :aria-label="`${action(f)}: ${text}`" @click="emit('focus', f)">{{ action(f) }}</UiButton>
         </li>
       </ul>
     </section>

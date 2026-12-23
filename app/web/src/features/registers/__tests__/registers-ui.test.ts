@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
-import { mountSfc, type MountedPage } from '../../../../dev/mount-sfc.mts'
+import { mountSfc, type MountedElement, type MountedPage } from '../../../../dev/mount-sfc.mts'
 import { registers, type Store } from '../../../../../server/registers/service.ts'
 import type { Book, Entry } from '../../../../../server/registers/model.ts'
 
@@ -57,7 +57,12 @@ test('a missing required column is named and can be pointed at', async () => {
   await paste(page, 'Mã\tSL\nK1\t1.200')
   assert.match(page.text, /Không thấy cột “Số lượng”/)
   assert.equal(rows.length, 0)
-  await page.change('match-1', '1')
+  await page.click('match-1')
+  const words = (n: MountedElement): string => n.text + n.children.map(words).join('')
+  const options: MountedElement[] = page.find((p) => p.role === 'listbox')!.children.filter((n) => n.props.role === 'option')
+  assert.deepEqual(options.map(words), ['Chọn cột', 'SL'])
+  ;(options[1]!.props.onClick as () => void)()
+  await settle(page)
   await submit(page)
   assert.doesNotMatch(page.text, /Không thấy cột/)
   await submit(page)

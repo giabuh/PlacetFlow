@@ -120,7 +120,7 @@ const text = [
   '',
   '## Thư viện chỉ dùng khi build',
   '',
-  '`devDependencies`: thư viện giao diện được Vite đóng vào bản build (Vue, Vue Flow, keycloak-js, font Inter…) và công cụ build.',
+  '`devDependencies`: thư viện giao diện được Vite đóng vào bản build (Vue, Vue Flow, keycloak-js, font Be Vietnam Pro…) và công cụ build.',
   '',
   'Gói LGPL-3.0-or-later (libvips trong `@img/sharp-*`, do `wrangler` dùng khi chạy thử hub) và MPL-2.0 (`lightningcss`, do Vite và Tailwind dùng để xử lý CSS) chỉ là công cụ chạy lúc build, dùng nguyên bản: mã của chúng không được đóng vào bản build hay phân phối kèm PlacetFlow, nên không ảnh hưởng giấy phép Apache-2.0 của dự án. Mỗi công cụ có bản biên dịch sẵn cho từng hệ điều hành/CPU được gộp thành một dòng; npm chỉ cài bản hợp với máy.',
   '',

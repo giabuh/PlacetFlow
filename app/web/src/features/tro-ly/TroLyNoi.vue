@@ -28,6 +28,7 @@ import TheBanNhap from './TheBanNhap.vue'
 import NutDoThi from '../ekg/NutDoThi.vue'
 import UiButton from '../../ui/UiButton.vue'
 import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
+import UiIcon from '../../ui/UiIcon.vue'
 
 type OpenStreamFn = (path: string, opts?: { signal?: AbortSignal; body?: unknown }) => Promise<ReadableStream<Uint8Array> | null>
 type TroLyAnswerView = ChatAnswer & { answer: { text: string; by: string } }
@@ -313,13 +314,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="vao-rieng print:hidden">
+  <div class="print:hidden">
     <div v-if="open && expanded" class="fixed inset-0 z-30 bg-ink/40 backdrop-blur-xs" aria-hidden="true" @click="expanded = false"></div>
     <Transition enter-from-class="opacity-0 scale-95" leave-to-class="opacity-0 scale-95"
       enter-active-class="transition duration-200 ease-out motion-reduce:transition-none" leave-active-class="transition duration-150 ease-in motion-reduce:transition-none">
     <section v-if="open" id="tro-ly-noi" aria-label="Trợ lý" :role="expanded ? 'dialog' : undefined" :aria-modal="expanded ? 'true' : undefined" :style="panelStyle"
       class="fixed z-40 flex flex-col overflow-hidden rounded-lg border bg-canvas shadow-overlay"
-      :class="expanded ? 'border-card-border' : 'border-ash sm:w-chat'">
+      :class="expanded ? 'border-ash' : 'border-ash sm:w-chat'">
       <header class="shrink-0 border-b border-ash bg-canvas" :class="expanded ? 'px-5 py-3.5' : 'px-3 py-2.5'">
         <div class="mx-auto flex w-full items-center gap-2" :class="expanded && 'max-w-chat-wide'">
           <span class="flex size-8 shrink-0 items-center justify-center rounded-pill bg-blue text-canvas" aria-hidden="true">
@@ -345,7 +346,7 @@ onBeforeUnmount(() => {
 
       <div ref="list" class="min-h-0 flex-1 overflow-y-auto bg-paper-soft" :class="expanded ? 'px-5 py-5' : 'px-3 py-4'" aria-live="polite">
         <div v-if="isExpandedEmpty" class="mx-auto flex min-h-full w-full max-w-chat-wide flex-col items-center justify-center gap-4 py-6 text-center">
-          <span class="flex size-12 items-center justify-center rounded-card border border-ash bg-blue-tint text-blue shadow-subtle" aria-hidden="true">
+          <span class="flex size-12 items-center justify-center rounded-card border border-ash bg-blue-tint text-blue" aria-hidden="true">
             <svg viewBox="0 0 24 24" class="size-6" fill="currentColor"><path d="M12 2l1.9 5.6 5.6 1.9-5.6 1.9L12 17l-1.9-5.6-5.6-1.9 5.6-1.9z" /><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z" /></svg>
           </span>
           <div class="flex max-w-lg flex-col items-center gap-1.5">
@@ -356,16 +357,16 @@ onBeforeUnmount(() => {
           </div>
           <div v-if="suggestions.length" class="grid w-full max-w-2xl grid-cols-1 gap-2.5 pt-2 text-left sm:grid-cols-2" aria-label="Gợi ý câu hỏi">
             <button v-for="s in suggestions" :key="s.cau" type="button" :disabled="!!busy"
-              class="group flex cursor-pointer items-center justify-between gap-3 rounded-md border border-card-border bg-canvas px-3.5 py-3 text-left text-small font-medium text-charcoal shadow-subtle transition-colors hover:border-blue hover:bg-blue-tint hover:text-blue disabled:cursor-not-allowed disabled:opacity-55 wrap-anywhere sm:last:odd:col-span-2"
+              class="group flex cursor-pointer items-center justify-between gap-3 rounded-md border border-ash bg-canvas px-3.5 py-3 text-left text-small font-medium text-charcoal transition-colors hover:border-blue hover:bg-blue-tint hover:text-blue disabled:cursor-not-allowed disabled:opacity-55 wrap-anywhere sm:last:odd:col-span-2"
               @click="send(s.cau, s.nhan === s.cau ? null : s.nhan)">
               <span class="min-w-0 flex-1">{{ s.nhan }}</span>
-              <span class="shrink-0 text-silver transition-colors group-hover:text-blue" aria-hidden="true">→</span>
+              <UiIcon name="arrow-right" class="text-silver transition-colors group-hover:text-blue" />
             </button>
           </div>
         </div>
         <div v-else class="mx-auto flex w-full flex-col gap-3" :class="expanded && 'max-w-chat-wide'">
         <div class="flex items-end gap-2">
-          <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue text-micro font-bold text-canvas" aria-hidden="true">✦</span>
+          <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue text-micro font-bold text-canvas" aria-hidden="true"><UiIcon name="sparkles" class="size-4" /></span>
           <p class="max-w-4/5 rounded-lg rounded-bl-input border border-ash bg-canvas px-3.5 py-2.5 text-small text-charcoal">
             Chào anh/chị. Hỏi tôi về chi tiêu, ngân sách hay {{ t('deNghi') }} của {{ t('donVi') }}; tôi chỉ đọc dữ liệu anh/chị được xem và luôn kèm nguồn.
           </p>
@@ -376,7 +377,7 @@ onBeforeUnmount(() => {
             <p class="max-w-4/5 rounded-lg rounded-br-input bg-blue px-3.5 py-2.5 text-small whitespace-pre-line text-canvas wrap-anywhere">{{ m.text }}</p>
           </div>
           <div v-else class="flex items-end gap-2">
-            <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue text-micro font-bold text-canvas" aria-hidden="true">✦</span>
+            <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue text-micro font-bold text-canvas" aria-hidden="true"><UiIcon name="sparkles" class="size-4" /></span>
             <p v-if="m.error" class="min-w-0 flex-1 rounded-lg rounded-bl-input bg-red-tint px-3.5 py-2.5 text-small text-red-deep sm:flex-initial sm:max-w-4/5" role="alert">{{ m.error }}</p>
             <div v-else class="flex min-w-0 flex-1 flex-col gap-2 rounded-lg rounded-bl-input border border-ash bg-canvas px-3.5 py-2.5 text-small text-charcoal sm:flex-initial sm:max-w-4/5">
               <p v-if="m.answer.nguCanhLoi" class="text-micro text-amber">Không đọc được trang đang mở, câu trả lời dựa trên dữ liệu chung.</p>
@@ -398,7 +399,7 @@ onBeforeUnmount(() => {
                     :disabled="nut?.busy" :title="`${c.kindLabel}: ${c.label}. ${c.line}`" @click="nut?.open(c.key)">{{ c.kindLabel }}: {{ c.label }}</button>
                   <span v-else class="block min-w-0 max-w-full truncate rounded-pill border border-ash bg-paper px-2 py-0.5 text-micro text-steel" :title="`${c.kindLabel}: ${c.label}. ${c.line}`">{{ c.kindLabel }}: {{ c.label }}</span>
                   <button v-if="chiDuoc(m, c, trang) && !missing.has(`${i}:${c.key}`)" type="button" :aria-label="`Xem trên trang: ${c.label}`" title="Xem trên trang"
-                    class="shrink-0 cursor-pointer rounded-pill border border-blue bg-canvas px-1.5 py-0.5 text-micro font-semibold text-blue hover:bg-blue-tint" @click="point(i, c)">↗</button>
+                    class="shrink-0 cursor-pointer rounded-pill border border-blue bg-canvas px-1.5 py-0.5 text-micro font-semibold text-blue hover:bg-blue-tint" @click="point(i, c)"><UiIcon name="arrow-up-right" class="size-4" /></button>
                   <span v-else-if="missing.has(`${i}:${c.key}`)" class="shrink-0 text-micro text-fog">Mục này không còn trên trang</span>
                 </li>
               </ul>
@@ -414,7 +415,7 @@ onBeforeUnmount(() => {
               </GoiYTroLy>
               <TheBanNhap v-if="m.answer.deNghi" :d="m.answer.deNghi" :disabled="loading || !!busy" @mo="moBieuMau(m)" />
               <div v-if="BADGE[m.answer.answer.by] || m.answer.aiNgoai" class="flex flex-wrap items-center gap-1.5">
-                <span v-if="BADGE[m.answer.answer.by]" class="text-micro text-fog">{{ m.answer.answer.by === 'ai' ? `✦ ${BADGE.ai}` : BADGE[m.answer.answer.by] }}</span>
+                <span v-if="BADGE[m.answer.answer.by]" class="text-micro text-fog">{{ BADGE[m.answer.answer.by] }}</span>
                 <NhanAiNgoai v-if="m.answer.aiNgoai" />
               </div>
             </div>
@@ -422,7 +423,7 @@ onBeforeUnmount(() => {
         </template>
 
         <div v-if="loading" class="flex items-end gap-2" role="status">
-          <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue text-micro font-bold text-canvas" aria-hidden="true">✦</span>
+          <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue text-micro font-bold text-canvas" aria-hidden="true"><UiIcon name="sparkles" class="size-4" /></span>
           <div class="min-w-0 max-w-4/5 rounded-lg rounded-bl-input border border-ash bg-canvas px-3.5 py-2.5 text-small">
             <BuocSuyLuan v-if="buoc.length" :buoc="buoc" :xong="false" />
             <span v-else class="flex gap-1 py-1" aria-label="Trợ lý đang trả lời">
@@ -439,12 +440,12 @@ onBeforeUnmount(() => {
       <div v-if="suggestions.length && !isExpandedEmpty" class="shrink-0 border-t border-ash bg-paper-soft" :class="[view.kbOpen ? 'max-h-32 overflow-y-auto py-1.5' : 'py-2', expanded ? 'px-5' : 'px-3']" aria-label="Gợi ý câu hỏi">
         <div class="mx-auto flex w-full flex-wrap gap-1.5" :class="expanded && 'max-w-chat-wide'">
           <button v-for="s in suggestions" :key="s.cau" type="button" :disabled="!!busy"
-            class="max-w-full cursor-pointer rounded-input border border-blue bg-canvas px-2.5 py-1 text-left text-micro font-medium text-blue shadow-subtle transition-colors hover:bg-blue-tint disabled:cursor-not-allowed disabled:opacity-55 wrap-anywhere"
+            class="max-w-full cursor-pointer rounded-input border border-blue bg-canvas px-2.5 py-1 text-left text-micro font-medium text-blue transition-colors hover:bg-blue-tint disabled:cursor-not-allowed disabled:opacity-55 wrap-anywhere"
             @click="send(s.cau, s.nhan === s.cau ? null : s.nhan)">{{ s.nhan }}</button>
         </div>
       </div>
       <form class="shrink-0 border-t border-ash bg-canvas" :class="expanded ? 'px-5 py-3.5' : 'px-3 py-2.5'" @submit.prevent="send()">
-        <div class="mx-auto flex w-full items-end gap-2" :class="expanded ? 'max-w-chat-wide rounded-card border border-smoke bg-canvas p-1.5 pl-3.5 shadow-subtle transition-colors focus-within:border-blue focus-within:shadow-ring' : ''">
+        <div class="mx-auto flex w-full items-end gap-2" :class="expanded ? 'max-w-chat-wide rounded-card border border-field bg-canvas p-1.5 pl-3.5 transition-colors focus-frame' : ''">
           <label for="tro-ly-cau" class="sr-only">Câu hỏi cho trợ lý</label>
           <textarea id="tro-ly-cau" ref="box" v-model="question" rows="1" :maxlength="MAX" placeholder="Nhắn cho trợ lý…"
             class="max-h-28 flex-1 resize-none text-small text-charcoal placeholder:text-fog focus:outline-none"

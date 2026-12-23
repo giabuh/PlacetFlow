@@ -62,7 +62,7 @@ const positions = (ops: GraphOp[]) => ops.filter((o): o is { op: 'setProps'; id:
 test('the group node shows its icon, name, subtitle, badge, chevron, input and the last member ports', async () => {
   const node = toFlowNodes(laid).find((n) => n.id === GNODE)!
   const html = await renderSfc('features/canvas/components/GroupNode.vue', { id: node.id, data: node.data })
-  assert.match(html, /↻/)
+  assert.match(html, /data-icon="rotate-ccw"/)
   assert.match(html, /Kiểm tra lại/)
   assert.match(html, /Tra lại dữ liệu · 2 luật/)
   assert.match(html, /dùng lại 2 bảng luật/)
@@ -82,7 +82,7 @@ test('the frame of an expanded group shows its header and a collapse chevron, an
   const frame = toFlowNodes(expanded).find((n) => n.type === 'groupFrame')!
   assert.equal(frame.style!.pointerEvents, 'none')
   const html = await renderSfc('features/canvas/components/GroupFrame.vue', { id: frame.id, data: frame.data })
-  assert.match(html, /↻ Kiểm tra lại trước khi đi tiếp/)
+  assert.match(html, /Kiểm tra lại trước khi đi tiếp/)
   assert.match(html, /aria-label="Nhóm Kiểm tra lại"[^>]*aria-expanded="true"|aria-expanded="true"[^>]*aria-label="Nhóm Kiểm tra lại"/)
 })
 
@@ -229,11 +229,11 @@ test('a run folds the steps inside a collapsed group into one, whose pulse lasts
 
 test('the run log shows a group line with its member steps indented under it', async () => {
   const lines = [{ name: 'Gửi', why: '', portLabel: '', port: 'out' },
-    { name: '↻ Kiểm tra lại', why: '', portLabel: '', port: 'out', children: [{ name: 'Tra giá', why: 'có', portLabel: '', port: 'out' }, { name: 'Luật giá', why: '', portLabel: 'Đạt', port: 'ok' }] }]
+    { name: 'Kiểm tra lại', why: '', portLabel: '', port: 'out', children: [{ name: 'Tra giá', why: 'có', portLabel: '', port: 'out' }, { name: 'Luật giá', why: '', portLabel: 'Đạt', port: 'ok' }] }]
   const html = await renderSfc('features/canvas/components/RunLog.vue', { lines, current: 1, hasRun: true })
-  assert.match(html, /↻ Kiểm tra lại/)
-  assert.match(html, /aria-label="Các bước trong ↻ Kiểm tra lại"/)
-  assert.ok(html.indexOf('Tra giá') > html.indexOf('↻ Kiểm tra lại'))
+  assert.match(html, /Kiểm tra lại/)
+  assert.match(html, /aria-label="Các bước trong Kiểm tra lại"/)
+  assert.ok(html.indexOf('Tra giá') > html.indexOf('Kiểm tra lại'))
   assert.equal(html.match(/id="run-line-/g)!.length, 2, 'the member steps are not lines of their own')
 })
 

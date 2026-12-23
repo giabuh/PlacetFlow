@@ -13,6 +13,8 @@ import { dien, sapXep, daChon, nhanXacNhan, yeuCau, ketQuaDuyetNhanh, ketQuaText
 import type { PageContextRef } from './ngu-canh.ts'
 import { nhacFeedback } from '../ekg/nhac.ts'
 import UiButton from '../../ui/UiButton.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
+import UiIcon from '../../ui/UiIcon.vue'
 
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 
@@ -27,7 +29,7 @@ const emit = defineEmits(['xong', 'hoi'])
 const navigate = inject(NAVIGATE, null)
 const refresh = inject(REFRESH, null)
 
-const DAU: Record<string, string> = { 'duyet-nhanh': '✓', 'soan-y-kien': '↩', 'xep-viec': '⇅', nhac: '✉', 'giao-tam': '⇄' }
+const DAU: Record<string, string> = { 'duyet-nhanh': 'check', 'soan-y-kien': 'undo-2', 'xep-viec': 'arrow-up-down', nhac: 'mail', 'giao-tam': 'repeat' }
 const GUI_TONE: Record<string, string> = {
   ok: 'border-green/30 bg-green-tint text-green',
   wait: 'border-amber/35 bg-amber-tint text-charcoal',
@@ -149,9 +151,9 @@ const boQua = () => emit('xong', { boQua: true, trangThai: 'bo-qua', text: 'Đã
 <template>
   <section class="overflow-hidden rounded-input border border-ash bg-canvas" :aria-label="h.tieuDe">
     <header class="flex items-center gap-2 bg-blue-tint px-3 py-2 text-small font-semibold text-charcoal">
-      <span aria-hidden="true" class="text-blue">{{ DAU[h.viec] ?? '✦' }}</span>
+      <UiIcon :name="DAU[h.viec] ?? 'sparkles'" class="text-blue" />
       <span class="min-w-0 flex-1 wrap-anywhere">{{ h.tieuDe }}</span>
-      <span v-if="h.viec === 'soan-y-kien' && !h.mau" class="shrink-0 rounded-pill bg-paper px-2 text-micro font-semibold text-violet">✦ AI soạn</span>
+      <span v-if="h.viec === 'soan-y-kien' && !h.mau" class="shrink-0 rounded-pill bg-paper px-2 text-micro font-semibold text-violet">AI soạn</span>
       <span v-if="h.mau" class="shrink-0 rounded-pill bg-amber-tint px-2 text-micro font-semibold text-amber">câu mẫu</span>
     </header>
 
@@ -164,26 +166,26 @@ const boQua = () => emit('xong', { boQua: true, trangThai: 'bo-qua', text: 'Đã
             <p class="text-small font-semibold text-charcoal wrap-anywhere" :class="{ 'text-fog line-through': coChon && chon[m.id] === false }">{{ m.dong }}</p>
             <p class="text-micro text-fog wrap-anywhere">{{ m.lyDo }}</p>
           </div>
-          <a v-if="m.href && !anLienKetIds.has(m.id)" :href="m.href" class="shrink-0 text-micro font-medium text-blue hover:underline">Mở ↗</a>
+          <a v-if="m.href && !anLienKetIds.has(m.id)" :href="m.href" class="shrink-0 text-micro font-medium text-blue hover:underline">Mở</a>
           <UiButton v-if="cach === 'tung-dong' && !guiInfo(gui[m.id])" :id="`gui-${m.id}`" size="sm" :disabled="dang" @click="guiDong(m)">Gửi nhắc</UiButton>
         </div>
         <div v-if="cach === 'tung-dong' && guiInfo(gui[m.id])" :id="`gui-kq-${m.id}`" role="status"
           class="flex flex-col gap-0.5 rounded-input border px-2.5 py-1.5 text-micro"
           :class="GUI_TONE[(guiInfo(gui[m.id]) as NhacFeedbackItem).tone] ?? GUI_TONE.neutral">
           <p class="font-semibold wrap-anywhere">
-            <span v-if="(guiInfo(gui[m.id]) as NhacFeedbackItem).tone === 'ok'" aria-hidden="true">✓ </span>{{ (guiInfo(gui[m.id]) as NhacFeedbackItem).text }}
+            <UiIcon v-if="(guiInfo(gui[m.id]) as NhacFeedbackItem).tone === 'ok'" name="check" class="inline size-4" /> {{ (guiInfo(gui[m.id]) as NhacFeedbackItem).text }}
           </p>
           <p v-if="(guiInfo(gui[m.id]) as NhacFeedbackItem).detail" class="opacity-85 wrap-anywhere">{{ (guiInfo(gui[m.id]) as NhacFeedbackItem).detail }}</p>
         </div>
       </li>
     </ul>
 
-    <details v-if="h.boQua?.length" class="border-t border-dashed border-ash bg-paper-soft px-3 py-2 text-micro text-steel">
-      <summary class="cursor-pointer">Để lại {{ h.boQua.length }} {{ t('hoSo') }}, anh/chị xem riêng</summary>
+    <UiDisclosure v-if="h.boQua?.length" class="border-t border-ash py-2">
+      <template #summary>Để lại {{ h.boQua.length }} {{ t('hoSo') }}, anh/chị xem riêng</template>
       <ul class="mt-1 flex list-disc flex-col gap-0.5 pl-4">
         <li v-for="b in h.boQua" :key="b.id">{{ b.dong }}: {{ b.lyDo }}</li>
       </ul>
-    </details>
+    </UiDisclosure>
 
     <div v-if="xong" class="border-t border-ash px-3 py-2 text-small"
       :class="trangThaiKq === 'het' || trangThaiKq === 'xong' ? 'bg-green-tint text-green'
@@ -191,21 +193,21 @@ const boQua = () => emit('xong', { boQua: true, trangThai: 'bo-qua', text: 'Đã
           : trangThaiKq === 'khong' ? 'bg-red-tint text-charcoal'
             : 'bg-paper-soft text-steel'"
       :role="trangThaiKq === 'khong' || trangThaiKq === 'chua-ro' ? 'alert' : 'status'">
-      <p v-if="trangThaiKq === 'het' || trangThaiKq === 'xong'" class="font-medium wrap-anywhere">✓ {{ (ketQua as ActionOutcome).text }}</p>
+      <p v-if="trangThaiKq === 'het' || trangThaiKq === 'xong'" class="flex items-start gap-1.5 font-medium"><UiIcon name="check" class="mt-0.5" /><span class="min-w-0 wrap-anywhere">{{ (ketQua as ActionOutcome).text }}</span></p>
       <template v-else-if="trangThaiKq === 'mot-phan' || trangThaiKq === 'khong'">
         <p class="font-semibold wrap-anywhere" :class="trangThaiKq === 'khong' ? 'text-red-deep' : 'text-amber'">
-          <span aria-hidden="true">{{ trangThaiKq === 'khong' ? '×' : '!' }}</span> {{ (ketQua as ActionOutcome).text }}
+          <UiIcon :name="trangThaiKq === 'khong' ? 'x' : 'circle-alert'" class="inline size-4" /> {{ (ketQua as ActionOutcome).text }}
         </p>
         <ul v-if="(ketQua as ActionOutcome).boQuaChiTiet?.length" class="mt-1.5 flex flex-col gap-1 text-micro text-charcoal">
           <li v-for="b in (ketQua as ActionOutcome).boQuaChiTiet" :key="b.id" class="flex items-start justify-between gap-2">
             <span class="min-w-0 flex-1 wrap-anywhere"><span class="font-semibold">{{ b.ten }}</span>: {{ b.lyDo }}</span>
-            <a v-if="b.href && !b.daXuLy" :href="b.href" class="shrink-0 font-medium text-blue hover:underline">Mở ↗</a>
+            <a v-if="b.href && !b.daXuLy" :href="b.href" class="shrink-0 font-medium text-blue hover:underline">Mở</a>
           </li>
         </ul>
         <p v-if="(ketQua as ActionOutcome).canLamMoi" class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-micro text-steel">
           <span v-if="refresh">Danh sách việc có thể đã thay đổi.</span>
           <span v-else>Làm mới {{ T('hopViec') }} để xem danh sách mới nhất.</span>
-          <button v-if="refresh" type="button" class="cursor-pointer font-semibold text-blue hover:underline" @click="lamMoiHopViec">Làm mới {{ T('hopViec') }}</button>
+          <UiButton v-if="refresh" variant="quiet" @click="lamMoiHopViec">Làm mới {{ T('hopViec') }}</UiButton>
         </p>
       </template>
       <template v-else-if="trangThaiKq === 'chua-ro'">
@@ -216,10 +218,10 @@ const boQua = () => emit('xong', { boQua: true, trangThai: 'bo-qua', text: 'Đã
           </li>
           <li v-for="b in (ketQua as ActionOutcome).boQuaChiTiet ?? []" :key="`b-${b.id}`" class="flex items-start justify-between gap-2">
             <span class="min-w-0 flex-1 wrap-anywhere"><span class="font-semibold">{{ b.ten }}</span>: {{ b.lyDo }}</span>
-            <a v-if="b.href && !b.daXuLy" :href="b.href" class="shrink-0 font-medium text-blue hover:underline">Mở ↗</a>
+            <a v-if="b.href && !b.daXuLy" :href="b.href" class="shrink-0 font-medium text-blue hover:underline">Mở</a>
           </li>
         </ul>
-        <button v-if="refresh" type="button" class="mt-1.5 cursor-pointer text-micro font-semibold text-blue hover:underline" @click="lamMoiHopViec">Làm mới {{ T('hopViec') }}</button>
+        <UiButton v-if="refresh" variant="quiet" size="sm" class="mt-1.5" @click="lamMoiHopViec">Làm mới {{ T('hopViec') }}</UiButton>
       </template>
       <p v-else class="wrap-anywhere">{{ (ketQua as ActionOutcome).text }}</p>
     </div>

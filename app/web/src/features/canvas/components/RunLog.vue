@@ -5,6 +5,7 @@
 import { nextTick, ref, watch, type PropType } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiBadge from '../../../ui/UiBadge.vue'
+import UiSegment from '../../../ui/UiSegment.vue'
 import type { RunLine } from './types.ts'
 
 const props = defineProps({
@@ -36,13 +37,10 @@ watch(() => [props.current, props.lines.length], async () => {
       <span v-else class="flex-1" />
       <UiButton v-if="paused" id="run-pause" size="sm" variant="primary" :disabled="!hasRun || done" @click="emit('resume')">Tiếp tục</UiButton>
       <UiButton v-else id="run-pause" size="sm" :disabled="!hasRun || done" @click="emit('pause')">Tạm dừng</UiButton>
-      <UiButton id="run-step" size="sm" :variant="stepMode ? 'primary' : 'secondary'" :aria-pressed="stepMode" :disabled="!hasRun" @click="emit('step-mode', !stepMode)">Chạy từng bước</UiButton>
-      <UiButton v-if="stepMode" id="run-next" size="sm" :disabled="!hasRun || done" @click="emit('next')">Bước tiếp ▶</UiButton>
-      <span class="inline-flex gap-1" role="group" aria-label="Tốc độ">
-        <UiButton id="run-speed-1" size="sm" :variant="speed === 1 ? 'primary' : 'secondary'" :aria-pressed="speed === 1" @click="emit('speed', 1)">×1</UiButton>
-        <UiButton id="run-speed-2" size="sm" :variant="speed === 2 ? 'primary' : 'secondary'" :aria-pressed="speed === 2" @click="emit('speed', 2)">×2</UiButton>
-      </span>
-      <UiButton id="run-restart" size="sm" :disabled="!hasRun" @click="emit('restart')">↻ Chạy lại</UiButton>
+      <UiButton id="run-step" size="sm" :aria-pressed="stepMode" class="aria-pressed:border-blue aria-pressed:bg-blue-tint aria-pressed:text-blue-deep" :disabled="!hasRun" @click="emit('step-mode', !stepMode)">Chạy từng bước</UiButton>
+      <UiButton v-if="stepMode" id="run-next" size="sm" :disabled="!hasRun || done" @click="emit('next')" icon="play">Bước tiếp</UiButton>
+      <UiSegment id="run-speed" :model-value="speed" label="Tốc độ" :items="[{ id: 1, label: '×1' }, { id: 2, label: '×2' }]" @update:model-value="emit('speed', $event)" />
+      <UiButton id="run-restart" size="sm" :disabled="!hasRun" @click="emit('restart')" icon="rotate-ccw">Chạy lại</UiButton>
     </header>
     <ol v-if="lines.length" ref="list" class="min-h-0 flex-1 overflow-auto pb-2">
       <li v-for="(l, i) in lines" :key="i" :aria-current="i === current ? 'step' : undefined">

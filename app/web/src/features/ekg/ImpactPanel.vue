@@ -16,7 +16,6 @@ import DauAi from '../../ui/DauAi.vue'
 import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 
 const props = defineProps({ impact: Object as PropType<TaskImpactResponse | null>, error: String, loading: Boolean, similar: Object as PropType<HoiDapSimilarResponse | null> })
-const STRIPE: Record<string, string> = { good: 'border-l-green', wait: 'border-l-amber', bad: 'border-l-red', neutral: 'border-l-smoke' }
 const levelTone = (level: string | null | undefined) => (level ? toneOf('impact', level) : 'neutral')
 const levelText = (level: string | null | undefined) => (level ? IMPACT_LABEL[level] : 'Chưa đủ dữ liệu')
 const SIMILAR_TONE: Record<string, string> = { approved: 'good', rejected: 'bad', pending: 'wait', returned: 'wait', other: 'neutral' }
@@ -29,7 +28,7 @@ const old = computed(() => !!props.impact && stale(props.impact.syncedAt))
 </script>
 
 <template>
-  <UiPanel id="tac-dong" title="Tác động nếu duyệt" :class="`border-l-3 ${STRIPE[levelTone(impact?.level)]}`">
+  <UiPanel id="tac-dong" title="Tác động nếu duyệt">
     <template v-if="impact && !loading" #actions><UiBadge :tone="levelTone(impact.level)">{{ levelText(impact.level) }}</UiBadge></template>
     <p v-if="loading" class="text-steel">Đang tính tác động…</p>
     <p v-else-if="error" class="text-steel">{{ error }}</p>
