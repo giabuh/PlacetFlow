@@ -388,7 +388,7 @@ export function timeline(pid: string) {
     documentId, paper: news ? { revoked: news.revoked, note: paperNote(news, {}) } : null, steps, progress: progressOf(steps), events, seals,
     // The open step has waited since the last thing that happened (the BFF reads the task's createTime).
     waitingSince: waiting, overdue: waiting !== null && Date.now() - Date.parse(waiting) >= 72 * 3600e3,
-    sent, resend: again ? resendOf(r.process_key, vars) : null, canWithdraw: !r.done && !p.trail.length,
+    sent, guidance: r.guidance, resend: again ? resendOf(r.process_key, vars) : null, canWithdraw: !r.done && !p.trail.length,
   }
 }
 
@@ -770,7 +770,7 @@ export function taskDetail(id: string) {
   const v = instanceVars(row)
   const review = row.taskDefinitionKey !== 'supplement'
   return {
-    id, processDefinitionId: row.processDefinitionId, processInstanceId: 'ho-so-' + id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator as string, ownRequest: false, ownRequestNote: whoDecides(undefined),
+    id, processDefinitionId: row.processDefinitionId, processInstanceId: requests().find((r) => r.taskId === id)?.process_instance_id ?? 'ho-so-' + id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator as string, ownRequest: false, ownRequestNote: whoDecides(undefined),
     form: filled(review ? TASK_FORM[row.taskDefinitionKey] : START_FORM[row.processKey], v, review),
     details: details(row.processKey, v),
     ai: review && v.aiVerdict ? { verdict: v.aiVerdict as string, review: v.aiReview as string, by: byOf(v.aiVerdict) } : null,
@@ -889,7 +889,7 @@ export function uploadedKey(files: { name: string; content: string }[]): string 
 // de-nghi-khac declares no screening rule.
 const SCREENED = new Set(['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh'])
 const processOf = (processId: string) => processes.find((p) => p.id === processId) ?? processes[0]
-export function preflight(processId: string, values: Record<string, unknown>) {
+export function preflight(processId: string, values: Record<string, unknown>, rulesOnly = false) {
   const p = processOf(processId)
   const draft = validateDraft(p.fields, values)
   const nextSteps = draft.missing.map((f) => `Hãy bổ sung ${f.name!.toLowerCase()}.`)
@@ -897,12 +897,15 @@ export function preflight(processId: string, values: Record<string, unknown>) {
     const review = SCREENED.has(p.key) ? 'Điền đủ các mục bắt buộc để kiểm tra điều kiện.' : 'Chưa có bước kiểm tra trước cho quy trình này.'
     return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, by: 'luat', nextSteps }
   }
-  const rule = { ok: true, reasons: [] as string[] }
+  // "vượt" in the content fails the rule, to see what the sender is told.
+  const failing = /vượt/i.test(String(draft.values.title ?? ''))
+  const rule = { ok: !failing, reasons: failing ? ['Đã dùng hết hạn mức giấy loại này trong học kỳ.'] : [] as string[] }
   const note = String(draft.values.note ?? '')
-  const ai = !model.on ? null : /gửi|người nhận|công ty/i.test(note) ? { flag: true, reason: 'Ghi chú xin gửi giấy cho người nhận ngoài trường.' } : { flag: false, reason: '' }
+  const ai = rulesOnly ? undefined : !model.on ? null : /gửi|người nhận|công ty/i.test(note) ? { flag: true, reason: 'Ghi chú xin gửi giấy cho người nhận ngoài trường.' } : { flag: false, reason: '' }
   const verdict = verdictFrom(rule, ai)
+  if (failing) nextSteps.push('Điều kiện trong hồ sơ hiện chưa đạt. Hãy liên hệ đơn vị xử lý để kiểm tra hoặc làm rõ.')
   if (ai?.flag) nextSteps.push('Hãy kiểm tra lại nội dung theo cảnh báo; người duyệt sẽ quyết định.')
-  if (ai === null) nextSteps.push('Bạn có thể gửi đề nghị ngay.')
+  if (ai === null && !failing) nextSteps.push('Bạn có thể gửi đề nghị ngay.')
   return { missing: draft.missing, rule, ai, ...verdict, nextSteps }
 }
 

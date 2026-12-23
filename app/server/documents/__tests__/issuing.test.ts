@@ -220,6 +220,12 @@ test('a process that does not say what is wording keeps everything its approvers
   // A field no approver was shown is free.
   seen.more = spending(object('taskFields', '{&quot;tpReview&quot;:{&quot;read&quot;:[&quot;soTien&quot;],&quot;write&quot;:[&quot;decision&quot;]}}'))
   assert.deepEqual((await reissueFields('d-old', seeAll)).fields.map((f) => f.id), ['title'])
+  // Who is paid, how much, from which unit: never free, though no approver was shown it.
+  for (const meaning of ['vendor', 'amount', 'unit', 'category']) {
+    seen.more = spending(object('taskFields', '{&quot;tpReview&quot;:{&quot;read&quot;:[&quot;soTien&quot;],&quot;write&quot;:[&quot;decision&quot;]}}'), object('fieldMeanings', `title=${meaning}`))
+    assert.deepEqual((await reissueFields('d-old', seeAll)).fields, [], meaning)
+    await assert.rejects(reissue({ id: 'd-old' }, { title: '0109999999' }, { actor: 'a', note: 'n', reader: seeAll }, { render: async () => new Uint8Array([1]) }), status(400, /"Nội dung"/))
+  }
   // A rule reads the category: calling it wording does not make it so.
   seen.more = spending(object('fieldMeanings', 'hangMuc=wording'))
   assert.deepEqual((await reissueFields('d-old', seeAll)).fields, [])

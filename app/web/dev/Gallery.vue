@@ -262,7 +262,7 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
 
     <section class="flex flex-col gap-3">
       <h2 class="font-display text-heading font-bold">Các bước của một đề nghị (UiStepCards)</h2>
-      <UiPanel title="Thẻ bước V2" description="Dãy thẻ ngang trên màn rộng, dọc ở 390px"><UiStepCards :steps="steps" /></UiPanel>
+      <UiPanel title="Đang chờ người duyệt"><UiStepCards :steps="steps" /></UiPanel>
       <UiPanel title="Đề nghị bị từ chối (UiStepCards)"><UiStepCards :steps="rejectedSteps" /></UiPanel>
     </section>
 

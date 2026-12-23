@@ -68,6 +68,8 @@
   --text-page--line-height: 34px;
   --text-stat: 28px;
   --text-stat--line-height: 34px;
+  --text-hero: clamp(2rem, 1.4rem + 2.4vw, 3.25rem); /* the one large line of the demo page (features/landing) */
+  --text-hero--line-height: 1.12;
   /* Public screens (citizens, kiosk): sizes in rem so the phone's own text size applies. */
   --text-cd-small: 1rem;
   --text-cd-body: 1.125rem;

@@ -7,26 +7,27 @@ import { apiError } from '../../../core/api-error.ts'
 import { parseRoute } from '../../../core/router.ts'
 import { toasts } from '../../../ui/toast.ts'
 import { startFrom } from '../start.ts'
+import { justSent } from '../state.ts'
 
 const field = (id: string, name: string, over: Record<string, unknown> = {}) => ({ id, name, type: 'string', required: false, readable: true, writable: true, ...over })
 const FIELDS = [field('title', 'Tên'), field('ma', 'Mã khách'), field('hoTen', 'Họ tên'), field('loai', 'Loại', { type: 'enum', enumValues: [{ id: 'k1', name: 'Mới' }, { id: 'k2', name: 'Cũ' }] })]
 const BOOK = { register: 'so-1', code: 'ma', fields: ['hoTen', 'loai'] }
-type Body = { processId: string; code?: string; requestId?: string; values?: Record<string, unknown>; fields?: Record<string, unknown> }
+type Body = { processId: string; code?: string; requestId?: string; values?: Record<string, unknown>; fields?: Record<string, unknown>; rulesOnly?: boolean }
 type Reply = (path: string, body: Body) => unknown
 // Each test uses its own process key: an unfinished form is kept for the whole browser tab.
 async function open(key: string, reply: Reply = () => ({}), props: Record<string, unknown> = {}) {
-  const sent: { path: string; body: Body }[] = []
+  const sent: { path: string; body: Body }[] = [], checks: Body[] = []
   const went: string[] = []
   const typed: Record<string, string>[] = []
   const process = { id: key + ':1', key, name: 'Xuất kho', fields: FIELDS, steps: [], starters: [], description: '', department: '', document: null, congKhai: null }
   const mount = async () => {
     const m = await mountSfc('features/requests/NewRequest.vue', { processKey: key, processes: [process], loaded: true, busy: '', onValues: (v: Record<string, string>) => { typed.push(v) },
-      callApi: async (path: string, o?: { body?: Body }) => { sent.push({ path, body: structuredClone(o?.body) as Body }); return reply(path, o?.body as Body) }, ...props,
+      callApi: async (path: string, o?: { body?: Body }) => { if (path === '/agent/preflight') { checks.push(structuredClone(o?.body) as Body); return reply(path, o?.body as Body) } sent.push({ path, body: structuredClone(o?.body) as Body }); return reply(path, o?.body as Body) }, ...props,
       provide: { [NAVIGATE]: (name: string, params = {}) => { went.push(name + ' ' + JSON.stringify(params)) }, [REFRESH]: async () => {}, [RUN]: async (_: string, fn: () => unknown) => { try { await fn() } catch { /* App.vue shows it */ } } } })
     await m.settle()
     return m
   }
-  return { mount, process, sent, went, typed }
+  return { mount, process, sent, checks, went, typed }
 }
 type Page = Awaited<ReturnType<Awaited<ReturnType<typeof open>>['mount']>>
 async function type(m: Page, id: string, value: string) {
@@ -139,6 +140,73 @@ test('a refused or unanswered look-up says nothing and never stops the form from
   answer([{ code: 'B', fields: {} }])
   await m.settle()
   assert.ok(!m.text.includes('Đã có trong sổ'))
+  m.unmount()
+})
+
+test('after sending the person stands on the page of the request; one that went back to its work list keeps the way there', async () => {
+  const made = (path: string) => path === '/requests' ? { process_instance_id: 'pi-9' } : null
+  const plain = await open('den-trang', made)
+  const m = await plain.mount()
+  await m.press('Gửi đề nghị')
+  await m.settle()
+  assert.deepEqual(plain.went, ['track {"id":"pi-9"}'])
+  assert.equal(justSent.value, 'pi-9')
+  m.unmount()
+  const app = await open('trong-app', made, { subject: 'Đơn nghỉ', send: 'Xin nghỉ' })
+  const own = await app.mount()
+  await own.press('Xin nghỉ')
+  await own.settle()
+  assert.deepEqual(app.went, ['mine {}'], 'an application has its own list')
+  own.unmount()
+})
+
+const UNMET = { missing: [], rule: { ok: false, reasons: ['Đã hết hạn mức học kỳ này'] }, ai: null, verdict: 'khong-du-dieu-kien', review: '', by: 'luat', nextSteps: ['Hãy liên hệ phòng.'] }
+test('conditions that are not met are said before sending: correct them, or send anyway', async () => {
+  const { mount, sent, checks } = await open('dieu-kien', (path) => path === '/agent/preflight' ? UNMET : {})
+  const m = await mount()
+  await type(m, 'hoTen', 'Lê An')
+  await m.press('Gửi đề nghị')
+  await m.settle()
+  assert.deepEqual([sent.length, checks.length, checks[0]!.rulesOnly], [0, 1, true])
+  assert.match(m.text, /Đã hết hạn mức học kỳ này[\s\S]*Hãy liên hệ phòng/)
+  await m.press('Sửa lại')
+  assert.doesNotMatch(m.text, /Đã hết hạn mức/)
+  assert.equal(m.focused, 'f-title')
+  await m.press('Gửi đề nghị')
+  await m.settle()
+  assert.equal(checks.length, 2)
+  await m.press('Vẫn gửi')
+  await m.settle()
+  assert.deepEqual([checks.length, sent.length, sent[0]!.body.values], [2, 1, { hoTen: 'Lê An' }])
+  m.unmount()
+})
+
+test('a check that cannot answer stops nobody, and a try that was already sent is not checked again', async () => {
+  let lost = true
+  const { mount, sent, checks } = await open('kiem-tra-hong', (path) => { if (path === '/agent/preflight') throw apiError(429, { message: 'Quá nhiều lần' }); if (path === '/requests' && lost) throw apiError(502, { code: 'start-uncertain', message: 'Chưa rõ' }); return {} })
+  const m = await mount()
+  await m.press('Gửi đề nghị')
+  await m.settle()
+  assert.deepEqual([checks.length, sent.length], [1, 1])
+  assert.doesNotMatch(m.text, /Quá nhiều lần/)
+  lost = false
+  await m.press('Gửi đề nghị')
+  await m.settle()
+  assert.deepEqual([checks.length, sent.length], [1, 2])
+  m.unmount()
+})
+
+test('an empty form names every box, sends nothing and asks nobody', async () => {
+  const { mount, sent, checks, process } = await open('trong')
+  process.fields = [field('ten', 'Tên', { required: true }), field('loai', 'Loại giấy', { type: 'enum', required: true, enumValues: [{ id: 'a', name: 'A' }] })]
+  const m = await mount()
+  await m.press('Gửi đề nghị')
+  await m.settle()
+  assert.match(m.text, /Vui lòng điền tên\./)
+  assert.match(m.text, /Hãy chọn loại giấy\./)
+  assert.match(m.text, /Còn 2 mục cần điền hoặc sửa/)
+  assert.equal(m.focused, 'f-ten')
+  assert.deepEqual([sent.length, checks.length], [0, 0])
   m.unmount()
 })
 

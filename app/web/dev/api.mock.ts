@@ -3,7 +3,7 @@
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail,
 // ?slow=1 answers in 1 s, ?stale=1 makes a deploy on the current version answer 409, ?stripped=1 makes an upload lose its spec,
 // ?limited=1 makes the change-impact answers say they were cut short, ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503,
-// ?khongAI=1 is a server without a model, ?tacDongCham=<ms> makes the impact of a task take that long. The canvas routes run the
+// ?tiep=1 lets a request that was just sent reach its first reviewer, ?khongAI=1 is a server without a model, ?tacDongCham=<ms> makes the impact of a task take that long. The canvas routes run the
 // server's own codec and checks on the designer's sample processes.
 import './node-shim.ts'
 import * as F from './fixtures.ts'
@@ -87,6 +87,7 @@ const state = {
 // Keep the mock list and tracking detail consistent with writes made in this session.
 const receiptEvents = new Map<string, { at: string; text: string }>()
 const sentNow = new Map<string, { sent: ReturnType<typeof F.details>; resend: ReturnType<typeof F.resendOf> }>()
+const looked = new Set<string>()
 const pause = () => new Promise((r) => setTimeout(r, params.has('slow') ? 1000 : params.has('instant') ? 0 : 150))
 const pdf = () => new Blob(['%PDF-1.7 mock'], { type: 'application/pdf' })
 
@@ -208,14 +209,22 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     if (current?.guidance.label === 'Đã rút lại') {
       const { sent, resend } = sentNow.get(id)!
       return { processInstanceId: id, process: current.process, title: current.title, status: current.status, done: true, running: false, taskId: null, documentId: null, paper: null, waitingSince: null, overdue: false, progress: null,
-        steps: [], events: [{ at: current.created_at, text: 'Gửi đề nghị' }, receipt], seals: [], sent, resend, canWithdraw: false }
+        steps: [], events: [{ at: current.created_at, text: 'Gửi đề nghị' }, receipt], seals: [], sent, resend, guidance: current.guidance, canWithdraw: false }
     }
     if (current && receipt && current.owner === user.preferred_username) {
+      // ?tiep=1: the system is done with it by the second look, and the first reviewer has it.
+      if (params.has('tiep') && looked.has(id)) {
+        const step = F.processes.find((p) => p.key === current.process_key)!.steps[0]!
+        Object.assign(current, { status: step.name, running: false, guidance: requestGuidance({}, { initiator: current.owner }, { name: step.name }) })
+        return { processInstanceId: id, process: current.process, title: current.title, status: step.name, done: false, running: false, taskId: null, documentId: null, waitingSince: receipt.at, overdue: false, progress: null,
+          steps: F.processes.find((p) => p.key === current.process_key)!.steps.map((s, i) => i ? s : { ...s, state: 'current' as const }), events: [receipt], seals: [], sent: sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, canWithdraw: true }
+      }
+      looked.add(id)
       return {
         processInstanceId: id, process: current.process, title: current.title, status: current.status, done: false,
         running: true, taskId: null, documentId: null, paper: null, waitingSince: null, overdue: false, progress: null,
-        steps: timeline?.steps.filter(step => step.state === 'done') ?? [],
-        events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [], sent: timeline?.sent ?? sentNow.get(id)?.sent ?? [], resend: null, canWithdraw: !timeline,
+        steps: timeline?.steps.filter(step => step.state === 'done') ?? F.processes.find((p) => p.key === current.process_key)?.steps ?? [],
+        events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [], sent: timeline?.sent ?? sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, canWithdraw: !timeline,
       }
     }
     // As the BFF: an unknown id is a 404, someone else's request a 403.
@@ -373,7 +382,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     state.staleForm = true
     throw apiError(409, { message: 'Quy trình vừa được cập nhật, hãy tải lại biểu mẫu' })
   }
-  if (route === '/agent/preflight') return F.preflight((body as { processId: string; values: Record<string, unknown> }).processId, (body as { processId: string; values: Record<string, unknown> }).values)
+  if (route === '/agent/preflight') return F.preflight((body as { processId: string; values: Record<string, unknown> }).processId, (body as { processId: string; values: Record<string, unknown> }).values, (body as { rulesOnly?: boolean }).rulesOnly)
   if (route === '/agent/draft') {
     if (typeof (body as { text?: unknown }).text !== 'string' || !(body as { text: string }).text.trim() || (body as { text: string }).text.length > 2000) throw new Error('Hãy mô tả yêu cầu (tối đa 2000 ký tự)')
     return F.draft((body as { processId: string }).processId)

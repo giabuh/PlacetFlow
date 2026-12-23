@@ -14,12 +14,14 @@ const KINDS: Record<string, Kind> = {
 }
 export const UPLOAD_TYPES = Object.keys(KINDS)
 
-export function checkKind(body: Buffer, contentType: string, name: string): void {
-  const kind = KINDS[contentType.split(';')[0]!.trim().toLowerCase()]
+// The type to store: the one checked here, never what the sender wrote after it, which a browser may read as another type.
+export function checkKind(body: Buffer, contentType: string, name: string): string {
+  const type = contentType.split(';')[0]!.trim().toLowerCase(), kind = KINDS[type]
   if (!kind) throw new HttpError(400, 'Chỉ nhận PDF, PNG, JPEG hoặc TXT, tối đa 10 MB')
   // A name that ends with a dot has an empty ending: Windows drops that dot and opens what stands before it.
   if (name.includes('.') && !kind.endings.includes(name.slice(name.lastIndexOf('.') + 1).toLowerCase()))
     throw new HttpError(400, `Tệp được gửi là ${kind.word} nhưng đuôi tên không phải .${kind.endings[0]}. Hãy sửa lại tên tệp rồi chọn lại.`)
   if (!kind.is(body))
     throw new HttpError(400, `Nội dung tệp không phải là ${kind.word}, dù tên tệp ghi như vậy. Hãy mở tệp trên máy để kiểm tra, lưu lại đúng loại rồi chọn lại.`)
+  return type
 }
