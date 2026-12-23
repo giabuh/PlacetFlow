@@ -396,10 +396,11 @@ const post = () => props.callApi(`/tasks/${props.task.id}`, { method: 'POST', bo
   ...(daTroLyDien.value && { troLy: troLyDien.value!.troLy }) } })
 
 // The place the person lands on says why (closedStep): the open case around this step, or the inbox.
-async function leaveClosed(id: string) {
+async function leaveClosed(id: string, e: unknown) {
   closed = true
   loseAnswers(id)
-  if (!props.record) {
+  if (isWithdrawn(e)) closedStep.value = closedText(props.task.name, 'withdrawn', null, noun.value)
+  else if (!props.record) {
     const { name } = props.task, word = noun.value
     const found = await readCase(props.callApi, caseOf(props.task))
     const how = settle(id, found)
@@ -409,13 +410,15 @@ async function leaveClosed(id: string) {
   emit('back', true)
   await refresh?.()
 }
-const isClosed = (e: unknown) => [403, 404].includes((e as ApiError)?.status)
+// The server says so only to somebody who could have acted on the step.
+const isWithdrawn = (e: unknown) => (e as ApiError)?.body?.code === 'CASE_WITHDRAWN'
+const isClosed = (e: unknown) => [403, 404].includes((e as ApiError)?.status) || isWithdrawn(e)
 // Asks whether the step still waits. Its own id cannot be completed twice, but a second press would tell a person whose first one
 // was received that it failed.
 const checkSent = () => runTask('Đang kiểm tra…', async () => {
   const { id } = props.task
   try { await props.callApi(`/tasks/${id}`) } catch (e) {
-    if (isClosed(e)) return leaveClosed(id)
+    if (isClosed(e)) return leaveClosed(id, e)
     throw e
   }
   if (props.task.id === id) unsure.value = { state: 'open' }
@@ -436,7 +439,7 @@ async function send(afterStepUp: boolean) {
   } catch (e) {
     // A token aged out: one step-up; a second refusal after it shows the server's message.
     if ((e as ApiError).status === 401 && (e as ApiError).body?.code === 'CAN_XAC_THUC_PASSKEY' && !afterStepUp) { await goStepUp(); return false }
-    if (isClosed(e)) { await leaveClosed(id); return false }
+    if (isClosed(e)) { await leaveClosed(id, e); return false }
     // The server answers 5xx also when it lost the engine halfway: the step may be done.
     if (here && props.task.id === id && (isNoAnswer(e) || (e as ApiError).status >= 500)) {
       unsure.value = { state: 'unknown', reason: isNoAnswer(e) ? undefined : (e as Error).message }

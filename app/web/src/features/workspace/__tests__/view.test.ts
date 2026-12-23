@@ -19,6 +19,11 @@ test('a cancelled case is neither finished nor refused: it has its own column', 
   assert.deepEqual(columns.slice(2).map((c) => [c.name, c.total]), [['Đã hủy', 1]])
 })
 
+test('a case its sender took back has a column of its own', () => {
+  const columns = boardColumns(steps, page([row('1', null, { outcome: 'withdrawn' })], { withdrawn: 1 }))
+  assert.deepEqual(columns.slice(2).map((c) => [c.name, c.total]), [['Đã rút lại', 1]])
+})
+
 test('a case on a step the current version no longer has keeps its own column', () => {
   const columns = boardColumns(steps, page([row('1', 'cu')], { cu: 1 }))
   assert.deepEqual(columns.map((c) => c.id), ['a', 'b', 'cu'])

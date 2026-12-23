@@ -371,6 +371,22 @@ test('a step of the inbox that closed is explained from its case: received, noth
   }
 })
 
+test('a decision on a request its sender just took back says so, and what was typed is not called received', async () => {
+  for (const status of [404, 409]) {
+    let back = 0
+    const page = await mountSfc('features/requests/TaskDetail.vue', { task: taskDetail('task-tp1'), impact: impact('task-tp1'), busy: '', onBack: () => { back++ }, callApi: async (_: string, o?: { method?: string }) => {
+      if (o?.method === 'POST') throw apiError(status, { code: 'CASE_WITHDRAWN', message: 'Người gửi đã rút lại hồ sơ này nên không cần xử lý nữa.' })
+      return {}
+    } } as Parameters<typeof mountSfc>[1]) as MountedPage
+    await pick(page, 'f-decision', 'Duyệt')
+    await page.press('Xác nhận')
+    for (let i = 0; i < 6; i++) await page.settle()
+    assert.equal(back, 1)
+    assert.match(closedStep.value!, /^Người gửi đã rút lại hồ sơ này nên bước “.+” không cần xử lý nữa\.$/)
+    page.unmount()
+  }
+})
+
 test('a refusal without a reason is stopped at the box of the reason, and an approval needs none', async () => {
   const posts: Record<string, unknown>[] = []
   const callApi = async (_: string, init: { method?: string; body?: { values: Record<string, unknown> } } = {}) => { if (init.method === 'POST') posts.push(init.body!.values); return {} }
