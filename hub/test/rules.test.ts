@@ -46,7 +46,7 @@ test('checkPlugin accepts the official manifest with a warning about source and 
   const r = checkPlugin(mst)
   assert.deepEqual(r.problems, [])
   assert.equal(r.manifest!.id, 'mst-check')
-  assert.match(r.warnings[0], /Chưa có mã nguồn hoặc ảnh container/)
+  assert.match(r.warnings[0], /Chưa kèm bản chạy/)
 })
 
 test('checkPlugin preserves both Canvas operations and rejects a duplicate operation ID', () => {
@@ -90,7 +90,7 @@ test('checkPack refuses staff data, unit heads, unknown files, paths and broken 
 
 test('checkPack enforces slug, version, count and size limits', () => {
   const base = repoPack()
-  assert.match(checkPack({ slug: 'A B', version: '1.0.0', files: base }).problems[0], /Mã gói/)
+  assert.match(checkPack({ slug: 'A B', version: '1.0.0', files: base }).problems[0], /Mã mẫu/)
   assert.match(checkPack({ slug: 'goi-thu', version: 'v1', files: base }).problems[0], /SemVer/)
   const many = Array.from({ length: 41 }, (_, i) => ({ name: `p${i}.dmn`, content: '<x/>' }))
   assert.match(checkPack({ slug: 'goi-thu', version: '1.0.0', files: many }).problems[0], /40 tệp/)

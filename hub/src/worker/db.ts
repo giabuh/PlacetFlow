@@ -33,7 +33,10 @@ const SELECT_LIST = `SELECT ${LIST_COLS}, e.search, u.login AS author,
     when json_extract(e.content,'$[0].name')='resource.json' and json_valid(json_extract(e.content,'$[0].content'))
       then json_extract(json_extract(e.content,'$[0].content'),'$.kind')
     when json_array_length(e.graphs)>1 then 'application'
-    else 'workflow' end as resource
+    else 'workflow' end as resource,
+  case when e.kind='plugin' and json_valid(e.content) then json_extract(e.content,'$.runtime.image') end as image,
+  case when e.kind='plugin' and json_valid(e.content) then json_extract(e.content,'$.repository') end as repository,
+  (SELECT group_concat(json_extract(g.value,'$.name'), ' · ') FROM json_each(e.graphs) g) as processes
   FROM entries e LEFT JOIN users u ON u.id = e.uploader_id`
 
 export const upsertUser = (db: D1Database, u: UpsertUserInput): Promise<D1Result<Record<string, unknown>>> => db.prepare(
