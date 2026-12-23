@@ -31,7 +31,7 @@ const items = computed((): Figure[] => {
     ...(waiting === undefined ? [] : [{ id: 'waiting', label: 'Cần bạn xử lý', value: waiting }]),
     { id: 'open', label: 'Đang thực hiện', value: open.reduce((n, [, v]) => n + v, 0) },
     ...(only ? [] : [{ id: 'approved', label: OUTCOME.approved, value: counts.approved ?? 0 },
-      ...(['rejected', 'cancelled'] as const).filter((id) => counts[id]).map((id) => ({ id, label: OUTCOME[id], value: counts[id]! }))]),
+      ...(['rejected', 'cancelled', 'withdrawn'] as const).filter((id) => counts[id]).map((id) => ({ id, label: OUTCOME[id], value: counts[id]! }))]),
   ]
 })
 const columns = computed(() => page.value.device === 'phone' ? 'grid-cols-2' : { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 5: 'grid-cols-5' }[items.value.length] ?? 'grid-cols-4')

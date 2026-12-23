@@ -3,7 +3,7 @@
 // the values the step opened with is kept. Files and device captures are not: their fields are named, to be added again.
 import { reactive, ref } from 'vue'
 import type { RecordDetail } from '../../../../server/workspaces/types.ts'
-import { capitalize } from '../../core/terms.ts'
+import { capitalize, T } from '../../core/terms.ts'
 import { workspacePath, type CallApi } from '../workspace/live.ts'
 import { showValue } from '../workspace/view.ts'
 import { readAmount } from './amount.ts'
@@ -63,10 +63,11 @@ const holds = (kept: StepAnswers, { row }: RecordDetail): boolean => Object.entr
   return Object.hasOwn(row.values, id) && (held === typed.trim() || (!!held && held === String(readAmount(typed))) || (!!held && kept.shown.some((s) => s.id === id && s.value === held)))
 })
 // The step is closed. What was typed on it is let go when this person's own send closed it, or when the case holds the same.
-export function settle(task: string, found: RecordDetail | null): 'received' | 'same' | 'other' | 'left' | 'unknown' {
+export function settle(task: string, found: RecordDetail | null): 'received' | 'same' | 'other' | 'left' | 'unknown' | 'withdrawn' {
   const kept = answers.get(task)
   loseAnswers(task)
   if (!found) return 'unknown'
+  if (found.row.outcome === 'withdrawn') return 'withdrawn'
   const typed = !!kept && Object.keys(kept.values).length > 0, same = !!kept && holds(kept, found)
   const received = found.done?.includes(task)
   if (received || same) dropAnswers(task)
@@ -74,6 +75,7 @@ export function settle(task: string, found: RecordDetail | null): 'received' | '
 }
 // open: the step that opened in its place. noun: what the case is called.
 export function closedText(step: string, how: ReturnType<typeof settle>, found: RecordDetail | null, noun: string, open?: string): string {
+  if (how === 'withdrawn') return `${T('nguoiGui')} đã rút lại ${noun} này nên bước “${step}” không cần xử lý nữa.`
   const said = {
     received: `Bước “${step}” đã hoàn thành: lần gửi trước của bạn đã được nhận.`,
     same: `Bước “${step}” không còn chờ bạn xử lý. Có thể người khác trong nhóm vừa hoàn thành; nội dung bạn điền đã có trong ${noun}.`,

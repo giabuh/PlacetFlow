@@ -28,6 +28,7 @@ import { seedMuaHang } from './ekg/demo-mua-hang.ts'
 import { documentLabels } from './documents/labels.ts'
 import { documentRoutes } from './documents/routes.ts'
 import { requestAccess } from './requests/access.ts'
+import { withdrawal } from './requests/withdraw.ts'
 import { requestRoutes } from './requests/routes.ts'
 import { watching } from './insights/watch.ts'
 import { insightRoutes } from './insights/routes.ts'
@@ -234,6 +235,7 @@ type BaseCtx = {
 export type Ctx = BaseCtx
   & ReturnType<typeof documentLabels>
   & ReturnType<typeof definitions>
+  & ReturnType<typeof withdrawal>
   & ReturnType<typeof requestAccess>
   & ReturnType<typeof watching>
   & ReturnType<typeof processAdmin>
@@ -406,6 +408,7 @@ const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps: routeDeps
   onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, hopDenOutbox, live, liveTiming: deps.liveTiming, lienThong, phieu, shown, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyWeb, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc,
   reissue: deps.reissue ?? reissue, reissueFields: deps.reissueFields ?? reissueFields, tokenFor, verifyUser } as Ctx
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
+Object.assign(ctx, withdrawal(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
 orgConfigRoutes(app, ctx)
 unitRoutes(app, ctx)

@@ -46,7 +46,7 @@ const FIELD = /^[A-Za-z_]\w{0,63}$/
 const GROUPS = 20
 const REST = ' rest'
 // A group holds cases that were approved and cases nobody had to approve, so its name says the part they share.
-const OUTCOME = { approved: 'Hoàn thành', rejected: 'Từ chối', cancelled: 'Đã hủy' }
+const OUTCOME = { approved: 'Hoàn thành', rejected: 'Từ chối', cancelled: 'Đã hủy', withdrawn: 'Đã rút lại' }
 
 // The definition new cases of an application start on: every application, or the one named. A release store plugs in here.
 // closed: this version still describes the application to people with cases, but takes no new one. A newer version of the process is
@@ -70,7 +70,7 @@ export const latestDefinitions = (gw: Ctx['gw']): CurrentDefinitions => async (s
 // Default: the engine does not know which release of the Studio store is active, so those keys are left out until the store answers.
 const withoutReleases = (latest: CurrentDefinitions): CurrentDefinitions => async (svc, key) => (await latest(svc, key)).filter((d) => !isStudioKey(d.key))
 
-type Case = { id: string; key: string | null; definition: string; start: string; end: string | null; endId: string | null; vars: Record<string, unknown>
+type Case = { id: string; key: string | null; definition: string; start: string; end: string | null; endId: string | null; why?: string | null; vars: Record<string, unknown>
   did: string[] } // steps the viewer completed, by the engine's finished tasks
 type FinishedTask = Pick<FlowableTask, 'id' | 'name' | 'taskDefinitionKey' | 'processInstanceId' | 'variables'> & { endTime: string | null; deleteReason?: string | null }
 // Open tasks by case.
@@ -80,7 +80,7 @@ type Access = { def: Definition; manager: boolean; grants: Grants }
 
 const iso = (at: string | null | undefined): string | null => { const ms = Date.parse(at ?? ''); return Number.isFinite(ms) ? new Date(ms).toISOString() : null }
 const caseOf = (h: FlowableHistoricInstance, id = h.id!): Case => ({ id, key: h.processDefinitionKey ?? keyOf(h.processDefinitionId), definition: h.processDefinitionId,
-  start: iso(h.startTime) ?? '', end: iso(h.endTime), endId: h.endActivityId ?? null, vars: varsOf(h.variables), did: [] })
+  start: iso(h.startTime) ?? '', end: iso(h.endTime), endId: h.endActivityId ?? null, why: h.deleteReason, vars: varsOf(h.variables), did: [] })
 // A case removed because sending it failed halfway (UNDONE): its sender was told so, and nobody was ever asked to act on it.
 const undone = (h: FlowableHistoricInstance & { deleteReason?: string | null }): boolean => h.deleteReason === UNDONE
 const byCase = (rows: FlowableTask[]): Tasks => Map.groupBy(rows, (x) => x.processInstanceId)
@@ -237,7 +237,7 @@ function rowOf(c: Case, { def, grants }: Access, user: AuthUser, tasks: Tasks, m
     id: c.id, title: values.title ? String(values.title) : def.workspace?.subject || def.flow.name || def.flow.key,
     // An open case with no task is in an automatic step, named as on the operations board.
     step: c.end ? null : task ? { id: task.taskDefinitionKey, name: task.name || task.taskDefinitionKey } : { id: AUTO, name: 'Hệ thống đang xử lý' },
-    outcome: c.end ? outcomeOf(c.endId) : 'open', ending: c.end ? endWord(c.endId, c.vars) : null,
+    outcome: c.end ? outcomeOf(c.endId, c.why) : 'open', ending: c.end ? endWord(c.endId, c.vars, c.why) : null,
     startedAt: c.start, since: iso(task?.createTime), endedAt: c.end, mine: grants.starter, taskId: own?.id ?? null, values,
   }
 }
@@ -543,6 +543,7 @@ async function eventsOf(svc: string, c: Case, { def, grants }: Access, user: Aut
     ...revisions.map((r) => ({ at: r.at, text: `Bổ sung ${t(terms, 'hoSo')}` })),
     ...trail.map((r) => ({ at: r.at, text: whole || r.by === user.username ? trailLine(r) : `${r.step}: ${limited ? 'đã xử lý' : decisionVerb(r.decision)}` })),
     ...steps,
+    ...(c.end && outcomeOf(c.endId, c.why) === 'withdrawn' ? [{ at: c.end, text: `Rút lại ${t(terms, 'deNghi')}` }] : []),
     ...(whole && c.vars.documentId && c.end ? [{ at: c.end, text: `Đã cấp ${t(terms, 'vanBan')}` }] : []),
     ...phieuEvents(tickets),
   ]

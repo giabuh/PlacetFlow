@@ -808,6 +808,63 @@ try {
     for (const [k, n] of shapes) console.log('     ' + n + ' x ' + k)
     assert.deepEqual(wrong, [])
   })
+  await check('a sender takes a request back: its row goes, it reads withdrawn everywhere, and nobody can act on it', async () => {
+    type Track = { status: string; canWithdraw: boolean; done: boolean; events: { text: string }[]; resend: object | null }
+    const track = async (id: string) => ok(await call<Track>(probe.sender, '/requests/' + id + '/timeline')), takeBack = (id: string, who = probe.sender) => call<{ code?: string }>(who, '/requests/' + id + '/withdraw', {})
+    const { id } = await send(probe, 1, good('RUT-1')), task = ok(await record(probe, probe.handler(step('xem')), id)).row.taskId
+    assert.ok((await rowsOf(owner, book)).some((r) => r.code === 'RUT-1'))
+    assert.equal((await track(id)).canWithdraw, true)
+    for (const who of [probe.other, probe.manager, probe.handler(step('xem'))]) assert.equal((await takeBack(id, who)).status, 403, who.name)
+    ok(await takeBack(id)); ok(await takeBack(id))
+    const now = await track(id)
+    assert.deepEqual([now.status, now.done, now.canWithdraw, now.events.at(-1)!.text, now.resend !== null], ['Đã rút lại', true, false, 'Rút lại đề nghị', true])
+    assert.ok(!(await rowsOf(owner, book)).some((r) => r.code === 'RUT-1'), 'the row only it added is gone')
+    const page = ok(await list(probe, probe.manager, '?stage=withdrawn'))
+    assert.deepEqual([page.rows.map((r) => [r.id, r.outcome, r.ending]), page.counts.withdrawn], [[[id, 'withdrawn', 'Đã rút lại']], 1])
+    const late = await call<{ code?: string; message: string }>(probe.handler(step('xem')), '/tasks/' + task, { values: { decision: 'duyet' } })
+    assert.deepEqual([late.status, late.body.code], [404, 'CASE_WITHDRAWN'], late.text)
+    assert.equal((await call<{ code?: string }>(probe.stranger, '/tasks/' + task, { values: {} })).body.code, 'TASK_CLOSED', 'a stranger learns nothing')
+    // The row of somebody else's case stays, and so does the request in its history.
+    const kept = await send(probe, 1, good('RUT-2')), shared = ok(await call<{ process_instance_id: string }>(probe.other, '/requests', submission('RUT-2'))).process_instance_id
+    ok(await takeBack(shared, probe.other))
+    assert.ok((await rowsOf(owner, book)).some((r) => r.code === 'RUT-2'))
+    // A decision makes it too late, a call for more information too, also once it is answered.
+    await act(probe, kept.id, step('xem'), 1, 'bo-sung', probe.graph, { comment: 'Thiếu' })
+    assert.deepEqual([(await track(kept.id)).canWithdraw, (await takeBack(kept.id)).body.code], [false, 'withdraw-late'])
+    assert.equal(inEngineDb("select count(*) from act_ru_execution where suspension_state_=2"), '0', 'nothing is left suspended')
+  })
+  await check('a sender takes a request back while somebody acts on it, 40 times: one of them wins, the other is told', async () => {
+    const wrong: string[] = [], won = { sender: 0, handler: 0 }
+    for (let i = 0; i < 40; i++) {
+      const app = i % 2 ? apps[2] : apps[0], first = app.graph.nodes.find((n) => isStep(n)) as Step, { id } = await send(app, 1), me = app.handler(first)
+      const task = ok(await record(app, me, id)).row.taskId, values = first.kind === 'approval' ? { decision: 'duyet' } : fill(fieldsOf(first), 1)
+      const acts = async () => { await sleep(i % 8 * 6); return call<{ code?: string }>(me, '/tasks/' + task, { values }) }
+      const [back, act] = await Promise.all([call<{ code?: string }>(app.sender, '/requests/' + id + '/withdraw', {}), acts()])
+      const { row } = ok(await record(app, app.sender, id)), done = (await historic({ processInstanceIds: [id] })).data[0]
+      const right = back.status === 200 ? act.body?.code === 'CASE_WITHDRAWN' && row.outcome === 'withdrawn' && done.deleteReason === 'rut-lai'
+        : act.status === 200 && back.body.code === 'withdraw-late' && row.outcome !== 'withdrawn'
+      if (!right) wrong.push(i + ': ' + [back, act].map((r) => r.status + ' ' + r.text).join(' | ') + ' -> ' + row.outcome)
+      won[back.status === 200 ? 'sender' : 'handler']++
+      // Whoever won: a case that runs on takes the next step.
+      if (row.outcome === 'open') assert.equal((await raw<{ suspended: boolean }>('/workflow/runtime/process-instances/' + id)).suspended, false)
+    }
+    console.log('     the sender ' + won.sender + ' times, the handler ' + won.handler + ' times')
+    assert.deepEqual(wrong, [])
+  })
+  await check('the server dies while a request is being taken back: the next press finishes it, or whoever acts on the step', async () => {
+    for (const next of ['sender', 'handler']) {
+      const app = apps[0], first = app.graph.nodes.find((n) => isStep(n)) as Step, { id } = await send(app, 1), task = ok(await record(app, app.handler(first), id)).row.taskId
+      let died!: () => void
+      const dead = new Promise<void>((r) => { died = r })
+      faults.push({ on: (m, p) => m === 'POST' && p === '/data/rpc/register_withdraw', how: 'unavailable', times: 1, hit: () => { bff!.kill('SIGKILL'); died() } })
+      await assert.rejects(call(app.sender, '/requests/' + id + '/withdraw', {}))
+      await dead; await stopServer('SIGKILL'); faults.length = 0
+      await startServer()
+      if (next === 'sender') ok(await call(app.sender, '/requests/' + id + '/withdraw', {}))
+      else assert.equal((await call<{ code?: string }>(app.handler(first), '/tasks/' + task, { values: fill(fieldsOf(first), 1) })).body.code, 'CASE_WITHDRAWN')
+      assert.equal(ok(await record(app, app.sender, id)).row.outcome, 'withdrawn', next)
+    }
+  })
   await check('more cases and values than one answer of the engine: nothing is dropped in silence', async () => {
     const app = apps[0], old = await send(app, 1), first = app.graph.nodes.find(isStep)!
     // Started in the engine itself, as 2,100 submissions would leave them, each with the many variables a real workflow collects.
