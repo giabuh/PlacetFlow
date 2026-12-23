@@ -130,6 +130,8 @@ docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
 ./scripts/test-sql.sh
 # Không cần compose: CSDL tạm, migration chạy 2 lần, rồi app/sql/tests/, app/sql/tests-sach/ (CSDL sạch) và app/sql/tests-doanh-nghiep/ (CSDL doanh nghiệp mẫu)
 ./scripts/test-sql-local.sh
+# Nâng cấp: CSDL dựng từ migration của một commit cũ, có sẵn dữ liệu, rồi chạy migration hiện tại 2 lần. Lỗi nếu mất bảng hoặc mất dòng (cần Docker)
+./scripts/test-sql-upgrade.sh <commit cũ>
 
 # Tầng 3: Kiểm tra khói Tầng 1 Zero-Trust (40 checks)
 ./scripts/smoke.sh
