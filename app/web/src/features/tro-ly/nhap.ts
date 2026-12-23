@@ -3,15 +3,16 @@
 // blocked, then the form opens empty and nothing breaks. `nhapMoi` notifies an already-open form to load the latest edit.
 import { ref } from 'vue'
 
-export type KeptDraft = { key: string; values: Record<string, unknown>; cau?: string; aiNgoai?: boolean }
-export type DraftSource = { key: string; values?: Record<string, unknown>; aiNgoai?: boolean }
+// requestId: the id the server gave this draft; a draft kept from before it did has none, and the form makes its own.
+export type KeptDraft = { key: string; requestId?: string; values: Record<string, unknown>; cau?: string; aiNgoai?: boolean }
+export type DraftSource = { key: string; requestId?: string; values?: Record<string, unknown>; aiNgoai?: boolean }
 
 const KEY = 'placetflow.nhap'
 export const nhapMoi = ref(0)
 
 export function giuNhap(deNghi: DraftSource, cau?: string, aiNgoai = false): void {
   const ngoai = Boolean(deNghi.aiNgoai || aiNgoai)
-  try { sessionStorage.setItem(KEY, JSON.stringify({ key: deNghi.key, values: deNghi.values ?? {}, cau, ...(ngoai && { aiNgoai: true }) })) } catch { /* not kept */ }
+  try { sessionStorage.setItem(KEY, JSON.stringify({ key: deNghi.key, requestId: deNghi.requestId, values: deNghi.values ?? {}, cau, ...(ngoai && { aiNgoai: true }) })) } catch { /* not kept */ }
   nhapMoi.value++
 }
 

@@ -28,6 +28,7 @@ const PROCESSES = [
     steps: [{ name: 'Trưởng phòng duyệt' }, { name: 'Kế toán kiểm tra' }] },
   { id: 'cong-tac:1:b', key: 'cong-tac', name: 'Đề nghị công tác', description: 'Đi công tác, đặt xe, khách sạn', fields: FIELDS, steps: [] },
 ]
+const UUID = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/ // what POST /api/requests takes
 const USER = { username: 'nv.mkt', roles: ['nhan-vien'] }
 
 function harness({ pick, draft = async () => ({ title: 'Mua 5 laptop', soTien: 80_000_000 }), links = [{ ma: 'quy-che-chi', ref: 'Điều 5' }] }: {
@@ -52,7 +53,8 @@ function harness({ pick, draft = async () => ({ title: 'Mua 5 laptop', soTien: 8
 
 test('the model picks the process; the draft, what is missing, the review steps and the linked clause come with it', async () => {
   const { deNghi, asked } = harness({ pick: { ma: 'mua-sam', chac_chan: true } })
-  const out = await deNghi.soan(USER, 'Mua 5 laptop cho phòng Marketing khoảng 80 triệu')
+  const { requestId, ...out } = (await deNghi.soan(USER, 'Mua 5 laptop cho phòng Marketing khoảng 80 triệu'))!
+  assert.match(requestId, UUID)
   assert.deepEqual(out, { processId: 'mua-sam:3:a', key: 'mua-sam', name: 'Đề nghị mua sắm', values: { title: 'Mua 5 laptop', soTien: 80_000_000 },
     muc: [{ id: 'title', ten: 'Tiêu đề', giaTri: 'Mua 5 laptop' }, { id: 'soTien', ten: 'Số tiền', giaTri: '80.000.000 đ' }],
     conThieu: ['Báo giá'], buocDuyet: ['Trưởng phòng duyệt', 'Kế toán kiểm tra'], dieu: [{ ma: 'quy-che-chi', ref: 'Điều 5', tieuDe: 'Thẩm quyền phê duyệt chi' }], boi: 'ai' })
@@ -118,6 +120,8 @@ test('sua updates only the requested field on the active draft while preserving 
   // 2) Add MST -> conThieu becomes empty while keeping note & soTien
   const r2 = await deNghi.sua(USER, r1.deNghi!, 'Mã số thuế là 0301234567')
   assert.equal(r2.deNghi!.values.mstNcc, '0301234567')
+  assert.match(r2.deNghi!.requestId, UUID)
+  assert.notEqual(r2.deNghi!.requestId, r1.deNghi!.requestId, 'an edited draft is another request, so it is never taken for the one before it')
   assert.equal(r2.deNghi!.values.soTien, 1_500_000)
   assert.equal(r2.deNghi!.values.note, 'Kho chỉ còn một hộp dự phòng')
   assert.deepEqual(r2.deNghi!.conThieu, [])

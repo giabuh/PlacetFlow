@@ -2,6 +2,7 @@
 // "Tạo đề nghị" and multi-turn draft editing in the assistant's answer (spec AI làm giúp K3, Chặng 2):
 // picks a process the user may start, fills/updates the form draft without submitting anything,
 // surfaces missing required fields clearly, preserves untouched fields on follow-up edits, and asks back when ambiguous.
+import { randomUUID } from 'node:crypto'
 import { chat as llmChat, toolArgs } from '../ai/agent.ts'
 import { foldName } from '../ekg/concepts.ts'
 import { vnd } from '../ekg/format.ts'
@@ -265,6 +266,7 @@ export function createDeNghi<U = AuthUser, L extends SimpleLog = SimpleLog>({ gw
     aiNgoai?: boolean
   }): DeNghiDraft {
     return {
+      requestId: randomUUID(),
       processId: p.id,
       key: p.key,
       name: p.name,

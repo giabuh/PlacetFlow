@@ -179,3 +179,34 @@ test('draft -> edit -> reopen creates 0 submitted requests; pressing Gửi creat
     else globalThis.sessionStorage = prevStorage
   }
 })
+
+test('sending a prepared draft again after an unanswered try carries the same id, whether its card is opened again or not', async () => {
+  const store = new Map<string, string>()
+  const prevStorage = globalThis.sessionStorage
+  globalThis.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) } as unknown as Storage
+  const sent: string[] = []
+  const callApi = async (path: string, opts: { body?: { requestId: string } } = {}) => {
+    if (path !== '/requests') return { items: [] }
+    sent.push(opts.body!.requestId)
+    throw Object.assign(new Error('Chưa xác nhận được'), { status: 502 })
+  }
+  const processes = [{ id: 'mua-sam:1:a', key: 'mua-sam', name: 'Đề nghị mua sắm', fields: [{ id: 'title', name: 'Nội dung', type: 'string', writable: true, required: true }] }]
+  let lastRun: Promise<unknown> = Promise.resolve()
+  const run = (_l: string, fn: () => unknown) => { lastRun = Promise.resolve().then(fn).catch(() => {}); return lastRun }
+  const card = (requestId: string) => ({ key: 'mua-sam', requestId, values: { title: 'Mua mực' } })
+  const [first, second] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']
+  try {
+    giuNhap(card(first), 'Mua mực')
+    const page = await mountSfc('features/requests/NewRequest.vue', { processKey: 'mua-sam', processes, loaded: true, callApi,
+      provide: { [RUN]: run, [REFRESH]: async () => {}, [NAVIGATE]: () => {} } } as Parameters<typeof mountSfc>[1]) as MountedPage
+    const send = async () => { await page.press('Gửi đề nghị'); await lastRun; await page.settle() }
+    await send()
+    await send()
+    for (const id of [first, second]) { giuNhap(card(id), 'Mua mực'); await page.settle(); await send() }
+    assert.deepEqual(sent, [first, first, first, second])
+    page.unmount()
+  } finally {
+    if (prevStorage === undefined) delete (globalThis as { sessionStorage?: Storage }).sessionStorage
+    else globalThis.sessionStorage = prevStorage
+  }
+})

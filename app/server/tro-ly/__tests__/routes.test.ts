@@ -319,10 +319,10 @@ test('multi-turn draft edit via &nhap updates active draft without hitting lamGi
     ask: async (_u, q) => ({ answer: { text: `đáp: ${q}`, by: 'tra-thang' }, citations: [], steps: [], search: null,
       ...(q.includes('5 triệu') ? { chi: { moTa: q, soTien: 5_000_000, goiY: { muc: 'ok', chips: [] } } } : {}) }),
     deNghi: {
-      soan: async (_u, q) => (drafted.push(q), { processId: 'tam-ung:1:a', key: 'tam-ung', name: 'Đề nghị tạm ứng', values: { title: q, soTien: 5_000_000 }, muc: [], conThieu: ['Ngày dự kiến hoàn ứng'], buocDuyet: [], dieu: [], boi: 'tu-khoa' }),
+      soan: async (_u, q) => (drafted.push(q), { requestId: 'r2', processId: 'tam-ung:1:a', key: 'tam-ung', name: 'Đề nghị tạm ứng', values: { title: q, soTien: 5_000_000 }, muc: [], conThieu: ['Ngày dự kiến hoàn ứng'], buocDuyet: [], dieu: [], boi: 'tu-khoa' }),
       sua: async (_u, nhap, q) => (edited.push([nhap.key, q]), {
         answer: { text: 'Đã cập nhật mục Thuyết minh trên bản nháp.', by: 'tro-ly' },
-        deNghi: { processId: 'mua-sam:1:a', key: nhap.key, name: 'Đề nghị mua sắm', values: { ...nhap.values, note: 'Kho chỉ còn một hộp dự phòng' },
+        deNghi: { requestId: 'r1', processId: 'mua-sam:1:a', key: nhap.key, name: 'Đề nghị mua sắm', values: { ...nhap.values, note: 'Kho chỉ còn một hộp dự phòng' },
           muc: [{ id: 'title', ten: 'Nội dung đề nghị', giaTri: nhap.values.title as string }, { id: 'soTien', ten: 'Số tiền (đồng)', giaTri: '1.500.000 đ' }, { id: 'note', ten: 'Thuyết minh', giaTri: 'Kho chỉ còn một hộp dự phòng' }],
           daCapNhat: ['note'], conThieu: ['Mã số thuế nhà cung cấp'], buocDuyet: [], dieu: [], boi: 'cap-nhat' },
       }),

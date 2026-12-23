@@ -637,6 +637,7 @@ export type DeNghiDieu = {
 }
 
 export type DeNghiDraft = {
+  requestId: string // sent with the form, so this draft starts one case however often it is sent
   processId: string
   key: string
   name: string
