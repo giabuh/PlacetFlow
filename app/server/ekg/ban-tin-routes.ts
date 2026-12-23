@@ -6,6 +6,7 @@ import type { Ctx } from '../index.ts'
 import { HttpError } from '../errors.ts'
 import { isSystemAdmin } from '../system/status.ts'
 import { processName } from '../workflow/forms.ts'
+import { newestDefinitions } from '../workflow/newest.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { OVERDUE_HOURS } from '../insights/operations.ts'
 import { highest } from './format.ts'
@@ -120,7 +121,7 @@ export async function readBulletin({ gw, svc, viewer, units, today, now = Date.n
     // An administrator who heads no unit has no reviews to wait on: no group, no query (an empty filter would read them all).
     groups?.length === 0 ? { data: [] as OverdueTaskRow[] } : gw(svc, '/workflow/query/tasks', { method: 'POST', body: { createdBefore: new Date(now - OVERDUE_HOURS * 3_600_000).toISOString(), withoutCategory: true,
       size: QUERY_LIMIT, ...(groups && { candidateGroupIn: groups }) } }) as Promise<{ data: OverdueTaskRow[] }>,
-    gw(svc, '/workflow/repository/process-definitions?latest=true&size=100') as Promise<{ data: ProcessDefinitionSummary[] }>,
+    newestDefinitions<ProcessDefinitionSummary>(gw, svc),
     // Leaders-only items a leader marked as checked (POST /api/ban-tin/da-kiem-tra) leave the bulletin.
     gw(svc, '/data/ban_tin_da_xem?select=key') as Promise<Array<{ key: string }>>,
     gw(svc, '/data/nguon_ngoai?kieu=eq.tep&select=slug,ten,don_vi,doc_luc') as Promise<Array<{ slug: string; ten: string; don_vi: string; doc_luc: string }>>,
@@ -138,7 +139,7 @@ export async function readBulletin({ gw, svc, viewer, units, today, now = Date.n
     doiLuc: r.doi_luc, guiLoi: r.gui_loi, loiNhan: r.loi_nhan ?? null, loaiLyDo: r.ly_do?.loai ?? null,
     tuChoiBoi: refusedBy.get(r.id) ?? null, goc: r.ly_do?.goc?.donVi ?? null }))
   const done = new Set(checked.map((r) => r.key))
-  const names = new Map(defs.data.map((d) => [d.key, processName(d) as string]))
+  const names = new Map(defs.map((d) => [d.key, processName(d) as string]))
   // A review waits on a group: an assigned task is a requester's supplement step, a system process is the graph's own.
   const reviews = tasks.data.filter((t) => !t.assignee && !isSystemProcess(t.processDefinitionId))
   const items = sortItems([...forViewer(bulletinOf({ data: { ...data, files: fileRows, tickets }, today }), viewer), ...overdueItems(reviews, { now, names })]).filter((i) => !done.has(i.key))

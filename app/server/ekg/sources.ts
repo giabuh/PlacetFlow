@@ -5,6 +5,7 @@
 import { parseXml, dataObjects, parseLookups, byTag, NS } from '../workflow/bpmn.ts'
 import { fixedReviewGroups } from '../insights/watch.ts'
 import { expenseConfig } from './expense.ts'
+import { newestDefinitions } from '../workflow/newest.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { UNDONE } from '../requests/access.ts'
 import type { ShownReader } from '../workspaces/shown.ts'
@@ -33,7 +34,7 @@ import type {
 } from './types.ts'
 
 const enc = encodeURIComponent
-// shortcut: one page of 1000 per Keycloak list and process-definition list, warned when exceeded; page with start/first past that size.
+// shortcut: one page of 1000 per Keycloak list, warned when exceeded; page with first past that size.
 // The requests and open tasks of expense processes are read in full (budget usage counts every one).
 const PAGE = 1000
 const BUILT_IN = /^(default-roles-.*|offline_access|uma_authorization)$/
@@ -76,7 +77,7 @@ export async function readSources({ gw, svc, idp, log, shown }: { gw: GwFn; svc:
     data<LinkRow[]>('ekg_lien_ket?select=view,record_id,vendor_key,trang_thai,nguoi&order=view,record_id,vendor_key'),
     data<Array<{ view: string; nhan: string; phong_ban: string }>>('nguon_du_lieu?select=view,nhan,phong_ban'),
     data<Array<{ ma: string; ten: string }>>('vai_tro?select=ma,ten'),
-    gw(svc, `/workflow/repository/process-definitions?latest=true&size=${PAGE}`) as Promise<{ data: ProcessDef[]; total?: number }>,
+    newestDefinitions<ProcessDef>(gw, svc),
     keycloak<AccountUser[]>(idp!, `/users?first=0&max=${PAGE}&briefRepresentation=true`),
     keycloak<Array<{ name: string }>>(idp!, '/roles'),
     // Internal regulations (spec 4): clause bodies stay out, the graph needs titles and refs.
@@ -86,7 +87,6 @@ export async function readSources({ gw, svc, idp, log, shown }: { gw: GwFn; svc:
   ])
   const warnIfFull = (count: number, what: string): void => { if (count >= PAGE) log?.warn({ count, what }, 'ekg: more than one page; the rest is not in the graph') }
   warnIfFull(accounts.length, 'accounts')
-  warnIfFull(defs.total ?? defs.data.length, 'processes')
 
   // Roles hold the groups (BPMN candidate groups are realm role names): one call per role, not one per account.
   const roleNames = realmRoles.map((r) => r.name).filter((n) => !BUILT_IN.test(n)).sort()
@@ -107,7 +107,7 @@ export async function readSources({ gw, svc, idp, log, shown }: { gw: GwFn; svc:
   })))
   const records = Object.fromEntries(registry.map((e, i) => [e.view, recordRows[i]]))
 
-  const processes = (await Promise.all(defs.data.filter((d) => !isSystemProcess(d.key)).map(async (d) => {
+  const processes = (await Promise.all(defs.filter((d) => !isSystemProcess(d.key)).map(async (d) => {
     // A fetch that fails fails the read; only a BPMN that cannot be read is skipped, else one broken definition blocks every sync.
     const xml = await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/resourcedata`, { raw: true }) as string
     try {
@@ -125,16 +125,14 @@ export async function readSources({ gw, svc, idp, log, shown }: { gw: GwFn; svc:
   const quyCheDmns: Record<string, string[]> = Object.fromEntries(await Promise.all(processes.filter((p) => withRules.has(p.key)).map(async (p) =>
     [p.key, (await Promise.all(p.rules.map((k) => dmnXml(gw, svc, k) as Promise<string | null>))).filter(Boolean) as string[]])))
 
-  // Every page of a Flowable query; a row that a new one pushed across a page boundary is kept once.
-  // shortcut: an open task completed between two page reads pulls the next page up by one and can skip a task (only above 1000 open tasks of one process), page by a stable key (e.g. createTime asc) if that size is reached.
+  // Every row of a Flowable query, in one answer: the engine gives rows that share a sort value in any order, so pages could skip one.
+  // Above one page it is asked again for all of them, with room for what starts meanwhile.
   const all = async <T extends { id: string }>(path: string, body: Record<string, unknown>): Promise<T[]> => {
-    const rows: T[] = []
-    for (let total = 1; rows.length < total;) {
-      const page = await gw(svc, path, { method: 'POST', body: { ...body, start: rows.length, size: PAGE } }) as { data: T[]; total?: number }
-      rows.push(...page.data)
-      total = page.data.length ? page.total ?? 0 : 0
+    for (let size = PAGE; ;) {
+      const { data, total = 0 } = await gw(svc, path, { method: 'POST', body: { ...body, start: 0, size } }) as { data: T[]; total?: number }
+      if (total <= size) return data
+      size = total + PAGE
     }
-    return [...new Map(rows.map((r) => [r.id, r])).values()]
   }
 
   // Requests only of expense processes (spec decision 6): all of them, with variables, and the step each one waits at.

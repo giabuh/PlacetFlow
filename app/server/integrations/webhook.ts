@@ -10,6 +10,7 @@
 import { createHmac } from 'node:crypto'
 import { BULLETIN_AT, MAX_ATTEMPTS, REMIND_DAYS, recentWork, retryDelay, vnMinutes } from './chat-notify.ts'
 import { loadConfig } from '../org/config.ts'
+import { newestDefinitions } from '../workflow/newest.ts'
 import { outcomeOf } from '../workflow/progress.ts'
 import { keyOf } from '../workflow/system.ts'
 import { expenseConfig } from '../ekg/expense.ts'
@@ -114,8 +115,8 @@ export function createWebhook({ gw, bffToken, config, url, shown, fetcher = fetc
     // No `seen` filter: the outbox key drops an event written before.
     const { tasks, ended } = await recentWork(gw, svc, iso(Math.max(now() - WINDOW_MS, cutoff)))
     if (!tasks.length && !ended.length) return 0
-    const defs = await gw<{ data?: { key: string; name?: string }[] }>(svc, '/workflow/repository/process-definitions?latest=true&size=200')
-    const names = new Map((defs?.data ?? []).map((d) => [d.key, d.name || d.key]))
+    const defs = await newestDefinitions<{ key: string; name?: string }>(gw, svc)
+    const names = new Map(defs.map((d) => [d.key, d.name || d.key]))
     const { orgName } = await loadConfig(gw, svc, log)
     // A finished case stands at no step: its event carries only what every step may read.
     const [asked, over] = await Promise.all([Promise.all(tasks.map(async (x) => ({ ...x, shown: await shown.atStep(x.processDefinitionId, x.taskDefinitionKey) }))),

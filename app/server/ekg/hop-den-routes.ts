@@ -8,6 +8,7 @@ import { HttpError } from '../errors.ts'
 import { orDown } from './gateway-errors.ts'
 import { processName } from '../workflow/forms.ts'
 import { manages } from '../workflow/ownership.ts'
+import { newestDefinitions } from '../workflow/newest.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { definitionsInUse, managersFrom } from '../studio/generic-active.ts'
 import { managersOf } from '../workflow/definitions.ts'
@@ -78,7 +79,7 @@ export const realDate = (s: string): boolean => {
 
 // One definition per key: the newest, or for a released application the release in use. Its managers are the ones who may look.
 export const latestDefinitions = async (gw: GwClient, svc: string): Promise<ProcessDefinitionSummary[]> => (await definitionsInUse(gw, svc,
-  (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name') as { data: ProcessDefinitionSummary[] }).data)).filter((d) => !isSystemProcess(d.key))
+  await newestDefinitions<ProcessDefinitionSummary>(gw, svc))).filter((d) => !isSystemProcess(d.key))
 
 // One rule for a capped Flowable read: limited when its total exceeds the page size, or (no total) when the page came back full.
 export const isLimited = (read: { data: unknown[]; total?: number | null }, size: number): boolean => (read.total == null ? read.data.length >= size : read.total > size)

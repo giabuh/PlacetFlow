@@ -13,6 +13,7 @@ import { listPlugins } from '../plugins/registry.ts'
 import { installPack } from './install.ts'
 import { futureRoles } from './future-roles.ts'
 import { parseXml } from '../workflow/bpmn.ts'
+import { newestDefinitions } from '../workflow/newest.ts'
 import { endWarnings, flowGraph } from '../workflow/progress.ts'
 import { suggestProcesses, promptData } from './de-xuat.ts'
 import type { FastifyInstance, FastifyRequest, InjectOptions } from 'fastify'
@@ -143,8 +144,8 @@ export function goiRoutes(app: FastifyInstance, { gw, bffToken, deps: { chat = r
   app.post('/api/admin/goi/de-xuat', { ...BODY, config: { rateLimit: LIMIT } }, async (req, reply): Promise<GoiDeXuatResponse | void> => {
     const pack = await readPack(readBody(req))
     if (pack.problems.length) throw new HttpError(400, `Gói còn ${pack.problems.length} lỗi, hãy xem trước để sửa: ${pack.problems[0]}`)
-    const defs = await gw<{ data: Array<{ name?: string }> }>(await bffToken(), '/workflow/repository/process-definitions?latest=true&size=100&sort=name')
-    const deployed = defs.data.map((d) => d.name).filter(Boolean as unknown as (n: string | undefined) => n is string)
+    const defs = await newestDefinitions<{ name?: string }>(gw, await bffToken())
+    const deployed = defs.map((d) => d.name).filter(Boolean as unknown as (n: string | undefined) => n is string)
     const names = [...new Set([...deployed, ...(await previewPackages(req, pack)).map((p) => p.name)])]
     const hash = createHash('sha256').update(promptData(pack, names)).digest('hex')
     if (cache.has(hash)) return cache.get(hash)

@@ -7,6 +7,7 @@ import { screenUpload } from '../infra/scan.ts'
 import type { Ctx } from '../index.ts'
 import { adminGuard } from '../org/users.ts'
 import { definitionsInUse } from '../studio/generic-active.ts'
+import { newestDefinitions } from '../workflow/newest.ts'
 import type { GwCall } from '../workflow/types.ts'
 import { checkCoreVersion, checkManifest, majorOf, topicOf } from './manifest.ts'
 import { coreVersion } from '../version.ts'
@@ -48,7 +49,7 @@ export function usedByDefinitions({ gw, bffToken }: PluginDb): DeployedUsingFn {
   const xmls = new Map<string, string>()
   return async (topic) => {
     const svc = await bffToken()
-    const defs = await definitionsInUse(gw as GwCall, svc, (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=1000') as { data?: Array<{ id: string; key: string; name: string | null }> }).data ?? [])
+    const defs = await definitionsInUse(gw as GwCall, svc, await newestDefinitions<{ id: string; key: string; name: string | null }>(gw as GwCall, svc))
     const used: PluginUsedProcess[] = []
     for (const d of defs) {
       if (!xmls.has(d.id)) xmls.set(d.id, await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/resourcedata`, { raw: true }) as string)

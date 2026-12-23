@@ -23,7 +23,8 @@ type FakesOver = {
   viewDown?: boolean
   quyCheDown?: boolean
   qcLinks?: QuyCheLienKetRow[]
-  defs?: { total: number; data: typeof DEFS }
+  defs?: (size: number) => { total: number; data: typeof DEFS }
+  accounts?: number
   hist?: (b: { start: number; size: number }) => unknown
   tasks?: (b: { start: number; size: number }) => unknown
   idpDown?: boolean
@@ -54,7 +55,7 @@ function fakes(over: FakesOver = {}) {
     if (path === '/data/quy_che_dieu?select=ma,phien_ban,ref,thu_tu,tieu_de&order=ma,phien_ban,thu_tu') return [{ ma: 'qc', phien_ban: 1, ref: 'Điều 1', thu_tu: 1, tieu_de: 'Phạm vi' }]
     if (path === '/data/quy_che_lien_ket?select=ma,ref,loai,quy_trinh,dich,trang_thai&order=ma,ref,loai,quy_trinh,dich') return over.qcLinks ?? []
     if (path === '/data/vai_tro?select=ma,ten') return [{ ma: 'tp-hcth', ten: 'Trưởng phòng Hành chính' }]
-    if (path === '/workflow/repository/process-definitions?latest=true&size=1000') return over.defs ?? { total: 3, data: DEFS }
+    if (path.startsWith('/workflow/repository/process-definitions?latest=true&size=')) return over.defs?.(Number(new URLSearchParams(path.split('?')[1]).get('size'))) ?? { total: 3, data: DEFS }
     if (path === '/workflow/query/historic-process-instances') return over.hist ? over.hist(opts.body as { start: number; size: number }) : { total: 1, data: [{ id: 'p1', processDefinitionKey: 'duyet-to-trinh', startTime: '2026-10-01T02:00:00Z', variables: [] }] }
     if (path === '/workflow/query/tasks') return over.tasks ? over.tasks(opts.body as { start: number; size: number }) : { total: 1, data: [{ id: 't1', name: 'Trưởng phòng duyệt', processInstanceId: 'p1', taskDefinitionKey: 'tpReview' }] }
     if (path === '/data/documents?select=id,process_instance_id,issued_at,template&process_key=in.(duyet-to-trinh)') return [{ id: 'd1', process_instance_id: 'p0', issued_at: '2026-09-01T00:00:00Z', template: 'phieu-phe-duyet' }]
@@ -64,7 +65,7 @@ function fakes(over: FakesOver = {}) {
   const idp: IdpFn = async (path) => {
     calls.push({ path })
     if (path === '/roles' && over.idpDown) return { status: 503, body: 'down' }
-    if (path === '/users?first=0&max=1000&briefRepresentation=true') return { status: 200, body: [{ username: 'nv1', firstName: 'Hải', lastName: 'Đỗ', email: 'hai@x.vn' }, { username: 'service-account-placetflow-bff' }] }
+    if (path === '/users?first=0&max=1000&briefRepresentation=true') return { status: 200, body: [{ username: 'nv1', firstName: 'Hải', lastName: 'Đỗ', email: 'hai@x.vn' }, { username: 'service-account-placetflow-bff' }, ...Array.from({ length: over.accounts ?? 0 }, (_, i) => ({ username: 'u' + i }))] }
     if (path === '/roles') return { status: 200, body: [{ name: 'tp-hcth' }, { name: 'default-roles-placetflow' }, { name: 'offline_access' }, { name: 'uma_authorization' }, { name: 'ban-giam-doc' }] }
     if (path === '/roles/tp-hcth/users?first=0&max=1000') return { status: 200, body: [{ username: 'nv1' }] }
     if (path === '/roles/ban-giam-doc/users?first=0&max=1000') return { status: 200, body: [] }
@@ -104,10 +105,18 @@ test('the rows: department views, accounts without service accounts and built-in
 test('a source that cannot be read fails the read; more than one page is warned', async () => {
   const down = fakes({ idpDown: true })
   await assert.rejects(readSources({ gw: down.gw, svc: 'service', idp: down.idp, log: down.log, shown: noRules }), /Keycloak GET \/roles -> 503/)
-  const full = fakes({ defs: { total: 1500, data: DEFS } })
+  const full = fakes({ accounts: 998 })
   await readSources({ gw: full.gw, svc: 'service', idp: full.idp, log: full.log, shown: noRules })
   assert.equal(full.warnings.length, 1)
   assert.match(full.warnings[0]!, /more than one page/)
+})
+
+test('every process is in the graph, also beyond the first read', async () => {
+  const late = { ...DEFS[1], id: 'viec-cuoi:1:1', key: 'viec-cuoi' }
+  const f = fakes({ defs: (size) => ({ total: 1001, data: size > 1000 ? [...DEFS, late] : DEFS }) })
+  const { processes } = await readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log, shown: noRules })
+  assert.ok(processes.some((p) => p.key === 'viec-cuoi'))
+  assert.deepEqual(f.warnings, [])
 })
 
 test('the regulations are read, and a failed read fails the whole read', async () => {
@@ -132,27 +141,32 @@ test('a process definition that cannot be fetched fails the read; one that canno
   assert.equal(bad.warnings.length, 1)
 })
 
-test('every request of an expense process is read, page by page, and so is every open task', async () => {
-  const rows = (n: number, start: number, size: number): string[] => Array.from({ length: Math.max(0, Math.min(size, n - start)) }, (_, i) => `p${start + i}`)
+// As the engine does: rows that share a sort value come in another order on every read, so two pages can hold one row twice and another never.
+const unsteady = (ids: () => string[]) => {
+  let reads = 0
+  return (b: { start: number; size: number }) => { const all = ids(); return { total: all.length, ids: (reads++ % 2 ? all.toReversed() : all).slice(b.start, b.start + b.size) } }
+}
+const asCase = (id: string) => ({ id, processDefinitionKey: 'duyet-to-trinh', startTime: '2026-10-01T02:00:00Z', variables: [] })
+const upTo = (n: number) => Array.from({ length: n }, (_, i) => 'p' + i)
+
+test('every request and open task of an expense process is read, also when the engine orders equal rows anew each time', async () => {
+  const cases = unsteady(() => upTo(1500)), open = unsteady(() => upTo(1200))
   const f = fakes({
-    hist: (b) => ({ total: 1500, data: rows(1500, b.start, b.size).map((id) => ({ id, processDefinitionKey: 'duyet-to-trinh', startTime: '2026-10-01T02:00:00Z', variables: [] })) }),
-    tasks: (b) => ({ total: 1200, data: rows(1200, b.start, b.size).map((id) => ({ id: `t-${id}`, processInstanceId: id, taskDefinitionKey: 'tpReview' })) }),
+    hist: (b) => { const { total, ids } = cases(b); return { total, data: ids.map(asCase) } },
+    tasks: (b) => { const { total, ids } = open(b); return { total, data: ids.map((id) => ({ id: `t-${id}`, processInstanceId: id, taskDefinitionKey: 'tpReview' })) } },
   })
   const out = await readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log, shown: noRules })
-  assert.equal(out.instances.length, 1500)
-  assert.equal(new Set(out.instances.map((h) => h.id)).size, 1500)
-  assert.equal(out.openTasks.length, 1200)
-  assert.deepEqual(f.calls.filter((c) => c.path === '/workflow/query/historic-process-instances').map((c) => (c.body as { start: number }).start), [0, 1000])
+  assert.deepEqual([out.instances.length, new Set(out.instances.map((h) => h.id)).size], [1500, 1500])
+  assert.deepEqual([out.openTasks.length, new Set(out.openTasks.map((o) => o.processInstanceId)).size], [1200, 1200])
   assert.deepEqual(f.warnings, [])
 })
 
-test('a request that moves across a page boundary while the pages are read is kept once', async () => {
-  // A new request started between the two reads pushes the newest-first list down by one: p999 comes back on the second page.
-  const f = fakes({ hist: (b) => ({ total: 1001, data: (b.start ? ['p999', 'p1000'] : Array.from({ length: 1000 }, (_, i) => `p${i}`))
-    .map((id) => ({ id, processDefinitionKey: 'duyet-to-trinh', startTime: '2026-10-01T02:00:00Z', variables: [] })) }) })
+test('a request that starts while the requests are read is there too, and none twice', async () => {
+  let now = 1000
+  const cases = unsteady(() => upTo(++now))
+  const f = fakes({ hist: (b) => { const { total, ids } = cases(b); return { total, data: ids.map(asCase) } } })
   const out = await readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log, shown: noRules })
-  assert.equal(out.instances.length, 1001)
-  assert.equal(new Set(out.instances.map((h) => h.id)).size, 1001)
+  assert.deepEqual([out.instances.length, new Set(out.instances.map((h) => h.id)).size], [1002, 1002])
 })
 
 const qcLink = (o?: Partial<QuyCheLienKetRow>): QuyCheLienKetRow => ({ ma: 'qc', ref: 'Điều 1', loai: 'luat', quy_trinh: 'duyet-to-trinh', dich: 'duyetToTrinh_capDuyet#r1', trang_thai: 'dong-y', ...o })
