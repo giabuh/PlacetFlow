@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { Ctx } from '../index.ts'
 import { HttpError } from '../errors.ts'
 import { t } from '../org/terms.ts'
-import { startedAs, type Instance } from '../registers/cases.ts'
+import { digestOf, gone, otherValues, startedAs, type Instance } from '../registers/cases.ts'
 import { UNDONE, upstreamStatusOf } from './access.ts'
 import { varsOf } from './instances.ts'
 import type { FlowableProcessInstance, RequestRow } from './types.ts'
@@ -14,7 +14,7 @@ import type { FlowableProcessInstance, RequestRow } from './types.ts'
 // A second press while the first is still being answered waits this long for the case.
 const LOOKS = 4, LOOK_MS = 500
 
-type Sent = { username: string; processKey: string; title: unknown; requestId?: string }
+type Sent = { username: string; processKey: string; title: unknown; values: Record<string, unknown>; requestId?: string; sameById?: boolean }
 type Start = (businessKey?: string) => Promise<FlowableProcessInstance>
 type Held = { state: 'reserved' | 'repeat' | 'conflict' | 'busy'; id: string; run?: string | null }
 
@@ -39,11 +39,11 @@ async function startReserved({ gw, words, log }: Pick<Ctx, 'gw' | 'words' | 'log
   const rpc = <T>(name: string, body: Record<string, unknown>) => gw<T>(svc, '/data/rpc/' + name, { method: 'POST', body })
   const terms = await words()
   const uncertain = () => new HttpError(502, 'Chưa xác nhận được ' + t(terms, 'deNghi') + ' đã gửi hay chưa. Gửi lại để kiểm tra, hệ thống không tạo trùng.', { code: 'start-uncertain' })
-  const reserve = () => rpc<Held>('request_reserve', { p_person: s.username, p_request: s.requestId, p_process: s.processKey })
+  const reserve = () => rpc<Held>('request_reserve', { p_person: s.username, p_request: s.requestId, p_process: s.processKey, p_digest: digestOf(s) })
   let held = await reserve()
-  if (held.state === 'conflict') throw new HttpError(409, 'Mã lần gửi này đã dùng cho ' + t(terms, 'quyTrinh') + ' khác. Tải lại biểu mẫu rồi gửi.', { code: 'record-conflict' })
 
   const known = async (): Promise<Instance | undefined> => startedAs(gw, svc, held.id).catch((err) => { log.warn({ err, held: held.id }, 'start not verified'); throw uncertain() })
+  const attach = (run: string, title?: unknown) => rpc<RequestRow | null>('request_attach', { p_id: held.id, p_run: run, p_title: String(title ?? s.processKey) })
   async function begin(): Promise<FlowableProcessInstance | Instance> {
     try { return await start(held.id) } catch (err) {
       const status = upstreamStatusOf(err)
@@ -59,6 +59,8 @@ async function startReserved({ gw, words, log }: Pick<Ctx, 'gw' | 'words' | 'log
   async function earlier(): Promise<FlowableProcessInstance | Instance | { id: string }> {
     for (let look = 1; ; look++) {
       if (held.state === 'reserved') return begin() // the first press was refused and let go
+      if (held.state === 'conflict') throw await otherValues(terms, held.run ?? await known(), (run, title) => attach(run, title)
+        .catch((err) => { log.error({ err, held: held.id, run }, 'case not recorded'); throw uncertain() }))
       if (held.run) return { id: held.run }
       if (held.state === 'repeat') {
         const found = await known()
@@ -71,9 +73,9 @@ async function startReserved({ gw, words, log }: Pick<Ctx, 'gw' | 'words' | 'log
     }
   }
   const instance: Pick<Instance, 'id' | 'processDefinitionName' | 'variables'> = held.state === 'reserved' ? await begin() : await earlier()
-  const attach = () => rpc<RequestRow | null>('request_attach', { p_id: held.id, p_run: instance.id, p_title: String(varsOf(instance.variables).title ?? s.title ?? instance.processDefinitionName ?? s.processKey) })
+  const record = () => attach(instance.id, varsOf(instance.variables).title ?? s.title ?? instance.processDefinitionName)
   // Safe to call twice. If both answers are lost, the sender's next try completes it.
-  const row = await attach().catch(attach).catch((err) => { log.error({ err, held: held.id, run: instance.id }, 'case not recorded'); throw uncertain() })
-  if (!row) throw new HttpError(409, 'Lần gửi này đã được xử lý trước đó và không còn trong danh sách của bạn.', { code: 'record-gone' })
+  const row = await record().catch(record).catch((err) => { log.error({ err, held: held.id, run: instance.id }, 'case not recorded'); throw uncertain() })
+  if (!row) throw gone()
   return row
 }

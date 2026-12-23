@@ -5,9 +5,11 @@
 //   (cd app && npx vite build --mode mock --outDir /tmp/pf && npx vite preview --mode mock --outDir /tmp/pf --port 5305)
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
+import { steady } from './steady.mts'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+await steady(page)
 page.setDefaultTimeout(12000)
 const errors: string[] = []
 page.on('pageerror', (err: Error) => { errors.push(err.message); console.error(err.message) })
@@ -139,6 +141,81 @@ try {
     await page.evaluate(() => { location.hash = '#/ung-dung/nhap-kho' })
     await page.locator('[data-block="records"]').getByRole('searchbox').fill('Gửi hai lần')
     await page.waitForFunction(() => document.querySelectorAll('[data-block="records"] [data-case]').length === 1)
+
+    // Corrected after a lost answer: the first try is one case, the correction is another only when the person says so.
+    await open('nv&mo=page&chuaRo', 'ung-dung/nhap-kho/create')
+    await page.locator('#f-title').fill('Bản đầu')
+    await page.locator('#f-sku').fill('SKU-2')
+    await page.locator('#f-quantity').fill('5')
+    await page.locator('form button[type=submit]').click()
+    await has('Chưa xác nhận được đã gửi hay chưa')
+    await page.locator('#f-title').fill('Bản đã sửa')
+    await page.locator('form button[type=submit]').click()
+    await has('Lần gửi trước của biểu mẫu này đã được nhận.')
+    await noOverflow('sent before')
+    await capture('39-da-gui-truoc-' + width)
+    await button('Mở lô hàng đã gửi').click()
+    await page.getByRole('heading', { name: 'Bản đầu' }).waitFor()
+    await page.goBack()
+    await page.locator('#f-title').waitFor()
+    assert.equal(await page.locator('#f-title').inputValue(), 'Bản đã sửa')
+    await page.locator('form button[type=submit]').click()
+    await button('Gửi thành lô hàng mới').click()
+    for (const title of ['Bản đầu', 'Bản đã sửa']) await page.locator('[data-block="records"]').getByText(title, { exact: true }).waitFor()
+
+    // Corrected while nobody knows yet what became of the first try: asking sends nothing, and sending as a new one asks first.
+    for (const [kind, arrives] of [['tre', true], ['mat', false]] as const) for (const form of ['ung-dung/nhap-kho/create', 'quy-trinh/nhap-kho']) {
+      const noun = form.startsWith('ung-dung') ? 'lô hàng' : 'đề nghị'
+      await open('nv&mo=page&chuaRo=' + kind, form)
+      await page.locator('#f-title').fill('Phiếu 10')
+      await page.locator('#f-sku').fill('SKU-3')
+      await page.locator('#f-quantity').fill('10')
+      await page.locator('form button[type=submit]').click()
+      await has('Chưa xác nhận được đã gửi hay chưa')
+      await page.locator('#f-title').fill('Phiếu 90')
+      await page.locator('form button[type=submit]').click()
+      await has('chưa rõ lần đó có được nhận không')
+      await noOverflow('unknown first try')
+      if (arrives && noun === 'lô hàng') await capture('40-chua-ro-' + width)
+      await button('Kiểm tra lại').click()
+      await has('Vẫn chưa rõ lần gửi trước')
+      await button('Gửi thành ' + noun + ' mới').click()
+      if (arrives) {
+        await button('Mở ' + noun + ' đã gửi').waitFor()
+        assert.equal(await page.locator('#f-title').inputValue(), 'Phiếu 90', 'nothing was sent')
+      } else await page.waitForURL(noun === 'lô hàng' ? /nhap-kho$/ : /#\/de-nghi$/)
+      await page.evaluate(() => { location.hash = '#/ung-dung/nhap-kho' })
+      const records = page.locator('[data-block="records"]')
+      await records.getByText(arrives ? 'Phiếu 10' : 'Phiếu 90', { exact: true }).waitFor()
+      assert.equal(await records.getByText(arrives ? 'Phiếu 90' : 'Phiếu 10', { exact: true }).count(), 0)
+    }
+
+    // The same form a month later: the server has forgotten the first try, so the person is sent to the list before anything else.
+    await open('nv&mo=page&chuaRo', 'ung-dung/nhap-kho/create')
+    await page.locator('#f-title').fill('Phiếu cũ')
+    await page.locator('#f-sku').fill('SKU-4')
+    await page.locator('#f-quantity').fill('4')
+    await page.locator('form button[type=submit]').click()
+    await has('Chưa xác nhận được đã gửi hay chưa')
+    await page.evaluate(() => {
+      const kept = JSON.parse(sessionStorage.getItem('placetflow-forms')!)
+      for (const [, form] of kept.starts) if (form.tried) form.tried -= 30 * 864e5
+      sessionStorage.setItem('placetflow-forms', JSON.stringify(kept))
+    })
+    await open('nv&mo=page', 'ung-dung/nhap-kho/create')
+    await page.locator('#f-title').waitFor()
+    await page.locator('form button[type=submit]').click()
+    await has('không còn kiểm tra được')
+    assert.equal(await page.locator('#f-title').inputValue(), 'Phiếu cũ')
+    await noOverflow('old first try')
+    await capture('41-lan-gui-cu-' + width)
+    await button('Xem danh sách đã gửi').click()
+    await page.locator('[data-block="records"] [data-case]').first().waitFor()
+    assert.equal(await page.locator('[data-block="records"]').getByText('Phiếu cũ', { exact: true }).count(), 0, 'nothing was sent')
+    await page.goBack()
+    await page.locator('form button[type=submit]').click()
+    await button('Gửi thành lô hàng mới').click()
+    await page.locator('[data-block="records"]').getByText('Phiếu cũ', { exact: true }).waitFor()
 
     // The board of another application, a search, a step filter, nothing found.
     await open('nv&mo=dialog', 'ung-dung/tuyen-dung')

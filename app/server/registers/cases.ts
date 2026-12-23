@@ -13,7 +13,8 @@ import { managersOf } from '../workflow/definitions.ts'
 import { manages } from '../workflow/ownership.ts'
 import { EVERYTHING } from '../workspaces/shown.ts'
 import { endWord } from '../workflow/progress.ts'
-import { t, T } from '../org/terms.ts'
+import { t } from '../org/terms.ts'
+import type { Terms } from '../org/types.ts'
 import { cell, controlled, type Book } from './model.ts'
 
 type Submission = {
@@ -32,10 +33,9 @@ export type Instance = FlowableHistoricInstance & { id: string; businessKey?: st
 // differences: the columns where the register kept something else. Not what it holds: whoever guesses a code would read the row.
 export type RecordResult = { code: string; created: boolean; differences: { field: string; name: string }[] }
 
-const refusals = (sent: string, quyTrinh: string, hoSo: string, list: string): Record<string, string> => ({
+const refusals = (sent: string, quyTrinh: string, hoSo: string): Record<string, string> => ({
   missing: 'Sổ lưu ' + hoSo + ' không còn. Báo người quản trị chọn lại sổ.',
   'not-allowed': 'Chủ sổ chưa cho phép ' + quyTrinh + ' này ghi vào sổ. Báo người quản trị xuất bản lại.',
-  conflict: 'Biểu mẫu này đã được gửi với nội dung khác. Xem trong ' + list + ' trước. Nếu vẫn cần thêm ' + hoSo + ' mới, tải lại biểu mẫu rồi gửi.',
   many: 'Bạn có quá nhiều ' + hoSo + ' chưa xong đã thêm mã mới vào sổ này. Chờ bớt ' + hoSo + ' xong rồi gửi lại, hoặc nhờ chủ sổ thêm mã “' + sent + '” trước.',
   ambiguous: 'Mã “' + sent + '” khớp nhiều dòng trong sổ. Báo chủ sổ kiểm tra.',
   retired: 'Mã “' + sent + '” đã ngừng sử dụng trong sổ. Kiểm tra lại mã.',
@@ -51,13 +51,26 @@ export async function startedAs(gw: Ctx['gw'], svc: string, id: string): Promise
   return data[0]
 }
 
+// What was sent. The same request id with another digest is another submission.
+export const digestOf = (s: Pick<Submission, 'processKey' | 'sameById' | 'values'>): string => createHash('sha256')
+  .update(JSON.stringify([s.processKey, s.sameById || Object.entries(s.values).sort(([a], [b]) => a < b ? -1 : 1)])).digest('hex')
+export const gone = () => new HttpError(409, 'Lần gửi này đã được xử lý trước đó và không còn trong danh sách của bạn.', { code: 'record-gone' })
+// The refusal of a request id that was already sent with other values: a success would hide that these were never sent. first: the case
+// it became, if anyone knows. Its answer may have been lost, so attach puts it in the sender's list before they are told to look.
+export async function otherValues(terms: Terms, first: string | Instance | undefined, attach: (run: string, title?: unknown) => Promise<RequestRow | null>): Promise<HttpError> {
+  const deNghi = t(terms, 'deNghi')
+  if (!first) return new HttpError(409, `Biểu mẫu này đã được gửi với nội dung khác và chưa rõ kết quả, nên nội dung vừa sửa chưa được gửi. Đợi ít phút rồi gửi lại để kiểm tra: gửi thành ${deNghi} mới lúc này có thể tạo hai ${deNghi}.`, { code: 'record-conflict' })
+  const row = typeof first === 'string' ? await attach(first) : await attach(first.id, varsOf(first.variables).title ?? instanceProcess(first))
+  if (!row) return gone()
+  return new HttpError(409, `Biểu mẫu này đã được gửi trước đó thành “${row.title}” với nội dung khác, nên nội dung vừa sửa chưa được gửi. Mở ${deNghi} đó để xem, hoặc gửi thành ${deNghi} mới.`, { code: 'record-conflict', run: row.process_instance_id })
+}
+
 export async function startLinked({ gw, words, log }: Pick<Ctx, 'gw' | 'words' | 'log'>, svc: string, link: RecordLink, s: Submission,
   start: (businessKey: string) => Promise<FlowableProcessInstance>): Promise<RequestRow & { record: RecordResult }> {
   const rpc = <T>(name: string, body: Record<string, unknown>) => gw<T>(svc, '/data/rpc/' + name, { method: 'POST', body })
   const terms = await words()
-  const list = '“' + T(terms, 'deNghi') + ' của tôi”'
   const refuse = (state: string, sent = '') => {
-    const texts = refusals(sent, t(terms, 'quyTrinh'), t(terms, 'hoSo'), list)
+    const texts = refusals(sent, t(terms, 'quyTrinh'), t(terms, 'hoSo'))
     return new HttpError(409, texts[state] ?? texts.invalid, { code: 'record-' + state })
   }
   const [book] = await gw<Book[]>(svc, '/data/register_book?id=eq.' + link.register)
@@ -71,9 +84,8 @@ export async function startLinked({ gw, words, log }: Pick<Ctx, 'gw' | 'words' |
     // Whether a blank is allowed depends on the row: one that exists keeps its value (SQL answers 'required' for a new one).
     return [i, cell({ ...field, required: false }, s.values[id] ?? '')]
   }))
-  const digest = createHash('sha256').update(JSON.stringify([s.processKey, s.sameById || Object.entries(s.values).sort(([a], [b]) => a < b ? -1 : 1)])).digest('hex')
   const reserve = () => rpc<Reservation>('register_reserve', { p_book: book.id, p_actor: s.username, p_user: s.userId, p_request: s.requestId,
-    p_process: s.processKey, p_definition: s.definition, p_digest: digest, p_code: code, p_columns: columns })
+    p_process: s.processKey, p_definition: s.definition, p_digest: digestOf(s), p_code: code, p_columns: columns })
   let held = await reserve()
   if (held.state === 'many' && held.runs?.length) {
     const runs = new Set(held.runs)
@@ -93,11 +105,8 @@ export async function startLinked({ gw, words, log }: Pick<Ctx, 'gw' | 'words' |
   }
   const attach = (run: string, title: unknown) => rpc<RequestRow | null>('register_attach', { p_id: held.id, p_run: run, p_title: String(title) })
   if (held.state === 'conflict') {
-    // The first try may have started with its answer lost. It joins the sender's list before they are sent there to look.
-    const found = held.run ? undefined : await known()
-    if (found) await attach(found.id, varsOf(found.variables).title ?? instanceProcess(found) ?? s.processKey).catch((err) => { log.error({ err, link: held.id, run: found.id }, 'linked case not recorded'); throw uncertain() })
-    if (held.run || found) throw refuse('conflict')
-    throw new HttpError(409, 'Biểu mẫu này đã được gửi với nội dung khác và chưa rõ kết quả. Đợi ít phút rồi gửi lại để kiểm tra. Nếu ' + list + ' vẫn chưa có, tải lại biểu mẫu rồi gửi.', { code: 'record-conflict' })
+    throw await otherValues(terms, held.run ?? await known(), (run, title) => attach(run, title ?? s.processKey)
+      .catch((err) => { log.error({ err, link: held.id, run }, 'linked case not recorded'); throw uncertain() }))
   }
   async function begin(): Promise<Instance> {
     try { return await start(held.id) } catch (err) {
@@ -123,7 +132,7 @@ export async function startLinked({ gw, words, log }: Pick<Ctx, 'gw' | 'words' |
   const record = () => attach(instance.id, s.title ?? instance.processDefinitionName ?? instance.processDefinitionId ?? s.processKey)
   // Safe to call twice. If both answers are lost, the sender's next try completes it.
   const row = await record().catch(record).catch(async (err) => { log.error({ err, link: held.id, run: instance.id }, 'linked case not recorded'); throw uncertain() })
-  if (!row) throw new HttpError(409, 'Lần gửi này đã được xử lý trước đó và không còn trong danh sách của bạn.', { code: 'record-gone' })
+  if (!row) throw gone()
   return { ...row, record: { code: held.code, created: held.created ?? false, differences: (held.differences ?? []).map((column) =>
     ({ field: link.columns[column], name: book.fields[column].name })) } }
 }
@@ -170,7 +179,7 @@ export async function linkedCases({ gw, watchable, allowedTask, shown: rules }: 
     }
     const title = seen.title(v.title, h.id)
     return { process: instanceProcess(h), title: title == null ? null : String(title), startedAt: at, endedAt: h.endTime ?? null,
-      status: h.endTime ? endWord(h.endActivityId) : task?.name ?? 'Đang xử lý' }
+      status: h.endTime ? endWord(h.endActivityId, v) : task?.name ?? 'Đang xử lý' }
   }))
   return { cases, more: links.length > SHOWN }
 }

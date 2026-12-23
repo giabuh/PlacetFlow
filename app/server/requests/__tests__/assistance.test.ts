@@ -55,9 +55,11 @@ test('an approved end reads approved whatever its suffix; with no issue step it 
   assert.equal(requestGuidance(ended('end-approved-2'), { documentId: 'd1' }, null).nextAction, 'documents')
   assert.match(requestGuidance(ended('end-rejected-2'), {}, null).summary, /bị từ chối/)
   assert.match(requestGuidance(ended('end-approved'), {}, null).summary, /chưa ghi nhận/)
-  const plain = requestGuidance(ended('end-approved-2'), {}, null, undefined, { hasIssue: false })
+  const plain = requestGuidance(ended('end-approved-2'), { approvalTrail: JSON.stringify([{ step: 'Duyệt', by: 'a', decision: 'duyet' }]) }, null, undefined, { hasIssue: false })
   assert.deepEqual({ nextAction: plain.nextAction, label: plain.label }, { nextAction: 'done', label: 'Đã duyệt' })
   assert.match(plain.summary, /đã được duyệt/)
+  const alone = requestGuidance(ended('end-approved'), {}, null, undefined, { hasIssue: false })
+  assert.deepEqual([alone.label, alone.summary], ['Hoàn thành', 'Hồ sơ đã hoàn thành.'], 'nobody approved it')
   for (const history of [ended('end-other'), { endTime: '2026-11-05T00:00:00Z', endActivityId: null }]) {
     const { summary, nextAction } = requestGuidance(history, {}, null)
     assert.match(summary, /^Hồ sơ đã hủy, không có quyết định/)

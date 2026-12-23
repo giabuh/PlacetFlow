@@ -10,11 +10,12 @@ import type { AuthUser, IdpResponse } from '../infra/platform.ts'
 import { releasedPage } from '../studio/enrollment/page.ts'
 import { requireActive, startableNow } from '../studio/generic-active.ts'
 import { isCheck } from '../studio/enrollment/parallel.ts'
+import { newestDefinitions } from '../workflow/newest.ts'
 import { isStudioKey, isSystemProcess, keyOf } from '../workflow/system.ts'
 import { toVariables, describe, processName } from '../workflow/forms.ts'
 import { intakeOrThrow } from '../workflow/intake.ts'
 import { hangChoOf, congKhaiOf, personalOf, UU_TIEN_THUONG, HANG_CHO } from '../workflow/cong-khai.ts'
-import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf } from '../workflow/bpmn.ts'
+import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf, formRights } from '../workflow/bpmn.ts'
 import { endWord, flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.ts'
 import { readAttachment, KEY } from '../infra/pdftext.ts'
 import { screenUpload } from '../infra/scan.ts'
@@ -31,6 +32,7 @@ import { t, T } from '../org/terms.ts'
 import type { Terms } from '../org/types.ts'
 import { requestHistory } from './history.ts'
 import { startOnce } from './once.ts'
+import { whatBecame } from './sent.ts'
 import { canStart } from './catalog.ts'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.ts'
 import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.ts'
@@ -38,6 +40,7 @@ import { LEVEL_LABEL } from '../ekg/format.ts'
 import { expenseConfig } from '../ekg/expense.ts'
 import { checkDeviceFiles, headFrom } from './device.ts'
 import { ownedBy, ownFile } from '../infra/platform.ts'
+import { sendStored } from '../infra/stored-file.ts'
 import { startLinked } from '../registers/cases.ts'
 import { sealsOf } from '../ekg/hop-den-routes.ts'
 import { phieuEvents } from '../ekg/phieu.ts'
@@ -45,6 +48,7 @@ import type {
   BatchSkippedItem,
   BatchUnconfirmedItem,
   CreateRequestResponse,
+  SentResponse,
   FlowableHistoricInstance,
   FlowableHistoricVarItem,
   FlowableProcessDefinition,
@@ -99,9 +103,9 @@ const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggest
 // The processes a person may start, as the catalog lists them. The assistant picks among the same (server/tro-ly/de-nghi.ts).
 async function processCatalog(user: AuthUser, log: FastifyBaseLogger): Promise<ProcessCatalogResponse> {
   const svc = await bffToken()
-  const defs = await gw<{ data: FlowableProcessDefinition[] }>(svc, '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name')
+  const defs = await newestDefinitions(gw, svc, { open: true })
   // shortcut: a few calls per definition; fine for a handful of processes.
-  const rows = await Promise.all((await startableNow(gw, svc, defs.data, log)).filter((d) => !isSystemProcess(d.key)).map(async (d) => {
+  const rows = await Promise.all((await startableNow(gw, svc, defs, log)).filter((d) => !isSystemProcess(d.key)).map(async (d) => {
     // Gateway calls fail the request (an outage must not look like an empty catalog); only a definition that cannot be
     // read or derived is skipped.
     const links = await gw<IdentityLink[]>(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)
@@ -208,15 +212,17 @@ async function startRequest(svc: string, username: string, processId: string, va
     ...(Object.keys(hangChoOf(config)).length ? [{ name: 'uuTien', type: 'long', value: UU_TIEN_THUONG }] : []),
     { name: 'initiator', type: 'string', value: username }]
   const start = (businessKey?: string) => gw<FlowableProcessInstance>(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, ...(businessKey && { businessKey }), variables } })
+  // With what intake derived: a hashed number keeps only its last digits in taken.values, and a corrected one must not pass for the same.
+  const stored = { ...taken.values, ...Object.fromEntries(taken.extra.map((v) => [v.name, v.value])) }
   const titled = variables.find((v) => v.name === 'title')?.value
   const link = workspaceOf(config)?.record
   const processKey = keyOf(processId) ?? (await gw<FlowableProcessDefinition>(svc, `/workflow/repository/process-definitions/${enc(processId)}`)).key
   let row: RequestRow
   if (link) {
     row = await startLinked({ gw, words, log }, svc, link, { username, userId: sent.userId ?? username, requestId: sent.requestId ?? randomUUID(), sameById: sent.sameById, definition: processId,
-      processKey, values: taken.values, personal: Object.keys(personalOf(config)), title: titled }, start)
+      processKey, values: stored, personal: Object.keys(personalOf(config)), title: titled }, start)
   } else {
-    row = await startOnce({ gw, words, log }, svc, { username, processKey, title: titled, requestId: sent.requestId }, start)
+    row = await startOnce({ gw, words, log }, svc, { username, processKey, title: titled, values: stored, requestId: sent.requestId, sameById: sent.sameById }, start)
   }
   // After the request is safely created: nothing here may undo it.
   const quyTrinh = row?.process_key ?? keyOf(processId)
@@ -226,13 +232,20 @@ async function startRequest(svc: string, username: string, processId: string, va
 }
 app.startRequest = startRequest
 
+const isRequestId = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v)
 app.post('/api/requests', async (req): Promise<CreateRequestResponse> => {
   const { processId, values, requestId } = req.body as { processId?: unknown; values?: unknown; requestId?: unknown } ?? {}
   // Optional: the same id sent again returns the case it started.
-  if (requestId !== undefined && (typeof requestId !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(requestId))) throw new HttpError(400, 'Mã lần gửi không hợp lệ')
+  if (requestId !== undefined && !isRequestId(requestId)) throw new HttpError(400, 'Mã lần gửi không hợp lệ')
   const svc = await bffToken()
   await requireLatest(svc, await startableDefinition(svc, req.user, processId))
   return startRequest(svc, req.user.username, String(processId), values, req.log, { requestId, userId: req.user.id })
+})
+
+app.post('/api/requests/sent', async (req): Promise<SentResponse> => {
+  const { requestId } = req.body as { requestId?: unknown } ?? {}
+  if (!isRequestId(requestId)) throw new HttpError(400, 'Mã lần gửi không hợp lệ')
+  return whatBecame({ gw, words, log: req.log }, await bffToken(), req.user.username, requestId)
 })
 
 app.get('/api/requests', async (req): Promise<RequestsResponse> => {
@@ -264,7 +277,7 @@ app.get('/api/requests', async (req): Promise<RequestsResponse> => {
     if (v.initiator !== req.user.username) return null
     const { caseWords, issue } = await definitionOf(hist.processDefinitionId)
     let status: string, currentTask: FlowableTask | null = null
-    if (hist.endTime) status = endWord(hist.endActivityId)
+    if (hist.endTime) status = endWord(hist.endActivityId, v)
     else {
       currentTask = (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data[0] ?? null
       status = currentTask?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
@@ -313,7 +326,7 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
     ...(documentId && hist.endTime ? [{ at: hist.endTime, text: `Đã cấp ${t(terms, 'vanBan')}` }] : []),
     ...phieuEvents(tickets) as TimelineEvent[],
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-  const status = done ? endWord(hist.endActivityId) : task?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
+  const status = done ? endWord(hist.endActivityId, v) : task?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
   // How long the open step has waited; a task without a readable createTime has no waiting line.
   const since = Date.parse(task?.createTime!)
   const waitingSince = Number.isFinite(since) ? new Date(since).toISOString() : null
@@ -322,14 +335,10 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
     taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events, seals }
 })
 
-function taskFormFromXml(doc: Document | null | undefined, taskDefinitionKey: string | undefined): Array<{ id: string | null; writable: boolean }> | null {
+function taskFormFromXml(doc: Document | null | undefined, taskDefinitionKey: string | undefined): ReturnType<typeof formRights> | null {
   if (!doc || !taskDefinitionKey) return null
   const el = byTag(doc, NS.bpmn, 'userTask').find((u) => u.getAttribute('id') === taskDefinitionKey)
-  if (!el) return null
-  return byTag(el, NS.flowable, 'formProperty').map((p) => ({
-    id: p.getAttribute('id'),
-    writable: p.getAttribute('writable') !== 'false',
-  }))
+  return el ? formRights(el) : null
 }
 
 app.get('/api/tasks', async (req): Promise<TasksResponse> => {
@@ -673,7 +682,6 @@ app.get('/api/files/:id/:name', async (req, reply) => {
     if (!allowed) await res.body?.cancel()
   }
   if (!allowed) throw new HttpError(404, 'Không tìm thấy tệp')
-  reply.header('Content-Type', res.headers.get('content-type') ?? 'application/octet-stream')
-  return reply.send(Buffer.from(await res.arrayBuffer()))
+  return sendStored(reply, res, key)
 })
 }

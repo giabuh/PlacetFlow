@@ -23,6 +23,7 @@ export type StartDraft = {
   offer?: Offer
   again?: string[] // files and captures a reload could not keep
   requestId: string
+  tried?: number // when this id was first sent
   prompt: string
   notice: string
   ai: boolean

@@ -3,6 +3,7 @@
 // ?as=nv is an employee (starts cases, handles the first step), ?as=ql a manager (sees every case, handles none), any other
 // account has no application. ?empty=1: no cases, ?many=1: a long and cut list, ?mo=page|panel|dialog and ?xem=<view> change
 // how cases open and are listed, ?chuaRo=1: the first answer to a new case is lost, ?gap=1: twice as many applications, ?ungdung=<n>: exactly n of them, ?muon=1: someone else finishes the step first,
+// ?tep=1: photos, a signature and a file in the first form (?tep=hong: they do not open),
 // ?long=1: long names for applications and their cases (and for the organization's words).
 import type { CanvasField } from '../../server/canvas/types.ts'
 import type { ProcessCatalogItem, RequestListItem, RequestTimelineResponse, TaskDetailResponse, TaskSummary } from '../../server/requests/types.ts'
@@ -13,6 +14,7 @@ import { views, type Block, type Workspace } from '../../server/studio/workspace
 import type { MeasurePage, RecordDetail, RecordPage, RecordRow, RecordValue, WorkspaceSummary, WorkspaceView } from '../../server/workspaces/types.ts'
 import { apiError } from '../src/core/api-error.ts'
 import { showDay } from '../../server/workflow/day.ts'
+import { endWord } from '../../server/workflow/progress.ts'
 import { measureRows } from '../src/features/workspace/data.ts'
 
 const MANAGER = 'quan-tri-quy-trinh', STARTER = 'nhan-vien', MINE = 'nhom-mot', OTHERS = 'nhom-hai'
@@ -49,8 +51,10 @@ const RECORDS: Record<string, NonNullable<WorkspaceView['record']>> = { 'thiet-b
 const KEPT = [['MAY-01', 'Máy in tầng 2'], ['MAY-02', 'Máy chiếu phòng họp'], ['MAY-10', 'Máy lạnh sảnh chính']].map(([code, title]) => ({ code: code!, fields: { title: title!, assetCode: code! } }))
 
 const DAY = 86400_000
+const FILES: CanvasField[] = [{ id: 'scene', name: 'Ảnh hiện trường', type: 'photo', required: false }, { id: 'attachment', name: 'Biên bản', type: 'file', required: false }, { id: 'receiver', name: 'Người nhận ký', type: 'signature', required: false }]
+const picture = (text: string, hue: number) => new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900"><rect width="1200" height="900" fill="hsl(${hue} 40% 78%)"/><path d="M0 900 420 380 700 700 880 520 1200 900" fill="hsl(${hue} 35% 45%)"/><circle cx="930" cy="220" r="90" fill="white"/><text x="60" y="120" font-size="64" font-family="sans-serif">${text}</text></svg>`], { type: 'image/svg+xml' })
 const iso = (at: number) => new Date(at).toISOString()
-const valueOf = (f: CanvasField, i: number, now: number): RecordValue => f.type === 'long' ? ((i * 7) % 23 + 1) * (/phí|giá/i.test(f.name) ? 250_000 : 5)
+const valueOf = (f: CanvasField, i: number, now: number): RecordValue => f.type === 'photo' ? i % 4 === 3 ? null : (i % 3) + 1 : f.type === 'signature' ? 1 : f.type === 'file' ? `bien-ban-${i + 1}.pdf` : f.type === 'long' ? ((i * 7) % 23 + 1) * (/phí|giá/i.test(f.name) ? 250_000 : 5)
   : f.type === 'enum' ? f.values![i % f.values!.length]!.id : f.type === 'date' ? iso(now + (i % 20) * DAY).slice(0, 10) : `${f.name} ${String.fromCharCode(65 + (i % 6))}${i + 1}`
 
 export function workspacesMock(params: URLSearchParams, user: { preferred_username: string; realm_access: { roles: string[] } }) {
@@ -62,6 +66,9 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   let made = 0
   // As the BFF: one request id, one case.
   const sent = new Map<string, string>()
+  // ?chuaRo=tre: the first case arrives only while it is asked about the second time. ?chuaRo=mat: it never does.
+  const lost = params.get('chuaRo') ?? ''
+  let late: { id: string; asked: number; over?: boolean; arrive: () => void } | undefined
 
   const wanted = params.get('ungdung')
   const nth = (i: number) => { const t = applicationTemplates[i % applicationTemplates.length]!, turn = Math.floor(i / applicationTemplates.length) + 1; return turn === 1 ? t : { ...t, id: `${t.id}-${turn}`, name: `${t.name} ${turn}` } }
@@ -71,6 +78,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     const t = long ? { ...k, name: `${k.name} dành cho các chi nhánh và điểm làm việc ở xa` } : k
     const graph = t.create({ manager: MANAGER, starter: STARTER, steps: t.steps.map((_, i) => i % 2 ? OTHERS : MINE) })
     graph.process.name = t.name
+    if (params.has('tep')) (graph.nodes.find((x) => x.kind === 'start')!.props as { fields: CanvasField[] }).fields.push(...FILES)
     const flow = flowOf(graph)
     const inputs = (id: string): CanvasField[] => (graph.nodes.find((x) => x.id === id)?.props as { fields?: CanvasField[] } | undefined)?.fields ?? []
     const start = inputs(graph.nodes.find((x) => x.kind === 'start')!.id)
@@ -109,11 +117,13 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   }
   const mayDo = (a: App, c: Case) => !manager && c.outcome === 'open' && c.step % 2 === 0
   const sees = (a: App, c: Case) => manager || c.by === me || mayDo(a, c) || c.past.some((p) => p.by === me)
+  const varsOf = (a: App, c: Case) => ({ initiator: me, approvalTrail: JSON.stringify(a.flow.steps.slice(0, c.step).filter((s) => s.kind === 'review').map((s) => ({ step: s.name, decision: 'duyet' }))) })
+  const endingOf = (a: App, c: Case) => c.outcome === 'open' ? null : endWord({ approved: 'end-approved', rejected: 'end-rejected', cancelled: null }[c.outcome], varsOf(a, c))
   const rowOf = (a: App, c: Case): RecordRow => {
     const step = c.outcome === 'open' ? a.flow.steps[c.step]! : null
     const names = new Map([...a.start, ...a.flow.steps.flatMap((s) => a.inputs(s.id))].map((f) => [f.id, f]))
     const shown = Object.fromEntries(Object.entries(c.values).map(([id, v]) => [id, names.get(id)?.values?.find((x) => x.id === v)?.name ?? v]))
-    return { id: c.id, title: c.title, step: step && { id: step.id, name: step.name }, outcome: c.outcome, startedAt: iso(c.at), since: step ? iso(c.since) : null, endedAt: step ? null : iso(c.since),
+    return { id: c.id, title: c.title, step: step && { id: step.id, name: step.name }, outcome: c.outcome, ending: endingOf(a, c), startedAt: iso(c.at), since: step ? iso(c.since) : null, endedAt: step ? null : iso(c.since),
       mine: c.by === me, taskId: mayDo(a, c) ? `wt-${c.id}-${c.step}` : null, values: { title: c.title, ...shown } }
   }
   const summary = (a: App): WorkspaceSummary => ({ key: a.id, name: a.app.name, subject: a.app.subject, create: a.app.create, palette: a.w.palette, waiting: a.cases.filter((c) => mayDo(a, c)).length, canStart: !manager, manage: manager })
@@ -158,7 +168,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   }
 
   const caseOf = (id: string) => { for (const a of apps) for (const c of a.cases) if (c.id === id && c.by === me) return { a, c }; return null }
-  const statusOf = (a: App, c: Case) => c.outcome === 'open' ? a.flow.steps[c.step]!.name : { approved: 'Đã duyệt', rejected: 'Từ chối', cancelled: 'Đã hủy' }[c.outcome]
+  const statusOf = (a: App, c: Case) => c.outcome === 'open' ? a.flow.steps[c.step]!.name : endingOf(a, c)!
   function timeline(id: string): RequestTimelineResponse {
     const { a, c } = caseOf(id)!
     const state = (i: number) => i < c.step ? 'done' : c.outcome !== 'open' ? 'skipped' : i === c.step ? 'current' : 'next'
@@ -173,10 +183,10 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       processDefinitionId: a.item.id, mode: step.kind === 'review' ? 'review' : 'staff', createTime: iso(c.since), title: c.title, initiator: c.by, aiVerdict: undefined, ownRequest: false, escalation: null, processKey: a.id, process: a.app.name,
       impactLevel: null, impactFailed: false, review: step.kind === 'review' } as TaskSummary })),
     requests: (): RequestListItem[] => apps.flatMap((a) => a.cases.filter((c) => c.by === me).slice(0, 4).map((c) => ({ owner: me, process_instance_id: c.id, process_key: a.id, title: c.title, created_at: iso(c.at), process: a.app.name, status: statusOf(a, c),
-      done: c.outcome !== 'open', running: false, comment: null, taskId: null, escalation: null, guidance: requestGuidance(c.outcome === 'open' ? {} : { endTime: iso(c.since), endActivityId: { approved: 'end-approved', rejected: 'end-rejected', cancelled: null }[c.outcome] }, { initiator: me }, null, { hoSo: a.app.subject }, { hasIssue: false }), revisions: [] }) as RequestListItem)),
+      done: c.outcome !== 'open', running: false, comment: null, taskId: null, escalation: null, guidance: requestGuidance(c.outcome === 'open' ? {} : { endTime: iso(c.since), endActivityId: { approved: 'end-approved', rejected: 'end-rejected', cancelled: null }[c.outcome] }, varsOf(a, c), null, { hoSo: a.app.subject }, { hasIssue: false }), revisions: [] }) as RequestListItem)),
     processes: (): ProcessCatalogItem[] => manager ? [] : apps.map((a) => a.item),
     owns: (route: string, body: unknown): boolean => route === '/registers/so-mau/match' || route === '/workspaces' || route.startsWith('/workspaces/') || route.startsWith('/tasks/wt-') || (/^\/requests\/[\w-]+\/timeline$/.test(route) && !!caseOf(route.split('/')[2]!))
-      || (['/requests', '/agent/preflight'].includes(route) && apps.some((a) => a.item.id === (body as { processId?: string } | undefined)?.processId)),
+      || route === '/requests/sent' || (['/requests', '/agent/preflight'].includes(route) && apps.some((a) => a.item.id === (body as { processId?: string } | undefined)?.processId)),
     respond(route: string, get: boolean, body: unknown, query: string): unknown {
       const input = (body ?? {}) as { processId?: string; requestId?: string; values?: Record<string, RecordValue> }
       if (route === '/workspaces') return apps.map(summary)
@@ -184,6 +194,15 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
         const bare = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/(\D)0+/g, '$1')
         const { code, fields } = body as { code: string; fields: Record<string, string> }
         return KEPT.filter((r) => bare(r.code).startsWith(bare(code))).map((r) => ({ code: r.code, fields: r.fields.title === fields.title ? { title: r.fields.title } : {} }))
+      }
+      if (route === '/requests/sent') {
+        const run = sent.get(input.requestId ?? '')
+        if (run) return { state: 'received', process_instance_id: run }
+        if (late?.id !== input.requestId || late?.over) return { state: 'none' }
+        if (!late!.asked++) return { state: 'waiting' }
+        if (lost === 'mat') { late!.over = true; return { state: 'none' } }
+        late!.arrive()
+        return { state: 'received', process_instance_id: sent.get(input.requestId!) }
       }
       if (route.startsWith('/requests/')) return timeline(route.split('/')[2]!)
       if (route.startsWith('/tasks/')) {
@@ -204,15 +223,22 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
         const c: Case = { id: `${a.id}-moi-${++made}`, title: String(title), by: me, at, since: at, step: 0, outcome: 'open', past: [],
           values: Object.fromEntries(a.start.filter((f) => f.id in values).map((f) => [f.id, f.type === 'long' ? Number(values[f.id]) : values[f.id]!])) }
         const again = sent.get(input.requestId ?? '')
+        const first = again && a.cases.find((x) => x.id === again)
+        if (first && JSON.stringify([first.title, first.values]) !== JSON.stringify([c.title, c.values])) throw apiError(409, { code: 'record-conflict', message: `Biểu mẫu này đã được gửi trước đó thành “${first.title}” với nội dung khác, nên nội dung vừa sửa chưa được gửi. Mở đề nghị đó để xem, hoặc gửi thành đề nghị mới.`, process_instance_id: again })
         if (again) return { process_instance_id: again, title: c.title }
-        a.cases.unshift(c)
-        if (input.requestId) sent.set(input.requestId, c.id)
-        if (params.has('chuaRo') && sent.size === 1) throw apiError(502, { code: 'start-uncertain', message: 'Chưa xác nhận được đã gửi hay chưa. Gửi lại để kiểm tra, hệ thống không tạo trùng.' })
+        const arrive = () => { a.cases.unshift(c); if (input.requestId) sent.set(input.requestId, c.id) }
+        if (late && !late.over && late.id === input.requestId) throw apiError(409, { code: 'record-conflict', message: 'Biểu mẫu này đã được gửi với nội dung khác và chưa rõ kết quả, nên nội dung vừa sửa chưa được gửi.' })
+        if (['tre', 'mat'].includes(lost) && !late && !sent.size) {
+          late = { id: input.requestId!, asked: 0, arrive }
+          throw apiError(502, { code: 'start-uncertain', message: 'Chưa xác nhận được đã gửi hay chưa. Gửi lại để kiểm tra, hệ thống không tạo trùng.' })
+        }
+        arrive()
+        if (params.has('chuaRo') && !lost && sent.size === 1) throw apiError(502, { code: 'start-uncertain', message: 'Chưa xác nhận được đã gửi hay chưa. Gửi lại để kiểm tra, hệ thống không tạo trùng.' })
         // A register keeps its own values when a new case names a row it already has.
         const row = RECORDS[a.id] && KEPT.find((r) => r.code === values.assetCode)
         return { process_instance_id: c.id, title: c.title, ...(row && { record: { code: row.code, created: false, differences: row.fields.title === c.title ? [] : [{ field: 'title', name: a.start[0]!.name }] } }) }
       }
-      const [, , key, , id] = route.split('/').map(decodeURIComponent)
+      const [, , key, , id, files, field, at = '0'] = route.split('/').map(decodeURIComponent)
       const a = apps.find((x) => x.id === key)
       if (!a) throw apiError(404, { message: 'Không tìm thấy ứng dụng' })
       if (route.split('/').length === 3) return { ...summary(a), definition: a.item.id, open: a.w.open, steps: a.flow.steps.map(({ id, name, kind }) => ({ id, name, kind })),
@@ -221,6 +247,13 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       if (!id) return pageOf(a, new URLSearchParams(query))
       const c = a.cases.find((x) => x.id === id)
       if (!c || !sees(a, c)) throw apiError(404, { message: 'Không tìm thấy' })
+      if (files) {
+        if (params.get('tep') === 'hong') throw apiError(502, { message: 'Lỗi thử nghiệm' })
+        const type = a.start.find((f) => f.id === field)?.type, held = c.values[field!]
+        if (type === 'file' && held) return new Blob(['%PDF-1.7 mock'], { type: 'application/pdf' })
+        if (!['photo', 'signature'].includes(type!) || Number(at) >= Number(held)) throw apiError(404, { message: 'Không tìm thấy' })
+        return picture(`${c.title} · ${Number(at) + 1}`, (a.cases.indexOf(c) * 47 + Number(at) * 90) % 360)
+      }
       return { row: rowOf(a, c), events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step + (p.by === me ? ' (bạn)' : '') }))] } satisfies RecordDetail
     },
   }

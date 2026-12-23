@@ -11,7 +11,7 @@ import { HttpError } from '../../errors.ts'
 
 type Json = any // any: JSON bodies that the assertions read field by field
 type Instance = { id: string; businessKey?: string; processDefinitionId: string; processDefinitionName: string; deleteReason?: string; variables: { name: string; value: unknown }[] }
-type Held = { id: string; person: string; request: string; process: string; run: string | null }
+type Held = { id: string; person: string; request: string; process: string; digest: string; run: string | null }
 const REQUEST = '33333333-3333-4333-8333-333333333333'
 const XML = '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="qt"/></definitions>'
 const answered = (status: number) => Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST x -> ' + status + ' {}' })
@@ -59,8 +59,8 @@ async function fixture(t: TestContext) {
         // As app/sql/049_request_start.sql answers; the SQL itself is proved in its own test and in proof/request-start.sh.
         if (path === '/data/rpc/request_reserve') {
           const key = body.p_person + body.p_request, s = state.held.get(key)
-          if (s) return { state: s.process === body.p_process ? 'repeat' : 'conflict', id: s.id, run: s.run }
-          const made: Held = { id: 'held-' + (state.held.size + 1), person: body.p_person, request: body.p_request, process: body.p_process, run: null }
+          if (s) return { state: s.process === body.p_process && s.digest === body.p_digest ? 'repeat' : 'conflict', id: s.id, run: s.run }
+          const made: Held = { id: 'held-' + (state.held.size + 1), person: body.p_person, request: body.p_request, process: body.p_process, digest: body.p_digest, run: null }
           state.held.set(key, made)
           return { state: 'reserved', id: made.id }
         }
@@ -115,13 +115,45 @@ test('a start whose answer was lost is found at once, with its row in the list o
   assert.deepEqual([r.body.process_instance_id, r.body.owner, r.body.process_key, r.body.title], ['p1', 'lan', 'qt', 'Mua máy'])
   assert.deepEqual([state.started, state.rows.length], [1, 1])
 })
-test('a second press with edited values lists the first case under its own title', async (t) => {
+test('edited values are never answered with the case that holds the earlier ones', async (t) => {
   const { state, send } = await fixture(t)
   state.start = 'lost'
   state.lookup = answered(503)
-  await send('Bản đầu')
+  assert.equal((await send('10 triệu')).body.code, 'start-uncertain')
+  assert.equal((await send('90 triệu')).body.code, 'start-uncertain', 'nobody can tell yet')
   state.lookup = null
-  assert.deepEqual([(await send('Bản sửa')).body.title, state.started], ['Bản đầu', 1])
+  const r = await send('90 triệu')
+  assert.deepEqual([r.status, r.body.code, r.body.process_instance_id, state.started], [409, 'record-conflict', 'p1', 1])
+  assert.match(r.body.message, /“10 triệu”/, 'the first case by its name')
+  assert.deepEqual(state.rows.map((x) => x.title), ['10 triệu'], 'which its sender finds in the list')
+  assert.deepEqual((await send('90 triệu')).body, r.body, 'the same answer when it was recorded already')
+  assert.equal((await send('10 triệu')).status, 200, 'the values it was sent with still get it')
+  assert.equal((await send('90 triệu', { requestId: '44444444-4444-4444-8444-444444444444' })).body.title, '90 triệu', 'a new submission is a new case')
+})
+test('edited values while the first press may still arrive start nothing and name nothing', async (t) => {
+  const { state, send } = await fixture(t)
+  state.start = 'late'
+  await send('10 triệu')
+  state.start = 'ok'
+  state.old = true
+  const r = await send('90 triệu')
+  assert.deepEqual([r.status, r.body.code, Object.hasOwn(r.body, 'process_instance_id'), state.started], [409, 'record-conflict', false, 0])
+  assert.match(r.body.message, /Đợi ít phút/)
+  state.late()
+  assert.equal((await send('90 triệu')).body.process_instance_id, 'p1')
+})
+test('values corrected after the engine refused the first ones start the case', async (t) => {
+  const { state, send } = await fixture(t)
+  state.start = answered(400)
+  await send('10 triệu')
+  state.start = 'ok'
+  assert.deepEqual([(await send('90 triệu')).body.title, state.started], ['90 triệu', 1])
+})
+test('two different forms sent with one id at the same moment make one case, and the other is told so', async (t) => {
+  const { state, send } = await fixture(t)
+  state.slow = 20
+  const [a, b] = await Promise.all([send('10 triệu'), send('90 triệu')])
+  assert.deepEqual([a.status, b.status, b.body.code, state.started], [200, 409, 'record-conflict', 1])
 })
 test('a start nobody can confirm is asked about again, not repeated', async (t) => {
   const { state, send } = await fixture(t)
@@ -200,6 +232,7 @@ test('a case that is no longer in the list of its sender is not started again', 
   state.rows = []
   const r = await send()
   assert.deepEqual([r.status, r.body.code, state.started], [409, 'record-gone', 1])
+  assert.equal((await send('Đã sửa')).body.code, 'record-gone', 'edited values are not sent to a case nobody can open')
 })
 test("the id of somebody else's submission opens nothing of theirs", async (t) => {
   const { state, send } = await fixture(t)

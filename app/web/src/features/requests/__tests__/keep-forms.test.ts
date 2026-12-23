@@ -6,6 +6,7 @@ import { parseRoute } from '../../../core/router.ts'
 import { answersOf, dropAnswers, keepAnswers, lostAnswers, loseAnswers } from '../step-answers.ts'
 import { answerOffer, draftOf, newDraft, openDraft, startFrom } from '../start.ts'
 import { forgetForms, keepForms } from '../keep-forms.ts'
+import { openTalks, writeTalk } from '../../tro-ly/hoi-thoai.ts'
 import type { FormFieldView } from '../Fields.vue'
 
 const field = (id: string, type = 'string', over: Partial<FormFieldView> = {}): FormFieldView => ({ id, name: 'Mục ' + id, type, required: false, readable: true, writable: true, ...over })
@@ -110,4 +111,24 @@ test('signing out leaves nothing behind, and a full or blocked storage never sto
   const broken = tab()
   broken.held.set('placetflow-forms', '{')
   assert.doesNotThrow(() => keepForms(broken, 'lan')())
+})
+
+test('signing out also removes the draft of the assistant and a decision waiting for a passkey', () => {
+  const store = tab()
+  keepForms(store, 'lan')
+  store.held.set('placetflow.nhap', '{}')
+  store.held.set('placetflow-passkey-pending', '{}')
+  store.held.set('khac', '1')
+  forgetForms()
+  assert.deepEqual([...store.held.keys()], ['khac'])
+})
+
+test('signing out also removes the talk with the assistant', () => {
+  const local = tab()
+  openTalks({ ...local, length: 0, key: () => null }, 'lan')
+  writeTalk(local, 'lan', [{ ai: false, text: 'Hồ sơ của An' }])
+  assert.equal(local.held.size, 1)
+  forgetForms()
+  assert.equal(local.held.size, 0)
+  openTalks(null, undefined)
 })

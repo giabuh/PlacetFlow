@@ -108,6 +108,10 @@ test('a row lists its cases, and details only for people who may see them', asyn
   assert.equal(all.body.cases[1].status, 'Từ chối')
   state.instances[1].endActivityId = null
   assert.equal((await call('gd', path)).body.cases[1].status, 'Đã hủy')
+  state.instances[1].endActivityId = 'end-approved'
+  assert.equal((await call('gd', path)).body.cases[1].status, 'Hoàn thành', 'nobody approved it')
+  state.instances[1].variables.push({ name: 'approvalTrail', value: '[{"step":"Duyệt","by":"a","decision":"duyet"}]' })
+  assert.equal((await call('gd', path)).body.cases[1].status, 'Đã duyệt')
   state.instances[1].endActivityId = 'end-rejected'
   assert.deepEqual((await call('xuly', path)).body.cases, [open, hidden('2026-12-01T01:00:00Z')], 'the holder of the open step')
   assert.equal((await call('chu', path)).body.cases[0].title, 'Hồ sơ mở', 'who manages the process')

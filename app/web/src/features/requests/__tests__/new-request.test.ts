@@ -61,18 +61,18 @@ test('an unfinished form is there again after leaving, and sending it again afte
   again.unmount()
 })
 
-test('a form whose first try was received with other values links to the list of the sender', async () => {
+test('only a refusal about an earlier try offers to check that try', async () => {
   let code = 'record-conflict'
   const { mount } = await open('da-nhan', (path) => { if (path === '/requests' && code) throw apiError(409, { code, message: 'Đã nhận' }); return {} })
   const m = await mount()
-  const link = () => m.find((p) => p.href === '#/de-nghi')
+  const offered = () => m.text.includes('Kiểm tra lại')
   await m.press('Gửi đề nghị')
   await m.settle()
-  assert.ok(link())
+  assert.ok(offered())
   code = 'record-full'
   await m.press('Gửi đề nghị')
   await m.settle()
-  assert.ok(!link())
+  assert.ok(!offered())
   m.unmount()
 })
 

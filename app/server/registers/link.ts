@@ -22,24 +22,24 @@ export function checkRecordLink(workspace: Workspace, startFields: StartField[],
   const fields = new Map(startFields.map((f) => [f.id, f]))
   const code = fields.get(link.code)
   if (!code || !code.required || !['string', 'long'].includes(code.type))
-    problems.push({ code: 'code-field', field: link.code, message: 'Mã trong sổ cần lấy từ một trường chữ hoặc số bắt buộc của biểu mẫu tạo mới.' })
+    problems.push({ code: 'code-field', field: link.code, message: 'Mã trong sổ cần lấy từ một mục chữ hoặc số bắt buộc của biểu mẫu tạo mới.' })
   else if (personal.includes(link.code))
-    problems.push({ code: 'code-personal', field: link.code, message: 'Trường “' + (code.name ?? code.id) + '” được che khi lưu nên không dùng làm mã trong sổ được.' })
+    problems.push({ code: 'code-personal', field: link.code, message: 'Mục “' + (code.name ?? code.id) + '” được che khi lưu nên không dùng làm mã trong sổ được.' })
   if (book.parent) problems.push({ code: 'linked-register', message: 'Sổ “' + book.name + '” cần mã liên kết cho mỗi dòng nên chưa nhận dòng mới từ quy trình. Chọn sổ khác.' })
   for (const [key, id] of Object.entries(link.columns)) {
     const column = Number(key), target = book.fields[column], source = fields.get(id)
     const at = { column, field: id }
     if (!target) problems.push({ code: 'column-missing', ...at, message: 'Sổ “' + book.name + '” không còn cột thứ ' + (column + 1) + '.' })
     else if (controlled(target)) problems.push({ code: 'controlled-column', ...at, message: 'Cột “' + target.name + '” chỉ đổi qua thao tác xác nhận trong sổ.' })
-    else if (!source) problems.push({ code: 'field-missing', ...at, message: 'Cột “' + target.name + '” lấy dữ liệu từ một trường không còn trong biểu mẫu tạo mới.' })
+    else if (!source) problems.push({ code: 'field-missing', ...at, message: 'Cột “' + target.name + '” lấy dữ liệu từ một mục không còn trong biểu mẫu tạo mới.' })
     else if (!FILLS[target.type as keyof typeof FILLS].includes(source.type))
-      problems.push({ code: 'type-mismatch', ...at, message: 'Trường “' + (source.name ?? id) + '” không cùng kiểu dữ liệu với cột “' + target.name + '”.' })
+      problems.push({ code: 'type-mismatch', ...at, message: 'Mục “' + (source.name ?? id) + '” không cùng kiểu dữ liệu với cột “' + target.name + '”.' })
     else if (target.required && !source.required)
-      problems.push({ code: 'required-optional', ...at, message: 'Cột “' + target.name + '” bắt buộc nên trường “' + (source.name ?? id) + '” cũng phải bắt buộc.' })
+      problems.push({ code: 'required-optional', ...at, message: 'Cột “' + target.name + '” bắt buộc nên mục “' + (source.name ?? id) + '” cũng phải bắt buộc.' })
   }
   book.fields.forEach((f, column) => {
     if (f.required && !controlled(f) && !Object.hasOwn(link.columns, column))
-      problems.push({ code: 'required-unmapped', column, message: 'Chọn trường cho cột bắt buộc “' + f.name + '”.' })
+      problems.push({ code: 'required-unmapped', column, message: 'Chọn mục cho cột bắt buộc “' + f.name + '”.' })
   })
   return problems
 }

@@ -3,7 +3,7 @@ import { HttpError } from '../errors.ts'
 import { toVariables } from '../workflow/forms.ts'
 import { DEFAULT_TERMS, t, T } from '../org/terms.ts'
 import type { Terms } from '../org/types.ts'
-import { outcomeOf } from '../workflow/progress.ts'
+import { endWord, outcomeOf, reviewed } from '../workflow/progress.ts'
 import type { DraftValidation, FlowableVariable, FormProperty, RequestGuidance, RevisionEntry } from './types.ts'
 
 // previous: the stored variables of the request ({ id: value }), read server-side, never from the client; an unchanged
@@ -38,7 +38,7 @@ export function requestGuidance(history: { endTime?: string | null; endActivityI
       summary: `${T(terms, 'vanBan')} đã được cấp. Bạn có thể xem và tải trên trang theo dõi ${t(terms, 'hoSo')}.`, nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}`,
     }
     // A process with no issuing step ends approved with no document, and that is the whole answer.
-    if (outcome === 'approved' && !hasIssue) return { summary: `${T(terms, 'hoSo')} đã được duyệt.`, nextAction: 'done', label: 'Đã duyệt' }
+    if (outcome === 'approved' && !hasIssue) return { summary: `${T(terms, 'hoSo')} đã ${reviewed(vars) ? 'được duyệt' : 'hoàn thành'}.`, nextAction: 'done', label: endWord(history.endActivityId, vars) }
     return {
       summary: outcome === 'rejected' ? `${T(terms, 'hoSo')} đã bị từ chối. Hãy đọc ý kiến ${t(terms, 'nguoiDuyet')}; liên hệ ${t(terms, 'donVi')} xử lý nếu cần làm rõ.` : `${T(terms, 'quyTrinh')} đã kết thúc nhưng chưa ghi nhận ${t(terms, 'vanBan')} được cấp. Hãy liên hệ ${t(terms, 'donVi')} xử lý.`,
       nextAction: 'contact', label: `Xem ý kiến ${t(terms, 'nguoiDuyet')}`,

@@ -4,13 +4,14 @@
 <script setup lang="ts">
 import { ref, computed, watch, inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, type PropType } from 'vue'
 import type { BaiHocCanhBaoResponse } from '../../../../server/ekg/types.ts'
-import type { PreflightResponse, ProcessCatalogItem, UploadFileResponse } from '../../../../server/requests/types.ts'
-import { api, type ApiOptions } from '../../core/api.ts'
+import type { PreflightResponse, ProcessCatalogItem, SentResponse, UploadFileResponse } from '../../../../server/requests/types.ts'
+import { api, kc, type ApiOptions } from '../../core/api.ts'
 import type { ApiError } from '../../core/api-error.ts'
-import { t, T } from '../../core/terms.ts'
-import { routeOf } from '../../core/router.ts'
+import { capitalize, t, T } from '../../core/terms.ts'
+import { newId } from '../../core/id.ts'
 import { diVaoSo } from './cong-khai.ts'
 import { mergeDraft } from './assistance.ts'
+import { useApplications } from './applications.ts'
 import { answerOffer, draftOf, newDraft, offerDraft, openDraft } from './start.ts'
 import RegisterMatch from './RegisterMatch.vue'
 import type { WorkspaceView } from '../../../../server/workspaces/types.ts'
@@ -84,7 +85,7 @@ const applyNhap = (p: ProcessOption, nhap: KeptDraft) => offerDraft(p, { values:
 function pick(p: ProcessOption) {
   loadLessons(p.id, p.key)
   // A draft the assistant made for this process opens filled once; the person checks it before Gửi.
-  const nhap = layNhap(p.key)
+  const nhap = layNhap(p.key, kc.tokenParsed?.sub)
   openDraft(p)
   if (nhap) applyNhap(p, nhap)
   selected.value = p
@@ -93,7 +94,7 @@ function pick(p: ProcessOption) {
 // Re-apply when the user edits the draft in chat and presses "Mở bản nháp" while this form is already open or kept alive.
 function loadPendingNhap() {
   if (!selected.value) return
-  const nhap = layNhap(selected.value.key)
+  const nhap = layNhap(selected.value.key, kc.tokenParsed?.sub)
   if (nhap) applyNhap(selected.value, nhap)
 }
 watch(nhapMoi, loadPendingNhap)
@@ -164,9 +165,52 @@ const upload = (event: Event, id: string) => run('Đang tải tệp…', async (
   if (form) form.values = { ...form.values, [id]: key }
 })
 
-// An earlier try of this form was received with other values: the server says to look in the sender's list first.
-const received = ref(false)
-watch(selected, () => { received.value = false })
+// The id of this form was already used by an earlier try, whose answer was lost: sending it again is refused for good. run: the
+// request that try became, when the server knows it.
+type Earlier = SentResponse['state'] | 'unknown' | 'old'
+const earlier = ref<{ state: Earlier; run?: string } | null>(null)
+const EARLIER: Record<Earlier, string> = {
+  unknown: 'Biểu mẫu này đã được gửi một lần và chưa rõ lần đó có được nhận không.',
+  waiting: 'Vẫn chưa rõ lần gửi trước có được nhận không.',
+  received: 'Lần gửi trước của biểu mẫu này đã được nhận.',
+  gone: 'Lần gửi trước của biểu mẫu này đã được xử lý và không còn trong danh sách của bạn.',
+  none: 'Lần gửi trước không được nhận.',
+  old: 'Biểu mẫu này đã được gửi một lần từ gần một tháng trước hoặc lâu hơn, nên không còn kiểm tra được lần đó có được nhận không.',
+}
+// The server forgets a submission after 30 days, also one that became a case (SQL 049): "none" proves nothing from then on.
+const KNOWN_FOR = 29 * 864e5
+const isOld = (form: { tried?: number }) => !!form.tried && Date.now() - form.tried > KNOWN_FOR
+const unsure = computed(() => earlier.value?.state === 'unknown' || earlier.value?.state === 'waiting')
+watch(selected, () => { earlier.value = null })
+const apps = useApplications()
+const noun = computed(() => props.subject ? inline(props.subject) : t('deNghi'))
+function openEarlier(id: string) {
+  const { key } = selected.value!
+  if (props.subject || apps.value.get(key)?.open) navigate('appCase', { key, id })
+  else navigate('track', { id })
+}
+// Asks what became of the first try. Sending the form again could start it with the values it holds now.
+async function askEarlier() {
+  const form = kept.value!, { requestId } = form
+  const found = await props.callApi<SentResponse>('/requests/sent', { method: 'POST', body: { requestId } })
+  if (kept.value !== form || form.requestId !== requestId) return
+  const old = found.state === 'none' && isOld(form)
+  earlier.value = { state: old ? 'old' : found.state, run: found.state === 'received' ? found.process_instance_id : undefined }
+  // Let go: the next send of this id is its first.
+  if (found.state === 'none' && !old) form.tried = undefined
+}
+const checkEarlier = () => run('Đang kiểm tra lần gửi trước…', askEarlier)
+async function sendAsNew() {
+  const form = kept.value!
+  if (unsure.value) {
+    await checkEarlier()
+    if (kept.value !== form || earlier.value?.state !== 'none') return
+    // The server let the first try go: the same id is free again, and two presses still make one case.
+    await nextTick()
+  } else Object.assign(form, { requestId: newId(), tried: undefined })
+  earlier.value = null
+  return submit()
+}
 // Kept alive or gone: an answer may come after the person opened something else.
 let here = true
 onActivated(() => { here = true })
@@ -176,12 +220,16 @@ const { fields, submit } = useFormSubmit(() => !!props.busy || !selected.value, 
   const sent = selected.value!, { requestId } = kept.value!, { subject, fromWorkflow } = props
   const name = processTitle(sent), title = String(values.value.title ?? '').trim()
   const open = () => here && selected.value?.key === sent.key
-  received.value = false
+  earlier.value = null
+  // Sending it again would start a second case if the server has forgotten the first.
+  if (isOld(kept.value!)) return askEarlier()
+  kept.value!.tried ??= Date.now()
   try {
     await props.callApi('/requests', { method: 'POST', body: { processId: sent.id, requestId, values: sendValues(sent.fields, values.value) } })
   } catch (e) {
     if (!open()) throw new Error(`Chưa gửi được “${name}”, nội dung vẫn còn trong biểu mẫu đó: ${(e as Error)?.message || 'Lỗi không rõ'}`)
-    received.value = (e as ApiError).body?.code === 'record-conflict'
+    const { code, process_instance_id: run } = (e as ApiError).body ?? {}
+    if (code === 'record-conflict' || code === 'record-gone') earlier.value = typeof run === 'string' ? { state: 'received', run } : { state: code === 'record-gone' ? 'gone' : 'unknown' }
     await onStale(e, sent.id)
     return
   }
@@ -220,7 +268,7 @@ function leave() {
 
 <template>
   <!-- The floating assistant stands in the corner: the last button must be able to scroll clear of it. -->
-  <section :aria-label="send || `Tạo ${t('deNghi')}`" :class="!subject && 'pb-16'">
+  <section :aria-label="send || `Tạo ${t('deNghi')}`" :class="!subject && 'sm:pb-16'">
     <UiPanel v-if="!selected && loaded" :title="`Bạn không được gửi ${t('quyTrinh')} này`">
       <p class="text-fog">{{ T('quyTrinh') }} không có trong danh sách bạn được gửi, hoặc đã ngừng triển khai.</p>
       <template #footer>
@@ -289,7 +337,18 @@ function leave() {
           <ul v-if="preflight.nextSteps.length" class="list-disc pl-5"><li v-for="step in preflight.nextSteps" :key="step">{{ step }}</li></ul>
           <small class="text-micro text-fog">Kết quả áp dụng cho bản nháp hiện tại. {{ T('hoSo') }} được kiểm tra lại sau khi gửi và do {{ t('nguoiDuyet') }} quyết định.</small>
         </aside>
-        <p v-if="received" class="mt-4 text-body"><a :href="routeOf('mine')" class="text-blue-deep underline">Mở {{ T('deNghi') }} của tôi</a></p>
+        <UiAlert v-if="earlier" tone="wait" class="mt-4">
+          <p class="max-w-prose">{{ EARLIER[earlier.state] }} Nội dung đang hiện chưa được gửi.</p>
+          <p v-if="unsure" class="mt-1 max-w-prose">Chậm nhất 10 phút sau lần gửi đó, bấm Kiểm tra lại sẽ biết chắc. {{ capitalize(noun) }} mới chỉ được gửi khi lần trước không được nhận.</p>
+          <p v-else-if="earlier.run" class="mt-1 max-w-prose">Gửi mới sẽ có hai {{ noun }}.</p>
+          <p v-else-if="earlier.state === 'old'" class="mt-1 max-w-prose">Hãy xem danh sách trước: nếu lần đó đã được nhận, gửi mới sẽ có hai {{ noun }}.</p>
+          <div v-if="earlier.state !== 'none'" class="mt-3 flex flex-wrap items-center gap-2">
+            <UiButton v-if="unsure" variant="primary" :disabled="!!busy" @click="checkEarlier">Kiểm tra lại</UiButton>
+            <UiButton v-if="earlier.run" variant="primary" wrap @click="openEarlier(earlier.run)">Mở {{ noun }} đã gửi</UiButton>
+            <UiButton v-if="earlier.state === 'old'" variant="primary" wrap @click="navigate('mine')">Xem danh sách đã gửi</UiButton>
+            <UiButton wrap :disabled="!!busy" @click="sendAsNew">Gửi thành {{ noun }} mới</UiButton>
+          </div>
+        </UiAlert>
 
         <template #footer>
           <UiButton variant="link" class="min-h-10" @click="leave">Quay lại</UiButton>

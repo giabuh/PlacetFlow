@@ -81,26 +81,31 @@ test('the row is reserved before the case starts, and the instance carries the r
   assert.equal(r.body.process_instance_id, 'p1')
   assert.deepEqual(r.body.record, { code: 'ĐT-01', created: true, differences: [{ field: 'ten', name: 'Tên' }] }, 'which columns differ, never what the register holds: the code may be a guess')
 })
-test('the same submission with other values sends the person to their own list, where the first one is', async (t) => {
+test('the same submission with other values names the first one, which is in their own list', async (t) => {
   const { state, send, did } = await fixture(t)
   state.reserve = { state: 'conflict', id: LINK, run: 'p7' }
   const seen = await send()
   assert.deepEqual([seen.status, seen.body.code], [409, 'record-conflict'])
-  assert.match(seen.body.message, /“Đề nghị của tôi” trước/)
-  assert.deepEqual(did(), ['register_reserve'])
+  assert.equal(seen.body.process_instance_id, 'p7')
+  assert.match(seen.body.message, /với nội dung khác/)
+  assert.deepEqual(did(), ['register_reserve', 'register_attach'])
   // Its answer was lost, so it is not in that list yet: it is put there before the person is sent to look.
   state.reserve = { state: 'conflict', id: LINK, run: null }
   state.known = [{ id: 'p7', businessKey: LINK, processDefinitionId: 'qt:1:x', variables: [{ name: 'title', value: 'Lần đầu' }] }]
   state.calls = []
-  assert.match((await send()).body.message, /“Đề nghị của tôi” trước/)
+  assert.match((await send()).body.message, /“Lần đầu”/)
   assert.deepEqual(did(), ['register_reserve', 'historic-process-instances', 'register_attach'])
   assert.deepEqual(state.calls.at(-1)!.body, { p_id: LINK, p_run: 'p7', p_title: 'Lần đầu' })
   state.known = []
   state.calls = []
   const unknown = await send()
   assert.deepEqual([unknown.status, unknown.body.code], [409, 'record-conflict'])
+  assert.equal(Object.hasOwn(unknown.body, 'process_instance_id'), false)
   assert.match(unknown.body.message, /Đợi ít phút/)
   assert.deepEqual(did(), ['register_reserve', 'historic-process-instances'])
+  state.reserve = { state: 'conflict', id: LINK, run: 'p7' }
+  state.attach = ['gone']
+  assert.equal((await send()).body.code, 'record-gone')
 })
 test('a person at the limit of new rows is refused only while the cases that made them are open', async (t) => {
   const { state, send, did } = await fixture(t)
@@ -133,7 +138,7 @@ test('a submission sent again returns its case and starts nothing', async (t) =>
 })
 test('refusals start nothing and say what to do', async (t) => {
   const { state, send, did } = await fixture(t)
-  for (const [reason, status, words] of [['missing', 409, /sổ/i], ['not-allowed', 409, /chủ sổ/i], ['conflict', 409, /nội dung/i], ['retired', 409, /ngừng sử dụng/i],
+  for (const [reason, status, words] of [['missing', 409, /sổ/i], ['not-allowed', 409, /chủ sổ/i], ['retired', 409, /ngừng sử dụng/i],
     ['full', 409, /1\.000/], ['parent', 409, /mã liên kết/i], ['ambiguous', 409, /ĐT-01/], ['invalid', 409, /cấu hình/i]] as const) {
     state.reserve = { state: reason, id: LINK, run: 'p7' }
     const r = await send()
@@ -166,6 +171,16 @@ test('a system sender is recognised by its request id, whatever it measured sinc
   const digests = state.calls.filter((c) => c.path === 'register_reserve').map((c) => c.body.p_digest)
   assert.equal(digests[0], digests[1])
   assert.notEqual(digests[1], digests[2])
+})
+test('a corrected personal number is another submission, though only its last digits are kept', async (t) => {
+  process.env.DINH_DANH_SECRET = 'khoa-thu'
+  t.after(() => { delete process.env.DINH_DANH_SECRET })
+  const { state, send } = await fixture(t, xmlOf(linked, object('caNhan', { ten: { mode: 'hash' } })))
+  for (const ten of ['0912345678', '0912345678', '0919345678']) await send({ values: { ...values, ten } })
+  const [a, b, c] = state.calls.filter((x) => x.path === 'register_reserve').map((x) => x.body)
+  assert.equal(a.p_digest, b.p_digest)
+  assert.notEqual(b.p_digest, c.p_digest)
+  assert.deepEqual(b.p_columns, c.p_columns, 'the register sees the last digits only')
 })
 test('a masked personal value never becomes the code of a row', async (t) => {
   const { send, did } = await fixture(t, xmlOf(linked, object('caNhan', { ma: { mode: 'mask' } })))

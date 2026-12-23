@@ -196,6 +196,8 @@ export type PreflightResponse = {
 }
 
 export type CreateRequestResponse = RequestRow
+// POST /api/requests/sent. waiting: not known yet, for ten minutes at most. none: it became nothing and never will.
+export type SentResponse = { state: 'received'; process_instance_id: string } | { state: 'gone' | 'waiting' | 'none' }
 
 export type RequestListItem = RequestRow & {
   process: string | null
