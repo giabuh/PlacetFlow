@@ -14,6 +14,9 @@ import type { RecordValue } from './types.ts'
 // only what all of them allow; an empty one proves the viewer took part and grants no field.
 export type Grants = { manager: boolean; starter: boolean; current: string[]; past: string[][] }
 
+// The page of one case in its application, for a link that the server gives out.
+export const caseAddress = (key: string, id: string): string => `#/ung-dung/${encodeURIComponent(key)}/ho-so/${encodeURIComponent(id)}`
+
 export const fieldsOf = (def: Definition): Map<string, FlowField> => {
   const out = new Map<string, FlowField>()
   for (const f of [...def.flow.start.fields, ...def.flow.steps.flatMap((s) => s.fields)]) if (!def.internal(f.id) && !out.has(f.id)) out.set(f.id, f)

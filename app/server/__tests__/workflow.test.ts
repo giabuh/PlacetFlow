@@ -187,6 +187,19 @@ test('preflight respects start permissions and new routes require authentication
   assert.equal((await app.inject({ method: 'GET', url: '/api/insights/processes' })).statusCode, 401)
 })
 
+test('a refusal needs a reason the sender can read, unless the form has no place for one', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'], token: 'user' } as WorkflowState['user'] })
+  for (const values of [{ decision: 'tu-choi' }, { decision: 'tu-choi', comment: '  ' }]) {
+    const res = await call('/api/tasks/t1', { values })
+    assert.deepEqual([res.statusCode, res.json().message], [400, 'Hãy nêu lý do từ chối để người gửi được biết'])
+  }
+  assert.deepEqual(state.writes, [])
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'tu-choi', comment: 'Hết hạn mức' } })).statusCode, 200)
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 200, 'an approval needs none')
+  state.route = (path) => (path.startsWith('/workflow/form/form-data?taskId') ? { formProperties: [{ id: 'decision', name: 'Quyết định', type: 'enum', writable: true, required: true, enumValues: [{ id: 'duyet' }, { id: 'tu-choi' }] }] } : undefined)
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'tu-choi' } })).statusCode, 200)
+})
+
 test('staff requests supplement with a question; only owner edits original fields and sees changes', async (t) => {
   const { state, call } = await fixture(t)
   state.user = { username: 'officer', roles: ['ctsv'] }
@@ -445,7 +458,7 @@ test('the inbox also asks for tasks handed to the user', async (t) => {
   assert.ok(state.paths.some((p) => p.path === '/workflow/query/tasks' && p.body!.candidateUser === 'nv.kho2'))
 })
 
-test('handled list asks Flowable for unfinished processes this user approved', async (t) => {
+test('handled list asks Flowable for the processes this user approved', async (t) => {
   const { state, call } = await fixture(t, {
     user: { username: 'tp.hcth', roles: ['tp-hcth'] },
     handled: [{ id: 'p1', processDefinitionName: 'Duyệt tờ trình', variables: [{ name: 'title', value: 'Máy chiếu' }, { name: 'lyDoChuyenCap', value: 'Vượt định mức còn lại của đơn vị' }, { name: 'approvers', value: ',tp.hcth,' }] }],
@@ -454,8 +467,9 @@ test('handled list asks Flowable for unfinished processes this user approved', a
   const res = await call('/api/handled', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual(state.handledQuery!.variables, [{ name: 'approvers', value: '%,tp.hcth,%', operation: 'like', type: 'string' }])
-  assert.equal(state.handledQuery!.finished, false)
-  assert.deepEqual(res.json()[0], { processInstanceId: 'p1', process: 'Duyệt tờ trình', title: 'Máy chiếu', waitingFor: 'Ban Giám đốc duyệt', escalation: 'Vượt định mức còn lại của đơn vị', issueError: null })
+  assert.equal(state.handledQuery!.finished, undefined, 'the finished ones too')
+  assert.deepEqual(res.json().rows[0], { processInstanceId: 'p1', process: 'Duyệt tờ trình', title: 'Máy chiếu', decision: null, decidedAt: null, waitingFor: 'Ban Giám đốc duyệt', ending: null, endedAt: null,
+    escalation: 'Vượt định mức còn lại của đơn vị', issueError: null, href: null })
 })
 
 test('revoking needs the issuing group; the list says who may revoke', async (t) => {
@@ -1075,7 +1089,8 @@ test('the lineage route makes the same reads as the overview, minus the requeste
       assert.equal((await call(url, undefined, 'GET')).statusCode, 200)
       seen.push(state.paths.map((p) => (p.path + JSON.stringify(p.body)).replace(/\d{4}-\d\d-\d\dT[^Z"]*Z/g, 'NOW')).filter((p) => !p.startsWith('/workflow/runtime/tasks?processInstanceId=')))
     }
-    assert.deepEqual(seen[1], seen[0], user.username)
+    // What follows works out the addresses of the records shown (workspaces caseLinks).
+    assert.deepEqual(seen[1].slice(0, seen[0].length), seen[0], user.username)
   }
 })
 

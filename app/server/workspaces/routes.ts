@@ -30,9 +30,9 @@ import { newestDefinitions } from '../workflow/newest.ts'
 import { isStudioKey, isSystemProcess, keyOf } from '../workflow/system.ts'
 import { fieldAccess } from '../workflow/task-fields.ts'
 import type { FlowableProcessDefinition } from '../workflow/types.ts'
-import { canAct, fieldsOf, fileOf, isNumeric, pagesFor, project, readable, rolesOn, type Grants } from './access.ts'
+import { canAct, caseAddress, fieldsOf, fileOf, isNumeric, pagesFor, project, readable, rolesOn, type Grants } from './access.ts'
 import { readDefinition, type Definition } from './definition.ts'
-import type { MeasureGroup, MeasurePage, RecordDetail, RecordPage, RecordRow, WorkspaceSummary, WorkspaceView } from './types.ts'
+import type { CaseLinks, MeasureGroup, MeasurePage, RecordDetail, RecordPage, RecordRow, WorkspaceSummary, WorkspaceView } from './types.ts'
 
 const enc = encodeURIComponent
 // One query never reads more cases or tasks than this. Beyond it the answer says truncated.
@@ -468,6 +468,24 @@ async function openCase(svc: string, req: FastifyRequest): Promise<{ c: Case; ac
   const access = accessTo(def, c, user, manager, holding)
   if (!sees(access)) throw await absent()
   return { c, access, holding, done: did.tasks, absent }
+}
+
+// Where this person reads each of these cases, for a screen that only names them (a figure, a device): the rule of openCase for many
+// at once. A case that is not theirs to read, or cannot be read right now, has no address.
+app.caseLinks = async (user, ids): Promise<CaseLinks> => {
+  const wanted = [...new Set(ids)].filter((id) => CASE.test(id))
+  if (!wanted.length) return { cases: new Map(), tasks: new Set() }
+  const svc = await bffToken()
+  const [found, did, mine] = await Promise.all([byId(svc, wanted), completed(svc, user, {}), held(svc, user)])
+  const defs = new Map(await Promise.all([...new Set(found.map((c) => c.key ?? ''))].map(async (key) => [key, await currentOf(svc, key)] as const)))
+  const read = await definitionsOf(svc, [...found.map((c) => c.definition), ...[...defs.values()].flatMap((d) => d ? [d.id] : [])])
+  const holding = byCase(mine.rows)
+  return { tasks: new Set(mine.rows.map((x) => x.id)), cases: new Map(did.mark(found).flatMap((c): [string, string][] => {
+    const d = defs.get(c.key ?? ''), def = read.get(c.definition), latest = d && read.get(d.id)
+    if (!d || !def || !sees(accessTo(def, c, user, !d.lost && !!latest && manages(user.roles, latest.managers), holding))) return []
+    // A sender has a page of their own for what they sent.
+    return [[c.id, c.vars.initiator === user.username ? '#/de-nghi/' + enc(c.id) : caseAddress(c.key!, c.id)]]
+  })) }
 }
 
 app.get('/api/workspaces/:key/records/:id', async (req): Promise<RecordDetail> => {

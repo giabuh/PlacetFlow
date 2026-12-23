@@ -5,6 +5,7 @@ import { computed, nextTick, ref, type Component, type PropType } from 'vue'
 import type { DeviceKind } from '../../../../server/canvas/types.ts'
 import type { ProcessCatalogField } from '../../../../server/requests/types.ts'
 import { dayWords, isDay } from '../../../../server/workflow/day.ts'
+import { readAmount } from './amount.ts'
 import UiButton from '../../ui/UiButton.vue'
 import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
@@ -46,7 +47,7 @@ function message(field: FormFieldView) {
   const text = String(values.value[field.id] ?? '').trim()
   if (field.type === 'date' && (text ? !isDay(text) : halfDates.value[field.id])) return 'Chọn đủ ngày, tháng, năm có thật.'
   if (!text) return field.required ? (field.id === 'attachment' ? 'Hãy chọn tệp đính kèm.' : `Vui lòng điền ${field.name.toLocaleLowerCase('vi')}.`) : ''
-  if (field.type === 'long' && !Number.isSafeInteger(Number(text))) return 'Nhập số nguyên, không dùng dấu phân cách.'
+  if (field.type === 'long' && readAmount(text) === null) return 'Nhập số nguyên, ví dụ 12.500.000.'
   if (!field.device && text.length > 2000) return 'Rút gọn nội dung còn tối đa 2.000 ký tự.'
   return ''
 }

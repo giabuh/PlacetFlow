@@ -5,7 +5,7 @@ import { number } from '../../core/format.ts'
 import { t, T } from '../../core/terms.ts'
 
 export type OtPoint = { luc: string; giaTri: number }
-export type OtIncident = { mo: boolean; pid: string | null; tieuDe: string | null; taoLuc: string; loi: string | null }
+export type OtIncident = { mo: boolean; pid: string | null; tieuDe: string | null; taoLuc: string; loi: string | null; href?: string | null }
 export type OtMetric = {
   chiSo: string
   ten: string
@@ -38,12 +38,12 @@ export function stateOf(m: Pick<OtMetric, 'vuot' | 'luc'>, now = Date.now()): { 
   return m.vuot ? { tone: 'bad', label: 'Vượt ngưỡng' } : { tone: 'good', label: 'Trong ngưỡng' }
 }
 
-// The request a breach opened, as the page shows it; pid links to its tracking page.
-export function incidentOf(s: OtIncident | null): { tone: string; label: string; pid?: string; title?: string; detail?: string } | null {
+// The request a breach opened, as the page shows it; href only where the server says the viewer may open it.
+export function incidentOf(s: OtIncident | null): { tone: string; label: string; href?: string | null; title?: string; detail?: string } | null {
   if (!s) return null
-  if (s.mo && s.pid) return { tone: 'current', label: `${T('deNghi')} đã mở`, pid: s.pid, title: s.tieuDe ?? s.pid }
+  if (s.mo && s.pid) return { tone: 'current', label: `${T('deNghi')} đã mở`, href: s.href, title: s.tieuDe ?? s.pid }
   if (s.mo) return { tone: 'system', label: `Đang mở ${t('deNghi')}` }
-  if (s.pid) return { tone: 'good', label: `${T('deNghi')} đã kết thúc`, pid: s.pid, title: s.tieuDe ?? s.pid }
+  if (s.pid) return { tone: 'good', label: `${T('deNghi')} đã kết thúc`, href: s.href, title: s.tieuDe ?? s.pid }
   return { tone: 'bad', label: `Chưa mở được ${t('deNghi')}`, detail: s.loi ?? '' }
 }
 

@@ -238,6 +238,10 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
       const before = Object.fromEntries(start.filter((p) => p.writable).map((p) => [p.id, previous[p.id] ?? '']))
       variables = [...variables, { name: 'supplementBefore', type: 'string', value: JSON.stringify(before) }]
     }
+    // A form without a comment (one of an uploaded process) has no place for a reason, and must still be able to refuse.
+    if (draft.values.decision === 'tu-choi' && permitted.has('comment') && !(draft.values.comment as string | undefined)?.trim()) {
+      throw new HttpError(400, `Hãy nêu lý do từ chối để ${await w('nguoiGui')} được biết`)
+    }
     for (const name of ['comment', 'exceptionNote']) {
       if (props.some((p) => p.id === name && p.writable) && !variables.some((v) => v.name === name)) variables = [...variables, { name, type: 'string', value: '' }]
     }

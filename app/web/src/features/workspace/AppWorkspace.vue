@@ -31,6 +31,7 @@ const props = defineProps({
   processes: { type: Array as PropType<Process[]>, required: true },
   apps: { type: Array as PropType<{ key: string; canStart?: boolean }[]>, default: () => [] },
   loaded: Boolean,
+  processesFailed: { type: String, default: '' }, // why the processes, and with them the create form, did not load
   busy: { type: String, default: '' },
   error: { type: String, default: '' },
   callApi: { type: Function as PropType<CallApi>, default: api },
@@ -245,7 +246,7 @@ useModal(dialog, { box, close: () => { if (!props.busy) closeCase() } })
           </div>
           <PageView :key="page.id + (narrowed ? ' ' + buoc : '')" :page="page" :app="app" :data="data" :device="caseId && surface === 'panel' ? 'phone' : undefined" :typed="typed">
             <template v-if="page.kind === 'create'" #form="{ block }">
-              <CreatePage :app="app" :block="block" :processes="processes" :loaded="loaded" :busy="busy" :call-api="callApi" @typed="typed = $event" @created="created" @cancel="goPage()" />
+              <CreatePage :app="app" :block="block" :processes="processes" :loaded="loaded" :failed="processesFailed" :busy="busy" :call-api="callApi" @typed="typed = $event" @created="created" @cancel="goPage()" />
             </template>
           </PageView>
         </div>

@@ -27,9 +27,9 @@ test('values, thresholds and states read as words', () => {
 test('an incident reads as its request', () => {
   const base = { tieuDe: 'Sửa điều hòa', taoLuc: at(0), loi: null }
   assert.equal(incidentOf(null), null)
-  assert.deepEqual(incidentOf({ ...base, mo: true, pid: 'p1' }), { tone: 'current', label: 'Đề nghị đã mở', pid: 'p1', title: 'Sửa điều hòa' })
+  assert.deepEqual(incidentOf({ ...base, mo: true, pid: 'p1', href: '#/de-nghi/p1' }), { tone: 'current', label: 'Đề nghị đã mở', href: '#/de-nghi/p1', title: 'Sửa điều hòa' })
   assert.deepEqual(incidentOf({ ...base, mo: true, pid: null }), { tone: 'system', label: 'Đang mở đề nghị' })
-  assert.deepEqual(incidentOf({ ...base, mo: false, pid: 'p1', tieuDe: null }), { tone: 'good', label: 'Đề nghị đã kết thúc', pid: 'p1', title: 'p1' })
+  assert.deepEqual(incidentOf({ ...base, mo: false, pid: 'p1', tieuDe: null, href: null }), { tone: 'good', label: 'Đề nghị đã kết thúc', href: null, title: 'p1' })
   assert.deepEqual(incidentOf({ ...base, mo: false, pid: null, loi: 'quy trình mua-sam chưa được triển khai' }), { tone: 'bad', label: 'Chưa mở được đề nghị', detail: 'quy trình mua-sam chưa được triển khai' })
 })
 
@@ -60,7 +60,11 @@ test('the view: devices, values, sparklines, the open metric with history and it
     'Vượt ngưỡng', 'Trong ngưỡng', 'Lịch sử nhiệt độ (60 lần đo gần nhất)', 'Thấp nhất', 'Cao nhất', 'Đề nghị đã mở', 'Sửa điều hòa Phòng máy chủ']) assert.ok(html.includes(s), s)
   assert.ok(!html.includes('Đề nghị đã kết thúc'), 'a closed metric shows its request only when opened')
   assert.equal(html.split('Lịch sử ').length, 2, 'one metric open')
-  assert.ok(html.includes(`href="#/de-nghi/${encodeURIComponent(data.thietBi[1].chiSo[2].suCo!.pid!)}"`), 'the request links to its tracking page')
+  const { suCo } = data.thietBi[1].chiSo[2]
+  assert.ok(html.includes(`href="${suCo!.href}"`), 'the request links where the server says this person may open it')
+  suCo!.href = null
+  const closed = await renderSfc('features/ot/ThietBiView.vue', { data, open: 'phong-may-chu/nhiet-do', live: 'live', now: Date.now() })
+  assert.ok(closed.includes('Sửa điều hòa Phòng máy chủ') && !closed.includes('#/de-nghi/'), 'without an address it is named, not linked')
   assert.ok(tagWith(html, 'aria-controls="ot-phong-may-chu-nhiet-do"').includes('aria-expanded="true"'))
   assert.ok(tagWith(html, 'aria-controls="ot-kho-hang-do-am"').includes('aria-expanded="false"'))
   assert.ok(html.includes('role="img"') && html.includes('stroke-dasharray'), 'history chart with its threshold line')

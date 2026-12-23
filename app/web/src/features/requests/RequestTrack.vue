@@ -3,11 +3,11 @@
      milestones so far. Loads its own timeline; a refusal (403) or an unknown id (404) shows in the shared error. -->
 <script setup lang="ts">
 import { computed, ref, inject, watch, onBeforeUnmount, type PropType } from 'vue'
-import type { RequestTimelineResponse, TimelineSeal } from '../../../../server/requests/types.ts'
+import type { ProcessCatalogItem, RequestTimelineResponse, TimelineSeal } from '../../../../server/requests/types.ts'
 import type { PlannedStep, StepProgress } from '../../../../server/workflow/types.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
-import { RUN, RELOAD, NAVIGATE } from '../../core/run.ts'
+import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
 import { toneOf, requestStatus } from '../../ui/status.ts'
 import { dateTime } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
@@ -16,6 +16,10 @@ import UiStepCards from '../../ui/UiStepCards.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
+import DeviceValue from './device/DeviceValue.vue'
+import { fileUrl } from './device/capture.ts'
+import { sendAgain } from './start.ts'
+import type { FormFieldView } from './Fields.vue'
 import { waitingLine } from './waiting.ts'
 import { nounOf, useApplications } from './applications.ts'
 import { sealBadge, sealsByStep, unmatchedSeals, decisionLabel } from '../ekg/hop-den.ts'
@@ -32,8 +36,9 @@ type TimelineView = Omit<RequestTimelineResponse, 'title' | 'process' | 'steps'>
 }
 
 // leader: the black box answers leaders and process admins only, so only they get the link to a seal.
-// processKey: the case's process, when the caller knows it, for the link into its application.
-const props = defineProps({ processKey: String, origin: String, workflow: String, id: { type: String, required: true }, busy: String, leader: Boolean, callApi: { type: Function as PropType<CallApi>, default: api } })
+// processKey: the case's process, when the caller knows it, for the link into its application. processes: those the person may start.
+type Startable = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: string; fields: FormFieldView[] }
+const props = defineProps({ processes: { type: Array as PropType<Startable[]>, default: () => [] }, processKey: String, origin: String, workflow: String, id: { type: String, required: true }, busy: String, leader: Boolean, callApi: { type: Function as PropType<CallApi>, default: api } })
 const run = inject(RUN)!
 const navigate = inject(NAVIGATE)!
 const apps = useApplications()
@@ -49,6 +54,18 @@ const openPaper = () => {
 const downloadPaper = () => run('Đang tải PDF…', async () => {
   saveBlob(await props.callApi<Blob>(`/documents/${timeline.value!.documentId}/pdf`), pdfFilename(timeline.value!.documentId, paperIssuedAt()))
 })
+
+// A file of the sender's own opens without a task.
+const openFile = (key: string) => run('Đang mở tệp…', () => open(key, key.split('/').pop()!, () => props.callApi<Blob>(fileUrl(key))))
+// The form of a refused request, filled as it was sent, when the person may still start the process.
+const startable = computed(() => props.processes.find((p) => p.key === timeline.value?.resend?.definition.split(':')[0]))
+const route = inject(ROUTE, null)
+function correct() {
+  const p = startable.value!, { resend, title, process } = timeline.value!
+  sendAgain(p, { id: props.id, title: title || process || p.key, form: resend! }, route?.value ?? { name: 'track', params: { id: props.id }, query: {} })
+  if (app.value?.open) navigate('appPage', { key: p.key, page: 'create' })
+  else navigate('start', { key: p.key })
+}
 
 const timeline = ref<TimelineView | null>(null)
 let mounted = true
@@ -110,7 +127,8 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
             <UiButton :disabled="!!busy" @click="back">Quay lại</UiButton>
             <UiButton v-if="app?.open" id="track-open-app" :disabled="!!busy" @click="navigate('appCase', { key: app.key, id })">Mở trong {{ app.name }}</UiButton>
           </div>
-          <div v-if="(timeline.taskId && !hasStepSupplement(timeline)) || timeline.documentId" class="flex flex-wrap items-center gap-2">
+          <div v-if="(timeline.taskId && !hasStepSupplement(timeline)) || timeline.documentId || startable" class="flex flex-wrap items-center gap-2">
+            <UiButton v-if="startable" id="send-again" variant="primary" :disabled="!!busy" @click="correct">Sửa và gửi lại</UiButton>
             <UiButton v-if="timeline.taskId && !hasStepSupplement(timeline)" variant="primary" :disabled="!!busy" @click="supplement(timeline.taskId)">Xử lý</UiButton>
             <template v-if="timeline.documentId">
               <UiButton :disabled="!!busy" @click="downloadPaper">Tải PDF</UiButton>
@@ -120,6 +138,24 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
           </div>
         </template>
       </UiPanel>
+
+      <UiPanel v-if="timeline.sent?.length" id="sent" title="Nội dung đã gửi">
+        <dl class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+          <div v-for="f in timeline.sent" :key="f.id" class="min-w-0" :class="String(f.value).length > 60 && 'sm:col-span-2'">
+            <dt class="mb-1 text-small text-steel">{{ f.name }}</dt>
+            <dd class="font-medium wrap-anywhere">
+              <UiButton v-if="f.id === 'attachment'" variant="link" :disabled="!!busy" @click="openFile(String(f.value))">{{ String(f.value).split('/').pop() }}</UiButton>
+              <DeviceValue v-else-if="f.device" :kind="f.device" :value="String(f.value)" />
+              <span v-else class="whitespace-pre-line">{{ f.value }}</span>
+              <BlockedTab v-if="blocked && blocked.id === f.value" :url="blocked.url" />
+            </dd>
+          </div>
+        </dl>
+      </UiPanel>
+      <UiAlert v-else-if="timeline.sent === null" tone="error">
+        <p>Chưa đọc được nội dung đã gửi.</p>
+        <UiButton size="sm" class="mt-2" :disabled="!!busy" @click="load(false)">Thử lại</UiButton>
+      </UiAlert>
 
       <details class="rounded-card border border-ash bg-canvas p-4">
         <summary class="cursor-pointer font-semibold">Lịch sử xử lý · {{ timeline.events.length }}</summary>

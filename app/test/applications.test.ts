@@ -105,7 +105,7 @@ async function work(org: Organization, graph: CanvasGraph, key: string, id: stri
     assert.deepEqual(pages.filter((p) => p.kind === 'step').map((p) => p.step), current.nodes.some((n) => n.id === at) ? [at] : [], 'a handler has the page of the open step and no other')
     const task = '/tasks/' + seen.taskId
     const form = ok(await org.call<{ form: { id: string; writable: boolean }[] }>(me, task)).form.filter((f) => f.writable).map((f) => f.id)
-    const values = step.kind === 'approval' ? { decision } : fill(fieldsOf(step), size)
+    const values = step.kind === 'approval' ? { decision, ...(decision === 'tu-choi' && { comment: 'Chưa cần đến' }) } : fill(fieldsOf(step), size)
     for (const name of Object.keys(values)) assert.ok(form.includes(name), at + ' asks for ' + name)
     for (const who of [sender, stranger]) assert.equal((await org.call(who, task, { values })).status, 403, who.name)
     for (const who of [sender, manager]) assert.equal(ok(await record(org, who, key, id)).row.taskId, null, who.name + ' is told of no task')
