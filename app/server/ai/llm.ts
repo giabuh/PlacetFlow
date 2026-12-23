@@ -3,7 +3,7 @@
 // chat-style message ({ content, tool_calls }), whichever provider answers:
 // - "off": no model. Every call fails at once, nothing waits, and the web offers nothing that needs one. A new installation
 //   starts here (scripts/init-env.sh);
-// - "ollama" (default): the local model in Docker (qwen3:4b-instruct), started by the `ollama` compose profile;
+// - "ollama" (when nothing is set): the local model in Docker (qwen3:4b-instruct), started by the `ollama` compose profile;
 //   nothing leaves the server, no key. Without the container the AI features report "not available";
 // - "anthropic": opt-in with LLM_PROVIDER=anthropic and ANTHROPIC_API_KEY: Claude Haiku 5.5 through the Messages API.
 //   The prompts, and the department data the screening step reads, are sent to Anthropic.
@@ -18,7 +18,6 @@ import type {
   ChatTool,
   ClaudeRequest,
   ClaudeResponseLike,
-  AiState,
   CreateChatOptions,
   LlmEnv,
   LlmFallback,
@@ -110,13 +109,13 @@ export function webConfigOf(env: LlmEnv = process.env): WebConfig {
 }
 
 // Whether a model can answer now: set up, and not known to be out of reach. What the web asks before it offers help.
-function canAnswer(env: LlmEnv, provider: LlmProvider, model: string): boolean {
+export function aiReady(env: LlmEnv = process.env): boolean {
+  const provider = providerOf(env)
   const claude = Boolean(env.ANTHROPIC_API_KEY?.trim()) && !isDown(claudeUrl())
   if (provider === 'anthropic') return claude
-  if (provider === 'openai') return Boolean(env.OPENAI_API_KEY && model) && !isDown(openaiUrl(env))
-  return provider === 'ollama' && (!isDown(localUrl(env)) || (claude && fallbackOf({ ...env, LLM_PROVIDER: 'ollama' }) === 'anthropic'))
+  if (provider === 'openai') return Boolean(env.OPENAI_API_KEY && modelOf(env)) && !isDown(openaiUrl(env))
+  return provider === 'ollama' && (!isDown(localUrl(env)) || (claude && fallbackOf(env) === 'anthropic'))
 }
-export const aiState = (env: LlmEnv = process.env): AiState => ({ forms: canAnswer(env, providerOf(env), modelOf(env)), assistant: canAnswer(env, webProviderOf(env), webModelOf(env)) })
 
 // The local model is the one that may not be running, so only it is looked for at startup.
 export async function lookForModel(env: LlmEnv = process.env): Promise<void> {

@@ -60,7 +60,7 @@ services:
       PLUGIN_CATALOGS: ${PLUGIN_CATALOGS:-}
       PLUGIN_TRUSTED_KEYS: ${PLUGIN_TRUSTED_KEYS:-}
       PLUGIN_CATALOG_HTTP_HOSTS: ${PLUGIN_CATALOG_HTTP_HOSTS:-}
-      # AI: the local model is the default (the `ollama` profile runs it); Claude (LLM_PROVIDER=anthropic) or an OpenAI-compatible service (LLM_PROVIDER=openai) is opt-in (README, "Mô hình AI").
+      # AI: off without a model (what scripts/init-env.sh writes into a new .env); unset is the local model (the `ollama` profile runs it); Claude (LLM_PROVIDER=anthropic) or an OpenAI-compatible service (LLM_PROVIDER=openai) is opt-in (README, "Mô hình AI").
       LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
       LLM_FALLBACK: ${LLM_FALLBACK:-}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}

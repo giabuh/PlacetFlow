@@ -69,6 +69,9 @@ add PUBLIC_URL http://localhost:9080
 if [ -n "${novo:-}" ]; then
   echo 'PLUGIN_TRUSTED_KEYS=338724b62ee33b61:BDbgmpuswtIytOczFyIBGAW2mZNrLzY7diprrDb25c4=' >> .env
   echo 'PLUGIN_CATALOGS=' >> .env
+  # No model until somebody picks one: nothing waits and nothing speaks of AI. Above section 3 on purpose, a block turned on
+  # there comes later in the file and wins. An older .env keeps the default of the server (ollama).
+  { echo '# off: chưa dùng AI. Bỏ dấu # của một khối ở mục 3 bên dưới thì khối đó thay dòng này.'; echo 'LLM_PROVIDER=off'; } >> .env
 fi
 case "$(get PUBLIC_URL)" in
   *:8000 | *:8000/*)
@@ -129,10 +132,10 @@ if [ -n "$doanh" ]; then demo_org doanh-nghiep ./platform/keycloak/realm-doanh-n
 if [ -n "$truong" ]; then demo_org truong ./platform/keycloak/realm-placetflow.json; fi
 
 # The AI choices of .env.example (section 3, all commented out), so a new .env shows how to pick a model. Skipped once
-# the file has them or already names a provider.
-if [ -f .env.example ] && ! grep -q '^# === 3\. AI' .env && [ -z "$(get LLM_PROVIDER)" ]; then
+# the file has them or an administrator already named a provider.
+if [ -f .env.example ] && ! grep -q '^# === 3\. AI' .env && { [ -n "${novo:-}" ] || [ -z "$(get LLM_PROVIDER)" ]; }; then
   { echo; sed -n '/^# === 3\. AI/,/^# === 4\./p' .env.example | sed '$d'; } >> .env
 fi
 
 echo ".env ready"
-echo "Next: pick one AI block (A, B or C) in section 3 of .env, then run ./scripts/up.sh"
+echo "Next: run ./scripts/up.sh. AI is off in a new .env; to use it, pick one block (A, B or C) in section 3 of .env first"
