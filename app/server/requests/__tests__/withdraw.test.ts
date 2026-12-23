@@ -199,3 +199,20 @@ test('a case an operator suspended by hand is not taken for a withdrawal', async
   assert.equal((await f.act('kho.moi')).status, 409)
   assert.deepEqual([f.state.cases[0].end, f.suspended.has('c1')], [undefined, true])
 })
+
+test('the sender cannot take back, end or set going a case an operator suspended', async (t) => {
+  for (const worked of [false, true]) {
+    const f = await fixture(t)
+    if (worked) f.finish('c1', 'kho')
+    f.suspended.add('c1')
+    const told = await f.withdraw('an')
+    assert.deepEqual([told.status, told.body.code, f.state.cases[0].end, f.suspended.has('c1')], [409, 'withdraw-paused', undefined, true], `worked on: ${worked}`)
+  }
+})
+
+test('someone is first after the withdrawal left its mark: the mark goes too', async (t) => {
+  const f = await fixture(t)
+  f.world.during = { on: 'PUT /workflow/runtime/process-instances/c1', run: () => { f.finish('c1', 'kho'); throw refused(409, 'was updated by another transaction concurrently') } }
+  const told = await f.withdraw('an')
+  assert.deepEqual([told.status, told.body.code, f.suspended.size, 'lastWithdrawer' in f.state.cases[0].vars], [409, 'withdraw-late', 0, false])
+})
