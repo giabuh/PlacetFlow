@@ -3,9 +3,11 @@
 // Run against the mock: (cd app && npx vite --mode mock --port 5196), then node with PLAYWRIGHT_PATH, CHROME_PATH and VITE_PORT.
 import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
+import { steady } from './steady.mts'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+await steady(page)
 page.setDefaultTimeout(12000)
 const errors: string[] = []
 page.on('pageerror', (err: Error) => { errors.push(err.message); console.error(err.message) })

@@ -54,13 +54,15 @@ The times are for the list of 50 rows. A figure by step makes the same calls and
 
 ## Live engine
 
-[The script](proof/applications.sh) starts new containers and the real server process, then goes [through its HTTP API](proof/applications.mts) with signed tokens. It uses free loopback ports and removes what it started. Repeat with `docs/product-rediscovery/proof/applications.sh`, about two minutes.
+[The script](proof/applications.sh) starts new containers and the real server process, then goes [through its HTTP API](proof/applications.mts) with signed tokens. It uses free loopback ports and removes what it started. Repeat with `docs/product-rediscovery/proof/applications.sh`, about three minutes.
 
-Run on 2026-12-23 on commits af14c8e2 and 06836cb7 with the uncommitted work of that morning (among it `requests/once.ts` and SQL 049): **34 of 34, twice.** Images: `flowable/flowable-rest:7.1.0`, `postgrest/postgrest:v12.2.3`, `pgvector/pgvector:pg17`. The database is made by `platform/postgres/init.sh` and all migrations, run twice.
+Run on 2026-12-23 on commit c1e3ebad with the uncommitted work of that morning, from a copy of the tree so that nothing changed underneath: **41 of 41, three times.** Images: `flowable/flowable-rest:7.1.0`, `postgrest/postgrest:v12.2.3`, `pgvector/pgvector:pg17`. The database is made by `platform/postgres/init.sh` and all migrations, run twice.
 
 | Area | Result |
 | --- | --- |
 | Warehouse, equipment maintenance, leave and the instrument workshop, whose light cases skip two steps: draft, impact, publication, every way through, history, list, counts, search, figures, each as sender, handler, past handler, manager and stranger | passed |
+| The instrument workshop packed to a file, opened from its text and installed for other groups with a register of its own: every way through again. Its cases are in the new register only. A date is found and grouped as people read it, and one in another notation is refused | passed |
+| The first save of an application whose answer was lost, sent again: one application, with what was saved since | passed |
 | Restricted step: the hidden values are in none of about 30 answers of the workspace, request, task, register, overview and black box routes, while the step is open, after it, and after leaving the group | passed |
 | Text of 2,000 characters, the largest whole number, a date, an attachment and a photo come back unchanged. An approval trail of 6,406 characters is still read, and its people keep the case | passed |
 | A timer fired by the engine moves the case. Nobody is said to have done the step. The proof only brings the due time forward | passed |
@@ -68,11 +70,13 @@ Run on 2026-12-23 on commits af14c8e2 and 06836cb7 with the uncommitted work of 
 | A handed-over task opens the case, until it is taken back | passed |
 | An answer lost after the start: found by business key, also when the lookup fails first, and when the server is killed before it records the case. One case each time | passed |
 | A loop with two ways in: small cases skip the check, and an answer to a question goes back to it. Who only checked never reads what was valued, by list, case, search or figure. Same result with the drawing order reversed | passed |
-| An application without a register, sent again with the same id: one after the other, after a lost answer, after the server was killed before it recorded the case, and after a start that never arrived. One case each time. The id of somebody else gives a case of one's own, another process with it is refused, and a start the engine refuses leaves nothing behind | passed |
+| An application without a register, sent again with the same id: one after the other, after a lost answer, after the server was killed before it recorded the case, and after a start that never arrived. One case each time. The id of somebody else gives a case of one's own, another process or other values with it are refused, and a start the engine refuses leaves nothing behind | passed |
 | Ten presses at once spread over two servers on one database, five times: one case each time | passed |
 | Two people with one new code: one row, two cases. One submission sent twice: one case | passed |
 | A start the engine refuses leaves no row. A case undone while being sent is shown to nobody | passed |
 | 40 pairs of people act on one task at the same moment: one does it, the other is told it was handled | passed after a fix |
+| The gateway drops a connection before it answers: a read is sent once more and nobody notices, a write is sent once | passed after a fix |
+| 120 processes of one name: the catalog lists them all | passed after a fix |
 | 2,100 open cases with about 50 variables each: no case and no value missing, and a manager is told that only the newest 2,000 are counted | passed after a fix |
 | One open case through an upgrade, a layout release, a rollback, a suspended release, a change of group members, a restart of Flowable and of the server. It ends on its first definition | passed |
 
@@ -80,15 +84,17 @@ What the real engine did that the engine in memory did not. Each now has a unit 
 
 | Found | Effect | Fix |
 | --- | --- | --- |
-| Rows with the same start or creation time have no fixed order, so the next page could repeat one and skip another | A list, a figure or the inbox could lack a case, with nothing said about it. Read by pages of 100, up to three of 2,126 cases were missing, and in one run none | One answer instead of pages (`workspaces/routes.ts`, `requests/routes.ts`). Applications are paged by key |
+| Rows with the same start or creation time have no fixed order, so the next page could repeat one and skip another | A list, a figure or the inbox could lack a case, with nothing said about it. Read by pages of 100, up to three of 2,126 cases were missing, and in one run none | One answer instead of pages (`workspaces/routes.ts`, `requests/routes.ts`, `ekg/sources.ts`, the last one shown by its unit test only). Applications are paged by key |
 | The engine says "updated by another transaction" after two ids and a step name, beyond the 300 characters kept of its answer | In one run 30 of 40 people who came second read "not confirmed, reload" instead of "already handled" | 1,000 characters are kept (`infra/platform.ts`) |
 | The same conflict also arrives as a deadlock, a foreign key error or "should not be signalled" | As above | On an answered 500 the history of the task says who completed it (`requests/access.ts`) |
+| A kept connection can close just as a request goes out on it | One list answered 500 | A read whose connection broke before any answer is repeated once, a write never (`infra/platform.ts`) |
+| The catalog asked for 100 processes | The others could not be started, with nothing said about it | All are read (`requests/routes.ts`) |
 
-To see that the script can fail, faults were put into a scratch copy. Without the filter for undone cases, with a wrong name for the business key, without the search for handed-over tasks, and without read rules, the checks for each of them failed. Without the right that comes from finished tasks nothing failed at first. The repeated step was added for that and now fails. A wrong step order fails the loop, and starting again without looking for the first case fails the submission sent again.
+To see that the script can fail, faults were put into a scratch copy. Without the filter for undone cases, with a wrong name for the business key, without the search for handed-over tasks, and without read rules, the checks for each of them failed. Without the right that comes from finished tasks nothing failed at first. The repeated step was added for that and now fails. A wrong step order fails the loop, and starting again without looking for the first case fails the submission sent again. Without the repeated read, and with a catalog of 100, those two checks fail and the other 39 pass.
 
 Not covered:
 
 - APISIX, Keycloak and SeaweedFS. A small gateway in the script applies the same service-only rules, signs the tokens and keeps files in memory.
 - Release suspension and the hand-over use the engine's own API. The product has no screen for the first, and the second needs an overdue bulletin item.
 - Rule tables, lookups, plugins and public services. AI screening ran only as "not available".
-- Times on this machine for 2,100 cases were 0.7 to 1.8 s for a list, a figure or the inbox. One machine, one user at a time.
+- Times on this machine for 2,100 cases were 0.7 to 2.4 s for a list, a figure or the inbox. One machine, one user at a time.

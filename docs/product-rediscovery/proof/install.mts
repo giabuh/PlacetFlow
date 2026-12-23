@@ -25,6 +25,12 @@ const unknown = JSON.stringify(shared).replaceAll('mst-check', 'kiem-kho')
 const open = purchase()
 Object.assign(open.process, { starters: null, luuTru: 30, congKhai: { ma: 'mua-hang', tienTo: 'A', gioMo: '07:30', gioDong: '17:00', tranTuXa: 100, xenKe: 2 } })
 delete open.process.workspace
+// A minute without an answer counts as an approval, and one branch goes round it.
+open.nodes.find((n) => n.id === 'approval1')!.timer = { id: 'hen', duration: 'PT1M', edge: 'qua' }
+open.edges.push({ id: 'qua', source: 'approval1', port: 'timer', target: 'staff1', label: '' })
+open.edges.find((e) => e.source === 'gw1' && e.port === 'r1')!.target = 'staff1'
+open.edges = open.edges.filter((e) => e.source !== 'plugin1')
+open.nodes = open.nodes.filter((n) => n.id !== 'plugin1')
 const risky = pack(open, { id: 'mua-hang', version: '1.0.0', plugins, registers })
 assert.ok(!('problems' in risky))
 for (const s of risky.slots) Object.assign(s, { name: 'Người tạo hồ sơ', use: 'Tạo hồ sơ' })
@@ -55,6 +61,7 @@ try {
     const has = (text: string | RegExp) => dialog.getByText(text).first().waitFor()
     const open = async () => {
       await page.setViewportSize({ width: 1440, height: 900 })
+      if (!await by('start-install').isVisible()) await by('start-import').click()
       await by('start-install').click()
       await by('install-pick').waitFor()
       await page.setViewportSize({ width, height: 860 })
@@ -82,14 +89,16 @@ try {
       await capture(name)
     }
     await by('install-file').setInputFiles(json(risky))
-    await has('Tiện ích cần có')
+    await has('Các bước')
     await groups()
     await has('Duyệt bước “Duyệt mua” khi được chọn theo “Cấp duyệt”')
     assert.equal(await dialog.getByText('Tạo hồ sơ', { exact: true }).count(), 0, 'what the author says about a group is not shown as fact')
     await capture('nhom-goi-la')
     for (let i = 0; i < 2 && !(await by('install-agree-0').isVisible()); i++) { await confirm.click(); await page.waitForTimeout(150) }
     await has('bị xóa hẳn sau 30 ngày')
-    for (const i of [0, 1]) { assert.equal(await confirm.isDisabled(), true); if (i) await capture('can-dong-y'); await by('install-agree-' + i).check() }
+    await has('sau 1 phút chưa ai xử lý thì tự chuyển tới bước “Nhận hàng”')
+    await has('Bước “Cần giám đốc?” cho hồ sơ tới kết quả được duyệt mà không ai duyệt')
+    for (const i of [0, 1, 2, 3]) { assert.equal(await confirm.isDisabled(), true); if (i === 1) await capture('can-dong-y'); await by('install-agree-' + i).check() }
     assert.equal(await confirm.isDisabled(), false)
     while (await by('install-back').isVisible()) await by('install-back').click()
     await by('install-file').setInputFiles(json(templates[1]))
@@ -132,7 +141,7 @@ try {
     await capture('danh-sach')
     await page.evaluate(() => { location.hash = '#/khung-ve' })
     const kept = page.getByRole('button', { name: 'Bỏ nháp, tạo mới' })
-    await by('start-install').or(kept).first().waitFor()
+    await by('start-import').or(kept).first().waitFor()
     if (await kept.isVisible()) await kept.click()
     await open()
     await by('install-file').setInputFiles(json(shared))
@@ -155,7 +164,7 @@ try {
 
     // An application without open links can be shared again: the text is read before there is a file.
     await page.evaluate(() => { location.hash = '#/khung-ve' })
-    await by('start-install').or(kept).first().waitFor()
+    await by('start-import').or(kept).first().waitFor()
     if (await kept.isVisible()) await kept.click()
     await open()
     await by('install-file').setInputFiles(json(templates[1]))

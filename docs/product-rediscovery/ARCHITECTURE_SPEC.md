@@ -4,7 +4,7 @@ Target for the in-place upgrade · [Product requirements](PRODUCT_SPEC.md) · [D
 
 ## Fixed choices and proposed details
 
-[ADR 0016](../adr/0016-workflow-pages.md) through [0020](../adr/0020-selective-publication.md) establish preserved page customizations, controlled updates, JSON authoring, the Vue and Fastify boundaries, and selective release. The names, persistence details and state transitions below are proposed implementation choices. They are not current API guarantees.
+[ADR 0016](../adr/0016-workflow-pages.md) through [0020](../adr/0020-selective-publication.md) establish preserved page customizations, controlled updates, JSON authoring, the Vue and Fastify boundaries, and selective release. Sections marked **As built** describe the code. The names, persistence details and state transitions elsewhere are proposed implementation choices, not current API guarantees. [Decisions](DECISIONS.md) D37 to D43 record where the build chose differently.
 
 ## Boundaries in the existing application
 
@@ -17,7 +17,23 @@ Target for the in-place upgrade · [Product requirements](PRODUCT_SPEC.md) · [D
 | [PostgreSQL migrations](../../app/sql), [source lookup](../../app/server/sources/lookup.ts) | Persist resources, revisions, records, relationships and local connection references. Keep external ownership and single-result lookup semantics explicit. |
 | [Plugin manifest](../../app/server/plugins/manifest.ts), [broker](../../app/server/plugins/broker.ts), [Hub pack rules](../../hub/src/worker/rules.ts), [local installation](../../app/server/goi/install.ts) | Enforce the same package requirements on export, Hub intake, local preview and activation. Keep worker privileges local and scoped. |
 
+## Release store
+
+**As built** ([SQL 035](../../app/sql/035_studio.sql), [037](../../app/sql/037_studio_releases.sql), [047](../../app/sql/047_studio_generic.sql), [routes](../../app/server/studio/routes.ts)). An application is one JSON source, not a set of separately versioned resources (D37). Two tables hold it.
+
+| Table | Holds |
+| --- | --- |
+| `studio_app` | The draft: `owner`, `source`, `revision` (edit counter), `active` (revision of the release in use, or null) and `pending` (the publication in progress, or null). |
+| `studio_release` | One frozen row per publication, keyed by application and revision: `source`, `artifact` (the exact BPMN), `definition` and `deployment` of the engine, `compiler`, `scope`, `published_at` and `published_by` (the name of the publisher at that time; both null for a release from before SQL 047 added them). |
+
+* **Kinds.** A source with `kind: "app"` holds a Canvas graph, a slug and a version. A source without a kind is an earlier enrollment draft. [kind.ts](../../app/server/studio/kind.ts) is the only place that tells them apart.
+* **Identity.** The process key is `pfapp-` and the first 16 hexadecimal characters of the application ID. A first save may carry an ID, so that sending it again finds the same draft. The server derives the stored ID from it and the owner, because a chosen ID would choose the process key.
+* **Pages.** The graph carries the workspace, which stores only the pages an administrator changed (D38). Publication writes it into the definition as the `giaoDien` data object. The employee application reads that, not the store.
+* **Release in use.** The engine cannot tell which version is live: its newest one may belong to a publication that never finished or was rolled back. [generic-active.ts](../../app/server/studio/generic-active.ts) asks the store. Starting a case requires the active definition. Overseeing cases uses the release in use of every kind. A definition the engine lost takes no new case and gives nobody a right.
+
 ## Resource model
+
+This is the earlier target. The release store above replaces resources, revisions, bindings and release items. Record links exist as rows of `register_case` ([SQL 048](../../app/sql/048_register_link.sql)).
 
 ~~~mermaid
 erDiagram
@@ -46,7 +62,25 @@ erDiagram
 3. Compute effective permissions before serialization. Intersect current grants, record scope, task state, field policy and allowed operations. Apply this to start details, previous staff input, linked records, revisions, attachments, computed values, search and exports. Keep layout overrides separate from rights.
 4. Send only authorized context, editable field definitions, validation constraints, action IDs and presentation metadata. Render the same contract in task detail, a panel or a page. No executable JavaScript is accepted in layout JSON.
 5. On submit, reload the task, check the active actor and expected revision, reject extra or forbidden fields, validate allowed values and perform the named action once. For an uncertain result, reconcile using the request identifier before retry. Retain audit evidence. Keep batch approval restricted to eligible reviews.
-6. Generate default sections from the step and register. Store edits against stable IDs. Use current authorizations even when an old task retains its old page. Re-evaluate the server response after a role change. Public intake must never require queue or identity features unless that service explicitly uses them.
+6. A page audience decides who gets the page as it was arranged. It never takes away an action (D43). Whoever may start a case, handle the step or open the application, and is outside the audience, gets the generated page under the same ID. Managers get every arranged page. A page the administrator added stays hidden from everyone else outside its audience. The publish report warns about it (`audience-outside`) and does not block. The server applies this in [access.ts](../../app/server/workspaces/access.ts).
+7. Generate default sections from the step and register. Store edits against stable IDs. Use current authorizations even when an old task retains its old page. Re-evaluate the server response after a role change. Public intake must never require queue or identity features unless that service explicitly uses them.
+
+## Sending a case once
+
+**As built.** The form gives each submission a request ID and keeps it for every retry. The database reserves the submission before the engine is asked, and the engine receives the reservation ID as its business key. Sending again, on any server or after a restart, returns the first case.
+
+| Case | Reservation | Code |
+| --- | --- | --- |
+| Keeps a register row | `register_case`, [SQL 048](../../app/sql/048_register_link.sql) | [cases.ts](../../app/server/registers/cases.ts) |
+| Keeps no register row | `request_start`, [SQL 049](../../app/sql/049_request_start.sql) | [once.ts](../../app/server/requests/once.ts) |
+
+For a case without a register row:
+
+* The same request ID with other values, or for another process, is refused. The stored digest tells them apart.
+* A start the engine refused releases the reservation, so the corrected form can be sent again.
+* An uncertain answer is looked up by business key and reported as uncertain. It is never repeated blindly. One caller may take over an attempt the engine still does not know after ten minutes.
+* A reservation is kept for 30 days.
+* A caller that sends no request ID gets no such protection.
 
 ## Workflow and node contract
 
@@ -59,9 +93,22 @@ erDiagram
 | Failure | Distinguish a negative business outcome, retryable failure and uncertain external effect. Retain a stable effect key across retries. Use provider deduplication or reconciliation before repeating an external action. |
 | Testing | Simulation consumes examples and never acquires a real worker job. A separate authorized test mode resolves test connections. Prevent sample data and test credentials from crossing into a live release. |
 
+**Date fields, as built (D42).** A date is a string `YYYY-MM-DD`. Its form property stays `type="string"` and its ID is listed in the `dateFields` data object, apart from `deviceFields`. [definitions.ts](../../app/server/workflow/definitions.ts) turns the mark into the form type `date` when it reads a form, and a day that does not exist is refused. The value rules are in [day.ts](../../app/server/workflow/day.ts). The validator refuses a mark on a field that is not text, is reserved or is a device field.
+
 The current [manifest](../../app/server/plugins/types.ts) has one set of reads, writes and ports. Version the contract for multiple operations. Validate imports centrally and share representative valid and invalid fixtures across the app and Hub. Keep community packages out of privileged Fastify registration.
 
 ## Publication and recovery
+
+**As built**, for an application of any kind:
+
+1. **Review.** The report runs on the stored draft. For an application made from a workflow, any other content is refused as stale. The scope is `all` or `page`. A `page` release takes the active source with the pages of the draft and keeps its register link.
+2. **Reserve.** Publication checks and compiles on the server, then writes `pending` with a token, the base release, the frozen source and the artifact. The write succeeds only if the revision and the active release have not moved.
+3. **Deploy.** The deployment is named after the process key and the token. The server reads the definitions back and compares them with the artifact byte for byte.
+4. **Switch.** `studio_switch` locks the application, checks revision, base, token and groups again, inserts the release and moves `active` in one transaction.
+5. **Recover or cancel.** An interrupted publication stays in `pending`. Recovery finds the deployment by its name and never deploys again. Cancelling clears `pending` and raises the revision. Nothing removes the unused deployment.
+6. **Roll back.** An earlier release passes today's checks, then `active` returns to it and the revision goes up. Running cases stay on the definition they started on. The migration preview only reports and moves nothing.
+
+The rest of this section is the target.
 
 1. Start from the active release and overlay the selected drafts. Resolve transitive references, required role mappings, connections and capabilities. Reuse compatible active revisions. Show mandatory additions and permission changes for approval. Reject missing dependencies, cycles in synchronous calls, incompatible fields and unresolved access expansion.
 2. Freeze the candidate, capture its base release, and compile the selected JSON server-side. Validate the result with the restricted vocabulary. Pin children and decisions. A [Flowable experiment](27_ENGINE_REVIEW.md) showed that an unpinned child can change mid-run.

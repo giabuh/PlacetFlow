@@ -70,7 +70,7 @@ JSON Schema bắt lỗi tên trường, kiểu và giới hạn ngay khi soạn.
 
 Chạy Hub trên máy theo [hướng dẫn của Hub](../../hub/README.md) rồi đăng gói vào đó. Trang chi tiết của ứng dụng hiện sơ đồ, từng trang với các khối, việc mỗi vị trí nhóm được làm, những gì ứng dụng ghi, gửi ra ngoài hoặc xóa, sổ và tiện ích cần có. Trang chi tiết của mẫu trang hiện bố cục các khối.
 
-Để thử ứng dụng thật, bấm **Cài từ gói ứng dụng** ở màn hình bắt đầu của khung vẽ trên một máy chủ thử. Chọn `application.json`, chọn nhóm, tạo hoặc chọn sổ rồi mở bản nháp. Chưa có gì được xuất bản ở bước này. Bản nháp nằm trong trình duyệt cho tới khi bạn bấm **Lưu bản nháp**. Phần chưa nối, như nguồn dữ liệu hay tiện ích chưa cài, được liệt kê để làm tiếp trên khung vẽ.
+Để thử ứng dụng thật, mở **Nhập từ tệp** ở màn hình bắt đầu của khung vẽ rồi bấm **Cài từ gói ứng dụng**, trên một máy chủ thử. Chọn `application.json`, chọn nhóm, tạo hoặc chọn sổ rồi mở bản nháp. Chưa có gì được xuất bản ở bước này. Bản nháp nằm trong trình duyệt cho tới khi bạn bấm **Lưu bản nháp**. Phần chưa nối, như nguồn dữ liệu hay tiện ích chưa cài, được liệt kê để làm tiếp trên khung vẽ.
 
 ## Đăng lên Hub
 

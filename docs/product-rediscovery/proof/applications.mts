@@ -12,6 +12,7 @@ import { createRequire } from 'node:module'
 import type { AddressInfo } from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { CanvasField, CanvasGraph, CanvasNode } from '../../../app/server/canvas/types.ts'
+import { openPackage, pack, unpack } from '../../../app/server/studio/package.ts'
 import { applicationTemplates } from '../../../app/server/studio/templates.ts'
 import { defaultWorkspace } from '../../../app/server/studio/workspace.ts'
 import type { MeasurePage, RecordDetail, RecordPage, WorkspaceSummary, WorkspaceView } from '../../../app/server/workspaces/types.ts'
@@ -43,8 +44,10 @@ const ISSUER = 'http://pf.test/auth/realms/placetflow'
 const sign = (claims: Record<string, unknown>) => new jose.SignJWT(claims).setProtectedHeader({ alg: 'RS256', kid: 'k1' }).setIssuer(ISSUER).setIssuedAt().setExpirationTime('2h').sign(signing)
 const basic = 'Basic ' + Buffer.from('rest-admin:' + process.env.FLOWABLE_REST_APP_ADMIN_PASSWORD).toString('base64')
 const upstream = { flow: portOf('flow', 8080), rest: portOf('rest', 3000) }
-type Fault = { on: (method: string, path: string, body: string) => boolean; how: 'lose-answer' | 'unavailable'; times: number; hit?: () => void }
+type Fault = { on: (method: string, path: string, body: string) => boolean; how: 'lose-answer' | 'unavailable' | 'late'; times: number; hit?: () => void }
 const faults: Fault[] = []
+// 'late': the caller is told that nobody is there, and the call is kept here until the check sends it on.
+const kept: (() => Promise<number>)[] = []
 const files = new Map<string, { body: Buffer; type: string; owner?: string }>()
 const log: { method: string; path: string; status: number; answer?: string }[] = []
 
@@ -78,6 +81,10 @@ const gateway = http.createServer(async (req, res) => {
     const fault = faults.find((f) => f.times > 0 && f.on(method, path, body.toString()))
     if (fault) fault.times--
     if (fault?.how === 'unavailable') { fault.hit?.(); return answer(503, { message: 'down' }) }
+    if (fault?.how === 'late') {
+      kept.push(async () => (await fetch('http://127.0.0.1:' + to[0] + to[1] + path.slice(area.length + 2), { method, headers: { connection: 'close', 'content-type': 'application/json', authorization: basic }, body })).status)
+      return answer(503, { message: 'down' })
+    }
     const { host: _h, connection: _c, 'transfer-encoding': _t, ...headers } = req.headers
     const up = http.request({ host: '127.0.0.1', port: to[0], method, path: to[1] + path.slice(area.length + 2), headers: { ...headers, 'content-length': body.length, ...(area !== 'data' && { authorization: basic }) } }, async (r) => {
       const parts: Buffer[] = []
@@ -354,6 +361,25 @@ try {
   // 1. Three templates of three industries, and one application whose light cases skip two steps and whose last step is restricted.
   const templates = new Map(applicationTemplates.map((t) => [t.id, t]))
   const apps: App[] = []
+  await check('a first save whose answer was lost, sent again: one application, with what was saved since', async () => {
+    await ensureRoles(['dau-quan-ly', 'dau-gui', 'dau-nhom'])
+    const graph = templates.get('nhap-kho')!.create({ manager: 'dau-quan-ly', starter: 'dau-gui', steps: ['dau-nhom', 'dau-nhom'] })
+    const me: User = { name: 'dau.quan-ly', roles: ['quan-tri-quy-trinh', 'dau-quan-ly'] }, body = { graph, slug: 'ung-dung', version: '1.0.0', id: randomUUID() }
+    const mine = async (who: User) => ok(await call<{ id: string }[]>(who, '/admin/studio')).length
+    const lost = { times: 1, how: 'lose-answer' as const, on: (method: string, path: string) => method === 'POST' && path.startsWith('/data/studio_app') }
+    faults.push(lost)
+    assert.ok((await call(me, '/admin/studio', body)).status >= 500)
+    assert.equal(lost.times, 0, 'the answer was lost on its way')
+    const first = ok(await call<Draft>(me, '/admin/studio', body), 'again')
+    const [a, b] = await Promise.all([call<Draft>(me, '/admin/studio', body), call<Draft>(me, '/admin/studio', body)])
+    assert.deepEqual([a.body, b.body, await mine(me)], [first, first, 1])
+    const edited = structuredClone(first.source); edited.graph.process.name = 'Sửa sau lần gửi đầu'
+    ok(await call(me, '/admin/studio/' + first.id + '/save', { revision: first.revision, base: null, source: edited }), 'save')
+    const later = ok(await call<Draft>(me, '/admin/studio', body), 'after the save')
+    assert.deepEqual([later.id, later.revision, later.source.graph.process.name], [first.id, 2, 'Sửa sau lần gửi đầu'])
+    const other: User = { name: 'dau.khac', roles: me.roles }, theirs = ok(await call<Draft>(other, '/admin/studio', body), 'somebody else')
+    assert.deepEqual([theirs.id === first.id, await mine(me), await mine(other)], [false, 1, 1])
+  })
   for (const id of ['nhap-kho', 'thiet-bi', 'nghi-phep']) await check(id + ': draft, impact, publication', async () => { const t = templates.get(id)!; apps.push(await install('t' + (apps.length + 1), (g) => t.create(g), t.steps.length)) })
   const keeper: User = { name: 't4.quan-ly', roles: ['quan-tri-quy-trinh', 't4-quan-ly'] }
   let shelf = '', repair!: App
@@ -364,6 +390,32 @@ try {
     apps.push(repair)
   })
   for (const app of apps) await journey(app.graph.process.name, app)
+  // The same application leaves as a file and is installed again for other groups with a register of its own.
+  let copy: App | undefined, shelf2 = ''
+  await check('from a package: packed, opened from its text, bound to other groups and another register, published', async () => {
+    const file = JSON.stringify(pack(repair.draft.source.graph, { id: 'sua-dan', version: '1.0.0', registers: [{ id: shelf, name: instruments.name, fields: instruments.fields }] }))
+    for (const local of ['t4-', shelf]) assert.ok(!file.includes(local), 'nothing local in the file: ' + local)
+    const read = openPackage(file)
+    if ('problems' in read) return assert.fail(read.problems.join('\n'))
+    shelf2 = await newBook({ name: 't8.quan-ly', roles: ['quan-tri-quy-trinh', 't8-quan-ly'] }, 'Kệ thứ hai', read.registers[0].fields)
+    copy = await install('t8', (g) => unpack(read, { registers: { [read.registers[0].id]: shelf2 }, slots: { [read.graph.process.managers[0]]: g.manager, [read.graph.process.starters[0]]: g.starter,
+      ...Object.fromEntries(read.graph.nodes.filter(isStep).map((s, i) => [s.props.groups![0], g.steps[i]])) } }), 4)
+    assert.notEqual(copy.key, repair.key)
+  })
+  if (copy) {
+    const app = copy, first = (await rowsOf(keeper, shelf)).length
+    await journey('from a package', app)
+    await check('from a package: its cases are in its own register, its dates are found and grouped as people read them', async () => {
+      const cases = ok(await list(app, app.manager)).rows
+      assert.deepEqual((await rowsOf(app.manager, shelf2)).map((r) => r.code).sort(), cases.map((r) => String(r.values.soKhung)).sort())
+      assert.equal((await rowsOf(keeper, shelf)).length, first, 'the first register is as it was')
+      for (const q of ['23/12/2026', '2026-12-23']) assert.equal(ok(await list(app, app.sender, '?q=' + encodeURIComponent(q))).total, cases.length, q)
+      const days = ok(await call<MeasurePage>(app.manager, '/workspaces/' + app.key + '/measure?by=field&field=ngayHen')).groups
+      assert.deepEqual(days.map((d) => [d.key, d.name, d.count]), [['2026-12-23', '23/12/2026', cases.length]])
+      const start = fieldsOf(startOf(app.graph)), bad = await call(app.sender, '/requests', { processId: app.definition, values: { ...fill(start, 1), soKhung: 'xau', ngayHen: '31/12/2026' }, requestId: randomUUID() })
+      assert.equal(bad.status, 400, bad.text)
+    })
+  }
   await check('Sửa đàn cổ: every case has its own row in the register', async () => {
     const rows = await rowsOf(keeper, shelf)
     assert.equal(rows.length, 4)
@@ -621,6 +673,9 @@ try {
     const { app, also, who, body, held, runs, once, press } = plain()
     const a = body(), first = ok(await press(a)).process_instance_id
     assert.equal(ok(await press(a)).process_instance_id, first); await once(a, first)
+    const edited = await press({ ...a, values: { ...a.values, title: 'nội dung khác' } })
+    assert.deepEqual([edited.status, edited.body.code, edited.body.process_instance_id], [409, 'record-conflict', first])
+    assert.equal((await historic({ variables: [{ name: 'title', value: 'nội dung khác', operation: 'equals', type: 'string' }] })).total, 0); await once(a, first)
     const theirs = await press(a, app.other)
     assert.notEqual(ok(theirs).process_instance_id, first); assert.ok(!theirs.text.includes(first))
     const total = async () => (await historic({ processDefinitionKey: also.key })).total, before = await total(), clash = await press(body(a.requestId, also))
@@ -670,6 +725,66 @@ try {
       }
     } finally { await stopServer('SIGTERM', other) }
     console.log('     answers: ' + [...answers].map(([k, n]) => n + ' x ' + k).join(', '))
+  })
+  // The form asks what became of a send nobody could confirm. Asking may complete a case, and never starts one.
+  for (const linked of [false, true]) await check((linked ? 'with' : 'without') + ' a register: a send nobody confirmed is asked about: it arrived late, or never', async () => {
+    const p = plain(), who = linked ? probe.sender : p.who, rival = linked ? probe.other : p.app.other, [table, person] = linked ? ['register_case', 'actor'] : ['request_start', 'person']
+    const form = (code: string) => { const b = linked ? submission(code) : p.body(); return { ...b, values: { ...b.values, title: 'hỏi-' + b.requestId } } }
+    type Form = ReturnType<typeof form>
+    const press = (b: Form) => call<Sent>(who, '/requests', b), ask = (b: Form, u = who) => call<{ state: string; process_instance_id?: string }>(u, '/requests/sent', { requestId: b.requestId })
+    const edited = (b: Form): Form => ({ ...b, values: { ...b.values, title: 'sửa-' + b.requestId } })
+    const lines = (b: Form) => raw<{ id: string; run: string | null }[]>('/data/' + table + '?select=id,run&' + person + '=eq.' + who.name + '&request=eq.' + b.requestId)
+    // Under either title, so that a case with the edited values cannot hide.
+    const runs = async (b: Form) => (await Promise.all([b, edited(b)].map(async (x) => (await historic({ variables: [{ name: 'title', value: x.values.title, operation: 'equals', type: 'string' }] })).data))).flat()
+    const listed = async (pid: string, u = who) => ok(await call<{ process_instance_id: string }[]>(u, '/requests')).filter((r) => r.process_instance_id === pid).length
+    const unsure = async (b: Form, how: Fault['how']) => {
+      faults.push({ on: startOn, how, times: 1 })
+      const first = await press(b)
+      assert.deepEqual([first.status, first.body.code, faults[0].times], [502, 'start-uncertain', 0]); faults.length = 0
+      assert.deepEqual(ok(await ask(b)), { state: 'waiting' })
+      const other = await press(edited(b))
+      assert.deepEqual([other.status, other.body.code, 'process_instance_id' in other.body], [409, 'record-conflict', false], other.text)
+      assert.deepEqual(ok(await ask(b, rival)), { state: 'none' }, 'nothing to anybody else')
+      assert.deepEqual([(await runs(b)).length, (await lines(b)).map((l) => l.run)], [0, [null]])
+    }
+
+    const late = form('H-1')
+    await unsure(late, 'late')
+    assert.ok([200, 201].includes(await kept.shift()!()), 'the engine takes the start that was on its way')
+    const [run] = await runs(late), [line] = await lines(late)
+    assert.deepEqual([run.businessKey, await listed(run.id)], [line.id, 0], 'the engine has it, its sender does not know yet')
+    for (const r of await Promise.all([ask(late), ask(late), ask(late)])) assert.deepEqual(ok(r), { state: 'received', process_instance_id: run.id })
+    assert.deepEqual([await listed(run.id), await listed(run.id, rival), ok(await ask(late, rival)).state], [1, 0, 'none'])
+    assert.equal(ok(await press(late)).process_instance_id, run.id)
+    const refused = await press(edited(late))
+    assert.deepEqual([refused.status, refused.body.code, refused.body.process_instance_id], [409, 'record-conflict', run.id])
+    assert.deepEqual((await runs(late)).map((r) => [r.id, r.deleteReason]), [[run.id, null]], 'one case')
+
+    const never = form('H-2')
+    await unsure(never, 'unavailable')
+    inAppDb('update api.' + table + " set attempted_at = now() - interval '11 minutes' where request = '" + never.requestId + "'")
+    assert.deepEqual([ok(await ask(never, rival)).state, (await lines(never)).length], ['none', 1], 'somebody else lets nothing go')
+    assert.deepEqual(ok(await ask(never)), { state: 'none' })
+    assert.deepEqual([await lines(never), await runs(never)], [[], []])
+    if (linked) assert.ok(!(await rowsOf(owner, book)).some((r) => r.code === 'H-2'), 'the row it had added goes too')
+    const fresh: Form = { ...edited(never), requestId: randomUUID() }, made = ok(await press(fresh)).process_instance_id
+    assert.deepEqual([(await runs(never)).map((r) => [r.id, r.deleteReason]), await listed(made), ok(await ask(never)).state], [[[made, null]], 1, 'none'])
+    if (linked) assert.equal((await rowsOf(owner, book)).filter((r) => r.code === 'H-2').length, 1)
+  })
+  await check('a connection the gateway closes: a read is sent once more and nobody notices, a write is not', async () => {
+    const app = apps[0], at = '/workspaces/' + app.key + '/records'
+    const query = (m: string, p: string) => m === 'POST' && p === '/workflow/query/historic-process-instances', read = (m: string, p: string) => m === 'GET' && p.startsWith('/workflow/repository/')
+    for (const on of [query, read]) { faults.push({ on, how: 'lose-answer', times: 1 }); ok(await call(app.sender, at)); assert.equal(faults[0].times, 0); faults.length = 0 }
+    const asked = new Map<string, number>()
+    faults.push({ on: (m, p, b) => query(m, p) && !!asked.set(b, (asked.get(b) ?? 0) + 1), how: 'lose-answer', times: 99 })
+    assert.ok((await call(app.sender, at)).status >= 500); await sleep(500); faults.length = 0
+    assert.ok(asked.size && [...asked.values()].every((n) => n === 2), 'each question twice, not more: ' + [...asked.values()])
+    const { id } = await send(app, 1), first = route(app.graph, allValues(app.graph, 1), 'duyet').steps[0], me = app.handler(first), { taskId } = ok(await record(app, me, id)).row
+    let writes = 0
+    faults.push({ on: (m, p) => m === 'POST' && p === '/workflow/runtime/tasks/' + taskId && ++writes > 0, how: 'lose-answer', times: 9 })
+    await call(me, '/tasks/' + taskId, { values: fill(fieldsOf(first), 1) })
+    faults.length = 0
+    assert.equal(writes, 1)
   })
   await check('two people act on one task at the same moment, 40 times: one does it, the other is told, never "not sure"', async () => {
     const shapes = new Map<string, number>(), wrong: string[] = []
@@ -774,6 +889,50 @@ try {
     await raw(definition, { action: 'activate', includeProcessInstances: false }, 'PUT')
     assert.equal(ok(await call<WorkspaceView>(app.other, '/workspaces/' + app.key)).canStart, true)
     assert.equal(ok(await record(app, app.sender, fresh.id)).row.outcome, 'open')
+  })
+  // A paper is issued only behind an approval that approved. Three files that say so and do otherwise in the engine, and one that keeps to it.
+  await check('an uploaded file that issues a paper past its approval is refused, the same file put right is taken', async () => {
+    await ensureRoles(['tai-quan-ly', 'tai-duyet'])
+    const admin: User = { name: 'tai.quan-ly', roles: ['quan-tri-quy-trinh', 'tai-quan-ly'] }
+    const answers = (writable = true) => '<extensionElements><flowable:formProperty id="decision" name="Quyết định" type="enum" required="true"' + (writable ? '' : ' writable="false"') + '>' +
+      [['duyet', 'Duyệt'], ['tu-choi', 'Từ chối'], ['bo-sung', 'Yêu cầu bổ sung']].map(([id, name]) => '<flowable:value id="' + id + '" name="' + name + '"/>').join('') + '</flowable:formProperty></extensionElements>'
+    const approval = (id: string, name: string, more = '', writable = true) => '<userTask id="' + id + '" name="' + name + '" flowable:candidateGroups="tai-duyet"' + more + '>' + answers(writable) + '</userTask>'
+    const flow = (id: string, from: string, to: string, when = '') => '<sequenceFlow id="' + id + '" sourceRef="' + from + '" targetRef="' + to + '"' +
+      (when ? '><conditionExpression xsi:type="tFormalExpression">${' + when + '}</conditionExpression></sequenceFlow>' : '/>')
+    const yes = "decision == 'duyet'", no = "decision != 'duyet'"
+    const file = (key: string, steps: string) => ({ files: [{ name: key + '.bpmn20.xml', content: '<?xml version="1.0" encoding="UTF-8"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="t"><process id="' + key + '" name="Thử tải lên" isExecutable="true" flowable:candidateStarterGroups="tai-quan-ly">' +
+      [['quanLyNhom', 'tai-quan-ly'], ['documentTemplate', 'phieu-xac-nhan-chung']].map(([id, value]) => '<dataObject id="' + id + '" name="' + id + '" itemSubjectRef="xsd:string"><extensionElements><flowable:value>' + value + '</flowable:value></extensionElements></dataObject>').join('') +
+      '<startEvent id="start"><extensionElements><flowable:formProperty id="title" name="Nội dung" type="string" required="true"/></extensionElements></startEvent>' + steps +
+      '<serviceTask id="cap" name="Cấp phiếu" flowable:type="external-worker" flowable:topic="issue-document"/>' + flow('z', 'cap', 'end-approved') + '<endEvent id="end-approved" name="Xong"/><endEvent id="end-rejected" name="Không duyệt"/></process></definitions>' }] })
+    const wrong = {
+      // The engine takes a default flow without looking at its condition.
+      'tai-mac-dinh': flow('a', 'start', 'mot') + approval('mot', 'Duyệt một', ' default="b"') + flow('b', 'mot', 'cap', yes) + flow('c', 'mot', 'end-rejected', "decision == 'tu-choi'"),
+      // The second step only shows the decision, so a refusal passes through it to the paper.
+      'tai-chi-doc': flow('a', 'start', 'mot') + approval('mot', 'Duyệt một') + '<exclusiveGateway id="re" default="c"/>' + flow('r', 'mot', 're') + flow('b', 're', 'cap', yes) + flow('c', 're', 'hai') +
+        approval('hai', 'Xem lại', '', false) + flow('d', 'hai', 'cap'),
+      // One step goes two ways at once: the second approval holds nothing back.
+      'tai-hai-duong': flow('a', 'start', 'mot') + approval('mot', 'Duyệt một') + '<exclusiveGateway id="re" default="c"/>' + flow('r', 'mot', 're') + flow('b', 're', 'nhap', yes) + flow('c', 're', 'end-rejected') +
+        '<userTask id="nhap" name="Nhập" flowable:candidateGroups="tai-duyet"><extensionElements><flowable:formProperty id="ghiChu" name="Ghi chú" type="string"/></extensionElements></userTask>' + flow('d', 'nhap', 'cap') + flow('e', 'nhap', 'hai') + approval('hai', 'Duyệt hai') + flow('g', 'hai', 'end-approved', yes) + flow('h', 'hai', 'end-rejected', no),
+    }
+    const right = flow('a', 'start', 'mot') + approval('mot', 'Duyệt một') + '<exclusiveGateway id="re" default="c"/>' + flow('r', 'mot', 're') + flow('b', 're', 'cap', yes) + flow('c', 're', 'end-rejected')
+    const deployed = async (key: string) => (await raw<{ total: number }>('/workflow/repository/process-definitions?key=' + key)).total
+    const got: Record<string, unknown[]> = {}
+    for (const [key, steps] of Object.entries(wrong)) {
+      const r = await call<{ message?: string }>(admin, '/admin/processes', file(key, steps))
+      got[key] = [r.status, await deployed(key)]
+      console.log('     ' + key + ': ' + r.status + ' ' + (r.body?.message ?? r.text.slice(0, 200)))
+    }
+    assert.deepEqual(got, Object.fromEntries(Object.keys(wrong).map((k) => [k, [400, 0]])))
+    ok(await call(admin, '/admin/processes', file('tai-dung', right)), 'the right one')
+    assert.equal(await deployed('tai-dung'), 1)
+  })
+  await check('the catalog names every process someone may start, 120 of one name', async () => {
+    const ids = Array.from({ length: 120 }, (_, i) => 'nhieu-' + i), form = new FormData()
+    form.set('file', new Blob([`<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="t">${ids.map((id) => `<process id="${id}" name="Việc trùng tên" isExecutable="true" flowable:candidateStarterGroups="nhieu-viec"><startEvent id="a-${id}"/><sequenceFlow id="f-${id}" sourceRef="a-${id}" targetRef="b-${id}"/><endEvent id="b-${id}"/></process>`).join('')}</definitions>`]), 'nhieu.bpmn20.xml')
+    const r = await fetch(GATEWAY + '/workflow/repository/deployments', { method: 'POST', headers: { connection: 'close', authorization: 'Bearer ' + service }, body: form })
+    assert.ok(r.ok, await r.text())
+    const shown = ok(await call<{ key: string }[]>({ name: 'nhieu.viec', roles: ['nhieu-viec'] }, '/processes'))
+    assert.deepEqual(shown.map((p) => p.key).sort(), ids.sort())
   })
 } finally {
   await stopServer('SIGTERM').catch(() => undefined)

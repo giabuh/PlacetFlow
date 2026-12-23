@@ -16,7 +16,7 @@ try {
     await page.setViewportSize({ width, height: 844 })
     const start = width === 390 ? 'bang-cong-viec?kieu=dialog' : 'viec/task-staff-0'
     await page.goto(base + 'staff&afterSubmit=' + target + '#/' + start)
-    if (width === 390) await page.getByRole('button', { name: /TS-001.*Nhập liệu/ }).click()
+    if (width === 390) await page.getByRole('button', { name: /TS-001.*Xử lý/ }).click()
     const submit = page.getByRole('button', { name: 'Hoàn thành', exact: true })
     await submit.waitFor()
     writes.length = 0

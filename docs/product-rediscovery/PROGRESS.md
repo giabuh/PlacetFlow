@@ -7,39 +7,45 @@ Baseline at 75f1c955: app 4,935 tests with 3 failures, hub 92 of 92, typecheck a
 | Task | State | Evidence |
 | --- | --- | --- |
 | 7.01 | Done | `app/server/studio/__tests__/app.test.ts`, `solution.test.ts` |
-| 7.02 | Review findings fixed, second look pending | `generic*.test.ts`, `release.test.ts`, `app/sql/tests/047_studio_generic_test.sql`. Review R1 found 4 important and 1 minor |
-| 7.03 | Review findings fixed, second look pending | `reads.test.ts`, `read-rules.test.ts`, `side-channels.test.ts`, `shown.test.ts`, `hop-den-routes.test.ts` |
-| 7.04 | Built, final browser pass pending | `app-workspace.test.ts`, `app-release.test.ts`, `proof/app-publish.mts` |
-| 7.05 | Done | `app/test/neutral-core.test.ts`, enrollment code in `app/server/studio/enrollment/` |
-| 8.01 | Review findings fixed, second look pending | `app/server/workspaces/__tests__`. Review R2 found 3 important and 2 minor |
-| 8.02, 8.03 | Built, tried with mock data only | `features/workspace/__tests__`, `proof/application.mts` |
-| 9.01 | Done | `page-builder/__tests__`, `proof/page-builder.mts` |
-| 9.02 | Built, final browser pass pending | `canvas-flow.test.ts`, `proof/app-publish.mts` |
-| 10.01 | Review findings fixed, second look pending | `link.test.ts`, `record.test.ts`, `proof/register-link.sh` (passed on PostgreSQL 17). Review R3 found 7 important in 7.03 and 10.01 together |
-| 10.02 | In progress | `start.test.ts`, `new-request.test.ts` |
-| 10.03 | Server matrix done, client proof in the tree | `measure.test.ts`, `features/workspace/__tests__/access.test.ts` |
-| 11.01, 11.02 | In progress | `applications.test.ts`, `app-figures.test.ts`, `admin-apps.test.ts`, `proof/everyday.mts` |
-| 12.01, 12.02 | Done | `package.test.ts`, `hub/test/application.test.ts` |
-| 12.03, 12.04 | Built, final browser pass pending | `app-install*.test.ts`, `page-resource.test.ts`, `schema.test.ts`, `sdk.test.ts`, `docs/examples/nghi-phep` |
-| 13.01 | In progress | `app/test/applications.test.ts` |
-| 13.02 | In progress | `proof/applications.sh`. The owner approved the two images on 2026-12-23 and they are present |
-| 13.03, 13.05 | Not started | |
-| 13.04 | Started | `proof/records-load.mts`, numbers not recorded yet |
+| 7.02 | Done, reviewed | Review R1 closed after three rounds: rights follow the release in use (`oversight.test.ts`), a first save sent twice makes one application (`generic-routes.test.ts`, also live). Date and publisher of a version are being added |
+| 7.03 | Done, reviewed | Review R3 approved. Black box, chat, webhook, bulletins, queue, knowledge graph, change forms, issued documents and AI follow the read rules (`read-rules.test.ts`, `side-channels.test.ts`, `shown.test.ts`, `hop-den-routes.test.ts`) |
+| 7.04 | Done | `proof/app-publish.mts` twice in a row, viewed at 768, 1024 and 1440 px |
+| 7.05 | Done | `app/test/neutral-core.test.ts` |
+| 8.01 | Done, reviewed | Review R2 closed. Step order no longer depends on how arrows were drawn (`app.test.ts`), pages limited to a group fall back to the generated page (D43) |
+| 8.02, 8.03 | Reviewed, one addition open | Review R6 closed: refresh, linked starts and slow answers keep what was typed. Opening files of a case is being added and needs a review |
+| 9.01, 9.02 | Done, reviewed | Review R5 approved, 4 minor points being closed |
+| 10.01 | Done, reviewed | `proof/register-link.sh`, `proof/request-start.sh`, live. Linking a register has a screen (`proof/link-ui.mts`) |
+| 10.02 | Done, one fix open | Corrected values after a lost answer must be refused, not dropped (G, J) |
+| 10.03 | Done | `measure.test.ts`, `features/workspace/__tests__/access.test.ts` |
+| 10.04 | Done | Date field (D42), added on 2026-12-23 because employees had to type dates |
+| 11.01, 11.02 | Done | `proof/everyday.mts`, `proof/applications-first.mts` with 0, 1 and 15 applications |
+| 12.01, 12.02, 12.03, 12.04 | Reviewed, one fix open | Review R4: 7 of 8 closed. Timers that pass an approval must be shown before installation (H) |
+| 13.01 | Done | `app/test/applications.test.ts`, three planted hardcodings caught |
+| 13.02 | Done | `proof/applications.sh`: 34 of 34, twice, on Flowable 7.1.0, PostgREST 12.2.3 and PostgreSQL 17. To be repeated on the final commit |
+| 13.03 | Done | `proof/journeys.mts` on the real server: 443 answers, none 5xx, no console error. To be repeated on the final commit |
+| 13.04 | Done | [PHASE_13.md](PHASE_13.md) |
+| 13.05 | Done | User, process, SDK and upgrade guides, screenshots from sample data |
 
-Check when work paused on 2026-12-22: typecheck clean, app 5,419 passed and 0 failed, hub 97 of 97, `scripts/test-sql-local.sh` and `proof/register-link.sh` passed. No live Flowable was involved.
+Last full check: commit c1e3ebad on 2026-12-23, typecheck clean, app 5,619 passed and 0 failed, hub 98 of 98. Upgrades from 75f1c955, d5f5fe79 and 5091062b keep every table and row (`scripts/test-sql-upgrade.sh`).
 
 ## Continue here
 
-1. Finish 10.02, 11.01, 11.02 and 13.01. They stopped mid-task. The tree compiles and its tests pass, but the browser proofs were not repeated after the last edits.
-2. Run every browser proof on a tree nobody is editing: `application`, `app-publish`, `page-builder`, `everyday`, `navigation` and the earlier-version scripts. `page-builder.mts` failed once and then passed seven times, cause unproven.
-3. Ask for a second review of the fixes to R1, R2 and R3, above all the black box, /match, register_retry and the past-handler rule.
-4. Write `proof/applications.sh` and `PHASE_13.md`, then run 13.02 once the images are approved.
-5. Update USER_GUIDE, ADD_A_PROCESS and the screenshots, then review the whole branch.
+1. Collect the last fixes: G and J (corrected values), H (timers), E (files of a case), I (design round 2), A (version date, tidy-up), C (draft slots), D (paging, one repeated read).
+2. Reviews still owed: files of a case (R2), corrected values and once.ts (R1), timers and other steps that decide without a person (R3).
+3. On a tree nobody edits: full app and hub suites, every browser proof, `applications.sh`, `journeys.mts`, `test-sql-local.sh`, `test-sql-upgrade.sh`.
+4. Finish the whole-branch review. Read so far: workspaces/access.ts, workspaces/routes.ts, requests/once.ts, registers/link.ts, registers/cases.ts, SQL 047, 048 and 049. Left: studio/generic.ts, studio/routes.ts, studio/package.ts, effects.ts, the web session code.
 
-## Known limits found so far
+## Waiting for the owner
 
-- Nothing in phases 7–13 has run against a real Flowable. The lookup by business key after an uncertain start and the historic queries are the riskiest parts.
+- Unused Docker volumes: 45 from 2026-12-22 and 23 from 2026-12-23, almost certainly from our test runs. Deleting them is permanent and needs a yes. The scripts no longer leave any behind.
+- Whether the sender of a finished case may see what staff entered. Today: status and steps only.
+
+## Known limits
+
+- One list reads at most the newest 2,000 cases and says so. Search does not reach older ones.
 - A register that is linked to a parent register cannot receive cases yet.
-- The Canvas has no phone editor. Administrators can view a published application on a phone, and edit from a tablet width up.
-- In a workflow that loops, some data entered in a later round cannot be told apart from an earlier one.
-- The assistant's own start path may still lack a stable request id. MCP has one.
+- The Canvas needs a tablet or a computer, and is comfortable from about 1024 px.
+- In a workflow that loops, two steps that lead to each other have no order, so neither handler reads what the other entered later.
+- Cases that end without a human step do not count towards the 100 rows one person may add to a register.
+- Not covered by any live run: APISIX, Keycloak, SeaweedFS, rule tables, lookups and public services.
+- 6.04 (independent machines) and 6.06 (watching real users) need people and stay open.

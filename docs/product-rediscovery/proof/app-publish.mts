@@ -106,6 +106,7 @@ try {
   await page.evaluate(() => { location.hash = '#/khung-ve' })
   await by('start-mine-' + id).waitFor()
   await capture('07-bat-dau')
+  await by('start-import').click()
   await by('start-install').click()
   await by('install-file').setInputFiles({ name: 'application.json', mimeType: 'application/json', buffer: readFileSync(exported) })
   const next = page.getByRole('dialog').locator('button[type=submit]:enabled')
@@ -139,6 +140,7 @@ try {
 
   // The exported package comes back as a new draft, whose first publication breaks half way and is then completed.
   await page.goto(page.url().split('?')[0] + '?as=admin&instant&interrupt#/khung-ve')
+  await by('start-import').click()
   await by('start-install').click()
   await by('install-file').setInputFiles({ name: 'application.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(made)) })
   await page.getByRole('dialog').getByText('Nhập kho').first().waitFor()

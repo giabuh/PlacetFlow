@@ -55,6 +55,20 @@ try {
     const running = '[aria-label$="mở danh sách"]'
     await page.locator(running).locator('visible=true').first().waitFor()
     await shot('overview')
+    // The box behind a result holds that many cases; nobody approves in this application, so it names no approval and no rate.
+    assert.equal(await page.getByRole('button', { name: /^Nguồn của Đã duyệt, Nhập kho/ }).count(), 0)
+    for (const [label, title] of [['Hoàn thành, Nhập kho', 'Hoàn thành trong kỳ'], ['Đã duyệt, Nghỉ phép', 'Đã duyệt trong kỳ']]) {
+      const figure = page.getByRole('button', { name: new RegExp('^Nguồn của ' + label) }).locator('visible=true')
+      const said = numberIn((await figure.getAttribute('aria-label'))!.split(': ')[1])
+      assert.ok(said > 0, label)
+      await figure.click()
+      const box = page.getByRole('dialog')
+      await box.getByText(title).first().waitFor()
+      assert.equal(await box.getByRole('list').last().getByRole('listitem').count(), said, label)
+      await shot('source-' + (label.startsWith('Đã') ? 'approved' : 'completed'))
+      await box.getByRole('button', { name: 'Đóng' }).last().click()
+      await box.waitFor({ state: 'detached' })
+    }
     await matches(running)
     await shot('list-running')
 

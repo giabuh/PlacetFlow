@@ -109,13 +109,13 @@ Sau buổi demo: `DEMO=1 scripts/demo-sua-so.sh hoan-tac`; ở **Quản trị �
 Khi được hỏi "tổ chức khác dùng thế nào". Cần một bản cài `--sach` (`./scripts/init-env.sh --sach "<Tên đơn vị>"` trên volume trống, rồi `./scripts/up.sh`).
 
 1. Đăng nhập `quan.tri`, **Quản lý quy trình › Quy trình**, **Tạo quy trình**. Thẻ **Tổ chức đã sẵn sàng chưa?** báo ⚠ vì tổ chức còn trống: bấm vào dòng đó để sang **Đơn vị** và **Người dùng** thêm dữ liệu.
-2. Quay lại khung vẽ, bấm **Nạp gói có sẵn** (hoặc, để xem nhanh, **Mở quy trình mẫu** mở một quy trình mẫu thành bản nháp mới: Đề nghị mua sắm, Đề nghị tạm ứng, Đề nghị thanh toán), thả `app/examples/de-nghi-chung/de-nghi-chung.bpmn20.xml` cùng `de-nghi-chung.dieu-kien.dmn`.
+2. Quay lại khung vẽ, mở **Nhập từ tệp** (hoặc, để xem nhanh, **Mở quy trình mẫu** mở một quy trình mẫu thành bản nháp mới: Đề nghị mua sắm, Đề nghị tạm ứng, Đề nghị thanh toán), thả `app/examples/de-nghi-chung/de-nghi-chung.bpmn20.xml` cùng `de-nghi-chung.dieu-kien.dmn`.
 3. Tham chiếu chưa khớp (vai trò hay nguồn dữ liệu tổ chức chưa có) hiện chấm "?" đỏ: chọn giá trị thay thế trong hộp thoại, rồi mở lên khung vẽ.
 4. **▶ Chạy thử**, **Triển khai bản mới**, gửi một đề nghị để thấy nó chạy. **Xuất gói** tải lại gói `.zip` của quy trình vừa triển khai.
 
 ## Kịch bản phụ: vẽ một quy trình chỉ bằng ⊕
 
-Khi được hỏi "người không biết kỹ thuật tự vẽ được không". Đăng nhập `qt.quytrinh`, **Quản lý quy trình › Quy trình**, **Tạo quy trình**, **▷ Tự vẽ từ đầu**.
+Khi được hỏi "người không biết kỹ thuật tự vẽ được không". Đăng nhập `qt.quytrinh`, **Quản lý quy trình › Quy trình**, **Tạo quy trình**, **Bắt đầu từ trống**.
 
 1. Khung vẽ toàn màn hình, chỉ có mốc **Người gửi nộp hồ sơ** và hai kết quả **Được duyệt**, **Bị từ chối**. Bấm mốc đầu: trình dựng **Biểu mẫu người gửi** ba cột; thêm trường Số tiền từ cột loại trường, xem bản xem trước ở giữa, đặt thiết lập ở cột phải (**Tiêu đề** luôn có).
 2. Bấm ⊕ trên đường nối ngay sau mốc gửi để chèn khối **Duyệt**; ⊕ ở cổng "Chưa nối" để thêm nhánh. Thẻ khối hiện luôn nhóm duyệt, hạn xử lý; ô chưa điền hiện dòng nhắc xám.
@@ -195,7 +195,7 @@ Khi được hỏi "tên nhà cung cấp Kho gõ tay thì sao" hoặc "dữ li�
 6. **Bản đồ.** Quay lại **Liên thông dữ liệu**:
    - khối Kho vận có số bản ghi và phần trăm đã liên kết;
    - đường nối hai nguồn ghi số nhà cung cấp chung;
-   - phần **Việc đang chờ xác nhận** lọc theo loại việc, mỗi việc ghi người xử lý và số ngày chờ; người được giao việc thấy **Mở việc**.
+   - phần **Việc đang chờ xác nhận** lọc theo loại việc, mỗi việc ghi người xử lý và số ngày chờ; người được giao việc thấy **Xử lý**.
 
 ## Kịch bản phụ: quy chế thành đồ thị
 
@@ -249,7 +249,7 @@ Khi được hỏi "tổ chức này nhìn từ đồ thị thì ra sao, hệ th
 - **Điện thoại đã diễn tập trước khi đặt lại dữ liệu:** máy còn nhớ mốc của sổ cũ nên báo **KHÔNG XÁC MINH ĐƯỢC** ngay lần quét đầu. Trước giờ demo, mở trang kiểm chứng trên điện thoại, bấm "Quên mốc đã nhớ trên máy này" rồi "Xóa mốc và kiểm tra lại".
 - **Phiếu vừa cấp gặp sự cố:** dùng phiếu dự phòng cho phút 6:30, không thu hồi nó.
 - **Hồ sơ vừa duyệt chưa có trong Hộp đen quyết định:** tải lại trang; vẫn chưa có thì mở quyết định của phiếu dự phòng đã duyệt trước giờ demo, trang đọc giống nhau.
-- **AI tắt hoặc chậm** (chưa bật profile `ollama` hoặc model chưa tải xong; hết hạn mức hay mất mạng nếu đã bật Claude): lượt gọi model bị hủy sau khoảng một phút; luật DMN vẫn quyết định, hồ sơ mang nhãn "AI không khả dụng", người duyệt tự đọc nội dung. Ở hồi 3, nếu **Vẽ giúp tôi** không trả lời, chuyển sang **Nạp gói có sẵn** như kịch bản phụ "nạp gói trên bản sạch".
+- **AI tắt hoặc chậm** (chưa bật profile `ollama` hoặc model chưa tải xong; hết hạn mức hay mất mạng nếu đã bật Claude): lượt gọi model bị hủy sau khoảng một phút; luật DMN vẫn quyết định, hồ sơ mang nhãn "AI không khả dụng", người duyệt tự đọc nội dung. Ở hồi 3, nếu **Vẽ giúp tôi** không trả lời, chuyển sang **Nhập từ tệp** như kịch bản phụ "nạp gói trên bản sạch".
 - **Worker không chạy (BFF lỗi):** sau 2 phút, bộ hẹn giờ trong BPMN đẩy hồ sơ sang người duyệt nhưng không có kết quả luật và nhãn AI; người duyệt xem và quyết định bằng tay. Kiểm tra `docker compose logs app`.
 
 Kết quả đo AI để trả lời câu hỏi (đo bằng Claude Haiku; mô hình tại chỗ chưa được đo trên mọi bộ): [AI_EVALUATION.md](AI_EVALUATION.md#đánh-giá-sàng-lọc). Thêm quy trình bằng tệp: [ADD_A_PROCESS.md](guides/ADD_A_PROCESS.md).

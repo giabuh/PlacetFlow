@@ -11,7 +11,7 @@ page.on('pageerror', (err: Error) => { errors.push(err.message); console.error(e
 const base = 'http://127.0.0.1:' + (process.env.VITE_PORT || '5196')
 const open = (user, path) => page.goto(base + '/?as=' + user + '&instant#/' + path)
 const button = (name) => page.getByRole('button', { name, exact: typeof name === 'string' })
-const task = () => button(/Tờ trình mua máy chiếu phòng B2.04.*Xem xét/)
+const task = () => button(/Tờ trình mua máy chiếu phòng B2.04.*Xử lý/)
 const capture = async (name: string) => {
   if (process.env.CAPTURE_DIR) {
     await page.evaluate(() => document.fonts.ready)
@@ -87,14 +87,14 @@ try {
     }
   }
   await open('ctsv&staff','bang-cong-viec?kieu=dialog')
-  await button(/TS-001.*Nhập liệu/).click()
+  await button(/TS-001.*Xử lý/).click()
   await dialog.getByRole('button',{ name: /Hoàn thành|Xếp lớp/ }).last().waitFor()
   await page.locator('#f-lop').fill('K12')
   await page.locator('#f-soBuoi').fill('3')
   await button('Hoàn thành').click()
   await page.waitForFunction(() => !location.hash.includes('viec='))
-  assert.equal(await button(/TS-001.*Nhập liệu/).count(), 0)
-  await button(/TS-002.*Nhập liệu/).waitFor()
+  assert.equal(await button(/TS-001.*Xử lý/).count(), 0)
+  await button(/TS-002.*Xử lý/).waitFor()
   await open('sv','bang-cong-viec?kieu=page')
   await button(/hoãn nghĩa vụ quân sự.*Bổ sung/).click()
   await button('Gửi bổ sung').waitFor()

@@ -292,19 +292,30 @@ try {
     await seen('Bạn không có việc nào đang chờ.')
     await capture(page, 'nguoi-sua-het-viec')
 
-    // The colleague looks at it again, the sender sees how it ended.
+    // The colleague looks at it again, the sender sees how it ended. The file of a finished case still opens for both.
+    const opensFile = async () => {
+      const [answer] = await Promise.all([page.waitForResponse(/\/records\/[^/]+\/files\//), button(/^Mở Ảnh chụp chỗ hỏng/).click()])
+      assert.equal(answer.status(), 200)
+      assert.match(answer.headers()['content-type'], /^application\/pdf/)
+      await page.getByText('Đang mở…').waitFor({ state: 'detached' })
+      assert.equal(await page.getByText('Chưa mở được tệp').count(), 0)
+    }
     await page.locator('[data-block="records"]').getByText(name).click()
     await seen('Quá trình xử lý')
     await seen('Chạy êm')
     // The history begins with the application's own word for sending.
     await page.locator('main').getByText('Báo hỏng', { exact: true }).last().waitFor()
     assert.equal(await page.getByText('Gửi đề nghị').count(), 0)
+    await opensFile()
     await capture(page, 'nguoi-sua-xem-lai')
     page = senderPage
     await page.reload()
     await page.locator('[data-block="records"]').getByText(name).click()
     await seen('Quá trình xử lý')
     await seen('Nghiệm thu: đã hoàn thành')
+    // One word for the end: approved only where a review step decided.
+    await page.getByText(cost > 5000000 ? 'Đã duyệt' : 'Hoàn thành', { exact: true }).first().waitFor()
+    await opensFile()
     await capture(page, 'nguoi-gui-ket-qua')
     assert.deepEqual((await records(people.sender)).filter((r) => r.title === name).map((r) => [r.outcome, r.step]), [['approved', null]])
     console.log('Case of ' + name + ' passed: sender ' + sender + ' px, colleague ' + fitter + ' px')
@@ -328,6 +339,8 @@ try {
   await button(/MAY-01/).first().click()
   await dialog().waitFor()
   await page.waitForLoadState('networkidle')
+  // The same word as in the application: nobody approved this one.
+  await dialog().getByText('Hoàn thành', { exact: true }).waitFor()
   await capture(page, 'so-ho-so-lien-quan')
   assert.equal(await dialog().getByRole('listitem').filter({ hasText: 'Máy tiện số 1' }).filter({ hasText: 'Bảo trì thiết bị' }).count(), 1)
 
