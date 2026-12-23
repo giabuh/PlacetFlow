@@ -277,7 +277,8 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, shown: r
   async function syncAccounts(): Promise<void> {
     const res = await idp<KeycloakUser[]>(`/users?first=0&max=${PAGE}&briefRepresentation=false`)
     if (res.status !== 200) throw new Error(`company accounts: HTTP ${res.status}`)
-    const people = res.body.filter((u) => u.enabled !== false).map(gitlabUser)
+    const names = new Map((await gw<{ ma_cb: string; ho_ten: string }[]>(await bffToken(), '/data/ns_can_bo?select=ma_cb,ho_ten').catch(() => [])).map((r) => [r.ma_cb, r.ho_ten]))
+    const people = res.body.filter((u) => u.enabled !== false).map((u) => gitlabUser({ ...u, name: names.get(u.username) }))
     if (!people.length) return
     const have = new Set(((await mm<MattermostUser[]>('POST', '/users/usernames', people.map((u) => u.username))) ?? []).map((u) => u.username))
     for (const u of people.filter((p) => !have.has(p.username))) {

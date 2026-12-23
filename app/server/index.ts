@@ -36,6 +36,7 @@ import { processRoutes } from './workflow/routes.ts'
 import { definitions, managersOf } from './workflow/definitions.ts'
 import { userRoutes } from './org/users.ts'
 import { unitRoutes } from './org/units.ts'
+import { createRecordName } from './org/record-name.ts'
 import { chatRoutes } from './integrations/chat.ts'
 import { appRoutes } from './integrations/apps.ts'
 import { startChatNotifier, mattermost } from './integrations/chat-notify.ts'
@@ -203,6 +204,7 @@ type BaseCtx = {
   canvasCheck: typeof checkGraph
   onOrgChange: typeof clearOrgCache
   managersOf: typeof managersOf
+  recordName: ReturnType<typeof createRecordName>
   bundledKeys: Set<string>
   templatesDir: string
   ekg: ReturnType<typeof createImpactService>
@@ -374,7 +376,8 @@ const hopDenOutbox = deps.hopDenOutbox ?? createHopDenOutbox({ gw, bffToken, log
 const narrateBulletin = deps.narrateBulletin ?? createNarrator({ ...(isolatedAi && { chat: systemAgent.chat }), log: app.log, system: BULLETIN_SYSTEM })
 // System Hỏi đáp + Trợ lý (used by Mattermost and /api/hoi-dap/* metadata endpoints): follows LLM_PROVIDER.
 const hoiDap = deps.hoiDap ?? createHoiDap({ gw, chat: systemAgent.chat, embedder, log: app.log, duongTat: providerOf(env) === 'ollama' })
-const nhatKy = createNhatKy({ gw, bffToken, log: app.log })
+const recordName = createRecordName({ gw, bffToken })
+const nhatKy = createNhatKy({ gw, bffToken, log: app.log, recordName })
 const aiQueue = createQueue()
 const troLy = createTroLy({ hoiDap, queue: aiQueue, nhatKy })
 // Dedicated Web Assistant stack: inherits system config when WEB_ASSISTANT_LLM_* is unset, or runs on its own provider/model (e.g. Haiku) without affecting Mattermost, screening, builder or page narrators.
@@ -403,7 +406,7 @@ const routeDeps: AppDeps = isolatedAi ? { ...deps, chat: deps.chat ?? systemAgen
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps: routeDeps, aiLimit, words, w, W,
   draftForm, suggestClarification, webSuggestClarification, internalWebSurfaceToken, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, hopDenOutbox, live, liveTiming: deps.liveTiming, lienThong, phieu, shown, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyWeb, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc,
+  onOrgChange: clearOrgCache, managersOf, recordName, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, hopDenOutbox, live, liveTiming: deps.liveTiming, lienThong, phieu, shown, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyWeb, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc,
   reissue: deps.reissue ?? reissue, reissueFields: deps.reissueFields ?? reissueFields, tokenFor, verifyUser } as Ctx
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
