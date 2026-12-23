@@ -93,6 +93,23 @@ test('the sender finds their own answer on the case page; everybody else reads w
   other.m.unmount()
 })
 
+test('a supplement stays on the case and says it was sent; it is not told as a step closed by somebody else', async () => {
+  let sent = false
+  const row = () => ({ ...sample.record!.row, mine: true, taskId: sent ? null : 'mau-viec-1' })
+  const { m, route } = await open('#/ung-dung/nhap-kho/ho-so/mau-1', { '/workspaces/nhap-kho/records/mau-1': () => ({ ...sample.record!, row: row() }),
+    '/requests/mau-1/timeline': () => timeline({ done: false, status: 'Bổ sung', taskId: sent ? null : 'mau-viec-1', steps: [{ id: 's', name: 'Duyệt', state: 'done', decision: 'bo-sung', comment: 'Ghi lại số', byName: 'Bình', at: '2026-12-01T00:00:00Z' }] }),
+    '/tasks/mau-viec-1': () => ({ ...(answers['/tasks/mau-viec-1']!() as object), mode: 'supplement', changes: [] }) })
+  assert.match(m.text, /Bình cần bạn bổ sung/)
+  await type(m, 'f-counted', '5')
+  sent = true
+  await m.press('Gửi bổ sung')
+  await settle(m)
+  assert.equal(route.value.name, 'appCase')
+  assert.match(m.text, /Đã gửi bổ sung\. .* sẽ được xem lại\./)
+  assert.ok(!m.text.includes('không còn chờ bạn xử lý') && !m.el('f-counted'))
+  m.unmount()
+})
+
 // The fake page has no focus of its own: this one records where it went. Only names are compared, never the elements.
 function keyboard(m: Awaited<ReturnType<typeof open>>['m'], rows: () => { dataset: { case: string }; focus: () => void }[] = () => []) {
   const root = m.find((p) => p.tabindex === '-1' && String(p.class).includes('scroll-mt-below-topbar'))! as unknown as { focus: () => void; querySelectorAll: () => unknown[] }

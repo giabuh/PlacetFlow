@@ -58,7 +58,7 @@ defineExpose({ arrive: () => panel.value?.arrive() })
         <UiButton :disabled="!!busy" icon="download" @click="downloadPaper">{{ revoked ? 'Tải bản đã thu hồi' : 'Tải PDF' }}</UiButton>
         <BlockedTab v-if="blocked?.id === timeline.documentId" :url="blocked.url" />
       </template>
-      <UiButton v-if="startable" id="send-again" variant="primary" :disabled="!!busy" @click="correct">{{ timeline.status === 'Từ chối' || revoked ? 'Sửa và gửi lại' : `Tạo ${t('deNghi')} mới` }}</UiButton>
+      <UiButton v-if="startable" id="send-again" variant="primary" :disabled="!!busy" @click="correct">{{ timeline.status === 'Từ chối' || revoked ? 'Sửa và gửi lại' : apps.get(startable.key)?.create ?? `Tạo ${t('deNghi')} mới` }}</UiButton>
       <WithdrawRequest v-if="timeline.canWithdraw" :id="id" :title="title" :disabled="!!busy" :call-api="callApi" @changed="emit('withdrawn')" />
     </template>
   </CaseState>
