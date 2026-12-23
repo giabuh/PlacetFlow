@@ -23,6 +23,21 @@ export function defaultProblems(doc: Document): string[] {
     .map((e) => `Bước ${nameOf(e)} có đường mặc định không hợp lệ: chỉ rẽ nhánh được có đường mặc định, và phải là đường ra của chính nó`)
 }
 
+// Where a case may go on two ways at once.
+const splitProblems = (e: Element, out: Element[]): string[] => {
+  const problems: string[] = []
+  if (e.localName !== 'exclusiveGateway' && out.length > 1) {
+    const answers = out.map((f) => ANSWER.exec(byTag(f, NS.bpmn, 'conditionExpression')[0]?.textContent!.trim() ?? '')?.[1])
+    if (answers.includes(undefined) || new Set(answers).size !== answers.length) problems.push(`Bước ${nameOf(e)} có nhiều đường ra có thể đi cùng lúc: hãy nối tới một rẽ nhánh rồi mới chia đường`)
+  }
+  if (e.localName === 'boundaryEvent' && !['', 'true'].includes(e.getAttribute('cancelActivity') ?? '')) problems.push(`Hẹn giờ ${nameOf(e)} không dừng bước đang chờ nên quy trình đi hai đường cùng lúc: hãy bỏ cancelActivity="false"`)
+  return problems
+}
+export function splits(doc: Document): boolean {
+  const { nodes, flowsFrom } = parts(doc)
+  return nodes.some((e) => splitProblems(e, flowsFrom(e)).length > 0)
+}
+
 export function pathProblems(doc: Document): string[] {
   const { nodes, flowsFrom } = parts(doc)
   const problems: string[] = []
@@ -34,13 +49,8 @@ export function pathProblems(doc: Document): string[] {
     if (conditions.length > 1 || conditions.some((c) => c.parentNode !== f)) problems.push(`Đường ${nameOf(f)} chỉ được có một điều kiện`)
   }
   for (const e of nodes) {
-    const out = flowsFrom(e)
-    if (e.localName !== 'exclusiveGateway' && out.length > 1) {
-      const answers = out.map((f) => ANSWER.exec(byTag(f, NS.bpmn, 'conditionExpression')[0]?.textContent!.trim() ?? '')?.[1])
-      if (answers.includes(undefined) || new Set(answers).size !== answers.length) problems.push(`Bước ${nameOf(e)} có nhiều đường ra có thể đi cùng lúc: hãy nối tới một rẽ nhánh rồi mới chia đường`)
-    }
+    problems.push(...splitProblems(e, flowsFrom(e)))
     if (e.localName === 'boundaryEvent') {
-      if (!['', 'true'].includes(e.getAttribute('cancelActivity') ?? '')) problems.push(`Hẹn giờ ${nameOf(e)} không dừng bước đang chờ nên quy trình đi hai đường cùng lúc: hãy bỏ cancelActivity="false"`)
       if (all(e.childNodes).filter((c) => c.nodeType === 1 && (c as Element).localName.endsWith('EventDefinition')).length !== 1) problems.push(`Hẹn giờ ${nameOf(e)} cần đúng một thời hạn`)
     }
     if (e.localName !== 'userTask') continue

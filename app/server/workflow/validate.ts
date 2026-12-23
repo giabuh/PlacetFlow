@@ -8,9 +8,9 @@ import { HttpError } from '../errors.ts'
 import { availableTemplates } from './templates.ts'
 import { DEVICE_KINDS, NS, DI_NS, parseXml, all, byTag, walk, dataObjects, isReview, formRights, startForm, fieldKindsOf, passkeyStepsOf, fieldHints, parseLookups, parseWrite, screeningConfig, parsePlugin, hintLines, HINT_MAX } from './bpmn.ts'
 import { flowGraph, outcomeOf } from './progress.ts'
-import { defaultProblems, pathProblems } from './single-path.ts'
+import { defaultProblems, pathProblems, splits } from './single-path.ts'
 import { isSystemProcess } from './system.ts'
-import { EDITED, openWays, rewrites, rewriteText, unapprovedText, unapprovedWays, writeUses, type Out } from './approved-way.ts'
+import { EDITED, againstText, answersAgainst, openWays, rewrites, rewriteText, unapprovedText, unapprovedWays, writeUses, type Out } from './approved-way.ts'
 import { HANG_CHO, UU_TIEN_EXPR, switchProblems, bienSinhRa, personalOf, hangChoOf } from './cong-khai.ts'
 import { ENUM_ID, GROUP, CONTROL, ID } from '../builder/spec.ts'
 import { CODE } from '../canvas/output-values.ts'
@@ -566,15 +566,14 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
 
 const WRITE_PLACE = 'Bước "Ghi vào dữ liệu phòng ban" phải nằm sau bước duyệt và chỉ dẫn tới kết quả được duyệt'
 
-// Where write and issuing steps stand: only behind an approval that approved, and a write step only on the way to an approved end.
+// Where an answer leads: a refusal never only to approved ends, an approval never only to rejected ones. And where write and issuing
+// steps stand: only behind an approval that approved, and a write step only on the way to an approved end.
 // Kept out of checkLanguage: a file that breaks this still opens on the canvas, which names the step and the way to change.
 function placesOf(doc: Document): { problems: string[]; warnings: string[] } {
   const g = flowGraph(doc)
   const byTopic = (topic: string): string[] => byTag(doc, NS.bpmn, 'serviceTask').filter((t) => t.getAttributeNS(NS.flowable, 'topic') === topic).map((t) => t.getAttribute('id') as string)
   const writes = byTopic('ghi-du-lieu'), issues = byTopic('issue-document')
-  const defaults = defaultProblems(doc)
-  if (!(writes.length + issues.length)) return { problems: defaults, warnings: [] }
-  const paths = [...defaults, ...pathProblems(doc)]
+  const paths = [...defaultProblems(doc), ...(writes.length + issues.length ? pathProblems(doc) : [])]
   if (g.start === null) return { problems: paths, warnings: [] }
   const endsFrom = (id: string): string[] => {
     const seen = new Set<string>([id])
@@ -625,7 +624,9 @@ function placesOf(doc: Document): { problems: string[]; warnings: string[] } {
     }
     return rewrites([...g.nodes.keys()], waysFrom, fieldsOf, id).filter((r) => !used || used.has(r.field)).map((r) => rewriteText(r, form.get(r.step)!.get(r.field) || r.field, id, nameOf))
   })
-  return { problems: [...paths, ...problems], warnings }
+  // On two ways at once, the end one of them comes to is not how the case ends.
+  const against = splits(doc) ? [] : answersAgainst(g.start, waysFrom, (id) => (g.nodes.get(id)!.kind === 'endEvent' ? outcomeOf(id) : null)).map((a) => againstText(a, nameOf))
+  return { problems: [...paths, ...against, ...problems], warnings }
 }
 export const placeProblems = (doc: Document): string[] => placesOf(doc).problems
 export const placeWarnings = (doc: Document): string[] => placesOf(doc).warnings
