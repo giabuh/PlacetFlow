@@ -36,6 +36,7 @@ type SealBody = {
   graph: { version?: number; syncedAt?: string | null; syncError?: boolean; nguonCu?: unknown[] } | null
   impact: { budget?: { approved: number }; factors: Array<Record<string, unknown>>; goiY: { muc: string; ketLuan: string; chips: Array<{ ma: string; muc: string; nhan: string }> } } | null
   hienThi?: string
+  daGui?: boolean
   tinhToan?: SealBody['impact']
   loi?: string
   quyChe?: unknown
@@ -115,7 +116,7 @@ test('inbox levels: nothing to do costs no call, the submitter\'s own step gets 
   assert.equal(await service.levelOf(REVIEWER, plain, { initiator: 'sv1' }), null)
   const supplement = { ...TASK, id: 't3', assignee: 'nv.mkt' }
   assert.deepEqual([...await service.levelsFor(REVIEWER, [TASK, supplement, plain])], [['t1', { level: 'trung-binh', failed: false }]])
-  assert.deepEqual((await service.levelOf(REVIEWER, TASK, VARS))!.budget, { key: 'mkt:2026', remaining: 555_000_000, amount: 45_000_000 }, 'what a batch adds up')
+  assert.deepEqual((await service.levelOf(REVIEWER, TASK, VARS))!.budget, { key: 'mkt:2026', limit: 600_000_000, remaining: 555_000_000, amount: 45_000_000 }, 'what a batch adds up')
   const noAmount = { ...TASK, id: 't4', variables: list({ ...VARS, soTien: '' }) }
   assert.deepEqual(await service.levelOf(REVIEWER, noAmount, { ...VARS, soTien: '' }), { level: null, failed: true }, 'unreadable facts are a failure, not "no data"')
   assert.deepEqual([...await service.levelsFor(REVIEWER, [noAmount])], [['t4', { level: null, failed: true }]])
@@ -155,12 +156,12 @@ test('the seal says what was on the screen: these figures, older ones this serve
   const over: HarnessOver = {}
   const { service, bump } = harness(over)
   const task = { ...TASK, name: 'S' }
-  const { dau } = await service.impactFor(USER, TASK, VARS) as TaskImpactResponse
   const seal = async (seen?: string | null) => await service.sealFor(USER, task, VARS, {}, seen) as SealBody
 
   const none = await seal(null)
   assert.deepEqual([none.hienThi, none.impact], ['chua-hien', null])
   assert.ok(none.tinhToan!.factors.length, 'what the server worked out is kept, apart from what was seen')
+  const { dau } = await service.impactFor(USER, TASK, VARS) as TaskImpactResponse
   assert.deepEqual([(await seal('0123456789abcdef')).hienThi, (await seal('0123456789abcdef')).impact], ['khong-khop', null], 'a name this server never gave')
   assert.equal((await seal()).hienThi, 'khong-ro', 'decided away from the case page')
   const other = await service.sealFor({ username: 'gd', name: 'G' }, { ...task, id: 't9' }, { ...VARS, soTien: 1_000_000 }, {}, dau) as SealBody
@@ -177,6 +178,30 @@ test('the seal says what was on the screen: these figures, older ones this serve
   bump()
   const down = await seal(dau)
   assert.deepEqual([down.hienThi, down.impact!.budget!.approved, down.loi], ['da-hien', 0, 'Không đọc được đồ thị lúc quyết định'])
+})
+
+test('"not on the page" is not sealed as such about figures this server sent to that person for that task', async () => {
+  const over: HarnessOver = {}
+  const { service, bump } = harness(over)
+  const task = { ...TASK, name: 'S' }
+  const seal = async (seen?: string | null, user = USER, at = task) => await service.sealFor(user, at, VARS, {}, seen) as SealBody
+  await service.impactFor(USER, TASK, VARS, { tomTat: false })
+  assert.deepEqual([(await seal(null)).hienThi, 'daGui' in await seal(null)], ['chua-hien', false], 'the short form is not the case page')
+
+  await service.impactFor(USER, TASK, VARS)
+  const denied = await seal(null)
+  assert.deepEqual([denied.hienThi, denied.daGui, denied.impact], ['khong-khop', true, null])
+  assert.ok(denied.tinhToan, 'the figures are kept')
+  const silent = await seal()
+  assert.deepEqual([silent.hienThi, silent.daGui], ['khong-ro', true])
+  assert.equal((await seal('0123456789abcdef')).daGui, true)
+  for (const other of [await seal(null, { username: 'gd', name: 'G' }), await seal(null, USER, { ...task, id: 't9' })])
+    assert.deepEqual([other.hienThi, 'daGui' in other], ['chua-hien', false], 'sent to somebody else, or for another task')
+
+  over.sliceDown = true
+  bump()
+  const down = await seal(null)
+  assert.deepEqual([down.hienThi, down.daGui, down.loi], ['khong-khop', true, 'Không đọc được đồ thị lúc quyết định'])
 })
 
 test('figures come at once with the fixed sentence while a model words them; its sentence is asked for apart', async () => {
