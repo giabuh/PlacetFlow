@@ -194,6 +194,7 @@ a:hover, .pf-v5-c-button.pf-m-link:hover { color: var(--color-blue-deep); text-d
 .pf-v5-c-alert__title { font-weight: 500; }
 
 #kc-info, #kc-info-wrapper, #kc-content-wrapper { color: var(--color-fog); }
+#kc-info { margin-top: 16px; }
 #kc-form-options, #kc-registration { font-size: var(--text-body); }
 
 @media (max-width: 520px) {
