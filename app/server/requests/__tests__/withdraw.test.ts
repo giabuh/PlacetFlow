@@ -216,3 +216,13 @@ test('someone is first after the withdrawal left its mark: the mark goes too', a
   const told = await f.withdraw('an')
   assert.deepEqual([told.status, told.body.code, f.suspended.size, 'lastWithdrawer' in f.state.cases[0].vars], [409, 'withdraw-late', 0, false])
 })
+
+test('a withdrawal that never got to suspend the case leaves no mark, so a later suspension stands', async (t) => {
+  const f = await fixture(t), on = 'PUT /workflow/runtime/process-instances/c1'
+  f.world.fail = [on, on, on]
+  assert.equal((await f.withdraw('an')).body.code, 'withdraw-uncertain')
+  assert.equal('lastWithdrawer' in f.state.cases[0].vars, false)
+  f.suspended.add('c1')
+  assert.equal((await f.act('kho.moi')).status, 409)
+  assert.deepEqual([f.state.cases[0].end, f.suspended.has('c1')], [undefined, true])
+})
