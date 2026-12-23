@@ -49,6 +49,20 @@ export function pinDecisions(bpmn: string, dmns: readonly PackageXmlFile[]): { b
   return { bpmn: serializeXml(doc), dmns: outDmns, pinned }
 }
 
+// The other way: a deployed package as its author wrote it, so it can be corrected and uploaded again (a pinned key is refused there).
+const PINNED = new RegExp(`__[0-9a-f]{${HASH_HEX}}$`)
+export function unpinDecisions(bpmn: Document, dmns: readonly PackageXmlFile[]): { bpmn: string; dmns: PackageXmlFile[] } {
+  const doc = parseXml(serializeXml(bpmn))
+  const unpin = (node: Element | undefined) => { if (node) node.textContent = node.textContent!.trim().replace(PINNED, '') }
+  for (const s of byTag(doc, NS.flowable, 'string')) if ((s.parentNode as Element).getAttribute('name') === 'decisionTableReferenceKey') unpin(s)
+  for (const d of byTag(doc, NS.bpmn, 'dataObject')) if (d.getAttribute('id') === 'screeningRule') unpin(byTag(d, NS.flowable, 'value')[0])
+  return { bpmn: serializeXml(doc), dmns: dmns.map(({ name, xml }) => {
+    const table = parseXml(xml)
+    for (const d of byTag(table, NS.dmn, 'decision')) d.setAttribute('id', d.getAttribute('id')!.replace(PINNED, ''))
+    return { name, xml: serializeXml(table) }
+  }) }
+}
+
 // BPMN first, then the DMN files by name: the order they were uploaded in does not change the name.
 export const bundleName = (key: string, files: readonly PackageXmlFile[]): string =>
   `${key}@${hash([...files.filter(isBpmn), ...files.filter((f) => !isBpmn(f)).sort(byName)].map((f) => f.xml).join('\u0000'))}`

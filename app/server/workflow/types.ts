@@ -286,7 +286,8 @@ export type AdminProcessRow = {
   hasSpec: boolean
   health: ProcessHealth | null
   app?: { pages: number } // an application (it declares giaoDien), and how many pages were arranged by hand
-  refusals?: string[] // why the next publication would refuse it: a write or an issue that can be reached without an approval
+  refusals?: string[] // why the next publication would refuse it: a write or an issue that can be reached without an approval, or a shape that allows it
+  fixIn?: 'file' // with refusals: the canvas can only show it, so the BPMN file has to be corrected and uploaded again
 }
 
 export type AdminProcessesResponse = AdminProcessRow[]

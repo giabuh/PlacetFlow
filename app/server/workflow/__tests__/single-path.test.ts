@@ -35,6 +35,8 @@ const REFUSED: [string, string, RegExp][] = [
   ['a default way that belongs to another branch', OK.replace('default="fr"', 'default="fs"'), /gw.*mặc định/],
   ['a step that only shows the decision', flow('fs', 'start', 'a') + A + GW.replace('targetRef="end-rejected"', 'targetRef="c"') + task('c', 'Xem lại', DECISION.replace('type="enum"', 'type="enum" writable="false"')) + flow('fw', 'gw', 'w', "decision == 'duyet'") + flow('fc', 'c', 'w'), /Duyệt một.*khi chưa ai duyệt/],
   ['a step whose decision is hidden', flow('fs', 'start', 'c') + task('c', 'Xem lại', DECISION.replace('type="enum"', 'type="enum" readable="false"')) + flow('fc', 'c', 'w'), /duyệt/],
+  // The engine takes a value for it all the same.
+  ['a hidden decision behind an approval', OK.replace('sourceRef="gw" targetRef="w"', 'sourceRef="gw" targetRef="c"') + task('c', 'Xem lại', DECISION.replace('type="enum"', 'type="enum" writable="true" readable="false"')) + flow('fc', 'c', 'w'), /Xem lại.*ẩn/],
   ['two ways out of the start', OK + flow('fs2', 'start', 'c') + task('c', 'Duyệt hai') + flow('fc', 'c', 'end-rejected'), /start.*cùng lúc/],
   ['two ways out of an approval', OK + flow('f2', 'a', 'end-rejected'), /Duyệt một.*cùng lúc/],
   ['two conditions that can both hold', flow('fs', 'start', 'a', "title == 'x'") + flow('fs2', 'start', 'c', "note == 'y'") + A + GW + flow('fw', 'gw', 'w', "decision == 'duyet'") + task('c', 'Duyệt hai') + flow('fc', 'c', 'end-rejected'), /start.*cùng lúc/],

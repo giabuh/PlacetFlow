@@ -9,7 +9,8 @@ import type { GwOptions } from '../infra/platform.ts'
 import { HttpError } from '../errors.ts'
 import { readFileSync } from 'node:fs'
 import { SOURCES } from '../../test/support/test-sources.ts'
-import { bundleName } from '../workflow/deploy.ts'
+import { bundleName, pinDecisions } from '../workflow/deploy.ts'
+import { readZip } from '../../web/src/features/canvas/model/zip-read.ts'
 import { NOT_ADMIN } from '../workflow/ownership.ts'
 import { validateBpmn } from '../workflow/validate.ts'
 import { ORG_NAME, NATIONAL_HEADER, clearConfigCache } from '../org/config.ts'
@@ -1105,6 +1106,9 @@ test('the admin list says which release in use would be refused today, only to i
     if (path.startsWith('/workflow/runtime/process-instances?processDefinitionKey=')) return { total: 0, data: [] }
     if (path.startsWith('/workflow/repository/deployments/')) return { deploymentTime: '2026-10-01T00:00:00.000Z' }
     if (path.startsWith('/workflow/management/deadletter-jobs?')) return { total: 0, data: [] }
+    // The canvas reads a process with its tables.
+    if (path.startsWith('/workflow-dmn/dmn-repository/decisions?key=')) return { data: [{ deploymentId: 'dmn1', resourceName: 'duyet-de-cuong.dieu-kien.dmn' }] }
+    if (path.startsWith('/workflow-dmn/dmn-repository/deployments/dmn1/')) return readFileSync(new URL('../../processes/duyet-de-cuong.dieu-kien.dmn', import.meta.url), 'utf8')
   })
   state.route = async (path, opts) => { const found = await plain(path, opts); return opts.raw && typeof found === 'string' ? unattended(found) : found }
   const rows = (await call('/api/admin/processes', undefined, 'GET')).json()
@@ -1115,6 +1119,62 @@ test('the admin list says which release in use would be refused today, only to i
   assert.deepEqual(state.writes.filter((w) => !w.path.startsWith('/workflow/query/')), [], 'reading changes nothing')
   state.route = plain
   assert.equal('refusals' in (await call('/api/admin/processes', undefined, 'GET')).json()[0], false)
+  // Where it can be put right: on the canvas when that can change it, else in the file.
+  assert.equal(rows[0].fixIn, 'file', 'a second way out of the start cannot be drawn')
+  const refusalIssues = (xml: string) => xml.replace(/(<sequenceFlow [^>]*targetRef=")end-rejected("[^>]*>\s*<conditionExpression[^>]*>\$\{decision == 'tu-choi'\})/, '$1issue$2')
+  state.route = async (path, opts) => { const found = await plain(path, opts); return opts.raw && typeof found === 'string' && found.includes('<process') ? refusalIssues(found) : found }
+  const [drawn] = (await call('/api/admin/processes', undefined, 'GET')).json()
+  assert.ok(drawn.refusals.length)
+  assert.equal('fixIn' in drawn, false)
+})
+
+// Whoever has to correct a file may no longer have it: what is downloaded, once corrected, is what the upload takes.
+test('the file of the release in use is downloaded, corrected and uploaded again; nobody but its managers learns it exists', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'qt.daotao', roles: ['quan-tri-quy-trinh', 'phong-dao-tao'], token: 'user' } })
+  const source = (name: string) => readFileSync(new URL('../../processes/' + name, import.meta.url), 'utf8')
+  // As the engine holds it: table keys pinned, and a second way out of the start from before the rule.
+  const live = pinDecisions(source('duyet-de-cuong.bpmn20.xml'), [{ name: 'duyet-de-cuong.dieu-kien.dmn', xml: source('duyet-de-cuong.dieu-kien.dmn') }])
+  const FORK = '<sequenceFlow id="lac" sourceRef="start" targetRef="issue"/>'
+  const [pinned] = live.pinned.values()
+  let tables = true
+  state.roles = ['phong-dao-tao']
+  const forms: FormData[] = []
+  state.route = (path, opts) => {
+    if (path === '/workflow/repository/process-definitions?key=duyet-de-cuong&latest=true') return { total: 1, data: [{ id: 'duyet-de-cuong:1:1', key: 'duyet-de-cuong', version: 1, deploymentId: 'dep1' }] }
+    if (path.startsWith('/workflow/repository/process-definitions?key=')) return { total: 0, data: [] }
+    if (path.startsWith('/workflow/repository/process-definitions/duyet-de-cuong%3A1%3A1')) return live.bpmn.replace('</process>', FORK + '</process>')
+    if (path === '/workflow-dmn/dmn-repository/decisions?key=' + pinned) return tables ? { total: 1, data: [{ deploymentId: 'dmn1', resourceName: 'duyet-de-cuong.dieu-kien.dmn' }] } : { total: 0, data: [] }
+    if (path.startsWith('/workflow-dmn/dmn-repository/decisions?key=')) return { total: 0, data: [] }
+    if (path.startsWith('/workflow-dmn/dmn-repository/deployments/dmn1/')) return live.dmns[0]!.xml
+    if (path === '/workflow/repository/deployments/dep1') return { id: 'dep1', name: 'cu' }
+    if (opts.form) { forms.push(opts.form as FormData); return { id: 'dep2' } }
+  }
+  const FILE = '/api/admin/processes/duyet-de-cuong/file'
+  const res = await call(FILE, undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual([res.headers['cache-control'], res.headers['x-content-type-options'], res.headers['content-disposition']], ['no-store', 'nosniff', "attachment; filename*=UTF-8''duyet-de-cuong.zip"])
+  assert.deepEqual(state.writes, [], 'reading changes nothing')
+  const files = await readZip(new Uint8Array(res.rawPayload))
+  assert.deepEqual(files.map((f) => f.name), ['duyet-de-cuong.bpmn20.xml', 'duyet-de-cuong.dieu-kien.dmn'])
+  assert.ok(files.every((f) => !/__[0-9a-f]{32}/.test(f.content)), 'the keys of the engine are not in it')
+  const asIs = (await call('/api/admin/processes/preview', { files })).json()
+  assert.equal(asIs.ok, false)
+  assert.ok(asIs.problems.every((p: string) => /cùng lúc|duyệt/.test(p)), asIs.problems.join('; '))
+  const corrected = files.map((f) => ({ ...f, content: f.content.replace(/<sequenceFlow id="lac"[^>]*\/>/, '') }))
+  const sent = await call('/api/admin/processes', { files: corrected })
+  assert.equal(sent.statusCode, 200, sent.body)
+  assert.equal(forms.length, 2, 'the table and the process')
+  // One answer for a person who administers nothing, a manager of another process, and a key nobody has.
+  const answers = []
+  for (const [roles, url] of [[['phong-dao-tao'], FILE], [['quan-tri-quy-trinh', 'ctsv'], FILE], [['quan-tri-quy-trinh', 'phong-dao-tao'], '/api/admin/processes/khong-co/file'], [['quan-tri-quy-trinh', 'phong-dao-tao'], '/api/admin/processes/xac-nhan-lien-thong/file']] as const) {
+    state.user = { username: 'x', roles: [...roles], token: 'user' }
+    const no = await call(url, undefined, 'GET')
+    answers.push([no.statusCode, no.json().message])
+  }
+  assert.deepEqual(answers, Array(4).fill([404, 'Không tìm thấy quy trình']))
+  // Never half a package: without a table it could not be uploaded again.
+  tables = false
+  assert.equal((await call(FILE, undefined, 'GET')).statusCode, 503)
 })
 
 test('the admin list adds stuck indicators: dead letters over every version, the oldest review task, and null on a failed read', async (t) => {

@@ -17,6 +17,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import TacDong from '../thay-doi/TacDong.vue'
 import { processTitle, roleName, type RoleCatalogItem } from '../../layout/nav.ts'
+import FixFile from './FixFile.vue'
 import { processHealth } from './admin-health.ts'
 import { adminRows, canvasOf, releaseOf, type AdminRow, type StudioRow } from './admin-apps.ts'
 import { dropDraft, newDraftBase } from '../canvas/model/session.ts'
@@ -85,9 +86,12 @@ const openImpact = (row: AdminRow) => run('Đang tải…', async () => {
   }
 })
 
-// Why the next publication would refuse what runs now (deployed before the rule). Nothing is changed here; the canvas is where it is put right.
+// Why the next publication would refuse what runs now (deployed before the rule). It is put right on the canvas, or in its file when the canvas can only show it.
 const refused = ref<AdminRow | null>(null)
 const putRight = () => { const row = refused.value!; refused.value = null; open(row, 'flow') }
+const post = (path: string, body: unknown) => api(path, { method: 'POST', body })
+const readFile = (path: string) => api<Blob>(path, { raw: true })
+const corrected = () => { refused.value = null; return run('Đang tải…', loadDeployed) }
 
 // Stuck automated steps (Flowable dead-letter jobs) of one process: inspect failing step and retry it.
 const stuck = ref<StuckModal | null>(null) // { key, name, items, error }
@@ -171,7 +175,8 @@ watch(inject(RELOAD)!, load)
       <p v-if="leftover.draft.at" class="text-small text-slate">Lưu lúc {{ dateTime(leftover.draft.at as number) }}</p>
       <UiButton id="leftover-later" variant="link" class="self-start" @click="later">Để lại, tạo mới</UiButton>
     </UiDialog>
-    <UiDialog v-if="refused" open wide :title="`Điểm cần sửa: ${processTitle(refused)}`" :description="`Bản đang dùng vẫn chạy như cũ. Lần phát hành sau sẽ bị từ chối cho tới khi ${t('quyTrinh')} được sửa.`"
+    <FixFile v-if="refused?.fixIn === 'file'" :row="refused" :ask="post" :read="readFile" @close="refused = null" @sent="corrected" />
+    <UiDialog v-else-if="refused" open wide :title="`Điểm cần sửa: ${processTitle(refused)}`" :description="`Bản đang dùng vẫn chạy như cũ. Lần phát hành sau sẽ bị từ chối cho tới khi ${t('quyTrinh')} được sửa.`"
       confirm-label="Mở trên khung vẽ" cancel-label="Đóng" @close="refused = null" @confirm="putRight">
       <ul class="flex flex-col gap-2">
         <li v-for="why in refused.refusals" :key="why" class="rounded-card border border-ash p-3 text-small wrap-anywhere">{{ why }}</li>

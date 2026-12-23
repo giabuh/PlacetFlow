@@ -28,6 +28,7 @@ import { NOTE_CODES } from '../builder/proposal-repair.ts'
 import { CONTROL } from '../builder/spec.ts'
 import { zipStore } from './zip.ts'
 import { VIEW_FILE, viewFile, withView } from './view-file.ts'
+import { deployedTables } from './deployed.ts'
 import { listTemplates, readTemplate } from './templates.ts'
 import { packageFiles } from '../builder/build.ts'
 import { validatePackage, validateBpmn, approverOutputs, MAX_PROCESS_KEY } from '../workflow/validate.ts'
@@ -262,27 +263,7 @@ export function canvasRoutes(
     if (!manages(req.user.roles, managersOf!(current.managedBy ? await definitionXml!(svc, current.managedBy) : doc))) throw new HttpError(403, `${words.T('quyTrinh')} này do nhóm khác quản lý`)
     const sources: CanvasSources = await loadSources(gw, svc)
     const templates: string[] = availableTemplates()
-    const keys = [...new Set((byTag(doc, NS.flowable, 'string') as Element[]).filter((s) => (s.parentNode as Element).getAttribute('name') === 'decisionTableReferenceKey')
-      .map((s) => s.textContent!.trim()))]
-    const missing: string[] = []
-    const files = new Map<string, CanvasDmnFile | null>() // "<deploymentId>\n<resourceName>" -> { name, xml } | null, one read per resource
-    for (const key of keys) {
-      try {
-        const found = ((await gw(svc, `/workflow-dmn/dmn-repository/decisions?key=${enc(key)}`)) as { data?: { deploymentId: string; resourceName: string }[] }).data?.[0]
-        if (!found) { missing.push(key); continue }
-        const id = `${found.deploymentId}\n${found.resourceName}`
-        if (!files.has(id)) {
-          files.set(id, null)
-          const xml = await gw(svc, `/workflow-dmn/dmn-repository/deployments/${enc(found.deploymentId)}/resourcedata/${enc(found.resourceName)}`, { raw: true }) as string
-          files.set(id, { name: found.resourceName, xml })
-        }
-        if (!files.get(id)) missing.push(key)
-      } catch (err) {
-        req.log.warn({ err, detail: (err as { detail?: unknown }).detail, key }, 'deployed decision unavailable')
-        missing.push(key)
-      }
-    }
-    const dmns = [...files.values()].filter(Boolean) as CanvasDmnFile[]
+    const { dmns, missing } = await deployedTables(gw, svc, doc, req.log)
     const { graph, diagram } = packageToGraph({ bpmn: serializeXml(doc), dmns }, { sources, templates, plugins: await loadPlugins(req) })
     graph.process.keySource = 'deployed'
     if (missing.length) {

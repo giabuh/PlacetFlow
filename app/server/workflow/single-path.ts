@@ -51,6 +51,8 @@ export function pathProblems(doc: Document): string[] {
     if (decisions.length > 1 || (review && !(decisions[0]!.getAttribute('type') === 'enum' && decisions[0]!.getAttribute('required') === 'true' && byTag(decisions[0]!, NS.flowable, 'value').length))) {
       problems.push(`Bước duyệt ${nameOf(e)} cần đúng một mục quyết định, bắt buộc, chọn từ danh sách`)
     }
+    // The app never offers it, but the engine takes a value for it: an answer nobody was asked for.
+    if (decisions.some((p) => p.getAttribute('readable') === 'false' && p.getAttribute('writable') !== 'false')) problems.push(`Bước ${nameOf(e)} có mục quyết định bị ẩn: hãy cho hiện mục này, hoặc đặt chỉ đọc bằng writable="false"`)
     if (!review && fields.some((p) => ['comment', 'exceptionNote'].includes(p.getAttribute('id')!) && p.getAttribute('writable') !== 'false')) problems.push(`Bước ${nameOf(e)} không có quyết định để chọn nên không được ghi ý kiến hoặc lý do ngoại lệ`)
   }
   return problems

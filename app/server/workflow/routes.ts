@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Process administration: list what is deployed, upload a BPMN with its DMN tables through the validator, and preview
 // a package before it replaces a version.
-import type { FastifyInstance } from 'fastify'
+import type { FastifyBaseLogger, FastifyInstance } from 'fastify'
 import type { Ctx } from '../index.ts'
 import type { AuthUser } from '../infra/platform.ts'
 import type { AdminProcessRow, AdminProcessesResponse, DeadLettersResponse, DeployProcessResponse, FlowGraphJson, FlowableJob, FlowablePage, FlowableProcessDefinition, PackageXmlFile, PreviewProcessResponse, RetryDeadLetterResponse, RoleRow, SourceRegistry } from './types.ts'
@@ -9,13 +9,16 @@ import { HttpError } from '../errors.ts'
 import { newestDefinitions } from './newest.ts'
 import { isSystemProcess } from './system.ts'
 import { processName } from './forms.ts'
-import { parseXml, byTag, dataObjects, NS } from './bpmn.ts'
+import { parseXml, serializeXml, byTag, dataObjects, NS } from './bpmn.ts'
 import { endWarnings, flowGraph, graphJson } from './progress.ts'
 import { manages } from './ownership.ts'
 import { loadSources } from '../sources/lookup.ts'
-import { deployPackage, pluginsFor, checkPackageFiles, uploadedFiles, latestIsSame } from './deploy.ts'
+import { deployPackage, pluginsFor, checkPackageFiles, uploadedFiles, latestIsSame, unpinDecisions } from './deploy.ts'
 import { placeProblems, placeWarnings, validatePackage } from './validate.ts'
 import { checkUploadedSpec } from '../builder/routes.ts'
+import { deployedTables } from '../canvas/deployed.ts'
+import { zipStore } from '../canvas/zip.ts'
+import { sendStored } from '../infra/stored-file.ts'
 import { checkGraphShape } from '../canvas/check.ts'
 import { availableTemplates } from './templates.ts'
 import { loadConfig } from '../org/config.ts'
@@ -42,6 +45,16 @@ async function refuseUnknownGroups(svc: string, bpmn: string): Promise<void> {
   if (unknown.length) throw new HttpError(400, `Nhóm duyệt chưa có trong hệ thống: ${unknown.join(', ')}. Hãy tạo vai trò hoặc đơn vị trước khi tải lên`)
 }
 
+// Whether the canvas could change this process. When its tables cannot be read now nobody knows, and the canvas says that itself.
+async function drawable(svc: string, doc: Document, log: FastifyBaseLogger): Promise<boolean> {
+  const { dmns, missing } = await deployedTables(gw, svc, doc, log)
+  if (missing.length) return true
+  try { return canvasRead({ bpmn: serializeXml(doc), dmns }, { sources: await loadSources(gw, svc), templates: availableTemplates() }).graph.viewOnly === null } catch (err) {
+    log.warn({ err }, 'the canvas cannot read a deployed process')
+    return false
+  }
+}
+
 app.get('/api/admin/processes', async (req): Promise<AdminProcessesResponse> => {
   requireAdmin(req.user)
   const svc = await bffToken()
@@ -58,10 +71,29 @@ app.get('/api/admin/processes', async (req): Promise<AdminProcessesResponse> => 
     const workspace = workspaceOf(dataObjects(doc))
     let refusals: string[] = []
     try { refusals = [...new Set(placeProblems(doc))] } catch (err) { req.log.warn({ err, key: d.key }, 'the way to a write or an issue could not be read') }
+    const fixIn = refusals.length && !await drawable(svc, doc, req.log) && 'file' as const
     return { key: d.key, name: processName(d), version: d.version, deployedAt: dep.deploymentTime, running: running.total, managers,
-      hasSpec: byTag(doc, NS.spec, 'spec').length > 0, health, ...(workspace && { app: { pages: workspace.pages.length } }), ...(refusals.length && { refusals }) }
+      hasSpec: byTag(doc, NS.spec, 'spec').length > 0, health, ...(workspace && { app: { pages: workspace.pages.length } }), ...(refusals.length && { refusals }), ...(fixIn && { fixIn }) }
   }))
   return rows.filter(Boolean) as AdminProcessRow[]
+})
+
+// The files of the release in use, as the upload below takes them. Whoever does not manage the process is not told that it exists.
+app.get('/api/admin/processes/:key/file', async (req, reply) => {
+  const { key } = req.params as { key: string }
+  const unknown = () => new HttpError(404, 'Không tìm thấy quy trình')
+  if (!manages(req.user.roles, []) || isSystemProcess(key)) throw unknown()
+  const svc = await bffToken()
+  const found = await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`) as FlowablePage<FlowableProcessDefinition>
+  const [current] = await definitionsInUse(gw, svc, found.data ?? [], req.log)
+  if (!current || !manages(req.user.roles, managersOf(await definitionXml(svc, managersFrom(current))))) throw unknown()
+  const doc = await definitionXml(svc, current.id)
+  const { dmns, missing } = await deployedTables(gw, svc, doc, req.log)
+  if (missing.length) throw new HttpError(503, 'Chưa đọc được đủ bảng quyết định của quy trình, thử lại sau.')
+  const files = unpinDecisions(doc, dmns)
+  const zip = zipStore([{ name: `${key}.bpmn20.xml`, data: files.bpmn }, ...files.dmns.map((f) => ({ name: f.name, data: f.xml }))])
+  req.log.info({ key, version: current.version, by: req.user.username }, 'process file downloaded')
+  return sendStored(reply, new Response(zip as Uint8Array<ArrayBuffer>, { headers: { 'Content-Type': 'application/zip' } }), `${key}.zip`)
 })
 
 // Text bodies, not multipart: the files are small XML and this avoids another dependency.

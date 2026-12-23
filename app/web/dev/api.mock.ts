@@ -280,6 +280,11 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
     if (!F.isAdmin(who)) throw new Error(F.NOT_ADMIN)
     return list([...B.adminRows(who), ...figures.processes()])
   }
+  if (get && /^\/admin\/processes\/[\w-]+\/file$/.test(route)) {
+    const key = route.split('/')[3]!
+    if (B.specRefusal(key, who)) throw apiError(404, { message: 'Không tìm thấy quy trình' })
+    return new Blob([zipStore([{ name: `${key}.bpmn20.xml`, data: `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="${key}"/></definitions>` }]) as BlobPart], { type: 'application/octet-stream' })
+  }
   if (get && /^\/admin\/processes\/[\w-]+\/deadletters$/.test(route)) {
     if (!F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
     const key = route.split('/')[3]
