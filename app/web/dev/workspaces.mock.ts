@@ -6,7 +6,7 @@
 // ?tep=1: photos, a signature and a file in the first form (?tep=hong: they do not open),
 // ?long=1: long names for applications and their cases (and for the organization's words).
 import type { CanvasField } from '../../server/canvas/types.ts'
-import type { ProcessCatalogItem, RequestListItem, RequestTimelineResponse, TaskDetailResponse, TaskSummary } from '../../server/requests/types.ts'
+import type { HandledRequestItem, ProcessCatalogItem, RequestListItem, RequestTimelineResponse, TaskDetailResponse, TaskSummary } from '../../server/requests/types.ts'
 import { requestGuidance } from '../../server/requests/assistance.ts'
 import { flowOf, resolveApp, type ResolvedBlock } from '../../server/studio/app.ts'
 import { applicationTemplates } from '../../server/studio/templates.ts'
@@ -56,6 +56,11 @@ const picture = (text: string, hue: number) => new Blob([`<svg xmlns="http://www
 const iso = (at: number) => new Date(at).toISOString()
 const valueOf = (f: CanvasField, i: number, now: number): RecordValue => f.type === 'photo' ? i % 4 === 3 ? null : (i % 3) + 1 : f.type === 'signature' ? 1 : f.type === 'file' ? `bien-ban-${i + 1}.pdf` : f.type === 'long' ? ((i * 7) % 23 + 1) * (/phí|giá/i.test(f.name) ? 250_000 : 5)
   : f.type === 'enum' ? f.values![i % f.values!.length]!.id : f.type === 'date' ? iso(now + (i % 20) * DAY).slice(0, 10) : `${f.name} ${String.fromCharCode(65 + (i % 6))}${i + 1}`
+
+// As the server: a refusal, like a call for a supplement, goes to the sender with its reason.
+export function needReason(values?: Record<string, unknown>): void {
+  if (values?.decision === 'tu-choi' && !String(values.comment ?? '').trim()) throw apiError(400, { message: 'Hãy nêu lý do từ chối để người gửi được biết' })
+}
 
 export function workspacesMock(params: URLSearchParams, user: { preferred_username: string; realm_access: { roles: string[] } }) {
   const me = user.preferred_username
@@ -170,12 +175,19 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
 
   const caseOf = (id: string) => { for (const a of apps) for (const c of a.cases) if (c.id === id && c.by === me) return { a, c }; return null }
   const statusOf = (a: App, c: Case) => c.outcome === 'open' ? a.flow.steps[c.step]!.name : endingOf(a, c)!
+  // What the sender entered, as the BFF gives it back; a photo is counted here, so its field is left out.
+  const entered = (a: App, c: Case) => a.start.filter((f) => f.id !== 'title' && f.type !== 'photo' && ![null, undefined, ''].includes(c.values[f.id] as string))
+  const described = (a: App, c: Case) => [...a.start.filter((f) => f.id === 'title').map((f) => ({ id: f.id, name: f.name, value: c.title })),
+    ...entered(a, c).map((f) => { const { device } = formField(f) as { device?: 'photo' }; return { id: f.id, name: f.name, value: (f.type === 'long' ? Number(c.values[f.id]).toLocaleString('vi-VN') : f.type === 'date' ? showDay(c.values[f.id]) : f.values?.find((v) => v.id === c.values[f.id])?.name ?? c.values[f.id]) as string, ...(device && { device }) } })]
+  const resend = (a: App, c: Case) => { const once = entered(a, c).filter((f) => f.type === 'signature' || f.type === 'location')
+    return { definition: a.item.id, again: once.map((f) => f.name), fields: a.start.map((f) => { const { id, name, type, device } = formField(f) as { id: string; name: string; type: string; device?: 'photo' }; return { id, name, type, ...(device && { device }) } }),
+      values: { title: c.title, ...Object.fromEntries(entered(a, c).filter((f) => !once.includes(f)).map((f) => [f.id, String(c.values[f.id])])) } } }
   function timeline(id: string): RequestTimelineResponse {
     const { a, c } = caseOf(id)!
     const state = (i: number) => i < c.step ? 'done' : c.outcome !== 'open' ? 'skipped' : i === c.step ? 'current' : 'next'
     return { processInstanceId: id, process: a.app.name, title: c.title, status: statusOf(a, c), done: c.outcome !== 'open', running: false, waitingSince: c.outcome === 'open' ? iso(c.since) : null, overdue: false, taskId: null, documentId: null,
       steps: a.flow.steps.map((s, i) => ({ id: s.id, name: s.name, state: state(i), ...(c.past[i] && { at: iso(c.past[i]!.at), byName: c.past[i]!.by }) })), progress: null,
-      events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step }))], seals: [] } as unknown as RequestTimelineResponse
+      events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step }))], seals: [], sent: described(a, c), resend: c.outcome === 'rejected' ? resend(a, c) : null } as unknown as RequestTimelineResponse
   }
 
   return {
@@ -183,6 +195,11 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     tasks: (): TaskSummary[] => apps.flatMap((a) => a.cases.filter((c) => mayDo(a, c)).slice(0, 4).map((c) => { const step = a.flow.steps[c.step]!; return { workspace: a.w, id: rowOf(a, c).taskId!, name: step.name, taskDefinitionKey: step.id,
       processDefinitionId: a.item.id, mode: step.kind === 'review' ? 'review' : 'staff', createTime: iso(c.since), title: c.title, initiator: c.by, aiVerdict: undefined, ownRequest: false, escalation: null, processKey: a.id, process: a.app.name,
       impactLevel: null, impactFailed: false, review: step.kind === 'review' } as TaskSummary })),
+    handled: (): HandledRequestItem[] => apps.flatMap((a) => a.cases.filter((c) => c.past.some((p) => p.by === me)).map((c) => {
+      const k = c.past.findLastIndex((p) => p.by === me)
+      return { processInstanceId: c.id, process: a.app.name, title: c.title, decision: a.flow.steps[k]?.kind === 'review' ? c.outcome === 'rejected' && k === c.past.length - 1 ? 'tu-choi' : 'duyet' : null, decidedAt: iso(c.past[k]!.at),
+        waitingFor: c.outcome === 'open' ? a.flow.steps[c.step]!.name : null, ending: endingOf(a, c), endedAt: c.outcome === 'open' ? null : iso(c.since), escalation: null, issueError: null, href: `#/ung-dung/${a.id}/ho-so/${c.id}` }
+    })),
     requests: (): RequestListItem[] => apps.flatMap((a) => a.cases.filter((c) => c.by === me).slice(0, 4).map((c) => ({ owner: me, process_instance_id: c.id, process_key: a.id, title: c.title, created_at: iso(c.at), process: a.app.name, status: statusOf(a, c),
       done: c.outcome !== 'open', running: false, comment: null, taskId: null, escalation: null, guidance: requestGuidance(c.outcome === 'open' ? {} : { endTime: iso(c.since), endActivityId: { approved: 'end-approved', rejected: 'end-rejected', cancelled: null }[c.outcome] }, varsOf(a, c), null, { hoSo: a.app.subject }, { hasIssue: false }), revisions: [] }) as RequestListItem)),
     processes: (): ProcessCatalogItem[] => manager ? [] : apps.map((a) => a.item),
@@ -212,6 +229,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
         if (get) return detail(id!)
         const found = taskOf(id!)
         if (!found) throw closed()
+        needReason(input.values)
         advance(found.a, found.c, params.has('muon') ? {} : input.values ?? {}, params.has('muon') ? 'nv.khac' : me)
         if (params.has('muon')) throw closed()
         return { ok: true }

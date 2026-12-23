@@ -179,7 +179,7 @@ const TASK_FORM: Record<string, MockField[]> = {
 // fields start empty every round (the earlier question is lastComment); the supplement step keeps the earlier answers.
 const filled = (form: MockField[], vars: Record<string, unknown> = {}, review = false) => form.map((p) => ({ ...p, value: (review && p.writable) || vars[p.id] == null ? '' : String(vars[p.id]) }))
 // /api/tasks/:id details: server/workflow/forms.ts describe over the start form, so enum labels and vi-VN numbers as the BFF shows them.
-const details = (key: string, vars: Record<string, unknown>) => describe(START_FORM[key], Object.entries(vars).map(([name, value]) => ({ name, value })))
+export const details = (key: string, vars: Record<string, unknown>) => describe(START_FORM[key], Object.entries(vars).map(([name, value]) => ({ name, value })))
 // Supplement changes are stored raw; /api/tasks/:id shows before/after with the same formatter as the details.
 type MockChange = { id: string; name: string; before: string; after: string }
 const shownChanges = (key: string, changes: MockChange[]): MockChange[] => changes.map((c) => {
@@ -356,11 +356,16 @@ export function timeline(pid: string) {
   // Spec 3: each decision of the trail was sealed a few seconds after it.
   const waiting = !r.done && !r.running ? (events.at(-1)?.at ?? null) : null
   const seals = p.trail.map((s, k) => ({ seq: 100 + i * 10 + k, at: new Date(Date.parse(s.at) + 3000).toISOString(), decision: s.decision, ok: true }))
+  const form = START_FORM[r.process_key]
+  const vars: Record<string, string> = { title: r.title, note: 'Em cần nộp trước ngày 30/12.', ...(form.some((f) => f.id === 'docType') && { docType: DOC_TYPES[i % DOC_TYPES.length].id }) }
+  const sent = details(r.process_key, vars)
+  const refused = r.done && !p.approved
   return {
     processInstanceId: pid, process: r.process, title: r.title, status: r.status, done: r.done, running: r.running, taskId: r.taskId ?? null,
     documentId, steps, progress: progressOf(steps), events, seals,
     // The open step has waited since the last thing that happened (the BFF reads the task's createTime).
     waitingSince: waiting, overdue: waiting !== null && Date.now() - Date.parse(waiting) >= 72 * 3600e3,
+    sent, resend: refused ? { definition: processes.find((x) => x.key === r.process_key)!.id, fields: form.map(({ id, name, type }) => ({ id, name, type: type! })), values: vars, again: [] as string[] } : null,
   }
 }
 
@@ -656,8 +661,9 @@ export function tasks(who = 'ctsv'): MockTask[] {
 }
 
 export const handled = () => [
-  { processInstanceId: 'pi-h1', process: NAME['duyet-to-trinh'], title: 'Tờ trình mua máy chiếu phòng B2.04', waitingFor: 'Ban Giám đốc duyệt', escalation: 'Số tiền vượt định mức còn lại của đơn vị.', issueError: null },
-  { processInstanceId: 'pi-h2', process: NAME['xac-nhan-sinh-vien'], title: 'Giấy xác nhận vay vốn', waitingFor: 'Kiểm tra lại trước khi cấp', escalation: null, issueError: 'Chưa cấp được văn bản: hồ sơ sinh viên vừa thay đổi.' },
+  { processInstanceId: 'pi-h1', process: NAME['duyet-to-trinh'], title: 'Tờ trình mua máy chiếu phòng B2.04', decision: 'duyet', decidedAt: ago(5), waitingFor: 'Ban Giám đốc duyệt' as string | null, ending: null as string | null, endedAt: null as string | null, escalation: 'Số tiền vượt định mức còn lại của đơn vị.', issueError: null, href: null as string | null },
+  { processInstanceId: 'pi-h2', process: NAME['xac-nhan-sinh-vien'], title: 'Giấy xác nhận vay vốn', decision: 'duyet', decidedAt: ago(30), waitingFor: 'Kiểm tra lại trước khi cấp', ending: null, endedAt: null, href: null, escalation: null, issueError: 'Chưa cấp được văn bản: hồ sơ sinh viên vừa thay đổi.' },
+  { processInstanceId: 'pi-h3', process: NAME['duyet-to-trinh'], title: 'Tờ trình thuê xe đưa đón đoàn khảo sát', decision: 'tu-choi', decidedAt: ago(75), waitingFor: null, ending: 'Từ chối', endedAt: ago(75), escalation: null, issueError: null, href: null },
 ]
 
 const AI_REVIEW: Record<string, string> = {
@@ -1875,14 +1881,14 @@ export function thietBi(empty = false) {
   }
   return { coSoLieu: true, thietBi: [
     { id: 'kho-hang', ten: 'Kho hàng trung tâm', viTri: 'Khu B, kho Bình Dương', donVi: 'Kho vận', chiSo: [
-      metric('do-am', 'Độ ẩm', '%', null, 80, series(60, (i) => 68 + 5 * Math.sin(i / 9)), { mo: false, pid: requests()[1].process_instance_id, tieuDe: 'Mua máy hút ẩm cho Kho hàng trung tâm: độ ẩm 84,2 % vượt ngưỡng ≤ 80 %', taoLuc: new Date(now - 26 * 3600_000).toISOString(), loi: null }),
+      metric('do-am', 'Độ ẩm', '%', null, 80, series(60, (i) => 68 + 5 * Math.sin(i / 9)), { mo: false, pid: requests()[1].process_instance_id, tieuDe: 'Mua máy hút ẩm cho Kho hàng trung tâm: độ ẩm 84,2 % vượt ngưỡng ≤ 80 %', taoLuc: new Date(now - 26 * 3600_000).toISOString(), loi: null, href: null }),
       metric('nhiet-do', 'Nhiệt độ', '°C', null, 35, series(60, (i) => 30 + 2 * Math.sin(i / 14))),
     ] },
     { id: 'phong-may-chu', ten: 'Phòng máy chủ', viTri: 'Tầng 3, trụ sở chính', donVi: 'Phòng Kế toán', chiSo: [
       metric('cong-suat', 'Công suất điện', 'kW', null, 6, series(60, (i) => 4 + 0.4 * Math.sin(i / 7))),
       metric('do-am', 'Độ ẩm', '%', 30, 70, series(60, (i) => 50 + 5 * Math.sin(i / 11))),
       metric('nhiet-do', 'Nhiệt độ', '°C', 18, 27, series(60, (i) => (i < 48 ? 23.5 + Math.sin(i / 6) : 27.4 + (i - 48) * 0.2)),
-        { mo: true, pid: requests()[0].process_instance_id, tieuDe: 'Sửa điều hòa Phòng máy chủ: nhiệt độ 29,6 °C vượt ngưỡng 18–27 °C', taoLuc: new Date(now - 40_000).toISOString(), loi: null }),
+        { mo: true, pid: requests()[0].process_instance_id, tieuDe: 'Sửa điều hòa Phòng máy chủ: nhiệt độ 29,6 °C vượt ngưỡng 18–27 °C', taoLuc: new Date(now - 40_000).toISOString(), loi: null, href: `#/de-nghi/${requests()[0].process_instance_id}` }),
     ] },
   ] }
 }

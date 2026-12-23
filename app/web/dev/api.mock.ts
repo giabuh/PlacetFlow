@@ -12,7 +12,7 @@ import { defaultPage } from '../../server/studio/enrollment/manifest.ts'
 import { isDestination } from '../../server/studio/presentation.ts'
 import { studioMock, receptionMock } from './studio.mock.ts'
 import { registerMock } from './registers.mock.ts'
-import { ACCOUNTS, workspacesMock } from './workspaces.mock.ts'
+import { ACCOUNTS, needReason, workspacesMock } from './workspaces.mock.ts'
 import { figuresMock } from './figures.mock.ts'
 import { apiError, noAnswer } from '../src/core/api-error.ts'
 import type { ApiOptions } from '../src/core/api.ts'
@@ -77,6 +77,7 @@ const state = {
 
 // Keep the mock list and tracking detail consistent with writes made in this session.
 const receiptEvents = new Map<string, { at: string; text: string }>()
+const sentNow = new Map<string, ReturnType<typeof F.details>>()
 const pause = () => new Promise((r) => setTimeout(r, params.has('slow') ? 1000 : params.has('instant') ? 0 : 150))
 const pdf = () => new Blob(['%PDF-1.7 mock'], { type: 'application/pdf' })
 
@@ -200,7 +201,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
         processInstanceId: id, process: current.process, title: current.title, status: current.status, done: false,
         running: true, taskId: null, documentId: null, waitingSince: null, overdue: false, progress: null,
         steps: timeline?.steps.filter(step => step.state === 'done') ?? [],
-        events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [],
+        events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [], sent: timeline?.sent ?? sentNow.get(id) ?? [], resend: null,
       }
     }
     // As the BFF: an unknown id is a 404, someone else's request a 403.
@@ -274,7 +275,11 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (dv && get && route === `/dich-vu/${F.DICH_VU_MA}`) return F.dichVuChiTiet()
   if (dv && method === 'POST' && route === `/dich-vu/${F.DICH_VU_MA}/phieu`) return F.phieuMoi()
   if (get && route === '/tasks') return [...list(workspaces.tasks()), ...state.tasks]
-  if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())
+  if (get && route === '/handled') {
+    const q = new URLSearchParams(query), offset = Number(q.get('offset') ?? 0)
+    const all = list([...workspaces.handled(), ...(who === 'sv' ? [] : F.handled())]).sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt)))
+    return { rows: all.slice(offset, offset + Number(q.get('limit') ?? 20)), total: all.length }
+  }
   if (get && route === '/insights/processes') return list(F.insightProcesses(who))
   if (get && route === '/operations') return list([...(params.has('ungdung') ? [] : F.operations(who)), ...figures.operations()])
   if (get && /^\/operations\/[\w-]+$/.test(route)) {
@@ -350,6 +355,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
       taskId: null, guidance: requestGuidance({}, { initiator: row.owner }, null),
     })
     receiptEvents.set(row.process_instance_id, { at: row.created_at, text: 'Gửi đề nghị' })
+    sentNow.set(row.process_instance_id, F.details(row.process_key, values))
     return row
   }
   if (route === '/tasks/batch') {
@@ -360,6 +366,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (/^\/tasks\/[\w-]+\/clarification$/.test(route)) return F.clarification(route.split('/')[2])
   if (/^\/tasks\/[\w-]+$/.test(route)) {
     const id = route.split('/')[2]
+    needReason((body as { values?: Record<string, unknown> } | undefined)?.values)
     const request = state.requests.find(r => r.taskId === id && r.owner === user.preferred_username)
     if (request && state.tasks.some(t => t.id === id && t.mode === 'supplement')) {
       request.taskId = null
