@@ -9,7 +9,7 @@ export const IMPACT_LABEL: Record<string, string> = { thap: 'Thấp', 'trung-bin
 
 export type Tone = 'current' | 'system' | 'good' | 'wait' | 'bad' | 'neutral'
 export type ToneKind = 'request' | 'handled' | 'preflight' | 'lookup' | 'deploy' | 'service' | 'account' | 'impact' | 'verdict' | 'document'
-export type RequestStatusLike = { done?: boolean; running?: boolean; status: string; taskId?: string | null }
+export type RequestStatusLike = { done?: boolean; running?: boolean; status: string; taskId?: string | null; guidance?: { holder?: string } }
 export type HandledLike = { waitingFor?: string | null; ending?: string | null }
 export type PreflightLike = { missing?: unknown[]; verdict?: string | null }
 export type DeployLike = { replaces?: unknown }
@@ -58,12 +58,21 @@ export function stepTone(step: TimelineStepLike, node: { issue?: boolean } | nul
   return ({ current: 'current', maybe: 'wait' } as Record<string, Tone>)[step.state] ?? 'neutral'
 }
 
-// The status line of a request row or timeline ({ done, running, status, taskId? }): the outcome, or the BFF's running text,
-// as they are; the open step as "Đang chờ bạn: …" when it is the user's own task (taskId), otherwise "Đang chờ …". The flag,
-// not the text: the BFF builds that text from the organization's words.
+// Who holds a step, when its name says so: "Phòng CTSV duyệt" is with Phòng CTSV. Empty for a name that says what is done and not by
+// whom ("Kiểm đếm", "Kiểm tra và duyệt", "Trình duyệt"): then the step is named instead.
+const HOLDER = /^(.+?)\s+(?:phê\s+|xét\s+|ký\s+)?duyệt$/iu
+const NOBODY = /,|(?:^|\s)(?:và|rồi|để|chờ|xin|trình|gửi|nộp|kiểm|xem|đã|được|cần|tự|không|chưa|đang|sẽ)$|^người$|^(?:kiểm|xem|đánh giá|thẩm|xác|đối|rà|soạn|lập|ký|duyệt|bước|lần|vòng|cấp \d)(?:\s|$)/iu
+export function holderOf(step: string): string {
+  const who = HOLDER.exec(step.trim())?.[1] ?? ''
+  return NOBODY.test(who) ? '' : who
+}
+export const standsAt = (step: string, holder?: string): string => { const who = holder ?? holderOf(step); return who ? `${who} đang xem` : `Đang ở bước “${step}”` }
+
+// The state of a request row or timeline ({ done, running, status, taskId? }) for its sender: the outcome, or who has it now. taskId is
+// the sender's own task.
 export function requestStatus(r: RequestStatusLike): string {
-  if (r.done || r.running) return r.status
-  return r.taskId ? `Đang chờ bạn: ${r.status}` : `Đang chờ ${r.status}`
+  if (r.done) return r.status
+  return r.running ? 'Đang xử lý tự động' : r.taskId ? 'Cần bạn bổ sung' : standsAt(r.status, r.guidance?.holder)
 }
 
 // The screening rule's result as a badge: null (no rule ran) shows no card; a failed check needs at least one reason,

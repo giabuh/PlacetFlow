@@ -3,7 +3,7 @@
      the `primary` column on top, other columns as "label: value", the `actions` column last.
      `v-model:query` (optional) shares the search text, so a parent can apply filterRows with the same `search` and know the
      rows shown; the `toolbar` slot puts the parent's filters in the same bar as the search; the `empty` slot replaces the
-     sentence for no rows (a UiEmpty with the next step). When the table is wider than its card, a shade on the right edge says more columns are hidden there, until it is scrolled to the end. -->
+     sentence for no rows (a UiEmpty with the next step). `v-model:page` (optional) keeps the page elsewhere, such as in the address. When the table is wider than its card, a shade on the right edge says more columns are hidden there, until it is scrolled to the end. -->
 <script setup lang="ts" generic="T extends Record<string, unknown>">
 import { ref, computed, watch, onBeforeUnmount, type PropType } from 'vue'
 import { filterRows, pageOf } from './table.ts'
@@ -23,10 +23,11 @@ const props = defineProps({
 })
 
 const query = defineModel('query', { type: String, default: '' })
-const page = ref(1)
+const page = defineModel('page', { type: Number, default: 1 })
 const keyOf = (row: T): string | number => (typeof props.rowKey === 'function' ? props.rowKey(row) : row[props.rowKey] as string | number)
-// A new search or a different set of rows (a filter changed) starts again on page 1; a re-render with the same rows does not.
-watch([query, () => props.rows.map(keyOf).join('\n')], () => { page.value = 1 })
+// A new search or a different set of rows (a filter changed) starts again on page 1; a re-render with the same rows does not, nor the
+// rows arriving, so a page kept in the address is opened again.
+watch([query, () => props.rows.map(keyOf).join('\n')], (_, [, before]) => { if (before) page.value = 1 })
 const filtered = computed(() => (props.search ? filterRows(props.rows, query.value, props.search) : props.rows))
 const view = computed(() => pageOf(filtered.value, page.value, props.pageSize))
 // Stacked blocks put the primary column first and the actions last, whatever the table order.
@@ -61,7 +62,8 @@ onBeforeUnmount(() => observer?.disconnect())
         <input v-model="query" type="search" :placeholder="searchLabel" :aria-label="searchLabel"
           class="min-w-0 flex-1 border-0 bg-transparent text-body pointer-coarse:text-title" />
       </label>
-      <span class="ml-auto text-small text-fog" aria-live="polite"><b class="font-semibold tabular-nums text-charcoal">{{ view.total }}</b> kết quả</span>
+      <!-- Nothing narrowed: the length of the list says nothing new. -->
+      <span class="ml-auto text-small text-fog" aria-live="polite"><template v-if="!search || query.trim()"><b class="font-semibold tabular-nums text-charcoal">{{ view.total }}</b> kết quả</template></span>
     </div>
 
     <slot v-if="view.total && $slots.list" name="list" :rows="view.rows" />

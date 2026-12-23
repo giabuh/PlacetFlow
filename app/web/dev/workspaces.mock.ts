@@ -186,13 +186,14 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   const resend = (a: App, c: Case) => { const once = entered(a, c).filter((f) => f.type === 'signature' || f.type === 'location')
     return { definition: a.item.id, again: once.map((f) => f.name), fields: a.start.map((f) => { const { id, name, type, device } = formField(f) as { id: string; name: string; type: string; device?: 'photo' }; return { id, name, type, ...(device && { device }) } }),
       values: { title: c.title, ...Object.fromEntries(entered(a, c).filter((f) => !once.includes(f)).map((f) => [f.id, String(c.values[f.id])])) } } }
+  const guidanceOf = (a: App, c: Case) => requestGuidance(c.outcome === 'open' ? {} : { endTime: iso(c.since), endActivityId: { approved: 'end-approved', rejected: 'end-rejected', cancelled: null, withdrawn: null }[c.outcome], deleteReason: c.outcome === 'withdrawn' ? WITHDRAWN : null }, varsOf(a, c), null, { hoSo: a.app.subject, deNghi: a.app.subject }, { hasIssue: false })
   function timeline(id: string): RequestTimelineResponse {
     const { a, c } = caseOf(id)!
     const state = (i: number) => i < c.step ? 'done' : c.outcome !== 'open' ? 'skipped' : i === c.step ? 'current' : 'next'
     return { processInstanceId: id, process: a.app.name, title: c.title, status: statusOf(a, c), done: c.outcome !== 'open', running: false, waitingSince: c.outcome === 'open' ? iso(c.since) : null, overdue: false, taskId: null, documentId: null, paper: null,
       steps: c.outcome === 'withdrawn' ? [] : a.flow.steps.map((s, i) => ({ id: s.id, name: s.name, state: state(i), ...(c.past[i] && { at: iso(c.past[i]!.at), byName: c.past[i]!.by }) })), progress: null,
       events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step })), ...takenBack(c)], seals: [], sent: described(a, c),
-      resend: c.outcome === 'rejected' || c.outcome === 'withdrawn' ? resend(a, c) : null, canWithdraw: c.outcome === 'open' && !c.past.length } as unknown as RequestTimelineResponse
+      guidance: guidanceOf(a, c), resend: ['open', 'approved'].includes(c.outcome) ? null : resend(a, c), canWithdraw: c.outcome === 'open' && !c.past.length } as unknown as RequestTimelineResponse
   }
 
   return {
@@ -206,7 +207,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
         waitingFor: c.outcome === 'open' ? a.flow.steps[c.step]!.name : null, ending: endingOf(a, c), endedAt: c.outcome === 'open' ? null : iso(c.since), escalation: null, issueError: null, href: `#/ung-dung/${a.id}/ho-so/${c.id}` }
     })),
     requests: (): RequestListItem[] => apps.flatMap((a) => a.cases.filter((c) => c.by === me).slice(0, 4).map((c) => ({ owner: me, process_instance_id: c.id, process_key: a.id, title: c.title, created_at: iso(c.at), process: a.app.name, status: statusOf(a, c),
-      done: c.outcome !== 'open', running: false, comment: null, taskId: null, escalation: null, guidance: requestGuidance(c.outcome === 'open' ? {} : { endTime: iso(c.since), endActivityId: { approved: 'end-approved', rejected: 'end-rejected', cancelled: null, withdrawn: null }[c.outcome], deleteReason: c.outcome === 'withdrawn' ? WITHDRAWN : null }, varsOf(a, c), null, { hoSo: a.app.subject }, { hasIssue: false }), revisions: [] }) as RequestListItem)),
+      done: c.outcome !== 'open', running: false, comment: null, taskId: null, escalation: null, guidance: guidanceOf(a, c), revisions: [] }) as RequestListItem)),
     processes: (): ProcessCatalogItem[] => manager ? [] : apps.map((a) => a.item),
     owns: (route: string, body: unknown): boolean => route === '/registers/so-mau/match' || route === '/workspaces' || route.startsWith('/workspaces/') || route.startsWith('/tasks/wt-') || (/^\/requests\/[\w-]+\/(timeline|withdraw)$/.test(route) && !!caseOf(route.split('/')[2]!))
       || route === '/requests/sent' || (['/requests', '/agent/preflight'].includes(route) && apps.some((a) => a.item.id === (body as { processId?: string } | undefined)?.processId)),

@@ -14,6 +14,7 @@ import { savePending, takePending, tokenFresh, type SeenImpact } from './step-up
 import DeviceValue from './device/DeviceValue.vue'
 import { fileUrl } from './device/capture.ts'
 import UiDialog from '../../ui/UiDialog.vue'
+import { textarea } from '../../ui/classes.ts'
 import { toast } from '../../ui/toast.ts'
 import { DEFAULT_TERMS, capitalize, config, t, T } from '../../core/terms.ts'
 import { isDestination } from '../../../../server/studio/presentation.ts'
@@ -47,6 +48,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 import ChuoiHeQua from '../../ui/ChuoiHeQua.vue'
+import UiField from '../../ui/UiField.vue'
 import UiInfo from '../../ui/UiInfo.vue'
 import DauAi from '../../ui/DauAi.vue'
 import UiDisclosure from '../../ui/UiDisclosure.vue'
@@ -74,6 +76,8 @@ const props = defineProps({
   callApi: { type: Function as PropType<CallApi>, default: api },
   // The page puts the facts of the case after its form (features/workspace).
   factsLast: Boolean,
+  // Open inside the sender's own request (RequestTrack.vue): the page around it says what was asked, of which request, and what came of it.
+  inRequest: Boolean,
   // The case this step belongs to, when it is open around it.
   record: Object as PropType<{ id: string; title: string }>,
 })
@@ -85,6 +89,8 @@ const run = inject(RUN, null)
 const refresh = inject(REFRESH, null)
 // What went wrong is said beside the button, where the person is, and not above the page. A step left or gone has no such place.
 const problem = ref('')
+// A supplement sent as it was gives the reviewer the same case again: asked once before.
+const unchanged = ref(false)
 // The answer to a send was lost. unknown: nobody may press again before asking. open: asked, and the step still waits.
 const unsure = ref<{ state: 'unknown' | 'open'; reason?: string } | null>(null)
 const notice = ref<HTMLElement | null>(null)
@@ -112,6 +118,8 @@ const troLyDien = ref<{ decision: string; troLy?: ActionCardLike['troLy'] } | nu
 // Another task opens its own answers, as they were left (step-answers.ts). A refresh of the same one changes no value.
 const resumed = ref(false)
 const again = ref<string[]>([])
+// The sender's answer to the reviewer, beside the fields of a supplement.
+const reply = ref('')
 let sent = false
 let closed = false // the step no longer waits for this person
 watch(() => props.task.id, (id) => {
@@ -122,12 +130,15 @@ watch(() => props.task.id, (id) => {
   unsure.value = null
   resumed.value = !!kept
   again.value = [...kept?.again ?? []]
+  reply.value = kept?.reply ?? ''
+  unchanged.value = false
   troLyDien.value = kept?.assistant ?? null
   taskValues.value = { ...given, ...Object.fromEntries(Object.entries(kept?.values ?? {}).filter(fits)) }
 }, { immediate: true })
 // At once, so leaving in the same moment loses nothing.
-watch(taskValues, (now) => {
-  if (!sent && !closed) keepAnswers(props.task, now, { record: props.record?.id, title: props.record?.title, assistant: troLyDien.value ?? undefined })
+watch([taskValues, reply], ([now]) => {
+  unchanged.value = false
+  if (!sent && !closed) keepAnswers(props.task, now, { record: props.record?.id, title: props.record?.title, assistant: troLyDien.value ?? undefined, reply: reply.value })
 }, { deep: true, immediate: true, flush: 'sync' })
 const addAgain = computed(() => { const given = givenValues(props.task); return props.task.form.filter((f) => again.value.includes(f.id) && f.writable && (taskValues.value[f.id] ?? '') === given[f.id]).map((f) => f.name).join(', ') })
 watch(taskValues, (now) => emit('values', { ...now }), { deep: true, immediate: true })
@@ -141,6 +152,7 @@ const verdict = computed(() => ruleVerdict(props.task.rule))
 // Rules that found nothing are already told by their own card.
 const opinion = computed(() => { const ai = props.task.ai; return ai && !(verdict.value && ai.by !== 'ai' && ai.verdict === 'hop-le') ? ai : null })
 const mode = computed(() => props.task.mode ?? (isReview.value ? 'review' : 'supplement'))
+const lastReply = computed(() => props.task.revisions?.at(-1)?.reply)
 const isStaff = computed(() => mode.value === 'staff')
 const isSupplement = computed(() => !isReview.value && !isStaff.value)
 // A confirmation of the knowledge graph (spec 2): its proposal replaces the impact of approving.
@@ -408,7 +420,7 @@ const goStepUp = () => {
   return kc.login({ acr: { values: ['passkey'], essential: true }, redirectUri: globalThis.location.href })
 }
 const registerPasskey = () => kc.login({ action: 'webauthn-register-passwordless', redirectUri: globalThis.location.href })
-const post = (seen = daXem()) => props.callApi(`/tasks/${props.task.id}`, { method: 'POST', body: { ...(seen && { daXem: seen }), values: decisionValues(wireValues(props.task.form, sentValues()) as Record<string, string>, lienThong.value),
+const post = (seen = daXem()) => props.callApi(`/tasks/${props.task.id}`, { method: 'POST', body: { ...(seen && { daXem: seen }), ...(isSupplement.value && reply.value.trim() && { reply: reply.value.trim() }), values: decisionValues(wireValues(props.task.form, sentValues()) as Record<string, string>, lienThong.value),
   ...(daTroLyDien.value && { troLy: troLyDien.value!.troLy }) } })
 
 // The place the person lands on says why (closedStep): the open case around this step, or the inbox.
@@ -472,12 +484,26 @@ async function send(afterStepUp: boolean, seen?: SeenImpact) {
   if (props.task.needsPasskey) toast({ title: 'Đã xác nhận bằng passkey' })
   await refresh?.()
   if (isStaff.value && !props.task.needsPasskey) toast({ title: `Đã hoàn thành ${props.task.name}`, message: caseTitle.value === props.task.name ? '' : caseTitle.value })
-  if (isSupplement.value) toast({ title: `Đã gửi bổ sung ${noun.value} ${caseTitle.value}` })
+  if (isSupplement.value && !props.inRequest) toast({ title: `Đã gửi bổ sung ${noun.value} ${caseTitle.value}` })
   if (!isDestination(destination)) emit('done')
   return true
 }
-const { fields, submit: decide } = useFormSubmit(() => !!props.busy || !!props.task.ownRequest || unsure.value?.state === 'unknown',
-  () => runTask('Đang lưu…', () => send(false)))
+const sameAsBefore = () => { const wire = (values: Record<string, unknown>) => Object.values(wireValues(props.task.form.filter((f) => f.writable), values)).map(String).join('\n'); return wire(taskValues.value) === wire(givenValues(props.task)) }
+let agreed = false
+const { fields, submit: decide } = useFormSubmit(() => !!props.busy || !!props.task.ownRequest || unsure.value?.state === 'unknown', () => {
+  const asked = agreed
+  agreed = false
+  if (isSupplement.value && !asked && !reply.value.trim() && sameAsBefore()) {
+    unchanged.value = true
+    return nextTick(() => notice.value?.scrollIntoView?.({ block: 'center' }))
+  }
+  unchanged.value = false
+  return runTask('Đang lưu…', () => send(false))
+})
+function sendUnchanged() {
+  agreed = true
+  decide()
+}
 
 // Back from Keycloak: the stored decision is sent once, only with a fresh passkey token.
 onMounted(() => {
@@ -511,13 +537,13 @@ const download = (key: string) => {
 
 <template>
   <form :id="formId" class="flex flex-col gap-4" novalidate @submit.prevent="decide">
-    <UiAlert v-if="isSupplement && task.lastComment" tone="wait">
+    <UiAlert v-if="isSupplement && !inRequest && task.lastComment" tone="wait">
       <p class="font-semibold text-amber">Yêu cầu bổ sung</p>
       <p class="mt-0.5 wrap-anywhere">{{ task.lastComment }}</p>
     </UiAlert>
 
     <p v-if="hasSummary && caseSummary" class="text-title font-semibold text-charcoal wrap-anywhere">{{ caseSummary }}</p>
-    <p v-else-if="showCaseTitle" class="text-title font-semibold text-charcoal wrap-anywhere">{{ task.title }}</p>
+    <p v-else-if="showCaseTitle && !inRequest" class="text-title font-semibold text-charcoal wrap-anywhere">{{ task.title }}</p>
 
     <UiDisclosure v-if="impactLoading || impact?.goiY" id="goi-y-tro-ly" framed
       :open="impact?.level === 'cao' || impact?.level === 'nghiem-trong'">
@@ -570,7 +596,7 @@ const download = (key: string) => {
          a long right column never leaves a hole under the case. On a phone: case, department data, then the decision. -->
     <div class="flex flex-col gap-4" :class="hasAside && presentation !== 'panel' && 'lg:grid lg:grid-cols-3 lg:items-start'">
     <div class="contents" :class="hasAside && presentation !== 'panel' && 'lg:col-span-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-4'">
-    <div v-if="!isSupplement || task.page?.layout || task.page?.context || task.staffData?.length || task.revisions?.length || task.issueError || task.escalation || task.ruleReasons"
+    <div v-if="!isSupplement || task.page?.layout || task.page?.context || task.staffData?.length || (task.revisions?.length && !inRequest) || task.issueError || task.escalation || task.ruleReasons"
       id="case-details" class="flex flex-col gap-4" :class="factsLast && 'order-last'">
       <UiPanel :data-palette="task.page?.layout?.palette" :title="task.page?.context || task.name" :description="lienThong || !task.initiator ? undefined : `${T('nguoiGui')}: ${task.initiator}`">
         <template v-if="!factsLast && !isSupplement && !task.ownRequest && (!isStaff || (task.details?.length ?? 0) > 4 || task.staffData?.length || hasAside)" #actions>
@@ -603,9 +629,10 @@ const download = (key: string) => {
           <p v-if="task.ruleReasons && !verdict" class="text-steel">Quy tắc kiểm tra điều kiện: {{ task.ruleReasons }}</p>
           <p v-if="!isSupplement && task.lastComment" class="text-steel">Ý kiến trước: {{ task.lastComment }}</p>
 
-          <section v-if="isReview && task.changes?.length" class="rounded-card border border-amber-tint bg-amber-tint p-4" aria-labelledby="h-changes">
+          <section v-if="isReview && (task.changes?.length || lastReply)" class="rounded-card border border-amber-tint bg-amber-tint p-4" aria-labelledby="h-changes">
             <h4 id="h-changes" class="text-title font-semibold text-amber">{{ T('nguoiGui') }} đã bổ sung</h4>
-            <dl class="mt-2 flex flex-col gap-2">
+            <p v-if="lastReply" class="mt-1 whitespace-pre-line wrap-anywhere">“{{ lastReply }}”</p>
+            <dl v-if="task.changes?.length" class="mt-2 flex flex-col gap-2">
               <div v-for="change in task.changes" :key="change.id">
                 <dt class="font-medium">{{ change.name }}</dt>
                 <dd class="wrap-anywhere"><span class="text-fog">Trước: {{ change.before || '(trống)' }}</span><br />Sau: {{ change.after || '(trống)' }}</dd>
@@ -617,6 +644,7 @@ const download = (key: string) => {
             <article v-for="(revision, index) in task.revisions" :key="index" class="mt-3 border-t border-ash pt-3 wrap-anywhere">
               <p><b class="font-medium">Lượt {{ index + 1 }}</b><span v-if="revision.at" class="text-fog"> · {{ dateTime(revision.at) }}</span></p>
               <p v-if="revision.question || revision.comment">Yêu cầu: {{ revision.question || revision.comment }}</p>
+              <p v-if="revision.reply" class="whitespace-pre-line">Trả lời: {{ revision.reply }}</p>
               <p v-for="change in revision.changes ?? []" :key="change.id">{{ change.name }}: {{ change.before || '(trống)' }} → {{ change.after || '(trống)' }}</p>
             </article>
           </UiDisclosure>
@@ -643,7 +671,14 @@ const download = (key: string) => {
           <UiAlert v-if="isReview && !lienThong && task.ghi?.length" tone="info">
             <p v-for="(w, i) in task.ghi" :key="i">Duyệt xong, {{ noun }} sẽ {{ w.thaoTac === 'sua' ? 'sửa một dòng trong' : 'thêm một dòng vào' }} dữ liệu {{ w.nguon }}{{ w.phongBan ? ` của ${w.phongBan}` : '' }}.</p>
           </UiAlert>
-          <div v-if="problem || unsure" ref="notice" class="flex flex-col gap-4">
+          <UiField v-if="isSupplement" id="f-tra-loi" :label="`Nhắn ${t('nguoiDuyet')} (nếu cần)`" hint="Ví dụ: đã sửa mục nào, hoặc vì sao không bổ sung được.">
+            <textarea id="f-tra-loi" v-model="reply" rows="2" maxlength="2000" :class="[textarea, 'field-sizing-content min-h-20 max-h-80 resize-y']"></textarea>
+          </UiField>
+          <div v-if="problem || unsure || unchanged" ref="notice" class="flex flex-col gap-4">
+            <UiAlert v-if="unchanged" id="unchanged" tone="wait" role="alert">
+              <p class="max-w-prose">Bạn chưa sửa mục nào và chưa nhắn gì cho {{ t('nguoiDuyet') }}. Vẫn gửi?</p>
+              <template #action><UiButton size="sm" :disabled="!!busy" @click="sendUnchanged">Vẫn gửi</UiButton><UiButton size="sm" variant="quiet" @click="unchanged = false; jumpToForm()">Sửa tiếp</UiButton></template>
+            </UiAlert>
             <UiAlert v-if="problem" tone="error"><p class="max-w-prose wrap-anywhere">{{ problem }}</p></UiAlert>
             <UiAlert v-if="unsure" tone="wait" role="alert">
               <template v-if="unsure.state === 'unknown'">
@@ -693,7 +728,7 @@ const download = (key: string) => {
     </div>
 
     <UiActionBar v-if="!presentation">
-      <UiButton @click="emit('back')">Quay lại</UiButton>
+      <UiButton v-if="!inRequest" @click="emit('back')">Quay lại</UiButton>
       <UiButton type="submit" :form="formId" variant="primary" :wrap="!!task.page" :disabled="cannotSend">{{ sendLabel }}</UiButton>
     </UiActionBar>
 
