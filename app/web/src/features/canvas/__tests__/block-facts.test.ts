@@ -42,8 +42,8 @@ test('rule: DÙNG groups by source, RA lists what it makes, then TIẾP THEO and
   assert.deepEqual(row(f, 'DÙNG').chips, ['Hồ sơ nhân viên', 'Số tiền'])
   assert.deepEqual(row(f, 'RA').chips, ['Cấp'])
   assert.deepEqual(row(f, 'TIẾP THEO'), { port: 'out', word: 'TIẾP THEO', tone: 'label', to: 'br' })
-  assert.equal(f.meta, '2 luật')
-  assert.deepEqual([f.title, f.kind, f.icon], ['rl', 'Quy tắc tính', 'rule'])
+  assert.equal(f.meta, '2 quy tắc')
+  assert.deepEqual([f.title, f.kind, f.icon], ['rl', 'Quy tắc', 'rule'])
 })
 
 test('branch: one row per connected port with its target, the sentence as the word', () => {

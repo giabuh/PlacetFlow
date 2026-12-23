@@ -22,10 +22,16 @@ export function differences(before: CanvasGraph, after: CanvasGraph): Difference
   return changes
 }
 
+// Browsers name the place in their own words: "at position 12", "at line 2 column 3", or nothing when the text just stops.
+function lineOf(text: string, said: string): number {
+  const line = /line (\d+)/.exec(said), at = /position (\d+)/.exec(said)
+  return line ? Number(line[1]) : text.slice(0, at ? Number(at[1]) : undefined).trimEnd().split('\n').length
+}
+
 export function parseCandidate(text: string): unknown {
   let value: unknown
   try { value = JSON.parse(text) } catch (error) {
-    throw new Error('JSON chưa hợp lệ. ' + (error as Error).message)
+    throw new Error(`Dòng ${lineOf(text, (error as Error).message)} viết sai JSON. Xem lại dấu phẩy, dấu ngoặc kép và dấu ngoặc ở dòng này và dòng ngay trên.`)
   }
   if (!record(value) || Array.isArray(value)) throw new Error('Dán một đối tượng JSON của khung vẽ.')
   if (new TextEncoder().encode(JSON.stringify(value)).length > 512 * 1024 - 64) throw new Error('Bản nháp vượt giới hạn 512 KB.')

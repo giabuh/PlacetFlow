@@ -101,12 +101,12 @@ export function blockFacts(node: CanvasNode, graph: CanvasGraph, { catalog, data
       add(chips('DÙNG', groupLabels(named(used.uses)), full))
       add(chips('RA', named(used.produces), full))
       ports()
-      if (table) facts.meta = `${rulesOf(table).length} luật`
+      if (table) facts.meta = `${rulesOf(table).length} quy tắc`
       break
     }
     case 'branch':
       ports()
-      facts.meta = `${portsOf(node).length} nhánh`
+      facts.meta = `${portsOf(node).length} trường hợp`
       break
     case 'lookup': {
       const sources = (byOrder(graph.lookups) as CanvasLookup[]).map((l) => sourceLabel(ctx, l.view))

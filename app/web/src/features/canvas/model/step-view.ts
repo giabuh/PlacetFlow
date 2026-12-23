@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: Apache-2.0
+// The words around a step: what is chosen where each way leads, and what a card still asks for.
+import { sentencesOf, type Sentence } from '../../../../../server/canvas/sentences.ts'
+import { t } from '../../../core/terms.ts'
+import { END_TOKEN, PORT_LABEL, titleOf } from './blocks.ts'
+import { labelCtx } from './label-ctx.ts'
+import { stepList, stepNumbers } from './step-list.ts'
+import type { CanvasCatalog, CanvasFinding, CanvasGraph, CanvasNode } from './types.ts'
+
+export const END_WORD = { approved: 'Kết thúc: được duyệt', rejected: 'Kết thúc: bị từ chối' } as const
+
+// What each step says (server/canvas/sentences.ts), by step; a plugin's results by the names its maintainer gave them.
+export function stepSentences(graph: CanvasGraph, catalog: CanvasCatalog | null): Map<string, Sentence> {
+  const all = sentencesOf(graph, { ...labelCtx(catalog), template: (code) => catalog?.templates?.find((x) => x.code === code)?.label ?? undefined })
+  return new Map(all.map((s) => {
+    const node = s.kind === 'plugin' ? graph.nodes.find((n) => n.id === s.id) : undefined
+    return [s.id, node ? { ...s, ways: s.ways.map((w) => ({ ...w, when: w.port === 'timer' ? w.when : `Kết quả “${PORT_LABEL(node)[w.port]}”` })) } : s]
+  }))
+}
+
+const WHOLE = /^(Nếu|Các|Quá|Kết quả)/ // already says when
+// "Khi Duyệt, chuyển tới": the name of the choice that says where a way leads.
+export const wayLabel = (when: string): string => (when === 'Xong' ? 'Xong bước này, chuyển tới'
+  : WHOLE.test(when) ? `${when}, chuyển tới` : `Khi ${when.startsWith('Cấp') ? when.toLowerCase() : when}, chuyển tới`)
+
+// Every place a way of this step can lead to, as numbered on the cards; both ends are offered even before the process has them.
+export function wayChoices(graph: CanvasGraph, source: string): { value: string; label: string }[] {
+  const numbers = stepNumbers(stepList(graph))
+  const name = (n: CanvasNode): string => n.name.trim() || titleOf(n.kind)
+  const steps = graph.nodes.filter((n) => n.kind !== 'start' && n.kind !== 'end' && n.id !== source)
+    .sort((a, b) => numbers.get(a.id)! - numbers.get(b.id)!).map((n) => ({ value: n.id, label: `Bước ${numbers.get(n.id)}. ${name(n)}` }))
+  const ends = (['approved', 'rejected'] as const).flatMap((outcome) => {
+    const found = graph.nodes.filter((n) => n.kind === 'end' && n.props.outcome === outcome)
+    return found.length ? found.map((n) => ({ value: n.id, label: found.length > 1 ? `${END_WORD[outcome]} (${name(n)})` : END_WORD[outcome] })) : [{ value: END_TOKEN + outcome, label: END_WORD[outcome] }]
+  })
+  return [...steps, ...ends]
+}
+
+const ASKS: Record<string, (node: CanvasNode) => string> = {
+  'approval-group-missing': (n) => (n.kind === 'staff' ? 'Ai làm bước này?' : 'Ai duyệt bước này?'),
+  'template-missing': () => `Cấp theo mẫu ${t('vanBan')} nào?`,
+  'branch-empty': () => 'Chia theo điều kiện nào?',
+  'branch-value': () => 'So với giá trị nào?',
+  'cell-value': () => 'So với giá trị nào?',
+}
+// The server answers a moment after an edit: what has been filled in since is not asked again.
+export function stillAsked(f: CanvasFinding, graph: CanvasGraph): boolean {
+  const n = graph.nodes.find((x) => x.id === f.node)
+  switch (f.code) {
+    case 'process-name': return !graph.process.name.trim()
+    case 'port-open': return !graph.edges.some((e) => e.source === f.node && e.port === f.port)
+    case 'approval-group-missing': { const { groups, groupFrom } = (n?.props ?? {}) as { groups?: string[] | null; groupFrom?: string | null }; return !groups?.length && !groupFrom }
+    case 'template-missing': return !graph.document?.template
+    case 'branch-empty': return n?.kind === 'branch' && !n.props.rows.length
+    case 'branch-value': return n?.kind === 'branch' && n.props.rows.some((r) => r.id === f.row && r.when.some((c) => c.value === ''))
+    default: return true
+  }
+}
+// What a card asks while something is missing. A process that contradicts itself is an error; everything else is a question.
+export function questionOf(finding: CanvasFinding, graph: CanvasGraph, sentence: Sentence | undefined): { text: string; wrong: boolean } {
+  const node = graph.nodes.find((n) => n.id === finding.node)
+  if (finding.code === 'port-open' && node) {
+    const when = sentence?.ways.find((w) => w.port === finding.port)?.when
+    return { text: !when || when === 'Xong' ? 'Xong bước này thì chuyển đi đâu?' : `${WHOLE.test(when) ? when : `Khi ${when}`} thì chuyển đi đâu?`, wrong: false }
+  }
+  const ask = node && ASKS[finding.code]
+  return { text: ask ? ask(node) : finding.message, wrong: finding.code === 'outcome-against' }
+}
+
+// "Nếu duyệt: sang bước 3". What stands before the colon.
+export const wayWhen = (when: string): string => (WHOLE.test(when) ? when : `Nếu ${when.charAt(0).toLowerCase()}${when.slice(1)}`)
+// Where a way leads, by the numbers on the cards.
+export function wayThen(graph: CanvasGraph, numbers: Map<string, number>, from: string, to: string | null): string {
+  const node = graph.nodes.find((n) => n.id === to)
+  if (!node) return 'chưa chọn bước tiếp theo'
+  if (node.kind === 'end') return node.props.outcome === 'approved' ? 'kết thúc, được duyệt' : 'kết thúc, bị từ chối'
+  const n = numbers.get(node.id)!
+  return `${n <= numbers.get(from)! ? 'quay lại' : 'sang'} bước ${n}`
+}

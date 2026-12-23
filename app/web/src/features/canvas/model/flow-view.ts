@@ -273,8 +273,8 @@ export function toFlowNodes(source: CanvasGraph, { findings, dataMap, selection,
     return {
       ...b, type: 'group',
       data: {
-        ...b.data, group: g.id, auto: g.auto, name: g.name, title: g.auto ? `Tra lại dữ liệu · ${rules.length} luật` : `${members.length} khối`,
-        icon: g.auto ? 'rotate-ccw' : 'package', badge: g.auto ? (tables.size > 1 ? `dùng lại ${tables.size} bảng luật` : 'giống bước đầu') : null,
+        ...b.data, group: g.id, auto: g.auto, name: g.name, title: g.auto ? `Tra lại dữ liệu · ${rules.length} quy tắc` : `${members.length} khối`,
+        icon: g.auto ? 'rotate-ccw' : 'package', badge: g.auto ? (tables.size > 1 ? `dùng lại ${tables.size} bảng quy tắc` : 'giống bước đầu') : null,
         members: g.nodes, originals: originalsOf(source, g), summary: NO_SUMMARY,
         errors: errors(mine).length, warnings: mine.filter((f) => f.severity === 'warning').length,
         assistant: g.nodes.reduce((sum, id) => sum + (assistantNotes?.[id] ?? 0), 0),

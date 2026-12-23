@@ -28,7 +28,7 @@ const when = (rule: PlainRule) => rule.when.map((c) => ('raw' in c ? `${props.la
 
 <template>
   <section id="i-rules" class="flex min-w-0 flex-col gap-1.5">
-    <h3 class="text-label font-semibold uppercase tracking-wider text-fog">{{ rules.length }} luật</h3>
+    <h3 class="text-label font-semibold uppercase tracking-wider text-fog">{{ rules.length }} quy tắc</h3>
     <p v-if="!rules.length" class="text-small text-fog">Chưa có quy tắc nào.</p>
     <div v-for="(rule, i) in rules.slice(0, limit)" :id="`i-rule-${i}`" :key="rule.id" class="flex gap-2 rounded-card border border-ash bg-canvas px-2.5 py-2">
       <span class="mt-px grid size-4.5 flex-none place-items-center rounded-pill bg-paper text-label font-semibold text-steel">{{ i + 1 }}</span>

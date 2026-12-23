@@ -45,22 +45,22 @@ export const blockToken = (b: { kind: string | null; plugin?: string; outcome?: 
 const pluginKey = (p: CatalogPlugin) => p.operation ? `${p.id}:${p.operation}` : p.id
 
 export const PALETTE = (w: WordsLike = words, plugins: CatalogPlugin[] = []): PaletteGroup[] => [
-  { group: 'Dữ liệu & luật', blocks: [
+  { group: 'Dữ liệu và quy tắc', blocks: [
     { kind: 'lookup', title: titleOf('lookup', w), desc: 'Đọc dữ liệu từ nguồn đã đăng ký', words: 'tra cứu, tìm kiếm, lấy thông tin, danh sách, sổ' },
     { kind: 'write', title: titleOf('write', w), desc: `Gửi ${w.t('phongBan')} chủ nguồn phiếu thêm hoặc sửa một dòng`, words: 'lưu, cập nhật, sổ' },
-    { kind: 'rule', title: titleOf('rule', w), desc: 'Bảng luật cho ra giá trị hoặc lý do', words: 'luật, tính toán, định mức, hạn mức' },
-    { kind: 'branch', title: titleOf('branch', w), desc: 'Chọn đường đi theo điều kiện', words: 'điều kiện, nếu, chia nhánh, tùy theo, tuỳ theo' },
+    { kind: 'rule', title: titleOf('rule', w), desc: 'Tính ra một giá trị, hoặc lý do cần xem kỹ', words: 'quy tắc tính, luật, bảng luật, tính toán, định mức, hạn mức' },
+    { kind: 'branch', title: titleOf('branch', w), desc: 'Mỗi điều kiện đi một đường riêng', words: 'rẽ nhánh, chia nhánh, điều kiện, nếu, tùy theo, tuỳ theo' },
   ] },
   { group: 'Con người', blocks: [
     { kind: 'approval', title: titleOf('approval', w), desc: 'Một nhóm duyệt, từ chối hoặc yêu cầu bổ sung', words: 'phê duyệt, ký duyệt, sếp, lãnh đạo, trưởng phòng, giám đốc, xác nhận, đồng ý, quyết định' },
-    { kind: 'staff', title: titleOf('staff', w), desc: `${w.T('nguoiDuyet')} điền thêm thông tin`, words: 'nhập liệu, biểu mẫu, xử lý, kiểm tra, ghi nhận' },
+    { kind: 'staff', title: titleOf('staff', w), desc: `${w.T('nguoiDuyet')} điền thêm thông tin`, words: 'nhập thông tin, nhập liệu, biểu mẫu, xử lý, kiểm tra, ghi nhận' },
     { kind: 'revise', title: titleOf('revise', w), desc: `${w.T('nguoiGui')} sửa lại ${w.t('hoSo')}`, words: 'bổ sung, trả về, gửi lại' },
   ] },
   { group: 'Hệ thống', blocks: [
     { kind: 'screening', title: titleOf('screening', w), desc: `AI đọc ${w.t('hoSo')} theo tiêu chí`, words: 'trí tuệ nhân tạo, kiểm tra trước, máy đọc' },
     { kind: 'issue', title: titleOf('issue', w), desc: `Tạo và ký ${w.t('vanBan')}`, words: 'giấy tờ, chứng nhận, phiếu, quyết định, in' },
   ] },
-  ...(plugins.length ? [{ group: 'Plugin', blocks: plugins.map((p): PaletteBlock => ({ kind: 'plugin', plugin: pluginKey(p), title: p.title, desc: p.description, tag: `${p.pluginTitle ?? p.id}@${p.version}` })) }] : []),
+  ...(plugins.length ? [{ group: 'Tiện ích mở rộng', blocks: plugins.map((p): PaletteBlock => ({ kind: 'plugin', plugin: pluginKey(p), title: p.title, desc: p.description, tag: `${p.pluginTitle ?? p.id}@${p.version}` })) }] : []),
   { group: 'Sắp có', disabled: true, blocks: [{ kind: null, title: 'Song song', desc: 'Nhiều nhóm duyệt cùng lúc' }] },
 ]
 
@@ -212,17 +212,6 @@ export function newGraph({ managers }: { managers: string[] }): CanvasGraph {
     ],
     edges: [], notes: [], imports: null, dropped: [],
   }
-}
-
-// What a person starts from: the sender, one approval and both ends, already joined. A leave request then needs its fields, its approver
-// and a name.
-export function starterGraph(from: { managers: string[] }): CanvasGraph {
-  const g = newGraph(from)
-  const { ops } = newBlockOps(g, 'approval', { x: 280, y: 0 })
-  g.nodes.splice(1, 0, (ops[0] as Extract<GraphOp, { op: 'addNode' }>).node)
-  g.edges = [['start', 'out', 'approval1'], ['approval1', 'duyet', 'end-approved'], ['approval1', 'tu-choi', 'end-rejected']]
-    .map(([source, port, target], i) => ({ id: `f${i + 1}`, source: source!, port: port!, target: target!, label: '' }))
-  return g
 }
 
 const idsOf = (list: { id: string }[]): Set<string> => new Set(list.map((x) => x.id))

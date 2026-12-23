@@ -35,8 +35,10 @@ function focus(part = 'var') {
 }
 defineExpose({ focus })
 
-const BOOLS = [{ value: 'true', label: 'Đúng' }, { value: 'false', label: 'Sai' }]
-const BLANK: Record<string, string | number | boolean> = { string: '', number: 0, boolean: true }
+// Yes or no is one choice, not a comparison: what a lookup found, or a true or false.
+const BOOLS = computed(() => (props.cond.var.endsWith('_found') ? ['Có', 'Không có'] : ['Đúng', 'Sai']).map((label, i) => ({ value: String(!i), label })))
+const yes = computed(() => (props.cond.value === '' || props.cond.value === undefined ? '' : String((props.cond.op === '!=') !== props.cond.value)))
+const BLANK: Record<string, string | number | boolean> = { string: '', number: '', boolean: true }
 const kindOf = (id: string) => props.vars.find((v) => v.id === id)?.kind ?? 'string'
 // Data no longer available keeps the kind its stored condition implies, so its operator is not hidden.
 const kind = computed(() => props.vars.find((v) => v.id === props.cond.var)?.kind ?? (typeof props.cond.value === 'number' ? 'number' : typeof props.cond.value === 'boolean' ? 'boolean' : 'string'))
@@ -58,7 +60,7 @@ const warn = computed(() => {
   if (stale.value) return `“${current.value!.label}” là chữ tự do: quy tắc này gần như không bao giờ khớp. Hãy chọn dữ liệu khác.`
   if ('raw' in c || 'ref' in c) return ''
   if (gone.value) return 'Giá trị này đã bị xoá khỏi danh sách: hãy chọn lại.'
-  return kind.value === 'string' && c.value === '' ? 'Chưa điền giá trị — quy tắc này sẽ không bao giờ khớp.' : ''
+  return c.value === '' ? 'So với giá trị nào?' : ''
 })
 const KIND_WORD: Record<string, string> = { number: 'số', string: 'chữ', boolean: 'đúng/sai' }
 const noOther = computed(() => (!isRef.value && !other.value ? `Không có dữ liệu ${KIND_WORD[kind.value]} nào khác để so` : undefined))
@@ -68,7 +70,8 @@ function toRef(on: boolean) {
   emit('change', on ? { var: v, op, ref: other.value!.id } : { var: v, op, value: start(v) })
 }
 function setValue(raw: string) {
-  const value = kind.value === 'number' ? Number(raw) : kind.value === 'boolean' ? raw === 'true' : raw
+  if (kind.value === 'boolean') return emit('change', { ...props.cond, op: '==', value: raw === 'true' })
+  const value = kind.value === 'number' ? Number(raw) : raw
   if (kind.value !== 'number' || (raw.trim() !== '' && Number.isFinite(value))) emit('change', { ...props.cond, value })
 }
 </script>
@@ -84,12 +87,12 @@ function setValue(raw: string) {
   <div v-else :class="row">
     <slot name="before" />
     <VariablePicker ref="varRef" :id="`${id}-var`" :autofocus="autofocusPart === 'var'" :label-of="labelOf" :vars="offered" :model-value="cond.var" @update:model-value="emit('change', { var: $event, op: '==', value: start($event) })" />
-    <UiSelect :id="`${id}-op`" aria-label="So sánh" :options="ops" :model-value="cond.op" @update:model-value="emit('change', { ...cond, op: $event })" />
+    <UiSelect v-if="kind !== 'boolean' || isRef" :id="`${id}-op`" aria-label="So sánh" :options="ops" :model-value="cond.op" @update:model-value="emit('change', { ...cond, op: $event })" />
     <VariablePicker v-if="isRef" ref="refRef" :id="`${id}-ref`" :autofocus="autofocusPart === 'value'" :label-of="labelOf" label="Dữ liệu so sánh" :vars="vars.filter((v) => v.id !== cond.var)" :kind="kind" :model-value="cond.ref" @update:model-value="emit('change', { ...cond, ref: $event })" />
-    <UiSelect v-else-if="kind === 'boolean'" ref="valueRef" :id="`${id}-value`" :autofocus="autofocusPart === 'value'" aria-label="Giá trị" :options="BOOLS" :model-value="String(cond.value)" @update:model-value="setValue" />
+    <UiSelect v-else-if="kind === 'boolean'" ref="valueRef" :id="`${id}-value`" :autofocus="autofocusPart === 'value'" aria-label="Giá trị" :options="BOOLS" :model-value="yes" @update:model-value="setValue" />
     <UiSelect v-else-if="valueOptions" ref="valueRef" :id="`${id}-value`" :autofocus="autofocusPart === 'value'" aria-label="Giá trị" placeholder="Chọn giá trị" :class="inline ? 'min-w-32 flex-1 basis-32' : ''" :options="valueOptions" :model-value="cond.value as string | number" @update:model-value="setValue" />
     <input v-else ref="valueRef" :id="`${id}-value`" :data-autofocus="autofocusPart === 'value' ? '' : undefined" maxlength="2000" aria-label="Giá trị" :class="[input, grow]" :type="kind === 'number' ? 'number' : 'text'" :value="cond.value" @change="setValue(($event.target as HTMLInputElement).value)" />
-    <label class="flex items-center gap-1 text-small" :class="inline ? 'whitespace-nowrap' : ''" :title="noOther">
+    <label v-if="kind !== 'boolean' || isRef" class="flex items-center gap-1 text-small" :class="inline ? 'whitespace-nowrap' : ''" :title="noOther">
       <input :id="`${id}-isref`" type="checkbox" :checked="isRef" :disabled="!isRef && !other" :aria-label="noOther ? `So với dữ liệu khác. ${noOther}` : undefined" @change="toRef(($event.target as HTMLInputElement).checked)" />
       So với dữ liệu khác
     </label>

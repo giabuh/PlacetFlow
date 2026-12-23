@@ -90,11 +90,11 @@ const SYSTEM_WORDS: Record<string, (c: WordsCtx) => string> = {
 const KIND_TITLES: Record<string, (c: WordsCtx) => string> = {
   start: (c) => `${T(c, 'nguoiGui')} nộp ${t(c, 'hoSo')}`,
   lookup: () => 'Tra dữ liệu',
-  rule: () => 'Quy tắc tính',
-  branch: () => 'Rẽ nhánh',
+  rule: () => 'Quy tắc',
+  branch: () => 'Chia trường hợp',
   approval: () => 'Duyệt',
   approvalTask: () => 'Duyệt (một cổng)',
-  staff: () => 'Nhập thông tin',
+  staff: () => 'Điền thêm thông tin',
   revise: (c) => `Trả lại ${t(c, 'nguoiGui')} sửa`,
   screening: () => 'Sàng lọc AI',
   issue: (c) => `Cấp ${t(c, 'vanBan')}`,
@@ -167,7 +167,7 @@ export const sourceColumnLabel = (ctx: SourcesCtx, view: string, col: string): s
 export const kindWord = (kind: string): string => KIND_WORDS[kind] ?? ({ long: 'Số', date: 'Ngày', enum: 'Chọn một', file: 'Tệp', photo: 'Ảnh chụp', signature: 'Chữ ký tay', location: 'Vị trí', scan: 'Quét mã' } as Record<string, string>)[kind] ?? 'Loại khác'
 // Row and branch numbers from a 0-based array index: rowWord(0) = "Dòng số 1", branchWord(1) = "Nhánh 2".
 export const rowWord = (index: number): string => `Dòng số ${index + 1}`
-export const branchWord = (index: number): string => `Nhánh ${index + 1}`
+export const branchWord = (index: number): string => `Trường hợp ${index + 1}`
 
 // True for data the engine fills itself; false for form fields, lookup columns, table outputs and anything unknown.
 export function isSystem(graph: LabelGraph, name: string): boolean {
@@ -197,14 +197,14 @@ export function labelOf(graph: LabelGraph, ctx: LabelCtx, name: string): string 
     return `Cấu hình tra cứu: ${l ? sourceLabel(ctx, l.view) : MISSING_SOURCE}`
   }
   const plugin = (graph.nodes ?? []).find((n) => n.kind === 'plugin' && name.startsWith(`pl_${n.id}_`))
-  if (plugin) return name === `pl_${plugin.id}_port` ? `Nhánh đã chọn ở "${nodeLabel(graph, ctx, plugin.id)}"` : `Kết quả của "${nodeLabel(graph, ctx, plugin.id)}"`
+  if (plugin) return name === `pl_${plugin.id}_port` ? `Trường hợp đã chọn ở "${nodeLabel(graph, ctx, plugin.id)}"` : `Kết quả của "${nodeLabel(graph, ctx, plugin.id)}"`
   const out = outputOf(graph, name)
   if (out && (out.label?.trim() || OUTPUT_WORDS[name] || !HIDDEN_BRANCH.test(name))) return out.label?.trim() ? out.label : OUTPUT_WORDS[name] ?? UNNAMED_OUTPUT
   const collect = collectOf(graph, name)
   if (collect) return collect.name?.trim() ? `Các lý do của "${collect.name}"` : 'Các lý do của quy tắc'
   if (isBranchOutput(graph, name)) {
     const n = branchOf(graph, name)
-    return n ? `Nhánh đã chọn ở "${nodeLabel(graph, ctx, n.id)}"` : 'Nhánh đã chọn'
+    return n ? `Trường hợp đã chọn ở "${nodeLabel(graph, ctx, n.id)}"` : 'Trường hợp đã chọn'
   }
   if (Object.hasOwn(SYSTEM_WORDS, name)) return SYSTEM_WORDS[name](ctx)
   if (name.endsWith('_by')) {

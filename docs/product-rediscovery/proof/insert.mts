@@ -15,11 +15,11 @@ try {
   const search = page.getByRole('dialog').getByRole('searchbox')
   const target = 'Kiểm tra mã học viên'
   const node = page.locator('.vue-flow__node[data-id=plugin1]')
-  const plus = page.getByRole('button', { name: 'Chèn khối vào đây' }).first()
+  const plus = page.getByRole('button', { name: 'Chèn bước vào đây' }).first()
   const choose = async (text) => { await search.fill(text); await search.press('Enter') }
   const keyboard = async () => { await board.focus(); await page.keyboard.press('/') }
   await keyboard()
-  await choose('Nhập thông tin')
+  await choose('Điền thêm thông tin')
   await plus.waitFor()
   const drag = async (from, to) => {
     await from.scrollIntoViewIfNeeded()
@@ -45,7 +45,7 @@ try {
     }
     const dialog = page.getByRole('dialog')
     await dialog.getByText('Chọn nhánh đi tiếp', { exact: true }).waitFor()
-    const confirm = dialog.getByRole('button', { name: 'Chèn khối', exact: true })
+    const confirm = dialog.getByRole('button', { name: 'Chèn bước', exact: true })
     assert.ok(await confirm.isDisabled())
     await dialog.getByText('Cần kiểm tra', { exact: true }).click()
     await confirm.click()

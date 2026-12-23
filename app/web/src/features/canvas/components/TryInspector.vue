@@ -47,7 +47,7 @@ const dataGroups = computed(() => {
   const output = f.output.map(row => ({
     label: row.label, value: find(f)?.kind.startsWith('approval') ? f.options?.find(o => o.id === row.value)?.label ?? row.value : row.value,
   }))
-  if (f.port && f.port !== 'out' && !find(f)?.kind.startsWith('approval')) output.push({ label: 'Nhánh đã chọn', value: route(f) })
+  if (f.port && f.port !== 'out' && !find(f)?.kind.startsWith('approval')) output.push({ label: 'Trường hợp đã chọn', value: route(f) })
   return [{ name: 'Đầu vào', rows: f.input }, { name: 'Đầu ra', rows: output }]
 })
 const status = computed(() => props.answer.trace.paused ? 'Đã chạy riêng bước đã chọn'
@@ -92,7 +92,7 @@ const status = computed(() => props.answer.trace.paused ? 'Đã chạy riêng b�
           </dl>
           <p v-else class="text-body text-steel">{{ group.name === 'Đầu vào' ? 'Không có giá trị đầu vào.' : 'Không ghi thêm dữ liệu.' }}</p>
         </div>
-        <UiField v-if="active.options?.length" id="try-option" label="Nhánh khi chạy lại">
+        <UiField v-if="active.options?.length" id="try-option" label="Kết quả khi chạy lại">
           <select id="try-option" :value="option" @change="option = ($event.target as HTMLSelectElement).value" :class="input">
             <option v-for="o in active.options" :key="o.id" :value="o.id">{{ o.label }}</option>
           </select>

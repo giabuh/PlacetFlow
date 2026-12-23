@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Reads of the data map for the Inspector's Dữ liệu tab and the data-map picker.
-import { labelOf as sharedLabelOf } from './labels.ts'
+import { isSystem, labelOf as sharedLabelOf } from './labels.ts'
 import { labelCtx } from './label-ctx.ts'
-import type { CanvasCatalog, CanvasDataMap, CanvasGraph } from './types.ts'
+import type { CanvasCatalog, CanvasDataMap, CanvasField, CanvasGraph } from './types.ts'
 
 const INTERNAL = new Set(['initiator', 'decision', 'comment', 'exceptionNote', 'lastApprover', 'lastApproverGroup', 'approvalTrail', 'approvers',
   'supplementBefore', 'supplementChanges', 'revisionHistory', 'ruleOk', 'ruleReasons', 'aiVerdict', 'aiReview', 'issued',
@@ -16,7 +16,8 @@ export function blockData(dataMap: CanvasDataMap | null | undefined, nodeId: str
   return { produces: of('producers'), uses: of('users') }
 }
 
-// Variables some block before this one writes, sorted by name; only the chosen ones when the step is restricted.
+// What is known when a case reaches this step: every field filled in before it, in the order of the forms, then what was looked up or worked
+// out. Values the system keeps for itself are left out; a restricted step shows only the chosen ones.
 export function reviewerSees(graph: CanvasGraph, dataMap: CanvasDataMap | null | undefined, nodeId: string): string[] {
   const before = new Set<string>()
   const stack = [nodeId]
@@ -25,7 +26,9 @@ export function reviewerSees(graph: CanvasGraph, dataMap: CanvasDataMap | null |
     for (const e of graph.edges) if (e.target === at && !before.has(e.source)) { before.add(e.source); stack.push(e.source) }
   }
   const reads = (graph.nodes.find((n) => n.id === nodeId)?.props as { reads?: string[] } | undefined)?.reads
-  return variablesOf(dataMap).filter((v) => !internal(v.name) && (!reads || reads.includes(v.name)) && dataMap![v.name].producers.some((p) => before.has(p))).map((v) => v.name)
+  const fields = graph.nodes.filter((n) => before.has(n.id) && (n.kind === 'start' || n.kind === 'staff')).flatMap((n) => (n.props as { fields: CanvasField[] }).fields.map((f) => f.id))
+  const rest = variablesOf(dataMap).map((v) => v.name).filter((name) => !internal(name) && !isSystem(graph, name) && dataMap![name].producers.some((p) => before.has(p)))
+  return [...new Set([...fields, ...rest])].filter((name) => !reads || reads.includes(name))
 }
 
 // What the data panels show: the shared labels (model/labels.ts) with the current org's words.

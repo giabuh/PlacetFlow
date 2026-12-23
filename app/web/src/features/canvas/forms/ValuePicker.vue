@@ -76,7 +76,7 @@ const sections = computed(() => {
       byField.set(c.field, [...(byField.get(c.field) ?? []), c])
     }
     for (const [field, cs] of byField) add(`LỰA CHỌN CỦA TRƯỜNG “${cs[0].fieldLabel}”`, cs.map((c) => ({ label: c.label, entry: { from: 'choice', code: c.code, field, label: c.label } })))
-    if (dataOk.value) add('THEO DỮ LIỆU', props.dataVars.filter((d) => !listed({ from: 'data', var: d.var }) && has(d.label)).map((d) => ({ label: d.label, icon: 'data', entry: { from: 'data', var: d.var, label: d.label } })), `Mỗi ${t('deNghi')} ra một nhóm khác. Dùng được cho khối Duyệt, không so được ở Rẽ nhánh.`)
+    if (dataOk.value) add('THEO DỮ LIỆU', props.dataVars.filter((d) => !listed({ from: 'data', var: d.var }) && has(d.label)).map((d) => ({ label: d.label, icon: 'data', entry: { from: 'data', var: d.var, label: d.label } })), `Mỗi ${t('deNghi')} ra một nhóm khác. Dùng được cho khối Duyệt, không so được ở Chia trường hợp.`)
   }
   return list
 })

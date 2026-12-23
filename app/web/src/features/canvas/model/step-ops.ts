@@ -1,14 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // Edits that keep a process joined, for the list of steps and the drawing alike: a new step carries on to where its way went, a refusal
 // ends refused, a request for more goes to the sender and comes back, and taking a step out joins what stood around it.
-import { END_TOKEN, newBlockOps } from './blocks.ts'
+import { END_TOKEN, newBlockOps, newGraph } from './blocks.ts'
 import { NODE_SIZE, portsOf } from './contract.ts'
 import { withLayout } from './group-actions.ts'
 import { insertExistingOnEdgeOps, insertOnEdgeOps, insertOnPortOps, type FreePort } from './insert.ts'
 import { autoLayout } from './layout.ts'
-import { applyOps, connectOps, removeOps } from './ops.ts'
+import { applyOps, connectOps, moveOps, removeOps } from './ops.ts'
 import { flatSteps, mainPort, stepList, type StepItem } from './step-list.ts'
 import type { CanvasGraph, CanvasNode, GraphOp, StartNode } from './types.ts'
+
+// What a person starts from: the sender, one approval and both ends, already joined. A leave request then needs its fields, its approver
+// and a name.
+export function starterGraph(from: { managers: string[] }): CanvasGraph {
+  const g = newGraph(from)
+  const { ops } = newBlockOps(g, 'approval', { x: 280, y: 0 })
+  g.nodes.splice(1, 0, (ops[0] as Extract<GraphOp, { op: 'addNode' }>).node)
+  g.edges = [['start', 'out', 'approval1'], ['approval1', 'duyet', 'end-approved'], ['approval1', 'tu-choi', 'end-rejected']]
+    .map(([source, port, target], i) => ({ id: `f${i + 1}`, source: source!, port: port!, target: target!, label: '' }))
+  return applyOps(g, moveOps(autoLayout(g)))
+}
 
 type Outcome = 'approved' | 'rejected'
 const nodeOf = (g: CanvasGraph, id: string | null | undefined): CanvasNode | undefined => g.nodes.find((n) => n.id === id)
@@ -38,9 +49,14 @@ function joinToSender(p: Plan, way: FreePort): void {
   p.do(ops)
   p.do([{ op: 'setProps', id, path: 'props.fields', value: senderFields(p.graph) }])
   p.do(connectOps(p.graph, { ...way, target: id }))
-  p.do(connectOps(p.graph, { source: id, port: 'out', target: way.source }))
+  p.do(connectOps(p.graph, { source: id, port: 'out', target: backTo(p.graph, way.source) }))
 }
-const senderFields = (g: CanvasGraph) => (g.nodes.find((n): n is StartNode => n.kind === 'start')?.props.fields ?? []).map(({ meaning: _, ...f }) => structuredClone(f))
+// What was looked up or checked from the form is out of date once the sender changed it, so the case runs through those steps again.
+function backTo(g: CanvasGraph, asked: string): string {
+  const start = g.nodes.find((n) => n.kind === 'start')
+  return (g.nodes.some((n) => ['lookup', 'rule', 'screening'].includes(n.kind)) && start && targetOf(g, { source: start.id, port: 'out' })) || asked
+}
+const senderFields = (g: CanvasGraph) => ((g.nodes.find((n) => n.kind === 'start') as StartNode | undefined)?.props.fields ?? []).map(({ meaning: _, ...f }) => structuredClone(f))
 
 // The open ways out of one step whose place is beyond doubt. What is left open is asked on its card.
 function joinPorts(p: Plan, id: string, ports: string[]): void {
@@ -66,7 +82,7 @@ function settle(p: Plan, id: string, way: FreePort | null): void {
     const own = { source: id, port: main }
     // An approval put where a refusal ended may still approve.
     if (node.kind === 'approval' && isEnd(p.graph, targetOf(p.graph, own), 'rejected')) joinToEnd(p, own, 'approved')
-    if (node.kind === 'revise' && way?.port === 'bo-sung') p.do(connectOps(p.graph, { ...own, target: way.source }))
+    if (node.kind === 'revise' && way?.port === 'bo-sung') p.do(connectOps(p.graph, { ...own, target: backTo(p.graph, way.source) }))
   }
   joinPorts(p, id, portsOf(node))
 }
@@ -87,6 +103,24 @@ export function addStepOps(graph: CanvasGraph, way: FreePort, kind: string): { i
   return { id, ops: p.ops }
 }
 
+// A new step where one or several ways meet: it takes the place of what they led to, for all of them.
+export function addBetweenOps(graph: CanvasGraph, [first, ...rest]: FreePort[], kind: string): { id: string; ops: GraphOp[] } {
+  const { id, ops } = addStepOps(graph, first!, kind)
+  const p = plan(graph)
+  p.do(ops)
+  for (const way of rest) p.do(connectOps(p.graph, { ...way, target: id }))
+  return { id, ops: p.ops }
+}
+
+// Sends a way to a step, or to an end by its outcome (`end:approved`) when the process has none yet. One way leads to one place.
+export function setWayOps(graph: CanvasGraph, way: FreePort, target: string): GraphOp[] {
+  const p = plan(graph)
+  p.do(graph.edges.filter((e) => e.source === way.source && e.port === way.port).slice(1).map((e) => ({ op: 'removeEdge', id: e.id })))
+  if (target.startsWith(END_TOKEN)) joinToEnd(p, way, target.slice(END_TOKEN.length) as Outcome)
+  else p.do(connectOps(p.graph, { ...way, target }))
+  return p.ops
+}
+
 // A block already on the board, dropped on a line.
 export function joinExistingOps(graph: CanvasGraph, id: string, edgeId: string): GraphOp[] {
   const p = plan(graph)
@@ -100,7 +134,7 @@ export function joinExistingOps(graph: CanvasGraph, id: string, edgeId: string):
 export function placeFor(graph: CanvasGraph, selected: string | null): FreePort | null {
   const from = nodeOf(graph, selected)
   if (from && from.kind !== 'end') { const port = mainPort(from) ?? portsOf(from)[0]; if (port) return { source: from.id, port } }
-  let at = graph.nodes.find((n) => n.kind === 'start')
+  let at: CanvasNode | undefined = graph.nodes.find((n) => n.kind === 'start')
   for (const seen = new Set<string>(); at && !seen.has(at.id);) {
     seen.add(at.id)
     const port = mainPort(at) ?? portsOf(at)[0]
@@ -155,8 +189,16 @@ export function removeStepOps(graph: CanvasGraph, id: string, also: string[] = [
   return p.ops
 }
 
+// Several steps, one after another, so what stood around all of them is joined.
+export function removeStepsOps(graph: CanvasGraph, ids: string[]): GraphOp[] {
+  const p = plan(graph)
+  for (const id of ids) p.do(removeStepOps(p.graph, id))
+  return p.ops
+}
+
 // The drawing stays tidy while nobody arranged it by hand; an arrangement somebody made is kept.
 export function tidy(graph: CanvasGraph, ops: GraphOp[]): GraphOp[] {
+  if (!ops.some((o) => /^(add|remove)/.test(o.op))) return ops
   const at = autoLayout(graph)
   return graph.nodes.every((n) => !at[n.id] || (at[n.id]!.x === n.position.x && at[n.id]!.y === n.position.y)) ? withLayout(graph, ops) : ops
 }

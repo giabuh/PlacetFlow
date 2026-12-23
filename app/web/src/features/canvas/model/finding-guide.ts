@@ -65,6 +65,7 @@ export const APPROVAL_GROUP_CODES = new Set(['approval-group-missing', 'approval
 export const READ_CODES = new Set(['read-missing', 'read-later'])
 export const PROCESS_NAME_CODES = new Set(['process-name', 'system-key', 'key-taken'])
 export const RULE_TABLE_CODES = new Set([
+  'cell-value',
   'cell-value-gone',
   'value-group-gone',
   'value-choice-gone',
@@ -78,7 +79,7 @@ export const RULE_TABLE_CODES = new Set([
   'table-no-otherwise',
   'rule-table',
 ])
-export const BRANCH_CODES = new Set(['branch-otherwise', 'row-shadowed', 'branch-not-compilable', 'row-repeat-var'])
+export const BRANCH_CODES = new Set(['branch-empty', 'branch-value', 'branch-otherwise', 'row-shadowed', 'branch-not-compilable', 'row-repeat-var'])
 export const FORM_FIELD_CODES = new Set([
   'title-field',
   'file-field-id',
@@ -117,7 +118,7 @@ const PLUGIN_GUIDE: Record<string, [string, string, string]> = {
   'plugin-missing': ['Cài hoặc bật lại plugin, hoặc thay khối', 'Plugin chưa cài', 'Mở khối'],
   'plugin-major': ['Thay khối bằng bản plugin đang cài', 'Plugin khác bản', 'Mở khối'],
   'plugin-operation': ['Chọn lại thao tác từ bản plugin đã cài', 'Thiếu thao tác', 'Mở khối'],
-  'plugin-ports': ['Kiểm tra các nhánh ra của thao tác', 'Nhánh ra không khớp', 'Mở khối'],
+  'plugin-ports': ['Kiểm tra các kết quả của thao tác', 'Kết quả không khớp', 'Mở khối'],
   'plugin-input': ['Chọn mục dữ liệu gửi cho plugin', 'Thiếu dữ liệu gửi đi', 'Chọn dữ liệu gửi đi'],
   'plugin-config': ['Hoàn tất thiết lập của plugin', 'Thiết lập plugin chưa đúng', 'Mở thiết lập plugin'],
 }
@@ -125,13 +126,13 @@ export const SYSTEM_CODES = new Set(['table-count', 'file-size', 'view-only', 's
 
 const SHARED_RULE_OR_BRANCH = new Set(['choice-gone', 'kind-mismatch', 'text-unsafe'])
 const UNSAFE_BRANCH_VALUE = /["'\\$#{}]/
-const PORT_LABELS: Record<string, string> = { duyet: 'Cổng “Duyệt”', 'tu-choi': 'Cổng “Từ chối”', 'bo-sung': 'Cổng “Yêu cầu bổ sung”', issued: 'Cổng “Đã cấp”', failed: 'Cổng “Cấp lỗi”', timer: 'Cổng “Hết giờ”', otherwise: 'Nhánh “Còn lại”', out: 'Đường ra' }
+const PORT_LABELS: Record<string, string> = { duyet: 'Cổng “Duyệt”', 'tu-choi': 'Cổng “Từ chối”', 'bo-sung': 'Cổng “Yêu cầu bổ sung”', issued: 'Cổng “Đã cấp”', failed: 'Cổng “Cấp lỗi”', timer: 'Cổng “Hết giờ”', otherwise: 'Trường hợp “Còn lại”', out: 'Đường ra' }
 const UNRESOLVED_KIND_LABEL: Record<string, string> = { group: 'nhóm thay thế', source: 'nguồn dữ liệu thay thế', column: 'cột dữ liệu thay thế', template: 'mẫu thay thế', key: 'mã mới', managers: 'nhóm quản lý thay thế' }
 
 export const findingKey = (f: Partial<CanvasFinding>): string => `${f.code ?? ''}|${f.node ?? ''}|${f.var ?? ''}|${f.field ?? ''}|${f.row ?? ''}|${f.edge ?? ''}|${f.port ?? ''}|${f.table ?? ''}|${f.entryId ?? ''}|${f.jsonPath ?? ''}`
 
 const nodeById = (graph: CanvasGraph | null | undefined, id: string | null | undefined): CanvasNode | null => (id ? (graph?.nodes ?? []).find((n) => n.id === id) ?? null : null)
-const tableLabelOf = (table: CanvasTable | null | undefined): string => (table?.name?.trim() ? table.name.trim() : 'Bảng luật chưa đặt tên')
+const tableLabelOf = (table: CanvasTable | null | undefined): string => (table?.name?.trim() ? table.name.trim() : 'Bảng quy tắc chưa đặt tên')
 const fieldLabelOf = (field: CanvasField | null | undefined): string => (field?.name?.trim() ? field.name.trim() : UNNAMED_FIELD)
 
 function portDisplay(graph: CanvasGraph | null | undefined, node: CanvasNode | null, port: string | undefined): string {
@@ -416,6 +417,7 @@ function ruleFocusPart(finding: CanvasFinding, table: CanvasTable | null): strin
   switch (finding.code) {
     case 'cell-value-gone': return 'out'
     case 'text-unsafe': return 'out'
+    case 'cell-value':
     case 'choice-gone': return 'cond-value'
     case 'kind-mismatch': return 'cond-var'
     case 'undefined-var': return 'cond-var'
@@ -435,7 +437,9 @@ function ruleFocusPart(finding: CanvasFinding, table: CanvasTable | null): strin
 
 function branchFocusPart(finding: CanvasFinding, row: CanvasBranchRow | null): string {
   switch (finding.code) {
+    case 'branch-empty': return 'add'
     case 'branch-otherwise': return 'otherwise'
+    case 'branch-value':
     case 'choice-gone':
     case 'kind-mismatch': return 'cond-value'
     case 'row-repeat-var': return 'cond-repeat-var'
@@ -628,7 +632,7 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
       ? `Biểu mẫu ${t('nguoiGui')}`
       : loc.node?.kind === 'revise'
         ? `Bước bổ sung: ${blockName || 'Trả lại sửa'}`
-        : `Biểu mẫu bước: ${blockName || 'Nhập thông tin'}`
+        : `Biểu mẫu bước: ${blockName || 'Điền thêm thông tin'}`
     const fName = loc.field ? fieldLabelOf(loc.field) : ''
     const stepLabel = fName ? `${formStep} · ${fName}` : formStep
     if (finding.code === 'field-meaning-amount' || finding.code === 'ledger-amount') {
@@ -833,23 +837,23 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
 
   if (isBranchTarget(finding, graph)) {
     const branchNode = nodeById(graph, finding.node)
-    const step = blockName || 'Rẽ nhánh'
+    const step = blockName || 'Chia trường hợp'
     const rowIdx = finding.row && branchNode ? ((branchNode as BranchNode).props?.rows ?? []).findIndex((r) => r.id === finding.row) : -1
     const rowLabel = rowIdx >= 0 ? branchWord(rowIdx) : ''
-    const stepLabel = rowLabel ? `Bước rẽ nhánh: ${step} · ${rowLabel}` : `Bước rẽ nhánh: ${step}`
+    const stepLabel = rowLabel ? `Bước chia trường hợp: ${step} · ${rowLabel}` : `Bước chia trường hợp: ${step}`
     if (finding.code === 'branch-otherwise') {
       return makeCard({
         stepLabel,
-        title: `Thêm nhánh Còn lại cho “${step}”`,
-        shortTitle: `Thiếu nhánh Còn lại · ${step}`,
-        summary: `Các điều kiện hiện tại chưa phủ hết mọi tình huống, cần thêm nhánh “Còn lại” để ${t('hoSo')} không bị kẹt.`,
-        actionLabel: 'Thêm nhánh Còn lại',
+        title: `Thêm trường hợp Còn lại cho “${step}”`,
+        shortTitle: `Thiếu trường hợp Còn lại · ${step}`,
+        summary: `Các điều kiện hiện tại chưa phủ hết mọi tình huống, cần thêm trường hợp “Còn lại” để ${t('hoSo')} không bị kẹt.`,
+        actionLabel: 'Thêm trường hợp Còn lại',
       }, technical)
     }
     if (finding.code === 'choice-gone') {
       return makeCard({
         stepLabel,
-        title: `Chọn lại giá trị cho ${rowLabel ? lowerFirst(rowLabel) : 'nhánh'} ở “${step}”`,
+        title: `Chọn lại giá trị cho ${rowLabel ? lowerFirst(rowLabel) : 'trường hợp'} ở “${step}”`,
         shortTitle: rowLabel ? `Giá trị đã xoá · ${step} (${rowLabel})` : `Giá trị đã xoá · ${step}`,
         summary: finding.message,
         actionLabel: 'Chọn lại giá trị',
@@ -858,16 +862,16 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
     if (finding.code === 'row-shadowed') {
       return makeCard({
         stepLabel,
-        title: `${rowLabel || 'Một nhánh'} ở “${step}” bị nhánh trên che mất`,
-        shortTitle: rowLabel ? `${rowLabel} bị che · ${step}` : `Nhánh bị che · ${step}`,
+        title: `${rowLabel || 'Một trường hợp'} ở “${step}” bị trường hợp trên che mất`,
+        shortTitle: rowLabel ? `${rowLabel} bị che · ${step}` : `Trường hợp bị che · ${step}`,
         summary: finding.message,
-        actionLabel: 'Mở nhánh',
+        actionLabel: 'Mở trường hợp',
       }, technical)
     }
     if (finding.code === 'text-unsafe') {
       return makeCard({
         stepLabel,
-        title: `Sửa ký tự không hợp lệ ở ${rowLabel ? lowerFirst(rowLabel) : 'nhánh'} “${step}”`,
+        title: `Sửa ký tự không hợp lệ ở ${rowLabel ? lowerFirst(rowLabel) : 'trường hợp'} “${step}”`,
         shortTitle: rowLabel ? `Ký tự không hợp lệ · ${step} (${rowLabel})` : `Ký tự không hợp lệ · ${step}`,
         summary: finding.message,
         actionLabel: 'Sửa nội dung',
@@ -876,9 +880,9 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
     return makeCard({
       stepLabel,
       title: finding.message,
-      shortTitle: rowLabel ? `${rowLabel} · ${step}` : `Kiểm tra nhánh · ${step}`,
+      shortTitle: rowLabel ? `${rowLabel} · ${step}` : `Kiểm tra trường hợp · ${step}`,
       summary: finding.message,
-      actionLabel: 'Mở nhánh',
+      actionLabel: 'Mở trường hợp',
     }, technical)
   }
 
@@ -888,8 +892,8 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
     const rowIdx = finding.row && loc.table ? (loc.table.rows ?? []).findIndex((r) => r.id === finding.row) : -1
     const rowLabel = rowIdx >= 0 ? `Quy tắc ${rowIdx + 1}` : ''
     const stepLabel = tName
-      ? (rowLabel ? `Bảng luật: ${tName} · ${rowLabel}` : `Bảng luật: ${tName}`)
-      : (blockName ? `Bảng luật: ${blockName}` : 'Bảng luật')
+      ? (rowLabel ? `Bảng quy tắc: ${tName} · ${rowLabel}` : `Bảng quy tắc: ${tName}`)
+      : (blockName ? `Bảng quy tắc: ${blockName}` : 'Bảng quy tắc')
     if (finding.code === 'table-no-otherwise') {
       return makeCard({
         stepLabel,
@@ -922,7 +926,7 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
       title: finding.message,
       shortTitle: tName ? `${rowLabel ? `${rowLabel} · ` : ''}${tName}` : finding.message,
       summary: finding.message,
-      actionLabel: rowLabel ? 'Mở quy tắc' : 'Mở bảng luật',
+      actionLabel: rowLabel ? 'Mở quy tắc' : 'Mở bảng quy tắc',
     }, technical)
   }
 
@@ -933,7 +937,7 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
       stepLabel: `Dữ liệu theo đường đi · ${step}`,
       title: varLabel ? `Đảm bảo có “${varLabel}” trước bước “${step}”` : finding.message,
       shortTitle: varLabel ? `Thiếu “${varLabel}” ở ${step}` : finding.message,
-      summary: `${finding.message}. Hãy đặt mục thành bắt buộc hoặc bổ sung bước tạo dữ liệu trên mọi nhánh dẫn tới đây.`,
+      summary: `${finding.message}. Hãy đặt mục thành bắt buộc hoặc bổ sung bước tạo dữ liệu trên mọi đường dẫn tới đây.`,
       actionLabel: 'Tới bước dùng dữ liệu',
     }, technical)
   }
@@ -944,7 +948,7 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
       stepLabel: `Sàng lọc sau bổ sung · ${step}`,
       title: `Kiểm tra lại dữ liệu và sàng lọc trước “${step}”`,
       shortTitle: `Chưa sàng lọc lại sau bổ sung · ${step}`,
-      summary: `Sau khi ${t('nguoiGui')} sửa bổ sung, ${t('hoSo')} đi thẳng tới “${step}” với kết quả sàng lọc cũ. Hãy vòng qua bước Tra dữ liệu, kiểm tra luật và Sàng lọc AI.`,
+      summary: `Sau khi ${t('nguoiGui')} sửa bổ sung, ${t('hoSo')} đi thẳng tới “${step}” với kết quả sàng lọc cũ. Hãy vòng qua bước Tra dữ liệu, kiểm tra quy tắc và Sàng lọc AI.`,
       actionLabel: 'Xem đường đi',
     }, technical)
   }
@@ -1087,7 +1091,7 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
 
   if (SYSTEM_CODES.has(finding.code)) {
     const labelMap: Record<string, { title: string; short: string; action: string }> = {
-      'table-count': { title: 'Vượt quá giới hạn 9 bảng luật', short: 'Quá 9 bảng luật', action: 'Xem hướng dẫn' },
+      'table-count': { title: 'Vượt quá giới hạn 9 bảng quy tắc', short: 'Quá 9 bảng quy tắc', action: 'Xem hướng dẫn' },
       'file-size': { title: 'Tệp quy trình vượt quá 256 KB', short: 'Tệp vượt quá 256 KB', action: 'Xem hướng dẫn' },
       'view-only': { title: 'Bản này chỉ xem, không sửa trên khung vẽ', short: 'Chỉ xem được', action: 'Xem hướng dẫn' },
       shape: { title: blockName ? `Dữ liệu ở bước “${blockName}” chưa hợp lệ` : 'Bản thiết kế có dữ liệu chưa hợp lệ', short: blockName ? `Lỗi cấu trúc · ${blockName}` : 'Lỗi cấu trúc bản nháp', action: finding.node ? 'Tới bước này' : 'Xem hướng dẫn' },
@@ -1230,7 +1234,7 @@ export function resolveFindingTarget(finding: CanvasFinding, graph: CanvasGraph 
     if ((finding.code === 'port-open' || finding.code === 'port-multi') && finding.port && node.kind === 'branch') {
       const hasPort = finding.port === 'otherwise' ? Boolean(node.props?.otherwise) : (node.props?.rows ?? []).some((r) => r.id === finding.port)
       if (!hasPort) {
-        return { kind: 'missing', reason: 'port-deleted', message: 'Nhánh hoặc cổng cần nối không còn trong bản nháp hiện tại. Hãy kiểm tra lại bản nháp.' }
+        return { kind: 'missing', reason: 'port-deleted', message: 'Trường hợp hoặc kết quả cần nối không còn trong bản nháp hiện tại. Hãy kiểm tra lại bản nháp.' }
       }
     }
     if (finding.code === 'revise-entry' && finding.edge && !(graph?.edges ?? []).some((e) => e.id === finding.edge)) {
@@ -1248,13 +1252,13 @@ export function resolveFindingTarget(finding: CanvasFinding, graph: CanvasGraph 
   if (isBranchTarget(finding, graph)) {
     const branchNode = nodeById(graph, finding.node)
     if (!branchNode || branchNode.kind !== 'branch') {
-      return { kind: 'missing', reason: 'node-deleted', message: 'Bước rẽ nhánh cần sửa không còn trên sơ đồ. Hãy kiểm tra lại bản nháp.' }
+      return { kind: 'missing', reason: 'node-deleted', message: 'Bước chia trường hợp cần sửa không còn trên sơ đồ. Hãy kiểm tra lại bản nháp.' }
     }
     const rows = branchNode.props?.rows ?? []
     const row = finding.row ? rows.find((r) => r.id === finding.row) ?? null : null
     if (finding.row && !row) {
       const step = nodeLabel(graph!, labelCtx(catalog), branchNode.id)
-      return { kind: 'missing', reason: 'row-deleted', message: `Nhánh cần sửa ở bước “${step}” không còn trong bản nháp hiện tại. Hãy kiểm tra lại bản nháp.` }
+      return { kind: 'missing', reason: 'row-deleted', message: `Trường hợp cần sửa ở bước “${step}” không còn trong bản nháp hiện tại. Hãy kiểm tra lại bản nháp.` }
     }
     return {
       kind: 'branch',
@@ -1278,19 +1282,19 @@ export function resolveFindingTarget(finding: CanvasFinding, graph: CanvasGraph 
         kind: 'missing',
         reason: 'row-deleted',
         message: tName
-          ? `Dòng luật cần sửa trong bảng “${tName}” không còn trong bản nháp hiện tại. Hãy kiểm tra lại bản nháp.`
-          : 'Dòng luật cần sửa không còn trong bản nháp hiện tại. Hãy kiểm tra lại bản nháp.',
+          ? `Quy tắc cần sửa trong bảng “${tName}” không còn trong bản nháp hiện tại. Hãy kiểm tra lại bản nháp.`
+          : 'Quy tắc cần sửa không còn trong bản nháp hiện tại. Hãy kiểm tra lại bản nháp.',
       }
     }
     if (loc.status === 'table-deleted') {
-      return { kind: 'missing', reason: 'table-deleted', message: 'Bảng luật cần sửa không còn trong bản nháp hiện tại. Hãy kiểm tra lại bản nháp.' }
+      return { kind: 'missing', reason: 'table-deleted', message: 'Bảng quy tắc cần sửa không còn trong bản nháp hiện tại. Hãy kiểm tra lại bản nháp.' }
     }
     if (loc.status === 'rule-node-deleted') {
       const tName = loc.table ? tableLabelOf(loc.table) : ''
       return { kind: 'missing', reason: 'rule-node-deleted', message: `Bảng “${tName}” không còn gắn với khối quy tắc nào trên sơ đồ. Hãy kiểm tra lại bản nháp.` }
     }
     if (loc.status === 'ambiguous-legacy') {
-      return { kind: 'missing', reason: 'ambiguous-legacy', message: 'Thông báo cũ chưa ghi rõ bảng luật nào bị lỗi. Hãy kiểm tra lại bản nháp để xác định đúng bảng và dòng.' }
+      return { kind: 'missing', reason: 'ambiguous-legacy', message: 'Thông báo cũ chưa ghi rõ bảng quy tắc nào bị lỗi. Hãy kiểm tra lại bản nháp để xác định đúng bảng và dòng.' }
     }
     if (loc.status !== 'ok' || !loc.ruleNode || !loc.table) {
       return { kind: 'missing', reason: 'node-deleted', message: 'Bước quy tắc cần sửa không còn trên sơ đồ. Hãy kiểm tra lại bản nháp.' }
@@ -1333,13 +1337,13 @@ export function resolveFindingTarget(finding: CanvasFinding, graph: CanvasGraph 
   }
 
   if (finding.code === 'no-screening') {
-    return { kind: 'info', message: 'Mở rộng thẻ này để bấm “Chèn bước Sàng lọc AI”, hoặc kéo khối “Sàng lọc AI” từ cột trái vào trước bước duyệt.' }
+    return { kind: 'info', message: 'Mở rộng thẻ này để bấm “Chèn bước Sàng lọc AI”, hoặc thêm bước “Sàng lọc AI” trước bước duyệt.' }
   }
 
   if (ISSUE_LEDGER_CODES.has(finding.code)) {
     if (finding.code === 'ledger-lookup') {
       const lookups = lookupNodesInOrder(graph)
-      if (!lookups.length) return { kind: 'info', message: 'Hãy kéo khối “Tra dữ liệu” vào sơ đồ rồi thêm nguồn “Định mức ngân sách còn lại”.' }
+      if (!lookups.length) return { kind: 'info', message: 'Hãy thêm bước “Tra dữ liệu” rồi thêm nguồn “Định mức ngân sách còn lại”.' }
       return { kind: 'lookup', nodeId: lookups[0].id, lookupName: '', control: 'add', missingLookup: false, sharedCount: lookups.length, title: guide.title, detail: guide.summary, suggestions: [], missingHint: '', sharedNote: '' }
     }
     if (finding.code === 'ledger-unit') {
@@ -1354,7 +1358,7 @@ export function resolveFindingTarget(finding: CanvasFinding, graph: CanvasGraph 
     const issueNode = (finding.node ? nodeById(graph, finding.node) : null) ?? (graph?.nodes ?? []).find((n) => n.kind === 'issue' || n.kind === 'issueTask') ?? null
     if (finding.code === 'template-missing' || finding.code === 'template-unknown' || finding.code === 'ledger-template') {
       if (!issueNode) {
-        return { kind: 'info', message: `Bản nháp chưa có khối Cấp ${t('vanBan')} trên sơ đồ. Hãy kéo khối “Cấp ${t('vanBan')}” vào sơ đồ hoặc kiểm tra lại bản nháp.` }
+        return { kind: 'info', message: `Bản nháp chưa có bước Cấp ${t('vanBan')}. Hãy thêm bước này hoặc kiểm tra lại bản nháp.` }
       }
       return { kind: 'issue', nodeId: issueNode.id, focusPart: 'template', title: guide.title, detail: guide.summary }
     }
@@ -1397,7 +1401,7 @@ export function resolveFindingTarget(finding: CanvasFinding, graph: CanvasGraph 
       return { kind: 'node', nodeId: node.id }
     }
     const infoText = finding.code === 'table-count'
-      ? 'Bản nháp đang vượt quá 9 bảng luật (tính cả các bước rẽ nhánh nhiều điều kiện). Hãy gộp bớt bảng luật hoặc đơn giản hóa điều kiện rẽ nhánh.'
+      ? 'Bản nháp đang vượt quá 9 bảng quy tắc (tính cả các bước chia trường hợp nhiều điều kiện). Hãy gộp bớt bảng quy tắc hoặc đơn giản hóa điều kiện chia trường hợp.'
       : finding.code === 'file-size'
         ? `Tệp ${t('quyTrinh')} vượt quá giới hạn 256 KB. Hãy rút gọn bớt quy tắc lặp lại hoặc mô tả dài rồi kiểm tra lại bản nháp.`
         : finding.code === 'view-only'

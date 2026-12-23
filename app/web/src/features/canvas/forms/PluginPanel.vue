@@ -61,7 +61,7 @@ defineExpose({ openSetup })
       <section v-if="m.operation" aria-label="Kết quả" class="space-y-2 border-t border-ash pt-3 text-small">
         <h4 class="text-body font-semibold">Kết quả</h4>
         <p v-for="field in m.writes" :key="field.id">{{ field.label }} · {{ field.type === 'long' ? 'Số' : 'Chuỗi ký tự' }}</p>
-        <p class="text-steel">Nhánh ra · {{ m.ports.map((port) => port.label).join(', ') }}</p>
+        <p class="text-steel">Kết quả · {{ m.ports.map((port) => port.label).join(', ') }}</p>
       </section>
       <p class="text-small text-steel">{{ egress.length ? `Gửi dữ liệu tới: ${egress.join(', ')}` : 'Không gửi dữ liệu ra ngoài' }}</p>
     </template>

@@ -63,7 +63,7 @@ test('the card, the sentence, the side panel and the reviewer list all state a r
   assert.match(approvalSentence(n, g, CATALOG), /Chỉ xem 2 mục đã chọn\.$/)
   assert.ok(blockFacts(n, g, { catalog: CATALOG }).rows.some((r) => r.text === 'Chỉ xem 2 mục đã chọn'))
   const map = Object.fromEntries(['title', 'muc1', 'muc2'].map((id) => [id, { producers: [id === 'muc2' ? 'staff1' : 'start'], users: [], personal: false }]))
-  assert.deepEqual(reviewerSees(g, map, 'approval2'), ['muc2', 'title'])
+  assert.deepEqual(reviewerSees(g, map, 'approval2'), ['title', 'muc2'])
   n.props.reads = []
   assert.ok(summaryOf(n, g, CATALOG).lines.some((l) => l.text === 'Không xem thông tin đã nhập'))
 })

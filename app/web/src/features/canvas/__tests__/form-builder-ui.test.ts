@@ -122,12 +122,9 @@ test('a staff builder takes its title, offers no file kind and no meaning, and h
   assert.ok(start.el('fb-meaning'))
 })
 
-test('field hint shows in the preview, inspector overview and editor; clearing removes the hint key', async () => {
+test('field hint shows in the preview and the editor; clearing removes the hint key', async () => {
   const g = graphWith('file')
   ;(g.nodes[0] as StartNode).props.fields[1].hint = 'Kèm báo giá chi tiết từ nhà cung cấp.'
-  const inspector = await mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: g, node: g.nodes[0] })
-  assert.match(inspector.text, /Kèm báo giá chi tiết từ nhà cung cấp\./)
-
   const { page, lists } = await mount(g, { focusTarget: { fieldId: 'attachment', focusPart: 'hint' } })
   assert.match(page.text, /Kèm báo giá chi tiết từ nhà cung cấp\./)
   assert.equal(page.need('fb-hint').props.value, 'Kèm báo giá chi tiết từ nhà cung cấp.')

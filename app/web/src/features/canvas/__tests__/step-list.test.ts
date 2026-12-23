@@ -9,11 +9,12 @@ import { packageToGraph } from '../../../../../server/canvas/codec.ts'
 import { checkGraph } from '../../../../../server/canvas/check.ts'
 import { SOURCES } from '../../../../../test/support/test-sources.ts'
 import { applicationTemplates } from '../../../../../server/studio/templates.ts'
-import { newBlockOps, newGraph, starterGraph } from '../model/blocks.ts'
+import { newBlockOps, newGraph } from '../model/blocks.ts'
 import { portsOf } from '../model/contract.ts'
-import { applyOps, connectOps } from '../model/ops.ts'
+import { autoLayout } from '../model/layout.ts'
+import { applyOps, connectOps, moveOps } from '../model/ops.ts'
 import { flatSteps, mainPort, stepList, stepNumbers, type StepItem, type StepList } from '../model/step-list.ts'
-import { addStepOps, insideOf, placeFor, removeStepOps, targetOf, withJoins } from '../model/step-ops.ts'
+import { addStepOps, insideOf, placeFor, removeStepOps, removeStepsOps, starterGraph, targetOf, tidy, withJoins } from '../model/step-ops.ts'
 import type { CanvasGraph, CanvasNode, NodeKind } from '../model/types.ts'
 
 // The edges, read from the places of the cards: only a jump and an end are taken by name.
@@ -47,7 +48,7 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const
 const bundled = ['processes', 'examples', 'test'].flatMap((d) => files(APP + d)).filter((f) => f.endsWith('.bpmn20.xml')).flatMap((f): [string, CanvasGraph][] => {
   const stem = f.slice(0, -'.bpmn20.xml'.length)
   const dmns = readdirSync(join(f, '..')).map((x) => join(f, '..', x)).filter((x) => x.startsWith(stem + '.') && x.endsWith('.dmn')).map((x) => ({ name: x.split('/').at(-1)!, xml: readFileSync(x, 'utf8') }))
-  try { return [[f.slice(APP.length), packageToGraph({ bpmn: readFileSync(f, 'utf8'), dmns }, { sources: SOURCES }).graph]] } catch { return [] }
+  try { return [[f.slice(APP.length), packageToGraph({ bpmn: readFileSync(f, 'utf8'), dmns }, { sources: SOURCES, templates: [] }).graph]] } catch { return [] }
 })
 
 test('every bundled process and template is the same process as a list', () => {
@@ -103,7 +104,7 @@ test('a new process is joined: sender, approval, approved, refused', () => {
   const g = starterGraph({ managers: [] })
   assert.deepEqual(wires(g), ['approval1.duyet>end-approved', 'approval1.tu-choi>end-rejected', 'start.out>approval1'])
   assert.deepEqual(shape(stepList(g).steps), [['start', 'out:next'], ['approval1', 'duyet:end', 'tu-choi:end']])
-  assert.equal(checkGraph(g, { sources: SOURCES }).findings.some((f) => ['port-open', 'unreachable', 'dead-end', 'outcome-against'].includes(f.code)), false)
+  assert.equal(checkGraph(g, { sources: SOURCES, templates: [] }).findings.some((f) => ['port-open', 'unreachable', 'dead-end', 'outcome-against'].includes(f.code)), false)
 })
 
 test('a case is indented, and the list goes on where the ways meet', () => {
@@ -172,4 +173,31 @@ test('on random processes taking a step out loses nothing but the step', () => {
     assert.ok(kept.every((w) => wires(after).includes(w)), String(seed))
     sameMeaning(after, String(seed))
   }
+})
+
+test('a correction goes back to the checks when there are any, else to the step that asked', () => {
+  const start = starterGraph({ managers: [] })
+  const ask = (g: CanvasGraph) => applyOps(g, withJoins(g, [{ op: 'setProps', id: 'approval1', path: 'props.decisions', value: ['duyet', 'tu-choi', 'bo-sung'] }]))
+  const back = (g: CanvasGraph) => targetOf(g, { source: targetOf(g, { source: 'approval1', port: 'bo-sung' })!, port: 'out' })
+  assert.equal(back(ask(start)), 'approval1')
+  const { id, ops } = addStepOps(start, { source: 'start', port: 'out' }, 'lookup')
+  assert.equal(back(ask(applyOps(start, ops))), id)
+})
+
+test('a list edit moves the drawing only while it is as the machine laid it out', () => {
+  const g = starterGraph({ managers: [] })
+  const { ops } = addStepOps(g, { source: 'approval1', port: 'duyet' }, 'approval')
+  const after = applyOps(g, tidy(g, ops))
+  const at = Object.fromEntries(after.nodes.map((n) => [n.id, n.position]))
+  for (const [id, place] of Object.entries(autoLayout(after))) assert.deepEqual(at[id], place, id) // a split end is not placed
+  const moved = applyOps(g, moveOps({ approval1: { x: 500, y: 300 } }))
+  assert.deepEqual(applyOps(moved, tidy(moved, addStepOps(moved, { source: 'approval1', port: 'duyet' }, 'approval').ops)).nodes.find((n) => n.id === 'approval1')!.position, { x: 500, y: 300 })
+})
+
+test('taking several steps out joins the first way in to the last way on', () => {
+  let g = starterGraph({ managers: [] })
+  const one = addStepOps(g, { source: 'approval1', port: 'duyet' }, 'approval'); g = applyOps(g, one.ops)
+  const two = addStepOps(g, { source: one.id, port: 'duyet' }, 'staff'); g = applyOps(g, two.ops)
+  const after = applyOps(g, removeStepsOps(g, [one.id, two.id]))
+  assert.equal(targetOf(after, { source: 'approval1', port: 'duyet' }), 'end-approved')
 })

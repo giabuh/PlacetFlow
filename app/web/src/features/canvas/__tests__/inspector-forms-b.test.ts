@@ -118,7 +118,7 @@ test('RuleForm: a block nothing leads to says to connect it first; outputs and t
   const { g, id } = valueTable([row('r1', '> 1', '"a"')])
   const alone = applyOps(g, [{ op: 'removeEdge', id: 'in1' }])
   const page = await mountSfc(`${F}RuleForm.vue`, { spec: null, graph: alone, node: alone.nodes.find((n) => n.id === id), catalog: CATALOG })
-  assert.match(page.need('i-q-novars').text.trim(), /^Nối khối này vào luồng trước: kéo dây từ Người gửi nộp hồ sơ \(hoặc Tra dữ liệu\) tới khối này để chọn dữ liệu\.$/)
+  assert.match(page.need('i-q-novars').text.trim(), /^Chưa bước nào dẫn tới bước này nên chưa có dữ liệu để chọn\./)
   assert.ok(page.el('i-qo0-label') && page.el('i-ov'))
   const ok = await mountSfc(`${F}RuleForm.vue`, { spec: null, graph: g, node: g.nodes.find((n) => n.id === id), catalog: CATALOG })
   assert.ok(!ok.el('i-q-novars'))
@@ -189,7 +189,7 @@ test('BranchForm: add and remove rows and conditions, typed values, operators by
     await pick(p, 'i-b1-c0-op', 'khác')
     await p.change('i-b1-reason', 'Vượt mức')
   })
-  assert.deepEqual((applyOps(g, lists[0]).nodes.find((n) => n.id === id) as BranchNode).props.rows.at(-1), { id: 'r3', when: [{ var: 'muc1', op: '==', value: 0 }], reason: '' })
+  assert.deepEqual((applyOps(g, lists[0]).nodes.find((n) => n.id === id) as BranchNode).props.rows.at(-1), { id: 'r3', when: [{ var: 'muc1', op: '==', value: '' }], reason: '' }, 'the value is asked for, never made up')
   assert.equal((applyOps(g, lists[1]).nodes.find((n) => n.id === id) as BranchNode).props.rows[0].when.length, 2)
   const row = (i: number) => (applyOps(g, lists[i]).nodes.find((n) => n.id === id) as BranchNode).props.rows
   assert.deepEqual(row(2)[0].when[0], { var: 'muc2', op: '==', value: 'a' })
@@ -223,13 +223,13 @@ test('BranchForm: number values, a reference to another variable, boolean values
 test('BranchForm: removing a row removes its edge; Còn lại is always shown and only added back when missing', async () => {
   const { g, id } = withBranch()
   const lists = await emitted(`${F}BranchForm.vue`, g, id, async (p) => {
-    assert.match(p.need('i-b-otherwise').text, /Còn lại/)
+    assert.ok(p.el('i-way-otherwise'), 'says where the rest leads')
     assert.ok(!p.el('i-b-add-otherwise'))
     await p.click('i-b0-del')
   })
   assert.deepEqual(lists, [[{ op: 'removeEdge', id: 'f1' }, setProps(id, 'props.rows', [])]])
   const off = applyOps(g, [{ op: 'removeEdge', id: 'f2' }, setProps(id, 'props.otherwise', false)])
-  const back = await emitted(`${F}BranchForm.vue`, off, id, async (p) => { assert.ok(!p.el('i-b-otherwise')); await p.click('i-b-add-otherwise') })
+  const back = await emitted(`${F}BranchForm.vue`, off, id, async (p) => { assert.ok(!p.el('i-way-otherwise')); await p.click('i-b-add-otherwise') })
   assert.deepEqual(back[0], [setProps(id, 'props.otherwise', true)])
 })
 
@@ -300,8 +300,8 @@ test('RuleForm: rules read as sentences, editing one gives a table with the new 
   assert.deepEqual(bad, [])
 })
 
-test('BranchForm: each branch has a visible "Nhánh N" heading', async () => {
+test('BranchForm: each branch has a visible "Trường hợp N" heading', async () => {
   const { g, id } = withBranch()
   const page = await mountSfc(`${F}BranchForm.vue`, { spec: null, graph: g, node: g.nodes.find((n) => n.id === id), catalog: CATALOG })
-  assert.match(page.text, /Nhánh 1/)
+  assert.match(page.text, /Trường hợp 1/)
 })

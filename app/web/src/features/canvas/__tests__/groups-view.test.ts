@@ -36,7 +36,7 @@ test('a collapsed group is one block-sized node with its last member ports, and 
   const last = mua.nodes.find((n) => n.id === 'recheckRoute')!
   assert.deepEqual([r.type, r.width, r.height], ['group', last.size.w, last.size.h])
   assert.deepEqual(r.data.rows.map((x) => x.port), portsOf(last))
-  assert.deepEqual([r.data.group, r.data.auto, r.data.name, r.data.icon, r.data.title, r.data.badge], ['auto:recheckLookup', true, 'Kiểm tra lại', 'rotate-ccw', 'Tra lại dữ liệu · 2 luật', 'dùng lại 2 bảng luật'])
+  assert.deepEqual([r.data.group, r.data.auto, r.data.name, r.data.icon, r.data.title, r.data.badge], ['auto:recheckLookup', true, 'Kiểm tra lại', 'rotate-ccw', 'Tra lại dữ liệu · 2 quy tắc', 'dùng lại 2 bảng quy tắc'])
   assert.deepEqual(r.data.members, ['recheckLookup', 'recheckRule', 'recheckRoute'])
   assert.deepEqual(r.data.originals, ['lookup', 'rule', 'route'])
   assert.equal((nodes.find((n) => n.id === 'group:auto:bgdLookup') as FlowBlockNode).data.badge, 'giống bước đầu')

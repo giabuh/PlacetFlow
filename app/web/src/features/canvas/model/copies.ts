@@ -13,7 +13,7 @@ export const baseOf = <T extends string | null | undefined>(id: T): T => (isCopy
 export const edgeOfCopy = (id: unknown): string | null => (isCopy(id) ? id.slice(id.indexOf('#') + 1) : null)
 
 // The port-label reserve autoLayout gives each source, so a copy lands in the room it reserved.
-export const reserveLabels = (graph: FoldedCanvasGraph): ((n: CanvasNode) => Record<string, string>) => (n) => layoutLabels(n, graph.edges.filter((e) => e.source === n.id))
+export const reserveLabels = (graph: FoldedCanvasGraph): ((n: CanvasNode) => Record<string, string>) => (n) => layoutLabels(n, graph.edges.filter((e) => e.source === n.id), graph)
 
 // Derived on every rebuild, never stored: right of the source port's label room, centred on the port's y, unless that puts
 // it on the line of the source's lead edge (its first forward edge, the main path's on the main row): then it moves just

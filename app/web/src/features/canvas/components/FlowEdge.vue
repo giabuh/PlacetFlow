@@ -70,7 +70,7 @@ const TONE: Record<string, string> = { ok: 'text-green', bad: 'text-red-deep', w
       <span class="pointer-events-none flex h-5 justify-end"><span class="truncate rounded-lg border border-ash bg-canvas px-1.5 text-micro font-semibold leading-tight" :class="TONE[data.tone] ?? TONE.neutral">{{ data.word }}</span></span>
     </foreignObject>
     <foreignObject v-if="data?.insert" :x="spot.x - 10" :y="spot.y - 10" width="20" height="20" class="overflow-visible opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-      <button type="button" aria-label="Chèn khối vào đây" title="Chèn khối vào đây"
+      <button type="button" aria-label="Chèn bước vào đây" title="Chèn bước vào đây"
         data-insert-trigger class="nodrag nopan grid size-5 cursor-pointer place-items-center rounded-pill border border-field bg-canvas text-micro text-slate hover:border-blue hover:text-blue" @click.stop="board?.insertEdge(id, $event.currentTarget)"><UiIcon name="plus" class="size-3.5" /></button>
     </foreignObject>
   </g>

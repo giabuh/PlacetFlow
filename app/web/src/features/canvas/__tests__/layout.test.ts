@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { autoLayout, splitEnds, backEdges, mainPath } from '../model/layout.ts'
+import { autoLayout, splitEnds, backEdges, labelsOf, mainPath } from '../model/layout.ts'
 import { readFileSync } from 'node:fs'
 import { newGraph, PORT_LABEL } from '../model/blocks.ts'
 import { bodySize, layoutBox, COPY_D, COPY_GAP } from '../model/geometry.ts'
@@ -13,7 +13,7 @@ import { build, packageFiles } from '../../../../../server/builder/build.ts'
 import { normalizeSpec } from '../../../../../server/builder/spec-normalize.ts'
 import { availableTemplates } from '../../../../../server/workflow/templates.ts'
 import { ENTERPRISE_SOURCES as SOURCES } from '../../../../../test/support/test-sources.ts'
-import type { CanvasNode, CanvasNote, CanvasPoint, CanvasSize, Rect } from '../model/types.ts'
+import type { CanvasNode, CanvasNote, CanvasPoint, CanvasSize, FoldedCanvasGraph, Rect, StartNode } from '../model/types.ts'
 
 const ctx = { sources: SOURCES, templates: availableTemplates() }
 const built = build(normalizeSpec(JSON.parse(readFileSync(new URL('../../../../../processes/specs/duyet-de-cuong.json', import.meta.url), 'utf8'))), SOURCES)
@@ -176,4 +176,17 @@ test('a note on a split end reserves room above its first copy source and stays 
   const blocks = laid.nodes.filter((x) => a[x.id])
   assert.ok(at.y >= 0) // inside the laid-out area (its top is 0), so in the height its source reserved, not above everything
   assert.equal(a.f1.x, Math.min(...blocks.map((b) => a[b.id].x))) // the free row starts at the left, no slot for n1
+})
+
+test('the line of a case says its condition, short; without a value or a known name it keeps its number', () => {
+  const g = newGraph({ managers: [] })
+  const start = g.nodes[0] as StartNode
+  start.props.fields.push({ id: 'n', name: 'Số ngày nghỉ', type: 'long', required: true }, { id: 'loai', name: 'Loại', type: 'enum', required: true, values: [{ id: 'a', name: 'Mua sắm' }] })
+  const when = (v: string, op: string, value: unknown) => [{ var: v, op, value }]
+  const rows = [when('n', '>', 3), when('loai', '==', 'a'), when('n', '>', ''), when('gone', '==', 'x'), [...when('n', '>=', 20000000), ...when('loai', '==', 'a')]].map((w, i) => ({ id: `r${i}`, when: w, reason: '' }))
+  const branch = { ...g.nodes[1], id: 'gw', kind: 'branch', props: { rows, otherwise: true } } as unknown as CanvasNode
+  const labels = labelsOf(branch, [], g as FoldedCanvasGraph)
+  assert.deepEqual(rows.map((r) => labels[r.id]).slice(0, 4), ['Số ngày nghỉ > 3', 'Mua sắm', 'Trường hợp 3', 'Trường hợp 4'])
+  assert.match(labels.r4!, /^Số ngày nghỉ ≥ 20.*…$/)
+  assert.ok(labels.r4!.length <= 24)
 })
