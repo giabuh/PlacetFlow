@@ -105,8 +105,8 @@ test('UiActionBar: a named group; without the app shell it stays where it is wri
 })
 
 test('UiPageHeader: one h1 that can take the focus, and a named way back', async () => {
-  const html = await renderSfc('ui/UiPageHeader.vue', { title: 'Đơn nghỉ phép', back: { label: 'Về hộp việc', href: '#/viec' } })
+  const html = await renderSfc('ui/UiPageHeader.vue', { title: 'Đơn nghỉ phép', back: { label: 'Về việc cần làm', href: '#/viec' } })
   assert.equal(html.match(/<h1/g)!.length, 1)
   assert.match(html, /<h1[^>]*tabindex="-1"[^>]*>[^<]*Đơn nghỉ phép/)
-  assert.match(html, /href="#\/viec"[\s\S]*Về hộp việc/)
+  assert.match(html, /href="#\/viec"[\s\S]*Về việc cần làm/)
 })

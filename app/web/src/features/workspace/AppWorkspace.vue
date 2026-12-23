@@ -208,10 +208,9 @@ useModal(dialog, { box, close: () => { if (!props.busy) closeCase() } })
 </script>
 
 <template>
-  <!-- The floating assistant stands in the corner (on a phone, in the top bar): the last button must be able to scroll clear of it. -->
-  <div ref="root" tabindex="-1" class="min-w-0 scroll-mt-below-topbar focus:outline-none sm:pb-16">
-    <Gone v-if="failed?.gone" title="Không mở được ứng dụng này" text="Ứng dụng không còn hoạt động, hoặc bạn không có quyền dùng." back="Về cổng ứng dụng" @back="navigate('home')" />
-    <Gone v-else-if="failed && !app" title="Chưa tải được ứng dụng" :text="failed.message" back="Về cổng ứng dụng" retry :busy="loading" @retry="load" @back="navigate('home')" />
+  <div ref="root" tabindex="-1" class="min-w-0 scroll-mt-below-topbar focus:outline-none">
+    <Gone v-if="failed?.gone" title="Không mở được ứng dụng này" text="Ứng dụng không còn hoạt động, hoặc bạn không có quyền dùng." back="Về trang chính" @back="navigate('home')" />
+    <Gone v-else-if="failed && !app" title="Chưa tải được ứng dụng" :text="failed.message" back="Về trang chính" retry :busy="loading" @retry="load" @back="navigate('home')" />
     <p v-else-if="!app" role="status" class="rounded-card border border-ash bg-canvas p-4.5 text-body text-fog">Đang mở ứng dụng…</p>
     <template v-else>
       <UiAlert v-if="failed" tone="error" class="mb-4">
@@ -224,7 +223,7 @@ useModal(dialog, { box, close: () => { if (!props.busy) closeCase() } })
       </UiAlert>
       <div v-if="!(caseId && surface === 'page') && (tabs.length > 1 || offersCreate || editor || page?.id !== home?.id)" class="mb-4 flex flex-wrap items-center gap-2">
         <UiTabs v-if="tabs.length > 1 || page?.id !== home?.id" id="app-pages" label="Các trang của ứng dụng" class="min-w-0 flex-1 basis-60" :model-value="narrowed ? '' : page?.id ?? ''"
-          :items="(tabs.length ? tabs : home ? [home] : []).map((p) => ({ id: p.id, label: p.kind === 'home' && p.title === app!.name ? 'Trang chính' : p.title, href: p.id === home?.id ? routeOf('app', { key }) : routeOf('appPage', { key, page: p.id }) }))" />
+          :items="(tabs.length ? tabs : home ? [home] : []).map((p) => ({ id: p.id, label: p.kind === 'home' && p.title === app!.name ? 'Trang đầu' : p.title, href: p.id === home?.id ? routeOf('app', { key }) : routeOf('appPage', { key, page: p.id }) }))" />
         <div v-if="offersCreate || editor" class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
           <a v-if="editor" :href="editor" class="inline-flex min-h-10 items-center text-body font-semibold text-blue hover:underline">Sửa ứng dụng</a>
           <UiButton v-if="offersCreate" variant="primary" :disabled="!!busy" @click="act({ kind: 'create' })">{{ app.create }}</UiButton>
@@ -234,7 +233,7 @@ useModal(dialog, { box, close: () => { if (!props.busy) closeCase() } })
       <CaseView v-if="caseId && surface === 'page'" :app="app" :id="caseId" :work="work" surface="page" :version="version" :busy="busy" :back="page && page.id !== home?.id ? `Về ${page.title}` : 'Về danh sách'" :call-api="callApi" :may-start="mayStart"
         @close="closeCase" @work="openCase(caseId, true)" @left="left" @lost="lost" @done="finished" @act="act" @title="caseTitle = $event" @passkey="passkey = $event" />
       <Gone v-else-if="!page" :title="pageId ? 'Trang này không còn' : 'Chưa có trang nào cho bạn'" :text="pageId ? 'Trang đã được đổi hoặc gỡ khỏi ứng dụng, hoặc bạn không có quyền xem.' : 'Ứng dụng chưa có trang nào dành cho nhóm của bạn.'"
-        :back="home && pageId ? 'Về trang chính của ứng dụng' : 'Về cổng ứng dụng'" @back="home && pageId ? goPage() : navigate('home')" />
+        :back="home && pageId ? 'Về trang đầu của ứng dụng' : 'Về trang chính'" @back="home && pageId ? goPage() : navigate('home')" />
       <div v-else class="flex min-w-0 items-start gap-5">
         <div class="min-w-0 flex-1" :class="caseId && surface === 'panel' && 'max-lg:hidden'">
           <h2 v-if="page.id !== home?.id" :class="tabs.length > 1 && tabs.includes(page) ? 'sr-only' : 'mb-3 font-display text-heading font-bold wrap-anywhere'">{{ page.title }}</h2>

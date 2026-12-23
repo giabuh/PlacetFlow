@@ -43,7 +43,7 @@ const app = await buildApp({
   logger: false,
   chat: async () => {
     aiCalls++
-    const proposal = {heading:'Xếp lớp',button:'Lưu lớp',classLabel:'Tên lớp',sessionsLabel:'Số buổi',afterSubmit:'tasks',explanation:'Về hộp việc.'}
+    const proposal = {heading:'Xếp lớp',button:'Lưu lớp',classLabel:'Tên lớp',sessionsLabel:'Số buổi',afterSubmit:'tasks',explanation:'Về việc cần làm.'}
     return {tool_calls:[{function:{name:'suggest_placement',arguments:JSON.stringify(proposal)}}]}
   },
   verifyUser: async (h) => {

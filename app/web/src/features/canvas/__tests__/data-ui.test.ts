@@ -129,7 +129,7 @@ test('FindingList: errors first, fix and ack emit, acknowledged rows are hidden,
   const props = { spec: null, findings: [warn, err], onPick: (f: CanvasFinding) => ev.push(['pick', f.message]), onFix: (o: GraphOp[]) => ev.push(['fix', o]), onAck: (k: string) => ev.push(['ack', k]),
     onSelectPath: (p: string[]) => ev.push(['path', p]), onClose: () => ev.push(['close']) }
   const page = await mountSfc('features/canvas/components/FindingList.vue', props)
-  assert.match(page.need('c-finding-0').text + page.text, /Việc cần làm/)
+  assert.match(page.need('c-finding-0').text + page.text, /Cần hoàn thiện/)
   assert.equal(page.need('c-list-close').props['aria-label'], 'Đóng danh sách')
   await page.click('c-finding-1')
   await page.click('c-finding-0-fix')

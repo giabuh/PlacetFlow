@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Task 11.02 in a real browser: the portal, the figures, the quick search and the administration all lead into applications.
+// Task 11.02 in a real browser: Trang chính, the figures, the quick search and the administration all lead into applications.
 // Run beside `npx vite --mode mock` with VITE_PORT, PLAYWRIGHT_PATH, CHROME_PATH and, for pictures, CAPTURE_DIR.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
@@ -38,16 +38,18 @@ try {
     }
 
     await open('nv')
-    await page.getByRole('heading', { level: 1, name: 'Ứng dụng của bạn' }).waitFor()
-    await page.locator('[id^=app-main-]').first().waitFor()
-    assert.match(await page.locator('[id^=app-main-]').first().innerText(), /^Xử lý \d+ việc/)
-    await shot('portal-employee')
-    await page.locator('[id^=app-main-]').first().click()
+    await page.getByRole('heading', { level: 1, name: /^Chào / }).waitFor()
+    // Work first, then the applications, the one with the most waiting work at the head.
+    assert.ok((await page.locator('#needs').boundingBox())!.y < (await page.locator('#apps').boundingBox())!.y)
+    assert.ok(numberIn(await page.locator('#apps a').first().innerText()) > 0)
+    await shot('home-employee')
+    await page.locator('#apps a').first().click()
     await page.waitForURL(/#\/ung-dung\//)
 
     await open('admin')
-    await page.locator('#apps-create').waitFor()
-    await shot('portal-empty')
+    await page.locator('#needs').waitFor()
+    assert.equal(await page.locator('#apps').count(), 0)
+    await shot('home-no-application')
     await open('nv', 'van-hanh')
     await page.waitForURL(/#\/$/)
 
@@ -101,10 +103,10 @@ try {
     for (const count of [0, 1, 15]) {
       const seen = (text: string | RegExp) => page.getByText(text).locator('visible=true').first().waitFor()
       await open('nv', '', count)
-      if (count) await page.locator('[id^=app-main-]').first().waitFor()
-      else await seen('Bạn chưa có ứng dụng nào')
-      assert.equal(await page.locator('[id^=app-main-]').count(), Math.min(count, 9))
-      await shot(`portal-${count}`)
+      if (count) await page.locator('#apps a').first().waitFor()
+      else await page.locator('main h2').first().waitFor()
+      assert.equal(await page.locator('#apps a').count(), Math.min(count, 8))
+      await shot(`home-${count}`)
       await open('ql', 'tong-quan', count)
       await seen(count ? /đang chạy/i : 'Bạn chưa phụ trách ứng dụng nào')
       await shot(`overview-${count}`)
@@ -125,7 +127,7 @@ try {
     await page.close()
   }
   assert.deepEqual(errors, [])
-  console.log('Portal, figures, quick search and administration lead into applications at 390 and 1440.')
+  console.log('Trang chính, figures, quick search and administration lead into applications at 390 and 1440.')
 } catch (e) {
   console.error(errors)
   throw e

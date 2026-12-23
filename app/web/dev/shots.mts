@@ -114,7 +114,7 @@ const SCREENS: Record<string, RouteTarget | ((as: string) => RouteTarget | null)
 const targetOf = (id: string, as: string): RouteTarget | null => (typeof SCREENS[id] === 'function' ? (SCREENS[id] as (as: string) => RouteTarget | null)(as) : SCREENS[id] as RouteTarget)
 // Screens added with the overview, catalog and tracking pages: also checked at 820px, between the two shot widths.
 const NEW_SCREENS = ['home', 'overview', 'catalog', 'track', 'canvas', 'canvasOpen', 'users', 'units', 'roles', 'system']
-const TITLES: Record<string, string> = { mine: 'Đề nghị của tôi', tasks: 'Hộp việc', docs: 'Văn bản' }
+const TITLES: Record<string, string> = { mine: 'Đề nghị của tôi', tasks: 'Việc cần làm', docs: 'Văn bản' }
 const wanted = process.argv.slice(2)
 const want = (name: string): boolean => !wanted.length || wanted.includes(name)
 let failures = 0
@@ -139,7 +139,7 @@ async function noSideScroll(page: PwPage, label: string): Promise<void> {
 // Clicks a sidebar item, as a user would (the page is not reloaded). The sidebar is a drawer below 760px: open it first
 // when its toggle is visible.
 async function clickNav(page: PwPage, title: string): Promise<boolean> {
-  const item = page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name: title })
+  const item = page.getByRole('navigation', { name: 'Chức năng' }).getByRole('link', { name: title })
   if (!(await item.count())) return false
   const toggle = page.getByRole('button', { name: 'Mở menu' })
   if (await toggle.isVisible().catch(() => false)) await toggle.click()
@@ -333,16 +333,16 @@ async function behaviour(browser: PwBrowser): Promise<void> {
   await settle(page)
   await page.locator('#f-comment').fill('Ý kiến đang soạn')
   await clickNav(page, TITLES.tasks)
-  report((await page.locator('#f-comment').inputValue().catch(() => '')) === 'Ý kiến đang soạn', 'bấm lại "Hộp việc" không mất ý kiến đang soạn')
+  report((await page.locator('#f-comment').inputValue().catch(() => '')) === 'Ý kiến đang soạn', 'bấm lại "Việc cần làm" không mất ý kiến đang soạn')
   await page.close()
 
   page = await open(browser, `?as=sv${routeOf('overview')}`, 1440)
-  await clickNav(page, 'Danh mục quy trình')
+  await clickNav(page, 'Tạo đề nghị')
   await page.getByRole('button', { name: 'Gửi đề nghị: Giấy xác nhận sinh viên' }).click()
   await settle(page)
   await page.locator('#f-title').fill('Giữ lại khi chuyển trang')
   await clickNav(page, TITLES.mine)
-  await clickNav(page, 'Danh mục quy trình')
+  await clickNav(page, 'Tạo đề nghị')
   await page.getByRole('button', { name: 'Gửi đề nghị: Giấy xác nhận sinh viên' }).click()
   await settle(page)
   report((await page.locator('#f-title').inputValue().catch(() => '')) === 'Giữ lại khi chuyển trang', 'biểu mẫu đang điền còn nguyên khi quay lại')
@@ -446,32 +446,14 @@ async function behaviour(browser: PwBrowser): Promise<void> {
     'tìm nhanh: /api/documents lỗi thì ghi "Không tải được văn bản", các nhóm khác vẫn chạy')
   await page.close()
 
-  // Tier 3 app portal (#/): first page after sign-in, lists the 3 tiles with icons and task count badge, external links
-  // open in a new tab with noopener, workspace tile opens #/tong-quan, sidebar brand and topbar button return to #/.
+  // Trang chính (#/) is the first page after sign-in: the work that waits, and the name of the organization leads back to it.
   page = await open(browser, '?as=ctsv', 1440)
-  const appsText = await page.locator('main').innerText()
-  report((await page.locator('h1').innerText()).trim() === `Chào ${USERS.ctsv.name}` &&
-    ['Đề nghị và phê duyệt', 'Chat', 'Tài khoản của tôi', `${tasksOf('ctsv').length} việc cần xử lý`].every((t) => appsText.includes(t)),
-    'cổng ứng dụng: trang đầu hiện lời chào, đủ 3 ô và số việc cần xử lý')
-  const extAttrs = await page.getByRole('link', { name: /Tài khoản của tôi/ }).evaluate((a) => ({ target: a.getAttribute('target'), rel: a.getAttribute('rel') ?? '' }))
-  report(extAttrs.target === '_blank' && extAttrs.rel.includes('noopener'), 'cổng ứng dụng: liên kết ngoài có target=_blank và rel chứa noopener')
-  await page.getByRole('link', { name: /Đề nghị và phê duyệt/ }).click()
+  report((await page.locator('h1').innerText()).trim() === `Chào ${USERS.ctsv.name}` && (await page.locator('#needs').innerText()).includes(`Xem tất cả ${tasksOf('ctsv').length} việc`),
+    'trang chính: lời chào và số việc cần làm')
+  await clickNav(page, 'Tổng quan')
+  await page.getByRole('link', { name: 'Về trang chính' }).click()
   await settle(page)
-  report((await page.evaluate(() => location.hash)) === '#/tong-quan' && (await page.locator('h1').innerText()).trim() === 'Tổng quan',
-    'cổng ứng dụng: bấm "Đề nghị và phê duyệt" mở #/tong-quan')
-  await page.getByRole('link', { name: 'Về cổng ứng dụng' }).click()
-  await settle(page)
-  report((await page.evaluate(() => location.hash)) === '#/' && (await page.locator('h1').innerText()).startsWith('Chào '),
-    'cổng ứng dụng: khối tổ chức đầu thanh bên về lại #/')
-  await page.getByRole('link', { name: /Đề nghị và phê duyệt/ }).click()
-  await settle(page)
-  await page.getByRole('banner').getByRole('button', { name: 'Ứng dụng' }).click()
-  await settle(page)
-  report((await page.evaluate(() => location.hash)) === '#/', 'cổng ứng dụng: nút "Ứng dụng" trên thanh trên về #/')
-  await page.close()
-  page = await open(browser, '?as=sv&fail=/apps', 1440)
-  report((await page.getByRole('alert').count()) >= 1 && (await page.getByRole('button', { name: 'Thử lại' }).count()) === 1,
-    'cổng ứng dụng: /api/apps lỗi hiện cảnh báo và nút Thử lại')
+  report((await page.evaluate(() => location.hash)) === '#/', 'khối tổ chức đầu thanh bên về lại #/')
   await page.close()
 
   // Vướng mắc is the lessons page; the old Bài học address opens it.
@@ -483,11 +465,11 @@ async function behaviour(browser: PwBrowser): Promise<void> {
   report(/Đăng xuất/.test((await focused(page)).label ?? ''), 'menu tài khoản: Tab từ nút tới "Đăng xuất"')
   await page.close()
 
-  // Routes: a page opens from its address, survives a reload, Back returns, forbidden pages go to the app portal.
+  // Routes: a page opens from its address, survives a reload, Back returns, forbidden pages go to Trang chính.
   const hash = (p: PwPage) => p.evaluate(() => location.hash)
   const heading = (p: PwPage) => p.locator('h1').innerText()
   page = await open(browser, `?as=ctsv${routeOf('tasks')}`, 1440)
-  report((await hash(page)) === '#/viec' && (await heading(page)) === 'Hộp việc', 'mở thẳng #/viec ra Hộp việc')
+  report((await hash(page)) === '#/viec' && (await heading(page)) === 'Việc cần làm', 'mở thẳng #/viec ra Việc cần làm')
   await page.goto(`${BASE}/?as=ctsv${routeOf('docs')}`)
   await settle(page)
   report((await hash(page)) === '#/van-ban' && (await heading(page)) === 'Văn bản', 'mở thẳng #/van-ban ra Văn bản')
@@ -499,7 +481,7 @@ async function behaviour(browser: PwBrowser): Promise<void> {
   await settle(page)
   await page.goBack()
   await settle(page)
-  report((await hash(page)) === '#/viec' && (await heading(page)) === 'Hộp việc', 'Back từ hồ sơ về Hộp việc')
+  report((await hash(page)) === '#/viec' && (await heading(page)) === 'Việc cần làm', 'Back từ hồ sơ về Việc cần làm')
   await page.goBack()
   await settle(page)
   report((await hash(page)) === '#/van-ban', 'Back lần nữa về Văn bản')
@@ -512,65 +494,25 @@ async function behaviour(browser: PwBrowser): Promise<void> {
   page = await open(browser, `?as=ctsv&fail=/tasks/task-1${routeOf('task', { id: 'task-1' })}`, 1440)
   const failText = () => page.locator('main [role="alert"]').innerText().catch(() => '')
   report((await failText()).includes('Không mở được hồ sơ này: Lỗi thử nghiệm'), 'mở hồ sơ lỗi: báo lỗi kèm lý do')
-  const back = page.getByRole('button', { name: 'Về hộp việc' })
-  report((await back.count()) === 1 && (await page.locator('button.bg-blue:visible').count()) === 1, 'mở hồ sơ lỗi: có nút "Về hộp việc", là nút chính duy nhất')
+  const back = page.getByRole('button', { name: 'Về việc cần làm' })
+  report((await back.count()) === 1 && (await page.locator('button.bg-blue:visible').count()) === 1, 'mở hồ sơ lỗi: có nút "Về việc cần làm", là nút chính duy nhất')
   await page.getByRole('button', { name: 'Làm mới' }).click()
   await settle(page)
   report((await failText()).includes('Không mở được hồ sơ này') && (await back.count()) === 1, 'mở hồ sơ lỗi: "Làm mới" không xóa lời báo lỗi')
   await back.click()
   await settle(page)
-  report((await hash(page)) === '#/viec', '"Về hộp việc" mở Hộp việc')
+  report((await hash(page)) === '#/viec', '"Về việc cần làm" mở Việc cần làm')
   await page.close()
-
-  // "+ Tạo đề nghị" in the top bar is a primary shortcut to the catalog, absent where it would do nothing or lead away
-  // from a form; the inbox's own decisive action is its one primary when the user starts no processes.
-  page = await open(browser, `?as=ctsv${routeOf('tasks')}`, 1440)
-  const inboxPrimaries = await page.locator('button.bg-blue:visible').count()
-  report(inboxPrimaries === 1, `ctsv ${routeOf('tasks')}: đúng một nút chính (${inboxPrimaries})`)
-  await page.close()
-  page = await open(browser, `?as=sv${routeOf('overview')}`, 1440)
-  const create = page.getByRole('banner').getByRole('button', { name: /Tạo đề nghị/ })
-  report((await create.count()) === 1, 'Tổng quan: có nút "Tạo đề nghị" trên thanh trên')
-  await page.goto(`${BASE}/?as=sv${routeOf('catalog')}`)
-  await settle(page)
-  const catalogPrimaries = await page.locator('button.bg-blue:visible').count()
-  report(!(await create.count()) && catalogPrimaries === startable('sv').length, `${routeOf('catalog')}: không có "Tạo đề nghị" trên thanh trên, mỗi thẻ một nút gửi (${catalogPrimaries})`)
-  await page.goto(`${BASE}/?as=sv${routeOf('start', { key: 'xac-nhan-sinh-vien' })}`)
-  await settle(page)
-  const startPrimaries = await page.locator('button.bg-blue:visible').count()
-  report(!(await create.count()) && startPrimaries <= 1, `${routeOf('start', { key: 'xac-nhan-sinh-vien' })}: không có "Tạo đề nghị" trên thanh trên, tối đa một nút chính (${startPrimaries})`)
-  await page.close()
-
-  // Giao diện V2: the sidebar no longer lists each process under a "Quy trình" group; instead "Công việc" has
-  // "Danh mục quy trình" with the count of startable processes, omitted when the account starts none.
-  const catalogSidebarItem = (p: PwPage) => p.evaluate(() => {
-    const nav = document.querySelector('nav[aria-label="Chức năng"]')!
-    const oldGroup = [...nav.querySelectorAll('p')].find((el) => el.textContent!.trim() === 'Quy trình')
-    const btn = [...nav.querySelectorAll('button')].find((el) => el.getAttribute('title') === 'Danh mục quy trình')
-    return { hasOldGroup: !!oldGroup, parts: btn ? [...btn.querySelectorAll('span:not([aria-hidden])')].map((s) => s.textContent!.trim()) : null }
-  })
-  for (const as of ['sv', 'ctsv']) {
-    page = await open(browser, `?as=${as}${routeOf('overview')}`, 1440)
-    const info = await catalogSidebarItem(page)
-    const n = startable(as).length
-    if (n) {
-      report(!info.hasOldGroup && JSON.stringify(info.parts) === JSON.stringify(['Danh mục quy trình', String(n)]),
-        `${as}: thanh bên có "Danh mục quy trình ${n}", không còn nhóm "Quy trình" (${JSON.stringify(info)})`)
-    } else {
-      report(!info.hasOldGroup && info.parts === null, `${as}: thanh bên ẩn "Danh mục quy trình" khi không gửi được quy trình nào`)
-    }
-    await page.close()
-  }
 
   // An address the router does not know (or the old #/ung-dung) is replaced by #/, also when reached inside the running app,
   // and Back then skips it.
   page = await open(browser, '?as=ctsv#/khong-co', 1440)
   report((await hash(page)) === routeOf('home') && (await heading(page)).startsWith('Chào '),
-    '#/khong-co về #/ (cổng ứng dụng)')
+    '#/khong-co về #/ (trang chính)')
   await page.goto(`${BASE}/?as=ctsv#/ung-dung`)
   await settle(page)
   report((await hash(page)) === routeOf('home') && (await heading(page)).startsWith('Chào '),
-    '#/ung-dung chuyển sang #/ (cổng ứng dụng)')
+    '#/ung-dung chuyển sang #/ (trang chính)')
   await page.goto(`${BASE}/?as=ctsv${routeOf('docs')}`)
   await settle(page)
   await page.evaluate(() => { location.hash = '#/khong-co' })

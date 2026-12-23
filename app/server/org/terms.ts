@@ -7,7 +7,7 @@ import type { OrgConfig, OrgConfigRow, OrgWords, TermKey, Terms, ValidatedOrgCon
 
 export const DEFAULT_TERMS: Readonly<Terms> = Object.freeze({
   hoSo: 'hồ sơ', deNghi: 'đề nghị', vanBan: 'văn bản', quyTrinh: 'quy trình', nguoiGui: 'người gửi',
-  nguoiDuyet: 'người duyệt', nguoiNhan: 'người nhận', donVi: 'đơn vị', phongBan: 'phòng ban', hopViec: 'hộp việc',
+  nguoiDuyet: 'người duyệt', nguoiNhan: 'người nhận', donVi: 'đơn vị', phongBan: 'phòng ban', hopViec: 'việc cần làm',
   phieu: 'số thứ tự', quay: 'quầy',
 })
 

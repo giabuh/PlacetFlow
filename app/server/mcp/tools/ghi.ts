@@ -135,7 +135,7 @@ const chuanBiDuyet: McpTool<{ viec?: string[]; quyTrinhKey?: string; duoi?: numb
       ...(more > 0 ? [`… còn ${more} hồ sơ khác cần xem riêng: ${c.link('viec')}`] : [])]
     const leftOut = left.length ? ['Để lại, hãy xem riêng trên web:', ...left] : []
     // khongCo embeds a raw title for the web card; the tool says its own words.
-    if (h.khongCo) return { text: [leftOut.length ? 'Chưa có hồ sơ nào duyệt nhanh được.' : 'Không có hồ sơ hợp lệ nào duyệt nhanh được trong hộp việc của bạn.', ...leftOut].join('\n'), log }
+    if (h.khongCo) return { text: [leftOut.length ? 'Chưa có hồ sơ nào duyệt nhanh được.' : 'Không có hồ sơ hợp lệ nào duyệt nhanh được trong Việc cần làm của bạn.', ...leftOut].join('\n'), log }
     // The list has no passkey flag: each candidate's own detail says whether the chat may decide it.
     // A detail that cannot be read is left out too: the chat cannot tell whether it needs a passkey.
     const dets = await Promise.all(h.muc!.map((m) => c.get<TaskDetailReply>(`/api/tasks/${encodeURIComponent(m.id)}`).catch(() => null)))

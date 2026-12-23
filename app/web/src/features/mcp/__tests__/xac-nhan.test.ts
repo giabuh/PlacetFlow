@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { linesOf, resultRows, expiresText, isExpired, loadCard, confirmCard, dropCard, type CardPhase, type CardState } from '../xac-nhan.ts'
+import { linesOf, outcomeOf, resultRows, expiresText, isExpired, loadCard, confirmCard, dropCard, type CardPhase, type CardState } from '../xac-nhan.ts'
 
-test('linesOf shows before → after only when there is a before', () => {
+test('linesOf keeps before and after apart, with no before when the card knows none', () => {
   const card = { lines: [{ label: 'Hạn mức', before: '10', after: '20' }, { label: 'Tên', after: 'A' }, { label: 'Ghi chú', before: '', after: 'B' }] }
-  assert.deepEqual(linesOf(card), [{ label: 'Hạn mức', text: '10 → 20' }, { label: 'Tên', text: 'A' }, { label: 'Ghi chú', text: 'B' }])
+  assert.deepEqual(linesOf(card), [{ label: 'Hạn mức', before: '10', after: '20' }, { label: 'Tên', before: '', after: 'A' }, { label: 'Ghi chú', before: '', after: 'B' }])
   assert.deepEqual(linesOf({}), [])
   assert.deepEqual(linesOf(null), [])
 })
@@ -18,16 +18,24 @@ test('resultRows reads ok, failed with the message, and not run', () => {
     { method: 'DELETE', path: '/d', status: null, message: '' },
   ])
   assert.deepEqual(rows.map((r) => [r.call, r.tone, r.text]), [
-    ['POST /a', 'good', 'xong'], ['PUT /b', 'bad', 'Không có quyền'], ['PUT /c', 'bad', 'lỗi 500'], ['DELETE /d', 'neutral', 'chưa chạy'],
+    ['POST /a', 'good', 'Đã xong'], ['PUT /b', 'bad', 'Không có quyền'], ['PUT /c', 'bad', 'Không làm được (lỗi 500)'], ['DELETE /d', 'neutral', 'Chưa làm'],
   ])
   assert.deepEqual(resultRows(undefined), [])
+})
+
+test('the result is said once for the whole card, and each change by its name', () => {
+  const ok = { method: 'POST' as const, path: '/a', status: 200 }, no = { method: 'PUT' as const, path: '/b', status: 403, message: 'Bạn không có quyền' }
+  assert.equal(resultRows([ok], { title: 'Đổi tên tổ chức' })[0]!.name, 'Đổi tên tổ chức')
+  assert.deepEqual(outcomeOf(resultRows([ok])), { tone: 'good', text: 'Đã xong.' })
+  assert.deepEqual(outcomeOf(resultRows([ok, no])), { tone: 'wait', text: 'Mới xong 1 trong 2 thay đổi. Bạn không có quyền' })
+  assert.deepEqual(outcomeOf(resultRows([no])), { tone: 'error', text: 'Chưa thay đổi được gì: Bạn không có quyền' })
 })
 
 test('expiresText rounds minutes up and says when it is over', () => {
   assert.equal(expiresText(1_000_000 + 12 * 60000 - 1, 1_000_000), 'Hết hạn sau 12 phút')
   assert.equal(expiresText(1_000_000 + 1, 1_000_000), 'Hết hạn sau 1 phút')
-  assert.equal(expiresText(1_000_000, 1_000_000), 'Thẻ đã hết hạn')
-  assert.equal(expiresText(undefined, 5), 'Thẻ đã hết hạn')
+  assert.equal(expiresText(1_000_000, 1_000_000), 'Đã hết hạn')
+  assert.equal(expiresText(undefined, 5), 'Đã hết hạn')
 })
 
 const err = (status: number, message: string) => Object.assign(new Error(message), { status })
@@ -48,7 +56,7 @@ test('loadCard: ok, 404 gone, other error failed with the message', async () => 
   await loadCard(s, async () => { throw err(500, 'Máy chủ lỗi') }, 'a')
   assert.deepEqual([s.phase, s.error], ['failed', 'Máy chủ lỗi'])
   await loadCard(s, async () => { throw new Error('') }, 'a')
-  assert.equal(s.error, 'Không tải được thẻ.')
+  assert.equal(s.error, 'Không mở được trang này.')
 })
 
 test('loadCard drops a stale answer', async () => {

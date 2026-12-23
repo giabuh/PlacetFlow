@@ -14,7 +14,7 @@ const FRAME = [
 ].join('\n')
 export const PART_TEXT: Record<ProposalPart, string> = {
   1: ['Việc của bạn: đặt tên quy trình, một câu mô tả ngắn, tên bộ phận phụ trách nếu mô tả có nêu, và liệt kê các mục người gửi phải điền.',
-    'Đặt mục chính lên đầu: mục này làm tiêu đề trong hộp việc, nên phải là chữ và bắt buộc.',
+    'Đặt mục chính lên đầu: mục này làm tiêu đề trong việc cần làm, nên phải là chữ và bắt buộc.',
     'Kiểu của mục: string là chữ; long là số nguyên, ví dụ số tiền hay số lượng (không phải "chữ dài"); date là một ngày trên lịch; enum là chọn một trong vài giá trị, ghi giá trị vào values; file là tệp đính kèm, tối đa một mục.',
     'Đánh dấu required cho mục mà mô tả nói phải có. Điều kiện hay luật chỉ đọc được mục bắt buộc.',
     'Không thêm mục để người gửi tự chọn mức duyệt, cấp duyệt hay người duyệt: việc đó do quy trình tính từ các mục khác.',

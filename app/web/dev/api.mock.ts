@@ -217,6 +217,12 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     if (who !== 'sv') throw new Error(F.NOT_OWNER)
     return timeline
   }
+  if (get && route === '/me/passkey') return { registered: !params.has('khongPasskey') }
+  // A card an outside assistant laid down (server/mcp/the-routes.ts): #/xac-nhan/the-1. ?theLoi=1: the person may not do it.
+  if (route === '/the/the-1' && get) return F.webCard()
+  if (route === '/the/the-1/xac-nhan') return { results: F.webCard().calls.map(({ method, path }) => ({ method, path, status: params.has('theLoi') ? 403 : 200, message: params.has('theLoi') ? 'Bạn không có quyền đổi đơn vị' : '' })) }
+  if (route === '/the/the-1/bo') return null
+  if (route.startsWith('/the/')) throw apiError(404, { message: 'Không tìm thấy thẻ này hoặc thẻ đã hết hạn.' })
   if (/^\/requests\/[\w-]+\/withdraw$/.test(route)) {
     const id = route.split('/')[2], request = state.requests.find((r) => r.process_instance_id === id)
     if (!request || request.owner !== user.preferred_username) throw apiError(403, { message: 'Chỉ người gửi được rút lại hồ sơ này' })
@@ -229,7 +235,6 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     receiptEvents.set(id, { at, text: 'Rút lại đề nghị' })
     return { ok: true }
   }
-  if (get && route === '/me/passkey') return { registered: true }
   if (get && route === '/hop-den') {
     const cursor = new URLSearchParams(query).get('cursor')
     if (cursor !== null && !/^\d+$/.test(cursor)) throw apiError(400, { message: F.NO_CURSOR })

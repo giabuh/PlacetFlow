@@ -19,30 +19,39 @@ export type CardState = {
 }
 export type CardApi = (path: string, opts?: ApiOptions) => Promise<unknown>
 
-// before → after when the card knows the old value, else just the value; full values, never cut.
-export function linesOf(card: Pick<CardLike, 'lines'> | null | undefined): { label: string; text: string }[] {
-  return (card?.lines ?? []).map((l) => ({ label: l.label, text: l.before == null || l.before === '' ? String(l.after ?? '') : `${l.before} → ${l.after ?? ''}` }))
+// What changes, line by line; before is '' when the card does not know the old value. Full values, never cut.
+export function linesOf(card: Pick<CardLike, 'lines'> | null | undefined): { label: string; before: string; after: string }[] {
+  return (card?.lines ?? []).map((l) => ({ label: l.label, before: String(l.before ?? ''), after: String(l.after ?? '') }))
 }
 
-// One row per call: status null means the call never ran (an earlier one failed).
-export function resultRows(results: CardResultLike[] | null | undefined): { call: string; tone: Tone; text: string }[] {
-  return (results ?? []).map((r) => {
-    const call = `${r.method} ${r.path}`
-    if (r.status == null) return { call, tone: 'neutral', text: 'chưa chạy' }
-    if (r.status >= 200 && r.status < 300) return { call, tone: 'good', text: 'xong' }
-    return { call, tone: 'bad', text: r.message || `lỗi ${r.status}` }
+export type ResultRow = { name: string; call: string; tone: Tone; text: string }
+// One row per call, by what it changes: the card's title when there is one call, else its number. status null means the call never ran (an
+// earlier one failed).
+export function resultRows(results: CardResultLike[] | null | undefined, card?: Pick<CardLike, 'title'> | null): ResultRow[] {
+  return (results ?? []).map((r, i, all) => {
+    const row = { name: (all.length === 1 && card?.title) || `Thay đổi thứ ${i + 1}`, call: `${r.method} ${r.path}` }
+    if (r.status == null) return { ...row, tone: 'neutral', text: 'Chưa làm' }
+    if (r.status >= 200 && r.status < 300) return { ...row, tone: 'good', text: 'Đã xong' }
+    return { ...row, tone: 'bad', text: r.message || `Không làm được (lỗi ${r.status})` }
   })
+}
+
+// The whole result in one sentence.
+export function outcomeOf(rows: ResultRow[]): { tone: 'good' | 'wait' | 'error'; text: string } {
+  const done = rows.filter((r) => r.tone === 'good').length, why = rows.find((r) => r.tone === 'bad')?.text
+  if (done === rows.length) return { tone: 'good', text: rows.length > 1 ? `Đã xong cả ${done} thay đổi.` : 'Đã xong.' }
+  return done ? { tone: 'wait', text: `Mới xong ${done} trong ${rows.length} thay đổi. ${why ?? ''}`.trim() } : { tone: 'error', text: `Chưa thay đổi được gì: ${why ?? 'lỗi không rõ'}` }
 }
 
 // "Hết hạn sau 12 phút" (rounded up), or that it has expired; now is in ms like expiresAt.
 export function expiresText(expiresAt: number | null | undefined, now = Date.now()): string {
   const left = expiresAt! - now
-  if (!(left > 0)) return 'Thẻ đã hết hạn'
+  if (!(left > 0)) return 'Đã hết hạn'
   return `Hết hạn sau ${Math.ceil(left / 60000)} phút`
 }
 
-export const GONE = 'Thẻ không còn: đã dùng, đã hết hạn hoặc không phải của bạn.'
-export const isExpired = (card: Pick<CardLike, 'expiresAt'> | null | undefined, now = Date.now()): boolean => expiresText(card?.expiresAt, now) === 'Thẻ đã hết hạn'
+export const GONE = 'Không còn gì để xác nhận ở đây: đã dùng, đã hết hạn hoặc không phải của bạn. Hãy nhờ trợ lý chuẩn bị lại nếu còn cần.'
+export const isExpired = (card: Pick<CardLike, 'expiresAt'> | null | undefined, now = Date.now()): boolean => expiresText(card?.expiresAt, now) === 'Đã hết hạn'
 
 // The page's phase logic over a plain state object { phase, card, results, note, error }, so it runs without a DOM.
 // loading → ready → doing → done | dropped; gone: no such card; failed: the load itself failed (Tải lại runs it again).
@@ -57,7 +66,7 @@ export async function loadCard(s: CardState, callApi: CardApi, id: string, live:
   } catch (e) {
     if (!live()) return
     if ((e as ApiError).status === 404) s.phase = 'gone'
-    else Object.assign(s, { phase: 'failed', error: (e as Error).message || 'Không tải được thẻ.' })
+    else Object.assign(s, { phase: 'failed', error: (e as Error).message || 'Không mở được trang này.' })
   }
 }
 

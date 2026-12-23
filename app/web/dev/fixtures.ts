@@ -9,6 +9,7 @@ import { describe, shownValue } from '../../server/workflow/forms.ts'
 import { progressOf as progressOfSteps } from '../../server/workflow/progress.ts'
 import { linkedData, ruleOf, codeLabel } from '../../server/sources/linked.ts'
 import type { DangGoi, DichVuChiTiet, HangCho, PhieuMoi } from '../../server/dich-vu/types.ts'
+import type { WebCardResponse } from '../../server/mcp/types.ts'
 import { noRules } from '../../test/support/shown.ts'
 import { SOURCES } from '../../test/support/test-sources.ts'
 import { verdictFrom } from '../../server/requests/verdict.ts'
@@ -107,10 +108,10 @@ export const systemStatus = () => ({
   hopDen: { pending: 0, reconciling: 0, total: 0, oldestAt: null, oldestAgeMs: null, lastRecoveredAt: null },
 })
 
-// The BFF's /api/apps (server/integrations/apps.json): filtered by the viewer's roles; the mock keeps Chat enabled so every tile is visible.
+// The BFF's /api/apps (server/integrations/apps.json): filtered by the viewer's roles; the mock keeps Chat and the MCP door on so every entry is visible.
 const PORTAL_APPS = [
-  { id: 'placetflow', name: 'Đề nghị và phê duyệt', description: 'Gửi đề nghị, duyệt hồ sơ và tải kết quả có mã QR', url: '#/tong-quan', icon: 'workspace', external: false, roles: ['*'] },
   { id: 'chat', name: 'Chat', description: 'Trao đổi theo phòng ban và nhận thông báo việc từ bot PlacetFlow', url: '/chat/oauth/gitlab/login', icon: 'chat', external: true, roles: ['*'] },
+  { id: 'mcp', name: 'Kết nối trợ lý AI', description: 'Dùng PlacetFlow từ Claude hoặc ChatGPT bằng tài khoản của bạn', url: '#/ket-noi-ai', icon: 'app', external: false, roles: ['*'] },
   { id: 'tai-khoan', name: 'Tài khoản của tôi', description: 'Đổi mật khẩu và xem các phiên đăng nhập một lần đang mở', url: '/auth/realms/placetflow/account/', icon: 'account', external: true, roles: ['*'] },
 ]
 export const apps = (who = 'ctsv') => ({
@@ -118,6 +119,10 @@ export const apps = (who = 'ctsv') => ({
     .filter((a) => a.roles.includes('*') || a.roles.some((r) => (USERS[who]?.realm_access?.roles ?? []).includes(r)))
     .map(({ roles: _, ...a }) => a),
 })
+
+export const webCard = (): WebCardResponse => ({ id: 'the-1', kind: 'to-chuc', title: 'Sửa đơn vị', expiresAt: Date.now() + 12 * 60_000,
+  lines: [{ label: 'Tên đơn vị', before: 'Phòng Quản trị - Vật tư', after: 'Phòng Quản trị thiết bị' }, { label: 'Người duyệt', before: 'Trần Thị Bình', after: 'Lê Minh Châu' }, { label: 'Ghi chú', after: 'Áp dụng từ 01/01/2027' }],
+  calls: [{ method: 'PUT', path: '/api/units/qtvt', body: { ten: 'Phòng Quản trị thiết bị', approvers: ['u-3'] } }] })
 
 // api.vai_tro: the label of each Keycloak realm role (`ten` copies the realm description) and its office.
 export const roles = () => [
