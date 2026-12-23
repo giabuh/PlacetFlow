@@ -138,12 +138,12 @@ test('a sender in the reviewing group reads the case but is not offered the deci
 test('events: names only for those who read them elsewhere, comments for nobody', async (t) => {
   const { get, state } = await engine(t)
   const text = async (person: Person) => (await get<RecordDetail>(person, at + '/records/c3')).body.events.map((e) => e.text)
-  const whole = ['Gửi đề nghị', 'Duyệt cấp: Sếp Cũ đã duyệt', 'Đã cập nhật vào dữ liệu Kho']
+  const whole = ['Xin thiết bị', 'Duyệt cấp: Sếp Cũ đã duyệt', 'Đã cập nhật vào dữ liệu Kho']
   assert.deepEqual(await text('an'), whole)
   assert.deepEqual(await text('quan.ly'), whole)
   assert.deepEqual(await text('sep.cu'), whole.slice(0, 2), 'their own decision')
   state.cases[2].vars.check_by = 'kho.cu'
-  assert.deepEqual(await text('kho.cu'), ['Gửi đề nghị', 'Duyệt cấp: đã xử lý'], 'their step has read rules')
+  assert.deepEqual(await text('kho.cu'), ['Xin thiết bị', 'Duyệt cấp: đã xử lý'], 'their step has read rules')
 })
 
 test('the history of a case tells every finished step once, in order', async (t) => {
@@ -162,7 +162,7 @@ test('the history of a case tells every finished step once, in order', async (t)
     { ...approve, at: '2026-12-02T02:00:01Z' },
     { step: 'handover', name: 'Bàn giao', at: '2026-12-02T03:00:00Z' },
   ]
-  const start = ['Gửi đề nghị', 'Kiểm kho: đã hoàn thành', 'Duyệt cấp: đã xử lý', 'Bổ sung hồ sơ', 'Kiểm kho: đã hoàn thành']
+  const start = ['Xin thiết bị', 'Kiểm kho: đã hoàn thành', 'Duyệt cấp: đã xử lý', 'Bổ sung hồ sơ', 'Kiểm kho: đã hoàn thành']
   for (const person of ['an', 'quan.ly'] as Person[]) assert.deepEqual(await texts(person), [...start, 'Duyệt cấp: Sếp Cũ đã duyệt', 'Bàn giao: đã hoàn thành', 'Đã cập nhật vào dữ liệu Kho'], person)
   // A handler with read rules learns neither who decided nor what.
   assert.deepEqual(await texts('kho.cu'), [...start, 'Duyệt cấp: đã xử lý', 'Bàn giao: đã hoàn thành'])

@@ -5,11 +5,11 @@ Các bước cho máy đã cài bản trước. Bản cài mới không cần đ
 
 ## Nhánh super-upgrade · thử nghiệm trước khi phát hành
 
-Giữ bản sao của toàn bộ hệ thống và kiểm tra trên môi trường riêng trước khi nâng cấp. Chạy các migration theo thứ tự đến 048 bằng công cụ nâng cấp của dự án. Chỉ mục mới phục vụ danh sách đề nghị có thể chặn ghi trong lúc tạo. Với bảng lớn, lên lịch bảo trì hoặc nhờ quản trị cơ sở dữ liệu tạo trước cùng chỉ mục bằng `CREATE INDEX CONCURRENTLY` ngoài giao dịch. Kiểm tra chỉ mục hợp lệ trước khi tiếp tục.
+Giữ bản sao của toàn bộ hệ thống và kiểm tra trên môi trường riêng trước khi nâng cấp. Chạy các migration theo thứ tự đến 049 bằng công cụ nâng cấp của dự án. Chỉ mục mới phục vụ danh sách đề nghị có thể chặn ghi trong lúc tạo. Với bảng lớn, lên lịch bảo trì hoặc nhờ quản trị cơ sở dữ liệu tạo trước cùng chỉ mục bằng `CREATE INDEX CONCURRENTLY` ngoài giao dịch. Kiểm tra chỉ mục hợp lệ trước khi tiếp tục.
 
 Trong **Quản lý quy trình**, kiểm tra bản nháp bằng từng vai, thử liên kết khách đã hết hạn và mở một việc của phiên bản trước. Khi quay về bản phát hành cũ, xem lại liên kết công khai và kiểm tra các việc đang chạy. Thao tác này chỉ đổi phiên bản dùng cho lượt khởi tạo tiếp theo. Dữ liệu và cấu trúc bảng vẫn giữ nguyên.
 
-**SQL và máy chủ ứng dụng phải lên cùng nhau.** Bản này sửa cả hai đầu: SQL 048 thêm cột `ended`, hàm `register_ended` và đổi câu trả lời của `register_reserve`, `register_retry`; SQL 009 và 022 đổi phần đọc đồ thị tri thức. Chạy `docker compose stop app`, rồi `./scripts/up.sh`: script chạy migration xong mới bật bản mới. Chạy lẫn bản cũ với bản mới thì việc gửi hồ sơ vào sổ có thể bị từ chối nhầm.
+**SQL và máy chủ ứng dụng phải lên cùng nhau.** Bản này sửa cả hai đầu: SQL 048 thêm cột `ended`, hàm `register_ended` và đổi câu trả lời của `register_reserve`, `register_retry`; SQL 049 thêm bảng `request_start` để gửi lại một đề nghị không tạo hồ sơ thứ hai (thiếu nó thì mọi lần gửi đều lỗi); SQL 009 và 022 đổi phần đọc đồ thị tri thức. Chạy `docker compose stop app`, rồi `./scripts/up.sh`: script chạy migration xong mới bật bản mới. Chạy lẫn bản cũ với bản mới thì việc gửi hồ sơ vào sổ có thể bị từ chối nhầm.
 
 **Thu hẹp quyền ghi vào sổ.** Quyền một quy trình ghi vào sổ chỉ rộng thêm khi xuất bản, không tự hẹp lại. Muốn bớt cột: chủ sổ mở **Sổ dữ liệu**, phần **Quy trình được ghi vào sổ**, bấm **Ngừng cho phép** ở quy trình đó, rồi chính chủ sổ xuất bản lại quy trình. Giữa hai việc này hồ sơ mới của quy trình không gửi được, hồ sơ đang chạy vẫn đi tiếp.
 

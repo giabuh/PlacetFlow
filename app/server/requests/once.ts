@@ -8,6 +8,7 @@ import { HttpError } from '../errors.ts'
 import { t } from '../org/terms.ts'
 import { startedAs, type Instance } from '../registers/cases.ts'
 import { UNDONE, upstreamStatusOf } from './access.ts'
+import { varsOf } from './instances.ts'
 import type { FlowableProcessInstance, RequestRow } from './types.ts'
 
 // A second press while the first is still being answered waits this long for the case.
@@ -42,7 +43,7 @@ async function startReserved({ gw, words, log }: Pick<Ctx, 'gw' | 'words' | 'log
   let held = await reserve()
   if (held.state === 'conflict') throw new HttpError(409, 'Mã lần gửi này đã dùng cho ' + t(terms, 'quyTrinh') + ' khác. Tải lại biểu mẫu rồi gửi.', { code: 'record-conflict' })
 
-  const known = async (): Promise<Instance | undefined> => (await startedAs(gw, svc, held.id).catch((err) => { log.warn({ err, held: held.id }, 'start not verified'); throw uncertain() }))[0]
+  const known = async (): Promise<Instance | undefined> => startedAs(gw, svc, held.id).catch((err) => { log.warn({ err, held: held.id }, 'start not verified'); throw uncertain() })
   async function begin(): Promise<FlowableProcessInstance | Instance> {
     try { return await start(held.id) } catch (err) {
       const status = upstreamStatusOf(err)
@@ -69,8 +70,8 @@ async function startReserved({ gw, words, log }: Pick<Ctx, 'gw' | 'words' | 'log
       held = await reserve()
     }
   }
-  const instance: { id: string; processDefinitionName?: string | null } = held.state === 'reserved' ? await begin() : await earlier()
-  const attach = () => rpc<RequestRow | null>('request_attach', { p_id: held.id, p_run: instance.id, p_title: String(s.title ?? instance.processDefinitionName ?? s.processKey) })
+  const instance: Pick<Instance, 'id' | 'processDefinitionName' | 'variables'> = held.state === 'reserved' ? await begin() : await earlier()
+  const attach = () => rpc<RequestRow | null>('request_attach', { p_id: held.id, p_run: instance.id, p_title: String(varsOf(instance.variables).title ?? s.title ?? instance.processDefinitionName ?? s.processKey) })
   // Safe to call twice. If both answers are lost, the sender's next try completes it.
   const row = await attach().catch(attach).catch((err) => { log.error({ err, held: held.id, run: instance.id }, 'case not recorded'); throw uncertain() })
   if (!row) throw new HttpError(409, 'Lần gửi này đã được xử lý trước đó và không còn trong danh sách của bạn.', { code: 'record-gone' })

@@ -393,7 +393,7 @@ onBeforeUnmount(() => {
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
   <Apps v-else-if="route.name === 'home'" :user="user" :nav-context="navCtx" :tasks="tasks" :task-count="tasks.length" :busy="busy" @logout="logout" />
-  <AppShell v-else :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'overview'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
+  <AppShell v-else :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'overview' || route.name === 'appCase'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
     :crumb="crumbOf(route, extra, inbox)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="logout">
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
@@ -419,7 +419,7 @@ onBeforeUnmount(() => {
     <Enrollment v-if="reception && ['tasks','workbench'].includes(route.name) && !route.query.viec && !route.query.mot && !route.query.hai" :key="route.name" @available="studioCount = $event" />
     <TaskDetail v-if="route.name === 'task' && task" :task="task" :busy="busy" @back="toInbox" @done="onCompleted" />
     <UiPanel v-if="route.name === 'task' && taskError">
-      <UiAlert tone="error">Không mở được {{ t('hoSo') }} này: {{ taskError }}</UiAlert>
+      <UiAlert tone="error">Không mở được {{ nounOf(applications.get(tasks.find((r) => r.id === taskId)?.processKey ?? ''), t('hoSo')) }} này: {{ taskError }}</UiAlert>
       <KeptAnswers class="mt-4" />
       <UiButton variant="primary" class="mt-4" @click="toInbox">Về {{ t('hopViec') }}</UiButton>
     </UiPanel>

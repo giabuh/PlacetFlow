@@ -28,7 +28,7 @@ type Submission = {
   title: unknown
 }
 type Reservation = { state: string; id: string; run?: string | null; code: string; created?: boolean; differences?: number[]; column?: string; runs?: string[] }
-export type Instance = FlowableHistoricInstance & { id: string; businessKey?: string; deleteReason?: string | null }
+export type Instance = FlowableHistoricInstance & { id: string; businessKey?: string }
 // differences: the columns where the register kept something else. Not what it holds: whoever guesses a code would read the row.
 export type RecordResult = { code: string; created: boolean; differences: { field: string; name: string }[] }
 
@@ -44,13 +44,11 @@ const refusals = (sent: string, quyTrinh: string, hoSo: string, list: string): R
   invalid: 'Cấu hình liên kết với sổ không còn đúng. Báo người quản trị xuất bản lại.',
 })
 // The engine is asked by business key. An answer that ignored the filter says nothing about this start, so it is an error, not a no.
-// Newest first. initiator: only the cases of this person, for a key other people could have used too.
-export async function startedAs(gw: Ctx['gw'], svc: string, id: string, initiator?: string): Promise<Instance[]> {
+export async function startedAs(gw: Ctx['gw'], svc: string, id: string): Promise<Instance | undefined> {
   const { data } = await gw<{ data: Instance[] }>(svc, '/workflow/query/historic-process-instances',
-    { method: 'POST', body: { processBusinessKey: id, ...(initiator && { variables: [{ name: 'initiator', value: initiator, operation: 'equals', type: 'string' }] }),
-      includeProcessVariables: true, sort: 'startTime', order: 'desc', size: 10 } })
+    { method: 'POST', body: { processBusinessKey: id, includeProcessVariables: true, size: 10 } })
   if (!Array.isArray(data) || data.some((h) => !h.id || h.businessKey !== id)) throw new HttpError(502, 'Nền tảng trả lời không đúng yêu cầu')
-  return data
+  return data[0]
 }
 
 export async function startLinked({ gw, words, log }: Pick<Ctx, 'gw' | 'words' | 'log'>, svc: string, link: RecordLink, s: Submission,
@@ -88,7 +86,7 @@ export async function startLinked({ gw, words, log }: Pick<Ctx, 'gw' | 'words' |
 
   const uncertain = () => new HttpError(502, 'Chưa xác nhận được ' + t(terms, 'deNghi') + ' đã gửi hay chưa. Gửi lại để kiểm tra, hệ thống không tạo trùng.', { code: 'start-uncertain' })
   async function known(): Promise<Instance | undefined> {
-    try { return (await startedAs(gw, svc, held.id))[0] } catch (err) {
+    try { return await startedAs(gw, svc, held.id) } catch (err) {
       log.warn({ err, link: held.id }, 'linked start not verified')
       throw uncertain()
     }
@@ -143,7 +141,7 @@ export async function linkedCases({ gw, watchable, allowedTask, shown: rules }: 
   const shown = links.slice(0, SHOWN)
   // A start whose answer was lost is completed here if the engine has it, and left out if not.
   await Promise.all(shown.filter((l) => !l.run).map(async (l) => {
-    const [found] = await startedAs(gw, svc, l.id).catch(() => [])
+    const found = await startedAs(gw, svc, l.id).catch(() => undefined)
     if (!found) return
     await gw(svc, '/data/rpc/register_attach', { method: 'POST', body: { p_id: l.id, p_run: found.id, p_title: String(varsOf(found.variables).title ?? instanceProcess(found)) } })
     l.run = found.id

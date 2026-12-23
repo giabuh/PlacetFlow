@@ -115,6 +115,14 @@ test('a start whose answer was lost is found at once, with its row in the list o
   assert.deepEqual([r.body.process_instance_id, r.body.owner, r.body.process_key, r.body.title], ['p1', 'lan', 'qt', 'Mua máy'])
   assert.deepEqual([state.started, state.rows.length], [1, 1])
 })
+test('a second press with edited values lists the first case under its own title', async (t) => {
+  const { state, send } = await fixture(t)
+  state.start = 'lost'
+  state.lookup = answered(503)
+  await send('Bản đầu')
+  state.lookup = null
+  assert.deepEqual([(await send('Bản sửa')).body.title, state.started], ['Bản đầu', 1])
+})
 test('a start nobody can confirm is asked about again, not repeated', async (t) => {
   const { state, send } = await fixture(t)
   state.start = 'lost'

@@ -506,7 +506,7 @@ async function eventsOf(svc: string, c: Case, { def, grants }: Access, user: Aut
     return left > 0 ? [] : [{ at: x.endTime, text: `${name}: đã xử lý` }]
   })
   const events: { at: string | null | undefined; text: string }[] = [
-    { at: c.start, text: `Gửi ${t(terms, 'deNghi')}` },
+    { at: c.start, text: def.workspace?.create || `Gửi ${t(terms, 'deNghi')}` },
     ...revisions.map((r) => ({ at: r.at, text: `Bổ sung ${t(terms, 'hoSo')}` })),
     ...trail.map((r) => ({ at: r.at, text: whole || r.by === user.username ? trailLine(r) : `${r.step}: ${limited ? 'đã xử lý' : decisionVerb(r.decision)}` })),
     ...steps,

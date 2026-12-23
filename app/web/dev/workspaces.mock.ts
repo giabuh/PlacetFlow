@@ -12,6 +12,7 @@ import { applicationTemplates } from '../../server/studio/templates.ts'
 import { views, type Block, type Workspace } from '../../server/studio/workspace.ts'
 import type { MeasurePage, RecordDetail, RecordPage, RecordRow, RecordValue, WorkspaceSummary, WorkspaceView } from '../../server/workspaces/types.ts'
 import { apiError } from '../src/core/api-error.ts'
+import { showDay } from '../../server/workflow/day.ts'
 import { measureRows } from '../src/features/workspace/data.ts'
 
 const MANAGER = 'quan-tri-quy-trinh', STARTER = 'nhan-vien', MINE = 'nhom-mot', OTHERS = 'nhom-hai'
@@ -122,7 +123,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       .sort((x, y) => y.startedAt.localeCompare(x.startedAt))
     const placeOf = (r: RecordRow) => r.step?.id ?? r.outcome
     const counts: Record<string, number> = Object.fromEntries([...a.flow.steps.map((s) => s.id), 'approved', 'rejected', 'cancelled'].map((id) => [id, rows.filter((r) => placeOf(r) === id).length]))
-    const hits = rows.filter((r) => (!stages.length || stages.includes(placeOf(r))) && (!q || Object.values(r.values).some((v) => String(v).toLocaleLowerCase('vi').includes(q))))
+    const hits = rows.filter((r) => (!stages.length || stages.includes(placeOf(r))) && (!q || Object.values(r.values).some((v) => [v, showDay(v)].some((x) => String(x).toLocaleLowerCase('vi').includes(q)))))
     const offset = Number(query.get('offset') ?? 0)
     return { rows: hits.slice(offset, offset + Number(query.get('limit') ?? 50)), total: hits.length, counts, truncated: params.has('many') }
   }

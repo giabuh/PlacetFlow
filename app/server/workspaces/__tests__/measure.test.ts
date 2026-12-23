@@ -197,7 +197,9 @@ for (const [person, want] of Object.entries(MATRIX) as [Person, Sees | null][]) 
   onFirst(plain, null)
   assert.ok(!plain.state.xml[KEY + ':1:a'].includes('giaoDien'))
   plain.state.xml[KEY + ':2:b'] = xmlOf({ ...V2, workspace: undefined })
-  assert.deepEqual(await answers(all), await answers(plain))
+  // Only the name of the first event is the application's own word; everything else is equal byte for byte.
+  const named = (await answers(plain)).map(([path, status, text]) => [path, status, String(text).replace('"text":"Gửi đề nghị"', '"text":"' + workspace.create + '"')])
+  assert.deepEqual(await answers(all), named)
 })
 
 // D43 · An audience chooses who gets the arranged page. Whoever may do the work and is outside it gets the plain one.
