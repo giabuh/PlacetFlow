@@ -39,6 +39,22 @@ test('seed replays submit and one decision through the API', async () => {
   assert.ok(calls.includes('POST /api/tasks/k1'))
 })
 
+test('every owner uploads their own copy of the sample file: the server refuses somebody else\'s', async () => {
+  const sent: string[] = []
+  const user = (init: RequestInit) => String((init.headers as Record<string, string>).Authorization).replace('Bearer ', '')
+  const fake: DemoFetch = async (url, init = {}) => {
+    const json = (body: unknown, ok = true) => ({ status: ok ? 200 : 400, ok, json: async () => body })
+    if (url.includes('/token')) return json({ access_token: (init.body as URLSearchParams).get('username'), expires_in: 300 })
+    if (url.endsWith('/api/processes')) return json([{ id: 'p:1:1', key: 'p' }])
+    if (url.endsWith('/api/files')) { sent.push('file ' + user(init)); return json({ key: user(init) + '/de-cuong.pdf' }) }
+    const { values } = JSON.parse(init.body as string)
+    return json({}, values.attachment === user(init) + '/de-cuong.pdf')
+  }
+  const scenarios: DemoScenario[] = [['a', 'A'], ['b', 'B'], ['a', 'C']].map(([owner, title]) => ({ owner, process: 'p', values: { title }, steps: [], end: 'cho-duyet', attachment: 'de-cuong' }))
+  assert.deepEqual(await seed({ base: 'http://x', password: 'pw', scenarios, log: () => {}, fetch: fake, pdf: 'x', pollMs: 0 }), { done: 3, skipped: 0 })
+  assert.deepEqual(sent, ['file a', 'file b'])
+})
+
 test('seed skips every scenario quickly when no process is ever deployed', async () => {
   const fake: DemoFetch = async (url) => ({ status: 200, ok: true,
     json: async () => (url.includes('/token') ? { access_token: 't', expires_in: 300 } : []) })

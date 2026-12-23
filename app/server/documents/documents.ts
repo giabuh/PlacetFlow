@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import type { BinaryLike } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { PDFDocument, rgb } from 'pdf-lib'
+import { PDFDocument, degrees, rgb } from 'pdf-lib'
 import type { PDFFont, PDFPage } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import QRCode from 'qrcode'
@@ -43,18 +43,7 @@ export function formatDate(value: string | Date): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, day: '2-digit', month: '2-digit', year: 'numeric' }).format(value)
 }
 
-function wrap(text: string, font: FontLike, size: number, maxWidth: number): string[] {
-  const lines: string[] = []
-  let line = ''
-  for (const word of text.split(/\s+/)) {
-    const next = line ? `${line} ${word}` : word
-    if (line && font.widthOfTextAtSize(next, size) > maxWidth) {
-      lines.push(line)
-      line = word
-    } else line = next
-  }
-  return [...lines, line]
-}
+const wrap = (text: string, font: FontLike, size: number, maxWidth: number): string[] => breakLines(text, (s) => font.widthOfTextAtSize(s, size), maxWidth)
 
 // Whole fonts, not subsets: the subsetter drops glyphs from the pinned Noto Serif, and a person has to read this paper.
 const embedFonts = async (pdf: PDFDocument): Promise<PDFFont[]> => Promise.all([FONT_PATH, FONT_BOLD_PATH].map(async p => pdf.embedFont(await readFile(p), { subset: false })))
@@ -62,8 +51,8 @@ const embedFonts = async (pdf: PDFDocument): Promise<PDFFont[]> => Promise.all([
 const NAME_SIZE = 13
 const graphemes = new Intl.Segmenter('vi', { granularity: 'grapheme' })
 
-// Words, and inside a word too long for a line, letters: a name need not have spaces.
-function breakLines(text: string, widthOf: (s: string) => number, maxWidth: number): string[] {
+// Words, and inside a word too long for a line, letters: a name need not have spaces, a hash has none.
+export function breakLines(text: string, widthOf: (s: string) => number, maxWidth: number): string[] {
   const lines: string[] = []
   let line = ''
   for (const word of text.trim().split(/\s+/)) {
@@ -100,7 +89,7 @@ function drawOrgName(page: PDFPage, font: PDFFont, name: string): void {
   lines.forEach((line, i) => page.drawText(line, { x: (PAGE.width - font.widthOfTextAtSize(line, size)) / 2, y: NAME_LINES_Y[i], size, font }))
 }
 
-export async function renderCertificate({ id, orgName = ORG_NAME, terms = DEFAULT_TERMS, student, docTypeLabel, purpose, issuedAt, expiresAt, approvedBy, anchor }: CertificateInput): Promise<Uint8Array> {
+export async function renderCertificate({ id, orgName = ORG_NAME, terms = DEFAULT_TERMS, student, docTypeLabel, purpose, issuedAt, expiresAt, approvedBy, approverTitle, anchor }: CertificateInput): Promise<Uint8Array> {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const [regular, bold] = await embedFonts(pdf)
@@ -138,7 +127,10 @@ export async function renderCertificate({ id, orgName = ORG_NAME, terms = DEFAUL
   row('Có giá trị đến hết ngày:', formatDate(expiresAt))
   y -= 10
   page.drawText(`${T(terms, 'nguoiDuyet')}:`, { x: PAGE.width - MARGIN - 160, y, size: 12, font: regular })
-  page.drawText(approvedBy, { x: PAGE.width - MARGIN - 160, y: y - 20, size: 12, font: bold })
+  y -= 20
+  for (const [text, size, font] of [[approvedBy, 12, bold], [approverTitle ?? '', 11, regular]] as const) {
+    for (const line of text ? wrap(text, font, size, 160) : []) { page.drawText(line, { x: PAGE.width - MARGIN - 160, y, size, font }); y -= 15 }
+  }
 
   await drawQrFooter(pdf, page, regular, bold, id, anchor, terms)
 
@@ -213,7 +205,7 @@ export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader
   if (sourceSha256) row('Mã băm tệp gốc (SHA-256):', sourceSha256)
   heading('Các cấp đã duyệt')
   for (const s of trail) {
-    const who = s.byName ? `${s.byName} (${s.by})` : `${s.by}${s.group ? ` (${s.group})` : ''}`
+    const who = [s.byName || s.by, s.byTitle].filter(Boolean).join(', ')
     row(`${s.step}:`, `${DECISIONS[s.decision] ?? s.decision} · ${who} · ${formatDateTime(s.at)}${s.comment ? ` · ${s.comment}` : ''}`)
   }
   row('Ngày cấp:', formatDate(issuedAt))
@@ -223,10 +215,26 @@ export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader
   return pdf.save()
 }
 
+// A copy of a revoked paper says so on every page: whoever is handed it may never open the address under the QR. The stored file keeps the bytes
+// the ledger sealed. kind: the public part of the reason (routes.ts LOAI_THU_HOI).
+export async function stampRevoked(bytes: ArrayBuffer | Uint8Array, { at, kind, replacedBy, terms = DEFAULT_TERMS }: { at: string | Date; kind?: string | null; replacedBy?: string | null; terms?: Partial<Terms> }): Promise<Uint8Array> {
+  const pdf = await PDFDocument.load(bytes)
+  pdf.registerFontkit(fontkit)
+  const [, bold] = await embedFonts(pdf)
+  const red = rgb(0.75, 0.1, 0.1)
+  const line = `${T(terms, 'vanBan')} đã bị thu hồi ngày ${formatDate(new Date(at))}${kind ? ` (${kind.toLocaleLowerCase('vi')})` : ''}, không còn giá trị.${replacedBy ? ` Bản thay thế: ${verifyUrl(replacedBy)}` : ''}`
+  for (const page of pdf.getPages()) {
+    const { width, height } = page.getSize()
+    page.drawText('ĐÃ THU HỒI', { x: width / 2 - 165, y: height / 2 - 165, size: 78, font: bold, color: red, opacity: 0.22, rotate: degrees(45) })
+    wrap(line, bold, 9, width - 2 * MARGIN).forEach((text, i) => page.drawText(text, { x: MARGIN, y: height - 22 - i * 12, size: 9, font: bold, color: red }))
+  }
+  return pdf.save()
+}
+
 export async function renderDocument(template: string, ctx: RenderDocumentCtx): Promise<Uint8Array> {
   if (template === 'giay-xac-nhan') {
     return renderCertificate({ id: ctx.id, orgName: ctx.orgName, terms: ctx.terms, student: ctx.student!, docTypeLabel: ctx.docLabel!, purpose: ctx.purpose!,
-      issuedAt: ctx.issuedAt, expiresAt: ctx.expiresAt, approvedBy: ctx.approvedBy!, anchor: ctx.anchor })
+      issuedAt: ctx.issuedAt, expiresAt: ctx.expiresAt, approvedBy: ctx.approvedBy!, approverTitle: ctx.approverTitle, anchor: ctx.anchor })
   }
   if (!templateTitle(template)) throw new Error(`unknown document template ${template}`)
   return renderRecord({ ...ctx, title: templateTitle(template)! })

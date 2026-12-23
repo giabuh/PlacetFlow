@@ -2,6 +2,7 @@
 // A date from the engine's string property to the form, back to a variable, and to what a person reads.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { definitions } from '../definitions.ts'
 import { describe, shownValue, toVariables } from '../forms.ts'
 import { isDay, readDay, today } from '../day.ts'
@@ -22,6 +23,23 @@ test('the value is stored as typed, and a wrong one is refused with the name of 
   assert.throws(() => toVariables([day], {}), /Thiếu "Từ ngày"/)
   assert.throws(() => validateDraft([day], { tuNgay: '2026-02-30' }), /Từ ngày/)
   assert.deepEqual(validateDraft([day], {}).missing, [{ id: 'tuNgay', name: 'Từ ngày' }])
+})
+
+test('a deadline is today or later, in Vietnam', () => {
+  const deadline: FormProperty = { ...day, notPast: true }
+  assert.equal(toVariables([deadline], { tuNgay: today() })[0]!.value, today())
+  assert.throws(() => toVariables([deadline], { tuNgay: today(Date.now() - 86_400_000) }), (e: Error & { status?: number }) => e.status === 400 && /"Từ ngày" phải từ hôm nay trở đi/.test(e.message))
+})
+
+test('the bundled advance request asks for a day that is not past, at the start and at the supplement', async () => {
+  const xml = readFileSync(new URL('../../../processes/doanh-nghiep/tam-ung.bpmn20.xml', import.meta.url), 'utf8')
+  const props = [{ id: 'hanHoanUng', name: 'Ngày dự kiến hoàn ứng', type: 'string', writable: true }]
+  const gw = async (_t: string, path: string) => path.includes('/resourcedata') ? xml : { processDefinitionId: 'p:1', formProperties: props }
+  const d = definitions({ gw: gw as never, log: { warn() {} } })
+  for (const form of [await d.startForm('t', 'p:1'), await d.taskForm('t', '9')]) {
+    assert.deepEqual([form[0]!.type, form[0]!.notPast], ['date', true])
+    for (const bad of ['hôm nào đó', '2020-01-01']) assert.throws(() => validateDraft(form, { hanHoanUng: bad }), /Ngày dự kiến hoàn ứng/)
+  }
 })
 
 test('people read dd/mm/yyyy; a value from before the field was a date stays as it was', () => {

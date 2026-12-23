@@ -4,6 +4,8 @@ import { toVariables } from '../workflow/forms.ts'
 import { DEFAULT_TERMS, t, T } from '../org/terms.ts'
 import type { Terms } from '../org/types.ts'
 import { endWord, outcomeOf, reviewed } from '../workflow/progress.ts'
+import { paperNote, type PaperNews } from '../documents/papers.ts'
+import { levelUpOf, whoDecides } from './level-up.ts'
 import type { DraftValidation, FlowableVariable, FormProperty, RequestGuidance, RevisionEntry } from './types.ts'
 
 // previous: the stored variables of the request ({ id: value }), read server-side, never from the client; an unchanged
@@ -27,7 +29,7 @@ export function validateDraft(props: FormProperty[], raw: unknown, partial = tru
 }
 
 // The submitter's own task (assigned to the initiator) is the only thing a requester can act on.
-export function requestGuidance(history: { endTime?: string | null; endActivityId?: string | null; deleteReason?: string | null }, vars: Record<string, unknown>, task: { assignee?: string | null; name?: string } | null, terms: Partial<Terms> = DEFAULT_TERMS, { hasIssue = true }: { hasIssue?: boolean } = {}): RequestGuidance {
+export function requestGuidance(history: { endTime?: string | null; endActivityId?: string | null; deleteReason?: string | null }, vars: Record<string, unknown>, task: { id?: string; assignee?: string | null; name?: string } | null, terms: Partial<Terms> = DEFAULT_TERMS, { hasIssue = true, paper = null }: { hasIssue?: boolean; paper?: PaperNews } = {}): RequestGuidance {
   if (task && task.assignee && task.assignee === vars.initiator) return {
     summary: `${T(terms, 'hoSo')} đang chờ bạn: ${task.name}.`, nextAction: 'supplement', label: task.name!,
   }
@@ -35,6 +37,9 @@ export function requestGuidance(history: { endTime?: string | null; endActivityI
     const outcome = outcomeOf(history.endActivityId, history.deleteReason)
     if (outcome === 'withdrawn') return { summary: `Bạn đã rút lại ${t(terms, 'hoSo')} này. Không ai phải xử lý nữa.`, nextAction: 'done', label: 'Đã rút lại' }
     if (outcome === 'cancelled') return { summary: `${T(terms, 'hoSo')} đã hủy, không có quyết định nào.`, nextAction: 'done', label: 'Đã hủy' }
+    if (outcome === 'approved' && vars.documentId && paper) return {
+      summary: paperNote(paper, terms), ...(paper.revoked ? { nextAction: 'contact', label: 'Đã thu hồi' } : { nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}` }),
+    }
     if (outcome === 'approved' && vars.documentId) return {
       summary: `${T(terms, 'vanBan')} đã được cấp. Bạn có thể xem và tải trên trang theo dõi ${t(terms, 'hoSo')}.`, nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}`,
     }
@@ -45,8 +50,11 @@ export function requestGuidance(history: { endTime?: string | null; endActivityI
       nextAction: 'contact', label: `Xem ý kiến ${t(terms, 'nguoiDuyet')}`,
     }
   }
+  const up = task && levelUpOf(vars, task)
   return {
-    summary: vars.issueError ? `Chưa cấp được ${t(terms, 'vanBan')}; ${t(terms, 'nguoiDuyet')} đang kiểm tra lại. Hiện bạn chưa cần bổ sung thông tin.`
+    summary: up ? up.to ? `${T(terms, 'hoSo')} đang chờ ${up.name} ở bước ${task.name}, vì bạn là người duyệt duy nhất của bước này. Hiện bạn chưa cần bổ sung thông tin.`
+        : `${T(terms, 'hoSo')} đang chờ: ${task.name}. ${whoDecides(up)}`
+      : vars.issueError ? `Chưa cấp được ${t(terms, 'vanBan')}; ${t(terms, 'nguoiDuyet')} đang kiểm tra lại. Hiện bạn chưa cần bổ sung thông tin.`
       : task ? `${T(terms, 'hoSo')} đang chờ: ${task.name}. Hiện bạn chưa cần bổ sung thông tin.` : `${T(terms, 'hoSo')} đang được kiểm tra và xử lý. Hiện bạn chưa cần bổ sung thông tin.`,
     nextAction: 'wait', label: 'Đang xử lý',
   }

@@ -120,6 +120,14 @@ test('deliver: a channel post opens a thread the next post replies in; a person 
   assert.equal(await n.deliver({ target: 'dm:chua.vao.chat', message: 'x' }), 'skipped')
 })
 
+test('collect looks for reviews that go to one more group before it announces them, and announces them without that too', async () => {
+  const f = fakes(), order: string[] = []
+  const gw = async <T = unknown>(svc: string, path: string, opts: GwOptions = {}): Promise<T> => { if (path === '/workflow/query/tasks') order.push('read'); return f.gw<T>(svc, path, opts) }
+  const n = createNotifier({ mm: f.mm, gw, bffToken: async () => 'svc', idp: async <T = unknown>() => ({ status: 200, body: [] as T }), url, log: { warn() {} }, ready: async () => { order.push('offered'); throw new Error('down') } } as unknown as Parameters<typeof createNotifier>[0])
+  await n.collect()
+  assert.deepEqual(order.slice(0, 2), ['offered', 'read'])
+})
+
 test('flush retries a failed send later and gives up after eight attempts', async () => {
   const f = fakes({ failPosts: true })
   let clock = Date.parse('2026-11-05T08:00:00Z')

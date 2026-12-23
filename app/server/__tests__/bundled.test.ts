@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { build, packageFiles } from '../builder/build.ts'
 import { normalizeSpec } from '../builder/spec-normalize.ts'
+import { formatMeanings, withMeanings } from '../workflow/meanings.ts'
 import { validateSpec } from '../builder/spec.ts'
 import { validatePackage } from '../workflow/validate.ts'
 import { parseXml, byTag, NS, dataObjects } from '../workflow/bpmn.ts'
@@ -12,11 +13,14 @@ import { SOURCES } from '../../test/support/test-sources.ts'
 const dir = new URL('../../processes/', import.meta.url)
 const KEYS = ['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh']
 const specOf = (key: string) => JSON.parse(readFileSync(new URL(`specs/${key}.json`, dir), 'utf8'))
+// What the fields mean lives beside the spec, as scripts/build-bundled.mts reads it.
+const meantOf = (key: string): Record<string, string> => { const at = new URL(`specs/${key}.meanings.json`, dir); return existsSync(at) ? JSON.parse(readFileSync(at, 'utf8')) : {} }
 
 for (const key of KEYS) {
   test(`${key}: regenerating from its spec gives the committed bytes`, () => {
     const spec = normalizeSpec(specOf(key))
-    for (const { name, xml } of packageFiles(key, build(spec, SOURCES))) assert.equal(xml, readFileSync(new URL(name, dir), 'utf8'), name)
+    const meanings = formatMeanings(spec.fields.map((f) => ({ id: f.id, meaning: meantOf(key)[f.id] })))
+    for (const { name, xml } of packageFiles(key, build(spec, SOURCES))) assert.equal(name.endsWith('.bpmn20.xml') ? withMeanings(xml, meanings) : xml, readFileSync(new URL(name, dir), 'utf8'), name)
     const committed = readdirSync(dir).filter((f) => f.startsWith(`${key}.`))
     assert.deepEqual(committed.sort(), packageFiles(key, build(spec, SOURCES)).map((f) => f.name).sort(), 'no extra file in app/processes')
   })
