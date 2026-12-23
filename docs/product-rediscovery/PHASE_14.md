@@ -52,6 +52,12 @@ An office worker who has never seen PlacetFlow opens any screen, knows within fi
 
 **D54 · Front door.** A clean installation shows one screen: the organization, Đăng nhập, check a paper, take a number when there is a public service. The long landing page belongs to demo installations and the project site, and never shows an invented paper under the name of a real organization.
 
+**D55 · Nobody waits for themself.** When the sender is the only person who could approve a step, it goes to the next level (Ban Giám đốc). Where there is no next level, sending says so before anything starts.
+
+**D56 · A request can be withdrawn.** By its sender, as long as no person has completed a step of it. It ends as withdrawn, in words of its own, and stays in the history. A register row that only this request added goes with it.
+
+**D57 · Without a model there is no talk of AI.** Results of rules are called results of rules. Nothing waits for a model that is switched off or does not answer. The decision log records only what the person was shown.
+
 ## Words
 
 The organization can still rename its twelve terms; only the default of `hopViec` changes.
@@ -91,7 +97,6 @@ An old name stays findable in quick search. Old addresses keep working.
 
 ## Out of scope
 
-- Withdrawing a request that nobody has decided yet. It needs a rule for seals and a new route.
 - Drawing on a phone.
 - New kinds of data source, new AI features.
 
