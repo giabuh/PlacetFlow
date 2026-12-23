@@ -41,7 +41,7 @@ defineExpose({ openSetup })
       <div class="text-body font-semibold">{{ m ? m.title : p.plugin }}</div>
       <div class="text-small text-steel wrap-anywhere">{{ m ? `${m.pluginTitle ?? m.id} · ${m.version}` : `${p.plugin} · ${p.version ?? p.major}` }}</div>
       <p v-if="m?.operation && m.description" class="text-small text-steel">{{ m.description }}</p>
-      <UiBadge v-if="!m" tone="wait">{{ p.operation ? 'Thiếu thao tác hoặc sai phiên bản' : 'Plugin chưa cài hoặc đang tắt' }}</UiBadge>
+      <UiBadge v-if="!m" tone="wait">{{ p.operation ? 'Thiếu thao tác hoặc sai phiên bản' : 'Tiện ích chưa cài hoặc đang tắt' }}</UiBadge>
     </div>
     <template v-if="m">
       <section v-if="m.config.length" class="flex flex-col gap-3" aria-label="Cấu hình">

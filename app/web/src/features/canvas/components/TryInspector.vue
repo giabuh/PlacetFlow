@@ -102,7 +102,7 @@ const status = computed(() => props.answer.trace.paused ? 'Đã chạy riêng b�
           <UiButton id="try-continue" @click="emit('replay', index, 'continue', option || undefined)">Chạy từ đây</UiButton>
         </div>
         <div v-if="find(active)?.kind === 'plugin'" class="space-y-2 border-t border-ash pt-3 text-body">
-          <p v-if="!active.test" class="text-steel">Plugin dùng kết quả mẫu. Cần quyền và kết nối thử riêng để gửi.</p>
+          <p v-if="!active.test" class="text-steel">Tiện ích dùng kết quả mẫu. Cần quyền và kết nối thử riêng để gửi.</p>
           <p v-else-if="active.test.status" role="status">{{ active.test.status === 'sent' ? 'Đã gửi đến ' + active.test.label : 'Kiểm tra lần gửi ở bên nhận trước khi thử lại.' }}</p>
           <UiButton v-else-if="!confirm" id="try-test" variant="quiet" @click="confirm = true">Kiểm tra kết nối thử</UiButton>
           <template v-else>

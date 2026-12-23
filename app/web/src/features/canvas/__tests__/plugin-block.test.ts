@@ -40,7 +40,7 @@ test('a dropped plugin block passes the shape gate and carries the manifest port
   const n = graph.nodes.find((x) => x.id === id) as PluginNode
   assert.deepEqual([n.props.plugin, n.props.major, n.name], ['mst-check', 1, mst.title])
   assert.deepEqual(portsOf(n), ['ok', 'bad'])
-  assert.equal(titleOf('plugin'), 'Plugin')
+  assert.equal(titleOf('plugin'), 'Tiện ích mở rộng')
 })
 
 test('explicit extra builds the same block', () => {
@@ -81,7 +81,7 @@ test('summary without the manifest still renders, with a Vietnamese prompt', () 
   const { id, graph } = dropped()
   const n = graph.nodes.find((x) => x.id === id) as PluginNode
   const lines = summaryOf(n, graph, { ...catalog, plugins: [] }).lines
-  assert.deepEqual(lines.map((l) => l.text), ['mst-check@1', 'Plugin chưa cài hoặc đang tắt'])
+  assert.deepEqual(lines.map((l) => l.text), ['mst-check@1', 'Tiện ích chưa cài hoặc đang tắt'])
 })
 
 test('every plugin-* code has a Vietnamese guide', () => {

@@ -100,7 +100,7 @@ const KIND_TITLES: Record<string, (c: WordsCtx) => string> = {
   issue: (c) => `Cấp ${t(c, 'vanBan')}`,
   issueTask: (c) => `Cấp ${t(c, 'vanBan')} (một cổng)`,
   write: (c) => `Ghi vào dữ liệu ${t(c, 'phongBan')}`,
-  plugin: () => 'Plugin',
+  plugin: () => 'Tiện ích mở rộng',
   end: () => 'Kết quả',
 }
 

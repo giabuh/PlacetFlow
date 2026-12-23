@@ -448,8 +448,8 @@ async function readReal(name: string) {
           <input :id="`try-timeout-${n.id}`" type="checkbox" :checked="state.timeouts.includes(n.id)" @change="state.timeouts = toggle(state.timeouts, n.id, ($event.target as HTMLInputElement).checked)" />
           {{ `Giả lập hết giờ: ${n.name}` }}
         </label>
-        <UiField v-for="n in inputs.plugins" :id="`try-plugin-${n.id}`" :key="n.id" :label="`Kết quả của ${n.name}`" hint="Chạy thử không gọi plugin thật: chọn trường hợp bạn muốn thử.">
-          <UiSelect :id="`try-plugin-${n.id}`" :options="[{ value: '', label: 'Theo kết quả mẫu của plugin' }, ...n.ports]" :model-value="state.pluginPorts?.[n.id] ?? ''" @update:model-value="setPort(n.id, $event)" />
+        <UiField v-for="n in inputs.plugins" :id="`try-plugin-${n.id}`" :key="n.id" :label="`Kết quả của ${n.name}`" hint="Chạy thử không gọi tiện ích thật: chọn trường hợp bạn muốn thử.">
+          <UiSelect :id="`try-plugin-${n.id}`" :options="[{ value: '', label: 'Theo kết quả mẫu của tiện ích' }, ...n.ports]" :model-value="state.pluginPorts?.[n.id] ?? ''" @update:model-value="setPort(n.id, $event)" />
         </UiField>
         <label v-if="inputs.hasIssue" class="flex items-center gap-2 text-body">
           <input id="try-issue" type="checkbox" :checked="state.issueFails" @change="state.issueFails = ($event.target as HTMLInputElement).checked" />

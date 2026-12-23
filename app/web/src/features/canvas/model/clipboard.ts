@@ -249,7 +249,7 @@ export function pasteOps(graph: CanvasGraph, payload: ClipboardPayload, at: Canv
 
 // What is left to do after a paste, for its message; '' when nothing is.
 export const pasteNote = ({ unresolved = [], lostReads = [] }: Pick<PasteResult, 'unresolved' | 'lostReads'>): string => [
-  unresolved.length && 'Cần nối lại dữ liệu cho plugin · ' + unresolved.join(', '),
+  unresolved.length && 'Cần nối lại dữ liệu cho tiện ích · ' + unresolved.join(', '),
   lostReads.length && 'Đã bỏ khỏi danh sách được xem: ' + lostReads.join(', '),
 ].filter(Boolean).join('. ')
 

@@ -115,12 +115,12 @@ export const ISSUE_LEDGER_CODES = new Set(['template-missing', 'template-unknown
 export const WRITE_CODES = new Set(['write-setup', 'write-path'])
 export const PLUGIN_CODES = new Set(['plugin-missing', 'plugin-major', 'plugin-operation', 'plugin-ports', 'plugin-input', 'plugin-config'])
 const PLUGIN_GUIDE: Record<string, [string, string, string]> = {
-  'plugin-missing': ['Cài hoặc bật lại plugin, hoặc thay khối', 'Plugin chưa cài', 'Mở khối'],
-  'plugin-major': ['Thay khối bằng bản plugin đang cài', 'Plugin khác bản', 'Mở khối'],
-  'plugin-operation': ['Chọn lại thao tác từ bản plugin đã cài', 'Thiếu thao tác', 'Mở khối'],
+  'plugin-missing': ['Cài hoặc bật lại tiện ích, hoặc thay khối', 'Tiện ích chưa cài', 'Mở khối'],
+  'plugin-major': ['Thay khối bằng bản tiện ích đang cài', 'Tiện ích khác bản', 'Mở khối'],
+  'plugin-operation': ['Chọn lại thao tác từ bản tiện ích đã cài', 'Thiếu thao tác', 'Mở khối'],
   'plugin-ports': ['Kiểm tra các kết quả của thao tác', 'Kết quả không khớp', 'Mở khối'],
-  'plugin-input': ['Chọn mục dữ liệu gửi cho plugin', 'Thiếu dữ liệu gửi đi', 'Chọn dữ liệu gửi đi'],
-  'plugin-config': ['Hoàn tất thiết lập của plugin', 'Thiết lập plugin chưa đúng', 'Mở thiết lập plugin'],
+  'plugin-input': ['Chọn mục dữ liệu gửi cho tiện ích', 'Thiếu dữ liệu gửi đi', 'Chọn dữ liệu gửi đi'],
+  'plugin-config': ['Hoàn tất thiết lập của tiện ích', 'Thiết lập tiện ích chưa đúng', 'Mở thiết lập tiện ích'],
 }
 export const SYSTEM_CODES = new Set(['table-count', 'file-size', 'view-only', 'shape'])
 
@@ -1379,7 +1379,7 @@ export function resolveFindingTarget(finding: CanvasFinding, graph: CanvasGraph 
 
   if (PLUGIN_CODES.has(finding.code)) {
     const node = nodeById(graph, finding.node)
-    if (!node || node.kind !== 'plugin') return { kind: 'missing', reason: 'node-deleted', message: 'Bước plugin không còn trên sơ đồ. Hãy kiểm tra lại bản nháp.' }
+    if (!node || node.kind !== 'plugin') return { kind: 'missing', reason: 'node-deleted', message: 'Bước tiện ích không còn trên sơ đồ. Hãy kiểm tra lại bản nháp.' }
     return { kind: 'plugin', nodeId: node.id, input: finding.input ?? '', config: finding.config ?? '', title: guide.title, detail: guide.summary }
   }
 

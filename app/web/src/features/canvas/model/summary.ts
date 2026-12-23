@@ -78,7 +78,7 @@ export function linesOf(node: CanvasNode, graph: CanvasGraph, catalog: CanvasCat
     }
     case 'plugin': {
       const m = manifestOf(catalog, node) as CatalogPlugin | null
-      if (!m) return [line(`${(props as CanvasPluginProps).plugin}@${(props as CanvasPluginProps).major}`), prompt('Plugin chưa cài hoặc đang tắt')]
+      if (!m) return [line(`${(props as CanvasPluginProps).plugin}@${(props as CanvasPluginProps).major}`), prompt('Tiện ích chưa cài hoặc đang tắt')]
       return [line(m.title), ...m.reads.filter((r) => !(props as CanvasPluginProps).inputs[r.id]).map((r) => prompt(`Chưa chọn mục cho ${r.label}`))]
     }
     case 'end': // the outcome shows as the card's fill and header, so no line

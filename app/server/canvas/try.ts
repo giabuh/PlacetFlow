@@ -212,7 +212,7 @@ async function step(
     // Never calls the plugin: the manifest's own tryResult stands in, and the designer may pick another port.
     const op = resolveOperation(run.plugins?.get(`plugin.${props.plugin}.v${props.major}`), props)
     const result = op?.tryResult
-    if (!result) return { stop: 'Plugin này chưa được cài hoặc đã bị tắt nên chưa chạy thử được' }
+    if (!result) return { stop: 'Tiện ích này chưa được cài hoặc đã bị tắt nên chưa chạy thử được' }
     const types = new Map(op.writes.map((w) => [w.id, w.type]))
     for (const [w, value] of Object.entries(result.writes)) set(typed(`pl_${node.id}_${w}`, value, types.get(w) === 'long' ? 'number' : 'text'))
     const port = run.pluginPorts?.[node.id] ?? result.port
