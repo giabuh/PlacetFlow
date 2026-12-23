@@ -182,10 +182,11 @@ async function readTaskForm(svc: string, taskId: string): Promise<FormProperty[]
 }
 
 // troLy: { viec, cau } when the assistant prepared this decision; recorded in the black box only, never in the workflow.
+// daXem: which impact figures the case page showed (routes.ts daXemOf).
 // Flowable's join updates the same execution tree. Serialize only sibling decisions
 // in this BFF and re-read variables inside the queue. Never replay an uncertain write.
 const decisions = new Map<string,Promise<void>>()
-async function completeTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, options: { troLy?: TroLyMark } = {}) {
+async function completeTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, options: { troLy?: TroLyMark; daXem?: string | null } = {}) {
   const submit = () => submitTask(svc, user, task, values, options)
   if (!isStudioKey(task.processDefinitionId) || !isCheck(task.taskDefinitionKey)) return submit()
   const id = task.processInstanceId
@@ -195,7 +196,7 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
   finally { if (decisions.get(id) === current) decisions.delete(id) }
 }
 
-async function submitTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy }: { troLy?: TroLyMark } = {}): Promise<void> {
+async function submitTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy, daXem }: { troLy?: TroLyMark; daXem?: string | null } = {}): Promise<void> {
   const form = await readTaskForm(svc, task.id)
   const info = await deviceInfoOf(svc, task.processDefinitionId)
   const page = isStudioKey(task.processDefinitionId) && await releasedPage(gw, svc, task.processDefinitionId, task.taskDefinitionKey, user.roles)
@@ -262,7 +263,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
   const release = passkey ? checkStepUp(user) : null
   // The impact as the reviewer saw it, read before the decision syncs into the graph.
   const xacThuc = passkey ? { xacThuc: { acr: user.acr, authTime: user.authTime, sid: user.sid } } : {}
-  let seal: Record<string, unknown> | null = isReview(props) ? await ekg?.sealFor?.(user, task, previous, xacThuc).catch(() => null) as Record<string, unknown> | null : null
+  let seal: Record<string, unknown> | null = isReview(props) ? await ekg?.sealFor?.(user, task, previous, xacThuc, daXem).catch(() => null) as Record<string, unknown> | null : null
   // A passkey step of a process the graph does not rate still leaves its proof in the black box. (validate.ts does not
   // confine passkeySteps to approval steps: a step with no decision is sealed as 'duyet', the nearest value ghi_hop_den takes.)
   if (!seal && passkey) seal = { v: 1, request: { pid: task.processInstanceId, key: keyOf(task.processDefinitionId), title: previous.title }, decider: { username: user.username, name: user.name ?? user.username }, step: task.name, ...xacThuc }

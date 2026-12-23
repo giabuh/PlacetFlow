@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Hộp đen quyết định (spec 3, C5): the list of sealed decisions (`seq` empty) and one record (`seq` = its ledger line).
-     The record shows what the decider saw (level, budget, factors, graph version) and the check against the ledger. -->
+     The record shows what the decider saw (level, budget, factors, graph version), or says it was not on their screen, and the check
+     against the ledger. -->
 <script setup lang="ts">
-import { ref, inject, watch, onBeforeUnmount } from 'vue'
-import type { HopDenDetailResponse, HopDenListItem, HopDenListResponse, HopDenTheoGoiYResponse, ImpactBudget, ImpactFactor } from '../../../../server/ekg/types.ts'
+import { computed, ref, inject, watch, onBeforeUnmount } from 'vue'
+import type { HienThi, HopDenDetailResponse, HopDenListItem, HopDenListResponse, HopDenTheoGoiYResponse, ImpactBudget, ImpactFactor } from '../../../../server/ekg/types.ts'
 import type { GoiYResult } from '../../../../server/tro-ly/types.ts'
 import { api } from '../../core/api.ts'
 import { RUN, RELOAD, NAVIGATE } from '../../core/run.ts'
@@ -18,17 +19,20 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import { groupFactors, budgetBar } from './impact.ts'
 import CanCu from './CanCu.vue'
-import { decisionLabel, checkLines, checkOk, anchor, deciderNote, passkeyAt, deviceLines, troLyNote } from './hop-den.ts'
+import { decisionLabel, checkLines, checkOk, anchor, deciderNote, passkeyAt, deviceLines, troLyNote, hienThiText, HIEN_THI_LIST } from './hop-den.ts'
 import { theoGoiY } from '../tro-ly/theo-goi-y.ts'
 import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 
+type HopDenImpact = {
+  level?: string | null
+  budget?: ImpactBudget | null
+  factors?: ImpactFactor[]
+  goiY?: GoiYResult | null
+} | null
 type HopDenBody = Record<string, unknown> & {
-  impact?: {
-    level?: string | null
-    budget?: ImpactBudget | null
-    factors?: ImpactFactor[]
-    goiY?: GoiYResult | null
-  } | null
+  impact?: HopDenImpact
+  hienThi?: HienThi
+  tinhToan?: HopDenImpact
   loi?: string | null
   xacThuc?: unknown
   thietBi?: unknown
@@ -45,8 +49,10 @@ const items = ref<HopDenListItem[]>([])
 const next = ref<number | null>(null)
 const listed = ref(false)
 const record = ref<HopDenRecord | null>(null)
+// What the decider saw, else what the server worked out and the record says nobody is known to have seen.
+const figures = computed(() => record.value?.body?.impact ?? record.value?.body?.tinhToan ?? null)
 const listError = ref('')
-// How often the reviewers followed the assistant, over the records this person may read; nothing shown when it fails.
+// How often the reviewers followed the suggestion, over the records this person may read; nothing shown when it fails.
 const followed = ref<HopDenTheoGoiYResponse | null>(null)
 let alive = true
 onBeforeUnmount(() => { alive = false })
@@ -104,14 +110,14 @@ watch(inject(RELOAD)!, () => load())
     <UiPanel v-if="!seq" flush title="Hộp đen quyết định">
       <UiAlert v-if="listError" tone="error" class="m-4.5">{{ listError }}</UiAlert>
       <p v-if="followed?.coGoiY" class="border-b border-ash px-4.5 py-3 text-body">
-        {{ T('nguoiDuyet') }} theo gợi ý của trợ lý <span class="font-semibold tabular-nums">{{ followed.theo }}/{{ followed.coGoiY }}</span> lần
+        {{ T('nguoiDuyet') }} theo gợi ý <span class="font-semibold tabular-nums">{{ followed.theo }}/{{ followed.coGoiY }}</span> lần
       </p>
       <UiTable :columns="columns" :rows="items" row-key="seq" :search="search" search-label="Tìm theo nội dung, người quyết định…" :empty="listError ? 'Không tải được danh sách.' : listed ? 'Chưa có quyết định nào được niêm phong.' : 'Đang tải…'">
         <template #cell-title="{ row }"><a class="font-medium text-blue-deep underline wrap-anywhere" :href="routeOf('hopDenChiTiet', { seq: row.seq })">{{ row.title || row.process }}</a></template>
         <template #cell-decision="{ row }">{{ decisionLabel(row.decision) }}</template>
         <template #cell-by="{ row }">{{ row.by?.name || row.by?.username }}</template>
         <template #cell-at="{ row }">{{ dateTime(row.at) }}</template>
-        <template #cell-level="{ row }"><UiBadge :tone="levelTone(row.level)">{{ levelText(row.level) }}</UiBadge></template>
+        <template #cell-level="{ row }"><UiBadge :tone="levelTone(row.level)">{{ (!row.level && HIEN_THI_LIST[row.hienThi ?? '']) || levelText(row.level) }}</UiBadge></template>
       </UiTable>
       <div v-if="next" class="flex justify-center border-t border-ash px-4.5 py-3"><UiButton :disabled="!!busy" @click="load(true)">Xem thêm</UiButton></div>
     </UiPanel>
@@ -121,6 +127,7 @@ watch(inject(RELOAD)!, () => load())
         <template v-if="record.body?.impact" #actions><UiBadge :tone="levelTone(record.body.impact.level)">{{ levelText(record.body.impact.level) }}</UiBadge></template>
         <UiAlert v-if="record.body?.loi" tone="wait">{{ record.body.loi }}</UiAlert>
         <p v-if="troLyNote(record.body)" class="mb-3 text-small font-semibold text-violet">{{ troLyNote(record.body) }}</p>
+        <p v-if="hienThiText(record.body)" id="hop-den-hien-thi" class="mb-3 text-small" :class="record.body.hienThi === 'da-hien' ? 'text-steel' : 'font-semibold text-amber'">{{ hienThiText(record.body) }}</p>
         <div v-if="record.body?.impact?.goiY" class="mb-4 flex flex-col gap-2">
           <GoiYTroLy :goi-y="record.body.impact.goiY" />
           <p v-if="theoGoiY(record.body.impact.goiY.muc, record.decision) !== null" class="text-small font-semibold"
@@ -128,19 +135,19 @@ watch(inject(RELOAD)!, () => load())
             {{ theoGoiY(record.body.impact.goiY.muc, record.decision) ? `${T('nguoiDuyet')} theo gợi ý` : `${T('nguoiDuyet')} không theo gợi ý` }}
           </p>
         </div>
-        <div v-if="record.body?.impact" class="flex flex-col gap-4 print:gap-1.5 print:text-micro">
-          <div v-if="record.body.impact.budget" class="relative flex h-3 overflow-hidden rounded-full bg-paper" role="img" aria-label="Ngân sách lúc quyết định">
-            <span class="bg-steel" :style="{ width: `${budgetBar(record.body.impact.budget).approved}%` }"></span>
-            <span class="bg-silver" :style="{ width: `${budgetBar(record.body.impact.budget).pending}%` }"></span>
-            <span :class="budgetBar(record.body.impact.budget).over ? 'bg-red' : 'bg-blue'" :style="{ width: `${budgetBar(record.body.impact.budget).amount}%` }"></span>
-            <span v-if="budgetBar(record.body.impact.budget).over" class="absolute inset-y-0 w-0.5 bg-charcoal" :style="{ left: `${budgetBar(record.body.impact.budget).limitAt}%` }"></span>
+        <div v-if="figures" class="flex flex-col gap-4 print:gap-1.5 print:text-micro">
+          <div v-if="figures.budget" class="relative flex h-3 overflow-hidden rounded-full bg-paper" role="img" aria-label="Ngân sách lúc quyết định">
+            <span class="bg-steel" :style="{ width: `${budgetBar((figures.budget as ImpactBudget)).approved}%` }"></span>
+            <span :class="budgetBar((figures.budget as ImpactBudget)).over ? 'bg-red' : 'bg-blue'" :style="{ width: `${budgetBar((figures.budget as ImpactBudget)).amount}%` }"></span>
+            <span class="bg-silver" :style="{ width: `${budgetBar((figures.budget as ImpactBudget)).pending}%` }"></span>
+            <span v-if="budgetBar((figures.budget as ImpactBudget)).limitAt < 100" class="absolute inset-y-0 w-0.5 bg-charcoal" :style="{ left: `${budgetBar((figures.budget as ImpactBudget)).limitAt}%` }"></span>
           </div>
-          <p v-if="record.body.impact.budget" class="text-body">
-            Ngân sách lúc đó: đã duyệt {{ money(record.body.impact.budget.approved) }} · đang chờ {{ money(record.body.impact.budget.pending) }}
-            · khoản này {{ money(record.body.impact.budget.amount) }} / hạn mức {{ money(record.body.impact.budget.limit) }}
+          <p v-if="figures.budget" class="text-body">
+            Ngân sách lúc đó: đã duyệt {{ money((figures.budget as ImpactBudget).approved) }} · khoản này {{ money((figures.budget as ImpactBudget).amount) }} / hạn mức {{ money((figures.budget as ImpactBudget).limit) }}
+            · khoản khác đang chờ {{ money((figures.budget as ImpactBudget).pending) }}
           </p>
-          <p v-if="record.body.impact.factors?.length && deciderNote(record.by, username)" class="text-small text-fog">{{ deciderNote(record.by, username) }}</p>
-          <section v-for="g in groupFactors(record.body.impact.factors ?? [])" :key="g.dimension" :aria-labelledby="`h-hd-${g.dimension}`">
+          <p v-if="figures.factors?.length && deciderNote(record.by, username)" class="text-small text-fog">{{ deciderNote(record.by, username) }}</p>
+          <section v-for="g in groupFactors(figures.factors ?? [])" :key="g.dimension" :aria-labelledby="`h-hd-${g.dimension}`">
             <h4 :id="`h-hd-${g.dimension}`" class="text-small font-medium">{{ g.title }}</h4>
             <ul class="mt-1.5 flex flex-col gap-2 print:mt-0.5 print:gap-1">
               <li v-for="(f, k) in g.factors" :key="`${f.code}-${k}`" class="flex items-start gap-2 rounded-button border border-ash px-3 py-2 print:px-2 print:py-0.5">

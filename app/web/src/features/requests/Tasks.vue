@@ -14,7 +14,7 @@ import { routeOf } from '../../core/router.ts'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.ts'
 import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, filterTasks, processName, processOptions, processCounts, readFilter, senderName, type InboxFilterInput } from './inbox.ts'
 import { nounOf, useApplications } from './applications.ts'
-import { handledNow, VERDICT_LABEL, IMPACT_LABEL, toneOf } from '../../ui/status.ts'
+import { handledNow, verdictLabel, IMPACT_LABEL, toneOf } from '../../ui/status.ts'
 import { dateTime } from '../../core/format.ts'
 import { filterRows } from '../../ui/table.ts'
 import { toast } from '../../ui/toast.ts'
@@ -169,7 +169,7 @@ const handledColumns = [
             <UiField id="tasks-process" :label="allApps ? 'Ứng dụng' : T('quyTrinh')" class="w-full sm:w-72">
               <UiSelect id="tasks-process" :model-value="filter.process" :options="options" @update:model-value="(v) => setFilter({ process: v, buoc: '' })" />
             </UiField>
-            <UiField v-if="hasReview || filter.ai" id="tasks-ai" label="Nhãn AI" class="w-full sm:w-60">
+            <UiField v-if="hasReview || filter.ai" id="tasks-ai" label="Kết quả kiểm tra" class="w-full sm:w-60">
               <UiSelect id="tasks-ai" :model-value="filter.ai" :options="aiOptions" @update:model-value="(v) => setFilter({ ai: v })" />
             </UiField>
             <UiField v-if="hasReview || filter.muc" id="tasks-muc" label="Mức tác động" class="w-full sm:w-52">
@@ -193,7 +193,7 @@ const handledColumns = [
                   <span v-if="(row.title || appOf(row)?.subject) && row.name !== row.title" class="block mt-0.5 text-small font-medium text-blue">{{ row.name }}</span>
                   <span v-if="row.escalation" class="block mt-1 text-small text-amber">Tự động chuyển cấp: {{ row.escalation }}</span>
                   <span v-if="row.aiVerdict || row.impactLevel || row.impactFailed" class="mt-2 flex flex-wrap gap-2">
-                    <UiBadge v-if="row.aiVerdict" :tone="toneOf('verdict', row.aiVerdict)">{{ VERDICT_LABEL[row.aiVerdict] }}</UiBadge>
+                    <UiBadge v-if="row.aiVerdict" :tone="toneOf('verdict', row.aiVerdict)">{{ verdictLabel(row.aiVerdict, row.aiBy) }}</UiBadge>
                     <UiBadge v-if="row.impactLevel" :tone="toneOf('impact', row.impactLevel)">Tác động {{ IMPACT_LABEL[row.impactLevel] }}</UiBadge>
                     <UiBadge v-else-if="row.impactFailed" tone="neutral">Chưa tính được</UiBadge>
                   </span>
@@ -216,7 +216,7 @@ const handledColumns = [
 
     <details v-if="hasReview && tasks.some((row) => row.aiVerdict || row.impactLevel || row.impactFailed)" class="text-small text-steel">
       <summary class="w-fit cursor-pointer font-medium">Điều kiện duyệt hàng loạt</summary>
-      <p class="mt-2 max-w-prose">Chỉ áp dụng cho {{ t('hoSo') }} của người khác có nhãn AI hợp lệ. Bạn cần xem từng {{ t('hoSo') }} nếu mức tác động từ Cao trở lên hoặc hệ thống chưa tính được mức tác động. AI không tự duyệt.</p>
+      <p class="mt-2 max-w-prose">Chỉ áp dụng cho {{ t('hoSo') }} của người khác đã đạt kiểm tra tự động: đúng quy tắc của {{ t('quyTrinh') }} và không có cảnh báo về nội dung. Bạn cần xem từng {{ t('hoSo') }} nếu mức tác động từ Cao trở lên, hệ thống chưa tính được mức tác động hoặc ngân sách không đủ cho cả loạt.</p>
     </details>
 
     <ListProblem v-if="handledFailed" :what="`${t('hoSo')} bạn đã xử lý`" :failed="handledFailed" :stale="!!handled.length" :busy="busy" />

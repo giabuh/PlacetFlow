@@ -7,7 +7,7 @@ import type { RequestListItem } from '../../../../server/requests/types.ts'
 import { NAVIGATE, ROUTE } from '../../core/run.ts'
 import { t } from '../../core/terms.ts'
 import { nounOf, useApplications } from './applications.ts'
-import { VERDICT_LABEL, toneOf, requestStatus } from '../../ui/status.ts'
+import { toneOf, requestStatus } from '../../ui/status.ts'
 import { shortDateTime } from '../../core/format.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
@@ -93,10 +93,6 @@ const prioritized = computed(() => tab.value === 'all'
               <p v-if="r.guidance?.summary && (!isSupplement(r) || !r.comment)" class="text-small text-steel">{{ r.guidance.summary }}</p>
               <p v-if="r.escalation" class="text-small text-amber">Tự động chuyển cấp: {{ r.escalation }}</p>
               <p v-if="r.comment" class="text-small text-steel">Ý kiến: {{ r.comment }}</p>
-              <details v-if="r.aiReview" class="text-small text-steel">
-                <summary class="cursor-pointer py-1">Nhận xét AI · {{ VERDICT_LABEL[r.aiVerdict as string] }}</summary>
-                {{ r.aiReview }}
-              </details>
             </div>
             <UiButton v-if="isSupplement(r) && r.taskId" variant="primary" class="justify-self-start" :disabled="!!busy"
               @click="navigate('task', { id: r.taskId }, { tu: 'mine' })">Xử lý</UiButton>

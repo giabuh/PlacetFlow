@@ -20,6 +20,7 @@ import { endWord, flowGraph, planSteps, progressOf, outcomeOf } from '../workflo
 import { readAttachment, KEY } from '../infra/pdftext.ts'
 import { screenUpload } from '../infra/scan.ts'
 import { verdictFrom } from './screening.ts'
+import { verdictBy } from './verdict.ts'
 import { linkedData, ruleOf, staffData } from '../sources/linked.ts'
 import { runLookups, loadSources } from '../sources/lookup.ts'
 import type { LinkedBlock, RuleResult, SourceRegistry } from '../sources/types.ts'
@@ -165,7 +166,7 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
   // The DMN may read any required field: run it only on a complete draft (a missing variable breaks the table).
   if ((!config.screeningRule && !screening) || draft.missing.length) {
     const review = config.screeningRule || screening ? 'Điền đủ các mục bắt buộc để kiểm tra điều kiện.' : `Chưa có bước kiểm tra trước cho ${await w('quyTrinh')} này.`
-    return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, nextSteps }
+    return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, by: 'luat', nextSteps }
   }
   const formVars = [...toVariables(props.filter((p) => p.writable).map((p) => ({ ...p, required: false })), taken.values), ...taken.extra,
     { name: 'initiator', type: 'string' as const, value: req.user.username }]
@@ -189,11 +190,12 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
     // The worker answers khong-kha-dung on this definition: saying hop-le here would promise what it will not give.
     ai = null
   }
-  const verdict = verdictFrom(rule, ai)
+  const ran = Boolean(config.screeningRule)
+  const verdict = verdictFrom(rule, ai, ran)
   if (!rule.ok) nextSteps.push(`Điều kiện trong ${await w('hoSo')} hiện chưa đạt. Hãy liên hệ ${await w('donVi')} xử lý để kiểm tra hoặc làm rõ.`)
   if (ai?.flag) nextSteps.push(`Hãy kiểm tra lại nội dung theo cảnh báo; ${await w('nguoiDuyet')} sẽ quyết định.`)
-  if (ai === null) nextSteps.push(`AI chưa kiểm tra được nội dung; bạn vẫn có thể gửi để ${await w('nguoiDuyet')} đọc.`)
-  return { missing: draft.missing, rule, ai, ...verdict, nextSteps }
+  if (ai === null && rule.ok) nextSteps.push(`Bạn có thể gửi ${await w('deNghi')} ngay.`)
+  return { missing: draft.missing, rule: ran ? rule : null, ai, ...verdict, nextSteps }
 })
 
 // Starts a request as `username`; the caller has already checked that this person may start this definition.
@@ -398,7 +400,7 @@ app.get('/api/tasks', async (req): Promise<TasksResponse> => {
     const mode = reviewFlags[i] === null ? undefined : reviewFlags[i] ? 'review' : t.assignee && t.category !== HANG_CHO ? 'supplement' : 'staff'
     return { ...(definition?.workspace && { workspace: definition.workspace }), id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, processDefinitionId: t.processDefinitionId, mode,
       createTime: t.createTime, title: docs.get(t.processDefinitionId) && access.canRead('title') ? v.title : undefined,
-      initiator: v.initiator, aiVerdict: diagnostics ? v.aiVerdict : undefined,
+      initiator: v.initiator, aiVerdict: diagnostics ? v.aiVerdict : undefined, ...(diagnostics && v.aiVerdict ? { aiBy: verdictBy(v) } : {}),
       // A review task of a case the caller sent: they cannot decide it (completeTask), so batch approval leaves it out.
       ownRequest: !t.assignee && v.initiator === req.user.username,
       escalation: access.restricted ? null : escalationOf(v, t), processKey, process: definition?.name || processKey,
@@ -487,7 +489,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
       value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })), hints),
     details: describe(start.filter((p) => access.canRead(p.id)), vars),
     // The AI label helps whoever decides; the sender never sees it, at their supplement step or at one of their own group.
-    ai: !access.restricted && (review || staff) && v.initiator !== req.user.username && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview, ...(v.aiNgoai as boolean && { aiNgoai: true as const }) } : null,
+    ai: !access.restricted && (review || staff) && v.initiator !== req.user.username && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview, by: verdictBy(v), ...(v.aiNgoai as boolean && { aiNgoai: true as const }) } : null,
     ruleReasons: access.restricted ? null : v.ruleReasons || null,
     issueError: access.restricted ? null : v.issueError || null,
     escalation: access.restricted ? null : escalationOf(v, task),
@@ -541,11 +543,12 @@ app.post('/api/tasks/:id/clarification', aiLimit, async (req) => {
 
 app.post('/api/tasks/:id', async (req): Promise<TaskCompleteResponse> => {
   const troLy = troLyOf(req.body)
+  const daXem = daXemOf(req.body)
   const svc = await bffToken()
   const task = await allowedTask(svc, req.user, (req.params as { id: string }).id)
   // A confirmation of the knowledge graph is checked against its proposal first (spec 2, C6).
   if (isSystemProcess(task.processDefinitionId)) await lienThong.check(svc, task, (req.body as { values?: Record<string, unknown> } | null)?.values ?? {})
-  await completeTask(svc, req.user, task, (req.body as { values?: unknown } | null)?.values, { troLy })
+  await completeTask(svc, req.user, task, (req.body as { values?: unknown } | null)?.values, { troLy, daXem })
   return { ok: true }
 })
 
@@ -560,6 +563,17 @@ function troLyOf(body: unknown): TroLyMark | undefined {
     throw new HttpError(400, 'Dấu của trợ lý không hợp lệ')
   }
   return { viec: t.viec as TroLyViec, cau: t.cau, ...(t.kenh && { kenh: t.kenh }) }
+}
+
+// What of the impact the case page had on the screen: the name of the figures the server showed, or null when none were there yet.
+// Without it the decision was not made on the case page. It is only looked up, never kept (ekg/service.ts sealFor).
+function daXemOf(body: unknown): string | null | undefined {
+  const seen = (body as { daXem?: unknown } | null)?.daXem as { tacDong?: unknown } | null | undefined
+  if (seen === undefined) return undefined
+  if (!seen || typeof seen !== 'object' || (seen.tacDong !== null && !(typeof seen.tacDong === 'string' && /^[0-9a-f]{16}$/.test(seen.tacDong)))) {
+    throw new HttpError(400, 'Ghi nhận phần đã xem không hợp lệ')
+  }
+  return seen.tacDong
 }
 
 // Approves many screened requests at once. Only 'hop-le' ones are approved; the rest are reported in `skipped`.
@@ -589,6 +603,8 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
   const done: string[] = []
   const skipped: BatchSkippedItem[] = []
   const unconfirmed: BatchUnconfirmedItem[] = []
+  // What this batch has already approved out of each budget: the graph learns of it only seconds later.
+  const taken = new Map<string, number>()
   // Sequential on purpose: a failure on one task is reported for that id and does not abort the rest.
   for (const entry of checked) {
     if (entry.closed) {
@@ -619,11 +635,11 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
         continue
       }
       if (verdict !== 'hop-le') {
-        skipped.push({ id: task.id, message: `${await W('hoSo')} chưa được AI xác nhận là hợp lệ, hãy xem từng ${await w('hoSo')}` })
+        skipped.push({ id: task.id, message: `${await W('hoSo')} chưa đạt kiểm tra tự động, hãy xem từng ${await w('hoSo')}` })
         continue
       }
       // A request that would cost the organization much is read one by one, never approved in bulk (spec B7).
-      const impact = await ekg.levelOf(req.user, task, varsOf(vars)) as { level?: string | null; failed?: boolean } | null
+      const impact = await ekg.levelOf(req.user, task, varsOf(vars)) as { level?: string | null; failed?: boolean; budget?: { key: string; remaining: number; amount: number } } | null
       if (impact?.failed) {
         skipped.push({ id: task.id, message: `Chưa tính được mức tác động, hãy xem từng ${await w('hoSo')}` })
         continue
@@ -632,7 +648,13 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
         skipped.push({ id: task.id, message: `Mức tác động ${LEVEL_LABEL[impact.level]}, hãy xem từng ${await w('hoSo')}` })
         continue
       }
+      const b = impact?.budget
+      if (b && taken.has(b.key) && b.remaining < taken.get(b.key)!) {
+        skipped.push({ id: task.id, message: `Ngân sách không còn đủ sau các ${await w('hoSo')} vừa duyệt, hãy xem từng ${await w('hoSo')}` })
+        continue
+      }
       await completeTask(svc, req.user, task, { ...values, decision: 'duyet' }, { troLy })
+      if (b) taken.set(b.key, (taken.get(b.key) ?? 0) + b.amount)
       done.push(task.id)
     } catch (e) {
       if (e instanceof HttpError) req.log.warn({ err: e }, 'batch item skipped')

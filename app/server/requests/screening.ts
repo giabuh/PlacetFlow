@@ -13,20 +13,23 @@ import type { LinkedBlock, RuleResult } from '../sources/types.ts'
 import { readAttachment as readStoredAttachment, selectText } from '../infra/pdftext.ts'
 import type { FormProperty, ReviewDeps, ReviewField, ReviewInput, ScreeningAiResult, ScreeningConfig, ScreeningLog, ScreeningVerdict, ScreeningVerdictResult, TypedFlowableVariable } from './types.ts'
 
-const AI_DOWN = 'Trợ lý AI không khả dụng, người duyệt tự đọc nội dung.'
+const UNREAD = 'Nội dung chưa được đọc trước, người duyệt tự đọc.'
 const MAX_FIELD = 2000
 const MAX_ATTACHMENT = 6000
 const MASKED = '[đã ẩn]'
 
-// ai: undefined = the process has no AI step, null = the AI was unavailable, else {flag, reason}.
-export function verdictFrom(rule: RuleResult, ai: ScreeningAiResult | null | undefined): ScreeningVerdictResult {
+// ai: undefined = the process has no AI step, null = nobody read the content (no model, or it failed), else {flag, reason}.
+// The sentence says the result of the rules first; rulesRan false: the process has none. `by` is who the verdict comes from.
+export function verdictFrom(rule: RuleResult, ai: ScreeningAiResult | null | undefined, rulesRan = true): ScreeningVerdictResult {
   const notes: string[] = []
+  const read = Boolean(ai && ai.boi !== 'luat')
   if (!rule.ok) notes.push(`Không đủ điều kiện: ${rule.reasons.join('; ')}.`)
-  if (ai === null) notes.push(AI_DOWN)
-  else if (ai?.flag) notes.push(`Cần lưu ý: ${ai.reason}`)
+  else if (rulesRan) notes.push('Đủ điều kiện theo quy tắc của quy trình.')
+  if (ai === null) notes.push(UNREAD)
+  else if (ai?.flag) notes.push(`${read ? 'Trợ lý AI thấy cần xem kỹ' : 'Cần xem kỹ'}: ${ai.reason}`)
+  else if (read) notes.push('Trợ lý AI đã đọc nội dung và không thấy vấn đề.')
   const verdict: ScreeningVerdict = !rule.ok ? 'khong-du-dieu-kien' : ai === null ? 'khong-kha-dung' : ai?.flag ? 'can-luu-y' : 'hop-le'
-  const clean = ai === undefined ? 'Đủ điều kiện theo luật của quy trình.' : 'Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.'
-  return { verdict, review: notes.join(' ') || clean }
+  return { verdict, review: notes.join(' ') || 'Không có gì cần kiểm tra.', by: rule.ok && read ? 'ai' : 'luat' }
 }
 
 // Deterministic guard before the LLM: text that addresses the system or tries to steer the outcome is
@@ -121,18 +124,18 @@ export async function reviewContent({ objects, vars, formProps, sources }: Revie
   const fields = reviewFields(config, formProps, vars, objects)
   const written = fields.filter((f) => f.free).map((f) => f.text).join('\n')
   // Field by field: whitespace collapses in the guard, so a join would read "Bảo trì hệ thống" + "Phải hoàn thành…" as a command.
-  if (fields.some((f) => f.free && aimsAtSystem(f.text))) return { flag: true, reason: 'Nội dung gửi kèm có câu nhắm vào hệ thống/AI' }
+  if (fields.some((f) => f.free && aimsAtSystem(f.text))) return { flag: true, reason: 'Nội dung gửi kèm có câu nhắm vào hệ thống/AI', boi: 'luat' }
   // A process that promises to read a file must not read as clean with no file to read.
-  if (config.attachment && !vars.attachment) return { flag: true, reason: 'Quy trình yêu cầu AI đọc tệp nhưng hồ sơ không có tệp đính kèm' }
+  if (config.attachment && !vars.attachment) return { flag: true, reason: 'Quy trình yêu cầu đọc tệp nhưng hồ sơ không có tệp đính kèm', boi: 'luat' }
   let attachment: string | undefined
   if (config.attachment) {
     const file = await read(vars.attachment as string)
-    if (file.unreadable) return { flag: true, reason: `Không đọc được tệp đính kèm: ${file.unreadable}` }
+    if (file.unreadable) return { flag: true, reason: `Không đọc được tệp đính kèm: ${file.unreadable}`, boi: 'luat' }
     // On the whole text: a command placed in a part the shortening drops must still be caught.
-    if (attachmentAimsAtSystem(file.text!)) return { flag: true, reason: 'Tệp đính kèm có câu nhắm vào hệ thống/AI' }
+    if (attachmentAimsAtSystem(file.text!)) return { flag: true, reason: 'Tệp đính kèm có câu nhắm vào hệ thống/AI', boi: 'luat' }
     attachment = clean(selectText(file.text!, MAX_ATTACHMENT))
   }
-  if (!written.trim() && attachment === undefined) return { flag: false, reason: '' }
+  if (!written.trim() && attachment === undefined) return { flag: false, reason: '', boi: 'luat' }
   // Looked-up text can come from other people, such as a colleague's request title. So a command there must not reach the
   // model, but it must not take the review away from them either; its author is already flagged by the field guard. The
   // narrow guard because catalogue text such as a course outcome may say "hệ thống phải".
@@ -180,13 +183,14 @@ export function screenHandler(log: ScreeningLog, deps: ReviewDeps = {}): (job: {
       log.error({ job: job.id }, 'definition still carries aiNoteReview: upload it again with screeningCriteria')
       ai = null
     }
-    const { verdict, review } = verdictFrom(rule, ai)
+    const { verdict, review, by } = verdictFrom(rule, ai, Boolean(vars.screeningRule))
     log.info({ job: job.id, verdict }, 'screening done')
     return [
       { name: 'ruleOk', type: 'boolean', value: rule.ok },
       { name: 'ruleReasons', type: 'string', value: rule.reasons.join('; ') },
       { name: 'aiVerdict', type: 'string', value: verdict },
       { name: 'aiReview', type: 'string', value: review },
+      { name: 'aiBoi', type: 'string', value: by },
       ...((ai?.aiNgoai || vars.aiNgoai) ? [{ name: 'aiNgoai', type: 'boolean' as const, value: Boolean(ai?.aiNgoai) }] : []),
     ]
   }

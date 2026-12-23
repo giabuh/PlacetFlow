@@ -2,7 +2,7 @@
 // What the impact panel shows, as plain functions of GET /api/tasks/:id/impact: the budget bar, a factor's evidence in
 // words, the factors by dimension, whether the graph is stale, where the small graph's nodes sit, and when to load it,
 // and the chain of what approving pulls along.
-import type { HoiDapSimilarResponse, ImpactBudget, ImpactDimension, TaskImpactResponse } from '../../../../server/ekg/types.ts'
+import type { HoiDapSimilarResponse, ImpactBudget, ImpactDimension, ImpactSummaryResponse, NarrateResult, TaskImpactResponse } from '../../../../server/ekg/types.ts'
 import { gon } from '../tro-ly/gon.ts'
 import { date } from '../../core/format.ts'
 
@@ -38,7 +38,8 @@ const EDGE_LABEL: Record<string, string> = { sharesContact: 'trùng thông tin l
 const STALE_MS = 15 * 60_000
 const tenth = (x: number): number => Math.round(x * 10) / 10
 
-// Shares of the limit, or of the total when approving would pass it, so an overrun shows beyond the limit mark.
+// Shares of the limit, or of all of it together when that passes the limit: the mark (limitAt < 100) then stands inside the bar.
+// `over` is this request's own doing; what still waits is drawn after it and turns nothing red.
 export function budgetBar(b: BudgetBarInput): BudgetBar
 export function budgetBar(b: BudgetBarInput | null | undefined): BudgetBar | null
 export function budgetBar(b: BudgetBarInput | null | undefined): BudgetBar | null {
@@ -46,7 +47,7 @@ export function budgetBar(b: BudgetBarInput | null | undefined): BudgetBar | nul
   const total = b.approved + b.pending + b.amount
   const scale = Math.max(b.limit, total) || 1
   const w = (x: number) => tenth((Math.max(x, 0) / scale) * 100)
-  return { approved: w(b.approved), pending: w(b.pending), amount: w(b.amount), limitAt: w(b.limit), over: total > b.limit }
+  return { approved: w(b.approved), pending: w(b.pending), amount: w(b.amount), limitAt: w(b.limit), over: b.approved + b.amount > b.limit }
 }
 
 // Nodes by name, facts as written; of the links only those a reader needs in words.
@@ -103,6 +104,12 @@ export async function fetchImpact<T = TaskImpactResponse>(get: (path: string) =>
   }
 }
 
+// The model's sentence for the figures `dau` names; null keeps the fixed one (no answer, or the figures moved meanwhile).
+export async function fetchSummary(get: <T = unknown>(path: string) => Promise<T>, id: string, dau: string): Promise<NarrateResult | null> {
+  const found = await get<ImpactSummaryResponse>(`/tasks/${encodeURIComponent(id)}/impact/tom-tat`).catch(() => null)
+  return found?.dau === dau ? found.summary : null
+}
+
 // Factor level → the suggestion's colour scale (same table as server/tro-ly/goi-y.ts MUC).
 const MUC: Record<string, string> = { thap: 'ok', 'trung-binh': 'luu-y', cao: 'luu-y', 'nghiem-trong': 'chan' }
 const mucOf = (level: string | null | undefined): string => MUC[level as string] ?? 'chua-kiem-tra'
@@ -118,7 +125,7 @@ export function chuoiHeQua(impact: ChuoiHeQuaInput | null | undefined, nhanHoSo:
   const b = impact?.budget
   const usage = by('budget.usage')
   if (b) {
-    const before = b.approved + b.pending
+    const before = b.approved
     const name = usage?.path?.find((s) => s.node?.startsWith('Budget:'))?.label ?? 'Ngân sách'
     mat.push({ ...(usage ? link(usage, {}) : { ma: 'budget.usage', muc: 'chua-kiem-tra', day: '', canCu: [] }),
       icon: 'tien', nhan: name, phu: `/ ${gon(b.limit)}`, truoc: gon(before), sau: `${gon(before + b.amount)}${usage ? ` · ${usage.facts!.used}%` : ''}` })
@@ -129,6 +136,11 @@ export function chuoiHeQua(impact: ChuoiHeQuaInput | null | undefined, nhanHoSo:
   if (short) {
     const { left, pending, count } = short.facts as { left: number; pending: number; count: number }
     mat.push(link(short, { icon: 'cho', nhan: `${count} đề nghị đang chờ cần ${gon(pending)}`, truoc: con(left + (b?.amount ?? 0)), sau: con(left) }))
+  }
+  const crowded = by('budget.crowded')
+  if (crowded) {
+    const { room, pending, count } = crowded.facts as { room: number; pending: number; count: number }
+    mat.push(link(crowded, { icon: 'cho', nhan: `${count} đề nghị khác đang chờ cần ${gon(pending)}`, sau: `ngân sách còn ${gon(room)}` }))
   }
   const next = by('knockon.recurring')
   if (next) mat.push(link(next, { icon: 'lap', nhan: 'Khoản tiếp theo dự kiến', sau: `${gon(next.facts!.expected as number)} · ${monthOf(next.facts!.when as string)}` }))

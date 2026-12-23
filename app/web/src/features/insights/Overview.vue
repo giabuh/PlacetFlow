@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, inject, watch, onMounted, onBeforeUnmount, nextTick, type PropType } from 'vue'
 import type { LineageResponse, OverviewActivityItem, OverviewCard, OverviewProgressItem, OverviewResponse, OverviewTableRow, OverviewView } from '../../../../server/insights/types.ts'
-import type { BanTinResponse, BulletinLink } from '../../../../server/ekg/types.ts'
+import type { BanTinResponse, BanTinTomTatResponse, BulletinLink } from '../../../../server/ekg/types.ts'
 import { revealTarget, showTarget } from '../../core/target.ts'
 import { kc, api } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
@@ -98,7 +98,11 @@ const showZeroProcesses = ref(false)
 // The daily risk bulletin is fetched once when the screen opens, apart from /overview: changing the period does not reload
 // it, and a failure hides the block without interrupting the overview figures.
 const loadBanTin = () => {
-  props.callApi<BanTinResponse>('/ban-tin').then((b) => { banTin.value = b }, () => { banTin.value = null })
+  props.callApi<BanTinResponse>('/ban-tin').then((b) => {
+    banTin.value = b
+    // The sentence of a model comes after the cards; without it the fixed one stays.
+    if (b.dangViet) props.callApi<BanTinTomTatResponse>('/ban-tin/tom-tat').then((r) => { if (banTin.value && r.summary) banTin.value.summary = r.summary }, () => {})
+  }, () => { banTin.value = null })
 }
 // Only the answer of the latest load is shown, so overlapping loads cannot finish out of order. When loading another
 // period fails, the period buttons go back to the figures on screen, so they never name figures that are not shown.
@@ -376,7 +380,6 @@ function onBulletinOpen(l: BulletinLink) {
                   class="cursor-pointer font-semibold tabular-nums text-charcoal underline decoration-silver decoration-dotted underline-offset-4 hover:text-blue"
                   @click="openSource({ so: 'quick' }, quickCard.label)">{{ reviewerDisplay(quickCard) }}</button>
                 <span>duyệt nhanh được</span>
-                <span title="AI đánh giá &quot;Hợp lệ&quot;" class="rounded-pill bg-paper px-2 py-0.5 text-micro font-semibold text-violet">AI: Hợp lệ</span>
               </p>
             </div>
           </div>
@@ -472,7 +475,7 @@ function onBulletinOpen(l: BulletinLink) {
                     <th scope="col" class="px-2.5 pb-2 whitespace-nowrap">Đang chạy</th>
                     <th scope="col" class="px-2.5 pb-2 whitespace-nowrap">Kết quả trong kỳ</th>
                     <th scope="col" class="px-2.5 pb-2 whitespace-nowrap">Xử lý TB</th>
-                    <th scope="col" class="pb-2 pl-2.5 whitespace-nowrap">AI cảnh báo</th>
+                    <th scope="col" class="pb-2 pl-2.5 whitespace-nowrap">Có cảnh báo</th>
                   </tr>
                 </thead>
                 <tbody v-if="activeProcesses.length">
@@ -491,9 +494,9 @@ function onBulletinOpen(l: BulletinLink) {
                       <span v-else class="text-fog">—</span>
                     </td>
                     <td class="py-2.5 pl-2.5 whitespace-nowrap">
-                      <button v-if="Number.isFinite(row.aiWarnRate)" type="button" :aria-label="`Nguồn của AI cảnh báo, ${row.name}: ${percent(row.aiWarnRate)}`"
+                      <button v-if="Number.isFinite(row.aiWarnRate)" type="button" :aria-label="`Nguồn của tỷ lệ có cảnh báo, ${row.name}: ${percent(row.aiWarnRate)}`"
                         class="cursor-pointer font-semibold tabular-nums text-blue hover:underline"
-                        @click="openSource({ so: 'process.aiWarnRate', quyTrinh: row.key }, `AI cảnh báo, ${row.name}`)">{{ percent(row.aiWarnRate) }}</button>
+                        @click="openSource({ so: 'process.aiWarnRate', quyTrinh: row.key }, `Có cảnh báo, ${row.name}`)">{{ percent(row.aiWarnRate) }}</button>
                       <span v-else class="text-fog">—</span>
                     </td>
                   </tr>
@@ -541,10 +544,10 @@ function onBulletinOpen(l: BulletinLink) {
                     @click="openSource({ so: 'process.avgHours', quyTrinh: row.key }, `Xử lý TB, ${row.name}`)">{{ hours(row.avgHours) }}</button>
                   <span v-else>—</span>
                   <span aria-hidden="true">·</span>
-                  <span>AI cảnh báo</span>
-                  <button v-if="Number.isFinite(row.aiWarnRate)" type="button" :aria-label="`Nguồn của AI cảnh báo, ${row.name}: ${percent(row.aiWarnRate)}`"
+                  <span>Có cảnh báo</span>
+                  <button v-if="Number.isFinite(row.aiWarnRate)" type="button" :aria-label="`Nguồn của tỷ lệ có cảnh báo, ${row.name}: ${percent(row.aiWarnRate)}`"
                     class="cursor-pointer font-medium text-steel underline decoration-silver decoration-dotted underline-offset-2 hover:text-blue"
-                    @click="openSource({ so: 'process.aiWarnRate', quyTrinh: row.key }, `AI cảnh báo, ${row.name}`)">{{ percent(row.aiWarnRate) }}</button>
+                    @click="openSource({ so: 'process.aiWarnRate', quyTrinh: row.key }, `Có cảnh báo, ${row.name}`)">{{ percent(row.aiWarnRate) }}</button>
                   <span v-else>—</span>
                 </div>
               </div>

@@ -98,15 +98,20 @@ export type TroLyMark = {
 
 export type ScreeningVerdict = 'khong-du-dieu-kien' | 'khong-kha-dung' | 'can-luu-y' | 'hop-le'
 
+// Who a verdict comes from: the rules of the process and the checks in code, or a model that read the content.
+export type VerdictBy = 'luat' | 'ai'
+
 export type ScreeningAiResult = {
   flag: boolean
   reason?: string
   aiNgoai?: boolean
+  boi?: 'luat' // decided in code, no model was asked
 }
 
 export type ScreeningVerdictResult = {
   verdict: ScreeningVerdict
   review: string
+  by: VerdictBy
 }
 
 export type ReviewField = {
@@ -192,6 +197,7 @@ export type PreflightResponse = {
   ai: ScreeningAiResult | null | undefined
   verdict: ScreeningVerdict
   review: string
+  by: VerdictBy
   nextSteps: string[]
 }
 
@@ -252,6 +258,7 @@ export type TaskSummary = {
   title: unknown
   initiator: unknown
   aiVerdict: unknown
+  aiBy?: VerdictBy // with aiVerdict: who found it
   ownRequest: boolean
   escalation: string | null
   processKey: string | null
@@ -287,7 +294,7 @@ export type TaskDetailResponse = {
   ownRequest: boolean
   form: ProcessCatalogField[]
   details: DescribedField[]
-  ai: { verdict: unknown; review: unknown; aiNgoai?: true } | null
+  ai: { verdict: unknown; review: unknown; by: VerdictBy; aiNgoai?: true } | null
   ruleReasons: unknown
   issueError: unknown
   escalation: string | null
@@ -378,7 +385,7 @@ export type RequestAccess = {
   readTaskForm: (svc: string, taskId: string) => Promise<FormProperty[]>
   startableDefinition: (svc: string, user: AuthUser, processId: unknown) => Promise<FlowableProcessDefinition>
   requireLatest: (svc: string, def: Pick<FlowableProcessDefinition, 'id' | 'key'>) => Promise<void>
-  completeTask: (svc: string, user: AuthUser, task: FlowableTask, values: unknown, opts?: { troLy?: TroLyMark }) => Promise<void>
+  completeTask: (svc: string, user: AuthUser, task: FlowableTask, values: unknown, opts?: { troLy?: TroLyMark; daXem?: string | null }) => Promise<void>
   checkAttachment: (values: Record<string, unknown>) => void
   passkeyTask: (svc: string, task: Pick<FlowableTask, 'processDefinitionId' | 'taskDefinitionKey'>) => Promise<boolean>
   taskHasFile: (svc: string, user: AuthUser, taskId: unknown, key: string) => Promise<boolean>

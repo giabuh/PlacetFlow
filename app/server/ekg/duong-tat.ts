@@ -647,7 +647,7 @@ const SAY: Record<string, ((step: RawPlanStep, facts: DuongTatFact[]) => { text:
         if (lv === 'Chưa tính được') return 'chưa tính được tác động, hãy mở xem riêng'
         if (valueOf(f, 'Vượt ngân sách')) return 'vượt ngân sách'
         if (lv === 'Cao' || lv === 'Nghiêm trọng') return `tác động ${lv}`
-        if (valueOf(f, 'AI') !== 'Hợp lệ') return 'AI chưa đánh giá Hợp lệ'
+        if (!['Đạt quy tắc', 'Không thấy vấn đề'].includes(valueOf(f, 'Kết quả kiểm tra')!)) return 'chưa đạt kiểm tra tự động'
         return null
       }
       const hit = tasks.filter((f) => (step.loc === 'vuot' ? valueOf(f, 'Vượt ngân sách') : !why(f)))
@@ -660,7 +660,7 @@ const SAY: Record<string, ((step: RawPlanStep, facts: DuongTatFact[]) => { text:
       if (hit.length) {
         const allLow = hit.every((f) => valueOf(f, 'Tác động') === 'Thấp')
         const allBudgetOk = hit.every((f) => valueOf(f, 'Còn lại sau khi duyệt') !== null && !valueOf(f, 'Vượt ngân sách'))
-        const quals = ['AI đánh giá Hợp lệ', ...(allLow ? ['tác động Thấp'] : []), ...(allBudgetOk ? ['trong ngân sách'] : [])]
+        const quals = ['đạt kiểm tra', ...(allLow ? ['tác động Thấp'] : []), ...(allBudgetOk ? ['trong ngân sách'] : [])]
         return { text: `${hit.length} trong ${scope} duyệt nhanh được (${quals.join(', ')}):${dong(hit.map((f) => f.ten!))}`, ids }
       }
       const count = new Map<string | null, number>()

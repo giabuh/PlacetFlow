@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Shared "Gợi ý của trợ lý" block (spec AI làm giúp, K1+): the small label, the verdict coloured by goiY.muc, the row of
+<!-- Shared "Gợi ý theo quy tắc" block (spec AI làm giúp, K1+), worked out by rules and never by a model: the small label, the verdict coloured by goiY.muc, the row of
      rounded chips (each opens a popover with its evidence path), and slots for visuals ("hinh") and action buttons ("nut"). -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch, type PropType } from 'vue'
@@ -61,9 +61,9 @@ onBeforeUnmount(clear)
 </script>
 
 <template>
-  <section role="region" aria-label="Gợi ý của trợ lý" :class="[card, 'border-l-3 flex flex-col gap-3.5 p-4.5', STRIPE[muc] ?? STRIPE['chua-kiem-tra']]">
+  <section role="region" aria-label="Gợi ý theo quy tắc" :class="[card, 'border-l-3 flex flex-col gap-3.5 p-4.5', STRIPE[muc] ?? STRIPE['chua-kiem-tra']]">
     <div class="flex flex-col gap-1">
-      <p class="text-label font-semibold uppercase text-fog">GỢI Ý CỦA TRỢ LÝ</p>
+      <p class="text-label font-semibold uppercase text-fog">GỢI Ý THEO QUY TẮC</p>
       <p v-if="!loading && goiY?.ketLuan" class="font-display text-heading font-bold wrap-anywhere" :class="VERDICT_COLOR[muc] ?? VERDICT_COLOR['chua-kiem-tra']">
         {{ goiY.ketLuan }}
       </p>

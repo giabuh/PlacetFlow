@@ -48,16 +48,17 @@ const old = computed(() => !!props.impact && stale(props.impact.syncedAt))
       <section v-if="bar" id="tac-dong-ngan-sach" aria-labelledby="h-impact-budget">
         <h4 id="h-impact-budget" class="text-small font-medium">Ngân sách nếu duyệt</h4>
         <div class="relative mt-1.5 flex h-3 overflow-hidden rounded-full bg-paper" role="img"
-          :aria-label="`Đã duyệt ${money((impact.budget as ImpactBudget).approved)}, đang chờ ${money((impact.budget as ImpactBudget).pending)}, ${t('hoSo')} này ${money((impact.budget as ImpactBudget).amount)}, hạn mức ${money((impact.budget as ImpactBudget).limit)}`">
+          :aria-label="`Đã duyệt ${money((impact.budget as ImpactBudget).approved)}, ${t('hoSo')} này ${money((impact.budget as ImpactBudget).amount)}, các đề nghị khác đang chờ ${money((impact.budget as ImpactBudget).pending)}, hạn mức ${money((impact.budget as ImpactBudget).limit)}`">
           <span class="bg-steel" :style="{ width: `${bar.approved}%` }"></span>
-          <span class="bg-silver" :style="{ width: `${bar.pending}%` }"></span>
           <span :class="bar.over ? 'bg-red' : 'bg-blue'" :style="{ width: `${bar.amount}%` }"></span>
-          <span v-if="bar.over" class="absolute inset-y-0 w-0.5 bg-charcoal" :style="{ left: `${bar.limitAt}%` }"></span>
+          <span class="bg-silver" :style="{ width: `${bar.pending}%` }"></span>
+          <span v-if="bar.limitAt < 100" class="absolute inset-y-0 w-0.5 bg-charcoal" :style="{ left: `${bar.limitAt}%` }"></span>
         </div>
         <p class="mt-1 text-micro text-fog">
-          Đã duyệt {{ money((impact.budget as ImpactBudget).approved) }} · đang chờ {{ money((impact.budget as ImpactBudget).pending) }} · {{ t('hoSo') }} này {{ money((impact.budget as ImpactBudget).amount) }} / hạn mức {{ money((impact.budget as ImpactBudget).limit) }}
+          Đã duyệt {{ money((impact.budget as ImpactBudget).approved) }} · {{ t('hoSo') }} này {{ money((impact.budget as ImpactBudget).amount) }} / hạn mức {{ money((impact.budget as ImpactBudget).limit) }}
           <template v-if="Number.isFinite((impact.budget as ImpactBudget).remaining)"> · {{ (impact.budget as ImpactBudget).remaining < 0 ? `vượt ${money(-(impact.budget as ImpactBudget).remaining)}` : `còn lại ${money((impact.budget as ImpactBudget).remaining)}` }}</template>
           <template v-if="(impact.budget as ImpactBudget).runOut && (impact.budget as ImpactBudget).remaining > 0"> · hết vào khoảng {{ date((impact.budget as ImpactBudget).runOut) }} (cuối năm {{ date((impact.budget as ImpactBudget).yearEnd) }})</template>
+          <template v-if="(impact.budget as ImpactBudget).pending"> · {{ t('deNghi') }} khác đang chờ {{ money((impact.budget as ImpactBudget).pending) }}</template>
         </p>
       </section>
       <section v-for="g in groups" :key="g.dimension" :aria-labelledby="`h-impact-${g.dimension}`">

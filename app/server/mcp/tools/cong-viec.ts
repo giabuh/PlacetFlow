@@ -86,7 +86,7 @@ const tongQuan: McpTool<{ ky?: number; so?: string; quyTrinh?: string; donVi?: s
     const b = r.body
     const out = [`Tổng quan ${ky} ngày${b.limited ? ' (số liệu bị giới hạn)' : ''}:`]
     if (b.cards?.length) out.push(rows(b.cards, (k) => `- ${k.label} [${k.id}]: ${fig(k.value, k.label)}${k.trend?.prev != null ? ` (kỳ trước ${k.trend.prev})` : ''}${k.note ? ` · ${sv(k.note)}` : ''}`))
-    if (b.table?.length) out.push('Theo quy trình:\n' + rows(b.table, (p) => `- ${p.name} [${p.key}]: đang chạy ${p.running}, hoàn thành ${p.completed}${p.approved ? ` (đã duyệt ${p.approved})` : ''}, từ chối ${p.rejected}, TB ${p.avgHours ?? '?'} giờ, AI cảnh báo ${p.aiWarnRate ?? '?'}%`))
+    if (b.table?.length) out.push('Theo quy trình:\n' + rows(b.table, (p) => `- ${p.name} [${p.key}]: đang chạy ${p.running}, hoàn thành ${p.completed}${p.approved ? ` (đã duyệt ${p.approved})` : ''}, từ chối ${p.rejected}, TB ${p.avgHours ?? '?'} giờ, có cảnh báo khi kiểm tra ${p.aiWarnRate ?? '?'}%`))
     if (b.quotas?.length) out.push('Định mức theo đơn vị:\n' + rows(b.quotas, (u) => `- ${u.unit} [${u.code}]: đã dùng ${u.used}, hạn mức ${u.limit}, còn ${u.left}`))
     return { text: out.join('\n'), log: { ket: String(b.cards?.length ?? 0) } }
   },
