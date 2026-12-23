@@ -37,7 +37,6 @@ test('templates use theme tokens only', () => {
 // One flat look (decisions D46, D47): no pressed edges, no bar down one side of a rounded box, nothing that moves on arrival.
 test('no part of the retired looks comes back', () => {
   for (const [file, text] of sources()) {
-    if (file.startsWith('features/landing/')) continue // a page of its own, with its own stylesheet
     assert.doesNotMatch(text, /\bshadow-(?!overlay\b)[a-z]/, `${file}: only what floats has a shadow (shadow-overlay)`)
     assert.doesNotMatch(text, /\b(?:rise-in|reveal-x|grow-x|vao-trang)\b/, `${file}: entrance animation`)
     assert.doesNotMatch(text, /data-theme-|legacyTheme/, `${file}: there is one theme`)
@@ -65,7 +64,7 @@ test('the old stylesheet is gone', () => {
 })
 
 // Spec §11: a word of the dictionary written literally is a word the organization cannot change. The public verification
-// page keeps fixed words on purpose (spec §4.6), so verify.ts is not scanned. An entry here needs a reason.
+// page keeps fixed words on purpose (spec §4.6), in features/documents/paper-check.ts, which is not scanned. An entry here needs a reason.
 const DICTIONARY = /hồ sơ|đề nghị|văn bản|quy trình|người gửi|người duyệt|người nhận|đơn vị|phòng ban|việc cần làm/i
 const LITERAL_ALLOWED: string[] = []
 const uncommented = (text: string): string => text.replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*\/\/.*$/gm, '')

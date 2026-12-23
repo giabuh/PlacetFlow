@@ -135,8 +135,8 @@ const PAGES = [['#/tong-quan', 'Tổng quan'], ['#/quy-trinh', 'Danh mục quy t
 
 async function signIn(page: PwPage, user: string, password = PASSWORD): Promise<void> {
   await page.goto(`${APP}/`)
-  // Signed out, the address shows the landing page first; its top-right button opens the Keycloak login.
-  await page.click('.top__login', { timeout: 30_000 })
+  // Signed out, the address shows the front door (or the page of a demo installation); its Đăng nhập opens the Keycloak login.
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click({ timeout: 30_000 })
   await page.waitForSelector('#username', { timeout: 30_000 })
   check(`${user}: the login page is in Vietnamese`, (await page.locator('body').innerText()).includes('Đăng nhập'))
   if (user === ACCOUNTS[0].user) await checkAxe(page, `${user} login ${page.viewportSize()?.width}`)
@@ -486,7 +486,7 @@ async function usersFlow(): Promise<void> {
     const ctx2 = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'vi-VN' })
     const p2 = await ctx2.newPage()
     await p2.goto(`${APP}/`)
-    await p2.click('.top__login', { timeout: 30_000 })
+    await p2.getByRole('button', { name: 'Đăng nhập', exact: true }).click({ timeout: 30_000 })
     await p2.waitForSelector('#username', { timeout: 30_000 })
     check('users: the sign-in page is the themed one', await p2.getByRole('heading', { name: 'Đăng nhập' }).isVisible())
     await p2.fill('#username', 'e2e.tam')

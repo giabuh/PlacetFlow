@@ -48,7 +48,7 @@
     box.className = 'pf-demo-accounts'
     var head = document.createElement('p')
     head.className = 'pf-demo-accounts__title'
-    head.textContent = 'Tài khoản thử (bấm để điền tên đăng nhập)'
+    head.textContent = 'Tài khoản mẫu: bấm một tên để điền, rồi nhập mật khẩu chung của bản dùng thử.'
     box.appendChild(head)
     var grid = document.createElement('div')
     grid.className = 'pf-demo-accounts__grid'
@@ -75,10 +75,7 @@
 
   function start() {
     if (!document.getElementById('kc-form-login')) return
-    fetch('/public/to-chuc', { credentials: 'omit' })
-      .then(function (r) { return r.ok ? r.json() : null })
-      .then(function (org) { if (org && ACCOUNTS[org.mau]) show(ACCOUNTS[org.mau]) })
-      .catch(function () {})
+    window.pfOrg.then(function (org) { if (org && ACCOUNTS[org.mau]) show(ACCOUNTS[org.mau]) }) // js/frame.js
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start)
   else start()

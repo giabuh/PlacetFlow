@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { apiError } from '../../../core/api-error.ts'
-import { chanLaySo, chuanHoa, demSo, giaTriGui, kiemTatCa, loiTruong, tuChoi } from '../bieu-mau.ts'
+import { cauNgoaiGio, chanLaySo, chuanHoa, demSo, giaTriGui, kiemTatCa, loiTruong, tinhTrang, tuChoi } from '../bieu-mau.ts'
 import type { TruongCongKhai } from '../../../../../server/dich-vu/types.ts'
 
 const CCCD: TruongCongKhai = { id: 'cccd', ten: 'Số căn cước công dân', kieu: 'string', batBuoc: true, goiY: '12 số trên thẻ căn cước', caNhan: { kind: 'cccd', chars: 'digits', min: 12, max: 12 } }
@@ -46,7 +46,7 @@ test('the whole form: errors by field id, and what is sent leaves empty optional
 
 test('a refusal of the server becomes a field error or one sentence with one next action', () => {
   assert.deepEqual(tuChoi(apiError(400, { code: 'truong:cccd', message: 'Số căn cước cần đủ 12 số' }), DV, TU), { truong: 'cccd', cau: 'Số căn cước cần đủ 12 số' })
-  assert.equal(tuChoi(apiError(409, { code: 'ngoai-gio', message: 'x' }), DV, TU).cau, 'Hôm nay nhận số từ 07:30 đến 17:00. Mời bạn quay lại trong giờ này.')
+  assert.equal(tuChoi(apiError(409, { code: 'ngoai-gio', message: 'x' }), DV, TU, '18:00').cau, 'Đã hết giờ nhận số hôm nay. Mở lại lúc 07:30 ngày làm việc tới.')
   assert.equal(tuChoi(apiError(409, { code: 'het-so', message: 'x' }), DV, TU).cau, 'Đã hết số thứ tự lấy từ xa hôm nay. Mời bạn đến trực tiếp để lấy số thứ tự tại quầy.')
   assert.equal(tuChoi(apiError(409, { code: 'trung', message: 'x' }), DV, TU).cau, 'Bạn đã có số thứ tự hôm nay. Mời bạn hỏi bàn hướng dẫn để xem lại số của mình.')
   assert.equal(tuChoi(apiError(429, null), DV, TU).cau, 'Đang có nhiều người lấy số. Mời bạn chờ một phút rồi bấm lại.')
@@ -58,7 +58,21 @@ test('a refusal of the server becomes a field error or one sentence with one nex
 test('outside hours or with no remote number left, the page says so instead of showing a form', () => {
   const dv = { moCua: true, gioMo: '07:30', gioDong: '17:00', conTuXa: 5 }
   assert.equal(chanLaySo(dv, TU, { tuXa: true }), null)
-  assert.equal(chanLaySo({ ...dv, moCua: false }, TU, { tuXa: true }), 'Hôm nay nhận số từ 07:30 đến 17:00. Mời bạn quay lại trong giờ này.')
+  assert.equal(chanLaySo({ ...dv, moCua: false }, TU, { tuXa: true, luc: '06:05' }), 'Chưa đến giờ nhận số. Hôm nay mở lúc 07:30.')
   assert.equal(chanLaySo({ ...dv, conTuXa: 0 }, TU, { tuXa: true }), 'Đã hết số thứ tự lấy từ xa hôm nay. Mời bạn đến trực tiếp để lấy số thứ tự tại quầy.')
   assert.equal(chanLaySo({ ...dv, conTuXa: 0 }, TU, { tuXa: false }), null, 'the cap is for remote numbers only')
+})
+
+test('a closed service knows the time: before opening, after closing, and when the clock of the phone is wrong', () => {
+  assert.equal(cauNgoaiGio(DV, '07:29'), 'Chưa đến giờ nhận số. Hôm nay mở lúc 07:30.')
+  assert.equal(cauNgoaiGio(DV, '17:00'), 'Đã hết giờ nhận số hôm nay. Mở lại lúc 07:30 ngày làm việc tới.')
+  assert.equal(cauNgoaiGio(DV, '09:00'), 'Hiện chưa nhận số. Giờ nhận số từ 07:30 đến 17:00.')
+})
+
+test('a service of the list has one state, never two that disagree', () => {
+  const d = { ...DV, moCua: true, conTuXa: 20 }
+  assert.deepEqual(tinhTrang(d, '09:00'), { loai: 'mo', cau: 'Đang nhận số' })
+  assert.deepEqual(tinhTrang({ ...d, conTuXa: 0 }, '09:00'), { loai: 'het', cau: 'Hết số lấy từ xa, còn lấy tại quầy' })
+  assert.deepEqual(tinhTrang({ ...d, moCua: false }, '18:00'), { loai: 'dong', cau: 'Mở lại lúc 07:30' })
+  assert.deepEqual(tinhTrang({ ...d, moCua: false }, '06:00'), { loai: 'dong', cau: 'Mở lúc 07:30' })
 })

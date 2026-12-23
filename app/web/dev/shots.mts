@@ -73,6 +73,7 @@ if (!chromium) {
   process.exit(2)
 }
 
+const PAPER = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'
 const BASE = process.env.BASE ?? 'http://localhost:5173'
 const SHOTS_NOW = process.env.SHOTS_NOW
 const SHOT_OPTS = SHOTS_NOW ? { animations: 'disabled' } : {}
@@ -663,14 +664,14 @@ async function anchorCases(browser: PwBrowser, w: number, h: number): Promise<vo
     const asked: string[] = []
     await page.addInitScript(([key, value]: [string, Remembered | null]) => { if (value && !sessionStorage.getItem('seeded')) { localStorage.setItem(key, JSON.stringify(value)); sessionStorage.setItem('seeded', '1') } }, [KEY, memory])
     await page.route('**/public/verify/**', (route) => { asked.push(route.request().url()); return route.fulfill({ json: body }) })
-    await page.goto(`${BASE}/verify.html${search}`)
+    await page.goto(`${BASE}/v/${PAPER}${search}`)
     await settle(page)
     await shoot(page, `verify-${name}-${w}`, `verify/${name}/${w}`)
     if (w === 1440 && name === 'hop-le-moc') report(await page.evaluate((key: string) => JSON.parse(localStorage.getItem(key)!).seq, KEY) === DAU_SO.seq, 'verify/hop-le-moc: mốc nhớ chuyển sang #128')
     if (w === 1440 && name === 'nguoi-nhan-khac') {
       const text = await page.locator('body').innerText()
       report(text.includes('Người nhận') && text.includes('Không có thông tin'), 'verify/nguoi-nhan-khac: trang có "Người nhận" và "Không có thông tin"')
-      report(!text.includes('Sinh viên'), 'verify/nguoi-nhan-khac: trang không có "Sinh viên"')
+      report(!text.includes('Mã người nhận'), 'verify/nguoi-nhan-khac: trang không có "Mã người nhận"')
     }
     if (name === 'khong-xac-minh-nho') {
       const stored = () => page.evaluate((key: string) => JSON.parse(localStorage.getItem(key) ?? 'null') as { seq: number } | null, KEY)
@@ -679,6 +680,7 @@ async function anchorCases(browser: PwBrowser, w: number, h: number): Promise<vo
         report(!(await page.locator('body').innerText()).includes('Ngày cấp') && (await page.locator('input[type=file]').count()) === 0, 'verify/khong-xac-minh-nho: không có thông tin giấy, không có ô đối chiếu file')
         report(asked[0].includes('nho=150.'), 'verify/khong-xac-minh-nho: lời gọi đầu gửi nho=150.')
       }
+      await page.getByText('Chi tiết kỹ thuật').click()
       await page.getByRole('button', { name: 'Quên mốc đã nhớ trên máy này' }).click()
       await settle(page)
       if (w === 1440) report((await stored())?.seq === 150 && asked.length === 1 && (await page.getByRole('button', { name: 'Xóa mốc và kiểm tra lại' }).isVisible()), 'verify/khong-xac-minh-nho: bấm quên lần đầu chưa xóa, mốc vẫn là #150 và nút "Xóa mốc và kiểm tra lại" hiện ra')
@@ -928,7 +930,7 @@ try {
       for (const status of ['hop-le', 'het-han', 'da-thu-hoi', 'khong-ton-tai']) {
         const page = await newPage(browser, { viewport: { width: w, height: h } })
         await page.route('**/public/verify/**', (route) => route.fulfill({ json: withFixedNow(() => verify(status)) }))
-        await page.goto(`${BASE}/verify.html`)
+        await page.goto(`${BASE}/v/${PAPER}`)
         await settle(page)
         await shoot(page, `verify-${status}-${w}`, `verify/${status}/${w}`)
         await page.close()

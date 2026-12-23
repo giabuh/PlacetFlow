@@ -17,7 +17,7 @@ export function canhCua(p: PhieuTrangThai): Canh {
   const buoc = p.buoc ? [`Bước ${p.buoc.thu} trên ${p.buoc.tong}: ${p.buoc.ten}`] : []
   if (p.trangThai === 'cho') {
     const cau = p.truoc === undefined ? 'Bạn đang trong hàng chờ' : p.truoc === 0 ? 'Sắp đến lượt bạn' : `Còn ${p.truoc} người trước bạn`
-    return { cau, phu: [...(p.uocTinhPhut !== undefined ? [`Chờ khoảng ${p.uocTinhPhut} phút`] : []), ...buoc, 'Mời bạn ngồi chờ. Trang này tự cập nhật.'], nen: 'cho', conHieuLuc: true, huyDuoc: true }
+    return { cau, phu: [...(p.uocTinhPhut !== undefined ? [`Chờ khoảng ${p.uocTinhPhut} phút`] : []), ...buoc, 'Giữ trang này mở để được báo khi đến lượt. Nếu đang ở nơi khác, hãy có mặt trước khi đến lượt.'], nen: 'cho', conHieuLuc: true, huyDuoc: true }
   }
   if (p.trangThai === 'duoc-goi') return { cau: `Mời bạn đến ${p.quay ?? 'quầy'}`, phu: buoc, nen: 'goi', conHieuLuc: true, huyDuoc: false }
   if (p.trangThai === 'dang-xu-ly') return { cau: 'Hồ sơ đang được xử lý. Mời bạn ngồi chờ, số của bạn sẽ được gọi lại.', phu: [], nen: 'xu-ly', conHieuLuc: true, huyDuoc: false }
