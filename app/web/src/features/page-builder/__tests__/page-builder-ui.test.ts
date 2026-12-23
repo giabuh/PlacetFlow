@@ -55,6 +55,15 @@ test('every page of the workflow is listed as generated; adding a block customiz
   assert.deepEqual(log.at(-1)!.pages, [])
 })
 
+test('the page is filled with invented cases, says so, and its figure of waiting work agrees with its list', async () => {
+  const { ui } = await open()
+  assert.match(ui.text, /Dữ liệu mẫu/)
+  assert.match(ui.text, /2 việc/)
+  const figures = ui.find((p) => p['data-block'] === 'stats')!
+  const words = (n: typeof figures): string => n.text + n.children.map(words).join(' ')
+  assert.match(words(figures), /Cần bạn xử lý\s*2\b|\b2\s*Cần bạn xử lý/)
+})
+
 test('the library offers what fits the page and can be searched without accents', async () => {
   const { ui } = await open()
   await ui.click('pb-tab-library')
@@ -169,6 +178,20 @@ test('a chart, a register, a linked workflow and a condition are set from lists'
   assert.deepEqual([blocks().at(-1)!.hideOn, blocks().at(-1)!.width], [['phone'], { desktop: 6 }])
 })
 
+test('a condition on a date is picked on a calendar and reads before or after', async () => {
+  const graph = receiving()
+  graph.nodes.find((n) => n.kind === 'start')!.props.fields.push({ id: 'due', name: 'Hạn giao', type: 'date', required: true })
+  const { ui, last } = await open({ graph, focus: { page: 'step-stage2', block: 'form' } })
+  await ui.click('pb-tab-library')
+  await ui.click('pb-add-text')
+  await ui.click('pb-when-add')
+  await choose(ui, 'pb-when-0-field', 'Hạn giao')
+  await choose(ui, 'pb-when-0-op', 'trước ngày')
+  assert.equal(ui.need('pb-when-0-value').props.type, 'date')
+  await ui.change('pb-when-0-value', '2027-01-05')
+  assert.deepEqual(last().pages[0].blocks.at(-1)!.when, [{ field: 'due', op: 'lt', value: '2027-01-05' }])
+})
+
 test('a new page is opened for naming, shown to chosen groups and can be removed', async () => {
   const { ui, last } = await open()
   await ui.click('pb-add-page')
@@ -221,5 +244,5 @@ test('a viewer can look and select, and nothing they press changes the pages', a
   await ui.change('pb-page-title', 'Khác')
   await ui.check('pb-role-kho')
   assert.equal(log.length, 0)
-  assert.match(ui.text, /chỉ có quyền xem/)
+  assert.match(ui.text, /chế độ chỉ xem/)
 })

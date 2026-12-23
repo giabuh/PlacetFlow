@@ -31,7 +31,7 @@ const props = defineProps<{
   removable: boolean
   customized: boolean
 }>()
-const emit = defineEmits<{ block: [change: Change]; page: [change: Partial<Pick<Page, 'title' | 'audience' | 'nav'>>]; remove: []; reset: [] }>()
+const emit = defineEmits<{ block: [change: Change]; page: [change: Partial<Pick<Page, 'title' | 'audience' | 'nav'>>]; remove: []; reset: []; share: [] }>()
 
 const has = (s: Setting) => !!props.block && catalog()[props.block.type].settings.includes(s)
 const step = computed(() => props.flow.steps.find((s) => s.id === props.page.step))
@@ -67,6 +67,7 @@ const SCOPE = computed(() => ({ all: `Mọi ${t('hoSo')} được xem`, mine: 'D
 const TONE = [{ value: 'plain', label: 'Thường' }, { value: 'accent', label: 'Nổi bật' }, { value: 'quiet', label: 'Nền nhạt' }]
 const WIDTH: Record<Width, string> = { 3: 'Một phần tư', 4: 'Một phần ba', 6: 'Một nửa', 8: 'Hai phần ba', 12: 'Cả hàng' }
 const OP = { eq: 'bằng', ne: 'khác', gt: 'lớn hơn', lt: 'nhỏ hơn', filled: 'đã có giá trị', empty: 'còn trống' }
+const DAY_OP: Partial<typeof OP> = { gt: 'sau ngày', lt: 'trước ngày' }
 
 function measure(change: Partial<Measure>) {
   const next = { ...props.block?.measure, ...change }
@@ -91,7 +92,7 @@ function setAction(kind: string) {
 const started = computed(() => (act.value?.kind === 'start' && CASE.includes(props.page.kind) ? act.value.workflow : ''))
 const forms = ref<Record<string, { id: string; name: string }[] | 'loading' | 'failed'>>({})
 const startFields = computed(() => props.workflows.find((w) => w.key === started.value)?.fields ?? forms.value[started.value])
-const PLAIN = ['string', 'long', 'enum'] // a file or a signature stays with the case it was given to
+const PLAIN = ['string', 'long', 'date', 'enum'] // a file or a signature stays with the case it was given to
 async function readForm(key: string) {
   forms.value[key] = 'loading'
   try {
@@ -123,6 +124,7 @@ function condition(i: number, change: Partial<Condition>) {
     return { ...next, value: value ?? choices.value.get(next.field)?.[0].value ?? '' }
   }))
 }
+const isDate = (field: string) => context.value.find((f) => f.id === field)?.type === 'date'
 const typed = (field: string, s: string) => (s && context.value.find((f) => f.id === field)?.type === 'long' && Number.isFinite(Number(s)) ? Number(s) : s)
 
 const setWidth = (d: Device, w: string | number) => {
@@ -148,10 +150,14 @@ const HEAD = 'text-small font-semibold text-charcoal'
       </label>
       <div role="group" aria-labelledby="pb-audience" class="flex flex-col gap-1">
         <p id="pb-audience" :class="HEAD">Nhóm thấy trang này</p>
-        <p class="text-micro text-fog">{{ page.audience.length ? 'Chỉ các nhóm được chọn.' : 'Chưa chọn nhóm nào: mọi người mở được ứng dụng đều thấy.' }} Lựa chọn này không cấp thêm quyền xem dữ liệu.</p>
+        <p class="text-micro text-fog">{{ page.audience.length ? page.kind === 'custom' ? 'Chỉ các nhóm được chọn.' : 'Chỉ các nhóm được chọn. Người khác được dùng trang này sẽ thấy bản tự sinh.' : 'Chưa chọn nhóm nào: mọi người mở được ứng dụng đều thấy.' }} Lựa chọn này không cấp thêm quyền xem dữ liệu.</p>
         <label v-for="r in audience" :key="r.ma" :class="CHECK">
           <input :id="`pb-role-${r.ma}`" type="checkbox" :checked="page.audience.includes(r.ma)" :disabled="page.audience.length >= 20 && !page.audience.includes(r.ma)" @change="emit('page', { audience: toggled(page.audience, r.ma, ticked($event)) })" /><span class="min-w-0 wrap-anywhere">{{ r.ten }}</span>
         </label>
+      </div>
+      <div v-if="!readonly" class="border-t border-ash pt-4">
+        <UiButton id="pb-share" size="sm" @click="emit('share')">Lưu trang làm mẫu</UiButton>
+        <p class="mt-2 text-micro text-fog">Tải bố cục của trang thành một tệp để dùng lại ở ứng dụng khác.</p>
       </div>
       <div v-if="!readonly && (removable || customized)" class="border-t border-ash pt-4">
         <UiButton v-if="removable" id="pb-delete-page" variant="link-danger" @click="emit('remove')">Xóa trang này</UiButton>
@@ -233,10 +239,10 @@ const HEAD = 'text-small font-semibold text-charcoal'
         <p class="text-micro text-fog">{{ conditions.length > 1 ? 'Mọi điều kiện đều phải đúng. ' : '' }}Điều kiện chỉ sắp xếp trang, không giữ bí mật dữ liệu.</p>
         <div v-for="(c, i) in conditions" :key="i" class="flex flex-col gap-1.5 rounded-md bg-paper-soft p-2">
           <UiSelect :id="`pb-when-${i}-field`" :aria-label="`Mục của điều kiện ${i + 1}`" :model-value="c.field" :options="withKept(fieldOptions, c.field)" @update:model-value="condition(i, { field: $event })" />
-          <UiSelect :id="`pb-when-${i}-op`" :aria-label="`Cách so sánh của điều kiện ${i + 1}`" :model-value="c.op" :options="conditionOps.map((o) => ({ value: o, label: OP[o] }))" @update:model-value="condition(i, { op: $event })" />
+          <UiSelect :id="`pb-when-${i}-op`" :aria-label="`Cách so sánh của điều kiện ${i + 1}`" :model-value="c.op" :options="conditionOps.map((o) => ({ value: o, label: (isDate(c.field) && DAY_OP[o]) || OP[o] }))" @update:model-value="condition(i, { op: $event })" />
           <template v-if="!bare(c.op)">
             <UiSelect v-if="choices.has(c.field)" :id="`pb-when-${i}-value`" :aria-label="`Giá trị của điều kiện ${i + 1}`" :model-value="String(c.value)" :options="withKept(choices.get(c.field)!, String(c.value))" @update:model-value="condition(i, { value: $event })" />
-            <input v-else :id="`pb-when-${i}-value`" :aria-label="`Giá trị của điều kiện ${i + 1}`" :class="input" maxlength="200" :value="String(c.value ?? '')" @change="text($event, line, (s) => condition(i, { value: typed(c.field, s) }), () => String(conditions[i]?.value ?? ''))" />
+            <input v-else :id="`pb-when-${i}-value`" :aria-label="`Giá trị của điều kiện ${i + 1}`" :class="input" maxlength="200" :type="isDate(c.field) ? 'date' : 'text'" :value="String(c.value ?? '')" @change="text($event, line, (s) => condition(i, { value: typed(c.field, s) }), () => String(conditions[i]?.value ?? ''))" />
           </template>
           <UiButton :id="`pb-when-${i}-del`" variant="link-danger" class="self-start text-small" @click="setConditions(conditions.filter((_, k) => k !== i))">Bỏ điều kiện</UiButton>
         </div>

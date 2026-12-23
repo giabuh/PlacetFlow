@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, provide, ref, watch } from 'vue'
 import type { CanvasGraph } from '../../../../server/canvas/types.ts'
-import { flowOf, repair, resolveApp, type AppFinding } from '../../../../server/studio/app.ts'
+import { flowOf, reachOf, repair, resolveApp, type AppFinding } from '../../../../server/studio/app.ts'
 import { blockTypes, devices, type Block, type BlockType, type Device, type Page, type Workspace } from '../../../../server/studio/workspace.ts'
 import type { WorkspaceView } from '../../../../server/workspaces/types.ts'
 import { t, T } from '../../core/terms.ts'
@@ -24,6 +24,8 @@ import BlockTree from './BlockTree.vue'
 import { catalog, deviceName, groups, kindName, nameOf, refusalText } from './catalog.ts'
 import { useDrag, type Held, type Surface } from './drag.ts'
 import Inspector from './Inspector.vue'
+import LayoutExport from './LayoutExport.vue'
+import LayoutImport from './LayoutImport.vue'
 import { addPage, duplicateBlock, findBlock, flat, insertBlock, isGenerated, moveBlock, nudge, pagesOf, pathTo, placeOf, removeBlock, removePage, resetPage, updateBlock, updatePage, type Edit, type Place, type Way } from './ops.ts'
 
 const props = defineProps<{
@@ -41,7 +43,8 @@ const emit = defineEmits<{ 'update:workspace': [workspace: Workspace]; repair: [
 provide('legacyTheme', false)
 
 const flow = computed(() => flowOf(props.graph))
-const app = computed(() => resolveApp(flow.value, props.workspace))
+const reach = computed(() => reachOf(props.graph))
+const app = computed(() => resolveApp(flow.value, props.workspace, reach.value))
 const pages = computed(() => pagesOf(flow.value, props.workspace))
 const pageId = ref('home')
 const page = computed<Page>(() => pages.value.find((p) => p.id === pageId.value) ?? pages.value[0])
@@ -63,7 +66,8 @@ const device = ref<Device>(typeof innerWidth === 'number' && deviceOf(innerWidth
 const FRAME: Record<Device, Record<string, string>> = { desktop: { minWidth: '560px' }, tablet: { minWidth: '560px', maxWidth: '820px' }, phone: { maxWidth: '390px' } }
 
 const view = computed<WorkspaceView>(() => ({ key: app.value.key, name: app.value.name, subject: app.value.subject, create: app.value.create,
-  palette: props.workspace.palette, waiting: 0, canStart: true, manage: true, definition: '', open: props.workspace.open, steps: app.value.steps, pages: app.value.pages }))
+  // The invented cases (sampleData) have one that waits at every step.
+  palette: props.workspace.palette, waiting: app.value.steps.length, canStart: true, manage: true, definition: '', open: props.workspace.open, steps: app.value.steps, pages: app.value.pages }))
 const data = computed(() => {
   const sample = sampleData(view.value)
   const names = new Map(props.registers.map((r) => [r.id, r.name]))
@@ -75,7 +79,7 @@ const faulty = computed(() => new Set(findings.value.flatMap((f) => f.block ?? [
 const keyOf = (f: AppFinding) => [f.page, f.block, f.code, f.field].join('/')
 // The repair only drops what is gone from the workflow; a finding it cannot solve gets no such button.
 const solved = computed(() => {
-  const left = new Set(resolveApp(flow.value, repair(flow.value, props.workspace)).findings.map(keyOf))
+  const left = new Set(resolveApp(flow.value, repair(flow.value, props.workspace), reach.value).findings.map(keyOf))
   return new Set(app.value.findings.map(keyOf).filter((k) => !left.has(k)))
 })
 const repairable = computed(() => findings.value.some((f) => solved.value.has(keyOf(f))))
@@ -216,6 +220,13 @@ async function newPage() {
   openPage(edit.id)
   await openSettings()
 }
+const sharing = ref<'import' | 'export' | null>(null)
+function addShared(workspace: Workspace, id: string) {
+  sharing.value = null
+  if (!commit({ ok: true, workspace, id }, 'Đã thêm từ mẫu trang. Hoàn tác được.')) return
+  openPage(id)
+  pane.value = 'page'
+}
 function dropPage() {
   if (commit(removePage(flow.value, props.workspace, page.value.id), `Đã xóa trang ${page.value.title}. Hoàn tác được.`)) openPage('home')
 }
@@ -335,7 +346,10 @@ const ACTION = 'inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 r
             </li>
           </ul>
           <p v-if="!flow.steps.length" class="px-2.5 text-micro text-fog">{{ T('quyTrinh') }} chưa có bước nào do người xử lý. Thêm một bước trên khung vẽ, trang của bước đó sẽ tự xuất hiện ở đây.</p>
-          <UiButton v-if="!readonly" id="pb-add-page" size="sm" class="mx-2.5 self-start" @click="newPage">Thêm trang</UiButton>
+          <div v-if="!readonly" class="mx-2.5 flex flex-wrap gap-2">
+            <UiButton id="pb-add-page" size="sm" @click="newPage">Thêm trang</UiButton>
+            <UiButton id="pb-use-layout" size="sm" @click="sharing = 'import'">Dùng mẫu trang</UiButton>
+          </div>
         </div>
 
         <div v-else-if="tab === 'library'" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-1 pb-3">
@@ -353,7 +367,7 @@ const ACTION = 'inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 r
             </div>
             <p v-if="!library.length" class="text-small text-fog">Không có khối nào khớp “{{ search }}”.</p>
           </template>
-          <p v-else class="text-small text-fog">{{ readonly ? 'Bạn chỉ có quyền xem các trang này.' : 'Trang này không còn dùng được nên không thêm được khối.' }}</p>
+          <p v-else class="text-small text-fog">{{ readonly ? 'Các trang đang ở chế độ chỉ xem.' : 'Trang này không còn dùng được nên không thêm được khối.' }}</p>
         </div>
 
         <div v-else ref="tree" class="select-none min-h-0 flex-1 overflow-y-auto px-2 pb-3">
@@ -365,13 +379,16 @@ const ACTION = 'inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 r
 
       <section aria-label="Xem trang" class="min-h-0 w-full min-w-0 flex-1 flex-col @5xl:flex" :class="pane === 'page' ? 'flex' : 'hidden'">
         <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-ash bg-canvas px-3 py-2">
-          <h2 class="min-w-0 truncate text-title font-semibold">{{ page.title }}</h2>
+          <div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <h2 class="min-w-0 truncate text-title font-semibold">{{ page.title }}</h2>
+            <span class="text-small text-steel">Dữ liệu mẫu</span>
+          </div>
           <div role="group" aria-label="Xem trên thiết bị" class="flex gap-1 rounded-input bg-paper p-1">
             <button v-for="d in devices" :id="`pb-device-${d}`" :key="d" type="button" :class="segment(device === d)" :aria-pressed="device === d" @click="device = d">{{ deviceName[d] }}</button>
           </div>
         </div>
         <div v-if="readonly || findings.length" class="flex shrink-0 flex-col gap-2 px-3 pt-2">
-          <UiAlert v-if="readonly">Bạn chỉ có quyền xem các trang này.</UiAlert>
+          <UiAlert v-if="readonly">Các trang đang ở chế độ chỉ xem.</UiAlert>
           <UiAlert v-if="findings.length" id="pb-findings" tone="wait">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <ul class="flex min-w-0 flex-col gap-1">
@@ -419,11 +436,13 @@ const ACTION = 'inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 r
         <div class="min-h-0 flex-1 overflow-y-auto">
           <Inspector :flow="flow" :graph="graph" :page="page" :block="block" :pages="pages" :roles="roles" :registers="registers" :workflows="workflows" :readonly="!editable"
             :findings="block ? findings.filter((f) => f.block === block!.id) : []" :customized="customized(page.id)" :removable="!isGenerated(flow, workspace, page.id)"
-            @block="commit(updateBlock(flow, workspace, page.id, block!.id, $event))" @page="commit(updatePage(flow, workspace, page.id, $event))" @remove="dropPage" @reset="follow" />
+            @block="commit(updateBlock(flow, workspace, page.id, block!.id, $event))" @page="commit(updatePage(flow, workspace, page.id, $event))" @remove="dropPage" @reset="follow" @share="sharing = 'export'" />
         </div>
       </section>
     </div>
 
+    <LayoutImport v-if="sharing === 'import'" :flow="flow" :workspace="workspace" :page="orphan ? null : page" @add="addShared" @close="sharing = null" />
+    <LayoutExport v-if="sharing === 'export'" :page="page" :pages="pages" @close="sharing = null" />
     <Teleport to="body">
       <div v-if="drag" data-theme-current class="pointer-events-none">
         <span v-if="line" data-drop-line class="fixed z-60 rounded-pill" :class="drag.refusal ? 'bg-red' : 'bg-blue'" :style="line"></span>
