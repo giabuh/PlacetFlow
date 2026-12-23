@@ -224,6 +224,22 @@ function phanTichSua(fields: FormField[] | undefined, raw: unknown): ParsedEdit 
   return null
 }
 
+// What the sentence itself says for sure, read without a model: its one amount for the one money field (not a price for each item)
+// and an option of a list named in full (a one-word name such as "Khác" is an ordinary word).
+function docTuCau(fields: FormField[], cau: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  const w = padWords(cau)
+  const writable = fields.filter((f) => f && f.writable !== false)
+  const [amount, ...more] = cacSoTien(cau)
+  const money = writable.filter(isMoneyField)
+  if (amount && !more.length && money.length === 1 && !/ (moi|mot|1) (cai|chiec|bo|nguoi|suat|thang|ngay|goi) /.test(w)) out[money[0].id] = amount
+  for (const f of writable.filter((x) => x.type === 'enum')) {
+    const named = (f.enumValues ?? f.values ?? []).filter((o) => padWords(o.name).trim().includes(' ') && w.includes(padWords(o.name)))
+    if (named.length === 1) out[f.id] = named[0].id
+  }
+  return out
+}
+
 export function createDeNghi<U = AuthUser, L extends SimpleLog = SimpleLog>({ gw, bffToken, catalog, draftForm, chat = llmChat, log }: {
   gw: GwCall
   bffToken: () => Promise<string>
@@ -302,7 +318,7 @@ export function createDeNghi<U = AuthUser, L extends SimpleLog = SimpleLog>({ gw
     try {
       values = await draftForm(p.name, p.fields!, cau, { log, onFallback })
     } catch (err) {
-      // The form still opens, empty: the person fills it manually or updates via chat.
+      // The form still opens with what the sentence says: the person fills the rest or updates it via chat.
       loiModel = true
       log?.warn({ err }, 'de nghi: the draft could not be filled')
     }
@@ -310,7 +326,7 @@ export function createDeNghi<U = AuthUser, L extends SimpleLog = SimpleLog>({ gw
       log?.warn({ err, detail: (err as { detail?: unknown }).detail }, 'de nghi: rule book links unreadable')
       return [] as DeNghiDieu[]
     })
-    return buildDraft(p, values, { dieu, boi: chosen.boi, loiModel, aiNgoai })
+    return buildDraft(p, { ...docTuCau(p.fields!, cau), ...values }, { dieu, boi: chosen.boi, loiModel, aiNgoai })
   }
 
   // Incremental multi-turn update on an existing draft: re-checks user's permission, preserves untouched fields, asks back when ambiguous.

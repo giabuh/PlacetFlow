@@ -75,6 +75,17 @@ test('a draft the model cannot fill still opens, empty and flags loiModel; unrea
   assert.deepEqual([out!.values, out!.conThieu, out!.dieu, out!.loiModel], [{}, ['Tiêu đề', 'Số tiền', 'Báo giá'], [], true])
 })
 
+test('what the sentence says is in the draft without a model: the amount, never a price for each item or a choice between two', async () => {
+  const { deNghi } = harness({ pick: { ma: 'mua-sam' }, draft: async () => { throw new Error('no model') } })
+  const values = async (cau: string) => (await deNghi.soan(USER, cau))!.values
+  const out = await deNghi.soan(USER, 'Mua 5 laptop cho phòng Marketing khoảng 80 triệu')
+  assert.deepEqual([out!.values, out!.conThieu], [{ soTien: 80_000_000 }, ['Tiêu đề', 'Báo giá']])
+  assert.deepEqual(await values('Mua 5 laptop, mỗi cái 16 triệu'), {})
+  assert.deepEqual(await values('Mua laptop 16 triệu hoặc 20 triệu'), {})
+  const kept = harness({ pick: { ma: 'mua-sam' }, draft: async () => ({ title: 'Mua laptop', soTien: 75_000_000 }) })
+  assert.equal((await kept.deNghi.soan(USER, 'Mua laptop khoảng 80 triệu'))!.values.soTien, 75_000_000, 'what the model filled stays')
+})
+
 test('nhanSuaNhap distinguishes draft edits from new needs, data queries, and reviewer actions', () => {
   const active = { key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000 } }
   assert.equal(nhanSuaNhap('Bổ sung lý do là kho chỉ còn một hộp dự phòng', active), true)

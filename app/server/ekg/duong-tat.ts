@@ -647,6 +647,7 @@ const SAY: Record<string, ((step: RawPlanStep, facts: DuongTatFact[]) => { text:
         if (lv === 'Chưa tính được') return 'chưa tính được tác động, hãy mở xem riêng'
         if (valueOf(f, 'Vượt ngân sách')) return 'vượt ngân sách'
         if (lv === 'Cao' || lv === 'Nghiêm trọng') return `tác động ${lv}`
+        if (valueOf(f, 'Kết quả kiểm tra') === 'Chưa có nhận xét') return 'nội dung chưa được đọc trước'
         if (!['Đạt quy tắc', 'Không thấy vấn đề'].includes(valueOf(f, 'Kết quả kiểm tra')!)) return 'chưa đạt kiểm tra tự động'
         return null
       }

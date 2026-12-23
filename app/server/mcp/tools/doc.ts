@@ -123,7 +123,7 @@ const xemHoSo: McpTool<{ viec: string }> = {
       const per = Math.max(30, Math.floor(1800 / Math.min(t.details.length, 20)) - 40)
       out.push(quoted(REQUESTER, rows(t.details, (d) => `${short(d.name, 60)}: ${d.id === 'attachment' ? (d.value ? FILE : '') : dev.has(d.id) ? '(xem trên web)' : short(m(d.value, d.id, d.name, { field: true }), per)}`)))
     }
-    if (t.ai) out.push(`${t.ai.by === 'ai' ? 'Trợ lý AI đã đọc nội dung' : 'Kiểm tra tự động, không dùng AI'}: ${verdictLabel(t.ai.verdict, t.ai.by)}` + (t.ai.review ? '\n' + block('Nhận xét khi kiểm tra nội dung người gửi', m(t.ai.review)) : ''))
+    if (t.ai) out.push(`${t.ai.by === 'ai' ? 'Trợ lý AI đã đọc nội dung' : 'Kiểm tra tự động'}: ${verdictLabel(t.ai.verdict, t.ai.by)}` + (t.ai.review ? '\n' + block('Nhận xét khi kiểm tra nội dung người gửi', m(t.ai.review)) : ''))
     if (t.rule) out.push(`Quy tắc sàng lọc: ${t.rule.ok ? 'đạt' : 'không đạt'}${t.rule.reasons?.length ? '\n' + rows(t.rule.reasons, (x) => `- ${typed(m(x), 300)}`) : ''}`)
     if (imp) {
       const b = imp.budget

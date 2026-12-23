@@ -3,7 +3,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import type { RecordDetail, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
-import type { TaskDetailResponse } from '../../../../server/requests/types.ts'
+import type { TaskDetailResponse, VerdictBy } from '../../../../server/requests/types.ts'
 import type { ApiError } from '../../core/api-error.ts'
 import { dateTime } from '../../core/format.ts'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -23,7 +23,7 @@ import { inline } from './view.ts'
 
 type Task = Omit<TaskDetailResponse, 'form' | 'ai' | 'process' | 'initiator' | 'staffData'> & {
   form: FormFieldView[]
-  ai: { verdict: string; review: string; aiNgoai?: boolean } | null
+  ai: { verdict: string; review: string; by: VerdictBy; aiNgoai?: boolean } | null
   process?: string
   initiator?: string
   title?: string

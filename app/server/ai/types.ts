@@ -4,8 +4,6 @@ import type Anthropic from '@anthropic-ai/sdk'
 export type LlmProvider = 'ollama' | 'anthropic' | 'openai' | 'off'
 export type LlmFallback = 'anthropic' | null
 export type LlmEnv = Record<string, string | undefined>
-// Whether a model can help now: forms the system model (drafts, screening, suggestions), assistant the one behind the web assistant.
-export type AiState = { forms: boolean; assistant: boolean }
 
 export type ChatRole = 'system' | 'user' | 'assistant'
 

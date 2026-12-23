@@ -37,7 +37,7 @@ function assertFinite(value: unknown, path = '$'): void {
 const CARDS = {
   requester: [['running', 'Đề nghị đang xử lý'], ['supplement', 'Cần tôi bổ sung'], ['validDocs', 'Văn bản còn hiệu lực'],
     ['finished', 'Đề nghị kết thúc trong kỳ']],
-  reviewer: [['waiting', 'Việc đang chờ tôi'], ['quick', 'AI đánh giá "Hợp lệ", duyệt nhanh được'],
+  reviewer: [['waiting', 'Việc đang chờ tôi'], ['quick', 'Đạt kiểm tra, duyệt nhanh được'],
     ['handled', 'Tôi đã xử lý trong kỳ'], ['issued', 'Văn bản nhóm tôi cấp trong kỳ']],
   leader: [['running', 'Hồ sơ đang chạy'], ['stale', 'Hồ sơ chờ quá 3 ngày'], ['finished', 'Hồ sơ kết thúc trong kỳ'],
     ['issued', 'Văn bản đã cấp trong kỳ']],
@@ -547,7 +547,7 @@ test('lineageOf: average hours and AI warning members', () => {
   const warn = lineageOf(inp, 'process.aiWarnRate', { process: 'p' })!
   assert.deepEqual(warn.ratio, { counted: 2, of: 5 })
   assert.equal(warn.value, 40)
-  assert.deepEqual(warn.members.map((m) => m.note).sort(), ['Cần lưu ý', 'Không đủ điều kiện'])
+  assert.deepEqual(warn.members.map((m) => m.note).sort(), ['Cần xem kỹ', 'Không đủ điều kiện'])
   const none = lineageOf(inp, 'process.aiWarnRate', { process: 'q' })!
   assert.deepEqual([none.value, none.members, none.ratio], [null, [], { counted: 0, of: 0 }])
   assert.equal(lineageOf(inp, 'process.running', { process: 'p' })!.period, null)

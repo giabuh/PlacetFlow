@@ -2,7 +2,8 @@
 // Stand-in for web/src/core/api.ts under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp|nv|ql picks the user,
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail,
 // ?slow=1 answers in 1 s, ?stale=1 makes a deploy on the current version answer 409, ?stripped=1 makes an upload lose its spec,
-// ?limited=1 makes the change-impact answers say they were cut short, ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503. The canvas routes run the
+// ?limited=1 makes the change-impact answers say they were cut short, ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503,
+// ?khongAI=1 is a server without a model, ?tacDongCham=<ms> makes the impact of a task take that long. The canvas routes run the
 // server's own codec and checks on the designer's sample processes.
 import './node-shim.ts'
 import * as F from './fixtures.ts'
@@ -38,6 +39,7 @@ const params = new URLSearchParams(location.search)
 Object.assign(F.USERS, ACCOUNTS)
 const who: string = F.USERS[params.get('as')!] ? params.get('as')! : 'ctsv'
 const empty = params.has('empty')
+F.model.on = !params.has('khongAI')
 const user = F.USERS[who]
 // ?dv=cho | ?dv=goi: the public service and the counter's line (fixtures.ts hangCho). Without it they do not exist.
 let dv = params.get('dv')
@@ -159,7 +161,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (method === 'PUT' && route === '/admin/config') {
     if (!F.canConfigure(who)) throw new Error('Bạn không có quyền đổi cài đặt của tổ chức')
     const f = validateConfig(body, F.config().orgName)
-    state.config = configFrom(f, F.config().orgName)
+    state.config = { ...configFrom(f, F.config().orgName), ai: F.model.on }
     return state.config
   }
   if (get && route === '/ban-tin') return F.banTin(who)
@@ -321,7 +323,10 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     if (refusal) throw refusal
     return { ok: true, id: jobId, processInstanceId: 'pi-mock-dl-1', elementId: 'issue' }
   }
-  if (get && /^\/tasks\/[\w-]+\/impact$/.test(route)) return F.impact(route.split('/')[2])
+  if (get && /^\/tasks\/[\w-]+\/impact$/.test(route)) {
+    if (params.has('tacDongCham')) await new Promise((r) => setTimeout(r, Number(params.get('tacDongCham')) || 5000))
+    return F.impact(route.split('/')[2])
+  }
   if (get && /^\/tasks\/[\w-]+\/tuong-tu$/.test(route)) return F.similarRequests()
   if (get && route === '/hoi-dap/quyen') return F.hoiDapQuyen()
   if (route === '/tro-ly' && !get) return F.hoiDapAnswer()

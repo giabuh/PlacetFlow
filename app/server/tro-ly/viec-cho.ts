@@ -35,6 +35,9 @@ export function danhGiaDuyetNhanh(t: Partial<TaskSummary> | null | undefined, { 
     const label = LEVEL[t!.impactLevel!] ?? t!.impactLevel
     return { ok: false, lyDo: `Tác động ${label}, hãy xem riêng`, nhomLyDo: `tác động ${label}` }
   }
+  if (t?.aiVerdict === 'khong-kha-dung') {
+    return { ok: false, lyDo: 'Nội dung chưa được đọc trước, hãy xem riêng', nhomLyDo: 'nội dung chưa được đọc trước' }
+  }
   if (t?.aiVerdict !== 'hop-le') {
     return { ok: false, lyDo: 'Chưa đạt kiểm tra tự động', nhomLyDo: 'chưa đạt kiểm tra tự động' }
   }

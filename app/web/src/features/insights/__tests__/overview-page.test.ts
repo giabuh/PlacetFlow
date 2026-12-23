@@ -163,9 +163,9 @@ test('process table merges approval columns into 2-color bar + source links, fol
   assert.match(html, /2 quy trình chưa có hồ sơ trong kỳ/)
   // Zero rows stay hidden initially.
   assert.match(html, /id="quy-trinh-trong-ban"[^>]*hidden/)
-  // Phone 3-line view has "4 đang chạy" and "TB ... · AI cảnh báo 91%".
+  // Phone 3-line view has "4 đang chạy" and "TB ... · Có cảnh báo 91%".
   assert.match(html, /4 đang chạy/)
-  assert.match(html, /AI cảnh báo/)
+  assert.match(html, /Có cảnh báo/)
 
   // Clicking the fold toggle reveals the zero-activity rows.
   const page = await mountSfc('features/insights/Overview.vue', {
@@ -187,7 +187,7 @@ test('reviewer merges waiting + quick into action card with Mở hộp việc, s
     ...overview('tp', 30),
     cards: [
       { id: 'waiting', label: 'Việc đang chờ tôi', value: 3, note: '1 việc quá 3 ngày', trend: null },
-      { id: 'quick', label: 'AI đánh giá "Hợp lệ", duyệt nhanh được', value: 2, note: null, trend: null },
+      { id: 'quick', label: 'Đạt kiểm tra, duyệt nhanh được', value: 2, note: null, trend: null },
       { id: 'handled', label: 'Tôi đã xử lý trong kỳ', value: 5, note: null, trend: { prev: 2, pct: 150 } },
       { id: 'issued', label: 'Văn bản nhóm tôi cấp trong kỳ', value: 4, note: null, trend: { prev: 4, pct: 0 } },
     ],
@@ -206,7 +206,7 @@ test('reviewer merges waiting + quick into action card with Mở hộp việc, s
   })
   assert.match(page.text, /việc đang chờ bạn/)
   assert.match(page.text, /trong đó[\s\S]*2[\s\S]*duyệt nhanh được/)
-  assert.match(page.text, /AI: Hợp lệ/)
+  assert.doesNotMatch(page.text, /\bAI\b/)
   assert.match(page.text, /Tôi đã xử lý/)
   assert.match(page.text, /Văn bản phòng cấp/)
   assert.equal(page.need('so-lieu-nut-issued').props['aria-label'], 'Nguồn của Văn bản nhóm tôi cấp trong kỳ: 4, kỳ trước 4')

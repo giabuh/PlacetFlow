@@ -10,27 +10,13 @@ import { shownValue } from '../workflow/forms.ts'
 import { linkedData } from '../sources/linked.ts'
 import { loadSources } from '../sources/lookup.ts'
 import type { LinkedBlock, RuleResult } from '../sources/types.ts'
+import { verdictFrom } from './verdict.ts'
 import { readAttachment as readStoredAttachment, selectText } from '../infra/pdftext.ts'
-import type { FormProperty, ReviewDeps, ReviewField, ReviewInput, ScreeningAiResult, ScreeningConfig, ScreeningLog, ScreeningVerdict, ScreeningVerdictResult, TypedFlowableVariable } from './types.ts'
+import type { FormProperty, ReviewDeps, ReviewField, ReviewInput, ScreeningAiResult, ScreeningConfig, ScreeningLog, TypedFlowableVariable } from './types.ts'
 
-const UNREAD = 'Nội dung chưa được đọc trước, người duyệt tự đọc.'
 const MAX_FIELD = 2000
 const MAX_ATTACHMENT = 6000
 const MASKED = '[đã ẩn]'
-
-// ai: undefined = the process has no AI step, null = nobody read the content (no model, or it failed), else {flag, reason}.
-// The sentence says the result of the rules first; rulesRan false: the process has none. `by` is who the verdict comes from.
-export function verdictFrom(rule: RuleResult, ai: ScreeningAiResult | null | undefined, rulesRan = true): ScreeningVerdictResult {
-  const notes: string[] = []
-  const read = Boolean(ai && ai.boi !== 'luat')
-  if (!rule.ok) notes.push(`Không đủ điều kiện: ${rule.reasons.join('; ')}.`)
-  else if (rulesRan) notes.push('Đủ điều kiện theo quy tắc của quy trình.')
-  if (ai === null) notes.push(UNREAD)
-  else if (ai?.flag) notes.push(`${read ? 'Trợ lý AI thấy cần xem kỹ' : 'Cần xem kỹ'}: ${ai.reason}`)
-  else if (read) notes.push('Trợ lý AI đã đọc nội dung và không thấy vấn đề.')
-  const verdict: ScreeningVerdict = !rule.ok ? 'khong-du-dieu-kien' : ai === null ? 'khong-kha-dung' : ai?.flag ? 'can-luu-y' : 'hop-le'
-  return { verdict, review: notes.join(' ') || 'Không có gì cần kiểm tra.', by: rule.ok && read ? 'ai' : 'luat' }
-}
 
 // Deterministic guard before the LLM: text that addresses the system or tries to steer the outcome is
 // flagged without asking the model, so a small model cannot be talked out of it. It only escalates.

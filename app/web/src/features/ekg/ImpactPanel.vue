@@ -47,7 +47,7 @@ const old = computed(() => !!props.impact && stale(props.impact.syncedAt))
       <section v-if="bar" id="tac-dong-ngan-sach" aria-labelledby="h-impact-budget">
         <h4 id="h-impact-budget" class="text-small font-medium">Ngân sách nếu duyệt</h4>
         <div class="relative mt-1.5 flex h-3 overflow-hidden rounded-full bg-paper" role="img"
-          :aria-label="`Đã duyệt ${money((impact.budget as ImpactBudget).approved)}, ${t('hoSo')} này ${money((impact.budget as ImpactBudget).amount)}, các đề nghị khác đang chờ ${money((impact.budget as ImpactBudget).pending)}, hạn mức ${money((impact.budget as ImpactBudget).limit)}`">
+          :aria-label="`Đã duyệt ${money((impact.budget as ImpactBudget).approved)}, ${t('hoSo')} này ${money((impact.budget as ImpactBudget).amount)}, ${t('deNghi')} khác đang chờ ${money((impact.budget as ImpactBudget).pending)}, hạn mức ${money((impact.budget as ImpactBudget).limit)}`">
           <span class="bg-steel" :style="{ width: `${bar.approved}%` }"></span>
           <span :class="bar.over ? 'bg-red' : 'bg-blue'" :style="{ width: `${bar.amount}%` }"></span>
           <span class="bg-silver" :style="{ width: `${bar.pending}%` }"></span>

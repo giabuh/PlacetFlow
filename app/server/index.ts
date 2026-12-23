@@ -97,8 +97,8 @@ import { createDeXuat } from './ekg/bai-hoc-de-xuat.ts'
 import { createDanhTinh } from './tro-ly/danh-tinh.ts'
 import { createTroLyChat } from './tro-ly/chat.ts'
 import { createLamGiup } from './tro-ly/lam-giup.ts'
-import { aiState, claudeChat, effortOf, lookForModel, providerOf, webConfigOf } from './ai/llm.ts'
-import type { AiState, ChatFn, ChatMessage, ChatOptions, ChatTool, CreateAgentOptions } from './ai/types.ts'
+import { aiReady, claudeChat, effortOf, lookForModel, providerOf, webConfigOf } from './ai/llm.ts'
+import type { ChatFn, ChatMessage, ChatOptions, ChatTool, CreateAgentOptions } from './ai/types.ts'
 import { createCanCu } from './ekg/can-cu.ts'
 import { quyCheRoutes } from './ekg/quy-che-routes.ts'
 import { hopDenRoutes } from './ekg/hop-den-routes.ts'
@@ -198,7 +198,7 @@ type BaseCtx = {
   suggestClarification: typeof agent.suggestClarification
   webSuggestClarification: typeof agent.suggestClarification
   internalWebSurfaceToken: string
-  aiState: () => AiState
+  aiReady: () => boolean
   reviewContent: typeof screenContent
   canvasRead: typeof packageToGraph
   canvasCheck: typeof checkGraph
@@ -403,7 +403,7 @@ const routeDeps: AppDeps = isolatedAi ? { ...deps, chat: deps.chat ?? systemAgen
 
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps: routeDeps, aiLimit, words, w, W,
-  draftForm, suggestClarification, webSuggestClarification, internalWebSurfaceToken, aiState: () => aiState(env), reviewContent, canvasRead, canvasCheck,
+  draftForm, suggestClarification, webSuggestClarification, internalWebSurfaceToken, aiReady: () => aiReady(env), reviewContent, canvasRead, canvasCheck,
   onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, hopDenOutbox, live, liveTiming: deps.liveTiming, lienThong, phieu, shown, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyWeb, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc,
   reissue: deps.reissue ?? reissue, reissueFields: deps.reissueFields ?? reissueFields, tokenFor, verifyUser } as Ctx
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))

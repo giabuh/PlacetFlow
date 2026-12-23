@@ -400,7 +400,7 @@ function download() {
         </template>
         <div v-else-if="tab === 'page'" class="grid gap-5 md:grid-cols-2">
           <div class="flex flex-col gap-4">
-            <StudioSuggestion v-if="config.ai.forms" :current="current" :candidate="candidate" :destinations="destinationNames" @accept="current.source.page=$event" />
+            <StudioSuggestion v-if="config.ai" :current="current" :candidate="candidate" :destinations="destinationNames" @accept="current.source.page=$event" />
             <UiField id="studio-context" label="Tiêu đề phần thông tin"><input id="studio-context" v-model="page.context" :class="input" maxlength="96" /></UiField>
             <UiField id="studio-heading" label="Tiêu đề phần nhập liệu"><input id="studio-heading" v-model="page.heading" :class="input" maxlength="96" /></UiField>
             <UiField id="studio-button" label="Nhãn nút hoàn thành"><input id="studio-button" v-model="page.button" :class="input" maxlength="32" /></UiField>

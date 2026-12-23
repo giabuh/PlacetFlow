@@ -19,8 +19,7 @@ import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, pr
 import { endWord, flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.ts'
 import { readAttachment, KEY } from '../infra/pdftext.ts'
 import { screenUpload } from '../infra/scan.ts'
-import { verdictFrom } from './screening.ts'
-import { verdictBy } from './verdict.ts'
+import { verdictBy, verdictFrom } from './verdict.ts'
 import { linkedData, ruleOf, staffData } from '../sources/linked.ts'
 import { runLookups, loadSources } from '../sources/lookup.ts'
 import type { LinkedBlock, RuleResult, SourceRegistry } from '../sources/types.ts'
@@ -192,6 +191,9 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
   }
   const ran = Boolean(config.screeningRule)
   const verdict = verdictFrom(rule, ai, ran)
+  // The rule only knows that the supplier is missing. The process that adds one is named to whoever can open it here.
+  const newSupplier = looked.some((v) => v.name === 'ncc_found' && v.value === false) && (await processCatalog(req.user, req.log)).find((p) => p.key === 'dang-ky-nha-cung-cap')
+  if (newSupplier) nextSteps.push(`Bạn có thể gửi "${newSupplier.name}" trước, rồi quay lại ${await w('deNghi')} này.`)
   if (!rule.ok) nextSteps.push(`Điều kiện trong ${await w('hoSo')} hiện chưa đạt. Hãy liên hệ ${await w('donVi')} xử lý để kiểm tra hoặc làm rõ.`)
   if (ai?.flag) nextSteps.push(`Hãy kiểm tra lại nội dung theo cảnh báo; ${await w('nguoiDuyet')} sẽ quyết định.`)
   if (ai === null && rule.ok) nextSteps.push(`Bạn có thể gửi ${await w('deNghi')} ngay.`)
@@ -632,6 +634,10 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
       // Neither the verdict nor the impact may show here, not even as the reason a request was left out.
       if (fieldAccess((await deviceInfoOf(svc, task.processDefinitionId)).taskFields, task.taskDefinitionKey, form).restricted) {
         skipped.push({ id: task.id, message: `Bước này chỉ xem được một phần ${await w('hoSo')}, hãy mở từng ${await w('hoSo')} để duyệt` })
+        continue
+      }
+      if (verdict === 'khong-kha-dung') {
+        skipped.push({ id: task.id, message: `Nội dung ${await w('hoSo')} chưa được đọc trước, hãy xem từng ${await w('hoSo')}` })
         continue
       }
       if (verdict !== 'hop-le') {
