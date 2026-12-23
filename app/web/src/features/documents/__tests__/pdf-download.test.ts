@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ref } from 'vue'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { taskDetail } from '../../../../dev/fixtures.ts'
 import { NAVIGATE, RELOAD, RUN } from '../../../core/run.ts'
 
 const DOC = {
@@ -18,7 +19,8 @@ const DOC = {
 }
 
 type FakeLink = { tag: string; href?: string; download?: string; appended?: boolean; clicked?: boolean; removed?: boolean; click: () => void; remove: () => void }
-type MockEnv = { made: [string, unknown][]; revoked: string[]; opened: unknown[][]; links: FakeLink[]; installDoc: () => void }
+type FakeTab = { closed: boolean; location: { href: string }; document: { title: string }; close: () => void }
+type MockEnv = { tabs: FakeTab[]; block: () => void; made: [string, unknown][]; revoked: string[]; opened: unknown[][]; links: FakeLink[]; installDoc: () => void }
 
 function withBrowserMocks(fn: (env: MockEnv) => Promise<void> | void) {
   const realUrl = { create: URL.createObjectURL, revoke: URL.revokeObjectURL }
@@ -26,10 +28,17 @@ function withBrowserMocks(fn: (env: MockEnv) => Promise<void> | void) {
   const made: [string, unknown][] = []
   const revoked: string[] = []
   const opened: unknown[][] = []
+  const tabs: FakeTab[] = []
+  let blocked = false
   const links: FakeLink[] = []
   URL.createObjectURL = (b: Blob | MediaSource) => { const u = `blob:pdf-${made.length + 1}`; made.push([u, b]); return u }
   URL.revokeObjectURL = (u: string) => { revoked.push(u) }
-  globalThis.window = { ...(realWin ?? {}), open: (...args: unknown[]) => { opened.push(args) } } as unknown as Window & typeof globalThis
+  globalThis.window = { ...(realWin ?? {}), open: (...args: unknown[]) => {
+    opened.push(args)
+    if (blocked) return null
+    tabs.push({ closed: false, location: { href: '' }, document: { title: '' }, close() { this.closed = true } })
+    return tabs.at(-1)
+  } } as unknown as Window & typeof globalThis
   const installDoc = () => {
     (globalThis.document as unknown as { createElement: (tag: string) => FakeLink }).createElement = (tag: string) => {
       const a: FakeLink = { tag, click() { this.clicked = true }, remove() { this.removed = true } }
@@ -38,7 +47,7 @@ function withBrowserMocks(fn: (env: MockEnv) => Promise<void> | void) {
     }
     ;(globalThis.document as unknown as { body: { append: (a: FakeLink) => void } }).body = { append: (a: FakeLink) => { a.appended = true } }
   }
-  return Promise.resolve(fn({ made, revoked, opened, links, installDoc })).finally(() => {
+  return Promise.resolve(fn({ tabs, block: () => { blocked = true }, made, revoked, opened, links, installDoc })).finally(() => {
     URL.createObjectURL = realUrl.create
     URL.revokeObjectURL = realUrl.revoke
     globalThis.window = realWin
@@ -47,8 +56,8 @@ function withBrowserMocks(fn: (env: MockEnv) => Promise<void> | void) {
 
 test('Documents.vue: "Tải PDF" downloads VB-YYYY-XXXX.pdf and revokes the URL; "Xem PDF" opens a tab and revokes later', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  await withBrowserMocks(async ({ made, revoked, opened, links, installDoc }) => {
-    const blob = { size: 42 }
+  await withBrowserMocks(async ({ tabs, made, revoked, opened, links, installDoc }) => {
+    const blob = { size: 42, type: 'application/pdf' }
     const calls: string[] = []
     const callApi = async (path: string) => {
       calls.push(path)
@@ -74,7 +83,8 @@ test('Documents.vue: "Tải PDF" downloads VB-YYYY-XXXX.pdf and revokes the URL;
     assert.deepEqual(revoked, ['blob:pdf-1'])
 
     await page.press('Xem PDF')
-    assert.deepEqual(opened, [['blob:pdf-2', '_blank', 'noopener']])
+    assert.deepEqual(opened, [['', '_blank']])
+    assert.equal(tabs[0].location.href, 'blob:pdf-2')
     assert.deepEqual(revoked, ['blob:pdf-1'])
     t.mock.timers.tick(60_000)
     assert.deepEqual(revoked, ['blob:pdf-1', 'blob:pdf-2'])
@@ -85,8 +95,8 @@ test('Documents.vue: "Tải PDF" downloads VB-YYYY-XXXX.pdf and revokes the URL;
 
 test('RequestTrack.vue: recipient page offers both "Tải PDF" (named by document code) and "Xem văn bản" (new tab)', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  await withBrowserMocks(async ({ revoked, opened, links, installDoc }) => {
-    const blob = { size: 99 }
+  await withBrowserMocks(async ({ tabs, revoked, opened, links, installDoc }) => {
+    const blob = { size: 99, type: 'application/pdf' }
     const docId = 'ab5b9900-2222-4444-8888-000000000002'
     const callApi = async (path: string) => {
       if (path === '/requests/p1/timeline') {
@@ -125,9 +135,58 @@ test('RequestTrack.vue: recipient page offers both "Tải PDF" (named by documen
     assert.deepEqual(revoked, ['blob:pdf-1'])
 
     await page.press('Xem văn bản')
-    assert.deepEqual(opened, [['blob:pdf-2', '_blank', 'noopener']])
+    assert.deepEqual(opened, [['', '_blank']])
+    assert.equal(tabs[0].location.href, 'blob:pdf-2')
     t.mock.timers.tick(60_000)
     assert.deepEqual(revoked, ['blob:pdf-1', 'blob:pdf-2'])
     page.unmount()
   })
 })
+
+type Page = Awaited<ReturnType<typeof mountSfc>> & { unmount: () => void }
+const TIMELINE = { processInstanceId: 'p1', process: 'Quy trình', title: 'Mua giấy in', status: 'Đã duyệt', done: true, running: false, taskId: null, documentId: DOC.id, steps: [], progress: null, events: [], seals: [] }
+// The three screens that open a file they must fetch first: what each needs, and the button that opens it.
+const SCREENS = [
+  { file: 'features/documents/Documents.vue', button: 'Xem PDF', props: {} },
+  { file: 'features/requests/RequestTrack.vue', button: 'Xem văn bản', props: { id: 'p1', leader: false } },
+  { file: 'features/requests/TaskDetail.vue', button: 'bao-gia.pdf', props: { task: { ...taskDetail('task-1'), details: [{ id: 'attachment', name: 'Báo giá', value: '0b6f3c1e-2d4a-4b8c-9e1f-3a5b7c9d1e2f/bao-gia.pdf' }] } } },
+]
+for (const { file, button, props } of SCREENS) {
+  const mount = async (settle: () => Promise<unknown>) => {
+    const failures: string[] = []
+    const page = await mountSfc(file, { busy: '', ...props,
+      callApi: async (path: string) => path === '/documents' ? [DOC] : path.endsWith('/timeline') ? TIMELINE : /^\/(documents\/.*\/pdf|files\/)/.test(path) ? settle() : {},
+      provide: { [RUN]: async (_label: string, fn: () => unknown) => { try { return await fn() } catch (e) { failures.push((e as Error).message) } }, [RELOAD]: ref(0), [NAVIGATE]: () => {} },
+    } as Parameters<typeof mountSfc>[1]) as Page
+    await page.settle()
+    return { page, failures }
+  }
+  const pdf = async () => ({ size: 1, type: 'application/pdf' })
+
+  test(`${file}: a blocked tab is told, with a link that opens the file`, () => withBrowserMocks(async ({ block, revoked }) => {
+    const { page } = await mount(pdf)
+    block()
+    await page.press(button)
+    await page.settle()
+    assert.match(page.text, /Trình duyệt đã chặn thẻ mới/)
+    assert.ok(page.find((x) => x.href === 'blob:pdf-1' && x.target === '_blank'))
+    page.unmount()
+    assert.deepEqual(revoked, ['blob:pdf-1'])
+  }))
+
+  test(`${file}: the tab is made by the press; it is closed when the file does not come or the screen is left`, () => withBrowserMocks(async ({ tabs, made }) => {
+    let settle!: { yes: (b: unknown) => void; no: (e: Error) => void }
+    const { page, failures } = await mount(() => new Promise((yes, no) => { settle = { yes, no } }))
+    await page.press(button)
+    assert.deepEqual([tabs.length, tabs[0].location.href, tabs[0].closed], [1, '', false])
+    settle.no(new Error('Không tìm thấy tệp'))
+    await page.settle()
+    assert.deepEqual([tabs[0].closed, failures], [true, ['Không tìm thấy tệp']])
+    await page.press(button)
+    page.unmount()
+    assert.equal(tabs[1].closed, true)
+    settle.yes(await pdf())
+    await page.settle()
+    assert.equal(made.length, 0)
+  }))
+}

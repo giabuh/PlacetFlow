@@ -13,9 +13,3 @@ export function saveBlob(blob: Blob, filename: string): void {
   a.remove?.()
   setTimeout(() => URL.revokeObjectURL(url), 0)?.unref?.()
 }
-
-export function openBlob(blob: Blob, revokeAfterMs = 60_000): void {
-  const url = URL.createObjectURL(blob)
-  window.open(url, '_blank', 'noopener')
-  setTimeout(() => URL.revokeObjectURL(url), revokeAfterMs)?.unref?.()
-}

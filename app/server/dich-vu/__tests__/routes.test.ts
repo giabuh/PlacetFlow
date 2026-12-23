@@ -202,6 +202,25 @@ test('a malformed number or a missing field is refused before any row exists', a
   assert.equal(starts().length, 0)
 })
 
+test('a form that asks for a file, a photo or a signature gives no number, whatever was sent', async (t) => {
+  const form = (id: string) => [{ id: 'cccd', name: 'Số căn cước', writable: true, required: true, type: 'string' }, { id, name: 'Giấy tờ', writable: true, required: false, type: 'string' }]
+  const kinds = (o: object) => bpmn(['quay1', 'Tiếp nhận']).replace('<startEvent', `<dataObject id="deviceFields"><extensionElements><flowable:value>${JSON.stringify(o)}</flowable:value></extensionElements></dataObject><startEvent`)
+  const key = '0b6f3c1e-2d4a-4b8c-9e1f-3a5b7c9d1e2f/a.png'
+  for (const [id, xml, value, status] of [['attachment', kinds({}), key, 409], ['anh', kinds({ anh: 'photo' }), JSON.stringify([key]), 409], ['ky', kinds({ ky: 'signature' }), key, 409], ['ghiChu', kinds({}), 'x', 201]] as const) {
+    const x = await dungDichVu({ form: form(id), bpmnXml: xml })
+    t.after(() => x.app.close())
+    for (const values of [{ cccd: RAW }, { cccd: RAW, [id]: value }]) {
+      x.reset()
+      x.state.user = { username: 'kiosk-1', roles: ['kiosk'] }
+      const doors = [await x.app.inject({ method: 'POST', url: '/public/dich-vu/ho-tich/phieu', payload: { values, thu: x.giai() } })]
+      if (status === 409) doors.push(await x.app.inject({ method: 'POST', url: '/api/dich-vu/ho-tich/phieu', headers: { authorization: 'Bearer test' }, payload: { values } }))
+      for (const res of doors) assert.equal(res.statusCode, status, id + ' ' + res.body)
+      assert.equal(x.so.rows.length, status === 201 ? 1 : 0)
+      assert.equal(x.state.paths.filter((p) => p.path === '/workflow/runtime/process-instances' && p.method === 'POST').length, status === 201 ? 1 : 0)
+    }
+  }
+})
+
 test('a release replaced or withdrawn since the list was read issues no number, and the next look reads the list again', async (t) => {
   const [old, released] = ['pfapp-1111111111111111:1:a', 'pfapp-1111111111111111:2:b']
   dv.definitionId = old

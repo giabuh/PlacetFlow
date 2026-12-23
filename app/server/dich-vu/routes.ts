@@ -80,6 +80,9 @@ export function dichVuRoutes(app: FastifyInstance, ctx: Ctx): void {
     // The list of services may be older than the last publication. After a refusal the next look reads it again.
     await requireActive(gw, svc, dv.definitionId, W).catch((err) => { dichVu.reset(); throw err })
     const props = await startForm(svc, dv.definitionId)
+    // Nobody here has an account, so no upload can be checked as the sender's own. Publishing refuses such a form; this holds for one deployed
+    // any other way.
+    if (props.some((p) => p.id === 'attachment' || p.device === 'photo' || p.device === 'signature')) throw new HttpError(409, 'Dịch vụ này cần nộp tệp nên chưa lấy số ở đây được. Mời bạn hỏi tại quầy hướng dẫn.')
     const draft = validateDraft(props, raw, false)
     const taken = intakeOrThrow(dv.config, dv.key, draft.values)
     if (!taken.identity) throw new HttpError(400, 'Cần điền số định danh để lấy số')

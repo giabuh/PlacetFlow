@@ -2,6 +2,7 @@
 // What one viewer may see of an application and of one of its cases. Pure: the routes read the engine and pass facts in.
 // Rules add up over the roles a viewer really has on a case. The presentation (giaoDien) is never consulted for a right.
 import { contextOf, resolveApp, slot, type App, type FlowField, type ResolvedBlock, type ResolvedPage } from '../studio/app.ts'
+import { KEY as STORED } from '../infra/pdftext.ts'
 import { hasApprover, parseTrail } from '../requests/instances.ts'
 import { shownValue } from '../workflow/forms.ts'
 import { defaultWorkspace } from '../studio/workspace.ts'
@@ -64,12 +65,13 @@ export const canAct = (def: Definition, step: string, initiator: unknown, userna
 
 export const isNumeric = (type: string | undefined): boolean => type === 'long' || type === 'integer' || type === 'double'
 const EMPTY = new Set<unknown>([undefined, null, ''])
+const photosOf = (raw: unknown): unknown[] | null => { try { const keys: unknown = JSON.parse(String(raw)); return Array.isArray(keys) ? keys : null } catch { return null } }
 function valueOf(def: Definition, f: FlowField, raw: unknown): RecordValue {
   if (EMPTY.has(raw)) return null
-  // A storage key never leaves here. The file itself is opened from the task (GET /api/files ?task=).
+  // A storage key never leaves here. The file itself is opened by its field (fileOf).
   if (f.type === 'file') return typeof raw === 'string' && raw.includes('/') ? raw.slice(raw.lastIndexOf('/') + 1) : 1
   if (f.type === 'signature') return 1
-  if (f.type === 'photo') { try { const keys: unknown = JSON.parse(String(raw)); return Array.isArray(keys) ? keys.length : 1 } catch { return 1 } }
+  if (f.type === 'photo') return photosOf(raw)?.length ?? 1
   if (isNumeric(f.type)) { const n = Number(raw); return Number.isFinite(n) ? n : String(raw) }
   if (f.type === 'date') return String(raw) // sorted, grouped and put on a calendar as it is; the page writes dd/mm/yyyy
   const shown = shownValue({ type: f.type, enumValues: def.choices.get(f.id) }, raw)
@@ -78,6 +80,14 @@ function valueOf(def: Definition, f: FlowField, raw: unknown): RecordValue {
 // Every readable field is present, null while nothing was entered, so an absent one means "not yours to see".
 export const project = (def: Definition, may: Set<string>, vars: Record<string, unknown>): Record<string, RecordValue> =>
   Object.fromEntries([...fieldsOf(def).values()].filter((f) => may.has(f.id)).map((f) => [f.id, valueOf(def, f, Object.hasOwn(vars, f.id) ? vars[f.id] : null)]))
+
+// Where the file of one readable field is stored; at counts the photos of a field, the others hold one file. null for anything else: a
+// field that is not this viewer's, one of another kind whatever its value looks like, no value, a value that is not an upload.
+export function fileOf(def: Definition, may: Set<string>, vars: Record<string, unknown>, id: string, at: number): string | null {
+  const type = may.has(id) && Object.hasOwn(vars, id) ? fieldsOf(def).get(id)?.type : undefined
+  const key = type === 'photo' ? photosOf(vars[id])?.[at] : (type === 'file' || type === 'signature') && at === 0 ? vars[id] : null
+  return typeof key === 'string' && STORED.test(key) ? key : null
+}
 
 // registers: those the viewer may open on the register screen; its own rule decides, a page only shows one.
 export type Viewer = Grants & { roles: readonly string[]; canStart: boolean; registers: ReadonlySet<string> }

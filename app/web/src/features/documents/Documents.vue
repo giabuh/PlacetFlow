@@ -12,7 +12,9 @@ import { filterRows } from '../../ui/table.ts'
 import { toast } from '../../ui/toast.ts'
 import { date, shortDateTime, dateTime } from '../../core/format.ts'
 import { LOAI_THU_HOI, docCode as codeFor } from './thu-hoi.ts'
-import { openBlob, pdfFilename, saveBlob } from './pdf.ts'
+import BlockedTab from './BlockedTab.vue'
+import { useOpenFile } from './open-file.ts'
+import { pdfFilename, saveBlob } from './pdf.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -66,9 +68,8 @@ const download = (d: DocItem) => run('Đang tải PDF…', async () => {
   saveBlob(await props.callApi<Blob>(`/documents/${d.id}/pdf`), pdfFilename(d.id, d.issued_at))
 })
 
-const viewPdf = (d: DocItem) => run('Đang mở PDF…', async () => {
-  openBlob(await props.callApi<Blob>(`/documents/${d.id}/pdf`))
-})
+const { blocked, open } = useOpenFile()
+const viewPdf = (d: DocItem) => run('Đang mở PDF…', () => open(d.id, pdfFilename(d.id, d.issued_at), () => props.callApi<Blob>(`/documents/${d.id}/pdf`)))
 
 function startRevoke(d: DocItem) {
   revoking.value = d
@@ -256,6 +257,7 @@ watch(inject(RELOAD)!, load)
           <UiButton size="sm" :disabled="!!busy" @click="download(d)">Tải PDF</UiButton>
           <a :href="`/v/${d.id}`" target="_blank" rel="noopener"
             class="inline-flex h-8 items-center rounded-button border border-ash bg-canvas px-2.5 text-small font-medium text-charcoal hover:bg-paper">Mở trang kiểm chứng</a>
+          <BlockedTab v-if="blocked?.id === d.id" :url="blocked.url" class="w-full" />
           <details v-if="d.can_revoke || d.can_reissue" class="w-full">
             <summary class="cursor-pointer py-2 text-small font-medium text-steel">Quản lý hiệu lực</summary>
             <UiButton v-if="d.can_revoke" class="ml-auto" variant="link-danger" size="sm" :disabled="!!busy" @click="startRevoke(d)">Thu hồi</UiButton>

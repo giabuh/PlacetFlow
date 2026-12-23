@@ -32,6 +32,7 @@ export type RecordRow = {
   step: { id: string; name: string } | null // null once the case has ended
   // cancelled: ended without a decision (withdrawn, expired, ticket not used). Nobody refused it.
   outcome: 'open' | 'approved' | 'rejected' | 'cancelled'
+  ending: string | null // how it ended, in the one word every screen uses (workflow/progress.ts endWord)
   startedAt: string
   since: string | null // when the open step began
   endedAt: string | null

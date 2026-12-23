@@ -2,11 +2,12 @@
 // The applications generated from the deployed workflows, for the signed-in person: which ones they have, the pages they may
 // open and the cases they may see. Read only. Everything is decided here, before it is sent (access.ts holds the rules).
 // Someone with no part in an application or a case gets the 404 an unknown one gets.
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { phieuEvents } from '../ekg/phieu.ts'
 import { HttpError } from '../errors.ts'
 import type { Ctx } from '../index.ts'
 import type { AuthUser } from '../infra/platform.ts'
+import { sendStored } from '../infra/stored-file.ts'
 import { AUTO } from '../insights/operations.ts'
 import { decisionVerb, trailLine, vnDay } from '../insights/overview.ts'
 import { t } from '../org/terms.ts'
@@ -23,12 +24,13 @@ import { defaultWorkspace, scopes, type Scope } from '../studio/workspace.ts'
 import { parseXml } from '../workflow/bpmn.ts'
 import { HANG_CHO } from '../workflow/cong-khai.ts'
 import { ADMIN_ROLE, manages } from '../workflow/ownership.ts'
-import { outcomeOf } from '../workflow/progress.ts'
+import { endWord, outcomeOf } from '../workflow/progress.ts'
 import { showDay } from '../workflow/day.ts'
+import { newestDefinitions } from '../workflow/newest.ts'
 import { isStudioKey, isSystemProcess, keyOf } from '../workflow/system.ts'
 import { fieldAccess } from '../workflow/task-fields.ts'
 import type { FlowableProcessDefinition } from '../workflow/types.ts'
-import { canAct, fieldsOf, isNumeric, pagesFor, project, readable, rolesOn, type Grants } from './access.ts'
+import { canAct, fieldsOf, fileOf, isNumeric, pagesFor, project, readable, rolesOn, type Grants } from './access.ts'
 import { readDefinition, type Definition } from './definition.ts'
 import type { MeasureGroup, MeasurePage, RecordDetail, RecordPage, RecordRow, WorkspaceSummary, WorkspaceView } from './types.ts'
 
@@ -43,6 +45,7 @@ const FIELD = /^[A-Za-z_]\w{0,63}$/
 // A measure by field names this many values. The others share one group, whose key no trimmed value can have.
 const GROUPS = 20
 const REST = ' rest'
+// A group holds cases that were approved and cases nobody had to approve, so its name says the part they share.
 const OUTCOME = { approved: 'Hoàn thành', rejected: 'Từ chối', cancelled: 'Đã hủy' }
 
 // The definition new cases of an application start on: every application, or the one named. A release store plugs in here.
@@ -61,14 +64,8 @@ export const latestDefinitions = (gw: Ctx['gw']): CurrentDefinitions => async (s
     return { ...open, ...(!isStudioKey(d.key) && { closed: true as const }) }
   }))
   if (key !== undefined) return usable((await read(`key=${enc(key)}&latest=true`)).data)
-  const out: FlowableProcessDefinition[] = []
-  for (let start = 0; start < CAP;) {
-    const page = await read(`latest=true&size=100&sort=key${start ? '&start=' + start : ''}`)
-    out.push(...page.data)
-    start += page.data.length
-    if (!page.data.length || start >= (page.total ?? 0)) break
-  }
-  return usable(out)
+  // By key: applications of one name keep their places from one read to the next.
+  return usable((await newestDefinitions(gw, svc)).sort((a, b) => (a.key < b.key ? -1 : 1)))
 }
 // Default: the engine does not know which release of the Studio store is active, so those keys are left out until the store answers.
 const withoutReleases = (latest: CurrentDefinitions): CurrentDefinitions => async (svc, key) => (await latest(svc, key)).filter((d) => !isStudioKey(d.key))
@@ -125,7 +122,7 @@ const inScope = (r: RecordRow, scope: Scope): boolean => scope === 'all' || (sco
 const stageOf = (r: RecordRow): string => r.step?.id ?? r.outcome
 
 export function workspaceRoutes(app: FastifyInstance, ctx: Ctx, current: CurrentDefinitions = withoutReleases(latestDefinitions(ctx.gw))): void {
-const { gw, bffToken, rawXml, words } = ctx
+const { gw, bffToken, getFile, rawXml, words } = ctx
 
 const noApp = () => new HttpError(404, 'Không tìm thấy ứng dụng')
 const noCase = async () => new HttpError(404, `Không tìm thấy ${t(await words(), 'hoSo')}`)
@@ -240,7 +237,7 @@ function rowOf(c: Case, { def, grants }: Access, user: AuthUser, tasks: Tasks, m
     id: c.id, title: values.title ? String(values.title) : def.workspace?.subject || def.flow.name || def.flow.key,
     // An open case with no task is in an automatic step, named as on the operations board.
     step: c.end ? null : task ? { id: task.taskDefinitionKey, name: task.name || task.taskDefinitionKey } : { id: AUTO, name: 'Hệ thống đang xử lý' },
-    outcome: c.end ? outcomeOf(c.endId) : 'open',
+    outcome: c.end ? outcomeOf(c.endId) : 'open', ending: c.end ? endWord(c.endId, c.vars) : null,
     startedAt: c.start, since: iso(task?.createTime), endedAt: c.end, mine: grants.starter, taskId: own?.id ?? null, values,
   }
 }
@@ -449,23 +446,19 @@ app.get('/api/workspaces/:key/measure', async (req): Promise<MeasurePage> => {
   return { groups: list, ...total, truncated }
 })
 
-app.get('/api/workspaces/:key/records/:id', async (req): Promise<RecordDetail> => {
+// One case for one person, by its own definition. One answer for a case that is not there and one that is not theirs, or the difference
+// would tell which ids exist: absent, which whatever is refused inside a case answers too.
+async function openCase(svc: string, req: FastifyRequest): Promise<{ c: Case; access: Access; holding: Tasks; absent: () => Promise<HttpError> }> {
   const { user } = req
   const key = keyParam(req), { id } = req.params as { id: string }
-  const svc = await bffToken()
   const d = CASE.test(id) ? await currentOf(svc, key) : null
   if (!d) throw await noCase()
   const [latest, found, did] = await Promise.all([definitionOf(svc, d.id).catch((e) => { if (statusOf(e) !== 503) throw e; return e as HttpError }),
     single(svc, id), completed(svc, user, { processInstanceId: id })])
-  // One answer for a case that is not there and one that is not theirs, or the difference would tell which ids exist.
   const absent = async () => latest instanceof Error && maybeManager(user) ? latest : noCase()
   const [c] = found ? did.mark([found]) : []
   if (!c || c.key !== key) throw await absent()
-  const [mine, tasks] = await Promise.all([
-    held(svc, user, { processInstanceId: id }),
-    c.end ? [] : tasksOf(svc, id),
-  ])
-  const own = mine.rows.filter((x) => x.processInstanceId === id)
+  const own = (await held(svc, user, { processInstanceId: id })).rows.filter((x) => x.processInstanceId === id)
   const manager = !(latest instanceof Error) && !d.lost && manages(user.roles, latest.managers)
   const def = await definitionOf(svc, c.definition).catch(async (e) => {
     const part = manager || own.length > 0 || tookPart(c, user)
@@ -474,8 +467,30 @@ app.get('/api/workspaces/:key/records/:id', async (req): Promise<RecordDetail> =
   const holding = byCase(own)
   const access = accessTo(def, c, user, manager, holding)
   if (!sees(access)) throw await absent()
-  return { row: rowOf(c, access, user, byCase(tasks), holding), events: await eventsOf(svc, c, access, user, await words()) }
+  return { c, access, holding, absent }
+}
+
+app.get('/api/workspaces/:key/records/:id', async (req): Promise<RecordDetail> => {
+  const { user } = req
+  const svc = await bffToken()
+  const { c, access, holding } = await openCase(svc, req)
+  const [tasks, events] = await Promise.all([c.end ? [] : tasksOf(svc, c.id), words().then((terms) => eventsOf(svc, c, access, user, terms))])
+  return { row: rowOf(c, access, user, byCase(tasks), holding), events }
 })
+
+// The file of one field of a case, for who reads that field on that case (readable). The address names the field, never the key: a caller
+// cannot ask for a file the case does not hold.
+app.get('/api/workspaces/:key/records/:id/files/:field', sendFile)
+app.get('/api/workspaces/:key/records/:id/files/:field/:at', sendFile)
+async function sendFile(req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
+  const { field, at = '0' } = req.params as { field: string; at?: string }
+  const svc = await bffToken()
+  const { c, access: { def, grants }, absent } = await openCase(svc, req)
+  const key = /^\d$/.test(at) ? fileOf(def, readable(def, grants), c.vars, field, Number(at)) : null
+  if (!key) throw await absent()
+  const res = await getFile(key.split('/').map(enc).join('/')).catch(async (e) => { throw statusOf(e) === 404 ? await absent() : e })
+  return sendStored(reply, res, key)
+}
 
 // The timeline of GET /api/requests/:pid/timeline. The sender reads it there with the names of who decided, and a manager reads the
 // same lines in the overview, so both get it whole. The task screen shows a handler no trail: they get what happened at each step

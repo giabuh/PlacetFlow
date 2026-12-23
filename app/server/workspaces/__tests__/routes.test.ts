@@ -418,6 +418,7 @@ test('a case that ended without a decision is cancelled, not refused', async (t)
   for (const [i, endId] of [[0, undefined], [1, 'end-expired'], [3, 'end-rejected']] as const) Object.assign(state.cases[i], { task: undefined, end: '2026-12-06T01:00:00Z', endId })
   const { rows, counts } = (await get<RecordPage>('quan.ly', at + '/records')).body
   assert.deepEqual(Object.fromEntries(rows.map((r) => [r.id, r.outcome])), { c1: 'cancelled', c2: 'cancelled', c3: 'approved', c4: 'rejected' })
+  assert.deepEqual(Object.fromEntries(rows.map((r) => [r.id, r.ending])), { c1: 'Đã hủy', c2: 'Đã hủy', c3: 'Đã duyệt', c4: 'Từ chối' })
   assert.deepEqual([counts.approved, counts.rejected, counts.cancelled], [1, 1, 2])
   assert.deepEqual((await get<RecordPage>('quan.ly', at + '/records?stage=cancelled')).body.rows.map((r) => r.id).sort(), ['c1', 'c2'])
 })
