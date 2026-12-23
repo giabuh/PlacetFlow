@@ -91,6 +91,10 @@ test('a workflow with rules, a branch and an approval is published, updated by p
   assert.deepEqual([s.releases[1].source.graph.process.workspace!.palette, s.releases[1].source.graph.process.name], ['teal', 'Mượn thiết bị'])
   const history = (await s.call('/' + id + '/releases')).body
   assert.deepEqual(history.releases.map((r: { revision: number; scope: string; steps: string[] }) => [r.revision, r.scope, r.steps]), [[2, 'page', ['Kiểm soát duyệt', 'Giao thiết bị']], [1, 'all', ['Kiểm soát duyệt', 'Giao thiết bị']]])
+  // A release from before the store kept them has neither.
+  Object.assign(s.releases[0], { published_at: null, published_by: null })
+  assert.deepEqual((await s.call('/' + id + '/releases')).body.releases.map((r: { published_at: string | null; published_by: string | null }) => [r.published_at, r.published_by]),
+    [['2026-12-23T02:00:00+00:00', 'Quản lý Một'], [null, null]])
 
   s.state.tasks = ['staff1']
   assert.deepEqual((await s.call('/' + id + '/migration-preview', { revision: 2, base: 2, target: 1 })).body.rows.map((r: { name: string; reason: string | null }) => [r.name, r.reason]), [['Giao thiết bị', null]])
@@ -157,7 +161,7 @@ test('publication stops when the draft, the group, the manager or another publis
   s.state.beforePatch = () => { s.apps[0].pending ??= { token: 'another', scope: 'all', base: null, source: s.apps[0].source, artifact: '' } }
   assert.equal((await publish()).status, 409)
   assert.equal(s.deployments.length, 0)
-  s.state.user = { id: 'u2', username: 'khac', roles: s.state.user.roles }
+  s.state.user = { id: 'u2', username: 'khac', name: 'Khác', roles: s.state.user.roles }
   assert.equal((await publish()).status, 404)
 })
 
@@ -238,4 +242,19 @@ test('enrollment pages, the guest form and the enrollment assistant do not open 
   assert.equal((await s.call('/' + id + '/guest', { revision: 1, base: 1, previous: null, page: null })).status, 404)
   assert.equal((await s.call('/' + id + '/suggest', { revision: 1, base: 1, source, goal: 'x' })).status, 404)
   assert.equal((await s.call('/' + id + '/export')).body.format, 'placetflow-application/2')
+})
+
+test('an old release that no longer passes the checks is not put back in use, and the answer says what to do instead', async () => {
+  const s = await studio()
+  const { id, source } = await s.create()
+  await s.call('/' + id + '/publish', { revision: 1, base: null, scope: 'all' })
+  source.graph.process.name = 'Nhập hàng'
+  await s.call('/' + id + '/save', { revision: 1, base: 1, source })
+  await s.call('/' + id + '/publish', { revision: 2, base: 1, scope: 'all' })
+  // As if released before a rule that it breaks.
+  s.releases[0].source.graph.edges = s.releases[0].source.graph.edges.slice(1)
+  const back = await s.call('/' + id + '/rollback', { revision: 2, base: 2, target: 1 })
+  assert.equal(back.status, 400)
+  assert.match(back.body.message, /^Bản 1 không dùng lại được.*Hãy sửa trong bản nháp rồi xuất bản bản mới\.$/)
+  assert.equal(s.apps[0].active, 2)
 })

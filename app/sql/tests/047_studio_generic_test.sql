@@ -3,7 +3,7 @@
 BEGIN;
 INSERT INTO api.vai_tro (ma, ten) VALUES ('zz-a', 'A'), ('zz-b', 'B'), ('zz-c', 'C'), ('zz-d', 'D'), ('zz-e', 'E');
 INSERT INTO api.studio_app (id, owner, source, pending) VALUES
-  ('00000000-0000-4000-8000-000000000471', 'zz', '{"kind":"app"}', '{"token":"00000000-0000-4000-8000-0000000000a1","base":null,"scope":"all","artifact":"x",
+  ('00000000-0000-4000-8000-000000000471', 'zz', '{"kind":"app"}', '{"token":"00000000-0000-4000-8000-0000000000a1","by":"Người Một","base":null,"scope":"all","artifact":"x",
     "source":{"kind":"app","graph":{"process":{"name":"Kho","starters":["zz-a"]}}}}'),
   ('00000000-0000-4000-8000-000000000472', 'zz', '{}', '{"token":"00000000-0000-4000-8000-0000000000a2","base":null,"scope":"all","artifact":"y",
     "source":{"graph":{"process":{"name":"Cũ","starters":["zz-a"]}}}}');
@@ -31,6 +31,10 @@ BEGIN
   ASSERT (SELECT array_agg(s.key || ' ' || s.definition || ' ' || s.deployment) FROM api.studio_in_use(keys) s) =
     ARRAY[key || ' ' || key || ':1:a d1', 'pfapp-0000000000004001 pfapp-0000000000004001:1:b d2'], 'a release in use is named whatever its kind';
   ASSERT (SELECT array_agg(s.key) FROM api.studio_active(keys) s) = ARRAY[key], 'the ordinary catalog still leaves enrollment out';
+
+  ASSERT (SELECT array_agg(r.published_by ORDER BY r.definition) FROM api.studio_release r WHERE r.app_id IN (app, old)) = ARRAY['Người Một', NULL],
+    'a release names who published it, when the publication says so';
+  ASSERT (SELECT bool_and(r.published_at = now()) FROM api.studio_release r WHERE r.app_id IN (app, old)), 'and when';
 
   UPDATE api.studio_app SET revision = 2, pending = jsonb_build_object('token', t2, 'base', 1, 'scope', 'page', 'artifact', 'z',
     'source', '{"kind":"app","graph":{"process":{"name":"Kho"}}}'::jsonb) WHERE id = app;

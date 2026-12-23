@@ -15,7 +15,7 @@
   --color-charcoal: #0f172a;      /* text-primary */
   --color-slate: #334155;
   --color-steel: #475569;
-  --color-fog: #5b6b82;           /* text-secondary */
+  --color-fog: #54647a;           /* text-secondary */
   --color-silver: #94a3b8;        /* text-muted, decoration only */
   --color-blue: #2563eb;          /* Cobalt Slate primary (brand-600) */
   --color-blue-deep: #1d4ed8;     /* Cobalt Slate deep (brand-700) */
@@ -38,7 +38,7 @@
   --color-row-hover: #f1f5f9;
   --color-sidebar-bg: #eef2f8;
   --color-sidebar-text: #334155;
-  --color-sidebar-muted: #5b6b82;
+  --color-sidebar-muted: #54647a;
   --color-sidebar-chip: #f1f5f9;
   --color-sidebar-active: #eff6ff;
   --color-sidebar-hover: #f8fafc;

@@ -44,12 +44,12 @@ async function resolved<D extends Def>(gw: GwCall, svc: string, latest: D[], log
 }
 
 // The engine's newest definitions, one per key, with those of released applications replaced by the active ones, in the order given.
+// An application the store names no release for (an enrollment, or a first publication not finished yet) is left out.
 // closed: the application stays for people with cases, but takes no new one. Its active release is suspended, or the engine lost it and
-// the newest version describes it instead (lost: it may never have gone live, so it gives nobody a right). unreleased: also keep the keys the store names no release for, an enrollment application or
-// a first publication not finished yet.
-export async function currentDefinitions<D extends Def>(gw: GwCall, svc: string, latest: D[], { unreleased = false, log }: { unreleased?: boolean; log?: Log } = {}): Promise<(D & { closed?: true; lost?: true })[]> {
+// the newest version describes it instead (lost: it may never have gone live, so it gives nobody a right).
+export async function currentDefinitions<D extends Def>(gw: GwCall, svc: string, latest: D[], log?: Log): Promise<(D & { closed?: true; lost?: true })[]> {
   return (await resolved(gw, svc, latest, log)).flatMap(({ newest, active }): (D & { closed?: true; lost?: true })[] => {
-    if (active === undefined) return !isStudioKey(newest.key) || unreleased ? [newest] : []
+    if (active === undefined) return isStudioKey(newest.key) ? [] : [newest]
     const shown = active ?? newest
     return [active && !active.suspended ? active : { ...shown, closed: true, ...(!active && { lost: true as const }) }]
   })
@@ -57,7 +57,7 @@ export async function currentDefinitions<D extends Def>(gw: GwCall, svc: string,
 
 // Those that take new cases.
 export const startableNow = async <D extends Def>(gw: GwCall, svc: string, latest: D[], log?: Log): Promise<D[]> =>
-  (await currentDefinitions(gw, svc, latest, { log })).filter((d) => !d.closed)
+  (await currentDefinitions(gw, svc, latest, log)).filter((d) => !d.closed)
 
 // The same for reading and administering what runs, for applications of every kind. Only one never published keeps its newest version. A
 // suspended release still has cases to follow. One the engine lost is left out: the newest version may name managers of a publication

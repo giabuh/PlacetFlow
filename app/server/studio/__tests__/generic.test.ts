@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { SOURCES } from '../../../test/support/test-sources.ts'
 import type { CanvasGraph, StaffNode } from '../../canvas/types.ts'
-import { buildApp, compareApp, newEffects, readApp, reviewApp, selectApp, type AppDraft, type Env } from '../generic.ts'
+import { buildApp, compareApp, readApp, reviewApp, selectApp, type AppDraft, type Env } from '../generic.ts'
 import { instantiate } from '../solution.ts'
 import { templates } from '../templates.ts'
 import type { RecordLink } from '../workspace.ts'
@@ -246,6 +246,6 @@ test('what leaves a case or opens it to outsiders is named once, when it is new 
   const flip = <T>(v: T): T => (Array.isArray(v) ? v.map(flip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, flip(x)])) : v) as T
   const linked = receiving(), g = linked.graph, w = g.nodes.find((n) => n.id === 'stage1')!
   Object.assign(w, { kind: 'plugin', props: { plugin: 'gui', major: 1, version: '1.0.0', operation: 'a', inputs: [{ name: 'x', from: 'title' }], config: {}, outputs: [] } })
-  assert.deepEqual(newEffects(g, flip(g)), [])
-  assert.deepEqual(newEffects(g, receiving().graph).map((e) => e.code), ['plugin'])
+  const sent = (was: AppDraft) => reviewApp(linked, was, env()).findings.filter((f) => f.code === 'plugin' && f.level === 'warning').length
+  assert.deepEqual([sent(flip(linked)), sent(receiving())], [0, 1])
 })

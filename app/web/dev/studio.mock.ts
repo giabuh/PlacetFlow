@@ -22,7 +22,7 @@ function revoke(id: string) {
 }
 const firstSaves = new Map<string, string>() // the id a draft sent to the application it made
 const apps = new Map<string, Omit<Saved, 'source'> & { source: AnyDraft }>()
-const live = new Map<string, { revision: number; scope: Scope; source: AnyDraft }[]>()
+const live = new Map<string, { revision: number; scope: Scope; source: AnyDraft; published_at: string | null; published_by: string | null }[]>()
 
 // ?interrupt stops the first publication of each application half way, as a lost connection to the engine would.
 const halted = new Map<string, { token: string; scope: Scope; source: AnyDraft; done?: boolean }>()
@@ -74,7 +74,7 @@ export function studioMock(route: string, get: boolean, body: unknown, actor: st
   const history = live.get(id) ?? []
   if (get && op === 'releases') return {
     revision: row.revision, active: row.active, pending: pendingOf(id) && { token: pendingOf(id)!.token, scope: pendingOf(id)!.scope },
-    releases: history.map(kind.describe),
+    releases: history.map(({ published_at, published_by, ...release }) => ({ ...kind.describe(release), published_at, published_by })),
   }
   if (get) return row
   if (row.revision !== input.revision) throw apiError(409, { message: 'Bản nháp đã thay đổi.' })
@@ -82,7 +82,7 @@ export function studioMock(route: string, get: boolean, body: unknown, actor: st
   const activate = (source: AnyDraft, scope: Scope) => {
     revoke(id)
     row.active = row.revision
-    live.set(id, [{ revision: row.revision, source: structuredClone(source), scope }, ...history])
+    live.set(id, [{ revision: row.revision, source: structuredClone(source), scope, published_at: new Date().toISOString(), published_by: 'Quản trị mẫu' }, ...history])
     return { active: row.revision, revision: row.revision }
   }
   if (op === 'recover' || op === 'cancel') {

@@ -3,11 +3,11 @@
 <script setup lang="ts">
 import type { PropType } from 'vue'
 import { catalog, isContainer } from '../../../../app/web/src/features/page-builder/catalog.ts'
-import type { ResolvedBlock } from '../../../../app/server/studio/app.ts'
+import type { OutlineBlock } from '../../worker/types.ts'
 import type { PackageRegister } from '../../../../app/server/studio/package.ts'
 
 defineOptions({ name: 'BlockOutline' })
-defineProps({ blocks: { type: Array as PropType<ResolvedBlock[]>, required: true }, registers: { type: Array as PropType<PackageRegister[]>, required: true } })
+defineProps({ blocks: { type: Array as PropType<OutlineBlock[]>, required: true }, registers: { type: Array as PropType<PackageRegister[]>, required: true } })
 const kinds = catalog()
 const views = { list: 'Danh sách', table: 'Bảng', board: 'Bảng cột', calendar: 'Lịch', gallery: 'Thẻ' }
 </script>
@@ -23,13 +23,14 @@ const views = { list: 'Danh sách', table: 'Bảng', board: 'Bảng cột', cale
         </p>
         <p v-if="b.text" class="mb-0 mt-1 whitespace-pre-wrap break-words text-small text-slate">{{ b.text }}</p>
         <div v-if="b.type === 'form' && b.fields?.length" class="mt-2 grid gap-2 sm:grid-cols-2">
-          <div v-for="f in b.fields" :key="f.id" class="min-w-0">
+          <div v-for="(f, i) in b.fields" :key="i" class="min-w-0">
             <span class="block break-words text-small text-slate">{{ f.name }}<span v-if="f.required" class="text-fog"> (bắt buộc)</span></span>
             <span class="mt-1 block h-7 rounded-input border border-smoke bg-paper-soft" aria-hidden="true"></span>
           </div>
         </div>
         <p v-else-if="b.type === 'form'" class="mb-0 mt-1 text-small text-slate">Quyết định và ý kiến của người xử lý.</p>
         <p v-else-if="b.fields?.length" class="mb-0 mt-1 break-words text-small text-slate">{{ b.fields.map((f) => f.name).join(' · ') }}</p>
+        <p v-if="b.more" class="mb-0 mt-1 text-small text-fog">và {{ b.more }} mục nữa</p>
         <p v-if="b.type === 'register'" class="mb-0 mt-1 break-words text-small text-slate">{{ registers.find((r) => r.id === b.register)?.name }}</p>
         <BlockOutline v-if="b.children?.length" class="mt-2.5" :class="b.type === 'columns' ? 'sm:grid-cols-2' : ''" :blocks="b.children" :registers="registers" />
       </template>

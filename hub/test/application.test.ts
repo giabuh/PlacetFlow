@@ -148,6 +148,26 @@ test('the Hub shows what a group gets to do and what the application does, not w
   assert.ok(view.effects.some((e) => e.code === 'open-start'))
 })
 
+test('a large application is shown in part and says so, what needs agreement first', () => {
+  const large = structuredClone(shared), { nodes, edges, process } = large.graph
+  const staff = nodes.find((n) => n.id === 'staff2')!
+  for (let i = 0; i < 180; i++) {
+    nodes.push({ ...structuredClone(staff), id: 's' + i, name: 'Bước ' + i, props: { ...staff.props, fields: Array.from({ length: 12 }, (_, k) => ({ id: 'f' + i + 'x' + k, name: 'Mục ' + i + ' ' + k, type: 'string', required: true })) } } as typeof staff)
+    edges.push({ id: 'g' + i, source: 's' + i, port: 'out', target: i < 179 ? 's' + (i + 1) : 'write1', label: '' })
+  }
+  edges.find((e) => e.id === 'f12')!.target = 's0'
+  process.luuTru = 5
+  const text = JSON.stringify(large), from = performance.now()
+  const view = applicationView([{ name: 'application.json', content: text }])!
+  assert.ok(performance.now() - from < 2000)
+  assert.ok(text.length > 150_000 && JSON.stringify(view).length < 500_000, String(JSON.stringify(view).length))
+  assert.equal(view.cut, true)
+  assert.equal(view.effects[0].code, 'deletes')
+  const slot = view.slots.find((s) => s.more)!
+  assert.deepEqual([slot.uses.length, slot.more > 100], [30, true])
+  assert.ok(view.pages.some((p) => p.blocks.some((b) => b.more)))
+})
+
 test('an application the hub cannot vouch for is refused with a reason', () => {
   assert.match(inspect({ ...shared, format: 'placetflow-application/4' }).problems[0], /mới hơn/)
   assert.match(inspect({ ...shared, slots: [...shared.slots, shared.slots[0]] }).problems.join(), /trùng/)
@@ -174,15 +194,16 @@ test('the page of an application lists its pages, groups, registers and links, f
   assert.deepEqual(detail.needs, [{ id: 'mst-check', minVersion: '1.4.0', onHub: false }])
   const app = detail.application!
   assert.deepEqual(app.pages.map((p) => [p.title, p.generated]).filter(([, generated]) => !generated), [['Nhận hàng', false], ['Bảng kho', false]])
-  assert.deepEqual({ slots: app.slots, effects: app.effects }, reviewPackage(shared), 'the Hub and the installer say the same')
-  assert.deepEqual(app.effects.map((e) => e.code), ['record', 'plugin', 'writes'])
+  const { slots, effects } = reviewPackage(shared)
+  assert.deepEqual([app.slots.map((s) => [s.label, s.uses]), app.effects.map((e) => e.text)], [slots.map((s) => [s.label, s.uses]), effects.map((e) => e.text)], 'the Hub and the installer say the same')
+  assert.deepEqual([app.effects.map((e) => e.code), app.cut], [['record', 'rejects', 'plugin', 'writes'], false])
   assert.deepEqual(app.registers, shared.registers)
   assert.deepEqual(app.links.map((l) => l.kind), ['source', 'source', 'workflow'])
   const form = app.pages.find((p) => p.kind === 'create')!.blocks[0]
   assert.deepEqual(form.fields!.slice(0, 2).map((f) => f.name), ['Nội dung', 'Số tiền'])
 
   const older = await publish(templates[0])
-  assert.deepEqual(older.detail.application!.slots.map((s) => s.name), ['Quản lý ứng dụng', 'Người tạo hồ sơ', ...templates[0].steps.map((s) => s.name)])
+  assert.deepEqual(older.detail.application!.slots.map((s) => s.label), ['Quản lý ứng dụng', 'Người tạo hồ sơ', ...templates[0].steps.map((s) => s.name)].map((s) => '“' + s + '”'))
   assert.equal(older.detail.application!.pages.length, 3 + templates[0].steps.length)
   const oldest = await publish(JSON.parse(fixture('valid')))
   assert.equal(oldest.detail.application, null)

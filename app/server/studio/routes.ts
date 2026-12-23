@@ -106,9 +106,9 @@ export function studioRoutes(app: FastifyInstance, ctx: Ctx) {
   }
   app.get('/api/admin/studio/:id/releases', async (req) => {
     const { svc, row, kind } = await releaseContext(req)
-    const rows = await gw<{ revision: number; scope: Scope; source: AnyDraft }[]>(svc,
-      `/data/studio_release?app_id=eq.${row.id}&select=revision,scope,source&order=revision.desc`)
-    const releases = rows.map(kind.describe)
+    const rows = await gw<{ revision: number; scope: Scope; source: AnyDraft; published_at: string | null; published_by: string | null }[]>(svc,
+      `/data/studio_release?app_id=eq.${row.id}&select=revision,scope,source,published_at,published_by&order=revision.desc`)
+    const releases = rows.map(({ published_at, published_by, ...release }) => ({ ...kind.describe(release), published_at, published_by }))
     const pending = row.pending && { token: row.pending.token, scope: row.pending.scope }
     return { active: row.active, revision: row.revision, releases, pending }
   })
@@ -150,7 +150,7 @@ export function studioRoutes(app: FastifyInstance, ctx: Ctx) {
     // Before the reservation, so a refusal leaves the draft as it was.
     await allowRegister(req, ctx, source)
     const token = crypto.randomUUID()
-    const pending = { token, scope, base: row.active, source, artifact }
+    const pending = { token, scope, base: row.active, source, artifact, by: req.user.name }
     const [locked] = await gw<{ id: string }[]>(svc, `${drafts}?${match}&${guard(row)}&select=id`, {
       method: 'PATCH', prefer: 'return=representation', body: { pending },
     })
@@ -209,7 +209,13 @@ export function studioRoutes(app: FastifyInstance, ctx: Ctx) {
     if (base !== row.active || row.pending || target === base || !Number.isSafeInteger(target)) throw stale()
     const [prior] = await gw<Frozen[]>(svc, `/data/studio_release?app_id=eq.${row.id}&revision=eq.${target}&select=source,definition,deployment,artifact,revision`)
     if (!prior) throw notFound()
-    const { groups } = prepare(prior.source, await ctx.env(prior.source))
+    const env = await ctx.env(prior.source)
+    const { groups } = ((): ReturnType<typeof prepare> => {
+      try { return prepare(prior.source, env) } catch (err) {
+        if (!(err instanceof HttpError && err.status === 400)) throw err
+        throw new HttpError(400, `Bản ${target} không dùng lại được vì không còn qua được kiểm tra hiện nay: ${err.message.replace(/\.$/, '')}. Hãy sửa trong bản nháp rồi xuất bản bản mới.`)
+      }
+    })()
     await allowRegister(req, ctx, prior.source)
     return activate(req, ctx, prior, prior.deployment, groups)
   })

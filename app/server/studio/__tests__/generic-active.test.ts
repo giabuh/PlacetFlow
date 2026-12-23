@@ -28,10 +28,6 @@ test('the active release stands for its application, in the order given, and unr
   assert.deepEqual(await currentDefinitions(platform(null, { released: false }).gw, 'svc', latest), [latest[1]])
 })
 
-test('a reader that asks for unreleased keys keeps them, enrollment applications included', async () => {
-  assert.deepEqual(await currentDefinitions(platform(one).gw, 'svc', latest, { unreleased: true }), [one, ...latest.slice(1)])
-})
-
 test('a suspended active release is closed: people with cases keep it, nobody starts', async () => {
   const p = platform({ ...one, suspended: true })
   assert.deepEqual(await currentDefinitions(p.gw, 'svc', latest), [{ ...one, suspended: true, closed: true }, latest[1]])
@@ -41,7 +37,7 @@ test('a suspended active release is closed: people with cases keep it, nobody st
 
 test('a release the engine lost is closed and described by the newest version, never started or administered from it', async () => {
   const p = platform(null)
-  assert.deepEqual(await currentDefinitions(p.gw, 'svc', latest, { log: p.log }), [{ ...latest[0], closed: true, lost: true }, latest[1]])
+  assert.deepEqual(await currentDefinitions(p.gw, 'svc', latest, p.log), [{ ...latest[0], closed: true, lost: true }, latest[1]])
   assert.deepEqual(p.warned, ['active release missing from the engine'])
   assert.deepEqual(await startableNow(p.gw, 'svc', latest), [latest[1]])
   // Its managers may come from a publication that never went live, so it gives nobody rights.

@@ -132,7 +132,7 @@ export const sameGraph = (draft: CanvasGraph, released: CanvasGraph): boolean =>
   same(rekey(draft, released.process.key, released.process.keySource), released)
 
 // What a graph does outside its cases and the released one did not, or did to a lesser reach.
-export function newEffects(graph: CanvasGraph, released: CanvasGraph | null, words?: Words): Effect[] {
+function newEffects(graph: CanvasGraph, released: CanvasGraph | null, words?: Words): Effect[] {
   // A key holds settings, and a stored graph lists those in another order.
   const id = (e: Effect) => canonical(JSON.parse(e.key))
   const known = new Set(released ? effectsOf(released).map(id) : [])
@@ -252,11 +252,10 @@ function presentation(workspace: Workspace | undefined, record: RecordLink | und
 
 export function selectApp(input: unknown, active: AppDraft | null, scope: unknown = 'all'): { source: AppDraft; scope: Scope } {
   const draft = input as AppDraft
-  // One may hold a stand-in for the key where the other holds the released one. That is no change.
   const graph = active ? rekey(draft.graph, active.graph.process.key, active.graph.process.keySource) : draft.graph
   const pages = active && { ...active, graph: { ...active.graph, process: { ...active.graph.process, workspace: presentation(graph.process.workspace, active.graph.process.workspace?.record) } } }
   // The administrator still confirms the explicit scope returned by impact.
-  if (scope === 'auto') scope = pages && !same(graph, active.graph) && same(graph, pages.graph) ? 'page' : 'all'
+  if (scope === 'auto') scope = pages && !sameGraph(draft.graph, active.graph) && same(graph, pages.graph) ? 'page' : 'all'
   if (scope === 'all') return { source: draft, scope }
   if (scope !== 'page') throw new HttpError(400, 'Chọn lại phạm vi xuất bản.')
   if (!pages) throw new HttpError(400, 'Cần xuất bản ứng dụng trước khi cập nhật riêng trang.')

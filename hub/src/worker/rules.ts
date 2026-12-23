@@ -14,7 +14,7 @@ import { checkManifest, MAX_MANIFEST, SEMVER } from '../../../app/server/plugins
 import { parseXml, dataObjects, parsePlugins } from '../../../app/server/workflow/bpmn.ts'
 import { checks, checkName } from '../../../app/server/studio/enrollment/parallel.ts'
 import { REJECTED_END_ID, APPROVED_END_ID, flowGraph, graphJson } from '../../../app/server/workflow/progress.ts'
-import type { ApplicationView, CheckPackInput, PackCheckResult, PackFile, PackNeed, PluginCheckResult, Tag, VersionRuleInput } from './types.ts'
+import type { ApplicationView, CheckPackInput, OutlineBlock, PackCheckResult, PackFile, PackNeed, PluginCheckResult, Tag, VersionRuleInput } from './types.ts'
 
 export const TAGS: Tag[] = [
   { id: 'ke-toan', label: 'Kế toán' }, { id: 'mua-sam', label: 'Mua sắm' }, { id: 'nhan-su', label: 'Nhân sự' },
@@ -98,9 +98,24 @@ export function applicationView(files: PackFile[]): ApplicationView | null {
   if (!text) return null
   const pkg = applicationPackage(JSON.parse(text), text)
   if (!pkg || 'problems' in pkg) return null
-  const { pages } = resolveApp(flowOf(pkg.graph), pkg.graph.process.workspace)
-  return { pages, ...reviewPackage(pkg), registers: pkg.registers, links: pkg.requirements.filter((r): r is LinkRequirement => r.kind !== undefined) }
+  const { slots, effects } = reviewPackage(pkg)
+  let cut = false
+  const first = <T>(list: T[], max: number): T[] => { cut ||= list.length > max; return list.slice(0, max) }
+  // Every page can list every field, so a small file has a very large outline. What a group may do and what a person has to
+  // agree to come before the rest.
+  let names = OUTLINE.names
+  const outline = ({ id, type, title, text, view, register, fields, children }: ResolvedBlock): OutlineBlock => {
+    const shown = fields && first(fields, Math.min(names, OUTLINE.fields)).map(({ name, required }) => ({ name, required }))
+    names -= shown?.length ?? 0
+    return { id, type, title, text, view, register, ...(fields && { fields: shown, more: fields.length - shown!.length }), ...(children && { children: children.map(outline) }) }
+  }
+  const pages = first(resolveApp(flowOf(pkg.graph), pkg.graph.process.workspace).pages, OUTLINE.pages)
+    .map(({ id, kind, title, audience, generated, blocks }) => ({ id, kind, title, audience, generated, blocks: blocks.map(outline) }))
+  return { pages, slots: slots.map(({ id, label, uses }) => ({ id, label, uses: first(uses, OUTLINE.uses), more: Math.max(0, uses.length - OUTLINE.uses) })),
+    effects: first([...effects].sort((a, b) => Number(b.ask) - Number(a.ask)), OUTLINE.effects).map(({ key: _, ...e }) => e),
+    registers: pkg.registers, links: pkg.requirements.filter((r): r is LinkRequirement => r.kind !== undefined), cut }
 }
+const OUTLINE = { pages: 60, fields: 40, names: 3000, uses: 30, effects: 200 }
 
 // The outline of a shared page layout. No workflow is known here, so a field shows its given label or its id.
 export function layoutView(files: PackFile[]): ResolvedBlock[] | null {

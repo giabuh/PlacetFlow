@@ -18,7 +18,6 @@ export type App = { key: string; name: string; subject: string; create: string; 
 // A start step may have no name of its own. The page still needs one a person can read.
 const createLabel = (flow: AppFlow, w: Workspace) => w.create || flow.start.name || 'Tạo ' + (w.subject || 'hồ sơ').toLowerCase()
 const HUMAN = { staff: 'staff', approval: 'review', approvalTask: 'review', revise: 'revise' } as const
-export const stepPageId = (step: string) => 'step-' + step
 
 // Human steps so that each comes after every step that precedes it. The Canvas graph and the deployed definition both use
 // this, because "earlier" decides what a past handler may still read: neither position in the drawing nor the order of the
@@ -70,7 +69,7 @@ export function flowOf(graph: CanvasGraph): AppFlow {
 
 // Who does the work of the pages. more: people of groups the graph does not name.
 type People = { groups: string[]; more: boolean }
-export type Reach = { starters: People; steps: Map<string, People> }
+type Reach = { starters: People; steps: Map<string, People> }
 // The groups stay out of AppFlow, which goes to every viewer.
 export function reachOf(graph: CanvasGraph): Reach {
   const { starters: named } = graph.process
@@ -106,7 +105,7 @@ export function generatedPages(flow: AppFlow, w: Workspace = defaultWorkspace())
     ]),
     page('create', 'create', createLabel(flow, w), [{ id: 'form', type: 'form' }]),
     page('record', 'record', w.subject || flow.name, [{ id: 'summary', type: 'summary' }, { id: 'history', type: 'history' }]),
-    ...flow.steps.map((s) => page(stepPageId(s.id), 'step', s.name, [{ id: 'summary', type: 'summary' }, { id: 'form', type: 'form' }], s.id)),
+    ...flow.steps.map((s) => page('step-' + s.id, 'step', s.name, [{ id: 'summary', type: 'summary' }, { id: 'form', type: 'form' }], s.id)),
   ]
 }
 
@@ -142,9 +141,9 @@ export function resolveApp(flow: AppFlow, workspace: Workspace = defaultWorkspac
       const rule: FieldRule = b.fields ?? {}
       const byId = new Map(offered.map((f) => [f.id, f]))
       for (const id of new Set([...rule.order ?? [], ...rule.hide ?? [], ...Object.keys(rule.labels ?? {})])) if (!byId.has(id))
-        note('block', 'field-missing', 'Trường “' + nameOf(id) + '” không dùng được ở trang “' + page.title + '”.', b.id, id)
+        note('block', 'field-missing', 'Mục “' + nameOf(id) + '” không dùng được ở trang “' + page.title + '”.', b.id, id)
       if (b.type === 'form') for (const f of offered) if (f.required && rule.hide?.includes(f.id))
-        note('block', 'required-hidden', 'Trường bắt buộc “' + f.name + '” đang bị ẩn.', b.id, f.id)
+        note('block', 'required-hidden', 'Mục bắt buộc “' + f.name + '” đang bị ẩn.', b.id, f.id)
       const order = (rule.order ?? []).filter((id) => byId.has(id))
       return [...order, ...offered.map((f) => f.id).filter((id) => !order.includes(id))].filter((id) => !rule.hide?.includes(id))
         .map((id) => ({ ...byId.get(id)!, name: rule.labels?.[id] ?? byId.get(id)!.name }))
@@ -154,7 +153,7 @@ export function resolveApp(flow: AppFlow, workspace: Workspace = defaultWorkspac
       if (a.kind !== 'start') return
       if (!workspace.workflows.includes(a.workflow)) note('block', 'workflow-missing', 'Quy trình được gọi chưa liên kết với ứng dụng.', b.id)
       for (const from of Object.values(a.map)) if (!context.some((f) => f.id === from))
-        note('block', 'field-missing', 'Nút lấy dữ liệu từ trường “' + nameOf(from) + '” không còn dùng được.', b.id, from)
+        note('block', 'field-missing', 'Nút lấy dữ liệu từ mục “' + nameOf(from) + '” không còn dùng được.', b.id, from)
     }
     function walk(b: Block): ResolvedBlock {
       const { fields: _, children, ...rest } = b
@@ -165,7 +164,7 @@ export function resolveApp(flow: AppFlow, workspace: Workspace = defaultWorkspac
       if (b.type === 'register' && (!b.register || !workspace.registers.includes(b.register))) note('block', 'register-missing', 'Chọn sổ dữ liệu cho khối này.', b.id)
       if (b.stages?.some((id) => !steps.has(id))) note('block', 'stage-missing', 'Bộ lọc dùng một bước không còn trong quy trình.', b.id)
       for (const id of new Set([b.measure?.sum, b.measure?.field, ...(b.when ?? []).map((c) => c.field)])) if (id !== undefined && !context.some((f) => f.id === id))
-        note('block', 'field-missing', 'Khối dùng trường “' + nameOf(id) + '” không còn dùng được.', b.id, id)
+        note('block', 'field-missing', 'Khối dùng mục “' + nameOf(id) + '” không còn dùng được.', b.id, id)
       if (b.type === 'button' && !b.action) note('block', 'action-missing', 'Chọn thao tác cho nút.', b.id)
       if (b.action) checkAction(b, b.action)
       return { ...rest,
@@ -188,7 +187,7 @@ export function resolveApp(flow: AppFlow, workspace: Workspace = defaultWorkspac
   const link = workspace.record
   if (link) {
     for (const id of new Set([link.code, ...Object.values(link.columns)])) if (!flow.start.fields.some((f) => f.id === id))
-      findings.push({ level: 'block', code: 'field-missing', page: 'create', field: id, message: 'Liên kết với sổ dữ liệu dùng một trường không còn trong biểu mẫu tạo mới.' })
+      findings.push({ level: 'block', code: 'field-missing', page: 'create', field: id, message: 'Liên kết với sổ dữ liệu dùng một mục không còn trong biểu mẫu tạo mới.' })
     if (!workspace.registers.includes(link.register))
       findings.push({ level: 'block', code: 'register-missing', page: 'create', message: 'Chọn lại sổ dữ liệu lưu hồ sơ.' })
   }

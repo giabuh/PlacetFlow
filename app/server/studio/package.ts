@@ -363,7 +363,7 @@ const parts = (v: Obj) => {
   }, 'Gói chỉ chứa cấu trúc sổ: tên sổ và tên, loại, tính bắt buộc của từng cột.')
   list('requirements', 100, (r) => isObj(r) && typeof r.id === 'string' && (
     (r.kind === 'source' && exact(r, ['id', 'kind', 'name', 'columns']) && SOURCE.test(r.id) && text(r.name, 120) && Array.isArray(r.columns) && r.columns.length <= 100 && r.columns.every((c) => typeof c === 'string' && SOURCE.test(c))) ||
-    (r.kind === 'workflow' && exact(r, ['id', 'kind', 'name']) && WORKFLOW.test(r.id) && text(r.name, 120)) ||
+    (r.kind === 'workflow' && exact(r, ['id', 'kind', 'name']) && WORKFLOW.test(r.id) && !r.id.startsWith('pfapp-') && text(r.name, 120)) ||
     (exact(r, ['id', 'version'], ['operation']) && /^[a-z0-9-]{1,40}$/.test(r.id) && typeof r.version === 'string' && SEMVER.test(r.version) &&
       (r.operation === undefined || (typeof r.operation === 'string' && /^[a-zA-Z][a-zA-Z0-9]{0,39}$/.test(r.operation))))), 'Danh sách thành phần cần có không hợp lệ.')
   return bad

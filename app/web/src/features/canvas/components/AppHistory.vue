@@ -4,6 +4,7 @@
 <script setup lang="ts">
 import { ref, type PropType } from 'vue'
 import type { MigrationPreview } from '../../../../../server/studio/generic.ts'
+import { dateTime } from '../../../core/format.ts'
 import { t } from '../../../core/terms.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiBadge from '../../../ui/UiBadge.vue'
@@ -56,6 +57,7 @@ const dialog = () => ({ open: true, wide: true, info: true, title: 'Phiên bản
       <li v-for="r in history.releases" :key="r.revision" class="flex flex-wrap items-start justify-between gap-3 py-3">
         <div class="min-w-0 flex-1 basis-60">
           <p class="flex flex-wrap items-center gap-2 text-body font-semibold">Bản {{ r.revision }} · {{ SCOPES[r.scope as keyof typeof SCOPES] ?? r.scope }} <UiBadge v-if="r.revision === history.active" tone="current">Đang dùng</UiBadge></p>
+          <p v-if="r.published_at" class="text-small text-slate wrap-anywhere">Xuất bản lúc <time :datetime="r.published_at">{{ dateTime(r.published_at) }}</time><template v-if="r.published_by"> bởi {{ r.published_by }}</template></p>
           <p class="text-small text-slate wrap-anywhere">{{ r.name }} · {{ r.steps.join(' → ') }}</p>
           <p v-if="r.pages.length" class="text-small text-slate wrap-anywhere">Trang đã chỉnh: {{ r.pages.join(', ') }}</p>
         </div>

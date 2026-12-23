@@ -3,13 +3,13 @@
 import { HttpError } from '../../errors.ts'
 import type { AppDraft } from '../generic.ts'
 
-type Pending = { token: string; base: number | null; scope: string; source: AppDraft; artifact: string }
+type Pending = { token: string; base: number | null; scope: string; source: AppDraft; artifact: string; by?: string }
 type Row = { id: string; owner: string; revision: number; active: number | null; source: AppDraft; pending: Pending | null }
 type Switch = { p_app: string; p_revision: number; p_base: number | null; p_target: number; p_token: string | null; p_groups: string[]; p_definition: string; p_deployment: string }
 type Body = Row & Switch & { p_book: string; p_actor: string; p_process: string; p_columns: number[] }
 type Book = { id: string; owner: string }
 type Grant = { book: string; process_key: string; owner: string; columns: number[] }
-type Frozen = { app_id: string; revision: number; source: AppDraft; definition: string; deployment: string; artifact: string; scope: string }
+type Frozen = { app_id: string; revision: number; source: AppDraft; definition: string; deployment: string; artifact: string; scope: string; published_at: string | null; published_by: string | null }
 
 // What jsonb gives back: object keys by length, then by bytes. A release must compile to the same bytes after a round trip.
 const jsonb = <T>(v: T): T => JSON.parse(JSON.stringify(v, (_, x) => x && typeof x === 'object' && !Array.isArray(x)
@@ -31,7 +31,7 @@ export function platform() {
   const apps: Row[] = []
   const releases: Frozen[] = []
   const deployments: { id: string; name: string; def: { id: string; key: string; version: number; deploymentId: string; suspended: boolean }; xml: string }[] = []
-  const state = { user: { id: 'u1', username: 'ql', roles: ['quan-tri-quy-trinh', 'quan-ly'] }, roles: ['quan-ly', 'nhan-vien', 'kho', 'kiem-soat'],
+  const state = { user: { id: 'u1', username: 'ql', name: 'Quản lý Một', roles: ['quan-tri-quy-trinh', 'quan-ly'] }, roles: ['quan-ly', 'nhan-vien', 'kho', 'kiem-soat'],
     decisions: [] as string[], loseAnswer: false, tasks: [] as string[], switched: [] as Switch[], books: [] as Book[], grants: [] as Grant[], closed: false, beforePatch: () => {} }
   async function gw(_: string, path: string, opts: { method?: string; body?: Body; form?: FormData; raw?: boolean; prefer?: string } = {}): Promise<unknown> {
     const url = new URL('http://x' + path)
@@ -56,7 +56,8 @@ export function platform() {
       if (a.revision !== p.p_revision || a.active !== p.p_base || !p.p_groups.length || p.p_groups.some((g) => !state.roles.includes(g))) return false
       if (p.p_token) {
         if (a.pending?.token !== p.p_token) return false
-        releases.push({ app_id: a.id, revision: a.revision, source: a.pending.source, definition: p.p_definition, deployment: p.p_deployment, artifact: a.pending.artifact, scope: a.pending.scope })
+        releases.push({ app_id: a.id, revision: a.revision, source: a.pending.source, definition: p.p_definition, deployment: p.p_deployment, artifact: a.pending.artifact, scope: a.pending.scope,
+          published_at: '2026-12-23T02:00:00+00:00', published_by: a.pending.by ?? null })
         a.pending = null
       } else a.revision++
       a.active = p.p_target

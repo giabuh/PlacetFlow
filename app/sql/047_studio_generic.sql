@@ -1,5 +1,11 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Releases of applications made from any workflow (source.kind = 'app') beside the enrollment ones, which have no kind.
+
+-- When a release was published, and the name of who did it as it was then. Null for a release from before these columns: the default
+-- comes after the column, so it fills new rows only.
+ALTER TABLE api.studio_release ADD COLUMN IF NOT EXISTS published_at timestamptz, ADD COLUMN IF NOT EXISTS published_by text;
+ALTER TABLE api.studio_release ALTER COLUMN published_at SET DEFAULT now();
+
 -- An application names as many groups as its workflow uses, at least one. An enrollment release keeps its exact number.
 CREATE OR REPLACE FUNCTION api.studio_switch(p_app uuid, p_owner text, p_revision integer,
   p_base integer, p_token uuid, p_target integer, p_definition text, p_deployment text, p_groups text[])
@@ -28,9 +34,9 @@ BEGIN
   ELSE
     IF p_target <> a.revision OR a.pending->>'token' IS DISTINCT FROM p_token::text
        OR (a.pending->>'base')::integer IS DISTINCT FROM a.active THEN RETURN false; END IF;
-    INSERT INTO api.studio_release(app_id, revision, source, definition, deployment, artifact, compiler, scope)
+    INSERT INTO api.studio_release(app_id, revision, source, definition, deployment, artifact, compiler, scope, published_by)
       VALUES (a.id, a.revision, a.pending->'source', p_definition, p_deployment,
-        a.pending->>'artifact', 'canvas/1', a.pending->>'scope');
+        a.pending->>'artifact', 'canvas/1', a.pending->>'scope', a.pending->>'by');
     UPDATE api.studio_app SET active = p_target, pending = NULL WHERE id = a.id;
   END IF;
   RETURN true;

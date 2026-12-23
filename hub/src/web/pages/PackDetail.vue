@@ -67,12 +67,13 @@ const td = 'border-b border-ash px-2.5 py-2 align-top'
         <template v-if="d.application">
           <h2 :class="h2">Các trang của ứng dụng</h2>
           <p class="mb-2.5 mt-0 max-w-[70ch] text-slate">Bố cục người dùng sẽ thấy, không kèm dữ liệu. Trang tạo từ quy trình tự đổi theo khi bạn sửa quy trình.</p>
+          <p v-if="d.application.cut" class="mb-2.5 mt-0 rounded-input border border-[#fde68a] bg-amber-tint px-3 py-2 text-small text-amber">Ứng dụng quá lớn nên trang này chỉ hiện một phần. Tải gói về và mở màn hình cài đặt để xem đủ trước khi dùng.</p>
           <AppPages :app="d.application" />
 
           <template v-if="d.application.effects.length">
             <h2 :class="h2">Khi chạy, ứng dụng này</h2>
             <ul class="m-0 list-disc space-y-1 pl-5">
-              <li v-for="e in d.application.effects" :key="e.key" class="break-words" :class="e.ask && 'font-semibold text-amber'">{{ e.text }}</li>
+              <li v-for="(e, i) in d.application.effects" :key="i" class="break-words" :class="e.ask && 'font-semibold text-amber'">{{ e.text }}</li>
             </ul>
           </template>
 
@@ -82,7 +83,7 @@ const td = 'border-b border-ash px-2.5 py-2 align-top'
             <table class="w-full border-collapse">
               <thead><tr><th :class="th" scope="col">Tên trong gói</th><th :class="th" scope="col">Nhóm được làm</th></tr></thead>
               <tbody>
-                <tr v-for="s in d.application.slots" :key="s.id" class="last:*:border-b-0"><td :class="td" class="break-words">{{ s.label }}</td><td :class="td" class="break-words"><div v-for="u in s.uses" :key="u">{{ u }}</div></td></tr>
+                <tr v-for="s in d.application.slots" :key="s.id" class="last:*:border-b-0"><td :class="td" class="break-words">{{ s.label }}</td><td :class="td" class="break-words"><div v-for="u in s.uses" :key="u">{{ u }}</div><div v-if="s.more" class="text-fog">và {{ s.more }} việc nữa</div></td></tr>
               </tbody>
             </table>
           </div>

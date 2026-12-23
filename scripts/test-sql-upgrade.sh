@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Upgrade test: a database made by the migrations of an older commit, with rows in it, takes the present migrations twice.
 #   scripts/test-sql-upgrade.sh <old commit>
-# It fails when a migration stops, a table is gone, a table has fewer rows than before, or the second run changes a count.
+# It fails when a migration stops, a table is gone, a table has fewer rows than before, the second run changes a count, or a release
+# from before the store kept dates is given one.
 # test-sql-local.sh always starts empty, so it cannot see a function whose columns changed: that one needs a DROP FUNCTION first.
 # Needs Docker. The old files are read from git and the working tree is left alone.
 set -euo pipefail
@@ -50,6 +51,7 @@ SQL
 }
 migrate() { for f in app/sql/*.sql; do sql < "$f" >/dev/null || { echo "$f failed on a database from $OLD ($1 run)" >&2; exit 1; }; done; }
 before=$(counts)
+dated=$(sql -c "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'api' AND table_name = 'studio_release' AND column_name = 'published_at'")
 migrate first; first=$(counts)
 migrate second; second=$(counts)
 # New tables and new seed rows are fine. Anything lost is not.
@@ -58,4 +60,5 @@ awk -F'|' 'NR == FNR { now[$1] = $2; next }
   now[$1] + 0 < $2 + 0 { print $1 ": " $2 " rows before, " now[$1] " after"; bad = 1 }
   END { exit bad }' <(echo "$first") <(echo "$before") >&2
 [ "$first" = "$second" ] || { echo "the second run changed row counts:" >&2; diff <(echo "$first") <(echo "$second") >&2 || true; exit 1; }
+[ "$dated" = 1 ] || [ "$(sql -c "SELECT count(*) FROM api.studio_release WHERE published_at IS NOT NULL")" = 0 ] || { echo "old releases were given a date" >&2; exit 1; }
 echo "Upgrade from $(git rev-parse --short "$OLD") passed: $(echo "$before" | wc -l) tables with $(echo "$before" | awk -F'|' '{ n += $2 } END { print n }') rows kept, $(echo "$second" | wc -l) tables now"
