@@ -171,11 +171,15 @@ function onSearchKey(event: KeyboardEvent) {
   }
 }
 
+// Every role label (the unit under the logo, the catalog, process administration) and the choices of the user form. A failure keeps
+// what is known; at the start that is nothing, and the role codes stand in their place.
+const loadRoles = () => api<RoleCatalogItem[]>('/roles').then((list) => { roleCatalog.value = list }, () => { roleCatalog.value ??= [] })
+
 // "Làm mới" also reloads the data a screen loads by itself (documents, insights, process list).
 async function reloadAll() {
   searchDocs.value = null
   searchDocsError.value = false
-  await refresh()
+  await Promise.all([refresh(), loadRoles()])
   if (searchOpen.value) loadSearchDocs()
   reloads.value++
 }
@@ -385,10 +389,8 @@ onMounted(() => {
   addEventListener('hashchange', onHash)
   addEventListener('keydown', onSearchKey)
   refresh()
-  // Loaded once for every role label (the unit under the logo, the catalog, process administration); a failure leaves
-  // the role codes in their place.
   if (!hasRegisters.value) api<unknown[]>('/registers').then(list => { hasRegisters.value = list.length > 0 }, () => {})
-  api<RoleCatalogItem[]>('/roles').then((list) => { roleCatalog.value = list }, () => { roleCatalog.value = [] })
+  loadRoles()
 })
 onBeforeUnmount(() => {
   removeEventListener('hashchange', onHash)
@@ -445,11 +447,11 @@ onBeforeUnmount(() => {
     <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :roles="roleCatalog" :busy="busy" />
     <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? route.query['ung-dung'] ?? 'moi'" :process-key="route.params.key" :app-id="route.query['ung-dung']" :describe="route.query['mo-ta']" :draft="route.query.nhap" :server-draft="route.query['ban-nhap']" :focus-field="route.query.muc" :user-roles="roles" :username="user.username" :busy="busy" />
     <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />
-    <Units v-if="route.name === 'units' && allowed" :roles="roleCatalog" :busy="busy" />
-    <Roles v-if="route.name === 'roles' && allowed" :busy="busy" />
+    <Units v-if="route.name === 'units' && allowed" :busy="busy" @changed="loadRoles" />
+    <Roles v-if="route.name === 'roles' && allowed" :busy="busy" @changed="loadRoles" />
     <SystemStatus v-if="route.name === 'system' && allowed" :user-roles="roles" :busy="busy" />
     <PluginAdmin v-if="route.name === 'plugins' && allowed" :busy="busy" />
-    <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :roles="roles" />
+    <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :roles="roles" @installed="loadRoles" />
   </AppShell>
   <QuickSearch :open="searchOpen" :apps="apps" :pages="searchPages" :processes="processes" :requests="requests" :tasks="tasks"
     :handled="handled" :documents="canSeeDocs ? searchDocs : []" :documents-error="searchDocsError"
