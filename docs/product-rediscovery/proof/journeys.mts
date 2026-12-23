@@ -75,12 +75,25 @@ async function signIn(u: Person, width: 1440 | 390): Promise<Page> {
   await page.getByRole('navigation').first().waitFor({ state: 'attached' })
   return page
 }
+// The controls a notice lies over, anywhere in these journeys: what a press on each of its points would have reached without it.
+const hidden: string[] = []
+const covered = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-notice], [aria-live] .shadow-overlay')].filter((n) => n.checkVisibility()).flatMap((n) => {
+  const r = n.getBoundingClientRect(), found = new Set<string>()
+  n.style.visibility = 'hidden'
+  for (let x = r.left; x <= r.right; x += 4) for (let y = r.top; y <= r.bottom; y += 4) {
+    const control = document.elementFromPoint(x, y)?.closest<HTMLElement>('a, button, input, select, textarea, summary, label, [role=combobox], [tabindex="0"]')
+    if (control && !n.contains(control)) found.add(control.innerText || control.getAttribute('aria-label') || control.id)
+  }
+  n.style.visibility = ''
+  return [...found]
+}))
 let shot = 0
 async function capture(page: Page, name: string) {
   const width = page.viewportSize()!.width
   await page.evaluate(() => document.fonts.ready)
   await page.waitForTimeout(350)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' overflows at ' + width)
+  hidden.push(...(await covered(page)).map((control) => name + ' ' + width + ': ' + control))
   if (CAPTURE_DIR) await page.screenshot({ path: CAPTURE_DIR + '/' + String(++shot).padStart(2, '0') + '-' + name + '-' + width + '.png' })
 }
 const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
@@ -88,6 +101,15 @@ const link = (name: string | RegExp) => page.getByRole('link', { name, exact: ty
 const field = (label: string | RegExp) => page.getByLabel(label, { exact: typeof label === 'string' })
 const seen = (words: string | RegExp) => page.getByText(words).first().waitFor()
 const dialog = () => page.getByRole('dialog')
+// Said where the person is looking, and read out.
+async function saidInView(words: string) {
+  const said = page.getByRole('alert').filter({ hasText: words })
+  await said.waitFor()
+  await page.waitForTimeout(300)
+  const box = (await said.boundingBox())!
+  assert.ok(box.y >= 0 && box.y + box.height <= page.viewportSize()!.height, 'out of view: ' + words)
+  assert.equal(await page.getByText('Failed to fetch').count(), 0)
+}
 let page!: Page
 try {
   // The administrator keeps the machines of the workshop in a register first.
@@ -274,13 +296,46 @@ try {
     await link(/^Xử lý 1 việc/).waitFor()
     await capture(page, 'nguoi-sua-cong')
     await link(/^Xử lý 1 việc/).click()
-    const finish = async (step: string, picture: string, fill: () => Promise<void>, press = 'Hoàn thành') => {
+    const finish = async (step: string, picture: string, fill: () => Promise<void>, press = 'Hoàn thành', lost?: 'arrived' | 'never') => {
       const waiting = page.locator('[data-block="tasks"] li').filter({ hasText: name }).filter({ hasText: step })
       await waiting.getByRole('button').click()
       await fill()
       await capture(page, 'nguoi-sua-' + picture)
+      const before = errors.length, step1 = (url: URL) => /^\/api\/tasks\/[^/]+$/.test(url.pathname)
+      if (lost) await page.route(step1, async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback()
+        if (lost === 'arrived') await route.fetch()
+        await route.abort()
+      })
       await button(press).click()
+      if (lost) {
+        // The answer is lost: nobody presses again before asking, and asking tells which way it went.
+        await saidInView('Chưa rõ lần gửi vừa rồi đã được nhận chưa')
+        assert.ok(await button(press).isDisabled())
+        await capture(page, 'nguoi-sua-mat-tra-loi-' + picture)
+        await page.unroute(step1)
+        await button('Kiểm tra lại').click()
+        if (lost === 'arrived') {
+          // The next step of the same case is this person's too, so it opens; what happened to the first is said in the case.
+          const said = page.getByRole('main').getByText(/lần gửi trước của bạn đã được nhận/).first()
+          await said.waitFor()
+          await page.waitForTimeout(300)
+          const box = (await said.boundingBox())!
+          if (box.y < 0 || box.y + box.height > page.viewportSize()!.height) hidden.push('out of view at ' + page.viewportSize()!.width + ' (top ' + Math.round(box.y) + '): what became of a lost answer on ' + step)
+          await capture(page, 'nguoi-sua-da-nhan-' + picture)
+          await button('Về danh sách').click()
+        } else {
+          await saidInView('nên lần gửi trước chưa được nhận')
+          await capture(page, 'nguoi-sua-gui-lai-' + picture)
+          await button(press).click()
+        }
+      }
       await waiting.waitFor({ state: 'detached' })
+      if (lost) {
+        const caused = errors.splice(before)
+        assert.ok(caused.length > 0 && caused.every((e) => /ERR_FAILED|status of 40[34]/.test(e)), caused.join('\n'))
+        console.log('  A lost answer on “' + step + '”, ' + (lost === 'arrived' ? 'the step was done' : 'the step was not done') + ': ended well')
+      }
     }
     await finish('Kiểm tra', 'kiem-tra', async () => { await field(/^Nguyên nhân/).fill('Hỏng vòng bi'); await field(/^Chi phí dự kiến/).fill(String(cost)) })
     if (cost > 5000000) await finish('Duyệt chi phí', 'duyet', async () => {
@@ -288,8 +343,8 @@ try {
       await page.getByRole('combobox', { name: /Quyết định/ }).click()
       await page.getByRole('option', { name: 'Duyệt', exact: true }).click()
     }, 'Xác nhận')
-    await finish('Sửa chữa', 'sua-chua', async () => { await seen('Hỏng vòng bi'); await field(/^Việc đã làm/).fill('Thay vòng bi'); await field(/^Chi phí thực tế/).fill('1100000') })
-    await finish('Nghiệm thu', 'nghiem-thu', async () => { await field(/^Kết quả chạy thử/).fill('Chạy êm') })
+    await finish('Sửa chữa', 'sua-chua', async () => { await seen('Hỏng vòng bi'); await field(/^Việc đã làm/).fill('Thay vòng bi'); await field(/^Chi phí thực tế/).fill('1100000') }, 'Hoàn thành', 'arrived')
+    await finish('Nghiệm thu', 'nghiem-thu', async () => { await field(/^Kết quả chạy thử/).fill('Chạy êm') }, 'Hoàn thành', 'never')
     await seen('Bạn không có việc nào đang chờ.')
     await capture(page, 'nguoi-sua-het-viec')
 
@@ -307,6 +362,7 @@ try {
     // The history begins with the application's own word for sending.
     await page.locator('main').getByText('Báo hỏng', { exact: true }).last().waitFor()
     assert.equal(await page.getByText('Gửi đề nghị').count(), 0)
+    for (const step of ['Sửa chữa', 'Nghiệm thu']) assert.equal(await page.getByText(step + ': đã hoàn thành').count(), 1, step + ' was done once')
     await opensFile()
     await capture(page, 'nguoi-sua-xem-lai')
     page = senderPage
@@ -333,7 +389,7 @@ try {
   const before = errors.length
   await page.route((url) => url.pathname === '/api/requests', async (route) => { await route.fetch(); await route.abort() }, { times: 1 })
   await send()
-  await page.getByRole('alert').first().waitFor()
+  await saidInView('Biểu mẫu này đã được gửi một lần và chưa rõ lần đó có được nhận không.')
   await capture(page, 'nguoi-gui-mat-tra-loi')
   await field(/^Tình trạng/).fill('Dao mòn và mẻ')
   await send()
@@ -391,6 +447,7 @@ try {
 
   assert.ok(answers > 50, 'the real server answered')
   assert.deepEqual(errors, [])
+  assert.deepEqual(hidden, [], 'a notice lies over a control, or something said is out of view')
   console.log('Both journeys passed; ' + answers + ' answers of the server, none 5xx, no console error')
 } catch (e) {
   if (CAPTURE_DIR) await page?.screenshot({ path: CAPTURE_DIR + '/failed.png' })

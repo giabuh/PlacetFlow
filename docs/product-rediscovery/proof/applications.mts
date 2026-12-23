@@ -973,6 +973,23 @@ try {
       assert.deepEqual([no.status, no.text], [404, none.text], who.name + ' cannot tell it from one that does not exist')
     }
   })
+  await check('an application whose first publication never finished: the engine has it, its manager gets no file until it is finished', async () => {
+    await ensureRoles(['do-quan-ly', 'do-gui', 'do-nhom'])
+    const me: User = { name: 'do.quan-ly', roles: ['quan-tri-quy-trinh', 'do-quan-ly'] }, t = templates.get('nghi-phep')!
+    const graph = t.create({ manager: 'do-quan-ly', starter: 'do-gui', steps: t.steps.map(() => 'do-nhom') })
+    const draft = ok(await call<Draft>(me, '/admin/studio', { graph, slug: 'ung-dung', version: '1.0.0' }), 'create'), key = 'pfapp-' + draft.id.replaceAll('-', '').slice(0, 16)
+    faults.push({ on: (m, p) => m === 'POST' && p === '/data/rpc/studio_switch', how: 'unavailable', times: 1 })
+    assert.ok((await call(me, '/admin/studio/' + draft.id + '/publish', { revision: draft.revision, base: null, scope: 'all' })).status >= 500)
+    assert.equal(faults[0].times, 0, 'stopped after the deployment'); faults.length = 0
+    assert.equal((await raw<{ total: number }>('/workflow/repository/process-definitions?key=' + key)).total, 1, 'the engine has it')
+    const file = '/admin/processes/' + key + '/file', none = await call(me, '/admin/processes/khong-co/file'), held = await call(me, file)
+    assert.deepEqual([held.status, held.text], [404, none.text])
+    const { pending, active } = ok(await call<{ active: number | null; pending: { token: string } }>(me, '/admin/studio/' + draft.id + '/releases'))
+    assert.equal(active, null)
+    ok(await call(me, '/admin/studio/' + draft.id + '/recover', { revision: draft.revision, token: pending.token }), 'finished')
+    assert.equal((await call(me, file)).status, 200, 'in use now')
+    assert.equal((await call(probe.stranger, file)).status, 404)
+  })
   await check('the catalog names every process someone may start, 120 of one name', async () => {
     const ids = Array.from({ length: 120 }, (_, i) => 'nhieu-' + i), form = new FormData()
     form.set('file', new Blob([`<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="t">${ids.map((id) => `<process id="${id}" name="Việc trùng tên" isExecutable="true" flowable:candidateStarterGroups="nhieu-viec"><startEvent id="a-${id}"/><sequenceFlow id="f-${id}" sourceRef="a-${id}" targetRef="b-${id}"/><endEvent id="b-${id}"/></process>`).join('')}</definitions>`]), 'nhieu.bpmn20.xml')
