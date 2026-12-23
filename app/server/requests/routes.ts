@@ -100,7 +100,7 @@ const enc = encodeURIComponent
 export function requestRoutes(app: FastifyInstance, ctx: Ctx): void {
 const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification,
   webSuggestClarification = suggestClarification, internalWebSurfaceToken, reviewContent,
-  deviceInfoOf, startForm, taskForm, readTaskForm, untouched, withdraw, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, taskHasFile, idp, ekg, ekgSync, lienThong, live, shown } = ctx
+  deviceInfoOf, startForm, taskForm, readTaskForm, untouched, withdraw, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, ownCaseError, checkAttachment, passkeyTask, taskHasFile, idp, ekg, ekgSync, lienThong, live, shown } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -620,6 +620,8 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
         skipped.push({ id: task.id, message: `Việc "${task.name}" không phải bước duyệt, hãy mở để xử lý` })
         continue
       }
+      // Before the verdict and the impact: neither may reach the sender, not even as the reason their request was left out.
+      if (vars.find((v) => v.name === 'initiator')?.value === req.user.username) throw await ownCaseError()
       // One touch decides one request (device spec 4.3): a passkey step is never approved in bulk.
       if (await passkeyTask(svc, task)) {
         skipped.push({ id: task.id, message: 'Bước này cần xác nhận bằng passkey, hãy duyệt từng hồ sơ.' })

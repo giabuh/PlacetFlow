@@ -383,6 +383,7 @@ export type RequestAccess = {
   startableDefinition: (svc: string, user: AuthUser, processId: unknown) => Promise<FlowableProcessDefinition>
   requireLatest: (svc: string, def: Pick<FlowableProcessDefinition, 'id' | 'key'>) => Promise<void>
   completeTask: (svc: string, user: AuthUser, task: FlowableTask, values: unknown, opts?: { troLy?: TroLyMark }) => Promise<void>
+  ownCaseError: () => Promise<Error>
   checkAttachment: (values: Record<string, unknown>) => void
   passkeyTask: (svc: string, task: Pick<FlowableTask, 'processDefinitionId' | 'taskDefinitionKey'>) => Promise<boolean>
   taskHasFile: (svc: string, user: AuthUser, taskId: unknown, key: string) => Promise<boolean>
