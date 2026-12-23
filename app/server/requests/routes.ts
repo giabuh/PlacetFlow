@@ -44,6 +44,7 @@ import { LEVEL_LABEL } from '../ekg/format.ts'
 import { expenseConfig } from '../ekg/expense.ts'
 import { checkDeviceFiles, headFrom } from './device.ts'
 import { ownedBy, ownFile } from '../infra/platform.ts'
+import { papersOf, paperEvents, paperNews, paperNote, type Paper } from '../documents/papers.ts'
 import { levelUpOf, levelUps, whoDecides } from './level-up.ts'
 import { sendStored } from '../infra/stored-file.ts'
 import { startLinked } from '../registers/cases.ts'
@@ -97,6 +98,8 @@ const caseTerms = (terms: Terms, doc: Document): Terms => {
 }
 
 const enc = encodeURIComponent
+// The case was approved, but what its sender reads first is that the paper no longer counts.
+const REVOKED = 'Đã thu hồi'
 
 export function requestRoutes(app: FastifyInstance, ctx: Ctx): void {
 const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification,
@@ -282,15 +285,17 @@ app.get('/api/requests', async (req): Promise<RequestsResponse> => {
     ])
     return { ...hist, variables: vars.data.map(x => x.variable) }
   }
+  const papers = await papersOf(gw, svc, rows.map((r) => r.process_instance_id)).catch((err) => { req.log.warn({ err }, 'papers unreadable for the request list'); return new Map<string, Paper[]>() })
   return Promise.all(rows.map(async (r) => {
     const pid = enc(r.process_instance_id)
+    const paper = paperNews(papers.get(r.process_instance_id))
     const hist = batch?.get(r.process_instance_id) ?? await single(pid)
     const v = varsOf(hist.variables)
     // Rows from before only the BFF could write them may point at any process, so a row only counts for its initiator.
     if (v.initiator !== req.user.username) return null
     const { caseWords, issue } = await definitionOf(hist.processDefinitionId)
     let status: string, currentTask: FlowableTask | null = null
-    if (hist.endTime) status = endWord(hist.endActivityId, v, hist.deleteReason)
+    if (hist.endTime) status = paper?.revoked ? REVOKED : endWord(hist.endActivityId, v, hist.deleteReason)
     else {
       currentTask = (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data[0] ?? null
       status = currentTask?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
@@ -298,7 +303,7 @@ app.get('/api/requests', async (req): Promise<RequestsResponse> => {
     return { ...r, title: v.title as string ?? r.title, process: instanceProcess(hist), status, done: Boolean(hist.endTime), running: !hist.endTime && !currentTask, comment: v.comment,
       taskId: currentTask && currentTask.assignee === req.user.username ? currentTask.id : null,
       escalation: escalationOf(v, currentTask),
-      guidance: requestGuidance(hist, v, currentTask, caseWords, { hasIssue: issue }), revisions: parseRevisions(v.revisionHistory, caseWords),
+      guidance: requestGuidance(hist, v, currentTask, caseWords, { hasIssue: issue, paper }), revisions: parseRevisions(v.revisionHistory, caseWords),
     }
   })).then((list) => list.filter(Boolean) as RequestListItem[])
 })
@@ -330,8 +335,10 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   const outcome = done ? outcomeOf(hist.endActivityId, hist.deleteReason) : null
   const steps = planSteps(graph, { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: outcome === 'approved' })
   // A re-issued document replaces the one the process recorded: the newest of the request is the one to open.
-  const [newest] = v.documentId ? await gw<{ id: string }[]>(svc, `/data/documents?process_instance_id=eq.${pid}&select=id&order=issued_at.desc&limit=1`) : []
-  const documentId = newest?.id ?? (v.documentId as string || null)
+  const id = (req.params as { pid: string }).pid
+  const papers = v.documentId ? (await papersOf(gw, svc, [id])).get(id) ?? [] : []
+  const documentId = papers.at(-1)?.id ?? (v.documentId as string || null)
+  const paper = paperNews(papers)
   const seals = await sealsOf(gw, svc, (req.params as { pid: string }).pid, req.log) as TimelineSeal[]
   const events: TimelineEvent[] = [
     { at: hist.startTime as string, text: workspaceOf(dataObjects(doc))?.create || `Gửi ${t(terms, 'deNghi')}` },
@@ -340,9 +347,10 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
     ...levelUps(v).filter((l) => l.to).map((l) => ({ at: l.at, text: `Chuyển ${l.name} duyệt bước ${l.step}, vì bạn là người duyệt duy nhất của bước này` })),
     ...(outcome === 'withdrawn' ? [{ at: hist.endTime!, text: `Rút lại ${t(terms, 'deNghi')}` }] : []),
     ...(documentId && hist.endTime ? [{ at: hist.endTime, text: `Đã cấp ${t(terms, 'vanBan')}` }] : []),
+    ...paperEvents(papers, terms),
     ...phieuEvents(tickets) as TimelineEvent[],
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-  const status = done ? endWord(hist.endActivityId, v, hist.deleteReason) : task?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
+  const status = done ? paper?.revoked ? REVOKED : endWord(hist.endActivityId, v, hist.deleteReason) : task?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
   // How long the open step has waited; a task without a readable createTime has no waiting line.
   const since = Date.parse(task?.createTime!)
   const waitingSince = Number.isFinite(since) ? new Date(since).toISOString() : null
@@ -352,7 +360,7 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
     const def = readDefinition(doc)
     sent = submittedFields(def, v)
     // A public case is started at the ticket page only.
-    if ((outcome === 'rejected' || outcome === 'withdrawn') && !def.public) resend = resendForm(hist.processDefinitionId, def, v)
+    if ((outcome === 'rejected' || outcome === 'withdrawn' || paper?.revoked) && !def.public) resend = resendForm(hist.processDefinitionId, def, v)
   } catch (err) {
     // Where the request stands still reads without what was sent.
     req.log.warn({ err, definition: hist.processDefinitionId }, 'sent values unreadable for the timeline')
@@ -361,7 +369,7 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   const canWithdraw = !done && !trail.length && await untouched(svc, (req.params as { pid: string }).pid, hist.processDefinitionId)
     .catch((err) => { req.log.warn({ err, pid: (req.params as { pid: string }).pid }, 'finished steps unreadable for the timeline'); return false })
   return { processInstanceId: (req.params as { pid: string }).pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task, waitingSince, overdue,
-    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events, seals, sent, resend, canWithdraw }
+    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, paper: paper && { revoked: paper.revoked, note: paperNote(paper, terms) }, steps, progress: progressOf(steps, graph), events, seals, sent, resend, canWithdraw }
 })
 
 // The sender takes the request back (withdraw.ts). Asking again after a lost answer finds it done.

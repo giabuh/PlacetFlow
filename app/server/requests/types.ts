@@ -233,12 +233,13 @@ export type RequestTimelineResponse = {
   overdue: boolean
   taskId: string | null
   documentId: string | null
+  paper: { revoked: boolean; note: string } | null // the newest paper was revoked or replaces a revoked one; null: nothing happened to it
   steps: PlannedStep[]
   progress: StepProgress | null
   events: TimelineEvent[]
   seals: TimelineSeal[]
   sent: DescribedField[] | null // what the sender entered, as the case holds it now; null when the definition cannot be read
-  resend: ResendForm | null // only for a refused or withdrawn request
+  resend: ResendForm | null // only for a refused or withdrawn request, or one whose paper was revoked
   canWithdraw: boolean // no person has completed a step yet (withdraw.ts checks it again)
 }
 // The start form of such a request as it was sent. again: the fields to be filled in anew, by name.

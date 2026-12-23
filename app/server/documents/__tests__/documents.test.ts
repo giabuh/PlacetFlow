@@ -6,7 +6,7 @@ import { inflateSync } from 'node:zlib'
 import { PDFDocument, PDFName } from 'pdf-lib'
 import type { PDFDict, PDFRawStream } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
-import { renderCertificate, renderDocument, renderRecord, breakLines, fitOrgName, verifyUrl, footerText, sha256Hex, formatDate, formatDateTime } from '../documents.ts'
+import { renderCertificate, renderDocument, renderRecord, breakLines, stampRevoked, fitOrgName, verifyUrl, footerText, sha256Hex, formatDate, formatDateTime } from '../documents.ts'
 import type { FontLike, RecordInput, RenderDocumentCtx } from '../types.ts'
 import { extractInWorker } from '../../infra/pdftext.ts'
 
@@ -225,6 +225,15 @@ test('the approval slip names the requester, their unit and the approvers, and n
 test('the letter is signed with a name and a position; a long position goes on under it', { skip }, async () => {
   const text = (await extractInWorker(await renderCertificate({ ...certificate, approvedBy: 'Trần Thị Bình', approverTitle: 'Chuyên viên, Phòng Công tác sinh viên' }))).replace(/\s+/g, ' ')
   assert.match(text, /Người duyệt: Trần Thị Bình Chuyên viên, Phòng Công tác sinh viên/)
+})
+
+test('a copy of a revoked paper says so on every page, with the public reason and the way to the new one', { skip }, async () => {
+  const long = await renderRecord({ ...record, title: 'PHIẾU', fields: Array.from({ length: 60 }, (_, i) => ({ id: 'f' + i, name: 'Mục ' + i, value: 'x' })) })
+  const pages = (await PDFDocument.load(long)).getPageCount()
+  const text = (await extractInWorker(await stampRevoked(long, { at: '2026-11-02T18:00:00.000Z', kind: 'Cấp nhầm', replacedBy: '1b4e28ba-2fa1-11d2-883f-0016d3cca428' }))).replace(/\s+/g, ' ')
+  assert.ok(pages > 1)
+  assert.equal(text.match(/ĐÃ THU HỒI/g)?.length, pages)
+  assert.match(text, /Văn bản đã bị thu hồi ngày 03\/11\/2026 \(cấp nhầm\), không còn giá trị\. Bản thay thế: \S+1b4e28ba-2fa1-11d2-883f-0016d3cca428/)
 })
 
 test('a word wider than its column goes on the next line: a printed hash can be compared whole', () => {

@@ -887,6 +887,31 @@ test('a finished timeline lists the decisions by name, then the issued document'
   assert.equal(body.events.at(-1).at, '2026-10-31T02:00:00.000Z')
 })
 
+test('a revoked paper: the sender reads it with the reason, in the list, on the page and in the history, then the way to the new one', async (t) => {
+  const { state, call } = await fixture(t, { requests: [{ id: 1, process_instance_id: 'p1', title: 'T' }],
+    histories: { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', startTime: '2026-10-30T01:00:00.000Z', endTime: '2026-10-31T02:00:00.000Z', endActivityId: 'end-approved' } },
+    ledger: [{ id: 'doc1', process_instance_id: 'p1', issued_at: '2026-10-31T02:00:00.000Z', replaces: null }],
+    docEvents: [{ document_id: 'doc1', kind: 'cap', at: '2026-10-31T02:00:00.000Z' }] })
+  state.vars = { ...state.vars, documentId: 'doc1', approvalTrail: JSON.stringify([{ step: 'Phòng CTSV duyệt', by: 'canbo', at: '2026-10-31T01:00:00.000Z', decision: 'duyet' }]) }
+  const list = async () => (await call('/api/requests', undefined, 'GET')).json()[0]
+  const page = async () => (await call('/api/requests/p1/timeline', undefined, 'GET')).json()
+  assert.deepEqual([(await list()).status, (await page()).paper], ['Đã duyệt', null])
+
+  state.docEvents!.push({ document_id: 'doc1', kind: 'thu-hoi', reason: 'Thông tin trên văn bản sai: Sai lớp', at: '2026-11-02T18:00:00.000Z' })
+  const row = await list(), one = await page()
+  assert.deepEqual([row.status, one.status, one.documentId, one.paper.revoked], ['Đã thu hồi', 'Đã thu hồi', 'doc1', true])
+  for (const said of [row.guidance.summary, one.paper.note]) assert.match(said, /^Văn bản đã bị thu hồi ngày 03\/11\/2026 và không còn giá trị. Lý do thu hồi: Thông tin trên văn bản sai: Sai lớp\./)
+  assert.equal(one.events.at(-1).text, 'Đã thu hồi văn bản: Thông tin trên văn bản sai: Sai lớp')
+  assert.ok(one.resend, 'what a new copy may not correct is sent again')
+
+  state.ledger!.push({ id: 'doc2', process_instance_id: 'p1', issued_at: '2026-11-03T02:00:00.000Z', replaces: 'doc1' })
+  state.docEvents!.push({ document_id: 'doc2', kind: 'cap', reason: 'Ghi đúng lớp', at: '2026-11-03T02:00:00.000Z' })
+  const after = await page()
+  assert.deepEqual([(await list()).status, after.documentId, after.paper.revoked], ['Đã duyệt', 'doc2', false])
+  assert.match(after.paper.note, /^Văn bản đã được cấp lại ngày 03\/11\/2026, thay cho bản đã thu hồi/)
+  assert.deepEqual(after.events.slice(-2).map((e: { text: string }) => e.text), ['Đã thu hồi văn bản: Thông tin trên văn bản sai: Sai lớp', 'Đã cấp lại văn bản: Ghi đúng lớp'])
+})
+
 test('a completed review records the reviewer\'s full name in the trail', async (t) => {
   const { state, call } = await fixture(t, { user: { username: 'officer', name: 'Trần Thị Bình', roles: ['ctsv'] } })
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet', comment: 'Ok' } })).statusCode, 200)

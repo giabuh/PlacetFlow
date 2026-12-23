@@ -67,11 +67,11 @@ const codeOf = (id: string) => (byId.value.get(id) ? docCode(byId.value.get(id)!
 const load = () => run('Đang tải…', async () => { docs.value = await props.callApi<DocumentsListResponse>('/documents') as DocItem[] })
 
 const download = (d: DocItem) => run('Đang tải PDF…', async () => {
-  saveBlob(await props.callApi<Blob>(`/documents/${d.id}/pdf`), pdfFilename(d.id, d.issued_at))
+  saveBlob(await props.callApi<Blob>(`/documents/${d.id}/pdf`), pdfFilename(d.id, d.issued_at, d.status === 'da-thu-hoi'))
 })
 
 const { blocked, open } = useOpenFile()
-const viewPdf = (d: DocItem) => run('Đang mở PDF…', () => open(d.id, pdfFilename(d.id, d.issued_at), () => props.callApi<Blob>(`/documents/${d.id}/pdf`)))
+const viewPdf = (d: DocItem) => run('Đang mở PDF…', () => open(d.id, pdfFilename(d.id, d.issued_at, d.status === 'da-thu-hoi'), () => props.callApi<Blob>(`/documents/${d.id}/pdf`)))
 
 function startRevoke(d: DocItem) {
   revoking.value = d
@@ -248,7 +248,7 @@ watch(inject(RELOAD)!, load)
 
         <div class="flex flex-wrap items-center gap-1.5 border-t border-ash pt-3">
           <UiButton size="sm" variant="primary" :disabled="!!busy" @click="viewPdf(d)">Xem PDF</UiButton>
-          <UiButton size="sm" :disabled="!!busy" @click="download(d)">Tải PDF</UiButton>
+          <UiButton size="sm" :disabled="!!busy" @click="download(d)">{{ d.status === 'da-thu-hoi' ? 'Tải bản đã thu hồi' : 'Tải PDF' }}</UiButton>
           <UiButton size="sm" :href="`/v/${d.id}`" target="_blank" rel="noopener">Mở trang kiểm chứng</UiButton>
           <BlockedTab v-if="blocked?.id === d.id" :url="blocked.url" class="w-full" />
           <UiDisclosure v-if="d.can_revoke || d.can_reissue" summary="Quản lý hiệu lực" class="w-full">
@@ -293,7 +293,7 @@ watch(inject(RELOAD)!, load)
           <input v-model="loai" type="radio" name="loai-thu-hoi" :value="k" class="accent-blue" /> {{ k }}
         </label>
       </fieldset>
-      <UiField id="revoke-note" label="Ghi chú nội bộ (không công khai)" required>
+      <UiField id="revoke-note" label="Ghi chú (người nhận đọc được, không hiện công khai)" required>
         <input id="revoke-note" v-model="ghiChu" required maxlength="400" :class="input" />
       </UiField>
     </UiDialog>

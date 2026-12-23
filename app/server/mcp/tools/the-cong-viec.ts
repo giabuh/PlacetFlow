@@ -83,7 +83,7 @@ const vanBan: McpTool<{ id: string; hanhDong: string; loai?: string; ghiChu: str
     id: { type: 'string', description: 'Mã văn bản (từ van_ban_cua_toi)' },
     hanhDong: { type: 'string', enum: ['thu-hoi', 'cap-lai'] },
     loai: { type: 'string', enum: LOAI_THU_HOI as string[], description: 'Loại lý do thu hồi (chỉ khi thu-hoi)' },
-    ghiChu: { type: 'string', maxLength: 400, description: 'Ghi chú nội bộ: tối đa 400 ký tự khi thu hồi, 300 khi cấp lại; hiện dưới nhãn "do trợ lý soạn"' },
+    ghiChu: { type: 'string', maxLength: 400, description: 'Ghi chú, người nhận văn bản đọc được, không hiện công khai: tối đa 400 ký tự khi thu hồi, 300 khi cấp lại; hiện dưới nhãn "do trợ lý soạn"' },
     values: { type: 'object', additionalProperties: { type: 'string' }, description: 'Chỉ khi cap-lai: các giá trị cần sửa, theo mã trường (xem trường trong kết quả khi mã sai)' } } },
   description: 'Chuẩn bị một thẻ xác nhận trên web để thu hồi (không hoàn tác, trang xác minh công khai sẽ nói đã thu hồi) hoặc cấp lại một văn bản. Chỉ nhóm đã cấp văn bản làm được. Chưa làm gì cho đến khi người dùng xác nhận trên web.',
   async run({ id, hanhDong, loai, ghiChu, values } = {} as { id: string; hanhDong: string; ghiChu: string }, c) {

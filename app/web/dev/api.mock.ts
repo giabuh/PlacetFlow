@@ -199,13 +199,13 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const timeline = F.timeline(id)
     if (current?.guidance.label === 'Đã rút lại') {
       const { sent, resend } = sentNow.get(id)!
-      return { processInstanceId: id, process: current.process, title: current.title, status: current.status, done: true, running: false, taskId: null, documentId: null, waitingSince: null, overdue: false, progress: null,
+      return { processInstanceId: id, process: current.process, title: current.title, status: current.status, done: true, running: false, taskId: null, documentId: null, paper: null, waitingSince: null, overdue: false, progress: null,
         steps: [], events: [{ at: current.created_at, text: 'Gửi đề nghị' }, receipt], seals: [], sent, resend, canWithdraw: false }
     }
     if (current && receipt && current.owner === user.preferred_username) {
       return {
         processInstanceId: id, process: current.process, title: current.title, status: current.status, done: false,
-        running: true, taskId: null, documentId: null, waitingSince: null, overdue: false, progress: null,
+        running: true, taskId: null, documentId: null, paper: null, waitingSince: null, overdue: false, progress: null,
         steps: timeline?.steps.filter(step => step.state === 'done') ?? [],
         events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [], sent: timeline?.sent ?? sentNow.get(id)?.sent ?? [], resend: null, canWithdraw: !timeline,
       }
@@ -396,6 +396,15 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     }
     state.tasks = state.tasks.filter((t) => t.id !== id)
     return { ok: true }
+  }
+  if (/^\/documents\/[\w-]+\/cap-lai$/.test(route)) {
+    const doc = state.documents.find((d) => d.id === route.split('/')[2])!, letter = doc.process_key === 'xac-nhan-sinh-vien'
+    if (get) return { fields: letter ? [{ id: 'title', name: 'Mục đích cụ thể', type: 'string', required: true, value: 'Vay vốn học kỳ 1' }] : [],
+      note: `Không sửa được ở đây: ${letter ? 'Loại giấy, Ghi chú cho phòng CTSV' : 'Nội dung, Số tiền (đồng)'}, vì đây là nội dung đã được duyệt. Muốn đổi, hãy gửi đề nghị mới để được duyệt lại.` }
+    const made = { ...doc, id: crypto.randomUUID(), status: 'hop-le', can_revoke: true, can_reissue: false, issued_at: new Date().toISOString(), replaces: doc.id, reissue_note: (body as { ghiChu: string }).ghiChu, revoked_at: undefined, revoke_reason: undefined, revoked_by: undefined }
+    Object.assign(doc, { can_reissue: false, replaced_by: made.id })
+    state.documents.unshift(made)
+    return { id: made.id }
   }
   if (/^\/documents\/[\w-]+\/revoke$/.test(route)) {
     const doc = state.documents.find((d) => d.id === route.split('/')[2])!

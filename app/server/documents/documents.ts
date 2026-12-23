@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import type { BinaryLike } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { PDFDocument, rgb } from 'pdf-lib'
+import { PDFDocument, degrees, rgb } from 'pdf-lib'
 import type { PDFFont, PDFPage } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import QRCode from 'qrcode'
@@ -212,6 +212,22 @@ export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader
   row('Có giá trị đến hết ngày:', formatDate(expiresAt))
 
   await drawQrFooter(pdf, page, regular, bold, id, anchor, terms)
+  return pdf.save()
+}
+
+// A copy of a revoked paper says so on every page: whoever is handed it may never open the address under the QR. The stored file keeps the bytes
+// the ledger sealed. kind: the public part of the reason (routes.ts LOAI_THU_HOI).
+export async function stampRevoked(bytes: ArrayBuffer | Uint8Array, { at, kind, replacedBy, terms = DEFAULT_TERMS }: { at: string | Date; kind?: string | null; replacedBy?: string | null; terms?: Partial<Terms> }): Promise<Uint8Array> {
+  const pdf = await PDFDocument.load(bytes)
+  pdf.registerFontkit(fontkit)
+  const [, bold] = await embedFonts(pdf)
+  const red = rgb(0.75, 0.1, 0.1)
+  const line = `${T(terms, 'vanBan')} đã bị thu hồi ngày ${formatDate(new Date(at))}${kind ? ` (${kind.toLocaleLowerCase('vi')})` : ''}, không còn giá trị.${replacedBy ? ` Bản thay thế: ${verifyUrl(replacedBy)}` : ''}`
+  for (const page of pdf.getPages()) {
+    const { width, height } = page.getSize()
+    page.drawText('ĐÃ THU HỒI', { x: width / 2 - 165, y: height / 2 - 165, size: 78, font: bold, color: red, opacity: 0.22, rotate: degrees(45) })
+    wrap(line, bold, 9, width - 2 * MARGIN).forEach((text, i) => page.drawText(text, { x: MARGIN, y: height - 22 - i * 12, size: 9, font: bold, color: red }))
+  }
   return pdf.save()
 }
 

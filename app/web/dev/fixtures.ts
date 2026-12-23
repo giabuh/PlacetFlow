@@ -4,6 +4,7 @@
 // shapes here against the real BFF.
 import { requestGuidance, validateDraft } from '../../server/requests/assistance.ts'
 import { whoDecides } from '../../server/requests/level-up.ts'
+import { paperNote, type PaperNews } from '../../server/documents/papers.ts'
 import { describe, shownValue } from '../../server/workflow/forms.ts'
 import { progressOf as progressOfSteps } from '../../server/workflow/progress.ts'
 import { linkedData, ruleOf, codeLabel } from '../../server/sources/linked.ts'
@@ -253,6 +254,11 @@ const verdicts = ['hop-le', 'can-luu-y', 'khong-du-dieu-kien', 'khong-kha-dung']
 const SUPPLEMENT_XN = 'Bổ sung thông tin'
 type MockRevision = { at: string; actor: string; question: string; comment: string; changes: MockChange[] }
 const revision = (h: number, question: string, changes: MockChange[], actor = USERS.sv.preferred_username): MockRevision => ({ at: ago(h), actor, question, comment: question, changes })
+// Two of the student's papers did not stay as they were issued: one was revoked, one was issued again.
+const PAPER_NEWS: Record<string, NonNullable<PaperNews>> = {
+  'pi-7': { revoked: true, at: ago(6), reason: 'Thông tin trên văn bản sai: Sai lớp của sinh viên.' },
+  'pi-9': { revoked: false, at: ago(5), reason: 'Cấp nhầm: Ghi nhầm mục đích.' },
+}
 type MockRequestSeed = {
   title: string; status: string; done: boolean; created_at?: string; taskId?: string; comment?: string;
   revisions?: MockRevision[]; aiVerdict?: string; aiReview?: string; task?: { name: string; assignee: string | null } | null;
@@ -278,8 +284,8 @@ export function requests() {
   // The AI label is the reviewers': /api/requests never sends it to the requester.
   return rows.map(({ task = null, end, documentId, aiVerdict, aiReview, ...r }, i) => ({
     id: i + 1, owner: sv, process_instance_id: `pi-${i + 1}`, process_key: i === 4 ? 'de-nghi-khac' : 'xac-nhan-sinh-vien', created_at: ago(i * 20 + 2),
-    process: i === 4 ? NAME['de-nghi-khac'] : NAME['xac-nhan-sinh-vien'], taskId: null as string | null, escalation: null as string | null, revisions: [] as MockRevision[], running: !r.done && !task, ...r,
-    guidance: requestGuidance(r.done ? { endTime: ago(1), endActivityId: end } : {}, { initiator: sv, documentId }, task),
+    process: i === 4 ? NAME['de-nghi-khac'] : NAME['xac-nhan-sinh-vien'], taskId: null as string | null, escalation: null as string | null, revisions: [] as MockRevision[], running: !r.done && !task, ...r, ...(PAPER_NEWS[`pi-${i + 1}`]?.revoked && { status: 'Đã thu hồi' }),
+    guidance: requestGuidance(r.done ? { endTime: ago(1), endActivityId: end } : {}, { initiator: sv, documentId }, task, undefined, { paper: PAPER_NEWS[`pi-${i + 1}`] }),
   }))
 }
 
@@ -312,7 +318,7 @@ function plan(r: ReturnType<typeof requests>[number], i: number): MockPlan {
   if (!r.done) return { trail: [], ahead: [['ctsvReview', STEP.ctsvReview, 'next'], ['issue', STEP.issueXn, 'next']] }
   const hours = Date.now() - Date.parse(r.created_at)
   const at = hours / 3600e3 - 4
-  const approved = r.status === 'Đã duyệt'
+  const approved = r.status === 'Đã duyệt' || r.status === 'Đã thu hồi'
   return { trail: [decide(at, approved ? 'duyet' : 'tu-choi', r.comment ?? '')], ended: ago(at - 0.1), approved, after: approved ? [issued] : [] }
 }
 
@@ -350,12 +356,14 @@ export function timeline(pid: string) {
   const r = all[i]
   const p = plan(r, i)
   const steps: PlannedStep[] = [...p.trail, ...(p.after ?? []), ...(p.ahead ?? []).map(([id, name, state]) => ({ id, name, state }))].map((s) => ({ ...s, ...GRAPH.nodes.get(s.id) }))
-  const documentId = p.approved ? ISSUED_DOC : null
+  const documentId = p.approved ? ISSUED_DOC : null, news = PAPER_NEWS[pid]
   const events = [
     { at: r.created_at, text: 'Gửi đề nghị' },
     ...r.revisions.map((rev) => ({ at: rev.at, text: 'Bổ sung hồ sơ' })),
     ...p.trail.map((t) => ({ at: t.at, text: trailLine({ ...t, step: t.name }) })),
     ...(documentId ? [{ at: p.ended!, text: 'Đã cấp văn bản' }] : []),
+    ...(news ? [{ at: new Date(Date.parse(news.at) - (news.revoked ? 0 : 3600e3)).toISOString(), text: `Đã thu hồi văn bản: ${news.reason}` }] : []),
+    ...(news && !news.revoked ? [{ at: news.at, text: 'Đã cấp lại văn bản: Ghi đúng mục đích · Sửa: Mục đích cụ thể' }] : []),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   // Spec 3: each decision of the trail was sealed a few seconds after it.
   const waiting = !r.done && !r.running ? (events.at(-1)?.at ?? null) : null
@@ -363,13 +371,13 @@ export function timeline(pid: string) {
   const form = START_FORM[r.process_key]
   const vars: Record<string, string> = { title: r.title, note: 'Em cần nộp trước ngày 30/12.', ...(form.some((f) => f.id === 'docType') && { docType: DOC_TYPES[i % DOC_TYPES.length].id }) }
   const sent = details(r.process_key, vars)
-  const refused = r.done && !p.approved
+  const again = r.done && (!p.approved || news?.revoked)
   return {
     processInstanceId: pid, process: r.process, title: r.title, status: r.status, done: r.done, running: r.running, taskId: r.taskId ?? null,
-    documentId, steps, progress: progressOf(steps), events, seals,
+    documentId, paper: news ? { revoked: news.revoked, note: paperNote(news, {}) } : null, steps, progress: progressOf(steps), events, seals,
     // The open step has waited since the last thing that happened (the BFF reads the task's createTime).
     waitingSince: waiting, overdue: waiting !== null && Date.now() - Date.parse(waiting) >= 72 * 3600e3,
-    sent, resend: refused ? resendOf(r.process_key, vars) : null, canWithdraw: !r.done && !p.trail.length,
+    sent, resend: again ? resendOf(r.process_key, vars) : null, canWithdraw: !r.done && !p.trail.length,
   }
 }
 

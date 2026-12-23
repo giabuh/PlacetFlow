@@ -4,6 +4,7 @@ import { toVariables } from '../workflow/forms.ts'
 import { DEFAULT_TERMS, t, T } from '../org/terms.ts'
 import type { Terms } from '../org/types.ts'
 import { endWord, outcomeOf, reviewed } from '../workflow/progress.ts'
+import { paperNote, type PaperNews } from '../documents/papers.ts'
 import { levelUpOf, whoDecides } from './level-up.ts'
 import type { DraftValidation, FlowableVariable, FormProperty, RequestGuidance, RevisionEntry } from './types.ts'
 
@@ -28,7 +29,7 @@ export function validateDraft(props: FormProperty[], raw: unknown, partial = tru
 }
 
 // The submitter's own task (assigned to the initiator) is the only thing a requester can act on.
-export function requestGuidance(history: { endTime?: string | null; endActivityId?: string | null; deleteReason?: string | null }, vars: Record<string, unknown>, task: { id?: string; assignee?: string | null; name?: string } | null, terms: Partial<Terms> = DEFAULT_TERMS, { hasIssue = true }: { hasIssue?: boolean } = {}): RequestGuidance {
+export function requestGuidance(history: { endTime?: string | null; endActivityId?: string | null; deleteReason?: string | null }, vars: Record<string, unknown>, task: { id?: string; assignee?: string | null; name?: string } | null, terms: Partial<Terms> = DEFAULT_TERMS, { hasIssue = true, paper = null }: { hasIssue?: boolean; paper?: PaperNews } = {}): RequestGuidance {
   if (task && task.assignee && task.assignee === vars.initiator) return {
     summary: `${T(terms, 'hoSo')} đang chờ bạn: ${task.name}.`, nextAction: 'supplement', label: task.name!,
   }
@@ -36,6 +37,9 @@ export function requestGuidance(history: { endTime?: string | null; endActivityI
     const outcome = outcomeOf(history.endActivityId, history.deleteReason)
     if (outcome === 'withdrawn') return { summary: `Bạn đã rút lại ${t(terms, 'hoSo')} này. Không ai phải xử lý nữa.`, nextAction: 'done', label: 'Đã rút lại' }
     if (outcome === 'cancelled') return { summary: `${T(terms, 'hoSo')} đã hủy, không có quyết định nào.`, nextAction: 'done', label: 'Đã hủy' }
+    if (outcome === 'approved' && vars.documentId && paper) return {
+      summary: paperNote(paper, terms), nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}`,
+    }
     if (outcome === 'approved' && vars.documentId) return {
       summary: `${T(terms, 'vanBan')} đã được cấp. Bạn có thể xem và tải trên trang theo dõi ${t(terms, 'hoSo')}.`, nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}`,
     }

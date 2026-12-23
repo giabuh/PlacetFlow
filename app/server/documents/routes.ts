@@ -8,6 +8,7 @@ import { HttpError } from '../errors.ts'
 import { templateLabel } from '../workflow/templates.ts'
 import { loadConfig, ORG_NAME } from '../org/config.ts'
 import { T } from '../org/terms.ts'
+import { stampRevoked } from './documents.ts'
 import { parseAnchor } from './anchors.ts'
 import { UUID, labelOf } from './labels.ts'
 import type { Reader } from './issuing.ts'
@@ -71,7 +72,10 @@ app.get('/api/documents/:id/pdf', async (req, reply) => {
     throw (e as { status?: number }).status === 404 ? new HttpError(404, `${T(terms, 'vanBan')} này không có file PDF`) : e
   })
   reply.header('Content-Type', 'application/pdf')
-  return reply.send(Buffer.from(await res.arrayBuffer()))
+  const bytes = await res.arrayBuffer()
+  if (doc.status !== 'da-thu-hoi') return reply.send(Buffer.from(bytes))
+  const reason = String(doc.revoke_reason ?? ''), kind = LOAI_THU_HOI.find((k) => reason === k || reason.startsWith(`${k}: `))
+  return reply.send(Buffer.from(await stampRevoked(bytes, { at: String(doc.revoked_at), kind, replacedBy: doc.replaced_by, terms })))
 })
 
 app.post('/api/documents/:id/revoke', async (req): Promise<RevokeDocumentResponse> => {

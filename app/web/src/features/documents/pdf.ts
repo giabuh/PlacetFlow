@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { docCode } from './thu-hoi.ts'
 
-export const pdfFilename = (id: string | null | undefined, issuedAt?: string | number | Date | null): string => `${docCode(id, issuedAt)}.pdf`
+export const pdfFilename = (id: string | null | undefined, issuedAt?: string | number | Date | null, revoked = false): string => `${docCode(id, issuedAt)}${revoked ? '-da-thu-hoi' : ''}.pdf`
 
 export function saveBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob)
