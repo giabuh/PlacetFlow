@@ -22,13 +22,15 @@ async function fixture(t: TestContext) {
   const state = {
     xml, withdrawn: [] as unknown[], grants: [{ owner: 'chu', columns: [0, 1], process_key: 'qt', allowed_at: '2026-12-01T00:00:00Z' }] as unknown[], down: false, attached: [] as unknown[],
     rows: [row('ĐT-01', 'Nguyễn An', '0901'), row('ĐT-02', 'Nguyễn An', '0902'), row('KH-9', 'Trần Bình', '0909')] as Json[],
+    asked: [] as Json[], changes: [] as Json[], checked: 'ok',
     links: [] as Json[], instances: [] as Json[], pending: [] as Json[],
   }
   const book = { id: BOOK, name: 'Khách', owner: 'chu', reader: 'xem', editor: null, parent: null, revision: 1, fields: [
     { name: 'Tên', type: 'text', required: true }, { name: 'Điện thoại', type: 'text', required: false }, { name: 'Ghi chú', type: 'text', required: false }, { name: 'Dùng', type: 'lifecycle', required: true }] }
   const app = await buildApp({ logger: false,
     verifyUser: async (h) => { const id = String(h).slice(7); return { id, username: id, name: id, roles: ROLES[id], token: 'user' } as AuthUser },
-    bffToken: async () => 'service', ekgSync: { run: async () => ({}), touch() {}, start() {} } as unknown as AppDeps['ekgSync'],
+    bffToken: async () => 'service',
+    idp: (async (path: string) => path === '/users/chu' ? { status: 200, body: { username: 'chu.so' } } : { status: 404, body: null }) as unknown as AppDeps['idp'], ekgSync: { run: async () => ({}), touch() {}, start() {} } as unknown as AppDeps['ekgSync'],
     gw: async <T = unknown>(_t: string, path: string, opts: GwOptions = {}): Promise<T> => {
       const answer = (): unknown => {
         const body = opts.body as Json
@@ -38,6 +40,10 @@ async function fixture(t: TestContext) {
         if (path.startsWith('/data/register_row')) return state.rows
         if (path.startsWith('/data/register_case')) return state.links
         if (path === '/data/rpc/register_allow') { state.withdrawn.push(body); state.grants = []; return true }
+        if (path === '/data/rpc/register_changes') { state.asked.push(body); return state.changes }
+        if (path === '/data/rpc/register_care') { state.asked.push(body); return 'used' }
+        if (path === '/data/rpc/register_checked') { state.asked.push(body); return state.checked }
+        if (path.startsWith('/data/ns_can_bo')) return [{ ho_ten: 'Nguyễn Chủ' }]
         if (path === '/data/rpc/register_attach') { state.attached.push(body); return { id: 1 } }
         if (path === '/workflow/query/historic-process-instances') {
           if (state.down) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
@@ -100,12 +106,13 @@ test('a row lists its cases, and details only for people who may see them', asyn
     { id: 'p2', processDefinitionId: 'qt:1:x', processDefinitionName: 'Tiếp nhận', startTime: '2026-12-01T01:00:00Z', endTime: '2026-12-03T01:00:00Z', endActivityId: 'end-rejected', variables: [{ name: 'initiator', value: 'mai' }, { name: 'title', value: 'Hồ sơ kín' }] },
   ]
   const path = '/rows/' + ROW + '/cases'
-  const open = { process: 'Tiếp nhận', title: 'Hồ sơ mở', status: 'Xem xét', startedAt: '2026-12-02T01:00:00Z', endedAt: null }
-  const hidden = (at: string) => ({ process: null, title: null, status: null, startedAt: at, endedAt: null })
+  const open = { href: '#/de-nghi/p1', process: 'Tiếp nhận', title: 'Hồ sơ mở', status: 'Xem xét', startedAt: '2026-12-02T01:00:00Z', endedAt: null }
+  const hidden = (at: string) => ({ href: null, process: null, title: null, status: null, startedAt: at, endedAt: null })
   assert.deepEqual((await call('doc', path)).body, { cases: [open, hidden('2026-12-01T01:00:00Z')], more: false }, 'the sender')
   const all = await call('gd', path)
   assert.equal(all.body.cases[1].title, 'Hồ sơ kín')
   assert.equal(all.body.cases[1].status, 'Từ chối')
+  assert.equal(all.body.cases[1].href, null, 'the leadership reads the list, not the page of the application')
   state.instances[1].endActivityId = null
   assert.equal((await call('gd', path)).body.cases[1].status, 'Đã hủy')
   state.instances[1].deleteReason = 'rut-lai'
@@ -115,7 +122,7 @@ test('a row lists its cases, and details only for people who may see them', asyn
   state.instances[1].variables.push({ name: 'approvalTrail', value: '[{"step":"Duyệt","by":"a","decision":"duyet"}]' })
   assert.equal((await call('gd', path)).body.cases[1].status, 'Đã duyệt')
   state.instances[1].endActivityId = 'end-rejected'
-  assert.deepEqual((await call('xuly', path)).body.cases, [open, hidden('2026-12-01T01:00:00Z')], 'the holder of the open step')
+  assert.deepEqual((await call('xuly', path)).body.cases, [{ ...open, href: '#/ung-dung/qt/ho-so/p1' }, hidden('2026-12-01T01:00:00Z')], 'the holder of the open step')
   assert.equal((await call('chu', path)).body.cases[0].title, 'Hồ sơ mở', 'who manages the process')
   assert.equal((await call('lan', path)).status, 404)
   assert.equal((await call('doc', '/rows/not-a-row/cases')).status, 404)
@@ -162,6 +169,34 @@ test('only the owner sees and withdraws the processes a register is open to', as
   ROLES.gd.push('quan-tri-quy-trinh')
   assert.deepEqual((await call('gd', '/workflows')).body, [])
   ROLES.gd.pop()
+})
+test('the history names people as the staff list does, and is for the owner only', async (t) => {
+  const { state, call } = await fixture(t)
+  state.changes = [{ changed_at: '2026-12-03T00:00:00Z', actor: 'chu', action: 'rename', details: { before: 'Khách', after: 'Khách hàng' } }, { changed_at: '2026-12-02T00:00:00Z', actor: 'nghi-viec', action: 'insert', details: { count: 3 } }]
+  assert.deepEqual((await call('chu', '/history?row=' + ROW)).body, [{ at: '2026-12-03T00:00:00Z', by: 'Nguyễn Chủ', me: true, action: 'rename', details: { before: 'Khách', after: 'Khách hàng' } },
+    { at: '2026-12-02T00:00:00Z', by: null, me: false, action: 'insert', details: { count: 3 } }])
+  assert.deepEqual(state.asked, [{ p_book: BOOK, p_owner: 'chu', p_item: ROW }])
+  assert.equal((await call('doc', '/history')).status, 403)
+  assert.equal((await call('lan', '/history')).status, 404)
+  assert.equal((await call('chu', '/history?row=x')).status, 404)
+})
+test('a row that cases use is not deleted, and the refusal names those the person may read', async (t) => {
+  const { state, call } = await fixture(t)
+  state.links = ['p1', 'p2'].map((run) => ({ id: run, run, process_key: 'khac', created_at: '2026-12-02T00:00:00Z' }))
+  state.instances = [['p1', 'chu'], ['p2', 'mai']].map(([id, initiator]) => ({ id, processDefinitionId: 'qt:1:x', startTime: '2026-12-02T01:00:00Z', endTime: null, variables: [{ name: 'initiator', value: initiator }, { name: 'title', value: 'Hồ sơ ' + id }] }))
+  const refused = await call('chu', '', { revision: 1, action: 'remove', id: ROW, confirm: true })
+  assert.deepEqual([refused.status, refused.body.message], [409, 'Chưa xóa được vì hồ sơ “Hồ sơ p1” và 1 hồ sơ khác đang dùng dòng này.'])
+})
+test('whoever is responsible writes the next day of a row that waits for them', async (t) => {
+  const { state, call } = await fixture(t)
+  const path = '/rows/' + ROW + '/checked', day = { due: '2026-12-01', next: '2027-12-01' }
+  assert.equal((await call('doc', path, day)).status, 200)
+  assert.deepEqual(state.asked, [{ p_book: BOOK, p_item: ROW, p_due: '2026-12-01', p_next: '2027-12-01', p_user: 'doc', p_roles: ['xem'] }])
+  for (const bad of [{}, { due: '2026-12-01' }, { due: '2026-12-01', next: '30/02/2027' }]) assert.equal((await call('doc', path, bad)).status, 400)
+  state.checked = 'early'
+  assert.match((await call('doc', path, day)).body.message, /sau hôm nay/)
+  state.checked = 'gone'
+  assert.equal((await call('doc', path, day)).status, 409)
 })
 test('publishing needs the register owner once', async () => {
   const asked: unknown[] = []

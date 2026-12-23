@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { columns, inspectionList, expression } from '../inspection-list.ts'
+import { columns, inspectionList } from '../inspection-list.ts'
 import { definition, lifecycle } from '../model.ts'
 import { inspectionInput, rule } from '../automation.ts'
 
@@ -17,20 +17,23 @@ const rows = [
 const sheet = {fields,rows,reader:'a',editor:'b'}
 const refs = {team:0,due:1}
 const day = '2027-01-01'
-test('a typed visual selection and its formula share every result and preserve input order', () => {
+test('the preview names what each row would do, in the order of the register', () => {
   const snapshot = structuredClone(sheet)
   const actual = inspectionList(sheet,refs,day)
-  assert.deepEqual(inspectionList(sheet,expression(refs),day),actual)
   assert.deepEqual(actual.results.map(r => r.status),['due','pending','unmatched','invalid','inactive','due'])
   assert.deepEqual(actual.ready.map(r => r.team),['a','b'])
   assert.deepEqual(actual.problems.map(r => r.code),['03','04'])
   assert.deepEqual(sheet,snapshot)
 })
-test('iteration is bounded and invalid formulas never execute', () => {
+test('a team column reaches every group there is; one of text only the groups the register is shared with', () => {
+  const typed = {...sheet,fields:[{...fields[0],type:'team' as const},...fields.slice(1)],reader:null,editor:null,teams:[{id:'a',name:'Đội A'},{id:'c',name:'Đội C'}]}
+  assert.deepEqual(inspectionList(typed,refs,day).results.map(r => r.status),['due','pending','due','invalid','inactive','unmatched'])
+})
+test('iteration is bounded and only a date and a group can be chosen', () => {
   assert.deepEqual(inspectionList({...sheet,rows:[]},refs,day),{results:[],ready:[],problems:[]})
   assert.throws(() => inspectionList({...sheet,rows:Array(1001).fill(rows[0])},refs,day),/1.000/)
-  for (const formula of ['DUE(column(1), column(2))','DUE(column(5), column(1))','DUE(column(2), column(1)) + 1','fetch()'])
-    assert.throws(() => columns(fields,formula))
+  for (const wrong of [{due:0,team:1},{due:4,team:0},{due:1,team:2}]) assert.throws(() => columns(fields,wrong))
+  assert.throws(() => columns(fields.map(f => ({...f,hidden:true})),refs))
 })
 test('inspection connections require typed inputs, known dates and an explicit time zone', () => {
   const book = { ...sheet,id:'x',revision:1,owner:'x',parent:null,name:'Kiểm tra' }

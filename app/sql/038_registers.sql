@@ -11,6 +11,8 @@ create table if not exists api.register_book (
   revision int not null default 1,
   unique(id,parent)
 );
+-- Out of use: only its owner still sees it (server/registers/model.ts access), and can bring it back.
+alter table api.register_book add column if not exists retired_at timestamptz;
 create index if not exists register_owner on api.register_book(owner);
 create table if not exists api.register_row (
   book uuid references api.register_book(id) not null,

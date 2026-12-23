@@ -29,6 +29,12 @@ test('publication names every column the link cannot fill', () => {
   assert.deepEqual(codes(linked({ 0: 'tuyChon' }), start, book), ['required-optional'])
   assert.deepEqual(codes(linked({ 0: 'ten', 3: 'ten' }), start, book), ['controlled-column'])
 })
+test('a hidden column asks for nothing, a group is filled by its name, and a register out of use takes no new link', () => {
+  const [name, ...rest] = book.fields
+  assert.deepEqual(codes(linked({ 1: 'soLuong' }), start, { ...book, fields: [{ ...name, hidden: true }, ...rest] }), [])
+  assert.deepEqual(codes(linked({ 0: 'ten', 2: 'ngay' }), start, { ...book, fields: [name, rest[0], { name: 'Nhóm', type: 'team', required: false }, rest[2]] }), [])
+  assert.deepEqual(codes(linked({ 0: 'ten' }), start, { ...book, retired_at: '2026-12-01T00:00:00Z' }), ['register-missing'])
+})
 test('the code must be a required, readable start field and the register must accept new rows', () => {
   assert.deepEqual(codes(linked({ 0: 'ten' }, 'tuyChon'), start, book), ['code-field'])
   assert.deepEqual(codes(linked({ 0: 'ten' }, 'khongCo'), start, book), ['code-field'])

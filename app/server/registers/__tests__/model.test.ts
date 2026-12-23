@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { access, cell, definition, headers, preview, showCell, type Book, type Entry, type Sheet } from '../model.ts'
+import { access, cell, check, definition, headers, namesIn, preview, sheetOf, showCell, teamsOf, type Book, type Entry, type Sheet } from '../model.ts'
 
 const spec = definition({ name: 'Máy', fields: [
   { name: 'Ngày', type: 'date', required: true }, { name: 'Ghi chú', type: 'text' },
@@ -113,4 +113,33 @@ test('owner must retain admin role, other administrators have no automatic acces
   assert.equal(access(book, { id: 'a', roles: ['read'] })!.edit, false)
   assert.equal(access(book, { id: 'a', roles: ['change'] })!.edit, true)
   assert.equal(access(book, { id: 'a', roles: ['change'] })!.manage, false)
+})
+test('an error stands at its cell, and goes when the cell is corrected', () => {
+  const pasted = sheetOf('Giá\tMã\tNgày\n12 cái\tA\t30/02/2025\n5\tA\t1/2/2025', namesIn(sheet))
+  const [first, second] = check(sheet, pasted).rows
+  assert.deepEqual(Object.keys(first.cells!), ['0', '1', '2'])
+  assert.deepEqual(second.cells, { 1: 'Trùng mã trong bảng nhập' })
+  pasted.rows[0].cells = ['12', 'B', '28/02/2025']
+  assert.deepEqual(check(sheet, pasted).rows.map(r => [r.errors, r.cells]), [[[], undefined], [[], undefined]])
+})
+test('a team is read by its name or its id and shown by its name', () => {
+  const teams = teamsOf([{ ma: 'kt', ten: 'Tổ Kỹ thuật (trực đêm)' }, { ma: 'a', ten: 'Ca (sáng)' }, { ma: 'b', ten: 'Ca (chiều)' }, { ma: 'x', ten: null }])
+  assert.deepEqual(teams.map(t => t.name), ['Tổ Kỹ thuật', 'Ca (sáng)', 'Ca (chiều)', 'x'])
+  const field = { name: 'Đội', type: 'team' as const, required: false }
+  for (const typed of ['kt', 'Tổ Kỹ thuật', ' tổ kỹ thuật ', 'to ky thuat']) assert.equal(cell(field, typed, teams), 'kt', typed)
+  assert.equal(cell(field, '', teams), '')
+  assert.throws(() => cell(field, 'Tổ Điện', teams), /Tổ Điện/)
+  assert.deepEqual([showCell(field, 'kt', teams), showCell(field, 'da-xoa', teams)], ['Tổ Kỹ thuật', 'da-xoa'])
+})
+test('a hidden column is neither asked for nor matched', () => {
+  const less: Sheet = { ...sheet, fields: sheet.fields.map(f => f.name === 'Ngày' || f.name === 'Duyệt' ? { ...f, hidden: true } : f) }
+  assert.deepEqual(headers(less), ['Mã', 'Ghi chú', 'Giá'])
+  const { rows, ignored } = preview(less, 'Mã\tNgày\tGiá\nA\t15/03/2025\t3')
+  assert.deepEqual([rows[0].errors, rows[0].data.fields, ignored], [[], ['', '', 3, 'Chờ xử lý'], [1]])
+})
+test('a register out of use is seen by its owner alone', () => {
+  const old = { ...book, retired_at: '2026-12-01T00:00:00Z' }
+  const mine = access(old, { id: 'me', roles: ['quan-tri-quy-trinh', 'change'] })!
+  assert.deepEqual([mine.manage, mine.edit, mine.retired], [true, false, true])
+  assert.equal(access(old, { id: 'a', roles: ['read', 'change'] }), undefined)
 })

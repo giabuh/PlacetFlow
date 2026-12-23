@@ -3,14 +3,18 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Ctx } from '../index.ts'
 import { registers, type Store } from './service.ts'
 import { automationRoutes } from './automation.ts'
-import { access, fail, type Book, type Entry } from './model.ts'
+import { access, fail, teamsOf, type Book, type Entry } from './model.ts'
+import { t } from '../org/terms.ts'
 import { HttpError } from '../errors.ts'
+import { isDay } from '../workflow/day.ts'
 import { workspaceOf } from '../studio/workspace.ts'
 import { definitionConfig } from '../workflow/bpmn.ts'
 import { linkedCases } from './cases.ts'
 import { covers, nearMatches, type Grant } from './link.ts'
 
-type RegisterCtx = Pick<Ctx, 'gw' | 'bffToken' | 'startableDefinition' | 'requireLatest' | 'watchable' | 'allowedTask' | 'shown'>
+type RegisterCtx = Pick<Ctx, 'gw' | 'bffToken' | 'startableDefinition' | 'requireLatest' | 'watchable' | 'allowedTask' | 'shown' | 'words' | 'idp' | 'recordName'>
+// One line of the history. by: the name in the staff list, or the login; null when the account is gone. me: the reader did it.
+export type Change = { at: string; by: string | null; me: boolean; action: string; details: Record<string, unknown> }
 export type OpenWorkflow = { key: string; name: string; columns: string[]; allowedAt: string }
 const UUID = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 const absent = () => new HttpError(404, 'Không tìm thấy sổ hoặc bạn không có quyền xem.')
@@ -18,14 +22,22 @@ const absent = () => new HttpError(404, 'Không tìm thấy sổ hoặc bạn kh
 const matchLimit = { bodyLimit: 32 * 1024, config: { rateLimit: { max: 30, timeWindow: '1 minute', hook: 'preHandler' as const, keyGenerator: (req: FastifyRequest) => req.user?.username ?? req.ip } } }
 
 export function registerRoutes(app: FastifyInstance, ctx: RegisterCtx) {
-  const { gw, bffToken, startableDefinition, requireLatest } = ctx
+  const { gw, bffToken, startableDefinition, requireLatest, idp, recordName } = ctx
   automationRoutes(app, { gw, bffToken })
   async function handle(req: FastifyRequest) {
     const svc = await bffToken()
     const store: Store = {
       books: () => gw(svc, '/data/register_book?order=name,id'),
       rows: id => gw(svc, '/data/register_row?select=id,code,fields,linked,retirement_reason&book=eq.' + encodeURIComponent(id) + '&order=code'),
-      roles: async () => (await gw<{ma: string}[]>(svc, '/data/vai_tro?select=ma')).map(r => r.ma),
+      teams: async () => teamsOf(await gw<{ ma: string; ten: string | null }[]>(svc, '/data/vai_tro?select=ma,ten&order=ten')),
+      sizes: ids => gw(svc, '/data/rpc/register_sizes', { method: 'POST', body: { p_books: ids } }),
+      care: (book, actor, { action, data }) => gw(svc, '/data/rpc/register_care', { method: 'POST', body: { p_book: book.id, p_owner: actor, p_revision: book.revision, p_action: action, p_data: data } }),
+      usedBy: async (book, row) => {
+        const { cases, more } = await linkedCases(ctx, svc, req.user, book, row)
+        const names = cases.flatMap(c => c.title ? ['“' + c.title + '”'] : []).slice(0, 5), rest = cases.length - names.length
+        const hoSo = t(await ctx.words(), 'hoSo')
+        return names.length ? hoSo + ' ' + names.join(', ') + (rest || more ? ' và ' + (more ? 'nhiều' : rest) + ' ' + hoSo + ' khác' : '') : (cases.length || 'có') + ' ' + hoSo
+      },
       create: async body => (await gw<Book[]>(svc, '/data/register_book', { method: 'POST', prefer: 'return=representation', body }))[0],
       apply: (book, actor, { action, data }) => gw(svc, ['upgrade','detach','restore-template'].includes(action)
         ? '/data/rpc/register_template' : '/data/rpc/register_apply', { method: 'POST',
@@ -83,6 +95,30 @@ export function registerRoutes(app: FastifyInstance, ctx: RegisterCtx) {
     const done = await gw<boolean>(svc, '/data/rpc/register_allow', { method: 'POST', body: { p_book: book.id, p_actor: req.user.id, p_process: (req.params as { key: string }).key, p_columns: null } })
     if (!done) throw new HttpError(409, 'Sổ vừa đổi chủ. Tải lại sổ.')
     return { withdrawn: true }
+  })
+
+  app.get('/api/registers/:id/history', async (req): Promise<Change[]> => {
+    const { svc, book } = await managed(req)
+    const { row } = req.query as { row?: string }
+    if (row !== undefined && !UUID.test(row)) throw absent()
+    const found = await gw<{ changed_at: string; actor: string; action: string; details: Record<string, unknown> }[]>(svc, '/data/rpc/register_changes', { method: 'POST', body: { p_book: book.id, p_owner: req.user.id, p_item: row ?? null } })
+    // The history keeps the id of the account, which outlives a change of login. Who cannot be named does not take the history away.
+    const names = new Map(await Promise.all([...new Set(found.map(c => c.actor))].map(async (id): Promise<[string, string | null]> => {
+      const account = await idp<{ username?: string }>('/users/' + encodeURIComponent(id)).catch(() => undefined)
+      return [id, account?.status === 200 && account.body?.username ? await recordName(account.body.username) : null]
+    })))
+    return found.map(c => ({ at: c.changed_at, by: names.get(c.actor)!, me: c.actor === req.user.id, action: c.action, details: c.details }))
+  })
+  // Not only for editors: whoever is responsible for the row writes its next day (SQL 050 checks that it waits for them).
+  app.post('/api/registers/:id/rows/:row/checked', async (req) => {
+    const { id, row } = req.params as { id: string; row: string }
+    const { due, next } = (req.body ?? {}) as { due?: unknown; next?: unknown }
+    if (!UUID.test(id) || !UUID.test(row)) throw absent()
+    if (!isDay(due) || !isDay(next)) return fail('Chọn ngày kiểm tra tiếp theo.')
+    const state = await gw<string>(await bffToken(), '/data/rpc/register_checked', { method: 'POST', body: { p_book: id, p_item: row, p_due: due, p_next: next, p_user: req.user.id, p_roles: req.user.roles } })
+    if (state === 'early') return fail('Ngày kiểm tra tiếp theo phải sau hôm nay.')
+    if (state !== 'ok') throw new HttpError(409, 'Dòng này không còn chờ bạn kiểm tra. Có thể người khác vừa làm xong.')
+    return { checked: true }
   })
 
   app.get('/api/registers/:id/rows/:row/cases', async (req) => {

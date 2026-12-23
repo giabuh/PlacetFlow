@@ -17,6 +17,10 @@ test('only conflicting labels need decisions, previous values remain unchanged',
   assert.equal(local.fields[1].name,'Ghi chú')
   assert.equal(mergeTemplate(local,incoming,{title:'incoming'}).name,incoming.title)
 })
+test('columns the owner added stay behind those of the template, and a hidden one stays hidden',()=>{
+  const own = {...local,fields:[{...fields[0],hidden:true},fields[1],{name:'Nơi đặt',type:'text' as const,required:false}]}
+  assert.deepEqual(mergeTemplate(own,incoming,{title:'local'}).fields,[{...fields[0],hidden:true},{...fields[1],name:'Ghi chú mới'},own.fields[2]])
+})
 test('cross-package, downgrade, column moves, removed columns and changed types fail closed',()=>{
   for (const change of [{id:'other'},{version:'1.2.0'},{fields:[...fields].reverse()},{fields:[fields[0]]},
       {fields:[fields[0],{...fields[1],type:'date'}]}])

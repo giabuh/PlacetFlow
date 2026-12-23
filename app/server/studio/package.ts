@@ -339,7 +339,7 @@ export function pack(graph: CanvasGraph, options: { id: string; version: string;
     slots: [...slots.values()].map((s) => ({ id: s.id, name: s.name, use: s.uses.join(' · ').slice(0, 300) })),
     registers: [...books.ids].map(([uuid, slot]) => {
       const { name, fields } = registers.find((r) => r.id === uuid)!
-      return { id: slot, name, fields: fields.map(({ name, type, required }) => ({ name, type, required })) }
+      return { id: slot, name, fields: fields.map(({ name, type, required, hidden }) => ({ name, type, required: required && !hidden })) }
     }),
     requirements: [...requirements.values(),
       ...[...views.ids.values()].map((slot, i) => ({ id: slot, kind: 'source' as const, name: 'Nguồn dữ liệu ' + (i + 1), columns: columnsOf(portable, slot) })),

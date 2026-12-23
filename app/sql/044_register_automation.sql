@@ -74,12 +74,13 @@ language sql stable security definer set search_path='' as $$
       case when c.action in ('insert','edit') then 'data' else 'workflow' end as origin,
       c.actor,c.revision::text as occurrence,
       (c.changed_at at time zone coalesce(r.config#>>'{schedule,zone}','UTC'))::date as day
-    from api.register_rule r join api.register_change c on c.book=r.book and c.revision>r.after_revision
+    from api.register_rule r join api.register_book b on b.id=r.book and b.retired_at is null
+      join api.register_change c on c.book=r.book and c.revision>r.after_revision
     where (c.action in ('insert','edit') and r.config->'data'='true'::jsonb)
        or (c.action in ('request-retirement','approve-retirement','decline-retirement') and r.config->'workflow'='true'::jsonb)
     union all
     select r.book,r.version,'schedule','scheduler',to_char(t.local_time,'YYYY-MM-DD'),t.local_time::date
-    from api.register_rule r cross join lateral
+    from api.register_rule r join api.register_book b on b.id=r.book and b.retired_at is null cross join lateral
       (select now() at time zone (r.config#>>'{schedule,zone}') as local_time) t
     where t.local_time::time >= (r.config#>>'{schedule,time}')::time
       and (r.activated_at at time zone (r.config#>>'{schedule,zone}')) <=
@@ -97,7 +98,7 @@ declare b api.register_book; r api.register_rule; prior api.register_run;
   d date:=(p_event->>'day')::date; outcome jsonb; outcomes jsonb; life int;
 begin
   select * into b from api.register_book where id=(p_event->>'book')::uuid for update;
-  if not found or who is null or who='' then return null; end if;
+  if not found or b.retired_at is not null or who is null or who='' then return null; end if;
   select * into r from api.register_rule where book=b.id and version=(p_event->>'version')::int;
   if not found or r.config is null then return null; end if;
   if d>(now() at time zone coalesce(r.config#>>'{schedule,zone}','UTC'))::date then return null; end if;
@@ -120,10 +121,11 @@ begin
     and e.item=(p_event->>'item')::uuid and e.due=d and e.skipped_at is null
   ) then return null; end if;
   select n::int-1 into life from jsonb_array_elements(b.fields) with ordinality f(def,n) where f.def->>'type'='lifecycle';
+  -- A team column names any group of the organization; a column of free text only one the register is shared with.
   with due as (
     select item.id,(item.fields->>(r.config->>'due')::int)::date as deadline,g.ma
     from api.register_row item left join api.vai_tro g on g.ma=item.fields->>(r.config->>'team')::int
-      and g.ma in (b.reader,b.editor)
+      and (g.ma in (b.reader,b.editor) or b.fields->(r.config->>'team')::int->>'type'='team')
     where item.book=b.id and nullif(item.fields->>(r.config->>'due')::int,'')::date<=d
       and (life is null or item.fields->>life='Đang sử dụng')
       and (src<>'recovery' or (item.id=(p_event->>'item')::uuid and (item.fields->>(r.config->>'due')::int)::date=d))
@@ -151,12 +153,19 @@ begin
   return outcome;
 end $$;
 
-create or replace function api.register_notices(p_roles text[])
-returns table(book uuid,code text,due date,recipient text) language sql stable security definer set search_path='' as $$
-  select n.book,i.code,n.due,n.recipient from api.register_notice n
+-- The rows that wait for a group of this person. Being named in a row gives no right to the register: only who may read it is told.
+drop function if exists api.register_notices(text[]);
+create or replace function api.register_notices(p_roles text[],p_user text default null,p_item uuid default null)
+returns table(book uuid,name text,item uuid,code text,label text,due date,recipient text) language sql stable security definer set search_path='' as $$
+  select n.book,b.name,n.item,i.code,(
+      select i.fields->>(k::int-1) from jsonb_array_elements(b.fields) with ordinality f(def,k)
+      where f.def->>'type'='text' and f.def->'hidden' is distinct from 'true'::jsonb and k::int-1<>(r.config->>'team')::int and i.fields->>(k::int-1)<>'' order by k limit 1
+    ),n.due,n.recipient from api.register_notice n
   join api.register_book b on b.id=n.book join api.register_row i on i.book=n.book and i.id=n.item
   join api.register_rule r on r.book=n.book
-  where n.recipient=any(p_roles) and n.recipient in (b.reader,b.editor)
+  where n.recipient=any(p_roles) and (n.recipient in (b.reader,b.editor) or b.fields->(r.config->>'team')::int->>'type'='team')
+    and (b.reader=any(p_roles) or b.editor=any(p_roles) or b.owner=p_user) and b.retired_at is null
+    and (p_item is null or n.item=p_item)
     and not exists(select from api.register_exception x where x.book=n.book and x.item=n.item
       and x.version=r.version and x.due=n.due and x.skipped_at is not null)
     and i.fields->>(r.config->>'team')::int=n.recipient
@@ -165,8 +174,8 @@ returns table(book uuid,code text,due date,recipient text) language sql stable s
       where f.def->>'type'='lifecycle' and i.fields->>(k::int-1)<>'Đang sử dụng')
   order by n.due,n.book,i.code limit 100
 $$;
-revoke all on function api.register_configure(uuid,text,int,jsonb),api.register_pending(),api.register_execute(jsonb,int),api.register_notices(text[]) from public,anon,app_user;
-grant execute on function api.register_configure(uuid,text,int,jsonb),api.register_pending(),api.register_execute(jsonb,int),api.register_notices(text[]) to app_service;
+revoke all on function api.register_configure(uuid,text,int,jsonb),api.register_pending(),api.register_execute(jsonb,int),api.register_notices(text[],text,uuid) from public,anon,app_user;
+grant execute on function api.register_configure(uuid,text,int,jsonb),api.register_pending(),api.register_execute(jsonb,int),api.register_notices(text[],text,uuid) to app_service;
 
 
 create index if not exists register_run_history on api.register_run(book,finished_at desc);
