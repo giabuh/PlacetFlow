@@ -10,6 +10,7 @@ import { NS, parseXml, serializeXml, byTag, all } from './bpmn.ts'
 import { validatePackage } from './validate.ts'
 import { enabledPlugins } from '../plugins/registry.ts'
 import { SYSTEM_PROCESSES, isStudioKey } from './system.ts'
+import { setVersions } from './intake-stop.ts'
 import type { PluginManifest } from '../plugins/types.ts'
 import type { DeployPackageResult, FlowablePage, FlowableProcessDefinition, GwCall, LogFn, PackageXmlFile, SourceRegistry, UnchangedPackageResult, UploadedFile } from './types.ts'
 
@@ -176,8 +177,11 @@ export async function deployBundled(gw: GwCall, svc: string, dir: string, source
       const existing = await platform('Không kiểm tra được gói trên nền tảng',
         () => gw(svc, `/workflow/repository/deployments?name=${enc(name)}`) as Promise<{ total: number }>)
       if (existing.total > 0) continue
+      // An update must not open again what an administrator stopped.
+      const before = (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`) as FlowablePage<FlowableProcessDefinition>).data?.[0]
       // A bundled process never uses a plugin.
       await deployPackage(gw, svc, files, sources, new Map())
+      if (before?.suspended) await setVersions(gw, svc, key, false)
       log.info({ key, bundle: name }, 'bundled process deployed')
     } catch (err) {
       if (!((err as DetailError).status! < 500)) throw err

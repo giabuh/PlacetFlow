@@ -26,10 +26,16 @@ import { managersOf } from './definitions.ts'
 import { workspaceOf } from '../studio/workspace.ts'
 import { previewPackage } from './preview.ts'
 import { requireAdmin } from './admin.ts'
-import { definitionsInUse, managersFrom, publishedInUse } from '../studio/generic-active.ts'
+import { definitionsInUse, managersFrom, publishedInUse, releaseOf } from '../studio/generic-active.ts'
+import { openAgain, setVersions, stopTaking } from './intake-stop.ts'
+import { wayOf } from '../canvas/sentences.ts'
+import { sentenceWords } from '../canvas/words.ts'
+import type { CanvasGraph } from '../canvas/types.ts'
 import { allowPackageLink, checkPackageLink } from '../registers/publish.ts'
 
 const enc = encodeURIComponent
+// When the tables cannot be read now nobody knows, and the canvas says that itself.
+const drawable = (graph: CanvasGraph | null | undefined): boolean => graph === undefined || graph?.viewOnly === null
 
 export function processRoutes(app: FastifyInstance, ctx: Ctx): void {
 const { gw, bffToken, definitionXml, processHealth, ownershipRefusal, listDeadLetters, canvasRead, canvasCheck } = ctx
@@ -45,20 +51,27 @@ async function refuseUnknownGroups(svc: string, bpmn: string): Promise<void> {
   if (unknown.length) throw new HttpError(400, `Nhóm duyệt chưa có trong hệ thống: ${unknown.join(', ')}. Hãy tạo vai trò hoặc đơn vị trước khi tải lên`)
 }
 
-// Whether the canvas could change this process. When its tables cannot be read now nobody knows, and the canvas says that itself.
-async function drawable(svc: string, doc: Document, log: FastifyBaseLogger): Promise<boolean> {
+// A deployed process as the canvas reads it; null when it cannot, undefined when its tables cannot be read now.
+async function graphOf(svc: string, doc: Document, log: FastifyBaseLogger): Promise<CanvasGraph | null | undefined> {
   const { dmns, missing } = await deployedTables(gw, svc, doc, log)
-  if (missing.length) return true
-  try { return canvasRead({ bpmn: serializeXml(doc), dmns }, { sources: await loadSources(gw, svc), templates: availableTemplates() }).graph.viewOnly === null } catch (err) {
+  if (missing.length) return undefined
+  try { return canvasRead({ bpmn: serializeXml(doc), dmns }, { sources: await loadSources(gw, svc), templates: availableTemplates() }).graph } catch (err) {
     log.warn({ err }, 'the canvas cannot read a deployed process')
-    return false
+    return null
   }
+}
+// The XML of a definition never changes, so it is read into a graph once per id.
+const graphs = new Map<string, CanvasGraph | null>()
+async function drawn(svc: string, id: string, doc: Document, log: FastifyBaseLogger): Promise<CanvasGraph | null | undefined> {
+  if (!graphs.has(id)) { const graph = await graphOf(svc, doc, log); if (graph === undefined) return undefined; graphs.set(id, graph) }
+  return graphs.get(id)
 }
 
 app.get('/api/admin/processes', async (req): Promise<AdminProcessesResponse> => {
   requireAdmin(req.user)
   const svc = await bffToken()
   const defs = await newestDefinitions(gw, svc)
+  const words = await sentenceWords(gw, svc, req.log)
   const rows = await Promise.all((await definitionsInUse(gw, svc, defs, req.log)).filter((d) => !isSystemProcess(d.key)).map(async (d): Promise<AdminProcessRow | null> => {
     const doc = await definitionXml(svc, d.id)
     const managers = managersOf(await definitionXml(svc, managersFrom(d)))
@@ -72,11 +85,36 @@ app.get('/api/admin/processes', async (req): Promise<AdminProcessesResponse> => 
     let refusals: string[] = []
     try { refusals = [...new Set(placeProblems(doc))] } catch (err) { req.log.warn({ err, key: d.key }, 'the way to a write or an issue could not be read') }
     // An application is corrected in its draft: no upload may carry its key (deploy.ts).
-    const fixIn = refusals.length && !isStudioKey(d.key) && !await drawable(svc, doc, req.log) && 'file' as const
-    return { key: d.key, name: processName(d), version: d.version, deployedAt: dep.deploymentTime, running: running.total, managers,
+    const fixIn = refusals.length && !isStudioKey(d.key) && !drawable(await drawn(svc, d.id, doc, req.log)) && 'file' as const
+    // A line of help: without it the list still stands.
+    const graph = words && await drawn(svc, d.id, doc, req.log).catch(() => null)
+    const way = graph && !graph.viewOnly ? wayOf(graph, words) : null
+    return { key: d.key, name: processName(d), version: d.version, deployedAt: dep.deploymentTime, running: running.total, managers, way, stopped: d.suspended === true,
       hasSpec: byTag(doc, NS.spec, 'spec').length > 0, health, ...(workspace && { app: { pages: workspace.pages.length } }), ...(refusals.length && { refusals }), ...(fixIn && { fixIn }) }
   }))
   return rows.filter(Boolean) as AdminProcessRow[]
+})
+
+// Stops taking new cases, or takes them again. The same right as putting a version into use: whoever manages the process, and for an
+// application its owner, who alone can publish it. The open cases are not touched.
+app.post('/api/admin/processes/:key/intake', async (req): Promise<{ open: boolean }> => {
+  const { key } = req.params as { key: string }, { open } = (req.body ?? {}) as { open?: unknown }
+  requireAdmin(req.user)
+  if (typeof open !== 'boolean') throw new HttpError(400, 'Yêu cầu không hợp lệ')
+  const svc = await bffToken()
+  const current = isSystemProcess(key) ? null : await publishedInUse<FlowableProcessDefinition & { managedBy?: string }>(gw, svc, key, req.log)
+  if (!current) throw new HttpError(404, 'Không tìm thấy quy trình')
+  if (!manages(req.user.roles, managersOf(await definitionXml(svc, managersFrom(current))))) throw new HttpError(403, 'Bạn không quản lý quy trình này')
+  if (isStudioKey(key)) {
+    const release = await releaseOf(gw, svc, key)
+    // The earlier enrollment applications keep a place for each start before they ask the engine.
+    if (!release) throw new HttpError(409, 'Ứng dụng này chưa ngừng nhận hồ sơ mới được')
+    if (!(await gw(svc, `/data/studio_app?id=eq.${release.app}&owner=eq.${enc(req.user.id)}&select=id`) as unknown[]).length) throw new HttpError(403, 'Chỉ người tạo quy trình này được ngừng hoặc mở lại')
+    await (open ? openAgain : stopTaking)(gw, svc, release.definition)
+  } else await setVersions(gw, svc, key, open)
+  app.dichVu.reset()
+  req.log.info({ key, open, by: req.user.username }, 'process intake changed')
+  return { open }
 })
 
 // The files of the release in use, as the upload below takes them. Whoever does not manage the process is not told that it exists.

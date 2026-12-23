@@ -79,6 +79,7 @@ test('a package needs exactly one BPMN', async () => {
 })
 
 type FakeFlowable = {
+  stopped?: Set<string>
   deps: string[]
   decisions: Map<string, number>
   posts: string[]
@@ -93,6 +94,8 @@ const fake = (): FakeFlowable => {
   const s = { deps: [], decisions: new Map(), posts: [] } as unknown as FakeFlowable
   s.gw = async (_t, path, opts: GwOptions = {}) => {
     const u = new URL(`http://x${path}`)
+    const at = (i: number) => ({ id: `thu-nghiem:${i + 1}:a`, version: i + 1, suspended: s.stopped?.has(`thu-nghiem:${i + 1}:a`) ?? false })
+    if (opts.method === 'PUT') { s.stopped!.add(decodeURIComponent(u.pathname.split('/').at(-1)!)); return {} }
     if (opts.method === 'POST') {
       const file = (opts.form as FormData).get('file') as File
       const xml = await file.text()
@@ -106,6 +109,8 @@ const fake = (): FakeFlowable => {
     }
     if (s.failGet) throw Object.assign(new Error('x'), { status: s.failGet, detail: `GET ${path} -> ${s.failGet} {}` })
     if (u.pathname.endsWith('/decisions')) return { total: s.decisions.has(u.searchParams.get('key')!) ? 1 : 0 }
+    if (u.pathname.endsWith('/process-definitions')) return { data: s.deps.map((_, i) => at(i)).reverse().filter((d) => u.searchParams.get('latest') !== 'true' || d.id === at(s.deps.length - 1).id).filter((d) => u.searchParams.get('suspended') !== 'false' || !d.suspended) }
+    if (u.pathname.includes('/process-definitions/')) return { suspended: s.stopped?.has(decodeURIComponent(u.pathname.split('/').at(-1)!)) ?? false }
     if (u.pathname.endsWith('/deployments')) return { total: s.deps.filter((n) => n === u.searchParams.get('name')).length }
     throw new Error(`unexpected ${path}`)
   }
@@ -227,6 +232,20 @@ test('a bad bundled package is logged and skipped; the ones after it still deplo
     assert.equal(log.errors[0][0].key, 'a-hong')
     assert.equal(log.errors[0][0].err!.status, 400)
   } finally { rmSync(dir, { recursive: true }) }
+})
+
+test('an update of a bundled process an administrator stopped does not open it again', async () => {
+  const at = (bpmn: string) => bundleDir({ 'thu-nghiem.bpmn20.xml': bpmn, 'thu-nghiem.dieu-kien.dmn': DMN })
+  const s = fake(), dirs = [at(BPMN), at(BPMN.replace('id="f1"', 'id="f9"')), at(BPMN.replace('id="f1"', 'id="f8"'))]
+  try {
+    await deployBundled(s.gw, 'svc', dirs[0]!, SOURCES, recorder())
+    s.stopped = new Set(['thu-nghiem:1:a'])
+    await deployBundled(s.gw, 'svc', dirs[1]!, SOURCES, recorder())
+    assert.deepEqual([s.deps.length, [...s.stopped]], [2, ['thu-nghiem:1:a', 'thu-nghiem:2:a']])
+    s.stopped = new Set()
+    await deployBundled(s.gw, 'svc', dirs[2]!, SOURCES, recorder())
+    assert.deepEqual([s.deps.length, s.stopped.size], [3, 0], 'one that is open stays open')
+  } finally { for (const d of dirs) rmSync(d, { recursive: true }) }
 })
 
 test('transient platform errors in deployBundled are rethrown', async () => {

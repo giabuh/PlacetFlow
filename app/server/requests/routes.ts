@@ -8,7 +8,7 @@ import { HttpError } from '../errors.ts'
 import type { Ctx } from '../index.ts'
 import type { AuthUser, IdpResponse } from '../infra/platform.ts'
 import { releasedPage } from '../studio/enrollment/page.ts'
-import { requireActive, startableNow } from '../studio/generic-active.ts'
+import { requireActive, startableNow, stopped } from '../studio/generic-active.ts'
 import { isCheck } from '../studio/enrollment/parallel.ts'
 import { newestDefinitions } from '../workflow/newest.ts'
 import { isStudioKey, isSystemProcess, keyOf } from '../workflow/system.ts'
@@ -111,7 +111,7 @@ const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggest
 // The processes a person may start, as the catalog lists them. The assistant picks among the same (server/tro-ly/de-nghi.ts).
 async function processCatalog(user: AuthUser, log: FastifyBaseLogger): Promise<ProcessCatalogResponse> {
   const svc = await bffToken()
-  const defs = await newestDefinitions(gw, svc, { open: true })
+  const defs = await newestDefinitions(gw, svc)
   // shortcut: a few calls per definition; fine for a handful of processes.
   const rows = await Promise.all((await startableNow(gw, svc, defs, log)).filter((d) => !isSystemProcess(d.key)).map(async (d) => {
     // Gateway calls fail the request (an outage must not look like an empty catalog); only a definition that cannot be
@@ -232,6 +232,8 @@ async function startRequest(svc: string, username: string, processId: string, va
   const dead = sent.sameById ? null : await selfApproval.deadEnd(svc, processId, username, variables, config)
   if (dead) throw new HttpError(409, nobodyElse(dead), { code: 'self-approval' })
   const start = (businessKey?: string) => gw<FlowableProcessInstance>(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, ...(businessKey && { businessKey }), variables } })
+    // Stopped between the check above and now: the engine has the last word.
+    .catch(async (e) => { throw /is suspended/i.test(String((e as { detail?: unknown }).detail ?? '')) ? await stopped(W) : e })
   // With what intake derived: a hashed number keeps only its last digits in taken.values, and a corrected one must not pass for the same.
   const stored = { ...taken.values, ...Object.fromEntries(taken.extra.map((v) => [v.name, v.value])) }
   const titled = variables.find((v) => v.name === 'title')?.value

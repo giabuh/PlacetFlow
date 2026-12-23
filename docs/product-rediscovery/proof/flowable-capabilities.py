@@ -193,5 +193,33 @@ try:
     verify(older, 1)
     verify(begin(), 2)
     print("PASS same-deployment binding preserved child V1 for waiting parent and isolated both variable sets")
+
+    # D51: a suspended definition starts nothing, whichever way it is named, while its open cases run on, their timers included.
+    held = ('<startEvent id="start"/><userTask id="look"/><userTask id="late"/>'
+            '<boundaryEvent id="limit" attachedToRef="look"><timerEventDefinition><timeDuration>PT8S</timeDuration></timerEventDefinition></boundaryEvent>')
+    deploy("stopped", held, [("start", "look"), ("look", "end"), ("limit", "late"), ("late", "end")])
+    [definition] = req("GET", "repository/process-definitions?key=stopped&latest=true")["data"]
+    path = "repository/process-definitions/" + definition["id"]
+    answered, waiting = [req("POST", "runtime/process-instances", json={"processDefinitionId": definition["id"]})["id"] for _ in range(2)]
+    req("PUT", path, json={"action": "suspend", "includeProcessInstances": False})
+    [now] = req("GET", "repository/process-definitions?latest=true&key=stopped")["data"]
+    assert now["suspended"] is True
+    for body in ({"processDefinitionId": definition["id"]}, {"processDefinitionKey": "stopped"}):
+        refused = s.post(base + "runtime/process-instances", json=body, timeout=8)
+        assert not refused.ok and "is suspended" in refused.text, (refused.status_code, refused.text[:300])
+        print("refused", refused.status_code, refused.text[:160])
+    open_tasks = {t["processInstanceId"]: t["id"] for t in req("GET", "runtime/tasks?processDefinitionId=" + definition["id"])["data"]}
+    req("POST", "runtime/tasks/" + open_tasks[answered], json={"action": "complete"})
+    for _ in range(90):
+        if "late" in tasks():
+            break
+        time.sleep(1)
+    assert set(tasks()) == {"late"}, tasks()
+    finish("late")
+    req("PUT", path, json={"action": "activate", "includeProcessInstances": False})
+    print("twice", s.put(base + path, json={"action": "activate"}, timeout=8).status_code)
+    req("POST", "runtime/process-instances", json={"processDefinitionKey": "stopped"})
+    finish("look")
+    print("PASS stopped definition starts nothing, its open cases finish, and it opens again")
 finally:
     subprocess.run(["docker", "stop", "-t", "3", container], check=True)
