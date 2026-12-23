@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { toneOf, ruleVerdict, requestStatus, stepTone, TONES, VERDICT_LABEL, DOCUMENT_LABEL, IMPACT_LABEL } from '../status.ts'
+import { toneOf, ruleVerdict, requestStatus, stepTone, TONES, verdictLabel, DOCUMENT_LABEL, IMPACT_LABEL } from '../status.ts'
 
 test('request tone: a person is waited on in blue, the requester supplementing in amber, an automated step in grey', () => {
   assert.equal(toneOf('request', { done: true, status: 'Đã duyệt' }), 'good')
@@ -57,7 +57,7 @@ test('handled, preflight, lookup, deploy, service and account tones', () => {
 })
 
 test('labels', () => {
-  assert.equal(VERDICT_LABEL['khong-kha-dung'], 'AI không khả dụng')
+  assert.deepEqual([verdictLabel('hop-le', 'luat'), verdictLabel('hop-le', 'ai'), verdictLabel('khong-kha-dung')], ['Đạt quy tắc', 'Không thấy vấn đề', 'Chưa có nhận xét'])
   assert.equal(DOCUMENT_LABEL['da-thu-hoi'], 'Đã thu hồi')
 })
 

@@ -2,11 +2,13 @@
 <!-- Table of loaded rows with optional search and paging. Below 760px each row becomes a stacked block:
      the `primary` column on top, other columns as "label: value", the `actions` column last.
      `v-model:query` (optional) shares the search text, so a parent can apply filterRows with the same `search` and know the
-     rows shown; the `toolbar` slot puts the parent's filters in the same bar as the search. When the table is wider than
-     its card, a shade on the right edge says more columns are hidden there, until it is scrolled to the end. -->
+     rows shown; the `toolbar` slot puts the parent's filters in the same bar as the search; the `empty` slot replaces the
+     sentence for no rows (a UiEmpty with the next step). When the table is wider than its card, a shade on the right edge says more columns are hidden there, until it is scrolled to the end. -->
 <script setup lang="ts" generic="T extends Record<string, unknown>">
 import { ref, computed, watch, onBeforeUnmount, type PropType } from 'vue'
-import { filterRows, pageOf, pageWindow } from './table.ts'
+import { filterRows, pageOf } from './table.ts'
+import UiIcon from './UiIcon.vue'
+import UiPager from './UiPager.vue'
 
 type TableColumn = { key: string; label: string; primary?: boolean; actions?: boolean; class?: string }
 
@@ -48,24 +50,18 @@ watch(scroller, (el) => {
   measure()
 }, { flush: 'post' })
 onBeforeUnmount(() => observer?.disconnect())
-
-const pager = 'size-8 cursor-pointer rounded-full border text-small disabled:cursor-not-allowed disabled:opacity-55'
-// Colours are split by state: two utilities of one property in a class list resolve by stylesheet order, not position, so the current page must not also carry the idle ones.
-const idle = 'border-ash bg-canvas text-charcoal hover:bg-paper'
-const current = 'border-blue bg-blue text-canvas hover:bg-blue-deep'
 </script>
 
 <template>
   <div class="min-w-0">
     <div v-if="search || $slots.toolbar" class="flex flex-wrap gap-3 border-b border-ash px-4.5 py-3" :class="$slots.toolbar ? 'items-end' : 'items-center'">
       <slot name="toolbar" />
-      <!-- The input has no outline of its own; on keyboard focus the whole box gets the blue ring every control has. -->
-      <label v-if="search" class="flex h-9 w-full items-center gap-2 rounded-input border border-smoke bg-canvas px-3 hover:border-smoke-hover focus-within:border-brand-500 focus-within:shadow-focus has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue sm:w-75">
-        <span class="text-fog" aria-hidden="true">⌕</span>
+      <label v-if="search" class="focus-frame flex h-10 w-full items-center gap-2 rounded-input border border-field bg-canvas px-3 hover:border-steel sm:w-75">
+        <UiIcon name="search" class="text-fog" />
         <input v-model="query" type="search" :placeholder="searchLabel" :aria-label="searchLabel"
-          class="min-w-0 flex-1 border-0 bg-transparent text-body outline-none" />
+          class="min-w-0 flex-1 border-0 bg-transparent text-body pointer-coarse:text-title" />
       </label>
-      <span class="ml-auto text-body text-fog" aria-live="polite"><b class="font-bold tabular-nums text-charcoal">{{ view.total }}</b> kết quả</span>
+      <span class="ml-auto text-small text-fog" aria-live="polite"><b class="font-semibold tabular-nums text-charcoal">{{ view.total }}</b> kết quả</span>
     </div>
 
     <slot v-if="view.total && $slots.list" name="list" :rows="view.rows" />
@@ -76,14 +72,14 @@ const current = 'border-blue bg-blue text-canvas hover:bg-blue-deep'
             <thead>
               <tr>
                 <th v-for="c in columns" :key="c.key" scope="col"
-                  class="whitespace-nowrap border-b-2 border-card-border bg-paper h-10 px-3.5 text-left align-middle text-micro font-semibold text-fog first:pl-4.5 last:pr-4.5 not-last:border-r not-last:border-grid-line">
+                  class="whitespace-nowrap border-b border-ash bg-paper h-10 px-3.5 text-left align-middle text-micro font-semibold text-steel first:pl-4.5 last:pr-4.5">
                   <span :class="{ 'sr-only': c.actions }">{{ c.label }}</span>
                 </th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="row in view.rows" :key="keyOf(row)" class="hover:bg-row-hover last:*:border-b-0">
-                <td v-for="c in columns" :key="c.key" class="h-11 border-b border-ash px-3.5 py-2.5 align-middle text-body first:pl-4.5 last:pr-4.5 not-last:border-r not-last:border-grid-line"
+                <td v-for="c in columns" :key="c.key" class="h-11 border-b border-ash px-3.5 py-2.5 align-middle text-body first:pl-4.5 last:pr-4.5"
                   :class="c.class ?? (c.primary ? 'w-full min-w-60 wrap-anywhere' : 'whitespace-nowrap')">
                   <div v-if="c.actions" class="flex items-center gap-3"><slot :name="`cell-${c.key}`" :row="row" /></div>
                   <slot v-else :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot>
@@ -108,19 +104,9 @@ const current = 'border-blue bg-blue text-canvas hover:bg-blue-deep'
         </li>
       </ul>
     </template>
+    <slot v-else-if="$slots.empty && !query.trim()" name="empty" />
     <p v-else class="px-4.5 py-10 text-center text-fog">{{ query.trim() ? 'Không có kết quả khớp từ khóa.' : empty }}</p>
 
-    <nav v-if="view.pages > 1" aria-label="Phân trang" class="flex flex-wrap items-center justify-between gap-3 px-4.5 py-3.5">
-      <span class="text-body text-fog">Hiển thị {{ view.from }}–{{ view.to }} trên {{ view.total }}</span>
-      <div class="flex flex-wrap items-center gap-1.5">
-        <button type="button" :class="[pager, idle]" :disabled="view.page === 1" aria-label="Trang trước" @click="page = view.page - 1">←</button>
-        <template v-for="(n, i) in pageWindow(view.page, view.pages)" :key="n ?? `gap-${i}`">
-          <span v-if="n === null" class="w-4 text-center text-fog" aria-hidden="true">…</span>
-          <button v-else type="button" :class="[pager, n === view.page ? current : idle]"
-            :aria-current="n === view.page ? 'page' : undefined" @click="page = n">{{ n }}</button>
-        </template>
-        <button type="button" :class="[pager, idle]" :disabled="view.page === view.pages" aria-label="Trang sau" @click="page = view.page + 1">→</button>
-      </div>
-    </nav>
+    <UiPager v-if="view.pages > 1" :model-value="view.page" :pages="view.pages" :note="`Hiển thị ${view.from}–${view.to} trên ${view.total}`" @update:model-value="page = $event" />
   </div>
 </template>

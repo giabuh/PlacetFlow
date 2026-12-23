@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Shared "Gợi ý của trợ lý" block (spec AI làm giúp, K1+): the small label, the verdict coloured by goiY.muc, the row of
+<!-- Shared "Gợi ý theo quy tắc" block (spec AI làm giúp, K1+), worked out by rules and never by a model: the small label, the verdict coloured by goiY.muc, the row of
      rounded chips (each opens a popover with its evidence path), and slots for visuals ("hinh") and action buttons ("nut"). -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch, type PropType } from 'vue'
@@ -12,7 +12,6 @@ type GoiYInput = Partial<Omit<GoiYResult, 'chips'>> & { chips?: GoiYChipInput[] 
 
 const props = defineProps({ goiY: Object as PropType<GoiYInput | null>, loading: Boolean })
 
-const STRIPE: Record<string, string> = { ok: 'border-l-green', 'luu-y': 'border-l-amber', chan: 'border-l-red', 'chua-kiem-tra': 'border-l-smoke' }
 const VERDICT_COLOR: Record<string, string> = { ok: 'text-green', 'luu-y': 'text-amber', chan: 'text-red-deep', 'chua-kiem-tra': 'text-steel' }
 const CHIP_TONE: Record<string, string> = {
   ok: 'border-green-tint bg-green-tint text-green',
@@ -61,9 +60,9 @@ onBeforeUnmount(clear)
 </script>
 
 <template>
-  <section role="region" aria-label="Gợi ý của trợ lý" :class="[card, 'border-l-3 flex flex-col gap-3.5 p-4.5', STRIPE[muc] ?? STRIPE['chua-kiem-tra']]">
+  <section role="region" aria-label="Gợi ý theo quy tắc" class="flex flex-col gap-3.5 p-4.5" :class="card">
     <div class="flex flex-col gap-1">
-      <p class="text-label font-semibold uppercase text-fog">GỢI Ý CỦA TRỢ LÝ</p>
+      <p class="text-label font-semibold uppercase text-fog">GỢI Ý THEO QUY TẮC</p>
       <p v-if="!loading && goiY?.ketLuan" class="font-display text-heading font-bold wrap-anywhere" :class="VERDICT_COLOR[muc] ?? VERDICT_COLOR['chua-kiem-tra']">
         {{ goiY.ketLuan }}
       </p>
@@ -79,7 +78,7 @@ onBeforeUnmount(clear)
       <div class="flex flex-wrap gap-2">
         <button v-for="(chip, i) in chips" :key="chip.key" type="button"
           class="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-pill border px-3 py-1 text-left text-small font-semibold transition"
-          :class="[CHIP_TONE[chip.muc] ?? CHIP_TONE['chua-kiem-tra'], activeKey === chip.key && 'border-blue shadow-focus', i < shown ? 'opacity-100' : 'opacity-0']"
+          :class="[CHIP_TONE[chip.muc] ?? CHIP_TONE['chua-kiem-tra'], activeKey === chip.key && 'border-blue', i < shown ? 'opacity-100' : 'opacity-0']"
           :aria-expanded="activeKey === chip.key"
           @click="toggle(chip.key)">
           <span class="size-1.5 shrink-0 rounded-pill bg-current" aria-hidden="true"></span>
@@ -87,7 +86,7 @@ onBeforeUnmount(clear)
         </button>
       </div>
       <div v-if="activeChip" role="note" aria-label="Căn cứ"
-        class="rounded-md border border-ash bg-paper-soft px-3.5 py-2.5 text-small text-steel shadow-subtle wrap-anywhere">
+        class="rounded-md border border-ash bg-paper-soft px-3.5 py-2.5 text-small text-steel wrap-anywhere">
         <span class="font-semibold text-charcoal">Căn cứ: </span>
         <span>{{ evidenceOf(activeChip.canCu) }}</span>
       </div>

@@ -227,7 +227,7 @@ const titleOf = (d: QuyCheDetailResponse['dieu'][number]) => (d.tieuDe ? `${d.re
         </template>
         <template #cell-at="{ row }">{{ date(row.at) }}</template>
         <template #cell-actions="{ row }">
-          <UiButton variant="link" :disabled="!!busy" :aria-label="`Mở ${row.ten}`" @click="open(row.ma)">Mở</UiButton>
+          <UiButton variant="quiet" :disabled="!!busy" :aria-label="`Mở ${row.ten}`" @click="open(row.ma)">Mở</UiButton>
         </template>
       </UiTable>
     </UiPanel>
@@ -281,8 +281,8 @@ const titleOf = (d: QuyCheDetailResponse['dieu'][number]) => (d.tieuDe ? `${d.re
               <span v-if="l.lyDo" class="block text-small text-fog">{{ l.nguon === 'ai' ? 'AI: ' : '' }}{{ l.lyDo }}</span>
             </span>
             <span v-if="canEdit && latest && needsConfirm(l)" class="flex shrink-0 gap-2">
-              <UiButton variant="link" :disabled="!!busy" :aria-label="`Xác nhận liên kết ${d.ref} với ${l.nhan}`" @click="sendLink(d.ref, l, 'dong-y')">{{ l.trangThai === 'dong-y' ? 'Xác nhận lại' : 'Xác nhận' }}</UiButton>
-              <UiButton variant="link" :disabled="!!busy" :aria-label="`Từ chối liên kết ${d.ref} với ${l.nhan}`" @click="sendLink(d.ref, l, 'tu-choi')">Từ chối</UiButton>
+              <UiButton variant="quiet" :disabled="!!busy" :aria-label="`Xác nhận liên kết ${d.ref} với ${l.nhan}`" @click="sendLink(d.ref, l, 'dong-y')">{{ l.trangThai === 'dong-y' ? 'Xác nhận lại' : 'Xác nhận' }}</UiButton>
+              <UiButton variant="quiet" :disabled="!!busy" :aria-label="`Từ chối liên kết ${d.ref} với ${l.nhan}`" @click="sendLink(d.ref, l, 'tu-choi')">Từ chối</UiButton>
             </span>
           </li>
         </ul>
@@ -290,7 +290,7 @@ const titleOf = (d: QuyCheDetailResponse['dieu'][number]) => (d.tieuDe ? `${d.re
         </div>
         <div v-if="canEdit && latest" class="mt-3 flex flex-wrap gap-2">
           <UiButton :disabled="!!busy" :aria-label="`Đề xuất liên kết cho ${d.ref}`" @click="propose(d.ref)">Đề xuất liên kết</UiButton>
-          <UiButton variant="link" :disabled="!!busy" :aria-label="`Thêm liên kết cho ${d.ref}`" @click="startAdd(d.ref)">Thêm liên kết</UiButton>
+          <UiButton variant="quiet" :disabled="!!busy" :aria-label="`Thêm liên kết cho ${d.ref}`" @click="startAdd(d.ref)">Thêm liên kết</UiButton>
         </div>
         <div v-if="latest && d.moPhong" class="mt-3">
           <UiButton v-if="simulating !== d.ref" :disabled="!!busy" :aria-label="`Mô phỏng thay đổi ${d.ref}`" @click="simulating = d.ref">Mô phỏng thay đổi</UiButton>

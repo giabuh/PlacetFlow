@@ -33,7 +33,7 @@ export type BlockFacts = {
 
 const MAX_CHIPS = 4
 const FOUND = /: có dữ liệu$/
-const ICON: Record<string, string> = { duyet: '✓', 'tu-choi': '✕', 'bo-sung': '↺' }
+const ICON: Record<string, string> = { duyet: 'check', 'tu-choi': 'x', 'bo-sung': 'rotate-ccw' }
 const nameOf = (n: CanvasNode | undefined): string => (n?.name?.trim() ? n.name : titleOf(n?.kind!))
 
 // Labels of one source read once: "A: có dữ liệu" and "A · x" are "A", two or more columns "A (n mục)".

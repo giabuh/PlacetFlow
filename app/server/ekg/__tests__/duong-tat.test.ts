@@ -180,24 +180,24 @@ test('a question about the inbox is answered for what it asks: over budget, quic
   const task = (id: string, ten: string, ...chiTiet: string[]) => ({ key: `Task:${id}`, id: `Task:${id}`, kind: 'Task', ten, chiTiet: ['Quy trình: Mua sắm', ...chiTiet] })
   const tong = (n: number) => ({ key: 'viec-cho:tong', id: 'viec-cho:tong', kind: 'TongHop', ten: 'Hộp việc của bạn', chiTiet: [`Số việc: ${n}`] })
   const thuTu = { key: 'viec-cho:thu-tu', id: 'viec-cho:thu-tu', kind: 'TongHop', ten: 'Thứ tự gợi ý', chiTiet: ['1. In tờ rơi: xem kỹ'] }
-  const facts = [tong(3), thuTu, task('a', 'In tờ rơi', 'Bước duyệt: Có', 'AI: Hợp lệ', 'Tác động: Cao', 'Vượt ngân sách: 5.000.000 đ'),
-    task('b', 'Thuê xe', 'Bước duyệt: Có', 'AI: Cần lưu ý', 'Tác động: Thấp', 'Còn lại sau khi duyệt: 9.000.000 đ'),
-    task('c', 'Mua bút', 'Bước duyệt: Có', 'AI: Hợp lệ', 'Tác động: Thấp', 'Còn lại sau khi duyệt: 9.000.000 đ')]
+  const facts = [tong(3), thuTu, task('a', 'In tờ rơi', 'Bước duyệt: Có', 'Kết quả kiểm tra: Đạt quy tắc', 'Tác động: Cao', 'Vượt ngân sách: 5.000.000 đ'),
+    task('b', 'Thuê xe', 'Bước duyệt: Có', 'Kết quả kiểm tra: Cần xem kỹ', 'Tác động: Thấp', 'Còn lại sau khi duyệt: 9.000.000 đ'),
+    task('c', 'Mua bút', 'Bước duyệt: Có', 'Kết quả kiểm tra: Đạt quy tắc', 'Tác động: Thấp', 'Còn lại sau khi duyệt: 9.000.000 đ')]
   assert.deepEqual(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'vuot' }], [{ facts }]), {
     text: '1 trong 3 việc đang chờ làm vượt ngân sách nếu duyệt:\n• In tờ rơi: vượt 5.000.000 đ', trichDan: ['viec-cho:tong', 'Task:a'] })
   assert.deepEqual(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts }]), {
-    text: '1 trong 3 việc đang chờ duyệt nhanh được (AI đánh giá Hợp lệ, tác động Thấp, trong ngân sách):\n• Mua bút', trichDan: ['viec-cho:tong', 'Task:c'] })
+    text: '1 trong 3 việc đang chờ duyệt nhanh được (đạt kiểm tra, tác động Thấp, trong ngân sách):\n• Mua bút', trichDan: ['viec-cho:tong', 'Task:c'] })
   // Only mention "tác động Thấp" / "trong ngân sách" when the corresponding figures exist.
-  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(1), thuTu, task('c1', 'Mua bút', 'Bước duyệt: Có', 'AI: Hợp lệ', 'Tác động: Thấp')] }])!.text,
-    '1 trong 1 việc đang chờ duyệt nhanh được (AI đánh giá Hợp lệ, tác động Thấp):\n• Mua bút')
-  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(1), thuTu, task('c2', 'Đề nghị khác', 'Bước duyệt: Có', 'AI: Hợp lệ')] }])!.text,
-    '1 trong 1 việc đang chờ duyệt nhanh được (AI đánh giá Hợp lệ):\n• Đề nghị khác')
+  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(1), thuTu, task('c1', 'Mua bút', 'Bước duyệt: Có', 'Kết quả kiểm tra: Đạt quy tắc', 'Tác động: Thấp')] }])!.text,
+    '1 trong 1 việc đang chờ duyệt nhanh được (đạt kiểm tra, tác động Thấp):\n• Mua bút')
+  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(1), thuTu, task('c2', 'Đề nghị khác', 'Bước duyệt: Có', 'Kết quả kiểm tra: Đạt quy tắc')] }])!.text,
+    '1 trong 1 việc đang chờ duyệt nhanh được (đạt kiểm tra):\n• Đề nghị khác')
 
-  const none = [tong(2), thuTu, task('a', 'In tờ rơi', 'Bước duyệt: Có', 'AI: Hợp lệ', 'Tác động: Cao'), task('b', 'Thuê xe', 'Bước duyệt: Có', 'AI: Cần lưu ý', 'Tác động: Thấp')]
+  const none = [tong(2), thuTu, task('a', 'In tờ rơi', 'Bước duyệt: Có', 'Kết quả kiểm tra: Đạt quy tắc', 'Tác động: Cao'), task('b', 'Thuê xe', 'Bước duyệt: Có', 'Kết quả kiểm tra: Cần xem kỹ', 'Tác động: Thấp')]
   assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'vuot' }], [{ facts: none }])!.text, 'Không việc nào trong 2 việc đang chờ làm vượt ngân sách.')
   assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: none }])!.text,
-    'Chưa có việc nào trong 2 việc đang chờ duyệt nhanh được:\n• 1 việc tác động Cao\n• 1 việc AI chưa đánh giá Hợp lệ')
-  const nonReview = [tong(2), thuTu, task('s1', 'Tạm ứng máy lạnh', 'Bước duyệt: Không', 'AI: Hợp lệ'), task('s2', 'Hồ sơ thiếu dữ kiện', 'AI: Hợp lệ')]
+    'Chưa có việc nào trong 2 việc đang chờ duyệt nhanh được:\n• 1 việc tác động Cao\n• 1 việc chưa đạt kiểm tra tự động')
+  const nonReview = [tong(2), thuTu, task('s1', 'Tạm ứng máy lạnh', 'Bước duyệt: Không', 'Kết quả kiểm tra: Đạt quy tắc'), task('s2', 'Hồ sơ thiếu dữ kiện', 'Kết quả kiểm tra: Đạt quy tắc')]
   assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: nonReview }])!.text,
     'Chưa có việc nào trong 2 việc đang chờ duyệt nhanh được:\n• 1 việc không phải bước duyệt, hãy mở hồ sơ để xử lý\n• 1 việc chưa xác nhận được bước duyệt, hãy mở hồ sơ')
   assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(0), thuTu] }])!.text, 'Hộp việc của bạn đang trống.')
@@ -281,7 +281,7 @@ test('how-to about the rest of the app: the page when the role allows it, who do
   assert.deepEqual(href('làm sao kết nối dữ liệu của phòng khác', []), ['#/lien-thong'])
   assert.deepEqual(href('làm sao tải file csv lên', []), ['#/lien-thong'], 'a data file, not an attachment')
   assert.deepEqual(href('đổi tên công ty ở đâu', ['ban-giam-doc']), ['#/cai-dat'])
-  assert.match(huongDan('hủy đề nghị đã gửi được không', [])!.text, /chưa có nút rút/)
+  assert.match(huongDan('hủy đề nghị đã gửi được không', [])!.text, /bấm Rút lại đề nghị.*chưa ai xử lý/)
   assert.deepEqual(href('làm sao đính kèm báo giá', []), ['#/quy-trinh', '#/viec'])
   assert.match(huongDan('làm sao hỏi trợ lý trong phòng chat', [])!.text, /@placetflow/)
   // A request word keeps the request guide; "về" is not "vẽ".

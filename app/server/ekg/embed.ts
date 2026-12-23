@@ -4,6 +4,7 @@
 // prefix strings below are the ones documented for EmbeddingGemma (opt-in; bge-m3, the default, needs none); other models get the text as it is. With no EMBED_MODEL
 // the texts are still stored (for keyword search) and only the vectors are left out.
 import { foldName } from './concepts.ts'
+import { reaching } from '../ai/reach.ts'
 import type { EmbedKind, Embedder, EmbedderOptions, GwClient, IndexRequestsResult, LogFnLike, LogLike } from './types.ts'
 
 const PREFIX: Record<string, { doc: (t: string) => string; query: (t: string) => string }> = {
@@ -17,14 +18,15 @@ export function foldText(text: unknown): string {
 export function createEmbedder({ url = process.env.EMBED_URL || 'http://ollama:11434', model = process.env.EMBED_MODEL ?? '',
   fetch = globalThis.fetch, timeoutMs = 20_000, log }: EmbedderOptions = {}): Embedder {
   const enabled = model !== ''
+  const base = url.replace(/\/+$/, '')
   const prefix = PREFIX[model.split(':')[0]] ?? { doc: (t: string) => t, query: (t: string) => t }
 
   async function embed(texts: string[], { kind = 'doc' }: { kind?: EmbedKind } = {}): Promise<number[][]> {
     if (!enabled) throw new Error('embeddings disabled')
     const input = texts.map((t) => prefix[kind](t))
-    const res = await fetch(`${url.replace(/\/+$/, '')}/api/embed`, {
+    const res = await reaching(base, () => fetch(`${base}/api/embed`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, input }), signal: AbortSignal.timeout(timeoutMs),
-    })
+    }), fetch)
     if (res.status !== 200) throw new Error(`embedding service answered ${res.status}`)
     const { embeddings } = await res.json() as { embeddings?: unknown }
     if (!Array.isArray(embeddings) || embeddings.length !== texts.length) throw new Error('embedding service returned the wrong number of vectors')

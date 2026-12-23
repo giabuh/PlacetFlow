@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, inject, watch, onMounted, onBeforeUnmount, nextTick, type PropType } from 'vue'
 import type { LineageResponse, OverviewActivityItem, OverviewCard, OverviewProgressItem, OverviewResponse, OverviewTableRow, OverviewView } from '../../../../server/insights/types.ts'
-import type { BanTinResponse, BulletinLink } from '../../../../server/ekg/types.ts'
+import type { BanTinResponse, BanTinTomTatResponse, BulletinLink } from '../../../../server/ekg/types.ts'
 import { revealTarget, showTarget } from '../../core/target.ts'
 import { kc, api } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
@@ -21,23 +21,23 @@ import BanTinPanel from '../ekg/BanTinPanel.vue'
 import { askAssistant } from '../tro-ly/ask.ts'
 import { datTrang, roiTrang } from '../tro-ly/ngu-canh.ts'
 import { card } from '../../ui/classes.ts'
-import { countUp } from '../../ui/count-up.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStatStrip from '../../ui/UiStatStrip.vue'
 import UiInfo from '../../ui/UiInfo.vue'
-import { vReveal } from '../../ui/reveal.ts'
 import UiLineChart from '../../ui/UiLineChart.vue'
 import UiQuotaList from '../../ui/UiQuotaList.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
+import UiIcon from '../../ui/UiIcon.vue'
+import UiSegment from '../../ui/UiSegment.vue'
 
 type ApiCall = <T = unknown>(path: string) => Promise<T>
 type StripCard = Omit<OverviewCard, 'note'> & { note?: string; shortLabel?: string; mobileLabel?: string }
 type CardDelta = { text: string; cls: string; title: string }
 type QuotaRow = { code?: string; unit: string; used: number; limit: number; left: number }
-type ActivityIcon = { mark: string; cls: string }
+type ActivityIcon = { icon: string; cls: string }
 type ActivityRow = OverviewActivityItem & { index: number; item: { icon: ActivityIcon | null; line: string } }
 type SourceLoaded = { label: string; loading: false; error: null; answer: LineageResponse; text: SourceText }
 type LineageCheck = NonNullable<LineageResponse['check']>
@@ -98,7 +98,11 @@ const showZeroProcesses = ref(false)
 // The daily risk bulletin is fetched once when the screen opens, apart from /overview: changing the period does not reload
 // it, and a failure hides the block without interrupting the overview figures.
 const loadBanTin = () => {
-  props.callApi<BanTinResponse>('/ban-tin').then((b) => { banTin.value = b }, () => { banTin.value = null })
+  props.callApi<BanTinResponse>('/ban-tin').then((b) => {
+    banTin.value = b
+    // The sentence of a model comes after the cards; without it the fixed one stays.
+    if (b.dangViet) props.callApi<BanTinTomTatResponse>('/ban-tin/tom-tat').then((r) => { if (banTin.value && r.summary) banTin.value.summary = r.summary }, () => {})
+  }, () => { banTin.value = null })
 }
 // Only the answer of the latest load is shown, so overlapping loads cannot finish out of order. When loading another
 // period fails, the period buttons go back to the figures on screen, so they never name figures that are not shown.
@@ -159,7 +163,6 @@ const banTinClock = computed(() => {
 const banTinEmpty = computed(() => Boolean(banTin.value?.syncedAt && !banTin.value.syncError && (!banTin.value.the?.length || allChecked.value)))
 const showBanTinRow = computed(() => Boolean(banTin.value?.syncedAt && (!banTinEmpty.value || banTin.value.syncError || allChecked.value)))
 
-const delay = (ms: number) => ({ animationDelay: `${ms}ms` })
 
 // Shortened display labels per view; c.label stays intact for aria-label and the source dialog.
 const stripLabels = (c: OverviewCard, view: OverviewView | undefined): { shortLabel?: string; mobileLabel?: string } => {
@@ -188,30 +191,15 @@ const reviewerSideCards = computed(() => (data.value?.cards ?? [])
     shortLabel: c.id === 'handled' ? 'Tôi đã xử lý' : c.id === 'issued' ? `${T('vanBan')} phòng cấp` : c.label,
   })))
 
-const reviewerShown = reactive<Record<string, number | string>>({})
-const reviewerStops = new Map<string, () => void>()
-watch(() => (data.value?.view === 'reviewer' ? (data.value.cards ?? []).map((c) => [c.id, c.value] as [string, number | string]) : [] as [string, number | string][]), (next, prev = []) => {
-  const old = new Map(prev)
-  for (const [id, to] of next) {
-    reviewerStops.get(id)?.()
-    if (typeof to !== 'number') { reviewerShown[id] = to; continue }
-    const from = old.has(id) && typeof old.get(id) === 'number' ? old.get(id) as number : 0
-    reviewerStops.set(id, countUp(from, to, (n) => { reviewerShown[id] = n }))
-  }
-}, { immediate: true })
-onBeforeUnmount(() => { for (const stop of reviewerStops.values()) stop() })
-const reviewerDisplay = (c: OverviewCard) => {
-  const v = Object.hasOwn(reviewerShown, c.id) ? reviewerShown[c.id] : c.value
-  return typeof v === 'number' ? number(Math.round(v)) : String(v ?? '')
-}
+const reviewerDisplay = (c: OverviewCard) => (typeof c.value === 'number' ? number(c.value) : String(c.value ?? ''))
 
 const deltaOf = (c: OverviewCard): CardDelta | null => {
   if (typeof c.value !== 'number' || !Number.isFinite(c.trend?.prev)) return null
   const d = c.value - c.trend!.prev
   if (d === 0) return null
   return {
-    text: d > 0 ? `+${number(d)}` : `\u2212${number(Math.abs(d))}`,
-    cls: d > 0 ? 'bg-blue-tint text-blue' : 'bg-paper text-steel',
+    text: d> 0 ? `+${number(d)}` : `\u2212${number(Math.abs(d))}`,
+    cls: d> 0 ? 'bg-blue-tint text-blue' : 'bg-paper text-steel',
     title: `Kỳ trước: ${number(c.trend!.prev)}`,
   }
 }
@@ -235,22 +223,23 @@ const hasQuotas = computed(() => Array.isArray(data.value?.quotas))
 // Recent activity: max 5 rows initially, consecutive rows with the same ago() string grouped under one micro heading.
 const ACTIVITY_PAGE = 5
 const DECISION_ICON: Record<string, ActivityIcon> = {
-  duyet: { mark: '✓', cls: 'bg-green-tint text-green' },
-  'dong-y': { mark: '✓', cls: 'bg-green-tint text-green' },
-  'chap-nhan': { mark: '✓', cls: 'bg-green-tint text-green' },
-  'ap-dung': { mark: '✓', cls: 'bg-green-tint text-green' },
-  'tu-choi': { mark: '✕', cls: 'bg-red-tint text-red-deep' },
-  'khong-phai': { mark: '✕', cls: 'bg-red-tint text-red-deep' },
-  'bo-sung': { mark: '↩', cls: 'bg-amber-tint text-amber' },
-  'tra-lai': { mark: '↩', cls: 'bg-amber-tint text-amber' },
-  'da-sua': { mark: '✎', cls: 'bg-paper text-steel' },
+  duyet: { icon: 'check', cls: 'bg-green-tint text-green' },
+  'dong-y': { icon: 'check', cls: 'bg-green-tint text-green' },
+  'chap-nhan': { icon: 'check', cls: 'bg-green-tint text-green' },
+  'ap-dung': { icon: 'check', cls: 'bg-green-tint text-green' },
+  'tu-choi': { icon: 'x', cls: 'bg-red-tint text-red-deep' },
+  'khong-phai': { icon: 'x', cls: 'bg-red-tint text-red-deep' },
+  'bo-sung': { icon: 'undo-2', cls: 'bg-amber-tint text-amber' },
+  'tra-lai': { icon: 'undo-2', cls: 'bg-amber-tint text-amber' },
+  'da-sua': { icon: 'pencil', cls: 'bg-paper text-steel' },
 }
 const KIND_ICON: Record<string, ActivityIcon> = {
-  cap: { mark: '▤', cls: 'bg-blue-tint text-blue' },
-  'thu-hoi': { mark: '⊘', cls: 'bg-red-tint text-red-deep' },
-  gui: { mark: '→', cls: 'bg-paper text-steel' },
-  'bo-sung-lai': { mark: '↻', cls: 'bg-paper text-steel' },
-  'ket-thuc': { mark: '•', cls: 'bg-paper text-steel' },
+  cap: { icon: 'file-text', cls: 'bg-blue-tint text-blue' },
+  'thu-hoi': { icon: 'x', cls: 'bg-red-tint text-red-deep' },
+  gui: { icon: 'send', cls: 'bg-paper text-steel' },
+  'bo-sung-lai': { icon: 'rotate-ccw', cls: 'bg-paper text-steel' },
+  'ket-thuc': { icon: 'circle-check', cls: 'bg-paper text-steel' },
+  'rut-lai': { icon: 'undo-2', cls: 'bg-paper text-steel' },
 }
 function whoShort(who: string | null | undefined) {
   if (!who) return ''
@@ -266,12 +255,13 @@ function activityView(a: OverviewActivityItem): { icon: ActivityIcon | null; lin
   }
   if (a.kind === 'cap' || a.kind === 'thu-hoi') {
     const verb = a.kind === 'cap' ? 'Cấp' : 'Thu hồi'
-    const n = Number.isFinite(a.count) && a.count > 0 ? a.count : 1
+    const n = Number.isFinite(a.count) && a.count> 0 ? a.count : 1
     const tail = a.title ? ` · ${a.title}` : ''
     return { icon: KIND_ICON[a.kind], line: `${verb} ${number(n)} ${t('vanBan')}${tail}` }
   }
   if (a.kind === 'gui' && a.title) return { icon: KIND_ICON.gui, line: `Bạn gửi · ${a.title}` }
   if (a.kind === 'bo-sung-lai' && a.title) return { icon: KIND_ICON['bo-sung-lai'], line: `Bạn bổ sung · ${a.title}` }
+  if (a.kind === 'rut-lai' && a.title) return { icon: KIND_ICON['rut-lai'], line: `Bạn rút lại · ${a.title}` }
   if (a.kind === 'ket-thuc' && a.title) return { icon: KIND_ICON['ket-thuc'], line: `Kết thúc · ${a.title}` }
   return { icon: null, line: a.text }
 }
@@ -298,7 +288,7 @@ const progressColumns = computed(() => [
   { key: 'current', label: 'Bước hiện tại' },
   { key: 'step', label: 'Tiến độ' },
 ])
-const stepOf = (p: OverviewProgressItem) => (Number.isFinite(p.at) && Number.isFinite(p.of) && p.of! > 0 ? `bước ${p.at}/${p.of}` : null)
+const stepOf = (p: OverviewProgressItem) => (Number.isFinite(p.at) && Number.isFinite(p.of) && p.of!> 0 ? `bước ${p.at}/${p.of}` : null)
 const openTrack = (id: string) => { if (id) navigate('track', { id }) }
 
 // By process: fold rows with all-zero activity.
@@ -336,8 +326,8 @@ function onBulletinOpen(l: BulletinLink) {
 </script>
 
 <template>
-  <div class="vao-rieng flex flex-col gap-3.5">
-    <div class="rise-in flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+  <div class="flex flex-col gap-3.5">
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div class="flex min-w-0 flex-col sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-2">
         <h2 class="font-display text-heading font-bold text-charcoal wrap-anywhere">{{ greeting }}</h2>
         <p class="text-small text-fog"><span class="max-sm:hidden" aria-hidden="true">· </span>{{ shortToday }}</p>
@@ -345,25 +335,20 @@ function onBulletinOpen(l: BulletinLink) {
       <div class="flex flex-wrap items-center gap-2.5">
         <span v-if="banTinEmpty" id="ban-tin-trong" :title="`Bản tin cập nhật lúc ${banTinClock}`"
           class="inline-flex items-center gap-1 rounded-pill bg-green-tint px-2.5 py-1 text-micro font-semibold text-green max-sm:order-2">
-          <span aria-hidden="true">✓</span> Hôm nay không có gì cần chú ý<span class="sr-only"> (Bản tin cập nhật lúc {{ banTinClock }})</span>
+          <UiIcon name="check" class="inline size-4" /> Hôm nay không có gì cần chú ý<span class="sr-only"> (Bản tin cập nhật lúc {{ banTinClock }})</span>
         </span>
         <UiInfo v-if="data?.limited" id="tong-quan-gioi-han" down :lines="[`Số liệu tính trên 1000 ${t('hoSo')} gần nhất.`]" />
-        <div id="overview-days" role="radiogroup" aria-label="Khoảng thời gian"
-          class="inline-flex rounded-button border border-ash bg-paper p-0.5 max-sm:order-1">
-          <button v-for="n in PERIODS" :id="`overview-days-${n}`" :key="n" type="button" role="radio" :aria-checked="days === n" :disabled="!!busy"
-            class="h-8 cursor-pointer rounded-button px-3 text-small font-medium disabled:cursor-default"
-            :class="days === n ? 'bg-canvas text-charcoal shadow-subtle' : 'text-steel hover:text-charcoal'" @click="days = n">{{ n }} ngày</button>
-        </div>
+        <UiSegment id="overview-days" v-model="days" label="Khoảng thời gian" class="max-sm:order-1" :items="PERIODS.map((n) => ({ id: n, label: `${n} ngày`, disabled: !!busy }))" />
       </div>
     </div>
 
     <template v-if="data">
       <!-- Reviewer: merge waiting + quick into one action card; other two cards keep compact labels. -->
-      <div v-if="data.view === 'reviewer' && waitingCard" class="rise-in grid grid-cols-2 gap-3 lg:grid-cols-4" :style="delay(120)">
-        <div id="so-lieu-waiting" class="col-span-2 flex flex-wrap items-center justify-between gap-3 border-brand-500/40 bg-blue-tint/65 px-4.5 py-3.5" :class="card">
+      <div v-if="data.view === 'reviewer' && waitingCard" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div id="so-lieu-waiting" class="col-span-2 flex flex-wrap items-center justify-between gap-3 border-blue/40 bg-blue-tint/65 px-4.5 py-3.5" :class="card">
           <div class="flex min-w-0 flex-1 items-center gap-3.5 max-sm:basis-full">
             <button id="so-lieu-nut-waiting" type="button" title="Bấm để xem nguồn" :aria-label="cardSourceAria(waitingCard)"
-              class="cursor-pointer font-display text-stat font-extrabold tabular-nums tracking-stat text-charcoal underline decoration-silver decoration-dotted underline-offset-4 hover:text-blue"
+              class="min-h-6 min-w-6 cursor-pointer text-left font-display text-stat font-extrabold tabular-nums tracking-stat text-charcoal underline decoration-field decoration-dotted underline-offset-4 hover:text-blue"
               @click="openSource({ so: 'waiting' }, waitingCard.label)">{{ reviewerDisplay(waitingCard) }}</button>
             <div class="min-w-0 flex-1">
               <p class="flex flex-wrap items-center gap-2 text-body font-semibold text-charcoal">
@@ -373,10 +358,9 @@ function onBulletinOpen(l: BulletinLink) {
               <p v-if="quickCard" id="so-lieu-quick" class="mt-0.5 flex flex-wrap items-center gap-1.5 text-small text-fog">
                 <span>trong đó</span>
                 <button id="so-lieu-nut-quick" type="button" title="Bấm để xem nguồn" :aria-label="cardSourceAria(quickCard)"
-                  class="cursor-pointer font-semibold tabular-nums text-charcoal underline decoration-silver decoration-dotted underline-offset-4 hover:text-blue"
+                  class="min-h-6 min-w-6 cursor-pointer text-left font-semibold tabular-nums text-charcoal underline decoration-field decoration-dotted underline-offset-4 hover:text-blue"
                   @click="openSource({ so: 'quick' }, quickCard.label)">{{ reviewerDisplay(quickCard) }}</button>
                 <span>duyệt nhanh được</span>
-                <span title="AI đánh giá &quot;Hợp lệ&quot;" class="rounded-pill bg-paper px-2 py-0.5 text-micro font-semibold text-violet">AI: Hợp lệ</span>
               </p>
             </div>
           </div>
@@ -384,7 +368,7 @@ function onBulletinOpen(l: BulletinLink) {
         </div>
         <div v-for="c in reviewerSideCards" :id="`so-lieu-${c.id}`" :key="c.id" class="flex min-w-0 flex-col justify-center gap-0.5 px-4 py-3.5 sm:px-4.5" :class="card">
           <button :id="`so-lieu-nut-${c.id}`" type="button" title="Bấm để xem nguồn" :aria-label="cardSourceAria(c)"
-            class="cursor-pointer self-start text-left font-display text-page font-extrabold tabular-nums tracking-stat text-charcoal underline decoration-silver decoration-dotted underline-offset-4 hover:text-blue sm:text-stat"
+            class="min-h-6 min-w-6 cursor-pointer self-start text-left font-display text-stat font-extrabold tabular-nums tracking-stat text-charcoal underline decoration-field decoration-dotted decoration-1 underline-offset-4 hover:text-blue"
             @click="openSource({ so: c.id }, c.label)">{{ reviewerDisplay(c) }}</button>
           <p class="flex flex-wrap items-center gap-1.5 text-small text-fog wrap-anywhere" :title="c.label">
             <span>{{ c.shortLabel }}</span>
@@ -394,10 +378,10 @@ function onBulletinOpen(l: BulletinLink) {
         </div>
       </div>
 
-      <UiStatStrip v-else class="rise-in" :style="delay(120)" :items="stripItems" :on-source="(c) => openSource({ so: c.id }, c.label)" />
+      <UiStatStrip v-else :items="stripItems" :on-source="(c) => openSource({ so: c.id }, c.label)" />
     </template>
 
-    <div v-if="showBanTinRow" v-reveal class="rise-in" :style="delay(80)">
+    <div v-if="showBanTinRow">
       <BanTinPanel :ban-tin="(banTin as BanTinResponse)" :call-api="callApi" :can-ask="hoiDap" hide-empty @empty="(v) => { allChecked = v }" @hoi="askFromCard" @open="onBulletinOpen" />
     </div>
 
@@ -406,7 +390,7 @@ function onBulletinOpen(l: BulletinLink) {
       <!-- Desktop order uses lg:order-* to pair (flow | quotas) then (processes | activity) for leaders, or
            (flow | activity) then (processes) without quotas; DOM order matches the phone screen (19c). -->
       <div class="grid gap-3 lg:grid-cols-5 lg:items-start">
-        <div v-reveal class="rise-in min-w-0 lg:order-1 lg:col-span-3" :style="delay(220)">
+        <div class="min-w-0 lg:order-1 lg:col-span-3">
           <UiPanel v-if="chart?.kind === 'lines'" id="luu-luong" :title="`Lưu lượng ${t('hoSo')}`">
             <!-- @vue-expect-error Volar keeps aria-label kebab-cased; UiLineChart.vue (outside scope) declares required ariaLabel prop -->
             <UiLineChart :labels="chart.labels" :series="chartSeries" :aria-label="lineLabel" />
@@ -415,7 +399,7 @@ function onBulletinOpen(l: BulletinLink) {
             <UiTable :columns="progressColumns" :rows="data.progress" row-key="processInstanceId" :page-size="5"
               :empty="`Không có ${t('deNghi')} nào đang chạy.`">
               <template #cell-title="{ row }">
-                <UiButton v-if="row.processInstanceId" variant="link" @click="openTrack(row.processInstanceId)">{{ row.title || row.process }}</UiButton>
+                <UiButton v-if="row.processInstanceId" variant="quiet" @click="openTrack(row.processInstanceId)">{{ row.title || row.process }}</UiButton>
                 <span v-else>{{ row.title || row.process }}</span>
                 <p v-if="row.title && row.process" class="text-micro text-fog">{{ row.process }}</p>
               </template>
@@ -425,14 +409,14 @@ function onBulletinOpen(l: BulletinLink) {
           </UiPanel>
         </div>
 
-        <UiPanel v-if="hasQuotas" v-reveal class="rise-in min-w-0 lg:order-2 lg:col-span-2" :style="delay(280)" title="Định mức năm">
+        <UiPanel v-if="hasQuotas" class="min-w-0 lg:order-2 lg:col-span-2" title="Định mức năm">
           <template #actions>
             <UiInfo id="dinh-muc-ghi-chu" :lines="['Đã dùng so với hạn mức năm.', 'Bấm vào số để xem nguồn.']" />
           </template>
           <UiQuotaList :quotas="(data.quotas as QuotaRow[])" :on-source="(q) => openSource({ so: 'quota.used', donVi: q.code }, `Định mức ${q.unit}`)" />
         </UiPanel>
 
-        <UiPanel v-reveal class="rise-in min-w-0 lg:col-span-2" :class="hasQuotas ? 'lg:order-4' : 'lg:order-2'" :style="delay(320)" title="Vừa diễn ra">
+        <UiPanel class="min-w-0 lg:col-span-2" :class="hasQuotas ? 'lg:order-4' : 'lg:order-2'" title="Vừa diễn ra">
           <div v-if="activityGroups.length" class="flex flex-col gap-2.5">
             <div v-for="g in activityGroups" :key="g.when" class="flex flex-col gap-1.5">
               <p class="text-micro font-semibold tracking-wide text-fog uppercase">{{ g.when }}</p>
@@ -441,7 +425,7 @@ function onBulletinOpen(l: BulletinLink) {
                   <template v-if="row.item.icon">
                     <span role="img" :aria-label="row.text"
                       class="mt-0.5 inline-flex size-4.5 shrink-0 items-center justify-center rounded-pill text-micro font-bold"
-                      :class="row.item.icon.cls"><span aria-hidden="true">{{ row.item.icon.mark }}</span></span>
+                      :class="row.item.icon.cls"><UiIcon :name="row.item.icon.icon" class="size-3" /></span>
                     <span class="min-w-0 flex-1 text-charcoal wrap-anywhere" aria-hidden="true">{{ row.item.line }}</span>
                   </template>
                   <span v-else class="min-w-0 flex-1 text-charcoal wrap-anywhere">{{ row.item.line }}</span>
@@ -449,17 +433,16 @@ function onBulletinOpen(l: BulletinLink) {
                 </li>
               </ul>
             </div>
-            <button v-if="extraActivity > 0" id="vua-dien-ra-them" type="button" :aria-expanded="showAllActivity"
-              class="cursor-pointer self-start text-small font-semibold text-blue hover:underline"
-              @click="showAllActivity = !showAllActivity">{{ showAllActivity ? 'Thu gọn' : `Xem thêm ${extraActivity}` }}</button>
+            <UiButton v-if="extraActivity> 0" id="vua-dien-ra-them" variant="quiet" size="sm" :aria-expanded="showAllActivity" class="self-start"
+              @click="showAllActivity = !showAllActivity">{{ showAllActivity ? 'Thu gọn' : `Xem thêm ${extraActivity}` }}</UiButton>
           </div>
           <p v-else class="py-6 text-center text-body text-fog">Chưa có hoạt động</p>
         </UiPanel>
 
-        <UiPanel v-if="Array.isArray(data.table)" v-reveal class="rise-in min-w-0 lg:order-3"
-          :class="hasQuotas ? 'lg:col-span-3' : 'lg:col-span-5'" :style="delay(300)" title="Theo ứng dụng">
+        <UiPanel v-if="Array.isArray(data.table)" class="min-w-0 lg:order-3"
+          :class="hasQuotas ? 'lg:col-span-3' : 'lg:col-span-5'" title="Theo ứng dụng">
           <template #actions>
-            <UiInfo id="quy-trinh-ghi-chu" :lines="['Đang chạy là số hiện tại; các cột khác tính trong kỳ.', '✓ là hoàn thành, ✕ là từ chối. Thanh màu là tỷ lệ duyệt, chỉ tính trên kết quả đã qua bước duyệt.', 'Bấm vào số để xem danh sách hoặc nguồn.']" />
+            <UiInfo id="quy-trinh-ghi-chu" :lines="['Đang chạy là số hiện tại; các cột khác tính trong kỳ.', 'Dấu tích là hoàn thành, dấu nhân là từ chối. Thanh màu là tỷ lệ duyệt, chỉ tính trên kết quả đã qua bước duyệt.', 'Bấm vào số để xem danh sách hoặc nguồn.']" />
           </template>
           <p v-if="!data.table.length" class="py-6 text-center text-body text-fog">Bạn chưa phụ trách ứng dụng nào.<template v-if="data.view === 'admin'"><a :href="routeOf('canvas')" class="mt-2 block font-semibold text-blue-deep hover:underline">Tạo ứng dụng</a></template></p>
           <template v-else>
@@ -472,7 +455,7 @@ function onBulletinOpen(l: BulletinLink) {
                     <th scope="col" class="px-2.5 pb-2 whitespace-nowrap">Đang chạy</th>
                     <th scope="col" class="px-2.5 pb-2 whitespace-nowrap">Kết quả trong kỳ</th>
                     <th scope="col" class="px-2.5 pb-2 whitespace-nowrap">Xử lý TB</th>
-                    <th scope="col" class="pb-2 pl-2.5 whitespace-nowrap">AI cảnh báo</th>
+                    <th scope="col" class="pb-2 pl-2.5 whitespace-nowrap">Có cảnh báo</th>
                   </tr>
                 </thead>
                 <tbody v-if="activeProcesses.length">
@@ -486,14 +469,14 @@ function onBulletinOpen(l: BulletinLink) {
                     </td>
                     <td class="px-2.5 py-2.5 whitespace-nowrap">
                       <button v-if="Number.isFinite(row.avgHours)" type="button" :aria-label="`Nguồn của Xử lý TB, ${row.name}: ${hours(row.avgHours)}`"
-                        class="cursor-pointer font-semibold text-blue hover:underline"
+                        class="min-h-6 min-w-6 cursor-pointer text-left font-semibold text-blue hover:underline"
                         @click="openSource({ so: 'process.avgHours', quyTrinh: row.key }, `Xử lý TB, ${row.name}`)">{{ hours(row.avgHours) }}</button>
                       <span v-else class="text-fog">—</span>
                     </td>
                     <td class="py-2.5 pl-2.5 whitespace-nowrap">
-                      <button v-if="Number.isFinite(row.aiWarnRate)" type="button" :aria-label="`Nguồn của AI cảnh báo, ${row.name}: ${percent(row.aiWarnRate)}`"
-                        class="cursor-pointer font-semibold tabular-nums text-blue hover:underline"
-                        @click="openSource({ so: 'process.aiWarnRate', quyTrinh: row.key }, `AI cảnh báo, ${row.name}`)">{{ percent(row.aiWarnRate) }}</button>
+                      <button v-if="Number.isFinite(row.aiWarnRate)" type="button" :aria-label="`Nguồn của tỷ lệ có cảnh báo, ${row.name}: ${percent(row.aiWarnRate)}`"
+                        class="min-h-6 min-w-6 cursor-pointer text-left font-semibold tabular-nums text-blue hover:underline"
+                        @click="openSource({ so: 'process.aiWarnRate', quyTrinh: row.key }, `Có cảnh báo, ${row.name}`)">{{ percent(row.aiWarnRate) }}</button>
                       <span v-else class="text-fog">—</span>
                     </td>
                   </tr>
@@ -514,12 +497,8 @@ function onBulletinOpen(l: BulletinLink) {
                 <tbody v-if="zeroProcesses.length">
                   <tr>
                     <td colspan="5" class="pt-2.5">
-                      <button id="quy-trinh-an-nut" type="button" :aria-expanded="showZeroProcesses"
-                        aria-controls="quy-trinh-trong-ban quy-trinh-trong-dien-thoai"
-                        class="cursor-pointer text-small font-medium text-fog hover:text-charcoal"
-                        @click="showZeroProcesses = !showZeroProcesses">
-                        {{ showZeroProcesses ? '▾' : '▸' }} {{ zeroProcesses.length }} {{ t('quyTrinh') }} chưa có {{ t('hoSo') }} trong kỳ
-                      </button>
+                      <UiButton id="quy-trinh-an-nut" variant="quiet" size="sm" :icon="showZeroProcesses ? 'chevron-down' : 'chevron-right'" :aria-expanded="showZeroProcesses"
+                        aria-controls="quy-trinh-trong-ban quy-trinh-trong-dien-thoai" @click="showZeroProcesses = !showZeroProcesses">{{ zeroProcesses.length }} {{ t('quyTrinh') }} chưa có {{ t('hoSo') }} trong kỳ</UiButton>
                     </td>
                   </tr>
                 </tbody>
@@ -537,14 +516,14 @@ function onBulletinOpen(l: BulletinLink) {
                 <div class="flex flex-wrap items-baseline gap-x-1.5 text-micro text-fog">
                   <span>TB</span>
                   <button v-if="Number.isFinite(row.avgHours)" type="button" :aria-label="`Nguồn của Xử lý TB, ${row.name}: ${hours(row.avgHours)}`"
-                    class="cursor-pointer font-medium text-steel underline decoration-silver decoration-dotted underline-offset-2 hover:text-blue"
+                    class="min-h-6 min-w-6 cursor-pointer text-left font-medium text-steel underline decoration-field decoration-dotted underline-offset-2 hover:text-blue"
                     @click="openSource({ so: 'process.avgHours', quyTrinh: row.key }, `Xử lý TB, ${row.name}`)">{{ hours(row.avgHours) }}</button>
                   <span v-else>—</span>
                   <span aria-hidden="true">·</span>
-                  <span>AI cảnh báo</span>
-                  <button v-if="Number.isFinite(row.aiWarnRate)" type="button" :aria-label="`Nguồn của AI cảnh báo, ${row.name}: ${percent(row.aiWarnRate)}`"
-                    class="cursor-pointer font-medium text-steel underline decoration-silver decoration-dotted underline-offset-2 hover:text-blue"
-                    @click="openSource({ so: 'process.aiWarnRate', quyTrinh: row.key }, `AI cảnh báo, ${row.name}`)">{{ percent(row.aiWarnRate) }}</button>
+                  <span>Có cảnh báo</span>
+                  <button v-if="Number.isFinite(row.aiWarnRate)" type="button" :aria-label="`Nguồn của tỷ lệ có cảnh báo, ${row.name}: ${percent(row.aiWarnRate)}`"
+                    class="min-h-6 min-w-6 cursor-pointer text-left font-medium text-steel underline decoration-field decoration-dotted underline-offset-2 hover:text-blue"
+                    @click="openSource({ so: 'process.aiWarnRate', quyTrinh: row.key }, `Có cảnh báo, ${row.name}`)">{{ percent(row.aiWarnRate) }}</button>
                   <span v-else>—</span>
                 </div>
               </div>
@@ -556,12 +535,8 @@ function onBulletinOpen(l: BulletinLink) {
                   </div>
                 </div>
               </div>
-              <button v-if="zeroProcesses.length" type="button" :aria-expanded="showZeroProcesses"
-                aria-controls="quy-trinh-trong-ban quy-trinh-trong-dien-thoai"
-                class="cursor-pointer self-start pt-2.5 text-small font-medium text-fog hover:text-charcoal"
-                @click="showZeroProcesses = !showZeroProcesses">
-                {{ showZeroProcesses ? '▾' : '▸' }} {{ zeroProcesses.length }} {{ t('quyTrinh') }} chưa có {{ t('hoSo') }} trong kỳ
-              </button>
+              <UiButton v-if="zeroProcesses.length" variant="quiet" size="sm" class="self-start" :icon="showZeroProcesses ? 'chevron-down' : 'chevron-right'" :aria-expanded="showZeroProcesses"
+                aria-controls="quy-trinh-trong-ban quy-trinh-trong-dien-thoai" @click="showZeroProcesses = !showZeroProcesses">{{ zeroProcesses.length }} {{ t('quyTrinh') }} chưa có {{ t('hoSo') }} trong kỳ</UiButton>
             </div>
           </template>
         </UiPanel>

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountSfc, type MountedElement } from '../../../../dev/mount-sfc.mts'
+import { mountSfc, type MountedElement, type MountedPage } from '../../../../dev/mount-sfc.mts'
 import { CATALOG } from './test-catalog.ts'
 
 const OK = { units: 3, unitsWithoutHead: [], usersWithoutUnit: 0, rolesWithoutHolder: [], myGroups: ['hanh-chinh'], canManageOrg: true }
@@ -11,18 +11,21 @@ const BAD = {
 }
 const card = (data: unknown, extra: Record<string, unknown> = {}) => { const gone: string[] = []; return mountSfc('features/canvas/components/ReadinessCard.vue', { spec: null, data, catalog: CATALOG, userRoles: [], onGo: (r: string) => gone.push(r), ...extra }).then((page) => ({ page, gone })) }
 
+// How many icons of this name the card draws.
+const ticks = (page: MountedPage, name: string) => { let n = 0; page.find((p) => { if (p['data-icon'] === name) n++; return false }); return n }
+
 test('every line is a tick when the organization is ready', async () => {
   const { page } = await card(OK)
   for (const s of ['Tổ chức đã sẵn sàng chưa?', 'Có 3 đơn vị', 'Mọi đơn vị đều có trưởng', 'Mọi người dùng đều thuộc một đơn vị', 'Mọi vai trò đều có người giữ', 'Bạn thuộc nhóm Hành chính: quy trình mới sẽ do nhóm này quản lý.']) assert.ok(page.text.includes(s), s)
-  assert.ok(!page.text.includes('⚠'))
-  assert.equal(page.text.match(/✓/g)!.length, 4)
+  assert.equal(ticks(page, 'triangle-alert'), 0)
+  assert.equal(ticks(page, 'check'), 4)
 })
 
 test('every problem is a warning with a link to the page that fixes it', async () => {
   const { page, gone } = await card(BAD)
   for (const s of ['Chưa có đơn vị nào', '4 đơn vị chưa có trưởng: A, B, C, …', '2 người dùng chưa thuộc đơn vị nào', 'Vai trò R5 chưa có ai giữ: không ai nhận được việc', 'Bạn chưa thuộc nhóm nào quản lý được quy trình. Hãy nhờ quản trị hệ thống thêm bạn vào một nhóm.']) assert.ok(page.text.includes(s), s)
   assert.ok(!page.text.includes('R6'))
-  assert.ok(!page.text.includes('✓'))
+  assert.equal(ticks(page, 'check'), 0)
   for (const b of ['Mở Đơn vị', 'Mở Người dùng', 'Mở Vai trò']) assert.ok(page.text.includes(b), b)
   await page.click('go-0'); await page.click('go-1'); await page.click('go-2'); await page.click('go-3')
   assert.deepEqual(gone, ['units', 'units', 'users', 'roles'])

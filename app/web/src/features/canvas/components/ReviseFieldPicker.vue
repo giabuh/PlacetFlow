@@ -43,10 +43,10 @@ const on = (id: string) => props.chosen.includes(id)
       </div>
       <div v-for="f in fields" :key="f.id" :ref="(el) => bindRef(f.id, el)" :id="`rp-${f.id}`" :data-field-id="f.id" :data-autofocus="focusTarget?.fieldId === f.id ? '' : undefined" role="button" tabindex="0" :aria-pressed="on(f.id)"
         :aria-label="`Chọn mục ${f.name?.trim() ? f.name : UNNAMED_FIELD}`"
-        class="relative cursor-pointer rounded-card border p-3 focus-visible:shadow-ring"
+        class="relative cursor-pointer rounded-card border p-3"
         :class="on(f.id) ? 'border-blue ring-2 ring-blue' : 'border-ash hover:bg-paper'"
         @click="emit('toggle', f.id, !on(f.id))" @keydown.enter.self.prevent="emit('toggle', f.id, !on(f.id))" @keydown.space.self.prevent="emit('toggle', f.id, !on(f.id))">
-        <span v-if="on(f.id)" :id="`rp-chip-${f.id}`" class="absolute right-2 top-2 rounded-card bg-blue px-2 text-small text-canvas">✓ Được sửa</span>
+        <span v-if="on(f.id)" :id="`rp-chip-${f.id}`" class="absolute right-2 top-2 rounded-card bg-blue px-2 text-small text-canvas">Được sửa</span>
         <fieldset inert class="m-0 grid min-w-0 gap-3 border-0 p-0">
           <Fields v-model="values" :fields="toFormFields([f])" />
         </fieldset>

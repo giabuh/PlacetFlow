@@ -8,7 +8,10 @@ import UiField from '../../../ui/UiField.vue'
 import { childBlocks, extractChild } from '../../../../../server/canvas/child.ts'
 import { setClipboard } from '../model/clipboard.ts'
 import { titleOf } from '../model/blocks.ts'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
+import UiDisclosure from '../../../ui/UiDisclosure.vue'
+import UiIconButton from '../../../ui/UiIconButton.vue'
+import UiIcon from '../../../ui/UiIcon.vue'
 import type { CanvasGraph, CanvasGroup, CanvasNode } from '../model/types.ts'
 
 const props = defineProps({
@@ -63,10 +66,10 @@ function download() {
 <template>
   <section class="flex min-w-0 flex-col gap-3" :aria-label="`Nhóm ${group.name}`" @keydown.esc="emit('close')">
     <header class="flex items-start gap-2.5">
-      <span class="grid size-9 flex-none place-items-center rounded-lg bg-blue-tint text-heading font-bold text-blue" aria-hidden="true">{{ group.auto ? '↻' : '▣' }}</span>
+      <span class="grid size-9 flex-none place-items-center rounded-lg bg-blue-tint text-heading font-bold text-blue" aria-hidden="true"><UiIcon :name="group.auto ? 'rotate-ccw' : 'package'" class="size-5" /></span>
       <div class="min-w-0 flex-1">
         <UiField v-if="renaming" id="gp-name-input" label="Tên nhóm">
-          <input id="gp-name-input" ref="box" :class="control" maxlength="200" :value="group.name"  @change="rename(($event.target as HTMLInputElement).value)"
+          <input id="gp-name-input" ref="box" :class="input" maxlength="200" :value="group.name"  @change="rename(($event.target as HTMLInputElement).value)"
             @keydown.enter.prevent="rename(($event.target as HTMLInputElement).value)" @keydown.esc.stop="stopRenaming" @blur="renaming = false" />
         </UiField>
         <template v-else>
@@ -74,25 +77,26 @@ function download() {
           <p class="mt-0.5 text-micro text-fog">{{ group.auto ? 'Nhóm tự nhận ra: các bước kiểm tra lại' : 'Nhóm tự gom' }} · {{ members.length }} khối</p>
         </template>
       </div>
-      <UiButton id="gp-close" size="sm" aria-label="Đóng bảng nhóm" @click="emit('close')">×</UiButton>
+      <UiIconButton id="gp-close" icon="x" size="sm" label="Đóng bảng nhóm" @click="emit('close')" />
     </header>
     <div class="flex flex-wrap gap-2">
       <UiButton id="gp-open" variant="primary" @click="emit('open')">Mở nhóm</UiButton>
       <UiButton v-if="!group.auto" id="gp-rename" @click="editName">Đổi tên</UiButton>
       <UiButton id="gp-ungroup" variant="danger" @click="emit('ungroup')">Bỏ nhóm</UiButton>
     </div>
-    <details v-if="!group.auto" class="space-y-3 border-y border-ash py-3 text-body">
-      <summary id="gp-reuse" class="cursor-pointer font-semibold">Tạo khối dùng lại</summary>
+    <UiDisclosure v-if="!group.auto" class="border-y border-ash py-3">
+      <template #summary><span id="gp-reuse">Tạo khối dùng lại</span></template>
+<div class="space-y-3">
       <p class="text-small text-steel">Sao chép nhóm dưới dạng khối thu gọn, không kèm quyền. Khi dán, bạn có thể chỉnh từng bước độc lập.</p>
       <UiField id="gp-version" label="Phiên bản">
-        <input id="gp-version" v-model="version" @input="status = ''" :class="control" maxlength="24">
+        <input id="gp-version" v-model="version" @input="status = ''" :class="input" maxlength="24">
       </UiField>
       <p v-if="snapshot.error" role="alert" class="text-small text-red-deep">{{ snapshot.error }}</p>
       <template v-if="snapshot.child">
         <UiButton id="gp-copy" @click="copyNode">Sao chép khối</UiButton>
         <p v-if="status" role="status" class="text-small">{{ status }}</p>
-        <details class="space-y-3">
-          <summary class="cursor-pointer font-medium">Khai báo dữ liệu cho bản nháp</summary>
+        <UiDisclosure summary="Khai báo dữ liệu cho bản nháp">
+<div class="space-y-3">
           <p class="text-small text-steel">Các lựa chọn dưới đây chỉ áp dụng cho tệp JSON. Bản nháp chưa thể chạy riêng.</p>
           <fieldset v-if="available.length">
             <legend class="font-medium">Nhận từ bước bắt đầu</legend>
@@ -107,9 +111,11 @@ function download() {
             </label>
           </fieldset>
           <UiButton id="gp-download" @click="download">Tải bản nháp JSON</UiButton>
-        </details>
+        </div>
+</UiDisclosure>
       </template>
-    </details>
+    </div>
+</UiDisclosure>
     <section class="flex flex-col gap-1">
       <h3 class="text-label font-semibold uppercase tracking-wider text-fog">Các khối trong nhóm</h3>
       <ol class="flex flex-col gap-1">

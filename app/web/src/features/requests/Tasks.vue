@@ -14,7 +14,7 @@ import { routeOf } from '../../core/router.ts'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.ts'
 import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, filterTasks, processName, processOptions, processCounts, readFilter, senderName, type InboxFilterInput } from './inbox.ts'
 import { nounOf, useApplications } from './applications.ts'
-import { handledNow, VERDICT_LABEL, IMPACT_LABEL, toneOf } from '../../ui/status.ts'
+import { handledNow, verdictLabel, IMPACT_LABEL, toneOf } from '../../ui/status.ts'
 import { dateTime } from '../../core/format.ts'
 import { filterRows } from '../../ui/table.ts'
 import { toast } from '../../ui/toast.ts'
@@ -28,6 +28,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
 
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 type TaskRow = Omit<TaskSummary, 'title' | 'initiator' | 'aiVerdict'> & { title?: string; initiator?: string | null; aiVerdict?: string | null }
@@ -36,6 +37,7 @@ type GoiYViecHint = { cau: string; nhan: string }
 
 const props = defineProps({ tasks: { type: Array as PropType<TaskRow[]>, required: true }, handled: { type: Array as PropType<HandledRow[]>, required: true }, busy: String, callApi: { type: Function as PropType<CallApi>, default: api },
   handledTotal: { type: Number, default: 0 }, // all of them; `handled` holds the pages read so far
+  handledMore: Boolean, // there are older ones to read
   handledFailed: { type: String, default: '' }, failed: { type: String, default: '' }, // why the list did not load
   loaded: { type: Boolean, default: true } }) // false: the list has not arrived, so nothing may be said about it
 // The assistant reads this list as "this page" while it is open.
@@ -122,12 +124,10 @@ const handledColumns = [
     <ClosedStep />
     <KeptAnswers />
     <div v-if="(hasReview && goiY) || sapXep" class="flex flex-wrap items-center gap-2">
-      <button v-if="hasReview && goiY" id="goi-y-lam-giup" type="button" :disabled="!!busy"
-        class="inline-flex cursor-pointer items-center gap-1.5 rounded-pill border border-blue bg-blue-tint px-3 py-1.5 text-small font-semibold text-blue hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-55"
-        @click="askAssistant(goiY.cau, { gui: true })">{{ goiY.nhan }}</button>
+      <UiButton v-if="hasReview && goiY" id="goi-y-lam-giup" size="sm" icon="sparkles" wrap :disabled="!!busy" @click="askAssistant(goiY.cau, { gui: true })">{{ goiY.nhan }}</UiButton>
       <span v-if="sapXep" class="inline-flex items-center gap-2 rounded-pill bg-paper px-3 py-1 text-micro font-semibold text-violet">
         Đang theo thứ tự trợ lý gợi ý
-        <button id="bo-sap-xep" type="button" class="cursor-pointer text-blue hover:underline" @click="boSapXep">Bỏ sắp xếp</button>
+        <UiButton id="bo-sap-xep" variant="quiet" @click="boSapXep">Bỏ sắp xếp</UiButton>
       </span>
     </div>
     <ListProblem v-if="failed" what="việc đang chờ bạn" :failed="failed" :stale="loaded" :busy="busy" />
@@ -155,7 +155,7 @@ const handledColumns = [
         :empty="busy || !loaded ? 'Đang tải…' : scope && !query.trim() && filterCount === 1 ? `Không có ${noun} nào đang chờ bạn.` : query.trim() || filterCount ? 'Không tìm thấy việc phù hợp. Thử đổi từ khóa hoặc bỏ bộ lọc.' : 'Không có việc nào đang chờ bạn.'">
         <template #toolbar>
           <div class="flex w-full items-center gap-2 sm:w-auto sm:flex-1">
-            <label class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-input border border-smoke bg-canvas px-3 focus-within:border-blue focus-within:shadow-focus sm:max-w-md">
+            <label class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-input border border-field bg-canvas px-3 focus-frame sm:max-w-md">
               <svg class="size-4 shrink-0 text-steel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" /></svg>
               <input v-model="query" type="search" :placeholder="`Tìm ${noun}, bước…`" :aria-label="`Tìm theo ${noun}, bước, ${t('quyTrinh')} hoặc ${t('nguoiGui')}`"
                 class="min-w-0 flex-1 bg-transparent text-body caret-blue outline-none placeholder:text-steel" />
@@ -163,13 +163,13 @@ const handledColumns = [
             <UiButton id="toggle-filters" class="min-h-11" :aria-expanded="filtersOpen" aria-controls="task-filters" @click="filtersOpen = !filtersOpen">
               Bộ lọc<template v-if="filterCount"> ({{ filterCount }})</template>
             </UiButton>
-            <UiButton v-if="filterCount || query.trim()" variant="link" aria-label="Xóa tìm kiếm và bộ lọc" @click="reset">Xóa</UiButton>
+            <UiButton v-if="filterCount || query.trim()" variant="quiet" aria-label="Xóa tìm kiếm và bộ lọc" @click="reset">Xóa</UiButton>
           </div>
           <div v-if="filtersOpen" id="task-filters" class="flex w-full flex-wrap gap-3">
             <UiField id="tasks-process" :label="allApps ? 'Ứng dụng' : T('quyTrinh')" class="w-full sm:w-72">
               <UiSelect id="tasks-process" :model-value="filter.process" :options="options" @update:model-value="(v) => setFilter({ process: v, buoc: '' })" />
             </UiField>
-            <UiField v-if="hasReview || filter.ai" id="tasks-ai" label="Nhãn AI" class="w-full sm:w-60">
+            <UiField v-if="hasReview || filter.ai" id="tasks-ai" label="Kết quả kiểm tra" class="w-full sm:w-60">
               <UiSelect id="tasks-ai" :model-value="filter.ai" :options="aiOptions" @update:model-value="(v) => setFilter({ ai: v })" />
             </UiField>
             <UiField v-if="hasReview || filter.muc" id="tasks-muc" label="Mức tác động" class="w-full sm:w-52">
@@ -178,7 +178,7 @@ const handledColumns = [
           </div>
           <div v-if="filter.buoc" id="tasks-step-chip" class="flex items-center gap-2 self-end rounded-pill bg-blue-tint px-3 py-1.5 text-micro font-semibold text-blue">
             <span>Bước: {{ stepLabel }}</span>
-            <button id="bo-loc-buoc" type="button" class="cursor-pointer underline hover:text-charcoal" @click="setFilter({ buoc: '' })">Bỏ lọc bước</button>
+            <UiButton id="bo-loc-buoc" variant="quiet" @click="setFilter({ buoc: '' })">Bỏ lọc bước</UiButton>
           </div>
         </template>
         <template #list="{ rows }">
@@ -193,7 +193,7 @@ const handledColumns = [
                   <span v-if="(row.title || appOf(row)?.subject) && row.name !== row.title" class="block mt-0.5 text-small font-medium text-blue">{{ row.name }}</span>
                   <span v-if="row.escalation" class="block mt-1 text-small text-amber">Tự động chuyển cấp: {{ row.escalation }}</span>
                   <span v-if="row.aiVerdict || row.impactLevel || row.impactFailed" class="mt-2 flex flex-wrap gap-2">
-                    <UiBadge v-if="row.aiVerdict" :tone="toneOf('verdict', row.aiVerdict)">{{ VERDICT_LABEL[row.aiVerdict] }}</UiBadge>
+                    <UiBadge v-if="row.aiVerdict" :tone="toneOf('verdict', row.aiVerdict)">{{ verdictLabel(row.aiVerdict, row.aiBy) }}</UiBadge>
                     <UiBadge v-if="row.impactLevel" :tone="toneOf('impact', row.impactLevel)">Tác động {{ IMPACT_LABEL[row.impactLevel] }}</UiBadge>
                     <UiBadge v-else-if="row.impactFailed" tone="neutral">Chưa tính được</UiBadge>
                   </span>
@@ -214,19 +214,17 @@ const handledColumns = [
       </UiTable>
     </UiPanel>
 
-    <details v-if="hasReview && tasks.some((row) => row.aiVerdict || row.impactLevel || row.impactFailed)" class="text-small text-steel">
-      <summary class="w-fit cursor-pointer font-medium">Điều kiện duyệt hàng loạt</summary>
-      <p class="mt-2 max-w-prose">Chỉ áp dụng cho {{ t('hoSo') }} của người khác có nhãn AI hợp lệ. Bạn cần xem từng {{ t('hoSo') }} nếu mức tác động từ Cao trở lên hoặc hệ thống chưa tính được mức tác động. AI không tự duyệt.</p>
-    </details>
+    <UiDisclosure v-if="hasReview && tasks.some((row) => row.aiVerdict || row.impactLevel || row.impactFailed)" summary="Điều kiện duyệt hàng loạt">
+      <p class="mt-2 max-w-prose">Chỉ áp dụng cho {{ t('hoSo') }} của người khác đã đạt kiểm tra tự động: đúng quy tắc của {{ t('quyTrinh') }} và không có cảnh báo về nội dung. Bạn cần xem từng {{ t('hoSo') }} nếu mức tác động từ Cao trở lên, hệ thống chưa tính được mức tác động hoặc ngân sách không đủ cho cả loạt.</p>
+    </UiDisclosure>
 
     <ListProblem v-if="handledFailed" :what="`${t('hoSo')} bạn đã xử lý`" :failed="handledFailed" :stale="!!handled.length" :busy="busy" />
-    <details v-if="handled.length" id="da-xu-ly" class="text-body" :open="!tasks.length">
-      <summary class="cursor-pointer py-2 font-semibold text-steel">
-        Đã xử lý ({{ Math.max(handledTotal, handled.length) }})
-        <span v-if="handled.some(h => h.issueError || h.escalation)" class="ml-1 text-small text-amber max-sm:ml-4 max-sm:block">Có cập nhật cần xem</span>
-      </summary>
+    <UiDisclosure v-if="handled.length" id="da-xu-ly" :open="!tasks.length">
+      <template #summary>Đã xử lý ({{ Math.max(handledTotal, handled.length) }})
+        <span v-if="handled.some(h => h.issueError || h.escalation)" class="ml-1 text-small text-amber max-sm:ml-4 max-sm:block">Có cập nhật cần xem</span></template>
       <UiPanel flush>
-        <UiTable :columns="handledColumns" :rows="handled" row-key="processInstanceId">
+        <!-- All that is loaded in one list: older ones come with the button below, not with a second pager. -->
+        <UiTable :columns="handledColumns" :rows="handled" row-key="processInstanceId" :page-size="Math.max(handled.length, 1)">
           <template #cell-request="{ row: h }">
             <div class="flex min-w-0 flex-col gap-1">
               <a v-if="h.href" :href="h.href" class="wrap-anywhere font-semibold text-blue-deep hover:underline">{{ h.title || h.process }}</a>
@@ -239,8 +237,8 @@ const handledColumns = [
           <template #cell-decision="{ row: h }"><span v-if="h.decision" class="block">{{ decisionLabel(h.decision) }}</span><time v-if="dateTime(h.decidedAt)" :datetime="h.decidedAt!" class="text-small text-steel tabular-nums">{{ dateTime(h.decidedAt) }}</time></template>
           <template #cell-waiting="{ row: h }"><UiBadge :tone="toneOf('handled', h)">{{ handledNow(h) }}</UiBadge></template>
         </UiTable>
-        <div v-if="handled.length < handledTotal" class="border-t border-ash px-4.5 py-3"><UiButton id="handled-more" size="sm" :disabled="!!busy" @click="emit('more-handled')">Xem thêm {{ t('hoSo') }} cũ hơn</UiButton></div>
+        <div v-if="handledMore" class="border-t border-ash px-4.5 py-3"><UiButton id="handled-more" size="sm" :disabled="!!busy" @click="emit('more-handled')">Xem thêm {{ t('hoSo') }} cũ hơn</UiButton></div>
       </UiPanel>
-    </details>
+    </UiDisclosure>
   </div>
 </template>

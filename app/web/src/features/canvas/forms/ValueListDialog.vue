@@ -2,7 +2,7 @@
 <!-- The "Sửa" dialog of a Lựa chọn column: rename the values the designer typed, remove values, see where each is used. A rename changes the label only, so no rule or branch breaks. -->
 <script setup lang="ts">
 import { ref, type PropType } from 'vue'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
 import UiDialog from '../../../ui/UiDialog.vue'
 import RemoveButton from './RemoveButton.vue'
 import ValueIcon from './ValueIcon.vue'
@@ -41,7 +41,7 @@ const blank = (v: CanvasOutputValue) => (typeof v.code === 'boolean' ? (v.code ?
       <li v-for="(v, n) in values()" :key="valueKey(v)" class="flex flex-wrap items-center gap-2">
         <ValueIcon v-if="v.from === 'group'" kind="group" class="size-4 shrink-0 text-fog" />
         <span v-else class="w-4 shrink-0"></span>
-        <input v-if="editable(v)" :id="`vl-${n}-label`" :class="[control, 'min-w-0 grow']" type="text" aria-label="Tên giá trị" :value="v.label" :placeholder="blank(v)" :aria-describedby="dupe === n ? `vl-${n}-dupe` : undefined" @input="rename(n, ($event.target as HTMLInputElement).value)" @blur="settle(n, $event)" />
+        <input v-if="editable(v)" :id="`vl-${n}-label`" :class="[input, 'min-w-0 grow']" type="text" aria-label="Tên giá trị" :value="v.label" :placeholder="blank(v)" :aria-describedby="dupe === n ? `vl-${n}-dupe` : undefined" @input="rename(n, ($event.target as HTMLInputElement).value)" @blur="settle(n, $event)" />
         <span v-else :id="`vl-${n}-label`" class="min-w-0 grow wrap-anywhere">{{ nameOf(v, roles) }}</span>
         <span :id="`vl-${n}-use`" class="shrink-0 text-small text-fog">{{ `${usage.get(valueKey(v)) ?? 0} chỗ dùng` }}</span>
         <RemoveButton v-if="typeof v.code !== 'boolean'" :id="`vl-${n}-del`" :title="`Bỏ ${nameOf(v, roles)}`" :aria-label="`Bỏ ${nameOf(v, roles)}`" @click="remove(n)" />

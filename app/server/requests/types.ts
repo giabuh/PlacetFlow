@@ -11,6 +11,7 @@ import type { LiveHub, RequestSeal } from '../ekg/types.ts'
 import type { RecordName } from '../org/record-name.ts'
 import type { TermKey, Terms } from '../org/types.ts'
 import type { LinkedBlock, RuleResult, SourceRegistry, StaffStep } from '../sources/types.ts'
+import type { Withdrawal } from './withdraw.ts'
 import type { ApprovalTrailRow, DescribedField, DeviceInfo, FlowableProcessDefinition, FlowableVariable, FormProperty, PlannedStep, ScreeningConfig, StepProgress, TypedFlowableVariable } from '../workflow/types.ts'
 
 export type IdentityLink = {
@@ -48,6 +49,7 @@ export type FlowableHistoricInstance = {
   startTime?: string
   endTime?: string | null
   endActivityId?: string | null
+  deleteReason?: string | null
   variables?: FlowableVariable[]
 }
 
@@ -99,15 +101,20 @@ export type TroLyMark = {
 
 export type ScreeningVerdict = 'khong-du-dieu-kien' | 'khong-kha-dung' | 'can-luu-y' | 'hop-le'
 
+// Who a verdict comes from: the rules of the process and the checks in code, or a model that read the content.
+export type VerdictBy = 'luat' | 'ai'
+
 export type ScreeningAiResult = {
   flag: boolean
   reason?: string
   aiNgoai?: boolean
+  boi?: 'luat' // decided in code, no model was asked
 }
 
 export type ScreeningVerdictResult = {
   verdict: ScreeningVerdict
   review: string
+  by: VerdictBy
 }
 
 export type ReviewField = {
@@ -193,6 +200,7 @@ export type PreflightResponse = {
   ai: ScreeningAiResult | null | undefined
   verdict: ScreeningVerdict
   review: string
+  by: VerdictBy
   nextSteps: string[]
 }
 
@@ -237,9 +245,10 @@ export type RequestTimelineResponse = {
   events: TimelineEvent[]
   seals: TimelineSeal[]
   sent: DescribedField[] | null // what the sender entered, as the case holds it now; null when the definition cannot be read
-  resend: ResendForm | null // only for a refused request
+  resend: ResendForm | null // only for a refused or withdrawn request
+  canWithdraw: boolean // no person has completed a step yet (withdraw.ts checks it again)
 }
-// The start form of a refused request as it was sent. again: the fields to be filled in anew, by name.
+// The start form of such a request as it was sent. again: the fields to be filled in anew, by name.
 export type ResendForm = { definition: string; fields: { id: string; name: string; type: string; device?: DeviceKind }[]; values: Record<string, string>; again: string[] }
 
 export type TaskSummary = {
@@ -253,6 +262,7 @@ export type TaskSummary = {
   title: unknown
   initiator: unknown
   aiVerdict: unknown
+  aiBy?: VerdictBy // with aiVerdict: who found it
   ownRequest: boolean
   escalation: string | null
   processKey: string | null
@@ -288,7 +298,7 @@ export type TaskDetailResponse = {
   ownRequest: boolean
   form: ProcessCatalogField[]
   details: DescribedField[]
-  ai: { verdict: unknown; review: unknown; aiNgoai?: true } | null
+  ai: { verdict: unknown; review: unknown; by: VerdictBy; aiNgoai?: true } | null
   ruleReasons: unknown
   issueError: unknown
   escalation: string | null
@@ -345,8 +355,8 @@ export type HandledRequestItem = {
   href: string | null // where this person reads the case
 }
 
-// GET /api/handled?limit=&offset=&dang-chay=1 (the running ones only). Newest first.
-export type HandledResponse = { rows: HandledRequestItem[]; total: number }
+// GET /api/handled?limit=&offset=&dang-chay=1 (the running ones only). Newest first. next: the offset of the older ones, null when there are none.
+export type HandledResponse = { rows: HandledRequestItem[]; total: number; next: number | null }
 
 export type UploadFileResponse = {
   key: string
@@ -372,6 +382,7 @@ export type RequestAccessCtx = {
   ekgSync?: ReturnType<typeof createSync> | null
   hopDenOutbox?: ReturnType<typeof createHopDenOutbox> | null
   live?: LiveHub | null
+  resumeWithdrawal: Withdrawal['resumeWithdrawal']
   deps?: { evidenceMs?: number; [key: string]: unknown }
 }
 
@@ -380,7 +391,8 @@ export type RequestAccess = {
   readTaskForm: (svc: string, taskId: string) => Promise<FormProperty[]>
   startableDefinition: (svc: string, user: AuthUser, processId: unknown) => Promise<FlowableProcessDefinition>
   requireLatest: (svc: string, def: Pick<FlowableProcessDefinition, 'id' | 'key'>) => Promise<void>
-  completeTask: (svc: string, user: AuthUser, task: FlowableTask, values: unknown, opts?: { troLy?: TroLyMark }) => Promise<void>
+  completeTask: (svc: string, user: AuthUser, task: FlowableTask, values: unknown, opts?: { troLy?: TroLyMark; daXem?: string | null }) => Promise<void>
+  ownCaseError: () => Promise<Error>
   checkAttachment: (values: Record<string, unknown>) => void
   passkeyTask: (svc: string, task: Pick<FlowableTask, 'processDefinitionId' | 'taskDefinitionKey'>) => Promise<boolean>
   taskHasFile: (svc: string, user: AuthUser, taskId: unknown, key: string) => Promise<boolean>

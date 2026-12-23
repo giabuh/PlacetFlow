@@ -18,7 +18,7 @@ import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import DauAi from '../../ui/DauAi.vue'
-import { vReveal } from '../../ui/reveal.ts'
+import UiIcon from '../../ui/UiIcon.vue'
 
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 type BanTinProp = Omit<BanTinResponse, 'the' | 'summary'> & { the?: unknown[]; summary?: NarrateResult | unknown }
@@ -48,7 +48,6 @@ const TAG: Record<string, string> = { chan: 'bg-red-tint text-red-deep', 'luu-y'
 const BUTTON: Array<'primary' | 'secondary'> = ['primary', 'secondary']
 const MUC: Record<string, string> = { chan: 'Cần xử lý', 'luu-y': 'Lưu ý', ok: 'Ổn' }
 const NUMBER: Record<string, string> = { chan: 'text-red-deep', 'luu-y': 'text-amber', ok: 'text-green' }
-const STRIPE: Record<string, string> = { chan: 'border-l-red', 'luu-y': 'border-l-amber', ok: 'border-l-green' }
 const FEEDBACK_TONE: Record<string, string> = {
   ok: 'border-green/30 bg-green-tint text-green',
   wait: 'border-amber/35 bg-amber-tint text-charcoal',
@@ -64,6 +63,7 @@ const gone = ref(new Set<string>())
 const expanded = ref(false)
 const detail = ref<string | null>(null)
 const showSummary = ref(false)
+const aiViet = computed(() => (props.banTin?.summary as NarrateResult | null)?.by === 'ai')
 const note = ref('')
 const cardFeedback = ref<Record<string, NhacFeedback>>({})
 watch(() => props.banTin, () => {
@@ -176,24 +176,24 @@ const close = () => {
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <h3 id="ban-tin-tieu-de" class="font-display text-title font-bold">Hôm nay anh/chị cần biết {{ cards.length }} việc</h3>
       <span class="flex flex-wrap items-center gap-3">
-        <button v-if="banTin.summary" type="button" class="cursor-pointer text-small font-medium text-violet hover:underline" :aria-expanded="showSummary"
-          aria-controls="ban-tin-tom-tat" @click="showSummary = !showSummary">✦ {{ showSummary ? 'Ẩn tóm tắt của trợ lý' : 'Tóm tắt của trợ lý' }}</button>
+        <UiButton v-if="banTin.summary" :icon="aiViet ? 'sparkles' : undefined" variant="quiet" size="sm" :aria-expanded="showSummary"
+          aria-controls="ban-tin-tom-tat" @click="showSummary = !showSummary">{{ showSummary ? 'Ẩn tóm tắt' : 'Tóm tắt' }}{{ aiViet ? ' của trợ lý' : '' }}</UiButton>
         <span class="text-micro" :class="banTin.syncError ? 'text-amber' : 'text-fog'">Cập nhật lúc {{ syncedClock }}</span>
       </span>
     </div>
     <div v-if="banTin.summary && showSummary" id="ban-tin-tom-tat" class="flex flex-col gap-1 rounded-card border border-ash bg-paper-soft px-4 py-3">
-      <DauAi v-if="(banTin.summary as NarrateResult).by === 'ai'" nhan="AI tóm tắt" />
+      <DauAi v-if="aiViet" nhan="AI tóm tắt" />
       <p class="wrap-anywhere">{{ (banTin.summary as NarrateResult).text }}</p>
       <small class="text-micro text-fog">
-        {{ (banTin.summary as NarrateResult).by === 'ai' ? 'AI viết từ các mục trên; mọi con số đã được đối chiếu.' : 'Câu mẫu từ mục cao nhất.' }}
+        {{ aiViet ? 'AI viết từ các mục trên; mọi con số đã được đối chiếu.' : 'Câu mẫu từ mục cao nhất.' }}
       </small>
     </div>
     <UiAlert v-if="banTin.syncError" tone="wait">Đồ thị chưa đồng bộ được, bản tin có thể đã cũ.</UiAlert>
     <p v-if="note" role="status" class="text-small font-semibold text-green">{{ note }}</p>
 
     <ul class="grid gap-3" :class="columns">
-      <li v-for="(c, i) in shown" :id="`the-${c.key}`" :key="c.key" v-reveal :style="{ animationDelay: `${(i % 3) * 90}ms` }"
-        :class="[card, 'rise-in flex min-w-0 flex-col gap-2 border-l-3 p-4', STRIPE[c.muc] ?? 'border-l-smoke']">
+      <li v-for="c in shown" :id="`the-${c.key}`" :key="c.key"
+        class="flex min-w-0 flex-col gap-2 p-4" :class="card">
         <div class="flex items-start justify-between gap-3">
           <span class="shrink-0 rounded-pill px-2.5 py-0.5 text-micro font-semibold" :class="TAG[c.muc] ?? 'bg-paper text-steel'">{{ MUC[c.muc] ?? 'Cần biết' }}</span>
           <span v-if="c.so != null || c.nhanSo" class="min-w-0 text-right text-micro text-fog wrap-anywhere">
@@ -203,17 +203,17 @@ const close = () => {
         <p class="text-title font-semibold wrap-anywhere">{{ c.ketLuan }}</p>
         <p class="text-small text-steel wrap-anywhere" :class="detail === c.key ? '' : 'line-clamp-2'">{{ c.chiTiet }}</p>
         <p v-if="detail === c.key && c.canCu?.length" class="text-micro text-steel wrap-anywhere">Căn cứ: {{ pathText(c.canCu) }}</p>
-        <button type="button" class="cursor-pointer self-start text-micro text-fog hover:underline" :aria-expanded="detail === c.key"
-          @click="detail = detail === c.key ? null : c.key">{{ detail === c.key ? '▾ Thu gọn' : '▸ Chi tiết' }}</button>
+        <UiButton variant="quiet" size="sm" class="self-start" :icon="detail === c.key ? 'chevron-down' : 'chevron-right'" :aria-expanded="detail === c.key"
+          @click="detail = detail === c.key ? null : c.key">{{ detail === c.key ? 'Thu gọn' : 'Chi tiết' }}</UiButton>
         <!-- The first button leads; a third reads as a link, so three buttons still fit one row of a card. -->
         <div class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-ash pt-3">
-          <UiButton v-for="(n, i) in buttonsOf(c)" :id="`the-${c.key}-${n.ma}`" :key="n.ma" size="sm" :variant="BUTTON[i] ?? 'link'" @click="press(c, n)">{{ n.nhan }}</UiButton>
+          <UiButton v-for="(n, i) in buttonsOf(c)" :id="`the-${c.key}-${n.ma}`" :key="n.ma" size="sm" :variant="BUTTON[i] ?? 'quiet'" @click="press(c, n)">{{ n.nhan }}</UiButton>
         </div>
         <div v-if="cardFeedback[c.key]" :id="`the-${c.key}-phan-hoi`" role="status"
           class="flex flex-col gap-0.5 rounded-input border px-3 py-2 text-micro"
           :class="FEEDBACK_TONE[cardFeedback[c.key].tone] ?? FEEDBACK_TONE.neutral">
           <p class="font-semibold wrap-anywhere">
-            <span v-if="cardFeedback[c.key].tone === 'ok'" aria-hidden="true">✓ </span>{{ cardFeedback[c.key].text }}
+            <UiIcon v-if="cardFeedback[c.key].tone === 'ok'" name="check" class="inline size-4" /> {{ cardFeedback[c.key].text }}
           </p>
           <p v-if="cardFeedback[c.key].detail" class="opacity-85 wrap-anywhere">{{ cardFeedback[c.key].detail }}</p>
         </div>

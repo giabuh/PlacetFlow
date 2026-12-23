@@ -48,15 +48,18 @@ test('a quick approval: rows with why, the left-out ones, nothing called before 
 
 test('three quick-approval outcome states (all / partial / zero), stale link hidden on closed task, lost response, and neutral legacy text-only card', async () => {
   const hasClass = (page: MountedPage, cls: string) => Boolean(page.find((p) => String(p.class ?? '').includes(cls)))
+  // The card's heading has a tick of its own; the outcome line adds a second one only when all went through.
+  const ticked = (page: MountedPage) => { let n = 0; page.find((p) => { if (p['data-icon'] === 'check') n++; return false }); return n === 2 }
   const hasHref = (page: MountedPage, href: string) => Boolean(page.find((p) => p.href === href))
 
-  // 1) All approved (structured) -> green ✓ "Đã duyệt 2/2 hồ sơ." and no confirm button
+  // 1) All approved (structured) -> green tick "Đã duyệt 2/2 hồ sơ." and no confirm button
   const all = await setup(DUYET, { props: { ketQua: { loai: 'duyet-nhanh', trangThai: 'het', daDuyet: 2, daChon: 2, doneIds: ['a', 'f'], boQuaChiTiet: [], text: 'Đã duyệt 2/2 hồ sơ.' } } }).mount()
-  assert.match(all.text, /✓ Đã duyệt 2\/2 hồ sơ\./)
+  assert.match(all.text, /Đã duyệt 2\/2 hồ sơ\./)
+  assert.equal(ticked(all), true)
   assert.equal(hasClass(all, 'bg-green-tint'), true)
   assert.equal(all.el('xac-nhan-lam-giup'), null)
 
-  // 2) Partial (1/2, second task already handled by someone else) -> amber (no green ✓), shows name + reason, hides stale link, guides "Làm mới Hộp việc"
+  // 2) Partial (1/2, second task already handled by someone else) -> amber (no green tick), shows name + reason, hides stale link, guides "Làm mới Hộp việc"
   const partial = setup(DUYET, { reply: { done: ['a'], skipped: [{ id: 'f', message: 'Việc này đã được xử lý hoặc không còn chờ duyệt', closed: true }] } })
   const pPage = await partial.mount()
   await pPage.click('xac-nhan-lam-giup')
@@ -75,10 +78,10 @@ test('three quick-approval outcome states (all / partial / zero), stale link hid
   assert.match(reopenedPartial.text, /Làm mới Hộp việc/)
   assert.equal(hasClass(reopenedPartial, 'bg-amber-tint'), true)
   assert.equal(hasClass(reopenedPartial, 'bg-green-tint'), false)
-  assert.doesNotMatch(reopenedPartial.text, /✓ Đã duyệt/)
+  assert.equal(ticked(reopenedPartial), false)
   assert.equal(hasHref(reopenedPartial, '#/viec/f'), false, 'stale link to already-handled step must be hidden')
 
-  // 3) Zero approved -> red/alert (no green ✓), "Chưa duyệt được hồ sơ nào."
+  // 3) Zero approved -> red/alert (no green tick), "Chưa duyệt được hồ sơ nào."
   const zero = setup(DUYET, { reply: { done: [], skipped: [{ id: 'a', message: 'Việc này đã được xử lý hoặc không còn chờ duyệt', closed: true }, { id: 'f', message: 'Mức tác động Cao, hãy xem từng hồ sơ' }] } })
   const zPage = await zero.mount()
   await zPage.click('xac-nhan-lam-giup')
@@ -89,7 +92,7 @@ test('three quick-approval outcome states (all / partial / zero), stale link hid
   assert.match(reopenedZero.text, /Làm mới Hộp việc/)
   assert.equal(hasClass(reopenedZero, 'bg-red-tint'), true)
   assert.equal(hasClass(reopenedZero, 'bg-green-tint'), false)
-  assert.doesNotMatch(reopenedZero.text, /✓ Đã duyệt|✓ Chưa duyệt/)
+  assert.equal(ticked(reopenedZero), false)
   assert.equal(hasHref(reopenedZero, '#/viec/a'), false, 'closed task link hidden')
   assert.equal(hasHref(reopenedZero, '#/viec/f'), true, 'still-open skipped task keeps link to inspect')
 
@@ -105,12 +108,12 @@ test('three quick-approval outcome states (all / partial / zero), stale link hid
   assert.equal(lostDone[0].trangThai, 'chua-ro')
   assert.equal(lostDone[0].text, 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.')
 
-  // 5) Legacy persisted card (text-only without trangThai) -> neutral display (no green ✓)
+  // 5) Legacy persisted card (text-only without trangThai) -> neutral display (no green tick)
   const legacy = await setup(DUYET, { props: { ketQua: { text: 'Đã duyệt 0 hồ sơ. 1 hồ sơ không duyệt.' } } }).mount()
   assert.match(legacy.text, /Đã duyệt 0 hồ sơ/)
   assert.equal(hasClass(legacy, 'bg-green-tint'), false)
   assert.equal(hasClass(legacy, 'bg-paper-soft'), true)
-  assert.doesNotMatch(legacy.text, /✓ Đã duyệt/)
+  assert.equal(ticked(legacy), false)
   assert.equal(legacy.el('xac-nhan-lam-giup'), null)
 
   // 6) Mixed batch with per-item unconfirmed response (1 confirmed + 1 unconfirmed) -> amber alert, keeps confirmed count, hides links for done+unconfirmed, persists on reopen
@@ -131,7 +134,7 @@ test('three quick-approval outcome states (all / partial / zero), stale link hid
   assert.match(reopenedMixed.text, /Làm mới Hộp việc/)
   assert.equal(hasClass(reopenedMixed, 'bg-amber-tint'), true)
   assert.equal(hasClass(reopenedMixed, 'bg-green-tint'), false)
-  assert.doesNotMatch(reopenedMixed.text, /✓ Đã/)
+  assert.equal(ticked(reopenedMixed), false)
   assert.equal(hasHref(reopenedMixed, '#/viec/a'), false, 'confirmed done task link hidden')
   assert.equal(hasHref(reopenedMixed, '#/viec/f'), false, 'unconfirmed task link hidden until refresh')
 
@@ -217,7 +220,7 @@ test('reminders: one press per row shows truthful queued/repeat/no-recipient sta
 
   const renderedRepeat = await setup(nhac, { props: { ketQua: { gui: { 'overdue:a': { trangThai: 'da-nhac-hom-nay', tone: 'wait', text: 'Lời nhắc cho mục này đã được xếp hàng hôm nay.', detail: '' } } } } }).mount()
   assert.match(textOf(renderedRepeat.el('gui-kq-overdue:a')), /Lời nhắc cho mục này đã được xếp hàng hôm nay\./)
-  assert.doesNotMatch(textOf(renderedRepeat.el('gui-kq-overdue:a')), /✓/)
+  assert.equal(renderedRepeat.find((p) => p['data-icon'] === 'check'), null)
 
   const renderedNone = await setup(nhac, { props: { ketQua: { gui: { 'overdue:a': { trangThai: 'khong-co-nguoi-nhan', tone: 'neutral', text: 'Không có người duyệt nào khác để nhắc.', detail: '' } } } } }).mount()
   assert.match(textOf(renderedNone.el('gui-kq-overdue:a')), /Không có người duyệt nào khác để nhắc\./)

@@ -3,7 +3,10 @@
 <script setup lang="ts">
 import { computed, ref, type PropType } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
+import UiDisclosure from '../../../ui/UiDisclosure.vue'
+import UiIconButton from '../../../ui/UiIconButton.vue'
+import UiIcon from '../../../ui/UiIcon.vue'
 import { nodeLabel } from '../model/labels.ts'
 import { labelCtx } from '../model/label-ctx.ts'
 import { isSystem, labelOf, variablesOf } from '../model/data-view.ts'
@@ -37,34 +40,34 @@ const picked = computed(() => props.dataMap[props.variable!] ?? null)
 </script>
 
 <template>
-  <section class="flex max-h-80 w-80 flex-col gap-2 rounded-card border border-ash bg-canvas p-3 shadow-pop" aria-label="Bản đồ dữ liệu">
+  <section class="flex max-h-80 w-80 flex-col gap-2 rounded-card border border-ash bg-canvas p-3 shadow-overlay" aria-label="Bản đồ dữ liệu">
     <div class="flex items-center justify-between gap-2">
       <h2 class="text-title font-semibold">Bản đồ dữ liệu</h2>
-      <UiButton id="d-close" size="sm" aria-label="Đóng bản đồ dữ liệu" @click="emit('close')">×</UiButton>
+      <UiIconButton id="d-close" icon="x" size="sm" label="Đóng bản đồ dữ liệu" @click="emit('close')" />
     </div>
-    <input id="d-search" :class="[control, 'shrink-0']" type="search" maxlength="200" placeholder="Tìm dữ liệu" aria-label="Tìm dữ liệu" :value="q" @input="q = ($event.target as HTMLInputElement).value" />
+    <input id="d-search" :class="[input, 'shrink-0']" type="search" maxlength="200" placeholder="Tìm dữ liệu" aria-label="Tìm dữ liệu" :value="q" @input="q = ($event.target as HTMLInputElement).value" />
     <p class="flex gap-3 text-small"><span class="text-green">● Tạo ra</span><span class="text-blue">● Dùng</span></p>
     <div class="flex flex-col overflow-auto">
       <ul class="flex flex-col">
         <li v-for="v in mine" :key="v.name">
           <button :id="`d-var-${indexOf(v)}`" type="button" class="w-full cursor-pointer rounded-button px-2 py-1 text-left text-body hover:bg-paper"
             :class="v.name === variable ? 'bg-blue-tint text-blue-deep' : ''" :aria-pressed="v.name === variable" @click="emit('pick', v.name === variable ? null : v.name)">
-            {{ v.label }}<span v-if="v.personal" class="ml-1" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân">🔒</span>
+            {{ v.label }}<span v-if="v.personal" role="img" class="ml-1 inline-block align-middle" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân"><UiIcon name="lock" class="size-3.5" /></span>
           </button>
         </li>
         <li v-if="!rows.length" class="px-2 text-small text-fog">Chưa có dữ liệu nào.</li>
       </ul>
-      <details v-if="system.length" id="d-system" class="mt-1" :open="systemOpen" @toggle="onToggle">
-        <summary class="cursor-pointer px-2 py-1 text-small font-semibold text-fog">Hệ thống tự ghi ({{ system.length }})</summary>
+      <UiDisclosure v-if="system.length" id="d-system" :open="systemOpen" @toggle="onToggle" class="mt-1">
+        <template #summary>Hệ thống tự ghi ({{ system.length }})</template>
         <ul class="flex flex-col">
           <li v-for="v in system" :key="v.name">
             <button :id="`d-var-${indexOf(v)}`" type="button" class="w-full cursor-pointer rounded-button px-2 py-1 text-left text-body hover:bg-paper"
               :class="v.name === variable ? 'bg-blue-tint text-blue-deep' : ''" :aria-pressed="v.name === variable" @click="emit('pick', v.name === variable ? null : v.name)">
-              {{ v.label }}<span v-if="v.personal" class="ml-1" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân">🔒</span>
+              {{ v.label }}<span v-if="v.personal" role="img" class="ml-1 inline-block align-middle" title="Dữ liệu cá nhân" aria-label="Dữ liệu cá nhân"><UiIcon name="lock" class="size-3.5" /></span>
             </button>
           </li>
         </ul>
-      </details>
+      </UiDisclosure>
     </div>
     <div v-if="picked" id="d-detail" class="border-t border-ash pt-2 text-small">
       <p class="text-green">Tạo ra: <template v-if="picked.producers.length">{{ picked.producers.map(nameOf).join(', ') }}</template><template v-else>chưa khối nào</template></p>

@@ -137,7 +137,8 @@ do \$\$ declare c api.register_case; other uuid; r jsonb; begin
   assert has_table_privilege('app_service','api.register_case','SELECT') and not has_table_privilege('app_service','api.register_case','INSERT,UPDATE,DELETE');
   assert not has_table_privilege('app_service','api.register_workflow','INSERT,UPDATE,DELETE');
   assert (select bool_and(has_function_privilege('app_service',p.oid,'EXECUTE') and not has_function_privilege('app_user',p.oid,'EXECUTE') and not has_function_privilege('anon',p.oid,'EXECUTE'))
-    and count(*)=6 from pg_proc p where p.proname in ('register_allow','register_reserve','register_attach','register_release','register_retry','register_ended'));
+    and count(*)=7 from pg_proc p where p.proname in ('register_allow','register_reserve','register_attach','register_release','register_retry','register_ended','register_withdraw'));
+  assert not has_function_privilege('app_service','api.register_take_back(api.register_case)','EXECUTE');
 end \$\$;
 SQL
 # A refused start takes back the row it added, and only that.
@@ -161,6 +162,22 @@ release "$four"
 is 'a row someone edited stays' "$(rows KEPT)" 1
 five=$(uuid); reserve "$full" "$five" 'r7' '{"0":"x"}' >/dev/null; release "$five"
 is 'a row that was there before stays' "$(sql -c "select count(*) from api.register_row where book='$full' and code='R7'")" 1
+
+# A request its sender takes back takes the row it added with it, and only that.
+run() { reserve "$book" "$1" "$2" '{"0":"x"}' >/dev/null; sql -c "select api.register_attach((select id from api.register_case where request='$1'),'$3','Title')" >/dev/null; }
+withdraw() { sql -c "set role app_service" -c "select api.register_withdraw('$1')" >/dev/null; }
+six=$(uuid); seven=$(uuid); run "$six" 'BACK' p-back; run "$seven" 'BACK' p-back-2
+withdraw p-back
+is 'a row another case uses stays' "$(rows BACK)" 1
+is 'the case taken back stays in the history of the row' "$(sql -c "select withdrawn||' '||made||' '||ended from api.register_case where run='p-back'")" 'true false true'
+withdraw p-back; withdraw p-back-2; withdraw p-back-2; withdraw p-unknown
+is 'the last one takes the row with it' "$(rows BACK) $(sql -c "select count(*) from api.register_case where run in ('p-back','p-back-2')")" '0 0'
+is 'once, at the revision of the register' "$(sql -c "select b.revision=max(c.revision) from api.register_book b join api.register_change c on c.book=b.id where b.id='$book' group by b.revision")" t
+eight=$(uuid); run "$eight" 'KEPT' p-kept; withdraw p-kept
+is 'a row that was there before keeps the case' "$(rows KEPT) $(sql -c "select withdrawn from api.register_case where run='p-kept'")" '1 t'
+nine=$(uuid); ten=$(uuid); run "$nine" 'HEIR' p-heir; run "$ten" 'HEIR' p-heir-2
+withdraw p-heir-2; withdraw p-heir
+is 'a case taken back before does not hold the row' "$(rows HEIR)" 0
 
 # A take-over that is refused leaves nothing behind either.
 late=$(uuid); reserve "$book" "$late" 'LATE' '{"0":"x"}' >/dev/null

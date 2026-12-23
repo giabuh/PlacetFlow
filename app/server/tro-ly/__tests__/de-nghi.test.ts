@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createDeNghi, theoTuKhoa, nhanSuaNhap } from '../de-nghi.ts'
+import { createDeNghi, mucOf, theoTuKhoa, nhanSuaNhap } from '../de-nghi.ts'
 import type { DraftFormFn } from '../types.ts'
 
 const FIELDS = [
@@ -73,6 +73,17 @@ test('a draft the model cannot fill still opens, empty and flags loiModel; unrea
   const { deNghi } = harness({ pick: { ma: 'mua-sam' }, draft: async () => { throw new Error('busy') }, links: null })
   const out = await deNghi.soan(USER, 'Mua laptop')
   assert.deepEqual([out!.values, out!.conThieu, out!.dieu, out!.loiModel], [{}, ['Tiêu đề', 'Số tiền', 'Báo giá'], [], true])
+})
+
+test('what the sentence says is in the draft without a model: the amount, never a price for each item or a choice between two', async () => {
+  const { deNghi } = harness({ pick: { ma: 'mua-sam' }, draft: async () => { throw new Error('no model') } })
+  const values = async (cau: string) => (await deNghi.soan(USER, cau))!.values
+  const out = await deNghi.soan(USER, 'Mua 5 laptop cho phòng Marketing khoảng 80 triệu')
+  assert.deepEqual([out!.values, out!.conThieu], [{ soTien: 80_000_000 }, ['Tiêu đề', 'Báo giá']])
+  assert.deepEqual(await values('Mua 5 laptop, mỗi cái 16 triệu'), {})
+  assert.deepEqual(await values('Mua laptop 16 triệu hoặc 20 triệu'), {})
+  const kept = harness({ pick: { ma: 'mua-sam' }, draft: async () => ({ title: 'Mua laptop', soTien: 75_000_000 }) })
+  assert.equal((await kept.deNghi.soan(USER, 'Mua laptop khoảng 80 triệu'))!.values.soTien, 75_000_000, 'what the model filled stays')
 })
 
 test('nhanSuaNhap distinguishes draft edits from new needs, data queries, and reviewer actions', () => {
@@ -182,4 +193,9 @@ test('a date in a draft is typed as people write it, kept as YYYY-MM-DD and show
   assert.equal(r.deNghi!.muc.find((m) => m.id === 'tuNgay')!.giaTri, '05/01/2027')
   const bad = await deNghi.sua(USER, base, 'Đổi từ ngày thành 30/2/2027')
   assert.match(bad.answer.text, /Từ ngày.*25\/12\/2026/)
+})
+
+test('the draft card reads an amount as the server will', () => {
+  const fields = [{ id: 'tien', name: 'Số tiền', type: 'long' }, { id: 'sl', name: 'Số lượng', type: 'long' }] as never
+  assert.deepEqual(mucOf(fields, { tien: '12.000', sl: '1.200' }), mucOf(fields, { tien: 12000, sl: 1200 }))
 })

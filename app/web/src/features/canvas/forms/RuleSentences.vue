@@ -6,7 +6,8 @@ import { T, t } from '../../../core/terms.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
+import UiIconButton from '../../../ui/UiIconButton.vue'
 import { comparable, rulesOf, tableFromRules } from '../model/sentences.ts'
 import { OUTPUT_WORDS, UNNAMED_OUTPUT } from '../model/labels.ts'
 import { roleChoices } from '../model/managers.ts'
@@ -335,19 +336,19 @@ defineExpose({ focusRule })
       <p class="text-small text-fog">Ví dụ: Cấp duyệt, Mức phụ cấp. Khối Rẽ nhánh hoặc Duyệt phía sau sẽ đọc giá trị này.</p>
       <div v-for="(o, i) in table.outputs" :key="i" class="flex min-w-0 flex-col gap-1">
        <div class="flex min-w-0 flex-nowrap items-center gap-2">
-        <input :ref="(el) => bindRef(outLabelRefs, i, el)" :id="`i-qo${i}-label`" :data-autofocus="outLabelAutofocus(i) ? '' : undefined" maxlength="200" :aria-label="`Tên kết quả ${i + 1}`" :class="[control, 'min-w-0 flex-1']" :value="outLabel(o)" @change="patch({ outputs: at(table.outputs, i, { label: ($event.target as HTMLInputElement).value }) })" />
-        <UiSelect :id="`i-qo${i}-type`" compact class="w-32 shrink-0" :aria-label="`Kiểu kết quả ${i + 1}`" :options="TYPE_OPTIONS" :model-value="kindOf(o)" @update:model-value="setKind(i, $event)" />
+        <input :ref="(el) => bindRef(outLabelRefs, i, el)" :id="`i-qo${i}-label`" :data-autofocus="outLabelAutofocus(i) ? '' : undefined" maxlength="200" :aria-label="`Tên kết quả ${i + 1}`" :class="[input, 'min-w-0 flex-1']" :value="outLabel(o)" @change="patch({ outputs: at(table.outputs, i, { label: ($event.target as HTMLInputElement).value }) })" />
+        <UiSelect :id="`i-qo${i}-type`" class="w-32 shrink-0" :aria-label="`Kiểu kết quả ${i + 1}`" :options="TYPE_OPTIONS" :model-value="kindOf(o)" @update:model-value="setKind(i, $event)" />
         <RemoveButton :id="`i-qo${i}-del`" :title="`Bỏ kết quả ${i + 1}`" :aria-label="`Bỏ kết quả ${i + 1}`" @click="dropOutput(i)" />
        </div>
        <p v-if="listed(o) && o.type !== 'boolean'" :id="`i-qo${i}-vals`" class="text-small text-fog">
-         <template v-if="o.values.length">{{ o.values.length }} giá trị: {{ names(o) }} · <button :ref="(el) => bindRef(outEditRefs, i, el)" :id="`i-qo${i}-edit`" :data-autofocus="outEditAutofocus(i) ? '' : undefined" type="button" class="text-blue hover:underline" @click="editing = i">Sửa</button></template>
+         <template v-if="o.values.length">{{ o.values.length }} giá trị: {{ names(o) }} · <UiButton variant="quiet" :ref="(el) => bindRef(outEditRefs, i, el)" :id="`i-qo${i}-edit`" :data-autofocus="outEditAutofocus(i) ? '' : undefined" @click="editing = i">Sửa</UiButton></template>
          <template v-else>Chưa có giá trị nào. Chọn hoặc gõ tên ở ô kết quả bên dưới, danh sách tự có.</template>
        </p>
        <p v-else-if="o.type === 'boolean'" :id="`i-qo${i}-vals`" class="text-small text-fog">
-         Hiện là: {{ listed(o) ? names(o) : 'Có / Không' }} · <button :ref="(el) => bindRef(outEditRefs, i, el)" :id="listed(o) ? `i-qo${i}-edit` : `i-qo${i}-names`" :data-autofocus="outEditAutofocus(i) ? '' : undefined" type="button" class="text-blue hover:underline" @click="listed(o) ? (editing = i) : nameBoolean(i)">{{ listed(o) ? 'Sửa' : 'Đặt tên khác' }}</button>
+         Hiện là: {{ listed(o) ? names(o) : 'Có / Không' }} · <UiButton variant="quiet" :ref="(el) => bindRef(outEditRefs, i, el)" :id="listed(o) ? `i-qo${i}-edit` : `i-qo${i}-names`" :data-autofocus="outEditAutofocus(i) ? '' : undefined" @click="listed(o) ? (editing = i) : nameBoolean(i)">{{ listed(o) ? 'Sửa' : 'Đặt tên khác' }}</UiButton>
        </p>
        <label v-if="o.type === 'number'" class="flex items-center gap-2 text-small"><input :id="`i-qo${i}-fixed`" type="checkbox" :checked="listed(o)" @change="toggleFixed(i, ($event.target as HTMLInputElement).checked)" />Chỉ cho chọn một số mức cố định</label>
-       <p v-if="o.type === 'string' && !listed(o) && repeated[i]" class="text-small text-fog">Cột này chỉ có {{ repeated[i] }} giá trị lặp lại. <button :id="`i-qo${i}-convert`" type="button" class="text-blue hover:underline" @click="toChoice(i)">Đổi sang Lựa chọn</button> để không gõ sai?</p>
+       <p v-if="o.type === 'string' && !listed(o) && repeated[i]" class="text-small text-fog">Cột này chỉ có {{ repeated[i] }} giá trị lặp lại. <UiButton :id="`i-qo${i}-convert`" variant="quiet" @click="toChoice(i)">Đổi sang Lựa chọn</UiButton> để không gõ sai?</p>
       </div>
       <div><UiButton id="i-qo-add" :disabled="table.outputs.length >= 50" @click="addOutput">Thêm kết quả</UiButton></div>
     </section>
@@ -362,8 +363,8 @@ defineExpose({ focusRule })
         <div class="flex min-w-0 items-center gap-2">
           <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-blue-tint text-small font-semibold text-blue-deep">{{ r + 1 }}</span>
           <span class="min-w-0 flex-1 text-small font-semibold">Quy tắc {{ r + 1 }}</span>
-          <UiButton :id="`i-q${r}-up`" size="sm" :disabled="r === 0" :aria-label="`Chuyển quy tắc ${r + 1} lên`" @click="move(r, -1)">↑</UiButton>
-          <UiButton :id="`i-q${r}-down`" size="sm" :disabled="r >= main.length - 1" :aria-label="`Chuyển quy tắc ${r + 1} xuống`" @click="move(r, 1)">↓</UiButton>
+          <UiIconButton :id="`i-q${r}-up`" icon="arrow-up" size="sm" :disabled="r === 0" :label="`Chuyển quy tắc ${r + 1} lên`" @click="move(r, -1)" />
+          <UiIconButton :id="`i-q${r}-down`" icon="arrow-down" size="sm" :disabled="r >= main.length - 1" :label="`Chuyển quy tắc ${r + 1} xuống`" @click="move(r, 1)" />
           <RemoveButton :id="`i-q${r}-del`" :title="`Bỏ quy tắc ${r + 1}`" :aria-label="`Bỏ quy tắc ${r + 1}`" @click="save(rules.filter((_, j) => j !== r))" />
         </div>
         <p v-if="!rule.when.length" class="text-small font-semibold">Mọi trường hợp</p>
@@ -378,8 +379,8 @@ defineExpose({ focusRule })
           <span class="w-8 shrink-0 text-small font-semibold">{{ k === 0 ? 'thì' : '' }}</span>
           <label :for="`i-q${r}-o${k}`" class="shrink-0 whitespace-nowrap text-small">{{ outLabel(o) || UNNAMED_OUTPUT }} =</label>
           <ValuePicker v-if="listed(o)" :ref="(el) => bindRef(outRefs, `${rule.id}:${k}`, el)" :id="`i-q${r}-o${k}`" :autofocus="outAutofocus(rule.id, k)" class="min-w-32 flex-1" :output="o" v-bind="pickerOf(o)" :model-value="cellAt(r)[k] ?? ''" @pick="pickCell(k, $event, r)" />
-          <UiSelect v-else-if="o.type === 'boolean'" :ref="(el) => bindRef(outRefs, `${rule.id}:${k}`, el)" :id="`i-q${r}-o${k}`" :autofocus="outAutofocus(rule.id, k)" compact class="min-w-32 flex-1" :options="BOOL_OPTIONS" :model-value="cellAt(r)[k] ?? ''" @update:model-value="edit(r, (x) => ({ ...x, then: { ...x.then, [o.name]: $event } }))" />
-          <input v-else :ref="(el) => bindRef(outRefs, `${rule.id}:${k}`, el)" :id="`i-q${r}-o${k}`" :data-autofocus="outAutofocus(rule.id, k) ? '' : undefined" maxlength="2000" :list="`i-q-dl${k}`" :class="[control, 'min-w-32 flex-1 basis-32 shrink!']" :value="text(rule.then[o.name])" @change="edit(r, (x) => ({ ...x, then: { ...x.then, [o.name]: ($event.target as HTMLInputElement).value } }))" />
+          <UiSelect v-else-if="o.type === 'boolean'" :ref="(el) => bindRef(outRefs, `${rule.id}:${k}`, el)" :id="`i-q${r}-o${k}`" :autofocus="outAutofocus(rule.id, k)" class="min-w-32 flex-1" :options="BOOL_OPTIONS" :model-value="cellAt(r)[k] ?? ''" @update:model-value="edit(r, (x) => ({ ...x, then: { ...x.then, [o.name]: $event } }))" />
+          <input v-else :ref="(el) => bindRef(outRefs, `${rule.id}:${k}`, el)" :id="`i-q${r}-o${k}`" :data-autofocus="outAutofocus(rule.id, k) ? '' : undefined" maxlength="2000" :list="`i-q-dl${k}`" :class="[input, 'min-w-32 flex-1 basis-32 shrink!']" :value="text(rule.then[o.name])" @change="edit(r, (x) => ({ ...x, then: { ...x.then, [o.name]: ($event.target as HTMLInputElement).value } }))" />
         </div>
         <p v-if="outs.length && outs.every((o) => empty(rule.then[o.name]))" :id="`i-q${r}-nores`" class="text-small text-amber">Chưa điền kết quả cho quy tắc này.</p>
       </div>
@@ -391,8 +392,8 @@ defineExpose({ focusRule })
           <span class="w-8 shrink-0 text-small font-semibold">{{ k === 0 ? 'thì' : '' }}</span>
           <label :for="`i-q-rest-o${k}`" class="shrink-0 whitespace-nowrap text-small">{{ outLabel(o) || UNNAMED_OUTPUT }} =</label>
           <ValuePicker v-if="listed(o)" :ref="(el) => bindRef(restOutRefs, k, el)" :id="`i-q-rest-o${k}`" :autofocus="restOutAutofocus(k)" class="min-w-32 flex-1" :output="o" v-bind="pickerOf(o)" :model-value="restCells[k] ?? ''" @pick="pickCell(k, $event, -1)" />
-          <UiSelect v-else-if="o.type === 'boolean'" :ref="(el) => bindRef(restOutRefs, k, el)" :id="`i-q-rest-o${k}`" :autofocus="restOutAutofocus(k)" compact class="min-w-32 flex-1" :options="BOOL_OPTIONS" :model-value="restCells[k] ?? ''" @update:model-value="setRest(o, $event)" />
-          <input v-else :ref="(el) => bindRef(restOutRefs, k, el)" :id="`i-q-rest-o${k}`" :data-autofocus="restOutAutofocus(k) ? '' : undefined" maxlength="2000" :list="`i-q-dl${k}`" :class="[control, 'min-w-32 flex-1 basis-32 shrink!']" :value="text(rest?.then[o.name])" @change="setRest(o, ($event.target as HTMLInputElement).value)" />
+          <UiSelect v-else-if="o.type === 'boolean'" :ref="(el) => bindRef(restOutRefs, k, el)" :id="`i-q-rest-o${k}`" :autofocus="restOutAutofocus(k)" class="min-w-32 flex-1" :options="BOOL_OPTIONS" :model-value="restCells[k] ?? ''" @update:model-value="setRest(o, $event)" />
+          <input v-else :ref="(el) => bindRef(restOutRefs, k, el)" :id="`i-q-rest-o${k}`" :data-autofocus="restOutAutofocus(k) ? '' : undefined" maxlength="2000" :list="`i-q-dl${k}`" :class="[input, 'min-w-32 flex-1 basis-32 shrink!']" :value="text(rest?.then[o.name])" @change="setRest(o, ($event.target as HTMLInputElement).value)" />
         </div>
         <p v-if="restEmpty" id="i-q-rest-warn" class="text-small text-amber">{{ sentence(t('hoSo')) }} không khớp quy tắc nào sẽ không có kết quả.</p>
       </div>
@@ -400,7 +401,7 @@ defineExpose({ focusRule })
       <p v-if="bad" id="i-q-error" role="alert" class="text-small text-red-deep">{{ bad }}</p>
       <ValueListDialog :open="editOut !== null" :output="editOut ?? { name: '', type: 'string', values: [] }" :usage="editUse" :roles="roles" @update="setValues(editing, $event)" @close="editing = null" />
       <UiDialog :open="leaving !== null" title="Bỏ danh sách giá trị?" description="Các ô đã điền giữ nguyên chữ, nhưng không còn chọn từ danh sách." confirm-label="Bỏ danh sách" @close="leaving = null" @confirm="leave" />
-      <div><UiButton id="i-q-add" :disabled="table.rows.length >= 200 || (hasRest && !pick.length)" @click="addRule">+ Thêm quy tắc</UiButton></div>
+      <div><UiButton id="i-q-add" icon="plus" :disabled="table.rows.length >= 200 || (hasRest && !pick.length)" @click="addRule">Thêm quy tắc</UiButton></div>
     </section>
   </div>
 </template>

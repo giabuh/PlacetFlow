@@ -9,6 +9,7 @@ import { stateOf } from './phieu.ts'
 import { ALL, ageText, handlerOf, kindFilters, viecRows, type ViecItem } from './viec-cho.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiBadge from '../../ui/UiBadge.vue'
+import UiFilterTabs from '../../ui/UiFilterTabs.vue'
 
 const props = defineProps({ map: { type: Object as PropType<BanDoMapData>, required: true } })
 const items = computed(() => props.map.open as ViecItem[])
@@ -23,14 +24,7 @@ watch(filters, (f) => { if (!f.some((x) => x.key === kind.value)) kind.value = A
   <UiPanel id="viec-cho-xac-nhan" title="Việc đang chờ xác nhận">
     <p v-if="!items.length" class="text-body text-fog">Không có việc nào đang chờ.</p>
     <template v-else>
-      <div class="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo loại việc">
-        <button v-for="f in filters" :key="f.key" type="button" :aria-pressed="kind === f.key"
-          class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-button border px-3 text-body transition-colors"
-          :class="kind === f.key ? 'border-ash bg-canvas font-semibold text-charcoal' : 'border-canvas text-slate hover:bg-paper'" @click="kind = f.key">
-          <span>{{ f.label }}</span>
-          <span class="rounded-pill bg-paper px-1.5 py-0.5 text-micro text-fog">{{ f.count }}</span>
-        </button>
-      </div>
+      <UiFilterTabs v-model="kind" label="Lọc theo loại việc" class="mb-3" :items="filters.map((f) => ({ id: f.key, label: f.label, count: f.count }))" />
       <ul class="divide-y divide-ash">
         <li v-for="row in rows" :key="row.id" class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3">
           <div class="min-w-0 flex-1">

@@ -16,7 +16,7 @@ test('the map: a block per source, a line labelled with the shared entities, the
   assert.match(html, />1 chung</)
   assert.match(html, />3 chung</)
   assert.match(html, /Đồ thị tri thức cập nhật lúc/)
-  assert.match(html, /<h3[^>]*>Bản đồ liên thông</, 'the panel title')
+  assert.match(html, /<h2[^>]*>Bản đồ liên thông</, 'the panel title')
   assert.match(html, /1 · 33%/)
 })
 

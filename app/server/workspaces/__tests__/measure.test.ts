@@ -48,13 +48,13 @@ test('by stage: the steps in their order with the ends after them, narrowed by s
   const { get, state } = await engine(t)
   const g = (key: string, name: string, count: number, sum: number | null = null) => ({ key, name, count, sum })
   assert.deepEqual(await measure(get, 'quan.ly', 'by=stage'), { count: 4, sum: null, truncated: false, groups: [
-    g('check', 'Kiểm kho', 2), g('approve', 'Duyệt cấp', 1), g('handover', 'Bàn giao', 0), g('more', 'Bổ sung', 0), g('approved', 'Hoàn thành', 1), g('rejected', 'Từ chối', 0), g('cancelled', 'Đã hủy', 0)] })
+    g('check', 'Kiểm kho', 2), g('approve', 'Duyệt cấp', 1), g('handover', 'Bàn giao', 0), g('more', 'Bổ sung', 0), g('approved', 'Hoàn thành', 1), g('rejected', 'Từ chối', 0), g('cancelled', 'Đã hủy', 0), g('withdrawn', 'Đã rút lại', 0)] })
   assert.deepEqual(await measure(get, 'quan.ly', 'by=stage&stage=approve&stage=approved&sum=counted'), { count: 2, sum: 13, truncated: false, groups: [g('approve', 'Duyệt cấp', 1, 4), g('approved', 'Hoàn thành', 1, 9)] })
   assert.deepEqual(await measure(get, 'an', 'scope=done&by=stage&stage=approved'), { count: 1, sum: null, truncated: false, groups: [g('approved', 'Hoàn thành', 1)] })
   // A step only an older version has, and a case running by itself, stand between the steps and the ends.
   state.cases[3].task = undefined
   state.cases[0].task = { step: 'old', name: 'Bước cũ', groups: [] }
-  assert.deepEqual((await measure(get, 'quan.ly', 'by=stage') as MeasurePage).groups.map((x) => x.key), ['check', 'approve', 'handover', 'more', 'auto', 'old', 'approved', 'rejected', 'cancelled'])
+  assert.deepEqual((await measure(get, 'quan.ly', 'by=stage') as MeasurePage).groups.map((x) => x.key), ['check', 'approve', 'handover', 'more', 'auto', 'old', 'approved', 'rejected', 'cancelled', 'withdrawn'])
   // The same cases as the list, for everyone.
   for (const person of Object.keys(PEOPLE) as Person[]) for (const scope of ['all', 'mine', 'waiting', 'done']) {
     const list = await get<RecordPage>(person, at + '/records?scope=' + scope), figures = await measure(get, person, 'by=stage&scope=' + scope)

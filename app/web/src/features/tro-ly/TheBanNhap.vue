@@ -5,6 +5,7 @@ import { computed, type PropType } from 'vue'
 import type { DeNghiDraft } from '../../../../server/tro-ly/types.ts'
 import type { ChatDraft } from './hoi-thoai.ts'
 import UiButton from '../../ui/UiButton.vue'
+import UiIcon from '../../ui/UiIcon.vue'
 
 const props = defineProps({
   d: { type: Object as PropType<ChatDraft | DeNghiDraft>, required: true },
@@ -24,7 +25,7 @@ const items = computed(() => {
 <template>
   <section class="overflow-hidden rounded-input border border-ash bg-canvas" :aria-label="d.name">
     <header class="flex items-center gap-2 bg-blue-tint px-3 py-2 text-small font-semibold text-charcoal">
-      <span aria-hidden="true" class="text-blue">✦</span>
+      <UiIcon name="sparkles" class="text-blue" />
       <span class="min-w-0 flex-1 wrap-anywhere">{{ d.name }}</span>
       <span v-if="updatedSet.size" class="shrink-0 rounded-pill bg-green-tint px-2 py-0.5 text-micro font-semibold text-green">Đã cập nhật</span>
       <span v-else class="shrink-0 rounded-pill bg-paper px-2 py-0.5 text-micro font-semibold text-steel">Bản nháp</span>
@@ -41,7 +42,7 @@ const items = computed(() => {
     </dl>
 
     <p v-if="d.loiModel" class="border-t border-ash bg-amber-tint/50 px-3 py-2 text-micro text-charcoal wrap-anywhere">
-      AI chưa tự điền được các mục lúc này. Anh/chị bấm Mở bản nháp để điền tay hoặc nhắn thêm từng mục.
+      Phần còn lại chưa tự điền được. Anh/chị bấm Mở bản nháp để điền tiếp hoặc nhắn thêm từng mục.
     </p>
 
     <p v-if="d.conThieu?.length" class="border-t border-ash bg-amber-tint/50 px-3 py-2 text-micro text-charcoal wrap-anywhere">

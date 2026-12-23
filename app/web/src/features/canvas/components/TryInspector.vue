@@ -8,7 +8,7 @@ import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
 
 const props = defineProps<{
   graph: CanvasGraph
@@ -70,7 +70,7 @@ const status = computed(() => props.answer.trace.paused ? 'Đã chạy riêng b�
         </button>
       </nav>
       <UiField id="try-visit" class="md:hidden" label="Bước đã chạy">
-        <select id="try-visit" :value="index" @change="index = Number(($event.target as HTMLSelectElement).value)" :class="control">
+        <select id="try-visit" :value="index" @change="index = Number(($event.target as HTMLSelectElement).value)" :class="input">
           <option v-for="(f, i) in frames" :key="i" :value="i">{{ i + 1 }}. {{ title(f) }}{{ f.visit > 1 ? ' · Lần ' + f.visit : '' }}</option>
         </select>
       </UiField>
@@ -93,7 +93,7 @@ const status = computed(() => props.answer.trace.paused ? 'Đã chạy riêng b�
           <p v-else class="text-body text-steel">{{ group.name === 'Đầu vào' ? 'Không có giá trị đầu vào.' : 'Không ghi thêm dữ liệu.' }}</p>
         </div>
         <UiField v-if="active.options?.length" id="try-option" label="Nhánh khi chạy lại">
-          <select id="try-option" :value="option" @change="option = ($event.target as HTMLSelectElement).value" :class="control">
+          <select id="try-option" :value="option" @change="option = ($event.target as HTMLSelectElement).value" :class="input">
             <option v-for="o in active.options" :key="o.id" :value="o.id">{{ o.label }}</option>
           </select>
         </UiField>
@@ -104,7 +104,7 @@ const status = computed(() => props.answer.trace.paused ? 'Đã chạy riêng b�
         <div v-if="find(active)?.kind === 'plugin'" class="space-y-2 border-t border-ash pt-3 text-body">
           <p v-if="!active.test" class="text-steel">Plugin dùng kết quả mẫu. Cần quyền và kết nối thử riêng để gửi.</p>
           <p v-else-if="active.test.status" role="status">{{ active.test.status === 'sent' ? 'Đã gửi đến ' + active.test.label : 'Kiểm tra lần gửi ở bên nhận trước khi thử lại.' }}</p>
-          <UiButton v-else-if="!confirm" id="try-test" variant="link" @click="confirm = true">Kiểm tra kết nối thử</UiButton>
+          <UiButton v-else-if="!confirm" id="try-test" variant="quiet" @click="confirm = true">Kiểm tra kết nối thử</UiButton>
           <template v-else>
             <p class="font-semibold">Gửi dữ liệu mẫu đến {{ active.test.label }}?</p>
             <p v-for="(row, i) in active.test.inputs" :key="i">{{ row.label }} · {{ showValue(row.value) }}</p>

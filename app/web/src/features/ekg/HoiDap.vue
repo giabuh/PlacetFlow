@@ -33,7 +33,7 @@ type NutDoThiHandle = { open: (key: string) => void; close: () => void; busy: bo
 // cau: a question handed in by a bulletin card ({ text, at }); it fills the box, the reader still presses "Hỏi".
 const props = defineProps({ initial: Object as PropType<HoiDapAnswerView | null>, busy: String, initialNodeError: String, compact: Boolean, cau: Object as PropType<{ text?: string; at?: number } | null> })
 // Buttons that wrap their text (UiButton cuts it with an ellipsis): examples and chips can be long at 390 px.
-const WRAP = 'max-w-full cursor-pointer rounded-full border-2 border-ash bg-canvas px-3 py-1.5 text-left text-small font-semibold text-charcoal shadow-press-neutral transition hover:bg-paper active:translate-y-0.75 active:shadow-none disabled:cursor-not-allowed disabled:opacity-55 disabled:active:translate-y-0'
+const WRAP = 'max-w-full cursor-pointer rounded-full border border-ash bg-canvas px-3 py-1.5 text-left text-small font-semibold text-charcoal transition hover:bg-paper disabled:cursor-not-allowed disabled:opacity-55'
 const id = useId()
 const question = ref('')
 // Immediate: the floating assistant mounts this box only once a card has handed the question over.

@@ -8,7 +8,7 @@ import { checking, engine, KEY, SECRETS, V1, V2, workspace, xmlOf, type Person }
 
 const at = '/' + KEY
 type Row = { view: string[] | 404; waiting: number; canStart: boolean; manage: boolean; cases: Record<string, string[]>; counts: Record<string, number> }
-const zero = { check: 0, approve: 0, more: 0, handover: 0, approved: 0, rejected: 0, cancelled: 0 }
+const zero = { check: 0, approve: 0, more: 0, handover: 0, approved: 0, rejected: 0, cancelled: 0, withdrawn: 0 }
 const START1 = ['title', 'item', 'price', 'idCard', 'attachment', 'kind'], START2 = ['title', 'item', 'urgent', 'idCard']
 const STAFF = ['counted', 'bin', 'photo']
 const without = (list: string[], ...drop: string[]) => list.filter((x) => !drop.includes(x))

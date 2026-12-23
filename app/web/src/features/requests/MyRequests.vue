@@ -7,13 +7,15 @@ import type { RequestListItem } from '../../../../server/requests/types.ts'
 import { NAVIGATE, ROUTE } from '../../core/run.ts'
 import { t } from '../../core/terms.ts'
 import { nounOf, useApplications } from './applications.ts'
-import { VERDICT_LABEL, toneOf, requestStatus } from '../../ui/status.ts'
+import { toneOf, requestStatus } from '../../ui/status.ts'
 import { shortDateTime } from '../../core/format.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiSelect from '../../ui/UiSelect.vue'
+import UiFilterTabs from '../../ui/UiFilterTabs.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
 import ListProblem from '../../layout/ListProblem.vue'
 
 type MyRequestRow = RequestListItem & { aiReview?: string | null; aiVerdict?: string | null }
@@ -68,15 +70,7 @@ const prioritized = computed(() => tab.value === 'all'
       :empty="busy || !loaded ? 'Đang tải…' : mine.length ? `Không có ${noun} nào khớp bộ lọc.` : `Bạn chưa gửi ${noun} nào.`">
       <template #toolbar>
         <UiSelect v-if="options.length" id="mine-app" class="w-full sm:w-64" aria-label="Lọc theo ứng dụng" :model-value="chosen" :options="options" @update:model-value="(v: string) => navigate('mine', {}, { 'quy-trinh': v })" />
-        <div class="flex flex-wrap items-center gap-1.5" role="group" :aria-label="`Lọc ${t('deNghi')}`">
-          <button v-for="item in tabs" :key="item.id" type="button" :aria-pressed="tab === item.id"
-            class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-button border px-3 text-body transition-colors"
-            :class="tab === item.id ? 'border-ash bg-canvas font-semibold text-charcoal' : 'border-canvas text-slate hover:bg-paper'"
-            @click="tab = item.id">
-            <span>{{ item.label }}</span>
-            <span class="rounded-pill bg-paper px-1.5 py-0.5 text-micro text-fog">{{ item.count }}</span>
-          </button>
-        </div>
+        <UiFilterTabs v-model="tab" :label="`Lọc ${t('deNghi')}`" :items="tabs" />
       </template>
       <template #list="{ rows }">
         <ul class="divide-y divide-ash">
@@ -93,10 +87,6 @@ const prioritized = computed(() => tab.value === 'all'
               <p v-if="r.guidance?.summary && (!isSupplement(r) || !r.comment)" class="text-small text-steel">{{ r.guidance.summary }}</p>
               <p v-if="r.escalation" class="text-small text-amber">Tự động chuyển cấp: {{ r.escalation }}</p>
               <p v-if="r.comment" class="text-small text-steel">Ý kiến: {{ r.comment }}</p>
-              <details v-if="r.aiReview" class="text-small text-steel">
-                <summary class="cursor-pointer py-1">Nhận xét AI · {{ VERDICT_LABEL[r.aiVerdict as string] }}</summary>
-                {{ r.aiReview }}
-              </details>
             </div>
             <UiButton v-if="isSupplement(r) && r.taskId" variant="primary" class="justify-self-start" :disabled="!!busy"
               @click="navigate('task', { id: r.taskId }, { tu: 'mine' })">Xử lý</UiButton>

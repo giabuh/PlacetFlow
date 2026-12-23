@@ -13,7 +13,7 @@ const refresh = inject(REFRESH, undefined)
 
 <template>
   <UiAlert tone="error">
-    <p class="wrap-anywhere">Chưa {{ stale ? 'cập nhật' : 'tải' }} được {{ what }}: {{ failed }}</p>
-    <UiButton size="sm" class="mt-2" :disabled="!!busy" @click="refresh?.()">Thử lại</UiButton>
+    <p>Chưa {{ stale ? 'cập nhật' : 'tải' }} được {{ what }}: {{ failed }}</p>
+    <template #action><UiButton size="sm" :disabled="!!busy" @click="refresh?.()">Thử lại</UiButton></template>
   </UiAlert>
 </template>

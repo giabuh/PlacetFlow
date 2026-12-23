@@ -68,16 +68,17 @@ async function webhook(work: Parameters<typeof gateway>[0], reads?: string[]) {
 }
 
 const over = (id: string, end: Record<string, unknown>) => ({ id, processDefinitionId: OPEN_DEF, endActivityId: null, variables: [{ name: 'title', value: id }, { name: 'initiator', value: 'an' }, { name: 'comment', value: 'Ý kiến cũ' }], ...end })
-const ends = [over('gui-loi', { deleteReason: 'loi' }), over('huy', { deleteReason: 'huy' }), over('la', { endActivityId: 'end' }), over('khong', { endActivityId: 'end-rejected' }), over('duoc', { endActivityId: 'end-approved' })]
+const ends = [over('gui-loi', { deleteReason: 'loi' }), over('huy', { deleteReason: 'huy' }), over('rut', { deleteReason: 'rut-lai' }), over('la', { endActivityId: 'end' }), over('khong', { endActivityId: 'end-rejected' }), over('duoc', { endActivityId: 'end-approved' })]
 
-test('a case nobody decided is cancelled, never refused, and one whose sending failed is not spoken of', async () => {
+test('a case nobody decided is cancelled or withdrawn, never refused, and one whose sending failed is not spoken of', async () => {
   assert.deepEqual(await chat({ ended: ends }), [
     'Hồ sơ **huy** đã hủy. [Xem hồ sơ](http://dx/#/de-nghi/huy)',
+    'Hồ sơ **rut** đã được rút lại. [Xem hồ sơ](http://dx/#/de-nghi/rut)',
     'Hồ sơ **la** đã hủy. [Xem hồ sơ](http://dx/#/de-nghi/la)',
     'Hồ sơ **khong** bị từ chối. Lý do: Ý kiến cũ [Xem hồ sơ](http://dx/#/de-nghi/khong)',
     'Hồ sơ **duoc** đã hoàn thành. [Xem hồ sơ](http://dx/#/de-nghi/duoc)'])
   assert.deepEqual((await webhook({ ended: ends })).map((d) => [d.title, d.outcome]),
-    [['huy', 'cancelled'], ['la', 'cancelled'], ['khong', 'rejected'], ['duoc', 'approved']])
+    [['huy', 'cancelled'], ['rut', 'withdrawn'], ['la', 'cancelled'], ['khong', 'rejected'], ['duoc', 'approved']])
 })
 
 test('the webhook sends the title, amount and unit only when the step may read them', async () => {

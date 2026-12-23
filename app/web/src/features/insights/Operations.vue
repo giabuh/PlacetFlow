@@ -13,7 +13,7 @@ import { t } from '../../core/terms.ts'
 import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
 import type { WorkItem } from '../requests/workbench.ts'
 import { card } from '../../ui/classes.ts'
-import { VERDICT_LABEL, toneOf } from '../../ui/status.ts'
+import { verdictLabel, toneOf } from '../../ui/status.ts'
 import { waitText, overdueDays, overdueText, pickProcessKey } from './operations-view.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -123,7 +123,7 @@ watch(inject(RELOAD)!, loadAll)
     </div>
 
     <UiPanel v-if="paths" title="Đường đi thực tế" :description="`So lối thiết kế của phiên bản đang chạy với lối các ${noun} đã đi.`">
-      <template #actions><UiButton variant="link" @click="paths = null">Đóng</UiButton></template>
+      <template #actions><UiButton variant="quiet" @click="paths = null">Đóng</UiButton></template>
       <DuongDi :paths="paths" />
     </UiPanel>
 
@@ -155,7 +155,7 @@ watch(inject(RELOAD)!, loadAll)
               <span class="min-w-0 wrap-anywhere"><strong class="block font-semibold">{{ row.title || row.name }}</strong>
                 <span v-if="row.title && row.name !== row.title" class="text-small text-steel">{{ row.name }}</span>
               </span>
-              <span class="shrink-0 font-semibold text-blue-deep">Xử lý →</span>
+              <span class="shrink-0 font-semibold text-blue-deep">Xử lý</span>
             </button>
           </li>
         </ul>
@@ -172,7 +172,7 @@ watch(inject(RELOAD)!, loadAll)
               <p v-else-if="col.id === 'auto'" class="text-micro text-fog">tự động</p>
             </div>
             <a v-if="listBehind(app, col.id, col.cases.length)" :id="`so-buoc-${col.id}`" :href="listBehind(app, col.id, col.cases.length)!" :aria-label="`${col.cases.length} ${noun} ở bước ${col.name}: mở danh sách`" class="shrink-0 rounded-pill hover:underline">
-              <UiBadge :tone="col.kind === 'supplement' ? 'wait' : col.id === 'auto' ? 'system' : 'current'">{{ col.cases.length }} →</UiBadge>
+              <UiBadge :tone="col.kind === 'supplement' ? 'wait' : col.id === 'auto' ? 'system' : 'current'">{{ col.cases.length }}</UiBadge>
             </a>
             <UiBadge v-else :tone="col.kind === 'supplement' ? 'wait' : col.id === 'auto' ? 'system' : 'current'">{{ col.cases.length }}</UiBadge>
           </div>
@@ -181,15 +181,14 @@ watch(inject(RELOAD)!, loadAll)
 
           <ul v-else class="m-0 flex list-none flex-col gap-2.5 p-0">
             <li v-for="c in col.cases" :key="c.id"
-              class="flex flex-col gap-2 p-3.5 wrap-anywhere"
-              :class="[card, c.overdue && 'border-l-3 border-l-red']">
+              class="flex flex-col gap-2 p-3.5 wrap-anywhere" :class="card">
               <p class="font-medium text-charcoal">{{ c.title || 'Không có tiêu đề' }}</p>
               <div class="flex flex-wrap items-center justify-between gap-2 text-micro text-fog">
                 <span v-if="c.initiator">{{ c.initiator }}</span>
                 <span v-if="waitText(c.hours)">{{ waitText(c.hours) }}</span>
               </div>
-              <div v-if="c.overdue || (c.aiVerdict && VERDICT_LABEL[c.aiVerdict])" class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                <UiBadge v-if="c.aiVerdict && VERDICT_LABEL[c.aiVerdict]" :tone="toneOf('verdict', c.aiVerdict)">{{ VERDICT_LABEL[c.aiVerdict] }}</UiBadge>
+              <div v-if="c.overdue || c.aiVerdict" class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <UiBadge v-if="c.aiVerdict" :tone="toneOf('verdict', c.aiVerdict)">{{ verdictLabel(c.aiVerdict, c.aiBy) }}</UiBadge>
                 <span v-if="c.overdue" class="text-micro font-semibold text-red-deep">{{ overdueText(board.overdueHours) }}</span>
               </div>
             </li>

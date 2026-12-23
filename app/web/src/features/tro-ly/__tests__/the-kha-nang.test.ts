@@ -35,7 +35,7 @@ const GENERAL = {
   loai: 'tong-quat',
   macDinh: 3,
   muc: [
-    { id: 'duyet-nhanh', ten: 'Duyệt nhanh', moTa: 'Tôi lọc hồ sơ trong Hộp việc để anh/chị xem và chọn trước khi xác nhận.', dieuKien: 'AI sàng lọc: Hợp lệ.', nut: [{ nhan: 'Xem danh sách duyệt nhanh', loai: 'gui', cau: 'duyệt giúp các hồ sơ hợp lệ' }, { nhan: 'Xem điều kiện', loai: 'gui', cau: 'Khi nào hồ sơ được duyệt nhanh?' }] },
+    { id: 'duyet-nhanh', ten: 'Duyệt nhanh', moTa: 'Tôi lọc hồ sơ trong Hộp việc để anh/chị xem và chọn trước khi xác nhận.', dieuKien: 'Đạt kiểm tra tự động.', nut: [{ nhan: 'Xem danh sách duyệt nhanh', loai: 'gui', cau: 'duyệt giúp các hồ sơ hợp lệ' }, { nhan: 'Xem điều kiện', loai: 'gui', cau: 'Khi nào hồ sơ được duyệt nhanh?' }] },
     { id: 'xep-viec', ten: 'Xếp thứ tự việc chờ duyệt', moTa: 'Gợi ý hồ sơ cần xem trước.', dieuKien: '', nut: [{ nhan: 'Gợi ý thứ tự duyệt', loai: 'gui', cau: 'hôm nay tôi nên duyệt gì trước?' }] },
     { id: 'soan-de-nghi', ten: 'Soạn đề nghị', moTa: 'Anh/chị mô tả nhu cầu, tôi điền bản nháp để anh/chị kiểm tra rồi gửi.', dieuKien: '', nut: [{ nhan: 'Soạn đề nghị', loai: 'soan', loiHoi: 'Anh/chị muốn đề nghị việc gì? Có thể nêu món cần mua hoặc dịch vụ và số tiền dự kiến, nếu biết.', goiY: 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu' }] },
     { id: 'kiem-tra-chi', ten: 'Kiểm tra trước khi chi', moTa: 'Kiểm tra ngân sách đơn vị và so giá các lần mua trước.', dieuKien: '', nut: [] },
@@ -87,14 +87,14 @@ test('quick-approval condition card renders all 4 conditions and optional action
     loai: 'dieu-kien-duyet-nhanh',
     dieuKien: [
       'Anh/chị có quyền xử lý hồ sơ ở bước duyệt. Việc xác nhận liên thông được xử lý riêng.',
-      'Hồ sơ đã được sàng lọc với nhãn AI sàng lọc: Hợp lệ. Nếu tính tác động bị lỗi hoặc kết quả là Cao/Nghiêm trọng, hồ sơ cần xem riêng.',
+      'Hồ sơ đã đạt kiểm tra tự động của quy trình. Nếu tính tác động bị lỗi hoặc kết quả là Cao/Nghiêm trọng, hồ sơ cần xem riêng.',
       'Khi có số liệu ngân sách, trợ lý loại khoản làm số dư sau duyệt nhỏ hơn 0. Số dư đúng 0 vẫn qua điều kiện này. Khi thiếu số liệu, không khẳng định ngân sách đã đủ.',
       'Người dùng xem danh sách, chọn hồ sơ và xác nhận. Máy chủ kiểm lại quyền và điều kiện ở bước xác nhận.',
     ],
     nut: [{ nhan: 'Xem danh sách duyệt nhanh', loai: 'gui', cau: 'duyệt giúp các hồ sơ hợp lệ' }],
   }
   const page = await mountSfc('features/tro-ly/TheKhaNang.vue', { k, onHanhDong: (b: KhaNangNut) => actions.push(b) } as Parameters<typeof mountSfc>[1])
-  assert.match(page.text, /AI sàng lọc: Hợp lệ/)
+  assert.match(page.text, /đã đạt kiểm tra tự động/)
   assert.match(page.text, /Số dư đúng 0/)
   await page.press('Xem danh sách duyệt nhanh')
   assert.equal((actions[0] as Extract<KhaNangNut, { loai: 'gui' }>).cau, 'duyệt giúp các hồ sơ hợp lệ')

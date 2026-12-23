@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // One mapping from process states to badge tones, so every screen colours the same state the same way.
 
-export const VERDICT_LABEL: Record<string, string> = { 'hop-le': 'Hợp lệ', 'can-luu-y': 'Cần lưu ý', 'khong-kha-dung': 'AI không khả dụng', 'khong-du-dieu-kien': 'Không đủ điều kiện' }
+export { verdictLabel } from '../../../server/requests/verdict.ts'
 export const DOCUMENT_LABEL: Record<string, string> = { 'hop-le': 'Hợp lệ', 'het-han': 'Hết hạn', 'da-thu-hoi': 'Đã thu hồi' }
 
 // How much approving would cost the organization (the knowledge graph's impact level, advisory).

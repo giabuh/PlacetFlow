@@ -127,13 +127,13 @@ test('activity feed groups consecutive ago() strings, maps icons & text, keeps <
   )
   assert.equal((html.match(/<time\b[^>]*datetime="/g) ?? []).length, 4)
   assert.match(html, /aria-label="Hoàng Văn Dũng đã duyệt &quot;Mua mực máy in&quot;"/)
-  assert.match(html, />✓</)
-  assert.match(html, />✕</)
-  assert.match(html, />↩</)
-  assert.match(html, />▤</)
+  assert.match(html, /data-icon="check"/)
+  assert.match(html, /data-icon="x"/)
+  assert.match(html, /data-icon="undo-2"/)
+  assert.match(html, /data-icon="file-text"/)
 })
 
-test('process table merges approval columns into 2-color bar + ✓/✕ source links, folds zero-activity rows, and has 3-line phone rows', async () => {
+test('process table merges approval columns into 2-color bar + source links, folds zero-activity rows, and has 3-line phone rows', async () => {
   const base = overview('lead', 30)
   const table = [
     { key: 'duyet-to-trinh', name: 'Duyệt tờ trình', running: 4, completed: 6, approved: 5, rejected: 2, approvalRate: 71, avgHours: 0.04, aiWarnRate: 91 },
@@ -160,12 +160,12 @@ test('process table merges approval columns into 2-color bar + ✓/✕ source li
   assert.match(html, /aria-label="Nguồn của Hoàn thành, Nhập kho: 3"/)
   assert.doesNotMatch(html, /Nguồn của Đã duyệt, Nhập kho/)
   assert.match(html, /title="Không có tỷ lệ duyệt: [^"]+"[^>]*><span aria-hidden="true">—<\/span><span class="sr-only">Không có tỷ lệ duyệt/)
-  assert.match(html, /▸ 2 quy trình chưa có hồ sơ trong kỳ/)
+  assert.match(html, /2 quy trình chưa có hồ sơ trong kỳ/)
   // Zero rows stay hidden initially.
   assert.match(html, /id="quy-trinh-trong-ban"[^>]*hidden/)
-  // Phone 3-line view has "4 đang chạy" and "TB ... · AI cảnh báo 91%".
+  // Phone 3-line view has "4 đang chạy" and "TB ... · Có cảnh báo 91%".
   assert.match(html, /4 đang chạy/)
-  assert.match(html, /AI cảnh báo/)
+  assert.match(html, /Có cảnh báo/)
 
   // Clicking the fold toggle reveals the zero-activity rows.
   const page = await mountSfc('features/insights/Overview.vue', {
@@ -176,7 +176,7 @@ test('process table merges approval columns into 2-color bar + ✓/✕ source li
   assert.equal(page.need('quy-trinh-trong-ban').props.hidden, true)
   await page.click('quy-trinh-an-nut')
   assert.equal(page.need('quy-trinh-trong-ban').props.hidden, undefined)
-  assert.match(page.text, /▾ 2 quy trình chưa có hồ sơ trong kỳ/)
+  assert.match(page.text, /2 quy trình chưa có hồ sơ trong kỳ/)
   page.unmount()
 })
 
@@ -187,7 +187,7 @@ test('reviewer merges waiting + quick into action card with Mở hộp việc, s
     ...overview('tp', 30),
     cards: [
       { id: 'waiting', label: 'Việc đang chờ tôi', value: 3, note: '1 việc quá 3 ngày', trend: null },
-      { id: 'quick', label: 'AI đánh giá "Hợp lệ", duyệt nhanh được', value: 2, note: null, trend: null },
+      { id: 'quick', label: 'Đạt kiểm tra, duyệt nhanh được', value: 2, note: null, trend: null },
       { id: 'handled', label: 'Tôi đã xử lý trong kỳ', value: 5, note: null, trend: { prev: 2, pct: 150 } },
       { id: 'issued', label: 'Văn bản nhóm tôi cấp trong kỳ', value: 4, note: null, trend: { prev: 4, pct: 0 } },
     ],
@@ -206,7 +206,7 @@ test('reviewer merges waiting + quick into action card with Mở hộp việc, s
   })
   assert.match(page.text, /việc đang chờ bạn/)
   assert.match(page.text, /trong đó[\s\S]*2[\s\S]*duyệt nhanh được/)
-  assert.match(page.text, /AI: Hợp lệ/)
+  assert.doesNotMatch(page.text, /\bAI\b/)
   assert.match(page.text, /Tôi đã xử lý/)
   assert.match(page.text, /Văn bản phòng cấp/)
   assert.equal(page.need('so-lieu-nut-issued').props['aria-label'], 'Nguồn của Văn bản nhóm tôi cấp trong kỳ: 4, kỳ trước 4')

@@ -64,7 +64,7 @@ export function readDefinition(doc: Document): Definition {
       const type = p.getAttribute('type') || 'string'
       const values = byTag(p, NS.flowable, 'value').map((v) => ({ id: v.getAttribute('id')!, name: v.getAttribute('name') || undefined }))
       if (type === 'enum' && !choices.has(field)) choices.set(field, values)
-      return { id: field, name: p.getAttribute('name') || field, required: p.getAttribute('required') === 'true',
+      return { id: field, name: p.getAttribute('name') || field, required: p.getAttribute('required') === 'true', ...(p.getAttribute('writable') === 'false' && { readOnly: true as const }),
         type: type !== 'string' ? type : field === 'attachment' ? 'file' : Object.hasOwn(kinds, field) ? kinds[field] : type }
     })
   }

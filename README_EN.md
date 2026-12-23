@@ -203,7 +203,7 @@ docker compose down             # stop the stack
 
 ## AI Models
 
-Local on-premise execution via **Ollama** (`LLM_PROVIDER=ollama`, `qwen3:4b-instruct`, ~2.5 GB first pull) is the default setting, but the **Ollama container itself is optional and not started by default**: enable it with `COMPOSE_PROFILES=ollama`; then no API key is required and no request text leaves the server. Without the `ollama` profile, AI helpers report unavailable while DMN rules and approvals keep running normally. Configure mode in section 3 of [`.env.example`](.env.example), then apply via `docker compose up -d --wait app`:
+A new installation runs without AI (`LLM_PROVIDER=off`, written by `scripts/init-env.sh`): DMN rules still check every request, nothing waits for a model, and no screen offers AI. To use AI while request text stays on the server, pick the local model via **Ollama** (`qwen3:4b-instruct`, ~2.5 GB first pull, no API key). Configure mode in section 3 of [`.env.example`](.env.example), then apply via `docker compose up -d --wait app`:
 
 | Mode | `.env` Variables | Scope |
 |---|---|---|

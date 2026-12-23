@@ -21,8 +21,8 @@ const has = (w: string, ...phrases: string[]): boolean => phrases.some((p) => w.
 
 export const DIEU_KIEN_DUYET_NHANH: string[] = [
   'Anh/chị có quyền xử lý hồ sơ ở bước duyệt. Việc xác nhận liên thông được xử lý riêng.',
-  'Hồ sơ đã được sàng lọc với nhãn AI sàng lọc: Hợp lệ. Nếu tính tác động bị lỗi hoặc kết quả là Cao/Nghiêm trọng, hồ sơ cần xem riêng.',
-  'Khi có số liệu ngân sách, trợ lý loại khoản làm số dư sau duyệt nhỏ hơn 0. Số dư đúng 0 vẫn qua điều kiện này. Khi thiếu số liệu, không khẳng định ngân sách đã đủ.',
+  'Hồ sơ đã đạt kiểm tra tự động của quy trình. Nếu tính tác động bị lỗi hoặc kết quả là Cao/Nghiêm trọng, hồ sơ cần xem riêng.',
+  'Khi có số liệu ngân sách, trợ lý loại khoản làm số dư sau duyệt nhỏ hơn 0 (không tính các khoản khác còn đang chờ). Số dư đúng 0 vẫn qua điều kiện này. Khi thiếu số liệu, không khẳng định ngân sách đã đủ.',
   'Người dùng xem danh sách, chọn hồ sơ và xác nhận. Máy chủ kiểm lại quyền và điều kiện ở bước xác nhận.',
 ]
 
@@ -39,8 +39,8 @@ export const DANH_MUC: CapDef[] = [
     ten: 'Duyệt nhanh',
     moTa: 'Tôi lọc hồ sơ trong Hộp việc để anh/chị xem và chọn trước khi xác nhận.',
     dieuKien: (_q, trang) => (onActionPage(trang)
-      ? 'Chỉ áp dụng ở bước duyệt cho hồ sơ có AI sàng lọc: Hợp lệ, tác động ngoài Cao/Nghiêm trọng.'
-      : 'Mở Hộp việc để lọc hồ sơ bước duyệt có AI sàng lọc: Hợp lệ, tác động ngoài Cao/Nghiêm trọng.'),
+      ? 'Chỉ áp dụng ở bước duyệt cho hồ sơ đạt kiểm tra tự động, tác động ngoài Cao/Nghiêm trọng.'
+      : 'Mở Hộp việc để lọc hồ sơ bước duyệt đạt kiểm tra tự động, tác động ngoài Cao/Nghiêm trọng.'),
     nut: (_q, trang) => [
       onActionPage(trang)
         ? { nhan: 'Xem danh sách duyệt nhanh', loai: 'gui', cau: 'duyệt giúp các hồ sơ hợp lệ' }
@@ -187,7 +187,7 @@ const UNSUPPORTED = [
   {
     id: 'rut-xoa-de-nghi',
     ten: 'Rút hoặc xóa đề nghị đã gửi',
-    lyDo: 'Hệ thống hiện chưa có nút rút hoặc xóa đề nghị đã gửi. Anh/chị mở Đề nghị của tôi để xem ai đang giữ và nhờ trả lại hoặc từ chối.',
+    lyDo: 'Trợ lý không rút hoặc xóa thay. Bạn mở Đề nghị của tôi, bấm Theo dõi rồi bấm Rút lại đề nghị khi chưa ai xử lý; đã có người xử lý thì nhờ họ trả lại hoặc từ chối.',
     aliases: ['rut de nghi', 'rut lai de nghi', 'huy de nghi', 'xoa de nghi', 'xoa ho so', 'huy ho so', 'rut ho so', 'thu hoi de nghi'],
   },
   {

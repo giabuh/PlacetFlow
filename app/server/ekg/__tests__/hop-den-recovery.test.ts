@@ -31,7 +31,8 @@ type SimHopDenRow = HopDenPayload & {
     decidedAt?: string
     troLy?: unknown
     decider: { name: string }
-    impact: { budget: { approved: number; remaining: number } }
+    impact: null
+    tinhToan: { budget: { approved: number; remaining: number } }
   }
 }
 type SimState = {
@@ -420,8 +421,8 @@ test('P1 approval (duyet): 503 at ghi_hop_den queues decision-time snapshot, exp
   assert.equal(seal.quyet_dinh, 'duyet')
   assert.equal(seal.nguoi, 'tp.mkt')
   assert.equal(seal.noi_dung.decider.name, 'Hoàng Thu Hà')
-  assert.equal(seal.noi_dung.impact.budget.approved, 510_000_000, 'must preserve exact decision-time approved budget')
-  assert.equal(seal.noi_dung.impact.budget.remaining, 75_000_000, 'must preserve exact decision-time remaining budget')
+  assert.equal(seal.noi_dung.tinhToan.budget.approved, 510_000_000, 'must preserve exact decision-time approved budget')
+  assert.equal(seal.noi_dung.tinhToan.budget.remaining, 75_000_000, 'must preserve exact decision-time remaining budget')
 
   // Zero duplicate side effects & zero re-reads of current EKG budget
   assert.equal(sim.state.completes.length, 1, 'recovery must not complete Flowable task again')
@@ -457,7 +458,7 @@ test('P1 rejection (tu-choi): 503 at ghi_hop_den recovers exact 1 rejection seal
   assert.equal(seal.process_instance_id, 'pi-reject-1')
   assert.equal(seal.quyet_dinh, 'tu-choi')
   assert.equal(seal.nguoi, 'tp.mkt')
-  assert.equal(seal.noi_dung.impact.budget.approved, 510_000_000)
+  assert.equal(seal.noi_dung.tinhToan.budget.approved, 510_000_000)
   assert.equal(sim.state.completes.length, 1)
   assert.equal(sim.state.documents.length, 0)
   assert.equal(sim.state.budgetDebits.length, 0)
@@ -528,7 +529,7 @@ test('P1 app restart durability: pending seals (duyet, tu-choi, batch troLy) sur
   assert.ok(r1 && r2)
   assert.equal(r1.quyet_dinh, 'duyet')
   assert.deepEqual(r1.noi_dung.troLy, { viec: 'duyet-nhanh', cau: 'duyệt giúp hồ sơ hợp lệ' })
-  assert.equal(r1.noi_dung.impact.budget.approved, 510_000_000, 'preserved decision-time budget across restart')
+  assert.equal(r1.noi_dung.tinhToan.budget.approved, 510_000_000, 'preserved decision-time budget across restart')
   assert.equal(r2.quyet_dinh, 'tu-choi')
   assert.equal(r2.nguoi, 'tp.mkt')
   assert.equal(sim.state.completes.length, 2, 'no duplicate Flowable complete across restart')
@@ -721,7 +722,7 @@ test('P1 lost response after Flowable commit: staging is preserved as reconcilin
   assert.equal(seal.task_id, 'task-fl-drop')
   assert.equal(seal.quyet_dinh, 'duyet')
   assert.equal(seal.nguoi, 'tp.mkt')
-  assert.equal(seal.noi_dung.impact.budget.approved, 510_000_000, 'preserved decision-time budget')
+  assert.equal(seal.noi_dung.tinhToan.budget.approved, 510_000_000, 'preserved decision-time budget')
   assert.equal(sim.state.completes.length, 1, 'no re-complete on recovery')
   assert.equal(sim.state.documents.length, 1, 'no re-issue on recovery')
   assert.equal(sim.state.budgetDebits.length, 1, 'no double debit on recovery')
@@ -810,7 +811,7 @@ test('P1 same account two tabs opposite decisions (2nd click wins): recovers 2nd
   assert.equal(seal.task_id, 'task-2tab')
   assert.equal(seal.nguoi, 'tp.mkt')
   assert.equal(seal.quyet_dinh, 'tu-choi', 'must seal Tab 2 winning decision (tu-choi), NOT Tab 1 (duyet)')
-  assert.equal(seal.noi_dung.impact.budget.approved, 515_000_000, 'must seal Tab 2 exact snapshot (515M), NOT Tab 1 (510M)')
+  assert.equal(seal.noi_dung.tinhToan.budget.approved, 515_000_000, 'must seal Tab 2 exact snapshot (515M), NOT Tab 1 (510M)')
   assert.equal(seal.noi_dung.decidedAt, '2026-11-23T09:00:05.000Z', 'decidedAt must match Tab 2 click time')
   assert.equal(sim.state.documents.length, 0)
   assert.equal(sim.state.budgetDebits.length, 0)
@@ -850,10 +851,10 @@ test('P1 process loops back to same review step (tpReview round 1 vs round 2): r
   assert.ok(r1 && r2)
   assert.equal(r1.nguoi, 'tp.mkt')
   assert.equal(r1.quyet_dinh, 'bo-sung')
-  assert.equal(r1.noi_dung.impact.budget.approved, 510_000_000, 'round 1 kept its own 510M snapshot')
+  assert.equal(r1.noi_dung.tinhToan.budget.approved, 510_000_000, 'round 1 kept its own 510M snapshot')
   assert.equal(r2.nguoi, 'giamdoc')
   assert.equal(r2.quyet_dinh, 'duyet')
-  assert.equal(r2.noi_dung.impact.budget.approved, 540_000_000, 'round 2 kept its own 540M snapshot')
+  assert.equal(r2.noi_dung.tinhToan.budget.approved, 540_000_000, 'round 2 kept its own 540M snapshot')
 })
 
 test('P1 late recovery timestamps: preserves distinct decidedAt (decision time) and at (ledger seal time) on record and API', async (t) => {
@@ -889,7 +890,7 @@ test('P1 late recovery timestamps: preserves distinct decidedAt (decision time) 
   const rec = (await call('GET', `/api/hop-den/${seal.seq}`, undefined, 'giamdoc')).json()
   assert.equal(rec.decidedAt, T0, 'GET /api/hop-den/:seq exposes original decision time')
   assert.equal(rec.at, T1, 'GET /api/hop-den/:seq exposes ledger seal time')
-  assert.equal(rec.body.impact.budget.approved, 510_000_000)
+  assert.equal(rec.body.tinhToan.budget.approved, 510_000_000)
 
   const stAfter = (await call('GET', '/api/admin/status', undefined, 'qt.ht')).json()
   assert.equal(stAfter.hopDen.pending, 0)
@@ -995,8 +996,8 @@ test('P1 not-completed empty history 3x + app restart -> 4th read matches hopDen
   assert.equal(seal.quyet_dinh, 'duyet')
   assert.equal(seal.nguoi, 'tp.mkt')
   assert.equal(seal.noi_dung.decidedAt, T0, 'original decision timestamp preserved')
-  assert.equal(seal.noi_dung.impact.budget.approved, 510_000_000, 'original decision-time budget preserved (not 590M)')
-  assert.equal(seal.noi_dung.impact.budget.remaining, 75_000_000, 'original decision-time remaining preserved')
+  assert.equal(seal.noi_dung.tinhToan.budget.approved, 510_000_000, 'original decision-time budget preserved (not 590M)')
+  assert.equal(seal.noi_dung.tinhToan.budget.remaining, 75_000_000, 'original decision-time remaining preserved')
   assert.equal(sim.state.completes.length, 1, 'Flowable complete MUST NOT be called a second time')
   assert.equal(sim.state.documents.length, 1, 'no duplicate document issued')
   assert.equal(sim.state.budgetDebits.length, 1, 'no duplicate budget debit')
@@ -1063,7 +1064,7 @@ test('P1 not-completed endTime:null 3x + app restart -> 4th read completes with 
   assert.equal(seal.quyet_dinh, 'tu-choi')
   assert.equal(seal.nguoi, 'tp.mkt')
   assert.equal(seal.noi_dung.decidedAt, T0)
-  assert.equal(seal.noi_dung.impact.budget.approved, 510_000_000, 'preserved original 510M snapshot')
+  assert.equal(seal.noi_dung.tinhToan.budget.approved, 510_000_000, 'preserved original 510M snapshot')
   assert.equal(sim.state.completes.length, 1, 'Flowable complete not called again')
   assert.equal(sim.state.documents.length, 0)
   assert.equal(sim.state.budgetDebits.length, 0)

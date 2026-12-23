@@ -8,7 +8,7 @@ import type { AppDeps } from '../index.ts'
 import type { GwOptions } from '../infra/platform.ts'
 import { HttpError } from '../errors.ts'
 import { readFileSync } from 'node:fs'
-import { SOURCES } from '../../test/support/test-sources.ts'
+import { SOURCES, ENTERPRISE_SOURCES } from '../../test/support/test-sources.ts'
 import { bundleName, pinDecisions } from '../workflow/deploy.ts'
 import { readZip } from '../../web/src/features/canvas/model/zip-read.ts'
 import { NOT_ADMIN } from '../workflow/ownership.ts'
@@ -179,6 +179,41 @@ test('preflight looks up data and runs the DMN as the caller, only once the requ
   assert.equal(sent.hm_so_giay_vay_von, 0)
   assert.equal(state.writes.some((w) => w.path === '/workflow/runtime/process-instances'), false)
   assert.equal((await call('/api/agent/preflight', { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'fake' } })).statusCode, 400)
+})
+
+test('preflight without a model says the result of the rules first, and names the process that adds a missing supplier only to whoever can open it', async (t) => {
+  const supplier = { id: 'dang-ky-nha-cung-cap:1:1', key: 'dang-ky-nha-cung-cap', name: 'Đăng ký nhà cung cấp mới' }
+  const own = { id: 'xac-nhan-sinh-vien:2:1', key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên' }
+  let known = false
+  let deployed = true
+  let opener = 'sinh-vien'
+  const { call } = await fixture(t, {
+    bpmnXml: BPMN_XML.replace('students:student_id=initiator', 'students:student_id=initiator</flowable:value></extensionElements></dataObject><dataObject id="lookup_3_ncc" name="lookup_3_ncc" itemSubjectRef="xsd:string"><extensionElements><flowable:value>mh_ncc_mst:mst=title'),
+    reviewContent: async () => { throw new Error('no model') },
+    dmnReasons: ['Nhà cung cấp chưa có trong danh sách'],
+    route: (path) => {
+      if (path === '/data/nguon_du_lieu') return [...Object.values(SOURCES), ENTERPRISE_SOURCES.mh_ncc_mst]
+      if (path.startsWith('/data/mh_ncc_mst?')) return known ? [{ mst: 'x', ma_ncc: 'NCC-01', ten: 'A' }] : []
+      if (path === '/data/rpc/mh_ncc_mst_loi') return null
+      if (path === '/workflow/repository/process-definitions?latest=true&suspended=false&size=1000&sort=name') return { total: 2, data: deployed ? [own, supplier] : [own] }
+      if (path.startsWith('/workflow/repository/process-definitions/dang-ky') && path.endsWith('/identitylinks')) return [{ type: 'candidate', group: opener }]
+    },
+  })
+  const ask = async () => (await call('/api/agent/preflight', { processId: own.id, values: { docType: 'xe-buyt', title: '0310999888' } })).json()
+  const first = await ask()
+  assert.deepEqual([first.verdict, first.by, first.rule.ok], ['khong-du-dieu-kien', 'luat', false])
+  assert.match(first.review, /Nhà cung cấp chưa có trong danh sách/)
+  assert.doesNotMatch(JSON.stringify(first), /\bAI\b/)
+  const named = (r: { nextSteps: string[] }) => r.nextSteps.some((s) => s.includes('Đăng ký nhà cung cấp mới'))
+  assert.equal(named(first), true)
+  opener = 'khac'
+  assert.equal(named(await ask()), false, 'not theirs to open')
+  opener = 'sinh-vien'
+  deployed = false
+  assert.equal(named(await ask()), false, 'not installed here')
+  deployed = true
+  known = true
+  assert.equal(named(await ask()), false, 'the supplier is there')
 })
 
 test('preflight respects start permissions and new routes require authentication', async (t) => {
@@ -354,8 +389,8 @@ test('criteria without a rule still get the AI before submitting, with no DMN ca
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(reviews, 1)
   assert.equal(state.dmnInput, undefined)
-  assert.deepEqual(res.json().rule, { ok: true, reasons: [] })
-  assert.equal(res.json().verdict, 'can-luu-y')
+  assert.equal(res.json().rule, null, 'no rule ran, so none is said to have passed')
+  assert.deepEqual([res.json().verdict, res.json().by], ['can-luu-y', 'ai'])
   const partial = await call('/api/agent/preflight', { ...REVIEW_DRAFT, values: { docType: 'xe-buyt' } })
   assert.equal(partial.json().review, 'Điền đủ các mục bắt buộc để kiểm tra điều kiện.')
   assert.equal(reviews, 1, 'an incomplete draft is not reviewed')
@@ -413,7 +448,9 @@ test('batch approves only screened staff reviews and skips unreviewed tasks', as
   const skipped = await call('/api/tasks/batch', { ids: ['t1'] })
   assert.equal(skipped.json().done.length, 0)
   assert.equal(skipped.json().skipped.length, 1)
-  assert.match(skipped.json().skipped[0].message, /chưa được AI xác nhận là hợp lệ/)
+  assert.match(skipped.json().skipped[0].message, /chưa được đọc trước/)
+  state.vars = { ...state.vars, aiVerdict: 'can-luu-y' }
+  assert.match((await call('/api/tasks/batch', { ids: ['t1'] })).json().skipped[0].message, /chưa đạt kiểm tra tự động/)
 })
 
 test('a decision tells the live screen the process, step and outcome only; a plain step has no outcome', async (t) => {
@@ -1718,7 +1755,7 @@ test('GET /api/config: any signed-in user, defaults filled in, and it survives a
   const { state, app, call } = await fixture(t)
   assert.equal((await app.inject({ method: 'GET', url: '/api/config' })).statusCode, 401)
   const first = (await call('/api/config', undefined, 'GET')).json()
-  assert.deepEqual(first, { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: NATIONAL_HEADER })
+  assert.deepEqual(first, { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: NATIONAL_HEADER, ai: true })
   clearConfigCache()
   state.failConfig = true
   assert.deepEqual((await call('/api/config', undefined, 'GET')).json(), first)
@@ -1762,7 +1799,7 @@ test('GET /api/config survives a token failure: the last value, else the default
   state.tokenDown = true
   const cold = await call('/api/config', undefined, 'GET')
   assert.equal(cold.statusCode, 200, cold.body)
-  assert.deepEqual(cold.json(), { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: NATIONAL_HEADER })
+  assert.deepEqual(cold.json(), { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: NATIONAL_HEADER, ai: true })
   assert.equal(state.paths.at(-1)!.token, null, 'the read is tried without a token, so it fails and warns')
   state.tokenDown = false
   state.user = { username: 'lead', roles: ['ban-giam-doc'] }
@@ -2039,6 +2076,11 @@ test('nobody decides on a case they sent: single 403, batch skipped, the supplem
   assert.equal(batch.statusCode, 200, batch.body)
   assert.deepEqual(batch.json().done, [])
   assert.match(batch.json().skipped[0].message, /nên không tự duyệt được/)
+  // The assistant's opinion is for whoever decides: the answer to the sender is the same whatever it is.
+  for (const aiVerdict of ['can-luu-y', 'khong-kha-dung', '']) {
+    state.vars = { ...state.vars, aiVerdict }
+    assert.deepEqual((await call('/api/tasks/batch', { ids: ['t1'] })).json(), batch.json(), aiVerdict)
+  }
   state.user = { username: 'officer', roles: ['ctsv'] }
   assert.equal((await call('/api/tasks/t1', undefined, 'GET')).json().ownRequest, false)
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'bo-sung', comment: 'Nêu rõ tuyến xe' } })).statusCode, 200)

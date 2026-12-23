@@ -22,7 +22,7 @@ test('rows in order with the struck-through before value, the full sentence as t
   assert.match(html, /<span class="ml-1 text-small text-fog">\/ 30 tr<\/span>/)
   assert.match(html, /32,7 tr · 109%/)
   assert.match(html, /title="Nếu duyệt, … 109%"/)
-  assert.match(html, /aria-hidden="true"[^>]*>↓</)
+  assert.match(html, /data-icon="arrow-down"[^>]*aria-hidden="true"/)
   assert.match(html, /border-red/)
 })
 

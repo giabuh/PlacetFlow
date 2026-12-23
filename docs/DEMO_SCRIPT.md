@@ -249,7 +249,7 @@ Khi được hỏi "tổ chức này nhìn từ đồ thị thì ra sao, hệ th
 - **Điện thoại đã diễn tập trước khi đặt lại dữ liệu:** máy còn nhớ mốc của sổ cũ nên báo **KHÔNG XÁC MINH ĐƯỢC** ngay lần quét đầu. Trước giờ demo, mở trang kiểm chứng trên điện thoại, bấm "Quên mốc đã nhớ trên máy này" rồi "Xóa mốc và kiểm tra lại".
 - **Phiếu vừa cấp gặp sự cố:** dùng phiếu dự phòng cho phút 6:30, không thu hồi nó.
 - **Hồ sơ vừa duyệt chưa có trong Hộp đen quyết định:** tải lại trang; vẫn chưa có thì mở quyết định của phiếu dự phòng đã duyệt trước giờ demo, trang đọc giống nhau.
-- **AI tắt hoặc chậm** (chưa bật profile `ollama` hoặc model chưa tải xong; hết hạn mức hay mất mạng nếu đã bật Claude): lượt gọi model bị hủy sau khoảng một phút; luật DMN vẫn quyết định, hồ sơ mang nhãn "AI không khả dụng", người duyệt tự đọc nội dung. Ở hồi 3, nếu **Vẽ giúp tôi** không trả lời, chuyển sang **Nhập từ tệp** như kịch bản phụ "nạp gói trên bản sạch".
+- **AI tắt hoặc chậm** (chưa bật profile `ollama` hoặc model chưa tải xong; hết hạn mức hay mất mạng nếu đã bật Claude): lượt gọi model bị hủy sau khoảng một phút; luật DMN vẫn quyết định, hồ sơ mang nhãn "Chưa có nhận xét", người duyệt tự đọc nội dung. Ở hồi 3, nếu **Vẽ giúp tôi** không trả lời, chuyển sang **Nhập từ tệp** như kịch bản phụ "nạp gói trên bản sạch".
 - **Worker không chạy (BFF lỗi):** sau 2 phút, bộ hẹn giờ trong BPMN đẩy hồ sơ sang người duyệt nhưng không có kết quả luật và nhãn AI; người duyệt xem và quyết định bằng tay. Kiểm tra `docker compose logs app`.
 
 Kết quả đo AI để trả lời câu hỏi (đo bằng Claude Haiku; mô hình tại chỗ chưa được đo trên mọi bộ): [AI_EVALUATION.md](AI_EVALUATION.md#đánh-giá-sàng-lọc). Thêm quy trình bằng tệp: [ADD_A_PROCESS.md](guides/ADD_A_PROCESS.md).

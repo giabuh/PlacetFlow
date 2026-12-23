@@ -13,7 +13,7 @@ import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiFormSteps from '../../../ui/UiFormSteps.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
 import { t } from '../../../core/terms.ts'
 import GroupPicker from '../forms/GroupPicker.vue'
 import { compareRegister, createdRegisters, draftOf, emptyChoices, leftOver, linksOf, missingColumns, NEW, pagesOf, pluginStates, readApplication, stepsOf, suggestedRole, type Choices, type InstallBook } from '../model/app-install.ts'
@@ -176,7 +176,7 @@ const h = 'text-title font-semibold outline-none'
     <section v-if="step === 'file'" class="flex min-w-0 flex-col gap-4">
       <p ref="heading" tabindex="-1" data-autofocus class="text-body text-slate outline-none">Chọn ứng dụng tải từ Hub hoặc do đồng nghiệp gửi. Bạn xem nội dung và chọn nhóm trước khi tạo bản nháp.</p>
       <input id="install-file" ref="picker" type="file" accept=".zip,.json" tabindex="-1" aria-hidden="true" class="sr-only" @change="pick" />
-      <div class="flex flex-col items-center gap-2 rounded-button border border-dashed p-4 text-center text-small text-fog" :class="dragging ? 'border-blue bg-paper' : 'border-smoke'"
+      <div class="flex flex-col items-center gap-2 rounded-button border border-dashed p-4 text-center text-small text-fog" :class="dragging ? 'border-blue bg-paper' : 'border-field'"
         @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="drop">
         <UiButton id="install-pick" :disabled="busy" @click="picker?.click()">{{ pkg ? 'Chọn tệp khác' : 'Chọn tệp' }}</UiButton>
         <span v-if="busy" role="status">Đang đọc tệp…</span>
@@ -219,7 +219,7 @@ const h = 'text-title font-semibold outline-none'
           <div v-for="s in review.slots" :key="s.id" class="flex min-w-0 flex-col gap-1">
             <GroupPicker single :id-prefix="`install-slot-${s.id}`" :legend="s.label" :choices="roleList" :model-value="list(choices.slots[s.id])" @change="choices.slots[s.id] = $event[0] ?? ''" />
             <ul class="flex flex-col text-small text-slate"><li v-for="u in s.uses" :key="u" class="wrap-anywhere">{{ u }}</li></ul>
-            <div v-if="!choices.slots[s.id] && suggestedRole(s.name, roleList)"><UiButton :id="`install-suggest-${s.id}`" size="sm" variant="link" @click="choices.slots[s.id] = suggestedRole(s.name, roleList)!.ma">Dùng nhóm cùng tên “{{ suggestedRole(s.name, roleList)!.ten }}”</UiButton></div>
+            <div v-if="!choices.slots[s.id] && suggestedRole(s.name, roleList)"><UiButton :id="`install-suggest-${s.id}`" size="sm" variant="quiet" @click="choices.slots[s.id] = suggestedRole(s.name, roleList)!.ma">Dùng nhóm cùng tên “{{ suggestedRole(s.name, roleList)!.ten }}”</UiButton></div>
           </div>
         </div>
       </template>
@@ -229,10 +229,10 @@ const h = 'text-title font-semibold outline-none'
       <h4 ref="heading" tabindex="-1" :class="h">Nối với dữ liệu của bạn</h4>
       <div v-for="r in rows" :key="r.id" class="flex min-w-0 flex-col gap-2">
         <UiField :id="`install-reg-${r.id}`" :label="`Sổ “${r.name}”`" :hint="r.fields.map((f) => `${f.name} (${types[f.type]})`).join(', ')">
-          <UiSelect :id="`install-reg-${r.id}`" compact :options="r.options" :model-value="r.choice" @update:model-value="choices.registers[r.id] = String($event)" />
+          <UiSelect :id="`install-reg-${r.id}`" :options="r.options" :model-value="r.choice" @update:model-value="choices.registers[r.id] = String($event)" />
         </UiField>
         <UiField v-if="r.choice === NEW && !r.made" :id="`install-name-${r.id}`" label="Tên sổ mới">
-          <input :id="`install-name-${r.id}`" v-model="names[r.id]" :class="control" maxlength="80" />
+          <input :id="`install-name-${r.id}`" v-model="names[r.id]" :class="input" maxlength="80" />
         </UiField>
         <UiAlert v-if="r.check?.blocks.length" tone="error">
           <p>Chưa dùng được sổ này:</p>
@@ -245,13 +245,13 @@ const h = 'text-title font-semibold outline-none'
       </div>
       <div v-for="{ need, lacks } in sourceRows" :key="need.id" class="flex min-w-0 flex-col gap-2">
         <UiField :id="`install-source-${need.id}`" :label="need.name" :hint="`Cần các cột: ${need.columns.join(', ')}`">
-          <UiSelect :id="`install-source-${need.id}`" compact :options="[{ value: '', label: 'Để sau' }, ...sources.map((s) => ({ value: s.view, label: s.nhan || s.view }))]"
+          <UiSelect :id="`install-source-${need.id}`" :options="[{ value: '', label: 'Để sau' }, ...sources.map((s) => ({ value: s.view, label: s.nhan || s.view }))]"
             :model-value="choices.sources[need.id]" @update:model-value="choices.sources[need.id] = String($event)" />
         </UiField>
         <UiAlert v-if="lacks.length" tone="wait">Nguồn này thiếu cột {{ lacks.join(', ') }}. Khung vẽ sẽ báo để bạn chọn cột khác.</UiAlert>
       </div>
       <UiField v-for="n in needs('workflow')" :id="`install-flow-${n.id}`" :key="n.id" :label="`Nút “${n.name}” mở ${t('quyTrinh')} nào?`" hint="Thử nút sau khi tạo bản nháp để kiểm tra các mục được chuyển sang.">
-        <UiSelect :id="`install-flow-${n.id}`" compact :options="[{ value: '', label: 'Để sau' }, ...workflows.map((w) => ({ value: w.key, label: w.name }))]"
+        <UiSelect :id="`install-flow-${n.id}`" :options="[{ value: '', label: 'Để sau' }, ...workflows.map((w) => ({ value: w.key, label: w.name }))]"
           :model-value="choices.workflows[n.id]" @update:model-value="choices.workflows[n.id] = String($event)" />
       </UiField>
     </section>
@@ -280,7 +280,7 @@ const h = 'text-title font-semibold outline-none'
       <UiAlert>{{ toCreate.length ? 'Bấm nút bên dưới sẽ tạo sổ ở trên rồi mở bản nháp.' : 'Bấm nút bên dưới sẽ mở bản nháp trên khung vẽ.' }} Chưa có ai được cấp quyền và chưa có gì chạy cho tới khi bạn xuất bản.</UiAlert>
     </section>
 
-    <div v-if="at > 0"><UiButton id="install-back" variant="link" :disabled="busy" @click="go(steps[at - 1].id)">Quay lại</UiButton></div>
+    <div v-if="at > 0"><UiButton id="install-back" variant="quiet" :disabled="busy" @click="go(steps[at - 1].id)">Quay lại</UiButton></div>
     <UiButton v-if="inline" id="install-next" :disabled="dialog().confirmDisabled || busy" @click="next">{{ dialog().confirmLabel }}</UiButton>
   </component>
 </template>

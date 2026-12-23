@@ -47,7 +47,7 @@ async function withdraw(w: OpenWorkflow) {
     <h4 id="open-workflows" class="text-body font-semibold">{{ T('quyTrinh') }} được ghi vào sổ</h4>
     <UiAlert v-if="error" tone="error">
       <p>{{ error }}</p>
-      <UiButton v-if="!list" variant="link" class="mt-1" @click="load">Thử lại</UiButton>
+      <UiButton v-if="!list" variant="quiet" class="mt-1" @click="load">Thử lại</UiButton>
     </UiAlert>
     <p v-if="done" data-done tabindex="-1" role="status" class="text-body">{{ done }}</p>
     <p v-if="!list && !error" role="status" class="text-body text-steel">Đang tải…</p>
@@ -59,7 +59,7 @@ async function withdraw(w: OpenWorkflow) {
             <p class="font-semibold">{{ w.name }}</p>
             <p class="text-small text-steel">Ghi mã{{ w.columns.length ? ', ' + w.columns.join(', ') : '' }} · Từ {{ date(w.allowedAt) }}</p>
           </div>
-          <UiButton v-if="asking !== w.key" :data-close="i" variant="link-danger" :disabled="busy" :aria-label="'Ngừng cho phép ' + w.name" @click="ask(w.key)">Ngừng cho phép</UiButton>
+          <UiButton v-if="asking !== w.key" :data-close="i" variant="quiet-danger" :disabled="busy" :aria-label="'Ngừng cho phép ' + w.name" @click="ask(w.key)">Ngừng cho phép</UiButton>
         </div>
         <div v-if="asking === w.key" class="space-y-2">
           <p>Sẽ không gửi được {{ t('hoSo') }} mới của {{ t('quyTrinh') }} này cho đến khi bạn xuất bản lại. {{ T('hoSo') }} đang mở vẫn tiếp tục.</p>

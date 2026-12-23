@@ -16,11 +16,11 @@ const get = async (p: string) => (p === '/api/tasks' ? TASKS : p.endsWith('/impa
 test('the waiting tasks: a summary, an order computed by code, and one fact per task linking to it', async () => {
   const r = await docViecCho(get, { now: () => NOW })
   const by = Object.fromEntries(r!.facts.map((f) => [f.id, f]))
-  assert.deepEqual(by['viec-cho:tong'].chiTiet, ['Số việc: 3', 'Chờ quá 3 ngày: 1', 'AI đánh giá Hợp lệ: 2', 'Tác động Cao: 1'])
+  assert.deepEqual(by['viec-cho:tong'].chiTiet, ['Số việc: 3', 'Chờ quá 3 ngày: 1', 'Đạt kiểm tra: 2', 'Tác động Cao: 1'])
   assert.deepEqual(by['viec-cho:thu-tu'].chiTiet, [
     '1. Quảng cáo Tết: xem kỹ, vượt ngân sách 12.000.000 đ',
     '2. Tạm ứng sửa mái che: đã chờ 5 ngày',
-    '3. Mua máy in: AI đánh giá Hợp lệ, tác động Thấp, duyệt nhanh được'])
+    '3. Mua máy in: đạt kiểm tra, tác động Thấp, duyệt nhanh được'])
   assert.equal(by['Task:b'].href, '#/viec/b')
   assert.ok(by['Task:b'].chiTiet.includes('Còn lại sau khi duyệt: 52.943.000 đ'))
   assert.ok(by['Task:c'].chiTiet.includes('Vượt ngân sách: 12.000.000 đ'))
@@ -30,7 +30,7 @@ test('the waiting tasks: a summary, an order computed by code, and one fact per 
   assert.deepEqual(r!.thuTu, [
     { id: 'c', title: 'Quảng cáo Tết', lyDo: 'xem kỹ, vượt ngân sách 12.000.000 đ', nhom: 'xem-ky' },
     { id: 'b', title: 'Tạm ứng sửa mái che', lyDo: 'đã chờ 5 ngày', nhom: 'cho-lau' },
-    { id: 'a', title: 'Mua máy in', lyDo: 'AI đánh giá Hợp lệ, tác động Thấp, duyệt nhanh được', nhom: 'nhanh' }])
+    { id: 'a', title: 'Mua máy in', lyDo: 'đạt kiểm tra, tác động Thấp, duyệt nhanh được', nhom: 'nhanh' }])
 })
 
 test('no task list is null; a task whose impact fails keeps its other lines', async () => {

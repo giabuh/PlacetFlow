@@ -19,7 +19,7 @@ test('the detail pane shows the name, the reason and the approver plainly, with 
   assert.match(html, /Đề nghị mua sắm/)
   assert.match(html, /Vì ai cũng cần mua đồ/)
   assert.match(html, /Trưởng phòng/)
-  assert.match(html, /✓ Sẵn sàng để cài/)
+  assert.match(html, /data-icon="check"[\s\S]*Sẵn sàng để cài/)
   assert.doesNotMatch(html, /type="checkbox"|Chi tiết/)
   for (const name of ['Sửa', 'Vẽ lại']) assert.ok(button(html, name) && !off(button(html, name)), name)
   assert.match(button(html, 'Sửa'), /aria-expanded="false"/)
@@ -48,6 +48,6 @@ test('a failed card shows its message and points to Vẽ lại', async () => {
 
 test('an installed card cannot be edited or redrawn', async () => {
   const html = await render(card('installed'))
-  assert.match(html, /✓ Đã cài/)
+  assert.match(html, /data-icon="check"[\s\S]*Đã cài/)
   for (const name of ['Sửa', 'Vẽ lại']) assert.ok(off(button(html, name)), name)
 })

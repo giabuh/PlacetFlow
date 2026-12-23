@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the decision black box and the organization-by-date screens show, as plain functions of the BFF answers
 // (GET /api/hop-den, /api/hop-den/:seq, /api/theo-ngay, and `seals` of a request's timeline).
-import type { CanCuClause, HopDenDetailResponse, RequestSeal, TheoNgayResponse } from '../../../../server/ekg/types.ts'
+import type { CanCuClause, HienThi, HopDenDetailResponse, RequestSeal, TheoNgayResponse } from '../../../../server/ekg/types.ts'
 import { money } from '../../core/format.ts'
 import { t } from '../../core/terms.ts'
 
@@ -161,6 +161,20 @@ export const deviceLines = (thietBi: unknown): Array<{ id: string; text: string 
   id,
   text: `${KIND[v?.kind as string] ?? 'Giá trị'}: ${v?.loi ? 'không đọc được lúc niêm phong' : Array.isArray(v?.sha256) ? `${v.sha256.length} mã băm` : v?.value ?? ''}`,
 }))
+
+// What of the impact was on the decider's screen (body.hienThi). A record sealed before this was kept says nothing about it.
+const HIEN_THI: Record<HienThi, string> = {
+  'da-hien': 'Bảng tác động dưới đây đã có trên trang hồ sơ lúc quyết định.',
+  'chua-hien': 'Lúc quyết định, bảng tác động chưa hiện trên màn hình.',
+  'khong-khop': 'Không đối chiếu được số liệu đã hiện trên màn hình lúc quyết định.',
+  'khong-ro': 'Quyết định không đi từ trang hồ sơ, nên không ghi nhận đã xem bảng tác động.',
+}
+export const hienThiText = (body: { hienThi?: HienThi; impact?: unknown; tinhToan?: unknown } | null | undefined): string => {
+  const said = HIEN_THI[body?.hienThi as HienThi] ?? ''
+  return said && !body!.impact && body!.tinhToan ? `${said} Số liệu dưới đây do máy chủ tính lúc đó.` : said
+}
+// The same for a row of the list, where the level would stand.
+export const HIEN_THI_LIST: Record<string, string> = { 'chua-hien': 'Chưa hiện', 'khong-khop': 'Không đối chiếu được', 'khong-ro': 'Không ghi nhận' }
 
 // One line under a sealed decision: made through the MCP door, or only prepared by the assistant (body.troLy, spec "Trace").
 export const troLyNote = (body: { troLy?: { kenh?: string; [key: string]: unknown } | null } | null | undefined): string => (!body?.troLy ? '' : body.troLy.kenh === 'mcp' ? 'Quyết định qua MCP' : 'Trợ lý chuẩn bị')

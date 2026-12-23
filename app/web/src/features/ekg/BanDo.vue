@@ -21,6 +21,7 @@ import { tuDienView } from './tu-dien.ts'
 import { isCsv, type BanDoMapData } from './ban-do.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiPanel from '../../ui/UiPanel.vue'
+import UiTabs from '../../ui/UiTabs.vue'
 
 const props = defineProps({ busy: String, quanTri: Boolean, banDo: { type: Boolean, default: true } })
 const run = inject(RUN)!
@@ -77,13 +78,7 @@ watch(inject(RELOAD)!, load)
 
 <template>
   <div class="flex flex-col gap-4">
-    <div v-if="quanTri" role="tablist" aria-label="Liên thông dữ liệu" class="flex flex-wrap items-center gap-1.5">
-      <button v-for="item in TABS" :id="`lt-tab-${item.key}`" :key="item.key" type="button" role="tab" :aria-selected="tab === item.key"
-        :aria-controls="`lt-panel-${item.key}`"
-        class="inline-flex h-9 cursor-pointer items-center rounded-button border px-3 text-body transition-colors"
-        :class="tab === item.key ? 'border-ash bg-canvas font-semibold text-charcoal' : 'border-canvas text-slate hover:bg-paper'"
-        @click="tab = item.key">{{ item.label }}</button>
-    </div>
+    <UiTabs v-if="quanTri" id="lt" v-model="tab" label="Liên thông dữ liệu" :items="TABS.map((x) => ({ id: x.key, label: x.label }))" />
 
     <div v-show="tab === 'tinh-hinh'" id="lt-panel-tinh-hinh" role="tabpanel" aria-labelledby="lt-tab-tinh-hinh" class="flex flex-col gap-4">
       <DuLieuPhong :busy="busy" @loaded="(m) => (mine = m)" />

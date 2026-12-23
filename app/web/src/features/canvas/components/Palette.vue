@@ -4,6 +4,7 @@
 import { ref } from 'vue'
 import BlockList from './BlockList.vue'
 import { input } from '../../../ui/classes.ts'
+import UiIcon from '../../../ui/UiIcon.vue'
 
 const emit = defineEmits(['pick', 'drag'])
 // The try panel and the start screen need the room: `away` hides the palette without touching the remembered choice.
@@ -19,20 +20,19 @@ function set(v: boolean) {
   try { localStorage.setItem(KEY, v ? 'open' : 'closed') } catch { /* private mode: the choice lasts this visit only */ }
 }
 // Round icon button of the new look: the + rail and the collapse button.
-const ICON = 'grid size-9 shrink-0 cursor-pointer place-items-center rounded-pill border border-smoke bg-canvas text-steel transition-colors hover:border-brand-500 hover:bg-blue-tint hover:text-blue'
+const ICON = 'grid size-9 shrink-0 cursor-pointer place-items-center rounded-pill border border-field bg-canvas text-steel transition-colors hover:border-blue hover:bg-blue-tint hover:text-blue'
 </script>
 
 <template>
-  <!-- data-theme-current: the palette alone leaves the canvas's frozen look (theme.css). -->
-  <div v-if="!away && !open" data-theme-current class="flex shrink-0 flex-col gap-2 border-r border-card-border bg-canvas p-1.5">
-    <button type="button" aria-label="Thêm khối" :class="ICON" class="text-heading" @click="set(true)">＋</button>
+  <div v-if="!away && !open" class="flex shrink-0 flex-col gap-2 border-r border-ash bg-canvas p-1.5">
+    <button type="button" aria-label="Thêm khối" :class="ICON" @click="set(true)"><UiIcon name="plus" /></button>
   </div>
-  <section v-else-if="!away" data-theme-current aria-label="Thêm khối"
-    class="palette-scroll flex w-64 shrink-0 flex-col overflow-y-auto border-r border-card-border bg-canvas">
+  <section v-else-if="!away" aria-label="Thêm khối"
+    class="palette-scroll flex w-64 shrink-0 flex-col overflow-y-auto border-r border-ash bg-canvas">
     <!-- The search row stays on top while the list scrolls under it. -->
     <div class="sticky top-0 z-10 flex shrink-0 items-center gap-2 border-b border-ash bg-canvas p-3">
       <input v-model="q" type="search" aria-label="Tìm khối" placeholder="Tìm khối" :class="input" class="min-w-0 flex-1">
-      <button type="button" aria-label="Thu gọn" :class="ICON" class="text-heading" @click="set(false)">×</button>
+      <button type="button" aria-label="Thu gọn" :class="ICON" @click="set(false)"><UiIcon name="x" /></button>
     </div>
     <div class="p-3"><BlockList :query="q" drags @pick="emit('pick', $event)" @drag="emit('drag', $event)" /></div>
   </section>

@@ -40,13 +40,13 @@ async function openFile() {
 <template>
   <template v-if="!has">{{ text }}</template>
   <template v-else-if="field.type === 'file'">
-    <UiButton variant="link" class="min-h-6 wrap-anywhere" :aria-label="`Mở ${field.name}: ${text}`" :aria-busy="state === 'busy'" @click="openFile">{{ text }}</UiButton>
+    <UiButton variant="quiet" class="min-h-6 wrap-anywhere" :aria-label="`Mở ${field.name}: ${text}`" :aria-busy="state === 'busy'" @click="openFile">{{ text }}</UiButton>
     <span v-if="state === 'busy'" role="status" class="block text-small font-normal text-steel">Đang mở…</span>
     <span v-else-if="state === 'failed'" role="alert" class="block text-small font-normal text-red">Chưa mở được tệp. Bấm vào tên để thử lại.</span>
     <BlockedTab v-else-if="blocked" :url="blocked.url" />
   </template>
   <template v-else-if="brief">
-    <UiButton variant="link" class="min-h-6" :aria-label="`Xem ${field.name} của ${row.title}`" @click="shown = true">{{ text }}</UiButton>
+    <UiButton variant="quiet" class="min-h-6" :aria-label="`Xem ${field.name} của ${row.title}`" @click="shown = true">{{ text }}</UiButton>
     <UiDialog :open="shown" :title="`${field.name}: ${row.title}`" info @close="shown = false">
       <CasePhoto v-for="p in photos" :id="row.id" :key="p.at" :field="field.id" :at="p.at" :name="p.name" size="full" />
     </UiDialog>

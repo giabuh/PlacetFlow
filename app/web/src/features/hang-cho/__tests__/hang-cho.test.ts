@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderSfc } from '../../../../dev/render-sfc.mts'
+import { mountSfc } from '../../../../dev/mount-sfc.mts'
 import { LY_DO, coHang, docQuay, duocBaoVang, ghiQuay, tongCho } from '../hang-cho.ts'
 import { LY_DO_UU_TIEN } from '../../../../../server/hang-cho/routes.ts'
 import type { DangGoi, HangCho } from '../../../../../server/dich-vu/types.ts'
@@ -59,6 +60,14 @@ test('a number at the counter: "Xong" is the one main button; calling the next w
   assert.ok(!html.includes('Gọi số tiếp theo'))
   assert.ok(!html.includes('Không đến') && !html.includes('Chuyển sang nơi khác'))
   assert.equal(chinh(html), 1)
+})
+
+test('"Xong" sends an amount as digits, as the form reads it', async () => {
+  const sent: unknown[] = []
+  const page = await mountSfc('features/hang-cho/QuayGoi.vue', { hang: hang({ dangGoi: goi() }), quay: 'Quầy 3', roles: ROLES, onXong: (v: unknown) => sent.push(v),
+    viec: { id: 't1', details: [], form: [{ id: 'lePhi', name: 'Lệ phí', type: 'long', writable: true, value: '12.500.000' }, { id: 'ma', name: 'Mã', type: 'string', writable: true, value: '1.200' }] } })
+  await page.press('Xong')
+  assert.deepEqual(sent, [{ lePhi: '12500000', ma: '1.200' }])
 })
 
 test('what depends on the number: absent after a repeat call, transfer when there is somewhere to send, checks only for a public number', async () => {

@@ -7,6 +7,7 @@ import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import UiAlert from '../../ui/UiAlert.vue'
+import UiSelect from '../../ui/UiSelect.vue'
 import { input, textarea } from '../../ui/classes.ts'
 import { controlled, lifecycle, headers, requiredHeaders, showCell, statusOptions, types, type Definition, type Entry, type Field, type Preview, type Sheet, type Summary } from '../../../../server/registers/model.ts'
 import RegisterViews from './RegisterViews.vue'
@@ -57,6 +58,7 @@ function addRow() {
   modal.value = 'import'
   write()
 }
+const doubtful = computed(() => preview.value.filter(r => r.hints).length)
 const invalid = computed(() => preview.value.filter(r => r.errors.length).length)
 const selected = ref<{ row: Entry; column: number; field: Field }>()
 const value = ref('')
@@ -160,7 +162,7 @@ async function fileInput(e: Event) {
       </select>
       <UiButton v-if="sheet?.edit" :variant="sheet.rows.length ? 'primary' : 'secondary'" :disabled="busy" @click="open('add')">Thêm dòng</UiButton>
       <UiButton v-if="sheet?.edit && sheet.rows.length" :disabled="busy" @click="open('import')">Nhập dữ liệu</UiButton>
-      <UiButton variant="link" :disabled="busy" @click="perform(() => load(sheet?.id))">Tải lại sổ</UiButton>
+      <UiButton variant="quiet" :disabled="busy" @click="perform(() => load(sheet?.id))">Tải lại sổ</UiButton>
     </div>
     <UiAlert v-if="error && !modal" tone="error" role="alert">{{ error }}</UiAlert>
     <p v-if="message" role="status" class="text-body text-steel">{{ message }}</p>
@@ -191,7 +193,7 @@ async function fileInput(e: Event) {
     <RegisterHub v-if="admin" :sheet="sheet" :key="sheet?.id" @created="id => perform(() => load(id))" />
     <UiDialog v-if="modal === 'create'" open wide title="Tạo sổ dữ liệu" confirm-label="Tạo sổ riêng" :busy="busy" @close="open('')" @confirm="create">
       <UiAlert v-if="error" tone="error" role="alert">{{ error }}</UiAlert>
-      <UiButton v-if="books.length && !draft.name && draft.fields.length === 1 && !draft.fields[0].name" variant="link" @click="draft = equipment()">Dùng mẫu thiết bị</UiButton>
+      <UiButton v-if="books.length && !draft.name && draft.fields.length === 1 && !draft.fields[0].name" variant="quiet" @click="draft = equipment()">Dùng mẫu thiết bị</UiButton>
       <UiField id="book-name" label="Tên sổ" required><input id="book-name" v-model="draft.name" required maxlength="80" :class="input"></UiField>
       <UiField v-if="books.some(b => b.manage)" id="book-parent" label="Liên kết mỗi dòng với">
         <select id="book-parent" v-model="draft.parent" :class="input">
@@ -207,7 +209,7 @@ async function fileInput(e: Event) {
         </UiField>
         <label v-if="!controlled(f)" class="flex items-center gap-2 text-body"><input v-model="f.required" type="checkbox"> Bắt buộc</label>
         <span v-else class="text-small text-steel">Chỉ chủ sổ được đổi trạng thái và phải ghi lý do.</span>
-        <UiButton v-if="draft.fields.length > 1" variant="link-danger" class="justify-self-end" :aria-label="'Xóa cột ' + (i+1)" @click="draft.fields.splice(i,1)">Xóa cột</UiButton>
+        <UiButton v-if="draft.fields.length > 1" variant="quiet-danger" class="justify-self-end" :aria-label="'Xóa cột ' + (i+1)" @click="draft.fields.splice(i,1)">Xóa cột</UiButton>
       </div>
       <UiButton :disabled="draft.fields.length >= 20" @click="draft.fields.push(field())">Thêm cột</UiButton>
     </UiDialog>
@@ -235,7 +237,7 @@ async function fileInput(e: Event) {
           <input ref="filePicker" type="file" accept=".csv,.tsv,text/csv" hidden @change="fileInput">
           <UiButton size="sm" @click="filePicker?.click()">Chọn tệp CSV hoặc TSV</UiButton>
           <span v-if="filename" class="text-small text-steel wrap-anywhere">{{ filename }}</span>
-          <UiButton v-if="!text" variant="link" @click="text = hint + '\n'">Chèn hàng tiêu đề</UiButton>
+          <UiButton v-if="!text" variant="quiet" @click="text = hint + '\n'">Chèn hàng tiêu đề</UiButton>
         </div>
         <UiField id="paste" label="Dán hoặc sửa dữ liệu tại đây">
           <textarea id="paste" ref="paste" v-model="text" :class="textarea" rows="4" spellcheck="false" @input="check = undefined; error = ''"></textarea>
@@ -248,10 +250,8 @@ async function fileInput(e: Event) {
           : unmatched.places.length ? 'Chọn cột tương ứng ở dưới, rồi xem trước lại.' : 'Thêm cột này vào bảng, rồi xem trước lại.' }}</UiAlert>
         <div v-if="unmatched.columns.length && unmatched.places.length" class="grid gap-3 sm:grid-cols-2">
           <UiField v-for="i in unmatched.columns" :id="'match-' + i" :key="i" :label="quoted([headers(sheet)[i]]) + ' lấy từ cột'" :required="mustHave(i)">
-            <select :id="'match-' + i" :value="place(i) ?? ''" :required="mustHave(i)" :disabled="busy" :class="input" @change="point(i, ($event.target as HTMLSelectElement).value)">
-              <option value="">{{ mustHave(i) ? 'Chọn cột' : 'Không có, để trống' }}</option>
-              <option v-for="at in offered(i)" :key="at" :value="at">{{ sheetColumn(at) }}</option>
-            </select>
+            <UiSelect :id="'match-' + i" :model-value="String(place(i) ?? '')" :required="mustHave(i)" :disabled="busy"
+              :options="[{ value: '', label: mustHave(i) ? 'Chọn cột' : 'Không có, để trống' }, ...offered(i).map(at => ({ value: String(at), label: sheetColumn(at) }))]" @update:model-value="point(i, $event)" />
           </UiField>
         </div>
         <p v-else-if="preview.length && missing(false).length" class="text-body wrap-anywhere">Bảng không có cột {{ quoted(missing(false)) }} nên các ô đó để trống.</p>
@@ -260,11 +260,12 @@ async function fileInput(e: Event) {
       <template v-if="preview.length">
         <p role="status" class="text-body font-semibold" :class="!!invalid && 'text-red-deep'">{{ invalid ? invalid + ' dòng cần sửa. Chưa nhập dòng nào.' : preview.length + ' dòng hợp lệ. Kiểm tra trước khi nhập.' }}</p>
         <p v-if="invalid" class="text-body text-steel">Chọn “Sửa dữ liệu” để quay lại bảng nhập. Với mã trùng, đổi mã hoặc xóa dòng thừa. Sửa các ô báo lỗi rồi chọn “Xem trước” lần nữa.</p>
+        <p v-if="doubtful" class="text-body text-amber">{{ doubtful }} dòng có số cần xem lại trước khi nhập. Xem ở cột Kiểm tra.</p>
         <div class="overflow-auto">
           <table class="w-full text-left text-small">
             <thead><tr><th class="p-2">Dòng</th><th class="p-2">Kiểm tra</th><th v-for="h in headers(sheet)" :key="h" class="p-2">{{ h }}</th></tr></thead>
             <tbody><tr v-for="r in preview" :key="r.row" class="border-t border-ash">
-              <td class="p-2">{{ r.row }}</td><td class="min-w-32 p-2" :class="!!r.errors.length && 'text-red-deep'">{{ r.errors.join(' · ') || 'Hợp lệ' }}</td>
+              <td class="p-2">{{ r.row }}</td><td class="min-w-32 p-2" :class="!!r.errors.length && 'text-red-deep'">{{ r.errors.join(' · ') || 'Hợp lệ' }}<p v-for="hint in r.hints" :key="hint" class="text-amber">{{ hint }}</p></td>
               <td class="p-2">{{ r.data.code }}</td><td v-if="sheet.parent" class="p-2">{{ sheet.links.find(l => l.id === r.data.linked)?.code }}</td>
               <template v-for="(v,i) in r.data.fields" :key="i"><td v-if="!controlled(sheet.fields[i])" class="p-2">{{ showCell(sheet.fields[i], v) }}</td></template>
             </tr></tbody>

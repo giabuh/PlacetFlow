@@ -6,6 +6,7 @@ import type { PropType } from 'vue'
 import { KIND_SVG } from '../model/blocks.ts'
 import { TILE, TONE } from '../model/tile-tones.ts'
 import type { BlockFacts, HoverAt } from './types.ts'
+import UiIcon from '../../../ui/UiIcon.vue'
 
 defineProps({ facts: { type: Object as PropType<BlockFacts>, required: true }, at: { type: Object as PropType<HoverAt>, required: true } })
 </script>
@@ -24,15 +25,15 @@ defineProps({ facts: { type: Object as PropType<BlockFacts>, required: true }, a
       </div>
       <div class="flex flex-none gap-1 text-micro font-bold">
         <span v-if="facts.badges.errors" class="rounded-pill border border-red bg-red-tint px-1.5 text-red-deep">{{ facts.badges.errors }}</span>
-        <span v-if="facts.badges.warnings" class="rounded-pill border border-amber bg-amber-tint px-1.5 text-amber">⚠ {{ facts.badges.warnings }}</span>
-        <span v-if="facts.badges.personal" class="rounded-pill border border-smoke bg-canvas px-1.5">🔒</span>
+        <span v-if="facts.badges.warnings" class="inline-flex items-center gap-1 rounded-pill border border-amber bg-amber-tint px-1.5 text-amber"><UiIcon name="triangle-alert" class="size-3.5" />{{ facts.badges.warnings }}</span>
+        <span v-if="facts.badges.personal" class="grid place-items-center rounded-pill border border-smoke bg-canvas px-1.5"><UiIcon name="lock" class="size-3.5" /></span>
       </div>
     </div>
     <div v-if="facts.rows.length" class="relative flex flex-col gap-1.5 border-t border-ash bg-canvas px-3 py-2">
       <template v-for="(row, i) in facts.rows" :key="i">
         <div v-if="row.port" class="flex items-start gap-1.5">
-          <span class="flex-none font-semibold" :class="[TONE[row.tone], row.tone === 'label' && 'min-w-17 whitespace-nowrap pt-0.5']">{{ row.icon ? `${row.icon} ` : '' }}{{ row.word }}</span>
-          <span class="flex-none text-silver">→</span>
+          <span class="flex-none font-semibold" :class="[TONE[row.tone], row.tone === 'label' && 'min-w-17 whitespace-nowrap pt-0.5']"><UiIcon v-if="row.icon" :name="row.icon" class="mr-1 inline size-4" />{{ row.word }}</span>
+          <UiIcon name="arrow-right" class="mt-0.5 size-4 text-fog" />
           <span class="line-clamp-2 min-w-0 text-charcoal">{{ row.to }}</span>
         </div>
         <div v-else class="flex items-start gap-2">
@@ -51,7 +52,7 @@ defineProps({ facts: { type: Object as PropType<BlockFacts>, required: true }, a
     <div v-if="facts.line" class="border-t border-ash px-3 py-2 text-steel">{{ facts.line }}</div>
     <div v-if="facts.finding" class="relative flex gap-1.5 border-t px-3 py-1.5 text-micro"
       :class="facts.finding.severity === 'error' ? 'border-red bg-red-tint text-red-deep' : 'border-amber bg-amber-tint text-amber'">
-      <b>{{ facts.finding.severity === 'error' ? '✕' : '⚠' }}</b><span class="line-clamp-2">{{ facts.finding.message }}</span>
+      <UiIcon :name="facts.finding.severity === 'error' ? 'circle-alert' : 'triangle-alert'" class="mt-0.5 size-4" /><span class="line-clamp-2">{{ facts.finding.message }}</span>
     </div>
     <div class="relative flex justify-between gap-2 rounded-b-md border-t border-ash bg-paper px-3 py-1.5 text-micro text-fog">
       <span>{{ facts.meta }}</span><b class="font-medium text-steel">Bấm để xem và sửa ↵</b>

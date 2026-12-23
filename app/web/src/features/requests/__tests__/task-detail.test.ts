@@ -43,7 +43,7 @@ test('supplement task leads with an amber alert showing what the reviewer asked,
   assert.match(html, /Yêu cầu bổ sung/)
   assert.match(html, /Bạn ghi rõ phường cư trú hiện tại\./)
   assert.doesNotMatch(html, /Ý kiến trước:/)
-  assert.doesNotMatch(html, /Trợ lý AI thẩm định/)
+  assert.doesNotMatch(html, /trợ lý AI|Kiểm tra tự động/)
   assert.match(html, /Nội dung cần bổ sung/)
   assert.match(html, /Gửi bổ sung/)
 })
@@ -52,8 +52,8 @@ test('reviewer task keeps "Ý kiến trước:" and the AI / rule side column', 
   const review = taskDetail('task-1')
   const html = await renderSfc('features/requests/TaskDetail.vue', { task: review, busy: '' })
   assert.match(html, /Ý kiến trước: Bạn ghi rõ phường cư trú hiện tại\./)
-  assert.match(html, /Trợ lý AI thẩm định/)
-  assert.match(html, /Kiểm tra theo luật/)
+  assert.match(html, /Nhận xét của trợ lý AI/)
+  assert.match(html, /Kiểm tra theo quy tắc/)
   assert.match(html, /Quyết định/)
 })
 
@@ -81,7 +81,7 @@ test('when impact.goiY is present, the suggestion carries the chain (no bar, no 
   const html = await renderSfc('features/requests/TaskDetail.vue', { task, impact: warnImpact, busy: '' })
   assert.match(html, /Tờ trình mua máy chiếu phòng B2\.04 · 12,5 tr · Đỗ Minh Hải · Phòng Hành chính - Tổng hợp/)
   // The case is always open under the suggestion: no fold button, nothing hidden.
-  assert.ok(html.indexOf('GỢI Ý CỦA TRỢ LÝ') < html.indexOf('id="case-details"'))
+  assert.ok(html.indexOf('GỢI Ý THEO QUY TẮC') < html.indexOf('id="case-details"'))
   assert.ok(html.indexOf('id="case-details"') < html.indexOf('Quyết định'))
   assert.doesNotMatch(html, /Chi tiết hồ sơ/)
   assert.doesNotMatch(html, /id="case-(details|aside)"[^>]*hidden/)
@@ -212,6 +212,51 @@ test('a review task with write blocks warns near the decision button which depar
   page.unmount()
 })
 
+const decided = async (over: Record<string, unknown>, before?: (page: MountedPage) => Promise<void>) => {
+  const sent: Array<Record<string, unknown>> = []
+  const task = { ...taskDetail('task-tp1'), form: taskDetail('task-tp1').form.map((f) => (f.id === 'decision' ? { ...f, value: 'duyet' } : f)) }
+  const callApi = async (path: string, opts?: { method?: string; body?: Record<string, unknown> }) => {
+    if (opts?.method === 'POST' && path === '/tasks/task-tp1') { sent.push(opts.body!); return { ok: true } }
+    if (path.endsWith('/impact')) return over.impactAnswer ? (over.impactAnswer as () => unknown)() : impact('task-tp1')
+    if (path.endsWith('/impact/tom-tat')) return { dau: impact('task-tp1').dau, summary: { text: 'Câu của AI.', by: 'ai' } }
+    return { items: [], search: 'off' }
+  }
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, busy: '', callApi } as Parameters<typeof mountSfc>[1]) as MountedPage
+  await page.settle()
+  await before?.(page)
+  await page.press('Xác nhận')
+  await page.settle()
+  const text = page.text
+  page.unmount()
+  return { sent, text }
+}
+
+test('a decision names the impact that was on the screen, or says there was none yet', async () => {
+  assert.deepEqual((await decided({})).sent.map((b) => b.daXem), [{ tacDong: impact('task-tp1').dau }])
+  assert.deepEqual((await decided({ impactAnswer: () => new Promise(() => {}) })).sent.map((b) => b.daXem), [{ tacDong: null }], 'still working it out')
+  assert.deepEqual((await decided({ impactAnswer: () => { throw apiError(503, { message: 'Chưa tính được tác động' }) } })).sent.map((b) => b.daXem), [{ tacDong: null }], 'it failed')
+  assert.deepEqual((await decided({ impactAnswer: () => { throw apiError(404, { message: 'x' }) } })).sent.map((b) => 'daXem' in b), [false], 'a process without an impact')
+})
+
+test('the figures stand while a model writes; its sentence comes after them', async () => {
+  const { text } = await decided({ impactAnswer: () => ({ ...impact('task-tp1'), dangViet: true }) }, async (page) => { await page.press('AI tóm tắt') })
+  assert.match(text, /Câu của AI\./)
+})
+
+test('without a model the review offers no drafted question and says nothing of AI', async () => {
+  const { config } = await import('../../../core/terms.ts')
+  const before = config.value
+  config.value = { ...before, ai: false }
+  try {
+    const task = { ...taskDetail('task-tp1'), ai: { verdict: 'hop-le', review: 'Đủ điều kiện theo quy tắc của quy trình.', by: 'luat' } }
+    const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '' } as Parameters<typeof mountSfc>[1]) as MountedPage
+    assert.doesNotMatch(page.text, /\bAI\b|trợ lý/i)
+    await page.press('Trả lại để bổ sung')
+    assert.equal(page.need('f-comment').value, '', 'the reviewer writes the question')
+    page.unmount()
+  } finally { config.value = before }
+})
+
 test('external AI badge stands right after the verdict badge in TaskDetail, and stays hidden otherwise', async () => {
   const tip = 'Lần này AI trên máy chủ không làm được nên đã dùng AI ngoài (Claude). Nội dung của lần này đã được gửi ra ngoài máy chủ.'
   const base = taskDetail('task-1')
@@ -219,15 +264,15 @@ test('external AI badge stands right after the verdict badge in TaskDetail, and 
   assert.doesNotMatch(localHtml, /Dùng AI ngoài/)
 
   const extHtml = await renderSfc('features/requests/TaskDetail.vue', {
-    task: { ...base, ai: { verdict: 'can-luu-y', review: 'Xem lại đơn giá.', aiNgoai: true } },
+    task: { ...base, ai: { verdict: 'can-luu-y', review: 'Xem lại đơn giá.', by: 'ai', aiNgoai: true } },
     busy: '',
   })
   assert.ok(extHtml.includes(`title="${tip}"`))
   assert.ok(extHtml.includes(`aria-label="${tip}"`))
   const aiStart = extHtml.indexOf('id="ai-tham-dinh"')
-  const verdictPos = extHtml.indexOf('Cần lưu ý', aiStart)
+  const verdictPos = extHtml.indexOf('Cần xem kỹ', aiStart)
   const extPos = extHtml.indexOf('Dùng AI ngoài', aiStart)
-  assert.ok(aiStart >= 0 && verdictPos > aiStart && extPos > verdictPos, '[Cần lưu ý] [Dùng AI ngoài] order')
+  assert.ok(aiStart >= 0 && verdictPos > aiStart && extPos > verdictPos, '[Cần xem kỹ] [Dùng AI ngoài] order')
 })
 
 test('a decision the assistant filled is framed, sent only by Xác nhận, with its mark only while it is still the one filled', async () => {
@@ -244,7 +289,7 @@ test('a decision the assistant filled is framed, sent only by Xác nhận, with 
   assert.ok(page.el('tro-ly-da-dien'))
   assert.deepEqual(posts, [] as typeof posts)
   await page.press('Xác nhận')
-  assert.deepEqual(posts, [[`/tasks/${task.id}`, { values: posts[0][1].values, troLy }]])
+  assert.deepEqual(posts, [[`/tasks/${task.id}`, { values: posts[0][1].values, troLy, daXem: { tacDong: impact('task-tp1').dau } }]])
   assert.equal(posts[0][1].values.decision, 'bo-sung')
   page.unmount()
 
@@ -367,6 +412,22 @@ test('a step of the inbox that closed is explained from its case: received, noth
     assert.match(closedStep.value!, /“Kiểm đếm”.*lần gửi trước của bạn đã được nhận/)
     assert.equal(closedStep.value!.includes('“Đối chiếu”'), readable)
     assert.equal(!!answersOf('task-dong'), !readable)
+    page.unmount()
+  }
+})
+
+test('a decision on a request its sender just took back says so, and what was typed is not called received', async () => {
+  for (const status of [404, 409]) {
+    let back = 0
+    const page = await mountSfc('features/requests/TaskDetail.vue', { task: taskDetail('task-tp1'), impact: impact('task-tp1'), busy: '', onBack: () => { back++ }, callApi: async (_: string, o?: { method?: string }) => {
+      if (o?.method === 'POST') throw apiError(status, { code: 'CASE_WITHDRAWN', message: 'Người gửi đã rút lại hồ sơ này nên không cần xử lý nữa.' })
+      return {}
+    } } as Parameters<typeof mountSfc>[1]) as MountedPage
+    await pick(page, 'f-decision', 'Duyệt')
+    await page.press('Xác nhận')
+    for (let i = 0; i < 6; i++) await page.settle()
+    assert.equal(back, 1)
+    assert.match(closedStep.value!, /^Người gửi đã rút lại hồ sơ này nên bước “.+” không cần xử lý nữa\.$/)
     page.unmount()
   }
 })

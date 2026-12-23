@@ -33,7 +33,7 @@ test('value shapes describe a column without any of its values', () => {
 
 test('column-name rules: Kho vận assets and a vendor list', () => {
   assert.deepEqual(ruleProposal(KHO, shapesOf(ROWS, COLUMNS)), { thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: MAPPING, don_vi: '',
-    ly_do: 'Đề xuất theo tên cột (không dùng AI)', nguon: 'quy-tac' })
+    ly_do: 'Đề xuất theo tên cột.', nguon: 'quy-tac' })
   const mh = { view: 'mh_ncc', nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', cot: { ma_ncc: { thu_tu: 1 }, mst: { thu_tu: 2 }, ten: { thu_tu: 3 },
     sdt: { thu_tu: 4 }, email: { thu_tu: 5 }, stk: { thu_tu: 6 } } }
   assert.deepEqual(ruleProposal(mh, {}).khai_niem, { mst: 'Vendor.taxCode', ten: 'Vendor.name', sdt: 'Vendor.phone', email: 'Vendor.email', stk: 'Vendor.bankAccount' })

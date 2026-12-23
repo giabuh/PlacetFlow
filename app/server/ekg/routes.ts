@@ -8,7 +8,7 @@ import { HttpError } from '../errors.ts'
 import { isReview, varsOf } from '../requests/instances.ts'
 import { isSystemAdmin } from '../system/status.ts'
 import { expenseConfig } from './expense.ts'
-import type { EkgSyncResponse, ErrorWithDetail, FlowableTask, TaskImpactResponse } from './types.ts'
+import type { EkgSyncResponse, ErrorWithDetail, FlowableTask, ImpactSummaryResponse, TaskImpactResponse } from './types.ts'
 
 const enc = encodeURIComponent
 
@@ -42,6 +42,20 @@ app.get('/api/tasks/:id/impact', async (req): Promise<TaskImpactResponse> => {
   }
   if (!impact) throw new HttpError(422, 'Hồ sơ này chưa có số tiền hoặc đơn vị chịu chi hợp lệ')
   return impact
+})
+
+// The model's wording of the same figures, for a page that already shows them.
+app.get('/api/tasks/:id/impact/tom-tat', async (req): Promise<ImpactSummaryResponse> => {
+  const { task, vars } = await expenseTask(ctx, req)
+  let found: ImpactSummaryResponse | null
+  try {
+    found = await ekg.summaryFor(req.user, task, vars)
+  } catch (e) {
+    req.log.error({ err: e, detail: (e as ErrorWithDetail).detail, task: task.id }, 'impact summary failed')
+    throw new HttpError(503, 'Chưa viết được câu tóm tắt')
+  }
+  if (!found) throw new HttpError(422, 'Hồ sơ này chưa có số tiền hoặc đơn vị chịu chi hợp lệ')
+  return found
 })
 
 // After a CSV import, without waiting for the next sync.
