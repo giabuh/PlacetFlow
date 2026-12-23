@@ -6,6 +6,7 @@ import { taskDetail } from '../../../../dev/fixtures.ts'
 import { apiError } from '../../../core/api-error.ts'
 import { RUN } from '../../../core/run.ts'
 import { forgetForms } from '../keep-forms.ts'
+import { answersOf } from '../step-answers.ts'
 
 beforeEach(() => forgetForms())
 const open = async (callApi: (path: string) => unknown, props: object = {}) => {
@@ -46,5 +47,14 @@ test("the sender's own supplement is answered on the page of the request", async
   const page = await open(() => ({ ...taskDetail('task-supp'), processInstanceId: 'pi-2' }), { onRequest: (id: string) => { to.push(id) } })
   assert.deepEqual(to, ['pi-2'])
   assert.doesNotMatch(page.text, /Gửi bổ sung/)
+  page.unmount()
+})
+
+test('what is kept of a step does not carry the name only the list gave', async () => {
+  const page = await open((path) => path === '/tasks/task-1' ? { ...taskDetail('task-staff-0'), id: 'task-1', title: undefined } : {}, { title: 'TS-001 An' })
+  ;(page.need('f-lop').props['onUpdate:modelValue'] as (v: string) => void)('A1')
+  await page.settle()
+  assert.equal(answersOf('task-1')!.title, '')
+  assert.equal(answersOf('task-1')!.values.lop, 'A1')
   page.unmount()
 })

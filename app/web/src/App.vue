@@ -257,6 +257,7 @@ const toInbox = () => {
   // Why a step closed is told on the inbox.
   if (route.value.name === 'task' && !closedStep.value) {
     if (tu === 'home') return navigate(tu)
+    if (tu === 'operations') return navigate(tu, {}, { 'quy-trinh': route.value.query['quy-trinh'] })
   }
   navigate('tasks', {}, inboxQuery.value)
 }
@@ -383,8 +384,8 @@ const links = computed(() => accountLinks(portal.value))
 // The way back of a page below the first level: where it was opened from, by its name.
 const back = computed(() => {
   const { name, params: { key }, query: { tu, mot } } = route.value
-  const to = (id: 'home' | 'mine' | 'tasks' | 'catalog' | 'hopDen', query: RouteQuery = {}) => ({ label: pages()[id].title, href: routeOf(id, {}, query) })
-  if (name === 'task') return tu === 'home' ? to('home') : to('tasks', inboxQuery.value)
+  const to = (id: 'home' | 'mine' | 'tasks' | 'catalog' | 'hopDen' | 'operations', query: RouteQuery = {}) => ({ label: pages()[id].title, href: routeOf(id, {}, query) })
+  if (name === 'task') return tu === 'home' ? to('home') : tu === 'operations' ? to('operations', { 'quy-trinh': route.value.query['quy-trinh'] ?? '' }) : to('tasks', inboxQuery.value)
   if ((name === 'start' && mot === key) || (name === 'track' && mot)) return { label: T('hopViec'), href: routeOf('tasks', {}, { 'quy-trinh': mot }) }
   if (name === 'start') return to(tu === 'home' ? 'home' : 'catalog')
   if (name === 'track') return tu === 'tasks' ? to('tasks', inboxQuery.value) : tu === 'home' ? to('home') : to('mine', mineQuery.value)

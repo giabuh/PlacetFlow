@@ -55,6 +55,9 @@ const props = defineProps({
   factsLast: Boolean,
   // Open inside the sender's own request (RequestTrack.vue): the page around it says what was asked, of which request, and what came of it.
   inRequest: Boolean,
+  // The name the case has in the list; a confirmation has it only there. Not a part of the task: what is kept of a step that closed must
+  // not name a case the person may no longer see.
+  listed: String,
   // The case this step belongs to, when it is open around it.
   record: Object as PropType<{ id: string; title: string }>,
 })
@@ -76,7 +79,7 @@ const { proposal, proposalError, proposalLoading, impact, impactError, impactLoa
 const rule = computed(() => ruleVerdict(props.task.rule))
 const review = computed(() => reviewOf({ rule: rule.value, impact: impact.value, ai: props.task.ai, changes: props.task.changes, reply: props.task.revisions?.at(-1)?.reply, escalation: props.task.escalation, issueError: props.task.issueError }))
 
-const caseTitle = computed(() => caseTitleOf(props.task, props.record))
+const caseTitle = computed(() => caseTitleOf(props.task, props.record ?? (props.listed ? { title: props.listed } : undefined)))
 const facts = computed(() => [caseTitle.value, props.task.amount ? money(props.task.amount) : '', props.task.initiator ? senderName(props.task) : ''].filter(Boolean).join(' · '))
 
 const over = ref(false)

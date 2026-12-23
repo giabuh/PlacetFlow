@@ -43,7 +43,7 @@ const openList = computed(() => listBehind(app.value, OPEN, board.value?.open ??
 
 const assigned = computed(() => props.tasks?.filter(row => row.processKey === selectedKey.value) ?? [])
 const waiting = computed(() => assigned.value.length)
-const openAssigned = (viec?: string) => viec ? navigate('task', { id: viec }) : navigate('tasks', {}, { 'quy-trinh': selectedKey.value })
+const openAssigned = (viec?: string) => viec ? navigate('task', { id: viec }, { tu: 'operations', 'quy-trinh': selectedKey.value }) : navigate('tasks', {}, { 'quy-trinh': selectedKey.value })
 
 // Đường đi thực tế of the selected process's latest version, opened on demand; another process closes it.
 const paths = ref<ThayDoiDuongDiResponse | null>(props.paths ?? null)

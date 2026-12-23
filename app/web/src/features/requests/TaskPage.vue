@@ -35,7 +35,7 @@ const load = () => run('Đang mở…', async () => {
     if (props.id !== id) return
     // The sender answers on the page of their request, whichever link brought them to the step.
     if (found.mode === 'supplement' && found.processInstanceId) return emit('request', found.processInstanceId)
-    task.value = { ...found, title: found.title ?? props.title } // a confirmation has its name only in the list
+    task.value = found
   } catch (e) {
     const { status, body } = e as ApiError, gone = [403, 404].includes(status)
     if (gone) settle(id, await readCase(props.callApi, answersOf(id)?.from))
@@ -46,7 +46,7 @@ watch(() => props.id, load, { immediate: true })
 </script>
 
 <template>
-  <TaskDetail v-if="shown" :key="shown.id" :task="shown" :busy="busy" :call-api="callApi" @back="emit('back')" @done="emit('done', $event)" />
+  <TaskDetail v-if="shown" :key="shown.id" :task="shown" :listed="title" :busy="busy" :call-api="callApi" @back="emit('back')" @done="emit('done', $event)" />
   <div v-else-if="problem" class="flex flex-col gap-4">
     <UiPanel v-if="problem.gone" flush>
       <UiEmpty icon="circle-check" title="Việc này không còn chờ bạn" :text="problem.text">
