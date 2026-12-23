@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { SentenceChange } from '../canvas/sentences.ts'
 import type { Shown } from '../workspaces/shown.ts'
 import type { GwOptions, IdpOptions } from '../infra/platform.ts'
 import type { ChatFn, ChatMessage, ChatOptions, ChatReply, ChatTool } from '../ai/types.ts'
@@ -1162,6 +1163,15 @@ export type QuyCheSoSanhResponse = {
   }>
 }
 
+// phienBan: the version it would become. soSanh: against the version in force, null for a first one.
+export type QuyCheXemTruocResponse = {
+  ma: string
+  ten: string
+  phienBan: number
+  dieu: Array<{ ref: string; tieuDe: string; noiDung: string }>
+  soSanh: QuyCheSoSanhResponse['dieu'] | null
+}
+
 export type MoPhongFormResponse = {
   ref: string
   nam: number
@@ -1294,6 +1304,7 @@ export type ThayDoiImpactResponse = {
     dangCho: number
   }>
   luat: RuleTableDiff[]
+  cau: SentenceChange[] | null // the sentences that changed; null when one of the two cannot be read as a drawing
   thayDoiKhac: boolean | null
   dangChay: {
     tong: number

@@ -6,6 +6,9 @@ import type { CatalogPlugin, ProcessSpec, SpecApproval, SpecDecision } from '../
 import type { PluginManifest } from '../../server/plugins/types.ts'
 import type { FlowGraphJson, FlowGraphJsonEdge, FlowGraphJsonNode } from '../../server/workflow/types.ts'
 import { SOURCES } from '../../test/support/test-sources.ts'
+import { wayOf, type SentenceCtx } from '../../server/canvas/sentences.ts'
+import type { CanvasGraph } from '../../server/canvas/types.ts'
+import { wordsFrom } from '../../server/org/terms.ts'
 import { apiError, type ApiError } from '../src/core/api-error.ts'
 import { adminProcess, adminProcesses, manages, roles } from './fixtures.ts'
 import { catalogOperations } from '../../server/plugins/operations.ts'
@@ -32,7 +35,11 @@ const SPECS: Record<string, ProcessSpec> = Object.fromEntries([COMPANY, LEDGER, 
 const VIEW_ONLY_KEY = 'de-nghi-chung'
 const OTHER_GROUP = 'Quy trình này do nhóm khác quản lý'
 type AdminHealth = { deadLetters: number; oldestReviewDays: number | null } | null
-const row = (key: string, name: string, hasSpec: boolean, health: AdminHealth) => ({ key, name, version: 4, deployedAt: new Date(Date.now() - 864e5).toISOString(), running: 3, managers: ['ctsv'], hasSpec, health })
+// The line of the list, by the server's own sentences.
+export const wayIn = (graph: CanvasGraph) => wayOf(graph, { roles: roles(), sources: Object.values(SOURCES) as unknown as SentenceCtx['sources'], words: wordsFrom(null) })
+const SENDS = 'Sinh viên gửi → Phòng Công tác sinh viên duyệt'
+export const stoppedKeys = new Set<string>()
+const row = (key: string, name: string, hasSpec: boolean, health: AdminHealth) => ({ way: 'Nhân viên gửi → Trưởng đơn vị của người gửi duyệt → Ban Giám đốc duyệt', stopped: stoppedKeys.has(key), key, name, version: 4, deployedAt: new Date(Date.now() - 864e5).toISOString(), running: 3, managers: ['ctsv'], hasSpec, health })
 
 // The enabled plugins, picked as server/builder/catalog.ts picks them.
 export const pluginManifests = [MST_CHECK, TRAINING] as PluginManifest[]
@@ -62,7 +69,7 @@ export function specRefusal(key: string, who: string): ApiError | null {
 export const STRIPPED = 'Tệp BPMN khác với quy trình dựng từ bản thiết kế'
 export const conflictBody = (version: number | null) => ({ message: version === null ? 'Quy trình đã bị xóa khỏi nền tảng' : `Quy trình đã có phiên bản ${version} mới hơn bản bạn đang sửa`, version })
 export const adminRows = (who: string) => [
-  ...adminProcesses(who).map((p) => ({ ...p, hasSpec: true, health: { deadLetters: 0, oldestReviewDays: null } as AdminHealth })),
+  ...adminProcesses(who).map((p) => ({ ...p, way: SENDS, stopped: stoppedKeys.has(p.key), hasSpec: true, health: { deadLetters: 0, oldestReviewDays: null } as AdminHealth })),
   ...(manages(who, ['ctsv']) ? [{ ...row(COMPANY.key, COMPANY.name, true, { deadLetters: 0, oldestReviewDays: 1 }), refusals: ['Bước "Trưởng phòng duyệt" có nhiều đường ra có thể đi cùng lúc: hãy nối tới một rẽ nhánh rồi mới chia đường'], fixIn: 'file' as const }, { ...row(LEDGER.key, LEDGER.name, true, { deadLetters: 2, oldestReviewDays: 5 }), refusals: ['Đường "Hết giờ" của bước "Trưởng phòng duyệt" dẫn tới bước "Cấp văn bản" khi chưa ai duyệt: hãy nối đường này tới một bước duyệt khác hoặc tới kết quả không được duyệt'] }, row('de-nghi-chung', 'Đề nghị chung', false, null)] : []),
 ]
 

@@ -476,7 +476,7 @@ onBeforeUnmount(() => {
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />
     <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" :username="user.username" />
     <Registers v-if="route.name === 'registers'" :admin="roles.includes('quan-tri-quy-trinh')" :roles="roleCatalog ?? []" :user="user.username" />
-    <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :roles="roleCatalog" :busy="busy" />
+    <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :busy="busy" />
     <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? route.query['ung-dung'] ?? 'moi'" :process-key="route.params.key" :app-id="route.query['ung-dung']" :describe="route.query['mo-ta']" :draft="route.query.nhap" :server-draft="route.query['ban-nhap']" :focus-field="route.query.muc" :user-roles="roles" :username="user.username" :busy="busy" />
     <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />
     <Units v-if="route.name === 'units' && allowed" :busy="busy" @changed="loadRoles" />

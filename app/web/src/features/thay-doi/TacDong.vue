@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- What a change of a process touches (spec 6, C4): steps, decision rows, regulation clauses, open requests and their units.
-     The answer of GET /api/thay-doi/:key (two deployed versions) or POST /api/thay-doi/:key/nhap (a canvas draft); shown in
-     the canvas deploy confirm and from the process list. canvasLink: offer "Mở khung vẽ" (process admins). -->
+     The answer of GET /api/thay-doi/:key (two deployed versions) or POST /api/thay-doi/:key/nhap (a canvas draft); shown from the process
+     list, sentences first and the tables under "Chi tiết", and in the canvas confirm, which says the sentences itself. canvasLink: offer
+     the way to the process (its administrators). -->
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
 import type { ThayDoiImpactResponse } from '../../../../server/ekg/types.ts'
@@ -11,15 +12,17 @@ import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
+import SentenceChanges from '../canvas/components/SentenceChanges.vue'
 import { summary, changeBadge, linkBadge, stepDetail } from './thay-doi.ts'
 
 type VersionSide = { loai: 'phien-ban' | 'nhap'; phienBan?: number; baseVersion?: number; cu?: boolean }
 type ThayDoiImpactView = Omit<ThayDoiImpactResponse, 'truoc' | 'sau'> & { truoc: VersionSide; sau: VersionSide }
 
-// sentence: the summary line (off where the host already shows it, as the deploy confirm does).
+// sentence: the summary and the changed sentences (off where the host already shows them, as the deploy confirm does).
 const props = defineProps({ result: Object as PropType<ThayDoiImpactView | null>, canvasLink: Boolean, sentence: { type: Boolean, default: true } })
 const line = computed(() => summary(props.result))
-const afterNote = computed(() => (props.result?.sau.loai === 'nhap' ? `bản nháp trên khung vẽ (dựa trên phiên bản ${props.result.sau.baseVersion})` : `phiên bản ${props.result?.sau.phienBan}`))
+const afterNote = computed(() => (props.result?.sau.loai === 'nhap' ? `bản nháp (dựa trên phiên bản ${props.result.sau.baseVersion})` : `phiên bản ${props.result?.sau.phienBan}`))
 const stepCols = [
   { key: 'ten', label: 'Bước', primary: true },
   { key: 'trangThai', label: 'Thay đổi' },
@@ -28,7 +31,7 @@ const stepCols = [
 ]
 const stepRows = computed(() => (props.result?.buoc ?? []).map((s) => ({ ...s, chiTiet: stepDetail(s) })))
 const ruleCols = [
-  { key: 'bang', label: 'Bảng luật', primary: true },
+  { key: 'bang', label: 'Bảng quy tắc', primary: true },
   { key: 'trangThai', label: 'Thay đổi' },
   { key: 'truoc', label: 'Trước', class: 'min-w-60 whitespace-normal' },
   { key: 'sau', label: 'Sau', class: 'min-w-60 whitespace-normal' },
@@ -58,14 +61,15 @@ const unitCols = [
     </template>
 
     <template v-if="result">
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-fog">
-        <span>{{ result.name }}: phiên bản {{ result.truoc.phienBan }} so với {{ afterNote }}</span>
-        <a v-if="canvasLink" class="font-medium text-blue-deep underline" :href="routeOf('canvasOpen', { key: result.key })">Mở khung vẽ</a>
-      </div>
+      <a v-if="canvasLink" class="self-start text-small font-medium text-blue-deep underline" :href="routeOf('canvasOpen', { key: result.key })">Mở {{ t('quyTrinh') }}</a>
+      <SentenceChanges v-if="sentence && result.cau?.length" :changes="result.cau" />
       <UiAlert v-if="result.sau.cu" tone="wait">Bản nháp dựa trên phiên bản {{ result.sau.baseVersion }}, đã có phiên bản {{ result.truoc.phienBan }}</UiAlert>
-      <UiAlert v-if="result.thayDoiKhac">Còn thay đổi khác (biểu mẫu, điều kiện trên mũi tên, nguồn dữ liệu) mà trang này chưa liệt kê.</UiAlert>
+      <UiAlert v-if="result.thayDoiKhac && !result.cau?.length">Còn thay đổi khác (biểu mẫu, điều kiện trên mũi tên, nguồn dữ liệu) mà trang này chưa liệt kê.</UiAlert>
       <UiAlert v-if="result.limited" tone="wait">Danh sách quá dài nên số liệu mới chỉ tính một phần.</UiAlert>
 
+      <component :is="sentence ? UiDisclosure : 'div'" v-bind="sentence ? { summary: 'Chi tiết' } : {}">
+      <div class="flex flex-col gap-4">
+      <p class="text-small text-fog">{{ result.name }}: phiên bản {{ result.truoc.phienBan }} so với {{ afterNote }}</p>
       <UiPanel flush title="Bước">
         <UiTable :columns="stepCols" :rows="stepRows" row-key="id" :page-size="20" empty="Không có bước nào.">
           <template #cell-ten="{ row }"><span class="font-medium">{{ row.ten }}</span></template>
@@ -73,8 +77,8 @@ const unitCols = [
         </UiTable>
       </UiPanel>
 
-      <UiPanel flush title="Luật">
-        <UiTable :columns="ruleCols" :rows="ruleRows" row-key="id" :page-size="20" empty="Không có dòng luật nào thay đổi.">
+      <UiPanel flush title="Quy tắc">
+        <UiTable :columns="ruleCols" :rows="ruleRows" row-key="id" :page-size="20" empty="Không có quy tắc nào thay đổi.">
           <template #cell-trangThai="{ row }"><UiBadge :tone="changeBadge(row.trangThai).tone">{{ changeBadge(row.trangThai).text }}</UiBadge></template>
         </UiTable>
       </UiPanel>
@@ -106,6 +110,8 @@ const unitCols = [
         <UiTable v-if="result.donVi" class="mt-3" :columns="unitCols" :rows="result.donVi" row-key="ma" :page-size="10" :empty="`Không có ${t('donVi')} nào.`" />
         <p v-else class="mt-3 text-small text-fog">{{ T('quyTrinh') }} này không ghi {{ t('donVi') }} chịu chi phí nên không chia theo {{ t('donVi') }}.</p>
       </UiPanel>
+      </div>
+      </component>
     </template>
   </div>
 </template>

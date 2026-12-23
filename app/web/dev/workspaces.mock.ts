@@ -5,13 +5,13 @@
 // how cases open and are listed, ?chuaRo=1: the first answer to a new case is lost, ?gap=1: twice as many applications, ?ungdung=<n>: exactly n of them, ?muon=1: someone else finishes the step first,
 // ?tep=1: photos, a signature and a file in the first form (?tep=hong: they do not open),
 // ?long=1: long names for applications and their cases (and for the organization's words).
-import type { CanvasField } from '../../server/canvas/types.ts'
+import type { CanvasField, CanvasGraph } from '../../server/canvas/types.ts'
 import type { HandledRequestItem, ProcessCatalogItem, RequestListItem, RequestTimelineResponse, TaskDetailResponse, TaskSummary } from '../../server/requests/types.ts'
 import { requestGuidance } from '../../server/requests/assistance.ts'
 import { whoDecides } from '../../server/requests/level-up.ts'
 import { flowOf, resolveApp, type ResolvedBlock } from '../../server/studio/app.ts'
 import { applicationTemplates } from '../../server/studio/templates.ts'
-import { views, type Block, type Workspace } from '../../server/studio/workspace.ts'
+import { defaultWorkspace, views, type Block, type Workspace } from '../../server/studio/workspace.ts'
 import type { MeasurePage, RecordDetail, RecordPage, RecordRow, RecordValue, WorkspaceSummary, WorkspaceView } from '../../server/workspaces/types.ts'
 import { apiError } from '../src/core/api-error.ts'
 import { showDay } from '../../server/workflow/day.ts'
@@ -82,15 +82,21 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   const nth = (i: number) => { const t = applicationTemplates[i % applicationTemplates.length]!, turn = Math.floor(i / applicationTemplates.length) + 1; return turn === 1 ? t : { ...t, id: `${t.id}-${turn}`, name: `${t.name} ${turn}` } }
   const kinds = wanted !== null ? Array.from({ length: Number(wanted) }, (_, i) => nth(i)) : params.has('gap') ? [...applicationTemplates, ...applicationTemplates.map((t) => ({ ...t, id: t.id + '-2', name: t.name + ' 2' }))] : applicationTemplates
   const long = params.has('long')
+  // One application as the pages, the lists and the catalog read it. fresh: this account put it into use in this session.
+  function entry(id: string, name: string, description: string, graph: CanvasGraph, w: Workspace, fresh = false) {
+    const flow = flowOf(graph)
+    const inputs = (step: string): CanvasField[] => (graph.nodes.find((x) => x.id === step)?.props as { fields?: CanvasField[] } | undefined)?.fields ?? []
+    const start = inputs(graph.nodes.find((x) => x.kind === 'start')!.id)
+    const item: ProcessCatalogItem = { workspace: w, id: `${id}:1:mock`, key: id, name, description, department: '', starters: graph.process.starters ?? [], document: null, congKhai: null,
+      fields: start.map(formField), steps: flow.steps.map((s) => ({ id: s.id, name: s.name, state: 'next' })) }
+    return { id, app: resolveApp(flow, w), flow, w, inputs, start, cases: [] as Case[], item, graph, fresh, stopped: false }
+  }
   const apps = known ? kinds.map((k, n) => {
     const t = long ? { ...k, name: `${k.name} dành cho các chi nhánh và điểm làm việc ở xa` } : k
     const graph = t.create({ manager: MANAGER, starter: STARTER, steps: t.steps.map((_, i) => i % 2 ? OTHERS : MINE) })
     graph.process.name = t.name
     if (params.has('tep')) (graph.nodes.find((x) => x.kind === 'start')!.props as { fields: CanvasField[] }).fields.push(...FILES)
-    const flow = flowOf(graph)
-    const inputs = (id: string): CanvasField[] => (graph.nodes.find((x) => x.id === id)?.props as { fields?: CanvasField[] } | undefined)?.fields ?? []
-    const start = inputs(graph.nodes.find((x) => x.kind === 'start')!.id)
-    const number = start.find((f) => f.type === 'long')
+    const number = (graph.nodes.find((x) => x.kind === 'start')!.props as { fields: CanvasField[] }).fields.find((f) => f.type === 'long')
     const w: Workspace = structuredClone(graph.process.workspace!)
     const view = views.find((v) => v === params.get('xem'))
     const open = (['page', 'panel', 'dialog'] as const).find((o) => o === params.get('mo'))
@@ -99,7 +105,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     w.open = open ?? (['panel', 'page', 'dialog', 'page'] as const)[n % 4]!
     w.palette = (['blue', 'teal', 'indigo'] as const)[n % 3]!
     if (t.id === 'nhap-kho' && number) w.pages.push({ id: 'bao-cao', kind: 'custom', title: 'Báo cáo', audience: [], nav: true, blocks: report(number.id) })
-    const app = resolveApp(flow, w)
+    const made = entry(t.id, t.name, t.summary, graph, w), { app, flow, inputs, start } = made
     if (t.id === 'nhap-kho') for (const p of app.pages) p.blocks.push(...linked(p, start, flow.steps[0]!.fields[0]!.id))
     const count = params.has('empty') ? 0 : params.has('many') ? 400 : 26
     const cases = Array.from({ length: count }, (_, i): Case => {
@@ -113,18 +119,18 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
         values: Object.fromEntries([...start, ...handled.flatMap((s) => inputs(s.id))].filter((f) => f.id !== 'title').map((f) => [f.id, valueOf(f, i, now)])),
         past: handled.map((s, k) => ({ at: at + (k + 1) * 0.02 * DAY, step: s.name, by: k % 2 ? 'nv.khac' : me })) }
     })
-    const item: ProcessCatalogItem = { workspace: w, id: `${t.id}:1:mock`, key: t.id, name: t.name, description: t.summary, department: '', starters: [STARTER], document: null, congKhai: null,
-      fields: start.map(formField), steps: flow.steps.map((s) => ({ id: s.id, name: s.name, state: 'next' })) }
-    return { id: t.id, app, flow, w, inputs, start, cases, item }
+    return { ...made, cases }
   }) : []
   type App = typeof apps[number]
+  const maySend = (a: App) => !a.stopped && (a.fresh ? !a.graph.process.starters || a.graph.process.starters.some((r) => roles.includes(r)) : !manager)
 
   function formField(f: CanvasField) {
     return { id: f.id, name: f.name, type: ['long', 'date', 'enum'].includes(f.type) ? f.type : 'string', required: f.required, readable: true, writable: true,
       ...(f.type === 'enum' && { enumValues: f.values!.map(({ id, name }) => ({ id, name })) }), ...(!['string', 'long', 'date', 'enum', 'file'].includes(f.type) && { device: f.type as 'photo' }) }
   }
   // ?moiBuoc=1: every step waits for this person, so one that closes opens the next.
-  const mayDo = (a: App, c: Case) => !manager && c.outcome === 'open' && (params.has('moiBuoc') || c.step % 2 === 0)
+  const mayDo = (a: App, c: Case) => (a.fresh ? c.outcome === 'open' && !!(a.graph.nodes.find((x) => x.id === a.flow.steps[c.step]!.id)!.props as { groups?: string[] }).groups?.some((g) => roles.includes(g))
+    : !manager && c.outcome === 'open' && (params.has('moiBuoc') || c.step % 2 === 0))
   const sees = (a: App, c: Case) => manager || c.by === me || mayDo(a, c) || c.past.some((p) => p.by === me)
   const takenBack = (c: Case) => c.outcome === 'withdrawn' ? [{ at: iso(c.since), text: 'Rút lại đề nghị' }] : []
   const varsOf = (a: App, c: Case) => ({ initiator: me, approvalTrail: JSON.stringify(a.flow.steps.slice(0, c.step).filter((s) => s.kind === 'review').map((s) => ({ step: s.name, decision: 'duyet' }))) })
@@ -136,7 +142,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     return { id: c.id, title: c.title, step: step && { id: step.id, name: step.name }, outcome: c.outcome, ending: endingOf(a, c), startedAt: iso(c.at), since: step ? iso(c.since) : null, endedAt: step ? null : iso(c.since),
       mine: c.by === me, taskId: mayDo(a, c) ? `wt-${c.id}-${c.step}` : null, values: { title: c.title, ...shown } }
   }
-  const summary = (a: App): WorkspaceSummary => ({ key: a.id, name: a.app.name, subject: a.app.subject, create: a.app.create, palette: a.w.palette, waiting: a.cases.filter((c) => mayDo(a, c)).length, canStart: !manager, manage: manager })
+  const summary = (a: App): WorkspaceSummary => ({ key: a.id, name: a.app.name, subject: a.app.subject, create: a.app.create, palette: a.w.palette, waiting: a.cases.filter((c) => mayDo(a, c)).length, canStart: maySend(a), manage: a.fresh || manager })
   const pageOf = (a: App, query: URLSearchParams): RecordPage => {
     const scope = query.get('scope') ?? 'all', stages = query.get('stage')?.split(',') ?? [], q = (query.get('q') ?? '').toLocaleLowerCase('vi')
     const rows = a.cases.filter((c) => sees(a, c)).map((c) => rowOf(a, c)).filter((r) => scope === 'all' || (scope === 'mine' ? r.mine : scope === 'waiting' ? r.taskId : r.outcome !== 'open'))
@@ -207,7 +213,15 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     })),
     requests: (): RequestListItem[] => apps.flatMap((a) => a.cases.filter((c) => c.by === me).slice(0, 4).map((c) => ({ owner: me, process_instance_id: c.id, process_key: a.id, title: c.title, created_at: iso(c.at), process: a.app.name, status: statusOf(a, c),
       done: c.outcome !== 'open', running: false, comment: null, taskId: null, escalation: null, guidance: requestGuidance(c.outcome === 'open' ? {} : { endTime: iso(c.since), endActivityId: { approved: 'end-approved', rejected: 'end-rejected', cancelled: null, withdrawn: null }[c.outcome], deleteReason: c.outcome === 'withdrawn' ? WITHDRAWN : null }, varsOf(a, c), null, { hoSo: a.app.subject }, { hasIssue: false }), revisions: [] }) as RequestListItem)),
-    processes: (): ProcessCatalogItem[] => manager ? [] : apps.map((a) => a.item),
+    processes: (): ProcessCatalogItem[] => apps.filter(maySend).map((a) => a.item),
+    // What an administrator does here: puts an application into use, stops one and lists them.
+    publish(key: string, graph: CanvasGraph) {
+      const next = entry(key, graph.process.name, graph.process.description, graph, graph.process.workspace ?? defaultWorkspace(), true), at = apps.findIndex((a) => a.id === key)
+      if (at < 0) apps.push(next)
+      else apps[at] = { ...next, cases: apps[at]!.cases }
+    },
+    intake(key: string, open: boolean): boolean { const a = apps.find((x) => x.id === key); if (a) a.stopped = !open; return !!a },
+    deployed: (key: string) => { const a = apps.find((x) => x.id === key)!; return { stopped: a.stopped, graph: a.graph } },
     owns: (route: string, body: unknown): boolean => route === '/registers/so-mau/match' || route === '/workspaces' || route.startsWith('/workspaces/') || route.startsWith('/tasks/wt-') || (/^\/requests\/[\w-]+\/(timeline|withdraw)$/.test(route) && !!caseOf(route.split('/')[2]!))
       || route === '/requests/sent' || (['/requests', '/agent/preflight'].includes(route) && apps.some((a) => a.item.id === (body as { processId?: string } | undefined)?.processId)),
     respond(route: string, get: boolean, body: unknown, query: string): unknown {
@@ -274,7 +288,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       const a = apps.find((x) => x.id === key)
       if (!a) throw apiError(404, { message: 'Không tìm thấy ứng dụng' })
       if (route.split('/').length === 3) return { ...summary(a), definition: a.item.id, open: a.w.open, steps: a.flow.steps.map(({ id, name, kind }) => ({ id, name, kind })),
-        pages: a.app.pages.filter((p) => !manager || p.kind !== 'create'), ...(!manager && RECORDS[a.id] && { record: RECORDS[a.id] }) } satisfies WorkspaceView
+        pages: a.app.pages.filter((p) => a.fresh || !manager || p.kind !== 'create'), ...(!manager && RECORDS[a.id] && { record: RECORDS[a.id] }) } satisfies WorkspaceView
       if (route.endsWith('/measure')) return measureOf(a, new URLSearchParams(query))
       if (!id) return pageOf(a, new URLSearchParams(query))
       const c = a.cases.find((x) => x.id === id)

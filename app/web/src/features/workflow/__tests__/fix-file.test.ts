@@ -64,9 +64,9 @@ test('the administration page offers the file only when the server says the canv
   }
   const inFile = await open({})
   assert.match(inFile, /Chọn tệp đã sửa/)
-  assert.doesNotMatch(inFile, /Mở trên khung vẽ/)
+  assert.doesNotMatch(inFile, /Mở để sửa/)
   const drawn = await open({ fixIn: undefined })
-  assert.match(drawn, /Mở trên khung vẽ/)
+  assert.match(drawn, /Mở để sửa/)
   assert.doesNotMatch(drawn, /Chọn tệp đã sửa/)
 })
 

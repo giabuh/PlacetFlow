@@ -4,10 +4,12 @@
 import { LINEAGE_ITEMS, lineageOf, summarize } from '../../server/insights/overview.ts'
 import { WITHDRAWN } from '../../server/workflow/progress.ts'
 import type { LineageResponse, OperationsBoardResponse, OverviewDays, OverviewInput, OverviewTableRow } from '../../server/insights/types.ts'
+import type { CanvasGraph } from '../../server/canvas/types.ts'
+import { wayIn } from './builder-fixtures.ts'
 import type { AdminProcessRow } from '../../server/workflow/types.ts'
 import type { RecordPage, WorkspaceSummary, WorkspaceView } from '../../server/workspaces/types.ts'
 
-type Source = { respond: (route: string, get: boolean, body: unknown, query: string) => unknown }
+type Source = { respond: (route: string, get: boolean, body: unknown, query: string) => unknown; deployed: (key: string) => { stopped: boolean; graph: CanvasGraph } }
 const HOUR = 3600_000
 
 export function figuresMock(source: Source) {
@@ -37,6 +39,7 @@ export function figuresMock(source: Source) {
       return { ...rest, computedAt: new Date().toISOString(), items: members.slice(0, LINEAGE_ITEMS), more: Math.max(0, members.length - LINEAGE_ITEMS), check: null }
     },
     processes: (): AdminProcessRow[] => mine().map(({ key, name }) => ({ key, name, version: 1, deployedAt: '2026-12-01T00:00:00Z', running: count(key, 'open'), managers: ['quan-tri-quy-trinh'], hasSpec: false, health: { deadLetters: 0, oldestReviewDays: null },
+      way: wayIn(source.deployed(key).graph), stopped: source.deployed(key).stopped,
       app: { pages: get<WorkspaceView>(`/workspaces/${key}`).pages.filter((p) => !p.generated).length } })),
   }
 }

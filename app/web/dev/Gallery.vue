@@ -26,6 +26,7 @@ import UiEmpty from '../src/ui/UiEmpty.vue'
 import UiFilterTabs from '../src/ui/UiFilterTabs.vue'
 import UiIcon from '../src/ui/UiIcon.vue'
 import UiIconButton from '../src/ui/UiIconButton.vue'
+import UiMenu from '../src/ui/UiMenu.vue'
 import UiInfo from '../src/ui/UiInfo.vue'
 import UiNotice from '../src/ui/UiNotice.vue'
 import UiPageHeader from '../src/ui/UiPageHeader.vue'
@@ -155,7 +156,7 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
     </section>
 
     <section class="flex flex-col gap-3">
-      <h2 class="font-display text-heading font-bold">Nút (UiButton), nút biểu tượng (UiIconButton), biểu tượng (UiIcon)</h2>
+      <h2 class="font-display text-heading font-bold">Nút (UiButton), nút biểu tượng (UiIconButton), menu (UiMenu), biểu tượng (UiIcon)</h2>
       <div v-for="size in (['md', 'sm'] as const)" :key="size" class="flex flex-wrap items-center gap-3">
         <UiButton v-for="v in variants" :key="v" :variant="v" :size="size">{{ v }} {{ size }}</UiButton>
         <UiButton variant="primary" :size="size" icon="plus">Tạo đề nghị</UiButton>
@@ -167,6 +168,7 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
       <div class="flex flex-wrap items-center gap-3">
         <UiIconButton icon="refresh-cw" label="Làm mới" variant="secondary" /><UiIconButton icon="ellipsis" label="Thao tác khác" /><UiIconButton icon="trash-2" label="Xóa dòng" variant="danger" />
         <UiIconButton icon="plus" label="Thêm" variant="primary" /><UiIconButton icon="x" label="Đóng" size="sm" /><UiIconButton icon="refresh-cw" label="Đang tải" loading /><UiIconButton icon="pencil" label="Sửa" disabled />
+        <UiMenu label="Thao tác khác với Nghỉ phép" :items="[{ id: 'edit', label: 'Sửa quy trình' }, { id: 'off', label: 'Đang khóa', disabled: true }, { id: 'drop', label: 'Xóa bản nháp', danger: true }]" />
       </div>
       <div class="flex flex-wrap gap-4 text-slate"><span v-for="n in icons" :key="n" class="flex items-center gap-1.5 text-micro"><UiIcon :name="n" />{{ n }}</span></div>
     </section>

@@ -17,7 +17,11 @@ import { definitionsInUse, managersFrom } from '../studio/generic-active.ts'
 import { parseXml } from '../workflow/bpmn.ts'
 import { checkGraphShape } from '../canvas/check.ts'
 import { prepareGraph } from '../canvas/model.ts'
-import { graphToPackage, meaningOf } from '../canvas/codec.ts'
+import { graphToPackage, meaningOf, packageToGraph } from '../canvas/codec.ts'
+import { changedSentences, ruleSentences, whoOf, type SentenceCtx } from '../canvas/sentences.ts'
+import { sentenceWords } from '../canvas/words.ts'
+import { availableTemplates } from '../workflow/templates.ts'
+import type { GwCall } from '../workflow/types.ts'
 import { loadSources } from '../sources/lookup.ts'
 import { processOf } from './sources.ts'
 import { dmnXml } from './dmn-cache.ts'
@@ -33,6 +37,7 @@ import type {
   ProcessShape,
   QuyCheLienKetRow,
   QuyCheRow,
+  RuleRowView,
   StepDiffItem,
   StepPick,
   ThayDoiDuongDiResponse,
@@ -60,6 +65,7 @@ type SidePackage = {
   bpmn: string
   dmns: Array<{ xml: string }>
   name: string
+  graph?: CanvasGraph // the draft itself, when that is what is compared
 }
 
 export function thayDoiRoutes(app: FastifyInstance, ctx: Ctx): void {
@@ -105,11 +111,24 @@ async function readVersion(svc: string, key: string, v: number, { head, noDmn = 
 const shapeFrom = (key: string, side: SidePackage): ProcessShape => shapeOf({ key, name: side.name, bpmn: side.bpmn, dmns: side.dmns })
 const meaning = (side: SidePackage): string | null => { try { return JSON.stringify(meaningOf({ bpmn: side.bpmn, dmns: side.dmns.map((d) => d.xml) })) } catch { return null } }
 
-const labels = (roles: Array<{ ma: string; ten: string }>) => {
+// The two sides in sentences, and the changed rows of the rule tables by the names people gave them. A side that is no drawing gives none.
+function inWords(before: SidePackage, after: SidePackage, sources: CanvasSources, words: SentenceCtx) {
+  try {
+    const read = (s: SidePackage) => s.graph ?? packageToGraph({ bpmn: s.bpmn, dmns: s.dmns.map(({ xml }, i) => ({ name: `bang-${i}.dmn`, xml })) }, { sources, templates: availableTemplates() }).graph
+    const [b, a] = [read(before), read(after)]
+    if (b.viewOnly || a.viewOnly) return null
+    const rows = (g: CanvasGraph) => new Map(g.tables.flatMap((x) => [...ruleSentences(g, x, words)].map(([id, text]) => [`${x.key}#${id}`, text] as const)))
+    // Who a step waits for when the group comes from the data, by the variable its definition names.
+    const who = new Map([b, a].flatMap((g) => g.nodes.flatMap((n) => ((n.kind === 'approval' || n.kind === 'staff') && n.props.groupFrom ? [[n.props.groupFrom, whoOf(n, g, words)] as const] : []))))
+    return { cau: changedSentences(b, a, words), truoc: rows(b), sau: rows(a), who }
+  } catch { return null }
+}
+
+const labels = (roles: Array<{ ma: string; ten: string }>, who?: Map<string, string>) => {
   const names = new Map(roles.map((r) => [r.ma, r.ten]))
   return (code: string): { ma: string; ten: string } => {
     const m = /^\$\{(.+)\}$/.exec(code)
-    return { ma: code, ten: m ? (m[1] === 'initiator' ? 'Người gửi' : `Theo dữ liệu: ${m[1]}`) : names.get(code) ?? code }
+    return { ma: code, ten: m ? (m[1] === 'initiator' ? 'Người gửi' : who?.get(m[1]) ?? `Theo dữ liệu: ${m[1]}`) : names.get(code) ?? code }
   }
 }
 
@@ -174,12 +193,16 @@ async function impact(svc: string, key: string, latest: ProcessInfo, before: Sid
   const [roles, links] = await Promise.all([gw<Array<{ ma: string; ten: string }>>(svc, '/data/vai_tro?select=ma,ten'),
     gw<QuyCheLienKetRow[]>(svc, `/data/quy_che_lien_ket?select=*&trang_thai=eq.dong-y&quy_trinh=eq.${enc(key)}`)])
   const [clauses, work] = await Promise.all([clausesOf(svc, links), openWork(svc, key, latest, diff.buoc)])
-  const [viewB, viewA] = [sideView(shapeB, labels(roles)), sideView(shapeA, labels(roles))]
+  const words = await sentenceWords(gw as unknown as GwCall, svc, ctx.log)
+  const said = words && inWords(before, after, words.sources as unknown as CanvasSources, words)
+  const label = labels(roles, said?.who), [viewB, viewA] = [sideView(shapeB, label), sideView(shapeA, label)]
   const buoc = diff.buoc.map((b) => ({ id: b.id, trangThai: b.trangThai, doi: b.doi, ten: b.sau?.ten ?? b.truoc!.ten,
     truoc: b.truoc && viewB(b.truoc), sau: b.sau && viewA(b.sau), dangCho: work.waiting.get(b.id) ?? 0 }))
+  const named = (rows: Map<string, string> | undefined, table: string, r: RuleRowView | null) => r && { ...r, text: rows?.get(`${table}#${r.id.slice(r.id.lastIndexOf('#') + 1)}`) ?? r.text }
+  const luat = diff.luat.map((x) => ({ ...x, dong: x.dong.map((d) => ({ ...d, truoc: named(said?.truoc, x.key, d.truoc), sau: named(said?.sau, x.key, d.sau) })) }))
   const [mB, mA] = [meaning(before), meaning(after)]
   const noChange = diff.buoc.every((b) => b.trangThai === 'giu') && !diff.luat.length
-  return { key, name: after.name, truoc, sau, buoc, luat: diff.luat, thayDoiKhac: mB === null || mA === null ? null : noChange && mB !== mA,
+  return { key, name: after.name, truoc, sau, buoc, luat, cau: said?.cau ?? null, thayDoiKhac: mB === null || mA === null ? null : noChange && mB !== mA,
     dangChay: work.dangChay, donVi: work.donVi,
     quyChe: clauseEffects({ links, clauses, before: shapeB.candidates, after: shapeA.candidates, diff }), limited: work.limited }
 }
@@ -228,7 +251,7 @@ app.post('/api/thay-doi/:key/nhap', { bodyLimit: BODY_LIMIT }, async (req): Prom
   if (prepared.process.key !== key) throw new HttpError(400, BAD)
   let pkg: { bpmn: string; dmns: Record<string, string> }
   try { pkg = graphToPackage(prepared, { sources }) as { bpmn: string; dmns: Record<string, string> } } catch { throw new HttpError(400, INCOMPLETE) }
-  const draft = { bpmn: pkg.bpmn, dmns: Object.values(pkg.dmns).map((xml) => ({ xml })), name: prepared.process.name || key }
+  const draft = { bpmn: pkg.bpmn, dmns: Object.values(pkg.dmns).map((xml) => ({ xml })), name: prepared.process.name || key, graph: prepared }
   return impact(svc, key, latest, base, draft, { loai: 'phien-ban', phienBan: head.def.version }, { loai: 'nhap', baseVersion, cu: (baseVersion as number) < head.def.version } as ThayDoiVersionLabel)
 }) as Promise<ThayDoiImpactResponse>)
 

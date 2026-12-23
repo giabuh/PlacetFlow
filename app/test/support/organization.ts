@@ -77,7 +77,7 @@ export async function organization(t: TestContext, { roles, books = [] }: { role
       }
       return answer
     }
-    if (part === 'repository' && kind === 'process-definitions' && method === 'PUT') { app.state.deployed.find((d) => d.id === id)!.suspended = (body as { action: string }).action === 'suspend'; return {} }
+    if (part === 'repository' && kind === 'process-definitions' && method === 'PUT') { app.state.deployed.find((d) => d.id === id)!.suspended = (body as unknown as { action: string }).action === 'suspend'; return {} }
     if (path.startsWith('/workflow/form/form-data?')) {
       const task = url.searchParams.get('taskId')
       if (!task) return { formProperties: form(elements(url.searchParams.get('processDefinitionId')!).start) }

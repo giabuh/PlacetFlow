@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { linkChip, statusLabel, statusTone, compareLine, changedOf, keptCount, unenforcedText, shownLinks, needsConfirm, registerBody, registerGap,
+import { linkChip, statusLabel, statusTone, affectedLine, changedOf, keptCount, unenforcedText, shownLinks, needsConfirm, registerBody, registerGap,
   simForm, simChanges, simHeadline, levelLabel, monthLabel, SIM_NOTE } from '../quy-che.ts'
 
 test('chip per link state', () => {
   assert.deepEqual(linkChip({ trangThai: 'dong-y', tinhTrang: 'ok' }), { text: 'Đã xác nhận', tone: 'good' })
   assert.deepEqual(linkChip({ trangThai: 'de-xuat', tinhTrang: 'ok' }), { text: 'Đề xuất', tone: 'info' })
   assert.deepEqual(linkChip({ trangThai: 'dong-y', tinhTrang: 'xem-lai' }), { text: 'Cần xem lại', tone: 'wait' })
-  assert.deepEqual(linkChip({ trangThai: 'dong-y', tinhTrang: 'mat' }), { text: 'Dòng luật không còn', tone: 'bad' })
+  assert.deepEqual(linkChip({ trangThai: 'dong-y', tinhTrang: 'mat' }), { text: 'Quy tắc không còn', tone: 'bad' })
   assert.equal(linkChip({ trangThai: 'de-xuat', tinhTrang: 'mat' }).text, 'Đề xuất')
 })
 
@@ -18,11 +18,8 @@ test('status labels and tones', () => {
   assert.equal(statusTone('?'), 'neutral')
 })
 
-test('comparison lines', () => {
-  assert.equal(compareLine({ ref: 'Điều 4', status: 'doi', anhHuong: [{ name: 'Đề nghị mua sắm', dangChay: 3 }] }), 'Điều 4 đã đổi → Đề nghị mua sắm (3 đang chạy)')
-  assert.equal(compareLine({ ref: 'Điều 4', status: 'doi', anhHuong: [{ name: 'A', dangChay: 3 }, { name: 'B', dangChay: 0 }] }), 'Điều 4 đã đổi → A (3 đang chạy), B (0 đang chạy)')
-  assert.equal(compareLine({ ref: 'Điều 7', status: 'them', anhHuong: [] }), 'Điều 7 thêm mới')
-  assert.equal(compareLine({ ref: 'Điều 2', status: 'bo' }), 'Điều 2 đã bỏ')
+test('what a changed clause touches', () => {
+  assert.equal(affectedLine([{ name: 'A', dangChay: 3 }, { name: 'B', dangChay: 0 }], 'hồ sơ'), 'Đang thực thi trong: A (3 hồ sơ đang xử lý), B')
 })
 
 test('changed and kept clauses', () => {
@@ -32,8 +29,8 @@ test('changed and kept clauses', () => {
 })
 
 test('unenforced count text', () => {
-  assert.equal(unenforcedText(6, 2), '6 điều, 2 điều chưa có luật thực thi')
-  assert.equal(unenforcedText(6, 0), '6 điều, đều đã có luật thực thi')
+  assert.equal(unenforcedText(6, 2), '6 điều, 2 điều chưa được thực thi')
+  assert.equal(unenforcedText(6, 0), '6 điều, đều đã được thực thi')
 })
 
 test('links shown and links needing a person', () => {
@@ -117,7 +114,7 @@ test('QuyChe.vue detail view as a leader is read-only; as a process admin it has
   const s = F.quyCheSeed()
   const provide = { [RUN]: async () => {}, [RELOAD]: ref(0) }
   const lead = await renderSfc('features/quy-che/QuyChe.vue', { userRoles: ['ban-giam-doc'], start: F.quyCheDetail('lead', s, s.ma) }, {}, provide)
-  assert.ok(lead.includes('Chưa có luật thực thi') && lead.includes('Đã xác nhận'))
+  assert.ok(lead.includes('Chưa có quy tắc hay bước duyệt nào thực thi') && lead.includes('Đã xác nhận'))
   for (const w of ['Đăng phiên bản mới', 'Đề xuất liên kết', 'Thêm liên kết', 'Xác nhận lại', 'Từ chối']) assert.ok(!lead.includes(w), w)
   assert.ok(lead.includes('aria-live="polite"'))
   const admin = await renderSfc('features/quy-che/QuyChe.vue', { userRoles: ['quan-tri-quy-trinh'], start: F.quyCheDetail('admin', s, s.ma) }, {}, provide)

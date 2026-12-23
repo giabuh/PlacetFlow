@@ -10,7 +10,7 @@ import type { GwOptions } from '../../infra/platform.ts'
 import { HttpError } from '../../errors.ts'
 import { clearDmnCache } from '../dmn-cache.ts'
 import { QueueFullError } from '../../infra/pdftext.ts'
-import type { QuyCheDetailResponse, QuyCheLienKetListResponse, QuyCheListResponse, QuyCheSaveResponse, QuyCheSoSanhResponse, QuyCheUngVienResponse } from '../types.ts'
+import type { QuyCheDetailResponse, QuyCheLienKetListResponse, QuyCheListResponse, QuyCheSaveResponse, QuyCheSoSanhResponse, QuyCheUngVienResponse, QuyCheXemTruocResponse } from '../types.ts'
 
 const read = (p: string): string => readFileSync(new URL(`../../../processes/${p}`, import.meta.url), 'utf8')
 const MUA = read('doanh-nghiep/mua-sam.bpmn20.xml') // managed by ban-giam-doc
@@ -203,7 +203,7 @@ test('manual link: stores hashes, detail shows state and unenforced; unmanaged p
   assert.equal((await call('POST', u, body({ loai: 'x' }))).statusCode, 400)
   const d = (await call('GET', '/api/quy-che/quy-che-chi-tieu')).json<QuyCheDetailResponse>()
   assert.deepEqual([d.phienBan, d.phienBans, d.chuaThucThi], [1, [1], ['Điều 2']])
-  assert.equal(d.dieu[0].lienKet[0].nhan.includes('r4'), true)
+  assert.equal(d.dieu[0].lienKet[0].nhan.includes('dòng 4'), true)
   // The clause text changes -> the link asks for a second look.
   await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V2 })
   assert.equal((await call('GET', '/api/quy-che/quy-che-chi-tieu')).json<QuyCheDetailResponse>().dieu[0].lienKet[0].tinhTrang, 'xem-lai')
@@ -237,6 +237,24 @@ test('ung-vien lists the candidates without the hash; so-sanh lists affected pro
   const by = Object.fromEntries(s.dieu.map((d) => [d.ref, d]))
   assert.deepEqual(by['Điều 1'].anhHuong, [{ key: 'mua-sam', name: 'Mua sắm', dangChay: 3 }])
   assert.deepEqual([by['Điều 2'].status, by['Điều 2'].anhHuong, by['Điều 3'].status], ['giu', [], 'them'])
+})
+
+test('a preview shows the split and what it would take away, and writes nothing', async (t) => {
+  const { db, call } = await harness(t, ADMIN)
+  const ask = async (text: string) => { const r = await call('POST', '/api/quy-che/xem-truoc', { ten: 'Quy chế chi tiêu', text }); assert.equal(r.statusCode, 200, r.body); return r.json<QuyCheXemTruocResponse>() }
+  const first = await ask(V1)
+  assert.deepEqual([first.phienBan, first.soSanh, first.dieu.map((d) => [d.ref, d.tieuDe])], [1, null, [['Điều 1', 'Thẩm quyền phê duyệt'], ['Điều 2', 'Hồ sơ']]])
+  assert.equal(db.rpc.length, 0)
+  await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
+  db.lk.push(confirmed({ quy_trinh: 'mua-sam' }))
+  const written = db.rpc.length
+  const next = await ask('Điều 2. Hồ sơ\nLưu hồ sơ.')
+  assert.equal(next.phienBan, 2)
+  assert.deepEqual(next.soSanh!.map((d) => [d.ref, d.status, d.anhHuong]), [['Điều 2', 'giu', []], ['Điều 1', 'bo', [{ key: 'mua-sam', name: 'Mua sắm', dangChay: 3 }]]])
+  assert.equal(db.rpc.length, written)
+  assert.equal((await call('POST', '/api/quy-che/xem-truoc', { ten: 'X', text: 'không có gì' })).statusCode, 400)
+  const leader = await harness(t, { username: 'gd', roles: ['ban-giam-doc'], token: 'u' })
+  assert.equal((await leader.call('POST', '/api/quy-che/xem-truoc', { ten: 'X', text: V1 })).statusCode, 403)
 })
 
 const confirmed = (o?: Record<string, unknown>) => ({ ma: 'quy-che-chi-tieu', ref: 'Điều 1', loai: 'buoc', quy_trinh: 'khac', dich: 'tpReview', trang_thai: 'dong-y', nguon: 'nguoi', bam_dieu: 'a', bam_dich: 'b', ...o })

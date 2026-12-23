@@ -6,7 +6,7 @@ import { created, enrollmentOnly, isApp, kindOf, type AnyDraft } from '../../ser
 import { same, sameGraph, type Scope } from '../../server/studio/generic.ts'
 import { example } from '../../server/studio/enrollment/manifest.ts'
 import { apiError } from '../src/core/api-error.ts'
-import { pluginManifests } from './builder-fixtures.ts'
+import { pluginManifests, wayIn } from './builder-fixtures.ts'
 import { roles } from './fixtures.ts'
 import { ownBook } from './registers.mock.ts'
 
@@ -28,12 +28,15 @@ const live = new Map<string, { revision: number; scope: Scope; source: AnyDraft;
 const halted = new Map<string, { token: string; scope: Scope; source: AnyDraft; done?: boolean }>()
 const pendingOf = (id: string) => { const p = halted.get(id); return p && !p.done ? p : null }
 
-export function studioMock(route: string, get: boolean, body: unknown, actor: string[]) {
+// The graph people use now, null for a draft and for the earlier enrollment applications.
+export const inUse = (id: string) => { const found = live.get(id)?.find((r) => r.revision === apps.get(id)?.active); return found && isApp(found.source) ? found.source.graph : null }
+
+export function studioMock(route: string, get: boolean, body: unknown, actor: string[], drop = false) {
   if (!actor.includes('quan-tri-quy-trinh')) throw apiError(403, { message: 'Bạn không có quyền quản trị.' })
   const input = (body ?? {}) as { id?: string; manifest?: unknown; revision?: number; source?: unknown; base?: number | null; scope?: Scope; target?: number; graph?: unknown; token?: string }
   if (route === '/admin/studio/preview') return portable(imported(input.manifest))
   if (route === '/admin/studio') {
-    if (get) return [...apps.values()].map(({ id, revision, active, source }) => ({ id, revision, active, name: source.graph.process.name, kind: kindOf(source).name,
+    if (get) return [...apps.values()].map(({ id, revision, active, source }) => ({ id, revision, active, name: source.graph.process.name, kind: kindOf(source).name, pages: source.graph.process.workspace?.pages.length ?? 0, way: wayIn(source.graph),
       edited: !!live.get(id)?.length && !sameGraph(source.graph, live.get(id)![0].source.graph) }))
     const again = apps.get(firstSaves.get(input.id ?? '') ?? '')
     if (again) return again
@@ -77,6 +80,11 @@ export function studioMock(route: string, get: boolean, body: unknown, actor: st
     releases: history.map(({ published_at, published_by, ...release }) => ({ ...kind.describe(release), published_at, published_by })),
   }
   if (get) return row
+  if (drop) {
+    if (row.active !== null) throw apiError(409, { message: 'Bản này đã được đưa vào sử dụng nên không xóa được. Hãy chọn Ngừng nhận hồ sơ mới.' })
+    apps.delete(id)
+    return { ok: true }
+  }
   if (row.revision !== input.revision) throw apiError(409, { message: 'Bản nháp đã thay đổi.' })
   const waiting = pendingOf(id)
   const activate = (source: AnyDraft, scope: Scope) => {
