@@ -127,12 +127,12 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
         <p v-if="timeline.status === 'Đã rút lại'" ref="withdrawn" tabindex="-1" class="max-w-prose focus:outline-none">Bạn đã rút lại {{ noun }} này. Không ai phải xử lý nữa.</p>
         <UiAlert v-if="timeline.paper" id="paper-news" :tone="timeline.paper.revoked ? 'error' : 'info'" class="mb-3">{{ timeline.paper.note }}</UiAlert>
         <UiStepCards v-if="timeline.steps.length" :steps="timeline.steps" :task-id="timeline.taskId" :busy="busy" @supplement="supplement($event)" />
-        <UiAlert v-for="o in orphans(timeline)" :key="o.seq" tone="error" class="mt-3">Niêm phong không khớp: {{ decisionLabel(o.decision) }} lúc {{ dateTime(o.at) }}</UiAlert>
-        <ul v-if="sealed(timeline).length" class="mt-3 flex flex-col gap-1.5" aria-label="Niêm phong quyết định">
+        <UiAlert v-for="o in orphans(timeline)" :key="o.seq" tone="error" class="mt-3">Bản ghi quyết định không khớp: {{ decisionLabel(o.decision) }} lúc {{ dateTime(o.at) }}</UiAlert>
+        <ul v-if="sealed(timeline).length" class="mt-3 flex flex-col gap-1.5" aria-label="Bản ghi quyết định">
           <li v-for="x in sealed(timeline)" :key="x.seal.seq" class="flex flex-wrap items-center gap-2 text-small">
             <span class="min-w-0 wrap-anywhere">{{ x.step.name }} · {{ decisionLabel(x.seal.decision) }}</span>
             <UiBadge :tone="sealBadge(x.seal).tone">{{ sealBadge(x.seal).text }}</UiBadge>
-            <a v-if="leader" class="text-blue-deep underline" :href="routeOf('hopDenChiTiet', { seq: x.seal.seq })">Xem niêm phong số {{ x.seal.seq }}</a>
+            <a v-if="leader" class="text-blue-deep underline" :href="routeOf('hopDenChiTiet', { seq: x.seal.seq })">Xem trong nhật ký quyết định<span class="sr-only">: {{ x.step.name }}</span></a>
           </li>
         </ul>
         <template #footer>

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the decision black box and the organization-by-date screens show, as plain functions of the BFF answers
+// What the decision log and the organization-by-date screens show, as plain functions of the BFF answers
 // (GET /api/hop-den, /api/hop-den/:seq, /api/theo-ngay, and `seals` of a request's timeline).
 import type { CanCuClause, HienThi, HopDenDetailResponse, RequestSeal, TheoNgayResponse } from '../../../../server/ekg/types.ts'
 import { money } from '../../core/format.ts'
@@ -72,13 +72,15 @@ export type CanCuViewResult =
   | { state: 'trong' | 'cu' | 'loi'; clauses: CanCuClause[] }
 
 const DECISION: Record<string, string> = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
+export const DECISIONS = Object.keys(DECISION)
+export const decisionTone = (d: string | null | undefined): string => ({ duyet: 'good', 'tu-choi': 'bad', 'bo-sung': 'wait' })[d as string] ?? 'neutral'
 export const decisionLabel = (d: string | null | undefined): string => DECISION[d as string] ?? String(d ?? '')
 
 // The three lines of a record's check, in the order the screen lists them.
 export const checkLines = (check: SealCheckInput): Array<{ text: string; ok: boolean }> => [
-  { text: 'Nội dung khớp mã băm', ok: check?.bamKhop === true },
-  { text: 'Khớp sổ ghi', ok: check?.soKhop === true },
-  { text: 'Chuỗi sổ ghi nguyên vẹn', ok: check?.chuoiKhop === true },
+  { text: 'Nội dung không đổi từ lúc quyết định', ok: check?.bamKhop === true },
+  { text: 'Khớp với dòng đã ghi trong sổ', ok: check?.soKhop === true },
+  { text: 'Các dòng trước đó trong sổ cũng không bị sửa', ok: check?.chuoiKhop === true },
 ]
 export const checkOk = (check: SealCheckInput): boolean => checkLines(check).every((l) => l.ok)
 // The anchor a person can write down: the ledger line and its full hash, which is what api.check_anchors needs.
@@ -88,7 +90,7 @@ export const anchor = (check: SealCheckInput): string => `dòng ${(check?.dauSo 
 export const deciderNote = (by: { username: string; name?: string | null } | null | undefined, viewer: string | null | undefined): string =>
   by && viewer !== by.username ? `"Bạn" trong các dòng dưới là ${by.name || by.username}, người đã quyết định.` : ''
 
-export const sealBadge = (seal: { ok: boolean }): { text: string; tone: string } => (seal.ok ? { text: 'Đã niêm phong', tone: 'good' } : { text: 'Niêm phong không khớp', tone: 'bad' })
+export const sealBadge = (seal: { ok: boolean }): { text: string; tone: string } => (seal.ok ? { text: 'Bản ghi còn nguyên', tone: 'good' } : { text: 'Bản ghi không khớp', tone: 'bad' })
 
 // A seal is written right after the decision it seals, so a done step takes the unused seal with the same decision
 // nearest in time within a minute of it (steps in order, so earlier steps pick first); the timeline carries no other link.
@@ -159,7 +161,7 @@ export const passkeyAt = (x: unknown): string | null => (Number.isFinite((x as {
 const KIND: Record<string, string> = { photo: 'Ảnh', signature: 'Nét ký tay', location: 'Vị trí', scan: 'Mã quét' }
 export const deviceLines = (thietBi: unknown): Array<{ id: string; text: string }> => Object.entries(thietBi as Record<string, { kind?: string; loi?: unknown; sha256?: unknown[]; value?: unknown } | undefined> ?? {}).map(([id, v]) => ({
   id,
-  text: `${KIND[v?.kind as string] ?? 'Giá trị'}: ${v?.loi ? 'không đọc được lúc niêm phong' : Array.isArray(v?.sha256) ? `${v.sha256.length} mã băm` : v?.value ?? ''}`,
+  text: `${KIND[v?.kind as string] ?? 'Giá trị'}: ${v?.loi ? 'không đọc được lúc quyết định' : Array.isArray(v?.sha256) ? `${v.sha256.length} tệp` : v?.value ?? ''}`,
 }))
 
 // What of the impact was on the decider's screen (body.hienThi). A record sealed before this was kept says nothing about it.
@@ -171,10 +173,10 @@ const HIEN_THI: Record<HienThi, string> = {
 }
 export const hienThiText = (body: { hienThi?: HienThi; impact?: unknown; tinhToan?: unknown } | null | undefined): string => {
   const said = HIEN_THI[body?.hienThi as HienThi] ?? ''
-  return said && !body!.impact && body!.tinhToan ? `${said} Số liệu dưới đây do máy chủ tính lúc đó.` : said
+  return said && !body!.impact && body!.tinhToan ? `${said} Số liệu dưới đây do hệ thống tính lúc đó.` : said
 }
 // The same for a row of the list, where the level would stand.
 export const HIEN_THI_LIST: Record<string, string> = { 'chua-hien': 'Chưa hiện', 'khong-khop': 'Không đối chiếu được', 'khong-ro': 'Không ghi nhận' }
 
 // One line under a sealed decision: made through the MCP door, or only prepared by the assistant (body.troLy, spec "Trace").
-export const troLyNote = (body: { troLy?: { kenh?: string; [key: string]: unknown } | null } | null | undefined): string => (!body?.troLy ? '' : body.troLy.kenh === 'mcp' ? 'Quyết định qua MCP' : 'Trợ lý chuẩn bị')
+export const troLyNote = (body: { troLy?: { kenh?: string; [key: string]: unknown } | null } | null | undefined): string => (!body?.troLy ? '' : body.troLy.kenh === 'mcp' ? 'Quyết định qua trợ lý AI bên ngoài.' : 'Trợ lý chuẩn bị, người quyết định xác nhận.')
