@@ -30,11 +30,12 @@ import { loadConfig } from '../org/config.ts'
 import { t, T } from '../org/terms.ts'
 import type { Terms } from '../org/types.ts'
 import { requestHistory } from './history.ts'
-import { UNDONE } from './access.ts'
+import { startOnce } from './once.ts'
 import { canStart } from './catalog.ts'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.ts'
 import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.ts'
 import { LEVEL_LABEL } from '../ekg/format.ts'
+import { expenseConfig } from '../ekg/expense.ts'
 import { checkDeviceFiles, headFrom } from './device.ts'
 import { ownedBy, ownFile } from '../infra/platform.ts'
 import { startLinked } from '../registers/cases.ts'
@@ -190,7 +191,7 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
 
 // Starts a request as `username`; the caller has already checked that this person may start this definition.
 // Shared with the device page's breach rules (server/ot/su-co.ts), which start one for the device's requester.
-// A case that belongs to a register row (Workspace.record) is reserved first. sent.requestId then makes sending it again safe.
+// sent.requestId makes sending it again safe: the first case is the answer (once.ts; registers/cases.ts for one that keeps a register row).
 async function startRequest(svc: string, username: string, processId: string, values: unknown, log: FastifyBaseLogger, sent: { requestId?: string; userId?: string; sameById?: boolean } = {}): Promise<CreateRequestResponse> {
   await requireActive(gw, svc, processId, W)
   // A public process is started through the ticket handler only (dich-vu/routes.ts): every case of it has a number.
@@ -209,25 +210,13 @@ async function startRequest(svc: string, username: string, processId: string, va
   const start = (businessKey?: string) => gw<FlowableProcessInstance>(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, ...(businessKey && { businessKey }), variables } })
   const titled = variables.find((v) => v.name === 'title')?.value
   const link = workspaceOf(config)?.record
+  const processKey = keyOf(processId) ?? (await gw<FlowableProcessDefinition>(svc, `/workflow/repository/process-definitions/${enc(processId)}`)).key
   let row: RequestRow
   if (link) {
     row = await startLinked({ gw, words, log }, svc, link, { username, userId: sent.userId ?? username, requestId: sent.requestId ?? randomUUID(), sameById: sent.sameById, definition: processId,
-      processKey: keyOf(processId) ?? (await gw<FlowableProcessDefinition>(svc, `/workflow/repository/process-definitions/${enc(processId)}`)).key,
-      values: taken.values, personal: Object.keys(personalOf(config)), title: titled }, start)
+      processKey, values: taken.values, personal: Object.keys(personalOf(config)), title: titled }, start)
   } else {
-    const pi = await start()
-    const title = titled ?? pi.processDefinitionName ?? pi.processDefinitionId
-    try {
-      // Through the service token: only the BFF may write these rows (app/sql/001_app.sql), and the split check reads them.
-      ;[row] = await gw<RequestRow[]>(svc, '/data/requests', {
-        method: 'POST',
-        body: { owner: username, process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? keyOf(processId), title },
-      })
-    } catch (e) {
-      // Without its row nobody could see the process, so undo it.
-      await gw(svc, `/workflow/runtime/process-instances/${enc(pi.id)}?deleteReason=${UNDONE}`, { method: 'DELETE' }).catch((err) => log.error(err))
-      throw e
-    }
+    row = await startOnce({ gw, words, log }, svc, { username, processKey, title: titled, requestId: sent.requestId }, start)
   }
   // After the request is safely created: nothing here may undo it.
   const quyTrinh = row?.process_key ?? keyOf(processId)
@@ -239,7 +228,7 @@ app.startRequest = startRequest
 
 app.post('/api/requests', async (req): Promise<CreateRequestResponse> => {
   const { processId, values, requestId } = req.body as { processId?: unknown; values?: unknown; requestId?: unknown } ?? {}
-  // Optional: the same id sent again returns the case it started (only cases kept in a register remember it).
+  // Optional: the same id sent again returns the case it started.
   if (requestId !== undefined && (typeof requestId !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(requestId))) throw new HttpError(400, 'Mã lần gửi không hợp lệ')
   const svc = await bffToken()
   await requireLatest(svc, await startableDefinition(svc, req.user, processId))
@@ -430,7 +419,8 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
   if (!review) {
     try { hints = fieldHints(dataObjects(await docOf())) } catch (e) { req.log.warn({ err: e, task: task.id }, 'field hints unavailable') }
   }
-  if (review) {
+  // In an application the case page shows the same person the same values (workspaces/), so its steps see them too.
+  if (review || (staff && isStudioKey(pi.processDefinitionId))) {
     try {
       const doc = await docOf()
       const kinds = deviceFieldsOf(doc)
@@ -440,7 +430,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
           .map((f) => Object.hasOwn(kinds, f.id!) ? { ...f, device: kinds[f.id!] } : f),
       })).filter((st) => st.fields.length)
     } catch (e) { req.log.warn({ err: e, task: task.id }, 'staff data unavailable') }
-    if (!isSystemProcess(pi.processDefinitionId)) {
+    if (review && !isSystemProcess(pi.processDefinitionId)) {
       try {
         const writes = parseWrites(dataObjects(await docOf()))
         if (writes.length) {
@@ -486,6 +476,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     rule,
     mode: review ? 'review' : staff ? 'staff' : 'supplement',
     staffData: staffValues,
+    expense: !access.restricted && !!expenseConfig(v),
     ghi,
     // The web asks for a passkey before it submits (completeTask is the real guard).
     needsPasskey: await passkeyTask(svc, task).catch((err) => { req.log.warn({ err, task: task.id }, 'passkey step unreadable'); return true }),

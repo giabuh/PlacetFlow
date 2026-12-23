@@ -44,7 +44,7 @@ const danhMucDeNghi: McpTool<Record<string, never>> = {
     if (r.status !== 200 || !Array.isArray(r.body)) return { text: refused(r.status) ?? 'Không đọc được danh mục.', isError: !refused(r.status) }
     if (!r.body.length) return { text: 'Bạn chưa có loại đề nghị nào để gửi.' }
     return { text: rows(r.body, (p) => `${p.name} (mã: ${p.id})${p.description ? `\n  ${p.description}` : ''}\n` + (p.fields ?? []).map((f) =>
-      `  - ${f.id}: ${f.name ?? ''} · ${f.type}${f.required ? ' · bắt buộc' : ''}${f.enumValues?.length ? ` · chọn: ${f.enumValues.map((e) => `${e.id} = ${e.name}`).join('; ')}` : ''}${f.hint ? ` · gợi ý: ${f.hint}` : ''}`).join('\n')) }
+      `  - ${f.id}: ${f.name ?? ''} · ${f.type === 'date' ? 'date (YYYY-MM-DD)' : f.type}${f.required ? ' · bắt buộc' : ''}${f.enumValues?.length ? ` · chọn: ${f.enumValues.map((e) => `${e.id} = ${e.name}`).join('; ')}` : ''}${f.hint ? ` · gợi ý: ${f.hint}` : ''}`).join('\n')) }
   },
 }
 

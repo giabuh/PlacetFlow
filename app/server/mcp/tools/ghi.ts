@@ -9,6 +9,7 @@ import { vnd } from '../../ekg/format.ts'
 import * as che from '../che.ts'
 import { nhacChay } from './nhac.ts'
 import type { ChuanBiResult } from '../../tro-ly/types.ts'
+import { BAD_DAY, isDay } from '../../workflow/day.ts'
 import type { BoSungCard, ChatCard, DuyetCard, ErrorBody, GuiCard, MaskOptions, McpTool, PreflightReply, ProcessCatalogItem, RequestCreateReply, TaskBatchReply, TaskDetailReply, TaskFormField, TaskRow, ToolCtx, ToolResponse, ToolResult, TraLaiCard } from '../types.ts'
 
 type DuyetNhanhResult = ChuanBiResult
@@ -221,6 +222,7 @@ const chuanBiBoSung: McpTool<{ viec: string; giaTri?: Record<string, string | nu
       if (s.length > 2000 || s.includes('"""')) return { text: `Giá trị trường ${typed(f.name, 60)} quá dài để xem lại trong trò chuyện, hãy bổ sung trên web: ${web}`, log: { ...log, ket: 'quá dài' } }
       if (f.type === 'enum' && s.trim() && !(f.enumValues ?? []).some((e) => e.id === s.trim())) return { text: `Trường ${typed(f.name, 60)} chỉ nhận: ${(f.enumValues ?? []).map((e) => `${e.id} = ${typed(e.name, 60)}`).join('; ')}.`, log: { ...log, ket: 'lựa chọn sai' } }
       if (f.type === 'long' && s.trim() && !Number.isSafeInteger(Number(s.trim()))) return { text: `Trường ${typed(f.name, 60)} phải là số nguyên.`, log: { ...log, ket: 'giá trị sai kiểu' } }
+      if (f.type === 'date' && s.trim() && !isDay(s.trim())) return { text: `Trường ${typed(f.name, 60)} ${BAD_DAY}.`, log: { ...log, ket: 'giá trị sai kiểu' } }
       if (s.trim() !== cur(f)) { changed.push([f, cur(f), s.trim()]); values[f.id] = s }
     }
     const title = sv(d.body.form?.find((f) => f.id === 'title')?.value || d.body.details?.find((f) => f.id === 'title')?.value || d.body.name, 'title')

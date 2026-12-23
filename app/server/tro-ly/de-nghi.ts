@@ -9,6 +9,7 @@ import { vnd } from '../ekg/format.ts'
 import { validateDraft } from '../requests/assistance.ts'
 import { fold, cacSoTien } from './so-tien.ts'
 import type { AuthUser } from '../infra/platform.ts'
+import { readDay, showDay, today } from '../workflow/day.ts'
 import type { ActiveDraftInput, CatalogProcess, DeNghiDieu, DeNghiDraft, DeNghiMuc, DeNghiSuaResult, DraftFormFn, FormField, GwCall, LlmChatFn, LlmTool, PreviousTurn, SimpleLog } from './types.ts'
 
 const PICK_SYSTEM = 'Bạn chọn quy trình phù hợp nhất để gửi đề nghị theo câu của người dùng, chỉ trong danh sách được cho. '
@@ -50,7 +51,7 @@ export function mucOf(fields: FormField[] | undefined, values: Record<string, un
       const opt = (f.enumValues ?? f.values ?? []).find((e) => e.id === v)
       giaTri = opt?.name ?? String(v)
     } else {
-      giaTri = String(v)
+      giaTri = String(f.type === 'date' ? showDay(v) : v)
     }
     out.push({ id: f.id, ten: f.name, giaTri })
   }
@@ -119,6 +120,10 @@ function parseFieldValue(field: FormField, rawValue: string): { value: string | 
     const digits = trimmed.replace(/[.,\s]/g, '')
     if (/^\d+$/.test(digits)) return { value: Number(digits) }
     return { error: `Mục "${field.name}" cần là số hợp lệ.` }
+  }
+  if (field.type === 'date') {
+    const day = readDay(trimmed)
+    return day ? { value: day } : { error: `Mục "${field.name}" cần một ngày đủ ngày, tháng, năm, ví dụ 25/12/2026.` }
   }
   if (field.type === 'enum') {
     const picked = matchEnum(field, trimmed)
@@ -375,7 +380,7 @@ export function createDeNghi<U = AuthUser, L extends SimpleLog = SimpleLog>({ gw
                 type: 'object',
                 properties: Object.fromEntries(writable.map((f) => [f.id, {
                   type: f.type === 'long' ? 'integer' : 'string',
-                  description: f.name,
+                  description: f.type === 'date' ? `${f.name} (YYYY-MM-DD; hôm nay là ${today()})` : f.name,
                   ...(f.type === 'enum' && { enum: (f.enumValues ?? f.values ?? []).map((e) => e.id) }),
                 }])),
               },

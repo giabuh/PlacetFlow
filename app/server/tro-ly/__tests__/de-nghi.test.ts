@@ -172,3 +172,14 @@ test('sua refuses if the signed-in user may not start the draft process', async 
   assert.equal(r.deNghi, null)
   assert.match(r.answer.text, /không có quyền|không tìm thấy/i)
 })
+
+test('a date in a draft is typed as people write it, kept as YYYY-MM-DD and shown as dd/mm/yyyy', async () => {
+  const fields = [FIELDS[0], { id: 'tuNgay', name: 'Từ ngày', type: 'date', writable: true, required: true }]
+  const deNghi = createDeNghi<typeof USER>({ gw: async () => [], bffToken: async () => 'svc', catalog: async () => [{ ...PROCESSES[0], fields }] as never, draftForm: async () => ({}), chat: async () => ({}), log: { warn() {} } })
+  const base = { processId: 'mua-sam:3:a', key: 'mua-sam', name: 'Đề nghị', values: { title: 'Nghỉ phép' }, muc: [], conThieu: [], buocDuyet: [], dieu: [], boi: 'ai' } as never
+  const r = await deNghi.sua(USER, base, 'Đổi từ ngày thành 5/1/2027')
+  assert.equal(r.deNghi!.values.tuNgay, '2027-01-05')
+  assert.equal(r.deNghi!.muc.find((m) => m.id === 'tuNgay')!.giaTri, '05/01/2027')
+  const bad = await deNghi.sua(USER, base, 'Đổi từ ngày thành 30/2/2027')
+  assert.match(bad.answer.text, /Từ ngày.*25\/12\/2026/)
+})

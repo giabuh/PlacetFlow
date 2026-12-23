@@ -2,11 +2,11 @@
 // Pages and register link at deployment, for a canvas graph; the link alone for a BPMN package. The Studio has its own release path (studio/generic.ts).
 import type { gw as platformGw } from '../infra/platform.ts'
 import type { Workspace } from '../studio/workspace.ts'
-import { flowOf, resolveApp } from '../studio/app.ts'
+import { flowOf, reachOf, resolveApp } from '../studio/app.ts'
 import { workspaceOf } from '../studio/workspace.ts'
 import type { CanvasFinding, CanvasGraph } from '../canvas/types.ts'
 import { HttpError } from '../errors.ts'
-import { byTag, dataObjects, deviceFieldsOf, NS, parseXml, startForm } from '../workflow/bpmn.ts'
+import { byTag, dataObjects, fieldKindsOf, NS, parseXml, startForm } from '../workflow/bpmn.ts'
 import { personalOf } from '../workflow/cong-khai.ts'
 import { allowRecordLink, checkRecordLink, covers, type Grant, type LinkProblem, type StartField } from './link.ts'
 import type { Book } from './model.ts'
@@ -32,7 +32,7 @@ async function problemsOf(gw: Gw, svc: string, user: Publisher, key: string, wor
 export async function applicationFindings(gw: Gw, svc: string, user: Publisher, graph: CanvasGraph): Promise<CanvasFinding[]> {
   const start = graph.nodes.find((n) => n.kind === 'start')
   const fields = start?.props.fields ?? []
-  const pages = graph.process.workspace ? resolveApp(flowOf(graph), graph.process.workspace).findings : []
+  const pages = graph.process.workspace ? resolveApp(flowOf(graph), graph.process.workspace, reachOf(graph)).findings : []
   const named = new Set(pages.filter((f) => f.page === 'create' && !f.block).map((f) => f.field ?? f.code))
   const problems = await problemsOf(gw, svc, user, graph.process.key, graph.process.workspace, fields, fields.filter((f) => f.personal).map((f) => f.id))
   return [
@@ -51,8 +51,8 @@ export async function checkPackageLink(gw: Gw, svc: string, user: Publisher, bpm
   if (!workspace?.record) return null
   const key = byTag(doc, NS.bpmn, 'process')[0]?.getAttribute('id') ?? ''
   const names = new Map(byTag(doc, NS.flowable, 'formProperty').map((p) => [p.getAttribute('id'), p.getAttribute('name')]))
-  const devices = deviceFieldsOf(doc)
-  const start = startForm(doc).map((f) => ({ ...f, name: names.get(f.id) ?? f.id, type: devices[f.id] ?? (f.id === 'attachment' ? 'file' : f.type) }))
+  const kinds = fieldKindsOf(doc)
+  const start = startForm(doc).map((f) => ({ ...f, name: names.get(f.id) ?? f.id, type: kinds[f.id] ?? (f.id === 'attachment' ? 'file' : f.type) }))
   const problems = await problemsOf(gw, svc, user, key, workspace, start, Object.keys(personalOf(objects)))
   if (problems.length) throw new HttpError(400, problems.map((p) => p.message).join('; '))
   return { key, workspace }

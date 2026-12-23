@@ -147,3 +147,11 @@ test('a device field in giaTri, or an empty required one, gives the web link and
   const list = await by.chuan_bi_bo_sung.run({ viec: 't9' }, ctx({ get: { status: 200, body: task({ form: form() }) } }))
   assert.ok(!list.text.includes('«Ảnh»'))
 })
+
+test('a date takes a real day only, and says how to write it', async () => {
+  const c = () => ctx({ get: { status: 200, body: task({ form: [...FORM, { id: 'tuNgay', name: 'Từ ngày', type: 'date', required: true, writable: true, value: '2026-12-23' }] }) } })
+  const bad = await by.chuan_bi_bo_sung.run({ viec: 't9', giaTri: { tuNgay: '30/2/2027' } }, c())
+  assert.doesNotMatch(bad.text, NO_CODE)
+  assert.match(bad.text, /«Từ ngày» phải là một ngày có thật/)
+  assert.match((await by.chuan_bi_bo_sung.run({ viec: 't9', giaTri: { tuNgay: '2027-01-05' } }, c())).text, NO_CODE)
+})

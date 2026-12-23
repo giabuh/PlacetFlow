@@ -340,6 +340,15 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
       release?.()
       throw e
     }
+    // A lost race is an answered 500, in more wordings than LOST_RACE knows. The task's history settles it: completed by someone else, so not
+    // by this call. An answer that never came is left to the reconciliation below.
+    const winner = status !== 500 ? undefined : await gw<{ data?: { id: string; endTime?: string | null; variables?: FlowableVariable[] }[] }>(svc, `/workflow/history/historic-task-instances?taskId=${enc(task.id)}&includeTaskLocalVariables=true`)
+      .then((r) => r?.data?.find((x) => x.id === task.id && x.endTime)?.variables?.find((v) => v.name === COMPLETER_VAR)?.value, () => undefined)
+    if (winner && winner !== user.username) {
+      await discardStage()
+      release?.()
+      throw taskClosedError(409)
+    }
     // Lost response, network failure, timeout, or upstream 5xx during POST complete:
     // Flowable may already have committed -> keep staged snapshot for attemptId reconciliation, keep passkey touch spent, and report unconfirmed.
     await reconcileStage()

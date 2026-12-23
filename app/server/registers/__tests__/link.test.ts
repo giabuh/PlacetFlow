@@ -17,6 +17,8 @@ const codes = (...args: Parameters<typeof checkRecordLink>) => checkRecordLink(.
 
 test('a link that covers the register can be published, and so can an application without one', () => {
   assert.deepEqual(checkRecordLink(linked({ 0: 'ten', 1: 'soLuong', 2: 'ngay' }), start, book), [])
+  assert.deepEqual(checkRecordLink(linked({ 0: 'ten', 2: 'han' }), [...start, field('han', 'date', false)], book), [])
+  assert.deepEqual(codes(linked({ 0: 'ten', 1: 'han' }), [...start, field('han', 'date', false)], book), ['type-mismatch'])
   assert.deepEqual(checkRecordLink(defaultWorkspace(), start, undefined), [])
 })
 test('publication names every column the link cannot fill', () => {

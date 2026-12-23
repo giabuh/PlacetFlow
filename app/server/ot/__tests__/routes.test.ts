@@ -158,8 +158,9 @@ test('a breach of a sample rule starts its request through the real request path
     if (path.startsWith('/data/ot_chi_so?')) return [{ luc, gia_tri: 29.6, don_vi_do: '°C' }]
     if (path.startsWith('/workflow/repository/process-definitions?key=mua-sam&latest=true')) return { data: [{ id: 'mua-sam:4:7' }] }
     if (path.startsWith('/workflow/form/form-data?processDefinitionId=mua-sam%3A4%3A7')) return { formProperties: form }
+    if (path === '/data/rpc/request_reserve') return { state: 'reserved', id: 'held-1' }
+    if (path === '/data/rpc/request_attach') return { id: 1, process_instance_id: 'pi-9', process_key: 'mua-sam', title: (opts.body as { p_title: string }).p_title }
     if (path === '/workflow/runtime/process-instances') return { id: 'pi-9', processDefinitionKey: 'mua-sam' }
-    if (path === '/data/requests') return [{ id: 1, ...(opts.body as object) }]
     if (path.startsWith('/data/ot_su_co?id=eq.')) return null
     throw new Error(`Unexpected gateway request: ${path}`)
   }
@@ -188,7 +189,7 @@ test('a breach of a sample rule starts its request through the real request path
   assert.equal(files.length, 1)
   assert.equal(v.attachment, files[0].key)
   assert.equal(files[0].owner, 'qt.quytrinh')
-  assert.equal((calls.find((c) => c.path === '/data/requests')!.body as { owner: string }).owner, 'qt.quytrinh')
+  assert.equal((calls.find((c) => c.path === '/data/rpc/request_reserve')!.body as { p_person: string }).p_person, 'qt.quytrinh')
   assert.deepEqual(calls.at(-1)!.path, '/data/ot_su_co?id=eq.5')
   assert.equal((calls.at(-1)!.body as { pid: string }).pid, 'pi-9')
 })

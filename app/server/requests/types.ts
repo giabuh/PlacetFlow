@@ -291,6 +291,8 @@ export type TaskDetailResponse = {
   rule: RuleResult | null
   mode: 'review' | 'staff' | 'supplement'
   staffData: TaskStaffStep[]
+  // Whether there is an amount and a paying unit, so whether GET /api/tasks/:id/impact has an answer.
+  expense: boolean
   ghi: TaskWriteSummary[]
   needsPasskey: boolean
 }
