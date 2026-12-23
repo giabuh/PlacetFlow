@@ -259,6 +259,7 @@ const isNew = computed(() => baseVersion.value === null && !props.processKey)
 // An application: a graph with pages of its own that is no process deployed under a plain key. It is saved and published through the
 // release store (model/app-session.ts); everything else deploys as before.
 const app = useAppSession({ client: appClient(api), graph, store, run,
+  keep() { saveDraft(); autosave.flush() },
   attached(row) {
     autosave.clear()
     slots?.release()
@@ -314,7 +315,7 @@ const overlay = computed((): BoardOverlay | null => {
   if (pathMark.value) return { mode: 'path', path: pathMark.value.path }
   return null
 })
-const draftStatus = computed(() => (saveFailed.value ? 'Chưa lưu được bản nháp' : app.row.value ? (app.dirty.value ? 'Chưa lưu' : `Đã lưu bản ${app.row.value.revision}`) : saved.value ? 'Bản nháp · đã lưu' : ''))
+const draftStatus = computed(() => (saveFailed.value ? 'Chưa lưu được bản nháp' : app.row.value ? (app.dirty.value ? 'Chưa lưu' : `Đã lưu bản ${app.row.value.revision}`) : saved.value ? 'Mới lưu trong trình duyệt' : ''))
 const conflictBox = ref<HTMLElement | null>(null)
 const checkFailedBox = ref<HTMLElement | null>(null)
 async function reveal(box: Ref<HTMLElement | null>) {
@@ -481,7 +482,7 @@ const saveDraft = () => {
   if (studio.value) return
   // Not saved again until this write lands.
   saved.value = false
-  autosave.schedule({ at: Date.now(), graph: graph.value, baseVersion: app.row.value?.revision ?? baseVersion.value, ...(overwrites.value !== null && { overwrites: overwrites.value }) })
+  autosave.schedule({ at: Date.now(), graph: graph.value, baseVersion: app.row.value?.revision ?? baseVersion.value, ...(!app.row.value && { first: app.first.value }), ...(overwrites.value !== null && { overwrites: overwrites.value }) })
 }
 const check = debounce(() => preview(), CHECK_AFTER_MS)
 const leave = () => autosave.flush()
@@ -522,7 +523,10 @@ function restore() {
   held.value = true
   // An application goes on from the revision its edits were made on, so a newer one is noticed when saving.
   if (app.row.value) app.rebase(offer.value!.draft.baseVersion ?? app.row.value.revision)
-  else baseVersion.value = offer.value!.draft.baseVersion
+  else {
+    baseVersion.value = offer.value!.draft.baseVersion
+    app.begin(offer.value!.draft.first)
+  }
   overwrites.value = offer.value!.overwrites
   offer.value = null
   loadError.value = ''
@@ -793,6 +797,7 @@ function openGraph(next: CanvasGraph, diagram: CanvasDiagram | null) {
     autosave = makeAutosave()
     history.replaceState(null, '', routeOf('canvas'))
   }
+  app.begin()
   started.value = true
   view.value = 'flow'
   baseVersion.value = null

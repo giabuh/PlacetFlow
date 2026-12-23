@@ -436,9 +436,9 @@ test('an op writes the draft, leaving writes it at once, and the pill says it is
   await settle()
   assert.deepEqual([screen.saved().graph.process.name, screen.saved().baseVersion], ['Tên mới', 3])
   assert.equal('overwrites' in screen.saved(), false)
-  assert.match(screen.text(), /Bản nháp · đã lưu/)
+  assert.match(screen.text(), /Mới lưu trong trình duyệt/)
   await screen.emit('ops', named('Tên khác'))
-  assert.doesNotMatch(screen.text(), /Bản nháp · đã lưu/, 'not saved again until the write lands')
+  assert.doesNotMatch(screen.text(), /Mới lưu trong trình duyệt/, 'not saved again until the write lands')
 })
 
 test('a blocked storage does not stop the screen and an edit reports it', async () => {
@@ -677,7 +677,7 @@ test('"Mở bản mới" while editing shows the newer version and drops the dra
   assert.equal(screen.storage.getItem(STORE_KEY), null)
   assert.equal(screen.posted(CHECK).at(-1)!.body.baseVersion, 4)
   assert.doesNotMatch(screen.text(), /Bản của bạn vẫn còn đây/)
-  assert.doesNotMatch(screen.text(), /Bản nháp · đã lưu/, 'the deleted draft is not shown as saved')
+  assert.doesNotMatch(screen.text(), /Mới lưu trong trình duyệt/, 'the deleted draft is not shown as saved')
   await screen.emit('ops', named('Sửa tiếp'))
   screen.pageListeners.get('pagehide')!()
   assert.equal(screen.saved().graph.process.name, 'Sửa tiếp', 'edits after it are saved again')
@@ -2311,8 +2311,8 @@ const pickGroup = async (screen: Screen, prefix: string, role: string) => {
   await settle()
 }
 const APP_ROUTES = { '/registers': () => [{ id: '11111111-1111-4111-8111-111111111111', name: 'Kho chính' }], '/admin/processes': () => [{ key: KEY, name: 'Duyệt đề cương' }, { key: 'mua-sam', name: 'Mua sắm' }] }
-async function fromTemplate(routes: Record<string, (body: RouteBody) => unknown> = {}, id = 'nhap-kho') {
-  const screen = await open({ processKey: null, routes: { ...APP_ROUTES, ...routes } })
+async function fromTemplate(routes: Record<string, (body: RouteBody) => unknown> = {}, id = 'nhap-kho', storage = memoryStorage()) {
+  const screen = await open({ processKey: null, storage, routes: { ...APP_ROUTES, ...routes } })
   screen.named(`start-app-${id}`).props.onClick()
   await settle()
   await pickGroup(screen, 'app-starter', 'nhan-vien')
@@ -2513,6 +2513,29 @@ test('a blocked report cannot be published, and each line opens the page or the 
   await screen.click('Xuất bản')
   await screen.click('Mở bước')
   assert.ok(screen.board.focused.includes('stage1') || screen.board.props.selection.includes('stage1'))
+})
+
+test('a first save whose answer was lost is sent with the same id after a reload; a new draft gets another', async () => {
+  const server = appServer()
+  let lost = true
+  const create = server.routes['/admin/studio']
+  const routes = { ...server.routes, '/admin/studio': (b: RouteBody) => { const answer = create(b); if (b && lost) { lost = false; throw new Error('Mất kết nối') } return answer } }
+  const storage = memoryStorage()
+  const idsOf = (screen: Screen) => screen.posted('/admin/studio').map((c) => (c.body as unknown as { id: string }).id)
+  const first = await fromTemplate(routes, 'nhap-kho', storage)
+  await first.confirm()
+  await first.click('Lưu bản nháp')
+  assert.match(first.text(), /Mất kết nối/)
+  const again = await open({ processKey: null, storage, routes: { ...APP_ROUTES, ...routes } })
+  await again.confirm()
+  await again.click('Lưu bản nháp')
+  assert.ok(idsOf(first)[0])
+  assert.deepEqual(idsOf(again), idsOf(first))
+  assert.match(again.text(), /Đã lưu bản 1/)
+  const other = await fromTemplate(routes)
+  await other.confirm()
+  await other.click('Lưu bản nháp')
+  assert.notEqual(idsOf(other)[0], idsOf(first)[0])
 })
 
 test('a fault in the register link opens the link in the settings, from the report and from the checklist', async () => {

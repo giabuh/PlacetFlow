@@ -33,11 +33,13 @@ export function platform() {
   const deployments: { id: string; name: string; def: { id: string; key: string; version: number; deploymentId: string; suspended: boolean }; xml: string }[] = []
   const state = { user: { id: 'u1', username: 'ql', roles: ['quan-tri-quy-trinh', 'quan-ly'] }, roles: ['quan-ly', 'nhan-vien', 'kho', 'kiem-soat'],
     decisions: [] as string[], loseAnswer: false, tasks: [] as string[], switched: [] as Switch[], books: [] as Book[], grants: [] as Grant[], closed: false, beforePatch: () => {} }
-  async function gw(_: string, path: string, opts: { method?: string; body?: Body; form?: FormData; raw?: boolean } = {}): Promise<unknown> {
+  async function gw(_: string, path: string, opts: { method?: string; body?: Body; form?: FormData; raw?: boolean; prefer?: string } = {}): Promise<unknown> {
     const url = new URL('http://x' + path)
     const eq = (k: string) => url.searchParams.get(k)?.replace(/^eq\./, '')
     if (url.pathname === '/data/studio_app') {
-      if (opts.method === 'POST') { const { owner, source } = jsonb(opts.body!); const row: Row = { id: crypto.randomUUID(), revision: 1, active: null, pending: null, owner, source }; apps.push(row); return [row] }
+      if (opts.method === 'POST') { const { id = crypto.randomUUID(), owner, source } = jsonb(opts.body!) as Omit<Row, 'id'> & { id?: string }
+        if (apps.some((a) => a.id === id)) { if (opts.prefer?.includes('ignore-duplicates')) return []; throw new HttpError(409, 'duplicate') }
+        const row: Row = { id, revision: 1, active: null, pending: null, owner, source }; apps.push(row); return [row] }
       if (opts.method === 'PATCH') state.beforePatch()
       const found = apps.filter((a) => (!eq('id') || a.id === eq('id')) && a.owner === eq('owner') && (!eq('revision') || a.revision === Number(eq('revision'))) &&
         (url.searchParams.get('pending') !== 'is.null' || !a.pending) && (!eq('pending->>token') || a.pending?.token === eq('pending->>token')))

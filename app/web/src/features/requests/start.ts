@@ -3,6 +3,7 @@
 // record it was started from. keep-forms.ts carries them over a reload. Both places that show a start form (#/quy-trinh/:key and the create page
 // of an application) read the same one, so leaving and coming back loses nothing and never sends a second id.
 import { reactive } from 'vue'
+import { newId } from '../../core/id.ts'
 import type { ParsedRoute } from '../../core/router.ts'
 import { keepValues, type FieldShape } from './assistance.ts'
 import { parseLocation } from './device/capture.ts'
@@ -31,8 +32,6 @@ export type StartDraft = {
 export const drafts = reactive(new Map<string, StartDraft>())
 export const draftOf = (key: string): StartDraft | undefined => drafts.get(key)
 
-// Not crypto.randomUUID, which a page served over plain HTTP does not have.
-const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
 type Shape = FieldShape & { device?: string }
 const shapes = (p: Process): Shape[] => p.fields.map(({ id, type, name, device }) => ({ id, type, name, device }))
 

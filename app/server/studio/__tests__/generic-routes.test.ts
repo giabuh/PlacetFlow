@@ -47,6 +47,30 @@ test('any workflow can be created, saved with a revision check and listed with i
   assert.equal((await s.call('', body({ nodes: [] }))).status, 400)
 })
 
+test('a first save sent again with its id finds the application it made, and nobody reaches another by an id', async () => {
+  const s = await studio(), id = '12345678-1234-4321-a000-00000000000F'
+  const post = (more: object = {}) => s.call('', { ...body(graphOf()), id, ...more })
+  const [first, twin] = await Promise.all([post(), post()])
+  assert.deepEqual([first.status, twin.body, s.apps.length], [200, first.body, 1])
+  // Edited since: what is stored answers, and the person saves over it as usual.
+  const edited = graphOf()
+  edited.process.name = 'Nhập hàng'
+  assert.deepEqual((await post({ graph: edited })).body, first.body)
+  assert.equal((await s.call('/' + first.body.id + '/save', { revision: 1, base: null, source: { ...first.body.source, graph: edited } })).body.revision, 2)
+  assert.equal((await post()).body.revision, 2)
+  // The key of the process comes from the id, so nobody may choose one: an id sent is never the id given.
+  assert.notEqual(first.body.id.slice(0, 18), id.slice(0, 18))
+  assert.match(first.body.id, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  s.state.user = { ...s.state.user, id: 'u2' }
+  for (const other of [id, first.body.id]) {
+    const theirs = await post({ id: other })
+    assert.deepEqual([theirs.status, theirs.body.revision, theirs.body.id === first.body.id], [200, 1, false])
+  }
+  assert.deepEqual(s.apps.map((a) => a.owner), ['u1', 'u2', 'u2'])
+  for (const wrong of ['', 'x', 7, null, "1' or '1"]) assert.equal((await post({ id: wrong })).status, 400)
+  assert.equal(s.apps.length, 3)
+})
+
 test('a workflow with rules, a branch and an approval is published, updated by page, compared and rolled back', async () => {
   const s = await studio()
   const { id, source } = await s.create(branching())

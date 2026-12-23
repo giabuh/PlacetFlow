@@ -36,6 +36,10 @@ export const slugOf = (name: string): string => {
   return slug.length > 2 ? slug : 'ung-dung'
 }
 
+type Pack = { slug: string; version: string }
+export const packOf = (graph: CanvasGraph): Pack => ({ slug: slugOf(graph.process.name), version: '1.0.0' })
+export const sourceOf = (graph: CanvasGraph, { slug, version }: Pack): AppSource => ({ kind: 'app', graph: asApp(graph), slug, version })
+
 export function appClient(api: Api) {
   const post = <X>(row: AppRow, op: string, body: object) => api<X>(`/admin/studio/${row.id}/${op}`, { method: 'POST', body: { revision: row.revision, base: row.active, ...body } })
   return {
@@ -45,13 +49,13 @@ export function appClient(api: Api) {
       if (source.kind !== 'app') throw new Error('Ứng dụng này tạo bằng phiên bản trước. Mở từ mục Ứng dụng bản trước ở màn hình bắt đầu.')
       return { row: { id, revision, active, slug: source.slug, version: source.version }, source, graph: asApp(source.graph, id) }
     },
-    async save(row: AppRow | null, edited: CanvasGraph, first?: { slug: string; version: string } | null): Promise<{ row: AppRow; source: AppSource }> {
-      const { slug, version } = row ?? first ?? { slug: slugOf(edited.process.name), version: '1.0.0' }
+    // Without a row this makes the application. draft: the id of the new draft, so sending it again finds what the first try made; the
+    // application's own id is the one in the answer.
+    async save(row: AppRow | null, sent: AppSource, draft?: string): Promise<{ row: AppRow; source: AppSource }> {
+      const { graph, slug, version } = sent
       const meta = { slug, version }
-      const graph = asApp(edited)
-      const sent: AppSource = { kind: 'app', graph, ...meta }
       const { id, revision, active, source } = row ? await post<Answer>(row, 'save', { source: sent })
-        : await api<Answer>('/admin/studio', { method: 'POST', body: { graph, ...meta } })
+        : await api<Answer>('/admin/studio', { method: 'POST', body: { graph, ...meta, ...(draft && { id: draft }) } })
       return { row: { id, revision, active, ...meta }, source: source ?? sent }
     },
     // source: the draft as the server gave it. A publication releases that one, whatever the board shows by then.

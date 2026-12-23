@@ -61,9 +61,13 @@ test('a draft that is malformed or of another kind is refused before anything is
 })
 
 test('a first release carries the advice of the Canvas, and a later one only what it adds', () => {
-  const first = reviewApp(receiving(), null, env())
-  assert.deepEqual([first.blocked, brief(first)], [false, ['warning no-screening']])
-  assert.deepEqual(reviewApp(receiving(), receiving(), env()), { findings: [], blocked: false })
+  const approved = readApp({ kind: 'app', slug: 'muon-thiet-bi', version: '1.0.0', graph: branching() })
+  const first = reviewApp(approved, null, env())
+  assert.equal(first.blocked, false)
+  assert.ok(brief(first).includes('warning no-screening'))
+  assert.deepEqual(reviewApp(approved, approved, env()), { findings: [], blocked: false })
+  // Nobody approves here, so advice about approvers would be untrue.
+  assert.deepEqual(reviewApp(receiving(), null, env()), { findings: [], blocked: false })
 })
 
 test('what follows the workflow is told apart from what the administrator kept', () => {

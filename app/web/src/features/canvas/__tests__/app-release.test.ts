@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { applicationTemplates } from '../../../../../server/studio/templates.ts'
 import { studioKey } from '../../../../../server/studio/workspace.ts'
 import { checkGraphShape } from '../../../../../server/canvas/check.ts'
-import { appClient, asApp, compareDrafts, slugOf } from '../model/app-release.ts'
+import { appClient, asApp, compareDrafts, packOf, slugOf, sourceOf } from '../model/app-release.ts'
 import { graphFromTemplate, workspaceOps } from '../model/app-workspace.ts'
 import { applyOps } from '../model/ops.ts'
 import type { CanvasGraph } from '../model/types.ts'
@@ -20,12 +20,13 @@ function server(answer: unknown = {}) {
 
 test('the first save creates the application, later ones name the revision and the release they build on', async () => {
   const { calls, client } = server({ id: ID, revision: 1, active: null })
-  const { row } = await client.save(null, made())
+  const { row } = await client.save(null, sourceOf(made(), packOf(made())), 'draft-id')
   assert.deepEqual(row, { id: ID, revision: 1, active: null, slug: 'nhap-kho', version: '1.0.0' })
-  await client.save({ ...row, revision: 4, active: 2 }, asApp(made(), ID))
+  await client.save({ ...row, revision: 4, active: 2 }, sourceOf(asApp(made(), ID), row), 'draft-id')
   assert.deepEqual(calls.map((c) => c.path), ['/admin/studio', `/admin/studio/${ID}/save`])
   const { source, ...rest } = calls[1].body as { source: { kind: string; slug: string; graph: CanvasGraph } }
   assert.deepEqual(source.graph.process, (calls[0].body as { graph: CanvasGraph }).graph.process, 'the key does not change between two saves')
+  assert.equal((calls[0].body as { id: string }).id, 'draft-id')
   assert.deepEqual([rest, source.kind, source.slug], [{ revision: 4, base: 2 }, 'app', 'nhap-kho'])
 })
 

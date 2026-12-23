@@ -20,6 +20,7 @@ function revoke(id: string) {
   publicPages.get(id)?.channel.close()
   publicPages.delete(id)
 }
+const firstSaves = new Map<string, string>() // the id a draft sent to the application it made
 const apps = new Map<string, Omit<Saved, 'source'> & { source: AnyDraft }>()
 const live = new Map<string, { revision: number; scope: Scope; source: AnyDraft }[]>()
 
@@ -29,12 +30,15 @@ const pendingOf = (id: string) => { const p = halted.get(id); return p && !p.don
 
 export function studioMock(route: string, get: boolean, body: unknown, actor: string[]) {
   if (!actor.includes('quan-tri-quy-trinh')) throw apiError(403, { message: 'Bạn không có quyền quản trị.' })
-  const input = (body ?? {}) as { manifest?: unknown; revision?: number; source?: unknown; base?: number | null; scope?: Scope; target?: number; graph?: unknown; token?: string }
+  const input = (body ?? {}) as { id?: string; manifest?: unknown; revision?: number; source?: unknown; base?: number | null; scope?: Scope; target?: number; graph?: unknown; token?: string }
   if (route === '/admin/studio/preview') return portable(imported(input.manifest))
   if (route === '/admin/studio') {
     if (get) return [...apps.values()].map(({ id, revision, active, source }) => ({ id, revision, active, name: source.graph.process.name, kind: kindOf(source).name,
       edited: !!live.get(id)?.length && !sameGraph(source.graph, live.get(id)![0].source.graph) }))
+    const again = apps.get(firstSaves.get(input.id ?? '') ?? '')
+    if (again) return again
     const id = crypto.randomUUID()
+    if (input.id) firstSaves.set(input.id, id)
     const saved = { id, revision: 1, active: null, source: created(input) }
     apps.set(id, saved)
     return saved

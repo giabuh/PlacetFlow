@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+import { createHash } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Ctx } from '../index.ts'
 import { HttpError } from '../errors.ts'
 import { requireAdmin } from '../builder/routes.ts'
 import { deploy, locate, prepare, verify, type Workspace, type Prepared, type Frozen } from './release.ts'
 import { enrollmentRoutes } from './enrollment/routes.ts'
-import { drafts, enc, input, notFound, param, stale } from './http.ts'
+import { drafts, enc, input, notFound, param, stale, validId } from './http.ts'
 import type { CanvasGraph } from '../canvas/types.ts'
 import { same, sameGraph, type Env, type Scope } from './generic.ts'
 import { platformOf } from './generic-platform.ts'
@@ -23,6 +24,13 @@ const owner = (req: FastifyRequest) => {
 export type ReleaseContext = {
   row: Workspace; svc: string; match: string; gw: Ctx['gw']; base: AnyDraft | null; roles: string[]
   env: (source: AnyDraft) => Promise<Env>; kind: ReturnType<typeof kindOf>
+}
+
+// The id of an application whose first save carries an id of the draft: sent again by the same person, it is the same one. It is worked out
+// and never taken as sent, because the process key is its first 16 characters, and a chosen one could publish over another application.
+function idFor(owner: string, sent: string): string {
+  const h = createHash('sha256').update(owner + '\n' + sent.toLowerCase()).digest('hex')
+  return [h.slice(0, 8), h.slice(8, 12), '8' + h.slice(13, 16), '89ab'[parseInt(h[16], 16) % 4] + h.slice(17, 20), h.slice(20, 32)].join('-')
 }
 
 export function studioRoutes(app: FastifyInstance, ctx: Ctx) {
@@ -51,11 +59,17 @@ export function studioRoutes(app: FastifyInstance, ctx: Ctx) {
   // bindings and the register never travel.
   app.post('/api/admin/studio', async (req) => {
     requireAdmin(req.user)
-    const source = created(input(req))
-    const [row] = await gw<Workspace[]>(await bffToken(), drafts + '?select=id,active,revision,source', {
-      method: 'POST', body: { owner: req.user.id, source },
-    })
-    return row
+    const { id: sent } = input(req)
+    if (sent !== undefined && !validId(sent)) throw new HttpError(400, 'Mã bản nháp không hợp lệ.')
+    const source = created(input(req)), svc = await bffToken(), select = 'select=id,active,revision,source'
+    const id = sent === undefined ? undefined : idFor(req.user.id, sent)
+    const [row] = await gw<Workspace[]>(svc, drafts + '?' + select, { method: 'POST', body: { ...(id && { id }), owner: req.user.id, source },
+      ...(id && { prefer: 'return=representation,resolution=ignore-duplicates' }) })
+    if (row || !id) return row
+    // Its first answer was lost. What is stored may be older than what was sent, so it is answered as it is.
+    const [made] = await gw<Workspace[]>(svc, `${drafts}?id=eq.${id}&owner=eq.${enc(req.user.id)}&${select}`)
+    if (!made) throw notFound()
+    return made
   })
   app.post('/api/admin/studio/:id/save', async (req) => {
     const { svc, match, row } = await load(req)

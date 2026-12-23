@@ -3,27 +3,35 @@
 // what is being edited; this remembers which revision it came from, what was last saved, and the draft exactly as the server holds
 // it: that draft is what a publication releases, so it is also what gets reviewed.
 import { computed, shallowRef, ref, type ComputedRef } from 'vue'
+import { newId } from '../../../core/id.ts'
 import type { RunFn } from '../../../core/run.ts'
-import { asApp, compareDrafts, sameContent, slugOf, type AppSource, type AppAction, type AppClient, type AppHistory, type AppReport, type AppRow, type AppScope } from './app-release.ts'
+import { asApp, compareDrafts, packOf, sameContent, sourceOf, type AppSource, type AppAction, type AppClient, type AppHistory, type AppReport, type AppRow, type AppScope } from './app-release.ts'
 import { sameDraft } from './graph-equal.ts'
 import type { GraphState } from './graph-state.ts'
 import type { CanvasGraph } from './types.ts'
 
 type Stale = { row: AppRow; source: AppSource; graph: CanvasGraph; changes: string[] }
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+const HELD = new Error('waiting for a choice')
 type Deps = {
   client: AppClient
   graph: ComputedRef<CanvasGraph>
   store: Pick<GraphState, 'adopt' | 'swap'>
   run: RunFn
+  keep: () => void // write the draft and `first` to the browser now
   attached: (row: AppRow) => void // the draft on the server now holds the graph
   released: (text: string) => Promise<unknown> | void
 }
 
-export function useAppSession({ client, graph, store, run, attached, released }: Deps) {
+export function useAppSession({ client, graph, store, run, keep, attached, released }: Deps) {
   const row = shallowRef<AppRow | null>(null)
   const saved = shallowRef<CanvasGraph | null>(null)
   const stored = shallowRef<AppSource | null>(null)
   const meta = shallowRef<{ slug: string; version: string } | null>(null) // chosen before the first save
+  // The id of a draft with no application yet. It is sent with the first save, so sending that again makes no second application.
+  const first = ref(newId())
+  let reopened = false // the draft came with its id: this or another tab may have sent it already
+  let tried: AppSource[] = [] // what this tab sent under that id
   const report = shallowRef<AppReport | null>(null)
   const history = shallowRef<AppHistory | null>(null)
   const historyOpen = ref(false)
@@ -31,8 +39,14 @@ export function useAppSession({ client, graph, store, run, attached, released }:
   const error = ref('') // beside the toolbar
   const dialogError = ref('') // inside the open dialog
   const dirty = computed(() => !row.value || !saved.value || !sameDraft(graph.value, saved.value))
-  const pack = computed(() => row.value ?? meta.value ?? { slug: slugOf(graph.value.process.name), version: '1.0.0' })
+  const pack = computed(() => row.value ?? meta.value ?? packOf(graph.value))
 
+  // Another new draft is on the board, or one kept in the browser with its id.
+  function begin(id?: unknown) {
+    reopened = typeof id === 'string' && UUID.test(id)
+    first.value = reopened ? id as string : newId()
+    tried = []
+  }
   function hold(next: AppRow | null, copy: CanvasGraph | null) {
     row.value = next
     saved.value = copy
@@ -70,7 +84,7 @@ export function useAppSession({ client, graph, store, run, attached, released }:
     }
     const server = await client.open(before.id)
     if (server.row.revision === before.revision && server.row.active === before.active) return null
-    const landed = sameContent(server.source, { kind: 'app', graph: asApp(graph.value), slug: before.slug, version: before.version })
+    const landed = sameContent(server.source, sourceOf(graph.value, before))
     if (server.row.revision === before.revision || landed || (stored.value && sameContent(server.source, stored.value))) {
       row.value = { ...before, revision: server.row.revision, active: server.row.active }
       stored.value = server.source
@@ -85,6 +99,7 @@ export function useAppSession({ client, graph, store, run, attached, released }:
   // True when `work` went through, at once or once more after the numbers were put right.
   async function attempt(work: () => Promise<void>, shown: typeof error, moved?: () => Promise<boolean>): Promise<boolean> {
     try { await work(); return true } catch (e) {
+      if (e === HELD) return false
       const { status, message = 'Lỗi không rõ' } = e as { status?: number; message?: string }
       if ((!status || status === 409 || status >= 500) && row.value) {
         const found = await settle(message).catch(() => null) // The first message says what was refused.
@@ -95,16 +110,33 @@ export function useAppSession({ client, graph, store, run, attached, released }:
       return false
     }
   }
-  async function push() {
-    const sent = graph.value
-    const next = await client.save(row.value, sent, meta.value)
+  function land(next: { row: AppRow; source: AppSource }, sent: CanvasGraph | null) {
     row.value = next.row
     stored.value = next.source
-    saved.value = asApp(sent, next.row.id)
+    saved.value = sent && asApp(sent, next.row.id)
     // Edits made while the request was on its way stay; only the key is taken over.
     const now = asApp(graph.value, next.row.id)
     if (now !== graph.value) store.adopt(now)
     attached(next.row)
+  }
+  async function push(): Promise<void> {
+    const sent = graph.value
+    if (row.value) return land(await client.save(row.value, sourceOf(sent, row.value)), sent)
+    const source = sourceOf(sent, pack.value), earlier = tried
+    tried = [...tried, source]
+    keep()
+    const next = await client.save(null, source, first.value)
+    if ((!earlier.length && !reopened) || sameContent(next.source, source)) return land(next, sent)
+    // An earlier try made the application, so the answer holds what was sent then.
+    const { slug, version } = next.source
+    const sameGraph = sameContent(next.source.graph, source.graph)
+    if (sameGraph && !meta.value) return land({ ...next, row: { ...next.row, slug, version } }, sent)
+    if (sameGraph || earlier.some((x) => sameContent(x, next.source))) { land(next, null); return push() }
+    // Not sent from here: another tab went on with the same draft.
+    report.value = null
+    const theirs = asApp(next.source.graph, next.row.id)
+    stale.value = { row: { ...next.row, slug, version }, source: next.source, graph: theirs, changes: compareDrafts(theirs, sent) }
+    throw HELD
   }
   // The release takes the revision's number, so one already published needs a new one.
   const ready = async () => { if (dirty.value || !stored.value || row.value!.active === row.value!.revision) await push() }
@@ -173,8 +205,10 @@ export function useAppSession({ client, graph, store, run, attached, released }:
   // The person's own copy stays one undo away.
   function takeServer() {
     const { row: next, graph: copy, source } = stale.value!
+    const opening = !row.value
     hold(next, copy)
     stored.value = source
+    if (opening) attached(next)
     store.swap(copy)
   }
   function keepMine() {
@@ -186,6 +220,6 @@ export function useAppSession({ client, graph, store, run, attached, released }:
     if (next.slug === pack.value.slug && next.version === pack.value.version) return
     if (row.value) { row.value = { ...row.value, ...next }; saved.value = null } else meta.value = next
   }
-  return { row, saved, dirty, pack, report, history, historyOpen, stale, error, dialogError, hold, load, rebase, save, openHistory, review, setScope, publish, change, takeServer, keepMine, setPack,
+  return { row, first, begin, saved, dirty, pack, report, history, historyOpen, stale, error, dialogError, hold, load, rebase, save, openHistory, review, setScope, publish, change, takeServer, keepMine, setPack,
     compare: (target: number) => client.compare(row.value!, target) }
 }
