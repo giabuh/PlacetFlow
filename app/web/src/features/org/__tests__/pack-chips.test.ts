@@ -101,6 +101,23 @@ test('Esc closes an open list and stops there, so the dialog stays; a closed lis
   assert.equal(second.stopped, false)
 })
 
+test('a press outside keeps the list where it is until the click has landed', async () => {
+  const { page } = await mount([])
+  const heard = new Map<string, () => void>()
+  Object.assign(globalThis.document, { addEventListener: (type: string, f: () => void) => heard.set(type, f), removeEventListener: (type: string) => heard.delete(type) })
+  await focus(page)
+  heard.get('mousedown')!()
+  ;(field(page).props.onBlur as () => void)()
+  await page.settle()
+  assert.ok(page.el('x-list'), 'nothing moves while the mouse is down')
+  heard.get('mouseup')!()
+  assert.ok(page.el('x-list'), 'nor before the click')
+  await new Promise((done) => setTimeout(done, 5))
+  await page.settle()
+  assert.ok(!page.el('x-list'))
+  assert.equal(heard.size, 0)
+})
+
 test('blur closes the list and clears the text; "Bỏ hết" clears; the empty warning shows only while nothing is chosen', async () => {
   const { page, lists } = await mount(['a'], { emptyWarn: 'Chưa có nhóm quản lý nào.' })
   await page.input('x-q', 'ke')

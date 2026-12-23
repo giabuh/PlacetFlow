@@ -27,11 +27,11 @@ const edge = (g: CanvasGraph, id: string, source: string, port: string, target: 
 // [code, label, mutate(graph) -> graph, extra check on the finding]
 const CASES: [string, string, (g: CanvasGraph) => void][] = [
   ['start-count', 'Xoá khối "Người gửi nộp hồ sơ" thừa', (g) => { g.nodes.push(blank('start2', 'start', { fields: [] })); edge(g, 'fs', 'start2', 'out', 'approval1') }],
-  ['port-open', 'Nối tới Kết quả · Từ chối', (g) => { g.edges = g.edges.filter((e) => e.id !== 'f7') }],
-  ['port-open', 'Nối tới Kết quả · Từ chối', (g) => { g.edges = g.edges.filter((e) => e.id !== 'f7'); g.nodes = g.nodes.filter((n) => n.id !== 'end-rejected') }],
+  ['port-open', 'Nối tới "Từ chối"', (g) => { g.edges = g.edges.filter((e) => e.id !== 'f7') }],
+  ['port-open', 'Thêm "Bị từ chối" và nối tới đó', (g) => { g.edges = g.edges.filter((e) => e.id !== 'f7'); g.nodes = g.nodes.filter((n) => n.id !== 'end-rejected') }],
   ['unreachable', 'Xoá bước này', (g) => { g.nodes.push(blank('revise1', 'revise', { fields: [] })); edge(g, 'fr', 'revise1', 'out', 'end-approved') }],
   ['unreachable', 'Xoá bước này', (g) => { g.edges = g.edges.filter((e) => e.target !== 'screen1' && e.id !== 'f4') }],
-  ['branch-otherwise', 'Thêm dòng Còn lại → Kết quả · Từ chối', (g) => {
+  ['branch-otherwise', 'Thêm dòng "Còn lại" và nối tới "Từ chối"', (g) => {
     g.nodes.push(blank('gw1', 'branch', { rows: [{ id: 'r1', when: [{ var: 'title', op: '==', value: 'a' }], reason: '' }], otherwise: false }))
     g.edges = g.edges.filter((e) => e.id !== 'f1'); edge(g, 'fa', 'start', 'out', 'gw1'); edge(g, 'fb', 'gw1', 'r1', 'lookup1')
   }],

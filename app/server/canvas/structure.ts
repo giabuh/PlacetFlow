@@ -5,7 +5,7 @@ import { portsOf, sortCanonical, HUMAN, AUTOMATIC, ISSUE, TIMER_KINDS, isDmnRead
 import { DURATION, RESERVED } from '../workflow/validate.ts'
 import { DEVICE_KINDS } from '../workflow/bpmn.ts'
 import { switchProblems } from '../workflow/cong-khai.ts'
-import { EDITED, openWays, rewrites, rewriteText, unapprovedText, unapprovedWays, writeUses, type Out } from '../workflow/approved-way.ts'
+import { EDITED, againstText, answersAgainst, openWays, rewrites, rewriteText, unapprovedText, unapprovedWays, writeUses, type Against, type Out } from '../workflow/approved-way.ts'
 import { NOT_FIELD_IDS } from '../builder/spec.ts'
 import { wordsFrom } from '../org/terms.ts'
 import { isChoiceOutput, hasCatchAll, valueOfCell } from './output-values.ts'
@@ -40,11 +40,14 @@ export const labelCtx = (ctx?: { sources?: CanvasSources; roleList?: CanvasRole[
 export const tableLabel = (t: { name?: string }): string => (t.name?.trim() ? t.name : 'Bảng luật chưa đặt tên')
 const PORT_NAME: Record<string, string> = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung', issued: 'Đã cấp', failed: 'Cấp lỗi', timer: 'Hết giờ', otherwise: 'Còn lại' }
 // Findings name a port the way the card shows it, never by its internal id.
-export const portText = (graph: CanvasGraph, lc: CanvasLabelCtx, n: CanvasNode, port: string, text: string): string => {
-  const name = nodeLabel(graph, lc, n.id)
-  if (port === 'out') return `Bước "${name}" ${text.startsWith('chưa') ? 'chưa nối tới bước tiếp theo' : 'nối tới nhiều bước'}`
+export const portText = (graph: CanvasGraph, lc: CanvasLabelCtx, n: CanvasNode, port: string, text: string): string => (port === 'out'
+  ? `Bước "${nodeLabel(graph, lc, n.id)}" ${text.startsWith('chưa') ? 'chưa nối tới bước tiếp theo' : 'nối tới nhiều bước'}`
+  : `${wayName(graph, lc, n, port)} ${text}`)
+export const wayName = (graph: CanvasGraph, lc: CanvasLabelCtx, n: CanvasNode, port: string): string => {
+  const step = `bước "${nodeLabel(graph, lc, n.id)}"`
+  if (port === 'out') return step
   const row = n.kind === 'branch' ? n.props.rows.findIndex((r) => r.id === port) : -1
-  return `${row >= 0 ? branchWord(row) : PORT_NAME[port] ? `Cổng "${PORT_NAME[port]}"` : 'Một đường ra'} của bước "${name}" ${text}`
+  return `${row >= 0 ? branchWord(row) : PORT_NAME[port] ? `Cổng "${PORT_NAME[port]}"` : 'Một đường ra'} của ${step}`
 }
 export const condEq = (a: CanvasCondition, b: CanvasCondition): boolean => a.var === b.var && a.op === b.op && a.value === b.value && a.ref === b.ref
 const kindOfValue = (v: unknown): string => typeof v
@@ -67,6 +70,29 @@ function components(ids: string[], succ: Map<string, string[]>): string[][] {
   }
   for (const v of ids) if (!index.has(v)) visit(v)
   return out
+}
+
+// The ways out of a step for a case whose last approval was answered `decision` (approved-way.ts).
+export function waysOf(g: CanvasGraph): (id: string, decision?: string) => Out[] {
+  const byId = new Map(g.nodes.map((n) => [n.id, n]))
+  const outEdges = new Map(g.nodes.map((n) => [n.id, g.edges.filter((e) => e.source === n.id && byId.has(e.target))]))
+  return (id, decision) => {
+    const n = byId.get(id)!
+    const open = n.kind === 'branch' && decision !== undefined ? openWays(n.props.rows, decision) : null
+    return outEdges.get(id)!.filter((e) => !open || open.has(e.port)).flatMap((e): Out[] => {
+      if (n.kind === 'revise' && e.port !== 'timer') return [{ to: e.target, answer: EDITED }]
+      if (n.kind !== 'approval' && n.kind !== 'approvalTask') return [{ to: e.target }]
+      const answers = e.port === 'timer' ? [null] : n.kind === 'approval' ? [e.port] : n.props.decisions
+      return answers.map((answer) => ({ to: e.target, answer }))
+    })
+  }
+}
+
+// The answers that end against themselves (approved-way.ts), for the finding and for the fixes that must not make one.
+export function againstIn(g: CanvasGraph): Against[] {
+  const start = g.nodes.find((n) => n.kind === 'start')
+  const byId = new Map(g.nodes.map((n) => [n.id, n]))
+  return start ? answersAgainst(start.id, waysOf(g), (id) => { const n = byId.get(id)!; return n.kind === 'end' ? n.props.outcome : null }) : []
 }
 
 export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): CanvasFinding[] {
@@ -109,17 +135,7 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
     for (const id of seen) for (const t of next(id)) seen.add(t)
     return seen
   }
-  // The ways out of a step for a case whose last approval was answered `decision` (approved-way.ts).
-  const waysFrom = (id: string, decision?: string): Out[] => {
-    const n = byId.get(id)!
-    const open = n.kind === 'branch' && decision !== undefined ? openWays(n.props.rows, decision) : null
-    return outEdges.get(id)!.filter((e) => byId.has(e.target) && (!open || open.has(e.port))).flatMap((e): Out[] => {
-      if (n.kind === 'revise' && e.port !== 'timer') return [{ to: e.target, answer: EDITED }]
-      if (n.kind !== 'approval' && n.kind !== 'approvalTask') return [{ to: e.target }]
-      const answers = e.port === 'timer' ? [null] : n.kind === 'approval' ? [e.port] : n.props.decisions
-      return answers.map((answer) => ({ to: e.target, answer }))
-    })
-  }
+  const waysFrom = waysOf(g)
   // The end steps a step leads to, whatever the way.
   const endsFrom = (id: string): Extract<CanvasNode, { kind: 'end' }>[] => {
     const seen = new Set([id])
@@ -128,6 +144,9 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
     return [...seen].map((x) => byId.get(x)!).filter((n): n is Extract<CanvasNode, { kind: 'end' }> => n.kind === 'end')
   }
   if (start) {
+    for (const a of againstIn(g)) {
+      err('outcome-against', againstText(a, (id) => nameOf(byId.get(id)!), word('hoSo')), { node: a.step, port: byId.get(a.step)!.kind === 'approval' ? a.answer : 'out', path: a.path })
+    }
     const seen = reached()
     for (const n of nodes) if (!seen.has(n.id)) err('unreachable', `Bước "${nameOf(n)}" không đi tới được từ bước "${startTitle}"`, { node: n.id })
   }

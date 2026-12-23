@@ -21,3 +21,11 @@ test('a value that can change after its approval is told with the name of the fi
   assert.match(card.title, /Số lượng.*sau khi đã duyệt/)
   assert.match(card.summary, /Nhập lại/)
 })
+
+test('an answer that ends against itself is told with the answer, the step and the end', () => {
+  const graph = newGraph({ managers: [] })
+  graph.nodes.push({ ...structuredClone(graph.nodes[0]!), id: 'a', kind: 'approval', name: 'Duyệt một', props: { groups: ['a'], groupFrom: null, decisions: ['duyet', 'tu-choi'], exceptionNote: false, confirm: null } } as unknown as typeof graph.nodes[number])
+  const card = (port: string, message: string) => describeFinding({ severity: 'error', code: 'outcome-against', node: 'a', port, path: ['a', 'end-approved'], message }, graph, CATALOG)
+  assert.equal(card('tu-choi', 'Bấm "Từ chối" ở bước "Duyệt một" nhưng hồ sơ kết thúc là được duyệt').title, '“Từ chối” ở “Duyệt một” đang dẫn tới kết quả được duyệt')
+  assert.equal(card('out', 'Bấm "Duyệt" ở bước "Duyệt một" nhưng hồ sơ kết thúc là bị từ chối').title, '“Duyệt” ở “Duyệt một” đang dẫn tới kết quả bị từ chối')
+})

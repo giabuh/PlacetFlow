@@ -2,17 +2,11 @@
 <!-- The grouped, searchable list of block kinds, shared by the docked palette and the insert picker; a block is picked by click or, in the palette, dragged. -->
 <script setup lang="ts">
 import { computed } from 'vue'
-import { END_ITEM, PALETTE, blockToken, livePlugins, type PaletteGroup } from '../model/blocks.ts'
+import { blockToken, findBlocks, livePlugins } from '../model/blocks.ts'
 
-const props = defineProps({ query: { type: String, default: '' }, withEnd: Boolean, drags: Boolean })
+const props = defineProps({ query: { type: String, default: '' }, withEnd: Boolean, port: { type: String, default: undefined }, drags: Boolean })
 const emit = defineEmits(['pick', 'drag'])
-const groups = computed(() => {
-  const needle = props.query.trim().toLowerCase()
-  const all: PaletteGroup[] = [...PALETTE(undefined, livePlugins.value), ...(props.withEnd ? [{ group: END_ITEM.title, blocks: [END_ITEM] }] : [])]
-  return all
-    .map((g) => ({ ...g, blocks: g.blocks.filter((b) => !needle || `${b.title} ${b.desc ?? ''} ${b.tag ?? ''} ${b.plugin ?? ''}`.toLowerCase().includes(needle)) }))
-    .filter((g) => g.blocks.length)
-})
+const groups = computed(() => findBlocks(props.query, { plugins: livePlugins.value, ends: props.withEnd, port: props.port }))
 // A press that moves more than 4px hands the drag to the board (`drag`); the click that ends it then picks nothing.
 let press: { kind: string | null; x: number; y: number; card: HTMLElement | null } | null = null
 let dragged = false

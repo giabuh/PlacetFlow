@@ -50,12 +50,61 @@ export function unapprovedWays(start: string, waysFrom: (id: string, decision?: 
   return found
 }
 
+// The last answer a case may carry when it comes to each step: undefined while nobody was asked, null after a time ran out.
+export function answersAt(start: string, waysFrom: (id: string, decision?: string) => Out[]): Map<string, Set<string | null | undefined>> {
+  const found = new Map<string, Set<string | null | undefined>>([[start, new Set([undefined])]])
+  const queue: { id: string; answer?: string | null }[] = [{ id: start }]
+  for (const at of queue) for (const way of waysFrom(at.id, at.answer ?? undefined)) {
+    const answer = way.answer === undefined ? at.answer : way.answer
+    const seen = found.get(way.to) ?? new Set()
+    if (seen.has(answer)) continue
+    found.set(way.to, seen.add(answer))
+    queue.push({ id: way.to, answer })
+  }
+  return found
+}
+
+// An answer whose every way ends against it: "Từ chối" with only approved ends ahead, "Duyệt" with only rejected ones. A way that
+// meets another approval is that approver's to decide, and a way that stops is not finished yet: neither counts against the answer,
+// nor does an answer that some data still leads where it says. outcomeOf: null for a step that is not an end.
+export type Against = { step: string; answer: 'duyet' | 'tu-choi'; path: string[] }
+export function answersAgainst(start: string, waysFrom: (id: string, decision?: string) => Out[], outcomeOf: (id: string) => string | null): Against[] {
+  type State = { id: string; answer: string; from?: State }
+  const wrongEnd = { duyet: 'rejected', 'tu-choi': 'approved' } as const
+  const pathTo = (step: string, answer: Against['answer']): string[] | null => {
+    const queue: State[] = waysFrom(step).filter((w) => w.answer === answer).map((w) => ({ id: w.to, answer }))
+    const seen = new Set(queue.map((s) => s.id + ' ' + s.answer))
+    let end: State | null = null
+    for (const at of queue) {
+      const outcome = outcomeOf(at.id)
+      if (outcome === wrongEnd[answer]) { end ??= at; continue }
+      const ways = outcome === null ? waysFrom(at.id, at.answer) : []
+      if (!ways.length || ways.some((w) => w.answer !== undefined && w.answer !== EDITED)) return null
+      for (const w of ways) {
+        const next: State = { id: w.to, answer: w.answer ?? at.answer, from: at }
+        if (!seen.has(next.id + ' ' + next.answer)) { seen.add(next.id + ' ' + next.answer); queue.push(next) }
+      }
+    }
+    if (!end) return null
+    const path: string[] = []
+    for (let s: State | undefined = end; s; s = s.from) path.unshift(s.id)
+    return [step, ...path]
+  }
+  return [...answersAt(start, waysFrom).keys()].flatMap((step) => (['duyet', 'tu-choi'] as const).flatMap((answer) => {
+    const path = pathTo(step, answer)
+    return path ? [{ step, answer, path }] : []
+  }))
+}
+
 const WAY: Record<string, string> = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
 // Names the way out to change. nameOf: the step's name as the reader knows it.
 export const unapprovedText = ({ step, answer }: Passed, target: string, nameOf: (id: string) => string): string =>
   answer === EDITED
   ? `Người gửi sửa lại ở bước "${nameOf(step)}" rồi tới bước "${nameOf(target)}" mà chưa ai duyệt lại: hãy nối đường ra của bước "${nameOf(step)}" tới một bước duyệt`
   : `Đường "${answer === null ? 'Hết giờ' : WAY[answer] ?? answer}" của bước "${nameOf(step)}" dẫn tới bước "${nameOf(target)}" khi chưa ai duyệt: hãy nối đường này tới một bước duyệt khác hoặc tới kết quả không được duyệt`
+
+export const againstText = ({ step, answer }: Against, nameOf: (id: string) => string, hoSo = 'hồ sơ'): string =>
+  `Bấm "${WAY[answer]}" ở bước "${nameOf(step)}" nhưng ${hoSo} kết thúc là ${answer === 'duyet' ? 'bị từ chối' : 'được duyệt'}: hãy nối đường này tới kết quả ${answer === 'duyet' ? 'được duyệt' : 'bị từ chối'}`
 
 // The approved values a staff step can write again between the approval and the target. fieldsOf: what a step's own form writes.
 // A step that comes back to its own field is only doing its work again.
