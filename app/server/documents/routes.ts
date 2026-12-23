@@ -107,7 +107,7 @@ const readerOf = ({ username, roles }: AuthUser): Reader => (definitionId, vars)
 
 app.get('/api/documents/:id/cap-lai', async (req): Promise<ReissueFieldsResponse> => {
   await reissuable(req)
-  return { fields: await ctx.reissueFields((req.params as { id: string }).id, readerOf(req.user)) }
+  return ctx.reissueFields((req.params as { id: string }).id, readerOf(req.user))
 })
 
 app.post('/api/documents/:id/cap-lai', async (req): Promise<ReissueDocumentResponse> => {

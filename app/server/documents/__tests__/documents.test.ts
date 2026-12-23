@@ -6,7 +6,7 @@ import { inflateSync } from 'node:zlib'
 import { PDFDocument, PDFName } from 'pdf-lib'
 import type { PDFDict, PDFRawStream } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
-import { renderCertificate, renderDocument, renderRecord, fitOrgName, verifyUrl, footerText, sha256Hex, formatDate, formatDateTime } from '../documents.ts'
+import { renderCertificate, renderDocument, renderRecord, breakLines, fitOrgName, verifyUrl, footerText, sha256Hex, formatDate, formatDateTime } from '../documents.ts'
 import type { FontLike, RecordInput, RenderDocumentCtx } from '../types.ts'
 import { extractInWorker } from '../../infra/pdftext.ts'
 
@@ -210,15 +210,29 @@ test('the record prints the name it was given, and the national header unless sw
 test('the approval slip names the requester, their unit and the approvers, and no longer prints the budget left', { skip }, async () => {
   const slip = async (over: Partial<RenderDocumentCtx>) => (await extractInWorker(await renderDocument('phieu-phe-duyet', { ...record, ...over }))).replace(/\s+/g, ' ')
   const named = await slip({ requester: { id: 'nv.hcth', name: 'Lê Văn Bình', unit: 'Hành chính' },
-    trail: record.trail.map((s) => ({ ...s, byName: 'Trần Thu Hà' })) })
+    trail: record.trail.map((s) => ({ ...s, byName: 'Trần Thu Hà', byTitle: 'Trưởng phòng, Hành chính' })) })
   assert.match(named, /Người đề nghị: Lê Văn Bình \(nv\.hcth\)/)
   assert.match(named, /Đơn vị: Hành chính/)
-  assert.match(named, /Duyệt · Trần Thu Hà \(tp\.hcth\)/)
+  assert.match(named, /Duyệt · Trần Thu Hà, Trưởng phòng, Hành chính ·/)
+  assert.doesNotMatch(named, /tp\.hcth/, 'no login on a paper that may leave the organization')
   assert.doesNotMatch(named, /Định mức còn lại/)
-  // No staff row (a student, an unknown account): the ids as before.
+  // Nobody knows this account: its id is all there is.
   const plain = await slip({})
   assert.doesNotMatch(plain, /Người đề nghị/)
-  assert.match(plain, /tp\.hcth \(tp-hcth\)/)
+  assert.match(plain, /Duyệt · tp\.hcth ·/)
+})
+
+test('the letter is signed with a name and a position; a long position goes on under it', { skip }, async () => {
+  const text = (await extractInWorker(await renderCertificate({ ...certificate, approvedBy: 'Trần Thị Bình', approverTitle: 'Chuyên viên, Phòng Công tác sinh viên' }))).replace(/\s+/g, ' ')
+  assert.match(text, /Người duyệt: Trần Thị Bình Chuyên viên, Phòng Công tác sinh viên/)
+})
+
+test('a word wider than its column goes on the next line: a printed hash can be compared whole', () => {
+  const font: FontLike = { widthOfTextAtSize: (text, size) => [...text].length * size }
+  const hash = '0123456789abcdef'.repeat(4)
+  const lines = breakLines('SHA ' + hash, (s) => font.widthOfTextAtSize(s, 1), 50)
+  assert.ok(lines.every((l) => l.length <= 50), lines.join('|'))
+  assert.equal(lines.join('').replace('SHA', ''), hash)
 })
 
 test('a name holding characters the font lacks still gives a paper, for every template', { skip }, async () => {

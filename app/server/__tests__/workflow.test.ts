@@ -90,7 +90,7 @@ async function fixture(t: TestContext, options: Partial<WorkflowState> = {}) {
     getFile: async () => new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf', 'x-amz-meta-owner': 'sv1' } }),
     live: { publish: (e: unknown) => { if (state.liveFails) throw new Error('boom'); (state.events ??= []).push(e) } },
     reissue: async (doc: unknown, values: Record<string, unknown>, who: unknown) => { state.reissued = { doc, values, who }; return 'new-id' },
-    reissueFields: async () => [{ id: 'title', name: 'Nội dung', type: 'string', value: 'Cũ' }],
+    reissueFields: async () => ({ note: '', fields: [{ id: 'title', name: 'Nội dung', type: 'string', value: 'Cũ' }] }),
     ekgSync: { run: async () => ({}), touch: () => { if (state.touchFails) throw new Error('boom'); state.touches = (state.touches ?? 0) + 1 }, start() {} },
     gw: async (token: string | null, path: string, opts: WorkflowOpts = {}) => {
       state.paths.push({ token, path, body: opts.body })

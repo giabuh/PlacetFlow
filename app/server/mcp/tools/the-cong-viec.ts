@@ -116,7 +116,7 @@ const vanBan: McpTool<{ id: string; hanhDong: string; loai?: string; ghiChu: str
     const fields = f.body?.fields ?? []
     const fix = values && typeof values === 'object' && !Array.isArray(values) ? values : {}
     const bad = Object.keys(fix).filter((k) => !fields.some((x) => x.id === k))
-    if (bad.length) return refuse(`Trường không có để sửa. Các trường cấp lại: ${fields.map((x) => x.id).join(', ')}.`)
+    if (bad.length) return refuse(`Trường không có để sửa. ${fields.length ? `Các trường cấp lại: ${fields.map((x) => x.id).join(', ')}.` : ''} ${f.body?.note ?? ''}`.trim())
     const badEnum = Object.keys(fix).map((k) => fields.find((x) => x.id === k)!).find((x) => x.enumValues?.length && !x.enumValues.some((e) => e.id === String(fix[x.id])))
     if (badEnum) return refuse(`Giá trị của trường ${badEnum.id} chỉ là: ${badEnum.enumValues!.map((e) => e.id).join(', ')}.`)
     const out = Object.fromEntries(fields.map((x) => [x.id, Object.hasOwn(fix, x.id) ? String(fix[x.id]).slice(0, 500) : String(x.value ?? '')]))
