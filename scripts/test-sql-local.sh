@@ -24,7 +24,7 @@ if compgen -G '/usr/lib/postgresql/*/bin/initdb' >/dev/null; then
   to_chuc() { mkdir -p "$COPY/to-chuc"; cat > "$COPY/to-chuc/$1"; }
 else
   C=placetflow-sql-test-$$
-  trap 'docker rm -f "$C" >/dev/null 2>&1 || true' EXIT
+  trap 'docker rm -fv "$C" >/dev/null 2>&1 || true' EXIT
   docker run -d --rm --name "$C" -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1::5432 pgvector/pgvector:pg17 >/dev/null
   # Over TCP on purpose: the image's temporary init server listens on the unix socket only, then shuts down.
   for _ in {1..120}; do docker exec "$C" pg_isready -q -h 127.0.0.1 && break; sleep 0.5; done

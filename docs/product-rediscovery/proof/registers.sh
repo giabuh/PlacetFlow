@@ -11,7 +11,7 @@ pw=$(openssl rand -hex 20)
 docker network create "$net" >/dev/null
 cleanup() {
   for id in "${rest:-}" "${flow:-}" "${pg:-}"; do
-    if [[ -n "$id" ]]; then docker rm -f "$id" >/dev/null || true; fi
+    if [[ -n "$id" ]]; then docker rm -fv "$id" >/dev/null || true; fi
   done
   docker network rm "$net" >/dev/null || true
   rm -f "$dir"/{pw,engine,db}

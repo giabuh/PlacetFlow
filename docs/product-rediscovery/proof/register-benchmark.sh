@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 pg=$(docker run -d --rm --network none -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:pg17)
-trap 'docker rm -f "$pg" >/dev/null' EXIT
+trap 'docker rm -fv "$pg" >/dev/null' EXIT
 for _ in {1..60}; do
   if docker exec "$pg" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
   sleep 1
