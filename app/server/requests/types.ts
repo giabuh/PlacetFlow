@@ -285,6 +285,7 @@ export type TaskDetailResponse = {
   processKey: string | null
   initiator: unknown
   ownRequest: boolean
+  ownRequestNote: string // who decides instead of the sender
   form: ProcessCatalogField[]
   details: DescribedField[]
   ai: { verdict: unknown; review: unknown; aiNgoai?: true } | null

@@ -69,6 +69,7 @@ type WorkflowState = {
   revoked?: unknown
   issued?: Record<string, unknown>[]
   deployed?: number
+  holders?: Record<string, string[]> // who holds a role in Keycloak
 }
 
 async function fixture(t: TestContext, options: Partial<WorkflowState> = {}) {
@@ -84,6 +85,7 @@ async function fixture(t: TestContext, options: Partial<WorkflowState> = {}) {
     reviewContent: state.reviewContent ?? (async () => ({ flag: false, reason: '' })),
     suggestClarification: state.suggestClarification ?? (async () => ({ comment: 'Em bổ sung mục đích cụ thể giúp phòng.' })),
     draftForm: async () => ({ docType: 'xe-buyt', title: 'Đi xe buýt' }),
+    idp: async (path: string) => { const people = state.holders?.[path.split('/')[2]!]; return people ? { status: 200, body: people.map((username) => ({ username, enabled: true })) } : { status: 404, body: null } },
     putFile: async (key: string, body: unknown) => { state.file = { key, body } },
     getFile: async () => new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf', 'x-amz-meta-owner': 'sv1' } }),
     live: { publish: (e: unknown) => { if (state.liveFails) throw new Error('boom'); (state.events ??= []).push(e) } },
@@ -2043,6 +2045,31 @@ test('nobody decides on a case they sent: single 403, batch skipped, the supplem
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'bo-sung', comment: 'Nêu rõ tuyến xe' } })).statusCode, 200)
   state.user = { username: 'sv1', roles: ['sinh-vien'] }
   assert.equal((await call('/api/tasks/t1', { values: { title: 'Đi xe buýt tuyến 19', docType: 'xe-buyt' } })).statusCode, 200)
+})
+
+test('a request that only its sender could approve is refused before anything starts, and the check before sending says so', async (t) => {
+  const { state, call } = await fixture(t, { holders: { ctsv: ['sv1'], 'ban-giam-doc': ['sv1'] } })
+  const body = { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt' } }
+  const res = await call('/api/requests', body)
+  assert.deepEqual([res.statusCode, res.json().code], [409, 'self-approval'])
+  assert.match(res.json().message, /^Chưa gửi được: bước “Phòng CTSV duyệt” chỉ có bạn duyệt được.*thêm một người vào/)
+  assert.deepEqual(state.writes.filter((w) => w.path.startsWith('/workflow/runtime') || w.path.startsWith('/data/requests')), [])
+  assert.match((await call('/api/agent/preflight', body)).json().nextSteps[0], /^Chưa gửi được/)
+  state.holders = undefined
+  const other = await fixture(t, { holders: { ctsv: ['sv1', 'officer'], 'ban-giam-doc': ['sv1'] } })
+  assert.equal((await other.call('/api/requests', body)).statusCode, 200)
+})
+
+test('a review that went to the next level: the sender reads who decides, whoever decides reads why, the history has it', async (t) => {
+  const up = JSON.stringify([{ task: 't1', step: 'Phòng CTSV duyệt', at: '2026-12-23T01:00:00.000Z', to: 'ban-giam-doc', name: 'Ban Giám đốc' }])
+  const { state, call } = await fixture(t, { user: { username: 'sv1', roles: ['ctsv'], token: 'user' }, requests: [{ id: 1, process_instance_id: 'p1', title: 'T' }] })
+  state.vars.lastLevelUp = up
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).json().ownRequestNote, 'Ban Giám đốc sẽ duyệt.')
+  assert.match((await call('/api/tasks/t1', { values: { decision: 'duyet' } })).json().message, /nên không tự duyệt được. Ban Giám đốc sẽ duyệt.$/)
+  assert.match((await call('/api/requests', undefined, 'GET')).json()[0].guidance.summary, /đang chờ Ban Giám đốc ở bước Phòng CTSV duyệt/)
+  assert.deepEqual((await call('/api/requests/p1/timeline', undefined, 'GET')).json().events.map((e: { text: string }) => e.text), ['Chuyển Ban Giám đốc duyệt bước Phòng CTSV duyệt, vì bạn là người duyệt duy nhất của bước này'])
+  state.user = { username: 'officer', roles: ['ctsv'] }
+  assert.match((await call('/api/tasks/t1', undefined, 'GET')).json().escalation, /người duyệt duy nhất/)
 })
 
 test('staff receive only permitted context, changes and linked fields and cannot inject another field', async (t) => {

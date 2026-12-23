@@ -201,11 +201,12 @@ type CreateNotifierOpts = {
   url: string
   levelsFor?: LevelsForFn
   shown: ShownReader
+  ready?: () => Promise<void> // awaited before new tasks are read, so a group offered a task a moment later is told too
   log?: WarnLogger
   now?: () => number
 }
 
-export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, shown: rules, log = console, now = Date.now }: CreateNotifierOpts): ChatNotifier {
+export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, shown: rules, ready, log = console, now = Date.now }: CreateNotifierOpts): ChatNotifier {
   const ids: { bot: string | null; team: string | null } = { bot: null, team: null }
   const channels = new Map<string, string>() // role → channel id
   const shown = new Map<string, string | undefined>() // role → the channel's display name in Mattermost
@@ -355,6 +356,7 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, shown: r
     const seen = new Set((await gw<{ key: string }[]>(svc, `/data/chat_outbox?select=key&created_at=gte.${enc(iso(now() - WINDOW_MS))}`))
       .map((r) => r.key.split(':').slice(0, 2).join(':')))
     const fresh = <T extends { id: string }>(res: { data?: T[] } | null | undefined, kind: string): T[] => (res?.data ?? []).filter((x) => !seen.has(`${kind}:${x.id}`))
+    await ready?.().catch((err: unknown) => log.warn({ err }, 'reviews announced to the groups known so far'))
     const { tasks, ended } = await recentWork(gw, svc, since, seen)
     // Tasks that crossed the overdue mark inside the window (the same window, moved back by OVERDUE_HOURS).
     const late = fresh(await gw<{ data?: WorkTask[] }>(svc, '/workflow/query/tasks', { method: 'POST', body: {
@@ -473,15 +475,16 @@ type StartChatNotifierOpts = {
   idp?: IntegrationIdp
   levelsFor?: LevelsForFn
   shown?: ShownReader
+  ready?: () => Promise<void>
   log?: WarnLogger
   env?: NodeJS.ProcessEnv
 }
 
-export function startChatNotifier({ gw, bffToken, idp, levelsFor, shown, log, env = process.env }: StartChatNotifierOpts): ChatNotifier | null {
+export function startChatNotifier({ gw, bffToken, idp, levelsFor, shown, ready, log, env = process.env }: StartChatNotifierOpts): ChatNotifier | null {
   if (!env.MATTERMOST_BOT_TOKEN || !env.MATTERMOST_URL) return null
   const mm = mattermost({ url: env.MATTERMOST_URL, token: env.MATTERMOST_BOT_TOKEN })
   const url = String(env.PUBLIC_URL || 'http://localhost:9080').replace(/\/+$/, '')
-  const notifier = createNotifier({ mm, gw, bffToken, idp, url, levelsFor, shown, log } as CreateNotifierOpts)
+  const notifier = createNotifier({ mm, gw, bffToken, idp, url, levelsFor, shown, ready, log } as CreateNotifierOpts)
   setInterval(notifier.tick, TICK_MS).unref?.()
   notifier.tick()
   return notifier

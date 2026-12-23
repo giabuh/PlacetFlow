@@ -43,6 +43,7 @@ import { LEVEL_LABEL } from '../ekg/format.ts'
 import { expenseConfig } from '../ekg/expense.ts'
 import { checkDeviceFiles, headFrom } from './device.ts'
 import { ownedBy, ownFile } from '../infra/platform.ts'
+import { levelUpOf, levelUps, whoDecides } from './level-up.ts'
 import { sendStored } from '../infra/stored-file.ts'
 import { startLinked } from '../registers/cases.ts'
 import { sealsOf } from '../ekg/hop-den-routes.ts'
@@ -99,7 +100,7 @@ const enc = encodeURIComponent
 export function requestRoutes(app: FastifyInstance, ctx: Ctx): void {
 const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification,
   webSuggestClarification = suggestClarification, internalWebSurfaceToken, reviewContent,
-  deviceInfoOf, startForm, taskForm, readTaskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, taskHasFile, idp, ekg, ekgSync, lienThong, live, shown } = ctx
+  deviceInfoOf, startForm, taskForm, readTaskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, taskHasFile, idp, ekg, ekgSync, lienThong, live, shown, selfApproval } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -160,15 +161,17 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
   const config = await definitionConfig(gw, svc, def.id)
   // Personal values are replaced here, before the rule table or the AI sees anything: from now on only taken.values exists.
   const taken = intakeOrThrow(config, def.key, draft.values)
+  const formVars = [...toVariables(props.filter((p) => p.writable).map((p) => ({ ...p, required: false })), taken.values), ...taken.extra,
+    { name: 'initiator', type: 'string' as const, value: req.user.username }]
   const nextSteps = draft.missing.map((p) => `Hãy bổ sung ${p.name!.toLowerCase()}.`)
+  const dead = draft.missing.length ? null : await selfApproval.deadEnd(svc, def.id, req.user.username, formVars, config)
+  if (dead) nextSteps.push(nobodyElse(dead))
   const screening = screeningConfig(config)
   // The DMN may read any required field: run it only on a complete draft (a missing variable breaks the table).
   if ((!config.screeningRule && !screening) || draft.missing.length) {
     const review = config.screeningRule || screening ? 'Điền đủ các mục bắt buộc để kiểm tra điều kiện.' : `Chưa có bước kiểm tra trước cho ${await w('quyTrinh')} này.`
     return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, nextSteps }
   }
-  const formVars = [...toVariables(props.filter((p) => p.writable).map((p) => ({ ...p, required: false })), taken.values), ...taken.extra,
-    { name: 'initiator', type: 'string' as const, value: req.user.username }]
   const vars = { ...config, ...Object.fromEntries(formVars.map((v) => [v.name, v.value])) }
   const sources = await loadSources(gw, svc)
   const looked = await runLookups(gw, svc, vars, sources)
@@ -196,6 +199,9 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
   return { missing: draft.missing, rule, ai, ...verdict, nextSteps }
 })
 
+const nobodyElse = ({ step, level }: { step: string; level: string }): string =>
+  `Chưa gửi được: bước “${step}” chỉ có bạn duyệt được, mà không ai tự duyệt việc của mình. Hãy nhờ người quản trị hệ thống thêm một người vào ${level} rồi gửi lại.`
+
 // Starts a request as `username`; the caller has already checked that this person may start this definition.
 // Shared with the device page's breach rules (server/ot/su-co.ts), which start one for the device's requester.
 // sent.requestId makes sending it again safe: the first case is the answer (once.ts; registers/cases.ts for one that keeps a register row).
@@ -214,6 +220,9 @@ async function startRequest(svc: string, username: string, processId: string, va
   const variables = [...toVariables(props, taken.values), ...taken.extra,
     ...(Object.keys(hangChoOf(config)).length ? [{ name: 'uuTien', type: 'long', value: UU_TIEN_THUONG }] : []),
     { name: 'initiator', type: 'string', value: username }]
+  // Said before anything starts. A device opens its cases for a fixed person and has nobody to tell: those start, and wait for the next level.
+  const dead = sent.sameById ? null : await selfApproval.deadEnd(svc, processId, username, variables, config)
+  if (dead) throw new HttpError(409, nobodyElse(dead), { code: 'self-approval' })
   const start = (businessKey?: string) => gw<FlowableProcessInstance>(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, ...(businessKey && { businessKey }), variables } })
   // With what intake derived: a hashed number keeps only its last digits in taken.values, and a corrected one must not pass for the same.
   const stored = { ...taken.values, ...Object.fromEntries(taken.extra.map((v) => [v.name, v.value])) }
@@ -326,6 +335,7 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
     { at: hist.startTime as string, text: workspaceOf(dataObjects(doc))?.create || `Gửi ${t(terms, 'deNghi')}` },
     ...parseRevisions(v.revisionHistory, caseWords).map((r) => ({ at: r.at, text: `Bổ sung ${t(caseWords, 'hoSo')}` })),
     ...trail.map((r) => ({ at: r.at as string, text: trailLine(r) })),
+    ...levelUps(v).filter((l) => l.to).map((l) => ({ at: l.at, text: `Chuyển ${l.name} duyệt bước ${l.step}, vì bạn là người duyệt duy nhất của bước này` })),
     ...(documentId && hist.endTime ? [{ at: hist.endTime, text: `Đã cấp ${t(terms, 'vanBan')}` }] : []),
     ...phieuEvents(tickets) as TimelineEvent[],
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
@@ -478,6 +488,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     processKey: keyOf(pi.processDefinitionId) || null,
     initiator: v.initiator,
     // The web shows a notice instead of the decision buttons (completeTask is the real guard).
+    ownRequestNote: whoDecides(levelUpOf(v, task)),
     ownRequest: (review || (page && isCheck(task.taskDefinitionKey)) || false) && v.initiator === req.user.username,
     // A reviewer decides afresh each round: Flowable fills a property from the variable of the same name, which after a
     // supplement round is the earlier decision ('bo-sung') and question (kept apart in lastComment). The requester's

@@ -3,6 +3,7 @@
 // The rules come from the server's own pure modules (browser-safe: no node: imports); web/dev/__tests__/parity.test.ts checks the
 // shapes here against the real BFF.
 import { requestGuidance, validateDraft } from '../../server/requests/assistance.ts'
+import { whoDecides } from '../../server/requests/level-up.ts'
 import { describe, shownValue } from '../../server/workflow/forms.ts'
 import { progressOf as progressOfSteps } from '../../server/workflow/progress.ts'
 import { linkedData, ruleOf, codeLabel } from '../../server/sources/linked.ts'
@@ -740,12 +741,12 @@ export function taskDetail(id: string) {
     ...row, id, processInstanceId: 'ho-so-' + id, details: [{ id: 'title', name: 'Học viên', value: row.title }, { id: 'phone', name: 'Số điện thoại gia đình', value: '0900000000' }],
     form: [{ id: 'lop', name: 'Tên lớp', type: 'string', required: true, readable: true, writable: true, value: '' },
       { id: 'soBuoi', name: 'Số buổi mỗi tuần', type: 'long', required: true, readable: true, writable: true, value: '' }],
-    staffData: [], linked: [], ghi: [], rule: null, needsPasskey: false, ai: null, revisions: [], changes: [], expense: false,
+    ownRequestNote: whoDecides(undefined), staffData: [], linked: [], ghi: [], rule: null, needsPasskey: false, ai: null, revisions: [], changes: [], expense: false,
   }
   const v = instanceVars(row)
   const review = row.taskDefinitionKey !== 'supplement'
   return {
-    id, processDefinitionId: row.processDefinitionId, processInstanceId: 'ho-so-' + id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator as string, ownRequest: false,
+    id, processDefinitionId: row.processDefinitionId, processInstanceId: 'ho-so-' + id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator as string, ownRequest: false, ownRequestNote: whoDecides(undefined),
     form: filled(review ? TASK_FORM[row.taskDefinitionKey] : START_FORM[row.processKey], v, review),
     details: details(row.processKey, v),
     ai: review && v.aiVerdict ? { verdict: v.aiVerdict as string, review: v.aiReview as string } : null,

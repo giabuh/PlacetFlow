@@ -81,6 +81,7 @@ import { hangChoRoutes } from './hang-cho/routes.ts'
 import { createDem } from './hang-cho/pick.ts'
 import { createSnapshot } from './hang-cho/snapshot.ts'
 import { createShown } from './workspaces/shown.ts'
+import { createSelfApproval } from './requests/self-approval.ts'
 import { createLichSu } from './hang-cho/uoc-tinh.ts'
 import { startPhieuGui } from './ekg/phieu-gui.ts'
 import { createNguonNgoai } from './ekg/nguon-ngoai.ts'
@@ -213,6 +214,7 @@ type BaseCtx = {
   lienThong: ReturnType<typeof createLienThong>
   phieu: ReturnType<typeof createPhieu>
   shown: ReturnType<typeof createShown>
+  selfApproval: ReturnType<typeof createSelfApproval>
   nguonNgoai: ReturnType<typeof createNguonNgoai>
   mapper: ReturnType<typeof createMapper>
   embedder: ReturnType<typeof createEmbedder>
@@ -253,6 +255,7 @@ declare module 'fastify' {
     dem: ReturnType<typeof createDem>
     hangCho: ReturnType<typeof createSnapshot>
     shown: ReturnType<typeof createShown>
+    selfApproval: ReturnType<typeof createSelfApproval>
     lichSu: ReturnType<typeof createLichSu>
     nguonNgoai: ReturnType<typeof createNguonNgoai>
     ekg: ReturnType<typeof createImpactService>
@@ -351,6 +354,7 @@ app.get('/healthz', async () => ({ ok: true }))
 // Liên thông, luồng ghi: data change tickets, made by decisions and write blocks, checked after every sync.
 // ctx.definitionXml exists once the definitions are built below; it is only called while a request or a tick is served.
 const shown = createShown({ definitionXml: (svc, id) => ctx.definitionXml(svc, id), bffToken, words, log: app.log })
+const selfApproval = createSelfApproval({ gw, bffToken, idp, definitionXml: (svc, id) => ctx.definitionXml(svc, id), log: app.log })
 const phieu = deps.phieu ?? createPhieu({ gw, bffToken, shown, log: app.log })
 const dichVu = deps.dichVu ?? createRegistry({ gw, bffToken })
 const thu = deps.thu ?? createPow()
@@ -403,7 +407,7 @@ const routeDeps: AppDeps = isolatedAi ? { ...deps, chat: deps.chat ?? systemAgen
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps: routeDeps, aiLimit, words, w, W,
   draftForm, suggestClarification, webSuggestClarification, internalWebSurfaceToken, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, hopDenOutbox, live, liveTiming: deps.liveTiming, lienThong, phieu, shown, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyWeb, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc,
+  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, hopDenOutbox, live, liveTiming: deps.liveTiming, lienThong, phieu, shown, selfApproval, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyWeb, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc,
   reissue: deps.reissue ?? reissue, reissueFields: deps.reissueFields ?? reissueFields, tokenFor, verifyUser } as Ctx
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
@@ -447,6 +451,7 @@ app.decorate('thu', thu)
 app.decorate('dem', dem)
 app.decorate('hangCho', hangCho)
 app.decorate('shown', shown)
+app.decorate('selfApproval', selfApproval)
 app.decorate('lichSu', lichSu)
 app.decorate('soThuTu', soThuTu)
 // After the decorations: the routes read them when they register.
@@ -517,8 +522,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   startWorker('ekg-lien-thong', (job: unknown, vars: unknown) => app.lienThong.decide(job, vars), app.log, { retry: true, untilDone: true })
   // A write block (Liên thông, luồng ghi): idempotent by the ticket's fingerprint, so its job may be retried until it succeeds.
   startWorker('ghi-du-lieu', (job: unknown, vars: unknown) => app.phieu.fromRequest(job, vars), app.log, { retry: true, untilDone: true })
+  // Reviews whose sender is the only approver go to the next level, those already waiting too.
+  app.selfApproval.start()
   startDonDepDichVu({ gw: platform.gw, bffToken: platform.bffToken, soThuTu: app.soThuTu, registry: app.dichVu, log: app.log })
-  app.chat = startChatNotifier({ gw: platform.gw, bffToken: platform.bffToken, idp: platform.idp, levelsFor: app.ekg.levelsFor, shown: app.shown, log: app.log })
+  app.chat = startChatNotifier({ gw: platform.gw, bffToken: platform.bffToken, idp: platform.idp, levelsFor: app.ekg.levelsFor, shown: app.shown, ready: app.selfApproval.sweep, log: app.log })
   if (process.env.MATTERMOST_BOT_TOKEN && process.env.MATTERMOST_URL) {
     app.troLyChat.start({ wsUrl: `${process.env.MATTERMOST_URL.replace(/^http/, 'ws')}/api/v4/websocket`, token: process.env.MATTERMOST_BOT_TOKEN })
       .catch((err: unknown) => app.log.warn({ err }, 'tro ly chat did not start'))
