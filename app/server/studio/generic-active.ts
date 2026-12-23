@@ -6,7 +6,7 @@ import type { TermKey } from '../org/types.ts'
 import { isStudioKey, keyOf } from '../workflow/system.ts'
 import type { GwCall } from '../workflow/types.ts'
 
-type Active = { app: string; revision: number; key: string; definition: string; deployment?: string }
+type Active = { app: string; revision: number; key: string; definition: string; deployment?: string; deployments?: string[] }
 const releases = (name: string) => (gw: GwCall, svc: string, keys: string[]) =>
   gw(svc, '/data/rpc/' + name, { method: 'POST', body: { p_keys: keys } }) as Promise<Active[]>
 // The first names the applications that start from the ordinary catalog, the second those of every kind.
@@ -14,7 +14,7 @@ const activeReleases = releases('studio_active')
 const releasesInUse = releases('studio_in_use')
 
 type Log = { warn: (o: object, m: string) => void }
-type Def = { id: string; key: string; suspended?: boolean }
+type Def = { id: string; key: string; suspended?: boolean; managedBy?: string }
 // A release may hold a second process, which the first one calls. The store names only the first; their deployment is the same.
 const callerOf = (key: string) => key.replace(/^pfsub-/, 'pfapp-')
 // active: the definition in use of a released application, null when the engine lost it, undefined when the store names none.
@@ -25,8 +25,12 @@ async function resolved<D extends Def>(gw: GwCall, svc: string, latest: D[], log
     const release = isStudioKey(newest.key) ? active.get(callerOf(newest.key)) : undefined
     if (!release) return { newest }
     if (release.key !== newest.key) {
-      const { data } = await gw(svc, '/workflow/repository/process-definitions?deploymentId=' + encodeURIComponent(release.deployment ?? '')) as { data: D[] }
-      return { newest, active: data.find((d) => d.key === newest.key) ?? null }
+      const read = async (query: string) => (await gw(svc, '/workflow/repository/process-definitions?' + query) as { data: (D & { deploymentId?: string })[] }).data
+      const data = await read('deploymentId=' + encodeURIComponent(release.deployment ?? '')), held = data.find((d) => d.key === newest.key)
+      if (held || !data.some((d) => d.id === release.definition)) return { newest, active: held ?? null }
+      // The release in use calls it no more. Its cases go on, and belong to whoever manages that release now.
+      const last = (await read('key=' + encodeURIComponent(newest.key) + '&size=100&sort=version&order=desc')).find((d) => release.deployments?.includes(d.deploymentId!))
+      return { newest, active: last ? { ...last, managedBy: release.definition } : null }
     }
     const id = release.definition
     if (id === newest.id) return { newest, active: newest }
@@ -60,6 +64,9 @@ export const startableNow = async <D extends Def>(gw: GwCall, svc: string, lates
 // that never went live.
 export const definitionsInUse = async <D extends Def>(gw: GwCall, svc: string, latest: D[], log?: Log): Promise<D[]> =>
   (await resolved(gw, svc, latest, log, releasesInUse)).map(({ newest, active }) => (active === undefined ? newest : active)).filter((d) => d !== null)
+
+// The definition that names who manages this one.
+export const managersFrom = (d: { id: string; managedBy?: string }): string => d.managedBy ?? d.id
 
 // Refuses to start a case on anything but the active release. Ordinary processes pass.
 export async function requireActive(gw: GwCall, svc: string, definition: string, W: (key: TermKey) => Promise<string>): Promise<void> {

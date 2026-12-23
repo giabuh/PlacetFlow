@@ -39,6 +39,7 @@ BEGIN
   ASSERT api.studio_switch(app, 'zz', 2, 2, NULL, 1, key || ':1:a', 'd1', ARRAY['zz-a']), 'rollback selects a stored release';
   ASSERT (SELECT s.definition FROM api.studio_active(keys) s) = key || ':1:a', 'new cases follow the rollback';
   ASSERT (SELECT s.definition FROM api.studio_in_use(ARRAY[key]) s) = key || ':1:a', 'and so does who oversees them';
+  ASSERT (SELECT s.deployments FROM api.studio_in_use(ARRAY[key]) s) = ARRAY['d1', 'd3'], 'with the deployments of every release';
   ASSERT (SELECT count(*) FROM api.studio_release WHERE app_id = app) = 2, 'no release is rewritten';
   ASSERT (SELECT array_agg(f.id) FROM api.studio_forms(ARRAY['zz-a']) f) = ARRAY[old], 'reception lists enrollment only';
 END $$;

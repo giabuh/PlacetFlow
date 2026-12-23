@@ -62,7 +62,7 @@ export function platform() {
     }
     // As in SQL: the first names applications made from any workflow only, the second every kind.
     if (url.pathname === '/data/rpc/studio_active' || url.pathname === '/data/rpc/studio_in_use') return apps.flatMap((a) => releases.filter((r) => r.app_id === a.id && r.revision === a.active))
-      .map((r) => ({ app: r.app_id, revision: r.revision, key: r.definition.split(':')[0], definition: r.definition, kind: r.source.kind, ...(url.pathname.endsWith('in_use') && { deployment: r.deployment }) }))
+      .map((r) => ({ app: r.app_id, revision: r.revision, key: r.definition.split(':')[0], definition: r.definition, kind: r.source.kind, ...(url.pathname.endsWith('in_use') && { deployment: r.deployment, deployments: releases.filter((x) => x.app_id === r.app_id).map((x) => x.deployment) }) }))
       .filter((r) => (opts.body as unknown as { p_keys: string[] }).p_keys.includes(r.key) && (url.pathname.endsWith('in_use') || r.kind === 'app')).map(({ kind: _, ...r }) => r)
     if (url.pathname === '/data/register_book') return state.books.filter((b) => b.id === eq('id'))
     if (url.pathname === '/data/register_workflow') return state.grants.filter((g) => g.book === eq('book') && g.process_key === eq('process_key') && g.owner === eq('owner'))

@@ -6,7 +6,8 @@ import { requireAdmin } from '../builder/routes.ts'
 import { deploy, locate, prepare, verify, type Workspace, type Prepared, type Frozen } from './release.ts'
 import { enrollmentRoutes } from './enrollment/routes.ts'
 import { drafts, enc, input, notFound, param, stale } from './http.ts'
-import type { Env, Scope } from './generic.ts'
+import type { CanvasGraph } from '../canvas/types.ts'
+import { same, sameGraph, type Env, type Scope } from './generic.ts'
 import { platformOf } from './generic-platform.ts'
 import { created, kindOf, type AnyDraft } from './kind.ts'
 import { manages } from '../workflow/ownership.ts'
@@ -36,8 +37,11 @@ export function studioRoutes(app: FastifyInstance, ctx: Ctx) {
   }
   app.get('/api/admin/studio', async (req) => {
     const user = owner(req)
-    const rows = await gw<{ kind: string | null; pages: unknown[] | null }[]>(await bffToken(), `${drafts}?owner=eq.${user}&select=id,active,revision,name:source->graph->process->>name,kind:source->>kind,pages:source->graph->process->workspace->pages&order=id`)
-    return rows.map((row) => ({ ...row, kind: row.kind ?? 'enrollment', pages: row.pages?.length ?? 0 }))
+    const rows = await gw<{ id: string; active: number | null; revision: number; name: string | null; kind: string | null; pages: unknown[] | null; graph?: CanvasGraph; studio_release?: { graph: CanvasGraph }[] }[]>(await bffToken(),
+      `${drafts}?owner=eq.${user}&select=id,active,revision,name:source->graph->process->>name,kind:source->>kind,pages:source->graph->process->workspace->pages,graph:source->graph,studio_release(graph:source->graph)&studio_release.order=revision.desc&studio_release.limit=1&order=id`)
+    // edited: the draft holds something the newest release does not. The revision number also moves on a rollback, which edits nothing.
+    return rows.map(({ graph, studio_release: newest, ...row }) => ({ ...row, kind: row.kind ?? 'enrollment', pages: row.pages?.length ?? 0,
+      edited: !!graph && !!newest?.length && !sameGraph(graph, newest[0].graph) }))
   })
   app.get('/api/admin/studio/:id', async (req) => {
     const { id, revision, active, source } = (await load(req)).row
@@ -96,6 +100,8 @@ export function studioRoutes(app: FastifyInstance, ctx: Ctx) {
   })
   app.post('/api/admin/studio/:id/impact', async (req) => {
     const { row, base, env, kind } = await releaseContext(req)
+    // The stored draft is what gets published. A report on anything else would have the administrator confirm something else.
+    if (kind.name === 'app' && !same(kind.read(input(req).source), kind.read(row.source))) throw stale()
     const { source, scope } = kind.select(input(req).source, base, input(req).scope)
     const report = kind.review(source, base, await env(source))
     return { ...report, active: row.active, scope, groups: kind.groups(source) }

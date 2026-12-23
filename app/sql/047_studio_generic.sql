@@ -60,10 +60,14 @@ $$;
 REVOKE ALL ON FUNCTION api.studio_active(text[]) FROM PUBLIC, anon, app_user;
 GRANT EXECUTE ON FUNCTION api.studio_active(text[]) TO app_service;
 
--- The release in use of an application of any kind, for deciding who oversees its cases. deployment also names the processes it calls.
-CREATE OR REPLACE FUNCTION api.studio_in_use(p_keys text[])
-RETURNS TABLE(app uuid, revision integer, key text, definition text, deployment text) LANGUAGE sql STABLE AS $$
-  SELECT a.id, a.active, split_part(r.definition, ':', 1), r.definition, r.deployment
+-- The release in use of an application of any kind, for deciding who oversees its cases. deployment also names the processes it calls,
+-- deployments those of every release it ever had.
+-- Its columns have changed before, and a function cannot be replaced with others.
+DROP FUNCTION IF EXISTS api.studio_in_use(text[]);
+CREATE FUNCTION api.studio_in_use(p_keys text[])
+RETURNS TABLE(app uuid, revision integer, key text, definition text, deployment text, deployments text[]) LANGUAGE sql STABLE AS $$
+  SELECT a.id, a.active, split_part(r.definition, ':', 1), r.definition, r.deployment,
+      (SELECT array_agg(x.deployment ORDER BY x.revision) FROM api.studio_release x WHERE x.app_id = a.id)
     FROM api.studio_app a JOIN api.studio_release r ON r.app_id = a.id AND r.revision = a.active
    WHERE split_part(r.definition, ':', 1) = ANY(p_keys)
    ORDER BY 3

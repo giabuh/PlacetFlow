@@ -2,6 +2,7 @@
 // Turns a workflow into an application: the pages it needs, with the administrator's changes applied by stable ID.
 // Pure and shared by the API, the Canvas, the Page Builder and the Hub, so all four agree on what a page contains.
 import type { CanvasGraph } from '../canvas/types.ts'
+import { groupsNamedBy, isChoiceOutput } from '../canvas/output-values.ts'
 import { defaultWorkspace, type Action, type Block, type FieldRule, type Page, type Workspace } from './workspace.ts'
 
 export type FlowField = { id: string; name: string; type: string; required: boolean }
@@ -67,6 +68,24 @@ export function flowOf(graph: CanvasGraph): AppFlow {
   return { key: graph.process.key, name: graph.process.name, start: { name: start?.name ?? '', fields: fields(start) }, steps }
 }
 
+// Who does the work of the pages. more: people of groups the graph does not name.
+type People = { groups: string[]; more: boolean }
+export type Reach = { starters: People; steps: Map<string, People> }
+// The groups stay out of AppFlow, which goes to every viewer.
+export function reachOf(graph: CanvasGraph): Reach {
+  const { starters: named } = graph.process
+  const starters = { groups: named ?? [], more: named === null }
+  return { starters, steps: new Map(graph.nodes.flatMap((n): [string, People][] => {
+    // Whoever sent the case answers a request for more information.
+    if (n.kind === 'revise') return [[n.id, starters]]
+    if (n.kind !== 'staff' && n.kind !== 'approval' && n.kind !== 'approvalTask') return []
+    const { groups, groupFrom } = n.props
+    if (!groupFrom) return [[n.id, { groups: groups ?? [], more: false }]]
+    const values = graph.tables.filter((t) => t.role === 'value').flatMap((t) => t.outputs).filter((o) => o.name === groupFrom && isChoiceOutput(o)).flatMap((o) => o.values ?? [])
+    return [[n.id, { groups: groupsNamedBy(graph.tables, groupFrom), more: !values.length || values.some((v) => v.from !== 'group') }]]
+  })) }
+}
+
 // What a step can show: everything entered before it, narrowed by its own read list.
 export function contextOf(flow: AppFlow, step?: string): FlowField[] {
   const at = flow.steps.find((s) => s.id === step)
@@ -93,7 +112,8 @@ export function generatedPages(flow: AppFlow, w: Workspace = defaultWorkspace())
 
 export const slot = (p: Pick<Page, 'id' | 'kind' | 'step'>) => p.kind === 'custom' ? 'custom:' + p.id : p.kind + ':' + (p.step ?? '')
 
-export function resolveApp(flow: AppFlow, workspace: Workspace = defaultWorkspace()): App {
+// reach: also tell which pages are arranged for fewer people than work on them. Only the graph can tell who they are.
+export function resolveApp(flow: AppFlow, workspace: Workspace = defaultWorkspace(), reach?: Reach): App {
   const findings: AppFinding[] = []
   const steps = new Map(flow.steps.map((s) => [s.id, s]))
   const custom = new Map(workspace.pages.map((p) => [slot(p), p]))
@@ -159,6 +179,12 @@ export function resolveApp(flow: AppFlow, workspace: Workspace = defaultWorkspac
   }
 
   const resolved = pages.map(resolve)
+  if (reach) for (const page of pages) {
+    const all = [reach.starters, ...reach.steps.values()], custom = page.kind === 'custom' || !page.audience.length
+    const who = custom ? [] : page.kind === 'create' ? [reach.starters] : page.kind === 'step' ? [reach.steps.get(page.step!)] : all
+    if (who.some((p) => p && (p.more || p.groups.some((g) => !page.audience.includes(g))))) findings.push({ level: 'warning', code: 'audience-outside', page: page.id,
+      message: 'Có người ' + (page.kind === 'create' ? 'được tạo hồ sơ' : page.kind === 'step' ? 'xử lý bước này' : 'dùng ứng dụng') + ' nhưng không thuộc nhóm thấy trang “' + page.title + '”: họ sẽ thấy bản tự sinh.' })
+  }
   const link = workspace.record
   if (link) {
     for (const id of new Set([link.code, ...Object.values(link.columns)])) if (!flow.start.fields.some((f) => f.id === id))

@@ -3,7 +3,7 @@
 // access needs (managers, groups, read rules, personal fields). Throws when the declaration cannot be read (access fails closed).
 import { orderSteps, type AppFlow, type FlowField, type FlowStep } from '../studio/app.ts'
 import { workspaceOf, type Workspace } from '../studio/workspace.ts'
-import { byTag, dataObjects, deviceFieldsOf, NS, processMeta } from '../workflow/bpmn.ts'
+import { byTag, dataObjects, fieldKindsOf, NS, processMeta } from '../workflow/bpmn.ts'
 import { isPersonalMap } from '../workflow/cong-khai.ts'
 import { flowGraph } from '../workflow/progress.ts'
 import { RESERVED } from '../workflow/reserved.ts'
@@ -50,7 +50,7 @@ export function readDefinition(doc: Document): Definition {
   const process = byTag(doc, NS.bpmn, 'process')[0]
   if (!process) throw new Error('process')
   const objects = dataObjects(doc)
-  const kinds = deviceFieldsOf(doc)
+  const kinds = fieldKindsOf(doc)
   const policy = taskFieldsOf(doc)
   const graph = flowGraph(doc)
   const personal: unknown = objects.caNhan === undefined ? {} : JSON.parse(objects.caNhan)

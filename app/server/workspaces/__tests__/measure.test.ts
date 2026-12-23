@@ -159,8 +159,8 @@ const MATRIX: Record<Person, Sees | null> = {
   // Named by an audience, and still nobody here.
   'khach': null, 'quan.tri.khac': null,
   'dung': { ...start, pages: ['mixed'] }, 'an': { ...start, pages: ['mixed'] }, 'binh': { ...start, pages: ['mixed'] },
-  // The page of their own step is kept for an audience they are not in: they lose the page, never the task.
-  'kho.moi': { ...narrow, pages: ['mixed', 'warehouse'], blocks: ['records', 'register', 'summary', 'shown'] },
+  // The page of their own step is arranged for an audience they are not in: they get the plain one, never none.
+  'kho.moi': { ...narrow, pages: ['step-check', 'mixed', 'warehouse'], blocks: ['records', 'register', 'summary', 'shown'] },
   'kho.cu': { ...narrow, pages: ['mixed'] },
   'sep': { pages: ['mixed'], records: ['price', 'idCard', 'bin', 'title', 'item', 'attachment', 'kind', 'counted', 'photo'], summary: ['price', 'counted', 'title', 'item', 'idCard', 'attachment', 'kind', 'bin', 'photo'], blocks: ['records', 'stats', 'chart', 'summary', 'hidden', 'shown'] },
   'sep.cu': { pages: ['mixed'], records: [...START, 'counted'], summary: ['price', 'counted', 'title', 'item', 'idCard', 'attachment', 'kind'], blocks: ['records', 'stats', 'summary', 'hidden', 'shown'] },
@@ -198,4 +198,25 @@ for (const [person, want] of Object.entries(MATRIX) as [Person, Sees | null][]) 
   assert.ok(!plain.state.xml[KEY + ':1:a'].includes('giaoDien'))
   plain.state.xml[KEY + ':2:b'] = xmlOf({ ...V2, workspace: undefined })
   assert.deepEqual(await answers(all), await answers(plain))
+})
+
+// D43 · An audience chooses who gets the arranged page. Whoever may do the work and is outside it gets the plain one.
+const arranged = { ...linked, record: undefined, pages: [
+  ...(['home', 'create', 'record'] as const).map((kind) => ({ id: 'rieng-' + kind, kind, title: 'Riêng ' + kind, audience: ['khach'], nav: true, blocks: [{ id: 'form', type: kind === 'create' ? 'form' : 'text', text: 'Chỉ cho khách' }] })),
+  { id: 'step-check', kind: 'step', step: 'check', title: 'Riêng bước', audience: ['khach'], nav: true, blocks: [{ id: 'form', type: 'form' }, { id: 'loi', type: 'text', text: 'Chỉ cho khách' }] },
+  { id: 'chung', kind: 'custom', title: 'Chung', audience: [], nav: true, blocks: [{ id: 'tao', type: 'button', title: 'Tạo', action: { kind: 'page', page: 'rieng-create' } }, { id: 'toi', type: 'button', title: 'Tới', action: { kind: 'page', page: 'kin' } }] },
+  { id: 'kin', kind: 'custom', title: 'Kín', audience: ['khach'], nav: true, blocks: [] }] }
+test('an audience never takes a page of the work away, only its arrangement', async (t) => {
+  const all = await engine(t), { get } = all
+  onFirst(all, arranged)
+  const pages = async (who: Person) => (await get<WorkspaceView>(who, at)).body.pages
+  const starter = (await pages('dung')).filter((p) => p.kind !== 'step')
+  assert.deepEqual(starter.map((p) => [p.id, p.generated]), [['rieng-home', true], ['rieng-create', true], ['rieng-record', true], ['chung', false]])
+  assert.ok(!JSON.stringify(starter).includes('Riêng') && !JSON.stringify(starter).includes('khach'))
+  assert.ok(starter[1].blocks.find((b) => b.type === 'form')!.fields!.length)
+  assert.deepEqual(starter[3].blocks.map((b) => b.id), ['tao'], 'a link to a page of the work stays, one to a page of others goes')
+  const handler = (await pages('kho.moi')).find((p) => p.kind === 'step')!
+  assert.deepEqual([handler.id, handler.generated, handler.blocks.map((b) => b.type)], ['step-check', true, ['summary', 'form']])
+  assert.ok((await pages('kho.moi')).every((p) => p.kind !== 'create'), 'nor does it give one to someone without the right')
+  assert.equal((await pages('quan.ly')).find((p) => p.kind === 'home')!.title, 'Riêng home', 'a manager sees every arrangement')
 })

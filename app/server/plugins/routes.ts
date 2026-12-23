@@ -6,6 +6,8 @@ import { HttpError } from '../errors.ts'
 import { screenUpload } from '../infra/scan.ts'
 import type { Ctx } from '../index.ts'
 import { adminGuard } from '../org/users.ts'
+import { definitionsInUse } from '../studio/generic-active.ts'
+import type { GwCall } from '../workflow/types.ts'
 import { checkCoreVersion, checkManifest, majorOf, topicOf } from './manifest.ts'
 import { coreVersion } from '../version.ts'
 import { pluginClients } from './keycloak.ts'
@@ -41,12 +43,12 @@ const enc = encodeURIComponent
 type DeployedUsingFn = (topic: string) => Promise<PluginUsedProcess[]>
 type InstallResult = PluginInstallResponse & { manifest: PluginManifest }
 
-// Latest deployed process definitions whose BPMN names the topic. The XML of a definition never changes, so it is cached by id.
-function defaultDeployedUsing({ gw, bffToken }: PluginDb): DeployedUsingFn {
+// Process definitions in use whose BPMN names the topic: the newest, or of a released application the active one. The XML of a definition never changes, so it is cached by id.
+export function usedByDefinitions({ gw, bffToken }: PluginDb): DeployedUsingFn {
   const xmls = new Map<string, string>()
   return async (topic) => {
     const svc = await bffToken()
-    const defs = (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=1000') as { data?: Array<{ id: string; key: string; name: string | null }> }).data ?? []
+    const defs = await definitionsInUse(gw as GwCall, svc, (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=1000') as { data?: Array<{ id: string; key: string; name: string | null }> }).data ?? [])
     const used: PluginUsedProcess[] = []
     for (const d of defs) {
       if (!xmls.has(d.id)) xmls.set(d.id, await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/resourcedata`, { raw: true }) as string)
@@ -63,7 +65,7 @@ export function pluginRoutes(app: FastifyInstance, { gw, bffToken, idp, log, dep
   app.decorate('pluginCatalog', catalog)
   const publicUrl = (deps.publicUrl as string | undefined ?? process.env.PUBLIC_URL ?? 'http://localhost:9080').replace(/\/$/, '')
   const coreOf = deps.coreVersion as (() => string) | undefined ?? coreVersion
-  const deployedUsing = deps.deployedUsing as DeployedUsingFn | undefined ?? defaultDeployedUsing(db)
+  const deployedUsing = deps.deployedUsing as DeployedUsingFn | undefined ?? usedByDefinitions(db)
 
   const known = async (id: string): Promise<PluginRow> => {
     const row = await getPlugin(db, id)

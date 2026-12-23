@@ -12,7 +12,7 @@ export function instrumentRepair({ manager, starter, steps }: { manager: string;
   const field = (id: string, name: string, type: CanvasField['type'] = 'string'): CanvasField => ({ id, name, type, required: true })
   const at = (id: string, name: string, i: number, parts = {}) => ({ id, name, position: { x: 300 * i, y: 80 }, size: { w: 240, h: 96 }, doc: '', parts, timer: null })
   const nodes: CanvasNode[] = [
-    { ...at('nhanDan', 'Nhận đàn', 0), kind: 'start', props: { fields: [field('title', 'Tên đàn'), field('soKhung', 'Số khắc trong thùng'), field('namTuoi', 'Tuổi đàn', 'long'),
+    { ...at('nhanDan', 'Nhận đàn', 0), kind: 'start', props: { fields: [field('title', 'Tên đàn'), field('soKhung', 'Số khắc trong thùng'), field('namTuoi', 'Tuổi đàn', 'long'), field('ngayHen', 'Hẹn trả ngày', 'date'),
       { ...field('dayDan', 'Loại dây', 'enum'), values: [{ id: 'to', name: 'Dây tơ' }, { id: 'thep', name: 'Dây thép' }] }] } },
     { ...at('goThu', 'Gõ thử thùng đàn', 1), kind: 'staff', props: { groups: [steps[0]], groupFrom: null, fields: [field('vetNut', 'Số vết nứt', 'long')] } },
     { ...at('nutNhieu', 'Nứt nhiều?', 2), kind: 'branch', props: { rows: [{ id: 'nang', when: [{ var: 'vetNut', op: '>', value: 3 }], reason: '' }], otherwise: true } },

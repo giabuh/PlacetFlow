@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { contextOf, flowOf, generatedPages, repair, resolveApp } from '../app.ts'
+import { contextOf, flowOf, generatedPages, reachOf, repair, resolveApp } from '../app.ts'
 import { instantiate } from '../solution.ts'
 import { templates } from '../templates.ts'
 import { defaultWorkspace, isWorkspace, workspaceOf, type Page, type Workspace } from '../workspace.ts'
@@ -128,4 +128,34 @@ test('a definition from version 1 keeps its names and gets generated pages', () 
   const w = workspaceOf({ giaoDien: JSON.stringify(old) })!
   assert.deepEqual([w.version, w.open, w.view, w.create, w.subject, w.pages], [2, 'panel', 'board', 'Tạo phiếu', 'Lô hàng', []])
   assert.equal(generatedPages(flow(), w)[1].title, 'Tạo phiếu')
+})
+
+test('a page arranged for some says when others who work on it get the plain one, and never blocks', () => {
+  const g = graph()
+  g.process.starters = ['nhan-vien', 'thu-ky']
+  const found = (kind: Page['kind'], audience: string[], step?: string) => {
+    const page = generatedPages(flowOf(g)).find((p) => p.kind === kind && p.step === step)!
+    return resolveApp(flowOf(g), { ...defaultWorkspace(), pages: [{ ...page, audience }] }, reachOf(g)).findings.map((f) => [f.level, f.code, f.page].join(' '))
+  }
+  const everyone = ['nhan-vien', 'thu-ky', 'kho']
+  const all = { create: ['nhan-vien', 'thu-ky'], step: ['kho'], home: everyone, record: everyone }
+  for (const [kind, groups] of Object.entries(all) as [keyof typeof all, string[]][]) {
+    const step = kind === 'step' ? 'stage1' : undefined, id = step ? 'step-stage1' : kind, outside = ['warning audience-outside ' + id]
+    assert.deepEqual([found(kind, [], step), found(kind, [...groups, 'ke-toan'], step)], [[], []], kind)
+    assert.deepEqual([found(kind, ['ke-toan'], step), found(kind, [...groups.slice(1), 'ke-toan'], step)], [outside, outside], kind)
+  }
+  // Everyone may start, so a list always leaves someone out.
+  g.process.starters = null
+  assert.deepEqual([found('create', ['ke-toan']), found('home', ['ke-toan'])], [['warning audience-outside create'], ['warning audience-outside home']])
+  // A group read from the case is known only when it is one of a list.
+  const stage = g.nodes.find((n) => n.id === 'stage1')!
+  if (stage.kind !== 'staff') throw new Error('fixture')
+  Object.assign(stage.props, { groups: null, groupFrom: 'nhom' })
+  assert.deepEqual(found('step', ['kho'], 'stage1'), ['warning audience-outside step-stage1'])
+  g.tables = [{ role: 'value', outputs: [{ name: 'nhom', type: 'string', values: [{ from: 'group', code: 'kho' }] }] }] as never
+  assert.deepEqual([found('step', ['kho'], 'stage1'), found('step', ['ke-toan'], 'stage1')], [[], ['warning audience-outside step-stage1']])
+  // The answer to a request for more information comes from whoever sent the case.
+  g.process.starters = ['nhan-vien']
+  Object.assign(stage, { kind: 'revise', props: { fields: [] } })
+  assert.deepEqual([found('step', ['nhan-vien'], 'stage1'), found('step', ['kho'], 'stage1')], [[], ['warning audience-outside step-stage1']])
 })

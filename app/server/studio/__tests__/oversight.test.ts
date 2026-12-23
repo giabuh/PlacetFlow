@@ -11,6 +11,7 @@ import { example, requirementsFor } from '../enrollment/manifest.ts'
 import { cashier, paymentPage } from '../enrollment/payment.ts'
 import { instantiate } from '../solution.ts'
 import { templates } from '../templates.ts'
+import { usedByDefinitions } from '../../plugins/routes.ts'
 import { platform } from './platform.ts'
 
 const ADMIN = 'quan-tri-quy-trinh'
@@ -106,4 +107,38 @@ test('a release the engine lost gives nobody oversight, the managers of the newe
   for (const { def: { key } } of s.deployments) for (const group of ['quan-ly', 'ke-toan'])
     for (const url of [`/thay-doi/${key}/duong-di`, '/bai-hoc?quyTrinh=' + key, `/admin/processes/${key}/deadletters`, '/admin/canvas/process/' + key, '/quy-che/ung-vien?quyTrinh=' + key])
       assert.ok([403, 404].includes((await s.call(url, undefined, [ADMIN, group])).status), group + ' ' + url)
+})
+
+test('cases of a process the release in use no longer holds stay with the managers of that release', async (t) => {
+  const s = await studio(t)
+  const { id } = await s.ok('/admin/studio', {}), at = '/admin/studio/' + id
+  s.apps[0].source = earlier(true) as never
+  await s.ok(at + '/publish', { revision: 1, base: null, scope: 'all' })
+  const child = s.deployments.find((d) => d.def.key.startsWith('pfsub-'))!.def.key
+  const next = earlier(false)
+  next.graph.process.managers = ['ke-toan']
+  await s.ok(at + '/save', { revision: 1, base: 1, source: next })
+  await s.ok(at + '/publish', { revision: 2, base: 1, scope: 'all' })
+  const reads = [`/thay-doi/${child}/duong-di`, '/bai-hoc?quyTrinh=' + child, `/admin/processes/${child}/deadletters`, '/admin/canvas/process/' + child, '/quy-che/ung-vien?quyTrinh=' + child, '/operations/' + child]
+  const check = async (group: string, may: boolean) => {
+    const as = [ADMIN, group]
+    for (const url of reads) assert.equal([403, 404].includes((await s.call(url, undefined, as)).status), !may, group + ' ' + url)
+    for (const url of ['/admin/processes', '/operations']) assert.equal((await s.call(url, undefined, as)).body.some((r: { key: string }) => r.key === child), may, group + ' ' + url)
+    assert.equal((await s.call('/thay-doi', undefined, as)).body.processes.some((r: { key: string }) => r.key === child), may)
+  }
+  await check('ke-toan', true)
+  await check('quan-ly', false)
+  // A version of it that nobody activated describes nothing.
+  const [first] = s.deployments.filter((d) => d.def.key === child)
+  s.deployments.push({ ...first, id: 'dep9', name: 'x', def: { ...first.def, id: child + ':9:x', version: 9, deploymentId: 'dep9' } })
+  assert.equal((await s.call(`/thay-doi/${child}/duong-di`, undefined, [ADMIN, 'ke-toan'])).body.phienBan, 1)
+})
+
+test('a plugin the release in use calls counts as used, though a cancelled version no longer calls it', async (t) => {
+  const s = await studio(t)
+  await drafted(s, 'generic')
+  s.deployments[0].xml = s.deployments[0].xml.replace('</process>', '<serviceTask id="g" flowable:type="external-worker" flowable:topic="plugin.gui.v1"/></process>')
+  const used = usedByDefinitions({ gw: s.gw as never, bffToken: async () => 'svc' })
+  assert.deepEqual((await used('plugin.gui.v1')).map((p) => p.key), [s.deployments[0].def.key])
+  assert.deepEqual(await used('plugin.khac.v1'), [])
 })

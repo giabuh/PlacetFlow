@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { definition, type Definition } from '../registers/model.ts'
 import { columns } from '../registers/inspection-list.ts'
+import { invalidBlocks } from './invalid-block.ts'
 import { privateText } from './private-text.ts'
 import { defaultWorkspace, isWorkspace, type Block } from './workspace.ts'
 import { palettes, isLabel, validLayout, type PageLayout } from './presentation.ts'
@@ -25,7 +26,10 @@ const exact = (v:unknown, keys:string):v is Record<string,unknown> =>
 const flat = (blocks:Block[]):Block[] => blocks.flatMap(b => [b,...flat(b.children ?? [])])
 function pageProblems(title:string, blocks:unknown):string[] {
   const workspace = {...defaultWorkspace(),pages:[{id:'page',kind:'custom',title,audience:[],nav:true,blocks}]}
-  if (!Array.isArray(blocks) || !blocks.length || !isWorkspace(workspace)) return ['Kiểm tra tên trang (tối đa 60 ký tự), loại khối và thiết lập của từng khối.']
+  if (!Array.isArray(blocks) || !blocks.length || !isWorkspace(workspace)) {
+    const at = invalidBlocks(blocks).map(x => 'K' + x.slice(1))
+    return at.length ? at : ['Kiểm tra tên trang (tối đa 60 ký tự), loại khối và thiết lập của từng khối.']
+  }
   const problems:string[] = []
   for (const b of flat(workspace.pages[0].blocks)) {
     const at = 'Khối “' + (b.title || b.id) + '” '

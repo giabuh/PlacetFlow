@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // What one viewer may see of an application and of one of its cases. Pure: the routes read the engine and pass facts in.
 // Rules add up over the roles a viewer really has on a case. The presentation (giaoDien) is never consulted for a right.
-import { contextOf, type App, type FlowField, type ResolvedBlock, type ResolvedPage } from '../studio/app.ts'
+import { contextOf, resolveApp, slot, type App, type FlowField, type ResolvedBlock, type ResolvedPage } from '../studio/app.ts'
 import { hasApprover, parseTrail } from '../requests/instances.ts'
 import { shownValue } from '../workflow/forms.ts'
+import { defaultWorkspace } from '../studio/workspace.ts'
 import { fieldAccess } from '../workflow/task-fields.ts'
 import type { Definition } from './definition.ts'
 import type { RecordValue } from './types.ts'
@@ -70,6 +71,7 @@ function valueOf(def: Definition, f: FlowField, raw: unknown): RecordValue {
   if (f.type === 'signature') return 1
   if (f.type === 'photo') { try { const keys: unknown = JSON.parse(String(raw)); return Array.isArray(keys) ? keys.length : 1 } catch { return 1 } }
   if (isNumeric(f.type)) { const n = Number(raw); return Number.isFinite(n) ? n : String(raw) }
+  if (f.type === 'date') return String(raw) // sorted, grouped and put on a calendar as it is; the page writes dd/mm/yyyy
   const shown = shownValue({ type: f.type, enumValues: def.choices.get(f.id) }, raw)
   return typeof shown === 'string' || typeof shown === 'number' || typeof shown === 'boolean' ? shown : null
 }
@@ -82,13 +84,26 @@ export type Viewer = Grants & { roles: readonly string[]; canStart: boolean; reg
 
 const holdsForm = (b: ResolvedBlock): boolean => b.type === 'form' || !!b.children?.some(holdsForm)
 
+// The audience of a page decides who gets it as it was arranged. Whoever may do its work and is outside gets the generated page in its
+// place, under the same id so that every link still leads to it. A page of the administrator's own has no such work and stays hidden.
+function openPages(app: App, def: Definition, viewer: Viewer): ResolvedPage[] {
+  const steps = new Set(app.steps.map((s) => s.id))
+  const may = (p: ResolvedPage) => (p.kind === 'create' ? viewer.manager || viewer.canStart : p.kind !== 'step' || (steps.has(p.step!) && (viewer.manager || viewer.current.includes(p.step!))))
+  const invited = (p: ResolvedPage) => viewer.manager || !p.audience.length || p.audience.some((r) => viewer.roles.includes(r))
+  let plain: Map<string, ResolvedPage> | undefined
+  return app.pages.filter(may).flatMap((p) => {
+    if (invited(p)) return [p]
+    plain ??= new Map(resolveApp(def.flow, { ...(def.workspace ?? defaultWorkspace()), pages: [] }).pages.map((x) => [slot(x), x]))
+    const instead = plain.get(slot(p))
+    return instead ? [{ ...instead, id: p.id }] : []
+  })
+}
+
 // The pages a viewer may open, with every field they may not read taken out of every block. A block that depends on such a field
 // (a condition, a figure) goes too: the client could not evaluate it, and its settings would tell what the field holds.
 export function pagesFor(app: App, def: Definition, viewer: Viewer): ResolvedPage[] {
-  const steps = new Set(app.steps.map((s) => s.id))
   const acts = new Set(viewer.current)
-  const open = app.pages.filter((p) => (p.kind !== 'step' || steps.has(p.step!)) && (viewer.manager || (
-    (!p.audience.length || p.audience.some((r) => viewer.roles.includes(r))) && (p.kind !== 'create' || viewer.canStart) && (p.kind !== 'step' || acts.has(p.step!)))))
+  const open = openPages(app, def, viewer)
   const ids = new Set(open.map((p) => p.id))
   const general = readable(def, viewer)
   return open.map((page) => {

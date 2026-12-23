@@ -24,6 +24,7 @@ import { parseXml } from '../workflow/bpmn.ts'
 import { HANG_CHO } from '../workflow/cong-khai.ts'
 import { ADMIN_ROLE, manages } from '../workflow/ownership.ts'
 import { outcomeOf } from '../workflow/progress.ts'
+import { showDay } from '../workflow/day.ts'
 import { isStudioKey, isSystemProcess, keyOf } from '../workflow/system.ts'
 import { fieldAccess } from '../workflow/task-fields.ts'
 import type { FlowableProcessDefinition } from '../workflow/types.ts'
@@ -400,7 +401,7 @@ app.get('/api/workspaces/:key/records', async (req): Promise<RecordPage> => {
   const counts: Record<string, number> = Object.fromEntries([...def.flow.steps.map((s) => s.id), ...Object.keys(OUTCOME)].map((id) => [id, 0]))
   for (const r of scoped) counts[stageOf(r)] = (counts[stageOf(r)] ?? 0) + 1
   const hits = scoped.filter((r) => (!query.stages.length || query.stages.includes(stageOf(r)))
-    && (!query.q || Object.values(r.values).some((v) => v !== null && fold(String(v)).includes(query.q))))
+    && (!query.q || Object.values(r.values).some((v) => v !== null && [v, showDay(v)].some((x) => fold(String(x)).includes(query.q)))))
   return { rows: hits.slice(query.offset, query.offset + query.limit), total: hits.length, counts, truncated }
 })
 
@@ -434,7 +435,7 @@ app.get('/api/workspaces/:key/measure', async (req): Promise<MeasurePage> => {
     if (by === 'stage') add(group(stageOf(r), r.step?.name ?? OUTCOME[r.outcome as keyof typeof OUTCOME]), one)
     // Months as the rest of the server counts them; the organisation settings hold no time zone.
     if (by === 'month') { const month = vnDay(r.startedAt)?.slice(0, 7) ?? ''; add(group(month, month.split('-').reverse().join('/')), one) }
-    if (by === 'field') { const value = String(r.values[field!] ?? '').trim(); add(group(value, value || 'Chưa điền'), one) }
+    if (by === 'field') { const value = String(r.values[field!] ?? '').trim(); add(group(value, String(showDay(value)) || 'Chưa điền'), one) }
   }
   let list = [...groups.values()]
   if (by === 'stage') list = [...list.filter((g) => !Object.hasOwn(OUTCOME, g.key)), ...list.filter((g) => Object.hasOwn(OUTCOME, g.key))]

@@ -50,7 +50,7 @@ function readsAt(g: CanvasGraph, step: Step, live: boolean): string[] {
   const offered = ids([...fieldsOf(startOf(g)), ...before.flatMap(fieldsOf)])
   return sorted([...(reads ? offered.filter((id) => reads.includes(id)) : offered), ...ids(fieldsOf(step))])
 }
-const valueFor = (f: CanvasField, size: number): string | number => f.type === 'long' ? size : f.type === 'enum' ? f.values![size % f.values!.length].id : f.type === 'string' ? f.id + ' ' + size : assert.fail('type ' + f.type)
+const valueFor = (f: CanvasField, size: number): string | number => f.type === 'long' ? size : f.type === 'enum' ? f.values![size % f.values!.length].id : f.type === 'date' ? '2026-12-0' + (1 + size % 9) : f.type === 'string' ? f.id + ' ' + size : assert.fail('type ' + f.type)
 const fill = (fields: CanvasField[], size: number): Values => Object.fromEntries(fields.map((f) => [f.id, valueFor(f, size)]))
 const everything = (g: CanvasGraph, size: number) => fill(g.nodes.flatMap(fieldsOf), size)
 
@@ -153,6 +153,7 @@ async function life(t: TestContext, { create, steps: count, books = [] }: Scenar
       const { row, events } = ok(await record(org, sender, key, id))
       assert.deepEqual([row.outcome, row.step, row.mine, row.title], [way.outcome, null, true, String(values.title)])
       assert.deepEqual(Object.keys(row.values).sort(), sorted(ids(fieldsOf(startOf(graph)))), 'the sender reads what they sent')
+      for (const f of fieldsOf(startOf(graph)).filter((f) => f.type === 'date')) assert.equal(row.values[f.id], values[f.id], 'a date comes back as it was sent')
       for (const s of all) assert.equal(events.some((e) => e.text.startsWith(s.name + ':')), way.steps.includes(s), 'history and ' + s.id)
       assert.deepEqual(Object.keys(ok(await record(org, manager, key, id)).row.values).sort(), sorted(ids(graph.nodes.flatMap(fieldsOf))), 'a manager reads every field')
       for (const who of [stranger, other]) assert.equal((await record(org, who, key, id)).status, 404, who.name)

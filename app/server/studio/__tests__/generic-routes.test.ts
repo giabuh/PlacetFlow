@@ -75,6 +75,27 @@ test('a workflow with rules, a branch and an approval is published, updated by p
   assert.equal(s.deployments.length, 2, 'a rollback deploys nothing')
 })
 
+test('the list says a draft holds unpublished edits by its content, not by its revision number', async () => {
+  const s = await studio()
+  const { id, source } = await s.create()
+  const edited = async () => (await s.call('')).body.map((r: { edited: boolean }) => r.edited)
+  assert.deepEqual(await edited(), [false], 'nothing published yet')
+  await s.call('/' + id + '/publish', { revision: 1, base: null, scope: 'all' })
+  assert.deepEqual(await edited(), [false])
+  source.graph.process.workspace!.palette = 'teal'
+  await s.call('/' + id + '/save', { revision: 1, base: 1, source })
+  assert.deepEqual(await edited(), [true])
+  await s.call('/' + id + '/publish', { revision: 2, base: 1, scope: 'page' })
+  assert.deepEqual(await edited(), [false])
+  assert.equal((await s.call('/' + id + '/rollback', { revision: 2, base: 2, target: 1 })).body.revision, 3)
+  assert.deepEqual(await edited(), [false], 'a rollback edits nothing')
+  source.graph.process.name = 'Tên mới'
+  source.graph.process.workspace!.palette = 'indigo'
+  await s.call('/' + id + '/save', { revision: 3, base: 1, source })
+  await s.call('/' + id + '/publish', { revision: 4, base: 1, scope: 'page' })
+  assert.deepEqual(await edited(), [true], 'the new name stayed behind when only the pages were published')
+})
+
 test('a lost deployment answer is recovered once, and a changed artifact or group is refused', async () => {
   const s = await studio()
   const { id } = await s.create()
@@ -161,9 +182,14 @@ test('a register link is checked against the columns, allowed at every activatio
   assert.equal((await publish(1, null)).status, 200)
   assert.deepEqual(s.state.grants.map((g) => g.process_key), ['pfapp-' + id.replaceAll('-', '').slice(0, 16)])
 
-  const broken = structuredClone(source)
+  const broken = structuredClone(source), kept = s.apps[0].source
   broken.graph.process.workspace!.record!.columns = {}
+  // What is published is the stored draft, so nothing else is reported on. The order of the keys says nothing.
+  assert.equal((await s.call('/' + id + '/impact', { revision: 1, base: 1, source: broken })).status, 409)
+  assert.equal((await s.call('/' + id + '/impact', { revision: 1, base: 1, source: Object.fromEntries(Object.entries(source).reverse()) })).status, 200)
+  s.apps[0].source = broken
   const findings = (await s.call('/' + id + '/impact', { revision: 1, base: 1, source: broken })).body.findings
+  s.apps[0].source = kept
   assert.deepEqual(findings.filter((f: Finding) => f.level === 'block').map((f: Finding) => [f.code, f.column]), [['required-unmapped', 0]])
 
   source.graph.process.name = 'Nhập hàng'

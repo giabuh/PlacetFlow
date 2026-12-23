@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { SOURCES } from '../../../test/support/test-sources.ts'
 import type { CanvasGraph, StaffNode } from '../../canvas/types.ts'
-import { buildApp, compareApp, readApp, reviewApp, selectApp, type AppDraft, type Env } from '../generic.ts'
+import { buildApp, compareApp, newEffects, readApp, reviewApp, selectApp, type AppDraft, type Env } from '../generic.ts'
 import { instantiate } from '../solution.ts'
 import { templates } from '../templates.ts'
 import type { RecordLink } from '../workspace.ts'
@@ -202,4 +202,46 @@ test('open work moves only between identical steps', () => {
   assert.match(compareApp(before, after, ['stage1']).rows[0].reason!, /dữ liệu/)
   assert.equal(compareApp(before, after, ['elsewhere']).blocked, true)
   assert.deepEqual(compareApp(before, after, []), { total: 0, blocked: false, rows: [] })
+})
+
+test('a page release says who sees a page before and after, and who falls back to the plain one', () => {
+  const active = receiving(), ten = { ...env({ roleList: [{ ma: 'nhan-vien', ten: 'Nhân viên' }, { ma: 'kiem-soat', ten: 'Kiểm soát' }] }) }
+  const shown = (audience: string[], id = 'create') => {
+    const draft = receiving()
+    draft.graph.process.workspace!.pages.push({ id, kind: 'create', title: 'Tạo phiếu', audience, nav: false, blocks: [{ id: 'form', type: 'form' }] })
+    return draft
+  }
+  const closed = selectApp(shown(['kiem-soat']), active, 'auto')
+  assert.equal(closed.scope, 'page')
+  const report = reviewApp(closed.source, active, ten)
+  assert.equal(report.blocked, false)
+  assert.deepEqual(report.findings.filter((f) => f.code.startsWith('audience')).map((f) => [f.level, f.code, f.page]), [['warning', 'audience-outside', 'create'], ['warning', 'audience-changed', 'create']])
+  assert.match(report.findings.find((f) => f.code === 'audience-changed')!.message, /“Tạo phiếu”.*mọi người mở được ứng dụng.*Kiểm soát/)
+  assert.match(report.findings.find((f) => f.code === 'audience-outside')!.message, /họ sẽ thấy bản tự sinh/)
+  // The same page under an id of its own, and the same groups in another order, are no change.
+  const both = ['nhan-vien', 'kiem-soat'], codes = (now: ReturnType<typeof shown>, was: ReturnType<typeof shown>) => reviewApp(now, was, ten).findings.map((f) => f.code).filter((c) => c.startsWith('audience'))
+  assert.deepEqual(codes(shown([...both].reverse(), 'tao'), shown(both)), [])
+  assert.deepEqual(codes(shown([]), shown(both)), ['audience-changed'])
+})
+
+test('what leaves a case or opens it to outsiders is named once, when it is new or reaches further', () => {
+  const first = receiving()
+  first.graph.process.luuTru = 30
+  const line = (now: AppDraft, was: AppDraft | null) => reviewApp(now, was, env()).findings.filter((f) => f.code === 'deletes').map((f) => f.message)
+  assert.match(line(first, null)[0], /30 ngày/)
+  assert.match(line(first, receiving())[0], /30 ngày/)
+  assert.deepEqual(line(first, structuredClone(first)), [])
+  const shorter = structuredClone(first)
+  shorter.graph.process.luuTru = 7
+  assert.match(line(shorter, first)[0], /7 ngày/)
+  // Everyone may create: the change of groups already says so.
+  const open = receiving()
+  open.graph.process.starters = null
+  assert.deepEqual([reviewApp(open, receiving(), env()).findings.map((f) => f.code), reviewApp(open, null, env()).findings.some((f) => f.code === 'open-start')], [['group-starters'], true])
+  // The database gives the keys of an object back in another order.
+  const flip = <T>(v: T): T => (Array.isArray(v) ? v.map(flip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, flip(x)])) : v) as T
+  const linked = receiving(), g = linked.graph, w = g.nodes.find((n) => n.id === 'stage1')!
+  Object.assign(w, { kind: 'plugin', props: { plugin: 'gui', major: 1, version: '1.0.0', operation: 'a', inputs: [{ name: 'x', from: 'title' }], config: {}, outputs: [] } })
+  assert.deepEqual(newEffects(g, flip(g)), [])
+  assert.deepEqual(newEffects(g, receiving().graph).map((e) => e.code), ['plugin'])
 })

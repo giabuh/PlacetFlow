@@ -13,7 +13,8 @@ import type { Book } from '../registers/model.ts'
 import { availableTemplates } from '../workflow/templates.ts'
 import { validatePackage } from '../workflow/validate.ts'
 import { t, T } from '../org/terms.ts'
-import { flowOf, resolveApp, type App, type FlowField, type ResolvedBlock, type ResolvedPage } from './app.ts'
+import { flowOf, reachOf, resolveApp, slot, type App, type FlowField, type ResolvedBlock, type ResolvedPage } from './app.ts'
+import { effectsOf, type Effect, type Words } from './effects.ts'
 import { rekey } from './rekey.ts'
 import { defaultWorkspace, studioKey, type RecordLink, type Workspace } from './workspace.ts'
 
@@ -90,7 +91,7 @@ function inspect(draft: AppDraft, env: Env): { findings: Finding[]; graph: Canva
   if (!/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(draft.version)) add('block', 'version', 'Kiểm tra phiên bản gói.')
   canvas(checkGraph(graph, { ...known, sources, templates, roles, callerGroups: actor, isNewKey: true }).findings)
   canvas(also?.(graph) ?? [])
-  const app = resolveApp(flowOf(graph), graph.process.workspace)
+  const app = resolveApp(flowOf(graph), graph.process.workspace, reachOf(graph))
   findings.push(...app.findings)
   const start = graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? []
   const create = app.pages.find((p) => p.kind === 'create')!.id
@@ -121,16 +122,36 @@ export function buildApp(draft: AppDraft, env: Env): Built {
   return built
 }
 
-const same = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b)
+export const same = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b)
 // A stored draft comes back with its keys in another order.
 const canonical = (v: unknown): string => JSON.stringify(v, (_, x) => x && typeof x === 'object' && !Array.isArray(x)
   ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x) ?? ''
 
+// One may hold a stand-in for the key where the other holds the released one. That is no change.
+export const sameGraph = (draft: CanvasGraph, released: CanvasGraph): boolean =>
+  same(rekey(draft, released.process.key, released.process.keySource), released)
+
+// What a graph does outside its cases and the released one did not, or did to a lesser reach.
+export function newEffects(graph: CanvasGraph, released: CanvasGraph | null, words?: Words): Effect[] {
+  // A key holds settings, and a stored graph lists those in another order.
+  const id = (e: Effect) => canonical(JSON.parse(e.key))
+  const known = new Set(released ? effectsOf(released).map(id) : [])
+  return effectsOf(graph, words).filter((e) => !known.has(id(e)))
+}
+
 export function reviewApp(draft: AppDraft, base: AppDraft | null, env: Env): Impact {
   const { findings: all, graph, app } = inspect(draft, env)
   // Advice the active release already lives with is not an effect of this one.
-  const known = new Set(base ? inspect(base, env).findings.filter((f) => f.level === 'warning').map(canonical) : [])
+  const prior = base && inspect(base, env)
+  const known = new Set(prior?.findings.filter((f) => f.level === 'warning').map(canonical))
   const findings = all.filter((f) => !known.has(canonical(f)))
+  const { book, sources, terms } = env
+  const words: Words = { record: t(terms, 'hoSo'), source: (view) => sources?.[view]?.nhan ?? view, ...(book && { register: () => book.name }) }
+  for (const e of newEffects(graph, prior && prior.graph, words)) {
+    // changes() names a new register link and new starters itself.
+    if (base && (e.code === 'record' || e.code === 'open-start')) continue
+    findings.push({ level: 'warning', code: e.code, message: e.text, ...(e.node !== undefined && { node: e.node }) })
+  }
   if (base) {
     const broken = new Set(findings.filter((f) => f.level === 'block').map((f) => f.page))
     findings.push(...changes({ ...base, graph: rekey(base.graph, graph.process.key, 'deployed') }, graph, app, env).filter((f) => f.code !== 'page-kept' || !broken.has(f.page)))
@@ -200,6 +221,14 @@ function changes(base: AppDraft, graph: CanvasGraph, app: App, env: Env): Findin
   }
 
   const names = new Map((env.roleList ?? []).map((r) => [r.ma, r.ten]))
+  // By what a page is for: it may take an id of its own the first time it is changed.
+  const seen = new Map([...before.values()].map((p) => [slot(p), p.audience]))
+  const viewers = (groups: string[]) => (groups.length ? groups.map((g) => names.get(g) || g).join(', ') : 'mọi người mở được ứng dụng')
+  for (const p of app.pages) {
+    const was = seen.get(slot(p))
+    if (was && !same([...was].sort(), [...p.audience].sort()))
+      note('warning', 'audience-changed', 'Nhóm thấy trang “' + p.title + '” đổi từ “' + viewers(was) + '” sang “' + viewers(p.audience) + '”.', { page: p.id })
+  }
   const list = (h: Handler | undefined) => h?.groupFrom ? 'nhóm lấy theo dữ liệu' : h?.groups ? h.groups.map((g) => names.get(g) || g).join(', ') : 'mọi người'
   const moved = (code: string, what: string, a: Handler, b: Handler, node?: string) => {
     const key = (h: Handler) => h.groupFrom ? { from: h.groupFrom } : h.groups && [...h.groups].sort()

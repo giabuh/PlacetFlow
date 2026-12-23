@@ -50,13 +50,16 @@ test('a release the engine lost is closed and described by the newest version, n
 
 test('a process called by a release follows the deployment in use, and is left out when that one holds none', async () => {
   const child = app.replace('pfapp-', 'pfsub-'), at = (n: number): Def => ({ id: child + ':' + n + ':c', key: child })
-  const gw = (held: Def[]) => (async (_: string, path: string) => {
-    if (path === '/data/rpc/studio_in_use') return [{ app: 'a', revision: 1, key: app, definition: app + ':1:a', deployment: 'd 1' }]
+  const gw = (held: Def[], ever = false) => (async (_: string, path: string) => {
+    if (path === '/data/rpc/studio_in_use') return [{ app: 'a', revision: 1, key: app, definition: app + ':1:a', deployment: 'd 1', ...(ever && { deployments: ['d 0', 'd 1'] }) }]
+    if (path === '/workflow/repository/process-definitions?key=' + child + '&size=100&sort=version&order=desc') return { data: [at(3), { ...at(2), deploymentId: 'd 0' }] }
     assert.equal(path, '/workflow/repository/process-definitions?deploymentId=d%201')
     return { data: [one, ...held] }
   }) as unknown as GwCall
   assert.deepEqual(await definitionsInUse(gw([at(1)]), 'svc', [at(2)]), [at(1)])
   assert.deepEqual(await definitionsInUse(gw([]), 'svc', [at(2)]), [])
+  // Unless an earlier release held it: its cases go on, under whoever manages the release in use.
+  assert.deepEqual(await definitionsInUse(gw([], true), 'svc', [at(3)]), [{ ...at(2), deploymentId: 'd 0', managedBy: one.id }])
 })
 
 test('an engine that does not answer is an error, not a closed application', async () => {

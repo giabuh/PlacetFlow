@@ -10,6 +10,7 @@ import { APPLICATIONS, applicationsOf, nounOf } from '../applications.ts'
 import { NAVIGATE, REFRESH, RELOAD, ROUTE, RUN } from '../../../core/run.ts'
 import { processOptions } from '../inbox.ts'
 import { waitingLine } from '../waiting.ts'
+import { taskDetail } from '../../../../dev/fixtures.ts'
 
 const workspace = { ...defaultWorkspace(), subject: 'Phiếu nhập', create: 'Tạo phiếu nhập' }
 const summary = (key: string): WorkspaceSummary => ({ key, name: 'Nhập kho', subject: 'Phiếu nhập', create: 'Tạo phiếu nhập', palette: 'blue', waiting: 1, canStart: true, manage: false })
@@ -109,4 +110,54 @@ test('the focused list of one application uses its label to create and leads int
   assert.equal(page.need('open-app').props.href, '#/ung-dung/nhap-kho')
   await page.click('work-create')
   assert.deepEqual(went.at(-1), ['appPage', { key: 'nhap-kho', page: 'create' }])
+})
+
+test('the focused list names the cases and opens them in the application; a plain process keeps tracking', async () => {
+  const requests = [request('p1', 'nhap-kho'), request('p2', 'nghi-phep')]
+  const own = await mount('Workbench.vue', { tasks: [], processes: [store], requests, loaded: true, error: '' }, { query: { mot: 'nhap-kho' } })
+  assert.match(own.page.text, /Phiếu nhập của tôi/)
+  assert.ok(own.page.find((p) => p.href === '#/ung-dung/nhap-kho/ho-so/p1'))
+  const plain = await mount('Workbench.vue', { tasks: [], processes: [leave], requests, loaded: true, error: '' }, { query: { mot: 'nghi-phep' } })
+  assert.match(plain.page.text, /Đề nghị của tôi/)
+  assert.ok(plain.page.find((p) => String(p.href).startsWith('#/de-nghi/p2')))
+})
+
+test('a list that never arrived is not called empty', async () => {
+  for (const [file, props] of [['Tasks.vue', { tasks: [], handled: [] }], ['MyRequests.vue', { requests: [] }], ['Catalog.vue', { processes: [], roles: null }], ['Workbench.vue', { tasks: [], processes: [], requests: [], error: '' }]] as const) {
+    const failed = (await mount(file, { ...props, loaded: false })).page.text
+    assert.match(failed, /Chưa tải được danh sách\. Bấm Làm mới để thử lại\./, file)
+    assert.doesNotMatch(failed, /Bạn chưa gửi|đang chờ bạn\.|chưa có việc|Đang tải/, file)
+    assert.match((await mount(file, { ...props, loaded: false, busy: 'x' })).page.text, /Đang tải/, file)
+  }
+})
+
+test('a long group shows its first 20, the open one included, and more on request', async () => {
+  const tasks = Array.from({ length: 45 }, (_, i) => task('v' + i, 'nhap-kho'))
+  const props = { tasks, processes: [store], requests: [], loaded: true, error: '' }
+  const rows = (page: { el: (id: string) => unknown; text: string }) => page.text.match(/Lô v\d+/g)!.length
+  const { page } = await mount('Workbench.vue', props, { query: { mot: 'nhap-kho' } })
+  assert.match(page.text, /45 việc/)
+  assert.equal(rows(page), 20)
+  await page.click('more-nhap-kho')
+  assert.equal(rows(page), 40)
+  await page.click('more-nhap-kho')
+  assert.equal(rows(page), 45)
+  assert.equal(page.el('more-nhap-kho') == null, true)
+  const opened = await mount('Workbench.vue', props, { query: { mot: 'nhap-kho', kieu: 'panel', viec: 'v30' } })
+  assert.ok(opened.page.find((p) => p['data-job'] === 'v30'))
+  assert.equal(opened.page.need('more-nhap-kho').props.disabled, true, 'locked like the rows while a task is open')
+  const at30 = ref({ name: 'workbench', params: {}, query: { mot: 'nhap-kho', kieu: 'panel', viec: 'v30' } as Record<string, string> })
+  const closing = await mountSfc('features/requests/Workbench.vue', { busy: '', ...props, provide: { [NAVIGATE]: () => {}, [ROUTE]: at30, [APPLICATIONS]: ref(apps) } } as Parameters<typeof mountSfc>[1])
+  await closing.settle()
+  at30.value = { ...at30.value, query: { mot: 'nhap-kho', kieu: 'panel', viec: 'v0' } }
+  await closing.settle()
+  assert.ok(closing.find((p) => p['data-job'] === 'v30'), 'still listed once it is no longer the open one, so the focus can return to it')
+})
+
+test('an open task calls the case what its application calls it', async () => {
+  const callApi = async () => { throw new Error('không cần') }
+  const own = await mount('TaskDetail.vue', { callApi, task: { ...taskDetail('task-1'), processKey: 'nhap-kho', ownRequest: true } })
+  assert.match(own.page.text, /người gửi phiếu nhập này nên không tự duyệt được/)
+  const plain = await mount('TaskDetail.vue', { callApi, task: { ...taskDetail('task-1'), ownRequest: true } })
+  assert.match(plain.page.text, /người gửi hồ sơ này nên không tự duyệt được/)
 })
