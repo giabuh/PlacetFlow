@@ -205,6 +205,7 @@ export type PreflightResponse = {
   review: string
   by: VerdictBy
   nextSteps: string[]
+  blocked?: string // sending will be refused, and why: only the sender could approve it
 }
 
 export type CreateRequestResponse = RequestRow
