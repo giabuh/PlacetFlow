@@ -221,7 +221,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const timeline = F.timeline(id)
     // ?tranh=1: somebody acts on the case first.
     if (params.has('tranh') || (timeline && !timeline.canWithdraw)) throw withdrawnTooLate()
-    if (timeline) sentNow.set(id, { sent: timeline.sent, resend: F.resendOf(request.process_key, { title: request.title }) })
+    if (timeline) sentNow.set(id, { sent: timeline.sent, resend: F.resendOf(request.process_key, { title: request.title, note: String(timeline.sent.find((f) => f.id === 'note')!.value) }) })
     const at = new Date().toISOString()
     Object.assign(request, { status: 'Đã rút lại', done: true, running: false, taskId: null, guidance: requestGuidance({ endTime: at, deleteReason: WITHDRAWN }, { initiator: request.owner }, null) })
     receiptEvents.set(id, { at, text: 'Rút lại đề nghị' })

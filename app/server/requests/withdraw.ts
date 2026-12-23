@@ -51,16 +51,31 @@ export function withdrawal({ gw, words, log, definitionXml, ekgSync }: Deps): Wi
       && !tasks.data.some((x) => x.processInstanceId === pid && x.endTime && !x.deleteReason && !nodes.get(x.taskDefinitionKey)?.supplement)
   }
 
+  async function suspend(svc: string, pid: string): Promise<void> {
+    if (!(await gw<{ suspended?: boolean }>(svc, runtime(pid))).suspended) await gw(svc, runtime(pid), { method: 'PUT', body: { action: 'suspend' } })
+  }
+
+  // The sender and whoever acts on the step may both be here. The engine refuses the second of two, in more ways than one: what counts is
+  // where the case stands then (null: it is over).
+  async function change(svc: string, pid: string, call: () => Promise<unknown>, done: (now: { suspended?: boolean } | null) => boolean): Promise<void> {
+    await call().catch(async (e) => {
+      const now = await gw<{ suspended?: boolean }>(svc, runtime(pid)).catch((err) => { if (upstreamStatusOf(err) === 404) return null; throw e })
+      if (!done(now)) throw e
+    })
+  }
+
   // Ends a suspended case, or lets it run on when somebody was first (false). Every part may be done twice, so whoever finds a case
   // left halfway finishes it.
   async function settle(svc: string, pid: string, definitionId: string): Promise<boolean> {
     if (!await untouched(svc, pid, definitionId)) {
-      await gw(svc, runtime(pid), { method: 'PUT', body: { action: 'activate' } }).catch((e) => { if (![404, 409].includes(upstreamStatusOf(e))) throw e })
+      await change(svc, pid, () => gw(svc, runtime(pid), { method: 'PUT', body: { action: 'activate' } }), (now) => !now?.suspended)
+      // Else a suspension by an operator later on would pass for this one. The engine changes no variable while the case is suspended.
+      await gw(svc, `${runtime(pid)}/variables/${WITHDRAWER_VAR}`, { method: 'DELETE' }).catch((err) => { if (upstreamStatusOf(err) !== 404) log.warn({ err, pid }, 'mark of a withdrawal not removed') })
       return false
     }
     // Before the case ends: afterwards nobody would come back for the row.
     await gw(svc, '/data/rpc/register_withdraw', { method: 'POST', body: { p_run: pid } })
-    await gw(svc, `${runtime(pid)}?deleteReason=${WITHDRAWN}`, { method: 'DELETE' }).catch((e) => { if (upstreamStatusOf(e) !== 404) throw e })
+    await change(svc, pid, () => gw(svc, `${runtime(pid)}?deleteReason=${WITHDRAWN}`, { method: 'DELETE' }), (now) => !now)
     try { ekgSync?.touch() } catch (err) { log.error(err) }
     return true
   }
@@ -90,7 +105,7 @@ export function withdrawal({ gw, words, log, definitionXml, ekgSync }: Deps): Wi
           if (!(await gw<{ suspended?: boolean }>(svc, runtime(pid))).suspended) {
             if (!await untouched(svc, pid, processDefinitionId)) throw late()
             await gw(svc, `${runtime(pid)}/variables`, { method: 'PUT', body: [{ name: WITHDRAWER_VAR, type: 'string', value: username }] })
-            await gw(svc, runtime(pid), { method: 'PUT', body: { action: 'suspend' } })
+            await suspend(svc, pid)
           }
           break
         } catch (err) {
@@ -108,11 +123,21 @@ export function withdrawal({ gw, words, log, definitionXml, ekgSync }: Deps): Wi
     }
   }
 
-  // Someone acts on a suspended case: when its sender is taking it back, the withdrawal is finished here, in case the server that
-  // began it is gone. True: the case no longer runs.
+  // The engine refused someone's completion. When the sender is taking the case back, the withdrawal is finished here, in case the server
+  // that began it is gone. True: the case no longer runs.
   async function resumeWithdrawal(svc: string, pid: string, definitionId: string): Promise<boolean> {
-    const vars = await gw<FlowableVariable[]>(svc, `${runtime(pid)}/variables`).catch((e) => { if (upstreamStatusOf(e) === 404) return null; throw e })
-    return !vars || (Boolean(varsOf(vars)[WITHDRAWER_VAR]) && settle(svc, pid, definitionId))
+    for (let turn = 1; ; turn++) {
+      try {
+        const vars = await gw<FlowableVariable[]>(svc, `${runtime(pid)}/variables`)
+        if (!varsOf(vars)[WITHDRAWER_VAR]) return false
+        await suspend(svc, pid)
+        break
+      } catch (e) {
+        if (upstreamStatusOf(e) === 404) return true
+        if (turn === TURNS) throw e
+      }
+    }
+    return settle(svc, pid, definitionId)
   }
 
   return { untouched, withdraw, resumeWithdrawal }

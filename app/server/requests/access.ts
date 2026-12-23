@@ -142,7 +142,10 @@ async function allowedTask(svc: string, user: AuthUser, taskId: string): Promise
     throw new HttpError(403, 'Số này chưa được bạn gọi')
   }
   if (task.assignee === user.username || task.groups.some((g) => user.roles.includes(g)) || task.users.includes(user.username)) return task
-  throw new HttpError(403, 'Bạn không có quyền xử lý việc này')
+  const refusal = new HttpError(403, 'Bạn không có quyền xử lý việc này')
+  // The engine lists no links for a task that closed since it was read.
+  if (!links.length) await gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`).catch(async (e) => { throw upstreamStatusOf(e) === 404 ? await closedError(svc, user, taskId) : refusal })
+  throw refusal
 }
 
 // GET /api/files ?task=: the user holds this open task and its request holds key as a file (attachment, photo, signature).
@@ -339,12 +342,16 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
       release?.()
       throw taskClosedError(409)
     }
-    // Its sender is taking the case back: the engine completes nothing on a suspended case.
-    if (SUSPENDED.test(detail)) {
-      await discardStage()
+    // The step still waits. When its sender is taking the case back, that is why nothing was completed.
+    const refusedOpen = async (): Promise<HttpError> => {
       release?.()
       const over = await resumeWithdrawal(svc, task.processInstanceId, task.processDefinitionId).catch((err) => { log.warn({ err, pid: task.processInstanceId }, 'withdrawal not finished'); return false })
-      throw over ? taskClosedError(409) : new HttpError(409, TASK_CONFLICT_MSG)
+      return over ? taskClosedError(409) : new HttpError(409, TASK_CONFLICT_MSG)
+    }
+    // The engine completes nothing on a suspended case.
+    if (SUSPENDED.test(detail)) {
+      await discardStage()
+      throw await refusedOpen()
     }
     // 409 or concurrent-transaction conflict: this call did not commit, so discard its staged black box snapshot.
     // ONLY mark closed when a follow-up GET confirms the task disappeared (404); if still open -> non-closed conflict;
@@ -359,10 +366,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
         release?.()
         throw taskClosedError(409)
       }
-      if (state === 'open') {
-        release?.()
-        throw new HttpError(409, TASK_CONFLICT_MSG)
-      }
+      if (state === 'open') throw await refusedOpen()
       throw taskUnconfirmedError()
     }
     // Definite pre-commit client rejections (400, 401, 403, 422): not ambiguous, discard stage and release passkey touch.

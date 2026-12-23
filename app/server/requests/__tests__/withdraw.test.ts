@@ -13,8 +13,8 @@ const refused = (status: number, body = '') => Object.assign(new HttpError(statu
 
 async function fixture(t: TestContext) {
   const suspended = new Set<string>(), writes: string[] = [], rows = new Map([['c1', 'an'], ['c2', 'binh'], ['c3', 'an']])
-  // during: runs once, just before the engine answers the call it names.
-  const world = { during: null as null | { on: string; run: () => unknown }, fail: [] as string[], papers: [] as unknown[] }
+  // during: runs once, just before the engine answers the call it names. lost: the next completion loses its transaction.
+  const world = { during: null as null | { on: string; run: () => unknown }, fail: [] as string[], papers: [] as unknown[], lost: false }
   const of = (id: string) => app.state.cases.find((c) => c.id === id)
   const open = (id: string): FakeCase => { const c = of(id); if (!c || c.end) throw refused(404); return c }
   // What a person's completion leaves behind; the case stands at its next step.
@@ -26,7 +26,8 @@ async function fixture(t: TestContext) {
   }
   const first = async (path: string, { method = 'GET', body }: GwOptions): Promise<unknown> => {
     const url = new URL(path, 'http://x'), [, area, part, kind, raw, sub] = url.pathname.split('/'), id = raw ?? '', call = method + ' ' + url.pathname
-    if (world.during && call === world.during.on) { const { run } = world.during; world.during = null; await run() }
+    const raced = world.during?.on === call
+    if (raced) { const { run } = world.during!; world.during = null; await run() }
     if (world.fail.includes(call)) { world.fail.splice(world.fail.indexOf(call), 1); throw refused(503) }
     if (method !== 'GET' && !url.pathname.startsWith('/workflow/query/')) writes.push(call + url.search)
     if (area === 'data') {
@@ -38,6 +39,7 @@ async function fixture(t: TestContext) {
     if (part === 'runtime' && kind === 'process-instances' && id) {
       const c = open(id)
       if (sub === 'variables') {
+        if (method === 'DELETE') { delete c.vars[url.pathname.split('/')[6]!]; return null }
         if (method === 'GET') return Object.entries(c.vars).map(([name, value]) => ({ name, value }))
         for (const v of body as Variable[]) c.vars[v.name] = v.value
         return null
@@ -51,7 +53,10 @@ async function fixture(t: TestContext) {
     }
     if (kind === 'tasks' && id) {
       const c = of(id.slice(2))
+      // The engine finds the task, and its links a moment later.
+      if (raced && sub === 'identitylinks' && c?.end) return []
       if (!c?.task || c.end) throw refused(404)
+      if (method === 'POST' && world.lost) { world.lost = false; throw refused(500, "Execution[ id '1' ] was updated by another transaction concurrently") }
       if (sub === 'identitylinks') return c.task.groups.map((group) => ({ type: 'candidate', group }))
       if (method === 'POST') { finish(c.id, (body as { variables: Variable[] }).variables.find((v) => v.name === 'lastCompleter')!.value as string); return null }
       return { id, name: c.task.name, taskDefinitionKey: c.task.step, processInstanceId: c.id, processDefinitionId: c.def, assignee: null }
@@ -154,6 +159,38 @@ test('a withdrawal cut off halfway is finished by the next press, or by whoever 
     assert.deepEqual(next === 'sender' ? (await f.withdraw('an')).status : (await f.act('kho.moi')).body.code, next === 'sender' ? 200 : 'CASE_WITHDRAWN')
     assert.equal(f.state.cases[0].deleteReason, 'rut-lai')
   }
+})
+
+test('a completion that loses against the withdrawal itself, or finds no links left, is told the same', async (t) => {
+  for (const on of ['PUT /workflow/runtime/process-instances/c1', 'POST /data/rpc/register_withdraw', null]) {
+    const f = await fixture(t)
+    let told: Awaited<ReturnType<typeof f.act>>
+    if (on) {
+      f.world.during = { on, run: async () => { f.world.lost = true; told = await f.act('kho.moi'); f.state.as = 'an' } }
+      assert.equal((await f.withdraw('an')).status, 200)
+    } else {
+      f.world.during = { on: 'GET /workflow/runtime/tasks/t-c1/identitylinks', run: () => f.withdraw('an').then(() => { f.state.as = 'kho.moi' }) }
+      told = await f.act('kho.moi')
+    }
+    assert.equal(told!.body.code, 'CASE_WITHDRAWN', String(on))
+    assert.deepEqual([f.state.cases[0].deleteReason, f.state.cases[0].done], ['rut-lai', undefined])
+  }
+})
+
+test('a completion that loses against something else is a conflict, and the case runs on', async (t) => {
+  const f = await fixture(t)
+  f.world.lost = true
+  const told = await f.act('kho.moi')
+  assert.deepEqual([told.status, told.body.code, f.state.cases[0].end, f.suspended.size], [409, undefined, undefined, 0])
+})
+
+test('a withdrawal that came too late leaves no mark: an operator may suspend the case afterwards', async (t) => {
+  const f = await fixture(t)
+  f.world.during = { on: 'PUT /workflow/runtime/process-instances/c1', run: () => f.finish('c1', 'kho.moi') }
+  assert.equal((await f.withdraw('an')).body.code, 'withdraw-late')
+  f.suspended.add('c1')
+  assert.equal((await f.act('sep')).status, 409)
+  assert.ok(f.suspended.has('c1'))
 })
 
 test('a case an operator suspended by hand is not taken for a withdrawal', async (t) => {
