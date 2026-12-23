@@ -128,7 +128,7 @@ test('a case is ended by naming how: approved or rejected, the rejected one firs
 test('a block is found without accents and by the words people use; Enter takes the first', () => {
   const first = (q: string, port?: string) => findBlocks(q, { ends: true, port })[0]?.blocks[0]?.title
   for (const q of ['duyet', 'Duyệt', 'phê duyệt', 'phe duyet', 'ký', 'ky', 'sếp', 'trưởng phòng', 'xác nhận']) assert.equal(first(q), 'Duyệt', q)
-  for (const q of ['điều kiện', 'dieu kien', 'nếu', 'neu', 're nhanh', 'trường hợp']) assert.equal(first(q), titleOf('branch'), q)
+  for (const q of ['điều kiện', 'dieu kien', 'nếu', 'neu', 're nhanh', 'chia']) assert.equal(first(q), titleOf('branch'), q)
   for (const q of ['giấy', 'giay', 'văn bản', 'van ban', 'chứng nhận']) assert.equal(first(q), titleOf('issue'), q)
   for (const q of ['bổ sung', 'tra lai']) assert.equal(first(q), titleOf('revise'), q)
   assert.equal(first('tu choi', 'tu-choi'), 'Kết thúc: bị từ chối')

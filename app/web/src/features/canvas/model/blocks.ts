@@ -49,7 +49,7 @@ export const PALETTE = (w: WordsLike = words, plugins: CatalogPlugin[] = []): Pa
     { kind: 'lookup', title: titleOf('lookup', w), desc: 'Đọc dữ liệu từ nguồn đã đăng ký', words: 'tra cứu, tìm kiếm, lấy thông tin, danh sách, sổ' },
     { kind: 'write', title: titleOf('write', w), desc: `Gửi ${w.t('phongBan')} chủ nguồn phiếu thêm hoặc sửa một dòng`, words: 'lưu, cập nhật, sổ' },
     { kind: 'rule', title: titleOf('rule', w), desc: 'Bảng luật cho ra giá trị hoặc lý do', words: 'luật, tính toán, định mức, hạn mức' },
-    { kind: 'branch', title: titleOf('branch', w), desc: 'Chọn đường đi theo điều kiện', words: 'điều kiện, nếu, trường hợp, chia nhánh, tùy theo, tuỳ theo' },
+    { kind: 'branch', title: titleOf('branch', w), desc: 'Chọn đường đi theo điều kiện', words: 'điều kiện, nếu, chia nhánh, tùy theo, tuỳ theo' },
   ] },
   { group: 'Con người', blocks: [
     { kind: 'approval', title: titleOf('approval', w), desc: 'Một nhóm duyệt, từ chối hoặc yêu cầu bổ sung', words: 'phê duyệt, ký duyệt, sếp, lãnh đạo, trưởng phòng, giám đốc, xác nhận, đồng ý, quyết định' },
