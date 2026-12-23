@@ -56,7 +56,7 @@ function testTarget(receiver: Receiver | undefined, run: Attempt, index: number,
     const id = node.props.inputs[read.id]
     const field = start?.props.fields.find(f => f.id === id)
     const value = run.variables.find(v => v.name === id)?.value
-    if (!field || field.personal || !['string', 'long', 'enum'].includes(field.type) ||
+    if (!field || field.personal || !['string', 'long', 'date', 'enum'].includes(field.type) ||
         (typeof value !== 'string' && typeof value !== 'number') || (read.type === 'long') !== (typeof value === 'number')) return
     inputs[read.id] = value
   }

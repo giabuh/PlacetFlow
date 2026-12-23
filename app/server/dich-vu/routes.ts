@@ -54,7 +54,7 @@ export function dichVuRoutes(app: FastifyInstance, ctx: Ctx): void {
     const truong = props.map((p): TruongCongKhai => {
       const cn = personal[p.id], f = cn?.kind === 'cccd' ? { chars: 'digits' as const, min: 12, max: 12 } : cn?.format
       return {
-        id: p.id, ten: p.name ?? p.id, kieu: p.type === 'long' || p.type === 'enum' ? p.type : 'string', batBuoc: Boolean(p.required),
+        id: p.id, ten: p.name ?? p.id, kieu: p.type === 'long' || p.type === 'date' || p.type === 'enum' ? p.type : 'string', batBuoc: Boolean(p.required),
         ...(hints.has(p.id) && { goiY: hints.get(p.id) }),
         ...(p.type === 'enum' && { giaTri: (p.enumValues ?? []).map((v) => ({ id: v.id, ten: v.name ?? v.id })) }),
         ...(cn && { caNhan: { ...(cn.kind && { kind: cn.kind }), ...(f && { chars: f.chars, min: f.min, max: f.max }) } }),

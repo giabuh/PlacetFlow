@@ -26,7 +26,7 @@ export type NodeKind =
 
 export type DeviceKind = 'photo' | 'signature' | 'location' | 'scan'
 
-export type CanvasFieldType = 'string' | 'long' | 'enum' | 'file' | DeviceKind
+export type CanvasFieldType = 'string' | 'long' | 'date' | 'enum' | 'file' | DeviceKind
 
 export type CanvasDecision = 'duyet' | 'tu-choi' | 'bo-sung'
 

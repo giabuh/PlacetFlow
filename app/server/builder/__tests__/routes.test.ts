@@ -314,6 +314,15 @@ test('upload preview: a package the canvas reads view-only says so and lists no 
   assert.equal(body.ok, true, JSON.stringify(body)); assert.equal(body.opensInCanvas, false); assert.deepEqual(body.warnings, [])
 })
 
+test('upload preview: an end the platform cannot read as approved or rejected is a warning, never a refusal', async (t) => {
+  const [bpmn, dmn] = bundled(), odd = { ...bpmn, content: bpmn.content.replaceAll('"end-rejected"', '"khong-cap"') }
+  const { call } = await harness(t, { user: CTSV, roles: ['ban-giam-doc', 'ctsv', 'sinh-vien'] })
+  const res = await call(PREVIEW, { files: [odd, dmn] })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().ok, true)
+  assert.equal(res.json().warnings.filter((m: string) => m.includes('“Đã hủy”')).length, 1)
+})
+
 test('upload preview: a canvas read or check that throws still answers, as not opening in the canvas', async (t) => {
   const boom = () => { throw new Error('boom') }
   for (const canvas of [{ canvasRead: boom }, { canvasCheck: boom }]) {

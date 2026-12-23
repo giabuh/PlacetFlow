@@ -2,7 +2,7 @@
 // Reads an uploaded BPMN/DMN package into what a person decides on before deploying it: plain words, no ids where a
 // label exists. Pure and read-only; call it only after the package validated.
 import { flowGraph } from './progress.ts'
-import { parseXml, byTag, NS, dataObjects, processMeta, startForm, parseLookups, screeningConfig } from './bpmn.ts'
+import { parseXml, byTag, NS, dataObjects, fieldKindsOf, processMeta, startForm, parseLookups, screeningConfig } from './bpmn.ts'
 import { templateLabel } from './templates.ts'
 import { shownValue } from './forms.ts'
 import { DEFAULT_TERMS, t, T } from '../org/terms.ts'
@@ -162,13 +162,14 @@ const timerSteps = (doc: Document): string[] => {
 }
 
 const formFields = (doc: Document): PreviewField[] => {
+  const kinds = fieldKindsOf(doc)
   const wanted = new Map(startForm(doc).map((f) => [f.id, f]))
   const seen = new Set<string>()
   const props = byTag(doc, NS.flowable, 'formProperty').filter((p) => (p.parentNode?.parentNode as Element | null | undefined)?.localName === 'startEvent'
     && wanted.has(p.getAttribute('id')!) && !seen.has(p.getAttribute('id')!) && seen.add(p.getAttribute('id')!))
   return props.map((p) => {
     const f = wanted.get(p.getAttribute('id')!)!
-    return { id: f.id, name: p.getAttribute('name') || f.id, type: f.type, required: f.required,
+    return { id: f.id, name: p.getAttribute('name') || f.id, type: kinds[f.id] === 'date' ? 'date' : f.type, required: f.required,
       enumValues: byTag(p, NS.flowable, 'value').map((v) => ({ id: v.getAttribute('id') as string, name: v.getAttribute('name') || v.getAttribute('id') as string })) }
   })
 }

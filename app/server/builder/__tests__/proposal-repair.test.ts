@@ -69,7 +69,7 @@ test('§7.2 text: control characters and expressions go, nothing can rebuild one
 test('§7.2 fields: synonyms, unknown types, enum with no values, second file, repeated name, required as text', () => {
   const r = one({ name: 'A', fields: [{ name: 'Tên', type: 'text', required: 'có' }, { name: 'Tiền', type: 'number', required: 'true' }, { name: 'Loại', type: 'select', values: ['X'] }, { name: 'Ngày', type: 'date' }, { name: 'Lạ', type: 'geo' },
     { name: 'Trống', type: 'enum' }, { name: 'Tệp 1', type: 'file' }, { name: 'Tệp 2', type: 'file' }, { name: 'tên', type: 'string' }, { name: 'Chữ', type: 'string', values: ['x'], required: null }] })
-  assert.deepEqual(r.spec.fields.map((f) => [f.name, f.type, f.required]), [['Tên', 'string', true], ['Tiền', 'long', true], ['Loại', 'enum', false], ['Ngày', 'string', false], ['Trống', 'string', false], ['Tệp 1', 'file', false], ['Chữ', 'string', false]])
+  assert.deepEqual(r.spec.fields.map((f) => [f.name, f.type, f.required]), [['Tên', 'string', true], ['Tiền', 'long', true], ['Loại', 'enum', false], ['Ngày', 'date', false], ['Trống', 'string', false], ['Tệp 1', 'file', false], ['Chữ', 'string', false]])
   assert.equal(r.spec.fields.at(-1)!.values, undefined)
   for (const c of ['field_type', 'field_type_unknown', 'field_file_second', 'field_name_repeated']) assert.ok(codes(r).includes(c), c)
 })

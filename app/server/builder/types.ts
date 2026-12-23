@@ -16,7 +16,7 @@ export type SourceDef = Omit<RawSourceDef, 'view' | 'nhan' | 'cot'> & {
 export type SourceRegistry = Record<string, SourceDef>
 export type { RawSourceRegistry }
 
-export type SpecFieldType = 'string' | 'long' | 'enum' | 'file'
+export type SpecFieldType = 'string' | 'long' | 'date' | 'enum' | 'file'
 
 export type SpecEnumValue = {
   id: string
@@ -276,6 +276,7 @@ export type TryStep = {
 export type ProcessDefinitionSummary = {
   id: string
   key: string
+  managedBy?: string
   version: number
   [key: string]: unknown
 }

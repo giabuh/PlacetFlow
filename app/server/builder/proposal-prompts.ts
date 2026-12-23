@@ -15,7 +15,7 @@ const FRAME = [
 export const PART_TEXT: Record<ProposalPart, string> = {
   1: ['Việc của bạn: đặt tên quy trình, một câu mô tả ngắn, tên bộ phận phụ trách nếu mô tả có nêu, và liệt kê các mục người gửi phải điền.',
     'Đặt mục chính lên đầu: mục này làm tiêu đề trong hộp việc, nên phải là chữ và bắt buộc.',
-    'Kiểu của mục: string là chữ; long là số nguyên, ví dụ số tiền hay số lượng (không phải "chữ dài"); enum là chọn một trong vài giá trị, ghi giá trị vào values; file là tệp đính kèm, tối đa một mục.',
+    'Kiểu của mục: string là chữ; long là số nguyên, ví dụ số tiền hay số lượng (không phải "chữ dài"); date là một ngày trên lịch; enum là chọn một trong vài giá trị, ghi giá trị vào values; file là tệp đính kèm, tối đa một mục.',
     'Đánh dấu required cho mục mà mô tả nói phải có. Điều kiện hay luật chỉ đọc được mục bắt buộc.',
     'Không thêm mục để người gửi tự chọn mức duyệt, cấp duyệt hay người duyệt: việc đó do quy trình tính từ các mục khác.',
     'Ví dụ: "Đăng ký dùng phòng họp, ghi nội dung họp, số người và chọn tầng 1 hoặc 2" cho các mục Nội dung họp (string), Số người (long), Tầng (enum với hai giá trị).'].join('\n'),
@@ -45,7 +45,7 @@ const WHEN = { type: 'array', items: CONDITION }
 const object = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required })
 export const PARAMETERS: Record<ProposalPart, Record<string, unknown>> = {
   1: object({ name: { type: 'string' }, description: { type: 'string' }, department: { type: 'string' },
-    fields: { type: 'array', items: object({ name: { type: 'string' }, type: { type: 'string', enum: ['string', 'long', 'enum', 'file'] }, required: { type: 'boolean' }, values: { type: 'array', items: { type: 'string' } } }, ['name', 'type', 'required']) } }, ['name', 'fields']),
+    fields: { type: 'array', items: object({ name: { type: 'string' }, type: { type: 'string', enum: ['string', 'long', 'date', 'enum', 'file'] }, required: { type: 'boolean' }, values: { type: 'array', items: { type: 'string' } } }, ['name', 'type', 'required']) } }, ['name', 'fields']),
   2: object({ lookups: { type: 'array', items: object({ view: { type: 'string' }, from: { type: 'string' } }, ['view', 'from']) },
     rules: { type: 'array', items: object({ when: WHEN, reason: { type: 'string' } }, ['when', 'reason']) } }, ['lookups', 'rules']),
   3: object({ routing: object({ cases: { type: 'array', items: object({ when: WHEN, value: { type: 'string' }, reason: { type: 'string' } }, ['when', 'value', 'reason']) }, default: { type: 'string' } }, ['cases', 'default']),

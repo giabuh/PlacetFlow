@@ -9,7 +9,7 @@ import { HttpError } from '../errors.ts'
 import { isSystemProcess } from './system.ts'
 import { processName } from './forms.ts'
 import { parseXml, byTag, dataObjects, NS } from './bpmn.ts'
-import { flowGraph, graphJson } from './progress.ts'
+import { endWarnings, flowGraph, graphJson } from './progress.ts'
 import { manages } from './ownership.ts'
 import { loadSources } from '../sources/lookup.ts'
 import { deployPackage, pluginsFor, checkPackageFiles, uploadedFiles, latestIsSame } from './deploy.ts'
@@ -22,7 +22,7 @@ import { managersOf } from './definitions.ts'
 import { workspaceOf } from '../studio/workspace.ts'
 import { previewPackage } from './preview.ts'
 import { requireAdmin } from './admin.ts'
-import { definitionsInUse } from '../studio/generic-active.ts'
+import { definitionsInUse, managersFrom } from '../studio/generic-active.ts'
 import { allowPackageLink, checkPackageLink } from '../registers/publish.ts'
 
 const enc = encodeURIComponent
@@ -47,7 +47,7 @@ app.get('/api/admin/processes', async (req): Promise<AdminProcessesResponse> => 
   const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name') as FlowablePage<FlowableProcessDefinition>
   const rows = await Promise.all((await definitionsInUse(gw, svc, defs.data, req.log)).filter((d) => !isSystemProcess(d.key)).map(async (d): Promise<AdminProcessRow | null> => {
     const doc = await definitionXml(svc, d.id)
-    const managers = managersOf(doc)
+    const managers = managersOf(await definitionXml(svc, managersFrom(d)))
     if (!manages(req.user.roles, managers)) return null
     const [running, dep, health] = await Promise.all([
       gw(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(d.key)}&size=1`) as Promise<{ total: number }>,
@@ -76,10 +76,11 @@ app.post('/api/admin/processes', { bodyLimit: 3 * 1024 * 1024 }, async (req): Pr
   // Also for a file already live: sending it again is how an owner reopens a register they had closed to it.
   if (bpmn) await allowPackageLink(gw, svc, req.user, bpmn)
   const same = bpmn && await latestIsSame(gw, svc, checked.files.map((f) => ({ name: f.name, xml: f.xml })))
-  if (same) return { ...same, specStripped: checked.specStripped }
+  const warnings = bpmn ? endWarnings(flowGraph(parseXml(bpmn))) : []
+  if (same) return { ...same, specStripped: checked.specStripped, warnings }
   const result = await deployPackage(gw, svc, checked.files, sources)
   req.log.info({ key: result.key, by: req.user.username, specStripped: checked.specStripped }, 'process uploaded')
-  return { ...result, specStripped: checked.specStripped }
+  return { ...result, specStripped: checked.specStripped, warnings }
 })
 
 // Read-only: runs what the upload runs before it touches the platform and describes the package, writing nothing.
@@ -128,7 +129,7 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
     req.log.warn({ err }, 'canvas could not read an uploaded package')
   }
   return { ok: true, key, name, replaces: current ? { version: current.version, running } : null, specStripped: checked.specStripped,
-    opensInCanvas, warnings, steps, graph: graphJson(flowGraph(doc)) }
+    opensInCanvas, warnings: [...warnings, ...endWarnings(flowGraph(doc))], steps, graph: graphJson(flowGraph(doc)) }
 })
 
 async function requireDeadLetterAccess(svc: string, user: AuthUser, key: unknown, { denyUnknown = false }: { denyUnknown?: boolean } = {}): Promise<FlowableProcessDefinition> {
@@ -142,7 +143,7 @@ async function requireDeadLetterAccess(svc: string, user: AuthUser, key: unknown
     if (denyUnknown) throw new HttpError(403, 'Không xác định được quy trình sở hữu việc tự động bị kẹt này')
     throw new HttpError(404, 'Không tìm thấy quy trình này')
   }
-  const managers = managersOf(await definitionXml(svc, latest.id))
+  const managers = managersOf(await definitionXml(svc, managersFrom(latest)))
   if (!manages(user.roles, managers)) throw new HttpError(403, 'Bạn không quản lý quy trình này')
   return latest
 }

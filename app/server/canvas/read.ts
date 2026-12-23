@@ -7,7 +7,7 @@ import { HttpError } from '../errors.ts'
 import { parseMeanings } from '../workflow/meanings.ts'
 import { HANG_CHO, UU_TIEN_EXPR, congKhaiOf, hangChoOf, personalOf, luuTruOf } from '../workflow/cong-khai.ts'
 import { taskFieldsOf } from '../workflow/task-fields.ts'
-import { NS, DEVICE_KINDS, parseXml, serializeXml, all, byTag, walk, dataObjects, deviceFieldsOf, passkeyStepsOf, processMeta, parseLookups, parseWrites, parsePlugins, fieldHints } from '../workflow/bpmn.ts'
+import { NS, DEVICE_KINDS, parseXml, serializeXml, all, byTag, walk, dataObjects, fieldKindsOf, passkeyStepsOf, processMeta, parseLookups, parseWrites, parsePlugins, fieldHints } from '../workflow/bpmn.ts'
 import { checkLanguage, checkReferences, COMPARE } from '../workflow/validate.ts'
 import { flowGraph, graphJson, outcomeOf } from '../workflow/progress.ts'
 import { DEFAULT_LABELS } from '../builder/build.ts'
@@ -87,10 +87,10 @@ const fieldsOf = (el: Element): CanvasField[] => (byTag(el, NS.flowable, 'formPr
   return { id: attr(p, 'id'), name: attr(p, 'name'), type, required: attr(p, 'required') === 'true',
     ...(type === 'enum' && { values: (byTag(p, NS.flowable, 'value') as Element[]).map((v) => ({ id: attr(v, 'id'), name: attr(v, 'name') })) }) }
 })
-// A string form property reads back as the system attachment, or as the device kind deviceFields gives its id.
+// A string form property reads back as the system attachment, or as the kind deviceFields or dateFields gives its id.
 const canvasFields = (fields: CanvasField[], kinds: Record<string, string>): CanvasField[] => fields.map((f) => (f.type !== 'string' ? f : f.id === 'attachment' ? { ...f, type: 'file' } : kinds[f.id] ? { ...f, type: kinds[f.id] as CanvasFieldType } : f))
 
-// Why deviceFields / passkeySteps cannot be drawn (the spec's read problems); passkey ids are checked once the blocks are known.
+// Why deviceFields / dateFields / passkeySteps cannot be drawn (the spec's read problems); passkey ids are checked once the blocks are known.
 function deviceReasons(objects: Record<string, string>, doc: Document, nodes: CanvasNode[]): string[] {
   const out: string[] = []
   const parse = (name: string): unknown => { try { return JSON.parse(objects[name]) } catch { return undefined } }
@@ -104,6 +104,12 @@ function deviceReasons(objects: Record<string, string>, doc: Document, nodes: Ca
         else if (!strings.has(id)) out.push(`Khai báo mục thiết bị "${id}" không có mục chữ nào trong biểu mẫu`)
       }
     }
+  }
+  if (objects.dateFields !== undefined) {
+    const a = parse('dateFields')
+    const strings = new Set((byTag(doc, NS.flowable, 'formProperty') as Element[]).filter((p) => (attr(p, 'type') || 'string') === 'string').map((p) => attr(p, 'id')))
+    if (!Array.isArray(a)) out.push('Khai báo mục ngày (dateFields) không đọc được')
+    else for (const id of a) if (!strings.has(id)) out.push(`Khai báo mục ngày "${String(id)}" không có mục chữ nào trong biểu mẫu`)
   }
   if (objects.passkeySteps !== undefined) {
     const a = parse('passkeySteps')
@@ -504,7 +510,7 @@ export function packageToGraph(
   for (const t of tables) if (has('screeningRule') && t.key === objects.screeningRule) t.role = 'reasons'
 
   let flow = language.length ? { reasons: language, nodes: [], edges: [], notes: [], owner: new Map<string, string>() }
-    : readFlow(proc, tables, lookups, objects.screeningRule, dropped, deviceFieldsOf(doc), new Set(passkeyStepsOf(doc)))
+    : readFlow(proc, tables, lookups, objects.screeningRule, dropped, fieldKindsOf(doc), new Set(passkeyStepsOf(doc)))
   const deviceBad = flow.reasons.length ? [] : deviceReasons(objects, doc, flow.nodes)
   if (deviceBad.length) flow = { reasons: deviceBad, nodes: [], edges: [], notes: [], owner: new Map() }
   // Never silently strip a restriction the graph cannot hold on republish.

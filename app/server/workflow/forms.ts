@@ -2,6 +2,7 @@
 // Turns user input into typed Flowable variables, using the BPMN form definition as the schema.
 import { HttpError } from '../errors.ts'
 import { deviceValue } from '../requests/device.ts'
+import { BAD_DAY, isDay, showDay } from './day.ts'
 import type { DescribedField, FlowableVariable, FormEnumValue, FormProperty, TypedFlowableVariable } from './types.ts'
 
 const MAX_TEXT = 2000
@@ -23,6 +24,7 @@ export function toVariables(props: readonly FormProperty[], values: Record<strin
     if (p.type === 'enum' && !(p.enumValues ?? []).some((e) => e.id === text)) {
       throw new HttpError(400, `"${p.name}" không hợp lệ`)
     }
+    if (p.type === 'date' && !isDay(text)) throw new HttpError(400, `"${p.name}" ${BAD_DAY}`)
     if (text.length > MAX_TEXT) throw new HttpError(400, `"${p.name}" quá dài`)
     return [{ name: p.id, type: 'string', value: text }]
   })
@@ -33,12 +35,13 @@ const NUMBER = new Intl.NumberFormat('vi-VN')
 // The one place a process without a name gets one: its key. Flowable gives name null for a nameless BPMN.
 export const processName = (def: { name?: string | null; key?: string | null } | null | undefined): string | null => def?.name || def?.key || null
 
-// A stored value as a person reads it: an enum's label, a whole number with vi-VN separators. Anything else, or a value
+// A stored value as a person reads it: an enum's label, a date as dd/mm/yyyy, a whole number with vi-VN separators. Anything else, or a value
 // that is not one of the field's options or not a number, is shown as stored (text, file keys).
 // A `long` form field means a quantity (an amount, a count) and is grouped "12.500.000": a year or a code must be
 // declared as enum or string, or it would read "2.026".
 export function shownValue(p: { id?: string; type: string; enumValues?: readonly FormEnumValue[] }, value: unknown): unknown {
   if (p.type === 'enum') return (p.enumValues ?? []).find((e) => e.id === String(value))?.name ?? value
+  if (p.type === 'date') return showDay(value)
   if (p.type === 'long') {
     const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN
     return Number.isFinite(n) ? NUMBER.format(n) : value

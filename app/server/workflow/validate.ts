@@ -6,7 +6,7 @@ import { resolveOperation } from '../plugins/operations.ts'
 import { taskFieldsOf } from './task-fields.ts'
 import { HttpError } from '../errors.ts'
 import { availableTemplates } from './templates.ts'
-import { DEVICE_KINDS, NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, deviceFieldsOf, passkeyStepsOf, fieldHints, parseLookups, parseWrite, screeningConfig, parsePlugin, hintLines, HINT_MAX } from './bpmn.ts'
+import { DEVICE_KINDS, NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, fieldKindsOf, passkeyStepsOf, fieldHints, parseLookups, parseWrite, screeningConfig, parsePlugin, hintLines, HINT_MAX } from './bpmn.ts'
 import { flowGraph, outcomeOf } from './progress.ts'
 import { isSystemProcess } from './system.ts'
 import { HANG_CHO, UU_TIEN_EXPR, switchProblems, bienSinhRa, personalOf, hangChoOf } from './cong-khai.ts'
@@ -45,7 +45,7 @@ const FLOWABLE_ATTRS = new Set(['type', 'topic', 'candidateGroups', 'candidateSt
 // The note elements take only these plain attributes, whatever PLAIN_ATTRS lets other elements carry.
 const NOTE_ATTRS: Record<string, Set<string>> = { association: new Set(['id', 'sourceRef', 'targetRef']), textAnnotation: new Set(['id']), text: new Set() }
 const DMN_ATTRS = new Set(['id', 'name', 'label', 'hitPolicy', 'typeRef', 'namespace'])
-export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|ghi_[A-Za-z_][A-Za-z0-9_-]{0,63}|plugin_[A-Za-z_][A-Za-z0-9_]{0,40}|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|fieldMeanings|moTa|phongBan|quanLyNhom|goiYMuc|taskFields|deviceFields|passkeySteps|congKhai|hangCho|caNhan|luuTru|giaoDien)$/
+export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|ghi_[A-Za-z_][A-Za-z0-9_-]{0,63}|plugin_[A-Za-z_][A-Za-z0-9_]{0,40}|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|fieldMeanings|moTa|phongBan|quanLyNhom|goiYMuc|taskFields|deviceFields|dateFields|passkeySteps|congKhai|hangCho|caNhan|luuTru|giaoDien)$/
 // Variables the platform writes itself: a form field with one of these names could overwrite them.
 // screening*: a form field of that name would let a submitter rewrite what the AI is asked to look for.
 // fieldMeanings: a form field of that name would let a submitter say which field is the amount.
@@ -339,6 +339,17 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
       if (Object.hasOwn(kinds, f)) problems.push(`screeningFields không nhận trường thiết bị "${f}" (ảnh, chữ ký, vị trí, quét mã)`)
     }
   }
+  // dateFields: string properties that hold a day. One id has one kind, so a device field is never also a date.
+  const dates = jsonObject('dateFields', Array.isArray as (v: unknown) => v is unknown[], 'một mảng JSON')
+  if (dates) {
+    const strings = new Set(byTag(doc, NS.flowable, 'formProperty').filter((p) => (p.getAttribute('type') || 'string') === 'string').map((p) => p.getAttribute('id')))
+    dates.forEach((id, i) => {
+      if (typeof id !== 'string' || !strings.has(id)) problems.push(`dateFields: "${String(id)}" không phải trường chữ nào trong biểu mẫu`)
+      else if (dates.indexOf(id) !== i) problems.push(`dateFields: "${id}" bị khai báo hai lần`)
+      else if (id === 'title' || id === 'attachment' || APPROVAL_FIELDS.has(id)) problems.push(`dateFields: "${id}" là trường dành riêng của hệ thống, không dùng làm mục ngày`)
+      else if (kinds && Object.hasOwn(kinds, id)) problems.push(`dateFields: "${id}" đã là mục thiết bị`)
+    })
+  }
   const steps = jsonObject('passkeySteps', Array.isArray as (v: unknown) => v is unknown[], 'một mảng JSON')
   if (steps) {
     const tasks = new Set(byTag(doc, NS.bpmn, 'userTask').map((t) => t.getAttribute('id')))
@@ -363,7 +374,7 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
     else dispatched.push(id)
   }
   const parsed = (id: string): unknown => { if (!Object.hasOwn(objects, id)) return undefined; try { return JSON.parse(objects[id]) } catch { return null } }
-  const deviceKinds = deviceFieldsOf(doc)
+  const fieldKinds = fieldKindsOf(doc)
   const hintsOf = fieldHints(objects) as Map<string, string>
   const proc = (byTag(doc, NS.bpmn, 'process') as Element[])[0]
   const starterGroups = fl(proc, 'candidateStarterGroups').split(',').map((s) => s.trim()).filter(Boolean)
@@ -371,7 +382,7 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
     congKhai: parsed('congKhai'), hangCho: parsed('hangCho'), caNhan: parsed('caNhan'),
     luuTru: Object.hasOwn(objects, 'luuTru') ? (/^\d{1,4}$/.test(objects.luuTru) ? Number(objects.luuTru) : NaN) : undefined,
     starters: starterGroups.length ? starterGroups : null,
-    startFields: startForm(doc).map(({ id, type }) => ({ id, type: id === 'attachment' ? 'file' : deviceKinds[id] ?? type, hint: hintsOf.get(id) })),
+    startFields: startForm(doc).map(({ id, type }) => ({ id, type: id === 'attachment' ? 'file' : fieldKinds[id] ?? type, hint: hintsOf.get(id) })),
     dispatched,
     blocks: [
       ...(tasksEl.some(isReviewTask) ? ['approval'] : []),

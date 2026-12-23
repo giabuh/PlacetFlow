@@ -10,7 +10,7 @@ import { validatePackage, MAX_FILE, isNamespaceDecl } from '../workflow/validate
 import { manages, ADMIN_ROLE } from '../workflow/ownership.ts'
 import { loadCatalog } from './catalog.ts'
 import { allowPackageLink } from '../registers/publish.ts'
-import { definitionsInUse } from '../studio/generic-active.ts'
+import { definitionsInUse, managersFrom } from '../studio/generic-active.ts'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Ctx } from '../index.ts'
 import type { AuthUser, GwOptions } from '../infra/platform.ts'
@@ -153,7 +153,7 @@ export async function keyStatus({ gw, definitionXml, managersOf }: {
 }, svc: string, roles: string[], key: string): Promise<KeyStatusResult> {
   const current = key ? await latestOf(gw, svc, key) : null
   if (!current) return { status: 'new', current: null }
-  return { status: manages(roles, managersOf(await definitionXml(svc, current.id))) ? 'yours' : 'other', current }
+  return { status: manages(roles, managersOf(await definitionXml(svc, managersFrom(current)))) ? 'yours' : 'other', current }
 }
 
 export function builderRoutes(app: FastifyInstance, { gw, bffToken }: Pick<Ctx, 'gw' | 'bffToken'>): void {

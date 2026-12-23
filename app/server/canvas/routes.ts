@@ -259,7 +259,7 @@ export function canvasRoutes(
     const current = await latestOf(gw, svc, (req.params as { key: string }).key)
     if (!current) throw new HttpError(404, `Không tìm thấy ${words.t('quyTrinh')}`)
     const doc = await definitionXml!(svc, current.id)
-    if (!manages(req.user.roles, managersOf!(doc))) throw new HttpError(403, `${words.T('quyTrinh')} này do nhóm khác quản lý`)
+    if (!manages(req.user.roles, managersOf!(current.managedBy ? await definitionXml!(svc, current.managedBy) : doc))) throw new HttpError(403, `${words.T('quyTrinh')} này do nhóm khác quản lý`)
     const sources: CanvasSources = await loadSources(gw, svc)
     const templates: string[] = availableTemplates()
     const keys = [...new Set((byTag(doc, NS.flowable, 'string') as Element[]).filter((s) => (s.parentNode as Element).getAttribute('name') === 'decisionTableReferenceKey')

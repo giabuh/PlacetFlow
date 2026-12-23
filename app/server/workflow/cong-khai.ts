@@ -72,7 +72,7 @@ export type SwitchInput = {
   otherFieldIds: string[]
 }
 export type SwitchProblem = { severity: 'error' | 'warning'; code: string; message: string; field?: string; node?: string }
-const PUBLIC_TYPES = ['string', 'long', 'enum']
+const PUBLIC_TYPES = ['string', 'long', 'date', 'enum']
 const KEEPS_OUTSIDE = ['approval', 'revise', 'issue', 'write', 'screening', 'passkey']
 
 // The content rules of the four declarations (spec section 11), shared by the canvas checks and the package validator

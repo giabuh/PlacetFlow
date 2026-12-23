@@ -164,7 +164,7 @@ export function columnLabel(ctx: SourcesCtx, view: string, col: string): string 
 export const sourceColumnLabel = (ctx: SourcesCtx, view: string, col: string): string => `${sourceLabel(ctx, view)} · ${columnLabel(ctx, view, col)}`
 
 // A data kind in words: string/number/boolean (and form types long/enum/file).
-export const kindWord = (kind: string): string => KIND_WORDS[kind] ?? ({ long: 'Số', enum: 'Chọn một', file: 'Tệp', photo: 'Ảnh chụp', signature: 'Chữ ký tay', location: 'Vị trí', scan: 'Quét mã' } as Record<string, string>)[kind] ?? 'Loại khác'
+export const kindWord = (kind: string): string => KIND_WORDS[kind] ?? ({ long: 'Số', date: 'Ngày', enum: 'Chọn một', file: 'Tệp', photo: 'Ảnh chụp', signature: 'Chữ ký tay', location: 'Vị trí', scan: 'Quét mã' } as Record<string, string>)[kind] ?? 'Loại khác'
 // Row and branch numbers from a 0-based array index: rowWord(0) = "Dòng số 1", branchWord(1) = "Nhánh 2".
 export const rowWord = (index: number): string => `Dòng số ${index + 1}`
 export const branchWord = (index: number): string => `Nhánh ${index + 1}`

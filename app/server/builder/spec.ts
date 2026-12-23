@@ -37,7 +37,7 @@ const MAX_ERRORS = 100
 export const NOT_FIELD_IDS = new Set(['moTa', 'phongBan', 'quanLyNhom', 'goiYMuc', 'reason', 'decision', 'comment', 'exceptionNote', '__proto__', 'constructor', 'prototype'])
 export const DECISIONS = new Set(['duyet', 'tu-choi', 'bo-sung'])
 const BAD_STEMS = new Set(['issue', 'issued', 'recheck'])
-export const FIELD_TYPES = new Set(['string', 'long', 'enum', 'file'])
+export const FIELD_TYPES = new Set(['string', 'long', 'date', 'enum', 'file'])
 
 const chars = (text: unknown): number => [...String(text).normalize('NFC')].length
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)

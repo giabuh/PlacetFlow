@@ -58,6 +58,7 @@ test('public needs a starter group, a dispatched step, one identity field, simpl
   assert.deepEqual(codes({ ...ok(), caNhan: { hoTen: { mode: 'mask' } } }), ['cong-khai-dinh-danh'])
   assert.deepEqual(codes({ ...ok(), blocks: ['revise'], luuTru: undefined }), ['ca-nhan-bo-sung', 'cong-khai-bo-sung'])
   assert.deepEqual(codes({ ...ok(), startFields: [...ok().startFields, { id: 'tep', type: 'file', hint: 'x' }] }), ['cong-khai-kieu-muc'])
+  assert.deepEqual(codes({ ...ok(), startFields: [...ok().startFields, { id: 'ngayHen', type: 'date', hint: 'x' }] }), [])
   assert.deepEqual(codes({ ...ok(), congKhai: { ...CK, ma: 'Ho Tich' } }), ['cong-khai-doc'])
 })
 

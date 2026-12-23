@@ -16,7 +16,7 @@ type NormalizedSpec = {
   openToAll?: true
   nextFieldNo: number
   nextStepNo: number
-  fields: Array<{ id: string; name: string; type: 'string' | 'long' | 'enum' | 'file'; required: boolean; values?: Array<{ id: string; name: string }> }>
+  fields: Array<{ id: string; name: string; type: 'string' | 'long' | 'date' | 'enum' | 'file'; required: boolean; values?: Array<{ id: string; name: string }> }>
   lookups: Array<{ name: string; view: string; column: string; from: string; missingOk?: true }>
   rules: Array<{ when: NormalizedCondition[]; reason: string }>
   routing?: { cases: Array<{ when: NormalizedCondition[]; value: string; reason: string }>; default: string }

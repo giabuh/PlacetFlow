@@ -18,6 +18,9 @@ const REJECTED_END = /^end-rejected(-[a-z0-9]+)?$/
 export const outcomeOf = (endId: string | null | undefined): ProcessOutcome => (APPROVED_END.test(endId ?? '') ? 'approved' : REJECTED_END.test(endId ?? '') ? 'rejected' : 'cancelled')
 const END_WORD: Record<ProcessOutcome, string> = { approved: 'Đã duyệt', rejected: 'Từ chối', cancelled: 'Đã hủy' }
 export const endWord = (endId: string | null | undefined): string => END_WORD[outcomeOf(endId)]
+// For whoever uploads a process: an end of theirs that nothing can read as a decision. It still runs.
+export const endWarnings = ({ nodes }: Pick<FlowGraph, 'nodes'>): string[] => [...nodes.values()].filter((n) => n.kind === 'endEvent' && outcomeOf(n.id) === 'cancelled')
+  .map((n) => `Hồ sơ dừng ở “${n.name || n.id}” sẽ ghi “${END_WORD.cancelled}”, vì điểm kết thúc này không cho biết đã duyệt hay từ chối. Muốn ghi khác, đổi mã của nó thành ${APPROVED_END_ID} hoặc ${REJECTED_END_ID}.`)
 
 // Direct BPMN children only: the elements of a nested sub-process are not part of this process's own flow.
 const children = (node: Document | Element): Element[] => byTag(node, NS.bpmn, '*').filter((c) => c.parentNode === node)

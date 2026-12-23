@@ -74,10 +74,15 @@ export const deviceFieldsOf = (doc: Document | Element): Record<string, DeviceKi
   return o && typeof o === 'object' && !Array.isArray(o)
     ? Object.fromEntries(Object.entries(o).filter(([, k]) => DEVICE_KINDS.includes(k as DeviceKind))) as Record<string, DeviceKind> : {}
 }
-export const passkeyStepsOf = (doc: Document | Element): string[] => {
-  const a = jsonOf(dataObjects(doc).passkeySteps)
+const idsOf = (doc: Document | Element, object: string): string[] => {
+  const a = jsonOf(dataObjects(doc)[object])
   return Array.isArray(a) ? [...new Set(a.filter((s) => typeof s === 'string'))] as string[] : []
 }
+export const passkeyStepsOf = (doc: Document | Element): string[] => idsOf(doc, 'passkeySteps')
+// Date fields are string properties too, listed apart from deviceFields: a date is typed, so no device rule applies to it.
+export const dateFieldsOf = (doc: Document | Element): string[] => idsOf(doc, 'dateFields')
+// What each declared string property really is, by field id.
+export const fieldKindsOf = (doc: Document | Element): Record<string, DeviceKind | 'date'> => ({ ...Object.fromEntries(dateFieldsOf(doc).map((id) => [id, 'date' as const])), ...deviceFieldsOf(doc) })
 
 // What a process says about itself: moTa (description), phongBan (owning office), quanLyNhom (comma-separated groups
 // that manage it). An undeclared entry reads as '' / [].

@@ -24,13 +24,13 @@ const READS_MAX = 500
 const MAX_DEPTH = 8
 const MAX_STRING = 2000
 const FIXED_OBJECTS = ['giaoDien', 'moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
-  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'taskFields', 'deviceFields', 'passkeySteps']
+  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'taskFields', 'deviceFields', 'dateFields', 'passkeySteps']
 const TYPES3 = ['string', 'number', 'boolean']
 const OPS = ['==', '!=', '<', '>', '<=', '>=']
 // Fields filled from the phone (spec B §1): each is a string form property in the BPMN, told apart by the deviceFields data object.
 export { DEVICE_KINDS }
-const FIELD_TYPES = ['string', 'long', 'enum', 'file', ...DEVICE_KINDS]
-const NO_FILE = ['string', 'long', 'enum', ...DEVICE_KINDS]
+const FIELD_TYPES = ['string', 'long', 'date', 'enum', 'file', ...DEVICE_KINDS]
+const NO_FILE = ['string', 'long', 'date', 'enum', ...DEVICE_KINDS]
 const KEYS: {
   graph: string[]
   process: string[]

@@ -2,7 +2,7 @@
 // app/server/dich-vu/types.ts (created in Task 6, extended in 7 and 10)
 export type DichVuTomTat = { ma: string; ten: string; moCua: boolean; gioMo: string; gioDong: string; conTuXa: number }
 export type TruongCongKhai = {
-  id: string; ten: string; kieu: 'string' | 'long' | 'enum'; batBuoc: boolean; goiY?: string
+  id: string; ten: string; kieu: 'string' | 'long' | 'date' | 'enum'; batBuoc: boolean; goiY?: string
   giaTri?: { id: string; ten: string }[]
   caNhan?: { kind?: 'cccd'; chars?: 'digits' | 'alnum'; min?: number; max?: number }
 }

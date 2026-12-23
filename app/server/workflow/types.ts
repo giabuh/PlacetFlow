@@ -78,6 +78,7 @@ export type PluginTaskDecl = PluginDecl & { task: string }
 export type DeviceInfo = {
   taskFields?: import('./task-fields.ts').TaskFields
   deviceFields: Record<string, DeviceKind>
+  dateFields: string[]
   passkeySteps: string[]
 }
 
@@ -290,8 +291,8 @@ export type AdminProcessRow = {
 export type AdminProcessesResponse = AdminProcessRow[]
 
 export type DeployProcessResponse =
-  | (UnchangedPackageResult & { specStripped: string | null })
-  | (DeployPackageResult & { specStripped: string | null })
+  | (UnchangedPackageResult & { specStripped: string | null; warnings: string[] })
+  | (DeployPackageResult & { specStripped: string | null; warnings: string[] })
 
 export type PreviewRole = {
   code: string

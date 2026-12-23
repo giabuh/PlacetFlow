@@ -7,6 +7,7 @@ import { onlyRoot, upload } from '../workflow/deploy.ts'
 import { executeDecision } from '../workflow/rules.ts'
 import { DEFAULTS, typed } from '../sources/lookup.ts'
 import { validateDraftDmn } from '../workflow/validate.ts'
+import { BAD_DAY, isDay } from '../workflow/day.ts'
 import { HttpError } from '../errors.ts'
 import { sourceLabel, columnLabel, UNNAMED_FIELD } from '../canvas/labels.ts'
 import type { GwOptions } from '../infra/platform.ts'
@@ -55,6 +56,7 @@ function typedField(f: TryFieldSpec, value: unknown, errors: TryFieldError[]): T
   }
   if (typeof value === 'object') { errors.push({ field: at, message: `${name} không hợp lệ` }); return null }
   if (f.type === 'enum' && !f.values!.some((v) => v.id === String(value))) { errors.push({ field: at, message: `${name} không có lựa chọn này` }); return null }
+  if (f.type === 'date' && !isDay(value)) { errors.push({ field: at, message: `${name} ${BAD_DAY}` }); return null }
   return typed(f.id, value, 'text')
 }
 

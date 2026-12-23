@@ -2,7 +2,7 @@
 // Reading deployed definitions: start and task forms, the BPMN XML, the data-source registry with people's labels.
 import { taskFieldsOf } from './task-fields.ts'
 import { HttpError } from '../errors.ts'
-import { parseXml, dataObjects, processMeta, deviceFieldsOf, passkeyStepsOf } from './bpmn.ts'
+import { parseXml, dataObjects, processMeta, deviceFieldsOf, dateFieldsOf, passkeyStepsOf } from './bpmn.ts'
 import { loadSources } from '../sources/lookup.ts'
 import { withOrgLabels } from '../sources/linked.ts'
 import type { DeviceInfo, FormProperty, GwCall, LogFn, RoleRow, SourceRegistry, UnitRow } from './types.ts'
@@ -21,7 +21,7 @@ const deviceInfoOf = async (svc: string, definitionId: string): Promise<DeviceIn
     let info: DeviceInfo
     try {
       const doc = parseXml(await rawXml(svc, definitionId))
-      info = { taskFields: taskFieldsOf(doc), deviceFields: deviceFieldsOf(doc), passkeySteps: passkeyStepsOf(doc) }
+      info = { taskFields: taskFieldsOf(doc), deviceFields: deviceFieldsOf(doc), dateFields: dateFieldsOf(doc), passkeySteps: passkeyStepsOf(doc) }
     } catch {
       throw new HttpError(503, 'Chưa đọc được định nghĩa quy trình, thử lại sau.')
     }
@@ -29,17 +29,17 @@ const deviceInfoOf = async (svc: string, definitionId: string): Promise<DeviceIn
   }
   return deviceCache.get(definitionId)!
 }
-// Each form property whose id the process declares a device field gets device: '<kind>'.
-const withDevice = async (svc: string, definitionId: string, props: FormProperty[]): Promise<FormProperty[]> => {
-  const kinds = (await deviceInfoOf(svc, definitionId)).deviceFields
-  return props.map((p) => (Object.hasOwn(kinds, p.id) ? { ...p, device: kinds[p.id] } : p))
+// The engine knows both as strings: a declared device field gets device: '<kind>', a declared date gets type: 'date'.
+const withKinds = async (svc: string, definitionId: string, props: FormProperty[]): Promise<FormProperty[]> => {
+  const { deviceFields: kinds, dateFields } = await deviceInfoOf(svc, definitionId)
+  return props.map((p) => (Object.hasOwn(kinds, p.id) ? { ...p, device: kinds[p.id] } : dateFields.includes(p.id) ? { ...p, type: 'date' } : p))
 }
 const startForm = async (svc: string, processId: string): Promise<FormProperty[]> =>
-  withDevice(svc, processId, (await gw(svc, `/workflow/form/form-data?processDefinitionId=${enc(processId)}`) as { formProperties: FormProperty[] }).formProperties)
+  withKinds(svc, processId, (await gw(svc, `/workflow/form/form-data?processDefinitionId=${enc(processId)}`) as { formProperties: FormProperty[] }).formProperties)
 const taskForm = async (svc: string, taskId: string): Promise<FormProperty[]> => {
   const form = await gw(svc, `/workflow/form/form-data?taskId=${enc(taskId)}`) as { processDefinitionId?: string; formProperties: FormProperty[] }
   const definitionId = form.processDefinitionId ?? (await gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`) as { processDefinitionId: string }).processDefinitionId
-  return withDevice(svc, definitionId, form.formProperties)
+  return withKinds(svc, definitionId, form.formProperties)
 }
 const rawXml = (svc: string, definitionId: string): Promise<string> => gw(svc, `/workflow/repository/process-definitions/${enc(definitionId)}/resourcedata`, { raw: true }) as Promise<string>
 const definitionXml = async (svc: string, definitionId: string): Promise<Document> => parseXml(await rawXml(svc, definitionId))

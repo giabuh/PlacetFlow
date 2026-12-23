@@ -37,6 +37,7 @@ type DataObjectSpec = {
   description?: string
   department?: string
   managers: string[]
+  fields?: Array<{ id: string; type: string }>
   lookups: Array<{ name: string; view: string; column: string; from: string }>
   document?: { template: string | null; ledger?: { amount: string; unit: string } | null } | null
   ai?: { criteria: string[]; normal?: string[]; fields: string[]; context: string[]; attachment?: boolean } | null
@@ -78,7 +79,7 @@ export function withGuards<T extends ConditionLike>(spec: { lookups: Array<{ nam
 }
 
 export const formXml = (fields: FormFieldLike[]): string => fields.map((f) => {
-  const t = f.type === 'file' || DEVICE_KINDS.includes(f.type as DeviceKind) ? 'string' : f.type
+  const t = f.type === 'file' || f.type === 'date' || DEVICE_KINDS.includes(f.type as DeviceKind) ? 'string' : f.type
   const req = f.required ? ' required="true"' : ''
   if (t !== 'enum') return `        <flowable:formProperty id="${esc(f.id)}" name="${esc(f.name)}" type="${esc(t)}"${req}/>`
   return `        <flowable:formProperty id="${esc(f.id)}" name="${esc(f.name)}" type="enum"${req}>\n${f.values!.map((v) => `          <flowable:value id="${esc(v.id)}" name="${esc(v.name)}"/>`).join('\n')}\n        </flowable:formProperty>`
@@ -178,6 +179,9 @@ export function dataObjectXml(spec: DataObjectSpec, ruleKey: string | null): str
   if (spec.department) o.push(obj('phongBan', esc(spec.department)))
   o.push(obj('quanLyNhom', esc(spec.managers.join(','))))
   spec.lookups.forEach((l, i) => o.push(obj(`lookup_${i + 1}_${l.name}`, esc(`${l.view}:${l.column}=${l.from}`))))
+  // A date is a string to the engine; dateFields tells it apart (workflow/bpmn.ts).
+  const dates = [...new Set((spec.fields ?? []).filter((f) => f.type === 'date').map((f) => f.id))]
+  if (dates.length) o.push(obj('dateFields', esc(JSON.stringify(dates))))
   if (ruleKey) o.push(obj('screeningRule', esc(ruleKey)))
   if (spec.document) {
     o.push(obj('documentTemplate', esc(spec.document.template)))

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { parseXml } from '../bpmn.ts'
-import { flowGraph, endWord, outcomeOf, graphJson, requesterGraph, planSteps, progressOf } from '../progress.ts'
+import { flowGraph, endWarnings, endWord, outcomeOf, graphJson, requesterGraph, planSteps, progressOf } from '../progress.ts'
 import type { FlowGraphJson, FlowNode, PlannedStep } from '../types.ts'
 import { build } from '../../builder/build.ts'
 import { normalizeSpec } from '../../builder/spec-normalize.ts'
@@ -19,6 +19,15 @@ const ids = (steps: readonly PlannedStep[]) => steps.map((s) => [s.id, s.state])
 const tbmOk = { step: 'Trưởng bộ môn duyệt', by: 'tbm.cntt', byName: 'Lê Văn C', at: '2026-10-30T02:00:00Z', decision: 'duyet', comment: '' }
 const ask = { step: 'Phòng CTSV duyệt', by: 'canbo.ctsv', at: '2026-10-29T01:00:00Z', decision: 'bo-sung', comment: 'Ghi rõ phường' }
 const ok = { ...ask, at: '2026-10-30T01:00:00Z', decision: 'duyet', comment: '' }
+
+test('an end that is neither approved nor rejected is named in a warning, one line each; the others are not', () => {
+  const ends = (...list: string[]) => endWarnings(flowGraph(parseXml(`<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="p"><startEvent id="s"/>${list.join('')}</process></definitions>`)))
+  assert.deepEqual(ends('<endEvent id="end-approved"/>', '<endEvent id="end-approved-2" name="Xong"/>', '<endEvent id="end-rejected"/>'), [])
+  const said = ends('<endEvent id="end-approved"/>', '<endEvent id="done" name="Đã giao"/>', '<endEvent id="End_1"/>')
+  assert.equal(said.length, 2)
+  assert.match(said[0], /“Đã giao”.*“Đã hủy”.*end-approved.*end-rejected/)
+  assert.match(said[1], /“End_1”/)
+})
 
 test('flowGraph: start, node kinds and flags, sequence flows and boundary edges', () => {
   assert.equal(xn.start, 'start')

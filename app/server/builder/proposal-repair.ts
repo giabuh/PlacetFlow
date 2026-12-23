@@ -108,7 +108,7 @@ const VALUE_MAX = 200
 const DECISIONS: SpecDecision[] = ['duyet', 'tu-choi', 'bo-sung']
 const LEFT_OUT_ROLES = new Set(['quan-tri-quy-trinh', 'nhan-vien'])
 const NEVER_SET = new Set(['managers', 'starterGroups', 'openToAll', 'key', 'specVersion', 'nextFieldNo', 'nextStepNo', 'id', 'column', 'decisions', 'missingOk', 'onlyIf', 'escalateIf', 'groupFrom', 'document', 'ledger', 'ai', 'normal', 'context', 'attachment'])
-const TYPES = new Map<string, SpecFieldType>([['string', 'string'], ['long', 'long'], ['enum', 'enum'], ['file', 'file'], ['number', 'long'], ['integer', 'long'], ['select', 'enum'], ['text', 'string'], ['textarea', 'string'], ['date', 'string']])
+const TYPES = new Map<string, SpecFieldType>([['string', 'string'], ['long', 'long'], ['enum', 'enum'], ['file', 'file'], ['number', 'long'], ['integer', 'long'], ['select', 'enum'], ['text', 'string'], ['textarea', 'string'], ['date', 'date']])
 const OPS = new Map<string, SpecOp>([['==', '=='], ['!=', '!='], ['<', '<'], ['>', '>'], ['<=', '<='], ['>=', '>='], ['=', '=='], ['eq', '=='], ['≥', '>='], ['≤', '<='], ['<>', '!=']])
 const YES = new Set(['true', 'co', 'dung'])
 const NO = new Set(['false', 'khong', 'sai'])

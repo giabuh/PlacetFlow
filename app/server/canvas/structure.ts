@@ -250,13 +250,13 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
     if (f.type === 'file' && f.id !== 'attachment') err('file-field-id', `Mục tệp "${fieldName(f)}" không phải mục tệp đính kèm của hệ thống: hãy xoá rồi thêm lại mục Tệp đính kèm`, at)
     if (f.id === 'attachment' && f.type !== 'file') err('attachment-field-type', `Mục "${fieldName(f)}" là mục tệp đính kèm của hệ thống nên phải thuộc loại Tệp`, at)
   }
-  // A device field keeps one kind per id across the start, revise and staff forms, and never takes the attachment's id.
+  // A device field or a date keeps one kind per id across the start, revise and staff forms, and never takes the attachment's id.
   const kindsOf = new Map<string, Set<string>>()
   for (const n of nodes.filter((x): x is StartNode | StaffNode | ReviseNode => x.kind === 'start' || x.kind === 'staff' || x.kind === 'revise')) for (const f of n.props.fields) {
     if (DEVICE_KINDS.includes(f.type as DeviceKind) && f.id === 'attachment') err('device-field-id', `Mục "${fieldName(f)}" không được dùng mã attachment, mã này dành cho mục tệp đính kèm`, { node: n.id, field: f.id })
     const seen = kindsOf.get(f.id) ?? new Set<string>()
     kindsOf.set(f.id, seen.add(f.type))
-    if (seen.size > 1 && [...seen].some((t) => DEVICE_KINDS.includes(t as DeviceKind))) err('device-field-kind', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" dùng mã đã có kiểu khác ở một biểu mẫu khác: một mã chỉ có một kiểu`, { node: n.id, field: f.id })
+    if (seen.size > 1 && [...seen].some((t) => t === 'date' || DEVICE_KINDS.includes(t as DeviceKind))) err('device-field-kind', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" dùng mã đã có kiểu khác ở một biểu mẫu khác: một mã chỉ có một kiểu`, { node: n.id, field: f.id })
   }
   const lookupNames = g.lookups.map((l) => l.name)
   const staffRevise = new Set(['decision', 'comment', 'exceptionNote'])

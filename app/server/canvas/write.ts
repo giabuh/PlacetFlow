@@ -178,7 +178,7 @@ export function graphToPackage(graph: CanvasGraph, { sources }: { sources: Canva
 
   const ruleKey = g.tables.find((t) => t.role === 'reasons')?.key ?? null
   const objects: string[] = dataObjectXml({ description: g.process.description, department: g.process.department, managers: g.process.managers,
-    lookups: [], document: g.document && { template: g.document.template, ledger: g.document.ledger }, ai: g.screening }, ruleKey)
+    fields: g.nodes.flatMap((n) => (n.props as { fields?: CanvasField[] }).fields ?? []), lookups: [], document: g.document && { template: g.document.template, ledger: g.document.ledger }, ai: g.screening }, ruleKey)
   const reads = Object.fromEntries(g.nodes.flatMap((n) => (isReading(n) && n.props.reads ? [[n.id, { read: n.props.reads, write: ownWrites(n) }]] : [])))
   const rules = { ...reads, ...taskFields }
   if (taskFields || Object.keys(rules).length) objects.push(`    <dataObject id="taskFields" name="taskFields" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${esc(JSON.stringify(rules))}</flowable:value></extensionElements></dataObject>`)
