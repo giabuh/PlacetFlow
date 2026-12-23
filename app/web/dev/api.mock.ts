@@ -14,7 +14,7 @@ import { studioMock, receptionMock } from './studio.mock.ts'
 import { registerMock } from './registers.mock.ts'
 import { ACCOUNTS, workspacesMock } from './workspaces.mock.ts'
 import { figuresMock } from './figures.mock.ts'
-import { apiError } from '../src/core/api-error.ts'
+import { apiError, noAnswer } from '../src/core/api-error.ts'
 import type { ApiOptions } from '../src/core/api.ts'
 import { validateConfig, configFrom } from '../../server/org/terms.ts'
 import { DAYS } from '../../server/insights/overview.ts'
@@ -127,7 +127,17 @@ export async function api<T = unknown>(path: string, options?: ApiOptions): Prom
   return result instanceof Blob ? result as T : structuredClone(result) as T
 }
 
-async function respond(path: string, { method = 'GET', body, raw = false }: ApiOptions = {}): Promise<unknown> {
+// ?matMang=1: the first send of a form or a step arrives and its answer is lost. ?matMang=truoc: it is lost on the way there.
+let losing = params.get('matMang')
+async function respond(path: string, options: ApiOptions = {}): Promise<unknown> {
+  if (!losing || options.method !== 'POST' || !/^\/(requests|tasks\/[^/]+)$/.test(path)) return answer(path, options)
+  const before = losing === 'truoc'
+  losing = null
+  if (!before) await answer(path, options)
+  throw noAnswer(true)
+}
+
+async function answer(path: string, { method = 'GET', body, raw = false }: ApiOptions = {}): Promise<unknown> {
   await pause()
   console.info('[mock]', method, path)
   if (params.get('fail') === path.split('?')[0]) throw new Error('Lỗi thử nghiệm')

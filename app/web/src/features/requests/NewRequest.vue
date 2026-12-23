@@ -2,11 +2,11 @@
 <!-- New request for the process `processKey` (route #/quy-trinh/:key, and the create page of its application); its form comes from
      the BPMN file. What is typed lives in start.ts, so a half-filled form survives a visit to another page until it is sent. -->
 <script setup lang="ts">
-import { ref, computed, watch, inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, type PropType } from 'vue'
+import { ref, shallowRef, computed, watch, inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, type PropType } from 'vue'
 import type { BaiHocCanhBaoResponse } from '../../../../server/ekg/types.ts'
 import type { PreflightResponse, ProcessCatalogItem, SentResponse, UploadFileResponse } from '../../../../server/requests/types.ts'
 import { api, kc, type ApiOptions } from '../../core/api.ts'
-import type { ApiError } from '../../core/api-error.ts'
+import { isNoAnswer, type ApiError } from '../../core/api-error.ts'
 import { capitalize, t, T } from '../../core/terms.ts'
 import { newId } from '../../core/id.ts'
 import { diVaoSo } from './cong-khai.ts'
@@ -47,7 +47,25 @@ function toField(id: string) {
   el?.scrollIntoView({ block: 'center' })
   el?.focus({ preventScroll: true })
 }
-const run = inject(RUN)!
+const runShared = inject(RUN)!
+// What went wrong is said beside the buttons, where the person is, and not above the page. A form left meanwhile has no such place.
+const problem = ref('')
+const notice = ref<HTMLElement | null>(null)
+let here = true
+onActivated(() => { here = true })
+onDeactivated(() => { here = false })
+onBeforeUnmount(() => { here = false })
+const run = (label: string, fn: () => Promise<unknown>) => runShared(label, async () => {
+  const form = kept.value
+  problem.value = ''
+  try { await fn() } catch (e) {
+    if (!here || kept.value !== form) throw e
+    problem.value = (e as Error)?.message || 'Lỗi không rõ'
+  }
+  if (!problem.value && !earlier.value) return
+  await nextTick()
+  notice.value?.scrollIntoView?.({ block: 'center' })
+})
 const refresh = inject(REFRESH)!
 const navigate = inject(NAVIGATE)!
 const backToWorkflow = () => navigate('workbench', {}, { mot: props.processKey, tu: props.origin })
@@ -119,6 +137,7 @@ async function onStale(e: unknown, processId: string) {
   await refresh()
   await nextTick()
   if (selected.value?.id === processId) throw e
+  document.getElementById('start-notice')?.scrollIntoView({ block: 'center' })
 }
 
 function sendValues(fields: FormFieldView[] | undefined, raw: Record<string, unknown>) {
@@ -181,7 +200,11 @@ const EARLIER: Record<Earlier, string> = {
 const KNOWN_FOR = 29 * 864e5
 const isOld = (form: { tried?: number }) => !!form.tried && Date.now() - form.tried > KNOWN_FOR
 const unsure = computed(() => earlier.value?.state === 'unknown' || earlier.value?.state === 'waiting')
-watch(selected, () => { earlier.value = null })
+// What the first try of this id held, when this page sent it: the same values need no second look once it is known.
+const first = shallowRef<{ id: string; held: string } | null>(null)
+const holds = () => JSON.stringify(sendValues(selected.value?.fields, values.value))
+const same = computed(() => !!first.value && first.value.id === kept.value?.requestId ? first.value.held === holds() : undefined)
+watch(selected, () => { earlier.value = null; problem.value = '' })
 const apps = useApplications()
 const noun = computed(() => props.subject ? inline(props.subject) : t('deNghi'))
 function openEarlier(id: string) {
@@ -194,6 +217,7 @@ async function askEarlier() {
   const form = kept.value!, { requestId } = form
   const found = await props.callApi<SentResponse>('/requests/sent', { method: 'POST', body: { requestId } })
   if (kept.value !== form || form.requestId !== requestId) return
+  if (found.state === 'received' && same.value) return accepted(selected.value!, requestId, String(values.value.title ?? '').trim())
   const old = found.state === 'none' && isOld(form)
   earlier.value = { state: old ? 'old' : found.state, run: found.state === 'received' ? found.process_instance_id : undefined }
   // Let go: the next send of this id is its first.
@@ -211,28 +235,11 @@ async function sendAsNew() {
   earlier.value = null
   return submit()
 }
-// Kept alive or gone: an answer may come after the person opened something else.
-let here = true
-onActivated(() => { here = true })
-onDeactivated(() => { here = false })
-onBeforeUnmount(() => { here = false })
-const { fields, submit } = useFormSubmit(() => !!props.busy || !selected.value, () => run('Đang gửi…', async () => {
-  const sent = selected.value!, { requestId } = kept.value!, { subject, fromWorkflow } = props
-  const name = processTitle(sent), title = String(values.value.title ?? '').trim()
+// The send became a case: its form is done, and the person goes on to the list.
+async function accepted(sent: ProcessOption, requestId: string, title: string) {
+  const { subject, fromWorkflow } = props
   const open = () => here && selected.value?.key === sent.key
-  earlier.value = null
-  // Sending it again would start a second case if the server has forgotten the first.
-  if (isOld(kept.value!)) return askEarlier()
-  kept.value!.tried ??= Date.now()
-  try {
-    await props.callApi('/requests', { method: 'POST', body: { processId: sent.id, requestId, values: sendValues(sent.fields, values.value) } })
-  } catch (e) {
-    if (!open()) throw new Error(`Chưa gửi được “${name}”, nội dung vẫn còn trong biểu mẫu đó: ${(e as Error)?.message || 'Lỗi không rõ'}`)
-    const { code, process_instance_id: run } = (e as ApiError).body ?? {}
-    if (code === 'record-conflict' || code === 'record-gone') earlier.value = typeof run === 'string' ? { state: 'received', run } : { state: code === 'record-gone' ? 'gone' : 'unknown' }
-    await onStale(e, sent.id)
-    return
-  }
+  if (open()) earlier.value = null
   // Only the form that was sent: by now another one may be open, or this one started again.
   if (draftOf(sent.key)?.requestId === requestId) newDraft(sent)
   if (open()) {
@@ -245,7 +252,42 @@ const { fields, submit } = useFormSubmit(() => !!props.busy || !selected.value, 
     else navigate('mine')
   }
   if (subject) toast({ title: `Đã gửi ${inline(subject)}${title && ` “${title}”`}`, message: 'Bạn theo dõi ở danh sách.' })
-  else toast({ title: `Đã gửi ${t('deNghi')} ${name}`, message: `Hệ thống đang kiểm tra ${t('hoSo')}, bạn theo dõi ở danh sách.` })
+  else toast({ title: `Đã gửi ${t('deNghi')} ${processTitle(sent)}`, message: `Hệ thống đang kiểm tra ${t('hoSo')}, bạn theo dõi ở danh sách.` })
+}
+const { fields, submit } = useFormSubmit(() => !!props.busy || !selected.value, () => run('Đang gửi…', async () => {
+  const sent = selected.value!, { requestId } = kept.value!
+  const name = processTitle(sent), title = String(values.value.title ?? '').trim()
+  const open = () => here && selected.value?.key === sent.key
+  earlier.value = null
+  // Sending it again would start a second case if the server has forgotten the first.
+  if (isOld(kept.value!)) return askEarlier()
+  const form = kept.value!, held = holds(), fresh = !form.tried
+  if (fresh) { form.tried = Date.now(); first.value = { id: requestId, held } }
+  try {
+    await props.callApi('/requests', { method: 'POST', body: { processId: sent.id, requestId, values: sendValues(sent.fields, values.value) } })
+  } catch (e) {
+    const { code, process_instance_id: run } = (e as ApiError).body ?? {}
+    const unclear = isNoAnswer(e) || code === 'start-uncertain' || code === 'start-pending'
+    if (!open()) throw new Error(`${unclear ? `Chưa rõ “${name}” đã được nhận chưa` : `Chưa gửi được “${name}”`}, nội dung vẫn còn trong biểu mẫu đó: ${(e as Error)?.message || 'Lỗi không rõ'}`)
+    if (unclear) {
+      // Two different tries without an answer: either may be the one that arrived.
+      if (first.value?.held !== held) first.value = null
+      earlier.value = { state: 'unknown' }
+      return
+    }
+    if (code !== 'record-conflict' && code !== 'record-gone') {
+      // A first try that was refused holds nothing.
+      if (fresh) { form.tried = undefined; first.value = null }
+      return onStale(e, sent.id)
+    }
+    // Refused because the first try held something else.
+    if (code === 'record-conflict') first.value = { id: requestId, held: '' }
+    earlier.value = typeof run === 'string' ? { state: 'received', run } : { state: code === 'record-gone' ? 'gone' : 'unknown' }
+    // The panel says what the refusal says.
+    await onStale(e, sent.id).catch(() => {})
+    return
+  }
+  await accepted(sent, requestId, title)
 }))
 
 const match = ref<{ ask(): Promise<void> } | null>(null)
@@ -286,7 +328,7 @@ function leave() {
     </UiPanel>
 
     <form v-else-if="selected" novalidate @submit.prevent="submit">
-      <UiAlert v-if="kept?.notice" class="mb-4"><DauAi v-if="kept.ai" nhan="AI điền sẵn" class="mr-2" /><NhanAiNgoai v-if="kept.ai && kept.aiExternal" class="mr-2" />{{ kept.notice }}</UiAlert>
+      <UiAlert v-if="kept?.notice" id="start-notice" class="mb-4"><DauAi v-if="kept.ai" nhan="AI điền sẵn" class="mr-2" /><NhanAiNgoai v-if="kept.ai && kept.aiExternal" class="mr-2" />{{ kept.notice }}</UiAlert>
       <UiAlert v-if="kept?.from" class="mb-4 wrap-anywhere">
         <p>Tạo từ “{{ kept.from.title }}”. {{ filled ? `Đã điền sẵn: ${filled}. Bạn sửa được trước khi gửi.` : 'Không có mục nào điền sẵn được.' }}</p>
         <UiButton size="sm" class="mt-2" @click="newDraft(selected)">Bỏ và điền từ đầu</UiButton>
@@ -337,8 +379,10 @@ function leave() {
           <ul v-if="preflight.nextSteps.length" class="list-disc pl-5"><li v-for="step in preflight.nextSteps" :key="step">{{ step }}</li></ul>
           <small class="text-micro text-fog">Kết quả áp dụng cho bản nháp hiện tại. {{ T('hoSo') }} được kiểm tra lại sau khi gửi và do {{ t('nguoiDuyet') }} quyết định.</small>
         </aside>
-        <UiAlert v-if="earlier" tone="wait" class="mt-4">
-          <p class="max-w-prose">{{ EARLIER[earlier.state] }} Nội dung đang hiện chưa được gửi.</p>
+        <div ref="notice">
+        <UiAlert v-if="problem" tone="error" class="mt-4"><p class="max-w-prose wrap-anywhere">{{ problem }}</p></UiAlert>
+        <UiAlert v-if="earlier" tone="wait" role="alert" class="mt-4">
+          <p class="max-w-prose">{{ EARLIER[earlier.state] }} {{ earlier.state === 'none' || same === false ? 'Nội dung đang hiện chưa được gửi.' : 'Nội dung vẫn còn trong biểu mẫu.' }}</p>
           <p v-if="unsure" class="mt-1 max-w-prose">Chậm nhất 10 phút sau lần gửi đó, bấm Kiểm tra lại sẽ biết chắc. {{ capitalize(noun) }} mới chỉ được gửi khi lần trước không được nhận.</p>
           <p v-else-if="earlier.run" class="mt-1 max-w-prose">Gửi mới sẽ có hai {{ noun }}.</p>
           <p v-else-if="earlier.state === 'old'" class="mt-1 max-w-prose">Hãy xem danh sách trước: nếu lần đó đã được nhận, gửi mới sẽ có hai {{ noun }}.</p>
@@ -349,6 +393,7 @@ function leave() {
             <UiButton wrap :disabled="!!busy" @click="sendAsNew">Gửi thành {{ noun }} mới</UiButton>
           </div>
         </UiAlert>
+        </div>
 
         <template #footer>
           <UiButton variant="link" class="min-h-10" @click="leave">Quay lại</UiButton>

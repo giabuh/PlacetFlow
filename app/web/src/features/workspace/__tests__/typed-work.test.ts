@@ -6,7 +6,7 @@ import { ref } from 'vue'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
 import { NAVIGATE, REFRESH, RELOAD, ROUTE, RUN } from '../../../core/run.ts'
 import { parseRoute, routeOf } from '../../../core/router.ts'
-import { apiError } from '../../../core/api-error.ts'
+import { apiError, noAnswer } from '../../../core/api-error.ts'
 import { flowOf, resolveApp, type ResolvedBlock } from '../../../../../server/studio/app.ts'
 import { templates } from '../../../../../server/studio/templates.ts'
 import { instantiate } from '../../../../../server/studio/solution.ts'
@@ -150,4 +150,45 @@ test('figures limited to steps or to a part of the cases count what waits in the
   assert.ok(steps.asked[0]!.includes('stage=' + step))
   assert.equal((await figure({ scope: 'mine' })).waiting, 1, 'of the two that wait, one was sent by the viewer')
   assert.deepEqual(await figure({ scope: 'done' }), { waiting: NaN, asked: [] })
+})
+
+const counting = () => task({ form: [task().form[0]] })
+const posts = (calls: string[]) => calls.filter((c) => c === 'POST /tasks/mau-viec-1').length
+test('a step whose answer was lost is asked about before it can be sent again', async () => {
+  let up = true
+  const { m, calls, type, press } = await open(STEP, { '/tasks/mau-viec-1': () => { if (!up) throw noAnswer(false); return counting() }, 'POST /tasks/mau-viec-1': () => { up = false; throw noAnswer(true) } })
+  await type('f-counted', '120')
+  await press('Hoàn thành')
+  assert.ok(m.text.includes('Chưa rõ lần gửi vừa rồi đã được nhận chưa'))
+  await press('Hoàn thành')
+  assert.equal(posts(calls), 1, 'no blind second press')
+  await press('Kiểm tra lại')
+  assert.ok(m.text.includes('Không kết nối được máy chủ') && m.text.includes('Chưa rõ lần gửi vừa rồi'), 'still unknown without a connection')
+  up = true
+  await press('Kiểm tra lại')
+  assert.ok(m.text.includes('lần gửi trước chưa được nhận'))
+  assert.equal(m.need('f-counted').value, '120')
+  await press('Hoàn thành')
+  assert.equal(posts(calls), 2)
+  m.unmount()
+})
+test('a step that was received after all leaves the form, with the typed values to read', async () => {
+  let done = false
+  const { m, calls, type, press } = await open(STEP, { '/tasks/mau-viec-1': () => { if (done) throw apiError(404, { message: 'Đã xử lý' }); return counting() },
+    '/workspaces/nhap-kho/records/mau-1': () => done ? closed() : sample.record, 'POST /tasks/mau-viec-1': () => { done = true; throw noAnswer(true) } })
+  await type('f-counted', '120')
+  await press('Hoàn thành')
+  await press('Kiểm tra lại')
+  assert.ok(m.text.includes('lần gửi trước của bạn đã được nhận') && m.text.includes('120'))
+  assert.deepEqual([posts(calls), !!m.el('f-counted')], [1, false])
+  m.unmount()
+})
+test('another refusal of a step shows beside its button, which stays usable', async () => {
+  const { m, calls, type, press } = await open(STEP, { '/tasks/mau-viec-1': counting, 'POST /tasks/mau-viec-1': () => { throw apiError(400, { message: 'Số không hợp lệ' }) } })
+  await type('f-counted', '120')
+  await press('Hoàn thành')
+  assert.ok(m.text.includes('Số không hợp lệ') && !m.text.includes('Chưa rõ lần gửi'))
+  await press('Hoàn thành')
+  assert.equal(posts(calls), 2)
+  m.unmount()
 })

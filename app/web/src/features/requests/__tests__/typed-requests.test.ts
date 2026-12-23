@@ -4,7 +4,7 @@ import { beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
 import { NAVIGATE, REFRESH, RUN } from '../../../core/run.ts'
-import { apiError } from '../../../core/api-error.ts'
+import { apiError, noAnswer } from '../../../core/api-error.ts'
 import { parseRoute } from '../../../core/router.ts'
 import { draftOf, newDraft, startFrom } from '../start.ts'
 import { forgetForms } from '../keep-forms.ts'
@@ -212,4 +212,66 @@ test('after a month the person may still send the form as a new one, and that on
   await press('Gửi thành đề nghị mới')
   assert.deepEqual([sent.length, sent[2]!.id === first, asked.length], [3, false, 1])
   m.unmount()
+})
+
+test('a send whose answer was lost says so beside the button, and one whose words did not change ends as sent once it is known', async () => {
+  newDraft(a)
+  draftOf('a')!.values.ten = 'Một lần'
+  const states = [{ state: 'waiting' }, { state: 'received', process_instance_id: 'pi-1' }]
+  let sends = 0
+  const { m, went, errors, settle } = await open('a', async (path) => {
+    if (path === '/requests/sent') return states.shift()
+    if (path === '/requests') { sends++; throw noAnswer(true) }
+    return {}
+  })
+  const press = async (label: string) => { await m.press(label); await settle() }
+  await press('Gửi đề nghị')
+  assert.ok(m.text.includes('chưa rõ lần đó có được nhận không') && m.text.includes('Nội dung vẫn còn trong biểu mẫu') && !m.text.includes('chưa được gửi'))
+  assert.ok(m.find((p) => p.role === 'alert'), 'announced')
+  assert.deepEqual(errors, [], 'not said a second time above the page')
+  await press('Kiểm tra lại')
+  assert.ok(m.text.includes('Vẫn chưa rõ'))
+  await press('Kiểm tra lại')
+  assert.deepEqual([sends, went, { ...draftOf('a')!.values }], [1, ['mine {}'], {}])
+  m.unmount()
+})
+test('any other refusal of the form shows beside the button, and goes when the person tries again', async () => {
+  newDraft(a)
+  draftOf('a')!.values.ten = 'A'
+  let left = 1
+  const { m, errors, settle } = await open('a', async (path) => { if (path === '/requests' && left-- > 0) throw apiError(400, { message: 'Số tiền quá lớn' }); return {} })
+  await m.press('Gửi đề nghị')
+  await settle()
+  assert.ok(m.text.includes('Số tiền quá lớn') && !m.text.includes('Kiểm tra lại'))
+  assert.deepEqual(errors, [])
+  await m.press('Gửi đề nghị')
+  await settle()
+  assert.ok(!m.text.includes('Số tiền quá lớn'))
+  m.unmount()
+})
+test('what is known about a lost send follows the values that may have arrived', async () => {
+  const script = async (outcomes: (() => unknown)[]) => {
+    newDraft(a)
+    const page = await open('a', async (path) => path === '/requests/sent' ? { state: 'received', process_instance_id: 'pi-1' } : path === '/requests' ? outcomes.shift()!() : {})
+    for (const [i] of [...outcomes].entries()) {
+      draftOf('a')!.values.ten = 'Lần ' + i
+      await page.m.press('Gửi đề nghị')
+      await page.settle()
+    }
+    return page
+  }
+  const lost = () => { throw noAnswer(true) }
+  const refused = await script([() => { throw apiError(400, { message: 'Sai' }) }, lost])
+  assert.ok(!refused.m.text.includes('chưa được gửi'), 'the refused values hold nothing')
+  await refused.m.press('Kiểm tra lại')
+  await refused.settle()
+  assert.deepEqual(refused.went, ['mine {}'])
+  refused.m.unmount()
+  const twice = await script([lost, lost])
+  assert.ok(!twice.m.text.includes('chưa được gửi'), 'either of the two may have arrived')
+  await twice.m.press('Kiểm tra lại')
+  await twice.settle()
+  assert.ok(twice.m.text.includes('Mở đề nghị đã gửi') && !twice.m.text.includes('chưa được gửi'))
+  assert.deepEqual([twice.went, draftOf('a')!.values.ten], [[], 'Lần 1'])
+  twice.m.unmount()
 })

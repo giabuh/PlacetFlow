@@ -3,13 +3,13 @@
      initiator's supplement step. For a review step, the assistant's suggestion ("Gợi ý của trợ lý") sits at the top,
       then the case with the decision under it and the department data beside them, always open. -->
 <script setup lang="ts">
-import { ref, computed, watch, inject, h, onMounted, onBeforeUnmount, type PropType } from 'vue'
+import { ref, computed, watch, inject, h, nextTick, onMounted, onBeforeUnmount, type PropType } from 'vue'
 import type { DeviceKind } from '../../../../server/canvas/types.ts'
 import type { HoiDapSimilarResponse, TaskImpactResponse, TaskLienThongResponse } from '../../../../server/ekg/types.ts'
 import type { PasskeyStatusResponse, TaskDetailResponse, UploadFileResponse } from '../../../../server/requests/types.ts'
 import type { GoiYGia } from '../../../../server/tro-ly/types.ts'
 import { api, kc, type ApiOptions } from '../../core/api.ts'
-import type { ApiError } from '../../core/api-error.ts'
+import { isNoAnswer, type ApiError } from '../../core/api-error.ts'
 import { savePending, takePending, tokenFresh } from './step-up.ts'
 import DeviceValue from './device/DeviceValue.vue'
 import { fileUrl } from './device/capture.ts'
@@ -80,7 +80,27 @@ const apps = useApplications()
 const noun = computed(() => nounOf(apps.value.get(props.task.processKey ?? ''), t('hoSo')))
 const run = inject(RUN, null)
 const refresh = inject(REFRESH, null)
-const runTask = (label: string, fn: () => Promise<unknown> | unknown) => (run ? run(label, fn) : fn())
+// What went wrong is said beside the button, where the person is, and not above the page. A step left or gone has no such place.
+const problem = ref('')
+// The answer to a send was lost. unknown: nobody may press again before asking. open: asked, and the step still waits.
+const unsure = ref<{ state: 'unknown' | 'open'; reason?: string } | null>(null)
+const notice = ref<HTMLElement | null>(null)
+let here = true
+onBeforeUnmount(() => { here = false })
+const runTask = (label: string, fn: () => Promise<unknown> | unknown) => {
+  const { id } = props.task
+  const work = async () => {
+    problem.value = ''
+    try { await fn() } catch (e) {
+      if (!here || props.task.id !== id || closed) throw e
+      problem.value = (e as Error)?.message || 'Lỗi không rõ'
+    }
+    if (!problem.value && !unsure.value) return
+    await nextTick()
+    notice.value?.scrollIntoView?.({ block: 'center' })
+  }
+  return run ? run(label, work) : work()
+}
 
 const taskValues = ref<Record<string, string>>({})
 // The assistant's card filled this task's decision (TheLamGiup.vue): the fields take it, framed so the reviewer sees what was
@@ -90,10 +110,13 @@ const troLyDien = ref<{ decision: string; troLy?: ActionCardLike['troLy'] } | nu
 const resumed = ref(false)
 const again = ref<string[]>([])
 let sent = false
+let closed = false // the step no longer waits for this person
 watch(() => props.task.id, (id) => {
   const kept = answersOf(id), given = givenValues(props.task)
   const fits = ([key, value]: [string, string]) => { const f = props.task.form.find((x) => x.id === key && x.writable); return !!f && (f.type !== 'enum' || !value || !!f.enumValues?.some((v) => v.id === value)) }
-  sent = false
+  sent = closed = false
+  problem.value = ''
+  unsure.value = null
   resumed.value = !!kept
   again.value = [...kept?.again ?? []]
   troLyDien.value = kept?.assistant ?? null
@@ -368,9 +391,28 @@ const registerPasskey = () => kc.login({ action: 'webauthn-register-passwordless
 const post = () => props.callApi(`/tasks/${props.task.id}`, { method: 'POST', body: { values: decisionValues(sentValues(), lienThong.value),
   ...(daTroLyDien.value && { troLy: troLyDien.value!.troLy }) } })
 
+async function leaveClosed(id: string) {
+  closed = true
+  loseAnswers(id)
+  emit('back')
+  await refresh?.()
+}
+const isClosed = (e: unknown) => [403, 404].includes((e as ApiError)?.status)
+// Asks whether the step still waits. Its own id cannot be completed twice, but a second press would tell a person whose first one
+// was received that it failed.
+const checkSent = () => runTask('Đang kiểm tra…', async () => {
+  const { id } = props.task
+  try { await props.callApi(`/tasks/${id}`) } catch (e) {
+    if (isClosed(e)) await leaveClosed(id)
+    throw e
+  }
+  if (props.task.id === id) unsure.value = { state: 'open' }
+})
+
 // Returns false when the page left for Keycloak or a dialog opened: the decision is sent after the way back.
 async function send(afterStepUp: boolean) {
   const { id } = props.task
+  unsure.value = null
   if (props.task.needsPasskey && !afterStepUp) {
     let registered: boolean
     try { registered = (await props.callApi<PasskeyStatusResponse>('/me/passkey')).registered } catch { throw new Error('Chưa kiểm tra được passkey, thử lại sau.') }
@@ -382,10 +424,11 @@ async function send(afterStepUp: boolean) {
   } catch (e) {
     // A token aged out: one step-up; a second refusal after it shows the server's message.
     if ((e as ApiError).status === 401 && (e as ApiError).body?.code === 'CAN_XAC_THUC_PASSKEY' && !afterStepUp) { await goStepUp(); return false }
-    if ([403, 404].includes((e as ApiError).status)) {
-      loseAnswers(id)
-      emit('back')
-      await refresh?.()
+    if (isClosed(e)) await leaveClosed(id)
+    // The server answers 5xx also when it lost the engine halfway: the step may be done.
+    else if (here && props.task.id === id && (isNoAnswer(e) || (e as ApiError).status >= 500)) {
+      unsure.value = { state: 'unknown', reason: isNoAnswer(e) ? undefined : (e as Error).message }
+      return false
     }
     throw e
   }
@@ -401,7 +444,7 @@ async function send(afterStepUp: boolean) {
   if (!isDestination(destination)) emit('done')
   return true
 }
-const { fields, submit: decide } = useFormSubmit(() => !!props.busy || !!props.task.ownRequest,
+const { fields, submit: decide } = useFormSubmit(() => !!props.busy || !!props.task.ownRequest || unsure.value?.state === 'unknown',
   () => runTask('Đang lưu…', () => send(false)))
 
 // Back from Keycloak: the stored decision is sent once, only with a fresh passkey token.
@@ -427,7 +470,11 @@ const upload = (event: Event, id: string) => runTask('Đang tải tệp…', asy
 })
 
 const { blocked, open } = useOpenFile()
-const download = (key: string) => runTask('Đang tải…', () => open(key, key.split('/').pop()!, () => props.callApi<Blob>(fileUrl(key, props.task.id))))
+// Said where every page says it: the notice beside the decision would take the person away from the file.
+const download = (key: string) => {
+  const work = () => open(key, key.split('/').pop()!, () => props.callApi<Blob>(fileUrl(key, props.task.id)))
+  return run ? run('Đang tải…', work) : work()
+}
 </script>
 
 <template>
@@ -566,12 +613,23 @@ const download = (key: string) => runTask('Đang tải…', () => open(key, key.
           <UiAlert v-if="isReview && !lienThong && task.ghi?.length" tone="info">
             <p v-for="(w, i) in task.ghi" :key="i">Duyệt xong, {{ noun }} sẽ {{ w.thaoTac === 'sua' ? 'sửa một dòng trong' : 'thêm một dòng vào' }} dữ liệu {{ w.nguon }}{{ w.phongBan ? ` của ${w.phongBan}` : '' }}.</p>
           </UiAlert>
+          <div v-if="problem || unsure" ref="notice" class="flex flex-col gap-4">
+            <UiAlert v-if="problem" tone="error"><p class="max-w-prose wrap-anywhere">{{ problem }}</p></UiAlert>
+            <UiAlert v-if="unsure" tone="wait" role="alert">
+              <template v-if="unsure.state === 'unknown'">
+                <p v-if="unsure.reason" class="max-w-prose wrap-anywhere">{{ unsure.reason }}</p>
+                <p class="max-w-prose">Chưa rõ lần gửi vừa rồi đã được nhận chưa. Nội dung vẫn còn ở đây. Hãy kiểm tra trước khi gửi lại.</p>
+                <UiButton variant="primary" class="mt-3" :disabled="!!busy" @click="checkSent">Kiểm tra lại</UiButton>
+              </template>
+              <p v-else class="max-w-prose">Bước này vẫn đang chờ bạn, nên lần gửi trước chưa được nhận. Bạn có thể gửi lại.</p>
+            </UiAlert>
+          </div>
         </div>
 
         <!-- Below 760px the decision bar stays at the bottom of the screen while the case scrolls (the form keeps room for it). -->
         <template #footer>
           <UiButton v-if="!presentation" variant="link" class="min-h-10" @click="emit('back')">Quay lại</UiButton>
-          <UiButton type="submit" variant="primary" class="ml-auto" :wrap="!!task.page" :disabled="!!busy || task.ownRequest">{{ isReview ? 'Xác nhận' : isStaff ? (task.page?.button || 'Hoàn thành') : 'Gửi bổ sung' }}</UiButton>
+          <UiButton type="submit" variant="primary" class="ml-auto" :wrap="!!task.page" :disabled="!!busy || task.ownRequest || unsure?.state === 'unknown'">{{ isReview ? 'Xác nhận' : isStaff ? (task.page?.button || 'Hoàn thành') : 'Gửi bổ sung' }}</UiButton>
         </template>
       </UiPanel>
     </div>

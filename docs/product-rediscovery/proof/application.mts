@@ -134,7 +134,7 @@ try {
     await page.locator('#f-sku').fill('SKU-1')
     await page.locator('#f-quantity').fill('5')
     await page.locator('form button[type=submit]').click()
-    await has('Chưa xác nhận được đã gửi hay chưa')
+    await has('chưa rõ lần đó có được nhận không')
     assert.equal(await page.locator('#f-title').inputValue(), 'Gửi hai lần')
     await page.locator('form button[type=submit]').click()
     await page.waitForURL(/#\/de-nghi$/)
@@ -148,7 +148,7 @@ try {
     await page.locator('#f-sku').fill('SKU-2')
     await page.locator('#f-quantity').fill('5')
     await page.locator('form button[type=submit]').click()
-    await has('Chưa xác nhận được đã gửi hay chưa')
+    await has('chưa rõ lần đó có được nhận không')
     await page.locator('#f-title').fill('Bản đã sửa')
     await page.locator('form button[type=submit]').click()
     await has('Lần gửi trước của biểu mẫu này đã được nhận.')
@@ -171,7 +171,7 @@ try {
       await page.locator('#f-sku').fill('SKU-3')
       await page.locator('#f-quantity').fill('10')
       await page.locator('form button[type=submit]').click()
-      await has('Chưa xác nhận được đã gửi hay chưa')
+      await has('chưa rõ lần đó có được nhận không')
       await page.locator('#f-title').fill('Phiếu 90')
       await page.locator('form button[type=submit]').click()
       await has('chưa rõ lần đó có được nhận không')
@@ -196,7 +196,7 @@ try {
     await page.locator('#f-sku').fill('SKU-4')
     await page.locator('#f-quantity').fill('4')
     await page.locator('form button[type=submit]').click()
-    await has('Chưa xác nhận được đã gửi hay chưa')
+    await has('chưa rõ lần đó có được nhận không')
     await page.evaluate(() => {
       const kept = JSON.parse(sessionStorage.getItem('placetflow-forms')!)
       for (const [, form] of kept.starts) if (form.tried) form.tried -= 30 * 864e5
@@ -216,6 +216,55 @@ try {
     await page.locator('form button[type=submit]').click()
     await button('Gửi thành lô hàng mới').click()
     await page.locator('[data-block="records"]').getByText('Phiếu cũ', { exact: true }).waitFor()
+
+    // The connection breaks while a form is sent: said in Vietnamese beside the button that was pressed, and once it is known that
+    // the case arrived the form is done. On the way there instead: asking says so, and the same form goes.
+    const inView = async (words: string) => {
+      await has(words)
+      await page.waitForTimeout(200)
+      const box = (await text(words).boundingBox())!
+      assert.ok(box.y >= 0 && box.y + box.height <= page.viewportSize()!.height, 'out of view: ' + words)
+      assert.ok(await text(words).evaluate((el: Element) => !!el.closest('[role=alert]')), 'not announced: ' + words)
+    }
+    for (const form of ['ung-dung/nhap-kho/create', 'quy-trinh/nhap-kho']) for (const lost of ['1', 'truoc']) {
+      const inApp = form.startsWith('ung-dung')
+      await open('nv&mo=page&matMang=' + lost, form)
+      await page.locator('#f-title').fill('Phiếu mất mạng')
+      await page.locator('#f-sku').fill('SKU-5')
+      await page.locator('#f-quantity').fill('5')
+      await page.locator('form button[type=submit]').click()
+      await inView('chưa rõ lần đó có được nhận không')
+      await noOverflow('lost answer')
+      if (inApp && lost === '1') await capture('42-mat-mang-' + width)
+      await button('Kiểm tra lại').click()
+      if (lost === 'truoc') {
+        await inView('Lần gửi trước không được nhận.')
+        await page.locator('form button[type=submit]').click()
+      }
+      await page.waitForURL(inApp ? /nhap-kho$/ : /#\/de-nghi$/)
+      if (!inApp) await page.evaluate(() => { location.hash = '#/ung-dung/nhap-kho' })
+      await page.locator('[data-block="records"]').getByText('Phiếu mất mạng', { exact: true }).waitFor()
+      assert.equal(await page.locator('[data-block="records"]').getByText('Phiếu mất mạng', { exact: true }).count(), 1)
+    }
+    // The same for a step: nobody presses again before asking.
+    for (const lost of ['1', 'truoc']) {
+      await open('nv&mo=page&matMang=' + lost, 'ung-dung/nhap-kho')
+      await page.locator('[data-block="tasks"] [data-case]').first().click()
+      await page.locator('#f-counted').fill('7')
+      await button('Hoàn thành').click()
+      await inView('Chưa rõ lần gửi vừa rồi đã được nhận chưa')
+      assert.ok(await button('Hoàn thành').isDisabled())
+      await noOverflow('lost step')
+      if (lost === '1') await capture('43-buoc-mat-mang-' + width)
+      await button('Kiểm tra lại').click()
+      if (lost === '1') await has('lần gửi trước của bạn đã được nhận')
+      else {
+        await inView('nên lần gửi trước chưa được nhận')
+        assert.equal(await page.locator('#f-counted').inputValue(), '7')
+        await button('Hoàn thành').click()
+        await page.locator('[data-block="records"]').waitFor()
+      }
+    }
 
     // The board of another application, a search, a step filter, nothing found.
     await open('nv&mo=dialog', 'ung-dung/tuyen-dung')
@@ -360,7 +409,7 @@ try {
     await page.locator('#f-sku').fill('A1')
     await page.locator('#f-quantity').fill('5')
     await page.locator('form button[type="submit"]').click()
-    await has('hệ thống không tạo trùng')
+    await has('chưa rõ lần đó có được nhận không')
     assert.equal(await page.locator('#f-title').inputValue(), 'Lô gửi hai lần')
     await page.locator('form button[type="submit"]').click()
     await page.locator('[data-block="records"] [data-case]').first().waitFor()
