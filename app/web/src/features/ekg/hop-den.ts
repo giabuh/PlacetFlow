@@ -164,7 +164,7 @@ export const deviceLines = (thietBi: unknown): Array<{ id: string; text: string 
 
 // What of the impact was on the decider's screen (body.hienThi). A record sealed before this was kept says nothing about it.
 const HIEN_THI: Record<HienThi, string> = {
-  'da-hien': 'Người quyết định đã thấy bảng tác động dưới đây.',
+  'da-hien': 'Bảng tác động dưới đây đã có trên trang hồ sơ lúc quyết định.',
   'chua-hien': 'Lúc quyết định, bảng tác động chưa hiện trên màn hình.',
   'khong-khop': 'Không đối chiếu được số liệu đã hiện trên màn hình lúc quyết định.',
   'khong-ro': 'Quyết định không đi từ trang hồ sơ, nên không ghi nhận đã xem bảng tác động.',

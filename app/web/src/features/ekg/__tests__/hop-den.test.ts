@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { decisionLabel, checkLines, checkOk, anchor, deciderNote, sealBadge, sealsByStep, unmatchedSeals, unitRows, changeText, figureLine, canCuView, troLyNote } from '../hop-den.ts'
+import { decisionLabel, checkLines, checkOk, anchor, deciderNote, sealBadge, sealsByStep, unmatchedSeals, unitRows, changeText, figureLine, canCuView, hienThiText, troLyNote } from '../hop-den.ts'
 
 test('decisions are worded', () => {
   assert.deepEqual(['duyet', 'tu-choi', 'bo-sung'].map(decisionLabel), ['Duyệt', 'Từ chối', 'Yêu cầu bổ sung'])
@@ -91,6 +91,13 @@ test('passkeyAt reads seconds or milliseconds, deviceLines counts hashes and sho
   assert.deepEqual(deviceLines({ a: { kind: 'photo', sha256: ['x', 'y'] }, b: { kind: 'scan', value: 'ABC' }, c: { kind: 'signature', loi: 'khong-doc-duoc' } }).map((l) => l.text),
     ['Ảnh: 2 mã băm', 'Mã quét: ABC', 'Nét ký tay: không đọc được lúc niêm phong'])
   assert.deepEqual(deviceLines(undefined), [])
+})
+
+test('a record says what of the impact was on the page; an older one says nothing', () => {
+  assert.equal(hienThiText({ hienThi: 'da-hien', impact: {} }), 'Bảng tác động dưới đây đã có trên trang hồ sơ lúc quyết định.')
+  assert.equal(hienThiText({ hienThi: 'chua-hien', impact: null, tinhToan: {} }), 'Lúc quyết định, bảng tác động chưa hiện trên màn hình. Số liệu dưới đây do máy chủ tính lúc đó.')
+  assert.equal(hienThiText({ hienThi: 'chua-hien', impact: null }), 'Lúc quyết định, bảng tác động chưa hiện trên màn hình.')
+  assert.equal(hienThiText({ impact: {} }), '')
 })
 
 test('a sealed decision says whether the assistant took part', () => {
