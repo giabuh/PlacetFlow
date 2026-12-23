@@ -152,7 +152,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const rows = list([...F.startable(who), ...workspaces.processes(), ...(dv ? [F.dichVuRow] : [])])
     return state.staleForm ? rows.map((p) => ({ ...p, id: `${p.id}-moi`, fields: p.fields.slice(0, -1) })) : rows
   }
-  if (get && route === '/roles') return F.roles()
+  if (get && route === '/roles') return state.roleAdmin.rows.map(({ ma, ten, phong_ban }) => ({ ma, ten, phong_ban }))
   if (get && route === '/apps') return { apps: list(F.apps(who).apps) }
   if (get && route === '/config') return state.config
   if (method === 'PUT' && route === '/admin/config') {
@@ -718,10 +718,12 @@ function usersRoute(route: string, method: string, body: Record<string, unknown>
   }
   if (method === 'POST' && !id) {
     if (state.users.some((u) => u.username === body.username || u.email === body.email)) throw apiError(409, { message: 'Tên đăng nhập hoặc email đã được dùng' })
-    const { unit, title, ...rest } = body
-    const user: F.MockManagedUser = { id: `u-${crypto.randomUUID()}`, enabled: true, ...rest as { username: string; firstName: string; lastName: string; email: string }, roles: (body.roles as string[]).filter((r) => !managed.has(r)), unit: null, title: '', ...staff(false) }
+    const { unit, title, firstPassword, ...rest } = body
+    const user: F.MockManagedUser = { id: `u-${crypto.randomUUID()}`, enabled: true, ...rest as { username: string; firstName: string; lastName: string; email: string }, roles: (body.roles as string[]).filter((r) => !managed.has(r)), unit: null, title: '', hasPassword: !!firstPassword && params.get('fail') !== 'first-password', ...staff(false) }
     state.users.push(user)
-    return user
+    if (params.get('fail') === 'create-lost') throw noAnswer(true) // ?fail=create-lost: made, and the answer lost on the way
+    const { unit: _, title: __, hasPassword, ...made } = user
+    return firstPassword ? { ...made, password: hasPassword ? 'm4kt-7xqe-hd2p' : null } : made // ?fail=first-password: made without one
   }
   const user = state.users.find((u) => u.id === id)
   if (!user) throw apiError(404, { message: 'Không tìm thấy người dùng' })
@@ -739,6 +741,7 @@ function usersRoute(route: string, method: string, body: Record<string, unknown>
   }
   if (action === 'password') {
     if ((body.password as string).length < 8) throw apiError(400, { message: 'Mật khẩu cần ít nhất 8 ký tự, không trùng tên đăng nhập hay email' })
+    user.hasPassword = true
     return { ok: true }
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)

@@ -15,6 +15,7 @@ import UiDialog from '../../ui/UiDialog.vue'
 import PackInstall from './PackInstall.vue'
 import { kept } from './pack.ts'
 const props = defineProps({ busy: String, roles: { type: Array as PropType<string[]>, default: () => [] } })
+const emit = defineEmits(['installed'])
 // A pack writes what each of these roles guards; the BFF checks again.
 const PACK_ROLES = ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh']
 const canInstall = computed(() => PACK_ROLES.every((r) => props.roles.includes(r)))
@@ -90,6 +91,6 @@ fill()
     :busy="!!busy" @close="restoring = false" @confirm="restore" />
   <!-- Hidden, not removed: leaving the tab must not lose the first-time passwords on it. -->
   <div v-if="canInstall" id="settings-panel-pack" role="tabpanel" aria-labelledby="settings-tab-pack" :hidden="tab !== 'pack'">
-    <PackInstall :busy="busy" @installed="reread" />
+    <PackInstall :busy="busy" @installed="reread(); emit('installed')" />
   </div>
 </template>

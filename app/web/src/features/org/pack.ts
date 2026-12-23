@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the pack screen decides without a screen: which files are in, and how far the person has come.
-import { ref, watch, type Ref } from 'vue'
-import type { GoiDeXuatResponse, GoiInstallResponse, GoiPreviewResponse, PackFile } from '../../../../server/goi/types.ts'
+import { effectScope, ref, watch, type Ref } from 'vue'
+import type { GoiDeXuatResponse, GoiInstallResponse, GoiPreviewResponse, InstalledAccount, PackFile } from '../../../../server/goi/types.ts'
 import type { PackCard } from './drafts.ts'
 
 export type PackFailure = { step: number; message: string }
@@ -14,8 +14,25 @@ export type ResultLike = { ok?: boolean } | null | undefined
 export const kept = {
   files: ref<PackFile[]>([]), preview: ref<GoiPreviewResponse | null>(null), result: ref<GoiInstallResponse | null>(null),
   suggestion: ref<GoiDeXuatResponse | null>(null), failure: ref<PackFailure | null>(null), asking: ref(false),
-  table: ref('units'), tab: ref('org'), picks: 0, at: ref(0), cards: ref<PackCard[]>([])
+  table: ref('units'), tab: ref('org'), picks: 0, at: ref(0), cards: ref<PackCard[]>([]),
+  accounts: ref<InstalledAccount[]>([]), downloadedAt: ref<Date | null>(null)
 }
+
+// The first-time passwords exist nowhere else: until they are downloaded the browser asks before this tab closes. The listener is
+// there only that long, as it keeps the page out of the back-forward cache.
+const askFirst = (e: Event) => { e.preventDefault() }
+export function holdAccounts(made: InstalledAccount[]): void {
+  if (!made.length) return
+  kept.accounts.value = [...kept.accounts.value.filter((a) => !made.some((m) => m.ma === a.ma)), ...made]
+  kept.downloadedAt.value = null
+  globalThis.addEventListener?.('beforeunload', askFirst)
+}
+export function accountsDownloaded(): void {
+  kept.downloadedAt.value = new Date()
+  globalThis.removeEventListener?.('beforeunload', askFirst)
+}
+// New files start new work; passwords nobody downloaded stay.
+export const dropDownloaded = (): void => { if (kept.downloadedAt.value) kept.accounts.value = [] }
 
 // Kept in the browser, per user, so another tab or a reload finds the work where it was left.
 // Never the first-time passwords: they are shown once, in the tab that installed, and only ever held in its memory.
@@ -27,8 +44,7 @@ export function restore(text: string): boolean {
   if (!data || typeof data !== 'object') return false
   for (const k of SAVED) {
     if (!(k in data)) continue
-    // This tab's own passwords stay when another tab writes: theirs never carries any.
-    (kept[k] as Ref<unknown>).value = k === 'result' && data.result ? { ...(data.result as GoiInstallResponse), accounts: kept.result.value?.accounts ?? [] } : data[k]
+    (kept[k] as Ref<unknown>).value = data[k]
   }
   return true
 }
@@ -48,13 +64,14 @@ export function keepInBrowser(storage: PackStorage | null | undefined, user: str
     last = text
   }
   try { read(storage.getItem(key)) } catch { /* a blocked storage keeps the work in memory only */ }
-  watch(SAVED.map((k) => kept[k]), () => {
+  // Its own scope: a watch made in a screen's setup ends when that screen closes, and nothing after that would be written.
+  effectScope(true).run(() => watch(SAVED.map((k) => kept[k]), () => {
     if (applying) return
     const text = snapshot()
     if (text === last) return
     last = text
     try { storage.setItem(key, text) } catch { /* too big or blocked: memory still has it */ }
-  }, { deep: true, flush: 'sync' })
+  }, { deep: true, flush: 'sync' }))
   globalThis.addEventListener?.('storage', (e) => { if (e.key === key) read(e.newValue) })
 }
 

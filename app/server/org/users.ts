@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyRequest, FastifySchema, RouteShorthandOpti
 import { HttpError } from '../errors.ts'
 import type { IdpOptions, IdpResponse, bffToken as platformBffToken, gw as platformGw, idp as platformIdp } from '../infra/platform.ts'
 import { managedRoles } from './model.ts'
-import type { KeycloakCallOptions, KeycloakClient, KeycloakRole, KeycloakUser, OkResponse, StaffRow, TermKey, UnitRow, UserRow, UsersResponse, WarnLogger } from './types.ts'
+import type { CreatedUserResponse, KeycloakCallOptions, KeycloakClient, KeycloakRole, KeycloakUser, OkResponse, StaffRow, TermKey, UnitRow, UserRow, UsersResponse, WarnLogger } from './types.ts'
 
 export const SYSTEM_ADMIN = 'quan-tri-he-thong'
 const PAGE = 20
@@ -23,6 +23,10 @@ const staff = { unit: { type: ['string', 'null'], maxLength: 100 }, title: name 
 const NO_BLANK = 'Người đã có hồ sơ chỉ chuyển được sang đơn vị khác, không bỏ trống được'
 const quote = (v: string): string => `"${v.replace(/[\\"]/g, '\\$&')}"` // PostgREST in.(…) quoting
 const route = (schema?: FastifySchema): RouteShorthandOptions => ({ attachValidation: true, schema })
+
+// Web Crypto, as the mock loads this file in a browser. Read aloud or typed from paper: no letter that looks like another, and never a leading sign a spreadsheet takes for a formula. 60 bits.
+const LETTERS = 'abcdefghijkmnpqrstuvwxyz23456789'
+export const newPassword = (): string => [...crypto.getRandomValues(new Uint8Array(12))].map((b, i) => (i && i % 4 === 0 ? '-' : '') + LETTERS[b % 32]).join('')
 
 export function adminGuard(req: FastifyRequest): void {
   if (!req.user.roles.includes(SYSTEM_ADMIN)) throw new HttpError(403, 'Chỉ quản trị hệ thống được dùng chức năng này')
@@ -85,6 +89,15 @@ export function userRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgCh
   }
   const writeStaff = async (rec: StaffRow | null): Promise<unknown> => rec && gw(await bffToken(), '/data/ns_can_bo?on_conflict=ma_cb', { method: 'POST', body: rec, prefer: 'resolution=merge-duplicates,return=minimal' })
 
+  // Always temporary: the person must change it at first sign-in.
+  async function setPassword(req: FastifyRequest, uid: string, value: string): Promise<void> {
+    await kc(req, `/users/${uid}/reset-password`, { method: 'PUT', body: { type: 'password', value, temporary: true } }, { password: true })
+    audit(req, { id: uid }, 'password reset')
+  }
+  // null: unknown, so an unreadable answer accuses nobody of having no password.
+  const hasPassword = (req: FastifyRequest, uid: string): Promise<boolean | null> =>
+    kc<{ type?: string }[]>(req, `/users/${uid}/credentials`).then((r) => r.body.some((c) => c.type === 'password')).catch(() => null)
+
   async function mapRoles(req: FastifyRequest, uid: string, add: string[], remove: string[]): Promise<void> {
     if (!add.length && !remove.length) return
     const byName = new Map((await kc<KeycloakRole[]>(req, '/roles')).body.map((r) => [r.name, { id: r.id, name: r.name }]))
@@ -104,13 +117,16 @@ export function userRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgCh
     ])
     const users = list.body.filter((u) => !u.username?.startsWith(SERVICE))
     const recs = new Map((await staffOf(users.map((u) => u.username))).map((r) => [r.ma_cb, r]))
-    const rows = await Promise.all(users.map(async (u) => ({ ...row(u, (await rolesOf(req, u.id)).filter((r) => known.has(r))), unit: recs.get(u.username)?.don_vi ?? null, title: recs.get(u.username)?.chuc_vu ?? '' })))
+    const rows = await Promise.all(users.map(async (u) => {
+      const [have, password] = await Promise.all([rolesOf(req, u.id), hasPassword(req, u.id)])
+      return { ...row(u, have.filter((r) => known.has(r))), unit: recs.get(u.username)?.don_vi ?? null, title: recs.get(u.username)?.chuc_vu ?? '', hasPassword: password }
+    }))
     return { rows, total: count.body }
   })
 
-  app.post('/api/users', route({ body: body({ username: { type: 'string', pattern: '^(?!service-account-)[a-z0-9._-]{3,60}$' }, firstName: name, lastName: name, email, roles, ...staff }, ['unit', 'title']) }), async (req): Promise<UserRow> => {
+  app.post('/api/users', route({ body: body({ username: { type: 'string', pattern: '^(?!service-account-)[a-z0-9._-]{3,60}$' }, firstName: name, lastName: name, email, roles, ...staff, firstPassword: { type: 'boolean' } }, ['unit', 'title', 'firstPassword']) }), async (req, reply): Promise<CreatedUserResponse> => {
     guard(req)
-    const { username, firstName, lastName, email: mail, roles: wanted } = req.body as { username: string; firstName: string; lastName: string; email: string; roles: string[]; unit?: string | null; title?: string }
+    const { username, firstName, lastName, email: mail, roles: wanted, firstPassword } = req.body as { username: string; firstName: string; lastName: string; email: string; roles: string[]; unit?: string | null; title?: string; firstPassword?: boolean }
     const units = await readUnits()
     const managed = managedRoles(units)
     const picked = checkRoles(wanted, await catalog()).filter((r) => !managed.has(r))
@@ -126,7 +142,16 @@ export function userRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgCh
       throw new HttpError(502, 'Đã tạo tài khoản nhưng chưa lưu đơn vị, hãy mở Sửa để lưu lại')
     }
     onOrgChange()
-    return row({ id: uid, ...rep }, picked)
+    const made = row({ id: uid, ...rep }, picked)
+    // Only for a caller that shows it: a password made for an assistant's card or a script would be one nobody knows.
+    if (!firstPassword) return made
+    reply.header('Cache-Control', 'no-store')
+    const password = newPassword()
+    try { await setPassword(req, uid, password) } catch (e) { // the account exists: say so without a password instead of failing
+      req.log.warn({ detail: (e as HttpError).detail ?? (e as Error).message }, 'first password not set')
+      return { ...made, password: null }
+    }
+    return { ...made, password }
   })
 
   app.put('/api/users/:id', route({ params: id, body: body({ firstName: name, lastName: name, email, roles, ...staff }, ['unit', 'title']) }), async (req): Promise<UserRow> => {
@@ -195,8 +220,7 @@ export function userRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgCh
   app.post('/api/users/:id/password', route({ params: id, body: body({ password: { type: 'string', minLength: 1, maxLength: 128 } }) }), async (req): Promise<OkResponse> => {
     guard(req)
     const u = await target(req)
-    await kc(req, `/users/${u.id}/reset-password`, { method: 'PUT', body: { type: 'password', value: (req.body as { password: string }).password, temporary: true } }, { password: true })
-    audit(req, { id: u.id }, 'password reset')
+    await setPassword(req, u.id, (req.body as { password: string }).password)
     return { ok: true }
   })
 }

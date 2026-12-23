@@ -75,6 +75,8 @@ const { createApp } = createRenderer<MountedElement, MountedElement>({
   createComment: () => node(null),
   setText: (n, text) => { n.text = text },
   setElementText: (n, text) => { n.children = []; n.text = text },
+  // A run of fixed markup (an icon's paths) has nothing to press: one empty node stands for it.
+  insertStaticContent: (_markup, parent, anchor) => { const n = node(null); insert(n, parent, anchor); return [n, n] },
   parentNode: (n) => n?.parent ?? null,
   nextSibling: (n) => n?.parent?.children[n.parent.children.indexOf(n) + 1] ?? null,
   // As in the DOM: a property is written only when its vnode value changes, so what a person typed stays otherwise.

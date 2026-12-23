@@ -11,6 +11,7 @@ import { autoLayout } from '../canvas/model/layout.ts'
 import { defaultManager } from '../canvas/model/managers.ts'
 import { applyOps, moveOps } from '../canvas/model/ops.ts'
 import type { CanvasCatalogRole, CanvasGraph, GraphOp, SuggestResponse } from '../canvas/model/types.ts'
+import { holdAccounts } from './pack.ts'
 
 export type CardStatus = 'queued' | 'drawing' | 'waiting' | 'ready' | 'errors' | 'exists' | 'failed' | 'installed' | 'install-failed'
 export type PackCard = {
@@ -134,6 +135,7 @@ export async function installAll(deps: { api: DraftDeps['api']; files: PackFile[
   const out = { installed: list.filter((c) => c.status === 'installed').length, total: list.length, stopped: false }
   if (!state.result.value?.ok) {
     state.result.value = await post<GoiInstallResponse>(deps, '/admin/goi/cai', { files: deps.files })
+    holdAccounts(state.result.value.accounts) // before the processes, which take a minute: a failed run made accounts too
     if (!state.result.value.ok) return out
   }
   for (const card of list) {

@@ -2,9 +2,9 @@
 <!-- User administration for quan-tri-he-thong (App.vue, and the BFF again): list, add, edit, lock, temporary password. -->
 <script setup lang="ts">
 import { ref, reactive, computed, inject, watch, nextTick, onMounted, onBeforeUnmount, type PropType, type Ref } from 'vue'
-import type { UnitsResponse, UnitSummary, UserListRow, UsersResponse } from '../../../../server/org/types.ts'
+import type { CreatedUserResponse, UnitsResponse, UnitSummary, UserListRow, UsersResponse } from '../../../../server/org/types.ts'
 import { api, kc } from '../../core/api.ts'
-import type { ApiError } from '../../core/api-error.ts'
+import { isNoAnswer, type ApiError } from '../../core/api-error.ts'
 import { RUN, RELOAD, NAVIGATE } from '../../core/run.ts'
 import { toast } from '../../ui/toast.ts'
 import { input } from '../../ui/classes.ts'
@@ -149,30 +149,69 @@ async function attempt(fn: () => Promise<unknown>, errorRef: Ref<string> | null)
   }
 }
 
+// --- the new account, with its temporary password shown once ---
+type Created = { id: string; username: string; password: string | null; note?: string }
+const created = ref<Created | null>(null)
+async function copyCreated() {
+  try {
+    await navigator.clipboard.writeText(`Tên đăng nhập: ${created.value!.username}\nMật khẩu tạm: ${created.value!.password}`)
+    toast({ title: 'Đã sao chép tên đăng nhập và mật khẩu' })
+  } catch {
+    toast({ title: 'Không sao chép được', message: 'Hãy chọn mật khẩu và sao chép bằng tay.', tone: 'bad' })
+  }
+}
+// The button that opened the form was locked while saving, so the focus could not go back to it by itself.
+function closeCreated() {
+  created.value = null
+  nextTick(() => document.getElementById('user-add')?.focus())
+}
+function passwordAgain() {
+  const { id, username } = created.value!
+  created.value = null
+  openPassword({ id, username })
+}
+// No clear answer to a new account: it may be there, and then its password reached nobody. Name and email must both match, so that
+// somebody else's account is never offered a new password.
+async function madeAnyway(e: ApiError, username: string, email: string): Promise<boolean> {
+  if (!isNoAnswer(e) && !(e.status >= 500)) return false
+  const answer = await api<UsersResponse>(`/users?${new URLSearchParams({ q: username })}`).catch(() => null)
+  const u = answer?.rows.find((r) => r.username === username && r.email.toLowerCase() === email.toLowerCase())
+  if (u) created.value = { id: u.id, username, password: null, note: isNoAnswer(e) ? undefined : e.message }
+  return !!u
+}
+
 const save = () => run('Đang lưu…', async () => {
   const adding = editing.value === 'add'
+  const username = form.username.trim()
   const body = { firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim(), roles: form.roles.filter((r) => !managed.value.has(r)),
     unit: form.unit || null, title: form.unit ? form.title.trim() : '' }
-  const ok = await attempt(() => (adding
-    ? api('/users', { method: 'POST', body: { username: form.username.trim(), ...body } })
-    : api(`/users/${encodeURIComponent(form.id)}`, { method: 'PUT', body })), formError)
+  const ok = await attempt(async () => {
+    if (!adding) return api(`/users/${encodeURIComponent(form.id)}`, { method: 'PUT', body })
+    try {
+      const made = await api<CreatedUserResponse>('/users', { method: 'POST', body: { username, ...body, firstPassword: true } })
+      created.value = { id: made.id, username: made.username, password: made.password ?? null }
+    } catch (e) {
+      if (!await madeAnyway(e as ApiError, username, body.email)) throw e
+    }
+  }, formError)
   if (!ok) return
   editing.value = null
-  toast({ title: adding ? 'Đã thêm người dùng' : 'Đã lưu thay đổi' })
+  if (!adding) toast({ title: 'Đã lưu thay đổi' })
   await load()
 })
 
 // --- temporary password ---
-const passwordFor = ref<UserListRow | null>(null)
+const passwordFor = ref<Pick<UserListRow, 'id' | 'username'> | null>(null)
 const password = ref('')
 const passwordError = ref('')
-const openPassword = (row: UserListRow) => { passwordFor.value = row; password.value = ''; passwordError.value = '' }
+const openPassword = (row: Pick<UserListRow, 'id' | 'username'>) => { passwordFor.value = row; password.value = ''; passwordError.value = '' }
 const setPassword = () => run('Đang đặt mật khẩu…', async () => {
   const ok = await attempt(() => api(`/users/${encodeURIComponent(passwordFor.value!.id)}/password`, { method: 'POST', body: { password: password.value } }), passwordError)
   if (!ok) return
   passwordFor.value = null
   password.value = ''
   toast({ title: 'Đã đặt mật khẩu tạm', message: 'Người dùng phải đổi mật khẩu ở lần đăng nhập sau' })
+  await load() // the row may have said it had none
 })
 
 // --- lock / unlock ---
@@ -217,12 +256,12 @@ watch(inject(RELOAD)!, () => { loadUnits(); load() })
     <UiPanel flush>
       <template #actions>
         <input v-model="q" type="search" :class="[input, 'sm:w-64']" placeholder="Tìm theo tên hoặc email…" aria-label="Tìm người dùng" @input="search.schedule()" />
-        <UiButton variant="primary" :disabled="!!busy" @click="openForm()">Thêm người dùng</UiButton>
+        <UiButton id="user-add" variant="primary" :disabled="!!busy" @click="openForm()">Thêm người dùng</UiButton>
         <a :href="consoleUrl" target="_blank" rel="noopener" class="text-small text-blue hover:underline">Mở console Keycloak</a>
       </template>
       <UiTable :columns="columns" :rows="rows.map((r, i) => ({ ...r, fullName: `${r.lastName} ${r.firstName}`.trim(), nearBottom: i >= rows.length - 2 && rows.length > 3 }))" :page-size="PAGE_SIZE"
         :empty="busy ? 'Đang tải…' : q.trim() ? 'Không có người dùng khớp từ khóa.' : 'Chưa có người dùng nào.'">
-        <template #cell-username="{ row }"><span class="font-mono font-medium">{{ row.username }}</span></template>
+        <template #cell-username="{ row }"><span class="font-mono font-medium">{{ row.username }}</span><UiBadge v-if="row.hasPassword === false" tone="wait" class="ml-2">Chưa có mật khẩu</UiBadge></template>
         <template #cell-email="{ row }">{{ row.email || '—' }}</template>
         <template #cell-unit="{ row }">{{ row.unit ? unitName(row.unit) : '—' }}</template>
         <template #cell-roles="{ row }"><span class="inline-block min-w-28 whitespace-normal">{{ rolesOf(row) }}</span></template>
@@ -295,6 +334,24 @@ watch(inject(RELOAD)!, () => { loadUnits(); load() })
         </div>
         <small v-if="isSelf" class="text-micro text-fog">{{ SELF_HINT }}</small>
       </fieldset>
+    </div>
+  </UiDialog>
+
+  <UiDialog :open="!!created" info persistent close-label="Xong" close-id="user-created-done" :title="`Đã tạo tài khoản ${created?.username ?? ''}`" @close="closeCreated">
+    <div v-if="created" class="flex flex-col gap-3">
+      <template v-if="created.password">
+        <p class="text-body">Gửi riêng cho người dùng hai dòng dưới đây. Họ phải đổi mật khẩu ở lần đăng nhập đầu tiên.</p>
+        <dl class="grid grid-cols-label-value gap-x-4 gap-y-2 rounded-input border border-smoke bg-paper px-3.5 py-3 text-body">
+          <dt class="text-steel">Tên đăng nhập</dt><dd class="font-mono font-medium break-all select-all">{{ created.username }}</dd>
+          <dt class="text-steel">Mật khẩu tạm</dt><dd id="user-created-password" class="font-mono font-medium break-all select-all">{{ created.password }}</dd>
+        </dl>
+        <UiButton id="user-created-copy" class="self-start" data-autofocus @click="copyCreated">Sao chép tên đăng nhập và mật khẩu</UiButton>
+        <UiAlert tone="wait">Mật khẩu này chỉ hiện một lần. Nếu lỡ mất, đặt mật khẩu tạm khác ở nút ⋯ của người dùng.</UiAlert>
+      </template>
+      <template v-else>
+        <UiAlert tone="wait">{{ created.note ? `${created.note}. ` : '' }}Tài khoản chưa có mật khẩu để giao, nên người dùng chưa đăng nhập được.</UiAlert>
+        <UiButton id="user-created-password-again" class="self-start" data-autofocus @click="passwordAgain">Đặt mật khẩu tạm</UiButton>
+      </template>
     </div>
   </UiDialog>
 
