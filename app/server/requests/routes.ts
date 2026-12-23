@@ -779,9 +779,9 @@ app.post('/api/files', async (req): Promise<UploadFileResponse> => {
   // An empty or dots-only name would give a key that KEY (and so the download route) refuses.
   if (!/[^.]/.test(name)) name = 'tep'
   const key = `${randomUUID()}/${name}`
-  checkKind(req.body, req.headers['content-type']!, name)
+  const type = checkKind(req.body, req.headers['content-type']!, name)
   await screenUpload(req.body, { name, user: req.user.username, log: req.log })
-  await putFile(key, req.body as Buffer<ArrayBuffer>, req.headers['content-type']!, req.user.username)
+  await putFile(key, req.body as Buffer<ArrayBuffer>, type, req.user.username)
   return { key }
 })
 
