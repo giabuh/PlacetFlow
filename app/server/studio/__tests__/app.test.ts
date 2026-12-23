@@ -78,6 +78,31 @@ test('before means on a path to the step, not earlier in the drawing: a shortcut
   assert.deepEqual(sees('back').sort(), ['counted', 'opinion'])
 })
 
+test('the order the arrows were drawn in never decides who may read what', () => {
+  const g = graph()
+  const human = (id: string, kind = 'stage1') => ({ ...g.nodes.find((n) => n.id === kind)!, id, name: id, props: { groups: ['kho'], groupFrom: null, fields: [{ id: id + 'Value', name: id, type: 'string', required: true }] } })
+  const line = (source: string, target: string) => ({ id: source + target, source, port: target, target, label: '' })
+  const read = (nodes: string[], revise: string[], edges: [string, string][]) => {
+    const flow = flowOf({ ...g, nodes: [g.nodes[0], { id: 'size', kind: 'branch', name: 'Cỡ' }, ...nodes.map((id) => ({ ...human(id), ...(revise.includes(id) && { kind: 'revise' }) })), g.nodes.at(-1)!] as typeof g.nodes,
+      edges: edges.map(([a, b]) => line(a, b)) })
+    return Object.fromEntries(flow.steps.map((s) => [s.id, [...s.before].sort()]))
+  }
+  // small cases skip check; approve asks for more information, and the answer goes to check, a step such a case never had
+  const loop: [string, string][] = [['start', 'size'], ['size', 'value'], ['size', 'check'], ['check', 'value'], ['value', 'approve'], ['approve', 'more'], ['more', 'check'], ['approve', 'end-approved']]
+  const expected = { check: [], value: ['check'], approve: ['check', 'value'], more: ['approve', 'check', 'value'] }
+  assert.deepEqual(read(['check', 'value', 'approve', 'more'], ['more'], loop), expected)
+  assert.deepEqual(read(['check', 'value', 'approve', 'more'], ['more'], [...loop].reverse()), expected)
+  // the answer to either request goes through one more step before it is approved again: that step keeps its place and its page
+  const middle: [string, string][] = [['start', 'one'], ['one', 'ask1'], ['one', 'two'], ['two', 'ask2'], ['ask1', 'sort'], ['ask2', 'sort'], ['sort', 'one'], ['two', 'end-approved']]
+  const sorted = { one: [], two: ['one'], ask1: ['one'], ask2: ['one', 'two'], sort: ['ask1', 'ask2', 'one', 'two'] }
+  assert.deepEqual(read(['one', 'two', 'ask1', 'ask2', 'sort'], ['ask1', 'ask2'], middle), sorted)
+  assert.deepEqual(read(['one', 'two', 'ask1', 'ask2', 'sort'], ['ask1', 'ask2'], [...middle].reverse()), sorted)
+  // two steps that hand a case to each other, entered at either: nobody can say which was first, so neither counts as earlier
+  const pair: [string, string][] = [['start', 'size'], ['size', 'a'], ['size', 'b'], ['a', 'b'], ['b', 'a'], ['b', 'last'], ['last', 'end-approved']]
+  assert.deepEqual(read(['a', 'b', 'last'], [], pair), { a: [], b: [], last: ['a', 'b'] })
+  assert.deepEqual(read(['a', 'b', 'last'], [], [...pair].reverse()), { a: [], b: [], last: ['a', 'b'] })
+})
+
 test('a step that may not read a field never offers it', () => {
   const g = graph()
   ;(g.nodes.find((n) => n.id === 'stage2')!.props as { reads?: string[] }).reads = ['title', 'counted']

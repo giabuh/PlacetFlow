@@ -27,7 +27,7 @@ export type Definition = {
 
 // Human steps in the order a case reaches them. The gateway behind an approval, issuing or plugin block and a timer are one
 // block on the Canvas, so they take no turn of their own here.
-function humanSteps({ start, nodes, next }: FlowGraph): { id: string; before: string[] }[] {
+function humanSteps({ start, nodes, next }: FlowGraph): Pick<FlowStep, 'id' | 'kind' | 'before'>[] {
   const into = new Map<string, number>()
   for (const targets of next.values()) for (const id of targets) into.set(id, (into.get(id) ?? 0) + 1)
   const inner = (from: string, id: string) => {
@@ -40,7 +40,10 @@ function humanSteps({ start, nodes, next }: FlowGraph): { id: string; before: st
     const timer = (x: string) => Number(nodes.get(x)!.kind === 'boundaryEvent')
     return [...targets].sort((a, b) => timer(a) - timer(b)).flatMap((t) => inner(id, t) ? after(t) : [t])
   }
-  return orderSteps(start ?? undefined, after, (id) => nodes.get(id)!.kind === 'userTask')
+  return orderSteps(start ?? undefined, after, (id) => {
+    const n = nodes.get(id)!
+    return n.kind !== 'userTask' ? undefined : n.review ? 'review' : n.supplement ? 'revise' : 'staff'
+  })
 }
 
 export function readDefinition(doc: Document): Definition {
@@ -66,11 +69,11 @@ export function readDefinition(doc: Document): Definition {
     })
   }
   const groups = new Map<string, string[]>()
-  const steps = humanSteps(graph).map(({ id, before }): FlowStep => {
+  const steps = humanSteps(graph).map(({ id, kind, before }): FlowStep => {
     const n = graph.nodes.get(id)!
     groups.set(id, (elements.get(id)!.getAttributeNS(NS.flowable, 'candidateGroups') || '').split(',').map((g) => g.trim()).filter((g) => /^[a-z0-9-]+$/.test(g)))
     const fields = fieldsOf(id)
-    return { id, name: n.name, kind: n.review ? 'review' : n.supplement ? 'revise' : 'staff',
+    return { id, name: n.name, kind,
       fields: n.review ? fields.filter((f) => !REVIEW_FIELDS.has(f.id)) : fields,
       reads: policy && Object.hasOwn(policy.rules, id) ? policy.rules[id].read : null, before }
   })

@@ -22,7 +22,7 @@ Baseline at 75f1c955: app 4,935 tests with 3 failures, hub 92 of 92, typecheck a
 | 12.01, 12.02 | Done | `package.test.ts`, `hub/test/application.test.ts` |
 | 12.03, 12.04 | Built, final browser pass pending | `app-install*.test.ts`, `page-resource.test.ts`, `schema.test.ts`, `sdk.test.ts`, `docs/examples/nghi-phep` |
 | 13.01 | In progress | `app/test/applications.test.ts` |
-| 13.02 | Script not written yet | Needs flowable/flowable-rest:7.1.0 and postgrest/postgrest:v12.2.3, which are absent. Downloading them awaits the owner's approval |
+| 13.02 | In progress | `proof/applications.sh`. The owner approved the two images on 2026-12-23 and they are present |
 | 13.03, 13.05 | Not started | |
 | 13.04 | Started | `proof/records-load.mts`, numbers not recorded yet |
 

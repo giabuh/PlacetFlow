@@ -6,7 +6,7 @@ import { defaultWorkspace, type Action, type Block, type FieldRule, type Page, t
 
 export type FlowField = { id: string; name: string; type: string; required: boolean }
 // reads: the fields this step may see; null leaves every earlier field visible.
-// before: the human steps a case can have passed on its way here, without counting a way back.
+// before: the human steps a case can have passed on its way here, and none that may also come after it.
 export type FlowStep = { id: string; name: string; kind: 'staff' | 'review' | 'revise'; fields: FlowField[]; reads: string[] | null; before: string[] }
 export type AppFlow = { key: string; name: string; start: { name: string; fields: FlowField[] }; steps: FlowStep[] }
 export type ResolvedBlock = Omit<Block, 'fields' | 'children'> & { fields?: FlowField[]; children?: ResolvedBlock[] }
@@ -19,26 +19,38 @@ const createLabel = (flow: AppFlow, w: Workspace) => w.create || flow.start.name
 const HUMAN = { staff: 'staff', approval: 'review', approvalTask: 'review', revise: 'revise' } as const
 export const stepPageId = (step: string) => 'step-' + step
 
-// Human steps so that each comes after every step that can precede it. The Canvas graph and the deployed definition both use
-// this, because "earlier" decides what a past handler may still read: position in the drawing is not enough once a branch
-// skips steps, and an edge that leads back must not make a later step count as an earlier one.
-export function orderSteps(start: string | undefined, next: (id: string) => string[], human: (id: string) => boolean): { id: string; before: string[] }[] {
-  const order: string[] = [], from = new Map<string, string[]>(), state = new Map<string, 'open' | 'done'>()
+// Human steps so that each comes after every step that precedes it. The Canvas graph and the deployed definition both use
+// this, because "earlier" decides what a past handler may still read: neither position in the drawing nor the order of the
+// edges may decide it. Two kinds of edge lead back: the answer to a request for more information, when it goes to a step a
+// case reaches without one, and an edge to a node every case has passed by then. Steps that still lead to each other have
+// no order, so neither is earlier.
+export function orderSteps(start: string | undefined, next: (id: string) => string[], kind: (id: string) => FlowStep['kind'] | undefined): Pick<FlowStep, 'id' | 'kind' | 'before'>[] {
+  if (start === undefined) return []
+  type Links = Map<string, string[]>
+  const links: Links = new Map([[start, next(start)]])
+  for (const targets of links.values()) for (const t of targets) if (!links.has(t)) links.set(t, next(t))
+  const reach = (from: string, edges: Links, avoid: (id: string) => boolean = () => false) => {
+    const seen = new Set<string>(), queue = [from]
+    for (const id of queue) for (const t of edges.get(id)!) if (!seen.has(t) && !avoid(t)) { seen.add(t); queue.push(t) }
+    return seen
+  }
+  const without = (edges: Links, back: (from: string, to: string) => boolean): Links => {
+    const later = new Map([...edges.keys()].map((id) => [id, reach(id, edges)]))
+    return new Map([...edges].map(([id, targets]) => [id, targets.filter((t) => t !== id && !(later.get(t)!.has(id) && back(id, t)))]))
+  }
+  const direct = reach(start, links, (id) => kind(id) === 'revise')
+  const answered = without(links, (from, to) => kind(from) === 'revise' && (to === start || direct.has(to)))
+  const forward = without(answered, (from, to) => to === start || !reach(start, answered, (id) => id === to).has(from))
+  const order: string[] = [], seen = new Set<string>()
   const visit = (id: string) => {
-    state.set(id, 'open')
-    for (const t of [...next(id)].reverse()) {
-      if (state.get(t) === 'open') continue
-      from.set(t, [...from.get(t) ?? [], id])
-      if (!state.has(t)) visit(t)
-    }
-    state.set(id, 'done')
+    seen.add(id)
+    for (const t of [...forward.get(id)!].reverse()) if (!seen.has(t)) visit(t)
     order.unshift(id)
   }
-  if (start !== undefined) visit(start)
-  const passed = new Map<string, Set<string>>()
-  for (const id of order) passed.set(id, new Set((from.get(id) ?? []).flatMap((p) => [...passed.get(p)!, ...(human(p) ? [p] : [])])))
-  const steps = order.filter(human)
-  return steps.map((id) => ({ id, before: steps.filter((s) => passed.get(id)!.has(s)) }))
+  visit(start)
+  const steps = order.filter((id) => kind(id))
+  const later = new Map(steps.map((id) => [id, reach(id, forward)]))
+  return steps.map((id) => ({ id, kind: kind(id)!, before: steps.filter((s) => later.get(s)!.has(id) && !later.get(id)!.has(s)) }))
 }
 
 // Automatic steps need no page.
@@ -48,9 +60,9 @@ export function flowOf(graph: CanvasGraph): AppFlow {
   const fields = (n: unknown): FlowField[] => ((n as { props?: { fields?: FlowField[] } } | undefined)?.props?.fields ?? [])
     .map(({ id, name, type, required }) => ({ id, name, type, required }))
   const next = (id: string) => graph.edges.filter((e) => e.source === id && nodes.has(e.target)).map((e) => e.target)
-  const steps = orderSteps(start?.id, next, (id) => Object.hasOwn(HUMAN, nodes.get(id)!.kind)).map(({ id, before }): FlowStep => {
+  const steps = orderSteps(start?.id, next, (id) => HUMAN[nodes.get(id)!.kind as keyof typeof HUMAN]).map(({ id, kind, before }): FlowStep => {
     const n = nodes.get(id)!
-    return { id, name: n.name, kind: HUMAN[n.kind as keyof typeof HUMAN], fields: fields(n), reads: (n.props as { reads?: string[] }).reads ?? null, before }
+    return { id, name: n.name, kind, fields: fields(n), reads: (n.props as { reads?: string[] }).reads ?? null, before }
   })
   return { key: graph.process.key, name: graph.process.name, start: { name: start?.name ?? '', fields: fields(start) }, steps }
 }
