@@ -218,6 +218,8 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
   finally { if (decisions.get(id) === current) decisions.delete(id) }
 }
 
+const ownCaseError = async () => new HttpError(403, `Bạn là ${await w('nguoiGui')} ${await w('hoSo')} này nên không tự duyệt được; người khác trong nhóm sẽ duyệt`)
+
 async function submitTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy }: { troLy?: TroLyMark } = {}): Promise<void> {
   const form = await readTaskForm(svc, task.id)
   const info = await deviceInfoOf(svc, task.processDefinitionId)
@@ -252,7 +254,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
     // A staff step writes its typed values and <id>_by only: no trail row, the trail is printed on the document.
   } else {
     // Every decision path (task, batch, assistant) ends here: nobody decides on a case they sent. The task stays for the rest of the group.
-    if (previous.initiator === user.username) throw new HttpError(403, `Bạn là ${await w('nguoiGui')} ${await w('hoSo')} này nên không tự duyệt được; người khác trong nhóm sẽ duyệt`)
+    if (previous.initiator === user.username) throw await ownCaseError()
     if (draft.values.decision === 'bo-sung') {
       if (!(draft.values.comment as string | undefined)?.trim()) throw new HttpError(400, `Hãy nêu rõ thông tin ${await w('nguoiGui')} cần bổ sung`)
       if (parseRevisions(previous.revisionHistory, await words()).length >= 50) throw new HttpError(409, `${await W('hoSo')} đã bổ sung 50 lần; hãy liên hệ ${await w('donVi')} xử lý`)
@@ -407,5 +409,5 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
   }
 }
 
-return { allowedTask, readTaskForm, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, taskHasFile }
+return { allowedTask, readTaskForm, startableDefinition, requireLatest, completeTask, ownCaseError, checkAttachment, passkeyTask, taskHasFile }
 }

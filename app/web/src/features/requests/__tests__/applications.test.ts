@@ -174,7 +174,7 @@ test('a list that failed after it was read once keeps its last answer, and says 
 test('what the person handled opens where the server says it may, finished or not, and older ones come on request', async () => {
   const row = (id: string, over: object = {}) => ({ processInstanceId: id, process: 'Nhập kho', title: 'Lô ' + id, decision: 'duyet', decidedAt: '2026-12-01T00:00:00Z', waitingFor: null, ending: 'Đã duyệt', endedAt: '2026-12-02T00:00:00Z', escalation: null, issueError: null, href: '#/ung-dung/nhap-kho/ho-so/' + id, ...over })
   let more = 0
-  const { page } = await mount('Tasks.vue', { tasks: [], handled: [row('a'), row('b', { ending: null, waitingFor: 'Kế toán duyệt', href: null })], handledTotal: 30, onMoreHandled: () => { more++ } })
+  const { page } = await mount('Tasks.vue', { tasks: [], handled: [row('a'), row('b', { ending: null, waitingFor: 'Kế toán duyệt', href: null })], handledTotal: 30, handledMore: true, onMoreHandled: () => { more++ } })
   assert.match(page.text, /Đã xử lý \(30\)/)
   assert.ok(page.find((p) => p.href === '#/ung-dung/nhap-kho/ho-so/a'))
   assert.ok(!page.find((p) => String(p.href).endsWith('/b')), 'no address, no link')
@@ -182,4 +182,6 @@ test('what the person handled opens where the server says it may, finished or no
   assert.match(page.text, /Chờ Kế toán duyệt/)
   await page.click('handled-more')
   assert.equal(more, 1)
+  const { page: whole } = await mount('Tasks.vue', { tasks: [], handled: [row('a')], handledTotal: 30, handledMore: false })
+  assert.equal(whole.el('handled-more'), null, 'nothing older to read')
 })

@@ -50,6 +50,26 @@ test('names that differ only in their marks are never mixed up', () => {
   assert.deepEqual(preview(near, 'Mã,So\nA,1').columns, [0, null, null])
   assert.deepEqual(preview(near, 'Mã,Số,Số\nA,1,2').columns, [0, null, null])
 })
+test('marks are left out of a name, never written in another way', () => {
+  const pay: Sheet = { ...sheet, fields: [{ name: 'Lương', type: 'number', required: true }] }
+  const asked = preview(pay, 'Mã\tLượng\nA\t12')
+  assert.deepEqual([asked.columns, asked.ignored, asked.rows], [[0, null], [1], []])
+  assert.deepEqual(preview(pay, 'Mã\tLượng\nA\t12', [0, 1]).rows[0].data.fields, [12])
+  for (const title of ['Luong', 'LUONG', 'lương', ' Lương ']) assert.deepEqual(preview(pay, 'Mã\t' + title + '\nA\t12').columns, [0, 1], title)
+  const plain: Sheet = { ...sheet, fields: [{ name: 'So luong', type: 'number', required: true }, { name: 'Ghi chú', type: 'text', required: false }] }
+  assert.deepEqual(preview(plain, 'Mã\tSố lượng\tGhi  chú\nA\t12\tx').columns, [0, 1, 2])
+})
+test('a pasted cell that opens a quote and closes it in another cell is refused, not joined', () => {
+  const list: Sheet = { ...sheet, fields: [{ name: 'Ghi chú', type: 'text', required: false }] }
+  assert.throws(() => preview(list, 'Mã\tGhi chú\nA0\tx\nA1\t"loại 1\nA2\tống 5"\nA3\ty'), /dòng 3/)
+  assert.deepEqual(preview(list, 'Mã\tGhi chú\nA1\t"dòng 1\ndòng 2"\nA2\tống 5"').rows.map(r => r.data.fields), [['dòng 1\ndòng 2'], ['ống 5"']])
+})
+test('a comma before exactly three digits is read as a decimal and says so', () => {
+  const hints = (n: string) => preview(sheet, 'Mã\tNgày\tGiá\nA\t15/03/2025\t' + n).rows[0]
+  assert.deepEqual([hints('1,200').data.fields[2], hints('1,200').errors, hints('1,200').hints], [1.2, [], ['Giá: “1,200” được đọc là 1,2. Nếu ý bạn là 1200, hãy viết 1.200']])
+  assert.equal(hints('-12,500').hints?.length, 1)
+  for (const clear of ['1,2', '1,25', '1.200', '1.200,500', '0,125', '1200,500', '']) assert.equal(hints(clear).hints, undefined, clear)
+})
 test('a column that is not found can be pointed at', () => {
   const text = 'Số thiết bị,Ngày KT,Giá\nA,15/03/2025,3'
   const asked = preview(sheet, text)

@@ -75,6 +75,19 @@ test('the card shows old to new, and xac_nhan posts every writable value with th
   assert.deepEqual(x.log, { cau: 'xac_nhan bo-sung t9', ket: 'đã gửi' })
 })
 
+test('an amount is read as people write it, and the card shows the number that is sent', async () => {
+  for (const [typed, sent] of [['12.000', '12000'], ['12.500.000', '12500000'], [' 7000 ', '7000']]) {
+    const c = ctx()
+    const r = await by.chuan_bi_bo_sung.run({ viec: 't9', giaTri: { amount: typed } }, c)
+    assert.ok(r.text.includes(`«Số tiền»: «5000000» → «${sent}»`), r.text)
+    await by.xac_nhan.run({ ma: code(r) }, c)
+    assert.equal((c.posts[0]![1] as { values: Record<string, string> }).values.amount, sent)
+  }
+  assert.ok((await by.chuan_bi_bo_sung.run({ viec: 't9', giaTri: { amount: '5.000.000' } }, ctx())).text.includes('Các trường sửa được'), 'the same amount changes nothing')
+  // 12.125 as a number has decimals, whatever the same digits mean as text.
+  for (const bad of ['1,5', 12.125, true]) assert.match((await by.chuan_bi_bo_sung.run({ viec: 't9', giaTri: { amount: bad } }, ctx())).text, /số nguyên/)
+})
+
 test('xac_nhan when the task is no longer a supplement step posts nothing', async () => {
   const c = ctx()
   const ma = code(await by.chuan_bi_bo_sung.run({ viec: 't9', giaTri: { ghiChu: 'x' } }, c))
