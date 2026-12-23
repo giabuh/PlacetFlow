@@ -3,8 +3,10 @@
 // record it was started from. keep-forms.ts carries them over a reload. Both places that show a start form (#/quy-trinh/:key and the create page
 // of an application) read the same one, so leaving and coming back loses nothing and never sends a second id.
 import { reactive } from 'vue'
+import type { ResendForm } from '../../../../server/requests/types.ts'
 import { newId } from '../../core/id.ts'
 import type { ParsedRoute } from '../../core/router.ts'
+import { readAmount } from './amount.ts'
 import { keepValues, type FieldShape } from './assistance.ts'
 import { parseLocation } from './device/capture.ts'
 import { readDay, showDay } from '../../../../server/workflow/day.ts'
@@ -77,7 +79,7 @@ export function fitValue(field: FormFieldView, value: unknown, source = ''): str
   const text = String(value).trim()
   if (!text) return undefined
   if (field.type === 'enum') return (field.enumValues?.find((v) => v.id === text) ?? field.enumValues?.find((v) => v.name === text))?.id
-  if (field.type === 'long') return Number.isSafeInteger(Number(text)) ? String(Number(text)) : undefined
+  if (field.type === 'long') return readAmount(text)?.toString()
   if (field.type === 'date') return /^[\d/.-]+$/.test(text) ? readDay(text) ?? undefined : undefined
   if (source === 'date') return String(showDay(text))
   if (field.device === 'location') return parseLocation(text) ? text : undefined
@@ -96,4 +98,18 @@ export function startFrom(p: Process, record: { id: string; title: string; value
     return value === undefined ? [] : [[to, value] as const]
   }))
   offerDraft(p, { values, from: { record: record.id, title: record.title, back, filled: Object.keys(values) } })
+}
+
+// Opens the form of p with what a refused request held, to correct and send as a new one. A field that the newest version changed, or
+// that cannot be sent twice (ResendForm.again), is left empty and named.
+export function sendAgain(p: Process, request: { id: string; title: string; form: ResendForm }, back: ParsedRoute): void {
+  const same = drafts.get(p.key)
+  if (same?.from?.record === request.id) { same.from.back = back; same.offer = undefined; return }
+  const { fields, values, again } = request.form
+  const fits = (f: ResendForm['fields'][number]) => p.fields.some((now) => now.id === f.id && now.writable && now.type === f.type && (now.device ?? '') === (f.device ?? '')
+    && (now.type !== 'enum' || !!now.enumValues?.some((v) => v.id === values[f.id])))
+  const kept = fields.filter((f) => Object.hasOwn(values, f.id) && fits(f)).map((f) => f.id)
+  const lost = [...new Set([...again, ...fields.filter((f) => Object.hasOwn(values, f.id) && !kept.includes(f.id)).map((f) => f.name)])]
+  offerDraft(p, { values: Object.fromEntries(kept.map((id) => [id, values[id]!])), from: { record: request.id, title: request.title, back, filled: kept },
+    notice: lost.length ? `Các mục cần điền lại nếu còn dùng: ${lost.join(', ')}.` : '' })
 }

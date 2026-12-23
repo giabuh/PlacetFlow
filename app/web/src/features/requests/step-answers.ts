@@ -6,6 +6,7 @@ import type { RecordDetail } from '../../../../server/workspaces/types.ts'
 import { capitalize } from '../../core/terms.ts'
 import { workspacePath, type CallApi } from '../workspace/live.ts'
 import { showValue } from '../workspace/view.ts'
+import { readAmount } from './amount.ts'
 import { isCapture } from './start.ts'
 import type { ActionCardLike } from '../tro-ly/lam-giup.ts'
 import type { FormFieldView } from './Fields.vue'
@@ -59,7 +60,7 @@ export const readCase = (callApi: CallApi, from: CaseOf | undefined): Promise<Re
 const holds = (kept: StepAnswers, { row }: RecordDetail): boolean => Object.entries(kept.values).every(([id, typed]) => {
   const held = String(row.values[id] ?? '').trim()
   // A choice is held by its name. A field that is absent may not be read by this person: nothing is known about it.
-  return Object.hasOwn(row.values, id) && (held === typed.trim() || (!!held && kept.shown.some((s) => s.id === id && s.value === held)))
+  return Object.hasOwn(row.values, id) && (held === typed.trim() || (!!held && held === String(readAmount(typed))) || (!!held && kept.shown.some((s) => s.id === id && s.value === held)))
 })
 // The step is closed. What was typed on it is let go when this person's own send closed it, or when the case holds the same.
 export function settle(task: string, found: RecordDetail | null): 'received' | 'same' | 'other' | 'left' | 'unknown' {

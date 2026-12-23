@@ -309,6 +309,8 @@ test('an exception note typed and then left behind by another decision is not se
   await page.press('Xác nhận')
   assert.equal(posts[0].exceptionNote, 'Thiết bị hỏng giữa học kỳ')
   await pick(page, 'f-decision', 'Từ chối')
+  ;(page.need('f-comment').props['onUpdate:modelValue'] as (v: string) => void)('Chưa cần mua')
+  await page.settle()
   await page.press('Xác nhận')
   assert.equal(posts[1].decision, 'tu-choi')
   assert.ok(!('exceptionNote' in posts[1]))
@@ -367,4 +369,20 @@ test('a step of the inbox that closed is explained from its case: received, noth
     assert.equal(!!answersOf('task-dong'), !readable)
     page.unmount()
   }
+})
+
+test('a refusal without a reason is stopped at the box of the reason, and an approval needs none', async () => {
+  const posts: Record<string, unknown>[] = []
+  const callApi = async (_: string, init: { method?: string; body?: { values: Record<string, unknown> } } = {}) => { if (init.method === 'POST') posts.push(init.body!.values); return {} }
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task: taskDetail('task-tp1'), impact: impact('task-tp1'), busy: '', callApi } as Parameters<typeof mountSfc>[1]) as MountedPage
+  await pick(page, 'f-decision', 'Từ chối')
+  assert.match(page.text, /sẽ đọc lý do này/)
+  await page.press('Xác nhận')
+  assert.equal(posts.length, 0)
+  assert.match(page.text, /Vui lòng điền ý kiến/)
+  ;(page.need('f-comment').props['onUpdate:modelValue'] as (v: string) => void)('Chưa có báo giá')
+  await page.settle()
+  await page.press('Xác nhận')
+  assert.deepEqual([posts[0]!.decision, posts[0]!.comment], ['tu-choi', 'Chưa có báo giá'])
+  page.unmount()
 })
