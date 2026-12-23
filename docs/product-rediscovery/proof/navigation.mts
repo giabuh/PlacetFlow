@@ -88,6 +88,9 @@ try {
     await page.locator('#account').click()
     for (const name of ['Tài khoản và mật khẩu','Xác nhận bằng vân tay hoặc khuôn mặt','Kết nối trợ lý AI','Chat']) await page.locator('#account-menu').getByRole('link',{name}).waitFor()
     await capture('account-'+width)
+    await page.locator('#account-menu a').first().focus()
+    await page.keyboard.press('Escape')
+    await focus(await page.locator('#account').elementHandle())
   }
   // An older name still finds the page.
   await page.goto(base)

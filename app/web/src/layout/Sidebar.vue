@@ -41,6 +41,8 @@ const outside = (event: MouseEvent) => { if (menu.value && !footer.value?.contai
 const escape = (event: KeyboardEvent) => {
   if (event.key !== 'Escape' || !menu.value) return
   menu.value = false
+  // The menu goes with the focus in it: back to the button that opened it.
+  footer.value?.querySelector('button')?.focus()
   event.stopPropagation()
 }
 onMounted(() => { document.addEventListener('click', outside); document.addEventListener('keydown', escape, true) })
