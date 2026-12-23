@@ -13,9 +13,9 @@ import { answers, closedStep } from '../step-answers.ts'
 afterEach(() => { answers.clear(); closedStep.value = '' })
 const asked = timeline('pi-2')!, running = { ...asked, taskId: null, running: true, status: 'Hồ sơ đang được xử lý' }
 
-async function open(press: () => unknown = () => ({ ok: true })) {
+async function open(press: () => unknown = () => ({ ok: true }), broken = false) {
   const posts: { values: Record<string, string>; reply?: string }[] = []
-  let done = false, broken = false
+  let done = false
   const page = await mountSfc('features/requests/RequestTrack.vue', { id: 'pi-2', busy: '',
     callApi: async (path: string, o?: { method?: string; body?: unknown }) => {
       if (o?.method === 'POST') { posts.push(structuredClone(o.body) as typeof posts[0]); const r = await press(); done = true; return r }
@@ -26,7 +26,7 @@ async function open(press: () => unknown = () => ({ ok: true })) {
   const rest = async () => { for (let i = 0; i < 8; i++) await page.settle() }
   await rest()
   const type = async (id: string, value: string) => { (page.need(id).props['onUpdate:modelValue'] as (v: string) => void)(value); await rest() }
-  return { page, posts, rest, type, breaks: (b: boolean) => { broken = b } }
+  return { page, posts, rest, type, mend: () => { broken = false } }
 }
 
 test('the page says who asks for what, and holds the form; sending says so and shows what comes next', async () => {
@@ -74,6 +74,13 @@ test('what was typed is there again after leaving, the word to the reviewer too'
 })
 
 test('a form that does not open says so beside the question and can be asked for again; a refused one keeps what was typed', async () => {
+  const failed = await open(undefined, true)
+  assert.match(failed.page.text, /cần bạn bổ sung[\s\S]*Chưa mở được phần bổ sung: Mất kết nối/)
+  failed.mend()
+  await failed.page.press('Thử lại')
+  await failed.rest()
+  assert.ok(failed.page.el('f-note'))
+  failed.page.unmount()
   const refused = await open(() => { throw apiError(400, { message: 'Quá dài' }) })
   await refused.type('f-note', 'Dài')
   await refused.page.press('Gửi bổ sung')
