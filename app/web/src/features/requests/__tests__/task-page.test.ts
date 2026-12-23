@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: Apache-2.0
+import { beforeEach, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { taskDetail } from '../../../../dev/fixtures.ts'
+import { apiError } from '../../../core/api-error.ts'
+import { RUN } from '../../../core/run.ts'
+import { forgetForms } from '../keep-forms.ts'
+
+beforeEach(() => forgetForms())
+const open = async (callApi: (path: string) => unknown, props: object = {}) => {
+  const page = await mountSfc('features/requests/TaskPage.vue', { id: 'task-1', task: null, next: '#/viec/b', busy: '', callApi: async (p: string) => callApi(p), provide: { [RUN]: async (_: string, fn: () => unknown) => { await fn() } }, ...props } as Parameters<typeof mountSfc>[1])
+  for (let i = 0; i < 4; i++) await page.settle()
+  return page
+}
+
+test('a step somebody else finished is no error: it says so and offers the next one', async () => {
+  for (const status of [403, 404]) {
+    const page = await open(() => { throw apiError(status, { code: 'TASK_CLOSED', message: 'x' }) })
+    assert.match(page.text, /Việc này không còn chờ bạn/)
+    assert.equal(page.need('viec-tiep').props.href, '#/viec/b')
+    assert.ok(!page.find((p) => p.role === 'alert'))
+    page.unmount()
+  }
+  const back = await open(() => { throw apiError(404, { code: 'CASE_WITHDRAWN', message: 'Người gửi đã rút lại hồ sơ này nên không cần xử lý nữa.' }) }, { next: undefined })
+  assert.match(back.text, /Người gửi đã rút lại hồ sơ này/)
+  assert.equal(back.el('viec-tiep'), null)
+  back.unmount()
+})
+
+test('a step that could not be read can be tried again; meanwhile the page has its shape', async () => {
+  let up = false
+  const page = await open(() => { if (!up) throw apiError(503, { message: 'Hệ thống bận' }); return taskDetail('task-1') })
+  assert.match(page.text, /Chưa mở được hồ sơ này: Hệ thống bận/)
+  up = true
+  await page.press('Thử lại')
+  assert.doesNotMatch(page.text, /Hệ thống bận/)
+  page.unmount()
+  const waiting = await open(() => new Promise(() => {}))
+  assert.match(waiting.text, /Đang mở/)
+  waiting.unmount()
+})

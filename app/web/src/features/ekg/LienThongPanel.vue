@@ -1,23 +1,19 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- What a confirmation of the knowledge graph asks (spec 2, C9), beside its form in place of the impact panel: the meaning
+<!-- What a confirmation of the knowledge graph asks (spec 2, C9), on the page of its step: the meaning
      of a department source's columns, the vendor a hand-typed name may be (the choice fills ungVien), the values the
      departments record differently (with no master, the right one fills giaTriDung), or a data change ticket to agree to or
      apply (Liên thông, luồng ghi). Values are shown in full only here, to the head who must fix them. -->
 <script setup lang="ts">
-import { computed, ref, watch, type PropType } from 'vue'
+import { computed, nextTick, ref, watch, type PropType } from 'vue'
 import type { ColumnShape, PhieuView } from '../../../../server/ekg/types.ts'
-import { api, type ApiOptions } from '../../core/api.ts'
-import { routeOf } from '../../core/router.ts'
 import { t, T } from '../../core/terms.ts'
 import { KIND_TITLE, shapeText } from './lien-thong.ts'
 import { changeLines, rowOf } from './phieu.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiBadge from '../../ui/UiBadge.vue'
-import UiButton from '../../ui/UiButton.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import DauAi from '../../ui/DauAi.vue'
 
-type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 type MappingRow = { column: string; label?: string; conceptLabel?: string | null; key?: boolean; master?: boolean; shape?: ColumnShape | null }
 type GopSubject = { department: string; name: string; id: string }
 type GopMember = { view: string; id: string; department: string; name: string }
@@ -53,7 +49,8 @@ type LienThongProposal = {
   apNgay?: boolean
 }
 
-const props = defineProps({ proposal: Object as PropType<LienThongProposal | null>, error: String, loading: Boolean, choice: String, pick: String, callApi: { type: Function as PropType<CallApi>, default: api } })
+const props = defineProps({ proposal: Object as PropType<LienThongProposal | null>, error: String, loading: Boolean, choice: String, pick: String,
+  missing: String }) // what still has to be chosen here before the decision
 const emit = defineEmits(['update:choice', 'update:pick'])
 const title = computed(() => KIND_TITLE[props.proposal?.loai as string] ?? 'Nội dung cần xác nhận')
 const cell = 'py-2 pr-3 last:pr-0 align-top'
@@ -74,28 +71,8 @@ const ASKS: Record<string, string> = {
   applyFile: 'Sửa trong tệp, tải bản mới lên trang Liên thông, rồi xác nhận. Phiếu tự đóng khi lần đọc sau thấy giá trị mới.',
   applyOwn: 'Sửa trong phần mềm của phòng rồi xác nhận. Phiếu tự đóng khi lần đọc sau thấy giá trị mới.',
 }
-const apNgayOn = ref(false)
-const apNgayBusy = ref(false)
-const apNgayError = ref('')
-watch(() => props.proposal, () => {
-  apNgayOn.value = false
-  apNgayError.value = ''
-})
-const canApNgay = computed(() => props.proposal?.buoc === 'confirmTicket' && ticket.value?.lyDo?.loai === 'ho-so'
-  && Boolean(props.proposal?.laChu) && !props.proposal?.apNgay)
-async function turnOnApNgay() {
-  if (!ticket.value?.view || apNgayBusy.value) return
-  apNgayBusy.value = true
-  apNgayError.value = ''
-  try {
-    await props.callApi(`/lien-thong/nguon/${encodeURIComponent(ticket.value.view)}/ap-ngay`, { method: 'PUT', body: { apNgay: true } })
-    apNgayOn.value = true
-  } catch (e) {
-    apNgayError.value = (e as Error).message || 'Chưa bật được áp ngay.'
-  } finally {
-    apNgayBusy.value = false
-  }
-}
+const said = ref<HTMLElement | null>(null)
+watch(() => props.missing, async (now) => { if (!now) return; await nextTick(); said.value?.scrollIntoView?.({ block: 'center' }) })
 </script>
 
 <template>
@@ -103,6 +80,7 @@ async function turnOnApNgay() {
     <p v-if="loading" class="text-steel">Đang tải nội dung cần xác nhận…</p>
     <p v-else-if="error" class="text-steel">{{ error }}</p>
     <div v-else-if="proposal" class="flex flex-col gap-4">
+      <div v-if="missing" ref="said"><UiAlert tone="error">{{ missing }}</UiAlert></div>
       <UiAlert v-if="proposal.lanTruoc" tone="wait">{{ proposal.lanTruoc }}</UiAlert>
 
       <template v-if="proposal.loai === 'nguon'">
@@ -181,12 +159,6 @@ async function turnOnApNgay() {
         </ul>
         <p class="text-small text-steel wrap-anywhere">{{ why }}</p>
         <p class="text-small text-steel">{{ ASKS[proposal.buoc as string] }}</p>
-        <p v-if="apNgayOn" role="status" class="text-small text-steel">Đã bật áp ngay. Tắt lại ở <a :href="routeOf('lienThong', {}, { phieu: ticket.id })" class="font-medium text-blue hover:underline">trang Liên thông</a>.</p>
-        <div v-else-if="canApNgay" class="flex flex-wrap items-center gap-2 text-small text-steel">
-          <span>Lần sau phiếu từ {{ t('hoSo') }} đã duyệt của nguồn này không cần hỏi lại?</span>
-          <UiButton size="sm" :disabled="apNgayBusy" @click="turnOnApNgay">Áp ngay cho nguồn này</UiButton>
-        </div>
-        <UiAlert v-if="apNgayError" tone="error">{{ apNgayError }}</UiAlert>
       </template>
     </div>
   </UiPanel>

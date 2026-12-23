@@ -21,6 +21,7 @@ export type StepAnswers = {
   again: string[]
   lost: boolean // the step no longer waits for this person
   assistant?: { decision: string; troLy?: ActionCardLike['troLy'] }
+  texts?: Record<string, Record<string, string>> // of a review: what was written for each decision
 }
 // Where a step belongs: enough to read its case (GET /api/workspaces/:key/records/:id) once the step itself is gone.
 export type CaseOf = { key: string; id: string }
@@ -32,15 +33,15 @@ export const answersOf = (task: string): StepAnswers | undefined => answers.get(
 export const dropAnswers = (task: string): void => { answers.delete(task) }
 export const givenValues = (task: TaskLike): Record<string, string> => Object.fromEntries(task.form.filter((f) => f.writable).map((f) => [f.id, f.value as string ?? '']))
 
-export function keepAnswers(task: TaskLike, values: Record<string, unknown>, more: { record?: string; title?: string; assistant?: StepAnswers['assistant'] } = {}): void {
+export function keepAnswers(task: TaskLike, values: Record<string, unknown>, more: { record?: string; title?: string; assistant?: StepAnswers['assistant']; texts?: StepAnswers['texts'] } = {}): void {
   const before = givenValues(task), text = (v: unknown) => String(v ?? '')
   const changed = task.form.filter((f) => f.writable && text(values[f.id]) !== text(before[f.id]))
   const captured = (f: FormFieldView) => isCapture(f) && !!text(values[f.id])
   const typed = changed.filter((f) => !captured(f))
   const again = [...changed.filter(captured).map((f) => f.id), ...(answers.get(task.id)?.again ?? []).filter((id) => !changed.some((f) => f.id === id))]
-  if (!typed.length && !again.length) return dropAnswers(task.id)
+  if (!typed.length && !again.length && !more.texts) return dropAnswers(task.id)
   answers.set(task.id, {
-    step: task.name, title: more.title || task.title || '', record: more.record, from: caseOf(task), again, lost: false, assistant: more.assistant,
+    step: task.name, title: more.title || task.title || '', record: more.record, from: caseOf(task), again, lost: false, assistant: more.assistant, ...(more.texts && { texts: more.texts }),
     values: Object.fromEntries(typed.map((f) => [f.id, text(values[f.id])])),
     shown: typed.filter((f) => text(values[f.id]).trim()).map((f) => ({ id: f.id, name: f.name, value: f.enumValues?.find((v) => v.id === values[f.id])?.name ?? (f.type === 'long' ? text(values[f.id]) : showValue(f.type, text(values[f.id]))) })),
   })

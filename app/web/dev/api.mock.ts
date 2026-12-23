@@ -28,6 +28,7 @@ import { checkManifest, majorOf } from '../../server/plugins/manifest.ts'
 import { prepareGraph } from '../../server/canvas/model.ts'
 import { remapGraph } from '../../server/canvas/import.ts'
 import { normalizeSpec } from '../../server/builder/spec-normalize.ts'
+import { stepSamples } from './steps.mock.ts'
 import { availableTemplates } from '../../server/workflow/templates.ts'
 import type { DangGoi } from '../../server/dich-vu/types.ts'
 import { SOURCES } from '../../test/support/test-sources.ts'
@@ -78,6 +79,9 @@ const state = {
   requests: list(who === 'sv' ? F.requests() : F.requests().slice(0, 3)),
 }
 
+const samples = params.has('mau') ? stepSamples() : []
+const finished = new Set<string>() // tasks done in this session
+let reads = 0
 // Keep the mock list and tracking detail consistent with writes made in this session.
 const receiptEvents = new Map<string, { at: string; text: string }>()
 const sentNow = new Map<string, { sent: ReturnType<typeof F.details>; resend: ReturnType<typeof F.resendOf> }>()
@@ -299,6 +303,8 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   }
   if (dv && get && route === `/dich-vu/${F.DICH_VU_MA}`) return F.dichVuChiTiet()
   if (dv && method === 'POST' && route === `/dich-vu/${F.DICH_VU_MA}/phieu`) return F.phieuMoi()
+  // ?viecMoi=1: every later read of the list holds one more task, as when somebody sends one meanwhile.
+  if (get && route === '/tasks' && params.has('viecMoi') && reads++) state.tasks = [{ ...state.tasks[0]!, id: `task-moi-${reads}`, title: `Việc vừa đến số ${reads - 1}`, createTime: new Date().toISOString(), overdue: false }, ...state.tasks]
   if (get && route === '/tasks') return [...list(workspaces.tasks()), ...state.tasks]
   if (get && route === '/handled') {
     const q = new URLSearchParams(query), offset = Number(q.get('offset') ?? 0)
@@ -356,7 +362,13 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (route === '/tro-ly' && !get) return F.hoiDapAnswer()
   if (get && route.startsWith('/hoi-dap/nut/')) return F.hoiDapNode(decodeURIComponent(route.slice('/hoi-dap/nut/'.length)))
   if (route.startsWith('/bai-hoc')) return baiHocRoute(route, method, query, body as Record<string, unknown> | undefined)
+  if (get && /^\/tasks\/[\w-]+\/lien-thong$/.test(route)) return samples.find((s) => s.row.id === route.split('/')[2])?.proposal
   if (get && /^\/tasks\/[\w-]+$/.test(route)) {
+    const asked = route.split('/')[2]!, open = state.tasks.find((t) => t.id === asked)
+    if (finished.has(asked)) throw apiError(404, { code: 'TASK_CLOSED', message: 'Việc này đã được xử lý hoặc không còn chờ duyệt' })
+    const own = samples.find((s) => s.row.id === asked)
+    if (own) return own.detail
+    if (open && asked.startsWith('task-moi-')) return { ...F.taskDetail('task-hc1'), id: asked, details: [{ id: 'title', name: 'Nội dung', value: open.title }] }
     const detail = F.taskDetail(route.split('/')[2])
     const afterSubmit = params.get('afterSubmit')
     if (route.includes('task-staff-') && isDestination(afterSubmit)) return { ...detail, page: { ...defaultPage(), afterSubmit } }
@@ -390,6 +402,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (route === '/tasks/batch') {
     const result = F.batch(state.tasks, (body as { ids: string[] }).ids)
     state.tasks = state.tasks.filter((t) => !result.done.includes(t.id))
+    for (const id of result.done) finished.add(id)
     return result
   }
   if (/^\/tasks\/[\w-]+\/clarification$/.test(route)) return F.clarification(route.split('/')[2])
@@ -405,6 +418,8 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
       request.guidance = requestGuidance({}, { initiator: request.owner }, null)
       receiptEvents.set(request.process_instance_id, { at: new Date().toISOString(), text: 'Bổ sung hồ sơ' })
     }
+    if (finished.has(id!)) throw apiError(409, { code: 'TASK_CLOSED', message: 'Việc này đã được xử lý hoặc không còn chờ duyệt' })
+    finished.add(id!)
     state.tasks = state.tasks.filter((t) => t.id !== id)
     return { ok: true }
   }
@@ -873,6 +888,7 @@ function roleAdminRoute(route: string, method: string, body: Record<string, unkn
 const SELF = 'Không thể tự khóa hoặc tự gỡ quyền quản trị của mình'
 
 // ?many=1: 400 tasks, to see paging with many pages.
+if (params.has('mau')) state.tasks.push(...samples.map((s) => s.row))
 if (params.has('many')) state.tasks = Array.from({ length: 400 }, (_, i) => ({ ...state.tasks[i % state.tasks.length], id: `task-m${i}` }))
 
 for (const d of state.documents) {

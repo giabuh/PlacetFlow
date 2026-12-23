@@ -11,7 +11,7 @@ import { routeOf } from '../../core/router.ts'
 import { appOf, listBehind, nounOf, OPEN, type AppRef } from './app-lists.ts'
 import { t } from '../../core/terms.ts'
 import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
-import type { WorkItem } from '../requests/workbench.ts'
+import type { WorkItem } from '../requests/inbox.ts'
 import { card } from '../../ui/classes.ts'
 import { verdictLabel, toneOf } from '../../ui/status.ts'
 import { waitText, overdueDays, overdueText, pickProcessKey } from './operations-view.ts'
@@ -43,7 +43,7 @@ const openList = computed(() => listBehind(app.value, OPEN, board.value?.open ??
 
 const assigned = computed(() => props.tasks?.filter(row => row.processKey === selectedKey.value) ?? [])
 const waiting = computed(() => assigned.value.length)
-const openAssigned = (viec?: string) => navigate('workbench', {}, { mot: selectedKey.value, tu: 'operations', viec })
+const openAssigned = (viec?: string) => viec ? navigate('task', { id: viec }) : navigate('tasks', {}, { 'quy-trinh': selectedKey.value })
 
 // Đường đi thực tế of the selected process's latest version, opened on demand; another process closes it.
 const paths = ref<ThayDoiDuongDiResponse | null>(props.paths ?? null)

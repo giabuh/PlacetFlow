@@ -6,15 +6,14 @@ import { vnd, day, budgetRunOutLines, compareRunOut } from '../ekg/format.ts'
 import { vnToday } from '../ekg/dates.ts'
 import { verdictLabel } from '../requests/verdict.ts'
 import { docViecCho } from './viec-cho.ts'
-import type { ActiveDraftInput, AppReader, BulletinResponseLike, HoiLaiCan, ImpactData, ImpactFactor, NganSachRow, OverviewData, PageContext, PageFact, PageRef, PreviousTurn, SimilarRequests, TaskDetail } from './types.ts'
+import type { ActiveDraftInput, AppReader, BulletinResponseLike, HoiLaiCan, ImpactData, NganSachRow, OverviewData, PageContext, PageFact, PageRef, PreviousTurn, SimilarRequests, TaskDetail } from './types.ts'
 
 const TASK_ID = /^[0-9a-f-]{36}$/
 const KY = [7, 30, 90]
 const LEVEL: Record<string, string> = { cao: 'Cao', 'trung-binh': 'Trung bình', thap: 'Thấp' }
 
 export const CHO = {
-  hoSo: 'case-details', goiY: 'goi-y-tro-ly', tacDong: 'tac-dong', nganSach: 'tac-dong-ngan-sach', tienLe: (key: string) => `tien-le-${key}`,
-  chuoiNganSach: 'chuoi-budget.usage', chuoi: (code: string) => `chuoi-${code}`, moGanGiong: 'mo-gan-giong', moYeuToKhac: 'mo-yeu-to-khac',
+  hoSo: 'case-details', goiY: 'goi-y-tro-ly', nganSach: 'chuoi-budget.usage', chuoi: (code: string) => `chuoi-${code}`, moGanGiong: 'mo-gan-giong', moYeuToKhac: 'mo-yeu-to-khac',
   luat: 'kiem-tra-luat', doiChieu: (name: string) => `doi-chieu-${name}`, ai: 'ai-tham-dinh',
   soLieu: (id: string) => `so-lieu-${id}`, dinhMuc: (code: string) => `dinh-muc-${code}`, luuLuong: 'luu-luong', quyTrinh: (key: string) => `quy-trinh-${key}`, the: (key: string) => `the-${key}`,
 }
@@ -26,8 +25,9 @@ export function trangOf(q: Record<string, unknown> | null | undefined): PageRef 
   return null
 }
 
-// The factors the review card draws as rows of its chain (web/src/features/ekg/impact.ts chuoiHeQua; server code may not import web/).
-const CHUOI = new Set(['budget.usage', 'budget.runOut', 'knockon.pendingShortfall', 'knockon.recurring'])
+// The levels that make a factor a point of its own on the page (web/src/features/requests/review-points.ts; server code may not import web/);
+// the others stand under "Căn cứ chi tiết".
+const POINT = new Set(['nghiem-trong', 'cao', 'trung-binh'])
 
 const fact = (id: string, loai: string, ten: unknown, chiTiet: Array<string | false | null | undefined>, cho: string, { key = id, kind = 'Trang' } = {}): PageFact =>
   ({ key, id, kind, loai, ten: String(ten ?? ''), chiTiet: chiTiet.filter(Boolean) as string[], cho })
@@ -37,27 +37,24 @@ export function factsHoSo({ task, impact, similar }: { task: TaskDetail; impact?
   const facts = [fact('trang:ho-so', 'Hồ sơ đang xem', titleOf(task), [`Quy trình: ${task.process}`, `Bước: ${task.name}`, `Người gửi: ${task.initiator}`,
     ...(task.details ?? []).filter((d) => d.id !== 'attachment' && !d.device).map((d) => `${d.name}: ${d.value}`)], CHO.hoSo)]
   const g = impact?.goiY
-  // With a suggestion the review page folds the impact into its card (TaskDetail.vue): the facts point there instead.
-  const cho = g ? { nganSach: CHO.chuoiNganSach, tienLe: () => CHO.moGanGiong,
-    tacDong: (f: ImpactFactor) => (CHUOI.has(f.code) ? CHO.chuoi(f.code) : g.chips?.some((c) => c.ma === f.code) ? CHO.goiY : CHO.moYeuToKhac) } : { ...CHO, tacDong: () => CHO.tacDong }
   if (g?.ketLuan) facts.push(fact('trang:goi-y', 'Gợi ý theo quy tắc', g.ketLuan, (g.chips ?? []).map((c) => c.nhan), CHO.goiY))
   const b = impact?.budget
   if (b && Number.isFinite(b.limit)) {
     facts.push(fact('trang:ngan-sach', 'Ngân sách nếu duyệt', 'Ngân sách của đơn vị chịu chi', [`Hạn mức năm: ${vnd(b.limit)}`, `Đã duyệt: ${vnd(b.approved)}`,
       `Đang chờ duyệt: ${vnd(b.pending)}`, `Hồ sơ này: ${vnd(b.amount)}`, b.remaining < 0 ? `Vượt: ${vnd(-b.remaining)}` : `Còn lại: ${vnd(b.remaining)}`,
       b.runOut && b.remaining > 0 && `Hết vào khoảng: ${day(b.runOut)}`,
-      'Cách tính: số đã duyệt trong năm cộng hồ sơ này, so với hạn mức năm của đơn vị chịu chi; các khoản khác đang chờ duyệt được nêu riêng.'], cho.nganSach))
+      'Cách tính: số đã duyệt trong năm cộng hồ sơ này, so với hạn mức năm của đơn vị chịu chi; các khoản khác đang chờ duyệt được nêu riêng.'], CHO.nganSach))
   }
   for (const f of impact?.factors ?? []) {
     if (f.code === 'budget.usage') continue // the budget fact above says it with every figure
-    facts.push(fact(`trang:yeu-to:${f.code}`, 'Tác động nếu duyệt', f.text, [f.level && `Mức: ${LEVEL[f.level] ?? f.level}`], cho.tacDong(f)))
+    facts.push(fact(`trang:yeu-to:${f.code}`, 'Tác động nếu duyệt', f.text, [f.level && `Mức: ${LEVEL[f.level] ?? f.level}`], POINT.has(f.level ?? '') ? CHO.chuoi(f.code) : CHO.moYeuToKhac))
   }
   // The screen lists similar requests only from a search by meaning; a keyword list is not on the page.
   if (similar?.search === 'semantic') {
     for (const s of similar.items ?? []) {
       facts.push(fact(s.key, 'Hồ sơ gần giống', s.label, [`Trạng thái: ${s.statusLabel}`, Number.isFinite(s.amount) && `Số tiền: ${vnd(s.amount!)}`,
         s.submittedAt && `Ngày gửi: ${day(s.submittedAt)}`, `Giống: ${Math.round(s.similarity * 100)}%`,
-        'Cách tính: tìm theo nghĩa của nội dung trong các hồ sơ bạn được xem.'], cho.tienLe(s.key), { key: s.key, kind: 'Request' }))
+        'Cách tính: tìm theo nghĩa của nội dung trong các hồ sơ bạn được xem.'], CHO.moGanGiong, { key: s.key, kind: 'Request' }))
     }
   }
   if (task.rule) {

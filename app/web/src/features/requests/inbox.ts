@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Filters of the task inbox: pure functions over the rows of GET /api/tasks and the #/viec?quy-trinh=<key>&buoc=<stepKey>&ai=<verdict>&muc=<level> query.
-import { verdictLabel, IMPACT_LABEL } from '../../ui/status.ts'
-import { t, T } from '../../core/terms.ts'
+// The task inbox: pure functions over the rows of GET /api/tasks and the
+// #/viec?quy-trinh=<key>&buoc=<stepKey>&ai=<verdict>&muc=<level>&han=qua query.
+import type { TaskSummary } from '../../../../server/requests/types.ts'
+import { verdictLabel, IMPACT_LABEL, toneOf, type Tone } from '../../ui/status.ts'
+import { filterRows } from '../../ui/table.ts'
+import { theoThuTu } from '../tro-ly/lam-giup.ts'
+
+// A row of the lists the browser holds (App.vue); a row of an older answer may lack what was added since.
+export type WorkItem = Omit<TaskSummary, 'title' | 'initiator' | 'aiVerdict' | 'initiatorName' | 'amount' | 'overdue' | 'impactWhy'>
+  & Partial<Pick<TaskSummary, 'initiatorName' | 'amount' | 'overdue' | 'impactWhy'>> & { title?: string; initiator?: string | null; aiVerdict?: string | null }
 
 export type TaskFilterable = {
   id?: string | number
@@ -15,9 +22,11 @@ export type TaskFilterable = {
   review?: boolean | null
   ownRequest?: boolean
   initiator?: unknown
+  overdue?: boolean
+  createTime?: string
   workspace?: unknown // declared by its process: the task belongs to an application
 }
-export type InboxFilter = { process: string; buoc: string; ai: string; muc: string }
+export type InboxFilter = { process: string; buoc: string; ai: string; muc: string; han: string }
 export type InboxFilterInput = Partial<InboxFilter>
 export type BatchSendResult = { done: unknown[]; skipped: unknown[]; unconfirmed?: unknown[] }
 
@@ -35,14 +44,42 @@ export const IMPACT_FILTERS: [string, string][] = [['', 'Tất cả'], ...['thap
 export const batchable = (t: TaskFilterable): boolean => !t.ownRequest && (!t.mode || t.mode === 'review') && t.review === true && t.aiVerdict === 'hop-le' && !t.impactFailed && t.impactLevel !== 'cao' && t.impactLevel !== 'nghiem-trong'
 
 // System tasks (a source confirmation) have no initiator.
-export const senderName = (t: { initiator?: unknown }): string => t.initiator as string || 'Hệ thống'
+export const senderName = (t: { initiator?: unknown; initiatorName?: string | null }): string => t.initiatorName || t.initiator as string || 'Hệ thống'
+
+// What this person can do now; a case they sent themself waits for somebody else.
+export const forMe = <T extends { ownRequest?: boolean }>(tasks: T[]): T[] => tasks.filter((t) => !t.ownRequest)
+
+// Whoever waited longest comes first, the late ones with them; the person's own cases stand at the end.
+export const inboxOrder = <T extends TaskFilterable>(tasks: T[]): T[] =>
+  [...tasks].sort((a, b) => Number(!!a.ownRequest) - Number(!!b.ownRequest) || (Date.parse(a.createTime ?? '') || 0) - (Date.parse(b.createTime ?? '') || 0))
+
+// The rows as the list shows them, which is also the way from one case to the next. suggested: the order the assistant proposed.
+export const searchFields = (t: WorkItem): unknown[] => [t.title, t.workspace?.subject, t.name, processName(t), t.initiatorName, t.initiator]
+export const inboxRows = (tasks: WorkItem[], filter: InboxFilterInput, query: string, suggested?: string[] | null): WorkItem[] =>
+  filterRows(theoThuTu(filterTasks(inboxOrder(tasks), filter), suggested), query, searchFields)
+
+const HOUR = 36e5
+export function waited(at: string | null | undefined, now = Date.now()): string {
+  const h = (now - Date.parse(at ?? '')) / HOUR
+  return !Number.isFinite(h) ? '' : h < 1 ? 'Vừa đến' : h < 24 ? `Chờ ${Math.floor(h)} giờ` : `Chờ ${Math.floor(h / 24)} ngày`
+}
+
+// What a row has to say beyond its facts; nothing about what is in order.
+export function rowNotes(t: WorkItem): { tone: Tone; text: string }[] {
+  if (t.ownRequest) return [{ tone: 'neutral', text: 'Bạn gửi · chờ người khác duyệt' }]
+  return [
+    ...(t.impactWhy ? [{ tone: toneOf('impact', t.impactLevel), text: t.impactWhy }] : t.impactLevel === 'cao' || t.impactLevel === 'nghiem-trong' ? [{ tone: toneOf('impact', t.impactLevel), text: `Ảnh hưởng ${IMPACT_LABEL[t.impactLevel]!.toLowerCase()}` }] : []),
+    ...(t.aiVerdict === 'can-luu-y' || t.aiVerdict === 'khong-du-dieu-kien' ? [{ tone: toneOf('verdict', t.aiVerdict), text: verdictLabel(t.aiVerdict, t.aiBy) }] : []),
+    ...(t.impactFailed ? [{ tone: 'neutral' as const, text: 'Chưa tính được ảnh hưởng' }] : []),
+  ]
+}
 
 // The most ids POST /api/tasks/batch takes in one call (MAX_BATCH of the BFF).
 export const BATCH_LIMIT = 100
 
 // An empty filter matches every task; every filter must match, and the order of the list is kept.
-export function filterTasks<T extends TaskFilterable>(tasks: T[], { process = '', buoc = '', ai = '', muc = '' }: InboxFilterInput = {}): T[] {
-  return tasks.filter((t) => (!process || t.processKey === process) && (!buoc || t.taskDefinitionKey === buoc) && (!ai || t.aiVerdict === ai) && (!muc || t.impactLevel === muc))
+export function filterTasks<T extends TaskFilterable>(tasks: T[], { process = '', buoc = '', ai = '', muc = '', han = '' }: InboxFilterInput = {}): T[] {
+  return tasks.filter((t) => (!han || !!t.overdue) && (!process || t.processKey === process) && (!buoc || t.taskDefinitionKey === buoc) && (!ai || t.aiVerdict === ai) && (!muc || t.impactLevel === muc))
 }
 
 // One entry per process that has tasks (a task without processKey cannot be filtered by process, so it is not counted), by name.
@@ -67,21 +104,15 @@ export function readFilter(query: Record<string, unknown> = {}): InboxFilter {
   const buoc = typeof query.buoc === 'string' ? query.buoc : ''
   const ai = AI_FILTERS.some(([value]) => value === query.ai) ? query.ai as string : ''
   const muc = IMPACT_FILTERS.some(([value]) => value === query.muc) ? query.muc as string : ''
-  return { process, buoc, ai, muc }
+  return { process, buoc, ai, muc, han: query.han === 'qua' ? 'qua' : '' }
 }
 
 // Filter → route query for navigate('tasks', {}, query); routeOf leaves the empty values out.
-export const filterQuery = ({ process = '', buoc = '', ai = '', muc = '' }: InboxFilterInput = {}): Record<string, string> => ({ 'quy-trinh': process, buoc, ai, muc })
+export const filterQuery = ({ process = '', buoc = '', ai = '', muc = '', han = '' }: InboxFilterInput = {}): Record<string, string> => ({ 'quy-trinh': process, buoc, ai, muc, han })
 
-// Options of the process select: all tasks first (every task, also those without processKey), then one per process.
-// A selected key that no task has gets a readable placeholder, never the raw key.
-export function processOptions(tasks: TaskFilterable[], selected = ''): { value: string; label: string }[] {
-  const counts = processCounts(tasks)
-  const word = tasks.length && tasks.every((x) => x.workspace) ? 'ứng dụng' : t('quyTrinh')
-  const options = [{ value: '', label: `Tất cả ${word} (${tasks.length})` }, ...counts.map((p) => ({ value: p.key, label: `${p.name} (${p.count})` }))]
-  if (selected && !counts.some((p) => p.key === selected)) options.push({ value: selected, label: `${T('quyTrinh')} đã chọn (0)` })
-  return options
-}
+// The old page "Việc theo quy trình" (#/bang-cong-viec?mot=…&hai=…&viec=…): one task, the list of one process, or everything.
+export const fromWorkbench = ({ mot, hai, viec, tu }: Record<string, string>): { name: 'tasks' | 'task'; params: Record<string, string>; query: Record<string, string> } =>
+  viec ? { name: 'task', params: { id: viec }, query: tu === 'home' ? { tu } : {} } : { name: 'tasks', params: {}, query: mot && (!hai || hai === mot) ? { 'quy-trinh': mot } : {} }
 
 // Approves ids in calls of at most `size`: send(ids) is one POST /api/tasks/batch and answers { done, skipped }. Returns the
 // counts; when a call fails after earlier ones went through, the error says how many were already approved or skipped.
