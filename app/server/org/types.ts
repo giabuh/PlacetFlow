@@ -153,7 +153,11 @@ export type UserRow = {
 export type UserListRow = UserRow & {
   unit: string | null
   title: string
+  hasPassword: boolean | null // null: not known
 }
+
+// `password` only when the caller asked for one: shown once, null when it could not be set.
+export type CreatedUserResponse = UserRow & { password?: string | null }
 
 export type UsersResponse = {
   rows: UserListRow[]

@@ -2,16 +2,14 @@
 // Installs a checked pack through the routes an administrator already uses, in the order scripts/cai-goi.sh keeps: a
 // head must exist as a person before a unit can name them. Every step creates or updates, so a failed install is fixed
 // by installing again; nothing is deleted and nobody loses a role.
-import { randomBytes } from 'node:crypto'
 import { slugOf } from '../ekg/nguon-ngoai.ts'
+import { newPassword } from '../org/users.ts'
 import { dataObjects, parseXml } from '../workflow/bpmn.ts'
 import { congKhaiOf } from '../workflow/cong-khai.ts'
 import type { Registry } from '../dich-vu/registry.ts'
 import type { GoiInstallResponse, InstalledAccount, PackBudget, ParsedPack, RouteCall, RouteCallResult } from './types.ts'
 
 class Stop extends Error {}
-
-const newPassword = (): string => randomBytes(12).toString('base64url')
 
 // `call(method, url, body)` answers { status, body }. Only people created here get a password: it is returned once and
 // the person must change it at first sign-in. A failed run still returns the accounts it made, or they would be lost.
