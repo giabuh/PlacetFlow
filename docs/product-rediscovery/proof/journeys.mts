@@ -1,0 +1,316 @@
+// SPDX-License-Identifier: Apache-2.0
+// Two people who have never seen the product, in a real browser against the real server, engine and database: an administrator makes an
+// application from a template, an employee and a colleague use it. Everything is reached by what the screen offers, never by an address.
+//   (cd app && npx vite build)
+//   THEN="$PWD/docs/product-rediscovery/proof/journeys.mts" bash docs/product-rediscovery/proof/applications.sh
+// with PLAYWRIGHT_PATH and CHROME_PATH, and CAPTURE_DIR for screenshots. The sign-in page is answered here: Keycloak is not covered.
+import { createRequire } from 'node:module'
+import assert from 'node:assert/strict'
+import { createHash, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright') as typeof import('playwright')
+const jose = createRequire(new URL('../../../app/package.json', import.meta.url))('jose') as typeof import('../../../app/node_modules/jose')
+type Page = import('playwright').Page
+const { APP_URL, GATEWAY, SERVICE_TOKEN, STACK_DIR, CAPTURE_DIR } = process.env as Record<string, string>
+const ISSUER = 'http://pf.test/auth/realms/placetflow'
+const signing = await jose.importJWK(JSON.parse(readFileSync(STACK_DIR + '/private.json', 'utf8')), 'RS256')
+
+type Person = { username: string; name: string; roles: string[] }
+const run = randomUUID().slice(0, 4)
+// Groups of this run only, so a second run on the same stack starts with nobody having an application.
+const MANAGERS = 'quan-ly-' + run, WORKERS = 'xuong-' + run, FITTERS = 'ky-thuat-' + run
+const people = {
+  admin: { username: 'quan-tri-' + run, name: 'Người quản trị', roles: ['quan-tri-quy-trinh', MANAGERS] },
+  sender: { username: 'nguoi-gui-' + run, name: 'Người báo hỏng', roles: ['nhan-vien', WORKERS] },
+  fitter: { username: 'nguoi-sua-' + run, name: 'Người sửa máy', roles: ['nhan-vien', FITTERS] },
+} satisfies Record<string, Person>
+const sub = (u: Person) => createHash('sha256').update(u.username).digest('hex').replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, '$1-$2-4$3-8$4-$5')
+const token = (u: Person, more: Record<string, unknown> = {}) => new jose.SignJWT({ sub: sub(u), azp: 'placetflow-web', role: 'app_user', preferred_username: u.username,
+  name: u.name, realm_access: { roles: u.roles }, ...more }).setProtectedHeader({ alg: 'RS256', kid: 'k1' }).setIssuer(ISSUER).setIssuedAt().setExpirationTime('2h').sign(signing)
+
+const groups = await fetch(GATEWAY + '/data/vai_tro', { method: 'POST', headers: { authorization: 'Bearer ' + SERVICE_TOKEN, 'content-type': 'application/json', prefer: 'resolution=merge-duplicates' },
+  body: JSON.stringify([[MANAGERS, 'Quản lý bảo trì'], [WORKERS, 'Nhân viên xưởng'], [FITTERS, 'Tổ kỹ thuật']].map(([ma, ten]) => ({ ma, ten: ten + ' ' + run }))) })
+assert.ok(groups.ok, await groups.text())
+
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF')
+// What the server itself holds in the end, asked with the person's own token.
+async function get<T>(u: Person, path: string): Promise<T> {
+  const res = await fetch(APP_URL + '/api' + path, { headers: { authorization: 'Bearer ' + await token(u) } })
+  assert.equal(res.status, 200, path)
+  return await res.json() as T
+}
+
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
+const errors: string[] = []
+let answers = 0
+async function signIn(u: Person, width: 1440 | 390): Promise<Page> {
+  const phone = width === 390
+  const context = await browser.newContext({ viewport: { width, height: phone ? 844 : 900 }, reducedMotion: 'reduce', locale: 'vi-VN', ...(phone && { hasTouch: true, isMobile: true }) })
+  // What Keycloak answers: straight back with a code, then the tokens with the nonce that was asked for.
+  let nonce = ''
+  await context.route((url) => url.pathname.startsWith('/auth/'), async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/auth')) {
+      nonce = url.searchParams.get('nonce')!
+      const back = new URL(url.searchParams.get('redirect_uri')!)
+      const own = back.hash.replace(/^#/, '')
+      back.hash = (own ? own + '&' : '') + new URLSearchParams({ state: url.searchParams.get('state')!, session_state: 's', code: 'c' })
+      return route.fulfill({ status: 302, headers: { location: back.href } })
+    }
+    if (url.pathname.endsWith('/token')) return route.fulfill({ json: { access_token: await token(u), id_token: await token(u, { nonce, aud: 'placetflow-web' }), refresh_token: await token(u, { typ: 'Refresh' }), expires_in: 7200, token_type: 'Bearer' } })
+    return route.fulfill({ status: 404 })
+  })
+  const page = await context.newPage()
+  page.setDefaultTimeout(20000)
+  const who = u.username.replace('-' + run, '') + ' ' + width
+  const problem = (text: string) => { errors.push(who + ': ' + text); console.error('  ! ' + who + ': ' + text) }
+  page.on('pageerror', (err) => problem(err.message))
+  page.on('console', (m) => { if (m.type() === 'error' || m.text().includes('[Vue warn]')) problem(m.text() + ' ' + m.location().url) })
+  page.on('response', (r) => {
+    if (new URL(r.url()).pathname.startsWith('/api/')) answers++
+    if (r.status() >= 500) problem(r.status() + ' ' + r.request().method() + ' ' + new URL(r.url()).pathname)
+  })
+  await page.goto(APP_URL)
+  await page.getByRole('navigation').first().waitFor({ state: 'attached' })
+  return page
+}
+let shot = 0
+async function capture(page: Page, name: string) {
+  const width = page.viewportSize()!.width
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForTimeout(350)
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' overflows at ' + width)
+  if (CAPTURE_DIR) await page.screenshot({ path: CAPTURE_DIR + '/' + String(++shot).padStart(2, '0') + '-' + name + '-' + width + '.png' })
+}
+const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
+const link = (name: string | RegExp) => page.getByRole('link', { name, exact: typeof name === 'string' })
+const field = (label: string | RegExp) => page.getByLabel(label, { exact: typeof label === 'string' })
+const seen = (words: string | RegExp) => page.getByText(words).first().waitFor()
+const dialog = () => page.getByRole('dialog')
+let page!: Page
+try {
+  // The administrator keeps the machines of the workshop in a register first.
+  page = await signIn(people.admin, 1440)
+  await seen('Ứng dụng của bạn')
+  await link('Sổ dữ liệu').click()
+  await button('Tạo sổ').first().click()
+  await field(/^Tên sổ/).fill('Máy móc ' + run)
+  await field(/^Tên cột 1/).fill('Tên máy')
+  await dialog().getByRole('checkbox', { name: 'Bắt buộc' }).check()
+  await button('Thêm cột').click()
+  await field(/^Tên cột 2/).fill('Vị trí')
+  await capture(page, 'tao-so')
+  await button('Tạo sổ riêng').click()
+  await dialog().waitFor({ state: 'detached' })
+  await capture(page, 'so-trong')
+  await button('Nhập dữ liệu').first().click()
+  await field('Dán hoặc sửa dữ liệu tại đây').fill('Mã\tTên máy\tVị trí\nMAY-01\tMáy tiện số 1\tXưởng A\nMAY-02\tMáy phay\tXưởng B')
+  await button('Xem trước').click()
+  await capture(page, 'nhap-so')
+  await button('Nhập 2 dòng').click()
+  await dialog().waitFor({ state: 'detached' })
+  await seen('Máy tiện số 1')
+  await capture(page, 'so-co-du-lieu')
+
+  // From the portal to a template, and the groups of the organization.
+  await page.getByRole('link', { name: 'Cổng' }).or(page.getByRole('button', { name: 'Cổng' })).first().click()
+  await button('Tạo ứng dụng').or(link('Tạo ứng dụng')).first().click()
+  await seen('Tạo ứng dụng từ mẫu')
+  await capture(page, 'chon-mau')
+  await button(/^Bảo trì thiết bị/).click()
+  await capture(page, 'chon-nhom')
+  const pick = async (legend: string, name: string) => {
+    await dialog().getByRole('group', { name: legend, exact: true }).getByRole('combobox').click()
+    await page.getByRole('option', { name }).first().click()
+  }
+  await pick('Nhóm tạo hồ sơ', 'Nhân viên xưởng ' + run)
+  await dialog().getByLabel('Cùng một nhóm cho mọi bước').check()
+  await pick('Nhóm xử lý mọi bước', 'Tổ kỹ thuật ' + run)
+  await capture(page, 'da-chon-nhom')
+  await button('Tạo bản nháp').click()
+  await dialog().waitFor({ state: 'detached' })
+  await capture(page, 'ban-nhap')
+  // One more thing to fill in on the first form, dragged between two others: a file.
+  const drag = async (from: import('playwright').Locator, to: import('playwright').Locator, at: number) => {
+    const a = (await from.boundingBox())!, b = (await to.boundingBox())!
+    await page.mouse.move(a.x + 40, a.y + a.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(b.x + 80, b.y + at, { steps: 12 })
+  }
+  const block = (name: string) => page.locator('.vue-flow__node').filter({ hasText: name }).first()
+  await block('Báo hỏng').click({ position: { x: 40, y: 40 } })
+  await button(/Thiết lập$/).click()
+  await capture(page, 'bieu-mau')
+  const kinds = dialog().getByRole('button', { name: 'Thêm ô Tệp' })
+  await drag(kinds, dialog().getByRole('region', { name: 'Xem trước' }).getByText(/^Mức độ/).first(), -20)
+  await capture(page, 'keo-muc')
+  await page.mouse.up()
+  await seen('5 mục')
+  await field('Tên mục').fill('Ảnh chụp chỗ hỏng')
+  await field('Tên mục').press('Tab')
+  await capture(page, 'muc-moi')
+  await button('Đóng').click()
+
+  // The machines of the register, linked to the application.
+  await button('Giao diện').click()
+  await capture(page, 'giao-dien')
+  await button('Thiết lập ứng dụng').click()
+  await dialog().getByLabel('Máy móc ' + run).check()
+  await capture(page, 'thiet-lap-ung-dung')
+  await button('Xong').click()
+  // Every case is about one machine of it. No screen does this yet: docs/guides/ADD_A_PROCESS.md has it written as text.
+  await button('Quy trình').first().click()
+  await button('Sửa JSON').click()
+  const text = field('JSON khung vẽ')
+  const graph = JSON.parse(await text.inputValue())
+  graph.process.workspace.record = { register: graph.process.workspace.registers[0], code: 'assetCode', columns: { 0: 'title' } }
+  await text.fill(JSON.stringify(graph, null, 2))
+  await button('Kiểm tra thay đổi').click()
+  await button('Áp dụng thay đổi').click()
+  await dialog().waitFor({ state: 'detached' })
+
+  // A page changed by dragging: a line of advice above everything else.
+  await button('Giao diện').click()
+  await page.getByRole('tab', { name: 'Thêm khối' }).or(button('Thêm khối')).first().click()
+  await capture(page, 'them-khoi')
+  await drag(button(/Đoạn chữ/).first(), page.locator('[data-block="stats"]'), 14)
+  await capture(page, 'keo-khoi')
+  await page.mouse.up()
+  await page.locator('[data-block="text"]').waitFor()
+  await capture(page, 'khoi-moi')
+  await page.getByRole('textbox', { name: 'Nội dung', exact: true }).fill('Máy đang nguy hiểm thì ngắt điện trước rồi mới báo.')
+  await page.getByRole('textbox', { name: 'Nội dung', exact: true }).press('Tab')
+
+  await button('Xuất bản').click()
+  await dialog().waitFor()
+  await capture(page, 'xem-lai-xuat-ban')
+  await dialog().getByRole('button', { name: /^Xuất bản/ }).click()
+  await dialog().waitFor({ state: 'detached' })
+  await capture(page, 'da-xuat-ban')
+
+  // In the list of applications, and back from it to the pages: only the look changes this time.
+  const inMenu = (name: string) => page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name }).or(page.getByRole('navigation', { name: 'Chức năng' }).getByRole('link', { name })).first()
+  await inMenu('Quản lý quy trình').click()
+  await page.getByRole('heading', { name: 'Quản lý quy trình' }).waitFor()
+  await capture(page, 'danh-sach')
+  await button(/^Giao diện/).click()
+  await page.locator('[data-block="text"]').waitFor()
+  await page.locator('[data-block="text"]').click()
+  await page.getByRole('textbox', { name: 'Tiêu đề', exact: true }).fill('An toàn trước')
+  await page.getByRole('textbox', { name: 'Tiêu đề', exact: true }).press('Tab')
+  await button('Xuất bản').click()
+  await dialog().waitFor()
+  assert.equal(await dialog().getByRole('radio', { name: /Chỉ giao diện/ }).isChecked(), true)
+  await capture(page, 'chi-giao-dien')
+  await dialog().getByRole('button', { name: /^Xuất bản/ }).click()
+  await dialog().waitFor({ state: 'detached' })
+  await button('Phiên bản').click()
+  await button('Dùng lại bản 1').click()
+  await seen(/Không có việc nào của bản 1/)
+  await capture(page, 'dung-lai')
+  await button(/^Dùng bản 1 cho/).click()
+  await button('Dùng lại bản 2').waitFor()
+  await capture(page, 'da-quay-lai')
+  await dialog().getByRole('button', { name: 'Đóng' }).first().click()
+  await inMenu('Quản lý quy trình').click()
+  await page.getByRole('heading', { name: 'Quản lý quy trình' }).waitFor()
+  assert.equal(await page.getByText('có bản nháp mới hơn').count(), 0, 'nobody edited after the rollback')
+  await capture(page, 'danh-sach-sau-quay-lai')
+  await button('Tạo quy trình').click()
+  await seen('Ứng dụng của bạn')
+  await button(/^Bảo trì thiết bị\s*Đang dùng bản 1$/).waitFor()
+  await capture(page, 'ung-dung-cua-ban')
+  await page.getByRole('link', { name: 'Cổng' }).or(page.getByRole('button', { name: 'Cổng' })).first().click()
+  await link('Tạo ứng dụng').waitFor()
+  await capture(page, 'cong-da-co-ung-dung')
+
+  // The employee and the colleague, once with each of them on a phone. The second case is dear enough to need an approval.
+  const records = async (u: Person) => {
+    const [app] = await get<{ key: string }[]>(u, '/workspaces')
+    return (await get<{ rows: { title: string; outcome: string; step: { name: string } | null }[] }>(u, '/workspaces/' + app.key + '/records')).rows
+  }
+  for (const { sender, fitter, code, typed, name, cost } of [
+    { sender: 1440, fitter: 390, code: 'MAY-01', typed: 'may01', name: 'Máy tiện số 1', cost: 1200000 },
+    { sender: 390, fitter: 1440, code: 'MAY-02', typed: 'may 02', name: 'Máy phay', cost: 6000000 },
+  ] as const) {
+    page = await signIn(people.sender, sender)
+    await seen('Bảo trì thiết bị')
+    await capture(page, 'nguoi-gui-cong')
+    await link(/^Báo hỏng/).click()
+    await field(/^Mã thiết bị/).fill(typed)
+    await field(/^Mã thiết bị/).press('Tab')
+    await seen('Đã có trong sổ')
+    await capture(page, 'nguoi-gui-goi-y')
+    await button(new RegExp(code)).click()
+    assert.equal(await field(/^Mã thiết bị/).inputValue(), code)
+    await field(/^Thiết bị/).fill(name)
+    await field(/^Tình trạng/).fill('Trục chính kêu to')
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button('Chọn tệp').click()])
+    await chooser.setFiles({ name: 'cho-hong.pdf', mimeType: 'application/pdf', buffer: PDF })
+    await seen(/Đã tải lên/)
+    await page.getByRole('combobox', { name: /Mức độ/ }).click()
+    await page.getByRole('option', { name: 'Cần xử lý ngay' }).click()
+    await capture(page, 'nguoi-gui-bieu-mau')
+    await page.locator('form').getByRole('button', { name: 'Báo hỏng' }).click()
+    await seen(/Đã gửi phiếu bảo trì/)
+    await page.locator('[data-block="records"]').getByText(name).waitFor()
+    await capture(page, 'nguoi-gui-da-gui')
+    const senderPage = page
+
+    page = await signIn(people.fitter, fitter)
+    await link(/^Xử lý 1 việc/).waitFor()
+    await capture(page, 'nguoi-sua-cong')
+    await link(/^Xử lý 1 việc/).click()
+    const finish = async (step: string, picture: string, fill: () => Promise<void>, press = 'Hoàn thành') => {
+      const waiting = page.locator('[data-block="tasks"] li').filter({ hasText: name }).filter({ hasText: step })
+      await waiting.getByRole('button').click()
+      await fill()
+      await capture(page, 'nguoi-sua-' + picture)
+      await button(press).click()
+      await waiting.waitFor({ state: 'detached' })
+    }
+    await finish('Kiểm tra', 'kiem-tra', async () => { await field(/^Nguyên nhân/).fill('Hỏng vòng bi'); await field(/^Chi phí dự kiến/).fill(String(cost)) })
+    if (cost > 5000000) await finish('Duyệt chi phí', 'duyet', async () => {
+      await seen('6.000.000')
+      await page.getByRole('combobox', { name: /Quyết định/ }).click()
+      await page.getByRole('option', { name: 'Duyệt', exact: true }).click()
+    }, 'Xác nhận')
+    await finish('Sửa chữa', 'sua-chua', async () => { await seen('Hỏng vòng bi'); await field(/^Việc đã làm/).fill('Thay vòng bi'); await field(/^Chi phí thực tế/).fill('1100000') })
+    await finish('Nghiệm thu', 'nghiem-thu', async () => { await field(/^Kết quả chạy thử/).fill('Chạy êm') })
+    await seen('Bạn không có việc nào đang chờ.')
+    await capture(page, 'nguoi-sua-het-viec')
+
+    // The colleague looks at it again, the sender sees how it ended.
+    await page.locator('[data-block="records"]').getByText(name).click()
+    await seen('Quá trình xử lý')
+    await seen('Chạy êm')
+    await capture(page, 'nguoi-sua-xem-lai')
+    page = senderPage
+    await page.reload()
+    await page.locator('[data-block="records"]').getByText(name).click()
+    await seen('Quá trình xử lý')
+    await seen('Nghiệm thu: đã hoàn thành')
+    await capture(page, 'nguoi-gui-ket-qua')
+    assert.deepEqual((await records(people.sender)).filter((r) => r.title === name).map((r) => [r.outcome, r.step]), [['approved', null]])
+    console.log('Case of ' + name + ' passed: sender ' + sender + ' px, colleague ' + fitter + ' px')
+  }
+  // The administrator on a phone: the list and the pages can be read, drawing needs a computer.
+  page = await signIn(people.admin, 390)
+  await seen('Bảo trì thiết bị')
+  await capture(page, 'quan-tri-cong')
+  await link(/Quản lý Quy trình$/).click()
+  await page.getByRole('heading', { name: 'Quản lý quy trình' }).waitFor()
+  await button(/^Giao diện/).waitFor()
+  await capture(page, 'quan-tri-danh-sach')
+  await button(/^Giao diện/).click()
+  await page.locator('[data-block="text"]').waitFor()
+  await capture(page, 'quan-tri-trang')
+
+  assert.ok(answers > 50, 'the real server answered')
+  assert.deepEqual(errors, [])
+  console.log('Both journeys passed; ' + answers + ' answers of the server, none 5xx, no console error')
+} catch (e) {
+  if (CAPTURE_DIR) await page?.screenshot({ path: CAPTURE_DIR + '/failed.png' })
+  console.error(page?.url(), (await page?.locator('body').innerText())?.slice(-1500))
+  throw e
+} finally { await browser.close() }

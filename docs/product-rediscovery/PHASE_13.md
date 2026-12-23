@@ -30,18 +30,18 @@ Half of the cases are open at the first step. The sender sent a quarter of them.
 
 | Cases | Viewer | Cases seen | Calls | Time, ms | 50 rows, KB | All rows, KB |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| 100 | Manager | 100 | 7 | 43 | 17.9 | 35.6 |
-| 100 | Sender | 25 | 8 | 41 | 8.8 | 8.8 |
-| 100 | Holder of open tasks | 50 | 9 | 62 | 16.2 | 16.2 |
-| 100 | Past handler | 50 | 7 | 42 | 14.4 | 14.4 |
-| 1,000 | Manager | 1,000 | 8 | 71 | 18.0 | 357.5 |
-| 1,000 | Sender | 250 | 8 | 45 | 17.6 | 87.6 |
-| 1,000 | Holder of open tasks | 500 | 13 | 151 | 16.4 | 162.8 |
-| 1,000 | Past handler | 500 | 7 | 50 | 14.6 | 144.8 |
-| 2,000 | Manager | 2,000 | 11 | 129 | 18.2 | 718.1 |
-| 2,000 | Sender | 500 | 9 | 70 | 17.8 | 176.1 |
-| 2,000 | Holder of open tasks | 1,000 | 20 | 282 | 16.7 | 328.2 |
-| 2,000 | Past handler | 1,000 | 10 | 83 | 14.8 | 291.7 |
+| 100 | Manager | 100 | 7 | 50 | 17.9 | 35.6 |
+| 100 | Sender | 25 | 8 | 46 | 8.8 | 8.8 |
+| 100 | Holder of open tasks | 50 | 9 | 70 | 16.2 | 16.2 |
+| 100 | Past handler | 50 | 7 | 44 | 14.4 | 14.4 |
+| 1,000 | Manager | 1,000 | 7 | 100 | 18.0 | 357.5 |
+| 1,000 | Sender | 250 | 8 | 68 | 17.6 | 87.6 |
+| 1,000 | Holder of open tasks | 500 | 13 | 179 | 16.4 | 162.8 |
+| 1,000 | Past handler | 500 | 7 | 72 | 14.6 | 144.8 |
+| 2,000 | Manager | 2,000 | 7 | 144 | 18.2 | 718.1 |
+| 2,000 | Sender | 500 | 8 | 88 | 17.8 | 176.1 |
+| 2,000 | Holder of open tasks | 1,000 | 18 | 338 | 16.7 | 328.2 |
+| 2,000 | Past handler | 1,000 | 7 | 173 | 14.8 | 291.7 |
 
 The times are for the list of 50 rows. A figure by step makes the same calls and answers in 0.5 KB at every size.
 
@@ -49,4 +49,46 @@ The times are for the list of 50 rows. A figure by step makes the same calls and
 - The holder of open tasks is the slowest. Their cases are read by id in batches of 100, one batch after another.
 - One query reads at most 2,000 cases. With 2,500 cases a manager gets the newest 2,000 and `truncated: true`. The list, the figures and the charts then say that they are not complete.
 - Search and filters run on the cases that were read. At 2,500 cases the manager finds the newest one by its title and does not find the oldest.
-- That the newest are kept rests on the engine sorting by start time, as the query asks. The engine in memory does not sort, so its cases were given in that order.
+- That the newest are kept rests on the engine sorting by start time, as the query asks. The engine in memory sorts too, and was given the oldest first. Flowable 7.1.0 did the same with 2,126 cases.
+- Up to 2,000 cases are read in one answer, not in pages. Cases that share a start time have no fixed order, and on Flowable 7.1.0 pages of 100 left out one or two cases.
+
+## Live engine
+
+[The script](proof/applications.sh) starts new containers and the real server process, then goes [through its HTTP API](proof/applications.mts) with signed tokens. It uses free loopback ports and removes what it started. Repeat with `docs/product-rediscovery/proof/applications.sh`, about two minutes.
+
+Run on 2026-12-23 on commit af14c8e2 with the uncommitted work of that morning (among it `requests/once.ts`): **32 of 32, twice.** Images: `flowable/flowable-rest:7.1.0`, `postgrest/postgrest:v12.2.3`, `pgvector/pgvector:pg17`. The database is made by `platform/postgres/init.sh` and all migrations, run twice.
+
+| Area | Result |
+| --- | --- |
+| Warehouse, equipment maintenance, leave and the instrument workshop, whose light cases skip two steps: draft, impact, publication, every way through, history, list, counts, search, figures, each as sender, handler, past handler, manager and stranger | passed |
+| Restricted step: the hidden values are in none of about 30 answers of the workspace, request, task, register, overview and black box routes, while the step is open, after it, and after leaving the group | passed |
+| Text of 2,000 characters, the largest whole number, a date, an attachment and a photo come back unchanged. An approval trail of 6,406 characters is still read, and its people keep the case | passed |
+| A timer fired by the engine moves the case. Nobody is said to have done the step. The proof only brings the due time forward | passed |
+| Who completed a task is in the history of that task and never among the variables of the case. A step done again by others stays visible to whoever did it first | passed |
+| A handed-over task opens the case, until it is taken back | passed |
+| An answer lost after the start: found by business key, also when the lookup fails first, and when the server is killed before it records the case. One case each time | passed |
+| A loop with two ways in: small cases skip the check, and an answer to a question goes back to it. Who only checked never reads what was valued, by list, case, search or figure. Same result with the drawing order reversed | passed |
+| An application without a register, sent again with the same id: one after the other, at once, after a lost answer, and when the case exists without its row. One case each time. The id of somebody else gives a case of one's own, another process with it is refused, and an undone case does not count | passed |
+| Two people with one new code: one row, two cases. One submission sent twice: one case | passed |
+| A start the engine refuses leaves no row. A case undone while being sent is shown to nobody | passed |
+| 40 pairs of people act on one task at the same moment: one does it, the other is told it was handled | passed after a fix |
+| 2,100 open cases with about 50 variables each: no case and no value missing, and a manager is told that only the newest 2,000 are counted | passed after a fix |
+| One open case through an upgrade, a layout release, a rollback, a suspended release, a change of group members, a restart of Flowable and of the server. It ends on its first definition | passed |
+
+What the real engine did that the engine in memory did not. Each now has a unit test that failed before the fix.
+
+| Found | Effect | Fix |
+| --- | --- | --- |
+| Rows with the same start or creation time have no fixed order, so the next page could repeat one and skip another | A list, a figure or the inbox could lack a case, with nothing said about it. Read by pages of 100, one and two of 2,126 cases were missing in two runs | One answer instead of pages (`workspaces/routes.ts`, `requests/routes.ts`). Applications are paged by key |
+| The engine says "updated by another transaction" after two ids and a step name, beyond the 300 characters kept of its answer | In one run 30 of 40 people who came second read "not confirmed, reload" instead of "already handled" | 1,000 characters are kept (`infra/platform.ts`) |
+| The same conflict also arrives as a deadlock, a foreign key error or "should not be signalled" | As above | On an answered 500 the history of the task says who completed it (`requests/access.ts`) |
+
+To see that the script can fail, faults were put into a scratch copy. Without the filter for undone cases, with a wrong name for the business key, without the search for handed-over tasks, and without read rules, the checks for each of them failed. Without the right that comes from finished tasks nothing failed at first. The repeated step was added for that and now fails. A wrong step order fails the loop, and a start without its business key fails the submission sent again.
+
+Not covered:
+
+- APISIX, Keycloak and SeaweedFS. A small gateway in the script applies the same service-only rules, signs the tokens and keeps files in memory.
+- Release suspension and the hand-over use the engine's own API. The product has no screen for the first, and the second needs an overdue bulletin item.
+- Two servers side by side, or a restart within two minutes of a start nobody confirmed. An application without a register could then start one case twice (`requests/once.ts`).
+- Rule tables, lookups, plugins and public services. AI screening ran only as "not available".
+- Times on this machine for 2,100 cases were 0.7 to 1.8 s for a list, a figure or the inbox. One machine, one user at a time.
