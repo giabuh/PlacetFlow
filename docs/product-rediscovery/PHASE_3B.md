@@ -28,7 +28,7 @@ node docs/product-rediscovery/proof/workbench.mts
 (cd app && node --test web/src/features/requests/__tests__/*.test.ts)
 ```
 
-The [browser exercise](proof/workbench.mts) verifies the two-workflow pair, desktop positioning, 390px overflow, dialog Escape, a completed placement, the remaining task, supplement access, a stale link under another account and a direct legacy link. The exercise uses mock APIs. Access still uses the existing task endpoints in a connected installation. The [unit tests](../../app/web/src/features/requests/__tests__/workbench.test.ts) check selection and the empty human-task projection. Actual timer activation belongs to 4.03.
+The [browser exercise](proof/workbench.mts) verifies the two-workflow pair, desktop positioning, 390px overflow, dialog Escape, a completed placement, the remaining task, supplement access, a stale link under another account and a direct legacy link. The exercise uses mock APIs. Access still uses the existing task endpoints in a connected installation. The [unit tests](../../app/web/src/features/requests/__tests__/inbox.test.ts) check where the old addresses of this page lead now. Actual timer activation belongs to 4.03.
 
 A low-cost Codex agent tried all three choices. The third drop-down was easy to miss, so the choices now stay visible as buttons. The follow-up confirmed both lists and the new controls. The phone action bar was moved into the task to avoid covering the form on the dashboard. The Impeccable verdict was **ship** for the sample disclosure correction on the three detail surfaces. The pre-existing assistant recommendation and the global design system remain unchanged.
 

@@ -38,9 +38,9 @@ test('a review task: the case, the suggestion, the budget, each factor, the simi
   assert.ok(by['trang:ngan-sach'].chiTiet.includes('Còn lại: 52.943.000 đ'))
   assert.ok(by['trang:ngan-sach'].chiTiet.some((l) => l.startsWith('Cách tính:')))
   assert.equal(by['trang:ngan-sach'].cho, 'chuoi-budget.usage')
-  assert.equal(by['trang:yeu-to:precedent.insufficient'].cho, 'mo-yeu-to-khac', 'neither chain nor chip: under "Yếu tố khác"')
+  assert.equal(by['trang:yeu-to:precedent.insufficient'].cho, 'mo-yeu-to-khac', 'no point of its own: under "Căn cứ chi tiết"')
   assert.equal(by['trang:yeu-to:budget.runOut'].cho, 'chuoi-budget.runOut')
-  assert.equal(by['trang:yeu-to:anomaly.sharedContact'].cho, 'goi-y-tro-ly')
+  assert.equal(by['trang:yeu-to:anomaly.sharedContact'].cho, 'chuoi-anomaly.sharedContact')
   assert.ok(!by['trang:yeu-to:budget.usage'])
   assert.equal(by['Request:pi:b6'].cho, 'mo-gan-giong')
   assert.ok(by['Request:pi:b6'].chiTiet.includes('Giống: 86%'))
@@ -53,12 +53,12 @@ test('a review task: the case, the suggestion, the budget, each factor, the simi
   assert.ok(facts.every((f) => f.key && f.id && f.loai && typeof f.ten === 'string' && Array.isArray(f.chiTiet) && f.chiTiet.every((l) => typeof l === 'string')))
 })
 
-test('without a suggestion the facts point at the impact panel, as the review page shows it then', () => {
+test('without a suggestion the facts point at the same places', () => {
   const { goiY, ...noSuggestion } = IMPACT
   const by = Object.fromEntries(factsHoSo({ task: TASK, impact: noSuggestion, similar: SIMILAR }).map((f) => [f.id, f]))
-  assert.equal(by['trang:ngan-sach'].cho, 'tac-dong-ngan-sach')
-  assert.equal(by['trang:yeu-to:precedent.insufficient'].cho, 'tac-dong')
-  assert.equal(by['Request:pi:b6'].cho, 'tien-le-Request:pi:b6')
+  assert.equal(by['trang:ngan-sach'].cho, 'chuoi-budget.usage')
+  assert.equal(by['trang:yeu-to:precedent.insufficient'].cho, 'mo-yeu-to-khac')
+  assert.equal(by['Request:pi:b6'].cho, 'mo-gan-giong')
 })
 
 test('without an impact or with a keyword-only similar list, those facts are left out (the screen does not show them either)', () => {
