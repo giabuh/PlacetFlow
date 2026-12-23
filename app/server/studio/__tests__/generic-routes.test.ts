@@ -23,7 +23,7 @@ async function studio() {
   app.decorate('dichVu', { list: async () => [], byMa: async () => null, configOf: async () => ({}), reset() {} })
   app.addHook('preHandler', async (req) => { req.user = p.state.user as typeof req.user })
   app.setErrorHandler((err: Error & { status?: number }, _req, reply) => { reply.code(err.status ?? 500).send({ message: err.message }) })
-  studioRoutes(app, { gw: p.gw, bffToken: async () => 'svc', idp: async () => ({ status: 200, body: [] }), deps: {}, aiLimit: {} } as unknown as Ctx)
+  studioRoutes(app, { gw: p.gw, bffToken: async () => 'svc', idp: async () => ({ status: 200, body: [] }), recordName: async () => p.state.user.name, deps: {}, aiLimit: {} } as unknown as Ctx)
   const call = async (url: string, payload?: object) => {
     const res = await app.inject({ method: payload ? 'POST' : 'GET', url: '/api/admin/studio' + url, ...(payload && { payload }) })
     return { status: res.statusCode, body: res.json() }

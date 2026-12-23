@@ -19,6 +19,7 @@ import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, pr
 import { endWord, flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.ts'
 import { readAttachment, KEY } from '../infra/pdftext.ts'
 import { screenUpload } from '../infra/scan.ts'
+import { checkKind } from '../infra/file-kind.ts'
 import { verdictBy, verdictFrom } from './verdict.ts'
 import { linkedData, ruleOf, staffData } from '../sources/linked.ts'
 import { runLookups, loadSources } from '../sources/lookup.ts'
@@ -39,8 +40,10 @@ import { isClosed } from './access.ts'
 import { whatBecame } from './sent.ts'
 import { canStart } from './catalog.ts'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.ts'
+import { recordedName, staffNames } from './people.ts'
 import { hasApprover, instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.ts'
 import { LEVEL_LABEL } from '../ekg/format.ts'
+import { T as THRESHOLDS } from '../ekg/thresholds.ts'
 import { expenseConfig } from '../ekg/expense.ts'
 import { checkDeviceFiles, headFrom } from './device.ts'
 import { ownedBy, ownFile } from '../infra/platform.ts'
@@ -94,7 +97,7 @@ const withHints = (fields: FormProperty[], hints: Map<string, string>): ProcessC
 // A case of an application is called what the application calls it, in every sentence about it.
 const caseTerms = (terms: Terms, doc: Document): Terms => {
   const subject = workspaceOf(dataObjects(doc))?.subject
-  return subject ? { ...terms, hoSo: subject } : terms
+  return subject ? { ...terms, hoSo: subject, deNghi: subject } : terms
 }
 
 const enc = encodeURIComponent
@@ -156,7 +159,8 @@ app.post('/api/agent/draft', aiLimit, async (req) => {
 })
 
 app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse> => {
-  const { processId, values } = req.body as { processId?: unknown; values?: unknown } ?? {}
+  // rulesOnly: the check that is part of sending. It waits for no model, whose opinion is not for the sender.
+  const { processId, values, rulesOnly } = req.body as { processId?: unknown; values?: unknown; rulesOnly?: unknown } ?? {}
   const svc = await bffToken()
   const def = await startableDefinition(svc, req.user, processId)
   await requireLatest(svc, def)
@@ -184,7 +188,7 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
   const reasons = decided.map((r) => r.reason as string).filter(Boolean)
   const rule = { ok: !reasons.length, reasons }
   let ai: ScreeningAiResult | null | undefined
-  if (screening) {
+  if (screening && rulesOnly !== true) {
     const variables = { ...vars, ...Object.fromEntries(looked.map((v) => [v.name, v.value])) }
     try {
       ai = await reviewContent({ objects: config, vars: variables, formProps: props, sources }, { log: req.log, readAttachment: (key) => readAttachment(key, { getFile: ownFile(getFile, req.user.username) }) })
@@ -270,8 +274,12 @@ app.post('/api/requests/sent', async (req): Promise<SentResponse> => {
   return whatBecame({ gw, words, log: req.log }, await bffToken(), req.user.username, requestId)
 })
 
+const REQUESTS_MAX = 500
 app.get('/api/requests', async (req): Promise<RequestsResponse> => {
-  const rows = await gw<RequestRow[]>(req.user.token, '/data/requests?order=created_at.desc&limit=50')
+  // The newest first; whoever wants older ones asks for more of the same list.
+  const limit = (req.query as { limit?: unknown }).limit ?? '50'
+  if (typeof limit !== 'string' || !/^\d{1,3}$/.test(limit) || +limit < 1 || +limit > REQUESTS_MAX) throw new HttpError(400, 'Tham số limit không hợp lệ')
+  const rows = await gw<RequestRow[]>(req.user.token, `/data/requests?order=created_at.desc&limit=${limit}`)
   const svc = await bffToken()
   const { terms } = await loadConfig(gw, svc, req.log)
   // The case's own words and whether its definition issues a document: read once per definition per call. An unreadable
@@ -366,7 +374,7 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
     const def = readDefinition(doc)
     sent = submittedFields(def, v)
     // A public case is started at the ticket page only.
-    if ((outcome === 'rejected' || outcome === 'withdrawn' || paper?.revoked) && !def.public) resend = resendForm(hist.processDefinitionId, def, v)
+    if (outcome && (outcome !== 'approved' || paper?.revoked) && !def.public) resend = resendForm(hist.processDefinitionId, def, v)
   } catch (err) {
     // Where the request stands still reads without what was sent.
     req.log.warn({ err, definition: hist.processDefinitionId }, 'sent values unreadable for the timeline')
@@ -375,7 +383,8 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   const canWithdraw = !done && !trail.length && await untouched(svc, (req.params as { pid: string }).pid, hist.processDefinitionId)
     .catch((err) => { req.log.warn({ err, pid: (req.params as { pid: string }).pid }, 'finished steps unreadable for the timeline'); return false })
   return { processInstanceId: (req.params as { pid: string }).pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task, waitingSince, overdue,
-    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, paper: paper && { revoked: paper.revoked, note: paperNote(paper, terms) }, steps, progress: progressOf(steps, graph), events, seals, sent, resend, canWithdraw }
+    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, paper: paper && { revoked: paper.revoked, note: paperNote(paper, terms) }, steps, progress: progressOf(steps, graph), events, seals, sent, canWithdraw,
+    guidance: requestGuidance(hist, v, task, caseWords, { hasIssue: [...graph.nodes.values()].some((n) => n.issue), paper }), resend }
 })
 
 // The sender takes the request back (withdraw.ts). Asking again after a lost answer finds it done.
@@ -414,10 +423,12 @@ app.get('/api/tasks', async (req): Promise<TasksResponse> => {
     workspace: doc ? workspaceOf(dataObjects(doc)) : undefined,
     fields: doc ? taskFieldsOf(doc) : undefined,
   }]))
-  const [levels, reviewFlags] = await Promise.all([
+  const [levels, names, sources, reviewFlags] = await Promise.all([
     // Advisory only: a level that cannot be computed (also an expense request without a valid amount) is null with impactFailed, so the inbox
     // tells it from a task the graph does not rate (null alone) and leaves it out of batch approval.
-    ekg.levelsFor(req.user, tasks) as Promise<Map<string, { level?: string | null; failed?: boolean }>>,
+    ekg.levelsFor(req.user, tasks) as Promise<Map<string, { level?: string | null; failed?: boolean; why?: string }>>,
+    staffNames(gw, svc, tasks.map((t) => varsOf(t.variables).initiator)),
+    labelledSources(svc).catch(() => ({}) as SourceRegistry),
     Promise.all(tasks.map(async (t) => {
       const xmlForm = taskFormFromXml(docs.get(t.processDefinitionId), t.taskDefinitionKey)
       if (xmlForm !== null) return isReview(xmlForm)
@@ -431,14 +442,20 @@ app.get('/api/tasks', async (req): Promise<TasksResponse> => {
     const access = fieldAccess(definition?.fields, t.taskDefinitionKey)
     // The assistant's opinion helps whoever decides. The sender never gets it, at a supplement or as a member of the group.
     const diagnostics = docs.get(t.processDefinitionId) && !access.restricted && v.initiator !== req.user.username
+    const spent = expenseConfig(v)?.amount
+    const amount = spent && access.canRead(spent) ? Number(v[spent]) : NaN
+    const doc = docs.get(t.processDefinitionId)
     const mode = reviewFlags[i] === null ? undefined : reviewFlags[i] ? 'review' : t.assignee && t.category !== HANG_CHO ? 'supplement' : 'staff'
     return { ...(definition?.workspace && { workspace: definition.workspace }), id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, processDefinitionId: t.processDefinitionId, mode,
       createTime: t.createTime, title: docs.get(t.processDefinitionId) && access.canRead('title') ? v.title : undefined,
-      initiator: v.initiator, aiVerdict: diagnostics ? v.aiVerdict : undefined, ...(diagnostics && v.aiVerdict ? { aiBy: verdictBy(v) } : {}),
+      initiator: v.initiator, initiatorName: names.get(v.initiator as string) ?? (doc ? recordedName(dataObjects(doc), v, sources, access.canRead) : null),
+      amount: Number.isFinite(amount) && amount > 0 ? amount : null, overdue: Date.now() - Date.parse(t.createTime!) >= OVERDUE_HOURS * 3600_000,
+      aiVerdict: diagnostics ? v.aiVerdict : undefined, ...(diagnostics && v.aiVerdict ? { aiBy: verdictBy(v) } : {}),
       // A review task of a case the caller sent: they cannot decide it (completeTask), so batch approval leaves it out.
       ownRequest: !t.assignee && v.initiator === req.user.username,
       escalation: access.restricted ? null : escalationOf(v, t), processKey, process: definition?.name || processKey,
       impactLevel: diagnostics ? levels.get(t.id)?.level ?? null : null,
+      impactWhy: diagnostics ? levels.get(t.id)?.why ?? null : null,
       impactFailed: !!diagnostics && (levels.get(t.id)?.failed ?? false), review: reviewFlags[i] }
   })
 })
@@ -503,6 +520,9 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
   }
   const page = isStudioKey(pi.processDefinitionId) ? await releasedPage(gw, svc, pi.processDefinitionId, task.taskDefinitionKey, req.user.roles) : undefined
   const captions = new Map(Object.entries(page?.captions ?? {}))
+  const names = await staffNames(gw, svc, [v.initiator])
+  const recorded = names.size ? null : await Promise.all([docOf(), sourcesOf()]).then(([doc, sources]) => recordedName(dataObjects(doc), v, sources, access.canRead), () => null)
+  const spent = expenseConfig(v)?.amount
   return {
     id: task.id,
     taskDefinitionKey: task.taskDefinitionKey,
@@ -513,6 +533,8 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     process: instanceProcess(pi),
     processKey: keyOf(pi.processDefinitionId) || null,
     initiator: v.initiator,
+    initiatorName: names.get(v.initiator as string) ?? recorded,
+    amount: spent && access.canRead(spent) && Number(v[spent]) > 0 ? Number(v[spent]) : null,
     // The web shows a notice instead of the decision buttons (completeTask is the real guard).
     ownRequestNote: whoDecides(levelUpOf(v, task)),
     ownRequest: (review || (page && isCheck(task.taskDefinitionKey)) || false) && v.initiator === req.user.username,
@@ -583,9 +605,17 @@ app.post('/api/tasks/:id', async (req): Promise<TaskCompleteResponse> => {
   const task = await allowedTask(svc, req.user, (req.params as { id: string }).id)
   // A confirmation of the knowledge graph is checked against its proposal first (spec 2, C6).
   if (isSystemProcess(task.processDefinitionId)) await lienThong.check(svc, task, (req.body as { values?: Record<string, unknown> } | null)?.values ?? {})
-  await completeTask(svc, req.user, task, (req.body as { values?: unknown } | null)?.values, { troLy, daXem })
+  await completeTask(svc, req.user, task, (req.body as { values?: unknown } | null)?.values, { troLy, daXem, reply: replyOf(req.body) })
   return { ok: true }
 })
+
+// What the sender answers the reviewer beside the fields of a supplement.
+function replyOf(body: unknown): string | undefined {
+  const reply = (body as { reply?: unknown } | null)?.reply
+  if (reply === undefined) return undefined
+  if (typeof reply !== 'string' || reply.length > 2000) throw new HttpError(400, 'Lời nhắn tối đa 2000 ký tự')
+  return reply.trim() || undefined
+}
 
 const MAX_BATCH = 100
 // The assistant's mark on a decision it prepared ({ viec, cau, kenh? }; kenh 'mcp' = confirmed from a chat client), checked before anything completes.
@@ -680,7 +710,7 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
         continue
       }
       // A request that would cost the organization much is read one by one, never approved in bulk (spec B7).
-      const impact = await ekg.levelOf(req.user, task, varsOf(vars)) as { level?: string | null; failed?: boolean; budget?: { key: string; remaining: number; amount: number } } | null
+      const impact = await ekg.levelOf(req.user, task, varsOf(vars)) as { level?: string | null; failed?: boolean; budget?: { key: string; limit: number; remaining: number; amount: number } } | null
       if (impact?.failed) {
         skipped.push({ id: task.id, message: `Chưa tính được mức tác động, hãy xem từng ${await w('hoSo')}` })
         continue
@@ -692,6 +722,11 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
       const b = impact?.budget
       if (b && taken.has(b.key) && b.remaining < taken.get(b.key)!) {
         skipped.push({ id: task.id, message: `Ngân sách không còn đủ sau các ${await w('hoSo')} vừa duyệt, hãy xem từng ${await w('hoSo')}` })
+        continue
+      }
+      // The level above does not know what this batch took: with it, this one may use as much as makes a request Cao.
+      if (b && taken.has(b.key) && (b.limit - b.remaining + taken.get(b.key)!) / b.limit >= THRESHOLDS.usage.high) {
+        skipped.push({ id: task.id, message: `Mức tác động ${LEVEL_LABEL.cao} sau các ${await w('hoSo')} vừa duyệt, hãy xem từng ${await w('hoSo')}` })
         continue
       }
       await completeTask(svc, req.user, task, { ...values, decision: 'duyet' }, { troLy })
@@ -767,12 +802,16 @@ app.post('/api/files', async (req): Promise<UploadFileResponse> => {
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Chỉ nhận PDF, PNG, JPEG hoặc TXT, tối đa 10 MB')
   let name = String(req.headers['x-file-name'] ?? 'tep')
   try { name = decodeURIComponent(name) } catch { /* keep the raw header; it is sanitised below */ }
-  name = name.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 100)
+  name = name.replace(/[^\p{L}\p{N}._-]+/gu, '_')
+  // A long name is cut before its ending, never through it.
+  const ending = /\.[^.]{1,5}$/.exec(name)?.[0] ?? ''
+  if (name.length > 100) name = name.slice(0, 100 - ending.length) + ending
   // An empty or dots-only name would give a key that KEY (and so the download route) refuses.
   if (!/[^.]/.test(name)) name = 'tep'
   const key = `${randomUUID()}/${name}`
+  const type = checkKind(req.body, req.headers['content-type']!, name)
   await screenUpload(req.body, { name, user: req.user.username, log: req.log })
-  await putFile(key, req.body as Buffer<ArrayBuffer>, req.headers['content-type']!, req.user.username)
+  await putFile(key, req.body as Buffer<ArrayBuffer>, type, req.user.username)
   return { key }
 })
 

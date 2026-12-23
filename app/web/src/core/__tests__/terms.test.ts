@@ -4,7 +4,6 @@ import assert from 'node:assert/strict'
 import { DEFAULT_TERMS as SERVER_TERMS } from '../../../../server/org/terms.ts'
 import { DEFAULT_TERMS, config, t, T, applyConfig, startupConfig } from '../terms.ts'
 import { pages, navGroups } from '../../layout/nav.ts'
-import { requestStatus } from '../../ui/status.ts'
 
 afterEach(() => applyConfig({ orgName: '', terms: {}, printNationalHeader: true }))
 
@@ -22,10 +21,6 @@ test('an answer changes the words every caller reads, also a page list built aft
   assert.equal(t('deNghi'), 'yêu cầu')
   assert.equal(t('hoSo'), 'KPI')
   assert.equal(navGroups({ roles: [], taskCount: 0, hasInsights: false }).flatMap((g) => g.items).find((i) => i.id === 'tasks')!.title, 'Việc của tôi')
-})
-
-test('a running request reads without "Đang chờ" whatever hồ sơ is called', () => {
-  assert.equal(requestStatus({ done: false, running: true, status: 'Phiếu yêu cầu đang được xử lý' }), 'Phiếu yêu cầu đang được xử lý')
 })
 
 test('the app still mounts when /api/config fails or never answers', async () => {

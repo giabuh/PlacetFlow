@@ -35,27 +35,24 @@ try {
     await row.focus()
     await page.keyboard.press('Enter')
     await at(/^#\/viec\/wt-/)
-    await page.getByRole('button', { name: 'Quay lại', exact: true }).first().click()
+    await page.locator('main header a').first().click()
     await at(/^#\/viec\?quy-trinh=nhap-kho$/)
     await page.locator('#open-app').click()
     await at(/^#\/ung-dung\/nhap-kho$/)
 
-    // Catalog: the application first, its own create label second.
+    // Catalog: one card, one way in; an application begins inside it.
     await open('nv', 'quy-trinh')
-    await page.locator('#app-nhap-kho').waitFor()
+    await page.locator('#create-nhap-kho').waitFor()
     await check('everyday-catalog-' + width)
     await page.locator('#create-nhap-kho').click()
     await at(/^#\/ung-dung\/nhap-kho\/create$/)
-    await open('nv', 'quy-trinh')
-    await page.locator('#app-nhap-kho').click()
-    await at(/^#\/ung-dung\/nhap-kho$/)
 
-    // My requests: one application, its record page, and tracking still there.
+    // My requests: one application and its record page; the request's own page leads there too.
     await open('nv', 'de-nghi?quy-trinh=nhap-kho')
     await page.locator('[id^="case-nhap-kho-"]').first().waitFor()
     assert.equal(await page.locator('[id^="case-"]').count(), await page.locator('[id^="case-nhap-kho-"]').count())
     await check('everyday-mine-' + width)
-    await page.locator('[id^="track-nhap-kho-"]').first().click()
+    await open('nv', 'de-nghi/nhap-kho-1')
     await page.locator('#track-open-app').waitFor()
     await check('everyday-track-' + width)
     await page.locator('#track-open-app').click()
@@ -64,12 +61,12 @@ try {
     await page.locator('[id^="case-nhap-kho-"]').first().click()
     await at(/^#\/ung-dung\/nhap-kho\/ho-so\/nhap-kho-/)
 
-    // The focused list of one application.
+    // The old address of its list, and an empty one.
     await open('nv', 'bang-cong-viec?mot=nhap-kho')
+    await at(/^#\/viec\?quy-trinh=nhap-kho$/)
     await page.locator('#open-app').waitFor()
-    await check('everyday-workbench-' + width)
     await open('nv&empty=1', 'viec?quy-trinh=nhap-kho')
-    await page.getByText(/Không tìm thấy việc phù hợp/).waitFor() // this mock account has no process either, so no application is known
+    await page.getByText(/Không có hồ sơ nào đang chờ bạn/).waitFor() // this mock account has no process either, so no application is known
     await check('everyday-empty-' + width)
 
     // Nothing sent and no enrollment application: the words of the application, no account code.
@@ -89,10 +86,10 @@ try {
     await check('everyday-mine-code-' + width)
 
     // Long names and long lists.
-    for (const [flag, screens] of Object.entries({ long: ['viec', 'viec?quy-trinh=nhap-kho', 'quy-trinh', 'de-nghi', 'de-nghi/nhap-kho-1', 'bang-cong-viec', 'bang-cong-viec?mot=nhap-kho'], many: ['viec', 'de-nghi', 'bang-cong-viec'] })) {
+    for (const [flag, screens] of Object.entries({ long: ['viec', 'viec?quy-trinh=nhap-kho', 'quy-trinh', 'de-nghi', 'de-nghi/nhap-kho-1'], many: ['viec', 'viec?trang=2', 'de-nghi'] })) {
       for (const [i, path] of screens.entries()) {
         await open('nv&' + flag + '=1', path)
-        await page.locator('.task-open:visible, [id^="case-"]:visible, [id^="app-"]:visible, #track-open-app:visible, main li:visible').first().waitFor()
+        await page.locator('.task-open:visible, [id^="case-"]:visible, [id^="create-"]:visible, #track-open-app:visible, main li:visible').first().waitFor()
         await check('everyday-' + flag + '-' + i + '-' + width)
       }
     }
@@ -120,11 +117,11 @@ try {
     assert.equal(await page.locator('#track-open-app').count(), 0)
     await open('sv', 'quy-trinh')
     await page.locator('[id^="create-"]').first().waitFor()
-    assert.equal(await page.locator('[id^="app-"]').count(), 0)
+    assert.match((await page.locator('[id^="create-"]').first().getAttribute('href'))!, /^#\/quy-trinh\//)
     await check('everyday-plain-' + width)
   }
 
-  // The notice of a finished step covers no control, at the top and at the bottom of the next page, and moves nothing.
+  // A notice covers no control, at the top and at the bottom of the next page, and moves nothing.
   // It is kept from leaving by itself, so that every page is looked at with it.
   const watched = await browser.newPage({ reducedMotion: 'reduce' })
   await steady(watched)
@@ -150,14 +147,12 @@ try {
     await watched.goto('about:blank')
     await watched.goto(base + '/?as=nv&instant&mo=page#/viec?quy-trinh=nhap-kho')
     await watched.locator('.task-open').first().waitFor()
-    // open-wt-<case>-<step> of the first two cases that wait.
-    const [first, second] = await watched.locator('.task-open').evaluateAll((all) => all.map((x) => x.id.replace('open-', '')))
-    await watched.locator('#open-' + first).click()
+    // open-wt-<case>-<step> of the second case that waits.
+    const [, second] = await watched.locator('.task-open').evaluateAll((all) => all.map((x) => x.id.replace('open-', '')))
     const finish = watched.getByRole('button', { name: 'Hoàn thành', exact: true })
-    await finish.waitFor()
-    for (const input of await watched.locator('form input:visible, form textarea:visible').all()) await input.fill('12')
-    await finish.click()
-    await watched.locator('[data-notice]').getByText(/Đã hoàn thành/).waitFor()
+    // The page's own notices, whatever screen says them today.
+    await watched.evaluate(async (src) => { const { toast } = await import(src); toast({ title: 'Đã lưu thay đổi', message: 'Phiếu nhập kho của phòng Hành chính' }) }, '/src/ui/toast.ts')
+    await watched.locator('[data-notice]').getByText(/Đã lưu thay đổi/).waitFor()
     for (const [name, path, ready] of [['task', 'viec/' + second, finish], ['step', 'ung-dung/nhap-kho/ho-so/' + second!.slice(3, -2) + '?lam=1', finish],
       ['form', 'ung-dung/nhap-kho/create', watched.locator('main form')], ['plain-form', 'quy-trinh/nhap-kho', watched.locator('main form')]] as const) {
       await watched.evaluate((to) => { location.hash = '#/' + to }, path)

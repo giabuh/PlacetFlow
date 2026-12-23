@@ -86,7 +86,7 @@ try {
     // The same account menu for everybody.
     if (width===390) await button('Mở menu').click()
     await page.locator('#account').click()
-    for (const name of ['Tài khoản và mật khẩu','Xác nhận bằng vân tay hoặc khuôn mặt','Kết nối trợ lý AI','Chat']) await page.locator('#account-menu').getByRole('link',{name}).waitFor()
+    for (const name of ['Tài khoản và mật khẩu','Kết nối trợ lý AI','Chat']) await page.locator('#account-menu').getByRole('link',{name}).waitFor()
     await capture('account-'+width)
     await page.locator('#account-menu a').first().focus()
     await page.keyboard.press('Escape')

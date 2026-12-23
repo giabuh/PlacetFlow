@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: Apache-2.0
+// The page "Việc cần làm" as the person on it reads and works through it.
+import { beforeEach, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { ref } from 'vue'
+import { mountSfc, type MountedElement, type MountedPage } from '../../../../dev/mount-sfc.mts'
+import { NAVIGATE, REFRESH, ROUTE, RUN } from '../../../core/run.ts'
+import { done } from '../done.ts'
+import type { WorkItem } from '../inbox.ts'
+
+beforeEach(() => { done.value = null })
+const row = (n: number, more: object = {}) => ({ id: 't' + n, name: 'Trưởng phòng duyệt', taskDefinitionKey: 'tpReview', processKey: 'mua-sam', process: 'Mua sắm', title: 'Mua ghế số ' + n, initiator: 'nv.kho', initiatorName: 'Vũ Thu Trang', createTime: new Date(Date.UTC(2026, 11, 1, 0, n)).toISOString(), mode: 'review', review: true, aiVerdict: 'hop-le', impactLevel: 'thap', amount: 1_000_000, ...more })
+
+async function open(tasks: object[], { query = {}, callApi = async () => ({}), ...props }: { query?: Record<string, string>; callApi?: (path: string, o?: { method?: string; body?: { ids: string[] } }) => Promise<unknown>; [k: string]: unknown } = {}) {
+  const went: unknown[][] = [], route = ref({ name: 'tasks', params: {}, query })
+  let read = 0
+  const page = await mountSfc('features/requests/Tasks.vue', { tasks: tasks as WorkItem[], handled: [], busy: '', callApi, ...props,
+    provide: { [RUN]: async (_: string, fn: () => unknown) => { await fn() }, [REFRESH]: async () => { read++ }, [NAVIGATE]: (...a: unknown[]) => went.push(a), [ROUTE]: route } } as Parameters<typeof mountSfc>[1]) as MountedPage
+  await page.settle()
+  return Object.assign(page, { went, route, reads: () => read, titles: () => page.text.match(/Mua ghế số \d+/g) ?? [] })
+}
+
+test('a row is a link that says who asks for what, how much, and only then what is wrong', async () => {
+  const page = await open([row(1), row(2, { impactLevel: 'cao', impactWhy: 'Ngân sách 109% sau khoản này' })])
+  assert.equal(page.need('open-t1').props.href, '#/viec/t1')
+  assert.match(page.text, /Vũ Thu Trang · Trưởng phòng duyệt · 1\.000\.000\sđ/)
+  assert.doesNotMatch(page.text, /nv\.kho|Đạt kiểm tra|Ảnh hưởng thấp/)
+  assert.match(page.text, /Ngân sách 109% sau khoản này/)
+  page.unmount()
+})
+
+test('a filter an old link brought is shown and can be let go of', async () => {
+  const page = await open([row(1), row(2, { name: 'Ban Giám đốc duyệt', taskDefinitionKey: 'bgdReview' })], { query: { 'quy-trinh': 'mua-sam', buoc: 'tpReview' } })
+  assert.deepEqual(page.titles(), ['Mua ghế số 1'])
+  assert.match(page.text, /Bước: Trưởng phòng duyệt/)
+  await page.click('bo-loc-buoc')
+  assert.deepEqual(page.went.at(-1), ['tasks', {}, { 'quy-trinh': 'mua-sam', buoc: '', ai: '', muc: '', han: '' }])
+  page.unmount()
+})
+
+test('a few processes are chips, many are a list to choose from', async () => {
+  const few = await open([row(1), row(2, { processKey: 'nghi', process: 'Nghỉ phép' }), row(3, { overdue: true })])
+  await few.click('loc-nghi')
+  assert.equal((few.went.at(-1)![2] as Record<string, string>)['quy-trinh'], 'nghi')
+  await few.click('loc-#qua')
+  assert.deepEqual([(few.went.at(-1)![2] as Record<string, string>).han, (few.went.at(-1)![2] as Record<string, string>)['quy-trinh']], ['qua', ''])
+  few.unmount()
+  const many = await open(Array.from({ length: 7 }, (_, i) => row(i, { processKey: 'p' + i, process: 'Quy trình số ' + i })))
+  assert.ok(many.el('tasks-process'))
+  assert.equal(many.el('loc-p1'), null)
+  many.unmount()
+})
+
+test('a long list is read page by page, and the page is part of the address', async () => {
+  const tasks = Array.from({ length: 45 }, (_, i) => row(i + 1))
+  const page = await open(tasks)
+  assert.equal(page.titles().length, 20)
+  await page.press('Trang sau')
+  assert.equal((page.went.at(-1)![2] as Record<string, unknown>).trang, 2)
+  page.unmount()
+  const last = await open(tasks, { query: { trang: '3' } })
+  assert.deepEqual(last.titles(), [41, 42, 43, 44, 45].map((n) => 'Mua ghế số ' + n))
+  last.unmount()
+})
+
+const approve = async (page: MountedPage) => { (page.find((p) => p.role === 'dialog')!.props.onSubmit as (e: object) => void)({ preventDefault() {} }); for (let i = 0; i < 4; i++) await page.settle() }
+test('several are approved only after they were chosen and named; what may not go this way is not among them', async () => {
+  const sent: string[][] = []
+  const callApi = async (path: string, o?: { body?: { ids: string[] } }) => { if (path !== '/tasks/batch') return {}; sent.push(o!.body!.ids); return { done: ['t1'], skipped: [{ id: 't2', message: 'Ngân sách không đủ' }], unconfirmed: [{ id: 't4', message: 'x' }] } }
+  const page = await open([row(1), row(2), row(3), row(4), row(5, { impactLevel: 'cao' }), row(6, { ownRequest: true }), row(7, { aiVerdict: 'can-luu-y' })], { callApi })
+  await page.click('duyet-nhieu')
+  assert.deepEqual(page.titles(), [1, 2, 3, 4].map((n) => 'Mua ghế số ' + n))
+  assert.deepEqual(sent, [])
+  await page.check('chon-t3', false)
+  assert.match(page.text, /Đã chọn 3 · 3\.000\.000/)
+  await page.click('duyet-da-chon')
+  assert.deepEqual(sent, [], 'they are named first')
+  assert.match(page.text, /Duyệt 3 hồ sơ\?/)
+  await approve(page)
+  assert.deepEqual(sent, [['t1', 't2', 't4']])
+  assert.equal(done.value!.text, 'Đã duyệt 1 hồ sơ')
+  assert.deepEqual(done.value!.left, [{ title: 'Mua ghế số 2', why: 'Ngân sách không đủ', href: '#/viec/t2' }, { title: 'Mua ghế số 4', why: 'chưa rõ đã duyệt chưa, bạn mở ra để xem', href: '#/viec/t4' }])
+  assert.equal(page.reads(), 1)
+  assert.equal(page.el('duyet-da-chon'), null, 'back to the list')
+  page.unmount()
+})
+
+test('choosing several starts with those on this page; the dialog names five and counts the rest', async () => {
+  const page = await open(Array.from({ length: 25 }, (_, i) => row(i + 1)))
+  await page.click('duyet-nhieu')
+  assert.match(page.text, /Đã chọn 20/)
+  await page.click('chon-tat-ca')
+  await page.click('duyet-da-chon')
+  assert.match(page.text, /và 20 hồ sơ khác/)
+  assert.match(page.text, /Tổng: 25\.000\.000/)
+  await page.press('Xem lại')
+  await page.click('thoi-duyet-nhieu')
+  assert.equal(page.el('duyet-da-chon'), null)
+  page.unmount()
+  const one = await open([row(1), row(2, { review: null })])
+  assert.equal(one.el('duyet-nhieu'), null, 'one alone is simply opened')
+  one.unmount()
+})
+
+test('nothing left: what was handled is one press away; nothing found: the whole list is', async () => {
+  const empty = await open([], { handled: [{ processInstanceId: 'x', process: 'Mua sắm', title: 'A', decision: 'duyet', decidedAt: null, waitingFor: null, ending: 'Đã duyệt', endedAt: null, escalation: null, issueError: null, href: null }] })
+  assert.match(empty.text, /Bạn đã xử lý hết việc\./)
+  assert.equal(empty.need('xem-da-xu-ly').props.href, '#/viec?xem=da-xu-ly')
+  empty.unmount()
+  const none = await open([row(1)], { query: { 'quy-trinh': 'nghi' } })
+  assert.match(none.text, /Không có hồ sơ nào đang chờ bạn\./)
+  await none.click('bo-loc')
+  assert.deepEqual(none.went.at(-1), ['tasks'])
+  none.unmount()
+})
+
+test('the arrow keys go from row to row', async () => {
+  const page = await open([row(1), row(2)])
+  const list = page.need('open-t1').parent!.parent!, links = ['t1', 't2'].map((id) => Object.assign(page.need('open-' + id), { focus: () => { page.focused = id } }))
+  const press = (key: string, target: MountedElement) => (list.props.onKeydown as (e: object) => void)({ key, target, currentTarget: { querySelectorAll: () => links }, preventDefault() {} })
+  press('ArrowDown', links[0]!)
+  assert.equal(page.focused, 't2')
+  press('ArrowDown', links[1]!)
+  assert.equal(page.focused, 't2')
+  press('Home', links[1]!)
+  assert.equal(page.focused, 't1')
+  page.unmount()
+})
+
+test('the inbox offers the assistant hint, which asks at once, and keeps the suggested order until it is dropped', async () => {
+  const { asked } = await import('../../tro-ly/ask.ts')
+  const { sapXep } = await import('../../tro-ly/lam-giup.ts')
+  const tasks = ['a', 'b', 'c'].map((id) => ({ id, name: 'Duyệt', title: `Hồ sơ ${id}`, processKey: 'mua-sam', aiVerdict: 'hop-le' }))
+  const callApi = async (path: string) => (path === '/tro-ly/goi-y-viec?trang=hop-viec' ? { cau: 'duyệt giúp các hồ sơ hợp lệ', nhan: 'Có 3 hồ sơ duyệt nhanh được, xem?' } : {})
+  sapXep.value = { ids: ['c', 'a'], at: 1 }
+  const page = await mountSfc('features/requests/Tasks.vue', { tasks, handled: [], busy: '', callApi,
+    provide: { [RUN]: () => {}, [REFRESH]: () => {}, [NAVIGATE]: () => {}, [ROUTE]: ref({ name: 'tasks', params: {}, query: {} }) } } as Parameters<typeof mountSfc>[1])
+  await page.settle()
+  const order = () => page.text.match(/Hồ sơ [abc]/g)!.slice(0, 3).join(',')
+  assert.equal(order(), 'Hồ sơ c,Hồ sơ a,Hồ sơ b')
+  await page.click('goi-y-lam-giup')
+  assert.equal(asked.value!.text, 'duyệt giúp các hồ sơ hợp lệ')
+  assert.equal(asked.value!.gui, true)
+  await page.click('bo-sap-xep')
+  assert.equal(sapXep.value, null)
+  assert.equal(order(), 'Hồ sơ a,Hồ sơ b,Hồ sơ c')
+  page.unmount()
+})

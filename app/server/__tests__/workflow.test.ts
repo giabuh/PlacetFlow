@@ -127,6 +127,7 @@ async function fixture(t: TestContext, options: Partial<WorkflowState> = {}) {
         return [{ id: 1, ...opts.body }]
       }
       if (path.startsWith('/data/requests?')) return state.requests ?? []
+      if (path === '/data/ns_can_bo?select=ho_ten&ma_cb=eq.officer') return [{ ho_ten: 'Trần Thị Bình' }]
       if (path.startsWith('/workflow/history/historic-process-instances/')) return state.histories?.[path.split('/').at(-1)!] ?? { processDefinitionName: 'Giấy xác nhận sinh viên' }
       if (path.startsWith('/workflow/runtime/tasks?')) return { data: state.currentTasks ?? [state.task] }
       if (path.startsWith('/data/document_list?')) return state.documents ?? []
@@ -289,6 +290,42 @@ test('preflight model outage stays unavailable and keeps deterministic rule resu
   assert.equal(res.json().verdict, 'khong-kha-dung')
   assert.equal(res.json().rule.ok, true)
   assert.equal(res.json().ai, null)
+})
+
+test('the check that is part of sending runs the rules and waits for no model', async (t) => {
+  const { state, call } = await fixture(t, { reviewContent: async () => assert.fail('no model for the sender') })
+  const res = await call('/api/agent/preflight', { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt' }, rulesOnly: true })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().rule.ok, true)
+  assert.equal(state.dmnInput!.decisionKey, 'xacNhanSinhVien_dieuKien')
+})
+
+test('a sender asks for more of their own requests, within a limit', async (t) => {
+  const { state, call } = await fixture(t)
+  await call('/api/requests', undefined, 'GET')
+  await call('/api/requests?limit=150', undefined, 'GET')
+  assert.deepEqual(state.paths.filter((p) => p.path.startsWith('/data/requests?')).map((p) => p.path.match(/limit=(\d+)/)![1]), ['50', '150'])
+  for (const limit of ['0', '501', '-1', '1&limit=2', '50;drop']) assert.equal((await call('/api/requests?limit=' + limit, undefined, 'GET')).statusCode, 400, limit)
+})
+
+test('the answer of a sender goes with their supplement only, and the reviewer reads it', async (t) => {
+  const { state, call } = await fixture(t, { task: { id: 't1', taskDefinitionKey: 'supplement', processInstanceId: 'p1', assignee: 'sv1' } })
+  const values = { docType: 'xe-buyt', title: 'Đi xe buýt' }
+  for (const reply of [5, 'x'.repeat(2001)]) assert.equal((await call('/api/tasks/t1', { values, reply })).statusCode, 400)
+  const res = await call('/api/tasks/t1', { values, reply: '  Em đã nộp bản giấy  ' })
+  assert.equal(res.statusCode, 200, res.body)
+  const written = (state.writes.at(-1)!.body!.variables as { name: string; value: string }[]).find((v) => v.name === 'revisionHistory')!.value
+  assert.equal(JSON.parse(written).at(-1).reply, 'Em đã nộp bản giấy')
+  const review = await fixture(t, { user: { username: 'officer', roles: ['ctsv'], token: 'user' } as WorkflowState['user'] })
+  assert.equal((await review.call('/api/tasks/t1', { values: { decision: 'duyet' }, reply: 'x' })).statusCode, 400)
+  assert.deepEqual(review.state.writes, [])
+})
+
+test('the page of a request says what goes wrong beside its state', async (t) => {
+  const { state, call } = await fixture(t)
+  assert.equal((await call('/api/requests/p1/timeline', undefined, 'GET')).json().guidance.problem, undefined)
+  state.vars = { ...state.vars, issueError: 'Hết số' }
+  assert.deepEqual([(await call('/api/requests/p1/timeline', undefined, 'GET')).json().guidance].map((g: { problem?: boolean; summary: string }) => [g.problem, /Chưa cấp được văn bản/.test(g.summary)]), [[true, true]])
 })
 
 test('clarification drafts require staff task access and never complete a task', async (t) => {
@@ -676,6 +713,33 @@ test('the inbox lists the newest task first, so a new one is never pushed to a l
   for (const p of state.paths.filter((p) => p.path === '/workflow/query/tasks')) assert.deepEqual([p.body!.sort, p.body!.order], ['createTime', 'desc'])
 })
 
+test('a row and a task name their sender, by the staff list or by the record the case looked up, else by login', async (t) => {
+  const looked = { sv_found: true, sv_full_name: 'Nguyễn Văn An' }
+  const row = (initiator: string, variables: Record<string, unknown> = {}) => [{ id: 't1', taskDefinitionKey: 'ctsvReview', name: 'Duyệt', processDefinitionId: 'xac-nhan-sinh-vien:1:7',
+    variables: Object.entries({ initiator, ...variables }).map(([name, value]) => ({ name, value })) }]
+  const staff = [{ ma_cb: 'nv.hcth', ho_ten: 'Đỗ Minh Hải' }]
+  for (const [initiator, vars, name] of [['nv.hcth', {}, 'Đỗ Minh Hải'], ['sv1', looked, 'Nguyễn Văn An'], ['sv1', {}, null]] as const) {
+    const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] }, queryTasks: row(initiator, vars), vars: { initiator, ...vars },
+      route: (path) => path.startsWith('/data/ns_can_bo?select=ma_cb,ho_ten&ma_cb=in.') ? staff.filter((s) => decodeURIComponent(path).includes(`"${s.ma_cb}"`)) : path === '/data/nguon_du_lieu' ? Object.values(SOURCES) : undefined })
+    state.task = { ...state.task, processDefinitionId: 'xac-nhan-sinh-vien:1:7' }
+    assert.equal((await call('/api/tasks', undefined, 'GET')).json()[0].initiatorName, name)
+    assert.equal((await call('/api/tasks/t1', undefined, 'GET')).json().initiatorName, name)
+  }
+  // Without the staff list the inbox still opens.
+  const { call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] }, queryTasks: row('nv.hcth'), route: (path) => { if (path.startsWith('/data/ns_can_bo')) throw new Error('down'); return undefined } })
+  const res = await call('/api/tasks', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json()[0].initiatorName, null)
+})
+
+test('a row says what the case would spend and whether it waited too long', async (t) => {
+  const task = (id: string, days: number, spent: Record<string, unknown>) => ({ id, taskDefinitionKey: 'ctsvReview', name: 'Duyệt', processDefinitionId: 'xac-nhan-sinh-vien:1:7',
+    createTime: new Date(Date.now() - days * 864e5 - 1000).toISOString(), variables: Object.entries(spent).map(([name, value]) => ({ name, value })) })
+  const { call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] },
+    queryTasks: [task('a', 1, { ledgerAmount: 'soTien', ledgerUnit: 'donVi', soTien: 36000000 }), task('b', 4, { soTien: 5 })] })
+  assert.deepEqual((await call('/api/tasks', undefined, 'GET')).json().map((r: Record<string, unknown>) => [r.id, r.amount, r.overdue]), [['a', 36000000, false], ['b', null, true]])
+})
+
 const LOOKED_UP = { sv_found: true, sv_student_id: 'sv1', sv_full_name: 'Nguyễn Văn An', sv_class_name: 'K22', sv_faculty: 'CNTT', sv_status: 'dang-hoc', sv_disciplined: false,
   hm_found: false, ruleOk: false, ruleReasons: 'Đã đủ số giấy vay vốn; Đang bị kỷ luật' }
 
@@ -950,7 +1014,7 @@ test('a revoked paper: the sender reads it with the reason, in the list, on the 
 })
 
 test('a completed review records the reviewer\'s full name in the trail', async (t) => {
-  const { state, call } = await fixture(t, { user: { username: 'officer', name: 'Trần Thị Bình', roles: ['ctsv'] } })
+  const { state, call } = await fixture(t, { user: { username: 'officer', name: 'Tên tự đặt', roles: ['ctsv'] } })
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet', comment: 'Ok' } })).statusCode, 200)
   assert.equal(JSON.parse(state.vars.approvalTrail as string)[0].byName, 'Trần Thị Bình')
 })
@@ -1851,7 +1915,7 @@ test('the verification page answers the sealed name, and ORG_NAME for an older p
 
 test('a request with no open task reads running, in the organization\'s words', async (t) => {
   const { state, call } = await fixture(t)
-  state.configRow = { thuat_ngu: { hoSo: 'phiếu yêu cầu' } }
+  state.configRow = { thuat_ngu: { hoSo: 'phiếu yêu cầu', deNghi: 'yêu cầu' } }
   state.user = { username: 'sv1', roles: ['sinh-vien'] }
   state.requests = [{ id: 1, process_instance_id: 'p1', title: 'T', process_key: 'xac-nhan-sinh-vien' }]
   state.histories = { p1: { processDefinitionName: 'X' } }
@@ -1860,7 +1924,7 @@ test('a request with no open task reads running, in the organization\'s words', 
   const [row] = (await call('/api/requests', undefined, 'GET')).json()
   assert.equal(row.running, true)
   assert.equal(row.status, 'Phiếu yêu cầu đang được xử lý')
-  assert.match(row.guidance.summary, /^Phiếu yêu cầu đang được kiểm tra/)
+  assert.match(row.guidance.summary, /^Yêu cầu đang được kiểm tra/)
   state.currentTasks = [{ id: 't9', name: 'Duyệt', assignee: null }]
   assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].running, false)
 })

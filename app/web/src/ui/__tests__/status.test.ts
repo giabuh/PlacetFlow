@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { toneOf, ruleVerdict, requestStatus, stepTone, TONES, verdictLabel, DOCUMENT_LABEL, IMPACT_LABEL } from '../status.ts'
+import { toneOf, ruleVerdict, requestStatus, holderOf, standsAt, stepTone, TONES, verdictLabel, DOCUMENT_LABEL, IMPACT_LABEL } from '../status.ts'
 
 test('request tone: a person is waited on in blue, the requester supplementing in amber, an automated step in grey', () => {
   assert.equal(toneOf('request', { done: true, status: 'Đã duyệt' }), 'good')
@@ -30,12 +30,18 @@ test('step tone: from the timeline step and, when known, its graph node', () => 
 })
 
 test('request status line', () => {
-  assert.equal(requestStatus({ done: false, status: 'Phòng CTSV duyệt' }), 'Đang chờ Phòng CTSV duyệt')
-  assert.equal(requestStatus({ done: false, status: 'Bổ sung hồ sơ', taskId: 'task-1' }), 'Đang chờ bạn: Bổ sung hồ sơ')
-  assert.equal(requestStatus({ done: false, running: true, status: 'Hồ sơ đang được xử lý' }), 'Hồ sơ đang được xử lý')
-  assert.equal(requestStatus({ done: false, running: true, status: 'Hồ sơ đang được xử lý', taskId: 'task-1' }), 'Hồ sơ đang được xử lý')
+  assert.equal(requestStatus({ done: false, status: 'Phòng CTSV duyệt' }), 'Phòng CTSV đang xem')
+  assert.equal(requestStatus({ done: false, status: 'Bổ sung hồ sơ', taskId: 'task-1' }), 'Cần bạn bổ sung')
+  assert.equal(requestStatus({ done: false, running: true, status: 'Hồ sơ đang được xử lý' }), 'Đang xử lý tự động')
+  assert.equal(requestStatus({ done: false, running: true, status: 'Hồ sơ đang được xử lý', taskId: 'task-1' }), 'Đang xử lý tự động')
   assert.equal(requestStatus({ done: true, status: 'Đã duyệt' }), 'Đã duyệt')
   assert.equal(requestStatus({ done: true, status: 'Từ chối', taskId: null }), 'Từ chối')
+})
+
+test('who holds a step is told only when its name says who', () => {
+  for (const [step, who] of [['Phòng CTSV duyệt', 'Phòng CTSV'], ['Trưởng phòng duyệt', 'Trưởng phòng'], ['Ban Giám đốc phê duyệt', 'Ban Giám đốc'], ['Phòng Hành chính - Tổng hợp duyệt', 'Phòng Hành chính - Tổng hợp'],
+    ['Khoa duyệt', 'Khoa'], ['Tổ mua hàng xét duyệt', 'Tổ mua hàng'], ['Trình duyệt', ''], ['Hồ sơ trình ký duyệt', ''], ['Thẩm định duyệt', ''], ['Duyệt', ''], ['Kiểm đếm', ''], ['Người duyệt', ''], ['Kiểm tra và duyệt', ''], ['Phòng Kho kiểm tra và duyệt', ''], ['Bản nháp chờ duyệt', '']] as const) assert.equal(holderOf(step), who, step)
+  assert.equal(standsAt('Kiểm đếm'), 'Đang ở bước “Kiểm đếm”')
 })
 
 test('verdict and document tone', () => {

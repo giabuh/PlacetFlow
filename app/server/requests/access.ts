@@ -66,7 +66,7 @@ function checkAttachment(values: Record<string, unknown>): void {
 }
 
 export function requestAccess(ctx: RequestAccessCtx): RequestAccess {
-const { gw, bffToken, taskForm, startForm, words, w, W, ekg, ekgSync, hopDenOutbox, live, log, getFile, deviceInfoOf, resumeWithdrawal, deps } = ctx
+const { gw, bffToken, taskForm, startForm, words, w, W, ekg, ekgSync, hopDenOutbox, live, log, getFile, deviceInfoOf, resumeWithdrawal, recordName, deps } = ctx
 const evidenceMs = (deps?.evidenceMs as number | undefined) ?? 10_000
 
 const passkeyTask = async (svc: string, task: Pick<FlowableTask, 'processDefinitionId' | 'taskDefinitionKey'>): Promise<boolean> =>
@@ -207,7 +207,7 @@ async function readTaskForm(svc: string, taskId: string): Promise<FormProperty[]
 // Flowable's join updates the same execution tree. Serialize only sibling decisions
 // in this BFF and re-read variables inside the queue. Never replay an uncertain write.
 const decisions = new Map<string,Promise<void>>()
-async function completeTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, options: { troLy?: TroLyMark; daXem?: string | null } = {}) {
+async function completeTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, options: { troLy?: TroLyMark; daXem?: string | null; reply?: string } = {}) {
   const submit = () => submitTask(svc, user, task, values, options).catch(async (e: unknown) => {
     // Everything a decision reads answers 404 once the case is gone.
     throw e instanceof HttpError && (e.code === 'TASK_CLOSED' || (e.status === 404 && !e.code)) ? await closedError(svc, user, task.id, e) : e
@@ -222,7 +222,7 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
 
 const ownCaseError = async (vars: Record<string, unknown>, task: { id: string }) => new HttpError(403, `Bạn là ${await w('nguoiGui')} ${await w('hoSo')} này nên không tự duyệt được. ${whoDecides(levelUpOf(vars, task))}`)
 
-async function submitTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy, daXem }: { troLy?: TroLyMark; daXem?: string | null } = {}): Promise<void> {
+async function submitTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy, daXem, reply }: { troLy?: TroLyMark; daXem?: string | null; reply?: string } = {}): Promise<void> {
   const form = await readTaskForm(svc, task.id)
   const info = await deviceInfoOf(svc, task.processDefinitionId)
   const page = isStudioKey(task.processDefinitionId) && await releasedPage(gw, svc, task.processDefinitionId, task.taskDefinitionKey, user.roles)
@@ -232,6 +232,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
   if (values && typeof values === 'object' && Object.keys(values).some((key) => !permitted.has(key))) {
     throw new HttpError(400, 'Có trường không được phép sửa ở bước này')
   }
+  if (reply && (isReview(props) || !task.assignee || task.category === HANG_CHO)) throw new HttpError(400, 'Chỉ bước bổ sung nhận lời nhắn cho người duyệt')
   const passkey = info.passkeySteps.includes(task.taskDefinitionKey)
   if (passkey && troLy) throw new HttpError(403, 'Bước này cần xác nhận bằng passkey, trợ lý không duyệt thay được.')
   const vars = await gw<FlowableVariable[]>(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
@@ -243,12 +244,14 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
   await checkDeviceFiles(headFrom(getFile, (res) => ownedBy(res, user.username)), props, draft.values, instanceFiles(info.deviceFields, access.project(previous)))
   let variables: FlowableTaskVariable[] = toVariables(props, draft.values, { previous })
   const decidedAt = hopDenOutbox?.nowIso ? hopDenOutbox.nowIso() : new Date().toISOString()
+  // Whoever signs is named by the staff list. Their own word for themself stays out of the trail and the seal.
+  const signer = isReview(props) || passkey ? { ...user, name: await recordName(user.username) } : user
   if (!isReview(props)) {
     // A called-in-line step has no sender (a public case has no initiator): allowedTask already limited it to the person who called it.
     if (task.category !== HANG_CHO && task.assignee) {
       // The requester's own supplement step: only they complete it.
       if (previous.initiator !== user.username || task.assignee !== user.username) throw new HttpError(403, `Chỉ ${await w('nguoiGui')} được bổ sung ${await w('hoSo')}`)
-      variables = revisionVariables(props, previous, draft.values, user.username, await words())
+      variables = revisionVariables(props, previous, draft.values, user.username, await words(), reply)
     } else if (task.category !== HANG_CHO && !(task.groups ?? []).some((g) => user.roles.includes(g)) && !(task.users ?? []).includes(user.username)) {
       // A staff step belongs to its candidate groups (allowedTask checked it too; this keeps the rule next to the write).
       throw new HttpError(403, 'Bạn không có quyền xử lý việc này')
@@ -275,7 +278,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
     // A stand-in decides with the authority of the task's group.
     const group = (task.groups ?? []).find((g) => user.roles.includes(g)) ?? ((task.users ?? []).includes(user.username) ? task.groups?.[0] ?? '' : '')
     const trail = [...parseTrail(previous.approvalTrail), {
-      step: task.name, by: user.username, byName: user.name, group, at: decidedAt, decision: draft.values.decision, comment: draft.values.comment ?? '',
+      step: task.name, by: user.username, byName: signer.name, group, at: decidedAt, decision: draft.values.decision, comment: draft.values.comment ?? '',
     }].slice(-50)
     variables = [...variables,
       { name: 'lastApprover', type: 'string', value: user.username },
@@ -289,10 +292,10 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
   const release = passkey ? checkStepUp(user) : null
   // The impact as the reviewer saw it, read before the decision syncs into the graph.
   const xacThuc = passkey ? { xacThuc: { acr: user.acr, authTime: user.authTime, sid: user.sid } } : {}
-  let seal: Record<string, unknown> | null = isReview(props) ? await ekg?.sealFor?.(user, task, previous, xacThuc, daXem).catch(() => null) as Record<string, unknown> | null : null
+  let seal: Record<string, unknown> | null = isReview(props) ? await ekg?.sealFor?.(signer, task, previous, xacThuc, daXem).catch(() => null) as Record<string, unknown> | null : null
   // A passkey step of a process the graph does not rate still leaves its proof in the black box. (validate.ts does not
   // confine passkeySteps to approval steps: a step with no decision is sealed as 'duyet', the nearest value ghi_hop_den takes.)
-  if (!seal && passkey) seal = { v: 1, request: { pid: task.processInstanceId, key: keyOf(task.processDefinitionId), title: previous.title }, decider: { username: user.username, name: user.name ?? user.username }, step: task.name, ...xacThuc }
+  if (!seal && passkey) seal = { v: 1, request: { pid: task.processInstanceId, key: keyOf(task.processDefinitionId), title: previous.title }, decider: { username: user.username, name: signer.name }, step: task.name, ...xacThuc }
   // Device evidence is read from storage only when a seal will be written.
   if (seal && Object.keys(info.deviceFields).length) {
     const thietBi = await deviceEvidence(info.deviceFields, { ...previous, ...Object.fromEntries(variables.map((v) => [v.name, v.value])) })

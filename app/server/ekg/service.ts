@@ -57,6 +57,16 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
   // The figures this server showed, so a decision seals those and not the ones of a later moment. Lost on a restart: then only equal figures count.
   const showed = new Map<string, Shown>()
   const showedKey = (user: ImpactUser, task: FlowableTask, dau: string): string => JSON.stringify([user.username, task.id, dau])
+  const sentTo = (user: ImpactUser, task: FlowableTask): boolean => {
+    const start = JSON.stringify([user.username, task.id]).slice(0, -1) + ','
+    return [...showed.keys()].some((key) => key.startsWith(start))
+  }
+  // What the seal says when the page did not name figures of this server. daGui: it had sent some to this person for this task, so
+  // "not on the page" cannot be vouched for. Without daGui nothing is known: a restart forgets.
+  const notShown = (user: ImpactUser, task: FlowableTask, seen?: string | null): { hienThi: HienThi; daGui?: true } => {
+    const sent = sentTo(user, task)
+    return { hienThi: seen === undefined ? 'khong-ro' : seen === null && !sent ? 'chua-hien' : 'khong-khop', ...(sent && { daGui: true as const }) }
+  }
   let version: number | null = null
   let nguonRows: [NguonNgoaiStaleRow[], Array<{ view: string }>] | null = null
   const remember = <V>(map: Map<string, V>, key: string, value: V): V => {
@@ -171,15 +181,13 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
       const cu = await nguonCuFor(svc)
       const now: Shown = { impact: shownImpact(impact, goiYOf(impact, cu) as GoiYResult), graph: graphOf(state, cu) }
       const shown = !seen ? undefined : dauOf(now.impact) === seen ? now : showed.get(showedKey(user, task, seen))
-      const hienThi: HienThi = shown ? 'da-hien' : seen === undefined ? 'khong-ro' : seen === null ? 'chua-hien' : 'khong-khop'
       return { v: 1, request: { pid: task.processInstanceId, key: request.key, title: request.label, amount: request.amount, unit: request.unit, category: request.category },
-        decider, step: task.name, graph: (shown ?? now).graph, hienThi, ...(shown ? { impact: shown.impact } : { impact: null, tinhToan: now.impact }),
+        decider, step: task.name, graph: (shown ?? now).graph, ...(shown ? { hienThi: 'da-hien', impact: shown.impact } : { ...notShown(user, task, seen), impact: null, tinhToan: now.impact }),
         ...clauses, ...extra }
     } catch (e) {
       log.warn({ err: e, task: task.id }, 'decision seal: impact unreadable')
       const shown = seen ? showed.get(showedKey(user, task, seen)) : undefined
-      const hienThi: HienThi = shown ? 'da-hien' : seen ? 'khong-khop' : 'chua-hien'
-      return { v: 1, request: { pid: task.processInstanceId }, decider, step: task.name, graph: shown?.graph ?? null, impact: shown?.impact ?? null, ...(seen !== undefined && { hienThi }), loi: 'Không đọc được đồ thị lúc quyết định', ...clauses, ...extra }
+      return { v: 1, request: { pid: task.processInstanceId }, decider, step: task.name, graph: shown?.graph ?? null, impact: shown?.impact ?? null, ...(shown ? { hienThi: 'da-hien' } : seen !== undefined && notShown(user, task, seen)), loi: 'Không đọc được đồ thị lúc quyết định', ...clauses, ...extra }
     }
   }
 
@@ -192,7 +200,7 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
       // Facts that cannot be read (no amount, no unit) are not "no data": batch approval must not pass them unchecked.
       if (!impact) return { level: null, failed: true }
       const b = impact.budget
-      return { level: impact.level, failed: false, ...(b && { budget: { key: `${request.unit}:${request.year}`, remaining: b.remaining, amount: b.amount } }) }
+      return { level: impact.level, failed: false, ...(b && { budget: { key: `${request.unit}:${request.year}`, limit: b.limit, remaining: b.remaining, amount: b.amount } }) }
     } catch (e) {
       log.warn({ err: e, detail: (e as ErrorWithDetail).detail, task: task.id }, 'impact level unavailable')
       return { level: null, failed: true }
@@ -219,7 +227,8 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     await Promise.all(wanted.map(async ({ t, vars }) => {
       try {
         const impact = await compute(svc, user, t, vars, state)
-        levels.set(t.id, impact ? { level: impact.level, failed: false } : { level: null, failed: true })
+        const high = impact?.level === 'cao' || impact?.level === 'nghiem-trong'
+        levels.set(t.id, impact ? { level: impact.level, failed: false, ...(high && { why: goiYOf(impact).chips[0]?.nhan }) } : { level: null, failed: true })
       } catch (e) {
         log.warn({ err: e, detail: (e as ErrorWithDetail).detail, task: t.id }, 'impact level unavailable')
         levels.set(t.id, { level: null, failed: true })

@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
+import vm from 'node:vm'
 
 const dir = new URL('../../../../platform/keycloak/themes/placetflow/login/', import.meta.url)
 const skip = existsSync(dir) ? false : 'platform/ is outside the Docker build context'
@@ -24,4 +25,37 @@ test('theme keeps the parent styles', { skip }, () => {
   assert.match(props, /^parent=keycloak\.v2$/m)
   assert.match(props, /^styles=.*css\/placetflow\.css$/m)
   assert.match(props, /^styles=css\/styles\.css /m)
+})
+
+test('every file the stylesheet and the properties name is in the theme', { skip }, () => {
+  const css = read(new URL('resources/css/placetflow.css', dir))
+  const files = [...css.matchAll(/url\(\.\.\/([^)]+)\)/g)].map(m => m[1])
+  assert.ok(files.length > 4)
+  const scripts = read(new URL('theme.properties', dir)).match(/^scripts=(.*)$/m)![1].split(' ')
+  assert.equal(scripts[0], 'js/frame.js', 'the other scripts read what it asked for')
+  for (const file of [...files, ...scripts]) assert.ok(existsSync(new URL(`resources/${file}`, dir)), file)
+})
+
+// The pages of Keycloak in the frame of the app: whose sign-in page this is, or PlacetFlow while the server does not answer.
+type Node = { className: string; textContent: string; children: Node[]; setAttribute(): void; appendChild(n: Node): void }
+async function frame(answer: () => Promise<unknown>) {
+  const node = (): Node => ({ className: '', textContent: '', children: [], setAttribute() {}, appendChild(n) { this.children.push(n) } })
+  const placed: Node[] = []
+  const main = { parentNode: { insertBefore: (n: Node) => { placed.push(n) } }, nextSibling: null }
+  const document = { readyState: 'complete', title: 'Đăng nhập', querySelector: () => main, createElement: node }
+  const window: { pfOrg?: Promise<unknown> } = {}
+  vm.runInNewContext(read(new URL('resources/js/frame.js', dir)), { window, document, fetch: answer })
+  await window.pfOrg
+  await new Promise(r => setImmediate(r))
+  return { title: document.title, texts: placed.flatMap(n => [n.textContent, ...n.children.map(c => c.textContent)]).filter(Boolean) }
+}
+test('the sign-in page carries the name of the organization', { skip }, async () => {
+  assert.deepEqual(await frame(async () => ({ ok: true, json: async () => ({ orgName: 'Ủy ban phường Mẫu' }) })), { title: 'Đăng nhập · Ủy ban phường Mẫu', texts: ['Ủ', 'Ủy ban phường Mẫu', 'Chạy bằng PlacetFlow'] })
+  for (const down of [async () => ({ ok: false }), async () => { throw new Error('down') }]) assert.deepEqual(await frame(down), { title: 'Đăng nhập', texts: ['PlacetFlow', 'Chạy bằng PlacetFlow'] })
+})
+
+test('what a person can meet on the way in is said in Vietnamese and without words of the machine', { skip }, () => {
+  const messages = Object.fromEntries(read(new URL('messages/messages_vi.properties', dir)).split('\n').filter(l => /^[\w.-]+=/.test(l)).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]))
+  for (const key of ['doClickHere', 'reauthenticate', 'password-display-name', 'invalidCodeMessage', 'invalidParameterMessage', 'invalidRedirectUriMessage', 'sessionLimitExceeded', 'pageNotFound', 'internalServerError', 'emailVerifyInstruction1']) assert.ok(messages[key], key)
+  assert.doesNotMatch(Object.values(messages).join('\n'), /SSO|passkey|WebAuthn|realm/)
 })

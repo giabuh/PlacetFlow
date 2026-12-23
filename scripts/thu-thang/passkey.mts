@@ -75,7 +75,7 @@ export async function decideWithPasskey({ base, user, password, taskId, decision
     const login = async () => {
       await page!.fill('#username', user); await page!.fill('#password', password); await page!.click('#kc-login'); await idle()
     }
-    // The landing page first (signed out), then Keycloak's own form.
+    // The front door first (signed out), then Keycloak's own form.
     await page.goto(`${base}/`); await idle()
     if (!(await page.locator('#password').count())) {
       const enter = page.getByText('Đăng nhập', { exact: true })
@@ -83,10 +83,10 @@ export async function decideWithPasskey({ base, user, password, taskId, decision
     }
     if (await page.locator('#password').count()) await login()
 
-    // First use: register the passkey on the "Passkey của tôi" page (Keycloak required action, then back).
+    // First use: register the passkey on the "Tài khoản và mật khẩu" page (Keycloak required action, then back).
     if (!known) {
-      await page.goto(`${base}/#/passkey`); await idle()
-      await page.getByRole('button', { name: /Đăng ký (thêm )?passkey/ }).click(); await idle()
+      await page.goto(`${base}/#/tai-khoan`); await idle()
+      await page.getByRole('button', { name: /Cài đặt trên máy này|Thêm thiết bị khác/ }).click(); await idle()
       if (await page.locator('#password').count()) await login()
       await page.locator('#registerWebAuthn').click()
       // Keycloak may ask for a label; registration is only done once the browser is back on the app (not under /auth).
@@ -106,12 +106,11 @@ export async function decideWithPasskey({ base, user, password, taskId, decision
     // The decision in the UI; a step that needs a passkey sends the browser to Keycloak and the page resumes it on return.
     const posted = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === `/api/tasks/${taskId}`)
     await page.goto(`${base}/#/viec/${encodeURIComponent(taskId)}`); await idle()
-    await page.locator('#f-decision').click()
-    await page.getByRole('option', { name: decision.label, exact: true }).click()
-    // An escalated request (sender not in the staff list) needs a reason for the exception, or the rule recheck sends it back.
+    await page.locator('[id^="quyet-dinh-"]').filter({ hasText: new RegExp(`^\\s*${decision.label}\\s*$`) }).click()
+    // An escalated request (sender not in the staff list) failed its rules: approving it needs a reason, or the rule recheck sends it back.
     if (await page.locator('#f-exceptionNote').count()) await page.fill('#f-exceptionNote', 'Duyệt ngoại lệ: người gửi chưa có trong danh sách nhân viên (thử nghiệm).')
     if (decision.comment && (await page.locator('#f-comment').count())) await page.fill('#f-comment', decision.comment)
-    await page.getByRole('button', { name: 'Xác nhận' }).click()
+    await page.locator('#gui-quyet-dinh').click()
     const button = page.locator('#authenticateWebAuthnButton')
     // One click per attempt: a second click while Keycloak checks the first assertion makes it "invalid". Retry only from the error page.
     const retry = page.getByRole('button', { name: 'Thử lại' })

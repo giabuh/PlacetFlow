@@ -206,19 +206,19 @@ try {
   check('staff: the step is done', (await call(ketoanTok, `/tasks/${staff!.id}`)).status !== 200)
   await ketoan.context.close()
 
-  // 4. The approver registers a passkey on /passkey.
+  // 4. The approver registers a passkey on /tai-khoan.
   const tp = await session('tp.mkt', { authenticator: true })
   const tpTok = await token('tp.mkt')
-  await go(tp.page, '#/passkey')
-  await tp.page.waitForSelector('text=Chưa đăng ký passkey', { timeout: 20_000 })
+  await go(tp.page, '#/tai-khoan')
+  await tp.page.waitForSelector('text=Chưa cài đặt', { timeout: 20_000 })
   await shot(tp.page, 'passkey-before')
-  await tp.page.getByRole('button', { name: 'Đăng ký passkey' }).click()
+  await tp.page.getByRole('button', { name: 'Cài đặt trên máy này' }).click()
   await tp.page.waitForSelector('#registerWebAuthn', { timeout: 20_000 })
   await shot(tp.page, 'passkey-keycloak')
   await tp.page.click('#registerWebAuthn')
   await tp.page.waitForURL((u) => u.origin === new URL(APP).origin && !u.pathname.startsWith('/auth'), { timeout: 30_000 })
-  await tp.page.waitForSelector('text=Đã đăng ký passkey', { timeout: 20_000 })
-    .then(() => check('passkey: tp.mkt registers one on /passkey', true), () => check('passkey: tp.mkt registers one on /passkey', false))
+  await tp.page.waitForSelector('text=Đã sẵn sàng', { timeout: 20_000 })
+    .then(() => check('passkey: tp.mkt registers one on /tai-khoan', true), () => check('passkey: tp.mkt registers one on /tai-khoan', false))
   await shot(tp.page, 'passkey-after')
 
   // 5. Guards through the API with a password token (acr pw).
@@ -233,7 +233,7 @@ try {
 
   // 6. The approval in the browser: step-up through Keycloak, then the decision is sent.
   await go(tp.page, `#/viec/${review!.id}`)
-  await tp.page.waitForSelector('#f-decision', { timeout: 20_000 })
+  await tp.page.waitForSelector('#quyet-dinh-duyet', { timeout: 20_000 })
   tp.page.on('response', async (r) => {
     if (!r.url().includes('/protocol/openid-connect/token')) return
     const t = (await r.json().catch(() => ({})) as { access_token?: string }).access_token
@@ -241,11 +241,11 @@ try {
   })
   const shows = await tp.page.locator('body').innerText()
   check('review: the reviewer sees the requester photos, location and signature', await tp.page.locator('img').count() >= 3 && /21[.,]0285/.test(shows), '')
-  await tp.page.focus('#f-decision')
-  await tp.page.keyboard.press('Enter') // opens the list on "Duyệt", the first choice
-  await tp.page.keyboard.press('Enter')
+  await tp.page.focus('#quyet-dinh-duyet')
+  await tp.page.keyboard.press('Enter') // opens its sheet
+  await tp.page.waitForSelector('#gui-quyet-dinh')
   await shot(tp.page, 'review-before-confirm')
-  await tp.page.getByRole('button', { name: 'Xác nhận' }).click()
+  await tp.page.click('#gui-quyet-dinh')
   // Keycloak asks for the passkey (the virtual authenticator answers), then the app sends the stored decision.
   for (let i = 0; i < 6 && new URL(tp.page.url()).origin === new URL(APP).origin && tp.page.url().includes('/auth/') === false; i++) {
     if (await tp.page.locator('#authenticateWebAuthnButton').count()) break

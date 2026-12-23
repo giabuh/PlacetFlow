@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { renderSfc } from '../../../../dev/render-sfc.mts'
+import { DEFAULT_TERMS } from '../../../core/terms.ts'
+import { whatToShow } from '../front.ts'
+
+const org = { orgName: 'Công ty Hòa Bình', terms: { ...DEFAULT_TERMS }, mau: null }
+const answers = (routes: Record<string, unknown>) => (async (path: string) => {
+  if (!(path in routes)) return new Response('', { status: 404 })
+  if (routes[path] instanceof Error) throw routes[path]
+  return Response.json(routes[path])
+}) as unknown as typeof fetch
+const service = { ma: 'ho-tich', ten: 'Hộ tịch', moCua: true, gioMo: '07:30', gioDong: '17:00', conTuXa: 5 }
+
+test('only a demo installation shows the page about PlacetFlow, with the sample that runs there', async () => {
+  const samples = { truong: { org: 'Trường mẫu' }, 'doanh-nghiep': { org: 'Công ty mẫu' } }
+  const show = (o: unknown, more = {}) => whatToShow(answers({ '/public/to-chuc': o, ...more }))
+  assert.equal((await show(org, { '/landing/mau.json': samples })).sample, null)
+  assert.equal((await show({ ...org, mau: 'truong' }, { '/landing/mau.json': samples })).sample!.org, 'Trường mẫu')
+  assert.equal((await show({ ...org, mau: 'truong' })).sample, null, 'without the file it is the front door')
+  assert.deepEqual(await show(new TypeError('Failed to fetch')), { org: null, sample: null })
+})
+
+test('the front door: the organization, one main button, a paper to check, and nothing about a number without a public service', async () => {
+  const html = await renderSfc('features/front/FrontDoor.vue', { org, login: () => {}, services: async () => [] })
+  assert.match(html, /<h1[^>]*>Công ty Hòa Bình<\/h1>/)
+  assert.equal(html.match(/bg-blue text-canvas hover/g)!.length, 1)
+  assert.ok(html.includes('Kiểm tra một văn bản') && html.includes('Chạy bằng PlacetFlow'))
+  assert.doesNotMatch(html, /Docker|BPMN|Lấy số|OLP/)
+})
+
+test('signing in, taking a number, and a server that does not answer', async () => {
+  let signedIn = 0
+  const page = await mountSfc('features/front/FrontDoor.vue', { org, login: () => { signedIn++ }, services: async () => [service] })
+  await page.click('login')
+  assert.equal(signedIn, 1)
+  assert.ok(page.find((p) => p.href === '/dich-vu'))
+  assert.match(page.text, /Lấy số thứ tự/)
+  page.unmount()
+  const down = await mountSfc('features/front/FrontDoor.vue', { org: null, login: () => {}, services: async () => { throw new Error('down') } })
+  assert.match(down.text, /Chưa kết nối được máy chủ/)
+  assert.equal(down.find((p) => p.href === '/dich-vu'), null)
+  assert.ok(down.el('login'), 'signing in is still offered')
+  down.unmount()
+})
+
+test('a code opens its page; a wrong one is explained under the field and loses nothing', async () => {
+  const opened: string[] = []
+  const page = await mountSfc('features/documents/PaperCodeForm.vue', { open: (path: string) => { opened.push(path) } })
+  await page.input('paper-code', 'VB-2026-3F9A')
+  await page.press('Kiểm tra')
+  assert.match(page.text, /mã rút gọn/)
+  assert.equal(page.need('paper-code').props['aria-invalid'], 'true')
+  assert.equal(page.focused, 'paper-code')
+  await page.input('paper-code', '1b4e28ba-2fa1-11d2-883f-0016d3cca427')
+  assert.doesNotMatch(page.text, /mã rút gọn/)
+  await page.press('Kiểm tra')
+  assert.deepEqual(opened, ['/v/1b4e28ba-2fa1-11d2-883f-0016d3cca427'])
+  page.unmount()
+})

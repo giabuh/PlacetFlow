@@ -41,7 +41,7 @@ const SIG = '0b6f3c1e-2d4a-4b8c-9e1f-3a5b7c9d1e2f/ky.png'
 type StepUpState = {
   user: AuthUser
   writes: string[]
-  seals: Array<{ noi_dung: { xacThuc?: unknown; thietBi?: Record<string, unknown>; request?: unknown } }>
+  seals: Array<{ noi_dung: { xacThuc?: unknown; thietBi?: Record<string, unknown>; request?: unknown; decider?: unknown } }>
   task: Record<string, unknown>
   xml: string
   vars: Record<string, unknown>
@@ -52,7 +52,9 @@ type StepUpState = {
   reads?: number
   getFile?: (k: string) => Promise<Response>
   unreadable?: boolean
+  staff?: Array<{ ho_ten: string }>
   completeFails?: number | boolean
+  completed?: { variables: Array<{ name: string; value: unknown }> }
   extraProps?: Record<string, unknown>[]
 }
 
@@ -71,6 +73,7 @@ async function fixture(t: TestContext, o: Partial<StepUpState> = {}) {
           const code = typeof state.completeFails === 'number' ? state.completeFails : 500
           throw Object.assign(new Error('x'), { detail: `POST -> ${code} {}` })
         }
+        if (path === '/workflow/runtime/tasks/t1') state.completed = opts.body as StepUpState['completed']
         state.writes.push(path); if (path === '/data/rpc/ghi_hop_den') state.seals.push((opts.body as { p: StepUpState['seals'][number] }).p); return null as T
       }
       if (path.includes('/identitylinks')) return [{ type: 'candidate', group: 'tp' }] as T
@@ -81,6 +84,7 @@ async function fixture(t: TestContext, o: Partial<StepUpState> = {}) {
       if (path.startsWith('/workflow/runtime/process-instances/')) return { processDefinitionId: 'qt:1:x' } as T
       if (path.startsWith('/workflow/form/form-data?processDefinitionId')) return { formProperties: [] } as T
       if (path.startsWith('/workflow/query/tasks')) return { data: [] } as T
+      if (path === '/data/ns_can_bo?select=ho_ten&ma_cb=eq.tp' && state.staff) return state.staff as T
       throw new Error(`unexpected ${path}`)
     } })
   t.after(() => app.close())
@@ -115,6 +119,19 @@ test('a passkey step: a fresh token decides once, the seal holds xacThuc and the
   const again = await post('/api/tasks/t1', { values: { decision: 'duyet' } })
   assert.equal(again.statusCode, 401)
   assert.deepEqual(state.writes, [])
+})
+
+test('the seal and the trail take the name of the staff list, never the one in the token', async (t) => {
+  // tp called themself the director in Keycloak; the list knows better. Without a record, or when it cannot be read, the login stands.
+  for (const [staff, name] of [[[{ ho_ten: 'Hoàng Thu Hà' }], 'Hoàng Thu Hà'], [[], 'tp'], [undefined, 'tp']] as const) {
+    const { state, post } = await fixture(t, { staff: staff as StepUpState['staff'] })
+    state.user = { ...state.user, name: 'Đỗ Minh Quân', firstName: 'Minh Quân', lastName: 'Đỗ', sid: `ten-${name}-${staff?.length}` }
+    const res = await post('/api/tasks/t1', { values: { decision: 'duyet' } })
+    assert.equal(res.statusCode, 200, res.body)
+    assert.deepEqual(state.seals[0].noi_dung.decider, { username: 'tp', name })
+    const trail = JSON.parse(state.completed!.variables.find((v) => v.name === 'approvalTrail')!.value as string)
+    assert.deepEqual([trail[0].by, trail[0].byName], ['tp', name])
+  }
 })
 
 test('an unreadable stored file is recorded as khong-doc-duoc and never blocks the decision', async (t) => {

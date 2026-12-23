@@ -112,7 +112,7 @@ export const systemStatus = () => ({
 const PORTAL_APPS = [
   { id: 'chat', name: 'Chat', description: 'Trao đổi theo phòng ban và nhận thông báo việc từ bot PlacetFlow', url: '/chat/oauth/gitlab/login', icon: 'chat', external: true, roles: ['*'] },
   { id: 'mcp', name: 'Kết nối trợ lý AI', description: 'Dùng PlacetFlow từ Claude hoặc ChatGPT bằng tài khoản của bạn', url: '#/ket-noi-ai', icon: 'app', external: false, roles: ['*'] },
-  { id: 'tai-khoan', name: 'Tài khoản của tôi', description: 'Đổi mật khẩu và xem các phiên đăng nhập một lần đang mở', url: '/auth/realms/placetflow/account/', icon: 'account', external: true, roles: ['*'] },
+  { id: 'tai-khoan', name: 'Tài khoản và mật khẩu', description: 'Đổi mật khẩu, đăng ký vân tay hoặc khuôn mặt để xác nhận', url: '#/tai-khoan', icon: 'account', external: false, roles: ['*'] },
 ]
 export const apps = (who = 'ctsv') => ({
   apps: PORTAL_APPS
@@ -388,7 +388,7 @@ export function timeline(pid: string) {
     documentId, paper: news ? { revoked: news.revoked, note: paperNote(news, {}) } : null, steps, progress: progressOf(steps), events, seals,
     // The open step has waited since the last thing that happened (the BFF reads the task's createTime).
     waitingSince: waiting, overdue: waiting !== null && Date.now() - Date.parse(waiting) >= 72 * 3600e3,
-    sent, resend: again ? resendOf(r.process_key, vars) : null, canWithdraw: !r.done && !p.trail.length,
+    sent, guidance: r.guidance, resend: again ? resendOf(r.process_key, vars) : null, canWithdraw: !r.done && !p.trail.length,
   }
 }
 
@@ -406,10 +406,12 @@ export type MockTask = {
   processDefinitionId: string; mode: 'staff' | 'review' | 'supplement'
   id: string; name: string; taskDefinitionKey: string; createTime: string;
   escalation: string | null; ownRequest: boolean; impactLevel: ImpactLevel | null; impactFailed: boolean; review: boolean;
+  impactWhy: string | null; initiatorName: string | null; amount: number | null; overdue: boolean
   title: string; initiator: string; aiVerdict: string; aiBy?: 'ai' | 'luat'; processKey: string; process: string;
 }
 const reviewTask = (id: string, name: string, key: string, hoursAgo: number, rest: Pick<MockTask, 'title' | 'initiator' | 'aiVerdict' | 'processKey' | 'process'> & Partial<MockTask>): MockTask =>
-  ({ id, name, mode: 'review', processDefinitionId: `${rest.processKey}:1:mock`, taskDefinitionKey: key, createTime: ago(hoursAgo), escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, review: true, ...rest })
+  ({ id, name, mode: 'review', processDefinitionId: `${rest.processKey}:1:mock`, taskDefinitionKey: key, createTime: ago(hoursAgo), escalation: null, ownRequest: false, impactLevel: null, impactWhy: null, impactFailed: false, review: true,
+    initiatorName: PEOPLE[rest.initiator] ?? null, amount: null, overdue: hoursAgo >= 72, ...rest })
 
 // GET /api/tasks/:id/impact for the tờ trình tasks, computed by the server's own impactOf over a small graph of Phòng Hành
 // chính - Tổng hợp: a budget of 50.000.000 đ with 18.500.000 đ approved this year, and one supplier that two departments
@@ -638,27 +640,31 @@ export const lienThongBanDo = () => ({
 // GET /api/lien-thong/cua-toi for a viewer who uploads no file here; GET /api/admin/lien-thong/nguon with nothing left to register.
 export const lienThongCuaToi = () => ({ nguon: [], donVi: [], nhanSu: [], concepts: {} })
 
-const leveled = (t: MockTask): MockTask => (IMPACT_REQUESTS[t.id] ? { ...t, impactLevel: impact(t.id).level } : t)
+const leveled = (t: MockTask): MockTask => {
+  if (!IMPACT_REQUESTS[t.id]) return t
+  const { level, goiY } = impact(t.id)
+  return { ...t, impactLevel: level, impactWhy: level === 'cao' || level === 'nghiem-trong' ? goiY.chips[0]!.nhan : null, amount: instanceVars(t).soTien as number }
+}
 
 export const tasks = (who = 'ctsv'): MockTask[] => inboxOf(who).map(withBy)
 function inboxOf(who: string): MockTask[] {
   if (who === 'staff') {
     return ['An', 'Bình'].map((name, i) => ({
       id: `task-staff-${i}`, mode: 'staff', processDefinitionId: 'tuyen-sinh:1:mock', name: 'Xếp lớp', taskDefinitionKey: 'xepLop', createTime: ago(2 + i),
-      title: `TS-00${i + 1} · Nguyễn Minh ${name}`, initiator: 'phong.tuyensinh', aiVerdict: '', escalation: null,
+      title: `TS-00${i + 1} · Nguyễn Minh ${name}`, initiator: 'phong.tuyensinh', initiatorName: null, amount: null, overdue: false, impactWhy: null, aiVerdict: '', escalation: null,
       ownRequest: false, impactLevel: null, impactFailed: false, review: false, processKey: 'tuyen-sinh', process: 'Tiếp nhận học viên',
     }))
   }
   if (who === 'sv') {
     return [{ id: 'task-supp', mode: 'supplement', processDefinitionId: 'xac-nhan-sinh-vien:1:mock', name: SUPPLEMENT_XN, taskDefinitionKey: 'supplement', createTime: new Date().toISOString(),
-      title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: USERS.sv.preferred_username, aiVerdict: 'can-luu-y', escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, review: false,
+      title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: USERS.sv.preferred_username, initiatorName: 'Nguyễn Văn An', amount: null, overdue: false, impactWhy: null, aiVerdict: 'can-luu-y', escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, review: false,
       processKey: 'xac-nhan-sinh-vien', process: NAME['xac-nhan-sinh-vien'] }]
   }
   if (who === 'tp') {
     const base = { processKey: 'duyet-to-trinh', process: NAME['duyet-to-trinh'] }
     return [
       reviewTask('task-tp1', 'Trưởng phòng duyệt', 'tpReview', 3, { ...base, title: 'Tờ trình mua máy chiếu phòng B2.04', initiator: 'nv.hcth', aiVerdict: 'hop-le' }),
-      reviewTask('task-tp2', 'Trưởng phòng duyệt', 'tpReview', 26, { ...base, title: 'Tờ trình sửa điều hòa phòng họp tầng 3', initiator: 'nv.hcth', aiVerdict: 'can-luu-y' }),
+      reviewTask('task-tp2', 'Trưởng phòng duyệt', 'tpReview', 26, { ...base, title: 'Tờ trình sửa điều hòa phòng họp tầng 3', initiator: 'nv.hcth', aiVerdict: 'khong-du-dieu-kien' }),
       reviewTask('task-tp3', 'Trưởng phòng duyệt', 'tpReview', 50, { ...base, title: 'Tờ trình mua văn phòng phẩm quý 4', initiator: 'nv.hcth', aiVerdict: 'hop-le' }),
       ...[['task-hc1', 9, 'Đề nghị cấp thẻ gửi xe cho cán bộ mới', 'nv.qtvt', 'hop-le'] as const,
         ['task-hc2', 30, 'Đề nghị mượn hội trường cho buổi sinh hoạt câu lạc bộ', 'gv.binh', 'can-luu-y'] as const].map(([id, hours, title, initiator, aiVerdict]) =>
@@ -676,7 +682,7 @@ function inboxOf(who: string): MockTask[] {
     const base = { processKey: 'duyet-to-trinh', process: NAME['duyet-to-trinh'] }
     return [
       reviewTask('task-bgd1', 'Ban Giám đốc duyệt', 'bgdReview', 5, { ...base, title: 'Tờ trình xây dựng phòng thực hành mạng', initiator: 'nv.hcth', aiVerdict: 'hop-le', escalation: 'Số tiền vượt ngưỡng Trưởng phòng duyệt.' }),
-      reviewTask('task-bgd2', 'Ban Giám đốc duyệt', 'bgdReview', 29, { ...base, title: 'Tờ trình thuê đơn vị bảo trì thang máy', initiator: 'nv.qtvt', aiVerdict: 'can-luu-y', escalation: 'Số tiền vượt định mức còn lại của đơn vị.' }),
+      reviewTask('task-bgd2', 'Ban Giám đốc duyệt', 'bgdReview', 29, { ...base, title: 'Tờ trình thuê đơn vị bảo trì thang máy', initiator: 'nv.qtvt', aiVerdict: 'khong-du-dieu-kien', escalation: 'Số tiền vượt định mức còn lại của đơn vị.' }),
     ].map(leveled)
   }
   return CTSV_QUEUE.map((_, i) => reviewTask(`task-${i + 1}`, 'Phòng CTSV duyệt', 'ctsvReview', TASK_AGES[i], {
@@ -730,7 +736,7 @@ function instanceVars(row: MockTask): Record<string, unknown> {
       revisionHistory: JSON.stringify([revision(30, ASKED, CHANGES, row.initiator)]), supplementChanges: JSON.stringify(CHANGES),
       ...looked('sv', true, { student_id: row.initiator, full_name: PEOPLE[row.initiator], class_name: 'DH22CNTT1', faculty: 'Công nghệ thông tin', status: 'dang-hoc', disciplined: false }),
       ...looked('hm', true, { student_id: row.initiator, so_giay_vay_von: 1, so_giay_nvqs: 0 }),
-      ...rule('Đã dùng hết 1 giấy vay vốn trong học kỳ') }
+      ...rule(row.aiVerdict === 'khong-du-dieu-kien' ? 'Đã dùng hết 1 giấy vay vốn trong học kỳ' : null) }
   }
   if (row.taskDefinitionKey === 'tpReview') {
     const ok = row.id !== 'task-tp2'
@@ -743,7 +749,7 @@ function instanceVars(row: MockTask): Record<string, unknown> {
   if (row.taskDefinitionKey === 'bgdReview') {
     const unit = row.initiator === 'nv.qtvt' ? 'qtvt' : 'hcth'
     return { ...own, hangMuc: 'dich-vu', soTien: 84000000, note: '', attachment: 'f3/bao-gia.pdf',
-      ...staff(row.initiator, unit, null, 'Chuyên viên', `tp-${unit}`), ...budget(unit), ...rule('Số tiền vượt định mức còn lại của đơn vị') }
+      ...staff(row.initiator, unit, null, 'Chuyên viên', `tp-${unit}`), ...budget(unit), ...rule(row.aiVerdict === 'hop-le' ? null : 'Số tiền vượt định mức còn lại của đơn vị') }
   }
   if (row.taskDefinitionKey === 'hcthReview') {
     // de-nghi-khac declares no lookup and no screening rule: the reviewer reads the request and the AI opinion only.
@@ -765,12 +771,12 @@ export function taskDetail(id: string) {
     ...row, id, processInstanceId: 'ho-so-' + id, details: [{ id: 'title', name: 'Học viên', value: row.title }, { id: 'phone', name: 'Số điện thoại gia đình', value: '0900000000' }],
     form: [{ id: 'lop', name: 'Tên lớp', type: 'string', required: true, readable: true, writable: true, value: '' },
       { id: 'soBuoi', name: 'Số buổi mỗi tuần', type: 'long', required: true, readable: true, writable: true, value: '' }],
-    ownRequestNote: whoDecides(undefined), staffData: [], linked: [], ghi: [], rule: null, needsPasskey: false, ai: null, revisions: [], changes: [], expense: false,
+    amount: null, ownRequestNote: whoDecides(undefined), staffData: [], linked: [], ghi: [], rule: null, needsPasskey: false, ai: null, revisions: [], changes: [], expense: false,
   }
   const v = instanceVars(row)
   const review = row.taskDefinitionKey !== 'supplement'
   return {
-    id, processDefinitionId: row.processDefinitionId, processInstanceId: 'ho-so-' + id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator as string, ownRequest: false, ownRequestNote: whoDecides(undefined),
+    id, processDefinitionId: row.processDefinitionId, processInstanceId: requests().find((r) => r.taskId === id)?.process_instance_id ?? 'ho-so-' + id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator as string, initiatorName: PEOPLE[v.initiator as string] ?? null, amount: (v.soTien as number | undefined) ?? null, ownRequest: false, ownRequestNote: whoDecides(undefined),
     form: filled(review ? TASK_FORM[row.taskDefinitionKey] : START_FORM[row.processKey], v, review),
     details: details(row.processKey, v),
     ai: review && v.aiVerdict ? { verdict: v.aiVerdict as string, review: v.aiReview as string, by: byOf(v.aiVerdict) } : null,
@@ -889,7 +895,7 @@ export function uploadedKey(files: { name: string; content: string }[]): string 
 // de-nghi-khac declares no screening rule.
 const SCREENED = new Set(['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh'])
 const processOf = (processId: string) => processes.find((p) => p.id === processId) ?? processes[0]
-export function preflight(processId: string, values: Record<string, unknown>) {
+export function preflight(processId: string, values: Record<string, unknown>, rulesOnly = false) {
   const p = processOf(processId)
   const draft = validateDraft(p.fields, values)
   const nextSteps = draft.missing.map((f) => `Hãy bổ sung ${f.name!.toLowerCase()}.`)
@@ -897,12 +903,15 @@ export function preflight(processId: string, values: Record<string, unknown>) {
     const review = SCREENED.has(p.key) ? 'Điền đủ các mục bắt buộc để kiểm tra điều kiện.' : 'Chưa có bước kiểm tra trước cho quy trình này.'
     return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, by: 'luat', nextSteps }
   }
-  const rule = { ok: true, reasons: [] as string[] }
+  // "vượt" in the content fails the rule, to see what the sender is told.
+  const failing = /vượt/i.test(String(draft.values.title ?? ''))
+  const rule = { ok: !failing, reasons: failing ? ['Đã dùng hết hạn mức giấy loại này trong học kỳ.'] : [] as string[] }
   const note = String(draft.values.note ?? '')
-  const ai = !model.on ? null : /gửi|người nhận|công ty/i.test(note) ? { flag: true, reason: 'Ghi chú xin gửi giấy cho người nhận ngoài trường.' } : { flag: false, reason: '' }
+  const ai = rulesOnly ? undefined : !model.on ? null : /gửi|người nhận|công ty/i.test(note) ? { flag: true, reason: 'Ghi chú xin gửi giấy cho người nhận ngoài trường.' } : { flag: false, reason: '' }
   const verdict = verdictFrom(rule, ai)
+  if (failing) nextSteps.push('Điều kiện trong hồ sơ hiện chưa đạt. Hãy liên hệ đơn vị xử lý để kiểm tra hoặc làm rõ.')
   if (ai?.flag) nextSteps.push('Hãy kiểm tra lại nội dung theo cảnh báo; người duyệt sẽ quyết định.')
-  if (ai === null) nextSteps.push('Bạn có thể gửi đề nghị ngay.')
+  if (ai === null && !failing) nextSteps.push('Bạn có thể gửi đề nghị ngay.')
   return { missing: draft.missing, rule, ai, ...verdict, nextSteps }
 }
 

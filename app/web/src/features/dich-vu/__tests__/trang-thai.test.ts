@@ -10,7 +10,7 @@ test('one sentence per state', () => {
   assert.equal(canhCua(p({ truoc: 6 })).cau, 'Còn 6 người trước bạn')
   assert.equal(canhCua(p({ truoc: 0 })).cau, 'Sắp đến lượt bạn')
   assert.equal(canhCua(p({})).cau, 'Bạn đang trong hàng chờ')
-  assert.deepEqual(canhCua(p({ truoc: 6, uocTinhPhut: 20 })).phu, ['Chờ khoảng 20 phút', 'Mời bạn ngồi chờ. Trang này tự cập nhật.'])
+  assert.deepEqual(canhCua(p({ truoc: 6, uocTinhPhut: 20 })).phu, ['Chờ khoảng 20 phút', 'Giữ trang này mở để được báo khi đến lượt. Nếu đang ở nơi khác, hãy có mặt trước khi đến lượt.'])
   assert.equal(canhCua(p({ trangThai: 'duoc-goi', quay: 'Quầy 3' })).cau, 'Mời bạn đến Quầy 3')
   assert.equal(canhCua(p({ trangThai: 'dang-xu-ly' })).cau, 'Hồ sơ đang được xử lý. Mời bạn ngồi chờ, số của bạn sẽ được gọi lại.')
   assert.deepEqual(canhCua(p({ trangThai: 'dang-xu-ly', truoc: 3, uocTinhPhut: 10 })).phu, [], 'no figure while the file is being handled')

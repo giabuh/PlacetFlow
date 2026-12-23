@@ -73,6 +73,7 @@ if (!chromium) {
   process.exit(2)
 }
 
+const PAPER = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'
 const BASE = process.env.BASE ?? 'http://localhost:5173'
 const SHOTS_NOW = process.env.SHOTS_NOW
 const SHOT_OPTS = SHOTS_NOW ? { animations: 'disabled' } : {}
@@ -338,12 +339,12 @@ async function behaviour(browser: PwBrowser): Promise<void> {
 
   page = await open(browser, `?as=sv${routeOf('overview')}`, 1440)
   await clickNav(page, 'Tạo đề nghị')
-  await page.getByRole('button', { name: 'Gửi đề nghị: Giấy xác nhận sinh viên' }).click()
+  await page.locator('#create-xac-nhan-sinh-vien').click()
   await settle(page)
   await page.locator('#f-title').fill('Giữ lại khi chuyển trang')
   await clickNav(page, TITLES.mine)
   await clickNav(page, 'Tạo đề nghị')
-  await page.getByRole('button', { name: 'Gửi đề nghị: Giấy xác nhận sinh viên' }).click()
+  await page.locator('#create-xac-nhan-sinh-vien').click()
   await settle(page)
   report((await page.locator('#f-title').inputValue().catch(() => '')) === 'Giữ lại khi chuyển trang', 'biểu mẫu đang điền còn nguyên khi quay lại')
   await page.close()
@@ -528,7 +529,7 @@ async function behaviour(browser: PwBrowser): Promise<void> {
   const none = ACCOUNTS.find((as) => !startable(as).length)
   page = await open(browser, `?as=${none}${routeOf('catalog')}`, 1440)
   const noCreate = async () => !(await page.getByRole('banner').getByRole('button', { name: /Tạo đề nghị/ }).count())
-  report((await page.getByText('Hiện chưa có quy trình nào bạn được gửi đề nghị.').count()) === 1 && (await noCreate()),
+  report((await page.getByText('Hiện chưa có đề nghị nào bạn gửi được.').count()) === 1 && (await noCreate()),
     `${none} ${routeOf('catalog')}: báo chưa có quy trình được gửi, không có "Tạo đề nghị"`)
   const someKey = requests()[0].process_key
   await page.goto(`${BASE}/?as=${none}${routeOf('start', { key: someKey })}`)
@@ -663,14 +664,14 @@ async function anchorCases(browser: PwBrowser, w: number, h: number): Promise<vo
     const asked: string[] = []
     await page.addInitScript(([key, value]: [string, Remembered | null]) => { if (value && !sessionStorage.getItem('seeded')) { localStorage.setItem(key, JSON.stringify(value)); sessionStorage.setItem('seeded', '1') } }, [KEY, memory])
     await page.route('**/public/verify/**', (route) => { asked.push(route.request().url()); return route.fulfill({ json: body }) })
-    await page.goto(`${BASE}/verify.html${search}`)
+    await page.goto(`${BASE}/v/${PAPER}${search}`)
     await settle(page)
     await shoot(page, `verify-${name}-${w}`, `verify/${name}/${w}`)
     if (w === 1440 && name === 'hop-le-moc') report(await page.evaluate((key: string) => JSON.parse(localStorage.getItem(key)!).seq, KEY) === DAU_SO.seq, 'verify/hop-le-moc: mốc nhớ chuyển sang #128')
     if (w === 1440 && name === 'nguoi-nhan-khac') {
       const text = await page.locator('body').innerText()
       report(text.includes('Người nhận') && text.includes('Không có thông tin'), 'verify/nguoi-nhan-khac: trang có "Người nhận" và "Không có thông tin"')
-      report(!text.includes('Sinh viên'), 'verify/nguoi-nhan-khac: trang không có "Sinh viên"')
+      report(!text.includes('Mã người nhận'), 'verify/nguoi-nhan-khac: trang không có "Mã người nhận"')
     }
     if (name === 'khong-xac-minh-nho') {
       const stored = () => page.evaluate((key: string) => JSON.parse(localStorage.getItem(key) ?? 'null') as { seq: number } | null, KEY)
@@ -679,6 +680,7 @@ async function anchorCases(browser: PwBrowser, w: number, h: number): Promise<vo
         report(!(await page.locator('body').innerText()).includes('Ngày cấp') && (await page.locator('input[type=file]').count()) === 0, 'verify/khong-xac-minh-nho: không có thông tin giấy, không có ô đối chiếu file')
         report(asked[0].includes('nho=150.'), 'verify/khong-xac-minh-nho: lời gọi đầu gửi nho=150.')
       }
+      await page.getByText('Chi tiết kỹ thuật').click()
       await page.getByRole('button', { name: 'Quên mốc đã nhớ trên máy này' }).click()
       await settle(page)
       if (w === 1440) report((await stored())?.seq === 150 && asked.length === 1 && (await page.getByRole('button', { name: 'Xóa mốc và kiểm tra lại' }).isVisible()), 'verify/khong-xac-minh-nho: bấm quên lần đầu chưa xóa, mốc vẫn là #150 và nút "Xóa mốc và kiểm tra lại" hiện ra')
@@ -705,21 +707,20 @@ async function canvasChecks(browser: PwBrowser): Promise<void> {
   await shoot(page, 'canvas-open-1440', 'Khung vẽ/mở quy trình')
   await page.close()
 
-  // The request tracking page shows a stepper with arrows (no FlowDiagram) and highlights the current step in blue.
+  // The page of a request shows its steps as one line down the page (no FlowDiagram) and highlights the current step.
   page = await open(browser, `?as=sv${routeOf('track', { id: TRACKED })}`, 1440)
   const stepRing = await page.evaluate(() => {
     const hasDiagram = !!document.querySelector('[role="group"][tabindex="0"] svg')
-    const current = document.querySelector('[aria-current="step"] > div')
-    const plain = document.querySelector('li:not([aria-current="step"]) > div')
-    const arrows = [...document.querySelectorAll('li span[aria-hidden="true"]')].filter((s) => s.textContent!.trim() === '→').length
+    const current = document.querySelector('[aria-current="step"] > div > span')
+    const plain = document.querySelector('li:not([aria-current="step"]) > div > span')
     if (!current || !plain) return null
     const paint = (n: Element, prop: 'backgroundColor' | 'borderColor') => getComputedStyle(n)[prop]
-    return { hasDiagram, arrows, fill: paint(current, 'backgroundColor'), border: paint(current, 'borderColor'), plainFill: paint(plain, 'backgroundColor'), plainBorder: paint(plain, 'borderColor') }
+    return { hasDiagram, fill: paint(current, 'backgroundColor'), border: paint(current, 'borderColor'), plainFill: paint(plain, 'backgroundColor'), plainBorder: paint(plain, 'borderColor') }
   }).catch(() => null)
-  report(!!stepRing && !stepRing.hasDiagram && stepRing.arrows > 0 && stepRing.border !== stepRing.plainBorder && stepRing.fill !== stepRing.plainFill,
-    `Đề nghị: thanh bước có mũi tên, không vẽ sơ đồ khối và tô nổi bước hiện tại (${stepRing?.fill} / ${stepRing?.border})`)
+  report(!!stepRing && !stepRing.hasDiagram && stepRing.border !== stepRing.plainBorder && stepRing.fill !== stepRing.plainFill,
+    `Đề nghị: dãy bước không vẽ sơ đồ khối và tô nổi bước hiện tại (${stepRing?.fill} / ${stepRing?.border})`)
   // The seal link is for leaders (the black box refuses everyone else); the requester sees the badge only.
-  report(await page.locator('a[href^="#/hop-den/"]').count() === 0, 'Đề nghị: người gửi thấy nhãn niêm phong, không thấy liên kết sang Hộp đen')
+  report(await page.locator('a[href^="#/hop-den/"]').count() === 0, 'Đề nghị: người gửi không thấy liên kết sang Hộp đen')
   await page.close()
 
   page = await newPage(browser, { viewport: { width: 1440, height: 900 } })
@@ -739,7 +740,7 @@ async function canvasChecks(browser: PwBrowser): Promise<void> {
   await page.close()
 
   page = await open(browser, `?as=sv&staleForm=1${routeOf('start', { key: startable('sv')[0].key })}`, 1440)
-  await page.getByRole('button', { name: 'Kiểm tra trước khi gửi' }).click()
+  await page.getByRole('button', { name: 'Gửi đề nghị' }).click()
   await settle(page)
   report(await page.getByText('Biểu mẫu vừa được cập nhật').isVisible(), 'Đề nghị: phiên bản mới giữ biểu mẫu và báo lại')
   await page.close()
@@ -929,7 +930,7 @@ try {
       for (const status of ['hop-le', 'het-han', 'da-thu-hoi', 'khong-ton-tai']) {
         const page = await newPage(browser, { viewport: { width: w, height: h } })
         await page.route('**/public/verify/**', (route) => route.fulfill({ json: withFixedNow(() => verify(status)) }))
-        await page.goto(`${BASE}/verify.html`)
+        await page.goto(`${BASE}/v/${PAPER}`)
         await settle(page)
         await shoot(page, `verify-${status}-${w}`, `verify/${status}/${w}`)
         await page.close()

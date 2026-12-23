@@ -777,13 +777,15 @@ export type TaskImpactResponse = {
 export type ImpactSummaryResponse = { dau: string; summary: NarrateResult }
 
 // What of the impact was on the decider's screen, sealed with the decision: shown, not on the screen yet, other figures than
-// the server can vouch for, or not known (decided away from the case page: in bulk, in chat, through an assistant).
+// the server can vouch for (also none, though it had sent them), or not known (decided away from the case page: in bulk, in chat,
+// through an assistant).
 export type HienThi = 'da-hien' | 'chua-hien' | 'khong-khop' | 'khong-ro'
 
 export type ImpactLevelResult = {
   level: ImpactLevel | null
   failed: boolean
-  budget?: { key: string; remaining: number; amount: number } // what batch approval adds up, for one unit and year
+  why?: string // of a high level: the worst signal, in the words of the suggestion
+  budget?: { key: string; limit: number; remaining: number; amount: number } // what batch approval adds up, for one unit and year
 }
 
 // --- phieu.ts / phieu-gui.ts / lien-thong.ts / lien-thong-routes.ts ---

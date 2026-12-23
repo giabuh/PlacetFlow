@@ -4,6 +4,7 @@
 // refuses tokens without the openid scope, and asking for that scope switches Mattermost to its paid OpenID provider.
 
 import type { FastifyInstance } from 'fastify'
+import type { RecordName } from '../org/record-name.ts'
 import type { ChatUserResponse, GitlabUserInput } from './types.ts'
 
 // Mattermost usernames: lowercase, start with a letter, at most 22 characters.
@@ -25,16 +26,14 @@ export function gitlabUser(user: GitlabUserInput): ChatUserResponse {
   const hex = String(user.id ?? '').replace(/-/g, '')
   if (!/^[0-9a-f]{32}$/i.test(hex)) throw new Error('token has no Keycloak user id')
   const username = mmUsername(user.username)
-  // Mattermost splits `name` at the first space into first and last name and shows "first last": family name first
-  // keeps the Vietnamese order (Nguyễn Văn An).
-  const name = [user.lastName, user.firstName].filter(Boolean).join(' ') || user.name || username
   // Mattermost requires an email; email notifications are off, so a placeholder only has to be well formed.
   const email = user.email || `${username}@users.invalid`
-  return { id: parseInt(hex.slice(0, 13), 16), username, email, name }
+  // Mattermost splits `name` at the first space into first and last name and shows "first last": family name first
+  // keeps the Vietnamese order (Nguyễn Văn An).
+  return { id: parseInt(hex.slice(0, 13), 16), username, email, name: user.name || username }
 }
 
-export function chatRoutes(app: FastifyInstance, ctx?: unknown): void
-export function chatRoutes(app: FastifyInstance): void {
+export function chatRoutes(app: FastifyInstance, { recordName }: { recordName: RecordName }): void {
   // Called by Mattermost (server to server) with the token Keycloak issued to the placetflow-chat client.
-  app.get('/api/chat/user', async (req): Promise<ChatUserResponse> => gitlabUser(req.user))
+  app.get('/api/chat/user', async (req): Promise<ChatUserResponse> => gitlabUser({ ...req.user, name: await recordName(req.user.username) }))
 }

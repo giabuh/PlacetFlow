@@ -466,7 +466,9 @@ test('mock task details have the BFF shape: reviews with linked data and a rule,
 })
 
 test('the mock inbox has the BFF shape', async () => {
-  const reals = [...await realAll('ctsv', ['/api/tasks']), ...await realAll('sv', ['/api/tasks']), ...await realAll('tp', ['/api/tasks'])]
+  const reals = [...await realAll('ctsv', ['/api/tasks']), ...await realAll('sv', ['/api/tasks']), ...await realAll('tp', ['/api/tasks'])] as Record<string, unknown>[][]
+  // None of these cases weighs enough to be explained; the words of a high level are held in ekg/__tests__/service.test.ts.
+  reals.push([{ ...reals[2]![0], impactWhy: 'Ngân sách 109% sau khoản này' }])
   sameShape(reals, ['ctsv', 'sv', 'tp', 'qtdt', 'lead'].map((u) => F.tasks(u)))
 })
 

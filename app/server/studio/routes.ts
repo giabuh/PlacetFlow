@@ -39,7 +39,7 @@ function idFor(owner: string, sent: string): string {
 }
 
 export function studioRoutes(app: FastifyInstance, ctx: Ctx) {
-  const { gw, bffToken, idp } = ctx
+  const { gw, bffToken, idp, recordName } = ctx
   const guard = (row: Workspace) => `revision=eq.${row.revision}&pending=is.null&active=${row.active === null ? 'is.null' : 'eq.' + row.active}`
   async function load(req: FastifyRequest) {
     const match = `id=eq.${param(req)}&owner=eq.${owner(req)}`
@@ -174,7 +174,7 @@ export function studioRoutes(app: FastifyInstance, ctx: Ctx) {
     // Before the reservation, so a refusal leaves the draft as it was.
     await allowRegister(req, ctx, source)
     const token = crypto.randomUUID()
-    const pending = { token, scope, base: row.active, source, artifact, by: req.user.name }
+    const pending = { token, scope, base: row.active, source, artifact, by: await recordName(req.user.username) }
     const [locked] = await gw<{ id: string }[]>(svc, `${drafts}?${match}&${guard(row)}&select=id`, {
       method: 'PATCH', prefer: 'return=representation', body: { pending },
     })

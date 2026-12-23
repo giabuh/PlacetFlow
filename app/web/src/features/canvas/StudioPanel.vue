@@ -74,7 +74,7 @@ function restore(id: SourceField) {
   node.props.fields.push({ id, name: labels[id], type: fieldTypes[id], required: true })
   emit('update', graph)
 }
-const destinationNames = computed(() => ({ tasks: T('hopViec'), workbench: 'Việc theo ' + t('quyTrinh'), catalog: 'Tạo ' + t('deNghi') }))
+const destinationNames = computed(() => ({ tasks: T('hopViec'), workbench: 'Việc của ' + t('quyTrinh') + ' này', catalog: 'Tạo ' + t('deNghi') }))
 function chooseDestination(event: Event) {
   if (!page.value) return
   const value = (event.target as HTMLSelectElement).value

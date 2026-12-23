@@ -248,6 +248,14 @@ test('a batch stops where the budget ends: each request fits alone, together the
   assert.equal(state.seals.length, 1)
 })
 
+test('a batch counts what it has approved: the request that would make the budget "Cao" is read by itself', async (t) => {
+  // 400.000.000 đ of 600.000.000 đ spent, 45.000.000 đ each: every one alone uses 74%, the fourth after three others 97%.
+  const { state, call } = await harness(t, { more: ['t2', 't3', 't4'], slice: { ...SLICE, peers: [{ ...HIGH.peers[0], props: { ...(HIGH.peers[0] as { props: object }).props, amount: 400_000_000 } }] } })
+  const res = (await call('POST', '/api/tasks/batch', { ids: ['t1', 't2', 't3', 't4'] })).json()
+  assert.deepEqual(res, { done: ['t1', 't2', 't3'], skipped: [{ id: 't4', message: 'Mức tác động Cao sau các hồ sơ vừa duyệt, hãy xem từng hồ sơ' }] })
+  assert.equal(state.seals.length, 3)
+})
+
 test('no seal when Flowable rejects, on a staff step, or for a non-expense request', async (t) => {
   const { state, call } = await harness(t, { reject: true })
   assert.equal((await call('POST', '/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 409)

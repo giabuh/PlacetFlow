@@ -37,6 +37,15 @@ test('a row is written through the SQL function with the service token, and old 
   assert.equal(calls.at(-1)!.method, 'DELETE', 'the next day deletes again')
 })
 
+test('the row names the person as the staff list does; a chat account linked to nobody stays without a name', async () => {
+  const { gw, calls } = fakeGw()
+  const nk = createNhatKy({ gw, bffToken: async () => 'svc', recordName: async () => 'Hoàng Thu Hà' })
+  const row = { username: 'tp.mkt', ho_ten: 'Đỗ Minh Quân', roles: [], kenh: 'web', cau_hoi: 'x', cach: 'ai', ket_qua: 'tra-loi' }
+  await nk.ghi(row)
+  await nk.ghi({ ...row, ho_ten: '' })
+  assert.deepEqual(calls.filter((c) => c.path === '/data/rpc/tro_ly_ghi').map((c) => (c.body as { p: { ho_ten: string } }).p.ho_ten), ['Hoàng Thu Hà', ''])
+})
+
 test('a failed write is logged, never thrown: the answer still reaches the person', async () => {
   const warned: Array<string | undefined> = []
   const nk = createNhatKy({ gw: async () => { throw Object.assign(new Error('down'), { detail: 'x' }) }, bffToken: async () => 'svc',
