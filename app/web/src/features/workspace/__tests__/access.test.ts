@@ -16,7 +16,7 @@ const FIELD = { id: 'luong', name: 'Mức lương', type: 'long', required: fals
 const pageOf = (id: string, kind: ResolvedPage['kind'], blocks: ResolvedBlock[], over: Partial<ResolvedPage> = {}): ResolvedPage => ({ id, kind, title: 'Trang ' + id, audience: [], nav: kind !== 'record', generated: false, blocks, ...over })
 const summary = (over: Partial<ResolvedBlock> = {}): ResolvedBlock => ({ id: 'tt', type: 'summary', fields: [FIELD], ...over })
 const app = (pages: ResolvedPage[]): WorkspaceView => ({ key: 'x', name: 'X', subject: 'Phiếu', create: 'Tạo', palette: 'blue', waiting: 0, canStart: false, manage: false, definition: 'x:1', open: 'page', steps: [], pages })
-const detail = (values: RecordDetail['row']['values']): RecordDetail => ({ events: [], row: { id: '1', title: 'Phiếu 1', step: null, outcome: 'approved', ending: 'Hoàn thành', startedAt: '2026-01-05T02:00:00Z', since: null, endedAt: null, mine: false, taskId: null, values } })
+const detail = (values: RecordDetail['row']['values']): RecordDetail => ({ events: [], done: [], row: { id: '1', title: 'Phiếu 1', step: null, outcome: 'approved', ending: 'Hoàn thành', startedAt: '2026-01-05T02:00:00Z', since: null, endedAt: null, mine: false, taskId: null, values } })
 async function open(hash: string, view: WorkspaceView, record?: RecordDetail) {
   const answers: unknown[] = []
   const callApi = async (path: string) => {

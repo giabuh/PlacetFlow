@@ -115,7 +115,8 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     return { id: f.id, name: f.name, type: ['long', 'date', 'enum'].includes(f.type) ? f.type : 'string', required: f.required, readable: true, writable: true,
       ...(f.type === 'enum' && { enumValues: f.values!.map(({ id, name }) => ({ id, name })) }), ...(!['string', 'long', 'date', 'enum', 'file'].includes(f.type) && { device: f.type as 'photo' }) }
   }
-  const mayDo = (a: App, c: Case) => !manager && c.outcome === 'open' && c.step % 2 === 0
+  // ?moiBuoc=1: every step waits for this person, so one that closes opens the next.
+  const mayDo = (a: App, c: Case) => !manager && c.outcome === 'open' && (params.has('moiBuoc') || c.step % 2 === 0)
   const sees = (a: App, c: Case) => manager || c.by === me || mayDo(a, c) || c.past.some((p) => p.by === me)
   const varsOf = (a: App, c: Case) => ({ initiator: me, approvalTrail: JSON.stringify(a.flow.steps.slice(0, c.step).filter((s) => s.kind === 'review').map((s) => ({ step: s.name, decision: 'duyet' }))) })
   const endingOf = (a: App, c: Case) => c.outcome === 'open' ? null : endWord({ approved: 'end-approved', rejected: 'end-rejected', cancelled: null }[c.outcome], varsOf(a, c))
@@ -160,7 +161,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     const review = step.kind === 'review'
     const shown = rowOf(a, c).values
     const described = (fields: CanvasField[]) => fields.filter((f) => Object.hasOwn(shown, f.id)).map((f) => ({ id: f.id, name: f.name, value: String(shown[f.id]) }))
-    return { id, taskDefinitionKey: step.id, processDefinitionId: a.item.id, name: step.name, process: a.app.name, processKey: a.id, initiator: c.by, ownRequest: false,
+    return { id, taskDefinitionKey: step.id, processDefinitionId: a.item.id, processInstanceId: c.id, name: step.name, process: a.app.name, processKey: a.id, initiator: c.by, ownRequest: false,
       form: [...a.inputs(step.id).map(formField), ...(review ? [{ id: 'decision', name: 'Quyết định', type: 'enum', required: true, writable: true, enumValues: [{ id: 'duyet', name: 'Duyệt' }, { id: 'tu-choi', name: 'Từ chối' }] },
         { id: 'comment', name: 'Ý kiến', type: 'string', required: false, writable: true }] : [])],
       details: described(a.start), expense: false, staffData: a.flow.steps.slice(0, c.step).map((s) => ({ step: s.name, fields: described(a.inputs(s.id)) })).filter((s) => s.fields.length),
@@ -254,7 +255,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
         if (!['photo', 'signature'].includes(type!) || Number(at) >= Number(held)) throw apiError(404, { message: 'Không tìm thấy' })
         return picture(`${c.title} · ${Number(at) + 1}`, (a.cases.indexOf(c) * 47 + Number(at) * 90) % 360)
       }
-      return { row: rowOf(a, c), events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step + (p.by === me ? ' (bạn)' : '') }))] } satisfies RecordDetail
+      return { row: rowOf(a, c), events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step + (p.by === me ? ' (bạn)' : '') }))], done: c.past.flatMap((p, i) => p.by === me ? [`wt-${c.id}-${i}`] : []) } satisfies RecordDetail
     },
   }
 }

@@ -133,6 +133,8 @@
   --container-cd-page: 30rem;     /* the column of the public screens */
   --container-cd-dialog: min(92vw, 26rem);
 
+  --spacing-topbar: 3.75rem; /* the bar that stays at the top of the shell */
+  --spacing-below-topbar: calc(3.75rem + 1rem); /* scroll-mt-below-topbar: scrolled to, it stands clear of that bar */
   --spacing-inspector: 360px; /* the canvas side panel */
   --spacing-vw2: 2vw; --spacing-vw3: 3vw; --spacing-vw4: 4vw; --spacing-vw15: 1.5vw; /* hall screen gaps */
   --spacing-vh1: 1vh; --spacing-vh2: 2vh; --spacing-vh3: 3vh; --spacing-vh15: 1.5vh;

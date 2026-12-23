@@ -6,7 +6,8 @@ import { labels, pick, shown } from '../../canvas/__tests__/pick.ts'
 import { renderSfc } from '../../../../dev/render-sfc.mts'
 import { impact, taskDetail } from '../../../../dev/fixtures.ts'
 import { forgetForms } from '../keep-forms.ts'
-import { answersOf, keepAnswers } from '../step-answers.ts'
+import { answersOf, closedStep, keepAnswers } from '../step-answers.ts'
+import { apiError, noAnswer } from '../../../core/api-error.ts'
 
 beforeEach(() => forgetForms())
 
@@ -339,4 +340,31 @@ test('released layout puts instructions in their own sections and preserves both
   const fieldset = html.match(/<fieldset[^>]*>/)?.[0]
   assert.ok(fieldset && fieldset.includes('gap-2'))
   assert.ok(!fieldset.includes('md:grid-cols-2'))
+})
+
+test('a step of the inbox that closed is explained from its case: received, nothing is handed back; unreadable, everything is', async () => {
+  for (const readable of [true, false]) {
+    forgetForms()
+    const task = { ...taskDetail('task-1'), id: 'task-dong', name: 'Kiểm đếm', mode: 'staff', processKey: 'kho', processInstanceId: 'c1', form: [{ id: 'ghi', name: 'Ghi nhận', type: 'string', writable: true, value: '' }] }
+    let sent = false, back = 0
+    const asked: string[] = []
+    const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '', onBack: () => { back++ }, callApi: async (path: string, o?: { method?: string }) => {
+      if (path.startsWith('/workspaces/')) { asked.push(path); if (readable) return { row: { values: {}, step: { id: 'b', name: 'Đối chiếu' }, taskId: null }, events: [], done: ['task-dong'] }; throw apiError(404, null) }
+      if (path !== '/tasks/task-dong') return {}
+      if (o?.method === 'POST') { sent = true; throw noAnswer(true) }
+      if (sent) throw apiError(404, { message: 'Đã xử lý' })
+      return task
+    } } as Parameters<typeof mountSfc>[1]) as MountedPage
+    ;(page.need('f-ghi').props['onUpdate:modelValue'] as (v: string) => void)('Đủ hàng')
+    await page.settle()
+    await page.press('Hoàn thành')
+    await page.settle()
+    await page.press('Kiểm tra lại')
+    for (let i = 0; i < 6; i++) await page.settle()
+    assert.deepEqual([asked, back], [['/workspaces/kho/records/c1'], 1])
+    assert.match(closedStep.value!, /“Kiểm đếm”.*lần gửi trước của bạn đã được nhận/)
+    assert.equal(closedStep.value!.includes('“Đối chiếu”'), readable)
+    assert.equal(!!answersOf('task-dong'), !readable)
+    page.unmount()
+  }
 })

@@ -28,7 +28,7 @@ import { coHang, tongCho } from './features/hang-cho/hang-cho.ts'
 import type { HangCho as HangChoData } from '../../server/dich-vu/types.ts'
 import TaskDetail from './features/requests/TaskDetail.vue'
 import KeptAnswers from './features/requests/KeptAnswers.vue'
-import { loseAnswers } from './features/requests/step-answers.ts'
+import { answersOf, closedStep, loseAnswers, readCase, settle } from './features/requests/step-answers.ts'
 import { forgetForms, keepForms } from './features/requests/keep-forms.ts'
 import { openTalks } from './features/tro-ly/hoi-thoai.ts'
 import Documents from './features/documents/Documents.vue'
@@ -236,7 +236,8 @@ watch(route, (r) => {
 })
 const toInbox = () => {
   const { tu, hoSo, mot: scope } = route.value.query
-  if (route.value.name === 'task') {
+  // Why a step closed is told on the inbox.
+  if (route.value.name === 'task' && !closedStep.value) {
     if (tu === 'home' || tu === 'mine') return navigate(tu)
     if (tu === 'track' && hoSo) return navigate('track', { id: hoSo }, { mot: scope, tu: route.value.query.via })
   }
@@ -283,7 +284,7 @@ watch(taskId, (id, previous) => {
       const found = await api<AppTaskDetail>(`/tasks/${encodeURIComponent(id)}`)
       if (taskId.value === id) task.value = found
     } catch (e) {
-      if ([403, 404].includes((e as { status?: number })?.status ?? 0)) loseAnswers(id)
+      if ([403, 404].includes((e as { status?: number })?.status ?? 0)) settle(id, await readCase(api, answersOf(id)?.from))
       if (taskId.value === id) taskError.value = (e as Error)?.message || 'Lỗi không rõ'
     }
   })

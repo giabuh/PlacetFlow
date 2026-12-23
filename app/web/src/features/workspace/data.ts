@@ -90,7 +90,7 @@ export function sampleData(app: WorkspaceView): BlockData {
       return { rows: found.slice(offset, offset + limit), total: found.length, counts, truncated: false }
     },
     async measure(q) { return measureRows(inScope(q.scope ?? 'all').filter((r) => !q.stages?.length || q.stages.includes(r.step?.id ?? r.outcome)), app.steps, q) },
-    record: { row: first, events: [{ at: first.startedAt, text: app.create }, ...(first.step ? [{ at: first.startedAt, text: first.step.name }] : [])] },
+    record: { row: first, events: [{ at: first.startedAt, text: app.create }, ...(first.step ? [{ at: first.startedAt, text: first.step.name }] : [])], done: [] },
     async register(id) {
       return { id, name: 'Sổ dữ liệu', revision: 1, parent: null, manage: false, edit: false, links: [],
         fields: [{ name: 'Nội dung', type: 'text', required: true }, { name: 'Ngày', type: 'date', required: false }],

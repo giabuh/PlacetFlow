@@ -172,14 +172,14 @@ test('a step whose answer was lost is asked about before it can be sent again', 
   assert.equal(posts(calls), 2)
   m.unmount()
 })
-test('a step that was received after all leaves the form, with the typed values to read', async () => {
+test('a step that was received after all leaves the form, and its values are in the case', async () => {
   let done = false
   const { m, calls, type, press } = await open(STEP, { '/tasks/mau-viec-1': () => { if (done) throw apiError(404, { message: 'Đã xử lý' }); return counting() },
-    '/workspaces/nhap-kho/records/mau-1': () => done ? closed() : sample.record, 'POST /tasks/mau-viec-1': () => { done = true; throw noAnswer(true) } })
+    '/workspaces/nhap-kho/records/mau-1': () => done ? { ...closed(), done: ['mau-viec-1'] } : sample.record, 'POST /tasks/mau-viec-1': () => { done = true; throw noAnswer(true) } })
   await type('f-counted', '120')
   await press('Hoàn thành')
   await press('Kiểm tra lại')
-  assert.ok(m.text.includes('lần gửi trước của bạn đã được nhận') && m.text.includes('120'))
+  assert.ok(m.text.includes('lần gửi trước của bạn đã được nhận') && !m.text.includes('Bỏ nội dung này'))
   assert.deepEqual([posts(calls), !!m.el('f-counted')], [1, false])
   m.unmount()
 })
@@ -191,4 +191,36 @@ test('another refusal of a step shows beside its button, which stays usable', as
   await press('Hoàn thành')
   assert.equal(posts(calls), 2)
   m.unmount()
+})
+
+// The step closes while its form is open; the case then stands on the next step, which waits for the same person.
+async function closing({ done, values = {}, next = true }: { done: string[]; values?: Record<string, unknown>; next?: boolean }) {
+  let over = false
+  const after = () => ({ ...(next ? sample.record! : closed()), done, row: { ...(next ? sample.record! : closed()).row, ...(next && { taskId: 'mau-viec-2', step: { id: view.steps[1]!.id, name: view.steps[1]!.name } }), values: { ...sample.record!.row.values, ...values } } })
+  const page = await open(STEP, { '/tasks/mau-viec-1': () => { if (over) throw apiError(404, { message: 'Đã xử lý' }); return counting() }, '/tasks/mau-viec-2': () => ({ ...counting(), id: 'mau-viec-2', name: view.steps[1]!.name }),
+    '/workspaces/nhap-kho/records/mau-1': () => over ? after() : sample.record, 'POST /tasks/mau-viec-1': () => { over = true; throw noAnswer(true) } })
+  await page.type('f-counted', '120')
+  await page.press('Hoàn thành')
+  await page.press('Kiểm tra lại')
+  return page
+}
+test('a send that was received names the step it closed and the one open now, and hands back nothing', async () => {
+  const { m } = await closing({ done: ['mau-viec-1'] })
+  assert.ok(m.text.includes('“Kiểm đếm”') && m.text.includes('lần gửi trước của bạn đã được nhận') && m.text.includes('“' + view.steps[1]!.name + '”'), m.text)
+  assert.ok(!m.text.includes('Bỏ nội dung này') && !m.text.includes('Có thể người khác'))
+  assert.equal(m.need('f-counted').value ?? '', '', 'the next step starts empty')
+  m.unmount()
+  const over = await closing({ done: ['mau-viec-1'], next: false })
+  assert.ok(over.m.text.includes('đã kết thúc') && !over.m.text.includes('Bỏ nội dung này'))
+  over.m.unmount()
+})
+test('a step a colleague closed gives back what was typed, unless the case holds the same', async () => {
+  const other = await closing({ done: [], values: { counted: 7 } })
+  assert.ok(other.m.text.includes('nội dung bạn điền không được nhận') && other.m.text.includes('Bỏ nội dung này') && other.m.text.includes('120'))
+  assert.ok(!other.m.text.includes('lần gửi trước của bạn'))
+  other.m.unmount()
+  forgetForms()
+  const same = await closing({ done: [], values: { counted: 120 } })
+  assert.ok(same.m.text.includes('đã có trong') && !same.m.text.includes('Bỏ nội dung này'))
+  same.m.unmount()
 })

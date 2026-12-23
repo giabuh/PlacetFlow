@@ -24,7 +24,7 @@ import StepNotes from './StepNotes.vue'
 import { nounOf, useApplications } from './applications.ts'
 import Fields from './Fields.vue'
 import { useFormSubmit } from './form-submit.ts'
-import { answersOf, dropAnswers, givenValues, keepAnswers, loseAnswers } from './step-answers.ts'
+import { answersOf, caseOf, closedStep, closedText, dropAnswers, givenValues, keepAnswers, loseAnswers, readCase, settle } from './step-answers.ts'
 import type { FormFieldView } from './Fields.vue'
 import ImpactPanel from '../ekg/ImpactPanel.vue'
 import { chuoiHeQua, chipNgoaiChuoi, fetchImpact, fetchSimilar, groupFactors, lit, stale, yeuToKhac, type ChuoiMat } from '../ekg/impact.ts'
@@ -92,10 +92,10 @@ const runTask = (label: string, fn: () => Promise<unknown> | unknown) => {
   const work = async () => {
     problem.value = ''
     try { await fn() } catch (e) {
-      if (!here || props.task.id !== id || closed) throw e
+      if (!here || props.task.id !== id) throw e
       problem.value = (e as Error)?.message || 'Lỗi không rõ'
     }
-    if (!problem.value && !unsure.value) return
+    if (closed || (!problem.value && !unsure.value)) return
     await nextTick()
     notice.value?.scrollIntoView?.({ block: 'center' })
   }
@@ -124,7 +124,7 @@ watch(() => props.task.id, (id) => {
 }, { immediate: true })
 // At once, so leaving in the same moment loses nothing.
 watch(taskValues, (now) => {
-  if (!sent) keepAnswers(props.task, now, { record: props.record?.id, title: props.record?.title, assistant: troLyDien.value ?? undefined })
+  if (!sent && !closed) keepAnswers(props.task, now, { record: props.record?.id, title: props.record?.title, assistant: troLyDien.value ?? undefined })
 }, { deep: true, immediate: true, flush: 'sync' })
 const addAgain = computed(() => { const given = givenValues(props.task); return props.task.form.filter((f) => again.value.includes(f.id) && f.writable && (taskValues.value[f.id] ?? '') === given[f.id]).map((f) => f.name).join(', ') })
 watch(taskValues, (now) => emit('values', { ...now }), { deep: true, immediate: true })
@@ -391,10 +391,18 @@ const registerPasskey = () => kc.login({ action: 'webauthn-register-passwordless
 const post = () => props.callApi(`/tasks/${props.task.id}`, { method: 'POST', body: { values: decisionValues(sentValues(), lienThong.value),
   ...(daTroLyDien.value && { troLy: troLyDien.value!.troLy }) } })
 
+// The place the person lands on says why (closedStep): the open case around this step, or the inbox.
 async function leaveClosed(id: string) {
   closed = true
   loseAnswers(id)
-  emit('back')
+  if (!props.record) {
+    const { name } = props.task, word = noun.value
+    const found = await readCase(props.callApi, caseOf(props.task))
+    const how = settle(id, found)
+    if (!here || props.task.id !== id) return
+    closedStep.value = closedText(name, how, found, word)
+  }
+  emit('back', true)
   await refresh?.()
 }
 const isClosed = (e: unknown) => [403, 404].includes((e as ApiError)?.status)
@@ -403,7 +411,7 @@ const isClosed = (e: unknown) => [403, 404].includes((e as ApiError)?.status)
 const checkSent = () => runTask('Đang kiểm tra…', async () => {
   const { id } = props.task
   try { await props.callApi(`/tasks/${id}`) } catch (e) {
-    if (isClosed(e)) await leaveClosed(id)
+    if (isClosed(e)) return leaveClosed(id)
     throw e
   }
   if (props.task.id === id) unsure.value = { state: 'open' }
@@ -424,9 +432,9 @@ async function send(afterStepUp: boolean) {
   } catch (e) {
     // A token aged out: one step-up; a second refusal after it shows the server's message.
     if ((e as ApiError).status === 401 && (e as ApiError).body?.code === 'CAN_XAC_THUC_PASSKEY' && !afterStepUp) { await goStepUp(); return false }
-    if (isClosed(e)) await leaveClosed(id)
+    if (isClosed(e)) { await leaveClosed(id); return false }
     // The server answers 5xx also when it lost the engine halfway: the step may be done.
-    else if (here && props.task.id === id && (isNoAnswer(e) || (e as ApiError).status >= 500)) {
+    if (here && props.task.id === id && (isNoAnswer(e) || (e as ApiError).status >= 500)) {
       unsure.value = { state: 'unknown', reason: isNoAnswer(e) ? undefined : (e as Error).message }
       return false
     }

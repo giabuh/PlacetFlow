@@ -184,6 +184,8 @@ test('whoever completed a step keeps the case when someone else does the step ag
   const detail = await get<RecordDetail>('kho.cu', at + '/records/c2')
   assert.deepEqual(Object.keys(detail.body.row.values), MATRIX['kho.cu'].cases.c2, 'what their step showed, no more')
   assert.deepEqual((await get<RecordPage>('kho.cu', at + '/records')).body.rows, [detail.body.row])
+  assert.deepEqual(detail.body.done, ['c2-0'], 'the very task they completed, not the round someone else did')
+  assert.deepEqual((await get<RecordDetail>('quan.ly', at + '/records/c2')).body.done, [], 'nothing about others')
   assert.ok((await get<WorkspaceSummary[]>('kho.cu')).body.some((a) => a.key === KEY))
   assert.equal((await get<WorkspaceView>('kho.cu', at)).status, 200)
   // The name serves the right alone. Nobody reads it, not even a manager.

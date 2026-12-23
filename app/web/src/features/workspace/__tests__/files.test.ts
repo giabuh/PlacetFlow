@@ -19,7 +19,7 @@ async function show(t: TestContext, block: Partial<ResolvedBlock>, { file, devic
   const page: ResolvedPage = { id: 'p', kind: 'record', title: '', audience: [], nav: false, generated: false, blocks: [{ id: 'b', type: 'summary', fields: FIELDS, ...block } as ResolvedBlock] }
   const app: WorkspaceView = { key: 'x', name: 'X', subject: 'Phiếu', create: 'Tạo', palette: 'teal', waiting: 0, canStart: true, manage: false, definition: 'x:1', open: 'page', steps: [], pages: [page] }
   const answer = file === undefined ? async () => new Blob(['x'], { type: 'image/png' }) : file
-  const data: BlockData = { ...sampleData(app), record: { row: { ...FULL, values: { ...FULL.values, attachment } }, events: [] }, records: async () => ({ rows: [FULL, BARE], total: 2, counts: {}, truncated: false }), act: (a) => { acts.push(a) },
+  const data: BlockData = { ...sampleData(app), record: { row: { ...FULL, values: { ...FULL.values, attachment } }, events: [], done: [] }, records: async () => ({ rows: [FULL, BARE], total: 2, counts: {}, truncated: false }), act: (a) => { acts.push(a) },
     ...(answer && { file: (id, field, at) => { asked.push([id, field, at]); return answer(id, field, at) } }) }
   const view = await mountSfc('features/workspace/PageView.vue', { page, app, data, device })
   t.after(() => view.unmount())

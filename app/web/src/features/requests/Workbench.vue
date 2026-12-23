@@ -12,7 +12,9 @@ import UiAlert from '../../ui/UiAlert.vue'
 import { useModal } from '../../ui/modal.ts'
 import { nounOf, useApplications } from './applications.ts'
 import { workbench, type WorkItem } from './workbench.ts'
+import ClosedStep from './ClosedStep.vue'
 import KeptAnswers from './KeptAnswers.vue'
+import { closedStep } from './step-answers.ts'
 
 const props = defineProps<{ tasks: WorkItem[]; processes: Pick<ProcessCatalogItem, 'key' | 'congKhai' | 'workspace'>[]; requests: RequestListItem[]; busy: string; loaded: boolean; error: string; pending?: string | null; passkey?: boolean }>()
 import { mockApi as sample } from '../../core/api.ts'
@@ -49,7 +51,8 @@ const detail = ref<HTMLElement | null>(null)
 const dialog = computed(() => !!selected.value && mode.value === 'dialog')
 useModal(dialog, { box, close })
 watch(() => selected.value?.id, async (id, previous) => {
-  if (!id && previous) {
+  // Why the step closed has the focus.
+  if (!id && previous && !closedStep.value) {
     await nextTick()
     const buttons = list.value?.querySelectorAll<HTMLButtonElement>('button[data-job]')
     const target = Array.from(buttons ?? []).find(b => b.dataset.job === previous)
@@ -80,6 +83,7 @@ watch([() => selected.value?.id, mode], async () => {
       </div>
     </div>
     <UiAlert v-if="loaded && route.query.viec && !selected && !busy" tone="wait">Việc này không còn trong danh sách được giao.</UiAlert>
+    <ClosedStep v-if="!selected" />
     <KeptAnswers v-if="!selected" />
     <div class="flex min-w-0 flex-col-reverse gap-5 lg:flex-row">
       <div v-if="!selected || mode !== 'page'" ref="list" tabindex="-1" aria-label="Danh sách công việc"

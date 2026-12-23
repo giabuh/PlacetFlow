@@ -246,6 +246,14 @@ try {
       await page.locator('[data-block="records"]').getByText('Phiếu mất mạng', { exact: true }).waitFor()
       assert.equal(await page.locator('[data-block="records"]').getByText('Phiếu mất mạng', { exact: true }).count(), 1)
     }
+    // Below the bar that stays at the top, and above the end of the window.
+    const clear = async (words: string | RegExp, focused = false, at = text(words)) => {
+      await at.waitFor()
+      await page.waitForTimeout(300)
+      const box = (await at.boundingBox())!, bar = (await page.locator('header').filter({ has: page.locator('nav, button') }).first().boundingBox())!
+      assert.ok(box.y >= bar.y + bar.height && box.y + box.height <= page.viewportSize()!.height, `${words} at ${Math.round(box.y)}, bar to ${Math.round(bar.y + bar.height)}`)
+      if (focused) assert.ok(await at.evaluate((el: Element) => el === document.activeElement), words + ' has no focus')
+    }
     // The same for a step: nobody presses again before asking.
     for (const lost of ['1', 'truoc']) {
       await open('nv&mo=page&matMang=' + lost, 'ung-dung/nhap-kho')
@@ -257,14 +265,49 @@ try {
       await noOverflow('lost step')
       if (lost === '1') await capture('43-buoc-mat-mang-' + width)
       await button('Kiểm tra lại').click()
-      if (lost === '1') await has('lần gửi trước của bạn đã được nhận')
-      else {
+      if (lost === '1') {
+        await clear('lần gửi trước của bạn đã được nhận', true)
+        assert.equal(await button('Bỏ nội dung này').count(), 0, 'what was sent is in the case')
+      } else {
         await inView('nên lần gửi trước chưa được nhận')
         assert.equal(await page.locator('#f-counted').inputValue(), '7')
         await button('Hoàn thành').click()
         await page.locator('[data-block="records"]').waitFor()
       }
     }
+    // The next step waits for the same person: it opens at its top, and which step closed is said there. Later steps are longer pages,
+    // so the first one is left scrolled to its end.
+    for (const how of ['page', 'panel', 'dialog']) {
+      await open('nv&moiBuoc&matMang=1&mo=' + how, 'ung-dung/nhap-kho')
+      await page.locator('[data-block="tasks"] [data-case]').first().click()
+      await page.locator('#f-counted').fill('7')
+      await button('Hoàn thành').click()
+      await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+      await button('Kiểm tra lại').click()
+      await clear(/Bước “Kiểm đếm” đã hoàn thành: lần gửi trước của bạn đã được nhận\. Bước đang mở bây giờ là “/, true)
+      if (how === 'page') await clear('the head of the case', false, page.locator('#case-heading'))
+      assert.equal(await button('Bỏ nội dung này').count(), 0)
+      await noOverflow('closed step')
+      await capture('44-buoc-da-dong-' + how + '-' + width)
+    }
+    // Completed as usual, the list opens at its top; and a step opened from far down a list starts at its top too.
+    await open('nv&mo=page&moiBuoc', 'ung-dung/nhap-kho')
+    await page.locator('[data-block="records"] [data-case]').last().click()
+    await clear('the head of the case', false, page.locator('#case-heading'))
+    await open('nv&mo=page&moiBuoc', 'ung-dung/nhap-kho')
+    await page.locator('[data-block="tasks"] [data-case]').first().click()
+    await page.locator('#f-counted').fill('7')
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+    await button('Hoàn thành').click()
+    await clear('Cần bạn xử lý')
+    // From the inbox: the way back leads to the list, which says it.
+    await open('nv&moiBuoc&matMang=1', 'viec/wt-nhap-kho-1-0')
+    await page.locator('#f-counted').fill('7')
+    await button('Hoàn thành').click()
+    await button('Kiểm tra lại').click()
+    await clear(/Bước “Kiểm đếm” đã hoàn thành: lần gửi trước của bạn đã được nhận\..* đang ở bước “/, true)
+    assert.equal(await button('Bỏ nội dung này').count(), 0)
+    await capture('45-hop-viec-da-dong-' + width)
 
     // The board of another application, a search, a step filter, nothing found.
     await open('nv&mo=dialog', 'ung-dung/tuyen-dung')
@@ -325,7 +368,7 @@ try {
     await page.locator('[data-block="tasks"] [data-case]').first().click()
     await page.locator('#f-counted').fill('1')
     await button('Hoàn thành').click()
-    await has('Việc này không còn chờ bạn xử lý.')
+    await clear(/nên nội dung bạn điền không được nhận/, true)
     await has('Nội dung bạn đã điền ở bước')
     await capture('13-nguoi-khac-lam-' + width)
 

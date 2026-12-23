@@ -18,6 +18,7 @@ import { VERDICT_LABEL, IMPACT_LABEL, toneOf } from '../../ui/status.ts'
 import { dateTime } from '../../core/format.ts'
 import { filterRows } from '../../ui/table.ts'
 import { toast } from '../../ui/toast.ts'
+import ClosedStep from './ClosedStep.vue'
 import KeptAnswers from './KeptAnswers.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
@@ -113,6 +114,7 @@ const handledColumns = [
 
 <template>
   <div class="flex flex-col gap-4">
+    <ClosedStep />
     <KeptAnswers />
     <div v-if="(hasReview && goiY) || sapXep" class="flex flex-wrap items-center gap-2">
       <button v-if="hasReview && goiY" id="goi-y-lam-giup" type="button" :disabled="!!busy"

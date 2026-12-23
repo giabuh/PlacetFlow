@@ -458,6 +458,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     taskDefinitionKey: task.taskDefinitionKey,
     ...(page && { page }),
     processDefinitionId: pi.processDefinitionId,
+    processInstanceId: task.processInstanceId,
     name: task.name,
     process: instanceProcess(pi),
     processKey: keyOf(pi.processDefinitionId) || null,

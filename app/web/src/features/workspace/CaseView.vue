@@ -8,9 +8,10 @@ import type { ApiError } from '../../core/api-error.ts'
 import { dateTime } from '../../core/format.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
+import ClosedStep from '../requests/ClosedStep.vue'
 import KeptAnswers from '../requests/KeptAnswers.vue'
 import TaskDetail from '../requests/TaskDetail.vue'
-import { answersOf, lostAnswers, loseOthers } from '../requests/step-answers.ts'
+import { closedStep, closedText, lostAnswers, loseOthers, settle } from '../requests/step-answers.ts'
 import type { FormFieldView } from '../requests/Fields.vue'
 import StepBadge from './blocks/StepBadge.vue'
 import Gone from './Gone.vue'
@@ -39,6 +40,13 @@ const failed = ref<{ gone: boolean; message: string } | null>(null)
 const late = ref(false)
 const loading = ref(false)
 const heading = ref<HTMLElement | null>(null)
+const section = ref<HTMLElement | null>(null)
+// A step that opens starts at its top, below the bar of the shell, whatever was scrolled before.
+async function toTop() {
+  await nextTick()
+  section.value?.scrollIntoView?.({ block: 'start' })
+}
+let asked = false // the open step found itself closed
 let turn = 0
 async function load() {
   const mine = ++turn
@@ -58,29 +66,40 @@ async function load() {
     if (mine !== turn) return
     failed.value = null
     late.value = props.work && !opened
+    const before = new Set(lostAnswers(props.id).map(([id]) => id)), was = task.value
     loseOthers(props.id, props.work ? opened?.id : wanted ?? undefined)
+    // The step that closed under this person: on screen until now, or typed on before the page was loaded again.
+    const [typedOn] = lostAnswers(props.id).filter(([id]) => !before.has(id))
+    const gone = was ? was.id !== opened?.id && was : typedOn && { id: typedOn[0], name: typedOn[1].step }
+    const closed = props.work && gone
+    if (closed) closedStep.value = closedText(closed.name, settle(closed.id, found), found, inline(props.app.subject), opened?.name)
+    for (const [id] of lostAnswers(props.id)) settle(id, found)
     record.value = found
     // The same open step keeps its form object, so a refresh never clears what was typed.
     if (!opened || opened.id !== task.value?.id) task.value = opened
     emit('title', found.row.title)
     emit('passkey', !!opened?.needsPasskey)
+    if (closed) toTop()
   } catch (e) {
     if (mine !== turn) return
     const gone = [403, 404].includes((e as ApiError)?.status)
     failed.value = { gone, message: (e as Error)?.message || 'Lỗi không rõ' }
     // Access that was taken away also takes the case off the screen. Any other failure leaves it, with the form being filled.
     if (gone) { record.value = task.value = null; loseOthers(props.id, undefined) }
+    if (asked) toTop()
   } finally {
-    if (mine === turn) loading.value = false
+    if (mine === turn) loading.value = asked = false
   }
 }
 // One getter each: an array made by a single getter is new on every refresh, and would take the form away.
 watch([() => props.app.key, () => props.id, () => props.work] as const, async (now, before) => {
   if (!before || now[0] !== before[0] || now[1] !== before[1]) record.value = null
   task.value = failed.value = null
+  closedStep.value = ''
   await load()
   await nextTick()
-  if (props.surface !== 'dialog') heading.value?.focus?.({ preventScroll: true })
+  if (props.surface === 'page') toTop()
+  if (props.surface !== 'dialog' && !closedStep.value) heading.value?.focus?.({ preventScroll: true })
 }, { immediate: true })
 watch(() => props.version, load)
 
@@ -95,7 +114,7 @@ watch(() => step.value?.task.id, (now) => { if (!now) typed.value = undefined })
 </script>
 
 <template>
-  <section aria-labelledby="case-heading" :aria-busy="loading">
+  <section ref="section" aria-labelledby="case-heading" class="scroll-mt-below-topbar" :aria-busy="loading">
     <div class="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
       <div class="min-w-0">
         <h2 id="case-heading" ref="heading" tabindex="-1" class="font-display wrap-anywhere" :class="surface === 'page' ? 'text-page font-extrabold tracking-page' : 'text-heading font-bold'">{{ row?.title ?? app.subject }}</h2>
@@ -119,13 +138,14 @@ watch(() => step.value?.task.id, (now) => { if (!now) typed.value = undefined })
         <p v-if="step">Những gì bạn đang điền vẫn còn.</p>
         <UiButton size="sm" class="mt-2" :disabled="loading" @click="load">Thử lại</UiButton>
       </UiAlert>
+      <ClosedStep class="mb-4" />
       <KeptAnswers :record="id" class="mb-4" />
-      <UiAlert v-if="late && !lostAnswers(id).length" tone="wait" class="mb-4">
+      <UiAlert v-if="late && !closedStep && !lostAnswers(id).length" tone="wait" class="mb-4">
         <p>Bước này không còn chờ bạn xử lý. Có thể người khác trong nhóm vừa hoàn thành.</p>
       </UiAlert>
       <PageView :page="page" :app="app" :data="data" :device="surface === 'panel' ? 'phone' : undefined" :typed="typed">
         <template v-if="step" #form>
-          <TaskDetail :key="step.task.id" :task="step.task" :busy="busy" :presentation="surface === 'page' ? undefined : surface" :facts-last="step.factsLast" :record="record.row" :call-api="callApi" @values="typed = typedValues(step.task.form, $event)" @back="answersOf(step.task.id)?.lost ? emit('lost') : emit('left')" @done="emit('done')" />
+          <TaskDetail :key="step.task.id" :task="step.task" :busy="busy" :presentation="surface === 'page' ? undefined : surface" :facts-last="step.factsLast" :record="record.row" :call-api="callApi" @values="typed = typedValues(step.task.form, $event)" @back="$event ? (asked = true, emit('lost')) : emit('left')" @done="emit('done')" />
         </template>
       </PageView>
     </template>

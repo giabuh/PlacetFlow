@@ -26,7 +26,7 @@ test('step answers keep text and choices, and only name the files and captures t
   const kept = answersOf('t1')!
   assert.deepEqual({ ...kept.values }, { so: '12', loai: 'k2' })
   assert.deepEqual([...kept.again], ['anh', 'noi'])
-  assert.deepEqual(kept.shown.map((s) => ({ ...s })), [{ name: 'Mục so', value: '12' }, { name: 'Mục loai', value: 'Lạnh' }])
+  assert.deepEqual(kept.shown.map((s) => ({ ...s })), [{ id: 'so', name: 'Mục so', value: '12' }, { id: 'loai', name: 'Mục loai', value: 'Lạnh' }])
 })
 
 test('a step nobody changed keeps nothing, also after a change was undone', () => {

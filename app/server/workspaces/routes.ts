@@ -173,13 +173,13 @@ async function partOf(svc: string, user: AuthUser, key?: string): Promise<Found<
 }
 // Every step a person completed, by case, also when someone did the step again after them. Tasks finished before completeTask
 // wrote the name into them do not answer.
-async function completed(svc: string, user: AuthUser, scope: Record<string, unknown>): Promise<{ steps: Map<string, string[]>; truncated: boolean; mark: (rows: Case[]) => Case[] }> {
+async function completed(svc: string, user: AuthUser, scope: Record<string, unknown>): Promise<{ steps: Map<string, string[]>; tasks: string[]; truncated: boolean; mark: (rows: Case[]) => Case[] }> {
   const { rows, truncated } = await collect<FinishedTask>(svc, '/workflow/query/historic-task-instances', { ...scope, finished: true,
     taskVariables: [{ name: COMPLETER_VAR, value: user.username, operation: 'equals', type: 'string' }], includeTaskLocalVariables: true, sort: 'endTime', order: 'desc' })
   // Checked again here: an engine that ignored the filter would give every case away.
   const theirs = rows.filter((x) => !x.deleteReason && x.variables?.some((v) => v.name === COMPLETER_VAR && v.value === user.username))
   const steps = new Map([...Map.groupBy(theirs, (x) => x.processInstanceId)].map(([id, list]) => [id, [...new Set(list.map((x) => x.taskDefinitionKey))]]))
-  return { steps, truncated, mark: (list) => list.map((c) => ({ ...c, did: steps.get(c.id) ?? [] })) }
+  return { steps, tasks: theirs.filter((x) => !scope.processInstanceId || x.processInstanceId === scope.processInstanceId).map((x) => x.id), truncated, mark: (list) => list.map((c) => ({ ...c, did: steps.get(c.id) ?? [] })) }
 }
 // Open tasks a person may open, by the rule of the inbox: their groups, handed to them, or assigned to them. A task called in
 // line belongs to its caller only. No group query without a group: an empty filter would match every task.
@@ -448,7 +448,7 @@ app.get('/api/workspaces/:key/measure', async (req): Promise<MeasurePage> => {
 
 // One case for one person, by its own definition. One answer for a case that is not there and one that is not theirs, or the difference
 // would tell which ids exist: absent, which whatever is refused inside a case answers too.
-async function openCase(svc: string, req: FastifyRequest): Promise<{ c: Case; access: Access; holding: Tasks; absent: () => Promise<HttpError> }> {
+async function openCase(svc: string, req: FastifyRequest): Promise<{ c: Case; access: Access; holding: Tasks; done: string[]; absent: () => Promise<HttpError> }> {
   const { user } = req
   const key = keyParam(req), { id } = req.params as { id: string }
   const d = CASE.test(id) ? await currentOf(svc, key) : null
@@ -467,15 +467,15 @@ async function openCase(svc: string, req: FastifyRequest): Promise<{ c: Case; ac
   const holding = byCase(own)
   const access = accessTo(def, c, user, manager, holding)
   if (!sees(access)) throw await absent()
-  return { c, access, holding, absent }
+  return { c, access, holding, done: did.tasks, absent }
 }
 
 app.get('/api/workspaces/:key/records/:id', async (req): Promise<RecordDetail> => {
   const { user } = req
   const svc = await bffToken()
-  const { c, access, holding } = await openCase(svc, req)
+  const { c, access, holding, done } = await openCase(svc, req)
   const [tasks, events] = await Promise.all([c.end ? [] : tasksOf(svc, c.id), words().then((terms) => eventsOf(svc, c, access, user, terms))])
-  return { row: rowOf(c, access, user, byCase(tasks), holding), events }
+  return { row: rowOf(c, access, user, byCase(tasks), holding), events, done }
 })
 
 // The file of one field of a case, for who reads that field on that case (readable). The address names the field, never the key: a caller

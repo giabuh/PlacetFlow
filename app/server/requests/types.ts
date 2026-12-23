@@ -273,6 +273,7 @@ export type TaskStaffStep = {
 export type TaskDetailResponse = {
   page?: import('../studio/enrollment/manifest.ts').TaskPage
   processDefinitionId?: string
+  processInstanceId?: string
   id: string
   taskDefinitionKey: string
   name: string
