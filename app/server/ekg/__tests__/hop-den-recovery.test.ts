@@ -318,6 +318,7 @@ function createSimulatedPlatform(overrides: Partial<SimState> = {}) {
     if (path.startsWith('/data/nguon_ngoai?') || path.startsWith('/data/ekg_nguon?')) return []
     if (path.startsWith('/data/cau_hinh?')) return []
     if (path === '/data/') return {}
+    if (path === '/data/ns_can_bo?select=ho_ten&ma_cb=eq.tp.mkt') return [{ ho_ten: 'Hoàng Thu Hà' }]
     if (path === '/workflow/management/engine') return { name: 'default', version: '7.1.0' }
     if (path === '/data/webhook_trang_thai') return [{ cho: 0, loi: 0, gui_cuoi: null }]
     if (path.startsWith('/workflow/repository/process-definitions?')) {

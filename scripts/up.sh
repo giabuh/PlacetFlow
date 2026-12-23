@@ -22,6 +22,10 @@ case "${KEYCLOAK_MODE:-start-dev}" in
   *) echo "KEYCLOAK_MODE=$KEYCLOAK_MODE không hợp lệ: để trống hoặc start-dev (bản demo), start (chạy thật sau proxy HTTPS)." >&2; exit 1 ;;
 esac
 export COMPOSE_PATH_SEPARATOR=:
+# Keycloak checks the first passwords against the realm's password policy and does not start on a new database when one is too short.
+for name in DEMO_USER_PASSWORD QUAN_TRI_PASSWORD; do
+  value=${!name:-12345678}; [ ${#value} -ge 8 ] || echo "Cảnh báo: $name trong .env ngắn hơn 8 ký tự, bản cài mới sẽ không khởi động được. Hãy đặt mật khẩu dài hơn." >&2
+done
 # --wait also fails on a one-shot container that finished its job (ollama-pull-embed exits 0): only a container that
 # exited with an error or is unhealthy stops the start here. Only the services of the active profiles count: an old container
 # of a profile turned off may still be listed.
@@ -35,6 +39,7 @@ if ! docker compose up -d --wait; then
 fi
 # Like the seed below: a failed plugin grant only disables installing plugins, so warn and keep starting.
 ./scripts/setup-plugin.sh || echo "Cảnh báo: chưa cài được plugin cho tới khi chạy lại: ./scripts/setup-plugin.sh" >&2
+./scripts/setup-accounts.sh || echo "Cảnh báo: ai cũng tự đổi được họ tên của mình cho tới khi chạy lại: ./scripts/setup-accounts.sh" >&2
 if [ "${PASSKEY_STEP_UP:-on}" = off ]; then
   echo "Xác nhận bằng passkey đang tắt (PASSKEY_STEP_UP=off). Gắn lại luồng đăng nhập cũ một lần: ./scripts/setup-passkey.sh --undo" >&2
 else

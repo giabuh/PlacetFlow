@@ -61,6 +61,7 @@ async function harness(t: TestContext, user: MockUser, { checked = [], chat = tr
       return linksByTask?.[tid] ?? [{ type: 'candidate', group: 'tp-kho' }]
     }
     if (path === '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi') return staff
+    if (path === '/data/ns_can_bo?select=ho_ten&ma_cb=eq.' + user.username) return staff.filter((s) => s.ma_cb === user.username)
     if (path === '/data/chat_outbox') {
       const inserted: OutboxRow[] = []
       for (const row of opts.body as OutboxRow[] ?? []) {
@@ -115,7 +116,7 @@ test('Nhắc: one direct message per reviewer of the step, never the presser, on
   assert.match(write.prefer!, /resolution=ignore-duplicates/)
   assert.deepEqual((write.body as OutboxRow[]).map((r) => r.target), ['dm:tp.kho'])
   assert.match((write.body as OutboxRow[])[0].key, /^nhac:overdue:mua-sam:b1:tp\.kho:\d{4}-\d{2}-\d{2}$/)
-  assert.match((write.body as OutboxRow[])[0].message, /Tú nhắc: 1 hồ sơ "Mua sắm" chờ anh\/chị ở bước "Trưởng kho duyệt"/)
+  assert.match((write.body as OutboxRow[])[0].message, /^tp\.kt nhắc: 1 hồ sơ "Mua sắm" chờ anh\/chị ở bước "Trưởng kho duyệt"/)
   assert.match((write.body as OutboxRow[])[0].message, /\[Mở hồ sơ\]\(http:\/\/localhost:9080\/#\/viec\/t1\)/)
   assert.equal((await send('POST', '/api/ban-tin/nhac', { key: 'overdue:khac:x' })).statusCode, 404)
 })
@@ -171,7 +172,7 @@ test('Nhắc demo 1: 7 overdue tasks split across 2 reviewers with different per
   const dmKho = rows.find((r) => r.target === 'dm:tp.kho')!.message
 
   // tp.mkt sees ONLY their 5 tasks (3 oldest + "Còn 2 hồ sơ quá hạn khác."), never tp.kho's titles
-  assert.match(dmMkt, /Khang nhắc: 5 hồ sơ "Mua sắm" chờ anh\/chị ở bước "Trưởng phòng duyệt" \(lâu nhất 9 ngày\):/)
+  assert.match(dmMkt, /^Khang nhắc: 5 hồ sơ "Mua sắm" chờ anh\/chị ở bước "Trưởng phòng duyệt" \(lâu nhất 9 ngày\):/)
   assert.match(dmMkt, /- Mua 50 thùng giấy in A4 \(chờ 9 ngày\)\n- In banner sự kiện quý 4 \(chờ 7 ngày\)\n- Thuê hội trường khách hàng \(chờ 6 ngày\)/)
   assert.match(dmMkt, /Còn 2 hồ sơ quá hạn khác\./)
   assert.doesNotMatch(dmMkt, /Mua 4 hộp mực|Đặt áo đồng phục|xe nâng tay|đèn LED|Xem đúng/)

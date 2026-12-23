@@ -127,6 +127,7 @@ async function fixture(t: TestContext, options: Partial<WorkflowState> = {}) {
         return [{ id: 1, ...opts.body }]
       }
       if (path.startsWith('/data/requests?')) return state.requests ?? []
+      if (path === '/data/ns_can_bo?select=ho_ten&ma_cb=eq.officer') return [{ ho_ten: 'Trần Thị Bình' }]
       if (path.startsWith('/workflow/history/historic-process-instances/')) return state.histories?.[path.split('/').at(-1)!] ?? { processDefinitionName: 'Giấy xác nhận sinh viên' }
       if (path.startsWith('/workflow/runtime/tasks?')) return { data: state.currentTasks ?? [state.task] }
       if (path.startsWith('/data/document_list?')) return state.documents ?? []
@@ -950,7 +951,7 @@ test('a revoked paper: the sender reads it with the reason, in the list, on the 
 })
 
 test('a completed review records the reviewer\'s full name in the trail', async (t) => {
-  const { state, call } = await fixture(t, { user: { username: 'officer', name: 'Trần Thị Bình', roles: ['ctsv'] } })
+  const { state, call } = await fixture(t, { user: { username: 'officer', name: 'Tên tự đặt', roles: ['ctsv'] } })
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet', comment: 'Ok' } })).statusCode, 200)
   assert.equal(JSON.parse(state.vars.approvalTrail as string)[0].byName, 'Trần Thị Bình')
 })

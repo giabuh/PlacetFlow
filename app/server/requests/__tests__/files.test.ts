@@ -46,7 +46,7 @@ test('POST /api/files stores nothing when the scanner reports malware', async (t
   await new Promise<void>((r) => s.listen(0, '127.0.0.1', r))
   process.env.SCAN_URL = `tcp://127.0.0.1:${(s.address() as { port: number }).port}`
   t.after(() => { s.close(); delete process.env.SCAN_URL })
-  const res = await app.inject({ method: 'POST', url: '/api/files', payload: Buffer.from('x'), headers: { authorization: 'Bearer x', 'content-type': 'application/pdf' } })
+  const res = await app.inject({ method: 'POST', url: '/api/files', payload: Buffer.from('%PDF-1.4'), headers: { authorization: 'Bearer x', 'content-type': 'application/pdf' } })
   assert.equal(res.statusCode, 422)
   assert.deepEqual(state.stored, [])
 })
@@ -54,7 +54,7 @@ test('POST /api/files stores nothing when the scanner reports malware', async (t
 test('an upload named only with dots still gets a key that can be downloaded', async (t) => {
   const { app, state } = await fixture(t)
   for (const name of ['..', '', '%2E%2E']) {
-    const res = await app.inject({ method: 'POST', url: '/api/files', payload: Buffer.from('x'),
+    const res = await app.inject({ method: 'POST', url: '/api/files', payload: Buffer.from('%PDF-1.4'),
       headers: { authorization: 'Bearer x', 'content-type': 'application/pdf', 'x-file-name': name } })
     assert.equal(res.statusCode, 200, name)
     assert.match((res.json() as { key: string }).key, /^[0-9a-f-]{36}\/tep$/, name)

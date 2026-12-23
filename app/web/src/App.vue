@@ -40,7 +40,7 @@ import { unfinished } from './features/requests/start.ts'
 import { openTalks } from './features/tro-ly/hoi-thoai.ts'
 import Documents from './features/documents/Documents.vue'
 import Admin from './features/workflow/Admin.vue'
-import Passkey from './features/account/Passkey.vue'
+import Account from './features/account/Account.vue'
 import { workbench } from './features/requests/workbench.ts'
 import AppWorkspace from './features/workspace/AppWorkspace.vue'
 import PageLoading from './layout/PageLoading.vue'
@@ -351,7 +351,7 @@ const page = computed(() => {
   const { id } = route.value.params, app = applications.value.get(requests.value.find((r) => r.process_instance_id === id)?.process_key ?? '')
   return app ? { ...found, title: `Theo dõi ${nounOf(app, t('hoSo'))}` } : found
 })
-const simplePages = new Set<RouteName>(['tasks', 'workbench', 'task', 'start', 'mine', 'track', 'docs', 'registers', 'hangCho', 'operations', 'passkey'])
+const simplePages = new Set<RouteName>(['tasks', 'workbench', 'task', 'start', 'mine', 'track', 'docs', 'registers', 'hangCho', 'operations', 'account'])
 const pageDesc = computed(() => simplePages.has(route.value.name) ? '' : page.value.desc)
 const started = computed(() => (route.value.name === 'start' ? processes.value.find((p) => p.key === route.value.params.key) : undefined))
 const extra = computed(() => appName.value ? [appName.value, appTitle.value.page].filter(Boolean).join(' / ') : (route.value.name === 'track' ? page.value.title : route.value.name === 'task' ? task.value?.name : started.value && processTitle(started.value)))
@@ -465,7 +465,7 @@ onBeforeUnmount(() => {
     <Operations :tasks="tasks.value" :apps="apps.value" v-if="route.name === 'operations' && allowed" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <ListProblem v-if="route.name === 'lienThong' && !lienThong.loaded && lienThong.failed" what="trang này" :failed="lienThong.failed" :busy="busy" />
     <BanDo v-if="route.name === 'lienThong' && lienThong.loaded && allowed" :quan-tri="lienThong.value.quanTri" :ban-do="lienThong.value.banDo !== false" :busy="busy" />
-    <Passkey v-if="route.name === 'passkey'" />
+    <Account v-if="route.name === 'account'" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />
     <ListProblem v-if="route.name === 'ketNoiAI' && !portal.loaded && portal.failed" what="trang này" :failed="portal.failed" :busy="busy" />
     <KetNoiAI v-if="route.name === 'ketNoiAI' && portal.loaded && allowed" :admin="roles.includes('quan-tri-he-thong')" />
