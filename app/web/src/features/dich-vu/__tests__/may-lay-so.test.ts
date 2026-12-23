@@ -33,7 +33,7 @@ test('leaving asks first, then for the password of the account behind the screen
   Object.assign(kc, { login: async (o: { prompt?: string }) => { asked.push(o) } })
   const page = await mountSfc('features/dich-vu/Kiosk.vue', { ma: 'ho-tich', callApi: async () => dichVuChiTiet() })
   await page.press('Thoát')
-  assert.deepEqual(asked, [], 'one touch does not leave')
+  assert.equal(asked.length, 0, 'one touch does not leave')
   assert.match(page.text, /mật khẩu của tài khoản/)
   await page.press('Ở lại')
   assert.doesNotMatch(page.text, /mật khẩu của tài khoản/)
