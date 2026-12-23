@@ -58,7 +58,7 @@ const CASES: [string, string, (g: CanvasGraph) => void, string, Record<string, u
     drop(g, 'f1'); edge(g, 'fa', 'start', 'out', 'gw1'); edge(g, 'fb', 'gw1', 'r1', 'lookup1'); edge(g, 'fc', 'gw1', 'otherwise', 'lookup1')
   }, 'gw1'],
   ['undefined-var', 'Chèn bước Tra dữ liệu ở đây', lookupTwoPaths, 'gw1', { op: 'removeEdge', id: 'fc' }],
-  ['undefined-var', 'Chèn bảng luật trước Sàng lọc', (g) => {
+  ['undefined-var', 'Chèn bảng quy tắc trước Sàng lọc', (g) => {
     g.nodes = g.nodes.filter((n) => n.id !== 'rule1'); drop(g, 'f2', 'f3'); edge(g, 'fa', 'lookup1', 'out', 'screen1')
   }, 'screen1', { op: 'removeEdge', id: 'fa' }],
   ['stale-screening', 'Chèn bước kiểm tra lại', (g) => {
@@ -73,7 +73,7 @@ const CASES: [string, string, (g: CanvasGraph) => void, string, Record<string, u
   ['group-may-be-empty', 'Không tìm thấy → chuyển cho nhóm cố định', (g) => {
     Object.assign(node(g, 'approval1').props, { groups: null, groupFrom: 'cb_nhom_truong_don_vi' })
   }, 'approval1'],
-  ['not-found-unhandled', 'Thêm luật: không tìm thấy → báo lý do', (g) => {
+  ['not-found-unhandled', 'Thêm quy tắc: không tìm thấy → báo lý do', (g) => {
     Object.assign(g.tables[0], { inputs: [{ var: 'cb_chuc_vu', type: 'string', label: '' }], rows: [{ id: 'r1', cells: ['== "x"'], out: ['"Sai"'], note: '' }] })
   }, 'rule1', { op: 'setTable', key: 'mauThu_dieuKien', path: '' }],
   ['id-collision', 'Đổi mã nội bộ của bước "Phòng A duyệt"', (g) => {
@@ -84,7 +84,7 @@ const CASES: [string, string, (g: CanvasGraph) => void, string, Record<string, u
     edge(g, 'ft', 'cb', 'timer', 'end-rejected')
     g.notes.push({ id: 'note1', text: 'x', position: { x: 0, y: 0 }, size: { w: 200, h: 90 }, attachedTo: 'cb', linkId: 'note1Link' })
   }, 'cb', { op: 'removeNode', id: 'cb' }],
-  ['branch-not-compilable', 'Tách thành các rẽ nhánh nối tiếp', compilable(splitRows), 'gw1'],
+  ['branch-not-compilable', 'Tách thành các bước chia trường hợp nối tiếp', compilable(splitRows), 'gw1'],
 ]
 
 CASES.forEach(([code, label, mutate, at, first], i) => {
@@ -250,7 +250,7 @@ test('undefined-var (reasons table): the Rule goes on the witness edge, not the 
     drop(x, 'f2'); edge(x, 'fa', 'lookup1', 'out', 'gw1'); edge(x, 'fb', 'gw1', 'r1', 'rule1'); edge(x, 'fc', 'gw1', 'otherwise', 'screen1')
   })
   const f = fixOf(g, 'undefined-var', 'screen1')!
-  assert.equal(f.fix!.label, 'Chèn bảng luật trước Sàng lọc')
+  assert.equal(f.fix!.label, 'Chèn bảng quy tắc trước Sàng lọc')
   assert.deepEqual(f.fix!.ops[0], { op: 'removeEdge', id: 'fc' })
   assert.ok(!findings(applyOps(g, f.fix!.ops)).some((x) => x.code === 'undefined-var' && x.node === 'screen1'))
 })

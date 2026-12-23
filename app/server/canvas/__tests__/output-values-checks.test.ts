@@ -54,7 +54,7 @@ test('choice-gone: a branch on an enum field or an output, and a table condition
   }
   const enumField = (g: CanvasGraph) => (node(g, 'start') as StartNode).props.fields.push({ id: 'loai', name: 'Loại', type: 'enum', required: true, values: [{ id: 'a', name: 'A' }] })
   const [f] = find(graph([GROUP], undefined, (g) => { enumField(g); branch('loai', 'b')(g) }), 'choice-gone')
-  assert.equal(f.message, 'Nhánh "Rẽ" đang chọn một giá trị đã bị xoá khỏi "Loại".')
+  assert.equal(f.message, 'Bước "Rẽ" đang chọn một giá trị đã bị xoá khỏi "Loại".')
   no(graph([GROUP], undefined, (g) => { enumField(g); branch('loai', 'a')(g) }), 'choice-gone')
   assert.equal(find(graph([GROUP], undefined, branch('capDuyet', 'truong-phong')), 'choice-gone').length, 1)
   no(graph([GROUP], undefined, branch('capDuyet', 'ban-giam-doc')), 'choice-gone')
@@ -210,4 +210,11 @@ test('C5 + C6: remapping a group onto an existing code drops the duplicate and r
   assert.deepEqual(r.tables.find((t) => t.key === 'bangCap')!.outputs[0].values!.map((v) => v.code), ['ban-giam-doc', 'phong-a'])
   assert.equal((node(r, 'gw1') as BranchNode).props.rows[0].when[0].value, 'phong-a')
   assert.deepEqual(r.tables.find((t) => t.key === 't2')!.rows.map((x) => x.cells[0]), ['== "phong-a"', '!= "phong-a"'])
+})
+
+test('cell-value: a number compared with nothing is an error; text and filled numbers are not', () => {
+  const rest = { id: 'r2', cells: ['-'], out: ['"ban-giam-doc"'], note: '' }
+  const [f] = find(graph([GROUP], [{ id: 'r1', cells: ['== ""'], out: ['"ban-giam-doc"'], note: '' }, rest]), 'cell-value')
+  assert.deepEqual([f.severity, f.node, f.table, f.row, f.var], ['error', 'rule2', 'bangCap', 'r1', 'soTien'])
+  no(graph(), 'cell-value')
 })

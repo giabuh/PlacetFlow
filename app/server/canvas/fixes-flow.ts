@@ -102,7 +102,7 @@ function undefinedVar(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx | un
   const reasons = reasonsOf(g)
   const node = g.nodes.find((n) => n.id === f.node)
   if (reasons && node?.kind === 'screening' && f.var === reasons.key) {
-    return { label: 'Chèn bảng luật trước Sàng lọc', ops: insertOps(g, used, lastEdge, [newBlock(g, used, 'rule', { x: 0, y: 0 }, { table: reasons.key })]) }
+    return { label: 'Chèn bảng quy tắc trước Sàng lọc', ops: insertOps(g, used, lastEdge, [newBlock(g, used, 'rule', { x: 0, y: 0 }, { table: reasons.key })]) }
   }
   return null
 }
@@ -218,7 +218,7 @@ function notFoundUnhandled(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx
   const reason = `"Không tìm thấy dữ liệu ${nhan}"`
   // Cells read as the reader stores them: `== false`, as handlesNotFound and the bundled tables have it.
   t.rows.push({ id: nextId(new Set(t.rows.map((r) => r.id)), 'r'), cells: t.inputs.map((_, i) => (i === col ? '== false' : '-')), out: t.outputs.map((_, i) => (i ? '""' : reason)), note: '' })
-  return { label: 'Thêm luật: không tìm thấy → báo lý do', ops: [{ op: 'setTable', key: t.key, path: '', value: t }] }
+  return { label: 'Thêm quy tắc: không tìm thấy → báo lý do', ops: [{ op: 'setTable', key: t.key, path: '', value: t }] }
 }
 
 // The "Còn lại" row a value table needs so every case gets an output.
@@ -300,7 +300,7 @@ function branchNotCompilable(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckC
     // The last row's blocks all fall through to the old target; only the first keeps the old edge id.
     ops.push(next ? addEdge(freshEdge(used), b.id, 'otherwise', next.id) : addEdge(j ? freshEdge(used) : other.id, b.id, 'otherwise', other.target, other.label))
   }))
-  return { label: 'Tách thành các rẽ nhánh nối tiếp', ops }
+  return { label: 'Tách thành các bước chia trường hợp nối tiếp', ops }
 }
 
 const FIXES: Record<string, FlowFixFn> = {

@@ -63,7 +63,7 @@ export const STRIPPED = 'Tệp BPMN khác với quy trình dựng từ bản thi
 export const conflictBody = (version: number | null) => ({ message: version === null ? 'Quy trình đã bị xóa khỏi nền tảng' : `Quy trình đã có phiên bản ${version} mới hơn bản bạn đang sửa`, version })
 export const adminRows = (who: string) => [
   ...adminProcesses(who).map((p) => ({ ...p, hasSpec: true, health: { deadLetters: 0, oldestReviewDays: null } as AdminHealth })),
-  ...(manages(who, ['ctsv']) ? [{ ...row(COMPANY.key, COMPANY.name, true, { deadLetters: 0, oldestReviewDays: 1 }), refusals: ['Bước "Trưởng phòng duyệt" có nhiều đường ra có thể đi cùng lúc: hãy nối tới một rẽ nhánh rồi mới chia đường'], fixIn: 'file' as const }, { ...row(LEDGER.key, LEDGER.name, true, { deadLetters: 2, oldestReviewDays: 5 }), refusals: ['Đường "Hết giờ" của bước "Trưởng phòng duyệt" dẫn tới bước "Cấp văn bản" khi chưa ai duyệt: hãy nối đường này tới một bước duyệt khác hoặc tới kết quả không được duyệt'] }, row('de-nghi-chung', 'Đề nghị chung', false, null)] : []),
+  ...(manages(who, ['ctsv']) ? [{ ...row(COMPANY.key, COMPANY.name, true, { deadLetters: 0, oldestReviewDays: 1 }), refusals: ['Bước "Trưởng phòng duyệt" có nhiều đường ra có thể đi cùng lúc: hãy nối tới một chia trường hợp rồi mới chia đường'], fixIn: 'file' as const }, { ...row(LEDGER.key, LEDGER.name, true, { deadLetters: 2, oldestReviewDays: 5 }), refusals: ['Đường "Hết giờ" của bước "Trưởng phòng duyệt" dẫn tới bước "Cấp văn bản" khi chưa ai duyệt: hãy nối đường này tới một bước duyệt khác hoặc tới kết quả không được duyệt'] }, row('de-nghi-chung', 'Đề nghị chung', false, null)] : []),
 ]
 
 // The wire graph (graphJson in server/workflow/progress.ts) as a chain; the mock has no BPMN to read one from.

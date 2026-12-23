@@ -42,8 +42,8 @@ test('a port finding names the branch and the step, never the row id', () => {
   const lc = labelCtx(base)
   const gw = { id: 'gw1', kind: 'branch', name: '', props: { rows: [{ id: 'r1', when: [], reason: '' }] } } as unknown as BranchNode
   g.nodes.push(gw)
-  assert.equal(portText(g, lc, gw, 'r1', 'chưa nối tới đâu'), 'Nhánh 1 của bước "Rẽ nhánh" chưa nối tới đâu')
-  assert.equal(portText(g, lc, gw, 'mystery', 'chưa nối tới đâu'), 'Một đường ra của bước "Rẽ nhánh" chưa nối tới đâu')
+  assert.equal(portText(g, lc, gw, 'r1', 'chưa nối tới đâu'), 'Trường hợp 1 của bước "Chia trường hợp" chưa nối tới đâu')
+  assert.equal(portText(g, lc, gw, 'mystery', 'chưa nối tới đâu'), 'Một đường ra của bước "Chia trường hợp" chưa nối tới đâu')
 })
 
 test('a shape finding speaks of the step; the JSON path is a data field only', () => {
@@ -61,7 +61,7 @@ test('a walk that stops names the step and the org word, never an id', async () 
   g.tables = [{ key: 'x', role: 'value', outputs: [] }] as unknown as CanvasGraph['tables']
   g.edges = [{ id: 'e', source: 'start', port: 'out', target: 'a', label: '' }]
   const r = await walkGraph(g, { sources: SOURCES, terms: SCHOOL, variables: [] }, async () => [])
-  assert.equal(r.stoppedAt!.message, 'Bước "Quy tắc tính" chưa nối tới bước tiếp theo')
+  assert.equal(r.stoppedAt!.message, 'Bước "Quy tắc" chưa nối tới bước tiếp theo')
 })
 
 test('broken graphs never leak an id, enum or path into a message', () => {

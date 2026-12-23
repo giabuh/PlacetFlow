@@ -37,7 +37,7 @@ import type {
 // The label ctx labels.ts reads, from a check ctx: sources, the org's role objects (roleList, null when unknown) and its terms.
 export const labelCtx = (ctx?: { sources?: CanvasSources; roleList?: CanvasRole[] | null; terms?: Partial<Terms> }): CanvasLabelCtx => ({ sources: ctx?.sources ?? {}, roles: ctx?.roleList ?? null, words: wordsFrom(ctx?.terms) })
 // The name of a table a designer sees: its own name, else a plain phrase. Never its key.
-export const tableLabel = (t: { name?: string }): string => (t.name?.trim() ? t.name : 'Bảng luật chưa đặt tên')
+export const tableLabel = (t: { name?: string }): string => (t.name?.trim() ? t.name : 'Bảng quy tắc chưa đặt tên')
 const PORT_NAME: Record<string, string> = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung', issued: 'Đã cấp', failed: 'Cấp lỗi', timer: 'Hết giờ', otherwise: 'Còn lại' }
 // Findings name a port the way the card shows it, never by its internal id.
 export const portText = (graph: CanvasGraph, lc: CanvasLabelCtx, n: CanvasNode, port: string, text: string): string => (port === 'out'
@@ -196,17 +196,20 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
     const lits = new Set(rows.map((r) => r.when[0].value!))
     return !!domain?.length && domain.every((v) => lits.has(v))
   }
-  for (const n of branches) if (!n.props.otherwise && !covered(n)) err('branch-otherwise', `Rẽ nhánh "${nameOf(n)}" cần dòng "Còn lại"`, { node: n.id })
+  for (const n of branches) if (!n.props.rows.length) err('branch-empty', `Bước "${nameOf(n)}" chưa có trường hợp nào`, { node: n.id })
+  for (const n of branches) n.props.rows.forEach((r, j) => { for (const c of r.when) if (c.value === '') err('branch-value', `${branchWord(j)} của bước "${nameOf(n)}" chưa có giá trị để so với "${label(c.var)}"`, { node: n.id, row: r.id, var: c.var }) })
+  for (const n of branches) if (!n.props.otherwise && !covered(n)) err('branch-otherwise', `Bước "${nameOf(n)}" cần dòng "Còn lại"`, { node: n.id })
 
   for (const n of branches) n.props.rows.forEach((r, j) => {
     const at = n.props.rows.slice(0, j).findIndex((p) => p.when.every((c) => r.when.some((d) => condEq(c, d))))
-    if (at >= 0) add('warning', 'row-shadowed', `${branchWord(j)} của rẽ nhánh "${nameOf(n)}" không bao giờ được chọn vì ${branchWord(at).toLowerCase()} phía trên khớp trước`, { node: n.id, row: r.id })
+    if (at >= 0) add('warning', 'row-shadowed', `${branchWord(j)} của bước "${nameOf(n)}" không bao giờ được chọn vì ${branchWord(at).toLowerCase()} phía trên khớp trước`, { node: n.id, row: r.id })
   })
 
   const kind = (v: string) => varKind(g, ctx.sources!, v)
   for (const n of branches) for (const r of n.props.rows) {
     const bad = new Set<string>()
     for (const c of r.when) {
+    if (c.value === '') continue // said as branch-value
     const k = kind(c.var)
     const other = 'ref' in c ? kind(c.ref!) : kindOfValue(c.value)
     const ordered = c.op !== '==' && c.op !== '!='
@@ -223,7 +226,7 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
   for (const n of branches) n.props.rows.forEach((r) => {
     for (const c of r.when) {
       const known = (c.op === '==' || c.op === '!=') && typeof c.value === 'string' && c.value !== '' ? choicesOf(c.var) : null
-      if (known && !known.has(c.value as string)) err('choice-gone', `Nhánh "${nameOf(n)}" đang chọn một giá trị đã bị xoá khỏi "${label(c.var)}".`, { node: n.id, row: r.id, var: c.var })
+      if (known && !known.has(c.value as string)) err('choice-gone', `Bước "${nameOf(n)}" đang chọn một giá trị đã bị xoá khỏi "${label(c.var)}".`, { node: n.id, row: r.id, var: c.var })
     }
   })
   const tableAt = (t: CanvasTable): { node?: string; table: string } => {
@@ -247,11 +250,11 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
   const hidden = branches.filter((n) => plan.branches[n.id])
   for (const n of hidden) n.props.rows.forEach((r, j) => {
     const vars = [...new Set(r.when.flatMap((c) => ('ref' in c ? [c.var, c.ref!] : [c.var])))]
-    for (const v of vars) if (!isDmnReadable(g, v)) err('branch-not-compilable', `${branchWord(j)} của rẽ nhánh "${nameOf(n)}" có nhiều điều kiện nên cần so sánh "${label(v)}", nhưng dữ liệu này không dùng được ở đây`, { node: n.id, row: r.id, var: v })
+    for (const v of vars) if (!isDmnReadable(g, v)) err('branch-not-compilable', `${branchWord(j)} của bước "${nameOf(n)}" có nhiều điều kiện nên cần so sánh "${label(v)}", nhưng dữ liệu này không dùng được ở đây`, { node: n.id, row: r.id, var: v })
   })
   for (const n of hidden) n.props.rows.forEach((r, j) => {
     const vars = r.when.map((c) => c.var)
-    for (const v of new Set(vars.filter((x, i) => vars.indexOf(x) !== i))) err('row-repeat-var', `${branchWord(j)} của rẽ nhánh "${nameOf(n)}" so sánh "${label(v)}" hai lần`, { node: n.id, row: r.id, var: v })
+    for (const v of new Set(vars.filter((x, i) => vars.indexOf(x) !== i))) err('row-repeat-var', `${branchWord(j)} của bước "${nameOf(n)}" so sánh "${label(v)}" hai lần`, { node: n.id, row: r.id, var: v })
   })
 
   const names = new Set<string>()
@@ -306,7 +309,7 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
     otherFieldIds: nodes.filter((x): x is StaffNode | ReviseNode => x.kind === 'staff' || x.kind === 'revise').flatMap((x) => x.props.fields.map((f) => f.id)),
   })) (p.severity === 'error' ? err : warn)(p.code, p.message, { ...(p.field && { field: p.field }), ...(p.field && { node: nodes.find((x) => x.kind === 'start')?.id }) })
 
-  if (g.tables.filter((t) => t.role !== 'branch').length + Object.keys(plan.branches).length > 9) err('table-count', 'Tối đa 9 bảng luật, kể cả bảng luật tự tạo cho các bước rẽ nhánh nhiều điều kiện')
+  if (g.tables.filter((t) => t.role !== 'branch').length + Object.keys(plan.branches).length > 9) err('table-count', 'Tối đa 9 bảng quy tắc, kể cả bảng quy tắc tự tạo cho các bước chia trường hợp nhiều điều kiện')
 
   const fieldIds = new Set(nodes.flatMap((n) => (n.props as { fields?: CanvasField[] }).fields ?? []).map((f) => f.id))
   for (const n of nodes.filter((x) => HUMAN.has(x.kind))) {
@@ -357,7 +360,7 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
   const tables = new Map(g.tables.map((t) => [t.key, t]))
   for (const n of of('rule')) {
     const t = tables.get(n.props.table)
-    if (!t || t.role === 'branch') err('rule-table', `Bước "${nameOf(n)}" trỏ tới bảng luật không có`, { node: n.id, ...(n.props.table ? { table: n.props.table } : {}) })
+    if (!t || t.role === 'branch') err('rule-table', `Bước "${nameOf(n)}" trỏ tới bảng quy tắc không có`, { node: n.id, ...(n.props.table ? { table: n.props.table } : {}) })
   }
   // A plugin block against the enabled manifests (ctx.plugins: topic → manifest). Draft saves; the codes below block deploy.
   const installed = [...(ctx?.plugins ?? new Map<string, PluginManifest>()).values()]
@@ -376,7 +379,7 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
       continue
     }
     if (pkg?.schema === 2 && (n.parts.ports?.length !== m.ports.length || !m.ports.every((port) => n.parts.ports?.includes(port.id)))) {
-      err('plugin-ports', `Nhánh ra của bước "${nameOf(n)}" không khớp với thao tác đã chọn`, at)
+      err('plugin-ports', `Kết quả của bước "${nameOf(n)}" không khớp với thao tác đã chọn`, at)
     }
     for (const r of m.reads) {
       const f = formFields.find((x) => x.id === inputs[r.id])
