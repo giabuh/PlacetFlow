@@ -198,7 +198,7 @@ const shownSeals = (found: TimelineView) => sealed(found).filter((x) => props.le
             </template>
             <UiButton v-if="startable" id="send-again" variant="primary" :disabled="!!busy" @click="correct">{{ timeline.status === 'Từ chối' ? 'Sửa và gửi lại' : `Tạo ${t('deNghi')} mới` }}</UiButton>
             <UiButton v-if="app?.open" id="track-open-app" :disabled="!!busy" @click="navigate('appCase', { key: app.key, id })">Mở trong {{ app.name }}</UiButton>
-            <WithdrawRequest v-if="timeline.canWithdraw" :id="id" :title="timeline.title || timeline.process || T('deNghi')" :disabled="!!busy" :call-api="callApi" class="ml-auto" @changed="afterWithdrawal" />
+            <WithdrawRequest v-if="timeline.canWithdraw" :id="id" :title="timeline.title || timeline.process || T('deNghi')" :disabled="!!busy" :call-api="callApi" @changed="afterWithdrawal" />
           </div>
         </template>
       </UiPanel>

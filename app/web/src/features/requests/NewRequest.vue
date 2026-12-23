@@ -94,7 +94,7 @@ const path = computed(() => pathOf(selected.value ?? {}))
 // A field is the assistant's until the person changes it.
 const byAi = computed(() => Object.entries(kept.value?.byAi ?? {}).filter(([id, value]) => values.value[id] === value).map(([id]) => id))
 
-// "Lưu ý từ các lần trước": loaded once when the form opens; a failed load shows nothing, and nothing blocks sending.
+// "Hay bị trả lại vì": loaded once when the form opens; a failed load shows nothing, and nothing blocks sending.
 const lessons = ref<BaiHocCanhBaoResponse | null>(null)
 const warnings = computed(() => (lessons.value ? matchingWarnings(lessons.value.items, values.value, lessons.value.fields) : []))
 async function loadLessons(processId: string, key: string) {
@@ -372,7 +372,7 @@ function leave() {
         <UiButton size="sm" class="mt-2" @click="newDraft(selected)">Bỏ và điền từ đầu</UiButton>
       </UiAlert>
       <UiAlert v-if="addAgain" tone="wait"><p class="wrap-anywhere">Tệp, ảnh, chữ ký và vị trí không giữ được khi tải lại trang. Bạn cần thêm lại: {{ addAgain }}.</p></UiAlert>
-      <UiAlert v-if="warnings.length" tone="wait" aria-label="Lưu ý từ các lần trước">
+      <UiAlert v-if="warnings.length" tone="wait" aria-label="Hay bị trả lại vì">
         <p class="font-semibold">Hay bị trả lại vì:</p>
         <ul class="list-disc pl-5">
           <li v-for="w in warnings" :key="w.text" class="wrap-anywhere">{{ w.text }} <span class="text-steel">({{ w.count }} lần)</span></li>

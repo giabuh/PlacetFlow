@@ -260,7 +260,7 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
       /Danh mục quy trình/.test(navText) === account.processes)
 
     // Detail pages reached the way a person reaches them.
-    const start = await firstLink(page, '#/quy-trinh', (m) => m.getByRole('button', { name: 'Gửi đề nghị' }), '#/quy-trinh/')
+    const start = await firstLink(page, '#/quy-trinh', (m) => m.locator('[id^="create-"]'), '#/quy-trinh/')
     if (account.processes) {
       check(`${account.user} ${width}: a catalog card opens its form`, !!start)
       if (start) {
@@ -268,7 +268,7 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
         check(`${account.user} ${width}: the form is built from the BPMN`, /Gửi đề nghị/.test(form.text))
       }
     }
-    const track = await firstLink(page, '#/de-nghi', (m) => m.locator('button.justify-start'), '#/de-nghi/')
+    const track = await firstLink(page, '#/de-nghi', (m) => m.locator('[id^="case-"]'), '#/de-nghi/')
     if (track) {
       const seen = await look(page, track, 'track', account, width, errors)
       check(`${account.user} ${width}: tracking shows the steps and the history`, /Lịch sử xử lý/.test(seen.text) && /Bước|Đang chờ|Đã xong|duyệt/i.test(seen.text))
@@ -426,7 +426,7 @@ async function designAndRun(): Promise<void> {
   await go(admin, `#/quy-trinh/${key}`)
   await admin.getByLabel('Nội dung cần xử lý').fill(`Kiểm thử ${stamp}`)
   await admin.getByRole('button', { name: 'Gửi đề nghị' }).click()
-  await admin.waitForFunction(() => location.hash === '#/de-nghi', null, { timeout: 60_000 })
+  await admin.waitForFunction(() => location.hash.startsWith('#/de-nghi/'), null, { timeout: 60_000 })
   const reviewer = await asUser('canbo.ctsv')
   const reached = await until(async () => { await go(reviewer, '#/viec'); await reviewer.getByRole('button', { name: 'Làm mới' }).click(); await settle(reviewer); return (await rowOf(reviewer).count()) > 0 })
   check('canvas: the request reached its reviewer', reached)
@@ -791,10 +791,10 @@ async function hopDenFlow(): Promise<void> {
       await signIn(page, 'nv.kho')
       await page.evaluate((id) => { location.hash = `#/de-nghi/${id}` }, sealedPid)
       await settle(page)
-      const seals = page.getByRole('list', { name: 'Niêm phong quyết định' })
-      await seals.waitFor({ timeout: 30_000 })
-      const line = await seals.innerText()
-      check(`hop-den ${width}: the tracking page shows "Trưởng phòng duyệt · Duyệt" sealed`, /Trưởng phòng duyệt/.test(line) && line.includes('Đã niêm phong'), line.slice(0, 120))
+      // The sender is told of a seal only when it does not match; whoever audits decisions reads them all.
+      await page.getByText('Trưởng phòng duyệt').first().waitFor({ timeout: 30_000 })
+      const text = await page.locator('main').innerText()
+      check(`hop-den ${width}: the page of the request names the step and warns of no seal`, !/Niêm phong không khớp/.test(text) && await page.getByRole('list', { name: 'Niêm phong quyết định' }).count() === 0)
       check(`hop-den ${width}: tracking no sideways scroll`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       await checkAxe(page, `hop-den ${width} tracking`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/hop-den-track-${width}.png`, fullPage: true })
@@ -881,11 +881,11 @@ async function baiHocFlow(): Promise<void> {
       await page.evaluate(() => { location.hash = '#/quy-trinh/mua-sam' })
       await settle(page)
       await page.locator('#f-loaiChi').selectOption('thiet-bi')
-      const warning = page.getByText('Lưu ý từ các lần trước').first()
+      const warning = page.getByText('Hay bị trả lại vì').first()
       await warning.waitFor({ timeout: 15_000 })
       const text = await page.evaluate(() => document.body.innerText)
       check(`bai-hoc ${width}: the form warns of the equipment lesson`, text.includes('Thiết bị trên 20 triệu'))
-      check(`bai-hoc ${width}: the warning shows no request code`, !/SC-0\d{3}/.test(text.slice(text.indexOf('Lưu ý từ các lần trước'), text.indexOf('Lưu ý từ các lần trước') + 600)))
+      check(`bai-hoc ${width}: the warning shows no request code`, !/SC-0\d{3}/.test(text.slice(text.indexOf('Hay bị trả lại vì'), text.indexOf('Hay bị trả lại vì') + 600)))
       check(`bai-hoc ${width}: form no sideways scroll`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       await checkAxe(page, `bai-hoc ${width} form`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/bai-hoc-form-${width}.png`, fullPage: true })

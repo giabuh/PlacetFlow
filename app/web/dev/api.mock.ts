@@ -211,13 +211,13 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
         const step = F.processes.find((p) => p.key === current.process_key)!.steps[0]!
         Object.assign(current, { status: step.name, running: false, guidance: requestGuidance({}, { initiator: current.owner }, { name: step.name }) })
         return { processInstanceId: id, process: current.process, title: current.title, status: step.name, done: false, running: false, taskId: null, documentId: null, waitingSince: receipt.at, overdue: false, progress: null,
-          steps: [{ ...step, state: 'current' }], events: [receipt], seals: [], sent: sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, canWithdraw: true }
+          steps: F.processes.find((p) => p.key === current.process_key)!.steps.map((s, i) => i ? s : { ...s, state: 'current' as const }), events: [receipt], seals: [], sent: sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, canWithdraw: true }
       }
       looked.add(id)
       return {
         processInstanceId: id, process: current.process, title: current.title, status: current.status, done: false,
         running: true, taskId: null, documentId: null, waitingSince: null, overdue: false, progress: null,
-        steps: timeline?.steps.filter(step => step.state === 'done') ?? [],
+        steps: timeline?.steps.filter(step => step.state === 'done') ?? F.processes.find((p) => p.key === current.process_key)?.steps ?? [],
         events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [], sent: timeline?.sent ?? sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, canWithdraw: !timeline,
       }
     }
