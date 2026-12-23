@@ -60,4 +60,15 @@ $$;
 REVOKE ALL ON FUNCTION api.studio_active(text[]) FROM PUBLIC, anon, app_user;
 GRANT EXECUTE ON FUNCTION api.studio_active(text[]) TO app_service;
 
+-- The release in use of an application of any kind, for deciding who oversees its cases. deployment also names the processes it calls.
+CREATE OR REPLACE FUNCTION api.studio_in_use(p_keys text[])
+RETURNS TABLE(app uuid, revision integer, key text, definition text, deployment text) LANGUAGE sql STABLE AS $$
+  SELECT a.id, a.active, split_part(r.definition, ':', 1), r.definition, r.deployment
+    FROM api.studio_app a JOIN api.studio_release r ON r.app_id = a.id AND r.revision = a.active
+   WHERE split_part(r.definition, ':', 1) = ANY(p_keys)
+   ORDER BY 3
+$$;
+REVOKE ALL ON FUNCTION api.studio_in_use(text[]) FROM PUBLIC, anon, app_user;
+GRANT EXECUTE ON FUNCTION api.studio_in_use(text[]) TO app_service;
+
 NOTIFY pgrst, 'reload schema';

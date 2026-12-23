@@ -10,10 +10,12 @@ import { validatePackage, MAX_FILE, isNamespaceDecl } from '../workflow/validate
 import { manages, ADMIN_ROLE } from '../workflow/ownership.ts'
 import { loadCatalog } from './catalog.ts'
 import { allowPackageLink } from '../registers/publish.ts'
+import { definitionsInUse } from '../studio/generic-active.ts'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Ctx } from '../index.ts'
 import type { AuthUser, GwOptions } from '../infra/platform.ts'
 import type { PluginManifest } from '../plugins/types.ts'
+import type { GwCall } from '../workflow/types.ts'
 import type {
   BuildResult,
   DeployCheckedResult,
@@ -100,7 +102,9 @@ function embeddedSpecProblem(text: string, bpmnXml: string, files: PackageFile[]
   return null
 }
 
-export const latestOf = async (gw: GwLike, svc: string, key: string): Promise<ProcessDefinitionSummary | null> => (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`) as { data?: ProcessDefinitionSummary[] }).data?.[0] ?? null
+// The definition of a key in use: the newest one, or a released application's active one. Its managers decide who may read or change it.
+export const latestOf = async (gw: GwLike, svc: string, key: string): Promise<ProcessDefinitionSummary | null> => (await definitionsInUse(gw as GwCall, svc,
+  (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`) as { data?: ProcessDefinitionSummary[] }).data ?? []))[0] ?? null
 
 // After the caller's own checks: ownership on the files that will deploy, then the version the author started from,
 // then the deploy. Returns { conflict } without deploying; throws 403 when ownership refuses.

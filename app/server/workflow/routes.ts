@@ -110,7 +110,7 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
     gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`) as Promise<FlowablePage<FlowableProcessDefinition>>,
     gw(svc, '/data/vai_tro?select=ma,ten&order=ma') as Promise<RoleRow[]>,
   ])
-  const current = deployed.data?.[0]
+  const [current] = await definitionsInUse(gw, svc, deployed.data ?? [], req.log)
   const running = current ? (await gw(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(key)}&size=1`) as { total: number }).total : 0
   const { name, steps } = previewPackage({ bpmn: pack.bpmn.xml, dmns: pack.dmns.map((f) => f.xml) },
     { sources, roles, terms })

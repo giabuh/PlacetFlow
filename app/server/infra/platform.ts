@@ -167,7 +167,8 @@ export async function gw(token: string, path: string, { method = 'GET', body, fo
     const err = refused(res.status)
     // The path can carry a user-typed key: keep the log line bounded.
     const shown = path.length > 200 ? `${path.slice(0, 200)}…` : path
-    err.detail = `${method} ${shown} -> ${res.status} ${text.slice(0, 300)}`
+    // Long enough for what callers look for: the engine names two ids and a step before it says that another transaction was first.
+    err.detail = `${method} ${shown} -> ${res.status} ${text.slice(0, 1000)}`
     throw err
   }
   if (raw) return text

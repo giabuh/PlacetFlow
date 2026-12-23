@@ -275,7 +275,7 @@ export type TryStep = {
 
 export type ProcessDefinitionSummary = {
   id: string
-  key?: string
+  key: string
   version: number
   [key: string]: unknown
 }

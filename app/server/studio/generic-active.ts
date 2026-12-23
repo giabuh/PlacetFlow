@@ -6,19 +6,29 @@ import type { TermKey } from '../org/types.ts'
 import { isStudioKey, keyOf } from '../workflow/system.ts'
 import type { GwCall } from '../workflow/types.ts'
 
-type Active = { app: string; revision: number; key: string; definition: string }
-const activeReleases = (gw: GwCall, svc: string, keys: string[]) =>
-  gw(svc, '/data/rpc/studio_active', { method: 'POST', body: { p_keys: keys } }) as Promise<Active[]>
+type Active = { app: string; revision: number; key: string; definition: string; deployment?: string }
+const releases = (name: string) => (gw: GwCall, svc: string, keys: string[]) =>
+  gw(svc, '/data/rpc/' + name, { method: 'POST', body: { p_keys: keys } }) as Promise<Active[]>
+// The first names the applications that start from the ordinary catalog, the second those of every kind.
+const activeReleases = releases('studio_active')
+const releasesInUse = releases('studio_in_use')
 
 type Log = { warn: (o: object, m: string) => void }
 type Def = { id: string; key: string; suspended?: boolean }
+// A release may hold a second process, which the first one calls. The store names only the first; their deployment is the same.
+const callerOf = (key: string) => key.replace(/^pfsub-/, 'pfapp-')
 // active: the definition in use of a released application, null when the engine lost it, undefined when the store names none.
-async function resolved<D extends Def>(gw: GwCall, svc: string, latest: D[], log?: Log): Promise<{ newest: D; active?: D | null }[]> {
-  const keys = [...new Set(latest.map((d) => d.key).filter(isStudioKey))]
-  const active = new Map(keys.length ? (await activeReleases(gw, svc, keys)).map((r) => [r.key, r.definition]) : [])
+async function resolved<D extends Def>(gw: GwCall, svc: string, latest: D[], log?: Log, find = activeReleases): Promise<{ newest: D; active?: D | null }[]> {
+  const keys = [...new Set(latest.map((d) => d.key).filter(isStudioKey).map(callerOf))]
+  const active = new Map(keys.length ? (await find(gw, svc, keys)).map((r) => [r.key, r]) : [])
   return Promise.all(latest.map(async (newest) => {
-    const id = active.get(newest.key)
-    if (id === undefined) return { newest }
+    const release = isStudioKey(newest.key) ? active.get(callerOf(newest.key)) : undefined
+    if (!release) return { newest }
+    if (release.key !== newest.key) {
+      const { data } = await gw(svc, '/workflow/repository/process-definitions?deploymentId=' + encodeURIComponent(release.deployment ?? '')) as { data: D[] }
+      return { newest, active: data.find((d) => d.key === newest.key) ?? null }
+    }
+    const id = release.definition
     if (id === newest.id) return { newest, active: newest }
     return { newest, active: await (gw(svc, '/workflow/repository/process-definitions/' + encodeURIComponent(id)) as Promise<D>).catch((err) => {
       // Only a missing definition is told apart. An outage must not look like an application nobody published.
@@ -45,10 +55,11 @@ export async function currentDefinitions<D extends Def>(gw: GwCall, svc: string,
 export const startableNow = async <D extends Def>(gw: GwCall, svc: string, latest: D[], log?: Log): Promise<D[]> =>
   (await currentDefinitions(gw, svc, latest, { log })).filter((d) => !d.closed)
 
-// The same for reading and administering what runs. A suspended release still has cases to follow. One the engine lost is left out: the
-// newest version may name managers of a publication that never went live.
+// The same for reading and administering what runs, for applications of every kind. Only one never published keeps its newest version. A
+// suspended release still has cases to follow. One the engine lost is left out: the newest version may name managers of a publication
+// that never went live.
 export const definitionsInUse = async <D extends Def>(gw: GwCall, svc: string, latest: D[], log?: Log): Promise<D[]> =>
-  (await resolved(gw, svc, latest, log)).map(({ newest, active }) => (active === undefined ? newest : active)).filter((d) => d !== null)
+  (await resolved(gw, svc, latest, log, releasesInUse)).map(({ newest, active }) => (active === undefined ? newest : active)).filter((d) => d !== null)
 
 // Refuses to start a case on anything but the active release. Ordinary processes pass.
 export async function requireActive(gw: GwCall, svc: string, definition: string, W: (key: TermKey) => Promise<string>): Promise<void> {

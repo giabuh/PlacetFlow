@@ -22,7 +22,7 @@ async function fixture(t: TestContext, roles: string[]) {
   const app = await buildApp({ logger: false, verifyUser: async () => ({ id: 'u', username: 'an', name: 'An', roles, token: 'user' }), bffToken: async () => 'svc',
     gw: async (_: string, path: string, opts: { raw?: boolean } = {}) => {
       state.asked.push(path)
-      if (path === '/data/rpc/studio_active') {
+      if (/^\/data\/rpc\/studio_(active|in_use)$/.test(path)) {
         if (state.down) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
         return state.active ? [{ app: 'a', revision: 1, key, definition: state.active }] : []
       }

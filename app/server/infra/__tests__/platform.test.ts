@@ -57,3 +57,9 @@ test('gw: 429 is a 429 the user can act on, 503 a 502 that says the platform is 
   assert.deepEqual(await status(404), [404, 'Nền tảng từ chối yêu cầu', 'GET /data/x -> 404 {}'])
   assert.equal(auth(0), 'Bearer t')
 })
+
+test('gw keeps what the engine says about a lost race, which comes after two ids and a name', async () => {
+  const id = 'ffffffff-ffff-ffff-ffff-ffffffffffff'
+  answer = () => Response.json({ message: 'Internal server error', exception: `ActivityInstanceEntity[id=${id}, activityId=approve, activityName=${'Bước '.repeat(50)}, executionId=${id}, definitionId=pfapp-0123456789abcdef:1:${id}] was updated by another transaction concurrently` }, { status: 500 })
+  await assert.rejects(gw('t', '/workflow/runtime/tasks/x', { method: 'POST', body: {} }), (e: HttpError) => /by another transaction/.test(String(e.detail)))
+})

@@ -15,10 +15,22 @@ type Frozen = { app_id: string; revision: number; source: AppDraft; definition: 
 const jsonb = <T>(v: T): T => JSON.parse(JSON.stringify(v, (_, x) => x && typeof x === 'object' && !Array.isArray(x)
   ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : 1))) : x))
 
+// The files of an upload: one BPMN, or a release of several, stored uncompressed (canvas/zip.ts).
+async function files(file: File): Promise<{ name: string; xml: string }[]> {
+  if (!file.name.endsWith('.zip')) return [{ name: file.name, xml: await file.text() }]
+  const zip = Buffer.from(await file.arrayBuffer()), out = []
+  for (let at = 0; zip.readUInt32LE(at) === 0x04034b50;) {
+    const name = at + 30, data = name + zip.readUInt16LE(at + 26) + zip.readUInt16LE(at + 28), end = data + zip.readUInt32LE(at + 18)
+    out.push({ name: zip.toString('utf8', name, name + zip.readUInt16LE(at + 26)), xml: zip.toString('utf8', data, end) })
+    at = end
+  }
+  return out
+}
+
 export function platform() {
   const apps: Row[] = []
   const releases: Frozen[] = []
-  const deployments: { id: string; name: string; def: { id: string; key: string; deploymentId: string; suspended: boolean }; xml: string }[] = []
+  const deployments: { id: string; name: string; def: { id: string; key: string; version: number; deploymentId: string; suspended: boolean }; xml: string }[] = []
   const state = { user: { id: 'u1', username: 'ql', roles: ['quan-tri-quy-trinh', 'quan-ly'] }, roles: ['quan-ly', 'nhan-vien', 'kho', 'kiem-soat'],
     decisions: [] as string[], loseAnswer: false, tasks: [] as string[], switched: [] as Switch[], books: [] as Book[], grants: [] as Grant[], closed: false, beforePatch: () => {} }
   async function gw(_: string, path: string, opts: { method?: string; body?: Body; form?: FormData; raw?: boolean } = {}): Promise<unknown> {
@@ -30,7 +42,8 @@ export function platform() {
       const found = apps.filter((a) => (!eq('id') || a.id === eq('id')) && a.owner === eq('owner') && (!eq('revision') || a.revision === Number(eq('revision'))) &&
         (url.searchParams.get('pending') !== 'is.null' || !a.pending) && (!eq('pending->>token') || a.pending?.token === eq('pending->>token')))
       if (opts.method === 'PATCH') for (const a of found) Object.assign(a, jsonb(opts.body!))
-      return found.map((a) => structuredClone({ ...a, ...(url.searchParams.get('select')?.includes('kind:') && { kind: a.source.kind ?? null }) }))
+      const latest = (a: Row) => releases.filter((r) => r.app_id === a.id).sort((x, y) => y.revision - x.revision).slice(0, Number(url.searchParams.get('studio_release.limit') ?? 1000))
+      return found.map((a) => structuredClone({ ...a, ...(url.searchParams.get('select')?.includes('kind:') && { kind: a.source.kind ?? null, graph: a.source.graph, studio_release: latest(a).map((r) => ({ graph: r.source.graph })) }) }))
     }
     if (url.pathname === '/data/studio_release') return structuredClone(releases.filter((r) => (!eq('app_id') || r.app_id === eq('app_id')) &&
       (!eq('revision') || r.revision === Number(eq('revision')))).sort((a, b) => b.revision - a.revision))
@@ -47,6 +60,10 @@ export function platform() {
       a.active = p.p_target
       return true
     }
+    // As in SQL: the first names applications made from any workflow only, the second every kind.
+    if (url.pathname === '/data/rpc/studio_active' || url.pathname === '/data/rpc/studio_in_use') return apps.flatMap((a) => releases.filter((r) => r.app_id === a.id && r.revision === a.active))
+      .map((r) => ({ app: r.app_id, revision: r.revision, key: r.definition.split(':')[0], definition: r.definition, kind: r.source.kind, ...(url.pathname.endsWith('in_use') && { deployment: r.deployment }) }))
+      .filter((r) => (opts.body as unknown as { p_keys: string[] }).p_keys.includes(r.key) && (url.pathname.endsWith('in_use') || r.kind === 'app')).map(({ kind: _, ...r }) => r)
     if (url.pathname === '/data/register_book') return state.books.filter((b) => b.id === eq('id'))
     if (url.pathname === '/data/register_workflow') return state.grants.filter((g) => g.book === eq('book') && g.process_key === eq('process_key') && g.owner === eq('owner'))
     if (url.pathname === '/data/rpc/register_allow') {
@@ -60,15 +77,23 @@ export function platform() {
     if (url.pathname === '/workflow-dmn/dmn-repository/decisions') return { total: state.decisions.includes(url.searchParams.get('key')!) ? 1 : 0 }
     if (url.pathname === '/workflow-dmn/dmn-repository/deployments') { state.decisions.push(...[...(await (opts.form!.get('file') as File).text()).matchAll(/<decision id="([^"]+)"/g)].map((m) => m[1])); return {} }
     if (url.pathname === '/workflow/repository/deployments') {
-      if (opts.method !== 'POST') { const data = deployments.filter((d) => d.name === url.searchParams.get('name')); return { total: data.length, data } }
+      if (opts.method !== 'POST') { const data = [...new Map(deployments.filter((d) => d.name === url.searchParams.get('name')).map((d) => [d.id, d])).values()]; return { total: data.length, data } }
       const id = 'dep' + (deployments.length + 1)
-      const file = opts.form!.get('file') as File
-      const key = file.name.split('.')[0]
-      deployments.push({ id, name: url.searchParams.get('deploymentName')!, xml: await file.text(), def: { id: key + ':' + (deployments.length + 1) + ':x', key, deploymentId: id, suspended: false } })
+      for (const { name, xml } of await files(opts.form!.get('file') as File)) {
+        const key = name.split('.')[0]
+        deployments.push({ id, name: url.searchParams.get('deploymentName')!, xml, def: { id: key + ':' + (deployments.length + 1) + ':x', key, version: 1 + deployments.filter((d) => d.def.key === key).length, deploymentId: id, suspended: false } })
+      }
       if (state.loseAnswer) throw new HttpError(502, 'down')
       return { id }
     }
-    if (url.pathname === '/workflow/repository/process-definitions') { const data = deployments.filter((d) => d.id === url.searchParams.get('deploymentId')).map((d) => d.def); return { total: data.length, data } }
+    if (url.pathname === '/workflow/repository/process-definitions') {
+      const [deployment, key, version] = ['deploymentId', 'key', 'version'].map((k) => url.searchParams.get(k))
+      const all = deployments.map((d) => d.def), newest = (d: { key: string; version: number }) => !all.some((x) => x.key === d.key && x.version > d.version)
+      const data = all.filter((d) => (!deployment || d.deploymentId === deployment) && (!key || d.key === key) && (!version || d.version === Number(version)) && (url.searchParams.get('latest') !== 'true' || newest(d)))
+      return { total: data.length, data }
+    }
+    const one = url.pathname.match(/^\/workflow\/repository\/process-definitions\/([^/]+)$/)
+    if (one) { const d = deployments.find((x) => x.def.id === decodeURIComponent(one[1])); if (!d) throw new HttpError(404, 'gone'); return d.def }
     if (url.pathname.endsWith('/resourcedata')) return deployments.find((d) => url.pathname.includes(encodeURIComponent(d.def.id)))!.xml
     if (url.pathname === '/workflow/runtime/tasks') { const id = url.searchParams.get('processDefinitionId'); return { total: state.tasks.length, data: state.tasks.map((taskDefinitionKey) => ({ processDefinitionId: id, taskDefinitionKey })) } }
     throw new Error('Unexpected gateway request: ' + path)

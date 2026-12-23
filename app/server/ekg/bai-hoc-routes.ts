@@ -6,7 +6,7 @@ import type { Ctx } from '../index.ts'
 import type { AuthUser } from '../infra/platform.ts'
 import { HttpError } from '../errors.ts'
 import { orDown } from './gateway-errors.ts'
-import { requireAdmin } from '../builder/routes.ts'
+import { latestOf, requireAdmin } from '../builder/routes.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { manages } from '../workflow/ownership.ts'
 import { processName } from '../workflow/forms.ts'
@@ -97,7 +97,7 @@ const save = (svc: string, p: Record<string, unknown>): Promise<LessonStateRow> 
 
 async function managedDefinition(svc: string, req: FastifyRequest, key: unknown): Promise<ProcessDefinitionSummary> {
   if (!isText(key, 200)) throw new HttpError(400, BAD)
-  const def = isSystemProcess(key) ? null : (await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`) as { data?: ProcessDefinitionSummary[] }).data?.[0]
+  const def = isSystemProcess(key) ? null : await latestOf(gw, svc, key)
   if (!def || !manages(req.user.roles, managersOf(await definitionXml(svc, def.id)))) throw new HttpError(404, `Không tìm thấy ${await w('quyTrinh')} này`)
   return def
 }

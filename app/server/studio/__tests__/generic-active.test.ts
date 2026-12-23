@@ -12,7 +12,7 @@ const latest: Def[] = [{ id: app + ':3:c', key: app }, { id: 'nghi-phep:1:a', ke
 function platform(active: Def | null, { status = 404, released = true } = {}) {
   const warned: string[] = []
   const gw = (async (_: string, path: string) => {
-    if (path === '/data/rpc/studio_active') return released ? [{ app: 'a', revision: 1, key: app, definition: app + ':1:a' }] : []
+    if (/^\/data\/rpc\/studio_(active|in_use)$/.test(path)) return released ? [{ app: 'a', revision: 1, key: app, definition: app + ':1:a' }] : []
     if (path !== '/workflow/repository/process-definitions/' + encodeURIComponent(app + ':1:a')) throw new Error(path)
     if (!active) throw new HttpError(status, 'no')
     return active
@@ -46,6 +46,17 @@ test('a release the engine lost is closed and described by the newest version, n
   assert.deepEqual(await startableNow(p.gw, 'svc', latest), [latest[1]])
   // Its managers may come from a publication that never went live, so it gives nobody rights.
   assert.deepEqual(await definitionsInUse(p.gw, 'svc', latest), latest.slice(1))
+})
+
+test('a process called by a release follows the deployment in use, and is left out when that one holds none', async () => {
+  const child = app.replace('pfapp-', 'pfsub-'), at = (n: number): Def => ({ id: child + ':' + n + ':c', key: child })
+  const gw = (held: Def[]) => (async (_: string, path: string) => {
+    if (path === '/data/rpc/studio_in_use') return [{ app: 'a', revision: 1, key: app, definition: app + ':1:a', deployment: 'd 1' }]
+    assert.equal(path, '/workflow/repository/process-definitions?deploymentId=d%201')
+    return { data: [one, ...held] }
+  }) as unknown as GwCall
+  assert.deepEqual(await definitionsInUse(gw([at(1)]), 'svc', [at(2)]), [at(1)])
+  assert.deepEqual(await definitionsInUse(gw([]), 'svc', [at(2)]), [])
 })
 
 test('an engine that does not answer is an error, not a closed application', async () => {

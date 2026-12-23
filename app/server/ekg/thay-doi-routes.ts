@@ -13,6 +13,7 @@ import { requireAdmin, BODY_LIMIT } from '../builder/routes.ts'
 import { manages, ADMIN_ROLE } from '../workflow/ownership.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { managersOf } from '../workflow/definitions.ts'
+import { definitionsInUse } from '../studio/generic-active.ts'
 import { parseXml } from '../workflow/bpmn.ts'
 import { checkGraphShape } from '../canvas/check.ts'
 import { prepareGraph } from '../canvas/model.ts'
@@ -75,17 +76,18 @@ const gate = (u: AuthUser): void => { if (!u.roles.includes(ADMIN_ROLE) && !isLe
 const versionsOf = async (svc: string, key: string): Promise<ProcessDef[]> => (await gw<{ data: ProcessDef[] }>(svc, `/workflow/repository/process-definitions?key=${enc(key)}&size=100&sort=version&order=desc`)).data
   .sort((a, b) => b.version - a.version)
 
-// The process the viewer may use: its versions (newest first) and the latest one read.
+// The process the viewer may use: its versions (newest first) and the one in use read, which for a released application may be older.
 async function open(svc: string, user: AuthUser, key: string, always = false): Promise<{
   versions: ProcessDef[]
   latest: ProcessInfo
   head: { def: ProcessDef; bpmn: string }
 }> {
   const versions = isSystemProcess(key) ? [] : await versionsOf(svc, key)
-  if (!versions.length) throw new HttpError(404, `Không tìm thấy ${await word('quyTrinh')} này`)
-  const xml = await rawXml(svc, versions[0].id)
+  const [current] = await definitionsInUse(gw, svc, versions.slice(0, 1), ctx.log)
+  if (!current) throw new HttpError(404, `Không tìm thấy ${await word('quyTrinh')} này`)
+  const xml = await rawXml(svc, current.id)
   if ((always || !isLeader(user)) && !manages(user.roles, managersOf(parseXml(xml)))) throw new HttpError(403, `${await Word('quyTrinh')} này do nhóm khác quản lý`)
-  return { versions, latest: processOf(versions[0], xml), head: { def: versions[0], bpmn: xml } }
+  return { versions, latest: processOf(current, xml), head: { def: current, bpmn: xml } }
 }
 
 // One deployed version as bpmn + decision tables; a table that is not deployed any more is left out.
@@ -200,7 +202,7 @@ app.get('/api/thay-doi/:key', async (req): Promise<ThayDoiImpactResponse> => orD
   if ((tu !== undefined && from === null) || (den !== undefined && to === null) || (from !== null && to !== null && from >= to)) throw new HttpError(400, BAD)
   const svc = await bffToken()
   const { versions, latest, head } = await open(svc, req.user, (req.params as { key: string }).key)
-  const after = to ?? versions[0].version
+  const after = to ?? head.def.version
   const before = from ?? versions.map((v) => v.version).find((v) => v < after)
   if (from !== null && from >= after) throw new HttpError(400, BAD)
   if (before === undefined) throw new HttpError(400, ONE_VERSION)
@@ -218,8 +220,8 @@ app.post('/api/thay-doi/:key/nhap', { bodyLimit: BODY_LIMIT }, async (req): Prom
   const key = (req.params as { key: string }).key
   const { versions, latest, head } = await open(svc, req.user, key, true)
   if (!versions.some((v) => v.version === baseVersion)) throw new HttpError(404, NO_VERSION)
-  // The draft replaces the latest version when deployed, so it is compared with that one; baseVersion only tells it is stale.
-  const base = await readVersion(svc, key, versions[0].version, { head })
+  // The draft replaces the version in use when deployed, so it is compared with that one; baseVersion only tells it is stale.
+  const base = await readVersion(svc, key, head.def.version, { head })
   const sources = await loadSources(gw, svc) as unknown as CanvasSources
   let prepared: CanvasGraph
   try { prepared = prepareGraph({ ...graph!, process: { ...graph!.process, keySource: 'deployed' } }, { sources }) as CanvasGraph } catch { throw new HttpError(400, INCOMPLETE) }
@@ -227,7 +229,7 @@ app.post('/api/thay-doi/:key/nhap', { bodyLimit: BODY_LIMIT }, async (req): Prom
   let pkg: { bpmn: string; dmns: Record<string, string> }
   try { pkg = graphToPackage(prepared, { sources }) as { bpmn: string; dmns: Record<string, string> } } catch { throw new HttpError(400, INCOMPLETE) }
   const draft = { bpmn: pkg.bpmn, dmns: Object.values(pkg.dmns).map((xml) => ({ xml })), name: prepared.process.name || key }
-  return impact(svc, key, latest, base, draft, { loai: 'phien-ban', phienBan: versions[0].version }, { loai: 'nhap', baseVersion, cu: (baseVersion as number) < versions[0].version } as ThayDoiVersionLabel)
+  return impact(svc, key, latest, base, draft, { loai: 'phien-ban', phienBan: head.def.version }, { loai: 'nhap', baseVersion, cu: (baseVersion as number) < head.def.version } as ThayDoiVersionLabel)
 }) as Promise<ThayDoiImpactResponse>)
 
 app.get('/api/thay-doi/:key/duong-di', async (req): Promise<ThayDoiDuongDiResponse> => orDown(DOWN, async () => {
@@ -236,8 +238,8 @@ app.get('/api/thay-doi/:key/duong-di', async (req): Promise<ThayDoiDuongDiRespon
   if ((req.query as { phienBan?: unknown }).phienBan !== undefined && v === null) throw new HttpError(400, BAD)
   const svc = await bffToken()
   const key = (req.params as { key: string }).key
-  const { versions, head } = await open(svc, req.user, key)
-  const side = await readVersion(svc, key, v ?? versions[0].version, { head, noDmn: true })
+  const { head } = await open(svc, req.user, key)
+  const side = await readVersion(svc, key, v ?? head.def.version, { head, noDmn: true })
   const activities: Array<{ id?: string; processInstanceId?: string | null; activityId?: string | null; activityType?: string | null; startTime?: string | null; endTime?: string | null }> = []
   const seen = new Set<string>()
   let limited = false

@@ -65,9 +65,7 @@ export async function organization(t: TestContext, { roles, books = [] }: { role
   async function first(path: string, options: GwOptions): Promise<unknown> {
     const url = new URL(path, 'http://x'), { method } = options, body = (options.body ?? {}) as Record<string, never>
     const [, area, part, kind, id = '', sub] = url.pathname.split('/').map(decodeURIComponent)
-    if (area === 'data' && (/^studio_(app|release)$/.test(part) || part === 'vai_tro' || ['studio_switch', 'register_allow'].includes(kind))) return store.gw('svc', path, options as never)
-    if (kind === 'studio_active') return store.apps.flatMap((a) => store.releases.filter((r) => r.app_id === a.id && r.revision === a.active)
-      .map((r) => ({ app: a.id, revision: r.revision, key: r.definition.split(':')[0], definition: r.definition }))).filter((r) => (body.p_keys as string[]).includes(r.key))
+    if (area === 'data' && (/^studio_(app|release)$/.test(part) || part === 'vai_tro' || ['studio_switch', 'studio_active', 'studio_in_use', 'register_allow'].includes(kind))) return store.gw('svc', path, options as never)
     if (area === 'workflow-dmn') return store.gw('svc', path, options as never)
     if (part === 'repository' && (kind === 'deployments' || url.searchParams.has('deploymentId'))) {
       const answer = await store.gw('svc', path, options as never)

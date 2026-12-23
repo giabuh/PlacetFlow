@@ -23,10 +23,14 @@ BEGIN
   ASSERT NOT api.studio_switch(app, 'zz', 2, NULL, t1, 1, key || ':1:a', 'd1', ARRAY['zz-a']), 'a stale draft is refused';
   ASSERT NOT api.studio_switch(app, 'zz', 1, NULL, t2, 1, key || ':1:a', 'd1', ARRAY['zz-a']), 'another attempt is refused';
   ASSERT NOT EXISTS (SELECT FROM api.studio_active(keys)), 'an unfinished release is not active';
+  ASSERT NOT EXISTS (SELECT FROM api.studio_in_use(keys)), 'nor in use';
   ASSERT api.studio_switch(app, 'zz', 1, NULL, t1, 1, key || ':1:a', 'd1', ARRAY['zz-a', 'zz-b', 'zz-c', 'zz-d', 'zz-e']), 'five groups are fine';
   ASSERT NOT api.studio_switch(old, 'zz', 1, NULL, t2, 1, 'pfapp-0000000000004001:1:b', 'd2', ARRAY['zz-a']), 'enrollment keeps its number of groups';
   ASSERT NOT api.studio_switch(old, 'zz', 1, NULL, t2, 1, 'pfapp-0000000000004001:1:b', 'd2', ARRAY['zz-a', 'zz-b', 'zz-c', 'zz-d']), 'and no more than that';
   ASSERT api.studio_switch(old, 'zz', 1, NULL, t2, 1, 'pfapp-0000000000004001:1:b', 'd2', ARRAY['zz-a', 'zz-b', 'zz-c']), 'three groups still activate it';
+  ASSERT (SELECT array_agg(s.key || ' ' || s.definition || ' ' || s.deployment) FROM api.studio_in_use(keys) s) =
+    ARRAY[key || ' ' || key || ':1:a d1', 'pfapp-0000000000004001 pfapp-0000000000004001:1:b d2'], 'a release in use is named whatever its kind';
+  ASSERT (SELECT array_agg(s.key) FROM api.studio_active(keys) s) = ARRAY[key], 'the ordinary catalog still leaves enrollment out';
 
   UPDATE api.studio_app SET revision = 2, pending = jsonb_build_object('token', t2, 'base', 1, 'scope', 'page', 'artifact', 'z',
     'source', '{"kind":"app","graph":{"process":{"name":"Kho"}}}'::jsonb) WHERE id = app;
@@ -34,6 +38,7 @@ BEGIN
   ASSERT (SELECT array_agg(s.definition) FROM api.studio_active(keys) s) = ARRAY[key || ':2:c'], 'only the active version of an application is listed';
   ASSERT api.studio_switch(app, 'zz', 2, 2, NULL, 1, key || ':1:a', 'd1', ARRAY['zz-a']), 'rollback selects a stored release';
   ASSERT (SELECT s.definition FROM api.studio_active(keys) s) = key || ':1:a', 'new cases follow the rollback';
+  ASSERT (SELECT s.definition FROM api.studio_in_use(ARRAY[key]) s) = key || ':1:a', 'and so does who oversees them';
   ASSERT (SELECT count(*) FROM api.studio_release WHERE app_id = app) = 2, 'no release is rewritten';
   ASSERT (SELECT array_agg(f.id) FROM api.studio_forms(ARRAY['zz-a']) f) = ARRAY[old], 'reception lists enrollment only';
 END $$;
@@ -43,6 +48,11 @@ DO $$ BEGIN
   BEGIN
     PERFORM api.studio_active(ARRAY['pfapp-0000000000004000']);
     ASSERT false, 'a signed-in person must not list releases';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    PERFORM api.studio_in_use(ARRAY['pfapp-0000000000004000']);
+    ASSERT false, 'nor who oversees them';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 END $$;

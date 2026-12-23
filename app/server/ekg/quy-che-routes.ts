@@ -7,7 +7,7 @@ import type { AuthUser, gw as platformGw, getFile as platformGetFile } from '../
 import type { TermKey } from '../org/types.ts'
 import { HttpError } from '../errors.ts'
 import { badInput } from './gateway-errors.ts'
-import { requireAdmin } from '../builder/routes.ts'
+import { latestOf, requireAdmin } from '../builder/routes.ts'
 import { manages, ADMIN_ROLE } from '../workflow/ownership.ts'
 import { latestDefinitions } from './hop-den-routes.ts'
 import { isSystemProcess } from '../workflow/system.ts'
@@ -111,7 +111,7 @@ async function world(svc: string): Promise<World> {
         // The listing is one truncated page: a key missing from it is looked up directly before it counts as gone.
         let def = byKey.get(key)
         if (!def) {
-          def = (await gw<{ data?: ProcessDef[] }>(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`)).data?.[0]
+          def = await latestOf(gw, svc, key) as ProcessDef | null ?? undefined
           if (!def || isSystemProcess(def.key)) return null
         }
         const xml = await rawXml(svc, def.id)

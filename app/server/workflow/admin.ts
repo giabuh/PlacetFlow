@@ -4,6 +4,7 @@ import { HttpError } from '../errors.ts'
 import { parseXml, byTag, NS } from './bpmn.ts'
 import { ADMIN_ROLE, NOT_ADMIN, uploadRefusal } from './ownership.ts'
 import { managersOf } from './definitions.ts'
+import { definitionsInUse } from '../studio/generic-active.ts'
 import { formatTechnicalError } from './workers.ts'
 import type { DeadLetterJob, FlowableJob, FlowablePage, FlowableProcessDefinition, FlowableVariable, GwCall, LogFn, ProcessHealth, RoleRow, UploadedFile } from './types.ts'
 
@@ -50,7 +51,7 @@ async function ownershipRefusal(svc: string, user: { roles: readonly string[] },
     gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`) as Promise<FlowablePage<FlowableProcessDefinition>>,
     gw(svc, '/data/vai_tro?select=ma,ten,phong_ban&order=ma') as Promise<RoleRow[]>,
   ])
-  const current = deployed.data?.[0]
+  const [current] = await definitionsInUse(gw, svc, deployed.data ?? [])
   const names = new Map(roles.map((r) => [r.ma, r.ten]))
   return uploadRefusal({ roles: user.roles, key, deployedManagers: current ? managersOf(await definitionXml(svc, current.id)) : null,
     uploadedManagers: managersOf(doc), label: (g) => names.get(g) ?? g })
