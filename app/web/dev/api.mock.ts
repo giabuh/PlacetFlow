@@ -155,7 +155,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   const [route, query = ''] = path.split('?')
   const get = method === 'GET'
   if (workspaces.owns(route, body)) return workspaces.respond(route, get, body, query)
-  if (route === '/registers' || route.startsWith('/registers/')) return registerMock(route, get, body, user.preferred_username, user.realm_access.roles)
+  if (route === '/registers' || route.startsWith('/registers/')) return registerMock(route, get, body, user.preferred_username, user.realm_access.roles, query)
   if (route === '/studio' || route.startsWith('/studio/')) return receptionMock(route, get, body, user.realm_access.roles, params.has('intake'))
   if (route === '/admin/studio' || route.startsWith('/admin/studio/')) return studioMock(route, get, body, user.realm_access.roles)
   // As the BFF: only the processes one of the user's roles may start (a process with no starter group is open to all).

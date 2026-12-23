@@ -176,7 +176,7 @@ test('an existing register that does not fit is explained and stops the step', a
   await select('install-reg-so-2', 'Vật tư')
   await select('install-reg-so-1', 'Sổ khách')
   assert.ok(page.text.includes('Chưa dùng được sổ này'))
-  assert.ok(page.text.includes('Cột 1 là “Ngày” (Ngày), gói cần “Tên vật tư” (Văn bản).'))
+  assert.ok(page.text.includes('Cột 1 là “Ngày” (Ngày), gói cần “Tên vật tư” (Chữ).'))
   assert.ok(disabled(page.need('install-next')))
   await select('install-reg-so-1', 'Vật tư')
   assert.ok(!disabled(page.need('install-next')))

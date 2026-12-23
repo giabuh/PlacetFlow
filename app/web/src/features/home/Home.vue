@@ -6,6 +6,8 @@ import { computed, ref, type PropType } from 'vue'
 import type { SharedList } from '../../core/shared-list.ts'
 import type { WorkspaceSummary } from '../../../../server/workspaces/types.ts'
 import type { ProcessCatalogItem, RequestListItem } from '../../../../server/requests/types.ts'
+import type { Notice } from '../../../../server/registers/automation.ts'
+import DueRow from '../registers/DueRow.vue'
 import type { WorkItem } from '../requests/workbench.ts'
 import { ago, shortDateTime } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
@@ -34,6 +36,7 @@ const props = defineProps({
   requests: { type: Object as PropType<SharedList<RequestListItem[]>>, required: true },
   processes: { type: Object as PropType<SharedList<HomeProcess[]>>, required: true },
   apps: { type: Object as PropType<SharedList<WorkspaceSummary[]>>, required: true },
+  dues: { type: Object as PropType<SharedList<Notice[]>>, required: true }, // register rows that wait for a group of this person
   notice: { type: String, default: '' }, // why the person is here and not where the address said
   busy: String,
 })
@@ -60,7 +63,8 @@ function drop() {
   dropping.value = null
 }
 const calling = computed(() => props.context.hangCho ?? 0)
-const needs = computed(() => waiting.value.length + half.value.length + calling.value > 0)
+const dues = computed(() => props.dues.value)
+const needs = computed(() => waiting.value.length + dues.value.length + half.value.length + calling.value > 0)
 
 const recent = computed(() => props.requests.value.filter((r) => !waiting.value.some((x) => x.id === r.taskId)).slice(0, 3))
 
@@ -99,13 +103,15 @@ const nothing = computed(() => [props.tasks, props.requests, props.processes, pr
       <section aria-labelledby="needs-title" class="flex flex-col gap-3">
         <h2 id="needs-title" class="font-display text-heading font-bold">Cần bạn làm</h2>
         <ListProblem v-if="tasks.failed" what="việc đang chờ bạn" :failed="tasks.failed" :stale="tasks.loaded" :busy="busy" />
+        <ListProblem v-if="props.dues.failed" what="các dòng đến hạn trong sổ dữ liệu" :failed="props.dues.failed" :stale="props.dues.loaded" :busy="busy" />
         <div v-if="!known(tasks)" role="status" aria-label="Đang tải việc" :class="card" class="flex flex-col gap-3 p-4.5"><div v-for="n in 2" :key="n" class="h-5 rounded-input bg-paper"></div></div>
-        <!-- One list for everything that waits for this person: register rows that are due (ticket G1) are more rows of it. -->
+        <!-- One list for everything that waits for this person. -->
         <ul v-else-if="needs" id="needs" :class="card" class="divide-y divide-ash overflow-hidden">
           <UiRow short v-for="row in waiting.slice(0, ROWS)" :key="row.id" :title="row.title || row.name" :meta="asked(row)" :href="workHref(row)">
             <template #action><UiButton :id="`need-${row.id}`" size="sm" :href="workHref(row)">{{ row.mode === 'supplement' ? 'Bổ sung' : 'Xử lý' }}<span class="sr-only"> {{ row.title || row.name }}</span></UiButton></template>
           </UiRow>
-          <li v-if="waiting.length > ROWS" class="px-4.5 py-2"><UiButton id="needs-all" variant="quiet" :href="routeOf('tasks')">Xem tất cả {{ waiting.length }} việc</UiButton></li>
+          <DueRow v-for="n in dues.slice(0, ROWS)" :key="n.book + n.item" :notice="n" />
+          <li v-if="waiting.length > ROWS || dues.length > ROWS" class="px-4.5 py-2"><UiButton id="needs-all" variant="quiet" :href="routeOf('tasks')">Xem tất cả {{ waiting.length + dues.length }} việc</UiButton></li>
           <UiRow v-for="d in half" :key="d.key" :title="d.name" meta="Bạn đang điền dở, chưa gửi." :href="createHref(d)">
             <template #action>
               <UiButton variant="quiet-danger" @click="dropping = d">Bỏ<span class="sr-only"> phần đang điền của {{ d.name }}</span></UiButton>
@@ -116,7 +122,7 @@ const nothing = computed(() => [props.tasks, props.requests, props.processes, pr
             <template #action><UiButton size="sm" :href="routeOf('hangCho')">Gọi số</UiButton></template>
           </UiRow>
         </ul>
-        <p v-else-if="!tasks.failed" id="needs-none" class="flex items-center gap-2 text-steel"><UiIcon name="circle-check" class="text-green" />Không có việc nào đang chờ bạn.</p>
+        <p v-else-if="!tasks.failed && !props.dues.failed" id="needs-none" class="flex items-center gap-2 text-steel"><UiIcon name="circle-check" class="text-green" />Không có việc nào đang chờ bạn.</p>
       </section>
 
       <section v-if="doors.length" aria-label="Quản lý">

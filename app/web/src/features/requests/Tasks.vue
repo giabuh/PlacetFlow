@@ -4,6 +4,9 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type PropType } from 'vue'
 import type { HandledRequestItem, TaskBatchResponse, TaskSummary } from '../../../../server/requests/types.ts'
+import type { Notice } from '../../../../server/registers/automation.ts'
+import type { SharedList } from '../../core/shared-list.ts'
+import DueRow from '../registers/DueRow.vue'
 import type { GoiYViecResponse } from '../../../../server/tro-ly/types.ts'
 import { datTrang, roiTrang } from '../tro-ly/ngu-canh.ts'
 import { askAssistant } from '../tro-ly/ask.ts'
@@ -35,7 +38,8 @@ type TaskRow = Omit<TaskSummary, 'title' | 'initiator' | 'aiVerdict'> & { title?
 type HandledRow = Omit<HandledRequestItem, 'title' | 'issueError'> & { title?: string; issueError?: string | null }
 type GoiYViecHint = { cau: string; nhan: string }
 
-const props = defineProps({ tasks: { type: Array as PropType<TaskRow[]>, required: true }, handled: { type: Array as PropType<HandledRow[]>, required: true }, busy: String, callApi: { type: Function as PropType<CallApi>, default: api },
+const props = defineProps({ dues: Object as PropType<SharedList<Notice[]>>, // register rows that wait for a group of this person
+  tasks: { type: Array as PropType<TaskRow[]>, required: true }, handled: { type: Array as PropType<HandledRow[]>, required: true }, busy: String, callApi: { type: Function as PropType<CallApi>, default: api },
   handledTotal: { type: Number, default: 0 }, // all of them; `handled` holds the pages read so far
   handledMore: Boolean, // there are older ones to read
   handledFailed: { type: String, default: '' }, failed: { type: String, default: '' }, // why the list did not load
@@ -130,8 +134,10 @@ const handledColumns = [
         <UiButton id="bo-sap-xep" variant="quiet" @click="boSapXep">Bỏ sắp xếp</UiButton>
       </span>
     </div>
+    <ListProblem v-if="dues?.failed" what="các dòng đến hạn trong sổ dữ liệu" :failed="dues.failed" :stale="dues.loaded" :busy="busy" />
+    <UiPanel v-if="dues?.value.length" id="viec-dues" :title="`Đến hạn trong sổ dữ liệu (${dues.value.length})`" flush><ul class="max-h-dialog divide-y divide-ash overflow-y-auto"><DueRow v-for="n in dues.value" :key="n.book + n.item" :notice="n" /></ul></UiPanel>
     <ListProblem v-if="failed" what="việc đang chờ bạn" :failed="failed" :stale="loaded" :busy="busy" />
-    <UiPanel v-if="loaded || !failed" id="viec-list" :title="singleWorkflow ? undefined : 'Việc đang chờ'" flush>
+    <UiPanel v-if="(loaded || !failed) && (tasks.length || !dues?.value.length)" id="viec-list" :title="singleWorkflow ? undefined : 'Việc đang chờ'" flush>
       <template v-if="workflows.length > 4 || validTasks.length || (filter.process && scope)" #actions>
         <a v-if="filter.process && scope" id="open-app" :href="routeOf('app', { key: scope.key })" class="shrink-0 text-small font-semibold text-blue-deep underline underline-offset-2">Mở ứng dụng {{ scope.name }}</a>
         <UiButton v-if="workflows.length > 4" size="sm" @click="navigate('workbench')">Xem theo {{ allApps ? 'ứng dụng' : t('quyTrinh') }}</UiButton>

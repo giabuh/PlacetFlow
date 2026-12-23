@@ -7,7 +7,7 @@ import UiButton from './UiButton.vue'
 
 defineProps<{ title: string; description?: string; back?: { label: string; href: string } }>()
 const heading = ref<HTMLElement | null>(null)
-defineExpose({ focus: () => heading.value?.focus({ preventScroll: true }) })
+defineExpose({ focus: () => heading.value?.focus?.({ preventScroll: true }) })
 </script>
 
 <template>

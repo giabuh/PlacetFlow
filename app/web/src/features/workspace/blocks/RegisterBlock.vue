@@ -3,12 +3,11 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { ResolvedBlock } from '../../../../../server/studio/app.ts'
-import type { Entry, Sheet } from '../../../../../server/registers/model.ts'
+import { showCell, type Entry, type Sheet } from '../../../../../server/registers/model.ts'
 import type { ApiError } from '../../../core/api-error.ts'
 import { routeOf } from '../../../core/router.ts'
 import UiTable from '../../../ui/UiTable.vue'
 import { usePage } from '../context.ts'
-import { showValue } from '../view.ts'
 import BlockCard from './BlockCard.vue'
 import BlockState from './BlockState.vue'
 
@@ -33,13 +32,13 @@ async function load() {
   }
 }
 watch([() => page.value.data, () => props.block.register], load, { immediate: true })
-const columns = computed(() => [{ key: 'code', label: 'Mã', primary: page.value.device === 'phone' }, ...(sheet.value?.fields ?? []).map((f, i) => ({ key: 'c' + i, label: f.name }))])
-const rows = computed(() => (sheet.value?.rows ?? []).map((r: Entry) => ({ id: r.id, code: r.code, ...Object.fromEntries(r.fields.map((v, i) => ['c' + i, showValue(sheet.value!.fields[i]?.type === 'number' ? 'long' : 'string', v)])) })))
+const columns = computed(() => [{ key: 'code', label: 'Mã', primary: page.value.device === 'phone' }, ...(sheet.value?.fields ?? []).flatMap((f, i) => (f.hidden ? [] : [{ key: 'c' + i, label: f.name }]))])
+const rows = computed(() => (sheet.value?.rows ?? []).map((r: Entry) => ({ id: r.id, code: r.code, ...Object.fromEntries(r.fields.map((v, i) => ['c' + i, v === '' ? '—' : showCell(sheet.value!.fields[i]!, v, sheet.value!.teams)])) })))
 </script>
 
 <template>
   <BlockCard :block="block" :title="sheet?.name ?? 'Sổ dữ liệu'" flush>
-    <template v-if="sheet" #actions><a :href="routeOf('registers')" class="text-body font-semibold text-blue-deep hover:underline">Mở sổ dữ liệu</a></template>
+    <template v-if="sheet" #actions><a :href="routeOf('register', { id: sheet.id })" class="text-body font-semibold text-blue-deep hover:underline">Mở {{ sheet.name }}</a></template>
     <p v-if="!block.register" class="p-4.5 text-body text-steel">Chưa chọn sổ dữ liệu.</p>
     <BlockState v-else :error="error" :loading="loading" :ready="!!sheet" :empty="!rows.length" empty-text="Sổ chưa có dòng nào." @retry="load">
       <UiTable :columns="columns" :rows="rows" :search="(r) => Object.values(r)" search-label="Tìm trong sổ" />

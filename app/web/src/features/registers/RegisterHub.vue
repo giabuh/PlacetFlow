@@ -1,19 +1,22 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- A register from a template file, and a register as one. The page that holds this has the buttons and calls what is exposed. -->
 <script setup lang="ts">
 import { compare, type Decision } from '../../../../server/registers/upgrade.ts'
 import { computed, ref } from 'vue'
 import { RESOURCE, resourceFormat, registerTemplate, type RegisterTemplate } from '../../../../server/studio/resource.ts'
-import { types, type Sheet, type Summary } from '../../../../server/registers/model.ts'
+import { bare, types, type Sheet, type Summary } from '../../../../server/registers/model.ts'
 import { readZip } from '../canvas/model/zip-read.ts'
 import { api } from '../../core/api.ts'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import UiAlert from '../../ui/UiAlert.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
+import { toast } from '../../ui/toast.ts'
 import { input } from '../../ui/classes.ts'
 
 const props = defineProps<{sheet?:Sheet}>()
-const emit = defineEmits<{ created:[id:string] }>()
+const emit = defineEmits<{ created:[id:string]; changed:[] }>()
 const incoming = ref<RegisterTemplate>()
 const mode = ref<'upgrade'|'detach'|'restore-template'>()
 const comparing = ref<ReturnType<typeof compare>>()
@@ -30,8 +33,10 @@ function update(sheet:Sheet) {
     await api('/registers/'+sheet.id,{method:'POST',body:{
       revision:sheet.revision,action:mode.value,template:comparing.value?.next,choices:choices.value,
     }})
+    const done = mode.value==='upgrade' ? 'Đã cập nhật theo mẫu' : mode.value==='detach' ? 'Sổ không còn nhận cập nhật từ mẫu' : 'Đã khôi phục mẫu trước'
     close()
-    emit('created',sheet.id)
+    toast({title:done})
+    emit('changed')
   })
 }
 const picker = ref<HTMLInputElement>()
@@ -49,10 +54,10 @@ async function perform(fn:()=>Promise<void>) {
   busy.value = true
   error.value = ''
   try { await fn() }
-  catch(e) { error.value = e instanceof SyntaxError ? 'Không đọc được mẫu. Chọn lại tệp resource.json.' : (e as Error).message }
+  catch(e) { error.value = e instanceof SyntaxError ? 'Không đọc được mẫu. Chọn tệp .json hoặc .zip tải từ Kho mẫu.' : (e as Error).message }
   finally { busy.value = false }
 }
-function pick(event:Event, upgrade=false) {
+function read(event:Event, upgrade=false) {
   const control = event.target as HTMLInputElement
   const file = control.files?.[0]
   if (!file) return
@@ -77,50 +82,59 @@ function create() {
     emit('created',book.id)
   })
 }
+// A code for the template out of its name: Thiết bị văn phòng is thiet-bi-van-phong.
+const codeOf = (title:string) => {
+  const code = bare(title).replace(/[^a-z0-9]+/g,'-').replace(/^[^a-z]+|-+$/g,'').slice(0,40).replace(/-+$/,'')
+  return code.length>2 ? code : 'mau-so'
+}
+const technical = ref(false)
 function prepare(sheet:Sheet) {
   return perform(async () => {
-    const {config} = await api<{config:{due:number;team:number}|null}>('/registers/'+sheet.id+'/inspection')
+    const {config} = sheet.retired ? {config:null} : await api<{config:{due:number;team:number}|null}>('/registers/'+sheet.id+'/inspection')
     inspection.value = config ? {due:config.due,team:config.team} : undefined
-    include.value = false
+    include.value = technical.value = false
     name.value = sheet.name
+    slug.value = codeOf(sheet.name)
+    version.value = '1.0.0'
     exporting.value = true
   })
 }
 function download(sheet:Sheet) {
   return perform(async () => {
+    if (!name.value) throw new Error('Đặt tên cho mẫu.')
+    if (!/^[a-z][a-z0-9-]{2,39}$/.test(slug.value) || !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(version.value)) {
+      technical.value = true
+      throw new Error('Mã mẫu cần từ 3 đến 40 chữ thường không dấu, số hoặc gạch ngang. Phiên bản viết như 1.0.0.')
+    }
+    // Hidden columns stay at home, so the columns of the reminder move up.
+    const shown = sheet.fields.flatMap((f,i) => f.hidden ? [] : [i])
     const pack = registerTemplate({ format:resourceFormat,id:slug.value,version:version.value,title:name.value,
-      fields:sheet.fields.map(({name,type,required}) => ({name,type,required})),
-      ...(include.value ? {kind:'automation',inspection:inspection.value} : {kind:'register'}) })
+      fields:shown.map(i => sheet.fields[i]!).map(({name,type,required}) => ({name,type,required})),
+      ...(include.value && inspection.value ? {kind:'automation',inspection:{due:shown.indexOf(inspection.value.due),team:shown.indexOf(inspection.value.team)}} : {kind:'register'}) })
     const link = document.createElement('a')
     link.download = RESOURCE
     link.href = URL.createObjectURL(new Blob([JSON.stringify(pack,null,2)],{type:'application/json'}))
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href),1000)
     exporting.value = false
+    toast({title:'Đã tải tệp mẫu',message:'Tệp chỉ có tên các cột, không có dữ liệu.'})
   })
 }
+defineExpose({ pick:() => picker.value?.click(), update:() => updater.value?.click(), save:() => props.sheet && prepare(props.sheet), ask:(what:'detach'|'restore-template') => { mode.value = what } })
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-3 text-small">
-    <input ref="picker" id="register-hub-file" type="file" hidden accept=".zip,.json" @change="pick">
-    <UiButton variant="quiet" :disabled="busy" @click="picker?.click()">Nhập mẫu Hub</UiButton>
-    <UiButton v-if="sheet?.manage" variant="quiet" :disabled="busy" @click="prepare(sheet)">Xuất mẫu Hub</UiButton>
-    <span v-if="sheet?.template" class="wrap-anywhere text-steel">{{ sheet.template.title }} · {{ sheet.template.version }}</span>
-    <template v-if="sheet?.template">
-      <input ref="updater" id="register-update" type="file" hidden accept=".zip,.json" @change="pick($event,true)">
-      <UiButton variant="quiet" :disabled="busy" @click="updater?.click()">So sánh bản mới</UiButton>
-      <UiButton variant="quiet" :disabled="busy" @click="mode='detach'">Tách khỏi mẫu</UiButton>
-    </template>
-    <UiButton v-if="sheet?.canRestore" variant="quiet" :disabled="busy" @click="mode='restore-template'">Khôi phục mẫu trước</UiButton>
+  <div class="empty:hidden">
+    <input ref="picker" id="register-hub-file" type="file" hidden accept=".zip,.json" @change="read">
+    <input v-if="sheet?.template" ref="updater" id="register-update" type="file" hidden accept=".zip,.json" @change="read($event,true)">
     <UiDialog v-if="mode && sheet" open :busy="busy" :confirm-disabled="!!unresolved"
-      :title="mode==='upgrade' ? 'So sánh bản mới' : mode==='detach' ? 'Tách khỏi mẫu Hub?' : 'Khôi phục mẫu trước?'"
-      :confirm-label="mode==='upgrade' ? 'Áp dụng cập nhật' : mode==='detach' ? 'Xác nhận tách' : 'Khôi phục'"
+      :title="mode==='upgrade' ? 'Cập nhật từ mẫu mới' : mode==='detach' ? 'Ngừng nhận cập nhật từ mẫu?' : 'Khôi phục mẫu trước?'"
+      :confirm-label="mode==='upgrade' ? 'Cập nhật' : mode==='detach' ? 'Ngừng nhận' : 'Khôi phục'"
       @close="close" @confirm="update(sheet)">
       <UiAlert v-if="error" role="alert" tone="error">{{ error }}</UiAlert>
       <template v-if="comparing">
-        <p class="text-body font-semibold">{{ sheet.template?.version }} → {{ comparing.next.version }}</p>
-        <p v-if="comparing.mappingChanged" class="text-body">Mẫu mới đổi cột nhắc. Lịch đang chạy vẫn dùng các cột cũ. Mở Nhắc kiểm tra để đổi riêng.</p>
+        <p class="text-body font-semibold">{{ sheet.template?.title }}: bản {{ sheet.template?.version }} → {{ comparing.next.version }}</p>
+        <p v-if="comparing.mappingChanged" class="text-body">Mẫu mới dùng cột khác để nhắc. Lời nhắc của bạn vẫn theo các cột cũ. Muốn đổi, mở “Nhắc đến hạn”.</p>
         <ul class="divide-y divide-ash">
           <li v-for="(row,i) in comparing.entries" :key="row.key" class="space-y-1 py-2 text-body wrap-anywhere">
             <p class="font-semibold">{{ i ? 'Cột '+i : 'Tên sổ' }} · {{ row.before }}</p>
@@ -133,30 +147,32 @@ function download(sheet:Sheet) {
           </li>
         </ul>
       </template>
-      <p v-else class="text-body">{{ mode==='detach' ? 'Bạn sẽ tiếp tục dùng sổ riêng và ngừng theo dõi phiên bản Hub.' : 'Tên sổ, tên cột và liên kết mẫu sẽ trở về lần lưu trước.' }}</p>
-      <p class="text-body">Dữ liệu, quyền chia sẻ và lịch nhắc vẫn giữ nguyên.</p>
+      <p v-else class="text-body">{{ mode==='detach' ? 'Bạn vẫn dùng sổ như cũ. Khi mẫu có bản mới, sổ này không theo nữa.' : 'Tên sổ và tên các cột trở về như trước lần cập nhật gần nhất.' }}</p>
+      <p class="text-body text-steel">Dữ liệu, chia sẻ và lời nhắc giữ nguyên.</p>
     </UiDialog>
-    <UiAlert v-if="error && !mode && !incoming && !exporting" role="alert" tone="error">{{ error }}</UiAlert>
-    <UiDialog v-if="incoming" open title="Kiểm tra mẫu từ Hub" confirm-label="Tạo sổ riêng" :busy="busy" @confirm="create" @close="incoming=undefined; error=''">
-      <UiAlert v-if="error" role="alert" tone="error">{{ error }}</UiAlert>
-      <p class="text-small wrap-anywhere">{{ incoming.id }} · {{ incoming.version }}</p>
+    <UiAlert v-if="error && !mode && !incoming && !exporting" tone="error">{{ error }}</UiAlert>
+    <UiDialog v-if="incoming" open title="Tạo sổ từ mẫu" confirm-label="Tạo sổ" :busy="busy" :confirm-disabled="!name" @confirm="create" @close="incoming=undefined; error=''">
+      <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
       <UiField id="hub-book" label="Tên sổ của bạn"><input id="hub-book" v-model.trim="name" :class="input" maxlength="80"></UiField>
       <ul class="divide-y divide-ash">
         <li v-for="f in incoming.fields" :key="f.name" class="flex flex-wrap justify-between gap-2 py-2 text-body wrap-anywhere">
-          <span>{{ f.name }}</span><span class="text-steel">{{ types[f.type] }}{{ f.required ? ' · Bắt buộc' : '' }}</span>
+          <span>{{ f.name }}</span><span class="text-steel">{{ types[f.type] }}{{ f.required ? ' · Phải điền' : '' }}</span>
         </li>
       </ul>
-      <p v-if="incoming.kind==='automation'" class="text-body">Nhắc theo {{ incoming.fields[incoming.inspection.due].name }} cho {{ incoming.fields[incoming.inspection.team].name }}. Lịch nhắc đang tắt.</p>
-      <p class="text-body">Sổ mới chưa có dữ liệu và chỉ bạn xem được.</p>
+      <p v-if="incoming.kind==='automation'" class="text-body">Mẫu này nhắc {{ incoming.fields[incoming.inspection.team].name }} khi đến {{ incoming.fields[incoming.inspection.due].name }}. Lời nhắc đang tắt, bạn bật trong “Nhắc đến hạn”.</p>
+      <p class="text-body text-steel">Sổ mới chưa có dòng nào và chỉ bạn thấy.</p>
     </UiDialog>
-    <UiDialog v-if="exporting && sheet" open title="Xuất mẫu Hub" confirm-label="Tải resource.json" :busy="busy" @confirm="download(sheet)" @close="exporting=false; error=''">
-      <UiAlert v-if="error" role="alert" tone="error">{{ error }}</UiAlert>
-      <UiField id="hub-title" label="Tên mẫu công khai"><input id="hub-title" v-model.trim="name" :class="input" maxlength="80"></UiField>
-      <UiField id="hub-code" label="Mã gói" hint="Dùng chữ thường không dấu, số và dấu gạch ngang."><input id="hub-code" v-model.trim="slug" :class="input" maxlength="40"></UiField>
-      <UiField id="hub-version" label="Phiên bản"><input id="hub-version" v-model.trim="version" :class="input"></UiField>
-      <p class="text-body wrap-anywhere">Cột công khai · {{ sheet.fields.map(f => f.name).join(' · ') }}</p>
-      <label v-if="inspection" class="flex items-center gap-2 text-body"><input v-model="include" type="checkbox">Kèm cách chọn cột ngày và nhóm nhắc</label>
-      <p class="text-body">Tệp chỉ chứa cấu trúc mẫu. Dữ liệu, liên kết, quyền truy cập và lịch chạy vẫn ở sổ gốc. Tải tệp chưa đăng mẫu lên Hub.</p>
+    <UiDialog v-if="exporting && sheet" open title="Lưu làm mẫu" confirm-label="Tải tệp mẫu" :busy="busy" @confirm="download(sheet)" @close="exporting=false; error=''">
+      <UiField id="hub-title" v-slot="{ attrs }" label="Tên mẫu" hint="Người dùng mẫu sẽ thấy tên này." :error="error"><input id="hub-title" v-bind="attrs" v-model.trim="name" :class="input" maxlength="80" @input="technical || (slug = codeOf(name))"></UiField>
+      <p class="text-body wrap-anywhere">Mẫu gồm các cột: {{ sheet.fields.filter(f => !f.hidden).map(f => f.name).join(' · ') }}</p>
+      <label v-if="inspection" class="flex items-center gap-2 text-body"><input v-model="include" type="checkbox">Kèm cách nhắc đến hạn</label>
+      <p class="text-body text-steel">Tệp chỉ có tên và loại cột. Dữ liệu và chia sẻ ở lại sổ của bạn.</p>
+      <UiDisclosure v-model:open="technical" summary="Chi tiết kỹ thuật">
+        <div class="space-y-3">
+          <UiField id="hub-code" label="Mã mẫu" hint="Chữ thường không dấu, số và gạch ngang."><input id="hub-code" v-model.trim="slug" :class="input" maxlength="40"></UiField>
+          <UiField id="hub-version" label="Phiên bản" hint="Tăng số này khi đưa ra bản mới của cùng một mẫu."><input id="hub-version" v-model.trim="version" :class="input"></UiField>
+        </div>
+      </UiDisclosure>
     </UiDialog>
   </div>
 </template>

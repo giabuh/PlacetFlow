@@ -59,17 +59,17 @@ const fix = () => { refused.value = ''; emit('ops', repairOps(props.graph)) }
 const none = () => ({ items: [], error: '', loading: true })
 const registers = shallowRef<LinkList<LinkBook>>(none())
 const workflows = shallowRef<LinkList>(none())
-async function read<X, Y>(into: { value: LinkList<Y> }, path: string, item: (x: X) => Y) {
+async function read<X, Y>(into: { value: LinkList<Y> }, path: string, item: (x: X) => Y[]) {
   into.value = none()
   try {
-    into.value = { items: (await api<X[]>(path)).map(item), error: '', loading: false }
+    into.value = { items: (await api<X[]>(path)).flatMap(item), error: '', loading: false }
   } catch (e) {
     into.value = { items: [], error: (e as Error).message || 'Lỗi không rõ', loading: false }
   }
 }
 const load = () => {
-  void read<Summary, LinkBook>(registers, '/registers', (b) => b)
-  void read<AdminProcessesResponse[number], LinkList['items'][number]>(workflows, '/admin/processes', (p) => ({ id: p.key, name: p.name ?? p.key }))
+  void read<Summary, LinkBook>(registers, '/registers', (b) => (b.retired ? [] : [b]))
+  void read<AdminProcessesResponse[number], LinkList['items'][number]>(workflows, '/admin/processes', (p) => [{ id: p.key, name: p.name ?? p.key }])
 }
 onMounted(() => { load(); if (props.focus) openLinkAt(props.focus) })
 const linkFaults = computed(() => {

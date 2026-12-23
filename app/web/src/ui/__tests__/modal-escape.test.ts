@@ -54,6 +54,26 @@ test('ValuePicker: Esc closes the popup, not the dialog; a second Esc closes the
   assert.equal(closed(), 1)
 })
 
+test('over a sheet, Esc closes the question on top, then the sheet; the page stays out of reach until both are gone', async () => {
+  const page = await mountSfc('ui/UiSelect.vue', { spec: null, id: 's', options, modelValue: 'a' })
+  const heard: ((e: Event) => void)[] = [], app = { inert: false }
+  globalThis.document = { ...globalThis.document, getElementById: () => app, querySelector: () => null,
+    addEventListener: (_: string, fn: (e: Event) => void) => { heard.push(fn) }, removeEventListener: (_: string, fn: (e: Event) => void) => { heard.splice(heard.indexOf(fn), 1) } } as unknown as Document
+  const sheet = ref(false), question = ref(false), under = { inert: false }
+  useModal(sheet, { box: ref(under as HTMLElement), close: () => { sheet.value = false } })
+  useModal(question, { box: ref(null), close: () => { question.value = false } })
+  sheet.value = true
+  await page.settle()
+  question.value = true
+  await page.settle()
+  assert.equal(under.inert, true)
+  const esc = async () => { const e = Object.assign(new Event('keydown'), { key: 'Escape' }); [...heard].forEach((fn) => fn(e)); await page.settle() }
+  await esc()
+  assert.deepEqual([question.value, sheet.value, app.inert, under.inert], [false, true, true, false])
+  await esc()
+  assert.deepEqual([sheet.value, app.inert], [false, false])
+})
+
 test('a dialog its page takes away gives the focus back, unless something else was given it meanwhile', async (t) => {
   let back = 0
   const opener = { isConnected: true, closest: () => null, focus: () => { back++ } }

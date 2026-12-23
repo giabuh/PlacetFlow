@@ -175,6 +175,19 @@ test('the inbox row of a system task names no sender after "từ" and shows "H�
   assert.match(html, />Chưa tính được</)
 })
 
+test('register rows that are due stand in the inbox; with no other work there is no empty list under them', async () => {
+  const { mountSfc } = await import('../../../../dev/mount-sfc.mts')
+  const { ref } = await import('vue')
+  const { RUN, REFRESH, NAVIGATE, ROUTE } = await import('../../../core/run.ts')
+  const dues = { value: [{ book: 'b1', name: 'Thiết bị', item: 'i1', code: 'TB-01', label: 'Máy in', due: '2020-01-20', recipient: 'ctsv' }], loaded: true, failed: '', load: async () => {} }
+  const page = await mountSfc('features/requests/Tasks.vue', { tasks: [], dues, loaded: true, handled: [], busy: '', callApi: async () => ({}),
+    provide: { [RUN]: () => {}, [REFRESH]: () => {}, [NAVIGATE]: () => {}, [ROUTE]: ref({ name: 'tasks', params: {}, query: {} }) } } as Parameters<typeof mountSfc>[1])
+  assert.match(page.text, /Đến hạn trong sổ dữ liệu \(1\)[\s\S]*Máy in · TB-01/)
+  assert.ok(page.el('checked-i1'))
+  assert.equal(page.el('viec-list'), null)
+  page.unmount()
+})
+
 test('the inbox offers the assistant hint, which asks at once, and keeps the suggested order until it is dropped', async () => {
   const { mountSfc } = await import('../../../../dev/mount-sfc.mts')
   const { ref } = await import('vue')

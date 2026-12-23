@@ -1,65 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-import { rule, type Rule } from '../../server/registers/automation.ts'
-import { registers, type Store } from '../../server/registers/service.ts'
-import { lifecycle, type Book, type Entry } from '../../server/registers/model.ts'
+import { access, lifecycle, teamsOf, type Book } from '../../server/registers/model.ts'
 import type { LinkedCase } from '../../server/registers/cases.ts'
-import type { OpenWorkflow } from '../../server/registers/routes.ts'
+import { today } from '../../server/workflow/day.ts'
 import { roles } from './fixtures.ts'
-let open: OpenWorkflow[] = [
+import { registerMemory } from './register-memory.ts'
+
+const memory = registerMemory(() => teamsOf(roles()))
+const { books, rows, open } = memory
+// The cases of the first row of the demo registers: one still open, one refused, and one the viewer may not see.
+const cases: LinkedCase[] = [
+  { href: '#/de-nghi/pi-1', process: 'Báo hỏng thiết bị', title: 'Máy in tầng 2 kẹt giấy liên tục', status: 'Kiểm tra tại chỗ', startedAt: '2026-12-18T02:10:00Z', endedAt: null },
+  { href: null, process: 'Báo hỏng thiết bị', title: 'Thay trống mực', status: 'Từ chối', startedAt: '2026-10-02T03:00:00Z', endedAt: '2026-10-05T08:30:00Z' },
+  { href: null, process: null, title: null, status: null, startedAt: '2026-06-11T01:00:00Z', endedAt: null },
+]
+const workflows = () => [
   { key: 'bao-hong', name: 'Báo hỏng thiết bị', columns: ['Ghi chú'], allowedAt: '2026-11-20T02:00:00Z' },
   { key: 'muon-thiet-bi', name: 'Mượn thiết bị cho sự kiện ngoài cơ quan', columns: [], allowedAt: '2026-10-02T02:00:00Z' },
 ]
-// The ?retirement register's row: a case still open, one refused, and one the viewer may not see.
-const cases: LinkedCase[] = [
-  { process: 'Báo hỏng thiết bị', title: 'Máy in tầng 2 kẹt giấy liên tục', status: 'Kiểm tra tại chỗ', startedAt: '2026-12-18T02:10:00Z', endedAt: null },
-  { process: 'Báo hỏng thiết bị', title: 'Thay trống mực', status: 'Từ chối', startedAt: '2026-10-02T03:00:00Z', endedAt: '2026-10-05T08:30:00Z' },
-  { process: null, title: null, status: null, startedAt: '2026-06-11T01:00:00Z', endedAt: null },
-]
-const rules = new Map<string, { version:number; config:Rule | null }>()
-const sent = new Set<string>()
-const issues = new Map<string,{item:string;code:string;due:string;version:number;book:string}>()
-const skipped = new Set<string>()
-const books: Book[] = []
-const rows = new Map<string, Entry[]>()
 // What the Studio mock checks a register link against: every register but the demo owner's.
-export const ownBook = (id?: string) => structuredClone(books.find(b => b.id === id && b.owner !== 'asset-owner'))
-const store: Store = {
-  roles: async () => roles().map(r => r.ma),
-  books: async () => structuredClone(books),
-  rows: async id => structuredClone(rows.get(id) ?? []),
-  async create(def) {
-    const b = { ...def, id: crypto.randomUUID(), revision: 1 }
-    books.push(b)
-    rows.set(b.id, [])
-    return b
-  },
-  async apply(book, actor, change) {
-    const b = books.find(x => x.id === book.id && x.revision === book.revision)
-    if (!b) return false
-    const data = rows.get(book.id)!
-    if (change.action === 'insert') data.push(...change.data.map(r => ({ ...r, id: crypto.randomUUID() })))
-    else if (change.action==='upgrade' || change.action==='detach' || change.action==='restore-template') {
-      b.previous_template = change.action==='restore-template' ? null : {name:b.name,fields:b.fields,template:b.template}
-      Object.assign(b,change.data)
-    }
-    else if (change.action === 'share') Object.assign(b, change.data)
-    else if ('id' in change.data) {
-      const id = change.data.id
-      const row = data.find(r => r.id === id)!
-      if (change.action === 'edit') row.fields = change.data.fields
-      else {
-        row.fields[change.data.column] = change.action === 'request-retirement' ? lifecycle.pending
-          : change.action === 'approve-retirement' ? lifecycle.retired : lifecycle.active
-        row.retirement_reason = change.action === 'request-retirement' ? change.data.reason : null
-      }
-    }
-    b.revision++
-    return true
-  },
-}
+export const ownBook = (id?: string) => structuredClone(books.find((b) => b.id === id && b.owner !== 'asset-owner'))
+const uuid = (n: number) => String(n).padStart(8, '0') + '-0000-4000-8000-000000000000'
 // ?so-luong=N gives the viewer N registers; from the third on, two of them cannot take rows from a workflow.
 function seed(count: number, id: string) {
-  const uuid = (n: number) => String(n).padStart(8, '0') + '-0000-4000-8000-000000000000'
   const book = (n: number, name: string, fields: Book['fields'], more: Partial<Book> = {}) => books.push({ id: uuid(n), owner: id, reader: null, editor: null, parent: null, revision: 1, name, fields, ...more })
   book(1, 'Hàng trong kho', [{ name: 'Mã hàng', type: 'text', required: true }, { name: 'Số lượng dự kiến', type: 'number', required: false }, { name: 'Tình trạng kiểm tra', type: 'status', required: true }, { name: 'Ngày nhập gần nhất', type: 'date', required: false }])
   if (count > 1) book(2, 'Vị trí trong kho', [{ name: 'Khu vực', type: 'text', required: true }], { parent: uuid(1) })
@@ -68,65 +30,53 @@ function seed(count: number, id: string) {
   for (let n = 5; n <= count; n++) book(n, 'Sổ theo dõi ' + n, [{ name: 'Tên', type: 'text', required: false }])
   for (const b of books) rows.set(b.id, [])
 }
-export function registerMock(route: string, get: boolean, body: unknown, id: string, roles: string[]) {
-  const wanted = Number(new URLSearchParams(location.search).get('so-luong'))
+// ?so=mau: registers in use. Equipment with reminders, sixty rows, long words; one that hangs on it; one of somebody else; one retired.
+function seedUsed(id: string, manager: boolean) {
+  const owner = manager ? id : 'asset-owner'
+  const day = (offset: number) => new Date(Date.parse(today()) + offset * 86_400_000).toISOString().slice(0, 10)
+  const things = ['Máy in Canon LBP 2900', 'Máy chiếu hội trường A có màn treo tường và bộ khuếch đại âm thanh dùng cho hội nghị trên hai trăm người', 'Máy lạnh phòng họp', 'Máy photocopy Ricoh', 'Bình chữa cháy tầng 3']
+  books.push(
+    { id: uuid(101), owner, reader: 'ctsv', editor: null, parent: null, revision: 1, name: 'Thiết bị văn phòng', fields: [
+      { name: 'Tên thiết bị', type: 'text', required: true }, { name: 'Nhóm phụ trách', type: 'team', required: false }, { name: 'Ngày kiểm tra', type: 'date', required: false },
+      { name: 'Giá mua', type: 'number', required: false }, { name: 'Ghi chú', type: 'text', required: false }, { name: 'Tình trạng', type: 'lifecycle', required: true }] },
+    { id: uuid(102), owner, reader: null, editor: 'ctsv', parent: uuid(101), revision: 1, name: 'Lịch sử sửa chữa', fields: [{ name: 'Nội dung', type: 'text', required: true }, { name: 'Kết quả', type: 'status', required: true }, { name: 'Ngày sửa', type: 'date', required: false }] },
+    { id: uuid(103), owner: 'chu-so-khac', reader: 'ctsv', editor: null, parent: null, revision: 1, name: 'Danh bạ nhà cung cấp dịch vụ bảo trì, sửa chữa và cung ứng vật tư', fields: [{ name: 'Tên', type: 'text', required: true }, { name: 'Điện thoại', type: 'text', required: false }] },
+    { id: uuid(104), owner, reader: 'ctsv', editor: null, parent: null, revision: 1, name: 'Chìa khóa phòng cũ', retired_at: '2026-11-02T02:00:00Z', fields: [{ name: 'Phòng', type: 'text', required: true }] })
+  rows.set(uuid(101), Array.from({ length: 60 }, (_, i) => ({ id: uuid(1000 + i), code: 'TB-' + String(i + 1).padStart(3, '0'), linked: null, retirement_reason: i === 4 ? 'Hỏng động cơ, chi phí sửa cao hơn mua mới' : null,
+    fields: [things[i % 5]!, i % 7 === 6 ? '' : 'ctsv', day(i < 4 ? i * 3 - 9 : i === 6 ? -2 : i * 4), i % 4 ? 1_250_000 * (i + 1) : '', i % 6 ? '' : 'Mượn từ phòng khác, cần trả lại khi có yêu cầu. '.repeat(i ? 1 : 6).trim(), i === 4 ? lifecycle.pending : i > 55 ? lifecycle.retired : lifecycle.active] })))
+  rows.set(uuid(102), [{ id: uuid(2000), code: 'SC-01', linked: uuid(1001), fields: ['Thay bóng đèn', 'Đã xác nhận', day(-40)] }])
+  rows.set(uuid(103), [{ id: uuid(3000), code: 'NCC-01', linked: null, fields: ['Công ty Minh Phát', '0901234567'] }])
+  rows.set(uuid(104), [{ id: uuid(4000), code: 'P1', linked: null, fields: ['Phòng 101'] }])
+  memory.used.add(uuid(1000))
+  memory.inspection(books[0]!, undefined, { config: { due: 2, team: 1, api: null, webhook: null, plugin: null, data: true, workflow: true, schedule: { time: '08:00', zone: 'Asia/Ho_Chi_Minh' } } })
+  memory.sweep(books[0]!, 'schedule')
+  open.set(uuid(101), workflows())
+}
+export function registerMock(route: string, get: boolean, body: unknown, id: string, roles: string[], query = '') {
+  const asked = new URLSearchParams(location.search), who = { id, roles }, manager = roles.includes('quan-tri-quy-trinh')
+  const wanted = Number(asked.get('so-luong'))
   if (wanted && !books.length) seed(wanted, id)
-  if (new URLSearchParams(location.search).has('retirement') && !books.length) {
-    const manager = roles.includes('quan-tri-quy-trinh')
-    books.push({ id:'asset-demo', owner: manager ? id : 'asset-owner', reader:null, editor:'ctsv', parent:null,
-      name:'Thiết bị', revision:1, fields:[{ name:'Ghi chú', type:'text', required:false }, { name:'Tình trạng', type:'lifecycle', required:true }] })
-    rows.set('asset-demo', [{ id:'asset-1', code:'TB-01', linked:null, fields:['Máy in',manager ? lifecycle.pending : lifecycle.active],
-      retirement_reason: manager ? 'Hỏng động cơ' : null }])
+  if (asked.get('so') === 'mau' && !books.length) seedUsed(id, manager)
+  if (asked.has('retirement') && !books.length) {
+    books.push({ id: 'asset-demo', owner: manager ? id : 'asset-owner', reader: null, editor: 'ctsv', parent: null,
+      name: 'Thiết bị', revision: 1, fields: [{ name: 'Ghi chú', type: 'text', required: false }, { name: 'Tình trạng', type: 'lifecycle', required: true }] })
+    rows.set('asset-demo', [{ id: 'asset-1', code: 'TB-01', linked: null, fields: ['Máy in', manager ? lifecycle.pending : lifecycle.active], retirement_reason: manager ? 'Hỏng động cơ' : null }])
+    open.set('asset-demo', workflows())
   }
-  if (route === '/registers/notices') return []
-  const book = books.find(b => b.id === route.split('/')[2])
-  if (book && get && route.endsWith('/cases')) return { cases: route.includes('/asset-1/') && !new URLSearchParams(location.search).has('chuaCo') ? cases : [], more: false }
-  if (book && !get && route.endsWith('/match')) return []
-  if (book && route.split('/')[3] === 'workflows') {
-    if (get) return book.id === 'asset-demo' ? open : []
-    open = open.filter(w => w.key !== decodeURIComponent(route.split('/')[4]))
-    return { withdrawn: true }
-  }
-  if (book && route.split('/')[3] === 'inspection' && book.owner === id) {
-    const current = rules.get(book.id) ?? {version:0,config:null}
-    if (get) return {...current,exceptions:[...issues.values()].filter(e => e.book===book.id && e.version===current.version)}
-    const data = body as {config?:Rule; day?:string;action?:string;item?:string}
-    if (route.endsWith('/resolve') && data.item && current.config) {
-      const issue = issues.get(data.item)
-      const row = rows.get(book.id)?.find(r => r.id === data.item)
-      if (!issue || !row) throw new Error('Tải lại sổ.')
-      const key = issue.item+issue.due
-      if (data.action === 'skip') skipped.add(key+issue.version)
-      else if (![book.editor,book.reader].includes(String(row.fields[current.config.team]))) return {unmatched:1}
-      issues.delete(issue.item)
-      if (data.action === 'skip' || sent.has(key)) return {created:0}
-      sent.add(key)
-      return {created:1}
+  if (route === '/registers/notices') return memory.notices(who)
+  const [, , bookId, part, item, last] = route.split('/')
+  const book = books.find((b) => b.id === bookId)
+  if (book && part && access(book, who)) {
+    if (last === 'cases') return { cases: [uuid(1000), 'asset-1'].includes(item!) && !asked.has('chuaCo') ? cases : [], more: false }
+    if (last === 'checked') return memory.checked(book.id, item!, body as { due: string; next: string }, who)
+    if (part === 'history') return memory.history(book.id, who, new URLSearchParams(query).get('row'))
+    if (part === 'match') return []
+    if (part === 'workflows') {
+      if (get) return open.get(book.id) ?? []
+      open.set(book.id, (open.get(book.id) ?? []).filter((w) => w.key !== decodeURIComponent(item!)))
+      return { withdrawn: true }
     }
-    if (route.endsWith('/manual') && current.config && data.day) {
-      const config = current.config
-      let due = 0, created = 0, unmatched = 0
-      const life = book.fields.findIndex(f => f.type === 'lifecycle')
-      for (const row of rows.get(book.id) ?? []) {
-        if (life >= 0 && row.fields[life] !== lifecycle.active) continue
-        const date = String(row.fields[config.due])
-        if (!date || date > data.day) continue
-        const key = row.id + date
-        if (skipped.has(key+current.version)) continue
-        due++
-        if (![book.editor,book.reader].includes(String(row.fields[config.team]))) {
-          unmatched++
-          issues.set(row.id,{book:book.id,item:row.id,code:row.code,due:date,version:current.version})
-        } else {
-          issues.delete(row.id)
-          if (!sent.has(key)) { sent.add(key); created++ }
-        }
-      }
-      return { due,created,unmatched }
-    }
-    const next = { version:current.version+1, config:data.config ? rule(book,data.config) : null }
-    rules.set(book.id,next)
-    return next
+    if (part === 'inspection' && book.owner === id) return memory.inspection(book, item, get ? undefined : body as Parameters<typeof memory.inspection>[2])
   }
-  return registers(store, { id, roles }, route.split('/')[2], get ? undefined : JSON.parse(JSON.stringify(body ?? {})))
+  return memory.ask(who, bookId, get ? undefined : body ?? {})
 }

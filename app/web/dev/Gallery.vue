@@ -27,6 +27,7 @@ import UiFilterTabs from '../src/ui/UiFilterTabs.vue'
 import UiIcon from '../src/ui/UiIcon.vue'
 import UiIconButton from '../src/ui/UiIconButton.vue'
 import UiInfo from '../src/ui/UiInfo.vue'
+import UiMenu from '../src/ui/UiMenu.vue'
 import UiNotice from '../src/ui/UiNotice.vue'
 import UiPageHeader from '../src/ui/UiPageHeader.vue'
 import UiPager from '../src/ui/UiPager.vue'
@@ -205,9 +206,9 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
     </section>
 
     <section class="flex flex-col gap-3">
-      <h2 class="font-display text-heading font-bold">Bảng bên (UiSheet), ghi chú (UiInfo), tin tốt (UiNotice)</h2>
+      <h2 class="font-display text-heading font-bold">Bảng bên (UiSheet), ghi chú (UiInfo), tin tốt (UiNotice), thao tác khác (UiMenu)</h2>
       <div class="flex flex-wrap items-center gap-3">
-        <UiButton @click="sheet = true">Mở bảng bên</UiButton><UiInfo id="g-info" :lines="['Số liệu tính trong 30 ngày.', 'Cập nhật lúc 8:00.']" down /><UiNotice class="h-10" />
+        <UiButton @click="sheet = true">Mở bảng bên</UiButton><UiInfo id="g-info" :lines="['Số liệu tính trong 30 ngày.', 'Cập nhật lúc 8:00.']" down /><UiNotice class="h-10" /><UiMenu label="Thao tác khác" :items="[{ id: 'doi-ten', label: 'Đổi tên' }, { id: 'xoa', label: 'Xóa', danger: true }]" />
       </div>
       <UiSheet :open="sheet" title="Từ chối đề nghị" description="Mua máy in cho phòng Đào tạo" :busy="sheetBusy" @close="sheet = false" @submit="sheet = false">
         <UiField id="g-why" label="Lý do" required hint="Người gửi đọc được lý do này."><textarea id="g-why" rows="4" :class="textarea"></textarea></UiField>

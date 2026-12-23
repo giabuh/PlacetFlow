@@ -1,0 +1,179 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- "Nhắc đến hạn": which group is told when which day comes, at what time. On the page it is one line, only when rows need the owner. -->
+<script setup lang="ts">
+import { computed, inject, onMounted, ref, watch } from 'vue'
+import type { Sheet, Team } from '../../../../server/registers/model.ts'
+import type { Rule } from '../../../../server/registers/automation.ts'
+import { dueColumn, inspectionList, teamColumn } from '../../../../server/registers/inspection-list.ts'
+import { showDay } from '../../../../server/workflow/day.ts'
+import { api } from '../../core/api.ts'
+import { dateTime } from '../../core/format.ts'
+import { newId } from '../../core/id.ts'
+import { REFRESH } from '../../core/run.ts'
+import { input } from '../../ui/classes.ts'
+import { toast } from '../../ui/toast.ts'
+import UiAlert from '../../ui/UiAlert.vue'
+import UiButton from '../../ui/UiButton.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
+import UiField from '../../ui/UiField.vue'
+import UiSelect from '../../ui/UiSelect.vue'
+import UiSheet from '../../ui/UiSheet.vue'
+import type { Send } from './book.ts'
+
+const props = defineProps<{ sheet: Sheet; teams: Team[]; open: boolean; send: Send }>()
+const emit = defineEmits<{ open: []; close: []; columns: []; row: [id: string] }>()
+const refresh = inject(REFRESH, undefined)
+type Exception = { item: string; code: string; due: string; version: number }
+type Run = { origin: string; finished_at: string; result: { due: number; created: number; unmatched: number } }
+type Settings = { exceptions?: Exception[]; version: number; config: Rule | null; history?: Run[] }
+const ZONE = 'Asia/Ho_Chi_Minh'
+const ORIGINS: Record<string, string> = { recovery: 'Nhắc lại', manual: 'Bấm nhắc ngay', api: 'API', webhook: 'Webhook', plugin: 'Tiện ích mở rộng', data: 'Khi sửa dữ liệu', workflow: 'Khi ngừng sử dụng', schedule: 'Hằng ngày' }
+const url = `/registers/${props.sheet.id}/inspection`
+
+const current = ref<Settings>()
+const failed = ref('')
+async function load() {
+  try { current.value = await api<Settings>(url); failed.value = '' } catch (e) { failed.value = (e as Error).message }
+}
+onMounted(load)
+watch(() => props.sheet.revision, load)
+const exceptions = computed(() => current.value?.exceptions ?? [])
+
+const pick = (is: typeof dueColumn) => props.sheet.fields.flatMap((f, i) => (is(f) ? [{ value: i, label: f.name }] : []))
+const dates = computed(() => pick(dueColumn))
+// A text column is only offered while it is the one in use: it holds group codes from before there were team columns.
+const groups = computed(() => pick((f) => teamColumn(f) && (f.type === 'team' || props.sheet.fields.indexOf(f) === current.value?.config?.team || (props.sheet.template?.kind === 'automation' && props.sheet.fields.indexOf(f) === props.sheet.template.inspection.team))))
+const ready = computed(() => dates.value.length > 0 && groups.value.length > 0)
+
+const due = ref(0), team = ref(0), time = ref('08:00'), onEdit = ref(true), onRetire = ref(true), daily = ref(true)
+const apiClient = ref(''), hookClient = ref(''), plugin = ref(''), pluginVersion = ref('')
+const busy = ref(false)
+const error = ref('')
+function fill() {
+  const config = current.value?.config, preset = props.sheet.template?.kind === 'automation' ? props.sheet.template.inspection : null
+  due.value = config?.due ?? preset?.due ?? dates.value[0]?.value ?? 0
+  team.value = config?.team ?? preset?.team ?? groups.value[0]?.value ?? 0
+  time.value = config?.schedule?.time ?? '08:00'
+  daily.value = config ? !!config.schedule : true
+  onEdit.value = config?.data ?? true
+  onRetire.value = config?.workflow ?? true
+  apiClient.value = config?.api ?? ''
+  hookClient.value = config?.webhook ?? ''
+  plugin.value = config?.plugin?.id ?? ''
+  pluginVersion.value = config?.plugin?.version ?? ''
+  error.value = ''
+}
+watch([() => props.open, () => current.value?.version, ready], ([open]) => { if (open) fill() }, { immediate: true })
+const zone = computed(() => current.value?.config?.schedule?.zone ?? ZONE)
+const day = () => new Intl.DateTimeFormat('en-CA', { timeZone: zone.value, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+const clock = () => new Intl.DateTimeFormat('en-GB', { timeZone: zone.value, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date())
+const preview = computed(() => {
+  if (!ready.value || !dates.value.some((d) => d.value === due.value) || !groups.value.some((g) => g.value === team.value)) return null
+  return inspectionList(props.sheet, { due: due.value, team: team.value }, day())
+})
+const name = (id: string | undefined) => props.teams.find((x) => x.id === id)?.name ?? id ?? ''
+const typed = computed(() => props.sheet.fields[team.value]?.type === 'team')
+const blank = computed(() => (typed.value ? props.sheet.rows.filter((r) => r.fields[team.value] === '').length : 0))
+// Told only when they may read the register, which the list of groups cannot say for somebody who is in several.
+const outside = computed(() => [...new Set((typed.value ? props.sheet.rows : []).map((r) => String(r.fields[team.value])).filter((id) => id && id !== props.sheet.reader && id !== props.sheet.editor))].map(name))
+
+async function perform(work: () => Promise<void>) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try { await work() } catch (e) { error.value = (e as Error).message } finally { busy.value = false }
+}
+const run = async () => {
+  const result = await api<{ created: number; due: number; unmatched: number }>(url + '/manual', { method: 'POST', body: { day: day(), occurrence: newId() } })
+  await Promise.all([load(), refresh?.()])
+  return result
+}
+const runNow = () => perform(async () => {
+  const { due: found, created, unmatched } = await run()
+  toast({ title: found ? `${found} dòng đến hạn, ${created} dòng vừa được nhắc` : 'Hôm nay chưa có dòng nào đến hạn', message: unmatched ? `${unmatched} dòng chưa có nhóm phụ trách.` : '' })
+})
+const save = () => perform(async () => {
+  if (!ready.value) return
+  if (!!plugin.value.trim() !== !!pluginVersion.value.trim()) throw new Error('Nhập cả mã và phiên bản tiện ích, hoặc để trống cả hai.')
+  const config: Rule = { due: due.value, team: team.value, data: onEdit.value, workflow: onRetire.value && props.sheet.fields.some((f) => f.type === 'lifecycle'),
+    api: apiClient.value.trim() || null, webhook: hookClient.value.trim() || null, plugin: plugin.value.trim() ? { id: plugin.value.trim(), version: pluginVersion.value.trim() } : null,
+    schedule: daily.value ? { time: time.value, zone: zone.value } : null }
+  const saved = await api<Settings>(url, { method: 'POST', body: { version: current.value!.version, config } })
+  current.value = { ...current.value, ...saved }
+  // The time of today has passed, so what is already due would wait until tomorrow.
+  const now = preview.value!.ready.length > 0 && daily.value && clock() >= time.value
+  if (now) await run()
+  toast({ title: 'Đã lưu cách nhắc', message: now ? `Đã nhắc ${preview.value!.ready.length} dòng đang đến hạn.` : daily.value ? `Mỗi ngày lúc ${time.value}.` : '' })
+  emit('close')
+})
+const stop = () => perform(async () => {
+  const saved = await api<Settings>(url, { method: 'POST', body: { version: current.value!.version, config: null } })
+  current.value = { ...saved, exceptions: [], history: current.value?.history }
+  await refresh?.()
+  toast({ title: 'Đã tắt nhắc đến hạn' })
+  emit('close')
+})
+const skip = (x: Exception) => perform(async () => {
+  await api(url + '/resolve', { method: 'POST', body: { item: x.item, day: x.due, version: x.version, revision: props.sheet.revision, action: 'skip' } })
+  await load()
+  toast({ title: `Bỏ qua ${x.code} kỳ này` })
+})
+const everybody = ref('')
+const assign = () => perform(async () => {
+  const count = blank.value
+  await props.send(() => ({ action: 'fill', column: team.value, value: everybody.value }))
+  toast({ title: `Đã giao ${count} dòng cho ${name(everybody.value)}` })
+  everybody.value = ''
+  if (current.value?.config) await run()
+})
+</script>
+
+<template>
+  <UiAlert v-if="exceptions.length" id="reminder-problems" tone="wait">{{ exceptions.length }} dòng đến hạn mà chưa có nhóm phụ trách, nên chưa nhắc được ai.<template #action><UiButton size="sm" @click="emit('open')">Xem</UiButton></template></UiAlert>
+  <UiSheet :open="open" title="Nhắc đến hạn" description="Dòng đến hạn hiện ở Trang chính của nhóm phụ trách, với nút “Đã kiểm tra”." :busy="busy" full @close="emit('close')" @submit="save">
+    <UiAlert v-if="failed" tone="error">Chưa tải được cách nhắc: {{ failed }}<template #action><UiButton size="sm" @click="load">Thử lại</UiButton></template></UiAlert>
+    <p v-else-if="!current" role="status" class="text-steel">Đang tải…</p>
+    <template v-else-if="!ready">
+      <p>Để nhắc được, sổ cần một cột loại Ngày và một cột loại Nhóm phụ trách.</p>
+      <UiButton id="reminder-columns" variant="primary" class="self-start" @click="emit('columns')">Thêm cột còn thiếu</UiButton>
+    </template>
+    <template v-else>
+      <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
+      <UiField id="inspection-team" label="Nhắc ai?"><UiSelect id="inspection-team" v-model="team" :options="groups" /></UiField>
+      <UiField id="inspection-date" label="Khi đến ngày nào?"><UiSelect id="inspection-date" v-model="due" :options="dates" /></UiField>
+      <UiField v-if="daily" id="inspection-time" label="Lúc mấy giờ mỗi ngày?"><input id="inspection-time" v-model="time" type="time" required :class="input"></UiField>
+      <div v-if="preview" id="reminder-preview" class="flex flex-col gap-2 rounded-md bg-paper px-3.5 py-3">
+        <p>{{ preview.ready.length ? `Hôm nay sẽ nhắc ${preview.ready.length} dòng.` : 'Hôm nay chưa có dòng nào cần nhắc.' }}</p>
+        <p v-if="outside.length" class="text-small text-steel wrap-anywhere">Người của {{ outside.slice(0, 3).join(', ') }}{{ outside.length > 3 ? ' và nhóm khác' : '' }} chỉ thấy lời nhắc khi cũng xem được sổ này. Kiểm tra lại ở “Chia sẻ”.</p>
+      </div>
+      <div v-if="blank" id="reminder-blank" class="flex flex-col gap-3 rounded-card border border-ash p-3.5">
+        <UiField id="everybody" :label="`${blank} dòng chưa có nhóm phụ trách. Giao tất cả cho`"><UiSelect id="everybody" v-model="everybody" placeholder="Chọn nhóm" :options="teams.map((x) => ({ value: x.id, label: x.name }))" /></UiField>
+        <UiButton class="self-start" :disabled="!everybody || busy" @click="assign">Giao {{ blank }} dòng</UiButton>
+      </div>
+      <UiDisclosure v-if="exceptions.length" :summary="`${exceptions.length} dòng chưa nhắc được ai`" open>
+        <ul class="divide-y divide-ash">
+          <li v-for="x in exceptions" :key="x.item" class="flex flex-wrap items-center justify-between gap-2 py-2">
+            <button type="button" class="cursor-pointer text-left font-semibold text-blue-deep wrap-anywhere hover:underline" @click="emit('row', x.item)">{{ x.code }} · {{ showDay(x.due) }}</button>
+            <UiButton variant="quiet" :disabled="busy" @click="skip(x)">Bỏ qua kỳ này</UiButton>
+          </li>
+        </ul>
+        <p class="text-small text-steel">Mở từng dòng để chọn nhóm phụ trách.</p>
+      </UiDisclosure>
+      <UiDisclosure summary="Chi tiết kỹ thuật">
+        <div class="flex flex-col gap-3">
+          <label class="flex items-center gap-2"><input id="reminder-daily" v-model="daily" type="checkbox">Kiểm tra mỗi ngày</label>
+          <label class="flex items-center gap-2"><input v-model="onEdit" type="checkbox">Kiểm tra ngay khi nhập hoặc sửa dữ liệu</label>
+          <label v-if="sheet.fields.some((f) => f.type === 'lifecycle')" class="flex items-center gap-2"><input v-model="onRetire" type="checkbox">Kiểm tra ngay khi có dòng ngừng sử dụng</label>
+          <UiField id="inspection-api" label="Mã ứng dụng được gọi API" hint="Để trống để tắt. Tài khoản gọi cần có quyền sửa sổ."><input id="inspection-api" v-model="apiClient" :class="input" maxlength="96"></UiField>
+          <UiField id="inspection-hook" label="Mã ứng dụng được gửi webhook"><input id="inspection-hook" v-model="hookClient" :class="input" maxlength="96"></UiField>
+          <UiField id="inspection-plugin" label="Mã tiện ích mở rộng"><input id="inspection-plugin" v-model="plugin" :class="input" maxlength="29"></UiField>
+          <UiField id="inspection-version" label="Phiên bản tiện ích"><input id="inspection-version" v-model="pluginVersion" :class="input" maxlength="96"></UiField>
+          <template v-if="current.history?.length"><p class="font-semibold">Các lần kiểm tra gần đây</p>
+            <ol class="divide-y divide-ash text-small"><li v-for="x in current.history" :key="x.finished_at" class="py-2">{{ ORIGINS[x.origin] }} · {{ dateTime(x.finished_at) }}<br><span class="text-steel">{{ x.result.due }} đến hạn, {{ x.result.created }} được nhắc, {{ x.result.unmatched }} chưa có nhóm</span></li></ol></template>
+        </div>
+      </UiDisclosure>
+      <div v-if="current.config" class="flex flex-wrap gap-x-5 gap-y-2"><UiButton id="remind-now" size="sm" :disabled="busy" @click="runNow">Nhắc ngay</UiButton><UiButton id="remind-stop" variant="quiet-danger" :disabled="busy" @click="stop">Tắt nhắc</UiButton></div>
+    </template>
+    <template v-if="current && ready" #footer><UiButton :disabled="busy" @click="emit('close')">Hủy</UiButton><UiButton id="save-reminder" type="submit" variant="primary" :loading="busy">Lưu</UiButton></template>
+  </UiSheet>
+</template>
