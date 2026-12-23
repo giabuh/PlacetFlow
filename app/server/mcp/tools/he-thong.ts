@@ -22,7 +22,7 @@ const sucKhoe: McpTool<Record<string, never>> = {
     const r = await c.get<AdminStatusReply>('/api/admin/status')
     if (r.status !== 200 || !r.body) return fail(r, 'tình trạng hệ thống')
     const { services = [], hopDen, webhook } = r.body
-    const out = ['Dịch vụ:\n' + rows(services, (s) => `- ${label(s.label ?? s.id)}: ${s.ok ? 'ổn' : 'lỗi'} · ${Number(s.ms) || 0} ms${s.note ? ` · ${sv(s.note)}` : ''}`)]
+    const out = ['Dịch vụ:\n' + rows(services, (s) => `- ${label(s.label ?? s.id)}: ${s.off ? 'chưa bật' : s.ok ? 'ổn' : 'lỗi'} · ${Number(s.ms) || 0} ms${s.note ? ` · ${sv(s.note)}` : ''}`)]
     if (hopDen) out.push(`Hàng đợi ký quyết định: chờ ${Number(hopDen.pending) || 0}, đang đối soát ${Number(hopDen.reconciling) || 0}${hopDen.oldestAt ? `, cũ nhất từ ${sv(hopDen.oldestAt)}` : ''}`)
     if (webhook) out.push(`Webhook: ${webhook.on ? 'bật' : 'tắt'}${webhook.on ? `; chờ gửi ${Number(webhook.pending) || 0}, lỗi ${Number(webhook.failed) || 0}` : webhook.note ? ` · ${sv(webhook.note)}` : ''}`)
     return { text: out.join('\n\n'), log: { cau: 'suc_khoe_he_thong', ket: `${services.filter((s) => !s.ok).length} lỗi` } }

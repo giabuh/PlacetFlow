@@ -7,7 +7,7 @@ import type { BaiHocCanhBaoResponse } from '../../../../server/ekg/types.ts'
 import type { PreflightResponse, ProcessCatalogItem, SentResponse, UploadFileResponse } from '../../../../server/requests/types.ts'
 import { api, kc, type ApiOptions } from '../../core/api.ts'
 import { isNoAnswer, type ApiError } from '../../core/api-error.ts'
-import { capitalize, t, T } from '../../core/terms.ts'
+import { capitalize, config, t, T } from '../../core/terms.ts'
 import { newId } from '../../core/id.ts'
 import { diVaoSo } from './cong-khai.ts'
 import { wireValues } from './amount.ts'
@@ -18,7 +18,7 @@ import RegisterMatch from './RegisterMatch.vue'
 import type { WorkspaceView } from '../../../../server/workspaces/types.ts'
 import { layNhap, nhapMoi, type KeptDraft } from '../tro-ly/nhap.ts'
 import { RUN, REFRESH, NAVIGATE } from '../../core/run.ts'
-import { VERDICT_LABEL, toneOf } from '../../ui/status.ts'
+import { verdictLabel, toneOf } from '../../ui/status.ts'
 import { textarea } from '../../ui/classes.ts'
 import { processTitle } from '../../layout/nav.ts'
 import { inline } from '../workspace/view.ts'
@@ -156,6 +156,8 @@ async function checkDraft() {
   if (selected.value?.id === processId && JSON.stringify(values.value) === snapshot) preflight.value = result
 }
 
+// Nobody read the content, but the rules did answer: that is the result to lead with.
+const rulesPassed = computed(() => preflight.value?.verdict === 'khong-kha-dung' && !!preflight.value.rule?.ok)
 const check = () => run(`Đang kiểm tra ${t('hoSo')}…`, checkDraft)
 
 const draft = () => run('Trợ lý AI đang điền…', async () => {
@@ -331,7 +333,7 @@ function leave() {
           <template #after="{ field }"><RegisterMatch v-if="record && field.id === record.code" ref="match" :record="record" :definition="selected.id" :fields="selected.fields" :values="values" :call-api="callApi" @choose="fillFrom" @close="toCode" /></template>
         </Fields></div>
 
-        <UiDisclosure summary="Nhờ trợ lý AI điền trước" class="mt-4">
+        <UiDisclosure v-if="config.ai" summary="Nhờ trợ lý AI điền trước" class="mt-4">
           <div class="mt-3 flex flex-col gap-2">
           <label for="assist" class="text-small font-medium">Mô tả bằng lời, trợ lý AI điền giúp — bạn kiểm tra lại trước khi gửi</label>
           <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
@@ -357,8 +359,8 @@ function leave() {
         </div>
         <aside v-if="preflight" class="mt-4 flex flex-col gap-2 rounded-card border border-ash p-4" aria-live="polite" aria-label="Kết quả kiểm tra bản nháp">
           <h4 class="flex flex-wrap items-center gap-2 text-title font-semibold">
-            <UiBadge :tone="toneOf('preflight', preflight)">
-              {{ preflight.missing.length ? 'Cần bổ sung thông tin' : (VERDICT_LABEL[preflight.verdict] ?? 'Kết quả kiểm tra') }}
+            <UiBadge :tone="rulesPassed ? 'good' : toneOf('preflight', preflight)">
+              {{ preflight.missing.length ? 'Cần bổ sung thông tin' : rulesPassed ? 'Đạt quy tắc' : verdictLabel(preflight.verdict, preflight.by) }}
             </UiBadge>
             <NhanAiNgoai v-if="preflight.ai?.aiNgoai" />
           </h4>

@@ -13,7 +13,7 @@ import { RUN } from '../../core/run.ts'
 import { shortDateTime, number } from '../../core/format.ts'
 import { input } from '../../ui/classes.ts'
 import { toast } from '../../ui/toast.ts'
-import { t, T } from '../../core/terms.ts'
+import { config, t, T } from '../../core/terms.ts'
 import { KEY, sourceState, formOf, setKind, setMeaning, formGap, type SourceForm, type SourceFormInput } from './ban-do.ts'
 import { shapeText } from './lien-thong.ts'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -223,7 +223,7 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
             <UiSelect id="lt-view" :model-value="form.view" :options="viewOptions" :disabled="resend || !!busy" required @update:model-value="pick" />
           </UiField>
         </div>
-        <UiButton :disabled="!form.view || !!busy" @click="propose">Đề xuất bằng AI</UiButton>
+        <UiButton :disabled="!form.view || !!busy" @click="propose">{{ config.ai ? 'Đề xuất bằng AI' : 'Đề xuất theo tên cột' }}</UiButton>
       </div>
       <UiAlert v-if="form.ly_do" tone="info">{{ form.nguon === 'ai' ? `AI: ${form.ly_do}` : form.ly_do }} Hãy kiểm tra từng cột trước khi gửi.</UiAlert>
       <template v-if="candidate">

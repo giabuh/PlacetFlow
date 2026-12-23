@@ -79,7 +79,7 @@ import type { DocumentPermissionResponse } from '../../server/documents/types.ts
 import type { HoiDapQuyenResponse, LienThongQuyenResponse, TaskImpactResponse } from '../../server/ekg/types.ts'
 import type { AppsResponse } from '../../server/integrations/types.ts'
 import type { WorkspaceSummary } from '../../server/workspaces/types.ts'
-import type { HandledRequestItem, ProcessCatalogItem, RequestsResponse, TaskDetailResponse, TaskSummary } from '../../server/requests/types.ts'
+import type { HandledRequestItem, ProcessCatalogItem, RequestsResponse, TaskDetailResponse, TaskSummary, VerdictBy } from '../../server/requests/types.ts'
 import type { FormFieldView } from './features/requests/Fields.vue'
 
 type AppProcess = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: string; fields: FormFieldView[] }
@@ -87,7 +87,7 @@ type AppTaskRow = Omit<TaskSummary, 'title' | 'initiator' | 'aiVerdict'> & { tit
 type AppHandledRow = Omit<HandledRequestItem, 'title' | 'issueError'> & { title?: string; issueError?: string | null }
 type AppTaskDetail = Omit<TaskDetailResponse, 'form' | 'ai' | 'process' | 'initiator' | 'staffData'> & {
   form: FormFieldView[]
-  ai: { verdict: string; review: string; aiNgoai?: boolean } | null
+  ai: { verdict: string; review: string; by: VerdictBy; aiNgoai?: boolean } | null
   process?: string
   initiator?: string
   title?: string

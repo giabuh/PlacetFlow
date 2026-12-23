@@ -57,7 +57,7 @@ export function ruleProposal(source: Pick<CatalogSourceRow, 'cot'>, shapes: Reco
   const kind: ConceptKind = has('purchasedAt') || has('expiresAt') || has('vendorName') ? 'Asset' : has('id') ? 'Person'
     : has('taxCode') || has('bankAccount') ? 'Vendor' : has('code') ? 'Category' : 'Vendor'
   const khai_niem = Object.fromEntries(Object.entries(meaning).filter(([, c]) => (CONCEPTS as Record<string, string[]>)[kind].includes(c)).map(([col, c]) => [col, `${kind}.${c}`]))
-  return { thuc_the: kind, khoa: columns[0] ?? '', khai_niem, don_vi: '', ly_do: 'Đề xuất theo tên cột (không dùng AI)', nguon: 'quy-tac' }
+  return { thuc_the: kind, khoa: columns[0] ?? '', khai_niem, don_vi: '', ly_do: 'Đề xuất theo tên cột.', nguon: 'quy-tac' }
 }
 
 export function checkProposal(answer: Record<string, unknown> | null | undefined, { columns, units }: { columns: string[]; units: string[] }): MappingProposal | null {

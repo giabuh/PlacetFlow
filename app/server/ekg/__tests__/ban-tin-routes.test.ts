@@ -21,7 +21,7 @@ const READ = {
 }
 const OLD = new Date(Date.now() - 4 * 24 * 3_600_000).toISOString()
 
-async function harness(t: TestContext, user: MockUser, { tickets = [], ticketLog = [] }: { tickets?: unknown[]; ticketLog?: unknown[] } = {}) {
+async function harness(t: TestContext, user: MockUser, { tickets = [], ticketLog = [], narrate }: { tickets?: unknown[]; ticketLog?: unknown[]; narrate?: () => Promise<{ text: string; by: string }> } = {}) {
   const asked: Array<{ path: string; body: unknown }> = []
   const gw = async (_token: string, path: string, opts: GwOptions = {}) => {
     asked.push({ path, body: opts.body })
@@ -42,7 +42,7 @@ async function harness(t: TestContext, user: MockUser, { tickets = [], ticketLog
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'service',
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
     verifyUser: async (header: string | undefined) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return user as AuthUser },
-    narrateBulletin: async ({ level, factors }: { level: string; factors: unknown[] }) => ({ text: `${factors.length} mục, mức ${level}`, by: 'template' }) } as AppDeps)
+    narrateBulletin: narrate ?? (async ({ level, factors }: { level: string; factors: unknown[] }) => ({ text: `${factors.length} mục, mức ${level}`, by: 'template' })) } as AppDeps)
   t.after(() => app.close())
   const get = () => app.inject({ method: 'GET', url: '/api/ban-tin', headers: { authorization: 'Bearer test' } })
   const post = () => app.inject({ method: 'POST', url: '/api/admin/ban-tin/gui', headers: { authorization: 'Bearer test' } })
@@ -70,6 +70,18 @@ test('a quiet read (gon=1) gives the same items without the AI summary', async (
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual(res.json<BanTinResponse>().items.map((i) => i.code), ['sharedContact', 'overdue', 'warrantySoon'])
   assert.equal(res.json<BanTinResponse>().summary, null)
+})
+
+test('the items come at once while the model still writes; its sentence has its own route, for the same viewer', async (t) => {
+  let write!: (r: { text: string; by: string }) => void
+  const { app, get } = await harness(t, { username: 'gd.khang', roles: ['ban-giam-doc'], token: 'u' }, { narrate: () => new Promise((r) => { write = r }) })
+  const body = (await get()).json<BanTinResponse>()
+  assert.deepEqual([body.items.length, (body.summary as { by: string }).by, body.dangViet], [3, 'template', true])
+  const later = app.inject({ method: 'GET', url: '/api/ban-tin/tom-tat', headers: { authorization: 'Bearer test' } })
+  setTimeout(() => write({ text: 'Câu của AI', by: 'ai' }), 50)
+  assert.deepEqual((await later).json(), { summary: { text: 'Câu của AI', by: 'ai' } })
+  const other = await harness(t, { username: 'lx.son', roles: ['lai-xe'], token: 'u' })
+  assert.deepEqual((await other.app.inject({ method: 'GET', url: '/api/ban-tin/tom-tat', headers: { authorization: 'Bearer test' } })).json(), { summary: null })
 })
 
 test('a head gets the items of their unit, overdue reviews of their groups only, never a contact match', async (t) => {

@@ -7,6 +7,8 @@ import { impactOf } from './impact.ts'
 import { vnToday } from './dates.ts'
 import { varsOf } from '../requests/instances.ts'
 import { keyOf } from '../workflow/system.ts'
+import { createHash } from 'node:crypto'
+import { readyNow, templateSummary } from './narrate.ts'
 import { goiYOf } from '../tro-ly/goi-y.ts'
 import { nguonCu } from './nguon-cu.ts'
 import type {
@@ -16,8 +18,10 @@ import type {
   FlowableTask,
   GoiYResult,
   GwFn,
+  HienThi,
   ImpactComputed,
   ImpactLevelResult,
+  ImpactSummaryResponse,
   ImpactSlice,
   NarratorFn,
   NguonCuItem,
@@ -27,6 +31,12 @@ import type {
 } from './types.ts'
 // The suggestion as the reviewer saw it, kept with the decision (Hộp đen counts how often it was followed).
 const sealedGoiY = ({ muc, ketLuan, chips }: GoiYResult) => ({ muc, ketLuan, chips: chips.map(({ ma, muc: m, nhan }) => ({ ma, muc: m, nhan })) })
+
+// The impact as the case page shows it: what is sealed, and what `dau` names.
+const shownImpact = (impact: ImpactComputed, goiY: GoiYResult) => ({ level: impact.level, budget: impact.budget,
+  factors: impact.factors.map(({ code, dimension, level, text, facts }) => ({ code, dimension, level, text, facts })), goiY: sealedGoiY(goiY) })
+type Shown = { impact: ReturnType<typeof shownImpact>; graph: Record<string, unknown> }
+const dauOf = (impact: Shown['impact']): string => createHash('sha256').update(JSON.stringify(impact)).digest('hex').slice(0, 16)
 
 const enc = encodeURIComponent
 const CACHE = 500
@@ -44,6 +54,9 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
 }) {
   const starts = new Map<string, string>()
   const slices = new Map<string, ImpactSlice>()
+  // The figures this server showed, so a decision seals those and not the ones of a later moment. Lost on a restart: then only equal figures count.
+  const showed = new Map<string, Shown>()
+  const showedKey = (user: ImpactUser, task: FlowableTask, dau: string): string => JSON.stringify([user.username, task.id, dau])
   let version: number | null = null
   let nguonRows: [NguonNgoaiStaleRow[], Array<{ view: string }>] | null = null
   const remember = <V>(map: Map<string, V>, key: string, value: V): V => {
@@ -109,14 +122,34 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     const state = await stateOf(svc)
     const impact = await compute(svc, user, task, vars, state)
     if (!impact) return null
-    return { level: impact.level, summary: tomTat ? await narrate(impact) : null, budget: impact.budget, factors: impact.factors, graph: impact.graph,
-      goiY: goiYOf(impact, await nguonCuFor(svc)) as GoiYResult, syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) }
+    const cu = await nguonCuFor(svc)
+    const goiY = goiYOf(impact, cu) as GoiYResult
+    const shown = shownImpact(impact, goiY)
+    const dau = dauOf(shown)
+    // The short form is read by an assistant, which is not the case page.
+    if (tomTat) remember(showed, showedKey(user, task, dau), { impact: shown, graph: graphOf(state, cu) })
+    const summary = tomTat ? await readyNow(narrate(impact)) : null
+    return { dau, level: impact.level, summary: tomTat ? summary ?? { text: templateSummary(impact), by: 'template' } : null, ...(tomTat && !summary && { dangViet: true as const }),
+      budget: impact.budget, factors: impact.factors, graph: impact.graph, goiY, syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) }
   }
+
+  // The model's sentence for the same figures, once it is written.
+  async function summaryFor(user: ImpactUser, task: FlowableTask, vars: Record<string, unknown>): Promise<ImpactSummaryResponse | null> {
+    if (!expenseConfig(vars)) return null
+    const svc = await bffToken()
+    const impact = await compute(svc, user, task, vars, await stateOf(svc))
+    return impact && { dau: dauOf(shownImpact(impact, goiYOf(impact, await nguonCuFor(svc)) as GoiYResult)), summary: await narrate(impact) }
+  }
+
+  const graphOf = (state: EkgState | null, cu: NguonCuItem[]): Record<string, unknown> =>
+    ({ version: state?.version ?? null, syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error), ...(cu.length && { nguonCu: cu }) })
 
   // What the reviewer was shown, for the decision black box (spec 3): the same facts and factors as impactFor, without the
   // narration. Never throws: a graph that cannot be read is recorded as such.
+  // seen: the `dau` the case page had on the screen, null when it had none yet, undefined when no case page was open. It only picks
+  // among this server's own figures; `impact` holds what was shown, `tinhToan` what the server found and nobody is known to have seen.
   // extra: the device evidence of the decision ({ xacThuc, thietBi }), merged into the body as is.
-  async function sealFor(user: ImpactUser, task: FlowableTask, vars: Record<string, unknown>, extra: Record<string, unknown> = {}): Promise<Record<string, unknown> | null> {
+  async function sealFor(user: ImpactUser, task: FlowableTask, vars: Record<string, unknown>, extra: Record<string, unknown> = {}, seen?: string | null): Promise<Record<string, unknown> | null> {
     if (!expenseConfig(vars)) return null
     const decider = { username: user.username, name: user.name ?? user.username }
     // Its own read, independent of the impact: a failure here only marks the clauses as unreadable.
@@ -136,15 +169,17 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
       const impact = request && await compute(svc, user, task, vars, state, request)
       if (!impact) throw new Error('request facts unreadable')
       const cu = await nguonCuFor(svc)
+      const now: Shown = { impact: shownImpact(impact, goiYOf(impact, cu) as GoiYResult), graph: graphOf(state, cu) }
+      const shown = !seen ? undefined : dauOf(now.impact) === seen ? now : showed.get(showedKey(user, task, seen))
+      const hienThi: HienThi = shown ? 'da-hien' : seen === undefined ? 'khong-ro' : seen === null ? 'chua-hien' : 'khong-khop'
       return { v: 1, request: { pid: task.processInstanceId, key: request.key, title: request.label, amount: request.amount, unit: request.unit, category: request.category },
-        decider, step: task.name, graph: { version: state?.version ?? null, syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error), ...(cu.length && { nguonCu: cu }) },
-        impact: { level: impact.level, budget: impact.budget,
-          factors: impact.factors.map(({ code, dimension, level, text, facts }) => ({ code, dimension, level, text, facts })),
-          goiY: sealedGoiY(goiYOf(impact, cu) as GoiYResult) },
+        decider, step: task.name, graph: (shown ?? now).graph, hienThi, ...(shown ? { impact: shown.impact } : { impact: null, tinhToan: now.impact }),
         ...clauses, ...extra }
     } catch (e) {
       log.warn({ err: e, task: task.id }, 'decision seal: impact unreadable')
-      return { v: 1, request: { pid: task.processInstanceId }, decider, step: task.name, graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định', ...clauses, ...extra }
+      const shown = seen ? showed.get(showedKey(user, task, seen)) : undefined
+      const hienThi: HienThi = shown ? 'da-hien' : seen ? 'khong-khop' : 'chua-hien'
+      return { v: 1, request: { pid: task.processInstanceId }, decider, step: task.name, graph: shown?.graph ?? null, impact: shown?.impact ?? null, ...(seen !== undefined && { hienThi }), loi: 'Không đọc được đồ thị lúc quyết định', ...clauses, ...extra }
     }
   }
 
@@ -152,9 +187,12 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     if (!expenseConfig(vars)) return null
     try {
       const svc = await bffToken()
-      const impact = await compute(svc, user, task, vars, await stateOf(svc))
+      const request = await factsOf(svc, task, vars)
+      const impact = request && await compute(svc, user, task, vars, await stateOf(svc), request)
       // Facts that cannot be read (no amount, no unit) are not "no data": batch approval must not pass them unchecked.
-      return impact ? { level: impact.level, failed: false } : { level: null, failed: true }
+      if (!impact) return { level: null, failed: true }
+      const b = impact.budget
+      return { level: impact.level, failed: false, ...(b && { budget: { key: `${request.unit}:${request.year}`, remaining: b.remaining, amount: b.amount } }) }
     } catch (e) {
       log.warn({ err: e, detail: (e as ErrorWithDetail).detail, task: task.id }, 'impact level unavailable')
       return { level: null, failed: true }
@@ -190,5 +228,5 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     return new Map(wanted.filter(({ t }) => levels.has(t.id)).map(({ t }) => [t.id, levels.get(t.id)!]))
   }
 
-  return { impactFor, sealFor, levelOf, levelsFor }
+  return { impactFor, summaryFor, sealFor, levelOf, levelsFor }
 }

@@ -13,7 +13,7 @@ import { t } from '../../core/terms.ts'
 import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
 import type { WorkItem } from '../requests/workbench.ts'
 import { card } from '../../ui/classes.ts'
-import { VERDICT_LABEL, toneOf } from '../../ui/status.ts'
+import { verdictLabel, toneOf } from '../../ui/status.ts'
 import { waitText, overdueDays, overdueText, pickProcessKey } from './operations-view.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -187,8 +187,8 @@ watch(inject(RELOAD)!, loadAll)
                 <span v-if="c.initiator">{{ c.initiator }}</span>
                 <span v-if="waitText(c.hours)">{{ waitText(c.hours) }}</span>
               </div>
-              <div v-if="c.overdue || (c.aiVerdict && VERDICT_LABEL[c.aiVerdict])" class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                <UiBadge v-if="c.aiVerdict && VERDICT_LABEL[c.aiVerdict]" :tone="toneOf('verdict', c.aiVerdict)">{{ VERDICT_LABEL[c.aiVerdict] }}</UiBadge>
+              <div v-if="c.overdue || c.aiVerdict" class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <UiBadge v-if="c.aiVerdict" :tone="toneOf('verdict', c.aiVerdict)">{{ verdictLabel(c.aiVerdict, c.aiBy) }}</UiBadge>
                 <span v-if="c.overdue" class="text-micro font-semibold text-red-deep">{{ overdueText(board.overdueHours) }}</span>
               </div>
             </li>

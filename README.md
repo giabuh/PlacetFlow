@@ -202,7 +202,7 @@ docker compose down             # dừng hệ thống
 
 ## Mô hình AI
 
-Mô hình **tại chỗ qua Ollama** (`LLM_PROVIDER=ollama`, `qwen3:4b-instruct`, ~2,5 GB lần đầu) là lựa chọn mặc định về cấu hình nhưng **container Ollama là tùy chọn, không bật sẵn**: bật bằng `COMPOSE_PROFILES=ollama`; khi đó không cần khóa API và không gửi dữ liệu ra ngoài. Chưa bật profile `ollama` thì tính năng AI báo "không khả dụng", luật DMN vẫn chạy bình thường. Chọn chế độ ở mục 3 của [`.env.example`](.env.example), áp dụng bằng `docker compose up -d --wait app`:
+Bản cài mới không dùng AI (`LLM_PROVIDER=off`, do `scripts/init-env.sh` ghi): quy tắc DMN vẫn kiểm tra hồ sơ, không việc nào phải chờ mô hình, màn hình không mời dùng AI. Muốn dùng AI mà dữ liệu ở lại máy chủ thì chọn mô hình **tại chỗ qua Ollama** (`qwen3:4b-instruct`, ~2,5 GB lần đầu, không cần khóa API). Chọn chế độ ở mục 3 của [`.env.example`](.env.example), áp dụng bằng `docker compose up -d --wait app`:
 
 | Chế độ | Biến trong `.env` | Phạm vi |
 |---|---|---|

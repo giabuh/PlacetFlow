@@ -10,6 +10,7 @@ import { newestDefinitions } from '../workflow/newest.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { OVERDUE_HOURS } from '../insights/operations.ts'
 import { highest } from './format.ts'
+import { readyNow, templateSummary } from './narrate.ts'
 import { vnToday } from './dates.ts'
 import { T } from './thresholds.ts'
 import { LEADERS, assetWindow, bulletinOf, forViewer, overdueItems, sortItems, viewerOf } from './ban-tin.ts'
@@ -22,6 +23,7 @@ import type {
   BanTinGiaoTamResponse,
   BanTinGuiResponse,
   BanTinNhacRecipient,
+  BanTinTomTatResponse,
   BanTinNhacResponse,
   BanTinResponse,
   BulletinData,
@@ -149,16 +151,31 @@ export async function readBulletin({ gw, svc, viewer, units, today, now = Date.n
 export function banTinRoutes(app: FastifyInstance, ctx: Ctx & { today?: () => string }): void {
 const { gw, bffToken, idp, narrateBulletin, shown, today = vnToday } = ctx
 
-// gon=1: the items only, without the AI summary (the assistant reads them to prepare a reminder).
-app.get('/api/ban-tin', async (req: FastifyRequest): Promise<BanTinResponse> => {
+async function bulletinFor(req: FastifyRequest) {
   const svc = await bffToken()
   const units = await gw(svc, UNITS) as UnitRef[]
   const viewer = viewerOf(req.user.roles, units)
-  if (!viewer.leader && !viewer.heads.length && !viewer.admin) return NOTHING
+  if (!viewer.leader && !viewer.heads.length && !viewer.admin) return null
   const { items, state } = await readBulletin({ gw, svc, viewer, units, today: today() })
-  const level = highest(items.map((i) => i.level))
-  return { level, items, the: items.map((i) => theOf(i, viewer)), summary: items.length && (req.query as { gon?: unknown } | undefined)?.gon !== '1' ? await narrateBulletin({ level, factors: items }) : null,
+  return { viewer, items, state, level: highest(items.map((i) => i.level)) }
+}
+
+// gon=1: the items only, without the AI summary (the assistant reads them to prepare a reminder).
+app.get('/api/ban-tin', async (req: FastifyRequest): Promise<BanTinResponse> => {
+  const found = await bulletinFor(req)
+  if (!found) return NOTHING
+  const { viewer, items, state, level } = found
+  const told = { level, factors: items }
+  const wanted = items.length > 0 && (req.query as { gon?: unknown } | undefined)?.gon !== '1'
+  const ready = wanted ? await readyNow(narrateBulletin(told)) : null
+  return { level, items, the: items.map((i) => theOf(i, viewer)), summary: wanted ? ready ?? { text: templateSummary(told), by: 'template' } : null, ...(wanted && !ready && { dangViet: true as const }),
     syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) }
+})
+
+// The model's sentence about the items, for a page that already shows them.
+app.get('/api/ban-tin/tom-tat', async (req: FastifyRequest): Promise<BanTinTomTatResponse> => {
+  const found = await bulletinFor(req)
+  return { summary: found?.items.length ? await narrateBulletin({ level: found.level, factors: found.items }) : null }
 })
 
 // "Gửi bản tin ngay" for the system administrators: the new items go to chat now instead of at 7:30.

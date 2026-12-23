@@ -233,7 +233,7 @@
       ]
     },
     {
-      "reason": "Nhà cung cấp có mã số thuế này chưa có trong danh sách của Phòng Mua hàng: gửi Đăng ký nhà cung cấp mới và chờ phiếu thay đổi báo Đã khớp",
+      "reason": "Nhà cung cấp có mã số thuế này chưa có trong danh sách của Phòng Mua hàng: nhờ Phòng Mua hàng thêm vào trước",
       "when": [
         {
           "op": "==",

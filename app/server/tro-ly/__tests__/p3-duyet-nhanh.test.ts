@@ -680,14 +680,14 @@ test('P3 review 3: "Việc nào duyệt nhanh được?" reuses computed eligibi
   assert.equal(vcNoData!.thuTu[0].nhom, 'nhanh')
   assert.doesNotMatch(vcNoData!.thuTu[0].lyDo, /tác động Thấp|trong ngân sách/)
   const qNoData = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vcNoData!.facts }])!
-  assert.match(qNoData.text, /1 trong 1 việc đang chờ duyệt nhanh được \(AI đánh giá Hợp lệ\):/)
+  assert.match(qNoData.text, /1 trong 1 việc đang chờ duyệt nhanh được \(đạt kiểm tra\):/)
   assert.doesNotMatch(qNoData.text, /tác động Thấp|trong ngân sách/)
 
   // (c) Eligible task with impactLevel='thap' but NO budget data -> mentions "tác động Thấp", NOT "trong ngân sách"
   const lowNoBudget = { ...nonExpenseRow, id: 't-low-nobudget', title: 'Mua bút không có số ngân sách', impactLevel: 'thap' }
   const vcLowNoBudget = await docViecCho(async (p) => (p === '/api/tasks' ? [lowNoBudget] : null))
   const qLowNoBudget = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vcLowNoBudget!.facts }])!
-  assert.match(qLowNoBudget.text, /\(AI đánh giá Hợp lệ, tác động Thấp\):/)
+  assert.match(qLowNoBudget.text, /\(đạt kiểm tra, tác động Thấp\):/)
   assert.doesNotMatch(qLowNoBudget.text, /trong ngân sách/)
 
   // (d) Eligible task with impactLevel='trung-binh' WITH budget remaining -> mentions "trong ngân sách", NOT "tác động Thấp"
@@ -696,14 +696,14 @@ test('P3 review 3: "Việc nào duyệt nhanh được?" reuses computed eligibi
   assert.equal(vcMedBudget!.thuTu[0].nhom, 'nhanh')
   assert.doesNotMatch(vcMedBudget!.thuTu[0].lyDo, /tác động Thấp/)
   const qMedBudget = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vcMedBudget!.facts }])!
-  assert.match(qMedBudget.text, /\(AI đánh giá Hợp lệ, trong ngân sách\):/)
+  assert.match(qMedBudget.text, /\(đạt kiểm tra, trong ngân sách\):/)
   assert.doesNotMatch(qMedBudget.text, /tác động Thấp/)
 
   // (e) Eligible task with BOTH impactLevel='thap' AND budget remaining -> mentions BOTH
   const lowWithBudget = { ...nonExpenseRow, id: 't-low-budget', title: 'Mua băng keo đủ số liệu', impactLevel: 'thap' }
   const vcLowBudget = await docViecCho(async (p) => (p === '/api/tasks' ? [lowWithBudget] : { budget: { amount: 1e6, remaining: 50e6 } }))
   const qLowBudget = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vcLowBudget!.facts }])!
-  assert.match(qLowBudget.text, /\(AI đánh giá Hợp lệ, tác động Thấp, trong ngân sách\):/)
+  assert.match(qLowBudget.text, /\(đạt kiểm tra, tác động Thấp, trong ngân sách\):/)
 })
 
 test('P3 form-data 404 cross-check: at both batch read and completeTask read, verifies exact taskId (closed=true on 404, form error & keep link on open, refresh guidance without closed on check failure), always 0 POST complete calls', async (t) => {

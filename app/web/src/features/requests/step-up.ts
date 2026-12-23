@@ -5,12 +5,14 @@ const PENDING_MS = 300_000
 const FRESH_S = 240
 
 export type StepUpStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+export type SeenImpact = { tacDong: string | null }
 export type PendingDecisionInput = {
   taskId: string | number
   sub: string | undefined
   decision: unknown
   comment: unknown
   values: Record<string, unknown>
+  daXem?: SeenImpact // what of the impact was on the screen when the person decided
 }
 export type PendingDecision = {
   taskId: string
@@ -18,14 +20,15 @@ export type PendingDecision = {
   decision: unknown
   comment: unknown
   values: Record<string, unknown>
+  daXem?: SeenImpact
   at: number
 }
 export type TokenClaimsLike = { acr?: string; auth_time?: number } | null | undefined
 
 // `store` is a Storage-like { getItem, setItem, removeItem }; a failing store (private mode) just means no resume.
-export function savePending(store: StepUpStore, { taskId, sub, decision, comment, values }: PendingDecisionInput, now = Date.now()): boolean {
+export function savePending(store: StepUpStore, { taskId, sub, decision, comment, values, daXem }: PendingDecisionInput, now = Date.now()): boolean {
   try {
-    store.setItem(PENDING_KEY, JSON.stringify({ taskId: String(taskId), sub, decision, comment, values, at: now }))
+    store.setItem(PENDING_KEY, JSON.stringify({ taskId: String(taskId), sub, decision, comment, values, daXem, at: now }))
     return true
   } catch { return false }
 }

@@ -335,7 +335,7 @@ test('a failed guard shows the facts the steps read, not requests searched again
   const out = await h.hoiDap.ask(USER, 'Chi quảng cáo')
   assert.equal(n, 1, 'no second search')
   assert.deepEqual(h.warns.map((w) => (w[0] as { reason?: string })?.reason), ['answer without citation'])
-  assert.equal(out.answer.text, 'AI chưa viết được câu trả lời khớp với dữ liệu. Đây là dữ liệu trợ lý đã tra cho câu hỏi.')
+  assert.equal(out.answer.text, 'Đây là dữ liệu trợ lý đã tra cho câu hỏi này.')
   assert.deepEqual(out.citations.map((c) => c.key), ['Request:pi:p1'])
 
   const extra = await harness({ plan: FIND, answer: { ...GOOD, trich_dan: ['Request:pi:p1', 'khac'] } }).hoiDap.ask(USER, 'Chi quảng cáo')

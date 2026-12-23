@@ -196,6 +196,7 @@ export type TaskSummary = Pick<RequestsTaskSummary, 'id' | 'name'>
     initiator?: string
     createTime: NonNullable<RequestsTaskSummary['createTime']>
     aiVerdict?: string | null
+    aiBy?: RequestsTaskSummary['aiBy']
     form?: TaskFormField[]
   }
 

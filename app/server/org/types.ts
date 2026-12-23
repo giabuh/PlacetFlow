@@ -40,7 +40,8 @@ export type ValidatedOrgConfigRow = {
   in_quoc_hieu: boolean
 }
 
-export type ConfigResponse = OrgConfig
+// ai: whether a model can help now, so the web offers only what works.
+export type ConfigResponse = OrgConfig & { ai: boolean }
 
 export type DemoOrg = 'truong' | 'doanh-nghiep'
 

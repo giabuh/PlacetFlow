@@ -10,6 +10,7 @@ import type { DangGoi, DichVuChiTiet, HangCho, PhieuMoi } from '../../server/dic
 import type { WebCardResponse } from '../../server/mcp/types.ts'
 import { noRules } from '../../test/support/shown.ts'
 import { SOURCES } from '../../test/support/test-sources.ts'
+import { verdictFrom } from '../../server/requests/verdict.ts'
 import { chooseView, decisionVerb, trailLine } from '../../server/insights/overview.ts'
 import { DEFAULT_TERMS } from '../../server/org/terms.ts'
 import { canStart } from '../../server/requests/catalog.ts'
@@ -27,12 +28,17 @@ import { theoGoiY } from '../src/features/tro-ly/theo-goi-y.ts'
 import { highest } from '../../server/ekg/format.ts'
 import { apiError } from '../src/core/api-error.ts'
 import { money } from '../src/core/format.ts'
-import type { OrgConfig, RoleAdminResponse, Terms, UnitApprover, UnitLock, UnitSummary } from '../../server/org/types.ts'
+import type { ConfigResponse, RoleAdminResponse, Terms, UnitApprover, UnitLock, UnitSummary } from '../../server/org/types.ts'
 import type { FlowGraph, FormProperty, PlannedStep, StepState } from '../../server/workflow/types.ts'
-import type { BulletinData, ImpactLevel, PhieuField, PhieuRow } from '../../server/ekg/types.ts'
+import type { BulletinData, HienThi, ImpactLevel, PhieuField, PhieuRow } from '../../server/ekg/types.ts'
 import type { OverviewDays, OverviewTrend } from '../../server/insights/types.ts'
 import type { PluginManifest } from '../../server/plugins/types.ts'
 import type { CanvasGraph } from '../../server/canvas/types.ts'
+
+// Whether this server has a model (api.mock.ts ?khongAI=1 turns it off). With one, the content was read by it; without, the rules alone spoke.
+export const model = { on: true }
+const byOf = (verdict: unknown): 'ai' | 'luat' => (model.on && (verdict === 'hop-le' || verdict === 'can-luu-y') ? 'ai' : 'luat')
+const withBy = <R extends { aiVerdict: string | null }>(r: R) => ({ ...r, ...(r.aiVerdict && { aiBy: byOf(r.aiVerdict) }) })
 
 export type MockUser = { sub?: string; name: string; preferred_username: string; realm_access: { roles: string[] } }
 export const USERS: Record<string, MockUser> = {
@@ -94,7 +100,7 @@ export const systemStatus = () => ({
     { id: 'data', label: 'Dữ liệu (PostgreSQL + PostgREST)', ok: true, ms: 15 },
     { id: 'workflow', label: 'Quy trình (Flowable)', ok: true, ms: 60, note: 'Flowable 7.1.0 (default)' },
     { id: 'storage', label: 'Lưu trữ tệp (SeaweedFS)', ok: true, ms: 11 },
-    { id: 'ai', label: 'AI', ok: true, ms: 24 },
+    model.on ? { id: 'ai', label: 'AI', ok: true, ms: 24 } : { id: 'ai', label: 'AI', ok: true, ms: 0, off: true as const },
   ],
   webhook: { on: true, lastSent: new Date(Date.now() - 4 * 60_000).toISOString(), pending: 0, failed: 1 },
   hopDen: { pending: 0, reconciling: 0, total: 0, oldestAt: null, oldestAgeMs: null, lastRecoveredAt: null },
@@ -266,7 +272,7 @@ export function requests() {
   const sv = USERS.sv.preferred_username
   const open = (name: string, assignee: string | null = null) => ({ name, assignee })
   const rows: MockRequestSeed[] = [
-    { title: LONG, status: 'Phòng CTSV duyệt', done: false, created_at: ago(50), revisions: [revision(30, 'Bạn đính kèm bảng điểm học kỳ gần nhất.', [{ id: 'note', name: 'Ghi chú cho phòng CTSV', before: '', after: 'Đã đính kèm bảng điểm học kỳ 1' }])], aiVerdict: 'hop-le', aiReview: 'Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.', task: open('Phòng CTSV duyệt') },
+    { title: LONG, status: 'Phòng CTSV duyệt', done: false, created_at: ago(50), revisions: [revision(30, 'Bạn đính kèm bảng điểm học kỳ gần nhất.', [{ id: 'note', name: 'Ghi chú cho phòng CTSV', before: '', after: 'Đã đính kèm bảng điểm học kỳ 1' }])], aiVerdict: 'hop-le', aiReview: 'Đủ điều kiện theo quy tắc của quy trình.', task: open('Phòng CTSV duyệt') },
     { title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', status: SUPPLEMENT_XN, done: false, taskId: 'task-supp', comment: 'Bạn ghi rõ phường cư trú hiện tại.', aiVerdict: 'can-luu-y', aiReview: 'Cần lưu ý: xin gửi giấy cho người nhận ngoài trường.', task: open(SUPPLEMENT_XN, sv) },
     { title: 'Giấy xác nhận đi xe buýt', status: 'Đã duyệt', done: true, comment: 'Hướng dẫn nhận giấy: https://ctsv.truongmau.example.vn/huongdan/nhangiayxacnhansinhvientructuyenkhongcandentruong?ma=2280600001', aiVerdict: 'hop-le', end: 'end-approved', documentId: ISSUED_DOC },
     { title: 'Giấy xác nhận vay vốn học kỳ 1', status: 'Từ chối', done: true, aiVerdict: 'khong-du-dieu-kien', aiReview: 'Không đủ điều kiện: đã dùng hết hạn mức giấy vay vốn trong học kỳ.', comment: 'Đã cấp 1 giấy trong học kỳ này.', end: 'end-rejected' },
@@ -391,7 +397,7 @@ export type MockTask = {
   processDefinitionId: string; mode: 'staff' | 'review' | 'supplement'
   id: string; name: string; taskDefinitionKey: string; createTime: string;
   escalation: string | null; ownRequest: boolean; impactLevel: ImpactLevel | null; impactFailed: boolean; review: boolean;
-  title: string; initiator: string; aiVerdict: string; processKey: string; process: string;
+  title: string; initiator: string; aiVerdict: string; aiBy?: 'ai' | 'luat'; processKey: string; process: string;
 }
 const reviewTask = (id: string, name: string, key: string, hoursAgo: number, rest: Pick<MockTask, 'title' | 'initiator' | 'aiVerdict' | 'processKey' | 'process'> & Partial<MockTask>): MockTask =>
   ({ id, name, mode: 'review', processDefinitionId: `${rest.processKey}:1:mock`, taskDefinitionKey: key, createTime: ago(hoursAgo), escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, review: true, ...rest })
@@ -476,6 +482,7 @@ export const similarRequests = () => ({
   search: 'semantic',
 })
 
+const IMPACT_DAU = '0123456789abcdef'
 export function impact(id: string, viewer = 'tp.hcth') {
   const r = IMPACT_REQUESTS[id]
   if (!r) throw apiError(404, { message: 'Quy trình này không có số tiền và đơn vị chịu chi' })
@@ -489,7 +496,8 @@ export function impact(id: string, viewer = 'tp.hcth') {
   // The BFF's fixed sentence (server/ekg/narrate.ts templateSummary, which the parity test holds this to); importing
   // narrate.ts here would pull the Anthropic SDK into the browser bundle.
   const text = top ? `Mức ${LEVEL_LABEL[i.level!]}: ${top.text}${rest ? ` Còn ${rest} yếu tố khác.` : ''}` : 'Chưa đủ dữ liệu để đánh giá mức tác động.'
-  return { level: i.level, summary: { text, by: 'template' }, budget: i.budget, factors: i.factors, graph: i.graph, goiY: goiYOf(i), syncedAt: slice.state!.syncedAt, syncError: false }
+  // dau names the figures; any 16 hex digits do, no server checks them here.
+  return { dau: IMPACT_DAU, level: i.level, summary: { text, by: 'template' }, budget: i.budget, factors: i.factors, graph: i.graph, goiY: goiYOf(i), syncedAt: slice.state!.syncedAt, syncError: false }
 }
 // GET /api/ban-tin: the risk bulletin, worked out by the BFF's own rules (server/ekg/ban-tin.ts) over a fixed read of the
 // graph and two waiting reviews, so the mock cannot drift from them. Dates follow today. The leader sees every item, the
@@ -539,7 +547,7 @@ export function banTin(who: string, { today = vnToday() }: { today?: string } = 
   const top = items.find((i) => i.level === level)!
   const rest = items.length - 1
   // The leader's summary reads as the AI's (numbers only from the items), the head's as the fixed sentence of narrate.ts.
-  const summary = who === 'lead'
+  const summary = who === 'lead' && model.on
     ? { text: `Hôm nay có ${items.length} điểm cần chú ý, mức chung ${LEVEL_LABEL[level]}. ${top.text} Ngân sách và hồ sơ chờ duyệt của Phòng Hành chính - Tổng hợp cũng cần xem sớm.`, by: 'ai' }
     : { text: `Mức ${LEVEL_LABEL[level]}: ${top.text}${rest ? ` Còn ${rest} yếu tố khác.` : ''}`, by: 'template' }
   return { level, items, the: items.map((i) => theOf(i, viewer)), summary, syncedAt: read.state!.syncedAt, syncError: false }
@@ -623,7 +631,8 @@ export const lienThongCuaToi = () => ({ nguon: [], donVi: [], nhanSu: [], concep
 
 const leveled = (t: MockTask): MockTask => (IMPACT_REQUESTS[t.id] ? { ...t, impactLevel: impact(t.id).level } : t)
 
-export function tasks(who = 'ctsv'): MockTask[] {
+export const tasks = (who = 'ctsv'): MockTask[] => inboxOf(who).map(withBy)
+function inboxOf(who: string): MockTask[] {
   if (who === 'staff') {
     return ['An', 'Bình'].map((name, i) => ({
       id: `task-staff-${i}`, mode: 'staff', processDefinitionId: 'tuyen-sinh:1:mock', name: 'Xếp lớp', taskDefinitionKey: 'xepLop', createTime: ago(2 + i),
@@ -675,8 +684,8 @@ export const handled = () => [
 ]
 
 const AI_REVIEW: Record<string, string> = {
-  'hop-le': 'Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.',
-  'can-luu-y': 'Cần lưu ý: xin gửi giấy cho người nhận ngoài trường.',
+  'hop-le': 'Đủ điều kiện theo quy tắc của quy trình. Trợ lý AI đã đọc nội dung và không thấy vấn đề.',
+  'can-luu-y': 'Đủ điều kiện theo quy tắc của quy trình. Trợ lý AI thấy cần xem kỹ: xin gửi giấy cho người nhận ngoài trường.',
   'khong-du-dieu-kien': 'Không đủ điều kiện theo dữ liệu liên thông.',
   'khong-kha-dung': 'Chưa đủ thông tin để kiểm tra điều kiện.',
 }
@@ -700,7 +709,7 @@ const CHANGES = [{ id: 'note', name: 'Ghi chú cho phòng CTSV', before: '', aft
 // The variables of a task's process instance, as Flowable holds them: the start form, the lookups, the rule result,
 // the screening verdict and, for the CTSV queue, one supplement round already done (so comment still holds the question).
 function instanceVars(row: MockTask): Record<string, unknown> {
-  const ai = { aiVerdict: row.aiVerdict, aiReview: AI_REVIEW[row.aiVerdict] }
+  const ai = { aiVerdict: row.aiVerdict, aiReview: byOf(row.aiVerdict) === 'luat' && row.aiVerdict === 'hop-le' ? 'Đủ điều kiện theo quy tắc của quy trình.' : AI_REVIEW[row.aiVerdict] }
   const escalation = row.escalation ? { approvers: ',canbo.ctsv,', lyDoChuyenCap: row.escalation } : {}
   const own = { initiator: row.initiator, title: row.title, ...ai, ...escalation }
   if (row.taskDefinitionKey === 'supplement') {
@@ -755,7 +764,7 @@ export function taskDetail(id: string) {
     id, processDefinitionId: row.processDefinitionId, processInstanceId: 'ho-so-' + id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator as string, ownRequest: false,
     form: filled(review ? TASK_FORM[row.taskDefinitionKey] : START_FORM[row.processKey], v, review),
     details: details(row.processKey, v),
-    ai: review && v.aiVerdict ? { verdict: v.aiVerdict as string, review: v.aiReview as string } : null,
+    ai: review && v.aiVerdict ? { verdict: v.aiVerdict as string, review: v.aiReview as string, by: byOf(v.aiVerdict) } : null,
     ruleReasons: (v.ruleReasons as string) || null, issueError: (v.issueError as string) || null,
     escalation: v.approvers && v.lyDoChuyenCap ? v.lyDoChuyenCap as string : null,
     lastComment: (v.comment as string | undefined) ?? null,
@@ -801,7 +810,7 @@ export function documents(username: string): MockDocument[] {
 const FIXED_REVIEW_GROUPS: Record<string, string[]> = { 'xac-nhan-sinh-vien': ['ctsv'], 'duyet-de-cuong': ['phong-dao-tao'], 'duyet-to-trinh': ['ban-giam-doc'], 'de-nghi-khac': ['tp-hcth'] }
 export const insightProcesses = (who: string) => Object.entries(FIXED_REVIEW_GROUPS)
   .filter(([, groups]) => groups.some((g) => rolesOf(who).includes(g))).map(([key]) => ({ key, name: NAME[key] }))
-// POST /api/tasks/batch over the given open tasks: only review steps the AI screened 'hop-le' are approved; every other
+// POST /api/tasks/batch over the given open tasks: only review steps screened 'hop-le' are approved; every other
 // id is reported in skipped with the BFF's message. (The BFF also refuses the whole batch with 403 when one id is not the
 // user's; the mock's tasks are always the user's own.)
 export function batch(open: MockTask[], ids: string[]) {
@@ -815,7 +824,7 @@ export function batch(open: MockTask[], ids: string[]) {
     const high = t.impactLevel === 'cao' || t.impactLevel === 'nghiem-trong'
     if (t.review === true && t.aiVerdict === 'hop-le' && !high) done.push(id)
     else skipped.push({ id, message: t.review !== true ? 'Đây không phải bước duyệt'
-      : t.aiVerdict === 'hop-le' && high ? `Mức tác động ${LEVEL_LABEL[t.impactLevel!]}, hãy xem từng hồ sơ` : 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' })
+      : t.aiVerdict === 'hop-le' && high ? `Mức tác động ${LEVEL_LABEL[t.impactLevel!]}, hãy xem từng hồ sơ` : t.aiVerdict === 'khong-kha-dung' ? 'Nội dung hồ sơ chưa được đọc trước, hãy xem từng hồ sơ' : 'Hồ sơ chưa đạt kiểm tra tự động, hãy xem từng hồ sơ' })
   }
   return { done, skipped }
 }
@@ -868,18 +877,8 @@ export function uploadedKey(files: { name: string; content: string }[]): string 
 
 // POST /api/agent/preflight. The missing fields come from server/requests/assistance.ts validateDraft (which also throws the
 // route's 400s). The rule is taken as passed; all three screened processes ask the AI (screeningCriteria);
-// de-nghi-khac declares no screening rule. verdictFrom is a copy of server/requests/screening.ts's: that module loads
-// platform.ts, which reads process.env and cannot load in the browser.
+// de-nghi-khac declares no screening rule.
 const SCREENED = new Set(['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh'])
-function verdictFrom(rule: { ok: boolean; reasons: string[] }, ai: { flag: boolean; reason: string } | null | undefined) {
-  const notes: string[] = []
-  if (!rule.ok) notes.push(`Không đủ điều kiện: ${rule.reasons.join('; ')}.`)
-  if (ai === null) notes.push('Trợ lý AI không khả dụng, người duyệt tự đọc nội dung.')
-  else if (ai?.flag) notes.push(`Cần lưu ý: ${ai.reason}`)
-  const verdict = !rule.ok ? 'khong-du-dieu-kien' : ai === null ? 'khong-kha-dung' : ai?.flag ? 'can-luu-y' : 'hop-le'
-  const clean = ai === undefined ? 'Đủ điều kiện theo luật của quy trình.' : 'Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.'
-  return { verdict, review: notes.join(' ') || clean }
-}
 const processOf = (processId: string) => processes.find((p) => p.id === processId) ?? processes[0]
 export function preflight(processId: string, values: Record<string, unknown>) {
   const p = processOf(processId)
@@ -887,13 +886,14 @@ export function preflight(processId: string, values: Record<string, unknown>) {
   const nextSteps = draft.missing.map((f) => `Hãy bổ sung ${f.name!.toLowerCase()}.`)
   if (!SCREENED.has(p.key) || draft.missing.length) {
     const review = SCREENED.has(p.key) ? 'Điền đủ các mục bắt buộc để kiểm tra điều kiện.' : 'Chưa có bước kiểm tra trước cho quy trình này.'
-    return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, nextSteps }
+    return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, by: 'luat', nextSteps }
   }
   const rule = { ok: true, reasons: [] as string[] }
   const note = String(draft.values.note ?? '')
-  const ai = /gửi|người nhận|công ty/i.test(note) ? { flag: true, reason: 'Ghi chú xin gửi giấy cho người nhận ngoài trường.' } : { flag: false, reason: '' }
+  const ai = !model.on ? null : /gửi|người nhận|công ty/i.test(note) ? { flag: true, reason: 'Ghi chú xin gửi giấy cho người nhận ngoài trường.' } : { flag: false, reason: '' }
   const verdict = verdictFrom(rule, ai)
-  if (ai.flag) nextSteps.push('Hãy kiểm tra lại nội dung theo cảnh báo; người duyệt sẽ quyết định.')
+  if (ai?.flag) nextSteps.push('Hãy kiểm tra lại nội dung theo cảnh báo; người duyệt sẽ quyết định.')
+  if (ai === null) nextSteps.push('Bạn có thể gửi đề nghị ngay.')
   return { missing: draft.missing, rule, ai, ...verdict, nextSteps }
 }
 
@@ -937,7 +937,7 @@ const statCard = (id: string, label: string, value: number, { note = null, trend
 const REVIEWER_SCOPE: Record<string, string[]> = { ctsv: ['xac-nhan-sinh-vien'], tp: ['duyet-to-trinh', 'de-nghi-khac'] }
 // Per process over 30 days: [running, approved, rejected, avgHours, aiWarnRate]. running covers the open review tasks of
 // tasks() (tờ trình: three at tp, two at lead). de-nghi-khac has ended nothing yet (no average time); its two running
-// requests are tp's task-hc1 ("Hợp lệ") and task-hc2 ("Cần lưu ý"): 50% AI warnings.
+// requests are tp's task-hc1 (passed) and task-hc2 ("Cần xem kỹ"): 50% warnings.
 const PER_PROCESS: Record<string, [number, number, number, number | null, number]> = {
   'xac-nhan-sinh-vien': [12, 46, 9, 20.5, 18],
   'duyet-de-cuong': [4, 11, 2, 61.2, 9],
@@ -1055,7 +1055,7 @@ function overviewBody(who: string, days: OverviewDays, empty: boolean) {
       ...base,
       cards: [
         statCard('waiting', 'Việc đang chờ tôi', waiting.length, { note: stale > 0 ? `${stale} việc quá 3 ngày` : null }),
-        statCard('quick', 'AI đánh giá "Hợp lệ", duyệt nhanh được', waiting.filter((t) => t.aiVerdict === 'hop-le').length),
+        statCard('quick', 'Đạt kiểm tra, duyệt nhanh được', waiting.filter((t) => t.aiVerdict === 'hop-le').length),
         statCard('handled', 'Tôi đã xử lý trong kỳ', handled, { trend: trendOf(handled, period(38)) }),
         trended('issued', 'Văn bản nhóm tôi cấp trong kỳ', 31, 0),
       ],
@@ -1088,10 +1088,10 @@ function overviewBody(who: string, days: OverviewDays, empty: boolean) {
 const RULES: Record<string, string> = {
   count: 'Đếm các mục thuộc phạm vi của bạn theo điều kiện của số liệu này.',
   hours: 'Trung bình thời gian từ lúc bắt đầu đến lúc kết thúc của các mục đã kết thúc trong kỳ.',
-  percent: 'Tỷ lệ các mục có cảnh báo của AI trên các mục đang chạy.',
+  percent: 'Tỷ lệ các mục có cảnh báo khi kiểm tra trên các mục đang chạy.',
   vnd: 'Tổng các phiếu phê duyệt còn hiệu lực và sổ chi cũ của đơn vị trong năm nay.',
 }
-const COLUMN: Record<string, string> = { running: 'Đang chạy (hiện tại)', completed: 'Hoàn thành trong kỳ', approved: 'Đã duyệt trong kỳ', rejected: 'Từ chối trong kỳ', avgHours: 'Xử lý trung bình trong kỳ', aiWarnRate: 'AI cảnh báo trong kỳ' }
+const COLUMN: Record<string, string> = { running: 'Đang chạy (hiện tại)', completed: 'Hoàn thành trong kỳ', approved: 'Đã duyệt trong kỳ', rejected: 'Từ chối trong kỳ', avgHours: 'Xử lý trung bình trong kỳ', aiWarnRate: 'Có cảnh báo khi kiểm tra trong kỳ' }
 const NOW = new Set(['running', 'supplement', 'validDocs', 'waiting', 'quick', 'stale', 'process.running', 'quota.used'])
 const staleNote = (t: MockTask): string | null => (Date.parse(t.createTime) < Date.now() - 72 * 3600e3 ? 'quá 3 ngày' : null)
 const KIND: Record<string, string> = { handled: 'quyetDinh', issued: 'vanBan', validDocs: 'vanBan' }
@@ -1141,9 +1141,9 @@ export function lineage(who: string, days: OverviewDays, so: string | null, { qu
 }
 
 // GET /api/config. long: the longest name and words the settings screen accepts, with no spaces (shots.mts long).
-export const config = (long = false): OrgConfig => (long
+export const config = (long = false): ConfigResponse => ({ ai: model.on, ...(long
   ? { orgName: 'M'.repeat(100), terms: Object.fromEntries(Object.keys(DEFAULT_TERMS).map((k) => [k, 'm'.repeat(40)])) as Terms, printNationalHeader: true }
-  : { orgName: 'Trường Đại học Mẫu', terms: { ...DEFAULT_TERMS }, printNationalHeader: true })
+  : { orgName: 'Trường Đại học Mẫu', terms: { ...DEFAULT_TERMS }, printNationalHeader: true }) })
 
 // As the BFF's CONFIG_ROLE: a process administrator may not change the whole organization.
 export const canConfigure = (who: string): boolean => rolesOf(who).includes('ban-giam-doc')
@@ -1198,7 +1198,7 @@ export const operations = (who = 'ctsv') => {
 }
 
 const opCase = (id: string, title: string, initiator: string, aiVerdict: string | null, startH: number, waitH: number | null) => ({
-  id, title, initiator, aiVerdict, startTime: ago(startH),
+  ...withBy({ id, title, initiator, aiVerdict }), startTime: ago(startH),
   since: waitH === null ? null : ago(waitH), hours: waitH, overdue: waitH !== null && waitH >= 72,
 })
 
@@ -1287,18 +1287,21 @@ export const canhBao = (processId = '') => processId.startsWith('duyet-to-trinh:
 type MockBlackBox = {
   seq: number; ago: number; decision: string; who: string; level: ImpactLevel | null; title: string; amount: number; ok: boolean;
   goiY?: { muc: 'ok' | 'luu-y' | 'chan'; ketLuan: string; chips: { ma: string; muc: string; nhan: string }[] };
+  hienThi?: HienThi; // absent: sealed before it was kept
 }
 const BLACK_BOX: MockBlackBox[] = [
-  { seq: 128, ago: 5, decision: 'duyet', who: 'tp', level: 'trung-binh', title: 'In ấn tài liệu sự kiện cuối năm', amount: 21_000_000, ok: true,
+  { seq: 128, ago: 5, decision: 'duyet', who: 'tp', level: 'trung-binh', title: 'In ấn tài liệu sự kiện cuối năm', amount: 21_000_000, ok: true, hienThi: 'da-hien',
     goiY: { muc: 'luu-y', ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', chips: [{ ma: 'budget.after', muc: 'luu-y', nhan: 'Ngân sách 85% sau khoản này' }, { ma: 'precedent.price', muc: 'ok', nhan: 'Giá như thường lệ' }] } },
-  { seq: 121, ago: 30, decision: 'bo-sung', who: 'tp', level: 'cao', title: 'Mua máy chiếu cho phòng họp lớn', amount: 64_000_000, ok: true,
+  { seq: 121, ago: 30, decision: 'bo-sung', who: 'tp', level: 'cao', title: 'Mua máy chiếu cho phòng họp lớn', amount: 64_000_000, ok: true, hienThi: 'chua-hien',
     goiY: { muc: 'ok', ketLuan: 'Có thể duyệt', chips: [{ ma: 'budget.after', muc: 'ok', nhan: 'Ngân sách 62% sau khoản này' }] } },
   { seq: 117, ago: 80, decision: 'tu-choi', who: 'lead', level: 'nghiem-trong', title: 'Thuê đơn vị tổ chức hội nghị khách hàng', amount: 240_000_000, ok: false,
     goiY: { muc: 'chan', ketLuan: 'Nên trả lại: vượt hạn mức năm', chips: [{ ma: 'budget.over', muc: 'chan', nhan: 'Vượt hạn mức năm' }, { ma: 'precedent.price', muc: 'luu-y', nhan: 'Giá +18% so với thường lệ' }] } },
   ...Array.from({ length: 33 }, (_, k): MockBlackBox => ({ seq: 116 - k, ago: 100 + k * 9, decision: 'duyet', who: k % 3 ? 'tp' : 'lead', level: k % 2 ? 'thap' : null, title: `Văn phòng phẩm đợt ${33 - k}`, amount: 2_000_000 + k * 150_000, ok: true })),
 ]
 const boxWho = (w: string) => ({ username: USERS[w].preferred_username, name: USERS[w].name })
-const boxRow = (b: MockBlackBox) => ({ seq: b.seq, at: ago(b.ago), processInstanceId: `pi-${b.seq}`, process: 'Duyệt tờ trình', title: b.title, decision: b.decision, by: boxWho(b.who), level: b.level })
+// The figures went to `impact` when the decider saw them (or nobody asked yet), else to `tinhToan`.
+const shownIn = (b: MockBlackBox): boolean => !b.hienThi || b.hienThi === 'da-hien'
+const boxRow = (b: MockBlackBox) => ({ seq: b.seq, at: ago(b.ago), processInstanceId: `pi-${b.seq}`, process: 'Duyệt tờ trình', title: b.title, decision: b.decision, by: boxWho(b.who), level: shownIn(b) ? b.level : null, hienThi: b.hienThi ?? null })
 
 // Who reads a record: its decider, the leadership and the process admins; the requester gets an empty list and a 404.
 const boxReads = (who: string): boolean => ['tp', 'lead', 'admin'].includes(who)
@@ -1311,7 +1314,7 @@ export const hopDenList = (who: string, cursor?: string | number | null) => {
 }
 // GET /api/hop-den/theo-goi-y: over the records the reader may read, as the BFF counts them.
 export const hopDenTheoGoiY = (who: string) => {
-  const rows = boxReads(who) ? BLACK_BOX.filter((b) => who !== 'tp' || b.who === 'tp') : []
+  const rows = boxReads(who) ? BLACK_BOX.filter((b) => shownIn(b)).filter((b) => who !== 'tp' || b.who === 'tp') : []
   const followed = rows.map((b) => theoGoiY(b.goiY?.muc, b.decision)).filter((x) => x !== null)
   return { coGoiY: followed.length, theo: followed.filter(Boolean).length }
 }
@@ -1331,14 +1334,15 @@ export const hopDenRecord = (who: string, seq: string | number) => {
   const b = BLACK_BOX.find((x) => x.seq === Number(seq))
   if (!b || !boxReads(who) || (who === 'tp' && b.who !== 'tp')) return null
   const limit = 50_000_000
-  const { level, ...row } = boxRow(b) // the record has no top-level level: it lives in the sealed body
+  const { level, hienThi, ...row } = boxRow(b) // the record has neither at the top: they live in the sealed body
   return {
     ...row, decidedAt: row.at, step: 'tpReview', xacThuc: null, thietBi: null, qr: QR_PNG,
     body: {
       v: 1, quyChe: QUY_CHE, request: { pid: `pi-${b.seq}`, key: `Request:pi:pi-${b.seq}`, title: b.title, amount: b.amount, unit: 'hcth', category: 'van-phong-pham' },
       decider: boxWho(b.who), step: 'tpReview', graph: { version: 7, syncedAt: ago(b.ago + 0.1), syncError: false },
-      impact: {
-        level: b.level, budget: { limit, approved: 18_500_000, pending: 9_000_000, amount: b.amount, remaining: limit - 27_500_000 - b.amount, runOut: null, yearEnd: '2026-12-31' },
+      ...(b.hienThi && { hienThi: b.hienThi }), ...(!shownIn(b) && { impact: null }),
+      [shownIn(b) ? 'impact' : 'tinhToan']: {
+        level: b.level, budget: { limit, approved: 18_500_000, pending: 9_000_000, amount: b.amount, remaining: limit - 18_500_000 - b.amount, runOut: null, yearEnd: '2026-12-31' },
         factors: [
           { code: 'budget.share', dimension: 'budget', level: b.level ?? 'thap', text: `Khoản này chiếm ${Math.round((b.amount / limit) * 100)}% hạn mức năm`, facts: {} },
           { code: 'precedent.price', dimension: 'precedent', level: 'thap', text: 'Giá nằm trong khoảng các khoản tương tự', facts: {} },

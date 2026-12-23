@@ -6,6 +6,7 @@
 // routes that check everything again.
 import { isSystemProcess } from '../workflow/system.ts'
 import { vnd, LEVEL_LABEL, dong } from '../ekg/format.ts'
+import { verdictLabel } from '../requests/verdict.ts'
 import { fold } from './so-tien.ts'
 import { docViecCho, reviewStatusOf, danhGiaDuyetNhanh } from './viec-cho.ts'
 import type { AppPoster, AppReader, BulletinItem, BulletinResponseLike, ChuanBiBoQua, ChuanBiResult, ImpactData, MoneyRange, QuyetDinhSoan, TaskDetail, TaskSummary } from './types.ts'
@@ -77,7 +78,7 @@ export function createChuanBi({ get, post, now = Date.now }: { get: AppReader; p
       const levelPart = t.impactLevel ? `, tác động ${(LEVEL_LABEL as Record<string, string>)[t.impactLevel] ?? t.impactLevel}` : ''
       const budgetPart = Number.isFinite(b?.remaining) ? `, còn ${vnd(b!.remaining)} sau khoản này` : ''
       muc.push({ id: t.id, dong, amount, chon: true, href: `#/viec/${t.id}`,
-        lyDo: `Hợp lệ${levelPart}${budgetPart}` })
+        lyDo: `${verdictLabel(t.aiVerdict, t.aiBy)}${levelPart}${budgetPart}` })
     })
     const scope = `${rangeWords(tien)}${process ? ` của quy trình "${process}"` : ''}`
     if (!muc.length && boQua.length) {

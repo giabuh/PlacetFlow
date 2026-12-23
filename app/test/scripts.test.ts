@@ -126,7 +126,7 @@ test('init-env.sh --goi mac-dinh returns to the default enterprise demo, also af
   assert.deepEqual(state(), expected)
 })
 
-test('init-env.sh copies the AI choices of .env.example into a new .env once, all commented out', { skip }, () => {
+test('init-env.sh starts a new .env with AI off, above the commented choices of .env.example, copied once; an older .env is not switched off', { skip }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'initenv-'))
   mkdirSync(join(dir, 'scripts'))
   copyFileSync(new URL('scripts/init-env.sh', root), join(dir, 'scripts/init-env.sh'))
@@ -137,7 +137,15 @@ test('init-env.sh copies the AI choices of .env.example into a new .env once, al
   const env = readFileSync(join(dir, '.env'), 'utf8')
   assert.equal(env.match(/^# === 3\. AI/gm)?.length, 1)
   for (const block of ['# --- A.', '# --- B.', '# --- C.', '# LLM_PROVIDER=openai', '# OPENAI_MODEL=']) assert.ok(env.includes(block), block)
-  assert.doesNotMatch(env, /^(LLM_PROVIDER|OPENAI_|ANTHROPIC_|COMPOSE_PROFILES)/m)
+  assert.deepEqual(env.match(/^(LLM_PROVIDER|OPENAI_|ANTHROPIC_|COMPOSE_PROFILES).*/gm), ['LLM_PROVIDER=off'])
+  // The file is sourced and read by compose: the later line wins, so turning a block on is enough.
+  assert.ok(env.indexOf('LLM_PROVIDER=off') < env.indexOf('# === 3. AI'))
+  const picked = env.replace('# LLM_PROVIDER=ollama', 'LLM_PROVIDER=ollama')
+  writeFileSync(join(dir, 'picked.env'), picked)
+  assert.equal(execFileSync('bash', ['-c', '. ./picked.env; echo $LLM_PROVIDER'], { cwd: dir }).toString().trim(), 'ollama')
+  writeFileSync(join(dir, '.env'), 'DEMO_USER_PASSWORD=cu\nCOMPOSE_PROFILES=ollama\n')
+  run()
+  assert.doesNotMatch(readFileSync(join(dir, '.env'), 'utf8'), /^LLM_PROVIDER/m)
   assert.doesNotMatch(env, /=== 4\./)
 })
 
