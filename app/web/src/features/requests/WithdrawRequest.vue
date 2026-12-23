@@ -50,7 +50,7 @@ function close() {
 </script>
 
 <template>
-  <UiButton id="withdraw" :disabled="disabled || busy" @click="ask">Rút lại {{ t('deNghi') }}</UiButton>
+  <UiButton id="withdraw" variant="quiet" :disabled="disabled || busy" @click="ask">Rút lại {{ t('deNghi') }}</UiButton>
   <UiDialog v-if="late" :open="open" title="Không rút lại được nữa" :description="late" info @close="close" />
   <UiDialog v-else :open="open" :title="`Rút lại ${t('deNghi')} này?`" :confirm-label="`Rút lại ${t('deNghi')}`" cancel-label="Không rút" :busy="busy" @close="close" @confirm="send">
     <p class="font-semibold wrap-anywhere">{{ title }}</p>

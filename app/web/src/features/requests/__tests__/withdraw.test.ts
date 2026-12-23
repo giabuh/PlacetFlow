@@ -24,7 +24,7 @@ async function track(press: () => object, now = () => timeline(open)! as object)
   const rest = async () => { for (let i = 0; i < 6; i++) await page.settle() }
   await rest()
   return { page, posts, went, rest, reads: () => reads, refreshed: () => refreshed,
-    confirm: async () => { (page.find((p) => p.role === 'dialog').props.onSubmit as (e: object) => void)({ preventDefault() {} }); await rest() } }
+    confirm: async () => { (page.find((p) => p.role === 'dialog')!.props.onSubmit as (e: object) => void)({ preventDefault() {} }); await rest() } }
 }
 
 test('the dialog says what happens; afterwards the page says it is withdrawn and offers a new request, filled in', async () => {
