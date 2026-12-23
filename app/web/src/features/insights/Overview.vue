@@ -341,7 +341,7 @@ function onBulletinOpen(l: BulletinLink) {
     </section>
 
     <template v-if="data">
-      <UiPanel v-if="quotas" title="Ngân sách năm theo đơn vị" description="Đơn vị gần hết hạn mức nhất đứng đầu.">
+      <UiPanel v-if="quotas" :title="`Ngân sách năm theo ${t('donVi')}`" :description="`${T('donVi')} gần hết hạn mức nhất đứng đầu.`">
         <UiQuotaList :quotas="quotas" :on-source="(q) => openSource({ so: 'quota.used', donVi: q.code }, `Đã dùng của ${q.unit}`)" />
       </UiPanel>
 

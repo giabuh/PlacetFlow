@@ -182,7 +182,7 @@ watch(inject(RELOAD)!, load)
           <template #empty>
             <UiEmpty v-if="next" icon="search" title="Chưa thấy trong các quyết định gần đây" text="Còn quyết định cũ hơn chưa tìm tới."><template #action><UiButton id="hop-den-tim-tiep" :loading="loading" @click="askMore(true)">Tìm tiếp</UiButton></template></UiEmpty>
             <UiEmpty v-else-if="filtered" icon="search" title="Không có quyết định nào khớp" text="Thử từ khác hoặc bỏ bớt điều kiện lọc." />
-            <UiEmpty v-else icon="shield-check" title="Chưa có quyết định nào" :text="`Khi có người duyệt, từ chối hoặc yêu cầu bổ sung một ${t('hoSo')}, quyết định đó hiện ở đây.`" />
+            <UiEmpty v-else icon="shield-check" title="Chưa có quyết định nào" :text="`Mỗi lần một ${t('hoSo')} được duyệt, từ chối hoặc trả về để bổ sung, quyết định đó hiện ở đây.`" />
           </template>
           <template #cell-title="{ row }"><a class="font-semibold text-charcoal wrap-anywhere hover:text-blue hover:underline" :href="routeOf('hopDenChiTiet', { seq: row.seq })">{{ row.title || row.process }}</a><span v-if="row.title" class="block text-small text-fog">{{ row.process }}</span></template>
           <template #cell-decision="{ row }"><UiBadge :tone="decisionTone(row.decision)">{{ decisionLabel(row.decision) }}</UiBadge></template>

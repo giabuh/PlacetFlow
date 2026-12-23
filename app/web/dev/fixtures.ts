@@ -1448,6 +1448,10 @@ const twin = (() => {
   }
   for (const [code, name] of TWIN_CATEGORIES) node('Category', code, name, { code }, { kind: 'view', ref: 'kt_loai_chi' })
   for (const [code, name, category] of TWIN_VENDORS) { node('Vendor', code, name, {}, { kind: 'view', ref: 'mh_ncc' }); edge(`Vendor:${code}`, `Category:${category}`, 'inCategory') }
+  // What the bulletin links to, so its buttons land here too.
+  node('Vendor', 'mst:0312000777', 'Công ty In Mẫu', { taxCodes: ['0312000777'] }, { kind: 'view', ref: 'mh_ncc' })
+  node('Record', 'qtvt_tai_san:TS-014', 'Tài sản: TS-014', { name: 'Máy photocopy tầng 2' }, { kind: 'view', ref: 'qtvt_tai_san' })
+  edge('Record:qtvt_tai_san:TS-014', 'Unit:mh', 'ownedBy')
   for (const [id, name, unit, position] of TWIN_PEOPLE) { node('Person', id, name, { unit, position }, { kind: 'view', ref: 'ns_nhan_su' }); edge(`Person:${id}`, `Unit:${unit}`, 'memberOf') }
   node('DataSource', 'mh_ncc', 'Nhà cung cấp', { view: 'mh_ncc', department: 'Phòng Mua hàng' }, { kind: 'view', ref: 'mh_ncc' })
   // The history, outside the skeleton: it shows as "+N" on the unit and the process.

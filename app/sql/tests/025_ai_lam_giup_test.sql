@@ -17,6 +17,8 @@ DO $$ BEGIN
     ASSERT false, 'same task, same person'; EXCEPTION WHEN unique_violation THEN NULL; END;
   BEGIN INSERT INTO api.ban_tin_da_xem (key, nguoi, ly_do) VALUES ('t-key', 't-gd', 'lần hai');
     ASSERT false, 'same key'; EXCEPTION WHEN unique_violation THEN NULL; END;
+  DELETE FROM api.ban_tin_da_xem WHERE key = 't-key';
+  ASSERT (SELECT count(*) FROM api.ban_tin_da_xem WHERE key = 't-key') = 0, 'a checked mark can be taken back';
 END $$;
 
 SET LOCAL ROLE app_user;

@@ -65,6 +65,7 @@ try {
       await figure.click()
       const box = page.getByRole('dialog')
       await box.getByText(title).first().waitFor()
+      await box.getByRole('listitem').first().waitFor()
       assert.equal(await box.getByRole('list').last().getByRole('listitem').count(), said, label)
       await shot('source-' + (label.endsWith('kho') ? 'nhap-kho' : 'nghi-phep'))
       await box.getByRole('button', { name: 'Đóng' }).last().click()

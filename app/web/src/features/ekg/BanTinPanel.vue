@@ -76,7 +76,7 @@ const done = ref<Record<string, NhacFeedback & { gone: string[] }>>({})
 const buttonsOf = (c: Item) => c.nut.filter((n) => (n.ma !== 'hoi' || props.canAsk) && !done.value[c.key]?.gone.includes(n.ma))
 // The item of a row whose first button stands on the closed row.
 const lead = (r: Row) => r.items.find((c) => buttonsOf(c).length)
-const first = computed(() => rows.value.find(lead)?.key)
+const first = computed(() => rows.value.find((r) => lead(r) && !r.items.some((c) => done.value[c.key]))?.key)
 // undefined: nothing pressed yet, the first row stands open.
 const pressed = ref<string | null>()
 const openKey = computed(() => (pressed.value === undefined ? first.value ?? rows.value[0]?.key : pressed.value))
@@ -166,6 +166,11 @@ async function undo(key: string) {
   try {
     await props.callApi('/ban-tin/da-kiem-tra/hoan-tac', { method: 'POST', body: { key } })
     await props.reload()
+    // The item is back in the list, maybe inside the row of its supplier or behind "Xem thêm".
+    const row = rows.value.find((r) => r.items.some((c) => c.key === key))
+    if (row && !shown.value.includes(row)) all.value = true
+    await nextTick()
+    if (row) document.getElementById(`the-${row.key}-mo`)?.focus()
   } catch (e) {
     undoError.value = (e as Error).message
   } finally {
