@@ -11,7 +11,7 @@ import { bodySize } from './geometry.ts'
 import { readsText } from './reads.ts'
 import { byOrder } from '../forms/lookup-columns.ts'
 import { manifestOf } from '../forms/plugin-options.ts'
-import type { ApprovalNode, ApprovalTaskNode, BlockSummary, BranchNode, CanvasApprovalProps, CanvasCatalog, CanvasDecision, CanvasField, CanvasGraph, CanvasLookup, CanvasNode, CanvasPluginProps, CanvasSize, CanvasStaffProps, CanvasTable, CanvasWriteProps, CatalogPlugin, GraphOp, RuleNode, RuleThenValue, StartNode, SummaryLine } from './types.ts'
+import type { BlockSummary, BranchNode, CanvasApprovalProps, CanvasCatalog, CanvasField, CanvasGraph, CanvasLookup, CanvasNode, CanvasPluginProps, CanvasSize, CanvasStaffProps, CanvasTable, CanvasWriteProps, CatalogPlugin, GraphOp, RuleNode, RuleThenValue, StartNode, SummaryLine } from './types.ts'
 
 const MAX = 4
 const ICON: Record<string, string> = { string: 'Aa', long: '#', date: '📅', enum: '◉', file: '📎' }
@@ -23,7 +23,6 @@ export const hanOf = (d: string | null | undefined): string => {
   const m = /^P(?:(\d+)D|T(\d+)([HM]))$/.exec(d ?? '')
   return m ? `Hạn ${m[1] ?? m[2]} ${UNIT[m[1] ? 'D' : m[3]]}` : 'Hạn tùy chỉnh'
 }
-const DECISION: Record<CanvasDecision, string> = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
 const fieldLines = (fields: CanvasField[]): SummaryLine[] => (fields.length ? fields.map((f) => line(f.name + (f.required ? ' *' : ''), ICON[f.type] ?? 'Aa')) : [prompt('Chưa có mục nào')])
 
 export function linesOf(node: CanvasNode, graph: CanvasGraph, catalog: CanvasCatalog): SummaryLine[] {
