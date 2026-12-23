@@ -144,6 +144,9 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
     return [...seen].map((x) => byId.get(x)!).filter((n): n is Extract<CanvasNode, { kind: 'end' }> => n.kind === 'end')
   }
   if (start) {
+    for (const a of againstIn(g)) {
+      err('outcome-against', againstText(a, (id) => nameOf(byId.get(id)!), word('hoSo')), { node: a.step, port: byId.get(a.step)!.kind === 'approval' ? a.answer : 'out', path: a.path })
+    }
     const seen = reached()
     for (const n of nodes) if (!seen.has(n.id)) err('unreachable', `Bước "${nameOf(n)}" không đi tới được từ bước "${startTitle}"`, { node: n.id })
   }
@@ -325,9 +328,6 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
   }
 
   if (start) {
-    for (const a of againstIn(g)) {
-      err('outcome-against', againstText(a, (id) => nameOf(byId.get(id)!), word('hoSo')), { node: a.step, port: byId.get(a.step)!.kind === 'approval' ? a.answer : 'out', path: a.path })
-    }
     // A paper is issued and a department's data changed only once the last approval on the way approved.
     const guarded = nodes.filter((n) => ISSUE.has(n.kind) || n.kind === 'write')
     const wrong = unapprovedWays(start.id, waysFrom, guarded.map((n) => n.id))
