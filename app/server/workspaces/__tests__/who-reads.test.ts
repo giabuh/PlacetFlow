@@ -52,6 +52,19 @@ test('a field that staff fill in as well is not told as the sender\'s own', asyn
   assert.deepEqual([body.resend!.values.item, body.resend!.again.includes('Thiết bị')], [undefined, true])
 })
 
+test('a field that a form only shows is nobody\'s entry', async (t) => {
+  const { ask, state } = await world(t, [refused(), { ...supplement(), end: '2026-12-09T01:00:00Z', endId: 'end-approved', task: undefined, vars: { ...supplement().vars, bin: 'Kệ 4', counted: 3 } }])
+  const show = (from: string, id: string, name: string) => { state.xml[V1] = state.xml[V1]!.replace(from, `${from}<flowable:formProperty id="${id}" name="${name}" type="string" writable="false"/>`) }
+  // The approval shows what the sender wrote; the supplement form shows what the staff wrote; the start form shows a value nobody typed.
+  show('<userTask id="approve" name="Duyệt cấp" flowable:candidateGroups="truong-phong"><extensionElements>', 'item', 'Thiết bị')
+  show('flowable:assignee="${initiator}"><extensionElements>', 'supplier', 'Nhà cung cấp')
+  show('<startEvent id="start" name="Đề nghị thiết bị"><extensionElements>', 'rate', 'Đơn giá chuẩn')
+  Object.assign(state.cases.find((c) => c.id === 'r1')!.vars, { supplier: 'Công ty B', rate: '5' })
+  const { body } = await ask<RequestTimelineResponse>('an', '/api/requests/r1/timeline')
+  assert.deepEqual(body.sent!.map((f) => f.id), ['title', 'item', 'price', 'idCard', 'kind'])
+  assert.deepEqual([body.resend!.values.item, body.resend!.again, body.resend!.fields.some((f) => f.id === 'rate')], ['Máy cắt giấy', ['Số giấy tờ'], false])
+})
+
 test('only a refused request comes with its form filled, and what cannot be sent twice is named', async (t) => {
   const { ask } = await world(t, [refused()])
   const { body } = await ask<RequestTimelineResponse>('an', '/api/requests/r1/timeline')

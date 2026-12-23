@@ -5,7 +5,8 @@ import type { CanvasGraph } from '../canvas/types.ts'
 import { groupsNamedBy, isChoiceOutput } from '../canvas/output-values.ts'
 import { defaultWorkspace, type Action, type Block, type FieldRule, type Page, type Workspace } from './workspace.ts'
 
-export type FlowField = { id: string; name: string; type: string; required: boolean }
+// readOnly: this form only shows the value (an uploaded file can say so, the canvas never does).
+export type FlowField = { id: string; name: string; type: string; required: boolean; readOnly?: true }
 // reads: the fields this step may see; null leaves every earlier field visible.
 // before: the human steps a case can have passed on its way here, and none that may also come after it.
 export type FlowStep = { id: string; name: string; kind: 'staff' | 'review' | 'revise'; fields: FlowField[]; reads: string[] | null; before: string[] }
