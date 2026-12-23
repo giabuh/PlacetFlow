@@ -173,12 +173,12 @@ try {
   await open('tp', 'bang-cong-viec?mot=duyet-to-trinh&hai=de-nghi-khac')
   await at(/^#\/viec$/)
 
-  // The sender's own supplement.
+  // The sender's own supplement is answered on the page of their request.
   await open('sv', 'viec')
   await page.locator('.task-open').first().click()
+  await at(/^#\/de-nghi\//)
   await button('Gửi bổ sung').click()
-  await sheet.getByText('Bạn chưa sửa mục nào').waitFor()
-  await page.keyboard.press('Escape')
+  await page.getByText(/Bạn chưa sửa mục nào/).waitFor()
   assert.deepEqual(errors, [])
   console.log('The list, case after case, every kind of decision, several at once, handled cases, new work and old addresses passed.')
 } catch (e) {

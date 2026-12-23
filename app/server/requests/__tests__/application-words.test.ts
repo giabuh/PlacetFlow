@@ -52,7 +52,7 @@ test('a case of an application is named by its subject, and sent by its create l
 
 test('a process without a workspace, and an unreadable definition, keep the words of the organization', async (t) => {
   const plain = await read(t)
-  assert.match(plain.first.guidance.summary, /^Hồ sơ đang được/)
+  assert.match(plain.first.guidance.summary, /^Đề nghị đang được/)
   assert.equal(plain.timeline.body.events[0].text, 'Gửi đề nghị')
-  assert.match((await read(t, { subject: 'Lô hàng', create: '' }, true)).first.guidance.summary, /^Hồ sơ đang được/)
+  assert.match((await read(t, { subject: 'Lô hàng', create: '' }, true)).first.guidance.summary, /^Đề nghị đang được/)
 })

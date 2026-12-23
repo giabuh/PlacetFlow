@@ -8,7 +8,6 @@ import { defaultWorkspace } from '../../../../../server/studio/workspace.ts'
 import type { WorkspaceSummary } from '../../../../../server/workspaces/types.ts'
 import { APPLICATIONS, applicationsOf, nounOf } from '../applications.ts'
 import { NAVIGATE, REFRESH, RELOAD, ROUTE, RUN } from '../../../core/run.ts'
-import { waitingLine } from '../waiting.ts'
 import { taskDetail } from '../../../../dev/fixtures.ts'
 
 const workspace = { ...defaultWorkspace(), subject: 'Phiếu nhập', create: 'Tạo phiếu nhập' }
@@ -51,32 +50,22 @@ test('inbox filtered to an application: its words in the search, the empty list 
   assert.equal(plain.page.el('open-app') == null, true)
 })
 
-test('catalog: the application first, its create label second, its subject and steps in sight; a plain process as before', async () => {
-  const { page, went } = await mount('Catalog.vue', { processes: [store, leave], loaded: true, roles: [], tasks: [task('1', 'nhap-kho'), task('2', 'nghi-phep')] })
-  assert.equal(page.need('app-nhap-kho').props.href, '#/ung-dung/nhap-kho')
-  assert.match(page.text, /Phiếu nhập · 2 bước: Kiểm đếm, Duyệt/)
-  assert.match(page.text, /1 việc đang chờ bạn/)
-  await page.click('create-nhap-kho')
-  assert.deepEqual(went.at(-1), ['appPage', { key: 'nhap-kho', page: 'create' }])
-  assert.match(page.text, /1 việc cần xử lý/)
-  await page.click('create-nghi-phep')
-  assert.deepEqual(went.at(-1), ['start', { key: 'nghi-phep' }])
-  assert.equal(page.el('app-nghi-phep') == null, true)
+test('catalog: an application begins with its own verb, inside it', async () => {
+  const { page } = await mount('Catalog.vue', { processes: [store, leave], loaded: true })
+  assert.equal(page.need('create-nhap-kho').props.href, '#/ung-dung/nhap-kho/create')
+  assert.match(page.text, /Tạo phiếu nhập/)
+  assert.match(page.text, /Kiểm đếm, rồi Duyệt/)
+  assert.equal(page.need('create-nghi-phep').props.href, '#/quy-trinh/nghi-phep')
 })
 
 test('my requests: filtered by application, opened in it when allowed, tracked as before otherwise', async () => {
   const requests = [request('p1', 'nhap-kho'), request('p2', 'nghi-phep')]
-  const { page, went } = await mount('MyRequests.vue', { requests })
+  const { page } = await mount('MyRequests.vue', { requests })
   assert.match(page.text, /Kiểm đếm \(bản cũ\)/, "the step's name as its own definition has it")
-  await page.click('case-p1')
-  assert.deepEqual(went.at(-1), ['appCase', { key: 'nhap-kho', id: 'p1' }])
-  await page.click('case-p2')
-  assert.deepEqual(went.at(-1), ['track', { id: 'p2' }])
-  await page.click('track-p1')
-  assert.deepEqual(went.at(-1), ['track', { id: 'p1' }])
+  assert.equal(page.need('case-p1').props.href, '#/ung-dung/nhap-kho/ho-so/p1')
+  assert.equal(page.need('case-p2').props.href, '#/de-nghi/p2')
   const closed = await mount('MyRequests.vue', { requests }, { known: applicationsOf([store], [], []) })
-  await closed.page.click('case-p1')
-  assert.deepEqual(closed.went.at(-1), ['track', { id: 'p1' }])
+  assert.equal(closed.page.need('case-p1').props.href, '#/de-nghi/p1')
   const filtered = await mount('MyRequests.vue', { requests }, { query: { 'quy-trinh': 'nhap-kho' } })
   assert.match(filtered.page.text, /Hồ sơ p1/)
   assert.doesNotMatch(filtered.page.text, /Hồ sơ p2/)
@@ -84,19 +73,18 @@ test('my requests: filtered by application, opened in it when allowed, tracked a
   assert.equal(old.page.el('mine-app') == null, true, 'no filter without an application')
 })
 
-test('tracking: a link into the application, and its word while the system works', async () => {
+test('tracking: a link into the application, and only there', async () => {
   const callApi = async () => ({ processInstanceId: 'p1', process: 'Nhập kho', title: 'Lô 1', status: 'x', done: false, running: true, waitingSince: null, overdue: false, taskId: null, documentId: null, steps: [], progress: null, events: [], seals: [] })
   const { page, went } = await mount('RequestTrack.vue', { id: 'p1', processKey: 'nhap-kho', callApi })
-  assert.match(page.text, /Hệ thống đang kiểm tra phiếu nhập/)
+  assert.match(page.text, /Hệ thống đang kiểm tra/)
   await page.click('track-open-app')
   assert.deepEqual(went.at(-1), ['appCase', { key: 'nhap-kho', id: 'p1' }])
   const plain = await mount('RequestTrack.vue', { id: 'p1', callApi })
   assert.equal(plain.page.el('track-open-app') == null, true)
-  assert.equal(waitingLine({ running: true }), 'Hệ thống đang kiểm tra hồ sơ')
 })
 
 test('a list that never arrived is not called empty', async () => {
-  for (const [file, props] of [['Tasks.vue', { tasks: [], handled: [] }], ['MyRequests.vue', { requests: [] }], ['Catalog.vue', { processes: [], roles: null }]] as const) {
+  for (const [file, props] of [['Tasks.vue', { tasks: [], handled: [] }], ['MyRequests.vue', { requests: [] }], ['Catalog.vue', { processes: [] }]] as const) {
     const failed = (await mount(file, { ...props, loaded: false, failed: 'Nền tảng từ chối yêu cầu' })).page.text
     assert.match(failed, /Chưa tải được .*: Nền tảng từ chối yêu cầu/, file)
     assert.match(failed, /Thử lại/, file)

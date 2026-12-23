@@ -292,6 +292,42 @@ test('preflight model outage stays unavailable and keeps deterministic rule resu
   assert.equal(res.json().ai, null)
 })
 
+test('the check that is part of sending runs the rules and waits for no model', async (t) => {
+  const { state, call } = await fixture(t, { reviewContent: async () => assert.fail('no model for the sender') })
+  const res = await call('/api/agent/preflight', { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt' }, rulesOnly: true })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().rule.ok, true)
+  assert.equal(state.dmnInput!.decisionKey, 'xacNhanSinhVien_dieuKien')
+})
+
+test('a sender asks for more of their own requests, within a limit', async (t) => {
+  const { state, call } = await fixture(t)
+  await call('/api/requests', undefined, 'GET')
+  await call('/api/requests?limit=150', undefined, 'GET')
+  assert.deepEqual(state.paths.filter((p) => p.path.startsWith('/data/requests?')).map((p) => p.path.match(/limit=(\d+)/)![1]), ['50', '150'])
+  for (const limit of ['0', '501', '-1', '1&limit=2', '50;drop']) assert.equal((await call('/api/requests?limit=' + limit, undefined, 'GET')).statusCode, 400, limit)
+})
+
+test('the answer of a sender goes with their supplement only, and the reviewer reads it', async (t) => {
+  const { state, call } = await fixture(t, { task: { id: 't1', taskDefinitionKey: 'supplement', processInstanceId: 'p1', assignee: 'sv1' } })
+  const values = { docType: 'xe-buyt', title: 'Đi xe buýt' }
+  for (const reply of [5, 'x'.repeat(2001)]) assert.equal((await call('/api/tasks/t1', { values, reply })).statusCode, 400)
+  const res = await call('/api/tasks/t1', { values, reply: '  Em đã nộp bản giấy  ' })
+  assert.equal(res.statusCode, 200, res.body)
+  const written = (state.writes.at(-1)!.body!.variables as { name: string; value: string }[]).find((v) => v.name === 'revisionHistory')!.value
+  assert.equal(JSON.parse(written).at(-1).reply, 'Em đã nộp bản giấy')
+  const review = await fixture(t, { user: { username: 'officer', roles: ['ctsv'], token: 'user' } as WorkflowState['user'] })
+  assert.equal((await review.call('/api/tasks/t1', { values: { decision: 'duyet' }, reply: 'x' })).statusCode, 400)
+  assert.deepEqual(review.state.writes, [])
+})
+
+test('the page of a request says what goes wrong beside its state', async (t) => {
+  const { state, call } = await fixture(t)
+  assert.equal((await call('/api/requests/p1/timeline', undefined, 'GET')).json().guidance.problem, undefined)
+  state.vars = { ...state.vars, issueError: 'Hết số' }
+  assert.deepEqual([(await call('/api/requests/p1/timeline', undefined, 'GET')).json().guidance].map((g: { problem?: boolean; summary: string }) => [g.problem, /Chưa cấp được văn bản/.test(g.summary)]), [[true, true]])
+})
+
 test('clarification drafts require staff task access and never complete a task', async (t) => {
   const { state, call } = await fixture(t)
   assert.equal((await call('/api/tasks/t1/clarification', {})).statusCode, 403)
@@ -1877,7 +1913,7 @@ test('the verification page answers the sealed name, and ORG_NAME for an older p
 
 test('a request with no open task reads running, in the organization\'s words', async (t) => {
   const { state, call } = await fixture(t)
-  state.configRow = { thuat_ngu: { hoSo: 'phiếu yêu cầu' } }
+  state.configRow = { thuat_ngu: { hoSo: 'phiếu yêu cầu', deNghi: 'yêu cầu' } }
   state.user = { username: 'sv1', roles: ['sinh-vien'] }
   state.requests = [{ id: 1, process_instance_id: 'p1', title: 'T', process_key: 'xac-nhan-sinh-vien' }]
   state.histories = { p1: { processDefinitionName: 'X' } }
@@ -1886,7 +1922,7 @@ test('a request with no open task reads running, in the organization\'s words', 
   const [row] = (await call('/api/requests', undefined, 'GET')).json()
   assert.equal(row.running, true)
   assert.equal(row.status, 'Phiếu yêu cầu đang được xử lý')
-  assert.match(row.guidance.summary, /^Phiếu yêu cầu đang được kiểm tra/)
+  assert.match(row.guidance.summary, /^Yêu cầu đang được kiểm tra/)
   state.currentTasks = [{ id: 't9', name: 'Duyệt', assignee: null }]
   assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].running, false)
 })

@@ -3,9 +3,28 @@
 // The server checks again (workflow/intake.ts); these only spare the person a round trip.
 import type { TruongCongKhai } from '../../../../server/dich-vu/types.ts'
 import { isDay } from '../../../../server/workflow/day.ts'
+import { dateTime } from '../../core/format.ts'
 
 export type Tu = { phieu: string; quay: string }
 type LoiGoi = { status?: number; body?: { code?: string; message?: string } | null }
+
+type GioNhan = { gioMo: string; gioDong: string }
+// "09:41" in Vietnam: compares with the opening hours as text.
+export const bayGio = (): string => dateTime(new Date()).slice(-5)
+
+// A closed service knows the time: before opening and after closing are not the same thing to do.
+export function cauNgoaiGio({ gioMo, gioDong }: GioNhan, luc = bayGio()): string {
+  if (luc < gioMo) return `Chưa đến giờ nhận số. Hôm nay mở lúc ${gioMo}.`
+  if (luc >= gioDong) return `Đã hết giờ nhận số hôm nay. Mở lại lúc ${gioMo} ngày làm việc tới.`
+  return `Hiện chưa nhận số. Giờ nhận số từ ${gioMo} đến ${gioDong}.`
+}
+
+// One state per service of the list, in the order people can use them.
+export type TinhTrang = 'mo' | 'het' | 'dong'
+export function tinhTrang(d: GioNhan & { moCua: boolean; conTuXa: number }, luc = bayGio()): { loai: TinhTrang; cau: string } {
+  if (!d.moCua) return { loai: 'dong', cau: luc < d.gioMo ? `Mở lúc ${d.gioMo}` : luc >= d.gioDong ? `Mở lại lúc ${d.gioMo}` : `Chưa nhận số, giờ nhận từ ${d.gioMo} đến ${d.gioDong}` }
+  return d.conTuXa > 0 ? { loai: 'mo', cau: 'Đang nhận số' } : { loai: 'het', cau: 'Hết số lấy từ xa, còn lấy tại quầy' }
+}
 
 const thuong = (s: string): string => s.charAt(0).toLocaleLowerCase('vi') + s.slice(1)
 
@@ -46,11 +65,11 @@ export function giaTriGui(truong: TruongCongKhai[], values: Record<string, strin
 
 // A refusal of the server: a field error goes under its field; anything else is one sentence with one next action.
 // The server's own text is used only for a field (it is written for the person); never a status code or a stack.
-export function tuChoi(e: unknown, dv: { gioMo: string; gioDong: string }, tu: Tu): { truong?: string; cau: string } {
+export function tuChoi(e: unknown, dv: GioNhan, tu: Tu, luc = bayGio()): { truong?: string; cau: string } {
   const { status, body } = (e ?? {}) as LoiGoi
   const code = body?.code ?? ''
   if (code.startsWith('truong:') && body?.message) return { truong: code.slice('truong:'.length), cau: body.message }
-  if (code === 'ngoai-gio') return { cau: `Hôm nay nhận số từ ${dv.gioMo} đến ${dv.gioDong}. Mời bạn quay lại trong giờ này.` }
+  if (code === 'ngoai-gio') return { cau: cauNgoaiGio(dv, luc) }
   if (code === 'het-so') return { cau: `Đã hết ${tu.phieu} lấy từ xa hôm nay. Mời bạn đến trực tiếp để lấy ${tu.phieu} tại ${tu.quay}.` }
   if (code === 'trung') return { cau: `Bạn đã có ${tu.phieu} hôm nay. Mời bạn hỏi bàn hướng dẫn để xem lại số của mình.` }
   if (code === 'tu-choi') return { cau: 'Hồ sơ này không được nhận. Mời bạn hỏi bàn hướng dẫn.' }
@@ -60,7 +79,7 @@ export function tuChoi(e: unknown, dv: { gioMo: string; gioDong: string }, tu: T
 }
 
 // Known before the person types anything: closed now, or (from outside only) no remote number left today.
-export function chanLaySo(dv: { moCua: boolean; gioMo: string; gioDong: string; conTuXa: number }, tu: Tu, { tuXa }: { tuXa: boolean }): string | null {
-  if (!dv.moCua) return tuChoi({ status: 409, body: { code: 'ngoai-gio' } }, dv, tu).cau
+export function chanLaySo(dv: GioNhan & { moCua: boolean; conTuXa: number }, tu: Tu, { tuXa, luc }: { tuXa: boolean; luc?: string }): string | null {
+  if (!dv.moCua) return cauNgoaiGio(dv, luc)
   return tuXa && dv.conTuXa <= 0 ? tuChoi({ status: 409, body: { code: 'het-so' } }, dv, tu).cau : null
 }

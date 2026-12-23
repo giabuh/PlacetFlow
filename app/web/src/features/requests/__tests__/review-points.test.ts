@@ -38,6 +38,10 @@ test('a clean case says so once; one that nobody checked does not claim to be cl
   assert.equal(reviewOf(nothing).conclusion, null)
 })
 
+test('the word of the sender with a supplement stands among the points', () => {
+  assert.equal(reviewOf({ ...nothing, rule: good, reply: 'Em đã nộp bản giấy' }).points[0]!.text, 'Người gửi nhắn: “Em đã nộp bản giấy”')
+})
+
 test('the automatic check only repeats a failed rule, so it is not told twice', () => {
   const r = reviewOf({ ...nothing, rule: bad, ai: { verdict: 'khong-du-dieu-kien', review: 'Vượt định mức', by: 'luat' } })
   assert.deepEqual(r.points.map((p) => p.source), ['Quy tắc', 'Quy tắc'])

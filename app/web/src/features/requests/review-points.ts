@@ -17,6 +17,7 @@ export type ReviewInput = {
   impact: TaskImpactResponse | null
   ai: { verdict: string; review: string; by: VerdictBy; aiNgoai?: boolean } | null
   changes?: { name?: string }[]
+  reply?: string // what the sender said with the last supplement
   escalation?: string | null
   issueError?: unknown
 }
@@ -25,7 +26,7 @@ const DATA = 'Dữ liệu tổ chức'
 const WEIGHT = { bad: 0, wait: 1, neutral: 2 }
 const LEVEL: Record<string, Point['tone']> = { 'nghiem-trong': 'bad', cao: 'wait', 'trung-binh': 'wait' }
 
-export function reviewOf({ rule, impact, ai, changes = [], escalation, issueError }: ReviewInput): Review {
+export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, issueError }: ReviewInput): Review {
   const points: Point[] = [], rest: Review['rest'] = []
   if (issueError) points.push({ id: 'chua-cap', tone: 'bad', text: `Chưa cấp được ${t('vanBan')}: ${String(issueError)}`, source: 'Hệ thống' })
   const failed = rule?.tone === 'bad'
@@ -51,6 +52,7 @@ export function reviewOf({ rule, impact, ai, changes = [], escalation, issueErro
   const says = ai && !(failed && ai.by !== 'ai') && ai.verdict !== 'hop-le' ? ai : null
   if (says) points.push({ id: 'ai-tham-dinh', tone: says.verdict === 'khong-du-dieu-kien' ? 'bad' : says.verdict === 'can-luu-y' ? 'wait' : 'neutral', text: says.review, source: who, aiNgoai: says.aiNgoai })
   if (changes.length) points.push({ id: 'da-bo-sung', tone: 'neutral', text: `${T('nguoiGui')} vừa sửa: ${changes.map((c) => c.name).filter(Boolean).join(', ')}.`, source: 'Bổ sung' })
+  if (reply) points.push({ id: 'tra-loi', tone: 'neutral', text: `${T('nguoiGui')} nhắn: “${reply}”`, source: 'Bổ sung' })
   if (escalation) points.push({ id: 'chuyen-cap', tone: 'neutral', text: `Chuyển lên bước này vì: ${escalation}`, source: T('quyTrinh') })
   // The budget is told whatever it says: it is what an expense is weighed against.
   const b = impact?.budget, usage = impact?.factors.find((f) => f.code === 'budget.usage')

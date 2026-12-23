@@ -64,6 +64,7 @@ const long = (value: unknown) => String(value).length > 60
     <article v-for="(r, i) in revisions" :key="i" class="border-t border-ash py-2.5 wrap-anywhere first:border-0">
       <p class="text-small text-fog">Lần {{ i + 1 }}<template v-if="r.at"> · {{ dateTime(r.at) }}</template></p>
       <p v-if="r.question || r.comment">Đã hỏi: {{ r.question || r.comment }}</p>
+      <p v-if="r.reply" class="whitespace-pre-line">Trả lời: {{ r.reply }}</p>
       <p v-for="c in r.changes ?? []" :key="c.id">{{ c.name }}: {{ c.before || '(trống)' }} → {{ c.after || '(trống)' }}</p>
     </article>
   </UiDisclosure>

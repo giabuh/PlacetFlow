@@ -2,7 +2,7 @@
 <!-- The public form (spec section 18.1): one column, a label above every field, an error under its own field shown on
      leaving it or on submit, one button that is never greyed out. The phone and the kiosk both mount this. -->
 <script setup lang="ts">
-import { nextTick, reactive, watch, type PropType } from 'vue'
+import { computed, nextTick, reactive, watch, type PropType } from 'vue'
 import { CHON, GOI_Y, LOI, NHAN, NUT, O } from './lop.ts'
 import { demSo, giaTriGui, kiemTatCa, loiTruong } from './bieu-mau.ts'
 import { dayWords } from '../../../../server/workflow/day.ts'
@@ -28,6 +28,7 @@ const laSo = (t: TruongCongKhai): boolean => t.kieu === 'long' || t.caNhan?.char
 const nhieu = (t: TruongCongKhai): boolean => (t.giaTri?.length ?? 0) > 6
 const loiCua = (t: TruongCongKhai): string => (daRoi[t.id] ? loiTruong(t, giaTri[t.id] ?? '') : null) ?? (daSua[t.id] ? '' : props.loiMayChu[t.id] ?? '')
 const moTa = (t: TruongCongKhai): string | undefined => [t.goiY && `${oId(t)}-goi-y`, loiCua(t) && `${oId(t)}-loi`].filter(Boolean).join(' ') || undefined
+const coCanCuoc = computed(() => props.truong.some((t) => t.caNhan?.kind === 'cccd'))
 const toi = (id: string): void => { document.getElementById(id)?.focus() }
 
 watch(() => props.truong, (ds) => { for (const t of ds) giaTri[t.id] ??= '' }, { immediate: true })
@@ -81,6 +82,7 @@ defineExpose({ xoa })
         <p v-if="loiCua(t)" :id="`${oId(t)}-loi`" role="alert" :class="LOI">{{ loiCua(t) }}</p>
       </div>
     </template>
+    <p v-if="coCanCuoc" :class="GOI_Y">Số căn cước dùng để gọi đúng người tại quầy, và để mỗi người lấy một số trong ngày.</p>
     <!-- A refusal that is not about one field sits right above the button. -->
     <slot />
     <button type="submit" :class="NUT" :aria-busy="dangGui ? 'true' : undefined">{{ dangGui ? nhanDangGui : nhanNut }}</button>

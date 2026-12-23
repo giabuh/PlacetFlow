@@ -8,10 +8,10 @@ const route = (name: string, params: Record<string, string> = {}, query: Record<
 
 const ids = (items: { id: string }[]) => items.map((i) => i.id)
 test('everybody has the same daily places by the same names; creating is a button, not an item', () => {
-  const ctx = { roles: ['sinh-vien'], reviewer: false, taskCount: 1, mineCount: 2, hasInsights: false, processes: PROCESSES }
+  const ctx = { roles: ['sinh-vien'], reviewer: false, taskCount: 1, hasInsights: false, processes: PROCESSES }
   const groups = navGroups(ctx)
   assert.deepEqual(ids(groups), ['work'])
-  assert.deepEqual(groups[0].items.map((i) => [i.title, i.count, i.href]), [['Trang chính', undefined, '#/'], ['Việc cần làm', 1, '#/viec'], ['Đề nghị của tôi', 2, '#/de-nghi']])
+  assert.deepEqual(groups[0].items.map((i) => [i.title, i.count, i.href]), [['Trang chính', undefined, '#/'], ['Việc cần làm', 1, '#/viec'], ['Đề nghị của tôi', undefined, '#/de-nghi']])
   assert.equal(canCreate(ctx), true)
   assert.equal(canCreate({ processes: [] }), false)
   assert.equal(canCreate({ processes: [], processesFailed: true }), true, 'the page itself says that the list did not load')

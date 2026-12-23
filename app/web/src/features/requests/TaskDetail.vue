@@ -10,12 +10,14 @@ import { isDestination } from '../../../../server/studio/presentation.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
 import { money } from '../../core/format.ts'
 import { REFRESH } from '../../core/run.ts'
-import { config, t, T } from '../../core/terms.ts'
+import { config, t } from '../../core/terms.ts'
 import { ruleVerdict } from '../../ui/status.ts'
 import UiActionBar from '../../ui/UiActionBar.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
+import { textarea } from '../../ui/classes.ts'
 import UiDialog from '../../ui/UiDialog.vue'
+import UiField from '../../ui/UiField.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import LienThongPanel from '../ekg/LienThongPanel.vue'
 import { decisionValues, isLienThong } from '../ekg/lien-thong.ts'
@@ -27,7 +29,7 @@ import CaseEvidence from './CaseEvidence.vue'
 import CaseFacts from './CaseFacts.vue'
 import { choicesOf, decisionField, missingPick, pageFields, saidDone, type Choice } from './decision.ts'
 import DecisionBar from './DecisionBar.vue'
-import { sayDone } from './done.ts'
+import { sayDone, type Done } from './done.ts'
 import Fields from './Fields.vue'
 import { useFormSubmit } from './form-submit.ts'
 import { senderName } from './inbox.ts'
@@ -51,6 +53,8 @@ const props = defineProps({
   callApi: { type: Function as PropType<CallApi>, default: api },
   // The page puts the facts of the case after its form (features/workspace).
   factsLast: Boolean,
+  // Open inside the sender's own request (RequestTrack.vue): the page around it says what was asked, of which request, and what came of it.
+  inRequest: Boolean,
   // The case this step belongs to, when it is open around it.
   record: Object as PropType<{ id: string; title: string }>,
 })
@@ -70,13 +74,13 @@ const inline = computed(() => !!props.presentation)
 
 const { proposal, proposalError, proposalLoading, impact, impactError, impactLoading, similar, daXem } = useCaseData({ task: () => props.task, mode: () => mode.value, given: () => props.impact, callApi: props.callApi })
 const rule = computed(() => ruleVerdict(props.task.rule))
-const review = computed(() => reviewOf({ rule: rule.value, impact: impact.value, ai: props.task.ai, changes: props.task.changes, escalation: props.task.escalation, issueError: props.task.issueError }))
+const review = computed(() => reviewOf({ rule: rule.value, impact: impact.value, ai: props.task.ai, changes: props.task.changes, reply: props.task.revisions?.at(-1)?.reply, escalation: props.task.escalation, issueError: props.task.issueError }))
 
 const caseTitle = computed(() => caseTitleOf(props.task, props.record))
 const facts = computed(() => [caseTitle.value, props.task.amount ? money(props.task.amount) : '', props.task.initiator ? senderName(props.task) : ''].filter(Boolean).join(' · '))
 
 const over = ref(false)
-const { values, texts, chosen, assistant, resumed, addAgain, all } = useStepAnswers({ task: () => props.task, record: () => props.record, over: () => over.value, changed: (now) => emit('values', now) })
+const { values, texts, chosen, assistant, reply, resumed, addAgain, all } = useStepAnswers({ task: () => props.task, record: () => props.record, over: () => over.value, changed: (now) => emit('values', now) })
 const filled = computed(() => !!assistant.value && chosen.value === assistant.value.decision)
 const bar = ref<InstanceType<typeof DecisionBar> | null>(null)
 
@@ -85,7 +89,7 @@ const show = async (decision: string) => { await nextTick(); bar.value?.show(dec
 
 const { problem, unsure, passkeyDialog, registerPasskey, work, checkSent, submit } = useStepSend({
   task: () => props.task, noun: () => noun.value, inRecord: () => !!props.record, callApi: props.callApi, values: () => all.value, seen: daXem, over,
-  body: (seen) => ({ ...(seen && { daXem: seen }), values: decisionValues(wireValues(props.task.form, all.value), confirmation.value), ...(filled.value && { troLy: assistant.value!.troLy }) }),
+  body: (seen) => ({ ...(seen && { daXem: seen }), ...(isSupplement.value && reply.value.trim() && { reply: reply.value.trim() }), values: decisionValues(wireValues(props.task.form, all.value), confirmation.value), ...(filled.value && { troLy: assistant.value!.troLy }) }),
   resume: (pending) => {
     // Only this task's writable fields, as short strings; the decision and comment are the ones the person clicked.
     const writable = new Set(props.task.form.filter((f) => f.writable).map((f) => f.id)), page = new Set(pageFields(props.task.form).map((f) => f.id))
@@ -97,22 +101,24 @@ const { problem, unsure, passkeyDialog, registerPasskey, work, checkSent, submit
   },
   sent: async () => {
     const choice = choicesOf(props.task.form).find((c) => c.id === chosen.value), p = proposal.value as { buoc?: string; laChu?: boolean; apNgay?: boolean; phieu?: { id: number; view: string; lyDo?: { loai?: string } } } | null
-    const said = isReview.value && choice
+    const said: Done = isReview.value && choice
       ? { ...saidDone(choice, caseTitle.value), ...(choice.id === 'ap-dung' && p?.phieu?.lyDo?.loai === 'ho-so' && p.laChu && !p.apNgay && { applyNow: { view: p.phieu.view, ticket: p.phieu.id } }) }
       : { text: isSupplement.value ? `Đã gửi bổ sung “${caseTitle.value}”` : `Đã hoàn thành “${props.task.name}”`, detail: isSupplement.value || caseTitle.value === props.task.name ? '' : caseTitle.value }
     // A successful write can unmount the step during the refresh: the page it leads to is opened while it still stands.
     const destination = props.task.page?.afterSubmit
     if (isDestination(destination)) {
-      sayDone(said)
+      tell(said)
       emit('done', destination)
     }
     await refresh?.()
     if (isDestination(destination)) return
-    sayDone(said)
+    tell(said)
     emit('done')
   },
   left: () => emit('back', true),
 })
+// The page of a request says it itself.
+function tell(said: Done) { if (!props.inRequest) sayDone(said) }
 const blocked = computed(() => unsure.value?.state === 'unknown')
 const cannotSend = computed(() => !!props.busy || blocked.value)
 
@@ -123,11 +129,18 @@ async function decide() {
   sending = true
   try { await submit() } finally { sending = false }
 }
-// A supplement that changes nothing is asked about once: the reviewer would get the same case again.
-const unchanged = ref(false)
-const changed = () => { const given = givenValues(props.task); return Object.keys(given).some((id) => (values.value[id] ?? '') !== given[id]) }
-const { fields, submit: send } = useFormSubmit(() => cannotSend.value || props.task.ownRequest, () => { if (isSupplement.value && !changed()) unchanged.value = true; else return decide() })
-const sendUnchanged = () => { unchanged.value = false; decide() }
+// A supplement sent as it was gives the reviewer the same case again: asked once before.
+const unchanged = ref(false), notice = ref<HTMLElement | null>(null)
+const sameAsBefore = () => { const wire = (of: Record<string, unknown>) => Object.values(wireValues(props.task.form.filter((f) => f.writable), of)).map(String).join('\n'); return wire(values.value) === wire(givenValues(props.task)) }
+let agreed = false
+const { fields, submit: send } = useFormSubmit(() => cannotSend.value || props.task.ownRequest, () => {
+  const asked = agreed
+  agreed = false
+  unchanged.value = isSupplement.value && !asked && !reply.value.trim() && sameAsBefore()
+  return unchanged.value ? nextTick(() => notice.value?.scrollIntoView?.({ block: 'center' })) : decide()
+})
+watch([values, reply], () => { unchanged.value = false }, { deep: true })
+const sendUnchanged = () => { agreed = true; send() }
 
 // What the page itself still asks for before a decision can be taken.
 const pickError = ref('')
@@ -195,7 +208,7 @@ const hasFacts = computed(() => !isSupplement.value && !confirmation.value && !!
 // In an application its page says what comes first; elsewhere whoever fills something in starts with that.
 const formFirst = computed(() => props.factsLast || (isStaff.value && !props.record))
 const hasAside = computed(() => !isSupplement.value && !confirmation.value && !!(props.task.linked?.length || impact.value || similar.value || props.task.revisions?.length || props.task.lastComment))
-const question = computed(() => (isSupplement.value && props.task.lastComment ? String(props.task.lastComment) : ''))
+const question = computed(() => (isSupplement.value && !props.inRequest && props.task.lastComment ? String(props.task.lastComment) : ''))
 </script>
 
 <template>
@@ -219,15 +232,24 @@ const question = computed(() => (isSupplement.value && props.task.lastComment ? 
             <StepNotes v-if="task.page?.layout" :layout="task.page.layout" section="form" />
             <fieldset class="m-0 grid min-w-0 border-0 p-0" :disabled="task.ownRequest || undefined"
               :class="[task.page?.layout?.columns !== 1 && 'md:grid-cols-2', task.page?.layout?.density === 'compact' ? 'gap-2' : 'gap-4']"><Fields ref="fields" :key="task.id" v-model="values" :fields="pageForm" :task="task.id" @upload="upload" /></fieldset>
+            <UiField v-if="isSupplement" id="f-tra-loi" :label="`Nhắn ${t('nguoiDuyet')} (nếu cần)`" hint="Ví dụ: đã sửa mục nào, hoặc vì sao không bổ sung được.">
+              <textarea id="f-tra-loi" v-model="reply" rows="2" maxlength="2000" :class="[textarea, 'field-sizing-content min-h-20 max-h-80 resize-y']"></textarea>
+            </UiField>
           </div>
         </UiPanel>
+        <div v-if="unchanged" id="unchanged" ref="notice">
+          <UiAlert tone="wait" role="alert">
+            <p class="max-w-prose">Bạn chưa sửa mục nào và chưa nhắn gì cho {{ t('nguoiDuyet') }}. Vẫn gửi?</p>
+            <template #action><UiButton size="sm" :disabled="!!busy" @click="sendUnchanged">Vẫn gửi</UiButton><UiButton size="sm" variant="quiet" @click="unchanged = false">Sửa tiếp</UiButton></template>
+          </UiAlert>
+        </div>
         <SendNotice v-if="!bar?.isOpen" :class="formFirst && 'order-last'" :problem="problem" :unsure="unsure" :busy="!!busy" @check="checkSent" />
       </div>
       <aside v-if="hasAside" id="case-aside" class="flex min-w-0 flex-col gap-4" aria-label="Để đối chiếu">
         <CaseEvidence :linked="task.linked ?? []" :similar="similar" :revisions="task.revisions ?? []" :last-comment="task.lastComment" :impact="impact" :rest="review.rest" :noun="noun" :ask="presentation !== 'dialog'" />
       </aside>
     </div>
-    <CaseEvidence v-if="isSupplement && task.revisions?.length" :linked="[]" :similar="null" :revisions="task.revisions" :impact="null" :rest="[]" :noun="noun" />
+    <CaseEvidence v-if="isSupplement && !inRequest && task.revisions?.length" :linked="[]" :similar="null" :revisions="task.revisions" :impact="null" :rest="[]" :noun="noun" />
 
     <DecisionBar v-if="isReview" ref="bar" v-model:texts="texts" v-model:chosen="chosen" :form="task.form" :facts="facts" :noun="noun" :failed="rule?.tone === 'bad'" :confirmation="confirmation"
       :send-back="sendBack(rule, impact)" :own="task.ownRequest ? `Bạn là ${t('nguoiGui')} ${noun} này nên không tự duyệt được. ${task.ownRequestNote ?? ''}` : undefined" :passkey="task.needsPasskey" :writes="confirmation ? [] : task.ghi"
@@ -237,7 +259,6 @@ const question = computed(() => (isSupplement.value && props.task.lastComment ? 
       <UiButton type="submit" :form="formId" variant="primary" :wrap="!!task.page" :disabled="cannotSend || task.ownRequest">{{ isStaff ? task.page?.button || 'Hoàn thành' : 'Gửi bổ sung' }}</UiButton>
     </component>
 
-    <UiDialog :open="unchanged" title="Bạn chưa sửa mục nào" :description="`${T('nguoiDuyet')} sẽ nhận lại đúng nội dung cũ.`" confirm-label="Vẫn gửi" cancel-label="Sửa tiếp" @close="unchanged = false" @confirm="sendUnchanged" />
     <UiDialog :open="passkeyDialog" title="Cần xác nhận bằng vân tay hoặc khuôn mặt" confirm-label="Đăng ký ngay"
       description="Bước này cần vân tay hoặc khuôn mặt của bạn, mà thiết bị này chưa đăng ký." @close="passkeyDialog = false" @confirm="registerPasskey" />
   </form>

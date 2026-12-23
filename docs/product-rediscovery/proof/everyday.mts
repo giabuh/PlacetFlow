@@ -40,22 +40,19 @@ try {
     await page.locator('#open-app').click()
     await at(/^#\/ung-dung\/nhap-kho$/)
 
-    // Catalog: the application first, its own create label second.
+    // Catalog: one card, one way in; an application begins inside it.
     await open('nv', 'quy-trinh')
-    await page.locator('#app-nhap-kho').waitFor()
+    await page.locator('#create-nhap-kho').waitFor()
     await check('everyday-catalog-' + width)
     await page.locator('#create-nhap-kho').click()
     await at(/^#\/ung-dung\/nhap-kho\/create$/)
-    await open('nv', 'quy-trinh')
-    await page.locator('#app-nhap-kho').click()
-    await at(/^#\/ung-dung\/nhap-kho$/)
 
-    // My requests: one application, its record page, and tracking still there.
+    // My requests: one application and its record page; the request's own page leads there too.
     await open('nv', 'de-nghi?quy-trinh=nhap-kho')
     await page.locator('[id^="case-nhap-kho-"]').first().waitFor()
     assert.equal(await page.locator('[id^="case-"]').count(), await page.locator('[id^="case-nhap-kho-"]').count())
     await check('everyday-mine-' + width)
-    await page.locator('[id^="track-nhap-kho-"]').first().click()
+    await open('nv', 'de-nghi/nhap-kho-1')
     await page.locator('#track-open-app').waitFor()
     await check('everyday-track-' + width)
     await page.locator('#track-open-app').click()
@@ -92,7 +89,7 @@ try {
     for (const [flag, screens] of Object.entries({ long: ['viec', 'viec?quy-trinh=nhap-kho', 'quy-trinh', 'de-nghi', 'de-nghi/nhap-kho-1'], many: ['viec', 'viec?trang=2', 'de-nghi'] })) {
       for (const [i, path] of screens.entries()) {
         await open('nv&' + flag + '=1', path)
-        await page.locator('.task-open:visible, [id^="case-"]:visible, [id^="app-"]:visible, #track-open-app:visible, main li:visible').first().waitFor()
+        await page.locator('.task-open:visible, [id^="case-"]:visible, [id^="create-"]:visible, #track-open-app:visible, main li:visible').first().waitFor()
         await check('everyday-' + flag + '-' + i + '-' + width)
       }
     }
@@ -120,7 +117,7 @@ try {
     assert.equal(await page.locator('#track-open-app').count(), 0)
     await open('sv', 'quy-trinh')
     await page.locator('[id^="create-"]').first().waitFor()
-    assert.equal(await page.locator('[id^="app-"]').count(), 0)
+    assert.match((await page.locator('[id^="create-"]').first().getAttribute('href'))!, /^#\/quy-trinh\//)
     await check('everyday-plain-' + width)
   }
 

@@ -14,6 +14,7 @@ export function useStepAnswers({ task, record, over, changed }: { task: () => Ta
   const texts = ref<Record<string, Record<string, string>>>({})
   const chosen = ref('') // the decision whose sheet is, or was last, open
   const assistant = ref<Assistant | null>(null)
+  const reply = ref('') // the sender's word to the reviewer, beside the fields of a supplement
   const resumed = ref(false)
   const again = ref<string[]>([])
 
@@ -29,18 +30,19 @@ export function useStepAnswers({ task, record, over, changed }: { task: () => Ta
     resumed.value = !!kept
     again.value = [...kept?.again ?? []]
     assistant.value = kept?.assistant ?? null
+    reply.value = kept?.reply ?? ''
     texts.value = Object.fromEntries(Object.entries(kept?.texts ?? {}).map(([d, t]) => [d, { ...t }]))
     chosen.value = task().form.some((f: FormFieldView) => f.id === 'decision' && f.writable) ? decision : ''
     values.value = rest
   }, { immediate: true })
   // At once, so leaving in the same moment loses nothing.
-  watch([values, texts, chosen], () => {
+  watch([values, texts, chosen, reply], () => {
     if (over()) return
     const left = Object.fromEntries(Object.entries(texts.value).filter(([id]) => wrote(id)))
-    keepAnswers(task(), { ...all.value, decision: wrote(chosen.value) ? chosen.value : '' }, { record: record()?.id, title: record()?.title, assistant: assistant.value ?? undefined, ...(Object.keys(left).length && { texts: left }) })
+    keepAnswers(task(), { ...all.value, decision: wrote(chosen.value) ? chosen.value : '' }, { record: record()?.id, title: record()?.title, assistant: assistant.value ?? undefined, reply: reply.value, ...(Object.keys(left).length && { texts: left }) })
   }, { deep: true, immediate: true, flush: 'sync' })
   watch(all, (now) => changed({ ...now }), { deep: true, immediate: true })
 
   const addAgain = computed(() => { const given = givenValues(task()); return task().form.filter((f) => again.value.includes(f.id) && f.writable && (values.value[f.id] ?? '') === given[f.id]).map((f) => f.name).join(', ') })
-  return { values, texts, chosen, assistant, resumed, addAgain, all, wrote }
+  return { values, texts, chosen, assistant, reply, resumed, addAgain, all, wrote }
 }

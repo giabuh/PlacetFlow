@@ -31,32 +31,31 @@ export function validateDraft(props: FormProperty[], raw: unknown, partial = tru
 // The submitter's own task (assigned to the initiator) is the only thing a requester can act on.
 export function requestGuidance(history: { endTime?: string | null; endActivityId?: string | null; deleteReason?: string | null }, vars: Record<string, unknown>, task: { id?: string; assignee?: string | null; name?: string } | null, terms: Partial<Terms> = DEFAULT_TERMS, { hasIssue = true, paper = null }: { hasIssue?: boolean; paper?: PaperNews } = {}): RequestGuidance {
   if (task && task.assignee && task.assignee === vars.initiator) return {
-    summary: `${T(terms, 'hoSo')} đang chờ bạn: ${task.name}.`, nextAction: 'supplement', label: task.name!,
+    summary: `${T(terms, 'deNghi')} đang chờ bạn: ${task.name}.`, nextAction: 'supplement', label: task.name!,
   }
   if (history.endTime) {
     const outcome = outcomeOf(history.endActivityId, history.deleteReason)
-    if (outcome === 'withdrawn') return { summary: `Bạn đã rút lại ${t(terms, 'hoSo')} này. Không ai phải xử lý nữa.`, nextAction: 'done', label: 'Đã rút lại' }
-    if (outcome === 'cancelled') return { summary: `${T(terms, 'hoSo')} đã hủy, không có quyết định nào.`, nextAction: 'done', label: 'Đã hủy' }
+    if (outcome === 'withdrawn') return { summary: `Bạn đã rút lại ${t(terms, 'deNghi')} này. Không ai phải xử lý nữa.`, nextAction: 'done', label: 'Đã rút lại' }
+    if (outcome === 'cancelled') return { summary: `${T(terms, 'deNghi')} đã hủy, không có quyết định nào.`, nextAction: 'done', label: 'Đã hủy' }
     if (outcome === 'approved' && vars.documentId && paper) return {
-      summary: paperNote(paper, terms), ...(paper.revoked ? { nextAction: 'contact', label: 'Đã thu hồi' } : { nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}` }),
+      summary: paperNote(paper, terms), problem: true, ...(paper.revoked ? { nextAction: 'contact', label: 'Đã thu hồi' } : { nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}` }),
     }
     if (outcome === 'approved' && vars.documentId) return {
-      summary: `${T(terms, 'vanBan')} đã được cấp. Bạn có thể xem và tải trên trang theo dõi ${t(terms, 'hoSo')}.`, nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}`,
+      summary: `${T(terms, 'vanBan')} đã được cấp. Bạn xem và tải được ngay.`, nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}`,
     }
     // A process with no issuing step ends approved with no document, and that is the whole answer.
-    if (outcome === 'approved' && !hasIssue) return { summary: `${T(terms, 'hoSo')} đã ${reviewed(vars) ? 'được duyệt' : 'hoàn thành'}.`, nextAction: 'done', label: endWord(history.endActivityId, vars) }
-    return {
-      summary: outcome === 'rejected' ? `${T(terms, 'hoSo')} đã bị từ chối. Hãy đọc ý kiến ${t(terms, 'nguoiDuyet')}; liên hệ ${t(terms, 'donVi')} xử lý nếu cần làm rõ.` : `${T(terms, 'quyTrinh')} đã kết thúc nhưng chưa ghi nhận ${t(terms, 'vanBan')} được cấp. Hãy liên hệ ${t(terms, 'donVi')} xử lý.`,
-      nextAction: 'contact', label: `Xem ý kiến ${t(terms, 'nguoiDuyet')}`,
-    }
+    if (outcome === 'approved' && !hasIssue) return { summary: `${T(terms, 'deNghi')} đã ${reviewed(vars) ? 'được duyệt' : 'hoàn thành'}.`, nextAction: 'done', label: endWord(history.endActivityId, vars) }
+    const label = `Xem ý kiến ${t(terms, 'nguoiDuyet')}`
+    if (outcome === 'rejected') return { summary: `${T(terms, 'deNghi')} đã bị từ chối. Hãy đọc ý kiến ${t(terms, 'nguoiDuyet')}, rồi sửa và gửi lại nếu cần.`, nextAction: 'contact', label }
+    return { summary: `${T(terms, 'quyTrinh')} đã kết thúc nhưng chưa ghi nhận ${t(terms, 'vanBan')} được cấp. Hãy liên hệ ${t(terms, 'donVi')} xử lý.`, nextAction: 'contact', label, problem: true }
   }
   const up = task && levelUpOf(vars, task)
   return {
-    summary: up ? up.to ? `${T(terms, 'hoSo')} đang chờ ${up.name} ở bước ${task.name}, vì bạn là người duyệt duy nhất của bước này. Hiện bạn chưa cần bổ sung thông tin.`
-        : `${T(terms, 'hoSo')} đang chờ: ${task.name}. ${whoDecides(up)}`
-      : vars.issueError ? `Chưa cấp được ${t(terms, 'vanBan')}; ${t(terms, 'nguoiDuyet')} đang kiểm tra lại. Hiện bạn chưa cần bổ sung thông tin.`
-      : task ? `${T(terms, 'hoSo')} đang chờ: ${task.name}. Hiện bạn chưa cần bổ sung thông tin.` : `${T(terms, 'hoSo')} đang được kiểm tra và xử lý. Hiện bạn chưa cần bổ sung thông tin.`,
-    nextAction: 'wait', label: 'Đang xử lý',
+    summary: up ? up.to ? `${T(terms, 'deNghi')} đang chờ ${up.name} ở bước ${task.name}, vì bạn là người duyệt duy nhất của bước này. Bạn chưa cần làm gì.`
+        : `${T(terms, 'deNghi')} đang chờ: ${task.name}. ${whoDecides(up)}`
+      : vars.issueError ? `Chưa cấp được ${t(terms, 'vanBan')}; ${t(terms, 'nguoiDuyet')} đang kiểm tra lại. Bạn chưa cần làm gì.`
+      : task ? `${T(terms, 'deNghi')} đang chờ: ${task.name}. Bạn chưa cần làm gì.` : `${T(terms, 'deNghi')} đang được kiểm tra và xử lý. Bạn chưa cần làm gì.`,
+    nextAction: 'wait', label: 'Đang xử lý', ...(vars.issueError || up && !up.to ? { problem: true as const } : {}), ...(up?.to ? { holder: up.name } : {}),
   }
 }
 
@@ -71,7 +70,7 @@ export function parseRevisions(value: unknown, terms: Partial<Terms> = DEFAULT_T
   }
 }
 
-export function revisionVariables(props: FormProperty[], previous: Record<string, unknown>, next: Record<string, unknown>, actor: string, terms: Partial<Terms> = DEFAULT_TERMS): FlowableVariable[] {
+export function revisionVariables(props: FormProperty[], previous: Record<string, unknown>, next: Record<string, unknown>, actor: string, terms: Partial<Terms> = DEFAULT_TERMS, reply = ''): FlowableVariable[] {
   const revisions = parseRevisions(previous.revisionHistory, terms)
   if (revisions.length >= 50) throw new HttpError(409, `${T(terms, 'hoSo')} đã bổ sung 50 lần; hãy liên hệ ${t(terms, 'donVi')} xử lý ${t(terms, 'hoSo')}`)
   const fields = props.filter((p) => p.writable)
@@ -84,7 +83,7 @@ export function revisionVariables(props: FormProperty[], previous: Record<string
   const changes = fields.filter((p) => (before[p.id] ?? '') !== (next[p.id] ?? '')).map((p) => ({
     id: p.id, name: p.name, before: before[p.id] ?? '', after: next[p.id] ?? '',
   }))
-  const history = [...revisions, { at: new Date().toISOString(), actor, question: previous.comment ?? '', comment: previous.comment ?? '', changes }]
+  const history = [...revisions, { at: new Date().toISOString(), actor, question: previous.comment ?? '', comment: previous.comment ?? '', ...(reply && { reply }), changes }]
   // Typed as the start form types them: a long written as text would compare as text in a gateway or a table.
   const typed = new Map<string, FlowableVariable>(toVariables(fields.map((p) => ({ ...p, required: false })), next).map((v: FlowableVariable) => [v.name, v]))
   const strings = {

@@ -40,3 +40,11 @@ test('a step that could not be read can be tried again; meanwhile the page has i
   assert.match(waiting.text, /Đang mở/)
   waiting.unmount()
 })
+
+test("the sender's own supplement is answered on the page of the request", async () => {
+  const to: string[] = []
+  const page = await open(() => ({ ...taskDetail('task-supp'), processInstanceId: 'pi-2' }), { onRequest: (id: string) => { to.push(id) } })
+  assert.deepEqual(to, ['pi-2'])
+  assert.doesNotMatch(page.text, /Gửi bổ sung/)
+  page.unmount()
+})
