@@ -59,7 +59,7 @@ const columns = [
   { key: 'at', label: 'Lúc' },
   { key: 'level', label: 'Tác động' },
 ]
-const search: (row: HopDenListItem) => unknown[] = (r) => [r.title, r.process, decisionLabel(r.decision), r.by?.name, r.by?.username].filter(Boolean).join(' ') as unknown as unknown[]
+const search = (r: HopDenListItem) => [r.title, r.process, decisionLabel(r.decision), r.by?.name, r.by?.username]
 const levelTone = (level: string | null | undefined) => (level ? toneOf('impact', level) : 'neutral')
 const levelText = (level: string | null | undefined) => (level ? IMPACT_LABEL[level] : 'Chưa đủ dữ liệu')
 
