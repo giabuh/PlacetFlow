@@ -286,6 +286,7 @@ export type AdminProcessRow = {
   hasSpec: boolean
   health: ProcessHealth | null
   app?: { pages: number } // an application (it declares giaoDien), and how many pages were arranged by hand
+  refusals?: string[] // why the next publication would refuse it: a write or an issue that can be reached without an approval
 }
 
 export type AdminProcessesResponse = AdminProcessRow[]

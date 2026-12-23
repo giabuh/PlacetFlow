@@ -85,6 +85,7 @@ export const FORM_FIELD_CODES = new Set([
   'attachment-field-type',
   'reserved-field',
   'staff-field-start',
+  'approved-change',
   'revise-field',
   'field-meaning-duplicate',
   'field-meaning-amount',
@@ -695,6 +696,15 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
         actionLabel: 'Mở mục biểu mẫu',
       }, technical)
     }
+    if (finding.code === 'approved-change') {
+      return makeCard({
+        stepLabel,
+        title: fName ? `Mục “${fName}” sửa được sau khi đã duyệt` : 'Có mục sửa được sau khi đã duyệt',
+        shortTitle: fName ? `Sửa sau duyệt · ${fName}` : 'Sửa sau duyệt',
+        summary: finding.message,
+        actionLabel: 'Mở mục biểu mẫu',
+      }, technical)
+    }
     if (finding.code === 'revise-field') {
       return makeCard({
         stepLabel,
@@ -1001,7 +1011,7 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
         stepLabel: `Bước: ${step}`,
         title: `Đặt bước duyệt trước “${step}” trên mọi đường đi`,
         shortTitle: `Đường tới ${step} chưa qua duyệt`,
-        summary: `Có đường chạy thẳng tới bước cấp ${t('vanBan')} mà chưa qua ${t('nguoiDuyet')} nào.`,
+        summary: finding.message,
         actionLabel: 'Xem đường đi',
       }, technical)
     }

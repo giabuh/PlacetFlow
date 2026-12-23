@@ -5,6 +5,7 @@ import { portsOf, sortCanonical, HUMAN, AUTOMATIC, ISSUE, TIMER_KINDS, isDmnRead
 import { DURATION, RESERVED } from '../workflow/validate.ts'
 import { DEVICE_KINDS } from '../workflow/bpmn.ts'
 import { switchProblems } from '../workflow/cong-khai.ts'
+import { EDITED, openWays, rewrites, rewriteText, unapprovedText, unapprovedWays, writeUses, type Out } from '../workflow/approved-way.ts'
 import { NOT_FIELD_IDS } from '../builder/spec.ts'
 import { wordsFrom } from '../org/terms.ts'
 import { isChoiceOutput, hasCatchAll, valueOfCell } from './output-values.ts'
@@ -103,16 +104,21 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
     }
   }
 
-  // BFS from the start, keeping parents so the issue-path finding can show the way.
-  const bfs = (stopAt?: (n: CanvasNode) => boolean): Map<string, string | null> => {
-    const parent = new Map<string, string | null>([[start.id, null]])
-    const queue = [start.id]
-    while (queue.length) {
-      const id = queue.shift()!
-      if (id !== start.id && stopAt?.(byId.get(id)!)) continue
-      for (const t of next(id)) if (!parent.has(t)) { parent.set(t, id); queue.push(t) }
-    }
-    return parent
+  const reached = (): Set<string> => {
+    const seen = new Set([start.id])
+    for (const id of seen) for (const t of next(id)) seen.add(t)
+    return seen
+  }
+  // The ways out of a step for a case whose last approval was answered `decision` (approved-way.ts).
+  const waysFrom = (id: string, decision?: string): Out[] => {
+    const n = byId.get(id)!
+    const open = n.kind === 'branch' && decision !== undefined ? openWays(n.props.rows, decision) : null
+    return outEdges.get(id)!.filter((e) => byId.has(e.target) && (!open || open.has(e.port))).flatMap((e): Out[] => {
+      if (n.kind === 'revise' && e.port !== 'timer') return [{ to: e.target, answer: EDITED }]
+      if (n.kind !== 'approval' && n.kind !== 'approvalTask') return [{ to: e.target }]
+      const answers = e.port === 'timer' ? [null] : n.kind === 'approval' ? [e.port] : n.props.decisions
+      return answers.map((answer) => ({ to: e.target, answer }))
+    })
   }
   // The end steps a step leads to, whatever the way.
   const endsFrom = (id: string): Extract<CanvasNode, { kind: 'end' }>[] => {
@@ -122,7 +128,7 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
     return [...seen].map((x) => byId.get(x)!).filter((n): n is Extract<CanvasNode, { kind: 'end' }> => n.kind === 'end')
   }
   if (start) {
-    const seen = bfs()
+    const seen = reached()
     for (const n of nodes) if (!seen.has(n.id)) err('unreachable', `Bước "${nameOf(n)}" không đi tới được từ bước "${startTitle}"`, { node: n.id })
   }
   const toEnd = new Set(of('end').map((n) => n.id))
@@ -303,17 +309,23 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
   }
 
   if (start) {
-    const parent = bfs((n) => n.kind === 'approval' || n.kind === 'approvalTask')
-    for (const n of nodes) {
-      if (!ISSUE.has(n.kind) || !parent.has(n.id)) continue
-      const path: string[] = []
-      for (let id: string | null = n.id; id !== null; id = parent.get(id)!) path.unshift(id)
-      err('issue-path', `Có đường tới bước "${kindTitle(lc, 'issue')}" mà không qua bước duyệt nào`, { node: n.id, path })
-    }
-    // A write block changes a department's data: after an approval, and leading only to "Được duyệt" (spec luồng ghi §4).
-    for (const n of of('write')) {
-      if (parent.has(n.id) || endsFrom(n.id).some((e) => e.props.outcome !== 'approved')) {
-        err('write-path', `Bước "${nameOf(n)}" phải nằm sau bước duyệt và chỉ dẫn tới kết quả được duyệt`, { node: n.id })
+    // A paper is issued and a department's data changed only once the last approval on the way approved.
+    const guarded = nodes.filter((n) => ISSUE.has(n.kind) || n.kind === 'write')
+    const wrong = unapprovedWays(start.id, waysFrom, guarded.map((n) => n.id))
+    for (const n of guarded) {
+      const code = n.kind === 'write' ? 'write-path' : 'issue-path'
+      const place = `Bước "${nameOf(n)}" phải nằm sau bước duyệt và chỉ dẫn tới kết quả được duyệt`
+      const ways = wrong.get(n.id) ?? []
+      for (const { passed, path } of ways) err(code, passed ? unapprovedText(passed, n.id, (id) => nameOf(byId.get(id)!))
+        : n.kind === 'write' ? place : `Có đường tới bước "${kindTitle(lc, 'issue')}" mà không qua bước duyệt nào`, { node: n.id, path })
+      // A write block also leads only to "Được duyệt" (spec luồng ghi §4).
+      if (n.kind === 'write' && !ways.length && endsFrom(n.id).some((e) => e.props.outcome !== 'approved')) err(code, place, { node: n.id })
+      // The start's own fields have their own finding (staff-field-start).
+      const used = n.kind === 'write' ? writeUses([n.props.key.from, ...n.props.fields.map((f) => f.from)].filter((v) => v !== null), g.lookups) : null // a paper may print any value
+      const fieldsOf = (id: string): string[] => { const x = byId.get(id)!; return x.kind === 'staff' || x.kind === 'revise' ? x.props.fields.map((f) => f.id) : [] }
+      for (const r of rewrites(nodes.map((x) => x.id), waysFrom, fieldsOf, n.id)) if (!used || used.has(r.field)) {
+        const field = (byId.get(r.step) as StaffNode).props.fields.find((f) => f.id === r.field)!
+        warn('approved-change', rewriteText(r, fieldName(field), n.id, (id) => nameOf(byId.get(id)!)), { node: r.step, field: r.field })
       }
     }
   }

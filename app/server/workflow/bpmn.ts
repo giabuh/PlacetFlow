@@ -115,6 +115,12 @@ export const hintLines = (objects: Record<string, unknown> | null | undefined): 
 // A Map, so a field named constructor or __proto__ never reads an inherited value.
 export const fieldHints = (objects: Record<string, unknown> | null | undefined): Map<string, string> => new Map(hintLines(objects).filter((h) => h.id && h.text).map((h) => [h.id as string, h.text]))
 
+// A review step: a user task whose form shows a `decision` the person can answer. The one rule for the engine's forms and for the file
+// (formRights); a decision that is only shown, or hidden, was given by somebody else.
+export const isReview = (form: unknown): boolean => Array.isArray(form) && form.some((p: { id?: string | null; writable?: boolean; readable?: boolean }) => p.id === 'decision' && p.writable === true && p.readable !== false)
+export const formRights = (task: Element): { id: string | null; writable: boolean; readable: boolean }[] => byTag(task, NS.flowable, 'formProperty')
+  .map((p) => ({ id: p.getAttribute('id'), writable: p.getAttribute('writable') !== 'false', readable: p.getAttribute('readable') !== 'false' }))
+
 const childElements = (node: Node | null | undefined): Element[] => all(node?.childNodes).filter((n) => n.nodeType === 1) as Element[]
 
 // Flowable takes the start form from the process's none start event (no *EventDefinition child).

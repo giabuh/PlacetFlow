@@ -51,6 +51,18 @@ test('each row opens the canvas on the workflow or on the pages; a draft offers 
   await assert.rejects(page.press('Tác độngApp b'))
 })
 
+test('a release that would be refused today is marked, with the reason and the way to the canvas', async () => {
+  const went: unknown[] = [], why = 'Đường "Hết giờ" của bước "Duyệt" dẫn tới bước "Ghi" khi chưa ai duyệt'
+  const page = await mount({ '/admin/processes': [process('cap-phat', { refusals: [why] }), process('mua-sam')], '/admin/studio': [] }, went)
+  assert.doesNotMatch(page.text, /Hết giờ/)
+  assert.equal(page.text.match(/Cần sửa/g)?.length, 2, 'one row, as a table and as a card')
+  await assert.rejects(page.press('Xem điểm cần sửamua-sam'))
+  await page.press('Xem điểm cần sửacap-phat')
+  assert.match(page.text, /Hết giờ/)
+  await page.press('Mở trên khung vẽ')
+  assert.deepEqual(went, [['canvasOpen', { key: 'cap-phat' }, {}]])
+})
+
 test('when the drafts cannot be read the deployed ones stay and the page says so', async () => {
   const page = await mount({ '/admin/processes': [process('cap-phat')], '/admin/studio': new Error('503') })
   assert.match(page.text, /cap-phat/)

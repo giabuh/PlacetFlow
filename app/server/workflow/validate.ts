@@ -6,9 +6,11 @@ import { resolveOperation } from '../plugins/operations.ts'
 import { taskFieldsOf } from './task-fields.ts'
 import { HttpError } from '../errors.ts'
 import { availableTemplates } from './templates.ts'
-import { DEVICE_KINDS, NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, fieldKindsOf, passkeyStepsOf, fieldHints, parseLookups, parseWrite, screeningConfig, parsePlugin, hintLines, HINT_MAX } from './bpmn.ts'
+import { DEVICE_KINDS, NS, DI_NS, parseXml, all, byTag, walk, dataObjects, isReview, formRights, startForm, fieldKindsOf, passkeyStepsOf, fieldHints, parseLookups, parseWrite, screeningConfig, parsePlugin, hintLines, HINT_MAX } from './bpmn.ts'
 import { flowGraph, outcomeOf } from './progress.ts'
+import { defaultProblems, pathProblems } from './single-path.ts'
 import { isSystemProcess } from './system.ts'
+import { EDITED, openWays, rewrites, rewriteText, unapprovedText, unapprovedWays, writeUses, type Out } from './approved-way.ts'
 import { HANG_CHO, UU_TIEN_EXPR, switchProblems, bienSinhRa, personalOf, hangChoOf } from './cong-khai.ts'
 import { ENUM_ID, GROUP, CONTROL, ID } from '../builder/spec.ts'
 import { CODE } from '../canvas/output-values.ts'
@@ -237,7 +239,7 @@ function screeningProblems(objects: Record<string, string>, formIds: readonly st
 // Reads a BPMN into its problems; refs are the problems that are only a use of something this install lacks (index: their
 // place in problems). Only the size, depth and one-process rules throw.
 // plugins: the enabled ones (topic -> manifest); null when only the declaration's shape is read (an import or a draft may hold a disabled plugin).
-function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly string[], approvers: Map<string, string[]> = new Map(), plugins: Map<string, PluginManifest> | null = new Map()): { problems: string[]; refs: IndexedRef[]; context: BpmnValidationContext } {
+function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly string[], approvers: Map<string, string[]> = new Map(), plugins: Map<string, PluginManifest> | null = new Map()): { problems: string[]; places: string[]; refs: IndexedRef[]; context: BpmnValidationContext } {
   const problems: string[] = []
   const refs: IndexedRef[] = []
   const unresolved: UnresolvedFn = (entry, message) => { refs.push({ ...entry, message, index: problems.length }); problems.push(message) }
@@ -363,7 +365,7 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
   const tasksEl = byTag(doc, NS.bpmn, 'userTask') as Element[]
   const fl = (el: Element, name: string): string => el.getAttributeNS(NS.flowable, name) ?? ''
   const propsOf = (el: Element) => byTag(el, NS.flowable, 'formProperty') as Element[]
-  const isReviewTask = (t: Element) => propsOf(t).some((p) => p.getAttribute('id') === 'decision')
+  const isReviewTask = (t: Element) => isReview(formRights(t))
   const dispatched: string[] = []
   for (const t of tasksEl) {
     const pr = fl(t, 'priority'), cat = fl(t, 'category'), id = t.getAttribute('id') as string
@@ -559,34 +561,84 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
   // taken: every variable the process already has (data objects included), which a DMN output must not overwrite.
   // uuTien is the one derived name a rule table may write: that is how a pack ranks its queue.
   const context: BpmnValidationContext = { key, decisions: [...new Set(decisions)], inputs, lookupNames, taken: new Set([...known, ...fieldIds, ...Object.keys(objects)].filter((v) => v !== 'uuTien')), refOf }
-  return { problems, refs, context }
+  return { problems, places: placeProblems(doc), refs, context }
 }
 
 const WRITE_PLACE = 'Bước "Ghi vào dữ liệu phòng ban" phải nằm sau bước duyệt và chỉ dẫn tới kết quả được duyệt'
 
+// Where write and issuing steps stand: only behind an approval that approved, and a write step only on the way to an approved end.
+// Kept out of checkLanguage: a file that breaks this still opens on the canvas, which names the step and the way to change.
+function placesOf(doc: Document): { problems: string[]; warnings: string[] } {
+  const g = flowGraph(doc)
+  const byTopic = (topic: string): string[] => byTag(doc, NS.bpmn, 'serviceTask').filter((t) => t.getAttributeNS(NS.flowable, 'topic') === topic).map((t) => t.getAttribute('id') as string)
+  const writes = byTopic('ghi-du-lieu'), issues = byTopic('issue-document')
+  const defaults = defaultProblems(doc)
+  if (!(writes.length + issues.length)) return { problems: defaults, warnings: [] }
+  const paths = [...defaults, ...pathProblems(doc)]
+  if (g.start === null) return { problems: paths, warnings: [] }
+  const endsFrom = (id: string): string[] => {
+    const seen = new Set<string>([id])
+    for (const at of seen) for (const t of g.next.get(at) ?? []) seen.add(t)
+    return [...seen].filter((x) => g.nodes.get(x)?.kind === 'endEvent')
+  }
+  type Way = { id: string; to: string; when: { var: string; op: string; value?: unknown }[] }
+  const flows = new Map<string, Way[]>()
+  for (const f of byTag(doc, NS.bpmn, 'sequenceFlow')) {
+    const cond = byTag(f, NS.bpmn, 'conditionExpression')[0]?.textContent?.trim()
+    const [, name, op, value] = /^\$\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*(==|!=)\s*'([^']*)'\s*\}$/.exec(cond ?? '') ?? []
+    const from = f.getAttribute('sourceRef') as string, to = f.getAttribute('targetRef') as string
+    if (g.nodes.has(to)) flows.set(from, [...flows.get(from) ?? [], { id: f.getAttribute('id') as string, to, when: name ? [{ var: name, op: op!, value }] : [] }])
+  }
+  const fallback = new Map(byTag(doc, NS.bpmn, 'exclusiveGateway').map((x) => [x.getAttribute('id') as string, x.getAttribute('default') || null]))
+  const answersOf = new Map(byTag(doc, NS.bpmn, 'userTask').map((t) => [t.getAttribute('id') as string, byTag(t, NS.flowable, 'formProperty').filter((p) => p.getAttribute('id') === 'decision')
+    .flatMap((p) => byTag(p, NS.flowable, 'value').map((v) => v.getAttribute('id') as string))]))
+  const open = (id: string, decision?: string): Way[] => {
+    const all = flows.get(id) ?? [], other = fallback.get(id)
+    if (decision === undefined) return all
+    // Only a gateway takes one way; any other step goes every way whose condition holds.
+    if (!fallback.has(id)) return all.filter((f) => openWays([f], decision).has(f.id))
+    const ways = openWays(all.filter((f) => f.id !== other), decision)
+    return all.filter((f) => ways.has(f.id === other ? 'otherwise' : f.id))
+  }
+  const waysFrom = (id: string, decision?: string): Out[] => {
+    const { review, supplement } = g.nodes.get(id)!
+    const timers = (g.next.get(id) ?? []).filter((t) => g.nodes.get(t)?.attachedTo === id).map((to): Out => ({ to, ...(review && { answer: null }) }))
+    if (!review) return [...open(id, decision).map(({ to }): Out => ({ to, ...(supplement && { answer: EDITED }) })), ...timers]
+    const answers = answersOf.get(id)!
+    return [...(answers.length ? answers : ['?']).flatMap((answer) => open(id, answer).map(({ to }) => ({ to, answer }))), ...timers]
+  }
+  const nameOf = (id: string): string => g.nodes.get(id)?.name || (writes.includes(id) ? 'Ghi vào dữ liệu phòng ban' : issues.includes(id) ? 'Cấp văn bản' : id)
+  const wrong = unapprovedWays(g.start, waysFrom, [...writes, ...issues])
+  const problems = [...writes, ...issues].flatMap((id) => {
+    const ways = wrong.get(id) ?? [], write = writes.includes(id)
+    if (write && !ways.length && endsFrom(id).some((e) => outcomeOf(e) !== 'approved')) return [WRITE_PLACE]
+    return ways.map(({ passed }) => (passed ? unapprovedText(passed, id, nameOf) : write ? WRITE_PLACE : `Có đường tới bước "${nameOf(id)}" mà không qua bước duyệt nào`))
+  })
+  const form = new Map([...byTag(doc, NS.bpmn, 'startEvent'), ...byTag(doc, NS.bpmn, 'userTask')].map((e) => [e.getAttribute('id') as string,
+    new Map(byTag(e, NS.flowable, 'formProperty').filter((p) => p.getAttribute('writable') !== 'false').map((p) => [p.getAttribute('id') as string, p.getAttribute('name')]))]))
+  const fieldsOf = (id: string): string[] => (g.nodes.get(id)!.review ? [] : [...form.get(id)?.keys() ?? []])
+  const objects = dataObjects(doc)
+  const warnings = [...writes, ...issues].flatMap((id) => {
+    let used: Set<string> | null = null // a paper may print any value
+    if (writes.includes(id)) {
+      try { const w = parseWrite(objects[`ghi_${id}`]); used = writeUses([w.key.from, ...w.fields.flatMap((f) => f.from ?? [])], parseLookups(objects)) } catch { return [] } // validateBpmn says what is wrong with it
+    }
+    return rewrites([...g.nodes.keys()], waysFrom, fieldsOf, id).filter((r) => !used || used.has(r.field)).map((r) => rewriteText(r, form.get(r.step)!.get(r.field) || r.field, id, nameOf))
+  })
+  return { problems: [...paths, ...problems], warnings }
+}
+export const placeProblems = (doc: Document): string[] => placesOf(doc).problems
+export const placeWarnings = (doc: Document): string[] => placesOf(doc).warnings
+
 // A write block (Liên thông, luồng ghi): its ghi_<id> declaration, a registered source with those columns, values from the forms
-// or looked-up data, and a place after the last approval, leading only to an approved end.
+// or looked-up data. Where it may stand: placeProblems.
 function writeProblems(doc: Document, objects: Record<string, string>, { sources, known, problems, unresolved }: { sources: SourceRegistry; known: Set<string>; problems: string[]; unresolved: UnresolvedFn }): void {
   const tasks = byTag(doc, NS.bpmn, 'serviceTask').filter((t) => t.getAttributeNS(NS.flowable, 'topic') === 'ghi-du-lieu').map((t) => t.getAttribute('id') as string)
   for (const id of Object.keys(objects)) if (id.startsWith('ghi_') && !tasks.includes(id.slice(4))) problems.push(`dataObject "${id}" không thuộc bước ghi dữ liệu nào`)
   if (!tasks.length) return
-  const g = flowGraph(doc)
-  // Reachable from the start without passing a review: the walk stops at each review step.
-  const early = new Set<string | null>([g.start])
-  for (const queue = [g.start]; queue.length;) {
-    const id = queue.shift()!
-    if (id !== g.start && g.nodes.get(id)?.review) continue
-    for (const t of g.next.get(id) ?? []) if (!early.has(t)) { early.add(t); queue.push(t) }
-  }
-  const endsFrom = (id: string): string[] => {
-    const seen = new Set<string>([id])
-    for (const queue = [id]; queue.length;) for (const t of g.next.get(queue.shift()!) ?? []) if (!seen.has(t)) { seen.add(t); queue.push(t) }
-    return [...seen].filter((x) => g.nodes.get(x)?.kind === 'endEvent')
-  }
   for (const id of tasks) {
     let w: WriteDecl
     try { w = parseWrite(objects[`ghi_${id}`]) } catch (e) { problems.push(`ghi_${id}: ${(e as Error).message}`); continue }
-    if (early.has(id) || endsFrom(id).some((e) => outcomeOf(e) !== 'approved')) problems.push(WRITE_PLACE)
     for (const v of [w.key.from, ...w.fields.filter((f) => f.from).map((f) => f.from!)]) {
       if (!known.has(v)) problems.push(`ghi_${id}: biến "${v}" không phải mục biểu mẫu hay dữ liệu tra cứu của quy trình`)
     }
@@ -597,8 +649,8 @@ function writeProblems(doc: Document, objects: Record<string, string>, { sources
 }
 
 export function validateBpmn(xml: unknown, sources: SourceRegistry, templates: readonly string[] = availableTemplates(), approvers: Map<string, string[]> = new Map(), plugins: Map<string, PluginManifest> | null = new Map()): BpmnValidationContext {
-  const { problems, context } = readBpmn(xml, sources, templates, approvers, plugins)
-  if (problems.length) fail(problems)
+  const { problems, places, context } = readBpmn(xml, sources, templates, approvers, plugins)
+  if (problems.length + places.length) fail([...problems, ...places])
   return context
 }
 

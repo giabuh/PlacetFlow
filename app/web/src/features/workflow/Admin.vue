@@ -19,10 +19,11 @@ import TacDong from '../thay-doi/TacDong.vue'
 import { processTitle, roleName, type RoleCatalogItem } from '../../layout/nav.ts'
 import { processHealth } from './admin-health.ts'
 import { adminRows, canvasOf, releaseOf, type AdminRow, type StudioRow } from './admin-apps.ts'
-import { newDraft, dropNewDraft } from '../canvas/model/session.ts'
+import { dropDraft, newDraftBase } from '../canvas/model/session.ts'
+import { draftsAt } from '../canvas/model/draft-slots.ts'
 
 type CallApi = <T = unknown>(path: string) => Promise<T>
-type LeftoverDraft = { graph: { process: { name?: string } } }
+type LeftoverDraft = ReturnType<typeof draftsAt>[number]
 type ServerDraft = NhapListResponse['items'][number]
 type ImpactModal = { name: string; result: ThayDoiImpactResponse | null; error: string }
 type StuckModal = { key: string; name: string; items: DeadLettersResponse | null; error: string }
@@ -43,16 +44,17 @@ async function loadStudio() {
 }
 const open = (row: AdminRow, view: 'flow' | 'app') => navigate(...canvasOf(row, view))
 
-// A leftover canvas draft is asked about here, before the canvas opens. Closing the dialog stays on the list.
+// A leftover canvas draft is asked about here, before the canvas opens. Closing the dialog stays on the list. Several are listed by the canvas.
 const leftover = ref<LeftoverDraft | null>(null)
 const storage = (() => { try { return localStorage } catch { return null } })()
 const create = () => {
-  const draft = newDraft(storage!, props.username) as LeftoverDraft | null
-  if (draft) leftover.value = draft
+  const drafts = draftsAt(storage, newDraftBase(props.username))
+  if (drafts.length === 1) leftover.value = drafts[0]
   else navigate('canvas')
 }
 const resume = () => { leftover.value = null; navigate('canvas', {}, { nhap: 'tiep' }) }
-const discard = () => { dropNewDraft(storage!, props.username); leftover.value = null; navigate('canvas') }
+const discard = () => { dropDraft(storage!, leftover.value!.key); leftover.value = null; navigate('canvas') }
+const later = () => { leftover.value = null; navigate('canvas', {}, { nhap: 'moi' }) }
 
 // A process that declares no managing group (quanLyNhom) can be changed by every process administrator. Until the role
 // list arrives the cell stays empty, so a role code never shows before its label.
@@ -83,6 +85,10 @@ const openImpact = (row: AdminRow) => run('Đang tải…', async () => {
   }
 })
 
+// Why the next publication would refuse what runs now (deployed before the rule). Nothing is changed here; the canvas is where it is put right.
+const refused = ref<AdminRow | null>(null)
+const putRight = () => { const row = refused.value!; refused.value = null; open(row, 'flow') }
+
 // Stuck automated steps (Flowable dead-letter jobs) of one process: inspect failing step and retry it.
 const stuck = ref<StuckModal | null>(null) // { key, name, items, error }
 const openStuck = (row: AdminRow) => run('Đang tải…', async () => {
@@ -103,7 +109,6 @@ const retryStuck = (job: DeadLetterJob) => run('Đang thử chạy lại…', as
 
 const columns = [
   { key: 'name', label: 'Tên', primary: true, class: 'w-full min-w-40 wrap-anywhere' },
-  { key: 'kind', label: 'Loại' },
   { key: 'health', label: 'Tình trạng' },
   { key: 'managers', label: 'Nhóm quản lý' },
   { key: 'version', label: 'Phiên bản' },
@@ -133,18 +138,16 @@ watch(inject(RELOAD)!, load)
         <template #cell-name="{ row }">
           <span class="font-medium">{{ processTitle(row) }}</span>
           <span class="block font-mono text-micro text-fog"><span class="sr-only">Mã {{ t('quyTrinh') }} </span>{{ row.key }}</span>
-        </template>
-        <template #cell-kind="{ row }">
-          <span class="block">{{ row.pages === null ? T('quyTrinh') : 'Ứng dụng' }}</span>
-          <span v-if="row.pages !== null" class="block text-micro text-fog">{{ row.pages ? `${row.pages} trang tự sắp xếp` : 'Trang tạo sẵn' }}</span>
+          <span class="block text-micro text-fog">{{ row.pages === null ? T('quyTrinh') : `Ứng dụng · ${row.pages ? `${row.pages} trang tự sắp xếp` : 'Trang tạo sẵn'}` }}</span>
         </template>
         <template #cell-version="{ row }"><span class="inline-block max-w-44 whitespace-normal md:min-w-24" :class="row.draft && 'text-amber'">{{ releaseOf(row) }}</span><span v-if="row.deployedAt && !row.draft" :title="dateTime(row.deployedAt)" class="block text-micro text-fog">{{ date(row.deployedAt) }}</span></template>
         <template #cell-running="{ row }">{{ row.draft && !row.running ? '—' : row.running }}</template>
         <template #cell-managers="{ row }"><span class="inline-block max-w-44 min-w-36 whitespace-normal">{{ managersOf(row) }}</span></template>
-        <template #cell-health="{ row }"><span v-if="row.version === null">—</span><UiBadge v-else :tone="processHealth(row).tone">{{ processHealth(row).text }}</UiBadge></template>
+        <template #cell-health="{ row }"><span v-if="row.version === null">—</span><span v-else class="inline-flex flex-col items-start gap-1"><UiBadge :tone="processHealth(row).tone">{{ processHealth(row).text }}</UiBadge><UiBadge v-if="row.refusals" tone="wait">Cần sửa</UiBadge></span></template>
         <template #cell-open="{ row }">
           <span class="flex flex-wrap gap-x-3 gap-y-1 md:min-w-60">
             <UiButton v-if="(row.health?.deadLetters as number) > 0" variant="link" :disabled="!!busy" @click="openStuck(row)">Việc bị kẹt<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
+            <UiButton v-if="row.refusals" variant="link" @click="refused = row">Xem điểm cần sửa<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
             <UiButton variant="link" @click="open(row, 'flow')">{{ T('quyTrinh') }}<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
             <UiButton variant="link" @click="open(row, 'app')">Giao diện<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
             <UiButton v-if="row.version !== null" variant="link" :disabled="!!busy" @click="openImpact(row)">Tác động<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
@@ -163,8 +166,17 @@ watch(inject(RELOAD)!, load)
         </template>
       </UiTable>
     </UiPanel>
-    <UiDialog v-if="leftover" open title="Có bản nháp chưa triển khai" :description="`Bản nháp “${leftover.graph.process.name || `${T('quyTrinh')} chưa đặt tên`}” vẽ dở chưa triển khai. Bỏ bản nháp thì không lấy lại được.`"
-      confirm-label="Vẽ tiếp bản nháp" extra-label="Bỏ nháp, tạo mới" @close="leftover = null" @confirm="resume" @extra="discard" />
+    <UiDialog v-if="leftover" open title="Có bản nháp chưa triển khai" :description="`Bản nháp “${leftover.draft.graph!.process.name || `${T('quyTrinh')} chưa đặt tên`}” vẽ dở chưa triển khai. Bỏ bản nháp thì không lấy lại được.`"
+      confirm-label="Vẽ tiếp bản nháp" extra-label="Bỏ nháp, tạo mới" @close="leftover = null" @confirm="resume" @extra="discard">
+      <p v-if="leftover.draft.at" class="text-small text-slate">Lưu lúc {{ dateTime(leftover.draft.at as number) }}</p>
+      <UiButton id="leftover-later" variant="link" class="self-start" @click="later">Để lại, tạo mới</UiButton>
+    </UiDialog>
+    <UiDialog v-if="refused" open wide :title="`Điểm cần sửa: ${processTitle(refused)}`" :description="`Bản đang dùng vẫn chạy như cũ. Lần phát hành sau sẽ bị từ chối cho tới khi ${t('quyTrinh')} được sửa.`"
+      confirm-label="Mở trên khung vẽ" cancel-label="Đóng" @close="refused = null" @confirm="putRight">
+      <ul class="flex flex-col gap-2">
+        <li v-for="why in refused.refusals" :key="why" class="rounded-card border border-ash p-3 text-small wrap-anywhere">{{ why }}</li>
+      </ul>
+    </UiDialog>
     <UiDialog :open="!!impact" wide info :title="impact ? `Tác động: ${impact.name}` : ''" description="Phiên bản đang chạy so với phiên bản trước." @close="impact = null">
       <UiAlert v-if="impact?.error" tone="wait">{{ impact.error }}</UiAlert>
       <TacDong v-else-if="impact?.result" :result="impact.result" canvas-link />

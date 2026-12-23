@@ -6,6 +6,7 @@ import type { Ctx } from '../index.ts'
 import type { AuthUser } from '../infra/platform.ts'
 import type { AdminProcessRow, AdminProcessesResponse, DeadLettersResponse, DeployProcessResponse, FlowGraphJson, FlowableJob, FlowablePage, FlowableProcessDefinition, PackageXmlFile, PreviewProcessResponse, RetryDeadLetterResponse, RoleRow, SourceRegistry } from './types.ts'
 import { HttpError } from '../errors.ts'
+import { newestDefinitions } from './newest.ts'
 import { isSystemProcess } from './system.ts'
 import { processName } from './forms.ts'
 import { parseXml, byTag, dataObjects, NS } from './bpmn.ts'
@@ -13,7 +14,7 @@ import { endWarnings, flowGraph, graphJson } from './progress.ts'
 import { manages } from './ownership.ts'
 import { loadSources } from '../sources/lookup.ts'
 import { deployPackage, pluginsFor, checkPackageFiles, uploadedFiles, latestIsSame } from './deploy.ts'
-import { validatePackage } from './validate.ts'
+import { placeProblems, placeWarnings, validatePackage } from './validate.ts'
 import { checkUploadedSpec } from '../builder/routes.ts'
 import { checkGraphShape } from '../canvas/check.ts'
 import { availableTemplates } from './templates.ts'
@@ -44,8 +45,8 @@ async function refuseUnknownGroups(svc: string, bpmn: string): Promise<void> {
 app.get('/api/admin/processes', async (req): Promise<AdminProcessesResponse> => {
   requireAdmin(req.user)
   const svc = await bffToken()
-  const defs = await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name') as FlowablePage<FlowableProcessDefinition>
-  const rows = await Promise.all((await definitionsInUse(gw, svc, defs.data, req.log)).filter((d) => !isSystemProcess(d.key)).map(async (d): Promise<AdminProcessRow | null> => {
+  const defs = await newestDefinitions(gw, svc)
+  const rows = await Promise.all((await definitionsInUse(gw, svc, defs, req.log)).filter((d) => !isSystemProcess(d.key)).map(async (d): Promise<AdminProcessRow | null> => {
     const doc = await definitionXml(svc, d.id)
     const managers = managersOf(await definitionXml(svc, managersFrom(d)))
     if (!manages(req.user.roles, managers)) return null
@@ -55,8 +56,10 @@ app.get('/api/admin/processes', async (req): Promise<AdminProcessesResponse> => 
       processHealth(svc, req.log, d.key),
     ])
     const workspace = workspaceOf(dataObjects(doc))
+    let refusals: string[] = []
+    try { refusals = [...new Set(placeProblems(doc))] } catch (err) { req.log.warn({ err, key: d.key }, 'the way to a write or an issue could not be read') }
     return { key: d.key, name: processName(d), version: d.version, deployedAt: dep.deploymentTime, running: running.total, managers,
-      hasSpec: byTag(doc, NS.spec, 'spec').length > 0, health, ...(workspace && { app: { pages: workspace.pages.length } }) }
+      hasSpec: byTag(doc, NS.spec, 'spec').length > 0, health, ...(workspace && { app: { pages: workspace.pages.length } }), ...(refusals.length && { refusals }) }
   }))
   return rows.filter(Boolean) as AdminProcessRow[]
 })
@@ -76,8 +79,10 @@ app.post('/api/admin/processes', { bodyLimit: 3 * 1024 * 1024 }, async (req): Pr
   // Also for a file already live: sending it again is how an owner reopens a register they had closed to it.
   if (bpmn) await allowPackageLink(gw, svc, req.user, bpmn)
   const same = bpmn && await latestIsSame(gw, svc, checked.files.map((f) => ({ name: f.name, xml: f.xml })))
-  const warnings = bpmn ? endWarnings(flowGraph(parseXml(bpmn))) : []
-  if (same) return { ...same, specStripped: checked.specStripped, warnings }
+  const uploaded = bpmn ? parseXml(bpmn) : null
+  const warnings = uploaded ? [...placeWarnings(uploaded), ...endWarnings(flowGraph(uploaded))] : []
+  // Already live, so nothing refuses it here: say what the next change of it will be refused for.
+  if (same) return { ...same, specStripped: checked.specStripped, warnings: [...new Set(placeProblems(uploaded!))].map((p) => `Lần phát hành sau sẽ bị từ chối: ${p}`).concat(warnings) }
   const result = await deployPackage(gw, svc, checked.files, sources)
   req.log.info({ key: result.key, by: req.user.username, specStripped: checked.specStripped }, 'process uploaded')
   return { ...result, specStripped: checked.specStripped, warnings }
@@ -129,7 +134,7 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
     req.log.warn({ err }, 'canvas could not read an uploaded package')
   }
   return { ok: true, key, name, replaces: current ? { version: current.version, running } : null, specStripped: checked.specStripped,
-    opensInCanvas, warnings: [...warnings, ...endWarnings(flowGraph(doc))], steps, graph: graphJson(flowGraph(doc)) }
+    opensInCanvas, warnings: [...new Set([...warnings, ...placeWarnings(doc)]), ...endWarnings(flowGraph(doc))], steps, graph: graphJson(flowGraph(doc)) }
 })
 
 async function requireDeadLetterAccess(svc: string, user: AuthUser, key: unknown, { denyUnknown = false }: { denyUnknown?: boolean } = {}): Promise<FlowableProcessDefinition> {

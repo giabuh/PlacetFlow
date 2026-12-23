@@ -9,6 +9,7 @@ import type { GwOptions } from '../infra/platform.ts'
 import { HttpError } from '../errors.ts'
 import { readFileSync } from 'node:fs'
 import { SOURCES } from '../../test/support/test-sources.ts'
+import { bundleName } from '../workflow/deploy.ts'
 import { NOT_ADMIN } from '../workflow/ownership.ts'
 import { validateBpmn } from '../workflow/validate.ts'
 import { ORG_NAME, NATIONAL_HEADER, clearConfigCache } from '../org/config.ts'
@@ -738,6 +739,13 @@ test('an upload naming an approver group nobody has is refused; the same package
   assert.equal(again.json().unchanged, true)
   assert.equal(state.deployed, 1)
   assert.deepEqual(again.json().warnings, [])
+  // Live since before a rule: sending it again changes nothing, and says what the next change will be refused for.
+  const old = { files: [{ ...files.files[0]!, content: files.files[0]!.content.replace('<userTask id="ctsvReview"', '<userTask id="ctsvReview" default="x"').replace(/<placetflow:spec[^]*?<\/placetflow:spec>/, '') }, files.files[1]!] }
+  assert.notEqual(old.files[0]!.content, files.files[0]!.content)
+  bundle = bundleName('xac-nhan-sinh-vien', old.files.map((f) => ({ name: f.name, xml: f.content })))
+  const live = await call('/api/admin/processes', old)
+  assert.equal(live.json().unchanged, true, live.body)
+  assert.match(live.json().warnings.join(), /Lần phát hành sau sẽ bị từ chối.*mặc định/)
   files.files[0].content = files.files[0].content.replaceAll('"end-rejected"', '"khong-cap"')
   const odd = await call('/api/admin/processes', files)
   assert.equal(odd.statusCode, 200, odd.body)
@@ -949,7 +957,7 @@ const isQuery = (body: Record<string, unknown> | undefined, field: string) => Ob
 
 // The latest definitions are the given bundled processes, each answering with its own BPMN.
 const definitions = (keys: string[], more: (path: string, opts: WorkflowOpts) => unknown = () => undefined) => async (path: string, opts: WorkflowOpts) => {
-  if (path === '/workflow/repository/process-definitions?latest=true&size=100&sort=name') {
+  if (path === '/workflow/repository/process-definitions?latest=true&size=1000&sort=name') {
     return { total: keys.length, data: keys.map((key) => ({ id: `${key}:1:1`, key, name: NAMES[key], version: 1, deploymentId: `dep-${key}` })) }
   }
   if (opts.raw) {
@@ -1086,6 +1094,27 @@ test('administrators list only the processes their groups manage, with the manag
   assert.deepEqual(overview.json().table.map((r: { key: string }) => r.key), ['duyet-de-cuong'])
   const asked = state.paths.filter((p) => p.path === '/workflow/query/historic-process-instances' || p.path === '/workflow/query/tasks')
   assert.ok(asked.length > 0 && asked.every((p) => p.body!.processDefinitionKey === 'duyet-de-cuong'))
+})
+
+// Deployed before the rule about approvals: it runs on, and whoever manages it reads what the next publication would refuse.
+test('the admin list says which release in use would be refused today, only to its managers', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'qt.daotao', roles: ['quan-tri-quy-trinh', 'phong-dao-tao'], token: 'user' } })
+  const unattended = (xml: string) => xml.replace('</process>', '<serviceTask id="ghi" name="Ghi sổ" flowable:type="external-worker" flowable:topic="ghi-du-lieu"/><sequenceFlow id="lac" sourceRef="start" targetRef="ghi"/><sequenceFlow id="lac2" sourceRef="ghi" targetRef="end-approved"/></process>')
+  const keys = ['duyet-de-cuong', 'xac-nhan-sinh-vien']
+  const plain = definitions(keys, (path) => {
+    if (path.startsWith('/workflow/runtime/process-instances?processDefinitionKey=')) return { total: 0, data: [] }
+    if (path.startsWith('/workflow/repository/deployments/')) return { deploymentTime: '2026-10-01T00:00:00.000Z' }
+    if (path.startsWith('/workflow/management/deadletter-jobs?')) return { total: 0, data: [] }
+  })
+  state.route = async (path, opts) => { const found = await plain(path, opts); return opts.raw && typeof found === 'string' ? unattended(found) : found }
+  const rows = (await call('/api/admin/processes', undefined, 'GET')).json()
+  assert.deepEqual(rows.map((r: { key: string }) => r.key), ['duyet-de-cuong'])
+  // The way past the approval, and that it runs beside the approval.
+  assert.equal(rows[0].refusals.length, 2)
+  assert.match(rows[0].refusals.join(), /cùng lúc.*phải nằm sau bước duyệt/)
+  assert.deepEqual(state.writes.filter((w) => !w.path.startsWith('/workflow/query/')), [], 'reading changes nothing')
+  state.route = plain
+  assert.equal('refusals' in (await call('/api/admin/processes', undefined, 'GET')).json()[0], false)
 })
 
 test('the admin list adds stuck indicators: dead letters over every version, the oldest review task, and null on a failed read', async (t) => {
@@ -1405,7 +1434,7 @@ test('one unreadable BPMN is skipped with a warning; the catalog lists the other
   })
   const list = state.route
   state.route = async (path, opts) => {
-    if (path === '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name') {
+    if (path === '/workflow/repository/process-definitions?latest=true&suspended=false&size=1000&sort=name') {
       return { total: 3, data: ['hong', 'xac-nhan-sinh-vien', 'duyet-de-cuong'].map((key) => ({ id: `${key}:1:1`, key, name: NAMES[key] ?? 'Hỏng' })) }
     }
     return list(path, opts)
@@ -1485,6 +1514,20 @@ const LIBRARY_XML = `<?xml version="1.0" encoding="UTF-8"?>
 </definitions>`
 const LIBRARY_NAMELESS = LIBRARY_XML.replace('<process id="muon-phong-hoc" name="Mượn phòng học"', '<process id="muon-phong-khac"')
 
+test('the catalog lists every process, also beyond the first read', async (t) => {
+  const { state, call } = await fixture(t)
+  const all = Array.from({ length: 1030 }, (_, i) => ({ id: `viec-${i}:1:9`, key: `viec-${i}`, name: `Việc ${i}` }))
+  state.route = (path, opts) => {
+    if (path.startsWith('/workflow/repository/process-definitions?')) return { total: all.length, data: all.slice(0, Number(new URLSearchParams(path.split('?')[1]).get('size'))) }
+    if (opts.raw) return LIBRARY_XML
+    if (path.endsWith('/identitylinks')) return [{ type: 'candidate', group: 'sinh-vien', user: null }]
+    if (path.startsWith('/workflow/form/form-data?')) return { formProperties: [] }
+  }
+  const res = await call('/api/processes', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().map((p: { key: string }) => p.key), all.map((d) => d.key))
+})
+
 test('the catalog derives a new process from its BPMN alone: description, office, starters, steps, document, and a nameless one by key', async (t) => {
   assert.equal(validateBpmn(LIBRARY_XML, SOURCES).key, 'muon-phong-hoc')
   assert.equal(validateBpmn(LIBRARY_NAMELESS, SOURCES).key, 'muon-phong-khac')
@@ -1492,7 +1535,7 @@ test('the catalog derives a new process from its BPMN alone: description, office
   const xml: Record<string, string> = { 'muon-phong-hoc:1:9': LIBRARY_XML, 'muon-phong-khac:1:9': LIBRARY_NAMELESS }
   const form = [{ id: 'title', name: 'Mục đích', type: 'string', writable: true, required: true }, { id: 'soNguoi', name: 'Số người', type: 'long', writable: true, required: true }]
   state.route = (path, opts) => {
-    if (path === '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name') {
+    if (path === '/workflow/repository/process-definitions?latest=true&suspended=false&size=1000&sort=name') {
       return { total: 2, data: [{ id: 'muon-phong-khac:1:9', key: 'muon-phong-khac', name: null }, { id: 'muon-phong-hoc:1:9', key: 'muon-phong-hoc', name: 'Mượn phòng học' }] }
     }
     const id = Object.keys(xml).find((k) => path.includes(`/process-definitions/${encodeURIComponent(k)}/`) || path.endsWith(`processDefinitionId=${encodeURIComponent(k)}`))
@@ -1688,10 +1731,10 @@ test('request lists read every approved and rejected end id, and guide an approv
   const { state, call } = await fixture(t, {
     requests: [{ id: 1, process_instance_id: 'p1' }, { id: 2, process_instance_id: 'p2' }, { id: 3, process_instance_id: 'p3' }],
     histories: { p1: { endTime: '2026-10-26', endActivityId: 'end-rejected-2' }, p2: { endTime: '2026-10-26', endActivityId: 'end-approved-2' }, p3: { endTime: '2026-10-26', endActivityId: 'end-approved' } },
-    variablesByProcess: { p1: { initiator: 'sv1' }, p2: { initiator: 'sv1', documentId: 'doc1' }, p3: { initiator: 'sv1' } },
+    variablesByProcess: { p1: { initiator: 'sv1' }, p2: { initiator: 'sv1', documentId: 'doc1', approvalTrail: JSON.stringify([{ step: 'Duyệt', by: 'canbo', decision: 'duyet' }]) }, p3: { initiator: 'sv1' } },
   })
   let rows = (await call('/api/requests', undefined, 'GET')).json()
-  assert.deepEqual(rows.map((r: { status: string }) => r.status), ['Từ chối', 'Đã duyệt', 'Đã duyệt'])
+  assert.deepEqual(rows.map((r: { status: string }) => r.status), ['Từ chối', 'Đã duyệt', 'Hoàn thành'], 'nobody approved the last one')
   assert.match(rows[0].guidance.summary, /bị từ chối/)
   assert.equal(rows[1].guidance.nextAction, 'documents')
   assert.match(rows[2].guidance.summary, /chưa ghi nhận/, 'the bundled definition issues a document')
@@ -1701,8 +1744,10 @@ test('request lists read every approved and rejected end id, and guide an approv
   assert.equal(rows[1].guidance.nextAction, 'documents')
 })
 
-test('the timeline of a request ending at end-approved-2 reads approved', async (t) => {
-  const { call } = await fixture(t, { histories: { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', endTime: '2026-10-31T02:00:00.000Z', endActivityId: 'end-approved-2' } } })
+test('the timeline of a request ending at end-approved-2 reads approved once a review step decided, finished otherwise', async (t) => {
+  const { state, call } = await fixture(t, { histories: { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', endTime: '2026-10-31T02:00:00.000Z', endActivityId: 'end-approved-2' } } })
+  assert.equal((await call('/api/requests/p1/timeline', undefined, 'GET')).json().status, 'Hoàn thành')
+  state.vars = { ...state.vars, approvalTrail: JSON.stringify([{ step: 'Duyệt', by: 'canbo', at: '2026-10-31T01:00:00.000Z', decision: 'duyet' }]) }
   assert.equal((await call('/api/requests/p1/timeline', undefined, 'GET')).json().status, 'Đã duyệt')
 })
 
