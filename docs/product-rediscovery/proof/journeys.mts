@@ -129,6 +129,7 @@ try {
   await capture(page, 'da-chon-nhom')
   await button('Tạo bản nháp').click()
   await dialog().waitFor({ state: 'detached' })
+  await seen('Mới lưu trong trình duyệt')
   await capture(page, 'ban-nhap')
   // One more thing to fill in on the first form, dragged between two others: a file.
   const drag = async (from: import('playwright').Locator, to: import('playwright').Locator, at: number) => {
@@ -137,8 +138,7 @@ try {
     await page.mouse.down()
     await page.mouse.move(b.x + 80, b.y + at, { steps: 12 })
   }
-  const block = (name: string) => page.locator('.vue-flow__node').filter({ hasText: name }).first()
-  await block('Báo hỏng').click({ position: { x: 40, y: 40 } })
+  await page.locator('.vue-flow__node').getByText('Báo hỏng', { exact: true }).click()
   await button(/Thiết lập$/).click()
   await capture(page, 'bieu-mau')
   const kinds = dialog().getByRole('button', { name: 'Thêm ô Tệp' })
@@ -151,26 +151,21 @@ try {
   await capture(page, 'muc-moi')
   await button('Đóng').click()
 
-  // The machines of the register, linked to the application.
+  // Every case is about one machine of the register: which register, which field holds the code, and the name fills itself in.
   await button('Giao diện').click()
   await capture(page, 'giao-dien')
   await button('Thiết lập ứng dụng').click()
-  await dialog().getByLabel('Máy móc ' + run).check()
-  await capture(page, 'thiet-lap-ung-dung')
+  await button('Chọn sổ').click()
+  await capture(page, 'chon-so')
+  await dialog().getByRole('button', { name: new RegExp('Máy móc ' + run) }).click()
+  await dialog().getByRole('combobox', { name: /Mục chứa mã/ }).click()
+  await page.getByRole('option', { name: 'Mã thiết bị' }).click()
+  await capture(page, 'noi-so')
+  await seen('Cột này bắt buộc. Chọn mục để điền vào.')
   await button('Xong').click()
-  // Every case is about one machine of it. No screen does this yet: docs/guides/ADD_A_PROCESS.md has it written as text.
-  await button('Quy trình').first().click()
-  await button('Sửa JSON').click()
-  const text = field('JSON khung vẽ')
-  const graph = JSON.parse(await text.inputValue())
-  graph.process.workspace.record = { register: graph.process.workspace.registers[0], code: 'assetCode', columns: { 0: 'title' } }
-  await text.fill(JSON.stringify(graph, null, 2))
-  await button('Kiểm tra thay đổi').click()
-  await button('Áp dụng thay đổi').click()
   await dialog().waitFor({ state: 'detached' })
 
   // A page changed by dragging: a line of advice above everything else.
-  await button('Giao diện').click()
   await page.getByRole('tab', { name: 'Thêm khối' }).or(button('Thêm khối')).first().click()
   await capture(page, 'them-khoi')
   await drag(button(/Đoạn chữ/).first(), page.locator('[data-block="stats"]'), 14)
@@ -183,6 +178,22 @@ try {
 
   await button('Xuất bản').click()
   await dialog().waitFor()
+  // The name of the machine was left open above. The server refuses, and the way back leads to that very place.
+  await seen('Chọn trường cho cột bắt buộc “Tên máy”.')
+  assert.equal(await dialog().getByRole('button', { name: /^Xuất bản/ }).isDisabled(), true)
+  // One remark for a group, however many steps it has.
+  assert.equal(await dialog().getByRole('listitem').filter({ hasText: 'Tổ kỹ thuật ' + run }).count(), 1)
+  await dialog().getByText(/Tổ kỹ thuật .* \(4 bước\)/).waitFor()
+  await dialog().getByText(/Nhân viên xưởng .*không ai trong nhóm này tạo được hồ sơ/).waitFor()
+  await capture(page, 'chua-the-xuat-ban')
+  await button(/^Mở thiết lập/).click()
+  await dialog().getByRole('combobox', { name: /Cột “Tên máy”/ }).click()
+  await page.getByRole('option', { name: 'Thiết bị', exact: true }).click()
+  await capture(page, 'noi-so-du')
+  await button('Xong').click()
+  await dialog().waitFor({ state: 'detached' })
+  await button('Xuất bản').click()
+  await seen('Có thể xuất bản.')
   await capture(page, 'xem-lai-xuat-ban')
   await dialog().getByRole('button', { name: /^Xuất bản/ }).click()
   await dialog().waitFor({ state: 'detached' })
@@ -204,12 +215,13 @@ try {
   await capture(page, 'chi-giao-dien')
   await dialog().getByRole('button', { name: /^Xuất bản/ }).click()
   await dialog().waitFor({ state: 'detached' })
+  // The refused attempt was saved as number 1, so the releases are 2 and 3.
   await button('Phiên bản').click()
-  await button('Dùng lại bản 1').click()
-  await seen(/Không có việc nào của bản 1/)
+  await button('Dùng lại bản 2').click()
+  await seen(/Không có việc nào của bản 2/)
   await capture(page, 'dung-lai')
-  await button(/^Dùng bản 1 cho/).click()
-  await button('Dùng lại bản 2').waitFor()
+  await button(/^Dùng bản 2 cho/).click()
+  await button('Dùng lại bản 3').waitFor()
   await capture(page, 'da-quay-lai')
   await dialog().getByRole('button', { name: 'Đóng' }).first().click()
   await inMenu('Quản lý quy trình').click()
@@ -218,7 +230,7 @@ try {
   await capture(page, 'danh-sach-sau-quay-lai')
   await button('Tạo quy trình').click()
   await seen('Ứng dụng của bạn')
-  await button(/^Bảo trì thiết bị\s*Đang dùng bản 1$/).waitFor()
+  await button(/^Bảo trì thiết bị\s*Đang dùng bản 2$/).waitFor()
   await capture(page, 'ung-dung-cua-ban')
   await page.getByRole('link', { name: 'Cổng' }).or(page.getByRole('button', { name: 'Cổng' })).first().click()
   await link('Tạo ứng dụng').waitFor()
@@ -284,6 +296,9 @@ try {
     await page.locator('[data-block="records"]').getByText(name).click()
     await seen('Quá trình xử lý')
     await seen('Chạy êm')
+    // The history begins with the application's own word for sending.
+    await page.locator('main').getByText('Báo hỏng', { exact: true }).last().waitFor()
+    assert.equal(await page.getByText('Gửi đề nghị').count(), 0)
     await capture(page, 'nguoi-sua-xem-lai')
     page = senderPage
     await page.reload()
@@ -305,6 +320,16 @@ try {
   await button(/^Giao diện/).click()
   await page.locator('[data-block="text"]').waitFor()
   await capture(page, 'quan-tri-trang')
+
+  // Each case is kept with its machine; no second row was made for a code typed another way.
+  page = await signIn(people.admin, 1440)
+  await link('Sổ dữ liệu').click()
+  await seen('2 dòng')
+  await button(/MAY-01/).first().click()
+  await dialog().waitFor()
+  await page.waitForLoadState('networkidle')
+  await capture(page, 'so-ho-so-lien-quan')
+  assert.equal(await dialog().getByRole('listitem').filter({ hasText: 'Máy tiện số 1' }).filter({ hasText: 'Bảo trì thiết bị' }).count(), 1)
 
   assert.ok(answers > 50, 'the real server answered')
   assert.deepEqual(errors, [])

@@ -28,6 +28,7 @@ if (process.argv[2] === 'keys') {
 const dir = process.env.STACK_DIR!, stack = process.env.STACK!
 const docker = (...a: string[]) => execFileSync('docker', a, { encoding: 'utf8' }).trim()
 const inEngineDb = (q: string) => docker('exec', stack + '-db', 'psql', '-U', 'postgres', '-d', 'flowable', '-XAtc', q)
+const inAppDb = (q: string) => docker('exec', stack + '-db', 'psql', '-U', 'postgres', '-XAtc', q)
 const portOf = (part: string, port: number) => Number(docker('port', stack + '-' + part, port + '/tcp').split('\n')[0].split(':').pop())
 const until = async (what: string, ready: () => Promise<boolean>, seconds = 180) => {
   for (let i = 0; i < seconds * 4; i++) { if (await ready().catch(() => false)) return; await sleep(250) }
@@ -107,17 +108,22 @@ async function raw<T>(path: string, body?: unknown, method = body === undefined 
 
 // ---- The server process.
 let bff: ChildProcess | undefined, port = 0
+const freePort = async () => { const s = http.createServer(); await new Promise<void>((r) => s.listen(0, '127.0.0.1', r)); const { port } = s.address() as AddressInfo; await new Promise((r) => s.close(r)); return port }
 async function startServer(): Promise<void> {
-  if (!port) { const s = http.createServer(); await new Promise<void>((r) => s.listen(0, '127.0.0.1', r)); port = (s.address() as AddressInfo).port; await new Promise((r) => s.close(r)) }
+  port ||= await freePort()
+  bff = await launch(port, '/spool')
+}
+async function launch(port: number, spool: string): Promise<ChildProcess> {
   const out = openSync(dir + '/server.log', 'a')
   const { PATH, HOME } = process.env
-  bff = spawn(process.execPath, ['server/index.ts'], { cwd: new URL('../../../app', import.meta.url), stdio: ['ignore', out, out], env: { PATH, HOME, NODE_ENV: 'production', PORT: String(port), GATEWAY_URL: GATEWAY,
-    KEYCLOAK_URL: GATEWAY + '/auth', TOKEN_ISSUER: ISSUER, BFF_CLIENT_SECRET: 'x', USERS_CLIENT_SECRET: 'x', DEMO_DATA: 'false', ORG_NAME: 'Tổ chức thử', LLM_PROVIDER: 'ollama', LLM_URL: 'http://127.0.0.1:9/v1', EMBED_MODEL: '', HOP_DEN_SPOOL_DIR: dir + '/spool' } })
+  const server = spawn(process.execPath, ['server/index.ts'], { cwd: new URL('../../../app', import.meta.url), stdio: ['ignore', out, out], env: { PATH, HOME, NODE_ENV: 'production', PORT: String(port), GATEWAY_URL: GATEWAY,
+    KEYCLOAK_URL: GATEWAY + '/auth', TOKEN_ISSUER: ISSUER, BFF_CLIENT_SECRET: 'x', USERS_CLIENT_SECRET: 'x', DEMO_DATA: 'false', ORG_NAME: 'Tổ chức thử', LLM_PROVIDER: 'ollama', LLM_URL: 'http://127.0.0.1:9/v1', EMBED_MODEL: '', HOP_DEN_SPOOL_DIR: dir + spool } })
   await until('server', async () => (await fetch('http://127.0.0.1:' + port + '/healthz')).ok)
+  return server
 }
-async function stopServer(signal: 'SIGTERM' | 'SIGKILL'): Promise<void> {
-  if (!bff || bff.exitCode !== null || bff.signalCode !== null) return
-  const old = bff, gone = new Promise((r) => old.once('exit', r)), late = setTimeout(() => old.kill('SIGKILL'), 8000)
+async function stopServer(signal: 'SIGTERM' | 'SIGKILL', old = bff): Promise<void> {
+  if (!old || old.exitCode !== null || old.signalCode !== null) return
+  const gone = new Promise((r) => old.once('exit', r)), late = setTimeout(() => old.kill('SIGKILL'), 8000)
   old.kill(signal)
   await gone
   clearTimeout(late)
@@ -134,8 +140,8 @@ async function tokenOf(u: User): Promise<string> {
   return tokens.get(k)!
 }
 type Answer<T> = { status: number; body: T; text: string }
-async function call<T = Record<string, unknown>>(u: User, path: string, payload?: unknown, method = payload === undefined ? 'GET' : 'POST'): Promise<Answer<T>> {
-  const r = await fetch('http://127.0.0.1:' + port + '/api' + path, { method, headers: { connection: 'close', authorization: 'Bearer ' + await tokenOf(u), ...(payload !== undefined && { 'content-type': 'application/json' }) }, body: payload === undefined ? undefined : JSON.stringify(payload) })
+async function call<T = Record<string, unknown>>(u: User, path: string, payload?: unknown, method = payload === undefined ? 'GET' : 'POST', server = port): Promise<Answer<T>> {
+  const r = await fetch('http://127.0.0.1:' + server + '/api' + path, { method, headers: { connection: 'close', authorization: 'Bearer ' + await tokenOf(u), ...(payload !== undefined && { 'content-type': 'application/json' }) }, body: payload === undefined ? undefined : JSON.stringify(payload) })
   const text = await r.text()
   let body: unknown = null
   try { body = JSON.parse(text) } catch { /* a page or a file */ }
@@ -596,39 +602,74 @@ try {
     for (const who of [wh.sender, wh.manager]) { assert.equal(ok(await list(wh, who, '?q=hoan-tac')).total, 0); assert.equal((await record(wh, who, data[0].id)).status, 404) }
   })
 
-  await check('a submission without a register, sent again: one case, whatever happened to the first answer', async () => {
-    type Sent = { process_instance_id: string; code?: string }
+  // The same promise for an application that keeps no register: the submission is reserved in SQL 049 and its id is the business key.
+  type Sent = { process_instance_id: string; code?: string }
+  const plain = () => {
     const app = apps[2], also = apps[0], who: User = { name: app.sender.name, roles: [...app.sender.roles, ...also.sender.roles] }
     const body = (requestId = randomUUID(), to = app) => ({ processId: to.definition, requestId, values: fill(fieldsOf(startOf(to.graph)), 2, 'lai-' + requestId.slice(0, 8)) })
-    const runs = async (id: string) => (await historic({ processBusinessKey: id, includeProcessVariables: true, size: 100 })).data
-    const rows = (pid: string) => raw<unknown[]>('/data/requests?process_instance_id=eq.' + pid)
-    // One after the other, then both at once.
-    const a = body(), first = ok(await call<Sent>(who, '/requests', a)), second = ok(await call<Sent>(who, '/requests', a))
-    assert.equal(second.process_instance_id, first.process_instance_id)
-    assert.deepEqual([(await rows(first.process_instance_id)).length, (await runs(a.requestId)).map((h) => [h.id, h.businessKey])], [1, [[first.process_instance_id, a.requestId]]])
-    const b = body(), both = (await Promise.all([call<Sent>(who, '/requests', b), call<Sent>(who, '/requests', b)])).map((r) => ok(r).process_instance_id)
-    assert.equal(new Set(both).size, 1); assert.equal((await runs(b.requestId)).length, 1)
-    // The answer of the engine is lost.
+    const held = (request: string, person = who.name) => raw<{ id: string; run: string | null }[]>('/data/request_start?select=id,run&person=eq.' + person + '&request=eq.' + request)
+    // What the engine has for a submission, found by its title so that a wrong business key cannot hide a second case.
+    const runs = async (b: ReturnType<typeof body>) => (await historic({ variables: [{ name: 'title', value: b.values.title, operation: 'equals', type: 'string' }], size: 100 })).data
+    const once = async (b: ReturnType<typeof body>, pid: string) => {
+      const [mine] = await held(b.requestId), cases = await runs(b)
+      assert.deepEqual(cases.map((h) => [h.id, h.businessKey, h.deleteReason]), [[pid, mine.id, null]])
+      assert.deepEqual([mine.run, (await raw<unknown[]>('/data/requests?process_instance_id=eq.' + pid)).length], [pid, 1])
+    }
+    return { app, also, who, body, held, runs, once, press: (b: object, u = who, server = port) => call<Sent>(u, '/requests', b, 'POST', server) }
+  }
+  await check('without a register: the same submission twice, by others, for another process, and refused', async () => {
+    const { app, also, who, body, held, runs, once, press } = plain()
+    const a = body(), first = ok(await press(a)).process_instance_id
+    assert.equal(ok(await press(a)).process_instance_id, first); await once(a, first)
+    const theirs = await press(a, app.other)
+    assert.notEqual(ok(theirs).process_instance_id, first); assert.ok(!theirs.text.includes(first))
+    const total = async () => (await historic({ processDefinitionKey: also.key })).total, before = await total(), clash = await press(body(a.requestId, also))
+    assert.deepEqual([clash.status, clash.body.code, await total()], [409, 'record-conflict', before])
+    const { requestId: _, ...bare } = body(), none = ok(await press(bare)).process_instance_id
+    assert.equal((await historic({ processInstanceIds: [none] })).data[0].businessKey, null)
+    const definition = '/workflow/repository/process-definitions/' + encodeURIComponent(app.definition), b = body()
+    await raw(definition, { action: 'suspend', includeProcessInstances: false }, 'PUT')
+    const refused = await press(b)
+    await raw(definition, { action: 'activate', includeProcessInstances: false }, 'PUT')
+    assert.ok(refused.status >= 400 && refused.body.code !== 'start-uncertain', refused.text)
+    assert.deepEqual([await held(b.requestId), await runs(b)], [[], []])
+    await once(b, ok(await press(b)).process_instance_id)
+  })
+  await check('without a register: a lost answer, a server that dies, a start that never arrived', async () => {
+    const { body, held, runs, once, press } = plain()
     faults.push({ on: startOn, how: 'lose-answer', times: 1 })
-    const c = body(), lost = ok(await call<Sent>(who, '/requests', c))
-    assert.deepEqual((await runs(c.requestId)).map((h) => h.id), [lost.process_instance_id])
+    const a = body(); await once(a, ok(await press(a)).process_instance_id)
     assert.ok(faults.every((f) => !f.times)); faults.length = 0
-    // The case is there and its row is not, as when the server died in between.
-    const d = body(), { id: orphan } = await raw<{ id: string }>('/workflow/runtime/process-instances', { processDefinitionId: app.definition, businessKey: d.requestId, variables: [{ name: 'initiator', type: 'string', value: who.name }, { name: 'title', type: 'string', value: 'mồ côi' }] })
-    assert.equal((await rows(orphan)).length, 0)
-    assert.equal(ok(await call<Sent>(who, '/requests', d)).process_instance_id, orphan)
-    assert.equal((await rows(orphan)).length, 1)
-    // Somebody else's id is theirs; another process with the same id is refused; an undone case does not count.
-    const theirs = await call<Sent>(app.other, '/requests', a)
-    assert.notEqual(ok(theirs).process_instance_id, first.process_instance_id)
-    assert.ok(!theirs.text.includes(first.process_instance_id))
-    const before = (await historic({ processDefinitionKey: also.key })).total, clash = await call<Sent>(who, '/requests', body(a.requestId, also))
-    assert.deepEqual([clash.status, clash.body.code, (await historic({ processDefinitionKey: also.key })).total], [409, 'record-conflict', before])
-    const e = body(), { process_instance_id: gone } = ok(await call<Sent>(who, '/requests', e))
-    await raw('/workflow/runtime/process-instances/' + gone + '?deleteReason=loi', undefined, 'DELETE')
-    assert.notEqual(ok(await call<Sent>(who, '/requests', e)).process_instance_id, gone)
-    const { data: [shape] } = await historic({ processBusinessKey: a.requestId, includeProcessVariables: true, sort: 'startTime', order: 'desc', variables: [{ name: 'initiator', value: who.name, operation: 'equals', type: 'string' }] })
-    assert.deepEqual([shape.id, shape.businessKey, shape.deleteReason], [first.process_instance_id, a.requestId, null])
+    let died!: () => void
+    const dead = new Promise<void>((r) => { died = r }), b = body()
+    faults.push({ on: startOn, how: 'lose-answer', times: 1, hit: () => { bff!.kill('SIGKILL'); died() } })
+    await assert.rejects(press(b)); await dead; await stopServer('SIGKILL'); faults.length = 0
+    assert.deepEqual([(await runs(b)).length, (await held(b.requestId)).map((h) => h.run)], [1, [null]])
+    await startServer()
+    await once(b, ok(await press(b)).process_instance_id)
+    faults.push({ on: startOn, how: 'unavailable', times: 1 })
+    const c = body(), unsure = await press(c), early = await press(c)
+    assert.deepEqual([unsure.status, unsure.body.code, early.status, early.body.code, (await runs(c)).length], [502, 'start-uncertain', 409, 'start-pending', 0])
+    faults.length = 0
+    inAppDb("update api.request_start set attempted_at = now() - interval '11 minutes' where request = '" + c.requestId + "'")
+    const late = await Promise.all([press(c), press(c), press(c)])
+    assert.ok(late.some((r) => r.status === 200) && late.every((r) => r.status === 200 || r.body.code === 'start-pending'), late.map((r) => r.text).join())
+    await once(c, ok(await press(c)).process_instance_id)
+  })
+  await check('without a register: ten presses at once on two servers, five times: one case each', async () => {
+    const { body, once, press } = plain(), second = await freePort(), other = await launch(second, '/spool2')
+    const answers = new Map<string, number>()
+    try {
+      for (let i = 0; i < 5; i++) {
+        const b = body(), all = await Promise.all(Array.from({ length: 10 }, (_, k) => press(b, undefined, k % 2 ? second : port)))
+        for (const r of all) { const k = r.status + ' ' + (r.body.code ?? ''); answers.set(k, (answers.get(k) ?? 0) + 1) }
+        assert.ok(all.every((r) => r.status === 200 || (r.status === 409 && r.body.code === 'start-pending')), all.map((r) => r.status + r.text).join())
+        const pid = ok(await press(b, undefined, second)).process_instance_id
+        assert.deepEqual([...new Set(all.filter((r) => r.status === 200).map((r) => r.body.process_instance_id))], [pid])
+        await once(b, pid)
+      }
+    } finally { await stopServer('SIGTERM', other) }
+    console.log('     answers: ' + [...answers].map(([k, n]) => n + ' x ' + k).join(', '))
   })
   await check('two people act on one task at the same moment, 40 times: one does it, the other is told, never "not sure"', async () => {
     const shapes = new Map<string, number>(), wrong: string[] = []
