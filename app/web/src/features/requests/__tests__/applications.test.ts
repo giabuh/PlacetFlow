@@ -8,7 +8,6 @@ import { defaultWorkspace } from '../../../../../server/studio/workspace.ts'
 import type { WorkspaceSummary } from '../../../../../server/workspaces/types.ts'
 import { APPLICATIONS, applicationsOf, nounOf } from '../applications.ts'
 import { NAVIGATE, REFRESH, RELOAD, ROUTE, RUN } from '../../../core/run.ts'
-import { processOptions } from '../inbox.ts'
 import { taskDetail } from '../../../../dev/fixtures.ts'
 
 const workspace = { ...defaultWorkspace(), subject: 'Phiếu nhập', create: 'Tạo phiếu nhập' }
@@ -37,12 +36,9 @@ test('only a process that declares a workspace is an application, and only one t
   assert.equal(applicationsOf([process('x', 'X', { workspace: defaultWorkspace() })], [], []).get('x')!.create, 'Gửi đề nghị')
 })
 
-test('inbox: an application opens itself, names its cases, and a plain process keeps its way in', async () => {
-  const { page, went } = await mount('Tasks.vue', { tasks: [task('1', 'nhap-kho'), task('2', 'nghi-phep'), task('3', 'nhap-kho', { title: undefined })], handled: [] })
-  assert.equal(page.need('open-app-nhap-kho').props.href, '#/ung-dung/nhap-kho')
-  assert.match(page.text, /Phiếu nhập/, 'a hidden title reads as the subject')
-  await page.click('open-work-nghi-phep')
-  assert.deepEqual(went.at(-1), ['workbench', {}, { mot: 'nghi-phep' }])
+test('inbox: a hidden title reads as the subject of the application', async () => {
+  const { page } = await mount('Tasks.vue', { tasks: [task('1', 'nhap-kho'), task('2', 'nghi-phep'), task('3', 'nhap-kho', { title: undefined })], handled: [] })
+  assert.match(page.text, /Phiếu nhập/)
 })
 
 test('inbox filtered to an application: its words in the search, the empty list and the way into it', async () => {
@@ -52,11 +48,6 @@ test('inbox filtered to an application: its words in the search, the empty list 
   const plain = await mount('Tasks.vue', { tasks: [], handled: [] }, { known: new Map() })
   assert.match(plain.page.text, /Không có việc nào đang chờ bạn/)
   assert.equal(plain.page.el('open-app') == null, true)
-})
-
-test('the filter says "ứng dụng" only when everything listed is one', () => {
-  assert.equal(processOptions([task('1', 'nhap-kho')], '')[0]!.label, 'Tất cả ứng dụng (1)')
-  assert.equal(processOptions([task('1', 'nhap-kho'), task('2', 'nghi-phep')], '')[0]!.label, 'Tất cả quy trình (2)')
 })
 
 test('catalog: an application begins with its own verb, inside it', async () => {
@@ -92,26 +83,8 @@ test('tracking: a link into the application, and only there', async () => {
   assert.equal(plain.page.el('track-open-app') == null, true)
 })
 
-test('the focused list of one application uses its label to create and leads into it', async () => {
-  const { page, went } = await mount('Workbench.vue', { tasks: [], processes: [store], requests: [], loaded: true, error: '' }, { query: { mot: 'nhap-kho' } })
-  assert.match(page.text, /Không có phiếu nhập nào đang chờ bạn/)
-  assert.equal(page.need('open-app').props.href, '#/ung-dung/nhap-kho')
-  await page.click('work-create')
-  assert.deepEqual(went.at(-1), ['appPage', { key: 'nhap-kho', page: 'create' }])
-})
-
-test('the focused list names the cases and opens them in the application; a plain process keeps tracking', async () => {
-  const requests = [request('p1', 'nhap-kho'), request('p2', 'nghi-phep')]
-  const own = await mount('Workbench.vue', { tasks: [], processes: [store], requests, loaded: true, error: '' }, { query: { mot: 'nhap-kho' } })
-  assert.match(own.page.text, /Phiếu nhập của tôi/)
-  assert.ok(own.page.find((p) => p.href === '#/ung-dung/nhap-kho/ho-so/p1'))
-  const plain = await mount('Workbench.vue', { tasks: [], processes: [leave], requests, loaded: true, error: '' }, { query: { mot: 'nghi-phep' } })
-  assert.match(plain.page.text, /Đề nghị của tôi/)
-  assert.ok(plain.page.find((p) => String(p.href).startsWith('#/de-nghi/p2')))
-})
-
 test('a list that never arrived is not called empty', async () => {
-  for (const [file, props] of [['Tasks.vue', { tasks: [], handled: [] }], ['MyRequests.vue', { requests: [] }], ['Catalog.vue', { processes: [] }], ['Workbench.vue', { tasks: [], processes: [], requests: [], error: '' }]] as const) {
+  for (const [file, props] of [['Tasks.vue', { tasks: [], handled: [] }], ['MyRequests.vue', { requests: [] }], ['Catalog.vue', { processes: [] }]] as const) {
     const failed = (await mount(file, { ...props, loaded: false, failed: 'Nền tảng từ chối yêu cầu' })).page.text
     assert.match(failed, /Chưa tải được .*: Nền tảng từ chối yêu cầu/, file)
     assert.match(failed, /Thử lại/, file)
@@ -120,29 +93,6 @@ test('a list that never arrived is not called empty', async () => {
     assert.match(waiting, /Đang tải/, file)
     assert.doesNotMatch(waiting, /Thử lại/, file)
   }
-})
-
-test('a long group shows its first 20, the open one included, and more on request', async () => {
-  const tasks = Array.from({ length: 45 }, (_, i) => task('v' + i, 'nhap-kho'))
-  const props = { tasks, processes: [store], requests: [], loaded: true, error: '' }
-  const rows = (page: { el: (id: string) => unknown; text: string }) => page.text.match(/Lô v\d+/g)!.length
-  const { page } = await mount('Workbench.vue', props, { query: { mot: 'nhap-kho' } })
-  assert.match(page.text, /45 việc/)
-  assert.equal(rows(page), 20)
-  await page.click('more-nhap-kho')
-  assert.equal(rows(page), 40)
-  await page.click('more-nhap-kho')
-  assert.equal(rows(page), 45)
-  assert.equal(page.el('more-nhap-kho') == null, true)
-  const opened = await mount('Workbench.vue', props, { query: { mot: 'nhap-kho', kieu: 'panel', viec: 'v30' } })
-  assert.ok(opened.page.find((p) => p['data-job'] === 'v30'))
-  assert.equal(opened.page.need('more-nhap-kho').props.disabled, true, 'locked like the rows while a task is open')
-  const at30 = ref({ name: 'workbench', params: {}, query: { mot: 'nhap-kho', kieu: 'panel', viec: 'v30' } as Record<string, string> })
-  const closing = await mountSfc('features/requests/Workbench.vue', { busy: '', ...props, provide: { [NAVIGATE]: () => {}, [ROUTE]: at30, [APPLICATIONS]: ref(apps) } } as Parameters<typeof mountSfc>[1])
-  await closing.settle()
-  at30.value = { ...at30.value, query: { mot: 'nhap-kho', kieu: 'panel', viec: 'v0' } }
-  await closing.settle()
-  assert.ok(closing.find((p) => p['data-job'] === 'v30'), 'still listed once it is no longer the open one, so the focus can return to it')
 })
 
 test('an open task calls the case what its application calls it', async () => {
@@ -162,14 +112,14 @@ test('a list that failed after it was read once keeps its last answer, and says 
 test('what the person handled opens where the server says it may, finished or not, and older ones come on request', async () => {
   const row = (id: string, over: object = {}) => ({ processInstanceId: id, process: 'Nhập kho', title: 'Lô ' + id, decision: 'duyet', decidedAt: '2026-12-01T00:00:00Z', waitingFor: null, ending: 'Đã duyệt', endedAt: '2026-12-02T00:00:00Z', escalation: null, issueError: null, href: '#/ung-dung/nhap-kho/ho-so/' + id, ...over })
   let more = 0
-  const { page } = await mount('Tasks.vue', { tasks: [], handled: [row('a'), row('b', { ending: null, waitingFor: 'Kế toán duyệt', href: null })], handledTotal: 30, handledMore: true, onMoreHandled: () => { more++ } })
-  assert.match(page.text, /Đã xử lý \(30\)/)
+  const { page } = await mount('Tasks.vue', { tasks: [], handled: [row('a'), row('b', { ending: null, waitingFor: 'Kế toán duyệt', href: null })], handledTotal: 30, handledMore: true, onMoreHandled: () => { more++ } }, { query: { xem: 'da-xu-ly' } })
+  assert.match(page.text, /Đã xử lý30/)
   assert.ok(page.find((p) => p.href === '#/ung-dung/nhap-kho/ho-so/a'))
   assert.ok(!page.find((p) => String(p.href).endsWith('/b')), 'no address, no link')
   assert.match(page.text, /Đã duyệt/)
   assert.match(page.text, /Chờ Kế toán duyệt/)
   await page.click('handled-more')
   assert.equal(more, 1)
-  const { page: whole } = await mount('Tasks.vue', { tasks: [], handled: [row('a')], handledTotal: 30, handledMore: false })
+  const { page: whole } = await mount('Tasks.vue', { tasks: [], handled: [row('a')], handledTotal: 30, handledMore: false }, { query: { xem: 'da-xu-ly' } })
   assert.equal(whole.el('handled-more'), null, 'nothing older to read')
 })

@@ -13,7 +13,7 @@ const open = (role, path) => page.goto(base + '/?as=' + role + '&instant&intake#
 const button = name => page.getByRole('button', {name})
 const check = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
 try {
-  for (const path of ['quy-trinh','bang-cong-viec','viec']) {
+  for (const path of ['quy-trinh','viec']) {
     await open('ctsv', path)
     await button(/Ghi danh học viên/).first().click()
     await page.locator('#enroll-phone:enabled').waitFor()

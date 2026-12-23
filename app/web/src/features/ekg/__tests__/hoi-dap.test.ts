@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// The Hỏi đáp page and the "similar requests" section of the impact panel (server-rendered strings, never fake DOM nodes).
+// The Hỏi đáp page (server-rendered strings, never fake DOM nodes).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderSfc } from '../../../../dev/render-sfc.mts'
 import * as F from '../../../../dev/fixtures.ts'
-import { hoiDapAnswer, similarRequests, impact } from '../../../../dev/fixtures.ts'
+import { hoiDapAnswer } from '../../../../dev/fixtures.ts'
 import { errorText } from '../hoi-dap.ts'
 
 test('before any question: empty state, labelled box with the counter, a disabled Hỏi and the three examples', async () => {
@@ -44,19 +44,6 @@ test('error wording: the server sentence, the 429 sentence, else a generic one',
   assert.equal(errorText({ status: 400, body: { message: 'Hãy nhập câu hỏi từ 3 đến 500 ký tự' } }), 'Hãy nhập câu hỏi từ 3 đến 500 ký tự')
   assert.equal(errorText({ status: 429 }), 'Bạn hỏi hơi nhanh, hãy đợi một phút rồi hỏi tiếp.')
   assert.match(errorText(new Error('x')), /thử lại sau/)
-})
-
-test('impact panel: similar requests with "giống 87%"; none when the search is off or empty', async () => {
-  const base = { impact: impact('task-tp2'), error: '', loading: false }
-  const html = await renderSfc('features/ekg/ImpactPanel.vue', { ...base, similar: similarRequests() })
-  assert.match(html, /Đề nghị có nội dung gần giống/)
-  assert.match(html, /giống 87%/)
-  assert.match(html, /In ấn tài liệu sự kiện cuối năm/)
-  assert.match(html, /21\.000\.000 đ/)
-  assert.match(html, />Đã duyệt</)
-  for (const similar of [{ items: similarRequests().items, search: 'off' }, { items: [], search: 'semantic' }, null]) {
-    assert.doesNotMatch(await renderSfc('features/ekg/ImpactPanel.vue', { ...base, similar }), /gần giống/)
-  }
 })
 
 test('the page is busy: Hỏi and the examples are disabled', async () => {

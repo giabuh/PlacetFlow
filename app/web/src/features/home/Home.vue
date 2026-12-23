@@ -6,13 +6,12 @@ import { computed, ref, type PropType } from 'vue'
 import type { SharedList } from '../../core/shared-list.ts'
 import type { WorkspaceSummary } from '../../../../server/workspaces/types.ts'
 import type { ProcessCatalogItem, RequestListItem } from '../../../../server/requests/types.ts'
-import type { WorkItem } from '../requests/workbench.ts'
 import { ago, shortDateTime } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
 import { t, T } from '../../core/terms.ts'
 import { initials, pages, processTitle, shown, type NavContext } from '../../layout/nav.ts'
 import { requestStatus, toneOf } from '../../ui/status.ts'
-import { senderName } from '../requests/inbox.ts'
+import { forMe, senderName, type WorkItem } from '../requests/inbox.ts'
 import { startHref } from '../requests/applications.ts'
 import { drafts, unfinished } from '../requests/start.ts'
 import ListProblem from '../../layout/ListProblem.vue'
@@ -42,7 +41,7 @@ const known = (list: { loaded: boolean; failed: string }) => list.loaded || !!li
 // What needs this person: what came back to them, then what they started to fill in, then the work of others.
 const ROWS = 5
 const requestOf = (row: WorkItem) => props.requests.value.find((r) => r.taskId === row.id)
-const waiting = computed(() => [...props.tasks.value].sort((a, b) => Number(b.mode === 'supplement') - Number(a.mode === 'supplement')))
+const waiting = computed(() => forMe(props.tasks.value).sort((a, b) => Number(b.mode === 'supplement') - Number(a.mode === 'supplement')))
 // "3 giờ trước" is how long ago it came, so it has waited 3 giờ.
 const waited = (at: string) => { const since = ago(at).toLocaleLowerCase('vi'); return /^\d.* trước$/.test(since) ? `chờ ${since.replace(/ trước$/, '')}` : `chờ từ ${since}` }
 const asked = (row: WorkItem): string => {

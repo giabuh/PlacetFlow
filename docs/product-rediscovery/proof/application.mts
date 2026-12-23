@@ -362,10 +362,10 @@ try {
     await open('nv&xem=calendar', 'ung-dung/nghi-phep')
     await has('theo Nghỉ từ ngày')
 
-    // Approval: the decision field of the platform stays under the page's own fields.
+    // Approval: the decisions of the platform stay under the page's own fields.
     await open('nv&mo=page', 'ung-dung/nghi-phep')
     await page.locator('[data-block="tasks"] [data-case]').first().click()
-    await page.locator('#f-decision').waitFor()
+    await page.locator('#quyet-dinh-duyet').waitFor()
     await capture('12-duyet-' + width)
 
     // Someone else was faster.

@@ -227,7 +227,8 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     await Promise.all(wanted.map(async ({ t, vars }) => {
       try {
         const impact = await compute(svc, user, t, vars, state)
-        levels.set(t.id, impact ? { level: impact.level, failed: false } : { level: null, failed: true })
+        const high = impact?.level === 'cao' || impact?.level === 'nghiem-trong'
+        levels.set(t.id, impact ? { level: impact.level, failed: false, ...(high && { why: goiYOf(impact).chips[0]?.nhan }) } : { level: null, failed: true })
       } catch (e) {
         log.warn({ err: e, detail: (e as ErrorWithDetail).detail, task: t.id }, 'impact level unavailable')
         levels.set(t.id, { level: null, failed: true })
