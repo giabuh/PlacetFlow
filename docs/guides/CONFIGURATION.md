@@ -271,7 +271,7 @@ Link phải là HTTPS. Thiếu một trong hai dòng thì webhook tắt. Trang *
 |---|---|
 | `ho-so.can-duyet` | Có việc duyệt mới |
 | `ho-so.can-bo-sung` | Hồ sơ được trả về người gửi để bổ sung |
-| `ho-so.ket-thuc` | Hồ sơ kết thúc. `outcome`: `approved` (được duyệt), `rejected` (bị từ chối), `cancelled` (kết thúc mà không ai quyết định: rút lại, hết giờ, phiếu không dùng) |
+| `ho-so.ket-thuc` | Hồ sơ kết thúc. `outcome`: `approved` (được duyệt), `rejected` (bị từ chối), `withdrawn` (người gửi rút lại), `cancelled` (kết thúc mà không ai quyết định: hết giờ, phiếu không dùng) |
 | `ban-tin.muc-moi` | Lúc 7:30, mỗi mục bản tin rủi ro chưa báo trong 7 ngày (góc nhìn Ban giám đốc) |
 
 Gói tin, ví dụ một việc duyệt:
@@ -287,7 +287,7 @@ Gói tin, ví dụ một việc duyệt:
 }
 ```
 
-`amount` và `unit` chỉ có khi quy trình khai báo số tiền và đơn vị chịu chi. Bước có giới hạn dữ liệu được đọc thì gói tin cũng theo giới hạn đó: `title` thay bằng tên gọi hồ sơ và mã ngắn, thiếu `amount`, `unit`; `ho-so.ket-thuc` chỉ gửi những gì mọi bước đều được đọc. Trước khi có `cancelled`, hồ sơ hủy được gửi là `rejected`: bên nhận nên xử lý riêng giá trị mới. Hồ sơ bị gỡ vì gửi dở dang không phát `ho-so.ket-thuc`. Mục bản tin có `data: { code, level, text, link }`. Gói tin không chứa số điện thoại, email, số tài khoản hay tên đăng nhập.
+`amount` và `unit` chỉ có khi quy trình khai báo số tiền và đơn vị chịu chi. Bước có giới hạn dữ liệu được đọc thì gói tin cũng theo giới hạn đó: `title` thay bằng tên gọi hồ sơ và mã ngắn, thiếu `amount`, `unit`; `ho-so.ket-thuc` chỉ gửi những gì mọi bước đều được đọc. Trước khi có `cancelled`, hồ sơ hủy được gửi là `rejected`: bên nhận nên xử lý riêng giá trị mới, và cả `withdrawn`. Hồ sơ bị gỡ vì gửi dở dang không phát `ho-so.ket-thuc`. Mục bản tin có `data: { code, level, text, link }`. Gói tin không chứa số điện thoại, email, số tài khoản hay tên đăng nhập.
 
 Tiêu đề HTTP: `X-PlacetFlow-Event` (tên sự kiện), `X-PlacetFlow-Delivery` (bằng `id`, không đổi khi gửi lại: bên nhận dùng nó để bỏ tin trùng) và `X-PlacetFlow-Signature: sha256=<HMAC-SHA256 của thân gói tin bằng WEBHOOK_SECRET, dạng hex>`. Bên nhận tính lại HMAC trên đúng các byte nhận được và so sánh trước khi tin gói tin.
 

@@ -179,7 +179,7 @@ export async function linkedCases({ gw, watchable, allowedTask, shown: rules }: 
     }
     const title = seen.title(v.title, h.id)
     return { process: instanceProcess(h), title: title == null ? null : String(title), startedAt: at, endedAt: h.endTime ?? null,
-      status: h.endTime ? endWord(h.endActivityId, v) : task?.name ?? 'Đang xử lý' }
+      status: h.endTime ? endWord(h.endActivityId, v, h.deleteReason) : task?.name ?? 'Đang xử lý' }
   }))
   return { cases, more: links.length > SHOWN }
 }

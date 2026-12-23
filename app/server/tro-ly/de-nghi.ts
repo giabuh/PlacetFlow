@@ -10,6 +10,7 @@ import { validateDraft } from '../requests/assistance.ts'
 import { fold, cacSoTien } from './so-tien.ts'
 import type { AuthUser } from '../infra/platform.ts'
 import { readDay, showDay, today } from '../workflow/day.ts'
+import { readWhole } from '../workflow/number.ts'
 import type { ActiveDraftInput, CatalogProcess, DeNghiDieu, DeNghiDraft, DeNghiMuc, DeNghiSuaResult, DraftFormFn, FormField, GwCall, LlmChatFn, LlmTool, PreviousTurn, SimpleLog } from './types.ts'
 
 const PICK_SYSTEM = 'Bạn chọn quy trình phù hợp nhất để gửi đề nghị theo câu của người dùng, chỉ trong danh sách được cho. '
@@ -45,8 +46,9 @@ export function mucOf(fields: FormField[] | undefined, values: Record<string, un
     const v = values?.[f.id]
     if (v === undefined || v === null || v === '') continue
     let giaTri: string
-    if (f.type === 'long' && Number.isFinite(Number(v))) {
-      giaTri = isMoneyField(f) ? vnd(Number(v)) : String(Number(v))
+    const whole = f.type === 'long' ? readWhole(v) : null
+    if (whole !== null) {
+      giaTri = isMoneyField(f) ? vnd(whole) : String(whole)
     } else if (f.type === 'enum') {
       const opt = (f.enumValues ?? f.values ?? []).find((e) => e.id === v)
       giaTri = opt?.name ?? String(v)

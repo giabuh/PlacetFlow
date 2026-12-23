@@ -37,6 +37,7 @@ type GoiYViecHint = { cau: string; nhan: string }
 
 const props = defineProps({ tasks: { type: Array as PropType<TaskRow[]>, required: true }, handled: { type: Array as PropType<HandledRow[]>, required: true }, busy: String, callApi: { type: Function as PropType<CallApi>, default: api },
   handledTotal: { type: Number, default: 0 }, // all of them; `handled` holds the pages read so far
+  handledMore: Boolean, // there are older ones to read
   handledFailed: { type: String, default: '' }, failed: { type: String, default: '' }, // why the list did not load
   loaded: { type: Boolean, default: true } }) // false: the list has not arrived, so nothing may be said about it
 // The assistant reads this list as "this page" while it is open.
@@ -236,7 +237,7 @@ const handledColumns = [
           <template #cell-decision="{ row: h }"><span v-if="h.decision" class="block">{{ decisionLabel(h.decision) }}</span><time v-if="dateTime(h.decidedAt)" :datetime="h.decidedAt!" class="text-small text-steel tabular-nums">{{ dateTime(h.decidedAt) }}</time></template>
           <template #cell-waiting="{ row: h }"><UiBadge :tone="toneOf('handled', h)">{{ handledNow(h) }}</UiBadge></template>
         </UiTable>
-        <div v-if="handled.length < handledTotal" class="border-t border-ash px-4.5 py-3"><UiButton id="handled-more" size="sm" :disabled="!!busy" @click="emit('more-handled')">Xem thêm {{ t('hoSo') }} cũ hơn</UiButton></div>
+        <div v-if="handledMore" class="border-t border-ash px-4.5 py-3"><UiButton id="handled-more" size="sm" :disabled="!!busy" @click="emit('more-handled')">Xem thêm {{ t('hoSo') }} cũ hơn</UiButton></div>
       </UiPanel>
     </UiDisclosure>
   </div>

@@ -35,6 +35,7 @@ import { resendForm, submittedFields } from './submitted.ts'
 import { caseAddress } from '../workspaces/access.ts'
 import { readDefinition } from '../workspaces/definition.ts'
 import { startOnce } from './once.ts'
+import { isClosed } from './access.ts'
 import { whatBecame } from './sent.ts'
 import { canStart } from './catalog.ts'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.ts'
@@ -99,7 +100,7 @@ const enc = encodeURIComponent
 export function requestRoutes(app: FastifyInstance, ctx: Ctx): void {
 const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification,
   webSuggestClarification = suggestClarification, internalWebSurfaceToken, reviewContent,
-  deviceInfoOf, startForm, taskForm, readTaskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, taskHasFile, idp, ekg, ekgSync, lienThong, live, shown } = ctx
+  deviceInfoOf, startForm, taskForm, readTaskForm, untouched, withdraw, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, ownCaseError, checkAttachment, passkeyTask, taskHasFile, idp, ekg, ekgSync, lienThong, live, shown } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -280,7 +281,7 @@ app.get('/api/requests', async (req): Promise<RequestsResponse> => {
     if (v.initiator !== req.user.username) return null
     const { caseWords, issue } = await definitionOf(hist.processDefinitionId)
     let status: string, currentTask: FlowableTask | null = null
-    if (hist.endTime) status = endWord(hist.endActivityId, v)
+    if (hist.endTime) status = endWord(hist.endActivityId, v, hist.deleteReason)
     else {
       currentTask = (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data[0] ?? null
       status = currentTask?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
@@ -317,7 +318,8 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   const trail = parseTrail(v.approvalTrail)
   const caseWords = caseTerms(terms, doc)
   const graph = flowGraph(doc)
-  const steps = planSteps(graph, { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: outcomeOf(hist.endActivityId) === 'approved' })
+  const outcome = done ? outcomeOf(hist.endActivityId, hist.deleteReason) : null
+  const steps = planSteps(graph, { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: outcome === 'approved' })
   // A re-issued document replaces the one the process recorded: the newest of the request is the one to open.
   const [newest] = v.documentId ? await gw<{ id: string }[]>(svc, `/data/documents?process_instance_id=eq.${pid}&select=id&order=issued_at.desc&limit=1`) : []
   const documentId = newest?.id ?? (v.documentId as string || null)
@@ -326,10 +328,11 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
     { at: hist.startTime as string, text: workspaceOf(dataObjects(doc))?.create || `Gửi ${t(terms, 'deNghi')}` },
     ...parseRevisions(v.revisionHistory, caseWords).map((r) => ({ at: r.at, text: `Bổ sung ${t(caseWords, 'hoSo')}` })),
     ...trail.map((r) => ({ at: r.at as string, text: trailLine(r) })),
+    ...(outcome === 'withdrawn' ? [{ at: hist.endTime!, text: `Rút lại ${t(terms, 'deNghi')}` }] : []),
     ...(documentId && hist.endTime ? [{ at: hist.endTime, text: `Đã cấp ${t(terms, 'vanBan')}` }] : []),
     ...phieuEvents(tickets) as TimelineEvent[],
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-  const status = done ? endWord(hist.endActivityId, v) : task?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
+  const status = done ? endWord(hist.endActivityId, v, hist.deleteReason) : task?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
   // How long the open step has waited; a task without a readable createTime has no waiting line.
   const since = Date.parse(task?.createTime!)
   const waitingSince = Number.isFinite(since) ? new Date(since).toISOString() : null
@@ -339,13 +342,22 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
     const def = readDefinition(doc)
     sent = submittedFields(def, v)
     // A public case is started at the ticket page only.
-    if (done && outcomeOf(hist.endActivityId) === 'rejected' && !def.public) resend = resendForm(hist.processDefinitionId, def, v)
+    if ((outcome === 'rejected' || outcome === 'withdrawn') && !def.public) resend = resendForm(hist.processDefinitionId, def, v)
   } catch (err) {
     // Where the request stands still reads without what was sent.
     req.log.warn({ err, definition: hist.processDefinitionId }, 'sent values unreadable for the timeline')
   }
+  // An outage leaves the action out; the page itself still reads.
+  const canWithdraw = !done && !trail.length && await untouched(svc, (req.params as { pid: string }).pid, hist.processDefinitionId)
+    .catch((err) => { req.log.warn({ err, pid: (req.params as { pid: string }).pid }, 'finished steps unreadable for the timeline'); return false })
   return { processInstanceId: (req.params as { pid: string }).pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task, waitingSince, overdue,
-    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events, seals, sent, resend }
+    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events, seals, sent, resend, canWithdraw }
+})
+
+// The sender takes the request back (withdraw.ts). Asking again after a lost answer finds it done.
+app.post('/api/requests/:pid/withdraw', async (req): Promise<{ ok: true }> => {
+  await withdraw(await bffToken(), req.user.username, (req.params as { pid: string }).pid)
+  return { ok: true }
 })
 
 function taskFormFromXml(doc: Document | null | undefined, taskDefinitionKey: string | undefined): ReturnType<typeof formRights> | null {
@@ -581,7 +593,7 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
     const id = uniqueIds[i]
     if (r.status === 'fulfilled') return { id, task: r.value }
     const e = r.reason
-    if (e instanceof HttpError && e.status === 404 && e.code === 'TASK_CLOSED') {
+    if (e instanceof HttpError && e.status === 404 && isClosed(e)) {
       return { id, closed: true, message: e.message }
     }
     throw e
@@ -608,6 +620,8 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
         skipped.push({ id: task.id, message: `Việc "${task.name}" không phải bước duyệt, hãy mở để xử lý` })
         continue
       }
+      // Before the verdict and the impact: neither may reach the sender, not even as the reason their request was left out.
+      if (vars.find((v) => v.name === 'initiator')?.value === req.user.username) throw await ownCaseError()
       // One touch decides one request (device spec 4.3): a passkey step is never approved in bulk.
       if (await passkeyTask(svc, task)) {
         skipped.push({ id: task.id, message: 'Bước này cần xác nhận bằng passkey, hãy duyệt từng hồ sơ.' })
@@ -640,7 +654,7 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
       if (e instanceof HttpError && e.code === 'TASK_UNCONFIRMED') {
         unconfirmed.push({ id: task.id, message: e.message })
       } else {
-        const closed = e instanceof HttpError && e.code === 'TASK_CLOSED'
+        const closed = e instanceof HttpError && isClosed(e)
         const refresh = e instanceof HttpError && e.code === 'TASK_REFRESH_NEEDED'
         skipped.push({
           id: task.id,
@@ -667,12 +681,25 @@ app.get('/api/handled', async (req): Promise<HandledResponse> => {
   const size = count('limit', HANDLED_PAGE, 1, HANDLED_MAX), start = count('offset', 0, 0, 999_999)
   const { username } = req.user
   const svc = await bffToken()
-  const list = await gw<{ data: FlowableHistoricInstance[]; total?: number }>(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: {
-    ...(query['dang-chay'] === '1' && { finished: false }), includeProcessVariables: true, start, size, sort: 'startTime', order: 'desc',
-    variables: [{ name: 'approvers', value: `%,${username},%`, operation: 'like', type: 'string' }],
-  } })
-  // Checked again: "_" in a user name matches any character in the search.
-  const found = list.data.map((h) => ({ h, v: varsOf(h.variables) })).filter(({ v }) => hasApprover(v.approvers, username))
+  // "_" in a user name matches any character in the search, so each case is checked again and reading goes on until the page is full.
+  const found: { h: FlowableHistoricInstance; v: ReturnType<typeof varsOf> }[] = []
+  let at = start, total = 0, others = 0, more = true
+  while (more) {
+    const list = await gw<{ data: FlowableHistoricInstance[]; total?: number }>(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: {
+      ...(query['dang-chay'] === '1' && { finished: false }), includeProcessVariables: true, start: at, size: at === start ? size : HANDLED_MAX, sort: 'startTime', order: 'desc',
+      variables: [{ name: 'approvers', value: `%,${username},%`, operation: 'like', type: 'string' }],
+    } })
+    total = list.total ?? at + list.data.length
+    for (const h of list.data) {
+      if (found.length === size) break
+      at++
+      const v = varsOf(h.variables)
+      if (hasApprover(v.approvers, username)) found.push({ h, v })
+      else others++
+    }
+    more = list.data.length > 0 && at < total
+    if (found.length === size) break
+  }
   const rows = await Promise.all(found.map(async ({ h, v }) => {
     const done = Boolean(h.endTime)
     const current = done ? null : (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(h.id!)}`)).data[0] ?? null
@@ -680,11 +707,11 @@ app.get('/api/handled', async (req): Promise<HandledResponse> => {
     const own = parseTrail(v.approvalTrail).findLast((r) => r.by === username)
     const key = h.processDefinitionKey ?? keyOf(h.processDefinitionId)
     return { processInstanceId: h.id!, process: instanceProcess(h), title: seen.title(v.title ?? null, h.id!), decision: own?.decision ?? null, decidedAt: own?.at ?? null,
-      waitingFor: done ? null : current?.name ?? 'Đang xử lý tự động', ending: done ? endWord(h.endActivityId, v) : null, endedAt: h.endTime ?? null,
+      waitingFor: done ? null : current?.name ?? 'Đang xử lý tự động', ending: done ? endWord(h.endActivityId, v, h.deleteReason) : null, endedAt: h.endTime ?? null,
       escalation: seen.restricted ? null : escalationOf(v, current), issueError: seen.restricted ? null : v.issueError || null,
       href: key && !isSystemProcess(key) ? caseAddress(key, h.id!) : null }
   }))
-  return { rows, total: Math.max(0, (list.total ?? list.data.length) - (list.data.length - found.length)) }
+  return { rows, total: Math.max(0, total - others), next: more ? at : null }
 })
 
 app.post('/api/files', async (req): Promise<UploadFileResponse> => {

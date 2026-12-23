@@ -58,6 +58,7 @@ function addRow() {
   modal.value = 'import'
   write()
 }
+const doubtful = computed(() => preview.value.filter(r => r.hints).length)
 const invalid = computed(() => preview.value.filter(r => r.errors.length).length)
 const selected = ref<{ row: Entry; column: number; field: Field }>()
 const value = ref('')
@@ -259,11 +260,12 @@ async function fileInput(e: Event) {
       <template v-if="preview.length">
         <p role="status" class="text-body font-semibold" :class="!!invalid && 'text-red-deep'">{{ invalid ? invalid + ' dòng cần sửa. Chưa nhập dòng nào.' : preview.length + ' dòng hợp lệ. Kiểm tra trước khi nhập.' }}</p>
         <p v-if="invalid" class="text-body text-steel">Chọn “Sửa dữ liệu” để quay lại bảng nhập. Với mã trùng, đổi mã hoặc xóa dòng thừa. Sửa các ô báo lỗi rồi chọn “Xem trước” lần nữa.</p>
+        <p v-if="doubtful" class="text-body text-amber">{{ doubtful }} dòng có số cần xem lại trước khi nhập. Xem ở cột Kiểm tra.</p>
         <div class="overflow-auto">
           <table class="w-full text-left text-small">
             <thead><tr><th class="p-2">Dòng</th><th class="p-2">Kiểm tra</th><th v-for="h in headers(sheet)" :key="h" class="p-2">{{ h }}</th></tr></thead>
             <tbody><tr v-for="r in preview" :key="r.row" class="border-t border-ash">
-              <td class="p-2">{{ r.row }}</td><td class="min-w-32 p-2" :class="!!r.errors.length && 'text-red-deep'">{{ r.errors.join(' · ') || 'Hợp lệ' }}</td>
+              <td class="p-2">{{ r.row }}</td><td class="min-w-32 p-2" :class="!!r.errors.length && 'text-red-deep'">{{ r.errors.join(' · ') || 'Hợp lệ' }}<p v-for="hint in r.hints" :key="hint" class="text-amber">{{ hint }}</p></td>
               <td class="p-2">{{ r.data.code }}</td><td v-if="sheet.parent" class="p-2">{{ sheet.links.find(l => l.id === r.data.linked)?.code }}</td>
               <template v-for="(v,i) in r.data.fields" :key="i"><td v-if="!controlled(sheet.fields[i])" class="p-2">{{ showCell(sheet.fields[i], v) }}</td></template>
             </tr></tbody>

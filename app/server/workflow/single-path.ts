@@ -33,9 +33,10 @@ const splitProblems = (e: Element, out: Element[]): string[] => {
   if (e.localName === 'boundaryEvent' && !['', 'true'].includes(e.getAttribute('cancelActivity') ?? '')) problems.push(`Hẹn giờ ${nameOf(e)} không dừng bước đang chờ nên quy trình đi hai đường cùng lúc: hãy bỏ cancelActivity="false"`)
   return problems
 }
-export function splits(doc: Document): boolean {
+// The steps where that happens; for a reminder, the timer that starts the second way.
+export function splitsAt(doc: Document): Set<string> {
   const { nodes, flowsFrom } = parts(doc)
-  return nodes.some((e) => splitProblems(e, flowsFrom(e)).length > 0)
+  return new Set(nodes.filter((e) => splitProblems(e, flowsFrom(e)).length > 0).map((e) => e.getAttribute('id') as string))
 }
 
 export function pathProblems(doc: Document): string[] {

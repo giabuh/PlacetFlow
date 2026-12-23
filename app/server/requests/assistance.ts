@@ -27,12 +27,13 @@ export function validateDraft(props: FormProperty[], raw: unknown, partial = tru
 }
 
 // The submitter's own task (assigned to the initiator) is the only thing a requester can act on.
-export function requestGuidance(history: { endTime?: string | null; endActivityId?: string | null }, vars: Record<string, unknown>, task: { assignee?: string | null; name?: string } | null, terms: Partial<Terms> = DEFAULT_TERMS, { hasIssue = true }: { hasIssue?: boolean } = {}): RequestGuidance {
+export function requestGuidance(history: { endTime?: string | null; endActivityId?: string | null; deleteReason?: string | null }, vars: Record<string, unknown>, task: { assignee?: string | null; name?: string } | null, terms: Partial<Terms> = DEFAULT_TERMS, { hasIssue = true }: { hasIssue?: boolean } = {}): RequestGuidance {
   if (task && task.assignee && task.assignee === vars.initiator) return {
     summary: `${T(terms, 'hoSo')} đang chờ bạn: ${task.name}.`, nextAction: 'supplement', label: task.name!,
   }
   if (history.endTime) {
-    const outcome = outcomeOf(history.endActivityId)
+    const outcome = outcomeOf(history.endActivityId, history.deleteReason)
+    if (outcome === 'withdrawn') return { summary: `Bạn đã rút lại ${t(terms, 'hoSo')} này. Không ai phải xử lý nữa.`, nextAction: 'done', label: 'Đã rút lại' }
     if (outcome === 'cancelled') return { summary: `${T(terms, 'hoSo')} đã hủy, không có quyết định nào.`, nextAction: 'done', label: 'Đã hủy' }
     if (outcome === 'approved' && vars.documentId) return {
       summary: `${T(terms, 'vanBan')} đã được cấp. Bạn có thể xem và tải trên trang theo dõi ${t(terms, 'hoSo')}.`, nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}`,

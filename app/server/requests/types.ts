@@ -10,6 +10,7 @@ import type { createSync } from '../ekg/sync.ts'
 import type { LiveHub, RequestSeal } from '../ekg/types.ts'
 import type { TermKey, Terms } from '../org/types.ts'
 import type { LinkedBlock, RuleResult, SourceRegistry, StaffStep } from '../sources/types.ts'
+import type { Withdrawal } from './withdraw.ts'
 import type { ApprovalTrailRow, DescribedField, DeviceInfo, FlowableProcessDefinition, FlowableVariable, FormProperty, PlannedStep, ScreeningConfig, StepProgress, TypedFlowableVariable } from '../workflow/types.ts'
 
 export type IdentityLink = {
@@ -47,6 +48,7 @@ export type FlowableHistoricInstance = {
   startTime?: string
   endTime?: string | null
   endActivityId?: string | null
+  deleteReason?: string | null
   variables?: FlowableVariable[]
 }
 
@@ -236,9 +238,10 @@ export type RequestTimelineResponse = {
   events: TimelineEvent[]
   seals: TimelineSeal[]
   sent: DescribedField[] | null // what the sender entered, as the case holds it now; null when the definition cannot be read
-  resend: ResendForm | null // only for a refused request
+  resend: ResendForm | null // only for a refused or withdrawn request
+  canWithdraw: boolean // no person has completed a step yet (withdraw.ts checks it again)
 }
-// The start form of a refused request as it was sent. again: the fields to be filled in anew, by name.
+// The start form of such a request as it was sent. again: the fields to be filled in anew, by name.
 export type ResendForm = { definition: string; fields: { id: string; name: string; type: string; device?: DeviceKind }[]; values: Record<string, string>; again: string[] }
 
 export type TaskSummary = {
@@ -344,8 +347,8 @@ export type HandledRequestItem = {
   href: string | null // where this person reads the case
 }
 
-// GET /api/handled?limit=&offset=&dang-chay=1 (the running ones only). Newest first.
-export type HandledResponse = { rows: HandledRequestItem[]; total: number }
+// GET /api/handled?limit=&offset=&dang-chay=1 (the running ones only). Newest first. next: the offset of the older ones, null when there are none.
+export type HandledResponse = { rows: HandledRequestItem[]; total: number; next: number | null }
 
 export type UploadFileResponse = {
   key: string
@@ -370,6 +373,7 @@ export type RequestAccessCtx = {
   ekgSync?: ReturnType<typeof createSync> | null
   hopDenOutbox?: ReturnType<typeof createHopDenOutbox> | null
   live?: LiveHub | null
+  resumeWithdrawal: Withdrawal['resumeWithdrawal']
   deps?: { evidenceMs?: number; [key: string]: unknown }
 }
 
@@ -379,6 +383,7 @@ export type RequestAccess = {
   startableDefinition: (svc: string, user: AuthUser, processId: unknown) => Promise<FlowableProcessDefinition>
   requireLatest: (svc: string, def: Pick<FlowableProcessDefinition, 'id' | 'key'>) => Promise<void>
   completeTask: (svc: string, user: AuthUser, task: FlowableTask, values: unknown, opts?: { troLy?: TroLyMark }) => Promise<void>
+  ownCaseError: () => Promise<Error>
   checkAttachment: (values: Record<string, unknown>) => void
   passkeyTask: (svc: string, task: Pick<FlowableTask, 'processDefinitionId' | 'taskDefinitionKey'>) => Promise<boolean>
   taskHasFile: (svc: string, user: AuthUser, taskId: unknown, key: string) => Promise<boolean>

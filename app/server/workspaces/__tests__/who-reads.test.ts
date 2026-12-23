@@ -52,6 +52,19 @@ test('a field that staff fill in as well is not told as the sender\'s own', asyn
   assert.deepEqual([body.resend!.values.item, body.resend!.again.includes('Thiết bị')], [undefined, true])
 })
 
+test('a field that a form only shows is nobody\'s entry', async (t) => {
+  const { ask, state } = await world(t, [refused(), { ...supplement(), end: '2026-12-09T01:00:00Z', endId: 'end-approved', task: undefined, vars: { ...supplement().vars, bin: 'Kệ 4', counted: 3 } }])
+  const show = (from: string, id: string, name: string) => { state.xml[V1] = state.xml[V1]!.replace(from, `${from}<flowable:formProperty id="${id}" name="${name}" type="string" writable="false"/>`) }
+  // The approval shows what the sender wrote; the supplement form shows what the staff wrote; the start form shows a value nobody typed.
+  show('<userTask id="approve" name="Duyệt cấp" flowable:candidateGroups="truong-phong"><extensionElements>', 'item', 'Thiết bị')
+  show('flowable:assignee="${initiator}"><extensionElements>', 'supplier', 'Nhà cung cấp')
+  show('<startEvent id="start" name="Đề nghị thiết bị"><extensionElements>', 'rate', 'Đơn giá chuẩn')
+  Object.assign(state.cases.find((c) => c.id === 'r1')!.vars, { supplier: 'Công ty B', rate: '5' })
+  const { body } = await ask<RequestTimelineResponse>('an', '/api/requests/r1/timeline')
+  assert.deepEqual(body.sent!.map((f) => f.id), ['title', 'item', 'price', 'idCard', 'kind'])
+  assert.deepEqual([body.resend!.values.item, body.resend!.again, body.resend!.fields.some((f) => f.id === 'rate')], ['Máy cắt giấy', ['Số giấy tờ'], false])
+})
+
 test('only a refused request comes with its form filled, and what cannot be sent twice is named', async (t) => {
   const { ask } = await world(t, [refused()])
   const { body } = await ask<RequestTimelineResponse>('an', '/api/requests/r1/timeline')
@@ -82,16 +95,30 @@ test('what I handled: the finished ones too, newest first, each with my decision
   assert.deepEqual([read.row.taskId, Object.hasOwn(read.row.values, 'bin'), read.row.values.price], [null, false, 1200000])
   // The same address is no way in for others.
   for (const other of ['khach', 'dung', 'quan.tri.khac', 'binh'] as Person[]) assert.equal(await opens(other, body.rows[1]!.href!), 404, other)
-  for (const nobody of ['an', 'khach', 'dung', 'quan.ly'] as Person[]) assert.deepEqual((await ask<HandledResponse>(nobody, '/api/handled')).body, { rows: [], total: 0 }, nobody)
+  for (const nobody of ['an', 'khach', 'dung', 'quan.ly'] as Person[]) assert.deepEqual((await ask<HandledResponse>(nobody, '/api/handled')).body, { rows: [], total: 0, next: null }, nobody)
 })
 
 test('what I handled comes in pages, and can be asked for the running ones alone', async (t) => {
   const { ask, state } = await world(t, [refused()])
-  assert.deepEqual((await ask<HandledResponse>('sep.cu', '/api/handled?limit=1')).body.rows.map((r) => r.processInstanceId), ['r1'])
+  const { body } = await ask<HandledResponse>('sep.cu', '/api/handled?limit=1')
+  assert.deepEqual([body.rows.map((r) => r.processInstanceId), body.total, body.next], [['r1'], 2, 1])
   await ask('sep.cu', '/api/handled?limit=1&offset=1&dang-chay=1')
   const asked = state.calls.filter((c) => c.path === '/workflow/query/historic-process-instances').at(-1)!.body!
   assert.deepEqual([asked.start, asked.size, asked.finished, asked.sort, asked.order], [1, 1, false, 'startTime', 'desc'])
   for (const bad of ['limit=0', 'limit=101', 'limit=x', 'offset=-1', 'offset=1.5']) assert.equal((await ask('sep.cu', '/api/handled?' + bad)).status, 400, bad)
+})
+
+test('a page is filled although the search also finds people with a like name', async (t) => {
+  const like = (i: number): FakeCase => ({ ...refused({ approvers: ',sepXcu,' }), id: 'x' + i, at: `2026-12-20T01:00:${String(i).padStart(2, '0')}Z` })
+  const { ask, state } = await world(t, [refused(), { ...refused(), id: 'r0', at: '2026-12-05T01:00:00Z' }, ...Array.from({ length: 55 }, (_, i) => like(i))])
+  // The engine's "like" takes "_" for any character; here it lets everything through.
+  state.ignoreFilters = true
+  const first = (await ask<HandledResponse>('sep.cu', '/api/handled?limit=2')).body
+  assert.deepEqual(first.rows.map((r) => r.processInstanceId), ['r1', 'r0'])
+  const second = (await ask<HandledResponse>('sep.cu', '/api/handled?limit=2&offset=' + first.next)).body
+  assert.deepEqual([second.rows.map((r) => r.processInstanceId), second.next], [['c3'], null])
+  const all = (await ask<HandledResponse>('sep.cu', '/api/handled')).body
+  assert.deepEqual([all.rows.length, all.total, all.next], [3, 3, null])
 })
 
 test('an engine that answers more than was asked gives nobody a case they did not handle', async (t) => {

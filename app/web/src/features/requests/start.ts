@@ -102,7 +102,7 @@ export function startFrom(p: Process, record: { id: string; title: string; value
   offerDraft(p, { values, from: { record: record.id, title: record.title, back, filled: Object.keys(values) } })
 }
 
-// Opens the form of p with what a refused request held, to correct and send as a new one. A field that the newest version changed, or
+// Opens the form of p with what a refused or withdrawn request held, to correct and send as a new one. A field that the newest version changed, or
 // that cannot be sent twice (ResendForm.again), is left empty and named.
 export function sendAgain(p: Process, request: { id: string; title: string; form: ResendForm }, back: ParsedRoute): void {
   const same = drafts.get(p.key)

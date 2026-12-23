@@ -2,6 +2,7 @@
 // Tổng quan, Vận hành and Quản lý for the applications of the mock (?as=ql manages them): counted from the same records their
 // pages list, as the server does.
 import { LINEAGE_ITEMS, lineageOf, summarize } from '../../server/insights/overview.ts'
+import { WITHDRAWN } from '../../server/workflow/progress.ts'
 import type { LineageResponse, OperationsBoardResponse, OverviewDays, OverviewInput, OverviewTableRow } from '../../server/insights/types.ts'
 import type { AdminProcessRow } from '../../server/workflow/types.ts'
 import type { RecordPage, WorkspaceSummary, WorkspaceView } from '../../server/workspaces/types.ts'
@@ -17,7 +18,7 @@ export function figuresMock(source: Source) {
   // The server's own computation over the mock's records, so a number and the box behind it always agree.
   const input = (days: OverviewDays, apps: WorkspaceSummary[]): OverviewInput => ({ view: 'admin', username: '', days, now: new Date(), processes: apps.map(({ key, name }) => ({ key, name })),
     instances: apps.flatMap(({ key }) => records(key).rows.map((r) => ({ id: r.id, processKey: key, title: r.title, startTime: r.startedAt, endTime: r.endedAt, aiHidden: true,
-      endActivityId: r.outcome === 'approved' ? 'end-approved' : r.outcome === 'rejected' ? 'end-rejected' : null, reviewed: r.ending === 'Đã duyệt' || r.outcome === 'rejected' }))) })
+      endActivityId: r.outcome === 'approved' ? 'end-approved' : r.outcome === 'rejected' ? 'end-rejected' : null, deleteReason: r.outcome === 'withdrawn' ? WITHDRAWN : null, reviewed: r.ending === 'Đã duyệt' || r.outcome === 'rejected' }))) })
   return {
     operations: () => mine().map(({ key, name }) => ({ key, name })),
     board(key: string): OperationsBoardResponse | null {
