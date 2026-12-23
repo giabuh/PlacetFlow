@@ -184,6 +184,16 @@ test('upload: the body must match its declared type', async (t) => {
   assert.equal(stored.length, 5)
 })
 
+test('upload: what is stored is the type that was checked, without what the sender wrote after it', async (t) => {
+  const types: string[] = []
+  const app = await buildApp({ logger: false, verifyUser: async () => ({ username: 'u', roles: [], token: 'x' }) as unknown as AuthUser, bffToken: async () => 's',
+    gw: async () => assert.fail('no gateway call'), putFile: async (_k, _body, type) => { types.push(type) } })
+  t.after(() => app.close())
+  for (const [type, body] of [['application/pdf;a, text/html', '<script>1</script>%PDF-'], ['Application/PDF', '%PDF-1.4'], ['text/plain; charset=utf-8', 'x']])
+    assert.equal((await app.inject({ method: 'POST', url: '/api/files', headers: { authorization: 'Bearer x', 'content-type': type }, payload: Buffer.from(body!) })).statusCode, 200, type)
+  assert.deepEqual(types, ['application/pdf', 'application/pdf', 'text/plain'])
+})
+
 test('upload: the name says the same type as the claim, also when it is long', async (t) => {
   const stored: string[] = []
   const app = await buildApp({ logger: false, verifyUser: async () => ({ username: 'u', roles: [], token: 'x' }) as unknown as AuthUser, bffToken: async () => 's',

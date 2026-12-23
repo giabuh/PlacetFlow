@@ -11,7 +11,7 @@ import { HttpError } from '../errors.ts'
 import type { Shown } from '../workspaces/shown.ts'
 import { NS, byTag, dataObjects, parseXml, dateFieldsOf, deviceFieldsOf } from '../workflow/bpmn.ts'
 import { flowGraph } from '../workflow/progress.ts'
-import { parseMeanings } from '../workflow/meanings.ts'
+import { GRAPH_MEANINGS, parseMeanings } from '../workflow/meanings.ts'
 import { fieldAccess, taskFieldsOf } from '../workflow/task-fields.ts'
 import { deployedTables } from '../canvas/deployed.ts'
 import { renderDocument, sha256Hex } from './documents.ts'
@@ -138,12 +138,14 @@ async function ruled(svc: string, doc: Document): Promise<Set<string>> {
   ])
 }
 
-// What an officer may correct when issuing again without a new approval: nothing a rule reads, and nothing an approver saw, unless the
-// process calls the field wording. A process that does not say so keeps everything its approvers saw.
+// What an officer may correct when issuing again without a new approval: nothing a rule reads, not who is paid, how much, for what or from
+// which unit, and nothing an approver saw, unless the process calls the field wording. A process that does not say so keeps everything
+// its approvers saw.
 async function correctable(svc: string, doc: Document, fields: readonly FormProperty[]): Promise<FormProperty[]> {
   const meanings = parseMeanings(dataObjects(doc).fieldMeanings), policy = taskFieldsOf(doc)
   const reviews = [...flowGraph(doc).nodes.values()].filter((n) => n.review).map((n) => fieldAccess(policy, n.id))
-  const open = fields.filter((p) => meanings[p.id] === 'wording' || !reviews.some((step) => step.canRead(p.id)))
+  const open = fields.filter((p) => meanings[p.id] === 'wording'
+    || (!GRAPH_MEANINGS.includes(meanings[p.id]!) && !reviews.some((step) => step.canRead(p.id))))
   if (!open.length) return []
   const used = await ruled(svc, doc)
   return open.filter((p) => !used.has(p.id))
