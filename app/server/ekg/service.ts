@@ -192,7 +192,7 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
       // Facts that cannot be read (no amount, no unit) are not "no data": batch approval must not pass them unchecked.
       if (!impact) return { level: null, failed: true }
       const b = impact.budget
-      return { level: impact.level, failed: false, ...(b && { budget: { key: `${request.unit}:${request.year}`, remaining: b.remaining, amount: b.amount } }) }
+      return { level: impact.level, failed: false, ...(b && { budget: { key: `${request.unit}:${request.year}`, limit: b.limit, remaining: b.remaining, amount: b.amount } }) }
     } catch (e) {
       log.warn({ err: e, detail: (e as ErrorWithDetail).detail, task: task.id }, 'impact level unavailable')
       return { level: null, failed: true }

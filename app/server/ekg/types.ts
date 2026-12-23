@@ -782,7 +782,7 @@ export type HienThi = 'da-hien' | 'chua-hien' | 'khong-khop' | 'khong-ro'
 export type ImpactLevelResult = {
   level: ImpactLevel | null
   failed: boolean
-  budget?: { key: string; remaining: number; amount: number } // what batch approval adds up, for one unit and year
+  budget?: { key: string; limit: number; remaining: number; amount: number } // what batch approval adds up, for one unit and year
 }
 
 // --- phieu.ts / phieu-gui.ts / lien-thong.ts / lien-thong-routes.ts ---

@@ -42,6 +42,7 @@ import { canStart } from './catalog.ts'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.ts'
 import { hasApprover, instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.ts'
 import { LEVEL_LABEL } from '../ekg/format.ts'
+import { T as THRESHOLDS } from '../ekg/thresholds.ts'
 import { expenseConfig } from '../ekg/expense.ts'
 import { checkDeviceFiles, headFrom } from './device.ts'
 import { ownedBy, ownFile } from '../infra/platform.ts'
@@ -679,7 +680,7 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
         continue
       }
       // A request that would cost the organization much is read one by one, never approved in bulk (spec B7).
-      const impact = await ekg.levelOf(req.user, task, varsOf(vars)) as { level?: string | null; failed?: boolean; budget?: { key: string; remaining: number; amount: number } } | null
+      const impact = await ekg.levelOf(req.user, task, varsOf(vars)) as { level?: string | null; failed?: boolean; budget?: { key: string; limit: number; remaining: number; amount: number } } | null
       if (impact?.failed) {
         skipped.push({ id: task.id, message: `Chưa tính được mức tác động, hãy xem từng ${await w('hoSo')}` })
         continue
@@ -691,6 +692,11 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
       const b = impact?.budget
       if (b && taken.has(b.key) && b.remaining < taken.get(b.key)!) {
         skipped.push({ id: task.id, message: `Ngân sách không còn đủ sau các ${await w('hoSo')} vừa duyệt, hãy xem từng ${await w('hoSo')}` })
+        continue
+      }
+      // The level above does not know what this batch took: with it, this one may use as much as makes a request Cao.
+      if (b && taken.has(b.key) && (b.limit - b.remaining + taken.get(b.key)!) / b.limit >= THRESHOLDS.usage.high) {
+        skipped.push({ id: task.id, message: `Mức tác động ${LEVEL_LABEL.cao} sau các ${await w('hoSo')} vừa duyệt, hãy xem từng ${await w('hoSo')}` })
         continue
       }
       await completeTask(svc, req.user, task, { ...values, decision: 'duyet' }, { troLy })
