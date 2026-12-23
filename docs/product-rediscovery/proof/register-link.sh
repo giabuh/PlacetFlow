@@ -69,11 +69,14 @@ wait
 is 'one reservation for one submission' "$(cat "$out"/same* | grep -c '"state": "reserved"')" 1
 is 'the rest are repeats' "$(cat "$out"/same* | grep -c '"state": "repeat"')" 19
 is 'changed values under the same submission' "$(state "$book" "$r" 'NEW' '{"0":"Khác"}' lan flow other)" conflict
+first=$(sql -c "select id from api.register_case where request='$r' and actor='lan'")
+is 'which names the case it was' "$(reserve "$book" "$r" 'NEW' '{"0":"Khác"}' lan flow other | grep -c "$first")" 1
 is 'another person may reuse the uuid' "$(state "$book" "$r" 'NEW' '{"0":"Bình"}' mai)" reserved
 
 # The row wins over what was typed.
 got=$(reserve "$book" "$(uuid)" 'new' '{"0":"Chi","1":""}')
-is 'differences are returned' "$(grep -o '"differences": .*' <<<"$got" | tr -d ' ' | grep -c '"kept":"Bình".*"sent":"Chi"\|"sent":"Chi".*"kept":"Bình"')" 1
+is 'differences are returned' "$(grep -o '"differences": [^]]*]' <<<"$got")" '"differences": [0]'
+is 'without what the register holds' "$(grep -c 'Bình' <<<"$got" || true)" 0
 is 'the row is kept' "$(sql -c "select fields->>0 from api.register_row where code='NEW'")" 'Bình'
 
 is 'no grant' "$(state "$book" "$(uuid)" 'NEW' '{"0":"x"}' lan elsewhere)" not-allowed
@@ -105,10 +108,18 @@ do \$\$ declare c api.register_case; other uuid; r jsonb; begin
   select id into other from api.register_case where request='$r' and actor='mai';
   assert api.register_retry(c.id)='wait', 'a fresh attempt cannot be taken over';
   update api.register_case set attempted_at=now()-interval '11 minutes' where id=c.id;
-  assert api.register_retry(c.id)='retired', 'nothing starts on a retired row';
+  begin
+    assert api.register_retry(c.id)='retired', 'nothing starts on a retired row';
+    assert not exists(select from api.register_case where id=c.id), 'and the refused submission is let go';
+    raise exception using errcode='P0099';
+  exception when sqlstate 'P0099' then null; end;
   update api.register_row set fields=jsonb_set(fields,'{3}','"Đang sử dụng"') where code='NEW';
   update api.register_workflow set owner='u-before' where book='$book' and process_key='flow';
-  assert api.register_retry(c.id)='not-allowed', 'or without the permission of the owner there is now';
+  begin
+    assert api.register_retry(c.id)='not-allowed', 'or without the permission of the owner there is now';
+    assert not exists(select from api.register_case where id=c.id);
+    raise exception using errcode='P0099';
+  exception when sqlstate 'P0099' then null; end;
   update api.register_workflow set owner='u-owner' where book='$book' and process_key='flow';
   assert api.register_retry(c.id)='retry' and api.register_retry(c.id)='wait', 'one caller takes over an old attempt';
   r := api.register_attach(c.id,'p1','Title');
@@ -126,7 +137,7 @@ do \$\$ declare c api.register_case; other uuid; r jsonb; begin
   assert has_table_privilege('app_service','api.register_case','SELECT') and not has_table_privilege('app_service','api.register_case','INSERT,UPDATE,DELETE');
   assert not has_table_privilege('app_service','api.register_workflow','INSERT,UPDATE,DELETE');
   assert (select bool_and(has_function_privilege('app_service',p.oid,'EXECUTE') and not has_function_privilege('app_user',p.oid,'EXECUTE') and not has_function_privilege('anon',p.oid,'EXECUTE'))
-    and count(*)=5 from pg_proc p where p.proname in ('register_allow','register_reserve','register_attach','register_release','register_retry'));
+    and count(*)=6 from pg_proc p where p.proname in ('register_allow','register_reserve','register_attach','register_release','register_retry','register_ended'));
 end \$\$;
 SQL
 # A refused start takes back the row it added, and only that.
@@ -150,6 +161,23 @@ release "$four"
 is 'a row someone edited stays' "$(rows KEPT)" 1
 five=$(uuid); reserve "$full" "$five" 'r7' '{"0":"x"}' >/dev/null; release "$five"
 is 'a row that was there before stays' "$(sql -c "select count(*) from api.register_row where book='$full' and code='R7'")" 1
+
+# A take-over that is refused leaves nothing behind either.
+late=$(uuid); reserve "$book" "$late" 'LATE' '{"0":"x"}' >/dev/null
+sql -c "update api.register_case set attempted_at=now()-interval '11 minutes' where request='$late'" -c "update api.register_workflow set owner='u-before' where book='$book' and process_key='flow'"
+is 'a refused take-over' "$(sql -c "select api.register_retry((select id from api.register_case where request='$late'))")" not-allowed
+is 'takes its row back' "$(rows LATE)" 0
+sql -c "update api.register_workflow set owner='u-owner' where book='$book' and process_key='flow'"
+
+# One person cannot fill a register with cases that are still open.
+sql -c "do \$\$ begin for i in 1..100 loop perform api.register_reserve('$book','many','u-many',gen_random_uuid(),'flow','flow:1:x','d','M'||i,'{\"0\":\"x\"}'); end loop; end \$\$"
+sql -c "update api.register_case set run='m-'||id where actor='many' and item in (select id from api.register_row where code in ('M1','M2'))"
+is 'the limit of new rows for one person' "$(state "$book" "$(uuid)" 'M101' '{"0":"x"}' many)" many
+is 'it lists the started cases' "$(reserve "$book" "$(uuid)" 'M101' '{"0":"x"}' many | grep -o 'm-' | wc -l)" 2
+is 'a row that exists is not counted' "$(state "$book" "$(uuid)" 'M1' '{"0":"x"}' many)" reserved
+is 'another person is not affected' "$(state "$book" "$(uuid)" 'M101' '{"0":"x"}' mai)" reserved
+sql -c "select api.register_ended(array(select run from api.register_case where actor='many' and run is not null limit 1))" >/dev/null
+is 'one finished case makes room for one' "$(state "$book" "$(uuid)" 'M102' '{"0":"x"}' many) $(state "$book" "$(uuid)" 'M103' '{"0":"x"}' many)" 'reserved many'
 
 # A new owner: the old owner's permission lapses, open cases do not.
 open=$(uuid)

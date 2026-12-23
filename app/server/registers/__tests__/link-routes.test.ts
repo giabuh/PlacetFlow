@@ -106,6 +106,9 @@ test('a row lists its cases, and details only for people who may see them', asyn
   const all = await call('gd', path)
   assert.equal(all.body.cases[1].title, 'Hồ sơ kín')
   assert.equal(all.body.cases[1].status, 'Từ chối')
+  state.instances[1].endActivityId = null
+  assert.equal((await call('gd', path)).body.cases[1].status, 'Đã hủy')
+  state.instances[1].endActivityId = 'end-rejected'
   assert.deepEqual((await call('xuly', path)).body.cases, [open, hidden('2026-12-01T01:00:00Z')], 'the holder of the open step')
   assert.equal((await call('chu', path)).body.cases[0].title, 'Hồ sơ mở', 'who manages the process')
   assert.equal((await call('lan', path)).status, 404)

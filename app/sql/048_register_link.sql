@@ -27,6 +27,8 @@ create table if not exists api.register_case (
 );
 -- made: this submission added the row, so the row goes again if nothing ever starts on it.
 alter table api.register_case add column if not exists made boolean not null default false;
+-- ended: the engine said this case is over. Asked only when its sender is at the limit of new rows, so false may be out of date.
+alter table api.register_case add column if not exists ended boolean not null default false;
 create index if not exists register_case_row on api.register_case(book,item,created_at desc);
 revoke all on api.register_workflow,api.register_case from public,anon,app_user,app_service;
 grant select on api.register_workflow,api.register_case to app_service;
@@ -55,13 +57,13 @@ end $$;
 create or replace function api.register_reserve(p_book uuid,p_actor text,p_user text,p_request uuid,p_process text,
   p_definition text,p_digest text,p_code text,p_columns jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare b api.register_book; c api.register_case; r api.register_row; hits int; made boolean:=false; missing text; allowed int[];
+declare b api.register_book; c api.register_case; r api.register_row; hits int; made boolean:=false; missing text; allowed int[]; adding int; runs jsonb;
 begin
   select * into b from api.register_book where id=p_book for update;
   if not found then return '{"state":"missing"}'; end if;
   select * into c from api.register_case where actor=p_actor and request=p_request;
   if found then
-    if c.book<>p_book or c.digest<>p_digest then return '{"state":"conflict"}'; end if;
+    if c.book<>p_book or c.digest<>p_digest then return jsonb_build_object('state','conflict','id',c.id,'run',c.run); end if;
     return jsonb_build_object('state','repeat','id',c.id,'run',c.run,
       'code',(select code from api.register_row where book=c.book and id=c.item));
   end if;
@@ -89,6 +91,10 @@ begin
   else
     if b.parent is not null then return '{"state":"parent"}'; end if;
     if (select count(*) from api.register_row where book=p_book)>=1000 then return '{"state":"full"}'; end if;
+    -- One person's open cases may not use up the rows everyone shares.
+    select count(*),coalesce(jsonb_agg(x.run) filter (where x.run is not null),'[]') into adding,runs
+      from api.register_case x where x.actor=p_actor and x.book=p_book and x.made and not x.ended;
+    if adding>=100 then return jsonb_build_object('state','many','runs',runs); end if;
     select f.def->>'name' into missing from jsonb_array_elements(b.fields) with ordinality f(def,n)
       where f.def->>'type' not in ('status','lifecycle') and (f.def->'required')='true'::jsonb
         and coalesce(p_columns->>((n-1)::text),'')='' order by n limit 1;
@@ -107,9 +113,14 @@ begin
   insert into api.register_case(book,item,actor,request,process_key,definition,digest,made)
     values(p_book,r.id,p_actor,p_request,p_process,p_definition,p_digest,made) returning * into c;
   return jsonb_build_object('state','reserved','id',c.id,'code',r.code,'created',made,'differences',coalesce((
-    select jsonb_agg(jsonb_build_object('column',x.key::int,'kept',r.fields->(x.key::int),'sent',x.value) order by x.key::int)
+    select jsonb_agg(x.key::int order by x.key::int)
     from jsonb_each(p_columns) x where x.value<>'""'::jsonb and x.value is distinct from r.fields->(x.key::int)),'[]'::jsonb));
 end $$;
+
+create or replace function api.register_ended(p_runs text[])
+returns void language sql security definer set search_path='' as $$
+  update api.register_case set ended=true where run=any(p_runs);
+$$;
 
 -- Records the instance together with the sender's request line, so a half-finished start can be completed by any retry.
 -- Null: the case holds another instance, or its request was removed since.
@@ -150,7 +161,8 @@ begin
 end $$;
 
 -- An attempt the engine does not know after ten minutes never reached it (every call times out long before). One caller takes over
--- ('retry'), if a new submission would still be allowed: the owner's permission holds and the row is in use.
+-- ('retry'), if a new submission would still be allowed: the owner's permission holds and the row is in use. If not, the submission
+-- is let go under the same lock, with the row it added.
 drop function if exists api.register_retry(uuid);
 create function api.register_retry(p_id uuid)
 returns text language plpgsql security definer set search_path='' as $$
@@ -159,15 +171,15 @@ begin
   select k.* into b from api.register_book k join api.register_case x on x.book=k.id where x.id=p_id for update of k;
   select * into c from api.register_case where id=p_id and run is null and attempted_at<now()-interval '10 minutes' for update;
   if not found then return 'wait'; end if;
-  if not exists(select from api.register_workflow w where w.book=c.book and w.process_key=c.process_key and w.owner=b.owner) then return 'not-allowed'; end if;
+  if not exists(select from api.register_workflow w where w.book=c.book and w.process_key=c.process_key and w.owner=b.owner) then perform api.register_release(p_id); return 'not-allowed'; end if;
   if exists(select from api.register_row r, jsonb_array_elements(b.fields) with ordinality f(def,n)
-    where r.book=c.book and r.id=c.item and f.def->>'type'='lifecycle' and r.fields->>(n::int-1)='Đã ngừng sử dụng') then return 'retired'; end if;
+    where r.book=c.book and r.id=c.item and f.def->>'type'='lifecycle' and r.fields->>(n::int-1)='Đã ngừng sử dụng') then perform api.register_release(p_id); return 'retired'; end if;
   update api.register_case set attempted_at=now() where id=p_id;
   return 'retry';
 end $$;
 
 revoke all on function api.register_allow(uuid,text,text,int[]),api.register_reserve(uuid,text,text,uuid,text,text,text,text,jsonb),
-  api.register_attach(uuid,text,text),api.register_release(uuid),api.register_retry(uuid) from public,anon,app_user;
+  api.register_attach(uuid,text,text),api.register_release(uuid),api.register_retry(uuid),api.register_ended(text[]) from public,anon,app_user;
 grant execute on function api.register_allow(uuid,text,text,int[]),api.register_reserve(uuid,text,text,uuid,text,text,text,text,jsonb),
-  api.register_attach(uuid,text,text),api.register_release(uuid),api.register_retry(uuid) to app_service;
+  api.register_attach(uuid,text,text),api.register_release(uuid),api.register_retry(uuid),api.register_ended(text[]) to app_service;
 NOTIFY pgrst, 'reload schema';

@@ -25,7 +25,7 @@ async function fixture(t: TestContext, xml = xmlOf(linked)) {
     reserve: { state: 'reserved', id: LINK, code: 'ĐT-01', created: true, differences: [] } as Record<string, unknown>,
     book: { id: BOOK, name: 'Sổ A', owner: 'chu-so', reader: null, editor: null, parent: null, revision: 4,
       fields: [{ name: 'Tên', type: 'text', required: true }, { name: 'Số lượng', type: 'number', required: false }] } as Record<string, unknown> | null,
-    start: null as Error | null, known: [] as unknown[], lookup: null as Error | null, attach: [] as (Error | 'gone')[], takeOver: 'wait', calls: [] as { path: string; body: Json }[],
+    start: null as Error | null, known: [] as unknown[], lookup: null as Error | null, attach: [] as (Error | 'gone')[], takeOver: 'wait', afterEnded: null as Record<string, unknown> | null, calls: [] as { path: string; body: Json }[],
   }
   const app = await buildApp({ logger: false,
     verifyUser: async () => ({ id: 'u-lan', username: 'lan', name: 'Lan', roles: ['nv'], token: 'user' }) as AuthUser,
@@ -43,6 +43,7 @@ async function fixture(t: TestContext, xml = xmlOf(linked)) {
         if (path.startsWith('/data/register_book')) return state.book ? [state.book] : []
         if (opts.method === 'POST') state.calls.push({ path: path.split('/').at(-1)!, body: opts.body })
         if (path === '/data/rpc/register_reserve') return state.reserve
+        if (path === '/data/rpc/register_ended') { state.reserve = state.afterEnded!; return null }
         if (path === '/data/rpc/register_release') return true
         if (path === '/data/rpc/register_retry') return state.takeOver
         if (path === '/data/rpc/register_attach') {
@@ -69,7 +70,7 @@ async function fixture(t: TestContext, xml = xmlOf(linked)) {
 
 test('the row is reserved before the case starts, and the instance carries the reservation', async (t) => {
   const { state, send, did } = await fixture(t)
-  state.reserve.differences = [{ column: 0, kept: 'Bình', sent: 'An' }]
+  state.reserve.differences = [0]
   const r = await send()
   assert.equal(r.status, 200)
   assert.deepEqual(did(), ['register_reserve', 'process-instances', 'register_attach'])
@@ -78,7 +79,43 @@ test('the row is reserved before the case starts, and the instance carries the r
   assert.deepEqual(reserved, { p_book: BOOK, p_actor: 'lan', p_user: 'u-lan', p_request: REQUEST, p_process: 'qt', p_definition: 'qt:1:x', p_code: 'ĐT-01', p_columns: { 0: 'An', 1: 3 } })
   assert.equal(state.calls[1].body.businessKey, LINK)
   assert.equal(r.body.process_instance_id, 'p1')
-  assert.deepEqual(r.body.record, { code: 'ĐT-01', created: true, differences: [{ field: 'ten', name: 'Tên', kept: 'Bình', sent: 'An' }] })
+  assert.deepEqual(r.body.record, { code: 'ĐT-01', created: true, differences: [{ field: 'ten', name: 'Tên' }] }, 'which columns differ, never what the register holds: the code may be a guess')
+})
+test('the same submission with other values sends the person to their own list, where the first one is', async (t) => {
+  const { state, send, did } = await fixture(t)
+  state.reserve = { state: 'conflict', id: LINK, run: 'p7' }
+  const seen = await send()
+  assert.deepEqual([seen.status, seen.body.code], [409, 'record-conflict'])
+  assert.match(seen.body.message, /“Đề nghị của tôi” trước/)
+  assert.deepEqual(did(), ['register_reserve'])
+  // Its answer was lost, so it is not in that list yet: it is put there before the person is sent to look.
+  state.reserve = { state: 'conflict', id: LINK, run: null }
+  state.known = [{ id: 'p7', businessKey: LINK, processDefinitionId: 'qt:1:x', variables: [{ name: 'title', value: 'Lần đầu' }] }]
+  state.calls = []
+  assert.match((await send()).body.message, /“Đề nghị của tôi” trước/)
+  assert.deepEqual(did(), ['register_reserve', 'historic-process-instances', 'register_attach'])
+  assert.deepEqual(state.calls.at(-1)!.body, { p_id: LINK, p_run: 'p7', p_title: 'Lần đầu' })
+  state.known = []
+  state.calls = []
+  const unknown = await send()
+  assert.deepEqual([unknown.status, unknown.body.code], [409, 'record-conflict'])
+  assert.match(unknown.body.message, /Đợi ít phút/)
+  assert.deepEqual(did(), ['register_reserve', 'historic-process-instances'])
+})
+test('a person at the limit of new rows is refused only while the cases that made them are open', async (t) => {
+  const { state, send, did } = await fixture(t)
+  state.reserve = { state: 'many', runs: ['p1', 'p2'] }
+  const r = await send()
+  assert.deepEqual([r.status, r.body.code], [409, 'record-many'])
+  assert.match(r.body.message, /chưa xong/)
+  assert.deepEqual(did(), ['register_reserve', 'historic-process-instances'])
+  assert.deepEqual(state.calls[1].body, { processInstanceIds: ['p1', 'p2'], finished: true, size: 2 })
+  state.calls = []
+  state.known = [{ id: 'p2', endTime: '2026-12-01T00:00:00Z' }, { id: 'p1', endTime: null }, { id: 'someone-else', endTime: '2026-12-01T00:00:00Z' }]
+  state.afterEnded = { state: 'reserved', id: LINK, code: 'ĐT-01', created: true, differences: [] }
+  assert.equal((await send()).status, 200)
+  assert.deepEqual(did(), ['register_reserve', 'historic-process-instances', 'register_ended', 'register_reserve', 'process-instances', 'register_attach'])
+  assert.deepEqual(state.calls[2].body, { p_runs: ['p2'] })
 })
 test('a process without a register starts exactly as before', async (t) => {
   const { send, did, state } = await fixture(t, xmlOf(object('giaoDien', defaultWorkspace())))
@@ -98,7 +135,7 @@ test('refusals start nothing and say what to do', async (t) => {
   const { state, send, did } = await fixture(t)
   for (const [reason, status, words] of [['missing', 409, /sổ/i], ['not-allowed', 409, /chủ sổ/i], ['conflict', 409, /nội dung/i], ['retired', 409, /ngừng sử dụng/i],
     ['full', 409, /1\.000/], ['parent', 409, /mã liên kết/i], ['ambiguous', 409, /ĐT-01/], ['invalid', 409, /cấu hình/i]] as const) {
-    state.reserve = { state: reason }
+    state.reserve = { state: reason, id: LINK, run: 'p7' }
     const r = await send()
     assert.equal(r.status, status, reason)
     assert.match(r.body.message, words, reason)

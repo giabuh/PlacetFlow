@@ -12,8 +12,8 @@ import { hasApprover, instanceProcess, varsOf } from '../requests/instances.ts'
 import { managersOf } from '../workflow/definitions.ts'
 import { manages } from '../workflow/ownership.ts'
 import { EVERYTHING } from '../workspaces/shown.ts'
-import { outcomeOf } from '../workflow/progress.ts'
-import { t } from '../org/terms.ts'
+import { endWord } from '../workflow/progress.ts'
+import { t, T } from '../org/terms.ts'
 import { cell, controlled, type Book } from './model.ts'
 
 type Submission = {
@@ -27,15 +27,16 @@ type Submission = {
   personal: string[]
   title: unknown
 }
-type Difference = { column: number; kept: string | number; sent: string | number }
-type Reservation = { state: string; id: string; run?: string | null; code: string; created?: boolean; differences?: Difference[]; column?: string }
+type Reservation = { state: string; id: string; run?: string | null; code: string; created?: boolean; differences?: number[]; column?: string; runs?: string[] }
 type Instance = FlowableHistoricInstance & { id: string; businessKey?: string }
-export type RecordResult = { code: string; created: boolean; differences: { field: string; name: string; kept: string | number; sent: string | number }[] }
+// differences: the columns where the register kept something else. Not what it holds: whoever guesses a code would read the row.
+export type RecordResult = { code: string; created: boolean; differences: { field: string; name: string }[] }
 
-const refusals = (sent: string, quyTrinh: string, hoSo: string): Record<string, string> => ({
+const refusals = (sent: string, quyTrinh: string, hoSo: string, list: string): Record<string, string> => ({
   missing: 'Sổ lưu ' + hoSo + ' không còn. Báo người quản trị chọn lại sổ.',
   'not-allowed': 'Chủ sổ chưa cho phép ' + quyTrinh + ' này ghi vào sổ. Báo người quản trị xuất bản lại.',
-  conflict: 'Lần gửi này đã được nhận với nội dung khác. Tải lại biểu mẫu rồi gửi lại.',
+  conflict: 'Biểu mẫu này đã được gửi với nội dung khác. Xem trong ' + list + ' trước. Nếu vẫn cần thêm ' + hoSo + ' mới, tải lại biểu mẫu rồi gửi.',
+  many: 'Bạn có quá nhiều ' + hoSo + ' chưa xong đã thêm mã mới vào sổ này. Chờ bớt ' + hoSo + ' xong rồi gửi lại, hoặc nhờ chủ sổ thêm mã “' + sent + '” trước.',
   ambiguous: 'Mã “' + sent + '” khớp nhiều dòng trong sổ. Báo chủ sổ kiểm tra.',
   retired: 'Mã “' + sent + '” đã ngừng sử dụng trong sổ. Kiểm tra lại mã.',
   parent: 'Mã “' + sent + '” chưa có trong sổ và dòng mới cần mã liên kết. Nhờ người quản lý sổ thêm trước.',
@@ -54,8 +55,9 @@ export async function startLinked({ gw, words, log }: Pick<Ctx, 'gw' | 'words' |
   start: (businessKey: string) => Promise<FlowableProcessInstance>): Promise<RequestRow & { record: RecordResult }> {
   const rpc = <T>(name: string, body: Record<string, unknown>) => gw<T>(svc, '/data/rpc/' + name, { method: 'POST', body })
   const terms = await words()
+  const list = '“' + T(terms, 'deNghi') + ' của tôi”'
   const refuse = (state: string, sent = '') => {
-    const texts = refusals(sent, t(terms, 'quyTrinh'), t(terms, 'hoSo'))
+    const texts = refusals(sent, t(terms, 'quyTrinh'), t(terms, 'hoSo'), list)
     return new HttpError(409, texts[state] ?? texts.invalid, { code: 'record-' + state })
   }
   const [book] = await gw<Book[]>(svc, '/data/register_book?id=eq.' + link.register)
@@ -70,10 +72,17 @@ export async function startLinked({ gw, words, log }: Pick<Ctx, 'gw' | 'words' |
     return [i, cell({ ...field, required: false }, s.values[id] ?? '')]
   }))
   const digest = createHash('sha256').update(JSON.stringify([s.processKey, s.sameById || Object.entries(s.values).sort(([a], [b]) => a < b ? -1 : 1)])).digest('hex')
-  const held = await rpc<Reservation>('register_reserve', { p_book: book.id, p_actor: s.username, p_user: s.userId, p_request: s.requestId,
+  const reserve = () => rpc<Reservation>('register_reserve', { p_book: book.id, p_actor: s.username, p_user: s.userId, p_request: s.requestId,
     p_process: s.processKey, p_definition: s.definition, p_digest: digest, p_code: code, p_columns: columns })
+  let held = await reserve()
+  if (held.state === 'many' && held.runs?.length) {
+    const runs = new Set(held.runs)
+    const { data } = await gw<{ data: Instance[] }>(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: { processInstanceIds: held.runs, finished: true, size: runs.size } })
+    const ended = data.filter((h) => h.endTime && runs.has(h.id)).map((h) => h.id)
+    if (ended.length) { await rpc('register_ended', { p_runs: ended }); held = await reserve() }
+  }
   if (held.state === 'required') throw new HttpError(400, 'Mã “' + code + '” chưa có trong sổ. Cần điền ' + held.column + ' để thêm dòng mới.')
-  if (held.state !== 'reserved' && held.state !== 'repeat') throw refuse(held.state, code)
+  if (!['reserved', 'repeat', 'conflict'].includes(held.state)) throw refuse(held.state, code)
 
   const uncertain = () => new HttpError(502, 'Chưa xác nhận được ' + t(terms, 'deNghi') + ' đã gửi hay chưa. Gửi lại để kiểm tra, hệ thống không tạo trùng.', { code: 'start-uncertain' })
   async function known(): Promise<Instance | undefined> {
@@ -81,6 +90,14 @@ export async function startLinked({ gw, words, log }: Pick<Ctx, 'gw' | 'words' |
       log.warn({ err, link: held.id }, 'linked start not verified')
       throw uncertain()
     }
+  }
+  const attach = (run: string, title: unknown) => rpc<RequestRow | null>('register_attach', { p_id: held.id, p_run: run, p_title: String(title) })
+  if (held.state === 'conflict') {
+    // The first try may have started with its answer lost. It joins the sender's list before they are sent there to look.
+    const found = held.run ? undefined : await known()
+    if (found) await attach(found.id, varsOf(found.variables).title ?? instanceProcess(found) ?? s.processKey).catch((err) => { log.error({ err, link: held.id, run: found.id }, 'linked case not recorded'); throw uncertain() })
+    if (held.run || found) throw refuse('conflict')
+    throw new HttpError(409, 'Biểu mẫu này đã được gửi với nội dung khác và chưa rõ kết quả. Đợi ít phút rồi gửi lại để kiểm tra. Nếu ' + list + ' vẫn chưa có, tải lại biểu mẫu rồi gửi.', { code: 'record-conflict' })
   }
   async function begin(): Promise<Instance> {
     try { return await start(held.id) } catch (err) {
@@ -103,13 +120,12 @@ export async function startLinked({ gw, words, log }: Pick<Ctx, 'gw' | 'words' |
     throw new HttpError(409, 'Hệ thống đang nhận ' + t(terms, 'deNghi') + ' này. Đợi ít phút rồi gửi lại để kiểm tra.', { code: 'start-pending' })
   }
   const instance: Instance = held.state === 'reserved' ? await begin() : held.run ? { id: held.run, processDefinitionId: s.definition } : await pending()
-  const attach = () => rpc<RequestRow | null>('register_attach', { p_id: held.id, p_run: instance.id,
-    p_title: String(s.title ?? instance.processDefinitionName ?? instance.processDefinitionId ?? s.processKey) })
+  const record = () => attach(instance.id, s.title ?? instance.processDefinitionName ?? instance.processDefinitionId ?? s.processKey)
   // Safe to call twice. If both answers are lost, the sender's next try completes it.
-  const row = await attach().catch(attach).catch(async (err) => { log.error({ err, link: held.id, run: instance.id }, 'linked case not recorded'); throw uncertain() })
+  const row = await record().catch(record).catch(async (err) => { log.error({ err, link: held.id, run: instance.id }, 'linked case not recorded'); throw uncertain() })
   if (!row) throw new HttpError(409, 'Lần gửi này đã được xử lý trước đó và không còn trong danh sách của bạn.', { code: 'record-gone' })
-  return { ...row, record: { code: held.code, created: held.created ?? false, differences: (held.differences ?? []).map(({ column, kept, sent }) =>
-    ({ field: link.columns[column], name: book.fields[column].name, kept, sent })) } }
+  return { ...row, record: { code: held.code, created: held.created ?? false, differences: (held.differences ?? []).map((column) =>
+    ({ field: link.columns[column], name: book.fields[column].name })) } }
 }
 
 export type LinkedCase = { process: string | null; title: string | null; status: string | null; startedAt: string; endedAt: string | null }
@@ -153,9 +169,8 @@ export async function linkedCases({ gw, watchable, allowedTask, shown: rules }: 
       seen = await rules.forPerson(h.processDefinitionId, { username: user.username, vars: v, roles: user.roles, current: held ? [held.taskDefinitionKey] : [] })
     }
     const title = seen.title(v.title, h.id)
-    const outcome = outcomeOf(h.endActivityId)
     return { process: instanceProcess(h), title: title == null ? null : String(title), startedAt: at, endedAt: h.endTime ?? null,
-      status: h.endTime ? outcome === 'approved' ? 'Đã duyệt' : outcome === 'rejected' ? 'Từ chối' : 'Đã kết thúc' : task?.name ?? 'Đang xử lý' }
+      status: h.endTime ? endWord(h.endActivityId) : task?.name ?? 'Đang xử lý' }
   }))
   return { cases, more: links.length > SHOWN }
 }
