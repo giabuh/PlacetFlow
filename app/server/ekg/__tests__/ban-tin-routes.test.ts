@@ -27,7 +27,7 @@ async function harness(t: TestContext, user: MockUser, { tickets = [], ticketLog
     asked.push({ path, body: opts.body })
     if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return UNITS
     if (path === '/data/rpc/ekg_ban_tin') return READ
-    if (path === '/data/ban_tin_da_xem?select=key') return []
+    if (path === '/data/ban_tin_da_xem?select=key,at,nguoi,ly_do') return []
     if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep') || path.startsWith('/data/ekg_nguon?view=like.ngoai_')) return []
     if (path.startsWith('/data/phieu_du_lieu_nhat_ky?')) return ticketLog
     if (path.startsWith('/data/phieu_du_lieu?')) return tickets
@@ -95,7 +95,7 @@ test('anyone else gets nothing and the graph is not read', async (t) => {
   const { asked, get } = await harness(t, { username: 'lx.son', roles: ['lai-xe'], token: 'u' })
   const res = await get()
   assert.equal(res.statusCode, 200)
-  assert.deepEqual(res.json(), { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false })
+  assert.deepEqual(res.json(), { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false, daXuLy: [] })
   assert.equal(asked.some((a) => a.path === '/data/rpc/ekg_ban_tin'), false)
 })
 

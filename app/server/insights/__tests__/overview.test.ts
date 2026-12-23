@@ -116,7 +116,7 @@ test('summarize: no history in any view gives zeros, null trends and null averag
   const leader = summarize(input({ view: 'leader' })).chart!
   assert.deepEqual([leader.kind, leader.series.map((x) => x.id)], ['lines', ['incoming', 'finished']])
   assert.deepEqual(summarize(input({ view: 'leader', quotas: [] })).quotas, [])
-  assert.deepEqual(summarize(input({ view: 'admin' })).table, [{ key: 'p', name: 'Quy trình P', running: 0, completed: 0, approved: 0, rejected: 0, approvalRate: null, avgHours: null, aiWarnRate: null }])
+  assert.deepEqual(summarize(input({ view: 'admin' })).table, [{ key: 'p', name: 'Quy trình P', running: 0, overdue: 0, completed: 0, approved: 0, rejected: 0, approvalRate: null, avgHours: null, aiWarnRate: null }])
 })
 
 test('summarize reviewer: own handling with trend, waiting tasks older than 3 days, daily lines', () => {
@@ -226,8 +226,8 @@ test('summarize leader: approved and rejected by end time, average hours, AI war
   assert.equal(card(o, 'issued').value, 1)
   assert.deepEqual(card(o, 'issued').trend, { prev: 1, pct: 0 })
 
-  assert.deepEqual(o.table![0], { key: 'p', name: 'Quy trình P', running: 1, completed: 1, approved: 1, rejected: 1, approvalRate: 50, avgHours: 15, aiWarnRate: 50 })
-  assert.deepEqual(o.table![1], { key: 'q', name: 'Quy trình Q', running: 4, completed: 0, approved: 0, rejected: 0, approvalRate: null, avgHours: null, aiWarnRate: null })
+  assert.deepEqual(o.table![0], { key: 'p', name: 'Quy trình P', running: 1, overdue: 1, completed: 1, approved: 1, rejected: 1, approvalRate: 50, avgHours: 15, aiWarnRate: 50 })
+  assert.deepEqual(o.table![1], { key: 'q', name: 'Quy trình Q', running: 4, overdue: 0, completed: 0, approved: 0, rejected: 0, approvalRate: null, avgHours: null, aiWarnRate: null })
   const per = (id: string) => o.chart!.series.find((x) => x.id === id)!.values.reduce((x, y) => x + y, 0)
   assert.deepEqual([o.chart!.kind, per('incoming'), per('finished')], ['lines', 2, 2], 'in the period: a and b arrived, a and b ended')
   assert.deepEqual(o.quotas![0], { code: 'Khoa Công nghệ thông tin', unit: 'Khoa Công nghệ thông tin', used: 30000000, limit: 100000000, left: 70000000 })
@@ -496,7 +496,7 @@ const rich = (view: OverviewView) => {
     quotas: view === 'leader' ? [{ don_vi: 'hcth', han_muc: 10, da_duyet: 300, con_lai: -290 }] : null,
   })
 }
-const COLUMNS = ['running', 'completed', 'approved', 'rejected', 'avgHours', 'aiWarnRate'] as const
+const COLUMNS = ['running', 'overdue', 'completed', 'approved', 'rejected', 'avgHours', 'aiWarnRate'] as const
 
 test('lineageOf: every card and table figure equals what summarize shows, with that many members', () => {
   for (const view of VIEWS) {

@@ -73,6 +73,7 @@ const state = {
   tasks: list(F.tasks(params.has('staff') ? 'staff' : who)),
   documents: list(F.documents(user.preferred_username)),
   reminded: new Set<string>(),
+  checked: new Map<string, F.MockChecked>(),
   staleForm: false,
   versions: {} as Record<string, number>,
   baiHoc: {} as Record<string, Record<string, BaiHocOverride>>,
@@ -171,8 +172,8 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     state.config = { ...configFrom(f, F.config().orgName), ai: F.model.on }
     return state.config
   }
-  if (get && route === '/ban-tin') return F.banTin(who)
-  // The bulletin's buttons, as the BFF answers them (server/ekg/ban-tin-routes.ts); the mock keeps nothing.
+  if (get && route === '/ban-tin') { const r = F.banTin(who, { checked: [...state.checked.values()] }); return empty ? { ...r, items: [], the: [], summary: null } : r }
+  // The bulletin's buttons, as the BFF answers them (server/ekg/ban-tin-routes.ts); the mock keeps who was reminded and what was checked.
   if (route.startsWith('/ban-tin/')) return banTinRoute(route, method, query, body as Record<string, unknown> | undefined)
   // Liên thông with the data change tickets (luồng ghi); the owner's switch and the receive address answer as the BFF and keep nothing.
   if (get && route === '/lien-thong/quyen') return F.lienThongQuyen(who)
@@ -244,8 +245,9 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (get && route === '/hop-den') {
     const cursor = new URLSearchParams(query).get('cursor')
     if (cursor !== null && !/^\d+$/.test(cursor)) throw apiError(400, { message: F.NO_CURSOR })
-    return F.hopDenList(who, cursor)
+    return empty ? { items: [], next: null } : F.hopDenList(who, cursor, Object.fromEntries(new URLSearchParams(query)))
   }
+  if (get && route === '/hop-den/nguoi') return F.hopDenNguoi(who)
   if (get && route === '/hop-den/theo-goi-y') return F.hopDenTheoGoiY(who)
   if (get && /^\/hop-den\/\d+$/.test(route)) {
     const record = F.hopDenRecord(who, route.split('/')[2])
@@ -261,6 +263,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (get && route.startsWith('/ban-sao/')) {
     const q = new URLSearchParams(query)
     const day = q.get('ngay') ?? undefined
+    if (route === '/ban-sao/hom-nay') return F.banSaoHomNay(who, empty)
     if (route === '/ban-sao/khung') { const r = F.banSaoKhung(who, day); return empty ? { ...r, nodes: [], edges: [], limited: false } : r }
     if (route === '/ban-sao/tim') { const r = F.banSaoTim(who, q.get('q') ?? '', q.get('loai') ?? undefined); return empty ? { items: [] } : r }
     if (route === '/ban-sao/nut') {
@@ -482,18 +485,23 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
 // for the leaders, a reason is 3 to 500 characters, the person handed to is one of the suggested.
 function banTinRoute(route: string, method: string, query: string, body: Record<string, unknown> | undefined): unknown {
   const key = method === 'GET' ? new URLSearchParams(query).get('key') : body?.key
-  const item = F.banTin(who).items.find((i) => i.key === key)
+  if (route === '/ban-tin/da-kiem-tra/hoan-tac') {
+    if (!state.checked.delete(String(key))) throw apiError(404, { message: 'Chỉ người đã đánh dấu hoàn tác được, trong cùng ngày' })
+    return { ok: true }
+  }
+  const item = F.banTin(who, { checked: [...state.checked.values()] }).items.find((i) => i.key === key)
   if (!item) throw apiError(404, { message: 'Mục này không còn trong bản tin của bạn' })
   const leader = F.USERS[who].realm_access.roles.includes('ban-giam-doc')
   const reason = () => {
     const n = String(body?.lyDo ?? '').trim().length
     if (n < 3 || n > 500) throw apiError(422, { message: 'Hãy ghi lý do (3 đến 500 ký tự)' })
   }
-  if (route === '/ban-tin/nhac' && method === 'POST') {
+  if (route === '/ban-tin/nhac') {
     if (item.code !== 'overdue') throw apiError(422, { message: 'Mục này không có hồ sơ đang chờ' })
     // Mock scenarios via query param (?nhac=mixed|none|multi7) for deterministic UI review without sending real DMs.
     const mode = params.get('nhac')
     if (mode === 'none' || (who === 'tp' && !mode)) {
+      if (method === 'GET') return { nguoiNhan: [], daNhac: [] }
       return {
         daGui: 0, trangThai: 'khong-co-nguoi-nhan', soHoSo: 0, daNhacTruocDo: 0, kenh: 'Mattermost',
         nguoiNhan: [], daNhac: [], thongBao: 'Không có người duyệt nào khác để nhắc.',
@@ -502,10 +510,11 @@ function banTinRoute(route: string, method: string, query: string, body: Record<
     const receivers = mode === 'multi7'
       ? [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }, { username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }]
       : [{ username: 'tp.hcth', ten: 'Nguyễn Thị Minh', soHoSo: item.facts?.count as number ?? 2 }]
+    if (method === 'GET') return state.reminded.has(item.key) ? { nguoiNhan: [], daNhac: receivers } : { nguoiNhan: receivers, daNhac: [] }
     if (state.reminded.has(item.key)) {
       return {
         daGui: 0, trangThai: 'da-nhac-hom-nay', soHoSo: 0, daNhacTruocDo: receivers.length, kenh: 'Mattermost',
-        nguoiNhan: [], daNhac: receivers, thongBao: 'Lời nhắc cho mục này đã được xếp hàng hôm nay.',
+        nguoiNhan: [], daNhac: receivers, thongBao: `Hôm nay ${receivers.map((r) => r.ten).join(', ')} đã được nhắc rồi.`,
       }
     }
     state.reminded.add(item.key)
@@ -514,14 +523,14 @@ function banTinRoute(route: string, method: string, query: string, body: Record<
         daGui: 1, trangThai: 'da-xep-hang-mot-phan', soHoSo: 5, daNhacTruocDo: 1, kenh: 'Mattermost',
         nguoiNhan: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }],
         daNhac: [{ username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }],
-        thongBao: 'Đã xếp hàng nhắc 1 người duyệt mới qua Mattermost · 5 hồ sơ quá hạn · 1 người duyệt khác đã được nhắc hôm nay.',
+        thongBao: 'Đang gửi lời nhắc 5 hồ sơ quá hạn cho Hoàng Thu Hà qua Chat. Hôm nay Ngô Thị Lan đã được nhắc rồi.',
       }
     }
     const soHoSo = mode === 'multi7' ? 7 : (item.facts?.count as number ?? 2)
     return {
       daGui: receivers.length, trangThai: 'da-xep-hang', soHoSo, daNhacTruocDo: 0, kenh: 'Mattermost',
       nguoiNhan: receivers, daNhac: [],
-      thongBao: `Đã xếp hàng nhắc ${receivers.length} người duyệt qua Mattermost · ${soHoSo} hồ sơ quá hạn.`,
+      thongBao: `Đang gửi lời nhắc ${soHoSo} hồ sơ quá hạn cho ${receivers.map((r) => r.ten).join(', ')} qua Chat.`,
     }
   }
   if (route === '/ban-tin/giao-tam') {
@@ -539,6 +548,7 @@ function banTinRoute(route: string, method: string, query: string, body: Record<
     if (!leader) throw apiError(403, { message: 'Chỉ Ban Giám đốc được đánh dấu đã kiểm tra' })
     reason()
     if (!item.leadersOnly) throw apiError(422, { message: 'Chỉ đánh dấu được mục dành riêng cho Ban Giám đốc' })
+    state.checked.set(item.key, { key: item.key, luc: new Date().toISOString(), lyDo: String(body!.lyDo).trim() })
     return { ok: true }
   }
   throw apiError(404, { message: 'Không tìm thấy' })

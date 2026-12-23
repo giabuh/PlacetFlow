@@ -104,12 +104,13 @@ type Figure = {
 type ProcessFigureData = {
   key: string
   name: string
+  late: OverviewTask[]
   lists: { running: OverviewInstance[]; completed: OverviewInstance[]; approved: OverviewInstance[]; rejected: OverviewInstance[] }
   timed: OverviewInstance[]
   hoursOf: Map<OverviewInstance, number>
   warned: OverviewInstance[]
   started: OverviewInstance[]
-  values: { running: number; completed: number; approved: number; rejected: number; approvalRate: number | null; avgHours: number | null; aiWarnRate: number | null }
+  values: { running: number; overdue: number; completed: number; approved: number; rejected: number; approvalRate: number | null; avgHours: number | null; aiWarnRate: number | null }
 }
 
 // Every figure of the overview with the records it counts (spec 7): summarize shows the counts, lineageOf one figure
@@ -202,11 +203,12 @@ function figures(input: OverviewInput) {
       approved: completed.filter((i) => i.reviewed),
       rejected: ended.filter((i) => outcomeOf(i.endActivityId) === 'rejected'),
     }
+    const late = staleReviews.filter((t) => t.processKey === p.key)
     const decided = lists.approved.length + count(lists.rejected, (i) => Boolean(i.reviewed))
     return {
-      key: p.key, name: p.name, lists, timed, hoursOf, warned, started,
+      key: p.key, name: p.name, late, lists, timed, hoursOf, warned, started,
       values: {
-        running: lists.running.length, completed: completed.length, approved: lists.approved.length, rejected: lists.rejected.length,
+        running: lists.running.length, overdue: late.length, completed: completed.length, approved: lists.approved.length, rejected: lists.rejected.length,
         approvalRate: decided ? Math.round((100 * lists.approved.length) / decided) : null,
         avgHours: timed.length ? Math.round((timed.reduce((a, i) => a + hoursOf.get(i)!, 0) / timed.length) * 10) / 10 : null,
         aiWarnRate: started.length ? Math.round((100 * warned.length) / started.length) : null,
@@ -227,7 +229,7 @@ export function summarize(input: OverviewInput): OverviewResponse {
   const q = (key: TermKey): string => t(terms, key)
   const explain = Object.fromEntries([
     ...cards.map((c) => c.id),
-    ...(view === 'requester' ? [] : ['process.running', 'process.completed', 'process.approved', 'process.rejected', 'process.avgHours', 'process.aiWarnRate']),
+    ...(view === 'requester' ? [] : ['process.running', 'process.overdue', 'process.completed', 'process.approved', 'process.rejected', 'process.avgHours', 'process.aiWarnRate']),
     ...(view === 'leader' ? ['quota.used'] : []),
   ].filter((id) => RULES[id]).map((id) => [id, RULES[id](view, q)]))
 
@@ -279,6 +281,7 @@ const RULES: Record<string, (v: OverviewView, q: (key: TermKey) => string) => st
     : `Số ${q('vanBan')} của các ${q('quyTrinh')} trong phạm vi của bạn được cấp trong kỳ.`),
   stale: (v, q) => `Số việc duyệt của các ${q('quyTrinh')} trong phạm vi của bạn đã chờ hơn ${STALE_HOURS} giờ (3 ngày).`,
   'process.running': (v, q) => `Số ${q('hoSo')} chưa kết thúc của ${q('quyTrinh')} này, tính tại lúc xem.`,
+  'process.overdue': (v, q) => `Số việc duyệt của ${q('quyTrinh')} này đã chờ hơn ${STALE_HOURS} giờ (3 ngày), tính tại lúc xem.`,
   'process.completed': (v, q) => `Số ${q('hoSo')} của ${q('quyTrinh')} này hoàn thành trong kỳ, có hoặc không qua bước duyệt; không tính ${q('hoSo')} bị từ chối, đã rút lại hoặc đã hủy.`,
   'process.approved': (v, q) => `Trong các ${q('hoSo')} của ${q('quyTrinh')} này hoàn thành trong kỳ, số ${q('hoSo')} đã được duyệt ở một bước duyệt.`,
   'process.rejected': (v, q) => `Số ${q('hoSo')} của ${q('quyTrinh')} này kết thúc ở nhánh từ chối trong kỳ.`,
@@ -287,22 +290,24 @@ const RULES: Record<string, (v: OverviewView, q: (key: TermKey) => string) => st
   'quota.used': (v, q) => `Tổng tiền các phiếu phê duyệt còn hiệu lực cấp trong năm nay cho ${q('donVi')} này, cộng các dòng đã duyệt của sổ chi cũ cùng năm.`,
 }
 
-type ProcessMetricKey = 'running' | 'completed' | 'approved' | 'rejected' | 'avgHours' | 'aiWarnRate'
+type ProcessMetricKey = 'running' | 'overdue' | 'completed' | 'approved' | 'rejected' | 'avgHours' | 'aiWarnRate'
 type ProcessFigureSpec = {
   label: string
-  list: (p: ProcessFigureData) => OverviewInstance[]
-  at: (i: OverviewInstance) => string | null | undefined
+  list: (p: ProcessFigureData) => OverviewInstance[] | OverviewTask[]
+  at: ((i: OverviewInstance) => string | null | undefined) | ((t: OverviewTask) => string | null | undefined)
+  kind?: FigureKind
   period: boolean
   unit?: LineageUnit
 }
 
 const PROCESS_FIGURES: Record<ProcessMetricKey, ProcessFigureSpec> = {
-  running: { label: 'Đang chạy (hiện tại)', list: (p) => p.lists.running, at: (i) => i.startTime, period: false },
-  completed: { label: 'Hoàn thành trong kỳ', list: (p) => p.lists.completed, at: (i) => i.endTime, period: true },
-  approved: { label: 'Đã duyệt trong kỳ', list: (p) => p.lists.approved, at: (i) => i.endTime, period: true },
-  rejected: { label: 'Từ chối trong kỳ', list: (p) => p.lists.rejected, at: (i) => i.endTime, period: true },
-  avgHours: { label: 'Xử lý trung bình trong kỳ', list: (p) => p.timed, at: (i) => i.endTime, period: true, unit: 'hours' },
-  aiWarnRate: { label: 'Có cảnh báo khi kiểm tra trong kỳ', list: (p) => p.warned, at: (i) => i.startTime, period: true, unit: 'percent' },
+  running: { label: 'Đang chạy (hiện tại)', list: (p) => p.lists.running, at: (i: OverviewInstance) => i.startTime, period: false },
+  overdue: { label: 'Chờ quá 3 ngày', list: (p) => p.late, at: (t: OverviewTask) => t.createTime, period: false, kind: 'viec' },
+  completed: { label: 'Hoàn thành trong kỳ', list: (p) => p.lists.completed, at: (i: OverviewInstance) => i.endTime, period: true },
+  approved: { label: 'Đã duyệt trong kỳ', list: (p) => p.lists.approved, at: (i: OverviewInstance) => i.endTime, period: true },
+  rejected: { label: 'Từ chối trong kỳ', list: (p) => p.lists.rejected, at: (i: OverviewInstance) => i.endTime, period: true },
+  avgHours: { label: 'Xử lý trung bình trong kỳ', list: (p) => p.timed, at: (i: OverviewInstance) => i.endTime, period: true, unit: 'hours' },
+  aiWarnRate: { label: 'Có cảnh báo khi kiểm tra trong kỳ', list: (p) => p.warned, at: (i: OverviewInstance) => i.startTime, period: true, unit: 'percent' },
 }
 
 // One figure with its records (spec 7), or null when this viewer has no such figure. Members are the full list.
@@ -311,12 +316,12 @@ export function lineageOf(input: OverviewInput, metric: string, { process = null
   const { view, terms } = f
   const q = (key: TermKey): string => t(terms, key)
   const requester = view === 'requester'
-  const flowable: LineageSource = { name: 'Lịch sử quy trình (Flowable)', detail: requester
+  const flowable: LineageSource = { name: `Lịch sử ${q('hoSo')}`, detail: requester
     ? `Các ${q('deNghi')} bạn gửi bắt đầu hoặc kết thúc từ đầu kỳ trước và mọi ${q('deNghi')} còn mở`
-    : `Các ${q('hoSo')} trong phạm vi bắt đầu hoặc kết thúc từ đầu kỳ trước và mọi ${q('hoSo')} còn mở; tối đa 1000 mỗi lần đọc` }
+    : `Các ${q('hoSo')} trong phạm vi bắt đầu hoặc kết thúc từ đầu kỳ trước và mọi ${q('hoSo')} còn mở` }
   const SOURCES: Record<FigureKind, LineageSource[]> = {
     hoSo: [flowable], quyetDinh: [flowable],
-    viec: [{ name: 'Việc đang mở (Flowable)', detail: 'Tối đa 1000 mỗi lần đọc' }],
+    viec: [{ name: 'Việc đang chờ', detail: '' }],
     vanBan: [{ name: `Sổ ${q('vanBan')}`, detail: requester ? `Mọi ${q('vanBan')} cấp cho bạn` : `Các ${q('vanBan')} cấp từ đầu kỳ trước` }],
   }
   const period = { from: f.bounds.from.toISOString(), to: f.bounds.to.toISOString() }
@@ -340,6 +345,7 @@ export function lineageOf(input: OverviewInput, metric: string, { process = null
     fig = { label: `${p.name} · ${spec!.label}`, members: spec!.list(p), atOf: spec!.at as (x: FigureMember) => string | null | undefined, period: spec!.period, trend: null, note: null }
     value = p.values[key]
     unitOf = spec!.unit ?? 'count'
+    kind = spec!.kind ?? 'hoSo'
     if (key === 'avgHours') hoursOf = p.hoursOf
     if (key === 'aiWarnRate') ratio = { counted: p.warned.length, of: p.started.length }
   } else {

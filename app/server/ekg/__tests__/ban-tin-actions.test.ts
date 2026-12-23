@@ -30,8 +30,10 @@ const HOLDERS: Record<string, string[]> = { 'tp-kho': ['tp.kho'], 'ban-giam-doc'
 const OVERDUE = 'overdue:mua-sam:b1'
 const CONTACT = 'sharedContact:Vendor:mst:1:Record:ns:a'
 
+type Checked = { key: string; at: string; nguoi: string; ly_do: string }
 type HarnessOpts = {
-  checked?: string[]
+  checked?: Array<string | Checked>
+  brokenLinks?: boolean
   chat?: boolean
   task?: typeof TASK
   tasks?: Array<typeof TASK> | null
@@ -41,21 +43,32 @@ type HarnessOpts = {
   outboxKeys?: Set<string>
 }
 
-async function harness(t: TestContext, user: MockUser, { checked = [], chat = true, task = TASK, tasks = null, linksByTask = null, holders = HOLDERS, staff = STAFF, outboxKeys = new Set<string>() }: HarnessOpts = {}) {
+async function harness(t: TestContext, user: MockUser, { checked = [], brokenLinks = false, chat = true, task = TASK, tasks = null, linksByTask = null, holders = HOLDERS, staff = STAFF, outboxKeys = new Set<string>() }: HarnessOpts = {}) {
   const asked: Array<{ path: string; method: string; body: unknown; prefer?: string }> = []
   const taskList = tasks ?? [task]
   const gw = async (_token: string, path: string, opts: GwOptions = {}) => {
     asked.push({ path, method: opts.method ?? 'GET', body: opts.body, prefer: opts.prefer })
     if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return UNITS
     if (path === '/data/rpc/ekg_ban_tin') return READ
-    if (path === '/data/ban_tin_da_xem?select=key') return checked.map((key) => ({ key }))
+    if (path === '/data/ban_tin_da_xem?select=key,at,nguoi,ly_do') return checked.map((c) => (typeof c === 'string' ? { key: c, at: '2026-01-01T00:00:00Z', nguoi: 'pgd', ly_do: 'xong' } : c))
+    if (path.startsWith('/data/ban_tin_da_xem?key=eq.') && opts.method === 'DELETE') {
+      const [key, nguoi] = ['key', 'nguoi'].map((k) => new URLSearchParams(path.split('?')[1]).get(k)!.slice('eq.'.length))
+      return checked.filter((c) => typeof c !== 'string' && c.key === key && c.nguoi === nguoi)
+    }
+    if (path.startsWith('/data/chat_outbox?select=key&key=in.')) return [...outboxKeys].filter((k) => decodeURIComponent(path).includes(`"${k}"`)).map((key) => ({ key }))
     if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep') || path.startsWith('/data/ekg_nguon?view=like.ngoai_')) return []
     if (path.startsWith('/data/phieu_du_lieu?')) return []
-    if (path === '/workflow/query/tasks') return { data: taskList }
+    if (path === '/workflow/query/tasks') {
+      const body = opts.body as { candidateUser?: string; candidateGroupIn?: string[] }
+      const linksOf = (t: typeof TASK) => linksByTask?.[t.id] ?? [{ type: 'candidate', group: 'tp-kho' }] as Array<{ type: string; group?: string; user?: string }>
+      if (body.candidateUser) return { data: taskList.filter((t) => linksOf(t).some((l) => l.user === body.candidateUser)) }
+      return { data: body.candidateGroupIn ? taskList.filter((t) => linksOf(t).some((l) => body.candidateGroupIn!.includes(l.group!))) : taskList }
+    }
     if (opts.raw) return '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="mua-sam"/></definitions>'
     if (path.startsWith('/workflow/repository/process-definitions?')) return { data: [{ id: 'mua-sam:2:x', key: 'mua-sam', name: 'Mua sắm' }] }
     const linkMatch = path.match(/^\/workflow\/runtime\/tasks\/([^/]+)\/identitylinks$/)
     if (linkMatch) {
+      if (brokenLinks) throw new HttpError(502, 'down')
       if (opts.method === 'POST') return {}
       const tid = decodeURIComponent(linkMatch[1])
       return linksByTask?.[tid] ?? [{ type: 'candidate', group: 'tp-kho' }]
@@ -95,7 +108,51 @@ test('the bulletin answers with cards, and an item marked as checked is gone', a
   const { send } = await harness(t, LEADER, { checked: [CONTACT] })
   const body = (await send('GET', '/api/ban-tin')).json<Omit<BanTinResponse, 'the'> & { the: Array<{ key: string; so: number; nut: Array<{ ma: string }> }> }>()
   assert.deepEqual(body.items.map((i) => i.key), [OVERDUE])
+  assert.deepEqual(body.daXuLy, [], 'checked on another day')
   assert.deepEqual(body.the.map((c) => [c.key, c.so, c.nut.map((n) => n.ma)]), [[OVERDUE, 1, ['nhac', 'giao-tam', 'xem']]])
+})
+
+const buttons = async (send: Awaited<ReturnType<typeof harness>>['send']) => {
+  const found = (await send('GET', '/api/ban-tin')).json<{ the: Array<{ key: string; ketLuan: string; nut: Array<{ ma: string; link?: { route: string } }> }> }>().the.find((c) => c.key === OVERDUE)!
+  return { ketLuan: found.ketLuan, nut: found.nut.map((n) => n.ma) }
+}
+
+test('a late step offers only what the reader can do: their own work first, a reminder only when it reaches somebody', async (t) => {
+  const only: MockUser = { username: 'tp.kho', roles: ['tp-kho'], token: 'u' }
+  assert.deepEqual(await buttons((await harness(t, only)).send), { ketLuan: '1 hồ sơ Mua sắm chờ bạn xử lý, lâu nhất 4 ngày', nut: ['xu-ly'] })
+  assert.deepEqual((await buttons((await harness(t, HEAD)).send)).nut, ['xu-ly', 'nhac'], 'the other holder can be reminded')
+  const leader = await buttons((await harness(t, LEADER)).send)
+  assert.deepEqual(leader, { ketLuan: '1 hồ sơ Mua sắm chờ ở bước Trưởng kho duyệt, lâu nhất 4 ngày', nut: ['nhac', 'giao-tam', 'xem'] })
+  assert.deepEqual((await buttons((await harness(t, LEADER, { chat: false })).send)).nut, ['giao-tam', 'xem'], 'no chat, no reminder')
+  const alone = { holders: { 'tp-kho': ['tp.kho'], 'ban-giam-doc': ['giamdoc'] }, staff: STAFF.filter((p) => p.ma_cb !== 'nv.kho2') }
+  assert.deepEqual((await buttons((await harness(t, LEADER, alone)).send)).nut, ['nhac', 'xem'], 'nobody to hand over to')
+  assert.deepEqual((await buttons((await harness(t, LEADER, { brokenLinks: true })).send)).nut, ['xem'], 'the bulletin stands when the people cannot be read')
+})
+
+test('Nhắc: the reader sees by name who it reaches and who already had it, and seeing sends nothing', async (t) => {
+  const { asked, send } = await harness(t, LEADER)
+  const look = () => send('GET', `/api/ban-tin/nhac?key=${encodeURIComponent(OVERDUE)}`)
+  assert.deepEqual((await look()).json(), { nguoiNhan: [{ username: 'tp.kho', ten: 'Lan', soHoSo: 1 }], daNhac: [] })
+  assert.equal(asked.some((a) => a.path === '/data/chat_outbox'), false)
+  await send('POST', '/api/ban-tin/nhac', { key: OVERDUE })
+  assert.deepEqual((await look()).json(), { nguoiNhan: [], daNhac: [{ username: 'tp.kho', ten: 'Lan', soHoSo: 1 }] })
+  assert.equal((await send('GET', '/api/ban-tin/nhac?key=khac')).statusCode, 404)
+})
+
+test('an item checked today is told apart, and only whoever checked it takes it back', async (t) => {
+  const mark = { key: CONTACT, at: new Date().toISOString(), nguoi: 'giamdoc', ly_do: 'Đã gọi xác minh' }
+  const own = await harness(t, LEADER, { checked: [mark] })
+  const { daXuLy } = (await own.send('GET', '/api/ban-tin')).json<BanTinResponse>()
+  assert.deepEqual(daXuLy, [{ key: CONTACT, ketLuan: 'Garage trùng số điện thoại với hồ sơ nhân sự', nguoi: 'Bạn', luc: mark.at, lyDo: mark.ly_do, cuaToi: true }])
+  assert.equal((await own.send('POST', '/api/ban-tin/da-kiem-tra/hoan-tac', { key: CONTACT })).statusCode, 200)
+  assert.match(own.asked.find((a) => a.method === 'DELETE')!.path, /nguoi=eq\.giamdoc&at=gte\.\d{4}-\d{2}-\d{2}T00%3A00%3A00%2B07%3A00$/)
+  assert.equal((await own.send('POST', '/api/ban-tin/da-kiem-tra/hoan-tac', {})).statusCode, 404)
+  const other = await harness(t, { ...LEADER, username: 'pgd' }, { checked: [mark] })
+  assert.equal((await other.send('GET', '/api/ban-tin')).json<BanTinResponse>().daXuLy[0].cuaToi, false)
+  assert.equal((await other.send('POST', '/api/ban-tin/da-kiem-tra/hoan-tac', { key: CONTACT })).statusCode, 404)
+  const head = await harness(t, HEAD, { checked: [mark] })
+  assert.equal((await head.send('POST', '/api/ban-tin/da-kiem-tra/hoan-tac', { key: CONTACT })).statusCode, 403)
+  assert.deepEqual((await head.send('GET', '/api/ban-tin')).json<BanTinResponse>().daXuLy, [], 'a head never learns of a leaders-only item')
 })
 
 test('Nhắc: one direct message per reviewer of the step, never the presser, once a day', async (t) => {
@@ -110,13 +167,13 @@ test('Nhắc: one direct message per reviewer of the step, never the presser, on
     kenh: 'Mattermost',
     nguoiNhan: [{ username: 'tp.kho', ten: 'Lan', soHoSo: 1 }],
     daNhac: [],
-    thongBao: 'Đã xếp hàng nhắc 1 người duyệt qua Mattermost · 1 hồ sơ quá hạn.',
+    thongBao: 'Đang gửi lời nhắc 1 hồ sơ quá hạn cho Lan qua Chat.',
   })
   const write = asked.find((a) => a.path === '/data/chat_outbox')!
   assert.match(write.prefer!, /resolution=ignore-duplicates/)
   assert.deepEqual((write.body as OutboxRow[]).map((r) => r.target), ['dm:tp.kho'])
   assert.match((write.body as OutboxRow[])[0].key, /^nhac:overdue:mua-sam:b1:tp\.kho:\d{4}-\d{2}-\d{2}$/)
-  assert.match((write.body as OutboxRow[])[0].message, /^tp\.kt nhắc: 1 hồ sơ "Mua sắm" chờ anh\/chị ở bước "Trưởng kho duyệt"/)
+  assert.match((write.body as OutboxRow[])[0].message, /^tp\.kt nhắc: 1 hồ sơ "Mua sắm" chờ bạn ở bước "Trưởng kho duyệt"/)
   assert.match((write.body as OutboxRow[])[0].message, /\[Mở hồ sơ\]\(http:\/\/localhost:9080\/#\/viec\/t1\)/)
   assert.equal((await send('POST', '/api/ban-tin/nhac', { key: 'overdue:khac:x' })).statusCode, 404)
 })
@@ -163,7 +220,7 @@ test('Nhắc demo 1: 7 overdue tasks split across 2 reviewers with different per
       { username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 },
     ],
     daNhac: [],
-    thongBao: 'Đã xếp hàng nhắc 2 người duyệt qua Mattermost · 7 hồ sơ quá hạn.',
+    thongBao: 'Đang gửi lời nhắc 7 hồ sơ quá hạn cho Lan, Hoàng Thu Hà qua Chat.',
   })
 
   const rows = asked.find((a) => a.path === '/data/chat_outbox')!.body as OutboxRow[]
@@ -172,14 +229,14 @@ test('Nhắc demo 1: 7 overdue tasks split across 2 reviewers with different per
   const dmKho = rows.find((r) => r.target === 'dm:tp.kho')!.message
 
   // tp.mkt sees ONLY their 5 tasks (3 oldest + "Còn 2 hồ sơ quá hạn khác."), never tp.kho's titles
-  assert.match(dmMkt, /^Khang nhắc: 5 hồ sơ "Mua sắm" chờ anh\/chị ở bước "Trưởng phòng duyệt" \(lâu nhất 9 ngày\):/)
+  assert.match(dmMkt, /^Khang nhắc: 5 hồ sơ "Mua sắm" chờ bạn ở bước "Trưởng phòng duyệt" \(lâu nhất 9 ngày\):/)
   assert.match(dmMkt, /- Mua 50 thùng giấy in A4 \(chờ 9 ngày\)\n- In banner sự kiện quý 4 \(chờ 7 ngày\)\n- Thuê hội trường khách hàng \(chờ 6 ngày\)/)
   assert.match(dmMkt, /Còn 2 hồ sơ quá hạn khác\./)
   assert.doesNotMatch(dmMkt, /Mua 4 hộp mực|Đặt áo đồng phục|xe nâng tay|đèn LED|Xem đúng/)
   assert.match(dmMkt, /\[Mở Việc cần làm tại bước này\]\(http:\/\/localhost:9080\/#\/viec\?quy-trinh=mua-sam&buoc=b1\)/)
 
   // tp.kho sees ONLY their 2 tasks, no overflow line, never tp.mkt's titles
-  assert.match(dmKho, /Khang nhắc: 2 hồ sơ "Mua sắm" chờ anh\/chị ở bước "Trưởng phòng duyệt" \(lâu nhất 8 ngày\):/)
+  assert.match(dmKho, /Khang nhắc: 2 hồ sơ "Mua sắm" chờ bạn ở bước "Trưởng phòng duyệt" \(lâu nhất 8 ngày\):/)
   assert.match(dmKho, /- Mua xe nâng tay kho B \(chờ 8 ngày\)\n- Thay đèn LED kho chính \(chờ 4 ngày\)/)
   assert.doesNotMatch(dmKho, /Còn \d+ hồ sơ quá hạn khác|giấy in A4|banner/)
   assert.match(dmKho, /\[Mở Việc cần làm tại bước này\]\(http:\/\/localhost:9080\/#\/viec\?quy-trinh=mua-sam&buoc=b1\)/)
@@ -198,7 +255,7 @@ test('Nhắc demo 1: 7 overdue tasks split across 2 reviewers with different per
       { username: 'tp.kho', ten: 'Lan', soHoSo: 2 },
       { username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 },
     ],
-    thongBao: 'Lời nhắc cho mục này đã được xếp hàng hôm nay.',
+    thongBao: 'Hôm nay Lan, Hoàng Thu Hà đã được nhắc rồi.',
   })
 })
 
@@ -239,7 +296,7 @@ test('Nhắc demo 2: mixed new + already-reminded counts both groups separately 
   assert.equal(body.daNhacTruocDo, 1)
   assert.equal(body.soHoSo, 7)
   assert.equal(body.trangThai, 'da-xep-hang-mot-phan')
-  assert.equal(body.thongBao, 'Đã xếp hàng nhắc 2 người duyệt mới qua Mattermost · 7 hồ sơ quá hạn · 1 người duyệt khác đã được nhắc hôm nay.')
+  assert.equal(body.thongBao, 'Đang gửi lời nhắc 7 hồ sơ quá hạn cho Hà, Hoàng Thu Hà qua Chat. Hôm nay Lan đã được nhắc rồi.')
   assert.deepEqual(body.nguoiNhan.map((x) => [x.username, x.soHoSo]), [['pgd', 7], ['tp.mkt', 5]])
   assert.deepEqual(body.daNhac.map((x) => x.username), ['tp.kho'])
 
@@ -322,7 +379,7 @@ test('Giao tạm: a reason and a suggested person, then the link, the log and a 
     [{ task_id: 't1', process_instance_id: 'p1', nguoi_giao: 'giamdoc', nguoi_nhan: 'nv.kho2', ly_do: 'Chị Lan nghỉ phép' }])
   const dm = asked.find((a) => a.path === '/data/chat_outbox')!.body as OutboxRow[]
   assert.equal(dm[0].target, 'dm:nv.kho2')
-  assert.match(dm[0].message, /Khang giao tạm cho anh\/chị 1 hồ sơ "Mua sắm".*Lý do: Chị Lan nghỉ phép/)
+  assert.match(dm[0].message, /Khang giao tạm cho bạn 1 hồ sơ "Mua sắm".*Lý do: Chị Lan nghỉ phép/)
 })
 
 test('Đã kiểm tra: leaders only, a leaders-only item, a reason', async (t) => {

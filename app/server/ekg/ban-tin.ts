@@ -28,7 +28,8 @@ export function bulletinOf({ data, today }: { data: BulletinData; today: string 
   const items: BulletinItem[] = []
   for (const c of data.contacts ?? []) {
     const who = c.person ? `nhân viên ${c.person.label}${c.person.unitLabel ? ` (${c.person.unitLabel})` : ''}` : 'một hồ sơ nhân sự'
-    items.push({ key: `sharedContact:${c.vendor.key}:${c.record}`, code: 'sharedContact', level: 'cao', units: [], leadersOnly: true, facts: { vendor: c.vendor.label },
+    items.push({ key: `sharedContact:${c.vendor.key}:${c.record}`, code: 'sharedContact', level: 'cao', units: [], leadersOnly: true,
+      facts: { vendor: c.vendor.label, via: (VIA as Record<string, string>)[c.via] ?? c.via },
       text: `${c.vendor.label} có cùng ${(VIA as Record<string, string>)[c.via] ?? c.via} (…${c.tail}) với ${who}. Cần kiểm tra, chưa phải kết luận sai phạm.`,
       path: [{ node: c.vendor.key, label: c.vendor.label }, { edge: 'sharesContact' }, ...(c.person ? [{ node: c.person.key, label: c.person.label }] : [])],
       link: { route: 'banSao', query: { nut: c.vendor.key } } })
@@ -56,8 +57,8 @@ export function bulletinOf({ data, today }: { data: BulletinData; today: string 
   }
   for (const a of data.assets ?? []) {
     items.push({ key: `warrantySoon:${a.key}:${a.expiresAt}`, code: 'warrantySoon', level: 'trung-binh', units: a.unit ? [a.unit] : [], leadersOnly: false, facts: { name: a.name ?? a.label, days: daysBetween(today, a.expiresAt) },
-      text: `${a.name ?? a.label} (${a.department}) hết hạn ngày ${day(a.expiresAt)}, còn ${daysBetween(today, a.expiresAt)} ngày.`,
-      path: [{ node: a.key, label: a.label }, { fact: `hết hạn ${day(a.expiresAt)}` }], link: { route: 'lienThong', query: {} } })
+      text: `${a.name ?? a.label} hết hạn ngày ${day(a.expiresAt)}, còn ${daysBetween(today, a.expiresAt)} ngày. Nơi quản lý: ${a.department}.`,
+      path: [{ node: a.key, label: a.label }, { fact: `hết hạn ${day(a.expiresAt)}` }], link: { route: 'banSao', query: { nut: a.key } } })
   }
   // Files a department uploaded (Liên thông mức 1): one not registered is not used yet; one not renewed is likely out of date.
   for (const f of data.files ?? []) {
@@ -140,4 +141,6 @@ export const viewerOf = (roles: string[], units: UnitRef[]): BulletinViewer => (
 // An administrators' item (a ticket never sent) goes to the system administrators and the board, never to a head.
 export const forViewer = <T extends Pick<BulletinItem, 'forAdmin' | 'leadersOnly' | 'units'>>(items: T[], viewer: BulletinViewer): T[] => (viewer.leader ? items
   : items.filter((i) => (i.forAdmin ? viewer.admin : !i.leadersOnly && i.units.some((u) => viewer.heads.includes(u)))))
-export const sortItems = <T extends Pick<BulletinItem, 'level' | 'code' | 'key'>>(items: T[]): T[] => items.sort((a, b) => rank(b.level) - rank(a.level) || a.code.localeCompare(b.code) || a.key.localeCompare(b.key))
+// Of the same weight: first where people wait, then what may be wrong with a payment, then data and terms.
+const ORDER = ['overdue', 'sharedContact', 'dataConflict', 'budgetRunOut', 'phieuGuiLoi', 'phieuQuaHan', 'phieuTuChoi', 'phieuKhongApDung', 'fileUnregistered', 'staleFile', 'warrantySoon']
+export const sortItems = <T extends Pick<BulletinItem, 'level' | 'code' | 'key'>>(items: T[]): T[] => items.sort((a, b) => rank(b.level) - rank(a.level) || ORDER.indexOf(a.code) - ORDER.indexOf(b.code) || a.key.localeCompare(b.key))

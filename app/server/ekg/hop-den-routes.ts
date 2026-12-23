@@ -12,7 +12,7 @@ import { newestDefinitions } from '../workflow/newest.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { definitionsInUse, managersFrom } from '../studio/generic-active.ts'
 import { managersOf } from '../workflow/definitions.ts'
-import { vnToday } from './dates.ts'
+import { addDays, vnToday } from './dates.ts'
 import { theoGoiY } from '../tro-ly/goi-y.ts'
 import { SYSTEM_ADMIN } from '../org/users.ts'
 import type {
@@ -21,6 +21,7 @@ import type {
   HopDenChoResponse,
   HopDenDetailResponse,
   HopDenListResponse,
+  HopDenNguoiResponse,
   HopDenPendingItem,
   HopDenStatus,
   HopDenTheoGoiYResponse,
@@ -34,9 +35,13 @@ import type {
 
 const enc = encodeURIComponent
 const PAGE = 30
+// A search reads this many records at a time, and no more than so many for one press of "Xem thêm".
+const SCAN = 500
+const SCAN_MAX = 5000
 const NOT_FOUND = 'Không tìm thấy hồ sơ quyết định này'
 // Where the QR leads: the record page inside the app, which asks for sign-in.
 export const canCuUrl = (seq: number | string, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:9080'): string => `${publicUrl.replace(/\/+$/, '')}/#/hop-den/${seq}`
+const DECISIONS = ['duyet', 'tu-choi', 'bo-sung']
 const BAD_DATE = 'Ngày không hợp lệ'
 const DOWN_DATE = 'Chưa đọc được tổ chức theo ngày, hãy thử lại sau'
 const ROLES = ['ban-giam-doc', 'quan-tri-quy-trinh']
@@ -46,6 +51,9 @@ const FORBIDDEN = 'Chỉ ban giám đốc và quản trị quy trình được d
 export function guard(req: { user: { roles: string[] } }): void {
   if (!ROLES.some((r) => req.user.roles.includes(r))) throw new HttpError(403, FORBIDDEN)
 }
+
+// Text as it is searched: no accents, no capitals.
+const fold = (s: unknown): string => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
 
 // A PostgREST list value is double-quoted so a comma or parenthesis in a name cannot split it.
 const encAll = (s: string): string => enc(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
@@ -191,22 +199,62 @@ async function readable(svc: string, user: AuthUser): Promise<{ filter: string |
 const definitions = (svc: string): Promise<ProcessDefinitionSummary[]> => latestDefinitions(gw, svc)
 const names = async (svc: string): Promise<Map<string, string>> => new Map((await definitions(svc)).map((d) => [d.key, processName(d) as string]))
 
+// Newest first, narrowed by decision, decider and day (Vietnam), and by words in the title, the process or the decider's name. The words
+// are looked for in what the viewer may read of each record, never in a title their step hid: a search must not confirm it.
 app.get('/api/hop-den', async (req: FastifyRequest): Promise<HopDenListResponse> => {
-  const cursor = (req.query as { cursor?: unknown }).cursor
+  const query = req.query as Record<string, unknown>
+  const text = (key: string): string => (typeof query[key] === 'string' ? query[key].trim() : '')
+  const cursor = query.cursor
   if (cursor !== undefined && !/^\d{1,15}$/.test(String(cursor))) throw new HttpError(400, 'Con trỏ không hợp lệ')
+  const [q, decision, decider, from, to] = ['q', 'quyet-dinh', 'nguoi', 'tu', 'den'].map(text) as [string, string, string, string, string]
+  if (q.length > 100 || decider.length > 200 || (decision && !DECISIONS.includes(decision))) throw new HttpError(400, 'Điều kiện lọc không hợp lệ')
+  for (const d of [from, to]) if (d && !realDate(d)) throw new HttpError(400, BAD_DATE)
+  const narrowed = [decision && `quyet_dinh=eq.${decision}`, decider && `nguoi=eq.${encAll(decider)}`,
+    from && `at=gte.${enc(`${from}T00:00:00+07:00`)}`, to && `at=lt.${enc(`${addDays(to, 1)}T00:00:00+07:00`)}`].filter(Boolean).map((x) => `&${x}`).join('')
   const svc = await bffToken()
   const { filter, names, whole } = await readable(svc, req.user)
   const select = 'seq,at,process_instance_id,task_id,quy_trinh,quyet_dinh,nguoi,title:noi_dung->request->>title,level:noi_dung->impact->>level,hienThi:noi_dung->>hienThi,name:noi_dung->decider->>name,gioiHan:noi_dung->gioiHan'
-  const rows = await gw(svc, `/data/hop_den?select=${select}&order=seq.desc&limit=${PAGE + 1}${cursor !== undefined ? `&seq=lt.${enc(cursor as string)}` : ''}${filter ? `&${filter}` : ''}`) as HopDenListRow[]
-  const seen = rows.slice(0, PAGE)
-  const limitOf = await limitsOf(svc, seen.filter((r) => !r.gioiHan && !whole(r.quy_trinh)))
-  const page = seen.map((r) => {
-    const limit = whole(r.quy_trinh) ? null : r.gioiHan ?? limitOf(r)
-    return limit ? { ...r, title: limit.title ? r.title : null, level: null, hienThi: null } : r
-  })
+  const read = (before: unknown, limit: number) => gw(svc, `/data/hop_den?select=${select}&order=seq.desc&limit=${limit}${before !== undefined ? `&seq=lt.${enc(String(before))}` : ''}${narrowed}${filter ? `&${filter}` : ''}`) as Promise<HopDenListRow[]>
+  const asShown = async (rows: HopDenListRow[]): Promise<HopDenListRow[]> => {
+    const limitOf = await limitsOf(svc, rows.filter((r) => !r.gioiHan && !whole(r.quy_trinh)))
+    return rows.map((r) => {
+      const limit = whole(r.quy_trinh) ? null : r.gioiHan ?? limitOf(r)
+      return limit ? { ...r, title: limit.title ? r.title : null, level: null, hienThi: null } : r
+    })
+  }
+  const words = fold(q).split(/\s+/).filter(Boolean)
+  const fits = (r: HopDenListRow): boolean => { const own = fold([r.title, names.get(r.quy_trinh) ?? r.quy_trinh, r.name, r.nguoi].join(' ')); return words.every((w) => own.includes(w)) }
+  let page: HopDenListRow[] = [], next: number | null = null
+  if (!words.length) {
+    const rows = await read(cursor, PAGE + 1)
+    page = await asShown(rows.slice(0, PAGE))
+    next = rows.length > PAGE ? page[PAGE - 1].seq : null
+  } else {
+    // shortcut: reads and compares here, a few thousand records at most per answer; a search column in the table when that gets slow.
+    let before: unknown = cursor
+    for (let scanned = 0; ; scanned += SCAN) {
+      const rows = await read(before, SCAN)
+      page.push(...(await asShown(rows.filter(fits))).filter(fits))
+      if (page.length > PAGE) { page = page.slice(0, PAGE); next = page[PAGE - 1].seq; break }
+      if (rows.length < SCAN) break
+      before = rows.at(-1)!.seq
+      if (scanned + SCAN >= SCAN_MAX) { next = rows.at(-1)!.seq; break }
+    }
+  }
   return { items: page.map((r) => ({ seq: r.seq, at: r.at, processInstanceId: r.process_instance_id, process: names.get(r.quy_trinh) ?? r.quy_trinh,
     title: r.title ?? null, decision: r.quyet_dinh, by: { username: r.nguoi, name: r.name ?? r.nguoi }, level: r.level ?? null, hienThi: r.hienThi ?? null })),
-  next: rows.length > PAGE ? page[PAGE - 1].seq : null }
+  next }
+})
+
+// Who decided, among the records this viewer may read: the choices of the filter.
+app.get('/api/hop-den/nguoi', async (req: FastifyRequest): Promise<HopDenNguoiResponse> => {
+  const svc = await bffToken()
+  const { filter } = await readable(svc, req.user)
+  // Newest first, so the name a person has now stands.
+  const rows = await gw(svc, `/data/hop_den?select=nguoi,name:noi_dung->decider->>name&order=seq.desc${filter ? `&${filter}` : ''}`) as Array<{ nguoi: string; name?: string | null }>
+  const people = new Map<string, string>()
+  for (const r of rows) if (!people.has(r.nguoi)) people.set(r.nguoi, r.name ?? r.nguoi)
+  return { nguoi: [...people].map(([username, name]) => ({ username, name })).sort((a, b) => a.name.localeCompare(b.name, 'vi')) }
 })
 
 // How often the reviewers followed the assistant's suggestion, over the records this viewer may read.
@@ -250,8 +298,10 @@ app.get('/api/hop-den/:seq', async (req: FastifyRequest): Promise<HopDenDetailRe
   const sealed = row.noi_dung ?? {}
   const limit = whole(row.quy_trinh) ? null : sealed.gioiHan ?? (await limitsOf(svc, [row]))(row, Object.keys(sealed.thietBi ?? {}))
   const body = limit ? limited(sealed, limit) : sealed
+  // The record is told without the address of its case rather than not at all.
+  const links = await app.caseLinks(req.user, [row.process_instance_id]).catch((err: unknown) => { req.log.warn({ err }, 'address of a sealed case unavailable'); return null })
   return { seq: row.seq, at: row.at, decidedAt: body.decidedAt ?? row.at, processInstanceId: row.process_instance_id, process: names.get(row.quy_trinh) ?? row.quy_trinh,
-    title: body.request?.title ?? null, decision: row.quyet_dinh, by: { username: row.nguoi, name: body.decider?.name ?? row.nguoi },
+    title: body.request?.title ?? null, decision: row.quyet_dinh, by: { username: row.nguoi, name: body.decider?.name ?? row.nguoi }, href: links?.cases.get(row.process_instance_id) ?? null,
     step: body.step ?? null, xacThuc: body.xacThuc ?? null, thietBi: body.thietBi ?? null, body, qr: await QRCode.toDataURL(canCuUrl(row.seq), { margin: 1, width: 240, errorCorrectionLevel: 'M' }),
     check: { bamKhop: check.bam_khop, soKhop: check.so_khop, chuoiKhop: check.chuoi_khop, dauSo: check.dau_so } }
 })

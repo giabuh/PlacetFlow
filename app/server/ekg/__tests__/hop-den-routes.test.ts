@@ -17,7 +17,8 @@ import { vnToday } from '../dates.ts'
 type MockUser = { username: string; roles: string[]; token: string }
 
 const bpmn = (managers: string) => `<?xml version="1.0" encoding="UTF-8"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="x" isExecutable="true">${managers ? `<dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${managers}</flowable:value></extensionElements></dataObject>` : ''}<startEvent id="s"/></process></definitions>`
-const ROWS = [
+type SealRow = { seq: number; at: string; process_instance_id: string; task_id: string; quy_trinh: string; quyet_dinh: string; nguoi: string; title: string | null; level: string | null; name: string | null; gioiHan?: unknown }
+const ROWS: SealRow[] = [
   { seq: 5, at: 'a', process_instance_id: 'p5', task_id: 't5', quy_trinh: 'mua-sam', quyet_dinh: 'duyet', nguoi: 'tp.mkt', title: 'Mua', level: 'high', name: 'Trưởng phòng' },
   { seq: 4, at: 'b', process_instance_id: 'p4', task_id: 't4', quy_trinh: 'cong-tac', quyet_dinh: 'tu-choi', nguoi: 'tp.kho', title: null, level: null, name: null },
 ]
@@ -26,7 +27,7 @@ const GOOD = { seq: 5, at: 'a', bam_khop: true, so_khop: true, chuoi_khop: true,
 type HarnessState = {
   user: MockUser
   paths: Array<{ token: string; path: string; body: unknown }>
-  rows: typeof ROWS
+  rows: SealRow[]
   kiem: unknown
   xml: Record<string, string>
   seals?: unknown[]
@@ -54,7 +55,11 @@ async function harness(t: TestContext, user: MockUser) {
     if (path.startsWith('/data/hop_den?select=seq,at,quyet_dinh')) return state.seals ?? []
     if (path.startsWith('/data/hop_den?select=quyet_dinh,muc:')) return state.suggestions ?? [{ quyet_dinh: 'duyet', muc: 'ok' }, { quyet_dinh: 'duyet', muc: 'chan' },
       { quyet_dinh: 'bo-sung', muc: 'chan' }, { quyet_dinh: 'duyet', muc: null }].map((r) => ({ ...r, process_instance_id: 'p4', task_id: 't4' }))
-    if (path.startsWith('/data/hop_den?select=seq,')) return state.rows
+    if (path.startsWith('/data/hop_den?select=nguoi,')) return state.rows.map(({ nguoi, name }) => ({ nguoi, name }))
+    if (path.startsWith('/data/hop_den?select=seq,')) {
+      const q = new URLSearchParams(path.split('?')[1]), before = q.get('seq')?.slice(3)
+      return state.rows.filter((r) => !before || r.seq < Number(before)).slice(0, Number(q.get('limit')))
+    }
     if (path.startsWith('/data/hop_den?select=*')) return state.detail === undefined ? [{ ...ROWS[0], noi_dung: { request: { title: 'Mua' }, decider: { name: 'Trưởng phòng' }, step: 'Duyệt' } }] : state.detail
     if (path === '/data/rpc/kiem_hop_den') return typeof state.kiem === 'function' ? (state.kiem as (p: unknown) => unknown)((opts.body as { p: unknown }).p) : state.kiem
     if (path === '/data/rpc/ekg_tai_ngay') { if (state.gwError) throw Object.assign(new HttpError(403, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /data/rpc/ekg_tai_ngay -> 403 {}' }); if (state.sqlError) throw Object.assign(new HttpError(502, 'x'), { detail: 'POST -> 400 {"code":"22023"}' }); return { ngay: (opts.body as { p: { ngay: string } }).p.ngay } }
@@ -102,6 +107,40 @@ test('a page holds 30 records and names the cursor of the next', async (t) => {
   assert.equal(res.items.length, 30)
   assert.equal(res.next, 71)
   assert.equal((await call('/api/hop-den?cursor=abc')).statusCode, 400)
+})
+
+test('the list is narrowed on the server by decision, decider and Vietnamese day, inside what the viewer may read', async (t) => {
+  const { state, call } = await harness(t, U('tp.mkt', ['tp-mkt']))
+  assert.equal((await call('/api/hop-den?quyet-dinh=duyet&nguoi=a%2Cb&tu=2026-12-01&den=2026-12-02')).statusCode, 200)
+  assert.ok(listPath(state).endsWith('&quyet_dinh=eq.duyet&nguoi=eq.a%2Cb&at=gte.2026-12-01T00%3A00%3A00%2B07%3A00&at=lt.2026-12-03T00%3A00%3A00%2B07%3A00&or=(nguoi.eq.%22tp.mkt%22)'), listPath(state))
+  for (const bad of ['quyet-dinh=xoa', 'tu=2026-02-30', 'den=x', `q=${'a'.repeat(101)}`]) assert.equal((await call('/api/hop-den?' + bad)).statusCode, 400, bad)
+})
+
+test('words are found without accents in any older record, by title, process or decider, a page at a time', async (t) => {
+  const { state, call } = await harness(t, U('gd', ['ban-giam-doc']))
+  state.rows = Array.from({ length: 1200 }, (_, i) => ({ ...ROWS[0], seq: 2000 - i, title: i === 1100 ? 'Mua máy chiếu Đà Nẵng' : 'Văn phòng phẩm', name: 'Trần Bình' }))
+  const found = (await call('/api/hop-den?q=' + encodeURIComponent('may  chieu da nang'))).json()
+  assert.deepEqual([found.items.map((i: { seq: number }) => i.seq), found.next], [[900], null])
+  const first = (await call('/api/hop-den?q=tran%20binh')).json()
+  assert.deepEqual([first.items.length, first.next], [30, 1971])
+  assert.equal((await call('/api/hop-den?q=mua%20sam&cursor=1971')).json().items[0].seq, 1970)
+  assert.deepEqual((await call('/api/hop-den?q=zzzz')).json(), { items: [], next: null })
+  // Very long logs answer in parts: nothing yet, and where to go on.
+  state.rows = Array.from({ length: 5001 }, (_, i) => ({ ...ROWS[0], seq: 6000 - i }))
+  assert.deepEqual((await call('/api/hop-den?q=zzzz')).json(), { items: [], next: 1001 })
+})
+
+test('a search never confirms a title the decider\'s step hid', async (t) => {
+  const { state, call } = await harness(t, U('tp.mkt', ['tp-mkt']))
+  state.rows = [{ ...ROWS[0], title: 'SECRET-title', gioiHan: { title: false, thietBi: [] } }]
+  assert.deepEqual((await call('/api/hop-den?q=secret')).json(), { items: [], next: null })
+  assert.equal((await call('/api/hop-den?q=mua')).json().items[0].title, null)
+})
+
+test('the deciders to choose from are those of the records the viewer may read, by name', async (t) => {
+  const { state, call } = await harness(t, U('qt', ['quan-tri-quy-trinh', 'qt-mua']))
+  assert.deepEqual((await call('/api/hop-den/nguoi')).json(), { nguoi: [{ username: 'tp.kho', name: 'tp.kho' }, { username: 'tp.mkt', name: 'Trưởng phòng' }] })
+  assert.ok(state.paths.find((p) => p.path.startsWith('/data/hop_den?select=nguoi,'))!.path.endsWith('&or=(nguoi.eq.%22qt%22,quy_trinh.in.(%22mua-sam%22))'))
 })
 
 test('the record comes with its check; one the viewer may not read, an unknown or a non-numeric seq is 404', async (t) => {
@@ -211,7 +250,7 @@ test('a restricted decider reads their record without what their step hid; leade
     thietBi: { viTri: { kind: 'location', value: 'SECRET-place' }, maVach: { kind: 'scan', value: 'seen' } }, gioiHan: { title: false, thietBi: ['maVach'] } }
   const limited = { ...ROWS[0], title: 'SECRET-title', gioiHan: noi_dung.gioiHan }
   const own = await harness(t, U('tp.mkt', ['tp-mkt']))
-  own.state.rows = [limited] as typeof ROWS
+  own.state.rows = [limited]
   own.state.detail = [{ ...ROWS[0], noi_dung }]
   const list = await own.call('/api/hop-den')
   assert.deepEqual([list.json().items[0].title, list.json().items[0].level, list.json().items[0].decision], [null, null, 'duyet'])
@@ -226,7 +265,7 @@ test('a restricted decider reads their record without what their step hid; leade
   assert.equal((await own.call('/api/hop-den/5')).json().title, 'SECRET-title')
   for (const user of [U('gd', ['ban-giam-doc']), U('tp.mkt', ['quan-tri-quy-trinh', 'qt-mua'])]) {
     const h = await harness(t, user)
-    h.state.rows = [limited] as typeof ROWS
+    h.state.rows = [limited]
     h.state.detail = [{ ...ROWS[0], noi_dung }]
     assert.equal((await h.call('/api/hop-den')).json().items[0].title, 'SECRET-title')
     assert.deepEqual((await h.call('/api/hop-den/5')).json().body, noi_dung)
@@ -251,7 +290,7 @@ test('an unmarked record follows the rules of the definition its case ran on, no
   const { state, call } = await harness(t, U('tp.mkt', ['tp-mkt']))
   state.cases.p5 = 'mua-sam:0:0'
   state.xml['mua-sam:0:0'] = ruled(['anh'])
-  state.rows = [{ ...ROWS[0], title: 'SECRET-title' }] as typeof ROWS
+  state.rows = [{ ...ROWS[0], title: 'SECRET-title' }]
   state.detail = [{ ...ROWS[0], noi_dung: OLD }]
   const item = (await call('/api/hop-den')).json().items[0]
   assert.deepEqual([item.title, item.level, item.decision], [null, null, 'duyet'])
@@ -265,12 +304,12 @@ test('an unmarked record follows the rules of the definition its case ran on, no
   // Another step of that definition has no rule: its decider saw everything.
   state.steps.t5 = 'approval9'
   assert.equal((await call('/api/hop-den/5')).json().title, 'SECRET-title')
-  // Leaders read it whole and cost the engine nothing.
+  // Leaders read it whole, whatever the rules; only the address of the case is asked for.
   const gd = await harness(t, U('gd', ['ban-giam-doc']))
   gd.state.detail = [{ ...ROWS[0], noi_dung: OLD }]
-  assert.deepEqual((await gd.call('/api/hop-den/5')).json().body, OLD)
   await gd.call('/api/hop-den')
   assert.ok(!gd.state.paths.some((p) => p.path.includes('historic-')))
+  assert.deepEqual((await gd.call('/api/hop-den/5')).json().body, OLD)
 })
 
 test('a history that stops half way hides what was not checked yet', async (t) => {
@@ -291,7 +330,7 @@ test('an unmarked record hides its details when the rules cannot be known', asyn
     (s: HarnessState) => { s.cases.p5 = 'mua-sam:9:9' },
   ]) {
     const { state, call } = await harness(t, U('tp.mkt', ['tp-mkt']))
-    state.rows = [{ ...ROWS[0], title: 'SECRET-title' }] as typeof ROWS
+    state.rows = [{ ...ROWS[0], title: 'SECRET-title' }]
     state.detail = [{ ...ROWS[0], noi_dung: OLD }]
     state.suggestions = [{ quyet_dinh: 'duyet', quy_trinh: 'mua-sam', muc: 'ok', process_instance_id: 'p5', task_id: 't5' }]
     lose(state)

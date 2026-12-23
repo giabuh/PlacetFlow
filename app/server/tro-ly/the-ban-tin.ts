@@ -1,69 +1,77 @@
 // SPDX-License-Identifier: Apache-2.0
-// The bulletin as cards for the overview (spec AI làm giúp, K2): one big number, a verdict of at most 12 words and the
-// buttons the reader presses. Pure, rules only: numbers and names come from the item's facts; nothing here acts. The item's
-// own sentence stays as the card's detail.
+// The bulletin as rows for the overview: a plain sentence, the details, and the buttons the reader presses, the most useful first.
+// Pure, rules only: numbers and names come from the item's facts; nothing here acts. A button is there only when this reader can do
+// it and its page opens for them.
+import { OVERDUE_HOURS } from '../insights/operations.ts'
 import type { BulletinItem, BulletinViewer, TheBanTin, TheBanTinNut } from './types.ts'
 
 const MUC: Record<string, 'chan' | 'luu-y'> = { 'nghiem-trong': 'chan', cao: 'chan', 'trung-binh': 'luu-y' }
-// A name in a verdict: at most n words, so the verdict stays at most 12.
-// Only words count: a separator such as "-" or "·" is not one, and a cut never ends on a separator.
-const isWord = (w: string | undefined): boolean => /[\p{L}\d]/u.test(w as string)
-const ten = (s: unknown, n = 4): string => {
-  // A note in brackets stays in the detail, never in the verdict.
-  const all = String(s ?? '').replace(/\s*\([^)]*\)/g, '').trim().split(/\s+/)
-  const kept: string[] = []
-  for (const w of all) {
-    if (isWord(w) && kept.filter(isWord).length === n) break
-    kept.push(w)
-  }
-  while (kept.length && !isWord(kept.at(-1))) kept.pop()
-  return kept.length < all.length ? `${kept.join(' ')}…` : kept.join(' ')
-}
-const XEM: Record<string, string> = { overdue: 'Xem hồ sơ', budgetRunOut: 'Xem định mức', dataConflict: 'Xem đề xuất sửa', sharedContact: 'Mở nhà cung cấp', warrantySoon: 'Xem tài sản',
-  staleFile: 'Tải bản mới', fileUnregistered: 'Đăng ký nguồn', phieuGuiLoi: 'Xem phiếu', phieuQuaHan: 'Xem phiếu', phieuTuChoi: 'Xem phiếu', phieuKhongApDung: 'Xem phiếu' }
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 type BulletinFacts = {
   count?: number
   step?: string
   process?: string
+  processKey?: string
+  stepKey?: string
   days?: number
   daysLeft?: number
   unitName?: string
   concept?: string
   vendor?: string
+  via?: string
   sameDepartment?: boolean
   ten?: string
-  ma?: string
   nguon?: string
   phongBan?: string
   name?: string
 }
 
-function body(item: BulletinItem, viewer: BulletinViewer): { so: number | string | null; nhanSo: string; ketLuan: string; nut: TheBanTinNut[] } {
+// What the reader can do about late reviews: how many of them wait for the reader, whether somebody else can be reminded, whether
+// there is anybody to hand them to (ban-tin-routes.ts works it out).
+export type ViecTre = { cuaToi: number; nhac: boolean; giaoTam: boolean }
+const NONE: ViecTre = { cuaToi: 0, nhac: false, giaoTam: false }
+
+type Body = { so: number | string | null; nhanSo: string; ketLuan: string; chiTiet?: string; nut: TheBanTinNut[] }
+
+function body(item: BulletinItem, viewer: BulletinViewer, viec: ViecTre): Body {
   const f: BulletinFacts = item.facts ?? {}
+  // The page behind the item, where this reader may open it.
+  const xem = (nhan: string, may = true): TheBanTinNut[] => (item.link && may ? [{ ma: 'xem', nhan, link: item.link }] : [])
   switch (item.code) {
-    case 'overdue': return { so: f.count!, nhanSo: 'hồ sơ quá hạn', ketLuan: `${ten(f.step)} · ${ten(f.process)} đang kẹt ${f.days} ngày`,
-      nut: [{ ma: 'nhac', nhan: 'Nhắc người duyệt' }, ...(viewer.leader ? [{ ma: 'giao-tam', nhan: 'Giao tạm cho…' }] : [])] }
-    case 'budgetRunOut': return { so: f.daysLeft!, nhanSo: 'ngày nữa hết ngân sách', ketLuan: `${ten(f.unitName, 6)} hết ngân sách trước cuối năm`,
-      nut: [{ ma: 'hoi', nhan: 'Hỏi trợ lý', cau: `Ngân sách ${f.unitName} còn bao nhiêu, đề nghị nào đang chờ?` }] }
+    case 'overdue': {
+      const mine = viec.cuaToi >= f.count!
+      // A definition the engine left without its key has no filter of its own on the task page.
+      const query: Record<string, string> = UUID.test(f.processKey ?? '') ? {} : { 'quy-trinh': f.processKey!, buoc: f.stepKey! }
+      return { so: f.count!, nhanSo: 'hồ sơ quá hạn', chiTiet: `Mỗi hồ sơ này đã chờ quá ${OVERDUE_HOURS / 24} ngày ở bước ${f.step}.`,
+        ketLuan: mine ? `${f.count} hồ sơ ${f.process} chờ bạn xử lý, lâu nhất ${f.days} ngày` : `${f.count} hồ sơ ${f.process} chờ ở bước ${f.step}, lâu nhất ${f.days} ngày`,
+        nut: [...(viec.cuaToi ? [{ ma: 'xu-ly', nhan: 'Xử lý', link: { route: 'tasks', query } }] : []),
+          ...(viec.nhac ? [{ ma: 'nhac', nhan: 'Nhắc người duyệt' }] : []),
+          ...(viewer.leader && viec.giaoTam ? [{ ma: 'giao-tam', nhan: 'Giao người khác' }] : []), ...xem('Xem hồ sơ', viewer.leader)] }
+    }
+    case 'budgetRunOut': return { so: f.daysLeft!, nhanSo: 'ngày nữa hết ngân sách', ketLuan: `Ngân sách ${f.unitName} sẽ hết sau khoảng ${f.daysLeft} ngày`,
+      nut: [...xem('Xem ngân sách', viewer.leader), { ma: 'hoi', nhan: 'Hỏi trợ lý', cau: `Ngân sách ${f.unitName} còn bao nhiêu, đề nghị nào đang chờ?` }] }
     case 'dataConflict': return { so: f.days! > 0 ? f.days! : 'Mới', nhanSo: f.days! > 0 ? 'ngày chưa sửa' : 'phát hiện hôm nay',
-      ketLuan: `${ten(f.concept, 3)} ${ten(f.vendor, 5)} lệch giữa hai ${f.sameDepartment ? 'nguồn' : 'phòng'}`, nut: [] }
-    case 'sharedContact': return { so: 1, nhanSo: 'nhà cung cấp cần kiểm tra', ketLuan: `${ten(f.vendor, 5)} trùng liên hệ với nội bộ`,
-      nut: [{ ma: 'da-kiem-tra', nhan: 'Đã kiểm tra' }] }
-    case 'staleFile': return { so: f.days!, nhanSo: 'ngày chưa cập nhật', ketLuan: `${ten(f.ten, 6)} cần tải bản mới`, nut: [] }
-    case 'fileUnregistered': return { so: 1, nhanSo: 'nguồn chưa đăng ký', ketLuan: `${ten(f.ten, 6)} chưa dùng làm căn cứ`, nut: [] }
-    case 'phieuGuiLoi': return { so: 1, nhanSo: 'phiếu gửi lỗi', ketLuan: `${f.ma} chưa tới phần mềm ${ten(f.nguon, 5)}`, nut: [] }
-    case 'phieuQuaHan': return { so: f.days!, nhanSo: 'ngày chưa khớp', ketLuan: `${f.ma} · ${ten(f.nguon, 5)} chưa cập nhật`, nut: [] }
-    case 'phieuTuChoi': return { so: 1, nhanSo: 'phiếu bị từ chối', ketLuan: `${ten(f.phongBan, 4)} giữ giá trị của mình`, nut: [] }
-    case 'phieuKhongApDung': return { so: 1, nhanSo: 'phiếu không áp dụng', ketLuan: `${ten(f.phongBan, 4)} không áp dụng ${f.ma}`, nut: [] }
-    case 'warrantySoon': return { so: f.days!, nhanSo: 'ngày nữa hết hạn', ketLuan: `${ten(f.name, 7)} sắp hết hạn`, nut: [] }
-    default: return { so: null, nhanSo: '', ketLuan: ten(item.text), nut: [] }
+      ketLuan: `${f.concept} của ${f.vendor} ghi khác nhau ở hai ${f.sameDepartment ? 'nguồn dữ liệu' : 'phòng'}`, nut: xem('Xem chỗ khác nhau') }
+    case 'sharedContact': return { so: 1, nhanSo: 'nhà cung cấp cần kiểm tra', ketLuan: `${f.vendor} trùng ${f.via ?? 'thông tin liên hệ'} với hồ sơ nhân sự`,
+      nut: [{ ma: 'da-kiem-tra', nhan: 'Đã kiểm tra' }, ...xem('Xem nhà cung cấp')] }
+    case 'staleFile': return { so: f.days!, nhanSo: 'ngày chưa cập nhật', ketLuan: `Tệp ${f.ten} đã ${f.days} ngày chưa cập nhật`, nut: xem('Tải bản mới') }
+    case 'fileUnregistered': return { so: 1, nhanSo: 'tệp chưa dùng được', ketLuan: `Tệp ${f.ten} đã tải lên nhưng chưa dùng được`, nut: xem('Xem tệp') }
+    case 'phieuGuiLoi': return { so: 1, nhanSo: 'yêu cầu gửi lỗi', ketLuan: `Chưa gửi được yêu cầu sửa dữ liệu tới ${f.nguon}`, nut: xem('Xem yêu cầu') }
+    case 'phieuQuaHan': return { so: f.days!, nhanSo: 'ngày chưa xong', ketLuan: `Yêu cầu sửa dữ liệu ${f.nguon} đã ${f.days} ngày chưa xong`, nut: xem('Xem yêu cầu') }
+    case 'phieuTuChoi': return { so: 1, nhanSo: 'yêu cầu bị từ chối', ketLuan: `${f.phongBan} không đồng ý sửa dữ liệu của mình`, nut: xem('Xem yêu cầu') }
+    case 'phieuKhongApDung': return { so: 1, nhanSo: 'yêu cầu không được nhận', ketLuan: `Phần mềm của ${f.phongBan} không nhận yêu cầu sửa dữ liệu`, nut: xem('Xem yêu cầu') }
+    // The lookup page is for the leaders. A head reads all there is to know in the details and can ask for a repair or a new one.
+    case 'warrantySoon': return { so: f.days!, nhanSo: 'ngày nữa hết hạn', ketLuan: f.days ? `${f.name} sẽ hết hạn sau ${f.days} ngày` : `${f.name} hết hạn hôm nay`,
+      nut: viewer.leader ? xem('Xem tài sản') : [{ ma: 'tao', nhan: 'Tạo đề nghị', link: { route: 'catalog', query: {} } }] }
+    default: return { so: null, nhanSo: '', ketLuan: item.text, nut: xem('Xem') }
   }
 }
 
-export function theOf(item: BulletinItem, viewer: BulletinViewer): TheBanTin {
-  const b = body(item, viewer)
-  const xem: TheBanTinNut[] = item.link ? [{ ma: 'xem', nhan: XEM[item.code] ?? 'Xem', link: item.link }] : []
-  return { key: item.key, code: item.code, muc: MUC[item.level] ?? 'ok', so: b.so, nhanSo: b.nhanSo, ketLuan: b.ketLuan,
-    nut: [...b.nut, ...xem], canCu: item.path ?? [], chiTiet: item.text }
+export function theOf(item: BulletinItem, viewer: BulletinViewer, viec: ViecTre = NONE): TheBanTin {
+  const b = body(item, viewer, viec)
+  const vendor = (item.path ?? []).find((s) => s.node?.startsWith('Vendor:'))?.node
+  return { key: item.key, code: item.code, muc: MUC[item.level] ?? 'ok', so: b.so, nhanSo: b.nhanSo, ketLuan: b.ketLuan, ...(vendor && { nhom: vendor }),
+    nut: b.nut, canCu: item.path ?? [], chiTiet: b.chiTiet ?? item.text }
 }
