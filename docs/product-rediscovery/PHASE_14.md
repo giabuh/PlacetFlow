@@ -1,0 +1,100 @@
+# Phase 14 · Anybody can use it
+
+Spec for the redesign after phases 7–13. Written from an audit of every screen on 2026-12-23: eight reviewers, one of them on the complete real stack. Tickets and audit notes are working files and stay out of the repository.
+
+## Problem
+
+Everything works on paper, and a person who sees the product for the first time still gets lost. The audit scored the areas between 16 and 23 out of 40. The same causes come back everywhere:
+
+- Two homes with two frames. The first sentence many people read is "Bạn chưa có ứng dụng nào". Sending a request, the reason most people come, is a small text link.
+- One thing has several names (Hộp việc, Công việc của tôi, Việc theo quy trình, Cần bổ sung), and one word means several things (Xác nhận, Hợp lệ, Gửi đề nghị).
+- The weightiest action, a decision, is a drop-down at the bottom of the page followed by a neutral "Xác nhận", and nothing is said afterwards.
+- Building a process asks a beginner to draw a graph. Two suggested fixes built a wrong process: "Duyệt" led to "Bị từ chối", and a refused request ended as approved.
+- Registers read "1.200" as 1,2 and refuse dates the way people write them.
+- Words of the machine reach the screen: SSO, EKG, niêm phong, liên thông, webhook, role codes.
+
+## Goal
+
+An office worker who has never seen PlacetFlow opens any screen, knows within five seconds what it is for and what to do next, does it, and is told what happened. No manual, no colleague beside them.
+
+## Rules for every screen
+
+1. One frame, one home. The page header is always the same: way back with the name of the place, title, one short line, one main action at the right.
+2. One main action per screen, named by its verb. Only the button that sends says "Gửi". A decision button says the decision.
+3. Say what needs attention. What is in order is one quiet line or closed.
+4. Every action answers where the person is looking: verb, name of the thing, next step. A failure never looks like an empty list.
+5. The person's own words and habits: 1.200.000, 15/03/2025, search without accents, paste from Excel. Never a code where a name exists.
+6. Nothing floats over a control.
+7. Technical detail is available behind "Chi tiết kỹ thuật", never first.
+8. The phone is a first-class width for everybody except whoever builds processes.
+
+## Decisions
+
+**D44 · One frame.** The portal page goes. `#/` is **Trang chính** inside the workspace. The sidebar is flat and grouped: daily work, applications, Quản lý, Hệ thống. On a phone the four daily places stand in a bar at the bottom. Pages with an action bar of their own hide it.
+
+**D45 · Trang chính.** Top to bottom: greeting and **Tạo đề nghị**; what needs me, each row saying what is asked and with one button; my latest requests; my applications as compact tiles. On a first visit: "Bạn muốn gửi gì?" with up to six choices. A list that did not load says so and offers Thử lại.
+
+**D46 · The look.** The Cobalt blue, the logo and the two typefaces stay. Buttons and panels become flat: one 1 px border, 8 px controls, 12 px panels, no thick edge, no lift, no entrance animation. Body text is 15 px, nothing is below 12 px. Blue marks the main action, links and the current place only. The old look of the Canvas is retired; there is one theme.
+
+**D47 · Components.** Buttons (primary, secondary, quiet, danger; also as links), icon button with a name, panel, row, table, state badge, count, underline tabs for parts of a page, filter chips with counts, segment for views, empty state with a next step, disclosure, page header, dialog, side sheet, action bar. Raw variants are replaced by these.
+
+**D48 · Decisions are buttons.** The names come from the form of the process. One value is one button. Two or three are buttons in a fixed bar. More than three: the first two and "Quyết định khác". Each opens a small sheet with its own text box. Từ chối and Yêu cầu bổ sung need a reason, checked in the web and on the server. Afterwards the result is said by name, and the next task is offered.
+
+**D49 · One page per request.** The sender sees the state in a sentence, what they sent, the steps, and one action that fits the state, with **Sửa và gửi lại** after a refusal. Whoever decided on a case may read it afterwards under the read rules of the step they did. The assistant's opinion never reaches the sender.
+
+**D50 · Steps first, drawing second.** A process is built as a readable list of steps, edited in place. The drawing is a second view of the same draft. A new process starts joined: sender, approval, approved, refused. A check stops a process whose answer and end contradict each other.
+
+**D51 · A process can be stopped.** "Ngừng nhận hồ sơ mới" keeps open cases running and can be undone. A draft can be deleted.
+
+**D52 · Registers are read the Vietnamese way.** A dot before exactly three digits is a thousands separator, a comma is the decimal sign, dates are day, month, year; ISO stays accepted. Columns are matched by name. Each register and each row has an address. An owner can rename a register, add, rename and hide columns, correct a code, delete a row that no case uses, and retire the register.
+
+**D53 · The assistant sits beside the page.** A labelled button in the top bar at every width. On wide screens a column that pushes the page, otherwise a sheet. No floating button.
+
+**D54 · Front door.** A clean installation shows one screen: the organization, Đăng nhập, check a paper, take a number when there is a public service. The long landing page belongs to demo installations and the project site, and never shows an invented paper under the name of a real organization.
+
+## Words
+
+The organization can still rename its twelve terms; only the default of `hopViec` changes.
+
+| Thing | Word | Replaces |
+| --- | --- | --- |
+| Home | Trang chính | Cổng, Cổng ứng dụng, Ứng dụng của bạn |
+| Work waiting for me | Việc cần làm (`hopViec`) | Hộp việc, Cần bổ sung, Công việc của tôi, Việc theo quy trình |
+| Start something | Tạo đề nghị | Danh mục quy trình, Gửi đề nghị (when it only opens the form) |
+| What I sent | Đề nghị của tôi | Theo dõi hồ sơ |
+| The same thing for whoever processes it | hồ sơ (`hoSo`) | |
+| Papers issued | Văn bản đã cấp | Văn bản |
+| Running cases | Theo dõi tiến độ | Vận hành, Hồ sơ đang chạy |
+| Why things come back | Lý do hay bị trả lại | Vướng mắc, Bài học |
+| Put a process into use | Đưa vào sử dụng, bản đang dùng | Triển khai, Xuất bản, Phát hành |
+| Editor views | Các bước, Sơ đồ, Giao diện | Khung vẽ, Quy trình |
+| Rule | quy tắc | luật, bảng luật |
+| Branch | Chia trường hợp | Rẽ nhánh, Cổng |
+| Organization data | Dữ liệu tổ chức (heads of office: Dữ liệu của phòng) | Đồ thị tổ chức, EKG, Bản sao số, Liên thông dữ liệu |
+| Decision log | Nhật ký quyết định | Hộp đen quyết định |
+| Extensions | Tiện ích mở rộng | Plugin |
+| Shared templates | Kho mẫu | Hub |
+| Passkey | Xác nhận bằng vân tay hoặc khuôn mặt | Passkey của tôi |
+| Assistant's opinion | Không thấy vấn đề, Cần xem kỹ, Không đủ điều kiện, Chưa có nhận xét | Hợp lệ, Cần lưu ý, AI không khả dụng |
+| Paper | Còn hiệu lực, Hết hạn, Đã thu hồi | Hợp lệ |
+| The reader | bạn | anh/chị |
+
+Verbs: Duyệt, Từ chối, Yêu cầu bổ sung · Xử lý opens a waiting item, Xem opens anything else · Lưu and Hủy in a form, Đóng when nothing was typed · Xóa is for ever, Gỡ takes out of a list · Sao chép · Thử lại after an error.
+
+An old name stays findable in quick search. Old addresses keep working.
+
+## Tests
+
+- Behaviour at the highest seam there is: routes for the server, mounted screens and the browser proofs for the web. A bug gets a test that failed before the fix.
+- Proofs choose elements by visible words, so a rename and its proofs change together.
+- The end check is a person's check: testers who know nothing of the code get tasks in plain Vietnamese on the real stack and use only what the screen offers. Every place where they stop is a defect.
+
+## Out of scope
+
+- Withdrawing a request that nobody has decided yet. It needs a rule for seals and a new route.
+- Drawing on a phone.
+- New kinds of data source, new AI features.
+
+## Progress
+
+Kept in [PROGRESS.md](PROGRESS.md) when the phase ends.
