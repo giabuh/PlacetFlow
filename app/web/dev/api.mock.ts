@@ -23,6 +23,7 @@ import { WITHDRAWN } from '../../server/workflow/progress.ts'
 import { DAYS } from '../../server/insights/overview.ts'
 import { build, packageFiles } from '../../server/builder/build.ts'
 import { graphToPackage, packageToGraph, specToGraph } from '../../server/canvas/codec.ts'
+import { changedSentences } from '../../server/canvas/sentences.ts'
 import { simulate } from './simulation.mock.ts'
 import { checkGraph, checkGraphShape } from '../../server/canvas/check.ts'
 import { checkManifest, majorOf } from '../../server/plugins/manifest.ts'
@@ -279,6 +280,11 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     if (get && route === '/thay-doi') { const all = F.thayDoiList(who); return empty ? { processes: [] } : all }
     const [, , key, tail] = route.split('/')
     if (get && !tail) return F.thayDoiCompare(who, decodeURIComponent(key), { tu: q.get('tu'), den: q.get('den'), limited })
+    if (method === 'POST' && tail === 'nhap' && B.specAnswer(key)) {
+      // A process of the canvas mock: the sentences that really changed, without the tables.
+      const draft = body as { baseVersion?: number; graph: CanvasGraph }, was = (canvasRoute(`/admin/canvas/process/${key}`, 'GET') as { graph: CanvasGraph }).graph
+      return { ...F.thayDoiCompare('admin', 'mua-sam', { draft }), key, name: was.process.name, buoc: [], luat: [], cau: changedSentences(was, draft.graph, B.sentenceCtx()) }
+    }
     if (method === 'POST' && tail === 'nhap') return F.thayDoiCompare(who, decodeURIComponent(key), { draft: body as { baseVersion?: number; graph?: CanvasGraph }, limited })
     if (get && tail === 'duong-di') return F.thayDoiPaths(who, decodeURIComponent(key), q.get('phienBan'), { limited })
     throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)

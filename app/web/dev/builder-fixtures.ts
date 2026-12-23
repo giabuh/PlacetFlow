@@ -36,7 +36,8 @@ const VIEW_ONLY_KEY = 'de-nghi-chung'
 const OTHER_GROUP = 'Quy trình này do nhóm khác quản lý'
 type AdminHealth = { deadLetters: number; oldestReviewDays: number | null } | null
 // The line of the list, by the server's own sentences.
-export const wayIn = (graph: CanvasGraph) => wayOf(graph, { roles: roles(), sources: Object.values(SOURCES) as unknown as SentenceCtx['sources'], words: wordsFrom(null) })
+export const sentenceCtx = (): SentenceCtx => ({ roles: roles(), sources: SOURCES as unknown as SentenceCtx['sources'], words: wordsFrom(null) })
+export const wayIn = (graph: CanvasGraph) => wayOf(graph, sentenceCtx())
 const SENDS = 'Sinh viên gửi → Phòng Công tác sinh viên duyệt'
 export const stoppedKeys = new Set<string>()
 const row = (key: string, name: string, hasSpec: boolean, health: AdminHealth) => ({ way: 'Nhân viên gửi → Trưởng đơn vị của người gửi duyệt → Ban Giám đốc duyệt', stopped: stoppedKeys.has(key), key, name, version: 4, deployedAt: new Date(Date.now() - 864e5).toISOString(), running: 3, managers: ['ctsv'], hasSpec, health })

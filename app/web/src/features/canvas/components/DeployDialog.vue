@@ -38,6 +38,7 @@ const dialog = () => ({ open: true, wide: true, title: `Đưa vào sử dụng: 
   <component :is="inline ? 'div' : UiDialog" v-bind="inline ? {} : dialog()">
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
     <UiAlert v-if="overwrites !== null" tone="wait">Bản này sẽ thay thế phiên bản {{ overwrites }} mà người khác vừa đưa vào sử dụng.</UiAlert>
+    <UiAlert v-if="impactError" tone="wait">Chưa so sánh được với bản đang dùng ({{ impactError }}). Vẫn đưa vào sử dụng được.</UiAlert>
     <UseSummary :graph="graph" :catalog="catalog" :first="first" :changes="impact?.cau ?? null" :try-all="tryAll" />
     <section v-if="warnings.length" aria-labelledby="use-warn" class="flex flex-col gap-1 text-body">
       <h4 id="use-warn" class="font-semibold text-amber">Cần lưu ý ({{ warnings.length }})</h4>
@@ -45,7 +46,6 @@ const dialog = () => ({ open: true, wide: true, title: `Đưa vào sử dụng: 
         <li v-for="(w, i) in warnings" :key="i">{{ w }}</li>
       </ul>
     </section>
-    <UiAlert v-if="impactError" tone="wait">Chưa so sánh được với bản đang dùng ({{ impactError }}). Vẫn đưa vào sử dụng được.</UiAlert>
     <UiDisclosure v-if="impact" summary="Chi tiết"><TacDong class="mt-3" :result="impact" :sentence="false" /></UiDisclosure>
     <div class="flex flex-col gap-1 text-small text-slate">
       <p v-if="running > 0">{{ `${running} ${t('hoSo')} đang mở vẫn theo bản cũ. ${T('hoSo')} mới theo bản này.` }}</p>

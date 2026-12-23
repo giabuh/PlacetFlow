@@ -11,6 +11,7 @@ import UiButton from '../../../ui/UiButton.vue'
 import UiDisclosure from '../../../ui/UiDisclosure.vue'
 import SentenceChanges from './SentenceChanges.vue'
 import type { DryRun } from '../model/dry-run.ts'
+import { labelCtx } from '../model/label-ctx.ts'
 import type { CanvasCatalog, CanvasGraph } from '../model/types.ts'
 
 const props = defineProps({
@@ -21,7 +22,7 @@ const props = defineProps({
   changes: { type: Array as PropType<SentenceChange[] | null>, default: null }, // null: could not be worked out
   tryAll: { type: Function as PropType<() => Promise<DryRun>>, required: true },
 })
-const sentences = computed(() => sentencesOf(props.graph, { roles: props.catalog.roles ?? null, sources: Object.fromEntries((props.catalog.sources ?? []).map((s) => [s.view, s])) as never, words })
+const sentences = computed(() => sentencesOf(props.graph, labelCtx(props.catalog))
   .filter((s) => s.kind !== 'end').map((s) => ({ ...s, ways: waysText(s) })))
 const whole = computed(() => props.first || !props.changes)
 const answer = shallowRef<DryRun | null>(null)

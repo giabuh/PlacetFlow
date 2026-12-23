@@ -4,10 +4,11 @@
 import { computed, ref, type PropType } from 'vue'
 import { sendersOf } from '../../../../../server/canvas/sentences.ts'
 import { routeOf } from '../../../core/router.ts'
-import { t, T, words } from '../../../core/terms.ts'
+import { t, T } from '../../../core/terms.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import { input } from '../../../ui/classes.ts'
+import { labelCtx } from '../model/label-ctx.ts'
 import type { CanvasCatalog, CanvasGraph } from '../model/types.ts'
 
 const props = defineProps({
@@ -20,7 +21,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['close', 'send'])
 const name = computed(() => props.graph.process.name)
-const senders = computed(() => sendersOf(props.graph, { roles: props.catalog.roles ?? null, sources: {}, words }))
+const senders = computed(() => sendersOf(props.graph, labelCtx(props.catalog)))
 const mine = computed(() => !props.graph.process.starters || props.graph.process.starters.some((g) => props.userRoles.includes(g)))
 const link = computed(() => location.origin + location.pathname + routeOf('start', { key: props.processKey }))
 const copied = ref<boolean | null>(null)
@@ -32,7 +33,7 @@ const dialog = () => ({ open: true, info: !mine.value, title: 'Đã đưa vào s
 
 <template>
   <component :is="inline ? 'div' : UiDialog" v-bind="inline ? {} : dialog()">
-    <p class="text-body wrap-anywhere">{{ `${senders} gửi được “${name}” từ bây giờ.` }}<template v-if="later"> {{ `${T('hoSo')} đang mở vẫn theo bản cũ.` }}</template></p>
+    <p class="text-body wrap-anywhere">{{ `${senders} gửi được “${name}” từ bây giờ.${later ? ` ${T('hoSo')} đang mở vẫn theo bản cũ.` : ''}` }}</p>
     <div class="flex flex-wrap gap-2">
       <UiButton v-if="graph.process.workspace" id="in-use-app" :href="routeOf('app', { key: processKey })">Mở ứng dụng</UiButton>
       <UiButton id="in-use-copy" icon="copy" @click="copy">Sao chép liên kết</UiButton>
