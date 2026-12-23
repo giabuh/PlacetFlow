@@ -44,6 +44,8 @@ export type MountedPage<S = unknown> = {
   change: (id: string, value: unknown) => Promise<void>
   input: (id: string, value: unknown) => Promise<void>
   check: (id: string, on?: boolean) => Promise<void>
+  /** New props from the parent, as a screen gives after an edit. */
+  give: (next: Record<string, unknown>) => Promise<void>
   unmount: () => void
 }
 
@@ -91,6 +93,7 @@ export async function mountSfc<S = unknown>(file: string, { spec, errors = [], p
   const { default: component } = await import(new URL(`../src/${file}`, import.meta.url) as unknown as string) as { default: Component }
   const state = shallowRef<S | undefined>(spec)
   const shown = shallowRef<unknown[]>(errors)
+  const given = shallowRef<Record<string, unknown>>({})
   const root = node('root')
   body = node('body')
   const shell = node('shell')
@@ -171,10 +174,11 @@ export async function mountSfc<S = unknown>(file: string, { spec, errors = [], p
   globalThis.document = { body: { offsetHeight: 0 }, addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [], getElementById: (id: string) => { const el = page.el(id); return el && { focus: () => { page.focused = id },
     closest: () => null, scrollIntoView: () => { page.focused = id }, classList: { add() {}, remove() {} } } } } as unknown as Document
   const app = createApp({
-    render: () => h(component, { ...props, spec: state.value, errors: shown.value, onUpdate: (next: S) => { state.value = next }, onPreview: () => { page.previews++ } }),
+    render: () => h(component, { ...props, ...given.value, spec: state.value, errors: shown.value, onUpdate: (next: S) => { state.value = next }, onPreview: () => { page.previews++ } }),
   })
   for (const key of Reflect.ownKeys(provide)) app.provide(key, provide[key])
   app.mount(root)
+  page.give = async (next) => { given.value = { ...given.value, ...next }; await page.settle() }
   page.unmount = () => app.unmount()
   await page.settle()
   return page

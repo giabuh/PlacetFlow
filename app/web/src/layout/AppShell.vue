@@ -18,7 +18,7 @@ const writeCollapsed = (value: boolean) => {
   try { if (typeof localStorage !== 'undefined') localStorage.setItem(SIDEBAR_KEY, value ? '1' : '0') } catch {}
 }
 
-defineProps({
+const props = defineProps({
   groups: { type: Array as PropType<NavGroup[]>, required: true },
   current: String,
   title: String,
@@ -52,7 +52,9 @@ defineExpose({ focusHeading: () => (header.value ?? { focus: () => plain.value?.
 const drawer = ref(false)
 const desktop = ref(true)
 const collapsed = ref(readCollapsed())
-const rail = computed(() => desktop.value && collapsed.value)
+// The canvas needs the width: there the rail stands until it is opened, and that choice is not kept.
+const opened = ref(false)
+const rail = computed(() => desktop.value && (props.bleed ? !opened.value : collapsed.value))
 const sidebar = ref<ComponentPublicInstance | null>(null)
 let opener: HTMLElement | null = null
 let wide: MediaQueryList | null = null
@@ -68,6 +70,7 @@ function closeDrawer() {
   nextTick(() => opener?.focus())
 }
 function toggleSidebar() {
+  if (props.bleed) { opened.value = !opened.value; return }
   collapsed.value = !collapsed.value
   writeCollapsed(collapsed.value)
 }
