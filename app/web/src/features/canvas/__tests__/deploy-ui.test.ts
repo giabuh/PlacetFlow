@@ -25,7 +25,7 @@ test('a process already deployed: the confirm says what the draft changes, with 
   const impact = thayDoiCompare('admin', 'mua-sam', { draft: { baseVersion: 2, graph: { format: 'placetflow-canvas/1' } } })
   const html = await dialog({ impact })
   assert.match(html, /Thay đổi chạm|Không có bước hay dòng luật nào thay đổi/)
-  assert.match(html, /<details>.*Xem tác động chi tiết/s)
+  assert.match(html, /<details[^>]*>.*Xem tác động chi tiết/s)
   assert.equal((html.match(/aria-live/g) ?? []).length, 0, 'the summary is said once, by the dialog')
   const failed = await dialog({ impactError: 'Nền tảng từ chối yêu cầu' })
   assert.match(failed, /Chưa tính được tác động của thay đổi \(Nền tảng từ chối yêu cầu\)\. Vẫn có thể triển khai\./)

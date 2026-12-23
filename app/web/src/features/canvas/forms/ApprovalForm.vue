@@ -104,7 +104,7 @@ watch(() => props.focusTarget, applyFocus)
       </label>
       <template v-if="byResult">
         <UiField id="i-who-result-out" label="Kết quả Quy tắc tính">
-          <UiSelect ref="resultSelect" id="i-who-result-out" compact :autofocus="focusTarget?.section === 'result'" aria-label="Kết quả Quy tắc tính" :options="resultOptions" :model-value="node.props.groupFrom as string" @update:model-value="emit('ops', [set('groupFrom', $event)])" />
+          <UiSelect ref="resultSelect" id="i-who-result-out" :autofocus="focusTarget?.section === 'result'" aria-label="Kết quả Quy tắc tính" :options="resultOptions" :model-value="node.props.groupFrom as string" @update:model-value="emit('ops', [set('groupFrom', $event)])" />
         </UiField>
         <p v-if="!usable" id="i-who-result-bad" class="text-small text-red-deep">{{ `Kết quả này không còn dùng được để chọn ${t('nguoiDuyet')}.` }}</p>
         <ApprovalValues :output="resultOut" :graph="graph" :catalog="catalog" />

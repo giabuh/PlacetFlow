@@ -30,7 +30,7 @@ test('the lookup inspector shows a read-only summary and the open button, with n
   assert.ok(!page.text.includes('Sau bước này có thêm') && !page.el('i-lks-0-adds'), 'not repeated in the source rows')
   assert.ok(page.el('i-lks-1-from'))
   assert.ok(page.el('i-open-lookups'))
-  assert.match(page.text, /⚙ Thiết lập/)
+  assert.match(page.text, /Thiết lập/)
   for (const id of ['i-lk0-view', 'i-lk0-from', 'i-lk-add', 'i-lk0-del']) assert.equal(page.el(id), null, id)
   assert.equal(page.el('i-lk-none'), null)
 })

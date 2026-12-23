@@ -16,7 +16,7 @@ const rows = computed(() => [
 
 <template>
   <div class="rounded-card bg-paper-soft p-4">
-    <article id="dp-page" class="mx-auto flex max-w-xl flex-col gap-4 bg-canvas p-8 text-body text-ink shadow-pop" :aria-label="`Xem trước ${t('vanBan')}`">
+    <article id="dp-page" class="mx-auto flex max-w-xl flex-col gap-4 bg-canvas p-8 text-body text-ink shadow-overlay" :aria-label="`Xem trước ${t('vanBan')}`">
       <header v-if="config.printNationalHeader" class="text-center text-small font-bold">
         <p>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</p>
         <p class="border-b border-ink pb-1">Độc lập - Tự do - Hạnh phúc</p>

@@ -5,7 +5,7 @@ import { computed, nextTick, onMounted, ref, watch, type PropType } from 'vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import UiButton from '../../../ui/UiButton.vue'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
 import { newLookupName } from '../model/blocks.ts'
 import { LOOKUP_LIMIT } from '../model/contract.ts'
 import { byOrder, columnsIn } from './lookup-columns.ts'
@@ -101,20 +101,20 @@ const remove = (l: CanvasLookup) => save(props.graph.lookups.filter((x) => x !==
         <p v-else-if="focusTarget.missingHint" class="text-amber">{{ focusTarget.missingHint }}</p>
       </div>
       <UiField :id="`i-lk${i}-view`" label="Nguồn">
-        <UiSelect :ref="(el) => bindRef(viewRefs, l.name, el)" :id="`i-lk${i}-view`" compact :autofocus="isControlTarget(l, 'view')" :model-value="l.view" :options="viewOptions(l.view)" @update:model-value="setView(l, $event)" />
+        <UiSelect :ref="(el) => bindRef(viewRefs, l.name, el)" :id="`i-lk${i}-view`" :autofocus="isControlTarget(l, 'view')" :model-value="l.view" :options="viewOptions(l.view)" @update:model-value="setView(l, $event)" />
       </UiField>
       <UiField :id="`i-lk${i}-from`" label="Tra theo">
-        <UiSelect :ref="(el) => bindRef(fromRefs, l.name, el)" :id="`i-lk${i}-from`" compact :autofocus="isControlTarget(l, 'from')" :model-value="l.from" :options="fromChoices(i, l.from)" @update:model-value="change(l, { from: $event })" />
+        <UiSelect :ref="(el) => bindRef(fromRefs, l.name, el)" :id="`i-lk${i}-from`" :autofocus="isControlTarget(l, 'from')" :model-value="l.from" :options="fromChoices(i, l.from)" @update:model-value="change(l, { from: $event })" />
       </UiField>
       <UiField :id="`i-lk${i}-col`" label="Tra theo cột">
-        <input :id="`i-lk${i}-col`" :class="control" readonly :value="columnLabel(ctx, l.view, l.column)" />
+        <input :id="`i-lk${i}-col`" :class="input" readonly :value="columnLabel(ctx, l.view, l.column)" />
       </UiField>
       <p v-if="sourceOf(l.view)" :id="`i-lk-${i}-adds`" class="text-small text-fog">Sau bước này có thêm: {{ [...columnsIn(sourceOf(l.view)).map((c) => c.nhan), `${sourceLabel(ctx, l.view)}: có dữ liệu`].join(', ') }}</p>
       <div><UiButton :ref="(el) => bindRef(delRefs, l.name, el)" :id="`i-lk${i}-del`" size="sm" :aria-label="`Bỏ nguồn ${label(l)}`" @click="remove(l)">Bỏ nguồn</UiButton></div>
     </section>
     <UiField id="i-lk-add" label="Thêm nguồn">
       <!-- pick-to-add: the value stays '' so the placeholder shows after every pick -->
-      <UiSelect ref="addRef" id="i-lk-add" compact :autofocus="focusTarget?.control === 'add'" model-value="" placeholder="Chọn nguồn…" :options="addOptions" :disabled="full" @update:model-value="add" />
+      <UiSelect ref="addRef" id="i-lk-add" :autofocus="focusTarget?.control === 'add'" model-value="" placeholder="Chọn nguồn…" :options="addOptions" :disabled="full" @update:model-value="add" />
     </UiField>
   </div>
 </template>

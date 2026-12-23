@@ -58,8 +58,8 @@ defineExpose({
     <div v-if="reads && shown.length" id="i-reads-list" class="flex min-w-0 flex-col gap-3 rounded-card border border-ash p-3">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
         <span class="mr-auto text-small text-fog" aria-live="polite">Đã chọn {{ reads.length }} / {{ offered.length + others.length }} mục</span>
-        <UiButton id="i-reads-each" variant="link" @click="fill([...offered, ...others])">Chọn hết</UiButton>
-        <UiButton id="i-reads-none" variant="link" @click="fill([])">Bỏ hết</UiButton>
+        <UiButton id="i-reads-each" variant="quiet" @click="fill([...offered, ...others])">Chọn hết</UiButton>
+        <UiButton id="i-reads-none" variant="quiet" @click="fill([])">Bỏ hết</UiButton>
       </div>
       <fieldset v-for="g in shown" :key="g.id" class="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
         <legend class="mb-1 p-0 text-small font-semibold wrap-anywhere">{{ g.name }}</legend>

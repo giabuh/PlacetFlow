@@ -21,6 +21,6 @@ const emit = defineEmits(['read'])
     <ul v-if="notes.length" class="flex list-disc flex-col gap-1 pl-5">
       <li v-for="(note, i) in notes" :key="i">{{ canvasNoteText(note) }}</li>
     </ul>
-    <div><UiButton id="c-notes-read" variant="link" size="sm" class="px-0" @click="emit('read')">Đã đọc</UiButton></div>
+    <div><UiButton id="c-notes-read" variant="quiet" size="sm" class="px-0" @click="emit('read')">Đã đọc</UiButton></div>
   </section>
 </template>

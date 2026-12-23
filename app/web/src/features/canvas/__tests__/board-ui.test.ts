@@ -28,7 +28,7 @@ test('the palette lists the groups, labels its search and keeps Sắp có disabl
 })
 
 test('a block card shows its badges and one row per port', async () => {
-  const data = { kind: 'approval', name: 'Duyệt 1', title: 'Duyệt', icon: '✓', hasInput: true, errors: 2, warnings: 1, personal: true, unresolvedIds: ['u1', 'u2', 'u3'], assistant: 2, chip: 'Đạt', role: 'producer', current: false,
+  const data = { kind: 'approval', name: 'Duyệt 1', title: 'Duyệt', icon: 'check', hasInput: true, errors: 2, warnings: 1, personal: true, unresolvedIds: ['u1', 'u2', 'u3'], assistant: 2, chip: 'Đạt', role: 'producer', current: false,
     rows: [{ port: 'duyet', label: 'Duyệt', error: true }, { port: 'tu-choi', label: 'Từ chối', error: false }] }
   const html = await renderSfc('features/canvas/components/BlockNode.vue', { id: 'a1', data })
   for (const l of ['2 lỗi', '1 cảnh báo', 'Có dữ liệu cá nhân', '2 ghi chú của trợ lý']) assert.match(html, new RegExp(`aria-label="${l}"`))
@@ -39,7 +39,7 @@ test('a block card shows its badges and one row per port', async () => {
 
 
 test('the name under a block takes the press; the space beside it does not', async () => {
-  const data = { kind: 'approval', name: 'Duyệt 1', title: 'Duyệt', icon: '✓', hasInput: true, errors: 0, warnings: 0, personal: false, unresolvedIds: [], assistant: 0, role: null, current: false, rows: [] }
+  const data = { kind: 'approval', name: 'Duyệt 1', title: 'Duyệt', icon: 'check', hasInput: true, errors: 0, warnings: 0, personal: false, unresolvedIds: [], assistant: 0, role: null, current: false, rows: [] }
   for (const [file, more] of [['BlockNode', {}], ['GroupNode', { group: 'g' }]] as const) {
     const html = await renderSfc(`features/canvas/components/${file}.vue`, { id: 'a1', data: { ...data, ...more } })
     assert.match(html, /<div class="pointer-events-none [^"]*top-full[^"]*"><div class="pointer-events-auto [^"]*w-fit[^"]*">Duyệt 1</, file)
@@ -47,11 +47,11 @@ test('the name under a block takes the press; the space beside it does not', asy
 })
 
 test('a block card shows the overlay: ring, dim, chip, and one button per open reference', async () => {
-  const data = { kind: 'approval', name: 'A', title: 'Duyệt', icon: '✓', hasInput: true, errors: 0, warnings: 0, personal: false, unresolvedIds: ['u1', 'u2'],
+  const data = { kind: 'approval', name: 'A', title: 'Duyệt', icon: 'check', hasInput: true, errors: 0, warnings: 0, personal: false, unresolvedIds: ['u1', 'u2'],
     assistant: 2, chip: 'Đạt', role: 'producer', tried: null, current: false, rows: [] }
   const html = await renderSfc('features/canvas/components/BlockNode.vue', { id: 'a1', data })
   assert.match(html, /ring-green/)
-  assert.match(html, /✦ 2/)
+  assert.match(html, /data-icon="sparkles"[\s\S]*?<\/svg>2</)
   assert.match(html, /bg-blue-tint[^>]*>Đạt/)
   assert.equal(html.split('aria-label="Chọn giá trị thay cho tham chiếu chưa có"').length, 3)
   assert.match(await renderSfc('features/canvas/components/BlockNode.vue', { id: 'a1', data: { ...data, role: 'dim' } }), /opacity-40/)
@@ -59,7 +59,7 @@ test('a block card shows the overlay: ring, dim, chip, and one button per open r
 })
 
 test('a reached outcome rings green or red by what it is; the chip carries its full text as a tooltip', async () => {
-  const end = { kind: 'end', name: 'Xong', title: 'Kết quả', icon: '■', hasInput: true, errors: 0, warnings: 0, personal: false, unresolvedIds: [], assistant: 0, role: null, current: false, rows: [], milestone: 'end' }
+  const end = { kind: 'end', name: 'Xong', title: 'Kết quả', icon: 'square', hasInput: true, errors: 0, warnings: 0, personal: false, unresolvedIds: [], assistant: 0, role: null, current: false, rows: [], milestone: 'end' }
   const render = (extra: Record<string, unknown>) => renderSfc('features/canvas/components/BlockNode.vue', { id: 'e1', data: { ...end, ...extra } })
   assert.match(await render({ outcome: 'approved', tried: 'visited' }), /ring-green/)
   assert.match(await render({ outcome: 'rejected', tried: 'visited' }), /ring-red/)
@@ -100,7 +100,7 @@ test('the board runs its setup and renders (a read before its declaration would 
   assert.match(html, /Khung vẽ/)
 })
 
-const card = { kind: 'approval', name: 'A', title: 'Duyệt', icon: '✓', hasInput: true, errors: 0, warnings: 0, personal: false, unresolvedIds: [], assistant: 0, chip: null, role: null, tried: null, current: false,
+const card = { kind: 'approval', name: 'A', title: 'Duyệt', icon: 'check', hasInput: true, errors: 0, warnings: 0, personal: false, unresolvedIds: [], assistant: 0, chip: null, role: null, tried: null, current: false,
   milestone: null, unconnected: false, summary: { lines: [{ icon: '', text: 'Hành chính', muted: false }], more: 0 },
   rows: [{ port: 'duyet', label: 'Duyệt', tone: 'ok', free: false, error: false }, { port: 'tu-choi', label: 'Từ chối', tone: 'bad', free: true, error: false }] }
 const render = (data: Record<string, unknown>) => renderSfc('features/canvas/components/BlockNode.vue', { id: 'a1', data: { ...card, ...data } })
@@ -193,10 +193,10 @@ test('the palette hides while away without writing the remembered choice', async
 
 test('the hover card shows the name, kind, rows, finding and footer, and flips its arrow below', async () => {
   const facts = { title: 'Duyệt 1', kind: 'Duyệt', icon: 'approval', tile: 'people', badges: { errors: 1, warnings: 0, personal: true },
-    rows: [{ label: 'AI DUYỆT', text: 'Hành chính' }, { label: 'DÙNG', chips: ['A', 'B'], more: 3 }, { port: 'duyet', word: 'Duyệt', tone: 'ok', icon: '✓', to: 'Xong' }],
+    rows: [{ label: 'AI DUYỆT', text: 'Hành chính' }, { label: 'DÙNG', chips: ['A', 'B'], more: 3 }, { port: 'duyet', word: 'Duyệt', tone: 'ok', icon: 'check', to: 'Xong' }],
     finding: { severity: 'error', message: 'Thiếu cổng' }, meta: '2 quyết định' }
   const html = await renderSfc('features/canvas/components/BlockHoverCard.vue', { facts, at: { left: 8, top: 100, arrow: 20, up: true } })
-  for (const w of ['Duyệt 1', 'AI DUYỆT', 'Hành chính', '+3', '✓ Duyệt', 'Xong', 'Thiếu cổng', '2 quyết định', 'Bấm để xem và sửa']) assert.ok(html.includes(w), w)
+  for (const w of ['Duyệt 1', 'AI DUYỆT', 'Hành chính', '+3', 'data-icon="check"', 'Xong', 'Thiếu cổng', '2 quyết định', 'Bấm để xem và sửa']) assert.ok(html.includes(w), w)
   assert.match(html, /-translate-y-full/)
   assert.doesNotMatch(await renderSfc('features/canvas/components/BlockHoverCard.vue', { facts, at: { left: 8, top: 100, arrow: 20, up: false } }), /-translate-y-full/)
   assert.doesNotMatch(html, /invisible/)

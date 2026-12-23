@@ -89,7 +89,7 @@ watch(inject(RELOAD)!, load)
         <template #cell-holders="{ row }">{{ row.holders ?? '—' }}</template>
         <template #cell-kind="{ row }"><UiBadge tone="neutral">{{ kindLabel(row) }}</UiBadge></template>
         <template #cell-actions="{ row }">
-          <UiButton v-if="row.kind !== 'unit'" variant="link" :disabled="!!busy" :aria-label="`Sửa tên ${row.ten}`" @click="openForm('edit', row)">Sửa tên</UiButton>
+          <UiButton v-if="row.kind !== 'unit'" variant="quiet" :disabled="!!busy" :aria-label="`Sửa tên ${row.ten}`" @click="openForm('edit', row)">Sửa tên</UiButton>
         </template>
       </UiTable>
     </UiPanel>
@@ -98,7 +98,7 @@ watch(inject(RELOAD)!, load)
       <UiTable :columns="unlabeledColumns" :rows="unlabeledRows" :page-size="20">
         <template #cell-ma="{ row }"><span class="font-mono">{{ row.ma }}</span></template>
         <template #cell-actions="{ row }">
-          <UiButton variant="link" :disabled="!!busy" :aria-label="`Đặt tên ${row.ma}`" @click="openForm('name', row)">Đặt tên</UiButton>
+          <UiButton variant="quiet" :disabled="!!busy" :aria-label="`Đặt tên ${row.ma}`" @click="openForm('name', row)">Đặt tên</UiButton>
         </template>
       </UiTable>
     </UiPanel>

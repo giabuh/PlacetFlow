@@ -12,6 +12,8 @@ import { useApplications } from './applications.ts'
 import { processTitle, roleName, type RoleCatalogItem } from '../../layout/nav.ts'
 import UiButton from '../../ui/UiButton.vue'
 import { card } from '../../ui/classes.ts'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
+import UiIcon from '../../ui/UiIcon.vue'
 
 type CatalogRow = Omit<ProcessCatalogItem, 'name'> & { name?: string }
 
@@ -78,16 +80,15 @@ const chips = (p: CatalogRow) => (p.steps ?? []).map((s, i) => ({
             <div class="flex min-w-0 flex-1 basis-60 flex-col gap-1">
               <h4 class="font-display text-title font-bold">
                 <a v-if="apps.has(p.key)" :href="routeOf('app', { key: p.key })" class="text-blue-deep hover:underline">{{ processTitle(p) }}</a>
-                <button v-else type="button" class="cursor-pointer text-left text-blue-deep hover:underline" :disabled="!!busy"
-                  @click="navigate('workbench', {}, { mot: p.key, tu: 'catalog' })">{{ processTitle(p) }}</button>
+                <UiButton v-else variant="quiet" :disabled="!!busy"
+                  @click="navigate('workbench', {}, { mot: p.key, tu: 'catalog' })">{{ processTitle(p) }}</UiButton>
               </h4>
               <p v-if="p.description" class="text-small text-fog">{{ p.description }}</p>
               <p v-if="apps.has(p.key) && aboutApp(p)" class="text-small text-steel">{{ aboutApp(p) }}</p>
               <p v-if="apps.has(p.key) && waiting.has(p.key)" class="text-small font-semibold text-blue-deep">{{ waiting.get(p.key) }} việc đang chờ bạn</p>
             </div>
             <div v-if="apps.has(p.key)" class="flex w-full flex-wrap items-center gap-2">
-              <a :id="`app-${p.key}`" :href="routeOf('app', { key: p.key })" :aria-label="`Mở ứng dụng ${processTitle(p)}`"
-                class="inline-flex h-8 shrink-0 items-center rounded-full border border-blue bg-blue px-3 text-body font-semibold text-canvas shadow-press transition hover:bg-blue-deep active:translate-y-0.75 active:shadow-none">Mở ứng dụng</a>
+              <UiButton :id="`app-${p.key}`" variant="primary" size="sm" :href="routeOf('app', { key: p.key })" :aria-label="`Mở ứng dụng ${processTitle(p)}`">Mở ứng dụng</UiButton>
               <UiButton v-if="p.congKhai" size="sm" :aria-label="`Cấp ${t('phieu')}: ${processTitle(p)}`" @click="navigate('laySo', { ma: p.congKhai })">Cấp {{ t('phieu') }}</UiButton>
               <UiButton v-else :id="`create-${p.key}`" size="sm" :disabled="!!busy" @click="navigate('appPage', { key: p.key, page: 'create' })">{{ apps.get(p.key)!.create }}</UiButton>
             </div>
@@ -100,12 +101,12 @@ const chips = (p: CatalogRow) => (p.steps ?? []).map((s, i) => ({
               @click="navigate('start', { key: p.key })">Gửi {{ t('deNghi') }}</UiButton>
             </template>
           </div>
-          <details class="mt-auto text-small">
-            <summary class="cursor-pointer py-2 font-medium text-blue-deep">Thông tin {{ t('quyTrinh') }}</summary>
+          <UiDisclosure class="mt-auto">
+            <template #summary>Thông tin {{ t('quyTrinh') }}</template>
             <ol v-if="p.steps?.length" class="flex flex-wrap items-center gap-1.5 rounded-card border border-ash bg-paper-soft p-2.5 text-small"
               :aria-label="`Các bước của ${processTitle(p)}`">
               <li v-for="(c, i) in chips(p)" :key="c.key" class="flex items-center gap-1.5">
-                <span v-if="i > 0" class="text-fog" aria-hidden="true">→</span>
+                <UiIcon v-if="i > 0" name="arrow-right" class="size-4 text-fog" />
                 <span class="rounded-button border px-2 py-0.5" :class="c.cls">{{ c.text }}<span class="text-fog">{{ c.extra }}</span></span>
               </li>
             </ol>
@@ -113,7 +114,7 @@ const chips = (p: CatalogRow) => (p.steps ?? []).map((s, i) => ({
               <div><dt class="inline text-fog">Ai được gửi: </dt><dd class="inline">{{ starters(p) }}</dd></div>
               <div><dt class="inline text-fog">{{ T('vanBan') }}: </dt><dd class="inline">{{ p.document ?? `Không cấp ${t('vanBan')}` }}</dd></div>
             </dl>
-          </details>
+          </UiDisclosure>
         </article>
       </div>
     </section>

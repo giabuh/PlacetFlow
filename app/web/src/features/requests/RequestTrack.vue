@@ -16,6 +16,7 @@ import UiStepCards from '../../ui/UiStepCards.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
 import { waitingLine } from './waiting.ts'
 import { nounOf, useApplications } from './applications.ts'
 import { sealBadge, sealsByStep, unmatchedSeals, decisionLabel } from '../ekg/hop-den.ts'
@@ -121,8 +122,8 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
         </template>
       </UiPanel>
 
-      <details class="rounded-card border border-ash bg-canvas p-4">
-        <summary class="cursor-pointer font-semibold">Lịch sử xử lý · {{ timeline.events.length }}</summary>
+      <UiDisclosure framed>
+        <template #summary>Lịch sử xử lý · {{ timeline.events.length }}</template>
 
         <ol v-if="timeline.events.length" class="mt-3 flex flex-col gap-3">
           <li v-for="(event, i) in timeline.events" :key="i" class="flex flex-col gap-0.5 sm:flex-row sm:gap-4">
@@ -131,7 +132,7 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
           </li>
         </ol>
         <p v-else class="text-fog">Chưa có mốc nào.</p>
-      </details>
+      </UiDisclosure>
     </template>
 
     <!-- Loading, or the timeline could not be loaded (the reason is in the shared error): the way back stays. -->

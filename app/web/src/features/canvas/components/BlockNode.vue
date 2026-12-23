@@ -6,6 +6,7 @@ import { Handle, Position } from '@vue-flow/core'
 import { KIND_FAMILY, KIND_SVG } from '../model/blocks.ts'
 import type { BlockNodeData, FlowPortRow } from '../model/flow-view.ts'
 import type { CanvasBoardCtx } from './types.ts'
+import UiIcon from '../../../ui/UiIcon.vue'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({ id: String, data: { type: Object as PropType<BlockNodeData & { settle?: boolean }>, required: true }, selected: Boolean })
@@ -31,14 +32,14 @@ const icon = computed(() => (end.value ? KIND_SVG[props.data.outcome!] : KIND_SV
 // Outcomes are circles, the start has a large left radius, steps are rounded squares.
 const shape = () => [end.value ? `rounded-pill ${OUTCOME[props.data.outcome!] ?? 'bg-canvas'}` : props.data.milestone === 'start' ? 'blk-start bg-blue-tint text-blue' : 'blk-step bg-canvas',
   props.data.unconnected ? 'border-dashed' : '']
-const edge = () => (props.data.errors ? 'border-red' : props.selected ? 'border-blue shadow-ring' : end.value ? '' : props.data.milestone === 'start' ? 'border-blue' : 'border-smoke group-hover:border-silver')
+const edge = () => (props.data.errors ? 'border-red' : props.selected ? 'border-blue ring-2 ring-blue/40' : end.value ? '' : props.data.milestone === 'start' ? 'border-blue' : 'border-smoke group-hover:border-silver')
 const addAfter = (row: FlowPortRow, e: MouseEvent) => board?.insertPort(props.id, row.port, e.currentTarget)
 const mid = computed(() => (props.data.h ? `${props.data.h / 2}px` : undefined))
 </script>
 
 <template>
   <div class="group relative w-full cursor-pointer text-charcoal" :class="{ 'blk-settle': data.settle, 'blk-dim': board?.flow.value && !board.flow.value.nodes.has(id) }" :style="{ height: data.h ? `${data.h}px` : undefined }">
-    <div class="blk-body absolute inset-0 grid place-items-center border shadow-subtle transition group-hover:-translate-y-px"
+    <div class="blk-body absolute inset-0 grid place-items-center border transition group-hover:-translate-y-px"
       :class="[...shape(), edge(), ...ring()]">
       <Handle v-if="data.hasInput" id="in" type="target" :position="Position.Left" class="blk-in" :style="{ top: mid }" />
       <Handle id="note" type="target" :position="Position.Top" :connectable="false" class="opacity-0" />
@@ -49,15 +50,15 @@ const mid = computed(() => (props.data.h ? `${props.data.h / 2}px` : undefined))
         <svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" v-html="icon" />
       </span>
     </div>
-    <span v-if="original" class="pointer-events-none absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-pill bg-blue px-2 text-micro font-semibold text-canvas">↻ bước gốc</span>
+    <span v-if="original" class="pointer-events-none absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-pill bg-blue px-2 text-micro font-semibold text-canvas">bước gốc</span>
     <div class="blk-badges absolute -top-2.5 z-10 flex flex-row-reverse gap-1 text-micro font-bold">
-      <span v-if="data.errors" :aria-label="`${data.errors} lỗi`" class="rounded-pill border border-red bg-red-tint px-1.5 text-red-deep shadow-subtle">{{ data.errors }}</span>
-      <span v-if="data.warnings" :aria-label="`${data.warnings} cảnh báo`" class="rounded-pill border border-amber bg-amber-tint px-1.5 text-amber shadow-subtle">{{ data.warnings }}</span>
-      <span v-if="data.personal" aria-label="Có dữ liệu cá nhân" role="img" class="rounded-pill border border-smoke bg-canvas px-1.5 shadow-subtle">🔒</span>
-      <span v-if="data.assistant" :aria-label="`${data.assistant} ghi chú của trợ lý`" class="rounded-pill border border-violet bg-canvas px-1.5 text-violet shadow-subtle">✦ {{ data.assistant }}</span>
+      <span v-if="data.errors" :aria-label="`${data.errors} lỗi`" class="rounded-pill border border-red bg-red-tint px-1.5 text-red-deep">{{ data.errors }}</span>
+      <span v-if="data.warnings" :aria-label="`${data.warnings} cảnh báo`" class="rounded-pill border border-amber bg-amber-tint px-1.5 text-amber">{{ data.warnings }}</span>
+      <span v-if="data.personal" aria-label="Có dữ liệu cá nhân" role="img" class="grid place-items-center rounded-pill border border-smoke bg-canvas px-1.5"><UiIcon name="lock" class="size-3" /></span>
+      <span v-if="data.assistant" :aria-label="`${data.assistant} ghi chú của trợ lý`" class="inline-flex items-center gap-0.5 rounded-pill border border-violet bg-canvas px-1.5 text-violet"><UiIcon name="sparkles" class="size-3" />{{ data.assistant }}</span>
       <button v-for="uid in data.unresolvedIds ?? []" :key="uid" type="button" aria-label="Chọn giá trị thay cho tham chiếu chưa có" title="Tham chiếu chưa khớp"
-        class="nodrag nopan cursor-pointer rounded-pill border border-red bg-red-tint px-1.5 text-red-deep shadow-subtle" @click.stop="board?.unresolved(uid)">?</button>
-      <span v-if="data.unconnected && !data.milestone" aria-label="Chưa nối vào luồng" title="Chưa nối vào luồng" class="my-auto size-2.5 rounded-pill border border-canvas bg-amber shadow-subtle" />
+        class="nodrag nopan cursor-pointer rounded-pill border border-red bg-red-tint px-1.5 text-red-deep" @click.stop="board?.unresolved(uid)">?</button>
+      <span v-if="data.unconnected && !data.milestone" aria-label="Chưa nối vào luồng" title="Chưa nối vào luồng" class="my-auto size-2.5 rounded-pill border border-canvas bg-amber" />
     </div>
     <!-- The end's name beside its copy; every other block names itself under its body. -->
     <div v-if="copy" class="pointer-events-none absolute left-11 top-1/2 -translate-y-1/2 whitespace-nowrap text-small font-medium text-steel">{{ data.name }}</div>
@@ -78,7 +79,7 @@ const mid = computed(() => (props.data.h ? `${props.data.h / 2}px` : undefined))
           :title="row.label ? `Chưa nối · ${row.label}` : 'Thêm khối tiếp theo'"
           :class="{ 'bg-amber-tint! border-amber!': data.rows.length > 1 }"
           class="blk-add nodrag nopan absolute grid size-5 -translate-y-1/2 cursor-pointer place-items-center rounded-md border border-silver bg-canvas text-title leading-none text-steel hover:border-blue hover:text-blue"
-          :style="{ top: `${row.y}px` }" @click.stop="addAfter(row, $event)">＋</button>
+          :style="{ top: `${row.y}px` }" @click.stop="addAfter(row, $event)"><UiIcon name="plus" class="size-3.5" /></button>
       </template>
     </template>
   </div>

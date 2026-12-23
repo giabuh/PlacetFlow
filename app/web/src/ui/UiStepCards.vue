@@ -7,6 +7,7 @@ import { computed, type PropType } from 'vue'
 import { stepTone, type Tone } from './status.ts'
 import { shortDateTime } from '../core/format.ts'
 import UiButton from './UiButton.vue'
+import UiIcon from './UiIcon.vue'
 
 type StepCardItem = {
   id: string
@@ -31,11 +32,11 @@ const emit = defineEmits(['supplement'])
 const DECISION: Record<string, string> = { duyet: 'Đã duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
 const SPOKEN: Record<string, string> = { done: 'Đã xong', current: 'Đang chờ xử lý', next: 'Chưa tới', maybe: 'Nếu cần' }
 const CARD: Record<Tone, string> = {
-  good: 'border-card-border border-b-card-edge bg-green-tint/40',
+  good: 'border-ash bg-green-tint/40',
   current: 'border-blue bg-blue-tint',
   system: 'border-dashed border-smoke bg-paper',
   wait: 'border-dashed border-smoke bg-canvas',
-  bad: 'border-red-tint border-b-red bg-red-tint/50',
+  bad: 'border-red/40 bg-red-tint/50',
   neutral: 'border-dashed border-smoke bg-canvas',
 }
 const MARK: Record<Tone, string> = {
@@ -76,11 +77,11 @@ const cards = computed(() => {
   <ol class="flex flex-col gap-2 md:flex-row md:items-stretch">
     <li v-for="(c, idx) in cards" :key="c.key" class="flex min-w-0 flex-1 flex-col gap-2 md:flex-row md:items-stretch"
       :aria-current="c.step.state === 'current' ? 'step' : undefined">
-      <div class="flex min-w-0 flex-1 flex-col justify-between gap-2 rounded-card border-2 border-b-4 p-3" :class="CARD[c.tone]">
+      <div class="flex min-w-0 flex-1 flex-col justify-between gap-2 rounded-card border p-3" :class="CARD[c.tone]">
         <div class="flex flex-col gap-1.5">
           <div class="flex items-center justify-between gap-2" aria-hidden="true">
             <span class="grid size-5.5 shrink-0 place-items-center rounded-pill text-micro font-semibold" :class="MARK[c.tone]">
-              <template v-if="c.step.state === 'done'">{{ c.tone === 'bad' ? '×' : '✓' }}</template>
+              <template v-if="c.step.state === 'done'"><UiIcon :name="c.tone === 'bad' ? 'x' : 'check'" class="size-3.5" /></template>
               <span v-else-if="c.step.state === 'current' && c.tone === 'current'" class="size-2.5 rounded-pill bg-blue"></span>
               <template v-else>{{ c.number }}</template>
             </span>
@@ -96,8 +97,8 @@ const cards = computed(() => {
           <UiButton variant="primary" size="sm" :disabled="!!busy" @click="emit('supplement', taskId)">Xử lý</UiButton>
         </div>
       </div>
-      <span v-if="idx < cards.length - 1" class="self-center text-small font-semibold text-silver select-none md:hidden" aria-hidden="true">↓</span>
-      <span v-if="idx < cards.length - 1" class="hidden self-center px-0.5 text-body font-semibold text-silver select-none md:inline" aria-hidden="true">→</span>
+      <span v-if="idx < cards.length - 1" class="self-center text-field md:hidden" aria-hidden="true"><UiIcon name="arrow-down" /></span>
+      <span v-if="idx < cards.length - 1" class="hidden self-center text-field md:inline" aria-hidden="true"><UiIcon name="arrow-right" /></span>
     </li>
   </ol>
 </template>

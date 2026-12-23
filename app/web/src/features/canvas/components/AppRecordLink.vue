@@ -6,7 +6,7 @@
 import { computed, nextTick, ref, watch, type PropType } from 'vue'
 import { controlled } from '../../../../../server/registers/model.ts'
 import { t, T } from '../../../core/terms.ts'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
 import { plain } from '../../../ui/table.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
@@ -106,7 +106,7 @@ function remove() {
     </UiAlert>
 
     <div v-if="picking" class="flex min-w-0 flex-col gap-2">
-      <input v-if="registers.items.length >= SEARCH_FROM" id="record-search" type="search" :class="control" aria-label="Tìm sổ" placeholder="Tìm sổ" :value="query"
+      <input v-if="registers.items.length >= SEARCH_FROM" id="record-search" type="search" :class="input" aria-label="Tìm sổ" placeholder="Tìm sổ" :value="query"
         @input="query = ($event.target as HTMLInputElement).value" @keydown.enter.prevent />
       <ul v-if="found.length" aria-label="Các sổ" class="max-h-72 overflow-y-auto rounded-input border border-smoke py-1">
         <li v-for="b in found" :key="b.id">
@@ -125,7 +125,7 @@ function remove() {
         <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           <p class="min-w-0 text-body wrap-anywhere"><span class="text-fog">Sổ: </span><span class="font-medium">{{ book?.name ?? (known ? 'Không mở được' : 'Chưa đọc được tên') }}</span></p>
           <UiButton v-if="!readonly && known" id="record-pick" size="sm" :aria-describedby="issues.register ? 'record-register-error' : undefined" @click="startPicking">Đổi sổ</UiButton>
-          <UiButton v-if="!readonly" id="record-remove" variant="link-danger" class="text-small" @click="remove">{{ pending ? 'Thôi liên kết' : 'Bỏ liên kết' }}</UiButton>
+          <UiButton v-if="!readonly" id="record-remove" variant="quiet-danger" class="text-small" @click="remove">{{ pending ? 'Thôi liên kết' : 'Bỏ liên kết' }}</UiButton>
         </div>
         <p v-if="issues.register" id="record-register-error" class="text-small text-red-deep">{{ issues.register }}</p>
         <UiAlert v-else-if="book && !book.manage" tone="wait">Bạn không quản lý sổ này. Chủ sổ cần cho phép {{ t('quyTrinh') }} ghi đúng các cột bên dưới, nếu không bản mới sẽ bị từ chối khi {{ t('quyTrinh') }} được đưa vào dùng.</UiAlert>
@@ -134,7 +134,7 @@ function remove() {
       <UiAlert v-if="pending && !codes.length" tone="wait">Biểu mẫu tạo mới chưa có mục chữ hoặc số nào bắt buộc để làm mã. Thêm một mục như vậy ở phần {{ T('quyTrinh') }} rồi quay lại đây.</UiAlert>
       <UiField v-else id="record-code" v-slot="{ attrs }" label="Mục chứa mã" required :error="issues.code"
         :hint="masked.length ? `Không dùng được mục được che khi lưu: ${masked.join(', ')}.` : 'Mỗi giá trị của mục này là một dòng trong sổ.'">
-        <UiSelect id="record-code" v-bind="attrs" compact :invalid="!!issues.code" :disabled="readonly" placeholder="Chọn mục…" :options="withKept(codes, code)" :model-value="code" @update:model-value="setCode(String($event))" />
+        <UiSelect id="record-code" v-bind="attrs" :invalid="!!issues.code" :disabled="readonly" placeholder="Chọn mục…" :options="withKept(codes, code)" :model-value="code" @update:model-value="setCode(String($event))" />
       </UiField>
       <p v-if="pending && codes.length" class="text-small text-slate" role="status">Chưa lưu. Chọn mục chứa mã để hoàn tất liên kết.</p>
 
@@ -148,7 +148,7 @@ function remove() {
             </div>
             <UiField v-else :id="`record-column-${r.index}`" v-slot="{ attrs }" :label="`Cột “${r.name}”`" :required="r.required" :error="issues.columns[r.index]"
               :hint="r.options.length ? r.type : `${r.type}. Biểu mẫu tạo mới chưa có mục ${r.required ? 'bắt buộc ' : ''}nào hợp với cột này.`">
-              <UiSelect :id="`record-column-${r.index}`" v-bind="attrs" compact :invalid="!!issues.columns[r.index]" :disabled="readonly || (!r.options.length && !r.value)" :placeholder="r.required ? 'Chọn mục…' : 'Không ghi'"
+              <UiSelect :id="`record-column-${r.index}`" v-bind="attrs" :invalid="!!issues.columns[r.index]" :disabled="readonly || (!r.options.length && !r.value)" :placeholder="r.required ? 'Chọn mục…' : 'Không ghi'"
                 :options="[...(r.required && !r.value ? [] : [{ value: '', label: 'Không ghi' }]), ...withKept(r.options, r.value)]" :model-value="r.value" @update:model-value="setColumn(r.index, String($event))" />
             </UiField>
           </template>

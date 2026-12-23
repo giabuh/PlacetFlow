@@ -54,7 +54,7 @@ test('step 3 shows cards only; the one hand-off to the canvas is for a card that
   assert.match(screen, /<PackProcessCard v-if="current" :key="current\.proposal\.ten"/)
   assert.match(screen, /lg:grid-cols-list-detail/)
   assert.doesNotMatch(screen, /ticked|type="checkbox"|canTick|tickLocked/)
-  assert.match(screen, /:aria-label="`Xóa \$\{nameOf\(c\)\} khỏi danh sách`"[^>]*@click="onRemove\(c\)"/)
+  assert.match(screen, /:label="`Xóa \$\{nameOf\(c\)\} khỏi danh sách`"[^>]*@click="onRemove\(c\)"/)
   assert.match(screen, /v-if="c\.status !== 'installed'"[\s\S]{0,260}:disabled="!!busy"/)
   assert.match(screen, /role="status">\s*<span[^>]*>Đã xóa/)
   assert.match(screen, /<UiButton id="pack-next-3"[^>]*:disabled="!!busy \|\| !!blocker"/)

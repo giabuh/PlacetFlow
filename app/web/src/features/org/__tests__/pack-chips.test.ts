@@ -26,7 +26,7 @@ const key = async (p: MountedPage, k: string) => {
 }
 const focus = async (p: MountedPage) => { (field(p).props.onFocus as () => void)(); await p.settle() }
 const options = (p: MountedPage) => walk(p.need('x-list')).filter((n) => n.props.role === 'option')
-const names = (p: MountedPage) => options(p).map((o) => text(o).replace('✓', '').trim())
+const names = (p: MountedPage) => options(p).map((o) => text(o).trim())
 const headers = (p: MountedPage) => walk(p.need('x-list')).filter((n) => n.props.role === 'presentation').map(text)
 const chips = (p: MountedPage) => walk(p.need('x-q').parent!.parent!).filter((n) => n.tag === 'button' && String(n.props['aria-label'] ?? '').startsWith('Bỏ '))
 

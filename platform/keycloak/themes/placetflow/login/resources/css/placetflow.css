@@ -24,7 +24,6 @@
   --color-paper: #eef2f8;
   --color-paper-soft: #f5f7fb;
   --color-ash: #dde4ef;
-  --color-smoke: #cbd5e1;
   --color-ink: #0f172a;
   --color-charcoal: #0f172a;
   --color-fog: #54647a;
@@ -38,17 +37,12 @@
   --color-green: #0f766e;
   --color-green-tint: #ecfdf5;
   --color-blue-tint: #eff6ff;
-  --color-card-border: #d5dfec;
-  --color-card-edge: #bccbe0;
-  --radius-card: 14px;
+  --color-field: #7c8ba1;
+  --radius-card: 12px;
   --radius-button: 8px;
   --radius-input: 8px;
-  --shadow-subtle: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --shadow-ring: 0 0 0 3px rgba(37, 99, 235, 0.14);
-  --shadow-lift: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 20px -8px rgba(15, 23, 42, 0.08);
-  --shadow-press: 0 2px 0 0 #1e40af;
-  --text-small: 13px;
-  --text-body: 14px;
+  --text-small: 14px;
+  --text-body: 15px;
   --text-page: 26px;
 }
 
@@ -63,18 +57,12 @@ html, body, #keycloak-bg {
   color: var(--color-charcoal);
 }
 body, .pf-v5-c-login {
-  background-color: var(--color-paper-soft) !important;
-  background-image:
-    radial-gradient(900px 380px at 15% -5%, rgba(37, 99, 235, 0.07), transparent 65%),
-    radial-gradient(800px 360px at 88% 0%, rgba(29, 78, 216, 0.05), transparent 60%),
-    linear-gradient(to right, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 23, 42, 0.035) 1px, transparent 1px) !important;
-  background-size: auto, auto, 28px 28px, 28px 28px !important;
+  background: var(--color-paper-soft) !important;
 }
 .pf-v5-c-login::before { display: none; }
 .pf-v5-c-login, .pf-v5-c-login__container { display: block; padding: 0; margin: 0; width: auto; }
 
-/* No Keycloak branding and no realm-name header: the product mark (Giao diện V3 Cobalt Slate) is drawn above the card instead. */
+/* No Keycloak branding and no realm-name header: the product mark is drawn above the card instead. */
 #kc-header, .pf-v5-c-login__header { display: none; }
 .pf-v5-c-login__container::before {
   content: "";
@@ -105,10 +93,8 @@ body, .pf-v5-c-login {
   margin: 0 auto 48px;
   padding: 28px;
   background: var(--color-canvas);
-  border: 1.5px solid var(--color-card-border);
-  border-bottom: 3px solid var(--color-card-edge);
+  border: 1px solid var(--color-ash);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-lift);
 }
 .pf-v5-c-login__main-header, .pf-v5-c-login__main-body { padding: 0; margin: 0; }
 .pf-v5-c-login__main-header { margin-bottom: 20px; border: 0; }
@@ -136,7 +122,7 @@ body, .pf-v5-c-login {
   height: 40px;
   width: 100%;
   background: var(--color-canvas);
-  border: 1px solid var(--color-smoke);
+  border: 1px solid var(--color-field);
   border-radius: var(--radius-input);
   font-size: var(--text-body);
   color: var(--color-charcoal);
@@ -155,7 +141,8 @@ body, .pf-v5-c-login {
 }
 .pf-v5-c-form-control:focus-within {
   border-color: var(--color-blue);
-  box-shadow: var(--shadow-ring);
+  outline: 2px solid var(--color-blue);
+  outline-offset: 1px;
 }
 .pf-v5-c-form-control[aria-invalid="true"], .pf-v5-c-form-control.pf-m-error { border-color: var(--color-red); }
 .pf-v5-c-form-control.pf-m-readonly { background: var(--color-paper); }
@@ -163,7 +150,7 @@ body, .pf-v5-c-login {
 .pf-v5-c-input-group__item.pf-m-fill { flex: 1; min-width: 0; }
 .pf-v5-c-helper-text__item-text.pf-m-error, .kc-feedback-text { color: var(--color-red); font-size: var(--text-small); }
 
-/* Buttons: Cobalt primary keycap (Giao diện V3), quiet secondary, blue links. */
+/* Buttons: one filled primary, outlined secondary, blue links. */
 .pf-v5-c-button {
   border-radius: var(--radius-button);
   font-size: var(--text-body);
@@ -174,19 +161,17 @@ body, .pf-v5-c-login {
   width: 100%;
   background: var(--color-blue);
   color: var(--color-canvas);
-  border: 1px solid var(--color-blue-deep);
-  box-shadow: var(--shadow-press);
+  border: 1px solid var(--color-blue);
 }
 .pf-v5-c-button.pf-m-primary:hover, .pf-v5-c-button.pf-m-primary:focus { background: var(--color-blue-deep); color: var(--color-canvas); }
-.pf-v5-c-button.pf-m-primary:active { transform: translateY(1px); box-shadow: none; }
 .pf-v5-c-button.pf-m-secondary, .pf-v5-c-button.pf-m-control {
   background: var(--color-canvas);
   color: var(--color-charcoal);
-  border: 1px solid var(--color-smoke);
+  border: 1px solid var(--color-field);
 }
 .pf-v5-c-button.pf-m-secondary::after, .pf-v5-c-button.pf-m-control::after, .pf-v5-c-button.pf-m-primary::after { display: none; }
 .pf-v5-c-button.pf-m-control { min-height: 0; height: 100%; }
-.pf-v5-c-button:focus-visible { outline: 0; box-shadow: var(--shadow-ring); }
+.pf-v5-c-button:focus-visible { outline: 2px solid var(--color-blue); outline-offset: 2px; }
 .pf-v5-c-button.pf-m-link, .pf-v5-c-login__main a, a { color: var(--color-blue); text-decoration: none; }
 a:hover, .pf-v5-c-button.pf-m-link:hover { color: var(--color-blue-deep); text-decoration: underline; }
 .pf-v5-c-login__main a.pf-v5-c-button.pf-m-primary { color: var(--color-canvas); text-decoration: none; }
@@ -222,10 +207,10 @@ a:hover, .pf-v5-c-button.pf-m-link:hover { color: var(--color-blue-deep); text-d
 .pf-demo-accounts__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 260px; overflow-y: auto; }
 .pf-demo-accounts__item {
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; text-align: left;
-  background: var(--color-paper-soft); border: 1px solid var(--color-card-border); border-radius: var(--radius-button);
+  background: var(--color-paper-soft); border: 1px solid var(--color-field); border-radius: var(--radius-button);
   font: inherit; cursor: pointer;
 }
 .pf-demo-accounts__item strong { font-size: var(--text-body); color: var(--color-ink); }
 .pf-demo-accounts__item span { font-size: 12px; color: var(--color-fog); }
 .pf-demo-accounts__item:hover { border-color: var(--color-blue); background: var(--color-blue-tint); }
-.pf-demo-accounts__item:focus-visible { outline: none; box-shadow: var(--shadow-ring); border-color: var(--color-blue); }
+.pf-demo-accounts__item:focus-visible { outline: 2px solid var(--color-blue); outline-offset: 1px; border-color: var(--color-blue); }

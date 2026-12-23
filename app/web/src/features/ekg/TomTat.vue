@@ -13,6 +13,7 @@ import UiPanel from '../../ui/UiPanel.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiInfo from '../../ui/UiInfo.vue'
 import UiTable from '../../ui/UiTable.vue'
+import UiButton from '../../ui/UiButton.vue'
 
 type Budget = TuDienViewResult['nganSach']
 // open / sources: null while the map is not there (not allowed or failed to load); a count of null shows "—".
@@ -95,8 +96,8 @@ const figure = (n: number | null | undefined) => (n == null ? '—' : number(n, 
             <UiBadge :tone="lech ? 'bad' : 'good'">{{ lech ? `${lech}/${budget.rows.length} lệch` : `${budget.rows.length}/${budget.rows.length} ${t('donVi')} khớp` }}</UiBadge>
           </p>
         </template>
-        <button v-if="budget.state !== 'loi' && budget.rows.length" type="button" class="w-fit cursor-pointer text-small text-blue underline"
-          :aria-expanded="showBudget" aria-controls="ngan-sach-don-vi" @click="showBudget = !showBudget">Xem từng {{ t('donVi') }}</button>
+        <UiButton v-if="budget.state !== 'loi' && budget.rows.length" variant="quiet" size="sm"
+          :aria-expanded="showBudget" aria-controls="ngan-sach-don-vi" @click="showBudget = !showBudget">Xem từng {{ t('donVi') }}</UiButton>
       </div>
     </div>
 

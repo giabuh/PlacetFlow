@@ -11,7 +11,7 @@ import UiDialog from '../../ui/UiDialog.vue'
 import { errorText } from './hoi-dap.ts'
 
 const props = defineProps({ initialError: String })
-const WRAP = 'max-w-full cursor-pointer rounded-full border-2 border-ash bg-canvas px-3 py-1.5 text-left text-small font-semibold text-charcoal shadow-press-neutral transition hover:bg-paper active:translate-y-0.75 active:shadow-none disabled:cursor-not-allowed disabled:opacity-55 disabled:active:translate-y-0'
+const WRAP = 'max-w-full cursor-pointer rounded-full border border-ash bg-canvas px-3 py-1.5 text-left text-small font-semibold text-charcoal transition hover:bg-paper disabled:cursor-not-allowed disabled:opacity-55'
 const stack = ref<HoiDapNodeResponse[]>([])
 const error = ref(props.initialError ?? '')
 const node = computed(() => stack.value.at(-1))

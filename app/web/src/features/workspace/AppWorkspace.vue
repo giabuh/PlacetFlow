@@ -15,6 +15,7 @@ import { startFrom } from '../requests/start.ts'
 import { useModal } from '../../ui/modal.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiTabs from '../../ui/UiTabs.vue'
 import type { FormFieldView } from '../requests/Fields.vue'
 import CaseView from './CaseView.vue'
 import CreatePage from './CreatePage.vue'
@@ -221,11 +222,8 @@ useModal(dialog, { box, close: () => { if (!props.busy) closeCase() } })
         <UiButton size="sm" class="mt-2" @click="kept = []">Đã hiểu</UiButton>
       </UiAlert>
       <div v-if="!(caseId && surface === 'page') && (tabs.length > 1 || offersCreate || editor || page?.id !== home?.id)" class="mb-4 flex flex-wrap items-center gap-2">
-        <nav v-if="tabs.length > 1 || page?.id !== home?.id" aria-label="Các trang của ứng dụng" class="flex min-w-0 flex-wrap gap-2">
-          <a v-for="p in tabs.length ? tabs : home ? [home] : []" :key="p.id" :href="p.id === home?.id ? routeOf('app', { key }) : routeOf('appPage', { key, page: p.id })" :aria-current="p.id === page?.id && !narrowed ? 'page' : undefined"
-            class="inline-flex min-h-10 items-center rounded-button border px-4 text-body font-semibold wrap-anywhere"
-            :class="p.id === page?.id && !narrowed ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-charcoal hover:bg-paper'">{{ p.kind === 'home' && p.title === app.name ? 'Trang chính' : p.title }}</a>
-        </nav>
+        <UiTabs v-if="tabs.length > 1 || page?.id !== home?.id" id="app-pages" label="Các trang của ứng dụng" class="min-w-0 flex-1 basis-60" :model-value="narrowed ? '' : page?.id ?? ''"
+          :items="(tabs.length ? tabs : home ? [home] : []).map((p) => ({ id: p.id, label: p.kind === 'home' && p.title === app!.name ? 'Trang chính' : p.title, href: p.id === home?.id ? routeOf('app', { key }) : routeOf('appPage', { key, page: p.id }) }))" />
         <div v-if="offersCreate || editor" class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
           <a v-if="editor" :href="editor" class="inline-flex min-h-10 items-center text-body font-semibold text-blue hover:underline">Sửa ứng dụng</a>
           <UiButton v-if="offersCreate" variant="primary" :disabled="!!busy" @click="act({ kind: 'create' })">{{ app.create }}</UiButton>

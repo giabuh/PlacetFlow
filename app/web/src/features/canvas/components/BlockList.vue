@@ -36,12 +36,12 @@ const click = (kind: string | null) => { if (dragged) dragged = false; else emit
     <div v-for="g in groups" :key="g.group" class="flex flex-col gap-1.5">
       <h3 class="text-label font-bold tracking-wider uppercase text-fog">{{ g.group }}</h3>
       <template v-for="b in g.blocks" :key="b.plugin ?? b.title">
-        <div v-if="g.disabled" aria-disabled="true" class="rounded-md border border-card-border px-3 py-2 opacity-55">
+        <div v-if="g.disabled" aria-disabled="true" class="rounded-md border border-ash px-3 py-2 opacity-55">
           <div class="text-small font-semibold">{{ b.title }}</div>
           <div class="text-micro text-fog">{{ b.desc }}</div>
         </div>
         <button v-else type="button"
-          class="rounded-md border border-card-border bg-canvas px-3 py-2 text-left transition-colors hover:border-brand-500 hover:bg-row-hover"
+          class="rounded-md border border-ash bg-canvas px-3 py-2 text-left transition-colors hover:border-blue hover:bg-row-hover"
           :class="drags ? 'cursor-grab touch-none select-none' : 'cursor-pointer'"
           @pointerdown="down($event, blockToken(b))" @pointermove="move" @pointerup="press = null" @pointercancel="press = null" @click="click(blockToken(b))">
           <div class="text-small font-semibold">{{ b.title }}</div>

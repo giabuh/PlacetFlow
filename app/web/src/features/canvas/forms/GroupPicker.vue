@@ -4,6 +4,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, type PropType } from 'vue'
 import { plain } from '../../../ui/table.ts'
+import UiIcon from '../../../ui/UiIcon.vue'
 import type { CanvasCatalogRole } from '../model/types.ts'
 
 const props = defineProps({
@@ -93,15 +94,15 @@ defineExpose({
 <template>
   <fieldset ref="root" class="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0" :class="highlight && 'rounded-card border! border-blue bg-blue-tint/50 p-3!'">
     <legend :id="legendId" class="p-0 text-small font-medium text-charcoal">{{ legend }}</legend>
-    <div class="flex cursor-text flex-wrap items-center gap-1.5 rounded-input border border-smoke bg-canvas p-1.5 focus-within:border-charcoal focus-within:shadow-ring" @click="field?.focus?.()">
+    <div class="flex cursor-text flex-wrap items-center gap-1.5 rounded-input border border-field bg-canvas p-1.5 focus-frame" @click="field?.focus?.()">
       <span v-for="r in chosen" :key="r.ma" :title="dept(r) ? `${r.ten} – ${dept(r)}` : r.ten" class="inline-flex max-w-full items-center gap-0.5 rounded-pill border border-blue/30 bg-blue-tint py-0.5 pr-0.5 pl-2.5 text-small font-medium text-blue-deep">
         <span class="truncate">{{ r.ten }}</span>
-        <button type="button" class="grid size-6 shrink-0 cursor-pointer place-items-center rounded-pill hover:bg-canvas focus-visible:shadow-ring" :aria-label="`Bỏ ${r.ten}`" @click.stop="drop(r.ma)">×</button>
+        <button type="button" class="grid size-6 shrink-0 cursor-pointer place-items-center rounded-pill hover:bg-canvas" :aria-label="`Bỏ ${r.ten}`" @click.stop="drop(r.ma)"><UiIcon name="x" class="size-4" /></button>
       </span>
       <input ref="field" :id="`${idPrefix}-q`" :data-autofocus="autofocusFirst ? '' : undefined" type="text" role="combobox" autocomplete="off" class="h-7 min-w-30 flex-1 basis-35 border-0 bg-transparent px-1 text-body text-charcoal outline-none placeholder:text-silver"
         aria-autocomplete="list" aria-haspopup="listbox" :aria-expanded="open ? 'true' : 'false'" :aria-controls="listId" :aria-activedescendant="activeId" :aria-labelledby="legendId"
         :placeholder="single ? (chosen.length ? 'Đổi nhóm…' : 'Tìm và chọn nhóm…') : chosen.length ? 'Thêm nhóm…' : 'Tìm và thêm nhóm…'" :value="query" @focus="show" @click="single && show()" @blur="hide" @input="type" @keydown="key" />
-      <ul v-if="open" :id="listId" ref="list" role="listbox" tabindex="-1" :aria-multiselectable="single ? undefined : 'true'" :aria-labelledby="legendId" class="-mx-1.5 mt-1 -mb-1.5 max-h-65 basis-full overflow-y-auto rounded-b-input border-t border-smoke bg-canvas py-1" @mousedown.prevent>
+      <ul v-if="open" :id="listId" ref="list" role="listbox" tabindex="-1" :aria-multiselectable="single ? undefined : 'true'" :aria-labelledby="legendId" class="-mx-1.5 mt-1 -mb-1.5 max-h-65 basis-full overflow-y-auto rounded-b-input border-t border-field bg-canvas py-1" @mousedown.prevent>
         <li v-if="!flat.length" class="px-3 py-3 text-small text-fog">Không có nhóm nào khớp “{{ query.trim() }}”.</li>
         <template v-for="g in shown" :key="g.name">
           <li role="presentation" class="sticky -top-1 border-t border-ash bg-canvas px-3 pt-2 pb-1 text-micro font-semibold text-fog first:border-t-0">{{ g.name }}</li>
@@ -116,7 +117,7 @@ defineExpose({
     <div v-if="!single" class="flex items-center justify-between text-micro text-fog">
       <span v-if="chosen.length">{{ chosen.length }} / {{ choices.length }} nhóm</span>
       <span v-else>{{ choices.length }} nhóm để chọn</span>
-      <button v-if="chosen.length" type="button" class="cursor-pointer underline hover:text-charcoal focus-visible:shadow-ring" @click="clear">Bỏ hết</button>
+      <button v-if="chosen.length" type="button" class="cursor-pointer underline hover:text-charcoal" @click="clear">Bỏ hết</button>
     </div>
     <p v-if="emptyWarn && !chosen.length" class="m-0 rounded-button bg-amber-tint px-2 py-1 text-small text-amber">{{ emptyWarn }}</p>
   </fieldset>

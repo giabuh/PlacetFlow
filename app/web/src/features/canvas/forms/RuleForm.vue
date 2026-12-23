@@ -4,7 +4,7 @@
 import { computed, nextTick, onMounted, ref, watch, type PropType } from 'vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
 import { availableVars } from '../model/sentences.ts'
 import { labelsFor, labelCtx } from '../model/label-ctx.ts'
 import { valueNamer } from '../model/labels.ts'
@@ -54,15 +54,15 @@ function kind(role: 'reasons' | 'value') {
       <p v-if="focusTarget.detail && focusTarget.detail !== focusTarget.title" class="text-slate">{{ focusTarget.detail }}</p>
     </div>
     <UiField id="i-r-role" label="Loại bảng">
-      <UiSelect ref="roleSel" id="i-r-role" compact :autofocus="focusTarget?.focusPart === 'role'" :model-value="table.role === 'reasons' ? 'reasons' : 'value'" :options="ROLES" @update:model-value="kind" />
+      <UiSelect ref="roleSel" id="i-r-role" :autofocus="focusTarget?.focusPart === 'role'" :model-value="table.role === 'reasons' ? 'reasons' : 'value'" :options="ROLES" @update:model-value="kind" />
     </UiField>
     <UiField id="i-r-name" label="Tên bảng">
-      <input id="i-r-name" maxlength="200" :class="control" :value="table.name" @change="put({ ...table, name: ($event.target as HTMLInputElement).value })" />
+      <input id="i-r-name" maxlength="200" :class="input" :value="table.name" @change="put({ ...table, name: ($event.target as HTMLInputElement).value })" />
     </UiField>
     <RuleSentences ref="sentences" :table="table" :vars="vars" :label-of="labelOf" :graph="graph" :catalog="catalog" :focus-target="focusTarget" @ops="emit('ops', $event)">
       <template #after-outputs>
         <UiField v-if="table.role !== 'reasons'" id="i-r-hit" label="Cách chọn dòng">
-          <UiSelect ref="hitSel" id="i-r-hit" compact :autofocus="focusTarget?.focusPart === 'hit'" :model-value="table.hit" :options="HITS" @update:model-value="put({ ...table, hit: $event })" />
+          <UiSelect ref="hitSel" id="i-r-hit" :autofocus="focusTarget?.focusPart === 'hit'" :model-value="table.hit" :options="HITS" @update:model-value="put({ ...table, hit: $event })" />
         </UiField>
       </template>
     </RuleSentences>

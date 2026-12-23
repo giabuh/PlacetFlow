@@ -11,7 +11,7 @@ const ITEMS = [
   { id: 'issued', label: 'Văn bản đã cấp trong kỳ', shortLabel: 'Văn bản đã cấp', mobileLabel: 'Văn bản', value: 6, trend: { prev: 8, pct: -25 } },
 ]
 
-test('UiStatStrip renders 2x2/4-col strip with anchor ids, ok chip, +N and −N trend chips, and no chip when equal', async () => {
+test('UiStatStrip renders two columns, four or five when wide, with anchor ids, ok chip, +N and −N trend chips, and no chip when equal', async () => {
   const html = await renderSfc('ui/UiStatStrip.vue', {
     items: [...ITEMS.slice(0, 3), ITEMS[3], { id: 'same', label: 'Giữ nguyên', value: 5, trend: { prev: 5, pct: 0 } }],
     onSource: () => {},
@@ -26,7 +26,9 @@ test('UiStatStrip renders 2x2/4-col strip with anchor ids, ok chip, +N and −N 
   assert.match(html, /aria-label="Nguồn của Hồ sơ chờ quá 3 ngày: 0"/)
   assert.match(html, /aria-label="Nguồn của Văn bản đã cấp trong kỳ: 6, kỳ trước 8"/)
   assert.match(html, /grid-cols-2/)
-  assert.match(html, /lg:grid-cols-4/)
+  assert.match(html, /lg:grid-cols-5/, 'five figures are one row, none alone on a line')
+  assert.match(await renderSfc('ui/UiStatStrip.vue', { items: ITEMS }), /lg:grid-cols-4/)
+  assert.match(await renderSfc('ui/UiStatStrip.vue', { items: [{ label: 'Lỗi', value: 0, hint: 'Không có gì cần sửa' }] }), /text-fog[^>]*>Không có gì cần sửa</, 'a hint is quiet, a note is amber')
 })
 
 test('UiStatStrip pressing a figure calls onSource with that item', async () => {

@@ -8,7 +8,7 @@ import { renderToString } from 'vue/server-renderer'
 register('./vue-hooks.mts', import.meta.url)
 
 // `file` is relative to web/src, `slots` maps a name to a function returning vnodes.
-// `provide` maps an injection key to its value (e.g. { legacyTheme: true }).
+// `provide` maps an injection key to its value (e.g. { [RUN]: run }).
 export async function renderSfc(
   file: string,
   props: Record<string, unknown> = {},

@@ -62,13 +62,19 @@ test('a disabled select does not open', async () => {
   assert.equal(shown(), false)
 })
 
-test('compact swaps the trigger to the control class and shrinks the list rows', async () => {
-  const cls = (html: string) => tagWith(html, 'id="s"').match(/class="([^"]*)"/)![1]
-  assert.match(cls(await renderSfc('ui/UiSelect.vue', { id: 's', options })), /\bh-9\b/)
-  assert.match(cls(await renderSfc('ui/UiSelect.vue', { id: 's', options, compact: true })), /\bh-10\b/)
-  const { page, btn } = await mount({ compact: true })
-  ;(btn().onClick as () => void)(); await page.settle()
-  assert.match(page.find((p) => p.role === 'option')!.props.class as string, /text-small/)
+test('typing the first letters goes to that option, with or without its accents', async () => {
+  const people = [{ value: 'a', label: 'An' }, { value: 'b', label: 'Bình' }, { value: 'd', label: 'Đức', disabled: true }, { value: 'e', label: 'Đạt' }, { value: 'f', label: 'Bảo Châu' }]
+  const { key, btn, picked, shown } = await mount({ options: people, modelValue: 'a' })
+  assert.equal(await key('b'), true)
+  assert.equal(shown(), true, 'typing opens a closed list')
+  assert.match(btn()['aria-activedescendant'] as string, /-o1$/)
+  await key('a'); await key('o'); await key(' '); await key('c')
+  assert.match(btn()['aria-activedescendant'] as string, /-o4$/, 'a space inside the letters does not pick')
+  await key('Enter')
+  assert.deepEqual(picked, ['f'])
+  const second = await mount({ options: people, modelValue: 'a' })
+  await second.key('d')
+  assert.match(second.btn()['aria-activedescendant'] as string, /-o3$/, 'đ reads as d, and an option that is off is passed over')
 })
 
 test('class lands on the root, aria-label on the button', async () => {

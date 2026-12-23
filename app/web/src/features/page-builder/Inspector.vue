@@ -160,7 +160,7 @@ const HEAD = 'text-small font-semibold text-charcoal'
         <p class="mt-2 text-micro text-fog">Tải bố cục của trang thành một tệp để dùng lại ở ứng dụng khác.</p>
       </div>
       <div v-if="!readonly && (removable || customized)" class="border-t border-ash pt-4">
-        <UiButton v-if="removable" id="pb-delete-page" variant="link-danger" @click="emit('remove')">Xóa trang này</UiButton>
+        <UiButton v-if="removable" id="pb-delete-page" variant="quiet-danger" @click="emit('remove')">Xóa trang này</UiButton>
         <template v-else>
           <UiButton id="pb-reset" size="sm" @click="emit('reset')">Dùng lại bản tự sinh</UiButton>
           <p class="mt-2 text-micro text-fog">Bỏ các chỉnh sửa của trang và để trang đi theo {{ t('quyTrinh') }}.</p>
@@ -244,7 +244,7 @@ const HEAD = 'text-small font-semibold text-charcoal'
             <UiSelect v-if="choices.has(c.field)" :id="`pb-when-${i}-value`" :aria-label="`Giá trị của điều kiện ${i + 1}`" :model-value="String(c.value)" :options="withKept(choices.get(c.field)!, String(c.value))" @update:model-value="condition(i, { value: $event })" />
             <input v-else :id="`pb-when-${i}-value`" :aria-label="`Giá trị của điều kiện ${i + 1}`" :class="input" maxlength="200" :type="isDate(c.field) ? 'date' : 'text'" :value="String(c.value ?? '')" @change="text($event, line, (s) => condition(i, { value: typed(c.field, s) }), () => String(conditions[i]?.value ?? ''))" />
           </template>
-          <UiButton :id="`pb-when-${i}-del`" variant="link-danger" class="self-start text-small" @click="setConditions(conditions.filter((_, k) => k !== i))">Bỏ điều kiện</UiButton>
+          <UiButton :id="`pb-when-${i}-del`" variant="quiet-danger" class="self-start text-small" @click="setConditions(conditions.filter((_, k) => k !== i))">Bỏ điều kiện</UiButton>
         </div>
         <UiButton v-if="conditions.length < 5 && context.length" id="pb-when-add" size="sm" class="self-start" @click="setConditions([...conditions, { field: context[0].id, op: 'filled' }])">Thêm điều kiện</UiButton>
       </div>

@@ -15,7 +15,7 @@ import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import Fields from '../../requests/Fields.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
 import { sameGraph } from '../model/graph-equal.ts'
 import { PORT_LABEL, titleOf } from '../model/blocks.ts'
 import { toFormFields } from '../model/form-fields.ts'
@@ -106,12 +106,12 @@ const statusOf = (sc: Scenario) => status[sc.id] ?? RAN.idle
 function describe(sc: Scenario, answer: CanvasTryResponse): ScenarioStatus {
   const { ok, at } = matchOf(sc.expected, answer)
   const stopped = answer.outcome === 'stopped'
-  if (ok) return { ok, tone: 'good', text: stopped ? `✓ Khớp · dừng ở ${nodeName(answer.stoppedAt?.node)}` : '✓ Khớp' }
+  if (ok) return { ok, tone: 'good', text: stopped ? `Khớp · dừng ở ${nodeName(answer.stoppedAt?.node)}` : 'Khớp' }
   if (stopped) return { ok, tone: 'wait', text: `Dừng: ${answer.stoppedAt?.message ?? ''}` }
   const want = sc.expected?.edges?.[at]
   const got = answeredEdges(answer)[at]
   const tip = at >= 0 ? `Bước ${at + 1}: mong đợi ${edgeText(want)}, thực tế ${edgeText(got)}` : 'Kết thúc ở khối khác với dự đoán'
-  return { ok, tone: 'bad', text: '✕ Lệch', tip }
+  return { ok, tone: 'bad', text: 'Lệch', tip }
 }
 function edgeText(id: string | undefined) {
   const e = props.graph.edges.find((x) => x.id === id)
@@ -334,7 +334,7 @@ async function readReal(name: string) {
           <p class="mt-0.5 text-small text-fog wrap-anywhere">{{ `${scenarios.length} kịch bản tự tạo từ ${t('quyTrinh')} “${graph.process.name}”` }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <UiButton id="try-all" size="sm" variant="primary" :disabled="blocked || !batchable.length" @click="runAll">▶ Chạy hết</UiButton>
+          <UiButton id="try-all" icon="play" size="sm" variant="primary" :disabled="blocked || !batchable.length" @click="runAll">Chạy hết</UiButton>
           <UiButton id="try-reset" size="sm" :disabled="trying" @click="reset">Đặt lại</UiButton>
         </div>
       </div>
@@ -349,7 +349,7 @@ async function readReal(name: string) {
         <p class="font-semibold">{{ `Đã đi qua ${coverage.covered}/${coverage.total} đường nối · ${coverage.gaps.length} nhánh chưa đi qua` }}</p>
         <ul v-if="coverage.gaps.length" class="flex flex-col gap-1">
           <li v-for="(g, i) in coverage.gaps" :key="g.edge">
-            <button :id="`try-gap-${i}`" type="button" class="cursor-pointer text-left hover:underline" @click="emit('focus-edge', g.edge)">{{ g.text }}<template v-if="g.reason"> · {{ g.reason }}</template></button>
+            <UiButton :id="`try-gap-${i}`" variant="quiet" @click="emit('focus-edge', g.edge)">{{ g.text }}<template v-if="g.reason"> · {{ g.reason }}</template></UiButton>
           </li>
         </ul>
       </section>
@@ -368,9 +368,9 @@ async function readReal(name: string) {
               <span v-for="c in sc.chips" :key="c.label" class="inline-flex max-w-full gap-1.5 rounded-pill bg-paper px-2 py-0.5"><span class="min-w-0 truncate text-fog" :title="c.label">{{ unitless(c.label) }}</span><strong class="shrink-0 font-semibold whitespace-nowrap">{{ c.value }}</strong></span>
             </p>
             <div class="flex items-center justify-end gap-3">
-              <UiButton v-if="!grp.hand" :id="`try-edit-${sc.id}`" size="sm" variant="link" :disabled="trying" @click="openForm(sc)">Sửa giá trị</UiButton>
+              <UiButton v-if="!grp.hand" :id="`try-edit-${sc.id}`" size="sm" variant="quiet" :disabled="trying" @click="openForm(sc)">Sửa giá trị</UiButton>
               <UiButton v-else :id="`try-edit-${sc.id}`" size="sm" variant="primary" :disabled="trying" @click="openForm(sc)">{{ grp.run }}</UiButton>
-              <UiButton v-if="!grp.hand" :id="`try-run-${sc.id}`" :aria-label="`Chạy kịch bản ${sc.name}`" size="sm" :disabled="blocked" @click="runOne(sc)">▶ Chạy</UiButton>
+              <UiButton v-if="!grp.hand" :id="`try-run-${sc.id}`" icon="play" :aria-label="`Chạy kịch bản ${sc.name}`" size="sm" :disabled="blocked" @click="runOne(sc)">Chạy</UiButton>
             </div>
           </article>
         </section>
@@ -378,7 +378,7 @@ async function readReal(name: string) {
     </div>
 
     <footer class="flex shrink-0 flex-col gap-1 border-t border-ash px-4 py-2 text-small text-fog">
-      <p>✦ Sàng lọc AI không chạy thật khi chạy thử — kết quả là giả lập</p>
+      <p>Sàng lọc AI không chạy thật khi chạy thử — kết quả là giả lập</p>
       <p>{{ `Không dùng ${t('hoSo')} thật của người khác` }}</p>
     </footer>
 
@@ -404,13 +404,13 @@ async function readReal(name: string) {
             </fieldset>
             <template v-if="foundOf(l)">
               <UiField v-for="(c, i) in l.columns" :id="`try-${l.name}-${c.id}`" :key="c.id" :label="c.label" :hint="i === 0 ? 'Để trống thì dùng giá trị mặc định.' : undefined">
-                <input :id="`try-${l.name}-${c.id}`" type="text" :class="control" :value="lookedOf(state, l.name).columns[c.id] ?? ''" @input="setColumn(l.name, c.id, ($event.target as HTMLInputElement).value)" />
+                <input :id="`try-${l.name}-${c.id}`" type="text" :class="input" :value="lookedOf(state, l.name).columns[c.id] ?? ''" @input="setColumn(l.name, c.id, ($event.target as HTMLInputElement).value)" />
               </UiField>
             </template>
           </template>
           <template v-if="l.keyable">
             <UiField :id="`try-key-${l.name}`" label="Mã cần tra">
-              <input :id="`try-key-${l.name}`" type="text" :class="control" :value="typedKeys[l.name] ?? ''" @input="typedKeys[l.name] = ($event.target as HTMLInputElement).value" />
+              <input :id="`try-key-${l.name}`" type="text" :class="input" :value="typedKeys[l.name] ?? ''" @input="typedKeys[l.name] = ($event.target as HTMLInputElement).value" />
             </UiField>
             <div><UiButton :id="`try-read-${l.name}`" size="sm" :disabled="blocked" @click="readReal(l.name)">Đọc dữ liệu thật</UiButton></div>
           </template>
@@ -426,15 +426,15 @@ async function readReal(name: string) {
 
         <template v-for="a in inputs.approvals" :key="a.id">
           <UiField v-for="(v, i) in visits(a)" :id="v.id" :key="v.id" :label="v.label">
-            <UiSelect :id="v.id" compact :options="a.decisions.map((d) => ({ value: d, label: DECISION[d] ?? 'Một lựa chọn khác' }))" :model-value="v.value" @update:model-value="setChoice(a, i, $event)" />
+            <UiSelect :id="v.id" :options="a.decisions.map((d) => ({ value: d, label: DECISION[d] ?? 'Một lựa chọn khác' }))" :model-value="v.value" @update:model-value="setChoice(a, i, $event)" />
           </UiField>
         </template>
 
         <section v-for="s in inputs.staff" :key="s.id" class="flex flex-col gap-3" :aria-label="s.name">
           <h4 class="text-body font-semibold">{{ s.name }}</h4>
           <UiField v-for="f in s.fields" :id="`try-staff-${s.id}-${f.id}`" :key="f.id" :label="f.label" required>
-            <UiSelect v-if="choicesOf(f)" :id="`try-staff-${s.id}-${f.id}`" compact :options="pickOptions(f)" :model-value="state.staffValues[s.id]?.[f.id] ?? ''" @update:model-value="setStaff(s.id, f.id, $event)" />
-            <input v-else :id="`try-staff-${s.id}-${f.id}`" :type="f.kind === 'date' ? 'date' : 'text'" :class="control" :value="state.staffValues[s.id]?.[f.id] ?? ''" @input="setStaff(s.id, f.id, ($event.target as HTMLInputElement).value)" />
+            <UiSelect v-if="choicesOf(f)" :id="`try-staff-${s.id}-${f.id}`" :options="pickOptions(f)" :model-value="state.staffValues[s.id]?.[f.id] ?? ''" @update:model-value="setStaff(s.id, f.id, $event)" />
+            <input v-else :id="`try-staff-${s.id}-${f.id}`" :type="f.kind === 'date' ? 'date' : 'text'" :class="input" :value="state.staffValues[s.id]?.[f.id] ?? ''" @input="setStaff(s.id, f.id, ($event.target as HTMLInputElement).value)" />
           </UiField>
         </section>
 
@@ -443,7 +443,7 @@ async function readReal(name: string) {
           {{ `Giả lập hết giờ: ${n.name}` }}
         </label>
         <UiField v-for="n in inputs.plugins" :id="`try-plugin-${n.id}`" :key="n.id" :label="`Nhánh ra của ${n.name}`" hint="Chạy thử không gọi plugin thật: chọn nhánh bạn muốn thử.">
-          <UiSelect :id="`try-plugin-${n.id}`" compact :options="[{ value: '', label: 'Theo kết quả mẫu của plugin' }, ...n.ports]" :model-value="state.pluginPorts?.[n.id] ?? ''" @update:model-value="setPort(n.id, $event)" />
+          <UiSelect :id="`try-plugin-${n.id}`" :options="[{ value: '', label: 'Theo kết quả mẫu của plugin' }, ...n.ports]" :model-value="state.pluginPorts?.[n.id] ?? ''" @update:model-value="setPort(n.id, $event)" />
         </UiField>
         <label v-if="inputs.hasIssue" class="flex items-center gap-2 text-body">
           <input id="try-issue" type="checkbox" :checked="state.issueFails" @change="state.issueFails = ($event.target as HTMLInputElement).checked" />

@@ -4,7 +4,7 @@
      fills its parent, which must have a height. In a narrow place the three parts take turns. A new `focus` object means "go
      there again", so the parent passes a new one only when it wants that. -->
 <script setup lang="ts">
-import { computed, nextTick, onMounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { CanvasGraph } from '../../../../server/canvas/types.ts'
 import { flowOf, reachOf, repair, resolveApp, type AppFinding } from '../../../../server/studio/app.ts'
 import { blockTypes, devices, type Block, type BlockType, type Device, type Page, type Workspace } from '../../../../server/studio/workspace.ts'
@@ -15,6 +15,7 @@ import { plain } from '../../ui/table.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiSegment from '../../ui/UiSegment.vue'
 import FieldKindIcon from '../canvas/components/FieldKindIcon.vue'
 import { sampleData } from '../workspace/data.ts'
 import { deviceOf } from '../workspace/layout.ts'
@@ -40,7 +41,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:workspace': [workspace: Workspace]; repair: [] }>()
 // The Canvas around this keeps its old look; a page is drawn as the employee will see it.
-provide('legacyTheme', false)
 
 const flow = computed(() => flowOf(props.graph))
 const reach = computed(() => reachOf(props.graph))
@@ -313,23 +313,18 @@ async function openFocus() {
 onMounted(openFocus)
 watch(() => props.focus, openFocus)
 
-const SEGMENT = 'min-h-8 cursor-pointer rounded-button px-2.5 text-small font-semibold'
-const segment = (on: boolean) => [SEGMENT, on ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal']
+const choices = <K extends string>(names: Record<K, string>) => (Object.keys(names) as K[]).map((id) => ({ id, label: names[id] }))
 const ACTION = 'inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 rounded-button px-2 text-small font-medium text-charcoal hover:bg-paper disabled:cursor-not-allowed disabled:opacity-40'
 </script>
 
 <template>
-  <div ref="root" data-theme-current class="@container flex h-full min-h-0 min-w-0 flex-col bg-paper-soft" @keydown="onKey">
+  <div ref="root" class="@container flex h-full min-h-0 min-w-0 flex-col bg-paper-soft" @keydown="onKey">
     <p class="sr-only" role="status" aria-live="polite">{{ said }}</p>
-    <div role="group" aria-label="Phần đang mở" class="m-2 flex shrink-0 gap-1 rounded-input bg-paper p-1 @5xl:hidden">
-      <button v-for="(name, key) in PANES" :id="`pb-pane-${key}`" :key="key" type="button" class="flex-1" :class="segment(pane === key)" :aria-pressed="pane === key" @click="pane = key">{{ name }}</button>
-    </div>
+    <div class="m-2 shrink-0 @5xl:hidden"><UiSegment id="pb-pane" v-model="pane" label="Phần đang mở" class="flex!" :items="choices(PANES)" /></div>
     <UiAlert v-if="problem" id="pb-problem" tone="error" class="m-2 shrink-0">{{ problem }}</UiAlert>
     <div class="flex min-h-0 flex-1">
       <section aria-label="Trang và khối" class="min-h-0 w-full min-w-0 flex-col border-ash bg-canvas @5xl:flex @5xl:w-64 @5xl:shrink-0 @5xl:border-r" :class="pane === 'tools' ? 'flex' : 'hidden'">
-        <div role="group" aria-label="Công cụ" class="m-2 flex shrink-0 gap-1 rounded-input bg-paper p-1">
-          <button v-for="(name, key) in TABS" :id="`pb-tab-${key}`" :key="key" type="button" class="flex-1 whitespace-nowrap" :class="segment(tab === key)" :aria-pressed="tab === key" @click="tab = key">{{ name }}</button>
-        </div>
+        <UiSegment id="pb-tab" v-model="tab" label="Công cụ" class="m-2 flex! shrink-0" :items="choices(TABS)" />
 
         <div v-if="tab === 'pages'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-3">
           <ul aria-label="Các trang" class="flex flex-col gap-0.5">
@@ -383,9 +378,7 @@ const ACTION = 'inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 r
             <h2 class="min-w-0 truncate text-title font-semibold">{{ page.title }}</h2>
             <span class="text-small text-steel">Dữ liệu mẫu</span>
           </div>
-          <div role="group" aria-label="Xem trên thiết bị" class="flex gap-1 rounded-input bg-paper p-1">
-            <button v-for="d in devices" :id="`pb-device-${d}`" :key="d" type="button" :class="segment(device === d)" :aria-pressed="device === d" @click="device = d">{{ deviceName[d] }}</button>
-          </div>
+          <UiSegment id="pb-device" v-model="device" label="Xem trên thiết bị" :items="devices.map((d) => ({ id: d, label: deviceName[d] }))" />
         </div>
         <div v-if="readonly || findings.length" class="flex shrink-0 flex-col gap-2 px-3 pt-2">
           <UiAlert v-if="readonly">Các trang đang ở chế độ chỉ xem.</UiAlert>
@@ -393,7 +386,7 @@ const ACTION = 'inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 r
             <div class="flex flex-wrap items-center justify-between gap-2">
               <ul class="flex min-w-0 flex-col gap-1">
                 <li v-for="(f, i) in findings" :key="i">
-                  <button v-if="f.block" type="button" class="cursor-pointer text-left underline underline-offset-2" @click="select(f.block); focusBlock(f.block, false)">{{ f.message }}</button>
+                  <UiButton v-if="f.block" variant="quiet" @click="select(f.block); focusBlock(f.block, false)">{{ f.message }}</UiButton>
                   <template v-else>{{ f.message }}</template>
                 </li>
               </ul>
@@ -431,7 +424,7 @@ const ACTION = 'inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 r
       <section aria-label="Cài đặt" data-settings class="min-h-0 w-full min-w-0 flex-col border-ash bg-canvas @5xl:flex @5xl:w-80 @5xl:shrink-0 @5xl:border-l" :class="pane === 'settings' ? 'flex' : 'hidden'">
         <div class="flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-ash px-4">
           <h2 class="min-w-0 truncate text-title font-semibold">{{ block ? catalog()[block.type].name : 'Cài đặt trang' }}</h2>
-          <UiButton v-if="block" id="pb-to-page" variant="link" class="text-small" @click="select(null)">Cài đặt trang</UiButton>
+          <UiButton v-if="block" id="pb-to-page" variant="quiet" class="text-small" @click="select(null)">Cài đặt trang</UiButton>
         </div>
         <div class="min-h-0 flex-1 overflow-y-auto">
           <Inspector :flow="flow" :graph="graph" :page="page" :block="block" :pages="pages" :roles="roles" :registers="registers" :workflows="workflows" :readonly="!editable"
@@ -444,7 +437,7 @@ const ACTION = 'inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 r
     <LayoutImport v-if="sharing === 'import'" :flow="flow" :workspace="workspace" :page="orphan ? null : page" @add="addShared" @close="sharing = null" />
     <LayoutExport v-if="sharing === 'export'" :page="page" :pages="pages" @close="sharing = null" />
     <Teleport to="body">
-      <div v-if="drag" data-theme-current class="pointer-events-none">
+      <div v-if="drag" class="pointer-events-none">
         <span v-if="line" data-drop-line class="fixed z-60 rounded-pill" :class="drag.refusal ? 'bg-red' : 'bg-blue'" :style="line"></span>
         <span class="fixed z-60 max-w-80 rounded-button border bg-canvas px-2.5 py-1.5 text-small font-semibold shadow-overlay" :class="drag.refusal ? 'border-red text-red-deep' : 'border-blue text-blue-deep'"
           :style="{ left: px(drag.x + 14), top: px(drag.y + 14) }">{{ drag.refusal ? refusalText(drag.refusal) : heldName + into }}</span>

@@ -45,7 +45,7 @@ const rows = computed(() => props.quotas.map((q) => {
         </span>
       </div>
       <div class="mt-1 h-1.5 rounded-pill bg-paper" aria-hidden="true">
-        <div class="grow-x h-full rounded-pill" :class="BAR[q.tone]" :style="{ width: `${q.width}%` }"></div>
+        <div class="h-full rounded-pill" :class="BAR[q.tone]" :style="{ width: `${q.width}%` }"></div>
       </div>
       <p v-if="q.note" class="mt-1 text-micro" :class="NOTE[q.tone]">{{ q.note }}</p>
     </li>

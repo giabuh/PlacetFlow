@@ -56,7 +56,7 @@ test('approval: who, the deadline, one row per decision and the timer, plus the 
   const f = facts('ap', { findings: [{ node: 'ap', severity: 'warning', message: 'Nhóm này ít người' }, { node: 'ap', severity: 'error', message: 'Thiếu cổng' }] as CanvasFinding[] })
   assert.equal(row(f, 'AI DUYỆT').text, 'Hành chính')
   assert.equal(row(f, 'HẠN').text, '3 ngày')
-  assert.deepEqual(f.rows.filter((r) => r.icon).map((r) => [r.icon, r.word, r.to]), [['✓', 'Duyệt', 'ok'], ['✕', 'Từ chối', 'no']]) // bo-sung has no edge: omitted
+  assert.deepEqual(f.rows.filter((r) => r.icon).map((r) => [r.icon, r.word, r.to]), [['check', 'Duyệt', 'ok'], ['x', 'Từ chối', 'no']]) // bo-sung has no edge: omitted
   assert.equal(row(f, 'HẾT GIỜ').to, 'no')
   assert.equal(f.meta, '3 quyết định')
   assert.deepEqual(f.finding, { severity: 'error', message: 'Thiếu cổng' })

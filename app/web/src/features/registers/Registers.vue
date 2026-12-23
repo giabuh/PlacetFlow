@@ -140,7 +140,7 @@ async function fileInput(e: Event) {
       </select>
       <UiButton v-if="sheet?.edit" :variant="sheet.rows.length ? 'primary' : 'secondary'" :disabled="busy" @click="open('add')">Thêm dòng</UiButton>
       <UiButton v-if="sheet?.edit && sheet.rows.length" :disabled="busy" @click="open('import')">Nhập dữ liệu</UiButton>
-      <UiButton variant="link" :disabled="busy" @click="perform(() => load(sheet?.id))">Tải lại sổ</UiButton>
+      <UiButton variant="quiet" :disabled="busy" @click="perform(() => load(sheet?.id))">Tải lại sổ</UiButton>
     </div>
     <UiAlert v-if="error && !modal" tone="error" role="alert">{{ error }}</UiAlert>
     <p v-if="message" role="status" class="text-body text-steel">{{ message }}</p>
@@ -171,7 +171,7 @@ async function fileInput(e: Event) {
     <RegisterHub v-if="admin" :sheet="sheet" :key="sheet?.id" @created="id => perform(() => load(id))" />
     <UiDialog v-if="modal === 'create'" open wide title="Tạo sổ dữ liệu" confirm-label="Tạo sổ riêng" :busy="busy" @close="open('')" @confirm="create">
       <UiAlert v-if="error" tone="error" role="alert">{{ error }}</UiAlert>
-      <UiButton v-if="books.length && !draft.name && draft.fields.length === 1 && !draft.fields[0].name" variant="link" @click="draft = equipment()">Dùng mẫu thiết bị</UiButton>
+      <UiButton v-if="books.length && !draft.name && draft.fields.length === 1 && !draft.fields[0].name" variant="quiet" @click="draft = equipment()">Dùng mẫu thiết bị</UiButton>
       <UiField id="book-name" label="Tên sổ" required><input id="book-name" v-model="draft.name" required maxlength="80" :class="input"></UiField>
       <UiField v-if="books.some(b => b.manage)" id="book-parent" label="Liên kết mỗi dòng với">
         <select id="book-parent" v-model="draft.parent" :class="input">
@@ -187,7 +187,7 @@ async function fileInput(e: Event) {
         </UiField>
         <label v-if="!controlled(f)" class="flex items-center gap-2 text-body"><input v-model="f.required" type="checkbox"> Bắt buộc</label>
         <span v-else class="text-small text-steel">Chỉ chủ sổ được đổi trạng thái và phải ghi lý do.</span>
-        <UiButton v-if="draft.fields.length > 1" variant="link-danger" class="justify-self-end" :aria-label="'Xóa cột ' + (i+1)" @click="draft.fields.splice(i,1)">Xóa cột</UiButton>
+        <UiButton v-if="draft.fields.length > 1" variant="quiet-danger" class="justify-self-end" :aria-label="'Xóa cột ' + (i+1)" @click="draft.fields.splice(i,1)">Xóa cột</UiButton>
       </div>
       <UiButton :disabled="draft.fields.length >= 20" @click="draft.fields.push(field())">Thêm cột</UiButton>
     </UiDialog>
@@ -215,7 +215,7 @@ async function fileInput(e: Event) {
           <input ref="filePicker" type="file" accept=".csv,.tsv,text/csv" hidden @change="fileInput">
           <UiButton size="sm" @click="filePicker?.click()">Chọn tệp CSV hoặc TSV</UiButton>
           <span v-if="filename" class="text-small text-steel wrap-anywhere">{{ filename }}</span>
-          <UiButton v-if="!text" variant="link" @click="text = hint + '\n'">Chèn hàng tiêu đề</UiButton>
+          <UiButton v-if="!text" variant="quiet" @click="text = hint + '\n'">Chèn hàng tiêu đề</UiButton>
         </div>
         <UiField id="paste" label="Dán hoặc sửa dữ liệu tại đây">
           <textarea id="paste" ref="paste" v-model="text" :class="textarea" rows="4" spellcheck="false" @input="preview = []; error = ''"></textarea>

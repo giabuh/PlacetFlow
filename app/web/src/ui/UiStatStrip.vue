@@ -1,11 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Compact stat strip: four figures in one card (1x4 on wide screens, 2x2 below lg). Pressing a figure opens its source
-     dialog; trend against the previous period is a compact +N / −N chip with the previous count in title. -->
+<!-- Figures side by side in one panel (four or five on a wide screen, two on a phone). With `onSource` a figure is a button that
+     opens where it comes from; `trend` against the period before is a compact +N / −N with the old count in its title. -->
 <script setup lang="ts">
-import { onBeforeUnmount, reactive, watch, type PropType } from 'vue'
+import { computed, type PropType } from 'vue'
 import { number } from '../core/format.ts'
 import { card } from './classes.ts'
-import { countUp } from './count-up.ts'
 
 type StatStripItem = {
   id?: string
@@ -13,7 +12,8 @@ type StatStripItem = {
   shortLabel?: string
   mobileLabel?: string
   value: number | string
-  note?: string
+  note?: string // needs attention, in amber
+  hint?: string // more about the figure, quiet
   okChip?: string | null
   trend?: { prev?: number | null } | null
 }
@@ -25,27 +25,7 @@ const props = defineProps({
   onSource: { type: Function as PropType<((c: StatStripItem) => void) | null>, default: null },
 })
 
-const shown = reactive<Record<string, number | string>>({})
-const stops = new Map<string, () => void>()
-watch(() => props.items.map((c) => [c.id, c.value] as [string, number | string]), (next, prev = []) => {
-  const old = new Map(prev)
-  for (const [id, to] of next) {
-    stops.get(id)?.()
-    if (typeof to !== 'number') {
-      shown[id] = to
-      continue
-    }
-    const from = old.has(id) && typeof old.get(id) === 'number' ? old.get(id) as number : 0
-    stops.set(id, countUp(from, to, (n) => { shown[id] = n }))
-  }
-}, { immediate: true })
-onBeforeUnmount(() => { for (const stop of stops.values()) stop() })
-
-const displayOf = (c: StatStripItem) => {
-  const v = Object.hasOwn(shown, c.id!) ? shown[c.id!] : c.value
-  return typeof v === 'number' ? props.format(Math.round(v)) : String(v ?? '')
-}
-const exactOf = (v: number | string) => (typeof v === 'number' ? props.format(v) : String(v ?? ''))
+const displayOf = (c: StatStripItem) => (typeof c.value === 'number' ? props.format(c.value) : String(c.value ?? ''))
 
 const deltaOf = (c: StatStripItem): StatDelta | null => {
   if (typeof c.value !== 'number' || !Number.isFinite(c.trend?.prev)) return null
@@ -62,26 +42,28 @@ const okOf = (c: StatStripItem) => c.okChip ?? (c.id === 'stale' && c.value === 
 
 const sourceLabelOf = (c: StatStripItem) => {
   const prev = Number.isFinite(c.trend?.prev) ? `, kỳ trước ${props.format(c.trend!.prev as number)}` : ''
-  return `Nguồn của ${c.label}: ${exactOf(c.value)}${prev}`
+  return `Nguồn của ${c.label}: ${displayOf(c)}${prev}`
 }
 
+// Four in a row on a wide screen, or five when there are just five: no figure is left alone on a line.
+const wide = computed(() => (props.items.length === 5 ? 5 : 4))
 const cellBorder = (i: number) => [
   i % 2 === 1 && 'max-lg:border-l max-lg:border-ash',
   i >= 2 && 'max-lg:border-t max-lg:border-ash',
-  i % 4 !== 0 && 'lg:border-l lg:border-ash',
-  i >= 4 && 'lg:border-t lg:border-ash',
+  i % wide.value !== 0 && 'lg:border-l lg:border-ash',
+  i >= wide.value && 'lg:border-t lg:border-ash',
 ]
 </script>
 
 <template>
-  <div class="grid grid-cols-2 overflow-hidden lg:grid-cols-4" :class="card">
+  <div class="grid grid-cols-2 overflow-hidden" :class="[card, wide === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4']">
     <div v-for="(c, i) in items" :id="c.id ? `so-lieu-${c.id}` : undefined" :key="c.id ?? i"
       class="flex min-w-0 flex-col gap-0.5 px-4 py-3.5 sm:px-4.5" :class="cellBorder(i)">
       <button v-if="onSource" :id="c.id ? `so-lieu-nut-${c.id}` : undefined" type="button" title="Bấm để xem nguồn"
         :aria-label="sourceLabelOf(c)"
-        class="cursor-pointer self-start text-left font-display text-page font-extrabold tabular-nums tracking-stat text-charcoal underline decoration-silver decoration-dotted underline-offset-4 hover:text-blue sm:text-stat"
+        class="flex min-h-10 cursor-pointer items-center self-stretch rounded-button text-left font-display text-stat font-extrabold tabular-nums tracking-stat text-charcoal underline decoration-field decoration-dotted decoration-1 underline-offset-4 hover:text-blue hover:decoration-blue"
         @click="onSource(c)">{{ displayOf(c) }}</button>
-      <p v-else class="font-display text-page font-extrabold tabular-nums tracking-stat text-charcoal sm:text-stat">{{ displayOf(c) }}</p>
+      <p v-else class="flex min-h-10 items-center font-display text-stat font-extrabold tabular-nums tracking-stat text-charcoal">{{ displayOf(c) }}</p>
       <p class="flex flex-wrap items-center gap-1.5 text-small text-fog wrap-anywhere" :title="c.shortLabel || c.mobileLabel ? c.label : undefined">
         <template v-if="c.mobileLabel && c.mobileLabel !== (c.shortLabel || c.label)">
           <span class="sm:hidden">{{ c.mobileLabel }}</span>
@@ -93,6 +75,7 @@ const cellBorder = (i: number) => [
           :class="(deltaOf(c) as StatDelta).cls">{{ (deltaOf(c) as StatDelta).text }}</span>
       </p>
       <p v-if="c.note" class="text-micro text-amber wrap-anywhere">{{ c.note }}</p>
+      <p v-if="c.hint" class="text-micro text-fog wrap-anywhere">{{ c.hint }}</p>
     </div>
   </div>
 </template>

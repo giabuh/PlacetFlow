@@ -103,7 +103,7 @@ export function canReview(roles: string[], catalog: RoleCatalogItem[] | null | u
 export const inboxOf = ({ reviewer, works }: Pick<NavContext, 'reviewer' | 'works'>): boolean | undefined => works || reviewer
 export const tasksTitle = (reviewer = true): string => (reviewer ? T('hopViec') : SUPPLEMENT_TITLE)
 
-// Lucide icon name of each sidebar item (drawn by NavIcon.vue).
+// Lucide icon name of each sidebar item (drawn by UiIcon.vue).
 const ICON: Partial<Record<PageKey, string>> = { registers: 'table', overview: 'layout-dashboard', tasks: 'inbox', hangCho: 'megaphone', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', plugins: 'puzzle', lienThong: 'network', hopDen: 'shield-check', theoNgay: 'history', banSao: 'waypoints', quyChe: 'scroll-text', hoiDap: 'message-circle-question', baiHoc: 'lightbulb', thayDoi: 'git-compare' }
 const item = (id: PageKey, extra: Partial<NavItem> = {}, reviewer?: boolean): NavItem => ({ id, title: pages(reviewer)[id].title, icon: ICON[id]!, ...extra })
 const withCount = (id: PageKey, n: number | undefined, reviewer?: boolean): NavItem => item(id, (n as number) > 0 ? { count: n } : {}, reviewer)

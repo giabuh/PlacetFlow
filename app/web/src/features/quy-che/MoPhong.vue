@@ -60,7 +60,7 @@ const columns = [
   <section class="flex flex-col gap-3 rounded-card border border-smoke p-4" :aria-label="`Mô phỏng thay đổi ${dieuRef}`">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h3 class="text-body font-medium">Nếu áp dụng cho các {{ t('deNghi') }} năm {{ info?.nam ?? '…' }}</h3>
-      <UiButton variant="link" aria-label="Đóng mô phỏng" @click="emit('close')"><span aria-hidden="true">✕</span> Đóng</UiButton>
+      <UiButton icon="x" variant="quiet" aria-label="Đóng mô phỏng" @click="emit('close')">Đóng</UiButton>
     </div>
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
     <p v-if="!info && !error" class="text-small text-fog">Đang tải giá trị hiện tại…</p>

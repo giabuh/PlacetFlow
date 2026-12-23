@@ -61,7 +61,7 @@ type PwChromium = { launch: () => Promise<PwBrowser> }
 
 // Playwright is not a project dependency: use a local or the global install.
 let chromium: PwChromium | undefined
-// Third place: PLAYWRIGHT_DIR, a project whose playwright matches the installed Chromium build (same as canvas-freeze.mts).
+// Third place: PLAYWRIGHT_DIR, a project whose playwright matches the installed Chromium build.
 for (const base of [import.meta.url, () => `${execSync('npm root -g').toString().trim()}/`, ...(process.env.PLAYWRIGHT_DIR ? [`${process.env.PLAYWRIGHT_DIR}/`] : [])]) {
   try {
     ;({ chromium } = createRequire(typeof base === 'function' ? base() : base)('playwright') as { chromium: PwChromium })

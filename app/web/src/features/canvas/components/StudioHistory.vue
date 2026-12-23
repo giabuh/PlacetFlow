@@ -37,7 +37,7 @@ async function compare(target:number) {
       <p>{{ labels[history.pending.scope] }}. Kiểm tra bản đã gửi để tiếp tục xuất bản. Bạn có thể hủy để mở lại bản nháp.</p>
       <div v-if="confirm !== 'cancel'" class="flex flex-wrap gap-3">
         <UiButton id="studio-recover" @click="$emit('change', 'recover')">Kiểm tra và kích hoạt</UiButton>
-        <UiButton variant="link" @click="confirm = 'cancel'">Hủy lần xuất bản</UiButton>
+        <UiButton variant="quiet" @click="confirm = 'cancel'">Hủy lần xuất bản</UiButton>
       </div>
       <div v-else class="flex flex-wrap items-center gap-3">
         <span>Giữ nguyên bản đang dùng và bỏ lần gửi này?</span>
@@ -58,7 +58,7 @@ async function compare(target:number) {
         </div>
         <span v-if="item.revision === history.active" class="font-semibold text-blue">Đang dùng</span>
         <template v-else-if="!history.pending">
-          <UiButton :id="'studio-compare-' + item.revision" variant="link" :disabled="loading" @click="compare(item.revision)">So sánh việc đang mở</UiButton>
+          <UiButton :id="'studio-compare-' + item.revision" variant="quiet" :disabled="loading" @click="compare(item.revision)">So sánh việc đang mở</UiButton>
           <UiButton v-if="confirm !== item.revision" :id="'studio-restore-' + item.revision" @click="confirm = item.revision">Dùng bản {{ item.revision }}</UiButton>
           <div v-else class="flex w-full flex-wrap items-center gap-3">
             <div class="min-w-40 flex-1 wrap-anywhere text-small">
@@ -68,7 +68,7 @@ async function compare(target:number) {
               <p v-if="item.groups.accounting">Thu học phí · {{ groupName(item.groups.accounting) }}</p>
               <p>Xếp lớp · {{ groupName(item.groups.placement) }}</p>
             </div>
-            <UiButton variant="link" @click="confirm = undefined">Quay lại</UiButton>
+            <UiButton variant="quiet" @click="confirm = undefined">Quay lại</UiButton>
             <UiButton id="studio-rollback" @click="$emit('change', 'rollback', item.revision)">Xác nhận dùng bản {{ item.revision }}</UiButton>
           </div>
           <div v-if="selected === item.revision" class="w-full space-y-2 bg-paper p-3 text-body" role="status">

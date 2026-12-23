@@ -256,7 +256,7 @@ const GRAPH_HEIGHT = 'height: max(440px, calc(100vh - 29rem))'
       </div>
       <ul v-if="found.length" class="mt-3 flex flex-col gap-1" aria-label="Kết quả tìm">
         <li v-for="f in found" :key="f.key">
-          <UiButton variant="link" @click="pickFound(f)"><b class="font-medium">{{ f.label }}</b> · {{ kindLabel(f.kind) }}</UiButton>
+          <UiButton variant="quiet" @click="pickFound(f)"><b class="font-medium">{{ f.label }}</b> · {{ kindLabel(f.kind) }}</UiButton>
         </li>
       </ul>
       <UiAlert v-if="!valid" tone="error" class="mt-3">Ngày không hợp lệ</UiAlert>
@@ -286,7 +286,7 @@ const GRAPH_HEIGHT = 'height: max(440px, calc(100vh - 29rem))'
         </div>
         <div :class="showList ? '' : 'md:hidden'">
           <UiTable :columns="columns" :rows="rows" row-key="key" :page-size="20" :empty="loaded ? 'Chưa có mục nào.' : 'Đang tải…'">
-            <template #cell-label="{ row }"><UiButton variant="link" @click="open(row.key)">{{ row.label }}</UiButton></template>
+            <template #cell-label="{ row }"><UiButton variant="quiet" @click="open(row.key)">{{ row.label }}</UiButton></template>
             <template #cell-kind="{ row }">{{ row.kindText }}</template>
             <template #cell-an="{ row }">{{ row.an > 0 ? `+${row.an}` : '0' }}</template>
           </UiTable>
@@ -302,7 +302,7 @@ const GRAPH_HEIGHT = 'height: max(440px, calc(100vh - 29rem))'
       </UiPanel>
 
       <UiPanel v-if="panel" id="ban-sao-chi-tiet" :title="panel.node.label">
-        <template #actions><UiButton variant="link" aria-label="Đóng chi tiết" @click="closePanel"><span aria-hidden="true">✕</span> Đóng</UiButton></template>
+        <template #actions><UiButton icon="x" variant="quiet" aria-label="Đóng chi tiết" @click="closePanel">Đóng</UiButton></template>
         <div class="flex flex-wrap items-center gap-2">
           <UiBadge>{{ kindLabel(panel.node.kind) }}</UiBadge>
           <span v-if="panel.node.props?.position" class="rounded-full border border-ash bg-paper-soft px-2.5 py-0.5 text-micro font-medium text-charcoal">{{ panel.node.props.position }}</span>
@@ -322,7 +322,7 @@ const GRAPH_HEIGHT = 'height: max(440px, calc(100vh - 29rem))'
             :class="h.tone === 'warn' ? 'border-amber bg-amber-tint text-charcoal' : 'border-ash bg-paper-soft text-charcoal'">
             <div class="flex items-center justify-between gap-2">
               <span class="text-micro font-semibold" :class="h.tone === 'warn' ? 'text-amber' : 'text-fog'">{{ h.title }}</span>
-              <UiButton v-if="h.targetKey" variant="link" class="text-micro" @click="open(h.targetKey)">Mở mục này →</UiButton>
+              <UiButton v-if="h.targetKey" variant="quiet" class="text-micro" @click="open(h.targetKey)">Mở mục này</UiButton>
             </div>
             <p class="mt-0.5 text-small">{{ h.text }}</p>
           </div>
@@ -347,11 +347,11 @@ const GRAPH_HEIGHT = 'height: max(440px, calc(100vh - 29rem))'
           <ul class="flex flex-col gap-1.5">
             <li v-for="l in (openGroups.has(name) ? links : links.slice(0, 6))" :key="`${l.key}|${l.canh}|${l.huong}`"
               class="flex items-baseline justify-between gap-2 rounded-input bg-paper-soft px-2.5 py-1.5 text-small">
-              <UiButton variant="link" class="text-left font-medium" @click="open(l.key)">{{ l.label }}</UiButton>
+              <UiButton variant="quiet" class="text-left font-medium" @click="open(l.key)">{{ l.label }}</UiButton>
               <span class="shrink-0 text-micro text-fog">{{ kindLabel(l.kind) }}</span>
             </li>
           </ul>
-          <UiButton v-if="links.length > 6" variant="link" class="mt-1.5 text-micro" @click="toggleGroup(name)">
+          <UiButton v-if="links.length > 6" variant="quiet" class="mt-1.5 text-micro" @click="toggleGroup(name)">
             {{ openGroups.has(name) ? 'Thu gọn danh sách' : `Xem thêm ${links.length - 6} mục nữa` }}
           </UiButton>
         </section>

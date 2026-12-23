@@ -104,15 +104,15 @@ function download(sheet:Sheet) {
 <template>
   <div class="flex flex-wrap items-center gap-3 text-small">
     <input ref="picker" id="register-hub-file" type="file" hidden accept=".zip,.json" @change="pick">
-    <UiButton variant="link" :disabled="busy" @click="picker?.click()">Nhập mẫu Hub</UiButton>
-    <UiButton v-if="sheet?.manage" variant="link" :disabled="busy" @click="prepare(sheet)">Xuất mẫu Hub</UiButton>
+    <UiButton variant="quiet" :disabled="busy" @click="picker?.click()">Nhập mẫu Hub</UiButton>
+    <UiButton v-if="sheet?.manage" variant="quiet" :disabled="busy" @click="prepare(sheet)">Xuất mẫu Hub</UiButton>
     <span v-if="sheet?.template" class="wrap-anywhere text-steel">{{ sheet.template.title }} · {{ sheet.template.version }}</span>
     <template v-if="sheet?.template">
       <input ref="updater" id="register-update" type="file" hidden accept=".zip,.json" @change="pick($event,true)">
-      <UiButton variant="link" :disabled="busy" @click="updater?.click()">So sánh bản mới</UiButton>
-      <UiButton variant="link" :disabled="busy" @click="mode='detach'">Tách khỏi mẫu</UiButton>
+      <UiButton variant="quiet" :disabled="busy" @click="updater?.click()">So sánh bản mới</UiButton>
+      <UiButton variant="quiet" :disabled="busy" @click="mode='detach'">Tách khỏi mẫu</UiButton>
     </template>
-    <UiButton v-if="sheet?.canRestore" variant="link" :disabled="busy" @click="mode='restore-template'">Khôi phục mẫu trước</UiButton>
+    <UiButton v-if="sheet?.canRestore" variant="quiet" :disabled="busy" @click="mode='restore-template'">Khôi phục mẫu trước</UiButton>
     <UiDialog v-if="mode && sheet" open :busy="busy" :confirm-disabled="!!unresolved"
       :title="mode==='upgrade' ? 'So sánh bản mới' : mode==='detach' ? 'Tách khỏi mẫu Hub?' : 'Khôi phục mẫu trước?'"
       :confirm-label="mode==='upgrade' ? 'Áp dụng cập nhật' : mode==='detach' ? 'Xác nhận tách' : 'Khôi phục'"

@@ -3,7 +3,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch, type PropType } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
 import { nextId } from '../model/contract.ts'
 import { branchWord } from '../model/labels.ts'
 import { labelsFor } from '../model/label-ctx.ts'
@@ -115,7 +115,7 @@ const addOtherwise = () => emit('ops', [{ op: 'setProps', id: props.node.id, pat
         <p class="text-small font-semibold">{{ k === 0 ? 'Nếu' : 'và' }}</p>
         <CondEditor :ref="(el) => bindRef(condRefs, `${row.id}:${k}`, el)" :id="`i-b${r}-c${k}`" :autofocus-part="condAutofocus(row.id, k)" :cond="c" :vars="vars" :pick="pick" :label-of="labelOf" @change="cond(r, k, $event)" />
         <div>
-          <UiButton :id="`i-b${r}-c${k}-del`" variant="link-danger" :disabled="row.when.length < 2" :aria-label="`Bỏ điều kiện ${k + 1} của nhánh ${r + 1}`"
+          <UiButton :id="`i-b${r}-c${k}-del`" variant="quiet-danger" :disabled="row.when.length < 2" :aria-label="`Bỏ điều kiện ${k + 1} của nhánh ${r + 1}`"
             @click="edit(r, (x) => ({ ...x, when: x.when.filter((_, j) => j !== k) }))">Bỏ điều kiện</UiButton>
         </div>
       </div>
@@ -124,9 +124,9 @@ const addOtherwise = () => emit('ops', [{ op: 'setProps', id: props.node.id, pat
       </div>
       <label class="flex min-w-0 flex-col gap-1.5 text-small font-semibold" :for="`i-b${r}-reason`">
         Lý do chuyển cấp
-        <input :ref="(el) => bindRef(reasonRefs, row.id, el)" :id="`i-b${r}-reason`" :data-autofocus="reasonAutofocus(row.id) ? '' : undefined" maxlength="2000" :class="control" :value="row.reason" @change="edit(r, (x) => ({ ...x, reason: ($event.target as HTMLInputElement).value }))" />
+        <input :ref="(el) => bindRef(reasonRefs, row.id, el)" :id="`i-b${r}-reason`" :data-autofocus="reasonAutofocus(row.id) ? '' : undefined" maxlength="2000" :class="input" :value="row.reason" @change="edit(r, (x) => ({ ...x, reason: ($event.target as HTMLInputElement).value }))" />
       </label>
-      <div><UiButton :id="`i-b${r}-del`" variant="link-danger" :aria-label="`Bỏ nhánh ${r + 1}`" @click="dropRow(r)">Bỏ nhánh</UiButton></div>
+      <div><UiButton :id="`i-b${r}-del`" variant="quiet-danger" :aria-label="`Bỏ nhánh ${r + 1}`" @click="dropRow(r)">Bỏ nhánh</UiButton></div>
     </div>
     <div><UiButton id="i-b-add" :disabled="!pick.length || rows.length >= 50" @click="addRow">Thêm nhánh</UiButton></div>
     <div v-if="node.props.otherwise" id="i-b-otherwise" class="rounded-card border border-ash p-3 text-small font-semibold">Còn lại</div>
