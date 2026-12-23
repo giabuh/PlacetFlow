@@ -254,6 +254,13 @@ test('summarize: average hours keeps one decimal', () => {
   assert.equal(o.table![0].avgHours, 1.6) // (1 + 2.25) / 2 = 1.625
 })
 
+test('a request its sender took back is no handled one: it leaves the average alone, and their own page says who ended it', () => {
+  const s = ago(2 * DAY), back = inst({ id: 'b', title: 'Rút', startTime: s, endTime: after(s, HOUR / 2), deleteReason: 'rut-lai' })
+  const o = summarize(input({ instances: [inst({ id: 'a', startTime: s, endTime: after(s, 4 * HOUR), endActivityId: 'end-approved' }), back] }))
+  assert.deepEqual([o.table![0].avgHours, o.table![0].completed, o.table![0].rejected], [4, 1, 0])
+  assert.equal(summarize(input({ view: 'requester', instances: [back] })).activity[0].text, 'Bạn rút lại "Rút"')
+})
+
 test('summarize: limited data hides every trend', () => {
   for (const view of VIEWS) {
     const o = summarize(input({

@@ -19,6 +19,7 @@ import { isReview, parseTrail } from './instances.ts'
 import { KEY } from '../infra/pdftext.ts'
 import { ownedBy } from '../infra/platform.ts'
 import { ATTEMPT_VAR } from '../ekg/hop-den-outbox.ts'
+import { WITHDRAWN } from '../workflow/progress.ts'
 import type { DeviceEvidenceEntry, FlowableProcessDefinition, FlowableProcessInstance, FlowableTask, FlowableTaskVariable, FlowableVariable, FormProperty, IdentityLink, RequestAccess, RequestAccessCtx, TroLyMark } from './types.ts'
 
 const enc = encodeURIComponent
@@ -32,6 +33,8 @@ export const TASK_UNCONFIRMED_MSG = 'Chưa xác nhận được kết quả. Hã
 export const TASK_FORM_ERROR_MSG = 'Không đọc được biểu mẫu của việc này, hãy mở hồ sơ để kiểm tra'
 export const TASK_FORM_CHECK_FAILED_MSG = 'Không xác nhận được trạng thái việc khi đọc biểu mẫu. Hãy làm mới Hộp việc để kiểm tra.'
 const taskClosedError = (status = 404): HttpError => Object.assign(new HttpError(status, TASK_CLOSED_MSG), { code: 'TASK_CLOSED' })
+// CASE_WITHDRAWN: its sender took the case back (withdraw.ts).
+export const isClosed = (e: HttpError): boolean => e.code === 'TASK_CLOSED' || e.code === 'CASE_WITHDRAWN'
 const taskUnconfirmedError = (): HttpError => Object.assign(new HttpError(502, TASK_UNCONFIRMED_MSG), { code: 'TASK_UNCONFIRMED' })
 const taskRefreshError = (): HttpError => Object.assign(new HttpError(502, TASK_FORM_CHECK_FAILED_MSG), { code: 'TASK_REFRESH_NEEDED' })
 export const upstreamStatusOf = (e: unknown): number => {
@@ -43,6 +46,8 @@ export const upstreamStatusOf = (e: unknown): number => {
 // How the engine words a transaction it rolled back because another one was first: its own check, or the database's when that one ended
 // the case. PostgreSQL's ERROR always means nothing was written.
 const LOST_RACE = /by another transaction|violates (foreign key|unique) constraint|deadlock detected|could not serialize access/i
+
+const SUSPENDED = /Cannot complete a suspended/i
 
 // Errors where Flowable definitively did NOT commit the task completion (safe to discard the staged black box snapshot).
 // Uncertain failures (502/503/504, generic 500, network reset/timeout) may have committed in Flowable before the response
@@ -60,7 +65,7 @@ function checkAttachment(values: Record<string, unknown>): void {
 }
 
 export function requestAccess(ctx: RequestAccessCtx): RequestAccess {
-const { gw, bffToken, taskForm, startForm, words, w, W, ekg, ekgSync, hopDenOutbox, live, log, getFile, deviceInfoOf, deps } = ctx
+const { gw, bffToken, taskForm, startForm, words, w, W, ekg, ekgSync, hopDenOutbox, live, log, getFile, deviceInfoOf, resumeWithdrawal, deps } = ctx
 const evidenceMs = (deps?.evidenceMs as number | undefined) ?? 10_000
 
 const passkeyTask = async (svc: string, task: Pick<FlowableTask, 'processDefinitionId' | 'taskDefinitionKey'>): Promise<boolean> =>
@@ -101,17 +106,29 @@ async function deviceEvidence(kinds: Record<string, DeviceKind>, values: Record<
   return out
 }
 
+// A task that no longer waits was done by someone, or taken back with its case. Only whoever could act on it is told the second.
+async function closedError(svc: string, user: AuthUser, taskId: string, closed = taskClosedError()): Promise<HttpError> {
+  const taken = await (async () => {
+    const at = '/workflow/history/historic-task-instances'
+    const task = (await gw<{ data?: { id: string; assignee?: string | null; deleteReason?: string | null }[] }>(svc, `${at}?taskId=${enc(taskId)}`)).data?.find((x) => x.id === taskId)
+    if (task?.deleteReason !== WITHDRAWN) return false
+    const links = await gw<{ type: string; groupId?: string | null; userId?: string | null }[]>(svc, `${at}/${enc(taskId)}/identitylinks`)
+    return task.assignee === user.username || links.some((l) => l.type === 'candidate' && (l.userId === user.username || (!!l.groupId && user.roles.includes(l.groupId))))
+  })().catch(() => false)
+  return taken ? new HttpError(closed.status, `${await W('nguoiGui')} đã rút lại ${await w('hoSo')} này nên không cần xử lý nữa.`, { code: 'CASE_WITHDRAWN' }) : closed
+}
+
 // A task is visible to its assignee, to members of its candidate groups and to a person it was handed to. task.groups feeds lastApproverGroup.
 // Reads the task BEFORE identitylinks so a 404 from identitylinks while the task still exists is never misclassified as "already handled".
 async function allowedTask(svc: string, user: AuthUser, taskId: string): Promise<FlowableTask> {
-  const task = await gw<FlowableTask>(svc, `/workflow/runtime/tasks/${enc(taskId)}`).catch((e) => {
-    throw upstreamStatusOf(e) === 404 ? taskClosedError(404) : e
+  const task = await gw<FlowableTask>(svc, `/workflow/runtime/tasks/${enc(taskId)}`).catch(async (e) => {
+    throw upstreamStatusOf(e) === 404 ? await closedError(svc, user, taskId) : e
   })
   const links = await gw<IdentityLink[]>(svc, `/workflow/runtime/tasks/${enc(taskId)}/identitylinks`).catch(async (e) => {
     if (upstreamStatusOf(e) === 404) {
       // Only treat as closed if the task itself just disappeared in between the two calls.
       const stillThere = await gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`).then(() => true, (err) => (upstreamStatusOf(err) === 404 ? false : null))
-      if (stillThere === false) throw taskClosedError(404)
+      if (stillThere === false) throw await closedError(svc, user, taskId)
       throw new HttpError(502, 'Không đọc được quyền xử lý việc này')
     }
     throw e
@@ -125,7 +142,10 @@ async function allowedTask(svc: string, user: AuthUser, taskId: string): Promise
     throw new HttpError(403, 'Số này chưa được bạn gọi')
   }
   if (task.assignee === user.username || task.groups.some((g) => user.roles.includes(g)) || task.users.includes(user.username)) return task
-  throw new HttpError(403, 'Bạn không có quyền xử lý việc này')
+  const refusal = new HttpError(403, 'Bạn không có quyền xử lý việc này')
+  // The engine lists no links for a task that closed since it was read.
+  if (!links.length) await gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`).catch(async (e) => { throw upstreamStatusOf(e) === 404 ? await closedError(svc, user, taskId) : refusal })
+  throw refusal
 }
 
 // GET /api/files ?task=: the user holds this open task and its request holds key as a file (attachment, photo, signature).
@@ -187,7 +207,10 @@ async function readTaskForm(svc: string, taskId: string): Promise<FormProperty[]
 // in this BFF and re-read variables inside the queue. Never replay an uncertain write.
 const decisions = new Map<string,Promise<void>>()
 async function completeTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, options: { troLy?: TroLyMark; daXem?: string | null } = {}) {
-  const submit = () => submitTask(svc, user, task, values, options)
+  const submit = () => submitTask(svc, user, task, values, options).catch(async (e: unknown) => {
+    // Everything a decision reads answers 404 once the case is gone.
+    throw e instanceof HttpError && (e.code === 'TASK_CLOSED' || (e.status === 404 && !e.code)) ? await closedError(svc, user, task.id, e) : e
+  })
   if (!isStudioKey(task.processDefinitionId) || !isCheck(task.taskDefinitionKey)) return submit()
   const id = task.processInstanceId
   const current = (decisions.get(id) ?? Promise.resolve()).then(submit, submit)
@@ -320,6 +343,17 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
       release?.()
       throw taskClosedError(409)
     }
+    // The step still waits. When its sender is taking the case back, that is why nothing was completed.
+    const refusedOpen = async (): Promise<HttpError> => {
+      release?.()
+      const over = await resumeWithdrawal(svc, task.processInstanceId, task.processDefinitionId).catch((err) => { log.warn({ err, pid: task.processInstanceId }, 'withdrawal not finished'); return false })
+      return over ? taskClosedError(409) : new HttpError(409, TASK_CONFLICT_MSG)
+    }
+    // The engine completes nothing on a suspended case.
+    if (SUSPENDED.test(detail)) {
+      await discardStage()
+      throw await refusedOpen()
+    }
     // 409 or concurrent-transaction conflict: this call did not commit, so discard its staged black box snapshot.
     // ONLY mark closed when a follow-up GET confirms the task disappeared (404); if still open -> non-closed conflict;
     // if verification itself fails -> unconfirmed outcome (keep passkey touch spent).
@@ -333,10 +367,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
         release?.()
         throw taskClosedError(409)
       }
-      if (state === 'open') {
-        release?.()
-        throw new HttpError(409, TASK_CONFLICT_MSG)
-      }
+      if (state === 'open') throw await refusedOpen()
       throw taskUnconfirmedError()
     }
     // Definite pre-commit client rejections (400, 401, 403, 422): not ambiguous, discard stage and release passkey touch.

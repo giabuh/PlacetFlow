@@ -30,8 +30,8 @@ export type RecordRow = {
   id: string // process instance
   title: string
   step: { id: string; name: string } | null // null once the case has ended
-  // cancelled: ended without a decision (withdrawn, expired, ticket not used). Nobody refused it.
-  outcome: 'open' | 'approved' | 'rejected' | 'cancelled'
+  // cancelled: ended without a decision (expired, ticket not used). Nobody refused it. withdrawn: its sender took it back.
+  outcome: 'open' | 'approved' | 'rejected' | 'cancelled' | 'withdrawn'
   ending: string | null // how it ended, in the one word every screen uses (workflow/progress.ts endWord)
   startedAt: string
   since: string | null // when the open step began
@@ -41,7 +41,7 @@ export type RecordRow = {
   values: Record<string, RecordValue>
 }
 // GET /api/workspaces/:key/records?scope=&stage=&q=&limit=&offset=
-// counts: every visible case by step id, plus 'approved', 'rejected' and 'cancelled', before stage and q are applied.
+// counts: every visible case by step id, plus 'approved', 'rejected', 'cancelled' and 'withdrawn', before stage and q are applied.
 export type RecordPage = { rows: RecordRow[]; total: number; counts: Record<string, number>; truncated: boolean }
 // GET /api/workspaces/:key/measure?by=stage|month|field&field=&sum=&scope=&stage=
 // Computed on the server over every case the viewer can see, with the same rules as records. sum is null unless asked for.

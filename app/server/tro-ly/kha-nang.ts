@@ -187,7 +187,7 @@ const UNSUPPORTED = [
   {
     id: 'rut-xoa-de-nghi',
     ten: 'Rút hoặc xóa đề nghị đã gửi',
-    lyDo: 'Hệ thống hiện chưa có nút rút hoặc xóa đề nghị đã gửi. Anh/chị mở Đề nghị của tôi để xem ai đang giữ và nhờ trả lại hoặc từ chối.',
+    lyDo: 'Trợ lý không rút hoặc xóa thay. Bạn mở Đề nghị của tôi, bấm Theo dõi rồi bấm Rút lại đề nghị khi chưa ai xử lý; đã có người xử lý thì nhờ họ trả lại hoặc từ chối.',
     aliases: ['rut de nghi', 'rut lai de nghi', 'huy de nghi', 'xoa de nghi', 'xoa ho so', 'huy ho so', 'rut ho so', 'thu hoi de nghi'],
   },
   {

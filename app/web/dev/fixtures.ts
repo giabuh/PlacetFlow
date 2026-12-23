@@ -346,6 +346,8 @@ export const TRACK_GRAPHS: Record<string, { start: string; nodes: ReturnType<typ
   },
 }
 
+export const resendOf = (key: string, values: Record<string, string>) => ({ definition: processes.find((x) => x.key === key)!.id, fields: START_FORM[key].map(({ id, name, type }) => ({ id, name, type: type! })), values, again: [] as string[] })
+
 export function timeline(pid: string) {
   const all = requests()
   const i = all.findIndex((r) => r.process_instance_id === pid)
@@ -372,7 +374,7 @@ export function timeline(pid: string) {
     documentId, steps, progress: progressOf(steps), events, seals,
     // The open step has waited since the last thing that happened (the BFF reads the task's createTime).
     waitingSince: waiting, overdue: waiting !== null && Date.now() - Date.parse(waiting) >= 72 * 3600e3,
-    sent, resend: refused ? { definition: processes.find((x) => x.key === r.process_key)!.id, fields: form.map(({ id, name, type }) => ({ id, name, type: type! })), values: vars, again: [] as string[] } : null,
+    sent, resend: refused ? resendOf(r.process_key, vars) : null, canWithdraw: !r.done && !p.trail.length,
   }
 }
 

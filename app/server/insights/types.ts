@@ -105,6 +105,7 @@ export type OverviewInstance = {
   startTime?: string | null
   endTime?: string | null
   endActivityId?: string | null
+  deleteReason?: string | null
   title?: string | null
   aiVerdict?: string | null
   aiHidden?: boolean // the viewer may not know the verdict, so no rate counts the request

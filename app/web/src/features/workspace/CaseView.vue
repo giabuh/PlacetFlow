@@ -35,7 +35,7 @@ const emit = defineEmits<{ close: []; work: []; left: []; lost: []; done: []; ac
 
 const record = shallowRef<RecordDetail | null>(null)
 const task = shallowRef<Task | null>(null)
-const failed = ref<{ gone: boolean; message: string } | null>(null)
+const failed = ref<{ gone: boolean; message: string; told?: boolean } | null>(null)
 // The step was asked for, and it no longer waits for this person.
 const late = ref(false)
 const loading = ref(false)
@@ -83,7 +83,8 @@ async function load() {
   } catch (e) {
     if (mine !== turn) return
     const gone = [403, 404].includes((e as ApiError)?.status)
-    failed.value = { gone, message: (e as Error)?.message || 'Lỗi không rõ' }
+    // Whoever was on a step of a case its sender took back loses sight of the case with it.
+    failed.value = { gone, message: (gone && closedStep.value) || (e as Error)?.message || 'Lỗi không rõ', told: gone && !!closedStep.value }
     // Access that was taken away also takes the case off the screen. Any other failure leaves it, with the form being filled.
     if (gone) { record.value = task.value = null; loseOthers(props.id, undefined) }
     if (asked) toTop()
@@ -127,7 +128,7 @@ watch(() => step.value?.task.id, (now) => { if (!now) typed.value = undefined })
     </div>
     <UiAlert v-if="error && surface === 'dialog'" tone="error" class="mb-4">{{ error }}</UiAlert>
     <template v-if="failed?.gone">
-      <Gone :title="`Không mở được ${inline(app.subject)} này`" text="Đường dẫn đã cũ, hoặc bạn không còn quyền xem." :back="back" @back="emit('close')" />
+      <Gone :title="`Không mở được ${inline(app.subject)} này`" :text="failed.told ? failed.message : 'Đường dẫn đã cũ, hoặc bạn không còn quyền xem.'" :back="back" @back="emit('close')" />
       <KeptAnswers :record="id" class="mt-4" />
     </template>
     <Gone v-else-if="failed && !record" title="Chưa tải được" :text="failed.message" :back="back" retry :busy="loading" @retry="load" @back="emit('close')" />

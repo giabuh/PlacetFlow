@@ -239,6 +239,7 @@ const KIND_ICON: Record<string, ActivityIcon> = {
   gui: { icon: 'send', cls: 'bg-paper text-steel' },
   'bo-sung-lai': { icon: 'rotate-ccw', cls: 'bg-paper text-steel' },
   'ket-thuc': { icon: 'circle-check', cls: 'bg-paper text-steel' },
+  'rut-lai': { icon: 'undo-2', cls: 'bg-paper text-steel' },
 }
 function whoShort(who: string | null | undefined) {
   if (!who) return ''
@@ -260,6 +261,7 @@ function activityView(a: OverviewActivityItem): { icon: ActivityIcon | null; lin
   }
   if (a.kind === 'gui' && a.title) return { icon: KIND_ICON.gui, line: `Bạn gửi · ${a.title}` }
   if (a.kind === 'bo-sung-lai' && a.title) return { icon: KIND_ICON['bo-sung-lai'], line: `Bạn bổ sung · ${a.title}` }
+  if (a.kind === 'rut-lai' && a.title) return { icon: KIND_ICON['rut-lai'], line: `Bạn rút lại · ${a.title}` }
   if (a.kind === 'ket-thuc' && a.title) return { icon: KIND_ICON['ket-thuc'], line: `Kết thúc · ${a.title}` }
   return { icon: null, line: a.text }
 }
