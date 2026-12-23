@@ -460,7 +460,7 @@ export async function showLanding(root: HTMLElement | null, { login }: { login: 
   $('[data-chat-form]').addEventListener('submit', (e) => { e.preventDefault(); ask(chatInput.value); chatInput.value = '' })
 
   /* words demo */
-  const DEFAULT_WORDS: LandingWords = { org: 'Tổ chức của bạn', hopViec: 'Hộp việc', deNghi: 'Đề nghị', vanBan: 'Văn bản', donVi: 'Đơn vị', hoSo: 'Hồ sơ' }
+  const DEFAULT_WORDS: LandingWords = { org: 'Tổ chức của bạn', hopViec: 'Việc cần làm', deNghi: 'Đề nghị', vanBan: 'Văn bản', donVi: 'Đơn vị', hoSo: 'Hồ sơ' }
   // On the running sample the "default" side shows this deployment's own words.
   function defaultWords(): LandingWords {
     if (sector !== RUNNING || !org) return DEFAULT_WORDS

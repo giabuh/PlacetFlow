@@ -301,8 +301,7 @@ function leave() {
 </script>
 
 <template>
-  <!-- The floating assistant stands in the corner: the last button must be able to scroll clear of it. -->
-  <section :aria-label="send || `Tạo ${t('deNghi')}`" :class="!subject && 'sm:pb-16'">
+  <section :aria-label="send || `Tạo ${t('deNghi')}`">
     <ListProblem v-if="!selected && !loaded && failed" what="biểu mẫu" :failed="failed" :busy="busy" />
     <UiPanel v-else-if="!selected && loaded" :title="`Bạn không được gửi ${t('quyTrinh')} này`">
       <p class="text-fog">{{ T('quyTrinh') }} không có trong danh sách bạn được gửi, hoặc đã ngừng triển khai.</p>

@@ -1,16 +1,17 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The confirmation card an outside AI assistant prepared (#/xac-nhan/:id): what would change, then Xác nhận or Bỏ. Nothing runs until
-     the person confirms; the card is single-use, so a 404 or 409 reads as "no longer there". -->
+<!-- The card an outside AI assistant prepared (#/xac-nhan/:id): what would change, before and after, then Đồng ý thay đổi or Không làm. Nothing
+     runs until the person agrees; the card is single-use, so a 404 or 409 reads as "no longer there". -->
 <script setup lang="ts">
 import { ref, reactive, inject, watch, computed, nextTick, onBeforeUnmount, type PropType } from 'vue'
 import { api } from '../../core/api.ts'
 import { RUN } from '../../core/run.ts'
+import { routeOf } from '../../core/router.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiDisclosure from '../../ui/UiDisclosure.vue'
-import { linesOf, resultRows, expiresText, isExpired, loadCard, confirmCard, dropCard, GONE, type CardApi, type CardState } from './xac-nhan.ts'
+import { linesOf, outcomeOf, resultRows, expiresText, isExpired, loadCard, confirmCard, dropCard, GONE, type CardApi, type CardState } from './xac-nhan.ts'
 
 const props = defineProps({ id: { type: String, required: true }, busy: String, callApi: { type: Function as PropType<CardApi>, default: api } })
 const run = inject(RUN)!
@@ -21,7 +22,9 @@ let mounted = true
 onBeforeUnmount(() => { mounted = false })
 
 const lines = computed(() => linesOf(s.card))
-const rows = computed(() => resultRows(s.results))
+const rows = computed(() => resultRows(s.results, s.card))
+const outcome = computed(() => outcomeOf(rows.value))
+const compares = computed(() => lines.value.some((l) => l.before))
 const calls = computed(() => JSON.stringify(s.card?.calls ?? [], null, 2))
 const expires = computed(() => (s.card ? expiresText(s.card.expiresAt) : ''))
 const expired = computed(() => isExpired(s.card))
@@ -40,51 +43,49 @@ const drop = () => run('Đang bỏ…', () => dropCard(s, props.callApi, props.i
 </script>
 
 <template>
-  <!-- pb-24 below sm: the floating assistant button would cover Xác nhận -->
-  <div class="mx-auto flex w-full max-w-2xl flex-col gap-4 pb-24 sm:pb-0">
-    <UiAlert v-if="s.phase === 'gone'" tone="info">{{ s.note || GONE }}</UiAlert>
-    <div v-else-if="s.phase === 'failed'" class="flex flex-col items-start gap-3">
-      <UiAlert tone="error">{{ s.error }}</UiAlert>
-      <UiButton :disabled="!!busy" @click="load">Tải lại</UiButton>
-    </div>
-    <UiPanel v-else-if="s.card" :title="s.card.title">
+  <div class="flex w-full max-w-4xl flex-col gap-4">
+    <template v-if="s.phase === 'gone'">
+      <UiAlert tone="info">{{ s.note || GONE }}</UiAlert>
+      <UiButton variant="primary" class="self-start" :href="routeOf('home')">Về trang chính</UiButton>
+    </template>
+    <UiAlert v-else-if="s.phase === 'failed'" tone="error">{{ s.error }}<template #action><UiButton size="sm" :disabled="!!busy" @click="load">Thử lại</UiButton></template></UiAlert>
+    <p v-else-if="!s.card" role="status" class="text-fog">Đang mở…</p>
+    <UiPanel v-else :title="s.card.title">
       <div class="flex flex-col gap-4">
-        <UiAlert tone="info">Trợ lý AI bên ngoài (Claude, ChatGPT) đã chuẩn bị việc này cho bạn. Chưa có gì được thực hiện.</UiAlert>
-        <dl class="flex flex-col gap-3">
-          <div v-for="(l, i) in lines" :key="i" class="flex flex-col gap-1 sm:flex-row sm:gap-4">
-            <dt class="text-small font-semibold text-fog sm:w-48 sm:shrink-0">{{ l.label }}</dt>
-            <dd class="min-w-0 flex-1 text-body text-charcoal whitespace-pre-line wrap-anywhere">{{ l.text }}</dd>
+        <p v-if="s.phase === 'ready' || s.phase === 'doing'" class="text-steel">Trợ lý AI của bạn (Claude hoặc ChatGPT) đã chuẩn bị. Chưa có gì thay đổi cho tới khi bạn đồng ý.</p>
+        <div role="status" class="contents">
+          <p v-if="s.phase === 'doing'" class="font-medium text-blue">Đang thực hiện…</p>
+          <UiAlert v-if="s.phase === 'dropped'" tone="info">Không có gì thay đổi.</UiAlert>
+          <div v-if="s.phase === 'done'" ref="head" tabindex="-1" class="flex flex-col gap-3 focus:outline-none">
+            <UiAlert :tone="outcome.tone">{{ outcome.text }}</UiAlert>
+            <ul v-if="rows.length > 1" class="flex flex-col gap-2" aria-label="Kết quả từng thay đổi">
+              <li v-for="(r, i) in rows" :key="i" class="flex flex-wrap items-center gap-x-3 gap-y-1"><span class="min-w-0 wrap-anywhere">{{ r.name }}</span><UiBadge :tone="r.tone">{{ r.text }}</UiBadge></li>
+            </ul>
+          </div>
+        </div>
+        <dl class="divide-y divide-ash border-y border-ash">
+          <div v-if="compares" class="grid grid-cols-2 gap-x-4 py-2 text-micro font-semibold text-fog max-sm:hidden sm:grid-cols-3" aria-hidden="true"><span>Mục</span><span>Trước</span><span>Sau</span></div>
+          <div v-for="(l, i) in lines" :key="i" class="grid grid-cols-1 gap-x-4 gap-y-1 py-2.5 sm:grid-cols-3">
+            <dt class="text-small font-semibold text-steel wrap-anywhere">{{ l.label }}</dt>
+            <dd v-if="compares" :class="!l.before && 'max-sm:hidden'" class="text-steel whitespace-pre-line wrap-anywhere"><span :class="l.before ? 'sm:sr-only text-small text-fog' : 'sr-only'">Trước: </span>{{ l.before || '—' }}</dd>
+            <dd class="font-semibold text-charcoal whitespace-pre-line wrap-anywhere" :class="!compares && 'sm:col-span-2'"><span v-if="compares" class="text-small font-normal text-fog sm:sr-only">Sau: </span>{{ l.after }}</dd>
           </div>
         </dl>
-        <p class="text-small" :class="expired ? 'font-semibold text-red-deep' : 'text-fog'">{{ expires }}{{ expired ? '. Không thể xác nhận nữa.' : '' }}</p>
-
-        <div role="status" aria-live="polite" class="flex flex-col gap-4">
-          <p v-if="s.phase === 'doing'" class="text-body font-medium text-blue">Đang thực hiện…</p>
-          <p v-if="s.phase === 'dropped'" class="rounded-md border border-smoke bg-paper px-3.5 py-2.5 text-body text-charcoal">Đã bỏ thẻ này. Không có gì được thực hiện.</p>
-          <template v-if="s.phase === 'done'">
-            <h3 ref="head" tabindex="-1" class="text-body font-semibold text-charcoal outline-none">Kết quả</h3>
-            <ul class="flex flex-col gap-2" aria-label="Kết quả">
-              <li v-for="(r, i) in rows" :key="i" class="flex flex-wrap items-center gap-2">
-                <span class="text-small text-fog">Việc {{ i + 1 }}</span>
-                <UiBadge :tone="r.tone">{{ r.text }}</UiBadge>
-              </li>
-            </ul>
-          </template>
-        </div>
+        <p v-if="s.phase === 'ready'" class="text-small" :class="expired ? 'font-semibold text-red-deep' : 'text-fog'">{{ expires }}{{ expired ? '. Hãy nhờ trợ lý chuẩn bị lại.' : '' }}</p>
 
         <UiDisclosure summary="Chi tiết kỹ thuật">
-          <pre class="mt-2 overflow-x-auto rounded-input border border-smoke bg-paper p-3 font-mono text-micro text-charcoal">{{ calls }}</pre>
+          <pre class="mt-2 overflow-x-auto rounded-input border border-ash bg-paper p-3 font-mono text-micro text-charcoal">{{ calls }}</pre>
           <ul v-if="s.phase === 'done'" class="mt-2 flex flex-col gap-1 font-mono text-micro">
             <li v-for="(r, i) in rows" :key="i" class="wrap-anywhere">{{ r.call }}: {{ r.text }}</li>
           </ul>
         </UiDisclosure>
       </div>
       <template #footer>
-        <span></span>
-        <div class="flex gap-2">
-          <UiButton :disabled="s.phase !== 'ready' || !!busy" @click="drop">Bỏ</UiButton>
-          <UiButton variant="primary" :disabled="s.phase !== 'ready' || expired || !!busy" @click="confirm">Xác nhận</UiButton>
-        </div>
+        <template v-if="s.phase === 'ready' || s.phase === 'doing'">
+          <UiButton :disabled="s.phase !== 'ready' || !!busy" @click="drop">Không làm</UiButton>
+          <UiButton variant="primary" :loading="s.phase === 'doing'" :disabled="expired || !!busy" @click="confirm">Đồng ý thay đổi</UiButton>
+        </template>
+        <UiButton v-else variant="primary" :href="routeOf('home')">Về trang chính</UiButton>
       </template>
     </UiPanel>
   </div>

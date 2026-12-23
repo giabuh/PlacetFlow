@@ -35,7 +35,7 @@ const GENERAL = {
   loai: 'tong-quat',
   macDinh: 3,
   muc: [
-    { id: 'duyet-nhanh', ten: 'Duyệt nhanh', moTa: 'Tôi lọc hồ sơ trong Hộp việc để anh/chị xem và chọn trước khi xác nhận.', dieuKien: 'AI sàng lọc: Hợp lệ.', nut: [{ nhan: 'Xem danh sách duyệt nhanh', loai: 'gui', cau: 'duyệt giúp các hồ sơ hợp lệ' }, { nhan: 'Xem điều kiện', loai: 'gui', cau: 'Khi nào hồ sơ được duyệt nhanh?' }] },
+    { id: 'duyet-nhanh', ten: 'Duyệt nhanh', moTa: 'Tôi lọc hồ sơ trong Việc cần làm để anh/chị xem và chọn trước khi xác nhận.', dieuKien: 'AI sàng lọc: Hợp lệ.', nut: [{ nhan: 'Xem danh sách duyệt nhanh', loai: 'gui', cau: 'duyệt giúp các hồ sơ hợp lệ' }, { nhan: 'Xem điều kiện', loai: 'gui', cau: 'Khi nào hồ sơ được duyệt nhanh?' }] },
     { id: 'xep-viec', ten: 'Xếp thứ tự việc chờ duyệt', moTa: 'Gợi ý hồ sơ cần xem trước.', dieuKien: '', nut: [{ nhan: 'Gợi ý thứ tự duyệt', loai: 'gui', cau: 'hôm nay tôi nên duyệt gì trước?' }] },
     { id: 'soan-de-nghi', ten: 'Soạn đề nghị', moTa: 'Anh/chị mô tả nhu cầu, tôi điền bản nháp để anh/chị kiểm tra rồi gửi.', dieuKien: '', nut: [{ nhan: 'Soạn đề nghị', loai: 'soan', loiHoi: 'Anh/chị muốn đề nghị việc gì? Có thể nêu món cần mua hoặc dịch vụ và số tiền dự kiến, nếu biết.', goiY: 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu' }] },
     { id: 'kiem-tra-chi', ten: 'Kiểm tra trước khi chi', moTa: 'Kiểm tra ngân sách đơn vị và so giá các lần mua trước.', dieuKien: '', nut: [] },
@@ -122,7 +122,7 @@ test('TroLyNoi "Soạn đề nghị" button appends prompt, preserves typed inpu
           macDinh: 2,
           muc: [
             GENERAL.muc[2],
-            { id: 'duyet-nhanh', ten: 'Duyệt nhanh', moTa: 'Mở Hộp việc.', dieuKien: '', nut: [{ nhan: 'Mở Hộp việc', loai: 'mo-trang', trang: 'tasks' }] },
+            { id: 'duyet-nhanh', ten: 'Duyệt nhanh', moTa: 'Mở Việc cần làm.', dieuKien: '', nut: [{ nhan: 'Mở Việc cần làm', loai: 'mo-trang', trang: 'tasks' }] },
           ],
           gioiHan: [],
         },
@@ -175,8 +175,8 @@ test('TroLyNoi "Soạn đề nghị" button appends prompt, preserves typed inpu
   assert.equal(box.value, 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu')
   assert.equal(fetches, 0, 'clicking suggestion chip must only fill input, never auto-send')
 
-  // Clicking a page-navigation button ("Mở Hộp việc") calls navigate('tasks').
-  await page.press('Mở Hộp việc')
+  // Clicking a page-navigation button ("Mở Việc cần làm") calls navigate('tasks').
+  await page.press('Mở Việc cần làm')
   assert.deepEqual(navs, [['tasks']])
   page.unmount()
 })
@@ -312,7 +312,6 @@ test('TroLyNoi expand/shrink toggles workspace overlay, keeps typed text, caret,
   listeners.get('keydown')?.({ key: 'Escape' })
   await page.settle()
   assert.equal(page.el('tro-ly-noi'), null, 'Escape from compact must close the panel')
-  assert.equal(page.find((p) => p['aria-controls'] === 'tro-ly-noi')?.props['aria-expanded'], false)
   page.unmount()
 })
 
@@ -358,6 +357,6 @@ test('TroLyNoi adapts panel height cleanly on mobile when visualViewport shrinks
   await page.settle()
   const kbHeight = parseInt(page.need('tro-ly-noi').props.style.height, 10)
   assert.equal(kbHeight, 424, 'panel shrinks to fit above virtual keyboard (440 - 16)')
-  assert.match(String(page.find((p) => p['aria-controls'] === 'tro-ly-noi')?.props.class), /\bhidden\b/, 'floating launcher hides while mobile keyboard is open')
+  assert.equal(page.find((p) => p['aria-controls'] === 'tro-ly-noi'), null, 'no button floats over the page')
   page.unmount()
 })

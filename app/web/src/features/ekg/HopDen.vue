@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Hộp đen quyết định (spec 3, C5): the list of sealed decisions (`seq` empty) and one record (`seq` = its ledger line).
+<!-- Nhật ký quyết định (spec 3, C5): the list of sealed decisions (`seq` empty) and one record (`seq` = its ledger line).
      The record shows what the decider saw (level, budget, factors, graph version) and the check against the ledger. -->
 <script setup lang="ts">
 import { ref, inject, watch, onBeforeUnmount } from 'vue'
@@ -101,7 +101,7 @@ watch(inject(RELOAD)!, () => load())
 
 <template>
   <div class="flex flex-col gap-4 print:gap-2">
-    <UiPanel v-if="!seq" flush title="Hộp đen quyết định">
+    <UiPanel v-if="!seq" flush title="Nhật ký quyết định">
       <UiAlert v-if="listError" tone="error" class="m-4.5">{{ listError }}</UiAlert>
       <p v-if="followed?.coGoiY" class="border-b border-ash px-4.5 py-3 text-body">
         {{ T('nguoiDuyet') }} theo gợi ý của trợ lý <span class="font-semibold tabular-nums">{{ followed.theo }}/{{ followed.coGoiY }}</span> lần

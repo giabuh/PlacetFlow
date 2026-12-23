@@ -45,6 +45,8 @@ function typed(d: StartDraft): boolean {
   const text = (v: unknown) => String(v ?? '').trim()
   return text(d.prompt) !== text(d.given.prompt) || !!d.again?.length || [...new Set([...Object.keys(d.values), ...Object.keys(d.given.values)])].some((id) => text(d.values[id]) !== text(d.given.values[id]))
 }
+// The forms holding something typed, by process, for the places that lead back to them.
+export const unfinished = (): string[] => [...drafts].filter(([, d]) => typed(d)).map(([key]) => key)
 // For values that came from elsewhere. A form nobody changed since it was opened is simply replaced.
 export function offerDraft(p: Process, values: Offer): void {
   const over = { ...values, given: { values: { ...values.values }, prompt: values.prompt ?? '' } }

@@ -88,7 +88,7 @@ const pageCtx = computed(() => ({ loai: 'tong-quan' as const, ky: days.value }))
 watch(pageCtx, (now, before) => { if (before) roiTrang(before); datTrang(now) }, { immediate: true })
 onBeforeUnmount(() => roiTrang(pageCtx.value))
 
-// A card's "Hỏi trợ lý" opens the floating assistant with the question filled in; the reader still presses "Hỏi".
+// A card's "Hỏi trợ lý" opens the assistant panel with the question filled in; the reader still presses "Hỏi".
 const askFromCard = (cau: string) => askAssistant(cau)
 
 const data = ref<OverviewResponse | null>(props.initialData)

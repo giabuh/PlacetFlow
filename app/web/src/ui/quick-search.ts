@@ -4,7 +4,7 @@
 // shortcut: a leader or an administrator finds only what is in their own lists, not every request of the organization;
 // upgrade with a BFF route that checks the viewer's scope if that is ever needed.
 import { plain } from './table.ts'
-import { T } from '../core/terms.ts'
+import { t, T } from '../core/terms.ts'
 import { parseRoute } from '../core/router.ts'
 import { handledNow } from './status.ts'
 import { APPS, processTitle } from '../layout/nav.ts'
@@ -49,7 +49,8 @@ export type QuickSources = {
   documents?: QuickDocumentInput[] | null
 }
 
-export const GROUPS = (): [string, string, string, string, string] => ['Trang', 'Việc', T('deNghi'), T('quyTrinh'), T('vanBan')]
+// In the words of the menu: what a person sees there is what a group is called.
+export const GROUPS = (): [string, string, string, string, string, string] => ['Trang', T('hopViec'), 'Đã xử lý', `${T('deNghi')} của tôi`, `Tạo ${t('deNghi')}`, `${T('vanBan')} đã cấp`]
 // Applications come first in the list.
 const ORDER = () => [APPS, ...GROUPS()]
 const PER_GROUP = 5
@@ -61,7 +62,7 @@ const list = <T>(rows: T[] | null | undefined): T[] => (Array.isArray(rows) ? ro
 // Every source may still be null (not loaded yet) or fail to load: it then adds nothing. A row without what it
 // opens with (an id, a key) is left out, so Enter never leads nowhere.
 export function quickItems({ apps, appPages, pages, processes, requests, tasks, handled, documents }: QuickSources = {}): QuickItem[] {
-  const [PAGE, TASK, REQUEST, PROCESS, DOCUMENT] = GROUPS()
+  const [PAGE, TASK, DONE, REQUEST, PROCESS, DOCUMENT] = GROUPS()
   const mine = new Map(list(apps).map((a) => [a.key, a]))
   return [
     ...[...mine.values()].flatMap((a) => [
@@ -73,7 +74,7 @@ export function quickItems({ apps, appPages, pages, processes, requests, tasks, 
     ...list(pages).filter((p) => p.id && !(p.id.startsWith('app:') && mine.has(p.id.slice(4)))).map((p) => item(PAGE, p.title, p.sub, p.id!)),
     ...list(tasks).filter((x) => x.id).map((x) => item(TASK, x.title || x.name, [x.name, x.process].filter(Boolean).join(' · '), 'task', { id: x.id! })),
     // Only with the address the server gave: the tracking page is the sender's.
-    ...list(handled).filter((x) => x.href).map((x) => { const to = parseRoute(x.href); return item(TASK, x.title, [handledNow(x), x.process].filter(Boolean).join(' · '), to.name, to.params) }),
+    ...list(handled).filter((x) => x.href).map((x) => { const to = parseRoute(x.href); return item(DONE, x.title, [handledNow(x), x.process].filter(Boolean).join(' · '), to.name, to.params) }),
     ...list(requests).filter((r) => r.process_instance_id).map((r) => item(REQUEST, r.title, [r.status, r.process].filter(Boolean).join(' · '), 'track', { id: r.process_instance_id! })),
     ...list(processes).filter((p) => p.key && !mine.get(p.key)?.canStart).map((p) => item(PROCESS, processTitle(p), p.department, 'start', { key: p.key! })),
     // The documents page filters by the same words, so the item opens it already narrowed to this paper.

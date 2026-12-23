@@ -16,10 +16,10 @@ const labels = (groups: QuickGroup[]) => groups.flatMap((g) => g.items.map((it) 
 
 test('every source becomes items that open the right page; a row without an id or key is left out', () => {
   const to = Object.fromEntries(ITEMS.map((it) => [it.label + '|' + it.group, it.to]))
-  const [, TASK, REQUEST, PROCESS, DOCUMENT] = GROUPS()
+  const [, TASK, DONE, REQUEST, PROCESS, DOCUMENT] = GROUPS()
   assert.deepEqual(to[`Giấy xác nhận vay vốn|${REQUEST}`], { name: 'track', params: { id: 'pi-1' }, query: {} })
   assert.deepEqual(to[`Đề cương Cơ sở dữ liệu|${TASK}`], { name: 'task', params: { id: 't-1' }, query: {} })
-  assert.deepEqual(to[`Tờ trình mua máy chiếu|${TASK}`], { name: 'appCase', params: { key: 'duyet-to-trinh', id: 'pi-h' }, query: {} }, 'the case page: the tracking page is the sender\'s')
+  assert.deepEqual(to[`Tờ trình mua máy chiếu|${DONE}`], { name: 'appCase', params: { key: 'duyet-to-trinh', id: 'pi-h' }, query: {} }, 'the case page: the tracking page is the sender\'s')
   assert.ok(!ITEMS.some((it) => it.label === 'Không có địa chỉ'))
   assert.deepEqual(to[`Giấy xác nhận sinh viên|${PROCESS}`], { name: 'start', params: { key: 'xac-nhan-sinh-vien' }, query: {} })
   assert.deepEqual(to[`Giấy xác nhận vay vốn|${DOCUMENT}`], { name: 'docs', params: {}, query: { q: '2280600001' } })
@@ -50,7 +50,7 @@ test('a match at the start of the label comes before one inside it, then one onl
 test('groups keep a fixed order, at most 5 items each and 20 in all', () => {
   const many = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i}`, title: `Hồ sơ ${prefix}${i}`, process_instance_id: `${prefix}${i}` }))
   const groups = quickSearch(quickItems({ tasks: many(9, 't'), requests: many(9, 'r') }), 'ho so')
-  assert.deepEqual(groups.map((g) => [g.group, g.items.length]), [[GROUPS()[1], 5], [GROUPS()[2], 5]])
+  assert.deepEqual(groups.map((g) => [g.group, g.items.length]), [[GROUPS()[1], 5], [GROUPS()[3], 5]])
   const wide = quickItems({ pages: many(9, 'p').map((p) => ({ id: p.id, title: p.title })), tasks: many(9, 't'), requests: many(9, 'r'),
     processes: many(9, 'k').map((p) => ({ key: p.id, name: p.title })), documents: many(9, 'd').map((d) => ({ id: d.id, doc_type_label: d.title })) })
   assert.equal(labels(quickSearch(wide, 'ho so')).length, 20)

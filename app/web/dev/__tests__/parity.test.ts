@@ -693,11 +693,11 @@ for (const key of ['xac-nhan-sinh-vien', 'duyet-to-trinh']) {
   })
 }
 
-test('mock /api/apps has the BFF shape and lists the three apps of apps.json', async () => {
+test('mock /api/apps has the BFF shape and lists the apps of apps.json', async () => {
   const [realApps] = await realAll('sv', ['/api/apps'])
   sameShape([realApps], [F.apps('sv'), F.apps('ctsv')])
-  assert.deepEqual(F.apps('sv').apps.map((a) => a.id), ['placetflow', 'chat', 'tai-khoan'])
-  assert.deepEqual(F.apps('ctsv').apps.map((a) => a.id), ['placetflow', 'chat', 'tai-khoan'])
+  assert.deepEqual(F.apps('sv').apps.map((a) => a.id), ['chat', 'mcp', 'tai-khoan'])
+  assert.deepEqual(F.apps('ctsv').apps.map((a) => a.id), ['chat', 'mcp', 'tai-khoan'])
 })
 
 test('mock operations list and board have the BFF shape and refuse unwatched processes', async () => {

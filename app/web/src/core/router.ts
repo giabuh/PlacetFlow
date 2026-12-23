@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Hash routes of the app: pure functions, no DOM and no Vue. App.vue turns location.hash into the ROUTE ref with
-// parseRoute and screens navigate with routeOf; an unknown hash shows the app portal (home).
+// parseRoute and screens navigate with routeOf; an unknown hash shows Trang chính (home).
 export const ROUTES = {
   home: '',
   overview: 'tong-quan',
