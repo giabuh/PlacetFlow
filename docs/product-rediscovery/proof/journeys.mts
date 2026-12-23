@@ -101,13 +101,17 @@ const link = (name: string | RegExp) => page.getByRole('link', { name, exact: ty
 const field = (label: string | RegExp) => page.getByLabel(label, { exact: typeof label === 'string' })
 const seen = (words: string | RegExp) => page.getByText(words).first().waitFor()
 const dialog = () => page.getByRole('dialog')
+// On screen from its first line to its last, with neither the bar at the top nor the buttons at the bottom over it.
+const inView = (said: import('playwright').Locator) => said.evaluate((el) => {
+  const r = el.getBoundingClientRect()
+  return [r.top + 1, (r.top + r.bottom) / 2, r.bottom - 1].every((y) => { const at = document.elementFromPoint((r.left + r.right) / 2, y); return !!at && (el === at || el.contains(at)) })
+})
 // Said where the person is looking, and read out.
 async function saidInView(words: string) {
   const said = page.getByRole('alert').filter({ hasText: words })
   await said.waitFor()
   await page.waitForTimeout(300)
-  const box = (await said.boundingBox())!
-  assert.ok(box.y >= 0 && box.y + box.height <= page.viewportSize()!.height, 'out of view: ' + words)
+  assert.ok(await inView(said), 'out of view: ' + words)
   assert.equal(await page.getByText('Failed to fetch').count(), 0)
 }
 let page!: Page
@@ -317,11 +321,13 @@ try {
         await button('Kiểm tra lại').click()
         if (lost === 'arrived') {
           // The next step of the same case is this person's too, so it opens; what happened to the first is said in the case.
-          const said = page.getByRole('main').getByText(/lần gửi trước của bạn đã được nhận/).first()
+          const said = page.getByRole('main').getByText('Bước “' + step + '” đã hoàn thành: lần gửi trước của bạn đã được nhận. Bước đang mở bây giờ là “Nghiệm thu”.')
           await said.waitFor()
           await page.waitForTimeout(300)
-          const box = (await said.boundingBox())!
-          if (box.y < 0 || box.y + box.height > page.viewportSize()!.height) hidden.push('out of view at ' + page.viewportSize()!.width + ' (top ' + Math.round(box.y) + '): what became of a lost answer on ' + step)
+          console.log('  Said at ' + page.viewportSize()!.width + ' px, top ' + Math.round((await said.boundingBox())!.y) + ': ' + await said.innerText())
+          if (!await inView(said)) hidden.push('out of view at ' + page.viewportSize()!.width + ' (top ' + Math.round((await said.boundingBox())!.y) + '): what became of a lost answer on ' + step)
+          // What was typed arrived, so nothing is offered to be copied.
+          assert.equal(await page.getByText(/^Nội dung bạn đã điền ở bước/).count(), 0)
           await capture(page, 'nguoi-sua-da-nhan-' + picture)
           await button('Về danh sách').click()
         } else {
@@ -362,6 +368,7 @@ try {
     // The history begins with the application's own word for sending.
     await page.locator('main').getByText('Báo hỏng', { exact: true }).last().waitFor()
     assert.equal(await page.getByText('Gửi đề nghị').count(), 0)
+    assert.equal(await page.getByText(/^Nội dung bạn đã điền ở bước/).count(), 0, 'nothing of a finished step is left over')
     for (const step of ['Sửa chữa', 'Nghiệm thu']) assert.equal(await page.getByText(step + ': đã hoàn thành').count(), 1, step + ' was done once')
     await opensFile()
     await capture(page, 'nguoi-sua-xem-lai')

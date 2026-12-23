@@ -56,7 +56,7 @@ The times are for the list of 50 rows. A figure by step makes the same calls and
 
 [The script](proof/applications.sh) starts new containers and the real server process, then goes [through its HTTP API](proof/applications.mts) with signed tokens. It uses free loopback ports and removes what it started. Repeat with `docs/product-rediscovery/proof/applications.sh`, about three minutes.
 
-Run on 2026-12-23 on commit 15032904, from a clone of exactly that commit with this version of the script: **45 of 45.** Images: `flowable/flowable-rest:7.1.0`, `postgrest/postgrest:v12.2.3`, `pgvector/pgvector:pg17`. The database is made by `platform/postgres/init.sh` and all migrations, run twice.
+Run on 2026-12-23 on commit 62493885, from a clone of exactly that commit with this version of the script: **46 of 46**, first run. Product code changed after it only in how a closed step is explained (078dc770). Images: `flowable/flowable-rest:7.1.0`, `postgrest/postgrest:v12.2.3`, `pgvector/pgvector:pg17`. The database is made by `platform/postgres/init.sh` and all migrations, run twice.
 
 | Area | Result |
 | --- | --- |
@@ -78,7 +78,7 @@ Run on 2026-12-23 on commit 15032904, from a clone of exactly that commit with t
 | 40 pairs of people act on one task at the same moment: one does it, the other is told it was handled | passed after a fix |
 | The gateway drops a connection before it answers: a read is sent once more and nobody notices, a write is sent once | passed after a fix |
 | Four uploaded files that issue a paper past the approval: a default way on a step, a refusal through a step that only shows the decision, a decision asked for but hidden, two approvals side by side that share one answer. Refused, and nothing is deployed. The same file put right is taken | passed |
-| The file of a deployed process with a rule table (`GET /api/admin/processes/:key/file`): downloaded without the keys of the engine, uploaded as it is, and a new case runs through the table to its approval. The first such upload makes a new version, because the file is written anew. The next one changes nothing. Whoever does not manage the process gets the same 404 as for one that does not exist | passed |
+| The file of a deployed process with a rule table (`GET /api/admin/processes/:key/file`): downloaded without the keys of the engine, uploaded as it is, and a new case runs through the table to its approval. The first such upload makes a new version, because the file is written anew. The next one changes nothing. Whoever does not manage the process gets the same 404 as for one that does not exist, and so does everybody while the first publication of an application is unfinished | passed |
 | 120 processes of one name: the catalog lists them all | passed after a fix |
 | 2,100 open cases with about 50 variables each: no case and no value missing, and a manager is told that only the newest 2,000 are counted | passed after a fix |
 | One open case through an upgrade, a layout release, a rollback, a suspended release, a change of group members, a restart of Flowable and of the server. It ends on its first definition | passed |
@@ -97,7 +97,7 @@ To see that the script can fail, faults were put into a scratch copy. Without th
 
 ### Two people who have never seen the product
 
-[A second script](proof/journeys.mts) uses the same stack through Chrome. Everything is reached by what the screen offers. Run on 2026-12-23 on commit 15032904, from a worktree of exactly that commit with this version of the script: **passed**, twice on fresh containers. Each time 513 answers of the server, none 5xx, no error in the server's log, 59 screenshots at 1440 and 390 px. The console held only the two messages the lost answer below causes.
+[A second script](proof/journeys.mts) uses the same stack through Chrome. Everything is reached by what the screen offers. Run on 2026-12-23 on commit 078dc770, from a worktree of exactly that commit with this version of the script: **passed**, twice in a row on fresh containers. 515 and 514 answers of the server, none 5xx, no error in the server's log, 67 screenshots each time, 49 at 1440 and 18 at 390 px. The console held only the messages the lost answers below cause.
 
 | Journey | Result |
 | --- | --- |
@@ -105,11 +105,13 @@ To see that the script can fail, faults were put into a scratch copy. Without th
 | Two cases from sending to the end, sender and colleague each once on a phone. The dear one needs an approval and ends as "Đã duyệt", the other as "Hoàn thành", also in the register | passed |
 | Both open the file of the finished case | passed |
 | The answer to a send is lost. The sender corrects the form and sends again: told that the first one arrived, nothing dropped, a second case only when asked for | passed |
+| The answer to completing a step is lost, once after the server had it and once before, at both widths. The button is locked until the person asks, what happened is said in view, and the history has each step once | passed after a fix |
+| No notice covers a control in any screenshot | passed after a fix |
 | Signing out with a form half filled: nothing typed is left in the browser | passed |
 
-Three other runs stopped. Two found the script out of date: a sentence had changed, and signing in again returns to the same form. In the third the page of a new sign-in did not load. The server had no error, and in that second Docker networks of another project on this machine were being taken down.
+Earlier runs on 15032904 and 62493885 found three faults of the screens, all fixed since: a lost answer said only "Failed to fetch" out of view, a notice covered "Hoàn thành", and the explanation of a closed step was out of view.
 
-Open: after the lost answer the page says only "Failed to fetch", in English, above the visible part of the form. The person sees nothing until they scroll up. On a wide screen the notice of the step before covers "Hoàn thành" for a few seconds.
+On 15032904 three runs stopped. Two found the script out of date: a sentence had changed, and signing in again returns to the same form. In the third the page of a new sign-in did not load. The server had no error, and in that second Docker networks of another project on this machine were being taken down.
 
 Not covered:
 
@@ -118,3 +120,7 @@ Not covered:
 - Release suspension and the hand-over use the engine's own API. The product has no screen for the first, and the second needs an overdue bulletin item.
 - What rule tables decide (one ran, its result was not checked), lookups, plugins and public services. AI screening ran only as "not available".
 - Times on this machine for 2,100 cases were 0.7 to 2.4 s for a list, a figure or the inbox. One machine, one user at a time.
+
+### Browser proofs on sample data
+
+On commit 62493885 all 24 proofs that run on the mock passed at the first try, in 26 runs, because two of them have a second mode. The 10 that touch the screens changed afterwards passed again on 078dc770. `guest`, `navigation` and `page-builder` need the vite dev server, `resource` needs a built Hub. `layout` pins React 19.2.4 and ran with 19.3.0.
