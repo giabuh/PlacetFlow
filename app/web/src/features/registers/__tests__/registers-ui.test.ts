@@ -52,6 +52,14 @@ test('a pasted sheet shows thousands, decimals and days as they were written, an
   assert.deepEqual(rows.map((r) => r.fields), [[1200, '2025-03-15', ''], [1.5, '2025-01-05', '']])
   assert.ok(page.text.includes('1.200') && page.text.includes('15/03/2025') && !page.text.includes('2025-03-15'))
 })
+test('a number that an English Excel may have written is pointed out before the import', async () => {
+  const { page, rows } = await open()
+  await paste(page, 'Mã\tSố lượng\nK1\t1,200\nK2\t5')
+  assert.match(page.text, /1 dòng có số cần xem lại/)
+  assert.match(page.text, /Số lượng: “1,200” được đọc là 1,2\. Nếu ý bạn là 1200, hãy viết 1\.200/)
+  await submit(page)
+  assert.deepEqual(rows.map((r) => r.fields[0]), [1.2, 5], 'a hint does not stop the import')
+})
 test('a missing required column is named and can be pointed at', async () => {
   const { page, rows } = await open()
   await paste(page, 'Mã\tSL\nK1\t1.200')
