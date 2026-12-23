@@ -102,7 +102,7 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
           </li>
         </ul>
         <template #footer>
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
             <UiButton :disabled="!!busy" @click="back">Quay lại</UiButton>
             <UiButton v-if="app?.open" id="track-open-app" :disabled="!!busy" @click="navigate('appCase', { key: app.key, id })">Mở trong {{ app.name }}</UiButton>
           </div>

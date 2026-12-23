@@ -1,21 +1,23 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, ref, watch, type PropType } from 'vue'
 import type { CustomerEntry } from '../../../../server/studio/enrollment/tracking.ts'
-import { api } from '../../core/api.ts'
+import { api, type ApiOptions } from '../../core/api.ts'
 import { NAVIGATE, RELOAD, ROUTE } from '../../core/run.ts'
 import { shortDateTime } from '../../core/format.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 
+type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
+const props = defineProps({ callApi: { type: Function as PropType<CallApi>, default: api } })
 const route = inject(ROUTE)!
 const navigate = inject(NAVIGATE)!
 const reload = inject(RELOAD)!
 const id = computed(() => route.value.query.dangKy)
 const rows = ref<CustomerEntry[]>([])
 const selected = ref<CustomerEntry>()
-const account = ref('')
+const account = ref<string | null>(null) // null: no enrollment application is in use, so there is no link to receive
 const message = ref('')
 const error = ref('')
 const pending = ref(false)
@@ -33,7 +35,7 @@ function open(value?: string) {
   navigate('mine', {}, { ...route.value.query, dangKy: value })
 }
 async function copy() {
-  try { await navigator.clipboard.writeText(account.value); message.value = 'Đã sao chép mã tài khoản.' }
+  try { await navigator.clipboard.writeText(account.value!); message.value = 'Đã sao chép mã tài khoản.' }
   catch { message.value = 'Hãy chọn và sao chép mã bên trên.' }
 }
 watch([id, reload, retry], async ([key],_,onCleanup) => {
@@ -44,10 +46,10 @@ watch([id, reload, retry], async ([key],_,onCleanup) => {
   pending.value = true
   try {
     if (key) {
-      const result = await api<CustomerEntry>('/studio/mine/' + encodeURIComponent(key))
+      const result = await props.callApi<CustomerEntry>('/studio/mine/' + encodeURIComponent(key))
       if (active) selected.value = result
     } else {
-      const result = await api<{ account: string; items: CustomerEntry[] }>('/studio/mine')
+      const result = await props.callApi<{ account: string | null; items: CustomerEntry[] }>('/studio/mine')
       if (!active) return
       account.value = result.account
       rows.value = result.items
@@ -55,13 +57,13 @@ watch([id, reload, retry], async ([key],_,onCleanup) => {
   } catch (e) {
     if (active) {
       rows.value = []
-      error.value = (e as {status?:number}).status === 404 ? 'Không tìm thấy yêu cầu đăng ký của bạn.' : 'Chưa tải được đăng ký khóa học.'
+      error.value = (e as {status?:number}).status === 404 ? 'Không tìm thấy yêu cầu đăng ký của bạn.' : 'Chưa tải được yêu cầu đăng ký của bạn.'
     }
   } finally { if (active) pending.value = false }
 }, { immediate: true })
 </script>
 <template>
-  <UiAlert v-if="error" tone="error">
+  <UiAlert v-if="error" tone="error" :class="!id && 'mt-4'">
     {{ error }}
     <UiButton size="sm" @click="retry++">Tải lại</UiButton>
     <UiButton v-if="id" variant="link" @click="open()">Về danh sách</UiButton>
@@ -75,7 +77,7 @@ watch([id, reload, retry], async ([key],_,onCleanup) => {
       <p class="text-small text-steel">Đã gửi {{ shortDateTime(selected.received) }}</p>
     </div>
   </UiPanel>
-  <section v-else-if="account && !id" class="min-w-0 space-y-2">
+  <section v-else-if="!id && (account || rows.length)" class="mt-4 min-w-0 space-y-2">
     <UiPanel v-if="rows.length" title="Đăng ký khóa học của tôi" flush>
       <ul class="divide-y divide-ash">
         <li v-for="row in rows" :key="row.id">
@@ -87,7 +89,7 @@ watch([id, reload, retry], async ([key],_,onCleanup) => {
       </ul>
       <p v-if="rows.length === 100" class="px-4 py-2 text-small text-steel">Đang hiển thị 100 yêu cầu mới nhất.</p>
     </UiPanel>
-    <details class="text-small text-steel">
+    <details v-if="account" class="text-small text-steel">
       <summary class="cursor-pointer py-2 font-semibold">Mã tài khoản để nhận liên kết đăng ký</summary>
       <p>Gửi mã này cho nơi tiếp nhận để họ cấp quyền cho tài khoản của bạn.</p>
       <div class="my-2 flex flex-wrap items-center gap-2">

@@ -57,12 +57,12 @@ try {
     await page.locator('#f-title').waitFor()
     await noOverflow('create')
     await capture('03-tao-moi-' + width)
-    await button(/^Gửi/).click()
+    await page.locator('form button[type=submit]').click()
     await has('Vui lòng điền')
     await page.locator('#f-title').fill('Lô vải thử nghiệm')
     await page.locator('#f-sku').fill('V-01')
     await page.locator('#f-quantity').fill('40')
-    await button(/^Gửi/).click()
+    await page.locator('form button[type=submit]').click()
     await page.locator('[data-block="records"]').getByText('Lô vải thử nghiệm').waitFor()
     assert.match(page.url(), /ung-dung\/nhap-kho$/)
 
@@ -207,7 +207,7 @@ try {
     await open('nv&fail=/workspaces', 'ung-dung/nhap-kho')
     await has('Cần bạn xử lý')
     await open('nv&many=1&xem=board', 'ung-dung/nhap-kho')
-    await has('Danh sách quá dài')
+    await has('Danh sách này chỉ gồm những')
     await capture('17-rat-nhieu-' + width)
 
     // The page around a form follows what is typed, and an unfinished form is there again after a look elsewhere.

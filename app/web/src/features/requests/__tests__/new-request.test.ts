@@ -5,6 +5,7 @@ import { mountSfc } from '../../../../dev/mount-sfc.mts'
 import { NAVIGATE, REFRESH, RUN } from '../../../core/run.ts'
 import { apiError } from '../../../core/api-error.ts'
 import { parseRoute } from '../../../core/router.ts'
+import { toasts } from '../../../ui/toast.ts'
 import { startFrom } from '../start.ts'
 
 const field = (id: string, name: string, over: Record<string, unknown> = {}) => ({ id, name, type: 'string', required: false, readable: true, writable: true, ...over })
@@ -58,6 +59,21 @@ test('an unfinished form is there again after leaving, and sending it again afte
   await again.press('Gửi đề nghị')
   assert.notEqual(sent[2]!.body.requestId, sent[0]!.body.requestId)
   again.unmount()
+})
+
+test('a form whose first try was received with other values links to the list of the sender', async () => {
+  let code = 'record-conflict'
+  const { mount } = await open('da-nhan', (path) => { if (path === '/requests' && code) throw apiError(409, { code, message: 'Đã nhận' }); return {} })
+  const m = await mount()
+  const link = () => m.find((p) => p.href === '#/de-nghi')
+  await m.press('Gửi đề nghị')
+  await m.settle()
+  assert.ok(link())
+  code = 'record-full'
+  await m.press('Gửi đề nghị')
+  await m.settle()
+  assert.ok(!link())
+  m.unmount()
 })
 
 test('a form started from a record names it, stays editable, sends only its own fields and leads back', async () => {
@@ -123,5 +139,16 @@ test('a refused or unanswered look-up says nothing and never stops the form from
   answer([{ code: 'B', fields: {} }])
   await m.settle()
   assert.ok(!m.text.includes('Đã có trong sổ'))
+  m.unmount()
+})
+
+test('inside an application the form speaks of its own work, and leaves room for the floating assistant', async () => {
+  const { mount } = await open('loi-rieng', () => ({}), { send: 'Xin nghỉ', subject: 'Đơn nghỉ' })
+  const m = await mount()
+  assert.ok(!m.text.includes('Gửi đề nghị'))
+  await type(m, 'title', 'Việc nhà')
+  await m.press('Xin nghỉ')
+  await m.settle()
+  assert.deepEqual([toasts.at(-1)!.title, toasts.at(-1)!.message], ['Đã gửi đơn nghỉ “Việc nhà”', 'Bạn theo dõi ở danh sách.'])
   m.unmount()
 })

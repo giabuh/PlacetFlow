@@ -31,5 +31,5 @@ provide(NAVIGATE, (name, params, query) => { if (name === 'mine') emit('created'
 </script>
 
 <template>
-  <NewRequest :process-key="app.key" :processes="shaped" :loaded="loaded" :busy="busy" :record="app.record" :call-api="send" @values="typed" />
+  <NewRequest :process-key="app.key" :processes="shaped" :loaded="loaded" :busy="busy" :record="app.record" :send="app.create" :subject="app.subject" :call-api="send" @values="typed" />
 </template>

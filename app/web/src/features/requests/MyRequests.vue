@@ -17,7 +17,8 @@ import UiSelect from '../../ui/UiSelect.vue'
 
 type MyRequestRow = RequestListItem & { aiReview?: string | null; aiVerdict?: string | null }
 
-const props = defineProps({ requests: { type: Array as PropType<MyRequestRow[]>, required: true }, busy: String })
+const props = defineProps({ requests: { type: Array as PropType<MyRequestRow[]>, required: true }, busy: String,
+  loaded: { type: Boolean, default: true } }) // false: the list has not arrived, so nothing may be said about it
 const navigate = inject(NAVIGATE)!
 const route = inject(ROUTE)!
 const tab = ref('all')
@@ -61,7 +62,7 @@ const prioritized = computed(() => tab.value === 'all'
 <template>
   <UiPanel flush>
     <UiTable :columns="[]" :rows="prioritized" :search="(r) => [r.title, r.process, r.status]" :search-label="`Tìm theo tiêu đề, ${t('quyTrinh')}, trạng thái…`"
-      :empty="busy ? 'Đang tải…' : mine.length ? `Không có ${noun} nào khớp bộ lọc.` : `Bạn chưa gửi ${noun} nào.`">
+      :empty="busy ? 'Đang tải…' : !loaded ? 'Chưa tải được danh sách. Bấm Làm mới để thử lại.' : mine.length ? `Không có ${noun} nào khớp bộ lọc.` : `Bạn chưa gửi ${noun} nào.`">
       <template #toolbar>
         <UiSelect v-if="options.length" id="mine-app" class="w-full sm:w-64" aria-label="Lọc theo ứng dụng" :model-value="chosen" :options="options" @update:model-value="(v: string) => navigate('mine', {}, { 'quy-trinh': v })" />
         <div class="flex flex-wrap items-center gap-1.5" role="group" :aria-label="`Lọc ${t('deNghi')}`">

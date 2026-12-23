@@ -138,7 +138,7 @@ watch(inject(RELOAD)!, load)
           <span class="block">{{ row.pages === null ? T('quyTrinh') : 'Ứng dụng' }}</span>
           <span v-if="row.pages !== null" class="block text-micro text-fog">{{ row.pages ? `${row.pages} trang tự sắp xếp` : 'Trang tạo sẵn' }}</span>
         </template>
-        <template #cell-version="{ row }"><span class="inline-block max-w-44 min-w-24 whitespace-normal" :class="row.draft && 'text-amber'">{{ releaseOf(row) }}</span><span v-if="row.deployedAt && !row.draft" :title="dateTime(row.deployedAt)" class="block text-micro text-fog">{{ date(row.deployedAt) }}</span></template>
+        <template #cell-version="{ row }"><span class="inline-block max-w-44 whitespace-normal md:min-w-24" :class="row.draft && 'text-amber'">{{ releaseOf(row) }}</span><span v-if="row.deployedAt && !row.draft" :title="dateTime(row.deployedAt)" class="block text-micro text-fog">{{ date(row.deployedAt) }}</span></template>
         <template #cell-running="{ row }">{{ row.draft && !row.running ? '—' : row.running }}</template>
         <template #cell-managers="{ row }"><span class="inline-block max-w-44 min-w-36 whitespace-normal">{{ managersOf(row) }}</span></template>
         <template #cell-health="{ row }"><span v-if="row.version === null">—</span><UiBadge v-else :tone="processHealth(row).tone">{{ processHealth(row).text }}</UiBadge></template>

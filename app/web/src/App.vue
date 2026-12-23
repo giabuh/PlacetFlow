@@ -6,7 +6,7 @@ import { isDestination } from '../../server/studio/presentation.ts'
 import { personName } from './core/format.ts'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './core/run.ts'
 import { knownRoute, parseRoute, routeOf, type ParsedRoute, type RouteName, type RouteParamValues, type RouteQuery, type RouteQueryValues } from './core/router.ts'
-import { pages, navGroups, crumbOf, canReview, shown, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems, type HubTabs, type RoleCatalogItem } from './layout/nav.ts'
+import { pages, navGroups, crumbOf, canReview, inboxOf, shown, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems, type HubTabs, type RoleCatalogItem } from './layout/nav.ts'
 import type { QuickDocumentInput } from './ui/quick-search.ts'
 import { config, t, T } from './core/terms.ts'
 import AppShell from './layout/AppShell.vue'
@@ -18,7 +18,7 @@ import UiAlert from './ui/UiAlert.vue'
 import Overview from './features/insights/Overview.vue'
 import Catalog from './features/requests/Catalog.vue'
 import NewRequest from './features/requests/NewRequest.vue'
-import { APPLICATIONS, applicationsOf } from './features/requests/applications.ts'
+import { APPLICATIONS, applicationsOf, nounOf } from './features/requests/applications.ts'
 import MyRequests from './features/requests/MyRequests.vue'
 import RequestTrack from './features/requests/RequestTrack.vue'
 import Enrollment from './features/requests/Enrollment.vue'
@@ -134,7 +134,8 @@ const refresh = () => run('Đang tải…', async () => {
   loaded.value = true
 })
 provide(REFRESH, refresh)
-provide(APPLICATIONS, computed(() => applicationsOf(processes.value, tasks.value, apps.value)))
+const applications = computed(() => applicationsOf(processes.value, tasks.value, apps.value))
+provide(APPLICATIONS, applications)
 
 
 async function loadSearchDocs() {
@@ -279,8 +280,10 @@ watch(taskId, (id, previous) => {
 const openTask = (id: string | null | undefined) => { if (id) navigate('task', { id }) }
 
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
+const works = computed(() => tasks.value.some((x) => x.mode === 'staff' || x.mode === 'review'))
+const inbox = computed(() => inboxOf({ reviewer: reviewer.value, works: works.value }))
 const hasRegisters = ref(roles.includes('quan-tri-quy-trinh'))
-const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat }))
+const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value, reviewer: reviewer.value, works: works.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat }))
 // Pages the user may not open go to the app portal (an overview the user may not see goes to their own requests);
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.ts shown).
 const allowed = computed(() => {
@@ -313,11 +316,16 @@ const inApp = computed(() => ['app', 'appPage', 'appCase'].includes(route.value.
 const appTitle = ref({ app: '', page: '' })
 const appName = computed(() => inApp.value ? apps.value.find((a) => a.key === route.value.params.key)?.name || appTitle.value.app : '')
 watch(() => route.value.params.key, () => { appTitle.value = { app: '', page: '' } })
-const page = computed(() => pages(reviewer.value)[pageOf(route.value)])
+const page = computed(() => {
+  const found = pages(inbox.value)[pageOf(route.value)]
+  if (route.value.name !== 'track') return found
+  const { id } = route.value.params, app = applications.value.get(requests.value.find((r) => r.process_instance_id === id)?.process_key ?? '')
+  return app ? { ...found, title: `Theo dõi ${nounOf(app, t('hoSo'))}` } : found
+})
 const simplePages = new Set<RouteName>(['tasks', 'workbench', 'task', 'start', 'mine', 'track', 'catalog', 'docs', 'registers', 'hangCho', 'operations', 'passkey'])
 const pageDesc = computed(() => simplePages.has(route.value.name) ? '' : page.value.desc)
 const started = computed(() => (route.value.name === 'start' ? processes.value.find((p) => p.key === route.value.params.key) : undefined))
-const extra = computed(() => appName.value ? [appName.value, appTitle.value.page].filter(Boolean).join(' / ') : (route.value.name === 'task' ? task.value?.name : started.value && processTitle(started.value)))
+const extra = computed(() => appName.value ? [appName.value, appTitle.value.page].filter(Boolean).join(' / ') : (route.value.name === 'track' ? page.value.title : route.value.name === 'task' ? task.value?.name : started.value && processTitle(started.value)))
 // On a hub page the heading is the hub's, the description stays the tab page's own.
 const hubTabs = computed(() => tabsOf(route.value.name, navCtx.value))
 // Keep the workflow name after completing its last assignment, only while this scope stays open.
@@ -376,7 +384,7 @@ onBeforeUnmount(() => {
   <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
   <Apps v-else-if="route.name === 'home'" :user="user" :nav-context="navCtx" :tasks="tasks" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
   <AppShell v-else :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'overview'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
-    :crumb="crumbOf(route, extra, reviewer)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
+    :crumb="crumbOf(route, extra, inbox)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
     <Overview v-if="route.name === 'overview'" :apps="apps" :busy="busy" :hoi-dap="hoiDap.xem" />
@@ -388,7 +396,7 @@ onBeforeUnmount(() => {
     <KeepAlive>
       <NewRequest v-if="route.name === 'start'" :process-key="route.params.key" :from-workflow="route.query.mot === route.params.key" :origin="route.query.tu" :processes="processes" :loaded="loaded" :busy="busy" />
     </KeepAlive>
-    <MyRequests v-if="route.name === 'mine' && !route.query.dangKy" :requests="requests" :busy="busy" />
+    <MyRequests v-if="route.name === 'mine' && !route.query.dangKy" :requests="requests" :loaded="loaded" :busy="busy" />
     <CustomerHistory v-if="route.name === 'mine'" />
     <RequestTrack :process-key="requests.find((r) => r.process_instance_id === route.params.id)?.process_key" :workflow="route.query.mot" :origin="route.query.tu" v-if="route.name === 'track'" :id="route.params.id" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <HangCho v-if="route.name === 'hangCho' && allowed" :roles="roleCatalog" :busy="busy" />
@@ -397,7 +405,7 @@ onBeforeUnmount(() => {
       <TaskDetail v-if="task" :presentation="mode" :key="task.id" :task="task" :busy="busy" @back="toInbox" @done="onCompleted" />
     </Workbench>
     <AppWorkspace v-if="inApp" :processes="processes" :apps="apps" :loaded="loaded" :busy="busy" :error="error" @title="appTitle = $event" />
-    <Tasks v-if="route.name === 'tasks'" v-model:query="inboxSearch" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" />
+    <Tasks v-if="route.name === 'tasks'" v-model:query="inboxSearch" :tasks="tasks" :handled="handled" :loaded="loaded" :busy="busy" @open-task="openTask" />
     <Enrollment v-if="reception && ['tasks','workbench'].includes(route.name) && !route.query.viec && !route.query.mot && !route.query.hai" :key="route.name" @available="studioCount = $event" />
     <TaskDetail v-if="route.name === 'task' && task" :task="task" :busy="busy" @back="toInbox" @done="onCompleted" />
     <UiPanel v-if="route.name === 'task' && taskError">

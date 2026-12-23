@@ -8,6 +8,7 @@ import type { PreflightResponse, ProcessCatalogItem, UploadFileResponse } from '
 import { api, type ApiOptions } from '../../core/api.ts'
 import type { ApiError } from '../../core/api-error.ts'
 import { t, T } from '../../core/terms.ts'
+import { routeOf } from '../../core/router.ts'
 import { diVaoSo } from './cong-khai.ts'
 import { mergeDraft } from './assistance.ts'
 import { draftOf, newDraft, openDraft } from './start.ts'
@@ -18,6 +19,7 @@ import { RUN, REFRESH, NAVIGATE } from '../../core/run.ts'
 import { VERDICT_LABEL, toneOf } from '../../ui/status.ts'
 import { textarea } from '../../ui/classes.ts'
 import { processTitle } from '../../layout/nav.ts'
+import { inline } from '../workspace/view.ts'
 import { toast } from '../../ui/toast.ts'
 import { matchingWarnings } from '../bai-hoc/lessons.ts'
 import Fields from './Fields.vue'
@@ -34,8 +36,9 @@ type ProcessOption = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: stri
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 
 // `loaded`: the process list has arrived, so a key missing from it means the user may not start that process.
-// record: the register row a new case belongs to, when it has one.
-const props = defineProps({ record: Object as PropType<WorkspaceView['record']>, origin: String, fromWorkflow: Boolean, processKey: { type: String, required: true }, processes: { type: Array as PropType<ProcessOption[]>, required: true }, loaded: Boolean, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
+// record: the register row a new case belongs to, when it has one. send and subject: inside an application, its own words for
+// sending a new case and for what a case is.
+const props = defineProps({ send: String, subject: String, record: Object as PropType<WorkspaceView['record']>, origin: String, fromWorkflow: Boolean, processKey: { type: String, required: true }, processes: { type: Array as PropType<ProcessOption[]>, required: true }, loaded: Boolean, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
 const emit = defineEmits<{ values: [values: Record<string, string>] }>()
 // A missing field's link: the app routes on the hash, so a plain #f-<id> would read as an unknown page and leave the form.
 function toField(id: string) {
@@ -75,7 +78,7 @@ async function loadLessons(processId: string, key: string) {
 }
 
 // The notice is the assistant's (a draft it filled), not a version change: it carries the AI mark.
-const applyNhap = (p: ProcessOption, nhap: KeptDraft) => newDraft(p, { values: mergeDraft({}, nhap.values) as Record<string, string>, prompt: nhap.cau ?? '',
+const applyNhap = (p: ProcessOption, nhap: KeptDraft) => newDraft(p, { values: mergeDraft({}, nhap.values) as Record<string, string>, prompt: nhap.cau ?? '', ...(nhap.requestId && { requestId: nhap.requestId }),
   notice: 'Trợ lý đã điền sẵn từ bản nháp. Hãy kiểm tra từng ô trước khi gửi.', ai: true, aiExternal: !!nhap.aiNgoai })
 
 function pick(p: ProcessOption) {
@@ -160,22 +163,28 @@ const upload = (event: Event, id: string) => run('Đang tải tệp…', async (
   values.value = { ...values.value, [id]: key }
 })
 
+// An earlier try of this form was received with other values: the server says to look in the sender's list first.
+const received = ref(false)
+watch(selected, () => { received.value = false })
 const { fields, submit } = useFormSubmit(() => !!props.busy || !selected.value, () => run('Đang gửi…', async () => {
   const processId = selected.value!.id
+  received.value = false
   try {
     await props.callApi('/requests', { method: 'POST', body: { processId, requestId: kept.value!.requestId, values: sendValues(selected.value!.fields, values.value) } })
   } catch (e) {
+    received.value = (e as ApiError).body?.code === 'record-conflict'
     await onStale(e, processId)
     return
   }
-  const name = processTitle(selected.value!)
+  const name = processTitle(selected.value!), title = String(values.value.title ?? '').trim()
   newDraft(selected.value!)
   preflight.value = null
   loadLessons(selected.value!.id, selected.value!.key)
   await refresh()
   if (props.fromWorkflow) backToWorkflow()
   else navigate('mine')
-  toast({ title: `Đã gửi ${t('deNghi')} ${name}`, message: `Hệ thống đang kiểm tra ${t('hoSo')}, bạn theo dõi ở danh sách.` })
+  if (props.subject) toast({ title: `Đã gửi ${inline(props.subject)}${title && ` “${title}”`}`, message: 'Bạn theo dõi ở danh sách.' })
+  else toast({ title: `Đã gửi ${t('deNghi')} ${name}`, message: `Hệ thống đang kiểm tra ${t('hoSo')}, bạn theo dõi ở danh sách.` })
 }))
 
 const match = ref<{ ask(): Promise<void> } | null>(null)
@@ -194,7 +203,8 @@ function leave() {
 </script>
 
 <template>
-  <section :aria-label="`Tạo ${t('deNghi')}`">
+  <!-- The floating assistant stands in the corner: the last button must be able to scroll clear of it. -->
+  <section :aria-label="send || `Tạo ${t('deNghi')}`" :class="!subject && 'pb-16'">
     <UiPanel v-if="!selected && loaded" :title="`Bạn không được gửi ${t('quyTrinh')} này`">
       <p class="text-fog">{{ T('quyTrinh') }} không có trong danh sách bạn được gửi, hoặc đã ngừng triển khai.</p>
       <template #footer>
@@ -253,10 +263,11 @@ function leave() {
           <ul v-if="preflight.nextSteps.length" class="list-disc pl-5"><li v-for="step in preflight.nextSteps" :key="step">{{ step }}</li></ul>
           <small class="text-micro text-fog">Kết quả áp dụng cho bản nháp hiện tại. {{ T('hoSo') }} được kiểm tra lại sau khi gửi và do {{ t('nguoiDuyet') }} quyết định.</small>
         </aside>
+        <p v-if="received" class="mt-4 text-body"><a :href="routeOf('mine')" class="text-blue-deep underline">Mở {{ T('deNghi') }} của tôi</a></p>
 
         <template #footer>
           <UiButton variant="link" @click="leave">Quay lại</UiButton>
-          <UiButton type="submit" variant="primary" :disabled="!!busy">Gửi {{ t('deNghi') }}</UiButton>
+          <UiButton type="submit" variant="primary" :disabled="!!busy" wrap>{{ send || `Gửi ${t('deNghi')}` }}</UiButton>
         </template>
       </UiPanel>
     </form>

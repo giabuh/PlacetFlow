@@ -5,7 +5,7 @@ import type { FlowableHistoricInstance } from '../../requests/types.ts'
 import { HttpError } from '../../errors.ts'
 import { APPROVED_END_ID } from '../../workflow/progress.ts'
 import { isCheck } from './parallel.ts'
-import { validId } from '../http.ts'
+import { drafts, validId } from '../http.ts'
 
 export type CustomerEntry = {
   id: string
@@ -24,8 +24,12 @@ export function trackingRoutes(app: FastifyInstance, { gw,bffToken }: Pick<Ctx, 
     gw<RecordRow[]>(svc, '/data/rpc/studio_customer_history', { method:'POST', body:{ p_customer: customer,p_id: id } })
   app.get('/api/studio/mine', async (req,reply) => {
     reply.header('Cache-Control','no-store')
-    const rows = await read(await bffToken(),req.user.id,null)
-    return { account: req.user.id, items: rows.map(visible) }
+    const svc = await bffToken()
+    // The code is what an enrollment application needs to send this account a link. With none in use (a source without a
+    // kind is an enrollment one) it has no purpose, and entries sent earlier still read.
+    const [rows, inUse] = await Promise.all([read(svc,req.user.id,null),
+      gw<unknown[]>(svc, `${drafts}?select=id&active=not.is.null&source->>kind=is.null&limit=1`)])
+    return { account: inUse.length ? req.user.id : null, items: rows.map(visible) }
   })
   app.get('/api/studio/mine/:id', async (req,reply) => {
     reply.header('Cache-Control','no-store')

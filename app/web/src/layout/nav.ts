@@ -13,6 +13,7 @@ export type NavContext = {
   apps?: WorkspaceSummary[] // GET /api/workspaces: what the viewer may open
   roles: string[]
   reviewer?: boolean
+  works?: boolean // holds a step to fill in or decide, whatever the roles say
   taskCount?: number
   hasInsights?: boolean
   processes?: NavProcess[]
@@ -98,6 +99,8 @@ export function canReview(roles: string[], catalog: RoleCatalogItem[] | null | u
   const reviewing = new Set(catalog.filter((r) => r.phong_ban).map((r) => r.ma))
   return roles.some((r) => reviewing.has(r))
 }
+// Whether the inbox is for work, or only for what was sent back to its sender.
+export const inboxOf = ({ reviewer, works }: Pick<NavContext, 'reviewer' | 'works'>): boolean | undefined => works || reviewer
 export const tasksTitle = (reviewer = true): string => (reviewer ? T('hopViec') : SUPPLEMENT_TITLE)
 
 // Lucide icon name of each sidebar item (drawn by NavIcon.vue).
@@ -153,9 +156,9 @@ export function tabsOf(routeName: string, ctx: NavContext): HubTabs | null {
 // shows only when there is at least one, with their number. A group with no item the user may open is left out.
 // The integration map shows for whoever the BFF lets see it (a unit head too), so App.vue passes its answer as lienThong.
 export function navGroups(ctx: NavContext): NavGroup[] {
-  const { reviewer, taskCount, hangCho, processes = [] } = ctx
+  const { taskCount, hangCho, processes = [] } = ctx
   const count = processes.length + (ctx.studioCount ?? 0)
-  const work = [shown('overview', ctx) && item('overview'), withCount('tasks', taskCount, reviewer), hangCho !== undefined && withCount('hangCho', hangCho), count && withCount('catalog', count), item('mine'), !!ctx.registers && item('registers'), shown('docs', ctx) && item('docs')]
+  const work = [shown('overview', ctx) && item('overview'), withCount('tasks', taskCount, inboxOf(ctx)), hangCho !== undefined && withCount('hangCho', hangCho), count && withCount('catalog', count), item('mine'), !!ctx.registers && item('registers'), shown('docs', ctx) && item('docs')]
   const hubItem = (hub: HubId): NavItem | false => shownTabs(hub, ctx).length > 0 && { id: hub, title: hubs()[hub].title, icon: ICON[hub]! }
   const design = [hubItem('admin'), hubItem('operations'), hubItem('banSao'), shown('hopDen', ctx) && item('hopDen')]
   // Told apart by their letters: one drawing for all of them would say nothing.
@@ -176,7 +179,7 @@ export function foldItems(items: NavItem[], current: string | undefined, open: b
 
 // Quick search lists a hub by its tabs ("Hub · Tab"), so no id appears twice and a hub never opens a tab the user lacks.
 export function searchItems(ctx: NavContext): NavItem[] {
-  const map = pages(ctx.reviewer)
+  const map = pages(inboxOf(ctx))
   return navGroups(ctx).flatMap((g) => g.items).flatMap((i) => ((hubs() as Partial<Record<string, HubConfig>>)[i.id]
     ? shownTabs(i.id as HubId, ctx).map((x) => ({ id: x.id, title: `${i.title} · ${x.title}`, icon: i.icon, ...((map[x.id].title !== x.title || map[x.id].alias) && { sub: map[x.id].title !== x.title ? map[x.id].title : map[x.id].alias }) }))
     : [i]))

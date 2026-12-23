@@ -2,7 +2,8 @@
 // The applications of the mock: the shipped templates, turned into pages by the server's own resolver, with invented cases.
 // ?as=nv is an employee (starts cases, handles the first step), ?as=ql a manager (sees every case, handles none), any other
 // account has no application. ?empty=1: no cases, ?many=1: a long and cut list, ?mo=page|panel|dialog and ?xem=<view> change
-// how cases open and are listed, ?chuaRo=1: the first answer to a new case is lost, ?gap=1: twice as many applications, ?muon=1: someone else finishes the step first.
+// how cases open and are listed, ?chuaRo=1: the first answer to a new case is lost, ?gap=1: twice as many applications, ?ungdung=<n>: exactly n of them, ?muon=1: someone else finishes the step first,
+// ?long=1: long names for applications and their cases (and for the organization's words).
 import type { CanvasField } from '../../server/canvas/types.ts'
 import type { ProcessCatalogItem, RequestListItem, RequestTimelineResponse, TaskDetailResponse, TaskSummary } from '../../server/requests/types.ts'
 import { requestGuidance } from '../../server/requests/assistance.ts'
@@ -61,8 +62,12 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   // As the BFF: one request id, one case.
   const sent = new Map<string, string>()
 
-  const kinds = params.has('gap') ? [...applicationTemplates, ...applicationTemplates.map((t) => ({ ...t, id: t.id + '-2', name: t.name + ' 2' }))] : applicationTemplates
-  const apps = known ? kinds.map((t, n) => {
+  const wanted = params.get('ungdung')
+  const nth = (i: number) => { const t = applicationTemplates[i % applicationTemplates.length]!, turn = Math.floor(i / applicationTemplates.length) + 1; return turn === 1 ? t : { ...t, id: `${t.id}-${turn}`, name: `${t.name} ${turn}` } }
+  const kinds = wanted !== null ? Array.from({ length: Number(wanted) }, (_, i) => nth(i)) : params.has('gap') ? [...applicationTemplates, ...applicationTemplates.map((t) => ({ ...t, id: t.id + '-2', name: t.name + ' 2' }))] : applicationTemplates
+  const long = params.has('long')
+  const apps = known ? kinds.map((k, n) => {
+    const t = long ? { ...k, name: `${k.name} dành cho các chi nhánh và điểm làm việc ở xa` } : k
     const graph = t.create({ manager: MANAGER, starter: STARTER, steps: t.steps.map((_, i) => i % 2 ? OTHERS : MINE) })
     graph.process.name = t.name
     const flow = flowOf(graph)
@@ -73,6 +78,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     const view = views.find((v) => v === params.get('xem'))
     const open = (['page', 'panel', 'dialog'] as const).find((o) => o === params.get('mo'))
     if (view) w.view = view
+    if (long) { w.subject += ' của chi nhánh ở xa'; w.create += ' của chi nhánh ở xa' }
     w.open = open ?? (['panel', 'page', 'dialog', 'page'] as const)[n % 4]!
     w.palette = (['blue', 'teal', 'indigo'] as const)[n % 3]!
     if (t.id === 'nhap-kho' && number) w.pages.push({ id: 'bao-cao', kind: 'custom', title: 'Báo cáo', audience: [], nav: true, blocks: report(number.id) })
@@ -85,7 +91,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       const at = now - (i * 1.7 + 0.2) * DAY
       const handled = flow.steps.slice(0, step)
       const rejects = flow.steps.some((s) => s.kind === 'review') && i % 11 === 6
-      return { id: `${t.id}-${i + 1}`, title: `${app.subject} ${String(i + 1).padStart(3, '0')}`, by: i % 3 ? 'nv.khac' : me, at, since: at + 0.1 * DAY, step,
+      return { id: `${t.id}-${i + 1}`, title: `${app.subject} ${String(i + 1).padStart(3, '0')}${long ? ' cần kiểm tra lại số lượng, tình trạng và người nhận trước khi chuyển sang bước sau, mã LO-2026-12-CHI-NHANH-MIEN-TRUNG-0001' : ''}`, by: i % 3 ? 'nv.khac' : me, at, since: at + 0.1 * DAY, step,
         outcome: step < flow.steps.length ? 'open' : rejects ? 'rejected' : i % 13 === 11 ? 'cancelled' : 'approved',
         values: Object.fromEntries([...start, ...handled.flatMap((s) => inputs(s.id))].filter((f) => f.id !== 'title').map((f) => [f.id, valueOf(f, i, now)])),
         past: handled.map((s, k) => ({ at: at + (k + 1) * 0.02 * DAY, step: s.name, by: k % 2 ? 'nv.khac' : me })) }
@@ -166,7 +172,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       processDefinitionId: a.item.id, mode: step.kind === 'review' ? 'review' : 'staff', createTime: iso(c.since), title: c.title, initiator: c.by, aiVerdict: undefined, ownRequest: false, escalation: null, processKey: a.id, process: a.app.name,
       impactLevel: null, impactFailed: false, review: step.kind === 'review' } as TaskSummary })),
     requests: (): RequestListItem[] => apps.flatMap((a) => a.cases.filter((c) => c.by === me).slice(0, 4).map((c) => ({ owner: me, process_instance_id: c.id, process_key: a.id, title: c.title, created_at: iso(c.at), process: a.app.name, status: statusOf(a, c),
-      done: c.outcome !== 'open', running: false, comment: null, taskId: null, escalation: null, guidance: requestGuidance(c.outcome === 'open' ? {} : { endTime: iso(c.since), endActivityId: c.outcome === 'approved' ? 'end-approved' : 'end-rejected' }, { initiator: me }, null), revisions: [] }) as RequestListItem)),
+      done: c.outcome !== 'open', running: false, comment: null, taskId: null, escalation: null, guidance: requestGuidance(c.outcome === 'open' ? {} : { endTime: iso(c.since), endActivityId: { approved: 'end-approved', rejected: 'end-rejected', cancelled: null }[c.outcome] }, { initiator: me }, null, { hoSo: a.app.subject }, { hasIssue: false }), revisions: [] }) as RequestListItem)),
     processes: (): ProcessCatalogItem[] => manager ? [] : apps.map((a) => a.item),
     owns: (route: string, body: unknown): boolean => route === '/registers/so-mau/match' || route === '/workspaces' || route.startsWith('/workspaces/') || route.startsWith('/tasks/wt-') || (/^\/requests\/[\w-]+\/timeline$/.test(route) && !!caseOf(route.split('/')[2]!))
       || (['/requests', '/agent/preflight'].includes(route) && apps.some((a) => a.item.id === (body as { processId?: string } | undefined)?.processId)),
@@ -203,7 +209,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
         if (params.has('chuaRo') && sent.size === 1) throw apiError(502, { code: 'start-uncertain', message: 'Chưa xác nhận được đã gửi hay chưa. Gửi lại để kiểm tra, hệ thống không tạo trùng.' })
         // A register keeps its own values when a new case names a row it already has.
         const row = RECORDS[a.id] && KEPT.find((r) => r.code === values.assetCode)
-        return { process_instance_id: c.id, title: c.title, ...(row && { record: { code: row.code, created: false, differences: row.fields.title === c.title ? [] : [{ field: 'title', name: a.start[0]!.name, kept: row.fields.title, sent: c.title }] } }) }
+        return { process_instance_id: c.id, title: c.title, ...(row && { record: { code: row.code, created: false, differences: row.fields.title === c.title ? [] : [{ field: 'title', name: a.start[0]!.name }] } }) }
       }
       const [, , key, , id] = route.split('/').map(decodeURIComponent)
       const a = apps.find((x) => x.id === key)

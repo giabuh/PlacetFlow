@@ -4,6 +4,7 @@
 import type { ResolvedBlock, ResolvedPage } from '../../../../server/studio/app.ts'
 import type { RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
 import type { FormFieldView } from '../requests/Fields.vue'
+import { showValue } from './view.ts'
 import { photoKeys } from '../requests/device/capture.ts'
 
 type Item = { id: string | null; name?: string | null; required?: boolean }
@@ -19,6 +20,8 @@ export function arrange<T extends Item>(items: T[], fields: Named[], strict: boo
     ...items.filter((i) => i.id === null || (!known.has(i.id) && (!strict || i.required || PLATFORM.has(i.id))))]
 }
 
+// A day is stored as yyyy-mm-dd and read as dd/mm/yyyy, as the lists show it.
+const readable = <F extends Item>(f: F): F => { const { value } = f as { value?: unknown }; return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? { ...f, value: showValue('string', value) } : f }
 export function findBlock(blocks: ResolvedBlock[], type: ResolvedBlock['type']): ResolvedBlock | undefined {
   for (const b of blocks) {
     const found = b.type === type ? b : findBlock(b.children ?? [], type)
@@ -50,8 +53,8 @@ export function shapeStep<T extends TaskLike>(app: Pick<WorkspaceView, 'pages' |
   if (task.mode === 'supplement') return { page: found, task: shaped }
   const summary = findBlock(found.blocks, 'summary')
   const facts = <F extends Item>(list: F[]) => summary ? arrange(list, summary.fields ?? [], strict) : strict ? [] : list
-  if (task.details) shaped.details = facts(task.details)
-  if (task.staffData) shaped.staffData = task.staffData.map((s) => ({ ...s, fields: facts(s.fields) })).filter((s) => s.fields.length)
+  if (task.details) shaped.details = facts(task.details).map(readable)
+  if (task.staffData) shaped.staffData = task.staffData.map((s) => ({ ...s, fields: facts(s.fields).map(readable) })).filter((s) => s.fields.length)
   return { page: { ...found, blocks: without(found.blocks, 'summary') }, task: shaped, factsLast: factsLast(found.blocks) }
 }
 

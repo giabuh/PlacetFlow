@@ -148,7 +148,7 @@ async function finished() {
   closeCase()
   await load()
 }
-// Values the register kept instead of the ones just sent: shown until the sender has read them.
+// Columns where the register kept its own value instead of the one just sent: named until the sender has read them.
 const kept = ref<RecordResult['differences']>([])
 watch(key, () => { kept.value = [] })
 function created(differences: RecordResult['differences']) {
@@ -180,7 +180,8 @@ useModal(dialog, { box, close: () => { if (!props.busy) closeCase() } })
 </script>
 
 <template>
-  <div ref="root" class="min-w-0">
+  <!-- The floating assistant stands in the corner: the last button must be able to scroll clear of it. -->
+  <div ref="root" class="min-w-0 pb-16">
     <Gone v-if="failed?.gone" title="Không mở được ứng dụng này" text="Ứng dụng không còn hoạt động, hoặc bạn không có quyền dùng." back="Về cổng ứng dụng" @back="navigate('home')" />
     <Gone v-else-if="failed && !app" title="Chưa tải được ứng dụng" :text="failed.message" back="Về cổng ứng dụng" retry :busy="loading" @retry="load" @back="navigate('home')" />
     <p v-else-if="!app" role="status" class="rounded-card border border-ash bg-canvas p-4.5 text-body text-fog">Đang mở ứng dụng…</p>
@@ -190,8 +191,7 @@ useModal(dialog, { box, close: () => { if (!props.busy) closeCase() } })
         <UiButton size="sm" class="mt-2" :disabled="loading" @click="load">Thử lại</UiButton>
       </UiAlert>
       <UiAlert v-if="kept.length" tone="wait" class="mb-4">
-        <p>Đã gửi. Sổ dữ liệu đã có thông tin này nên giữ giá trị cũ:</p>
-        <ul class="mt-1 list-disc pl-5"><li v-for="d in kept" :key="d.field" class="wrap-anywhere">{{ d.name }}: giữ “{{ d.kept }}”, bạn gửi “{{ d.sent }}”</li></ul>
+        <p class="wrap-anywhere">Đã gửi. Sổ dữ liệu đã có mã này với nội dung khác nên giữ nội dung cũ ở: {{ kept.map((d) => d.name).join(', ') }}.</p>
         <UiButton size="sm" class="mt-2" @click="kept = []">Đã hiểu</UiButton>
       </UiAlert>
       <div v-if="!(caseId && surface === 'page') && (tabs.length > 1 || offersCreate || editor || page?.id !== home?.id)" class="mb-4 flex flex-wrap items-center gap-2">

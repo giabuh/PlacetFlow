@@ -61,7 +61,7 @@ const open = (id: string) => page.value.data.act({ kind: 'record', id })
         <UiButton v-else-if="page.app.canStart && (block.scope ?? 'all') !== 'done'" size="sm" class="mt-3" @click="page.data.act({ kind: 'create' })">{{ page.app.create }}</UiButton>
       </template>
       <component :is="VIEWS[view]" :found="found!" :fields="fields" :stages="stage ? [stage] : block.stages" :searching="!!q" @open="open" />
-      <p v-if="found!.truncated || (!paged && found!.total > found!.rows.length)" class="border-t border-ash px-4.5 py-3 text-small text-amber">
+      <p v-if="!paged && found!.total > found!.rows.length" class="border-t border-ash px-4.5 py-3 text-small text-amber">
         Danh sách quá dài nên chưa hiện hết. Hãy tìm theo tên hoặc lọc theo bước để thấy phần còn lại.
       </p>
       <nav v-if="paged && found!.total > size" aria-label="Phân trang" class="flex flex-wrap items-center justify-between gap-3 border-t border-ash px-4.5 py-3">
@@ -72,5 +72,9 @@ const open = (id: string) => page.value.data.act({ kind: 'record', id })
         </span>
       </nav>
     </BlockState>
+    <!-- The server searches and filters only what it read, so an empty answer needs this too. -->
+    <p v-if="found?.truncated" class="border-t border-ash px-4.5 py-3 text-small text-amber">
+      Danh sách này chỉ gồm những {{ subject }} mới nhất. Tìm hay lọc cũng không thấy những {{ subject }} cũ hơn.
+    </p>
   </BlockCard>
 </template>

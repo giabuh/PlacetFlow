@@ -53,3 +53,10 @@ test('only a staff step hides what its page leaves out: a supplement or a review
   const formOf = (mode: string) => shapeStep({ pages: [p], definition: 'd:2' }, { id: 'mot', name: 'Một' }, { ...task, mode }).task.form.map((f) => f.id)
   assert.deepEqual([formOf('staff'), formOf('supplement'), formOf('review')], [['y'], ['y', 'x'], ['y', 'x']])
 })
+
+test('a day reads the same on the page of a step as in the lists', () => {
+  const p = page('p', 'step', [{ id: 's', type: 'summary', fields: [field('a')] }, { id: 'f', type: 'form', fields: [] }], 'mot')
+  const details = [{ id: 'a', name: 'a', value: '2026-12-28' }]
+  const { task: shaped } = shapeStep({ pages: [p], definition: 'd:1' }, { id: 'mot', name: 'Một' }, { processDefinitionId: 'd:1', mode: 'staff', form: [], details })
+  assert.deepEqual(shaped.details, [{ id: 'a', name: 'a', value: '28/12/2026' }])
+})

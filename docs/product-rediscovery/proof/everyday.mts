@@ -70,6 +70,39 @@ try {
     await page.getByText(/Không tìm thấy việc phù hợp/).waitFor() // this mock account has no process either, so no application is known
     await check('everyday-empty-' + width)
 
+    // Nothing sent and no enrollment application: the words of the application, no account code.
+    await open('nv&empty=1', 'de-nghi')
+    await page.getByText(/^Bạn chưa gửi .+ nào\.$/).waitFor()
+    await page.waitForTimeout(300)
+    assert.equal(await page.getByText(/Mã tài khoản/).count(), 0)
+    await check('everyday-mine-empty-' + width)
+    await open('nv&empty=1', 'quy-trinh')
+    await page.locator('main').waitFor()
+    await page.waitForTimeout(300)
+    await check('everyday-catalog-empty-' + width)
+    // With one in use the code is there before anything was sent.
+    await open('nv&intake=1', 'de-nghi')
+    await page.getByText(/Mã tài khoản/).click()
+    await page.getByRole('button', { name: 'Sao chép mã' }).waitFor()
+    await check('everyday-mine-code-' + width)
+
+    // Long names and long lists.
+    for (const [flag, screens] of Object.entries({ long: ['viec', 'viec?quy-trinh=nhap-kho', 'quy-trinh', 'de-nghi', 'de-nghi/nhap-kho-1', 'bang-cong-viec', 'bang-cong-viec?mot=nhap-kho'], many: ['viec', 'de-nghi', 'bang-cong-viec'] })) {
+      for (const [i, path] of screens.entries()) {
+        await open('nv&' + flag + '=1', path)
+        await page.locator('.task-open:visible, [id^="case-"]:visible, [id^="app-"]:visible, #track-open-app:visible, main li:visible').first().waitFor()
+        await check('everyday-' + flag + '-' + i + '-' + width)
+      }
+    }
+
+    // A failed load says so.
+    for (const [name, failing, path] of [['tasks', '/tasks', 'viec'], ['catalog', '/processes', 'quy-trinh'], ['mine', '/requests', 'de-nghi'], ['history', '/studio/mine', 'de-nghi'], ['track', '/requests/nhap-kho-1/timeline', 'de-nghi/nhap-kho-1']]) {
+      await open('nv&fail=' + failing, path!)
+      await page.getByText(/Lỗi thử nghiệm|Chưa tải được/).first().waitFor()
+      if (name === 'tasks' || name === 'mine') await page.getByText(/^Chưa tải được danh sách/).waitFor() // not "nothing is waiting"
+      await check('everyday-error-' + name + '-' + width)
+    }
+
     // A process that declares no workspace: no trace of applications.
     await open('sv', 'de-nghi')
     await page.locator('[id^="case-"]').first().waitFor()

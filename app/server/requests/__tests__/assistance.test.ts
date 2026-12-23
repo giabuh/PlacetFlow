@@ -58,7 +58,11 @@ test('an approved end reads approved whatever its suffix; with no issue step it 
   const plain = requestGuidance(ended('end-approved-2'), {}, null, undefined, { hasIssue: false })
   assert.deepEqual({ nextAction: plain.nextAction, label: plain.label }, { nextAction: 'done', label: 'Đã duyệt' })
   assert.match(plain.summary, /đã được duyệt/)
-  assert.match(requestGuidance(ended('end-other'), {}, null, undefined, { hasIssue: false }).summary, /chưa ghi nhận/)
+  for (const history of [ended('end-other'), { endTime: '2026-11-05T00:00:00Z', endActivityId: null }]) {
+    const { summary, nextAction } = requestGuidance(history, {}, null)
+    assert.match(summary, /^Hồ sơ đã hủy, không có quyết định/)
+    assert.equal(nextAction, 'done')
+  }
 })
 
 const reviseProps: FormProperty[] = [

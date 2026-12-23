@@ -30,7 +30,8 @@ type TaskRow = Omit<TaskSummary, 'title' | 'initiator' | 'aiVerdict'> & { title?
 type HandledRow = Omit<HandledRequestItem, 'title' | 'issueError'> & { title?: string; issueError?: string | null }
 type GoiYViecHint = { cau: string; nhan: string }
 
-const props = defineProps({ tasks: { type: Array as PropType<TaskRow[]>, required: true }, handled: { type: Array as PropType<HandledRow[]>, required: true }, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
+const props = defineProps({ tasks: { type: Array as PropType<TaskRow[]>, required: true }, handled: { type: Array as PropType<HandledRow[]>, required: true }, busy: String, callApi: { type: Function as PropType<CallApi>, default: api },
+  loaded: { type: Boolean, default: true } }) // false: the list has not arrived, so nothing may be said about it
 // The assistant reads this list as "this page" while it is open.
 onMounted(() => datTrang({ loai: 'hop-viec' }))
 onBeforeUnmount(() => roiTrang({ loai: 'hop-viec' }))
@@ -141,7 +142,7 @@ const handledColumns = [
         </template>
       </nav>
       <UiTable :columns="[]" :rows="shown"
-        :empty="busy ? 'Đang tải…' : scope && !query.trim() && filterCount === 1 ? `Không có ${noun} nào đang chờ bạn.` : query.trim() || filterCount ? 'Không tìm thấy việc phù hợp. Thử đổi từ khóa hoặc bỏ bộ lọc.' : 'Không có việc nào đang chờ bạn.'">
+        :empty="busy ? 'Đang tải…' : !loaded ? 'Chưa tải được danh sách. Bấm Làm mới để thử lại.' : scope && !query.trim() && filterCount === 1 ? `Không có ${noun} nào đang chờ bạn.` : query.trim() || filterCount ? 'Không tìm thấy việc phù hợp. Thử đổi từ khóa hoặc bỏ bộ lọc.' : 'Không có việc nào đang chờ bạn.'">
         <template #toolbar>
           <div class="flex w-full items-center gap-2 sm:w-auto sm:flex-1">
             <label class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-input border border-smoke bg-canvas px-3 focus-within:border-blue focus-within:shadow-focus sm:max-w-md">

@@ -142,7 +142,8 @@ async function fixture(t: TestContext, options: Partial<WorkflowState> = {}) {
         const id = new URLSearchParams(path.split('?')[1]).get('processInstanceId')!
         return { data: Object.entries(state.variablesByProcess?.[id] ?? state.vars).map(([name, value]) => ({ variable: { name, value } })) }
       }
-      if (path === '/workflow/query/tasks') return { data: (state.queryTasks ?? []).slice((opts.body!.start as number) ?? 0, ((opts.body!.start as number) ?? 0) + ((opts.body!.size as number) ?? Infinity)) }
+      // Tasks made at the same moment have no order of their own: the real engine may answer the next page differently.
+      if (path === '/workflow/query/tasks') return { data: (opts.body!.start ? (state.queryTasks ?? []).toReversed() : state.queryTasks ?? []).slice((opts.body!.start as number) ?? 0, ((opts.body!.start as number) ?? 0) + ((opts.body!.size as number) ?? Infinity)) }
       if (path.startsWith('/data/documents?')) return state.ledger ?? []
       if (path.startsWith('/data/document_events?')) return state.docEvents ?? []
       if (path === '/data/dinh_muc_con_lai') return state.quotas ?? []
@@ -682,6 +683,17 @@ test('a second click on an approval that already went through says it was handle
     if (path === '/workflow/runtime/tasks/t1' && gone) throw Object.assign(new HttpError(404, 'Nền tảng từ chối yêu cầu'), { detail: 'GET /x -> 404 {}' })
   }
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 409)
+  // As a real Flowable 7.1 on PostgreSQL words the same race when the other decision ended the case.
+  gone = false
+  state.route = (path, opts) => {
+    if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') {
+      gone = true
+      throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /x -> 500 {"message":"Internal server error","exception":"\\n### Error updating database.  Cause: org.postgresql.util.PSQLException: ERROR: insert or update on table \\"act_ru_task\\" violates foreign key constraint \\"act_fk_task_exe\\"' })
+    }
+    if (path === '/workflow/runtime/tasks/t1' && gone) throw Object.assign(new HttpError(404, 'Nền tảng từ chối yêu cầu'), { detail: 'GET /x -> 404 {}' })
+  }
+  const lost = await call('/api/tasks/t1', { values: { decision: 'duyet' } })
+  assert.deepEqual([lost.statusCode, lost.json().code], [409, 'TASK_CLOSED'])
   state.route = (path, opts) => {
     if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /x -> 500 {"exception":"out of memory"}' })
   }
@@ -1658,6 +1670,17 @@ test('request lists read every approved and rejected end id, and guide an approv
 test('the timeline of a request ending at end-approved-2 reads approved', async (t) => {
   const { call } = await fixture(t, { histories: { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', endTime: '2026-10-31T02:00:00.000Z', endActivityId: 'end-approved-2' } } })
   assert.equal((await call('/api/requests/p1/timeline', undefined, 'GET')).json().status, 'Đã duyệt')
+})
+
+test('a request removed or withdrawn before anyone decided reads cancelled in the list and in its timeline, with no refused step', async (t) => {
+  const { call } = await fixture(t, { requests: [{ id: 1, process_instance_id: 'p1' }],
+    histories: { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', endTime: '2026-10-31T02:00:00.000Z', endActivityId: null } } })
+  const [row] = (await call('/api/requests', undefined, 'GET')).json()
+  assert.deepEqual([row.status, row.done], ['Đã hủy', true])
+  assert.match(row.guidance.summary, /đã hủy/)
+  const timeline = (await call('/api/requests/p1/timeline', undefined, 'GET')).json()
+  assert.equal(timeline.status, 'Đã hủy')
+  assert.deepEqual(timeline.steps, [])
 })
 
 test('history variable reads ask for up to 1000', async (t) => {

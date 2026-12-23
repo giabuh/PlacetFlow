@@ -266,7 +266,7 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
   if (get && route === '/tasks') return [...list(workspaces.tasks()), ...state.tasks]
   if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())
   if (get && route === '/insights/processes') return list(F.insightProcesses(who))
-  if (get && route === '/operations') return list([...F.operations(who), ...figures.operations()])
+  if (get && route === '/operations') return list([...(params.has('ungdung') ? [] : F.operations(who)), ...figures.operations()])
   if (get && /^\/operations\/[\w-]+$/.test(route)) {
     const key = route.split('/')[2]
     const own = figures.board(key)

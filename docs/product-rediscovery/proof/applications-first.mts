@@ -6,14 +6,14 @@ import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
 const errors: string[] = []
-const url = (as: string, path = '') => `http://127.0.0.1:${process.env.VITE_PORT || '5196'}/?as=${as}&instant#/${path}`
+const url = (as: string, path = '', count?: number) => `http://127.0.0.1:${process.env.VITE_PORT || '5196'}/?as=${as}&instant${count === undefined ? '' : '&ungdung=' + count}#/${path}`
 
 async function at(width: number) {
   const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
   page.on('pageerror', (e: Error) => errors.push(e.message))
   page.setDefaultTimeout(15000)
   // A new account needs a new document, not only a new hash.
-  const open = async (as: string, path = '') => { await page.goto('about:blank'); await page.goto(url(as, path)) }
+  const open = async (as: string, path = '', count?: number) => { await page.goto('about:blank'); await page.goto(url(as, path, count)) }
   const shot = async (name: string) => {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} is wider than ${width}px`)
     if (process.env.CAPTURE_DIR) await page.screenshot({ path: `${process.env.CAPTURE_DIR}/${name}-${width}.png`, fullPage: true })
@@ -82,6 +82,32 @@ try {
     await shot('administration')
     await page.getByRole('button', { name: /^Giao diện/ }).locator('visible=true').first().click()
     await page.waitForURL(/xem=giao-dien/)
+
+    // The same screens for someone with no application, one, and many.
+    for (const count of [0, 1, 15]) {
+      const seen = (text: string | RegExp) => page.getByText(text).locator('visible=true').first().waitFor()
+      await open('nv', '', count)
+      if (count) await page.locator('[id^=app-main-]').first().waitFor()
+      else await seen('Bạn chưa có ứng dụng nào')
+      assert.equal(await page.locator('[id^=app-main-]').count(), Math.min(count, 9))
+      await shot(`portal-${count}`)
+      await open('ql', 'tong-quan', count)
+      await seen(count ? /đang chạy/i : 'Bạn chưa phụ trách ứng dụng nào')
+      await shot(`overview-${count}`)
+      await open('ql', 'van-hanh', count)
+      await seen(count ? /đang mở/ : 'Bạn chưa theo dõi ứng dụng nào')
+      await shot(`operations-${count}`)
+      await open('ql', 'quan-ly', count)
+      await seen(count ? 'Trang tạo sẵn' : 'Chưa có ứng dụng nào')
+      await shot(`administration-${count}`)
+      await open('nv', 'de-nghi', count)
+      await page.locator('main h1').waitFor({ state: 'attached' })
+      await page.waitForLoadState('networkidle')
+      await page.keyboard.press('Control+k')
+      await page.getByRole('option').first().waitFor()
+      if (process.env.CAPTURE_DIR) await page.screenshot({ path: `${process.env.CAPTURE_DIR}/search-${count}-${width}.png` })
+      await page.keyboard.press('Escape')
+    }
     await page.close()
   }
   assert.deepEqual(errors, [])

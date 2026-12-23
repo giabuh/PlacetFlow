@@ -29,6 +29,10 @@ const apps = useApplications(() => props.processes, () => props.tasks)
 const app = computed(() => apps.value.get(single.value ?? ''))
 const mine = computed(() => single.value ? props.requests.filter(r => r.process_key === single.value) : [])
 const waiting = computed(() => board.value.groups.reduce((count, group) => count + group.items.length, 0))
+// A long group opens a page at a time; the open task always stays in it, so closing it can put the focus back.
+const PAGE = 20
+const limit = ref<Record<string, number>>({})
+const rowsOf = (g: { key: string; items: WorkItem[] }) => g.items.slice(0, Math.max(limit.value[g.key] ?? PAGE, g.items.findIndex(r => r.id === route.value.query.viec) + 1))
 const list = ref<HTMLElement | null>(null)
 function open(row: WorkItem) {
   navigate('workbench', {}, { ...filters.value, viec: row.id })
@@ -57,10 +61,10 @@ watch([() => selected.value?.id, mode], async () => {
 <template>
   <div class="min-w-0 space-y-4">
     <div v-if="!selected" class="flex flex-wrap items-center justify-between gap-3">
-      <button type="button" class="inline-flex min-h-10 cursor-pointer items-center gap-2 text-body font-medium text-blue-deep hover:underline"
+      <button type="button" class="inline-flex min-h-10 min-w-0 cursor-pointer text-left items-center gap-2 text-body font-medium text-blue-deep hover:underline"
         :disabled="!!busy" @click="navigate(source, {}, source === 'operations' ? { 'quy-trinh': single } : {})">
-        <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
-        Về {{ source === 'operations' ? 'vận hành' : source === 'home' ? 'trang chính' : source === 'catalog' ? 'danh mục' : t('hopViec') }}
+        <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+        <span class="min-w-0 wrap-anywhere">Về {{ source === 'operations' ? 'vận hành' : source === 'home' ? 'trang chính' : source === 'catalog' ? 'danh mục' : t('hopViec') }}</span>
       </button>
       <div class="flex flex-wrap items-center gap-3">
       <a v-if="app" id="open-app" :href="routeOf('app', { key: app.key })" class="shrink-0 text-small font-semibold text-blue-deep underline underline-offset-2">Mở ứng dụng</a>
@@ -74,7 +78,7 @@ watch([() => selected.value?.id, mode], async () => {
       <div v-if="!selected || mode !== 'page'" ref="list" tabindex="-1" aria-label="Danh sách công việc"
         class="min-w-0 space-y-4" :class="selected && mode === 'panel' ? 'hidden lg:block lg:w-64 lg:shrink-0' : 'w-full'">
         <p v-if="!loaded || !waiting" role="status" class="rounded-card border border-ash bg-canvas p-5 text-body text-steel">
-          {{ !loaded ? 'Đang tải công việc…' : app ? `Không có ${nounOf(app, t('hoSo'))} nào đang chờ bạn.` : single ? `Bạn không có việc đang chờ trong ${t('quyTrinh')} này.` : 'Bạn chưa có việc nào đang chờ.' }}
+          {{ !loaded ? (busy ? 'Đang tải công việc…' : 'Chưa tải được danh sách. Bấm Làm mới để thử lại.') : app ? `Không có ${nounOf(app, t('hoSo'))} nào đang chờ bạn.` : single ? `Bạn không có việc đang chờ trong ${t('quyTrinh')} này.` : 'Bạn chưa có việc nào đang chờ.' }}
         </p>
         <template v-for="g in board.groups" :key="g.key">
           <UiPanel v-if="g.items.length" :title="single ? 'Cần bạn xử lý' : g.title" flush>
@@ -83,7 +87,7 @@ watch([() => selected.value?.id, mode], async () => {
               <span class="text-small text-steel tabular-nums">{{ g.items.length }} việc</span>
             </template>
             <ul class="divide-y divide-ash">
-              <li v-for="row in g.items" :key="row.id">
+              <li v-for="row in rowsOf(g)" :key="row.id">
                 <button type="button" :disabled="!!busy || !!selected" :aria-current="selected?.id === row.id ? 'true' : undefined" :data-job="row.id"
                   class="flex w-full min-w-0 cursor-pointer items-center justify-between gap-3 px-4.5 py-4 text-left text-body wrap-anywhere enabled:hover:bg-paper disabled:cursor-default"
                   :class="selected?.id === row.id && 'bg-blue-tint'" @click="open(row)">
@@ -99,12 +103,15 @@ watch([() => selected.value?.id, mode], async () => {
                 </button>
               </li>
             </ul>
+            <div v-if="rowsOf(g).length < g.items.length" class="border-t border-ash px-4.5 py-3">
+              <UiButton :id="`more-${g.key}`" size="sm" @click="limit[g.key] = rowsOf(g).length + PAGE">Hiện thêm {{ Math.min(PAGE, g.items.length - rowsOf(g).length) }} việc</UiButton>
+            </div>
           </UiPanel>
         </template>
-        <UiPanel v-if="!selected && mine.length" :title="T('deNghi') + ' của tôi'" flush>
+        <UiPanel v-if="!selected && mine.length" :title="(app?.subject || T('deNghi')) + ' của tôi'" flush>
           <ul class="divide-y divide-ash">
             <li v-for="r in mine" :key="r.process_instance_id">
-              <a :href="routeOf('track', { id: r.process_instance_id }, { mot: single, tu: source })" class="flex flex-wrap justify-between gap-2 px-4.5 py-4 text-body hover:bg-paper">
+              <a :href="app?.open ? routeOf('appCase', { key: app.key, id: r.process_instance_id }) : routeOf('track', { id: r.process_instance_id }, { mot: single, tu: source })" class="flex flex-wrap justify-between gap-2 px-4.5 py-4 text-body hover:bg-paper">
                 <span class="min-w-0 font-semibold text-blue-deep wrap-anywhere">{{ r.title }}</span>
                 <span class="text-small text-steel wrap-anywhere">{{ r.status }}</span>
               </a>

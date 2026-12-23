@@ -111,9 +111,9 @@ test('sending again after an uncertain answer repeats the same request; the next
   let fail = true
   const { m, route } = await open('#/ung-dung/nhap-kho/create', { '/requests': () => {
     if (fail) throw apiError(502, { code: 'start-uncertain', message: 'Chưa rõ đã tạo hay chưa' })
-    return { process_instance_id: 'pi-9', record: { code: 'KH-1', created: false, differences: [{ field: 'title', name: 'Tên', kept: 'Bình', sent: 'An' }] } }
+    return { process_instance_id: 'pi-9', record: { code: 'KH-1', created: false, differences: [{ field: 'title', name: 'Tên khách' }] } }
   } }, { processes }, sent)
-  const send = async () => { await m.press('Gửi đề nghị'); for (let i = 0; i < 5; i++) await m.settle() }
+  const send = async () => { await m.press('Tạo phiếu nhập'); for (let i = 0; i < 5; i++) await m.settle() }
   await send()
   assert.equal(route.value.name, 'appPage', 'the form stays')
   fail = false
@@ -121,7 +121,7 @@ test('sending again after an uncertain answer repeats the same request; the next
   assert.match(String(sent[0]!.requestId), /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
   assert.equal(sent[1]!.requestId, sent[0]!.requestId)
   assert.equal(route.value.name, 'app')
-  assert.ok(m.text.includes('Bình') && m.text.includes('An'))
+  assert.ok(m.text.includes('giữ nội dung cũ') && m.text.includes('Tên khách'))
   route.value = parseRoute('#/ung-dung/nhap-kho/create')
   for (let i = 0; i < 3; i++) await m.settle()
   await send()

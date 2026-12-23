@@ -15,6 +15,13 @@ test('student sees only the work group, with "Cần bổ sung" instead of the re
   assert.deepEqual(groups[0].items.find((i) => i.id === 'catalog'), { id: 'catalog', title: 'Danh mục quy trình', icon: 'library-big', count: 2 })
 })
 
+test('someone without a reviewing role who holds steps to do reads "Hộp việc": nothing of theirs was sent back', () => {
+  const ctx = { roles: ['nhan-vien'], reviewer: false, works: true, taskCount: 3, hasInsights: false }
+  assert.equal(navGroups(ctx)[0].items.find((i) => i.id === 'tasks')!.title, 'Hộp việc')
+  assert.equal(searchItems(ctx).find((i) => i.id === 'tasks')!.title, 'Hộp việc')
+  assert.ok(!navGroups(ctx)[0].items.some((i) => i.id === 'overview'), 'it opens no page')
+})
+
 test('canReview: a role with a department reviews, read from the role list, so any organization\'s own roles work', () => {
   const catalog = [{ ma: 'ke-toan', phong_ban: 'Phòng Kế toán' }, { ma: 'nhan-vien', phong_ban: '' }, { ma: 'quan-tri-he-thong', phong_ban: '' }]
   assert.equal(canReview(['nhan-vien'], catalog), false)

@@ -33,6 +33,7 @@ export function requestGuidance(history: { endTime?: string | null; endActivityI
   }
   if (history.endTime) {
     const outcome = outcomeOf(history.endActivityId)
+    if (outcome === 'cancelled') return { summary: `${T(terms, 'hoSo')} đã hủy, không có quyết định nào.`, nextAction: 'done', label: 'Đã hủy' }
     if (outcome === 'approved' && vars.documentId) return {
       summary: `${T(terms, 'vanBan')} đã được cấp. Bạn có thể xem và tải trên trang theo dõi ${t(terms, 'hoSo')}.`, nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}`,
     }

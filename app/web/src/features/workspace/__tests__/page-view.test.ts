@@ -67,7 +67,7 @@ test('an empty application offers the first case, and a cut list says it is cut'
   m.unmount()
   const some = await sampleData(app(page([]))).records({})
   const cut = await mount(page([{ id: 'r', type: 'records' }]), { records: async () => ({ ...some, truncated: true }) })
-  assert.ok(cut.text.includes('chưa hiện hết'))
+  assert.ok(cut.text.includes('mới nhất'))
   cut.unmount()
 })
 
@@ -120,4 +120,19 @@ test('a chart and a sum ask the server to count, once each, and say when it coul
   const groups = await good.measure({ by: 'stage' })
   assert.deepEqual([groups.count, groups.groups.reduce((n, g) => n + g.count, 0), groups.groups[0]!.key], [groups.count, groups.count, 'mot'])
   assert.equal((await good.measure({ sum: 'kg' })).sum, (await good.records({ limit: 200 })).rows.reduce((n, r) => n + Number(r.values.kg), 0))
+})
+
+test('when the server only read the newest cases, the list says older ones are missing, also after a search that found nothing', async () => {
+  const good = sampleData(app(page([])))
+  let none = false
+  const m = await mount(page([{ id: 'r', type: 'records' }]), { records: async (q) => ({ ...await good.records(q), ...(none && { rows: [], total: 0 }), truncated: true }) })
+  await m.settle()
+  assert.ok(m.text.includes('chỉ gồm những kiện hàng mới nhất') && m.text.includes('Tìm hay lọc cũng không thấy'))
+  assert.ok(!m.text.includes('để thấy phần còn lại'))
+  none = true
+  const select = m.find((p) => p['aria-label'] === 'Lọc theo bước')!
+  ;(select.props.onChange as (e: unknown) => void)({ target: { value: 'mot' } })
+  await m.settle()
+  assert.ok(m.text.includes('Không có kiện hàng nào khớp') && m.text.includes('chỉ gồm những kiện hàng mới nhất'))
+  m.unmount()
 })

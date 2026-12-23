@@ -3,7 +3,7 @@
 import type { AdminProcessRow } from '../../../../server/workflow/types.ts'
 import { studioKey } from '../../../../server/studio/workspace.ts'
 
-export type StudioRow = { id: string; name: string | null; kind: string; active: number | null; revision: number; pages: number }
+export type StudioRow = { id: string; name: string | null; kind: string; active: number | null; revision: number; pages: number; edited: boolean }
 // pages: arranged by hand, null when the row is a plain process. draft: nobody can use it yet.
 export type AdminRow = Omit<AdminProcessRow, 'name' | 'version' | 'deployedAt'> & {
   name?: string; version: number | null; deployedAt: string | null; pages: number | null; draft: boolean; studio?: StudioRow
@@ -22,7 +22,7 @@ export function adminRows(deployed: AdminProcessRow[], studio: StudioRow[]): Adm
 export function releaseOf({ draft, studio, version }: AdminRow): string {
   if (draft) return 'Bản nháp, chưa xuất bản'
   if (!studio) return `Bản ${version}`
-  return `Bản ${studio.active}` + (studio.active === studio.revision ? '' : ' · có bản nháp mới hơn')
+  return `Bản ${studio.active}` + (studio.edited ? ' · có bản nháp mới hơn' : '')
 }
 
 // The administrator's own application opens from its draft, everything else from what is deployed.
