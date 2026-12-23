@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// What one block uses, makes and where it goes next, as label/value rows: the hover card reads the short form, the side panel
-// the full one (spec 2026-11-11 §2.3). A row with nothing to say is left out, never invented.
+// What one block uses, makes and where it goes next, as label/value rows: a hover card, and the head of the side panel (spec
+// 2026-11-11 §2.3). A row with nothing to say is left out, never invented.
 import { KIND_FAMILY, titleOf } from './blocks.ts'
 import { portsOf } from './contract.ts'
 import { blockData, isSystem, labelOf } from './data-view.ts'
@@ -48,12 +48,12 @@ export function groupLabels(labels: string[]): string[] {
   return [...groups].map(([source, { n }]) => (n > 1 ? `${source} (${n} mục)` : source))
 }
 
-const chips = (label: string, list: string[], full: boolean): BlockFactRow | null => {
+const chips = (label: string, list: string[]): BlockFactRow | null => {
   const all = [...new Set(list)]
-  return all.length ? { label, chips: full ? all : all.slice(0, MAX_CHIPS), more: full ? 0 : Math.max(0, all.length - MAX_CHIPS) } : null
+  return all.length ? { label, chips: all.slice(0, MAX_CHIPS), more: Math.max(0, all.length - MAX_CHIPS) } : null
 }
 
-export function blockFacts(node: CanvasNode, graph: CanvasGraph, { catalog, dataMap = {}, findings = [] }: { catalog: CanvasCatalog; dataMap?: CanvasDataMap; findings?: CanvasFinding[] }, { full = false }: { full?: boolean } = {}): BlockFacts {
+export function blockFacts(node: CanvasNode, graph: CanvasGraph, { catalog, dataMap = {}, findings = [] }: { catalog: CanvasCatalog; dataMap?: CanvasDataMap; findings?: CanvasFinding[] }): BlockFacts {
   const mine = findings.filter((f) => f.node === node.id)
   const bad = mine.filter((f) => f.severity === 'error')
   const first = bad[0] ?? mine[0]
@@ -98,8 +98,8 @@ export function blockFacts(node: CanvasNode, graph: CanvasGraph, { catalog, data
       break
     case 'rule': {
       const table = graph.tables.find((x) => x.key === (props as RuleNode['props']).table)
-      add(chips('DÙNG', groupLabels(named(used.uses)), full))
-      add(chips('RA', named(used.produces), full))
+      add(chips('DÙNG', groupLabels(named(used.uses))))
+      add(chips('RA', named(used.produces)))
       ports()
       if (table) facts.meta = `${rulesOf(table).length} quy tắc`
       break
@@ -110,8 +110,8 @@ export function blockFacts(node: CanvasNode, graph: CanvasGraph, { catalog, data
       break
     case 'lookup': {
       const sources = (byOrder(graph.lookups) as CanvasLookup[]).map((l) => sourceLabel(ctx, l.view))
-      add(chips('NGUỒN', sources, full))
-      add(chips('LẤY', named(used.produces).filter((l) => !FOUND.test(l)).map((l) => l.split(' · ').pop()!), full))
+      add(chips('NGUỒN', sources))
+      add(chips('LẤY', named(used.produces).filter((l) => !FOUND.test(l)).map((l) => l.split(' · ').pop()!)))
       ports()
       if (sources.length) facts.meta = `${new Set(sources).size} nguồn`
       break

@@ -7,7 +7,6 @@ import { newBlockOps, newGraph } from '../model/blocks.ts'
 import { applyOps } from '../model/ops.ts'
 import { dataMapOf } from '../../../../../server/canvas/flow.ts'
 import { availableVars } from '../model/sentences.ts'
-import { approvalSentence } from '../model/summary.ts'
 import { labels, shown } from './pick.ts'
 import type { CanvasCheckCtx } from '../../../../../server/canvas/types.ts'
 import type { ApprovalNode, CanvasGraph, CanvasNode, CanvasOutputValue, GraphOp, NodeKind, StartNode } from '../model/types.ts'
@@ -59,7 +58,6 @@ test('ApprovalForm: the chosen result is shown by its name', async () => {
   assert.ok(form.el('i-who-result-out'))
   assert.match(shown(form, 'i-who-result-out'), /^Cấp duyệt · /)
   assert.deepEqual((await labels(form, 'i-who-result-out')).length, 1)
-  assert.match(approvalSentence(node, g, CATALOG), /^Người theo Cấp duyệt duyệt/)
 })
 
 test('CondEditor: a stored value outside the choices is shown as deleted with a message', async () => {

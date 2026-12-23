@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 // What each block card shows (up to 4 summary lines) and the card size (the body size of the block).
-import { DECISION_ORDER } from './contract.ts'
 import { sentenceOf, rulesOf } from './sentences.ts'
 import { roleNamer } from './managers.ts'
 import { valueOfCell } from './output-values.ts'
@@ -106,15 +105,6 @@ export const cardSize: (node: CanvasNode, graph?: CanvasGraph, catalog?: CanvasC
 // Who approves, as one phrase ('' when nobody is chosen).
 export const whoOf = ({ props }: { props: { groupFrom?: string | null; groups?: string[] | null } }, graph: CanvasGraph, catalog: CanvasCatalog): string => (props.groupFrom ? `Người theo ${labelsOf(graph, labelCtx(catalog))(props.groupFrom)}`
   : (props.groups ?? []).map(roleNamer(catalog.roles)).join(', '))
-
-// §13.5: who approves, by when, and which decisions they may take, in one sentence.
-export function approvalSentence(node: ApprovalNode | ApprovalTaskNode, graph: CanvasGraph, catalog: CanvasCatalog): string {
-  const { props } = node
-  const who = whoOf(node, graph, catalog)
-  const han = node.timer ? `, ${hanOf(node.timer.duration).replace(/^Hạn/, 'hạn')}` : ''
-  const chosen = DECISION_ORDER.filter((d) => (props.decisions ?? ['duyet']).includes(d)).map((d) => DECISION[d]).join(', ')
-  return `${who ? `${who} duyệt${han}` : `Chưa chọn ai duyệt${han}`}. Được chọn: ${chosen}.${readsText(node) && ` ${readsText(node)}.`}`
-}
 
 export type DetailMode = 'auto' | 'compact' | 'detail'
 export const detailMode = (stored: unknown): DetailMode => stored === 'compact' || stored === 'detail' ? stored : 'auto'

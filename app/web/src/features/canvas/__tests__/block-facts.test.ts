@@ -28,7 +28,7 @@ const dataMap: CanvasDataMap = {
   hs_ten: { producers: ['lk'], users: ['rl'], personal: true }, hs_ma: { producers: ['lk'], users: [], personal: false }, hs_found: { producers: ['lk'], users: ['br'], personal: false },
   cap: { producers: ['rl'], users: [], personal: false }, decision: { producers: ['ap'], users: [], personal: false },
 }
-const facts = (id: string, extra: Record<string, unknown> = {}, opts?: { full?: boolean }) => blockFacts(G.nodes.find((n) => n.id === id)!, G, { catalog: CATALOG, dataMap, findings: [], ...extra }, opts)
+const facts = (id: string, extra: Record<string, unknown> = {}) => blockFacts(G.nodes.find((n) => n.id === id)!, G, { catalog: CATALOG, dataMap, findings: [], ...extra })
 const row = (f: BlockFacts, label: string) => f.rows.find((r) => r.label === label || r.word === label)!
 
 test('groupLabels reads one source once, two columns of it as a count, and drops the found flag', () => {
@@ -92,8 +92,6 @@ test('a row with no data is absent; chips cap at 4 with a count unless full', ()
   const rl = g.nodes.find((n) => n.id === 'rl')!
   const short = blockFacts(rl, g, { catalog: CATALOG, dataMap: many }).rows[0]
   assert.deepEqual([short.chips!.length, short.more], [4, 2])
-  const long = blockFacts(rl, g, { catalog: CATALOG, dataMap: many }, { full: true }).rows[0]
-  assert.deepEqual([long.chips!.length, long.more], [6, 0])
 })
 
 test('staff: the who row reads NGƯỜI XỬ LÝ, and says so when no one is chosen; approval keeps AI DUYỆT', () => {
