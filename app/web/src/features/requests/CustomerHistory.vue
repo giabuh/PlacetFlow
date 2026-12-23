@@ -8,6 +8,7 @@ import { shortDateTime } from '../../core/format.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiAlert from '../../ui/UiAlert.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
 
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 const props = defineProps({ callApi: { type: Function as PropType<CallApi>, default: api } })
@@ -66,7 +67,7 @@ watch([id, reload, retry], async ([key],_,onCleanup) => {
   <UiAlert v-if="error" tone="error" :class="!id && 'mt-4'">
     {{ error }}
     <UiButton size="sm" @click="retry++">Tải lại</UiButton>
-    <UiButton v-if="id" variant="link" @click="open()">Về danh sách</UiButton>
+    <UiButton v-if="id" variant="quiet" @click="open()">Về danh sách</UiButton>
   </UiAlert>
   <p v-else-if="pending && id" role="status">Đang tải tiến độ…</p>
   <UiPanel v-else-if="selected" :title="selected.course" :description="selected.heading">
@@ -83,20 +84,19 @@ watch([id, reload, retry], async ([key],_,onCleanup) => {
         <li v-for="row in rows" :key="row.id">
           <button class="flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-3 text-left hover:bg-paper focus-visible:underline" @click="open(row.id)">
             <span class="min-w-0 wrap-anywhere"><strong>{{ row.course }}</strong><span class="block text-small text-steel">{{ row.heading }} · {{ shortDateTime(row.received) }}</span></span>
-            <span class="text-small font-semibold text-blue-deep">{{ row.state === 'placement' || row.state === 'processing' ? 'Xem tiến độ' : labels[row.state] + ' →' }}</span>
+            <span class="text-small font-semibold text-blue-deep">{{ row.state === 'placement' || row.state === 'processing' ? 'Xem tiến độ' : labels[row.state] }}</span>
           </button>
         </li>
       </ul>
       <p v-if="rows.length === 100" class="px-4 py-2 text-small text-steel">Đang hiển thị 100 yêu cầu mới nhất.</p>
     </UiPanel>
-    <details v-if="account" class="text-small text-steel">
-      <summary class="cursor-pointer py-2 font-semibold">Mã tài khoản để nhận liên kết đăng ký</summary>
+    <UiDisclosure v-if="account" summary="Mã tài khoản để nhận liên kết đăng ký">
       <p>Gửi mã này cho nơi tiếp nhận để họ cấp quyền cho tài khoản của bạn.</p>
       <div class="my-2 flex flex-wrap items-center gap-2">
         <code class="select-all wrap-anywhere">{{ account }}</code>
         <UiButton size="sm" @click="copy">Sao chép mã</UiButton>
       </div>
       <p role="status">{{ message }}</p>
-    </details>
+    </UiDisclosure>
   </section>
 </template>

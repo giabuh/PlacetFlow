@@ -10,8 +10,8 @@ import { parseLocation } from '../requests/device/capture.ts'
 type Steps = Pick<WorkspaceView['steps'][number], 'id' | 'name'>[]
 // The step id the server gives a case that runs by itself (server/insights/operations.ts).
 export const AUTO = 'auto'
-export const OUTCOME: Record<Exclude<RecordRow['outcome'], 'open'>, string> = { approved: 'Hoàn thành', rejected: 'Từ chối', cancelled: 'Đã hủy' }
-const ENDED = ['approved', 'rejected', 'cancelled'] as const
+export const OUTCOME: Record<Exclude<RecordRow['outcome'], 'open'>, string> = { approved: 'Hoàn thành', rejected: 'Từ chối', cancelled: 'Đã hủy', withdrawn: 'Đã rút lại' }
+const ENDED = ['approved', 'rejected', 'cancelled', 'withdrawn'] as const
 
 // An administrator's word inside a sentence: "Lô hàng" reads "lô hàng", "KPI" stays.
 export const inline = (word: string): string => /^\p{Lu}\p{Ll}/u.test(word) || /^\p{Lu}(\s|$)/u.test(word) ? word.charAt(0).toLocaleLowerCase('vi') + word.slice(1) : word

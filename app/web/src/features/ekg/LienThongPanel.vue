@@ -99,7 +99,7 @@ async function turnOnApNgay() {
 </script>
 
 <template>
-  <UiPanel :title="title" class="border-l-3 border-l-amber">
+  <UiPanel :title="title">
     <p v-if="loading" class="text-steel">Đang tải nội dung cần xác nhận…</p>
     <p v-else-if="error" class="text-steel">{{ error }}</p>
     <div v-else-if="proposal" class="flex flex-col gap-4">
@@ -131,7 +131,7 @@ async function turnOnApNgay() {
         <p class="wrap-anywhere">{{ (proposal.subject as GopSubject).department }} ghi nhà cung cấp là “{{ (proposal.subject as GopSubject).name }}” ({{ (proposal.subject as GopSubject).id }}). Chọn đúng nhà cung cấp rồi quyết định “Đúng là nhà cung cấp này”, hoặc quyết định “Không phải”.</p>
         <fieldset class="flex flex-col gap-2">
           <legend class="sr-only">Nhà cung cấp được chọn</legend>
-          <label v-for="c in proposal.candidates" :key="c.key" class="flex cursor-pointer gap-3 rounded-button border-2 p-3"
+          <label v-for="c in proposal.candidates" :key="c.key" class="flex cursor-pointer gap-3 rounded-button border p-3"
             :class="choice === c.key ? 'border-blue bg-blue-tint' : 'border-ash'">
             <input type="radio" name="ungVien" class="mt-1" :value="c.key" :checked="choice === c.key" @change="emit('update:choice', c.key)" />
             <span class="min-w-0">
@@ -166,7 +166,7 @@ async function turnOnApNgay() {
         </div>
         <fieldset v-if="!proposal.master" class="flex flex-col gap-2">
           <legend class="mb-1 text-small font-semibold">Giá trị đúng</legend>
-          <label v-for="v in proposal.values" :key="v" class="flex cursor-pointer items-center gap-3 rounded-button border-2 p-3"
+          <label v-for="v in proposal.values" :key="v" class="flex cursor-pointer items-center gap-3 rounded-button border p-3"
             :class="pick === v ? 'border-blue bg-blue-tint' : 'border-ash'">
             <input type="radio" name="giaTriDung" :value="v" :checked="pick === v" @change="emit('update:pick', v)" />
             <span class="font-medium whitespace-nowrap">{{ v }}</span>

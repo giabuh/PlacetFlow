@@ -238,9 +238,7 @@ try {
   await capture('07-chi-xem')
   assert.equal(await edits(), 0)
 
-  // Inside the old look of the Canvas the page keeps the look employees see.
-  await page.goto(base + '?legacy')
-  await by('pb-page-home').waitFor()
+  // The page shown for editing wears the look employees see.
   assert.match(await page.locator('[data-block="stats"]').evaluate((el) => getComputedStyle(el).fontFamily), /Be Vietnam Pro/)
   await page.close()
 

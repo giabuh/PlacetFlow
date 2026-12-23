@@ -5,7 +5,8 @@ import type { PropType } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
+import UiIconButton from '../../../ui/UiIconButton.vue'
 import { newFieldId, newEnumId } from '../model/blocks.ts'
 import { MEANING_LABEL } from '../model/contract.ts'
 import { DEVICE_KINDS, KINDS, isDeviceKind, meaningsOf, retypeField } from '../model/form-fields.ts'
@@ -42,30 +43,30 @@ const values = (i: number, fn: (vs: CanvasEnumValue[]) => CanvasEnumValue[]) => 
   <div class="flex flex-col gap-3">
     <div v-for="(f, i) in node.props.fields" :key="f.id" class="flex flex-col gap-3 rounded-card border border-ash p-3">
       <UiField :id="`i-f${i}-name`" label="Tên mục">
-        <input :id="`i-f${i}-name`" :class="control" maxlength="200" :value="f.name" @change="patch(i, { name: ($event.target as HTMLInputElement).value })" />
+        <input :id="`i-f${i}-name`" :class="input" maxlength="200" :value="f.name" @change="patch(i, { name: ($event.target as HTMLInputElement).value })" />
       </UiField>
       <UiField :id="`i-f${i}-type`" label="Kiểu" :hint="DEVICE_KINDS.find((k) => k.value === f.type)?.hint">
-        <UiSelect :id="`i-f${i}-type`" compact :model-value="f.type" :options="kinds()" @update:model-value="retype(i, $event)" />
+        <UiSelect :id="`i-f${i}-type`" :model-value="f.type" :options="kinds()" @update:model-value="retype(i, $event)" />
       </UiField>
       <label class="flex items-center gap-2 text-body">
         <input :id="`i-f${i}-required`" type="checkbox" :checked="f.required" @change="patch(i, { required: ($event.target as HTMLInputElement).checked })" />
         Bắt buộc
       </label>
       <UiField v-if="node.kind === 'start' && f.type !== 'file' && f.type !== 'date' && !isDeviceKind(f.type)" :id="`i-f${i}-meaning`" label="Ý nghĩa của mục">
-        <UiSelect :id="`i-f${i}-meaning`" compact :model-value="f.meaning || ''" :options="[{ value: '', label: 'Không' }, ...meanings(f).map((m) => ({ value: m, label: MEANING_LABEL[m] }))]" @update:model-value="mean(i, $event)" />
+        <UiSelect :id="`i-f${i}-meaning`" :model-value="f.meaning || ''" :options="[{ value: '', label: 'Không' }, ...meanings(f).map((m) => ({ value: m, label: MEANING_LABEL[m] }))]" @update:model-value="mean(i, $event)" />
       </UiField>
       <div v-if="f.type === 'enum'" class="flex flex-col gap-2">
         <div v-for="(v, c) in f.values" :key="v.id" class="flex items-center gap-2">
           <label :for="`i-f${i}-v${c}`" class="sr-only">Tên lựa chọn</label>
-          <input :id="`i-f${i}-v${c}`" :class="control" maxlength="200" :value="v.name" @change="values(i, (vs) => vs.map((x, k) => (k === c ? { ...x, name: ($event.target as HTMLInputElement).value } : x)))" />
-          <UiButton :id="`i-f${i}-v${c}-del`" variant="link-danger" :disabled="f.values!.length < 2" @click="values(i, (vs) => vs.filter((_, k) => k !== c))">Bỏ</UiButton>
+          <input :id="`i-f${i}-v${c}`" :class="input" maxlength="200" :value="v.name" @change="values(i, (vs) => vs.map((x, k) => (k === c ? { ...x, name: ($event.target as HTMLInputElement).value } : x)))" />
+          <UiButton :id="`i-f${i}-v${c}-del`" variant="quiet-danger" :disabled="f.values!.length < 2" @click="values(i, (vs) => vs.filter((_, k) => k !== c))">Bỏ</UiButton>
         </div>
         <div><UiButton :id="`i-f${i}-v-add`" @click="values(i, (vs) => [...vs, { id: newEnumId(f), name: '' }])">Thêm lựa chọn</UiButton></div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <UiButton :id="`i-f${i}-up`" size="sm" aria-label="Chuyển mục này lên" :disabled="i === 0" @click="move(i, -1)">↑</UiButton>
-        <UiButton :id="`i-f${i}-down`" size="sm" aria-label="Chuyển mục này xuống" :disabled="i === node.props.fields.length - 1" @click="move(i, 1)">↓</UiButton>
-        <UiButton :id="`i-f${i}-del`" variant="link-danger" @click="remove(i)">Xóa mục</UiButton>
+        <UiIconButton :id="`i-f${i}-up`" icon="arrow-up" size="sm" label="Chuyển mục này lên" :disabled="i === 0" @click="move(i, -1)" />
+        <UiIconButton :id="`i-f${i}-down`" icon="arrow-down" size="sm" label="Chuyển mục này xuống" :disabled="i === node.props.fields.length - 1" @click="move(i, 1)" />
+        <UiButton :id="`i-f${i}-del`" variant="quiet-danger" @click="remove(i)">Xóa mục</UiButton>
       </div>
     </div>
     <div><UiButton id="i-f-add" @click="add">Thêm mục</UiButton></div>

@@ -14,5 +14,5 @@ const text = computed(() => number(props.row.running) + (props.words ? ' đang c
 
 <template>
   <a v-if="href" :href="href" :aria-label="`${number(row.running)} ${nounOf(app)} đang chạy, ${row.name}: mở danh sách`" class="font-semibold tabular-nums text-blue hover:underline">{{ text }}</a>
-  <button v-else type="button" :aria-label="`Nguồn của Đang chạy, ${row.name}: ${number(row.running)}`" class="cursor-pointer font-semibold tabular-nums text-blue hover:underline" @click="emit('source')">{{ text }}</button>
+  <button v-else type="button" :aria-label="`Nguồn của Đang chạy, ${row.name}: ${number(row.running)}`" class="min-h-6 min-w-6 cursor-pointer text-left font-semibold tabular-nums text-blue hover:underline" @click="emit('source')">{{ text }}</button>
 </template>

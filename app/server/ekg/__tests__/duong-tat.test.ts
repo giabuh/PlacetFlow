@@ -281,7 +281,7 @@ test('how-to about the rest of the app: the page when the role allows it, who do
   assert.deepEqual(href('làm sao kết nối dữ liệu của phòng khác', []), ['#/lien-thong'])
   assert.deepEqual(href('làm sao tải file csv lên', []), ['#/lien-thong'], 'a data file, not an attachment')
   assert.deepEqual(href('đổi tên công ty ở đâu', ['ban-giam-doc']), ['#/cai-dat'])
-  assert.match(huongDan('hủy đề nghị đã gửi được không', [])!.text, /chưa có nút rút/)
+  assert.match(huongDan('hủy đề nghị đã gửi được không', [])!.text, /bấm Rút lại đề nghị.*chưa ai xử lý/)
   assert.deepEqual(href('làm sao đính kèm báo giá', []), ['#/quy-trinh', '#/viec'])
   assert.match(huongDan('làm sao hỏi trợ lý trong phòng chat', [])!.text, /@placetflow/)
   // A request word keeps the request guide; "về" is not "vẽ".

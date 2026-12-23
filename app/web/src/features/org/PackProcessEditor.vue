@@ -25,7 +25,7 @@ const set = (path: string, value: unknown) => emit('edit', cleanOps([{ op: 'setP
 const everyone = computed(() => props.graph.process.starters === null)
 const steps = computed(() => props.graph.nodes.filter((n) => n.kind === 'approval' || n.kind === 'approvalTask'))
 const choices = computed(() => roleChoices(props.roles))
-const segment = (on: boolean) => (on ? 'border-blue bg-blue-tint text-blue-deep' : 'border-smoke bg-canvas text-charcoal hover:border-blue')
+const segment = (on: boolean) => (on ? 'border-blue bg-blue-tint text-blue-deep' : 'border-field bg-canvas text-charcoal hover:border-blue')
 </script>
 
 <template>
@@ -47,10 +47,10 @@ const segment = (on: boolean) => (on ? 'border-blue bg-blue-tint text-blue-deep'
     <div class="flex flex-col gap-2 border-t border-ash pt-4" role="radiogroup" :aria-labelledby="`${idPrefix}-who`">
       <p :id="`${idPrefix}-who`" class="text-small font-semibold text-charcoal">Ai được gửi</p>
       <div class="flex flex-wrap gap-2">
-        <label class="inline-flex min-h-9 cursor-pointer items-center rounded-pill border px-3 py-1.5 text-small has-focus-visible:shadow-ring" :class="segment(everyone)">
+        <label class="inline-flex min-h-9 cursor-pointer items-center rounded-pill border px-3 py-1.5 text-small focus-frame" :class="segment(everyone)">
           <input :id="`${idPrefix}-all`" type="radio" class="sr-only" :name="`${idPrefix}-starters`" :checked="everyone" @change="set('starters', null)" />Mọi người
         </label>
-        <label class="inline-flex min-h-9 cursor-pointer items-center rounded-pill border px-3 py-1.5 text-small has-focus-visible:shadow-ring" :class="segment(!everyone)">
+        <label class="inline-flex min-h-9 cursor-pointer items-center rounded-pill border px-3 py-1.5 text-small focus-frame" :class="segment(!everyone)">
           <input :id="`${idPrefix}-some`" type="radio" class="sr-only" :name="`${idPrefix}-starters`" :checked="!everyone" @change="set('starters', [])" />Chỉ một số nhóm
         </label>
       </div>

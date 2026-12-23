@@ -8,6 +8,7 @@ import { checkPreset, type Preset } from '../model/preset.ts'
 import { readZip } from '../model/zip-read.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import { textarea } from '../../../ui/classes.ts'
+import UiDisclosure from '../../../ui/UiDisclosure.vue'
 
 const props = defineProps<{layout?:PageLayout}>()
 const emit = defineEmits<{ apply:[layout:PageLayout] }>()
@@ -72,14 +73,14 @@ function download(item:Preset) {
 </script>
 
 <template>
-  <details class="space-y-3 border-y border-ash py-3">
-    <summary class="cursor-pointer text-body font-semibold">Giao diện từ Hub và trình sửa JSON</summary>
+  <UiDisclosure summary="Giao diện từ Hub và trình sửa JSON" class="border-y border-ash py-3">
+<div class="space-y-3">
     <p class="text-small text-steel">Mở mẫu hoặc sửa JSON. Màu và hướng dẫn chỉ áp dụng cho trang xếp lớp.</p>
     <div class="flex flex-wrap gap-2">
       <input ref="picker" hidden type="file" accept=".zip,.json" @change="pick">
       <UiButton :disabled="busy" @click="picker?.click()">Mở tệp Hub</UiButton>
-      <UiButton :disabled="busy" variant="link" @click="sample(false)">Mẫu hướng dẫn</UiButton>
-      <UiButton :disabled="busy" variant="link" @click="sample(true)">Mẫu màu</UiButton>
+      <UiButton :disabled="busy" variant="quiet" @click="sample(false)">Mẫu hướng dẫn</UiButton>
+      <UiButton :disabled="busy" variant="quiet" @click="sample(true)">Mẫu màu</UiButton>
     </div>
     <textarea id="studio-json" v-model="source" :disabled="busy" aria-label="Mã JSON giao diện" rows="6" maxlength="16384" :class="textarea" spellcheck="false" @input="reset"></textarea>
     <UiButton :disabled="busy || !source.trim()" @click="preview()">Kiểm tra mẫu</UiButton>
@@ -91,8 +92,9 @@ function download(item:Preset) {
       <p v-else class="text-body">Thay bố cục và hướng dẫn hiện có bằng {{ checked.layout.columns }} cột và {{ checked.layout.notes.length }} hướng dẫn.</p>
       <div class="flex flex-wrap gap-2">
         <UiButton @click="apply(checked)">Áp dụng vào bản nháp</UiButton>
-        <UiButton variant="link" @click="download(checked)">Tải resource.json</UiButton>
+        <UiButton variant="quiet" @click="download(checked)">Tải resource.json</UiButton>
       </div>
     </div>
-  </details>
+  </div>
+</UiDisclosure>
 </template>

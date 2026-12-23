@@ -44,14 +44,16 @@ test('a new role is a choice in the user form at once, and Làm mới reads the 
   await page.press('Thêm người dùng')
   assert.match(page.text, /Thủ quỹ/)
 
+  // An icon button: found by its name, not its text.
+  const refresh = () => (page.find((p) => p['aria-label'] === 'Làm mới')!.props.onClick as () => void)()
   const before = reads
   roles[1].ten = 'Thủ quỹ chính'
-  await page.press('Làm mới')
+  refresh()
   await settle()
   assert.equal(reads, before + 1)
   assert.match(page.text, /Thủ quỹ chính/)
   down = true
-  await page.press('Làm mới')
+  refresh()
   await settle()
   assert.match(page.text, /Thủ quỹ chính/, 'a failed read keeps the names known')
 })

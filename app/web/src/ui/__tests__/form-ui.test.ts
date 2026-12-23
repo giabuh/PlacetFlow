@@ -16,11 +16,11 @@ test('UiFormSteps: every step is a button, the current one is marked, an error c
   assert.match(html, /<ol[^>]*class="relative [^"]*overflow-x-auto/, 'the strip is a containing block, so its sr-only spans are clipped')
 })
 
-test('a step without errors shows ✓ only once the form has been checked', async () => {
+test('a step without errors shows a tick only once the form has been checked', async () => {
   const steps = [{ id: '1', name: 'A', errors: 0 }, { id: '2', name: 'B', errors: 2 }]
-  assert.doesNotMatch(await renderSfc('ui/UiFormSteps.vue', { steps, current: '1' }), /✓/)
+  assert.doesNotMatch(await renderSfc('ui/UiFormSteps.vue', { steps, current: '1' }), /data-icon="check"/)
   const html = await renderSfc('ui/UiFormSteps.vue', { steps, current: '1', checked: true })
-  assert.equal(html.match(/✓/g)!.length, 1)
+  assert.equal(html.match(/data-icon="check"/g)!.length, 1)
   assert.match(html, /sr-only[^>]*>không có lỗi</)
   assert.match(html, /2 lỗi/)
   assert.match(html, /rounded-pill[^>]*>1</)

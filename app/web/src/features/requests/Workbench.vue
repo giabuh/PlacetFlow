@@ -71,11 +71,8 @@ watch([() => selected.value?.id, mode], async () => {
 <template>
   <div class="min-w-0 space-y-4">
     <div v-if="!selected" class="flex flex-wrap items-center justify-between gap-3">
-      <button type="button" class="inline-flex min-h-10 min-w-0 cursor-pointer text-left items-center gap-2 text-body font-medium text-blue-deep hover:underline"
-        :disabled="!!busy" @click="navigate(source, {}, source === 'operations' ? { 'quy-trinh': single } : {})">
-        <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
-        <span class="min-w-0 wrap-anywhere">Về {{ source === 'operations' ? 'vận hành' : source === 'home' ? 'trang chính' : source === 'catalog' ? 'danh mục' : t('hopViec') }}</span>
-      </button>
+      <UiButton variant="quiet" icon="arrow-left"
+        :disabled="!!busy" @click="navigate(source, {}, source === 'operations' ? { 'quy-trinh': single } : {})">Về {{ source === 'operations' ? 'vận hành' : source === 'home' ? 'trang chính' : source === 'catalog' ? 'danh mục' : t('hopViec') }}</UiButton>
       <div class="flex flex-wrap items-center gap-3">
       <a v-if="app" id="open-app" :href="routeOf('app', { key: app.key })" class="shrink-0 text-small font-semibold text-blue-deep underline underline-offset-2">Mở ứng dụng</a>
       <UiButton v-if="starter?.congKhai" :disabled="!!busy" @click="navigate('laySo', { ma: starter.congKhai })">Cấp {{ t('phieu') }}</UiButton>
@@ -138,7 +135,7 @@ watch([() => selected.value?.id, mode], async () => {
             :class="dialog ? 'max-h-dialog w-full max-w-wide overflow-auto rounded-lg bg-paper p-4 shadow-overlay' : 'min-w-0'">
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 id="work-heading" :class="dialog || mode === 'panel' ? 'min-w-0 text-title font-bold wrap-anywhere' : 'sr-only'">{{ selected.title || selected.name }}</h2>
-              <UiButton data-autofocus variant="link" :disabled="!!busy" @click="close">
+              <UiButton data-autofocus variant="quiet" :disabled="!!busy" @click="close">
                 <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
                 Về danh sách
               </UiButton>

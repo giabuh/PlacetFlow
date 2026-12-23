@@ -12,6 +12,7 @@ import UiPanel from '../../ui/UiPanel.vue'
 import UiField from '../../ui/UiField.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
+import UiTabs from '../../ui/UiTabs.vue'
 import PackInstall from './PackInstall.vue'
 import { kept } from './pack.ts'
 const props = defineProps({ busy: String, roles: { type: Array as PropType<string[]>, default: () => [] } })
@@ -55,13 +56,7 @@ onMounted(() => run('Đang tải…', reread))
 fill()
 </script>
 <template>
-  <div v-if="canInstall" role="tablist" aria-label="Các mục cài đặt" class="mb-4 flex flex-wrap gap-2">
-    <button v-for="x in TABS" :id="`settings-tab-${x.id}`" :key="x.id" type="button" role="tab" :aria-selected="tab === x.id" :aria-controls="`settings-panel-${x.id}`"
-      class="h-10 cursor-pointer rounded-button border px-4 text-body font-semibold"
-      :class="tab === x.id ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-charcoal hover:bg-paper'" @click="tab = x.id">
-      {{ x.name }}
-    </button>
-  </div>
+  <UiTabs v-if="canInstall" id="settings" v-model="tab" label="Các mục cài đặt" class="mb-5" :items="TABS.map((x) => ({ id: x.id, label: x.name }))" />
   <form id="settings-panel-org" :role="canInstall ? 'tabpanel' : undefined" :hidden="tab !== 'org'" class="flex flex-col gap-4" @submit.prevent="save">
     <UiPanel title="Tổ chức" :description="`Thay đổi chỉ áp dụng cho ${t('vanBan')} cấp từ nay; ${t('vanBan')} đã cấp giữ nguyên.`">
       <div class="flex flex-col gap-4">

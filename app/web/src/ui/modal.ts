@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Modal layer shared by UiDialog and QuickSearch: while open, the page behind (#app; the modal is teleported outside it)
+// Modal layer shared by UiDialog, UiSheet and QuickSearch: while open, the page behind (#app; the modal is teleported outside it)
 // is inert so Tab cannot leave the modal, Esc is caught on the document before any other layer sees it, and closing
 // gives focus back to the element that opened it (or the first control left in its row).
 import { watch, nextTick, onBeforeUnmount, type Ref, type WatchSource } from 'vue'
@@ -42,7 +42,9 @@ export function useModal(open: WatchSource<boolean | undefined>, { box, close }:
     if (app) app.inert = true
     document.addEventListener?.('keydown', onKey, true)
     await nextTick()
-    ;(box.value?.querySelector?.<HTMLElement>('[data-autofocus]') ?? box.value?.querySelector?.<HTMLElement>('input, textarea, select') ?? box.value?.querySelector?.<HTMLElement>('[data-confirm]'))?.focus()
+    // The first field that can be typed in, else the safe button, else the title: something in the dialog always has the focus.
+    const pick = (sel: string) => box.value?.querySelector?.<HTMLElement>(sel)
+    ;(pick('[data-autofocus]') ?? pick('input:not(:disabled), textarea:not(:disabled), select:not(:disabled)') ?? pick('[data-confirm]:not(:disabled)') ?? pick('[data-dialog-title]'))?.focus()
   }, { immediate: true, flush: 'post' })
   // A dialog its page simply takes away closes here. Whatever was given the focus meanwhile keeps it.
   onBeforeUnmount(() => {

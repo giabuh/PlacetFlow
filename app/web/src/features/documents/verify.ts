@@ -59,7 +59,7 @@ const CLS = {
   reason: 'flex flex-col items-start gap-3',
   ok: 'font-semibold text-green',
   bad: 'font-semibold text-red',
-  error: 'rounded-button border-l-3 border-red bg-red-tint px-3.5 py-2.5 text-red-deep',
+  error: 'rounded-button border border-red bg-red-tint px-3.5 py-2.5 text-red-deep',
   link: 'font-mono text-blue hover:underline',
 }
 

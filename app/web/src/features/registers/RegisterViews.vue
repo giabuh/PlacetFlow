@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { controlled, lifecycle, showCell, type Entry, type Sheet } from '../../../../server/registers/model.ts'
 import UiButton from '../../ui/UiButton.vue'
 import { input } from '../../ui/classes.ts'
+import UiSegment from '../../ui/UiSegment.vue'
 import { t } from '../../core/terms.ts'
 import RelatedCases from './RelatedCases.vue'
 
@@ -76,11 +77,7 @@ const groups = computed(() => {
       <select v-if="saved.length" aria-label="Bộ lọc trên thiết bị này" :value="saved.includes(query) ? query : ''" :class="input" class="max-w-48" @change="query = ($event.target as HTMLSelectElement).value">
         <option value="">Tất cả các dòng</option><option v-for="s in saved" :key="s">{{ s }}</option>
       </select>
-      <div class="flex max-w-full flex-wrap gap-1 sm:ml-auto" role="group" aria-label="Cách hiển thị">
-        <button v-for="m in availableModes" :key="m" type="button" :aria-pressed="mode === m"
-          class="cursor-pointer rounded-button px-3 py-2 text-body font-semibold hover:bg-paper disabled:cursor-default disabled:text-fog"
-          :class="mode === m ? 'bg-blue-tint text-blue-deep' : 'text-steel'" @click="mode = m">{{ m }}</button>
-      </div>
+      <UiSegment v-model="mode" label="Cách hiển thị" class="sm:ml-auto" :items="availableModes.map((m) => ({ id: m, label: m }))" />
     </div>
     <p v-if="notice" role="alert">{{ notice }}</p>
 
@@ -92,7 +89,7 @@ const groups = computed(() => {
     </label>
     <div class="flex flex-wrap items-center gap-3 text-small text-steel">
       <span role="status">{{ match.length ? (page*limit+1) + '–' + (page*limit+visible.length) + ' / ' + match.length + ' dòng' : 'Không tìm thấy dòng nào.' }}</span>
-      <UiButton v-if="query" variant="link" size="sm" @click="query = ''">Xóa bộ lọc</UiButton>
+      <UiButton v-if="query" variant="quiet" size="sm" @click="query = ''">Xóa bộ lọc</UiButton>
       <template v-if="match.length > limit">
         <UiButton size="sm" :disabled="!page" @click="page--">Trước</UiButton>
         <UiButton size="sm" :disabled="(page+1)*limit >= match.length" @click="page++">Sau</UiButton>

@@ -6,5 +6,5 @@ defineProps<{ layout?: PageLayout; section: NoteBlock['section'] }>()
 
 <template>
   <p v-for="(note,i) in layout?.notes.filter(n => n.section === section)" :key="i" class="text-body wrap-anywhere" :data-accent="note.style === 'accent' ? layout?.palette : undefined"
-    :class="note.style === 'accent' ? 'rounded-input border-l-3 border-blue bg-blue-tint p-3 font-medium text-blue-deep' : 'text-steel'">{{ note.text }}</p>
+    :class="note.style === 'accent' ? 'rounded-input border border-blue/40 bg-blue-tint p-3 font-medium text-blue-deep' : 'text-steel'">{{ note.text }}</p>
 </template>

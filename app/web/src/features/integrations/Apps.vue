@@ -21,6 +21,7 @@ import UiButton from '../../ui/UiButton.vue'
 import UiToastStack from '../../ui/UiToastStack.vue'
 import { routeOf } from '../../core/router.ts'
 import { card, input } from '../../ui/classes.ts'
+import UiIcon from '../../ui/UiIcon.vue'
 
 type CallApi = <T = unknown>(path: string) => Promise<T>
 const props = defineProps({
@@ -42,12 +43,12 @@ const loadError = ref('')
 
 const ICON_TONE: Record<string, string> = {
   workspace: 'border-blue bg-blue-tint text-blue-deep',
-  chat: 'border-smoke bg-paper text-blue-deep',
-  account: 'border-smoke bg-paper text-violet',
-  ekg: 'border-smoke bg-paper text-violet',
-  workflow: 'border-smoke bg-green-tint text-green',
-  ledger: 'border-smoke bg-amber-tint text-amber',
-  app: 'border-smoke bg-paper text-slate',
+  chat: 'border-field bg-paper text-blue-deep',
+  account: 'border-field bg-paper text-violet',
+  ekg: 'border-field bg-paper text-violet',
+  workflow: 'border-field bg-green-tint text-green',
+  ledger: 'border-field bg-amber-tint text-amber',
+  app: 'border-field bg-paper text-slate',
 }
 const iconTone = (icon: string) => ICON_TONE[icon] ?? ICON_TONE.app
 
@@ -133,8 +134,8 @@ watch(inject(RELOAD)!, load)
         <div class="flex min-w-0 items-center gap-3 max-sm:w-full">
           <input ref="search" v-model="query" type="search" aria-label="Tìm ứng dụng" placeholder="Tìm ứng dụng hoặc công cụ"
             :class="input" class="min-w-0 sm:w-75!" @keydown.esc="reset">
-          <UiButton v-if="query" variant="link" @click="reset">Xóa lọc</UiButton>
-          <a v-else-if="admin && known.length" id="apps-create" :href="routeOf('canvas')" class="inline-flex min-h-10 shrink-0 items-center max-sm:hidden rounded-button border border-smoke bg-canvas px-4 py-2 text-body font-semibold text-charcoal hover:bg-paper">Tạo ứng dụng</a>
+          <UiButton v-if="query" variant="quiet" @click="reset">Xóa lọc</UiButton>
+          <UiButton v-else-if="admin && known.length" id="apps-create" class="max-sm:hidden" :href="routeOf('canvas')">Tạo ứng dụng</UiButton>
         </div>
       </div>
 
@@ -155,14 +156,14 @@ watch(inject(RELOAD)!, load)
               </div>
             </div>
             <a :id="`app-main-${a.key}`" :href="appAction(a).url" class="flex min-h-10 items-center justify-center rounded-button max-sm:max-w-36 max-sm:shrink-0 max-sm:px-3 border px-4 py-2 text-center text-body font-semibold wrap-anywhere"
-              :class="appAction(a).urgent ? 'border-blue bg-blue-tint text-blue-deep hover:bg-blue hover:text-canvas' : 'border-smoke bg-canvas text-charcoal hover:bg-paper'">{{ appAction(a).label }}<span class="sr-only"> trong {{ a.name }}</span></a>
+              :class="appAction(a).urgent ? 'border-blue bg-blue-tint text-blue-deep hover:bg-blue hover:text-canvas' : 'border-field bg-canvas text-charcoal hover:bg-paper'">{{ appAction(a).label }}<span class="sr-only"> trong {{ a.name }}</span></a>
           </li>
         </ul>
-        <UiButton v-if="!query.trim() && foundApps.length > SHOWN" variant="link" :aria-expanded="showAll" @click="showAll = !showAll">{{ showAll ? 'Thu gọn' : `Xem tất cả ${foundApps.length} ứng dụng` }}</UiButton>
+        <UiButton v-if="!query.trim() && foundApps.length > SHOWN" variant="quiet" :aria-expanded="showAll" @click="showAll = !showAll">{{ showAll ? 'Thu gọn' : `Xem tất cả ${foundApps.length} ứng dụng` }}</UiButton>
         <div v-if="mine && !known.length" class="w-full rounded-card border border-ash bg-canvas p-5">
           <template v-if="admin">
             <p class="text-body text-steel">Bạn chưa có ứng dụng nào. Chọn một mẫu hoặc tự vẽ {{ t('quyTrinh') }}, PlacetFlow tạo sẵn các trang để làm việc với nó.</p>
-            <a id="apps-create" :href="routeOf('canvas')" class="mt-3 inline-flex min-h-10 items-center rounded-button bg-blue px-4 py-2 text-body font-semibold text-canvas hover:bg-blue-deep">Tạo ứng dụng</a>
+            <UiButton id="apps-create" variant="primary" class="mt-3" :href="routeOf('canvas')">Tạo ứng dụng</UiButton>
           </template>
           <p v-else class="text-body text-steel">Bạn chưa có ứng dụng nào. Khi quản trị viên mở một ứng dụng cho nhóm của bạn, ứng dụng sẽ hiện ở đây.</p>
         </div>
@@ -186,7 +187,7 @@ watch(inject(RELOAD)!, load)
               <strong class="block font-semibold">{{ row.title || row.name }}</strong>
               <span class="text-small text-steel">{{ [row.process, row.title && row.title !== row.name ? row.name : ''].filter(Boolean).join(' · ') }}</span>
             </span>
-            <span class="shrink-0 font-semibold text-blue-deep">Xử lý →</span>
+            <span class="shrink-0 font-semibold text-blue-deep">Xử lý</span>
           </a>
           <a v-if="tasks.length > 3" :href="routeOf('tasks')" class="block p-3 text-center text-small font-semibold text-blue-deep hover:bg-paper">Xem tất cả {{ tasks.length }} việc</a>
         </div>
@@ -226,7 +227,7 @@ watch(inject(RELOAD)!, load)
               <span class="min-w-0 wrap-anywhere">{{ a.name }}<span v-if="a.external" class="sr-only"> (mở thẻ mới)</span>
                 <span v-if="a.description" class="mt-1 block text-small font-normal text-steel">{{ a.description }}</span>
               </span>
-              <span aria-hidden="true" class="ml-auto text-blue-deep">{{ a.external ? '↗' : '→' }}</span>
+              <UiIcon :name="a.external ? 'arrow-up-right' : 'arrow-right'" class="ml-auto text-blue-deep" />
             </a>
           </div>
         </section>

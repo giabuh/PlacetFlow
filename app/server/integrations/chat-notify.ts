@@ -93,7 +93,7 @@ export async function recentWork(gw: IntegrationGw, svc: string, since: string, 
   return { tasks, ended }
 }
 
-const ENDED = { approved: 'đã được duyệt', rejected: 'bị từ chối', cancelled: 'đã hủy' }
+const ENDED = { approved: 'đã được duyệt', rejected: 'bị từ chối', cancelled: 'đã hủy', withdrawn: 'đã được rút lại' }
 type MessagesForInput = {
   tasks?: (ChatTask & { shown: Shown })[]
   ended?: ChatEndedInstance[]
@@ -156,7 +156,7 @@ export function messagesFor({ tasks = [], ended = [], late = [], threads = new M
   }
   for (const h of ended) {
     const v = varsOf(h.variables)
-    const outcome = outcomeOf(h.endActivityId)
+    const outcome = outcomeOf(h.endActivityId, h.deleteReason)
     // A comment on a cancelled case is from an earlier step, not why it ended.
     const reason = outcome === 'rejected' && v.comment ? ` Lý do: ${plain(v.comment, 300)}` : ''
     if (v.initiator) {
@@ -164,7 +164,7 @@ export function messagesFor({ tasks = [], ended = [], late = [], threads = new M
         `${HoSo} **${plain(v.title || h.id)}** ${outcome === 'approved' && !reviewed(v) ? 'đã hoàn thành' : ENDED[outcome]}.${reason} [Xem ${hoSo}](${url}/#/de-nghi/${enc(h.id)})`)
     }
     // A thread in a role's own room from before it moved into its unit's room: that room is archived.
-    for (const ch of (threads.get(h.id) ?? []).filter((c) => roomOf(c) === c)) row(`end:${h.id}:ch:${ch}`, `ch:${ch}`, h.id, `Kết quả: ${endWord(h.endActivityId, v)}.`)
+    for (const ch of (threads.get(h.id) ?? []).filter((c) => roomOf(c) === c)) row(`end:${h.id}:ch:${ch}`, `ch:${ch}`, h.id, `Kết quả: ${endWord(h.endActivityId, v, h.deleteReason)}.`)
   }
   return rows
 }

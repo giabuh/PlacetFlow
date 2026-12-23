@@ -415,7 +415,7 @@ const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?
     quyen: [QT], ai: 'Quản trị quy trình', trang: ['admin'],
     text: `Để thêm hoặc sửa quy trình:${dong(['Mở Quản lý quy trình', 'Bấm Tạo quy trình để mở khung vẽ, hoặc Mở ở một quy trình có sẵn để sửa', 'Kéo các khối biểu mẫu, bước duyệt, luật; khung vẽ báo ngay chỗ còn thiếu', 'Hết lỗi thì bấm Triển khai. Bấm Tác động trước để xem thay đổi chạm những hồ sơ nào'], '')}` },
   { khi: (t) => co(t, 'huy', 'rut', 'rut lai', 'thu hoi') && HO_SO.some((w) => t.includes(w)), trang: ['mine'],
-    text: 'Hiện chưa có nút rút đề nghị đã gửi. Mở đề nghị ở Đề nghị của tôi để xem ai đang giữ, rồi nhờ người đó trả lại hoặc từ chối.' },
+    text: 'Mở đề nghị ở Đề nghị của tôi, bấm Theo dõi rồi bấm Rút lại đề nghị. Nút này có khi chưa ai xử lý đề nghị. Đã có người xử lý thì nhờ người đang giữ trả lại hoặc từ chối.' },
   { khi: (t) => co(t, 'nguoi dung', 'tai khoan', 'phan quyen', 'cap quyen', 'vai tro', 'nhan vien moi'),
     quyen: [HT], ai: 'Quản trị hệ thống', trang: ['users', 'roles'],
     text: `Để thêm người dùng hoặc đổi quyền:${dong(['Mở Người dùng, bấm Thêm người dùng, nhập tên đăng nhập và chọn vai trò', 'Vai trò quyết định trang được thấy và hồ sơ được duyệt; tên vai trò sửa ở trang Vai trò'], '')}` },

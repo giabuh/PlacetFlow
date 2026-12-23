@@ -2,7 +2,7 @@
 <!-- Tracking of one request (`id` is its processInstanceId): steps done, the current one and those left, and the
      milestones so far. Loads its own timeline; a refusal (403) or an unknown id (404) shows in the shared error. -->
 <script setup lang="ts">
-import { computed, ref, inject, watch, onBeforeUnmount, type PropType } from 'vue'
+import { computed, ref, inject, nextTick, watch, onBeforeUnmount, type PropType } from 'vue'
 import type { ProcessCatalogItem, RequestTimelineResponse, TimelineSeal } from '../../../../server/requests/types.ts'
 import type { PlannedStep, StepProgress } from '../../../../server/workflow/types.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
@@ -16,11 +16,13 @@ import UiStepCards from '../../ui/UiStepCards.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
 import DeviceValue from './device/DeviceValue.vue'
 import { fileUrl } from './device/capture.ts'
 import { sendAgain } from './start.ts'
 import type { FormFieldView } from './Fields.vue'
 import { waitingLine } from './waiting.ts'
+import WithdrawRequest from './WithdrawRequest.vue'
 import { nounOf, useApplications } from './applications.ts'
 import { sealBadge, sealsByStep, unmatchedSeals, decisionLabel } from '../ekg/hop-den.ts'
 import BlockedTab from '../documents/BlockedTab.vue'
@@ -57,7 +59,7 @@ const downloadPaper = () => run('Đang tải PDF…', async () => {
 
 // A file of the sender's own opens without a task.
 const openFile = (key: string) => run('Đang mở tệp…', () => open(key, key.split('/').pop()!, () => props.callApi<Blob>(fileUrl(key))))
-// The form of a refused request, filled as it was sent, when the person may still start the process.
+// The form of a refused or withdrawn request, filled as it was sent, when the person may still start the process.
 const startable = computed(() => props.processes.find((p) => p.key === timeline.value?.resend?.definition.split(':')[0]))
 const route = inject(ROUTE, null)
 function correct() {
@@ -76,7 +78,7 @@ onBeforeUnmount(() => { mounted = false })
 function load(fresh: boolean) {
   const id = props.id
   if (fresh) timeline.value = null
-  run('Đang tải…', async () => {
+  return run('Đang tải…', async () => {
     try {
       const found = await props.callApi<RequestTimelineResponse>(`/requests/${encodeURIComponent(id)}/timeline`) as TimelineView
       if (props.id === id) timeline.value = found
@@ -85,8 +87,16 @@ function load(fresh: boolean) {
     }
   })
 }
-watch(() => props.id, () => load(true), { immediate: true })
-watch(inject(RELOAD)!, () => load(false))
+watch(() => props.id, () => { load(true) }, { immediate: true })
+watch(inject(RELOAD)!, () => { load(false) })
+
+// The button that was pressed goes with the withdrawal: the reader lands on what is true now.
+const withdrawn = ref<HTMLElement | null>(null)
+async function afterWithdrawal() {
+  await load(false)
+  await nextTick()
+  withdrawn.value?.focus?.()
+}
 
 // The way back to the list. App.vue clears the shared error on the route change, so a 403/404 of this request does not
 // follow the user; the run keeps the busy lock while the page changes (the button is disabled while busy).
@@ -113,7 +123,8 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
           <span class="min-w-0 wrap-anywhere">{{ waitingLine(timeline, undefined, noun) }}</span>
           <UiBadge v-if="timeline.overdue" tone="bad">Quá hạn</UiBadge>
         </p>
-        <UiStepCards :steps="timeline.steps" :task-id="timeline.taskId" :busy="busy" @supplement="supplement($event)" />
+        <p v-if="timeline.status === 'Đã rút lại'" ref="withdrawn" tabindex="-1" class="max-w-prose focus:outline-none">Bạn đã rút lại {{ noun }} này. Không ai phải xử lý nữa.</p>
+        <UiStepCards v-if="timeline.steps.length" :steps="timeline.steps" :task-id="timeline.taskId" :busy="busy" @supplement="supplement($event)" />
         <UiAlert v-for="o in orphans(timeline)" :key="o.seq" tone="error" class="mt-3">Niêm phong không khớp: {{ decisionLabel(o.decision) }} lúc {{ dateTime(o.at) }}</UiAlert>
         <ul v-if="sealed(timeline).length" class="mt-3 flex flex-col gap-1.5" aria-label="Niêm phong quyết định">
           <li v-for="x in sealed(timeline)" :key="x.seal.seq" class="flex flex-wrap items-center gap-2 text-small">
@@ -127,8 +138,9 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
             <UiButton :disabled="!!busy" @click="back">Quay lại</UiButton>
             <UiButton v-if="app?.open" id="track-open-app" :disabled="!!busy" @click="navigate('appCase', { key: app.key, id })">Mở trong {{ app.name }}</UiButton>
           </div>
-          <div v-if="(timeline.taskId && !hasStepSupplement(timeline)) || timeline.documentId || startable" class="flex flex-wrap items-center gap-2">
-            <UiButton v-if="startable" id="send-again" variant="primary" :disabled="!!busy" @click="correct">Sửa và gửi lại</UiButton>
+          <div v-if="(timeline.taskId && !hasStepSupplement(timeline)) || timeline.documentId || startable || timeline.canWithdraw" class="flex flex-wrap items-center gap-2">
+            <WithdrawRequest v-if="timeline.canWithdraw" :id="id" :title="timeline.title || timeline.process || T('deNghi')" :disabled="!!busy" :call-api="callApi" @changed="afterWithdrawal" />
+            <UiButton v-if="startable" id="send-again" variant="primary" :disabled="!!busy" @click="correct">{{ timeline.status === 'Đã rút lại' ? `Tạo ${t('deNghi')} mới` : 'Sửa và gửi lại' }}</UiButton>
             <UiButton v-if="timeline.taskId && !hasStepSupplement(timeline)" variant="primary" :disabled="!!busy" @click="supplement(timeline.taskId)">Xử lý</UiButton>
             <template v-if="timeline.documentId">
               <UiButton :disabled="!!busy" @click="downloadPaper">Tải PDF</UiButton>
@@ -144,7 +156,7 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
           <div v-for="f in timeline.sent" :key="f.id" class="min-w-0" :class="String(f.value).length > 60 && 'sm:col-span-2'">
             <dt class="mb-1 text-small text-steel">{{ f.name }}</dt>
             <dd class="font-medium wrap-anywhere">
-              <UiButton v-if="f.id === 'attachment'" variant="link" :disabled="!!busy" @click="openFile(String(f.value))">{{ String(f.value).split('/').pop() }}</UiButton>
+              <UiButton v-if="f.id === 'attachment'" variant="quiet" icon="paperclip" :disabled="!!busy" @click="openFile(String(f.value))">{{ String(f.value).split('/').pop() }}</UiButton>
               <DeviceValue v-else-if="f.device" :kind="f.device" :value="String(f.value)" />
               <span v-else class="whitespace-pre-line">{{ f.value }}</span>
               <BlockedTab v-if="blocked && blocked.id === f.value" :url="blocked.url" />
@@ -153,12 +165,12 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
         </dl>
       </UiPanel>
       <UiAlert v-else-if="timeline.sent === null" tone="error">
-        <p>Chưa đọc được nội dung đã gửi.</p>
-        <UiButton size="sm" class="mt-2" :disabled="!!busy" @click="load(false)">Thử lại</UiButton>
+        Chưa đọc được nội dung đã gửi.
+        <template #action><UiButton size="sm" :disabled="!!busy" @click="load(false)">Thử lại</UiButton></template>
       </UiAlert>
 
-      <details class="rounded-card border border-ash bg-canvas p-4">
-        <summary class="cursor-pointer font-semibold">Lịch sử xử lý · {{ timeline.events.length }}</summary>
+      <UiDisclosure framed>
+        <template #summary>Lịch sử xử lý · {{ timeline.events.length }}</template>
 
         <ol v-if="timeline.events.length" class="mt-3 flex flex-col gap-3">
           <li v-for="(event, i) in timeline.events" :key="i" class="flex flex-col gap-0.5 sm:flex-row sm:gap-4">
@@ -167,7 +179,7 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
           </li>
         </ol>
         <p v-else class="text-fog">Chưa có mốc nào.</p>
-      </details>
+      </UiDisclosure>
     </template>
 
     <!-- Loading, or the timeline could not be loaded (the reason is in the shared error): the way back stays. -->

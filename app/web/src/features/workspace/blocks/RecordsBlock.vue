@@ -7,6 +7,7 @@ import { debounce } from '../../../core/debounce.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { input } from '../../../ui/classes.ts'
+import UiPager from '../../../ui/UiPager.vue'
 import { usePage } from '../context.ts'
 import { useRecords } from '../records.ts'
 import { columnsOf, inline } from '../view.ts'
@@ -62,13 +63,7 @@ const open = (id: string) => page.value.data.act({ kind: 'record', id })
       <p v-if="!paged && found!.total > found!.rows.length" class="border-t border-ash px-4.5 py-3 text-small text-amber">
         Danh sách quá dài nên chưa hiện hết. Hãy tìm theo tên hoặc lọc theo bước để thấy phần còn lại.
       </p>
-      <nav v-if="paged && found!.total > size" aria-label="Phân trang" class="flex flex-wrap items-center justify-between gap-3 border-t border-ash px-4.5 py-3">
-        <span class="text-small text-steel tabular-nums">{{ offset + 1 }}–{{ offset + found!.rows.length }} trên {{ found!.total }}</span>
-        <span class="flex gap-2">
-          <UiButton size="sm" :disabled="!offset || loading" @click="offset = Math.max(0, offset - size)">Trước</UiButton>
-          <UiButton size="sm" :disabled="offset + size >= found!.total || loading" @click="offset += size">Sau</UiButton>
-        </span>
-      </nav>
+      <UiPager v-if="paged && found!.total > size" class="border-t border-ash" :model-value="offset / size + 1" :pages="Math.ceil(found!.total / size)" :disabled="loading" :note="`${offset + 1}–${offset + found!.rows.length} trên ${found!.total}`" @update:model-value="offset = ($event - 1) * size" />
     </BlockState>
     <!-- The server searches and filters only what it read, so an empty answer needs this too. -->
     <p v-if="found?.truncated" class="border-t border-ash px-4.5 py-3 text-small text-amber">

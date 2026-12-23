@@ -10,7 +10,7 @@ import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
 import { t, T } from '../../../core/terms.ts'
 
 export type LinkList<X = { id: string; name: string }> = { items: X[]; error: string; loading: boolean }
@@ -59,19 +59,19 @@ const dialog = () => ({ open: props.open, title: 'Thiết lập ứng dụng', w
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
     <fieldset :disabled="readonly" class="grid min-w-0 items-start gap-4 md:grid-cols-2 md:gap-x-7">
       <UiField id="app-subject" label="Tên gọi của một mục" hint="Hiện ở đầu trang chi tiết.">
-        <input id="app-subject" :key="`s${redraw}`" :class="control" maxlength="60" :placeholder="defaults.subject" :value="workspace.subject" @change="name('subject', $event)" />
+        <input id="app-subject" :key="`s${redraw}`" :class="input" maxlength="60" :placeholder="defaults.subject" :value="workspace.subject" @change="name('subject', $event)" />
       </UiField>
       <UiField id="app-create" label="Nhãn nút tạo mới">
-        <input id="app-create" :key="`c${redraw}`" :class="control" maxlength="60" :placeholder="defaults.create" :value="workspace.create" @change="name('create', $event)" />
+        <input id="app-create" :key="`c${redraw}`" :class="input" maxlength="60" :placeholder="defaults.create" :value="workspace.create" @change="name('create', $event)" />
       </UiField>
       <UiField id="app-view" label="Cách xem mặc định">
-        <UiSelect id="app-view" compact :disabled="readonly" :options="options(VIEW, views)" :model-value="workspace.view" @update:model-value="emit('change', { view: $event })" />
+        <UiSelect id="app-view" :disabled="readonly" :options="options(VIEW, views)" :model-value="workspace.view" @update:model-value="emit('change', { view: $event })" />
       </UiField>
       <UiField id="app-open" :label="`Mở một ${t('hoSo')} bằng`">
-        <UiSelect id="app-open" compact :disabled="readonly" :options="options(OPEN, ['page', 'panel', 'dialog'])" :model-value="workspace.open" @update:model-value="emit('change', { open: $event })" />
+        <UiSelect id="app-open" :disabled="readonly" :options="options(OPEN, ['page', 'panel', 'dialog'])" :model-value="workspace.open" @update:model-value="emit('change', { open: $event })" />
       </UiField>
       <UiField id="app-palette" label="Màu ứng dụng">
-        <UiSelect id="app-palette" compact :disabled="readonly" :options="options(PALETTE, palettes)" :model-value="workspace.palette" @update:model-value="emit('change', { palette: $event })" />
+        <UiSelect id="app-palette" :disabled="readonly" :options="options(PALETTE, palettes)" :model-value="workspace.palette" @update:model-value="emit('change', { palette: $event })" />
       </UiField>
     </fieldset>
     <div class="grid gap-4 border-t border-ash pt-4 md:grid-cols-2 md:gap-x-7">

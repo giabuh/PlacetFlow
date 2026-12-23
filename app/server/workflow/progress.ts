@@ -13,16 +13,18 @@ export const APPROVED_END_ID = 'end-approved'
 const APPROVED_END = /^end-approved(-[a-z0-9]+)?$/
 const REJECTED_END = /^end-rejected(-[a-z0-9]+)?$/
 // How a finished request ended, by its end event: a process may have several of each (end-approved-2, ...). Any other end, or
-// none (withdrawn, expired, removed while it ran), is cancelled: nobody decided it. The only place that reads these ids;
-// everything else asks this.
-export const outcomeOf = (endId: string | null | undefined): ProcessOutcome => (APPROVED_END.test(endId ?? '') ? 'approved' : REJECTED_END.test(endId ?? '') ? 'rejected' : 'cancelled')
-const END_WORD: Record<ProcessOutcome, string> = { approved: 'Đã duyệt', rejected: 'Từ chối', cancelled: 'Đã hủy' }
+// none (expired, removed while it ran), is cancelled: nobody decided it. A case its sender took back (requests/withdraw.ts) has no end
+// event either, and the engine keeps the reason. The only place that reads these ids and that reason; everything else asks this.
+export const WITHDRAWN = 'rut-lai'
+export const outcomeOf = (endId: string | null | undefined, deleteReason?: string | null): ProcessOutcome =>
+  (APPROVED_END.test(endId ?? '') ? 'approved' : REJECTED_END.test(endId ?? '') ? 'rejected' : deleteReason === WITHDRAWN ? 'withdrawn' : 'cancelled')
+const END_WORD: Record<ProcessOutcome, string> = { approved: 'Đã duyệt', rejected: 'Từ chối', cancelled: 'Đã hủy', withdrawn: 'Đã rút lại' }
 export const parseTrail = (value: unknown): ApprovalTrailRow[] => { try { const t = JSON.parse(value as string || '[]'); return Array.isArray(t) ? t as ApprovalTrailRow[] : [] } catch { return [] } }
 // Whether a review step decided on the case. A request for more information is not a decision.
 export const reviewed = (vars: Record<string, unknown>): boolean => parseTrail(vars.approvalTrail).some((r) => r.decision && !['bo-sung', 'tra-lai'].includes(r.decision))
 // The one word for how a case ended, on every screen. A case nobody had to approve is finished, not approved.
-export const endWord = (endId: string | null | undefined, vars: Record<string, unknown>): string =>
-  outcomeOf(endId) === 'approved' && !reviewed(vars) ? 'Hoàn thành' : END_WORD[outcomeOf(endId)]
+export const endWord = (endId: string | null | undefined, vars: Record<string, unknown>, deleteReason?: string | null): string =>
+  outcomeOf(endId) === 'approved' && !reviewed(vars) ? 'Hoàn thành' : END_WORD[outcomeOf(endId, deleteReason)]
 // For whoever uploads a process: an end of theirs that nothing can read as a decision. It still runs.
 export const endWarnings = ({ nodes }: Pick<FlowGraph, 'nodes'>): string[] => [...nodes.values()].filter((n) => n.kind === 'endEvent' && outcomeOf(n.id) === 'cancelled')
   .map((n) => `Hồ sơ dừng ở “${n.name || n.id}” sẽ ghi “${END_WORD.cancelled}”, vì điểm kết thúc này không cho biết đã duyệt hay từ chối. Muốn ghi khác, đổi mã của nó thành ${APPROVED_END_ID} hoặc ${REJECTED_END_ID}.`)

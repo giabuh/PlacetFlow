@@ -93,11 +93,11 @@ const builderWorkflows = computed(() => otherWorkflows.value.items.map(({ id, na
       <div v-if="faulty.length || linkFaults" class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" role="status">
         <span class="font-semibold text-red-deep">{{ pageFindings.length + linkFaults }} chỗ cần sửa trước khi {{ goal }}:</span>
         <button v-for="p in faulty" :id="`app-page-${p.id}`" :key="p.id" type="button" class="max-w-full cursor-pointer text-left text-red-deep underline underline-offset-2 wrap-anywhere" @click="at = { page: p.id }">{{ p.title }}</button>
-        <button v-if="linkFaults" id="app-record-open" type="button" class="cursor-pointer text-left text-red-deep underline underline-offset-2" @click="openLink">Lưu vào sổ dữ liệu</button>
+        <UiButton v-if="linkFaults" id="app-record-open" variant="quiet" @click="openLink">Lưu vào sổ dữ liệu</UiButton>
         <UiButton v-if="canRepair" id="app-repair" size="sm" :title="`Gỡ các liên kết tới bước hoặc mục không còn trong ${t('quyTrinh')}, giữ nguyên phần khác. Hoàn tác được.`" @click="fix">Sửa giúp</UiButton>
       </div>
       <p v-else class="min-w-0 text-slate">Trang bạn chưa sửa sẽ tự đổi khi {{ t('quyTrinh') }} đổi.</p>
-      <UiButton v-if="todo" id="app-todo" class="ml-auto text-small!" variant="link" @click="emit('todo')">{{ `${T('quyTrinh')} còn ${todo} việc cần làm` }}</UiButton>
+      <UiButton v-if="todo" id="app-todo" class="ml-auto text-small!" variant="quiet" @click="emit('todo')">{{ `${T('quyTrinh')} còn ${todo} việc cần làm` }}</UiButton>
     </div>
     <UiAlert v-if="refused && !settings" tone="error">{{ refused }}</UiAlert>
     <PageBuilder class="min-h-0 flex-1" :graph="graph" :workspace="workspace" :roles="roles" :registers="registers.items" :workflows="builderWorkflows" :readonly="readonly" :focus="at"

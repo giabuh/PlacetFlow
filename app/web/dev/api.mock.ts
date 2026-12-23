@@ -12,11 +12,12 @@ import { defaultPage } from '../../server/studio/enrollment/manifest.ts'
 import { isDestination } from '../../server/studio/presentation.ts'
 import { studioMock, receptionMock } from './studio.mock.ts'
 import { registerMock } from './registers.mock.ts'
-import { ACCOUNTS, needReason, workspacesMock } from './workspaces.mock.ts'
+import { ACCOUNTS, needReason, withdrawnTooLate, workspacesMock } from './workspaces.mock.ts'
 import { figuresMock } from './figures.mock.ts'
 import { apiError, noAnswer } from '../src/core/api-error.ts'
 import type { ApiOptions } from '../src/core/api.ts'
 import { validateConfig, configFrom } from '../../server/org/terms.ts'
+import { WITHDRAWN } from '../../server/workflow/progress.ts'
 import { DAYS } from '../../server/insights/overview.ts'
 import { build, packageFiles } from '../../server/builder/build.ts'
 import { graphToPackage, packageToGraph, specToGraph } from '../../server/canvas/codec.ts'
@@ -77,7 +78,7 @@ const state = {
 
 // Keep the mock list and tracking detail consistent with writes made in this session.
 const receiptEvents = new Map<string, { at: string; text: string }>()
-const sentNow = new Map<string, ReturnType<typeof F.details>>()
+const sentNow = new Map<string, { sent: ReturnType<typeof F.details>; resend: ReturnType<typeof F.resendOf> }>()
 const pause = () => new Promise((r) => setTimeout(r, params.has('slow') ? 1000 : params.has('instant') ? 0 : 150))
 const pdf = () => new Blob(['%PDF-1.7 mock'], { type: 'application/pdf' })
 
@@ -128,10 +129,10 @@ export async function api<T = unknown>(path: string, options?: ApiOptions): Prom
   return result instanceof Blob ? result as T : structuredClone(result) as T
 }
 
-// ?matMang=1: the first send of a form or a step arrives and its answer is lost. ?matMang=truoc: it is lost on the way there.
+// ?matMang=1: the first send of a form, a step or a withdrawal arrives and its answer is lost. ?matMang=truoc: it is lost on the way there.
 let losing = params.get('matMang')
 async function respond(path: string, options: ApiOptions = {}): Promise<unknown> {
-  if (!losing || options.method !== 'POST' || !/^\/(requests|tasks\/[^/]+)$/.test(path)) return answer(path, options)
+  if (!losing || options.method !== 'POST' || !/^\/(requests(\/[^/]+\/withdraw)?|tasks\/[^/]+)$/.test(path)) return answer(path, options)
   const before = losing === 'truoc'
   losing = null
   if (!before) await answer(path, options)
@@ -196,18 +197,35 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const receipt = receiptEvents.get(id)
     const current = state.requests.find(r => r.process_instance_id === id)
     const timeline = F.timeline(id)
+    if (current?.guidance.label === 'Đã rút lại') {
+      const { sent, resend } = sentNow.get(id)!
+      return { processInstanceId: id, process: current.process, title: current.title, status: current.status, done: true, running: false, taskId: null, documentId: null, waitingSince: null, overdue: false, progress: null,
+        steps: [], events: [{ at: current.created_at, text: 'Gửi đề nghị' }, receipt], seals: [], sent, resend, canWithdraw: false }
+    }
     if (current && receipt && current.owner === user.preferred_username) {
       return {
         processInstanceId: id, process: current.process, title: current.title, status: current.status, done: false,
         running: true, taskId: null, documentId: null, waitingSince: null, overdue: false, progress: null,
         steps: timeline?.steps.filter(step => step.state === 'done') ?? [],
-        events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [], sent: timeline?.sent ?? sentNow.get(id) ?? [], resend: null,
+        events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [], sent: timeline?.sent ?? sentNow.get(id)?.sent ?? [], resend: null, canWithdraw: !timeline,
       }
     }
     // As the BFF: an unknown id is a 404, someone else's request a 403.
     if (!timeline) throw new Error(F.NO_REQUEST)
     if (who !== 'sv') throw new Error(F.NOT_OWNER)
     return timeline
+  }
+  if (/^\/requests\/[\w-]+\/withdraw$/.test(route)) {
+    const id = route.split('/')[2], request = state.requests.find((r) => r.process_instance_id === id)
+    if (!request || request.owner !== user.preferred_username) throw apiError(403, { message: 'Chỉ người gửi được rút lại hồ sơ này' })
+    const timeline = F.timeline(id)
+    // ?tranh=1: somebody acts on the case first.
+    if (params.has('tranh') || (timeline && !timeline.canWithdraw)) throw withdrawnTooLate()
+    if (timeline) sentNow.set(id, { sent: timeline.sent, resend: F.resendOf(request.process_key, { title: request.title, note: String(timeline.sent.find((f) => f.id === 'note')!.value) }) })
+    const at = new Date().toISOString()
+    Object.assign(request, { status: 'Đã rút lại', done: true, running: false, taskId: null, guidance: requestGuidance({ endTime: at, deleteReason: WITHDRAWN }, { initiator: request.owner }, null) })
+    receiptEvents.set(id, { at, text: 'Rút lại đề nghị' })
+    return { ok: true }
   }
   if (get && route === '/me/passkey') return { registered: true }
   if (get && route === '/hop-den') {
@@ -355,7 +373,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
       taskId: null, guidance: requestGuidance({}, { initiator: row.owner }, null),
     })
     receiptEvents.set(row.process_instance_id, { at: row.created_at, text: 'Gửi đề nghị' })
-    sentNow.set(row.process_instance_id, F.details(row.process_key, values))
+    sentNow.set(row.process_instance_id, { sent: F.details(row.process_key, values), resend: F.resendOf(row.process_key, values as Record<string, string>) })
     return row
   }
   if (route === '/tasks/batch') {

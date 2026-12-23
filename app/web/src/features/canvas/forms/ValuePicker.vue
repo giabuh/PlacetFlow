@@ -4,7 +4,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch, type CSSProperties, type PropType } from 'vue'
 import { t } from '../../../core/terms.ts'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
+import UiButton from '../../../ui/UiButton.vue'
 import ValueIcon from './ValueIcon.vue'
 import { sameName, slugCode, valueLabel, valueOfCell } from '../model/output-values.ts'
 import type { CanvasCatalogRole, CanvasOutputValue, CanvasTableOutput } from '../model/types.ts'
@@ -152,15 +153,15 @@ const optionClass = (i: number | undefined) => ['flex w-full cursor-pointer item
 
 <template>
   <div ref="root" class="relative" @focusout="away">
-    <button :id="id" ref="btn" type="button" :data-autofocus="autofocus ? '' : undefined" :class="[control, 'flex items-center justify-between gap-2 text-left', gone && 'border-red text-red']" aria-haspopup="listbox" :aria-expanded="open" @click="open ? close() : show()">
+    <button :id="id" ref="btn" type="button" :data-autofocus="autofocus ? '' : undefined" :class="[input, 'flex items-center justify-between gap-2 text-left', gone && 'border-red text-red']" aria-haspopup="listbox" :aria-expanded="open" @click="open ? close() : show()">
       <span class="truncate">{{ shown }}</span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4 shrink-0 text-fog"><path d="m6 9 6 6 6-6" /></svg>
     </button>
-    <Teleport to="body"><div v-if="open" ref="pop" class="fixed z-50 flex min-w-64 flex-col gap-0.5 rounded-card border border-ash bg-canvas p-1.5 shadow-pop" :style="pos" @focusout="away">
+    <Teleport to="body"><div v-if="open" ref="pop" class="fixed z-50 flex min-w-64 flex-col gap-0.5 rounded-card border border-ash bg-canvas p-1.5 shadow-overlay" :style="pos" @focusout="away">
       <button v-if="more" :id="`${id}-back`" type="button" class="flex items-center gap-1.5 rounded-input px-2.5 py-1.5 text-small text-fog hover:bg-paper" @click="more = false; active = 0">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4"><path d="m15 18-6-6 6-6" /></svg>Quay lại
       </button>
-      <input :id="`${id}-q`" :value="q" :class="control" type="text" role="combobox" aria-label="Tìm hoặc gõ tên mới" autocomplete="off" aria-autocomplete="list" aria-expanded="true" :aria-controls="`${id}-list`" :aria-activedescendant="rows.length ? `${id}-${rows[active]?.id ? rows[active].id : `o${active}`}` : undefined" @input="typedNow" @keydown="key" />
+      <input :id="`${id}-q`" :value="q" :class="input" type="text" role="combobox" aria-label="Tìm hoặc gõ tên mới" autocomplete="off" aria-autocomplete="list" aria-expanded="true" :aria-controls="`${id}-list`" :aria-activedescendant="rows.length ? `${id}-${rows[active]?.id ? rows[active].id : `o${active}`}` : undefined" @input="typedNow" @keydown="key" />
       <div :id="`${id}-list`" role="listbox" :aria-label="shown" class="flex max-h-72 min-h-0 flex-col gap-0.5 overflow-y-auto" @mousedown.prevent>
         <template v-for="s in sections" :key="s.title">
           <div class="px-2.5 pt-2 text-small font-semibold tracking-wide text-fog">{{ s.title }}</div>
@@ -168,7 +169,7 @@ const optionClass = (i: number | undefined) => ['flex w-full cursor-pointer item
             <ValueIcon v-if="it.icon" :kind="it.icon" class="size-4 shrink-0 text-fog" />
             <span class="min-w-0 grow wrap-anywhere">{{ it.label }}</span>
           </div>
-          <button v-if="s.extra" :id="`${id}-all`" type="button" class="rounded-input px-2.5 py-1.5 text-left text-small text-blue hover:underline" @click="all = true">{{ `Xem thêm ${s.extra} nhóm` }}</button>
+          <UiButton v-if="s.extra" :id="`${id}-all`" variant="quiet" size="sm" @click="all = true">{{ `Xem thêm ${s.extra} nhóm` }}</UiButton>
           <p v-if="s.note" class="px-2.5 pb-1 text-small text-fog">{{ s.note }}</p>
         </template>
         <div v-if="!searching && hasOther" :id="`${id}-more`" :class="[optionClass(rows.length - 1 - (canCreate ? 1 : 0)), 'mt-1 border-t border-ash']" role="option" tabindex="-1" :aria-selected="false" @click="more = true; active = 0">Nguồn khác…</div>
