@@ -432,7 +432,7 @@ onBeforeUnmount(() => {
       </nav>
     </template>
     <!-- Over the page, not in it: it comes while somebody reads. -->
-    <div role="status" class="sticky top-below-topbar z-20 flex h-0 justify-end"><UiButton v-if="newWork !== null" id="viec-moi" size="sm" icon="refresh-cw" class="shadow-overlay" @click="showNews">{{ newWork ? `${newWork} việc mới` : 'Danh sách vừa thay đổi' }}</UiButton></div>
+    <div role="status" class="sticky top-below-topbar z-20 flex h-0 justify-end" :class="route.name === 'tasks' && '-mt-11 mb-11'"><UiButton v-if="newWork !== null" id="viec-moi" size="sm" icon="refresh-cw" class="shadow-overlay" @click="showNews">{{ newWork ? `${newWork} việc mới` : 'Danh sách vừa thay đổi' }}</UiButton></div>
     <DoneNote v-if="route.name !== 'task'" :next="inApp ? undefined : hrefOf(nextTask)" />
     <Home v-if="route.name === 'home'" :context="navCtx" :tasks="tasks" :requests="requests" :processes="processes" :apps="apps" :notice="notice" :busy="busy" />
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
@@ -451,7 +451,7 @@ onBeforeUnmount(() => {
     <AppWorkspace v-if="inApp" :processes="processes.value" :apps="apps.value" :loaded="processes.loaded" :processes-failed="processes.failed" :busy="busy" :error="error" @title="appTitle = $event" />
     <Tasks v-if="route.name === 'tasks'" v-model:query="inboxSearch" :tasks="tasks.value" :handled="handled.value.rows" :handled-total="handled.value.total" :handled-more="handled.value.next !== null" :handled-failed="handled.failed" :loaded="tasks.loaded" :failed="tasks.failed" :busy="busy" @more-handled="moreHandled" />
     <Enrollment v-if="reception && route.name === 'tasks' && !route.query.xem" :key="route.name" @available="studioCount = $event" />
-    <TaskPage v-if="route.name === 'task'" :id="taskId" v-model:task="task" :next="hrefOf(nextTask)" :busy="busy" @back="toInbox" @done="onCompleted" />
+    <TaskPage v-if="route.name === 'task'" :id="taskId" v-model:task="task" :title="taskRow?.title" :next="hrefOf(nextTask)" :busy="busy" @back="toInbox" @done="onCompleted" />
     <Documents v-if="route.name === 'docs'" :busy="busy" />
     <Operations :tasks="tasks.value" :apps="apps.value" v-if="route.name === 'operations' && allowed" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <ListProblem v-if="route.name === 'lienThong' && !lienThong.loaded && lienThong.failed" what="trang này" :failed="lienThong.failed" :busy="busy" />

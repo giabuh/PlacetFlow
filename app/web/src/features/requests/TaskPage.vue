@@ -17,7 +17,7 @@ import TaskDetail from './TaskDetail.vue'
 import type { TaskDetailView } from './task-view.ts'
 
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
-const props = defineProps({ id: { type: String, required: true }, next: String, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
+const props = defineProps({ id: { type: String, required: true }, title: String, next: String, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
 const emit = defineEmits<{ back: []; done: [destination?: unknown] }>()
 const task = defineModel<TaskDetailView | null>('task', { required: true })
 const run = inject(RUN)!
@@ -32,7 +32,7 @@ const load = () => run('Đang mở…', async () => {
   problem.value = null
   try {
     const found = await props.callApi<TaskDetailView>(`/tasks/${encodeURIComponent(id)}`)
-    if (props.id === id) task.value = found
+    if (props.id === id) task.value = { ...found, title: found.title ?? props.title } // a confirmation has its name only in the list
   } catch (e) {
     const { status, body } = e as ApiError, gone = [403, 404].includes(status)
     if (gone) settle(id, await readCase(props.callApi, answersOf(id)?.from))

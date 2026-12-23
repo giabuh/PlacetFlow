@@ -106,12 +106,11 @@ export async function decideWithPasskey({ base, user, password, taskId, decision
     // The decision in the UI; a step that needs a passkey sends the browser to Keycloak and the page resumes it on return.
     const posted = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === `/api/tasks/${taskId}`)
     await page.goto(`${base}/#/viec/${encodeURIComponent(taskId)}`); await idle()
-    await page.locator('#f-decision').click()
-    await page.getByRole('option', { name: decision.label, exact: true }).click()
-    // An escalated request (sender not in the staff list) needs a reason for the exception, or the rule recheck sends it back.
+    await page.locator('[id^="quyet-dinh-"]').filter({ hasText: new RegExp(`^\\s*${decision.label}\\s*$`) }).click()
+    // An escalated request (sender not in the staff list) failed its rules: approving it needs a reason, or the rule recheck sends it back.
     if (await page.locator('#f-exceptionNote').count()) await page.fill('#f-exceptionNote', 'Duyệt ngoại lệ: người gửi chưa có trong danh sách nhân viên (thử nghiệm).')
     if (decision.comment && (await page.locator('#f-comment').count())) await page.fill('#f-comment', decision.comment)
-    await page.getByRole('button', { name: 'Xác nhận' }).click()
+    await page.locator('#gui-quyet-dinh').click()
     const button = page.locator('#authenticateWebAuthnButton')
     // One click per attempt: a second click while Keycloak checks the first assertion makes it "invalid". Retry only from the error page.
     const retry = page.getByRole('button', { name: 'Thử lại' })

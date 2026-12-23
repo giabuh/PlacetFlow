@@ -93,7 +93,7 @@ defineExpose({ isOpen: computed(() => !!open.value), show: (id: string) => { cho
     </template>
     <template v-if="open === 'decision' && choice" #footer>
       <UiButton :disabled="busy" @click="close">Đóng</UiButton>
-      <UiButton id="gui-quyet-dinh" type="submit" wrap :variant="choice.kind === 'refuse' ? 'danger' : 'primary'" :data-autofocus="fields.some((f) => f.required) ? undefined : ''" :loading="busy" :disabled="blocked">{{ sendWord(choice) }}</UiButton>
+      <UiButton id="gui-quyet-dinh" type="submit" formnovalidate wrap :variant="choice.kind === 'refuse' ? 'danger' : 'primary'" :data-autofocus="fields.some((f) => f.required) ? undefined : ''" :loading="busy" :disabled="blocked">{{ sendWord(choice) }}</UiButton>
     </template>
   </UiSheet>
 </template>
