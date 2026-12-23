@@ -12,9 +12,12 @@ export const REJECTED_END_ID = 'end-rejected'
 export const APPROVED_END_ID = 'end-approved'
 const APPROVED_END = /^end-approved(-[a-z0-9]+)?$/
 const REJECTED_END = /^end-rejected(-[a-z0-9]+)?$/
-// How a finished request ended, by its end event: a process may have several of each (end-approved-2, ...). The only place
-// that reads these ids; everything else asks this.
-export const outcomeOf = (endId: string | null | undefined): ProcessOutcome => (APPROVED_END.test(endId ?? '') ? 'approved' : REJECTED_END.test(endId ?? '') ? 'rejected' : 'other')
+// How a finished request ended, by its end event: a process may have several of each (end-approved-2, ...). Any other end, or
+// none (withdrawn, expired, removed while it ran), is cancelled: nobody decided it. The only place that reads these ids;
+// everything else asks this.
+export const outcomeOf = (endId: string | null | undefined): ProcessOutcome => (APPROVED_END.test(endId ?? '') ? 'approved' : REJECTED_END.test(endId ?? '') ? 'rejected' : 'cancelled')
+const END_WORD: Record<ProcessOutcome, string> = { approved: 'Đã duyệt', rejected: 'Từ chối', cancelled: 'Đã hủy' }
+export const endWord = (endId: string | null | undefined): string => END_WORD[outcomeOf(endId)]
 
 // Direct BPMN children only: the elements of a nested sub-process are not part of this process's own flow.
 const children = (node: Document | Element): Element[] => byTag(node, NS.bpmn, '*').filter((c) => c.parentNode === node)

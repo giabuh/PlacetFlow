@@ -15,7 +15,7 @@ import { toVariables, describe, processName } from '../workflow/forms.ts'
 import { intakeOrThrow } from '../workflow/intake.ts'
 import { hangChoOf, congKhaiOf, personalOf, UU_TIEN_THUONG, HANG_CHO } from '../workflow/cong-khai.ts'
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf } from '../workflow/bpmn.ts'
-import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.ts'
+import { endWord, flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.ts'
 import { readAttachment, KEY } from '../infra/pdftext.ts'
 import { screenUpload } from '../infra/scan.ts'
 import { verdictFrom } from './screening.ts'
@@ -28,6 +28,7 @@ import { trailLine } from '../insights/overview.ts'
 import { OVERDUE_HOURS } from '../insights/operations.ts'
 import { loadConfig } from '../org/config.ts'
 import { t, T } from '../org/terms.ts'
+import type { Terms } from '../org/types.ts'
 import { requestHistory } from './history.ts'
 import { UNDONE } from './access.ts'
 import { canStart } from './catalog.ts'
@@ -78,6 +79,12 @@ import type {
 // The hint the process gives under a field (goiYMuc), for whoever fills it in.
 const withHints = (fields: FormProperty[], hints: Map<string, string>): ProcessCatalogField[] =>
   fields.map((f) => (hints.has(f.id) ? { ...f, hint: hints.get(f.id) } : f))
+
+// A case of an application is called what the application calls it, in every sentence about it.
+const caseTerms = (terms: Terms, doc: Document): Terms => {
+  const subject = workspaceOf(dataObjects(doc))?.subject
+  return subject ? { ...terms, hoSo: subject } : terms
+}
 
 const enc = encodeURIComponent
 
@@ -243,14 +250,14 @@ app.get('/api/requests', async (req): Promise<RequestsResponse> => {
   const rows = await gw<RequestRow[]>(req.user.token, '/data/requests?order=created_at.desc&limit=50')
   const svc = await bffToken()
   const { terms } = await loadConfig(gw, svc, req.log)
-  // Whether a definition issues a document: read once per definition per call, only for requests that ended approved
-  // without one. An unreadable definition keeps the old wording.
-  const issues = new Map<string, Promise<boolean>>()
-  const hasIssue = (definitionId: string): Promise<boolean> => {
-    if (!issues.has(definitionId)) issues.set(definitionId, definitionXml(svc, definitionId)
-      .then((doc) => [...flowGraph(doc).nodes.values()].some((n) => n.issue))
-      .catch((err) => { req.log.warn({ err, definition: definitionId }, 'definition unreadable for guidance'); return true }))
-    return issues.get(definitionId)!
+  // The case's own words and whether its definition issues a document: read once per definition per call. An unreadable
+  // definition keeps the organization's words and the old wording.
+  const read = new Map<string, Promise<{ caseWords: Terms; issue: boolean }>>()
+  const definitionOf = (definitionId: string) => {
+    if (!read.has(definitionId)) read.set(definitionId, definitionXml(svc, definitionId)
+      .then((doc) => ({ caseWords: caseTerms(terms, doc), issue: [...flowGraph(doc).nodes.values()].some((n) => n.issue) }))
+      .catch((err) => { req.log.warn({ err, definition: definitionId }, 'definition unreadable for guidance'); return { caseWords: terms, issue: true } }))
+    return read.get(definitionId)!
   }
   const batch = await requestHistory(gw, svc, rows.map(r => r.process_instance_id))
   const single = async (pid: string) => {
@@ -266,17 +273,17 @@ app.get('/api/requests', async (req): Promise<RequestsResponse> => {
     const v = varsOf(hist.variables)
     // Rows from before only the BFF could write them may point at any process, so a row only counts for its initiator.
     if (v.initiator !== req.user.username) return null
+    const { caseWords, issue } = await definitionOf(hist.processDefinitionId)
     let status: string, currentTask: FlowableTask | null = null
-    if (hist.endTime) status = outcomeOf(hist.endActivityId) === 'approved' ? 'Đã duyệt' : 'Từ chối'
+    if (hist.endTime) status = endWord(hist.endActivityId)
     else {
       currentTask = (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data[0] ?? null
-      status = currentTask?.name ?? `${T(terms, 'hoSo')} đang được xử lý`
+      status = currentTask?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
     }
-    const issue = hist.endTime && outcomeOf(hist.endActivityId) === 'approved' && !v.documentId ? await hasIssue(hist.processDefinitionId) : true
     return { ...r, title: v.title as string ?? r.title, process: instanceProcess(hist), status, done: Boolean(hist.endTime), running: !hist.endTime && !currentTask, comment: v.comment,
       taskId: currentTask && currentTask.assignee === req.user.username ? currentTask.id : null,
       escalation: escalationOf(v, currentTask),
-      guidance: requestGuidance(hist, v, currentTask, terms, { hasIssue: issue }), revisions: parseRevisions(v.revisionHistory, terms),
+      guidance: requestGuidance(hist, v, currentTask, caseWords, { hasIssue: issue }), revisions: parseRevisions(v.revisionHistory, caseWords),
     }
   })).then((list) => list.filter(Boolean) as RequestListItem[])
 })
@@ -303,6 +310,7 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
       .catch((err) => { req.log.warn({ err, pid: (req.params as { pid: string }).pid }, 'tickets unreadable for the timeline'); return [] }),
   ])
   const trail = parseTrail(v.approvalTrail)
+  const caseWords = caseTerms(terms, doc)
   const graph = flowGraph(doc)
   const steps = planSteps(graph, { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: outcomeOf(hist.endActivityId) === 'approved' })
   // A re-issued document replaces the one the process recorded: the newest of the request is the one to open.
@@ -310,13 +318,13 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   const documentId = newest?.id ?? (v.documentId as string || null)
   const seals = await sealsOf(gw, svc, (req.params as { pid: string }).pid, req.log) as TimelineSeal[]
   const events: TimelineEvent[] = [
-    { at: hist.startTime as string, text: `Gửi ${t(terms, 'deNghi')}` },
-    ...parseRevisions(v.revisionHistory, terms).map((r) => ({ at: r.at, text: `Bổ sung ${t(terms, 'hoSo')}` })),
+    { at: hist.startTime as string, text: workspaceOf(dataObjects(doc))?.create || `Gửi ${t(terms, 'deNghi')}` },
+    ...parseRevisions(v.revisionHistory, caseWords).map((r) => ({ at: r.at, text: `Bổ sung ${t(caseWords, 'hoSo')}` })),
     ...trail.map((r) => ({ at: r.at as string, text: trailLine(r) })),
     ...(documentId && hist.endTime ? [{ at: hist.endTime, text: `Đã cấp ${t(terms, 'vanBan')}` }] : []),
     ...phieuEvents(tickets) as TimelineEvent[],
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-  const status = done ? (outcomeOf(hist.endActivityId) === 'approved' ? 'Đã duyệt' : 'Từ chối') : task?.name ?? `${T(terms, 'hoSo')} đang được xử lý`
+  const status = done ? endWord(hist.endActivityId) : task?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
   // How long the open step has waited; a task without a readable createTime has no waiting line.
   const since = Date.parse(task?.createTime!)
   const waitingSince = Number.isFinite(since) ? new Date(since).toISOString() : null
@@ -337,17 +345,11 @@ function taskFormFromXml(doc: Document | null | undefined, taskDefinitionKey: st
 
 app.get('/api/tasks', async (req): Promise<TasksResponse> => {
   const svc = await bffToken()
-  // Every open task, page by page: a reviewer with more than one page still reaches the oldest (and overdue) ones.
+  // Every open task in one answer: a reviewer with many still reaches the oldest (and overdue) ones. Not page by page, because tasks made
+  // at the same moment come in any order, so a page could skip one.
   // shortcut: stops at 2000 tasks per query, move to a paged inbox if one person ever holds more.
-  const query = async (body: Record<string, unknown>): Promise<{ data: FlowableTask[] }> => {
-    const data: FlowableTask[] = []
-    for (let start = 0; start < 2000; start += 100) {
-      const page = await gw<{ data: FlowableTask[] }>(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, withoutCategory: true, includeProcessVariables: true, start, size: 100, sort: 'createTime', order: 'desc' } })
-      data.push(...page.data)
-      if (page.data.length < 100) break
-    }
-    return { data }
-  }
+  const query = (body: Record<string, unknown>) => gw<{ data: FlowableTask[] }>(svc, '/workflow/query/tasks',
+    { method: 'POST', body: { ...body, withoutCategory: true, includeProcessVariables: true, start: 0, size: 2000, sort: 'createTime', order: 'desc' } })
   // An empty group filter must never become an unfiltered engine query after a role is revoked.
   const [byGroup, mine, standIn] = await Promise.all([
     req.user.roles.length ? query({ candidateGroupIn: req.user.roles }) : { data: [] },

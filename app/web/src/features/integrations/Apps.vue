@@ -13,7 +13,7 @@ import { config, t, T } from '../../core/terms.ts'
 import { appAction, byWaiting, portalApps, portalDomainTools } from './portal.ts'
 import AppIcon from '../../ui/AppIcon.vue'
 import UiAlert from '../../ui/UiAlert.vue'
-import { initials, tasksTitle, shown } from '../../layout/nav.ts'
+import { initials, inboxOf, tasksTitle, shown } from '../../layout/nav.ts'
 import { processCounts, taskAction } from '../requests/inbox.ts'
 import type { WorkItem } from '../requests/workbench.ts'
 import UiButton from '../../ui/UiButton.vue'
@@ -143,7 +143,7 @@ watch(inject(RELOAD)!, load)
           <UiButton id="apps-retry" size="sm" class="mt-2" :disabled="!!busy" @click="load">Thử lại</UiButton>
         </UiAlert>
         <ul v-if="shownApps.length" class="grid w-full gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <li v-for="a in shownApps" :key="a.key" class="flex min-w-0 flex-col justify-between gap-4 rounded-card border border-ash bg-canvas p-4">
+          <li v-for="a in shownApps" :key="a.key" class="flex min-w-0 justify-between gap-3 rounded-card border border-ash bg-canvas p-4 max-sm:items-center sm:flex-col sm:gap-4">
             <div class="flex min-w-0 items-start gap-3">
               <span :id="`app-${a.key}`" :data-accent="a.palette" class="grid size-10 shrink-0 place-items-center rounded-input border text-body font-bold" aria-hidden="true">{{ initials(a.name) }}</span>
               <div class="min-w-0">
@@ -151,7 +151,7 @@ watch(inject(RELOAD)!, load)
                 <p v-if="a.subject && a.subject !== a.name" class="text-small text-steel wrap-anywhere">{{ a.subject }}</p>
               </div>
             </div>
-            <a :id="`app-main-${a.key}`" :href="appAction(a).url" class="flex min-h-10 items-center justify-center rounded-button border px-4 py-2 text-center text-body font-semibold wrap-anywhere"
+            <a :id="`app-main-${a.key}`" :href="appAction(a).url" class="flex min-h-10 items-center justify-center rounded-button max-sm:max-w-36 max-sm:shrink-0 max-sm:px-3 border px-4 py-2 text-center text-body font-semibold wrap-anywhere"
               :class="appAction(a).urgent ? 'border-blue bg-blue-tint text-blue-deep hover:bg-blue hover:text-canvas' : 'border-smoke bg-canvas text-charcoal hover:bg-paper'">{{ appAction(a).label }}<span class="sr-only"> trong {{ a.name }}</span></a>
           </li>
         </ul>
@@ -172,7 +172,7 @@ watch(inject(RELOAD)!, load)
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h2 id="my-work" class="font-display text-heading font-bold">Công việc của tôi</h2>
           <a :href="routeOf('tasks')" class="text-body font-semibold text-blue-deep hover:underline">
-            {{ tasksTitle(navContext.reviewer) }}<template v-if="taskCount"> · {{ taskCount }}</template>
+            {{ tasksTitle(inboxOf(navContext)) }}<template v-if="taskCount"> · {{ taskCount }}</template>
           </a>
         </div>
         <div v-if="tasks?.length" :class="card" class="divide-y divide-ash overflow-hidden">

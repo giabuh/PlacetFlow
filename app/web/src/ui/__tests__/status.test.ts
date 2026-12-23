@@ -6,6 +6,7 @@ import { toneOf, ruleVerdict, requestStatus, stepTone, TONES, VERDICT_LABEL, DOC
 test('request tone: a person is waited on in blue, the requester supplementing in amber, an automated step in grey', () => {
   assert.equal(toneOf('request', { done: true, status: 'Đã duyệt' }), 'good')
   assert.equal(toneOf('request', { done: true, status: 'Từ chối' }), 'bad')
+  assert.equal(toneOf('request', { done: true, status: 'Đã hủy' }), 'neutral', 'nobody refused it')
   assert.equal(toneOf('request', { done: false, status: 'Phòng CTSV duyệt' }), 'current')
   assert.equal(toneOf('request', { done: false, status: 'Bổ sung hồ sơ', taskId: 'task-1' }), 'wait')
   assert.equal(toneOf('request', { done: false, running: true, status: 'Hồ sơ đang được xử lý' }), 'system')

@@ -75,6 +75,7 @@ export type ChatEndedInstance = {
   processDefinitionId?: string
   processDefinitionKey?: string
   endActivityId?: string | null
+  deleteReason?: string | null
   variables?: FlowableVariable[]
 }
 

@@ -489,3 +489,20 @@ test('the step of an old case is right even when the application has more open t
   const { rows, counts, truncated } = (await get<RecordPage>('an', at + '/records')).body
   assert.deepEqual([rows.map((r) => [r.id, r.step?.id]), counts.check, counts.auto, truncated], [[['c1', 'check']], 1, undefined, false])
 })
+
+test('cases and applications that share the value they are sorted by are all there, once', async (t) => {
+  const { get, state } = await engine(t)
+  const [first] = state.cases
+  // Imported together: one start time for all of them.
+  state.cases = Array.from({ length: 1300 }, (_, i) => ({ ...first, id: 'n' + i }))
+  for (const person of ['quan.ly', 'an', 'kho.moi'] as Person[]) {
+    const { rows, total, counts } = (await get<RecordPage>(person, at + '/records?limit=2000')).body
+    assert.deepEqual([new Set(rows.map((r) => r.id)).size, total, counts.check], [1300, 1300, 1300], person)
+  }
+  const app = state.deployed.find((d) => d.key === KEY)!
+  for (let i = 0; i < 250; i++) {
+    const key = 'ban-sao-' + i, id = key + ':1:x'
+    state.deployed.push({ ...app, id, key, version: 1 }); state.xml[id] = xmlOf(V2).replace('id="' + KEY + '"', 'id="' + key + '"'); state.starters[id] = ['nhan-vien']
+  }
+  assert.equal(new Set((await get<WorkspaceSummary[]>('dung')).body.map((a) => a.key)).size, 251)
+})

@@ -15,7 +15,8 @@
 // item, the channel of each unit head's role that unit's items; only items the channel was not told about in REMIND_DAYS.
 import { mmUsername, gitlabUser } from './chat.ts'
 import { loadConfig } from '../org/config.ts'
-import { outcomeOf } from '../workflow/progress.ts'
+import { UNDONE } from '../requests/access.ts'
+import { endWord, outcomeOf } from '../workflow/progress.ts'
 import { SYSTEM_ADMIN } from '../org/users.ts'
 import { t, T } from '../org/terms.ts'
 import { OVERDUE_HOURS } from '../insights/operations.ts'
@@ -83,15 +84,16 @@ export const channelName = (role: string): string => String(role).toLowerCase().
 export const retryDelay = (attempts: number): number => RETRY_SEC[Math.min(Math.max(attempts, 1), RETRY_SEC.length) - 1]
 
 // Tasks created and requests finished since `since`, with their process variables, minus what `seen` holds ("task:<id>",
-// "end:<id>"). The chat bot and the webhook (webhook.ts) both read Flowable through it.
+// "end:<id>"), and minus a case removed because sending it failed halfway: its sender was told so. The chat bot and the webhook (webhook.ts) both read Flowable through it.
 export async function recentWork(gw: IntegrationGw, svc: string, since: string, seen: Set<string> = new Set()): Promise<{ tasks: WorkTask[]; ended: ChatEndedInstance[] }> {
   const fresh = <T extends { id: string }>(res: { data?: T[] } | null | undefined, kind: string): T[] => (res?.data ?? []).filter((x) => !seen.has(`${kind}:${x.id}`))
   const tasks = fresh(await gw<{ data?: WorkTask[] }>(svc, '/workflow/query/tasks', { method: 'POST', body: { createdAfter: since, withoutCategory: true, includeProcessVariables: true, size: 200 } }), 'task')
   const ended = fresh(await gw<{ data?: ChatEndedInstance[] }>(svc, '/workflow/query/historic-process-instances',
-    { method: 'POST', body: { finished: true, finishedAfter: since, includeProcessVariables: true, size: 200 } }), 'end')
+    { method: 'POST', body: { finished: true, finishedAfter: since, includeProcessVariables: true, size: 200 } }), 'end').filter((h) => h.deleteReason !== UNDONE)
   return { tasks, ended }
 }
 
+const ENDED = { approved: 'đã được duyệt', rejected: 'bị từ chối', cancelled: 'đã hủy' }
 type MessagesForInput = {
   tasks?: (ChatTask & { shown: Shown })[]
   ended?: ChatEndedInstance[]
@@ -154,14 +156,15 @@ export function messagesFor({ tasks = [], ended = [], late = [], threads = new M
   }
   for (const h of ended) {
     const v = varsOf(h.variables)
-    const approved = outcomeOf(h.endActivityId) === 'approved'
-    const reason = !approved && v.comment ? ` Lý do: ${plain(v.comment, 300)}` : ''
+    const outcome = outcomeOf(h.endActivityId)
+    // A comment on a cancelled case is from an earlier step, not why it ended.
+    const reason = outcome === 'rejected' && v.comment ? ` Lý do: ${plain(v.comment, 300)}` : ''
     if (v.initiator) {
       row(`end:${h.id}:dm:${v.initiator}`, `dm:${v.initiator}`, h.id,
-        `${HoSo} **${plain(v.title || h.id)}** ${approved ? 'đã được duyệt' : 'bị từ chối'}.${reason} [Xem ${hoSo}](${url}/#/de-nghi/${enc(h.id)})`)
+        `${HoSo} **${plain(v.title || h.id)}** ${ENDED[outcome]}.${reason} [Xem ${hoSo}](${url}/#/de-nghi/${enc(h.id)})`)
     }
     // A thread in a role's own room from before it moved into its unit's room: that room is archived.
-    for (const ch of (threads.get(h.id) ?? []).filter((c) => roomOf(c) === c)) row(`end:${h.id}:ch:${ch}`, `ch:${ch}`, h.id, `Kết quả: ${approved ? 'Đã duyệt' : 'Từ chối'}.`)
+    for (const ch of (threads.get(h.id) ?? []).filter((c) => roomOf(c) === c)) row(`end:${h.id}:ch:${ch}`, `ch:${ch}`, h.id, `Kết quả: ${endWord(h.endActivityId)}.`)
   }
   return rows
 }

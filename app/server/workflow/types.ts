@@ -144,7 +144,7 @@ export type FlowablePage<T> = {
   total: number
 }
 
-export type ProcessOutcome = 'approved' | 'rejected' | 'other'
+export type ProcessOutcome = 'approved' | 'rejected' | 'cancelled'
 
 export type FlowNode = {
   id: string

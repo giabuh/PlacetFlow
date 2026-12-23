@@ -40,12 +40,16 @@ export const upstreamStatusOf = (e: unknown): number => {
   return e instanceof HttpError ? e.status : 0
 }
 
+// How the engine words a transaction it rolled back because another one was first: its own check, or the database's when that one ended
+// the case. PostgreSQL's ERROR always means nothing was written.
+const LOST_RACE = /by another transaction|violates (foreign key|unique) constraint|deadlock detected|could not serialize access/i
+
 // Errors where Flowable definitively did NOT commit the task completion (safe to discard the staged black box snapshot).
 // Uncertain failures (502/503/504, generic 500, network reset/timeout) may have committed in Flowable before the response
 // was lost, so the staged snapshot MUST be kept for attemptId-based reconciliation.
 function isDefinitiveTaskReject(e: unknown): boolean {
   const detail = String((e as { detail?: unknown } | null)?.detail ?? '')
-  if (/ -> (400|403|404|409)\b|by another transaction/.test(detail)) return true
+  if (/ -> (400|403|404|409)\b/.test(detail) || LOST_RACE.test(detail)) return true
   return e instanceof HttpError && [400, 403, 404, 409].includes(e.status)
 }
 
@@ -314,7 +318,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
     // 409 or concurrent-transaction conflict: this call did not commit, so discard its staged black box snapshot.
     // ONLY mark closed when a follow-up GET confirms the task disappeared (404); if still open -> non-closed conflict;
     // if verification itself fails -> unconfirmed outcome (keep passkey touch spent).
-    if (status === 409 || /by another transaction/i.test(detail)) {
+    if (status === 409 || LOST_RACE.test(detail)) {
       await discardStage()
       const state = await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`).then(
         () => 'open',

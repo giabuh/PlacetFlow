@@ -102,7 +102,14 @@ export async function engine(t: TestContext, { first, deps }: { first?: (path: s
   const history = (c: FakeCase, vars = true) => ({ id: c.id, processDefinitionId: c.def, processDefinitionKey: c.def.split(':')[0], startTime: c.at, endTime: c.end ?? null, endActivityId: c.endId ?? null, deleteReason: c.deleteReason ?? null, ...(vars && { variables: variables(c.vars) }) })
   const taskOf = (c: FakeCase) => ({ id: 't-' + c.id, name: c.task!.name, taskDefinitionKey: c.task!.step, processInstanceId: c.id, processDefinitionId: c.def, assignee: c.task!.assignee ?? null, category: c.task!.category ?? null,
     createTime: '2026-12-10T00:00:00Z', variables: variables(c.vars) })
-  const page = <T>(rows: T[], b: Record<string, unknown>) => ({ total: rows.length, data: rows.slice(Number(b.start ?? 0), Number(b.start ?? 0) + Number(b.size ?? 10)) })
+  // Sorted by the one column asked for. Rows equal in it have no order of their own: the real engine may answer them differently for
+  // the next page, which is what a page after the first does here.
+  const page = <T>(rows: T[], b: Record<string, unknown>) => {
+    const start = Number(b.start ?? 0), at = (r: T) => String((r as Record<string, unknown>)[String(b.sort)] ?? '')
+    const from = start ? [...rows].reverse() : rows, turn = b.order === 'desc' ? -1 : 1
+    const sorted = b.sort === undefined ? from : from.toSorted((x, y) => (at(x) < at(y) ? -turn : at(x) > at(y) ? turn : 0))
+    return { total: rows.length, data: sorted.slice(start, start + Number(b.size ?? 10)) }
+  }
   const matches = (c: FakeCase, b: Record<string, unknown>) => state.ignoreFilters || (
     (b.processDefinitionKey === undefined || c.def.split(':')[0] === b.processDefinitionKey) && (b.processInstanceIds === undefined || (b.processInstanceIds as string[]).includes(c.id))
     && ((b.variables ?? []) as { name?: string; value: string; operation: string }[]).every((q) => Object.entries(c.vars).some(([name, value]) => (q.name === undefined || q.name === name)
@@ -126,9 +133,9 @@ export async function engine(t: TestContext, { first, deps }: { first?: (path: s
       const newest = (d: FlowableProcessDefinition) => !state.deployed.some((x) => x.key === d.key && x.version > d.version)
       const found = state.deployed.filter((d) => (!key || d.key === key) && (url.searchParams.get('latest') !== 'true' || newest(d)) && (url.searchParams.get('suspended') !== 'false' || !d.suspended))
       if (url.searchParams.get('sort') === 'version') found.sort((a, b) => url.searchParams.get('order') === 'desc' ? b.version - a.version : a.version - b.version)
-      return page(found, { size: url.searchParams.get('size') ?? 10, start: url.searchParams.get('start') ?? 0 })
+      return page(found, { size: 10, start: 0, ...Object.fromEntries(url.searchParams) })
     }
-    if (path === '/data/rpc/studio_active') return state.active.filter((a) => (b.p_keys as string[]).includes(a.key))
+    if (/^\/data\/rpc\/studio_(active|in_use)$/.test(path)) return state.active.filter((a) => (b.p_keys as string[]).includes(a.key))
     if (path.endsWith('/identitylinks')) return state.starters[id].map((group) => ({ type: 'candidate', group }))
     if (/^\/workflow\/repository\/process-definitions\/[^/]+$/.test(path)) { const d = state.deployed.find((x) => x.id === id); if (!d) throw gone(); return d }
     if (url.pathname === '/workflow/form/form-data') return { formProperties: [] }

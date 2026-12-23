@@ -34,7 +34,6 @@ import type { MeasureGroup, MeasurePage, RecordDetail, RecordPage, RecordRow, Wo
 const enc = encodeURIComponent
 // One query never reads more cases or tasks than this. Beyond it the answer says truncated.
 const CAP = 2000
-const PAGE = 500
 const ID_CHUNK = 100
 const KEY = /^[A-Za-z_][\w.-]{0,199}$/
 const CASE = /^[\w.:-]{1,100}$/
@@ -44,8 +43,6 @@ const FIELD = /^[A-Za-z_]\w{0,63}$/
 const GROUPS = 20
 const REST = ' rest'
 const OUTCOME = { approved: 'Hoàn thành', rejected: 'Từ chối', cancelled: 'Đã hủy' }
-// Any other end, or none (a case removed while it ran): nobody decided it.
-const ENDS = { approved: 'approved', rejected: 'rejected', other: 'cancelled' } as const
 
 // The definition new cases of an application start on: every application, or the one named. A release store plugs in here.
 // closed: this version still describes the application to people with cases, but takes no new one. A newer version of the process is
@@ -65,7 +62,7 @@ export const latestDefinitions = (gw: Ctx['gw']): CurrentDefinitions => async (s
   if (key !== undefined) return usable((await read(`key=${enc(key)}&latest=true`)).data)
   const out: FlowableProcessDefinition[] = []
   for (let start = 0; start < CAP;) {
-    const page = await read(`latest=true&size=100&sort=name${start ? '&start=' + start : ''}`)
+    const page = await read(`latest=true&size=100&sort=key${start ? '&start=' + start : ''}`)
     out.push(...page.data)
     start += page.data.length
     if (!page.data.length || start >= (page.total ?? 0)) break
@@ -156,16 +153,10 @@ async function definitionsOf(svc: string, ids: Iterable<string>): Promise<Map<st
 }
 
 async function collect<R extends { id?: string }>(svc: string, path: string, body: Record<string, unknown>): Promise<Found<R>> {
-  const rows = new Map<string, R>()
-  let start = 0, total = 0
-  do {
-    const page = await gw<{ data: R[]; total?: number }>(svc, path, { method: 'POST', body: { ...body, start, size: PAGE } })
-    for (const r of page.data) if (r.id) rows.set(r.id, r)
-    start += page.data.length
-    total = page.total ?? start
-    if (!page.data.length) break
-  } while (start < total && start < CAP)
-  return { rows: [...rows.values()], truncated: total > CAP }
+  // In one answer. The engine sorts by one column and leaves rows that share its value in any order, so a second page could repeat one
+  // and skip another without a sign.
+  const { data, total = 0 } = await gw<{ data: R[]; total?: number }>(svc, path, { method: 'POST', body: { ...body, start: 0, size: CAP } })
+  return { rows: [...new Map(data.filter((r) => r.id).map((r) => [r.id, r])).values()], truncated: total > CAP }
 }
 async function cases(svc: string, body: Record<string, unknown>): Promise<Found<Case>> {
   const found = await collect<FlowableHistoricInstance>(svc, '/workflow/query/historic-process-instances', { ...body, includeProcessVariables: true, sort: 'startTime', order: 'desc' })
@@ -248,7 +239,7 @@ function rowOf(c: Case, { def, grants }: Access, user: AuthUser, tasks: Tasks, m
     id: c.id, title: values.title ? String(values.title) : def.workspace?.subject || def.flow.name || def.flow.key,
     // An open case with no task is in an automatic step, named as on the operations board.
     step: c.end ? null : task ? { id: task.taskDefinitionKey, name: task.name || task.taskDefinitionKey } : { id: AUTO, name: 'Hệ thống đang xử lý' },
-    outcome: c.end ? ENDS[outcomeOf(c.endId)] : 'open',
+    outcome: c.end ? outcomeOf(c.endId) : 'open',
     startedAt: c.start, since: iso(task?.createTime), endedAt: c.end, mine: grants.starter, taskId: own?.id ?? null, values,
   }
 }

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { parseXml } from '../bpmn.ts'
-import { flowGraph, outcomeOf, graphJson, requesterGraph, planSteps, progressOf } from '../progress.ts'
+import { flowGraph, endWord, outcomeOf, graphJson, requesterGraph, planSteps, progressOf } from '../progress.ts'
 import type { FlowGraphJson, FlowNode, PlannedStep } from '../types.ts'
 import { build } from '../../builder/build.ts'
 import { normalizeSpec } from '../../builder/spec-normalize.ts'
@@ -210,10 +210,11 @@ test('requesterGraph drops a label when paths disagree', () => {
   assert.deepEqual(r.edges, [{ from: 'a', to: 'b' }])
 })
 
-test('outcomeOf reads every approved and rejected end id, and nothing else', () => {
+test('outcomeOf reads every approved and rejected end id, and any other end as cancelled', () => {
   for (const id of ['end-approved', 'end-approved-2', 'end-approved-x1']) assert.equal(outcomeOf(id), 'approved')
   for (const id of ['end-rejected', 'end-rejected-2']) assert.equal(outcomeOf(id), 'rejected')
-  for (const id of ['end-approved-', 'end-approvedX', 'end-Approved', 'end', '', null, undefined]) assert.equal(outcomeOf(id), 'other')
+  for (const id of ['end-approved-', 'end-approvedX', 'end-Approved', 'end', '', null, undefined]) assert.equal(outcomeOf(id), 'cancelled')
+  assert.deepEqual(['end-approved-2', 'end-rejected', null].map(endWord), ['Đã duyệt', 'Từ chối', 'Đã hủy'])
 })
 
 test('no server file compares end ids itself', () => {

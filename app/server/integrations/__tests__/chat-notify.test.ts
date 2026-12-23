@@ -372,6 +372,8 @@ test('messagesFor: the roles of one unit share its room, one post per room, the 
   // A thread opened in a role's own room before it moved into its unit's room gets no "Kết quả" out of context.
   const ended = messagesFor({ url, rooms, threads: new Map([['p1', ['tp-ktoan', 'don-vi-ktoan']]]), ended: [{ id: 'p1', endActivityId: 'end-approved', variables: vars({ title: 'x' }) }] })
   assert.deepEqual(ended.map((r) => r.target), ['ch:don-vi-ktoan'])
+  const cancelled = messagesFor({ url, rooms, threads: new Map([['p1', ['don-vi-ktoan']]]), ended: [{ id: 'p1', endActivityId: null, variables: [] }] })
+  assert.deepEqual(cancelled.map((r) => r.message), ['Kết quả: Đã hủy.'])
 })
 
 test('sync: a role whose department is a unit has no room of its own; its old room is archived once and its holders join the unit room', async () => {

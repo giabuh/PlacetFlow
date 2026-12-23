@@ -67,6 +67,19 @@ async function webhook(work: Parameters<typeof gateway>[0], reads?: string[]) {
   return written.map((r) => JSON.parse(r.body!).data as Record<string, unknown>)
 }
 
+const over = (id: string, end: Record<string, unknown>) => ({ id, processDefinitionId: OPEN_DEF, endActivityId: null, variables: [{ name: 'title', value: id }, { name: 'initiator', value: 'an' }, { name: 'comment', value: 'Ý kiến cũ' }], ...end })
+const ends = [over('gui-loi', { deleteReason: 'loi' }), over('huy', { deleteReason: 'huy' }), over('la', { endActivityId: 'end' }), over('khong', { endActivityId: 'end-rejected' }), over('duoc', { endActivityId: 'end-approved' })]
+
+test('a case nobody decided is cancelled, never refused, and one whose sending failed is not spoken of', async () => {
+  assert.deepEqual(await chat({ ended: ends }), [
+    'Hồ sơ **huy** đã hủy. [Xem hồ sơ](http://dx/#/de-nghi/huy)',
+    'Hồ sơ **la** đã hủy. [Xem hồ sơ](http://dx/#/de-nghi/la)',
+    'Hồ sơ **khong** bị từ chối. Lý do: Ý kiến cũ [Xem hồ sơ](http://dx/#/de-nghi/khong)',
+    'Hồ sơ **duoc** đã được duyệt. [Xem hồ sơ](http://dx/#/de-nghi/duoc)'])
+  assert.deepEqual((await webhook({ ended: ends })).map((d) => [d.title, d.outcome]),
+    [['huy', 'cancelled'], ['la', 'cancelled'], ['khong', 'rejected'], ['duoc', 'approved']])
+})
+
 test('the webhook sends the title, amount and unit only when the step may read them', async () => {
   const ended = { id: CASE, processDefinitionId: RULED_DEF, endActivityId: 'end-approved', variables }
   const [waiting, done] = await webhook({ fresh: [task()], ended: [ended] })
