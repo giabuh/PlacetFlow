@@ -29,7 +29,9 @@ test('a new role is a choice in the user form at once, and Làm mới reads the 
   }
   const page = await mountSfc('App.vue', {})
   const settle = async () => { for (let i = 0; i < 10; i++) await page.settle() }
-  await settle()
+  // The page's own file is loaded on first use, and that takes as long as the machine needs.
+  const shows = async (words: string) => { for (const end = Date.now() + 20_000; !page.text.includes(words) && Date.now() < end;) await new Promise((r) => setTimeout(r, 10)) }
+  await shows('Thêm vai trò')
   await page.press('Thêm vai trò')
   const name = page.need('role-name')
   name.value = 'Thủ quỹ'
@@ -38,7 +40,7 @@ test('a new role is a choice in the user form at once, and Làm mới reads the 
   await settle()
   ;(g.location as { hash: string }).hash = '#/nguoi-dung'
   onHash()
-  await settle()
+  await shows('Thêm người dùng')
   await page.press('Thêm người dùng')
   assert.match(page.text, /Thủ quỹ/)
 
