@@ -25,7 +25,8 @@ import UiIcon from '../../ui/UiIcon.vue'
 
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 
-const props = defineProps({ busy: String, quanTri: Boolean, callApi: { type: Function as PropType<CallApi>, default: api } })
+// `ready`: what stands above the tickets has its final height, so a link to one ticket can land.
+const props = defineProps({ busy: String, quanTri: Boolean, ready: { type: Boolean, default: true }, callApi: { type: Function as PropType<CallApi>, default: api } })
 const emit = defineEmits(['loaded'])
 const run = inject(RUN, null)
 const route = inject(ROUTE, null)
@@ -67,14 +68,14 @@ const load = () => working('Đang tải…', async () => {
 // A bulletin card or a conflict on the map links here with ?phieu=<id>.
 const wanted = computed(() => Number(route?.value.query.phieu) || null)
 async function land() {
-  if (!wanted.value || !nguon.value) return
+  if (!wanted.value || !nguon.value || !props.ready) return
   opened.value = wanted.value
   filter.value = 'tat-ca'
   await nextTick()
   showTarget(`phieu-${wanted.value}`)
 }
 onMounted(async () => { await load(); await land() })
-watch(wanted, land)
+watch([wanted, () => props.ready], land)
 
 const save = (label: string, path: string, body: unknown, done: string) => working(label, async () => {
   try {
