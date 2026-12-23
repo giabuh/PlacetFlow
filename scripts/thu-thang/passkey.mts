@@ -75,7 +75,7 @@ export async function decideWithPasskey({ base, user, password, taskId, decision
     const login = async () => {
       await page!.fill('#username', user); await page!.fill('#password', password); await page!.click('#kc-login'); await idle()
     }
-    // The landing page first (signed out), then Keycloak's own form.
+    // The front door first (signed out), then Keycloak's own form.
     await page.goto(`${base}/`); await idle()
     if (!(await page.locator('#password').count())) {
       const enter = page.getByText('Đăng nhập', { exact: true })

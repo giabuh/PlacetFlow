@@ -57,15 +57,20 @@ test('a short choice is a list of large rows, a long one a native picker; an opt
   assert.equal(dem(nhieu, '<option'), 10)
 })
 
-test('the list of services: one large row each, linking to its page, saying whether it takes numbers now', async () => {
-  const html = await renderSfc('features/dich-vu/DanhSach.vue', { dichVu: [
-    { ma: 'ho-tich', ten: 'Hộ tịch', moCua: true, gioMo: '07:30', gioDong: '17:00', conTuXa: 12 },
-    { ma: 'tu-phap', ten: 'Tư pháp', moCua: false, gioMo: '07:30', gioDong: '17:00', conTuXa: 0 }] })
-  assert.ok(html.includes('href="/dich-vu/ho-tich"') && html.includes('href="/dich-vu/tu-phap"'))
-  assert.ok(html.includes('Đang nhận số') && html.includes('Còn 12 số lấy từ xa'))
-  assert.ok(html.includes('Ngoài giờ nhận số (07:30 đến 17:00)'))
+test('the list of services: one large row each, linking to its page, with one state, the ones to use now first', async () => {
+  const gio = { gioMo: '07:30', gioDong: '17:00' }
+  const html = await renderSfc('features/dich-vu/DanhSach.vue', { luc: '18:00', dichVu: [
+    { ma: 'tu-phap', ten: 'Tư pháp', moCua: false, conTuXa: 20, ...gio }, { ma: 'dat-dai', ten: 'Đất đai', moCua: true, conTuXa: 0, ...gio }, { ma: 'ho-tich', ten: 'Hộ tịch', moCua: true, conTuXa: 12, ...gio }] })
+  assert.deepEqual([...html.matchAll(/href="\/dich-vu\/([\w-]+)"/g)].map((m) => m[1]), ['ho-tich', 'dat-dai', 'tu-phap'])
+  assert.ok(html.includes('Đang nhận số') && html.includes('còn lấy tại quầy') && html.includes('Mở lại lúc 07:30'))
+  assert.ok(!html.includes('Còn 20 số'), 'a closed service does not offer numbers')
   const rong = await renderSfc('features/dich-vu/DanhSach.vue', { dichVu: [] })
   assert.ok(rong.includes('Mời bạn đến trực tiếp'))
+})
+
+test('a form that asks for the identity number says what it is for', async () => {
+  assert.ok((await form()).includes('để gọi đúng người tại quầy'))
+  assert.ok(!(await form({ truong: [TEN] })).includes('Số căn cước dùng để'))
 })
 
 test('waiting: the number, one sentence, and a way to cancel', async () => {

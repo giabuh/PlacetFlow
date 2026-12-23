@@ -1,0 +1,21 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The frame of the pages opened without an account: whose page it is, one narrow column, what it runs on. The sign-in page of Keycloak
+     draws the same one (platform/keycloak/themes/placetflow). `home` makes the name the heading of the page. -->
+<script setup lang="ts">
+defineProps<{ org: string; home?: boolean }>()
+const initial = (name: string): string => ([...name][0] ?? '').toLocaleUpperCase('vi')
+</script>
+
+<template>
+  <div class="flex min-h-screen flex-col bg-paper-soft text-body text-charcoal">
+    <main class="mx-auto flex w-full max-w-verify grow flex-col gap-5 px-4 pt-8 pb-10 wrap-anywhere sm:pt-14">
+      <header class="flex min-w-0" :class="home ? 'flex-col gap-4' : 'items-center gap-3'">
+        <span v-if="org" class="grid size-10 shrink-0 place-items-center rounded-input bg-blue font-display text-title font-extrabold text-canvas" aria-hidden="true">{{ initial(org) }}</span>
+        <img v-else src="/logo.svg" alt="" class="size-10 shrink-0" />
+        <component :is="home ? 'h1' : 'p'" class="min-w-0 font-display font-bold" :class="home ? 'text-page tracking-page' : 'text-title'">{{ org || 'PlacetFlow' }}</component>
+      </header>
+      <slot />
+    </main>
+    <footer class="flex items-center justify-center gap-1.5 px-4 pb-6 text-micro text-fog"><img src="/logo.svg" alt="" class="size-4" />Chạy bằng PlacetFlow</footer>
+  </div>
+</template>

@@ -6,7 +6,7 @@ import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import DanhSach from './DanhSach.vue'
 import LaySoForm from './LaySoForm.vue'
 import ThePhieu from './ThePhieu.vue'
-import { BAO, NEN, NUT, TIEU_DE, TRANG } from './lop.ts'
+import { BAO, LIEN_KET, NEN, NUT, NUT_PHU, TIEU_DE, TRANG } from './lop.ts'
 import { DUONG_DANH_SACH, duongLaySo, duongPhieu, trangOf } from './duong.ts'
 import { cuaCongKhai } from './cua.ts'
 import { coThu } from './thu.ts'
@@ -26,6 +26,9 @@ const toChuc = ref('')
 const dangTai = ref(true)
 const baoLoi = ref('')
 const dichVu = ref<DichVuTomTat[]>([])
+const coThuLai = ref(false)
+const taiLai = (): void => location.reload()
+const nhieuDichVu = ref(false)
 const chiTiet = ref<DichVuChiTiet | null>(null)
 const chan = ref('')
 const dangGui = ref(false)
@@ -63,6 +66,8 @@ onMounted(async () => {
     if (o.terms.quay) tu.quay = o.terms.quay
     document.title = o.orgName ? `Lấy ${tu.phieu} · ${o.orgName}` : `Lấy ${tu.phieu}`
   }, () => {})
+  // The way to the other services is shown only when there are others: with one service the list leads straight back here.
+  if (trang.ten !== 'danh-sach') cua.danhSach().then((ds) => { nhieuDichVu.value = ds.length > 1 }, () => {})
   try {
     if (trang.ten === 'danh-sach') {
       dichVu.value = await cua.danhSach()
@@ -79,7 +84,8 @@ onMounted(async () => {
         ?? (coThu() ? '' : `Điện thoại này không lấy ${tu.phieu} từ xa được. Mời bạn đến trực tiếp để lấy ${tu.phieu} tại ${tu.quay}.`)
     } else if (trang.ten === 'phieu') batDauTheoDoi(trang.maXem)
   } catch (e) {
-    baoLoi.value = (e as ApiError).status === 404 ? 'Không tìm thấy dịch vụ này' : 'Chưa tải được trang. Mời bạn kiểm tra mạng rồi mở lại.'
+    coThuLai.value = (e as ApiError).status !== 404
+    baoLoi.value = coThuLai.value ? 'Chưa tải được trang. Mời bạn kiểm tra mạng rồi thử lại.' : 'Không tìm thấy dịch vụ này'
   } finally { dangTai.value = false }
 })
 onBeforeUnmount(() => theo?.dung())
@@ -122,7 +128,8 @@ async function huy(): Promise<void> {
       <p v-if="dangTai" role="status">Đang tải…</p>
       <template v-else-if="baoLoi || trang.ten === 'khong-co'">
         <h1 :class="TIEU_DE">{{ baoLoi || 'Không tìm thấy trang' }}</h1>
-        <a :href="DUONG_DANH_SACH" :class="NUT">Xem các dịch vụ</a>
+        <button v-if="coThuLai" type="button" :class="NUT" @click="taiLai">Thử lại</button>
+        <a :href="DUONG_DANH_SACH" :class="coThuLai ? NUT_PHU : NUT">Xem các dịch vụ</a>
       </template>
       <template v-else-if="trang.ten === 'danh-sach'">
         <h1 :class="TIEU_DE">Bạn cần làm việc gì?</h1>
@@ -142,6 +149,7 @@ async function huy(): Promise<void> {
       </template>
       <ThePhieu v-else-if="phieu" :phieu="phieu" :cap-nhat-luc="gioPhut(phieu.capNhat)" :mat-mang="matMang" :dang-huy="dangHuy" @huy="huy" />
       <p v-else role="status">{{ matMang ? 'Mất mạng, đang thử lại' : 'Đang tải…' }}</p>
+      <a v-if="nhieuDichVu && !dangTai && !baoLoi && (chiTiet || phieu)" :href="DUONG_DANH_SACH" :class="chan ? NUT_PHU : LIEN_KET">Xem dịch vụ khác</a>
     </main>
   </div>
 </template>
