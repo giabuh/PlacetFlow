@@ -14,7 +14,7 @@ import type { CallApi } from './live.ts'
 import { arrange, typedValues } from './shape.ts'
 
 type Process = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: string; fields: FormFieldView[] }
-const props = defineProps<{ app: WorkspaceView; block: ResolvedBlock; processes: Process[]; loaded: boolean; busy: string; callApi: CallApi }>()
+const props = defineProps<{ app: WorkspaceView; block: ResolvedBlock; processes: Process[]; loaded: boolean; failed?: string; busy: string; callApi: CallApi }>()
 const emit = defineEmits<{ created: [kept: RecordResult['differences']]; cancel: []; typed: [values: Record<string, RecordValue>] }>()
 const shaped = computed(() => props.processes.map((p) => p.key === props.app.key ? { ...p, fields: arrange(p.fields, props.block.fields ?? [], p.id === props.app.definition) } : p))
 const typed = (raw: Record<string, string>) => emit('typed', typedValues(shaped.value.find((p) => p.key === props.app.key)?.fields ?? [], raw))
@@ -31,5 +31,5 @@ provide(NAVIGATE, (name, params, query) => { if (name === 'mine') emit('created'
 </script>
 
 <template>
-  <NewRequest :process-key="app.key" :processes="shaped" :loaded="loaded" :busy="busy" :record="app.record" :send="app.create" :subject="app.subject" :call-api="send" @values="typed" />
+  <NewRequest :process-key="app.key" :processes="shaped" :loaded="loaded" :failed="failed" :busy="busy" :record="app.record" :send="app.create" :subject="app.subject" :call-api="send" @values="typed" />
 </template>

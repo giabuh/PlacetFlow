@@ -17,6 +17,7 @@ export type NavContext = {
   taskCount?: number
   hasInsights?: boolean
   processes?: NavProcess[]
+  processesFailed?: boolean // the catalog stays in reach and says so itself
   lienThong?: boolean
   hangCho?: number // people waiting in the user's lines; left out when the user has none (GET /api/hang-cho)
   capPhat?: boolean
@@ -158,7 +159,7 @@ export function tabsOf(routeName: string, ctx: NavContext): HubTabs | null {
 export function navGroups(ctx: NavContext): NavGroup[] {
   const { taskCount, hangCho, processes = [] } = ctx
   const count = processes.length + (ctx.studioCount ?? 0)
-  const work = [shown('overview', ctx) && item('overview'), withCount('tasks', taskCount, inboxOf(ctx)), hangCho !== undefined && withCount('hangCho', hangCho), count && withCount('catalog', count), item('mine'), !!ctx.registers && item('registers'), shown('docs', ctx) && item('docs')]
+  const work = [shown('overview', ctx) && item('overview'), withCount('tasks', taskCount, inboxOf(ctx)), hangCho !== undefined && withCount('hangCho', hangCho), (count > 0 || !!ctx.processesFailed) && withCount('catalog', count), item('mine'), !!ctx.registers && item('registers'), shown('docs', ctx) && item('docs')]
   const hubItem = (hub: HubId): NavItem | false => shownTabs(hub, ctx).length > 0 && { id: hub, title: hubs()[hub].title, icon: ICON[hub]! }
   const design = [hubItem('admin'), hubItem('operations'), hubItem('banSao'), shown('hopDen', ctx) && item('hopDen')]
   // Told apart by their letters: one drawing for all of them would say nothing.

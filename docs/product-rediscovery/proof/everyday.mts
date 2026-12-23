@@ -101,9 +101,14 @@ try {
     for (const [name, failing, path] of [['tasks', '/tasks', 'viec'], ['catalog', '/processes', 'quy-trinh'], ['mine', '/requests', 'de-nghi'], ['history', '/studio/mine', 'de-nghi'], ['track', '/requests/nhap-kho-1/timeline', 'de-nghi/nhap-kho-1']]) {
       await open('nv&fail=' + failing, path!)
       await page.getByText(/Lỗi thử nghiệm|Chưa tải được/).first().waitFor()
-      if (name === 'tasks' || name === 'mine') await page.getByText(/^Chưa tải được danh sách/).waitFor() // not "nothing is waiting"
+      if (name === 'tasks' || name === 'mine') await page.getByText(/^Chưa tải được (việc đang chờ bạn|đề nghị của bạn)/).waitFor() // not "nothing is waiting"
       await check('everyday-error-' + name + '-' + width)
     }
+
+    // One list that fails leaves the others alone.
+    await open('nv&fail=/requests', 'viec')
+    await page.locator('.task-open').first().waitFor()
+    assert.equal(await page.getByText(/Chưa tải được/).count(), 0)
 
     // A process that declares no workspace: no trace of applications.
     await open('sv', 'de-nghi')

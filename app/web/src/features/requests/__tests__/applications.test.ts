@@ -124,10 +124,13 @@ test('the focused list names the cases and opens them in the application; a plai
 
 test('a list that never arrived is not called empty', async () => {
   for (const [file, props] of [['Tasks.vue', { tasks: [], handled: [] }], ['MyRequests.vue', { requests: [] }], ['Catalog.vue', { processes: [], roles: null }], ['Workbench.vue', { tasks: [], processes: [], requests: [], error: '' }]] as const) {
-    const failed = (await mount(file, { ...props, loaded: false })).page.text
-    assert.match(failed, /Chưa tải được danh sách\. Bấm Làm mới để thử lại\./, file)
-    assert.doesNotMatch(failed, /Bạn chưa gửi|đang chờ bạn\.|chưa có việc|Đang tải/, file)
-    assert.match((await mount(file, { ...props, loaded: false, busy: 'x' })).page.text, /Đang tải/, file)
+    const failed = (await mount(file, { ...props, loaded: false, failed: 'Nền tảng từ chối yêu cầu' })).page.text
+    assert.match(failed, /Chưa tải được .*: Nền tảng từ chối yêu cầu/, file)
+    assert.match(failed, /Thử lại/, file)
+    assert.doesNotMatch(failed, /Bạn chưa gửi|đang chờ bạn\.|chưa có việc|Hiện chưa có|Đang tải/, file)
+    const waiting = (await mount(file, { ...props, loaded: false })).page.text
+    assert.match(waiting, /Đang tải/, file)
+    assert.doesNotMatch(waiting, /Thử lại/, file)
   }
 })
 
@@ -160,4 +163,23 @@ test('an open task calls the case what its application calls it', async () => {
   assert.match(own.page.text, /người gửi phiếu nhập này nên không tự duyệt được/)
   const plain = await mount('TaskDetail.vue', { callApi, task: { ...taskDetail('task-1'), ownRequest: true } })
   assert.match(plain.page.text, /người gửi hồ sơ này nên không tự duyệt được/)
+})
+
+test('a list that failed after it was read once keeps its last answer, and says that it is the last one', async () => {
+  const { page } = await mount('Tasks.vue', { tasks: [task('1', 'nhap-kho')], handled: [], loaded: true, failed: 'Mất kết nối' })
+  assert.match(page.text, /Chưa cập nhật được việc đang chờ bạn: Mất kết nối/)
+  assert.match(page.text, /Lô 1/)
+})
+
+test('what the person handled opens where the server says it may, finished or not, and older ones come on request', async () => {
+  const row = (id: string, over: object = {}) => ({ processInstanceId: id, process: 'Nhập kho', title: 'Lô ' + id, decision: 'duyet', decidedAt: '2026-12-01T00:00:00Z', waitingFor: null, ending: 'Đã duyệt', endedAt: '2026-12-02T00:00:00Z', escalation: null, issueError: null, href: '#/ung-dung/nhap-kho/ho-so/' + id, ...over })
+  let more = 0
+  const { page } = await mount('Tasks.vue', { tasks: [], handled: [row('a'), row('b', { ending: null, waitingFor: 'Kế toán duyệt', href: null })], handledTotal: 30, onMoreHandled: () => { more++ } })
+  assert.match(page.text, /Đã xử lý \(30\)/)
+  assert.ok(page.find((p) => p.href === '#/ung-dung/nhap-kho/ho-so/a'))
+  assert.ok(!page.find((p) => String(p.href).endsWith('/b')), 'no address, no link')
+  assert.match(page.text, /Đã duyệt/)
+  assert.match(page.text, /Chờ Kế toán duyệt/)
+  await page.click('handled-more')
+  assert.equal(more, 1)
 })

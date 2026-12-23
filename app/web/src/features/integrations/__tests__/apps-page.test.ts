@@ -47,3 +47,10 @@ test('a failed read is an error with a way to try again, not an empty list; know
   const known = await mount(apiError(502, { message: 'Nền tảng từ chối yêu cầu' }), { navContext: { roles: [], apps: [app()] } })
   assert.ok(known.el('app-nhap-kho'))
 })
+
+test('the work of the person that did not load is named in its place; what did load stays', async () => {
+  const page = await mount([app()], { problem: { what: 'đề nghị của bạn', failed: 'Mất kết nối', stale: false }, tasks: [{ id: 't1', title: 'Phiếu nhập 7', name: 'Kiểm đếm', process: 'Nhập kho', processKey: 'nhap-kho' }], taskCount: 1 })
+  assert.match(page.text, /Chưa tải được đề nghị của bạn: Mất kết nối/)
+  assert.match(page.text, /Thử lại/)
+  assert.match(page.text, /Phiếu nhập 7/)
+})
