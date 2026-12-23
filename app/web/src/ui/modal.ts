@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Modal layer shared by UiDialog, UiSheet and QuickSearch: while open, the page behind (#app; the modal is teleported outside it)
 // is inert so Tab cannot leave the modal, Esc is caught on the document before any other layer sees it, and closing
-// gives focus back to the element that opened it (or the first control left in its row).
+// gives focus back to the element that opened it (or the first control left in its row). One may open above another: only the one on top
+// answers Esc, and the one below is inert until it closes.
 import { watch, nextTick, onBeforeUnmount, type Ref, type WatchSource } from 'vue'
+
+const layers: Ref<HTMLElement | null>[] = []
+function settle() {
+  const app = document.getElementById?.('app')
+  if (app) app.inert = layers.length > 0
+  layers.forEach((box, i) => { if (box.value) box.value.inert = i < layers.length - 1 })
+}
 
 export function useModal(open: WatchSource<boolean | undefined>, { box, close }: { box: Ref<HTMLElement | null>; close: () => void }): void {
   let active = false
@@ -10,7 +18,7 @@ export function useModal(open: WatchSource<boolean | undefined>, { box, close }:
   let openerRow: Element | null = null
 
   function onKey(event: KeyboardEvent) {
-    if (event.key !== 'Escape') return
+    if (event.key !== 'Escape' || layers.at(-1) !== box) return
     // An open dropdown/popup inside the dialog gets this Esc first (its own handler closes it); the next one closes the dialog.
     if (document.querySelector?.('[aria-haspopup][aria-expanded="true"]')) return
     event.stopPropagation()
@@ -20,8 +28,8 @@ export function useModal(open: WatchSource<boolean | undefined>, { box, close }:
   function release() {
     if (!active) return
     active = false
-    const app = document.getElementById?.('app')
-    if (app) app.inert = false
+    layers.splice(layers.indexOf(box), 1)
+    settle()
     document.removeEventListener?.('keydown', onKey, true)
   }
   function giveFocusBack() {
@@ -38,8 +46,8 @@ export function useModal(open: WatchSource<boolean | undefined>, { box, close }:
     active = true
     opener = document.activeElement as HTMLElement | null ?? null
     openerRow = opener?.closest?.('tr, li') ?? null
-    const app = document.getElementById?.('app')
-    if (app) app.inert = true
+    layers.push(box)
+    settle()
     document.addEventListener?.('keydown', onKey, true)
     await nextTick()
     // The first field that can be typed in, else the safe button, else the title: something in the dialog always has the focus.

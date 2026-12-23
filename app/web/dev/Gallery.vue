@@ -6,7 +6,6 @@ import UiButton from '../src/ui/UiButton.vue'
 import UiPanel from '../src/ui/UiPanel.vue'
 import UiStatStrip from '../src/ui/UiStatStrip.vue'
 import UiBadge from '../src/ui/UiBadge.vue'
-import ChuoiHeQua from '../src/ui/ChuoiHeQua.vue'
 import UiTable from '../src/ui/UiTable.vue'
 import Sidebar from '../src/layout/Sidebar.vue'
 import type { NavGroup } from '../src/layout/nav.ts'
@@ -45,10 +44,6 @@ import { TONES, type Tone } from '../src/ui/status.ts'
 import { toast } from '../src/ui/toast.ts'
 import type { SuggestResponse } from '../src/features/canvas/model/types.ts'
 
-const chuoiMat = [
-  { ma: 'ho-so', icon: 'ho-so', nhan: 'Mua xe nâng tay', sau: '+12 tr', muc: 'trung-tinh', day: '', canCu: [] },
-  { ma: 'budget.usage', icon: 'tien', nhan: 'Ngân sách QTVT', phu: '/ 30 tr', truoc: '20,7 tr', sau: '32,7 tr · 109%', muc: 'chan', day: 'Nếu duyệt, vượt ngân sách 109%', canCu: [{ node: 'Request:x', label: 'Hồ sơ này' }, { edge: 'chargedTo' }, { node: 'Budget:q', label: 'Ngân sách QTVT' }] },
-]
 const variants = ['primary', 'secondary', 'quiet', 'danger', 'quiet-danger'] as const
 const icons = ['plus', 'search', 'pencil', 'trash-2', 'check', 'x', 'arrow-left', 'chevron-down', 'ellipsis', 'refresh-cw', 'download', 'upload', 'sparkles', 'triangle-alert', 'circle-alert', 'info', 'lock', 'paperclip', 'calendar', 'printer', 'bell', 'mail', 'house', 'inbox']
 const part = ref('info')
@@ -215,11 +210,6 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
         <UiField id="g-why" label="Lý do" required hint="Người gửi đọc được lý do này."><textarea id="g-why" rows="4" :class="textarea"></textarea></UiField>
         <template #footer><UiButton :disabled="sheetBusy" @click="sheet = false">Hủy</UiButton><UiButton type="submit" variant="danger" :loading="sheetBusy">Từ chối</UiButton></template>
       </UiSheet>
-    </section>
-
-    <section class="flex flex-col gap-3">
-      <h2 class="font-display text-heading font-bold">Chuỗi hệ quả (ChuoiHeQua)</h2>
-      <ChuoiHeQua :mat="chuoiMat" />
     </section>
 
     <section class="flex flex-col gap-3">

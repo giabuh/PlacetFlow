@@ -175,7 +175,7 @@ try {
     await second.locator('#viec-list').waitFor()
     await second
       .locator('#viec-list')
-      .getByText(/Không tìm thấy việc phù hợp/)
+      .getByText(/Không có hồ sơ nào đang chờ bạn/)
       .waitFor()
     assert.doesNotMatch(await second.locator('body').innerText(), /0900000000|TS-001|TS-002/)
     console.log('second session denied after revocation')

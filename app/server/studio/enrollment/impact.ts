@@ -110,7 +110,7 @@ export function review(input: unknown, base: Draft, roles: readonly string[], ac
     }
   }
   if (page.afterSubmit !== base.page.afterSubmit) {
-    const names = { tasks: 'danh sách việc', workbench: 'bảng công việc', catalog: 'danh mục' }
+    const names = { tasks: 'danh sách việc', workbench: 'việc của quy trình này', catalog: 'danh mục' }
     note('automatic','placement','afterSubmit','Sau khi lưu thành công, trở về ' + (page.afterSubmit ? names[page.afterSubmit] : 'nơi đã mở việc') + '.')
   }
   if (page.order.join() !== base.page.order.join() || page.order.join() !== fields.join())
