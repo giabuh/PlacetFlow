@@ -19,6 +19,7 @@ import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, pr
 import { endWord, flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.ts'
 import { readAttachment, KEY } from '../infra/pdftext.ts'
 import { screenUpload } from '../infra/scan.ts'
+import { checkKind } from '../infra/file-kind.ts'
 import { verdictBy, verdictFrom } from './verdict.ts'
 import { linkedData, ruleOf, staffData } from '../sources/linked.ts'
 import { runLookups, loadSources } from '../sources/lookup.ts'
@@ -746,10 +747,14 @@ app.post('/api/files', async (req): Promise<UploadFileResponse> => {
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Chỉ nhận PDF, PNG, JPEG hoặc TXT, tối đa 10 MB')
   let name = String(req.headers['x-file-name'] ?? 'tep')
   try { name = decodeURIComponent(name) } catch { /* keep the raw header; it is sanitised below */ }
-  name = name.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 100)
+  name = name.replace(/[^\p{L}\p{N}._-]+/gu, '_')
+  // A long name is cut before its ending, never through it.
+  const ending = /\.[^.]{1,5}$/.exec(name)?.[0] ?? ''
+  if (name.length > 100) name = name.slice(0, 100 - ending.length) + ending
   // An empty or dots-only name would give a key that KEY (and so the download route) refuses.
   if (!/[^.]/.test(name)) name = 'tep'
   const key = `${randomUUID()}/${name}`
+  checkKind(req.body, req.headers['content-type']!, name)
   await screenUpload(req.body, { name, user: req.user.username, log: req.log })
   await putFile(key, req.body as Buffer<ArrayBuffer>, req.headers['content-type']!, req.user.username)
   return { key }

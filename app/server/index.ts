@@ -37,6 +37,7 @@ import { processRoutes } from './workflow/routes.ts'
 import { definitions, managersOf } from './workflow/definitions.ts'
 import { userRoutes } from './org/users.ts'
 import { unitRoutes } from './org/units.ts'
+import { UPLOAD_TYPES } from './infra/file-kind.ts'
 import { createRecordName } from './org/record-name.ts'
 import { chatRoutes } from './integrations/chat.ts'
 import { appRoutes } from './integrations/apps.ts'
@@ -275,7 +276,6 @@ declare module 'fastify' {
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const MAX_UPLOAD = 10 * 1024 * 1024
-const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
 
 // What a person types can be in an address (a search, a name), so our own log lines name the path and never the query.
 const pathOf = (url: string | undefined): string => (url ?? '').split('?')[0]
@@ -319,12 +319,8 @@ const aiLimit: AiRateLimit = { config: { rateLimit: { max: 10, timeWindow: '1 mi
 // global: false, so only routes that opt in with config.rateLimit are limited.
 await app.register(rateLimit, { global: false })
 
-// An image body must start with its type's magic bytes (a device photo or signature is checked again by the browser's decoder, not by us).
-const MAGIC: Record<string, number[]> = { 'image/jpeg': [0xff, 0xd8, 0xff], 'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] }
-app.addContentTypeParser([...UPLOAD_TYPES], { parseAs: 'buffer', bodyLimit: MAX_UPLOAD }, (req, body: Buffer, done) => {
-  const magic = MAGIC[String(req.headers['content-type']).split(';')[0].trim().toLowerCase()]
-  done(magic && !magic.every((b, i) => body[i] === b) ? new HttpError(400, 'Tệp không đúng định dạng ảnh') : null, body)
-})
+// Whether the bytes are what the type says is checked by the route (checkKind), which also knows the name.
+app.addContentTypeParser(UPLOAD_TYPES, { parseAs: 'buffer', bodyLimit: MAX_UPLOAD }, (_req, body, done) => done(null, body))
 app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => {
   done(null, Object.fromEntries(new URLSearchParams(String(body ?? ''))))
 })
