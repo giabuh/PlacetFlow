@@ -125,6 +125,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   // ?moiBuoc=1: every step waits for this person, so one that closes opens the next.
   const mayDo = (a: App, c: Case) => !manager && c.outcome === 'open' && (params.has('moiBuoc') || c.step % 2 === 0)
   const sees = (a: App, c: Case) => manager || c.by === me || mayDo(a, c) || c.past.some((p) => p.by === me)
+  const takenBack = (c: Case) => c.outcome === 'withdrawn' ? [{ at: iso(c.since), text: 'Rút lại đề nghị' }] : []
   const varsOf = (a: App, c: Case) => ({ initiator: me, approvalTrail: JSON.stringify(a.flow.steps.slice(0, c.step).filter((s) => s.kind === 'review').map((s) => ({ step: s.name, decision: 'duyet' }))) })
   const endingOf = (a: App, c: Case) => c.outcome === 'open' ? null : endWord({ approved: 'end-approved', rejected: 'end-rejected', cancelled: null, withdrawn: null }[c.outcome], varsOf(a, c), c.outcome === 'withdrawn' ? WITHDRAWN : null)
   const rowOf = (a: App, c: Case): RecordRow => {
@@ -189,7 +190,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     const state = (i: number) => i < c.step ? 'done' : c.outcome !== 'open' ? 'skipped' : i === c.step ? 'current' : 'next'
     return { processInstanceId: id, process: a.app.name, title: c.title, status: statusOf(a, c), done: c.outcome !== 'open', running: false, waitingSince: c.outcome === 'open' ? iso(c.since) : null, overdue: false, taskId: null, documentId: null,
       steps: c.outcome === 'withdrawn' ? [] : a.flow.steps.map((s, i) => ({ id: s.id, name: s.name, state: state(i), ...(c.past[i] && { at: iso(c.past[i]!.at), byName: c.past[i]!.by }) })), progress: null,
-      events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step })), ...(c.outcome === 'withdrawn' ? [{ at: iso(c.since), text: 'Rút lại đề nghị' }] : [])], seals: [], sent: described(a, c),
+      events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step })), ...takenBack(c)], seals: [], sent: described(a, c),
       resend: c.outcome === 'rejected' || c.outcome === 'withdrawn' ? resend(a, c) : null, canWithdraw: c.outcome === 'open' && !c.past.length } as unknown as RequestTimelineResponse
   }
 
@@ -284,7 +285,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
         if (!['photo', 'signature'].includes(type!) || Number(at) >= Number(held)) throw apiError(404, { message: 'Không tìm thấy' })
         return picture(`${c.title} · ${Number(at) + 1}`, (a.cases.indexOf(c) * 47 + Number(at) * 90) % 360)
       }
-      return { row: rowOf(a, c), events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step + (p.by === me ? ' (bạn)' : '') }))], done: c.past.flatMap((p, i) => p.by === me ? [`wt-${c.id}-${i}`] : []) } satisfies RecordDetail
+      return { row: rowOf(a, c), events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step + (p.by === me ? ' (bạn)' : '') })), ...takenBack(c)], done: c.past.flatMap((p, i) => p.by === me ? [`wt-${c.id}-${i}`] : []) } satisfies RecordDetail
     },
   }
 }
