@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Passkey step-up: a decision waits in sessionStorage while the browser goes to Keycloak and back (full-page redirect).
-const KEY = 'placetflow-passkey-pending'
+export const PENDING_KEY = 'placetflow-passkey-pending'
 const PENDING_MS = 300_000
 const FRESH_S = 240
 
@@ -25,7 +25,7 @@ export type TokenClaimsLike = { acr?: string; auth_time?: number } | null | unde
 // `store` is a Storage-like { getItem, setItem, removeItem }; a failing store (private mode) just means no resume.
 export function savePending(store: StepUpStore, { taskId, sub, decision, comment, values }: PendingDecisionInput, now = Date.now()): boolean {
   try {
-    store.setItem(KEY, JSON.stringify({ taskId: String(taskId), sub, decision, comment, values, at: now }))
+    store.setItem(PENDING_KEY, JSON.stringify({ taskId: String(taskId), sub, decision, comment, values, at: now }))
     return true
   } catch { return false }
 }
@@ -34,8 +34,8 @@ export function savePending(store: StepUpStore, { taskId, sub, decision, comment
 export function takePending(store: StepUpStore, taskId: string | number, now = Date.now(), sub?: string): PendingDecision | null {
   let raw
   try {
-    raw = store.getItem(KEY)
-    store.removeItem(KEY)
+    raw = store.getItem(PENDING_KEY)
+    store.removeItem(PENDING_KEY)
     const p = JSON.parse(raw ?? 'null') as PendingDecision | null
     return p && p.taskId === String(taskId) && p.sub === sub && now - p.at <= PENDING_MS && now >= p.at ? p : null
   } catch { return null }

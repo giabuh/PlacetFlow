@@ -7,8 +7,10 @@ import UiButton from '../ui/UiButton.vue'
 import NavIcon from './NavIcon.vue'
 import { t } from '../core/terms.ts'
 
-const props = defineProps({ crumb: String, busy: String, canStart: Boolean, menuOpen: Boolean, sidebarCollapsed: Boolean })
-const emit = defineEmits(['menu', 'toggle-sidebar', 'apps', 'search', 'refresh', 'create'])
+const props = defineProps({ crumb: String, busy: String, canStart: Boolean, menuOpen: Boolean, sidebarCollapsed: Boolean,
+  // Whether the assistant is open; left out for who has none. Wider screens have its floating button (TroLyNoi.vue).
+  assistant: { type: Boolean, default: undefined } })
+const emit = defineEmits(['menu', 'toggle-sidebar', 'apps', 'search', 'refresh', 'create', 'assistant'])
 const trail = computed(() => String(props.crumb ?? '').split(' / ').filter(Boolean))
 </script>
 
@@ -40,7 +42,14 @@ const trail = computed(() => String(props.crumb ?? '').split(' / ').filter(Boole
         <span class="max-sm:sr-only">Tìm nhanh</span>
         <kbd class="rounded-input border border-ash bg-canvas px-1.5 font-mono text-micro font-semibold text-slate max-md:hidden" aria-hidden="true">Ctrl K</kbd>
       </button>
-      <UiButton :disabled="!!busy" class="max-sm:px-2.5" @click="emit('refresh')">Làm mới</UiButton>
+      <UiButton :disabled="!!busy" class="max-sm:px-2.5" @click="emit('refresh')">
+        <svg class="size-4 sm:hidden" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>
+        <span class="max-sm:sr-only">Làm mới</span>
+      </UiButton>
+      <button v-if="assistant !== undefined" type="button" aria-controls="tro-ly-noi" :aria-expanded="assistant" :aria-label="assistant ? 'Đóng trợ lý' : 'Mở trợ lý'" title="Trợ lý"
+        class="grid size-9 cursor-pointer place-items-center rounded-button bg-blue text-canvas hover:bg-blue-deep sm:hidden" @click="emit('assistant')">
+        <svg viewBox="0 0 24 24" class="size-5" fill="currentColor" aria-hidden="true"><path d="M12 2l1.9 5.6 5.6 1.9-5.6 1.9L12 17l-1.9-5.6-5.6-1.9 5.6-1.9z" /><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z" /></svg>
+      </button>
       <UiButton v-if="canStart" variant="primary" class="max-sm:hidden" @click="emit('create')">+ Tạo {{ t('deNghi') }}</UiButton>
     </div>
   </header>

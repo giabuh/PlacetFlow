@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import Fastify from 'fastify'
+import Fastify, { LogController } from 'fastify'
 import type { FastifyBaseLogger, FastifyError, FastifyInstance, FastifyRequest } from 'fastify'
 import fastifyStatic from '@fastify/static'
 import rateLimit from '@fastify/rate-limit'
@@ -271,6 +271,16 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const MAX_UPLOAD = 10 * 1024 * 1024
 const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
 
+// What a person types can be in an address (a search, a name), so our own log lines name the path and never the query.
+const pathOf = (url: string | undefined): string => (url ?? '').split('?')[0]
+const loggerOf = (logger: AppDeps['logger'] = true) => logger && { ...(logger !== true && logger), serializers: {
+  req: (req: FastifyRequest) => ({ method: req.method, url: pathOf(req.url), host: req.host, remoteAddress: req.ip, remotePort: req.socket?.remotePort }) } }
+class PathLog extends LogController {
+  override routeNotFound(req: FastifyRequest): void {
+    if (!this.isLogDisabled(req)) req.log.info(`Route ${req.method}:${pathOf(req.url)} not found`)
+  }
+}
+
 export async function buildApp(deps: AppDeps = {}): Promise<FastifyInstance> {
 const { verifyUser, verifyPlugin, bffToken, gw, idp, putFile, getFile, tokenFor } = { ...platform, ...deps }
 // Seams so a test can make the canvas read or check fail.
@@ -296,7 +306,7 @@ const reviewContent = deps.reviewContent ?? (isolatedAi ? (input: Parameters<typ
 // Trust one hop (APISIX, hop 0; port 8000 is not published to the host) so rate-limit reads the client IP APISIX
 // appended at the end of X-Forwarded-For, not an entry the client forged. (In Fastify 5 a numeric `trustProxy: 1`
 // returns `() => false` in lib/request.js, so the 1-hop predicate `(_ip, hop) => hop < 1` is required.)
-const app = Fastify({ logger: deps.logger ?? true, trustProxy: (_ip: string, hop: number) => hop < 1 })
+const app = Fastify({ logger: loggerOf(deps.logger), logController: new PathLog(), trustProxy: (_ip: string, hop: number) => hop < 1 })
 // Per person (hook preHandler: after the one below sets req.user), so a shared address or a second door cannot pool or dodge it.
 const aiLimit: AiRateLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user?.username ?? req.ip } } }
 
@@ -318,7 +328,7 @@ app.setErrorHandler((err: FastifyError & { status?: number; detail?: unknown }, 
   if (status >= 500) req.log.error({ err, detail: err.detail }, 'request failed')
   // HttpError messages are written for users; anything else may leak internals.
   const ours = err instanceof HttpError || status < 500
-  reply.code(status).send({ message: ours ? err.message : 'Lỗi hệ thống, vui lòng thử lại', ...(err instanceof HttpError && err.code && { code: err.code }) })
+  reply.code(status).send({ message: ours ? err.message : 'Lỗi hệ thống, vui lòng thử lại', ...(err instanceof HttpError && err.code && { code: err.code }), ...(err instanceof HttpError && err.run && { process_instance_id: err.run }) })
 })
 
 // The matched route decides, not the raw URL: '/%61pi/me' is routed to '/api/me'. The raw prefix
@@ -410,7 +420,7 @@ suggestRoutes(app, ctx)
 builderRoutes(app, ctx)
 canvasRoutes(app, { ...ctx, testReceiver: env.CANVAS_TEST_RECEIVER })
 studioRoutes(app, ctx)
-workspaceRoutes(app, ctx, async (svc, key) => currentDefinitions(ctx.gw, svc, await latestDefinitions(ctx.gw)(svc, key), { log: app.log }))
+workspaceRoutes(app, ctx, async (svc, key) => currentDefinitions(ctx.gw, svc, await latestDefinitions(ctx.gw)(svc, key), app.log))
 registerRoutes(app, ctx)
 nhapRoutes(app, ctx)
 goiRoutes(app, ctx)

@@ -79,4 +79,5 @@ const ICON = 'grid size-8 shrink-0 cursor-pointer place-items-center rounded-but
       </div>
     </li>
   </ul>
+  <p v-if="rows.some((r) => r.hidden)" class="mt-1 text-micro text-steel">Ẩn không phải là chặn xem: người có quyền vẫn đọc được mục này ở nơi khác.</p>
 </template>

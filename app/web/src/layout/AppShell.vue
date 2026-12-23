@@ -28,13 +28,14 @@ defineProps({
   user: { type: Object as PropType<ShellUser>, required: true },
   unit: String,
   canStart: Boolean,
+  assistant: { type: Boolean, default: undefined },
   error: String,
   // A full-bleed page (the canvas) fills the area under the top bar: no heading row, no page padding.
   bleed: Boolean,
   // A page with its own top row (Tổng quan, an open case) drops the visual heading row while keeping padding and an sr-only h1.
   noHeader: Boolean,
 })
-const emit = defineEmits(['navigate', 'search', 'refresh', 'create', 'logout'])
+const emit = defineEmits(['navigate', 'search', 'refresh', 'create', 'logout', 'assistant'])
 
 // Below 760px the sidebar is a drawer: while closed it is inert (no Tab stops, hidden from screen readers);
 // opening moves focus into it and closing gives focus back to the ☰ button.
@@ -100,8 +101,8 @@ onBeforeUnmount(() => {
       @navigate="navigate" @logout="emit('logout')" @close="closeDrawer" />
     <div :inert="drawer || undefined" class="shell-slide min-w-0 motion-reduce:transition-none md:min-h-screen print:ml-0"
       :class="rail ? 'md:ml-18' : 'md:ml-68'">
-      <Topbar :crumb="crumb" :busy="busy" :can-start="canStart" :menu-open="drawer" :sidebar-collapsed="rail"
-        @menu="openDrawer" @toggle-sidebar="toggleSidebar" @apps="navigate('home')" @search="emit('search')" @refresh="emit('refresh')" @create="emit('create')" />
+      <Topbar :crumb="crumb" :busy="busy" :can-start="canStart" :assistant="assistant" :menu-open="drawer" :sidebar-collapsed="rail"
+        @menu="openDrawer" @toggle-sidebar="toggleSidebar" @apps="navigate('home')" @search="emit('search')" @refresh="emit('refresh')" @create="emit('create')" @assistant="emit('assistant')" />
       <!-- The page name is the one h1, here; the top bar keeps the breadcrumb and the buttons. -->
       <main ref="main" tabindex="-1" class="scroll-mt-16" :class="bleed ? 'flex min-h-0 flex-col' : 'mx-auto max-w-wide px-4 py-5 sm:px-6 lg:px-8 lg:py-6'">
         <h1 v-if="bleed || noHeader" class="sr-only">{{ heading || title }}</h1>

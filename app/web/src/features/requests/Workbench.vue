@@ -10,7 +10,6 @@ import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import { useModal } from '../../ui/modal.ts'
-import { taskAction } from './inbox.ts'
 import { nounOf, useApplications } from './applications.ts'
 import { workbench, type WorkItem } from './workbench.ts'
 import KeptAnswers from './KeptAnswers.vue'
@@ -107,7 +106,7 @@ watch([() => selected.value?.id, mode], async () => {
                     </span>
                     <span v-if="row.escalation" class="mt-1 block text-small text-amber">{{ row.escalation }}</span>
                   </span>
-                  <span v-if="!selected" class="shrink-0 font-semibold text-blue-deep">{{ taskAction(row) }}</span>
+                  <span v-if="!selected" class="shrink-0 font-semibold text-blue-deep">Xử lý</span>
                 </button>
               </li>
             </ul>

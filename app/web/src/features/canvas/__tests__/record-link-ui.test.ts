@@ -92,6 +92,15 @@ test('a link that is already there: gone register, another owner, failed list an
   assert.ok(disabled(viewed.ui.need('record-code')))
 })
 
+test('picking the register already linked changes nothing', async () => {
+  const record: RecordLink = { register: id(1), code: 'sku', columns: { 1: 'quantity' } }
+  const { ui, log } = await open([book(1), book(2)], { record })
+  await ui.click('record-pick')
+  await ui.click('record-book-' + id(1))
+  assert.deepEqual(log, [])
+  ui.need('record-pick')
+})
+
 test('ten registers linked already leaves no room for another', async () => {
   const ten = Array.from({ length: 10 }, (_, i) => id(i + 1))
   const { ui, log } = await open([...ten.map((_, i) => book(i + 1)), book(11)], { registers: ten })

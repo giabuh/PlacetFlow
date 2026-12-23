@@ -5,14 +5,14 @@ import { computed } from 'vue'
 import type { ResolvedBlock } from '../../../../../server/studio/app.ts'
 import DeviceValue from '../../requests/device/DeviceValue.vue'
 import { usePage } from '../context.ts'
-import { showValue } from '../view.ts'
+import { isFile, showValue } from '../view.ts'
 import BlockCard from './BlockCard.vue'
+import CaseFile from './CaseFile.vue'
 
 const props = defineProps<{ block: ResolvedBlock }>()
 const page = usePage()
 const row = computed(() => page.value.data.record?.row)
 const long = (v: unknown) => String(v ?? '').length > 60
-// Photos and signatures arrive as a count, so only a place has more to show here: its link to the map.
 const place = (type: string) => type === 'location' && !page.value.designing
 </script>
 
@@ -23,6 +23,7 @@ const place = (type: string) => type === 'location' && !page.value.designing
         <dt class="mb-1 text-small text-steel">{{ f.name }}</dt>
         <dd class="text-body font-medium whitespace-pre-line wrap-anywhere">
           <DeviceValue v-if="place(f.type)" :kind="f.type" :value="String(row.values[f.id] ?? '')" />
+          <CaseFile v-else-if="isFile(f.type)" :row="row" :field="f" />
           <template v-else>{{ showValue(f.type, row.values[f.id]) }}</template>
         </dd>
       </div>

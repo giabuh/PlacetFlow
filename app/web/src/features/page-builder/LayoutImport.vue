@@ -40,6 +40,11 @@ const outline = computed(() => {
 const result = computed(() => (item.value ? addLayout(props.flow, props.workspace, item.value, matches.value, props.page?.id) : null))
 const places = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} và ${names.length - 3} khối khác` : names.join(', '))
 
+const hint = (u: typeof uses.value[number]) => [`Dùng ở: ${places(u.blocks)}.`,
+  ...(u.hidden.length ? [`Mẫu ẩn mục này ở: ${places(u.hidden)}.`] : []),
+  ...Object.entries(u.names).map(([name, blocks]) => `Mẫu đổi tên mục này thành “${name}” ở: ${places(blocks)}.`),
+  ...(u.options.length > 1 ? [] : [u.type === 'number' ? 'Chưa có mục kiểu Số để ghép.' : 'Chưa có mục phù hợp để ghép.'])].join(' ')
+
 async function read(files: ArrayLike<PickedFile> | null | undefined) {
   if (!files?.length) return
   const my = ++reading
@@ -101,7 +106,7 @@ const add = () => { if (result.value?.ok) emit('add', result.value.workspace, re
             <p class="mt-1 text-small text-steel">{{ uses.length ? 'Mục trùng mã đã được chọn sẵn, hãy kiểm tra lại.' : 'Mẫu này không dùng mục nào, thêm được ngay.' }}</p>
           </div>
           <UiField v-for="(u, i) in uses" :id="`pb-match-${i}`" :key="u.id" :label="u.label ? `${u.label} (${u.id})` : u.id"
-            :hint="`Dùng ở: ${places(u.blocks)}.${u.options.length === 1 ? (u.type === 'number' ? ' Chưa có mục kiểu Số để ghép.' : ' Chưa có mục phù hợp để ghép.') : ''}`" class="wrap-anywhere">
+            :hint="hint(u)" class="wrap-anywhere">
             <UiSelect :id="`pb-match-${i}`" :options="u.options" :model-value="matches[u.id] ?? ''" @update:model-value="matches = { ...matches, [u.id]: String($event) }" />
           </UiField>
         </section>

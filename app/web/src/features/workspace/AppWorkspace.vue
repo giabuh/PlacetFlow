@@ -84,7 +84,8 @@ const work = computed(() => route.value.query.lam === '1')
 const pageId = computed(() => route.value.name === 'appCase' ? route.value.query.tu : route.value.params.page)
 const home = computed(() => app.value ? findPage(app.value, undefined) : undefined)
 // ?buoc=: the home page narrowed to one step or outcome, or to every open case (dang-mo). A figure on another screen opens it.
-const OPEN = 'dang-mo'
+// cho-toi, with steps after it when the block has its own: the cases that wait for the viewer.
+const OPEN = 'dang-mo', WAITING = 'cho-toi'
 const buoc = computed(() => pageId.value === undefined ? route.value.query.buoc : undefined)
 // Open cases on a step only an older version has are known from the counts alone.
 const older = ref<string[]>([])
@@ -94,9 +95,11 @@ watch(() => buoc.value === OPEN && app.value, async (now) => {
   const { counts } = await props.callApi<RecordPage>(recordsPath(now.key, { limit: 1 })).catch(() => ({ counts: {} }))
   if (app.value === now) older.value = Object.keys(counts).filter((id) => id !== AUTO && !Object.hasOwn(OUTCOME, id) && !now.steps.some((s) => s.id === id))
 }, { immediate: true })
-const narrowed = computed((): { title: string; stages: string[] } | undefined => {
+const narrowed = computed((): { title: string; stages?: string[]; scope?: 'waiting' } | undefined => {
   const id = buoc.value, steps = app.value?.steps ?? []
   if (!id) return undefined
+  const [first, ...stages] = id.split(',')
+  if (first === WAITING) return { title: 'Cần bạn xử lý', scope: 'waiting', stages: stages.length ? stages : undefined }
   if (id === OPEN) return { title: 'Đang xử lý', stages: [...steps.map((s) => s.id), AUTO, ...older.value] }
   const title = steps.find((s) => s.id === id)?.name ?? (id === AUTO ? 'Đang xử lý tự động' : Object.hasOwn(OUTCOME, id) ? OUTCOME[id as keyof typeof OUTCOME] : undefined)
   return title === undefined ? undefined : { title, stages: [id] }
@@ -104,7 +107,7 @@ const narrowed = computed((): { title: string; stages: string[] } | undefined =>
 const page = computed((): ResolvedPage | undefined => {
   const found = app.value && findPage(app.value, pageId.value)
   if (!found || found.kind === 'record') return undefined
-  if (narrowed.value) return { ...found, title: narrowed.value.title, blocks: [{ id: 'records', type: 'records', view: 'list', stages: narrowed.value.stages, fields: findBlock(found.blocks, 'records')?.fields }] }
+  if (narrowed.value) return { ...found, title: narrowed.value.title, blocks: [{ id: 'records', type: 'records', view: 'list', scope: narrowed.value.scope, stages: narrowed.value.stages, fields: findBlock(found.blocks, 'records')?.fields }] }
   // A step's own page needs a case. Opened by itself it lists the cases standing on that step.
   return found.kind === 'step' ? { ...found, blocks: [{ id: 'records', type: 'records', view: 'list', stages: [found.step!] }] } : found
 })
@@ -130,22 +133,37 @@ function openCase(id: string, working: boolean) {
   else navigate(route.value.name, params.value, { buoc: stays, hoSo: id, lam })
 }
 const root = ref<HTMLElement | null>(null)
+const focused = () => globalThis.document?.activeElement
 // Back to the list, on the row the case was opened from.
 async function closeCase() {
   const id = caseId.value
+  leave()
+  await nextTick()
+  // A page that was not on screen reads its cases again, so the row can come a moment later. Whoever moved on is left alone.
+  for (let i = 0; i < 20; i++) {
+    const rows = root.value?.querySelectorAll?.<HTMLElement>('[data-case]') ?? []
+    const row = [...rows].find((el) => el.dataset.case === id)
+    if (row) return row.focus()
+    await new Promise((done) => setTimeout(done, 100))
+    if (focused() !== root.value) return
+  }
+}
+function leave() {
   if (narrowed.value) navigate('app', { key: key.value }, { buoc: buoc.value })
   else goPage(page.value?.id)
-  await nextTick()
-  const rows = root.value?.querySelectorAll?.<HTMLElement>('[data-case]') ?? []
-  ;[...rows].find((el) => el.dataset.case === id)?.focus()
 }
+// A button that went away with its page leaves the keyboard at the top of the window: it goes on from the new page.
+watch([page, caseId], async () => {
+  await nextTick()
+  if (focused() === globalThis.document?.body) root.value?.focus?.({ preventScroll: true })
+})
 // Left without finishing, also when someone else had finished the step first.
 function left() {
   closeCase()
   load()
 }
 async function finished() {
-  closeCase()
+  leave()
   await load()
 }
 // Columns where the register kept its own value instead of the one just sent: named until the sender has read them.
@@ -160,6 +178,7 @@ function created(differences: RecordResult['differences']) {
 const mayStart = (workflow: string) => props.processes.some((p) => p.key === workflow)
 function act(a: BlockAct, record?: RecordDetail) {
   if (a.kind === 'record' || a.kind === 'task') return openCase(a.id, a.kind === 'task')
+  if (a.kind === 'waiting') return navigate('app', { key: key.value }, { buoc: [WAITING, ...a.stages ?? []].join(',') })
   if (a.kind === 'page') return goPage(a.page)
   if (a.kind === 'create') return navigate('appPage', { key: key.value, page: findPage(app.value!, 'create')?.id ?? 'create' })
   const target = props.processes.find((p) => p.key === a.workflow)
@@ -180,8 +199,8 @@ useModal(dialog, { box, close: () => { if (!props.busy) closeCase() } })
 </script>
 
 <template>
-  <!-- The floating assistant stands in the corner: the last button must be able to scroll clear of it. -->
-  <div ref="root" class="min-w-0 pb-16">
+  <!-- The floating assistant stands in the corner (on a phone, in the top bar): the last button must be able to scroll clear of it. -->
+  <div ref="root" tabindex="-1" class="min-w-0 focus:outline-none sm:pb-16">
     <Gone v-if="failed?.gone" title="Không mở được ứng dụng này" text="Ứng dụng không còn hoạt động, hoặc bạn không có quyền dùng." back="Về cổng ứng dụng" @back="navigate('home')" />
     <Gone v-else-if="failed && !app" title="Chưa tải được ứng dụng" :text="failed.message" back="Về cổng ứng dụng" retry :busy="loading" @retry="load" @back="navigate('home')" />
     <p v-else-if="!app" role="status" class="rounded-card border border-ash bg-canvas p-4.5 text-body text-fog">Đang mở ứng dụng…</p>

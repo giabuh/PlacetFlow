@@ -31,7 +31,7 @@ test('UiStepCards renders arrows between steps and labels each state clearly', a
   assert.equal((html.match(/↓/g) ?? []).length, 3)
 })
 
-test('UiStepCards shows "Đang chờ bạn bổ sung" and emits supplement from "Bổ sung ngay"', async () => {
+test('UiStepCards shows "Đang chờ bạn bổ sung" and emits supplement from "Xử lý"', async () => {
   const steps = [
     { id: 'r1', name: 'Phòng CTSV duyệt', state: 'done', byName: 'Trần Thị Bình', at: '2026-11-04T02:30:00Z', decision: 'bo-sung' },
     { id: 'sup', name: 'Bổ sung thông tin', state: 'current', supplement: true },
@@ -39,11 +39,11 @@ test('UiStepCards shows "Đang chờ bạn bổ sung" and emits supplement from 
   ]
   const html = await renderSfc('ui/UiStepCards.vue', { steps, taskId: 'task-supp' })
   assert.match(html, /Đang chờ bạn bổ sung/)
-  assert.match(html, /Bổ sung ngay/)
+  assert.match(html, /Xử lý/)
 
   let emitted: string | null = null
   const page = await mountSfc('ui/UiStepCards.vue', { steps, taskId: 'task-supp', onSupplement: (id: string) => { emitted = id } })
-  await page.press('Bổ sung ngay')
+  await page.press('Xử lý')
   assert.equal(emitted, 'task-supp')
 })
 

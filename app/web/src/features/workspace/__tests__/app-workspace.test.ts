@@ -50,6 +50,89 @@ test('an application shows its numbers, the work and the cases', async () => {
   m.unmount()
 })
 
+test('the home page shows five of the cases that wait and opens the whole list of them', async () => {
+  const rows = Array.from({ length: 7 }, (_, i) => ({ ...sample.record!.row, id: 'cho-' + i, title: 'Lô chờ ' + i, taskId: 'v' + i }))
+  const { m, route, calls } = await open('#/ung-dung/nhap-kho', { '/workspaces/nhap-kho/records': () => ({ rows: rows.slice(0, 5), total: 7, counts: {}, truncated: false }) })
+  assert.ok(calls.some((c) => c.includes('scope=waiting') && c.includes('limit=5')))
+  await m.press('Xem cả 7 việc')
+  await settle(m)
+  assert.deepEqual(route.value, { name: 'app', params: { key: 'nhap-kho' }, query: { buoc: 'cho-toi' } })
+  assert.match(calls.at(-1)!, /records\?scope=waiting&limit=20$/)
+  assert.ok(m.text.includes('Cần bạn xử lý') && m.find((p) => p.type === 'search'))
+  ;(m.find((p) => p['data-case'] === 'cho-1')!.props.onClick as () => void)()
+  await settle(m)
+  assert.equal(route.value.query.buoc, 'cho-toi')
+  m.unmount()
+  const some = await open('#/ung-dung/nhap-kho?buoc=' + encodeURIComponent('cho-toi,' + view.steps[0]!.id))
+  assert.ok(some.calls.some((c) => c.includes('scope=waiting&stage=' + view.steps[0]!.id + '&')))
+  some.m.unmount()
+})
+
+// The fake page has no focus of its own: this one records where it went. Only names are compared, never the elements.
+function keyboard(m: Awaited<ReturnType<typeof open>>['m'], rows: () => { dataset: { case: string }; focus: () => void }[] = () => []) {
+  const root = m.find((p) => p.tabindex === '-1' && String(p.class).includes('sm:pb-16'))! as unknown as { focus: () => void; querySelectorAll: () => unknown[] }
+  const body = globalThis.document.body as unknown
+  const at = { now: body, body, seen: [] as string[] }
+  Object.defineProperty(globalThis.document, 'activeElement', { configurable: true, get: () => at.now })
+  // `this`: Vue hands the component a proxy of a plain object, which a real element never gets.
+  root.focus = function (this: unknown) { at.now = this; at.seen.push('page') }
+  root.querySelectorAll = rows
+  return at
+}
+
+test('when the button pressed goes away with its page the keyboard goes on from the new page, and stays where it is otherwise', async () => {
+  for (const kept of [false, true]) {
+    const { m, route } = await open('#/ung-dung/nhap-kho')
+    const at = keyboard(m)
+    if (kept) at.now = {}
+    await m.press('Tạo phiếu nhập')
+    await settle(m)
+    assert.equal(route.value.params.page, 'create')
+    assert.deepEqual(at.seen, kept ? [] : ['page'])
+    m.unmount()
+  }
+})
+
+test('closing a case goes back to its row, also when the list reads a moment later; whoever moved on is left alone', async () => {
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+  for (const movedOn of [false, true]) {
+    const { m, route } = await open('#/ung-dung/nhap-kho/ho-so/mau-1')
+    let ready = false
+    const row = (id: string) => ({ dataset: { case: id }, focus: () => { at.seen.push(id) } })
+    const at = keyboard(m, () => (ready ? [row('mau-2'), row('mau-1')] : []))
+    await m.press('Về danh sách')
+    await settle(m)
+    assert.equal(route.value.name, 'app')
+    assert.deepEqual(at.seen, ['page'])
+    if (movedOn) at.now = {}
+    ready = true
+    await wait(250)
+    assert.deepEqual(at.seen, movedOn ? ['page'] : ['page', 'mau-1'])
+    m.unmount()
+  }
+})
+
+test('a finished step goes back to the top of the page, not to the row of the case that is done', async () => {
+  const { m, route } = await open('#/ung-dung/nhap-kho/ho-so/mau-1?lam=1')
+  const at = keyboard(m, () => [{ dataset: { case: 'mau-1' }, focus: () => { at.seen.push('mau-1') } }])
+  const field = m.need('f-counted')
+  field.value = '5'
+  ;(field.props['onUpdate:modelValue'] as (v: string) => void)('5')
+  await m.settle()
+  await m.press('Hoàn thành')
+  await settle(m)
+  assert.equal(route.value.name, 'app')
+  assert.deepEqual(at.seen, ['page'])
+  m.unmount()
+})
+
+test('a case offers its waiting step as "Xử lý", with the step named beside it', async () => {
+  const { m } = await open('#/ung-dung/nhap-kho/ho-so/mau-1')
+  await m.press('Xử lý')
+  assert.ok(m.text.includes(view.steps[0]!.name) && !m.text.includes('Xử lý bước'))
+  m.unmount()
+})
+
 test('without access, or with an old link, the screen says so and leads out', async () => {
   const none = await open('#/ung-dung/la')
   assert.ok(none.m.text.includes('Không mở được ứng dụng này'))

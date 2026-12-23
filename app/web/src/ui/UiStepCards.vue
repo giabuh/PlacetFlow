@@ -93,7 +93,7 @@ const cards = computed(() => {
           <p v-if="c.step.state === 'done' && c.step.comment" class="text-small text-steel wrap-anywhere">{{ c.step.comment }}</p>
         </div>
         <div v-if="c.isSupplement && taskId" class="pt-1">
-          <UiButton variant="primary" size="sm" :disabled="!!busy" @click="emit('supplement', taskId)">Bổ sung ngay</UiButton>
+          <UiButton variant="primary" size="sm" :disabled="!!busy" @click="emit('supplement', taskId)">Xử lý</UiButton>
         </div>
       </div>
       <span v-if="idx < cards.length - 1" class="self-center text-small font-semibold text-silver select-none md:hidden" aria-hidden="true">↓</span>

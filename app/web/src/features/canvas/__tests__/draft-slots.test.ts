@@ -53,3 +53,18 @@ test('blocked storage acts as an empty one', () => {
   assert.deepEqual(slots.found(), [])
   slots.take(BASE); slots.wrote(); slots.release()
 })
+
+test('a person keeps the ten newest slots; the one being written, other people and the notes beside a draft are left alone', () => {
+  const storage = memory()
+  const kept = (user: string, at: number) => JSON.stringify({ at, user })
+  for (let i = 1; i <= 12; i++) storage.setItem(`${BASE}~s${i}`, kept('an', i))
+  storage.setItem(BASE + '~s1.goiY', '{}')
+  storage.setItem('placetflow.canvas.an.nv.+moi~x', kept('an.nv', 0))
+  const slots = tabSlots(storage, BASE, memory(), 'an')
+  storage.setItem(slots.own, kept('an', 0)) // the clock of this computer went back
+  slots.wrote()
+  const mine = slots.found()
+  assert.deepEqual(mine, [12, 11, 10, 9, 8, 7, 6, 5, 4].map((i) => `${BASE}~s${i}`))
+  assert.ok(storage.getItem(slots.own) && storage.getItem('placetflow.canvas.an.nv.+moi~x'))
+  assert.equal(storage.getItem(BASE + '~s1.goiY'), null, 'the notes go with their draft')
+})

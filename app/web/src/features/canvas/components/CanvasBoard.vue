@@ -92,7 +92,7 @@ const props = defineProps({
   rightInset: { type: Function as PropType<() => number>, default: () => 0 }, // px the open try panel covers on the right: the camera works on what is left
 })
 const emit = defineEmits(['ops', 'select', 'toggle', 'select-many', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-setup', 'run-state'])
-const { setCenter, screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getSelectedNodes, getViewport, setViewport, dimensions, findNode, updateNode } = useVueFlow()
+const { screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getSelectedNodes, getViewport, setViewport, dimensions, findNode, updateNode } = useVueFlow()
 const legacy = inject('legacyTheme', false) // the drag ghost lives on the document, so it carries the canvas look itself
 const root = ref<HTMLElement | null>(null)
 // Single-item behaviour (hover card, flow highlight, Delete on a copy) applies when exactly one thing is selected.
@@ -753,12 +753,15 @@ defineExpose({
   pick,
   drag: dragBlock,
   focusNode(id: string) {
-    const go = () => {
+    const go = async () => {
       const b = boxOf(folded.value, boardOf(id))
       if (!b) return
       lastCopy = null
-      setCenter(b.x + b.w / 2, b.y + b.h / 2, { zoom: 1, duration: 200 })
       emit('select', id)
+      // The details panel opens beside the board: the centre is of what it leaves, which Vue Flow measures only a frame later.
+      await nextTick()
+      const el = root.value
+      if (el) setViewport({ x: el.clientWidth / 2 - b.x - b.w / 2, y: el.clientHeight / 2 - b.y - b.h / 2, zoom: 1 }, { duration: 200 })
     }
     return openFor(id)?.then(go) ?? go()
   },

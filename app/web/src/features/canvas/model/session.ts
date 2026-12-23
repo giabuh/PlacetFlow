@@ -121,13 +121,12 @@ export function conflictKind({ version }: { version: number | null }, base: numb
   return base > version ? 'ahead' : 'newer'
 }
 
-// The canvas draft of a process not yet deployed: read by the canvas and by the management page that offers it before the canvas opens.
-const newDraftKey = (username: string): string => draftKey(username, undefined, 'canvas')
+// Where drafts of processes not yet deployed are kept (draft-slots.ts): read by the canvas and by the management page.
+export const newDraftBase = (username: string): string => draftKey(username, undefined, 'canvas')
 // The draft, or null; one that is not a canvas graph is dropped, as on opening the canvas.
-export const newDraft = (storage: StorageLike, username: string): DraftRecord | null => readDraft(storage, newDraftKey(username), { payloadKey: 'graph', fits: (d) => draftFits(d, { payloadKey: 'graph' }) })
+export const canvasDraft = (storage: StorageLike, key: string): DraftRecord | null => readDraft(storage, key, { payloadKey: 'graph', fits: (d) => draftFits(d, { payloadKey: 'graph' }) })
 // The draft and the AI suggestion kept beside it. Blocked storage kept nothing, so a failure is nothing.
 export function dropDraft(storage: StorageLike, key: string): void {
   try { storage.removeItem(key) } catch { /* the next opening offers it again */ }
   clearGoiY(storage, key)
 }
-export const dropNewDraft = (storage: StorageLike, username: string): void => dropDraft(storage, newDraftKey(username))

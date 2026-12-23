@@ -34,7 +34,8 @@ export async function readLayout(file: PickedFile): Promise<PageResource> {
 }
 
 // type: what a matched field has to be for the block to work with it.
-export type FieldUse = { id: string; label: string; blocks: string[]; type: 'number' | 'text' | 'any' }
+// hidden, names: the blocks where the layout hides the field or shows it under another name.
+export type FieldUse = { id: string; label: string; blocks: string[]; type: 'number' | 'text' | 'any'; hidden: string[]; names: Record<string, string[]> }
 export type Matches = Record<string, string>
 
 export function fieldUses(item: PageResource): FieldUse[] {
@@ -42,13 +43,18 @@ export function fieldUses(item: PageResource): FieldUse[] {
   for (const b of flat(item.blocks)) {
     const see = (id: string | undefined, type: FieldUse['type'] = 'any') => {
       if (id === undefined) return
-      const u = uses.get(id) ?? { id, label: '', blocks: [], type: 'any' }
+      const u = uses.get(id) ?? { id, label: '', blocks: [], type: 'any', hidden: [], names: {} }
       uses.set(id, { ...u, label: u.label || (b.fields?.labels && Object.hasOwn(b.fields.labels, id) ? b.fields.labels[id] : ''),
         type: u.type === 'any' ? type : u.type, blocks: [...new Set([...u.blocks, nameOf(b)])] })
     }
     see(b.measure?.sum, 'number')
     see(b.measure?.field)
     for (const id of [...b.fields?.order ?? [], ...b.fields?.hide ?? [], ...Object.keys(b.fields?.labels ?? {})]) see(id)
+    for (const id of b.fields?.hide ?? []) uses.get(id)!.hidden = [...new Set([...uses.get(id)!.hidden, nameOf(b)])]
+    for (const [id, name] of Object.entries(b.fields?.labels ?? {})) {
+      const u = uses.get(id)!
+      uses.set(id, { ...u, names: { ...u.names, [name]: [...new Set([...Object.hasOwn(u.names, name) ? u.names[name] : [], nameOf(b)])] } })
+    }
     for (const c of b.when ?? []) see(c.field, typeof c.value === 'number' ? 'number' : c.value === undefined ? 'any' : 'text')
   }
   return [...uses.values()]

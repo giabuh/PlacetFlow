@@ -53,3 +53,22 @@ test('ValuePicker: Esc closes the popup, not the dialog; a second Esc closes the
   await esc()
   assert.equal(closed(), 1)
 })
+
+test('a dialog its page takes away gives the focus back, unless something else was given it meanwhile', async (t) => {
+  let back = 0
+  const opener = { isConnected: true, closest: () => null, focus: () => { back++ } }
+  let active: unknown
+  let held = globalThis.document
+  // Every mount sets a document of its own; the focused element stays under the control of this test.
+  Object.defineProperty(globalThis, 'document', { configurable: true, get: () => held,
+    set: (d: Document) => { held = Object.defineProperty(d, 'activeElement', { configurable: true, get: () => active }) } })
+  t.after(() => Object.defineProperty(globalThis, 'document', { configurable: true, writable: true, value: held }))
+  for (const moved of [false, true]) {
+    back = 0
+    active = opener
+    const page = await mountSfc('ui/UiDialog.vue', { open: true, title: 'Hỏi' })
+    active = moved ? {} : document.body
+    page.unmount()
+    assert.equal(back, moved ? 0 : 1)
+  }
+})

@@ -12,7 +12,7 @@ import { forgetForms } from '../keep-forms.ts'
 const process = (key: string) => ({ id: key + ':1', key, name: 'Phiếu ' + key, fields: [{ id: 'ten', name: 'Tên', type: 'string', required: false, readable: true, writable: true }], steps: [], starters: [], description: '', department: '', document: null, congKhai: null })
 const [a, b] = [process('a'), process('b')]
 beforeEach(() => forgetForms())
-async function open(key: string, callApi: (path: string) => Promise<unknown> = async () => ({}), processes = [a, b]) {
+async function open(key: string, callApi: (path: string, o?: { body?: { requestId: string } }) => Promise<unknown> = async () => ({}), processes = [a, b]) {
   const went: string[] = [], errors: string[] = []
   const m = await mountSfc('features/requests/NewRequest.vue', { processKey: key, processes, loaded: true, busy: '', callApi,
     provide: { [NAVIGATE]: (name: string, params = {}) => { went.push(name + ' ' + JSON.stringify(params)) }, [REFRESH]: async () => {}, [RUN]: async (_: string, fn: () => unknown) => { try { await fn() } catch (e) { errors.push((e as Error).message) } } } })
@@ -84,5 +84,132 @@ test('a form with typed work asks whether to go on or to start from the record, 
   await settle()
   await m.press('Tạo từ “Lô 2”')
   assert.equal(m.need('f-ten').value, 'Hai')
+  m.unmount()
+})
+
+const refusedBy = (body: Record<string, unknown>) => {
+  const ids: string[] = []
+  let left = 1
+  return { ids, api: async (path: string, o?: { body?: { requestId: string } }) => { if (path !== '/requests') return {}; ids.push(o!.body!.requestId); if (left-- > 0) throw apiError(409, { message: 'Đã nhận', ...body }); return {} } }
+}
+test('a corrected form whose first try was received opens that request, or goes as a new one with the values as they are', async () => {
+  newDraft(a)
+  draftOf('a')!.values.ten = 'Đã sửa'
+  const { ids, api } = refusedBy({ code: 'record-conflict', process_instance_id: 'pi-1' })
+  const { m, went, settle } = await open('a', api)
+  await m.press('Gửi đề nghị')
+  await settle()
+  assert.ok(m.text.includes('Lần gửi trước') && m.text.includes('chưa được gửi'))
+  await m.press('Mở đề nghị đã gửi')
+  assert.deepEqual(went, ['track {"id":"pi-1"}'])
+  assert.equal(draftOf('a')!.values.ten, 'Đã sửa')
+  await m.press('Gửi thành đề nghị mới')
+  await settle()
+  assert.equal(ids.length, 2)
+  assert.notEqual(ids[1], ids[0])
+  assert.equal(went.at(-1), 'mine {}')
+  assert.deepEqual({ ...draftOf('a')!.values }, {})
+  m.unmount()
+})
+
+test('a first try that is gone has nothing to open and lets the form go as a new one', async () => {
+  newDraft(a)
+  draftOf('a')!.values.ten = 'Đã sửa'
+  const { ids, api } = refusedBy({ code: 'record-gone' })
+  const { m, settle } = await open('a', api)
+  await m.press('Gửi đề nghị')
+  await settle()
+  assert.ok(m.text.includes('không còn trong danh sách') && !m.text.includes('Mở đề nghị đã gửi') && !m.text.includes('Kiểm tra lại'))
+  await m.press('Gửi thành đề nghị mới')
+  await settle()
+  assert.notEqual(ids[1], ids[0])
+  m.unmount()
+})
+
+// A first try of 10 whose answer was lost, corrected to 90: the server knows no case yet, and tells what became of it when asked.
+async function unknown(states: Record<string, unknown>[]) {
+  newDraft(a)
+  draftOf('a')!.values.ten = '10 triệu'
+  const sent: { id: string; ten: unknown }[] = [], asked: string[] = []
+  const first = draftOf('a')!.requestId
+  let held = true
+  const page = await open('a', async (path, o) => {
+    const body = o?.body as { requestId: string; values?: { ten?: string } }
+    if (path === '/requests/sent') { asked.push(body.requestId); const s = states.shift(); held = s?.state !== 'none'; return s }
+    if (path !== '/requests') return {}
+    sent.push({ id: body.requestId, ten: body.values?.ten })
+    if (sent.length === 1) throw apiError(502, { code: 'start-uncertain', message: 'Chưa rõ' })
+    if (held && body.requestId === first) throw apiError(409, { code: 'record-conflict', message: 'Đợi ít phút' })
+    return {}
+  })
+  const press = async (label: string) => { await page.m.press(label); await page.settle() }
+  await press('Gửi đề nghị')
+  draftOf('a')!.values.ten = '90 triệu'
+  await press('Gửi đề nghị')
+  assert.ok(page.m.text.includes('chưa rõ') && !page.m.text.includes('danh sách'), 'the list does not have it yet')
+  return { ...page, press, sent, asked, first }
+}
+
+test('checking an unknown first try sends nothing; once it is known it can be opened', async () => {
+  const { m, press, sent, asked, first, went } = await unknown([{ state: 'waiting' }, { state: 'received', process_instance_id: 'pi-1' }])
+  await press('Kiểm tra lại')
+  assert.ok(m.text.includes('Vẫn chưa rõ'))
+  await press('Kiểm tra lại')
+  assert.deepEqual([asked, sent.length], [[first, first], 2])
+  assert.equal(draftOf('a')!.values.ten, '90 triệu')
+  await press('Mở đề nghị đã gửi')
+  assert.deepEqual(went, ['track {"id":"pi-1"}'])
+  m.unmount()
+})
+
+test('sending as a new one checks the first try before, and does not send while it is unknown or when it became a request', async () => {
+  const { m, press, sent } = await unknown([{ state: 'waiting' }, { state: 'received', process_instance_id: 'pi-1' }])
+  await press('Gửi thành đề nghị mới')
+  assert.ok(m.text.includes('Vẫn chưa rõ'))
+  await press('Gửi thành đề nghị mới')
+  assert.equal(sent.length, 2)
+  assert.ok(m.text.includes('Lần gửi trước của biểu mẫu này đã được nhận') && m.text.includes('Mở đề nghị đã gửi'))
+  await press('Gửi thành đề nghị mới')
+  assert.equal(sent.length, 3, 'told about the first one, the person still wants another')
+  assert.equal(sent[2]!.ten, '90 triệu')
+  m.unmount()
+})
+
+test('a first try that never arrived holds nobody: a check says so and sends nothing, and the form goes under the id it let go', async () => {
+  const one = await unknown([{ state: 'none' }])
+  await one.press('Kiểm tra lại')
+  assert.equal(one.sent.length, 2)
+  assert.ok(one.m.text.includes('không được nhận'))
+  await one.press('Gửi đề nghị')
+  assert.deepEqual([one.sent[2]!.ten, one.sent[2]!.id === one.first], ['90 triệu', true])
+  one.m.unmount()
+  const two = await unknown([{ state: 'none' }])
+  await two.press('Gửi thành đề nghị mới')
+  assert.deepEqual([two.sent.length, two.sent[2]!.ten, two.sent[2]!.id === two.first], [3, '90 triệu', true])
+  assert.equal(two.went.at(-1), 'mine {}')
+  two.m.unmount()
+})
+
+test('after a month the server no longer knows a first try: the form asks, sends nothing and points to the list', async (t) => {
+  const { m, press, sent, asked, first, went } = await unknown([{ state: 'none' }, { state: 'none' }, { state: 'received', process_instance_id: 'pi-1' }])
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 30 * 864e5 })
+  await press('Gửi đề nghị')
+  assert.deepEqual([asked, sent.length], [[first], 2])
+  assert.ok(m.text.includes('không còn kiểm tra được') && !m.text.includes('không được nhận'))
+  await press('Xem danh sách đã gửi')
+  assert.deepEqual(went, ['mine {}'])
+  await press('Gửi đề nghị')
+  assert.equal(sent.length, 2, 'pressing on does not send either')
+  await press('Gửi đề nghị')
+  assert.ok(m.text.includes('Mở đề nghị đã gửi'), 'a line that is still there names its case')
+  m.unmount()
+})
+test('after a month the person may still send the form as a new one, and that one is young again', async (t) => {
+  const { m, press, sent, asked, first } = await unknown([{ state: 'none' }])
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 30 * 864e5 })
+  await press('Gửi thành đề nghị mới')
+  assert.equal(sent.length, 2, 'the list comes first')
+  await press('Gửi thành đề nghị mới')
+  assert.deepEqual([sent.length, sent[2]!.id === first, asked.length], [3, false, 1])
   m.unmount()
 })

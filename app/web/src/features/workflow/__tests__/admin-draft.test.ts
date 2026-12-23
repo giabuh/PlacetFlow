@@ -21,7 +21,7 @@ const KEY = 'placetflow.canvas.an.+moi'
 const stored = (name = 'Của tôi') => { const g = newGraph({ managers: [] }); return JSON.stringify({ graph: { ...g, process: { ...g.process, name } }, baseVersion: null }) }
 
 const items = new Map<string, string>()
-globalThis.localStorage = { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => items.set(k, v), removeItem: (k: string) => items.delete(k) } as unknown as Storage
+globalThis.localStorage = { get length() { return items.size }, key: (i: number) => [...items.keys()][i] ?? null, getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => items.set(k, v), removeItem: (k: string) => items.delete(k) } as unknown as Storage
 afterEach(() => { failures.length = 0; items.clear(); answers = {}; calls.length = 0 })
 
 const failures: string[] = []
@@ -67,6 +67,19 @@ test('"Bỏ nháp, tạo mới" clears the draft and opens the canvas start scre
   await page.press('Bỏ nháp, tạo mới')
   assert.deepEqual(navigated, [['canvas']])
   assert.equal(items.has(KEY), false)
+})
+
+test('the draft of a tab is found too, and can be left for later; several are asked about on the canvas', async () => {
+  items.set(KEY + '~a', stored('Một'))
+  const { page, navigated } = await open()
+  await page.press('Tạo quy trình')
+  assert.ok(page.text.includes('Một'))
+  await page.press('Để lại, tạo mới')
+  assert.deepEqual([navigated, items.size], [[['canvas', {}, { nhap: 'moi' }]], 1])
+  items.set(KEY + '~b', stored('Hai'))
+  await page.press('Tạo quy trình')
+  assert.deepEqual(navigated.at(-1), ['canvas'])
+  assert.equal(items.size, 2)
 })
 
 const DRAFTS = '/admin/canvas/nhap'

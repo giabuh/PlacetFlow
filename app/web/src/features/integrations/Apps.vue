@@ -14,7 +14,7 @@ import { appAction, byWaiting, portalApps, portalDomainTools } from './portal.ts
 import AppIcon from '../../ui/AppIcon.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import { initials, inboxOf, tasksTitle, shown } from '../../layout/nav.ts'
-import { processCounts, taskAction } from '../requests/inbox.ts'
+import { processCounts } from '../requests/inbox.ts'
 import type { WorkItem } from '../requests/workbench.ts'
 import UiButton from '../../ui/UiButton.vue'
 import UiToastStack from '../../ui/UiToastStack.vue'
@@ -183,7 +183,7 @@ watch(inject(RELOAD)!, load)
               <strong class="block font-semibold">{{ row.title || row.name }}</strong>
               <span class="text-small text-steel">{{ [row.process, row.title && row.title !== row.name ? row.name : ''].filter(Boolean).join(' · ') }}</span>
             </span>
-            <span class="shrink-0 font-semibold text-blue-deep">{{ taskAction(row) }} →</span>
+            <span class="shrink-0 font-semibold text-blue-deep">Xử lý →</span>
           </a>
           <a v-if="tasks.length > 3" :href="routeOf('tasks')" class="block p-3 text-center text-small font-semibold text-blue-deep hover:bg-paper">Xem tất cả {{ tasks.length }} việc</a>
         </div>

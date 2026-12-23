@@ -11,6 +11,7 @@ import type { Field, Summary } from '../../../../server/registers/model.ts'
 import { api } from '../../core/api.ts'
 import { NAVIGATE, REFRESH, RELOAD, ROUTE, RUN } from '../../core/run.ts'
 import { t, T } from '../../core/terms.ts'
+import { dateTime } from '../../core/format.ts'
 import { toast } from '../../ui/toast.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -21,7 +22,7 @@ import { defaultManager } from './model/managers.ts'
 import { CHECK_AFTER_MS, debounce } from '../../core/debounce.ts'
 import { createPreview } from './model/preview-state.ts'
 import { watchTyping } from './model/typing.ts'
-import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, dropDraft as dropStored, readDraft, restoreOffer, type DeployConflict, type DraftRecord, type RestoreOffer } from './model/session.ts'
+import { conflictFrom, conflictKind, createAutosave, canvasDraft, draftKey, dropDraft as dropStored, newDraftBase, restoreOffer, type DeployConflict, type DraftRecord, type RestoreOffer } from './model/session.ts'
 import { sameDraft } from './model/graph-equal.ts'
 import DeployDialog from './components/DeployDialog.vue'
 import StudioPanel from './StudioPanel.vue'
@@ -80,7 +81,7 @@ import type { CanvasBoardExpose, HandoffPayload, ImportAnswer, RunLine, RunState
 import type { FocusTarget } from './forms/form-props.ts'
 
 type LiveCatalog = CanvasCatalog & { roles: CanvasCatalogRole[] }
-type CanvasOffer = RestoreOffer & { draft: DraftRecord & { graph: CanvasGraph } }
+type CanvasOffer = RestoreOffer & { key: string; draft: DraftRecord & { graph: CanvasGraph } }
 type CanvasGoiY = { notes: CanvasAssistantNote[]; aiCriteria: string[]; aiNgoai?: boolean }
 type ActiveTryRun = Omit<TryPlayEvent, 'view'> & { view: Omit<PathView, 'steps'> & { steps: FoldedStep<PathViewStep>[] }; total: number }
 type ApiErrorLike = { message?: string; status?: number; body?: { findings?: CanvasFinding[] } }
@@ -118,6 +119,7 @@ const replaces = shallowRef<{ version: number; running: number } | null>(null)
 const renamed = shallowRef<{ from: string; to: string } | null>(null)
 const answeredOnce = ref(false)
 const checkFailed = ref(false)
+const offers = shallowRef<CanvasOffer[]>([]) // drafts left in this browser, and the one chosen
 const offer = shallowRef<CanvasOffer | null>(null)
 // A draft an AI assistant built on the server (?ban-nhap=): while it is fetched or the person is asked, the browser-draft offer stays hidden.
 const serverWait = ref(wide && !props.processKey && !!props.serverDraft)
@@ -179,14 +181,19 @@ const pickBlock = (id: string | null) => { byPointer = true; store.select(id); b
 
 // Positions count here: a draft whose only change is a moved block still holds work. The check loop compares whole wires.
 const DRAFT = { payloadKey: 'graph', same: sameDraft as (a: unknown, b: unknown) => boolean }
-// An application has slots of its own, one per tab; one saved for the first time moves there (attached below).
+// Every draft has a slot per tab. A new one moves to the application's slots when it is first saved (attached below).
 const appSlot = (id: string) => draftKey(props.username, `ung-dung+${id}`, 'canvas')
 // Merely reading localStorage throws where the browser blocks it. Every use below is guarded, so a blocked one acts as a full one.
 const storage = (() => { try { return localStorage } catch { return null } })() as StorageLike
-const slotsFor = (id: string) => tabSlots(storage, appSlot(id), (() => { try { return sessionStorage } catch { return null } })())
-let slots = props.appId ? slotsFor(props.appId) : null
-let draftStoreKey = slots?.own ?? draftKey(props.username, props.processKey, 'canvas')
-const makeAutosave = () => createAutosave({ storage, key: draftStoreKey, onFail: () => { saveFailed.value = true }, onSaved: () => { slots?.wrote(); saveFailed.value = false; saved.value = true } })
+const slotsFor = (base: string) => tabSlots(storage, base, (() => { try { return sessionStorage } catch { return null } })(), props.username)
+const homeSlot = () => (props.processKey ? draftKey(props.username, props.processKey, 'canvas') : newDraftBase(props.username))
+let slots = slotsFor(props.appId ? appSlot(props.appId) : homeSlot())
+const makeAutosave = () => createAutosave({ storage, key: slots.own, onFail: () => { saveFailed.value = true }, onSaved: () => {
+  if (goiY.value) saveGoiY(storage!, slots.own, goiY.value)
+  slots.wrote()
+  saveFailed.value = false
+  saved.value = true
+} })
 let autosave = makeAutosave()
 // The pack's AI suggestion this page was opened to draw, read once. A leftover draft must not hide it.
 const describedKey = `${DESCRIBE_KEY}${props.describe}`
@@ -199,8 +206,10 @@ const handed: HandoffPayload | null = (() => {
   try { const v = JSON.parse(describedRaw); return v && typeof v === 'object' && v.spec && typeof v.spec === 'object' ? v : null } catch { return null }
 })()
 const described = handed ? '' : cleanText(describedRaw).trim()
-const forgetGoiY = () => { clearGoiY(storage!, draftStoreKey); goiY.value = null }
-const dropDraft = () => { dropStored(storage!, draftStoreKey); slots?.release(); goiY.value = null }
+const forgetGoiY = () => { clearGoiY(storage!, slots.at()); goiY.value = null }
+const dropDraft = () => { dropStored(storage!, slots.own); slots.release(); goiY.value = null }
+// Deployed, or given up for the version on the server.
+const finishDraft = () => { autosave.clear(); dropDraft() }
 let mounted = true
 onBeforeUnmount(() => { mounted = false; stopReveal() })
 
@@ -262,9 +271,11 @@ const app = useAppSession({ client: appClient(api), graph, store, run,
   keep() { saveDraft(); autosave.flush() },
   attached(row) {
     autosave.clear()
-    slots?.release()
-    slots ??= slotsFor(row.id)
-    draftStoreKey = slots.own
+    slots.release()
+    if (slots.base !== appSlot(row.id)) {
+      clearGoiY(storage!, slots.own)
+      slots = slotsFor(appSlot(row.id))
+    }
     autosave = makeAutosave()
     saved.value = false
     history.replaceState(null, '', routeOf('canvas', {}, { 'ung-dung': row.id }))
@@ -291,6 +302,11 @@ function openView(next: 'flow' | 'app', at: PageRef | null = null) {
 // What only the board can show brings it back.
 for (const shown of [listOpen, side, conflict]) watch(shown, (now) => { if (now) view.value = 'flow' })
 const showStart = computed(() => isNew.value && !started.value)
+// The start screen takes the button that was pressed with it: the keyboard goes on from the name of what was made.
+watch(showStart, async (on) => {
+  await nextTick()
+  if (!on && globalThis.document?.activeElement === document.body) document.getElementById?.('c-name')?.focus()
+})
 const visibleFindings = computed(() => findings.value.filter((f) => !acknowledged.value.has(ackKey(f))))
 const blockNotes = computed(() => {
   const out: Record<string, number> = {}
@@ -386,28 +402,33 @@ async function load() {
   holdProcess(await readProcess(props.processKey))
 }
 // Only on opening. A draft that is not a canvas graph is dropped, not offered.
-const usableDraft = (key = draftStoreKey) => readDraft(storage!, key, { payloadKey: 'graph', fits: (d) => draftFits(d, { payloadKey: 'graph' }) })
 function offerDraft() {
   if (viewOnly.value !== null) return
-  const version = app.row.value?.revision ?? baseVersion.value!
-  if (slots) {
-    // The first one that holds something the server does not; one that holds nothing new is finished with.
-    for (const key of slots.found()) {
-      offer.value = restoreOffer(usableDraft(key), { graph: graph.value, version }, DRAFT) as CanvasOffer | null
-      slots.take(key)
-      if (offer.value) return
-      slots.release()
-    }
-    return
-  }
-  offer.value = restoreOffer(usableDraft(), props.processKey ? { graph: graph.value, version } : null, DRAFT) as CanvasOffer | null
-  if (!offer.value && props.processKey) dropDraft()
+  if (props.draft === 'moi') return history.replaceState(null, '', routeOf('canvas')) // asked on the management page; a reload asks again
+  offerFrom(props.processKey || props.appId ? { graph: graph.value, version: app.row.value?.revision ?? baseVersion.value! } : null)
 }
+function offerFrom(server: { graph: CanvasGraph; version: number } | null) {
+  offers.value = slots.found().flatMap((key) => {
+    const found = restoreOffer(canvasDraft(storage!, key), server, DRAFT)
+    if (found) return [{ ...found, key } as CanvasOffer]
+    dropStored(storage!, key) // it holds nothing the server does not
+    return []
+  })
+  // A page that hands a draft over leaves it under the bare key.
+  const handedOver = props.draft === 'tiep' ? offers.value.find((o) => o.key === slots.base) : undefined
+  if (offers.value.length) choose(handedOver ?? offers.value[0])
+}
+function choose(next: CanvasOffer) {
+  offer.value = next
+  slots.take(next.key)
+}
+const offerName = (o: CanvasOffer) => o.draft.graph.process.name || `${T('quyTrinh')} chưa đặt tên`
+const offerTime = (o: CanvasOffer) => (o.draft.at ? dateTime(o.draft.at as number) : '')
 // The retired form's draft becomes a canvas draft before the offer. Only an editable board on a computer: nothing is read or dropped elsewhere.
 const convertError = ref('')
 async function convertOld() {
   if (!wide || viewOnly.value !== null) return
-  const done = await convertOldDraft({ storage, username: props.username, key: props.processKey, canvasKey: draftStoreKey, ask: (body) => api<CanvasFromSpecResponse>('/admin/canvas/from-spec', { method: 'POST', body }) })
+  const done = await convertOldDraft({ storage, username: props.username, key: props.processKey, canvasKey: slots.base, ask: (body) => api<CanvasFromSpecResponse>('/admin/canvas/from-spec', { method: 'POST', body }) })
   convertError.value = (done as { failed?: string })?.failed ? `Chưa chuyển được bản nháp cũ sang khung vẽ: ${(done as { failed?: string }).failed}` : ''
 }
 const reloadCatalog = () => api<LiveCatalog>('/admin/builder/catalog').then((c) => { catalog.value = c }, () => {})
@@ -423,7 +444,7 @@ const open = () => {
       // The process is gone, and the draft may be all that is left of it. Any other failure may pass, so the draft just waits.
       if ((e as ApiErrorLike)?.status === 404 && catalog.value && wide) {
         await convertOld()
-        offer.value = restoreOffer(usableDraft(), null, DRAFT) as CanvasOffer | null
+        offerFrom(null)
       }
       return
     }
@@ -482,12 +503,20 @@ const saveDraft = () => {
   if (studio.value) return
   // Not saved again until this write lands.
   saved.value = false
-  autosave.schedule({ at: Date.now(), graph: graph.value, baseVersion: app.row.value?.revision ?? baseVersion.value, ...(!app.row.value && { first: app.first.value }), ...(overwrites.value !== null && { overwrites: overwrites.value }) })
+  autosave.schedule({ at: Date.now(), user: props.username, graph: graph.value, baseVersion: app.row.value?.revision ?? baseVersion.value, ...(!app.row.value && { first: app.first.value }), ...(overwrites.value !== null && { overwrites: overwrites.value }) })
 }
 const check = debounce(() => preview(), CHECK_AFTER_MS)
 const leave = () => autosave.flush()
 addEventListener('pagehide', leave)
+// Another tab can take over or discard what this one keeps. While this one is open its unsaved edits are still being worked on.
+const keepSlot = (e: StorageEvent) => {
+  if (e.key !== slots.at() || e.newValue !== null || offer.value || !app.dirty.value) return
+  saveDraft()
+  autosave.flush()
+}
+addEventListener('storage', keepSlot)
 onBeforeUnmount(() => {
+  removeEventListener('storage', keepSlot)
   removeEventListener('pagehide', leave)
   check.cancel()
   leave()
@@ -518,7 +547,7 @@ function startOver() {
 }
 function restore() {
   started.value = true
-  goiY.value = readGoiY(storage!, draftStoreKey) as CanvasGoiY | null
+  goiY.value = readGoiY(storage!, slots.at()) as CanvasGoiY | null
   store.replace({ graph: offer.value!.draft.graph })
   held.value = true
   // An application goes on from the revision its edits were made on, so a newer one is noticed when saving.
@@ -568,6 +597,11 @@ function answerServer(draft: NhapDetailResponse | null) {
 const replaceWithServer = () => { const draft = serverAsk.value; dropDraft(); offer.value = null; answerServer(draft) }
 function discard() {
   dropDraft()
+  later()
+}
+// The drafts stay for another time.
+function later() {
+  slots.leave()
   offer.value = null
   preview()
   startDescribed()
@@ -728,7 +762,7 @@ async function handoff({ spec, notes, aiCriteria, ghi, aiNgoai }: HandoffPayload
   // The swap is a committed edit: it writes the draft and schedules the check.
   if (!store.swap(next)) return
   goiY.value = { notes: answer.notes ?? [], aiCriteria: answer.aiCriteria ?? [], ...(aiNgoai && { aiNgoai: true }) }
-  saveGoiY(storage!, draftStoreKey, goiY.value)
+  saveGoiY(storage!, slots.at(), goiY.value)
   // The card fades while the blocks come in (closed at once with reduced motion); a run opened meanwhile is not closed by this one.
   if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) side.value = null
   else {
@@ -747,7 +781,7 @@ async function handoff({ spec, notes, aiCriteria, ghi, aiNgoai }: HandoffPayload
 function readNotes() {
   const { aiNgoai: _, ...rest } = goiY.value!
   goiY.value = { ...rest, notes: goiY.value!.notes.filter((n) => n.node != null) }
-  saveGoiY(storage!, draftStoreKey, goiY.value)
+  saveGoiY(storage!, slots.at(), goiY.value)
 }
 // Decision 8: display only, one block every 150 ms breadth-first from Start, notes at the end; reduced motion shows all at once.
 const REVEAL_MS = 150
@@ -788,15 +822,15 @@ function onImportOpen({ graph: next, diagram }: ImportAnswer) {
   else openGraph(next, diagram)
 }
 function openGraph(next: CanvasGraph, diagram: CanvasDiagram | null) {
+  // Another graph is another draft; what this one had unsaved stays in its own slot.
+  autosave.flush()
+  goiY.value = null
   if (app.row.value) {
-    // Another graph is another draft; what the application had unsaved stays in its own slot.
-    autosave.flush()
     app.hold(null, null)
-    slots = null
-    draftStoreKey = draftKey(props.username, undefined, 'canvas')
-    autosave = makeAutosave()
     history.replaceState(null, '', routeOf('canvas'))
   }
+  slots = slotsFor(homeSlot())
+  autosave = makeAutosave()
   app.begin()
   started.value = true
   view.value = 'flow'
@@ -806,7 +840,6 @@ function openGraph(next: CanvasGraph, diagram: CanvasDiagram | null) {
   running.value = 0
   originalName.value = ''
   conflict.value = null
-  forgetGoiY()
   store.replace({ graph: next, viewOnly: next.viewOnly, diagram })
   layoutOnce(next)
   startOver()
@@ -972,8 +1005,7 @@ const deploy = () => run('Đang triển khai…', async () => {
     deployError.value = (e as Error).message
     return
   }
-  autosave.clear()
-  forgetGoiY()
+  finishDraft()
   confirming.value = false
   drawnFromPack = false
   tellPack('deployed', graph.value.process)
@@ -1021,8 +1053,7 @@ const openNewer = () => run('Đang mở…', async () => {
     await reloadCatalog()
     holdProcess(answer)
   }
-  autosave.clear()
-  forgetGoiY()
+  finishDraft()
   conflict.value = null
   if (!props.processKey) return navigate('canvasOpen', { key: existing })
   autosave = makeAutosave()
@@ -1099,7 +1130,7 @@ const openNewer = () => run('Đang mở…', async () => {
           <UiButton size="sm" variant="link" @click="guide = false">Ẩn hướng dẫn</UiButton>
         </div>
         <div class="@container relative min-h-80 min-w-0 flex-1 overflow-hidden">
-        <CanvasBoard ref="board" display-options :graph="graph" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
+        <CanvasBoard ref="board" :inert="showStart || undefined" display-options :graph="graph" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
           :overlay="overlay" :assistant-notes="blockNotes" :catalog="catalog" :try-open="side === 'try'" @run-state="runState = $event"
           @ops="dispatch" @select="pickBlock($event)" @toggle="store.toggle($event)" @select-many="store.selectMany($event)" @open-setup="openSetup" @undo="store.undo()" @redo="store.redo()"
           @unresolved="openImport($event)" @note-text="noteText" @note-link="noteLink">
@@ -1114,7 +1145,7 @@ const openNewer = () => run('Đang mở…', async () => {
             <div class="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @4xl:grid-cols-4">
               <AppList class="col-span-full" :apps="mine" :error="mineError" @open="navigate('canvas', {}, { 'ung-dung': $event })" @retry="readMine" />
               <StartCard :can-install="hasInstallDialog()" @install="openInstall" @describe="openAssistant" @blank="started = true; guide = true" @files="startFiles" :templates="templates" @template="startTemplate" @app="startApp" />
-              <ReadinessCard v-if="readiness !== undefined" class="min-w-0" :data="readiness" :catalog="catalog" :user-roles="userRoles" @go="navigate" />
+              <ReadinessCard v-if="readiness !== undefined" class="col-span-full min-w-0" :data="readiness" :catalog="catalog" :user-roles="userRoles" @go="navigate" />
             </div>
           </div>
         </div>
@@ -1212,8 +1243,18 @@ const openNewer = () => run('Đang mở…', async () => {
     <!-- Over whatever the page shows: closing is "keep drawing", so nothing is dropped by accident. -->
     <UiDialog v-if="serverAsk" open title="Bản nháp từ trợ lý AI" description="Bảng đang có bản nháp chưa lưu. Thay bằng bản nháp từ trợ lý AI?"
       confirm-label="Thay" extra-label="Giữ bản đang có" @close="answerServer(null)" @confirm="replaceWithServer" @extra="answerServer(null)" />
-    <UiDialog v-if="offer && !serverWait" open :title="app.row.value ? 'Có thay đổi chưa lưu' : 'Có bản nháp chưa triển khai'" :description="app.row.value ? 'Lần trước bạn sửa ứng dụng này nhưng chưa lưu lên máy chủ. Bỏ thay đổi thì không lấy lại được.' : `Bản nháp “${offer.draft.graph.process.name || `${T('quyTrinh')} chưa đặt tên`}” vẽ dở chưa triển khai. Bỏ bản nháp thì không lấy lại được.`"
+    <UiDialog v-if="offer && !serverWait" open :title="app.row.value ? 'Có thay đổi chưa lưu' : 'Có bản nháp chưa triển khai'" :description="offers.length > 1 ? 'Trình duyệt này giữ các bản dưới đây. Chọn bản để mở. Bỏ bản nào thì không lấy lại được bản đó.'
+        : app.row.value ? 'Lần trước bạn sửa ứng dụng này nhưng chưa lưu lên máy chủ. Bỏ thay đổi thì không lấy lại được.' : `Bản nháp “${offerName(offer)}” vẽ dở chưa triển khai. Bỏ bản nháp thì không lấy lại được.`"
       :confirm-label="app.row.value ? 'Sửa tiếp' : 'Vẽ tiếp bản nháp'" :extra-label="app.row.value ? 'Bỏ thay đổi, dùng bản đã lưu' : 'Bỏ nháp, tạo mới'" @close="restore" @confirm="restore" @extra="discard">
+      <fieldset v-if="offers.length > 1" class="m-0 grid min-w-0 gap-2 border-0 p-0">
+        <legend class="sr-only">Bản nháp</legend>
+        <label v-for="(o, i) in offers" :key="o.key" class="flex cursor-pointer items-start gap-2.5 rounded-card border border-smoke p-3 has-checked:border-blue has-checked:bg-blue-tint">
+          <input :id="`offer-${i}`" type="radio" name="offer" class="mt-1 shrink-0" :checked="o.key === offer.key" @change="choose(o)" />
+          <span class="min-w-0"><span class="block text-body font-medium wrap-anywhere">{{ offerName(o) }}</span><span v-if="offerTime(o)" class="text-small text-slate">Lưu lúc {{ offerTime(o) }}</span></span>
+        </label>
+      </fieldset>
+      <p v-else-if="offerTime(offer)" class="text-small text-slate">Lưu lúc {{ offerTime(offer) }}</p>
+      <UiButton v-if="!loadError" id="offer-later" variant="link" class="self-start" @click="later">{{ app.row.value || processKey ? 'Để lại, mở bản trên máy chủ' : 'Để lại, tạo mới' }}</UiButton>
       <UiAlert v-if="loadError" tone="error">{{ `Không mở được ${t('quyTrinh')} trên máy chủ: ${loadError}` }}</UiAlert>
       <UiAlert v-if="offer.moved && offer.from === null">{{ `Khi lưu bản nháp, ${t('quyTrinh')} này chưa có trên máy chủ; giờ đã có phiên bản ${offer.to}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.` }}</UiAlert>
       <UiAlert v-else-if="offer.moved && app.row.value">Bản trên máy chủ đã được lưu lại từ nơi khác (bản {{ offer.from }} thành bản {{ offer.to }}). Khi lưu, bạn chọn giữ bản nào.</UiAlert>

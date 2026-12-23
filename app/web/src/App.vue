@@ -30,6 +30,7 @@ import TaskDetail from './features/requests/TaskDetail.vue'
 import KeptAnswers from './features/requests/KeptAnswers.vue'
 import { loseAnswers } from './features/requests/step-answers.ts'
 import { forgetForms, keepForms } from './features/requests/keep-forms.ts'
+import { openTalks } from './features/tro-ly/hoi-thoai.ts'
 import Documents from './features/documents/Documents.vue'
 import Admin from './features/workflow/Admin.vue'
 import Passkey from './features/account/Passkey.vue'
@@ -95,6 +96,7 @@ type TokenClaims = NonNullable<typeof kc.tokenParsed> & { family_name?: string; 
 const me = kc.tokenParsed! as TokenClaims
 const roles = me.realm_access?.roles ?? []
 keepForms((() => { try { return sessionStorage } catch { return null } })(), me.sub)
+openTalks((() => { try { return localStorage } catch { return null } })(), me.preferred_username)
 function logout() {
   forgetForms()
   kc.logout()
@@ -359,6 +361,10 @@ watchEffect(() => { document.title = `${title.value} · ${config.value.orgName |
 const groups = computed(() => navGroups(navCtx.value))
 // shortcut: chỉ tìm trên dữ liệu BFF đã trả cho chính người đang xem (các trang trên thanh bên, quy trình được gửi,
 // đề nghị của mình, việc của mình, văn bản đã cấp); không mở rộng sang hồ sơ của người khác.
+// The assistant, on every page but the canvas, which needs the whole screen. On a phone its button is in the top bar.
+const hasAssistant = computed(() => hoiDap.value.xem && !['canvas', 'canvasOpen'].includes(route.value.name))
+const assistant = ref<InstanceType<typeof TroLyNoi> | null>(null)
+const assistantOpen = ref(false)
 const searchPages = computed(() => searchItems(navCtx.value))
 const current = computed(() => itemOf(route.value))
 // The top bar's "Tạo đề nghị" opens the catalog: on the catalog it would do nothing, on a form it would lead away from it.
@@ -394,12 +400,11 @@ onBeforeUnmount(() => {
   <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
   <Apps v-else-if="route.name === 'home'" :user="user" :nav-context="navCtx" :tasks="tasks" :task-count="tasks.length" :busy="busy" @logout="logout" />
   <AppShell v-else :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'overview' || route.name === 'appCase'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
-    :crumb="crumbOf(route, extra, inbox)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
-    @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="logout">
+    :crumb="crumbOf(route, extra, inbox)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :assistant="hasAssistant ? assistantOpen : undefined" :error="error"
+    @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @assistant="assistant?.toggle()" @logout="logout">
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
     <Overview v-if="route.name === 'overview'" :apps="apps" :busy="busy" :hoi-dap="hoiDap.xem" />
-    <!-- The assistant on every page; the canvas needs the whole screen. -->
-    <TroLyNoi v-if="hoiDap.xem && !['canvas', 'canvasOpen'].includes(route.name)" :busy="busy" />
+    <TroLyNoi v-if="hasAssistant" ref="assistant" v-model:open="assistantOpen" :busy="busy" />
     <Enrollment v-if="reception && route.name === 'catalog'" :key="route.name" @available="studioCount = $event" />
     <Catalog v-if="route.name === 'catalog'" :tasks="tasks" :studio-count="studioCount" :processes="processes" :loaded="loaded" :roles="roleCatalog" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->

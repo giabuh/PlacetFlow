@@ -11,13 +11,16 @@ import { OUTCOME, dayOf, monthName } from './view.ts'
 export type RecordQuery = { scope?: Scope; stages?: string[]; q?: string; limit?: number; offset?: number }
 export type MeasureQuery = Measure & Pick<RecordQuery, 'scope' | 'stages'>
 // record: open a case to read it. task: open a case on the step that waits for the viewer. Both carry the case id.
-export type BlockAct = Action | { kind: 'record'; id: string } | { kind: 'task'; id: string }
+// waiting: list every case that waits for the viewer, on these steps when there are any.
+export type BlockAct = Action | { kind: 'record'; id: string } | { kind: 'task'; id: string } | { kind: 'waiting'; stages?: string[] }
 // A new object means the data may have changed: every block reads again.
 export interface BlockData {
   records(q: RecordQuery): Promise<RecordPage>
   measure(q: MeasureQuery): Promise<MeasurePage>
   record?: RecordDetail
   register(id: string): Promise<Sheet>
+  // The file a field of a case holds, by place when it holds several photos. A preview has none and shows the count or the name.
+  file?(id: string, field: string, at?: number): Promise<Blob>
   act(action: BlockAct): void
   // Whether the server lets the viewer start this workflow; unknown counts as no.
   mayStart?(workflow: string): boolean
@@ -71,7 +74,7 @@ export function sampleData(app: WorkspaceView): BlockData {
     const at = day(i) + 'T02:00:00.000Z'
     return {
       id: `mau-${i + 1}`, title: `${app.subject} ${i + 1}`, step: ended ? null : { id: place.id, name: place.name },
-      outcome: ended ? place : 'open', startedAt: at, since: ended ? null : at, endedAt: ended ? at : null,
+      outcome: ended ? place : 'open', ending: ended ? OUTCOME[place] : null, startedAt: at, since: ended ? null : at, endedAt: ended ? at : null,
       mine: i % 2 === 0, taskId: !ended && i % 2 === 0 ? `mau-viec-${i + 1}` : null,
       values: Object.fromEntries(fields.map((f) => [f.id, sampleValue(f, i)])),
     }

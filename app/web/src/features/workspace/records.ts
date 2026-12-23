@@ -30,6 +30,7 @@ function useAnswer<Q, A>(question: () => Q, ask: (data: BlockData, q: Q) => Prom
 }
 export const useRecords = (query: () => RecordQuery) => useAnswer<RecordQuery, RecordPage>(query, (data, q) => data.records(q))
 export const useMeasure = (query: () => MeasureQuery) => useAnswer<MeasureQuery, MeasurePage>(query, (data, q) => data.measure(q))
+export const useFile = (query: () => { id: string; field: string; at: number } | null) => useAnswer(query, async (data, q) => q && data.file ? data.file(q.id, q.field, q.at) : null)
 // A block with a measure asks for it, any other one for the counts of the list, and for what waits when it needs that apart.
 export const useFigures = (query: () => MeasureQuery | null, counts: () => RecordQuery, waiting: () => RecordQuery | null) =>
   useAnswer(() => ({ measure: query(), counts: counts(), waiting: waiting() }), async (data, q): Promise<{ measured?: MeasurePage; page?: RecordPage; waiting?: RecordPage }> => {

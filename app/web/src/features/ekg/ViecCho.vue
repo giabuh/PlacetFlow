@@ -50,7 +50,7 @@ watch(filters, (f) => { if (!f.some((x) => x.key === kind.value)) kind.value = A
             </p>
           </div>
           <a v-if="row.viecId" :href="routeOf('task', { id: row.viecId })"
-            class="inline-flex h-9 items-center rounded-button text-body font-medium text-blue hover:underline" :aria-label="`Mở việc: ${row.title}`">Mở việc</a>
+            class="inline-flex h-9 items-center rounded-button text-body font-medium text-blue hover:underline" :aria-label="`Xử lý: ${row.title}`">Xử lý</a>
         </li>
       </ul>
     </template>

@@ -71,6 +71,23 @@ test('the start card emits its three ways, the describe button needs 20 to 4000 
   assert.equal(page.need('start-describe-go').props.disabled, true)
 })
 
+test('everything that comes from a file stands behind one "Nhập từ tệp", an application package only where it can be installed', async () => {
+  const open = async (canInstall: boolean) => {
+    let installs = 0
+    const page = await mountSfc('features/canvas/components/StartCard.vue', { spec: null, canInstall, onInstall: () => installs++ })
+    const behind = (id: string) => { let n: MountedElement | null = page.need(id); while (n && n.tag !== 'details') n = n.parent; return !!n }
+    return { page, behind, installs: () => installs }
+  }
+  const full = await open(true)
+  for (const id of ['start-install', 'start-drop', 'start-files', 'start-pick']) assert.ok(full.behind(id), id)
+  for (const id of ['start-app-nhap-kho', 'start-blank', 'start-describe']) assert.ok(!full.behind(id), id)
+  await full.page.click('start-install')
+  assert.equal(full.installs(), 1)
+  const files = await open(false)
+  assert.equal(files.page.el('start-install') === null, true)
+  assert.ok(files.behind('start-pick'))
+})
+
 test('the start card lists every application template with its subject and steps', async () => {
   const seen: string[] = []
   const page = await mountSfc('features/canvas/components/StartCard.vue', { spec: null, onApp: (id: string) => seen.push(id) })

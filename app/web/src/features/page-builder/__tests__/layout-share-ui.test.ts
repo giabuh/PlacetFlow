@@ -58,6 +58,18 @@ test('fields this workflow lacks are named and dropped with a warning', async ()
   assert.doesNotMatch(JSON.stringify(log[0].pages), /quantity|sku|"bin"/)
 })
 
+test('a field the layout hides or renames says so before it is added', async () => {
+  const { ui } = await open()
+  await ui.click('pb-use-layout')
+  await give(ui, { ...board, blocks: [
+    { id: 'a', type: 'records', title: 'Bảng A', fields: { hide: ['sku'], labels: { title: 'Tên khác' } } },
+    { id: 'b', type: 'records', title: 'Bảng B', fields: { order: ['sku', 'title'], labels: { title: 'Lô' } } }] })
+  assert.match(ui.text, /Mẫu ẩn mục này ở: [^.]*Bảng A”\./)
+  assert.doesNotMatch(ui.text, /Mẫu ẩn mục này ở: [^.]*Bảng B/)
+  assert.match(ui.text, /Mẫu đổi tên mục này thành “Tên khác” ở: [^.]*Bảng A”\./)
+  assert.match(ui.text, /Mẫu đổi tên mục này thành “Lô” ở: [^.]*Bảng B”\./)
+})
+
 test('a bad file keeps the dialog open with its reason, and a good one after it works', async () => {
   const { ui, log } = await open()
   await ui.click('pb-use-layout')

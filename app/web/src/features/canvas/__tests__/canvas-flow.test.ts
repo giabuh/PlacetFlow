@@ -191,6 +191,9 @@ const BUNDLED = packageToGraph({ bpmn: file('duyet-de-cuong.bpmn20.xml'), dmns: 
   { sources: SOURCES, templates: availableTemplates() })
 const KEY = 'duyet-de-cuong'
 const STORE_KEY = `placetflow.canvas.an.${KEY}`
+// What a browser keeps for a draft: the slot of a tab, else the single one from before tabs had slots.
+const keptAt = (storage: StorageLike, base: string): string | null => [...(storage as ReturnType<typeof memoryStorage>).data.keys()].filter((k) => !k.endsWith('.goiY')).find((k) => k.startsWith(base + '~') || k === base) ?? null
+const kept = (storage: StorageLike, base: string): string | null => { const key = keptAt(storage, base); return key && storage.getItem(key) }
 const PROCESS_PATH = `/admin/canvas/process/${KEY}`
 const CHECK = '/admin/canvas/check'
 const DEPLOY = '/admin/canvas/deploy'
@@ -273,9 +276,11 @@ async function open({ processKey = KEY as string | null, storage = memoryStorage
     // Also under `body`, where a dialog teleports.
     find: (id: string) => [root, body].flatMap((r) => walk(r)).find((n) => n.props?.id === id) as FakeNode,
     posted: (path: string) => calls.filter((c) => c.path === path && c.body),
-    saved: () => JSON.parse(storage.getItem(STORE_KEY)!) as SavedDraft,
+    saved: () => JSON.parse(kept(storage, STORE_KEY)!) as SavedDraft,
     close() { render(null, root) },
   }
+  // assert prints both sides of a failure: this tree is cyclic and holds Vue internals, and printing it once ate the machine's memory.
+  Object.defineProperty(screen, 'root', { enumerable: false })
   opened.push(screen)
   return screen
 }
@@ -305,7 +310,7 @@ test('a bundled process opens laid out once, with no undo step and no draft', as
   await screen.emit('undo')
   assert.deepEqual(screen.board.props.graph.nodes.map((n) => n.position), graph.nodes.map((n) => n.position), 'the layout is not an edit to undo')
   screen.pageListeners.get('pagehide')!()
-  assert.equal(screen.storage.getItem(STORE_KEY), null, 'opening and leaving leaves nothing to offer')
+  assert.equal(kept(screen.storage, STORE_KEY), null, 'opening and leaving leaves nothing to offer')
   assert.match(screen.text(), /Duyệt đề cương học phần/)
 })
 
@@ -332,7 +337,7 @@ test('a phone shows the diagram of a process, and creating there asks for a comp
   assert.ok(!phone.board)
   assert.match(phone.text(), /Sơ đồ các bước/)
   assert.doesNotMatch(phone.text(), /Có bản nháp/)
-  assert.ok(storage.getItem(STORE_KEY), 'a phone leaves the draft for the computer')
+  assert.ok(kept(storage, STORE_KEY), 'a phone leaves the draft for the computer')
   assert.deepEqual(phone.posted(CHECK), [])
   phone.close()
   const creating = await open({ processKey: null, wide: false })
@@ -362,7 +367,7 @@ test('"Bỏ nháp, tạo mới" removes the draft at once and shows the server g
   const storage = memoryStorage({ [STORE_KEY]: draft })
   const first = await open({ storage })
   first.close()
-  assert.equal(storage.getItem(STORE_KEY), draft)
+  assert.equal(kept(storage, STORE_KEY), draft)
   const second = await open({ storage })
   assert.match(second.text(), /Bản nháp “Của tôi” vẽ dở chưa triển khai/)
   assert.ok(second.find('c-deploy').props.disabled, 'no deploy before the choice')
@@ -370,7 +375,7 @@ test('"Bỏ nháp, tạo mới" removes the draft at once and shows the server g
   assert.equal(second.button('Vẽ tiếp bản nháp').props.type, 'submit')
   assert.doesNotMatch(JSON.stringify(walk(body).map((n) => n.props?.role)), /alertdialog/)
   await second.click('Bỏ nháp, tạo mới')
-  assert.equal(storage.getItem(STORE_KEY), null, 'no second confirm')
+  assert.equal(kept(storage, STORE_KEY), null, 'no second confirm')
   assert.equal(second.board.props.graph.process.name, 'Duyệt đề cương học phần')
   assert.ok(!second.dialogOpen())
 })
@@ -380,7 +385,7 @@ test('Enter (the dialog form submit) restores the draft instead of discarding it
   const screen = await open({ storage })
   await screen.confirm()
   assert.equal(screen.board.props.graph.process.name, 'Của tôi')
-  assert.ok(storage.getItem(STORE_KEY), 'nothing discarded')
+  assert.ok(kept(storage, STORE_KEY), 'nothing discarded')
 })
 
 test('closing the draft dialog keeps drawing the draft, and a new canvas shows the start tiles behind it', async () => {
@@ -392,7 +397,7 @@ test('closing the draft dialog keeps drawing the draft, and a new canvas shows t
   backdrop.props.onClick()
   await settle()
   assert.equal(screen.board.props.graph.process.name, 'Bản dở')
-  assert.ok(storage.getItem(NEW_KEY), 'nothing discarded')
+  assert.ok(kept(storage, NEW_KEY), 'nothing discarded')
   assert.doesNotMatch(screen.text(), /Mô tả bằng lời/)
 })
 
@@ -410,14 +415,14 @@ test('a draft whose only change is a moved block is offered; one equal with its 
   const same = memoryStorage({ [STORE_KEY]: draftOf(laidOut(), 3) })
   const second = await open({ storage: same })
   assert.doesNotMatch(second.text(), /Có bản nháp/)
-  assert.equal(same.getItem(STORE_KEY), null)
+  assert.equal(kept(same, STORE_KEY), null)
 })
 
 test('a draft that is not a canvas graph is dropped without an offer, and the screen opens', async () => {
   const storage = memoryStorage({ [STORE_KEY]: draftOf({ ...graphOf({ name: 'Bản cũ' }), format: 'placetflow-canvas/0' }, 3) })
   const screen = await open({ storage })
   assert.doesNotMatch(screen.text(), /Có bản nháp/)
-  assert.equal(storage.getItem(STORE_KEY), null)
+  assert.equal(kept(storage, STORE_KEY), null)
   assert.equal(screen.board.props.graph.process.name, 'Duyệt đề cương học phần')
 })
 
@@ -425,7 +430,7 @@ test('a stored draft with no graph is dropped, and the screen opens with no offe
   const storage = memoryStorage({ [STORE_KEY]: JSON.stringify({ graph: null, baseVersion: 3 }) })
   const screen = await open({ storage })
   assert.doesNotMatch(screen.text(), /Có bản nháp/)
-  assert.equal(storage.getItem(STORE_KEY), null)
+  assert.equal(kept(storage, STORE_KEY), null)
   assert.equal(screen.board.props.graph.process.name, 'Duyệt đề cương học phần')
 })
 
@@ -469,7 +474,7 @@ test('a check answer is adopted: the prepared graph and its findings reach the b
   assert.deepEqual(screen.board.props.findings, [finding])
   assert.match(screen.text(), /Sẵn sàng triển khai/)
   screen.pageListeners.get('pagehide')!()
-  assert.equal(screen.storage.getItem(STORE_KEY), null, 'an answer writes no draft')
+  assert.equal(kept(screen.storage, STORE_KEY), null, 'an answer writes no draft')
 })
 
 test('an answer to an older graph is not adopted, and the graph drawn since is asked', async () => {
@@ -544,7 +549,7 @@ test('a deploy sends the graph and base version, deletes the draft for good and 
   const screen = await open({ routes: { [DEPLOY]: () => ({ key: KEY, version: 4 }), [CHECK]: (b) => ({ ...echo(b), findings: [{ severity: 'warning', code: 'w', message: 'Cảnh báo A' }], renamed: { from: 'a', to: 'b' } }) } })
   await screen.emit('ops', named('Tên mới'))
   screen.pageListeners.get('pagehide')!()
-  assert.ok(screen.storage.getItem(STORE_KEY))
+  assert.ok(kept(screen.storage, STORE_KEY))
   await screen.click('Triển khai bản mới')
   assert.match(screen.text(), /2 .* đang chạy giữ/)
   assert.match(screen.text(), /Đổi tên/)
@@ -552,9 +557,9 @@ test('a deploy sends the graph and base version, deletes the draft for good and 
   await screen.confirm()
   const sent = screen.posted(DEPLOY)[0].body
   assert.deepEqual([sent.graph.process.name, sent.baseVersion], ['Tên mới', 3])
-  assert.equal(screen.storage.getItem(STORE_KEY), null)
+  assert.equal(kept(screen.storage, STORE_KEY), null)
   screen.pageListeners.get('pagehide')!()
-  assert.equal(screen.storage.getItem(STORE_KEY), null, 'nothing writes the draft back')
+  assert.equal(kept(screen.storage, STORE_KEY), null, 'nothing writes the draft back')
   assert.deepEqual(screen.navigated.at(-1), ['admin'])
 })
 
@@ -674,7 +679,7 @@ test('"Mở bản mới" while editing shows the newer version and drops the dra
   version = 4
   await screen.click('Mở bản mới')
   assert.equal(screen.board.props.graph.process.name, 'Bản mới')
-  assert.equal(screen.storage.getItem(STORE_KEY), null)
+  assert.equal(kept(screen.storage, STORE_KEY), null)
   assert.equal(screen.posted(CHECK).at(-1)!.body.baseVersion, 4)
   assert.doesNotMatch(screen.text(), /Bản của bạn vẫn còn đây/)
   assert.doesNotMatch(screen.text(), /Mới lưu trong trình duyệt/, 'the deleted draft is not shown as saved')
@@ -704,12 +709,12 @@ test('"Mở bản mới" while creating goes to the address of the process that 
   } })
   await screen.emit('ops', named('Quy trình mới'))
   screen.pageListeners.get('pagehide')!()
-  assert.ok(storage.getItem('placetflow.canvas.an.+moi'))
+  assert.ok(kept(storage, 'placetflow.canvas.an.+moi'))
   await screen.click('Triển khai bản mới')
   await screen.confirm()
   await screen.click('Mở bản mới')
   assert.deepEqual(screen.navigated.at(-1), ['canvasOpen', { key: 'quy-trinh-moi' }])
-  assert.equal(storage.getItem('placetflow.canvas.an.+moi'), null)
+  assert.equal(kept(storage, 'placetflow.canvas.an.+moi'), null)
 })
 
 test('undo and redo come from the board', async () => {
@@ -817,6 +822,22 @@ test('a new process shows the start card beside the readiness card; Bắt đầu
   assert.deepEqual(screen.board.props.graph.nodes.map((n) => n.id), ['start', 'end-approved', 'end-rejected'])
 })
 
+test('leaving the start screen takes the keyboard to the name of the process, unless something else has it; the board behind the start screen is out of reach', async (t) => {
+  const kept = globalThis.document
+  t.after(() => { globalThis.document = kept })
+  for (const elsewhere of [false, true]) {
+    const screen = await open({ processKey: null })
+    const went: string[] = [], body = {}
+    globalThis.document = { ...globalThis.document, body, activeElement: elsewhere ? {} : body, getElementById: (id: string) => ({ focus: () => { went.push(id) } }) } as unknown as Document
+    assert.equal(screen.find('board')!.props.inert, true)
+    await screen.click('Bắt đầu vẽ')
+    await settle()
+    assert.equal(screen.find('board')!.props.inert === true, false)
+    assert.deepEqual(went, elsewhere ? [] : ['c-name'])
+    screen.close()
+  }
+})
+
 test('a failed readiness read shows the card with no data; an existing process has neither card nor read', async () => {
   const screen = await open({ processKey: null, routes: { [READINESS]: thrown(500, { message: 'x' }) } })
   assert.match(screen.text(), /Chưa đọc được tình trạng tổ chức\./)
@@ -865,9 +886,9 @@ test('a hand-off from the start card swaps the graph as one undo entry, keeps ma
   assert.equal(screen.board.props.overlay, null, 'reduced motion shows everything at once')
   assert.deepEqual(screen.board.props.assistantNotes, { tbmReview: 1 })
   assert.match(screen.text(), new RegExp(canvasNoteText(NOTE_FREE).replace(/[.?]/g, '\\$&')))
-  assert.deepEqual(JSON.parse(screen.storage.getItem(`${NEW_KEY}.goiY`)!), { notes: [NOTE_ON, NOTE_FREE], aiCriteria: ['Giá cao'] })
+  assert.deepEqual(JSON.parse(screen.storage.getItem([...(screen.storage as ReturnType<typeof memoryStorage>).data.keys()].find((k) => k.endsWith('.goiY'))!)!), { notes: [NOTE_ON, NOTE_FREE], aiCriteria: ['Giá cao'] })
   screen.pageListeners.get('pagehide')!()
-  assert.equal(JSON.parse(screen.storage.getItem(NEW_KEY)!).graph.process.name, 'Từ trợ lý', 'the swap is an edit: the draft is written')
+  assert.equal(JSON.parse(kept(screen.storage, NEW_KEY)!).graph.process.name, 'Từ trợ lý', 'the swap is an edit: the draft is written')
   await screen.emit('undo')
   assert.deepEqual(screen.board.props.graph.nodes.map((n) => n.id), ['start', 'end-approved', 'end-rejected'])
   await screen.emit('redo')
@@ -926,12 +947,12 @@ test('goiY comes back with a restored draft, and Đã đọc keeps only the note
   assert.doesNotMatch(screen.text(), /Mô tả bằng lời/, 'no start card over a restored draft')
   assert.deepEqual(screen.board.props.assistantNotes, { tbmReview: 1 })
   await screen.click('Đã đọc')
-  assert.deepEqual(JSON.parse(storage.getItem(`${NEW_KEY}.goiY`)!).notes, [NOTE_ON])
+  assert.deepEqual(JSON.parse(storage.getItem(keptAt(storage, NEW_KEY) + '.goiY')!).notes, [NOTE_ON])
   assert.doesNotMatch(screen.text(), /Trợ lý đã vẽ bản nháp/)
   screen.close()
   const again = await open({ processKey: null, storage })
   await again.click('Bỏ nháp, tạo mới')
-  assert.equal(storage.getItem(`${NEW_KEY}.goiY`), null, 'discarding the draft drops its notes')
+  assert.equal(storage.getItem(keptAt(storage, NEW_KEY) + '.goiY'), null, 'discarding the draft drops its notes')
 })
 
 // A realistic answer: the start block, its edge out, the block after it.
@@ -1122,7 +1143,7 @@ test('files from the start card open at once when nothing is unresolved, as a ne
   assert.doesNotMatch(screen.text(), /Mô tả bằng lời/)
   assert.equal(screen.posted(CHECK).at(-1)!.body.baseVersion, null)
   screen.pageListeners.get('pagehide')!()
-  assert.equal(screen.storage.getItem(NEW_KEY), null, 'no draft until an edit')
+  assert.equal(kept(screen.storage, NEW_KEY), null, 'no draft until an edit')
 })
 
 test('files with unresolved entries open the dialog on that answer; Mở lên canvas opens it', async () => {
@@ -1233,7 +1254,7 @@ test('a failed conversion keeps the old draft, says so, and the screen still ope
   const screen = await open({ storage, routes: { [FROM_SPEC]: thrown(400, { message: 'Không đọc được' }) } })
   assert.match(screen.text(), /Chưa chuyển được bản nháp cũ sang khung vẽ: Không đọc được/)
   assert.ok(storage.getItem(OLD_KEY))
-  assert.equal(storage.getItem(STORE_KEY), null)
+  assert.equal(kept(storage, STORE_KEY), null)
   assert.ok(screen.board, 'the server graph opens')
 })
 
@@ -1349,7 +1370,7 @@ test('arriving from the management page with "Vẽ tiếp bản nháp" opens the
   const resumed = await open({ processKey: null, storage, draft: 'tiep' })
   assert.doesNotMatch(resumed.text(), /Có bản nháp/)
   assert.equal(resumed.board.props.graph.process.name, 'Của tôi')
-  assert.ok(storage.getItem(NEW))
+  assert.ok(kept(storage, NEW))
 })
 
 test('a selection of several blocks keeps the inspector closed; one block opens it again', async () => {
@@ -2331,7 +2352,7 @@ test('an application template asks for its groups, then opens as a checked, save
   assert.deepEqual(g.nodes.flatMap((n) => (n.kind === 'staff' ? n.props.groups : [])), ['ban-giam-doc', 'ban-giam-doc'])
   assert.equal(screen.posted(CHECK).at(-1)!.body.graph.process.name, 'Nhập kho')
   screen.pageListeners.get('pagehide')!()
-  assert.equal(JSON.parse(screen.storage.getItem(TEMPLATE_KEY)!).graph.process.name, 'Nhập kho')
+  assert.equal(JSON.parse(kept(screen.storage, TEMPLATE_KEY)!).graph.process.name, 'Nhập kho')
   await screen.emit('ops', named('Kho phía Nam'))
   await screen.emit('undo')
   assert.equal(screen.board.props.graph.process.name, 'Nhập kho')
@@ -2590,7 +2611,7 @@ test('unsaved edits of an application wait in its own slot and keep the revision
   made.pageListeners.get('pagehide')!()
   const { storage } = made
   made.close()
-  assert.equal(storage.getItem('placetflow.canvas.an.+moi'), null)
+  assert.equal(kept(storage, 'placetflow.canvas.an.+moi'), null)
   const slot = [...(storage as ReturnType<typeof memoryStorage>).data].find(([key]) => key.startsWith(APP_STORE + '~'))!
   assert.equal((JSON.parse(slot[1]) as SavedDraft).baseVersion, 1)
   server.row.revision = 3
@@ -2620,6 +2641,114 @@ test('a save in one tab leaves the unsaved edits of another tab to be found agai
   const reopened = await again()
   await reopened.confirm()
   assert.equal(reopened.board.props.graph.process.name, 'Việc của thẻ hai')
+})
+
+test('unsaved edits discarded from another tab are kept while their own tab is open, and only then', async () => {
+  const server = appServer()
+  const made = await fromTemplate(server.routes)
+  await made.confirm()
+  await made.click('Lưu bản nháp')
+  await made.emit('ops', named('Đang gõ dở'))
+  made.pageListeners.get('pagehide')!()
+  const storage = made.storage as ReturnType<typeof memoryStorage>
+  const slots = () => [...storage.data].filter(([key]) => key.startsWith(APP_STORE + '~'))
+  const [[key]] = slots()
+  const removed = () => (made.pageListeners.get('storage') as unknown as (e: object) => void)({ key, newValue: null })
+  const { board } = made
+  const other = await open({ processKey: null, appId: APP, storage, routes: { ...APP_ROUTES, ...server.routes } })
+  await other.click('Bỏ thay đổi, dùng bản đã lưu')
+  assert.deepEqual(slots(), [])
+  removed()
+  assert.deepEqual(slots().map(([k, raw]) => [k, (JSON.parse(raw) as SavedDraft).graph.process.name]), [[key, 'Đang gõ dở']])
+  // Saved since: nothing of this tab would be lost, so nothing comes back.
+  board.emit('ops', named('Đã lưu'))
+  await settle()
+  await made.click('Lưu bản nháp')
+  assert.deepEqual(slots(), [])
+  removed()
+  assert.deepEqual(slots(), [])
+})
+
+// Each opening is a tab over the one browser store.
+const baseNames = (storage: StorageLike, base: string) => [...(storage as ReturnType<typeof memoryStorage>).data].filter(([k]) => (k === base || k.startsWith(base + '~')) && !k.endsWith('.goiY')).map(([, raw]) => (JSON.parse(raw) as SavedDraft).graph.process.name)
+const leave = (screen: Screen) => screen.pageListeners.get('pagehide')!()
+const removedElsewhere = (screen: Screen, key: string) => (screen.pageListeners.get('storage') as unknown as (e: object) => void)({ key, newValue: null })
+
+test('new drafts of two tabs are kept apart, listed newest first with their time, and chosen one by one', async () => {
+  const storage = memoryStorage()
+  const first = await open({ processKey: null, storage })
+  await first.emit('ops', named('Bản một'))
+  leave(first)
+  const second = await open({ processKey: null, storage })
+  assert.match(second.text(), /Bản một/)
+  assert.match(second.text(), /Lưu lúc \d\d\/\d\d\/\d{4}/)
+  await second.click('Để lại, tạo mới')
+  await second.emit('ops', named('Bản hai'))
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  leave(second)
+  assert.deepEqual(baseNames(storage, NEW_KEY), ['Bản một', 'Bản hai'])
+
+  const third = await open({ processKey: null, storage })
+  assert.ok(third.text().indexOf('Bản hai') < third.text().indexOf('Bản một'))
+  third.find('offer-1').props.onChange({ target: {} })
+  await settle()
+  await third.confirm()
+  assert.equal(third.board.props.graph.process.name, 'Bản một')
+  await third.emit('ops', named('Bản một sửa'))
+  leave(third)
+  assert.deepEqual(baseNames(storage, NEW_KEY).sort(), ['Bản hai', 'Bản một sửa'], 'what was taken over moves, the other stays')
+  const fourth = await open({ processKey: null, storage })
+  await fourth.click('Bỏ nháp, tạo mới')
+  assert.equal(baseNames(storage, NEW_KEY).length, 1, 'only the chosen one is dropped')
+})
+
+test('edits of one process in two tabs are kept apart; the single slot from before is found once', async () => {
+  const storage = memoryStorage({ [STORE_KEY]: draftOf(graphOf({ name: 'Từ trước' }), 3) })
+  const a = await open({ storage })
+  await a.confirm()
+  await a.emit('ops', named('Của thẻ một'))
+  leave(a)
+  assert.deepEqual([storage.getItem(STORE_KEY), baseNames(storage, STORE_KEY)], [null, ['Của thẻ một']])
+  const { key } = { key: keptAt(storage, STORE_KEY)! }
+  const b = await open({ storage })
+  await b.click('Bỏ nháp, tạo mới')
+  assert.deepEqual(baseNames(storage, STORE_KEY), [])
+  removedElsewhere(a, key)
+  assert.deepEqual(baseNames(storage, STORE_KEY), ['Của thẻ một'], 'the tab still open puts its work back')
+})
+
+test('a draft opened again and not edited yet is kept when another tab drops it', async () => {
+  const storage = memoryStorage({ [NEW_KEY]: draftOf(graphOf({ name: 'Mở lại' }), null) })
+  const a = await open({ processKey: null, storage })
+  await a.confirm()
+  storage.removeItem(NEW_KEY)
+  removedElsewhere(a, NEW_KEY)
+  assert.deepEqual(baseNames(storage, NEW_KEY), ['Mở lại'])
+})
+
+test('a draft handed over by another page opens before the ones this browser kept', async () => {
+  const storage = memoryStorage()
+  const a = await open({ storage })
+  await a.emit('ops', named('Đang sửa'))
+  leave(a)
+  storage.setItem(STORE_KEY, draftOf(graphOf({ name: 'Đề xuất' }), 3))
+  const b = await open({ storage, draft: 'tiep' })
+  assert.equal(b.board.props.graph.process.name, 'Đề xuất')
+  assert.equal(baseNames(storage, STORE_KEY).length, 2)
+})
+
+test('starting another draft leaves the one on the board in the browser', async () => {
+  const screen = await fromTemplate({ '/admin/canvas/import': imported() })
+  await screen.confirm()
+  await screen.click('⇅ Nạp / Xuất')
+  screen.find('imp-file').props.onChange({ target: { files: [BPMN()], value: '' } })
+  await settle()
+  await screen.click('Mở lên canvas')
+  await screen.emit('ops', named('Bản thứ hai'))
+  leave(screen)
+  assert.deepEqual(baseNames(screen.storage, NEW_KEY), ['Nhập kho', 'Bản thứ hai'])
+  const fresh = await open({ processKey: null, storage: screen.storage, draft: 'moi' })
+  assert.doesNotMatch(fresh.text(), /Có bản nháp/, 'the management page already asked')
 })
 
 test('an interrupted publication is announced on opening and can be cancelled', async () => {

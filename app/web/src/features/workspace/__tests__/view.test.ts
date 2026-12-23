@@ -5,7 +5,7 @@ import type { MeasurePage, RecordPage, RecordRow } from '../../../../../server/w
 import { boardColumns, calendarField, dayOf, figures, monthGrid, showValue } from '../view.ts'
 
 const row = (id: string, step: string | null, extra: Partial<RecordRow> = {}): RecordRow => ({ id, title: id, step: step ? { id: step, name: 'Bước ' + step } : null,
-  outcome: step ? 'open' : 'approved', startedAt: '2026-01-05T02:00:00Z', since: null, endedAt: null, mine: false, taskId: null, values: {}, ...extra })
+  outcome: step ? 'open' : 'approved', ending: step ? null : 'Hoàn thành', startedAt: '2026-01-05T02:00:00Z', since: null, endedAt: null, mine: false, taskId: null, values: {}, ...extra })
 const steps = [{ id: 'a', name: 'Bước a', kind: 'staff' as const }, { id: 'b', name: 'Bước b', kind: 'staff' as const }]
 const page = (rows: RecordRow[], counts: Record<string, number>, total = rows.length, truncated = false): RecordPage => ({ rows, counts, total, truncated })
 

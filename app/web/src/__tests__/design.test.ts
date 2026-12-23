@@ -64,6 +64,24 @@ test('no dictionary word is written literally on a screen', () => {
 const block = (theme: string, start: string): string => { const i = theme.indexOf(start); assert.ok(i >= 0, start); return theme.slice(i, theme.indexOf('\n}', i)) }
 const decl = (css: string): Record<string, string> => Object.fromEntries([...css.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
 
+const luminance = (hex: string): number => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [number, number, number]
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+const contrast = (a: string, b: string): number => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p) as [number, number]; return (x + 0.05) / (y + 0.05) }
+
+test('secondary text reads on every light surface, in both looks', () => {
+  const theme = readFileSync(new URL('../theme.css', import.meta.url), 'utf8')
+  const now = decl(block(theme, '@theme {')), legacy = { ...now, ...decl(block(theme, '[data-theme-legacy] {')) }
+  assert.equal(contrast('#000000', '#ffffff'), 21)
+  const surfaces = ['canvas', 'paper', 'paper-soft', 'ash', 'row-hover', 'blue-tint', 'green-tint', 'amber-tint', 'red-tint']
+  const sidebar = ['sidebar-bg', 'sidebar-chip', 'sidebar-active', 'sidebar-hover', 'sidebar-chip-hover']
+  for (const [name, look] of Object.entries({ now, legacy })) for (const [text, on] of [['fog', surfaces], ['sidebar-muted', sidebar]] as const) for (const s of on) {
+    const found = contrast(look['--color-' + text]!, look['--color-' + s]!)
+    assert.ok(found >= 4.5, `${name}: ${text} on ${s} is ${found.toFixed(2)}:1`)
+  }
+})
+
 test('the canvas keeps the old look through a legacy token scope', () => {
   const theme = readFileSync(new URL('../theme.css', import.meta.url), 'utf8')
   const now = decl(block(theme, '@theme {'))

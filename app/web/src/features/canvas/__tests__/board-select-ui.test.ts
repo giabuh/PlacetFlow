@@ -13,7 +13,7 @@ register(`data:text/javascript,${encodeURIComponent(`export async function resol
   return s === '@vue-flow/core' && c.parentURL !== ${JSON.stringify(stub)} ? { url: ${JSON.stringify(stub)}, shortCircuit: true } : next(s, c)
 }`)}`)
 const { mountSfc } = await import('../../../../dev/mount-sfc.mts')
-const { selectedNodes } = await import('./vue-flow-stub.ts')
+const { selectedNodes, views } = await import('./vue-flow-stub.ts')
 const { getClipboard, clearClipboard } = await import('../model/clipboard.ts')
 const { toasts, dismiss } = await import('../../../ui/toast.ts')
 
@@ -53,6 +53,23 @@ test('Shift, Ctrl and Cmd click toggle a block; a plain click selects; a copy an
   flow.onNodeClick({ node: { id: 'end-rejected#no1', type: 'block' }, event: { shiftKey: true } })
   flow.onNodeClick({ node, event: {} })
   assert.deepEqual(events, [['toggle', 'approval1'], ['toggle', 'approval1'], ['toggle', 'approval1'], ['toggle', 'end-rejected'], ['select', 'approval1']])
+  page.unmount()
+})
+
+test('a block gone to is centred in what the details panel leaves of the board', async () => {
+  let board = null as { focusNode: (id: string) => Promise<void> } | null
+  let root = null as (MountedElement & { clientWidth?: number; clientHeight?: number }) | null
+  const graph = splitGraph()
+  const page = await mountSfc('features/canvas/components/CanvasBoard.vue', { graph, selection: [], ref: (b: unknown) => { board ??= b as typeof board },
+    onSelect: () => { root!.clientWidth = 640 } }) // the panel opens beside it
+  root = page.find((p) => p['aria-label'] === 'Khung vẽ')!
+  Object.assign(root, { clientWidth: 1000, clientHeight: 600 })
+  const seen = async (id: string) => { views.length = 0; await board!.focusNode(id); return views.at(-1)! }
+  const { position } = graph.nodes.find((n) => n.id === 'approval1')!
+  const small = await seen('approval1')
+  assert.equal(small.zoom, 1)
+  const centre = 320 - small.x
+  assert.ok(centre > position.x && centre < position.x + 200, `the middle of 640 px shows the block, not ${centre}`)
   page.unmount()
 })
 

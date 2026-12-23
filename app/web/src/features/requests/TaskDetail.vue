@@ -37,7 +37,8 @@ import { gon } from '../tro-ly/gon.ts'
 import { datTrang, roiTrang, type PageContextRef } from '../tro-ly/ngu-canh.ts'
 import { openAssistant } from '../tro-ly/ask.ts'
 import { dien, type ActionCardLike } from '../tro-ly/lam-giup.ts'
-import { openBlob } from '../documents/pdf.ts'
+import BlockedTab from '../documents/BlockedTab.vue'
+import { useOpenFile } from '../documents/open-file.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -425,9 +426,8 @@ const upload = (event: Event, id: string) => runTask('Đang tải tệp…', asy
   if (props.task.id === task) taskValues.value = { ...taskValues.value, [id]: key }
 })
 
-const download = (key: string) => runTask('Đang tải…', async () => {
-  openBlob(await props.callApi<Blob>(fileUrl(key, props.task.id)))
-})
+const { blocked, open } = useOpenFile()
+const download = (key: string) => runTask('Đang tải…', () => open(key, key.split('/').pop()!, () => props.callApi<Blob>(fileUrl(key, props.task.id))))
 </script>
 
 <template>
@@ -508,6 +508,7 @@ const download = (key: string) => runTask('Đang tải…', async () => {
                 <UiButton v-if="d.id === 'attachment'" variant="link" @click="download(d.value as string)">{{ (d.value as string).split('/').pop() }}</UiButton>
                 <DeviceValue v-else-if="d.device" :kind="d.device" :value="String(d.value ?? '')" :task="task.id" />
                 <template v-else>{{ d.value }}</template>
+                <BlockedTab v-if="d.id === 'attachment' && blocked && blocked.id === d.value" :url="blocked.url" />
               </dd>
             </div>
           </dl>

@@ -217,7 +217,7 @@ test('staff inbox distinguishes enrollments with a shared phone, searches by ste
   await page.click('toggle-filters')
   assert.match(page.text, /TS-001 · Nguyễn Minh An/)
   assert.match(page.text, /TS-002 · Nguyễn Minh Bình/)
-  assert.match(page.text, /Nhập liệu/)
+  assert.match(page.text, /Xử lý/)
   assert.match(page.text, /Nhận \d\d\/\d\d/)
   assert.doesNotMatch(page.text, /duyệt hàng loạt|Nhãn AI|Mức tác động|0900000000/)
   await page.click('open-task-staff-1')

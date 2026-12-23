@@ -12,7 +12,7 @@ import BlockState from './BlockState.vue'
 
 const props = defineProps<{ block: ResolvedBlock }>()
 const page = usePage()
-const { found, error, loading, load } = useRecords(() => ({ scope: 'waiting', stages: props.block.stages, limit: 20 }))
+const { found, error, loading, load } = useRecords(() => ({ scope: 'waiting', stages: props.block.stages, limit: 5 }))
 const rows = computed(() => found.value?.rows ?? [])
 </script>
 
@@ -29,7 +29,9 @@ const rows = computed(() => found.value?.rows ?? [])
           <UiButton :data-case="r.id" :aria-label="`Xử lý ${r.title}`" @click="page.data.act({ kind: 'task', id: r.id })">Xử lý</UiButton>
         </li>
       </ul>
-      <p v-if="found!.total > rows.length" class="border-t border-ash px-4.5 py-3 text-small text-steel">Còn {{ found!.total - rows.length }} việc nữa, sẽ hiện ra khi bạn xử lý xong các việc trên.</p>
+      <div v-if="found!.total > rows.length" class="border-t border-ash px-4.5 py-3">
+        <UiButton variant="link" @click="page.data.act({ kind: 'waiting', stages: block.stages })">Xem cả {{ found!.total }} việc</UiButton>
+      </div>
     </BlockState>
   </BlockCard>
 </template>

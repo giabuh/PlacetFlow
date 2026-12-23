@@ -12,7 +12,7 @@ import { api, type ApiOptions } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
 import { routeOf } from '../../core/router.ts'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.ts'
-import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, filterTasks, processName, processOptions, processCounts, readFilter, senderName, taskAction, type InboxFilterInput } from './inbox.ts'
+import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, filterTasks, processName, processOptions, processCounts, readFilter, senderName, type InboxFilterInput } from './inbox.ts'
 import { nounOf, useApplications } from './applications.ts'
 import { VERDICT_LABEL, IMPACT_LABEL, toneOf } from '../../ui/status.ts'
 import { dateTime } from '../../core/format.ts'
@@ -196,7 +196,7 @@ const handledColumns = [
                   <time v-if="dateTime(row.createTime)" :datetime="row.createTime" class="tabular-nums"> · Nhận {{ dateTime(row.createTime) }}</time>
                 </span>
                 <span class="col-span-2 inline-flex min-h-11 items-center gap-1 justify-self-end text-body font-semibold text-blue-deep">
-                  {{ taskAction(row) }}
+                  Xử lý
                   <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
                 </span>
               </button>

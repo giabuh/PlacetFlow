@@ -59,13 +59,13 @@ test('the open items: source beside the owning unit, the waiting state, the gene
   assert.doesNotMatch(html, /Đang chờ xử lý/, 'the state column is gone')
 })
 
-test('Mở việc only when the viewer may act, with the age and the handler', async () => {
+test('Xử lý only when the viewer may act, with the age and the handler', async () => {
   const open = [
     { ...MAP.open[0], taoLuc: new Date(Date.now() - 3 * 86_400_000 - 3_600_000).toISOString(), nguoiXuLy: 'Trưởng Kho vận', viecId: 't-9' },
     { ...MAP.open[1], taoLuc: new Date().toISOString() },
   ]
   const html = await renderSfc('features/ekg/ViecCho.vue', { map: { ...MAP, open } })
-  assert.equal((html.match(/Mở việc<\/a>/g) ?? []).length, 1)
+  assert.equal((html.match(/Xử lý<\/a>/g) ?? []).length, 1)
   assert.match(html, /href="#\/viec\/t-9"/)
   assert.match(html, />3 ngày</)
   assert.match(html, />Hôm nay</)

@@ -44,5 +44,11 @@ export function useModal(open: WatchSource<boolean | undefined>, { box, close }:
     await nextTick()
     ;(box.value?.querySelector?.<HTMLElement>('[data-autofocus]') ?? box.value?.querySelector?.<HTMLElement>('input, textarea, select') ?? box.value?.querySelector?.<HTMLElement>('[data-confirm]'))?.focus()
   }, { immediate: true, flush: 'post' })
-  onBeforeUnmount(release)
+  // A dialog its page simply takes away closes here. Whatever was given the focus meanwhile keeps it.
+  onBeforeUnmount(() => {
+    if (!active) return
+    const now = document.activeElement
+    release()
+    if (!now || now === document.body || box.value?.contains?.(now)) giveFocusBack()
+  })
 }

@@ -33,6 +33,7 @@ export const liveData = (key: string, api: CallApi, act: (a: BlockAct) => void, 
   measure: (q) => api<MeasurePage>(measurePath(key, q)),
   record,
   register: (id) => api<Sheet>('/registers/' + encodeURIComponent(id)),
+  file: (id, field, at) => api<Blob>(`${workspacePath(key)}/records/${encodeURIComponent(id)}/files/${encodeURIComponent(field)}${at === undefined ? '' : '/' + at}`),
   act,
   mayStart,
 })

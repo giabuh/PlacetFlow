@@ -101,7 +101,7 @@ defineExpose({
       <input ref="field" :id="`${idPrefix}-q`" :data-autofocus="autofocusFirst ? '' : undefined" type="text" role="combobox" autocomplete="off" class="h-7 min-w-30 flex-1 basis-35 border-0 bg-transparent px-1 text-body text-charcoal outline-none placeholder:text-silver"
         aria-autocomplete="list" aria-haspopup="listbox" :aria-expanded="open ? 'true' : 'false'" :aria-controls="listId" :aria-activedescendant="activeId" :aria-labelledby="legendId"
         :placeholder="single ? (chosen.length ? 'Đổi nhóm…' : 'Tìm và chọn nhóm…') : chosen.length ? 'Thêm nhóm…' : 'Tìm và thêm nhóm…'" :value="query" @focus="show" @click="single && show()" @blur="hide" @input="type" @keydown="key" />
-      <ul v-if="open" :id="listId" ref="list" role="listbox" :aria-multiselectable="single ? undefined : 'true'" :aria-labelledby="legendId" class="-mx-1.5 mt-1 -mb-1.5 max-h-65 basis-full overflow-y-auto rounded-b-input border-t border-smoke bg-canvas py-1" @mousedown.prevent>
+      <ul v-if="open" :id="listId" ref="list" role="listbox" tabindex="-1" :aria-multiselectable="single ? undefined : 'true'" :aria-labelledby="legendId" class="-mx-1.5 mt-1 -mb-1.5 max-h-65 basis-full overflow-y-auto rounded-b-input border-t border-smoke bg-canvas py-1" @mousedown.prevent>
         <li v-if="!flat.length" class="px-3 py-3 text-small text-fog">Không có nhóm nào khớp “{{ query.trim() }}”.</li>
         <template v-for="g in shown" :key="g.name">
           <li role="presentation" class="sticky -top-1 border-t border-ash bg-canvas px-3 pt-2 pb-1 text-micro font-semibold text-fog first:border-t-0">{{ g.name }}</li>

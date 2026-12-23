@@ -96,7 +96,7 @@ const prioritized = computed(() => tab.value === 'all'
               </details>
             </div>
             <UiButton v-if="isSupplement(r) && r.taskId" variant="primary" class="justify-self-start" :disabled="!!busy"
-              @click="navigate('task', { id: r.taskId }, { tu: 'mine' })">{{ r.guidance.label }}</UiButton>
+              @click="navigate('task', { id: r.taskId }, { tu: 'mine' })">Xử lý</UiButton>
             <UiButton v-else-if="r.process_instance_id" :id="`track-${r.process_instance_id}`" class="justify-self-start" :disabled="!!busy"
               @click="navigate('track', { id: r.process_instance_id })">{{ r.guidance?.nextAction === 'documents' ? r.guidance.label : 'Theo dõi' }}</UiButton>
           </li>

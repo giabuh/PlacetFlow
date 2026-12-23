@@ -61,7 +61,8 @@ const toTop = () => nextTick(() => root.value?.scrollIntoView?.({ block: 'start'
 function pick(b: LinkBook) {
   picking.value = false
   query.value = ''
-  if (link.value && codes.value.some((c) => c.id === code.value)) emit('change', linkTo(props.graph, b, code.value))
+  if (b.id === link.value?.register) pending.value = ''
+  else if (link.value && codes.value.some((c) => c.id === code.value)) emit('change', linkTo(props.graph, b, code.value))
   else pending.value = b.id
   focus('record-code')
   toTop()

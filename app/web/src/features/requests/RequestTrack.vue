@@ -19,7 +19,9 @@ import UiButton from '../../ui/UiButton.vue'
 import { waitingLine } from './waiting.ts'
 import { nounOf, useApplications } from './applications.ts'
 import { sealBadge, sealsByStep, unmatchedSeals, decisionLabel } from '../ekg/hop-den.ts'
-import { openBlob, pdfFilename, saveBlob } from '../documents/pdf.ts'
+import BlockedTab from '../documents/BlockedTab.vue'
+import { useOpenFile } from '../documents/open-file.ts'
+import { pdfFilename, saveBlob } from '../documents/pdf.ts'
 
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 type TrackStep = Omit<PlannedStep, 'decision'> & { decision?: 'duyet' | 'tu-choi' | 'bo-sung' }
@@ -39,9 +41,11 @@ const app = computed(() => apps.value.get(props.processKey || props.workflow || 
 const noun = computed(() => nounOf(app.value, t('hoSo')))
 const paperIssuedAt = () => timeline.value?.events?.findLast?.((e) => e.text?.startsWith('Đã cấp'))?.at ?? timeline.value?.events?.at(-1)?.at
 // The holder's paper opens or downloads here: the Văn bản page is for the groups that issue papers.
-const openPaper = () => run('Đang mở PDF…', async () => {
-  openBlob(await props.callApi<Blob>(`/documents/${timeline.value!.documentId}/pdf`))
-})
+const { blocked, open } = useOpenFile()
+const openPaper = () => {
+  const id = timeline.value!.documentId!
+  return run('Đang mở PDF…', () => open(id, pdfFilename(id, paperIssuedAt()), () => props.callApi<Blob>(`/documents/${id}/pdf`)))
+}
 const downloadPaper = () => run('Đang tải PDF…', async () => {
   saveBlob(await props.callApi<Blob>(`/documents/${timeline.value!.documentId}/pdf`), pdfFilename(timeline.value!.documentId, paperIssuedAt()))
 })
@@ -107,10 +111,11 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
             <UiButton v-if="app?.open" id="track-open-app" :disabled="!!busy" @click="navigate('appCase', { key: app.key, id })">Mở trong {{ app.name }}</UiButton>
           </div>
           <div v-if="(timeline.taskId && !hasStepSupplement(timeline)) || timeline.documentId" class="flex flex-wrap items-center gap-2">
-            <UiButton v-if="timeline.taskId && !hasStepSupplement(timeline)" variant="primary" :disabled="!!busy" @click="supplement(timeline.taskId)">Bổ sung ngay</UiButton>
+            <UiButton v-if="timeline.taskId && !hasStepSupplement(timeline)" variant="primary" :disabled="!!busy" @click="supplement(timeline.taskId)">Xử lý</UiButton>
             <template v-if="timeline.documentId">
               <UiButton :disabled="!!busy" @click="downloadPaper">Tải PDF</UiButton>
               <UiButton :variant="timeline.taskId ? 'secondary' : 'primary'" :disabled="!!busy" @click="openPaper">Xem {{ t('vanBan') }}</UiButton>
+              <BlockedTab v-if="blocked?.id === timeline.documentId" :url="blocked.url" />
             </template>
           </div>
         </template>

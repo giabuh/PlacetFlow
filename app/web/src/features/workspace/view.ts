@@ -73,7 +73,7 @@ export function figures(measure: Measure, page: MeasurePage, fields: FlowField[]
 export function showValue(type: string, value: RecordValue | undefined): string {
   if (value === null || value === undefined || value === '') return '—'
   if (typeof value === 'boolean') return value ? 'Có' : 'Không'
-  // The server sends a count of photos and the name of a file, never where they are stored. They open on the step's page.
+  // The server sends a count of photos and the name of a file, never where they are stored. CaseFile.vue opens them.
   if (type === 'photo') return `${value} ảnh`
   if (type === 'signature') return 'Đã ký'
   if (type === 'file') return typeof value === 'number' ? `${value} tệp` : value
@@ -83,5 +83,6 @@ export function showValue(type: string, value: RecordValue | undefined): string 
   if (isDay(value)) return date(value)
   return /^\d{4}-\d{2}-\d{2}T/.test(value) ? dateTime(value) || value : value
 }
+export const isFile = (type: string): boolean => type === 'photo' || type === 'signature' || type === 'file'
 // The columns of a list: the case title is already its heading.
 export const columnsOf = (fields: FlowField[] | undefined): FlowField[] => (fields ?? []).filter((f) => f.id !== 'title')
