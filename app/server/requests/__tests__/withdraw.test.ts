@@ -193,6 +193,31 @@ test('a withdrawal that came too late leaves no mark: an operator may suspend th
   assert.ok(f.suspended.has('c1'))
 })
 
+test('the sender does not end or wake a case an operator suspended, worked on or not', async (t) => {
+  for (const worked of [false, true]) {
+    const f = await fixture(t)
+    if (worked) f.finish('c1', 'kho.moi')
+    f.suspended.add('c1')
+    const { status, body } = await f.withdraw('an')
+    assert.deepEqual([status, body.code], [409, 'withdraw-paused'], String(worked))
+    assert.deepEqual([f.writes, f.state.cases[0].end, f.suspended.has('c1')], [[], undefined, true])
+  }
+})
+
+test('a withdrawal given up before the case was suspended leaves no mark either', async (t) => {
+  const on = 'PUT /workflow/runtime/process-instances/c1'
+  for (const how of ['late', 'uncertain']) {
+    const f = await fixture(t)
+    if (how === 'late') { f.world.fail = [on]; f.world.during = { on, run: () => f.finish('c1', 'kho.moi') } }
+    else f.world.fail = [on, on, on]
+    assert.equal((await f.withdraw('an')).body.code, 'withdraw-' + how)
+    assert.equal(f.state.cases[0].vars.lastWithdrawer, undefined, how)
+    f.suspended.add('c1')
+    assert.equal((await f.withdraw('an')).body.code, 'withdraw-paused')
+    assert.deepEqual([f.state.cases[0].end, f.suspended.has('c1')], [undefined, true])
+  }
+})
+
 test('a case an operator suspended by hand is not taken for a withdrawal', async (t) => {
   const f = await fixture(t)
   f.suspended.add('c1')

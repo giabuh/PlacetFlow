@@ -55,6 +55,16 @@ export function withdrawal({ gw, words, log, definitionXml, ekgSync }: Deps): Wi
     if (!(await gw<{ suspended?: boolean }>(svc, runtime(pid))).suspended) await gw(svc, runtime(pid), { method: 'PUT', body: { action: 'suspend' } })
   }
 
+  // A withdrawal given up takes its mark along, else a suspension by an operator later on would pass for one. The engine changes no variable
+  // while the case is suspended: a mark that is still needed stays.
+  async function unmark(svc: string, pid: string): Promise<void> {
+    for (let turn = 1; turn <= TURNS; turn++) {
+      const left = await gw(svc, `${runtime(pid)}/variables/${WITHDRAWER_VAR}`, { method: 'DELETE' }).then(() => null, (err) => upstreamStatusOf(err) === 404 ? null : err)
+      if (!left) return
+      if (turn === TURNS) log.warn({ err: left, pid }, 'mark of a withdrawal not removed')
+    }
+  }
+
   // The sender and whoever acts on the step may both be here. The engine refuses the second of two, in more ways than one: what counts is
   // where the case stands then (null: it is over).
   async function change(svc: string, pid: string, call: () => Promise<unknown>, done: (now: { suspended?: boolean } | null) => boolean): Promise<void> {
@@ -69,8 +79,7 @@ export function withdrawal({ gw, words, log, definitionXml, ekgSync }: Deps): Wi
   async function settle(svc: string, pid: string, definitionId: string): Promise<boolean> {
     if (!await untouched(svc, pid, definitionId)) {
       await change(svc, pid, () => gw(svc, runtime(pid), { method: 'PUT', body: { action: 'activate' } }), (now) => !now?.suspended)
-      // Else a suspension by an operator later on would pass for this one. The engine changes no variable while the case is suspended.
-      await gw(svc, `${runtime(pid)}/variables/${WITHDRAWER_VAR}`, { method: 'DELETE' }).catch((err) => { if (upstreamStatusOf(err) !== 404) log.warn({ err, pid }, 'mark of a withdrawal not removed') })
+      await unmark(svc, pid)
       return false
     }
     // Before the case ends: afterwards nobody would come back for the row.
@@ -89,8 +98,11 @@ export function withdrawal({ gw, words, log, definitionXml, ekgSync }: Deps): Wi
       // Only what stands in "Đề nghị của tôi": a case the platform or a public ticket started has no such line.
       gw<unknown[]>(svc, `/data/requests?process_instance_id=eq.${enc(pid)}&owner=eq.${enc(username)}&select=id&limit=1`),
     ])
-    if (varsOf(vars.data.map((x) => x.variable)).initiator !== username || !rows.length) throw new HttpError(403, `Chỉ ${t(terms, 'nguoiGui')} được rút lại ${hoSo} này`)
+    const held = varsOf(vars.data.map((x) => x.variable))
+    if (held.initiator !== username || !rows.length) throw new HttpError(403, `Chỉ ${t(terms, 'nguoiGui')} được rút lại ${hoSo} này`)
     const late = () => new HttpError(409, `Đã có người xử lý ${hoSo} này nên không rút lại được nữa. ${T(terms, 'hoSo')} vẫn đi tiếp như bình thường.`, { code: 'withdraw-late' })
+    const paused = () => new HttpError(409, `${T(terms, 'hoSo')} này đang được tạm dừng nên chưa rút lại được. Hãy hỏi người quản trị ${t(terms, 'quyTrinh')}.`, { code: 'withdraw-paused' })
+    const refused = (err: unknown): boolean => err instanceof HttpError && ['withdraw-late', 'withdraw-paused'].includes(err.code ?? '')
     const over = (h: FlowableHistoricInstance): boolean => {
       if (!h.endTime) return false
       if (outcomeOf(h.endActivityId, h.deleteReason) !== 'withdrawn') throw new HttpError(409, `${T(terms, 'hoSo')} này đã kết thúc nên không rút lại được nữa.`, { code: 'withdraw-late' })
@@ -98,18 +110,25 @@ export function withdrawal({ gw, words, log, definitionXml, ekgSync }: Deps): Wi
     }
     if (over(found)) return
     const { processDefinitionId } = found
+    let marked = Boolean(held[WITHDRAWER_VAR])
     try {
       for (let turn = 1; ; turn++) {
         try {
-          // Already suspended: an earlier try stopped halfway.
-          if (!(await gw<{ suspended?: boolean }>(svc, runtime(pid))).suspended) {
-            if (!await untouched(svc, pid, processDefinitionId)) throw late()
+          if ((await gw<{ suspended?: boolean }>(svc, runtime(pid))).suspended) {
+            // With their mark an earlier try stopped halfway. Without it an operator suspended the case, and that stands.
+            if (varsOf(await gw<FlowableVariable[]>(svc, `${runtime(pid)}/variables`))[WITHDRAWER_VAR] !== username) throw paused()
+          } else {
+            if (!await untouched(svc, pid, processDefinitionId)) {
+              if (marked) await unmark(svc, pid)
+              throw late()
+            }
+            marked = true
             await gw(svc, `${runtime(pid)}/variables`, { method: 'PUT', body: [{ name: WITHDRAWER_VAR, type: 'string', value: username }] })
             await suspend(svc, pid)
           }
           break
         } catch (err) {
-          if (err instanceof HttpError && err.code === 'withdraw-late') throw err
+          if (refused(err)) throw err
           // Somebody acted in the same moment, the case ended, or the answer was lost: look again.
           if (over(await history())) return
           if (turn === TURNS) throw err
@@ -117,7 +136,9 @@ export function withdrawal({ gw, words, log, definitionXml, ekgSync }: Deps): Wi
       }
       if (!await settle(svc, pid, processDefinitionId)) throw late()
     } catch (err) {
-      if (err instanceof HttpError && err.code === 'withdraw-late') throw err
+      if (refused(err)) throw err
+      // Never suspended: nothing is left for anyone to finish.
+      if (marked && await gw<{ suspended?: boolean }>(svc, runtime(pid)).then((now) => !now.suspended, () => false)) await unmark(svc, pid)
       log.error({ err, detail: (err as { detail?: unknown }).detail, pid }, 'withdrawal not confirmed')
       throw new HttpError(502, `Chưa rõ ${hoSo} đã được rút lại hay chưa. Hãy bấm rút lại lần nữa để hoàn tất.`, { code: 'withdraw-uncertain' })
     }
