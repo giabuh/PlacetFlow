@@ -105,6 +105,25 @@ DO $$ BEGIN
   ASSERT NOT EXISTS (SELECT 1 FROM ekg.node WHERE key = 'Request:pi:test-1'), 'but not a request it holds no grant for';
 END $$;
 
+-- The head of a unit reads its requests, except one whose figures the read rules of its process hide.
+RESET ROLE;
+INSERT INTO ekg.node (key, kind, scope, props, valid_from) VALUES
+  ('Unit:test-h', 'Unit', 'org', '{"code": "test-h", "head": "test-head"}', now()),
+  ('Request:pi:test-h1', 'Request', 'process:test-p', '{"unit": "test-h", "submitter": "test-x"}', now()),
+  ('Request:pi:test-h2', 'Request', 'restricted', '{"unit": "test-h", "submitter": "test-x", "hidden": true}', now());
+SET LOCAL ROLE app_user;
+SELECT set_config('request.jwt.claims', '{"preferred_username": "someone", "realm_access": {"roles": ["test-head"]}}', true);
+DO $$ BEGIN
+  ASSERT EXISTS (SELECT 1 FROM ekg.node WHERE key = 'Request:pi:test-h1'), 'the head reads a request of the unit';
+  ASSERT NOT EXISTS (SELECT 1 FROM ekg.node WHERE key = 'Request:pi:test-h2'), 'but not one with hidden figures';
+END $$;
+SELECT set_config('request.jwt.claims', '{"preferred_username": "test-x", "realm_access": {"roles": ["nhan-vien"]}}', true);
+DO $$ BEGIN
+  ASSERT EXISTS (SELECT 1 FROM ekg.node WHERE key = 'Request:pi:test-h2'), 'who sent it still does';
+END $$;
+RESET ROLE;
+DELETE FROM ekg.node WHERE key IN ('Unit:test-h', 'Request:pi:test-h1', 'Request:pi:test-h2');
+
 -- The slice the impact route reads, and the indicators rules read.
 SET LOCAL ROLE app_service;
 DO $$

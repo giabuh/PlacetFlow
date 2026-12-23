@@ -4,6 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createSync } from '../sync.ts'
+import { noRules } from '../../../test/support/shown.ts'
 import type { GwOptions } from '../../infra/platform.ts'
 import type { EkgSyncResult, GwFn, SourcesData } from '../types.ts'
 
@@ -30,7 +31,7 @@ function harness(over: HarnessOver = {}) {
     if (path === '/data/rpc/ekg_sync_error') return null
     throw new Error(`Unexpected gateway request: ${path}`)
   }
-  const sync = createSync({ gw, bffToken: async () => 'service', idp: async () => ({ status: 200, body: [] }), log: { warn: over.warn ?? (() => {}) },
+  const sync = createSync({ gw, shown: noRules, bffToken: async () => 'service', idp: async () => ({ status: 200, body: [] }), log: { warn: over.warn ?? (() => {}) },
     orgName: 'CÔNG TY MẪU', read: over.read ?? (async () => ROWS), debounceMs: 5, everyMs: 60_000, reconcile: over.reconcile, verify: over.verify })
   return { sync, posts }
 }
@@ -97,7 +98,7 @@ test('after a written graph the proposals follow it; their failure never fails t
 test('the live event fires right after the graph is written, before reconcile and index', async () => {
   const order: string[] = []
   const gw: GwFn = async (_t, path) => { order.push(path); return { inserted: 1 } }
-  await createSync({ gw, bffToken: async () => 'service', idp: async () => ({}) as { status: number; body: unknown }, log: { warn() {} }, read: async () => ROWS,
+  await createSync({ gw, shown: noRules, bffToken: async () => 'service', idp: async () => ({}) as { status: number; body: unknown }, log: { warn() {} }, read: async () => ROWS,
     reconcile: async () => { order.push('reconcile') }, index: async () => { order.push('index') }, onSynced: () => { order.push('live') } }).run()
   assert.deepEqual(order, ['/data/rpc/ekg_sync', 'live', 'reconcile', 'index'])
 })
@@ -106,7 +107,7 @@ test('the index hook gets the service token after sync and reconcile; its failur
   const order: string[] = []
   const base = { reconcile: async () => { order.push('reconcile') } }
   const gw: GwFn = async (_t, path) => { order.push(path); return { inserted: 1 } }
-  const mk = (index: (svc: string) => Promise<void>, warn: (o: unknown, m?: string) => void) => createSync({ gw, bffToken: async () => 'service', idp: async () => ({}) as { status: number; body: unknown }, log: { warn }, read: async () => ROWS,
+  const mk = (index: (svc: string) => Promise<void>, warn: (o: unknown, m?: string) => void) => createSync({ gw, shown: noRules, bffToken: async () => 'service', idp: async () => ({}) as { status: number; body: unknown }, log: { warn }, read: async () => ROWS,
     reconcile: base.reconcile, index })
   const seen: string[] = []
   await mk(async (svc) => { seen.push(svc); order.push('index') }, () => {}).run()
@@ -120,7 +121,7 @@ test('the index hook gets the service token after sync and reconcile; its failur
 test('onSynced hears the written counts after a good sync; its failure never fails the sync', async () => {
   const seen: EkgSyncResult[] = []
   const gw: GwFn = async (_t, path, opts) => (path === '/data/rpc/ekg_sync' ? { inserted: 2, closed: 0, version: 3 } : null)
-  const mk = (onSynced: (w: EkgSyncResult) => void) => createSync({ gw, bffToken: async () => 'service', idp: async () => ({}) as { status: number; body: unknown }, log: { warn: () => {} }, read: async () => ROWS, onSynced })
+  const mk = (onSynced: (w: EkgSyncResult) => void) => createSync({ gw, shown: noRules, bffToken: async () => 'service', idp: async () => ({}) as { status: number; body: unknown }, log: { warn: () => {} }, read: async () => ROWS, onSynced })
   assert.equal((await mk((w) => seen.push(w)).run()).version, 3)
   assert.deepEqual(seen, [{ inserted: 2, closed: 0, version: 3 }])
   assert.equal((await mk(() => { throw new Error('boom') }).run()).version, 3)

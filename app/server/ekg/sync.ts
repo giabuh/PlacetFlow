@@ -6,6 +6,7 @@
 import { readSources } from './sources.ts'
 import { project } from './project.ts'
 import { ORG_NAME } from '../org/config.ts'
+import type { ShownReader } from '../workspaces/shown.ts'
 import type { BffTokenFn, EkgLog, EkgSyncResult, ErrorWithDetail, GwFn, IdpFn, SourcesData } from './types.ts'
 
 // shortcut: the whole graph in one request; above 5 MB, send the diff by source instead.
@@ -15,6 +16,7 @@ export type CreateSyncOpts = {
   gw: GwFn
   bffToken: BffTokenFn
   idp?: IdpFn
+  shown: ShownReader
   log: EkgLog
   read?: typeof readSources
   orgName?: string
@@ -26,7 +28,7 @@ export type CreateSyncOpts = {
   onSynced?: ((written: EkgSyncResult) => void) | null
 }
 
-export function createSync({ gw, bffToken, idp, log, read = readSources, orgName = ORG_NAME, everyMs = 300_000, debounceMs = 3_000, reconcile = null, verify = null, index = null, onSynced = null }: CreateSyncOpts) {
+export function createSync({ gw, bffToken, idp, shown, log, read = readSources, orgName = ORG_NAME, everyMs = 300_000, debounceMs = 3_000, reconcile = null, verify = null, index = null, onSynced = null }: CreateSyncOpts) {
   let running: Promise<EkgSyncResult> | null = null
   let started = false
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -36,7 +38,7 @@ export function createSync({ gw, bffToken, idp, log, read = readSources, orgName
     try {
       // Before the read: a decision taken while it runs is newer than this data, and reconcile leaves it alone.
       const readAt = new Date().toISOString()
-      const rows = await read({ gw, svc, idp, log })
+      const rows = await read({ gw, svc, idp, log, shown })
       const p = { at: new Date().toISOString(), ...project({ ...rows, orgName }) }
       const bytes = Buffer.byteLength(JSON.stringify(p))
       if (bytes > WARN_BYTES) log.warn({ bytes }, 'ekg sync payload above 5 MB')

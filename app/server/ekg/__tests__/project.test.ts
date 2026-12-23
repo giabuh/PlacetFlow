@@ -5,11 +5,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { project } from '../project.ts'
+import { EVERYTHING } from '../../workspaces/shown.ts'
+import { CASE, LABEL, OPEN_DEF, RULED_DEF, SECRET, shownOf } from '../../../test/support/read-rules.ts'
 import type { FlowableHistoricInstance, GraphEdge, GraphNode, ProjectedGraph, QuyCheLienKetRow, SourcesData } from '../types.ts'
 
 const MEANS = 'soTien=amount, loaiChi=category, mstNcc=vendor'
 const vars = (o: Record<string, unknown>) => Object.entries(o).map(([name, value]) => ({ name, value }))
-const live = (id: string, extra: { vars: Record<string, unknown>; h: Partial<FlowableHistoricInstance> }): FlowableHistoricInstance => ({ id, processDefinitionKey: 'mua-sam', startTime: '2026-10-31T18:30:00Z', endTime: null, endActivityId: null,
+const live = (id: string, extra: { vars: Record<string, unknown>; h: Partial<FlowableHistoricInstance> }): SourcesData['instances'][number] => ({ id, shown: EVERYTHING, processDefinitionKey: 'mua-sam', startTime: '2026-10-31T18:30:00Z', endTime: null, endActivityId: null,
   variables: vars({ soTien: 45000000, cb_don_vi: 'mkt', loaiChi: 'phan-mem', mstNcc: '9900100001', initiator: 'nv.mkt', title: 'Mua bản quyền',
     fieldMeanings: MEANS, ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi', documentTemplate: 'phieu-phe-duyet', ...extra.vars }), ...extra.h })
 
@@ -216,4 +218,39 @@ test('regulations: a row whose text changed is still projected; a vanished row i
   const edges = (xml: string): number => edgesOf(project(rows({ ...base, quyCheLienKet: [l], quyCheDmns: { 'mua-sam': [xml] } })), 'enforcedBy').length
   assert.equal(edges(DMN), 1, 'hashes differ (xem-lai) and the row is still enforcing')
   assert.equal(edges(DMN.replace('id="r4"', 'id="r44"')), 0)
+})
+
+// A case of the rules fixture, sent, approved once with a comment and sent back once, with a paper.
+const ruled = async (definition: string, reads: string[] = []) => project(rows({ openTasks: [], documents: [{ id: 'd0000000-0000-0000-0000-000000000009', process_instance_id: CASE, issued_at: '2026-10-20T03:00:00Z', template: 'phieu-phe-duyet' }],
+  instances: [{ ...live(CASE, { vars: { title: SECRET, approvalTrail: JSON.stringify([
+    { step: 'Kiểm tra', by: 'tp.mkt', at: '2026-10-20T02:00:00Z', decision: 'bo-sung', comment: 'SECRET-comment' }, { step: 'Ký', by: 'tp.mkt', at: '2026-10-21T02:00:00Z', decision: 'duyet', comment: 'SECRET-note' }]) },
+  h: { processDefinitionId: definition } }), shown: await shownOf({ reads }).atEveryStep(definition) }] }))
+const FACTS = ['soTien', 'cb_don_vi', 'loaiChi', 'mstNcc']
+const aboutCase = (g: ProjectedGraph) => ({ nodes: g.nodes.filter((x) => x.key.includes(CASE) || x.key.startsWith('Document:')), edges: g.edges.filter((e) => (e.src + e.dst).includes(CASE) || e.src.startsWith('Document:')) })
+
+test('a case is in the graph as every step of its own version may read it: no hidden title, comment or decision', async () => {
+  const g = await ruled(RULED_DEF, FACTS), request = nodeOf(g, 'Request:pi:' + CASE)
+  assert.doesNotMatch(JSON.stringify(g), /SECRET/)
+  assert.deepEqual([request.label, request.props.title, request.props.reasons], [LABEL, '', []])
+  assert.deepEqual([request.scope, request.props.amount, request.props.hidden], ['process:mua-sam', 45000000, undefined])
+  assert.deepEqual(aboutCase(g).nodes.map((x) => x.kind).sort(), ['Document', 'Request'])
+  const open = nodeOf(await ruled(RULED_DEF, [...FACTS, 'title', 'approvalTrail']), 'Request:pi:' + CASE)
+  assert.deepEqual([open.label, open.props.reasons], [SECRET, ['SECRET-comment']])
+})
+
+test('a case with a hidden amount, unit, category or vendor is for the budget sums only', async () => {
+  for (const hidden of FACTS) {
+    const g = await ruled(RULED_DEF, ['title', 'approvalTrail', ...FACTS.filter((f) => f !== hidden)]), request = nodeOf(g, 'Request:pi:' + CASE)
+    assert.deepEqual(aboutCase(g).nodes.map((x) => [x.kind, x.scope]).sort(), [['Document', 'restricted'], ['Request', 'restricted']], hidden)
+    assert.deepEqual([request.props.hidden, request.props.amount, request.props.unit, request.props.category, request.props.vendor, request.props.reasons], [true, 45000000, 'mkt', null, null, []])
+    assert.deepEqual(aboutCase(g).edges.map((e) => e.kind).filter((k) => ['pays', 'inCategory', 'on', 'by'].includes(k)), [])
+  }
+})
+
+test('a case of the version without rules is projected whole, and one whose version cannot be read shows nothing', async () => {
+  const whole = await ruled(OPEN_DEF), lost = await ruled('don-mau:9:gone')
+  assert.deepEqual(aboutCase(whole).nodes.map((x) => x.kind).sort(), ['Decision', 'Decision', 'Document', 'Request'])
+  assert.equal(nodeOf(whole, 'Request:pi:' + CASE).label, SECRET)
+  assert.doesNotMatch(JSON.stringify(lost), /SECRET/)
+  assert.equal(nodeOf(lost, 'Request:pi:' + CASE).scope, 'restricted')
 })

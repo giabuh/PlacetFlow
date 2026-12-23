@@ -71,6 +71,7 @@ export type MoPhongRequestInput = {
   amount: unknown
   submittedAt?: string | null
   decidedAt?: string | null
+  hidden?: boolean | null
 }
 
 export type MoPhongBudgetInput = {
@@ -111,7 +112,7 @@ export function casesOf({ requests, budgets, changes, processes, today }: {
       const c: Partial<MoPhongChangeInput> = changed.get(r.unit) ?? {}
       const used = b ? usedBefore(r.unit, day) : 0
       return {
-        key: r.key, label: r.label, unit: r.unit, process: r.process, day, amount: num(r.amount)!,
+        key: r.key, label: r.label, unit: r.unit, process: r.process, day, amount: num(r.amount)!, ...(r.hidden && { hidden: true }),
         now: b ? { hasBudget: true, left: b.limit - used, head: b.head } : none,
         then: b ? { hasBudget: true, left: (c.hanMuc ?? b.limit) - used, head: c.nguong ?? b.head } : none,
       }
@@ -123,7 +124,7 @@ const TOP = 'ban-giam-doc'
 // pairs: [{ case, now: { level, reason }, then: { level, reason } }]. "len": moves onto the board's desk; "ve": moves off
 // it (a move between two other levels counts only in doiCap).
 export function summarize(
-  pairs: Array<{ case: { key: string; label: string; unit: string; day: string; amount: number; now: { left: number }; then: { left: number } }; now: MoPhongRunResult; then: MoPhongRunResult }>,
+  pairs: Array<{ case: { key: string; label: string; unit: string; day: string; amount: number; hidden?: boolean; now: { left: number }; then: { left: number } }; now: MoPhongRunResult; then: MoPhongRunResult }>,
   units: Map<string, string> = new Map(),
 ): MoPhongSummary {
   const moved = pairs.filter((p) => p.now.level !== p.then.level)
@@ -143,7 +144,8 @@ export function summarize(
     tien: moved.reduce((s, p) => s + p.case.amount, 0),
     vuotDinhMuc: pairs.filter((p) => p.case.then.left < p.case.amount && p.case.now.left >= p.case.amount).length,
     theoThang: [...months.values()].sort((a, b) => a.thang.localeCompare(b.thang)),
-    danhSach: moved.slice(0, MAX_LIST).map((p) => ({ key: p.case.key, ngay: p.case.day, donVi: units.get(p.case.unit) ?? p.case.unit,
+    // Counted above, not listed: a step of that process may not read its figures.
+    danhSach: moved.filter((p) => !p.case.hidden).slice(0, MAX_LIST).map((p) => ({ key: p.case.key, ngay: p.case.day, donVi: units.get(p.case.unit) ?? p.case.unit,
       noiDung: p.case.label, soTien: p.case.amount, tu: p.now.level, den: p.then.level, lyDo: p.then.reason || p.now.reason || '' })),
   }
 }

@@ -2,6 +2,7 @@
 // AI helpers shared by the BFF: the LLM client and form drafting. The tool is generated from the BPMN
 // start form; the user reviews the draft before anything is sent. People always make the decision.
 import { HttpError } from '../errors.ts'
+import { readDay, today } from '../workflow/day.ts'
 import { chat as llmChat, claudeChat, createChat as createLlmChat, effortOf, fallbackOf, modelOf, providerNote, providerOf, webConfigOf } from './llm.ts'
 import { withToolRetry } from './tool-retry.ts'
 import type {
@@ -121,7 +122,7 @@ function createHelpers(chatFn: ChatFn) {
           type: 'object',
           properties: Object.fromEntries(fields.map((p) => [p.id, {
             type: JSON_TYPE[p.type] ?? 'string',
-            description: p.name,
+            description: p.type === 'date' ? `${p.name} (YYYY-MM-DD; hôm nay là ${today()})` : p.name,
             ...(p.type === 'enum' && { enum: p.enumValues!.map((e) => e.id) }),
           }])),
           // Required submission fields may still be unknown at the drafting stage.
@@ -144,6 +145,8 @@ function createHelpers(chatFn: ChatFn) {
         return [[field.id, value as number]]
       }
       const text = boundedText(value, field.id === 'title' ? 200 : 2000)
+      // A day it could not work out ("thứ hai tới") stays empty: the person picks it.
+      if (field.type === 'date') { const day = readDay(text); return day ? [[field.id, day]] : [] }
       if (field.type === 'enum' && !field.enumValues!.some((e) => e.id === text)) throw new HttpError(422, `Trợ lý AI điền "${field.name}" chưa hợp lệ`)
       return [[field.id, text]]
     }))

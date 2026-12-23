@@ -4,6 +4,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createPhieu } from '../phieu.ts'
+import { noRules } from '../../../test/support/shown.ts'
+import { CASE, LABEL, OPEN_DEF, RULED_DEF, shownOf } from '../../../test/support/read-rules.ts'
 import type { GwOptions } from '../../infra/platform.ts'
 import type { ErrorWithDetail, GwFn } from '../types.ts'
 
@@ -34,7 +36,7 @@ type TicketRec = Record<string, unknown> & {
   truong?: Array<{ moi?: unknown }>
 }
 
-function db(over: DbOver = {}) {
+function db(over: DbOver = {}, shown = noRules) {
   const s: {
     tickets: TicketRec[]
     moves: Array<Record<string, unknown>>
@@ -109,7 +111,7 @@ function db(over: DbOver = {}) {
     throw new Error(`Unexpected gateway request: ${m} ${path}`)
   }
   const warned: Array<string | undefined> = []
-  const phieu = createPhieu({ gw, bffToken: async () => 'svc', log: { warn: (_o, msg) => warned.push(msg), error: (_o, msg) => warned.push(msg) },
+  const phieu = createPhieu({ gw, bffToken: async () => 'svc', shown, log: { warn: (_o, msg) => warned.push(msg), error: (_o, msg) => warned.push(msg) },
     now: () => Date.parse('2026-11-10T03:00:00Z'), publicUrl: 'https://placetflow.example', orgName: async () => 'CÔNG TY MẪU', env: {} })
   return { s, phieu, warned }
 }
@@ -140,6 +142,21 @@ test('with "áp ngay" a file source gets a task for the person in charge, and a 
   const t = ghi.s.tickets[0]
   assert.deepEqual([t.trang_thai, t.muc, JSON.parse(t.gui_than!).id], ['dang-ap-dung', 'ghi', 'PT-000001'])
   assert.equal(ghi.s.starts.length, 0, 'mức 3 needs no task: the sender takes it')
+})
+
+test('a ticket names its request by the title only when every step of that version may read it; the columns it writes are its purpose', async () => {
+  const cfg = JSON.stringify({ ...JSON.parse(CFG), fields: [{ column: 'ten_nha_cung_cap', from: 'ten' }] })
+  const ticket = async (definition: string) => {
+    const to = db({ dich: [{ view: 'ngoai_nha_cung_cap', ap_ngay: true, dia_chi: 'https://mh.example/nhan' }] }, shownOf())
+    await to.phieu.fromRequest({ ...JOB, processInstanceId: CASE, processDefinitionId: definition }, { ...VARS, ghi_write1: cfg, ten: 'An Phát', title: 'SECRET-title' })
+    return to.s.tickets[0]
+  }
+  const ruled = await ticket(RULED_DEF)
+  assert.doesNotMatch(JSON.stringify(ruled), /SECRET/, 'neither the page nor the body sent out')
+  assert.equal((ruled.ly_do as { tieuDe: string }).tieuDe, LABEL)
+  assert.equal(JSON.parse(ruled.gui_than!).data.lyDo.tieuDe, LABEL)
+  assert.equal(ruled.truong![0].moi, 'An Phát')
+  assert.equal(((await ticket(OPEN_DEF)).ly_do as { tieuDe: string }).tieuDe, 'SECRET-title')
 })
 
 test('an empty key makes no ticket and the request goes on; a system process never reaches the write worker', async () => {

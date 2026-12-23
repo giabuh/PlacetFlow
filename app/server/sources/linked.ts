@@ -2,7 +2,7 @@
 // What a reviewer sees of a case's looked-up department data: each lookup the process declares, with the
 // department and source it came from, plus the result of its screening rule. Read from the instance's variables
 // (the lookup step wrote them as <name>_found and <name>_<column>); nothing is stored or computed here.
-import { NS, byTag, parseLookups } from '../workflow/bpmn.ts'
+import { NS, byTag, fieldKindsOf, parseLookups } from '../workflow/bpmn.ts'
 import { shownValue } from '../workflow/forms.ts'
 import type { LinkedBlock, LookupSpec, OrgRoleRow, OrgUnitRow, RuleResult, SourceColumn, SourceRegistry, StaffStep } from './types.ts'
 
@@ -81,12 +81,13 @@ export function ruleOf(vars: Record<string, unknown> | null | undefined): RuleRe
 // What the staff steps that already ran entered (their <id>_by is set), for a reviewer's card, labelled by step (spec §7 #3b).
 // Never printed on a document: documents describe the start form only.
 export function staffData(doc: Document, vars: Record<string, unknown> | null | undefined): StaffStep[] {
+  const kinds = fieldKindsOf(doc)
   return (byTag(doc, NS.bpmn, 'userTask') as Element[]).flatMap((t) => {
     const props = byTag(t, NS.flowable, 'formProperty') as Element[]
     const id = t.getAttribute('id')
     if (t.hasAttributeNS(NS.flowable, 'assignee') || props.some((p) => p.getAttribute('id') === 'decision') || !vars?.[`${id}_by`]) return []
     const fields = props.filter((p) => p.getAttribute('readable') !== 'false' && vars[p.getAttribute('id')!] !== undefined).map((p) => {
-      const field = { type: p.getAttribute('type') || 'string', enumValues: (byTag(p, NS.flowable, 'value') as Element[]).map((v) => ({ id: v.getAttribute('id') as string, name: v.getAttribute('name') as string })) }
+      const field = { type: kinds[p.getAttribute('id')!] ?? (p.getAttribute('type') || 'string'), enumValues: (byTag(p, NS.flowable, 'value') as Element[]).map((v) => ({ id: v.getAttribute('id') as string, name: v.getAttribute('name') as string })) }
       return { id: p.getAttribute('id'), name: p.getAttribute('name') || p.getAttribute('id'), value: shownValue(field, vars[p.getAttribute('id')!]) }
     })
     return [{ step: t.getAttribute('name') || id, fields }]

@@ -25,17 +25,17 @@ const SOURCE = { nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', cot: { 
 const VARS = { title: 'Công ty An Phát', maSoThue: ' 0310000003 ', initiator: 'nv.mh', lastApprover: 'tp.mh' }
 
 test('a write block makes one ticket with only the columns it maps, its key from the form, and the request as its reason', () => {
-  assert.deepEqual(tuKhoi(CFG, VARS, { pid: 'pi-1', task: 'write1', processKey: 'dang-ky-nha-cung-cap', source: SOURCE, unit: 'mh', concepts: {}, old: null }), {
+  assert.deepEqual(tuKhoi(CFG, VARS, { pid: 'pi-1', task: 'write1', processKey: 'dang-ky-nha-cung-cap', source: SOURCE, unit: 'mh', title: VARS.title, concepts: {}, old: null }), {
     khoa_van_tay: 'ho-so:pi-1:write1', view: 'ngoai_nha_cung_cap', nguon_nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', don_vi: 'mh',
     thao_tac: 'them', khoa_cot: 'ma_so_thue', khoa_gia_tri: '0310000003',
     truong: [{ cot: 'ten_nha_cung_cap', nhan: 'Tên nhà cung cấp', cu: null, moi: 'Công ty An Phát', khaiNiem: null },
       { cot: 'ngan_hang', nhan: 'Ngân hàng', cu: null, moi: 'Vietcombank', khaiNiem: null }],
     ly_do: { loai: 'ho-so', tieuDe: 'Công ty An Phát', quyTrinh: 'dang-ky-nha-cung-cap', nguoiGui: 'nv.mh', nguoiDuyet: 'tp.mh' },
     ho_so: 'pi-1' })
-  const sua = tuKhoi({ ...CFG, op: 'sua' }, VARS, { pid: 'pi-1', task: 'write1', processKey: 'k', source: SOURCE, unit: 'mh',
+  const sua = tuKhoi({ ...CFG, op: 'sua' }, VARS, { pid: 'pi-1', task: 'write1', processKey: 'k', source: SOURCE, unit: 'mh', title: VARS.title,
     concepts: { ten_nha_cung_cap: 'name' }, old: { ten_nha_cung_cap: 'An Phát cũ' } })
   assert.deepEqual(sua!.truong[0], { cot: 'ten_nha_cung_cap', nhan: 'Tên nhà cung cấp', cu: 'An Phát cũ', moi: 'Công ty An Phát', khaiNiem: 'name' })
-  assert.equal(tuKhoi(CFG, { ...VARS, maSoThue: '  ' }, { pid: 'pi-1', task: 'write1', processKey: 'k', source: SOURCE, unit: 'mh', concepts: {}, old: null }), null)
+  assert.equal(tuKhoi(CFG, { ...VARS, maSoThue: '  ' }, { pid: 'pi-1', task: 'write1', processKey: 'k', source: SOURCE, unit: 'mh', title: VARS.title, concepts: {}, old: null }), null)
 })
 
 const MEMBERS = [

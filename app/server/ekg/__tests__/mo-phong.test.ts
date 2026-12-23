@@ -37,6 +37,14 @@ test('a result: the first output is the level, the reason the last filled one af
   assert.deepEqual(resultOf(undefined, outputs), { level: null, reason: '' })
 })
 
+test('a request with hidden figures is counted and not listed', () => {
+  const at = (key: string, hidden?: boolean) => ({ case: { key, label: key, unit: 'mkt', day: '2026-05-01', amount: 5, now: { left: 9 }, then: { left: 9 }, hidden }, now: { level: 'truong-phong', reason: '' }, then: { level: 'ban-giam-doc', reason: '' } })
+  const s = summarize([at('a'), at('b', true)])
+  assert.deepEqual([s.doiCap, s.danhSach.map((r) => r.key)], [2, ['a']])
+  const [c] = casesOf({ requests: [{ key: 'b', label: 'b', unit: 'mkt', process: 'p', amount: 5, submittedAt: '2026-05-01', hidden: true }], budgets: [], changes: [], processes: ['p'], today: '2026-06-01' })
+  assert.equal(c.hidden, true)
+})
+
 const BUDGETS = [{ unit: 'mkt', label: 'Phòng Marketing', limit: 600e6, headThreshold: 50e6 }, { unit: 'kd', label: 'Phòng Kinh doanh', limit: 200e6, headThreshold: 20e6 }]
 const REQ = (key: string, unit: string, day: string, amount: number | null, status = 'approved', process = 'mua-sam', decidedAt: string | null = day) => ({ key, label: key, unit, process, amount, status, submittedAt: day, decidedAt })
 

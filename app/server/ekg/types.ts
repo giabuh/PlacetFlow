@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { Shown } from '../workspaces/shown.ts'
 import type { GwOptions, IdpOptions } from '../infra/platform.ts'
 import type { ChatFn, ChatMessage, ChatOptions, ChatReply, ChatTool } from '../ai/types.ts'
 import type { GoiYChiResult, GoiYChip, GoiYResult } from '../tro-ly/types.ts'
@@ -432,6 +433,7 @@ export type QualityItem =
 export type ProcessDef = {
   id: string
   key: string
+  managedBy?: string
   name?: string | null
   version: number
 }
@@ -468,6 +470,7 @@ export type FlowableHistoricInstance = {
   startTime: string
   endTime?: string | null
   endActivityId?: string | null
+  deleteReason?: string | null
   variables?: FlowableVariable[]
 }
 
@@ -547,7 +550,8 @@ export type SourcesData = {
   roles: Array<{ ma: string; ten: string }>
   users: Array<{ username: string; firstName: string; lastName: string; email: string; roles: string[] }>
   processes: ProcessInfo[]
-  instances: FlowableHistoricInstance[]
+  // shown: what every step of the version the case runs on may read. Whoever asks the graph stands at no step.
+  instances: Array<FlowableHistoricInstance & { shown: Shown }>
   openTasks: FlowableOpenTask[]
   documents: IssuedDocumentRow[]
   revoked: string[]
@@ -638,6 +642,7 @@ export type SlicePeer = {
     sentBack?: boolean
     decidedAt?: string | null
     reasons?: string[]
+    hidden?: boolean // a step may not read its figures: it counts in a budget sum and appears nowhere by itself
   }
 }
 
@@ -1046,6 +1051,7 @@ export type MoPhongCase = {
   amount: number
   now: MoPhongBudgetValues
   then: MoPhongBudgetValues
+  hidden?: boolean
 }
 
 export type MoPhongRunResult = {
@@ -1977,6 +1983,7 @@ export type HopDenOutbox = {
 export type ProcessDefinitionSummary = {
   id: string
   key: string
+  managedBy?: string
   name?: string | null
   version: number
 }

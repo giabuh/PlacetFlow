@@ -7,6 +7,7 @@
 import { HttpError } from '../errors.ts'
 import { parseWrite } from '../workflow/bpmn.ts'
 import { LIEN_THONG, isSystemProcess } from '../workflow/system.ts'
+import type { ShownReader } from '../workspaces/shown.ts'
 import { keyOf } from '../requests/instances.ts'
 import { SYSTEM_ADMIN } from '../org/users.ts'
 import { loadConfig } from '../org/config.ts'
@@ -66,7 +67,8 @@ export type WriteBlockConfig = {
 
 // The ticket a write block makes for one request. concepts: column -> concept of the registered source; old: the row the key
 // finds now (only for a change). null when the form left the key empty.
-export function tuKhoi(cfg: WriteBlockConfig, vars: Record<string, unknown>, { pid, task, processKey, source, unit, concepts, old }: {
+export function tuKhoi(cfg: WriteBlockConfig, vars: Record<string, unknown>, { pid, task, processKey, source, unit, concepts, old, title }: {
+  title: unknown // as the readers of the ticket may see it; the columns below take the values of the form
   pid: string
   task: string
   processKey: string
@@ -82,7 +84,7 @@ export function tuKhoi(cfg: WriteBlockConfig, vars: Record<string, unknown>, { p
     thao_tac: cfg.op, khoa_cot: cfg.key.column, khoa_gia_tri: key,
     truong: cfg.fields.map((f) => ({ cot: f.column, nhan: source.cot?.[f.column]?.nhan ?? f.column,
       cu: cfg.op === 'sua' && old ? clean(old[f.column]) : null, moi: f.from ? clean(vars[f.from]) : f.value!, khaiNiem: concepts[f.column] ?? null })),
-    ly_do: { loai: 'ho-so', tieuDe: clean(vars.title), quyTrinh: processKey, nguoiGui: clean(vars.initiator), nguoiDuyet: clean(vars.lastApprover) },
+    ly_do: { loai: 'ho-so', tieuDe: clean(title), quyTrinh: processKey, nguoiGui: clean(vars.initiator), nguoiDuyet: clean(vars.lastApprover) },
     ho_so: pid,
   }
 }
@@ -186,9 +188,10 @@ export interface PhieuService {
   setDich(view: string, body: { diaChi?: unknown; khoaBiMat?: unknown } | null | undefined, user: { username: string }): Promise<SetDichResponse>
 }
 
-export function createPhieu({ gw, bffToken, log = console, now = Date.now, publicUrl = PUBLIC_URL, env = process.env, orgName = null }: {
+export function createPhieu({ gw, bffToken, shown, log = console, now = Date.now, publicUrl = PUBLIC_URL, env = process.env, orgName = null }: {
   gw: GwFn
   bffToken: BffTokenFn
+  shown: ShownReader
   log?: EkgLog
   now?: () => number
   publicUrl?: string
@@ -258,7 +261,9 @@ export function createPhieu({ gw, bffToken, log = console, now = Date.now, publi
     const key = String(vars[cfg.key.from] ?? '').trim()
     const old = cfg.op === 'sua' && key ? (await gw(svc, `/data/${cfg.view}?${cfg.key.column}=eq.${enc(key)}&limit=1`) as Array<Record<string, unknown>>)[0] ?? null : null
     const draft = tuKhoi(cfg, vars, { pid: job.processInstanceId, task: job.elementId, processKey: keyOf(job.processDefinitionId)!, source,
-      unit: route.donVi, concepts: route.khaiNiem, old })
+      unit: route.donVi, concepts: route.khaiNiem, old,
+      // The owner's head, leaders, administrators and the receiving system were at no step of this request.
+      title: (await shown.atEveryStep(job.processDefinitionId)).title(vars.title, job.processInstanceId) })
     if (!draft) { log.warn({ job: job.id, field: cfg.key.from }, 'phieu: the key field is empty, no ticket'); return [] }
     let r = await rpc<PhieuRow>(svc, 'phieu_tao', draft)
     if (r.trang_thai === 'cho-xac-nhan' && route.apNgay) { await apDung(svc, r, 'he-thong', route); r = await one(svc, r.id) as PhieuRow }

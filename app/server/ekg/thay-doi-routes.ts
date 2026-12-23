@@ -13,7 +13,7 @@ import { requireAdmin, BODY_LIMIT } from '../builder/routes.ts'
 import { manages, ADMIN_ROLE } from '../workflow/ownership.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { managersOf } from '../workflow/definitions.ts'
-import { definitionsInUse } from '../studio/generic-active.ts'
+import { definitionsInUse, managersFrom } from '../studio/generic-active.ts'
 import { parseXml } from '../workflow/bpmn.ts'
 import { checkGraphShape } from '../canvas/check.ts'
 import { prepareGraph } from '../canvas/model.ts'
@@ -86,7 +86,7 @@ async function open(svc: string, user: AuthUser, key: string, always = false): P
   const [current] = await definitionsInUse(gw, svc, versions.slice(0, 1), ctx.log)
   if (!current) throw new HttpError(404, `Không tìm thấy ${await word('quyTrinh')} này`)
   const xml = await rawXml(svc, current.id)
-  if ((always || !isLeader(user)) && !manages(user.roles, managersOf(parseXml(xml)))) throw new HttpError(403, `${await Word('quyTrinh')} này do nhóm khác quản lý`)
+  if ((always || !isLeader(user)) && !manages(user.roles, managersOf(parseXml(current.managedBy ? await rawXml(svc, current.managedBy) : xml)))) throw new HttpError(403, `${await Word('quyTrinh')} này do nhóm khác quản lý`)
   return { versions, latest: processOf(current, xml), head: { def: current, bpmn: xml } }
 }
 
@@ -188,7 +188,7 @@ app.get('/api/thay-doi', async (req): Promise<ThayDoiListResponse> => orDown(DOW
   gate(req.user)
   const svc = await bffToken()
   const defs = await latestDefinitions(gw, svc) as ProcessDef[]
-  const mine = (await Promise.all(defs.map(async (d) => isLeader(req.user) || manages(req.user.roles, managersOf(parseXml(await rawXml(svc, d.id)))) ? d : null))).filter(Boolean) as ProcessDef[]
+  const mine = (await Promise.all(defs.map(async (d) => isLeader(req.user) || manages(req.user.roles, managersOf(parseXml(await rawXml(svc, managersFrom(d))))) ? d : null))).filter(Boolean) as ProcessDef[]
   return { processes: await Promise.all(mine.map(async (d) => {
     const [versions, running] = await Promise.all([versionsOf(svc, d.key), gw<{ total?: number }>(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(d.key)}&size=1`)])
     return { key: d.key, name: d.name || d.key, phienBan: d.version, phienBanCu: versions.map((v) => v.version).filter((v) => v < d.version), dangChay: running.total ?? 0 }

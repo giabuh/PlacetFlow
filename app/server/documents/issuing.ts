@@ -8,7 +8,8 @@ import { docTypeNames } from '../requests/screening.ts'
 import { reasonsOf } from '../workflow/rules.ts'
 import { describe, processName, toVariables } from '../workflow/forms.ts'
 import { HttpError } from '../errors.ts'
-import { parseXml, deviceFieldsOf } from '../workflow/bpmn.ts'
+import type { Shown } from '../workspaces/shown.ts'
+import { parseXml, dateFieldsOf, deviceFieldsOf } from '../workflow/bpmn.ts'
 import { renderDocument, sha256Hex } from './documents.ts'
 import { EMPTY_ANCHOR } from './anchors.ts'
 import { readConfig, loadConfig } from '../org/config.ts'
@@ -26,8 +27,11 @@ const enc = encodeURIComponent
 
 // Device values (photo, signature, location, scan) never go onto an issued document (device spec 5.1). A definition that
 // cannot be read throws: the issue then fails to people instead of printing what it could not check.
-const deviceIdsOf = async (svc: string, definitionId: string): Promise<Set<string>> =>
-  new Set(Object.keys(deviceFieldsOf(parseXml(await gw(svc, `/workflow/repository/process-definitions/${enc(definitionId)}/resourcedata`, { raw: true })))))
+const printable = async (svc: string, definitionId: string, props: FormProperty[]): Promise<{ device: Set<string>; props: FormProperty[] }> => {
+  const doc = parseXml(await gw(svc, `/workflow/repository/process-definitions/${enc(definitionId)}/resourcedata`, { raw: true }))
+  const device = new Set(Object.keys(deviceFieldsOf(doc))), dates = dateFieldsOf(doc)
+  return { device, props: props.filter((p) => !device.has(p.id)).map((p) => (dates.includes(p.id) ? { ...p, type: 'date' } : p)) }
+}
 
 // Approving an ineligible request needs a written exception.
 export function ruleBlock(rule: IssueRuleCheck, exceptionNote: string): string | null {
@@ -75,6 +79,8 @@ async function staffNames(svc: string, ids: readonly unknown[]): Promise<Map<str
   }
 }
 
+// What the officer who re-issues may read of the case, by the version it ran on.
+export type Reader = (definitionId: string, vars: Record<string, unknown>) => Promise<Pick<Shown, 'canRead'>>
 export type IssueJob = { id?: string; processInstanceId: string; processDefinitionId?: string }
 
 export async function issue(job: IssueJob, vars: Record<string, unknown>, { render = renderDocument }: { render?: RenderDocumentFn } = {}): Promise<TypedFlowableVariable[]> {
@@ -101,14 +107,17 @@ export async function issue(job: IssueJob, vars: Record<string, unknown>, { rend
 // The form fields an issuing officer may correct when re-issuing: what the requester typed, but not the file, the unit
 // the budget is charged to, nor a field the process computed. The amount may only go down (checked again in the ledger).
 export const editable = (props: readonly FormProperty[], vars: Record<string, unknown>): FormProperty[] => props.filter((p) => p.writable && p.id !== 'attachment' && p.id !== vars.ledgerUnit
-  && ['string', 'long', 'enum'].includes(p.type))
+  && ['string', 'long', 'date', 'enum'].includes(p.type))
 
 // A revoked document issued again from its request's data, with the officer's corrections (spec cấp lại). doc: the row
 // of api.document_list; edits: { field id: value }; note: why. Returns the new id; a ledger refusal is a 409.
-export async function reissue(doc: { id: string }, edits: Record<string, unknown> | null | undefined, { actor, note }: { actor: string; note: string }, { render = renderDocument }: { render?: RenderDocumentFn } = {}): Promise<string> {
+export async function reissue(doc: { id: string }, edits: Record<string, unknown> | null | undefined, { actor, note, reader }: { actor: string; note: string; reader: Reader }, { render = renderDocument }: { render?: RenderDocumentFn } = {}): Promise<string> {
   const svc = await bffToken()
   const { hist, vars, printed, fields, device } = await requestOf(svc, doc.id)
   if (Object.keys(edits ?? {}).some((k) => device.has(k))) throw new HttpError(400, 'Không sửa được mục thiết bị khi cấp lại văn bản')
+  // Before the amount is compared below: that answer would tell what a hidden amount is.
+  const { canRead } = await reader(hist.processDefinitionId, vars)
+  if (Object.keys(edits ?? {}).some((k) => !canRead(k))) throw new HttpError(400, 'Không sửa được mục mà bước của bạn không được xem')
   const typed = Object.fromEntries(toVariables(fields, { ...Object.fromEntries(fields.map((p) => [p.id, printed[p.id]])), ...pick(edits, fields) })
     .map((v) => [v.name, v.value]))
   if (vars.ledgerAmount && Number(typed[vars.ledgerAmount as string]) > Number(vars[vars.ledgerAmount as string])) {
@@ -140,8 +149,8 @@ async function requestOf(svc: string, id: string): Promise<{ hist: { processDefi
   ])
   const vars = Object.fromEntries(list.data.map((x) => [x.variable.name, x.variable.value]))
   const form = await gw<{ formProperties: FormProperty[] }>(svc, `/workflow/form/form-data?processDefinitionId=${enc(hist.processDefinitionId)}`)
-  const device = await deviceIdsOf(svc, hist.processDefinitionId)
-  const fields = editable(form.formProperties.filter((p) => !device.has(p.id)), vars)
+  const { device, props } = await printable(svc, hist.processDefinitionId, form.formProperties)
+  const fields = editable(props, vars)
   const meta = row.metadata && typeof row.metadata === 'object' ? row.metadata : {}
   const saved = meta.values && typeof meta.values === 'object' ? pick(meta.values as Record<string, unknown>, fields)
     : vars.ledgerAmount && meta.so_tien != null ? pick({ [vars.ledgerAmount as string]: Number(meta.so_tien) }, fields) : {}
@@ -149,9 +158,11 @@ async function requestOf(svc: string, id: string): Promise<{ hist: { processDefi
 }
 
 // The re-issue form: each correctable field with its value as printed on the document being replaced.
-export async function reissueFields(id: string): Promise<ReissueField[]> {
-  const { printed, fields } = await requestOf(await bffToken(), id)
-  return fields.map(({ id: f, name, type, required, enumValues }) => ({ id: f, name, type, required, enumValues, value: printed[f] ?? null }))
+// Only those this officer may read in the case; the paper still prints what its template prints, as its first issue did.
+export async function reissueFields(id: string, reader: Reader): Promise<ReissueField[]> {
+  const { hist, vars, printed, fields } = await requestOf(await bffToken(), id)
+  const { canRead } = await reader(hist.processDefinitionId, vars)
+  return fields.filter((p) => canRead(p.id)).map(({ id: f, name, type, required, enumValues }) => ({ id: f, name, type, required, enumValues, value: printed[f] ?? null }))
 }
 
 // Renders the template the process names and stores the PDF: the ledger fields of the paper, before its row is written.
@@ -166,8 +177,8 @@ async function renderPaper(svc: string, job: { processDefinitionId: string }, va
     gw<LedgerAnchor[]>(svc, '/data/document_events?select=seq,hash&order=seq.desc&limit=1'),
     readConfig(gw, svc),
   ])
-  const device = await deviceIdsOf(svc, job.processDefinitionId)
-  const fields = describe(form.formProperties.filter((p) => !device.has(p.id)), Object.entries(vars).map(([name, value]) => ({ name, value })))
+  const { device, props } = await printable(svc, job.processDefinitionId, form.formProperties)
+  const fields = describe(props, Object.entries(vars).map(([name, value]) => ({ name, value })))
   const sourceSha256 = vars.attachment ? sha256Hex(Buffer.from(await (await getFile(vars.attachment as string)).arrayBuffer())) : null
   let student: StudentRecord | null = null
   let docType = def.key

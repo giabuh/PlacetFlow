@@ -10,6 +10,7 @@ import { flowGraph, planSteps, progressOf } from '../workflow/progress.ts'
 import { manages } from '../workflow/ownership.ts'
 import { loadConfig } from '../org/config.ts'
 import { parseRevisions } from '../requests/assistance.ts'
+import { UNDONE } from '../requests/access.ts'
 import { varsOf, keyOf, hasApprover, parseTrail } from '../requests/instances.ts'
 import { UUID, labelOf } from '../documents/labels.ts'
 import { managersOf } from '../workflow/definitions.ts'
@@ -20,7 +21,7 @@ import type { FlowableHistoricInstance, FlowableTask } from '../requests/types.t
 import { summarize, lineageOf, LINEAGE_ITEMS, chooseView, periodBounds, DAYS } from './overview.ts'
 import { operationsBoard } from './operations.ts'
 import { fixedReviewGroups } from './watch.ts'
-import { definitionsInUse } from '../studio/generic-active.ts'
+import { definitionsInUse, managersFrom } from '../studio/generic-active.ts'
 import { vnd } from '../ekg/format.ts'
 import type {
   AnalyzableProcess,
@@ -78,7 +79,7 @@ app.get('/api/operations/:key', async (req): Promise<OperationsBoardResponse> =>
   ])
   // Whoever manages the process sees all of a case; anyone else what the steps of their groups or their own part may read.
   const { username, roles } = req.user
-  const instances = manages(roles, managersOf(p.doc)) ? hist.data : await Promise.all(hist.data.map(async (h) => ({ ...h,
+  const instances = manages(roles, p.managers) ? hist.data : await Promise.all(hist.data.map(async (h) => ({ ...h,
     variables: shownVariables(await shown.forPerson(h.processDefinitionId!, { username, roles, vars: varsOf(h.variables) }), h.id, h.variables) })))
   const limited = (hist.total ?? 0) > QUERY_LIMIT || (tasks.total ?? 0) > QUERY_LIMIT
   return { key: p.key, name: p.name, limited, ...operationsBoard({ graph: flowGraph(p.doc), instances, tasks: tasks.data, now: Date.now() }) }
@@ -103,7 +104,7 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
   const defs = (await definitionsInUse(gw, svc, (await gw<FlowablePage<FlowableProcessDefinition>>(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data, req.log)).filter((d) => !isSystemProcess(d.key))
   const catalog = await Promise.all(defs.map(async (d) => {
     const doc = await xmlOf(d.id)
-    return { key: d.key, name: processName(d)!, managers: managersOf(doc), groups: fixedReviewGroups(doc) }
+    return { key: d.key, name: processName(d)!, managers: managersOf(await xmlOf(managersFrom(d))), groups: d.managedBy ? [] : fixedReviewGroups(doc) }
   }))
   const nameOf = new Map(catalog.map((p) => [p.key, p.name]))
 
@@ -124,8 +125,12 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
   }
   const unique = <T extends { id?: string }>(lists: T[][]): T[] => [...new Map(lists.flat().map((x): [string | undefined, T] => [x.id, x])).values()]
   // One request shape for every history read; figures go through capped, the approver probe does not.
-  const historicPage = (body: Record<string, unknown>) => gw<FlowablePage<FlowableHistoricInstance>>(svc, '/workflow/query/historic-process-instances',
-    { method: 'POST', body: { ...body, includeProcessVariables: true, size: QUERY_LIMIT } })
+  // A case undone because sending it failed was never sent: it is in no figure and no list.
+  const historicPage = async (body: Record<string, unknown>) => {
+    const page = await gw<FlowablePage<FlowableHistoricInstance & { deleteReason?: string | null }>>(svc, '/workflow/query/historic-process-instances',
+      { method: 'POST', body: { ...body, includeProcessVariables: true, size: QUERY_LIMIT } })
+    return { ...page, data: (page?.data ?? []).filter((h) => h.deleteReason !== UNDONE) }
+  }
   const historic = async (body: Record<string, unknown>) => capped(await historicPage(body))
   // Started or finished since the previous period began, plus every request still open whenever it started.
   const instancesWhere = async (filter: Record<string, unknown>): Promise<OverviewInstance[]> => unique(await Promise.all([{ startedAfter: since }, { finishedAfter: since }, { finished: false }]

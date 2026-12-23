@@ -13,6 +13,7 @@ import { processName } from '../workflow/forms.ts'
 import { definitionConfig } from '../workflow/bpmn.ts'
 import { latestDefinitions, managedKeys } from './hop-den-routes.ts'
 import { managersOf } from '../workflow/definitions.ts'
+import { managersFrom } from '../studio/generic-active.ts'
 import { expenseConfig } from './expense.ts'
 import { addDays, vnToday } from './dates.ts'
 import { lessonsOf, warningsOf, dmnText, ruleInDmn, hasVariant, writeKhoa, KHOA_MAX } from './bai-hoc.ts'
@@ -98,7 +99,7 @@ const save = (svc: string, p: Record<string, unknown>): Promise<LessonStateRow> 
 async function managedDefinition(svc: string, req: FastifyRequest, key: unknown): Promise<ProcessDefinitionSummary> {
   if (!isText(key, 200)) throw new HttpError(400, BAD)
   const def = isSystemProcess(key) ? null : await latestOf(gw, svc, key)
-  if (!def || !manages(req.user.roles, managersOf(await definitionXml(svc, def.id)))) throw new HttpError(404, `Không tìm thấy ${await w('quyTrinh')} này`)
+  if (!def || !manages(req.user.roles, managersOf(await definitionXml(svc, managersFrom(def))))) throw new HttpError(404, `Không tìm thấy ${await w('quyTrinh')} này`)
   return def
 }
 

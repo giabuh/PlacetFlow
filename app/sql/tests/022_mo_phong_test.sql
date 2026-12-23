@@ -23,6 +23,7 @@ BEGIN
   ASSERT r -> 'requests' -> 0 ->> 'key' = 'Request:import:mp-1', 'the open one';
   ASSERT (r -> 'requests' -> 0 ->> 'amount')::numeric = 35 AND r -> 'requests' -> 0 ->> 'process' = 'mua-sam'
     AND r -> 'requests' -> 0 ->> 'status' = 'approved' AND r -> 'requests' -> 0 ->> 'decidedAt' = '2026-03-02', 'its fields';
+  ASSERT r -> 'requests' -> 0 ? 'hidden', 'whether its figures may be listed';
   ASSERT jsonb_array_length(r -> 'budgets') = 1, 'the budget of 2026 only';
   ASSERT r -> 'budgets' -> 0 ->> 'label' = 'Phòng thử' AND (r -> 'budgets' -> 0 ->> 'headThreshold')::numeric = 50
     AND (r -> 'budgets' -> 0 ->> 'limit')::numeric = 600, 'unit name, threshold, limit';

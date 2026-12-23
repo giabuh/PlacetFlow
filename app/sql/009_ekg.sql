@@ -62,14 +62,15 @@ REVOKE ALL ON FUNCTION ekg.heads_unit(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION ekg.heads_unit(text) TO app_user;
 
 -- A node is readable by a user when its scope is org, when one of the user's realm roles holds a grant on its scope, or when it
--- is a request the user sent or a request of a unit the user heads. restricted is never granted (api.ekg_sync refuses it).
+-- is a request the user sent or a request of a unit the user heads. restricted is never granted (api.ekg_sync refuses it), and
+-- a restricted request (its process hides the figures from a step) is not for the head either.
 CREATE OR REPLACE FUNCTION ekg.readable(p_scope text, p_kind text, p_props jsonb) RETURNS boolean
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT p_scope = 'org'
     OR EXISTS (SELECT 1 FROM ekg.scope_grant g WHERE g.scope = p_scope
                AND (current_setting('request.jwt.claims', true)::jsonb -> 'realm_access' -> 'roles') ? g.role)
     OR (p_kind = 'Request' AND p_props ->> 'submitter' = current_setting('request.jwt.claims', true)::jsonb ->> 'preferred_username')
-    OR (p_kind = 'Request' AND ekg.heads_unit(p_props ->> 'unit'))
+    OR (p_kind = 'Request' AND p_scope <> 'restricted' AND ekg.heads_unit(p_props ->> 'unit'))
 $$;
 REVOKE ALL ON FUNCTION ekg.readable(text, text, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION ekg.readable(text, text, jsonb) TO app_user;

@@ -202,4 +202,6 @@ test('staffData lists what each staff step that ran entered, as people read it',
   assert.deepEqual(staffData(doc, { nhap_by: 'tc1', soLieu: 1200000, loai: 'b' }),
     [{ step: 'Phòng TC nhập số liệu', fields: [{ id: 'soLieu', name: 'Số liệu', value: '1.200.000' }, { id: 'loai', name: 'Loại', value: 'Loại B' }] }])
   assert.deepEqual(staffData(doc, {}), [])
+  const dated = parseXml(STAFF_BPMN_WITH_ENUM.replace('<startEvent id="start"/>', '<dataObject id="dateFields"><extensionElements><flowable:value>["ghiChu"]</flowable:value></extensionElements></dataObject><startEvent id="start"/>'))
+  assert.deepEqual(staffData(dated, { chua_by: 'tc1', ghiChu: '2026-12-23' })[0].fields, [{ id: 'ghiChu', name: 'Ghi chú', value: '23/12/2026' }])
 })

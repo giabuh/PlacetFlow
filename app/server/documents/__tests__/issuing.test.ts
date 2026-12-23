@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
+import { EVERYTHING, type Shown } from '../../workspaces/shown.ts'
 import { ruleBlock, errorMessage, issueHandler, issue, reissue, reissueFields } from '../issuing.ts'
 import type { RenderDocumentCtx } from '../types.ts'
 import { EMPTY_ANCHOR } from '../anchors.ts'
@@ -54,12 +55,13 @@ test('budget errors explain the automatic escalation', () => {
   assert.match(errorMessage({ detail: 'POST /data/rpc/issue_document -> 400 {"code":"P0001","message":"dinh-muc: đơn vị hcth còn 0 đ"}' }), /cấp duyệt cao hơn/)
 })
 
-const BPMN = (fields?: string) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="p">${fields ? `<dataObject id="deviceFields" name="d" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${fields}</flowable:value></extensionElements></dataObject>` : ''}</process></definitions>`
+const BPMN = (fields?: string, dates?: string) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="p">${fields ? `<dataObject id="deviceFields" name="d" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${fields}</flowable:value></extensionElements></dataObject>` : ''}${dates ? `<dataObject id="dateFields"><extensionElements><flowable:value>${dates}</flowable:value></extensionElements></dataObject>` : ''}</process></definitions>`
 const HEAD = [{ seq: 41, hash: 'ab'.repeat(32) }]
 const HEAD_QUERY = 'select=seq,hash&order=seq.desc&limit=1'
 
 type MockIssuingSeen = {
   deviceFields?: string
+  dateFields?: string
   head?: { search: string; method: string; authorization: string }
   docsById?: Record<string, { process_instance_id: string; metadata?: Record<string, unknown>; replaces?: string }>
   docRows?: Array<{ process_instance_id: string; metadata?: Record<string, unknown> }>
@@ -82,9 +84,9 @@ function mockIssuing(t: TestContext, head: unknown, seen: MockIssuingSeen = {}):
     const u = { pathname: decodeURIComponent(parsed.pathname) }  // gw callers URL-encode ids
     if (u.pathname.endsWith('/token')) return Response.json({ access_token: 'w', expires_in: 0 })
     if (u.pathname === '/workflow/repository/process-definitions/duyet-to-trinh:1:x') return Response.json({ key: 'duyet-to-trinh', name: 'Duyệt tờ trình' })
-    if (u.pathname.endsWith('/resourcedata')) return new Response(BPMN(seen.deviceFields))
+    if (u.pathname.endsWith('/resourcedata')) return new Response(BPMN(seen.deviceFields, seen.dateFields))
     if (u.pathname === '/workflow/form/form-data') {
-      return Response.json({ formProperties: [...(seen.deviceFields ? [{ id: 'anh', name: 'Ảnh hiện trường', type: 'string', writable: true }] : []), { id: 'title', name: 'Nội dung', type: 'string', writable: true },
+      return Response.json({ formProperties: [...(seen.deviceFields ? [{ id: 'anh', name: 'Ảnh hiện trường', type: 'string', writable: true }] : []), ...(seen.dateFields ? [{ id: 'ngay', name: 'Ngày hẹn', type: 'string', writable: true }] : []), { id: 'title', name: 'Nội dung', type: 'string', writable: true },
         { id: 'hangMuc', name: 'Hạng mục', type: 'enum', writable: true, enumValues: [{ id: 'thiet-bi', name: 'Mua sắm thiết bị' }] },
         { id: 'soTien', name: 'Số tiền', type: 'long', writable: true }, { id: 'attachment', name: 'Báo giá', type: 'string', writable: true }] })
     }
@@ -119,6 +121,7 @@ function mockIssuing(t: TestContext, head: unknown, seen: MockIssuingSeen = {}):
   return seen
 }
 
+const seeAll = async () => EVERYTHING
 const ISSUE_VARS = {
   initiator: 'nv.hcth', title: 'Mua máy chiếu', hangMuc: 'thiet-bi', soTien: 9000000, attachment: 'f1/bao-gia.pdf', documentTemplate: 'phieu-phe-duyet',
   screeningRule: 'toTrinh_dieuKien__1', toTrinh_dieuKien__1: [], ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi', cb_don_vi: 'hcth',
@@ -165,12 +168,12 @@ test('issue hands the paper the names of the requester, their unit and the appro
 
 test('re-issue: the request data with the corrections, the changed fields in the note; the amount only goes down', async (t) => {
   const seen = mockIssuing(t, HEAD, { docRows: [{ process_instance_id: 'pi-1' }], vars: ISSUE_VARS })
-  const fields = await reissueFields('d-old')
+  const fields = await reissueFields('d-old', seeAll)
   assert.deepEqual(fields.map((f) => [f.id, f.value]), [['title', 'Mua máy chiếu'], ['hangMuc', 'thiet-bi'], ['soTien', 9000000]],
     'the attachment and the budget unit are not corrected here')
   let rendered!: RenderDocumentCtx
   const render = async (_template: string, ctx: RenderDocumentCtx) => { rendered = ctx; return new Uint8Array([1]) }
-  const id = await reissue({ id: 'd-old' }, { title: 'Mua máy chiếu Epson', soTien: '8500000', cb_don_vi: 'khac' }, { actor: 'tp.hcth', note: 'Ghi sai tên máy' }, { render })
+  const id = await reissue({ id: 'd-old' }, { title: 'Mua máy chiếu Epson', soTien: '8500000', cb_don_vi: 'khac' }, { actor: 'tp.hcth', note: 'Ghi sai tên máy', reader: seeAll }, { render })
   assert.equal(id, 'new-doc')
   assert.equal(rendered.purpose, 'Mua máy chiếu Epson')
   assert.deepEqual([seen.reissued!.replaces, seen.reissued!.actor, seen.reissued!.note], ['d-old', 'tp.hcth', 'Ghi sai tên máy · Sửa: Nội dung, Số tiền'])
@@ -181,11 +184,28 @@ test('re-issue: the request data with the corrections, the changed fields in the
     values: { title: 'Mua máy chiếu Epson', hangMuc: 'thiet-bi', soTien: 8500000 },
   })
 
-  await assert.rejects(reissue({ id: 'd-old' }, { soTien: 9000001 }, { actor: 'a', note: 'n' }, { render }), (e: unknown) => (e as { status?: number }).status === 400)
+  await assert.rejects(reissue({ id: 'd-old' }, { soTien: 9000001 }, { actor: 'a', note: 'n', reader: seeAll }, { render }), (e: unknown) => (e as { status?: number }).status === 400)
   seen.refuse = 'dinh-muc: đơn vị hcth còn 0 đ, tờ trình 9000000 đ'
-  await assert.rejects(reissue({ id: 'd-old' }, {}, { actor: 'a', note: 'n' }, { render }), (e: unknown) => (e as { status?: number; message?: string }).status === 409 && /Định mức/.test((e as { message: string }).message))
+  await assert.rejects(reissue({ id: 'd-old' }, {}, { actor: 'a', note: 'n', reader: seeAll }, { render }), (e: unknown) => (e as { status?: number; message?: string }).status === 409 && /Định mức/.test((e as { message: string }).message))
   seen.refuse = 'cap-lai: giấy x đã được cấp lại'
-  await assert.rejects(reissue({ id: 'd-old' }, {}, { actor: 'a', note: 'n' }, { render }), (e: unknown) => (e as { status?: number; message?: string }).status === 409 && /đã được cấp lại/.test((e as { message: string }).message))
+  await assert.rejects(reissue({ id: 'd-old' }, {}, { actor: 'a', note: 'n', reader: seeAll }, { render }), (e: unknown) => (e as { status?: number; message?: string }).status === 409 && /đã được cấp lại/.test((e as { message: string }).message))
+})
+
+test('re-issue shows and takes only the fields this officer may read; what the paper prints stays the template\'s', async (t) => {
+  const seen = mockIssuing(t, HEAD, { docRows: [{ process_instance_id: 'pi-1' }], vars: ISSUE_VARS })
+  const asked: unknown[] = []
+  const reader = async (definition: string, vars: Record<string, unknown>): Promise<Shown> => { asked.push([definition, vars.initiator]); return { ...EVERYTHING, canRead: (id) => id !== 'soTien', restricted: true } }
+  assert.deepEqual((await reissueFields('d-old', reader)).map((f) => f.id), ['title', 'hangMuc'])
+  assert.deepEqual(asked, [['duyet-to-trinh:1:x', 'nv.hcth']], 'the version the case ran on, with the case\'s own variables')
+  let rendered!: RenderDocumentCtx
+  const render = async (_template: string, ctx: RenderDocumentCtx) => { rendered = ctx; return new Uint8Array([1]) }
+  const refusals: [number | undefined, string][] = []
+  for (const soTien of [1, 9000001]) await assert.rejects(reissue({ id: 'd-old' }, { soTien }, { actor: 'a', note: 'n', reader }, { render }), (e: Error & { status?: number }) => { refusals.push([e.status, e.message]); return true })
+  assert.deepEqual(refusals[0], refusals[1], 'the refusal says nothing about the amount')
+  assert.equal(refusals[0][0], 400)
+  assert.equal(seen.reissued, undefined)
+  await reissue({ id: 'd-old' }, { title: 'Tên đúng' }, { actor: 'a', note: 'n', reader }, { render })
+  assert.equal(rendered.fields.find((f) => f.id === 'soTien')!.value, '9.000.000')
 })
 
 test('re-issuing twice pre-fills the values printed on the first re-issue and keeps the original approved ceiling', async (t) => {
@@ -197,9 +217,9 @@ test('re-issuing twice pre-fills the values printed on the first re-issue and ke
   const render = async (_template: string, ctx: RenderDocumentCtx) => { rendered = ctx; return new Uint8Array([1]) }
 
   seen.nextReissueId = 'd-1'
-  await reissue({ id: 'd-0' }, { title: 'Mua máy chiếu Epson EB-E01', soTien: '8000000' }, { actor: 'tp.hcth', note: 'Sửa tên máy' }, { render })
+  await reissue({ id: 'd-0' }, { title: 'Mua máy chiếu Epson EB-E01', soTien: '8000000' }, { actor: 'tp.hcth', note: 'Sửa tên máy', reader: seeAll }, { render })
 
-  const secondFields = await reissueFields('d-1')
+  const secondFields = await reissueFields('d-1', seeAll)
   assert.deepEqual(secondFields.map((f) => [f.id, f.value]), [
     ['title', 'Mua máy chiếu Epson EB-E01'],
     ['hangMuc', 'thiet-bi'],
@@ -207,12 +227,12 @@ test('re-issuing twice pre-fills the values printed on the first re-issue and ke
   ])
 
   seen.nextReissueId = 'd-2'
-  const secondId = await reissue({ id: 'd-1' }, { soTien: '8500000' }, { actor: 'tp.hcth', note: 'Gõ nhầm số tiền lần trước' }, { render })
+  const secondId = await reissue({ id: 'd-1' }, { soTien: '8500000' }, { actor: 'tp.hcth', note: 'Gõ nhầm số tiền lần trước', reader: seeAll }, { render })
   assert.equal(secondId, 'd-2')
   assert.equal(rendered.purpose, 'Mua máy chiếu Epson EB-E01')
   assert.equal(rendered.vars!.soTien, 8500000)
   assert.equal(seen.reissued!.note, 'Gõ nhầm số tiền lần trước · Sửa: Số tiền')
-  await assert.rejects(reissue({ id: 'd-2' }, { soTien: 9000001 }, { actor: 'tp.hcth', note: 'Vượt gốc' }, { render }), (e: unknown) => (e as { status?: number }).status === 400)
+  await assert.rejects(reissue({ id: 'd-2' }, { soTien: 9000001 }, { actor: 'tp.hcth', note: 'Vượt gốc', reader: seeAll }, { render }), (e: unknown) => (e as { status?: number }).status === 400)
 })
 
 test('an empty ledger gives the empty anchor', async (t) => {
@@ -310,8 +330,22 @@ test('device fields never reach an issued paper and cannot be edited on a re-iss
   await issue(ISSUE_JOB, { ...ISSUE_VARS, anh: '["a/b.jpg"]' }, { render: async (_t, ctx) => { rendered = ctx; return new Uint8Array([1]) } })
   assert.ok(!rendered.fields.some((f) => f.id === 'anh'))
   assert.ok(!('anh' in rendered.vars!))
-  assert.ok(!(await reissueFields('d-old')).some((f) => f.id === 'anh'))
-  await assert.rejects(reissue({ id: 'd-old' }, { anh: '["x/y.jpg"]' }, { actor: 'a', note: 'n' }, { render: async () => new Uint8Array([1]) }),
+  assert.ok(!(await reissueFields('d-old', seeAll)).some((f) => f.id === 'anh'))
+  await assert.rejects(reissue({ id: 'd-old' }, { anh: '["x/y.jpg"]' }, { actor: 'a', note: 'n', reader: seeAll }, { render: async () => new Uint8Array([1]) }),
     (e: unknown) => (e as { status?: number; message?: string }).status === 400 && /thiết bị/.test((e as { message: string }).message))
   assert.equal(seen.reissued, undefined)
+})
+
+test('a date prints as dd/mm/yyyy, and a correction must be a real day', async (t) => {
+  const seen = mockIssuing(t, [], { dateFields: '[&quot;ngay&quot;]', docsById: { 'd-old': { process_instance_id: 'pi-1', metadata: {} } },
+    vars: { ...ISSUE_VARS, initiator: 'nv1', title: 'Cũ', ngay: '2026-12-23' } })
+  let rendered!: RenderDocumentCtx
+  const render = async (_t: string, ctx: RenderDocumentCtx) => { rendered = ctx; return new Uint8Array([1]) }
+  await issue(ISSUE_JOB, { ...ISSUE_VARS, ngay: '2026-12-23' }, { render })
+  assert.equal(rendered.fields.find((f) => f.id === 'ngay')?.value, '23/12/2026')
+  assert.deepEqual((await reissueFields('d-old', seeAll)).filter((f) => f.id === 'ngay').map((f) => [f.type, f.value]), [['date', '2026-12-23']])
+  await assert.rejects(reissue({ id: 'd-old' }, { ngay: '2026-02-30' }, { actor: 'a', note: 'n', reader: seeAll }, { render }), /ngày có thật/)
+  await reissue({ id: 'd-old' }, { ngay: '2026-12-24' }, { actor: 'a', note: 'n', reader: seeAll }, { render })
+  assert.equal(rendered.fields.find((f) => f.id === 'ngay')?.value, '24/12/2026')
+  assert.match(String((seen.reissued as { note?: string }).note), /Sửa: Ngày hẹn/)
 })

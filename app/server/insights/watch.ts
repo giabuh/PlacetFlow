@@ -5,7 +5,7 @@ import { processName } from '../workflow/forms.ts'
 import { manages } from '../workflow/ownership.ts'
 import { managersOf } from '../workflow/definitions.ts'
 import { isSystemProcess } from '../workflow/system.ts'
-import { definitionsInUse } from '../studio/generic-active.ts'
+import { definitionsInUse, managersFrom } from '../studio/generic-active.ts'
 import type { FlowablePage, FlowableProcessDefinition } from '../workflow/types.ts'
 import type { AuthUser, gw as platformGw } from '../infra/platform.ts'
 import type { AnalyzableProcess, WatchableProcess } from './types.ts'
@@ -25,11 +25,13 @@ type WatchCtx = {
 export function watching(ctx: WatchCtx) {
 const { gw, definitionXml } = ctx
 
+// Nobody but its managers follows a process the release in use calls no more: its review groups belong to an earlier release.
+const reviewers = (d: { managedBy?: string }, doc: Document): string[] => (d.managedBy ? [] : fixedReviewGroups(doc))
 const reviewGroups = async (svc: string, definitionId: string): Promise<string[]> => fixedReviewGroups(await definitionXml(svc, definitionId))
-const current = async (svc: string): Promise<FlowableProcessDefinition[]> => (await definitionsInUse(gw, svc,
+const current = async (svc: string): Promise<(FlowableProcessDefinition & { managedBy?: string })[]> => (await definitionsInUse(gw, svc,
   (await gw<FlowablePage<FlowableProcessDefinition>>(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data)).filter((d) => !isSystemProcess(d.key))
 async function analyzable(svc: string, user: Pick<AuthUser, 'roles'>): Promise<AnalyzableProcess[]> {
-  const rows = await Promise.all((await current(svc)).map(async (d) => ((await reviewGroups(svc, d.id)).some((g) => user.roles.includes(g)) ? { key: d.key, name: processName(d) } : null)))
+  const rows = await Promise.all((await current(svc)).map(async (d) => (reviewers(d, await definitionXml(svc, d.id)).some((g) => user.roles.includes(g)) ? { key: d.key, name: processName(d) } : null)))
   return rows.filter(Boolean) as AnalyzableProcess[]
 }
 
@@ -38,8 +40,9 @@ async function analyzable(svc: string, user: Pick<AuthUser, 'roles'>): Promise<A
 async function watchable(svc: string, roles: string[]): Promise<WatchableProcess[]> {
   const rows = await Promise.all((await current(svc)).map(async (d) => {
     const doc = await definitionXml(svc, d.id)
-    const sees = roles.includes('ban-giam-doc') || manages(roles, managersOf(doc)) || fixedReviewGroups(doc).some((g) => roles.includes(g))
-    return sees ? { key: d.key, name: processName(d), doc } : null
+    const managers = managersOf(await definitionXml(svc, managersFrom(d)))
+    const sees = roles.includes('ban-giam-doc') || manages(roles, managers) || reviewers(d, doc).some((g) => roles.includes(g))
+    return sees ? { key: d.key, name: processName(d), doc, managers } : null
   }))
   return rows.filter(Boolean) as WatchableProcess[]
 }

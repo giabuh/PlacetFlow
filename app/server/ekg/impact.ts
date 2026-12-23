@@ -70,7 +70,9 @@ export function impactOf({ request: r, slice, viewer, today }: {
   viewer: { username?: string | null }
   today: string
 }): ImpactComputed {
-  const peers = slice.peers ?? []
+  // A request whose figures some step may not read weighs in the budget and is compared, named and drawn nowhere.
+  const all = slice.peers ?? []
+  const peers = all.filter((p) => !p.props.hidden)
   const contacts = maskedContacts(slice.contacts ?? [])
   const factors: ImpactFactor[] = []
   const add = (code: string, dimension: ImpactDimension, level: ImpactLevel | null, text: string, facts: Record<string, unknown>, path: ImpactPathStep[], related: string[] = []): number => factors.push({ code, dimension, level, text, facts, path, related })
@@ -92,7 +94,7 @@ export function impactOf({ request: r, slice, viewer, today }: {
       [here, { fact: 'không có định mức' }])
   } else {
     // Budget year of spending: approved by the year it was decided (as api.dinh_muc_con_lai), pending by the year it was sent.
-    const ofUnit = peers.filter((p) => p.props.unit === r.unit)
+    const ofUnit = all.filter((p) => p.props.unit === r.unit)
     const pendingList = ofUnit.filter((p) => p.props.status === 'pending' && p.props.year === r.year)
     const approved = sum(ofUnit.filter((p) => p.props.status === 'approved' && String(p.props.decidedAt ?? '').startsWith(`${r.year}-`)))
     const pending = sum(pendingList)
@@ -100,7 +102,7 @@ export function impactOf({ request: r, slice, viewer, today }: {
     const after = approved + pending + r.amount
     const used = after / limit
     const remaining = limit - after
-    const burn = sum(peers.filter((p) => p.props.unit === r.unit && p.props.status === 'approved' && within(p.props.decidedAt, today, T.burnDays)))
+    const burn = sum(all.filter((p) => p.props.unit === r.unit && p.props.status === 'approved' && within(p.props.decidedAt, today, T.burnDays)))
     const yearEnd = `${r.year}-12-31`
     const runOut = remaining <= 0 ? today : burn > 0 ? addDays(today, Math.floor(remaining / (burn / T.burnDays))) : null
     budget = { limit, approved, pending, amount: r.amount, remaining, runOut, yearEnd }
@@ -115,7 +117,7 @@ export function impactOf({ request: r, slice, viewer, today }: {
     const left = limit - approved - r.amount
     if (pendingList.length && left < pending) {
       add('knockon.pendingShortfall', 'knockon', 'cao', `Sau khi duyệt còn ${vnd(left)}, không đủ cho ${pendingList.length} đề nghị đang chờ (${vnd(pending)}).`,
-        { left, pending, count: pendingList.length }, [...atBudget, { fact: `${pendingList.length} đề nghị đang chờ` }], pendingList.map((p) => p.key))
+        { left, pending, count: pendingList.length }, [...atBudget, { fact: `${pendingList.length} đề nghị đang chờ` }], pendingList.filter((p) => !p.props.hidden).map((p) => p.key))
     }
   }
 

@@ -206,24 +206,30 @@ export function project(rows: SourcesData & { orgName: string }): ProjectedGraph
     const vars = varsOf(h.variables) as Record<string, unknown>
     const facts = requestFacts({ pid: h.id, processKey: pk!, vars, startedAt: h.startTime }) as RequestFacts | null
     if (!facts) continue
+    // Read rules: figures some step may not read stay for the budget sums only, and the title and the decisions stay out when
+    // they may not be read. The title of the case is then its label.
+    const cfg = expenseConfig(vars)!
+    const hidden = [cfg.amount, cfg.unit, cfg.category, cfg.vendor].some((id) => id && !h.shown.canRead(id))
+    const title = h.shown.canRead('title') ? facts.label : ''
     const trail = parseTrail(vars.approvalTrail) as Array<{ decision: string; comment?: string; at?: string; step?: string; by: string }>
     const doc = docs.get(h.id)
+    const told = !hidden && h.shown.canRead('approvalTrail') ? trail : []
     const status = statusOf(h, vars, doc, revoked)
-    const scope = processScope(pk!)
+    const scope = hidden ? 'restricted' : processScope(pk!)
+    const category = hidden ? null : facts.category, vendor = hidden ? null : vendorOf(facts.vendorTaxCode)
     const source = { kind: 'flowable', ref: h.id }
-    node(facts.key, 'Request', facts.label || pk, scope, {
-      amount: facts.amount, unit: facts.unit, year: facts.year, submitter: facts.submitter, process: pk, category: facts.category,
-      vendor: vendorOf(facts.vendorTaxCode), vendorName: null, submittedAt: facts.submittedAt, status,
+    node(facts.key, 'Request', h.shown.title(facts.label, h.id) || pk, scope, {
+      amount: facts.amount, unit: facts.unit, year: facts.year, submitter: facts.submitter, process: pk, category, vendor, vendorName: null, submittedAt: facts.submittedAt, status,
       sentBack: trail.some((d) => d.decision === 'bo-sung'),
       decidedAt: status === 'pending' ? null : (doc?.issued_at ?? trail.at(-1)?.at ?? h.endTime) ? vnDate(doc?.issued_at ?? trail.at(-1)?.at ?? h.endTime!) : null,
-      reasons: trail.filter((d) => d.decision !== 'duyet' && d.comment).map((d) => d.comment), title: facts.label,
+      reasons: told.filter((d) => d.decision !== 'duyet' && d.comment).map((d) => d.comment), title, ...(hidden && { hidden }),
     }, source, h.startTime)
     edge(facts.key, people.who(facts.submitter), 'submittedBy')
     edge(facts.key, KEY.budget(facts.unit, facts.year), 'chargedTo')
-    edge(facts.key, vendorOf(facts.vendorTaxCode), 'pays')
-    if (facts.category) edge(facts.key, KEY.category(facts.category), 'inCategory')
+    edge(facts.key, vendor, 'pays')
+    if (category) edge(facts.key, KEY.category(category), 'inCategory')
     edge(facts.key, KEY.process(pk!), 'ofProcess')
-    trail.forEach((d, i) => {
+    told.forEach((d, i) => {
       const dk = node(KEY.decision(h.id, i), 'Decision', DECISION_LABEL[d.decision] ?? d.decision, scope,
         { decision: d.decision, reason: d.comment || null, at: d.at ? vnDate(d.at) : null, step: d.step ?? null }, source, d.at)
       edge(dk, facts.key, 'on')

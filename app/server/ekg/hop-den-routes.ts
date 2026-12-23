@@ -9,7 +9,7 @@ import { orDown } from './gateway-errors.ts'
 import { processName } from '../workflow/forms.ts'
 import { manages } from '../workflow/ownership.ts'
 import { isSystemProcess } from '../workflow/system.ts'
-import { definitionsInUse } from '../studio/generic-active.ts'
+import { definitionsInUse, managersFrom } from '../studio/generic-active.ts'
 import { managersOf } from '../workflow/definitions.ts'
 import { vnToday } from './dates.ts'
 import { theoGoiY } from '../tro-ly/goi-y.ts'
@@ -85,17 +85,17 @@ export const isLimited = (read: { data: unknown[]; total?: number | null }, size
 
 // The keys of the processes the user manages, among the latest non-system definitions (also scopes the live screen).
 export async function managedKeys(defs: ProcessDefinitionSummary[], definitionXml: Ctx['definitionXml'], svc: string, user: Pick<AuthUser, 'roles'>): Promise<string[]> {
-  const all = await Promise.all(defs.map(async (d) => ({ key: d.key, managers: managersOf(await definitionXml(svc, d.id)) })))
+  const all = await Promise.all(defs.map(async (d) => ({ key: d.key, managers: managersOf(await definitionXml(svc, managersFrom(d))) })))
   return all.filter((p) => manages(user.roles, p.managers)).map((p) => p.key)
 }
 
 // Sealed with a decision made on a step with read rules (requests/access.ts): what of the record that step showed.
 type GioiHan = { title: boolean; thietBi: string[] }
-type HopDenListRow = {
+type SealedStep = { process_instance_id: string; task_id: string }
+type HopDenListRow = SealedStep & {
   gioiHan?: GioiHan | null
   seq: number
   at: string
-  process_instance_id: string
   quy_trinh: string
   quyet_dinh: string
   nguoi: string
@@ -104,10 +104,9 @@ type HopDenListRow = {
   name?: string | null
 }
 
-type HopDenFullRow = {
+type HopDenFullRow = SealedStep & {
   seq: number
   at: string
-  process_instance_id: string
   quy_trinh: string
   quyet_dinh: string
   nguoi: string
@@ -136,7 +135,43 @@ function limited(body: NonNullable<HopDenFullRow['noi_dung']>, { title, thietBi 
 }
 
 export function hopDenRoutes(app: FastifyInstance, ctx: Ctx): void {
-const { gw, bffToken, definitionXml, hopDenOutbox } = ctx
+const { gw, bffToken, definitionXml, hopDenOutbox, shown } = ctx
+
+// The limits of records without the mark: sealed on a step without read rules, or before the mark existed. The engine's history
+// names the definition the case ran on and the step of the task; whatever it cannot tell stays hidden. null: the step showed everything.
+type LimitOf = (row: SealedStep, devices?: string[]) => GioiHan | null
+async function limitsOf(svc: string, rows: SealedStep[]): Promise<LimitOf> {
+  const definitionOf = new Map<string, string>(), stepOf = new Map<string, string>()
+  const ids = [...new Set(rows.map((r) => r.process_instance_id))]
+  const open = new Set<string>() // definitions known to have no read rules
+  try {
+    for (let i = 0; i < ids.length; i += 100) {
+      const some = ids.slice(i, i + 100)
+      const { data } = await gw(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: { processInstanceIds: some, size: some.length } }) as { data: { id: string; processDefinitionId: string }[] }
+      for (const c of data) definitionOf.set(c.id, c.processDefinitionId)
+    }
+    await Promise.all([...new Set(definitionOf.values())].map(async (id) => { if (!(await shown.atEveryStep(id)).restricted) open.add(id) }))
+    // Few processes have read rules, so few tasks are asked for one by one.
+    const asked = rows.filter((r) => definitionOf.has(r.process_instance_id) && !open.has(definitionOf.get(r.process_instance_id)!))
+    for (let i = 0; i < asked.length; i += 20) await Promise.all(asked.slice(i, i + 20).map(async ({ task_id }) => {
+      const { data } = await gw(svc, `/workflow/history/historic-task-instances?taskId=${enc(task_id)}`) as { data: { id: string; taskDefinitionKey: string }[] }
+      const task = data.find((x) => x.id === task_id)
+      if (task) stepOf.set(task_id, task.taskDefinitionKey)
+    }))
+  } catch (err) {
+    app.log.warn({ err }, 'read rules of sealed decisions unavailable, details hidden')
+  }
+  const accessOf = new Map(await Promise.all(rows.map(async (r) => {
+    const definition = definitionOf.get(r.process_instance_id), step = stepOf.get(r.task_id)
+    return [r.task_id, definition && step ? await shown.atStep(definition, step) : null] as const
+  })))
+  return (r, devices = []) => {
+    if (open.has(definitionOf.get(r.process_instance_id) ?? '')) return null
+    const access = accessOf.get(r.task_id)
+    if (!access) return { title: false, thietBi: [] }
+    return access.restricted ? { title: access.canRead('title'), thietBi: devices.filter(access.canRead) } : null
+  }
+}
 
 // The PostgREST filter for what the viewer may read: null = everything, '' = nothing, else `or=(...)`.
 // Its decider, the leaders, and administrators of the process (as /api/overview's admin scope). whole: the viewer is more than its
@@ -158,9 +193,14 @@ app.get('/api/hop-den', async (req: FastifyRequest): Promise<HopDenListResponse>
   if (cursor !== undefined && !/^\d{1,15}$/.test(String(cursor))) throw new HttpError(400, 'Con trỏ không hợp lệ')
   const svc = await bffToken()
   const { filter, names, whole } = await readable(svc, req.user)
-  const select = 'seq,at,process_instance_id,quy_trinh,quyet_dinh,nguoi,title:noi_dung->request->>title,level:noi_dung->impact->>level,name:noi_dung->decider->>name,gioiHan:noi_dung->gioiHan'
+  const select = 'seq,at,process_instance_id,task_id,quy_trinh,quyet_dinh,nguoi,title:noi_dung->request->>title,level:noi_dung->impact->>level,name:noi_dung->decider->>name,gioiHan:noi_dung->gioiHan'
   const rows = await gw(svc, `/data/hop_den?select=${select}&order=seq.desc&limit=${PAGE + 1}${cursor !== undefined ? `&seq=lt.${enc(cursor as string)}` : ''}${filter ? `&${filter}` : ''}`) as HopDenListRow[]
-  const page = rows.slice(0, PAGE).map((r) => (r.gioiHan && !whole(r.quy_trinh) ? { ...r, title: r.gioiHan.title ? r.title : null, level: null } : r))
+  const seen = rows.slice(0, PAGE)
+  const limitOf = await limitsOf(svc, seen.filter((r) => !r.gioiHan && !whole(r.quy_trinh)))
+  const page = seen.map((r) => {
+    const limit = whole(r.quy_trinh) ? null : r.gioiHan ?? limitOf(r)
+    return limit ? { ...r, title: limit.title ? r.title : null, level: null } : r
+  })
   return { items: page.map((r) => ({ seq: r.seq, at: r.at, processInstanceId: r.process_instance_id, process: names.get(r.quy_trinh) ?? r.quy_trinh,
     title: r.title ?? null, decision: r.quyet_dinh, by: { username: r.nguoi, name: r.name ?? r.nguoi }, level: r.level ?? null })),
   next: rows.length > PAGE ? page[PAGE - 1].seq : null }
@@ -170,8 +210,9 @@ app.get('/api/hop-den', async (req: FastifyRequest): Promise<HopDenListResponse>
 app.get('/api/hop-den/theo-goi-y', async (req: FastifyRequest): Promise<HopDenTheoGoiYResponse> => {
   const svc = await bffToken()
   const { filter, whole } = await readable(svc, req.user)
-  const rows = await gw(svc, `/data/hop_den?select=quyet_dinh,muc:noi_dung->impact->goiY->>muc,quy_trinh,gioiHan:noi_dung->gioiHan${filter ? `&${filter}` : ''}`) as Array<{ quyet_dinh: string; muc: string | null; quy_trinh: string; gioiHan?: GioiHan | null }>
-  const followed = rows.filter((r) => !r.gioiHan || whole(r.quy_trinh)).map((r) => theoGoiY(r.muc as string | undefined, r.quyet_dinh)).filter((x: boolean | null) => x !== null)
+  const rows = await gw(svc, `/data/hop_den?select=quyet_dinh,muc:noi_dung->impact->goiY->>muc,quy_trinh,process_instance_id,task_id,gioiHan:noi_dung->gioiHan${filter ? `&${filter}` : ''}`) as Array<SealedStep & { quyet_dinh: string; muc: string | null; quy_trinh: string; gioiHan?: GioiHan | null }>
+  const limitOf = await limitsOf(svc, rows.filter((r) => r.muc && !r.gioiHan && !whole(r.quy_trinh)))
+  const followed = rows.filter((r) => r.muc && (whole(r.quy_trinh) || !(r.gioiHan ?? limitOf(r)))).map((r) => theoGoiY(r.muc as string | undefined, r.quyet_dinh)).filter((x: boolean | null) => x !== null)
   return { coGoiY: followed.length, theo: followed.filter(Boolean).length }
 })
 
@@ -204,7 +245,8 @@ app.get('/api/hop-den/:seq', async (req: FastifyRequest): Promise<HopDenDetailRe
   const check = row && await kiem(gw, svc, row.seq)
   if (!check) throw new HttpError(404, NOT_FOUND)
   const sealed = row.noi_dung ?? {}
-  const body = sealed.gioiHan && !whole(row.quy_trinh) ? limited(sealed, sealed.gioiHan) : sealed
+  const limit = whole(row.quy_trinh) ? null : sealed.gioiHan ?? (await limitsOf(svc, [row]))(row, Object.keys(sealed.thietBi ?? {}))
+  const body = limit ? limited(sealed, limit) : sealed
   return { seq: row.seq, at: row.at, decidedAt: body.decidedAt ?? row.at, processInstanceId: row.process_instance_id, process: names.get(row.quy_trinh) ?? row.quy_trinh,
     title: body.request?.title ?? null, decision: row.quyet_dinh, by: { username: row.nguoi, name: body.decider?.name ?? row.nguoi },
     step: body.step ?? null, xacThuc: body.xacThuc ?? null, thietBi: body.thietBi ?? null, body, qr: await QRCode.toDataURL(canCuUrl(row.seq), { margin: 1, width: 240, errorCorrectionLevel: 'M' }),

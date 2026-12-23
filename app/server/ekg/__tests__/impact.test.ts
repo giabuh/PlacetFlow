@@ -34,6 +34,17 @@ test('budget used after approval: < 70% thấp, < 90% trung bình, up to 100% ca
   assert.match(factor(i, 'budget.usage')!.text, /đã dùng 74% \(445\.000\.000 đ trên 600\.000\.000 đ, gồm 100\.000\.000 đ đang chờ duyệt\)/)
 })
 
+test('a request whose figures a step may not read counts in the budget and is named, priced and compared nowhere', () => {
+  const secret = { hidden: true, category: null, vendor: null }
+  const hidden = [peer({ ...secret, amount: 123_456_789, submittedAt: '2026-10-30', status: 'pending' }), peer({ ...secret, amount: 400e6, submittedAt: '2026-10-29' })]
+  const i = run({ peers: [...hidden, ...RENEWALS] }, { category: null })
+  assert.deepEqual([i.budget!.pending, i.budget!.approved], [123_456_789, 480e6])
+  assert.ok(factor(i, 'knockon.pendingShortfall'), 'the waiting ones still weigh')
+  const told = JSON.stringify([i.price, i.graph, i.factors.filter((f) => f.dimension !== 'budget' && f.code !== 'knockon.pendingShortfall'), i.factors.map((f) => f.related)])
+  for (const p of hidden) assert.ok(!told.includes(p.key) && !told.includes(p.label + '"') && !told.includes(String(p.props.amount)))
+  assert.deepEqual(factor(i, 'precedent.similar'), factor(run({ peers: RENEWALS }, { category: null }), 'precedent.similar'))
+})
+
 test('no budget for the unit and year: the dimension says so and has no level', () => {
   const i = run({ budget: null, vendor: null }, { vendorTaxCode: null })
   assert.equal(factor(i, 'budget.none')!.level, null)

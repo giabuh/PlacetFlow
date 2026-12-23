@@ -115,7 +115,7 @@ async function world(svc: string): Promise<World> {
           if (!def || isSystemProcess(def.key)) return null
         }
         const xml = await rawXml(svc, def.id)
-        return { ...processOf(def, xml), managers: managersOf(parseXml(xml)) as string[] }
+        return { ...processOf(def, xml), managers: managersOf(parseXml(def.managedBy ? await rawXml(svc, def.managedBy) : xml)) as string[] }
       })())
     }
     return infos.get(key)!

@@ -117,3 +117,18 @@ test('an empty set of obstacles returns immediately without a model call', async
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('must not call model') })
   assert.deepEqual(await agent.summarizeObstacles([]), { groups: [] })
 })
+
+test('a drafted date is a real day or is left for the person', async (t) => {
+  const day = [{ id: 'tuNgay', name: 'Từ ngày', type: 'date', writable: true }] as Parameters<typeof agent.draftForm>[1]
+  const drafted = async (tuNgay: string) => {
+    let sent = ''
+    t.mock.method(globalThis, 'fetch', async (_u: unknown, o: RequestInit) => { sent = String(o.body); return Response.json({ choices: [{ message: { tool_calls: [{ function: { name: 'fill_form', arguments: JSON.stringify({ tuNgay }) } }] } }] }) })
+    const values = await agent.draftForm('Xin nghỉ', day, 'nghỉ từ mai')
+    return { values, sent }
+  }
+  const { values, sent } = await drafted('2026-12-24')
+  assert.deepEqual(values, { tuNgay: '2026-12-24' })
+  assert.match(sent, /YYYY-MM-DD; hôm nay là \d{4}-\d\d-\d\d/)
+  assert.deepEqual((await drafted('24/12/2026')).values, { tuNgay: '2026-12-24' })
+  assert.deepEqual((await drafted('thứ hai tới')).values, {})
+})

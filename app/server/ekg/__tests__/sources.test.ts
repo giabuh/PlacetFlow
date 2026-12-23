@@ -6,6 +6,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { readSources, processOf } from '../sources.ts'
 import { clearDmnCache } from '../dmn-cache.ts'
+import { noRules } from '../../../test/support/shown.ts'
+import { CASE, LABEL, RULED_DEF, shownOf } from '../../../test/support/read-rules.ts'
 import type { GwOptions } from '../../infra/platform.ts'
 import type { GwFn, IdpFn, QuyCheLienKetRow } from '../types.ts'
 
@@ -83,7 +85,7 @@ test('a process: its steps with literal groups, the rules it runs, the sources i
 
 test('the rows: department views, accounts without service accounts and built-in roles, requests of expense processes only', async () => {
   const f = fakes()
-  const rows = await readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log })
+  const rows = await readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log, shown: noRules })
   assert.deepEqual(rows.roles, [{ ma: 'ban-giam-doc', ten: 'ban-giam-doc' }, { ma: 'tp-hcth', ten: 'Trưởng phòng Hành chính' }])
   assert.deepEqual(rows.users, [{ username: 'nv1', firstName: 'Hải', lastName: 'Đỗ', email: 'hai@x.vn', roles: ['tp-hcth'] }])
   assert.deepEqual(rows.records, { mh_ncc: [{ mst: '9900100001', ten: 'Vân Khê' }] })
@@ -101,31 +103,31 @@ test('the rows: department views, accounts without service accounts and built-in
 
 test('a source that cannot be read fails the read; more than one page is warned', async () => {
   const down = fakes({ idpDown: true })
-  await assert.rejects(readSources({ gw: down.gw, svc: 'service', idp: down.idp, log: down.log }), /Keycloak GET \/roles -> 503/)
+  await assert.rejects(readSources({ gw: down.gw, svc: 'service', idp: down.idp, log: down.log, shown: noRules }), /Keycloak GET \/roles -> 503/)
   const full = fakes({ defs: { total: 1500, data: DEFS } })
-  await readSources({ gw: full.gw, svc: 'service', idp: full.idp, log: full.log })
+  await readSources({ gw: full.gw, svc: 'service', idp: full.idp, log: full.log, shown: noRules })
   assert.equal(full.warnings.length, 1)
   assert.match(full.warnings[0]!, /more than one page/)
 })
 
 test('the regulations are read, and a failed read fails the whole read', async () => {
   const f = fakes()
-  const rows = await readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log })
+  const rows = await readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log, shown: noRules })
   assert.deepEqual([rows.quyChe!.length, rows.quyCheDieu!.length, rows.quyCheLienKet], [1, 1, []])
   const down = fakes({ quyCheDown: true })
-  await assert.rejects(readSources({ gw: down.gw, svc: 'service', idp: down.idp, log: down.log }), /PostgREST 503/)
+  await assert.rejects(readSources({ gw: down.gw, svc: 'service', idp: down.idp, log: down.log, shown: noRules }), /PostgREST 503/)
 })
 
 test('a registered view that cannot be read fails the read with an error naming it', async () => {
   const f = fakes({ viewDown: true })
-  await assert.rejects(readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log }), /Không đọc được nguồn "mh_ncc": relation does not exist/)
+  await assert.rejects(readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log, shown: noRules }), /Không đọc được nguồn "mh_ncc": relation does not exist/)
 })
 
 test('a process definition that cannot be fetched fails the read; one that cannot be parsed is left out, the others kept', async () => {
   const down = fakes({ rawDown: true })
-  await assert.rejects(readSources({ gw: down.gw, svc: 'service', idp: down.idp, log: down.log }), /Flowable 503/)
+  await assert.rejects(readSources({ gw: down.gw, svc: 'service', idp: down.idp, log: down.log, shown: noRules }), /Flowable 503/)
   const bad = fakes({ badXml: true })
-  const rows = await readSources({ gw: bad.gw, svc: 'service', idp: bad.idp, log: bad.log })
+  const rows = await readSources({ gw: bad.gw, svc: 'service', idp: bad.idp, log: bad.log, shown: noRules })
   assert.deepEqual(rows.processes.map((p) => p.key), ['duyet-to-trinh'])
   assert.equal(bad.warnings.length, 1)
 })
@@ -136,7 +138,7 @@ test('every request of an expense process is read, page by page, and so is every
     hist: (b) => ({ total: 1500, data: rows(1500, b.start, b.size).map((id) => ({ id, processDefinitionKey: 'duyet-to-trinh', startTime: '2026-10-01T02:00:00Z', variables: [] })) }),
     tasks: (b) => ({ total: 1200, data: rows(1200, b.start, b.size).map((id) => ({ id: `t-${id}`, processInstanceId: id, taskDefinitionKey: 'tpReview' })) }),
   })
-  const out = await readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log })
+  const out = await readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log, shown: noRules })
   assert.equal(out.instances.length, 1500)
   assert.equal(new Set(out.instances.map((h) => h.id)).size, 1500)
   assert.equal(out.openTasks.length, 1200)
@@ -148,7 +150,7 @@ test('a request that moves across a page boundary while the pages are read is ke
   // A new request started between the two reads pushes the newest-first list down by one: p999 comes back on the second page.
   const f = fakes({ hist: (b) => ({ total: 1001, data: (b.start ? ['p999', 'p1000'] : Array.from({ length: 1000 }, (_, i) => `p${i}`))
     .map((id) => ({ id, processDefinitionKey: 'duyet-to-trinh', startTime: '2026-10-01T02:00:00Z', variables: [] })) }) })
-  const out = await readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log })
+  const out = await readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log, shown: noRules })
   assert.equal(out.instances.length, 1001)
   assert.equal(new Set(out.instances.map((h) => h.id)).size, 1001)
 })
@@ -157,7 +159,7 @@ const qcLink = (o?: Partial<QuyCheLienKetRow>): QuyCheLienKetRow => ({ ma: 'qc',
 test('a confirmed luat link makes the sync read that process\'s decision tables; a missing decision is left out', async () => {
   clearDmnCache()
   const f = fakes({ qcLinks: [qcLink()], decisions: ['duyetToTrinh_capDuyet'] })
-  const rows = await readSources({ gw: f.gw, svc: 't', idp: f.idp, log: f.log })
+  const rows = await readSources({ gw: f.gw, svc: 't', idp: f.idp, log: f.log, shown: noRules })
   const asked = f.calls.filter((c) => c.path.startsWith('/workflow-dmn/dmn-repository/decisions?')).map((c) => decodeURIComponent(c.path.match(/key=([^&]+)/)![1])).sort()
   assert.deepEqual(asked, ['duyetToTrinh_capDuyet', 'duyetToTrinh_dieuKien'])
   assert.deepEqual(rows.quyCheDmns, { 'duyet-to-trinh': ['<dmn for="dep-duyetToTrinh_capDuyet"/>'] })
@@ -167,8 +169,16 @@ test('a confirmed luat link makes the sync read that process\'s decision tables;
 test('a buoc-only or de-xuat link reads no decision table', async () => {
   clearDmnCache()
   const f = fakes({ qcLinks: [qcLink({ loai: 'buoc', dich: 'tpReview' }), qcLink({ trang_thai: 'de-xuat' })], decisions: ['duyetToTrinh_capDuyet'] })
-  const rows = await readSources({ gw: f.gw, svc: 't', idp: f.idp, log: f.log })
+  const rows = await readSources({ gw: f.gw, svc: 't', idp: f.idp, log: f.log, shown: noRules })
   assert.equal(f.calls.some((c) => c.path.startsWith('/workflow-dmn/')), false)
   assert.deepEqual(rows.quyCheDmns, {})
   clearDmnCache()
+})
+
+test('each request comes with what its own version lets every step read; one undone because sending it failed is left out', async () => {
+  const at = '2026-10-01T02:00:00Z', key = 'duyet-to-trinh'
+  const f = fakes({ hist: () => ({ total: 2, data: [{ id: CASE, processDefinitionKey: key, processDefinitionId: RULED_DEF, startTime: at, variables: [] },
+    { id: 'undone', processDefinitionKey: key, processDefinitionId: RULED_DEF, startTime: at, endTime: at, deleteReason: 'loi', variables: [] }] }) })
+  const rows = await readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log, shown: shownOf() })
+  assert.deepEqual(rows.instances.map((h) => [h.id, h.shown.title('Riêng', h.id)]), [[CASE, LABEL]])
 })

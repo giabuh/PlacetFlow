@@ -71,6 +71,7 @@ export type WatchableProcess = {
   key: string
   name: string
   doc: Document
+  managers: string[]
 }
 
 export type OperationsProcessResponse = AnalyzableProcess[]

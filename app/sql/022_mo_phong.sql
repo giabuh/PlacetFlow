@@ -9,7 +9,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   live AS NOT MATERIALIZED (SELECT key, kind, label, props FROM ekg.node WHERE valid_to IS NULL)
   SELECT jsonb_build_object(
     'requests', coalesce((SELECT jsonb_agg(jsonb_build_object('key', l.key, 'label', l.label, 'unit', l.props ->> 'unit',
-        'process', l.props ->> 'process', 'amount', l.props -> 'amount', 'status', l.props ->> 'status',
+        'process', l.props ->> 'process', 'amount', l.props -> 'amount', 'hidden', l.props -> 'hidden', 'status', l.props ->> 'status',
         'submittedAt', l.props ->> 'submittedAt', 'decidedAt', l.props ->> 'decidedAt') ORDER BY l.props ->> 'submittedAt', l.key)
       FROM live l CROSS JOIN arg WHERE l.kind = 'Request' AND l.props ->> 'year' = arg.year::text), '[]'::jsonb),
     'budgets', coalesce((SELECT jsonb_agg(jsonb_build_object('unit', b.props ->> 'unit', 'label', coalesce(u.label, b.props ->> 'unit'),

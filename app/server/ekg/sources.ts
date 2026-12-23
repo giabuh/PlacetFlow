@@ -6,6 +6,8 @@ import { parseXml, dataObjects, parseLookups, byTag, NS } from '../workflow/bpmn
 import { fixedReviewGroups } from '../insights/watch.ts'
 import { expenseConfig } from './expense.ts'
 import { isSystemProcess } from '../workflow/system.ts'
+import { UNDONE } from '../requests/access.ts'
+import type { ShownReader } from '../workspaces/shown.ts'
 import { dmnXml } from './dmn-cache.ts'
 import type {
   AccountUser,
@@ -62,7 +64,7 @@ export function processOf(def: ProcessDef, xml: string): ProcessInfo {
     rules: uniq(rules.filter(Boolean)), lookups: uniq(lookups), reviewGroups: uniq(fixedReviewGroups(doc) as string[]) }
 }
 
-export async function readSources({ gw, svc, idp, log }: { gw: GwFn; svc: string; idp?: IdpFn; log?: EkgLog }): Promise<SourcesData> {
+export async function readSources({ gw, svc, idp, log, shown }: { gw: GwFn; svc: string; idp?: IdpFn; log?: EkgLog; shown: ShownReader }): Promise<SourcesData> {
   const data = <T = unknown>(path: string): Promise<T> => gw(svc, `/data/${path}`) as Promise<T>
   const [units, staff, budgets, history, registry, links, sources, labels, defs, accounts, realmRoles, quyChe, quyCheDieu, quyCheLienKet] = await Promise.all([
     data<UnitRow[]>('ns_don_vi?select=ma_dv,ten,nhom_truong'),
@@ -155,7 +157,7 @@ export async function readSources({ gw, svc, idp, log }: { gw: GwFn; svc: string
     units, staff, budgets, history, registry, links, records, sources, quyChe, quyCheDieu, quyCheLienKet, quyCheDmns,
     roles: roleNames.map((ma) => ({ ma, ten: label.get(ma) ?? ma })),
     users, processes,
-    instances: perProcess.flatMap((x) => x.instances),
+    instances: await Promise.all(perProcess.flatMap((x) => x.instances).filter((h) => h.deleteReason !== UNDONE).map(async (h) => ({ ...h, shown: await shown.atEveryStep(h.processDefinitionId!) }))),
     openTasks: perProcess.flatMap((x) => x.openTasks),
     documents, revoked: events.map((e) => e.document_id),
   }

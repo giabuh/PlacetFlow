@@ -10,6 +10,7 @@ import { loadConfig, ORG_NAME } from '../org/config.ts'
 import { T } from '../org/terms.ts'
 import { parseAnchor } from './anchors.ts'
 import { UUID, labelOf } from './labels.ts'
+import type { Reader } from './issuing.ts'
 
 export function documentRoutes(app: FastifyInstance, ctx: Ctx): void {
 const { gw, bffToken, getFile, w, W, docLabels } = ctx
@@ -102,9 +103,11 @@ async function reissuable(req: FastifyRequest): Promise<DocumentListRow> {
   return doc
 }
 
+const readerOf = ({ username, roles }: AuthUser): Reader => (definitionId, vars) => ctx.shown.forPerson(definitionId, { username, roles, vars })
+
 app.get('/api/documents/:id/cap-lai', async (req): Promise<ReissueFieldsResponse> => {
   await reissuable(req)
-  return { fields: await ctx.reissueFields((req.params as { id: string }).id) }
+  return { fields: await ctx.reissueFields((req.params as { id: string }).id, readerOf(req.user)) }
 })
 
 app.post('/api/documents/:id/cap-lai', async (req): Promise<ReissueDocumentResponse> => {
@@ -113,7 +116,7 @@ app.post('/api/documents/:id/cap-lai', async (req): Promise<ReissueDocumentRespo
   const values = (req.body as { values?: unknown } | undefined)?.values ?? {}
   if (typeof values !== 'object' || Array.isArray(values)) throw new HttpError(400, 'Biểu mẫu không hợp lệ')
   const doc = await reissuable(req)
-  return { id: await ctx.reissue(doc, values as Record<string, unknown>, { actor: req.user.username, note: ghiChu }) }
+  return { id: await ctx.reissue(doc, values as Record<string, unknown>, { actor: req.user.username, note: ghiChu, reader: readerOf(req.user) }) }
 })
 }
 
