@@ -90,6 +90,16 @@ test('staff submission focuses the first invalid field, recovers and sends once 
   filled.unmount()
 })
 
+test('a deadline that is past says so by its field', async () => {
+  const fields = [{ id: 'han', name: 'Ngày hoàn ứng', type: 'date', notPast: true, writable: true, readable: true, required: true }]
+  const page = await mountSfc('features/requests/Fields.vue', { fields, modelValue: { han: '2020-01-03' } } as Parameters<typeof mountSfc>[1]) as MountedPage
+  assert.match(String(page.need('f-han').props.min), /^20\d\d-\d\d-\d\d$/)
+  ;(page.need('f-han').props.onBlur as (e: unknown) => void)({ target: { validity: { badInput: true } } })
+  await page.settle()
+  assert.match(page.text, /Ngày hoàn ứng phải từ hôm nay trở đi\./)
+  page.unmount()
+})
+
 test('a date is picked in a date box, and one typed halfway says so', async () => {
   const fields = [{ id: 'tuNgay', name: 'Từ ngày', type: 'date', writable: true, readable: true, required: true }, { id: 'denNgay', name: 'Đến ngày', type: 'date', writable: true, readable: true, required: false }]
   let latest: Record<string, string> = { tuNgay: '', denNgay: '' }

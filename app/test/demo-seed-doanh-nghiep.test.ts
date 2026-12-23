@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { ORG, SCENARIOS } from '../data/demo-seed/doanh-nghiep.mts'
+import { today } from '../server/workflow/day.ts'
 import { UNITS, STAFF, BUDGETS, VENDORS, PAYEES, history } from '../data/doanh-nghiep/seed.mts'
 
 type RealmJson = {
@@ -102,7 +103,7 @@ test('fields and owners are valid', { skip }, () => {
     if (v.loaiChi) assert.ok(spec.fields!.find((f) => f.id === 'loaiChi')!.values!.some((x) => x.id === v.loaiChi), `loaiChi ${v.loaiChi}`)
     if (v.mstNcc) assert.ok(taxCodes.has(v.mstNcc) && v.mstNcc !== '9900100001', `mstNcc ${v.mstNcc}`)
     if (sc.process === 'thanh-toan') assert.ok(v.soHoaDon, 'soHoaDon')
-    if (sc.process === 'tam-ung') assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(v.hanHoanUng!) && v.hanHoanUng! > TODAY, 'hanHoanUng')
+    if (sc.process === 'tam-ung') assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(v.hanHoanUng!) && v.hanHoanUng! > today(), 'hanHoanUng')
     if (sc.process === 'dang-ky-nha-cung-cap') {
       assert.equal(sc.needs, 'node-red')
       assert.ok(/^99001/.test(v.maSoThue!) && !taxCodes.has(v.maSoThue!), 'new fictional tax code')

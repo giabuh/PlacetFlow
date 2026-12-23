@@ -2,7 +2,7 @@
 // Turns user input into typed Flowable variables, using the BPMN form definition as the schema.
 import { HttpError } from '../errors.ts'
 import { deviceValue } from '../requests/device.ts'
-import { BAD_DAY, isDay, showDay } from './day.ts'
+import { BAD_DAY, PAST_DAY, isDay, showDay, today } from './day.ts'
 import type { DescribedField, FlowableVariable, FormEnumValue, FormProperty, TypedFlowableVariable } from './types.ts'
 
 const MAX_TEXT = 2000
@@ -25,6 +25,7 @@ export function toVariables(props: readonly FormProperty[], values: Record<strin
       throw new HttpError(400, `"${p.name}" không hợp lệ`)
     }
     if (p.type === 'date' && !isDay(text)) throw new HttpError(400, `"${p.name}" ${BAD_DAY}`)
+    if (p.type === 'date' && p.notPast && text < today()) throw new HttpError(400, `"${p.name}" ${PAST_DAY}`)
     if (text.length > MAX_TEXT) throw new HttpError(400, `"${p.name}" quá dài`)
     return [{ name: p.id, type: 'string', value: text }]
   })

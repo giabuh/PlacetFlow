@@ -433,7 +433,7 @@ test('tryGraphs: past the total deadline the next deploy or execute is a 504 and
 })
 
 // Equality with trySteps (spec §12) on every bundled process.
-const specFiles = readdirSync(specs).filter((f) => f.endsWith('.json')).sort()
+const specFiles = readdirSync(specs).filter((f) => /^[a-z0-9-]+\.json$/.test(f)).sort()
 const testValue = (f: CanvasField) => (f.type === 'long' ? '25000000' : f.type === 'enum' ? f.values![0].id : `test-${f.id}`)
 const testColumn = (col: string, kieu: string) => (kieu === 'number' ? 7 : kieu === 'boolean' ? true : `test-${col}`)
 const product = (lists: [string, unknown[]][]): Record<string, unknown>[] => lists.reduce<Record<string, unknown>[]>((acc, [name, values]) => acc.flatMap((c) => values.map((v) => ({ ...c, [name]: v }))), [{}])

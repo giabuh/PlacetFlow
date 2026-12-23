@@ -41,7 +41,7 @@ done
 values() { # process title amount -> the form values
   case "$1" in
     mua-sam) jq -nc --arg t "$2" --argjson m "$3" '{title:$t, loaiChi:"van-phong-pham", soTien:$m, mstNcc:"9900100002", note:"Dữ liệu mẫu cho Tổng quan"}' ;;
-    tam-ung) jq -nc --arg t "$2" --argjson m "$3" '{title:$t, soTien:$m, hanHoanUng:"30/11/2026", note:"Dữ liệu mẫu cho Tổng quan"}' ;;
+    tam-ung) jq -nc --arg t "$2" --argjson m "$3" --arg han "$(date -d '+14 days' +%F)" '{title:$t, soTien:$m, hanHoanUng:$han, note:"Dữ liệu mẫu cho Tổng quan"}' ;;
     thanh-toan) jq -nc --arg t "$2" --argjson m "$3" '{title:$t, loaiChi:"thiet-bi", soTien:$m, mstNcc:"9900100001", soHoaDon:"HD-MAU"}' ;;
   esac
 }

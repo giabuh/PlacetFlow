@@ -58,7 +58,7 @@
       "id": "hanHoanUng",
       "name": "Ngày dự kiến hoàn ứng",
       "required": true,
-      "type": "string"
+      "type": "date"
     },
     {
       "id": "note",

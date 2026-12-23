@@ -18,5 +18,6 @@ export function readDay(text: unknown): string | null {
 export const typedDay = (text: string): string | null => (/^\d+([-/.])\d+\1\d+$/.test(text) ? readDay(text) : null)
 // Today in Vietnam (UTC+7, no summer time).
 export const today = (now: number = Date.now()): string => new Date(now + 7 * 3600_000).toISOString().slice(0, 10)
+export const PAST_DAY = 'phải từ hôm nay trở đi'
 // With its weekday: a browser draws the date box in its own language, where 03/01 may be the third of January or the first of March.
 export const dayWords = (v: unknown): string => (isDay(v) ? `${['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'][new Date(v).getUTCDay()]}, ${showDay(v)}` : '')

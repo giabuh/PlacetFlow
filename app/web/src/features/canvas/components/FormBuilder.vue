@@ -250,7 +250,7 @@ const TILE = 'group flex w-full cursor-pointer items-center gap-2.5 rounded-md b
             <UiField id="fb-hint" label="Gợi ý">
               <input ref="hintRef" id="fb-hint" :data-autofocus="focusPart === 'hint' ? '' : undefined" :class="input" maxlength="200" placeholder="Hướng dẫn ngắn hiện dưới ô điền" :value="field.hint ?? ''" @change="setHint($event)" />
             </UiField>
-            <UiField v-if="!noMeaning && field.type !== 'file' && field.type !== 'date' && !isDeviceKind(field.type)" id="fb-meaning" label="Ý nghĩa của mục">
+            <UiField v-if="!noMeaning && field.type !== 'file' && !isDeviceKind(field.type)" id="fb-meaning" label="Ý nghĩa của mục">
               <UiSelect ref="meaningRef" id="fb-meaning" :autofocus="focusPart === 'meaning'" :model-value="field.meaning || ''" :options="meaningOptions" @update:model-value="mean" />
             </UiField>
             <template v-if="node.kind === 'start' && !isTitle && (field.type === 'string' || field.personal)">
