@@ -8,9 +8,12 @@ import type { AuthUser, GwOptions, IdpOptions, gw as platformGw, idp as platform
 import type { OrgWords, RoleRow, Terms } from '../org/types.ts'
 import { readPendingRoles } from '../builder/pending-roles.ts'
 import type { PluginManifest } from '../plugins/types.ts'
+import { publishedInUse } from '../studio/generic-active.ts'
+import type { ProcessDefinitionSummary } from '../builder/types.ts'
+import type { GwCall } from '../workflow/types.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { serializeXml, byTag, NS, parseWrite } from '../workflow/bpmn.ts'
-import { requireAdmin, keyStatus, latestOf, deployChecked, BODY_LIMIT, HAS_ERRORS, BUILDER_BUG, TRY_LIMIT } from '../builder/routes.ts'
+import { requireAdmin, keyStatus, deployChecked, BODY_LIMIT, HAS_ERRORS, BUILDER_BUG, TRY_LIMIT } from '../builder/routes.ts'
 import { loadOrg, readinessOf, orgFindings } from './org.ts'
 import { checkGraphShape, checkGraph, checkFiles } from './check.ts'
 import { labelCtx } from './structure.ts'
@@ -257,7 +260,7 @@ export function canvasRoutes(
     const { terms }: { terms: Terms } = await loadConfig(gw as typeof platformGw, svc, req.log)
     const words = wordsFrom(terms)
     if (isSystemProcess((req.params as { key: string }).key)) throw new HttpError(404, `Không tìm thấy ${words.t('quyTrinh')}`)
-    const current = await latestOf(gw, svc, (req.params as { key: string }).key)
+    const current = await publishedInUse<ProcessDefinitionSummary>(gw as GwCall, svc, (req.params as { key: string }).key, req.log)
     if (!current) throw new HttpError(404, `Không tìm thấy ${words.t('quyTrinh')}`)
     const doc = await definitionXml!(svc, current.id)
     if (!manages(req.user.roles, managersOf!(current.managedBy ? await definitionXml!(svc, current.managedBy) : doc))) throw new HttpError(403, `${words.T('quyTrinh')} này do nhóm khác quản lý`)

@@ -44,7 +44,7 @@ async function studio(t: TestContext) {
   const call = async (url: string, payload?: object, as = roles) => {
     roles = as
     const res = await app.inject({ method: payload ? 'POST' : 'GET', url: '/api' + url, headers: { authorization: 'Bearer x' }, ...(payload && { payload }) })
-    return { status: res.statusCode, body: res.json() }
+    return { status: res.statusCode, body: String(res.headers['content-type']).includes('json') ? res.json() : null }
   }
   const BOTH = [ADMIN, 'quan-ly', 'ke-toan'], ok = async (url: string, payload: object) => { const r = await call(url, payload, BOTH); assert.equal(r.status, 200, url + JSON.stringify(r.body)); return r.body }
   // Release 1 in use under 'quan-ly'; release 2, under 'ke-toan', reached the engine and was cancelled.
@@ -141,4 +141,19 @@ test('a plugin the release in use calls counts as used, though a cancelled versi
   const used = usedByDefinitions({ gw: s.gw as never, bffToken: async () => 'svc' })
   assert.deepEqual((await used('plugin.gui.v1')).map((p) => p.key), [s.deployments[0].def.key])
   assert.deepEqual(await used('plugin.khac.v1'), [])
+})
+
+test('a version nobody put in use is given to nobody, as a file or on the canvas', async (t) => {
+  const s = await studio(t)
+  const { id } = await s.ok('/admin/studio', generic()), at = '/admin/studio/' + id
+  s.state.loseAnswer = true
+  assert.equal((await s.call(at + '/publish', { revision: 1, base: null, scope: 'all' })).status, 502)
+  s.state.loseAnswer = false
+  await s.ok(at + '/cancel', { revision: 1, token: s.apps[0].pending!.token })
+  const key = s.deployments[0]!.def.key, reads = [`/admin/processes/${key}/file`, '/admin/canvas/process/' + key]
+  const status = async () => Promise.all(reads.map(async (url) => (await s.call(url)).status))
+  assert.equal(s.apps[0].active, null)
+  assert.deepEqual(await status(), [404, 404])
+  await s.ok(at + '/publish', { revision: s.apps[0].revision, base: null, scope: 'all' })
+  assert.deepEqual(await status(), [200, 200])
 })

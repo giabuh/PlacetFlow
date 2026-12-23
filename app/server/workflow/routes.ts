@@ -7,7 +7,7 @@ import type { AuthUser } from '../infra/platform.ts'
 import type { AdminProcessRow, AdminProcessesResponse, DeadLettersResponse, DeployProcessResponse, FlowGraphJson, FlowableJob, FlowablePage, FlowableProcessDefinition, PackageXmlFile, PreviewProcessResponse, RetryDeadLetterResponse, RoleRow, SourceRegistry } from './types.ts'
 import { HttpError } from '../errors.ts'
 import { newestDefinitions } from './newest.ts'
-import { isSystemProcess } from './system.ts'
+import { isStudioKey, isSystemProcess } from './system.ts'
 import { processName } from './forms.ts'
 import { parseXml, serializeXml, byTag, dataObjects, NS } from './bpmn.ts'
 import { endWarnings, flowGraph, graphJson } from './progress.ts'
@@ -26,7 +26,7 @@ import { managersOf } from './definitions.ts'
 import { workspaceOf } from '../studio/workspace.ts'
 import { previewPackage } from './preview.ts'
 import { requireAdmin } from './admin.ts'
-import { definitionsInUse, managersFrom } from '../studio/generic-active.ts'
+import { definitionsInUse, managersFrom, publishedInUse } from '../studio/generic-active.ts'
 import { allowPackageLink, checkPackageLink } from '../registers/publish.ts'
 
 const enc = encodeURIComponent
@@ -71,7 +71,8 @@ app.get('/api/admin/processes', async (req): Promise<AdminProcessesResponse> => 
     const workspace = workspaceOf(dataObjects(doc))
     let refusals: string[] = []
     try { refusals = [...new Set(placeProblems(doc))] } catch (err) { req.log.warn({ err, key: d.key }, 'the way to a write or an issue could not be read') }
-    const fixIn = refusals.length && !await drawable(svc, doc, req.log) && 'file' as const
+    // An application is corrected in its draft: no upload may carry its key (deploy.ts).
+    const fixIn = refusals.length && !isStudioKey(d.key) && !await drawable(svc, doc, req.log) && 'file' as const
     return { key: d.key, name: processName(d), version: d.version, deployedAt: dep.deploymentTime, running: running.total, managers,
       hasSpec: byTag(doc, NS.spec, 'spec').length > 0, health, ...(workspace && { app: { pages: workspace.pages.length } }), ...(refusals.length && { refusals }), ...(fixIn && { fixIn }) }
   }))
@@ -84,14 +85,21 @@ app.get('/api/admin/processes/:key/file', async (req, reply) => {
   const unknown = () => new HttpError(404, 'Không tìm thấy quy trình')
   if (!manages(req.user.roles, []) || isSystemProcess(key)) throw unknown()
   const svc = await bffToken()
-  const found = await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&latest=true`) as FlowablePage<FlowableProcessDefinition>
-  const [current] = await definitionsInUse(gw, svc, found.data ?? [], req.log)
+  const current = await publishedInUse<FlowableProcessDefinition & { managedBy?: string }>(gw, svc, key, req.log)
   if (!current || !manages(req.user.roles, managersOf(await definitionXml(svc, managersFrom(current))))) throw unknown()
   const doc = await definitionXml(svc, current.id)
   const { dmns, missing } = await deployedTables(gw, svc, doc, req.log)
   if (missing.length) throw new HttpError(503, 'Chưa đọc được đủ bảng quyết định của quy trình, thử lại sau.')
   const files = unpinDecisions(doc, dmns)
-  const zip = zipStore([{ name: `${key}.bpmn20.xml`, data: files.bpmn }, ...files.dmns.map((f) => ({ name: f.name, data: f.xml }))])
+  // Tables uploaded at different times may share a file name, which no archive reader takes.
+  const names = new Set<string>()
+  const named = files.dmns.map((f) => {
+    let name = f.name
+    for (let i = 2; names.has(name.toLowerCase()); i++) name = f.name.replace(/\.dmn$/, `-${i}.dmn`)
+    names.add(name.toLowerCase())
+    return { name, data: f.xml }
+  })
+  const zip = zipStore([{ name: `${key}.bpmn20.xml`, data: files.bpmn }, ...named])
   req.log.info({ key, version: current.version, by: req.user.username }, 'process file downloaded')
   return sendStored(reply, new Response(zip as Uint8Array<ArrayBuffer>, { headers: { 'Content-Type': 'application/zip' } }), `${key}.zip`)
 })

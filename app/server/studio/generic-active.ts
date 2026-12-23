@@ -65,6 +65,14 @@ export const startableNow = async <D extends Def>(gw: GwCall, svc: string, lates
 export const definitionsInUse = async <D extends Def>(gw: GwCall, svc: string, latest: D[], log?: Log): Promise<D[]> =>
   (await resolved(gw, svc, latest, log, releasesInUse)).map(({ newest, active }) => (active === undefined ? newest : active)).filter((d) => d !== null)
 
+// The definition in use of one key, null when there is none: a version that no release ever put in use is nobody's to read.
+export async function publishedInUse<D extends Def>(gw: GwCall, svc: string, key: string, log?: Log): Promise<D | null> {
+  const { data } = await gw(svc, `/workflow/repository/process-definitions?key=${encodeURIComponent(key)}&latest=true`) as { data?: D[] }
+  const [found] = await resolved(gw, svc, data ?? [], log, releasesInUse)
+  if (!found) return null
+  return found.active === undefined && !isStudioKey(key) ? found.newest : found.active ?? null
+}
+
 // The definition that names who manages this one.
 export const managersFrom = (d: { id: string; managedBy?: string }): string => d.managedBy ?? d.id
 

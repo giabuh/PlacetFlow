@@ -1126,6 +1126,16 @@ test('the admin list says which release in use would be refused today, only to i
   const [drawn] = (await call('/api/admin/processes', undefined, 'GET')).json()
   assert.ok(drawn.refusals.length)
   assert.equal('fixIn' in drawn, false)
+  // An application is corrected in its draft: an upload under its key is always refused.
+  const APP = 'pfapp-1234567812344321'
+  state.route = async (path, opts) => {
+    if (path === '/data/rpc/studio_in_use') return []
+    if (path.includes('/process-definitions/' + APP)) return unattended(PROCESS_XML['duyet-de-cuong']!)
+    const found = await plain(path, opts)
+    return path.startsWith('/workflow/repository/process-definitions?latest=true&') ? { total: 1, data: [{ id: APP + ':1:1', key: APP, name: 'Ứng dụng', version: 1, deploymentId: 'dep-app' }] } : found
+  }
+  const [app] = (await call('/api/admin/processes', undefined, 'GET')).json()
+  assert.deepEqual([app.key, app.refusals.length, 'fixIn' in app], [APP, 2, false])
 })
 
 // Whoever has to correct a file may no longer have it: what is downloaded, once corrected, is what the upload takes.
@@ -1164,6 +1174,21 @@ test('the file of the release in use is downloaded, corrected and uploaded again
   const sent = await call('/api/admin/processes', { files: corrected })
   assert.equal(sent.statusCode, 200, sent.body)
   assert.equal(forms.length, 2, 'the table and the process')
+  // Two tables once stored under one name: each keeps a name of its own, in the archive and when it comes back.
+  const other = pinDecisions('<a/>', [{ name: 'duyet-de-cuong.dieu-kien.dmn', xml: source('duyet-de-cuong.dieu-kien.dmn').replace('id="duyetDeCuong_dieuKien"', 'id="duyetDeCuong_dieuKien2"') }]).dmns[0]!
+  const one = state.route
+  state.route = (path, opts) => {
+    if (path.startsWith('/workflow/repository/process-definitions/duyet-de-cuong%3A1%3A1')) return live.bpmn.replace(new RegExp('(id="recheckRule"[^]*?)' + pinned), '$1' + other.keys[0])
+    if (path === '/workflow-dmn/dmn-repository/decisions?key=' + other.keys[0]) return { total: 1, data: [{ deploymentId: 'dmn2', resourceName: 'duyet-de-cuong.dieu-kien.dmn' }] }
+    if (path.startsWith('/workflow-dmn/dmn-repository/deployments/dmn2/')) return other.xml
+    return one!(path, opts)
+  }
+  const twice = await readZip(new Uint8Array((await call(FILE, undefined, 'GET')).rawPayload))
+  assert.deepEqual(twice.map((f) => f.name), ['duyet-de-cuong.bpmn20.xml', 'duyet-de-cuong.dieu-kien.dmn', 'duyet-de-cuong.dieu-kien-2.dmn'])
+  assert.equal(new Set(twice.map((f) => f.content)).size, 3)
+  const back = await call('/api/admin/processes', { files: twice })
+  assert.equal(back.statusCode, 200, back.body)
+  state.route = one
   // One answer for a person who administers nothing, a manager of another process, and a key nobody has.
   const answers = []
   for (const [roles, url] of [[['phong-dao-tao'], FILE], [['quan-tri-quy-trinh', 'ctsv'], FILE], [['quan-tri-quy-trinh', 'phong-dao-tao'], '/api/admin/processes/khong-co/file'], [['quan-tri-quy-trinh', 'phong-dao-tao'], '/api/admin/processes/xac-nhan-lien-thong/file']] as const) {
