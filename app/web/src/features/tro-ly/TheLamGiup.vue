@@ -3,7 +3,7 @@
      why, the rows it left out with why, and one button that says what it does. Nothing happens before that press; the server
      checks everything again. The outcome (ketQua) is kept by the talk, so a reopened window shows the card as done. -->
 <script setup lang="ts">
-import { computed, inject, ref, type PropType } from 'vue'
+import { computed, inject, nextTick, ref, type PropType } from 'vue'
 import type { BanTinNhacResponse } from '../../../../server/ekg/types.ts'
 import type { TaskBatchResponse } from '../../../../server/requests/types.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
@@ -25,7 +25,7 @@ const props = defineProps({
   trang: { type: Object as PropType<PageContextRef | null>, default: null },
   callApi: { type: Function as PropType<CallApi>, default: api },
 })
-const emit = defineEmits(['xong', 'hoi'])
+const emit = defineEmits(['xong', 'hoi', 'trang']) // trang: the page takes over from here
 const navigate = inject(NAVIGATE, null)
 const refresh = inject(REFRESH, null)
 
@@ -76,6 +76,7 @@ const lamMoiHopViec = () => { refresh?.()?.catch?.(() => {}) }
 async function xacNhan() {
   loi.value = ''
   const h = props.h
+  if (cach.value === 'dien' || cach.value === 'sap-xep') { emit('trang'); await nextTick() }
   if (cach.value === 'dien') {
     const taskId = h.muc![0].id
     dien.value = { taskId, ...h.xacNhan!.dien!, troLy: h.troLy, at: Date.now() }

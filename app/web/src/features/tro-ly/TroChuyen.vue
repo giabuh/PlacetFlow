@@ -200,7 +200,7 @@ defineExpose({ focus, fresh, toQuestion, started: computed(() => tin.value.lengt
             <p v-if="m.answer.hieuLa" class="text-small text-fog">Hiểu là: {{ m.answer.hieuLa }}</p>
             <p v-if="m.answer.answer.text" class="whitespace-pre-line wrap-anywhere">{{ m.answer.answer.text }}</p>
             <TheKhaNang v-if="m.answer.khaNang" :k="m.answer.khaNang" :disabled="loading || !!busy" @hanh-dong="chon" />
-            <TheLamGiup v-if="m.answer.hanhDong" :h="m.answer.hanhDong" :ket-qua="m.ketQua ?? null" :trang="trang" @xong="(k) => ghiKetQua(i, k)" @hoi="(c) => send(c)" />
+            <TheLamGiup v-if="m.answer.hanhDong" :h="m.answer.hanhDong" :ket-qua="m.ketQua ?? null" :trang="trang" @xong="(k) => ghiKetQua(i, k)" @hoi="(c) => send(c)" @trang="covers && emit('hide')" />
             <TheBanNhap v-if="m.answer.deNghi" :d="m.answer.deNghi" :disabled="loading || !!busy" @mo="moBieuMau(m)" />
             <template v-if="checkOf(m.answer)">
               <!-- One card: beside a draft the check is folded, its verdict is the sentence above. -->

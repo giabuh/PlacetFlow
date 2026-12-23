@@ -158,6 +158,18 @@ try {
     await page.keyboard.press('Escape')
     await panel.waitFor({ state: 'hidden' })
     assert.equal(await focusId(), 'open-assistant')
+    // What it prepared for the page is shown by the page: the sheet makes way for the decision.
+    await page.locator('#open-assistant').click()
+    await panel.getByRole('button', { name: 'Trò chuyện mới' }).click()
+    await panel.getByRole('button', { name: 'Soạn yêu cầu bổ sung' }).click()
+    assert.equal(await typed.inputValue(), 'Trả lại, thiếu ')
+    await page.keyboard.type('báo giá')
+    await page.keyboard.press('Enter')
+    await panel.getByRole('button', { name: 'Điền vào ô quyết định' }).click()
+    await page.getByText(/Trợ lý đã điền theo lời bạn/).waitFor()
+    await panel.waitFor({ state: 'hidden' })
+    assert.ok(await page.evaluate(() => { const b = document.activeElement!.closest<HTMLElement>('[role=dialog]'); return !!b && !b.inert }), 'the decision has the keyboard')
+    await check(name + '-decision')
     await page.close()
   }
   {
