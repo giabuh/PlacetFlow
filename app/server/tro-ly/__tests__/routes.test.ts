@@ -232,7 +232,7 @@ test('a request to do something on a page comes back as a card to confirm, and H
   const tried: Array<[string, PageRef | null]> = []
   const lamGiup = {
     thu: async ({ text, trang }: { text: string; trang: PageRef | null }) => (tried.push([text, trang]), text.startsWith('duyệt')
-      ? { answer: { text: 'Duyệt nhanh 2 hồ sơ. Anh/chị xem lại rồi bấm xác nhận.', by: 'tro-ly' }, hanhDong: { viec: 'duyet-nhanh' as const, tieuDe: 'Duyệt nhanh 2 hồ sơ', muc: [] } as unknown as LamGiupResult['hanhDong'] }
+      ? { answer: { text: 'Duyệt nhanh 2 hồ sơ. Bạn xem lại rồi bấm xác nhận.', by: 'tro-ly' }, hanhDong: { viec: 'duyet-nhanh' as const, tieuDe: 'Duyệt nhanh 2 hồ sơ', muc: [] } as unknown as LamGiupResult['hanhDong'] }
       : null),
     goiY: async () => ({ cau: 'duyệt giúp các hồ sơ hợp lệ', nhan: 'Có 2 hồ sơ duyệt nhanh được, xem?' }),
   }

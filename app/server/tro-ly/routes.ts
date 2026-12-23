@@ -181,7 +181,7 @@ export function troLyRoutes(app: FastifyInstance, { troLy, troLyWeb = troLy, tro
           : { ma: 'de-nghi', loai: 'de-nghi', trangThai: 'loi', nhan: 'Soạn sẵn đề nghị', chiTiet: 'Không có quy trình phù hợp mà bạn được gửi' })
       }
       const answer = soanMoi && !out.chi && draft
-        ? { text: `Đã soạn bản nháp "${draft.name}". Anh/chị kiểm tra lại, nhắn thêm để sửa hoặc mở bản nháp để gửi.`, by: 'tro-ly' }
+        ? { text: `Đã soạn bản nháp "${draft.name}". Bạn kiểm tra lại, nhắn thêm để sửa hoặc mở bản nháp để gửi.`, by: 'tro-ly' }
         : out.answer
       send('ket-qua', { ...out, answer, ...(draft?.aiNgoai && { aiNgoai: true }), deNghi: draft, trang: nguCanh ? page : null, nguCanhLoi: Boolean(page && !nguCanh) })
     } catch (err) {

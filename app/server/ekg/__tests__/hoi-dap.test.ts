@@ -93,7 +93,7 @@ test('the plan is checked again in code: unknown codes, unknown tools, extra ste
   out = await h.hoiDap.ask(USER, 'Phòng khác thế nào?')
   assert.equal(out.answer.by, 'mau', 'zero valid steps')
   assert.equal(h.rpcs('ekg_hoi_nut').length, 0)
-  assert.equal(out.answer.text, 'Trợ lý chưa hiểu rõ câu này. Đây là các đề nghị có chữ trùng với câu hỏi, có thể chưa đúng ý anh/chị.')
+  assert.equal(out.answer.text, 'Trợ lý chưa hiểu rõ câu này. Đây là các đề nghị có chữ trùng với câu hỏi, có thể chưa đúng ý bạn.')
 })
 
 test('each tool maps to its function and parameters', async () => {
@@ -346,11 +346,11 @@ test('a failed guard shows the facts the steps read, not requests searched again
 test('a budget with no line is said plainly; the prompt words for "not enough data" become one sentence', async () => {
   const h = harness({ plan: { buoc: [{ cong_cu: 'ngan_sach', don_vi: 'kd' }] }, budget: [], answer: GOOD })
   const out = await h.hoiDap.ask(USER, 'Ngân sách Phòng Kinh doanh còn bao nhiêu?')
-  assert.deepEqual(out.answer, { text: 'Chưa có ngân sách của Phòng Kinh doanh năm 2027 trong dữ liệu anh/chị được xem.', by: 'tra-thang' })
+  assert.deepEqual(out.answer, { text: 'Chưa có ngân sách của Phòng Kinh doanh năm 2027 trong dữ liệu bạn được xem.', by: 'tra-thang' })
   assert.equal(h.prompts.length, 1, 'no answer call')
 
   const jargon = await harness({ plan: FIND, answer: { cau_tra_loi: 'Du_du_lieu: false', trich_dan: [], du_du_lieu: false } }).hoiDap.ask(USER, 'Chi quảng cáo')
-  assert.deepEqual(jargon.answer, { text: 'Dữ liệu anh/chị được xem chưa trả lời được câu này.', by: 'mau' })
+  assert.deepEqual(jargon.answer, { text: 'Dữ liệu bạn được xem chưa trả lời được câu này.', by: 'mau' })
   assert.ok(jargon.goiY!.length >= 1)
 })
 
@@ -594,15 +594,15 @@ test('a new question, an unknown kind or an empty rewrite keeps the words as typ
 })
 
 test('asking back: a short question with choices from the asker\'s catalog, each choice a whole question; never twice in a row', async () => {
-  const h = harness({ plan: { buoc: [], hoi_lai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } }, answer: GOOD })
+  const h = harness({ plan: { buoc: [], hoi_lai: { cau: 'Bạn hỏi đơn vị nào?', can: 'don_vi' } }, answer: GOOD })
   const out = await h.hoiDap.ask(USER, 'Ngân sách còn bao nhiêu?')
   assert.equal(out.answer.by, 'hoi-lai')
-  assert.equal(out.answer.text, 'Anh/chị hỏi đơn vị nào?')
-  assert.deepEqual(out.hoiLai, { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' })
+  assert.equal(out.answer.text, 'Bạn hỏi đơn vị nào?')
+  assert.deepEqual(out.hoiLai, { cau: 'Bạn hỏi đơn vị nào?', can: 'don_vi' })
   assert.ok(out.luaChon!.length >= 2 && out.luaChon!.length <= 6)
   for (const c of out.luaChon!) assert.equal(c.cau, `Ngân sách còn bao nhiêu? (đơn vị: ${c.nhan})`)
   const again = harness({ plan: { buoc: [{ cong_cu: 'ngan_sach' }], hoi_lai: { cau: 'Năm nào?', can: 'nam' } }, answer: GOOD })
-  const out2 = await again.hoiDap.ask(USER, 'Phòng Kinh doanh', { truoc: { cau: 'Ngân sách còn bao nhiêu?', traLoi: 'Anh/chị hỏi đơn vị nào?', hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } } })
+  const out2 = await again.hoiDap.ask(USER, 'Phòng Kinh doanh', { truoc: { cau: 'Ngân sách còn bao nhiêu?', traLoi: 'Bạn hỏi đơn vị nào?', hoiLai: { cau: 'Bạn hỏi đơn vị nào?', can: 'don_vi' } } })
   assert.notEqual(out2.answer.by, 'hoi-lai')
 })
 
@@ -632,7 +632,7 @@ test('viec_cho reads the asker\'s waiting tasks through the given reader; withou
 
 test('a question asked back that is too long is replaced by a short one, never cut', async () => {
   const h = harness({ plan: { buoc: [], hoi_lai: { cau: 'Bạn muốn xem ngân sách còn lại của đơn vị nào năm 2026: '.repeat(4), can: 'don_vi' } }, answer: GOOD })
-  assert.equal((await h.hoiDap.ask(USER, 'Ngân sách còn bao nhiêu?')).answer.text, 'Anh/chị hỏi đơn vị nào?')
+  assert.equal((await h.hoiDap.ask(USER, 'Ngân sách còn bao nhiêu?')).answer.text, 'Bạn hỏi đơn vị nào?')
 })
 
 test('the fast path: a common question is planned and answered from the data with no model call', async () => {
@@ -671,7 +671,7 @@ test('when the plan model fails, a common question still takes the fast path on 
 })
 
 const NO_MODEL = { plan: new Error('no model'), answer: new Error('no model'), duongTat: true }
-const ASKED = { cau: 'Ngân sách còn bao nhiêu?', traLoi: 'Anh/chị hỏi đơn vị nào?', hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } }
+const ASKED = { cau: 'Ngân sách còn bao nhiêu?', traLoi: 'Bạn hỏi đơn vị nào?', hoiLai: { cau: 'Bạn hỏi đơn vị nào?', can: 'don_vi' } }
 
 test('the fast path follows up: a new period or a typed answer to a question asked back, said back, with no model call', async () => {
   const h = harness(NO_MODEL)
@@ -693,12 +693,12 @@ test('the fast path asks back without the model, never twice in a row', async ()
   const h = harness(NO_MODEL)
   const out = await h.hoiDap.ask(USER, 'Ngân sách còn bao nhiêu?')
   assert.equal(h.prompts.length, 0)
-  assert.deepEqual([out.answer, out.hoiLai], [{ text: 'Anh/chị hỏi đơn vị nào?', by: 'hoi-lai' }, { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' }])
+  assert.deepEqual([out.answer, out.hoiLai], [{ text: 'Bạn hỏi đơn vị nào?', by: 'hoi-lai' }, { cau: 'Bạn hỏi đơn vị nào?', can: 'don_vi' }])
   assert.deepEqual(out.luaChon!.map((c) => c.cau), ['Ngân sách còn bao nhiêu? (đơn vị: Phòng Marketing)', 'Ngân sách còn bao nhiêu? (đơn vị: Phòng Kinh doanh)'])
 
   const procs = { ...CATALOG, processes: [{ key: 'mua-sam', name: 'Mua sắm' }, { key: 'tam-ung', name: 'Tạm ứng' }] }
   const why = await harness({ ...NO_MODEL, catalog: procs }).hoiDap.ask(USER, 'Vì sao hay bị trả lại?')
-  assert.deepEqual(why.hoiLai, { cau: 'Anh/chị hỏi quy trình nào?', can: 'quy_trinh' })
+  assert.deepEqual(why.hoiLai, { cau: 'Bạn hỏi quy trình nào?', can: 'quy_trinh' })
 
   const again = harness({ plan: { buoc: [{ cong_cu: 'ngan_sach' }] }, answer: { ...GOOD, cau_tra_loi: 'Còn 80.000.000 đ.', trich_dan: ['Budget:mkt:2026'] }, duongTat: true })
   const twice = await again.hoiDap.ask(USER, 'Ngân sách còn bao nhiêu?', { truoc: ASKED })
@@ -854,7 +854,7 @@ test('W06: partial-visibility user seeing 0 rows for another unit never conclude
   })
   const out = await h.hoiDap.ask(tpMh, 'Tổng chi đã duyệt năm 2026 của Phòng Nhân sự là bao nhiêu?')
   assert.doesNotMatch(out.answer.text, /\b0\s*(?:đ|đồng)\b/i)
-  assert.match(out.answer.text, /trong (?:các hồ sơ|phạm vi dữ liệu|dữ liệu) anh\/chị được xem/i)
+  assert.match(out.answer.text, /trong (?:các hồ sơ|phạm vi dữ liệu|dữ liệu) bạn được xem/i)
   assert.equal(h.prompts.length, 1, 'unconfirmed zero sum short-circuits before the answer LLM')
 })
 
@@ -902,7 +902,7 @@ test('W06: multi-step comparison mixing a visible unit and an unreadable unit re
   assert.equal(outDirect.answer.by, 'tra-thang')
   assert.doesNotMatch(outDirect.answer.text, /(?<!\d)0\s*(?:đ|đồng)(?!\p{L})/iu)
   assert.match(outDirect.answer.text, /Phòng Mua hàng.*toàn bộ hồ sơ của đơn vị.*40\.000\.000 đ/)
-  assert.match(outDirect.answer.text, /Phòng Nhân sự.*trong các hồ sơ anh\/chị được xem không có đề nghị nào khớp/i)
+  assert.match(outDirect.answer.text, /Phòng Nhân sự.*trong các hồ sơ bạn được xem không có đề nghị nào khớp/i)
   assert.ok(outDirect.citations.some((c) => c.key === 'Unit:mh' && /40\.000\.000 đ/.test(c.line)))
   assert.ok(outDirect.citations.some((c) => c.key === 'tong-hop:2:tat-ca'))
 
@@ -993,7 +993,7 @@ test('W06: partial-visibility user seeing non-zero rows gets an explicit visible
   })
   const outFast = await hFast.hoiDap.ask(nvMkt, 'Năm nay Phòng Marketing đã chi bao nhiêu?')
   assert.equal(outFast.answer.by, 'tra-thang')
-  assert.match(outFast.answer.text, /trong các hồ sơ anh\/chị được xem, tổng là 3\.000\.000 đ/i)
+  assert.match(outFast.answer.text, /trong các hồ sơ bạn được xem, tổng là 3\.000\.000 đ/i)
 })
 
 test('W06: budget approved=0 must NOT confirm 0 đ when period or time-basis mismatches (submittedAt filter vs decidedAt budget, or all-time with only one year budget)', async () => {
@@ -1018,7 +1018,7 @@ test('W06: budget approved=0 must NOT confirm 0 đ when period or time-basis mis
   })
   const outAllTime = await allTime.hoiDap.ask(giamdoc, 'Từ trước đến nay Phòng CSKH đã chi bao nhiêu?')
   assert.doesNotMatch(outAllTime.answer.text, /\b0\s*(?:đ|đồng)\b/i)
-  assert.match(outAllTime.answer.text, /trong các hồ sơ anh\/chị được xem/i)
+  assert.match(outAllTime.answer.text, /trong các hồ sơ bạn được xem/i)
   assert.equal(allTime.rpcs('ekg_hoi_ngan_sach').length, 0, 'all-time query must not probe single-year budget to confirm 0')
 
   // 2) thoi_gian="2026" (filters by submittedAt / ngày gửi) vs Budget (sums by decidedAt / ngày quyết định) -> MUST NOT conclude 0 đ
@@ -1031,7 +1031,7 @@ test('W06: budget approved=0 must NOT confirm 0 đ when period or time-basis mis
   })
   const outBySubYear = await bySubYear.hoiDap.ask(ketoan, 'Năm 2026 theo ngày gửi Phòng CSKH đã duyệt bao nhiêu?')
   assert.doesNotMatch(outBySubYear.answer.text, /\b0\s*(?:đ|đồng)\b/i)
-  assert.match(outBySubYear.answer.text, /trong các hồ sơ anh\/chị được xem/i)
+  assert.match(outBySubYear.answer.text, /trong các hồ sơ bạn được xem/i)
   assert.equal(bySubYear.rpcs('ekg_hoi_ngan_sach').length, 0, 'submittedAt range query must not use decidedAt budget to confirm 0')
 
   // 3) thoi_gian="2026-Q1" (sub-year + submittedAt) -> MUST NOT conclude 0 đ
@@ -1072,7 +1072,7 @@ test('W06: budget approved=0 must NOT confirm 0 đ when period or time-basis mis
   assert.match(outHeadAllTime.answer.text, /0 đ/)
 })
 
-test('W06: full request visibility is independent of budget-reading roles; partial view enforces "Trong các hồ sơ anh/chị được xem, tổng là 900.000 đ" even when model drops scope qualifier', async () => {
+test('W06: full request visibility is independent of budget-reading roles; partial view enforces "Trong các hồ sơ bạn được xem, tổng là 900.000 đ" even when model drops scope qualifier', async () => {
   const catalog = {
     ...CATALOG,
     units: [{ code: 'mkt', name: 'Phòng Marketing', head: 'tp-mkt' }],
@@ -1090,7 +1090,7 @@ test('W06: full request visibility is independent of budget-reading roles; parti
     answer: { cau_tra_loi: 'Năm 2026 Phòng Marketing đã chi 900.000 đ (1 đề nghị).', trich_dan: ['tong-hop:1:tat-ca'], du_du_lieu: true },
   })
   const outOmit = await hOmit.hoiDap.ask(ketoan, 'Năm 2026 Phòng Marketing đã chi bao nhiêu?')
-  assert.match(outOmit.answer.text, /^Trong các hồ sơ anh\/chị được xem, tổng là 900\.000 đ(?![\p{L}\d])/u)
+  assert.match(outOmit.answer.text, /^Trong các hồ sơ bạn được xem, tổng là 900\.000 đ(?![\p{L}\d])/u)
   assert.ok(outOmit.citations.some((c) => c.key === 'tong-hop:1:tat-ca'))
   assert.equal(hOmit.warns.length, 1, 'omitted visible-scope qualifier is logged')
 
@@ -1116,7 +1116,7 @@ test('W06: full request visibility is independent of budget-reading roles; parti
   })
   const outFast = await hFast.hoiDap.ask(ketoan, 'Năm 2026 Phòng Marketing đã chi bao nhiêu?')
   assert.equal(outFast.answer.by, 'tra-thang')
-  assert.match(outFast.answer.text, /^Trong các hồ sơ anh\/chị được xem, tổng là 900\.000 đ(?![\p{L}\d])/u)
+  assert.match(outFast.answer.text, /^Trong các hồ sơ bạn được xem, tổng là 900\.000 đ(?![\p{L}\d])/u)
 
   // 3b) Also verify tai-chinh (another BUDGET_READERS role) and mixed-plan model omission are both qualified
   const taichinh = { username: 'tc.user', roles: ['nhan-vien', 'tai-chinh'], token: 'tc-token' }
@@ -1127,7 +1127,7 @@ test('W06: full request visibility is independent of budget-reading roles; parti
     answer: { cau_tra_loi: 'Tổng là 900.000 đ (1 đề nghị).', trich_dan: ['tong-hop:1:tat-ca'], du_du_lieu: true },
   })
   const outTcOmit = await hTcOmit.hoiDap.ask(taichinh, 'Năm 2026 Phòng Marketing đã chi bao nhiêu và gồm hồ sơ nào?')
-  assert.match(outTcOmit.answer.text, /^Trong các hồ sơ anh\/chị được xem: Tổng là 900\.000 đ/)
+  assert.match(outTcOmit.answer.text, /^Trong các hồ sơ bạn được xem: Tổng là 900\.000 đ/)
 
   // 4) Control: unit head (tp.mkt) asking about their OWN unit mkt has full request visibility -> NOT rewritten as partial
   const tpMkt = { username: 'tp.mkt', roles: ['nhan-vien', 'tp-mkt'], token: 'tp-mkt-token' }
@@ -1186,12 +1186,12 @@ test('W06 comparison (1): ketoan partial on BOTH units prevents model overclaim 
     assert.ok(mktLine && khoLine)
     // Marketing line binds 900.000 đ, year 2026, and visible-scope boundary (never 2.400.000 đ)
     assert.match(mktLine, /năm 2026/)
-    assert.match(mktLine, /trong các hồ sơ anh\/chị được xem/i)
+    assert.match(mktLine, /trong các hồ sơ bạn được xem/i)
     assert.match(mktLine, /900\.000 đ/)
     assert.doesNotMatch(mktLine, /2\.400\.000 đ/)
     // Kho vận line binds 2.400.000 đ, year 2026, and visible-scope boundary (never 900.000 đ or "toàn bộ")
     assert.match(khoLine, /năm 2026/)
-    assert.match(khoLine, /trong các hồ sơ anh\/chị được xem/i)
+    assert.match(khoLine, /trong các hồ sơ bạn được xem/i)
     assert.match(khoLine, /2\.400\.000 đ/)
     assert.doesNotMatch(khoLine, /900\.000 đ/)
     // Citations bind exact source and exact amount per unit
@@ -1290,10 +1290,10 @@ test('W06 comparison (2): unit head (tp.mkt) sees full own unit (510.000.000 đ)
     assert.match(mktLine, /toàn bộ hồ sơ của đơn vị/i)
     assert.match(mktLine, /510\.000\.000 đ/)
     assert.doesNotMatch(mktLine, /1\.800\.000 đ/)
-    assert.doesNotMatch(mktLine, /trong các hồ sơ anh\/chị được xem/i)
+    assert.doesNotMatch(mktLine, /trong các hồ sơ (?:bạn|anh\/chị) được xem/i)
     // Other unit (Phòng Kho vận): partial visible scope, 1.800.000 đ, year 2026 (NOT 510.000.000 đ, NOT full)
     assert.match(khoLine, /năm 2026/)
-    assert.match(khoLine, /trong các hồ sơ anh\/chị được xem/i)
+    assert.match(khoLine, /trong các hồ sơ bạn được xem/i)
     assert.match(khoLine, /1\.800\.000 đ/)
     assert.doesNotMatch(khoLine, /510\.000\.000 đ/)
     assert.doesNotMatch(khoLine, /toàn bộ/i)
@@ -1411,7 +1411,7 @@ test('W06 default by=unit fix: same fixture answers total-only, unit comparison,
   // 1) "Tổng chi đã duyệt năm 2026 là bao nhiêu?" -> direct total from RPC + total source only (never hijacked by default by=unit)
   const q1 = 'Tổng chi đã duyệt năm 2026 là bao nhiêu?'
   const assertQ1 = (out: HoiDapAskResponse) => {
-    assert.equal(out.answer.text, 'Trong các hồ sơ anh/chị được xem, tổng chi của các đề nghị hoàn thành năm 2026 là 3.300.000 đ từ 3 đề nghị.')
+    assert.equal(out.answer.text, 'Trong các hồ sơ bạn được xem, tổng chi của các đề nghị hoàn thành năm 2026 là 3.300.000 đ từ 3 đề nghị.')
     assert.equal(out.citations.length, 1, `expected only RPC total citation, got: ${JSON.stringify(out.citations)}`)
     assert.equal(out.citations[0].key, 'tong-hop:1:tat-ca')
     assert.match(out.citations[0].line, /Số đề nghị: 3 · Tổng tiền: 3\.300\.000 đ/)
@@ -1430,11 +1430,11 @@ test('W06 default by=unit fix: same fixture answers total-only, unit comparison,
     const kdLine = lines.find((l) => l.includes('Phòng Kinh doanh'))
     assert.ok(mktLine && kdLine)
     assert.match(mktLine, /năm 2026/)
-    assert.match(mktLine, /trong các hồ sơ anh\/chị được xem/i)
+    assert.match(mktLine, /trong các hồ sơ bạn được xem/i)
     assert.match(mktLine, /900\.000 đ/)
     assert.doesNotMatch(mktLine, /2\.400\.000 đ/)
     assert.match(kdLine, /năm 2026/)
-    assert.match(kdLine, /trong các hồ sơ anh\/chị được xem/i)
+    assert.match(kdLine, /trong các hồ sơ bạn được xem/i)
     assert.match(kdLine, /2\.400\.000 đ/)
     assert.doesNotMatch(kdLine, /900\.000 đ/)
     const mktCit = out.citations.find((c) => c.key === 'Unit:mkt')
@@ -1455,7 +1455,7 @@ test('W06 default by=unit fix: same fixture answers total-only, unit comparison,
     const text = out.answer.text
     assert.doesNotMatch(text, /toàn bộ/i)
     const [headLine, ...bulletLines] = text.split('\n')
-    assert.match(headLine, /Trong các hồ sơ anh\/chị được xem/i)
+    assert.match(headLine, /Trong các hồ sơ bạn được xem/i)
     assert.ok(headLine.includes(wantTotal), `total line must state RPC total ${wantTotal}, got: ${headLine}`)
     assert.ok(headLine.includes(`${wantCount} đề nghị`), `total line must state RPC count ${wantCount}, got: ${headLine}`)
     if (expectCapped) {
@@ -1467,8 +1467,8 @@ test('W06 default by=unit fix: same fixture answers total-only, unit comparison,
     const mktLine = bullets.find((l) => l.includes('Phòng Marketing'))
     const kdLine = bullets.find((l) => l.includes('Phòng Kinh doanh'))
     assert.ok(mktLine && kdLine)
-    assert.match(mktLine, /trong các hồ sơ anh\/chị được xem.*900\.000 đ/i)
-    assert.match(kdLine, /trong các hồ sơ anh\/chị được xem.*2\.400\.000 đ/i)
+    assert.match(mktLine, /trong các hồ sơ bạn được xem.*900\.000 đ/i)
+    assert.match(kdLine, /trong các hồ sơ bạn được xem.*2\.400\.000 đ/i)
     // Total source first, then each unit source
     assert.equal(out.citations[0]?.key, 'tong-hop:1:tat-ca')
     assert.ok(out.citations[0].line.includes(wantTotal))
@@ -1525,7 +1525,7 @@ test('W06 regression: pair differing only by "theo phòng" / "theo đơn vị" k
   // Pair A: without "theo phòng" -> keeps total-only 3.300.000 đ + total citation only (by=unit is only RPC default)
   const qTotal = 'Tổng chi đã duyệt năm 2026 là bao nhiêu?'
   const assertTotalOnly = (out: HoiDapAskResponse) => {
-    assert.equal(out.answer.text, 'Trong các hồ sơ anh/chị được xem, tổng chi của các đề nghị hoàn thành năm 2026 là 3.300.000 đ từ 3 đề nghị.')
+    assert.equal(out.answer.text, 'Trong các hồ sơ bạn được xem, tổng chi của các đề nghị hoàn thành năm 2026 là 3.300.000 đ từ 3 đề nghị.')
     assert.deepEqual(out.citations.map((c) => c.key), ['tong-hop:1:tat-ca'])
   }
   assertTotalOnly(await createHoiDap({ gw, chat: planChat([{ cong_cu: 'tong_hop', trang_thai: 'da-duyet', nam: 2026 }]), log, now, duongTat: false }).ask(ketoan, qTotal))
@@ -1536,18 +1536,18 @@ test('W06 regression: pair differing only by "theo phòng" / "theo đơn vị" k
     const text = out.answer.text
     assert.doesNotMatch(text, /toàn bộ/i)
     const [headLine, ...restLines] = text.split('\n')
-    assert.match(headLine, /Trong các hồ sơ anh\/chị được xem, tổng chi của các đề nghị hoàn thành năm 2026 là 3\.300\.000 đ từ 3 đề nghị\./)
+    assert.match(headLine, /Trong các hồ sơ bạn được xem, tổng chi của các đề nghị hoàn thành năm 2026 là 3\.300\.000 đ từ 3 đề nghị\./)
     const bullets = restLines.filter((l) => l.startsWith('• '))
     assert.equal(bullets.length, 2, `expected 2 per-unit lines, got:\n${text}`)
     const mktLine = bullets.find((l) => l.includes('Phòng Marketing'))
     const kdLine = bullets.find((l) => l.includes('Phòng Kinh doanh'))
     assert.ok(mktLine && kdLine)
     assert.match(mktLine, /năm 2026/)
-    assert.match(mktLine, /trong các hồ sơ anh\/chị được xem/i)
+    assert.match(mktLine, /trong các hồ sơ bạn được xem/i)
     assert.match(mktLine, /900\.000 đ/)
     assert.doesNotMatch(mktLine, /2\.400\.000 đ/)
     assert.match(kdLine, /năm 2026/)
-    assert.match(kdLine, /trong các hồ sơ anh\/chị được xem/i)
+    assert.match(kdLine, /trong các hồ sơ bạn được xem/i)
     assert.match(kdLine, /2\.400\.000 đ/)
     assert.doesNotMatch(kdLine, /900\.000 đ/)
     assert.equal(out.citations[0]?.key, 'tong-hop:1:tat-ca')

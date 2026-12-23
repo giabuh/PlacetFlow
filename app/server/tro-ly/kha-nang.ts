@@ -20,13 +20,13 @@ const wordsOf = (text: unknown): string => ` ${fold(String(text ?? '').normalize
 const has = (w: string, ...phrases: string[]): boolean => phrases.some((p) => w.includes(` ${p} `))
 
 export const DIEU_KIEN_DUYET_NHANH: string[] = [
-  'Anh/chị có quyền xử lý hồ sơ ở bước duyệt. Việc xác nhận liên thông được xử lý riêng.',
+  'Bạn có quyền xử lý hồ sơ ở bước duyệt. Việc xác nhận liên thông được xử lý riêng.',
   'Hồ sơ đã đạt kiểm tra tự động của quy trình. Nếu tính tác động bị lỗi hoặc kết quả là Cao/Nghiêm trọng, hồ sơ cần xem riêng.',
   'Khi có số liệu ngân sách, trợ lý loại khoản làm số dư sau duyệt nhỏ hơn 0 (không tính các khoản khác còn đang chờ). Số dư đúng 0 vẫn qua điều kiện này. Khi thiếu số liệu, không khẳng định ngân sách đã đủ.',
   'Người dùng xem danh sách, chọn hồ sơ và xác nhận. Máy chủ kiểm lại quyền và điều kiện ở bước xác nhận.',
 ]
 
-const SOAN_PROMPT = 'Anh/chị muốn đề nghị việc gì? Có thể nêu món cần mua hoặc dịch vụ và số tiền dự kiến, nếu biết.'
+const SOAN_PROMPT = 'Bạn muốn đề nghị việc gì? Có thể nêu món cần mua hoặc dịch vụ và số tiền dự kiến, nếu biết.'
 const SOAN_GOI_Y = 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu'
 
 const ACTION_PAGES = new Set(['hop-viec', 'ho-so', 'tong-quan'])
@@ -37,7 +37,7 @@ export const DANH_MUC: CapDef[] = [
     id: 'duyet-nhanh',
     nhom: 'thao-tac',
     ten: 'Duyệt nhanh',
-    moTa: 'Tôi lọc hồ sơ trong Việc cần làm để anh/chị xem và chọn trước khi xác nhận.',
+    moTa: 'Tôi lọc hồ sơ trong Việc cần làm để bạn xem và chọn trước khi xác nhận.',
     dieuKien: (_q, trang) => (onActionPage(trang)
       ? 'Chỉ áp dụng ở bước duyệt cho hồ sơ đạt kiểm tra tự động, tác động ngoài Cao/Nghiêm trọng.'
       : 'Mở Việc cần làm để lọc hồ sơ bước duyệt đạt kiểm tra tự động, tác động ngoài Cao/Nghiêm trọng.'),
@@ -48,20 +48,20 @@ export const DANH_MUC: CapDef[] = [
       { nhan: 'Xem điều kiện', loai: 'gui', cau: 'Khi nào hồ sơ được duyệt nhanh?' },
     ],
     duocDung: (q) => Boolean(q?.coDuyet),
-    lyDoThieuQuyen: 'Tài khoản của anh/chị chưa thuộc nhóm duyệt nên không dùng được chức năng duyệt nhanh.',
+    lyDoThieuQuyen: 'Tài khoản của bạn chưa thuộc nhóm duyệt nên không dùng được chức năng duyệt nhanh.',
     aliases: ['duyet nhanh', 'duyet hang loat', 'duyet theo nhom', 'duyet de nghi', 'duyet ho so', 'duyet don', 'duyet phieu', 'phe duyet', 'duyet giup', 'duyet'],
   },
   {
     id: 'soan-de-nghi',
     nhom: 'thao-tac',
     ten: 'Soạn đề nghị',
-    moTa: 'Anh/chị mô tả nhu cầu, tôi điền bản nháp để anh/chị kiểm tra rồi gửi.',
+    moTa: 'Bạn mô tả nhu cầu, tôi điền bản nháp để bạn kiểm tra rồi gửi.',
     dieuKien: () => '',
     nut: () => [
       { nhan: 'Soạn đề nghị', loai: 'soan', loiHoi: SOAN_PROMPT, goiY: SOAN_GOI_Y },
     ],
     duocDung: (q) => Boolean(q?.coGui),
-    lyDoThieuQuyen: 'Tài khoản của anh/chị hiện chưa có quy trình nào được phép gửi đề nghị.',
+    lyDoThieuQuyen: 'Tài khoản của bạn hiện chưa có quy trình nào được phép gửi đề nghị.',
     aliases: ['soan de nghi', 'tao de nghi', 'lap de nghi', 'gui de nghi', 'viet de nghi', 'soan don', 'tao don', 'lap don', 'lap phieu', 'tao phieu', 'soan phieu', 'dien bieu mau', 'dien giup', 'soan nhap', 'tao ho so', 'soan ho so', 'sua ban nhap', 'chinh ban nhap', 'cap nhat ban nhap', 'sua de nghi da soan'],
   },
   {
@@ -85,27 +85,27 @@ export const DANH_MUC: CapDef[] = [
       ? { nhan: 'Gợi ý thứ tự duyệt', loai: 'gui', cau: 'hôm nay tôi nên duyệt gì trước?' }
       : { nhan: 'Mở Việc cần làm', loai: 'mo-trang', trang: 'tasks' }],
     duocDung: (q) => Boolean(q?.coDuyet),
-    lyDoThieuQuyen: 'Tài khoản của anh/chị chưa thuộc nhóm duyệt nên không có danh sách việc chờ duyệt để sắp xếp.',
+    lyDoThieuQuyen: 'Tài khoản của bạn chưa thuộc nhóm duyệt nên không có danh sách việc chờ duyệt để sắp xếp.',
     aliases: ['xep viec', 'xep thu tu', 'sap xep hop viec', 'sap xep viec', 'uu tien viec', 'uu tien ho so', 'nen duyet gi truoc', 'viec nao nen lam truoc', 'uu tien'],
   },
   {
     id: 'soan-y-kien',
     nhom: 'thao-tac',
     ten: 'Soạn ý kiến trả lại hoặc từ chối',
-    moTa: 'Soạn sẵn lý do và điền vào ô quyết định để anh/chị sửa rồi tự xác nhận.',
+    moTa: 'Soạn sẵn lý do và điền vào ô quyết định để bạn sửa rồi tự xác nhận.',
     dieuKien: (_q, trang) => (trang?.loai === 'ho-so'
       ? 'Áp dụng khi bước đang mở có lựa chọn Trả lại hoặc Từ chối.'
       : 'Mở một hồ sơ đang chờ ở bước có lựa chọn Trả lại hoặc Từ chối để dùng.'),
     nut: (_q, trang) => (trang?.loai === 'ho-so' ? [{ nhan: 'Thử soạn yêu cầu bổ sung', loai: 'dien-o', cau: 'Trả lại, thiếu báo giá' }] : []),
     duocDung: (q) => Boolean(q?.coDuyet),
-    lyDoThieuQuyen: 'Tài khoản của anh/chị chưa thuộc nhóm duyệt nên không soạn ý kiến quyết định hồ sơ.',
+    lyDoThieuQuyen: 'Tài khoản của bạn chưa thuộc nhóm duyệt nên không soạn ý kiến quyết định hồ sơ.',
     aliases: ['soan y kien', 'soan cau hoi bo sung', 'tra lai ho so', 'tra lai de nghi', 'yeu cau bo sung', 'tu choi ho so', 'tu choi de nghi', 'soan tra lai', 'soan tu choi', 'tra lai', 'tu choi'],
   },
   {
     id: 'nhac',
     nhom: 'thao-tac',
     ten: 'Nhắc người duyệt hồ sơ quá hạn',
-    moTa: 'Lập danh sách bước đang kẹt để anh/chị bấm gửi tin nhắc từng dòng qua Chat.',
+    moTa: 'Lập danh sách bước đang kẹt để bạn bấm gửi tin nhắc từng dòng qua Chat.',
     dieuKien: (q) => (q?.chatBat
       ? 'Mỗi người nhận tối đa một tin nhắc mỗi ngày cho cùng một mục.'
       : 'Cần bật Chat nội bộ trên máy chủ mới gửi được tin nhắc.'),
@@ -123,7 +123,7 @@ export const DANH_MUC: CapDef[] = [
     id: 'giao-tam',
     nhom: 'thao-tac',
     ten: 'Giao tạm hồ sơ quá hạn',
-    moTa: 'Chuẩn bị danh sách hồ sơ đang kẹt và người nhận thay gợi ý để anh/chị xác nhận.',
+    moTa: 'Chuẩn bị danh sách hồ sơ đang kẹt và người nhận thay gợi ý để bạn xác nhận.',
     dieuKien: (_q, trang) => (onActionPage(trang)
       ? 'Cần chọn người trong danh sách gợi ý và ghi lý do giao tạm.'
       : 'Mở Tổng quan hoặc Việc cần làm, chọn người trong danh sách gợi ý và ghi lý do giao tạm.'),
@@ -193,7 +193,7 @@ const UNSUPPORTED = [
   {
     id: 'tu-gui-tu-duyet',
     ten: 'Tự gửi đề nghị hoặc tự duyệt thay',
-    lyDo: 'Trợ lý chỉ chuẩn bị danh sách hoặc bản nháp; anh/chị luôn xem lại rồi tự bấm xác nhận hoặc Gửi.',
+    lyDo: 'Trợ lý chỉ chuẩn bị danh sách hoặc bản nháp; bạn luôn xem lại rồi tự bấm xác nhận hoặc Gửi.',
     aliases: ['tu gui de nghi', 'gui de nghi thay', 'gui thay toi', 'tu dong gui', 'tu dong duyet', 'tu duyet thay', 'duyet thay toi'],
   },
   {
@@ -404,7 +404,7 @@ export function traLoiKhaNang(phanTich: PhanTichKhaNang, { quyen = {}, trang = n
         loai: 'dieu-kien-duyet-nhanh',
         dieuKien: [...DIEU_KIEN_DUYET_NHANH],
         nut,
-        ghiChuQuyen: q.coDuyet ? '' : 'Tài khoản của anh/chị hiện chưa thuộc nhóm duyệt.',
+        ghiChuQuyen: q.coDuyet ? '' : 'Tài khoản của bạn hiện chưa thuộc nhóm duyệt.',
       },
     }
   }
@@ -416,7 +416,7 @@ export function traLoiKhaNang(phanTich: PhanTichKhaNang, { quyen = {}, trang = n
       .filter((c) => c && c.duocDung(q))
       .map((c) => itemView(c!, q, trang))
     const text = allowed.length
-      ? 'Với tài khoản và màn hình hiện tại, tôi có thể hỗ trợ anh/chị các việc sau:'
+      ? 'Với tài khoản và màn hình hiện tại, tôi có thể hỗ trợ bạn các việc sau:'
       : 'Tài khoản hiện tại chỉ dùng được các chức năng tra cứu cơ bản.'
     return {
       answer: { text, by: 'tro-ly' },
@@ -436,7 +436,7 @@ export function traLoiKhaNang(phanTich: PhanTichKhaNang, { quyen = {}, trang = n
       'Bạn làm được gì?',
     ].slice(0, 3)
     return {
-      answer: { text: 'Anh/chị đang muốn tôi hỗ trợ việc cụ thể nào (ví dụ soạn đề nghị, duyệt nhanh hay tra cứu số liệu)? Chọn một gợi ý hoặc nêu rõ giúp tôi.', by: 'tro-ly' },
+      answer: { text: 'Bạn đang muốn tôi hỗ trợ việc cụ thể nào (ví dụ soạn đề nghị, duyệt nhanh hay tra cứu số liệu)? Chọn một gợi ý hoặc nêu rõ giúp tôi.', by: 'tro-ly' },
       goiY,
     }
   }
@@ -476,10 +476,10 @@ export function traLoiKhaNang(phanTich: PhanTichKhaNang, { quyen = {}, trang = n
   if (muc.length && !gioiHan.length) {
     text = muc.length === 1
       ? `Có, tôi hỗ trợ được việc ${muc[0].ten.toLowerCase()}:`
-      : 'Có, tôi hỗ trợ được các việc anh/chị vừa hỏi:'
+      : 'Có, tôi hỗ trợ được các việc bạn vừa hỏi:'
   } else if (muc.length && gioiHan.length) {
     const isDraftOnlyVsApprove = muc.length === 1 && muc[0].id === 'soan-de-nghi' && gioiHan.length === 1 && gioiHan[0].id === 'duyet-nhanh'
-    text = isDraftOnlyVsApprove ? 'Anh/chị có thể soạn đề nghị. Quyền duyệt phụ thuộc vào nhóm được giao.' : ''
+    text = isDraftOnlyVsApprove ? 'Bạn có thể soạn đề nghị. Quyền duyệt phụ thuộc vào nhóm được giao.' : ''
   } else {
     text = 'Tài khoản hoặc phiên bản hiện tại chưa hỗ trợ yêu cầu này:'
   }

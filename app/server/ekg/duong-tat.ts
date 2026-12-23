@@ -302,7 +302,7 @@ function ke(question: string, cat: DuongTatCatalog, { yearNow, thangNay = null, 
 export const ketHoach = (question: string, cat: DuongTatCatalog, opts?: KeOptions): RawPlanStep[] | null => ke(question, cat, opts)?.buoc ?? null
 
 const WORD = { don_vi: 'đơn vị', quy_trinh: 'quy trình', loai_chi: 'loại chi', nam: 'năm' } as const
-const ASK = { don_vi: 'Anh/chị hỏi đơn vị nào?', quy_trinh: 'Anh/chị hỏi quy trình nào?' } as const
+const ASK = { don_vi: 'Bạn hỏi đơn vị nào?', quy_trinh: 'Bạn hỏi quy trình nào?' } as const
 // What may stand around the names in a follow-up such as "Thế còn năm 2026?" or "Phòng Kinh doanh thì sao?".
 const FILLER = new Set('con the thi sao vay nhi a oi nhe va cua phong don vi quy trinh ben'.split(' '))
 const periodText = (p: PeriodSpec): string => (p.nam ? `năm ${p.nam}` : p.thoi_gian!.includes('Q') ? `quý ${p.thoi_gian!.slice(6)} năm ${p.thoi_gian!.slice(0, 4)}`
@@ -434,7 +434,7 @@ const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?
   { khi: (t) => co(t, 'do thi', 'ban sao so'), quyen: [BGD, QT], ai: 'Ban Giám đốc hoặc Quản trị quy trình', trang: ['banSao'],
     text: 'Mở Dữ liệu tổ chức › Toàn cảnh: tìm một mục, bấm vào để thấy nó nối với đơn vị, ngân sách, nhà cung cấp nào; có thể xem như tại một ngày trước đây.' },
   { khi: (t) => co(t, 'chat', 'mattermost', 'nhan tin', 'phong chat'), trang: ['apps'],
-    text: `Trong phòng chat của đơn vị (mở từ trang Ứng dụng):${dong(['Gõ @placetflow kèm câu hỏi: cả phòng thấy câu trả lời', 'Gõ /hoi kèm câu hỏi: chỉ mình anh/chị thấy', 'Gõ /tro-giup để xem các lệnh'], '')}` },
+    text: `Trong phòng chat của đơn vị (mở từ trang Ứng dụng):${dong(['Gõ @placetflow kèm câu hỏi: cả phòng thấy câu trả lời', 'Gõ /hoi kèm câu hỏi: chỉ mình bạn thấy', 'Gõ /tro-giup để xem các lệnh'], '')}` },
   { khi: (t) => co(t, 'dinh kem', 'bao gia', 'tep', 'file', 'hoa don'), trang: ['catalog', 'tasks'],
     text: `Để đính kèm tệp (báo giá, hóa đơn):${dong(['Khi tạo đề nghị: ở mục đính kèm của biểu mẫu, chọn tệp hoặc kéo thả vào', 'Khi bị trả lại để bổ sung: mở việc “Bổ sung” ở Việc cần làm, thêm tệp rồi Gửi lại'], '')}` },
 ]
@@ -447,12 +447,12 @@ export function huongDan(question: string, roles: string[] = []): { text: string
   }
   // A group approval asked away from the inbox: the inbox's assistant prepares it (tro-ly/dan-duong.ts), here nothing runs.
   if (/^ duyet (het|cac|tat ca|nhung|loat) /.test(t)) {
-    return { text: 'Việc duyệt theo nhóm làm ở Việc cần làm: mở trang đó rồi nhắn lại câu này, trợ lý lọc các hồ sơ hợp lệ và chuẩn bị sẵn, anh/chị xem rồi bấm mới duyệt.', trang: [TRANG.tasks] }
+    return { text: 'Việc duyệt theo nhóm làm ở Việc cần làm: mở trang đó rồi nhắn lại câu này, trợ lý lọc các hồ sơ hợp lệ và chuẩn bị sẵn, bạn xem rồi bấm mới duyệt.', trang: [TRANG.tasks] }
   }
   const khac = CACH_RONG.some((w) => t.includes(w)) && HUONG_DAN_KHAC.find((x) => x.khi(t))
   if (khac) {
     if (khac.quyen && !khac.quyen.some((r) => roles.includes(r))) {
-      return { text: `Việc này do người có vai trò ${khac.ai} làm; tài khoản của anh/chị chưa có quyền này. Nếu cần, hãy nhờ quản trị hệ thống cấp vai trò.`, trang: [] }
+      return { text: `Việc này do người có vai trò ${khac.ai} làm; tài khoản của bạn chưa có quyền này. Nếu cần, hãy nhờ quản trị hệ thống cấp vai trò.`, trang: [] }
     }
     return { text: khac.text, trang: khac.trang.map((k) => TRANG_KHAC[k]) }
   }
@@ -479,9 +479,9 @@ export function chaoHoi(question: unknown): string | null {
   let rest = t
   for (const w of CHAO[kind]) rest = rest.replaceAll(` ${w} `, ' ')
   if (rest.trim().split(' ').some((w) => w && !XA_GIAO.has(w) && !CHAO.flat().includes(w))) return null
-  if (kind === 3) return 'Không có gì ạ. Cần tra gì thêm anh/chị cứ hỏi.'
-  return `${kind === 0 ? 'Chào anh/chị. ' : ''}Mình là trợ lý của hệ thống. Mình làm được:${dong(['tra chi tiêu, ngân sách, đề nghị trong phạm vi anh/chị được xem, kèm nguồn',
-    'giải thích vì sao hồ sơ hay bị trả lại hoặc từ chối', 'soạn sẵn đề nghị khi anh/chị nói việc cần chi, sau khi kiểm tra ngân sách',
+  if (kind === 3) return 'Không có gì ạ. Cần tra gì thêm bạn cứ hỏi.'
+  return `${kind === 0 ? 'Chào bạn. ' : ''}Mình là trợ lý của hệ thống. Mình làm được:${dong(['tra chi tiêu, ngân sách, đề nghị trong phạm vi bạn được xem, kèm nguồn',
+    'giải thích vì sao hồ sơ hay bị trả lại hoặc từ chối', 'soạn sẵn đề nghị khi bạn nói việc cần chi, sau khi kiểm tra ngân sách',
     'ở Việc cần làm: gợi ý việc nên duyệt trước, chuẩn bị duyệt theo nhóm', 'hướng dẫn cách dùng các trang'])}`
 }
 
@@ -533,7 +533,7 @@ const SAY: Record<string, ((step: RawPlanStep, facts: DuongTatFact[]) => { text:
   tim_ho_so(step, facts) {
     if (step.sap_xep !== 'so_tien') return null
     const rows = facts.filter((f) => valueOf(f, 'Số tiền') !== null)
-    if (!rows.length) return { text: 'Không có đề nghị nào khớp trong dữ liệu anh/chị được xem.', ids: [] }
+    if (!rows.length) return { text: 'Không có đề nghị nào khớp trong dữ liệu bạn được xem.', ids: [] }
     const item = (f: DuongTatFact): string => `${f.ten} (${[valueOf(f, 'Số tiền'), valueOf(f, 'Đơn vị'), valueOf(f, 'Trạng thái')?.toLowerCase()].filter(Boolean).join(', ')})`
     const [top, ...rest] = rows.slice(0, 3)
     return { text: `Lớn nhất: ${item(top)}.${rest.length ? ` Tiếp theo:${dong(rest.map(item))}` : ''}`, ids: rows.slice(0, 3).map((f) => f.id) }
@@ -544,7 +544,7 @@ const SAY: Record<string, ((step: RawPlanStep, facts: DuongTatFact[]) => { text:
     const scope = valueOf(all, 'Phạm vi')
     const status = valueOf(all, 'Trạng thái dữ liệu')
     if (status && /không có đề nghị nào/i.test(status)) {
-      return { text: `${scope ? cap(scope) : 'Mọi đề nghị'}: không có đề nghị nào trong dữ liệu anh/chị được xem.`, ids: [all.id] }
+      return { text: `${scope ? cap(scope) : 'Mọi đề nghị'}: không có đề nghị nào trong dữ liệu bạn được xem.`, ids: [all.id] }
     }
     const confirmed = valueOf(all, 'Căn cứ xác nhận')
     const n = valueOf(all, 'Số đề nghị')
@@ -561,11 +561,11 @@ const SAY: Record<string, ((step: RawPlanStep, facts: DuongTatFact[]) => { text:
     // None found may be none the asker may see (another unit's spending): said so, never "0 đ" as if it spent nothing.
     if (n === '0') {
       if (confirmed) return { text: `${scope ? cap(scope) : 'Mọi đề nghị'}: 0 đề nghị, tổng 0 đ (${confirmed.toLowerCase()}).`, ids: [all.id] }
-      return { text: `${scope ? cap(scope) : 'Mọi đề nghị'}: không có đề nghị nào trong dữ liệu anh/chị được xem.`, ids: [all.id] }
+      return { text: `${scope ? cap(scope) : 'Mọi đề nghị'}: không có đề nghị nào trong dữ liệu bạn được xem.`, ids: [all.id] }
     }
     const partial = Boolean(valueOf(all, 'Lưu ý phạm vi'))
     let text = partial
-      ? `Trong các hồ sơ anh/chị được xem, tổng là ${tien} (${n} đề nghị${scope ? `; ${scope}` : ''}).`
+      ? `Trong các hồ sơ bạn được xem, tổng là ${tien} (${n} đề nghị${scope ? `; ${scope}` : ''}).`
       : `${scope ? cap(scope) : 'Mọi đề nghị bạn được xem'}: ${n} đề nghị, tổng ${tien}.`
     const ids = [all.id]
     if (step.nhom_theo) {
@@ -708,7 +708,7 @@ export function vietTongHop(r: StepRunLike | null | undefined): { text: string; 
       ? ['tổng đề nghị', t.boLocKhac, t.trangThai, t.ky].filter(Boolean).join(' ')
       : ['tổng', t.boLocKhac, t.ky].filter(Boolean).join(' ')
   const text = t.phamViXem === 'mot-phan'
-    ? `Trong các hồ sơ anh/chị được xem, ${moTa} là ${vnd(t.soTien)} từ ${t.soDeNghi} đề nghị.`
+    ? `Trong các hồ sơ bạn được xem, ${moTa} là ${vnd(t.soTien)} từ ${t.soDeNghi} đề nghị.`
     : `${cap(moTa)} là ${vnd(t.soTien)} từ ${t.soDeNghi} đề nghị.`
   return { text, trichDan: t.nguonId ? [t.nguonId] : [], tong: t }
 }
@@ -746,14 +746,14 @@ export function vietSoSanhDonVi(ran: ReadonlyArray<StepRunLike | null | undefine
     const meta = [d.boLocKhac, d.trangThai, d.ky].filter(Boolean).join(', ')
     const head = meta ? `${d.nhom} (${meta})` : d.nhom
     if (d.soDeNghi === 0 && !d.xacNhanKhong) {
-      return `${head}: trong các hồ sơ anh/chị được xem không có đề nghị nào khớp; chưa có căn cứ xác nhận không phát sinh chi.`
+      return `${head}: trong các hồ sơ bạn được xem không có đề nghị nào khớp; chưa có căn cứ xác nhận không phát sinh chi.`
     }
     if (d.xacNhanKhong && d.xacNhanBoi === 'budget') {
       const basis = d.canCu ?? `sổ ngân sách${d.ky ? ` ${d.ky}` : ''}, tính theo ngày quyết định`
       return `${head}: đã duyệt 0 đ (theo ${basis}).`
     }
     if (d.phamViXem === 'mot-phan') {
-      return `${head}: trong các hồ sơ anh/chị được xem, tổng là ${vnd(d.soTien!)} (${d.soDeNghi} đề nghị).`
+      return `${head}: trong các hồ sơ bạn được xem, tổng là ${vnd(d.soTien!)} (${d.soDeNghi} đề nghị).`
     }
     if (d.phamViXem === 'day-du') {
       return `${head}: toàn bộ hồ sơ của đơn vị gồm ${d.soDeNghi} đề nghị, tổng là ${vnd(d.soTien!)}.`
@@ -767,7 +767,7 @@ export function vietSoSanhDonVi(ran: ReadonlyArray<StepRunLike | null | undefine
     const groupAmount = rows.reduce((s, d) => s + (Number(d.soTien) || 0), 0)
     const biGioiHan = groupCount < ran[0]!.tong!.soDeNghi || groupAmount < ran[0]!.tong!.soTien!
     const scopeTail = allPartial
-      ? 'chỉ tính trên các hồ sơ anh/chị được xem ở từng đơn vị'
+      ? 'chỉ tính trên các hồ sơ bạn được xem ở từng đơn vị'
       : hasPartial && hasFullOrConfirmed
         ? 'lưu ý phạm vi xem khác nhau giữa các đơn vị'
         : ''
@@ -782,7 +782,7 @@ export function vietSoSanhDonVi(ran: ReadonlyArray<StepRunLike | null | undefine
     }
   }
   const header = allPartial
-    ? 'So sánh theo đơn vị (chỉ tính trên các hồ sơ anh/chị được xem ở từng đơn vị):'
+    ? 'So sánh theo đơn vị (chỉ tính trên các hồ sơ bạn được xem ở từng đơn vị):'
     : hasPartial && hasFullOrConfirmed
       ? 'So sánh theo đơn vị (lưu ý phạm vi xem khác nhau giữa các đơn vị):'
       : 'So sánh theo đơn vị:'
