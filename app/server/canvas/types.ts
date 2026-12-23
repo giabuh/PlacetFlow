@@ -508,6 +508,7 @@ export type CanvasTryRunInput = {
   issueFails?: boolean
   plugins?: Map<string, PluginManifest>
   pluginPorts?: Record<string, string>
+  whenAlone?: (groups: string[]) => Promise<string> // what happens when a step's only approver is the sender ('' when somebody else can decide)
 }
 
 export type CanvasTemplateItem = {

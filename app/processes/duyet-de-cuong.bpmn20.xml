@@ -24,6 +24,9 @@
     <dataObject id="lookup_2_hp" name="lookup_2_hp" itemSubjectRef="xsd:string">
       <extensionElements><flowable:value>hoc_phan:ma_hp=maHocPhan</flowable:value></extensionElements>
     </dataObject>
+    <dataObject id="fieldMeanings" name="fieldMeanings" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>title=wording, note=wording</flowable:value></extensionElements>
+    </dataObject>
     <dataObject id="screeningRule" name="screeningRule" itemSubjectRef="xsd:string">
       <extensionElements><flowable:value>duyetDeCuong_dieuKien</flowable:value></extensionElements>
     </dataObject>

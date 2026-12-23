@@ -4,6 +4,7 @@
 // Someone with no part in an application or a case gets the 404 an unknown one gets.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { phieuEvents } from '../ekg/phieu.ts'
+import { papersOf, paperEvents, type Paper } from '../documents/papers.ts'
 import { HttpError } from '../errors.ts'
 import type { Ctx } from '../index.ts'
 import type { AuthUser } from '../infra/platform.ts'
@@ -520,6 +521,7 @@ async function eventsOf(svc: string, c: Case, { def, grants }: Access, user: Aut
   const limited = [...grants.current, ...grants.past.flat()].some((step) => fieldAccess(def.policy, step).restricted)
   const tickets = whole ? await gw<Parameters<typeof phieuEvents>[0]>(svc, `/data/phieu_du_lieu?ho_so=eq.${enc(c.id)}&select=phong_ban,trang_thai,tao_luc,doi_luc,khop_luc&order=id`)
     .catch((err) => { app.log.warn({ err, pid: c.id }, 'tickets unreadable for the timeline'); return [] }) : []
+  const papers = whole && c.vars.documentId ? (await papersOf(gw, svc, [c.id]).catch((err) => { app.log.warn({ err, pid: c.id }, 'papers unreadable for the timeline'); return new Map<string, Paper[]>() })).get(c.id) ?? [] : []
   const trail = parseTrail(c.vars.approvalTrail), revisions = parseRevisions(c.vars.revisionHistory, terms)
   // Newest first, as is what the trail keeps: a finished task whose line is already there is not told twice.
   const told = new Map<string, number>()
@@ -545,6 +547,7 @@ async function eventsOf(svc: string, c: Case, { def, grants }: Access, user: Aut
     ...steps,
     ...(c.end && outcomeOf(c.endId, c.why) === 'withdrawn' ? [{ at: c.end, text: `Rút lại ${t(terms, 'deNghi')}` }] : []),
     ...(whole && c.vars.documentId && c.end ? [{ at: c.end, text: `Đã cấp ${t(terms, 'vanBan')}` }] : []),
+    ...paperEvents(papers, terms, grants.starter),
     ...phieuEvents(tickets),
   ]
   return events.flatMap((e) => { const at = iso(e.at); return at ? [{ at, text: e.text }] : [] }).sort((a, b) => a.at.localeCompare(b.at))

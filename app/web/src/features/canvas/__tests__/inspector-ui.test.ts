@@ -68,7 +68,7 @@ test('FieldsEditor: a start field takes a meaning that fits its kind; a new kind
     { id: 'tep', name: 'Tệp', type: 'file', required: false }])])
   const lists = await emitted(`${F}StartForm.vue`, { g, node: g.nodes[0] }, async (p) => {
     assert.deepEqual(await labels(p, 'i-f0-meaning'), ['Không', 'Số tiền'])
-    assert.deepEqual(await labels(p, 'i-f1-meaning'), ['Không', 'Đơn vị chịu chi', 'Loại chi', 'Nhà cung cấp (mã số thuế)'])
+    assert.deepEqual(await labels(p, 'i-f1-meaning'), ['Không', 'Đơn vị chịu chi', 'Loại chi', 'Nhà cung cấp (mã số thuế)', 'Lời văn: được sửa khi cấp lại'])
     assert.equal(p.el('i-f2-meaning') === null, true, 'a file means nothing to the graph')
     await pick(p, 'i-f0-meaning', 'Số tiền')
     await pick(p, 'i-f1-meaning', 'Đơn vị chịu chi')

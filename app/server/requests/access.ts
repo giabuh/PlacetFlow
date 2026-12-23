@@ -16,6 +16,7 @@ import { toVariables } from '../workflow/forms.ts'
 import { canStart } from './catalog.ts'
 import { validateDraft, revisionVariables, parseRevisions } from './assistance.ts'
 import { isReview, parseTrail } from './instances.ts'
+import { levelUpOf, whoDecides } from './level-up.ts'
 import { KEY } from '../infra/pdftext.ts'
 import { ownedBy } from '../infra/platform.ts'
 import { ATTEMPT_VAR } from '../ekg/hop-den-outbox.ts'
@@ -219,7 +220,7 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
   finally { if (decisions.get(id) === current) decisions.delete(id) }
 }
 
-const ownCaseError = async () => new HttpError(403, `Bạn là ${await w('nguoiGui')} ${await w('hoSo')} này nên không tự duyệt được; người khác trong nhóm sẽ duyệt`)
+const ownCaseError = async (vars: Record<string, unknown>, task: { id: string }) => new HttpError(403, `Bạn là ${await w('nguoiGui')} ${await w('hoSo')} này nên không tự duyệt được. ${whoDecides(levelUpOf(vars, task))}`)
 
 async function submitTask(svc: string, user: AuthUser, task: FlowableTask, values: unknown, { troLy, daXem }: { troLy?: TroLyMark; daXem?: string | null } = {}): Promise<void> {
   const form = await readTaskForm(svc, task.id)
@@ -255,7 +256,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
     // A staff step writes its typed values and <id>_by only: no trail row, the trail is printed on the document.
   } else {
     // Every decision path (task, batch, assistant) ends here: nobody decides on a case they sent. The task stays for the rest of the group.
-    if (previous.initiator === user.username) throw await ownCaseError()
+    if (previous.initiator === user.username) throw await ownCaseError(previous, task)
     if (draft.values.decision === 'bo-sung') {
       if (!(draft.values.comment as string | undefined)?.trim()) throw new HttpError(400, `Hãy nêu rõ thông tin ${await w('nguoiGui')} cần bổ sung`)
       if (parseRevisions(previous.revisionHistory, await words()).length >= 50) throw new HttpError(409, `${await W('hoSo')} đã bổ sung 50 lần; hãy liên hệ ${await w('donVi')} xử lý`)

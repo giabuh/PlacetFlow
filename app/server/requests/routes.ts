@@ -44,6 +44,8 @@ import { LEVEL_LABEL } from '../ekg/format.ts'
 import { expenseConfig } from '../ekg/expense.ts'
 import { checkDeviceFiles, headFrom } from './device.ts'
 import { ownedBy, ownFile } from '../infra/platform.ts'
+import { papersOf, paperEvents, paperNews, paperNote, type Paper } from '../documents/papers.ts'
+import { levelUpOf, levelUps, whoDecides } from './level-up.ts'
 import { sendStored } from '../infra/stored-file.ts'
 import { startLinked } from '../registers/cases.ts'
 import { sealsOf } from '../ekg/hop-den-routes.ts'
@@ -96,11 +98,13 @@ const caseTerms = (terms: Terms, doc: Document): Terms => {
 }
 
 const enc = encodeURIComponent
+// The case was approved, but what its sender reads first is that the paper no longer counts.
+const REVOKED = 'Đã thu hồi'
 
 export function requestRoutes(app: FastifyInstance, ctx: Ctx): void {
 const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification,
   webSuggestClarification = suggestClarification, internalWebSurfaceToken, reviewContent,
-  deviceInfoOf, startForm, taskForm, readTaskForm, untouched, withdraw, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, ownCaseError, checkAttachment, passkeyTask, taskHasFile, idp, ekg, ekgSync, lienThong, live, shown } = ctx
+  deviceInfoOf, startForm, taskForm, readTaskForm, untouched, withdraw, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, ownCaseError, checkAttachment, passkeyTask, taskHasFile, idp, ekg, ekgSync, lienThong, live, shown, selfApproval } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -161,15 +165,17 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
   const config = await definitionConfig(gw, svc, def.id)
   // Personal values are replaced here, before the rule table or the AI sees anything: from now on only taken.values exists.
   const taken = intakeOrThrow(config, def.key, draft.values)
+  const formVars = [...toVariables(props.filter((p) => p.writable).map((p) => ({ ...p, required: false })), taken.values), ...taken.extra,
+    { name: 'initiator', type: 'string' as const, value: req.user.username }]
   const nextSteps = draft.missing.map((p) => `Hãy bổ sung ${p.name!.toLowerCase()}.`)
+  const dead = draft.missing.length ? null : await selfApproval.deadEnd(svc, def.id, req.user.username, formVars, config)
+  if (dead) nextSteps.push(nobodyElse(dead))
   const screening = screeningConfig(config)
   // The DMN may read any required field: run it only on a complete draft (a missing variable breaks the table).
   if ((!config.screeningRule && !screening) || draft.missing.length) {
     const review = config.screeningRule || screening ? 'Điền đủ các mục bắt buộc để kiểm tra điều kiện.' : `Chưa có bước kiểm tra trước cho ${await w('quyTrinh')} này.`
     return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, by: 'luat', nextSteps }
   }
-  const formVars = [...toVariables(props.filter((p) => p.writable).map((p) => ({ ...p, required: false })), taken.values), ...taken.extra,
-    { name: 'initiator', type: 'string' as const, value: req.user.username }]
   const vars = { ...config, ...Object.fromEntries(formVars.map((v) => [v.name, v.value])) }
   const sources = await loadSources(gw, svc)
   const looked = await runLookups(gw, svc, vars, sources)
@@ -201,6 +207,9 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
   return { missing: draft.missing, rule: ran ? rule : null, ai, ...verdict, nextSteps }
 })
 
+const nobodyElse = ({ step, level }: { step: string; level: string }): string =>
+  `Chưa gửi được: bước “${step}” chỉ có bạn duyệt được, mà không ai tự duyệt việc của mình. Hãy nhờ người quản trị hệ thống thêm một người vào ${level} rồi gửi lại.`
+
 // Starts a request as `username`; the caller has already checked that this person may start this definition.
 // Shared with the device page's breach rules (server/ot/su-co.ts), which start one for the device's requester.
 // sent.requestId makes sending it again safe: the first case is the answer (once.ts; registers/cases.ts for one that keeps a register row).
@@ -219,6 +228,9 @@ async function startRequest(svc: string, username: string, processId: string, va
   const variables = [...toVariables(props, taken.values), ...taken.extra,
     ...(Object.keys(hangChoOf(config)).length ? [{ name: 'uuTien', type: 'long', value: UU_TIEN_THUONG }] : []),
     { name: 'initiator', type: 'string', value: username }]
+  // Said before anything starts. A device opens its cases for a fixed person and has nobody to tell: those start, and wait for the next level.
+  const dead = sent.sameById ? null : await selfApproval.deadEnd(svc, processId, username, variables, config)
+  if (dead) throw new HttpError(409, nobodyElse(dead), { code: 'self-approval' })
   const start = (businessKey?: string) => gw<FlowableProcessInstance>(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, ...(businessKey && { businessKey }), variables } })
   // With what intake derived: a hashed number keeps only its last digits in taken.values, and a corrected one must not pass for the same.
   const stored = { ...taken.values, ...Object.fromEntries(taken.extra.map((v) => [v.name, v.value])) }
@@ -277,15 +289,17 @@ app.get('/api/requests', async (req): Promise<RequestsResponse> => {
     ])
     return { ...hist, variables: vars.data.map(x => x.variable) }
   }
+  const papers = await papersOf(gw, svc, rows.map((r) => r.process_instance_id)).catch((err) => { req.log.warn({ err }, 'papers unreadable for the request list'); return new Map<string, Paper[]>() })
   return Promise.all(rows.map(async (r) => {
     const pid = enc(r.process_instance_id)
+    const paper = paperNews(papers.get(r.process_instance_id))
     const hist = batch?.get(r.process_instance_id) ?? await single(pid)
     const v = varsOf(hist.variables)
     // Rows from before only the BFF could write them may point at any process, so a row only counts for its initiator.
     if (v.initiator !== req.user.username) return null
     const { caseWords, issue } = await definitionOf(hist.processDefinitionId)
     let status: string, currentTask: FlowableTask | null = null
-    if (hist.endTime) status = endWord(hist.endActivityId, v, hist.deleteReason)
+    if (hist.endTime) status = paper?.revoked ? REVOKED : endWord(hist.endActivityId, v, hist.deleteReason)
     else {
       currentTask = (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data[0] ?? null
       status = currentTask?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
@@ -293,7 +307,7 @@ app.get('/api/requests', async (req): Promise<RequestsResponse> => {
     return { ...r, title: v.title as string ?? r.title, process: instanceProcess(hist), status, done: Boolean(hist.endTime), running: !hist.endTime && !currentTask, comment: v.comment,
       taskId: currentTask && currentTask.assignee === req.user.username ? currentTask.id : null,
       escalation: escalationOf(v, currentTask),
-      guidance: requestGuidance(hist, v, currentTask, caseWords, { hasIssue: issue }), revisions: parseRevisions(v.revisionHistory, caseWords),
+      guidance: requestGuidance(hist, v, currentTask, caseWords, { hasIssue: issue, paper }), revisions: parseRevisions(v.revisionHistory, caseWords),
     }
   })).then((list) => list.filter(Boolean) as RequestListItem[])
 })
@@ -325,18 +339,22 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   const outcome = done ? outcomeOf(hist.endActivityId, hist.deleteReason) : null
   const steps = planSteps(graph, { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: outcome === 'approved' })
   // A re-issued document replaces the one the process recorded: the newest of the request is the one to open.
-  const [newest] = v.documentId ? await gw<{ id: string }[]>(svc, `/data/documents?process_instance_id=eq.${pid}&select=id&order=issued_at.desc&limit=1`) : []
-  const documentId = newest?.id ?? (v.documentId as string || null)
+  const id = (req.params as { pid: string }).pid
+  const papers = v.documentId ? (await papersOf(gw, svc, [id])).get(id) ?? [] : []
+  const documentId = papers.at(-1)?.id ?? (v.documentId as string || null)
+  const paper = paperNews(papers)
   const seals = await sealsOf(gw, svc, (req.params as { pid: string }).pid, req.log) as TimelineSeal[]
   const events: TimelineEvent[] = [
     { at: hist.startTime as string, text: workspaceOf(dataObjects(doc))?.create || `Gửi ${t(terms, 'deNghi')}` },
     ...parseRevisions(v.revisionHistory, caseWords).map((r) => ({ at: r.at, text: `Bổ sung ${t(caseWords, 'hoSo')}` })),
     ...trail.map((r) => ({ at: r.at as string, text: trailLine(r) })),
+    ...levelUps(v).filter((l) => l.to).map((l) => ({ at: l.at, text: `Chuyển ${l.name} duyệt bước ${l.step}, vì bạn là người duyệt duy nhất của bước này` })),
     ...(outcome === 'withdrawn' ? [{ at: hist.endTime!, text: `Rút lại ${t(terms, 'deNghi')}` }] : []),
     ...(documentId && hist.endTime ? [{ at: hist.endTime, text: `Đã cấp ${t(terms, 'vanBan')}` }] : []),
+    ...paperEvents(papers, terms),
     ...phieuEvents(tickets) as TimelineEvent[],
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-  const status = done ? endWord(hist.endActivityId, v, hist.deleteReason) : task?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
+  const status = done ? paper?.revoked ? REVOKED : endWord(hist.endActivityId, v, hist.deleteReason) : task?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
   // How long the open step has waited; a task without a readable createTime has no waiting line.
   const since = Date.parse(task?.createTime!)
   const waitingSince = Number.isFinite(since) ? new Date(since).toISOString() : null
@@ -346,7 +364,7 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
     const def = readDefinition(doc)
     sent = submittedFields(def, v)
     // A public case is started at the ticket page only.
-    if ((outcome === 'rejected' || outcome === 'withdrawn') && !def.public) resend = resendForm(hist.processDefinitionId, def, v)
+    if ((outcome === 'rejected' || outcome === 'withdrawn' || paper?.revoked) && !def.public) resend = resendForm(hist.processDefinitionId, def, v)
   } catch (err) {
     // Where the request stands still reads without what was sent.
     req.log.warn({ err, definition: hist.processDefinitionId }, 'sent values unreadable for the timeline')
@@ -355,7 +373,7 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   const canWithdraw = !done && !trail.length && await untouched(svc, (req.params as { pid: string }).pid, hist.processDefinitionId)
     .catch((err) => { req.log.warn({ err, pid: (req.params as { pid: string }).pid }, 'finished steps unreadable for the timeline'); return false })
   return { processInstanceId: (req.params as { pid: string }).pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task, waitingSince, overdue,
-    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events, seals, sent, resend, canWithdraw }
+    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, paper: paper && { revoked: paper.revoked, note: paperNote(paper, terms) }, steps, progress: progressOf(steps, graph), events, seals, sent, resend, canWithdraw }
 })
 
 // The sender takes the request back (withdraw.ts). Asking again after a lost answer finds it done.
@@ -494,6 +512,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     processKey: keyOf(pi.processDefinitionId) || null,
     initiator: v.initiator,
     // The web shows a notice instead of the decision buttons (completeTask is the real guard).
+    ownRequestNote: whoDecides(levelUpOf(v, task)),
     ownRequest: (review || (page && isCheck(task.taskDefinitionKey)) || false) && v.initiator === req.user.username,
     // A reviewer decides afresh each round: Flowable fills a property from the variable of the same name, which after a
     // supplement round is the earlier decision ('bo-sung') and question (kept apart in lastComment). The requester's
@@ -639,7 +658,7 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
         continue
       }
       // Before the verdict and the impact: neither may reach the sender, not even as the reason their request was left out.
-      if (vars.find((v) => v.name === 'initiator')?.value === req.user.username) throw await ownCaseError()
+      if (vars.find((v) => v.name === 'initiator')?.value === req.user.username) throw await ownCaseError(varsOf(vars), task)
       // One touch decides one request (device spec 4.3): a passkey step is never approved in bulk.
       if (await passkeyTask(svc, task)) {
         skipped.push({ id: task.id, message: 'Bước này cần xác nhận bằng passkey, hãy duyệt từng hồ sơ.' })

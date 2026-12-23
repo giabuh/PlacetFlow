@@ -548,7 +548,7 @@ test('try: the happy path walks to the end, deletes every draft and audits witho
   assert.deepEqual(Object.keys(body).sort(), ['defaults', 'outcome', 'path', 'reasons', 'stoppedAt'])
   assert.equal(body.outcome, 'approved')
   assert.equal(body.stoppedAt, null)
-  assert.ok(body.path.some((p) => p.node === 'ctsvReview'))
+  assert.match(body.path.find((p) => p.node === 'ctsvReview')!.why, /^Duyệt\. Chỉ có một người duyệt được bước này; khi chính người đó gửi, .* duyệt thay$|không gửi được/)
   assert.equal(res.headers['x-ratelimit-limit'], '10')
   const posted = calls.filter((c) => c.path === '/workflow-dmn/dmn-repository/deployments' && c.method === 'POST')
   const deleted = calls.filter((c) => c.method === 'DELETE')

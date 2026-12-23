@@ -989,7 +989,9 @@
                           "amount",
                           "unit",
                           "category",
-                          "vendor"
+                          "vendor",
+                          "deadline",
+                          "wording"
                         ]
                       },
                       "personal": {

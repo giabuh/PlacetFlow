@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// What a start-form field means to the knowledge graph (spec B9): the BPMN data object `fieldMeanings`, "fieldId=meaning, …".
+// What a start-form field means: the BPMN data object `fieldMeanings`, "fieldId=meaning, …". The first four are read by the knowledge
+// graph (spec B9), one field each. deadline: a date that must not be past when it is sent. wording: text a paper issued again may correct,
+// because it says nothing about who is paid, how much or what was approved (documents/issuing.ts).
 // Set by hand on the canvas; the AI builder and its frozen spec format do not know it. Every data object is also a process
 // variable, so an instance carries its process's meanings.
 import { esc } from '../builder/build.ts'
 import type { FieldMeaning } from './types.ts'
 
-export const MEANINGS: readonly FieldMeaning[] = ['amount', 'unit', 'category', 'vendor']
-export const MEANING_LABEL: Record<FieldMeaning, string> = { amount: 'Số tiền', unit: 'Đơn vị chịu chi', category: 'Loại chi', vendor: 'Nhà cung cấp (mã số thuế)' }
+export const MEANINGS: readonly FieldMeaning[] = ['amount', 'unit', 'category', 'vendor', 'deadline', 'wording']
+export const GRAPH_MEANINGS: readonly string[] = MEANINGS.slice(0, 4)
+export const MEANING_LABEL: Record<FieldMeaning, string> = { amount: 'Số tiền', unit: 'Đơn vị chịu chi', category: 'Loại chi', vendor: 'Nhà cung cấp (mã số thuế)', deadline: 'Hạn: từ hôm nay trở đi', wording: 'Lời văn: được sửa khi cấp lại' }
 
 export const formatMeanings = (fields: ReadonlyArray<{ id: string; meaning?: string }>): string => fields.filter((f) => MEANINGS.includes(f.meaning as FieldMeaning)).map((f) => `${f.id}=${f.meaning}`).join(', ')
 

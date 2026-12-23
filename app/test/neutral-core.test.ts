@@ -8,7 +8,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const ROOT = new URL('../../', import.meta.url).pathname
-const SCANNED = ['app/server', 'app/web/src', 'app/web', 'hub/src']
+// The image is built from app/ alone: hub/ is not there, and its entries are not checked then.
+const SCANNED = ['app/server', 'app/web/src', 'app/web', 'hub/src'].filter((dir) => existsSync(join(ROOT, dir)))
+const present = (path: string) => !path.startsWith('hub/') || SCANNED.includes('hub/src')
 // Substrings, so that placementPage, studentOptions and paymentOut count too. "replacement" does not, nor does ./lop.ts, the
 // Vietnamese name of the shared class lists.
 const WORDS = /(?<!re)placement|enroll?(?:ment|ed|s?\b)|student|payment|tuition|\bfees?\b|soBuoi|\blop\b(?!\.ts)|reviewOne|reviewTwo|học viên|ghi danh|xếp lớp|học phí|\b(?:hoc[ -]?vien|ghi[ -]?danh|xep[ -]?lop|hoc[ -]?phi)\b|ghiDanh/iu
@@ -73,8 +75,8 @@ test('application code knows no enrollment outside the adapter and the listed fi
 })
 
 test('every entry still names a file that needs it', () => {
-  for (const p of [...Object.keys(FREE), ...Object.keys(CAPPED)]) assert.ok(existsSync(join(ROOT, p)), p + ' is gone: drop the entry')
-  for (const [f, [lines]] of Object.entries(CAPPED)) assert.equal(hitsIn(textOf(f)).length, lines, f + ': set the number to the lines left')
+  for (const p of [...Object.keys(FREE), ...Object.keys(CAPPED)].filter(present)) assert.ok(existsSync(join(ROOT, p)), p + ' is gone: drop the entry')
+  for (const [f, [lines]] of Object.entries(CAPPED).filter(([f]) => present(f))) assert.equal(hitsIn(textOf(f)).length, lines, f + ': set the number to the lines left')
   for (const p of Object.keys(FREE)) {
     const within = statSync(join(ROOT, p)).isDirectory() ? files.filter((f) => f.startsWith(p)) : [p]
     assert.ok(within.some((f) => hitsIn(textOf(f)).length), p + ' needs no entry any more')
