@@ -95,16 +95,30 @@ test('what I handled: the finished ones too, newest first, each with my decision
   assert.deepEqual([read.row.taskId, Object.hasOwn(read.row.values, 'bin'), read.row.values.price], [null, false, 1200000])
   // The same address is no way in for others.
   for (const other of ['khach', 'dung', 'quan.tri.khac', 'binh'] as Person[]) assert.equal(await opens(other, body.rows[1]!.href!), 404, other)
-  for (const nobody of ['an', 'khach', 'dung', 'quan.ly'] as Person[]) assert.deepEqual((await ask<HandledResponse>(nobody, '/api/handled')).body, { rows: [], total: 0 }, nobody)
+  for (const nobody of ['an', 'khach', 'dung', 'quan.ly'] as Person[]) assert.deepEqual((await ask<HandledResponse>(nobody, '/api/handled')).body, { rows: [], total: 0, next: null }, nobody)
 })
 
 test('what I handled comes in pages, and can be asked for the running ones alone', async (t) => {
   const { ask, state } = await world(t, [refused()])
-  assert.deepEqual((await ask<HandledResponse>('sep.cu', '/api/handled?limit=1')).body.rows.map((r) => r.processInstanceId), ['r1'])
+  const { body } = await ask<HandledResponse>('sep.cu', '/api/handled?limit=1')
+  assert.deepEqual([body.rows.map((r) => r.processInstanceId), body.total, body.next], [['r1'], 2, 1])
   await ask('sep.cu', '/api/handled?limit=1&offset=1&dang-chay=1')
   const asked = state.calls.filter((c) => c.path === '/workflow/query/historic-process-instances').at(-1)!.body!
   assert.deepEqual([asked.start, asked.size, asked.finished, asked.sort, asked.order], [1, 1, false, 'startTime', 'desc'])
   for (const bad of ['limit=0', 'limit=101', 'limit=x', 'offset=-1', 'offset=1.5']) assert.equal((await ask('sep.cu', '/api/handled?' + bad)).status, 400, bad)
+})
+
+test('a page is filled although the search also finds people with a like name', async (t) => {
+  const like = (i: number): FakeCase => ({ ...refused({ approvers: ',sepXcu,' }), id: 'x' + i, at: `2026-12-20T01:00:${String(i).padStart(2, '0')}Z` })
+  const { ask, state } = await world(t, [refused(), { ...refused(), id: 'r0', at: '2026-12-05T01:00:00Z' }, ...Array.from({ length: 55 }, (_, i) => like(i))])
+  // The engine's "like" takes "_" for any character; here it lets everything through.
+  state.ignoreFilters = true
+  const first = (await ask<HandledResponse>('sep.cu', '/api/handled?limit=2')).body
+  assert.deepEqual(first.rows.map((r) => r.processInstanceId), ['r1', 'r0'])
+  const second = (await ask<HandledResponse>('sep.cu', '/api/handled?limit=2&offset=' + first.next)).body
+  assert.deepEqual([second.rows.map((r) => r.processInstanceId), second.next], [['c3'], null])
+  const all = (await ask<HandledResponse>('sep.cu', '/api/handled')).body
+  assert.deepEqual([all.rows.length, all.total, all.next], [3, 3, null])
 })
 
 test('an engine that answers more than was asked gives nobody a case they did not handle', async (t) => {

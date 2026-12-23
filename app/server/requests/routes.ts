@@ -681,12 +681,25 @@ app.get('/api/handled', async (req): Promise<HandledResponse> => {
   const size = count('limit', HANDLED_PAGE, 1, HANDLED_MAX), start = count('offset', 0, 0, 999_999)
   const { username } = req.user
   const svc = await bffToken()
-  const list = await gw<{ data: FlowableHistoricInstance[]; total?: number }>(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: {
-    ...(query['dang-chay'] === '1' && { finished: false }), includeProcessVariables: true, start, size, sort: 'startTime', order: 'desc',
-    variables: [{ name: 'approvers', value: `%,${username},%`, operation: 'like', type: 'string' }],
-  } })
-  // Checked again: "_" in a user name matches any character in the search.
-  const found = list.data.map((h) => ({ h, v: varsOf(h.variables) })).filter(({ v }) => hasApprover(v.approvers, username))
+  // "_" in a user name matches any character in the search, so each case is checked again and reading goes on until the page is full.
+  const found: { h: FlowableHistoricInstance; v: ReturnType<typeof varsOf> }[] = []
+  let at = start, total = 0, others = 0, more = true
+  while (more) {
+    const list = await gw<{ data: FlowableHistoricInstance[]; total?: number }>(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: {
+      ...(query['dang-chay'] === '1' && { finished: false }), includeProcessVariables: true, start: at, size: at === start ? size : HANDLED_MAX, sort: 'startTime', order: 'desc',
+      variables: [{ name: 'approvers', value: `%,${username},%`, operation: 'like', type: 'string' }],
+    } })
+    total = list.total ?? at + list.data.length
+    for (const h of list.data) {
+      if (found.length === size) break
+      at++
+      const v = varsOf(h.variables)
+      if (hasApprover(v.approvers, username)) found.push({ h, v })
+      else others++
+    }
+    more = list.data.length > 0 && at < total
+    if (found.length === size) break
+  }
   const rows = await Promise.all(found.map(async ({ h, v }) => {
     const done = Boolean(h.endTime)
     const current = done ? null : (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(h.id!)}`)).data[0] ?? null
@@ -698,7 +711,7 @@ app.get('/api/handled', async (req): Promise<HandledResponse> => {
       escalation: seen.restricted ? null : escalationOf(v, current), issueError: seen.restricted ? null : v.issueError || null,
       href: key && !isSystemProcess(key) ? caseAddress(key, h.id!) : null }
   }))
-  return { rows, total: Math.max(0, (list.total ?? list.data.length) - (list.data.length - found.length)) }
+  return { rows, total: Math.max(0, total - others), next: more ? at : null }
 })
 
 app.post('/api/files', async (req): Promise<UploadFileResponse> => {

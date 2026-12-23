@@ -347,8 +347,8 @@ export type HandledRequestItem = {
   href: string | null // where this person reads the case
 }
 
-// GET /api/handled?limit=&offset=&dang-chay=1 (the running ones only). Newest first.
-export type HandledResponse = { rows: HandledRequestItem[]; total: number }
+// GET /api/handled?limit=&offset=&dang-chay=1 (the running ones only). Newest first. next: the offset of the older ones, null when there are none.
+export type HandledResponse = { rows: HandledRequestItem[]; total: number; next: number | null }
 
 export type UploadFileResponse = {
   key: string
