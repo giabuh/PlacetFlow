@@ -2,12 +2,12 @@
 <script setup lang="ts">
 import type { RecordRow } from '../../../../../server/workspaces/types.ts'
 import UiBadge from '../../../ui/UiBadge.vue'
-import { AUTO, OUTCOME } from '../view.ts'
+import { AUTO } from '../view.ts'
 
 defineProps<{ row: RecordRow }>()
 </script>
 
 <template>
-  <UiBadge v-if="row.outcome !== 'open'" :tone="{ approved: 'good', rejected: 'bad', cancelled: 'neutral' }[row.outcome]">{{ OUTCOME[row.outcome] }}</UiBadge>
+  <UiBadge v-if="row.outcome !== 'open'" :tone="{ approved: 'good', rejected: 'bad', cancelled: 'neutral' }[row.outcome]">{{ row.ending }}</UiBadge>
   <UiBadge v-else :tone="!row.step || row.step.id === AUTO ? 'system' : row.taskId ? 'wait' : 'current'">{{ row.step?.name ?? 'Đang xử lý tự động' }}<template v-if="row.taskId"> · chờ bạn</template></UiBadge>
 </template>

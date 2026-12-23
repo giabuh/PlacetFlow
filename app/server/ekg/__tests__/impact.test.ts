@@ -147,6 +147,13 @@ test('requests left waiting: what remains after approval does not cover them', (
   assert.match(factor(i, 'knockon.pendingShortfall')!.text, /còn 55\.000\.000 đ, không đủ cho 1 đề nghị đang chờ \(80\.000\.000 đ\)/)
 })
 
+test('an earlier request is called approved only when a review step is known to have decided', () => {
+  const words = (reviewed?: boolean) => run({ peers: [1, 2, 3, 4, 5].map((m) => peer({ category: 'phan-mem', amount: m * 1e6, submittedAt: `2026-0${m}-10`, ...(reviewed !== undefined && { reviewed }) })) }, { amount: 6e6 })
+    .graph.nodes.filter((x) => x.id.startsWith('Request:import:')).map((x) => x.facts!.split(' · ').at(-1))
+  assert.deepEqual([...new Set(words(true))], ['đã duyệt'])
+  for (const unknown of [false, undefined]) assert.deepEqual([...new Set(words(unknown))], ['hoàn thành'])
+})
+
 test('the level is the highest factor, which comes first; the graph is small, sourced and holds no props', () => {
   const contacts = [{ via: 'phone', tail: '456', record: { key: 'Record:ns_lien_he:NV-KD-03', label: 'Liên hệ cá nhân: NV-KD-03' },
     person: { key: 'Person:cb:NV-KD-03', label: 'Trần Thị Thu', props: { username: null }, unitLabel: 'Phòng Kinh doanh' } }]

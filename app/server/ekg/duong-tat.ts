@@ -3,7 +3,7 @@
 // the facts alone, so a small local model, or none, still answers it right. Anything not plainly one of these shapes gives null,
 // and the model path stays as it was. Pure.
 import { foldName } from './concepts.ts'
-import { dong, vnd } from './format.ts'
+import { STATUS_LABEL, dong, vnd } from './format.ts'
 import type {
   DongSoSanh,
   DuongTatCatalog,
@@ -701,8 +701,8 @@ export function kieuTongHopDonVi(question: unknown): KieuTongHopDonVi {
 export function vietTongHop(r: StepRunLike | null | undefined): { text: string; trichDan: string[]; tong: TongHopSummary } | null {
   const t = r?.tong
   if (!t || r.failed || t.donVi || t.soTien === null || t.soDeNghi <= 0) return null
-  const moTa = t.trangThai === 'đã duyệt'
-    ? ['tổng chi', t.boLocKhac, t.trangThai, t.ky].filter(Boolean).join(' ')
+  const moTa = t.trangThai === STATUS_LABEL.approved.toLowerCase()
+    ? ['tổng chi', t.boLocKhac, 'của các đề nghị hoàn thành', t.ky].filter(Boolean).join(' ')
     : t.trangThai
       ? ['tổng đề nghị', t.boLocKhac, t.trangThai, t.ky].filter(Boolean).join(' ')
       : ['tổng', t.boLocKhac, t.ky].filter(Boolean).join(' ')

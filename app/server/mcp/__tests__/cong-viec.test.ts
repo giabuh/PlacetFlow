@@ -66,10 +66,10 @@ test('van_ban_cua_toi filters by status and code, and says so when nothing match
 
 test('tong_quan shows cards, per-process table and quotas for the chosen period', async () => {
   const body = { limited: false, cards: [{ id: 'running', label: 'Đang chạy', value: 4, note: null, trend: { prev: 2 } }],
-    table: [{ key: 'tam-ung', name: 'Tạm ứng', running: 1, approved: 5, rejected: 2, avgHours: 3.5, aiWarnRate: null }],
+    table: [{ key: 'tam-ung', name: 'Tạm ứng', running: 1, completed: 6, approved: 5, rejected: 2, approvalRate: 71, avgHours: 3.5, aiWarnRate: null }],
     quotas: [{ code: 'mkt', unit: 'Marketing', used: 100, limit: 500, left: 400 }] }
   const r = await by.tong_quan.run({ ky: 90 }, ctx('tong_quan', { '/api/overview?days=90': body }))
-  for (const s of ['90 ngày', 'Đang chạy [running]: 4 (kỳ trước 2)', 'Tạm ứng [tam-ung]: đang chạy 1, duyệt 5, từ chối 2, TB 3.5 giờ, AI cảnh báo ?%', 'Marketing [mkt]: đã dùng 100, hạn mức 500, còn 400']) assert.ok(r.text.includes(s), s)
+  for (const s of ['90 ngày', 'Đang chạy [running]: 4 (kỳ trước 2)', 'Tạm ứng [tam-ung]: đang chạy 1, hoàn thành 6 (đã duyệt 5), từ chối 2, TB 3.5 giờ, AI cảnh báo ?%', 'Marketing [mkt]: đã dùng 100, hạn mức 500, còn 400']) assert.ok(r.text.includes(s), s)
   assert.equal((await by.tong_quan.run({ ky: 10 }, ctx('tong_quan', {}))).isError, true)
   assert.ok((await by.tong_quan.run({}, ctx('tong_quan', { '/api/overview?days=30': body }))).text.includes('30 ngày'))
 })

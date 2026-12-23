@@ -32,7 +32,7 @@ export const TONES: readonly Tone[] = ['current', 'system', 'good', 'wait', 'bad
 // ({ replaces }); 'service' and 'account' a boolean health/enabled flag. The others take the state id.
 export function toneOf(kind: ToneKind, value: unknown): Tone {
   if (kind === 'request') {
-    if ((value as RequestStatusLike).done) return ({ 'Đã duyệt': 'good', 'Từ chối': 'bad' } as Record<string, Tone>)[(value as RequestStatusLike).status] ?? 'neutral'
+    if ((value as RequestStatusLike).done) return ({ 'Đã duyệt': 'good', 'Hoàn thành': 'good', 'Từ chối': 'bad' } as Record<string, Tone>)[(value as RequestStatusLike).status] ?? 'neutral'
     return (value as RequestStatusLike).running ? 'system' : (value as RequestStatusLike).taskId ? 'wait' : 'current'
   }
   if (kind === 'handled') return (value as HandledLike | null | undefined)?.waitingFor === 'Đang xử lý tự động' ? 'system' : 'current'

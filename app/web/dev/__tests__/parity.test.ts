@@ -620,7 +620,12 @@ test('the mock catalog and administration rows have the BFF shape', async () => 
   const [none] = await realAll('admin', ['/api/admin/processes'], { empty: true })
   const [unread] = await realAll('admin', ['/api/admin/processes'], { healthUnread: true })
   assert.equal(unread[0].health, null)
-  sameShape([rows, none, unread], [B.adminRows('admin')])
+  // One deployed before a paper had to wait for an approval.
+  const key = 'xac-nhan-sinh-vien', kept = XML[key]
+  XML[key] = kept.replace('</process>', '<serviceTask id="ghi" flowable:type="external-worker" flowable:topic="ghi-du-lieu"/><sequenceFlow id="lac" sourceRef="start" targetRef="ghi"/></process>')
+  const [refused] = await realAll('admin', ['/api/admin/processes']).finally(() => { XML[key] = kept })
+  assert.ok(refused.some((r: { refusals?: string[] }) => r.refusals?.length))
+  sameShape([rows, none, unread, refused], [B.adminRows('admin')])
 })
 
 

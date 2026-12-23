@@ -639,6 +639,7 @@ export type SlicePeer = {
     vendor?: string | null
     submittedAt: string
     status: RequestStatus | string
+    reviewed?: boolean // with approved: whether a review step decided
     sentBack?: boolean
     decidedAt?: string | null
     reasons?: string[]

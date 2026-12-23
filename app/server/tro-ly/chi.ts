@@ -46,7 +46,7 @@ export function goiYChi({ soTien, budget, gia = [], lyDo = [] }: {
     const diff = Math.round(((soTien! - mid) / mid) * 1000) / 1000
     const muc: GoiYMuc = diff >= T.priceBlock ? 'chan' : diff >= T.priceWarn ? 'luu-y' : 'ok'
     chips.push({ ma: 'gia', muc, nhan: muc === 'ok' ? `Giá như ${same.length} lần trước` : `Giá +${pct(diff)} so với ${same.length} lần trước`,
-      canCu: [{ fact: `trung vị ${gon(mid)} của ${same.length} khoản cùng loại đã duyệt` }] })
+      canCu: [{ fact: `trung vị ${gon(mid)} của ${same.length} khoản cùng loại đã hoàn thành` }] })
     giaOut = { diem: [...same].sort((a, b) => a - b), trungVi: mid, khoanNay: soTien!, chenh: diff }
   }
   if (budget?.headThreshold! > 0 && Number.isFinite(soTien) && soTien! > 0) {

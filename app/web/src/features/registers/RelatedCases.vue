@@ -29,7 +29,7 @@ async function load() {
   catch (e) { error.value = (e as Error).message }
 }
 onMounted(load)
-const tone = (c: LinkedCase): Tone => !c.endedAt ? 'current' : c.status === 'Đã duyệt' ? 'good' : c.status === 'Từ chối' ? 'bad' : 'neutral'
+const tone = (c: LinkedCase): Tone => !c.endedAt ? 'current' : c.status === 'Đã duyệt' || c.status === 'Hoàn thành' ? 'good' : c.status === 'Từ chối' ? 'bad' : 'neutral'
 </script>
 
 <template>

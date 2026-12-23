@@ -20,9 +20,9 @@ const SIMILAR = { search: 'semantic', items: [{ key: 'Request:pi:b6', label: 'T�
 
 test('only the two pages, a task id and a known period are taken from the query', () => {
   assert.deepEqual(trangOf({ trang: 'ho-so', id: ID }), { loai: 'ho-so', id: ID })
-  assert.deepEqual(trangOf({ trang: 'tong-quan', ky: '30' }), { loai: 'tong-quan', ky: 30 })
+  assert.deepEqual(trangOf({ trang: 'tong-quan', ky: 30 }), { loai: 'tong-quan', ky: 30 })
   assert.equal(trangOf({ trang: 'ho-so', id: '../admin' }), null)
-  assert.equal(trangOf({ trang: 'tong-quan', ky: '45' }), null)
+  assert.equal(trangOf({ trang: 'tong-quan', ky: 45 }), null)
   assert.equal(trangOf({ trang: 'ban-sao', id: ID }), null)
   assert.equal(trangOf({ trang: ['ho-so'], id: ID }), null)
   assert.equal(trangOf(undefined), null)
@@ -69,7 +69,7 @@ test('Tổng quan: the figures with how they are computed, the quotas, the proce
     cards: [{ id: 'finished', label: 'Hồ sơ kết thúc trong kỳ', value: 48, trend: { prev: 0 } }],
     explain: { finished: 'Số hồ sơ … kết thúc trong kỳ.', 'quota.used': 'Tổng tiền các phiếu phê duyệt …', 'process.avgHours': 'Trung bình số giờ …' },
     quotas: [{ code: 'mkt', unit: 'Phòng Marketing', used: 556_562_000, limit: 600e6, left: 43_438_000 }],
-    table: [{ key: 'mua-sam', name: 'Đề nghị mua sắm', running: 3, approved: 18, rejected: 4, avgHours: 15, aiWarnRate: 40 }],
+    table: [{ key: 'mua-sam', name: 'Đề nghị mua sắm', running: 3, completed: 20, approved: 18, rejected: 4, approvalRate: 82, avgHours: 15, aiWarnRate: 40 }],
     chart: { kind: 'lines', labels: ['2026-11-09', '2026-11-10'], series: [{ id: 'incoming', label: 'Hồ sơ đến', values: [2, 1] }, { id: 'finished', label: 'Kết thúc', values: [1, 1] }] } }
   const banTin: BulletinResponseLike = { the: [{ key: 'budgetRunOut:mkt:2026', muc: 'chan', so: 14, nhanSo: 'ngày nữa hết ngân sách', ketLuan: 'Phòng Marketing hết ngân sách trước cuối năm', chiTiet: 'Với tốc độ chi …' }] }
   const by = Object.fromEntries(factsTongQuan({ overview, banTin, ky: 30 }).map((f) => [f.id, f]))
@@ -77,7 +77,7 @@ test('Tổng quan: the figures with how they are computed, the quotas, the proce
   assert.equal(by['trang:so-lieu:finished'].cho, 'so-lieu-finished')
   assert.ok(by['trang:dinh-muc:mkt'].chiTiet.includes('Còn lại: 43.438.000 đ'))
   assert.equal(by['trang:dinh-muc:mkt'].cho, 'dinh-muc-mkt')
-  assert.ok(by['trang:quy-trinh:mua-sam'].chiTiet.includes('Tỷ lệ duyệt: 82%'))
+  for (const s of ['Hoàn thành trong kỳ: 20', 'Trong đó đã duyệt: 18', 'Tỷ lệ duyệt: 82%']) assert.ok(by['trang:quy-trinh:mua-sam'].chiTiet.includes(s), s)
   assert.equal(by['trang:quy-trinh:mua-sam'].cho, 'quy-trinh-mua-sam')
   assert.deepEqual(by['trang:luu-luong'].chiTiet, ['Hồ sơ đến: 3', 'Kết thúc: 2'])
   assert.equal(by['trang:the:budgetRunOut:mkt:2026'].cho, 'the-budgetRunOut:mkt:2026')
@@ -139,9 +139,9 @@ test('the inbox is a page; the previous turn is taken only when well formed and 
   const { truocOf } = await import('../ngu-canh.ts')
   assert.deepEqual(trangOf({ trang: 'hop-viec' }), { loai: 'hop-viec' })
   const ok = { cau: 'a', traLoi: 'b', hoiLai: { cau: 'c', can: 'don_vi' } }
-  assert.deepEqual(truocOf({ truoc: JSON.stringify(ok) }), ok)
-  assert.deepEqual(truocOf({ truoc: JSON.stringify({ cau: 'a', traLoi: 'b', x: 1 }) }), { cau: 'a', traLoi: 'b' })
-  for (const bad of ['{', JSON.stringify({ cau: 1, traLoi: 'b' }), JSON.stringify({ cau: 'a', traLoi: 'b'.repeat(800) }), JSON.stringify({ cau: 'a', traLoi: 'b', hoiLai: { cau: 'c', can: 'la' } }), ['x']])
+  assert.deepEqual(truocOf({ truoc: ok }), ok)
+  assert.deepEqual(truocOf({ truoc: { cau: 'a', traLoi: 'b', x: 1 } }), { cau: 'a', traLoi: 'b' })
+  for (const bad of ['{', null, { cau: 1, traLoi: 'b' }, { cau: 'a', traLoi: 'b'.repeat(800) }, { cau: 'a', traLoi: 'b', hoiLai: null }, { cau: 'a', traLoi: 'b', hoiLai: { cau: 'c', can: 'la' } }, ['x']])
     assert.equal(truocOf({ truoc: bad }), null)
   assert.equal(truocOf({}), null)
 })

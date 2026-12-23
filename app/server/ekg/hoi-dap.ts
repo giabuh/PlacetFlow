@@ -9,7 +9,7 @@ import { orDown } from './gateway-errors.ts'
 import { foldName } from './concepts.ts'
 import { chaoHoi, hieuNhanh, huongDan, kieuTongHopDonVi, mineOf, ngoaiDuLieu, traLoiTrang, vietSoSanhDonVi, vietTongHop, vietTraLoi } from './duong-tat.ts'
 import { vnToday } from './dates.ts'
-import { budgetRunOutLines, compareRunOut, day, vnd } from './format.ts'
+import { STATUS_LABEL, budgetRunOutLines, compareRunOut, day, statusWord, vnd } from './format.ts'
 import { numbersOf } from './narrate.ts'
 import { cacSoTien } from '../tro-ly/so-tien.ts'
 import { goiYChi } from '../tro-ly/chi.ts'
@@ -50,7 +50,6 @@ import type {
 
 export const GRAPH_DOWN = 'Chưa tra cứu được đồ thị, hãy thử lại sau'
 export const NOT_FOUND = 'Không có dữ liệu này hoặc bạn không được xem'
-export const STATUS_LABEL: Record<string, string> = { approved: 'Đã duyệt', rejected: 'Bị từ chối', pending: 'Đang chờ', returned: 'Phải bổ sung', other: 'Không thành' }
 const KIND_LABEL: Record<string, string> = { Request: 'Đề nghị', Budget: 'Ngân sách', Vendor: 'Nhà cung cấp', Unit: 'Đơn vị', Category: 'Loại chi', Process: 'Quy trình',
   TongHop: 'Tổng hợp', LyDo: 'Lý do', Decision: 'Quyết định', Document: 'Phiếu', Step: 'Bước', Organization: 'Tổ chức' }
 const kindLabel = (kind: string): string => KIND_LABEL[kind] ?? kind
@@ -130,6 +129,7 @@ const ANSWER_SYSTEM = 'Bạn trả lời câu hỏi của người dùng bằng 
   + 'Khi kể từ hai hồ sơ, đơn vị hay lý do trở lên, viết một câu dẫn kết thúc bằng dấu hai chấm, rồi mỗi mục một dòng riêng bắt đầu bằng "• ". '
   + 'Mỗi câu nêu một dữ kiện phải có id của dữ kiện đó trong trich_dan; không viết id vào câu trả lời. '
   + 'Giữ nguyên mọi con số, số tiền và ngày như được viết, không tự tính ra số mới. '
+  + 'Trạng thái "Hoàn thành" là đề nghị đã xong mà không rõ có ai duyệt: giữ đúng từ đó, không viết thành "đã duyệt". '
   + 'Khi so sánh hai kỳ hay hai nhóm, nêu số của từng bên và bên nào nhiều hơn, không tính hiệu số hay phần trăm. '
   + 'Nếu các dữ kiện không trả lời được câu hỏi, nói rõ như vậy và đặt du_du_lieu là false. '
   + 'Khi dữ kiện có "Lưu ý phạm vi", câu trả lời PHẢI nêu rõ giới hạn phạm vi (mở đầu bằng "Trong các hồ sơ anh/chị được xem, ..."). '
@@ -280,7 +280,7 @@ function linesOf(kind: string, label: unknown, p: Record<string, unknown> | null
     ...line('Loại chi', p.category && (cat.names.category.get(p.category as string) ?? p.category)),
     ...line('Nhà cung cấp', p.vendor ? cat.names.vendor.get(p.vendor as string) ?? vendorLabel(p.vendorName, p.vendor) : p.vendorName && vendorLabel(p.vendorName)),
     ...line('Ngày gửi', isDate(p.submittedAt) && day(p.submittedAt)),
-    ...line('Trạng thái', STATUS_LABEL[p.status as string]),
+    ...line('Trạng thái', statusWord(p)),
     ...line('Ngày quyết định', isDate(p.decidedAt) && day(p.decidedAt)),
     ...line('Tiêu đề', short(p.title)),
     ...line('Lý do', Array.isArray(p.reasons) && short(p.reasons.filter((r) => typeof r === 'string').join('; '))),
@@ -767,8 +767,8 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       chi.donVi && named(stepOf({ cong_cu: 'ngan_sach', don_vi: chi.donVi }, cat), `Ngân sách của ${chi.donViTen}`),
       // With a category, the latest approved ones of it whatever their wording (the old spending book names no item); else by words.
       chi.loaiChi
-        ? { ...named(stepOf({ cong_cu: 'tim_ho_so', loai_chi: chi.loaiChi, trang_thai: 'da-duyet' }, cat) as Extract<CheckedStep, { tool: 'tim_ho_so' }> | null, `Các lần chi ${chi.loaiChiTen} đã duyệt`)!, moiNhat: true }
-        : named(stepOf({ cong_cu: 'tim_ho_so', tu_khoa: chi.moTa, trang_thai: 'da-duyet' }, cat), `Các lần chi "${keywordLine(chi.moTa) || chi.moTa}" đã duyệt`),
+        ? { ...named(stepOf({ cong_cu: 'tim_ho_so', loai_chi: chi.loaiChi, trang_thai: 'da-duyet' }, cat) as Extract<CheckedStep, { tool: 'tim_ho_so' }> | null, `Các lần chi ${chi.loaiChiTen} đã hoàn thành`)!, moiNhat: true }
+        : named(stepOf({ cong_cu: 'tim_ho_so', tu_khoa: chi.moTa, trang_thai: 'da-duyet' }, cat), `Các lần chi "${keywordLine(chi.moTa) || chi.moTa}" đã hoàn thành`),
       named(stepOf({ cong_cu: 'ly_do', ...(chi.loaiChi ? { loai_chi: chi.loaiChi } : { tu_khoa: chi.moTa }) }, cat), 'Vì sao đề nghị loại này hay bị trả'),
     ].filter(Boolean as unknown as (s: CheckedStep | null | '' | false | undefined) => s is CheckedStep)
   }
@@ -995,7 +995,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         const g = chiOut.goiY
         // The chips themselves are drawn under the answer (GoiYTroLy.vue); the text is the verdict.
         const text = g.chips.length ? `${g.ketLuan}.`
-          : `Chưa đủ dữ liệu để đánh giá khoản chi này${chi!.donVi ? '' : ' (chưa rõ đơn vị chịu chi)'}: chưa có lần chi tương tự đã duyệt để so.`
+          : `Chưa đủ dữ liệu để đánh giá khoản chi này${chi!.donVi ? '' : ' (chưa rõ đơn vị chịu chi)'}: chưa có lần chi tương tự đã hoàn thành để so.`
         const ids = [...(byId.has('danh-gia') ? ['danh-gia'] : []), ...ran.flatMap((r) => (r.facts ?? []).slice(0, 2).map((f) => f.id))]
         return done({ answer: { text, by: 'tra-thang' }, citations: [...new Set(ids)].map((id) => pageCho(byId.get(id))).filter(Boolean as unknown as (f: HoiDapFact | undefined) => f is HoiDapFact).map(citation), steps, search })
       }
@@ -1108,10 +1108,10 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
 
     async similar(user, requestKey): Promise<HoiDapSimilarResponse> {
       if (!semantic) return { items: [], search: 'off' }
-      const rows = ((await rpc(user, 'ekg_hoi_tuong_tu', { key: requestKey, limit: 3 })) as Array<{ key: string; label: string; similarity: unknown; props?: { amount?: number | null; status?: string | null; submittedAt?: string | null } | null }> | null) ?? []
+      const rows = ((await rpc(user, 'ekg_hoi_tuong_tu', { key: requestKey, limit: 3 })) as Array<{ key: string; label: string; similarity: unknown; props?: { amount?: number | null; status?: string | null; reviewed?: boolean; submittedAt?: string | null } | null }> | null) ?? []
       return {
         items: rows.filter((r) => Number(r.similarity) >= 0.5).map((r) => ({ key: r.key, label: r.label, amount: r.props?.amount ?? null,
-          status: r.props?.status ?? null, statusLabel: STATUS_LABEL[r.props?.status as string] ?? null, submittedAt: r.props?.submittedAt ?? null,
+          status: r.props?.status ?? null, statusLabel: statusWord(r.props) ?? null, submittedAt: r.props?.submittedAt ?? null,
           similarity: Math.round(Number(r.similarity) * 100) / 100 })),
         search: 'semantic',
       }

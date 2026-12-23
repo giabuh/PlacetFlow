@@ -99,7 +99,7 @@ test('the old ledger becomes requests and decisions, read like live ones', () =>
   assert.equal(a.scope, 'process:mua-sam')
   assert.equal(a.valid_from, '2025-11-25T00:00:00+07:00')
   assert.deepEqual(a.props, { amount: 40000000, unit: 'mkt', year: 2025, submitter: 'nv.mkt', process: 'mua-sam', category: 'phan-mem',
-    vendor: 'Vendor:mst:9900100001', vendorName: null, submittedAt: '2025-11-25', status: 'approved', sentBack: false, decidedAt: '2025-11-25', reasons: [], title: '' })
+    vendor: 'Vendor:mst:9900100001', vendorName: null, submittedAt: '2025-11-25', status: 'approved', reviewed: true, sentBack: false, decidedAt: '2025-11-25', reasons: [], title: '' })
   const b = nodeOf(g, 'Request:import:SC-0002')
   assert.deepEqual([b.props.status, b.props.vendor, b.props.vendorName, b.props.reasons], ['rejected', null, 'Phan mem Van Khe', ['Thiếu báo giá']])
   assert.ok(g.edges.some((e) => e.src === 'Decision:import:SC-0002' && e.dst === 'Request:import:SC-0002' && e.kind === 'on'))
@@ -119,6 +119,19 @@ test('live requests: pending at a step, approved once its slip is issued, not on
   for (const documents of [[old, again], [again, old]]) {
     assert.equal(nodeOf(project(rows({ documents, revoked: [old.id] })), 'Request:pi:pi-2').props.status, 'approved')
   }
+})
+
+test('a request says whether a review step decided, next to the status its budget is counted by', () => {
+  const source = rows()
+  const of = (trail: string | undefined) => {
+    const g = project({ ...source, instances: source.instances.map((h) => h.id !== 'pi-2' ? h : { ...h, variables: [...h.variables!.filter((v) => v.name !== 'approvalTrail'), ...(trail ? [{ name: 'approvalTrail', value: trail }] : [])] }) })
+    const { status, reviewed } = nodeOf(g, 'Request:pi:pi-2').props
+    return [status, reviewed]
+  }
+  assert.deepEqual(of('[{"step":"Duyệt","by":"tp.mkt","decision":"duyet"}]'), ['approved', true])
+  assert.deepEqual(of('[{"step":"Duyệt","by":"tp.mkt","decision":"bo-sung"}]'), ['approved', false])
+  assert.deepEqual(of(undefined), ['approved', false], 'finished with nobody asked: the money is spent all the same')
+  assert.ok(!Object.hasOwn(nodeOf(project(source), 'Request:pi:pi-1').props, 'reviewed'), 'an open one has nothing to say')
 })
 
 test('a trail entry without a time does not fail the projection', () => {

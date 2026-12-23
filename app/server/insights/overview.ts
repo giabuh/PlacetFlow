@@ -103,12 +103,12 @@ type Figure = {
 type ProcessFigureData = {
   key: string
   name: string
-  lists: { running: OverviewInstance[]; approved: OverviewInstance[]; rejected: OverviewInstance[] }
+  lists: { running: OverviewInstance[]; completed: OverviewInstance[]; approved: OverviewInstance[]; rejected: OverviewInstance[] }
   timed: OverviewInstance[]
   hoursOf: Map<OverviewInstance, number>
   warned: OverviewInstance[]
   started: OverviewInstance[]
-  values: { running: number; approved: number; rejected: number; avgHours: number | null; aiWarnRate: number | null }
+  values: { running: number; completed: number; approved: number; rejected: number; approvalRate: number | null; avgHours: number | null; aiWarnRate: number | null }
 }
 
 // Every figure of the overview with the records it counts (spec 7): summarize shows the counts, lineageOf one figure
@@ -184,7 +184,7 @@ function figures(input: OverviewInput) {
     throw new Error(`Unknown overview view: ${view}`)
   }
 
-  // Approved and rejected count by end time (spec §9.3); running is the current number.
+  // Results count by end time (spec §9.3); running is the current number. A case nobody had to approve is completed, not approved.
   const perProcess: ProcessFigureData[] = processes.map((p) => {
     const own = instances.filter((i) => i.processKey === p.key)
     const ended = own.filter((i) => inPeriod(i.endTime))
@@ -193,15 +193,19 @@ function figures(input: OverviewInput) {
     const hoursOf = new Map<OverviewInstance, number>(ended.map((i): [OverviewInstance, number] => [i, (msOf(i.endTime) - msOf(i.startTime)) / HOUR]).filter(([, h]) => Number.isFinite(h) && h >= 0))
     const timed = [...hoursOf.keys()]
     const warned = started.filter((i) => AI_WARNING.has(i.aiVerdict))
+    const completed = ended.filter((i) => outcomeOf(i.endActivityId) === 'approved')
     const lists = {
       running: own.filter(running),
-      approved: ended.filter((i) => outcomeOf(i.endActivityId) === 'approved'),
+      completed,
+      approved: completed.filter((i) => i.reviewed),
       rejected: ended.filter((i) => outcomeOf(i.endActivityId) === 'rejected'),
     }
+    const decided = lists.approved.length + count(lists.rejected, (i) => Boolean(i.reviewed))
     return {
       key: p.key, name: p.name, lists, timed, hoursOf, warned, started,
       values: {
-        running: lists.running.length, approved: lists.approved.length, rejected: lists.rejected.length,
+        running: lists.running.length, completed: completed.length, approved: lists.approved.length, rejected: lists.rejected.length,
+        approvalRate: decided ? Math.round((100 * lists.approved.length) / decided) : null,
         avgHours: timed.length ? Math.round((timed.reduce((a, i) => a + hoursOf.get(i)!, 0) / timed.length) * 10) / 10 : null,
         aiWarnRate: started.length ? Math.round((100 * warned.length) / started.length) : null,
       },
@@ -221,7 +225,7 @@ export function summarize(input: OverviewInput): OverviewResponse {
   const q = (key: TermKey): string => t(terms, key)
   const explain = Object.fromEntries([
     ...cards.map((c) => c.id),
-    ...(view === 'requester' ? [] : ['process.running', 'process.approved', 'process.rejected', 'process.avgHours', 'process.aiWarnRate']),
+    ...(view === 'requester' ? [] : ['process.running', 'process.completed', 'process.approved', 'process.rejected', 'process.avgHours', 'process.aiWarnRate']),
     ...(view === 'leader' ? ['quota.used'] : []),
   ].filter((id) => RULES[id]).map((id) => [id, RULES[id](view, q)]))
 
@@ -273,14 +277,15 @@ const RULES: Record<string, (v: OverviewView, q: (key: TermKey) => string) => st
     : `Số ${q('vanBan')} của các ${q('quyTrinh')} trong phạm vi của bạn được cấp trong kỳ.`),
   stale: (v, q) => `Số việc duyệt của các ${q('quyTrinh')} trong phạm vi của bạn đã chờ hơn ${STALE_HOURS} giờ (3 ngày).`,
   'process.running': (v, q) => `Số ${q('hoSo')} chưa kết thúc của ${q('quyTrinh')} này, tính tại lúc xem.`,
-  'process.approved': (v, q) => `Số ${q('hoSo')} của ${q('quyTrinh')} này kết thúc ở nhánh duyệt trong kỳ.`,
+  'process.completed': (v, q) => `Số ${q('hoSo')} của ${q('quyTrinh')} này hoàn thành trong kỳ, có hoặc không qua bước duyệt; không tính ${q('hoSo')} bị từ chối hoặc đã hủy.`,
+  'process.approved': (v, q) => `Trong các ${q('hoSo')} của ${q('quyTrinh')} này hoàn thành trong kỳ, số ${q('hoSo')} đã được duyệt ở một bước duyệt.`,
   'process.rejected': (v, q) => `Số ${q('hoSo')} của ${q('quyTrinh')} này kết thúc ở nhánh từ chối trong kỳ.`,
   'process.avgHours': (v, q) => `Trung bình số giờ từ lúc gửi đến lúc kết thúc của các ${q('hoSo')} thuộc ${q('quyTrinh')} này kết thúc trong kỳ; bỏ các ${q('hoSo')} có thời gian âm.`,
   'process.aiWarnRate': (v, q) => `Tỷ lệ ${q('hoSo')} gửi trong kỳ của ${q('quyTrinh')} này mà AI đánh giá "Cần lưu ý" hoặc "Không đủ điều kiện".`,
   'quota.used': (v, q) => `Tổng tiền các phiếu phê duyệt còn hiệu lực cấp trong năm nay cho ${q('donVi')} này, cộng các dòng đã duyệt của sổ chi cũ cùng năm.`,
 }
 
-type ProcessMetricKey = 'running' | 'approved' | 'rejected' | 'avgHours' | 'aiWarnRate'
+type ProcessMetricKey = 'running' | 'completed' | 'approved' | 'rejected' | 'avgHours' | 'aiWarnRate'
 type ProcessFigureSpec = {
   label: string
   list: (p: ProcessFigureData) => OverviewInstance[]
@@ -291,6 +296,7 @@ type ProcessFigureSpec = {
 
 const PROCESS_FIGURES: Record<ProcessMetricKey, ProcessFigureSpec> = {
   running: { label: 'Đang chạy (hiện tại)', list: (p) => p.lists.running, at: (i) => i.startTime, period: false },
+  completed: { label: 'Hoàn thành trong kỳ', list: (p) => p.lists.completed, at: (i) => i.endTime, period: true },
   approved: { label: 'Đã duyệt trong kỳ', list: (p) => p.lists.approved, at: (i) => i.endTime, period: true },
   rejected: { label: 'Từ chối trong kỳ', list: (p) => p.lists.rejected, at: (i) => i.endTime, period: true },
   avgHours: { label: 'Xử lý trung bình trong kỳ', list: (p) => p.timed, at: (i) => i.endTime, period: true, unit: 'hours' },

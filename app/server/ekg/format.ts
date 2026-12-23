@@ -6,6 +6,12 @@ import type { BudgetRunOutInput, BudgetShares, BudgetSharesInput, ImpactLevel } 
 
 export const LEVELS: ImpactLevel[] = ['thap', 'trung-binh', 'cao', 'nghiem-trong']
 export const LEVEL_LABEL: Record<ImpactLevel, string> = { thap: 'Thấp', 'trung-binh': 'Trung bình', cao: 'Cao', 'nghiem-trong': 'Nghiêm trọng' }
+// How a request stands. approved means its money is spent, which also happens in a process nobody has to approve, so the word for a group
+// of them is the neutral one.
+export const STATUS_LABEL: Record<string, string> = { approved: 'Hoàn thành', rejected: 'Bị từ chối', pending: 'Đang chờ', returned: 'Phải bổ sung', other: 'Không thành' }
+// The word for one request. reviewed (project.ts) is missing on what was synced before it was kept: then nobody is said to have approved.
+export const statusWord = (p: { status?: unknown; reviewed?: unknown } | null | undefined): string | undefined =>
+  p?.status === 'approved' && p.reviewed === true ? 'Đã duyệt' : STATUS_LABEL[p?.status as string]
 export const highest = (levels: ReadonlyArray<ImpactLevel | null | undefined>): ImpactLevel | null =>
   levels.reduce<ImpactLevel | null>((top, l) => (l && (top === null || LEVELS.indexOf(l) > LEVELS.indexOf(top)) ? l : top), null)
 

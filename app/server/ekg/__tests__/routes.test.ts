@@ -289,7 +289,7 @@ test('the requester\'s own supplement step never seals', async (t) => {
 
 test('end to end: the assistant prepares a quick approval from the live inbox, and the confirmation seals its mark', async (t) => {
   const { state, call } = await harness(t)
-  const res = await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('duyệt giúp các hồ sơ hợp lệ dưới 50 triệu')}&trang=hop-viec`)
+  const res = await call('POST', '/api/tro-ly/suy-luan', { cau: 'duyệt giúp các hồ sơ hợp lệ dưới 50 triệu', trang: 'hop-viec' })
   const out = res.body.trim().split('\n\n').map((b) => b.split('\n')).find((l) => l[0] === 'event: ket-qua')!
   const card = JSON.parse(out[1].slice(6)).hanhDong as { muc: Array<{ id: string; soTien: number }>; xacNhan: { url: string; body: Record<string, unknown>; truongId: string }; troLy: Record<string, unknown> }
   assert.deepEqual(card.muc.map((m) => [m.id, m.soTien]), [['t1', 45_000_000]])

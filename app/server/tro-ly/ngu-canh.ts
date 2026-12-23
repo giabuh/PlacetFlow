@@ -19,11 +19,10 @@ export const CHO = {
   soLieu: (id: string) => `so-lieu-${id}`, dinhMuc: (code: string) => `dinh-muc-${code}`, luuLuong: 'luu-luong', quyTrinh: (key: string) => `quy-trinh-${key}`, the: (key: string) => `the-${key}`,
 }
 
-// A repeated parameter arrives as an array: only plain strings pass.
 export function trangOf(q: Record<string, unknown> | null | undefined): PageRef | null {
   if (q?.trang === 'hop-viec') return { loai: 'hop-viec' }
   if (q?.trang === 'ho-so' && typeof q.id === 'string' && TASK_ID.test(q.id)) return { loai: 'ho-so', id: q.id }
-  if (q?.trang === 'tong-quan' && typeof q.ky === 'string' && KY.includes(Number(q.ky))) return { loai: 'tong-quan', ky: Number(q.ky) }
+  if (q?.trang === 'tong-quan' && typeof q.ky === 'number' && KY.includes(q.ky)) return { loai: 'tong-quan', ky: q.ky }
   return null
 }
 
@@ -77,8 +76,6 @@ export function factsHoSo({ task, impact, similar }: { task: TaskDetail; impact?
 }
 
 const sum = (values: Array<number | string>): number => values.reduce<number>((a, b) => a + (Number(b) || 0), 0)
-// Same rounding as the overview's "Tỷ lệ duyệt" column.
-const rate = (r: { approved: number; rejected: number }): number | null => (r.approved + r.rejected > 0 ? Math.round((100 * r.approved) / (r.approved + r.rejected)) : null)
 
 export function factsTongQuan({ overview, banTin, nganSach, ky, today = vnToday() }: {
   overview: OverviewData
@@ -99,8 +96,8 @@ export function factsTongQuan({ overview, banTin, nganSach, ky, today = vnToday(
       ...(ns ? budgetRunOutLines({ ...ns, limit: q.limit, approved: q.used }, today) : []), how('quota.used')], CHO.dinhMuc(q.code)))
   }
   for (const r of overview.table ?? []) {
-    facts.push(fact(`trang:quy-trinh:${r.key}`, 'Theo quy trình', r.name, [`Đang chạy: ${r.running}`, `Đã duyệt trong kỳ: ${r.approved}`,
-      `Từ chối trong kỳ: ${r.rejected}`, rate(r) !== null && `Tỷ lệ duyệt: ${rate(r)}%`, Number.isFinite(r.avgHours) && `Xử lý trung bình: ${r.avgHours} giờ`,
+    facts.push(fact(`trang:quy-trinh:${r.key}`, 'Theo quy trình', r.name, [`Đang chạy: ${r.running}`, `Hoàn thành trong kỳ: ${r.completed}`, r.approved > 0 && `Trong đó đã duyệt: ${r.approved}`,
+      `Từ chối trong kỳ: ${r.rejected}`, r.approvalRate !== null && `Tỷ lệ duyệt: ${r.approvalRate}%`, Number.isFinite(r.avgHours) && `Xử lý trung bình: ${r.avgHours} giờ`,
       Number.isFinite(r.aiWarnRate) && `AI cảnh báo: ${r.aiWarnRate}%`, how('process.avgHours')], CHO.quyTrinh(r.key)))
   }
   if (overview.chart?.kind === 'lines') {
@@ -137,9 +134,7 @@ const CAN: readonly HoiLaiCan[] = ['don_vi', 'nam', 'quy_trinh', 'viec', 'truong
 const str = (s: unknown, max: number): s is string => typeof s === 'string' && s.length <= max
 // The previous turn of the asker's own talk: data for the plan, so only well-formed short strings pass.
 export function truocOf(q: Record<string, unknown> | null | undefined): PreviousTurn | null {
-  if (typeof q?.truoc !== 'string' || q.truoc.length > 1500) return null
-  let t: { cau?: unknown; traLoi?: unknown; hoiLai?: { cau?: unknown; can?: unknown } } | null
-  try { t = JSON.parse(q.truoc) } catch { return null }
+  const t = q?.truoc as { cau?: unknown; traLoi?: unknown; hoiLai?: { cau?: unknown; can?: unknown } | null } | null | undefined
   if (!str(t?.cau, 300) || !str(t!.traLoi, 700)) return null
   if (t!.hoiLai === undefined) return { cau: t!.cau, traLoi: t!.traLoi }
   if (!str(t!.hoiLai?.cau, 200) || !CAN.includes(t!.hoiLai!.can as HoiLaiCan)) return null
@@ -150,10 +145,8 @@ const DRAFT_KEY = /^[a-z0-9_-]{1,64}$/
 const FIELD_ID = /^[a-zA-Z0-9_-]{1,64}$/
 // The active draft of the asker's talk (Chặng 2): validated as plain primitives; permissions and form schema are always checked again on the server.
 export function nhapOf(q: Record<string, unknown> | null | undefined): ActiveDraftInput | null {
-  if (typeof q?.nhap !== 'string' || q.nhap.length > 3500) return null
-  let d: { key?: unknown; values?: unknown; cau?: unknown } | null
-  try { d = JSON.parse(q.nhap) } catch { return null }
-  if (!d || typeof d !== 'object' || Array.isArray(d) || !DRAFT_KEY.test(String(d.key ?? ''))) return null
+  const d = q?.nhap as { key?: unknown; values?: unknown; cau?: unknown } | null | undefined
+  if (!d || typeof d !== 'object' || Array.isArray(d) || JSON.stringify(d).length > 3500 || !DRAFT_KEY.test(String(d.key ?? ''))) return null
   const rawValues = d.values && typeof d.values === 'object' && !Array.isArray(d.values) ? d.values : {}
   const values: Record<string, string | number> = {}
   let count = 0

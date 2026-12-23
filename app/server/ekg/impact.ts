@@ -4,7 +4,7 @@
 // request's facts, the graph slice around it, who is looking and today's date in, the same answer out. Spec 2 adds an asset another department holds from the vendor and a key value the departments record differently.
 import { T } from './thresholds.ts'
 import { CONCEPT_LABEL, foldName } from './concepts.ts'
-import { highest, vnd, pct, day, month } from './format.ts'
+import { highest, vnd, pct, day, month, statusWord } from './format.ts'
 import { daysBetween, addDays } from './dates.ts'
 import type {
   ConflictSideInput,
@@ -35,7 +35,6 @@ export function conflictSides(c: ConflictSideInput): ConflictSides {
   const pair = named ? ` (“${c.masterSource}” và “${c.deviatingSource}”)` : ''
   return { same: true, between: `hai nguồn của ${c.master}${pair}`, fact: named ? `${c.masterSource} ≠ ${c.deviatingSource}` : `hai nguồn của ${c.master}` }
 }
-const STATUS: Record<string, string> = { pending: 'đang chờ', approved: 'đã duyệt', rejected: 'bị từ chối', returned: 'phải bổ sung', other: 'không thành' }
 const sum = (list: SlicePeer[]): number => list.reduce((s, p) => s + p.props.amount, 0)
 const median = (xs: number[]): number => {
   const s = [...xs].sort((a, b) => a - b)
@@ -154,7 +153,7 @@ export function impactOf({ request: r, slice, viewer, today }: {
   if (approvedSame.length >= T.p90Min) {
     const p90 = percentile(approvedSame.map((p) => p.props.amount), 0.9)
     if (r.amount > p90) {
-      add('precedent.highAmount', 'precedent', 'trung-binh', `Số tiền cao hơn 90% khoản cùng loại đã duyệt của ${unitName} trong 12 tháng (mức 90%: ${vnd(p90)}).`,
+      add('precedent.highAmount', 'precedent', 'trung-binh', `Số tiền cao hơn 90% khoản cùng loại đã hoàn thành của ${unitName} trong 12 tháng (mức 90%: ${vnd(p90)}).`,
         { p90, count: approvedSame.length }, atKind(`cao hơn ${vnd(p90)}`))
     }
   }
@@ -291,7 +290,7 @@ function graphOf(r: RequestFacts, slice: ImpactSlice, factors: ImpactFactor[], v
     const p = peerOf.get(key)
     if (!p) continue
     put(p.key, p.label, 2, p.key.startsWith('Request:import:') ? `Tài chính · sổ chi cũ · ${p.key.slice('Request:import:'.length)}` : 'Quy trình',
-      `${vnd(p.props.amount)} · ${day(p.props.submittedAt)} · ${STATUS[p.props.status] ?? ''}`)
+      `${vnd(p.props.amount)} · ${day(p.props.submittedAt)} · ${statusWord(p.props)?.toLowerCase() ?? ''}`)
     if (vendorKey && p.props.vendor === vendorKey) link(p.key, vendorKey, 'pays')
     else if (nodes.has(slice.budget?.key!) && p.props.unit === r.unit && p.props.year === r.year) link(p.key, slice.budget!.key, 'chargedTo')
     else if (slice.category && p.props.category === r.category) link(p.key, slice.category.key, 'inCategory')

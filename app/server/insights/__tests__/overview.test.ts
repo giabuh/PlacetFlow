@@ -116,7 +116,7 @@ test('summarize: no history in any view gives zeros, null trends and null averag
   const leader = summarize(input({ view: 'leader' })).chart!
   assert.deepEqual([leader.kind, leader.series.map((x) => x.id)], ['lines', ['incoming', 'finished']])
   assert.deepEqual(summarize(input({ view: 'leader', quotas: [] })).quotas, [])
-  assert.deepEqual(summarize(input({ view: 'admin' })).table, [{ key: 'p', name: 'Quy trình P', running: 0, approved: 0, rejected: 0, avgHours: null, aiWarnRate: null }])
+  assert.deepEqual(summarize(input({ view: 'admin' })).table, [{ key: 'p', name: 'Quy trình P', running: 0, completed: 0, approved: 0, rejected: 0, approvalRate: null, avgHours: null, aiWarnRate: null }])
 })
 
 test('summarize reviewer: own handling with trend, waiting tasks older than 3 days, daily lines', () => {
@@ -201,8 +201,8 @@ test('summarize leader: approved and rejected by end time, average hours, AI war
     view: 'leader', days: 30,
     processes: [{ key: 'p', name: 'Quy trình P' }, { key: 'q', name: 'Quy trình Q' }],
     instances: [
-      inst({ id: 'a', startTime: a, endTime: after(a, 10 * HOUR), endActivityId: 'end-approved', aiVerdict: 'can-luu-y' }),
-      inst({ id: 'b', startTime: b, endTime: after(b, 20 * HOUR), endActivityId: 'end-rejected', aiVerdict: 'hop-le' }),
+      inst({ id: 'a', startTime: a, endTime: after(a, 10 * HOUR), endActivityId: 'end-approved', reviewed: true, aiVerdict: 'can-luu-y' }),
+      inst({ id: 'b', startTime: b, endTime: after(b, 20 * HOUR), endActivityId: 'end-rejected', reviewed: true, aiVerdict: 'hop-le' }),
       inst({ id: 'c', startTime: ago(100 * DAY), aiVerdict: 'khong-du-dieu-kien' }),
       inst({ id: 'd', startTime: ago(41 * DAY), endTime: ago(40 * DAY), endActivityId: 'end-approved' }),
       ...['q1', 'q2', 'q3', 'q4'].map((id) => inst({ id, processKey: 'q', startTime: ago(80 * DAY) })),
@@ -226,8 +226,8 @@ test('summarize leader: approved and rejected by end time, average hours, AI war
   assert.equal(card(o, 'issued').value, 1)
   assert.deepEqual(card(o, 'issued').trend, { prev: 1, pct: 0 })
 
-  assert.deepEqual(o.table![0], { key: 'p', name: 'Quy trình P', running: 1, approved: 1, rejected: 1, avgHours: 15, aiWarnRate: 50 })
-  assert.deepEqual(o.table![1], { key: 'q', name: 'Quy trình Q', running: 4, approved: 0, rejected: 0, avgHours: null, aiWarnRate: null })
+  assert.deepEqual(o.table![0], { key: 'p', name: 'Quy trình P', running: 1, completed: 1, approved: 1, rejected: 1, approvalRate: 50, avgHours: 15, aiWarnRate: 50 })
+  assert.deepEqual(o.table![1], { key: 'q', name: 'Quy trình Q', running: 4, completed: 0, approved: 0, rejected: 0, approvalRate: null, avgHours: null, aiWarnRate: null })
   const per = (id: string) => o.chart!.series.find((x) => x.id === id)!.values.reduce((x, y) => x + y, 0)
   assert.deepEqual([o.chart!.kind, per('incoming'), per('finished')], ['lines', 2, 2], 'in the period: a and b arrived, a and b ended')
   assert.deepEqual(o.quotas![0], { code: 'Khoa Công nghệ thông tin', unit: 'Khoa Công nghệ thông tin', used: 30000000, limit: 100000000, left: 70000000 })
@@ -377,7 +377,7 @@ test('a request that ends before it starts (clock skew, bad import) is left out 
     inst({ id: 'a', startTime: after(end, -2 * HOUR), endTime: end, endActivityId: 'end-approved' }),
     inst({ id: 'b', startTime: after(end, 5 * HOUR), endTime: end, endActivityId: 'end-approved' }),
   ] }))
-  assert.equal(o.table![0].approved, 2)
+  assert.equal(o.table![0].completed, 2)
   assert.equal(o.table![0].avgHours, 2)
   const onlyNegative = summarize(input({ instances: [inst({ startTime: after(end, HOUR), endTime: end, endActivityId: 'end-rejected' })] }))
   assert.equal(onlyNegative.table![0].avgHours, null)
@@ -435,6 +435,20 @@ test('card labels follow the organization\'s words', () => {
   assert.ok(summarize(input({ view: 'leader', terms: words })).cards.some((c) => c.label === 'Phiếu đang chạy'))
 })
 
+test('a case nobody had to approve is completed, not approved, and gives no approval rate', () => {
+  const end = (id: string, processKey: string, endActivityId: string, reviewed: boolean) => inst({ id, processKey, startTime: ago(2 * DAY), endTime: ago(DAY), endActivityId, reviewed })
+  const inp = input({ processes: [{ key: 'p', name: 'P' }, { key: 'q', name: 'Q' }], instances: [
+    end('a', 'p', 'end-approved', false), end('b', 'p', 'end-approved', false), end('c', 'p', 'end-rejected', false),
+    end('d', 'q', 'end-approved', true), end('e', 'q', 'end-approved', true), end('f', 'q', 'end-approved', false), end('g', 'q', 'end-rejected', true),
+  ] })
+  const figures = (r: Record<string, unknown>) => [r.completed, r.approved, r.rejected, r.approvalRate]
+  assert.deepEqual(summarize(inp).table!.map(figures), [[2, 0, 1, null], [3, 2, 1, 67]])
+  const source = lineageOf(inp, 'process.completed', { process: 'q' })!
+  assert.equal(source.label, 'Q · Hoàn thành trong kỳ')
+  assert.deepEqual(source.members.map((m) => m.id).sort(), ['d', 'e', 'f'])
+  assert.deepEqual(lineageOf(inp, 'process.approved', { process: 'q' })!.members.map((m) => m.id).sort(), ['d', 'e'])
+})
+
 test('summarize counts end ids by pattern: end-approved-2 approved, end-rejected-2 rejected, end-other neither', () => {
   const a = ago(3 * DAY)
   const o = summarize(input({
@@ -442,7 +456,7 @@ test('summarize counts end ids by pattern: end-approved-2 approved, end-rejected
     instances: ['end-approved-2', 'end-rejected-2', 'end-other'].map((endActivityId, i) => inst({ id: `x${i}`, startTime: a, endTime: after(a, HOUR), endActivityId })),
   }))
   const row = o.table!.find((r) => r.key === 'p')!
-  assert.deepEqual([row.approved, row.rejected], [1, 1])
+  assert.deepEqual([row.completed, row.rejected], [1, 1])
 })
 
 // Spec 7: every figure of summarize opens into the records it counts, computed by the same code.
@@ -455,7 +469,7 @@ const rich = (view: OverviewView) => {
     processes: view === 'requester' ? [] : [{ key: 'p', name: 'Quy trình P' }, { key: 'q', name: 'Quy trình Q' }],
     instances: [
       inst({ id: 'run', title: null, startTime: a, trail: [row({ at: ago(2 * DAY) }), row({ by: 'khac', at: ago(DAY) })] }),
-      inst({ id: 'a', startTime: a, endTime: after(a, 20.5 * HOUR), endActivityId: 'end-approved', aiVerdict: 'can-luu-y', trail: [row({ at: ago(100 * DAY) })] }),
+      inst({ id: 'a', startTime: a, endTime: after(a, 20.5 * HOUR), endActivityId: 'end-approved', reviewed: true, aiVerdict: 'can-luu-y', trail: [row({ at: ago(100 * DAY) })] }),
       inst({ id: 'b', startTime: b, endTime: after(b, 10 * HOUR), endActivityId: 'end-rejected', aiVerdict: 'khong-du-dieu-kien' }),
       inst({ id: 'neg', startTime: b, endTime: ago(6 * DAY), endActivityId: 'end-approved', aiVerdict: 'hop-le' }),
       inst({ id: 'c', startTime: ago(2 * DAY), aiVerdict: 'hop-le' }),
@@ -475,7 +489,7 @@ const rich = (view: OverviewView) => {
     quotas: view === 'leader' ? [{ don_vi: 'hcth', han_muc: 10, da_duyet: 300, con_lai: -290 }] : null,
   })
 }
-const COLUMNS = ['running', 'approved', 'rejected', 'avgHours', 'aiWarnRate'] as const
+const COLUMNS = ['running', 'completed', 'approved', 'rejected', 'avgHours', 'aiWarnRate'] as const
 
 test('lineageOf: every card and table figure equals what summarize shows, with that many members', () => {
   for (const view of VIEWS) {

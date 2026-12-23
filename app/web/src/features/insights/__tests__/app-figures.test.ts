@@ -38,10 +38,10 @@ test('someone who follows no application is told what the board is for; a failur
 
 test('the overview opens the running cases of an application in its list, and keeps the source where the list would be shorter', async () => {
   const asked: string[] = []
-  const table = APPS.map(({ key, name }) => ({ key, name, running: 4, approved: 5, rejected: 1, avgHours: 1, aiWarnRate: 0 }))
+  const table = APPS.map(({ key, name }) => ({ key, name, running: 4, completed: 5, approved: 0, rejected: 1, approvalRate: null, avgHours: 1, aiWarnRate: 0 }))
   const page = await mountSfc('features/insights/Overview.vue', { apps: APPS, user: { name: 'An' }, provide: provide(),
     callApi: async (path: string) => { asked.push(path); return path === '/ban-tin' ? { the: [], syncedAt: null } : path.includes('nguon-goc')
-      ? { label: 'Đã duyệt', value: 5, unit: 'count', rule: 'Đếm.', sources: [], items: [], computedAt: '2026-12-01T00:00:00Z' } : { ...overview('lead', 30), table } } })
+      ? { label: 'Hoàn thành', value: 5, unit: 'count', rule: 'Đếm.', sources: [], items: [], computedAt: '2026-12-01T00:00:00Z' } : { ...overview('lead', 30), table } } })
   assert.ok(page.find((p) => p.href === '#/ung-dung/nhap-kho?buoc=dang-mo'))
   assert.equal(page.find((p) => p.href === '#/ung-dung/cap-phat?buoc=dang-mo'), null)
   assert.equal(page.need('quy-trinh-cap-phat').props.href, '#/ung-dung/cap-phat')
@@ -50,6 +50,6 @@ test('the overview opens the running cases of an application in its list, and ke
   assert.ok(asked.some((p) => p.includes('so=process.running') && p.includes('quyTrinh=cap-phat')))
   // Results are counted in the period, the list holds them all: the dialog explains the figure and links to the longer list.
   assert.equal(page.el('nguon-danh-sach'), null)
-  await press('Nguồn của Đã duyệt, Nhập kho: 5')
+  await press('Nguồn của Hoàn thành, Nhập kho: 5')
   assert.equal(page.need('nguon-danh-sach').props.href, '#/ung-dung/nhap-kho?buoc=approved')
 })

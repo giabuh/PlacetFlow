@@ -136,9 +136,10 @@ test('activity feed groups consecutive ago() strings, maps icons & text, keeps <
 test('process table merges approval columns into 2-color bar + ✓/✕ source links, folds zero-activity rows, and has 3-line phone rows', async () => {
   const base = overview('lead', 30)
   const table = [
-    { key: 'duyet-to-trinh', name: 'Duyệt tờ trình', running: 4, approved: 5, rejected: 2, avgHours: 0.04, aiWarnRate: 91 },
-    { key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần', running: 0, approved: 0, rejected: 0, avgHours: null, aiWarnRate: null },
-    { key: 'de-nghi-khac', name: 'Đề nghị hành chính khác', running: 0, approved: 0, rejected: 0, avgHours: null, aiWarnRate: null },
+    { key: 'duyet-to-trinh', name: 'Duyệt tờ trình', running: 4, completed: 6, approved: 5, rejected: 2, approvalRate: 71, avgHours: 0.04, aiWarnRate: 91 },
+    { key: 'nhap-kho', name: 'Nhập kho', running: 1, completed: 3, approved: 0, rejected: 0, approvalRate: null, avgHours: 2, aiWarnRate: null },
+    { key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần', running: 0, completed: 0, approved: 0, rejected: 0, approvalRate: null, avgHours: null, aiWarnRate: null },
+    { key: 'de-nghi-khac', name: 'Đề nghị hành chính khác', running: 0, completed: 0, approved: 0, rejected: 0, approvalRate: null, avgHours: null, aiWarnRate: null },
   ]
   const html = await renderSfc(
     'features/insights/Overview.vue',
@@ -153,7 +154,12 @@ test('process table merges approval columns into 2-color bar + ✓/✕ source li
   assert.doesNotMatch(html, />Từ chối</)
   assert.match(html, /title="Tỷ lệ duyệt 71%"/)
   assert.match(html, /aria-label="Nguồn của Đã duyệt, Duyệt tờ trình: 5"/)
+  assert.match(html, /aria-label="Nguồn của Hoàn thành, Duyệt tờ trình: 6"/)
   assert.match(html, /aria-label="Nguồn của Từ chối, Duyệt tờ trình: 2"/)
+  // Nobody approves in this application: a dash with its reason, and no figure named approval.
+  assert.match(html, /aria-label="Nguồn của Hoàn thành, Nhập kho: 3"/)
+  assert.doesNotMatch(html, /Nguồn của Đã duyệt, Nhập kho/)
+  assert.match(html, /title="Không có tỷ lệ duyệt: [^"]+"[^>]*><span aria-hidden="true">—<\/span><span class="sr-only">Không có tỷ lệ duyệt/)
   assert.match(html, /▸ 2 quy trình chưa có hồ sơ trong kỳ/)
   // Zero rows stay hidden initially.
   assert.match(html, /id="quy-trinh-trong-ban"[^>]*hidden/)

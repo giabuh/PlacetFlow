@@ -976,12 +976,12 @@ function requesterActivity() {
 // The BFF's `explain`: one sentence per figure on that view (server/insights/overview.ts summarize).
 export function overview(who: string, days: OverviewDays, empty = false) {
   const o = overviewBody(who, days, empty)
-  const ids = [...o.cards.map((c) => c.id), ...(o.view === 'requester' ? [] : ['process.running', 'process.approved', 'process.rejected', 'process.avgHours', 'process.aiWarnRate']),
+  const ids = [...o.cards.map((c) => c.id), ...(o.view === 'requester' ? [] : ['process.running', 'process.completed', 'process.approved', 'process.rejected', 'process.avgHours', 'process.aiWarnRate']),
     ...(o.view === 'leader' ? ['quota.used'] : [])]
   return { ...o, explain: Object.fromEntries(ids.map((id) => [id, 'Đếm các mục thuộc phạm vi của bạn theo điều kiện của số liệu này.'])) }
 }
 
-type MockOverviewTableRow = { key: string; name: string; running: number; approved: number; rejected: number; avgHours: number | null; aiWarnRate: number | null }
+type MockOverviewTableRow = { key: string; name: string; running: number; completed: number; approved: number; rejected: number; approvalRate: number | null; avgHours: number | null; aiWarnRate: number | null }
 type MockOverviewChart = { kind: 'lines'; labels: string[]; series: { id: string; label: string; values: number[] }[] }
 type MockOverviewProgress = { processInstanceId: string; title: string; process: string; current: string | null; at: number | null; of: number | null }
 type MockOverviewQuota = { code: string; unit: string; used: number; limit: number; left: number }
@@ -1000,7 +1000,8 @@ function overviewBody(who: string, days: OverviewDays, empty: boolean) {
   const activity = empty ? [] : view === 'requester' ? requesterActivity() : scopedActivity(scope)
   const table: MockOverviewTableRow[] = scope.map((key) => {
     const [running, approved, rejected, avgHours, aiWarnRate] = PER_PROCESS[key]
-    return { key, name: NAME[key], running: now(running), approved: period(approved), rejected: period(rejected), avgHours: empty ? null : avgHours, aiWarnRate: empty ? null : aiWarnRate }
+    const [yes, no] = [period(approved), period(rejected)]
+    return { key, name: NAME[key], running: now(running), completed: yes, approved: yes, rejected: no, approvalRate: yes + no ? Math.round((100 * yes) / (yes + no)) : null, avgHours: empty ? null : avgHours, aiWarnRate: empty ? null : aiWarnRate }
   })
   // Leader and admin: requests arriving and ending per day, as the BFF answers.
   const flow = (): MockOverviewChart => {
@@ -1076,7 +1077,7 @@ const RULES: Record<string, string> = {
   percent: 'Tỷ lệ các mục có cảnh báo của AI trên các mục đang chạy.',
   vnd: 'Tổng các phiếu phê duyệt còn hiệu lực và sổ chi cũ của đơn vị trong năm nay.',
 }
-const COLUMN: Record<string, string> = { running: 'Đang chạy (hiện tại)', approved: 'Đã duyệt trong kỳ', rejected: 'Từ chối trong kỳ', avgHours: 'Xử lý trung bình trong kỳ', aiWarnRate: 'AI cảnh báo trong kỳ' }
+const COLUMN: Record<string, string> = { running: 'Đang chạy (hiện tại)', completed: 'Hoàn thành trong kỳ', approved: 'Đã duyệt trong kỳ', rejected: 'Từ chối trong kỳ', avgHours: 'Xử lý trung bình trong kỳ', aiWarnRate: 'AI cảnh báo trong kỳ' }
 const NOW = new Set(['running', 'supplement', 'validDocs', 'waiting', 'quick', 'stale', 'process.running', 'quota.used'])
 const staleNote = (t: MockTask): string | null => (Date.parse(t.createTime) < Date.now() - 72 * 3600e3 ? 'quá 3 ngày' : null)
 const KIND: Record<string, string> = { handled: 'quyetDinh', issued: 'vanBan', validDocs: 'vanBan' }
@@ -1762,16 +1763,16 @@ export const thayDoiPaths = (who: string, key: string, phienBan?: string | numbe
   }
 }
 
-// GET /api/tro-ly/suy-luan: the live reading of "Mua 5 laptop cho phòng Marketing khoảng 80 triệu", step by step, then the answer.
+// POST /api/tro-ly/suy-luan: the live reading of "Mua 5 laptop cho phòng Marketing khoảng 80 triệu", step by step, then the answer.
 export const suyLuanBuoc = () => [
   { ma: 'hieu', loai: 'hieu', trangThai: 'dang', nhan: 'Đọc câu hỏi' },
   { ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Bạn định chi tiền: kiểm tra trước khi gửi', chiTiet: 'laptop · 80.000.000 đ · Phòng Marketing',
     nut: [{ key: 'Unit:mkt', kind: 'Unit', nhan: 'Phòng Marketing' }] },
   { ma: 'buoc-1', loai: 'ngan_sach', trangThai: 'dang', nhan: 'Ngân sách của Phòng Marketing' },
-  { ma: 'buoc-2', loai: 'tim_ho_so', trangThai: 'dang', nhan: 'Các lần chi "laptop" đã duyệt' },
+  { ma: 'buoc-2', loai: 'tim_ho_so', trangThai: 'dang', nhan: 'Các lần chi "laptop" đã hoàn thành' },
   { ma: 'buoc-3', loai: 'ly_do', trangThai: 'dang', nhan: 'Vì sao đề nghị loại này hay bị trả' },
   { ma: 'buoc-1', loai: 'ngan_sach', trangThai: 'xong', nhan: 'Ngân sách của Phòng Marketing', chiTiet: '1 kết quả', nut: [{ key: 'Budget:mkt:2026', kind: 'Budget', nhan: 'Ngân sách Marketing 2026' }] },
-  { ma: 'buoc-2', loai: 'tim_ho_so', trangThai: 'xong', nhan: 'Các lần chi "laptop" đã duyệt', chiTiet: '3 kết quả', nut: [
+  { ma: 'buoc-2', loai: 'tim_ho_so', trangThai: 'xong', nhan: 'Các lần chi "laptop" đã hoàn thành', chiTiet: '3 kết quả', nut: [
     { key: 'Request:pi:lt-1', kind: 'Request', nhan: 'Laptop cho nhóm thiết kế' }, { key: 'Request:pi:lt-2', kind: 'Request', nhan: 'Laptop nhân viên mới' },
     { key: 'Request:pi:lt-3', kind: 'Request', nhan: 'Thay laptop hỏng' }] },
   { ma: 'buoc-3', loai: 'ly_do', trangThai: 'xong', nhan: 'Vì sao đề nghị loại này hay bị trả', chiTiet: '4 kết quả', nut: [{ key: 'ly-do:1', kind: 'TongHop', nhan: 'Thiếu báo giá so sánh' }] },
@@ -1789,14 +1790,14 @@ export const suyLuanKetQua = () => ({
   ],
   steps: [
     { tool: 'ngan_sach', label: 'Ngân sách của Phòng Marketing', count: 1 },
-    { tool: 'tim_ho_so', label: 'Các lần chi "laptop" đã duyệt', count: 3 },
+    { tool: 'tim_ho_so', label: 'Các lần chi "laptop" đã hoàn thành', count: 3 },
     { tool: 'ly_do', label: 'Vì sao đề nghị loại này hay bị trả', count: 4 },
   ],
   search: 'semantic',
   chi: { moTa: 'laptop', soTien: 80000000, donVi: 'mkt', loaiChi: null, donViTen: 'Phòng Marketing', loaiChiTen: null, goiY: {
     muc: 'luu-y', ketLuan: 'Gửi được, nhưng xem lại giá',
     chips: [
-      { ma: 'gia', muc: 'luu-y', nhan: 'Giá +13% so với 3 lần trước', canCu: [{ fact: 'trung vị 71 tr của 3 khoản cùng loại đã duyệt' }] },
+      { ma: 'gia', muc: 'luu-y', nhan: 'Giá +13% so với 3 lần trước', canCu: [{ fact: 'trung vị 71 tr của 3 khoản cùng loại đã hoàn thành' }] },
       { ma: 'ngan-sach', muc: 'luu-y', nhan: 'Ngân sách 72% sau khoản này', canCu: [{ fact: 'hạn mức 600 tr, đã dùng 350 tr' }] },
       { ma: 'ly-do', muc: 'luu-y', nhan: 'Hay bị trả vì: Thiếu báo giá so sánh', canCu: [{ fact: '4 đề nghị cùng loại' }] },
       { ma: 'tham-quyen', muc: 'ok', nhan: 'Trưởng phòng duyệt (≤ 100 tr)', canCu: [] },

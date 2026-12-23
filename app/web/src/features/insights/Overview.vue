@@ -16,6 +16,7 @@ import { itemTime, sourceQuery, sourceText, type SourceParams, type SourceText }
 import { routeOf } from '../../core/router.ts'
 import { appOf, listBehind, nounOf, type AppRef } from './app-lists.ts'
 import RunningFigure from './RunningFigure.vue'
+import ResultFigure from './ResultFigure.vue'
 import BanTinPanel from '../ekg/BanTinPanel.vue'
 import { askAssistant } from '../tro-ly/ask.ts'
 import { datTrang, roiTrang } from '../tro-ly/ngu-canh.ts'
@@ -300,11 +301,10 @@ const progressColumns = computed(() => [
 const stepOf = (p: OverviewProgressItem) => (Number.isFinite(p.at) && Number.isFinite(p.of) && p.of! > 0 ? `bước ${p.at}/${p.of}` : null)
 const openTrack = (id: string) => { if (id) navigate('track', { id }) }
 
-// By process: merge approval columns into one 2-colour bar + ✓ / ✕ source buttons; fold rows with all-zero activity.
-const rateOf = (r: OverviewTableRow) => (r.approved + r.rejected > 0 ? Math.round((100 * r.approved) / (r.approved + r.rejected)) : null)
+// By process: fold rows with all-zero activity.
 const percent = (n: number | null | undefined) => (Number.isFinite(n) ? `${number(n as number)}%` : '—')
 const appHref = (key: string) => (appOf(props.apps, key) ? routeOf('app', { key }) : undefined)
-const isZeroProcess = (r: OverviewTableRow) => r.running === 0 && r.approved === 0 && r.rejected === 0
+const isZeroProcess = (r: OverviewTableRow) => r.running === 0 && r.completed === 0 && r.rejected === 0
 const activeProcesses = computed(() => (data.value?.table ?? []).filter((r) => !isZeroProcess(r)))
 const zeroProcesses = computed(() => (data.value?.table ?? []).filter(isZeroProcess))
 
@@ -312,7 +312,7 @@ const zeroProcesses = computed(() => (data.value?.table ?? []).filter(isZeroProc
 const source = ref<SourceState | null>(null)
 // The results of a period are part of the application's list of all results.
 const sourceList = ref<{ href: string; text: string } | null>(null)
-const RESULTS: Record<string, [stage: string, words: string]> = { 'process.approved': ['approved', 'đã duyệt'], 'process.rejected': ['rejected', 'bị từ chối'] }
+const RESULTS: Record<string, [stage: string, words: string]> = { 'process.completed': ['approved', 'đã hoàn thành'], 'process.approved': ['approved', 'đã hoàn thành'], 'process.rejected': ['rejected', 'bị từ chối'] }
 let sourceToken = 0
 async function openSource(params: SourceParams, label: string) {
   const app = appOf(props.apps, params.quyTrinh ?? ''), result = RESULTS[params.so ?? '']
@@ -459,7 +459,7 @@ function onBulletinOpen(l: BulletinLink) {
         <UiPanel v-if="Array.isArray(data.table)" v-reveal class="rise-in min-w-0 lg:order-3"
           :class="hasQuotas ? 'lg:col-span-3' : 'lg:col-span-5'" :style="delay(300)" title="Theo ứng dụng">
           <template #actions>
-            <UiInfo id="quy-trinh-ghi-chu" :lines="['Đang chạy là số hiện tại; các cột khác tính trong kỳ.', 'Bấm vào số để xem danh sách hoặc nguồn.']" />
+            <UiInfo id="quy-trinh-ghi-chu" :lines="['Đang chạy là số hiện tại; các cột khác tính trong kỳ.', '✓ là hoàn thành, ✕ là từ chối. Thanh màu là tỷ lệ duyệt, chỉ tính trên kết quả đã qua bước duyệt.', 'Bấm vào số để xem danh sách hoặc nguồn.']" />
           </template>
           <p v-if="!data.table.length" class="py-6 text-center text-body text-fog">Bạn chưa phụ trách ứng dụng nào.<template v-if="data.view === 'admin'"><a :href="routeOf('canvas')" class="mt-2 block font-semibold text-blue-deep hover:underline">Tạo ứng dụng</a></template></p>
           <template v-else>
@@ -482,19 +482,7 @@ function onBulletinOpen(l: BulletinLink) {
                       <RunningFigure :row="row" :app="appOf(apps, row.key)" @source="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang chạy, ${row.name}`)" />
                     </td>
                     <td class="px-2.5 py-2.5 whitespace-nowrap">
-                      <div class="flex items-center gap-2.5">
-                        <div :title="rateOf(row) !== null ? `Tỷ lệ duyệt ${rateOf(row)}%` : 'Chưa có kết quả trong kỳ'"
-                          class="flex h-1.5 w-28 shrink-0 overflow-hidden rounded-pill"
-                          :class="rateOf(row) !== null ? 'bg-red' : 'bg-paper'" aria-hidden="true">
-                          <span v-if="rateOf(row) !== null" class="block h-full bg-green" :style="{ width: `${rateOf(row)}%` }" />
-                        </div>
-                        <button type="button" :aria-label="`Nguồn của Đã duyệt, ${row.name}: ${number(row.approved)}`"
-                          class="cursor-pointer font-semibold tabular-nums text-blue hover:underline"
-                          @click="openSource({ so: 'process.approved', quyTrinh: row.key }, `Đã duyệt, ${row.name}`)">{{ number(row.approved) }} <span aria-hidden="true">✓</span></button>
-                        <button type="button" :aria-label="`Nguồn của Từ chối, ${row.name}: ${number(row.rejected)}`"
-                          class="cursor-pointer font-semibold tabular-nums text-red hover:underline"
-                          @click="openSource({ so: 'process.rejected', quyTrinh: row.key }, `Từ chối, ${row.name}`)">{{ number(row.rejected) }} <span aria-hidden="true">✕</span></button>
-                      </div>
+                      <ResultFigure :row="row" @source="(figure, words) => openSource({ so: `process.${figure}`, quyTrinh: row.key }, `${words}, ${row.name}`)" />
                     </td>
                     <td class="px-2.5 py-2.5 whitespace-nowrap">
                       <button v-if="Number.isFinite(row.avgHours)" type="button" :aria-label="`Nguồn của Xử lý TB, ${row.name}: ${hours(row.avgHours)}`"
@@ -517,15 +505,7 @@ function onBulletinOpen(l: BulletinLink) {
                       <RunningFigure :row="row" :app="appOf(apps, row.key)" @source="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang chạy, ${row.name}`)" />
                     </td>
                     <td class="px-2.5 py-2.5 whitespace-nowrap">
-                      <div class="flex items-center gap-2.5">
-                        <div title="Chưa có kết quả trong kỳ" class="h-1.5 w-28 shrink-0 rounded-pill bg-paper" aria-hidden="true" />
-                        <button type="button" :aria-label="`Nguồn của Đã duyệt, ${row.name}: 0`"
-                          class="cursor-pointer font-semibold tabular-nums text-blue hover:underline"
-                          @click="openSource({ so: 'process.approved', quyTrinh: row.key }, `Đã duyệt, ${row.name}`)">0 <span aria-hidden="true">✓</span></button>
-                        <button type="button" :aria-label="`Nguồn của Từ chối, ${row.name}: 0`"
-                          class="cursor-pointer font-semibold tabular-nums text-red hover:underline"
-                          @click="openSource({ so: 'process.rejected', quyTrinh: row.key }, `Từ chối, ${row.name}`)">0 <span aria-hidden="true">✕</span></button>
-                      </div>
+                      <ResultFigure :row="row" @source="(figure, words) => openSource({ so: `process.${figure}`, quyTrinh: row.key }, `${words}, ${row.name}`)" />
                     </td>
                     <td class="px-2.5 py-2.5 whitespace-nowrap"><span class="text-fog">—</span></td>
                     <td class="py-2.5 pl-2.5 whitespace-nowrap"><span class="text-fog">—</span></td>
@@ -553,19 +533,7 @@ function onBulletinOpen(l: BulletinLink) {
                   <component :is="appOf(apps, row.key) ? 'a' : 'span'" :id="`quy-trinh-${row.key}`" class="min-w-0 text-charcoal wrap-anywhere" :href="appHref(row.key)">{{ row.name }}</component>
                   <RunningFigure :row="row" :app="appOf(apps, row.key)" words @source="openSource({ so: 'process.running', quyTrinh: row.key }, `Đang chạy, ${row.name}`)" />
                 </div>
-                <div class="flex items-center gap-2">
-                  <div :title="rateOf(row) !== null ? `Tỷ lệ duyệt ${rateOf(row)}%` : 'Chưa có kết quả trong kỳ'"
-                    class="flex h-1.5 min-w-0 flex-1 overflow-hidden rounded-pill"
-                    :class="rateOf(row) !== null ? 'bg-red' : 'bg-paper'" aria-hidden="true">
-                    <span v-if="rateOf(row) !== null" class="block h-full bg-green" :style="{ width: `${rateOf(row)}%` }" />
-                  </div>
-                  <button type="button" :aria-label="`Nguồn của Đã duyệt, ${row.name}: ${number(row.approved)}`"
-                    class="cursor-pointer font-semibold tabular-nums text-blue hover:underline"
-                    @click="openSource({ so: 'process.approved', quyTrinh: row.key }, `Đã duyệt, ${row.name}`)">{{ number(row.approved) }} <span aria-hidden="true">✓</span></button>
-                  <button type="button" :aria-label="`Nguồn của Từ chối, ${row.name}: ${number(row.rejected)}`"
-                    class="cursor-pointer font-semibold tabular-nums text-red hover:underline"
-                    @click="openSource({ so: 'process.rejected', quyTrinh: row.key }, `Từ chối, ${row.name}`)">{{ number(row.rejected) }} <span aria-hidden="true">✕</span></button>
-                </div>
+                <ResultFigure :row="row" @source="(figure, words) => openSource({ so: `process.${figure}`, quyTrinh: row.key }, `${words}, ${row.name}`)" />
                 <div class="flex flex-wrap items-baseline gap-x-1.5 text-micro text-fog">
                   <span>TB</span>
                   <button v-if="Number.isFinite(row.avgHours)" type="button" :aria-label="`Nguồn của Xử lý TB, ${row.name}: ${hours(row.avgHours)}`"

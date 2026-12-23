@@ -11,6 +11,7 @@ const messagesFor = ({ tasks, late, ...rest }: Omit<Parameters<typeof messagesOf
 const createNotifier = (opts: Omit<Parameters<typeof notifierWith>[0], 'shown'>) => notifierWith({ ...opts, shown: noRules })
 
 const url = 'http://dx'
+const DECIDED = JSON.stringify([{ step: 'Duyệt', by: 'tp', decision: 'duyet' }])
 const vars = (o: Record<string, unknown>) => Object.entries(o).map(([name, value]) => ({ name, value }))
 
 test('plain keeps typed text from formatting a post or mentioning everyone', () => {
@@ -45,7 +46,7 @@ test('messagesFor: a supplement and a one-person task are direct messages; the o
 
 test('messagesFor: a finished request tells its requester and replies in its threads', () => {
   const rows = messagesFor({ url, threads: new Map([['p5', ['ctsv']]]), ended: [
-    { id: 'p5', endActivityId: 'end-approved', variables: vars({ title: 'Đơn', initiator: 'sv1' }) },
+    { id: 'p5', endActivityId: 'end-approved', variables: vars({ title: 'Đơn', initiator: 'sv1', approvalTrail: DECIDED }) },
     { id: 'p6', endActivityId: 'end-rejected', variables: vars({ title: 'Đơn 2', initiator: 'sv2', comment: 'Thiếu @all giấy' }) },
   ] })
   assert.deepEqual(rows.map((r) => r.key), ['end:p5:dm:sv1', 'end:p5:ch:ctsv', 'end:p6:dm:sv2'])
@@ -56,11 +57,16 @@ test('messagesFor: a finished request tells its requester and replies in its thr
 
 test('messagesFor: any approved end counts as approved, any rejected end as rejected', () => {
   const rows = messagesFor({ url, threads: new Map(), ended: [
-    { id: 'p7', endActivityId: 'end-approved-2', variables: vars({ title: 'Đơn 3', initiator: 'sv3' }) },
+    { id: 'p7', endActivityId: 'end-approved-2', variables: vars({ title: 'Đơn 3', initiator: 'sv3', approvalTrail: DECIDED }) },
     { id: 'p8', endActivityId: 'end-rejected-2', variables: vars({ title: 'Đơn 4', initiator: 'sv4' }) },
   ] })
   assert.match(rows[0].message, /đã được duyệt/)
   assert.match(rows[1].message, /bị từ chối/)
+})
+
+test('messagesFor: a case nobody had to approve is finished, not approved', () => {
+  const rows = messagesFor({ url, threads: new Map([['p9', ['ctsv']]]), ended: [{ id: 'p9', endActivityId: 'end-approved', variables: vars({ title: 'Đơn 5', initiator: 'sv5' }) }] })
+  assert.deepEqual(rows.map((r) => r.message), ['Hồ sơ **Đơn 5** đã hoàn thành. [Xem hồ sơ](http://dx/#/de-nghi/p9)', 'Kết quả: Hoàn thành.'])
 })
 
 // A fake Mattermost and gateway that record what the notifier does.

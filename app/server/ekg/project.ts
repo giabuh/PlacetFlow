@@ -8,7 +8,7 @@ import { expenseConfig, requestFacts } from './expense.ts'
 import { candidatesOf, linkState } from './quy-che.ts'
 import { vnDate } from './dates.ts'
 import { day } from './format.ts'
-import { outcomeOf } from '../workflow/progress.ts'
+import { outcomeOf, reviewed } from '../workflow/progress.ts'
 import { keyOf } from '../workflow/system.ts'
 import { parseTrail, varsOf } from '../requests/instances.ts'
 import type {
@@ -181,7 +181,7 @@ export function project(rows: SourcesData & { orgName: string }): ProjectedGraph
     const source = { kind: 'import', ref: `tc_so_chi_cu:${h.ma}` }
     node(key, 'Request', `${categoryLabel(h.loai_chi) || 'Khoản chi'} · ${day(h.ngay)}`, scope, {
       amount: Number(h.so_tien), unit: h.don_vi, year: Number(h.ngay.slice(0, 4)), submitter: h.nguoi_gui, process, category: h.loai_chi || null,
-      vendor, vendorName: vendor ? null : raw || null, submittedAt: h.ngay, status: IMPORTED[h.ket_qua] ?? 'other', sentBack: h.ket_qua === 'bo-sung',
+      vendor, vendorName: vendor ? null : raw || null, submittedAt: h.ngay, status: IMPORTED[h.ket_qua] ?? 'other', ...(h.ket_qua === 'duyet' && { reviewed: true }), sentBack: h.ket_qua === 'bo-sung',
       decidedAt: h.ngay, reasons: h.ly_do ? [h.ly_do] : [], title: '',
     }, source, since)
     edge(key, people.who(h.nguoi_gui), 'submittedBy')
@@ -219,7 +219,7 @@ export function project(rows: SourcesData & { orgName: string }): ProjectedGraph
     const category = hidden ? null : facts.category, vendor = hidden ? null : vendorOf(facts.vendorTaxCode)
     const source = { kind: 'flowable', ref: h.id }
     node(facts.key, 'Request', h.shown.title(facts.label, h.id) || pk, scope, {
-      amount: facts.amount, unit: facts.unit, year: facts.year, submitter: facts.submitter, process: pk, category, vendor, vendorName: null, submittedAt: facts.submittedAt, status,
+      amount: facts.amount, unit: facts.unit, year: facts.year, submitter: facts.submitter, process: pk, category, vendor, vendorName: null, submittedAt: facts.submittedAt, status, ...(status === 'approved' && { reviewed: reviewed(vars) }),
       sentBack: trail.some((d) => d.decision === 'bo-sung'),
       decidedAt: status === 'pending' ? null : (doc?.issued_at ?? trail.at(-1)?.at ?? h.endTime) ? vnDate(doc?.issued_at ?? trail.at(-1)?.at ?? h.endTime!) : null,
       reasons: told.filter((d) => d.decision !== 'duyet' && d.comment).map((d) => d.comment), title, ...(hidden && { hidden }),

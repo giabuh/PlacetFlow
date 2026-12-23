@@ -170,13 +170,13 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
     const days = DAYS.find((d) => String(d) === (new URLSearchParams(query).get('days') ?? '30'))
     if (!days) throw new Error(`Kỳ thống kê chỉ nhận ${DAYS.join(', ')} ngày`)
     const answer = F.overview(who, days, empty)
-    return answer.table ? { ...answer, table: [...answer.table, ...figures.table()] } : answer
+    return answer.table ? { ...answer, table: [...answer.table, ...figures.table(days)] } : answer
   }
   if (get && route === '/overview/nguon-goc') {
     const q = new URLSearchParams(query)
     const days = DAYS.find((d) => String(d) === (q.get('days') ?? '30'))
     if (!days) throw apiError(400, { message: `Kỳ thống kê chỉ nhận ${DAYS.join(', ')} ngày` })
-    const answer = F.lineage(who, days, q.get('so'), { quyTrinh: q.get('quyTrinh'), donVi: q.get('donVi') }, empty)
+    const answer = figures.lineage(days, q.get('so'), q.get('quyTrinh')) ?? F.lineage(who, days, q.get('so'), { quyTrinh: q.get('quyTrinh'), donVi: q.get('donVi') }, empty)
     if (!answer) throw apiError(404, { message: 'Không có số liệu này trên trang tổng quan của bạn' })
     return answer
   }
@@ -819,8 +819,8 @@ for (const d of state.documents) {
 
 // The live screen's push: `chao`, then every 3 s one scripted event over the mock graph's own processes and steps, with a
 // `: ping` comment between; it stops on cancel or abort. The first events come quickly so the page shows life at once.
-export async function stream(path: string, { signal }: { signal?: AbortSignal } = {}): Promise<ReadableStream<Uint8Array>> {
-  if (path.startsWith('/tro-ly/suy-luan?')) return suyLuan(signal)
+export async function stream(path: string, { signal }: { signal?: AbortSignal; body?: unknown } = {}): Promise<ReadableStream<Uint8Array>> {
+  if (path === '/tro-ly/suy-luan') return suyLuan(signal)
   if (path.startsWith('/thiet-bi/truc-tiep')) return otStream(signal)
   if (!path.startsWith('/ban-sao/truc-tiep')) throw apiError(404, { message: 'Không tìm thấy' })
   const { nodes } = F.banSaoKhung(who)

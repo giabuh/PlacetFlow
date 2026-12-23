@@ -223,7 +223,12 @@ test('outcomeOf reads every approved and rejected end id, and any other end as c
   for (const id of ['end-approved', 'end-approved-2', 'end-approved-x1']) assert.equal(outcomeOf(id), 'approved')
   for (const id of ['end-rejected', 'end-rejected-2']) assert.equal(outcomeOf(id), 'rejected')
   for (const id of ['end-approved-', 'end-approvedX', 'end-Approved', 'end', '', null, undefined]) assert.equal(outcomeOf(id), 'cancelled')
-  assert.deepEqual(['end-approved-2', 'end-rejected', null].map(endWord), ['Đã duyệt', 'Từ chối', 'Đã hủy'])
+})
+
+test('endWord says approved only when a review step decided', () => {
+  const trail = (...decisions: string[]) => ({ approvalTrail: JSON.stringify(decisions.map((decision) => ({ step: 'Duyệt', by: 'a', decision }))) })
+  assert.deepEqual(['end-approved-2', 'end-rejected', null].map((id) => endWord(id, trail('bo-sung', 'duyet'))), ['Đã duyệt', 'Từ chối', 'Đã hủy'])
+  for (const vars of [{}, trail(), trail('bo-sung'), { approvalTrail: 'hỏng' }]) assert.deepEqual(['end-approved', 'end-rejected', null].map((id) => endWord(id, vars)), ['Hoàn thành', 'Từ chối', 'Đã hủy'])
 })
 
 test('no server file compares end ids itself', () => {

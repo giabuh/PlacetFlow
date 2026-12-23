@@ -109,6 +109,7 @@ export type OverviewInstance = {
   initiator?: string | null
   approvers?: string
   trail?: TrailEntry[]
+  reviewed?: boolean // a review step decided on it; known even when the viewer may not read the trail
   revisions?: ({ at?: string } | null | undefined)[]
 }
 
@@ -193,8 +194,10 @@ export type OverviewTableRow = {
   key: string
   name: string
   running: number
-  approved: number
+  completed: number // reached an approved end, whether or not anyone had to approve
+  approved: number // of those, the ones a review step decided on
   rejected: number
+  approvalRate: number | null // approved out of the results a review step decided on; null when there are none
   avgHours: number | null
   aiWarnRate: number | null
 }

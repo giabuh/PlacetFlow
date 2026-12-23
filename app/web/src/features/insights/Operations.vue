@@ -12,7 +12,6 @@ import { appOf, listBehind, nounOf, OPEN, type AppRef } from './app-lists.ts'
 import { t } from '../../core/terms.ts'
 import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
 import type { WorkItem } from '../requests/workbench.ts'
-import { taskAction } from '../requests/inbox.ts'
 import { card } from '../../ui/classes.ts'
 import { VERDICT_LABEL, toneOf } from '../../ui/status.ts'
 import { waitText, overdueDays, overdueText, pickProcessKey } from './operations-view.ts'
@@ -156,7 +155,7 @@ watch(inject(RELOAD)!, loadAll)
               <span class="min-w-0 wrap-anywhere"><strong class="block font-semibold">{{ row.title || row.name }}</strong>
                 <span v-if="row.title && row.name !== row.title" class="text-small text-steel">{{ row.name }}</span>
               </span>
-              <span class="shrink-0 font-semibold text-blue-deep">{{ taskAction(row) }} →</span>
+              <span class="shrink-0 font-semibold text-blue-deep">Xử lý →</span>
             </button>
           </li>
         </ul>

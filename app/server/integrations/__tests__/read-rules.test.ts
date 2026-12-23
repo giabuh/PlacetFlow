@@ -58,7 +58,7 @@ test('a direct message to the person a restricted step is given to is bound too;
   const [one] = await chat({ fresh: [task({ assignee: 'an' })] })
   assert.doesNotMatch(one, /SECRET|Mức tác động/)
   const [own] = await chat({ ended: [{ id: CASE, processDefinitionId: RULED_DEF, endActivityId: 'end-approved', variables }] })
-  assert.match(own, /^Hồ sơ \*\*SECRET-title\*\* đã được duyệt/)
+  assert.match(own, /^Hồ sơ \*\*SECRET-title\*\* đã hoàn thành/)
 })
 
 async function webhook(work: Parameters<typeof gateway>[0], reads?: string[]) {
@@ -75,7 +75,7 @@ test('a case nobody decided is cancelled, never refused, and one whose sending f
     'Hồ sơ **huy** đã hủy. [Xem hồ sơ](http://dx/#/de-nghi/huy)',
     'Hồ sơ **la** đã hủy. [Xem hồ sơ](http://dx/#/de-nghi/la)',
     'Hồ sơ **khong** bị từ chối. Lý do: Ý kiến cũ [Xem hồ sơ](http://dx/#/de-nghi/khong)',
-    'Hồ sơ **duoc** đã được duyệt. [Xem hồ sơ](http://dx/#/de-nghi/duoc)'])
+    'Hồ sơ **duoc** đã hoàn thành. [Xem hồ sơ](http://dx/#/de-nghi/duoc)'])
   assert.deepEqual((await webhook({ ended: ends })).map((d) => [d.title, d.outcome]),
     [['huy', 'cancelled'], ['la', 'cancelled'], ['khong', 'rejected'], ['duoc', 'approved']])
 })

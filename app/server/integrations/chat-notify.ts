@@ -16,7 +16,7 @@
 import { mmUsername, gitlabUser } from './chat.ts'
 import { loadConfig } from '../org/config.ts'
 import { UNDONE } from '../requests/access.ts'
-import { endWord, outcomeOf } from '../workflow/progress.ts'
+import { endWord, outcomeOf, reviewed } from '../workflow/progress.ts'
 import { SYSTEM_ADMIN } from '../org/users.ts'
 import { t, T } from '../org/terms.ts'
 import { OVERDUE_HOURS } from '../insights/operations.ts'
@@ -161,10 +161,10 @@ export function messagesFor({ tasks = [], ended = [], late = [], threads = new M
     const reason = outcome === 'rejected' && v.comment ? ` Lý do: ${plain(v.comment, 300)}` : ''
     if (v.initiator) {
       row(`end:${h.id}:dm:${v.initiator}`, `dm:${v.initiator}`, h.id,
-        `${HoSo} **${plain(v.title || h.id)}** ${ENDED[outcome]}.${reason} [Xem ${hoSo}](${url}/#/de-nghi/${enc(h.id)})`)
+        `${HoSo} **${plain(v.title || h.id)}** ${outcome === 'approved' && !reviewed(v) ? 'đã hoàn thành' : ENDED[outcome]}.${reason} [Xem ${hoSo}](${url}/#/de-nghi/${enc(h.id)})`)
     }
     // A thread in a role's own room from before it moved into its unit's room: that room is archived.
-    for (const ch of (threads.get(h.id) ?? []).filter((c) => roomOf(c) === c)) row(`end:${h.id}:ch:${ch}`, `ch:${ch}`, h.id, `Kết quả: ${endWord(h.endActivityId)}.`)
+    for (const ch of (threads.get(h.id) ?? []).filter((c) => roomOf(c) === c)) row(`end:${h.id}:ch:${ch}`, `ch:${ch}`, h.id, `Kết quả: ${endWord(h.endActivityId, v)}.`)
   }
   return rows
 }

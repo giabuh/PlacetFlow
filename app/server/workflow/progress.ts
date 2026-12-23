@@ -2,7 +2,7 @@
 // Plans the steps of a request from the flow graph of its BPMN and its approval trail (pure: no I/O).
 // The graph is walked without entering the requester's supplement task and without going past the issuing task,
 // so the loops back (supplement, failed issuing) neither repeat steps already done nor make the walk run forever.
-import { NS, byTag } from './bpmn.ts'
+import { NS, byTag, formRights, isReview } from './bpmn.ts'
 import type { ApprovalTrailRow, FlowGraph, FlowGraphJson, FlowNode, PlannedStep, ProcessOutcome, StepProgress, StepState } from './types.ts'
 
 const FLOW_NODE = /(?:Event|Task|Gateway)$|^(?:task|subProcess|callActivity|transaction)$/
@@ -17,7 +17,12 @@ const REJECTED_END = /^end-rejected(-[a-z0-9]+)?$/
 // everything else asks this.
 export const outcomeOf = (endId: string | null | undefined): ProcessOutcome => (APPROVED_END.test(endId ?? '') ? 'approved' : REJECTED_END.test(endId ?? '') ? 'rejected' : 'cancelled')
 const END_WORD: Record<ProcessOutcome, string> = { approved: 'Đã duyệt', rejected: 'Từ chối', cancelled: 'Đã hủy' }
-export const endWord = (endId: string | null | undefined): string => END_WORD[outcomeOf(endId)]
+export const parseTrail = (value: unknown): ApprovalTrailRow[] => { try { const t = JSON.parse(value as string || '[]'); return Array.isArray(t) ? t as ApprovalTrailRow[] : [] } catch { return [] } }
+// Whether a review step decided on the case. A request for more information is not a decision.
+export const reviewed = (vars: Record<string, unknown>): boolean => parseTrail(vars.approvalTrail).some((r) => r.decision && !['bo-sung', 'tra-lai'].includes(r.decision))
+// The one word for how a case ended, on every screen. A case nobody had to approve is finished, not approved.
+export const endWord = (endId: string | null | undefined, vars: Record<string, unknown>): string =>
+  outcomeOf(endId) === 'approved' && !reviewed(vars) ? 'Hoàn thành' : END_WORD[outcomeOf(endId)]
 // For whoever uploads a process: an end of theirs that nothing can read as a decision. It still runs.
 export const endWarnings = ({ nodes }: Pick<FlowGraph, 'nodes'>): string[] => [...nodes.values()].filter((n) => n.kind === 'endEvent' && outcomeOf(n.id) === 'cancelled')
   .map((n) => `Hồ sơ dừng ở “${n.name || n.id}” sẽ ghi “${END_WORD.cancelled}”, vì điểm kết thúc này không cho biết đã duyệt hay từ chối. Muốn ghi khác, đổi mã của nó thành ${APPROVED_END_ID} hoặc ${REJECTED_END_ID}.`)
@@ -51,7 +56,7 @@ export function flowGraph(doc: Document | Element): FlowGraph {
     }
     const id = el.getAttribute('id')
     if (!id || !FLOW_NODE.test(kind)) continue
-    const review = kind === 'userTask' && byTag(el, NS.flowable, 'formProperty').some((p) => p.getAttribute('id') === 'decision')
+    const review = kind === 'userTask' && isReview(formRights(el))
     const supplement = kind === 'userTask' && el.getAttributeNS(NS.flowable, 'assignee') === '${initiator}'
     nodes.set(id, {
       id,

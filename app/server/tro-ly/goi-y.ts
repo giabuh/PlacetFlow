@@ -54,7 +54,7 @@ function chipOf(x: ImpactFactor): DimensionChip {
 function priceChip(p: ImpactPrice): DimensionChip {
   const muc: GoiYMuc = p.diff >= T.priceBlock ? 'chan' : p.diff >= T.priceWarn ? 'luu-y' : 'ok'
   const nhan = muc === 'ok' ? 'Giá đúng mức thường lệ' : `Giá +${pct(p.diff)} so với thường lệ`
-  return { ma: 'gia', chieu: 'precedent', muc, nhan, canCu: [{ fact: `trung vị ${gon(p.median)} của ${p.amounts.length} khoản cùng loại đã duyệt` }], lienQuan: [] }
+  return { ma: 'gia', chieu: 'precedent', muc, nhan, canCu: [{ fact: `trung vị ${gon(p.median)} của ${p.amounts.length} khoản cùng loại đã hoàn thành` }], lienQuan: [] }
 }
 
 // One chip for every stale source (spec nguồn cũ): the checks above may have missed what those sources would have shown.

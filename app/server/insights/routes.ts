@@ -6,7 +6,7 @@ import type { AuthUser, bffToken as platformBffToken, gw as platformGw } from '.
 import type { TermKey } from '../org/types.ts'
 import type { DocLabelsMap } from '../documents/types.ts'
 import { processName } from '../workflow/forms.ts'
-import { flowGraph, planSteps, progressOf } from '../workflow/progress.ts'
+import { flowGraph, planSteps, progressOf, reviewed } from '../workflow/progress.ts'
 import { manages } from '../workflow/ownership.ts'
 import { loadConfig } from '../org/config.ts'
 import { parseRevisions } from '../requests/assistance.ts'
@@ -14,9 +14,10 @@ import { UNDONE } from '../requests/access.ts'
 import { varsOf, keyOf, hasApprover, parseTrail } from '../requests/instances.ts'
 import { UUID, labelOf } from '../documents/labels.ts'
 import { managersOf } from '../workflow/definitions.ts'
+import { newestDefinitions } from '../workflow/newest.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { shownVariables, type ShownReader } from '../workspaces/shown.ts'
-import type { ApprovalTrailRow, FlowablePage, FlowableProcessDefinition, SourceRegistry } from '../workflow/types.ts'
+import type { ApprovalTrailRow, FlowablePage, SourceRegistry } from '../workflow/types.ts'
 import type { FlowableHistoricInstance, FlowableTask } from '../requests/types.ts'
 import { summarize, lineageOf, LINEAGE_ITEMS, chooseView, periodBounds, DAYS } from './overview.ts'
 import { operationsBoard } from './operations.ts'
@@ -101,7 +102,7 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
   const xml = new Map<string, Promise<Document>>()
   const xmlOf = (definitionId: string): Promise<Document> => { if (!xml.has(definitionId)) xml.set(definitionId, definitionXml(svc, definitionId)); return xml.get(definitionId)! }
 
-  const defs = (await definitionsInUse(gw, svc, (await gw<FlowablePage<FlowableProcessDefinition>>(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data, req.log)).filter((d) => !isSystemProcess(d.key))
+  const defs = (await definitionsInUse(gw, svc, await newestDefinitions(gw, svc), req.log)).filter((d) => !isSystemProcess(d.key))
   const catalog = await Promise.all(defs.map(async (d) => {
     const doc = await xmlOf(d.id)
     return { key: d.key, name: processName(d)!, managers: managersOf(await xmlOf(managersFrom(d))), groups: d.managedBy ? [] : fixedReviewGroups(doc) }
@@ -115,7 +116,7 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
     return { id: h.id!, processKey: h.processDefinitionKey ?? keyOf(h.processDefinitionId)!, processDefinitionId: h.processDefinitionId,
       process: h.processDefinitionName || null, startTime: h.startTime ?? null, endTime: h.endTime ?? null, endActivityId: h.endActivityId ?? null,
       title: (v.title as string | null) ?? null, aiVerdict: (v.aiVerdict as string | null) ?? null, initiator: (v.initiator as string | null) ?? null, approvers: (v.approvers as string) ?? '',
-      trail: parseTrail(v.approvalTrail), revisions: parseRevisions(v.revisionHistory, terms) }
+      trail: parseTrail(v.approvalTrail), reviewed: reviewed(v), revisions: parseRevisions(v.revisionHistory, terms) }
   }
   const taskOf = async (t: FlowableTask): Promise<OverviewTask> => {
     const v = varsOf(t.variables)
