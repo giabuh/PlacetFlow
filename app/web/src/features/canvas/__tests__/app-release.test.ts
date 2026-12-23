@@ -20,7 +20,7 @@ function server(answer: unknown = {}) {
 
 test('the first save creates the application, later ones name the revision and the release they build on', async () => {
   const { calls, client } = server({ id: ID, revision: 1, active: null })
-  const row = await client.save(null, made())
+  const { row } = await client.save(null, made())
   assert.deepEqual(row, { id: ID, revision: 1, active: null, slug: 'nhap-kho', version: '1.0.0' })
   await client.save({ ...row, revision: 4, active: 2 }, asApp(made(), ID))
   assert.deepEqual(calls.map((c) => c.path), ['/admin/studio', `/admin/studio/${ID}/save`])

@@ -57,7 +57,20 @@ const store: Store = {
     return true
   },
 }
+// ?so-luong=N gives the viewer N registers; from the third on, two of them cannot take rows from a workflow.
+function seed(count: number, id: string) {
+  const uuid = (n: number) => String(n).padStart(8, '0') + '-0000-4000-8000-000000000000'
+  const book = (n: number, name: string, fields: Book['fields'], more: Partial<Book> = {}) => books.push({ id: uuid(n), owner: id, reader: null, editor: null, parent: null, revision: 1, name, fields, ...more })
+  book(1, 'Hàng trong kho', [{ name: 'Mã hàng', type: 'text', required: true }, { name: 'Số lượng dự kiến', type: 'number', required: false }, { name: 'Tình trạng kiểm tra', type: 'status', required: true }, { name: 'Ngày nhập gần nhất', type: 'date', required: false }])
+  if (count > 1) book(2, 'Vị trí trong kho', [{ name: 'Khu vực', type: 'text', required: true }], { parent: uuid(1) })
+  if (count > 2) book(3, 'Tài sản của phòng khác', [{ name: 'Tên', type: 'text', required: true }], { owner: 'chu-so-khac', reader: 'quan-tri-quy-trinh' })
+  if (count > 3) book(4, 'Danh mục vật tư, phụ tùng và thiết bị dùng chung cho tất cả các kho khu vực', Array.from({ length: 12 }, (_, i) => ({ name: 'Thông tin kỹ thuật bổ sung của vật tư số ' + (i + 1), type: i % 3 ? 'text' as const : 'number' as const, required: i === 1 })))
+  for (let n = 5; n <= count; n++) book(n, 'Sổ theo dõi ' + n, [{ name: 'Tên', type: 'text', required: false }])
+  for (const b of books) rows.set(b.id, [])
+}
 export function registerMock(route: string, get: boolean, body: unknown, id: string, roles: string[]) {
+  const wanted = Number(new URLSearchParams(location.search).get('so-luong'))
+  if (wanted && !books.length) seed(wanted, id)
   if (new URLSearchParams(location.search).has('retirement') && !books.length) {
     const manager = roles.includes('quan-tri-quy-trinh')
     books.push({ id:'asset-demo', owner: manager ? id : 'asset-owner', reader:null, editor:'ctsv', parent:null,

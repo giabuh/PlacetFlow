@@ -15,7 +15,7 @@ import { manifestOf } from '../forms/plugin-options.ts'
 import type { ApprovalNode, ApprovalTaskNode, BlockSummary, BranchNode, CanvasApprovalProps, CanvasCatalog, CanvasDecision, CanvasField, CanvasGraph, CanvasLookup, CanvasNode, CanvasPluginProps, CanvasSize, CanvasStaffProps, CanvasTable, CanvasWriteProps, CatalogPlugin, GraphOp, RuleNode, RuleThenValue, StartNode, SummaryLine } from './types.ts'
 
 const MAX = 4
-const ICON: Record<string, string> = { string: 'Aa', long: '#', enum: '◉', file: '📎' }
+const ICON: Record<string, string> = { string: 'Aa', long: '#', date: '📅', enum: '◉', file: '📎' }
 const line = (text: string, icon = ''): SummaryLine => ({ icon, text, muted: false })
 const prompt = (text: string): SummaryLine => ({ icon: '', text, muted: true })
 const UNIT: Record<string, string> = { D: 'ngày', H: 'giờ', M: 'phút' }

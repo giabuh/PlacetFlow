@@ -256,3 +256,13 @@ test('a device field shows its sample text in the dry-run and is neither require
   assert.deepEqual(missingValues(inputs, emptyTry()), [])
   assert.deepEqual(tryBody({} as CanvasGraph, 1, { ...inputs, plugins: [] }, { ...emptyTry(), values: { anh: 'x' } }).values, {})
 })
+
+test('a required date gets a real day in every scenario, so the server accepts the run', () => {
+  const g = structuredClone(graph)
+  g.nodes.find((n) => n.kind === 'start')!.props.fields.push({ id: 'hanGiao', name: 'Hạn giao', type: 'date', required: true })
+  const dated = tryInputs(g, catalog)
+  assert.equal(dated.fields.find((f) => f.id === 'hanGiao')?.kind, 'date')
+  for (const s of generateScenarios(g, dated).scenarios) assert.match(String(s.state.values.hanGiao), /^\d{4}-\d\d-\d\d$/)
+  const s = generateScenarios(g, dated).scenarios[0]
+  assert.deepEqual(canvasVariables(g, SOURCES, { ...tryBody(g, 1, dated, s.state), username: 'x' }).errors, [])
+})

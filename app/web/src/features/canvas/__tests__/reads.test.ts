@@ -9,7 +9,7 @@ import { newGraph } from '../model/blocks.ts'
 import { applyOps } from '../model/ops.ts'
 import { createGraphState } from '../model/graph-state.ts'
 import { sameGraph } from '../model/graph-equal.ts'
-import { copyOf, pasteOps, valid } from '../model/clipboard.ts'
+import { copyOf, duplicateOps, pasteNote, pasteOps, valid } from '../model/clipboard.ts'
 import { readableAt } from '../model/reads.ts'
 import { approvalSentence, summaryOf } from '../model/summary.ts'
 import { blockFacts } from '../model/block-facts.ts'
@@ -81,6 +81,50 @@ test('paste points reads at the pasted copies and keeps the rest', () => {
   assert.deepEqual((pasted.find((n) => n.kind === 'approval') as ApprovalNode).props.reads, ['title', staff.props.fields[0].id])
   assert.deepEqual(at<ApprovalNode>(after, 'approval1').props.reads, ['title', 'muc2'], 'the original is untouched')
   assert.equal(valid({ ...payload, nodes: [{ ...payload.nodes[0], props: { ...payload.nodes[0].props, reads: 'x' } }] }), false)
+})
+
+test('a step pasted into another process keeps only the reads that came with it, and names the rest', () => {
+  const src = graph()
+  src.process.key = 'nguon'
+  at<ApprovalNode>(src, 'approval1').props.reads = ['title', 'muc1', 'muc2', 'hs_ma', 'approvalTrail']
+  const dest = graph() // the same ids, another meaning
+  dest.process.key = 'dich'
+  ;(at<StartNode>(dest, 'start').props.fields.find((f) => f.id === 'muc1')!).name = 'Mức lương'
+  const pasted = (to: CanvasGraph, ids: string[]) => {
+    const payload = copyOf(src, ids)!
+    assert.equal(valid(JSON.parse(JSON.stringify(payload))), true)
+    const r = pasteOps(to, payload, { x: 0, y: 600 })
+    const after = applyOps(to, r.ops)
+    return { r, after, step: r.ids.map((id) => at(after, id)).find((n) => n.kind === 'approval') as ApprovalNode }
+  }
+  const alone = pasted(dest, ['approval1'])
+  assert.deepEqual(alone.step.props.reads, ['title', 'approvalTrail'])
+  assert.equal(pasteNote(alone.r), 'Đã bỏ khỏi danh sách được xem: Địa chỉ, Số phòng, dữ liệu tra cứu')
+  // Fields and look-ups copied along are read under their new ids.
+  const along = pasted(dest, ['approval1', 'staff1', 'lookup1'])
+  const staff = along.r.ids.map((id) => at(along.after, id)).find((n) => n.kind === 'staff') as StaffNode
+  assert.deepEqual(along.step.props.reads, ['title', staff.props.fields[0].id, 'hs_ma', 'approvalTrail'])
+  // Nothing left means nothing is shown, never everything.
+  at<ApprovalNode>(src, 'approval1').props.reads = ['muc1']
+  assert.deepEqual(pasted(dest, ['approval1']).step.props.reads, [])
+})
+
+test('in its own process a pasted step keeps its reads, saved or not, unless the field changed its meaning', () => {
+  for (const key of ['', 'nguon']) {
+    const g = graph()
+    g.process.key = key
+    at<ApprovalNode>(g, 'approval1').props.reads = ['title', 'muc1', 'hs_ma']
+    const payload = copyOf(g, ['approval1'])!
+    const readsOf = (to: CanvasGraph, r: { ops: GraphOp[]; ids: string[] }) => (at(applyOps(to, r.ops), r.ids[0]!) as ApprovalNode).props.reads
+    const back = pasteOps(g, payload, { x: 0, y: 600 })
+    assert.deepEqual(readsOf(g, back), ['title', 'muc1', 'hs_ma'])
+    assert.equal(pasteNote(back), '')
+    assert.deepEqual(readsOf(g, duplicateOps(g, ['approval1'])!), ['title', 'muc1', 'hs_ma'])
+    // Two drafts made from one template share a key.
+    const twin = structuredClone(g)
+    at<StartNode>(twin, 'start').props.fields.find((f) => f.id === 'muc1')!.name = 'Mức lương'
+    assert.deepEqual(readsOf(twin, pasteOps(twin, payload, { x: 0, y: 600 })), ['title', 'hs_ma'])
+  }
 })
 
 test('a read finding opens the step on its list', () => {

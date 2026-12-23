@@ -83,3 +83,9 @@ test('a finding the repair cannot settle offers no repair', () => {
   g.process.workspace!.pages = [{ id: 'rieng', kind: 'custom', title: 'Riêng', audience: [], nav: true, blocks: [{ id: 'nut', type: 'button', title: 'Mở' }] }]
   assert.deepEqual(appFindings(g).map((f) => [f.code, f.fix]), [['app-action-missing', undefined]])
 })
+
+test('a page arranged for others than those who create warns here before anything is sent', () => {
+  const g = made()
+  g.process.workspace = { ...defaultWorkspace(), pages: [{ id: 'create', kind: 'create', title: 'Tạo phiếu', audience: ['ke-toan'], nav: false, blocks: [{ id: 'form', type: 'form' }] }] }
+  assert.deepEqual(appFindings(g).map((f) => [f.severity, f.code, f.at, f.fix]), [['warning', 'app-audience-outside', { page: 'create' }, undefined]])
+})

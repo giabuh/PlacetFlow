@@ -30,5 +30,5 @@ test('labelCtx maps the catalog list and reads the current org words', () => {
 
 test('kindWord names the device kinds', async () => {
   const { kindWord } = await import('../model/labels.ts')
-  assert.deepEqual(['photo', 'signature', 'location', 'scan'].map(kindWord), ['Ảnh chụp', 'Chữ ký tay', 'Vị trí', 'Quét mã'])
+  assert.deepEqual(['date', 'photo', 'signature', 'location', 'scan'].map(kindWord), ['Ngày', 'Ảnh chụp', 'Chữ ký tay', 'Vị trí', 'Quét mã'])
 })

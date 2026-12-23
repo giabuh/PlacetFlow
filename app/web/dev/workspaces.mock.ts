@@ -50,7 +50,7 @@ const KEPT = [['MAY-01', 'Máy in tầng 2'], ['MAY-02', 'Máy chiếu phòng h�
 const DAY = 86400_000
 const iso = (at: number) => new Date(at).toISOString()
 const valueOf = (f: CanvasField, i: number, now: number): RecordValue => f.type === 'long' ? ((i * 7) % 23 + 1) * (/phí|giá/i.test(f.name) ? 250_000 : 5)
-  : f.type === 'enum' ? f.values![i % f.values!.length]!.id : /ngày/i.test(f.name) ? iso(now + (i % 20) * DAY).slice(0, 10) : `${f.name} ${String.fromCharCode(65 + (i % 6))}${i + 1}`
+  : f.type === 'enum' ? f.values![i % f.values!.length]!.id : f.type === 'date' ? iso(now + (i % 20) * DAY).slice(0, 10) : `${f.name} ${String.fromCharCode(65 + (i % 6))}${i + 1}`
 
 export function workspacesMock(params: URLSearchParams, user: { preferred_username: string; realm_access: { roles: string[] } }) {
   const me = user.preferred_username
@@ -103,8 +103,8 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   type App = typeof apps[number]
 
   function formField(f: CanvasField) {
-    return { id: f.id, name: f.name, type: f.type === 'long' ? 'long' : f.type === 'enum' ? 'enum' : 'string', required: f.required, readable: true, writable: true,
-      ...(f.type === 'enum' && { enumValues: f.values!.map(({ id, name }) => ({ id, name })) }), ...(!['string', 'long', 'enum', 'file'].includes(f.type) && { device: f.type as 'photo' }) }
+    return { id: f.id, name: f.name, type: ['long', 'date', 'enum'].includes(f.type) ? f.type : 'string', required: f.required, readable: true, writable: true,
+      ...(f.type === 'enum' && { enumValues: f.values!.map(({ id, name }) => ({ id, name })) }), ...(!['string', 'long', 'date', 'enum', 'file'].includes(f.type) && { device: f.type as 'photo' }) }
   }
   const mayDo = (a: App, c: Case) => !manager && c.outcome === 'open' && c.step % 2 === 0
   const sees = (a: App, c: Case) => manager || c.by === me || mayDo(a, c) || c.past.some((p) => p.by === me)
@@ -152,7 +152,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     return { id, taskDefinitionKey: step.id, processDefinitionId: a.item.id, name: step.name, process: a.app.name, processKey: a.id, initiator: c.by, ownRequest: false,
       form: [...a.inputs(step.id).map(formField), ...(review ? [{ id: 'decision', name: 'Quyết định', type: 'enum', required: true, writable: true, enumValues: [{ id: 'duyet', name: 'Duyệt' }, { id: 'tu-choi', name: 'Từ chối' }] },
         { id: 'comment', name: 'Ý kiến', type: 'string', required: false, writable: true }] : [])],
-      details: described(a.start), staffData: a.flow.steps.slice(0, c.step).map((s) => ({ step: s.name, fields: described(a.inputs(s.id)) })).filter((s) => s.fields.length),
+      details: described(a.start), expense: false, staffData: a.flow.steps.slice(0, c.step).map((s) => ({ step: s.name, fields: described(a.inputs(s.id)) })).filter((s) => s.fields.length),
       ai: null, ruleReasons: null, issueError: null, escalation: null, lastComment: null, changes: [], revisions: [], linked: [], rule: null, mode: review ? 'review' : 'staff', ghi: [], needsPasskey: false } as TaskDetailResponse
   }
 

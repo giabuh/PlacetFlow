@@ -38,10 +38,10 @@ export const DEVICE_KINDS: DeviceKindOption[] = [
   { value: 'scan', label: 'Quét mã', hint: 'Quét mã QR hoặc mã vạch bằng camera, hoặc nhập mã.', icon: '▦' },
 ]
 export const isDeviceKind = (type: string): type is DeviceKind => DEVICE_KINDS.some((k) => k.value === type)
-export const KINDS: FieldKindOption[] = [{ value: 'string', label: 'Chữ' }, { value: 'long', label: 'Số' }, { value: 'enum', label: 'Chọn một' }, { value: 'file', label: 'Tệp' },
+export const KINDS: FieldKindOption[] = [{ value: 'string', label: 'Chữ' }, { value: 'long', label: 'Số' }, { value: 'date', label: 'Ngày' }, { value: 'enum', label: 'Chọn một' }, { value: 'file', label: 'Tệp' },
   ...DEVICE_KINDS]
 export const KIND_MIME = 'application/x-dx-field-kind'
-const NAME: Record<string, string> = { string: 'Mục chữ', long: 'Mục số', enum: 'Mục chọn', photo: 'Ảnh chụp', signature: 'Chữ ký tay', location: 'Vị trí', scan: 'Quét mã' }
+const NAME: Record<string, string> = { string: 'Mục chữ', long: 'Mục số', date: 'Mục ngày', enum: 'Mục chọn', photo: 'Ảnh chụp', signature: 'Chữ ký tay', location: 'Vị trí', scan: 'Quét mã' }
 
 // The amount is a number; the unit, category and vendor's tax code are text or a choice.
 const fits = (meaning: string, type: string): boolean => (meaning === 'amount' ? type === 'long' : type === 'string' || type === 'enum')

@@ -72,7 +72,7 @@ test('a blank name is refused and the box shows the kept name; a choice value bu
   assert.equal(lists.length, 0)
   assert.equal(box.value, 'Mục chọn 1')
   assert.equal(page.need('fb-v0-del').props['aria-label'], 'Bỏ lựa chọn Lựa chọn 1')
-  assert.deepEqual(await labels(page, 'fb-type'), ['Chữ', 'Số', 'Chọn một', 'Ảnh chụp', 'Chữ ký tay', 'Vị trí', 'Quét mã'])
+  assert.deepEqual(await labels(page, 'fb-type'), ['Chữ', 'Số', 'Ngày', 'Chọn một', 'Ảnh chụp', 'Chữ ký tay', 'Vị trí', 'Quét mã'])
 })
 
 test('only field findings show under the preview; flow findings do not', async () => {
@@ -116,7 +116,7 @@ test('a staff builder takes its title, offers no file kind and no meaning, and h
   assert.equal(page.el('fb-add-file'), null);
   (page.need('fp-muc1').props.onClick as () => void)()
   await page.settle()
-  assert.deepEqual(await labels(page, 'fb-type'), ['Chữ', 'Số', 'Chọn một', 'Ảnh chụp', 'Chữ ký tay', 'Vị trí', 'Quét mã'])
+  assert.deepEqual(await labels(page, 'fb-type'), ['Chữ', 'Số', 'Ngày', 'Chọn một', 'Ảnh chụp', 'Chữ ký tay', 'Vị trí', 'Quét mã'])
   assert.equal(page.el('fb-meaning'), null)
   const { page: start } = await mount(g)
   assert.ok(start.el('fb-meaning'))

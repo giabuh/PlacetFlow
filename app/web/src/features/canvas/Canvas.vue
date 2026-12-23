@@ -54,7 +54,9 @@ import AppPublishDialog from './components/AppPublishDialog.vue'
 import { hasInstallDialog, loadInstallDialog } from './model/app-builder.ts'
 import { appClient, asApp, type AppFinding, type AppSummary } from './model/app-release.ts'
 import { useAppSession } from './model/app-session.ts'
+import { tabSlots } from './model/draft-slots.ts'
 import { roleNamer } from './model/managers.ts'
+import { isLinkProblem } from './model/record-link.ts'
 import { appFindings, type AppCanvasFinding, type PageRef } from './model/app-workspace.ts'
 import { applicationTemplates as apps } from '../../../../server/studio/templates.ts'
 import ReadinessCard from './components/ReadinessCard.vue'
@@ -177,12 +179,14 @@ const pickBlock = (id: string | null) => { byPointer = true; store.select(id); b
 
 // Positions count here: a draft whose only change is a moved block still holds work. The check loop compares whole wires.
 const DRAFT = { payloadKey: 'graph', same: sameDraft as (a: unknown, b: unknown) => boolean }
-// An application keeps its own slot; one saved for the first time moves to it (attached below).
+// An application has slots of its own, one per tab; one saved for the first time moves there (attached below).
 const appSlot = (id: string) => draftKey(props.username, `ung-dung+${id}`, 'canvas')
-let draftStoreKey = props.appId ? appSlot(props.appId) : draftKey(props.username, props.processKey, 'canvas')
 // Merely reading localStorage throws where the browser blocks it. Every use below is guarded, so a blocked one acts as a full one.
 const storage = (() => { try { return localStorage } catch { return null } })() as StorageLike
-const makeAutosave = () => createAutosave({ storage, key: draftStoreKey, onFail: () => { saveFailed.value = true }, onSaved: () => { saveFailed.value = false; saved.value = true } })
+const slotsFor = (id: string) => tabSlots(storage, appSlot(id), (() => { try { return sessionStorage } catch { return null } })())
+let slots = props.appId ? slotsFor(props.appId) : null
+let draftStoreKey = slots?.own ?? draftKey(props.username, props.processKey, 'canvas')
+const makeAutosave = () => createAutosave({ storage, key: draftStoreKey, onFail: () => { saveFailed.value = true }, onSaved: () => { slots?.wrote(); saveFailed.value = false; saved.value = true } })
 let autosave = makeAutosave()
 // The pack's AI suggestion this page was opened to draw, read once. A leftover draft must not hide it.
 const describedKey = `${DESCRIBE_KEY}${props.describe}`
@@ -196,7 +200,7 @@ const handed: HandoffPayload | null = (() => {
 })()
 const described = handed ? '' : cleanText(describedRaw).trim()
 const forgetGoiY = () => { clearGoiY(storage!, draftStoreKey); goiY.value = null }
-const dropDraft = () => { dropStored(storage!, draftStoreKey); goiY.value = null }
+const dropDraft = () => { dropStored(storage!, draftStoreKey); slots?.release(); goiY.value = null }
 let mounted = true
 onBeforeUnmount(() => { mounted = false; stopReveal() })
 
@@ -257,7 +261,9 @@ const isNew = computed(() => baseVersion.value === null && !props.processKey)
 const app = useAppSession({ client: appClient(api), graph, store, run,
   attached(row) {
     autosave.clear()
-    draftStoreKey = appSlot(row.id)
+    slots?.release()
+    slots ??= slotsFor(row.id)
+    draftStoreKey = slots.own
     autosave = makeAutosave()
     saved.value = false
     history.replaceState(null, '', routeOf('canvas', {}, { 'ung-dung': row.id }))
@@ -379,12 +385,22 @@ async function load() {
   holdProcess(await readProcess(props.processKey))
 }
 // Only on opening. A draft that is not a canvas graph is dropped, not offered.
-const usableDraft = () => readDraft(storage!, draftStoreKey, { payloadKey: 'graph', fits: (d) => draftFits(d, { payloadKey: 'graph' }) })
+const usableDraft = (key = draftStoreKey) => readDraft(storage!, key, { payloadKey: 'graph', fits: (d) => draftFits(d, { payloadKey: 'graph' }) })
 function offerDraft() {
   if (viewOnly.value !== null) return
   const version = app.row.value?.revision ?? baseVersion.value!
-  offer.value = restoreOffer(usableDraft(), props.processKey || props.appId ? { graph: graph.value, version } : null, DRAFT) as CanvasOffer | null
-  if (!offer.value && (props.processKey || props.appId)) dropDraft()
+  if (slots) {
+    // The first one that holds something the server does not; one that holds nothing new is finished with.
+    for (const key of slots.found()) {
+      offer.value = restoreOffer(usableDraft(key), { graph: graph.value, version }, DRAFT) as CanvasOffer | null
+      slots.take(key)
+      if (offer.value) return
+      slots.release()
+    }
+    return
+  }
+  offer.value = restoreOffer(usableDraft(), props.processKey ? { graph: graph.value, version } : null, DRAFT) as CanvasOffer | null
+  if (!offer.value && props.processKey) dropDraft()
 }
 // The retired form's draft becomes a canvas draft before the offer. Only an editable board on a computer: nothing is read or dropped elsewhere.
 const convertError = ref('')
@@ -465,7 +481,7 @@ const saveDraft = () => {
   if (studio.value) return
   // Not saved again until this write lands.
   saved.value = false
-  autosave.schedule({ graph: graph.value, baseVersion: app.row.value?.revision ?? baseVersion.value, ...(overwrites.value !== null && { overwrites: overwrites.value }) })
+  autosave.schedule({ at: Date.now(), graph: graph.value, baseVersion: app.row.value?.revision ?? baseVersion.value, ...(overwrites.value !== null && { overwrites: overwrites.value }) })
 }
 const check = debounce(() => preview(), CHECK_AFTER_MS)
 const leave = () => autosave.flush()
@@ -505,7 +521,7 @@ function restore() {
   store.replace({ graph: offer.value!.draft.graph })
   held.value = true
   // An application goes on from the revision its edits were made on, so a newer one is noticed when saving.
-  if (app.row.value) app.row.value = { ...app.row.value, revision: offer.value!.draft.baseVersion ?? app.row.value.revision }
+  if (app.row.value) app.rebase(offer.value!.draft.baseVersion ?? app.row.value.revision)
   else baseVersion.value = offer.value!.draft.baseVersion
   overwrites.value = offer.value!.overwrites
   offer.value = null
@@ -772,6 +788,7 @@ function openGraph(next: CanvasGraph, diagram: CanvasDiagram | null) {
     // Another graph is another draft; what the application had unsaved stays in its own slot.
     autosave.flush()
     app.hold(null, null)
+    slots = null
     draftStoreKey = draftKey(props.username, undefined, 'canvas')
     autosave = makeAutosave()
     history.replaceState(null, '', routeOf('canvas'))
@@ -832,7 +849,7 @@ const groupName = (code: string) => roleNamer(catalog.value?.roles)(code)
 // Each line of the report leads to the page, the step or the setting it speaks of.
 function openAppFinding(f: AppFinding) {
   app.report.value = null
-  if (f.page) return openView('app', { page: f.page, ...(f.block && { block: f.block }) })
+  if (f.page) return openView('app', { page: f.page, ...(f.block && { block: f.block }), ...(isLinkProblem(f) && { link: true }) })
   if (f.code === 'slug' || f.code === 'version') { exporting.value = true; return }
   if (!f.node && !f.edge) {
     const section = f.code === 'group-starters' ? 'starters' : f.code === 'group-managers' ? 'managers' : null
@@ -888,6 +905,7 @@ let infoSeq = 0
 async function pick(finding: CanvasFinding) {
   listNotice.value = ''
   if ('at' in finding) return openView('app', finding.at as PageRef)
+  if (isLinkProblem(finding)) return openView('app', { page: 'create', link: true })
   const target = resolveFindingTarget(finding, graph.value, catalog.value)
   if (target.kind === 'missing' || target.kind === 'info') {
     listNotice.value = target.message
@@ -1128,7 +1146,7 @@ const openNewer = () => run('Đang mở…', async () => {
               @handoff="handoff" @close="side = null" @phase="assistantPhase = $event" />
           </div>
         </div>
-        <div class="pointer-events-none absolute inset-y-3 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center justify-end gap-2">
+        <div class="pointer-events-none absolute inset-3 z-20 flex flex-col items-center justify-end gap-2">
           <p v-if="revealShown" class="ai-vien pointer-events-auto flex items-center gap-3 rounded-pill bg-canvas px-4 py-1.5 text-small" aria-live="polite">
             Đang vẽ {{ Math.min(revealCount, blockTotal) }} / {{ blockTotal }} khối
             <UiButton id="c-reveal-stop" size="sm" @click="endReveal">Dừng</UiButton>

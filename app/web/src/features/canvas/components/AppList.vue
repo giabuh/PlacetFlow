@@ -8,7 +8,7 @@ import type { AppSummary } from '../model/app-release.ts'
 
 defineProps({ apps: { type: Array as PropType<AppSummary[]>, required: true }, error: { type: String, default: '' } })
 const emit = defineEmits(['open', 'retry'])
-const state = (a: AppSummary) => (a.active === null ? 'Chưa xuất bản' : a.active === a.revision ? `Đang dùng bản ${a.active}` : `Đang dùng bản ${a.active} · có bản nháp mới hơn`)
+const state = (a: AppSummary) => (a.active === null ? 'Chưa xuất bản' : `Đang dùng bản ${a.active}` + (a.edited ? ' · có bản nháp mới hơn' : ''))
 </script>
 
 <template>

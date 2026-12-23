@@ -32,7 +32,7 @@ import { toFlowEdges, toFlowNodes, type FlowViewEdge } from '../model/flow-view.
 import { autoLayout, splitEnds } from '../model/layout.ts'
 import { applyOps, cannotRemove } from '../model/ops.ts'
 import { baseOf, boxOf, copiesOf, copyId, deleteTarget, isCopy } from '../model/copies.ts'
-import { START_NOTICE, copyOf, duplicateOps, getClipboard, pasteOps, setClipboard, type PasteResult } from '../model/clipboard.ts'
+import { START_NOTICE, copyOf, duplicateOps, getClipboard, pasteNote, pasteOps, setClipboard, type PasteResult } from '../model/clipboard.ts'
 import { canGroup, chainOf, expandGroups, frameNodeId, groupNodeId, groupOps, groupsOf, isGroupNode, memberGroups, originalsOf, toggleGroupOps, viewGraph } from '../model/groups.ts'
 import { withLayout } from '../model/group-actions.ts'
 import { createRunDriver } from '../model/run-driver.ts'
@@ -347,7 +347,7 @@ function placed(make: () => PasteResult | null | false | undefined, word: string
     applyOps(props.graph, r.ops!)
     send(r.ops)
     emit('select-many', r.ids)
-    toast({ title: `Đã ${word} ${r.ids!.length} khối`, message: r.unresolved?.length ? 'Cần nối lại dữ liệu cho plugin · ' + r.unresolved.join(', ') : '' })
+    toast({ title: `Đã ${word} ${r.ids!.length} khối`, message: pasteNote(r) })
     return true
   } catch (err) {
     console.warn('canvas: paste refused', (err as Error).message)

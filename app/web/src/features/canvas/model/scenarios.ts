@@ -102,7 +102,7 @@ export type GenerateScenariosResult = {
 const MAX_VISITS = 3 // server/canvas/try.ts
 const UNKNOWN = Symbol('unknown')
 const DEFAULTS: Record<string, string | number | boolean> = { text: '', number: 0, boolean: false } // server/sources/lookup.ts
-const KIND: Record<string, string> = { string: 'text', long: 'number', enum: 'enum' }
+const KIND: Record<string, string> = { string: 'text', long: 'number', date: 'date', enum: 'enum' }
 const COMPARE: Record<CanvasOp, (a: string | number | boolean, b: string | number | boolean) => boolean> = { '<': (a, b) => a < b, '>': (a, b) => a > b, '<=': (a, b) => a <= b, '>=': (a, b) => a >= b, '==': (a, b) => a === b, '!=': (a, b) => a !== b }
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/
 const ORDER_OPS: string[] = ['<', '>', '<=', '>=']
@@ -114,6 +114,10 @@ const MONEY = /(?<!\p{L})(tiền|đồng|giá|ngân sách|định mức)(?!\p{L}
 const seedOf = (label: string | null | undefined): number => (MONEY.test(label ?? '') ? SEED : SMALL)
 const FILLER = 'Chạy thử'
 const OTHER_TEXT = 'Giá trị khác'
+// A date must be a real day, or the server refuses the run.
+const DAY = '2026-01-15'
+const OTHER_DAY = '2026-01-16'
+const fillerOf = (kind: string): string => (kind === 'date' ? DAY : FILLER)
 const DECISION_WORDS: Record<string, string> = { duyet: 'duyệt', 'tu-choi': 'từ chối', 'bo-sung': 'yêu cầu bổ sung' }
 
 const rulesCache = new WeakMap<CanvasTable, PlainRule[]>()
@@ -361,7 +365,8 @@ export function literalCandidates(conds: RuleCondition[], field: { type: string;
     return out
   }
   for (const v of vals) add(v)
-  if (vals.length) add(vals.includes(OTHER_TEXT) ? `${OTHER_TEXT} 2` : OTHER_TEXT)
+  if (vals.length && field.type === 'date') add(vals.includes(DAY) ? OTHER_DAY : DAY)
+  else if (vals.length) add(vals.includes(OTHER_TEXT) ? `${OTHER_TEXT} 2` : OTHER_TEXT)
   return out
 }
 
@@ -415,7 +420,7 @@ function dimensionsOf(graph: CanvasGraph, inputs: TryInputs): { dims: ScenarioDi
     else if (d.type === 'boolean') def[d.key] = false
     else if (d.type === 'number') def[d.key] = d.lits.length ? d.lits.at(-1) : undefined
     else if (d.type === 'enum') def[d.key] = d.lits.length ? quiet(d) : d.values?.[0]?.id
-    else def[d.key] = d.lits.length ? quiet(d) : FILLER
+    else def[d.key] = d.lits.length ? quiet(d) : fillerOf(d.type)
   }
   const nums = dims.filter((d): d is ValueDim => (d as ValueDim).type === 'number')
   for (const d of nums) if (def[d.key] === undefined && d.start) def[d.key] = d.money ? SEED : SMALL
@@ -477,7 +482,7 @@ export function generateScenarios(graph: CanvasGraph, inputs: TryInputs, { maxCo
     const asText = (v: unknown): string => (typeof v === 'string' ? v : String(v))
     for (const f of inputs.fields) {
       if (!f.required) continue
-      const v = dimOf.has(f.id) ? valueOf(a, f.id) : f.kind === 'number' ? seedOf(f.label) : f.kind === 'enum' ? f.values?.[0]?.id : FILLER
+      const v = dimOf.has(f.id) ? valueOf(a, f.id) : f.kind === 'number' ? seedOf(f.label) : f.kind === 'enum' ? f.values?.[0]?.id : fillerOf(f.kind)
       if (v !== undefined) s.values[f.id] = asText(v)
     }
     for (const l of inputs.lookups) {
@@ -493,7 +498,7 @@ export function generateScenarios(graph: CanvasGraph, inputs: TryInputs, { maxCo
     s.issueFails = Boolean(valueOf(a, 'issue'))
     for (const st of inputs.staff) {
       const typed: Record<string, string> = {}
-      for (const f of st.fields) typed[f.id] = f.kind === 'number' ? '1' : f.kind === 'enum' ? f.values?.[0]?.id ?? FILLER : FILLER
+      for (const f of st.fields) typed[f.id] = f.kind === 'number' ? '1' : f.kind === 'enum' ? f.values?.[0]?.id ?? FILLER : fillerOf(f.kind)
       if (Object.keys(typed).length) s.staffValues[st.id] = typed
     }
     return s

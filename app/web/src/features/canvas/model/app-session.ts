@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // The open graph as an application on the server: its draft, publication and releases. The Canvas's store stays the only copy of
-// what is being edited; this remembers which revision it came from and what was last saved.
+// what is being edited; this remembers which revision it came from, what was last saved, and the draft exactly as the server holds
+// it: that draft is what a publication releases, so it is also what gets reviewed.
 import { computed, shallowRef, ref, type ComputedRef } from 'vue'
 import type { RunFn } from '../../../core/run.ts'
-import { asApp, compareDrafts, slugOf, type AppAction, type AppClient, type AppHistory, type AppReport, type AppRow, type AppScope } from './app-release.ts'
+import { asApp, compareDrafts, sameContent, slugOf, type AppSource, type AppAction, type AppClient, type AppHistory, type AppReport, type AppRow, type AppScope } from './app-release.ts'
 import { sameDraft } from './graph-equal.ts'
 import type { GraphState } from './graph-state.ts'
 import type { CanvasGraph } from './types.ts'
 
-type Stale = { row: AppRow; graph: CanvasGraph; changes: string[] }
+type Stale = { row: AppRow; source: AppSource; graph: CanvasGraph; changes: string[] }
 type Deps = {
   client: AppClient
   graph: ComputedRef<CanvasGraph>
@@ -21,6 +22,7 @@ type Deps = {
 export function useAppSession({ client, graph, store, run, attached, released }: Deps) {
   const row = shallowRef<AppRow | null>(null)
   const saved = shallowRef<CanvasGraph | null>(null)
+  const stored = shallowRef<AppSource | null>(null)
   const meta = shallowRef<{ slug: string; version: string } | null>(null) // chosen before the first save
   const report = shallowRef<AppReport | null>(null)
   const history = shallowRef<AppHistory | null>(null)
@@ -34,6 +36,7 @@ export function useAppSession({ client, graph, store, run, attached, released }:
   function hold(next: AppRow | null, copy: CanvasGraph | null) {
     row.value = next
     saved.value = copy
+    stored.value = null
     meta.value = report.value = history.value = stale.value = null
     historyOpen.value = false
     error.value = dialogError.value = ''
@@ -42,108 +45,147 @@ export function useAppSession({ client, graph, store, run, attached, released }:
   async function load(id: string): Promise<CanvasGraph> {
     const found = await client.open(id)
     hold(found.row, found.graph)
+    stored.value = found.source
     // Only to know of an interrupted publication; opening the list asks again and says what is wrong.
     readHistory().catch(() => {})
     return found.graph
   }
 
-  // A 409 has three causes: a publication still open, a draft saved elsewhere, or a deployment nobody could verify. A server that
-  // failed or never answered may have left a publication half done too.
-  async function fail(e: unknown, shown: typeof error) {
-    const { status, message } = e as { status?: number; message?: string }
-    if ((!status || status === 409 || status >= 500) && row.value) {
-      try {
-        await readHistory()
-        if (history.value!.pending) {
-          report.value = null
-          dialogError.value = message ?? ''
-          historyOpen.value = true
-          return
-        }
-        const server = await client.open(row.value.id)
-        if (server.row.revision !== row.value.revision) {
-          report.value = null
-          historyOpen.value = false
-          stale.value = { ...server, changes: compareDrafts(server.graph, graph.value) }
-          return
-        }
-      } catch { /* The first message says what was refused. */ }
+  // The edits now on the board were made on this revision; what the server holds since then is not known to them.
+  function rebase(revision: number) {
+    row.value = { ...row.value!, revision }
+    saved.value = stored.value = null
+  }
+
+  // Asked after a refusal, a failure or no answer at all. 'moved': another tab, or a request whose answer was lost, took this same
+  // draft on, so there is nothing to choose and the work can go on from the server's numbers.
+  async function settle(message: string): Promise<'shown' | 'moved' | null> {
+    const before = row.value!
+    await readHistory()
+    if (history.value!.pending) {
+      report.value = null
+      dialogError.value = message
+      historyOpen.value = true
+      return 'shown'
     }
-    shown.value = message || 'Lỗi không rõ'
+    const server = await client.open(before.id)
+    if (server.row.revision === before.revision && server.row.active === before.active) return null
+    const landed = sameContent(server.source, { kind: 'app', graph: asApp(graph.value), slug: before.slug, version: before.version })
+    if (server.row.revision === before.revision || landed || (stored.value && sameContent(server.source, stored.value))) {
+      row.value = { ...before, revision: server.row.revision, active: server.row.active }
+      stored.value = server.source
+      if (landed) saved.value = graph.value
+      return 'moved'
+    }
+    report.value = null
+    historyOpen.value = false
+    stale.value = { ...server, changes: compareDrafts(server.graph, graph.value) }
+    return 'shown'
+  }
+  // True when `work` went through, at once or once more after the numbers were put right.
+  async function attempt(work: () => Promise<void>, shown: typeof error, moved?: () => Promise<boolean>): Promise<boolean> {
+    try { await work(); return true } catch (e) {
+      const { status, message = 'Lỗi không rõ' } = e as { status?: number; message?: string }
+      if ((!status || status === 409 || status >= 500) && row.value) {
+        const found = await settle(message).catch(() => null) // The first message says what was refused.
+        if (found === 'shown') return false
+        if (found === 'moved') return moved ? moved() : attempt(work, shown, async () => { shown.value = message; return false })
+      }
+      shown.value = message
+      return false
+    }
   }
   async function push() {
     const sent = graph.value
     const next = await client.save(row.value, sent, meta.value)
-    row.value = next
-    saved.value = asApp(sent, next.id)
+    row.value = next.row
+    stored.value = next.source
+    saved.value = asApp(sent, next.row.id)
     // Edits made while the request was on its way stay; only the key is taken over.
-    const now = asApp(graph.value, next.id)
+    const now = asApp(graph.value, next.row.id)
     if (now !== graph.value) store.adopt(now)
-    attached(next)
+    attached(next.row)
   }
+  // The release takes the revision's number, so one already published needs a new one.
+  const ready = async () => { if (dirty.value || !stored.value || row.value!.active === row.value!.revision) await push() }
+  const inspect = async (scope: AppScope | 'auto') => { report.value = await client.review(row.value!, stored.value!, scope) }
   const save = () => run('Đang lưu…', async () => {
     error.value = ''
-    try { await push() } catch (e) { await fail(e, error) }
+    await attempt(async () => { if (dirty.value) await push() }, error)
   })
   const openHistory = () => run('Đang mở…', async () => {
     error.value = dialogError.value = ''
-    try { await readHistory(); historyOpen.value = true } catch (e) { await fail(e, error) }
+    await attempt(async () => {
+      await readHistory()
+      const { revision, active } = history.value!
+      if (revision === row.value!.revision) row.value = { ...row.value!, active }
+      historyOpen.value = true
+    }, error)
   })
   const review = () => run('Đang kiểm tra…', async () => {
     error.value = dialogError.value = ''
     if (history.value?.pending) { historyOpen.value = true; return }
-    try {
-      // The release takes the revision's number, so one already published needs a new one.
-      if (dirty.value || row.value!.active === row.value!.revision) await push()
-      report.value = await client.review(row.value!, graph.value, 'auto')
-    } catch (e) { await fail(e, error) }
+    await attempt(async () => { await ready(); await inspect('auto') }, error)
   })
   let asked = 0
   const setScope = (scope: AppScope) => run('Đang kiểm tra…', async () => {
     dialogError.value = ''
     const seq = ++asked
-    try {
-      const answer = await client.review(row.value!, graph.value, scope)
+    await attempt(async () => {
+      const answer = await client.review(row.value!, stored.value!, scope)
       // The dialog may have been closed, or another scope chosen, while this was on its way.
       if (seq === asked && report.value) report.value = answer
-    } catch (e) { if (seq === asked) await fail(e, dialogError) }
+    }, dialogError)
   })
   const publish = () => run('Đang xuất bản…', async () => {
     dialogError.value = ''
     const { scope } = report.value!
-    try {
-      const { active } = await client.publish(row.value!, scope)
+    const done = async (active: number) => {
       row.value = { ...row.value!, active }
       report.value = null
       await readHistory().catch(() => {})
       await released(`Bản ${active} đang được dùng.`)
-    } catch (e) { await fail(e, dialogError) }
+    }
+    await attempt(async () => { await done((await client.publish(row.value!, scope)).active) }, dialogError, async () => {
+      const { revision, active } = row.value!
+      // This very release is out: its answer was lost, or another tab confirmed the same thing.
+      if (active === revision && history.value!.releases.some((r) => r.revision === revision && r.scope === scope)) { await done(active); return true }
+      // What was confirmed compared with a release no longer in use, so it has to be confirmed again.
+      if (await attempt(async () => { await ready(); await inspect(scope) }, dialogError)) dialogError.value = 'Ứng dụng vừa có thay đổi ở nơi khác. Xem lại các mục dưới đây rồi xuất bản.'
+      return false
+    })
   })
   const change = (action: AppAction, target?: number) => run('Đang cập nhật…', async () => {
     dialogError.value = ''
-    try {
-      const token = history.value?.pending?.token
+    const token = history.value?.pending?.token
+    const done = () => released(action === 'cancel' && row.value!.active !== row.value!.revision ? 'Đã hủy lần xuất bản. Bản nháp mở lại để sửa.' : `Bản ${row.value!.active} đang được dùng.`)
+    await attempt(async () => {
       const { revision, active } = await client.change(row.value!, action, { ...(target !== undefined && { target }), ...(token && { token }) })
       row.value = { ...row.value!, revision, active }
       await readHistory()
-      await released(action === 'cancel' ? 'Đã hủy lần xuất bản. Bản nháp mở lại để sửa.' : `Bản ${active} đang được dùng.`)
-    } catch (e) { await fail(e, dialogError) }
+      await done()
+    }, dialogError, async () => {
+      if (action === 'cancel' || row.value!.active === (target ?? row.value!.revision)) { await done(); return true }
+      dialogError.value = 'Bản đang dùng vừa đổi ở nơi khác. Xem lại danh sách rồi chọn tiếp.'
+      return false
+    })
   })
   // The person's own copy stays one undo away.
   function takeServer() {
-    const { row: next, graph: copy } = stale.value!
+    const { row: next, graph: copy, source } = stale.value!
     hold(next, copy)
+    stored.value = source
     store.swap(copy)
   }
   function keepMine() {
     row.value = { ...stale.value!.row, slug: pack.value.slug, version: pack.value.version }
-    stale.value = null
+    saved.value = stored.value = stale.value = null
     return save()
   }
   function setPack(next: { slug: string; version: string }) {
     if (next.slug === pack.value.slug && next.version === pack.value.version) return
     if (row.value) { row.value = { ...row.value, ...next }; saved.value = null } else meta.value = next
   }
-  return { row, saved, dirty, pack, report, history, historyOpen, stale, error, dialogError, hold, load, save, openHistory, review, setScope, publish, change, takeServer, keepMine, setPack,
+  return { row, saved, dirty, pack, report, history, historyOpen, stale, error, dialogError, hold, load, rebase, save, openHistory, review, setScope, publish, change, takeServer, keepMine, setPack,
     compare: (target: number) => client.compare(row.value!, target) }
 }

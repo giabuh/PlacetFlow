@@ -64,7 +64,7 @@ test('the four device kinds are offered with Vietnamese names and hints, and add
   const { KINDS, DEVICE_KINDS } = await import('../model/form-fields.ts')
   assert.deepEqual(DEVICE_KINDS.map((k) => k.label), ['Ảnh chụp', 'Chữ ký tay', 'Vị trí', 'Quét mã'])
   assert.ok(DEVICE_KINDS.every((k) => k.hint))
-  assert.deepEqual(KINDS.map((k) => k.value), ['string', 'long', 'enum', 'file', 'photo', 'signature', 'location', 'scan'])
+  assert.deepEqual(KINDS.map((k) => k.value), ['string', 'long', 'date', 'enum', 'file', 'photo', 'signature', 'location', 'scan'])
   const g = (['photo', 'signature', 'location', 'scan'] as const).reduce((acc, t) => add(acc, t), fresh())
   assert.deepEqual(names(g).slice(1), ['Ảnh chụp 1', 'Chữ ký tay 1', 'Vị trí 1', 'Quét mã 1'])
   assert.equal(add(g, 'photo').nodes.find((n): n is StartNode => n.kind === 'start')!.props.fields.at(-1)!.name, 'Ảnh chụp 2')
@@ -92,4 +92,13 @@ test('retypeField drops personal data unless the new kind is text', async () => 
   assert.equal('personal' in retypeField(f, 'long'), false)
   assert.equal('personal' in retypeField(f, 'enum', 'v'), false)
   assert.deepEqual(retypeField(f, 'string').personal, { mode: 'hash' })
+})
+
+test('a date is an ordinary kind: its own name, no meaning, no device', async () => {
+  const { KINDS, isDeviceKind, meaningsOf, retypeField } = await import('../model/form-fields.ts')
+  assert.equal(KINDS.find((k) => k.value === 'date')?.label, 'Ngày')
+  assert.equal(isDeviceKind('date'), false)
+  assert.deepEqual(meaningsOf({ type: 'date' }), [])
+  assert.equal(names(add(fresh(), 'date')).at(-1), 'Mục ngày 1')
+  assert.deepEqual(retypeField({ id: 'a', name: 'A', type: 'string', required: true, meaning: 'unit', personal: { mode: 'mask' } }, 'date'), { id: 'a', name: 'A', type: 'date', required: true })
 })

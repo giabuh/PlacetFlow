@@ -7,6 +7,7 @@ import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import { SCOPES, type AppFinding, type AppReport, type AppScope } from '../model/app-release.ts'
+import { isLinkProblem } from '../model/record-link.ts'
 
 const props = defineProps({
   report: { type: Object as PropType<AppReport>, required: true },
@@ -35,7 +36,7 @@ function choose(id: AppScope) {
 }
 // A remark about the workflow as a whole has nothing to open.
 const opens = (f: AppFinding) => !!(f.level === 'block' || f.page || f.node || f.edge || f.field || f.code.startsWith('group-'))
-const action = (f: AppFinding) => (f.page ? 'Mở trang' : f.node || f.edge ? 'Mở bước' : f.code === 'slug' || f.code === 'version' ? 'Mở gói' : 'Mở thông tin')
+const action = (f: AppFinding) => (isLinkProblem(f) ? 'Mở thiết lập' : f.page ? 'Mở trang' : f.node || f.edge ? 'Mở bước' : f.code === 'slug' || f.code === 'version' ? 'Mở gói' : 'Mở thông tin')
 const dialog = () => ({ open: true, wide: true, title: `Xuất bản ${props.name}`, confirmLabel: 'Xuất bản', confirmDisabled: props.report.blocked, busy: props.busy, onClose: () => emit('close'), onConfirm: () => emit('confirm') })
 </script>
 

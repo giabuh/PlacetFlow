@@ -3,7 +3,7 @@
 import { SOURCES } from '../../test/support/test-sources.ts'
 import { imported, portable, type Saved } from '../../server/studio/enrollment/application.ts'
 import { created, enrollmentOnly, isApp, kindOf, type AnyDraft } from '../../server/studio/kind.ts'
-import type { Scope } from '../../server/studio/generic.ts'
+import { same, sameGraph, type Scope } from '../../server/studio/generic.ts'
 import { example } from '../../server/studio/enrollment/manifest.ts'
 import { apiError } from '../src/core/api-error.ts'
 import { pluginManifests } from './builder-fixtures.ts'
@@ -32,7 +32,8 @@ export function studioMock(route: string, get: boolean, body: unknown, actor: st
   const input = (body ?? {}) as { manifest?: unknown; revision?: number; source?: unknown; base?: number | null; scope?: Scope; target?: number; graph?: unknown; token?: string }
   if (route === '/admin/studio/preview') return portable(imported(input.manifest))
   if (route === '/admin/studio') {
-    if (get) return [...apps.values()].map(({ id, revision, active, source }) => ({ id, revision, active, name: source.graph.process.name, kind: kindOf(source).name }))
+    if (get) return [...apps.values()].map(({ id, revision, active, source }) => ({ id, revision, active, name: source.graph.process.name, kind: kindOf(source).name,
+      edited: !!live.get(id)?.length && !sameGraph(source.graph, live.get(id)![0].source.graph) }))
     const id = crypto.randomUUID()
     const saved = { id, revision: 1, active: null, source: created(input) }
     apps.set(id, saved)
@@ -106,6 +107,8 @@ export function studioMock(route: string, get: boolean, body: unknown, actor: st
     if (!previous || !base || row.active !== input.base) throw apiError(409,null)
     return kind.compare(previous.source, base, 'payment' in previous.source ? ['payment'] : [])
   }
+  // Only the stored draft is reviewed, because that is what a publication releases.
+  if (op === 'impact' && kind.name === 'app' && !same(kind.read(input.source), kind.read(row.source))) throw apiError(409, { message: 'Bản nháp đã thay đổi. Hãy tải lại.' })
   const { source, scope } = kind.select(op === 'impact' ? input.source : row.source, base, input.scope)
   const result = kind.review(source, base, { id, roles: roles().map((r) => r.ma), roleList: roles(), actor, sources: SOURCES, book: ownBook(source.graph.process.workspace?.record?.register),
     plugins: new Map(pluginManifests.map((p) => [`plugin.${p.id}.v${Number(p.version.split('.')[0])}`, p])) })
@@ -124,7 +127,7 @@ const directory = new Map<string, { id: string; name: string; phone: string }[]>
 export function receptionMock(route: string, get: boolean, body: unknown, actor: string[], demo: boolean) {
   if (get && (route === '/studio/mine' || route.startsWith('/studio/mine/'))) {
     const items = demo && actor.includes('ctsv') ? [{ id: sample, heading: 'Đăng ký khóa học', course: 'Màu nước', received: '2026-12-20T01:00:00Z', revision: 2, state: 'placed' }] : []
-    if (route === '/studio/mine') return {account: demoCustomer, items}
+    if (route === '/studio/mine') return {account: demo || [...apps.values()].some((a) => a.active && !isApp(a.source)) ? demoCustomer : null, items}
     const entry = items.find(row => row.id === route.split('/')[3])
     if (!entry) throw apiError(404,null)
     return entry

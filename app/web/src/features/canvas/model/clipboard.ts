@@ -13,6 +13,8 @@ export type ClipboardPayload = {
   tables: CanvasTable[]
   lookups?: CanvasLookup[]
   groups?: CanvasGroup[]
+  // What each read of a copied step was in the process it came from (meaningOf).
+  reads?: Record<string, string>
 }
 
 export type PasteResult = {
@@ -20,6 +22,7 @@ export type PasteResult = {
   ids: string[]
   error?: string
   unresolved?: string[]
+  lostReads?: string[] // what a pasted step no longer shows, in words
 }
 
 export const KEY = 'placetflow.canvas.clipboard'
@@ -50,6 +53,7 @@ export function valid(p: unknown): p is ClipboardPayload {
   if (!p.tables.every((t) => obj(t) && text(t.key) && Array.isArray(t.inputs) && t.inputs.every(obj)
     && Array.isArray(t.outputs) && t.outputs.every((o) => obj(o) && (o.values == null || (Array.isArray(o.values) && o.values.every(obj)))))) return false
   if (p.lookups !== undefined && !(list(p.lookups, 200) && p.lookups.every((l) => obj(l) && text(l.name)))) return false
+  if (p.reads !== undefined && !(obj(p.reads) && Object.values(p.reads).every(text))) return false
   return p.groups === undefined || (list(p.groups, 200) && p.groups.every((g) => obj(g) && Array.isArray(g.nodes) && g.nodes.every((m) => ids.has(m as string))))
 }
 
@@ -73,6 +77,16 @@ export const clearClipboard = (): void => {
   try { localStorage.removeItem(KEY) } catch { /* nothing to clear */ }
 }
 
+const readsIn = (nodes: CanvasNode[]): string[] => nodes.flatMap((n) => (n.kind === 'approval' || n.kind === 'approvalTask' || n.kind === 'staff') ? n.props.reads ?? [] : [])
+const LOOKED_UP = 'dữ liệu tra cứu'
+const lookupOf = (graph: Pick<CanvasGraph, 'lookups'>, id: string): CanvasLookup | undefined => [...graph.lookups].sort((a, b) => b.name.length - a.name.length).find((l) => id.startsWith(`${l.name}_`))
+// Ids such as "muc1" repeat in every process, so an id alone does not say it is the same field.
+function meaningOf(graph: CanvasGraph, id: string): string {
+  const field = graph.nodes.flatMap((n) => (n.kind === 'start' || n.kind === 'staff') ? n.props.fields ?? [] : []).find((f) => f.id === id)
+  const lookup = field ? undefined : lookupOf(graph, id)
+  return field?.name ?? (lookup ? `${LOOKED_UP} ${flat(lookup)}` : id)
+}
+
 // The payload for the blocks in `ids`, or null when none can be copied (the start block never is).
 export function copyOf(graph: CanvasGraph, ids: string[]): ClipboardPayload | null {
   const want = new Set(ids)
@@ -81,12 +95,14 @@ export function copyOf(graph: CanvasGraph, ids: string[]): ClipboardPayload | nu
   const have = new Set(nodes.map((n) => n.id))
   const tables = new Set(nodes.filter((n) => n.kind === 'rule').map((n) => n.props.table))
   const groups = groupsOf(graph).filter((g) => !g.auto && g.nodes.every((m) => have.has(m)))
+  const seen = readsIn(nodes)
   return structuredClone({
     v: 1, from: graph.process.key, nodes,
     edges: graph.edges.filter((e) => have.has(e.source) && have.has(e.target)),
     tables: graph.tables.filter((t) => tables.has(t.key)),
     ...(nodes.some((n) => n.kind === 'lookup') && { lookups: graph.lookups }),
     ...(groups.length && { groups }),
+    ...(seen.length && { reads: Object.fromEntries(seen.map((id) => [id, meaningOf(graph, id)])) }),
   })
 }
 
@@ -178,6 +194,18 @@ export function pasteOps(graph: CanvasGraph, payload: ClipboardPayload, at: Canv
     }
     return value
   }
+  // A read stays when what it names was pasted along, or when this is the process it was copied from and it still means the same
+  // there (two drafts of one template share a key). Any other would open a field nobody chose. The list may end empty, never absent.
+  const home = (payload.from ?? '') === (graph.process.key ?? '')
+  const lostReads = new Set<string>()
+  function kept(id: string): boolean {
+    if (id === 'approvalTrail' || reference(id) !== id || fieldIds.has(id)) return true
+    const lookup = lookupOf({ lookups: payload.lookups ?? [] }, id)
+    if (id === 'title' ? fields.has(id) : lookup ? lookups.some((l) => l.name === lookup.name && flat(l) === flat(lookup)) : home && payload.reads?.[id] === meaningOf(graph, id)) return true
+    const was = payload.reads?.[id] ?? ''
+    lostReads.add(was.startsWith(LOOKED_UP) ? LOOKED_UP : was && was !== id ? was : 'mục không rõ tên')
+    return false
+  }
   for (const { node } of nodeOps) {
     if (node.kind === 'plugin') for (const [key, value] of Object.entries(node.props.inputs)) {
       const mapped = reference(value)
@@ -195,7 +223,7 @@ export function pasteOps(graph: CanvasGraph, payload: ClipboardPayload, at: Canv
     if ((node.kind === 'approval' || node.kind === 'approvalTask' || node.kind === 'staff') && node.props.groupFrom) {
       node.props.groupFrom = reference(node.props.groupFrom)
     }
-    if ((node.kind === 'approval' || node.kind === 'approvalTask' || node.kind === 'staff') && node.props.reads) node.props.reads = [...new Set(node.props.reads.map(reference))]
+    if ((node.kind === 'approval' || node.kind === 'approvalTask' || node.kind === 'staff') && node.props.reads) node.props.reads = [...new Set(node.props.reads.filter(kept).map(reference))]
   }
   for (const op of ops) if (op.op === 'setTable') {
     const table = op.value as CanvasTable
@@ -216,8 +244,14 @@ export function pasteOps(graph: CanvasGraph, payload: ClipboardPayload, at: Canv
   const groups = (payload.groups ?? []).map((g) => { const id = nextId(taken, 'nhom'); taken.add(id); return { ...structuredClone(g), id, nodes: g.nodes.map((m) => idOf.get(m)!) } })
   const groupOps: GraphOp[] = groups.length ? [{ op: 'setProcess', path: 'groups', value: [...(graph.groups ?? []), ...groups] }] : []
 
-  return { ops: [...nodeOps, ...ops, ...edgeOps, ...groupOps], ids: nodeOps.map((o) => o.node.id), ...(unresolved.size && { unresolved: [...unresolved] }) }
+  return { ops: [...nodeOps, ...ops, ...edgeOps, ...groupOps], ids: nodeOps.map((o) => o.node.id), ...(unresolved.size && { unresolved: [...unresolved] }), ...(lostReads.size && { lostReads: [...lostReads] }) }
 }
+
+// What is left to do after a paste, for its message; '' when nothing is.
+export const pasteNote = ({ unresolved = [], lostReads = [] }: Pick<PasteResult, 'unresolved' | 'lostReads'>): string => [
+  unresolved.length && 'Cần nối lại dữ liệu cho plugin · ' + unresolved.join(', '),
+  lostReads.length && 'Đã bỏ khỏi danh sách được xem: ' + lostReads.join(', '),
+].filter(Boolean).join('. ')
 
 // Ctrl+D: copy and paste in one go, beside the blocks, without touching the clipboard. null when nothing can be copied.
 export function duplicateOps(graph: CanvasGraph, ids: string[]): PasteResult | null {

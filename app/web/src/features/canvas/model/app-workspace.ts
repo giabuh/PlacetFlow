@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // The application side of the open graph: settings, generated pages and their findings. Everything is derived from the graph
 // or returned as ops for it, so the Canvas keeps one draft and one undo history.
-import { flowOf, repair, resolveApp, type App, type AppFinding } from '../../../../../server/studio/app.ts'
+import { flowOf, reachOf, repair, resolveApp, type App, type AppFinding } from '../../../../../server/studio/app.ts'
 import type { ApplicationTemplate } from '../../../../../server/studio/templates.ts'
 import { defaultWorkspace, isWorkspace, type Workspace } from '../../../../../server/studio/workspace.ts'
 import { cleanText } from './text.ts'
 import type { CanvasFinding, CanvasFixOp, CanvasGraph } from './types.ts'
 
-export type PageRef = { page: string; block?: string }
+// link: the register link of the application, which is set in the settings and not on a page.
+export type PageRef = { page: string; block?: string; link?: boolean }
 export type AppCanvasFinding = CanvasFinding & { at: PageRef }
 
 export const workspaceIn = (graph: CanvasGraph): Workspace => graph.process.workspace ?? defaultWorkspace()
@@ -38,11 +39,11 @@ const idOf = (f: AppFinding): string => [f.code, f.page, f.block ?? '', f.field 
 
 // The same shape as the server's findings, so the list, the counter and the deploy button treat them alike.
 export function appFindings(graph: CanvasGraph): AppCanvasFinding[] {
-  const flow = flowOf(graph)
-  const { findings } = resolveApp(flow, graph.process.workspace)
+  const flow = flowOf(graph), reach = reachOf(graph)
+  const { findings } = resolveApp(flow, graph.process.workspace, reach)
   if (!findings.length) return []
   const ops = repairOps(graph)
-  const left = new Set(ops.length ? resolveApp(flow, repair(flow, workspaceIn(graph))).findings.map(idOf) : findings.map(idOf))
+  const left = new Set(ops.length ? resolveApp(flow, repair(flow, workspaceIn(graph)), reach).findings.map(idOf) : findings.map(idOf))
   return findings.map((f) => ({
     severity: f.level === 'block' ? 'error' : 'warning', code: `app-${f.code}`, message: f.message, node: null,
     jsonPath: ['pages', f.page, f.block].filter(Boolean).join('.'),

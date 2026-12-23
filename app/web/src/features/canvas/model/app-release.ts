@@ -18,6 +18,7 @@ export type AppReport = Impact & { active: number | null; scope: AppScope }
 export type AppFinding = Finding
 export type AppAction = 'recover' | 'cancel' | 'rollback'
 type Api = <X>(path: string, options?: ApiOptions) => Promise<X>
+export type AppSource = AppDraft
 type Answer = Pick<AppRow, 'id' | 'revision' | 'active'> & { source: AppDraft }
 
 export const SCOPES: Record<AppScope, string> = { all: 'Toàn bộ', page: 'Chỉ giao diện' }
@@ -39,21 +40,22 @@ export function appClient(api: Api) {
   const post = <X>(row: AppRow, op: string, body: object) => api<X>(`/admin/studio/${row.id}/${op}`, { method: 'POST', body: { revision: row.revision, base: row.active, ...body } })
   return {
     list: async () => (await api<AppSummary[]>('/admin/studio')).filter((a) => a.kind === 'app'),
-    async open(id: string): Promise<{ row: AppRow; graph: CanvasGraph }> {
+    async open(id: string): Promise<{ row: AppRow; source: AppSource; graph: CanvasGraph }> {
       const { revision, active, source } = await api<Answer>(`/admin/studio/${encodeURIComponent(id)}`)
       if (source.kind !== 'app') throw new Error('Ứng dụng này tạo bằng phiên bản trước. Mở từ mục Ứng dụng bản trước ở màn hình bắt đầu.')
-      return { row: { id, revision, active, slug: source.slug, version: source.version }, graph: asApp(source.graph, id) }
+      return { row: { id, revision, active, slug: source.slug, version: source.version }, source, graph: asApp(source.graph, id) }
     },
-    async save(row: AppRow | null, edited: CanvasGraph, first?: { slug: string; version: string } | null): Promise<AppRow> {
+    async save(row: AppRow | null, edited: CanvasGraph, first?: { slug: string; version: string } | null): Promise<{ row: AppRow; source: AppSource }> {
       const { slug, version } = row ?? first ?? { slug: slugOf(edited.process.name), version: '1.0.0' }
       const meta = { slug, version }
       const graph = asApp(edited)
-      const { id, revision, active } = row ? await post<Answer>(row, 'save', { source: { kind: 'app', graph, ...meta } })
+      const sent: AppSource = { kind: 'app', graph, ...meta }
+      const { id, revision, active, source } = row ? await post<Answer>(row, 'save', { source: sent })
         : await api<Answer>('/admin/studio', { method: 'POST', body: { graph, ...meta } })
-      return { id, revision, active, ...meta }
+      return { row: { id, revision, active, ...meta }, source: source ?? sent }
     },
-    review: (row: AppRow, graph: CanvasGraph, scope: AppScope | 'auto') =>
-      post<AppReport>(row, 'impact', { source: { kind: 'app', graph: asApp(graph), slug: row.slug, version: row.version }, scope }),
+    // source: the draft as the server gave it. A publication releases that one, whatever the board shows by then.
+    review: (row: AppRow, source: AppSource, scope: AppScope | 'auto') => post<AppReport>(row, 'impact', { source, scope }),
     publish: (row: AppRow, scope: AppScope) => post<{ active: number }>(row, 'publish', { scope }),
     history: (row: AppRow) => api<AppHistory>(`/admin/studio/${row.id}/releases`),
     change: (row: AppRow, action: AppAction, at: { target?: number; token?: string }) => post<Pick<AppRow, 'revision' | 'active'>>(row, action, at),
@@ -64,7 +66,8 @@ export type AppClient = ReturnType<typeof appClient>
 
 const canonical = (v: unknown): string => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x)
   ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x)) ?? ''
-const same = (a: unknown, b: unknown) => canonical(a) === canonical(b)
+export const sameContent = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b)
+const same = sameContent
 
 // In the words of the person choosing between two copies; where blocks stand on the board is not a difference worth a line.
 export function compareDrafts(server: CanvasGraph, mine: CanvasGraph): string[] {

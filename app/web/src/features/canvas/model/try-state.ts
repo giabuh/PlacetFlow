@@ -23,8 +23,8 @@ export type TryBody = {
 
 export const emptyTry = (): TryState => ({ values: {}, looked: {}, useOwnRecord: false, readKeys: {}, choices: {}, staffValues: {}, timeouts: [], issueFails: false, pluginPorts: {} })
 
-// The graph says string / long / enum; the form and parseValue say text / number / enum.
-const KIND: Record<string, string> = { string: 'text', long: 'number', enum: 'enum', photo: 'text', signature: 'text', location: 'text', scan: 'text' }
+// The graph says string / long / date / enum; the form and parseValue say text / number / date / enum.
+const KIND: Record<string, string> = { string: 'text', long: 'number', date: 'date', enum: 'enum', photo: 'text', signature: 'text', location: 'text', scan: 'text' }
 // Sample text the dry-run shows for a device kind (spec B §1); the server substitutes the real-looking values.
 export const DEVICE_SAMPLE: Record<DeviceKind, string> = { photo: 'Ảnh mẫu', signature: 'Chữ ký mẫu', location: '10.7769, 106.7009', scan: 'MA-THU-123' }
 const fieldOf = (f: CanvasField): TryFieldInput => ({ id: f.id, label: f.name?.trim() ? f.name : UNNAMED_FIELD, kind: KIND[f.type] ?? f.type, required: f.required === true, ...(f.values && { values: f.values }), ...((DEVICE_SAMPLE as Record<string, string>)[f.type] && { sample: (DEVICE_SAMPLE as Record<string, string>)[f.type] }) })

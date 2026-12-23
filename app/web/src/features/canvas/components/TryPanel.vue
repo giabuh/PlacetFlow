@@ -434,7 +434,7 @@ async function readReal(name: string) {
           <h4 class="text-body font-semibold">{{ s.name }}</h4>
           <UiField v-for="f in s.fields" :id="`try-staff-${s.id}-${f.id}`" :key="f.id" :label="f.label" required>
             <UiSelect v-if="choicesOf(f)" :id="`try-staff-${s.id}-${f.id}`" compact :options="pickOptions(f)" :model-value="state.staffValues[s.id]?.[f.id] ?? ''" @update:model-value="setStaff(s.id, f.id, $event)" />
-            <input v-else :id="`try-staff-${s.id}-${f.id}`" type="text" :class="control" :value="state.staffValues[s.id]?.[f.id] ?? ''" @input="setStaff(s.id, f.id, ($event.target as HTMLInputElement).value)" />
+            <input v-else :id="`try-staff-${s.id}-${f.id}`" :type="f.kind === 'date' ? 'date' : 'text'" :class="control" :value="state.staffValues[s.id]?.[f.id] ?? ''" @input="setStaff(s.id, f.id, ($event.target as HTMLInputElement).value)" />
           </UiField>
         </section>
 

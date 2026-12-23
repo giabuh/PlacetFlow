@@ -53,5 +53,5 @@ test('a shown hover card closes when its block leaves the graph, and the checkli
   assert.match(board, /watch\(\(\) => props\.graph\.nodes, \(nodes\) => \{ if \(hover\.value && !nodes\.some\(\(n\) => n\.id === hover\.value\.id\)\) hideCard\(\) \}\)/)
   const page = readFileSync(new URL('../Canvas.vue', import.meta.url), 'utf8')
   assert.match(page, /bottom-48 z-10 flex w-80/)
-  assert.match(page, /left-1\/2 z-20 flex -translate-x-1\/2/)
+  assert.match(page, /pointer-events-none absolute inset-3 z-20 flex/)
 })

@@ -7,6 +7,7 @@ import { describe, shownValue } from '../../server/workflow/forms.ts'
 import { progressOf as progressOfSteps } from '../../server/workflow/progress.ts'
 import { linkedData, ruleOf, codeLabel } from '../../server/sources/linked.ts'
 import type { DangGoi, DichVuChiTiet, HangCho, PhieuMoi } from '../../server/dich-vu/types.ts'
+import { noRules } from '../../test/support/shown.ts'
 import { SOURCES } from '../../test/support/test-sources.ts'
 import { chooseView, decisionVerb, trailLine } from '../../server/insights/overview.ts'
 import { DEFAULT_TERMS } from '../../server/org/terms.ts'
@@ -592,7 +593,7 @@ const mapViewer = (who: string): boolean => { const v = viewerFor(who); return v
 export const lienThongQuyen = (who: string) => ({ xem: mapViewer(who), banDo: mapViewer(who), quanTri: viewerFor(who).admin })
 export async function lienThongPhieu(who: string) {
   if (!mapViewer(who)) throw apiError(403, { message: 'Bạn không có quyền xem phiếu thay đổi dữ liệu' })
-  return { nguon: await createPhieu({ gw: phieuGateway, bffToken: async () => 'svc' }).list(viewerFor(who)) }
+  return { nguon: await createPhieu({ gw: phieuGateway, bffToken: async () => 'svc', shown: noRules }).list(viewerFor(who)) }
 }
 // The map with the conflict of the bulletin (id 1) and the ticket its decision made.
 export const lienThongBanDo = () => ({
@@ -732,7 +733,7 @@ export function taskDetail(id: string) {
     ...row, id, details: [{ id: 'title', name: 'Học viên', value: row.title }, { id: 'phone', name: 'Số điện thoại gia đình', value: '0900000000' }],
     form: [{ id: 'lop', name: 'Tên lớp', type: 'string', required: true, readable: true, writable: true, value: '' },
       { id: 'soBuoi', name: 'Số buổi mỗi tuần', type: 'long', required: true, readable: true, writable: true, value: '' }],
-    staffData: [], linked: [], ghi: [], rule: null, needsPasskey: false, ai: null, revisions: [], changes: [],
+    staffData: [], linked: [], ghi: [], rule: null, needsPasskey: false, ai: null, revisions: [], changes: [], expense: false,
   }
   const v = instanceVars(row)
   const review = row.taskDefinitionKey !== 'supplement'
@@ -749,7 +750,7 @@ export function taskDetail(id: string) {
     // Department data is for reviewers and staff steps: the requester's supplement step gets none.
     linked: review ? linkedData(LOOKUPS[row.processKey], v, SOURCES) : [],
     rule: review ? ruleOf(v) : null,
-    mode: review ? 'review' : 'supplement', staffData: [], ghi: [],
+    mode: review ? 'review' : 'supplement', staffData: [], ghi: [], expense: row.processKey === 'duyet-to-trinh',
     needsPasskey: false,
   }
 }

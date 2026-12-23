@@ -183,7 +183,7 @@ const settle = async () => {
 }
 function memoryStorage(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial))
-  return { data, getItem: (k: string) => (data.has(k) ? data.get(k)! : null), setItem: (k: string, v: string) => { data.set(k, v) }, removeItem: (k: string) => { data.delete(k) } }
+  return { data, get length() { return data.size }, key: (i: number) => [...data.keys()][i] ?? null, getItem: (k: string) => (data.has(k) ? data.get(k)! : null), setItem: (k: string, v: string) => { data.set(k, v) }, removeItem: (k: string) => { data.delete(k) } }
 }
 
 const file = (name: string) => readFileSync(new URL(`../../../../../processes/${name}`, import.meta.url), 'utf8')
@@ -2515,6 +2515,24 @@ test('a blocked report cannot be published, and each line opens the page or the 
   assert.ok(screen.board.focused.includes('stage1') || screen.board.props.selection.includes('stage1'))
 })
 
+test('a fault in the register link opens the link in the settings, from the report and from the checklist', async () => {
+  const server = appServer([{ level: 'block', code: 'type-mismatch', message: 'Trường không cùng kiểu với cột.', page: 'create', field: 'quantity' }])
+  const screen = await fromTemplate({ ...server.routes, [CHECK]: (b) => ({ ...echo(b), findings: [{ severity: 'error', code: 'record-required-unmapped', message: 'Chọn trường cho cột bắt buộc.', node: 'start' }] }) })
+  await screen.confirm()
+  const inSettings = () => walk(body).some((n) => n.props?.id === 'app-record')
+  await screen.click('Xuất bản')
+  assert.ok(!inSettings())
+  await screen.click('Mở thiết lập')
+  assert.ok(inSettings())
+  await screen.click('Xong')
+  await screen.click('Quy trình')
+  await screen.click('Còn 1 việc trước khi xuất bản')
+  const open = [...buttons(screen.root)].find((b) => /^(Mở|Sửa|Đi tới|Xem)/.test(textOf(b).trim()) && !/^Mở rộng/.test(textOf(b)))!
+  open.props.onClick()
+  await settle()
+  assert.ok(inSettings(), textOf(open))
+})
+
 test('a draft saved elsewhere is not overwritten: the edits stay, and the person picks a copy', async () => {
   const server = appServer()
   const made = await fromTemplate(server.routes)
@@ -2534,7 +2552,7 @@ test('a draft saved elsewhere is not overwritten: the edits stay, and the person
   assert.equal(screen.board.props.graph.process.name, 'Kho chung')
   await screen.click('↶ Hoàn tác')
   assert.equal(screen.board.props.graph.process.name, 'Kho của tôi')
-  server.row.revision = 9
+  Object.assign(server.row, { revision: 9, source: { ...server.row.source!, graph: { ...server.row.source!.graph, process: { ...server.row.source!.graph.process, name: 'Kho chung hai' } } } })
   await screen.click('Lưu bản nháp')
   await screen.confirm()
   assert.deepEqual([server.row.revision, server.row.source!.graph.process.name], [10, 'Kho của tôi'])
@@ -2550,7 +2568,8 @@ test('unsaved edits of an application wait in its own slot and keep the revision
   const { storage } = made
   made.close()
   assert.equal(storage.getItem('placetflow.canvas.an.+moi'), null)
-  assert.equal((JSON.parse(storage.getItem(APP_STORE)!) as SavedDraft).baseVersion, 1)
+  const slot = [...(storage as ReturnType<typeof memoryStorage>).data].find(([key]) => key.startsWith(APP_STORE + '~'))!
+  assert.equal((JSON.parse(slot[1]) as SavedDraft).baseVersion, 1)
   server.row.revision = 3
   const screen = await open({ processKey: null, appId: APP, storage, routes: { ...APP_ROUTES, ...server.routes } })
   assert.equal(screen.board.props.graph.process.name, 'Nhập kho')
@@ -2558,6 +2577,26 @@ test('unsaved edits of an application wait in its own slot and keep the revision
   assert.equal(screen.board.props.graph.process.name, 'Kho dở dang')
   await screen.click('Lưu bản nháp')
   assert.match(screen.text(), /Bản nháp trên máy chủ đã đổi/)
+})
+
+test('a save in one tab leaves the unsaved edits of another tab to be found again', async () => {
+  const server = appServer()
+  const made = await fromTemplate(server.routes)
+  await made.confirm()
+  await made.click('Lưu bản nháp')
+  const { storage, board } = made
+  const again = () => open({ processKey: null, appId: APP, storage, routes: { ...APP_ROUTES, ...server.routes } })
+  const other = await again()
+  await other.emit('ops', named('Việc của thẻ hai'))
+  other.pageListeners.get('pagehide')!()
+  board.emit('ops', named('Việc của thẻ một'))
+  await settle()
+  made.pageListeners.get('pagehide')!()
+  await made.click('Lưu bản nháp')
+  assert.equal(server.row.source!.graph.process.name, 'Việc của thẻ một')
+  const reopened = await again()
+  await reopened.confirm()
+  assert.equal(reopened.board.props.graph.process.name, 'Việc của thẻ hai')
 })
 
 test('an interrupted publication is announced on opening and can be cancelled', async () => {

@@ -87,6 +87,10 @@ try {
   await by('imp-pack').click()
   await by('app-pack-version').fill('1.1.0')
   await capture('06-xuat-goi')
+  // The text that leaves is read first, then the file is made.
+  await submit().click()
+  await by('app-pack-text').getByText('Kiểm đếm', { exact: true }).waitFor()
+  await capture('06b-noi-dung-goi')
   const [file] = await Promise.all([page.waitForEvent('download'), submit().click()])
   assert.equal(file.suggestedFilename(), 'application.json')
   const made = JSON.parse(readFileSync(await file.path(), 'utf8'))

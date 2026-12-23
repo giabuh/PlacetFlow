@@ -12,7 +12,7 @@ const warnings = computed(() => props.findings.length - errors.value)
 </script>
 
 <template>
-  <div class="flex max-w-full items-center gap-3 overflow-x-auto whitespace-nowrap rounded-pill border border-ash bg-canvas px-4 py-1.5 text-small shadow-pop" aria-live="polite">
+  <div class="flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 whitespace-nowrap rounded-card border border-ash bg-canvas px-4 py-1.5 text-small shadow-pop" aria-live="polite">
     <button v-if="errors" id="c-todo" type="button" class="shrink-0 cursor-pointer font-medium text-red-deep hover:underline" @click="emit('open')">Còn {{ errors }} việc trước khi {{ goal }}</button>
     <span v-if="failed" class="text-fog">Chưa kiểm tra được với máy chủ.</span>
     <span v-else-if="answered && !errors" class="text-green">Sẵn sàng {{ goal }}</span>
