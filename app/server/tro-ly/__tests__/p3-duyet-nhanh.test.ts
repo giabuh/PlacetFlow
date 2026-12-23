@@ -248,7 +248,7 @@ async function boot(t: TestContext, h: ReturnType<typeof createHarness>) {
   return { app, call }
 }
 
-test('P3: supplement task stays in Hộp việc for tp.kho but disappears from all 3 quick-approve paths; eligible review task still appears with zero redundant detail/impact calls on supplement', async (t) => {
+test('P3: supplement task stays in Việc cần làm for tp.kho but disappears from all 3 quick-approve paths; eligible review task still appears with zero redundant detail/impact calls on supplement', async (t) => {
   const h = createHarness({
     tasks: [
       {
@@ -275,7 +275,7 @@ test('P3: supplement task stays in Hộp việc for tp.kho but disappears from a
   })
   const { app, call } = await boot(t, h)
 
-  // 1) GET /api/tasks still includes supplement task so tp.kho can handle it in Hộp việc, with review=false vs review=true
+  // 1) GET /api/tasks still includes supplement task so tp.kho can handle it in Việc cần làm, with review=false vs review=true
   const inboxRes = await call('GET', '/api/tasks')
   assert.equal(inboxRes.statusCode, 200, inboxRes.body)
   const inbox = inboxRes.json()
@@ -474,7 +474,7 @@ test('P3 review 1: POST complete commits on Flowable then BFF loses response -> 
     assert.deepEqual(body.skipped, [])
     assert.equal(body.unconfirmed?.length, 1)
     assert.equal(body.unconfirmed[0].id, 't-lost')
-    assert.match(body.unconfirmed[0].message, /Chưa xác nhận được kết quả.*Làm mới Hộp việc|Chưa xác nhận được kết quả.*làm mới Hộp việc/i)
+    assert.match(body.unconfirmed[0].message, /Chưa xác nhận được kết quả.*Làm mới Việc cần làm|Chưa xác nhận được kết quả.*làm mới Việc cần làm/i)
     assert.deepEqual(h.state.completeCalls, ['t-ok', 't-lost'], 'each task must be completed exactly once with 0 retries')
 
     const card = {
@@ -489,7 +489,7 @@ test('P3 review 1: POST complete commits on Flowable then BFF loses response -> 
     assert.equal(ui.daDuyet, 1)
     assert.equal(ui.daChon, 2)
     assert.equal(ui.canLamMoi, true)
-    assert.equal(ui.text, 'Đã xác nhận duyệt 1/2 hồ sơ. Một hồ sơ cần làm mới Hộp việc để kiểm tra.')
+    assert.equal(ui.text, 'Đã xác nhận duyệt 1/2 hồ sơ. Một hồ sơ cần làm mới Việc cần làm để kiểm tra.')
     assert.deepEqual(ui.chuaRoIds, ['t-lost'])
     assert.equal(ui.chuaRoChiTiet.length, 1)
     assert.equal(ui.chuaRoChiTiet[0].ten, 'Mua hộp mực · nv.kho · 1.500.000 đ')
@@ -525,7 +525,7 @@ test('P3 review 1: POST complete commits on Flowable then BFF loses response -> 
     assert.equal(ui.daDuyet, 0)
     assert.equal(ui.daChon, 1)
     assert.equal(ui.canLamMoi, true)
-    assert.equal(ui.text, 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.')
+    assert.equal(ui.text, 'Chưa xác nhận được kết quả. Hãy làm mới Việc cần làm để kiểm tra.')
   }
 })
 
@@ -625,7 +625,7 @@ test('P3 review 2: real gw() 409 on complete sets closed=true ONLY when follow-u
     const ui = ketQuaDuyetNhanh(card, card.muc, body)
     assert.equal(ui.trangThai, 'chua-ro')
     assert.equal(ui.canLamMoi, true)
-    assert.equal(ui.text, 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.')
+    assert.equal(ui.text, 'Chưa xác nhận được kết quả. Hãy làm mới Việc cần làm để kiểm tra.')
   }
 })
 
@@ -710,7 +710,7 @@ test('P3 form-data 404 cross-check: at both batch read and completeTask read, ve
   for (const stage of ['batch', 'completeTask']) {
     const failOnCall = stage === 'batch' ? 1 : 2
 
-    // (1) form-data 404 + follow-up GET /tasks/:id 404 -> skipped with closed: true, UI hides Mở ↗ and shows Làm mới Hộp việc, 0 POST complete
+    // (1) form-data 404 + follow-up GET /tasks/:id 404 -> skipped with closed: true, UI hides Mở ↗ and shows Làm mới Việc cần làm, 0 POST complete
     {
       const id = `t-form-gone-${stage}`
       const h = createHarness({
@@ -742,7 +742,7 @@ test('P3 form-data 404 cross-check: at both batch read and completeTask read, ve
       assert.equal(ui.trangThai, 'khong')
       assert.equal(ui.boQuaChiTiet[0].daXuLy, true)
       assert.equal(ui.boQuaChiTiet[0].href, null, `${stage}: stale Mở ↗ link must be hidden`)
-      assert.equal(ui.canLamMoi, true, `${stage}: must show Làm mới Hộp việc`)
+      assert.equal(ui.canLamMoi, true, `${stage}: must show Làm mới Việc cần làm`)
     }
 
     // (2) Counter-case: form-data 404 BUT follow-up GET /tasks/:id returns 200 (task STILL OPEN) -> form error, NO closed: true, UI keeps Mở ↗, 0 POST complete
@@ -810,7 +810,7 @@ test('P3 form-data 404 cross-check: at both batch read and completeTask read, ve
       assert.equal(body.skipped[0].id, id)
       assert.equal(body.skipped[0].closed, undefined, `${stage}: failed verification must NOT attach closed: true`)
       assert.equal(body.skipped[0].refresh, true, `${stage}: failed verification must guide refresh`)
-      assert.match(body.skipped[0].message, /làm mới Hộp việc/i)
+      assert.match(body.skipped[0].message, /làm mới Việc cần làm/i)
       assert.equal(h.state.postCompleteAttempts.length, 0, `${stage}: must send 0 POST complete calls`)
       assert.equal(h.state.taskFormCalls.get(id), failOnCall)
 
@@ -819,7 +819,7 @@ test('P3 form-data 404 cross-check: at both batch read and completeTask read, ve
       assert.equal(ui.trangThai, 'khong')
       assert.equal(ui.boQuaChiTiet[0].daXuLy, false)
       assert.equal(ui.boQuaChiTiet[0].href, `#/viec/${id}`)
-      assert.equal(ui.canLamMoi, true, `${stage}: failed verification must show Làm mới Hộp việc`)
+      assert.equal(ui.canLamMoi, true, `${stage}: failed verification must show Làm mới Việc cần làm`)
     }
   }
 })

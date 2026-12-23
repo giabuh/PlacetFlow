@@ -96,7 +96,7 @@ export async function docViecCho(get: AppReader, { now = Date.now, cho = false }
           : r.high ? `xem kỹ, tác động ${LEVEL[r.t.impactLevel!] ?? r.t.impactLevel}`
             : r.quick ? quickWhy(r) : `đã chờ ${r.days} ngày`)
   const facts: PageFact[] = [
-    { key: 'viec-cho:tong', id: 'viec-cho:tong', kind: 'TongHop', loai: 'Việc đang chờ', ten: 'Hộp việc của bạn', chiTiet: [`Số việc: ${list.length}`,
+    { key: 'viec-cho:tong', id: 'viec-cho:tong', kind: 'TongHop', loai: 'Việc đang chờ', ten: 'Việc cần làm của bạn', chiTiet: [`Số việc: ${list.length}`,
       `Chờ quá ${OVERDUE_HOURS / 24} ngày: ${rows.filter((r) => r.hours > OVERDUE_HOURS).length}`,
       `AI đánh giá Hợp lệ: ${rows.filter((r) => r.review === true && r.t.aiVerdict === 'hop-le').length}`,
       `Tác động Cao: ${rows.filter((r) => r.high).length}`] },

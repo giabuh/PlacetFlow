@@ -28,9 +28,9 @@ export const COMPLETER_VAR = 'lastCompleter'
 export const UNDONE = 'loi'
 export const TASK_CLOSED_MSG = 'Việc này đã được xử lý hoặc không còn chờ duyệt'
 export const TASK_CONFLICT_MSG = 'Hồ sơ vừa có xung đột cập nhật nhưng việc vẫn đang mở, hãy mở hồ sơ để kiểm tra'
-export const TASK_UNCONFIRMED_MSG = 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.'
+export const TASK_UNCONFIRMED_MSG = 'Chưa xác nhận được kết quả. Hãy làm mới Việc cần làm để kiểm tra.'
 export const TASK_FORM_ERROR_MSG = 'Không đọc được biểu mẫu của việc này, hãy mở hồ sơ để kiểm tra'
-export const TASK_FORM_CHECK_FAILED_MSG = 'Không xác nhận được trạng thái việc khi đọc biểu mẫu. Hãy làm mới Hộp việc để kiểm tra.'
+export const TASK_FORM_CHECK_FAILED_MSG = 'Không xác nhận được trạng thái việc khi đọc biểu mẫu. Hãy làm mới Việc cần làm để kiểm tra.'
 const taskClosedError = (status = 404): HttpError => Object.assign(new HttpError(status, TASK_CLOSED_MSG), { code: 'TASK_CLOSED' })
 const taskUnconfirmedError = (): HttpError => Object.assign(new HttpError(502, TASK_UNCONFIRMED_MSG), { code: 'TASK_UNCONFIRMED' })
 const taskRefreshError = (): HttpError => Object.assign(new HttpError(502, TASK_FORM_CHECK_FAILED_MSG), { code: 'TASK_REFRESH_NEEDED' })

@@ -178,7 +178,7 @@ test('whoever leaves while the page is read starts no answer; whoever has sent t
   let entered: () => void = () => {}, release: () => void = () => {}, left: () => void = () => {}
   let questions = 0
   const { app } = await harness(t, { pingMs: 5, ask: async () => { questions++; return { answer: { text: 'a', by: 'ai' }, citations: [], steps: [], search: null } },
-    docTrang: async () => { entered(); await new Promise<void>((r) => { release = r }); return { moTa: 'Hộp việc', facts: [] } } })
+    docTrang: async () => { entered(); await new Promise<void>((r) => { release = r }); return { moTa: 'Việc cần làm', facts: [] } } })
   app.addHook('onRequest', async (_req, reply) => { reply.raw.on('close', () => left()) })
   const base = await app.listen({ port: 0, host: '127.0.0.1' })
   const ask = (signal?: AbortSignal) => fetch(base + '/api/tro-ly/suy-luan', { method: 'POST', signal, body: JSON.stringify({ cau: 'ngân sách còn bao nhiêu', trang: 'hop-viec' }), headers: { authorization: 'Bearer test', 'content-type': 'application/json' } })
@@ -236,7 +236,7 @@ test('a request to do something on a page comes back as a card to confirm, and H
       : null),
     goiY: async () => ({ cau: 'duyệt giúp các hồ sơ hợp lệ', nhan: 'Có 2 hồ sơ duyệt nhanh được, xem?' }),
   }
-  const { asked, seen, call } = await harness(t, { lamGiup, docTrang: async () => ({ moTa: 'Hộp việc', facts: [] }) })
+  const { asked, seen, call } = await harness(t, { lamGiup, docTrang: async () => ({ moTa: 'Việc cần làm', facts: [] }) })
   const ev = events((await call('POST', '/api/tro-ly/suy-luan', { cau: 'duyệt giúp các hồ sơ hợp lệ', trang: 'hop-viec' })).body)
   assert.deepEqual(ev.map(([e, d]) => `${e}:${d.ma ?? ''}`), ['buoc:trang', 'buoc:trang', 'buoc:lam-giup', 'ket-qua:'])
   const out = ev.at(-1)![1]
@@ -328,7 +328,7 @@ test('real drafting need and approval criteria still route to existing drafting 
   const drafted: string[] = []
   const approved: string[] = []
   const { call } = await harness(t, {
-    docTrang: async () => ({ moTa: 'Hộp việc: 1 việc', facts: [] }),
+    docTrang: async () => ({ moTa: 'Việc cần làm: 1 việc', facts: [] }),
     lamGiup: {
       thu: async ({ text }) => {
         if (text.includes('hợp lệ dưới 5 triệu')) {
@@ -357,7 +357,7 @@ test('multi-turn draft edit via nhap updates active draft without hitting lamGiu
   let lamGiupCalls = 0
   let pageReads = 0
   const { call } = await harness(t, {
-    docTrang: async () => { pageReads++; return { moTa: 'Hộp việc', facts: [] } },
+    docTrang: async () => { pageReads++; return { moTa: 'Việc cần làm', facts: [] } },
     lamGiup: { thu: async () => { lamGiupCalls++; return null }, goiY: async () => null },
     ask: async (_u, q) => ({ answer: { text: `đáp: ${q}`, by: 'tra-thang' }, citations: [], steps: [], search: null,
       ...(q.includes('5 triệu') ? { chi: { moTa: q, soTien: 5_000_000, goiY: { muc: 'ok', chips: [] } } } : {}) }),

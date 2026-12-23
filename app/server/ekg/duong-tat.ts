@@ -221,7 +221,7 @@ function ke(question: string, cat: DuongTatCatalog, { yearNow, thangNay = null, 
   for (const p of PHRASES) eat(toks, used, p)
   const rest = toks.filter((w, i) => !used[i] && !WORDS.has(w))
 
-  if (has('hop viec') || (has('viec') && has('nen duyet', 'nen xem', 'duyet truoc', 'xem truoc', 'vuot', 'duyet nhanh', 'dang cho', 'cho duyet'))) {
+  if (has('hop viec', 'viec can lam') || (has('viec') && has('nen duyet', 'nen xem', 'duyet truoc', 'xem truoc', 'vuot', 'duyet nhanh', 'dang cho', 'cho duyet'))) {
     // What is asked of the inbox: the ones over budget, the ones quick to approve, or (by default) the order to take them in.
     const loc = has('vuot') ? 'vuot' as const : has('duyet nhanh') ? 'nhanh' as const : null
     return coViecCho && rest.every((w) => VIEC.has(w)) ? { buoc: [{ cong_cu: 'viec_cho', ...(loc && { loc }) }] } : null
@@ -384,17 +384,17 @@ export function ngoaiDuLieu(question: unknown): boolean {
 const CACH = [' lam sao ', ' lam the nao ', ' the nao de ', ' cach ', ' huong dan ', ' o dau ', ' tao sao ', ' gui sao ', ' nhu the nao ']
 const HO_SO = [' don ', ' de nghi ', ' ho so ', ' phieu ', ' yeu cau ', ' to trinh ']
 const TRANG = {
-  catalog: { nhan: 'Danh mục quy trình', href: '#/quy-trinh' }, mine: { nhan: 'Đề nghị của tôi', href: '#/de-nghi' }, tasks: { nhan: 'Hộp việc', href: '#/viec' },
+  catalog: { nhan: 'Tạo đề nghị', href: '#/quy-trinh' }, mine: { nhan: 'Đề nghị của tôi', href: '#/de-nghi' }, tasks: { nhan: 'Việc cần làm', href: '#/viec' },
 }
 const HUONG_DAN: Array<{ khi: (t: string) => boolean; trang: Array<keyof typeof TRANG>; text: string }> = [
   { khi: (t) => [' bo sung ', ' tra lai '].some((w) => t.includes(w)), trang: ['tasks', 'mine'],
-    text: `Khi đề nghị bị trả lại để bổ sung:${dong(['Mở Hộp việc, chọn việc “Bổ sung”', 'Sửa hoặc thêm đúng mục người duyệt ghi trong lý do, rồi bấm Gửi lại', 'Theo dõi lại ở Đề nghị của tôi'], '')}` },
+    text: `Khi đề nghị bị trả lại để bổ sung:${dong(['Mở Việc cần làm, chọn việc “Bổ sung”', 'Sửa hoặc thêm đúng mục người duyệt ghi trong lý do, rồi bấm Gửi lại', 'Theo dõi lại ở Đề nghị của tôi'], '')}` },
   { khi: (t) => t.includes(' duyet '), trang: ['tasks'],
-    text: `Để duyệt:${dong(['Mở Hộp việc, chọn hồ sơ đang chờ', 'Xem tác động nếu duyệt (ngân sách, định mức, hồ sơ gần giống)', 'Bấm Duyệt, Trả lại để bổ sung, hoặc Từ chối kèm lý do'], '')}` },
+    text: `Để duyệt:${dong(['Mở Việc cần làm, chọn hồ sơ đang chờ', 'Xem tác động nếu duyệt (ngân sách, định mức, hồ sơ gần giống)', 'Bấm Duyệt, Trả lại để bổ sung, hoặc Từ chối kèm lý do'], '')}` },
   { khi: (t) => [' xem ', ' theo doi ', ' kiem tra ', ' buoc nao ', ' trang thai ', ' den dau '].some((w) => t.includes(w)), trang: ['mine'],
     text: `Để xem đề nghị đang ở bước nào:${dong(['Mở Đề nghị của tôi', 'Bấm vào đề nghị: trang đó cho thấy bước đang chờ, người đang giữ và lịch sử duyệt'], '')}` },
   { khi: (t) => [' tao ', ' gui ', ' lap ', ' nop ', ' viet ', ' tao sao '].some((w) => t.includes(w)), trang: ['catalog', 'mine'],
-    text: `Để tạo đề nghị:${dong(['Mở Danh mục quy trình, chọn quy trình đúng việc (ví dụ mua sắm, tạm ứng)', 'Điền các mục, đính kèm tệp nếu cần, rồi bấm Gửi', 'Theo dõi ở Đề nghị của tôi'], '')}\nCó thể nhắn ngay cho trợ lý việc cần chi, ví dụ “Tôi muốn mua 2 màn hình 8 triệu”, trợ lý kiểm tra ngân sách và soạn sẵn đề nghị.` },
+    text: `Để tạo đề nghị:${dong(['Bấm Tạo đề nghị, chọn quy trình đúng việc (ví dụ mua sắm, tạm ứng)', 'Điền các mục, đính kèm tệp nếu cần, rồi bấm Gửi', 'Theo dõi ở Đề nghị của tôi'], '')}\nCó thể nhắn ngay cho trợ lý việc cần chi, ví dụ “Tôi muốn mua 2 màn hình 8 triệu”, trợ lý kiểm tra ngân sách và soạn sẵn đề nghị.` },
 ]
 // The rest of the app: each guide names the role its page needs (layout/nav.ts shown()), so one without it is told who
 // does it instead of getting a link it cannot open. Checked before the request guides; a request word skips the
@@ -406,9 +406,9 @@ const HT = 'quan-tri-he-thong'
 const BGD = 'ban-giam-doc'
 const TRANG_KHAC = {
   admin: { nhan: 'Quản lý quy trình', href: '#/quan-ly' }, users: { nhan: 'Người dùng', href: '#/nguoi-dung' }, roles: { nhan: 'Vai trò', href: '#/vai-tro' },
-  units: { nhan: 'Đơn vị', href: '#/don-vi' }, docs: { nhan: 'Văn bản', href: '#/van-ban' }, lienThong: { nhan: 'Liên thông dữ liệu', href: '#/lien-thong' },
-  settings: { nhan: 'Cài đặt', href: '#/cai-dat' }, banSao: { nhan: 'Đồ thị tổ chức', href: '#/ban-sao' }, quyChe: { nhan: 'Quy chế', href: '#/quy-che' },
-  apps: { nhan: 'Ứng dụng', href: '#/' }, ...TRANG,
+  units: { nhan: 'Đơn vị', href: '#/don-vi' }, docs: { nhan: 'Văn bản đã cấp', href: '#/van-ban' }, lienThong: { nhan: 'Dữ liệu của phòng', href: '#/lien-thong' },
+  settings: { nhan: 'Cài đặt', href: '#/cai-dat' }, banSao: { nhan: 'Dữ liệu tổ chức', href: '#/ban-sao' }, quyChe: { nhan: 'Quy chế', href: '#/quy-che' },
+  apps: { nhan: 'Trang chính', href: '#/' }, ...TRANG,
 }
 const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?: string; trang: Array<keyof typeof TRANG_KHAC>; text: string }> = [
   { khi: (t) => co(t, 'quy trinh', 'luong duyet') && co(t, 'them', 'tao', 'moi', 'khung ve', 'ban ve', 'sua', 'thiet ke', 'doi', 'trien khai') && !HO_SO.some((w) => t.includes(w)),
@@ -425,18 +425,18 @@ const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?
   { khi: (t) => co(t, 'van ban', 'giay xac nhan', 'pdf', 'ma qr', 'qr'), trang: ['mine'],
     text: `Về văn bản đã cấp:${dong(['Tải PDF: mở đề nghị đã duyệt ở Đề nghị của tôi', 'Thu hồi: đơn vị đã cấp mở trang Văn bản, bấm Thu hồi và ghi lý do', 'Kiểm tra thật giả: quét mã QR trên văn bản, trang kiểm chứng mở ra không cần đăng nhập'], '')}` },
   { khi: (t) => co(t, 'lien thong', 'ket noi', 'nguon du lieu', 'csv', 'excel') || (co(t, 'du lieu') && co(t, 'tai len', 'nhap', 'noi', 'dua vao')), trang: ['lienThong'],
-    text: `Để nối dữ liệu của một phòng vào hệ thống:${dong(['Mở Đồ thị tổ chức › Liên thông dữ liệu (trưởng đơn vị và quản trị)', 'Thả tệp CSV vào, hoặc bấm Đăng ký nguồn, rồi gán nghĩa cho từng cột', 'Khi nguồn được duyệt, đồ thị nối dữ liệu đó với các đơn vị và đề nghị'], '')}` },
+    text: `Để nối dữ liệu của một phòng vào hệ thống:${dong(['Mở Dữ liệu tổ chức › Dữ liệu của phòng (trưởng đơn vị và quản trị)', 'Thả tệp CSV vào, hoặc bấm Đăng ký nguồn, rồi gán nghĩa cho từng cột', 'Khi nguồn được duyệt, đồ thị nối dữ liệu đó với các đơn vị và đề nghị'], '')}` },
   { khi: (t) => co(t, 'ten cong ty', 'ten to chuc', 'doi ten', 'tu ngu', 'goi nganh', 'cai dat', 'cai goi'),
     quyen: [BGD], ai: 'Ban Giám đốc', trang: ['settings'],
     text: `Trong Cài đặt:${dong(['Tab Tổ chức và từ ngữ: đổi tên tổ chức và các từ dùng trên giao diện, rồi bấm Lưu cài đặt', 'Tab Cài gói ngành: tải gói lên và làm theo 4 bước'], '')}` },
   { khi: (t) => co(t, 'quy che'), quyen: [BGD, QT], ai: 'Ban Giám đốc hoặc Quản trị quy trình', trang: ['quyChe'],
     text: `Để đưa quy chế lên:${dong(['Mở Quản lý quy trình › Quy chế, bấm Đăng quy chế', 'Hệ thống tách quy chế thành các Điều và cho thấy điều nào đã có luật thực thi, bản mới chạm quy trình nào'], '')}` },
   { khi: (t) => co(t, 'do thi', 'ban sao so'), quyen: [BGD, QT], ai: 'Ban Giám đốc hoặc Quản trị quy trình', trang: ['banSao'],
-    text: 'Mở Đồ thị tổ chức › Toàn cảnh: tìm một mục, bấm vào để thấy nó nối với đơn vị, ngân sách, nhà cung cấp nào; có thể xem như tại một ngày trước đây.' },
+    text: 'Mở Dữ liệu tổ chức › Toàn cảnh: tìm một mục, bấm vào để thấy nó nối với đơn vị, ngân sách, nhà cung cấp nào; có thể xem như tại một ngày trước đây.' },
   { khi: (t) => co(t, 'chat', 'mattermost', 'nhan tin', 'phong chat'), trang: ['apps'],
     text: `Trong phòng chat của đơn vị (mở từ trang Ứng dụng):${dong(['Gõ @placetflow kèm câu hỏi: cả phòng thấy câu trả lời', 'Gõ /hoi kèm câu hỏi: chỉ mình anh/chị thấy', 'Gõ /tro-giup để xem các lệnh'], '')}` },
   { khi: (t) => co(t, 'dinh kem', 'bao gia', 'tep', 'file', 'hoa don'), trang: ['catalog', 'tasks'],
-    text: `Để đính kèm tệp (báo giá, hóa đơn):${dong(['Khi tạo đề nghị: ở mục đính kèm của biểu mẫu, chọn tệp hoặc kéo thả vào', 'Khi bị trả lại để bổ sung: mở việc “Bổ sung” ở Hộp việc, thêm tệp rồi Gửi lại'], '')}` },
+    text: `Để đính kèm tệp (báo giá, hóa đơn):${dong(['Khi tạo đề nghị: ở mục đính kèm của biểu mẫu, chọn tệp hoặc kéo thả vào', 'Khi bị trả lại để bổ sung: mở việc “Bổ sung” ở Việc cần làm, thêm tệp rồi Gửi lại'], '')}` },
 ]
 
 export function huongDan(question: string, roles: string[] = []): { text: string; trang: TrangLink[] } | null {
@@ -447,7 +447,7 @@ export function huongDan(question: string, roles: string[] = []): { text: string
   }
   // A group approval asked away from the inbox: the inbox's assistant prepares it (tro-ly/dan-duong.ts), here nothing runs.
   if (/^ duyet (het|cac|tat ca|nhung|loat) /.test(t)) {
-    return { text: 'Việc duyệt theo nhóm làm ở Hộp việc: mở Hộp việc rồi nhắn lại câu này, trợ lý lọc các hồ sơ hợp lệ và chuẩn bị sẵn, anh/chị xem rồi bấm mới duyệt.', trang: [TRANG.tasks] }
+    return { text: 'Việc duyệt theo nhóm làm ở Việc cần làm: mở trang đó rồi nhắn lại câu này, trợ lý lọc các hồ sơ hợp lệ và chuẩn bị sẵn, anh/chị xem rồi bấm mới duyệt.', trang: [TRANG.tasks] }
   }
   const khac = CACH_RONG.some((w) => t.includes(w)) && HUONG_DAN_KHAC.find((x) => x.khi(t))
   if (khac) {
@@ -482,7 +482,7 @@ export function chaoHoi(question: unknown): string | null {
   if (kind === 3) return 'Không có gì ạ. Cần tra gì thêm anh/chị cứ hỏi.'
   return `${kind === 0 ? 'Chào anh/chị. ' : ''}Mình là trợ lý của hệ thống. Mình làm được:${dong(['tra chi tiêu, ngân sách, đề nghị trong phạm vi anh/chị được xem, kèm nguồn',
     'giải thích vì sao hồ sơ hay bị trả lại hoặc từ chối', 'soạn sẵn đề nghị khi anh/chị nói việc cần chi, sau khi kiểm tra ngân sách',
-    'ở Hộp việc: gợi ý việc nên duyệt trước, chuẩn bị duyệt theo nhóm', 'hướng dẫn cách dùng các trang'])}`
+    'ở Việc cần làm: gợi ý việc nên duyệt trước, chuẩn bị duyệt theo nhóm', 'hướng dẫn cách dùng các trang'])}`
 }
 
 // A question about the open page that its facts answer as they stand (ngu-canh.ts): { text, ids } or null for the model.
@@ -627,7 +627,7 @@ const SAY: Record<string, ((step: RawPlanStep, facts: DuongTatFact[]) => { text:
     const n = valueOf(tong, 'Số việc')
     if (n === null || !thuTu) return null
     if (step.loc) {
-      if (Number(n) === 0) return { text: 'Hộp việc của bạn đang trống.', ids: [tong!.id] }
+      if (Number(n) === 0) return { text: 'Bạn không có việc nào cần làm.', ids: [tong!.id] }
       // Reuse the eligibility conclusion computed in viec-cho.ts; fall back to chiTiet lines only for synthetic facts without one.
       const tasks = facts.filter((f) => f.kind === 'Task')
       const why = (f: DuongTatFact): string | null => {
@@ -651,7 +651,7 @@ const SAY: Record<string, ((step: RawPlanStep, facts: DuongTatFact[]) => { text:
         return null
       }
       const hit = tasks.filter((f) => (step.loc === 'vuot' ? valueOf(f, 'Vượt ngân sách') : !why(f)))
-      const scope = Number(n) > tasks.length ? `${tasks.length} việc mới nhất (hộp việc có ${n} việc)` : `${n} việc đang chờ`
+      const scope = Number(n) > tasks.length ? `${tasks.length} việc mới nhất (bạn có ${n} việc)` : `${n} việc đang chờ`
       const ids = [tong!.id, ...hit.map((f) => f.id)]
       if (step.loc === 'vuot') {
         return hit.length ? { text: `${hit.length} trong ${scope} làm vượt ngân sách nếu duyệt:${dong(hit.map((f) => `${f.ten}: vượt ${valueOf(f, 'Vượt ngân sách')}`))}`, ids }
@@ -669,7 +669,7 @@ const SAY: Record<string, ((step: RawPlanStep, facts: DuongTatFact[]) => { text:
     }
     const lines = thuTu.chiTiet!.slice(0, 3)
     // The lines are numbered already (viec-cho.ts): one per line, no bullet.
-    return { text: `Hộp việc của bạn có ${n} việc.${lines.length ? ` Thứ tự gợi ý:${dong(lines, '')}` : ''}`, ids: [tong!.id, ...(lines.length ? [thuTu.id] : [])] }
+    return { text: `Bạn có ${n} việc cần làm.${lines.length ? ` Thứ tự gợi ý:${dong(lines, '')}` : ''}`, ids: [tong!.id, ...(lines.length ? [thuTu.id] : [])] }
   },
 }
 

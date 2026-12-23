@@ -127,9 +127,9 @@ test('the inbox order: rows in the order code computed, a sort that only changes
   const r = await h.cb.xepViec()
   assert.deepEqual(r.muc!.map((m) => [m.id, m.dong]), [['c', '1. Hồ sơ c'], ['b', '2. Hồ sơ b'], ['a', '3. Hồ sơ a']])
   assert.equal(r.muc![0].lyDo, 'xem kỹ, tác động Cao')
-  assert.deepEqual(r.xacNhan, { nhan: 'Sắp hộp việc theo thứ tự này', cach: 'sap-xep', sapXep: ['c', 'b', 'a'] })
+  assert.deepEqual(r.xacNhan, { nhan: 'Sắp danh sách việc theo thứ tự này', cach: 'sap-xep', sapXep: ['c', 'b', 'a'] })
   assert.deepEqual(r.phu, { nhan: 'Duyệt nhanh nhóm này', cau: 'duyệt giúp các hồ sơ hợp lệ' })
-  assert.deepEqual(await harness().cb.xepViec(), { khongCo: 'Hộp việc của anh/chị đang trống.' })
+  assert.deepEqual(await harness().cb.xepViec(), { khongCo: 'Anh/chị không có việc nào đang chờ.' })
 })
 
 const OVERDUE = (key: string, process: string, days: number, count = 2) => ({ key, code: 'overdue', facts: { count, process, step: 'Trưởng phòng duyệt', days } })

@@ -142,12 +142,12 @@ const xemHoSo: McpTool<{ viec: string }> = {
 }
 
 const vanHanh: McpTool<{ quyTrinhKey?: string }> = {
-  name: 'van_hanh', title: 'Vận hành', kind: 'read', for: 'anyone', routes: [['GET', '/api/operations'], ['GET', '/api/operations/:key'], ['GET', '/api/ban-tin']],
+  name: 'van_hanh', title: 'Theo dõi tiến độ', kind: 'read', for: 'anyone', routes: [['GET', '/api/operations'], ['GET', '/api/operations/:key'], ['GET', '/api/ban-tin']],
   input: { type: 'object', properties: { quyTrinhKey: { type: 'string', description: 'Khóa quy trình để xem hồ sơ đang chờ ở từng bước' } }, additionalProperties: false },
   description: 'Các quy trình bạn theo dõi; truyền quyTrinhKey để xem mỗi bước đang chờ bao nhiêu hồ sơ và chờ lâu nhất bao lâu. Kèm các mục quá hạn của bản tin.',
   async run({ quyTrinhKey } = {}, c) {
     const [r, ban] = await Promise.all([c.get(quyTrinhKey ? `/api/operations/${enc(quyTrinhKey)}` : '/api/operations'), c.get<BanTinReply>('/api/ban-tin?gon=1')])
-    if (r.status !== 200) return fail(r, 'tình hình vận hành')
+    if (r.status !== 200) return fail(r, 'tiến độ hồ sơ')
     const out: string[] = []
     if (quyTrinhKey) {
       const b = r.body as OperationDetailReply

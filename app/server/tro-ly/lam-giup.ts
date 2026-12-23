@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The assistant's actions (spec .ke-hoach/2026-11-12-tro-ly-lam-giup-thiet-ke.md): a reviewer's sentence on Hộp việc, an open task
+// The assistant's actions (spec .ke-hoach/2026-11-12-tro-ly-lam-giup-thiet-ke.md): a reviewer's sentence on Việc cần làm, an open task
 // or Tổng quan → which action (code first, then the model) → the card the preparer lays out (hanhDong). Nothing runs here: the
 // card names the existing route the person's confirmation calls. Not an action → null, and Hỏi đáp answers as before.
 import { nhanViec } from './dan-duong.ts'
@@ -63,7 +63,7 @@ export function createLamGiup({ chat, claude = null, log, queue = null }: {
       hanhDong: { ...h as HanhDongCard, troLy: { viec: r.viec, cau: String(text).slice(0, 300) } }, ...aiNgoai }
   }
 
-  // A hint for Hộp việc: how many requests a quick approval would take now. Errors are no hint.
+  // A hint for Việc cần làm: how many requests a quick approval would take now. Errors are no hint.
   async function goiY({ get }: { get: AppReader }): Promise<{ cau: string; nhan: string } | null> {
     const h = await createChuanBi({ get, post: async () => null }).duyetNhanh({ text: '', tien: {} }).catch(() => null)
     return h?.muc?.length! >= 2 ? { cau: QUICK, nhan: `Có ${h!.muc!.length} hồ sơ duyệt nhanh được, xem?` } : null

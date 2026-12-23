@@ -62,7 +62,7 @@ const ago = (ms: number): string => (ms >= 36e5 ? Math.floor(ms / 36e5) + ' gi�
 const yn = (v: unknown): string => (v ? 'có' : 'không')
 
 const hopDen: McpTool<{ seq?: number; cho?: boolean; theoGoiY?: boolean }> = {
-  name: 'hop_den', title: 'Hộp đen quyết định', kind: 'read', for: 'anyone', routes: [['GET', '/api/hop-den'], ['GET', '/api/hop-den/theo-goi-y'], ['GET', '/api/hop-den/cho'], ['GET', '/api/hop-den/:seq']],
+  name: 'hop_den', title: 'Nhật ký quyết định', kind: 'read', for: 'anyone', routes: [['GET', '/api/hop-den'], ['GET', '/api/hop-den/theo-goi-y'], ['GET', '/api/hop-den/cho'], ['GET', '/api/hop-den/:seq']],
   input: { type: 'object', properties: {
     seq: { type: 'integer', minimum: 0, description: 'Số thứ tự của một bản ghi quyết định để xem và kiểm tra chữ ký niêm phong' },
     cho: { type: 'boolean', description: 'true để xem hàng chờ niêm phong (ban giám đốc, quản trị quy trình)' },
