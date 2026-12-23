@@ -109,6 +109,20 @@ export function createSelfApproval({ gw, bffToken, idp, definitionXml, log, now 
     return note
   }
 
+  // Said by the dry run of a step that one person alone decides: what happens when that person is the sender. '' when it cannot be known.
+  async function whenAlone(svc: string, groups: string[]): Promise<string> {
+    try {
+      const people = [...new Set((await Promise.all(groups.map(holders))).flat())]
+      if (people.length !== 1) return ''
+      const to = await instead(groups, [], people[0]!), level = await levelName(svc)
+      return to ? `Chỉ có một người duyệt được bước này; khi chính người đó gửi, ${level} duyệt thay`
+        : `Chỉ có một người duyệt được bước này; khi chính người đó gửi thì không gửi được, trừ khi thêm một người vào ${level}`
+    } catch (err) {
+      log.warn({ err, detail: (err as { detail?: unknown }).detail }, 'dry run: holders of a step unknown')
+      return ''
+    }
+  }
+
   let since: number | null = null, full = 0
   async function look(): Promise<void> {
     const svc = await bffToken(), started = now(), everything = since === null || started - full >= FULL_MS
@@ -213,7 +227,7 @@ export function createSelfApproval({ gw, bffToken, idp, definitionXml, log, now 
     }
   }
 
-  return { sweep, start, deadEnd }
+  return { sweep, start, deadEnd, whenAlone }
 }
 
 // The steps after one, without those its conditions rule out.

@@ -86,6 +86,7 @@ type CanvasRoutesCtx = {
   ownershipRefusal?: (svc: string, user: Pick<AuthUser, 'username' | 'roles'>, files: Array<{ name: string; content: string }>) => Promise<string | null>
   bundledKeys?: Set<string>
   templatesDir?: string
+  selfApproval?: { whenAlone: (svc: string, groups: string[]) => Promise<string> }
   codec?: { graphToPackage: typeof graphToPackage; validatePackage: typeof validatePackage }
 }
 
@@ -165,7 +166,7 @@ export const limitOf = (max: number) => ({ max, timeWindow: '1 minute', hook: 'p
 
 export function canvasRoutes(
   app: FastifyInstance,
-  { gw, bffToken, testReceiver, idp, definitionXml, managersOf, ownershipRefusal, bundledKeys = new Set(), templatesDir, codec = { graphToPackage, validatePackage } }: CanvasRoutesCtx,
+  { gw, bffToken, testReceiver, idp, definitionXml, managersOf, ownershipRefusal, bundledKeys = new Set(), templatesDir, selfApproval, codec = { graphToPackage, validatePackage } }: CanvasRoutesCtx,
 ): void {
   const sessions = simulations(testReceiver)
   const kc = keycloak(idp as typeof platformIdp)
@@ -378,7 +379,7 @@ export function canvasRoutes(
     const samples = replay?.run.samples ?? { choices, timeouts, staffValues, issueFails, pluginPorts } as CanvasTryRunInput
     const recording: TryRecording | undefined = replay?.recording ?? (inspect ? { frames: [], prefix: [] } : undefined)
     const r = await tryGraph({ gw, svc, log: req.log }, {
-      graph, pkg, context, variables, run: { ...samples, sources, plugins, roles: org?.roles ?? null, terms, recording },
+      graph, pkg, context, variables, run: { ...samples, sources, plugins, roles: org?.roles ?? null, terms, recording, whenAlone: selfApproval && ((groups) => selfApproval.whenAlone(svc, groups)) },
     })
     const trace = recording && sessions.remember({
       owner: req.user.id || req.user.username, graph, version: body.baseVersion ?? null,

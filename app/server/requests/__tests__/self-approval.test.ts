@@ -147,6 +147,15 @@ test('a director whose request another group decides may send it, also when the 
   assert.deepEqual(await send('giamdoc'), { step: 'Ban Giám đốc duyệt', level: 'Ban Giám đốc' })
 })
 
+test('the dry run is told what happens when the only approver of a step is the sender', async () => {
+  const { rule, state } = engine({ ...HEAD, ctsv: ['a', 'b'], trong: [] })
+  assert.match(await rule.whenAlone('svc', ['tp-mkt']), /khi chính người đó gửi, Ban Giám đốc duyệt thay$/)
+  assert.match(await rule.whenAlone('svc', ['ban-giam-doc']), /thì không gửi được, trừ khi thêm một người vào Ban Giám đốc$/)
+  assert.deepEqual([await rule.whenAlone('svc', ['ctsv']), await rule.whenAlone('svc', ['trong'])], ['', ''])
+  state.idpDown = true
+  assert.equal(await rule.whenAlone('svc', ['tp-kho']), '')
+})
+
 test('a step with a time limit does not hold the director back', async () => {
   const timed = XML.replace('<userTask id="tpReview"', '<boundaryEvent id="late" attachedToRef="tpReview"><timerEventDefinition><timeDuration>P1D</timeDuration></timerEventDefinition></boundaryEvent><sequenceFlow id="lateFlow" sourceRef="late" targetRef="end-approved"/><userTask id="tpReview"')
   assert.equal(await engine(HEAD, [], timed, 'ban-giam-doc').send('giamdoc'), null)
