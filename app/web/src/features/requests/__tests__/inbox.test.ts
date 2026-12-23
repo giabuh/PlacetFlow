@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AI_FILTERS, IMPACT_FILTERS, batchable, BATCH_LIMIT, approveInBatches, batches, filterQuery, filterTasks, processCounts, processName, processOptions, readFilter, senderName } from '../inbox.ts'
+import { AI_FILTERS, IMPACT_FILTERS, batchable, BATCH_LIMIT, approveInBatches, batches, filterQuery, filterTasks, forMe, fromWorkbench, inboxRows, processCounts, processName, readFilter, rowNotes, senderName, waited, type WorkItem } from '../inbox.ts'
 import { routeOf } from '../../../core/router.ts'
 
 const tasks = [
@@ -38,14 +38,14 @@ test('AI_FILTERS lists the verdict choices', () => {
 })
 
 test('readFilter reads process, step (buoc), and AI filters from the route query', () => {
-  assert.deepEqual(readFilter({ 'quy-trinh': 'a', buoc: 'tpReview', ai: 'hop-le' }), { process: 'a', buoc: 'tpReview', ai: 'hop-le', muc: '' })
-  assert.deepEqual(readFilter({ 'quy-trinh': 'a', ai: 'hop-le' }), { process: 'a', buoc: '', ai: 'hop-le', muc: '' })
-  assert.deepEqual(readFilter({}), { process: '', buoc: '', ai: '', muc: '' })
-  assert.deepEqual(readFilter(), { process: '', buoc: '', ai: '', muc: '' })
+  assert.deepEqual(readFilter({ 'quy-trinh': 'a', buoc: 'tpReview', ai: 'hop-le' }), { process: 'a', buoc: 'tpReview', ai: 'hop-le', muc: '', han: '' })
+  assert.deepEqual(readFilter({ 'quy-trinh': 'a', ai: 'hop-le' }), { process: 'a', buoc: '', ai: 'hop-le', muc: '', han: '' })
+  assert.deepEqual(readFilter({}), { process: '', buoc: '', ai: '', muc: '', han: '' })
+  assert.deepEqual(readFilter(), { process: '', buoc: '', ai: '', muc: '', han: '' })
 })
 
 test('readFilter ignores an unknown AI value but keeps an unknown process key', () => {
-  assert.deepEqual(readFilter({ 'quy-trinh': 'khong-co', ai: 'bay-ba' }), { process: 'khong-co', buoc: '', ai: '', muc: '' })
+  assert.deepEqual(readFilter({ 'quy-trinh': 'khong-co', ai: 'bay-ba' }), { process: 'khong-co', buoc: '', ai: '', muc: '', han: '' })
 })
 
 test('filterQuery is the inverse of readFilter through the route', () => {
@@ -53,23 +53,6 @@ test('filterQuery is the inverse of readFilter through the route', () => {
   assert.equal(routeOf('tasks', {}, filterQuery({ process: 'mua-sam', buoc: 'tpReview' })), '#/viec?quy-trinh=mua-sam&buoc=tpReview')
   assert.equal(routeOf('tasks', {}, filterQuery({ process: '', ai: 'hop-le' })), '#/viec?ai=hop-le')
   assert.equal(routeOf('tasks', {}, filterQuery({})), '#/viec')
-})
-
-test('processOptions counts every task under "all" and one entry per process', () => {
-  const withBare = [...tasks, { id: 4, aiVerdict: 'hop-le' }]
-  assert.deepEqual(processOptions(withBare), [
-    { value: '', label: 'Tất cả quy trình (4)' },
-    { value: 'b', label: 'An (1)' },
-    { value: 'a', label: 'Bê (2)' },
-  ])
-  assert.deepEqual(processOptions([]), [{ value: '', label: 'Tất cả quy trình (0)' }])
-})
-
-test('processOptions shows a selected key without tasks by a readable label, never the key', () => {
-  const options = processOptions(tasks, 'khong-co')
-  assert.deepEqual(options.at(-1), { value: 'khong-co', label: 'Quy trình đã chọn (0)' })
-  assert.equal(options.filter((o) => o.value === 'a').length, 1)
-  assert.equal(processOptions(tasks, 'a').length, 3)
 })
 
 test('processName falls back like processCounts', () => {
@@ -115,38 +98,10 @@ test('approveInBatches: a failure on the first call is passed on as it is', asyn
 test('the impact filter reads, writes and filters by level; an unknown level is ignored', () => {
   const rows = [{ id: 'a', impactLevel: 'cao' }, { id: 'b', impactLevel: null }, { id: 'c', impactLevel: 'thap' }]
   assert.deepEqual(filterTasks(rows, { muc: 'cao' }).map((t) => t.id), ['a'])
-  assert.deepEqual(readFilter({ muc: 'nghiem-trong' }), { process: '', buoc: '', ai: '', muc: 'nghiem-trong' })
-  assert.deepEqual(readFilter({ muc: 'rat-cao' }), { process: '', buoc: '', ai: '', muc: '' })
+  assert.deepEqual(readFilter({ muc: 'nghiem-trong' }), { process: '', buoc: '', ai: '', muc: 'nghiem-trong', han: '' })
+  assert.deepEqual(readFilter({ muc: 'rat-cao' }), { process: '', buoc: '', ai: '', muc: '', han: '' })
   assert.equal(routeOf('tasks', {}, filterQuery({ muc: 'cao' })), '#/viec?muc=cao')
   assert.deepEqual(IMPACT_FILTERS.map(([v]) => v), ['', 'thap', 'trung-binh', 'cao', 'nghiem-trong'])
-})
-
-test('step filter (buoc) narrows inbox to the process step and Tasks.vue shows a removable step chip', async () => {
-  const { mountSfc } = await import('../../../../dev/mount-sfc.mts')
-  const { ref } = await import('vue')
-  const { RUN, REFRESH, NAVIGATE, ROUTE } = await import('../../../core/run.ts')
-  type FakeNode = { text: string; children: FakeNode[] }
-  type MountedPage = Omit<Awaited<ReturnType<typeof mountSfc>>, 'el'> & { el: (id: string) => FakeNode | null }
-  const rows = [
-    { id: 't1', name: 'Trưởng phòng duyệt', taskDefinitionKey: 'tpReview', title: 'Mua giấy in', processKey: 'mua-sam', process: 'Mua sắm', aiVerdict: 'hop-le' },
-    { id: 't2', name: 'Ban Giám đốc duyệt', taskDefinitionKey: 'bgdReview', title: 'Mua server', processKey: 'mua-sam', process: 'Mua sắm', aiVerdict: 'hop-le' },
-  ]
-  assert.deepEqual(filterTasks(rows, { process: 'mua-sam', buoc: 'tpReview' }).map((t) => t.id), ['t1'])
-  const navCalls: unknown[][] = []
-  const textOf = (n: FakeNode | null): string => (n ? n.text + n.children.map(textOf).join('') : '')
-  const page = await mountSfc('features/requests/Tasks.vue', {
-    tasks: rows, handled: [], busy: '', callApi: async () => ({}),
-    provide: {
-      [RUN]: () => {}, [REFRESH]: async () => {},
-      [NAVIGATE]: (...a: unknown[]) => navCalls.push(a),
-      [ROUTE]: ref({ name: 'tasks', params: {}, query: { 'quy-trinh': 'mua-sam', buoc: 'tpReview' } }),
-    },
-  } as Parameters<typeof mountSfc>[1]) as MountedPage
-  assert.match(page.text, /Mua giấy in/)
-  assert.doesNotMatch(page.text, /Mua server/)
-  assert.match(textOf(page.el('tasks-step-chip')), /Bước: Trưởng phòng duyệt/)
-  await page.click('bo-loc-buoc')
-  assert.deepEqual(navCalls.at(-1), ['tasks', {}, { 'quy-trinh': 'mua-sam', buoc: '', ai: '', muc: '' }])
 })
 
 test('bulk approval takes confirmed review tasks that are AI-valid below Cao', () => {
@@ -162,78 +117,44 @@ test('a system task (no initiator) is sent by "Hệ thống"', () => {
   assert.equal(senderName({}), 'Hệ thống')
 })
 
-test('the inbox row of a system task names no sender after "từ" and shows "Hệ thống"; a failed level reads "Chưa tính được"', async () => {
-  const { renderSfc } = await import('../../../../dev/render-sfc.mts')
-  const { ref } = await import('vue')
-  const { RUN, REFRESH, NAVIGATE, ROUTE } = await import('../../../core/run.ts')
-  const row = { id: 't1', name: 'Xác nhận nguồn', title: 'Nguồn tp.kho', processKey: 'xac-nhan-lien-thong', aiVerdict: 'hop-le', impactLevel: null, impactFailed: true }
-  const html = await renderSfc('features/requests/Tasks.vue', { tasks: [row], handled: [], busy: '' }, {},
-    { [RUN]: () => {}, [REFRESH]: () => {}, [NAVIGATE]: () => {}, [ROUTE]: ref({ name: 'tasks', params: {}, query: {} }) })
-  assert.match(html, /Nguồn tp\.kho/)
-  assert.doesNotMatch(html, /· từ/)
-  assert.match(html, />Hệ thống</)
-  assert.match(html, />Chưa tính được</)
-})
-
-test('register rows that are due stand in the inbox; with no other work there is no empty list under them', async () => {
-  const { mountSfc } = await import('../../../../dev/mount-sfc.mts')
-  const { ref } = await import('vue')
-  const { RUN, REFRESH, NAVIGATE, ROUTE } = await import('../../../core/run.ts')
-  const dues = { value: [{ book: 'b1', name: 'Thiết bị', item: 'i1', code: 'TB-01', label: 'Máy in', due: '2020-01-20', recipient: 'ctsv' }], loaded: true, failed: '', load: async () => {} }
-  const page = await mountSfc('features/requests/Tasks.vue', { tasks: [], dues, loaded: true, handled: [], busy: '', callApi: async () => ({}),
-    provide: { [RUN]: () => {}, [REFRESH]: () => {}, [NAVIGATE]: () => {}, [ROUTE]: ref({ name: 'tasks', params: {}, query: {} }) } } as Parameters<typeof mountSfc>[1])
-  assert.match(page.text, /Đến hạn trong sổ dữ liệu \(1\)[\s\S]*Máy in · TB-01/)
-  assert.ok(page.el('checked-i1'))
-  assert.equal(page.el('viec-list'), null)
-  page.unmount()
-})
-
-test('the inbox offers the assistant hint, which asks at once, and keeps the suggested order until it is dropped', async () => {
-  const { mountSfc } = await import('../../../../dev/mount-sfc.mts')
-  const { ref } = await import('vue')
-  const { RUN, REFRESH, NAVIGATE, ROUTE } = await import('../../../core/run.ts')
-  const { asked } = await import('../../tro-ly/ask.ts')
-  const { sapXep } = await import('../../tro-ly/lam-giup.ts')
-  const tasks = ['a', 'b', 'c'].map((id) => ({ id, name: 'Duyệt', title: `Hồ sơ ${id}`, processKey: 'mua-sam', aiVerdict: 'hop-le' }))
-  const callApi = async (path: string) => (path === '/tro-ly/goi-y-viec?trang=hop-viec' ? { cau: 'duyệt giúp các hồ sơ hợp lệ', nhan: 'Có 3 hồ sơ duyệt nhanh được, xem?' } : {})
-  sapXep.value = { ids: ['c', 'a'], at: 1 }
-  const page = await mountSfc('features/requests/Tasks.vue', { tasks, handled: [], busy: '', callApi,
-    provide: { [RUN]: () => {}, [REFRESH]: () => {}, [NAVIGATE]: () => {}, [ROUTE]: ref({ name: 'tasks', params: {}, query: {} }) } } as Parameters<typeof mountSfc>[1]) as Awaited<ReturnType<typeof mountSfc>> & { unmount: () => void }
-  await page.settle()
-  const order = () => page.text.match(/Hồ sơ [abc]/g)!.slice(0, 3).join(',')
-  assert.equal(order(), 'Hồ sơ c,Hồ sơ a,Hồ sơ b')
-  await page.click('goi-y-lam-giup')
-  assert.equal(asked.value!.text, 'duyệt giúp các hồ sơ hợp lệ')
-  assert.equal(asked.value!.gui, true)
-  await page.click('bo-sap-xep')
-  assert.equal(sapXep.value, null)
-  assert.equal(order(), 'Hồ sơ a,Hồ sơ b,Hồ sơ c')
-  page.unmount()
-})
-
 test('a case the user sent is never batchable', () => {
   assert.equal(batchable({ aiVerdict: 'hop-le', impactLevel: 'thap', ownRequest: true }), false)
 })
 
-test('staff inbox distinguishes enrollments with a shared phone, searches by step and offers no review tools', async () => {
-  const { tasks, taskDetail } = await import('../../../../dev/fixtures.ts')
-  const { mountSfc } = await import('../../../../dev/mount-sfc.mts')
-  const { ref } = await import('vue')
-  const { RUN, REFRESH, NAVIGATE, ROUTE } = await import('../../../core/run.ts')
-  const rows = tasks('staff')
-  assert.equal(taskDetail(rows[0].id).details.find((d) => d.id === 'phone')?.value, '0900000000')
-  assert.equal(taskDetail(rows[1].id).details.find((d) => d.id === 'phone')?.value, '0900000000')
-  let opened = ''
-  const page = await mountSfc('features/requests/Tasks.vue', { tasks: rows, handled: [], query: 'Xếp lớp',
-    onOpenTask: (id: string) => { opened = id },
-    provide: { [RUN]: () => {}, [REFRESH]: () => {}, [NAVIGATE]: () => {}, [ROUTE]: ref({ query: {} }) } })
-  await page.click('toggle-filters')
-  assert.match(page.text, /TS-001 · Nguyễn Minh An/)
-  assert.match(page.text, /TS-002 · Nguyễn Minh Bình/)
-  assert.match(page.text, /Xử lý/)
-  assert.match(page.text, /Nhận \d\d\/\d\d/)
-  assert.doesNotMatch(page.text, /duyệt hàng loạt|Kết quả kiểm tra|Mức tác động|0900000000/)
-  await page.click('open-task-staff-1')
-  assert.equal(opened, 'task-staff-1')
-  page.unmount()
+const HOUR = 36e5, NOW = Date.parse('2026-12-23T08:00:00Z')
+const row = (id: string, hours: number, more: Partial<WorkItem> = {}): WorkItem => ({ id, name: 'Duyệt', taskDefinitionKey: 'duyet', processKey: 'a', process: 'Mua sắm', title: 'Hồ sơ ' + id, createTime: new Date(NOW - hours * HOUR).toISOString(), ownRequest: false, escalation: null, impactLevel: null, impactFailed: false, review: true, ...more })
+
+test('whoever waited longest comes first, and the cases this person sent stand last', () => {
+  const rows = [row('new', 1), row('own', 90, { ownRequest: true }), row('old', 80), row('mid', 5)]
+  assert.deepEqual(inboxRows(rows, {}, '').map((x) => x.id), ['old', 'mid', 'new', 'own'])
+  assert.deepEqual(inboxRows(rows, {}, '', ['new']).map((x) => x.id), ['new', 'old', 'mid', 'own'], 'the order the assistant proposed goes before')
+  assert.deepEqual(forMe(rows).map((x) => x.id), ['new', 'old', 'mid'])
+  assert.deepEqual(inboxRows([row('x', 1, { initiatorName: 'Đỗ Minh Hải' }), row('y', 2)], {}, 'do minh').map((x) => x.id), ['x'])
+  assert.deepEqual(filterTasks([row('x', 80, { overdue: true }), row('y', 1)], { han: 'qua' }).map((x) => x.id), ['x'])
+  assert.equal(readFilter({ han: 'qua' }).han, 'qua')
+  assert.equal(readFilter({ han: 'x' }).han, '')
+})
+
+test('how long a case waits reads in hours, then in days', () => {
+  const at = (hours: number) => waited(new Date(NOW - hours * HOUR).toISOString(), NOW)
+  assert.deepEqual([at(0.2), at(5), at(23.9), at(24), at(80), waited(undefined, NOW)], ['Vừa đến', 'Chờ 5 giờ', 'Chờ 23 giờ', 'Chờ 1 ngày', 'Chờ 3 ngày', ''])
+})
+
+test('a row says only what is out of order', () => {
+  assert.deepEqual(rowNotes(row('a', 1, { aiVerdict: 'hop-le', impactLevel: 'thap' })), [])
+  assert.deepEqual(rowNotes(row('a', 1, { impactLevel: 'cao', impactWhy: 'Ngân sách 109% sau khoản này', aiVerdict: 'can-luu-y' })).map((n) => n.text), ['Ngân sách 109% sau khoản này', 'Cần xem kỹ'])
+  assert.deepEqual(rowNotes(row('a', 1, { impactLevel: 'cao' })).map((n) => n.text), ['Ảnh hưởng cao'])
+  assert.deepEqual(rowNotes(row('a', 1, { impactFailed: true })).map((n) => n.text), ['Chưa tính được ảnh hưởng'])
+  assert.deepEqual(rowNotes(row('a', 1, { ownRequest: true, aiVerdict: 'can-luu-y' })).map((n) => n.text), ['Bạn gửi · chờ người khác duyệt'])
+})
+
+test('a sender is told by name; the login stands in for a name nobody knows', () => {
+  assert.equal(senderName({ initiator: 'nv.hcth', initiatorName: 'Đỗ Minh Hải' }), 'Đỗ Minh Hải')
+})
+
+test('the addresses of the old page by process still open the work they named', () => {
+  assert.deepEqual(fromWorkbench({ mot: 'a', viec: 't1' }), { name: 'task', params: { id: 't1' }, query: {} })
+  assert.deepEqual(fromWorkbench({ mot: 'a' }), { name: 'tasks', params: {}, query: { 'quy-trinh': 'a' } })
+  assert.deepEqual(fromWorkbench({ mot: 'a', hai: 'b' }).query, {})
+  assert.deepEqual(fromWorkbench({ kieu: 'panel' }).query, {})
 })

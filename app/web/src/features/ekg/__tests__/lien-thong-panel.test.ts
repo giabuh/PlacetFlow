@@ -4,7 +4,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderSfc } from '../../../../dev/render-sfc.mts'
-import { mountSfc } from '../../../../dev/mount-sfc.mts'
 
 const NGUON = { id: 3, loai: 'nguon', state: 'mo', title: 'Xác nhận nguồn dữ liệu: Tài sản (Kho vận)', view: 'kho_tai_san', nhan: 'Tài sản',
   phong_ban: 'Kho vận', unitName: 'Kho vận', thuc_the: 'Asset', kindLabel: 'Tài sản', khoa: 'ma_ts', goc: [], nguon: 'ai', ly_do: 'Theo tên cột', by: 'qt.hethong',
@@ -100,29 +99,6 @@ test('loading and an error replace the content', async () => {
   assert.match(failed, /Không còn nội dung cần xác nhận cho việc này/)
 })
 
-test('the owner head confirming a request ticket can switch on "áp ngay" right in the panel', async () => {
-  const ownerOff = { ...TICKET, laChu: true, apNgay: false }
-  assert.doesNotMatch(await render({ proposal: { ...ownerOff, apNgay: true } }), /Áp ngay cho nguồn này/)
-  assert.doesNotMatch(await render({ proposal: { ...ownerOff, laChu: false } }), /Áp ngay cho nguồn này/)
-  assert.doesNotMatch(await render({ proposal: { ...ownerOff, buoc: 'applyOwn' } }), /Áp ngay cho nguồn này/)
-  const conflictTicket = { ...ownerOff, phieu: { ...TICKET.phieu, lyDo: { loai: 'xung-dot', tieuDe: 'Dữ liệu lệch' } } }
-  assert.doesNotMatch(await render({ proposal: conflictTicket }), /Áp ngay cho nguồn này/)
-
-  const calls: Array<{ path: string; method?: string; body?: unknown }> = []
-  let fail = true
-  const callApi = async (path: string, opts: { method?: string; body?: unknown } = {}) => {
-    calls.push({ path, method: opts.method, body: opts.body })
-    if (fail) throw new Error('Chưa lưu được công tắc')
-    return { view: 'ngoai_nha_cung_cap', apNgay: true }
-  }
-  const page = await mountSfc('features/ekg/LienThongPanel.vue', { proposal: ownerOff, error: '', loading: false, callApi })
-  assert.match(page.text, /Lần sau phiếu từ hồ sơ đã duyệt của nguồn này không cần hỏi lại\?/)
-  await page.press('Áp ngay cho nguồn này')
-  assert.deepEqual(calls, [{ path: '/lien-thong/nguon/ngoai_nha_cung_cap/ap-ngay', method: 'PUT', body: { apNgay: true } }])
-  assert.match(page.text, /Chưa lưu được công tắc/)
-  fail = false
-  await page.press('Áp ngay cho nguồn này')
-  assert.match(page.text, /Đã bật áp ngay\. Tắt lại ở trang Liên thông\./)
-  assert.doesNotMatch(page.text, /Áp ngay cho nguồn này/)
-  assert.ok(page.find((p) => p.href === '#/lien-thong?phieu=42'))
+test('what still has to be chosen is said where it is chosen', async () => {
+  assert.match(await render({ proposal: GOP, missing: 'Hãy chọn đúng nhà cung cấp trước.' }), /role="alert"[\s\S]*Hãy chọn đúng nhà cung cấp trước\.[\s\S]*type="radio"/)
 })

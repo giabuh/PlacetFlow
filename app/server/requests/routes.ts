@@ -40,6 +40,7 @@ import { isClosed } from './access.ts'
 import { whatBecame } from './sent.ts'
 import { canStart } from './catalog.ts'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.ts'
+import { recordedName, staffNames } from './people.ts'
 import { hasApprover, instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.ts'
 import { LEVEL_LABEL } from '../ekg/format.ts'
 import { T as THRESHOLDS } from '../ekg/thresholds.ts'
@@ -420,10 +421,12 @@ app.get('/api/tasks', async (req): Promise<TasksResponse> => {
     workspace: doc ? workspaceOf(dataObjects(doc)) : undefined,
     fields: doc ? taskFieldsOf(doc) : undefined,
   }]))
-  const [levels, reviewFlags] = await Promise.all([
+  const [levels, names, sources, reviewFlags] = await Promise.all([
     // Advisory only: a level that cannot be computed (also an expense request without a valid amount) is null with impactFailed, so the inbox
     // tells it from a task the graph does not rate (null alone) and leaves it out of batch approval.
-    ekg.levelsFor(req.user, tasks) as Promise<Map<string, { level?: string | null; failed?: boolean }>>,
+    ekg.levelsFor(req.user, tasks) as Promise<Map<string, { level?: string | null; failed?: boolean; why?: string }>>,
+    staffNames(gw, svc, tasks.map((t) => varsOf(t.variables).initiator)),
+    labelledSources(svc).catch(() => ({}) as SourceRegistry),
     Promise.all(tasks.map(async (t) => {
       const xmlForm = taskFormFromXml(docs.get(t.processDefinitionId), t.taskDefinitionKey)
       if (xmlForm !== null) return isReview(xmlForm)
@@ -437,14 +440,20 @@ app.get('/api/tasks', async (req): Promise<TasksResponse> => {
     const access = fieldAccess(definition?.fields, t.taskDefinitionKey)
     // The assistant's opinion helps whoever decides. The sender never gets it, at a supplement or as a member of the group.
     const diagnostics = docs.get(t.processDefinitionId) && !access.restricted && v.initiator !== req.user.username
+    const spent = expenseConfig(v)?.amount
+    const amount = spent && access.canRead(spent) ? Number(v[spent]) : NaN
+    const doc = docs.get(t.processDefinitionId)
     const mode = reviewFlags[i] === null ? undefined : reviewFlags[i] ? 'review' : t.assignee && t.category !== HANG_CHO ? 'supplement' : 'staff'
     return { ...(definition?.workspace && { workspace: definition.workspace }), id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, processDefinitionId: t.processDefinitionId, mode,
       createTime: t.createTime, title: docs.get(t.processDefinitionId) && access.canRead('title') ? v.title : undefined,
-      initiator: v.initiator, aiVerdict: diagnostics ? v.aiVerdict : undefined, ...(diagnostics && v.aiVerdict ? { aiBy: verdictBy(v) } : {}),
+      initiator: v.initiator, initiatorName: names.get(v.initiator as string) ?? (doc ? recordedName(dataObjects(doc), v, sources, access.canRead) : null),
+      amount: Number.isFinite(amount) && amount > 0 ? amount : null, overdue: Date.now() - Date.parse(t.createTime!) >= OVERDUE_HOURS * 3600_000,
+      aiVerdict: diagnostics ? v.aiVerdict : undefined, ...(diagnostics && v.aiVerdict ? { aiBy: verdictBy(v) } : {}),
       // A review task of a case the caller sent: they cannot decide it (completeTask), so batch approval leaves it out.
       ownRequest: !t.assignee && v.initiator === req.user.username,
       escalation: access.restricted ? null : escalationOf(v, t), processKey, process: definition?.name || processKey,
       impactLevel: diagnostics ? levels.get(t.id)?.level ?? null : null,
+      impactWhy: diagnostics ? levels.get(t.id)?.why ?? null : null,
       impactFailed: !!diagnostics && (levels.get(t.id)?.failed ?? false), review: reviewFlags[i] }
   })
 })
@@ -509,6 +518,9 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
   }
   const page = isStudioKey(pi.processDefinitionId) ? await releasedPage(gw, svc, pi.processDefinitionId, task.taskDefinitionKey, req.user.roles) : undefined
   const captions = new Map(Object.entries(page?.captions ?? {}))
+  const names = await staffNames(gw, svc, [v.initiator])
+  const recorded = names.size ? null : await Promise.all([docOf(), sourcesOf()]).then(([doc, sources]) => recordedName(dataObjects(doc), v, sources, access.canRead), () => null)
+  const spent = expenseConfig(v)?.amount
   return {
     id: task.id,
     taskDefinitionKey: task.taskDefinitionKey,
@@ -519,6 +531,8 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     process: instanceProcess(pi),
     processKey: keyOf(pi.processDefinitionId) || null,
     initiator: v.initiator,
+    initiatorName: names.get(v.initiator as string) ?? recorded,
+    amount: spent && access.canRead(spent) && Number(v[spent]) > 0 ? Number(v[spent]) : null,
     // The web shows a notice instead of the decision buttons (completeTask is the real guard).
     ownRequestNote: whoDecides(levelUpOf(v, task)),
     ownRequest: (review || (page && isCheck(task.taskDefinitionKey)) || false) && v.initiator === req.user.username,

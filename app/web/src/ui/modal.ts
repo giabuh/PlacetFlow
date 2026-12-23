@@ -1,36 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 // Modal layer shared by UiDialog, UiSheet and QuickSearch: while open, the page behind (#app; the modal is teleported outside it)
 // is inert so Tab cannot leave the modal, Esc is caught on the document before any other layer sees it, and closing
-// gives focus back to the element that opened it (or the first control left in its row).
+// gives focus back to the element that opened it (or the first control left in its row). One may open above another: only the one on top
+// answers Esc, and the one below is inert until it closes.
 import { watch, nextTick, onBeforeUnmount, type Ref, type WatchSource } from 'vue'
 
-// The open layers, the last one on top: a question asked over a sheet. Only that one is worked with and hears Esc.
-const layers: { box: Ref<HTMLElement | null> }[] = []
+const layers: Ref<HTMLElement | null>[] = []
 function settle() {
   const app = document.getElementById?.('app')
   if (app) app.inert = layers.length > 0
-  layers.forEach((l, i) => { if (l.box.value) l.box.value.inert = i < layers.length - 1 })
+  layers.forEach((box, i) => { if (box.value) box.value.inert = i < layers.length - 1 })
 }
 
 export function useModal(open: WatchSource<boolean | undefined>, { box, close }: { box: Ref<HTMLElement | null>; close: () => void }): void {
   let active = false
-  const layer = { box }
   let opener: HTMLElement | null = null
   let openerRow: Element | null = null
 
   function onKey(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || layers.at(-1) !== layer) return
+    if (event.key !== 'Escape' || layers.at(-1) !== box) return
     // An open dropdown/popup inside the dialog gets this Esc first (its own handler closes it); the next one closes the dialog.
     if (document.querySelector?.('[aria-haspopup][aria-expanded="true"]')) return
-    // Not the layer under it either, which listens on the document too and may be on top by the time it is asked.
-    event.stopImmediatePropagation()
+    event.stopPropagation()
     event.preventDefault()
     close()
   }
   function release() {
     if (!active) return
     active = false
-    layers.splice(layers.indexOf(layer), 1)
+    layers.splice(layers.indexOf(box), 1)
     settle()
     document.removeEventListener?.('keydown', onKey, true)
   }
@@ -48,7 +46,7 @@ export function useModal(open: WatchSource<boolean | undefined>, { box, close }:
     active = true
     opener = document.activeElement as HTMLElement | null ?? null
     openerRow = opener?.closest?.('tr, li') ?? null
-    layers.push(layer)
+    layers.push(box)
     settle()
     document.addEventListener?.('keydown', onKey, true)
     await nextTick()

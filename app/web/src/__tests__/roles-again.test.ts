@@ -56,4 +56,5 @@ test('a new role is a choice in the user form at once, and Làm mới reads the 
   refresh()
   await settle()
   assert.match(page.text, /Thủ quỹ chính/, 'a failed read keeps the names known')
+  page.unmount() // the page asks for new work once a minute while it is open
 })

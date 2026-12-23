@@ -1,0 +1,58 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- What the person has just done (done.ts), first thing on the page they land on: it takes the focus, which reads it once, leads to the next
+     case, and stays until they go on. -->
+<script setup lang="ts">
+import { nextTick, ref, watch, type PropType } from 'vue'
+import { api, type ApiOptions } from '../../core/api.ts'
+import { routeOf } from '../../core/router.ts'
+import { t } from '../../core/terms.ts'
+import UiAlert from '../../ui/UiAlert.vue'
+import UiButton from '../../ui/UiButton.vue'
+import { done } from './done.ts'
+
+type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
+const props = defineProps({ next: String, callApi: { type: Function as PropType<CallApi>, default: api } })
+const box = ref<HTMLElement | null>(null), said = ref<HTMLElement | null>(null)
+const applying = ref<'' | 'busy' | 'on'>(''), error = ref('')
+watch(done, async (now) => {
+  applying.value = error.value = ''
+  if (!now) return
+  now.seen = true
+  await nextTick()
+  box.value?.scrollIntoView?.({ block: 'nearest' })
+  said.value?.focus?.({ preventScroll: true })
+}, { immediate: true })
+async function applyNow(view: string) {
+  applying.value = 'busy'
+  error.value = ''
+  try {
+    await props.callApi(`/lien-thong/nguon/${encodeURIComponent(view)}/ap-ngay`, { method: 'PUT', body: { apNgay: true } })
+    applying.value = 'on'
+  } catch (e) {
+    applying.value = ''
+    error.value = (e as Error).message || 'Chưa bật được áp ngay.'
+  }
+}
+</script>
+
+<template>
+  <!-- No live region: the focus reads it, and it would be said twice. -->
+  <div v-if="done" id="vua-xong" ref="box" class="mb-5 scroll-mt-below-topbar">
+    <UiAlert :tone="done.left?.length ? 'wait' : 'good'" role="group">
+      <div ref="said" tabindex="-1" class="focus:outline-none">
+        <p class="font-semibold">{{ done.text }}</p>
+        <p v-if="done.detail" class="text-small text-steel">{{ done.detail }}</p>
+      </div>
+      <ul v-if="done.left?.length" class="mt-2 flex flex-col gap-1 text-small">
+        <li v-for="(x, i) in done.left" :key="i"><a v-if="x.href" :href="x.href" class="font-semibold text-blue-deep underline underline-offset-2">{{ x.title }}</a><b v-else class="font-semibold">{{ x.title }}</b>: {{ x.why }}</li>
+      </ul>
+      <p v-if="applying === 'on'" role="status" class="mt-2 text-small">Đã bật áp ngay. Tắt lại ở <a :href="routeOf('lienThong', {}, { phieu: done.applyNow!.ticket })" class="font-semibold text-blue-deep underline underline-offset-2">trang Liên thông</a>.</p>
+      <div v-else-if="done.applyNow" class="mt-2 flex flex-wrap items-center gap-2 text-small">
+        <span>Lần sau, thay đổi từ {{ t('hoSo') }} đã duyệt của nguồn này không cần hỏi lại?</span>
+        <UiButton size="sm" :loading="applying === 'busy'" @click="applyNow(done.applyNow.view)">Áp ngay cho nguồn này</UiButton>
+      </div>
+      <p v-if="error" role="alert" class="mt-2 text-small text-red-deep">{{ error }}</p>
+      <template v-if="next" #action><UiButton id="viec-tiep" size="sm" icon="arrow-right" :href="next">Mở việc tiếp theo</UiButton></template>
+    </UiAlert>
+  </div>
+</template>

@@ -80,7 +80,7 @@ async function xacNhan() {
     const taskId = h.muc![0].id
     dien.value = { taskId, ...h.xacNhan!.dien!, troLy: h.troLy, at: Date.now() }
     if (!(props.trang?.loai === 'ho-so' && props.trang.id === taskId)) navigate?.('task', { id: taskId })
-    emit('xong', { trangThai: 'xong', text: 'Đã điền vào ô quyết định. Anh/chị xem lại rồi tự bấm Xác nhận.' })
+    emit('xong', { trangThai: 'xong', text: 'Đã điền sẵn quyết định. Bạn xem lại rồi tự gửi.' })
     return
   }
   if (cach.value === 'sap-xep') {
@@ -237,7 +237,7 @@ const boQua = () => emit('xong', { boQua: true, trangThai: 'bo-qua', text: 'Đã
         <UiButton id="bo-qua-lam-giup" size="sm" :disabled="dang" @click="boQua">Bỏ qua</UiButton>
       </div>
       <p class="text-micro text-fog">
-        <template v-if="cach === 'dien'">Chỉ điền sẵn, chưa gửi; anh/chị sửa được rồi tự bấm Xác nhận.</template>
+        <template v-if="cach === 'dien'">Chỉ điền sẵn, chưa gửi. Bạn sửa được rồi tự gửi.</template>
         <template v-else-if="cach === 'sap-xep'">Chỉ đổi thứ tự trên màn hình, không gửi gì.</template>
         <template v-else-if="h.viec === 'duyet-nhanh'">Máy chủ kiểm lại từng {{ t('hoSo') }} khi duyệt; hộp đen ghi "trợ lý chuẩn bị".</template>
         <template v-else>Chưa có gì được làm cho tới khi anh/chị bấm.</template>

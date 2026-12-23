@@ -117,6 +117,7 @@ test('inbox levels: nothing to do costs no call, the submitter\'s own step gets 
   const supplement = { ...TASK, id: 't3', assignee: 'nv.mkt' }
   assert.deepEqual([...await service.levelsFor(REVIEWER, [TASK, supplement, plain])], [['t1', { level: 'trung-binh', failed: false }]])
   assert.deepEqual((await service.levelOf(REVIEWER, TASK, VARS))!.budget, { key: 'mkt:2026', limit: 600_000_000, remaining: 555_000_000, amount: 45_000_000 }, 'what a batch adds up')
+  assert.deepEqual((await service.levelsFor({ username: 'nv.mkt' }, [TASK])).get('t1'), { level: 'nghiem-trong', failed: false, why: 'Bạn tự duyệt đề nghị của mình' }, 'a high level says what makes it so')
   const noAmount = { ...TASK, id: 't4', variables: list({ ...VARS, soTien: '' }) }
   assert.deepEqual(await service.levelOf(REVIEWER, noAmount, { ...VARS, soTien: '' }), { level: null, failed: true }, 'unreadable facts are a failure, not "no data"')
   assert.deepEqual([...await service.levelsFor(REVIEWER, [noAmount])], [['t4', { level: null, failed: true }]])

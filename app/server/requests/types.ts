@@ -266,6 +266,9 @@ export type TaskSummary = {
   createTime: string | undefined
   title: unknown
   initiator: unknown
+  initiatorName: string | null // as the staff list or the record of the case has it; null: only the login is known
+  amount: number | null // what the case would spend, when its process says which field that is and the step may read it
+  overdue: boolean
   aiVerdict: unknown
   aiBy?: VerdictBy // with aiVerdict: who found it
   ownRequest: boolean
@@ -273,6 +276,7 @@ export type TaskSummary = {
   processKey: string | null
   process: string | null
   impactLevel: string | null
+  impactWhy: string | null // for a high level: what makes it so, in a few words
   impactFailed: boolean
   review: boolean | null
 }
@@ -300,6 +304,8 @@ export type TaskDetailResponse = {
   process: string | null
   processKey: string | null
   initiator: unknown
+  initiatorName: string | null
+  amount: number | null
   ownRequest: boolean
   ownRequestNote: string // who decides instead of the sender
   form: ProcessCatalogField[]

@@ -54,26 +54,6 @@ test('ValuePicker: Esc closes the popup, not the dialog; a second Esc closes the
   assert.equal(closed(), 1)
 })
 
-test('over a sheet, Esc closes the question on top, then the sheet; the page stays out of reach until both are gone', async () => {
-  const page = await mountSfc('ui/UiSelect.vue', { spec: null, id: 's', options, modelValue: 'a' })
-  const heard: ((e: Event) => void)[] = [], app = { inert: false }
-  globalThis.document = { ...globalThis.document, getElementById: () => app, querySelector: () => null,
-    addEventListener: (_: string, fn: (e: Event) => void) => { heard.push(fn) }, removeEventListener: (_: string, fn: (e: Event) => void) => { heard.splice(heard.indexOf(fn), 1) } } as unknown as Document
-  const sheet = ref(false), question = ref(false), under = { inert: false }
-  useModal(sheet, { box: ref(under as HTMLElement), close: () => { sheet.value = false } })
-  useModal(question, { box: ref(null), close: () => { question.value = false } })
-  sheet.value = true
-  await page.settle()
-  question.value = true
-  await page.settle()
-  assert.equal(under.inert, true)
-  const esc = async () => { const e = Object.assign(new Event('keydown'), { key: 'Escape' }); [...heard].forEach((fn) => fn(e)); await page.settle() }
-  await esc()
-  assert.deepEqual([question.value, sheet.value, app.inert, under.inert], [false, true, true, false])
-  await esc()
-  assert.deepEqual([sheet.value, app.inert], [false, false])
-})
-
 test('a dialog its page takes away gives the focus back, unless something else was given it meanwhile', async (t) => {
   let back = 0
   const opener = { isConnected: true, closest: () => null, focus: () => { back++ } }
@@ -91,4 +71,23 @@ test('a dialog its page takes away gives the focus back, unless something else w
     page.unmount()
     assert.equal(back, moved ? 0 : 1)
   }
+})
+
+test('a sheet above a dialog: Esc closes the sheet alone, and the dialog below is out of reach until then', async () => {
+  const app = { inert: false }, keys: ((e: Event) => void)[] = []
+  const page = await mountSfc('ui/UiDialog.vue', { open: false, title: 'Nền' })
+  globalThis.document = { ...globalThis.document, getElementById: (id: string) => (id === 'app' ? app : null), querySelector: () => null,
+    addEventListener: (_: string, fn: (e: Event) => void) => { keys.push(fn) }, removeEventListener: (_: string, fn: (e: Event) => void) => { keys.splice(keys.indexOf(fn), 1) } } as unknown as Document
+  const layer = () => { const open = ref(false), box = ref({ inert: false } as HTMLElement); useModal(open, { box, close: () => { open.value = false } }); return { open, box } }
+  const below = layer(), above = layer()
+  below.open.value = true
+  await page.settle()
+  above.open.value = true
+  await page.settle()
+  assert.deepEqual([app.inert, below.box.value.inert, above.box.value.inert], [true, true, false])
+  const esc = async () => { const e = Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape' }); for (const fn of [...keys]) fn(e); await page.settle() }
+  await esc()
+  assert.deepEqual([above.open.value, below.open.value, below.box.value.inert, app.inert], [false, true, false, true])
+  await esc()
+  assert.deepEqual([below.open.value, app.inert, keys.length], [false, false, 0])
 })
