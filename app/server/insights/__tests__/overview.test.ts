@@ -523,10 +523,11 @@ test('lineageOf: links only to the viewer\'s own requests and tasks, never a doc
   assert.ok(hrefs(req, 'running').length > 0 && hrefs(req, 'running').every((h) => /^#\/de-nghi\//.test(h!)))
   assert.ok(hrefs(req, 'finished').every((h) => /^#\/de-nghi\//.test(h!)))
   assert.deepEqual(hrefs(req, 'supplement'), ['#/viec/t3'])
-  assert.deepEqual(hrefs(rich('reviewer'), 'waiting').sort(), ['#/viec/t1', '#/viec/t2'])
+  // For anybody else the route asks which of them open, by the case behind each.
+  assert.ok(lineageOf(rich('reviewer'), 'waiting')!.members.every((m) => m.href === null && m.caseId !== undefined))
   const lead = rich('leader')
   assert.ok(lineageOf(lead, 'stale')!.members.length > 0)
-  for (const id of ['stale', 'running', 'finished']) assert.ok(hrefs(lead, id).every((h) => h === null))
+  for (const id of ['stale', 'running', 'finished']) assert.ok(lineageOf(lead, id)!.members.every((m) => m.href === null && 'caseId' in m))
   for (const [inp, id] of [[req, 'validDocs'], [rich('reviewer'), 'issued'], [lead, 'issued']] as [OverviewInput, string][]) {
     const m = lineageOf(inp, id)!.members
     assert.ok(m.length > 0 && m.every((x) => x.id === null && x.href === null))

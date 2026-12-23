@@ -267,7 +267,7 @@ export type LineageResult = {
   limited: boolean
   rule: string
   sources: LineageSource[]
-  members: LineageMember[]
+  members: (LineageMember & { caseId?: string | null })[] // caseId: the case behind a member with no address yet
 }
 
 export type LineageResponse = Omit<LineageResult, 'members'> & {

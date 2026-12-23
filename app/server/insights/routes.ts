@@ -30,6 +30,7 @@ import type {
   BoardTask,
   LineageMember,
   LineageResponse,
+  LineageResult,
   OperationsBoardResponse,
   OperationsProcessResponse,
   OverviewDocEvent,
@@ -80,8 +81,10 @@ app.get('/api/operations/:key', async (req): Promise<OperationsBoardResponse> =>
   ])
   // Whoever manages the process sees all of a case; anyone else what the steps of their groups or their own part may read.
   const { username, roles } = req.user
-  const instances = manages(roles, p.managers) ? hist.data : await Promise.all(hist.data.map(async (h) => ({ ...h,
+  const seen = manages(roles, p.managers) ? hist.data : await Promise.all(hist.data.map(async (h) => ({ ...h,
     variables: shownVariables(await shown.forPerson(h.processDefinitionId!, { username, roles, vars: varsOf(h.variables) }), h.id, h.variables) })))
+  // The assistant's opinion of a case never reaches its sender.
+  const instances = seen.map((h) => (varsOf(h.variables).initiator === username ? { ...h, variables: h.variables?.filter((x) => x.name !== 'aiVerdict') } : h))
   const limited = (hist.total ?? 0) > QUERY_LIMIT || (tasks.total ?? 0) > QUERY_LIMIT
   return { key: p.key, name: p.name, limited, ...operationsBoard({ graph: flowGraph(p.doc), instances, tasks: tasks.data, now: Date.now() }) }
 })
@@ -122,7 +125,7 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
     const v = varsOf(t.variables)
     const { restricted } = await shown.atStep(t.processDefinitionId, t.taskDefinitionKey)
     return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, processInstanceId: t.processInstanceId, processKey: keyOf(t.processDefinitionId)!,
-      createTime: t.createTime, aiVerdict: restricted ? null : (v.aiVerdict as string | null) ?? null, review: !(t.assignee && t.assignee === v.initiator) }
+      createTime: t.createTime, aiVerdict: restricted || v.initiator === username ? null : (v.aiVerdict as string | null) ?? null, review: !(t.assignee && t.assignee === v.initiator) }
   }
   const unique = <T extends { id?: string }>(lists: T[][]): T[] => [...new Map(lists.flat().map((x): [string | undefined, T] => [x.id, x])).values()]
   // One request shape for every history read; figures go through capped, the approver probe does not.
@@ -183,6 +186,8 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
         trail: seen.canRead('approvalTrail') ? i.trail : i.trail?.filter((r) => r.by === username) }
     }))
   }
+  // What the assistant thinks of the viewer's own request is not theirs to read, whatever else they are here.
+  if (view !== 'requester') instances = instances.map((i) => (i.initiator === username ? { ...i, aiVerdict: null, aiHidden: true } : i))
   // Every view's table in Vietnamese name order: Flowable's sort=name follows the database collation.
   scope = [...scope].sort((a, b) => a.name.localeCompare(b.name, 'vi'))
   const scopeKeys = new Set(scope.map((p) => p.key))
@@ -247,7 +252,7 @@ app.get('/api/overview/nguon-goc', async (req): Promise<LineageResponse> => {
   const input = await loadOverview(req, { progress: false })
   const found = lineageOf(input, String((req.query as { so?: string }).so ?? ''), { process: (req.query as { quyTrinh?: string }).quyTrinh ?? null, unit: (req.query as { donVi?: string }).donVi ?? null })
   if (!found) throw new HttpError(404, 'Không có số liệu này trên trang tổng quan của bạn')
-  let members: LineageMember[] = found.members, check: { sum: number; matches: boolean } | null = null, total = members.length
+  let members: LineageResult['members'] = found.members, check: { sum: number; matches: boolean } | null = null, total = members.length
   if (found.metric === 'quota.used') {
     const r = await gw<{ phieu: { issued_at: string; so_tien: number }[]; so_chi_cu: { ma: string; loai_chi?: string | null; ngay: string; so_tien: number }[]; phieu_so: number; so_chi_cu_so: number; total: number }>(await bffToken(), '/data/rpc/dinh_muc_nguon', { method: 'POST', body: { p: { don_vi: (req.query as { donVi?: string }).donVi } } })
     members = [...r.phieu.map((x): LineageMember => ({ kind: 'phieu', id: null, title: 'Phiếu phê duyệt', at: x.issued_at, note: vnd(x.so_tien), href: null })),
@@ -257,7 +262,12 @@ app.get('/api/overview/nguon-goc', async (req): Promise<LineageResponse> => {
     check = { sum: r.total, matches: r.total === found.value }
   }
   const { members: _, ...figure } = found
+  const shownMembers = members.slice(0, LINEAGE_ITEMS)
+  // The figure is told without addresses rather than not at all.
+  const links = await app.caseLinks(req.user, shownMembers.flatMap((m) => m.caseId ? [m.caseId] : []))
+    .catch((err: unknown) => { req.log.warn({ err }, 'addresses of a figure unavailable'); return null })
+  const items = shownMembers.map(({ caseId, ...m }): LineageMember => ({ ...m, href: m.href ?? (caseId && links ? (m.kind === 'viec' && links.tasks.has(m.id!) ? `#/viec/${enc(m.id!)}` : links.cases.get(caseId) ?? null) : null) }))
   const more = Math.max(0, total - LINEAGE_ITEMS)
-  return { ...figure, computedAt: input.now.toISOString(), items: members.slice(0, LINEAGE_ITEMS), more, check }
+  return { ...figure, computedAt: input.now.toISOString(), items, more, check }
 })
 }

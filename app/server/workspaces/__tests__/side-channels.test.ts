@@ -48,7 +48,7 @@ async function fixture(t: TestContext, { user = 'an', roles = [], definition = R
 }
 
 test('requests a person handled show what the steps they completed may read', async (t) => {
-  const handled = async (work: Work) => (await (await fixture(t, { ...work, vars: { approvers: ',an,', ...work.vars } })).call('/api/handled')).body[0]
+  const handled = async (work: Work) => (await (await fixture(t, { ...work, vars: { approvers: ',an,', ...work.vars } })).call('/api/handled')).body.rows[0]
   const hidden = await handled({ vars: { kiem_by: 'an' }, newest: OPEN_DEF })
   assert.deepEqual([hidden.title, hidden.escalation, hidden.issueError, hidden.waitingFor], [LABEL, null, null, 'Bước'])
   for (const seen of [await handled({ vars: { ky_by: 'an' } }), await handled({ definition: OPEN_DEF, vars: { kiem_by: 'an' } })])

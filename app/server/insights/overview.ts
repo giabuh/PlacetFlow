@@ -349,18 +349,18 @@ export function lineageOf(input: OverviewInput, metric: string, { process = null
 
   const titleOf = (i: OverviewInstance): string => i.title || f.names.get(i.processKey) || i.processKey
   const instanceTitle = new Map(f.instances.map((i) => [i.id, titleOf(i)]))
-  const linkViec = requester || view === 'reviewer'
-  const itemOf = (x: FigureMember): LineageMember => {
-    if (kind === 'quyetDinh') return { kind, id: (x as OwnRow).instance.id, title: titleOf((x as OwnRow).instance), at: (x as OwnRow).at, note: decisionVerb((x as OwnRow).decision), href: null }
+  // A requester's own requests and tasks open for them. What anybody else may open is asked for the few that are shown (routes.ts).
+  const itemOf = (x: FigureMember): LineageResult['members'][number] => {
+    if (kind === 'quyetDinh') return { kind, id: (x as OwnRow).instance.id, title: titleOf((x as OwnRow).instance), at: (x as OwnRow).at, note: decisionVerb((x as OwnRow).decision), href: null, caseId: (x as OwnRow).instance.id }
     if (kind === 'viec') {
       const title = [(x as OverviewTask).name, instanceTitle.get((x as OverviewTask).processInstanceId!) ?? f.names.get((x as OverviewTask).processKey) ?? (x as OverviewTask).processKey].filter(Boolean).join(' · ')
-      return { kind, id: (x as OverviewTask).id, title, at: (x as OverviewTask).createTime, note: f.isStale(x as OverviewTask) ? 'quá 3 ngày' : null, href: linkViec ? `#/viec/${(x as OverviewTask).id}` : null }
+      return { kind, id: (x as OverviewTask).id, title, at: (x as OverviewTask).createTime, note: f.isStale(x as OverviewTask) ? 'quá 3 ngày' : null, ...(requester ? { href: `#/viec/${(x as OverviewTask).id}` } : { href: null, caseId: (x as OverviewTask).processInstanceId }) }
     }
     if (kind === 'vanBan') return { kind, id: null, title: (x as OverviewDocument).doc_type_label || T(terms, 'vanBan'), at: (x as OverviewDocument).issued_at, note: null, href: null }
     const note = hoursOf ? `${HOURS.format(hoursOf.get(x as OverviewInstance)!)} giờ`
       : metric === 'process.aiWarnRate' ? VERDICT[(x as OverviewInstance).aiVerdict!] ?? null
       : (x as OverviewInstance).title ? f.names.get((x as OverviewInstance).processKey) ?? (x as OverviewInstance).processKey : null
-    return { kind, id: (x as OverviewInstance).id, title: titleOf(x as OverviewInstance), at: fig!.atOf(x), note, href: requester ? `#/de-nghi/${(x as OverviewInstance).id}` : null }
+    return { kind, id: (x as OverviewInstance).id, title: titleOf(x as OverviewInstance), at: fig!.atOf(x), note, ...(requester ? { href: `#/de-nghi/${(x as OverviewInstance).id}` } : { href: null, caseId: (x as OverviewInstance).id }) }
   }
   const members = fig.members.map(itemOf).sort((a, b) => (msOf(b.at) || 0) - (msOf(a.at) || 0) || String(a.id).localeCompare(String(b.id)))
   return answer({ label: fig.label, value, unit: unitOf, period: fig.period ? period : null, ratio, sources: SOURCES[kind], members,

@@ -77,9 +77,15 @@ app.register(async (app) => {
   })
 })
 
+// The request a breach opened comes with the address this viewer may open, or none (null).
+type Incident = { pid?: string | null; href?: string | null }
 app.get('/api/thiet-bi', async (req: FastifyRequest) => {
   guard(req)
-  const r = await gw<{ coSoLieu?: boolean; thietBi?: unknown[] } | null>(await bffToken(), '/data/rpc/ot_tong_quan', { method: 'POST', body: {} })
+  const r = await gw<{ coSoLieu?: boolean; thietBi?: { chiSo?: { suCo?: Incident | null }[] }[] } | null>(await bffToken(), '/data/rpc/ot_tong_quan', { method: 'POST', body: {} })
+  const incidents = (r?.thietBi ?? []).flatMap((d) => (d.chiSo ?? []).flatMap((m) => m.suCo ? [m.suCo] : []))
+  const links = await app.caseLinks(req.user, incidents.flatMap((s) => s.pid ? [s.pid] : []))
+    .catch((err: unknown) => { req.log.warn({ err }, 'addresses of device requests unavailable'); return null })
+  for (const s of incidents) s.href = (s.pid && links?.cases.get(s.pid)) || null
   return { coSoLieu: Boolean(r?.coSoLieu), thietBi: r?.thietBi ?? [] }
 })
 

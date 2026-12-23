@@ -31,11 +31,14 @@ import { loadConfig } from '../org/config.ts'
 import { t, T } from '../org/terms.ts'
 import type { Terms } from '../org/types.ts'
 import { requestHistory } from './history.ts'
+import { resendForm, submittedFields } from './submitted.ts'
+import { caseAddress } from '../workspaces/access.ts'
+import { readDefinition } from '../workspaces/definition.ts'
 import { startOnce } from './once.ts'
 import { whatBecame } from './sent.ts'
 import { canStart } from './catalog.ts'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.ts'
-import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.ts'
+import { hasApprover, instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.ts'
 import { LEVEL_LABEL } from '../ekg/format.ts'
 import { expenseConfig } from '../ekg/expense.ts'
 import { checkDeviceFiles, headFrom } from './device.ts'
@@ -331,8 +334,18 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   const since = Date.parse(task?.createTime!)
   const waitingSince = Number.isFinite(since) ? new Date(since).toISOString() : null
   const overdue = waitingSince !== null && Date.now() - since >= OVERDUE_HOURS * 3600_000
+  let sent: RequestTimelineResponse['sent'] = null, resend: RequestTimelineResponse['resend'] = null
+  try {
+    const def = readDefinition(doc)
+    sent = submittedFields(def, v)
+    // A public case is started at the ticket page only.
+    if (done && outcomeOf(hist.endActivityId) === 'rejected' && !def.public) resend = resendForm(hist.processDefinitionId, def, v)
+  } catch (err) {
+    // Where the request stands still reads without what was sent.
+    req.log.warn({ err, definition: hist.processDefinitionId }, 'sent values unreadable for the timeline')
+  }
   return { processInstanceId: (req.params as { pid: string }).pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task, waitingSince, overdue,
-    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events, seals }
+    taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events, seals, sent, resend }
 })
 
 function taskFormFromXml(doc: Document | null | undefined, taskDefinitionKey: string | undefined): ReturnType<typeof formRights> | null {
@@ -380,7 +393,8 @@ app.get('/api/tasks', async (req): Promise<TasksResponse> => {
     const processKey = keyOf(t.processDefinitionId) || null
     const definition = definitions.get(t.processDefinitionId)
     const access = fieldAccess(definition?.fields, t.taskDefinitionKey)
-    const diagnostics = docs.get(t.processDefinitionId) && !access.restricted
+    // The assistant's opinion helps whoever decides. The sender never gets it, at a supplement or as a member of the group.
+    const diagnostics = docs.get(t.processDefinitionId) && !access.restricted && v.initiator !== req.user.username
     const mode = reviewFlags[i] === null ? undefined : reviewFlags[i] ? 'review' : t.assignee && t.category !== HANG_CHO ? 'supplement' : 'staff'
     return { ...(definition?.workspace && { workspace: definition.workspace }), id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, processDefinitionId: t.processDefinitionId, mode,
       createTime: t.createTime, title: docs.get(t.processDefinitionId) && access.canRead('title') ? v.title : undefined,
@@ -472,8 +486,8 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
       ...(captions.get(p.id) && { name: captions.get(p.id) }),
       value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })), hints),
     details: describe(start.filter((p) => access.canRead(p.id)), vars),
-    // The AI label helps whoever decides; the requester's supplement step never shows it.
-    ai: !access.restricted && (review || staff) && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview, ...(v.aiNgoai as boolean && { aiNgoai: true as const }) } : null,
+    // The AI label helps whoever decides; the sender never sees it, at their supplement step or at one of their own group.
+    ai: !access.restricted && (review || staff) && v.initiator !== req.user.username && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview, ...(v.aiNgoai as boolean && { aiNgoai: true as const }) } : null,
     ruleReasons: access.restricted ? null : v.ruleReasons || null,
     issueError: access.restricted ? null : v.issueError || null,
     escalation: access.restricted ? null : escalationOf(v, task),
@@ -522,7 +536,7 @@ app.post('/api/tasks/:id/clarification', aiLimit, async (req) => {
     : suggestClarification
   const start = await startForm(svc, pi.processDefinitionId)
   const access = fieldAccess((await deviceInfoOf(svc, pi.processDefinitionId)).taskFields, task.taskDefinitionKey, start, form)
-  return clarify(describe(start.filter((p) => access.canRead(p.id)), vars) as Parameters<typeof clarify>[0], access.restricted ? '' : v.aiReview as string ?? '', { log: req.log, huong })
+  return clarify(describe(start.filter((p) => access.canRead(p.id)), vars) as Parameters<typeof clarify>[0], access.restricted || v.initiator === req.user.username ? '' : v.aiReview as string ?? '', { log: req.log, huong })
 })
 
 app.post('/api/tasks/:id', async (req): Promise<TaskCompleteResponse> => {
@@ -640,20 +654,37 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
   return { done, skipped, ...(unconfirmed.length && { unconfirmed }) }
 })
 
-// Requests this user approved, read as the steps they completed may read them, that are still running, with where they wait (e.g. moved up to Ban Giám đốc).
+// The cases this person decided on, the finished ones too, newest first: what they decided and where each stands now, read as the steps
+// they completed may read them. The address opens for them because the case page follows the same approvers (workspaces/access.ts rolesOn).
+const HANDLED_PAGE = 50, HANDLED_MAX = 100
 app.get('/api/handled', async (req): Promise<HandledResponse> => {
+  const query = req.query as Record<string, unknown>
+  const count = (name: string, fallback: number, min: number, max: number): number => {
+    const v = query[name] ?? String(fallback)
+    if (typeof v !== 'string' || !/^\d{1,6}$/.test(v) || Number(v) < min || Number(v) > max) throw new HttpError(400, `Tham số ${name} không hợp lệ`)
+    return Number(v)
+  }
+  const size = count('limit', HANDLED_PAGE, 1, HANDLED_MAX), start = count('offset', 0, 0, 999_999)
+  const { username } = req.user
   const svc = await bffToken()
-  const list = await gw<{ data: FlowableHistoricInstance[] }>(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: {
-    finished: false, includeProcessVariables: true, size: 50, sort: 'startTime', order: 'desc',
-    variables: [{ name: 'approvers', value: `%,${req.user.username},%`, operation: 'like', type: 'string' }],
+  const list = await gw<{ data: FlowableHistoricInstance[]; total?: number }>(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: {
+    ...(query['dang-chay'] === '1' && { finished: false }), includeProcessVariables: true, start, size, sort: 'startTime', order: 'desc',
+    variables: [{ name: 'approvers', value: `%,${username},%`, operation: 'like', type: 'string' }],
   } })
-  return Promise.all(list.data.map(async (h) => {
-    const v = Object.fromEntries((h.variables ?? []).map((x) => [x.name, x.value]))
-    const current = (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(h.id!)}`)).data[0] ?? null
-    const seen = await shown.forPerson(h.processDefinitionId, { username: req.user.username, vars: v })
-    return { processInstanceId: h.id!, process: instanceProcess(h), title: seen.title(v.title ?? null, h.id!), waitingFor: current?.name ?? 'Đang xử lý tự động',
-      escalation: seen.restricted ? null : escalationOf(v, current), issueError: seen.restricted ? null : v.issueError || null }
+  // Checked again: "_" in a user name matches any character in the search.
+  const found = list.data.map((h) => ({ h, v: varsOf(h.variables) })).filter(({ v }) => hasApprover(v.approvers, username))
+  const rows = await Promise.all(found.map(async ({ h, v }) => {
+    const done = Boolean(h.endTime)
+    const current = done ? null : (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(h.id!)}`)).data[0] ?? null
+    const seen = await shown.forPerson(h.processDefinitionId, { username, vars: v })
+    const own = parseTrail(v.approvalTrail).findLast((r) => r.by === username)
+    const key = h.processDefinitionKey ?? keyOf(h.processDefinitionId)
+    return { processInstanceId: h.id!, process: instanceProcess(h), title: seen.title(v.title ?? null, h.id!), decision: own?.decision ?? null, decidedAt: own?.at ?? null,
+      waitingFor: done ? null : current?.name ?? 'Đang xử lý tự động', ending: done ? endWord(h.endActivityId, v) : null, endedAt: h.endTime ?? null,
+      escalation: seen.restricted ? null : escalationOf(v, current), issueError: seen.restricted ? null : v.issueError || null,
+      href: key && !isSystemProcess(key) ? caseAddress(key, h.id!) : null }
   }))
+  return { rows, total: Math.max(0, (list.total ?? list.data.length) - (list.data.length - found.length)) }
 })
 
 app.post('/api/files', async (req): Promise<UploadFileResponse> => {

@@ -22,6 +22,8 @@ export async function expenseTask(ctx: Ctx, req: FastifyRequest): Promise<{ svc:
   const policy = (await ctx.deviceInfoOf(svc, task.processDefinitionId)).taskFields
   if (fieldAccess(policy, task.taskDefinitionKey, form).restricted || (!isReview(form) && task.assignee)) throw new HttpError(404, 'Bước này không có đánh giá tác động')
   const vars = varsOf(await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)) as Record<string, unknown>
+  // The assistant's reading of a case never reaches its sender, who may belong to the group of a step.
+  if (vars.initiator === req.user.username) throw new HttpError(404, 'Bước này không có đánh giá tác động')
   if (!expenseConfig(vars)) throw new HttpError(404, 'Quy trình này không có số tiền và đơn vị chịu chi')
   return { svc, task, vars }
 }
