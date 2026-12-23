@@ -6,7 +6,7 @@ import type { CanvasTemplateItem } from '../../../../../server/canvas/types.ts'
 import { applicationTemplates as apps } from '../../../../../server/studio/templates.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import { area } from '../../../ui/classes.ts'
-import { t } from '../../../core/terms.ts'
+import { config, t } from '../../../core/terms.ts'
 import { cleanText } from '../model/text.ts'
 
 const emit = defineEmits(['describe', 'blank', 'files', 'template', 'app', 'install'])
@@ -62,12 +62,12 @@ const tile = 'flex h-full flex-col gap-3 rounded-card border border-smoke bg-can
         </ul>
       </template>
     </section>
-    <section :class="[tile, '@4xl:col-span-2']">
+    <section :class="[tile, config.ai.forms ? '@4xl:col-span-2' : 'col-span-full']">
       <h3 class="text-title font-semibold">Bắt đầu từ trống</h3>
       <p class="text-body text-slate">Bắt đầu với một khung trống và kéo các khối vào.</p>
       <UiButton id="start-blank" class="mt-auto w-full" @click="emit('blank')">Bắt đầu vẽ</UiButton>
     </section>
-    <section :class="[tile, '@4xl:col-span-2']">
+    <section v-if="config.ai.forms" :class="[tile, '@4xl:col-span-2']">
       <h3 class="text-title font-semibold">Mô tả bằng lời, AI vẽ giúp</h3>
       <label for="start-describe" class="text-small text-slate">Mô tả {{ t('quyTrinh') }} bạn muốn (20 đến 4000 ký tự)</label>
       <textarea id="start-describe" :value="text" @input="text = ($event.target as HTMLTextAreaElement).value" :class="[area, 'flex-1']" rows="3" maxlength="4000"></textarea>

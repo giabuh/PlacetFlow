@@ -9,7 +9,7 @@ import type { CatalogResponse } from '../../../../server/builder/types.ts'
 import { api, kc } from '../../core/api.ts'
 import { RUN, NAVIGATE } from '../../core/run.ts'
 import { DESCRIBE_KEY } from '../../core/router.ts'
-import { t, capitalize } from '../../core/terms.ts'
+import { config, t, capitalize } from '../../core/terms.ts'
 import type { Tone } from '../../ui/status.ts'
 import { toast } from '../../ui/toast.ts'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -35,7 +35,7 @@ const drawWarn = ref<string | null>(null) // the card whose edits the canvas han
 const top = ref<HTMLElement | null>(null)
 keepInBrowser((() => { try { return localStorage } catch { return null } })(), kc.tokenParsed?.preferred_username)
 
-const stepNames = computed(() => ['Chọn tệp', 'Kiểm tra dữ liệu', `AI đề xuất và vẽ ${t('quyTrinh')}`, 'Xem lại và cài'])
+const stepNames = computed(() => ['Chọn tệp', 'Kiểm tra dữ liệu', config.value.ai.forms ? `AI đề xuất và vẽ ${t('quyTrinh')}` : capitalize(t('quyTrinh')), 'Xem lại và cài'])
 const furthest = computed(() => reach({ files: files.value, preview: preview.value, result: result.value }))
 // A step kept from an earlier visit may no longer be reachable, e.g. its check was dropped with a new pick.
 const on = computed(() => Math.min(at.value, furthest.value))
@@ -53,7 +53,7 @@ const fileRows = computed(() => [
   { name: 'nhan-vien.csv', what: 'Danh sách nhân sự', columns: 'ma, ho_ten, don_vi, chuc_vu; có thể thêm vai_tro, email' },
   { name: 'dinh-muc.csv', what: `Định mức chi năm nay của từng ${t('donVi')}`, columns: 'don_vi, han_muc, nguong_truong_phong' },
   { name: 'goi.json', what: 'Tên tổ chức và từ ngữ riêng', columns: 'orgName, terms' },
-  { name: 'mo-ta.txt', what: 'Tổ chức tự mô tả bằng lời, để AI đọc', columns: `không có thì AI chỉ dựa vào ${t('phongBan')} và chức vụ` },
+  { name: 'mo-ta.txt', what: 'Tổ chức tự mô tả bằng lời, để AI đọc', columns: config.value.ai.forms ? `không có thì AI chỉ dựa vào ${t('phongBan')} và chức vụ` : 'chỉ dùng khi máy chủ có bật AI' },
 ].map((r) => ({ ...r, required: REQUIRED_FILES.includes(r.name), chosen: hasFile(files.value, r.name) })))
 const extraFiles = computed(() => files.value.map((f) => f.name).filter((n) => !fileRows.value.some((r) => r.name === n.toLowerCase())))
 const missing = computed(() => missingFiles(files.value))
@@ -201,8 +201,8 @@ function startQueue() {
     await runQueue(cards, deps(), () => alive && mine === queue)
   })
 }
-// Step 3 opens: ask the AI once, else carry on drawing what a reload left undrawn.
-const enter = () => (suggestion.value ? startQueue() : asking.value || askAi())
+// Step 3 opens: ask the AI once when there is one, else carry on drawing what a reload left undrawn.
+const enter = () => (suggestion.value ? startQueue() : asking.value || !config.value.ai.forms || askAi())
 onMounted(() => { if (on.value === 2) enter() })
 // Asked from here or from an earlier visit of this screen: whoever is on screen when the answer comes draws the cards.
 watch(asking, (now) => { if (!now) startQueue() })
@@ -332,7 +332,7 @@ const downloadedSaid = computed(() => downloadedAt.value && `Đã tải lúc ${d
         </div>
         <template #footer>
           <UiButton id="pack-back-2" :disabled="!!busy" @click="go(0)">← Chọn lại tệp</UiButton>
-          <UiButton id="pack-next-2" variant="primary" :disabled="!!busy || !preview?.ok" @click="go(2)">Tiếp theo: AI đề xuất và vẽ →</UiButton>
+          <UiButton id="pack-next-2" variant="primary" :disabled="!!busy || !preview?.ok" @click="go(2)">Tiếp theo: {{ config.ai.forms ? 'AI đề xuất và vẽ' : t('quyTrinh') }} →</UiButton>
         </template>
       </UiPanel>
 
@@ -375,14 +375,15 @@ const downloadedSaid = computed(() => downloadedAt.value && `Đã tải lúc ${d
     </template>
 
     <!-- Step 3: the AI suggests and draws; cards only, nothing is written yet. -->
-    <UiPanel v-if="on === 2" id="pack-step-3" :title="`Bước 3. AI đề xuất và vẽ ${t('quyTrinh')}`"
-      :description="`Các ${t('quyTrinh')} trong danh sách sẽ được cài. Không cần cái nào thì xóa. AI không nhận họ tên, email; chưa ghi gì vào hệ thống.`">
-      <template #actions>
+    <UiPanel v-if="on === 2" id="pack-step-3" :title="`Bước 3. ${stepNames[2]}`"
+      :description="!config.ai.forms ? undefined : `Các ${t('quyTrinh')} trong danh sách sẽ được cài. Không cần cái nào thì xóa. AI không nhận họ tên, email; chưa ghi gì vào hệ thống.`">
+      <template v-if="config.ai.forms" #actions>
         <UiButton id="pack-ai" :variant="suggestion ? 'secondary' : 'primary'" :disabled="!!busy || asking || !(preview as GoiPreviewResponse).ok" @click="askAi">{{ asking ? 'AI đang đọc, khoảng 15 giây…' : suggestion ? '✦ Đề xuất lại' : `✦ AI đề xuất ${t('quyTrinh')}` }}</UiButton>
       </template>
       <div class="flex flex-col gap-4">
         <UiAlert v-if="failure?.step === 3" tone="error">{{ failure.message }}</UiAlert>
-        <p v-if="!suggestion && !hasFile(files, 'mo-ta.txt')" class="text-small text-amber">Chưa có mo-ta.txt nên AI chỉ dựa vào {{ t('phongBan') }} và chức vụ.</p>
+        <p v-if="!config.ai.forms && !cards.length" id="pack-no-ai">Máy chủ này chưa bật AI nên không có {{ t('quyTrinh') }} đề xuất từ tệp. Bấm Tiếp theo để cài tổ chức trước, rồi tạo {{ t('quyTrinh') }} từ mẫu ở mục Quản lý {{ t('quyTrinh') }}.</p>
+        <p v-if="config.ai.forms && !suggestion && !hasFile(files, 'mo-ta.txt')" class="text-small text-amber">Chưa có mo-ta.txt nên AI chỉ dựa vào {{ t('phongBan') }} và chức vụ.</p>
         <p v-if="suggestion && !suggestion.processes.length" class="text-steel">AI chưa đề xuất {{ t('quyTrinh') }} nào.</p>
         <p v-else-if="suggestion && !cards.length" class="text-steel">Đã xóa hết {{ t('quyTrinh') }} trong danh sách: bước 4 chỉ cài tổ chức.</p>
         <p v-if="removed" class="flex flex-wrap items-center gap-x-2 text-small text-steel" role="status">
@@ -432,7 +433,7 @@ const downloadedSaid = computed(() => downloadedAt.value && `Đã tải lúc ${d
             <UiStatCard :label="capitalize(t('donVi'))" :value="(preview as GoiPreviewResponse).units.length" :note="noteOf((preview as GoiPreviewResponse).units)" />
             <UiStatCard label="Nhân sự" :value="(preview as GoiPreviewResponse).people.length" :note="noteOf((preview as GoiPreviewResponse).people)" />
             <UiStatCard label="Định mức" :value="(preview as GoiPreviewResponse).budgets.length" note="cho năm nay" />
-            <UiStatCard :label="capitalize(t('quyTrinh'))" :value="(preview as GoiPreviewResponse).processes.length" :note="(preview as GoiPreviewResponse).processes.length ? noteOf((preview as GoiPreviewResponse).processes) : 'AI đề xuất ở bước 3'" />
+            <UiStatCard :label="capitalize(t('quyTrinh'))" :value="(preview as GoiPreviewResponse).processes.length" :note="(preview as GoiPreviewResponse).processes.length ? noteOf((preview as GoiPreviewResponse).processes) : config.ai.forms ? 'AI đề xuất ở bước 3' : ''" />
             <UiStatCard :label="`${capitalize(t('quyTrinh'))} sẽ cài`" :value="cards.length" :note="cards.map(nameOf).join(', ') || `Không có ${t('quyTrinh')} nào: chỉ cài tổ chức`" />
           </div>
           <p v-if="already && !result" class="text-small text-steel">Tổ chức này đã có trong hệ thống. Bấm Cài vào hệ thống để cập nhật theo tệp; không tạo trùng, không xóa gì.</p>

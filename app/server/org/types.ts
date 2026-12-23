@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { AiState } from '../ai/types.ts'
 import type { IdpOptions, IdpResponse } from '../infra/platform.ts'
 
 export type TermKey =
@@ -40,7 +41,8 @@ export type ValidatedOrgConfigRow = {
   in_quoc_hieu: boolean
 }
 
-export type ConfigResponse = OrgConfig
+// ai: whether a model can help now, so the web offers only what works.
+export type ConfigResponse = OrgConfig & { ai: AiState }
 
 export type DemoOrg = 'truong' | 'doanh-nghiep'
 

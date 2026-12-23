@@ -82,7 +82,7 @@ export async function runChecks(specs: CheckSpec[], { timeoutMs = DEFAULT_TIMEOU
       const ms = Math.max(0, Date.now() - started)
       const rawNote = res?.note
       const note = isAllowedNote(rawNote) ? rawNote : (!ok ? 'Không kết nối được dịch vụ' : undefined)
-      return note !== undefined ? { id, label, ok, ms, note } : { id, label, ok, ms }
+      return { id, label, ok, ms, ...(note !== undefined && { note }), ...(res?.off && { off: true as const }) }
     } catch (err) {
       const ms = Math.max(0, Date.now() - started)
       const isAbort = timedOut || signal.aborted || (err as { name?: unknown } | null)?.name === 'TimeoutError' || (err as { name?: unknown } | null)?.name === 'AbortError'
@@ -149,6 +149,7 @@ export function createChecks({
         : { ok: false, note: 'Lưu trữ tệp báo lỗi máy chủ' }
     },
     ai: async ({ signal }) => {
+      if (provider === 'off') return { ok: true, off: true }
       if (provider === 'anthropic') {
         return anthropicKey
           ? { ok: true, note: 'Cấu hình có khóa, chưa gọi thử' }
