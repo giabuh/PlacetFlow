@@ -106,6 +106,9 @@ export type EntryListDbRow = {
   decided_at: string | null
   search: string
   author: string | null
+  image: string | null // plugins: what lets a business run it
+  repository: string | null
+  processes: string | null // packs: the names of the processes inside
 }
 
 export type EntryRow = Omit<EntryDbRow, 'tags' | 'needs' | 'graphs'> & {
@@ -271,6 +274,7 @@ export type ItemSummary = {
   description: string
   tags: string[]
   author: string
+  ready: boolean // can be put to use today: a plugin that can run, or a pack whose plugins all can
 }
 
 export type ItemVersionInfo = {
@@ -281,18 +285,19 @@ export type ItemVersionInfo = {
 export type PluginDetailResponse = {
   kind: 'plugin'
   slug: string
+  author: string // who uploaded it
   version: string
   title: string
   description: string
   tags: string[]
   versions: ItemVersionInfo[]
   manifest: PluginManifest
-  warnings: string[]
   usedBy: { slug: string; title: string }[]
 }
 
 export type PackNeedInfo = PackNeed & {
   onHub: boolean
+  ready: boolean
   title?: string
 }
 
@@ -300,6 +305,7 @@ export type PackDetailResponse = {
   resource: import('../resources.ts').ResourceKind
   kind: 'pack'
   slug: string
+  author: string
   version: string
   title: string
   description: string
@@ -327,7 +333,7 @@ export type MeResponse = {
   user: MeUser | null
 }
 
-export type MyEntry = Omit<EntryListRow, 'search'>
+export type MyEntry = Omit<EntryListRow, 'search' | 'image' | 'repository' | 'processes'>
 
 export type UploadCheckResponse = {
   ok: boolean

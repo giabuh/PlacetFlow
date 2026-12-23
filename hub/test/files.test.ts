@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readPicked, mergePicked, statusLabel } from '../src/web/lib/files.ts'
+import { readPicked, mergePicked, namedIn, statusLabel } from '../src/web/lib/files.ts'
 
 test('statusLabel covers the four statuses', () => {
-  assert.deepEqual(statusLabel('pending'), { text: 'Chờ duyệt', tone: 'amber' })
-  assert.deepEqual(statusLabel('approved'), { text: 'Đã duyệt', tone: 'green' })
-  assert.deepEqual(statusLabel('rejected'), { text: 'Bị từ chối', tone: 'red' })
-  assert.deepEqual(statusLabel('revoked'), { text: 'Đã thu hồi', tone: 'red' })
+  assert.deepEqual(statusLabel('pending'), { text: 'Chờ duyệt', tone: 'wait' })
+  assert.deepEqual(statusLabel('approved'), { text: 'Đã duyệt', tone: 'good' })
+  assert.deepEqual(statusLabel('rejected'), { text: 'Bị từ chối', tone: 'bad' })
+  assert.deepEqual(statusLabel('revoked'), { text: 'Đã thu hồi', tone: 'bad' })
 })
 
 test('readPicked returns names and contents in order', async () => {
@@ -37,4 +37,9 @@ test('mergePicked appends new files, replaces same-name files, and enforces comb
   const thirtyNine = Array.from({ length: 39 }, (_, i) => ({ name: `f${i}.txt`, content: 'x' }))
   await assert.rejects(mergePicked(thirtyNine, [new File(['a'], 'a.txt'), new File(['b'], 'b.txt')]), { message: 'Gói tối đa 40 tệp' })
   await assert.rejects(mergePicked([{ name: 'big.csv', content: 'a'.repeat(600 * 1024) }], [new File(['b'.repeat(600 * 1024)], 'b.csv')]), { message: 'Gói vượt quá 1 MB' })
+})
+
+test('namedIn reads the id and version a package gives itself', () => {
+  assert.deepEqual(namedIn([{ name: 'application.json', content: '{"id":"xin-nghi","version":"1.2.0"}' }]), { slug: 'xin-nghi', version: '1.2.0' })
+  for (const files of [[], [{ name: 'goi.json', content: '{"id":"a","version":"1.0.0"}' }], [{ name: 'resource.json', content: '{' }], [{ name: 'resource.json', content: 'null' }]]) assert.equal(namedIn(files), null)
 })

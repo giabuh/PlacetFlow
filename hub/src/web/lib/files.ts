@@ -2,7 +2,7 @@
 // Helpers for the upload and listing pages. Limits and messages mirror the server (rules.ts).
 import type { EntryStatus, PackFile } from '../../worker/types.ts'
 
-export type StatusTone = 'amber' | 'green' | 'red'
+export type StatusTone = 'wait' | 'good' | 'bad'
 export type StatusInfo = { text: string; tone: StatusTone }
 
 const MAX_FILES = 40, MAX_BYTES = 1024 * 1024
@@ -25,10 +25,19 @@ export async function mergePicked(existing: PackFile[], fileList: Iterable<File>
   return merged
 }
 
-const STATUS: Record<string, StatusInfo> = {
-  pending: { text: 'Chờ duyệt', tone: 'amber' },
-  approved: { text: 'Đã duyệt', tone: 'green' },
-  rejected: { text: 'Bị từ chối', tone: 'red' },
-  revoked: { text: 'Đã thu hồi', tone: 'red' },
+// application.json and resource.json name themselves; the upload must repeat the same id and version.
+export function namedIn(files: PackFile[]): { slug: string; version: string } | null {
+  const own = files.find((f) => /^(application|resource)\.json$/i.test(f.name))
+  try {
+    const { id, version } = JSON.parse(own!.content) as { id?: unknown; version?: unknown }
+    return typeof id === 'string' && typeof version === 'string' ? { slug: id, version } : null
+  } catch { return null }
 }
-export const statusLabel = (status: EntryStatus | string): StatusInfo => STATUS[status] ?? { text: status, tone: 'amber' }
+
+const STATUS: Record<string, StatusInfo> = {
+  pending: { text: 'Chờ duyệt', tone: 'wait' },
+  approved: { text: 'Đã duyệt', tone: 'good' },
+  rejected: { text: 'Bị từ chối', tone: 'bad' },
+  revoked: { text: 'Đã thu hồi', tone: 'bad' },
+}
+export const statusLabel = (status: EntryStatus | string): StatusInfo => STATUS[status] ?? { text: status, tone: 'wait' }

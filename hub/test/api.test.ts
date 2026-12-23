@@ -245,6 +245,7 @@ test('21: the review list gives the 50 latest decided by decision time, and /api
   const r = (await call<ReviewQueueResponse>(env, 'GET', '/api/review', { cookie: boss })).json
   assert.equal(r.decided.length, 1)
   assert.equal((await call<ItemSummary[]>(env, 'GET', '/api/items')).json[0].author, 'tacgia')
+  assert.equal((await call<PluginDetailResponse>(env, 'GET', '/api/items/plugin/mst-check')).json.author, 'tacgia')
 })
 
 test('22: uploader can withdraw own pending or rejected entry and release its slug; approved and others are refused', async () => {
@@ -275,7 +276,7 @@ test('22: uploader can withdraw own pending or rejected entry and release its sl
   const { env: env2, author, id } = await approvedPlugin()
   const nope = await call<ErrBody>(env2, 'DELETE', `/api/me/entries/${id}`, { cookie: author })
   assert.equal(nope.status, 409)
-  assert.match(nope.json.message, /không thể tự xoá/)
+  assert.match(nope.json.message, /không thể tự xóa/)
 })
 
 test('discovery classifies approved resources from their validated payload, including a multi-workflow pack', async () => {
@@ -304,4 +305,42 @@ test('discovery classifies approved resources from their validated payload, incl
     assert.deepEqual(JSON.parse(Buffer.from(unzipSync(download.raw)['resource.json']).toString()),item)
   }
   assert.equal((await call<ItemSummary[]>(env,'GET','/api/items?resource=node')).json[0].slug,'mst-check')
+})
+
+test('a template is found by the name of a process inside it, and by words that do not stand side by side', async () => {
+  const { env } = await approvedPack()
+  for (const find of ['nghi phep', 'Đơn xin nghỉ phép', 'xin phep']) assert.deepEqual((await call<ItemSummary[]>(env, 'GET', '/api/items?q=' + encodeURIComponent(find))).json.map((r) => r.slug), ['doanh-nghiep-thuong-mai'], find)
+  assert.equal((await call<ItemSummary[]>(env, 'GET', '/api/items?q=' + encodeURIComponent('nghỉ phép tàu vũ trụ'))).json.length, 0)
+  // The pack has no description of its own: the list says what is inside.
+  assert.match((await call<ItemSummary[]>(env, 'GET', '/api/items')).json[0].description, /^Gồm 3 quy trình: .*nghỉ phép/i)
+})
+
+test('the list says what can be installed today and shows it first', async () => {
+  const { env, author, boss } = await approvedPlugin()
+  const add = async (body: unknown) => {
+    const up = await call<UploadResponse>(env, 'POST', '/api/upload', { cookie: author, body })
+    assert.equal(up.status, 201, up.text)
+    assert.equal((await call(env, 'POST', `/api/review/${up.json.id}/approve`, { cookie: boss, body: {} })).status, 200)
+  }
+  const plugin = (over: Record<string, unknown>) => ({ kind: 'plugin', manifest: JSON.stringify({ ...JSON.parse(mstText), ...over }), tags: ['khac'] })
+  const needing = (id: string) => repoPackFiles().map((f) => f.name === 'goi.json' ? { name: f.name, content: JSON.stringify({ ...JSON.parse(f.content), plugins: [{ id, minVersion: '1.0.0' }] }) } : f)
+  await add(plugin({ id: 'co-anh', title: 'Y có ảnh', runtime: { image: 'ghcr.io/vi-du/anh@sha256:' + 'a'.repeat(64) } }))
+  await add(plugin({ id: 'co-nguon', title: 'Z có mã nguồn', repository: 'https://example.org/ma' }))
+  await add(packBody({ slug: 'thieu-ban-chay', files: needing('mst-check') }))
+  await add(packBody({ slug: 'du-tien-ich', files: needing('co-anh') }))
+  await add(packBody({ slug: 'khong-can', files: repoPackFiles() }))
+  const rows = (await call<ItemSummary[]>(env, 'GET', '/api/items')).json
+  assert.deepEqual(rows.filter((r) => r.ready).map((r) => r.slug).sort(), ['co-anh', 'co-nguon', 'du-tien-ich', 'khong-can'])
+  assert.deepEqual(rows.slice(4).map((r) => r.slug).sort(), ['mst-check', 'thieu-ban-chay'])
+  // The same answer when only packs are asked for, and on the page of the pack.
+  assert.equal((await call<ItemSummary[]>(env, 'GET', '/api/items?kind=pack')).json.find((r) => r.slug === 'du-tien-ich')!.ready, true)
+  const need = async (slug: string) => (await call<PackDetailResponse>(env, 'GET', '/api/items/pack/' + slug)).json.needs.map((n) => [n.onHub, n.ready])
+  assert.deepEqual(await need('thieu-ban-chay'), [[true, false]])
+  assert.deepEqual(await need('du-tien-ich'), [[true, true]])
+})
+
+test('a maintainer may fill a new hub: the daily limit is for everybody else', async () => {
+  const env = await makeEnv(), boss = await login(env, 9, 'duytri')
+  for (let i = 0; i < 20; i++) await q.insertEntry(env.DB, { id: 'x' + i, kind: 'pack', slug: 'goi-' + i, version: '1.0.0', title: 't', search: 't', content: '[]', sha256: 'x', uploader_id: 9 })
+  assert.equal((await call(env, 'POST', '/api/upload', { cookie: boss, body: { kind: 'plugin', manifest: mstText, tags: ['khac'] } })).status, 201)
 })

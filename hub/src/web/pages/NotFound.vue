@@ -1,8 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
+<script setup lang="ts">
+import UiButton from '@core-ui/UiButton.vue'
+import UiPageHeader from '@core-ui/UiPageHeader.vue'
+</script>
+
 <template>
-  <section class="px-4 py-12 text-center">
-    <h1 class="font-display text-page font-bold">Không tìm thấy trang</h1>
-    <p class="mt-2 text-fog">Địa chỉ này không có trên kho.</p>
-    <RouterLink to="/" class="mt-4 inline-block text-blue hover:underline">Về trang Khám phá</RouterLink>
-  </section>
+  <UiPageHeader title="Không tìm thấy trang" description="Địa chỉ này không có trên kho. Có thể nó bị gõ sai hoặc trang đã được bỏ.">
+    <template #actions><UiButton variant="primary" href="/">Xem các mẫu</UiButton></template>
+  </UiPageHeader>
 </template>
