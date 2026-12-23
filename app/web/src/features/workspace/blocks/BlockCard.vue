@@ -11,7 +11,7 @@ const page = usePage()
 
 <template>
   <UiPanel :title="block.title || title" :description="block.text" :flush="flush" :data-palette="block.tone === 'accent' ? page.app.palette : undefined"
-    :class="block.tone === 'quiet' && 'border! border-ash! bg-paper-soft! shadow-none!'">
+    :class="block.tone === 'quiet' && 'bg-paper-soft!'">
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     <slot />
   </UiPanel>

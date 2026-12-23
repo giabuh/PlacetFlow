@@ -25,7 +25,8 @@ import UiDialog from '../../ui/UiDialog.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiField from '../../ui/UiField.vue'
-import { control, input } from '../../ui/classes.ts'
+import { input } from '../../ui/classes.ts'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
 
 const props = defineProps<{ graph: CanvasGraph; roles: CanvasCatalogRole[]; userRoles: string[] }>()
 const emit = defineEmits<{ load: [CanvasGraph]; update: [CanvasGraph]; editField: [string, string] }>()
@@ -357,7 +358,7 @@ function download() {
     @close="show = false" @confirm="attempt(save)">
     <UiAlert v-if="error" tone="error" role="alert">
       {{ error }}
-      <UiButton v-if="current && stale && !history?.pending" variant="link" @click="load(current.id)">Bỏ thay đổi cục bộ và mở bản mới</UiButton>
+      <UiButton v-if="current && stale && !history?.pending" variant="quiet" @click="load(current.id)">Bỏ thay đổi cục bộ và mở bản mới</UiButton>
     </UiAlert>
     <p v-if="message" class="text-body font-medium text-blue" role="status">{{ message }}</p>
     <template v-if="!current">
@@ -388,7 +389,7 @@ function download() {
           :disabled="pending || !!history?.pending" @click="tab = item.id; error = message = ''">{{ item.label }}</UiButton>
         <div class="ml-auto flex flex-wrap items-center gap-3">
           <span class="text-small text-steel">{{ current.active ? 'Đang dùng bản ' + current.active : 'Chưa xuất bản' }}</span>
-          <UiButton id="studio-history" variant="link" :disabled="pending" @click="attempt(() => versions(true))">Phiên bản</UiButton>
+          <UiButton id="studio-history" variant="quiet" :disabled="pending" @click="attempt(() => versions(true))">Phiên bản</UiButton>
         </div>
       </div>
       <fieldset :disabled="pending" class="min-w-0">
@@ -422,30 +423,30 @@ function download() {
               <template v-if="page.layout">
                 <div class="grid gap-3 sm:grid-cols-2">
                   <UiField id="studio-columns" label="Cột trên máy tính">
-                    <select id="studio-columns" v-model="page.layout.columns" :class="control"><option :value="1">Một cột</option><option :value="2">Hai cột</option></select>
+                    <select id="studio-columns" v-model="page.layout.columns" :class="input"><option :value="1">Một cột</option><option :value="2">Hai cột</option></select>
                   </UiField>
                   <UiField id="studio-density" label="Khoảng cách">
-                    <select id="studio-density" v-model="page.layout.density" :class="control"><option value="normal">Tiêu chuẩn</option><option value="compact">Gọn</option></select>
+                    <select id="studio-density" v-model="page.layout.density" :class="input"><option value="normal">Tiêu chuẩn</option><option value="compact">Gọn</option></select>
                   </UiField>
                 </div>
                 <p class="text-small text-steel">Điện thoại luôn hiển thị một cột. Trở về mặc định sẽ bỏ các khối hướng dẫn trong bản nháp.</p>
                 <div v-for="(note,i) in page.layout.notes" :key="i" class="space-y-2 border-t border-ash pt-3">
                   <UiField :id="'studio-note-' + i" :label="'Hướng dẫn ' + (i+1)">
-                    <input :id="'studio-note-' + i" v-model="note.text" maxlength="96" :class="control">
+                    <input :id="'studio-note-' + i" v-model="note.text" maxlength="96" :class="input">
                   </UiField>
                   <div class="grid gap-3 sm:grid-cols-2">
                     <UiField :id="'section-' + i" label="Đặt trong phần">
-                      <select :id="'section-' + i" v-model="note.section" :class="control">
+                      <select :id="'section-' + i" v-model="note.section" :class="input">
                         <option value="context">Thông tin</option><option value="form">Nhập liệu</option>
                       </select>
                     </UiField>
                     <UiField :id="'style-' + i" label="Cách hiển thị">
-                      <select :id="'style-' + i" v-model="note.style" :class="control">
+                      <select :id="'style-' + i" v-model="note.style" :class="input">
                         <option value="plain">Thông thường</option><option value="accent">Nhấn mạnh</option>
                       </select>
                     </UiField>
                   </div>
-                  <UiButton variant="link-danger" @click="page.layout.notes.splice(i,1)">Xóa hướng dẫn {{ i + 1 }}</UiButton>
+                  <UiButton variant="quiet-danger" @click="page.layout.notes.splice(i,1)">Xóa hướng dẫn {{ i + 1 }}</UiButton>
                 </div>
                 <UiButton id="studio-note-add" :disabled="page.layout.notes.length >= 4"
                   @click="page.layout.notes.push({ section: 'form', text: '', style: 'plain' })">Thêm hướng dẫn</UiButton>
@@ -471,7 +472,7 @@ function download() {
                 @dragstart="draggingField = id" @dragend="draggingField = undefined" @dragover.prevent @drop.prevent="dropField(id)">
                 <div class="flex flex-wrap items-center justify-between gap-1">
                   <span>{{ page.captions?.[id] || label(id) }}</span>
-                  <UiButton v-if="i" size="sm" variant="link" :aria-label="'Đưa lên đầu ' + (page.captions?.[id] || label(id)) + (previewPhone ? ' trên điện thoại' : page.mobileOrder ? ' trên máy tính' : ' trên cả hai thiết bị')" @click="moveFirst(id)">Đưa lên đầu · {{ previewPhone ? 'Điện thoại' : page.mobileOrder ? 'Máy tính' : 'Cả hai' }}</UiButton>
+                  <UiButton v-if="i" size="sm" variant="quiet" :aria-label="'Đưa lên đầu ' + (page.captions?.[id] || label(id)) + (previewPhone ? ' trên điện thoại' : page.mobileOrder ? ' trên máy tính' : ' trên cả hai thiết bị')" @click="moveFirst(id)">Đưa lên đầu · {{ previewPhone ? 'Điện thoại' : page.mobileOrder ? 'Máy tính' : 'Cả hai' }}</UiButton>
                 </div>
                 <span aria-hidden="true" class="block h-10 rounded-input border border-smoke bg-canvas"></span>
               </li>
@@ -537,8 +538,7 @@ function download() {
                     </select>
                   </UiField>
                 </div>
-                <details class="text-body">
-                  <summary class="cursor-pointer">Thử kết quả xét duyệt</summary>
+                <UiDisclosure summary="Thử kết quả xét duyệt">
                   <div class="my-3 grid gap-3 sm:grid-cols-2">
                     <UiField v-for="step in checks" :id="'studio-test-' + step" :key="step" :label="checkName(step)">
                       <select :id="'studio-test-' + step" v-model="votes[step]" :class="input">
@@ -548,7 +548,7 @@ function download() {
                   </div>
                   <p class="mb-2 text-small text-steel">Hệ thống đợi đủ hai kết quả. Nếu có người từ chối, việc ghi danh sẽ dừng trước bước thu phí.</p>
                   <output id="studio-outcome" class="font-semibold">{{ outcome.next === 'waiting' ? 'Đang chờ ' + outcome.active.map(checkName).join(' và ') : outcome.next === 'payment' ? 'Chuyển sang thu học phí' : 'Kết thúc ghi danh, không thu học phí' }}</output>
-                </details>
+                </UiDisclosure>
               </fieldset>
               <UiField id="studio-accountant" label="Nhóm thu học phí">
                 <select id="studio-accountant" v-model="accountant" :class="input"><option value="">Chọn nhóm</option><option v-for="role in roles" :key="role.ma" :value="role.ma">{{ role.ten }}</option></select>

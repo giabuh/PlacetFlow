@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The canvas surface: Vue Flow in controlled mode. Every change leaves as graph ops; the parent owns the graph. -->
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch, type PropType } from 'vue'
+import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch, type PropType } from 'vue'
 import { VueFlow, useVueFlow, type Connection, type Edge, type EdgeChange, type Node, type NodeChange, type NodeDragEvent, type NodeMouseEvent, type ViewportTransform } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls, ControlButton } from '@vue-flow/controls'
@@ -37,6 +37,7 @@ import { canGroup, chainOf, expandGroups, frameNodeId, groupNodeId, groupOps, gr
 import { withLayout } from '../model/group-actions.ts'
 import { createRunDriver } from '../model/run-driver.ts'
 import { toast } from '../../../ui/toast.ts'
+import UiIcon from '../../../ui/UiIcon.vue'
 import type { BoardOverlay, Box, CanvasBox, CanvasCatalog, CanvasDataMap, CanvasFinding, CanvasGraph, CanvasGroup, CanvasNode, CanvasPoint, EdgeRoute, GraphOp, PathViewStep, Rect, Viewport } from '../model/types.ts'
 import type { BlockFacts, BoardDragPayload, BoardFlowHighlight, CanvasBoardCtx, HoverAt, RunState } from './types.ts'
 
@@ -93,7 +94,6 @@ const props = defineProps({
 })
 const emit = defineEmits(['ops', 'select', 'toggle', 'select-many', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-setup', 'run-state'])
 const { screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getSelectedNodes, getViewport, setViewport, dimensions, findNode, updateNode } = useVueFlow()
-const legacy = inject('legacyTheme', false) // the drag ghost lives on the document, so it carries the canvas look itself
 const root = ref<HTMLElement | null>(null)
 // Single-item behaviour (hover card, flow highlight, Delete on a copy) applies when exactly one thing is selected.
 const only = computed(() => (props.selection.length === 1 ? props.selection[0] : null))
@@ -804,8 +804,8 @@ defineExpose({
         mask-color="color-mix(in srgb, var(--color-paper) 60%, transparent)" />
       <Controls position="bottom-left" :show-fit-view="false">
         <!-- Vue Flow's own fit ignores the readable-zoom rule and the 100% cap, so the board fits itself. -->
-        <ControlButton aria-label="Vừa khung nhìn" title="Vừa khung nhìn" @click="fit(true, true)">⛶</ControlButton>
-        <ControlButton aria-label="Tự xếp các khối" title="Tự xếp các khối" @click="layout">⤢</ControlButton>
+        <ControlButton aria-label="Vừa khung nhìn" title="Vừa khung nhìn" @click="fit(true, true)"><UiIcon name="maximize-2" class="size-4" /></ControlButton>
+        <ControlButton aria-label="Tự xếp các khối" title="Tự xếp các khối" @click="layout"><UiIcon name="layout-grid" class="size-4" /></ControlButton>
       </Controls>
     </VueFlow>
     <!-- The run's dot: a glowing disc on the current edge's path, drawn in flow coordinates. -->
@@ -833,7 +833,7 @@ defineExpose({
       :style="{ left: `${hint.label.at.x * hint.vp.zoom + hint.vp.x}px`, top: `${hint.label.at.y * hint.vp.zoom + hint.vp.y}px` }">{{ hint.label.text }}</div>
     <!-- The ghost: a compact block under the pointer, at the board's zoom over the board; on the document, above the palette. -->
     <Teleport to="body">
-      <div v-if="ghost" class="blk-ghost" :class="{ 'blk-ghost-back': ghost.back }" :data-theme-legacy="legacy ? '' : undefined"
+      <div v-if="ghost" class="blk-ghost" :class="{ 'blk-ghost-back': ghost.back }"
         :style="{ translate: `${ghost.x}px ${ghost.y}px`, scale: ghost.scale }" aria-hidden="true">
         <div class="blk-step grid size-24 place-items-center border bg-canvas">
           <span class="blk-tile grid size-13 place-items-center" :class="TILE[KIND_FAMILY[ghost.kind] as keyof typeof TILE] ?? TILE.data">
@@ -845,7 +845,7 @@ defineExpose({
     </Teleport>
     <BlockHoverCard v-if="hover" ref="cardRef" :facts="hover.facts" :at="hover.at" />
     <select v-if="displayOptions && !tryOpen" :value="display" @change="display = detailMode(($event.target as HTMLSelectElement).value)" aria-label="Chi tiết khối" title="Chi tiết khối"
-      class="absolute top-3 right-3 z-10 h-9 max-w-44 cursor-pointer rounded-button border border-smoke bg-canvas px-2 text-small text-steel hover:border-blue">
+      class="absolute top-3 right-3 z-10 h-9 max-w-44 cursor-pointer rounded-button border border-field bg-canvas px-2 text-small text-steel hover:border-blue">
       <option value="auto">Theo mức thu phóng</option>
       <option value="compact">Thu gọn</option>
       <option value="detail">Luôn hiện chi tiết</option>
@@ -857,7 +857,7 @@ defineExpose({
         <fieldset class="flex min-w-0 flex-col gap-2">
           <legend class="mb-2 text-body font-semibold wrap-anywhere">Nhánh nào sẽ nối đến {{ nameOf(pending.plan.to) }}?</legend>
           <label v-for="port in pending.plan.ports" :key="port" class="flex min-h-11 cursor-pointer items-center gap-3 rounded-button border px-3 py-2 text-body"
-            :class="chosen === port ? 'border-blue bg-blue-tint' : 'border-smoke hover:bg-paper'">
+            :class="chosen === port ? 'border-blue bg-blue-tint' : 'border-field hover:bg-paper'">
             <input v-model="chosen" type="radio" name="continuation" :value="port" />
             <span class="wrap-anywhere">{{ PORT_LABEL(pending.plan.node)[port] || 'Đi tiếp' }}</span>
             <span v-if="chosen && chosen !== port" class="ml-auto text-small text-steel">Chưa nối</span>

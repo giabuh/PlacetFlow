@@ -4,6 +4,7 @@
 import { computed, type PropType } from 'vue'
 import type { CanvasReadinessResponse, CanvasRole } from '../../../../../server/canvas/types.ts'
 import UiButton from '../../../ui/UiButton.vue'
+import UiIcon from '../../../ui/UiIcon.vue'
 import { T, t } from '../../../core/terms.ts'
 import { defaultManager } from '../model/managers.ts'
 import type { CanvasCatalog } from '../model/types.ts'
@@ -41,12 +42,12 @@ const manager = computed(() => {
     <p v-if="!data" class="text-body text-slate">Chưa đọc được tình trạng tổ chức.</p>
     <template v-else>
       <p v-for="(l, i) in lines" :key="i" class="flex items-baseline gap-2 text-body">
-        <span :class="l.ok ? 'text-green' : 'text-amber'" class="shrink-0" aria-hidden="true">{{ l.ok ? '✓' : '⚠' }}</span>
+        <UiIcon :name="l.ok ? 'check' : 'triangle-alert'" class="mt-0.5" :class="l.ok ? 'text-green' : 'text-amber'" />
         <span class="sr-only">{{ l.ok ? 'Đã sẵn sàng' : 'Chưa sẵn sàng' }}</span>
         <span class="min-w-0">
           {{ l.text }}
           <template v-if="!l.ok">
-            <UiButton v-if="data.canManageOrg" :id="`go-${i}`" variant="link" :aria-label="l.aria" @click="emit('go', l.go)">{{ l.label }}</UiButton>
+            <UiButton v-if="data.canManageOrg" :id="`go-${i}`" variant="quiet" :aria-label="l.aria" @click="emit('go', l.go)">{{ l.label }}</UiButton>
             <span v-else class="text-slate">Nhờ quản trị hệ thống</span>
           </template>
         </span>

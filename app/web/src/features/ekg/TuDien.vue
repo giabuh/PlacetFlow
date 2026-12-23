@@ -8,6 +8,7 @@ import { T } from '../../core/terms.ts'
 import { nhomTuDien, tuDienView } from './tu-dien.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiBadge from '../../ui/UiBadge.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
 
 const props = defineProps({ tuDien: { type: Object as PropType<AdminLienThongNguonResponse['tuDien']>, default: null } })
 const view = computed(() => tuDienView(props.tuDien))
@@ -19,12 +20,10 @@ const nhom = computed(() => nhomTuDien(view.value.rows))
     <p v-if="view.state === 'loi'" class="px-5 py-4 text-body text-fog">Chưa tải được từ điển dữ liệu.</p>
     <p v-else-if="!nhom.length" class="px-5 py-4 text-body text-fog">Chưa có khái niệm nào.</p>
     <template v-else>
-      <details v-for="g in nhom" :key="g.loaiNhan" class="border-t border-paper first:border-t-0">
-        <summary class="flex cursor-pointer flex-wrap items-center gap-2 px-5 py-3 text-body font-semibold">
-          <span>{{ g.loaiNhan }} {{ g.n }}</span>
+      <UiDisclosure v-for="g in nhom" :key="g.loaiNhan" class="border-t border-paper first:border-t-0">
+        <template #summary><span>{{ g.loaiNhan }} {{ g.n }}</span>
           <UiBadge v-if="g.chuaCoGoc" tone="wait">{{ g.chuaCoGoc }} chưa có gốc</UiBadge>
-          <UiBadge v-if="g.nhieuGoc" tone="wait">Nhiều nguồn cùng nhận là gốc</UiBadge>
-        </summary>
+          <UiBadge v-if="g.nhieuGoc" tone="wait">Nhiều nguồn cùng nhận là gốc</UiBadge></template>
         <div class="overflow-x-auto px-5 pb-4">
           <table class="w-full text-left text-body">
             <thead class="text-micro text-fog">
@@ -48,7 +47,7 @@ const nhom = computed(() => nhomTuDien(view.value.rows))
             </tbody>
           </table>
         </div>
-      </details>
+      </UiDisclosure>
     </template>
   </UiPanel>
 </template>

@@ -137,7 +137,7 @@ watch(inject(RELOAD)!, load)
         <UiButton @click="navigate('registers')">Sổ dữ liệu</UiButton>
         <UiButton variant="primary" @click="create">Tạo {{ t('quyTrinh') }}</UiButton>
       </template>
-      <UiAlert v-if="studioError" tone="wait" class="m-4">Chưa tải được các bản nháp ứng dụng của bạn. <UiButton variant="link" :disabled="!!busy" @click="loadStudio">Thử lại</UiButton></UiAlert>
+      <UiAlert v-if="studioError" tone="wait" class="m-4">Chưa tải được các bản nháp ứng dụng của bạn. <UiButton variant="quiet" :disabled="!!busy" @click="loadStudio">Thử lại</UiButton></UiAlert>
       <UiTable :columns="columns" :rows="list" row-key="key" :empty="busy ? 'Đang tải…' : `Chưa có ứng dụng nào. Bấm “Tạo ${t('quyTrinh')}” để vẽ các bước, PlacetFlow tạo sẵn trang làm việc.`">
         <template #cell-name="{ row }">
           <span class="font-medium">{{ processTitle(row) }}</span>
@@ -150,11 +150,11 @@ watch(inject(RELOAD)!, load)
         <template #cell-health="{ row }"><span v-if="row.version === null">—</span><span v-else class="inline-flex flex-col items-start gap-1"><UiBadge :tone="processHealth(row).tone">{{ processHealth(row).text }}</UiBadge><UiBadge v-if="row.refusals" tone="wait">Cần sửa</UiBadge></span></template>
         <template #cell-open="{ row }">
           <span class="flex flex-wrap gap-x-3 gap-y-1 md:min-w-60">
-            <UiButton v-if="(row.health?.deadLetters as number) > 0" variant="link" :disabled="!!busy" @click="openStuck(row)">Việc bị kẹt<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
-            <UiButton v-if="row.refusals" variant="link" @click="refused = row">Xem điểm cần sửa<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
-            <UiButton variant="link" @click="open(row, 'flow')">{{ T('quyTrinh') }}<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
-            <UiButton variant="link" @click="open(row, 'app')">Giao diện<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
-            <UiButton v-if="row.version !== null" variant="link" :disabled="!!busy" @click="openImpact(row)">Tác động<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
+            <UiButton v-if="(row.health?.deadLetters as number) > 0" variant="quiet" :disabled="!!busy" @click="openStuck(row)">Việc bị kẹt<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
+            <UiButton v-if="row.refusals" variant="quiet" @click="refused = row">Xem điểm cần sửa<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
+            <UiButton variant="quiet" @click="open(row, 'flow')">{{ T('quyTrinh') }}<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
+            <UiButton variant="quiet" @click="open(row, 'app')">Giao diện<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
+            <UiButton v-if="row.version !== null" variant="quiet" :disabled="!!busy" @click="openImpact(row)">Tác động<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
           </span>
         </template>
       </UiTable>
@@ -164,8 +164,8 @@ watch(inject(RELOAD)!, load)
         <template #cell-capNhat="{ row }"><span :title="dateTime(row.capNhat)">{{ date(row.capNhat) }}</span></template>
         <template #cell-open="{ row }">
           <span class="flex gap-3">
-            <UiButton variant="link" @click="navigate('canvas', {}, { 'ban-nhap': row.id })">Mở trên khung vẽ<span class="sr-only"> {{ row.ten }}</span></UiButton>
-            <UiButton variant="link" :disabled="!!busy" @click="dropServerDraft(row)">Xóa<span class="sr-only"> {{ row.ten }}</span></UiButton>
+            <UiButton variant="quiet" @click="navigate('canvas', {}, { 'ban-nhap': row.id })">Mở trên khung vẽ<span class="sr-only"> {{ row.ten }}</span></UiButton>
+            <UiButton variant="quiet" :disabled="!!busy" @click="dropServerDraft(row)">Xóa<span class="sr-only"> {{ row.ten }}</span></UiButton>
           </span>
         </template>
       </UiTable>
@@ -173,7 +173,7 @@ watch(inject(RELOAD)!, load)
     <UiDialog v-if="leftover" open title="Có bản nháp chưa triển khai" :description="`Bản nháp “${leftover.draft.graph!.process.name || `${T('quyTrinh')} chưa đặt tên`}” vẽ dở chưa triển khai. Bỏ bản nháp thì không lấy lại được.`"
       confirm-label="Vẽ tiếp bản nháp" extra-label="Bỏ nháp, tạo mới" @close="leftover = null" @confirm="resume" @extra="discard">
       <p v-if="leftover.draft.at" class="text-small text-slate">Lưu lúc {{ dateTime(leftover.draft.at as number) }}</p>
-      <UiButton id="leftover-later" variant="link" class="self-start" @click="later">Để lại, tạo mới</UiButton>
+      <UiButton id="leftover-later" variant="quiet" class="self-start" @click="later">Để lại, tạo mới</UiButton>
     </UiDialog>
     <FixFile v-if="refused?.fixIn === 'file'" :row="refused" :ask="post" :read="readFile" @close="refused = null" @sent="corrected" />
     <UiDialog v-else-if="refused" open wide :title="`Điểm cần sửa: ${processTitle(refused)}`" :description="`Bản đang dùng vẫn chạy như cũ. Lần phát hành sau sẽ bị từ chối cho tới khi ${t('quyTrinh')} được sửa.`"

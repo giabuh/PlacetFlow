@@ -27,8 +27,8 @@ test('UiStepCards renders arrows between steps and labels each state clearly', a
   assert.match(html, /Nếu cần/)
   assert.match(html, /Hệ thống tự cấp/)
   assert.match(html, /Chưa tới/)
-  assert.equal((html.match(/→/g) ?? []).length, 3)
-  assert.equal((html.match(/↓/g) ?? []).length, 3)
+  assert.equal((html.match(/data-icon="arrow-right"/g) ?? []).length, 3)
+  assert.equal((html.match(/data-icon="arrow-down"/g) ?? []).length, 3)
 })
 
 test('UiStepCards shows "Đang chờ bạn bổ sung" and emits supplement from "Xử lý"', async () => {
@@ -52,8 +52,8 @@ test('UiStepCards renders a red cross on a rejected step', async () => {
     { id: 'r1', name: 'Phòng CTSV duyệt', state: 'done', byName: 'Trần Thị Bình', at: '2026-11-04T09:00:00Z', decision: 'tu-choi', comment: 'Đã cấp đủ số lượng.' },
   ]
   const html = await renderSfc('ui/UiStepCards.vue', { steps })
-  assert.match(html, /×/)
+  assert.match(html, /data-icon="x"/)
   assert.match(html, /Từ chối/)
   assert.match(html, /Đã cấp đủ số lượng\./)
-  assert.doesNotMatch(html, /→/)
+  assert.doesNotMatch(html, /data-icon="arrow-right"/)
 })

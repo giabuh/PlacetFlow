@@ -3,6 +3,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, type PropType } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
+import UiDisclosure from '../../../ui/UiDisclosure.vue'
+import UiIconButton from '../../../ui/UiIconButton.vue'
+import UiIcon from '../../../ui/UiIcon.vue'
 import FindingActions from './FindingActions.vue'
 import { ackKey } from '../model/fixes.ts'
 import { describeFinding, findingKey } from '../model/finding-guide.ts'
@@ -54,14 +57,14 @@ const toggleExpand = (row: { key: string; index: number }) => { expandedKey.valu
 </script>
 
 <template>
-  <section ref="root" class="flex max-h-full w-full min-w-80 max-w-dialog flex-col overflow-hidden rounded-card border border-ash bg-canvas shadow-pop" :aria-label="`Việc cần làm trước khi ${goal}`">
+  <section ref="root" class="flex max-h-full w-full min-w-80 max-w-dialog flex-col overflow-hidden rounded-card border border-ash bg-canvas shadow-overlay" :aria-label="`Việc cần làm trước khi ${goal}`">
     <div class="flex shrink-0 items-center justify-between gap-2 border-b border-ash px-3.5 py-2.5">
       <div class="flex flex-wrap items-center gap-2">
         <h2 class="text-title font-semibold">Việc cần làm</h2>
         <span v-if="errorRows.length" class="rounded-pill bg-red-tint px-2 py-0.5 text-micro font-semibold text-red-deep">{{ errorRows.length }} bắt buộc</span>
         <span v-if="warningRows.length" class="rounded-pill bg-amber-tint px-2 py-0.5 text-micro font-semibold text-amber">{{ warningRows.length }} lưu ý</span>
       </div>
-      <UiButton id="c-list-close" size="sm" aria-label="Đóng danh sách" title="Đóng danh sách" @click="emit('close')">×</UiButton>
+      <UiIconButton id="c-list-close" icon="x" size="sm" label="Đóng danh sách" @click="emit('close')" />
     </div>
     <p v-if="stale" id="c-fix-stale" class="border-b border-ash bg-red-tint/60 px-3.5 py-2 text-small text-red-deep" role="alert">Bản thiết kế vừa đổi, hãy thử lại sau khi kiểm tra xong.</p>
     <div v-if="notice" id="c-list-notice" class="flex flex-wrap items-center justify-between gap-2 border-b border-ash bg-amber-tint px-3.5 py-2 text-small text-amber" role="alert">
@@ -74,15 +77,14 @@ const toggleExpand = (row: { key: string; index: number }) => { expandedKey.valu
         <div v-if="group.list.length" class="flex flex-col gap-1.5">
           <p class="px-1 text-label font-semibold uppercase tracking-wide text-fog">{{ group.title }}</p>
           <ul class="flex flex-col gap-1.5">
-            <li v-for="row in group.list" :key="row.key" class="rounded-card border border-l-3 bg-canvas shadow-subtle"
-              :class="group.isErr ? 'border-ash border-l-red' : 'border-ash border-l-amber'">
+            <li v-for="row in group.list" :key="row.key" class="rounded-card border border-ash bg-canvas">
               <!-- Expanded card (first required item by default, or user-expanded item) -->
               <div v-if="isExpanded(row)" class="flex flex-col gap-2 p-3">
                 <div class="flex items-center justify-between gap-2">
                   <p v-if="row.desc.stepLabel" class="text-micro font-medium text-fog">{{ row.desc.stepLabel }}</p>
-                  <button v-if="rows.length > 1" :id="`c-finding-${row.index}-toggle`" type="button" class="ml-auto cursor-pointer text-micro text-fog hover:text-charcoal" :aria-expanded="true" @click="toggleExpand(row)">Thu gọn ▴</button>
+                  <UiButton v-if="rows.length > 1" :id="`c-finding-${row.index}-toggle`" variant="quiet" size="sm" icon="chevron-up" class="ml-auto" :aria-expanded="true" @click="toggleExpand(row)">Thu gọn</UiButton>
                 </div>
-                <p class="text-body font-semibold" :class="group.isErr ? 'text-charcoal' : 'text-amber'">{{ group.isErr ? '⚠' : '•' }} {{ row.desc.title }}</p>
+                <p class="flex items-start gap-1.5 text-body font-semibold" :class="group.isErr ? 'text-charcoal' : 'text-amber'"><UiIcon :name="group.isErr ? 'circle-alert' : 'triangle-alert'" class="mt-0.5" :class="group.isErr && 'text-red'" /><span class="min-w-0 wrap-anywhere">{{ row.desc.title }}</span></p>
                 <p v-if="row.desc.summary && row.desc.summary !== row.desc.title" class="text-small text-slate">{{ row.desc.summary }}</p>
                 <p v-if="row.desc.sharedNote" class="text-micro text-fog">{{ row.desc.sharedNote }}</p>
                 <div v-if="row.desc.suggestions.length" class="flex flex-col gap-1 rounded-button border border-blue/25 bg-blue-tint px-2.5 py-2">
@@ -99,19 +101,18 @@ const toggleExpand = (row: { key: string; index: number }) => { expandedKey.valu
                   <UiButton :id="`c-finding-${row.index}`" size="sm" :variant="group.isErr ? 'primary' : 'secondary'" :aria-label="`${row.desc.actionLabel}: ${row.block || row.desc.title}`" @click="click(row.finding)">{{ row.desc.actionLabel }}</UiButton>
                   <FindingActions :id-prefix="`c-finding-${row.index}`" :finding="row.finding" :graph="graph" :user-roles="userRoles" :catalog="catalog" @fix="emit('fix', $event)" @ack="emit('ack', $event)" />
                 </div>
-                <details class="pt-0.5 text-micro text-fog">
-                  <summary class="cursor-pointer select-none hover:text-charcoal">Chi tiết kỹ thuật</summary>
+                <UiDisclosure summary="Chi tiết kỹ thuật" class="pt-0.5">
                   <div class="mt-1.5 flex flex-col gap-1 rounded-button border border-ash bg-paper p-2 text-micro text-slate">
                     <p v-if="row.desc.technical.summary" class="font-mono">{{ row.desc.technical.summary }}</p>
                     <p>{{ row.desc.technical.message }}</p>
                   </div>
-                </details>
+                </UiDisclosure>
               </div>
               <!-- Compact collapsed item: title and open button only -->
               <div v-else class="flex items-center justify-between gap-2 px-2.5 py-2">
                 <button :id="`c-finding-${row.index}-toggle`" type="button" class="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left" :aria-expanded="false" :aria-label="`Mở rộng: ${row.desc.shortTitle}`" @click="toggleExpand(row)">
-                  <span class="shrink-0 text-micro text-fog" aria-hidden="true">▸</span>
-                  <span class="min-w-0 flex-1 truncate text-small font-semibold" :class="group.isErr ? 'text-charcoal' : 'text-amber'">{{ group.isErr ? '⚠' : '•' }} {{ row.desc.shortTitle }}</span>
+                  <UiIcon name="chevron-right" class="text-fog" />
+                  <span class="min-w-0 flex-1 truncate text-small font-semibold" :class="group.isErr ? 'text-charcoal' : 'text-amber'">{{ row.desc.shortTitle }}</span>
                 </button>
                 <UiButton :id="`c-finding-${row.index}`" size="sm" class="shrink-0" :aria-label="`${row.desc.actionLabel}: ${row.block || row.desc.shortTitle}`" @click="click(row.finding)">{{ row.desc.actionLabel }}</UiButton>
               </div>

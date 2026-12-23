@@ -24,6 +24,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
+import UiIcon from '../../ui/UiIcon.vue'
 
 type RegistrySource = AdminLienThongNguonResponse['sources'][number]
 type RegistryProp = Omit<AdminLienThongNguonResponse, 'tuDien' | 'links'> & { links?: NguonNgoaiListItem[] }
@@ -183,15 +184,15 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
           <UiBadge v-if="row.goc?.length" tone="current" :title="row.goc.map(conceptLabel).join(', ')">Gốc</UiBadge>
           <span class="ml-auto flex items-center gap-2 text-small text-steel">
             <span v-if="records?.[row.view] != null">{{ number(records[row.view], 0) }} bản ghi</span>
-            <span aria-hidden="true" class="inline-block transition-transform" :class="opened === row.view && 'rotate-90'">›</span>
+            <UiIcon name="chevron-right" class="transition-transform" :class="opened === row.view && 'rotate-90'" />
           </span>
         </button>
         <div v-show="opened === row.view" :id="`dk-nguon-${row.view}`" class="flex flex-col gap-3 px-4.5 pb-3.5">
           <p class="text-small text-steel">{{ columnsText(row) }}</p>
           <div class="flex flex-wrap items-center gap-2">
-            <UiButton v-if="row.trang_thai !== 'hoat-dong'" variant="link" :disabled="!!busy || !!form" :aria-label="`Sửa và gửi lại ${row.nhan}`" @click="openForm(row)">Sửa và gửi lại</UiButton>
-            <UiButton v-else variant="link" :disabled="!!busy" :aria-label="`Đổi nguồn gốc của ${row.nhan}`" @click="openMaster(row)">Đổi nguồn gốc</UiButton>
-            <UiButton variant="link-danger" :disabled="!!busy || !!form" :aria-label="`Bỏ đăng ký ${row.nhan}`" @click="removing = row">Bỏ đăng ký</UiButton>
+            <UiButton v-if="row.trang_thai !== 'hoat-dong'" variant="quiet" :disabled="!!busy || !!form" :aria-label="`Sửa và gửi lại ${row.nhan}`" @click="openForm(row)">Sửa và gửi lại</UiButton>
+            <UiButton v-else variant="quiet" :disabled="!!busy" :aria-label="`Đổi nguồn gốc của ${row.nhan}`" @click="openMaster(row)">Đổi nguồn gốc</UiButton>
+            <UiButton variant="quiet-danger" :disabled="!!busy || !!form" :aria-label="`Bỏ đăng ký ${row.nhan}`" @click="removing = row">Bỏ đăng ký</UiButton>
           </div>
         </div>
       </li>
@@ -205,7 +206,7 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
           <small v-if="row.loi" class="min-w-0 whitespace-normal text-micro text-steel">{{ row.loi }}. Đang dùng dữ liệu đọc lúc {{ shortDateTime(row.docLuc) }}.</small>
           <small v-else class="text-micro text-steel">Đọc lúc {{ shortDateTime(row.docLuc) }}</small>
           <small class="min-w-0 truncate text-micro text-steel" :title="row.url as string | undefined">{{ row.url }}{{ row.coToken ? ' · có token' : '' }}</small>
-          <UiButton class="ml-auto" variant="link" :disabled="!!busy" :aria-label="`Đọc lại ${row.ten}`" @click="refresh(row)">Làm mới</UiButton>
+          <UiButton class="ml-auto" variant="quiet" :disabled="!!busy" :aria-label="`Đọc lại ${row.ten}`" @click="refresh(row)">Làm mới</UiButton>
         </li>
       </ul>
     </div>

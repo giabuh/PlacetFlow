@@ -10,6 +10,7 @@ import UiField from '../../ui/UiField.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import { input } from '../../ui/classes.ts'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
 
 const props = defineProps<{ sheet: Sheet }>()
 const emit = defineEmits<{ edit:[row:Entry,column:number] }>()
@@ -144,8 +145,8 @@ function run() {
     </div>
     <UiAlert v-if="error && !open" role="alert" tone="error">{{ error }}</UiAlert>
     <p v-if="feedback" role="status" class="text-body">{{ feedback }}</p>
-    <details v-if="current?.exceptions?.length" open class="border-y border-ash py-2 text-body">
-      <summary class="cursor-pointer font-semibold">{{ current.exceptions.length }} dòng cần chủ sổ kiểm tra</summary>
+    <UiDisclosure v-if="current?.exceptions?.length" open class="border-y border-ash py-2">
+      <template #summary>{{ current.exceptions.length }} dòng cần chủ sổ kiểm tra</template>
       <p class="my-2 text-small text-steel">Chọn mã nhóm đã được chia sẻ sổ, rồi thử lại từng dòng. Các dòng khác giữ nguyên.</p>
       <ul class="max-h-64 divide-y divide-ash overflow-auto">
         <li v-for="issue in current.exceptions" :key="issue.item" class="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -153,29 +154,28 @@ function run() {
           <div class="flex flex-wrap gap-2">
             <UiButton :disabled="busy" @click="editTeam(issue)">Sửa nhóm</UiButton>
             <UiButton :disabled="busy" @click="resolve(issue,'retry')">Thử lại</UiButton>
-            <UiButton variant="link" :disabled="busy" @click="skipping=issue">Bỏ qua kỳ này</UiButton>
+            <UiButton variant="quiet" :disabled="busy" @click="skipping=issue">Bỏ qua kỳ này</UiButton>
           </div>
         </li>
       </ul>
-    </details>
+    </UiDisclosure>
     <UiDialog v-if="skipping" open title="Bỏ qua kỳ kiểm tra?" confirm-label="Xác nhận bỏ qua" @confirm="resolve(skipping,'skip')" @close="skipping=undefined">
       <p class="text-body">Sổ sẽ bỏ qua {{ skipping.code }} ngày {{ skipping.due.split('-').reverse().join('/') }} cho đến khi bạn lưu lại cách nhắc. Các kỳ khác vẫn được kiểm tra.</p>
     </UiDialog>
-    <details v-if="current?.history?.length" class="text-small">
-      <summary class="cursor-pointer font-medium">Các lần kiểm tra gần đây</summary>
+    <UiDisclosure v-if="current?.history?.length" summary="Các lần kiểm tra gần đây">
       <ol class="mt-2 divide-y divide-ash">
         <li v-for="entry in current.history" :key="entry.finished_at" class="flex flex-wrap justify-between gap-2 py-2">
           <span>{{ sources[entry.origin] }} · {{ new Date(entry.finished_at).toLocaleString('vi-VN') }}</span>
           <span>{{ entry.result.due }} đến hạn · {{ entry.result.created }} lời nhắc mới · {{ entry.result.unmatched }} chưa khớp nhóm</span>
         </li>
       </ol>
-    </details>
-    <details v-if="notices.length" class="border-y border-ash py-2 text-body">
-      <summary class="cursor-pointer font-semibold">{{ notices.length }} thiết bị đến hạn kiểm tra</summary>
+    </UiDisclosure>
+    <UiDisclosure v-if="notices.length" class="border-y border-ash py-2">
+      <template #summary>{{ notices.length }} thiết bị đến hạn kiểm tra</template>
       <ul class="mt-2 divide-y divide-ash">
         <li v-for="n in notices" :key="n.code" class="flex justify-between gap-2 py-2"><span class="wrap-anywhere">{{ n.code }}</span><time :datetime="n.due">{{ n.due.split('-').reverse().join('/') }}</time></li>
       </ul>
-    </details>
+    </UiDisclosure>
     <UiDialog v-if="open && draft" open title="Nhắc kiểm tra" :busy="busy" :confirm-disabled="enabled && !preview?.refs" :confirm-label="enabled ? 'Lưu cách nhắc' : 'Tắt nhắc kiểm tra'" @close="open=false" @confirm="save">
       <UiAlert v-if="error" role="alert" tone="error">{{ error }}</UiAlert>
       <label class="flex items-center gap-2 text-body"><input v-model="enabled" type="checkbox"> Bật nhắc kiểm tra cho sổ này</label>
@@ -183,7 +183,7 @@ function run() {
         <p class="text-body text-steel">Lời nhắc xuất hiện trong sổ của nhóm phụ trách. Mỗi thiết bị chỉ được nhắc một lần cho mỗi ngày đến hạn.</p>
         <div class="flex flex-wrap items-center justify-between gap-x-2">
           <span class="text-small font-medium">{{ showFormula ? 'Đang dùng công thức' : 'Đang chọn từ danh sách' }}</span>
-          <UiButton variant="link" @click="switchMapping">{{ showFormula ? 'Chọn cột từ danh sách' : 'Dùng công thức' }}</UiButton>
+          <UiButton variant="quiet" @click="switchMapping">{{ showFormula ? 'Chọn cột từ danh sách' : 'Dùng công thức' }}</UiButton>
         </div>
         <UiField v-if="showFormula" id="inspection-formula" label="Công thức kiểm tra" hint="Đánh số từ 1, bỏ qua cột mã và mã liên kết. Chọn ngày trước, nhóm sau.">
           <input id="inspection-formula" v-model="formula" maxlength="96" :class="input">
@@ -197,18 +197,16 @@ function run() {
         </UiField>
         </template>
         <p v-if="preview?.message" role="alert" class="text-body text-red-deep">{{ preview.message }}</p>
-        <details v-else-if="preview?.results?.length" class="text-small">
-          <summary class="cursor-pointer font-medium">
-            <template v-if="!preview.ready.length && !preview.problems.length">Chưa có thiết bị đang sử dụng đến hạn. Xem {{ preview.results.length }} dòng</template>
-            <template v-else>Xem trước · {{ preview.ready.length }} dòng có thể nhắc · {{ preview.problems.length }} dòng cần kiểm tra</template>
-          </summary>
+        <UiDisclosure v-else-if="preview?.results?.length">
+          <template #summary><template v-if="!preview.ready.length && !preview.problems.length">Chưa có thiết bị đang sử dụng đến hạn. Xem {{ preview.results.length }} dòng</template>
+            <template v-else>Xem trước · {{ preview.ready.length }} dòng có thể nhắc · {{ preview.problems.length }} dòng cần kiểm tra</template></template>
           <ul class="mt-2 max-h-40 divide-y divide-ash overflow-y-auto">
             <li v-for="item in preview.results" :key="item.code" class="flex justify-between gap-2 py-2 wrap-anywhere">
               <span>{{ item.code }}</span>
               <span>{{ item.status === 'due' ? 'Nhóm ' + item.team : item.status === 'pending' ? 'Chưa đến hạn' : item.status === 'inactive' ? 'Tạm bỏ qua' : item.status === 'unmatched' ? 'Kiểm tra mã nhóm' : 'Kiểm tra ngày' }}</span>
             </li>
           </ul>
-        </details>
+        </UiDisclosure>
         <label class="flex items-center gap-2 text-body"><input v-model="daily" type="checkbox"> Kiểm tra hằng ngày</label>
         <div v-if="daily" class="grid min-w-0 gap-3 sm:grid-cols-2">
           <UiField id="inspection-time" label="Giờ chạy"><input id="inspection-time" v-model="time" :class="input" type="time" required></UiField>
@@ -216,8 +214,8 @@ function run() {
         </div>
         <label class="flex items-center gap-2 text-body"><input v-model="draft.data" type="checkbox"> Khi nhập hoặc sửa dữ liệu</label>
         <label v-if="sheet.fields.some(f => f.type === 'lifecycle')" class="flex items-center gap-2 text-body"><input v-model="draft.workflow" type="checkbox"> Khi gửi hoặc xử lý yêu cầu ngừng sử dụng</label>
-        <details class="space-y-3 border-t border-ash pt-3">
-          <summary class="cursor-pointer font-medium">Kết nối nâng cao</summary>
+        <UiDisclosure summary="Kết nối nâng cao" class="border-t border-ash pt-3">
+<div class="space-y-3">
           <p class="text-small text-steel">Để trống để tắt từng kết nối. API và webhook cần tài khoản có quyền sửa sổ. Tiện ích chỉ nhận số lượng.</p>
           <UiField id="inspection-api" label="Mã ứng dụng gọi API"><input id="inspection-api" v-model="apiClient" :class="input" maxlength="96"></UiField>
           <UiField id="inspection-hook" label="Mã ứng dụng gửi webhook"><input id="inspection-hook" v-model="hookClient" :class="input" maxlength="96"></UiField>
@@ -225,7 +223,8 @@ function run() {
             <UiField id="inspection-plugin" label="Mã tiện ích"><input id="inspection-plugin" v-model="pluginId" :class="input" maxlength="29"></UiField>
             <UiField id="inspection-version" label="Phiên bản"><input id="inspection-version" v-model="pluginVersion" :class="input" maxlength="96"></UiField>
           </div>
-        </details>
+        </div>
+</UiDisclosure>
       </template>
       <p v-else class="text-body">Khi tắt, sổ dừng chạy tự động và ngắt các kết nối đã cấp quyền kiểm tra.</p>
     </UiDialog>

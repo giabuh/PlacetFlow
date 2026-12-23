@@ -30,8 +30,8 @@ test('the page listens for the shortcut and drops it on unmount, and the toolbar
   const src = readFileSync(new URL('../Canvas.vue', import.meta.url), 'utf8')
   assert.match(src, /addEventListener\('keydown', onHistoryKey\)/)
   assert.match(src, /removeEventListener\('keydown', onHistoryKey\)/)
-  assert.match(src, /aria-label="Hoàn tác"[^>]*:disabled="!state\.canUndo"/)
-  assert.match(src, /aria-label="Làm lại"[^>]*:disabled="!state\.canRedo"/)
+  assert.match(src, / label="Hoàn tác"[^>]*:disabled="!state\.canUndo"/)
+  assert.match(src, / label="Làm lại"[^>]*:disabled="!state\.canRedo"/)
 })
 
 test('a hover card row keeps its label apart from its value, visually and in the text', async () => {

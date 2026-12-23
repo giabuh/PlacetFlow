@@ -52,7 +52,7 @@ test('a pick reads as done; open remaps first, then emits', async () => {
   const { page, calls, events } = await mount({ answers: { ...ANSWERS, '/admin/canvas/remap': { graph: { ...imported, imports: null } } } })
   await upload(page)
   await pick(page, 'imp-pick-u1', 'Hành chính')
-  assert.match(page.need('imp-done-u1').text + page.text, /✓ Hành chính/)
+  assert.ok(page.need('imp-done-u1').children.some((n) => n.props['data-icon'] === 'check'), 'the picked value has its tick')
   await page.change('imp-pick-u3', 'Bad Key')
   assert.ok(!page.el('imp-done-u3'))
   assert.match(page.text, /Mã quy trình chỉ gồm chữ thường/)

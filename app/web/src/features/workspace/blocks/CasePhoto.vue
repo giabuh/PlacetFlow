@@ -35,7 +35,7 @@ const BOX = { thumb: 'size-28', ink: 'size-28', full: 'h-36 w-full', cover: 'h-3
     <span v-else class="flex flex-col items-center justify-center gap-1 rounded-md border border-ash bg-paper p-2 text-center text-small font-normal text-steel" :class="BOX[size]" :role="size === 'cover' ? undefined : 'status'">
       <template v-if="(error || broken) && !loading">
         Không tải được ảnh.
-        <UiButton v-if="size !== 'cover'" variant="link" :aria-label="`Thử lại: ${name}`" class="min-h-6" @click="load">Thử lại</UiButton>
+        <UiButton v-if="size !== 'cover'" variant="quiet" :aria-label="`Thử lại: ${name}`" class="min-h-6" @click="load">Thử lại</UiButton>
       </template>
       <template v-else>Đang tải ảnh…</template>
     </span>

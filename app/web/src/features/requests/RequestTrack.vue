@@ -16,6 +16,7 @@ import UiStepCards from '../../ui/UiStepCards.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
 import DeviceValue from './device/DeviceValue.vue'
 import { fileUrl } from './device/capture.ts'
 import { sendAgain } from './start.ts'
@@ -144,7 +145,7 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
           <div v-for="f in timeline.sent" :key="f.id" class="min-w-0" :class="String(f.value).length > 60 && 'sm:col-span-2'">
             <dt class="mb-1 text-small text-steel">{{ f.name }}</dt>
             <dd class="font-medium wrap-anywhere">
-              <UiButton v-if="f.id === 'attachment'" variant="link" :disabled="!!busy" @click="openFile(String(f.value))">{{ String(f.value).split('/').pop() }}</UiButton>
+              <UiButton v-if="f.id === 'attachment'" variant="quiet" icon="paperclip" :disabled="!!busy" @click="openFile(String(f.value))">{{ String(f.value).split('/').pop() }}</UiButton>
               <DeviceValue v-else-if="f.device" :kind="f.device" :value="String(f.value)" />
               <span v-else class="whitespace-pre-line">{{ f.value }}</span>
               <BlockedTab v-if="blocked && blocked.id === f.value" :url="blocked.url" />
@@ -153,12 +154,12 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
         </dl>
       </UiPanel>
       <UiAlert v-else-if="timeline.sent === null" tone="error">
-        <p>Chưa đọc được nội dung đã gửi.</p>
-        <UiButton size="sm" class="mt-2" :disabled="!!busy" @click="load(false)">Thử lại</UiButton>
+        Chưa đọc được nội dung đã gửi.
+        <template #action><UiButton size="sm" :disabled="!!busy" @click="load(false)">Thử lại</UiButton></template>
       </UiAlert>
 
-      <details class="rounded-card border border-ash bg-canvas p-4">
-        <summary class="cursor-pointer font-semibold">Lịch sử xử lý · {{ timeline.events.length }}</summary>
+      <UiDisclosure framed>
+        <template #summary>Lịch sử xử lý · {{ timeline.events.length }}</template>
 
         <ol v-if="timeline.events.length" class="mt-3 flex flex-col gap-3">
           <li v-for="(event, i) in timeline.events" :key="i" class="flex flex-col gap-0.5 sm:flex-row sm:gap-4">
@@ -167,7 +168,7 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
           </li>
         </ol>
         <p v-else class="text-fog">Chưa có mốc nào.</p>
-      </details>
+      </UiDisclosure>
     </template>
 
     <!-- Loading, or the timeline could not be loaded (the reason is in the shared error): the way back stays. -->

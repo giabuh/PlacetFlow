@@ -8,6 +8,7 @@ import type { Destination } from '../../../../../server/studio/presentation.ts'
 import { api } from '../../../core/api.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import { input } from '../../../ui/classes.ts'
+import UiDisclosure from '../../../ui/UiDisclosure.vue'
 
 const props = defineProps<{current:Saved;candidate:()=>Draft;destinations:Record<Destination,string>}>()
 const emit = defineEmits<{accept:[page:StepPage]}>()
@@ -43,8 +44,8 @@ function accept(proposal:Proposal) {
 </script>
 
 <template>
-  <details class="space-y-3 text-body">
-    <summary class="cursor-pointer font-semibold">Gợi ý từ AI</summary>
+  <UiDisclosure summary="Gợi ý từ AI">
+<div class="space-y-3">
     <p class="text-small text-steel">Chỉ gửi mục tiêu, mã bước và mã lỗi cho trợ lý. Bạn quyết định có áp dụng hay không.</p>
     <select v-model="goal" aria-label="Mục tiêu gợi ý" :class="input" :disabled="busy" @change="reset">
       <option value="concise">Đơn giản hóa nhãn nhập liệu</option>
@@ -63,8 +64,9 @@ function accept(proposal:Proposal) {
       </dl>
       <div class="flex flex-wrap items-center gap-2">
         <UiButton @click="accept(result.proposal)">Dùng gợi ý</UiButton>
-        <UiButton variant="link" @click="reset">Bỏ qua gợi ý</UiButton>
+        <UiButton variant="quiet" @click="reset">Bỏ qua gợi ý</UiButton>
       </div>
     </div>
-  </details>
+  </div>
+</UiDisclosure>
 </template>

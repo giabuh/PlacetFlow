@@ -34,6 +34,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import DauAi from '../../ui/DauAi.vue'
 import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
 
 type ProcessOption = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: string; fields: FormFieldView[] }
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
@@ -318,7 +319,7 @@ function leave() {
         <UiButton variant="primary" wrap @click="answerOffer(selected, false)">Tiếp tục nội dung đang điền</UiButton>
         <UiButton wrap @click="answerOffer(selected, true)">{{ kept.offer.from ? `Tạo từ “${kept.offer.from.title}”` : 'Dùng bản nháp của trợ lý' }}</UiButton>
       </div>
-      <template #footer><UiButton variant="link" @click="leave">Quay lại</UiButton></template>
+      <template #footer><UiButton variant="quiet" @click="leave">Quay lại</UiButton></template>
     </UiPanel>
 
     <form v-else-if="selected" novalidate @submit.prevent="submit">
@@ -333,8 +334,7 @@ function leave() {
           <template #after="{ field }"><RegisterMatch v-if="record && field.id === record.code" ref="match" :record="record" :definition="selected.id" :fields="selected.fields" :values="values" :call-api="callApi" @choose="fillFrom" @close="toCode" /></template>
         </Fields></div>
 
-        <details v-if="config.ai.forms" class="mt-4 text-small">
-          <summary class="w-fit cursor-pointer font-medium text-blue">Nhờ trợ lý AI điền trước</summary>
+        <UiDisclosure v-if="config.ai" summary="Nhờ trợ lý AI điền trước" class="mt-4">
           <div class="mt-3 flex flex-col gap-2">
           <label for="assist" class="text-small font-medium">Mô tả bằng lời, trợ lý AI điền giúp — bạn kiểm tra lại trước khi gửi</label>
           <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
@@ -344,7 +344,7 @@ function leave() {
           </div>
           <small class="text-micro text-fog">Trợ lý chỉ điền các mục còn trống. Bạn có thể sửa trực tiếp trên biểu mẫu.</small>
           </div>
-        </details>
+        </UiDisclosure>
 
         <UiAlert v-if="warnings.length" tone="wait" class="mt-5" aria-label="Lưu ý từ các lần trước">
           <h4 class="text-title font-semibold">Lưu ý từ các lần trước</h4>
@@ -390,7 +390,7 @@ function leave() {
         </div>
 
         <template #footer>
-          <UiButton variant="link" class="min-h-10" @click="leave">Quay lại</UiButton>
+          <UiButton variant="quiet" class="min-h-10" @click="leave">Quay lại</UiButton>
           <UiButton type="submit" variant="primary" :disabled="!!busy" wrap>{{ send || `Gửi ${t('deNghi')}` }}</UiButton>
         </template>
       </UiPanel>

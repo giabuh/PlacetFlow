@@ -150,7 +150,7 @@ watch(inject(RELOAD)!, load)
 
     <p class="rounded-card border border-dashed border-ash bg-paper-soft px-3.5 py-2.5 text-small text-fog">
       Sức khỏe từng {{ t('quyTrinh') }} (việc tự động bị kẹt, việc chờ lâu) xem ở
-      <UiButton v-if="canManageProcesses" variant="link" @click="navigate('admin')">Quản lý {{ t('quyTrinh') }}</UiButton><span v-else>Quản lý {{ t('quyTrinh') }}</span>.
+      <UiButton v-if="canManageProcesses" variant="quiet" @click="navigate('admin')">Quản lý {{ t('quyTrinh') }}</UiButton><span v-else>Quản lý {{ t('quyTrinh') }}</span>.
       Kết quả đo được nhớ 5 giây để bấm "Đo lại" liên tục không làm tải các dịch vụ.
     </p>
   </div>

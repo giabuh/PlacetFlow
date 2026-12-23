@@ -7,7 +7,8 @@ import { t } from '../../../core/terms.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
+import UiSegment from '../../../ui/UiSegment.vue'
 import type { CanvasWriteField, WriteNode } from '../model/types.ts'
 import { formProps, type FocusableEl, type FocusTarget, type FormProps } from './form-props.ts'
 import { columnChoices, fieldChoices, writableSources } from './write-options.ts'
@@ -65,40 +66,37 @@ defineExpose({ openSetup })
 <template>
   <div class="flex flex-col gap-4">
     <UiField id="i-wr-view" label="Nguồn được ghi">
-      <UiSelect ref="viewSel" id="i-wr-view" compact :model-value="p.view" placeholder="Chọn nguồn…" :options="writableSources(catalog)" @update:model-value="setView" />
+      <UiSelect ref="viewSel" id="i-wr-view" :model-value="p.view" placeholder="Chọn nguồn…" :options="writableSources(catalog)" @update:model-value="setView" />
     </UiField>
     <fieldset class="flex flex-col gap-1.5">
       <legend class="text-small font-medium">Thao tác</legend>
-      <div class="flex gap-2">
-        <UiButton v-for="o in OPS" :id="`i-wr-op-${o.value}`" :key="o.value" size="sm" :variant="p.op === o.value ? 'primary' : 'secondary'"
-          :aria-pressed="p.op === o.value" @click="set('props.op', o.value)">{{ o.label }}</UiButton>
-      </div>
+      <UiSegment id="i-wr-op" class="self-start" :model-value="p.op" label="Thao tác" :items="OPS.map((o) => ({ id: o.value, label: o.label }))" @update:model-value="set('props.op', $event)" />
     </fieldset>
     <template v-if="p.view">
       <section class="flex flex-col gap-3 rounded-card border border-ash p-3" aria-label="Khóa tìm dòng">
         <UiField id="i-wr-key-col" label="Cột khóa">
-          <UiSelect ref="keyColSel" id="i-wr-key-col" compact :model-value="p.key.column" placeholder="Chọn cột…" :options="columns" @update:model-value="setKey({ column: $event })" />
+          <UiSelect ref="keyColSel" id="i-wr-key-col" :model-value="p.key.column" placeholder="Chọn cột…" :options="columns" @update:model-value="setKey({ column: $event })" />
         </UiField>
         <UiField id="i-wr-key-from" label="Giá trị khóa lấy từ ô">
-          <UiSelect ref="keyFromSel" id="i-wr-key-from" compact :model-value="p.key.from" placeholder="Chọn ô…" :options="fields" @update:model-value="setKey({ from: $event })" />
+          <UiSelect ref="keyFromSel" id="i-wr-key-from" :model-value="p.key.from" placeholder="Chọn ô…" :options="fields" @update:model-value="setKey({ from: $event })" />
         </UiField>
       </section>
       <section v-for="(f, i) in p.fields" :key="i" class="flex flex-col gap-3 rounded-card border border-ash p-3" :aria-label="`Cột ghi ${i + 1}`">
         <UiField :id="`i-wr${i}-col`" label="Cột">
-          <UiSelect :ref="(el) => bindRef(fieldColRefs, i, el)" :id="`i-wr${i}-col`" compact :model-value="f.column" placeholder="Chọn cột…" :options="freeFor(i)" @update:model-value="change(i, { column: $event })" />
+          <UiSelect :ref="(el) => bindRef(fieldColRefs, i, el)" :id="`i-wr${i}-col`" :model-value="f.column" placeholder="Chọn cột…" :options="freeFor(i)" @update:model-value="change(i, { column: $event })" />
         </UiField>
         <UiField :id="`i-wr${i}-mode`" label="Giá trị">
-          <UiSelect :id="`i-wr${i}-mode`" compact :model-value="modeOf(f)" :options="MODES" @update:model-value="setMode(i, $event)" />
+          <UiSelect :id="`i-wr${i}-mode`" :model-value="modeOf(f)" :options="MODES" @update:model-value="setMode(i, $event)" />
         </UiField>
         <UiField v-if="modeOf(f) === 'from'" :id="`i-wr${i}-from`" label="Lấy từ ô">
-          <UiSelect :ref="(el) => bindRef(fieldFromRefs, i, el)" :id="`i-wr${i}-from`" compact :model-value="f.from ?? ''" placeholder="Chọn ô…" :options="fields" @update:model-value="change(i, { from: $event })" />
+          <UiSelect :ref="(el) => bindRef(fieldFromRefs, i, el)" :id="`i-wr${i}-from`" :model-value="f.from ?? ''" placeholder="Chọn ô…" :options="fields" @update:model-value="change(i, { from: $event })" />
         </UiField>
         <UiField v-else :id="`i-wr${i}-value`" label="Giá trị cố định">
-          <input :id="`i-wr${i}-value`" :class="control" maxlength="200" :value="f.value" @change="change(i, { value: ($event.target as HTMLInputElement).value })" />
+          <input :id="`i-wr${i}-value`" :class="input" maxlength="200" :value="f.value" @change="change(i, { value: ($event.target as HTMLInputElement).value })" />
         </UiField>
         <div><UiButton :id="`i-wr${i}-del`" size="sm" :aria-label="`Bỏ cột ghi ${i + 1}`" @click="putFields(p.fields.filter((_, j) => j !== i))">Bỏ cột</UiButton></div>
       </section>
-      <div><UiButton ref="addBtn" id="i-wr-add" size="sm" :disabled="p.fields.length >= MAX" @click="putFields([...p.fields, { column: '', from: null, value: null }])">+ Thêm cột</UiButton></div>
+      <div><UiButton ref="addBtn" id="i-wr-add" icon="plus" size="sm" :disabled="p.fields.length >= MAX" @click="putFields([...p.fields, { column: '', from: null, value: null }])">Thêm cột</UiButton></div>
     </template>
     <p class="text-small text-fog">Đến bước này, PlacetFlow tạo phiếu thay đổi dữ liệu gửi {{ t('phongBan') }} chủ nguồn; PlacetFlow không tự ghi.</p>
   </div>

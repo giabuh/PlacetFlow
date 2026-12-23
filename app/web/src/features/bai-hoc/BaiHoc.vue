@@ -237,9 +237,9 @@ async function deploy() {
         </template>
         <template #cell-act="{ row }">
           <div class="flex flex-col items-start gap-1">
-            <UiButton v-if="!row.rule" size="sm" variant="primary" :disabled="working || !!busy" @click="askChange(row)">{{ config.ai.forms ? '✦ Trợ lý đề xuất sửa' : 'Đề xuất sửa' }}</UiButton>
+            <UiButton v-if="!row.rule" :icon="config.ai ? 'sparkles' : undefined" size="sm" variant="primary" :disabled="working || !!busy" @click="askChange(row)">{{ config.ai ? 'Trợ lý đề xuất sửa' : 'Đề xuất sửa' }}</UiButton>
             <UiButton v-if="canRule(row)" size="sm" :disabled="working || !!busy" @click="openRule(row)">Đưa vào luật</UiButton>
-            <UiButton variant="link" :disabled="working || !!busy" @click="hide(row, !row.hidden)">{{ row.hidden ? 'Hiện lại' : `Ẩn với ${t('nguoiGui')}` }}</UiButton>
+            <UiButton variant="quiet" :disabled="working || !!busy" @click="hide(row, !row.hidden)">{{ row.hidden ? 'Hiện lại' : `Ẩn với ${t('nguoiGui')}` }}</UiButton>
           </div>
         </template>
       </UiTable>

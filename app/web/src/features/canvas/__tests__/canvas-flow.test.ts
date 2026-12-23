@@ -260,6 +260,12 @@ async function open({ processKey = KEY as string | null, storage = memoryStorage
       button.props.onClick()
       await settle()
     },
+    // Undo and redo are icon buttons: the harness finds them by id.
+    async undo() {
+      assert.ok(!screen.named('c-undo').props.disabled, 'there is something to undo')
+      screen.named('c-undo').props.onClick()
+      await settle()
+    },
     async emit(event: string, ...args: unknown[]) {
       screen.board.emit(event, ...args)
       await settle()
@@ -540,7 +546,7 @@ test('opening the dry-run closes the list and hides the palette without storing 
   screen.named('c-todo').props.onClick()
   await settle()
   assert.match(screen.text(), /Lỗi A/)
-  await screen.click('▶ Chạy thử')
+  await screen.click('Chạy thử')
   assert.doesNotMatch(screen.text(), /Việc cần làm/)
   assert.equal(screen.storage.getItem('placetflow.canvas.palette'), null)
 })
@@ -569,7 +575,7 @@ test('a deploy refused with findings closes the dialog and opens the list, whose
   await screen.click('Triển khai bản mới')
   await screen.confirm()
   assert.equal(screen.dialogOpen(), false)
-  assert.match(screen.text(), /⚠ Lỗi trên khối[\s\S]*Cảnh báo B/, 'errors first')
+  assert.match(screen.text(), /Lỗi trên khối[\s\S]*Cảnh báo B/, 'errors first')
   screen.named('c-finding-0').props.onClick()
   await settle()
   assert.deepEqual(screen.board.focused, ['tbmReview'])
@@ -849,22 +855,22 @@ test('a failed readiness read shows the card with no data; an existing process h
 
 test('the AI button shows only while creating', async () => {
   const creating = await open({ processKey: null })
-  assert.ok(creating.button('✦ AI vẽ quy trình'))
-  assert.ok(creating.button('⇅ Nạp / Xuất'))
-  for (const live of ['▶ Chạy thử', '◎ Bản đồ dữ liệu', '✎ Ghi chú']) assert.ok(!creating.button(live), `${live} waits under the start card`)
+  assert.ok(creating.button('AI vẽ quy trình'))
+  assert.ok(creating.button('Nạp / Xuất'))
+  for (const live of ['Chạy thử', 'Bản đồ dữ liệu', 'Ghi chú']) assert.ok(!creating.button(live), `${live} waits under the start card`)
   await creating.click('Bắt đầu vẽ')
-  for (const live of ['▶ Chạy thử', '◎ Bản đồ dữ liệu', '✎ Ghi chú']) assert.ok(creating.button(live), live)
+  for (const live of ['Chạy thử', 'Bản đồ dữ liệu', 'Ghi chú']) assert.ok(creating.button(live), live)
   creating.close()
   const editing = await open()
-  assert.ok(!editing.button('✦ AI vẽ quy trình'))
-  assert.ok(editing.button('▶ Chạy thử'))
+  assert.ok(!editing.button('AI vẽ quy trình'))
+  assert.ok(editing.button('Chạy thử'))
 })
 
 test('the assistant asks before replacing a canvas that has content', async () => {
   const screen = await open({ processKey: null, routes: AI_ROUTES })
   await screen.click('Bắt đầu vẽ')
   await screen.emit('ops', named('Có tên'))
-  await screen.click('✦ AI vẽ quy trình')
+  await screen.click('AI vẽ quy trình')
   screen.named('c-assistant-text').props.onInput({ target: { value: LONG } })
   await settle()
   await screen.click('Vẽ giúp tôi')
@@ -963,9 +969,9 @@ const state = (index: number, phase = 'pulse', over: Record<string, unknown> = {
 
 test('"Chạy" plays the answer on the board; its state lights blocks and edges one by one, and an edit clears it', async () => {
   const screen = await open({ routes: { '/admin/canvas/try': () => TRY_ANSWER } })
-  await screen.click('▶ Chạy thử')
+  await screen.click('Chạy thử')
   assert.equal(screen.board.props.tryOpen, true, 'the minimap steps aside')
-  await screen.click('▶ Chạy')
+  await screen.click('Chạy')
   assert.equal(screen.board.started.length, 1)
   assert.deepEqual(screen.board.started[0][0].map((x) => x.node), [startNode.id, firstEdge.target])
   await screen.emit('run-state', state(0))
@@ -986,15 +992,15 @@ test('"Chạy" plays the answer on the board; its state lights blocks and edges 
 
 test('the log strip: step toggle is a pressed button, a line click pans there, and the result card shows at the end', async () => {
   const screen = await open({ routes: { '/admin/canvas/try': () => TRY_ANSWER } })
-  await screen.click('▶ Chạy thử')
+  await screen.click('Chạy thử')
   assert.match(screen.text(), /Chọn một kịch bản rồi bấm/)
-  await screen.click('▶ Chạy')
+  await screen.click('Chạy')
   await screen.emit('run-state', state(1))
   assert.equal(screen.named('run-step').props['aria-pressed'], false)
   await screen.click('Chạy từng bước')
   assert.equal(screen.named('run-step').props['aria-pressed'], true)
   assert.deepEqual(screen.board.calls.at(-1), ['setStep', true])
-  await screen.click('Bước tiếp ▶')
+  await screen.click('Bước tiếp')
   assert.deepEqual(screen.board.calls.at(-1), ['next'])
   screen.named('run-line-0').props.onClick()
   await settle()
@@ -1004,7 +1010,7 @@ test('the log strip: step toggle is a pressed button, a line click pans there, a
   assert.ok(screen.button('Tiếp tục'))
   await screen.click('×2')
   assert.deepEqual(screen.board.calls.at(-1), ['setSpeed', 2])
-  await screen.click('↻ Chạy lại')
+  await screen.click('Chạy lại')
   assert.deepEqual(screen.board.calls.at(-1), ['restart'])
   assert.ok(!screen.named('run-card'), 'no card while it runs')
   await screen.emit('run-state', state(1, 'pulse', { done: true }))
@@ -1018,8 +1024,8 @@ test('the log strip: step toggle is a pressed button, a line click pans there, a
 test('"Chạy hết" posts one batch, marks the uncovered edges on the board and fits all', async () => {
   const batch = (b: RouteBody) => ({ results: b.runs.map(() => TRY_ANSWER) })
   const screen = await open({ routes: { '/admin/canvas/try-batch': batch } })
-  await screen.click('▶ Chạy thử')
-  await screen.click('▶ Chạy hết')
+  await screen.click('Chạy thử')
+  await screen.click('Chạy hết')
   assert.equal(screen.posted('/admin/canvas/try-batch').length, 1)
   const { overlay } = screen.board.props
   assert.equal(overlay!.mode, 'coverage')
@@ -1030,18 +1036,18 @@ test('"Chạy hết" posts one batch, marks the uncovered edges on the board and
 
 test('closing the dry-run clears its overlay, and the data map replaces it', async () => {
   const screen = await open({ routes: { '/admin/canvas/try': () => TRY_ANSWER } })
-  await screen.click('▶ Chạy thử')
-  await screen.click('▶ Chạy')
+  await screen.click('Chạy thử')
+  await screen.click('Chạy')
   assert.equal(screen.board.props.overlay!.mode, 'try')
-  await screen.click('◎ Bản đồ dữ liệu')
+  await screen.click('Bản đồ dữ liệu')
   assert.equal(screen.board.props.overlay, null)
   assert.ok(!screen.button('Đóng chạy thử'), 'one mode at a time')
 })
 
 test('the docked dry-run column hides under the inspector, still mounted, and comes back with its run', async () => {
   const screen = await open({ routes: { '/admin/canvas/try': () => TRY_ANSWER } })
-  await screen.click('▶ Chạy thử')
-  await screen.click('▶ Chạy')
+  await screen.click('Chạy thử')
+  await screen.click('Chạy')
   const stack = () => walk(screen.root).find((n) => typeof n.props?.class === 'string' && n.props['aria-label'] === 'Chạy thử' && n.props.class.includes('w-inspector'))!
   await screen.emit('select', 'start')
   assert.equal(stack().style.display, 'none')
@@ -1055,12 +1061,12 @@ test('the docked dry-run column hides under the inspector, still mounted, and co
 test('a data map pick sets the data overlay, and the Inspector opens it on a variable', async () => {
   const dataMap = { soTien: { producers: ['start'], users: ['tbmReview'], personal: false } }
   const screen = await open({ routes: { [CHECK]: (b) => ({ ...echo(b), dataMap }) } })
-  await screen.click('◎ Bản đồ dữ liệu')
+  await screen.click('Bản đồ dữ liệu')
   assert.equal(screen.named('c-data').props['aria-pressed'], true)
   screen.named('d-var-0').props.onClick()
   await settle()
   assert.deepEqual(screen.board.props.overlay, { mode: 'data', variable: 'soTien' })
-  await screen.click('◎ Bản đồ dữ liệu')
+  await screen.click('Bản đồ dữ liệu')
   assert.equal(screen.board.props.overlay, null)
   await screen.emit('select', 'tbmReview')
   assert.deepEqual(screen.board.revealed, [], 'a click may start a double-click: the pan waits')
@@ -1116,9 +1122,9 @@ test('a finding with a path lights it until the selection moves', async () => {
   assert.equal(screen.board.props.overlay, null)
 })
 
-test('notes: ✎ Ghi chú adds one at the view centre; text and link are setProps ops', async () => {
+test('notes: Ghi chú adds one at the view centre; text and link are setProps ops', async () => {
   const screen = await open()
-  await screen.click('✎ Ghi chú')
+  await screen.click('Ghi chú')
   const [note] = screen.board.props.graph.notes
   assert.deepEqual(note, { id: 'note1', text: '', position: { x: 300, y: 255 }, size: { w: 200, h: 90 }, attachedTo: null, linkId: null })
   await screen.emit('note-text', { id: 'note1', text: 'Nhớ hỏi ${x}' })
@@ -1158,7 +1164,7 @@ test('files with unresolved entries open the dialog on that answer; Mở lên ca
 
 test('an import over an existing process opens with no base version', async () => {
   const screen = await open({ routes: { '/admin/canvas/import': imported() } })
-  await screen.click('⇅ Nạp / Xuất')
+  await screen.click('Nạp / Xuất')
   screen.find('imp-file').props.onChange({ target: { files: [BPMN()], value: '' } })
   await settle()
   await screen.click('Mở lên canvas')
@@ -1171,7 +1177,7 @@ test('an import over a bundled process clears the bundled notice', async () => {
   const NOTICE = /có sẵn của hệ thống/
   const screen = await open({ routes: { [PROCESS_PATH]: () => served({ bundled: true }), '/admin/canvas/import': imported() } })
   assert.equal(NOTICE.test(screen.text()), true)
-  await screen.click('⇅ Nạp / Xuất')
+  await screen.click('Nạp / Xuất')
   screen.find('imp-file').props.onChange({ target: { files: [BPMN()], value: '' } })
   await settle()
   await screen.click('Mở lên canvas')
@@ -1196,7 +1202,7 @@ test('export saves the Blob through a download link', async () => {
   const links: { tag: string; clicked: number; download?: string; href?: string; click(): void; remove(): void }[] = [];
   (globalThis.document as unknown as { createElement: (tag: string) => unknown }).createElement = (tag: string) => { const a = { tag, clicked: 0, click() { this.clicked++ }, remove() {} }; links.push(a); return a };
   (globalThis.document as unknown as { body: unknown }).body = { append() {} }
-  await screen.click('⇅ Nạp / Xuất')
+  await screen.click('Nạp / Xuất')
   await screen.click('Tải gói quy trình về máy')
   assert.equal(links.length, 1)
   assert.equal(links[0].download, 'duyet-de-cuong.zip')
@@ -2378,7 +2384,7 @@ test('opening Giao diện changes nothing; a setting is one undo entry', async (
   const screen = await open({ routes: APP_ROUTES })
   await screen.click('Giao diện')
   assert.ok(!('workspace' in screen.board.props.graph.process))
-  assert.equal(screen.button('↶ Hoàn tác').props.disabled, true)
+  assert.equal(screen.named('c-undo').props.disabled, true)
   await screen.click('Thiết lập ứng dụng')
   assert.equal((screen.find('app-subject').props as unknown as { placeholder: string }).placeholder, 'Duyệt đề cương học phần')
   assert.ok(!screen.find(`app-workflows-${KEY}`), 'a workflow is not linked to itself')
@@ -2387,9 +2393,9 @@ test('opening Giao diện changes nothing; a setting is one undo entry', async (
   screen.find('app-registers-11111111-1111-4111-8111-111111111111').props.onChange({ target: { checked: true } })
   await settle()
   assert.deepEqual([screen.board.props.graph.process.workspace!.subject, screen.board.props.graph.process.workspace!.registers.length], ['Đề cương', 1])
-  await screen.click('↶ Hoàn tác')
+  await screen.undo()
   assert.deepEqual(screen.board.props.graph.process.workspace!.registers, [])
-  await screen.click('↶ Hoàn tác')
+  await screen.undo()
   assert.ok(!('workspace' in screen.board.props.graph.process))
 })
 
@@ -2416,7 +2422,7 @@ test('a page of a deleted step stops the deploy, opens from the list and is repa
   await screen.click('Còn 1 việc trước khi xuất bản')
   await screen.click('Sửa giúp')
   assert.deepEqual(screen.board.props.graph.process.workspace!.pages, [])
-  await screen.click('↶ Hoàn tác')
+  await screen.undo()
   if (!screen.button('Mở trang')) await screen.click('Còn 1 việc trước khi xuất bản')
   await screen.click('Mở trang')
   assert.match(screen.text(), /1 chỗ cần sửa trước khi xuất bản/)
@@ -2424,7 +2430,7 @@ test('a page of a deleted step stops the deploy, opens from the list and is repa
   await screen.click('Sửa giúp')
   assert.deepEqual(screen.board.props.graph.process.workspace!.pages, [])
   assert.doesNotMatch(screen.text(), /cần sửa trước khi xuất bản/)
-  await screen.click('↶ Hoàn tác')
+  await screen.undo()
   assert.equal(screen.board.props.graph.process.workspace!.pages.length, 1)
 })
 
@@ -2440,7 +2446,7 @@ test('the page builder edits the same draft: its change is one undo entry, and a
   emit('update:workspace', { ...props.workspace, pages: [{ ...page, title: '' }] })
   await settle()
   assert.match(screen.text(), /Chưa lưu được thay đổi này/)
-  await screen.click('↶ Hoàn tác')
+  await screen.undo()
   assert.ok(!('workspace' in screen.board.props.graph.process))
 })
 
@@ -2594,7 +2600,7 @@ test('a draft saved elsewhere is not overwritten: the edits stay, and the person
   assert.equal(screen.board.props.graph.process.name, 'Kho của tôi')
   await screen.click('Dùng bản trên máy chủ')
   assert.equal(screen.board.props.graph.process.name, 'Kho chung')
-  await screen.click('↶ Hoàn tác')
+  await screen.undo()
   assert.equal(screen.board.props.graph.process.name, 'Kho của tôi')
   Object.assign(server.row, { revision: 9, source: { ...server.row.source!, graph: { ...server.row.source!.graph, process: { ...server.row.source!.graph.process, name: 'Kho chung hai' } } } })
   await screen.click('Lưu bản nháp')
@@ -2740,7 +2746,7 @@ test('a draft handed over by another page opens before the ones this browser kep
 test('starting another draft leaves the one on the board in the browser', async () => {
   const screen = await fromTemplate({ '/admin/canvas/import': imported() })
   await screen.confirm()
-  await screen.click('⇅ Nạp / Xuất')
+  await screen.click('Nạp / Xuất')
   screen.find('imp-file').props.onChange({ target: { files: [BPMN()], value: '' } })
   await settle()
   await screen.click('Mở lên canvas')

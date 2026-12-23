@@ -6,6 +6,7 @@ import type { FlowField } from '../../../../server/studio/app.ts'
 import type { FieldRule } from '../../../../server/studio/workspace.ts'
 import { t } from '../../core/terms.ts'
 import { input } from '../../ui/classes.ts'
+import UiButton from '../../ui/UiButton.vue'
 import FieldKindIcon from '../canvas/components/FieldKindIcon.vue'
 import { fieldRows, hideField, moveField, relabelField } from './fields.ts'
 
@@ -74,8 +75,8 @@ const ICON = 'grid size-8 shrink-0 cursor-pointer place-items-center rounded-but
       <div class="flex items-center justify-between gap-2 pl-6 text-micro text-fog">
         <span class="min-w-0 truncate">{{ r.hidden ? 'Đang ẩn' : r.follows ? `Theo ${t('quyTrinh')}` : r.label ? `Tên gốc: ${r.name}` : 'Đã đổi vị trí' }}</span>
         <span v-if="form && r.required && !r.hidden">Bắt buộc</span>
-        <button v-else :id="`pb-field-${r.id}-hide`" type="button" class="min-h-6 shrink-0 cursor-pointer px-1 font-semibold text-blue hover:underline disabled:cursor-not-allowed disabled:opacity-55"
-          :aria-label="`${r.hidden ? 'Hiện lại' : 'Ẩn'} ${r.name}`" @click="emit('change', hideField(rule, r.id, !r.hidden))">{{ r.hidden ? 'Hiện lại' : 'Ẩn' }}</button>
+        <UiButton v-else :id="`pb-field-${r.id}-hide`" variant="quiet" class="shrink-0"
+          :aria-label="`${r.hidden ? 'Hiện lại' : 'Ẩn'} ${r.name}`" @click="emit('change', hideField(rule, r.id, !r.hidden))">{{ r.hidden ? 'Hiện lại' : 'Ẩn' }}</UiButton>
       </div>
     </li>
   </ul>

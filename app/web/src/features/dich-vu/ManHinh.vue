@@ -56,14 +56,14 @@ function batAm(): void {
     </header>
     <main v-if="!dv.length" class="p-vw4 text-hall-text">Thêm mã dịch vụ vào địa chỉ của trang, ví dụ: /man-hinh?dv=ho-tich</main>
     <main v-else class="flex flex-1 flex-col gap-vh3 px-vw3 pb-vh3">
-      <section v-if="goi[0]" class="flex flex-1 flex-col items-center justify-center gap-vh1 rounded-card border-2 border-card-border bg-blue-tint">
+      <section v-if="goi[0]" class="flex flex-1 flex-col items-center justify-center gap-vh1 rounded-card border-2 border-ash bg-blue-tint">
         <p class="text-hall-label font-semibold">Mời số</p>
         <p class="font-display text-hall-number leading-none font-extrabold tabular-nums whitespace-nowrap" data-so>{{ goi[0].so }}</p>
         <p class="text-hall-dest font-bold">đến {{ goi[0].quay }}</p>
       </section>
       <section v-else class="flex flex-1 items-center justify-center text-hall-empty text-fog">Chưa gọi số nào</section>
       <ul v-if="goi.length > 1" class="grid grid-cols-4 gap-vw15">
-        <li v-for="g in goi.slice(1, 5)" :key="g.so + g.luc" class="rounded-card border-2 border-card-border p-vh15 text-center">
+        <li v-for="g in goi.slice(1, 5)" :key="g.so + g.luc" class="rounded-card border-2 border-ash p-vh15 text-center">
           <p class="font-display text-hall-turn leading-tight font-bold tabular-nums whitespace-nowrap">{{ g.so }}</p>
           <p class="truncate text-hall-text">{{ g.quay }}</p>
         </li>

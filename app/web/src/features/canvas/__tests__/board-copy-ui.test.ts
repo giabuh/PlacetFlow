@@ -214,7 +214,7 @@ test('outside the flow a block, note and edge dim; an outgoing edge carries the 
   const { ref } = await import('vue')
   const { renderSfc } = await import('../../../../dev/render-sfc.mts')
   const board = { linking: ref(null), flow: ref({ nodes: new Set(['a']), edges: new Set(['e']), out: new Set(['e']) }) }
-  const data = { kind: 'approval', name: 'A', title: 'Duyệt', icon: '✓', hasInput: true, errors: 0, warnings: 0, personal: false, unresolvedIds: [], assistant: 0, rows: [] }
+  const data = { kind: 'approval', name: 'A', title: 'Duyệt', icon: 'check', hasInput: true, errors: 0, warnings: 0, personal: false, unresolvedIds: [], assistant: 0, rows: [] }
   const block = (id: string) => renderSfc('features/canvas/components/BlockNode.vue', { id, data }, {}, { 'canvas-board': board })
   assert.doesNotMatch(await block('a'), /blk-dim/)
   assert.match(await block('b'), /blk-dim/)

@@ -7,6 +7,7 @@ import { insertSpot, routeOf } from '../model/edge-route.ts'
 import type { FlowEdgeData } from '../model/flow-view.ts'
 import type { EdgeRoute } from '../model/types.ts'
 import type { CanvasBoardCtx } from './types.ts'
+import UiIcon from '../../../ui/UiIcon.vue'
 
 type FlowEdgeProps = {
   id: { type: PropType<string>; required: true }
@@ -59,7 +60,7 @@ const TONE: Record<string, string> = { ok: 'text-green', bad: 'text-red-deep', w
     <path v-if="out" class="blk-flow-dash" :d="edgePath" />
     <path v-if="data?.uncovered" class="blk-uncovered" :d="edgePath" />
     <foreignObject v-if="data?.uncovered" :x="spot.x - 52" :y="spot.y - 10" width="104" height="20" class="overflow-visible">
-      <span class="blk-uncovered-badge pointer-events-none inline-block">✕ chưa đi qua</span>
+      <span class="blk-uncovered-badge pointer-events-none inline-block">chưa đi qua</span>
     </foreignObject>
     <!-- A label the user set that differs from the port's own word sits just under the path's start; a back edge names its port on the lane. -->
     <foreignObject v-if="tag" :x="sourceX + 8" :y="sourceY + 4" height="20" width="128" class="overflow-visible">
@@ -70,7 +71,7 @@ const TONE: Record<string, string> = { ok: 'text-green', bad: 'text-red-deep', w
     </foreignObject>
     <foreignObject v-if="data?.insert" :x="spot.x - 10" :y="spot.y - 10" width="20" height="20" class="overflow-visible opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
       <button type="button" aria-label="Chèn khối vào đây" title="Chèn khối vào đây"
-        data-insert-trigger class="nodrag nopan size-5 cursor-pointer rounded-pill border border-smoke bg-canvas text-micro text-slate hover:border-blue hover:text-blue" @click.stop="board?.insertEdge(id, $event.currentTarget)">＋</button>
+        data-insert-trigger class="nodrag nopan grid size-5 cursor-pointer place-items-center rounded-pill border border-field bg-canvas text-micro text-slate hover:border-blue hover:text-blue" @click.stop="board?.insertEdge(id, $event.currentTarget)"><UiIcon name="plus" class="size-3.5" /></button>
     </foreignObject>
   </g>
 </template>

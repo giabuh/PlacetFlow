@@ -30,7 +30,7 @@ const rows = computed(() => found.value?.rows ?? [])
         </li>
       </ul>
       <div v-if="found!.total > rows.length" class="border-t border-ash px-4.5 py-3">
-        <UiButton variant="link" @click="page.data.act({ kind: 'waiting', stages: block.stages })">Xem cả {{ found!.total }} việc</UiButton>
+        <UiButton variant="quiet" @click="page.data.act({ kind: 'waiting', stages: block.stages })">Xem cả {{ found!.total }} việc</UiButton>
       </div>
     </BlockState>
   </BlockCard>

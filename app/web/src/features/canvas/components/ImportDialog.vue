@@ -8,7 +8,8 @@ import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { t } from '../../../core/terms.ts'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
+import UiIcon from '../../../ui/UiIcon.vue'
 import { readPicked, type PickedFile } from '../model/zip-read.ts'
 import { choicesFor, labelOfKind, mappingOf, validKey } from '../model/import-state.ts'
 import type { CanvasCatalog, CanvasGraph, CanvasUnresolved } from '../model/types.ts'
@@ -100,11 +101,11 @@ const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá tr�
         <h3 class="text-body font-medium">Nạp gói</h3>
         <input id="imp-file" ref="fileInput" type="file" accept=".zip,.xml,.dmn" multiple tabindex="-1" aria-hidden="true" class="sr-only" @change="onFiles" />
         <div id="imp-drop" role="button" tabindex="0" aria-label="Chọn tệp để nạp gói"
-          class="flex cursor-pointer flex-col items-center gap-2 rounded-button border border-dashed border-smoke p-4 text-center text-small text-fog transition-colors hover:bg-paper focus-visible:outline-2 focus-visible:outline-blue"
+          class="flex cursor-pointer flex-col items-center gap-2 rounded-button border border-dashed border-field p-4 text-center text-small text-fog transition-colors hover:bg-paper focus-visible:outline-2 focus-visible:outline-blue"
           :class="dragging ? 'border-blue bg-paper' : ''"
           @click="fileInput?.click()" @keydown.enter.prevent="fileInput?.click()" @keydown.space.prevent="fileInput?.click()"
           @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop="onDrop">
-          <span class="inline-flex h-9 items-center rounded-full border-2 border-ash bg-canvas px-3.5 text-body font-semibold text-charcoal">Chọn tệp</span>
+          <span class="inline-flex h-9 items-center rounded-full border border-ash bg-canvas px-3.5 text-body font-semibold text-charcoal">Chọn tệp</span>
           <span class="max-w-full break-words">{{ picked || 'Chưa chọn tệp' }}</span>
           <span>Hoặc kéo tệp .zip hoặc .bpmn20.xml và .dmn vào đây</span>
         </div>
@@ -116,15 +117,15 @@ const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá tr�
           <p class="text-body">Chỉ xem được, không sửa được trên canvas:</p>
           <ul class="list-disc pl-5 text-body"><li v-for="r in current.graph.viewOnly.reasons" :key="r">{{ r }}</li></ul>
         </template>
-        <div v-for="u in entries" :key="u.id" class="flex flex-col gap-1 rounded-button border border-smoke p-2.5">
+        <div v-for="u in entries" :key="u.id" class="flex flex-col gap-1 rounded-button border border-field p-2.5">
           <p class="text-body"><span class="font-medium">{{ labelOfKind(u.kind) }}</span>: {{ u.value }}</p>
           <template v-if="u.kind === 'key'">
-            <input :id="`imp-pick-${u.id}`" :class="control" maxlength="20" :placeholder="`Mã ${t('quyTrinh')}`" :value="picks[u.id] ?? ''" @change="pick(u, ($event.target as HTMLInputElement).value)" />
+            <input :id="`imp-pick-${u.id}`" :class="input" maxlength="20" :placeholder="`Mã ${t('quyTrinh')}`" :value="picks[u.id] ?? ''" @change="pick(u, ($event.target as HTMLInputElement).value)" />
             <p v-if="badKey[u.id]" class="text-small text-red">{{ `Mã ${t('quyTrinh')} chỉ gồm chữ thường không dấu, số và dấu gạch ngang, tối đa 20 ký tự` }}</p>
           </template>
           <p v-else-if="!choices(u).length" class="text-small text-fog">Không có lựa chọn phù hợp trong hệ thống này</p>
-          <UiSelect v-else :id="`imp-pick-${u.id}`" compact :options="[{ value: '', label: 'Chọn…' }, ...choices(u)]" :model-value="picks[u.id] ?? ''" @update:model-value="pick(u, $event)" />
-          <p v-if="picks[u.id]" :id="`imp-done-${u.id}`" class="text-small text-green">{{ `✓ ${labelOf(u)}` }}</p>
+          <UiSelect v-else :id="`imp-pick-${u.id}`" :options="[{ value: '', label: 'Chọn…' }, ...choices(u)]" :model-value="picks[u.id] ?? ''" @update:model-value="pick(u, $event)" />
+          <p v-if="picks[u.id]" :id="`imp-done-${u.id}`" class="flex items-start gap-1.5 text-small text-green"><UiIcon name="check" class="mt-0.5 size-4" /><span class="min-w-0 wrap-anywhere">{{ labelOf(u) }}</span></p>
         </div>
         <template v-if="!entryId && current.graph.dropped?.length">
           <p class="text-body">Phần bị bỏ khi đọc:</p>

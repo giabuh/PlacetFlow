@@ -32,7 +32,7 @@ function drop(event: DragEvent, index: number) {
 </script>
 
 <template>
-  <div class="mx-auto flex min-h-40 w-full max-w-2xl flex-col gap-2.5 rounded-lg border border-card-border bg-canvas p-4 shadow-lift md:p-5"
+  <div class="mx-auto flex min-h-40 w-full max-w-2xl flex-col gap-2.5 rounded-lg border border-ash bg-canvas p-4 md:p-5"
     @dragover.prevent @drop.prevent="drop($event, fields.length)">
     <div v-if="!fields.length" class="flex min-h-36 flex-col items-center justify-center gap-1.5 rounded-md border border-dashed border-smoke bg-paper-soft px-4 py-8 text-center">
       <p class="text-body font-medium text-slate">Chưa có mục nào trong biểu mẫu</p>
@@ -40,9 +40,9 @@ function drop(event: DragEvent, index: number) {
     </div>
     <div v-for="(f, i) in fields" :key="f.id" :id="`fp-${f.id}`" :data-field-id="f.id" role="button" tabindex="0" draggable="true" :aria-pressed="selected === f.id"
       :aria-label="`Chọn ô ${f.name || 'chưa đặt tên'}`"
-      class="group relative flex cursor-pointer flex-col gap-2 rounded-md border px-3.5 py-2.5 transition-colors transition-shadow focus-visible:shadow-focus"
+      class="group relative flex cursor-pointer flex-col gap-2 rounded-md border px-3.5 py-2.5 transition-colors transition-shadow"
       :class="[
-        selected === f.id ? 'border-blue bg-blue-tint/40 shadow-focus' : 'border-ash bg-canvas hover:border-smoke-hover hover:bg-paper-soft/60',
+        selected === f.id ? 'border-blue bg-blue-tint/40' : 'border-ash bg-canvas hover:border-steel hover:bg-paper-soft/60',
         over === i && 'border-t-2 border-t-blue',
       ]"
       @click="emit('select', f.id)" @keydown.enter.self.prevent="emit('select', f.id)" @keydown.space.self.prevent="emit('select', f.id)"

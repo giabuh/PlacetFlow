@@ -10,6 +10,7 @@ import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import { input } from '../../ui/classes.ts'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
 import { roleName, type RoleCatalogItem } from '../../layout/nav.ts'
 import { t } from '../../core/terms.ts'
 import { gioPhut } from '../dich-vu/trang-thai.ts'
@@ -58,7 +59,7 @@ const gui = (viec: () => void): void => { hop.value = ''; viec() }
     </form>
   </UiPanel>
   <div v-else class="flex flex-col gap-4">
-    <p class="flex flex-wrap items-center gap-2 text-small text-fog">Bạn đang ở <strong class="text-ink">{{ quay }}</strong><UiButton variant="link" @click="emit('dat-quay', '')">Đổi</UiButton></p>
+    <p class="flex flex-wrap items-center gap-2 text-small text-fog">Bạn đang ở <strong class="text-ink">{{ quay }}</strong><UiButton variant="quiet" @click="emit('dat-quay', '')">Đổi</UiButton></p>
 
     <UiPanel v-if="goi" title="Đang phục vụ">
       <div class="flex flex-col gap-4">
@@ -72,15 +73,14 @@ const gui = (viec: () => void): void => { hop.value = ''; viec() }
           <template v-for="d in viec.details" :key="d.id"><dt class="text-fog">{{ d.name }}</dt><dd>{{ d.value }}</dd></template>
         </dl>
         <div v-if="viec && oNhap.length" class="grid gap-4 md:grid-cols-2"><Fields v-model="giaTri" :fields="oNhap" :task="viec.id" /></div>
-        <UiButton v-if="goi.coPhieu" variant="link" :disabled="!!busy" @click="mo('doi-chieu')">Đối chiếu căn cước</UiButton>
-        <details class="border-t border-ash pt-2">
-          <summary class="cursor-pointer py-2 text-small font-semibold text-steel">Chuyển, trả hoặc ưu tiên số</summary>
+        <UiButton v-if="goi.coPhieu" variant="quiet" :disabled="!!busy" @click="mo('doi-chieu')">Đối chiếu căn cước</UiButton>
+        <UiDisclosure summary="Chuyển, trả hoặc ưu tiên số" class="border-t border-ash pt-2">
           <div class="flex flex-wrap gap-x-4 gap-y-2">
-          <UiButton variant="link" :disabled="!!busy" @click="emit('tra-ve')">Trả về hàng</UiButton>
-          <UiButton v-if="goi.chuyenToi.length" variant="link" :disabled="!!busy" @click="mo('chuyen')">Chuyển sang nơi khác</UiButton>
-          <UiButton v-if="!goi.uuTien" variant="link" :disabled="!!busy" @click="mo('uu-tien')">Đánh dấu ưu tiên</UiButton>
+          <UiButton variant="quiet" :disabled="!!busy" @click="emit('tra-ve')">Trả về hàng</UiButton>
+          <UiButton v-if="goi.chuyenToi.length" variant="quiet" :disabled="!!busy" @click="mo('chuyen')">Chuyển sang nơi khác</UiButton>
+          <UiButton v-if="!goi.uuTien" variant="quiet" :disabled="!!busy" @click="mo('uu-tien')">Đánh dấu ưu tiên</UiButton>
           </div>
-        </details>
+        </UiDisclosure>
       </div>
       <template #footer>
         <div class="flex flex-wrap gap-2">

@@ -4,7 +4,7 @@
 import { computed, ref, type PropType } from 'vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.ts'
+import { input } from '../../../ui/classes.ts'
 import { partId, usedIds } from '../model/contract.ts'
 import { setTimerOps } from '../model/ops.ts'
 import type { CanvasGraph, CanvasNode } from '../model/types.ts'
@@ -45,10 +45,10 @@ function toggle(on: boolean) {
     </label>
     <div v-if="node.timer" class="grid grid-cols-2 gap-3">
       <UiField id="i-timer-n" label="Số">
-        <input ref="numRef" id="i-timer-n" type="number" min="1" step="1" :class="control" :value="parsed.n" @change="set(($event.target as HTMLInputElement).value, parsed.unit, $event.target as HTMLInputElement)" />
+        <input ref="numRef" id="i-timer-n" type="number" min="1" step="1" :class="input" :value="parsed.n" @change="set(($event.target as HTMLInputElement).value, parsed.unit, $event.target as HTMLInputElement)" />
       </UiField>
       <UiField id="i-timer-unit" label="Tính theo">
-        <UiSelect id="i-timer-unit" compact :options="UNITS" :model-value="parsed.unit" @update:model-value="set(parsed.n, $event)" />
+        <UiSelect id="i-timer-unit" :options="UNITS" :model-value="parsed.unit" @update:model-value="set(parsed.n, $event)" />
       </UiField>
     </div>
   </div>

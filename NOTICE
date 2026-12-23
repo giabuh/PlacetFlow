@@ -25,7 +25,7 @@ Thư viện JavaScript của Tầng 2 (khai báo trong `app/package.json`, cài 
 
 Danh sách đủ các thư viện npm (kể cả gói phụ thuộc gián tiếp) và image Docker, kèm phiên bản và giấy phép: docs/THIRD_PARTY_NOTICES.md, sinh bằng `node scripts/third-party.mts`.
 
-Dữ liệu icon trong `app/web/src/layout/NavIcon.vue`, `app/web/src/ui/file-kind.ts`, `app/web/src/features/landing/landing.html` và sơ đồ `docs/design/so-do-kien-truc.svg` lấy từ Lucide (https://lucide.dev), giấy phép ISC (LICENSES/ISC.txt). Theo giấy phép của Lucide: bản quyền một phần thuộc Cole Bemis 2013-2022, thuộc dự án Feather (MIT); phần còn lại thuộc Lucide Contributors 2022. Các tệp này khai `Apache-2.0 AND ISC` trong header.
+Dữ liệu icon trong `app/web/src/ui/UiIcon.vue`, `app/web/src/ui/file-kind.ts`, `app/web/src/features/landing/landing.html` và sơ đồ `docs/design/so-do-kien-truc.svg` lấy từ Lucide (https://lucide.dev), giấy phép ISC (LICENSES/ISC.txt). Theo giấy phép của Lucide: bản quyền một phần thuộc Cole Bemis 2013-2022, thuộc dự án Feather (MIT); phần còn lại thuộc Lucide Contributors 2022. Các tệp này khai `Apache-2.0 AND ISC` trong header.
 
 Dịch vụ tùy chọn bổ sung (mỗi dịch vụ một profile compose, mặc định không chạy):
 - ClamAV 1.4 (image chính thức `clamav/clamav:1.4`, https://github.com/Cisco-Talos/clamav), giấy phép GPL-2.0: chạy nguyên bản như một dịch vụ riêng (profile `scan`), PlacetFlow chỉ nói chuyện với nó qua giao thức mạng clamd và không liên kết hay nhúng mã của nó.
@@ -34,9 +34,9 @@ Dịch vụ tùy chọn bổ sung (mỗi dịch vụ một profile compose, mặ
 Nhãn hiệu: các biểu trưng trong `website/.vitepress/theme/home/icons/` (Keycloak, Mattermost, Model Context Protocol, Node-RED, Ollama, PostgreSQL, JSON-LD) là nhãn hiệu của chủ sở hữu tương ứng, chỉ dùng để chỉ ra thành phần PlacetFlow tích hợp, không hàm ý được bảo trợ hay chứng thực, và không nằm trong giấy phép Apache-2.0 của dự án; nguồn từng tệp ghi ở `icons-credits.json` cùng thư mục.
 
 Fonts:
-Giao diện dùng các font Inter (gói `@fontsource-variable/inter`, bản quyền The Inter Project Authors), Be Vietnam Pro (gói `@fontsource/be-vietnam-pro`, bản quyền 2021 The Be Vietnam Pro Project Authors) và Plus Jakarta Sans (gói `@fontsource-variable/plus-jakarta-sans`, bản quyền 2020 The Plus Jakarta Sans Project Authors), cùng giấy phép SIL OFL-1.1 (LICENSES/OFL-1.1.txt). Các font này cài qua npm và được Vite đóng vào bản build; không nằm trong kho mã nguồn và không tải từ máy chủ ngoài lúc chạy.
+Giao diện dùng các font Be Vietnam Pro (gói `@fontsource/be-vietnam-pro`, bản quyền 2021 The Be Vietnam Pro Project Authors) và Plus Jakarta Sans (gói `@fontsource-variable/plus-jakarta-sans`, bản quyền 2020 The Plus Jakarta Sans Project Authors), cùng giấy phép SIL OFL-1.1 (LICENSES/OFL-1.1.txt). Các font này cài qua npm và được Vite đóng vào bản build; không nằm trong kho mã nguồn và không tải từ máy chủ ngoài lúc chạy.
 
-Hai tệp font Inter của giao diện đăng nhập Keycloak nằm trong kho tại `platform/keycloak/themes/placetflow/login/resources/fonts/` (OFL-1.1, khai báo trong REUSE.toml). Sơ đồ `docs/design/so-do-kien-truc.svg` nhúng font Be Vietnam Pro (OFL-1.1) để hiển thị đúng ở mọi nơi.
+Hai tệp font Inter (bản quyền The Inter Project Authors) của giao diện đăng nhập Keycloak nằm trong kho tại `platform/keycloak/themes/placetflow/login/resources/fonts/` (OFL-1.1, khai báo trong REUSE.toml). Sơ đồ `docs/design/so-do-kien-truc.svg` nhúng font Be Vietnam Pro (OFL-1.1) để hiển thị đúng ở mọi nơi.
 
 Giấy PDF nhúng font Noto Serif (Regular, Bold), giấy phép SIL OFL-1.1 (OSI phê duyệt), bản quyền The Noto Project Authors. Font không nằm trong kho mã nguồn: `app/Dockerfile` tải từ kho chính thức [notofonts/notofonts.github.io](https://github.com/notofonts/notofonts.github.io) theo commit cố định và kiểm tra `sha256sum -c`.
 

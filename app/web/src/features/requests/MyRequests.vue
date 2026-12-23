@@ -14,6 +14,8 @@ import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiSelect from '../../ui/UiSelect.vue'
+import UiFilterTabs from '../../ui/UiFilterTabs.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
 import ListProblem from '../../layout/ListProblem.vue'
 
 type MyRequestRow = RequestListItem & { aiReview?: string | null; aiVerdict?: string | null }
@@ -68,15 +70,7 @@ const prioritized = computed(() => tab.value === 'all'
       :empty="busy || !loaded ? 'Đang tải…' : mine.length ? `Không có ${noun} nào khớp bộ lọc.` : `Bạn chưa gửi ${noun} nào.`">
       <template #toolbar>
         <UiSelect v-if="options.length" id="mine-app" class="w-full sm:w-64" aria-label="Lọc theo ứng dụng" :model-value="chosen" :options="options" @update:model-value="(v: string) => navigate('mine', {}, { 'quy-trinh': v })" />
-        <div class="flex flex-wrap items-center gap-1.5" role="group" :aria-label="`Lọc ${t('deNghi')}`">
-          <button v-for="item in tabs" :key="item.id" type="button" :aria-pressed="tab === item.id"
-            class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-button border px-3 text-body transition-colors"
-            :class="tab === item.id ? 'border-ash bg-canvas font-semibold text-charcoal' : 'border-canvas text-slate hover:bg-paper'"
-            @click="tab = item.id">
-            <span>{{ item.label }}</span>
-            <span class="rounded-pill bg-paper px-1.5 py-0.5 text-micro text-fog">{{ item.count }}</span>
-          </button>
-        </div>
+        <UiFilterTabs v-model="tab" :label="`Lọc ${t('deNghi')}`" :items="tabs" />
       </template>
       <template #list="{ rows }">
         <ul class="divide-y divide-ash">

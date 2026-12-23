@@ -5,6 +5,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, type PropType } from 'vue'
 import { LOAI, nutCua, tienDo, type SuyLuanLoaiTone, type SuyLuanStep } from './suy-luan.ts'
+import UiIcon from '../../ui/UiIcon.vue'
 
 type RenderedStep = SuyLuanStep & { loai: string; trangThai: string }
 
@@ -19,7 +20,7 @@ const TONE: Record<SuyLuanLoaiTone, { fill: string; ring: string; halo: string; 
   amber: { fill: 'bg-amber border-amber text-canvas', ring: 'border-amber text-amber', halo: 'bg-amber', chip: 'border-amber text-amber' },
   gold: { fill: 'bg-accent-500 border-accent-500 text-charcoal', ring: 'border-accent-500 text-charcoal', halo: 'bg-accent-500', chip: 'border-accent-500 text-charcoal' },
 }
-const ICON: Record<string, string> = { trang: '◧', viec_cho: '☰', hieu: '✦', ngan_sach: '₫', tim_ho_so: '▤', xem: '▤', tong_hop: 'Σ', ly_do: '↺', viet: '✎', 'de-nghi': '✉', 'ket-qua': '★', khac: '•' }
+const ICON: Record<string, string> = { trang: 'layout-dashboard', viec_cho: 'list', hieu: 'sparkles', ngan_sach: 'banknote', tim_ho_so: 'search', xem: 'file-text', tong_hop: 'calculator', ly_do: 'rotate-ccw', viet: 'pencil', 'de-nghi': 'mail', 'ket-qua': 'star', khac: 'circle-check' }
 const loai = (s: SuyLuanStep) => LOAI[s.loai!] ?? LOAI.khac
 const tone = (s: SuyLuanStep) => TONE[loai(s).mau]
 const circle = (s: SuyLuanStep) => (s.trangThai === 'loi' ? 'bg-red border-red text-canvas'
@@ -43,10 +44,10 @@ const shown = computed(() => td.value.steps.find((s) => s.ma === (chon.value ?? 
       </li>
       <li v-for="(s, k) in td.steps" :key="s.ma" class="relative flex min-w-0 flex-1 flex-col items-center gap-1.5 px-1 text-center">
         <button type="button" class="relative flex size-10 cursor-pointer items-center justify-center rounded-full border-2 text-body font-semibold transition-all duration-500"
-          :class="[circle(s), shown?.ma === s.ma ? 'scale-110 shadow-pop' : '']" :aria-pressed="shown?.ma === s.ma"
+          :class="[circle(s), shown?.ma === s.ma ? 'scale-110 shadow-overlay' : '']" :aria-pressed="shown?.ma === s.ma"
           :aria-label="`Bước ${k + 1}: ${loai(s).nhan}, ${TRANG_THAI[s.trangThai] ?? s.trangThai}`" @click="chon = s.ma">
           <span v-if="s.trangThai === 'dang'" class="absolute inset-0 animate-ping rounded-full opacity-40" :class="tone(s).halo" aria-hidden="true"></span>
-          <span class="relative" aria-hidden="true">{{ s.trangThai === 'loi' ? '!' : ICON[s.loai] ?? ICON.khac }}</span>
+          <UiIcon :name="s.trangThai === 'loi' ? 'circle-alert' : ICON[s.loai] ?? ICON.khac" class="relative" />
         </button>
         <span class="max-w-full truncate text-micro font-semibold" :class="s.trangThai === 'cho' ? 'text-silver' : 'text-charcoal'" :title="s.nhan">{{ loai(s).nhan }}</span>
         <span v-if="s.chiTiet && s.ma !== 'hieu'" class="max-w-full truncate text-micro text-fog" :title="s.chiTiet">{{ s.chiTiet }}</span>
