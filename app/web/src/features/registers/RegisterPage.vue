@@ -23,7 +23,7 @@ import UiPageHeader from '../../ui/UiPageHeader.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import AddRow from './AddRow.vue'
 import ColumnsSheet from './ColumnsSheet.vue'
-import DueRow from './DueRow.vue'
+import DueList from './DueList.vue'
 import RegisterHub from './RegisterHub.vue'
 import RegisterHistory from './RegisterHistory.vue'
 import RegisterViews from './RegisterViews.vue'
@@ -39,8 +39,6 @@ const route = inject(ROUTE)!
 const { sheet, failed, gone, busy, load, send } = useBook(props.id)
 const teams = computed(() => teamsOf(props.roles))
 const teamName = (id: string) => teams.value.find((x) => x.id === id)?.name ?? id
-const DUES = 3 // the rows of the register stay in sight under them
-const allDues = ref(false)
 const mine = computed(() => props.dues.filter((n) => n.book === props.id))
 
 // Who sees it, in words: the owner reads it under the name of the register.
@@ -107,10 +105,7 @@ const toRow = (row?: string) => navigate(row ? 'registerRow' : 'register', { id:
 
     <template v-if="sheet">
       <UiAlert v-if="waiting && sheet.edit" id="import-waiting" tone="info">Bạn đang nhập dở một bảng vào sổ này.<template #action><UiButton size="sm" :href="routeOf('registerImport', { id })">Nhập tiếp</UiButton></template></UiAlert>
-      <UiPanel v-if="mine.length" id="register-dues" :title="`${mine.length} dòng đến hạn, chờ bạn kiểm tra`" flush>
-        <ul class="divide-y divide-ash"><DueRow v-for="n in allDues ? mine : mine.slice(0, DUES)" :key="n.item + n.due" :notice="n" here @done="load" /></ul>
-        <template v-if="mine.length > DUES && !allDues" #footer><UiButton size="sm" @click="allDues = true">Xem thêm {{ mine.length - DUES }} dòng đến hạn</UiButton></template>
-      </UiPanel>
+      <DueList id="register-dues" :title="`${mine.length} dòng đến hạn, chờ bạn kiểm tra`" :dues="mine" here @done="load" />
       <Reminders v-if="sheet.manage && !sheet.retired" :sheet="sheet" :teams="teams" :open="task === 'reminders'" :send="send" @open="open('reminders')" @close="task = ''" @columns="open('columns'); wantDue = true" @row="(row) => { task = ''; toRow(row) }" />
       <RegisterViews v-if="sheet.rows.length" :sheet="sheet" />
       <UiPanel v-else>

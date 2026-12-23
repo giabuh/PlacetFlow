@@ -6,6 +6,8 @@ import { ref } from 'vue'
 import { mountSfc, type MountedElement, type MountedPage } from '../../../../dev/mount-sfc.mts'
 import { registerMemory } from '../../../../dev/register-memory.ts'
 import { NAVIGATE, REFRESH, ROUTE } from '../../../core/run.ts'
+import { noAnswer } from '../../../core/api-error.ts'
+import { PAGE } from '../../workspace/context.ts'
 import type { Entry, Field } from '../../../../../server/registers/model.ts'
 import { kept, NEW, rowOf } from '../kept.ts'
 
@@ -337,4 +339,30 @@ test('"Đã kiểm tra" asks for the next day and writes it, also for somebody w
   await press(page, '1 năm nữa')
   await press(page, 'Lưu')
   assert.ok(String(now()[0]!.fields[2]) > new Date().toISOString().slice(0, 10))
+})
+
+test('an answer that was lost is not sent again: the register is read and the person looks first', async () => {
+  const { memory, hold, mount, now } = serve(FIELDS, [row(1, [1, '', ''])])
+  const page = await mount('RegisterPage.vue')
+  await click(page, 'add-row')
+  await type(page, 'row-0', 'K2')
+  await type(page, 'row-1', '2')
+  const real = server.answerApi
+  server.answerApi = async (path, opts) => { const answer = await real(path, opts); if (opts?.method === 'POST') throw noAnswer(true); return answer }
+  hold.calls.length = 0
+  await press(page, 'Lưu dòng')
+  assert.match(page.text, /Mất kết nối khi đang lưu/)
+  assert.match(page.text, /Mã K2 đã có trong sổ/, 'it did arrive, and the form says so')
+  assert.equal(now().length, 2)
+  assert.equal(hold.calls.filter((c) => c.startsWith('POST')).length, 1)
+  assert.equal(memory.books[0]!.revision, 2)
+})
+
+test('the block of an application leads to its own register, leaves out hidden columns and names groups', async () => {
+  const sheet = { id: ID, name: 'Thiết bị', revision: 1, parent: null, manage: false, edit: false, links: [], teams: TEAMS, rows: [row(1, ['Máy in', 'kho', '2020-01-20'])], fields: [DUE[0]!, DUE[1]!, { ...DUE[2]!, hidden: true }] }
+  const page = await mountSfc('features/workspace/blocks/RegisterBlock.vue', { block: { id: 'b', type: 'register', register: ID }, provide: { [PAGE]: ref({ device: 'desktop', data: { register: async () => sheet } }) } })
+  await settle(page)
+  assert.ok(page.find((p) => p.href === '#/so-du-lieu/' + ID))
+  assert.match(page.text, /Máy in[\s\S]*Tổ kho/)
+  assert.doesNotMatch(page.text, /Kiểm tra/)
 })

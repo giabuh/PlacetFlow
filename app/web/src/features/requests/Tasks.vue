@@ -6,7 +6,7 @@ import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type PropType
 import type { HandledRequestItem, TaskBatchResponse } from '../../../../server/requests/types.ts'
 import type { Notice } from '../../../../server/registers/automation.ts'
 import type { SharedList } from '../../core/shared-list.ts'
-import DueRow from '../registers/DueRow.vue'
+import DueList from '../registers/DueList.vue'
 import type { GoiYViecResponse } from '../../../../server/tro-ly/types.ts'
 import { datTrang, roiTrang } from '../tro-ly/ngu-canh.ts'
 import { askAssistant } from '../tro-ly/ask.ts'
@@ -171,7 +171,7 @@ watch([() => props.tasks.length, hasReview], docGoiY)
 
     <template v-if="tab === 'cho'">
       <ListProblem v-if="dues?.failed" what="các dòng đến hạn trong sổ dữ liệu" :failed="dues.failed" :stale="dues.loaded" :busy="busy" />
-      <UiPanel v-if="dues?.value.length && !selecting" id="viec-dues" :title="`Đến hạn trong sổ dữ liệu (${dues.value.length})`" flush><ul class="max-h-dialog divide-y divide-ash overflow-y-auto"><DueRow v-for="n in dues.value" :key="n.book + n.item" :notice="n" /></ul></UiPanel>
+      <DueList v-if="dues && !selecting" id="viec-dues" :title="`Đến hạn trong sổ dữ liệu (${dues.value.length})`" :dues="dues.value" />
       <ListProblem v-if="failed" what="việc đang chờ bạn" :failed="failed" :stale="loaded" :busy="busy" />
       <p v-if="selecting" id="duyet-nhieu-dieu-kien" class="max-w-prose text-small text-steel">Đây là những {{ eligibleNoun }} đã đạt kiểm tra và có ảnh hưởng không lớn. Những {{ eligibleNoun }} khác bạn cần mở ra xem từng cái.</p>
       <div v-else-if="tasks.length || narrowed" class="flex flex-wrap items-center gap-x-4 gap-y-3">
