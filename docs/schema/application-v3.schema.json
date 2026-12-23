@@ -944,6 +944,7 @@
                         "enum": [
                           "string",
                           "long",
+                          "date",
                           "enum",
                           "file",
                           "photo",
@@ -1991,6 +1992,7 @@
                         "enum": [
                           "string",
                           "long",
+                          "date",
                           "enum",
                           "photo",
                           "signature",
@@ -2185,6 +2187,7 @@
                         "enum": [
                           "string",
                           "long",
+                          "date",
                           "enum",
                           "file",
                           "photo",

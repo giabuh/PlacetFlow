@@ -69,12 +69,20 @@ const td = 'border-b border-ash px-2.5 py-2 align-top'
           <p class="mb-2.5 mt-0 max-w-[70ch] text-slate">Bố cục người dùng sẽ thấy, không kèm dữ liệu. Trang tạo từ quy trình tự đổi theo khi bạn sửa quy trình.</p>
           <AppPages :app="d.application" />
 
+          <template v-if="d.application.effects.length">
+            <h2 :class="h2">Khi chạy, ứng dụng này</h2>
+            <ul class="m-0 list-disc space-y-1 pl-5">
+              <li v-for="e in d.application.effects" :key="e.key" class="break-words" :class="e.ask && 'font-semibold text-amber'">{{ e.text }}</li>
+            </ul>
+          </template>
+
           <h2 :class="h2">Nhóm cần chọn khi cài</h2>
+          <p class="mb-2.5 mt-0 max-w-[70ch] text-slate">Tên do người làm gói đặt. Cột bên cạnh là việc nhóm được làm, đọc từ quy trình.</p>
           <div class="overflow-x-auto rounded-card border border-ash bg-canvas">
             <table class="w-full border-collapse">
-              <thead><tr><th :class="th" scope="col">Nhóm</th><th :class="th" scope="col">Dùng để</th></tr></thead>
+              <thead><tr><th :class="th" scope="col">Tên trong gói</th><th :class="th" scope="col">Nhóm được làm</th></tr></thead>
               <tbody>
-                <tr v-for="s in d.application.slots" :key="s.id" class="last:*:border-b-0"><td :class="td" class="break-words font-semibold">{{ s.name }}</td><td :class="td" class="break-words">{{ s.use }}</td></tr>
+                <tr v-for="s in d.application.slots" :key="s.id" class="last:*:border-b-0"><td :class="td" class="break-words">{{ s.label }}</td><td :class="td" class="break-words"><div v-for="u in s.uses" :key="u">{{ u }}</div></td></tr>
               </tbody>
             </table>
           </div>

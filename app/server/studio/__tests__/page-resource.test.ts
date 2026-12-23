@@ -26,6 +26,11 @@ test('a page layout is accepted without anything that belongs to one application
   for (const more of [{ blocks: [] }, { use: 'home' }, { audience: ['ke-toan'] }, { title: 'x'.repeat(61) }, { blocks: [{ id: 'x', type: 'script' }] }]) assert.ok(refused(board.blocks, more), JSON.stringify(more))
 })
 
+test('an invalid setting names its block', () => {
+  assert.equal(refused([{ id: 'ok', type: 'divider' }, { id: 'bang', type: 'records', scope: 'tat-ca' }]), 'Khối “bang”: thiết lập không hợp lệ.')
+  assert.match(refused([{ id: 'a', type: 'divider' }, { id: 'a', type: 'divider' }]), /Kiểm tra tên trang/)
+})
+
 test('a shared page joins an application under new ids, as often as wanted', () => {
   const flow = flowFor('nhap-kho')
   const first = placed(placeLayout(flow, defaultWorkspace(), board))

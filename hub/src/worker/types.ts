@@ -314,7 +314,8 @@ export type PackDetailResponse = {
 
 export type ApplicationView = {
   pages: import('../../../app/server/studio/app.ts').ResolvedPage[]
-  slots: import('../../../app/server/studio/package.ts').Slot[]
+  slots: import('../../../app/server/studio/effects.ts').Review['slots']
+  effects: import('../../../app/server/studio/effects.ts').Effect[]
   registers: import('../../../app/server/studio/package.ts').PackageRegister[]
   links: import('../../../app/server/studio/package.ts').LinkRequirement[]
 }

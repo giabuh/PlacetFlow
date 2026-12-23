@@ -7,6 +7,7 @@ import { checkGraphShape } from '../../../../../server/canvas/shape.ts'
 import { pack, type Package } from '../../../../../server/studio/package.ts'
 import { rekey } from '../../../../../server/studio/rekey.ts'
 import { packages, templates } from '../../../../../server/studio/templates.ts'
+import { studioKey } from '../../../../../server/studio/workspace.ts'
 import { plugins, purchase, registers } from '../../../../../server/studio/fixtures/purchase.ts'
 import valid from '../../../../../server/studio/enrollment/fixtures/valid.json' with { type: 'json' }
 import { appFindings } from '../model/app-workspace.ts'
@@ -85,12 +86,12 @@ test('a data source without a needed column is told apart', () => {
   assert.deepEqual(missingColumns(need, { view: 'nhan_su', cot: { ma_nv: {} } }), ['chuc_vu'])
 })
 
-test('the draft names itself, starts itself and leaves what was skipped to the Canvas', () => {
+test('the draft starts itself and leaves what was skipped to the Canvas', () => {
   const g = draftOf(shared, choices(), { 'so-1': BOOK })
-  assert.deepEqual([g.process.key, g.process.keySource, g.process.managers], ['mua-hang', 'name', ['mot-nhom']])
+  assert.deepEqual([g.process.key, g.process.keySource, g.process.managers], ['pfapp-moi', 'imported', ['mot-nhom']])
   const buttons = g.process.workspace!.pages[1].blocks.flatMap((b) => (b.type === 'tabs' ? b.children! : [b])).flatMap((b) => (b.action?.kind === 'start' ? [b.action.workflow] : []))
-  assert.deepEqual(buttons, ['quy-trinh-1', 'mua-hang'])
-  assert.deepEqual(g.process.workspace!.workflows, ['mua-hang'])
+  assert.deepEqual(buttons, ['quy-trinh-1', 'pfapp-moi'])
+  assert.deepEqual(g.process.workspace!.workflows, ['pfapp-moi'])
   assert.deepEqual(g.imports!.unresolved.map((u) => u.kind), ['source', 'source'])
   assert.deepEqual(appFindings(g).map((f) => f.code), ['app-workflow-missing'])
   assert.deepEqual(checkGraphShape(g).findings, [])
@@ -106,13 +107,28 @@ test('the draft names itself, starts itself and leaves what was skipped to the C
 test('a button that starts the same application follows every change of its key', () => {
   const started = (g: ReturnType<typeof draftOf>) => g.process.workspace!.pages.flatMap((p) => p.blocks).flatMap(function all(b): string[] { return [...(b.action?.kind === 'start' ? [b.action.workflow] : []), ...(b.children ?? []).flatMap(all)] })
   const draft = draftOf(shared, choices(), { 'so-1': BOOK })
-  const renamed = draftOf({ ...shared, graph: { ...shared.graph, process: { ...shared.graph.process, name: 'Mua sắm' } } }, choices(), { 'so-1': BOOK })
-  assert.deepEqual([renamed.process.key, started(renamed)], ['mua-sam', ['quy-trinh-1', 'mua-sam']])
+  // A name that gives no key of its own, in another alphabet or empty of letters, changes nothing.
+  for (const name of ['購買', '123', 'Mua sắm']) {
+    const named = draftOf({ ...shared, graph: { ...shared.graph, process: { ...shared.graph.process, name } } }, choices(), { 'so-1': BOOK })
+    assert.deepEqual([started(named), named.process.workspace!.workflows], [['quy-trinh-1', 'pfapp-moi'], ['pfapp-moi']], name)
+  }
   // The Canvas puts its stand-in there, then the server the real key.
   const saved = rekey(asApp(draft), 'pfapp-0123456789abcdef', 'deployed')
   assert.deepEqual(started(saved), ['quy-trinh-1', 'pfapp-0123456789abcdef'])
   assert.deepEqual(saved.process.workspace!.workflows, ['pfapp-0123456789abcdef'])
-  assert.deepEqual(started(draft), ['quy-trinh-1', 'mua-hang'])
+  assert.deepEqual(started(draft), ['quy-trinh-1', 'pfapp-moi'])
+})
+
+test('a button to a real workflow keeps it when the application would get the same key', () => {
+  const started = (g: ReturnType<typeof draftOf>) => g.process.workspace!.pages.flatMap((p) => p.blocks).flatMap(function all(b): string[] { return [...(b.action?.kind === 'start' ? [b.action.workflow] : []), ...(b.children ?? []).flatMap(all)] })
+  const ID = '12345678-1234-4321-a000-000000000000', own = studioKey(ID)
+  for (const key of [shared.id, 'bao-tri']) {
+    const c = choices()
+    c.workflows = { 'quy-trinh-1': key }
+    // Every key it gets on the way: the installed draft, the stand-in that is sent, the one from its id.
+    const saved = asApp(rekey(asApp(draftOf(shared, c, { 'so-1': BOOK })), own, 'deployed'), ID)
+    assert.deepEqual([started(saved), saved.process.workspace!.workflows], [[key, own], [key, own]])
+  }
 })
 
 test('a package without registers or links needs only groups', () => {

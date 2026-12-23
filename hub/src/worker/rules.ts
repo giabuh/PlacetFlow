@@ -6,6 +6,7 @@ import { resources } from '../resources.ts'
 import { graphToPackage } from '../../../app/server/canvas/write.ts'
 import { flowOf, resolveApp, type ResolvedBlock } from '../../../app/server/studio/app.ts'
 import type { Block } from '../../../app/server/studio/workspace.ts'
+import { reviewPackage } from '../../../app/server/studio/effects.ts'
 import { openPackage, type LinkRequirement, type Package, type Problems } from '../../../app/server/studio/package.ts'
 import { isSolution } from '../../../app/server/studio/solution.ts'
 import { FILE, manifestProblem, type Manifest } from '../../../app/server/studio/enrollment/manifest.ts'
@@ -98,7 +99,7 @@ export function applicationView(files: PackFile[]): ApplicationView | null {
   const pkg = applicationPackage(JSON.parse(text), text)
   if (!pkg || 'problems' in pkg) return null
   const { pages } = resolveApp(flowOf(pkg.graph), pkg.graph.process.workspace)
-  return { pages, slots: pkg.slots, registers: pkg.registers, links: pkg.requirements.filter((r): r is LinkRequirement => r.kind !== undefined) }
+  return { pages, ...reviewPackage(pkg), registers: pkg.registers, links: pkg.requirements.filter((r): r is LinkRequirement => r.kind !== undefined) }
 }
 
 // The outline of a shared page layout. No workflow is known here, so a field shows its given label or its id.

@@ -113,7 +113,7 @@
             {
               "id": "fromDate",
               "name": "Nghỉ từ ngày",
-              "type": "string",
+              "type": "date",
               "required": true
             },
             {

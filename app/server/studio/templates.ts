@@ -34,6 +34,7 @@ export const templates = [
 
 // Workflows with an approval or a branch need the full graph, so they are written as packages (package.ts).
 const long = (id: string, name: string): CanvasField => ({ id, name, type: 'long', required: true })
+const day = (id: string, name: string): CanvasField => ({ id, name, type: 'date', required: true })
 const choice = (id: string, name: string, values: string[][]): CanvasField => ({ id, name, type: 'enum', required: true, values: values.map(([id, name]) => ({ id, name })) })
 type Block = CanvasNode extends infer N ? N extends CanvasNode ? Pick<N, 'id' | 'name' | 'kind' | 'props'> & { parts?: N['parts']; at?: [number, number] } : never : never
 const staff = (id: string, name: string, fields: CanvasField[]): Block => ({ id, name, kind: 'staff', props: { groups: [id], groupFrom: null, fields } })
@@ -70,7 +71,7 @@ export const packages: Package[] = [
   ], [['start', 'out', 'inspect'], ['inspect', 'out', 'limit'], ['limit', 'r1', 'approve', 'Có'], ['limit', 'otherwise', 'repair', 'Không'],
     ['approve', 'duyet', 'repair', 'Duyệt'], ['approve', 'tu-choi', REJECTED_END_ID, 'Từ chối'], ['repair', 'out', 'accept'], ['accept', 'out', APPROVED_END_ID]]),
   application('nghi-phep', 'Nghỉ phép', 'Đơn nghỉ', 'Xin nghỉ', 'Gửi đơn nghỉ, người phụ trách duyệt hoặc từ chối, rồi ghi nhận ngày phép.', [
-    { id: 'start', name: 'Xin nghỉ', kind: 'start', props: { fields: [text('title', 'Lý do nghỉ'), text('fromDate', 'Nghỉ từ ngày'), long('days', 'Số ngày nghỉ'), text('handover', 'Người nhận bàn giao')] } },
+    { id: 'start', name: 'Xin nghỉ', kind: 'start', props: { fields: [text('title', 'Lý do nghỉ'), day('fromDate', 'Nghỉ từ ngày'), long('days', 'Số ngày nghỉ'), text('handover', 'Người nhận bàn giao')] } },
     approval('approve', 'Duyệt đơn', ['duyet', 'tu-choi']),
     staff('record', 'Ghi nhận ngày phép', [long('remaining', 'Số ngày phép còn lại')]),
     { id: APPROVED_END_ID, name: 'Đã ghi nhận', kind: 'end', props: { outcome: 'approved' } },

@@ -9,9 +9,10 @@ import { definition, type Field } from '../registers/model.ts'
 import { SEMVER } from '../plugins/manifest.ts'
 import { templateLabel } from '../workflow/templates.ts'
 import { flowOf, resolveApp } from './app.ts'
-import { privateText } from './private-text.ts'
+import { invalidPages } from './invalid-block.ts'
+import { privateText, writtenText } from './private-text.ts'
 import { instantiate, isSolution } from './solution.ts'
-import { blockTypes, defaultWorkspace, isWorkspace, type Block } from './workspace.ts'
+import { blockTypes, defaultWorkspace, isWorkspace, LIMITS, type Block } from './workspace.ts'
 
 export const packageFormat = 'placetflow-application/3'
 export const MAX_PACKAGE = 512 * 1024
@@ -60,30 +61,74 @@ const blocksOf = (blocks: Block[]): Block[] => blocks.flatMap((b) => [b, ...bloc
 const quoted = (cell: string): string[] => [...cell.matchAll(/"([^"]+)"/g)].map((m) => m[1])
 const pluginsOf = (g: CanvasGraph) => g.nodes.filter((n): n is PluginNode => n.kind === 'plugin')
 
-// Variables that hold a group code because a step takes its group from them, directly or through a rule table.
-function groupVariables(g: CanvasGraph): Set<string> {
-  const found = new Set(g.nodes.flatMap((n) => (n.props as { groupFrom?: string | null }).groupFrom ?? []))
-  for (let size = -1; size !== found.size;) {
-    size = found.size
-    const pair = (a: string, b: string | undefined) => { if (b && found.has(a)) found.add(b); else if (b && found.has(b)) found.add(a) }
-    for (const t of g.tables) {
-      t.outputs.forEach((o, i) => {
-        if (!found.has(o.name)) return
-        for (const v of o.values ?? []) { if (v.from === 'choice') found.add(v.field); if (v.from === 'data') found.add(v.var) }
-        for (const r of t.rows) if (VARIABLE.test(r.out[i]) && !/^(true|false)$/.test(r.out[i])) found.add(r.out[i])
-      })
-      t.inputs.forEach((x, i) => { for (const r of t.rows) pair(x.var, /^[!=]=\s*([a-zA-Z_]\w*)$/.exec(r.cells[i])?.[1]) })
-    }
-    for (const n of g.nodes) if (n.kind === 'branch') for (const r of n.props.rows) for (const c of r.when) pair(c.var, c.ref)
-  }
-  found.delete('initiator')
+type Links = Map<string, Set<string>>
+// Everything that can be reached, each once: a file decides how long the chain is.
+const spread = (from: Iterable<string>, links: Links[], stop: (v: string) => boolean = () => false): Set<string> => {
+  const found = new Set([...from].filter((v) => !stop(v)))
+  for (const v of found) for (const l of links) for (const next of l.get(v) ?? []) if (!stop(next)) found.add(next)
   return found
 }
+// takes: a variable and the ones a rule table fills it from. same: variables compared with each other.
+function linksOf(g: CanvasGraph): { takes: Links; same: Links } {
+  const takes: Links = new Map(), same: Links = new Map()
+  const add = (to: Links, a: string, b: string) => { to.set(a, (to.get(a) ?? new Set()).add(b)) }
+  const pair = (a: string, b: string | undefined) => { if (b) { add(same, a, b); add(same, b, a) } }
+  for (const t of g.tables) {
+    t.outputs.forEach((o, i) => {
+      for (const v of o.values ?? []) { if (v.from === 'choice') add(takes, o.name, v.field); if (v.from === 'data') add(takes, o.name, v.var) }
+      for (const r of t.rows) if (VARIABLE.test(r.out[i]) && !/^(true|false)$/.test(r.out[i])) add(takes, o.name, r.out[i])
+    })
+    t.inputs.forEach((x, i) => { for (const r of t.rows) pair(x.var, /^[!=]=\s*([a-zA-Z_]\w*)$/.exec(r.cells[i])?.[1]) })
+  }
+  for (const n of g.nodes) if (n.kind === 'branch') for (const r of n.props.rows) for (const c of r.when) pair(c.var, c.ref)
+  return { takes, same }
+}
+
+// What the engine fills with the account of a person (requests/access.ts, canvas/flow.ts).
+const ACCOUNTS = ['initiator', 'lastApprover', 'approvers', 'approvalTrail', 'revisionHistory']
+const accountOf = (g: CanvasGraph) => {
+  const steps = new Set(g.nodes.map((n) => n.id + '_by')), named = new Set([...g.nodes.flatMap(fieldsOf).map((f) => f.id), ...g.tables.flatMap((t) => t.outputs.map((o) => o.name))])
+  return (v: string) => ACCOUNTS.includes(v) || steps.has(v) || (v.endsWith('_by') && !named.has(v))
+}
+// Those, and every variable filled from, compared with or looked up by one of them.
+function accountVariables(g: CanvasGraph): Set<string> {
+  const { takes, same } = linksOf(g)
+  const back: Links = new Map()
+  for (const [a, all] of takes) for (const b of all) back.set(b, (back.get(b) ?? new Set()).add(a))
+  for (const l of g.lookups) for (const [a, b] of [[l.from, l.name + '_' + l.column], [l.name + '_' + l.column, l.from]]) back.set(a, (back.get(a) ?? new Set()).add(b))
+  const all = [...takes.keys(), ...back.keys(), ...same.keys(), ...g.tables.flatMap((t) => t.inputs.map((x) => x.var)), ...g.nodes.flatMap((n) => (n.kind === 'branch' ? n.props.rows.flatMap((r) => r.when.map((c) => c.var)) : []))]
+  return spread([...ACCOUNTS, ...all.filter(accountOf(g))], [takes, back, same])
+}
+
+// Variables that hold a group code because a step takes its group from them, directly or through a rule table, and what
+// the group then does. The engine fills the first two by itself.
+function groupVariables(g: CanvasGraph): Map<string, Set<string>> {
+  const { takes, same } = linksOf(g)
+  const found = new Map<string, Set<string>>([['quanLyNhom', new Set()], ['lastApproverGroup', new Set()]])
+  const starts = new Map<string, string[]>()
+  for (const n of g.nodes) {
+    const from = (n.props as { groupFrom?: string | null }).groupFrom
+    if (from) starts.set(from, [...starts.get(from) ?? [], doing(n)])
+  }
+  for (const [from, uses] of starts) for (const v of spread([from], [takes, same], accountOf(g))) {
+    const all = found.get(v) ?? new Set()
+    for (const u of uses) all.add(u)
+    found.set(v, all)
+  }
+  return found
+}
+
+// Names in a package are written by its author. In a sentence of ours they stay short and cannot close the quotes.
+export const said = (name: string) => '“' + (name.length > 80 ? name.slice(0, 80) + '…' : name).replace(/[“”"]/g, "'") + '”'
+const doing = (n: CanvasGraph['nodes'][number]) => (n.kind === 'approval' || n.kind === 'approvalTask' ? 'Duyệt' : 'Xử lý') + ' bước ' + said(n.name)
 
 type Bind = {
   group: (code: string, name: string, use: string) => string
   // A value compared with or written to a data source: a group code when it matches a known one, otherwise ordinary data.
   known: (code: string) => string | undefined
+  // A choice no step takes a group from: any code does, as long as it is the same one everywhere. Absent keeps it.
+  choice?: (code: string) => string
+  record?: string
   register: (id: string) => string
   source: (view: string) => string
   workflow: (key: string, name?: string) => string
@@ -99,20 +144,28 @@ function rebind(graph: CanvasGraph, to: Bind): CanvasGraph {
   const listed = new Map<string, Set<string>>()
   for (const o of g.tables.flatMap((t) => t.outputs)) for (const v of o.values ?? []) if (v.from === 'group')
     listed.set(o.name, (listed.get(o.name) ?? new Set()).add(v.code))
-  const names = new Map([...g.nodes.flatMap(fieldsOf).map((f): [string, string] => [f.id, f.name]), ...g.tables.flatMap((t) => t.outputs.map((o): [string, string] => [o.name, o.label]))])
+  // Values someone defined as choices, so a code in one place is the same code in the others.
+  const coded = new Set([...g.nodes.flatMap(fieldsOf).filter((f) => f.values).map((f) => f.id), ...g.tables.flatMap((t) => t.outputs.filter((o) => o.values).map((o) => o.name))])
+  const names = new Map([['quanLyNhom', 'Nhóm quản lý'], ['lastApproverGroup', 'Nhóm vừa duyệt'], ...g.nodes.flatMap(fieldsOf).map((f): [string, string] => [f.id, f.name]), ...g.tables.flatMap((t) => t.outputs.map((o): [string, string] => [o.name, o.label]))])
   const holds = (v: string, code: string) => variables.has(v) || !!listed.get(v)?.has(code)
+  const done = new Map<string, string>()
   const fromVariable = (v: string, code: string) => {
-    const from = '“' + (names.get(v) || v) + '”'
-    return holds(v, code) ? to.group(code, 'Nhóm nhận việc từ ' + from, 'Nhận việc theo ' + from) : code
+    if (!holds(v, code)) return code
+    const key = v + ' ' + code, from = '“' + (names.get(v) || v) + '”'
+    if (!done.has(key)) {
+      const uses = [...variables.get(v) ?? []].map((use) => use + ' khi được chọn theo ' + said(names.get(v) || v))
+      for (const use of uses.length ? uses : ['Được so sánh trong quy tắc ' + said(names.get(v) || v)]) done.set(key, to.group(code, 'Nhóm nhận việc từ ' + from, use))
+    }
+    return done.get(key)!
   }
   const cell = (v: string, c: string, swap: (v: string, code: string) => string) => c.replace(/"([^"]+)"/g, (_, code: string) => '"' + swap(v, code) + '"')
   const once = <T>(list: T[], key: (x: T) => unknown) => list.filter((x, i) => list.findIndex((y) => key(y) === key(x)) === i)
 
   for (const l of g.lookups) l.view = to.source(l.view)
-  p.managers = unique(p.managers.map((c) => to.group(c, 'Quản lý ứng dụng', 'Quản lý')))
-  if (p.starters) p.starters = unique(p.starters.map((c) => to.group(c, 'Người tạo hồ sơ', 'Tạo hồ sơ')))
+  p.managers = unique(p.managers.map((c) => to.group(c, 'Quản lý ứng dụng', 'Quản lý ứng dụng')))
+  if (p.starters) p.starters = unique(p.starters.map((c) => to.group(c, 'Người tạo hồ sơ', 'Tạo ' + (to.record ?? 'hồ sơ'))))
   for (const n of g.nodes) {
-    if ('groups' in n.props && n.props.groups) n.props.groups = unique(n.props.groups.map((c) => to.group(c, n.name || 'Nhóm xử lý', 'Bước “' + n.name + '”')))
+    if ('groups' in n.props && n.props.groups) n.props.groups = unique(n.props.groups.map((c) => to.group(c, n.name || 'Nhóm xử lý', doing(n))))
     for (const f of fieldsOf(n)) if (f.values && variables.has(f.id))
       f.values = once(f.values.map((v) => ({ ...v, id: fromVariable(f.id, v.id), name: to.label?.(v.id) ?? v.name })), (v) => v.id)
     if (n.kind === 'branch') for (const r of n.props.rows) for (const c of r.when) if (typeof c.value === 'string') c.value = fromVariable(c.var, c.value)
@@ -131,7 +184,7 @@ function rebind(graph: CanvasGraph, to: Bind): CanvasGraph {
   const w = p.workspace
   if (w) {
     for (const page of w.pages) {
-      page.audience = unique(page.audience.map((c) => to.group(c, 'Xem trang “' + page.title + '”', 'Xem trang “' + page.title + '”')))
+      page.audience = unique(page.audience.map((c) => to.group(c, 'Xem trang “' + page.title + '”', 'Xem trang ' + said(page.title))))
       for (const b of blocksOf(page.blocks)) {
         if (b.register) b.register = to.register(b.register)
         if (b.action?.kind === 'start') b.action.workflow = to.workflow(b.action.workflow, b.title)
@@ -142,12 +195,51 @@ function rebind(graph: CanvasGraph, to: Bind): CanvasGraph {
     w.workflows = unique(w.workflows.map((key) => to.workflow(key)))
     if (w.record) w.record.register = to.register(w.record.register)
   }
-  // Last, once every group is known: values compared with a data source or written to one.
-  const fromSource = (v: string, code: string) => (!variables.has(v) && g.lookups.some((l) => v.startsWith(l.name + '_')) ? to.known(code) ?? code : code)
+  // Last, once every group is known: values compared with a data source or written to one, and choices no step takes a group from.
+  const fromSource = (v: string, code: string) => (variables.has(v) ? code : coded.has(v) ? to.choice?.(code) ?? code : g.lookups.some((l) => v.startsWith(l.name + '_')) ? to.known(code) ?? code : code)
+  for (const f of g.nodes.flatMap(fieldsOf)) if (f.values) f.values = f.values.map((v) => ({ ...v, id: fromSource(f.id, v.id) }))
+  for (const b of w?.pages.flatMap((p) => blocksOf(p.blocks)) ?? []) for (const c of b.when ?? []) if (typeof c.value === 'string') c.value = fromSource(c.field, c.value)
   for (const n of g.nodes) if (n.kind === 'branch') for (const r of n.props.rows) for (const c of r.when) if (typeof c.value === 'string') c.value = fromSource(c.var, c.value)
-  for (const t of g.tables) t.inputs.forEach((x, i) => { for (const r of t.rows) r.cells[i] = cell(x.var, r.cells[i], fromSource) })
+  for (const t of g.tables) {
+    t.inputs.forEach((x, i) => { for (const r of t.rows) r.cells[i] = cell(x.var, r.cells[i], fromSource) })
+    t.outputs.forEach((o, i) => {
+      if (o.values) o.values = o.values.map((v) => (typeof v.code === 'string' ? { ...v, code: fromSource(o.name, v.code) } as typeof v : v))
+      for (const r of t.rows) r.out[i] = cell(o.name, r.out[i], fromSource)
+    })
+  }
   for (const n of g.nodes) if (n.kind === 'write') for (const f of n.props.fields) if (f.value) f.value = to.known(f.value) ?? f.value
   return g
+}
+
+// Values a person typed, with where to find them. What the engine itself answers is left out.
+function typedValues(g: CanvasGraph): { variable: string; value: string; where: string }[] {
+  const out: { variable: string; value: string; where: string }[] = []
+  const add = (variable: string, value: unknown, where: string) => { if (typeof value === 'string' && value && !/^(decision$|aiVerdict$|pl_)/.test(variable)) out.push({ variable, value, where }) }
+  for (const n of g.nodes) {
+    for (const f of fieldsOf(n)) for (const v of f.values ?? []) add(f.id, v.id, 'Lựa chọn ' + said(v.name) + ' của mục ' + said(f.name))
+    if (n.kind === 'branch') for (const r of n.props.rows) for (const c of r.when) add(c.var, c.value, 'Rẽ nhánh ' + said(n.name))
+    if (n.kind === 'write') for (const f of n.props.fields) add('', f.value, 'Bước ' + said(n.name) + ', cột ' + said(f.column))
+  }
+  for (const t of g.tables) {
+    t.inputs.forEach((x, i) => { for (const r of t.rows) for (const v of quoted(r.cells[i])) add(x.var, v, 'Bảng ' + said(t.name)) })
+    t.outputs.forEach((o, i) => { for (const v of [...(o.values ?? []).map((x) => x.code), ...t.rows.flatMap((r) => quoted(r.out[i]))]) add(o.name, v, 'Bảng ' + said(t.name)) })
+  }
+  for (const p of g.process.workspace?.pages ?? []) for (const b of blocksOf(p.blocks)) for (const c of b.when ?? []) add(c.field, c.value, 'Trang ' + said(p.title))
+  return out
+}
+
+// All a person wrote, to read before it leaves: a name can sit in a condition as well as in a label.
+export function packageText(p: Package): string[] {
+  const made = new Set([...p.slots, ...p.registers, ...p.requirements].map((x) => x.id))
+  return unique([...writtenText(p), ...typedValues(p.graph).map((x) => x.value).filter((v) => !made.has(v))])
+}
+
+// What each group really gets to do, read from the graph. The name and the use written in the file are only its author's words.
+export function slotUses(graph: CanvasGraph, record?: string): Map<string, string[]> {
+  const uses = new Map<string, Set<string>>()
+  const same = (x: string) => x
+  rebind(graph, { group: (code, _, use) => { uses.set(code, (uses.get(code) ?? new Set()).add(use)); return code }, record, known: same, register: same, source: same, workflow: same })
+  return new Map([...uses].map(([code, all]) => [code, [...all]]))
 }
 
 // Tables made from the process key take the new one, so two installed copies do not share a decision.
@@ -169,13 +261,13 @@ function columnsOf(g: CanvasGraph, source: string): string[] {
   return unique([...read, ...written]).filter(Boolean).sort()
 }
 
-export function pack(graph: CanvasGraph, options: { id: string; version: string; registers?: PackageRegister[]; plugins?: { id: string; version: string }[] }): Package | Problems {
-  const { id, version, registers = [], plugins = [] } = options
+export function pack(graph: CanvasGraph, options: { id: string; version: string; registers?: PackageRegister[]; plugins?: { id: string; version: string }[]; groups?: string[] }): Package | Problems {
+  const { id, version, registers = [], plugins = [], groups: local = [] } = options
   if (graph.viewOnly) return { problems: ['Quy trình này chỉ xem được trên khung vẽ nên chưa chia sẻ được.'] }
   if (graph.imports?.unresolved.length) return { problems: ['Quy trình còn mục chưa chọn trong hệ thống này. Hãy chọn đủ trước khi chia sẻ.'] }
   if (!ID.test(id)) return { problems: ['Mã gói chỉ gồm chữ thường không dấu, số và gạch ngang.'] }
-  const taken = JSON.stringify(graph)
-  // Slot ids skip anything the graph already says, so a real group is never mistaken for a slot.
+  const taken = JSON.stringify([graph, local])
+  // Slot ids skip anything the graph or the organization already says, so a real group is never mistaken for a slot.
   const allocator = (prefix: string) => {
     const ids = new Map<string, string>()
     let n = 0
@@ -184,7 +276,7 @@ export function pack(graph: CanvasGraph, options: { id: string; version: string;
       return ids.get(value)!
     } }
   }
-  const [groups, books, views, flows] = ['nhom-', 'so-', 'nguon_', 'quy-trinh-'].map(allocator)
+  const [groups, books, views, flows, choices] = ['nhom-', 'so-', 'nguon_', 'quy-trinh-', 'lua-chon-'].map(allocator)
   const slots = new Map<string, Slot & { uses: string[] }>()
   const flowNames = new Map<string, string>()
   const problems: string[] = []
@@ -201,6 +293,7 @@ export function pack(graph: CanvasGraph, options: { id: string; version: string;
       return slot
     },
     known: (code) => groups.ids.get(code),
+    choice: (code) => (groups.ids.has(code) || local.includes(code) ? choices.of(code) : code),
     label: (code) => slots.get(groups.of(code))!.name,
     register(uuid) {
       if (!registers.some((r) => r.id === uuid)) problems.push('Chưa đọc được cấu trúc của một sổ dữ liệu mà ứng dụng dùng.')
@@ -214,7 +307,10 @@ export function pack(graph: CanvasGraph, options: { id: string; version: string;
       return slot
     },
   })
-  if (problems.length) return { problems: unique(problems) }
+  // A code typed as an ordinary value would name a group of this organization. Only its author knows what it stands for.
+  const codes = new Set([...groups.ids.keys(), ...local])
+  for (const { value, where } of typedValues(g)) if (codes.has(value)) problems.push(where + ' dùng mã nhóm “' + value + '” của tổ chức. Hãy đổi giá trị này trước khi chia sẻ.')
+  if (problems.length) return { problems: unique(problems).slice(0, 20) }
 
   rekey(g, graph.process.key, id)
   const { name, description, managers, starters, licence, congKhai, luuTru, workspace } = g.process
@@ -273,6 +369,19 @@ const parts = (v: Obj) => {
   return bad
 }
 
+function strangeBlocks(workspace: unknown): string[] {
+  const out: string[] = []
+  const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter(isObj) : [])
+  for (const page of list(isObj(workspace) ? workspace.pages : []).slice(0, LIMITS.pages)) {
+    const blocks = list(page.blocks).slice(0, LIMITS.blocks)
+    for (const b of blocks) {
+      if (!blockTypes.includes(b.type as Block['type'])) out.push('Trang “' + String(page.title).slice(0, 80) + '” có khối “' + String(b.type).slice(0, 40) + '” mà phiên bản này chưa hỗ trợ.')
+      if (blocks.length <= LIMITS.blocks) blocks.push(...list(b.children).slice(0, LIMITS.blocks))
+    }
+  }
+  return out
+}
+
 // Accepts the file's text or its parsed value. Every key must be known, and nothing local may be left.
 export function readPackage(input: unknown): Package | Problems {
   const refuse = (...problems: string[]): Problems => ({ problems: unique(problems).slice(0, 20) })
@@ -300,30 +409,38 @@ export function readPackage(input: unknown): Package | Problems {
   const declared = new Map([...p.slots.map((s): [string, string] => ['group:' + s.id, s.name]), ...p.registers.map((r): [string, string] => ['register:' + r.id, r.name]),
     ...links.map((r): [string, string] => [r.kind + ':' + r.id, r.name])])
   if (declared.size !== p.slots.length + p.registers.length + links.length) problems.push('Gói có hai mục trùng mã.')
+  const order = new Map([...declared.keys()].map((k, i) => [k, i + 1]))
+  const stand = (id: string) => { const k = 'register:' + id; if (!order.has(k)) order.set(k, order.size + 1); return placeholder(order.get(k)!) }
   const use = (kind: string, id: string) => {
     seen.add(kind + ':' + id)
     if (!declared.has(kind + ':' + id)) problems.push('Quy trình dùng “' + String(id).slice(0, 80) + '” nhưng gói không khai báo mục này.')
     return id
   }
   let g: CanvasGraph
+  let workspace: CanvasGraph['process']['workspace']
   try {
-    const strange = p.graph.process.workspace?.pages.flatMap((page) => blocksOf(page.blocks).filter((b) => !blockTypes.includes(b.type)).map((b) =>
-      'Trang “' + page.title + '” có khối “' + String(b.type).slice(0, 40) + '” mà phiên bản này chưa hỗ trợ.')) ?? []
-    if (strange.length) return refuse(...strange)
-    // Registers need a real identifier to pass the page check. This one is never stored.
+    // The size and the kind of every part come first: what follows goes over the graph many times.
+    const { workspace: pages, ...rest } = p.graph.process
+    const { findings } = checkGraphShape({ ...p.graph, process: rest })
+    if (findings.length) return refuse(...findings.map((f) => f.message))
+    if (Object.hasOwn(p.graph.process, 'workspace')) {
+      const strange = strangeBlocks(pages)
+      if (strange.length) return refuse(...strange)
+      // Registers need a real identifier to pass the page check. This one is never stored.
+      const real: unknown = JSON.parse(JSON.stringify(pages), function (this: object, k, x) { return (k === 'register' && typeof x === 'string' && (Object.hasOwn(this, 'type') || Object.hasOwn(this, 'code')) ? stand(x) : k === 'registers' && Array.isArray(x) ? x.map((id) => (typeof id === 'string' ? stand(id) : id)) : x) })
+      if (!isWorkspace(real)) {
+        const at = invalidPages(real)
+        return refuse(...(at.length ? at : ['Cấu hình trang trong gói không hợp lệ.']))
+      }
+    }
     g = rebind(p.graph, { group: (id) => use('group', id), known: (id) => (declared.has('group:' + id) ? id : undefined), source: (id) => use('source', id),
-      workflow: (id) => (id === p.id ? id : use('workflow', id)), register: (id) => placeholder([...declared.keys()].indexOf('register:' + use('register', id)) + 1) })
-    for (const n of g.nodes) if (n.kind === 'branch') for (const r of n.props.rows) for (const c of r.when) if (c.var === 'initiator' && typeof c.value === 'string')
-      problems.push('Rẽ nhánh “' + n.name + '” so sánh với tài khoản của một người. Hãy dùng nhóm hoặc một trường của biểu mẫu.')
-    for (const t of g.tables) t.inputs.forEach((x, i) => { if (x.var === 'initiator' && t.rows.some((r) => quoted(r.cells[i]).length))
-      problems.push('Bảng “' + t.name + '” so sánh với tài khoản của một người. Hãy dùng nhóm hoặc một trường của biểu mẫu.') })
+      workflow: (id) => (id === p.id ? id : use('workflow', id)), register: (id) => stand(use('register', id)) })
+    workspace = g.process.workspace
+    const accounts = accountVariables(p.graph)
+    for (const { variable, where } of typedValues(g)) if (accounts.has(variable)) problems.push(where + ' so sánh với tài khoản của một người. Hãy dùng nhóm hoặc một mục của biểu mẫu.')
   } catch { return refuse('Không đọc được quy trình trong gói.') }
-
-  // The page part has its own check, which allows deeper nesting than the graph around it.
-  const { workspace, ...process } = g.process
-  problems.push(...checkGraphShape({ ...g, process }).findings.map((f) => f.message))
-  if (Object.hasOwn(g.process, 'workspace') && !isWorkspace(workspace)) problems.push('Cấu hình trang trong gói không hợp lệ.')
   if (problems.length) return refuse(...problems)
+  const { process } = g
 
   if (process.key !== p.id || process.name !== p.name || process.description !== p.description) problems.push('Mã, tên hoặc mô tả của gói không khớp với quy trình bên trong.')
   if (process.keySource !== 'imported' || process.department || process.doc || g.viewOnly || g.imports || g.notes.length || g.dropped.length ||
@@ -358,7 +475,7 @@ export function openPackage(input: unknown): Package | Problems {
   }
   if (isSolution(v)) return pack(instantiate(v, 'quan-ly', 'nguoi-tao', v.steps.map((_, i) => 'buoc-' + (i + 1))), { id: v.id, version: v.version })
   const format = isObj(v) ? v.format : undefined
-  if (format === 'placetflow-application/1') return { problems: ['Gói này thuộc định dạng 1. Hãy mở gói bằng phần ứng dụng bản trước trên khung vẽ.'] }
+  if (format === 'placetflow-application/1') return { problems: ['Gói này thuộc định dạng 1. Hãy mở gói bằng nút “Ứng dụng bản trước” trên khung vẽ.'] }
   if (format === 'placetflow-application/2') return { problems: ['Gói định dạng 2 không hợp lệ. Kiểm tra mã, phiên bản, tên bước và danh sách trường.'] }
   return readPackage(input)
 }

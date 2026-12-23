@@ -46,7 +46,7 @@ Cách nhanh nhất là dựng ứng dụng trên khung vẽ, mở **Nạp / Xu�
 | --- | --- |
 | `id`, `version`, `name`, `description` | Mã viết thường nối bằng gạch ngang, phiên bản ba số, tên và mô tả |
 | `graph` | Quy trình: các bước, trường, nhánh và các trang trong `process.workspace` |
-| `slots` | Vị trí nhóm. Mọi chỗ trong `graph` cần một nhóm đều ghi mã vị trí, kèm `use` nói nhóm làm gì |
+| `slots` | Vị trí nhóm. Mọi chỗ trong `graph` cần một nhóm đều ghi mã vị trí, kèm tên và `use` để người đọc tệp dễ hiểu. Hub và màn hình cài đặt không tin `use`: việc nhóm được làm luôn đọc từ `graph` |
 | `registers` | Cấu trúc các sổ ứng dụng dùng, chỉ có cột, không có dòng dữ liệu |
 | `requirements` | Tiện ích kèm phiên bản, nguồn dữ liệu kèm cột và quy trình được nút trong trang mở tới |
 
@@ -64,11 +64,11 @@ node scripts/sdk/validate.mts docs/examples/nghi-phep/application.json docs/exam
 
 Lệnh chạy trên máy của bạn, không gửi gì đi, và dùng cùng bộ kiểm tra với PlacetFlow và Hub. Tệp đạt được tóm tắt theo trang, nhóm, sổ và tiện ích. Tệp lỗi được liệt kê chỗ cần sửa, kèm tên trang và khối nếu lỗi nằm ở đó. Lỗi cấu trúc được báo trước; sửa xong thì chạy lại để thấy các lỗi còn lại. Mã thoát là 0 khi mọi tệp đạt, 1 khi có tệp cần sửa và 2 khi gọi sai cách.
 
-JSON Schema bắt lỗi tên trường, kiểu và giới hạn ngay khi soạn. Lệnh trên còn kiểm tra những gì schema không diễn đạt được: vị trí nhóm có được khai báo và sử dụng, trang có trỏ tới trường và bước có thật, và nội dung có email, số điện thoại hay địa chỉ mạng. Công cụ không nhận ra tên người trong nhãn, nên hãy đọc lại toàn bộ chữ trước khi chia sẻ.
+JSON Schema bắt lỗi tên trường, kiểu và giới hạn ngay khi soạn. Lệnh trên còn kiểm tra những gì schema không diễn đạt được: vị trí nhóm có được khai báo và sử dụng, trang có trỏ tới trường và bước có thật, nội dung có email, số điện thoại, số tài khoản, khóa truy cập hay địa chỉ mạng, và phép so sánh với tài khoản của một người. Khi xuất từ khung vẽ, mã nhóm của tổ chức dùng làm mã lựa chọn được đổi thành mã trung tính, còn mã nằm trong điều kiện hay giá trị ghi cố định thì bị từ chối. Tệp viết tay không được kiểm tra chỗ này, vì tệp không cho biết tổ chức có những nhóm nào. Công cụ không nhận ra tên người trong nhãn, nên hãy đọc lại toàn bộ chữ trước khi chia sẻ.
 
 ## Xem trước
 
-Chạy Hub trên máy theo [hướng dẫn của Hub](../../hub/README.md) rồi đăng gói vào đó. Trang chi tiết của ứng dụng hiện sơ đồ, từng trang với các khối, vị trí nhóm, sổ và tiện ích cần có. Trang chi tiết của mẫu trang hiện bố cục các khối.
+Chạy Hub trên máy theo [hướng dẫn của Hub](../../hub/README.md) rồi đăng gói vào đó. Trang chi tiết của ứng dụng hiện sơ đồ, từng trang với các khối, việc mỗi vị trí nhóm được làm, những gì ứng dụng ghi, gửi ra ngoài hoặc xóa, sổ và tiện ích cần có. Trang chi tiết của mẫu trang hiện bố cục các khối.
 
 Để thử ứng dụng thật, bấm **Cài từ gói ứng dụng** ở màn hình bắt đầu của khung vẽ trên một máy chủ thử. Chọn `application.json`, chọn nhóm, tạo hoặc chọn sổ rồi mở bản nháp. Chưa có gì được xuất bản ở bước này. Bản nháp nằm trong trình duyệt cho tới khi bạn bấm **Lưu bản nháp**. Phần chưa nối, như nguồn dữ liệu hay tiện ích chưa cài, được liệt kê để làm tiếp trên khung vẽ.
 

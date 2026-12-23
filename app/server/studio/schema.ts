@@ -48,7 +48,7 @@ const block = (shared: boolean): Schema => {
   ] }
 }
 
-const fieldTypes = ['string', 'long', 'enum', 'file', ...DEVICE_KINDS]
+const fieldTypes = ['string', 'long', 'date', 'enum', 'file', ...DEVICE_KINDS]
 const formField = (kinds: string[], start: boolean): Schema => obj({ id: like(/^[a-zA-Z][a-zA-Z0-9_]*$/), name: text(200), type: one(kinds), required: bool }, {
   values: list(obj({ id: like(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/), name: text(200) }), 200, { minItems: 1 }), hint: text(200, { minLength: 1 }),
   ...(start && { meaning: one(MEANINGS), personal: { type: 'object' } }) })

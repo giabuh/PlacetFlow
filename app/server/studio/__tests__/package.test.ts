@@ -3,13 +3,13 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import type { CanvasField, CanvasGraph, StaffNode } from '../../canvas/types.ts'
+import type { BranchNode, CanvasCondition, CanvasField, CanvasGraph, CanvasTable, StaffNode } from '../../canvas/types.ts'
 import { importUnresolved, remapGraph } from '../../canvas/import.ts'
 import { packageToGraph } from '../../canvas/read.ts'
 import { graphToPackage } from '../../canvas/write.ts'
 import { checkGraphShape } from '../../canvas/shape.ts'
 import { flowOf, resolveApp } from '../app.ts'
-import { MAX_PACKAGE, pack, readPackage, unpack, type Package } from '../package.ts'
+import { MAX_PACKAGE, pack, readPackage, slotUses, unpack, type Package } from '../package.ts'
 import { instantiate } from '../solution.ts'
 import { templates } from '../templates.ts'
 import { plugins, purchase, REGISTER, registers, sources } from '../fixtures/purchase.ts'
@@ -82,7 +82,7 @@ test('codes a person picks in a form are groups when a step takes its group from
 
 test('the file names what the installer has to bring', () => {
   const p = packed(purchase())
-  assert.deepEqual(p.slots.find((s) => s.id === 'nhom-3'), { id: 'nhom-3', name: 'Người tạo hồ sơ 2', use: 'Tạo hồ sơ · Bước “Nhận hàng” · Xem trang “Bảng kho”' })
+  assert.deepEqual(p.slots.find((s) => s.id === 'nhom-3'), { id: 'nhom-3', name: 'Người tạo hồ sơ 2', use: 'Tạo hồ sơ · Xử lý bước “Nhận hàng” · Xem trang “Bảng kho”' })
   assert.deepEqual(p.registers, [{ ...registers[0], id: 'so-1' }])
   assert.deepEqual(p.requirements, [
     { id: 'mst-check', version: '1.4.0' },
@@ -203,4 +203,116 @@ test('the module loads where there is no Node', () => {
     'const log = console.log; delete globalThis.process; delete globalThis.Buffer; const m = await import(' + JSON.stringify(url) + '); log(typeof m.readPackage, "problems" in m.readPackage("{}"))'],
   { cwd: fileURLToPath(new URL('.', import.meta.url)), encoding: 'utf8' })
   assert.equal(out.trim(), 'function true')
+})
+
+test('a page setting that is not valid names its page and block', () => {
+  const pagesOf = (p: Package) => p.graph.process.workspace!.pages
+  const page = pagesOf(packed(purchase()))[1], block = page.blocks.findIndex((b) => !b.children)
+  const at = 'Trang “' + page.title + '”, khối “' + (page.blocks[block].title || page.blocks[block].id) + '”: thiết lập không hợp lệ.'
+  assert.deepEqual(problems(changed((p) => { pagesOf(p)[1].blocks[block].fields = { order: ['khong-hop-le'] } })), [at])
+  const nested = { id: 'ngoai', type: 'section', children: [{ id: 'trong', type: 'text', text: 'x', tone: 'do' }] }
+  assert.deepEqual(problems(changed((p) => { pagesOf(p)[1].blocks.push(nested as never) })), ['Trang “' + page.title + '”, khối “trong”: thiết lập không hợp lệ.'])
+  assert.deepEqual(problems(changed((p) => { pagesOf(p)[1].nav = 'co' as never })), ['Trang “' + page.title + '”: thiết lập không hợp lệ.'])
+  assert.deepEqual(problems(changed((p) => { p.graph.process.workspace!.open = 'tab' as never })), ['Cấu hình trang trong gói không hợp lệ.'])
+  let deep: unknown = { id: 'x', type: 'text' }
+  for (let i = 0; i < 5000; i++) deep = { id: 'x' + i, type: 'section', children: [deep] }
+  assert.equal(problems(changed((p) => { pagesOf(p)[1].blocks = [deep] as never })).length, 1)
+  assert.ok(problems(changed((p) => { pagesOf(p)[1].blocks = Array.from({ length: 5000 }, () => ({})) as never })).length <= 20)
+})
+
+const branch = (p: Pick<Package, 'graph'>) => p.graph.nodes.find((n) => n.id === 'gw1') as BranchNode
+const when = (...c: CanvasCondition[]) => [{ id: 'r1', when: c, reason: '' }]
+
+test('a small file cannot keep the reader busy', () => {
+  const timed = (text: string) => { const from = performance.now(); const out = problems(text); return { out, ms: performance.now() - from } }
+  // More rows and columns than a graph may have, each link one step further back.
+  const wide = changed((p) => {
+    const t = p.graph.tables[0]
+    t.inputs = Array.from({ length: 1200 }, (_, i) => ({ var: 'v' + i, type: 'string', label: 'x' }))
+    t.rows = Array.from({ length: 1200 }, (_, i) => ({ id: 'r' + i, cells: ['== v' + (1199 - i)], out: ['-'], note: '' }))
+    branch(p).props.rows = when(...Array.from({ length: 600 }, (_, i): CanvasCondition => ({ var: 'w' + (600 - i), op: '==', ref: 'w' + (599 - i) })), { var: 'capDuyet', op: '==', ref: 'w0' })
+  })
+  const refused = timed(JSON.stringify(wide))
+  assert.match(refused.out[0], /quá nhiều mục/)
+  assert.ok(refused.ms < 1000, refused.ms + ' ms')
+  // The longest chain inside every limit is still read.
+  const long = changed((p) => {
+    p.graph.tables.push(...Array.from({ length: 8 }, (_, k): CanvasTable => ({ key: 'x' + k, file: 'x' + k, fileId: 'x' + k, fileName: 'x', name: 'x', hit: 'FIRST', role: 'value',
+      inputs: Array.from({ length: 10 }, (_, i) => ({ var: 'c' + k + i, type: 'string', label: 'x' })), outputs: [{ name: 'o' + k, type: 'string', label: 'o' }],
+      rows: Array.from({ length: 200 }, (_, i) => ({ id: 'r' + i, cells: Array.from({ length: 10 }, (_, j) => '== c' + (7 - k) + (i * 7 + j + 1) % 10), out: ['"x"'], note: '' })) })))
+    branch(p).props.rows = Array.from({ length: 50 }, (_, r) => ({ id: 'r' + r, reason: '', when: Array.from({ length: 10 }, (_, i): CanvasCondition => (r + i ? { var: 'z' + (r * 10 + i), op: '==', ref: 'z' + (r * 10 + i - 1) } : { var: 'capDuyet', op: '==', ref: 'z0' })) })).reverse()
+  })
+  const read = timed(JSON.stringify(long))
+  assert.deepEqual(read.out, [])
+  assert.ok(read.ms < 1500, read.ms + ' ms')
+  // Blocks inside blocks, as text because nothing here can write that deep.
+  const deep = JSON.stringify(changed((p) => { p.graph.process.workspace!.pages[1].blocks = ['x'] as never })).replace('"blocks":["x"]', '"blocks":[' + '{"id":"x","type":"section","children":['.repeat(12000) + ']}'.repeat(12000) + ']')
+  const nested = timed(deep)
+  assert.ok(nested.out.length)
+  assert.ok(nested.ms < 1000, nested.ms + ' ms')
+})
+
+test('what a group gets to do is read from the graph, whatever the file says', () => {
+  const p = changed((x) => { for (const s of x.slots) Object.assign(s, { name: 'Người tạo hồ sơ', use: 'Tạo hồ sơ' }) })
+  assert.deepEqual(problems(p), [])
+  const uses = slotUses(p.graph)
+  assert.deepEqual(uses.get('nhom-1'), ['Quản lý ứng dụng'])
+  assert.deepEqual(uses.get('nhom-3'), ['Tạo hồ sơ', 'Xử lý bước “Nhận hàng”', 'Xem trang “Bảng kho”'])
+  // A group that only a rule table names, through the variable the approval takes its group from.
+  assert.deepEqual([...uses.values()].filter((u) => u.some((x) => x.startsWith('Duyệt bước'))), Array(2).fill(['Duyệt bước “Duyệt mua” khi được chọn theo “Cấp duyệt”']))
+  // A step cannot end our sentence and start another one.
+  const g = purchase()
+  g.nodes.find((n) => n.id === 'staff1')!.name = 'X” · Tạo hồ sơ “' + 'y'.repeat(150)
+  const fake = [...slotUses(g).get('canary-kho')!].find((u) => u.startsWith('Xử lý'))!
+  assert.deepEqual([fake.match(/[“”]/g)!.length, fake.length < 110], [2, true])
+})
+
+test('no comparison with an account leaves, in a branch or a rule table', () => {
+  const said = (edit: (g: CanvasGraph) => void) => { const g = purchase(); edit(g); const r = pack(g, { id: 'mua-hang', version: '1.0.0', registers, plugins }); return 'problems' in r ? r.problems.join('\n') : '' }
+  const compare = (v: string) => (g: CanvasGraph) => { branch({ graph: g }).props.rows = when({ var: v, op: '==', value: 'nguyen.van.a' }) }
+  for (const v of ['initiator', 'approval1_by', 'staff1_by', 'lastApprover', 'approvers', 'approvalTrail']) {
+    assert.match(said(compare(v)), /Cần giám đốc.*tài khoản/, v)
+    assert.match(said((g) => { g.tables[0].inputs[1] = { var: v, type: 'string', label: 'Người' }; g.tables[0].rows[1].cells[1] = '== "nguyen.van.a"' }), /Cấp duyệt.*tài khoản/, v)
+  }
+  // The same account under another name: compared with it, or passed on by a table.
+  assert.match(said((g) => { branch({ graph: g }).props.rows = when({ var: 'maNv', op: '==', ref: 'lastApprover' }, { var: 'maNv', op: '==', value: 'nguyen.van.a' }) }), /tài khoản/)
+  assert.match(said((g) => { g.tables[0].outputs.push({ name: 'nguoi', type: 'string', label: 'Người' }); g.tables[0].rows.forEach((r, i) => r.out.push(i ? 'initiator' : '"nguyen.van.a"')) }), /tài khoản/)
+  // By hand as well, which is what the Hub reads. Nothing to hide: an empty value, and a comparison between two steps.
+  assert.match(problems(changed((p) => compare('approval1_by')(p.graph))).join(), /tài khoản/)
+  assert.equal(said((g) => { branch({ graph: g }).props.rows = when({ var: 'lastApprover', op: '!=', value: '' }, { var: 'initiator', op: '!=', ref: 'approval1_by' }) }), '')
+})
+
+test('a group code used as an ordinary value does not leave', () => {
+  const g = purchase()
+  const choice = (g.nodes[0].props as { fields: CanvasField[] }).fields.at(-1)!
+  choice.values = [{ id: 'canary-kho', name: 'Kho' }, { id: 'khac', name: 'Khác' }]
+  branch({ graph: g }).props.rows = when({ var: 'ca', op: '==', value: 'canary-kho' })
+  g.process.workspace!.pages[1].blocks[0].when = [{ field: 'ca', op: 'eq', value: 'canary-kho' }]
+  // No step takes its group from this choice, so it gets a code of its own, the same in every place.
+  const p = packed(g)
+  assert.doesNotMatch(JSON.stringify(p), /canary/i)
+  const back = unpack(p, local)
+  assert.deepEqual(checkGraphShape(((x) => { delete x.process.workspace; return x })(structuredClone(back))).findings, [])
+  const id = (back.nodes[0].props as { fields: CanvasField[] }).fields.at(-1)!.values![0]
+  assert.equal(id.name, 'Kho')
+  assert.deepEqual([branch({ graph: back }).props.rows[0].when[0].value, back.process.workspace!.pages[1].blocks[0].when![0].value], [id.id, id.id])
+  // Two choices stay two when one group fills every position.
+  choice.values = [{ id: 'canary-kho', name: 'Kho' }, { id: 'canary-doi-a', name: 'Đội A' }]
+  const one = unpack(packed(g), { ...local, slots: Object.fromEntries(Object.keys(local.slots).map((s) => [s, 'mot-nhom'])) })
+  assert.equal(new Set((one.nodes[0].props as { fields: CanvasField[] }).fields.at(-1)!.values!.map((v) => v.id)).size, 2)
+  // In a free text or a fixed value nobody can tell what the code stands for: the place is named.
+  const why = (edit: (g: CanvasGraph) => void) => { const x = purchase(); edit(x); const r = pack(x, { id: 'mua-hang', version: '1.0.0', registers, plugins, groups: ['ke-toan', 'nhom-1'] }); return 'problems' in r ? r.problems.join('\n') : '' }
+  assert.equal(why(() => {}), '')
+  assert.equal(why((x) => { (x.nodes[0].props as { fields: CanvasField[] }).fields.at(-1)!.values![0].id = 'ke-toan' }), '')
+  assert.match(why((x) => { branch({ graph: x }).props.rows = when({ var: 'title', op: '==', value: 'ke-toan' }) }), /Rẽ nhánh “Cần giám đốc\?”.*ke-toan/)
+  assert.match(why((x) => { branch({ graph: x }).props.rows = when({ var: 'title', op: '==', value: 'canary-kho' }) }), /Rẽ nhánh/)
+  assert.match(why((x) => { (x.nodes.find((n) => n.id === 'write1')!.props as { fields: { value: string }[] }).fields[0].value = 'ke-toan' }), /cột “trang_thai”.*ke-toan/)
+})
+
+test('long names the application made itself are not taken for keys', () => {
+  const g = purchase()
+  const start = (g.nodes[0].props as { fields: CanvasField[] }).fields
+  start.push({ id: 'ngayNhanBanGiaoThietBiLan2TaiKhoTong', name: 'Lần 2', type: 'string', required: true }, { id: 'register', name: 'Sổ', type: 'string', required: true })
+  g.process.workspace!.pages[1].blocks[0].fields = { labels: { register: 'Sổ giấy' } }
+  assert.deepEqual(problems(packed(g, 'mua-hang-va-ban-giao-thiet-bi-phong')), [])
 })

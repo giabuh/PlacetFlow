@@ -10,7 +10,7 @@ const props = defineProps({ app: { type: Object as PropType<ApplicationView>, re
 const sel = ref(0)
 const tabs = ref<HTMLElement[]>([])
 const page = computed(() => props.app.pages[sel.value] ?? props.app.pages[0])
-const audience = computed(() => page.value.audience.map((id) => props.app.slots.find((s) => s.id === id)?.name ?? id).join(', '))
+const audience = computed(() => page.value.audience.map((id) => props.app.slots.find((s) => s.id === id)?.label ?? id).join(', '))
 watch(() => props.app, () => { sel.value = 0 })
 
 async function key(e: KeyboardEvent) {

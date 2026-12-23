@@ -4,6 +4,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, type PropType } from 'vue'
 import type { Package } from '../../../../../server/studio/package.ts'
+import { reviewPackage } from '../../../../../server/studio/effects.ts'
 import { types, type Field } from '../../../../../server/registers/model.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiBadge from '../../../ui/UiBadge.vue'
@@ -15,7 +16,7 @@ import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.ts'
 import { t } from '../../../core/terms.ts'
 import GroupPicker from '../forms/GroupPicker.vue'
-import { compareRegister, draftOf, emptyChoices, leftOver, linksOf, missingColumns, NEW, pagesOf, pluginStates, readApplication, stepsOf, suggestedRole, type Choices, type InstallBook } from '../model/app-install.ts'
+import { compareRegister, createdRegisters, draftOf, emptyChoices, leftOver, linksOf, missingColumns, NEW, pagesOf, pluginStates, readApplication, stepsOf, suggestedRole, type Choices, type InstallBook } from '../model/app-install.ts'
 import { roleChoices } from '../model/managers.ts'
 import type { PickedFile } from '../model/zip-read.ts'
 import type { CanvasCatalogRole, CanvasCatalogSource, CatalogPlugin } from '../model/types.ts'
@@ -42,8 +43,9 @@ const dragging = ref(false)
 const picker = ref<HTMLInputElement | null>(null)
 const heading = ref<HTMLElement | null>(null)
 const shared = ref('')
-// Registers this dialog created, by what they were created for.
-const created = ref<Record<string, InstallBook>>({})
+// Registers created here, also before the dialog was closed and opened again, as long as they are still in the list.
+const created = ref<Record<string, InstallBook>>(Object.fromEntries(Object.entries(createdRegisters).filter(([, b]) => props.registers.some((x) => x.id === b.id))))
+const agreed = ref<string[]>([])
 let reading = 0
 
 const roleList = computed(() => roleChoices(props.roles))
@@ -53,6 +55,9 @@ const hasLinks = computed(() => !!pkg.value && (pkg.value.registers.length + nee
 const steps = computed(() => ([{ id: 'file', name: 'Chọn tệp' }, { id: 'groups', name: 'Nhóm' }, ...(hasLinks.value ? [{ id: 'links', name: 'Dữ liệu' }] : []), { id: 'review', name: 'Xem lại' }] as { id: Step; name: string }[]))
 const at = computed(() => steps.value.findIndex((s) => s.id === step.value))
 const states = computed(() => (pkg.value ? pluginStates(pkg.value, props.plugins) : []))
+const review = computed(() => (pkg.value ? reviewPackage(pkg.value, { record: t('hoSo'), document: t('vanBan') }) : { slots: [], effects: [] }))
+const toAgree = computed(() => review.value.effects.filter((e) => e.ask))
+const does = computed(() => review.value.effects.filter((e) => !e.ask))
 const createdKey = (id: string) => { const r = pkg.value!.registers.find((x) => x.id === id)!; return JSON.stringify([pkg.value!.id, id, r.fields]) }
 const madeFor = (id: string) => created.value[createdKey(id)]
 const books = computed(() => [...props.registers, ...Object.values(created.value).filter((b) => !props.registers.some((x) => x.id === b.id))])
@@ -70,8 +75,9 @@ const ready = computed((): Record<Step, boolean> => ({
   file: !!pkg.value,
   groups: !!pkg.value?.slots.every((s) => choices.value.slots[s.id]),
   links: rows.value.every((r) => (r.choice === NEW ? !!(r.made || names.value[r.id]?.trim()) : !!r.choice && !r.check?.blocks.length)),
-  review: true,
+  review: toAgree.value.every((e) => agreed.value.includes(e.key)),
 }))
+const reused = computed(() => rows.value.flatMap((r) => (r.made ? [r.made.name] : [])))
 const allReady = computed(() => steps.value.every((s) => ready.value[s.id]))
 const later = computed(() => (pkg.value ? leftOver(pkg.value, choices.value, props.plugins) : []))
 const toCreate = computed(() => rows.value.filter((r) => r.choice === NEW && !r.made))
@@ -90,6 +96,7 @@ async function read(files: ArrayLike<PickedFile> | null | undefined) {
     choices.value = emptyChoices(p)
     names.value = Object.fromEntries(p.registers.map((r) => [r.id, r.name]))
     shared.value = ''
+    agreed.value = []
   } catch (e) {
     if (my !== reading) return
     pkg.value = null
@@ -131,12 +138,14 @@ async function install() {
         making = names.value[r.id].trim()
         book = await props.createRegister({ name: making, fields: r.fields.map((f) => ({ ...f })) })
         making = ''
-        created.value[createdKey(r.id)] = book
+        created.value[createdKey(r.id)] = createdRegisters[createdKey(r.id)] = book
         emit('registers')
       }
       ids[r.id] = book.id
     }
-    emit('install', draftOf(p, JSON.parse(JSON.stringify(choices.value)), ids))
+    const draft = draftOf(p, JSON.parse(JSON.stringify(choices.value)), ids)
+    for (const r of p.registers) delete createdRegisters[createdKey(r.id)]
+    emit('install', draft)
   } catch (e) {
     const message = (e as Error).message || 'Lỗi không rõ'
     errors.value = [making ? `Chưa tạo được sổ “${making}”: ${message}` : message]
@@ -162,7 +171,7 @@ const h = 'text-title font-semibold outline-none'
   <component :is="inline ? 'div' : UiDialog" v-bind="inline ? {} : dialog()">
     <UiFormSteps v-if="pkg" :steps="steps" :current="step" @select="go($event as Step)" />
     <UiAlert v-if="errors.length" tone="error" role="alert"><p v-for="e in errors" :key="e" class="wrap-anywhere">{{ e }}</p></UiAlert>
-    <UiAlert v-if="Object.keys(created).length">Đã tạo sổ: {{ Object.values(created).map((b) => b.name).join(', ') }}. Khi thử lại, sổ này được dùng tiếp.</UiAlert>
+    <UiAlert v-if="reused.length">Đã tạo sổ: {{ reused.join(', ') }}. Chọn “Dùng sổ vừa tạo” ở bước Dữ liệu để dùng tiếp, không tạo thêm sổ.</UiAlert>
 
     <section v-if="step === 'file'" class="flex min-w-0 flex-col gap-4">
       <p ref="heading" tabindex="-1" data-autofocus class="text-body text-slate outline-none">Chọn ứng dụng tải từ Hub hoặc do đồng nghiệp gửi. Bạn xem nội dung và chọn nhóm trước khi tạo bản nháp.</p>
@@ -182,7 +191,7 @@ const h = 'text-title font-semibold outline-none'
         <dl class="grid gap-x-7 gap-y-3 text-body md:grid-cols-2">
           <div><dt class="font-medium">Các bước</dt><dd class="text-slate wrap-anywhere">{{ stepsOf(pkg).map((s) => s.name).join(', ') }}</dd></div>
           <div><dt class="font-medium">Các trang</dt><dd class="text-slate wrap-anywhere">{{ pagesOf(pkg).map((p) => p.title).join(', ') }}</dd></div>
-          <div><dt class="font-medium">Nhóm cần chọn</dt><dd class="text-slate wrap-anywhere">{{ pkg.slots.map((s) => s.name).join(', ') }}</dd></div>
+          <div><dt class="font-medium">Nhóm cần chọn</dt><dd class="text-slate wrap-anywhere">{{ review.slots.map((s) => s.label).join(', ') }}</dd></div>
           <div v-if="pkg.registers.length"><dt class="font-medium">Sổ dữ liệu</dt><dd class="text-slate wrap-anywhere">{{ pkg.registers.map((r) => r.name).join(', ') }}</dd></div>
         </dl>
         <div v-if="states.length" class="flex flex-col gap-1.5">
@@ -199,6 +208,7 @@ const h = 'text-title font-semibold outline-none'
 
     <section v-else-if="step === 'groups' && pkg" class="flex min-w-0 flex-col gap-4">
       <h4 ref="heading" tabindex="-1" :class="h">Chọn nhóm của bạn cho từng vị trí</h4>
+      <p class="text-small text-slate">Tên trong ngoặc kép do người làm gói đặt. Dòng ngay dưới là việc nhóm được làm, đọc từ {{ t('quyTrinh') }}.</p>
       <UiAlert v-if="!roleList.length" tone="wait">Tổ chức chưa có nhóm nào để giao việc. Hãy tạo nhóm trước rồi cài lại.</UiAlert>
       <template v-else>
         <div v-if="pkg.slots.length > 1" class="flex flex-col gap-2 rounded-button bg-paper p-3">
@@ -206,9 +216,9 @@ const h = 'text-title font-semibold outline-none'
           <div><UiButton id="install-fill" size="sm" :disabled="!shared" @click="fillEmpty">Dùng cho các vị trí còn trống</UiButton></div>
         </div>
         <div class="grid min-w-0 items-start gap-x-7 gap-y-4 md:grid-cols-2">
-          <div v-for="s in pkg.slots" :key="s.id" class="flex min-w-0 flex-col gap-1">
-            <GroupPicker single :id-prefix="`install-slot-${s.id}`" :legend="s.name" :choices="roleList" :model-value="list(choices.slots[s.id])" @change="choices.slots[s.id] = $event[0] ?? ''" />
-            <p class="text-small text-fog wrap-anywhere">{{ s.use }}</p>
+          <div v-for="s in review.slots" :key="s.id" class="flex min-w-0 flex-col gap-1">
+            <GroupPicker single :id-prefix="`install-slot-${s.id}`" :legend="s.label" :choices="roleList" :model-value="list(choices.slots[s.id])" @change="choices.slots[s.id] = $event[0] ?? ''" />
+            <ul class="flex flex-col text-small text-slate"><li v-for="u in s.uses" :key="u" class="wrap-anywhere">{{ u }}</li></ul>
             <div v-if="!choices.slots[s.id] && suggestedRole(s.name, roleList)"><UiButton :id="`install-suggest-${s.id}`" size="sm" variant="link" @click="choices.slots[s.id] = suggestedRole(s.name, roleList)!.ma">Dùng nhóm cùng tên “{{ suggestedRole(s.name, roleList)!.ten }}”</UiButton></div>
           </div>
         </div>
@@ -248,11 +258,21 @@ const h = 'text-title font-semibold outline-none'
 
     <section v-else-if="pkg" class="flex min-w-0 flex-col gap-4">
       <h4 ref="heading" tabindex="-1" :class="h">Kiểm tra trước khi tạo bản nháp</h4>
+      <UiAlert v-if="toAgree.length" tone="wait">
+        <p class="font-medium">Đánh dấu từng dòng để xác nhận bạn đồng ý:</p>
+        <label v-for="(e, i) in toAgree" :key="e.key" class="mt-1.5 flex items-start gap-2 text-body">
+          <input :id="`install-agree-${i}`" v-model="agreed" type="checkbox" class="mt-1 shrink-0" :value="e.key" /><span class="min-w-0 wrap-anywhere">{{ e.text }}</span>
+        </label>
+      </UiAlert>
       <dl class="grid gap-x-7 gap-y-3 text-body md:grid-cols-2">
-        <div v-for="s in pkg.slots" :key="s.id"><dt class="font-medium wrap-anywhere">{{ s.name }}</dt><dd class="text-slate wrap-anywhere">{{ roleName(choices.slots[s.id]) }}</dd></div>
+        <div v-for="s in review.slots" :key="s.id"><dt class="font-medium wrap-anywhere">{{ roleName(choices.slots[s.id]) }}</dt><dd v-for="u in s.uses" :key="u" class="text-slate wrap-anywhere">{{ u }}</dd></div>
         <div v-for="r in rows" :key="r.id"><dt class="font-medium wrap-anywhere">Sổ “{{ r.name }}”</dt>
           <dd class="text-slate wrap-anywhere">{{ r.choice === NEW ? (r.made ? `Dùng sổ vừa tạo “${r.made.name}”` : `Tạo sổ mới “${names[r.id].trim()}”`) : `Dùng sổ “${books.find((b) => b.id === r.choice)?.name}”` }}</dd></div>
       </dl>
+      <div v-if="does.length" class="flex flex-col gap-1.5">
+        <h5 class="text-body font-medium">Khi chạy, ứng dụng này</h5>
+        <ul class="list-disc pl-5 text-body"><li v-for="e in does" :key="e.key" class="wrap-anywhere">{{ e.text }}</li></ul>
+      </div>
       <div v-if="later.length" class="flex flex-col gap-1.5">
         <h5 class="text-body font-medium">Làm tiếp trên khung vẽ</h5>
         <ul class="list-disc pl-5 text-body"><li v-for="x in later" :key="x.what + x.why" class="wrap-anywhere">{{ x.what }}: {{ x.why }}</li></ul>

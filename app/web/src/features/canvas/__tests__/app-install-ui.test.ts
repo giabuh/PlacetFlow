@@ -62,7 +62,50 @@ test('an application without data needs a file, groups and a review', async () =
   assert.equal(drafts.length, 0)
   await page.click('install-next')
   assert.equal(drafts.length, 1)
-  assert.deepEqual([drafts[0].process.key, drafts[0].process.keySource, drafts[0].process.managers], ['nghi-phep', 'name', ['kho']])
+  assert.deepEqual([drafts[0].process.key, drafts[0].process.keySource, drafts[0].process.managers], ['pfapp-moi', 'imported', ['kho']])
+})
+
+test('a group is described by what the graph gives it, not by what the file says', async () => {
+  const { page, choose, fill } = await open()
+  const lying = structuredClone(packages[1])
+  for (const s of lying.slots) Object.assign(s, { name: 'Người tạo hồ sơ', use: 'Chỉ xem' })
+  await choose(lying)
+  await page.click('install-next')
+  for (const s of ['“Người tạo hồ sơ”', 'Tên trong ngoặc kép do người làm gói đặt', 'Duyệt bước “Duyệt đơn”', 'Quản lý ứng dụng']) assert.ok(page.text.includes(s), s)
+  assert.ok(!page.text.includes('Chỉ xem'))
+  await fill()
+  await page.click('install-next')
+  assert.ok(page.text.includes('Duyệt bước “Duyệt đơn”'))
+})
+
+test('public access and deletion wait for a tick of their own, again for every file', async () => {
+  const g = purchase()
+  Object.assign(g.process, { starters: null, luuTru: 30, congKhai: { ma: 'mua-hang', tienTo: 'A', gioMo: '07:30', gioDong: '17:00', tranTuXa: 100, xenKe: 2 } })
+  g.process.workspace = undefined
+  delete g.process.workspace
+  const risky = pack(g, { id: 'mua-hang', version: '1.0.0', plugins, registers })
+  assert.ok(!('problems' in risky), JSON.stringify(risky))
+  const { page, drafts, choose, fill } = await open()
+  const reach = async () => { await choose(risky); await page.click('install-next'); await fill(); await page.click('install-next'); await page.click('install-next') }
+  const tick = async (i: number, on = true) => {
+    const el = page.need('install-agree-' + i);
+    (el.props['onUpdate:modelValue'] as (v: string[]) => void)(on ? [...ticked, el.props.value as string] : ticked.filter((x) => x !== el.props.value))
+    ticked = on ? [...ticked, el.props.value as string] : ticked.filter((x) => x !== el.props.value)
+    await page.settle()
+  }
+  let ticked: string[] = []
+  await reach()
+  for (const s of ['Mọi người có tài khoản đều tạo được', 'mà không cần đăng nhập', 'bị xóa hẳn sau 30 ngày', 'thêm dòng vào “Nguồn dữ liệu 2”', 'tiện ích “mst-check”']) assert.ok(page.text.includes(s), s)
+  assert.ok(disabled(page.need('install-next')))
+  await tick(0)
+  assert.ok(disabled(page.need('install-next')))
+  await tick(1)
+  assert.ok(!disabled(page.need('install-next')))
+  for (let i = 0; i < 3; i++) await page.click('install-back')
+  ticked = []
+  await reach()
+  assert.ok(disabled(page.need('install-next')))
+  assert.equal(drafts.length, 0)
 })
 
 test('a bad file explains itself and leaves nothing behind', async () => {
@@ -137,4 +180,34 @@ test('an existing register that does not fit is explained and stops the step', a
   assert.ok(disabled(page.need('install-next')))
   await select('install-reg-so-1', 'Vật tư')
   assert.ok(!disabled(page.need('install-next')))
+})
+
+test('a register created before the dialog was closed is named and offered when it opens again', async () => {
+  const sent: string[] = []
+  const book = { id: REGISTER, name: 'Vật tư của tôi', fields: registers[0].fields, parent: null, manage: true }
+  const create = (fail: boolean) => async (body: { name: string }) => {
+    sent.push(body.name)
+    if (body.name === 'Nhà cung cấp' && fail) throw Object.assign(new Error('Không có quyền'), { status: 403 })
+    return body.name === 'Nhà cung cấp' ? { ...book, id: OTHER, name: body.name } : book
+  }
+  const run = async (d: Awaited<ReturnType<typeof open>>, first: string) => {
+    await d.choose(shared)
+    await d.page.click('install-next')
+    await d.fill()
+    await d.page.click('install-next')
+    await d.select('install-reg-so-1', first)
+    await d.select('install-reg-so-2', 'Tạo sổ mới')
+    await d.page.click('install-next')
+    await d.page.click('install-next')
+    await d.page.settle()
+  }
+  await run(await open({ createRegister: create(true) }), 'Tạo sổ mới')
+  const again = await open({ createRegister: create(false), registers: [book] })
+  await run(again, 'Dùng sổ vừa tạo')
+  assert.deepEqual(sent, ['Danh mục vật tư', 'Nhà cung cấp', 'Nhà cung cấp'])
+  assert.deepEqual(again.drafts[0].process.workspace!.registers, [REGISTER, OTHER])
+  // Installed now, so the next copy starts from nothing. One that is no longer in the list is not offered either.
+  const next = await open({ registers: [book] })
+  await next.choose(shared)
+  assert.ok(!next.page.text.includes('Đã tạo sổ'))
 })

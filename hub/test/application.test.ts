@@ -8,7 +8,8 @@ import { board } from '../../app/server/studio/fixtures/layout.ts'
 import { packages } from '../../app/server/studio/templates.ts'
 import type { PackDetailResponse, UploadCheckResponse } from '../src/worker/types.ts'
 import { call, login, makeEnv, mstText } from './helpers.ts'
-import { checkPack } from '../src/worker/rules.ts'
+import { reviewPackage } from '../../app/server/studio/effects.ts'
+import { applicationView, checkPack } from '../src/worker/rules.ts'
 
 const fixture = (name: string) => readFileSync(new URL('../../app/server/studio/enrollment/fixtures/' + name + '.json', import.meta.url), 'utf8')
 const preview = (name: string, version = '1.0.0') => checkPack({ slug: 'ghi-danh', version,
@@ -133,6 +134,20 @@ test('a full application shows its diagram, needs and description, and is stored
   for (const p of packages) assert.deepEqual(inspect(p, p.id).problems, [])
 })
 
+test('the Hub shows what a group gets to do and what the application does, not what the file says', () => {
+  const lying = structuredClone(shared)
+  for (const s of lying.slots) Object.assign(s, { name: 'Người tạo hồ sơ', use: 'Tạo hồ sơ' })
+  Object.assign(lying.graph.process, { luuTru: 1, starters: null })
+  // Without its starters one position is no longer used.
+  lying.slots = lying.slots.filter((s) => s.id !== 'nhom-2')
+  const r = inspect(lying)
+  assert.deepEqual(r.problems, [])
+  const view = applicationView(JSON.parse(r.content))!
+  assert.ok(view.slots.some((s) => s.uses.some((u) => u.startsWith('Duyệt bước “Duyệt mua”'))))
+  assert.deepEqual(view.effects.filter((e) => e.ask).map((e) => e.code), ['deletes'])
+  assert.ok(view.effects.some((e) => e.code === 'open-start'))
+})
+
 test('an application the hub cannot vouch for is refused with a reason', () => {
   assert.match(inspect({ ...shared, format: 'placetflow-application/4' }).problems[0], /mới hơn/)
   assert.match(inspect({ ...shared, slots: [...shared.slots, shared.slots[0]] }).problems.join(), /trùng/)
@@ -159,7 +174,8 @@ test('the page of an application lists its pages, groups, registers and links, f
   assert.deepEqual(detail.needs, [{ id: 'mst-check', minVersion: '1.4.0', onHub: false }])
   const app = detail.application!
   assert.deepEqual(app.pages.map((p) => [p.title, p.generated]).filter(([, generated]) => !generated), [['Nhận hàng', false], ['Bảng kho', false]])
-  assert.deepEqual(app.slots, shared.slots)
+  assert.deepEqual({ slots: app.slots, effects: app.effects }, reviewPackage(shared), 'the Hub and the installer say the same')
+  assert.deepEqual(app.effects.map((e) => e.code), ['record', 'plugin', 'writes'])
   assert.deepEqual(app.registers, shared.registers)
   assert.deepEqual(app.links.map((l) => l.kind), ['source', 'source', 'workflow'])
   const form = app.pages.find((p) => p.kind === 'create')!.blocks[0]

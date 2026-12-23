@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Installing a shared application: what the file needs, what this organization has, and the draft that comes out. Nothing here
 // talks to the server; the dialog creates the registers.
-import { deriveKey } from '../../../../../server/canvas/model.ts'
 import { checkRecordLink } from '../../../../../server/registers/link.ts'
 import { fold, types, type Book, type Field } from '../../../../../server/registers/model.ts'
 import { flowOf, resolveApp } from '../../../../../server/studio/app.ts'
 import { openPackage, unpack, type LinkRequirement, type Package, type PluginRequirement } from '../../../../../server/studio/package.ts'
-import { rekey } from '../../../../../server/studio/rekey.ts'
+import { asApp } from './app-release.ts'
 import { readZip, type PickedFile } from './zip-read.ts'
 import type { CanvasCatalogRole, CanvasCatalogSource, CanvasGraph, CatalogPlugin } from './types.ts'
 
@@ -93,9 +92,10 @@ export function leftOver(p: Package, c: Choices, installed: CatalogPlugin[]): To
 }
 
 const filled = (map: Record<string, string>) => Object.fromEntries(Object.entries(map).filter(([, v]) => v))
-// registers: real ids, once every new register exists. The draft follows its own name, as a template does, so installing a
-// second time never takes over the first; a button that starts the same application follows along.
-export function draftOf(p: Package, c: Choices, registers: Record<string, string>): CanvasGraph {
-  const key = deriveKey({ ...p.graph, process: { ...p.graph.process, keySource: 'name' } })
-  return rekey(unpack(p, { slots: c.slots, registers, sources: filled(c.sources), workflows: filled(c.workflows) }), key, 'name')
-}
+// registers: real ids, once every new register exists. The draft has the stand-in key of an application not saved yet, set before the
+// links are filled: a button to a real process keeps it whatever that process is called, and one to the application itself follows along.
+export const draftOf = (p: Package, c: Choices, registers: Record<string, string>): CanvasGraph =>
+  unpack({ ...p, graph: asApp(p.graph) }, { slots: c.slots, registers, sources: filled(c.sources), workflows: filled(c.workflows) })
+
+// Registers created for a package that is not installed yet, by what they were created for. Closing the dialog does not undo them.
+export const createdRegisters: Record<string, InstallBook> = {}

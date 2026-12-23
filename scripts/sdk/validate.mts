@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { flowOf, resolveApp } from '../../app/server/studio/app.ts'
 import { manifestProblem } from '../../app/server/studio/enrollment/manifest.ts'
+import { reviewPackage } from '../../app/server/studio/effects.ts'
 import { openPackage } from '../../app/server/studio/package.ts'
 import { resource } from '../../app/server/studio/resource.ts'
 
@@ -30,8 +31,9 @@ function check(text: string): { problems: string[]; summary: string[] } {
   const pkg = openPackage(text)
   if ('problems' in pkg) return { problems: pkg.problems, summary: [] }
   const { pages } = resolveApp(flowOf(pkg.graph), pkg.graph.process.workspace)
+  const { slots, effects } = reviewPackage(pkg)
   const line = (label: string, items: string[]) => (items.length ? [label + ': ' + items.join(', ')] : [])
-  return { problems: [], summary: ['Ứng dụng: ' + pkg.name + ' ' + pkg.version, ...line('Trang', pages.map((p) => p.title)), ...line('Nhóm cần chọn', pkg.slots.map((s) => s.name)),
+  return { problems: [], summary: ['Ứng dụng: ' + pkg.name + ' ' + pkg.version, ...line('Trang', pages.map((p) => p.title)), ...slots.map((s) => 'Nhóm ' + s.label + ': ' + s.uses.join(', ')), ...effects.map((e) => (e.ask ? 'Cần đồng ý: ' : 'Khi chạy: ') + e.text),
     ...line('Sổ dữ liệu', pkg.registers.map((r) => r.name)), ...line('Cần có', pkg.requirements.map((r) => (r.kind === undefined ? [r.id, r.operation, r.version].filter(Boolean).join(' ') : r.name)))] }
 }
 
