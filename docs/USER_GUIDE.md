@@ -69,23 +69,25 @@ Việc điền thêm thông tin thì điền xong và bấm nút ở cuối tran
 ## Duyệt hồ sơ
 
 1. Mở **Việc cần làm**. Việc chờ lâu nhất đứng đầu; ai nhắc bạn thì lời nhắc hiện ngay trên việc đó. Có việc mới trong lúc bạn đang xem thì trang hiện nút báo số việc mới; bấm để xem.
-2. Bấm một hồ sơ. Đọc phần **Cần xem trước khi quyết định** trước: ba điểm nặng nhất và dòng ngân sách; bấm **Xem thêm … điểm** để đọc phần còn lại. Rồi đọc nội dung và **Dữ liệu đối chiếu**. Dòng **Chưa có** cho biết người gửi để trống mục nào. Bấm **Căn cứ** để biết một dòng lấy từ đâu.
+2. Bấm một hồ sơ. Đọc phần **Cần xem trước khi quyết định** trước: phần này chỉ nêu điều nặng, như quy tắc không đạt, giấy tờ còn thiếu, cảnh báo lớn. Nội dung đề nghị nằm ngay dưới, rồi đến **Điểm khác nên biết** (có dòng ngân sách) và **Dữ liệu đối chiếu**. Sổ dữ liệu của đơn vị người gửi mà bạn xem được hiện thành một dòng dưới nội dung. Bấm **Căn cứ** để biết một dòng lấy từ đâu.
 3. Bấm một trong ba nút:
    - **Duyệt**;
    - **Yêu cầu bổ sung**: ghi người gửi cần bổ sung gì. Khi có AI, **Soạn giúp tôi** viết nháp câu này;
    - **Từ chối**: phải ghi lý do. Người gửi sẽ đọc lý do này.
 
-Quyết định được ghi lại và không rút lại được. Bạn không tự duyệt được đề nghị do chính mình gửi. Quyết định xong, trang cho biết hồ sơ đi tiếp tới ai; **Mở việc tiếp theo** mở hồ sơ chờ lâu nhất.
+Quyết định được ghi lại và không rút lại được. Bạn không tự duyệt được đề nghị do chính mình gửi. Quyết định xong, trang cho biết hồ sơ đi tiếp tới ai và tự cập nhật khi văn bản được cấp; **Mở việc tiếp theo** mở hồ sơ chờ lâu nhất.
 
-**Câu gợi ý ở đầu trang:** "Cần xem kỹ" nghĩa là có điểm nặng phải đọc trước, hệ thống không gợi ý duyệt. "Nên yêu cầu bổ sung" nghĩa là nên hỏi lại người gửi.
+**Đọc lại lý do mình đã ghi:** mở lại hồ sơ; ý kiến và lý do duyệt ngoại lệ của bạn nằm ở **Các bước**. Lý do duyệt ngoại lệ cũng được in trên văn bản nên người gửi đọc được. Hồ sơ quay lại sau khi bạn đã duyệt thì dòng đầu ghi bạn duyệt lúc nào và vì sao nó quay lại.
+
+**Câu gợi ý ở đầu trang:** "Cần xem kỹ" nghĩa là có điểm nặng phải đọc trước, hệ thống không gợi ý duyệt. "Nên yêu cầu bổ sung" nghĩa là nên hỏi lại người gửi. "Xem lại …" chỉ nhắc bạn nhìn kỹ một chỗ, không khuyên duyệt hay từ chối.
 
 **Nhận xét trên hồ sơ** có bốn mức: Không thấy vấn đề, Cần xem kỹ, Không đủ điều kiện, Chưa có nhận xét. Nhận xét do quy tắc hoặc AI đưa ra để bạn tham khảo; người quyết định là bạn. Chưa bật AI thì quy tắc vẫn kiểm tra hồ sơ.
 
-**Hồ sơ chi tiền** cho biết ngân sách của đơn vị sẽ dùng đến đâu nếu bạn duyệt, giá so với những lần mua trước và những dấu hiệu cần kiểm tra. "Chưa tính … bạn vừa duyệt" là khoản bạn mới duyệt mà số ngân sách chưa kịp cộng. Người gửi không thấy phần này.
+**Hồ sơ chi tiền** cho biết ngân sách của đơn vị sẽ dùng đến đâu nếu bạn duyệt, giá so với những lần mua trước và những dấu hiệu cần kiểm tra. "Chưa tính … bạn vừa duyệt" là khoản bạn mới duyệt mà số ngân sách chưa kịp cộng. Dòng ngân sách màu cam khi sẽ dùng từ 90% hạn mức, màu đỏ khi vượt. Cảnh báo có thể nêu một đề nghị khác đang chờ trên cùng ngân sách và ai đang xem; bạn không mở được thì hỏi nhóm đó. Người gửi không thấy phần này.
 
 **Duyệt nhiều hồ sơ cùng lúc:** bấm **Duyệt nhiều hồ sơ**, bỏ chọn hồ sơ bạn muốn xem riêng, rồi bấm **Duyệt … hồ sơ**. Chỉ những hồ sơ đã đạt kiểm tra và ảnh hưởng không lớn mới có trong danh sách. Hệ thống cộng dồn ngân sách của các hồ sơ vừa duyệt; hồ sơ nào làm mức dùng lên từ 90% trở lên được để lại cho bạn xem riêng.
 
-**Đã xử lý** xếp theo lúc bạn quyết định, mới nhất ở trên; bấm **Xem thêm hồ sơ cũ hơn** để đọc tiếp.
+**Đã xử lý** xếp theo lúc bạn quyết định, mới nhất ở trên. Tìm theo tên hồ sơ, người gửi, hoặc lọc theo quyết định của bạn; bấm **Xem thêm hồ sơ cũ hơn** để đọc tiếp.
 
 ## Theo dõi tiến độ
 
@@ -96,7 +98,7 @@ Trang này có cho ban giám đốc, người quản trị quy trình và ngư�
 
 **Tổng quan** mở đầu bằng **Cần bạn xử lý**: việc gấp nhất đứng đầu và đã mở sẵn, kèm nút như **Nhắc người duyệt** hoặc **Giao người khác**. Lời nhắc hiện trên việc của người được nhắc, mỗi người một lần mỗi ngày cho một bước. Hồ sơ không giao được cho chính người đã gửi nó; muốn đổi người làm thay thì bấm **Đổi người**, người trước không còn thấy hồ sơ đó. Phần **Số liệu** ở dưới tính theo 7, 30 hoặc 90 ngày; bấm một con số để xem danh sách làm nên nó.
 
-**Nhật ký quyết định** (ban giám đốc, quản trị quy trình) ghi ai đã quyết định gì, lúc nào và đã thấy gì lúc đó. Mỗi dòng có số tiền; mức ảnh hưởng cao có kèm lý do ngắn. Tìm theo nội dung, người quyết định hoặc ngày. Dòng "Bản ghi còn nguyên, chưa ai sửa từ lúc quyết định" nghĩa là nội dung chưa bị thay đổi; nó không nói quyết định đúng hay sai. Bấm **In tờ căn cứ** để in một bản ghi.
+**Nhật ký quyết định** (ban giám đốc, quản trị quy trình) ghi ai đã quyết định gì, lúc nào và đã thấy gì lúc đó. Mỗi dòng có số tiền; mức ảnh hưởng cao có kèm lý do ngắn. Mở một dòng để đọc ý kiến, quy tắc không đạt và lý do duyệt ngoại lệ; quyết định cũ hơn có thể không lưu các mục này. Trên điện thoại, bấm **Lọc** để mở các bộ lọc. Tìm theo nội dung, người quyết định hoặc ngày. Dòng "Bản ghi còn nguyên, chưa ai sửa từ lúc quyết định" nghĩa là nội dung chưa bị thay đổi; nó không nói quyết định đúng hay sai. Bấm **In tờ căn cứ** để in một bản ghi.
 
 **Dữ liệu tổ chức** (ban giám đốc, quản trị quy trình): ở tab **Tra cứu tổ chức**, gõ tên đơn vị, người hoặc nhà cung cấp để mở trang của mục đó và xem mọi thứ liên quan. Ô **Xem tại ngày** cho xem tổ chức như vào một ngày đã qua. Tab **Thiết bị** chỉ hiện khi có thiết bị gửi số đo.
 
@@ -118,7 +120,7 @@ Trang này có cho ban giám đốc, người quản trị quy trình và ngư�
 
 ## Sổ dữ liệu
 
-Sổ dữ liệu giữ những thứ bạn tra cứu nhiều lần: thiết bị, khách hàng, hợp đồng. Quản trị quy trình và trưởng đơn vị tạo được sổ; sổ của trưởng đơn vị chỉ chia sẻ được trong nhóm mình phụ trách.
+Sổ dữ liệu giữ những thứ bạn tra cứu nhiều lần: thiết bị, khách hàng, hợp đồng. Quản trị quy trình và trưởng đơn vị tạo được sổ; người tạo sổ quyết định ai được xem.
 
 **Tạo sổ từ Excel:**
 
@@ -126,11 +128,11 @@ Sổ dữ liệu giữ những thứ bạn tra cứu nhiều lần: thiết bị
 2. Chép bảng trong Excel, cả hàng tên cột, và dán vào. Mỗi lần tối đa 500 dòng. Bấm **Tiếp tục**.
 3. Xem lại loại của từng cột, chọn cột dùng làm mã, đặt tên sổ, rồi bấm **Tạo sổ với … dòng**.
 
-**Dùng sổ:** **Thêm dòng** thêm một dòng; **Nhập từ Excel** thêm nhiều dòng; **Chia sẻ** chọn ai được xem và ai được sửa. Nút **⋯** có **Sửa cột**, **Nhắc đến hạn**, **Lịch sử thay đổi** và **Ngừng dùng sổ**. Muốn bỏ một cột đang có dữ liệu, hãy ẩn cột đó; dữ liệu vẫn còn.
+**Dùng sổ:** **Thêm dòng** thêm một dòng; **Nhập từ Excel** thêm nhiều dòng; **Chia sẻ** chọn ai được xem và ai được sửa: trưởng đơn vị cho mọi người trong đơn vị mình xem hoặc sửa được, nhóm khác chỉ xem được. Ai rời đơn vị thì không còn thấy sổ. Nút **⋯** có **Sửa cột**, **Nhắc đến hạn**, **Lịch sử thay đổi** và **Ngừng dùng sổ**. Muốn bỏ một cột đang có dữ liệu, hãy ẩn cột đó; dữ liệu vẫn còn.
 
 **Khi nhập từ Excel:** số viết "1,200" được đọc là 1,2 và bảng xem trước nhắc ở dòng đó; nếu ý bạn là một nghìn hai trăm, hãy viết 1.200. Tên cột có dấu khác nhau (Lương, Lượng) không được tự ghép; hãy chọn cột tương ứng.
 
-**Nhắc đến hạn:** chọn cột ngày, người được nhắc và giờ nhắc. Dòng đến hạn hiện ở **Trang chính**. Kiểm tra xong, bấm **Đã kiểm tra** và chọn lần kiểm tra tới.
+**Nhắc đến hạn:** sổ mới có cột ngày thì trang hỏi có bật nhắc không. Bấm **Bật nhắc**, chọn cột ngày, người được nhắc (có thể là mọi người trong đơn vị) và giờ nhắc. Dòng đến hạn hiện ở **Trang chính**. Kiểm tra xong, bấm **Đã kiểm tra** và chọn lần kiểm tra tới.
 
 Sổ đã ngừng dùng nằm cuối trang **Sổ dữ liệu**; mở sổ và bấm **Dùng lại sổ** để dùng tiếp.
 
