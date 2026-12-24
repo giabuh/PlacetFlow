@@ -32,6 +32,9 @@ const weightOf = (p: Point): number => (p.tone === 'bad' ? 0 : p.grave ? 1 : p.t
 const LEVEL: Record<string, Point['tone']> = { 'nghiem-trong': 'bad', cao: 'wait', 'trung-binh': 'wait' }
 const GRAVE = new Set<string | null | undefined>(['nghiem-trong', 'cao'])
 
+// The way to a point begins at the case that is open, which needs no naming.
+const why = (path: ImpactPathNode[] | undefined): string => pathText((path ?? []).filter((s, i) => i || !('node' in s && s.node?.startsWith('Request:'))))
+
 // Names in one line; "(nếu có)" is said to the sender, not to whoever misses it.
 export const namesOf = (fields: EmptyField[]): string => fields.map((f) => (f.name || f.id).replace(/\s*\(nếu có\)$/i, '')).join(', ')
 
@@ -43,13 +46,13 @@ export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, is
   for (const f of impact?.factors ?? []) {
     if (f.code === 'budget.usage') continue // the line of the budget says it with its figures
     const tone = f.level && LEVEL[f.level]
-    if (tone) points.push({ id: `chuoi-${f.code}`, tone, grave: GRAVE.has(f.level), text: f.text, source: DATA, proof: pathText(f.path ?? []) })
+    if (tone) points.push({ id: `chuoi-${f.code}`, tone, grave: GRAVE.has(f.level), text: f.text, source: DATA, proof: why(f.path) })
     else rest.push(f)
   }
   for (const chip of impact?.goiY?.chips ?? []) {
     const gia = impact!.goiY.gia
     if (chip.ma === 'gia' && gia && chip.muc !== 'ok') {
-      points.push({ id: 'gia', tone: chip.muc === 'chan' ? 'bad' : 'wait', source: DATA, proof: pathText(chip.canCu as ImpactPathNode[]),
+      points.push({ id: 'gia', tone: chip.muc === 'chan' ? 'bad' : 'wait', source: DATA, proof: why(chip.canCu as ImpactPathNode[]),
         text: gia.chenh >= 1 ? `Số tiền gấp ${String(Math.round((1 + gia.chenh) * 10) / 10).replace('.', ',')} lần mức thường gặp của khoản cùng loại (${gon(gia.trungVi)}).`
           : `Số tiền cao hơn mức thường gặp của khoản cùng loại ${Math.round(gia.chenh * 100)}% (${gon(gia.trungVi)}).` })
     }
@@ -60,8 +63,9 @@ export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, is
   if (lacking) points.push({ id: 'con-thieu', tone: 'wait', grave: true, text: `${T('nguoiGui')} chưa gửi kèm: ${lacking}.`, source: T('deNghi') })
   const who = ai?.by === 'ai' ? 'Trợ lý AI' : 'Kiểm tra tự động'
   // A failed rule is told by itself; the check only repeats it.
-  const says = ai && !(failed && ai.by !== 'ai') && ai.verdict !== 'hop-le' ? ai : null
-  if (says) points.push({ id: 'ai-tham-dinh', tone: says.verdict === 'khong-du-dieu-kien' ? 'bad' : says.verdict === 'can-luu-y' ? 'wait' : 'neutral', text: says.review, source: who, aiNgoai: says.aiNgoai })
+  const unread = ai?.verdict === 'khong-kha-dung'
+  const says = ai && !(failed && ai.by !== 'ai') && ai.verdict !== 'hop-le' && !unread ? ai : null
+  if (says) points.push({ id: 'ai-tham-dinh', tone: says.verdict === 'khong-du-dieu-kien' ? 'bad' : 'wait', text: says.review, source: who, aiNgoai: says.aiNgoai })
   if (changes.length) points.push({ id: 'da-bo-sung', tone: 'neutral', text: `${T('nguoiGui')} vừa sửa: ${changes.map((c) => c.name).filter(Boolean).join(', ')}.`, source: 'Bổ sung' })
   if (reply) points.push({ id: 'tra-loi', tone: 'neutral', text: `${T('nguoiGui')} nhắn: “${reply}”`, source: 'Bổ sung' })
   if (escalation) points.push({ id: 'chuyen-cap', tone: 'neutral', text: `Chuyển lên bước này vì: ${escalation}`, source: T('quyTrinh') })
@@ -69,7 +73,7 @@ export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, is
   const b = impact?.budget, usage = impact?.factors.find((f) => f.code === 'budget.usage')
   if (b) {
     const used = Math.floor(((b.approved + b.amount) / b.limit) * 100 + 1e-9), name = usage?.path?.flatMap((s) => ('node' in s && s.node?.startsWith('Budget:') ? [s.label] : []))[0] ?? 'Ngân sách'
-    points.push({ id: 'chuoi-budget.usage', tone: used > 100 ? 'bad' : (usage?.level && LEVEL[usage.level]) || 'neutral', grave: GRAVE.has(usage?.level), source: DATA, proof: pathText(usage?.path ?? []),
+    points.push({ id: 'chuoi-budget.usage', tone: used > 100 ? 'bad' : (usage?.level && LEVEL[usage.level]) || 'neutral', grave: GRAVE.has(usage?.level), source: DATA, proof: why(usage?.path),
       text: `Nếu duyệt, ${name} dùng từ ${gon(b.approved)} lên ${gon(b.approved + b.amount)} trên ${gon(b.limit)} (${used}%).` })
   }
   points.sort((a, b) => weightOf(a) - weightOf(b))
@@ -89,7 +93,8 @@ export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, is
   const checked = [
     ...(blank ? [{ id: 'de-trong', text: `${T('nguoiGui')} để trống: ${blank}` }] : []),
     ...(rule && !failed ? [{ id: 'kiem-tra-luat', text: rule.tone === 'good' ? `Đúng quy tắc của ${t('quyTrinh')}` : `Quy tắc: ${rule.label}` }] : []),
-    ...(ai && !says && !(failed && ai.by !== 'ai') && !(rule && ai.by !== 'ai') ? [{ id: 'ai-tham-dinh', text: `${who}: ${verdictLabel(ai.verdict, ai.by)}`, aiNgoai: ai.aiNgoai }] : []),
+    ...(unread && !failed ? [{ id: 'ai-tham-dinh', text: 'Nội dung chưa được kiểm tra trước, bạn tự đọc' }] : []),
+    ...(ai && !says && !unread && !(failed && ai.by !== 'ai') && !(rule && ai.by !== 'ai') ? [{ id: 'ai-tham-dinh', text: `${who}: ${verdictLabel(ai.verdict, ai.by)}`, aiNgoai: ai.aiNgoai }] : []),
     ...(impact ? [{ id: 'du-lieu-luc', text: `${DATA}: ${impact.syncedAt ? `đọc lúc ${dateTime(impact.syncedAt)}${stale(impact.syncedAt) || impact.syncError ? ', có thể chưa mới' : ''}` : 'chưa đồng bộ lần nào'}` }] : []),
   ]
   return { points, lead, conclusion, checked, rest }
