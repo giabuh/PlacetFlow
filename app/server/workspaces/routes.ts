@@ -37,6 +37,7 @@ import { caseSteps, type FinishedStep } from './steps.ts'
 import { readHolders } from '../requests/holders.ts'
 import { recordedName, staffNames } from '../requests/people.ts'
 import { loadSources } from '../sources/lookup.ts'
+import { registrations, supplierNames } from '../sources/suppliers.ts'
 import { flowableDate } from '../ekg/dates.ts'
 import { canAct, caseAddress, fieldsOf, fileOf, isNumeric, pagesFor, project, readable, rolesOn, toldEnds, TOLD_DAYS, type Grants } from './access.ts'
 import { readDefinition, type Definition } from './definition.ts'
@@ -524,15 +525,41 @@ app.get('/api/workspaces/:key/records/:id', async (req): Promise<RecordDetail> =
   const { user } = req
   const svc = await bffToken()
   const { c, access, holding, done } = await openCase(svc, req)
-  const [tasks, terms] = await Promise.all([c.end ? [] : tasksOf(svc, c.id), words()])
-  if (!works(access)) return { row: rowOf(c, access, {}), done, steps: [], events: [
+  const [tasks, terms, names] = await Promise.all([c.end ? [] : tasksOf(svc, c.id), words(), namesOf(svc, c, access)])
+  if (!works(access)) return { row: rowOf(c, access, {}), ...names, done, steps: [], events: [
     { at: c.start, text: access.def.workspace?.create || `Gửi ${t(terms, 'deNghi')}` }, { at: c.end!, text: endWord(c.endId, c.vars, c.why) }],
     told: { sender: (await sendersOf(svc, [{ c, def: access.def }])).get(c.id) ?? null, read: (await marked(svc, user)).has(c.id) } }
   const at = openTask(c, access, user, byCase(tasks), holding)
   const [row] = await withHolders(svc, [{ c, access, task: at.task, row: rowOf(c, access, at) }])
   const current = row!.step && row!.step.id !== AUTO ? row!.step.id : null
-  return { row: row!, ...await historyOf(svc, c, access, user, terms, current, done), done }
+  const [history, paper] = await Promise.all([historyOf(svc, c, access, user, terms, current, done), paperOf(svc, c, user)])
+  return { row: row!, ...names, ...(paper && { paper }), ...history, done }
 })
+
+// The suppliers this person reads by number, by name as well: from the look-up of the case, as far as their steps show it.
+async function namesOf(svc: string, c: Case, { def, grants }: Access): Promise<{ names?: Record<string, string> }> {
+  if (!Object.keys(c.vars).some((id) => id.endsWith('_found'))) return {}
+  const at = (step: string) => fieldAccess(def.policy, step).canRead
+  const may = (id: string): boolean => grants.manager || grants.starter || grants.current.some((step) => at(step)(id)) || grants.past.some((steps) => steps.length > 0 && steps.every((step) => at(step)(id)))
+    || (!!grants.told && ['', ...def.flow.steps.map((s) => s.id)].every((step) => at(step)(id)))
+  const read = readable(def, grants)
+  try {
+    const found = await supplierNames(dataObjects(parseXml(await rawXml(svc, c.definition))), def.flow.start.fields.map((f) => ({ id: f.id, type: f.type, writable: !f.readOnly })), c.vars, () => registrations(gw, svc), may)
+    const names = [...found].filter(([id]) => read.has(id))
+    return names.length ? { names: Object.fromEntries(names) } : {}
+  } catch (err) { app.log.warn({ err, pid: c.id }, 'suppliers of a case not named'); return {} }
+}
+
+// Asked with the person's own token: api.document_list says who may open a paper, here as on the page of the papers.
+async function paperOf(svc: string, c: Case, user: AuthUser): Promise<RecordDetail['paper'] | undefined> {
+  if (!c.vars.documentId) return
+  try {
+    const newest = (await papersOf(gw, svc, [c.id])).get(c.id)?.at(-1)
+    if (!newest) return
+    const [seen] = await gw<{ id: string }[]>(user.token, `/data/document_list?id=eq.${enc(newest.id)}&select=id`)
+    return seen && { id: newest.id, issuedAt: newest.issuedAt, revoked: !!newest.revoked }
+  } catch (err) { app.log.warn({ err, pid: c.id }, 'paper of a case unavailable') }
+}
 
 // "Để bạn biết" (D62): the results a group of this person is told of, newest first, until they mark them as read. What they sent or
 // worked on is not news to them. The right is rolesOn's, asked again for every case.

@@ -16,7 +16,7 @@ import { inUse, studioMock, receptionMock } from './studio.mock.ts'
 import { registerMock, unitRegistersMock } from './registers.mock.ts'
 import { ACCOUNTS, GROUPS, needReason, withdrawnTooLate, workspacesMock } from './workspaces.mock.ts'
 import { figuresMock } from './figures.mock.ts'
-import { purchaseMock } from './purchase.mock.ts'
+import { purchaseMock, SUPPLIER } from './purchase.mock.ts'
 import { noteAction } from '../src/core/account-action.ts'
 import type { HandledRequestItem } from '../../server/requests/types.ts'
 import { apiError, noAnswer } from '../src/core/api-error.ts'
@@ -466,7 +466,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const own = samples.find((s) => s.row.id === asked)
     if (own) return own.detail
     if (open && asked.startsWith('task-moi-')) return { ...F.taskDetail('task-hc1'), id: asked, details: [{ id: 'title', name: 'Nội dung', value: open.title }] }
-    const detail = F.taskDetail(route.split('/')[2])
+    const found = F.taskDetail(route.split('/')[2]), detail = params.has('mua') && 'expense' in found && found.expense ? { ...found, details: [...found.details, SUPPLIER] } : found
     const afterSubmit = params.get('afterSubmit')
     if (route.includes('task-staff-') && isDestination(afterSubmit)) return { ...detail, page: { ...defaultPage(), afterSubmit } }
     return detail

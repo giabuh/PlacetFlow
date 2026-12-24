@@ -58,8 +58,10 @@ export type CaseLinks = { cases: Map<string, string>; tasks: Set<string> }
 // GET /api/workspaces/:key/records/:id
 // done: the tasks this viewer completed themselves, by id: whether a send whose answer was lost is what closed a step.
 // steps: what is done, where it stands and what is ahead (steps.ts), as far as this viewer may know.
+// names: suppliers among the values by name, with the number behind it. paper: the newest paper of the case, for whoever "Văn bản đã cấp" shows it to.
 export type RecordDetail = { row: RecordRow; events: { at: string; text: string }[]; done: string[]; steps: CaseStep[]
+  names?: Record<string, string>; paper?: { id: string; issuedAt: string; revoked: boolean }
   told?: { sender: string | null; read: boolean } } // the viewer has no part in the case: a group of theirs is told of its result
 // GET /api/told: "Để bạn biết" on the home page. POST /api/told/:id/read takes one off it.
 export type ToldCase = { id: string; key: string; title: string; process: string; sender: string | null; outcome: 'approved' | 'rejected'; ending: string; endedAt: string }
-export type CaseStep = Omit<PlannedStep, 'by'>
+export type CaseStep = Omit<PlannedStep, 'by'> & { exception?: string }

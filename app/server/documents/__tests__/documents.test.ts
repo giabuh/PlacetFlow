@@ -222,6 +222,11 @@ test('the approval slip names the requester, their unit and the approvers, and n
   assert.match(plain, /Duyệt · tp\.hcth ·/)
 })
 
+test('the record prints why it was approved although a rule failed', { skip }, async () => {
+  assert.match(await paperText({ exception: 'Máy cũ hỏng, cần gấp' }), /Lý do duyệt ngoại lệ: Máy cũ hỏng, cần gấp Ngày cấp:/)
+  assert.doesNotMatch(await paperText({}), /ngoại lệ/)
+})
+
 test('the letter is signed with a name and a position; a long position goes on under it', { skip }, async () => {
   const text = (await extractInWorker(await renderCertificate({ ...certificate, approvedBy: 'Trần Thị Bình', approverTitle: 'Chuyên viên, Phòng Công tác sinh viên' }))).replace(/\s+/g, ' ')
   assert.match(text, /Người duyệt: Trần Thị Bình Chuyên viên, Phòng Công tác sinh viên/)

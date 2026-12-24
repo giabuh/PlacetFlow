@@ -54,7 +54,7 @@ async function harness(t: TestContext, user: MockUser) {
     if (path.startsWith('/workflow/history/historic-task-instances?taskId=')) { const id = path.split('=')[1]!; return { data: state.steps[id] ? [{ id, taskDefinitionKey: state.steps[id], processInstanceId: 'p5' }] : [] } }
     if (path.startsWith('/data/hop_den?select=seq,at,quyet_dinh')) return state.seals ?? []
     if (path.startsWith('/data/hop_den?select=quyet_dinh,muc:')) return state.suggestions ?? [{ quyet_dinh: 'duyet', muc: 'ok' }, { quyet_dinh: 'duyet', muc: 'chan' },
-      { quyet_dinh: 'bo-sung', muc: 'chan' }, { quyet_dinh: 'duyet', muc: null }].map((r) => ({ ...r, process_instance_id: 'p4', task_id: 't4' }))
+      { quyet_dinh: 'bo-sung', muc: 'chan' }, { quyet_dinh: 'tu-choi', muc: 'chan' }, { quyet_dinh: 'duyet', muc: null }].map((r) => ({ ...r, process_instance_id: 'p4', task_id: 't4' }))
     if (path.startsWith('/data/hop_den?select=nguoi,')) return state.rows.map(({ nguoi, name }) => ({ nguoi, name }))
     if (path.startsWith('/data/hop_den?select=seq,')) {
       const q = new URLSearchParams(path.split('?')[1]), before = q.get('seq')?.slice(3)
@@ -85,7 +85,7 @@ test('a leader reads every record; the list is newest first with the body fields
   assert.deepEqual(res.json().items[1].by, { username: 'tp.kho', name: 'tp.kho' })
   assert.equal(res.json().next, null)
   const path = listPath(state)
-  assert.ok(path.includes('title:noi_dung->request->>title,level:noi_dung->impact->>level,amount:noi_dung->impact->budget->amount,why:noi_dung->impact->goiY->chips->0->>nhan,hienThi:noi_dung->>hienThi,name:noi_dung->decider->>name'))
+  assert.ok(path.includes('title:noi_dung->request->>title,level:noi_dung->impact->>level,amount:noi_dung->request->amount,why:noi_dung->impact->goiY->chips->0->>nhan,hienThi:noi_dung->>hienThi,name:noi_dung->decider->>name'))
   assert.ok(!path.includes('or=') && path.includes('order=seq.desc&limit=31'))
 })
 
@@ -232,7 +232,7 @@ test('how often reviewers followed the suggestion, over the records the viewer m
   const { state, call } = await harness(t, U('tp.kho', ['tp-kho']))
   const res = await call('/api/hop-den/theo-goi-y')
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json(), { coGoiY: 3, theo: 2 })
+  assert.deepEqual(res.json(), { coGoiY: 4, theo: 2 })
   const path = state.paths.find((p) => p.path.startsWith('/data/hop_den?select=quyet_dinh,muc:'))!.path
   assert.ok(path.includes('muc:noi_dung->impact->goiY->>muc') && path.includes('or=(nguoi.eq.'))
 })
@@ -248,7 +248,7 @@ test('a minimal body (no impact, no graph) still reads, and the detail exposes x
 })
 
 test('a restricted decider reads their record without what their step hid; leaders and managers read it whole', async (t) => {
-  const noi_dung = { v: 1, request: { pid: 'p5', key: 'k', title: 'SECRET-title', amount: 9, unit: 'SECRET-unit' }, decider: { username: 'tp.mkt', name: 'Trưởng phòng' }, step: 'Duyệt', decidedAt: 'd',
+  const noi_dung = { v: 1, request: { pid: 'p5', key: 'k', title: 'SECRET-title', amount: 9, unit: 'SECRET-unit' }, decider: { username: 'tp.mkt', name: 'Trưởng phòng' }, step: 'Duyệt', decidedAt: 'd', yKien: 'lời của mình', ngoaiLe: 'cần gấp', quyTac: { dat: false, lyDo: ['SECRET-rule'] },
     graph: { version: 1 }, impact: { level: 'cao', factors: [{ text: 'SECRET-factor' }], goiY: { muc: 'chan' } }, quyChe: ['SECRET-clause'], loi: 'SECRET-loi', xacThuc: { authTime: 1 },
     thietBi: { viTri: { kind: 'location', value: 'SECRET-place' }, maVach: { kind: 'scan', value: 'seen' } }, gioiHan: { title: false, thietBi: ['maVach'] } }
   const limited = { ...ROWS[0], title: 'SECRET-title', gioiHan: noi_dung.gioiHan }
@@ -261,7 +261,7 @@ test('a restricted decider reads their record without what their step hid; leade
   const res = await own.call('/api/hop-den/5')
   assert.equal(res.statusCode, 200, res.body)
   assert.doesNotMatch(res.body, /SECRET|"cao"|"chan"/)
-  assert.deepEqual(res.json().body, { v: 1, request: { pid: 'p5', key: 'k' }, decider: noi_dung.decider, step: 'Duyệt', xacThuc: noi_dung.xacThuc, decidedAt: 'd', thietBi: { maVach: noi_dung.thietBi.maVach }, gioiHan: noi_dung.gioiHan })
+  assert.deepEqual(res.json().body, { v: 1, request: { pid: 'p5', key: 'k' }, decider: noi_dung.decider, step: 'Duyệt', xacThuc: noi_dung.xacThuc, decidedAt: 'd', yKien: 'lời của mình', ngoaiLe: 'cần gấp', thietBi: { maVach: noi_dung.thietBi.maVach }, gioiHan: noi_dung.gioiHan })
   assert.deepEqual([res.json().title, res.json().thietBi], [null, { maVach: noi_dung.thietBi.maVach }])
   // A title the step may read stays.
   own.state.detail = [{ ...ROWS[0], noi_dung: { ...noi_dung, gioiHan: { title: true, thietBi: [] } } }]

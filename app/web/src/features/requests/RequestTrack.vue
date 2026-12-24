@@ -183,7 +183,7 @@ const shownSeals = (found: TimelineView) => sealed(found).filter((x) => props.le
             <dd class="font-medium wrap-anywhere">
               <UiButton v-if="f.id === 'attachment'" variant="quiet" icon="paperclip" :disabled="!!busy" @click="openFile(String(f.value))">{{ String(f.value).split('/').pop() }}</UiButton>
               <DeviceValue v-else-if="f.device" :kind="f.device" :value="String(f.value)" />
-              <span v-else class="whitespace-pre-line">{{ f.value }}</span>
+              <span v-else class="whitespace-pre-line">{{ f.named ?? f.value }}</span>
               <BlockedTab v-if="blocked && blocked.id === f.value" :url="blocked.url" />
             </dd>
           </div>

@@ -98,12 +98,12 @@ test('every verdict is at most 15 words and every chip names its proof', () => {
   }
 })
 
-test('following the suggestion: ok and luu-y mean approve, chan means send back or refuse, grey is not counted', () => {
+test('following the suggestion: ok and luu-y mean approve, chan means send back and not refuse, grey is not counted', () => {
   assert.equal(theoGoiY('ok', 'duyet'), true)
   assert.equal(theoGoiY('luu-y', 'duyet'), true)
   assert.equal(theoGoiY('luu-y', 'bo-sung'), false)
   assert.equal(theoGoiY('chan', 'bo-sung'), true)
-  assert.equal(theoGoiY('chan', 'tu-choi'), true)
+  assert.equal(theoGoiY('chan', 'tu-choi'), false, 'it advised to ask for more, not to refuse')
   assert.equal(theoGoiY('chan', 'duyet'), false)
   assert.equal(theoGoiY('chua-kiem-tra', 'duyet'), null)
   assert.equal(theoGoiY('xem-ky', 'duyet'), null, 'it advised neither')
