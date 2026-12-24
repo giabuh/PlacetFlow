@@ -55,7 +55,7 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Liên kết theo mã dòng luật, mà mã này theo thứ tự (`r1`, `r2`, …): chèn một dòng lên trên làm các mã sau dịch chuyển. Liên kết khi đó hiện **Cần xem lại** (`xem-lai`) hoặc **Dòng luật không còn** (`mat`); người xác nhận lại.
   - Liên kết tới quy trình đã gỡ chỉ người đã xác nhận nó mới từ chối được; nếu tài khoản đó bị xóa, liên kết vẫn ở trạng thái "mất" cho đến khi được xóa trong cơ sở dữ liệu.
   - Chỉ nối được tới dòng luật và bước duyệt của quy trình đã triển khai; chưa nối tới điều kiện ngoài bảng luật.
-- Từ điển dữ liệu (`#/lien-thong`, quản trị hệ thống):
+- Từ điển dữ liệu (`#/lien-thong/cau-hinh`, quản trị hệ thống):
   - Hai danh mục mô tả cột của một view riêng rẽ (`api.nguon_du_lieu` và nghĩa cột đăng ký ở `api.ekg_nguon`); từ điển đọc cả hai, chưa gộp.
   - Bộ khái niệm nằm cố định trong mã (4 loại), không sửa được trong cơ sở dữ liệu.
   - Kiểm nguồn gốc và giá trị lệch chỉ cho mã số thuế và số tài khoản nhà cung cấp; khái niệm khác không có cảnh báo.

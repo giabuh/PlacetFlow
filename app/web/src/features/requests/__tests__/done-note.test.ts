@@ -34,12 +34,12 @@ test('after a change of data was agreed to, its source can let the next ones thr
   const callApi = async (path: string, opts: { method?: string; body?: unknown } = {}) => { calls.push([path, opts.method, opts.body]); if (fail) throw new Error('Chưa lưu được công tắc'); return {} }
   sayDone({ text: 'Đã ghi “Đồng ý thay đổi”', applyNow: { view: 'ngoai_nha_cung_cap', ticket: 42 } })
   const page = await mountSfc('features/requests/DoneNote.vue', { callApi })
-  await page.press('Áp ngay cho nguồn này')
+  await page.press('Không cần hỏi lại')
   assert.deepEqual(calls, [['/lien-thong/nguon/ngoai_nha_cung_cap/ap-ngay', 'PUT', { apNgay: true }]])
   assert.match(page.text, /Chưa lưu được công tắc/)
   fail = false
-  await page.press('Áp ngay cho nguồn này')
-  assert.match(page.text, /Đã bật áp ngay\. Tắt lại ở trang Liên thông\./)
+  await page.press('Không cần hỏi lại')
+  assert.match(page.text, /Từ nay không hỏi lại\. Tắt lại ở Dữ liệu của phòng\./)
   assert.ok(page.find((p) => p.href === '#/lien-thong?phieu=42'))
   page.unmount()
 })

@@ -48,12 +48,11 @@ test('an NGSI-LD export reads into the same shape', () => {
   assert.ok(v.vocabs.some((x) => x.name === 'ETSI NGSI-LD'))
 })
 
-test('the neighbourhood draws the item and its direct links only; search ignores accents', () => {
+test('the neighbourhood is what the item links to and what links to it; search ignores accents', () => {
   const v = readLinkedData(JSON.stringify(toJsonLd({ nodes, edges, at: 'x' })))
   const nb = neighbourhood(v, 'urn:placetflow:Budget:mkt:2026')
-  assert.deepEqual(nb.nodes.map((n) => n.kind).sort(), ['Budget', 'Request', 'Unit'])
-  assert.deepEqual(nb.edges.map((e) => e.kind).sort(), ['chargedTo', 'ofUnit'])
-  assert.equal(neighbourhood(v, 'urn:none').nodes.length, 0)
+  assert.deepEqual(nb.map((n) => [n.kind, n.says]).sort(), [['Request', 'chargedTo'], ['Unit', 'ofUnit']])
+  assert.equal(neighbourhood(v, 'urn:none').length, 0)
   assert.equal(filterItems(v.items, 'ngan sach')[0].kind, 'Budget')
   assert.equal(filterItems(v.items, '', 'Unit').length, 1)
 })

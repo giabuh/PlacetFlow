@@ -6,7 +6,7 @@ import { ref } from 'vue'
 import { renderSfc, tagWith } from '../../../../dev/render-sfc.mts'
 import { RELOAD } from '../../../core/run.ts'
 import { thietBi } from '../../../../dev/fixtures.ts'
-import { firstOpen, incidentOf, spark, stateOf, threshold, withUnit, type OtResponse } from '../thiet-bi.ts'
+import { breachedFirst, firstOpen, incidentOf, spark, stateOf, threshold, withUnit, type OtResponse } from '../thiet-bi.ts'
 
 const NOW = Date.parse('2026-12-03T02:00:00Z')
 const at = (ago: number) => new Date(NOW - ago).toISOString()
@@ -22,6 +22,12 @@ test('values, thresholds and states read as words', () => {
   assert.deepEqual(stateOf({ vuot: false, luc: at(5000) }, NOW), { tone: 'good', label: 'Trong ngưỡng' })
   assert.deepEqual(stateOf({ vuot: true, luc: at(61_000) }, NOW), { tone: 'neutral', label: 'Không có số liệu mới' })
   assert.deepEqual(stateOf({ vuot: false, luc: 'x' }, NOW).tone, 'neutral')
+})
+
+test('what is over its threshold comes first: the device, and the metric in it', () => {
+  const m = (chiSo: string, vuot: boolean) => ({ chiSo, ten: chiSo, giaTri: 1, donVi: '', luc: at(0), toiThieu: null, toiDa: null, vuot, lichSu: [], suCo: null })
+  const d = (id: string, ...chiSo: ReturnType<typeof m>[]) => ({ id, ten: id, viTri: '', donVi: '', chiSo })
+  assert.deepEqual(breachedFirst([d('a', m('x', false)), d('b', m('y', false), m('z', true))]).map((x) => [x.id, x.chiSo.map((y) => y.chiSo)]), [['b', ['z', 'y']], ['a', ['x']]])
 })
 
 test('an incident reads as its request', () => {

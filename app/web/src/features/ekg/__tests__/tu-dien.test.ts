@@ -12,7 +12,7 @@ test('no dictionary is an error state', () => assert.equal(tuDienView(null).stat
 
 test('warnings carry the badge labels', () => {
   const v = tuDienView(make({ khaiNiem: [row(['chua-co-goc']), row(['nhieu-goc']), row([])] }))
-  assert.deepEqual(v.rows.map((r) => r.badges), [['Chưa có nguồn gốc'], ['Nhiều nguồn cùng nhận là gốc'], []])
+  assert.deepEqual(v.rows.map((r) => r.badges), [['Chưa có nguồn được tin'], ['Nhiều nguồn cùng được tin'], []])
 })
 
 test('the budget block has its states', () => {
@@ -47,7 +47,7 @@ test('the panel groups by kind, closed, without codes or the budget block', asyn
   const html = await renderSfc('features/ekg/TuDien.vue', { tuDien })
   assert.match(html, /<details/)
   assert.doesNotMatch(html, /<details[^>]*\sopen/)
-  assert.match(html, /chưa có gốc/)
+  assert.match(html, /chưa có nguồn được tin/)
   assert.doesNotMatch(html, /Vendor\.taxCode/)
   assert.doesNotMatch(html, /Ngân sách đã dùng|Lệch khi đồ thị|Đồ thị đồng bộ lúc/)
   assert.match(await renderSfc('features/ekg/TuDien.vue', { tuDien: null }), /Chưa tải được từ điển dữ liệu\./)

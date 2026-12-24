@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Pure helpers for drawing a graph in SVG, shared by the twin (Toàn cảnh) and the integration map: curved lines between
+// Pure helpers for drawing a graph in SVG, shared by the drawing of one thing (QuanHe.vue) and the map of the sources: curved lines between
 // boxes, and the nodes to keep clear while one is in focus. No DOM, no Vue.
 
 export type Point2D = { x: number; y: number }

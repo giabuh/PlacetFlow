@@ -927,9 +927,8 @@ async function lienThongFlow(): Promise<void> {
     await api('tp.kho', `/tasks/${encodeURIComponent(source.id)}`, { values: { decision: 'duyet' } })
     const match = await waitTask('tp.kho', 'Xác nhận nhà cung cấp: “An Phat” (Kho vận)')
     check('lien-thong: a vendor match reaches the head of Kho', Boolean(match))
-    // The drawing hides below md (BanDoMap.vue); the map table holds the same blocks at every width (at 1440 it sits behind "Bảng").
-    const visits: [string, string, string, RegExp][] = [['qt.hethong', '#/lien-thong', 'Bản đồ liên thông', /Kho vận/]]
-    if (match) visits.push(['tp.kho', `#/viec/${encodeURIComponent(match.id)}`, 'Nhà cung cấp có thể là', /An Phát/])
+    const visits: [string, string, string, RegExp][] = [['qt.hethong', '#/lien-thong/cau-hinh', 'Nguồn đang dùng', /Kho vận/]]
+    if (match) visits.push(['tp.kho', `#/viec/${encodeURIComponent(match.id)}`, 'Nhà cung cấp ghi tay này là ai', /An Phát/])
     for (const width of [1440, 390]) {
       for (const [user, hash, region, expected] of visits) {
         const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
@@ -945,22 +944,17 @@ async function lienThongFlow(): Promise<void> {
           await panel.waitFor({ timeout: 30_000 })
           await page.waitForFunction(() => !document.body.innerText.includes('Đang tải nội dung cần xác nhận…'), null, { timeout: 30_000 })
           if (user === 'qt.hethong') {
-            // Tab "Tình hình": the drawing is the default on a wide screen; SVG text is not reliable in innerText, so read the table.
+            // The list of sources, then the folded map: a drawing on a wide screen, a table on a phone.
+            check(`${name}: Kho's source is listed`, expected.test(await panel.innerText()))
+            await page.locator('#ban-do-phong > summary').click()
             check(`${name}: the drawing shows on a wide screen and hides on a phone`,
-              (await page.getByRole('img', { name: /^Bản đồ liên thông/ }).isVisible()) === (width === 1440))
-            if (width === 1440) await panel.getByRole('button', { name: 'Bảng', exact: true }).click()
-            const text = await panel.innerText()
-            check(`${name}: the content shows`, expected.test(text), text.slice(0, 120))
-            check(`${name} tình hình: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
-            await checkAxe(page, `${name} tình hình`)
-            if (SHOTS) await page.screenshot({ path: `${SHOTS}/lien-thong-${user}-${width}-tinh-hinh.png`, fullPage: true })
-            // Tab "Cấu hình nguồn" (administrator only): the flat list names Kho's source.
-            await page.getByRole('tab', { name: 'Cấu hình nguồn' }).click()
-            const nguon = page.getByRole('region', { name: 'Nguồn dữ liệu' })
-            await nguon.waitFor({ timeout: 30_000 })
-            // The panel fades in when its tab opens: let that finish so axe measures the settled colours.
-            await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
-            check(`${name}: Kho's source is listed`, /Kho vận/.test(await nguon.innerText()))
+              (await page.getByRole('img', { name: /^Bản đồ dữ liệu/ }).isVisible()) === (width === 1440))
+            // The data of the departments, the page everybody else has.
+            if (SHOTS) await page.screenshot({ path: `${SHOTS}/lien-thong-${user}-${width}-cau-hinh.png`, fullPage: true })
+            await checkAxe(page, `${name} cấu hình`)
+            await page.evaluate(() => { location.hash = '#/lien-thong' })
+            await page.getByRole('region', { name: 'Tệp và nguồn dữ liệu' }).waitFor({ timeout: 30_000 })
+            check(`${name}: the sources of every department`, /Kho vận/.test(await page.getByRole('region', { name: 'Tệp và nguồn dữ liệu' }).innerText()))
           } else {
             const text = await panel.innerText()
             check(`${name}: the content shows`, expected.test(text), text.slice(0, 120))
@@ -1140,21 +1134,17 @@ async function banSaoFlow(): Promise<void> {
       await signIn(page, 'giamdoc')
       await page.evaluate(() => { location.hash = '#/ban-sao' })
       await settle(page)
-      await page.getByRole('button', { name: 'Tải JSON-LD' }).waitFor({ timeout: 30_000 })
-      await page.getByRole('searchbox', { name: 'Tìm một mục' }).fill('marketing')
-      const hit = page.getByRole('list', { name: 'Kết quả tìm' }).getByRole('button', { name: /^Phòng Marketing/ }).filter({ visible: true }).first()
+      await page.getByRole('region', { name: 'Các đơn vị' }).waitFor({ timeout: 30_000 })
+      await page.getByRole('searchbox', { name: 'Tìm trong tổ chức' }).fill('marketing')
+      const hit = page.locator('#ket-qua').getByRole('link', { name: 'Phòng Marketing', exact: true })
       await hit.waitFor({ timeout: 30_000 })
-      check(`ban-sao ${width}: search finds Marketing`, /Marketing/.test(await hit.innerText()))
+      check(`ban-sao ${width}: search finds Marketing`, await hit.isVisible())
       await hit.click()
-      const more = page.getByRole('button', { name: 'Thêm các mục liên quan vào hình' })
-      await more.waitFor({ timeout: 30_000 })
-      check(`ban-sao ${width}: the panel opens with its links`, await more.isVisible())
-      if (width >= 768) {
-        await page.getByRole('button', { name: 'Xem dạng danh sách' }).click()
-      }
-      const row = page.getByRole('button', { name: 'Phòng Marketing', exact: true }).filter({ visible: true })
-      await row.first().waitFor({ timeout: 30_000 })
-      check(`ban-sao ${width}: the list view shows the unit`, (await row.count()) > 0)
+      await page.getByRole('heading', { name: 'Phòng Marketing', exact: true }).waitFor({ timeout: 30_000 })
+      check(`ban-sao ${width}: its page has an address of its own`, page.url().includes('#/ban-sao/Unit'))
+      check(`ban-sao ${width}: the money of the year shows`, /Hạn mức năm/.test(await page.locator('#so-lieu').innerText()))
+      check(`ban-sao ${width}: what belongs to it is listed`, (await page.getByRole('region', { name: 'Liên quan' }).getByRole('link').count()) > 0)
+      if (width >= 768) await page.locator('#so-do > summary').click()
       const text = await page.locator('main').innerText()
       check(`ban-sao ${width}: no undefined or NaN`, !/undefined|NaN/.test(text))
       check(`ban-sao ${width}: no sideways scroll`, await noSideways())

@@ -24,15 +24,19 @@ const reg = { khoa: 'mst', khai_niem: { mst: 'Vendor.taxCode', ten: 'Vendor.name
 test('kiemTep refuses an empty or repeated key and a malformed tax code, with the CSV line', () => {
   const problems = kiemTep(file([['0101234567', 'A'], ['', 'B'], ['0101234567', 'C'], ['123', 'D'], ['0101234567-001', 'E']]), reg)
   assert.deepEqual(problems, [
-    'Dòng 3: cột khóa trống',
-    'Dòng 4: khóa "0101234567" trùng dòng 2',
+    'Dòng 3: cột “mst” trống nên không nhận ra được dòng này',
+    'Dòng 4: “0101234567” ở cột “mst” đã có ở dòng 2',
     'Dòng 5: mã số thuế "123" phải có 10 hoặc 13 chữ số',
   ])
 })
 
 test('kiemTep asks nothing of a source not registered yet, and names a missing key column', () => {
   assert.deepEqual(kiemTep(file([['', '']]), null), [])
-  assert.deepEqual(kiemTep({ columns: [{ name: 'ten' }], rows: [] }, reg), ['Thiếu cột khóa "mst" của nguồn đã đăng ký'])
+  assert.deepEqual(kiemTep({ columns: [{ name: 'ten' }], rows: [] }, reg), ['Thiếu cột “mst”, là cột để nhận ra từng dòng'])
+})
+
+test('kiemTep names a column as the file does', () => {
+  assert.deepEqual(kiemTep({ columns: [{ name: 'mst', label: 'Mã số thuế' }, { name: 'ten', label: 'Tên' }], rows: [['', 'A']] }, reg), ['Dòng 2: cột “Mã số thuế” trống nên không nhận ra được dòng này'])
 })
 
 test('kiemTep reads every mapped column the way the sync will: what it would drop is refused, an empty cell is not', () => {

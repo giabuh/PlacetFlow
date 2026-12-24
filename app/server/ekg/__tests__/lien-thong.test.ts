@@ -132,7 +132,7 @@ test('a registration replaces a pending one and its task; undoing it removes its
     'POST /data/rpc/ekg_nguon_xoa': { removed: true, close: ['pi-1'] },
   })
   const entry = { view: 'kho_tai_san', noi_dung: { title: 'Xác nhận nguồn dữ liệu: Tài sản (Kho vận)' } }
-  assert.deepEqual(await lt.register('svc', entry, 'tp-kho'), { id: 11, close: 'pi-old' })
+  assert.deepEqual(await lt.register('svc', entry, 'tp-kho'), { id: 11, confirmed: false })
   assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ['POST /data/rpc/ekg_nguon_luu', 'DELETE /workflow/runtime/process-instances/pi-old',
     'POST /workflow/runtime/process-instances', 'POST /data/rpc/ekg_de_xuat_gan'])
   assert.deepEqual((calls[0].body as { p: unknown }).p, entry)
@@ -142,6 +142,18 @@ test('a registration replaces a pending one and its task; undoing it removes its
   assert.deepEqual((calls.at(-2)!.body as { p: unknown }).p, { view: 'kho_tai_san' })
   assert.equal(calls.at(-1)!.path, '/workflow/runtime/process-instances/pi-1')
   assert.equal(touched.length, 1)
+})
+
+test('a head who registers for their own unit has confirmed it: decided in their name, no task left, the graph wakes', async () => {
+  const answers = { 'POST /data/rpc/ekg_nguon_luu': { id: 11 }, 'POST /data/rpc/ekg_de_xuat_gan': true, 'POST /data/rpc/ekg_quyet_dinh': { applied: true } as unknown }
+  const own = fake(answers)
+  assert.deepEqual(await own.lt.register('svc', { view: 'ngoai_qua' }, 'tp-kho', 'tp.kho'), { id: 11, confirmed: true })
+  assert.deepEqual(own.calls.slice(-2).map((c) => `${c.method} ${c.path}`), ['POST /data/rpc/ekg_quyet_dinh', 'DELETE /workflow/runtime/process-instances/pi-1'])
+  assert.deepEqual((own.calls.at(-2)!.body as { p: unknown }).p, { id: 11, pid: 'pi-1', decision: 'duyet', by: 'tp.kho', note: '', vendor: null })
+  assert.equal(own.touched.length, 1)
+  const failed = fake({ ...answers, 'POST /data/rpc/ekg_quyet_dinh': () => { throw status(503) } })
+  assert.deepEqual(await failed.lt.register('svc', { view: 'ngoai_qua' }, 'tp-kho', 'tp.kho'), { id: 11, confirmed: false })
+  assert.equal(failed.calls.at(-1)!.path, '/data/rpc/ekg_quyet_dinh', 'the task stays for the head to confirm')
 })
 
 test('the worker refuses a job that is not from a system process, before any call', async () => {

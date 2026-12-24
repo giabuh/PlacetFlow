@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // The data dictionary of the integration map as the page shows it (spec D2): the rows with their badge labels, and the
-// spent-budget check in one of its three states. Pure: BanDo.vue passes registry.tuDien as it came.
+// spent-budget check in one of its three states. Pure: CauHinhDuLieu.vue passes registry.tuDien as it came.
 import type { KhaiNiemEntry, NganSachSoSanh } from '../../../../server/ekg/types.ts'
 
 export type TuDienWarn = 'chua-co-goc' | 'nhieu-goc'
-const WARN: Record<TuDienWarn, string> = { 'chua-co-goc': 'Chưa có nguồn gốc', 'nhieu-goc': 'Nhiều nguồn cùng nhận là gốc' }
+const WARN: Record<TuDienWarn, string> = { 'chua-co-goc': 'Chưa có nguồn được tin', 'nhieu-goc': 'Nhiều nguồn cùng được tin' }
 
 export type TuDienInput<
   K extends { canhBao: TuDienWarn[] } = KhaiNiemEntry,

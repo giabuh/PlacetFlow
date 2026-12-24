@@ -53,6 +53,12 @@ export function firstOpen(devices: OtDevice[]): string | null {
   return (all.find((x) => x.m.vuot) ?? all.find((x) => x.m.suCo?.mo))?.key ?? null
 }
 
+// What is over its threshold is what the reader came for: such devices first, and such metrics first in their device.
+export function breachedFirst(devices: OtDevice[]): OtDevice[] {
+  const over = (d: OtDevice) => Number(d.chiSo.some((m) => m.vuot))
+  return [...devices].sort((a, b) => over(b) - over(a)).map((d) => ({ ...d, chiSo: [...d.chiSo].sort((a, b) => Number(b.vuot) - Number(a.vuot)) }))
+}
+
 // The line of the readings in a w×h box, with the y of each threshold inside the drawn range. The range takes in the
 // thresholds, so a breach is seen crossing its line.
 export function spark(values: number[], w: number, h: number, lines: Array<number | null> = []): { d: string; ys: number[] } {

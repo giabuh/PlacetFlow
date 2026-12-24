@@ -2,55 +2,31 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createDrag } from '../drag.ts'
-import { GROUPS, DEFAULT_GROUPS, nodeClasses, groupOf, groupCounts, visibleGraph, kindLabel, edgeLabel, addLinks, summaryLine, exportName, propLabel, propValue, formatPropValue, sourceLabel, linkGroupTitle, nodeInsights, MAX_DRAWN } from '../ban-sao.ts'
+import { exportName, factsOf, groupsOf, kindLabel, linkGroupTitle, propLabel, propValue, sourceLabel } from '../ban-sao.ts'
 import * as F from '../../../../dev/fixtures.ts'
 import { UNITS, STAFF, CATEGORIES, VENDORS, BUDGETS } from '../../../../../data/doanh-nghiep/seed.mts'
 
 const KINDS = ['Organization', 'Unit', 'Person', 'Role', 'Process', 'Step', 'Rule', 'DataSource', 'Request', 'Decision', 'Document', 'Budget', 'Vendor', 'Category', 'Record', 'Policy', 'Clause']
 
-test('every kind has a group with token classes only, and a Vietnamese label', () => {
-  for (const k of KINDS) {
-    assert.ok(groupOf(k).classes.split(' ').length === 2, k)
-    assert.notEqual(kindLabel(k), k)
-  }
-  assert.equal(groupOf('Budget').classes, 'fill-amber-tint stroke-amber')
-  assert.equal(groupOf('Unit').name, 'tổ chức')
-  assert.equal(groupOf('Nope').name, 'dữ liệu')
-  assert.equal(GROUPS.length, 5)
-  assert.ok(GROUPS.every((g) => !/#|rgb|\[/.test(g.classes)))
+test('kinds, fields and links read in Vietnamese and the words of the organization; one that is not known keeps its name', () => {
+  for (const k of KINDS) assert.notEqual(kindLabel(k), k)
+  assert.deepEqual([kindLabel('Unit'), kindLabel('Request'), propLabel('limit'), propLabel('mystery')], ['Đơn vị', 'Đề nghị', 'Hạn mức', 'mystery'])
+  assert.deepEqual([propValue('limit', 600_000_000), propValue('revoked', false), propValue('code', null), propValue('submittedAt', '2026-03-01T03:00:00Z')], ['600.000.000 đ', 'Không', '—', '01/03/2026'])
+  assert.deepEqual([linkGroupTitle('memberOf', 'vao'), linkGroupTitle('la', 'vao')], ['Người của đơn vị', 'la (từ)'])
+  assert.equal(sourceLabel({ kind: 'view', ref: 'ns_can_bo' }), 'Danh sách nhân sự nội bộ')
+  assert.ok(![sourceLabel({ kind: 'bpmn' }), sourceLabel({ kind: 'dmn' }), sourceLabel({ kind: 'keycloak' })].some((s) => /BPMN|DMN|SSO/.test(s)))
 })
 
-test('labels follow the organization terms and unknown kinds fall back to the raw name', () => {
-  assert.equal(kindLabel('Unit'), 'Đơn vị')
-  assert.equal(kindLabel('Request'), 'Đề nghị')
-  assert.equal(edgeLabel('ofUnit'), 'của đơn vị')
-  assert.equal(edgeLabel('memberOf'), 'thuộc')
-  assert.equal(edgeLabel('x'), 'x')
-  assert.equal(propLabel('limit'), 'Hạn mức')
-  assert.equal(propLabel('mystery'), 'mystery')
-  assert.equal(propValue('limit', 600_000_000), '600.000.000 đ')
-  assert.equal(propValue('revoked', false), 'Không')
-  assert.equal(propValue('code', null), '—')
+test('the facts of a thing: at most four, money as money, no code; what the reader may not see is left out', () => {
+  assert.deepEqual(factsOf({ kind: 'Request', props: { code: 'x', amount: 71_000_000, submittedAt: '2026-03-01T03:00:00Z', sentBack: 0 } }).map((f) => f.value), ['71.000.000 đ', '01/03/2026', '0'])
+  const unit = factsOf({ kind: 'Unit', props: { code: 'mkt' } }, { nam: 2026, head_label: null, han_muc: 100, da_duyet: 20, dang_cho: 0, so_de_nghi: 3 })
+  assert.deepEqual(unit.map((f) => [f.label, f.value]), [['Người đứng đầu', 'Chưa có'], ['Hạn mức năm 2026', '100 đ'], ['Đã duyệt', '20 đ'], ['Đang chờ duyệt', '0 đ']])
+  assert.deepEqual(factsOf({ kind: 'Unit', props: {} }, { nam: 2026, head_label: 'Hà', han_muc: null, da_duyet: null, dang_cho: null, so_de_nghi: null }).map((f) => f.label), ['Người đứng đầu'])
 })
 
-test('addLinks adds the new ends and edges, never twice, and refuses all-or-nothing past the cap', () => {
-  const shown = { nodes: [{ key: 'A', kind: 'Unit', label: 'A', an: 2 }], edges: [] }
-  const links = [{ canh: 'ofUnit', huong: 'vao', key: 'B', kind: 'Request', label: 'B' }, { canh: 'hasRole', huong: 'ra', key: 'C', kind: 'Role', label: 'C' }]
-  const r = addLinks(shown, 'A', links)
-  assert.deepEqual(r.nodes.map((n) => n.key), ['A', 'B', 'C'])
-  assert.deepEqual(r.edges, [{ src: 'B', dst: 'A', kind: 'ofUnit' }, { src: 'A', dst: 'C', kind: 'hasRole' }])
-  assert.deepEqual(addLinks(r, 'A', links).nodes.length, 3)
-  assert.equal(addLinks(r, 'A', links).edges.length, 2)
-  const full = addLinks(shown, 'A', links, 2)
-  assert.equal(full.refused, true)
-  assert.equal(full.nodes, shown.nodes)
-  assert.equal(MAX_DRAWN, 300)
-})
-
-test('summary line and file names', () => {
-  assert.equal(summaryLine(5, 4, false), '5 mục, 4 liên kết.')
-  assert.match(summaryLine(150, 9, true), /Chỉ hiện 150 mục đầu của khung\.$/)
+test('links are grouped by what they mean, in the order they come; file names carry the day', () => {
+  const l = (canh: string, key: string) => ({ canh, huong: 'vao', key, kind: 'Person', label: key })
+  assert.deepEqual(groupsOf([l('memberOf', 'a'), l('hasRole', 'b'), l('memberOf', 'c')]).map((g) => g.links.map((x) => x.key)), [['a', 'c'], ['b']])
   assert.equal(exportName('jsonld', '', '2026-11-07'), 'ban-sao-2026-11-07.jsonld')
   assert.equal(exportName('ngsi', '2026-01-15', '2026-11-07'), 'ban-sao-2026-01-15.ngsi.jsonld')
 })
@@ -88,35 +64,6 @@ test('mock answers: skeleton, role-based sight, search, node, date and export sh
   assert.ok(Array.isArray(F.banSaoXuat('lead', 'ngsi')))
 })
 
-test('a node has exactly one stroke colour and a width, in every group and state', () => {
-  const kinds = GROUPS.map((g) => g.kinds[0])
-  for (const kind of kinds) for (const state of [{}, { selected: true }]) {
-    const c = nodeClasses(kind, state).split(' ')
-    assert.equal(c.filter((x) => /^stroke-(?!\d)/.test(x)).length, 1, `${kind} ${JSON.stringify(state)}`)
-    assert.equal(c.filter((x) => /^stroke-\d$/.test(x)).length, 1)
-    assert.equal(c.filter((x) => x.startsWith('fill-')).length, 1)
-    assert.equal(c.includes('stroke-charcoal'), !!state.selected)
-    assert.equal(c.includes('stroke-2'), !!state.selected)
-  }
-  assert.equal(nodeClasses('Process'), 'fill-paper stroke-violet stroke-1')
-})
-
-test('a drag suppresses only the click after it, and the keyboard is never blocked', () => {
-  const d = createDrag()
-  d.down(10, 10, { x: 0, y: 0 })
-  assert.equal(d.move(12, 11), null)
-  assert.equal(d.moved, false)
-  assert.deepEqual(d.move(30, 10), { dx: 20, dy: 0, pan: { x: 0, y: 0 } })
-  assert.equal(d.moved, true)
-  d.up()
-  assert.equal(d.moved, true) // the click that ends the drag is still ignored
-  d.settle()
-  assert.equal(d.moved, false) // then Enter and click select again
-  assert.equal(d.move(99, 99), null)
-  d.down(0, 0, { x: 1, y: 1 })
-  assert.equal(d.moved, false)
-})
-
 test('the mock twin has people of the seed in their units', () => {
   const people = F.TWIN.nodes.filter((n) => n.kind === 'Person')
   assert.ok(people.length >= 5)
@@ -125,61 +72,4 @@ test('the mock twin has people of the seed in their units', () => {
     assert.ok(s && s.ho_ten === p.label, p.key)
     assert.ok(F.TWIN.edges.some((e) => e.src === p.key && e.kind === 'memberOf' && e.dst === `Unit:${p.props.unit}`))
   }
-})
-
-test('groups: a bar colour each; tổ chức, tiền and bên ngoài are on by default', () => {
-  assert.deepEqual(GROUPS.map((g) => g.bar), ['fill-blue', 'fill-violet', 'fill-amber', 'fill-green', 'fill-steel'])
-  assert.equal(groupOf('Vendor').bar, 'fill-green')
-  assert.equal(groupOf('Nope').bar, 'fill-steel')
-  assert.deepEqual(DEFAULT_GROUPS, ['tổ chức', 'tiền', 'bên ngoài'])
-})
-
-test('what is drawn: groups that are on, pinned nodes always, an edge only between drawn nodes; counts per group', () => {
-  const nodes = [{ key: 'Unit:mkt', kind: 'Unit' }, { key: 'Step:a', kind: 'Step' }, { key: 'Budget:mkt', kind: 'Budget' }, { key: 'DataSource:x', kind: 'DataSource' }]
-  const edges = [{ src: 'Budget:mkt', dst: 'Unit:mkt' }, { src: 'Step:a', dst: 'Unit:mkt' }, { src: 'DataSource:x', dst: 'Budget:mkt' }]
-  const on = new Set(DEFAULT_GROUPS)
-  const a = visibleGraph({ nodes, edges }, on)
-  assert.deepEqual(a.nodes.map((n) => n.key), ['Unit:mkt', 'Budget:mkt'])
-  assert.deepEqual(a.edges, [edges[0]])
-  const b = visibleGraph({ nodes, edges }, on, new Set(['Step:a']))
-  assert.deepEqual(b.nodes.map((n) => n.key), ['Unit:mkt', 'Step:a', 'Budget:mkt'])
-  assert.deepEqual(b.edges, [edges[0], edges[1]])
-  assert.deepEqual(visibleGraph({ nodes, edges }, new Set()), { nodes: [], edges: [] })
-  assert.deepEqual(groupCounts(nodes).map(({ name, count }) => [name, count]),
-    [['tổ chức', 1], ['quy trình', 1], ['tiền', 1], ['bên ngoài', 0], ['dữ liệu', 1]])
-  assert.equal(groupCounts(nodes)[0].classes, 'fill-blue-tint stroke-blue')
-})
-
-test('node panel helpers: human-friendly unit resolution, source labels, directional group titles and person insights', () => {
-  const nodes = [
-    { key: 'Unit:bgd', kind: 'Unit', label: 'Ban Giám đốc', props: { code: 'bgd' } },
-    { key: 'Role:ban-giam-doc', kind: 'Role', label: 'Ban Giám đốc', props: { code: 'ban-giam-doc' } },
-    { key: 'Step:mua-sam:bgd', kind: 'Step', label: 'Ban Giám đốc duyệt', props: {} },
-    { key: 'Process:mua-sam', kind: 'Process', label: 'Đề nghị mua sắm', props: {} },
-    { key: 'Person:cb:giamdoc', kind: 'Person', label: 'Đỗ Minh Quân', props: { unit: 'bgd', position: 'Giám đốc' } },
-  ]
-  const edges = [
-    { src: 'Person:cb:giamdoc', dst: 'Unit:bgd', kind: 'memberOf' },
-    { src: 'Person:cb:giamdoc', dst: 'Role:ban-giam-doc', kind: 'hasRole' },
-    { src: 'Step:mua-sam:bgd', dst: 'Role:ban-giam-doc', kind: 'reviewedBy' },
-    { src: 'Process:mua-sam', dst: 'Step:mua-sam:bgd', kind: 'hasStep' },
-  ]
-  assert.equal(formatPropValue('unit', 'bgd', nodes), 'Ban Giám đốc (bgd)')
-  assert.equal(sourceLabel({ kind: 'view', ref: 'ns_can_bo' }), 'Danh sách nhân sự nội bộ')
-  assert.equal(linkGroupTitle('by', 'vao'), 'Lịch sử ra quyết định phê duyệt')
-  assert.equal(linkGroupTitle('memberOf', 'ra'), 'Đơn vị công tác')
-  const panel = {
-    node: nodes[4],
-    links: [
-      { canh: 'hasRole', huong: 'ra', key: 'Role:ban-giam-doc', kind: 'Role', label: 'Ban Giám đốc' },
-      { canh: 'memberOf', huong: 'ra', key: 'Unit:bgd', kind: 'Unit', label: 'Ban Giám đốc' },
-      { canh: 'by', huong: 'vao', key: 'Decision:1', kind: 'Decision', label: 'Duyệt — Quảng cáo · 02/11/2025' },
-    ],
-    total: 393,
-    limited: true,
-  }
-  const ins = nodeInsights(panel, { nodes, edges })
-  assert.ok(ins.kpis.some((k) => k.label === 'Quyết định đã xử lý' && k.value === '391'))
-  assert.ok(ins.highlights.some((h) => h.title.includes('Thẩm quyền') && h.text.includes('Đề nghị mua sắm')))
-  assert.ok(ins.highlights.some((h) => h.tone === 'warn'))
 })
