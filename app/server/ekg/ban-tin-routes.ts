@@ -242,12 +242,24 @@ async function waitingOf({ svc, units, viewer, item }: Found, cap = 2000): Promi
   }))
 }
 
-type Holders = (role: string) => Promise<string[]>
-async function holders(role: string): Promise<string[]> {
-  const res = await idp<Array<{ username: string }>>(`/roles/${enc(role)}/users?first=0&max=200`)
-  if (res.status === 404) return []
+// Who holds a role, and whether they can sign in: a locked account keeps its roles, but nothing is asked of it.
+type Account = { username: string; enabled?: boolean }
+type Holders = (role: string) => Promise<Map<string, boolean>>
+const holders: Holders = async (role) => {
+  const res = await idp<Account[]>(`/roles/${enc(role)}/users?first=0&max=200`)
+  if (res.status === 404) return new Map()
   if (res.status !== 200) throw new Error(`holders of ${role}: HTTP ${res.status}`)
-  return res.body.map((u: { username: string }) => u.username)
+  return new Map(res.body.map((u) => [u.username, u.enabled !== false]))
+}
+// Each role is asked for once.
+const once = (read: Holders): Holders => {
+  const known = new Map<string, ReturnType<Holders>>()
+  return (role) => { if (!known.has(role)) known.set(role, read(role)); return known.get(role)! }
+}
+async function canSignIn(username: string): Promise<boolean> {
+  const res = await idp<Account[]>(`/users?username=${enc(username)}&exact=true`)
+  if (res.status !== 200) throw new Error(`account of ${username}: HTTP ${res.status}`)
+  return res.body.some((u) => u.username === username && u.enabled !== false)
 }
 
 const toOutbox = (svc: string, rows: Array<{ key: string; target: string; message: string; viec?: string[]; nguoi_nhac?: string; status?: 'pending' | 'skipped' }>): Promise<Array<{ key: string; target?: string }>> => (rows.length
@@ -262,8 +274,8 @@ function reasonOf(body: unknown): string {
 
 // Everybody but the presser who may decide one of the waiting reviews, with those that wait for them. Nobody decides what they sent.
 async function remindable(tasks: WaitingTask[], presser: string, holders: Holders): Promise<Map<string, WaitingTask[]>> {
-  const groupHolders = new Map<string, Set<string>>()
-  for (const g of new Set(tasks.flatMap((t) => t.groups))) groupHolders.set(g, new Set(await holders(g)))
+  const groupHolders = new Map<string, string[]>()
+  for (const g of new Set(tasks.flatMap((t) => t.groups))) groupHolders.set(g, [...await holders(g)].flatMap(([u, active]) => (active ? u : [])))
   // Scope overdue tasks strictly per recipient: dynamic per-unit steps share one card, so each approver sees only their own queue.
   const byUser = new Map<string, WaitingTask[]>()
   for (const t of tasks) {
@@ -296,8 +308,7 @@ async function lateWork(req: FastifyRequest, { svc, units, viewer, items }: Omit
   const late = items.filter((i) => i.code === 'overdue')
   if (!late.length) return new Map()
   const { username, roles } = req.user
-  const known = new Map<string, Promise<string[]>>()
-  const ask: Holders = (role) => { if (!known.has(role)) known.set(role, holders(role)); return known.get(role)! }
+  const ask = once(holders)
   const before = { createdBefore: new Date(Date.now() - OVERDUE_HOURS * HOUR).toISOString(), withoutCategory: true, size: QUERY_LIMIT }
   const waiting = (filter: Record<string, unknown>) => gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...before, ...filter } }) as Promise<{ data: Array<OverdueTaskRow & { id: string }> }>
   const own = await Promise.all([waiting({ candidateUser: username }), ...(roles.length ? [waiting({ candidateGroupIn: roles })] : [])])
@@ -307,8 +318,10 @@ async function lateWork(req: FastifyRequest, { svc, units, viewer, items }: Omit
     const cuaToi = own.filter((t) => t.taskDefinitionKey === f.stepKey && (keyOf(t.processDefinitionId) ?? t.processDefinitionId) === f.processKey).length
     try {
       const tasks = await waitingOf({ svc, units, viewer, item }, 20)
-      const [others, standIns] = await Promise.all([remindable(tasks, username, ask), viewer.leader ? standInsFor({ svc, units, tasks }, username, ask) : []])
-      return [item.key, { cuaToi, nhac: others.size > 0, giaoTam: standIns.length > 0 }]
+      const others = await remindable(tasks, username, ask)
+      // The leader may take over what they neither sent nor hold; only without such a case is anybody else looked for.
+      const giaoTam = viewer.leader && (tasks.some((t) => t.initiator !== username && !own.some((o) => o.id === t.id)) || (await receivers({ svc, units, tasks }, username, ask)).some((p) => p.viec.length > 0))
+      return [item.key, { cuaToi, nhac: others.size > 0, giaoTam }]
     } catch (err) {
       req.log.warn({ err, item: item.key }, 'who decides a late step is unavailable')
       return [item.key, { cuaToi, nhac: false, giaoTam: false }]
@@ -401,49 +414,70 @@ app.post('/api/ban-tin/nhac', LIMIT, async (req: FastifyRequest): Promise<BanTin
 // Up to three by name, then how many more.
 const namesOf = (people: BanTinNhacRecipient[]): string => people.slice(0, NHAC_LIST_LIMIT).map((p) => p.ten).join(', ') + (people.length > NHAC_LIST_LIMIT ? ` và ${people.length - NHAC_LIST_LIMIT} người khác` : '')
 
-// Who a leader may hand reviews to: people of the unit whose head group holds the step, and the leaders; never someone who already
-// holds the group, nor the leader pressing, nor whoever sent every one of the cases. daGui: the cases a person sent, which are never
-// handed to them.
-async function standInsFor({ svc, units, tasks }: { svc: string; units: UnitRef[]; tasks: WaitingTask[] }, presser: string, holders: Holders): Promise<BanTinGiaoTamListResponse['goiY']> {
-  const groups = [...new Set(tasks.flatMap((t) => t.groups))]
-  const busy = new Set([presser])
-  for (const g of groups) for (const u of await holders(g)) busy.add(u)
-  const leaders = new Set(await holders(LEADERS))
-  const unitName = new Map(units.filter((u) => groups.includes(u.nhom_truong!)).map((u) => [u.ma_dv, u.ten!]))
-  return (await staffOf(svc)).filter((p) => !busy.has(p.ma_cb) && (unitName.has(p.don_vi) || leaders.has(p.ma_cb)))
-    .map((p) => ({ username: p.ma_cb, ten: p.ho_ten, ly: [p.chuc_vu?.trim(), unitName.get(p.don_vi) ?? 'Ban Giám đốc'].filter(Boolean).join(' · '), daGui: tasks.filter((t) => t.initiator === p.ma_cb).map((t) => t.id) }))
-    .filter((p) => p.daGui.length < tasks.length)
+// Who a leader may hand reviews to (D68), worked out for each case: the heads of units first, then the leaders, the one pressing among
+// them, then the staff of the unit whose head holds the step. A case never goes to whoever sent it, nor to somebody who may decide it
+// already, and nothing goes to an account that cannot sign in. viec: what this person may take; the rest says why the others are not.
+type Receiver = Omit<BanTinGiaoTamListResponse['goiY'][number], 'toi'> & { xet: string[]; khoa: boolean; daGui: string[]; dangGiu: string[] }
+const RANK: Receiver['nhom'][] = ['truong', 'bgd', 'nhan-vien']
+async function receivers({ svc, units, tasks }: { svc: string; units: UnitRef[]; tasks: WaitingTask[] }, presser: string, holders: Holders): Promise<Receiver[]> {
+  const heads = units.filter((u) => u.nhom_truong && u.nhom_truong !== LEADERS)
+  const inRole = new Map(await Promise.all([...new Set([LEADERS, ...heads.map((u) => u.nhom_truong!), ...tasks.flatMap((t) => t.groups)])].map(async (r) => [r, await holders(r)] as const)))
+  const staff = new Map((await staffOf(svc)).map((p) => [p.ma_cb, p]))
+  const person = (username: string, nhom: Receiver['nhom'], where: string, active: boolean, of: WaitingTask[]): Receiver => {
+    const own = (t: WaitingTask) => t.initiator === username, holds = (t: WaitingTask) => t.users.includes(username) || t.groups.some((g) => inRole.get(g)!.get(username))
+    const ids = (keep: (t: WaitingTask) => boolean) => of.filter(keep).map((t) => t.id)
+    return { username, ten: staff.get(username)?.ho_ten ?? username, ly: [staff.get(username)?.chuc_vu?.trim(), where].filter(Boolean).join(' · '), nhom, khoa: !active,
+      xet: ids(() => true), daGui: ids(own), dangGiu: ids((t) => !own(t) && holds(t)), viec: active ? ids((t) => !own(t) && !holds(t)) : [] }
+  }
+  const found = new Map<string, Receiver>()
+  for (const u of heads) for (const [username, active] of inRole.get(u.nhom_truong!)!) {
+    if (!found.has(username)) found.set(username, person(username, 'truong', heads.filter((x) => inRole.get(x.nhom_truong!)!.has(username)).map((x) => x.ten).join(', '), active, tasks))
+  }
+  for (const [username, active] of inRole.get(LEADERS)!) if (!found.has(username)) found.set(username, person(username, 'bgd', 'Ban Giám đốc', active, tasks))
+  const others = await Promise.all([...staff.values()].map(async (p) => {
+    const unit = heads.find((u) => u.ma_dv === p.don_vi), of = unit && !found.has(p.ma_cb) ? tasks.filter((t) => t.groups.includes(unit.nhom_truong!)) : []
+    return of.length ? [person(p.ma_cb, 'nhan-vien', unit!.ten!, await canSignIn(p.ma_cb), of)] : []
+  }))
+  return [...found.values(), ...others.flat()]
+    .sort((a, b) => RANK.indexOf(a.nhom) - RANK.indexOf(b.nhom) || Number(b.username === presser) - Number(a.username === presser) || a.ten.localeCompare(b.ten, 'vi'))
 }
 
-async function handOver(req: FastifyRequest, key: unknown): Promise<{
-  svc: string
-  units: UnitRef[]
-  viewer: BulletinViewer
-  item: BulletinItem
-  tasks: WaitingTask[]
-  goiY: BanTinGiaoTamListResponse['goiY']
-}> {
+async function handOver(req: FastifyRequest, key: unknown): Promise<Found & { tasks: WaitingTask[]; people: Receiver[] }> {
   if (!isLeader(req)) throw new HttpError(403, 'Chỉ Ban Giám đốc được giao tạm')
   const found = await itemFor(req, key)
   const tasks = await waitingOf(found)
-  return { ...found, tasks, goiY: await standInsFor({ ...found, tasks }, req.user.username, holders) }
+  return { ...found, tasks, people: await receivers({ ...found, tasks }, req.user.username, once(holders)) }
 }
 
 app.get('/api/ban-tin/giao-tam', async (req: FastifyRequest): Promise<BanTinGiaoTamListResponse> => {
-  const { svc, tasks, goiY } = await handOver(req, (req.query as { key?: unknown }).key)
-  const now = await standIns(gw as Parameters<typeof standIns>[0], svc, tasks.map((t) => t.id)).catch((err: unknown) => { req.log.warn({ err }, 'who has the cases for now is unavailable'); return new Map<string, StandIn>() })
-  return { viec: tasks.map((t) => { const s = now.get(t.id); return { id: t.id, tieuDe: titleOf(t), soNgay: Math.floor((Date.now() - Date.parse(t.createTime)) / (24 * HOUR)), daGiao: s ? { ten: s.name, luc: s.at } : null } }), goiY }
+  const { svc, tasks, people } = await handOver(req, (req.query as { key?: unknown }).key)
+  const [now, names, deciders] = await Promise.all([
+    standIns(gw as Parameters<typeof standIns>[0], svc, tasks.map((t) => t.id)).catch((err: unknown) => { req.log.warn({ err }, 'who has the cases for now is unavailable'); return new Map<string, StandIn>() }),
+    staffNames(svc), remindable(tasks, '', once(holders))])
+  const toi = (p: Receiver) => (p.username === req.user.username ? { toi: true as const } : {})
+  const why = (p: Receiver, vi: 'gui' | 'giu' | 'tat', viec: string[]) => (viec.length ? [{ ten: p.ten, vi, viec, ...toi(p) }] : [])
+  return {
+    viec: tasks.map((t) => { const s = now.get(t.id); return { id: t.id, tieuDe: titleOf(t), soNgay: Math.floor((Date.now() - Date.parse(t.createTime)) / (24 * HOUR)),
+      dangGiu: [...deciders].flatMap(([u, list]) => (u !== s?.username && list.includes(t) ? names.get(u) ?? u : [])), daGiao: s ? { ten: s.name, luc: s.at } : null } }),
+    goiY: people.filter((p) => p.viec.length).map((p) => ({ username: p.username, ten: p.ten, ly: p.ly, nhom: p.nhom, viec: p.viec, ...toi(p) })),
+    vang: people.flatMap((p) => (p.khoa ? why(p, 'tat', p.xet) : [...why(p, 'gui', p.daGui), ...why(p, 'giu', p.dangGiu)])),
+  }
 })
 
 app.post('/api/ban-tin/giao-tam', LIMIT, async (req: FastifyRequest): Promise<BanTinGiaoTamResponse> => {
   const lyDo = reasonOf(req.body)
-  const { svc, item, tasks, goiY } = await handOver(req, (req.body as { key?: unknown } | undefined)?.key)
-  const to = goiY.find((p) => p.username === (req.body as { username?: unknown } | undefined)?.username)
-  if (!to) throw new HttpError(422, 'Hãy chọn một người trong danh sách gợi ý')
+  const { svc, item, tasks, people } = await handOver(req, (req.body as { key?: unknown } | undefined)?.key)
+  const to = people.find((p) => p.username === (req.body as { username?: unknown } | undefined)?.username)
+  if (!to || to.khoa) throw new HttpError(422, 'Hãy chọn một người trong danh sách gợi ý')
   const ids = new Set(Array.isArray((req.body as { viec?: unknown } | undefined)?.viec) ? (req.body as { viec: string[] }).viec : [])
   const chosen = tasks.filter((t) => ids.has(t.id))
   if (!chosen.length || chosen.length !== ids.size) throw new HttpError(422, 'Hãy chọn hồ sơ trong mục này')
-  if (to.daGui.some((id) => ids.has(id))) throw new HttpError(422, `${to.ten} đã gửi một hồ sơ bạn chọn nên không tự quyết định được. Hãy chọn người khác`)
+  const who = to.username === req.user.username ? 'Bạn' : to.ten
+  if (to.daGui.some((id) => ids.has(id))) throw new HttpError(422, `${who} đã gửi một hồ sơ bạn chọn nên không tự quyết định được. Hãy chọn người khác`)
+  // Somebody a case was already given to by name is no refusal: pressing again after an answer that got lost finishes the same hand-over.
+  const given = (t: WaitingTask) => t.users.includes(to.username)
+  if (chosen.some((t) => to.dangGiu.includes(t.id) && !given(t))) throw new HttpError(422, `${who} đang giữ một hồ sơ bạn chọn rồi. Hãy chọn người khác`)
+  if (!chosen.every((t) => to.viec.includes(t.id) || given(t))) throw new HttpError(422, `${who} chỉ nhận được hồ sơ của phòng mình. Hãy chọn người khác`)
   // One stand-in at a time: whoever had it before no longer does, once the new one has it.
   const before = await standIns(gw as Parameters<typeof standIns>[0], svc, chosen.map((t) => t.id))
   for (const t of chosen) {
@@ -455,7 +489,7 @@ app.post('/api/ban-tin/giao-tam', LIMIT, async (req: FastifyRequest): Promise<Ba
   }
   await gw(svc, '/data/giao_tam', { method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal',
     body: chosen.map((t) => ({ task_id: t.id, process_instance_id: t.processInstanceId, nguoi_giao: req.user.username, nguoi_nhan: to.username, ly_do: lyDo })) })
-  if (app.chat) {
+  if (app.chat && to.username !== req.user.username) {
     const f = item.facts as { process: string; step: string }
     await toOutbox(svc, [{ key: `giao-tam:${item.key}:${to.username}:${Date.now()}`, target: `dm:${to.username}`,
       message: `${plain(await recordName(req.user.username))} giao tạm cho bạn ${chosen.length} hồ sơ "${plain(f.process)}" ở bước "${plain(f.step)}". Lý do: ${plain(lyDo, 300)}. Mở Việc cần làm: ${PUBLIC_URL}/#/viec` }])

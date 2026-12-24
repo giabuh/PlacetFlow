@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test'
 import type { HandledResponse, RequestTimelineResponse, TasksResponse } from '../../requests/types.ts'
 import type { LineageResponse } from '../../insights/types.ts'
 import type { RecordDetail } from '../types.ts'
-import { checking, engine, KEY, SECRETS, type FakeCase, type Person } from './engine.ts'
+import { checking, engine, KEY, NAMES, SECRETS, type FakeCase, type Person } from './engine.ts'
 
 const V1 = KEY + ':1:a'
 const row = (step: string, by: string, decision: string, at: string, comment = '') => ({ step, by, byName: by, at, decision, comment })
@@ -174,6 +174,14 @@ test('the records behind a figure have an address only where the viewer may open
   for (const id of ['c1', 'c2', 'c4']) assert.equal(await opens('quan.ly', at(id)), 200)
   // A sender keeps their own page.
   assert.deepEqual(Object.fromEntries(await behind('an', 'running')).c1, '#/de-nghi/c1')
+})
+
+test('behind a figure of open cases every row says who has it, the sender and the system too', async (t) => {
+  const { ask } = await world(t, [supplement(), { id: 'auto', def: V1, at: '2026-12-09T01:00:00Z', vars: { ...SECRETS, initiator: 'binh', title: 'Máy hủy giấy' } }], { first: NAMES })
+  const { body } = await ask<LineageResponse>('khach', '/api/overview/nguon-goc?so=running', ['ban-giam-doc'])
+  const by = Object.fromEntries(body.items.map((m) => [m.id, m]))
+  assert.deepEqual([by.s1!.with, by.s1!.holder, by.auto!.with, by.c1!.with, by.c1!.holder?.name], ['sender', null, 'system', undefined, 'Tổ Kho'])
+  assert.ok(body.items.every((m) => m.holder || m.with), 'none is left without a word')
 })
 
 test('a figure still answers when the addresses cannot be worked out', async (t) => {

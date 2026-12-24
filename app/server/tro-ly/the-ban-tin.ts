@@ -55,7 +55,7 @@ function body(item: BulletinItem, viewer: BulletinViewer, viec: ViecTre): Body {
     case 'dataConflict': return { so: f.days! > 0 ? f.days! : 'Mới', nhanSo: f.days! > 0 ? 'ngày chưa sửa' : 'phát hiện hôm nay',
       ketLuan: `${f.concept} của ${f.vendor} ghi khác nhau ở hai ${f.sameDepartment ? 'nguồn dữ liệu' : 'phòng'}`, nut: xem('Xem chỗ khác nhau') }
     case 'sharedContact': return { so: 1, nhanSo: 'nhà cung cấp cần kiểm tra', ketLuan: `${f.vendor} trùng ${f.via ?? 'thông tin liên hệ'} với hồ sơ nhân sự`,
-      nut: [{ ma: 'da-kiem-tra', nhan: 'Đã kiểm tra' }, ...xem('Xem nhà cung cấp')] }
+      nut: [...xem('Xem nhà cung cấp'), { ma: 'da-kiem-tra', nhan: 'Đã kiểm tra' }] }
     case 'staleFile': return { so: f.days!, nhanSo: 'ngày chưa cập nhật', ketLuan: `Tệp ${f.ten} đã ${f.days} ngày chưa cập nhật`, nut: xem('Tải bản mới') }
     case 'fileUnregistered': return { so: 1, nhanSo: 'tệp chưa dùng được', ketLuan: `Tệp ${f.ten} đã tải lên nhưng chưa dùng được`, nut: xem('Xem tệp') }
     case 'phieuGuiLoi': return { so: 1, nhanSo: 'yêu cầu gửi lỗi', ketLuan: `Chưa gửi được yêu cầu sửa dữ liệu tới ${f.nguon}`, nut: xem('Xem yêu cầu') }

@@ -8,7 +8,7 @@ import { orDown } from './gateway-errors.ts'
 import { vnToday } from './dates.ts'
 import { realDate, latestDefinitions, managedKeys, guard } from './hop-den-routes.ts'
 import { processName } from '../workflow/forms.ts'
-import { outcomeOf } from '../workflow/progress.ts'
+import { cameToResult } from '../workflow/progress.ts'
 import { UNDONE } from '../requests/access.ts'
 import { NODE_TYPES, publicProps, toJsonLd, toNgsiLd } from './ban-sao.ts'
 import type {
@@ -133,7 +133,7 @@ app.get('/api/ban-sao/hom-nay', async (req: FastifyRequest): Promise<BanSaoHomNa
       const [open, ended, sent] = await Promise.all([cases({ processDefinitionKey: key, finished: false, size: 1 }),
         cases({ processDefinitionKey: key, finishedAfter: since, size: 1000 }), cases({ processDefinitionKey: key, startedAfter: since, size: 1000 })])
       return { key, name, dangChay: open.total ?? open.data.length,
-        xong: ended.data.filter((c) => c.deleteReason !== UNDONE && outcomeOf(c.endActivityId, c.deleteReason) !== 'withdrawn').length,
+        xong: ended.data.filter((c) => cameToResult(c.endActivityId, c.deleteReason)).length,
         gui: sent.data.filter((c) => c.deleteReason !== UNDONE).map((c) => c.startTime) }
     }))
     const sealed = await gw(svc, `/data/hop_den?select=at,quy_trinh,quyet_dinh,step:noi_dung->>step&at=gte.${encodeURIComponent(since)}&order=seq.desc`) as Array<{ at: string; quy_trinh: string; quyet_dinh: string; step?: string | null }>

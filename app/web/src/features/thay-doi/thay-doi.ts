@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the change-impact view says, as plain functions of the BFF answers (GET /api/thay-doi/:key, .../nhap, .../duong-di).
 import type { PathsResult } from '../../../../server/ekg/types.ts'
+import { number } from '../../core/format.ts'
 import { t, T } from '../../core/terms.ts'
 
 export type BadgeSpec = { text: string; tone: string }
@@ -71,3 +72,6 @@ export function stepDetail(row: StepDetailRow): string {
 }
 // The word is read when used, not at import: the terms are known only after main.ts has loaded the config.
 const label = (k: StepDetailKey): string => ({ ten: 'Tên', nhom: T('nguoiDuyet'), tiepTheo: 'Bước kế tiếp' })[k]
+
+// The average time a step takes: minutes under an hour, days from two days on.
+export const averageTime = (h: number): string => (h * 60 < 1 ? 'dưới 1 phút' : h < 1 ? `${Math.round(h * 60)} phút` : h < 48 ? `${number(h)} giờ` : `${number(h / 24)} ngày`)

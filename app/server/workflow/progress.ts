@@ -18,6 +18,8 @@ const REJECTED_END = /^end-rejected(-[a-z0-9]+)?$/
 export const WITHDRAWN = 'rut-lai'
 export const outcomeOf = (endId: string | null | undefined, deleteReason?: string | null): ProcessOutcome =>
   (APPROVED_END.test(endId ?? '') ? 'approved' : REJECTED_END.test(endId ?? '') ? 'rejected' : deleteReason === WITHDRAWN ? 'withdrawn' : 'cancelled')
+// What a figure of finished cases counts, on every page: a case that came to a result. One that was taken back or cancelled did not.
+export const cameToResult = (endId: string | null | undefined, deleteReason?: string | null): boolean => ['approved', 'rejected'].includes(outcomeOf(endId, deleteReason))
 const END_WORD: Record<ProcessOutcome, string> = { approved: 'Đã duyệt', rejected: 'Từ chối', cancelled: 'Đã hủy', withdrawn: 'Đã rút lại' }
 export const parseTrail = (value: unknown): ApprovalTrailRow[] => { try { const t = JSON.parse(value as string || '[]'); return Array.isArray(t) ? t as ApprovalTrailRow[] : [] } catch { return [] } }
 // Whether a review step decided on the case. A request for more information is not a decision.

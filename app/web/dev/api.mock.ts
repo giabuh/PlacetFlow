@@ -24,6 +24,7 @@ import type { ApiOptions } from '../src/core/api.ts'
 import { validateConfig, configFrom } from '../../server/org/terms.ts'
 import { WITHDRAWN } from '../../server/workflow/progress.ts'
 import { DAYS } from '../../server/insights/overview.ts'
+import type { Notice } from '../../server/registers/automation.ts'
 import { build, packageFiles } from '../../server/builder/build.ts'
 import { graphToPackage, packageToGraph, specToGraph } from '../../server/canvas/codec.ts'
 import { changedSentences } from '../../server/canvas/sentences.ts'
@@ -209,6 +210,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (purchases.owns(route, body, query)) return purchases.respond(route, body, query)
   if (workspaces.owns(route, body)) return workspaces.respond(route, get, body, query)
   if (route === '/registers' || route.startsWith('/registers/')) return registerMock(route, get, body, user.preferred_username, user.realm_access.roles, query)
+  const notices = () => registerMock('/registers/notices', true, undefined, user.preferred_username, user.realm_access.roles) as Notice[]
   if (route === '/studio' || route.startsWith('/studio/')) return receptionMock(route, get, body, user.realm_access.roles, params.has('intake'))
   if (route === '/admin/studio' || route.startsWith('/admin/studio/')) {
     const answer = studioMock(route, get, body, user.realm_access.roles, method === 'DELETE')
@@ -254,6 +256,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const days = DAYS.find((d) => String(d) === (new URLSearchParams(query).get('days') ?? '30'))
     if (!days) throw new Error(`Kỳ thống kê chỉ nhận ${DAYS.join(', ')} ngày`)
     const answer = F.overview(who, days, empty)
+    answer.cards = answer.cards.map((c) => (c.id === 'waiting' ? { ...c, value: c.value + notices().length } : c))
     return answer.table ? { ...answer, table: [...answer.table, ...figures.table(days)] } : answer
   }
   if (get && route === '/overview/nguon-goc') {
@@ -262,6 +265,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     if (!days) throw apiError(400, { message: `Kỳ thống kê chỉ nhận ${DAYS.join(', ')} ngày` })
     const answer = figures.lineage(days, q.get('so'), q.get('quyTrinh')) ?? F.lineage(who, days, q.get('so'), { quyTrinh: q.get('quyTrinh'), donVi: q.get('donVi') }, empty)
     if (!answer) throw apiError(404, { message: 'Không có số liệu này trên trang tổng quan của bạn' })
+    if (answer.metric === 'waiting') return { ...answer, value: answer.value! + notices().length, items: [...answer.items, ...notices().map((n) => ({ kind: 'dong' as const, id: n.item, title: [n.label, n.code].filter(Boolean).join(' · '), at: n.due, note: `Đến hạn trong sổ ${n.name}`, href: `#/so-du-lieu/${n.book}/dong/${n.item}` }))] }
     return answer
   }
   if (get && /^\/requests\/[\w-]+\/timeline$/.test(route)) {
@@ -358,6 +362,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
       return { ...F.thayDoiCompare('admin', 'mua-sam', { draft }), key, name: was.process.name, buoc: [], luat: [], cau: changedSentences(was, draft.graph, B.sentenceCtx()) }
     }
     if (method === 'POST' && tail === 'nhap') return F.thayDoiCompare(who, decodeURIComponent(key), { draft: body as { baseVersion?: number; graph?: CanvasGraph }, limited })
+    if (get && tail === 'duong-di' && F.operations(who).some((p) => p.key === key)) return F.boardPaths(key!)
     if (get && tail === 'duong-di') return F.thayDoiPaths(who, decodeURIComponent(key), q.get('phienBan'), { limited })
     throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
   }
@@ -406,6 +411,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     if (!F.operations(who).some((p) => p.key === key)) throw apiError(403, { message: F.NOT_WATCHING })
     return F.operationsBoard(key, empty)
   }
+  if (get && route === '/progress/thuong-cham') return empty ? [] : F.usuallySlow(who)
   if (get && route === '/progress') {
     const boards = [...(params.has('ungdung') ? [] : F.operations(who)), ...figures.operations()].map((p) => figures.board(p.key) ?? F.operationsBoard(p.key, empty))
     return F.progress(empty ? [] : boards, new URLSearchParams(query), { waiting: state.tasks, remindable: F.banTin(who).items.filter((i) => i.code === 'overdue').map((i) => i.key) })
@@ -655,12 +661,14 @@ function banTinRoute(route: string, method: string, query: string, body: Record<
     if (!leader) throw apiError(403, { message: 'Chỉ Ban Giám đốc được giao tạm' })
     if (item.code !== 'overdue') throw apiError(422, { message: 'Mục này không có hồ sơ đang chờ' })
     const found = F.banTinGiaoTam(state.given)
+    // ?giao=tung: nobody fits both requests, so they are handed over one by one.
+    if (params.get('giao') === 'tung') found.goiY = found.goiY.map((p, i) => ({ ...p, viec: [found.viec[i % 2]!.id] }))
     if (method === 'GET') return found
     reason()
     if (!found.goiY.some((p) => p.username === body!.username)) throw apiError(422, { message: 'Hãy chọn một người trong danh sách gợi ý' })
     const ids = new Set<string>(body!.viec as string[] ?? [])
     if (!ids.size || [...ids].some((id) => !found.viec.some((v) => v.id === id))) throw apiError(422, { message: 'Hãy chọn hồ sơ trong mục này' })
-    if (found.goiY.find((p) => p.username === body!.username)!.daGui.some((id) => ids.has(id))) throw apiError(422, { message: 'Người này đã gửi một hồ sơ bạn chọn nên không tự quyết định được. Hãy chọn người khác' })
+    if ([...ids].some((id) => !found.goiY.find((p) => p.username === body!.username)!.viec.includes(id))) throw apiError(422, { message: 'Người này đã gửi một hồ sơ bạn chọn nên không tự quyết định được. Hãy chọn người khác' })
     for (const id of ids) state.given[id] = { ten: found.goiY.find((p) => p.username === body!.username)!.ten, luc: new Date().toISOString() }
     return { daGiao: ids.size }
   }

@@ -34,7 +34,7 @@ import { apiError } from '../src/core/api-error.ts'
 import { money } from '../src/core/format.ts'
 import type { ConfigResponse, RoleAdminResponse, RoleStep, Terms, UnitApprover, UnitLock, UnitSummary } from '../../server/org/types.ts'
 import type { FlowGraph, FormProperty, PlannedStep, StepState } from '../../server/workflow/types.ts'
-import type { BulletinData, HienThi, ImpactLevel, PhieuField, PhieuRow } from '../../server/ekg/types.ts'
+import type { BanTinGiaoTamListResponse, BulletinData, HienThi, ImpactLevel, PhieuField, PhieuRow, UsuallySlow } from '../../server/ekg/types.ts'
 import { byWait } from '../../server/insights/operations.ts'
 import type { BoardColumnKind, OperationsBoardResponse, OverviewDays, OverviewTrend, ProgressResponse, ProgressRow } from '../../server/insights/types.ts'
 import type { PluginManifest } from '../../server/plugins/types.ts'
@@ -564,10 +564,12 @@ export function bulletinRead(today = vnToday()) {
 export const bulletinTasks = () => [5, 8].map((days, i) => ({ id: `task-od${i + 1}`, name: 'Trưởng phòng HCTH duyệt', taskDefinitionKey: 'tpReview',
   processDefinitionId: 'duyet-to-trinh:1:1', createTime: ago(24 * days + 1), assignee: null, groups: ['tp-hcth'] }))
 // GET /api/ban-tin/giao-tam for the overdue HCTH reviews: the two waiting tasks and who could stand in.
-export const banTinGiaoTam = (given: Record<string, { ten: string; luc: string | null }> = {}) => ({
-  viec: bulletinTasks().map((t, i) => ({ id: t.id, tieuDe: ['Tờ trình mua máy chiếu phòng B2.04', 'Tờ trình in ấn tài liệu hội nghị'][i], soNgay: [5, 8][i]!, daGiao: given[t.id] ?? null })),
-  goiY: [{ username: 'cv.hcth', ten: 'Lê Thu Hà', ly: 'Chuyên viên · Phòng Hành chính - Tổng hợp', daGui: [] }, { username: 'nv.hcth', ten: 'Trần Thị Bích', ly: 'Nhân viên · Phòng Hành chính - Tổng hợp', daGui: ['task-od1'] },
-    { username: 'pgd', ten: 'Nguyễn Văn Bình', ly: 'Phó Hiệu trưởng · Ban Giám đốc', daGui: [] }],
+export const banTinGiaoTam = (given: Record<string, { ten: string; luc: string | null }> = {}): BanTinGiaoTamListResponse => ({
+  viec: bulletinTasks().map((t, i) => ({ id: t.id, tieuDe: ['Tờ trình mua máy chiếu phòng B2.04', 'Tờ trình in ấn tài liệu hội nghị'][i], soNgay: [5, 8][i]!, dangGiu: ['Phạm Trưởng Phòng'], daGiao: given[t.id] ?? null })),
+  goiY: [{ username: 'tp.qtvt', ten: 'Đinh Công Sơn', ly: 'Trưởng phòng · Phòng Quản trị vật tư', nhom: 'truong', viec: ['task-od1', 'task-od2'] },
+    { username: 'bgd.hieutruong', ten: 'Nguyễn Hiệu Trưởng', ly: 'Hiệu trưởng · Ban Giám đốc', nhom: 'bgd', viec: ['task-od1', 'task-od2'], toi: true }, { username: 'pgd', ten: 'Nguyễn Văn Bình', ly: 'Phó Hiệu trưởng · Ban Giám đốc', nhom: 'bgd', viec: ['task-od1', 'task-od2'] },
+    { username: 'cv.hcth', ten: 'Lê Thu Hà', ly: 'Chuyên viên · Phòng Hành chính - Tổng hợp', nhom: 'nhan-vien', viec: ['task-od1', 'task-od2'] }, { username: 'nv.hcth', ten: 'Trần Thị Bích', ly: 'Nhân viên · Phòng Hành chính - Tổng hợp', nhom: 'nhan-vien', viec: ['task-od2'] }],
+  vang: [{ ten: 'Phạm Trưởng Phòng', vi: 'giu', viec: ['task-od1', 'task-od2'] }, { ten: 'Trần Thị Bích', vi: 'gui', viec: ['task-od1'] }],
 })
 export const bulletinDefinitions = () => [{ id: 'duyet-to-trinh:1:1', key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'] }]
 // The holder of tp-hcth is the head of HCTH alone: their late reviews wait for them and nobody else can be reminded; the leader can
@@ -1180,14 +1182,14 @@ export function lineage(who: string, days: OverviewDays, so: string | null, { qu
   const total = unit === 'count' ? value! : 0
   const n = Math.min(total, 50)
   // As the route: a request links to #/de-nghi/<id> for its requester, a task to #/viec/<id>.
-  type MockLineageMember = { kind: string; id: string | null; title: string; at: string; note?: string | null; href: string | null; locked?: true; holder?: Holder | null; since?: string | null }
+  type MockLineageMember = { kind: string; id: string | null; title: string; at: string; note?: string | null; href: string | null; locked?: true; holder?: Holder | null; since?: string | null; with?: 'sender' | 'system' }
   // Behind a figure of open cases a leader reads who has each; they follow them without opening them.
   const open = ['running', 'stale', 'process.running', 'process.overdue'].includes(so!) && o.view !== 'requester'
   const followed = open ? progress(Object.keys(BOARDS()).filter((k) => !quyTrinh || k === quyTrinh).map((k) => operationsBoard(k)), new URLSearchParams()).rows.filter((r) => so!.endsWith('running') || (r.overdue && r.waitsFor === 'group')) : []
   const members: MockLineageMember[] = so === 'running' && o.view === 'requester' ? requests().filter((r) => !r.done).map((r) => ({ kind: 'hoSo', id: r.process_instance_id, title: r.title, at: r.created_at, href: `#/de-nghi/${r.process_instance_id}` }))
     : so === 'supplement' ? tasks('sv').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
     : so === 'waiting' || so === 'quick' ? tasks(who).filter((t) => so === 'waiting' || t.aiVerdict === 'hop-le').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
-    : open ? followed.map((r) => ({ kind: KIND[so!] ?? 'hoSo', id: r.id, title: r.title!, at: (KIND[so!] === 'viec' ? r.since : r.startTime) ?? ago(1), note: KIND[so!] === 'viec' ? 'quá 3 ngày' : r.process, href: null, locked: true, holder: r.holder, since: r.since }))
+    : open ? followed.map((r) => ({ kind: KIND[so!] ?? 'hoSo', id: r.id, title: r.title!, at: (KIND[so!] === 'viec' ? r.since : r.startTime) ?? ago(1), note: KIND[so!] === 'viec' ? 'quá 3 ngày' : r.process, href: null, locked: true, holder: r.holder, since: r.since, ...(r.waitsFor !== 'group' && { with: r.waitsFor }) }))
     : []
   // A document is never listed by id (the route gives null); a request or decision keeps its instance id.
   const synthetic = (_: unknown, i: number): MockLineageMember => {
@@ -1336,6 +1338,10 @@ export function progress(boards: OperationsBoardResponse[], query: URLSearchPara
   return { slowest, processes: boards.map(({ key, name }) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name, 'vi')), counts: { open: all.length, overdue: all.filter((r) => r.overdue).length, sender: all.filter((r) => r.waitsFor === 'sender').length },
     step: step ? all[0]?.step ?? step : null, rows: kept.slice((page - 1) * size, page * size), total: kept.length, page, size, limited: false }
 }
+
+// GET /api/progress/thuong-cham, and the times behind it (thayDoiPaths) for the processes of the mock's boards.
+export const boardPaths = (key: string) => ({ ...thayDoiPaths('admin', 'mua-sam', 1), key, name: NAME[key]! })
+export const usuallySlow = (who: string): UsuallySlow[] => operations(who).map(({ key }) => { const [slow] = boardPaths(key).thoiGian.sort((a, b) => b.gioTrungBinh - a.gioTrungBinh); return { key, process: NAME[key]!, step: slow!.buoc, name: slow!.ten!, hours: slow!.gioTrungBinh, done: slow!.so } })
 
 export function operationsBoard(key: string, empty = false): OperationsBoardResponse {
   const boards = BOARDS()
@@ -1907,7 +1913,7 @@ export const thayDoiPaths = (who: string, key: string, phienBan?: string | numbe
     soHoSo: used ? 5 : 0, soXong: used ? 4 : 0, canh: taken,
     chuaDi: TD_DESIGNED.filter(([x, y]) => !TD_TAKEN[`${x}>${y}`] || !used).map(([x, y]) => ({ tu: x, den: y, tuTen: tdNames[x], denTen: tdNames[y] })),
     lapLai: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, soHoSo: 1 }] : [],
-    thoiGian: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, so: 6, gioTrungBinh: 4.5, dangCho: 2, choLauNhat: 150 }, { buoc: 'bgdReview', ten: tdNames.bgdReview, so: 5, gioTrungBinh: 22, dangCho: 0, choLauNhat: null }, { buoc: 'supplement', ten: tdNames.supplement, so: 1, gioTrungBinh: 30.5, dangCho: 0, choLauNhat: null }] : [],
+    thoiGian: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, so: 6, gioTrungBinh: 4.5, dangCho: 2, choLauNhat: 150 }, { buoc: 'bgdReview', ten: tdNames.bgdReview, so: 5, gioTrungBinh: 22, dangCho: 0, choLauNhat: null }, { buoc: 'supplement', ten: tdNames.supplement, so: 1, gioTrungBinh: 9.5, dangCho: 0, choLauNhat: null }] : [],
     limited: !!limited,
   }
 }

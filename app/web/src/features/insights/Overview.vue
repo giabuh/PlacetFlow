@@ -11,7 +11,8 @@ import type { BanTinResponse, BanTinTomTatResponse } from '../../../../server/ek
 import type { BulletinLink } from '../../../../server/tro-ly/types.ts'
 import { revealTarget, showTarget } from '../../core/target.ts'
 import type { SharedList } from '../../core/shared-list.ts'
-import { filterQuery, forMe, waitedFor, type WorkItem } from '../requests/inbox.ts'
+import type { Notice } from '../../../../server/registers/automation.ts'
+import { filterQuery, forMe, waitedFor, waitingCount, type WorkItem } from '../requests/inbox.ts'
 import type { AdminProcessRow } from '../../../../server/workflow/types.ts'
 import { kc, api } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
@@ -44,7 +45,7 @@ import UiSegment from '../../ui/UiSegment.vue'
 
 type ApiCall = <T = unknown>(path: string) => Promise<T>
 type StripCard = Omit<OverviewCard, 'note'> & { note?: string; shortLabel?: string; mobileLabel?: string }
-type QuotaRow = { code?: string; unit: string; used: number; limit: number; left: number }
+type QuotaRow = { code?: string; noUnit?: true; unit: string; used: number; limit: number; left: number }
 type ActivityIcon = { icon: string; cls: string }
 type ActivityRow = OverviewActivityItem & { index: number; item: { icon: ActivityIcon | null; line: string } }
 type SourceLoaded = { label: string; loading: false; error: null; answer: LineageResponse; text: SourceText }
@@ -60,6 +61,7 @@ const props = defineProps({
   hoiDap: Boolean,
   leader: Boolean, // of the whole organization: late reviews of others are more pressing than their own fresh work
   tasks: Object as PropType<SharedList<WorkItem[]>>, // the reader's waiting work, as the inbox and the sidebar count it
+  dues: Object as PropType<SharedList<Notice[]>>, // and the register rows that are due
   callApi: { type: Function as PropType<ApiCall>, default: api },
   user: { type: Object as PropType<PersonClaims>, default: null },
   initialData: { type: Object as PropType<OverviewResponse | null>, default: null },
@@ -168,15 +170,16 @@ watch(() => data.value?.view, (view) => {
 // The reader's own rows above the bulletin: the work that waits for them, then what a process administrator answers for.
 const cardOf = (id: string) => data.value?.cards.find((c) => c.id === id)
 // As the number in the sidebar counts them.
-const mine = computed(() => forMe(props.tasks?.news ?? props.tasks?.value ?? []))
+const work = computed(() => props.tasks?.news ?? props.tasks?.value ?? [])
+const mine = computed(() => forMe(work.value))
 const own = computed((): OwnRow[] => {
-  const waiting = mine.value
+  const waiting = mine.value, count = waitingCount(work.value, props.dues?.value), dues = props.dues?.value.length ?? 0
   const late = waiting.filter((x) => x.overdue)
   const oldest = late.reduce<WorkItem | null>((a, b) => (a && a.createTime! <= b.createTime! ? a : b), null)
   const stale = data.value?.view === 'admin' ? cardOf('stale')?.value ?? 0 : 0
   return [
-    ...waiting.length ? [{ id: 'viec-cua-toi', gap: late.length > 0, sauGap: props.leader && !late.length, nhan: `Mở ${T('hopViec')}`, ketLuan: `${number(waiting.length)} việc đang chờ bạn${late.length ? `, ${number(late.length)} việc quá 3 ngày` : ''}`,
-      chiTiet: oldest ? `Chờ lâu nhất: ${oldest.title || oldest.name}, từ ${ago(oldest.createTime!).toLocaleLowerCase('vi')}.` : 'Chưa có việc nào chờ quá 3 ngày.' }] : [],
+    ...count ? [{ id: 'viec-cua-toi', gap: late.length > 0, sauGap: props.leader && !late.length, nhan: `Mở ${T('hopViec')}`, ketLuan: `${number(count)} việc đang chờ bạn${late.length ? `, ${number(late.length)} việc quá 3 ngày` : ''}`,
+      chiTiet: [oldest ? `Chờ lâu nhất: ${oldest.title || oldest.name}, từ ${ago(oldest.createTime!).toLocaleLowerCase('vi')}.` : waiting.length && 'Chưa có việc nào chờ quá 3 ngày.', dues && `${waiting.length ? 'Trong đó có' : 'Có'} ${number(dues)} dòng đến hạn trong sổ dữ liệu.`].filter(Boolean).join(' ') }] : [],
     ...stuck.value.map((p) => ({ id: `ket-${p.key}`, gap: true, nhan: 'Xem việc bị kẹt', ketLuan: `${number(p.n)} bước tự động bị lỗi trong ${p.name}`, chiTiet: `Các ${t('hoSo')} này đứng yên cho tới khi có người cho chạy lại.` })),
     ...stale ? [{ id: 'cho-lau', gap: false, nhan: `Xem ${t('hoSo')}`, ketLuan: `${number(stale)} ${t('hoSo')} chờ duyệt quá 3 ngày`, chiTiet: `Trong các ${t('quyTrinh')} bạn quản lý.` }] : [],
   ]
@@ -217,8 +220,8 @@ const perApp = computed(() => `Hoàn thành, từ chối và thời gian xử l�
 
 const chart = computed(() => data.value?.chart ?? null)
 
-// The unit nearest to its limit first.
-const quotas = computed(() => (data.value?.quotas ? [...data.value.quotas].sort((a, b) => b.used / (b.limit || 1) - a.used / (a.limit || 1)) as QuotaRow[] : null))
+// The unit nearest to its limit first; a budget under a code that no unit has stands last.
+const quotas = computed(() => (data.value?.quotas ? [...data.value.quotas].sort((a, b) => Number(!!a.noUnit) - Number(!!b.noUnit) || b.used / (b.limit || 1) - a.used / (a.limit || 1)) as QuotaRow[] : null))
 
 // Recent activity: max 5 rows initially, consecutive rows with the same ago() string grouped under one micro heading.
 const ACTIVITY_PAGE = 5
@@ -328,7 +331,7 @@ const closeSource = () => { sourceToken++; source.value = null }
 const loaded = computed(() => (source.value?.answer ? source.value as SourceState & SourceLoaded : null))
 
 // Behind a figure of open cases: who has each, and for how long.
-const heldBy = (it: LineageMember) => [it.holder && holderText(it.holder), it.since && `chờ ${waitedFor(it.since)}`].filter(Boolean).join(' · ')
+const heldBy = (it: LineageMember) => [it.holder ? holderText(it.holder) : it.with === 'sender' ? `${T('nguoiGui')} đang bổ sung` : it.with === 'system' && 'Hệ thống đang xử lý', it.since && `chờ ${waitedFor(it.since)}`].filter(Boolean).join(' · ')
 
 function onBulletinOpen(l: BulletinLink) {
   const quota = l.query?.['dinh-muc'], process = l.query?.['quy-trinh']
@@ -340,7 +343,7 @@ function onBulletinOpen(l: BulletinLink) {
 <template>
   <div class="flex flex-col gap-6">
     <BanTinPanel :ban-tin="banTin" :own="own" :own-work="!!mine.length" :loading="!banTin && !banTinFailed" :failed="banTinFailed || tasks?.failed || ''" :reload="reloadWork" :call-api="callApi" :can-ask="hoiDap"
-      @own="openOwn" @hoi="(cau) => askFromCard(cau ?? '')" @open="onBulletinOpen" />
+      @own="openOwn" @taken="tasks?.peek()" @hoi="(cau) => askFromCard(cau ?? '')" @open="onBulletinOpen" />
 
     <section aria-labelledby="so-lieu-tieu-de" class="flex flex-col gap-3">
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -362,6 +365,7 @@ function onBulletinOpen(l: BulletinLink) {
     <template v-if="data">
       <UiPanel v-if="quotas" :title="`Ngân sách năm theo ${t('donVi')}`" :description="`${T('donVi')} gần hết hạn mức nhất đứng đầu.`">
         <UiQuotaList :quotas="quotas" :on-source="(q) => openSource({ so: 'quota.used', donVi: q.code }, `Đã dùng của ${q.unit}`)" />
+        <p v-if="quotas.some((q) => q.noUnit)" id="dinh-muc-chua-co" class="mt-4 text-small text-steel">Hạn mức này được lập cho một mã không có trong danh sách {{ t('donVi') }}. Nhờ người lập hạn mức kiểm tra lại mã, hoặc nhờ quản trị hệ thống thêm {{ t('donVi') }}.</p>
       </UiPanel>
 
       <UiPanel v-if="data.progress" :title="`${T('deNghi')} đang xử lý`" flush>

@@ -5,6 +5,8 @@ import type { ActivityHistoryRow, PathEdgeBase, PathStep, PathsResult } from './
 
 const START = 'bat-dau'
 const END = 'ket-thuc'
+// Tenths of an hour; under one hour a minute must not become nothing.
+const rounded = (h: number): number => (h < 1 ? Math.round(h * 1000) / 1000 : Math.round(h * 10) / 10)
 const time = (s: string | null | undefined): number => (s == null ? Infinity : Date.parse(s))
 
 export function pathsOf({ activities, steps, designed, now = Date.now() }: {
@@ -64,7 +66,7 @@ export function pathsOf({ activities, steps, designed, now = Date.now() }: {
   const order = (id: string): number => { const i = steps.findIndex((s) => s.id === id); return i < 0 ? Infinity : i }
   const thoiGian = [...new Set([...hours.keys(), ...waiting.keys()])].map((buoc) => {
     const h = hours.get(buoc), w = waiting.get(buoc)
-    return { buoc, ten: nameOf(buoc), so: h?.n ?? 0, gioTrungBinh: h ? Math.round((h.sum / h.n) * 10) / 10 : null, dangCho: w?.n ?? 0, choLauNhat: w ? Math.max(0, Math.floor((now - w.since) / 36e5)) : null }
+    return { buoc, ten: nameOf(buoc), so: h?.n ?? 0, gioTrungBinh: h ? rounded(h.sum / h.n) : null, dangCho: w?.n ?? 0, choLauNhat: w ? Math.max(0, Math.floor((now - w.since) / 36e5)) : null }
   })
     .sort((a, b) => order(a.buoc) - order(b.buoc) || (a.buoc < b.buoc ? -1 : 1))
   return { soHoSo: byInst.size, soXong, canh, chuaDi, lapLai, thoiGian }

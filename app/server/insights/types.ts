@@ -2,6 +2,7 @@
 import type { Terms } from '../org/types.ts'
 import type { Holder } from '../requests/holder.ts'
 import type { VerdictBy } from '../requests/types.ts'
+import type { Notice } from '../registers/automation.ts'
 import type { FlowableVariable } from '../workflow/types.ts'
 
 export type BoardNode = {
@@ -219,6 +220,7 @@ export type OverviewInput = {
   processes?: AnalyzableProcess[]
   instances?: OverviewInstance[]
   tasks?: OverviewTask[]
+  dues?: Notice[] // register rows that wait for a group of the viewer
   documents?: OverviewDocument[]
   docEvents?: OverviewDocEvent[]
   quotas?: OverviewQuotaRow[] | null
@@ -265,6 +267,7 @@ export type OverviewQuota = {
   used: number
   limit: number | undefined
   left: number | undefined
+  noUnit?: true // finance keeps a budget under a code that no unit has
 }
 
 export type OverviewActivityItem = {
@@ -290,7 +293,7 @@ export type OverviewResponse = {
   activity: OverviewActivityItem[]
 }
 
-export type LineageKind = 'hoSo' | 'quyetDinh' | 'viec' | 'vanBan' | 'phieu' | 'soChiCu'
+export type LineageKind = 'hoSo' | 'quyetDinh' | 'viec' | 'dong' | 'vanBan' | 'phieu' | 'soChiCu'
 export type LineageUnit = 'count' | 'hours' | 'percent' | 'vnd'
 
 export type LineageSource = {
@@ -308,6 +311,7 @@ export type LineageMember = {
   locked?: true // a case the viewer may follow but not open
   holder?: Holder | null // of an open case: who has it, and since when
   since?: string | null
+  with?: 'sender' | 'system' // nobody else has it: the sender adds to it, or an automatic step runs
 }
 
 export type LineageResult = {

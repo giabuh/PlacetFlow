@@ -13,6 +13,7 @@ import { requireAdmin, BODY_LIMIT } from '../builder/routes.ts'
 import { manages, ADMIN_ROLE } from '../workflow/ownership.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { managersOf } from '../workflow/definitions.ts'
+import { processName } from '../workflow/forms.ts'
 import { definitionsInUse, managersFrom } from '../studio/generic-active.ts'
 import { parseXml } from '../workflow/bpmn.ts'
 import { checkGraphShape } from '../canvas/check.ts'
@@ -32,6 +33,7 @@ import { isLimited, latestDefinitions } from './hop-den-routes.ts'
 import type {
   FlowableHistoricInstance,
   FlowableTask,
+  PathsResult,
   ProcessDef,
   ProcessInfo,
   ProcessShape,
@@ -46,6 +48,7 @@ import type {
   ThayDoiSideView,
   ThayDoiVersionLabel,
   UnitRow,
+  UsuallySlow,
 } from './types.ts'
 
 const enc = encodeURIComponent
@@ -255,6 +258,37 @@ app.post('/api/thay-doi/:key/nhap', { bodyLimit: BODY_LIMIT }, async (req): Prom
   return impact(svc, key, latest, base, draft, { loai: 'phien-ban', phienBan: head.def.version }, { loai: 'nhap', baseVersion, cu: (baseVersion as number) < head.def.version } as ThayDoiVersionLabel)
 }) as Promise<ThayDoiImpactResponse>)
 
+// The paths taken in one version and the time each step took.
+async function takenIn(svc: string, { def, bpmn, name }: Pick<SidePackage, 'bpmn' | 'name'> & { def: ProcessDef }): Promise<{ paths: PathsResult; limited: boolean }> {
+  const activities: Array<{ id?: string; processInstanceId?: string | null; activityId?: string | null; activityType?: string | null; startTime?: string | null; endTime?: string | null }> = []
+  const seen = new Set<string>()
+  let limited = false
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const rows = (await gw<{ data?: typeof activities }>(svc, `/workflow/history/historic-activity-instances?processDefinitionId=${enc(def.id)}&sort=activityInstanceId&order=asc&start=${page * PAGE}&size=${PAGE}`)).data ?? []
+    // Sorted on the primary key so page edges are stable; a row inserted mid-read can still repeat, so dedupe by id.
+    for (const r of rows) if (r.id === undefined || !seen.has(r.id)) { seen.add(r.id!); activities.push(r) }
+    if (rows.length < PAGE) break
+    limited = page === MAX_PAGES - 1
+  }
+  const steps = shapeOf({ key: def.key, name, bpmn }).steps.map((s) => ({ id: s.id, ten: s.ten }))
+  return { paths: pathsOf({ activities, steps, designed: stepEdges(bpmn) }), limited }
+}
+
+// Where each process is usually slow: the step with the longest average in the version in use, the slowest process first. The
+// same people, versions and averages as the page the line leads to (duong-di below).
+app.get('/api/progress/thuong-cham', async (req): Promise<UsuallySlow[]> => orDown(DOWN, async () => {
+  gate(req.user)
+  const svc = await bffToken()
+  const found = await Promise.all((await latestDefinitions(gw, svc) as ProcessDef[]).map(async (def): Promise<UsuallySlow[]> => {
+    const bpmn = await rawXml(svc, def.id), name = processName(def)!
+    if (!isLeader(req.user) && !manages(req.user.roles, managersOf(parseXml(def.managedBy ? await rawXml(svc, managersFrom(def)) : bpmn)))) return []
+    const { paths } = await takenIn(svc, { def, bpmn, name })
+    const [slow] = paths.thoiGian.filter((x) => x.gioTrungBinh !== null).sort((a, b) => b.gioTrungBinh! - a.gioTrungBinh!)
+    return slow ? [{ key: def.key, process: name, step: slow.buoc, name: slow.ten, hours: slow.gioTrungBinh!, done: slow.so }] : []
+  }))
+  return found.flat().sort((a, b) => b.hours - a.hours)
+}) as Promise<UsuallySlow[]>)
+
 app.get('/api/thay-doi/:key/duong-di', async (req): Promise<ThayDoiDuongDiResponse> => orDown(DOWN, async () => {
   gate(req.user)
   const v = (req.query as { phienBan?: unknown }).phienBan === undefined ? null : toVersion((req.query as { phienBan?: unknown }).phienBan)
@@ -263,17 +297,7 @@ app.get('/api/thay-doi/:key/duong-di', async (req): Promise<ThayDoiDuongDiRespon
   const key = (req.params as { key: string }).key
   const { head } = await open(svc, req.user, key)
   const side = await readVersion(svc, key, v ?? head.def.version, { head, noDmn: true })
-  const activities: Array<{ id?: string; processInstanceId?: string | null; activityId?: string | null; activityType?: string | null; startTime?: string | null; endTime?: string | null }> = []
-  const seen = new Set<string>()
-  let limited = false
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const rows = (await gw<{ data?: typeof activities }>(svc, `/workflow/history/historic-activity-instances?processDefinitionId=${enc(side.def.id)}&sort=activityInstanceId&order=asc&start=${page * PAGE}&size=${PAGE}`)).data ?? []
-    // Sorted on the primary key so page edges are stable; a row inserted mid-read can still repeat, so dedupe by id.
-    for (const r of rows) if (r.id === undefined || !seen.has(r.id)) { seen.add(r.id!); activities.push(r) }
-    if (rows.length < PAGE) break
-    limited = page === MAX_PAGES - 1
-  }
-  const steps = shapeOf({ key, name: side.name, bpmn: side.bpmn }).steps.map((s) => ({ id: s.id, ten: s.ten }))
-  return { key, name: side.name, phienBan: side.def.version, ...pathsOf({ activities, steps, designed: stepEdges(side.bpmn) }), limited }
+  const { paths, limited } = await takenIn(svc, side)
+  return { key, name: side.name, phienBan: side.def.version, ...paths, limited }
 }) as Promise<ThayDoiDuongDiResponse>)
 }
