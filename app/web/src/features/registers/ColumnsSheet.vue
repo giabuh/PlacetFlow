@@ -61,7 +61,7 @@ async function save() {
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
     <ul class="divide-y divide-ash border-y border-ash">
       <li v-for="(f, i) in list" :key="i" class="flex flex-col gap-2 py-3.5">
-        <UiField :id="'name-' + i" v-slot="{ attrs }" :label="i < old ? `Cột ${i + 1}` : 'Cột mới'" :error="nameError(i)"><input :id="'name-' + i" v-bind="attrs" v-model="f.name" maxlength="60" :class="input"></UiField>
+        <UiField :id="'name-' + i" v-slot="{ attrs }" :label="i < old ? `Cột ${i + 1}` : 'Cột mới'" :hint="i >= old && f.type === 'team' ? 'Ghi nhóm nào lo dòng đó.' : ''" :error="nameError(i)"><input :id="'name-' + i" :data-autofocus="(due && i === old) || undefined" v-bind="attrs" v-model="f.name" maxlength="60" :class="input"></UiField>
         <div v-if="i < old" class="flex flex-wrap items-center justify-between gap-2 text-small text-steel">
           <span>{{ types[f.type as Field['type']] }}</span>
           <label v-if="f.type !== 'lifecycle'" class="flex min-h-8 items-center gap-2 text-body text-charcoal"><input :id="'hide-' + i" v-model="f.hidden" type="checkbox">Ẩn cột</label>

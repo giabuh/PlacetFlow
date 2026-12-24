@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { isDay } from '../workflow/day.ts'
-import { fail, lifecycle, type Field, type Sheet } from './model.ts'
+import { fail, lifecycle, UNIT, type Field, type Sheet } from './model.ts'
 
 type Columns = { due:number; team:number }
 type Result = { code:string; status:'pending'|'inactive'|'unmatched'|'due'|'invalid'; team?:string; due?:string }
@@ -14,7 +14,13 @@ export function columns(fields:Field[], mapping:Columns):Columns {
   return { due:mapping.due, team:mapping.team }
 }
 
-export function inspectionList(sheet: Pick<Sheet,'rows'|'fields'|'reader'|'editor'|'teams'>, mapping:Columns, day:string) {
+// Rows in use whose day has come, whoever they belong to.
+export function dueRows({ fields, rows }: Pick<Sheet,'rows'|'fields'>, due:number, day:string) {
+  const state = fields.findIndex(f => f.type === 'lifecycle')
+  return rows.filter(r => (state < 0 || r.fields[state] === lifecycle.active) && isDay(r.fields[due]) && r.fields[due] <= day)
+}
+
+export function inspectionList(sheet: Pick<Sheet,'rows'|'fields'|'reader'|'editor'|'unit'|'teams'>, mapping:Columns, day:string) {
   if (!isDay(day)) return fail('Ngày kiểm tra không hợp lệ.')
   if (sheet.rows.length > 1000) return fail('Chỉ kiểm tra tối đa 1.000 dòng mỗi lượt.')
   const { due, team } = columns(sheet.fields,mapping)
@@ -27,7 +33,7 @@ export function inspectionList(sheet: Pick<Sheet,'rows'|'fields'|'reader'|'edito
     if (deadline > day) return {code,status:'pending',due:deadline}
     const recipient = row.fields[team]
     if (typeof recipient !== 'string' || !recipient || (sheet.fields[team].type === 'team'
-      ? !sheet.teams?.some(t => t.id === recipient) : recipient !== sheet.reader && recipient !== sheet.editor))
+      ? !sheet.teams?.some(t => t.id === recipient) || recipient.startsWith(UNIT) && recipient !== UNIT + sheet.unit : recipient !== sheet.reader && recipient !== sheet.editor))
       return {code,status:'unmatched',due:deadline}
     return {code,status:'due',team:recipient,due:deadline}
   })

@@ -32,6 +32,12 @@ grant usage on schema api to app_service;
 create table api.vai_tro(ma text primary key, ten text default 'Test');
 insert into api.vai_tro(ma) values ('ctsv'), ('phong-a'),('sinh-vien');
 grant select on api.vai_tro to app_service;
+create table api.ns_don_vi(ma_dv text primary key, ten text, nhom_truong text);
+create table api.ns_can_bo(ma_cb text primary key, ho_ten text, don_vi text, chuc_vu text);
+grant select,insert,update on api.ns_don_vi,api.ns_can_bo to app_service;
+insert into api.vai_tro(ma) values ('tp-kho');
+insert into api.ns_don_vi values ('kho','Phòng Kho','tp-kho'),('khac','Phòng khác',null);
+insert into api.ns_can_bo values ('tp-kho','Phúc','kho','Trưởng phòng'),('an','An','kho','Thủ kho');
 SQL
 for _ in 1 2; do
   docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <app/sql/028_plugin.sql
@@ -42,6 +48,7 @@ for _ in 1 2; do
   docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <app/sql/045_register_template.sql
   docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <app/sql/048_register_link.sql
   docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <app/sql/050_register_care.sql
+  docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <app/sql/054_register_unit.sql
 done
 docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <<'SQL'
 insert into api.plugin(id,version,manifest,installed_by) values('maintenance','1.0.0','{}','admin');
@@ -64,7 +71,7 @@ do $$begin
   assert (select count(*) from api.register_notices(array['ctsv']) where code='D')=0;
   assert exists(select from api.register_run where origin='schedule' and result->>'created'='1' and items::text like '%created%');
   assert not has_table_privilege('app_user','api.register_row','SELECT');
-  assert not has_function_privilege('app_user','api.register_apply(uuid,int,text,text,jsonb)','EXECUTE');
+  assert not has_function_privilege('app_user','api.register_apply(uuid,int,text,text,jsonb,text,text[])','EXECUTE');
   assert not has_table_privilege('app_service','api.register_row','UPDATE');
   assert (select count(*) from api.register_change where actor='ctsv' and action='edit')=2;
   assert (select count(*) from api.register_change where action='approve-retirement' and actor='admin'
