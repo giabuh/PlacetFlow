@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 # Preserve page customizations across workflow changes
 
 Administrators design pages while building workflows, and installing organizations can customize a community package. PlacetFlow generates default pages and reconciles later workflow edits with local changes, preserving compatible customizations and blocking publication on unresolved conflicts. Regenerating entire pages would discard local work, while maintaining completely independent pages would let obsolete actions survive workflow changes.

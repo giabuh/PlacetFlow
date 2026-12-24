@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 # Tạo tiện ích có nhiều thao tác
 
 Dùng Node.js từ 22.18 và chạy các lệnh sau ở thư mục gốc của PlacetFlow. Chọn một đường dẫn chưa tồn tại. Bộ tạo mẫu sẽ từ chối ghi đè.

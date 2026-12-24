@@ -33,3 +33,15 @@ SPDX-License-Identifier = "CC0-1.0"
 path = "website/.vitepress/theme/home/icons/ui/*.svg"
 SPDX-FileCopyrightText = "Lucide Contributors"
 SPDX-License-Identifier = "ISC"
+
+# The notes, pictures and browser proofs of the redesign, and the briefs of its screens.
+[[annotations]]
+path = ["docs/product-rediscovery/**", ".impeccable/**", "PRODUCT.md"]
+SPDX-FileCopyrightText = "2026 PlacetFlow contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+# An early prototype in one file, built with Vue, React, Vue Flow and Tailwind (MIT), Lucide (ISC) and Be Vietnam Pro (OFL-1.1). Their notices stand in it.
+path = "docs/product-rediscovery/prototype/studio.html"
+SPDX-FileCopyrightText = "2026 PlacetFlow contributors, and the authors named in the file"
+SPDX-License-Identifier = "Apache-2.0 AND MIT AND ISC AND OFL-1.1"
