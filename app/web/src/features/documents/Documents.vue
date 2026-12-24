@@ -30,8 +30,7 @@ import UiMenu, { type MenuItem } from '../../ui/UiMenu.vue'
 import UiPager from '../../ui/UiPager.vue'
 import UiRow from '../../ui/UiRow.vue'
 
-type DocItem = Omit<DocumentListItem, 'title'> & {
-  title?: string | null
+type DocItem = DocumentListItem & {
   full_name?: string | null
   holder_id?: string | null
   expires_at?: string | null
