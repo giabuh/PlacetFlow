@@ -1,157 +1,119 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Core service health for quan-tri-he-thong: measured on open and on demand (at most once every 5s), and the webhook line. -->
+<!-- Whether the system runs, in one sentence; then only what is in trouble, with what it stops and what to do. For quan-tri-he-thong,
+     measured on open and on demand (the server remembers its answer for 5 s). -->
 <script setup lang="ts">
-import { ref, computed, inject, watch, onMounted, onBeforeUnmount, type PropType } from 'vue'
+import { ref, computed, inject, watch, onMounted } from 'vue'
 import type { HopDenStatus, ServiceStatus, SystemStatusResponse, WebhookStatus } from '../../../../server/system/types.ts'
-import { api } from '../../core/api.ts'
-import { NAVIGATE, RUN, RELOAD } from '../../core/run.ts'
-import { t } from '../../core/terms.ts'
+import { api, kc } from '../../core/api.ts'
+import { RUN, RELOAD } from '../../core/run.ts'
+import { routeOf } from '../../core/router.ts'
+import { pages } from '../../layout/nav.ts'
 import { number, shortDateTime } from '../../core/format.ts'
-import { toneOf } from '../../ui/status.ts'
-import UiPanel from '../../ui/UiPanel.vue'
-import UiTable from '../../ui/UiTable.vue'
+import { t } from '../../core/terms.ts'
+import { toast } from '../../ui/toast.ts'
+import { card } from '../../ui/classes.ts'
+import { noticesOf, stateOf, troubleOf, verdictOf } from './status-view.ts'
+import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
+import UiIcon from '../../ui/UiIcon.vue'
+import UiPageHeader from '../../ui/UiPageHeader.vue'
+import UiPanel from '../../ui/UiPanel.vue'
+import UiTable from '../../ui/UiTable.vue'
 
-const props = defineProps({
-  userRoles: { type: Array as PropType<string[]>, default: () => [] },
-  busy: String,
-})
-
+const props = withDefaults(defineProps<{ userRoles?: string[]; busy?: string }>(), { userRoles: () => [] })
 const run = inject(RUN)!
-const navigate = inject(NAVIGATE)!
 
-const COOLDOWN_MS = 5000
-const TIME = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Ho_Chi_Minh',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hourCycle: 'h23',
-})
+const CLOCK = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
 
 const services = ref<ServiceStatus[]>([])
 const webhook = ref<WebhookStatus | null>(null)
-const hopDen = ref<HopDenStatus | null>(null)
+const log = ref<HopDenStatus | null>(null)
 const checkedAt = ref('')
-const loaded = ref(false)
-const cooling = ref(false)
-let timer: ReturnType<typeof setTimeout> | null = null
+const failed = ref('')
 
-function clockTime(iso: string) {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  const p = Object.fromEntries(TIME.formatToParts(d).map((x) => [x.type, x.value]))
-  return `${p.hour}:${p.minute}:${p.second}`
-}
-
-function startCooldown() {
-  cooling.value = true
-  clearTimeout(timer!)
-  timer = setTimeout(() => { cooling.value = false }, COOLDOWN_MS)
-}
-
-const load = () => run('Đang đo…', async () => {
-  const answer = await api<SystemStatusResponse>('/admin/status')
-  services.value = answer.services ?? []
-  webhook.value = answer.webhook ?? null
-  hopDen.value = answer.hopDen ?? null
-  checkedAt.value = answer.checkedAt ?? ''
-  loaded.value = true
-  startCooldown()
+const load = () => run('Đang kiểm tra…', async () => {
+  try {
+    const answer = await api<SystemStatusResponse>('/admin/status')
+    services.value = answer.services ?? []
+    webhook.value = answer.webhook ?? null
+    log.value = answer.hopDen ?? null
+    checkedAt.value = answer.checkedAt
+    failed.value = ''
+  } catch (e) { failed.value = (e as Error).message }
 })
 
-function measure() {
-  if (cooling.value) return
-  load()
-}
-
-// A service nobody turned on is not counted: it is neither well nor in trouble.
-const used = computed(() => services.value.filter((s) => !s.off))
-const okCount = computed(() => used.value.filter((s) => s.ok).length)
-const downCount = computed(() => services.value.filter((s) => !s.ok).length)
-// "gửi gần nhất 08/11 10:20 · 2 tin chờ · 1 tin lỗi"; off: why, or how to turn it on.
+const notices = computed(() => noticesOf(webhook.value, log.value))
+const verdict = computed(() => verdictOf(services.value, notices.value.length))
+const LOOK = { good: ['circle-check', 'text-green'], wait: ['triangle-alert', 'text-amber'], bad: ['circle-alert', 'text-red'] } as const
+const troubles = computed(() => [...services.value.filter((s) => !s.ok).map(troubleOf), ...notices.value])
 const webhookLine = computed(() => {
   const w = webhook.value
   if (!w) return ''
-  if (!w.on) return w.note || 'Đặt WEBHOOK_URL và WEBHOOK_SECRET trong .env để gửi sự kiện sang hệ thống khác.'
-  const last = w.lastSent ? `gửi gần nhất ${shortDateTime(w.lastSent)}` : 'chưa gửi tin nào'
-  return [last, w.pending !== undefined && `${number(w.pending, 0)} tin chờ`, w.failed !== undefined && `${number(w.failed, 0)} tin lỗi`].filter(Boolean).join(' · ')
+  if (!w.on) return w.note || 'Đặt WEBHOOK_URL và WEBHOOK_SECRET trong tệp .env để gửi sự kiện sang phần mềm khác.'
+  return [w.lastSent ? `gửi gần nhất ${shortDateTime(w.lastSent)}` : 'chưa gửi tin nào', w.pending !== undefined && `${number(w.pending, 0)} tin chờ`, w.failed !== undefined && `${number(w.failed, 0)} tin lỗi`].filter(Boolean).join(' · ')
 })
-function ageLabel(ms: number | null | undefined) {
-  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 60_000) return ''
-  const mins = Math.floor(ms / 60_000)
-  if (mins < 60) return `${number(mins, 0)} phút`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${number(hours, 0)} giờ`
-  return `${number(Math.floor(hours / 24), 0)} ngày`
+const rows = computed(() => [
+  ...services.value.map((s) => ({ id: s.id, label: s.label, state: stateOf(s), tone: s.off ? 'neutral' : s.ok ? 'good' : troubleOf(s).tone, ms: s.off ? '' : `${number(s.ms, 0)} ms`, note: s.note ?? '' })),
+  ...webhook.value ? [{ id: 'webhook', label: 'Báo tin sang phần mềm khác (webhook)', state: webhook.value.on ? 'Hoạt động' : 'Chưa bật', tone: webhook.value.on ? 'good' : 'neutral', ms: '', note: webhookLine.value }] : [],
+])
+const columns = [{ key: 'label', label: 'Dịch vụ', primary: true, class: 'min-w-48' }, { key: 'state', label: 'Trạng thái' }, { key: 'ms', label: 'Trả lời sau', class: 'text-right whitespace-nowrap' }, { key: 'note', label: 'Ghi chú', class: 'w-1/2 min-w-40 wrap-anywhere' }]
+async function copy(command: string) {
+  try { await navigator.clipboard.writeText(command); toast({ title: 'Đã sao chép lệnh' }) } catch { toast({ title: 'Không sao chép được', message: 'Hãy chọn lệnh và sao chép bằng tay.', tone: 'bad' }) }
 }
-
-const hopDenLine = computed(() => {
-  const h = hopDen.value
-  if (!h) return ''
-  const pending = h.pending ?? 0
-  const reconciling = h.reconciling ?? 0
-  if (pending > 0 || reconciling > 0) {
-    const age = ageLabel(h.oldestAgeMs)
-    const oldest = h.oldestAt ? (age ? `từ ${shortDateTime(h.oldestAt)} (${age})` : `từ ${shortDateTime(h.oldestAt)}`) : ''
-    return [
-      pending > 0 && `${number(pending, 0)} niêm phong chờ phục hồi`,
-      reconciling > 0 && `${number(reconciling, 0)} chờ đối chiếu`,
-      oldest,
-    ].filter(Boolean).join(' · ')
-  }
-  return h.lastRecoveredAt ? `0 chờ phục hồi · phục hồi gần nhất ${shortDateTime(h.lastRecoveredAt)}` : '0 chờ phục hồi'
-})
-const canManageProcesses = computed(() => props.userRoles.includes('quan-tri-quy-trinh'))
-
-const columns = [
-  { key: 'label', label: 'Dịch vụ', primary: true },
-  { key: 'ok', label: 'Trạng thái' },
-  { key: 'ms', label: 'Phản hồi' },
-  { key: 'note', label: 'Ghi chú' },
-]
+const consoleUrl = `${kc.authServerUrl ?? ''}/admin/${kc.realm}/console/`
 
 onMounted(load)
-onBeforeUnmount(() => clearTimeout(timer!))
 watch(inject(RELOAD)!, load)
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
-    <UiPanel :title="loaded ? `${okCount}/${used.length} dịch vụ hoạt động bình thường` : 'Đang đo…'"
-      :description="checkedAt ? `Đo trực tiếp lúc ${clockTime(checkedAt)} · mỗi dịch vụ chờ tối đa 3 giây` : ''" flush>
-      <template #actions>
-        <UiBadge v-if="loaded" :tone="downCount ? 'wait' : 'good'">{{ downCount ? `${downCount} dịch vụ cần xem` : 'Tất cả ổn định' }}</UiBadge>
-        <UiButton variant="secondary" :disabled="!!busy || cooling" @click="measure">Đo lại</UiButton>
-      </template>
-      <UiTable :columns="columns" :rows="services" :page-size="10" :empty="busy || !loaded ? 'Đang đo…' : 'Chưa có dữ liệu.'">
-        <template #cell-label="{ row }"><span class="font-medium">{{ row.label }}</span></template>
-        <template #cell-ok="{ row }">
-          <UiBadge :tone="row.off ? 'neutral' : toneOf('service', row.ok)">{{ row.off ? 'Chưa bật' : row.ok ? 'Hoạt động' : 'Không phản hồi' }}</UiBadge>
-        </template>
-        <template #cell-ms="{ row }"><span class="font-mono">{{ row.off ? '—' : `${number(row.ms, 0)} ms` }}</span></template>
-        <template #cell-note="{ row }"><span class="text-fog">{{ row.note || '—' }}</span></template>
-      </UiTable>
-    </UiPanel>
+  <div class="flex flex-col gap-5">
+    <UiPageHeader :title="pages().system.title">
+      <template #actions><UiButton id="status-again" variant="primary" icon="refresh-cw" :disabled="!!busy" @click="load">Kiểm tra lại</UiButton></template>
+    </UiPageHeader>
+    <UiAlert v-if="failed" tone="error">Chưa kiểm tra được: {{ failed }}<template #action><UiButton size="sm" :disabled="!!busy" @click="load">Thử lại</UiButton></template></UiAlert>
+    <p v-if="!checkedAt && !failed" role="status" class="text-steel">Đang kiểm tra…</p>
 
-    <div v-if="webhook" class="flex flex-wrap items-center gap-2 rounded-card border border-ash px-3.5 py-2.5 text-small">
-      <span class="font-medium">Webhook</span>
-      <UiBadge :tone="!webhook.on ? 'neutral' : webhook.failed ? 'wait' : 'good'">{{ webhook.on ? 'Bật' : 'Tắt' }}</UiBadge>
-      <span class="text-fog">{{ webhookLine }}</span>
-    </div>
+    <template v-if="checkedAt">
+      <section id="status-verdict" :class="card" class="flex items-start gap-3 p-4.5" role="status">
+        <UiIcon :name="LOOK[verdict.tone][0]" class="mt-0.5 size-6 shrink-0" :class="LOOK[verdict.tone][1]" />
+        <div class="min-w-0">
+          <h2 class="font-display text-heading font-bold wrap-anywhere">{{ verdict.title }}</h2>
+          <p v-if="verdict.text" class="mt-0.5 text-body wrap-anywhere">{{ verdict.text }}</p>
+          <p class="mt-0.5 text-small text-fog">{{ failed ? 'Lần kiểm tra gần nhất' : 'Đã kiểm tra' }} lúc {{ CLOCK.format(new Date(checkedAt)) }}</p>
+        </div>
+      </section>
 
-    <div v-if="hopDen" class="flex flex-wrap items-center gap-2 rounded-card border border-ash px-3.5 py-2.5 text-small">
-      <span class="font-medium">Nhật ký quyết định</span>
-      <UiBadge :tone="(hopDen.pending > 0 || hopDen.reconciling > 0) ? 'wait' : 'good'">{{ hopDen.pending > 0 ? 'Chờ phục hồi' : hopDen.reconciling > 0 ? 'Chờ đối chiếu' : 'Ổn định' }}</UiBadge>
-      <span class="text-fog">{{ hopDenLine }}</span>
-    </div>
+      <UiPanel v-if="troubles.length" title="Cần xem" flush>
+        <ul class="divide-y divide-ash">
+          <li v-for="x in troubles" :id="`trouble-${x.id}`" :key="x.id" class="flex flex-col gap-2.5 px-4.5 py-4">
+            <div class="flex flex-wrap items-center gap-2.5"><h3 class="font-semibold wrap-anywhere">{{ x.name }}</h3><UiBadge :tone="x.tone">{{ x.state }}</UiBadge></div>
+            <dl class="grid grid-cols-label-value gap-x-4 gap-y-1.5 text-body">
+              <dt class="text-steel">Ảnh hưởng</dt><dd class="wrap-anywhere">{{ x.effect }}</dd>
+              <dt class="text-steel">Cần làm</dt><dd class="wrap-anywhere">{{ x.todo }}</dd>
+            </dl>
+            <div v-for="c in x.commands" :key="c" class="flex flex-wrap items-center gap-2">
+              <code class="min-w-0 rounded-input border border-ash bg-paper px-3 py-1.5 font-mono text-small wrap-anywhere select-all">{{ c }}</code>
+              <UiButton size="sm" icon="copy" :aria-label="`Sao chép lệnh ${c}`" @click="copy(c)">Sao chép</UiButton>
+            </div>
+          </li>
+        </ul>
+      </UiPanel>
 
-    <p class="rounded-card border border-dashed border-ash bg-paper-soft px-3.5 py-2.5 text-small text-fog">
-      Sức khỏe từng {{ t('quyTrinh') }} (việc tự động bị kẹt, việc chờ lâu) xem ở
-      <UiButton v-if="canManageProcesses" variant="quiet" @click="navigate('admin')">Quản lý {{ t('quyTrinh') }}</UiButton><span v-else>Quản lý {{ t('quyTrinh') }}</span>.
-      Kết quả đo được nhớ 5 giây để bấm "Đo lại" liên tục không làm tải các dịch vụ.
-    </p>
+      <UiDisclosure id="status-all" framed summary="Xem tất cả dịch vụ">
+        <UiTable :columns="columns" :rows="rows">
+          <template #cell-label="{ row }"><span class="font-medium">{{ row.label }}</span></template>
+          <template #cell-state="{ row }"><UiBadge :tone="row.tone">{{ row.state }}</UiBadge></template>
+        </UiTable>
+      </UiDisclosure>
+      <UiDisclosure id="status-tools" framed summary="Công cụ cho kỹ thuật viên">
+        <ul class="flex flex-col gap-2 text-body">
+          <li><a :href="consoleUrl" target="_blank" rel="noopener" class="font-medium text-blue hover:underline">Mở trang quản trị đăng nhập (Keycloak)</a> <span class="text-steel">để đặt chính sách mật khẩu, thư điện tử, kết nối tài khoản. Trang bằng tiếng Anh.</span></li>
+          <li v-if="props.userRoles.includes('quan-tri-quy-trinh')"><a :href="routeOf('admin')" class="font-medium text-blue hover:underline">{{ pages().admin.title }}</a> <span class="text-steel">để xem việc tự động bị kẹt trong từng {{ t('quyTrinh') }}.</span></li>
+        </ul>
+      </UiDisclosure>
+    </template>
   </div>
 </template>

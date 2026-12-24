@@ -108,7 +108,7 @@ test('don-vi tao and sua: approvers resolved to ids, locked unit and unknown app
   noCard(await run('chuan_bi_to_chuc', { doiTuong: 'don-vi', hanhDong: 'sua', ma: 'zz', ten: 'X' }, f), f, /Không tìm thấy đơn vị/)
   noCard(await run('chuan_bi_to_chuc', { doiTuong: 'don-vi', hanhDong: 'khoa', ma: 'kt' }, f), f, /không khóa được/)
   const g = ctx('chuan_bi_to_chuc', { '/api/units': { rows: [unit({ locked: 'system' })] } })
-  noCard(await run('chuan_bi_to_chuc', { doiTuong: 'don-vi', hanhDong: 'sua', ma: 'kt', nguoiDuyet: ['nv.an'] }, g), g, /đổi ở trang Người dùng/)
+  noCard(await run('chuan_bi_to_chuc', { doiTuong: 'don-vi', hanhDong: 'sua', ma: 'kt', nguoiDuyet: ['nv.an'] }, g), g, /trang Người và đơn vị/)
   const h = ctx('chuan_bi_to_chuc', { '/api/units': 403 })
   assert.equal((await run('chuan_bi_to_chuc', { doiTuong: 'don-vi', hanhDong: 'tao', ten: 'X' }, h)).text, 'Bạn không có quyền với việc này.')
 })

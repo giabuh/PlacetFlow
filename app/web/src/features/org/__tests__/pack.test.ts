@@ -2,7 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { mergeFiles, missingFiles, stepStates, reach } from '../pack.ts'
+import { COLUMNS, SAMPLES, mergeFiles, missingFiles, placeFile, rowsIn, stepStates, reach } from '../pack.ts'
+import { parsePack } from '../../../../../server/goi/parse.ts'
 
 const f = (name: string, content = '') => ({ name, content })
 const both = [f('don-vi.csv'), f('nhan-vien.csv')]
@@ -40,7 +41,7 @@ const bodyOf = (src: string, from: string, to: string) => src.slice(src.indexOf(
 
 test('the steps run: files, check, AI drafts, then one install of the organisation and the processes left in the list', () => {
   const screen = screenText()
-  assert.ok(screen.includes("['Chọn tệp', 'Kiểm tra dữ liệu', config.value.ai ? `AI đề xuất và vẽ ${t('quyTrinh')}` : capitalize(t('quyTrinh')), 'Xem lại và cài']"))
+  assert.ok(screen.includes("['Chọn tệp', 'Kiểm tra', config.value.ai ? `${capitalize(t('quyTrinh'))} gợi ý` : capitalize(t('quyTrinh')), 'Cài']"))
   const step4 = screen.slice(screen.indexOf('v-if="on === 3"'))
   assert.match(step4, /<UiButton id="pack-install"[^>]*@click="install"/)
   assert.doesNotMatch(screen.slice(0, screen.indexOf('v-if="on === 3"')), /id="pack-install"/)
@@ -67,15 +68,13 @@ test('step 3 shows cards only; the one hand-off to the canvas is for a card that
 
 test('the work is kept in the browser per user and shared by its tabs, never with the first-time passwords', async () => {
   const screen = readFileSync(new URL('../PackInstall.vue', import.meta.url), 'utf8')
-  const settings = readFileSync(new URL('../Settings.vue', import.meta.url), 'utf8')
   assert.match(screen, /const \{ files, preview, result, suggestion, failure, asking, table, at, cards, accounts, downloadedAt \} = kept/)
   assert.doesNotMatch(screen, /const (files|preview|result|suggestion|failure|table) = ref\(/)
-  assert.match(settings, /const \{ tab \} = kept/)
   const { kept, keepInBrowser, restore, holdAccounts } = await import('../pack.ts')
-  const store = new Map([['placetflow-goi:an', JSON.stringify({ files: [{ name: 'don-vi.csv', content: 'x' }], tab: 'pack', table: 'people' })]])
+  const store = new Map([['placetflow-goi:an', JSON.stringify({ files: [{ name: 'don-vi.csv', content: 'x' }], table: 'people' })]])
   const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) }
   keepInBrowser(storage, 'an')
-  assert.deepEqual([kept.files.value.length, kept.tab.value, kept.table.value], [1, 'pack', 'people'], 'a reload or another tab finds the work')
+  assert.deepEqual([kept.files.value.length, kept.table.value], [1, 'people'], 'a reload or another tab finds the work')
   kept.result.value = { ok: true, done: ['Đơn vị: 6'], accounts: [{ ma: 'lx.son', hoTen: 'Sơn', matKhau: 'bi-mat-1' }] }
   holdAccounts(kept.result.value.accounts)
   const saved = store.get('placetflow-goi:an')!
@@ -103,4 +102,21 @@ test('the cards of step 3 are kept with the work and emptied by a new pick', asy
 test('picking files again and asking the AI again empty the cards with every edit and install outcome on them', () => {
   const screen = screenText()
   for (const [from, to] of [['async function take(', 'const pick ='], ['const clear =', 'const install ='], ['const askAi =', 'function draw(']]) assert.match(bodyOf(screen, from, to), /cards\.value = \[\]/, from)
+})
+
+test('a chosen file finds its place by its columns; an Excel file and an unknown one are refused with what to do', () => {
+  const placed = placeFile(f('Danh sách 2026.csv', '\uFEFFMa;Ho_ten;Don_vi;Chuc_vu\nan;An;kt;NV\n'))
+  assert.equal('file' in placed && placed.file.name, 'nhan-vien.csv')
+  const excel = placeFile(f('Nhân viên.xlsx'), 'nhan-vien.csv')
+  assert.match('refused' in excel ? excel.refused : '', /Lưu thành › CSV UTF-8/)
+  const other = placeFile(f('la.csv', 'a;b\n1;2'))
+  assert.match('refused' in other ? other.refused : '', /Chưa nhận ra “la\.csv”/)
+  assert.deepEqual([placeFile(f('nguon-khach.csv', 'x')), placeFile(f('a.bpmn20.xml')), placeFile(f('x.csv'), 'don-vi.csv')].map((r) => 'file' in r && r.file.name), ['nguon-khach.csv', 'a.bpmn20.xml', 'don-vi.csv'])
+})
+
+test('the sample files install as they are, with the columns that are asked for', () => {
+  const pack = parsePack(Object.entries(SAMPLES).map(([name, content]) => ({ name, content: `\uFEFF${content}` })), { roles: ['nhan-vien'] })
+  assert.deepEqual([pack.problems, pack.units.length, pack.people.length, pack.budgets.length], [[], 2, 3, 2])
+  for (const [name, columns] of Object.entries(COLUMNS)) assert.ok(columns.every((c) => SAMPLES[name]!.split('\n')[0]!.split(';').includes(c)), name)
+  assert.equal(rowsIn(SAMPLES['nhan-vien.csv']!), 3)
 })

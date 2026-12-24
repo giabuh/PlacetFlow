@@ -1,125 +1,121 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Role labels for quan-tri-he-thong (App.vue, and the BFF again): holder counts, add, rename, name roles that have no label. -->
+<!-- The roles, below "Người và đơn vị": who holds each, add, rename, name roles that have no name yet. For quan-tri-he-thong
+     (App.vue, and the BFF again). -->
 <script setup lang="ts">
-import { ref, reactive, computed, inject, watch, onMounted } from 'vue'
+import { ref, reactive, computed, inject, nextTick, watch, onMounted } from 'vue'
 import type { RoleAdminResponse, RoleAdminRow } from '../../../../server/org/types.ts'
 import { api } from '../../core/api.ts'
 import type { ApiError } from '../../core/api-error.ts'
 import { RUN, RELOAD } from '../../core/run.ts'
+import { routeOf } from '../../core/router.ts'
+import { pages } from '../../layout/nav.ts'
 import { toast } from '../../ui/toast.ts'
 import { input } from '../../ui/classes.ts'
 import { t } from '../../core/terms.ts'
+import { isAdminRight } from './people.ts'
+import UiPageHeader from '../../ui/UiPageHeader.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
-import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
+import UiRow from '../../ui/UiRow.vue'
 
 type RoleFormMode = 'add' | 'edit' | 'name'
 
-defineProps({ busy: String })
-const emit = defineEmits(['changed']) // role names are read by other screens too: App.vue loads them again
+defineProps<{ busy?: string }>()
+const emit = defineEmits<{ changed: [] }>() // role names are read by other screens too: App.vue loads them again
 const run = inject(RUN)!
 
 const rows = ref<RoleAdminRow[]>([])
 const unlabeled = ref<string[]>([])
 const loaded = ref(false)
+const failed = ref('')
 
 const load = () => run('Đang tải…', async () => {
-  const answer = await api<RoleAdminResponse>('/role-admin')
-  rows.value = answer.rows
-  unlabeled.value = answer.unlabeled
-  loaded.value = true
+  try {
+    const answer = await api<RoleAdminResponse>('/role-admin')
+    rows.value = answer.rows
+    unlabeled.value = answer.unlabeled
+    loaded.value = true
+    failed.value = ''
+  } catch (e) { failed.value = (e as Error).message }
 })
 
-const columns = [
-  { key: 'ten', label: 'Tên hiển thị', primary: true },
-  { key: 'phong_ban', label: 'Nhóm' },
-  { key: 'holders', label: 'Số người giữ' },
-  { key: 'kind', label: 'Loại' },
+const columns = computed(() => [
+  { key: 'ten', label: 'Vai trò', primary: true },
+  { key: 'holders', label: 'Người giữ' },
   { key: 'actions', label: 'Thao tác', actions: true },
-]
-const unlabeledColumns = [
-  { key: 'ma', label: 'Mã vai trò', primary: true },
-  { key: 'actions', label: 'Thao tác', actions: true },
-]
-const unlabeledRows = computed(() => unlabeled.value.map((ma) => ({ ma })))
-const kindLabel = (r: RoleAdminRow) => (r.kind === 'unit' ? `Của ${t('donVi')} ${r.phong_ban || r.unit}` : r.kind === 'system' ? 'Hệ thống' : 'Tự tạo')
+])
+// Why a role is there, when its name alone does not say it.
+const about = (r: RoleAdminRow) => (r.kind === 'unit' ? `Nhóm duyệt của ${r.phong_ban || r.unit}, đổi tên cùng ${t('donVi')} đó` : isAdminRight(r.ma) ? 'Quyền quản trị' : r.phong_ban !== r.ten ? r.phong_ban : '')
 
 // --- add / rename / name ---
 const form = reactive({ ma: '', ten: '', phong_ban: '' })
-const editing = ref<RoleFormMode | null>(null) // 'add' | 'edit' | 'name' | null
+const editing = ref<RoleFormMode | null>(null)
 const formError = ref('')
+const missing = ref('')
 
 function openForm(mode: RoleFormMode, row?: { ma: string; ten?: string; phong_ban?: string }) {
   Object.assign(form, { ma: row?.ma ?? '', ten: row?.ten ?? '', phong_ban: row?.phong_ban ?? '' })
-  formError.value = ''
+  formError.value = missing.value = ''
   editing.value = mode
 }
 
 const reload = () => { emit('changed'); return load() }
-const save = () => run('Đang lưu…', async () => {
-  const adding = editing.value === 'add'
-  const body = { ten: form.ten.trim(), phong_ban: form.phong_ban.trim() }
-  try {
-    await (adding ? api('/role-admin', { method: 'POST', body }) : api(`/role-admin/${encodeURIComponent(form.ma)}`, { method: 'PUT', body }))
-  } catch (e) {
-    formError.value = (e as Error).message
-    if ((e as ApiError).status === 404) await reload() // the role is gone: show what is there now
-    return
-  }
-  editing.value = null
-  toast({ title: adding ? 'Đã thêm vai trò' : 'Đã lưu thay đổi' })
-  await reload()
-})
+function save() {
+  missing.value = form.ten.trim() ? '' : 'Nhập tên vai trò.'
+  if (missing.value) return nextTick(() => document.getElementById('role-name')?.focus())
+  return run('Đang lưu…', async () => {
+    const adding = editing.value === 'add'
+    const body = { ten: form.ten.trim(), phong_ban: form.phong_ban.trim() }
+    try {
+      await (adding ? api('/role-admin', { method: 'POST', body }) : api(`/role-admin/${encodeURIComponent(form.ma)}`, { method: 'PUT', body }))
+    } catch (e) {
+      formError.value = (e as Error).message
+      if ((e as ApiError).status === 404) await reload() // the role is gone: show what is there now
+      return
+    }
+    editing.value = null
+    toast(adding ? { title: `Đã thêm vai trò ${body.ten}`, message: 'Giao vai trò này khi mở từng người trong danh sách.' } : { title: `Đã lưu ${body.ten}` })
+    await reload()
+  })
+}
 
 onMounted(load)
 watch(inject(RELOAD)!, load)
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
-    <UiPanel flush>
-      <template #actions>
-        <UiButton variant="primary" :disabled="!!busy" @click="openForm('add')">Thêm vai trò</UiButton>
-      </template>
-      <UiTable :columns="columns" :rows="rows" :page-size="20" :empty="busy || !loaded ? 'Đang tải…' : 'Chưa có vai trò nào.'">
-        <template #cell-ten="{ row }"><span class="font-medium">{{ row.ten }}</span></template>
-        <template #cell-phong_ban="{ row }">{{ row.phong_ban || '—' }}</template>
-        <template #cell-holders="{ row }">{{ row.holders ?? '—' }}</template>
-        <template #cell-kind="{ row }"><UiBadge tone="neutral">{{ kindLabel(row) }}</UiBadge></template>
-        <template #cell-actions="{ row }">
-          <UiButton v-if="row.kind !== 'unit'" variant="quiet" :disabled="!!busy" :aria-label="`Sửa tên ${row.ten}`" @click="openForm('edit', row)">Sửa tên</UiButton>
+  <div class="flex flex-col gap-5">
+    <UiPageHeader title="Vai trò" :description="pages().roles.desc" :back="{ label: pages().users.title, href: routeOf('users') }">
+      <template #actions><UiButton id="role-add" variant="primary" icon="plus" :disabled="!!busy" @click="openForm('add')">Thêm vai trò</UiButton></template>
+    </UiPageHeader>
+    <UiAlert v-if="failed" tone="error">Chưa tải được danh sách vai trò: {{ failed }}<template #action><UiButton size="sm" :disabled="!!busy" @click="load">Thử lại</UiButton></template></UiAlert>
+    <UiPanel v-if="loaded || !failed" flush>
+      <UiTable :columns="columns" :rows="rows" row-key="ma" :page-size="50" :search="(r) => [r.ten, r.phong_ban]" search-label="Tìm vai trò" :empty="loaded ? 'Chưa có vai trò nào.' : 'Đang tải…'">
+        <template #cell-ten="{ row }"><span class="font-semibold">{{ row.ten }}</span><span v-if="about(row)" class="block text-small text-fog">{{ about(row) }}</span></template>
+        <template #cell-holders="{ row }">
+          <a v-if="row.holders" :href="routeOf('users', {}, { 'vai-tro': row.ma })" class="font-medium text-blue hover:underline">{{ row.holders }} người</a>
+          <span v-else class="text-fog">{{ row.holders === null ? 'Chưa đếm được' : 'Chưa có ai' }}</span>
         </template>
+        <template #cell-actions="{ row }"><UiButton v-if="row.kind !== 'unit'" variant="quiet" :disabled="!!busy" :aria-label="`Đổi tên ${row.ten}`" @click="openForm('edit', row)">Đổi tên</UiButton></template>
       </UiTable>
     </UiPanel>
 
-    <UiPanel v-if="unlabeled.length" flush title="Chưa có tên hiển thị">
-      <UiTable :columns="unlabeledColumns" :rows="unlabeledRows" :page-size="20">
-        <template #cell-ma="{ row }"><span class="font-mono">{{ row.ma }}</span></template>
-        <template #cell-actions="{ row }">
-          <UiButton variant="quiet" :disabled="!!busy" :aria-label="`Đặt tên ${row.ma}`" @click="openForm('name', row)">Đặt tên</UiButton>
-        </template>
-      </UiTable>
+    <UiPanel v-if="unlabeled.length" id="roles-unnamed" flush title="Vai trò chưa có tên" description="Có trong hệ thống nhưng đang hiện bằng mã. Đặt tên để mọi người đọc hiểu.">
+      <ul class="divide-y divide-ash">
+        <UiRow v-for="ma in unlabeled" :key="ma"><template #title><span class="font-mono">{{ ma }}</span></template><template #action><UiButton size="sm" :disabled="!!busy" :aria-label="`Đặt tên ${ma}`" @click="openForm('name', { ma })">Đặt tên</UiButton></template></UiRow>
+      </ul>
     </UiPanel>
   </div>
 
-  <UiDialog :open="!!editing" :title="editing === 'add' ? 'Thêm vai trò' : editing === 'name' ? 'Đặt tên vai trò' : 'Sửa tên vai trò'" confirm-label="Lưu" :busy="!!busy"
-    @close="editing = null" @confirm="save">
-    <div class="flex flex-col gap-3">
+  <UiDialog :open="!!editing" :title="editing === 'add' ? 'Thêm vai trò' : editing === 'name' ? `Đặt tên cho ${form.ma}` : 'Đổi tên vai trò'" :confirm-label="editing === 'add' ? 'Thêm vai trò' : 'Lưu'" :busy="!!busy" @close="editing = null" @confirm="save">
+    <div class="flex flex-col gap-4">
       <UiAlert v-if="formError" tone="error">{{ formError }}</UiAlert>
-      <UiField id="role-name" label="Tên hiển thị" required>
-        <input id="role-name" v-model="form.ten" :class="input" required maxlength="100" autocomplete="off" />
-      </UiField>
-      <UiField id="role-group" label="Nhóm" hint="Không bắt buộc; dùng để gom các vai trò cùng nhóm.">
-        <input id="role-group" v-model="form.phong_ban" :class="input" maxlength="80" autocomplete="off" />
-      </UiField>
-      <div v-if="editing !== 'add'" class="flex flex-col gap-1.5">
-        <span class="text-small font-medium">Mã</span>
-        <span class="font-mono text-body">{{ form.ma }}</span>
-      </div>
+      <UiField id="role-name" v-slot="{ attrs }" label="Tên vai trò" required :error="missing"><input id="role-name" v-bind="attrs" v-model="form.ten" :class="input" maxlength="100" autocomplete="off" placeholder="ví dụ Thủ quỹ" /></UiField>
+      <UiField id="role-group" label="Phòng, nhóm" :hint="`Có tên phòng thì vai trò này là một nhóm duyệt của phòng đó. Để trống nếu người giữ chỉ gửi ${t('deNghi')}.`"><input id="role-group" v-model="form.phong_ban" :class="input" maxlength="80" autocomplete="off" /></UiField>
     </div>
   </UiDialog>
 </template>

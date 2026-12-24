@@ -276,7 +276,8 @@ test('how-to about the rest of the app: the page when the role allows it, who do
   assert.deepEqual(href('tôi muốn thêm quy trình mới thì làm sao', ['quan-tri-quy-trinh']), ['#/quan-ly'])
   const no = huongDan('tôi muốn thêm quy trình mới thì làm sao', ['nhan-vien'])!
   assert.deepEqual([no.trang, /Quản trị quy trình/.test(no.text)], [[], true])
-  assert.deepEqual(href('thêm người dùng mới ở đâu', ['quan-tri-he-thong']), ['#/nguoi-dung', '#/vai-tro'])
+  assert.deepEqual(href('thêm người dùng mới ở đâu', ['quan-tri-he-thong']), ['#/nguoi-dung'])
+  assert.deepEqual(href('thêm đơn vị mới thế nào', ['quan-tri-he-thong']), ['#/nguoi-dung'])
   assert.deepEqual(href('thu hồi văn bản thế nào', []), ['#/de-nghi'])
   assert.deepEqual(href('làm sao kết nối dữ liệu của phòng khác', []), ['#/lien-thong'])
   assert.deepEqual(href('làm sao tải file csv lên', []), ['#/lien-thong'], 'a data file, not an attachment')

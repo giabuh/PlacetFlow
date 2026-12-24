@@ -292,11 +292,11 @@ test('preview reports a plugin that is missing, off or too old; install refuses 
   const files = withPlugins([need('none', '1.0.0'), need('off', '1.0.0'), need('old', '1.10.0'), need('new', '1.9.0'), need('rc', '1.0.0')])
   const body = (await post('/api/admin/goi/xem-truoc', files)).json()
   assert.equal(body.ok, false)
-  assert.deepEqual(body.problems, ['Gói cần plugin none từ 1.0.0: chưa cài', 'Gói cần plugin off từ 1.0.0: đang tắt',
-    'Gói cần plugin old từ 1.10.0: đang là 1.9.0', 'Gói cần plugin rc từ 1.0.0: đang là 1.0.0-rc.1'])
+  assert.deepEqual(body.problems, ['Gói cần tiện ích none từ 1.0.0: chưa cài', 'Gói cần tiện ích off từ 1.0.0: đang tắt',
+    'Gói cần tiện ích old từ 1.10.0: đang là 1.9.0', 'Gói cần tiện ích rc từ 1.0.0: đang là 1.0.0-rc.1'])
   const res = await post('/api/admin/goi/cai', files)
   assert.equal(res.statusCode, 400)
-  assert.match(res.json().message, /Gói cần plugin none/)
+  assert.match(res.json().message, /Gói cần tiện ích none/)
   assert.deepEqual(state.writes, [])
 })
 

@@ -92,7 +92,7 @@ test('danh_muc_plugin with id shows permissions of that plugin only', async () =
   const c = ctx({ '/api/admin/plugins': [plugin(1), plugin(2)], '/api/admin/plugins/catalog': { entries: [] } })
   const r = await by.danh_muc_plugin.run({ id: 'pl-1' }, c)
   assert.ok(r.text.includes('đọc mst; ghi ten; ra ngoài api.example.vn') && !r.text.includes('pl-2') && !r.text.includes('S3CR3T'))
-  assert.equal((await by.danh_muc_plugin.run({ id: 'nope' }, c)).text, 'Không tìm thấy plugin này.')
+  assert.equal((await by.danh_muc_plugin.run({ id: 'nope' }, c)).text, 'Không tìm thấy tiện ích này.')
 })
 
 test('danh_muc_plugin: 25 plugins end with "… còn 5", 403 is plain, a failing catalogue keeps the list', async () => {

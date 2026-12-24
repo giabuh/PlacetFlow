@@ -100,7 +100,7 @@ test('a URL install needs confirmUnsigned; the preview warns; the source is the 
   const U = 'https://pl.example/plugin.json'
   const h = await harness(t, { extra: { [U]: { body: MST } } })
   const pv = (await h.call('POST', '/api/admin/plugins/url/preview', { url: U })).json<PluginPreviewResponse>()
-  assert.ok(pv.warnings.includes('Plugin này không có chữ ký: chỉ cài khi anh/chị tin nguồn'))
+  assert.ok(pv.warnings.includes('Tiện ích này không có chữ ký: chỉ thêm khi bạn tin nơi phát hành'))
   for (const body of [{ url: U }, { url: U, confirmUnsigned: 'true' }, { url: U, confirmUnsigned: false }]) {
     assert.equal((await h.call('POST', '/api/admin/plugins/url/install', body)).statusCode, 400)
   }
@@ -170,7 +170,7 @@ test('uninstall: 409 while enabled or used (with usedBy), 502 and the row stays 
   const h = await harness(t, { plugins: [installed({ enabled: true })], used: { 'plugin.mst-check.v1': [{ key: 'p', name: 'Quy trình' }] } })
   let res = await h.call('DELETE', '/api/admin/plugins/mst-check')
   assert.equal(res.statusCode, 409)
-  assert.match(res.json<{ message: string }>().message, /Hãy tắt plugin trước/)
+  assert.match(res.json<{ message: string }>().message, /Hãy tắt tiện ích trước/)
   assert.deepEqual(res.json<{ usedBy: PluginUsedProcess[] }>().usedBy, [{ key: 'p', name: 'Quy trình' }])
   h.state.plugin.get('mst-check')!.enabled = false
   res = await h.call('DELETE', '/api/admin/plugins/mst-check')
@@ -213,10 +213,10 @@ test('another source needs replaceSource, an older version is refused, the same 
   const h = await harness(t, { manifests: { [P]: withImage, [P11]: m11 }, plugins: [other] })
   await h.call('GET', '/api/admin/plugins/catalog')
   const pv = (await h.call('POST', '/api/admin/plugins/catalog/preview', body)).json<PluginPreviewResponse>()
-  assert.match(pv.warnings[0], /Plugin này đã cài từ nguồn khác: https:\/\/other\.example\/index\.json/)
+  assert.match(pv.warnings[0], /Tiện ích này đã cài từ nguồn khác: https:\/\/other\.example\/index\.json/)
   let res = await h.call('POST', '/api/admin/plugins/catalog/install', body)
   assert.equal(res.statusCode, 400)
-  assert.equal(res.json<{ message: string }>().message, 'Plugin này đã cài từ nguồn khác: https://other.example/index.json. Gỡ cài đặt hoặc xác nhận thay nguồn.')
+  assert.equal(res.json<{ message: string }>().message, 'Tiện ích này đã cài từ nguồn khác: https://other.example/index.json. Gỡ cài đặt hoặc xác nhận thay nguồn.')
   assert.equal(res.json<{ code: string }>().code, 'NGUON_KHAC')
   assert.equal(h.state.plugin.get('mst-check')!.version, '1.0.0')
   res = await h.call('POST', '/api/admin/plugins/catalog/install', { ...body, replaceSource: true })
@@ -333,7 +333,7 @@ test('the manual paste route applies the same source and downgrade rules', async
   const up = { ...JSON.parse(MST), version: '1.2.0' }
   res = await h.call('POST', '/api/admin/plugins', { manifest: up })
   assert.equal(res.statusCode, 400)
-  assert.equal(res.json<{ message: string }>().message, `Plugin này đã cài từ nguồn khác: ${URL1}. Gỡ cài đặt hoặc xác nhận thay nguồn.`)
+  assert.equal(res.json<{ message: string }>().message, `Tiện ích này đã cài từ nguồn khác: ${URL1}. Gỡ cài đặt hoặc xác nhận thay nguồn.`)
   assert.equal(h.state.plugin.get('mst-check')!.version, '1.1.0')
   assert.equal((await h.call('POST', '/api/admin/plugins', { manifest: up, replaceSource: true })).statusCode, 200)
   assert.deepEqual(h.state.plugin.get('mst-check')!.source, { kind: 'manual' })

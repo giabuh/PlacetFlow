@@ -52,7 +52,7 @@ async function harness(t: TestContext, { user = ADMIN, users = [], fail = () => 
       return ok(null, { Location: `http://kc/admin/realms/placetflow/users/${id}` })
     }
     let m = p.match(/^\/roles\/([^/]+)\/users$/)
-    if (m) return ok(holders)
+    if (m) { const role = decodeURIComponent(m[1]); return ok([...holders, ...[...store.values()].filter((u) => u.roles.includes(role)).map(({ roles, ...u }) => u)]) }
     if (p === '/roles') return ok([...CATALOG, 'default-roles-placetflow'].filter((n) => !unlisted.includes(n)).map((name) => ({ id: ROLE_ID(name), name, description: 'x' })))
     m = p.match(/^\/users\/([^/]+)\/role-mappings\/realm$/)
     if (m) {
@@ -88,7 +88,8 @@ async function harness(t: TestContext, { user = ADMIN, users = [], fail = () => 
         if (!(opts.body as { don_vi?: string }).don_vi || !(opts.body as { chuc_vu?: string }).chuc_vu) throw new HttpError(502, 'null value violates not-null constraint')
         return null as T
       }
-      return staff as T
+      const unit = new URL(path, 'http://x').searchParams.get('don_vi')?.replace('eq.', '')
+      return staff.filter((s) => !unit || s.don_vi === unit) as T
     }
     assert.match(path, /^\/data\/vai_tro/)
     return CATALOG.map((ma) => ({ ma })) as T
@@ -129,13 +130,51 @@ test('list hides service accounts and foreign roles', async (t) => {
   assert.equal(total, 2)
 })
 
-test('search text is encoded', async (t) => {
-  const h = await harness(t)
-  const q = 'Đặng %&#'
-  await h.call('GET', `/api/users?q=${encodeURIComponent(q)}&page=2`)
-  const list = h.calls.find((c) => c.path.startsWith('/users?'))!
-  assert.ok(list.path.includes(`search=${encodeURIComponent(q)}`))
-  assert.ok(list.path.includes('first=20&max=20'))
+const uid = (n: number) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`
+const CROWD: TestUser[] = [
+  { id: uid(1), username: 'binh', firstName: 'Bình', lastName: 'Đặng Thị', email: 'b@x.vn', roles: ['nhan-vien'] },
+  { id: uid(2), username: 'an', firstName: 'An', lastName: 'Lê', email: 'an@x.vn', enabled: false, roles: [SYSTEM_ADMIN] },
+  { id: uid(3), username: 'chau', firstName: 'Châu', lastName: 'Lê', email: 'c@x.vn', roles: ['nhan-vien'] },
+  { id: uid(4), username: 'service-account-x' },
+]
+const who = async (h: Awaited<ReturnType<typeof harness>>, query: string) => { const { rows, total } = (await h.call('GET', `/api/users?${query}`)).json(); assert.equal(total, rows.length); return rows.map((r: UserListRow) => r.username) }
+
+test('a search needs no accents, in any order of the words; the plain list is paged by Keycloak', async (t) => {
+  const h = await harness(t, { users: CROWD })
+  for (const q of ['binh', 'Bình', 'dang binh', 'thi dang', 'B@X']) assert.deepEqual(await who(h, `q=${encodeURIComponent(q)}`), ['binh'], q)
+  assert.deepEqual(await who(h, 'q=le'), ['an', 'chau'])
+  assert.deepEqual(await who(h, 'q=service-account'), [])
+  await h.call('GET', '/api/users?page=2')
+  assert.ok(h.calls.some((c) => c.path.startsWith('/users?first=20&max=20')))
+})
+
+test('the list narrows to a unit, to people in no unit, to a role, to locked accounts and to who administers', async (t) => {
+  const h = await harness(t, { users: CROWD, staff: [{ ma_cb: 'binh', don_vi: 'hanh-chinh', chuc_vu: 'x' }, { ma_cb: 'nghi-viec', don_vi: 'hanh-chinh', chuc_vu: 'x' }] })
+  assert.deepEqual(await who(h, 'unit=hanh-chinh'), ['binh'])
+  assert.deepEqual(await who(h, 'unit='), ['an', 'chau'])
+  assert.deepEqual(await who(h, 'role=nhan-vien'), ['binh', 'chau'])
+  assert.deepEqual(await who(h, 'role=nhan-vien&unit=&q=chau'), ['chau'])
+  assert.deepEqual(await who(h, 'state=locked'), ['an'])
+  assert.deepEqual(await who(h, 'state=admin'), ['an'])
+  assert.equal((await h.call('GET', '/api/users?state=x')).statusCode, 400)
+})
+
+test('a narrowed list is paged, and only the page asks for roles and passwords', async (t) => {
+  const h = await harness(t, { users: Array.from({ length: 45 }, (_, i) => ({ id: uid(i + 100), username: `nv${100 + i}` })) })
+  const { rows, total } = (await h.call('GET', '/api/users?q=nv&page=3')).json()
+  assert.deepEqual([rows.map((r: UserListRow) => r.username), total], [['nv140', 'nv141', 'nv142', 'nv143', 'nv144'], 45])
+  assert.equal(h.calls.filter((c) => c.path.endsWith('/credentials')).length, 5)
+})
+
+test('a password nobody typed is made, answered once and never logged', async (t) => {
+  const h = await harness(t, { logger: true, users: [{ id: U1, username: 'a' }] })
+  const res = await h.call('POST', `/api/users/${U1}/password`, {})
+  assert.equal(res.statusCode, 200)
+  const { password } = res.json()
+  assert.match(password, /^[a-km-np-z2-9]{4}(-[a-km-np-z2-9]{4}){2}$/)
+  assert.deepEqual(reset(h)[0].body, { type: 'password', value: password, temporary: true })
+  assert.equal(res.headers['cache-control'], 'no-store')
+  assert.ok(!h.lines.join('').includes(password))
 })
 
 test('create maps only catalog roles', async (t) => {
@@ -359,7 +398,7 @@ test('staff write failing after create is 502', async (t) => {
   const h = await harness(t, { staffFail: true })
   const res = await h.call('POST', '/api/users', { ...NEW, unit: 'hanh-chinh', title: 'x' })
   assert.equal(res.statusCode, 502)
-  assert.equal(res.json().message, 'Đã tạo tài khoản nhưng chưa lưu đơn vị, hãy mở Sửa để lưu lại')
+  assert.equal(res.json().message, 'Đã tạo tài khoản nhưng chưa lưu đơn vị, hãy mở người đó trong danh sách để lưu lại')
 })
 
 test('managed unit roles are never added or removed', async (t) => {

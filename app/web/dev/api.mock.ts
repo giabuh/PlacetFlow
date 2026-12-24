@@ -26,6 +26,7 @@ import { graphToPackage, packageToGraph, specToGraph } from '../../server/canvas
 import { simulate } from './simulation.mock.ts'
 import { checkGraph, checkGraphShape } from '../../server/canvas/check.ts'
 import { checkManifest, majorOf } from '../../server/plugins/manifest.ts'
+import { runSnippet } from '../../server/plugins/run-snippet.ts'
 import { prepareGraph } from '../../server/canvas/model.ts'
 import { remapGraph } from '../../server/canvas/import.ts'
 import { normalizeSpec } from '../../server/builder/spec-normalize.ts'
@@ -34,6 +35,8 @@ import { availableTemplates } from '../../server/workflow/templates.ts'
 import type { DangGoi } from '../../server/dich-vu/types.ts'
 import { SOURCES } from '../../test/support/test-sources.ts'
 import type { CanvasGraph, CanvasNode } from '../../server/canvas/types.ts'
+import { plain } from '../../server/org/model.ts'
+import { ADMIN_ROLES } from '../../server/org/users.ts'
 import type { PluginManifest } from '../../server/plugins/types.ts'
 import type { UnitApprover, UnitSummary } from '../../server/org/types.ts'
 import type { ProcessSpec } from '../../server/builder/types.ts'
@@ -117,27 +120,51 @@ function quyCheRoute(route: string, method: string, body: Record<string, unknown
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
 }
 
-// The plugin admin routes as server/plugins/routes.ts answers them (400 problems, 409 usedBy); ?secretNull makes a new install come without a secret.
+const D = 86_400_000
+const now = (ms = 0): string => new Date(Date.now() + ms).toISOString()
+// The plugin admin routes as server/plugins/routes.ts answers them (400 problems, 409 usedBy); ?secretNull makes a new install come without a
+// secret, ?khongKho is a server with no catalog, ?khongGoiVe is a service that never calls back. A new service calls back after 8 s.
+const CATALOG = { url: 'https://kho.example/catalog/index.json', name: 'PlacetFlow', keyId: '338724b62ee33b61' }
+const offered = (): PluginManifest[] => {
+  const base = F.pluginMstCheck().manifest
+  const like = (id: string, version: string, title: string, description: string, egress: string[] = []): PluginManifest => ({ ...base, id, version, title, description, egress } as PluginManifest)
+  return [{ ...base, version: '1.1.0' } as PluginManifest, like('sdt-chuan-hoa', '1.0.0', 'Chuẩn hóa số điện thoại', 'Đưa số điện thoại về một cách viết và cho biết nhà mạng'), like('ty-gia', '1.2.0', 'Lấy tỷ giá ngoại tệ', 'Quy đổi số tiền theo tỷ giá bán trong ngày của ngân hàng', ['portal.vietcombank.com.vn']),
+    ...(params.has('long') ? [like('doi-chieu-hoa-don', '1.0.0', 'Đối chiếu hóa đơn điện tử với cơ sở dữ liệu của cơ quan thuế và danh sách nhà cung cấp', 'Kiểm số hóa đơn, mã số thuế người bán, ngày lập, tổng tiền và trạng thái hủy, thay thế hay điều chỉnh của từng hóa đơn trong bảng kê', ['hoadondientu.gdt.gov.vn', 'tracuuhoadon.example.com.vn'])] : [])]
+}
 function pluginRoute(route: string, method: string, body: Record<string, unknown>): unknown {
   if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
   const find = (id: string) => state.plugins.find((p) => p.id === id)
-  if (method === 'GET') return state.plugins
-  if (route === '/admin/plugins/preview' || route === '/admin/plugins') {
-    const { manifest, problems } = checkManifest(body.manifest)
+  const run = (manifest: PluginManifest) => runSnippet({ manifest: { runtime: { image: `ghcr.io/placetflow/${manifest.id}:${manifest.version}` } }, clientId: `plugin-${manifest.id}`, gatewayUrl: 'http://localhost:9080', tokenUrl: 'http://localhost:9080/auth/realms/placetflow/protocol/openid-connect/token' })
+  if (method === 'GET' && route === '/admin/plugins') return state.plugins.map((p) => ({ ...p, revokedRuns: null, connected: p.enabled && !params.has('khongGoiVe') && Date.now() - Date.parse(p.updated_at) > 8000 }))
+  const kho = () => (params.has('khongKho') ? { catalogs: [], entries: [] } : { catalogs: [{ ...CATALOG, generatedAt: now(-2 * D), fetchedAt: now(-D / 8), error: null }],
+    entries: offered().map((manifest) => { const has = find(manifest.id); return { id: manifest.id, version: manifest.version, title: manifest.title, description: manifest.description, license: manifest.license, author: { name: 'PlacetFlow' }, trust: 'chinh-thuc', catalog: CATALOG, reason: null,
+      state: !has ? 'chua-cai' : has.version === manifest.version ? 'da-cai' : 'co-ban-moi', installedVersion: has?.version ?? null, installedSource: null } }) })
+  if (route === '/admin/plugins/catalog') return kho()
+  if (route === '/admin/plugins/catalog/refresh') return { results: [{ url: CATALOG.url, ok: true }], ...kho() }
+  if (route === '/admin/plugins/catalog/import') throw apiError(400, { message: 'Tệp không phải gói danh mục tiện ích' })
+  if (/^\/admin\/plugins(\/(catalog|url))?(\/(preview|install))?$/.test(route)) {
+    const { manifest, problems } = checkManifest(route.includes('/catalog/') ? offered().find((x) => x.id === body.id) : route.includes('/url/') ? offered()[2] : body.manifest)
     const old = manifest && find(manifest.id)
-    if (route.endsWith('preview')) return { manifest, problems, warnings: [], upgrade: old ? { from: old.version, major: majorOf(manifest!.version) !== majorOf(old.version) } : null }
+    if (route.endsWith('preview')) return { manifest, problems, warnings: route.includes('/url/') ? ['Tiện ích này không có chữ ký: chỉ thêm khi bạn tin nơi phát hành'] : [], upgrade: old ? { from: old.version, major: majorOf(manifest!.version) !== majorOf(old.version) } : null }
     if (problems.length) throw apiError(400, { message: problems[0], problems })
     if (old && majorOf(old.version) !== majorOf(manifest!.version) && old.usedBy.length) throw apiError(409, { message: 'Còn quy trình đang dùng phiên bản lớn cũ', usedBy: old.usedBy })
-    const plugin = { ...F.pluginMstCheck(), id: manifest!.id, version: manifest!.version, manifest, enabled: old ? old.enabled : true, usedBy: old?.usedBy ?? [], runs: old?.runs ?? [] } as F.MockPluginItem
+    const plugin = { ...F.pluginMstCheck(), id: manifest!.id, version: manifest!.version, manifest, enabled: old ? old.enabled : true, updated_at: now(0), usedBy: old?.usedBy ?? [], runs: old?.runs ?? [] } as F.MockPluginItem
     state.plugins = old ? state.plugins.map((p) => (p.id === plugin.id ? plugin : p)) : [...state.plugins, plugin]
     const keepOld = old || params.has('secretNull')
-    return { plugin, clientId: `plugin-${manifest!.id}`, secret: keepOld ? null : F.pluginSecret(), ...(!old && params.has('secretNull') && { message: 'Client Keycloak đã có sẵn nên chưa có mật khẩu; hãy tạo mật khẩu mới cho plugin.' }) }
+    return { plugin, clientId: `plugin-${manifest!.id}`, secret: keepOld ? null : F.pluginSecret(), run: run(manifest!), ...(!old && params.has('secretNull') && { message: 'Tài khoản kết nối đã có sẵn nên chưa có khóa; hãy tạo khóa mới cho tiện ích.' }) }
   }
   const [, , , id, action] = route.split('/')
   const row = find(decodeURIComponent(id))
-  if (!row) throw apiError(404, { message: 'Không tìm thấy plugin' })
-  if (action === 'secret') return { clientId: `plugin-${row.id}`, secret: F.pluginSecret() }
+  if (!row) throw apiError(404, { message: 'Không tìm thấy tiện ích' })
+  if (action === 'secret') return { clientId: `plugin-${row.id}`, secret: F.pluginSecret(), run: run(row.manifest) }
+  if (method === 'DELETE') {
+    if (row.enabled) throw apiError(409, { message: 'Hãy tắt tiện ích trước', usedBy: row.usedBy })
+    if (row.usedBy.length) throw apiError(409, { message: 'Còn quy trình đang dùng tiện ích này', usedBy: row.usedBy })
+    state.plugins = state.plugins.filter((p) => p !== row)
+    return { id: row.id, removed: true }
+  }
   row.enabled = action === 'enable'
+  row.updated_at = now(0)
   return { plugin: row, usedBy: row.usedBy }
 }
 
@@ -502,14 +529,17 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const spec = { ...answer.spec, name, description: name, approvals: answer.spec.approvals.map((a) => ({ ...a, group: [pending[0].ma] })) }
     return { ...answer, spec, openErrors: 0 }
   }
-  if (route.startsWith('/admin/goi/')) return goiRoute(route)
+  if (route.startsWith('/admin/goi/')) return goiRoute(route, body as { files?: { name: string; content: string }[] })
   if (route === '/units' || route.startsWith('/units/')) return unitsRoute(route, method, body as Record<string, unknown>)
   if (route === '/role-admin' || route.startsWith('/role-admin/')) return roleAdminRoute(route, method, body as Record<string, unknown>)
   if (route === '/users' || route.startsWith('/users/')) return usersRoute(route, method, body as Record<string, unknown>, query)
   if (route === '/admin/plugins' || route.startsWith('/admin/plugins/')) return pluginRoute(route, method, body as Record<string, unknown>)
   if (get && route === '/admin/status') {
     if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
-    return F.systemStatus()
+    // ?hong=workflow,ai puts those services down; ?tai= says the AI model is still being fetched; ?choGhi= leaves messages and decisions behind.
+    const down = (params.get('hong') ?? '').split(','), s = F.systemStatus()
+    return { ...s, services: s.services.map((x) => (down.includes(x.id) ? { ...x, ok: false, note: 'Không phản hồi trong 3 giây' } : params.has('tai') && x.id === 'ai' ? { ...x, ok: false, note: 'Đang tải model qwen3:4b' } : x)),
+      ...params.has('choGhi') && { webhook: { ...s.webhook, on: true, failed: 3, pending: 1 }, hopDen: { ...s.hopDen, pending: 2, oldestAt: now(-D / 12) } } }
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
 }
@@ -620,8 +650,21 @@ function baiHocRoute(route: string, method: string, query: string, body: Record<
 
 // The pack screen: a small pack, three suggestions, an install that answers at once. Nothing here is kept.
 // ?daCo=1: the organisation is already in the system, so every unit and person is an update.
-function goiRoute(route: string): unknown {
+// The two lists as they were chosen, read simply: the server's reader (goi/parse.ts) needs node modules the browser does not have.
+function readPack(files: { name: string; content: string }[]) {
+  const rows = (name: string) => (files.find((f) => f.name === name)?.content.replace(/^\uFEFF/, '').split(/\r?\n/).slice(1).filter((l) => l.trim()) ?? []).map((l) => l.split(/[;,]/).map((c) => c.trim()))
+  const units = rows('don-vi.csv').filter((r) => r[1]).map(([ma, ten, truong = '']) => ({ ma: ma!, ten: ten!, truong }))
+  const people = rows('nhan-vien.csv').filter((r) => r[1]).map(([ma, hoTen, donVi = '', chucVu = '']) => ({ ma: ma!, hoTen: hoTen!, donVi, chucVu, roles: [] }))
+  return { units, people, budgets: rows('dinh-muc.csv').map(([donVi, a, b]) => ({ donVi: donVi!, hanMuc: Number(a), nguong: Number(b) })), problems: people.flatMap((p, i) => (units.some((u) => u.ma === p.donVi) ? [] : [`nhan-vien.csv dòng ${i + 2}: không có đơn vị ${p.donVi}`])) }
+}
+function goiRoute(route: string, body?: { files?: { name: string; content: string }[] }): unknown {
   const status = params.has('daCo') ? 'update' : 'new'
+  const pack = readPack(body?.files ?? [])
+  if (route === '/admin/goi/xem-truoc' && (pack.units.length || pack.problems.length) && body?.files?.some((f) => f.content.includes('\n'))) return {
+    ok: !pack.problems.length, problems: pack.problems, warnings: [], org: null, units: pack.units.map((u) => ({ ...u, status })), people: pack.people.map((p) => ({ ...p, status })),
+    budgets: pack.budgets, sources: [], processes: [], hasDescription: false, roles: [],
+  }
+  if (route === '/admin/goi/cai' && pack.people.length) return { ok: true, done: [`Đơn vị: ${pack.units.length}`, `Nhân sự: ${pack.people.length}`], accounts: pack.people.map((p) => ({ ma: p.ma, hoTen: p.hoTen, matKhau: 'h7wn-c3ke-pt9a' })) }
   if (route === '/admin/goi/xem-truoc') return {
     ok: true, problems: [], warnings: [], org: { orgName: 'Công ty Mẫu', current: 'PlacetFlow' },
     units: [{ ma: 'hc', ten: 'Hành chính', truong: 'an', status }], people: [{ ma: 'an', hoTen: 'An', donVi: 'hc', chucVu: 'Trưởng phòng', roles: [], status }],
@@ -789,14 +832,16 @@ function prepareCanvas(input: CanvasGraph, baseVersion: number | null, pendingRo
   return { graph, key, status, findings, dataMap }
 }
 
-// As the BFF: 20 a page, q matches username, name or email; only quan-tri-he-thong; own lock and own admin role are refused.
+// As the BFF: 20 a page, q matches username, name or email without accents, unit, role and state narrow the list; only quan-tri-he-thong; own lock and own admin role are refused.
 function usersRoute(route: string, method: string, body: Record<string, unknown>, query: string): unknown {
   if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
   const [, , id, action] = route.split('/')
   if (method === 'GET') {
     const sp = new URLSearchParams(query)
-    const q = (sp.get('q') ?? '').toLowerCase()
-    const all = state.users.filter((u) => `${u.username} ${u.lastName} ${u.firstName} ${u.email}`.toLowerCase().includes(q))
+    const words = plain(sp.get('q') ?? '').split(/\s+/).filter(Boolean)
+    const unit = sp.get('unit'), role = sp.get('role'), only = sp.get('state')
+    const all = state.users.filter((u) => { const hay = plain(`${u.lastName} ${u.firstName} ${u.username} ${u.email}`)
+      return words.every((w) => hay.includes(w)) && (unit === null || (u.unit ?? '') === unit) && (!role || u.roles.includes(role)) && (only !== 'locked' || !u.enabled) && (only !== 'admin' || u.roles.some((r) => ADMIN_ROLES.includes(r))) })
     const from = ((Number(sp.get('page')) || 1) - 1) * 20
     return { rows: all.slice(from, from + 20), total: all.length }
   }
@@ -837,9 +882,9 @@ function usersRoute(route: string, method: string, body: Record<string, unknown>
     return { ok: true }
   }
   if (action === 'password') {
-    if ((body.password as string).length < 8) throw apiError(400, { message: 'Mật khẩu cần ít nhất 8 ký tự, không trùng tên đăng nhập hay email' })
+    if (body.password !== undefined && (body.password as string).length < 8) throw apiError(400, { message: 'Mật khẩu cần ít nhất 8 ký tự, không trùng tên đăng nhập hay email' })
     user.hasPassword = true
-    return { ok: true }
+    return body.password === undefined ? { ok: true, password: 'h7wn-c3ke-pt9a' } : { ok: true }
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
 }
@@ -861,7 +906,7 @@ function unitsRoute(route: string, method: string, body: Record<string, unknown>
   if (method === 'POST' && state.units.some((u) => u.ma === body.ma)) throw apiError(409, { message: `Mã ${word} đã được dùng` })
   if (unit?.locked && body.approvers) {
     const shared = unit.locked === 'shared' ? `dùng chung với ${word} ${state.units.find((u) => u !== unit && u.role === unit.role)?.ten}` : WHY[unit.locked]
-    throw apiError(400, { message: `Vai trò duyệt của ${word} này ${shared}; đổi người giữ vai trò này ở trang Người dùng` })
+    throw apiError(400, { message: `Vai trò duyệt của ${word} này ${shared}; đổi vai trò của từng người ở trang Người và ${word}` })
   }
   const current = unit?.approvers.map((a) => a.id) ?? []
   // As the BFF: the approver checks run only when the list differs from the current holders.
@@ -884,7 +929,7 @@ function unitsRoute(route: string, method: string, body: Record<string, unknown>
     if (params.get('fail') === 'create-approvers' && wanted.length) {
       row.ten = ten
       row.approvers = []
-      throw apiError(502, { message: `Đã tạo ${word} nhưng chưa lưu xong người duyệt, hãy mở Sửa để lưu lại` })
+      throw apiError(502, { message: `Đã tạo ${word} nhưng chưa lưu xong người duyệt, hãy chọn lại người duyệt` })
     }
   }
   row.ten = ten
@@ -904,6 +949,8 @@ function roleAdminRoute(route: string, method: string, body: Record<string, unkn
   const phong_ban = String(body.phong_ban ?? '').trim()
   if (!ten || ten.length > 100 || phong_ban.length > 80) throw apiError(400, { message: 'Dữ liệu chưa hợp lệ' })
   const { rows, unlabeled } = state.roleAdmin
+  const code = method === 'PUT' ? decodeURIComponent(route.split('/')[2]) : ''
+  if (rows.some((r) => r.ma !== code && plain(`${r.ten}\n${r.phong_ban}`) === plain(`${ten}\n${phong_ban}`))) throw apiError(409, { message: `Đã có vai trò tên ${ten}${phong_ban ? ` trong nhóm ${phong_ban}` : ''}. Hãy đặt tên khác.` })
   if (method === 'POST') {
     const base = slug(ten, 'vai-tro')
     let ma = base
@@ -912,10 +959,10 @@ function roleAdminRoute(route: string, method: string, body: Record<string, unkn
     rows.push(row)
     return row
   }
-  const ma = decodeURIComponent(route.split('/')[2])
+  const ma = code
   const row = rows.find((r) => r.ma === ma)
   if (!row && !unlabeled.includes(ma)) throw apiError(404, { message: 'Không tìm thấy vai trò' })
-  if (row?.kind === 'unit') throw apiError(400, { message: 'Vai trò của đơn vị đổi tên ở trang Đơn vị' })
+  if (row?.kind === 'unit') throw apiError(400, { message: 'Vai trò của đơn vị đổi tên cùng đơn vị đó, ở trang Người và đơn vị' })
   if (row) return Object.assign(row, { ten, phong_ban })
   unlabeled.splice(unlabeled.indexOf(ma), 1)
   const made = { ma, ten, phong_ban, holders: 0, kind: 'custom' as const }
@@ -926,6 +973,8 @@ const SELF = 'Không thể tự khóa hoặc tự gỡ quyền quản trị củ
 
 // ?many=1: 400 tasks, to see paging with many pages.
 if (params.has('mau')) state.tasks.push(...samples.map((s) => s.row))
+if (params.has('many')) state.users.push(...Array.from({ length: 375 }, (_, i) => ({ ...state.users[1 + (i % 24)], id: `u-m${i}`, username: `nv.m${i}` })))
+if (params.has('long')) { state.units[0].ten = 'Phòng Hành chính, Tổng hợp, Pháp chế và Quản lý cơ sở vật chất khu vực miền Trung Tây Nguyên'; Object.assign(state.users[2], { firstName: 'Nguyệt Ánh Dương', lastName: 'Tôn Nữ Công Huyền Hoàng Thị', email: 'ton-nu-cong-huyen-hoang-thi-nguyet-anh-duong@chinhanh-mientrung.example.vn' }) }
 if (params.has('many')) state.tasks = Array.from({ length: 400 }, (_, i) => ({ ...state.tasks[i % state.tasks.length], id: `task-m${i}` }))
 
 for (const d of state.documents) {
