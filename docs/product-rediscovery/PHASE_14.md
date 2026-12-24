@@ -64,6 +64,18 @@ An office worker who has never seen PlacetFlow opens any screen, knows within fi
 
 **D60 · Nobody is asked the same question twice.** When the head of a unit uploads a file for their own unit and accepts what it means, that is the confirmation: it is recorded in their name and no second task goes to them. Anybody else who uploads still waits for the head.
 
+**D61 · A supplier is chosen by name.** Seven people who had never seen the product tried it on 2026-12-24 (D61 to D66 answer what stopped them). Nobody knows a tax code by heart. A field that looks up a supplier offers suppliers by name or number while the person types and stores the number. Only the name and the tax code are offered, only for sources that list suppliers, never for people. Who does not find theirs may send without it, says the name in words, and the approver is told that the supplier is not in the list.
+
+**D62 · A process can tell a group that something was decided.** "Báo cho" belongs to a result of the process, not to a step: nobody gets work, nothing waits. The people of the group find the case under "Để bạn biết" on the home page until they mark it as read, for 30 days. They read what the sender filled in, except fields with a read rule, and the result. The administrator who sets it sees that sentence.
+
+**D63 · A reminder arrives without chat.** Whoever may remind today still may. The reminder stands on the task itself, in the list and on the page ("Ban Giám đốc nhắc lúc 13:58"), and goes to chat as well where chat is on. Nothing is offered that cannot be done.
+
+**D64 · The system administrator may change the name and the words of the organization,** as the directors may. They already give out every role, so this gives them no new power. The change is logged.
+
+**D65 · Following is not reading.** Directors see where every request stands and who holds it. They open a request only as sender, approver or administrator of the process, as before. A line that does not open does not look like a link and says who can open it.
+
+**D66 · The public check page shows no amount and no approver.** It says so, and says what to do when one must be sure: compare the PDF, or ask the unit that issued the paper.
+
 ## Words
 
 The organization can still rename its twelve terms; only the default of `hopViec` changes.
