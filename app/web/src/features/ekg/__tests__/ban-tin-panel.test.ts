@@ -103,7 +103,7 @@ test('Giao người khác needs a person and a reason; afterwards the row says w
   const page = await mount({ banTin: leader(), callApi })
   await page.click(`the-${OVERDUE}-giao-tam`)
   await page.settle()
-  assert.match(page.text, /Lê Thu Hà · Cùng Phòng Hành chính - Tổng hợp/)
+  assert.match(page.text, /Lê Thu Hà · Chuyên viên · Phòng Hành chính - Tổng hợp/)
   await page.press('Giao')
   await page.check('giao-tam-nguoi-cv.hcth')
   await page.input('ban-tin-ly-do', 'ab')
@@ -116,6 +116,23 @@ test('Giao người khác needs a person and a reason; afterwards the row says w
   assert.ok(page.el(`the-${OVERDUE}-giao-tam`))
   assert.match(page.text, /Đổi người/)
   assert.equal(page.el(`the-${OVERDUE}-nhac`), null)
+})
+
+test('Giao người khác never offers a person the case they sent; without that case they can be chosen', async () => {
+  const { calls, callApi } = answers()
+  const page = await mount({ banTin: leader(), callApi })
+  await page.click(`the-${OVERDUE}-giao-tam`)
+  await page.settle()
+  assert.equal(page.el('giao-tam-nguoi-nv.hcth'), null)
+  assert.match(page.text, /Không giao được cho Trần Thị Bích: người gửi không tự duyệt hồ sơ của mình\./)
+  await page.check('giao-tam-viec-task-od1', false)
+  await page.check('giao-tam-nguoi-nv.hcth')
+  assert.equal(page.el('giao-tam-nguoi-gui'), null)
+  await page.check('giao-tam-viec-task-od1')
+  await page.input('ban-tin-ly-do', 'Chị Lan nghỉ phép')
+  assert.equal(page.el('giao-tam-nguoi-nv.hcth'), null)
+  await page.press('Giao')
+  assert.equal(calls.some((c) => c.method === 'POST'), false, 'the choice was taken back, so nothing is sent')
 })
 
 test('Đã kiểm tra needs a reason and reads the list again; one\'s own mark can be taken back', async () => {

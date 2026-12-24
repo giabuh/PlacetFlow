@@ -51,6 +51,7 @@ const NHAC_LIST_LIMIT = 3
 type WaitingTask = OverdueTaskRow & {
   id: string
   processInstanceId: string
+  initiator: unknown // who sent the case, and so never decides it
   groups: string[]
   users: string[]
 }
@@ -234,8 +235,9 @@ async function waitingOf({ svc, units, viewer, item }: Found, cap = 2000): Promi
   }
   return Promise.all(data.filter((t) => !t.assignee).map(async (t) => {
     const links = (await gw(svc, `/workflow/runtime/tasks/${enc(t.id)}/identitylinks`) as Array<{ type?: string; group?: string; user?: string }>).filter((l) => l.type === 'candidate')
+    const initiator = t.variables?.find((v) => v.name === 'initiator')?.value
     const variables = shownVariables(await shown.atStep(t.processDefinitionId, t.taskDefinitionKey), t.processInstanceId, t.variables)
-    return { ...t, variables, groups: links.filter((l) => l.group).map((l) => l.group!), users: links.filter((l) => l.user).map((l) => l.user!) }
+    return { ...t, variables, initiator, groups: links.filter((l) => l.group).map((l) => l.group!), users: links.filter((l) => l.user).map((l) => l.user!) }
   }))
 }
 
@@ -257,7 +259,7 @@ function reasonOf(body: unknown): string {
   return lyDo
 }
 
-// Everybody but the presser who may decide one of the waiting reviews, with those that wait for them.
+// Everybody but the presser who may decide one of the waiting reviews, with those that wait for them. Nobody decides what they sent.
 async function remindable(tasks: WaitingTask[], presser: string, holders: Holders): Promise<Map<string, WaitingTask[]>> {
   const groupHolders = new Map<string, Set<string>>()
   for (const g of new Set(tasks.flatMap((t) => t.groups))) groupHolders.set(g, new Set(await holders(g)))
@@ -267,6 +269,7 @@ async function remindable(tasks: WaitingTask[], presser: string, holders: Holder
     const eligible = new Set(t.users)
     for (const g of t.groups) for (const u of groupHolders.get(g) ?? []) eligible.add(u)
     eligible.delete(presser)
+    eligible.delete(t.initiator as string)
     for (const u of eligible) {
       if (!byUser.has(u)) byUser.set(u, [])
       byUser.get(u)!.push(t)
@@ -275,8 +278,8 @@ async function remindable(tasks: WaitingTask[], presser: string, holders: Holder
   return byUser
 }
 
-type StaffRow = { ma_cb: string; ho_ten: string; don_vi: string }
-const staffOf = (svc: string): Promise<StaffRow[]> => gw(svc, '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi') as Promise<StaffRow[]>
+type StaffRow = { ma_cb: string; ho_ten: string; don_vi: string; chuc_vu?: string | null }
+const staffOf = (svc: string): Promise<StaffRow[]> => gw(svc, '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi,chuc_vu') as Promise<StaffRow[]>
 // The names for a screen; without them the accounts stand in.
 const staffNames = async (svc: string): Promise<Map<string, string>> => {
   const staff = await staffOf(svc).catch(() => [])
@@ -393,15 +396,17 @@ app.post('/api/ban-tin/nhac', LIMIT, async (req: FastifyRequest): Promise<BanTin
 const namesOf = (people: BanTinNhacRecipient[]): string => people.slice(0, NHAC_LIST_LIMIT).map((p) => p.ten).join(', ') + (people.length > NHAC_LIST_LIMIT ? ` và ${people.length - NHAC_LIST_LIMIT} người khác` : '')
 
 // Who a leader may hand reviews to: people of the unit whose head group holds the step, and the leaders; never someone who already
-// holds the group, nor the leader pressing.
-async function standInsFor({ svc, units, tasks }: { svc: string; units: UnitRef[]; tasks: WaitingTask[] }, presser: string, holders: Holders): Promise<Array<{ username: string; ten: string; ly: string }>> {
+// holds the group, nor the leader pressing, nor whoever sent every one of the cases. daGui: the cases a person sent, which are never
+// handed to them.
+async function standInsFor({ svc, units, tasks }: { svc: string; units: UnitRef[]; tasks: WaitingTask[] }, presser: string, holders: Holders): Promise<BanTinGiaoTamListResponse['goiY']> {
   const groups = [...new Set(tasks.flatMap((t) => t.groups))]
   const busy = new Set([presser])
   for (const g of groups) for (const u of await holders(g)) busy.add(u)
   const leaders = new Set(await holders(LEADERS))
   const unitName = new Map(units.filter((u) => groups.includes(u.nhom_truong!)).map((u) => [u.ma_dv, u.ten!]))
   return (await staffOf(svc)).filter((p) => !busy.has(p.ma_cb) && (unitName.has(p.don_vi) || leaders.has(p.ma_cb)))
-    .map((p) => ({ username: p.ma_cb, ten: p.ho_ten, ly: unitName.has(p.don_vi) ? `Cùng ${unitName.get(p.don_vi)}` : 'Ban Giám đốc' }))
+    .map((p) => ({ username: p.ma_cb, ten: p.ho_ten, ly: [p.chuc_vu?.trim(), unitName.get(p.don_vi) ?? 'Ban Giám đốc'].filter(Boolean).join(' · '), daGui: tasks.filter((t) => t.initiator === p.ma_cb).map((t) => t.id) }))
+    .filter((p) => p.daGui.length < tasks.length)
 }
 
 async function handOver(req: FastifyRequest, key: unknown): Promise<{
@@ -410,7 +415,7 @@ async function handOver(req: FastifyRequest, key: unknown): Promise<{
   viewer: BulletinViewer
   item: BulletinItem
   tasks: WaitingTask[]
-  goiY: Array<{ username: string; ten: string; ly: string }>
+  goiY: BanTinGiaoTamListResponse['goiY']
 }> {
   if (!isLeader(req)) throw new HttpError(403, 'Chỉ Ban Giám đốc được giao tạm')
   const found = await itemFor(req, key)
@@ -432,6 +437,7 @@ app.post('/api/ban-tin/giao-tam', LIMIT, async (req: FastifyRequest): Promise<Ba
   const ids = new Set(Array.isArray((req.body as { viec?: unknown } | undefined)?.viec) ? (req.body as { viec: string[] }).viec : [])
   const chosen = tasks.filter((t) => ids.has(t.id))
   if (!chosen.length || chosen.length !== ids.size) throw new HttpError(422, 'Hãy chọn hồ sơ trong mục này')
+  if (to.daGui.some((id) => ids.has(id))) throw new HttpError(422, `${to.ten} đã gửi một hồ sơ bạn chọn nên không tự quyết định được. Hãy chọn người khác`)
   // One stand-in at a time: whoever had it before no longer does, once the new one has it.
   const before = await standIns(gw as Parameters<typeof standIns>[0], svc, chosen.map((t) => t.id))
   for (const t of chosen) {

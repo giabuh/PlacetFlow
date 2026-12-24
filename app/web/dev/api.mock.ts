@@ -639,6 +639,7 @@ function banTinRoute(route: string, method: string, query: string, body: Record<
     if (!found.goiY.some((p) => p.username === body!.username)) throw apiError(422, { message: 'Hãy chọn một người trong danh sách gợi ý' })
     const ids = new Set<string>(body!.viec as string[] ?? [])
     if (!ids.size || [...ids].some((id) => !found.viec.some((v) => v.id === id))) throw apiError(422, { message: 'Hãy chọn hồ sơ trong mục này' })
+    if (found.goiY.find((p) => p.username === body!.username)!.daGui.some((id) => ids.has(id))) throw apiError(422, { message: 'Người này đã gửi một hồ sơ bạn chọn nên không tự quyết định được. Hãy chọn người khác' })
     for (const id of ids) state.given[id] = { ten: found.goiY.find((p) => p.username === body!.username)!.ten, luc: new Date().toISOString() }
     return { daGiao: ids.size }
   }

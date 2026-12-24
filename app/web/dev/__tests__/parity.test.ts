@@ -1069,7 +1069,7 @@ test('mock bulletin has the BFF items and shape for the leader, a unit head and 
     if (path.startsWith('/workflow/repository/process-definitions?latest')) return { data: F.bulletinDefinitions() }
     if (path.startsWith('/data/cau_hinh')) return []
     if (/^\/workflow\/runtime\/tasks\/[^/]+\/identitylinks$/.test(path)) return [{ type: 'candidate', group: 'tp-hcth' }]
-    if (path === '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi') return [{ ma_cb: 'cv.hcth', ho_ten: 'Lê Thu Hà', don_vi: 'hcth' }]
+    if (path === '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi,chuc_vu') return [{ ma_cb: 'cv.hcth', ho_ten: 'Lê Thu Hà', don_vi: 'hcth', chuc_vu: 'Chuyên viên' }]
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const idp = async (path: string) => ({ status: 200, body: path.includes('tp-hcth') ? [{ username: USER.tp!.username }] : [] })

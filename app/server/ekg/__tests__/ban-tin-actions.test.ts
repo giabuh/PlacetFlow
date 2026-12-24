@@ -39,7 +39,7 @@ type HarnessOpts = {
   tasks?: Array<typeof TASK> | null
   linksByTask?: Record<string, Array<{ type: string; group?: string; user?: string }>> | null
   holders?: Record<string, string[]>
-  staff?: typeof STAFF
+  staff?: Array<(typeof STAFF)[number] & { chuc_vu?: string }>
   outboxKeys?: Set<string>
   handed?: Array<{ task_id: string; nguoi_nhan: string; at: string }>
 }
@@ -74,7 +74,7 @@ async function harness(t: TestContext, user: MockUser, { checked = [], brokenLin
       const tid = decodeURIComponent(linkMatch[1])
       return linksByTask?.[tid] ?? [{ type: 'candidate', group: 'tp-kho' }]
     }
-    if (path === '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi') return staff
+    if (path === '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi,chuc_vu') return staff
     if (path === '/data/ns_can_bo?select=ho_ten&ma_cb=eq.' + user.username) return staff.filter((s) => s.ma_cb === user.username)
     if (path === '/data/chat_outbox') {
       const inserted: OutboxRow[] = []
@@ -365,7 +365,26 @@ test('Giao tạm: leaders only; suggests the unit and the leaders, never the gro
   assert.equal(res.statusCode, 200, res.body)
   const body = res.json<BanTinGiaoTamListResponse>()
   assert.deepEqual(body.viec.map((v) => [v.id, v.tieuDe, v.soNgay]), [['t1', 'Mua pallet', 4]])
-  assert.deepEqual(body.goiY, [{ username: 'nv.kho2', ten: 'Minh', ly: 'Cùng Phòng Kho vận' }, { username: 'pgd', ten: 'Hà', ly: 'Ban Giám đốc' }])
+  assert.deepEqual(body.goiY, [{ username: 'nv.kho2', ten: 'Minh', ly: 'Phòng Kho vận', daGui: [] }, { username: 'pgd', ten: 'Hà', ly: 'Ban Giám đốc', daGui: [] }])
+})
+
+test('Giao tạm: a case never goes to the person who sent it: neither offered nor accepted, and nobody is reminded of their own', async (t) => {
+  const sent = (id: string, by: string) => ({ ...TASK, id, variables: [{ name: 'title', value: id }, { name: 'initiator', value: by }] })
+  const staff = STAFF.map((p) => (p.ma_cb === 'nv.kho2' ? { ...p, chuc_vu: 'Thủ kho' } : p))
+  const list = async (h: Awaited<ReturnType<typeof harness>>) => (await h.send('GET', `/api/ban-tin/giao-tam?key=${encodeURIComponent(OVERDUE)}`)).json<BanTinGiaoTamListResponse>()
+  const only = await harness(t, LEADER, { task: sent('t1', 'nv.kho2') })
+  assert.deepEqual((await list(only)).goiY.map((p) => p.username), ['pgd'])
+  const two = await harness(t, LEADER, { tasks: [sent('t1', 'nv.kho2'), sent('t2', 'nv.kt')], staff })
+  const { goiY } = await list(two)
+  assert.deepEqual(goiY, [{ username: 'nv.kho2', ten: 'Minh', ly: 'Thủ kho · Phòng Kho vận', daGui: ['t1'] }, { username: 'pgd', ten: 'Hà', ly: 'Ban Giám đốc', daGui: [] }])
+  const give = (viec: string[]) => two.send('POST', '/api/ban-tin/giao-tam', { key: OVERDUE, viec, username: 'nv.kho2', lyDo: 'Nghỉ phép' })
+  const refused = await give(['t1', 't2'])
+  assert.equal(refused.statusCode, 422)
+  assert.equal(refused.json().message, 'Minh đã gửi một hồ sơ bạn chọn nên không tự quyết định được. Hãy chọn người khác')
+  assert.equal(two.asked.some((a) => a.method === 'POST' && a.path.endsWith('/identitylinks')), false)
+  assert.equal((await give(['t2'])).statusCode, 200)
+  const own = await harness(t, LEADER, { task: sent('t1', 'tp.kho') })
+  assert.deepEqual((await own.send('GET', `/api/ban-tin/nhac?key=${encodeURIComponent(OVERDUE)}`)).json(), { nguoiNhan: [], daNhac: [] })
 })
 
 test('Giao tạm: a reason and a suggested person, then the link, the log and a message', async (t) => {

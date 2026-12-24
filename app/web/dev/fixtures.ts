@@ -545,7 +545,8 @@ export const bulletinTasks = () => [5, 8].map((days, i) => ({ id: `task-od${i + 
 // GET /api/ban-tin/giao-tam for the overdue HCTH reviews: the two waiting tasks and who could stand in.
 export const banTinGiaoTam = (given: Record<string, { ten: string; luc: string | null }> = {}) => ({
   viec: bulletinTasks().map((t, i) => ({ id: t.id, tieuDe: ['Tờ trình mua máy chiếu phòng B2.04', 'Tờ trình in ấn tài liệu hội nghị'][i], soNgay: [5, 8][i]!, daGiao: given[t.id] ?? null })),
-  goiY: [{ username: 'cv.hcth', ten: 'Lê Thu Hà', ly: 'Cùng Phòng Hành chính - Tổng hợp' }, { username: 'pgd', ten: 'Nguyễn Văn Bình', ly: 'Ban Giám đốc' }],
+  goiY: [{ username: 'cv.hcth', ten: 'Lê Thu Hà', ly: 'Chuyên viên · Phòng Hành chính - Tổng hợp', daGui: [] }, { username: 'nv.hcth', ten: 'Trần Thị Bích', ly: 'Nhân viên · Phòng Hành chính - Tổng hợp', daGui: ['task-od1'] },
+    { username: 'pgd', ten: 'Nguyễn Văn Bình', ly: 'Phó Hiệu trưởng · Ban Giám đốc', daGui: [] }],
 })
 export const bulletinDefinitions = () => [{ id: 'duyet-to-trinh:1:1', key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'] }]
 // The holder of tp-hcth is the head of HCTH alone: their late reviews wait for them and nobody else can be reminded; the leader can

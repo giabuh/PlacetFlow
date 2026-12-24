@@ -31,7 +31,7 @@ const inRange = (n: number, { duoi, tren }: MoneyRange = {}): boolean => (!duoi 
 
 type OverdueFacts = { count: number; process: string; step: string; days: number }
 type OverdueItem = BulletinItem & { facts: OverdueFacts }
-type HandOverData = { viec: Array<{ id: string; tieuDe: string; soNgay: number }>; goiY?: Array<{ username: string; ten: string; ly: string }> }
+type HandOverData = { viec: Array<{ id: string; tieuDe: string; soNgay: number }>; goiY?: Array<{ username: string; ten: string; ly: string; daGui: string[] }> }
 
 export function createChuanBi({ get, post, now = Date.now }: { get: AppReader; post: AppPoster; now?: () => number }) {
   // ① A quick approval of the valid requests the sentence names. The same conditions as POST /api/tasks/batch (valid, rated, not
@@ -186,10 +186,12 @@ export function createChuanBi({ get, post, now = Date.now }: { get: AppReader; p
       return { khongCo: names.length ? `Bạn muốn giao cho ai: ${names.join(', ')}?` : 'Không có ai phù hợp để giao tạm bước này.' }
     }
     const to = hits[0]
+    // What this person sent themself is not theirs to decide.
+    const viec = h.viec.filter((v) => !to.daGui.includes(v.id))
     return {
       viec: 'giao-tam',
-      tieuDe: `Giao tạm ${h.viec.length} hồ sơ "${item.facts.process}" cho ${to.ten} (${to.ly})`,
-      muc: h.viec.map((v) => ({ id: v.id, dong: `${v.tieuDe} · chờ ${v.soNgay} ngày`, lyDo: `${to.ten} được thêm vào người xử lý hồ sơ này`, chon: true, href: `#/viec/${v.id}` })),
+      tieuDe: `Giao tạm ${viec.length} hồ sơ "${item.facts.process}" cho ${to.ten} (${to.ly})`,
+      muc: viec.map((v) => ({ id: v.id, dong: `${v.tieuDe} · chờ ${v.soNgay} ngày`, lyDo: `${to.ten} được thêm vào người xử lý hồ sơ này`, chon: true, href: `#/viec/${v.id}` })),
       boQua: [],
       xacNhan: { nhan: `Giao tạm cho ${to.ten}`, cach: 'mot-lan', url: '/api/ban-tin/giao-tam', truongId: 'viec',
         body: { key: item.key, username: to.username, viec: [], lyDo }, canLyDo: !lyDo },

@@ -152,8 +152,8 @@ test('a reminder lists the stuck steps the asker sees, one message each, sent on
 
 test('a hand-over: leaders only, the person matched among the suggestions, the reason asked for when missing', async () => {
   const handOver = { viec: [{ id: 't1', tieuDe: 'Mua máy in', soNgay: 5 }, { id: 't2', tieuDe: 'Mua bàn', soNgay: 4 }],
-    goiY: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', ly: 'Cùng Phòng Marketing' }, { username: 'gd.khang', ten: 'Đỗ Minh Quân', ly: 'Ban Giám đốc' },
-      { username: 'nv.ha', ten: 'Lê Thị Hà', ly: 'Cùng Phòng Marketing' }] }
+    goiY: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', ly: 'Phòng Marketing', daGui: [] }, { username: 'gd.khang', ten: 'Đỗ Minh Quân', ly: 'Ban Giám đốc', daGui: [] },
+      { username: 'nv.ha', ten: 'Lê Thị Hà', ly: 'Phòng Marketing', daGui: ['t2'] }] }
   const get = async (p: string) => (p === '/api/ban-tin?gon=1' ? bulletin([OVERDUE('overdue:a', 'Đề nghị mua sắm', 5), OVERDUE('overdue:b', 'Đề nghị tạm ứng', 7)])
     : p.startsWith('/api/ban-tin/giao-tam?key=') ? handOver : null)
   const cb = createChuanBi({ get, post: noPost, now: () => NOW })
@@ -167,6 +167,7 @@ test('a hand-over: leaders only, the person matched among the suggestions, the r
   assert.equal((oldest.xacNhan as Extract<HanhDongXacNhan, { cach: 'mot-lan' }>).canLyDo, true)
   assert.deepEqual(await cb.giaoTam({ text: 'giao tạm cho Hà', nguoi: 'Hà', lyDo: '' }),
     { khongCo: 'Bạn muốn giao cho ai: Hoàng Thu Hà, Lê Thị Hà?' })
+  assert.deepEqual((await cb.giaoTam({ text: 'giao tạm cho Lê Thị Hà', nguoi: 'Lê Thị Hà', lyDo: 'x' })).muc!.map((m) => m.id), ['t1'], 'never the case they sent')
   const notLeader = createChuanBi({ get: async (p) => (p === '/api/ban-tin?gon=1' ? bulletin([OVERDUE('overdue:a', 'Đề nghị mua sắm', 5)]) : null), post: noPost, now: () => NOW })
   assert.deepEqual(await notLeader.giaoTam({ text: 'giao tạm cho Quân', nguoi: 'Quân', lyDo: 'x' }), { khongCo: 'Chỉ Ban Giám đốc được giao tạm hồ sơ.' })
 })

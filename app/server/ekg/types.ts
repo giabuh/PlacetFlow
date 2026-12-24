@@ -1936,7 +1936,7 @@ export type BanTinNhacResponse = {
 
 export type BanTinGiaoTamListResponse = {
   viec: Array<{ id: string; tieuDe: unknown; soNgay: number; daGiao: { ten: string; luc: string | null } | null }> // daGiao: who has it for now; luc: null when only the first time is known
-  goiY: Array<{ username: string; ten: string; ly: string }>
+  goiY: Array<{ username: string; ten: string; ly: string; daGui: string[] }> // daGui: the cases this person sent, never theirs to decide
 }
 
 export type BanTinGiaoTamResponse = {
