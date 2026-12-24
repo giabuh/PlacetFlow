@@ -2,7 +2,7 @@
 // The task inbox: pure functions over the rows of GET /api/tasks and the
 // #/viec?quy-trinh=<key>&buoc=<stepKey>&ai=<verdict>&muc=<level>&han=qua query.
 import type { TaskSummary } from '../../../../server/requests/types.ts'
-import { verdictLabel, IMPACT_LABEL, toneOf, type Tone } from '../../ui/status.ts'
+import { verdictLabel, IMPACT_LABEL, type Tone } from '../../ui/status.ts'
 import { filterRows } from '../../ui/table.ts'
 import { theoThuTu } from '../tro-ly/lam-giup.ts'
 
@@ -64,14 +64,15 @@ export function waited(at: string | null | undefined, now = Date.now()): string 
   return !Number.isFinite(h) ? '' : h < 1 ? 'Vừa đến' : h < 24 ? `Chờ ${Math.floor(h)} giờ` : `Chờ ${Math.floor(h / 24)} ngày`
 }
 
-// What a row has to say beyond its facts; nothing about what is in order.
-export function rowNotes(t: WorkItem): { tone: Tone; text: string }[] {
-  if (t.ownRequest) return [{ tone: 'neutral', text: 'Bạn gửi · chờ người khác duyệt' }]
-  return [
-    ...(t.impactWhy ? [{ tone: toneOf('impact', t.impactLevel), text: t.impactWhy }] : t.impactLevel === 'cao' || t.impactLevel === 'nghiem-trong' ? [{ tone: toneOf('impact', t.impactLevel), text: `Ảnh hưởng ${IMPACT_LABEL[t.impactLevel]!.toLowerCase()}` }] : []),
-    ...(t.aiVerdict === 'can-luu-y' || t.aiVerdict === 'khong-du-dieu-kien' ? [{ tone: toneOf('verdict', t.aiVerdict), text: verdictLabel(t.aiVerdict, t.aiBy) }] : []),
-    ...(t.impactFailed ? [{ tone: 'neutral' as const, text: 'Chưa tính được ảnh hưởng' }] : []),
-  ]
+// The one thing a row has to say beyond its facts; nothing about what is in order. Red is kept for a case that failed its rules: on every
+// second row it would say nothing.
+export function rowNote(t: WorkItem): { tone: Tone; text: string } | null {
+  if (t.ownRequest) return { tone: 'neutral', text: 'Bạn gửi · chờ người khác duyệt' }
+  if (t.aiVerdict === 'khong-du-dieu-kien') return { tone: 'bad', text: verdictLabel(t.aiVerdict, t.aiBy) }
+  if (t.impactWhy) return { tone: 'wait', text: t.impactWhy }
+  if (t.impactLevel === 'cao' || t.impactLevel === 'nghiem-trong') return { tone: 'wait', text: `Ảnh hưởng ${IMPACT_LABEL[t.impactLevel]!.toLowerCase()}` }
+  if (t.aiVerdict === 'can-luu-y') return { tone: 'wait', text: verdictLabel(t.aiVerdict, t.aiBy) }
+  return t.impactFailed ? { tone: 'neutral', text: 'Chưa tính được ảnh hưởng' } : null
 }
 
 // The most ids POST /api/tasks/batch takes in one call (MAX_BATCH of the BFF).

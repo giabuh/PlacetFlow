@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AI_FILTERS, IMPACT_FILTERS, batchable, BATCH_LIMIT, approveInBatches, batches, filterQuery, filterTasks, forMe, fromWorkbench, inboxRows, processCounts, processName, readFilter, rowNotes, senderName, waited, type WorkItem } from '../inbox.ts'
+import { AI_FILTERS, IMPACT_FILTERS, batchable, BATCH_LIMIT, approveInBatches, batches, filterQuery, filterTasks, forMe, fromWorkbench, inboxRows, processCounts, processName, readFilter, rowNote, senderName, waited, type WorkItem } from '../inbox.ts'
 import { routeOf } from '../../../core/router.ts'
 
 const tasks = [
@@ -140,12 +140,14 @@ test('how long a case waits reads in hours, then in days', () => {
   assert.deepEqual([at(0.2), at(5), at(23.9), at(24), at(80), waited(undefined, NOW)], ['Vừa đến', 'Chờ 5 giờ', 'Chờ 23 giờ', 'Chờ 1 ngày', 'Chờ 3 ngày', ''])
 })
 
-test('a row says only what is out of order', () => {
-  assert.deepEqual(rowNotes(row('a', 1, { aiVerdict: 'hop-le', impactLevel: 'thap' })), [])
-  assert.deepEqual(rowNotes(row('a', 1, { impactLevel: 'cao', impactWhy: 'Ngân sách 109% sau khoản này', aiVerdict: 'can-luu-y' })).map((n) => n.text), ['Ngân sách 109% sau khoản này', 'Cần xem kỹ'])
-  assert.deepEqual(rowNotes(row('a', 1, { impactLevel: 'cao' })).map((n) => n.text), ['Ảnh hưởng cao'])
-  assert.deepEqual(rowNotes(row('a', 1, { impactFailed: true })).map((n) => n.text), ['Chưa tính được ảnh hưởng'])
-  assert.deepEqual(rowNotes(row('a', 1, { ownRequest: true, aiVerdict: 'can-luu-y' })).map((n) => n.text), ['Bạn gửi · chờ người khác duyệt'])
+test('a row says one thing that is out of order, and red is only for a case that failed its rules', () => {
+  const note = (over: object) => { const n = rowNote(row('a', 1, over)); return n && [n.tone, n.text] }
+  assert.equal(note({ aiVerdict: 'hop-le', impactLevel: 'thap' }), null)
+  assert.deepEqual(note({ impactLevel: 'cao', impactWhy: 'Ngân sách 109% sau khoản này', aiVerdict: 'can-luu-y' }), ['wait', 'Ngân sách 109% sau khoản này'])
+  assert.deepEqual(note({ impactLevel: 'nghiem-trong', impactWhy: 'Ngân sách 109% sau khoản này', aiVerdict: 'khong-du-dieu-kien' }), ['bad', 'Không đủ điều kiện'])
+  assert.deepEqual(note({ impactLevel: 'cao' }), ['wait', 'Ảnh hưởng cao'])
+  assert.deepEqual(note({ impactFailed: true }), ['neutral', 'Chưa tính được ảnh hưởng'])
+  assert.deepEqual(note({ ownRequest: true, aiVerdict: 'can-luu-y' }), ['neutral', 'Bạn gửi · chờ người khác duyệt'])
 })
 
 test('a sender is told by name; the login stands in for a name nobody knows', () => {

@@ -106,7 +106,7 @@ const { problem, unsure, passkeyDialog, registerPasskey, work, checkSent, submit
   sent: async () => {
     const choice = choicesOf(props.task.form).find((c) => c.id === chosen.value), p = proposal.value as { buoc?: string; laChu?: boolean; apNgay?: boolean; phieu?: { id: number; view: string; lyDo?: { loai?: string } } } | null
     const said: Done = isReview.value && choice
-      ? { ...saidDone(choice, caseTitle.value), ...(choice.id === 'ap-dung' && p?.phieu?.lyDo?.loai === 'ho-so' && p.laChu && !p.apNgay && { applyNow: { view: p.phieu.view, ticket: p.phieu.id } }) }
+      ? { ...saidDone(choice, caseTitle.value), ...(choice.id === 'duyet' && { approved: props.task.processInstanceId }), ...(choice.id === 'ap-dung' && p?.phieu?.lyDo?.loai === 'ho-so' && p.laChu && !p.apNgay && { applyNow: { view: p.phieu.view, ticket: p.phieu.id } }) }
       : { text: isSupplement.value ? `Đã gửi bổ sung “${caseTitle.value}”` : `Đã hoàn thành “${props.task.name}”`, detail: isSupplement.value || caseTitle.value === props.task.name ? '' : caseTitle.value }
     // A successful write can unmount the step during the refresh: the page it leads to is opened while it still stands.
     const destination = props.task.page?.afterSubmit
