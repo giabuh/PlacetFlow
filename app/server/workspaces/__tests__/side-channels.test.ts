@@ -84,6 +84,12 @@ test('a reminder names a case as the step it waits at may read it', async (t) =>
   assert.match(sent, /SECRET-title/)
 })
 
+test('the progress list names a case as the viewer\'s own steps may read it', async (t) => {
+  const title = async (work: Work) => (await (await fixture(t, work)).call('/api/progress')).body.rows[0].title
+  for (const roles of [['nhom-kiem'], ['ban-giam-doc']]) assert.equal(await title({ roles }), LABEL, roles[0])
+  for (const roles of [['nhom-ky'], ['quan-tri-quy-trinh', 'nhom-quan-ly']]) assert.equal(await title({ roles }), SECRET, roles[0])
+})
+
 test('the operations board shows a case as the viewer\'s own steps may read it; a manager sees all of it', async (t) => {
   const card = async (work: Work) => (await (await fixture(t, work)).call('/api/operations/' + KEY)).body.columns.flatMap((c: { cases: unknown[] }) => c.cases)[0]
   const hidden = await card({ roles: ['nhom-kiem'] })

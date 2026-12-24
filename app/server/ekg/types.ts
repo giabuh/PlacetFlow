@@ -1683,6 +1683,12 @@ export type BaiHocListResponse = {
   items: Lesson[]
 }
 
+// GET /api/bai-hoc/ho-so: the requests one reason sent back. rows: the newest the reader may open; total: all of them.
+export type BaiHocHoSoResponse = {
+  total: number
+  rows: Array<{ id: string; title: string | null; at: string | null; state: string; href: string }>
+}
+
 export type BaiHocMutationResponse = {
   item: Lesson | undefined
 }

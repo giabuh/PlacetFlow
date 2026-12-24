@@ -33,7 +33,8 @@ import { money } from '../src/core/format.ts'
 import type { ConfigResponse, RoleAdminResponse, Terms, UnitApprover, UnitLock, UnitSummary } from '../../server/org/types.ts'
 import type { FlowGraph, FormProperty, PlannedStep, StepState } from '../../server/workflow/types.ts'
 import type { BulletinData, HienThi, ImpactLevel, PhieuField, PhieuRow } from '../../server/ekg/types.ts'
-import type { OverviewDays, OverviewTrend } from '../../server/insights/types.ts'
+import { byWait } from '../../server/insights/operations.ts'
+import type { BoardColumnKind, OperationsBoardResponse, OverviewDays, OverviewTrend, ProgressResponse, ProgressRow } from '../../server/insights/types.ts'
 import type { PluginManifest } from '../../server/plugins/types.ts'
 import type { CanvasGraph } from '../../server/canvas/types.ts'
 
@@ -243,16 +244,21 @@ export const dichVuChiTiet = (): DichVuChiTiet => ({ ma: DICH_VU_MA, ten: 'Hộ 
     { id: 'viec', ten: 'Việc cần làm', kieu: 'enum', batBuoc: true, giaTri: [{ id: 'khai-sinh', ten: 'Đăng ký khai sinh' }, { id: 'ket-hon', ten: 'Đăng ký kết hôn' }, { id: 'khai-tu', ten: 'Đăng ký khai tử' }] },
   ],
   tu: { phieu: 'số thứ tự', quay: 'quầy', nguoiGui: 'người dân' } })
+const phut = (n: number): string => new Date(Date.now() - n * 60e3).toISOString()
+const HANG = [['A-014', 21], ['A-015', 12], ['A-016', 8], ['A-017', 3]] as const
 const DANG_GOI: DangGoi = { taskId: 't-goi', so: 'A-014', tieuDe: 'A-014', buoc: 'Tiếp nhận tại quầy', quay: 'Quầy 3', goiLuc: '2026-11-05T02:41:00.000Z', goiLai: 0, uuTien: false, coPhieu: true, doiChieu: null, chuyenToi: ['tp-hcth'] }
 // canh: null (the user has no line), 'cho' (nobody called) or 'goi' (a number at the counter, with what the mock changed on it).
-export const hangCho = (canh: string | null, doi: Partial<DangGoi> = {}): HangCho => (canh === null ? { nhom: [], dangGoi: null, cho: [] } : {
-  nhom: [{ ma: 'ctsv', cho: 3, uuTien: 1 }],
-  dangGoi: canh === 'goi' ? { ...DANG_GOI, ...doi } : null,
-  cho: [{ so: 'A-015', tieuDe: 'A-015', uuTien: true, taoLuc: '2026-11-05T02:30:00.000Z' }, { so: 'A-016', tieuDe: 'A-016', uuTien: false, taoLuc: '2026-11-05T02:33:00.000Z' }, { so: 'A-017', tieuDe: 'A-017', uuTien: false, taoLuc: '2026-11-05T02:38:00.000Z' }],
-})
+// xong: how many numbers left this counter already.
+export function hangCho(canh: string | null, doi: Partial<DangGoi> = {}, xong = 0): HangCho {
+  if (canh === null) return { nhom: [], dangGoi: null, cho: [] }
+  const [dau, ...sau] = HANG.slice(xong), goi = canh === 'goi' && dau
+  const cho = (goi ? sau : HANG.slice(xong)).map(([so, truoc]) => ({ so, tieuDe: so, uuTien: so === 'A-015', taoLuc: phut(truoc) }))
+  return { nhom: [{ ma: 'ctsv', cho: cho.length, uuTien: cho.filter((c) => c.uuTien).length }], cho,
+    dangGoi: goi ? { ...DANG_GOI, taskId: 't-goi' + (xong || ''), so: goi[0], tieuDe: goi[0], uuTien: goi[0] === 'A-015', goiLuc: phut(1), ...doi } : null }
+}
 // GET /api/tasks/t-goi as the counter reads it: what was submitted (masked) and the one field this step fills in.
-export const viecGoi = () => ({ id: 't-goi', details: [{ id: 'hoTen', name: 'Họ và tên', value: 'N. V. An' }, { id: 'viec', name: 'Việc cần làm', value: 'Đăng ký khai sinh' }],
-  form: [{ id: 'ketQua', name: 'Kết quả tiếp nhận', type: 'string', writable: true, required: false }] })
+export const viecGoi = (id = 't-goi') => ({ id, details: [{ id: 'hoTen', name: 'Họ và tên', value: 'N. V. An' }, { id: 'viec', name: 'Việc cần làm', value: 'Đăng ký khai sinh' }],
+  form: [{ id: 'ketQua', name: 'Kết quả tiếp nhận', type: 'string', writable: true, required: true }] })
 export const phieuMoi = (): PhieuMoi => ({ so: 'A-018', uuTien: false })
 
 const LONG = 'Xin giấy xác nhận đang học để bổ sung hồ sơ vay vốn tại Ngân hàng Chính sách xã hội chi nhánh huyện Củ Chi, hạn nộp hồ sơ là thứ Sáu tuần này nên em rất mong được Phòng Công tác sinh viên xem xét sớm giúp em'
@@ -804,7 +810,7 @@ export function taskDetail(id: string) {
 export type MockDocument = {
   id: string; holder_id: string; full_name: string; doc_type: string; process_key: string; template: string;
   issued_at: string; expires_at: string; status: string; student_changed: boolean; issuer_group: string; doc_type_label: string;
-  can_revoke?: boolean; can_reissue?: boolean; revoked_at?: string; revoke_reason?: string; revoked_by?: string;
+  can_revoke?: boolean; can_reissue?: boolean; revoked_at: string | null; revoke_reason: string | null; revoked_by: string | null; revoked_by_name?: string; replaces: string | null; replaced_by: string | null; reissue_note: string | null;
 }
 const docLabel = (key: string, type: string): string => DOC_TYPES.find((t) => t.id === type && key === 'xac-nhan-sinh-vien')?.name ?? NAME[key] ?? type
 const TEMPLATE: Record<string, string> = { 'xac-nhan-sinh-vien': 'giay-xac-nhan', 'duyet-de-cuong': 'ban-hanh-de-cuong', 'duyet-to-trinh': 'phieu-phe-duyet' }
@@ -822,7 +828,9 @@ export function documents(username: string): MockDocument[] {
     template: TEMPLATE[r.process_key], issued_at: new Date(Date.now() - (i * 9 + 1) * day).toISOString(),
     expires_at: new Date(Date.now() + (r.status === 'het-han' ? -2 : 28) * day).toISOString(), status: r.status, student_changed,
     issuer_group: r.issuer_group, doc_type_label: docLabel(r.process_key, r.doc_type),
-  })).filter((r) => username === 'canbo.ctsv' || username === 'qt.quytrinh' ? true : r.holder_id === username)
+    revoked_at: null, revoke_reason: null, revoked_by: null, replaces: null, replaced_by: null, reissue_note: null,
+    ...(r.status === 'da-thu-hoi' && { revoked_at: ago(50), revoke_reason: 'Thông tin trên văn bản sai: ghi nhầm ngày sinh', revoked_by: 'canbo.ctsv', revoked_by_name: 'Trần Thị Bình' }),
+  })).filter((r) => ['canbo.ctsv', 'qt.quytrinh', 'bgd.hieutruong'].includes(username) || r.holder_id === username)
 }
 
 // /api/insights/processes: the processes whose review steps have a fixed candidate group the user holds. A group read
@@ -1225,8 +1233,8 @@ export const operations = (who = 'ctsv') => {
 }
 
 const opCase = (id: string, title: string, initiator: string, aiVerdict: string | null, startH: number, waitH: number | null) => ({
-  ...withBy({ id, title, initiator, aiVerdict }), startTime: ago(startH),
-  since: waitH === null ? null : ago(waitH), hours: waitH, overdue: waitH !== null && waitH >= 72,
+  ...withBy({ id, title, initiator, aiVerdict }), initiatorName: PEOPLE[initiator] ?? null, startTime: ago(startH),
+  since: waitH === null ? null : ago(waitH), hours: waitH, overdue: waitH !== null && waitH >= 72, href: null as string | null,
 })
 
 const BOARDS = (): Record<string, { id: string; name: string; kind: string; cases: ReturnType<typeof opCase>[] }[]> => ({
@@ -1245,6 +1253,9 @@ const BOARDS = (): Record<string, { id: string; name: string; kind: string; case
   ],
   'duyet-to-trinh': [
     { id: 'tpReview', name: 'Trưởng phòng duyệt', kind: 'review', cases: [
+      // The two late ones of the bulletin (bulletinTasks), then those of the inbox of tp.
+      opCase('pi-tt-4', 'Tờ trình in ấn tài liệu hội nghị', 'nv.hcth', 'hop-le', 195, 193),
+      opCase('pi-tt-5', 'Tờ trình mua ghế cho phòng tiếp công dân', 'nv.hcth', 'hop-le', 123, 121),
       opCase('pi-tt-1', 'Tờ trình mua văn phòng phẩm quý 4', 'nv.hcth', 'hop-le', 52, 50),
       opCase('pi-tt-2', 'Tờ trình sửa điều hòa phòng họp tầng 3', 'nv.hcth', 'can-luu-y', 28, 26),
     ] },
@@ -1261,15 +1272,36 @@ const BOARDS = (): Record<string, { id: string; name: string; kind: string; case
     { id: 'auto', name: 'Hệ thống đang xử lý', kind: 'system', cases: [] },
   ],
   'de-nghi-khac': [
-    { id: 'hcthReview', name: 'Phòng Hành chính - Tổng hợp duyệt', kind: 'review', cases: [] },
+    { id: 'hcthReview', name: 'Phòng Hành chính - Tổng hợp duyệt', kind: 'review', cases: [
+      opCase('pi-kh-1', 'Đề nghị mượn hội trường cho buổi sinh hoạt câu lạc bộ', 'gv.binh', 'can-luu-y', 31, 30),
+      opCase('pi-kh-2', 'Đề nghị cấp thẻ gửi xe cho cán bộ mới', 'nv.qtvt', 'hop-le', 10, 9),
+    ] },
     { id: 'auto', name: 'Hệ thống đang xử lý', kind: 'system', cases: [] },
   ],
 })
 
-export function operationsBoard(key: string, empty = false) {
+// GET /api/progress over boards of the mock, as server/insights/routes.ts answers it. waiting: the viewer's own tasks, found by title;
+// remindable: the items of their bulletin about late steps.
+const STEP_GROUP: Record<string, string> = { ctsvReview: 'ctsv', tpReview: 'tp-hcth', bgdReview: 'ban-giam-doc', tbmReview: 'tp-hcth', pdtReview: 'phong-dao-tao', hcthReview: 'tp-hcth' }
+export function progress(boards: OperationsBoardResponse[], query: URLSearchParams, { waiting = [], remindable = [] }: { waiting?: { id: string; title?: string }[]; remindable?: string[] } = {}): ProgressResponse {
+  const key = query.get('quyTrinh') ?? '', step = query.get('buoc') ?? '', only = query.get('loc') ?? ''
+  if (key && !boards.some((b) => b.key === key)) throw new Error(NOT_WATCHING)
+  const all = boards.filter((b) => !key || b.key === key).flatMap((b) => b.columns.filter((c) => !step || c.id === step).flatMap((c) => c.cases.map((x): ProgressRow => {
+    const taskId = waiting.find((w) => w.title === x.title)?.id ?? null, item = `overdue:${b.key}:${c.id}`
+    return { id: x.id, processKey: b.key, process: b.name, title: x.title, initiator: x.initiator, initiatorName: PEOPLE[x.initiator ?? ''] ?? null, step: c.kind === 'system' ? null : c.name,
+      waitsFor: c.kind === 'system' ? 'system' : c.kind === 'supplement' ? 'sender' : 'group', holders: c.kind === 'review' ? [STEP_GROUP[c.id] ?? 'nhom-mot'] : [],
+      startTime: x.startTime, since: x.since, hours: x.hours, overdue: x.overdue, taskId, href: x.href ?? null, remind: !taskId && x.overdue && remindable.includes(item) ? item : null }
+  }))).sort(byWait)
+  const kept = all.filter((r) => (only === 'qua-han' ? r.overdue : only === 'nguoi-gui' ? r.waitsFor === 'sender' : true))
+  const size = 50, page = Math.min(Number(query.get('trang') ?? 1), Math.max(1, Math.ceil(kept.length / size)))
+  return { processes: boards.map(({ key, name }) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name, 'vi')), counts: { open: all.length, overdue: all.filter((r) => r.overdue).length, sender: all.filter((r) => r.waitsFor === 'sender').length },
+    step: step ? all[0]?.step ?? step : null, rows: kept.slice((page - 1) * size, page * size), total: kept.length, page, size, limited: false }
+}
+
+export function operationsBoard(key: string, empty = false): OperationsBoardResponse {
   const boards = BOARDS()
   if (!Object.hasOwn(boards, key)) throw new Error(NOT_WATCHING)
-  const columns = boards[key].map((c) => ({ ...c, cases: empty ? [] : c.cases }))
+  const columns = boards[key].map((c) => ({ ...c, kind: c.kind as BoardColumnKind, cases: empty ? [] : c.cases }))
   const cases = columns.flatMap((c) => c.cases)
   return {
     key, name: NAME[key], limited: false,
@@ -1305,6 +1337,9 @@ export const baiHoc = (key?: string | null, quanTri = true) => {
   const quyTrinh = key && processes.some((p) => p.key === key) ? key : processes[0].key
   return { processes, quyTrinh, quanTri, fields: BAI_HOC_FIELDS[quyTrinh] ?? null, reasonsTable: true, items: baiHocLessons(quyTrinh) }
 }
+// GET /api/bai-hoc/ho-so: the reader may open some of the cases, not all.
+export const baiHocHoSo = (total: number) => ({ total, rows: ['Thay điều hòa phòng họp tầng 3', 'Mua ghế xoay cho phòng tiếp công dân', 'Sửa máy photocopy tầng 2'].slice(0, total)
+  .map((title, i) => ({ id: `pi-bh-${i + 1}`, title: title as string | null, at: ago(24 * (9 + 20 * i)) as string | null, state: ['Từ chối', 'Đã duyệt', 'Đang xử lý'][i]!, href: `#/ung-dung/de-nghi-chi-phi/ho-so/pi-bh-${i + 1}` })) })
 // By definition id (`<key>:<n>:<id>`): the tờ trình process has the category and amount meanings (hangMuc, soTien), as in its form.
 export const canhBao = (processId = '') => processId.startsWith('duyet-to-trinh:')
   ? { fields: { category: 'hangMuc', amount: 'soTien' }, items: [{ text: 'Chưa có biên bản nghiệm thu', count: 11, categories: ['thiet-bi'] }, { text: 'Thiếu chữ ký người đề nghị', count: 5, categories: [] }] }

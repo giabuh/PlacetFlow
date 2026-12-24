@@ -17,15 +17,19 @@ const MILLION = 1_000_000
 const ALL_CATEGORIES = Symbol('categories')
 const VARIANTS = Symbol('variants')
 const STATE_KHOA = Symbol('stateKhoa')
+const REQUESTS = Symbol('requests')
 
 type LessonInternal = Lesson & {
   [ALL_CATEGORIES]?: string[]
   [VARIANTS]?: Set<string>
   [STATE_KHOA]?: string
+  [REQUESTS]?: string[]
 }
 
 // The key to store a choice under: the newest state row of this lesson (a write refreshes its `at`, so it must be the row read as current), else the label's own key (one row per lesson).
 export const writeKhoa = (lesson: LessonInternal): string => lesson[STATE_KHOA] ?? lesson.ma
+// The requests behind a lesson, the newest first, by the key of the graph (concepts.ts KEY.request).
+export const requestsOf = (lesson: LessonInternal): string[] => lesson[REQUESTS] ?? []
 export const hasVariant = (lesson: LessonInternal, khoa: string): boolean => lesson[VARIANTS]!.has(khoa)
 
 const tokens = (folded: string): Set<string> => new Set(folded.split(' ').filter(Boolean))
@@ -132,6 +136,7 @@ export function lessonsOf(rows: LessonSourceRow[], { states = [], categoryLabels
     Object.defineProperty(lesson, ALL_CATEGORIES, { value: [...c.categories].filter(([, n]) => n >= 2).map(([id]) => id) })
     if (mine.length) Object.defineProperty(lesson, STATE_KHOA, { value: mine[0].khoa })
     Object.defineProperty(lesson, VARIANTS, { value: c.variants })
+    Object.defineProperty(lesson, REQUESTS, { value: [...c.rows.values()].sort((a, b) => b.at.localeCompare(a.at)).map((r) => r.key) })
     return lesson
   }).sort((a, b) => b.requests - a.requests || b.count - a.count)
 }
