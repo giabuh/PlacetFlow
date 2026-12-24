@@ -127,6 +127,7 @@ test('who a request goes to is a sentence: a choice for steps only some pass, ne
   const TP = step('Trưởng phòng duyệt', 'maybe', 'Trưởng đơn vị của bạn'), BGD = step('Duyệt', 'maybe', 'Ban Giám đốc'), money = [{ type: 'long', name: 'Số tiền (đồng)' }]
   assert.deepEqual(pathOf({ steps: [TP, BGD, step('Cấp phiếu', 'next', undefined, false, 'issue')], document: 'Phiếu phê duyệt', fields: money }), { people: 'Trưởng đơn vị của bạn hoặc Ban Giám đốc duyệt, tùy số tiền và nội dung', paper: 'Phiếu phê duyệt' })
   assert.equal(pathOf({ steps: [TP, BGD, step('Chi tiền', 'next', 'Phòng Kế toán', false)] }).people, 'Trưởng đơn vị của bạn hoặc Ban Giám đốc duyệt, tùy nội dung, rồi Phòng Kế toán làm bước “Chi tiền”')
+  assert.equal(pathOf({ steps: [step('Trưởng phòng duyệt', 'maybe', 'Ban Giám đốc'), BGD], fields: money }).people, 'Ban Giám đốc duyệt', 'the head of a unit sends')
   assert.equal(pathOf({ steps: [TP, step('Duyệt đơn', 'next', 'Phòng Đào tạo')] }).people, 'có thể Trưởng đơn vị của bạn duyệt, rồi Phòng Đào tạo duyệt')
   assert.equal(pathOf({ steps: [step('Kiểm đếm', 'maybe'), step('Đóng gói', 'maybe')] }).people, 'bước “Kiểm đếm” hoặc bước “Đóng gói”, tùy nội dung')
   assert.equal(pathOf({ steps: [step('Kiểm đếm', 'maybe')] }).people, 'có thể qua bước “Kiểm đếm”')

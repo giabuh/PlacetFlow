@@ -5,7 +5,7 @@ import { kc, api } from './core/api.ts'
 import type { ApiError } from './core/api-error.ts'
 import { isDestination } from '../../server/studio/presentation.ts'
 import { dateTime, money, personName } from './core/format.ts'
-import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './core/run.ts'
+import { RUN, REFRESH, RELOAD, SEEN, NAVIGATE, ROUTE, createRun } from './core/run.ts'
 import { newRows, otherRows, sharedList, untilSettled, whileSeen, type SharedList } from './core/shared-list.ts'
 import { knownRoute, parseRoute, routeOf, type ParsedRoute, type RouteName, type RouteParamValues, type RouteQuery, type RouteQueryValues } from './core/router.ts'
 import { accountLinks, pages, navGroups, canCreate, canReview, dailyBar, shown, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems, type HubTabs, type RoleCatalogItem } from './layout/nav.ts'
@@ -38,6 +38,7 @@ import DoneNote from './features/requests/DoneNote.vue'
 import { passDone } from './features/requests/done.ts'
 import { newest, settling, type Handled } from './features/requests/handled.ts'
 import { forMe, fromWorkbench, inboxRows, processName, readFilter, senderName, type WorkItem } from './features/requests/inbox.ts'
+import { keepsUp } from './features/requests/state.ts'
 import { closedStep } from './features/requests/step-answers.ts'
 import { askAssistant } from './features/tro-ly/ask.ts'
 import { sapXep } from './features/tro-ly/lam-giup.ts'
@@ -158,6 +159,7 @@ provide(RELOAD, reloads)
 
 const refresh = () => run('Đang tải…', () => Promise.all(lists.map((list) => list.load())))
 provide(REFRESH, refresh)
+provide(SEEN, keepsUp(() => requests.value, refresh))
 const applications = computed(() => applicationsOf(processes.value, tasks.value, apps.value))
 provide(APPLICATIONS, applications)
 // The next page of what this person handled, after the ones on screen. "Làm mới" starts again from the first.
@@ -253,7 +255,7 @@ const onHash = () => {
     tasks.showNews()
   }
   route.value = next
-  if (moved) nextTick(() => places.arrive(here, () => shell.value?.focusHeading()))
+  if (moved) nextTick(() => places.arrive(here, () => shell.value?.focusHeading(), next.name === 'start'))
   else places.stay()
 }
 provide(ROUTE, route)
@@ -372,6 +374,8 @@ function showNews() {
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
 const uploads = ref(false) // the person may put files of a unit in (DuLieuPhong.vue asks)
 const createsRegisters = computed(() => roles.includes('quan-tri-quy-trinh') || !!lienThong.value.taoSo) // the head of a unit too
+// Who opens a new kind of request for this person, as the assistant says it (hoiAi of server/ekg/duong-tat.ts); the administrator does it.
+const contact = computed(() => roles.includes('quan-tri-quy-trinh') || !lienThong.loaded && !lienThong.failed ? undefined : lienThong.value.taoSo ? `Quản trị ${t('quyTrinh')}` : `trưởng ${t('donVi')} của bạn`)
 const hasRegisters = ref(roles.includes('quan-tri-quy-trinh'))
 const registersKnown = ref(hasRegisters.value)
 const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value || createsRegisters.value, reviewer: reviewer.value, mcp: portal.value.some((a) => a.id === 'mcp'), taskCount: forMe(tasks.news ?? tasks.value).length + dues.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat, thietBi: devices.value }))
@@ -541,7 +545,7 @@ onBeforeUnmount(() => {
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
     <Overview v-if="route.name === 'overview'" :leader="roles.includes('ban-giam-doc')" :apps="apps.value" :tasks="tasks" :busy="busy" :hoi-dap="hoiDap.value.xem" />
     <Enrollment v-if="reception && route.name === 'catalog'" :key="route.name" @available="studioCount = $event" />
-    <Catalog v-if="route.name === 'catalog'" :studio-count="studioCount" :processes="processes.value" :loaded="processes.loaded" :failed="processes.failed" :busy="busy" />
+    <Catalog v-if="route.name === 'catalog'" :contact="contact" :studio-count="studioCount" :processes="processes.value" :loaded="processes.loaded" :failed="processes.failed" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->
     <KeepAlive>
       <NewRequest v-if="route.name === 'start'" :process-key="route.params.key" :from-workflow="route.query.mot === route.params.key" :origin="route.query.tu" :processes="processes.value" :loaded="processes.loaded" :failed="processes.failed" :busy="busy" />

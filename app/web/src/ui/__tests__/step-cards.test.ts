@@ -39,6 +39,11 @@ test('UiStepCards says when the open step waits for the reader', async () => {
   assert.match(await renderSfc('ui/UiStepCards.vue', { steps: corrects }), /Đang chờ bổ sung/)
 })
 
+test('a step ahead says who will be asked, and when', async () => {
+  const html = await renderSfc('ui/UiStepCards.vue', { steps: [{ id: 'a', name: 'Trưởng phòng duyệt', state: 'maybe', who: 'Trưởng đơn vị của bạn' }, { id: 'b', name: 'Ban Giám đốc duyệt', state: 'maybe', who: 'Ban Giám đốc', when: 'khi vượt 50.000.000 đ' }, { id: 'c', name: 'Chi tiền', state: 'next', who: 'Phòng Kế toán' }] })
+  assert.match(html, /Trưởng đơn vị của bạn, chỉ khi cần[\s\S]*Ban Giám đốc, khi vượt 50\.000\.000 đ[\s\S]*Chưa tới · Phòng Kế toán/)
+})
+
 test('UiStepCards renders a red cross on a rejected step', async () => {
   const steps = [
     { id: 'r1', name: 'Phòng CTSV duyệt', state: 'done', byName: 'Trần Thị Bình', at: '2026-11-04T09:00:00Z', decision: 'tu-choi', comment: 'Đã cấp đủ số lượng.' },

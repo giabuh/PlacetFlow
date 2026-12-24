@@ -36,10 +36,13 @@ const BUDGET = 'Đơn vị chưa có định mức ngân sách năm nay'
 export function purchaseMock(params: URLSearchParams, user: { preferred_username: string }) {
   const on = params.has('mua')
   const sent = new Map<string, { row: RequestListItem; p: ProcessCatalogItem; values: Record<string, unknown>; looks: number }>()
-  const byId = (id: unknown) => PROCESSES.find((p) => p.id === id)
+  // The head of a unit reads who decides instead (D55).
+  const head = user.preferred_username.startsWith('tp.')
+  const processes = !head ? PROCESSES : PROCESSES.map((p) => ({ ...p, steps: p.steps.map((s) => (s.id === 'tpReview' ? { ...s, who: 'Ban Giám đốc' } : s)) }))
+  const byId = (id: unknown) => processes.find((p) => p.id === id)
   const high = (values: Record<string, unknown>) => Number(values.soTien) > 50_000_000
   return {
-    processes: () => (on ? PROCESSES : []),
+    processes: () => (on ? processes : []),
     requests: () => [...sent.values()].map((s) => s.row).reverse(),
     owns(route: string, body: unknown, query: string): boolean {
       return on && (route === '/requests/suppliers' ? !!byId(new URLSearchParams(query).get('processId')) : sent.has(route.split('/')[2] ?? '') || !!byId((body as { processId?: string } | undefined)?.processId))
@@ -51,7 +54,7 @@ export function purchaseMock(params: URLSearchParams, user: { preferred_username
       }
       const known = sent.get(route.split('/')[2] ?? '')
       if (known && route.endsWith('/withdraw')) {
-        Object.assign(known.row, { status: 'Đã rút lại', done: true, running: false, guidance: requestGuidance({ endTime: new Date().toISOString(), deleteReason: WITHDRAWN }, { initiator: user.preferred_username }, null) })
+        Object.assign(known.row, { status: 'Đã rút lại', done: true, running: false, waitingSince: null, guidance: requestGuidance({ endTime: new Date().toISOString(), deleteReason: WITHDRAWN }, { initiator: user.preferred_username }, null) })
         return { ok: true }
       }
       if (known) return timeline(known)
@@ -65,19 +68,20 @@ export function purchaseMock(params: URLSearchParams, user: { preferred_username
       if (route !== '/requests') throw apiError(404, { message: 'Không có trong bản thử' })
       const { values: v } = validateDraft(p.fields, values, false), id = 'mua-' + (sent.size + 1)
       const row = { id: 900 + sent.size, owner: user.preferred_username, process_instance_id: id, process_key: p.key, title: String(v.title), created_at: new Date().toISOString() }
-      sent.set(id, { p, values: v, looks: 0, row: { ...row, process: p.name, amount: Number(v.soTien) || null, status: 'Đề nghị đang được xử lý', done: false, running: true, comment: undefined, taskId: null, escalation: null, revisions: [], guidance: requestGuidance({}, { initiator: row.owner }, null) } as unknown as RequestListItem })
+      sent.set(id, { p, values: v, looks: 0, row: { ...row, process: p.name, amount: Number(v.soTien) || null, status: 'Đề nghị đang được xử lý', done: false, running: true, comment: undefined, taskId: null, waitingSince: null, overdue: false, escalation: null, revisions: [], guidance: requestGuidance({}, { initiator: row.owner }, null) } as unknown as RequestListItem })
       return row
     },
   }
   // The first look finds the system at work, the second the person who decides.
   function timeline(s: { row: RequestListItem; p: ProcessCatalogItem; values: Record<string, unknown>; looks: number }): RequestTimelineResponse {
-    const { row, p, values } = s, [head, board, issue] = p.steps, open = high(values) ? board! : head!
-    if (!row.done && s.looks++) Object.assign(row, { status: open.name, running: false, guidance: requestGuidance({}, { initiator: row.owner }, { name: open.name }, undefined, { holder: { name: high(values) ? 'Ban Giám đốc' : 'Trưởng phòng Hành chính - Tổng hợp' } }) })
-    const steps = row.done || row.running ? [] : [{ ...open, state: 'current' as const }, ...(high(values) ? [] : [{ ...board!, state: 'maybe' as const }]), { ...issue!, state: 'next' as const, issue: true as const }]
+    const { row, p, values } = s, [first, board, issue] = p.steps, open = high(values) ? board! : first!
+    if (!row.done && s.looks++) Object.assign(row, { status: open.name, running: false, waitingSince: row.created_at, guidance: requestGuidance({}, { initiator: row.owner }, { name: open.name }, undefined, { holder: high(values) ? { name: 'Ban Giám đốc' } : head ? { name: 'Ban Giám đốc', instead: 'Trưởng phòng Hành chính - Tổng hợp' } : { name: 'Trưởng phòng Hành chính - Tổng hợp' } }) })
+    const later = { ...board!, state: 'maybe' as const, when: 'khi vượt định mức còn lại của đơn vị hoặc vượt ngưỡng Trưởng phòng được duyệt (50.000.000 đ)' }
+    const steps = row.done ? [] : [...(row.running ? [{ ...first!, state: 'maybe' as const, ...(head && { when: 'thay bạn' }) }, later] : [{ ...open, state: 'current' as const }, ...(high(values) ? [] : [later])]), { ...issue!, state: 'next' as const, issue: true as const }]
     const text = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== '').map(([id, v]) => [id, String(v)]))
     return { processInstanceId: row.process_instance_id, process: row.process ?? null, processKey: p.key, title: row.title ?? null, status: row.status, done: row.done, running: row.running, waitingSince: row.running ? null : row.created_at ?? null, overdue: false, taskId: null, documentId: null, paper: null,
       steps, progress: null, events: [{ at: row.created_at as string, text: 'Gửi đề nghị' }], seals: [], sent: describe(p.fields, Object.entries(text).map(([name, value]) => ({ name, value }))).map(named), guidance: row.guidance,
-      passedOver: steps.length && high(values) ? { steps: [head!.name], reason: 'Vượt ngưỡng Trưởng phòng được duyệt' } : null,
+      passedOver: !row.done && !row.running && high(values) ? { steps: [first!.name], reason: 'Vượt ngưỡng Trưởng phòng được duyệt (50.000.000 đ)' } : null,
       resend: row.done ? { definition: p.id, fields: p.fields.map(({ id, name, type }) => ({ id, name: name!, type: type! })), values: text, again: [] } : null, canWithdraw: !row.done }
   }
 }

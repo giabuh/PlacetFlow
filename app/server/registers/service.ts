@@ -2,30 +2,44 @@
 import { mergeTemplate, type TemplateSnapshot } from './upgrade.ts'
 import { registerTemplate } from '../studio/resource.ts'
 import { HttpError } from '../errors.ts'
-import { access, controlled, lifecycle, cell, definition, fail, fold, newCode, preview, statusOptions, usesTeams, type Book, type Entry, type Field, type Sheet, type Team } from './model.ts'
+import { access, controlled, lifecycle, cell, definition, fail, fold, newCode, preview, statusOptions, unitTeam, UNIT, usesTeams, type Actor, type Book, type Entry, type Field, type Sheet, type Team, type Unit } from './model.ts'
 
-type Actor = { id: string; roles: string[]; heads?: string[] }
 const ADMIN = 'quan-tri-quy-trinh'
-export const headedGroups = async (gw: (svc: string, path: string) => Promise<unknown>, svc: string, roles: string[]): Promise<string[]> =>
-  [...new Set((await gw(svc, '/data/ns_don_vi?select=nhom_truong') as { nhom_truong?: string | null }[]).flatMap(u => u.nhom_truong && roles.includes(u.nhom_truong) ? [u.nhom_truong] : []))]
-// The person with the groups they head, read only for somebody who owns the register (or makes one) without administering processes.
-export const asKeeper = async <U extends Actor>(user: U, owns: boolean, heads: (roles: string[]) => Promise<string[]>): Promise<U & { heads?: string[] }> =>
-  owns && !user.roles.includes(ADMIN) ? { ...user, heads: await heads(user.roles) } : user
+type Gw = (svc: string, path: string) => Promise<unknown>
+export type Staff = Pick<Store, 'units' | 'unit'>
+export const staffList = (gw: Gw, svc: string): Staff => ({
+  units: async () => (await gw(svc, '/data/ns_don_vi?select=ma_dv,ten,nhom_truong') as { ma_dv: string; ten: string; nhom_truong?: string | null }[]).map(u => ({ id: u.ma_dv, name: u.ten, head: u.nhom_truong || null })),
+  unit: async login => (await gw(svc, '/data/ns_can_bo?select=don_vi&ma_cb=eq.' + encodeURIComponent(login)) as { don_vi: string }[])[0]?.don_vi ?? null,
+})
+const headed = (units: Unit[], roles: string[]) => units.filter(u => u.head && roles.includes(u.head))
+// The person as the access of these registers asks for them. The units they head: for somebody who owns one (or makes one) without
+// administering processes. The unit they are in: when a register is open to one. Read every time, so whoever leaves loses it at once.
+export async function asReader<U extends Actor>(user: U, books: Pick<Book, 'owner' | 'unit'>[], staff: Staff, makes = false): Promise<U> {
+  const [units, unit] = await Promise.all([
+    !user.roles.includes(ADMIN) && (makes || books.some(b => b.owner === user.id)) ? staff.units() : undefined,
+    user.username && books.some(b => b.unit) ? staff.unit(user.username) : null,
+  ])
+  return { ...user, unit, ...(units && { heads: headed(units, user.roles) }) }
+}
 export type Change = { action:'upgrade'|'detach'|'restore-template'; data:TemplateSnapshot }
   | { action: 'insert'; data: Omit<Entry, 'id'>[] }
   | { action: 'edit'; data: { id: string; column: number; fields: Entry['fields']; reason?: string } }
   | { action: 'request-retirement' | 'approve-retirement' | 'decline-retirement'; data: { id: string; column: number; reason: string } }
-  | { action: 'share'; data: { reader: string | null; editor: string | null } }
+  | { action: 'share'; data: Pick<Book, 'reader' | 'editor' | 'unit' | 'unit_edit'> }
 // What only the owner does (SQL 050). The answer names what stands in the way; see REFUSED.
 export type Care = { action: 'rename'; data: { name: string } } | { action: 'columns'; data: { fields: Field[] } }
   | { action: 'code'; data: { id: string; code: string } } | { action: 'fill'; data: { column: number; value: string | number } }
   | { action: 'remove'; data: { id: string } } | { action: 'retire' | 'reopen'; data: Record<string, never> }
 const CARE = ['rename', 'columns', 'code', 'fill', 'remove', 'retire', 'reopen']
+// One group that a register was just opened to. others: its people besides the one who asks, null when they cannot be counted. me: who asks is in it.
+export type Sees = { group: string; others: number | null; me: boolean }
 export type Store = {
   books(): Promise<Book[]>
   sizes(ids: string[]): Promise<{ book: string; size: number }[]>
   teams(): Promise<Team[]>
-  heads(roles: string[]): Promise<string[]>
+  units(): Promise<Unit[]>
+  unit(login: string): Promise<string | null>
+  sees(to: Pick<Book, 'reader' | 'editor' | 'unit'>): Promise<Sees[]>
   care(book: Book, actor: string, care: Care): Promise<string>
   // The cases that use a row, in words, for the refusal to delete it.
   usedBy(book: string, row: string): Promise<string>
@@ -46,7 +60,7 @@ const stale = () => new HttpError(409, 'Sổ đã thay đổi. Tải lại sổ 
 export async function registers(store: Store, person: Actor, id?: string, body?: unknown) {
   if (!person.id) throw denied()
   const books = await store.books()
-  const actor = await asKeeper(person, (!id && body !== undefined) || books.some(b => b.owner === person.id), store.heads)
+  const actor = await asReader(person, books, store, !id && body !== undefined)
   const visible = books.flatMap(b => {
     const a = access(b, actor)
     return a ? [a] : []
@@ -74,16 +88,19 @@ export async function registers(store: Store, person: Actor, id?: string, body?:
   const parent = visible.find(b => b.id === a.parent)
   const records = await store.rows(id)
   const rows = a.manage ? records : records.map(({ retirement_reason: _, ...row }) => ({ ...row, fields: row.fields.map((v, i) => a.fields[i]?.hidden ? '' : v) }))
+  // Named for whoever reads the row, also when the register is no longer open to that unit.
+  const named = usesTeams(a) ? new Set([book.unit && UNIT + book.unit, ...rows.flatMap(r => r.fields.filter((_, i) => a.fields[i]?.type === 'team'))]) : new Set()
+  const units = a.manage || [...named].some(x => String(x).startsWith(UNIT)) ? await store.units() : []
   const links = parent ? (await store.rows(parent.id)).map(({ id, code }) => ({ id, code })) : []
   // Rows and the rights used to project them must belong to the same revision.
   const latest = await store.books()
   if (!latest.some(b => b.id === id && b.revision === a.revision) ||
       (parent && !latest.some(b => b.id === parent.id && b.revision === parent.revision))) throw stale()
   const sheet: Sheet = { ...a, rows: parent ? rows : rows.map(r => ({ ...r, linked: null })), links,
-    ...(usesTeams(a) && { teams: await store.teams() }),
+    ...(usesTeams(a) && { teams: [...await store.teams(), ...units.map(unitTeam).filter(x => named.has(x.id))] }),
     ...(a.manage && book.previous_template && {canRestore:true}),
     ...(a.manage && book.template && {template:book.template}),
-    ...(a.manage && { reader: book.reader, editor: book.editor, ...(actor.heads && { shareWith: actor.heads }) }) }
+    ...(a.manage && { reader: book.reader, editor: book.editor, unit: book.unit ?? null, unit_edit: !!book.unit_edit, units: units.filter(u => u.id === book.unit || headed([u], actor.roles).length), ...(actor.heads && { head: true }) }) }
   if (body === undefined) return sheet
   if (!a.edit && !(a.retired && input.action === 'reopen')) throw denied()
   if (input.revision !== a.revision) throw stale()
@@ -115,9 +132,13 @@ export async function registers(store: Store, person: Actor, id?: string, body?:
   if (input.action === 'share') {
     if (!a.manage) throw denied()
     const teams = await store.teams()
-    const group = (key: unknown) => key === null ? null : typeof key === 'string' && teams.some(t => t.id === key)
-      ? !actor.heads || actor.heads.includes(key) ? key : fail('Sổ của đơn vị chỉ chia sẻ được trong nhóm bạn phụ trách.') : fail('Chọn nhóm đang có trong tổ chức.')
-    return save({ action: 'share', data: { reader: group(input.reader), editor: group(input.editor) } })
+    const group = (key: unknown) => key === null ? null : typeof key === 'string' && teams.some(t => t.id === key) ? key : fail('Chọn nhóm đang có trong tổ chức.')
+    const reader = group(input.reader), editor = group(input.editor), unit = sheet.units!.find(u => u.id === input.unit)?.id ?? null
+    if (input.unit != null && !unit) return fail('Chỉ chia sẻ được cho mọi người trong đơn vị bạn phụ trách.')
+    // Any group may read what the head of a unit keeps. Changing it stays in the unit.
+    if (editor && actor.heads && !actor.heads.some(u => u.head === editor)) return fail('Quyền sửa chỉ dành cho người trong đơn vị của bạn. Nhóm khác chỉ được xem.')
+    const to = { reader, editor, unit, unit_edit: !!unit && input.unit_edit === true }
+    return { ...await save({ action: 'share', data: to }), sees: await store.sees(to) }
   }
   if (input.action === 'preview' || input.action === 'insert') {
     if (a.parent && !parent) throw denied()

@@ -15,7 +15,7 @@ test('everybody has the same daily places by the same names; creating is a butto
   assert.equal(canCreate(ctx), true)
   assert.equal(canCreate({ processes: [] }), false)
   assert.equal(canCreate({ processes: [], processesFailed: true }), true, 'the page itself says that the list did not load')
-  assert.deepEqual(dailyBar(ctx).map((i) => i.title), ['Trang chính', 'Việc cần làm', 'Tạo', 'Đề nghị'])
+  assert.deepEqual(dailyBar(ctx).map((i) => i.title), ['Trang chính', 'Việc cần làm', 'Tạo', 'Của tôi'])
   assert.deepEqual(ids(dailyBar({ ...ctx, processes: [] })), ['home', 'tasks', 'mine'])
 })
 

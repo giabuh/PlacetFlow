@@ -284,6 +284,8 @@ type MockRequestSeed = {
   revisions?: MockRevision[]; aiVerdict?: string; aiReview?: string; task?: { name: string; assignee: string | null } | null;
   end?: string; documentId?: string;
 }
+// The open step waits since the case was sent or came back; the server reads the createTime of the task.
+const waitingSince = (at: string | null) => ({ waitingSince: at, overdue: at !== null && Date.now() - Date.parse(at) >= 72 * 3600e3 })
 export function requests() {
   const sv = USERS.sv.preferred_username
   const open = (name: string, assignee: string | null = null) => ({ name, assignee })
@@ -304,7 +306,7 @@ export function requests() {
   // The AI label is the reviewers': /api/requests never sends it to the requester.
   return rows.map(({ task = null, end, documentId, aiVerdict, aiReview, ...r }, i) => ({
     id: i + 1, owner: sv, process_instance_id: `pi-${i + 1}`, process_key: i === 4 ? 'de-nghi-khac' : 'xac-nhan-sinh-vien', created_at: ago(i * 20 + 2),
-    process: i === 4 ? NAME['de-nghi-khac'] : NAME['xac-nhan-sinh-vien'], amount: null as number | null, taskId: null as string | null, escalation: null as string | null, revisions: [] as MockRevision[], running: !r.done && !task, ...r, ...(PAPER_NEWS[`pi-${i + 1}`]?.revoked && { status: 'Đã thu hồi' }),
+    process: i === 4 ? NAME['de-nghi-khac'] : NAME['xac-nhan-sinh-vien'], amount: null as number | null, taskId: null as string | null, ...waitingSince(task && (r.revisions?.at(-1)?.at ?? r.created_at ?? ago(i * 20 + 2))), escalation: null as string | null, revisions: [] as MockRevision[], running: !r.done && !task, ...r, ...(PAPER_NEWS[`pi-${i + 1}`]?.revoked && { status: 'Đã thu hồi' }),
     guidance: requestGuidance(r.done ? { endTime: ago(1), endActivityId: end } : {}, { initiator: sv, documentId }, task, undefined, { paper: PAPER_NEWS[`pi-${i + 1}`], holder: task && !task.assignee ? { name: i === 4 ? 'Trưởng phòng Hành chính - Tổng hợp' : 'Phòng CTSV' } : null }),
   }))
 }
@@ -375,7 +377,7 @@ export function timeline(pid: string) {
   if (i < 0) return null
   const r = all[i]
   const p = plan(r, i)
-  const steps: PlannedStep[] = [...p.trail, ...(p.after ?? []), ...(p.ahead ?? []).map(([id, name, state]) => ({ id, name, state }))].map((s) => ({ ...s, ...GRAPH.nodes.get(s.id) }))
+  const steps: PlannedStep[] = [...p.trail, ...(p.after ?? []), ...(p.ahead ?? []).map(([id, name, state]) => { const who = processes.find((x) => x.key === r.process_key)?.steps.find((x) => x.id === id && 'who' in x) as { who?: string } | undefined; return { id, name, state, ...(who?.who && { who: who.who }) } })].map((s) => ({ ...s, ...GRAPH.nodes.get(s.id) }))
   const documentId = p.approved ? ISSUED_DOC : null, news = PAPER_NEWS[pid]
   const events = [
     { at: r.created_at, text: 'Gửi đề nghị' },
@@ -386,7 +388,6 @@ export function timeline(pid: string) {
     ...(news && !news.revoked ? [{ at: news.at, text: 'Đã cấp lại văn bản: Ghi đúng mục đích · Sửa: Mục đích cụ thể' }] : []),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   // Spec 3: each decision of the trail was sealed a few seconds after it.
-  const waiting = !r.done && !r.running ? (events.at(-1)?.at ?? null) : null
   const seals = p.trail.map((s, k) => ({ seq: 100 + i * 10 + k, at: new Date(Date.parse(s.at) + 3000).toISOString(), decision: s.decision, ok: true }))
   const form = START_FORM[r.process_key]
   const vars: Record<string, string> = { title: r.title, note: 'Em cần nộp trước ngày 30/12.', ...(form.some((f) => f.id === 'docType') && { docType: DOC_TYPES[i % DOC_TYPES.length].id }) }
@@ -395,8 +396,7 @@ export function timeline(pid: string) {
   return {
     processInstanceId: pid, process: r.process, processKey: r.process_key, title: r.title, status: r.status, done: r.done, running: r.running, taskId: r.taskId ?? null,
     documentId, paper: news ? { revoked: news.revoked, note: paperNote(news, {}) } : null, steps, progress: progressOf(steps), events, seals,
-    // The open step has waited since the last thing that happened (the BFF reads the task's createTime).
-    waitingSince: waiting, overdue: waiting !== null && Date.now() - Date.parse(waiting) >= 72 * 3600e3,
+    waitingSince: r.waitingSince, overdue: r.overdue,
     sent, guidance: r.guidance, resend: again ? resendOf(r.process_key, vars) : null, passedOver: null, canWithdraw: !r.done && !p.trail.length,
   }
 }

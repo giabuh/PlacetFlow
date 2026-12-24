@@ -191,7 +191,7 @@ test('whoever is responsible writes the next day of a row that waits for them', 
   const { state, call } = await fixture(t)
   const path = '/rows/' + ROW + '/checked', day = { due: '2026-12-01', next: '2027-12-01' }
   assert.equal((await call('doc', path, day)).status, 200)
-  assert.deepEqual(state.asked, [{ p_book: BOOK, p_item: ROW, p_due: '2026-12-01', p_next: '2027-12-01', p_user: 'doc', p_roles: ['xem'] }])
+  assert.deepEqual(state.asked, [{ p_book: BOOK, p_item: ROW, p_due: '2026-12-01', p_next: '2027-12-01', p_user: 'doc', p_roles: ['xem'], p_login: 'doc' }])
   for (const bad of [{}, { due: '2026-12-01' }, { due: '2026-12-01', next: '30/02/2027' }]) assert.equal((await call('doc', path, bad)).status, 400)
   state.checked = 'early'
   assert.match((await call('doc', path, day)).body.message, /sau hôm nay/)

@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// Registers held in memory behind the server's own rules (registers/service.ts): what SQL 036, 044 and 050 do with them, for the mock app
+// Registers held in memory behind the server's own rules (registers/service.ts): what SQL 038, 044, 050 and 054 do with them, for the mock app
 // and for the tests of the screens.
 import { rule, type Notice, type Rule } from '../../server/registers/automation.ts'
 import { inspectionList } from '../../server/registers/inspection-list.ts'
-import { access, fold, lifecycle, type Book, type Entry, type Team } from '../../server/registers/model.ts'
+import { access, fold, lifecycle, unitTeam, UNIT, type Actor, type Book, type Entry, type Team, type Unit } from '../../server/registers/model.ts'
 import type { Change } from '../../server/registers/routes.ts'
 import { registers, type Store } from '../../server/registers/service.ts'
 import { today } from '../../server/workflow/day.ts'
 import { HttpError } from '../../server/errors.ts'
 import { apiError } from '../src/core/api-error.ts'
 
-type Actor = { id: string; roles: string[]; heads?: string[] }
 type Run = { origin: string; finished_at: string; result: { due: number; created: number; unmatched: number } }
-export function registerMemory(teams: () => Team[], units: () => { nhom_truong: string }[] = () => []) {
+export function registerMemory(teams: () => Team[], units: () => Unit[] = () => [], staff: () => Record<string, string> = () => ({})) {
   const books: Book[] = []
   const rows = new Map<string, Entry[]>()
   const used = new Set<string>() // rows a case uses
@@ -20,7 +19,7 @@ export function registerMemory(teams: () => Team[], units: () => { nhom_truong: 
   const changes: { book: string; actor: string; at: string; action: string; details: Record<string, unknown>; ids: string[] }[] = []
   const rules = new Map<string, { version: number; config: Rule | null; history: Run[] }>()
   const told = new Set<string>(), skipped = new Set<string>()
-  const sheetOf = (b: Book) => ({ ...b, rows: rows.get(b.id) ?? [], teams: teams() })
+  const sheetOf = (b: Book) => ({ ...b, rows: rows.get(b.id) ?? [], teams: [...teams(), ...units().map(unitTeam)] })
   const dueIn = (b: Book, config: Rule) => {
     const { ready, problems } = inspectionList(sheetOf(b), config, today())
     return { ready, unmatched: problems.filter((p) => p.status === 'unmatched') }
@@ -40,10 +39,13 @@ export function registerMemory(teams: () => Team[], units: () => { nhom_truong: 
   }
   const note = (b: Book, actor: string, action: string, details: Record<string, unknown>, ids: string[] = []) => { b.revision++; changes.unshift({ book: b.id, actor, at: new Date().toISOString(), action, details, ids }) }
 
-  const heads = async (roles: string[]) => units().flatMap((u) => (roles.includes(u.nhom_truong) ? [u.nhom_truong] : []))
   const store: Store = {
     teams: async () => teams(),
-    heads,
+    units: async () => units(),
+    unit: async (login) => staff()[login] ?? null,
+    // As many people as the staff list of the mock has; a group has two.
+    sees: async ({ reader, editor, unit }) => [...(unit ? [{ group: UNIT + unit, others: Object.values(staff()).filter((u) => u === unit).length - 1, me: true }] : []),
+      ...[...new Set([editor, reader])].flatMap((g) => (g ? [{ group: g, others: units().some((u) => u.head === g) ? 0 : 2, me: units().some((u) => u.head === g) }] : []))],
     books: async () => structuredClone(books),
     rows: async (id) => structuredClone(rows.get(id) ?? []),
     sizes: async (ids) => ids.map((book) => ({ book, size: rows.get(book)?.length ?? 0 })),
@@ -68,12 +70,13 @@ export function registerMemory(teams: () => Team[], units: () => { nhom_truong: 
       } else if (change.action === 'share') { Object.assign(b, change.data); note(b, actor, 'share', change.data) }
       else if ('id' in change.data) {
         const { id, column, reason } = change.data, row = data.find((r) => r.id === id)!
+        const before = row.fields[column]
         if (change.action === 'edit') row.fields = change.data.fields
         else {
           row.fields[column] = change.action === 'request-retirement' ? lifecycle.pending : change.action === 'approve-retirement' ? lifecycle.retired : lifecycle.active
           row.retirement_reason = change.action === 'request-retirement' ? reason : null
         }
-        note(b, actor, change.action, { id, column, reason }, [id])
+        note(b, actor, change.action, { id, column, reason, before, after: row.fields[column] }, [id])
       }
       if (rules.get(b.id)?.config?.data && (change.action === 'insert' || change.action === 'edit')) sweep(b, 'data')
       return true
@@ -125,6 +128,8 @@ export function registerMemory(teams: () => Team[], units: () => { nhom_truong: 
     usedBy: async () => 'hồ sơ “Máy in tầng 2 kẹt giấy liên tục”',
   }
 
+  // Whoever is in a unit, or heads it, is one of its people.
+  const isFor = (group: string, b: Book, who: Actor) => who.roles.includes(group) || (group === UNIT + b.unit && (who.unit === b.unit || !!who.heads?.some((u) => u.id === b.unit)))
   function notices(who: Actor): Notice[] {
     return books.flatMap((b) => {
       const config = rules.get(b.id)?.config
@@ -132,7 +137,7 @@ export function registerMemory(teams: () => Team[], units: () => { nhom_truong: 
       const label = b.fields.findIndex((f, i) => f.type === 'text' && !f.hidden && i !== config.team)
       return dueIn(b, config).ready.flatMap((r) => {
         const row = byCode(b, r.code)
-        return told.has(place(b, row.id, r.due!) + r.team) && who.roles.includes(r.team!)
+        return told.has(place(b, row.id, r.due!) + r.team) && isFor(r.team!, b, who)
           ? [{ book: b.id, name: b.name, item: row.id, code: row.code, label: String(row.fields[label] ?? '') || null, due: r.due!, recipient: r.team! }] : []
       })
     }).sort((a, b) => a.due.localeCompare(b.due))

@@ -8,7 +8,7 @@ import type { RequestTimelineResponse, TaskDetailResponse, TimelineSeal } from '
 import type { PlannedStep } from '../../../../server/workflow/types.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
-import { RUN, REFRESH, RELOAD, NAVIGATE } from '../../core/run.ts'
+import { RUN, RELOAD, NAVIGATE, SEEN } from '../../core/run.ts'
 import { whileSeen } from '../../core/shared-list.ts'
 import { dateTime, shortDateTime } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
@@ -57,7 +57,7 @@ const openFile = (key: string) => run('Đang mở tệp…', () => open(key, key
 const timeline = ref<TimelineView | null>(null)
 let mounted = true
 onBeforeUnmount(() => { mounted = false })
-const refresh = inject(REFRESH, null)
+const seen = inject(SEEN, null)
 const read = () => props.callApi<RequestTimelineResponse>(`/requests/${encodeURIComponent(props.id)}/timeline`) as Promise<TimelineView>
 
 // A new id clears the page; "Làm mới" keeps the last good timeline on screen, also when the reload fails. A failure
@@ -76,20 +76,20 @@ function load(fresh: boolean) {
 }
 function take(found: TimelineView) {
   timeline.value = found
+  seen?.(found as RequestTimelineResponse)
   emit('title', { id: props.id, title: found.title || found.process || T('deNghi'), about: [found.title && found.process, found.events[0] && `gửi ${shortDateTime(found.events[0].at)}`].filter(Boolean).join(' · '), processKey: found.processKey })
 }
 watch(() => props.id, () => { load(true) }, { immediate: true })
 watch(inject(RELOAD)!, () => { load(false) })
 
 // While the system works on it the page asks again every few seconds, for a minute; then once a minute, and when the person comes back
-// to the window. Quietly: a failure is left for the next time. The lists elsewhere learn of a change.
+// to the window. Quietly: a failure is left for the next time.
 let timer: ReturnType<typeof setInterval> | undefined
 async function look() {
   const id = props.id, before = timeline.value
   const found = await read().catch(() => null)
   if (!found || !mounted || props.id !== id || timeline.value !== before) return
   take(found)
-  if (before && (found.status !== before.status || found.done !== before.done)) refresh?.()
 }
 watch(() => !!timeline.value?.running, (running, before) => {
   clearInterval(timer)
