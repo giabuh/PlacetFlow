@@ -106,7 +106,7 @@ test('whoever manages finds their first step: the overview, the people, the firs
 test('the system administrator is reminded while the organization has no telephone number', async () => {
   const door = async (phone: string, role: string) => { applyConfig({ orgName: 'Công ty Mẫu', phone }); return (await mount({}, { roles: [role] })).el('door-phone')?.props.href }
   assert.equal(await door('', 'quan-tri-he-thong'), '#/cai-dat')
-  assert.equal(await door('0236 3.841.000', 'quan-tri-he-thong'), undefined)
+  assert.equal(await door('0236 000 0000', 'quan-tri-he-thong'), undefined)
   assert.equal(await door('', 'nhan-vien'), undefined)
   applyConfig({})
 })

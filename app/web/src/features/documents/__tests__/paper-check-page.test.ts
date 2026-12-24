@@ -18,7 +18,7 @@ async function open(t: TestContext, answers: (() => unknown)[], { path = `/v/${I
     location: { pathname: path, search: '' },
     window: { addEventListener() {}, removeEventListener() {}, localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) } },
     fetch: async (url: string) => {
-      if (url === '/public/to-chuc') return Response.json({ orgName: 'Trường Đại học Mẫu', phone: '0236 3.841.000', terms: {}, mau: null })
+      if (url === '/public/to-chuc') return Response.json({ orgName: 'Trường Đại học Mẫu', phone: '0236 000 0000', terms: {}, mau: null })
       asked.push(url)
       const body = answers[Math.min(asked.length, answers.length) - 1]()
       return body instanceof Response ? body : Response.json(body)
@@ -77,7 +77,7 @@ test('a code that is not found stays in the box to be corrected; another paper s
   const { page } = await open(t, [() => verify('khong-ton-tai')])
   assert.match(page.text, /Không tìm thấy.*Sửa lại mã/)
   assert.equal(page.need('paper-code').value, ID)
-  assert.match(page.text, /hỏi đơn vị ghi trên giấy.*Điện thoại Trường Đại học Mẫu: 0236 3\.841\.000/)
+  assert.match(page.text, /hỏi đơn vị ghi trên giấy.*Điện thoại Trường Đại học Mẫu: 0236 000 0000/)
   assert.equal(page.el('khong-hien'), null)
 })
 
@@ -86,7 +86,7 @@ test('a paper in force says what the page does not show, and the name leads to t
   assert.match(page.text, /không hiện số tiền và người duyệt.*so tệp PDF.*hỏi đơn vị cấp/)
   assert.equal(page.need('paper-code').value, '')
   assert.ok(page.find((p) => p.href === '/'))
-  assert.ok(page.find((p) => p.href === 'tel:02363841000'))
+  assert.ok(page.find((p) => p.href === 'tel:02360000000'))
   assert.match(page.text, /Trang này do Trường Đại học Mẫu vận hành.*Về trang đầu/)
 })
 

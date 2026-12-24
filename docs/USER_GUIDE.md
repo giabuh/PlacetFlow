@@ -77,7 +77,7 @@ Việc điền thêm thông tin thì điền xong và bấm nút ở cuối tran
 
 Quyết định được ghi lại và không rút lại được. Bạn không tự duyệt được đề nghị do chính mình gửi. Quyết định xong, trang cho biết hồ sơ đi tiếp tới ai và tự cập nhật khi văn bản được cấp; **Mở việc tiếp theo** mở hồ sơ chờ lâu nhất.
 
-**Đọc lại lý do mình đã ghi:** mở lại hồ sơ; ý kiến và lý do duyệt ngoại lệ của bạn nằm ở **Các bước**. Lý do duyệt ngoại lệ cũng được in trên văn bản nên người gửi đọc được. Hồ sơ quay lại sau khi bạn đã duyệt thì dòng đầu ghi bạn duyệt lúc nào và vì sao nó quay lại.
+**Đọc lại lý do mình đã ghi:** mở lại hồ sơ; ý kiến và lý do vẫn duyệt của bạn nằm ở **Các bước**. Lý do vẫn duyệt cũng được in trên văn bản nên người gửi đọc được. Hồ sơ quay lại sau khi bạn đã duyệt thì dòng đầu ghi bạn duyệt lúc nào và vì sao nó quay lại.
 
 **Câu gợi ý ở đầu trang:** "Cần xem kỹ" nghĩa là có điểm nặng phải đọc trước, hệ thống không gợi ý duyệt. "Nên yêu cầu bổ sung" nghĩa là nên hỏi lại người gửi. "Xem lại …" chỉ nhắc bạn nhìn kỹ một chỗ, không khuyên duyệt hay từ chối.
 
@@ -98,7 +98,7 @@ Trang này có cho ban giám đốc, người quản trị quy trình và ngư�
 
 **Tổng quan** mở đầu bằng **Cần bạn xử lý**: việc gấp nhất đứng đầu và đã mở sẵn, kèm nút như **Nhắc người duyệt** hoặc **Giao người khác**. Lời nhắc hiện trên việc của người được nhắc, mỗi người một lần mỗi ngày cho một bước. Hồ sơ không giao được cho chính người đã gửi nó; muốn đổi người làm thay thì bấm **Đổi người**, người trước không còn thấy hồ sơ đó. Phần **Số liệu** ở dưới tính theo 7, 30 hoặc 90 ngày; bấm một con số để xem danh sách làm nên nó.
 
-**Nhật ký quyết định** (ban giám đốc, quản trị quy trình) ghi ai đã quyết định gì, lúc nào và đã thấy gì lúc đó. Mỗi dòng có số tiền; mức ảnh hưởng cao có kèm lý do ngắn. Mở một dòng để đọc ý kiến, quy tắc không đạt và lý do duyệt ngoại lệ; quyết định cũ hơn có thể không lưu các mục này. Trên điện thoại, bấm **Lọc** để mở các bộ lọc. Tìm theo nội dung, người quyết định hoặc ngày. Dòng "Bản ghi còn nguyên, chưa ai sửa từ lúc quyết định" nghĩa là nội dung chưa bị thay đổi; nó không nói quyết định đúng hay sai. Bấm **In tờ căn cứ** để in một bản ghi.
+**Nhật ký quyết định** (ban giám đốc, quản trị quy trình) ghi ai đã quyết định gì, lúc nào và đã thấy gì lúc đó. Mỗi dòng có số tiền; mức ảnh hưởng cao có kèm lý do ngắn. Mở một dòng để đọc ý kiến, quy tắc không đạt và lý do vẫn duyệt; quyết định cũ hơn có thể không lưu các mục này. Trên điện thoại, bấm **Lọc** để mở các bộ lọc. Tìm theo nội dung, người quyết định hoặc ngày. Dòng "Bản ghi còn nguyên, chưa ai sửa từ lúc quyết định" nghĩa là nội dung chưa bị thay đổi; nó không nói quyết định đúng hay sai. Bấm **In tờ căn cứ** để in một bản ghi.
 
 **Dữ liệu tổ chức** (ban giám đốc, quản trị quy trình): ở tab **Tra cứu tổ chức**, gõ tên đơn vị, người hoặc nhà cung cấp để mở trang của mục đó và xem mọi thứ liên quan. Ô **Xem tại ngày** cho xem tổ chức như vào một ngày đã qua. Tab **Thiết bị** chỉ hiện khi có thiết bị gửi số đo.
 
@@ -220,11 +220,11 @@ Dành cho người có vai trò Quản trị hệ thống.
 
 ## Thiết lập tổ chức
 
-**Tên và cách gọi:** ban giám đốc hoặc quản trị hệ thống mở **Tổ chức** để đặt tên in trên văn bản, số điện thoại hiện cho khách ở biểu mẫu đăng ký, và bấm **Đổi cách gọi** để đổi các từ dùng trên mọi trang. Bấm **Lưu**. Văn bản đã cấp giữ nguyên tên cũ.
+**Tên và cách gọi:** ban giám đốc hoặc quản trị hệ thống mở **Tên tổ chức** để đặt tên in trên văn bản, số điện thoại hiện cho người ngoài ở trang đầu, trang kiểm tra văn bản và biểu mẫu công khai, và bấm **Đổi cách gọi** để đổi các từ dùng trên mọi trang. Bấm **Lưu**. Văn bản đã cấp giữ nguyên tên cũ.
 
-**Thiết lập từ tệp:** tạo đơn vị, tài khoản nhân viên và định mức cùng lúc từ bảng Excel. Việc này cần một tài khoản có đủ ba vai trò Ban Giám đốc, Quản trị quy trình và Quản trị hệ thống. Từ trang **Tổ chức**, bấm **Mở thiết lập** rồi đi qua bốn bước: chọn tệp, kiểm tra, quy trình gợi ý (khi có AI), cài. Mật khẩu lần đầu chỉ hiện ở thẻ vừa cài: bấm **Tải danh sách mật khẩu** ngay.
+**Thiết lập từ tệp:** tạo đơn vị, tài khoản nhân viên và định mức cùng lúc từ bảng Excel. Việc này cần một tài khoản có đủ ba vai trò Ban Giám đốc, Quản trị quy trình và Quản trị hệ thống. Từ trang **Tên tổ chức**, bấm **Mở thiết lập** rồi đi qua bốn bước: chọn tệp, kiểm tra, quy trình gợi ý (khi có AI), cài. Mật khẩu lần đầu chỉ hiện ở thẻ vừa cài: bấm **Tải danh sách mật khẩu** ngay.
 
-**Trạng thái hệ thống** (quản trị hệ thống) cho biết dịch vụ nào đang có vấn đề, ảnh hưởng gì và cần làm gì.
+**Trạng thái hệ thống** (quản trị hệ thống) cho biết dịch vụ nào đang có vấn đề, ảnh hưởng gì và cần làm gì. Mọi dịch vụ chạy bình thường mà vẫn có người thấy trang lạ thì bấm **Sao chép tình trạng để gửi** và gửi kèm tên trang, giờ xảy ra, câu báo lỗi.
 
 ## Quầy gọi số
 

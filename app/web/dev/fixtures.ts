@@ -1196,8 +1196,8 @@ export function lineage(who: string, days: OverviewDays, so: string | null, { qu
 
 // GET /api/config. long: the longest name and words the settings screen accepts, with no spaces (shots.mts long).
 export const config = (long = false): ConfigResponse => ({ ai: model.on, ...(long
-  ? { orgName: 'M'.repeat(100), phone: '0236 3.841.000', terms: Object.fromEntries(Object.keys(DEFAULT_TERMS).map((k) => [k, 'm'.repeat(40)])) as Terms, printNationalHeader: true }
-  : { orgName: 'Trường Đại học Mẫu', phone: '0236 3.841.000', terms: { ...DEFAULT_TERMS }, printNationalHeader: true }) })
+  ? { orgName: 'M'.repeat(100), phone: '0236 000 0000', terms: Object.fromEntries(Object.keys(DEFAULT_TERMS).map((k) => [k, 'm'.repeat(40)])) as Terms, printNationalHeader: true }
+  : { orgName: 'Trường Đại học Mẫu', phone: '0236 000 0000', terms: { ...DEFAULT_TERMS }, printNationalHeader: true }) })
 
 // As the BFF: a process administrator may not change the whole organization.
 export const canConfigure = (who: string): boolean => rolesOf(who).some((r) => ['ban-giam-doc', 'quan-tri-he-thong'].includes(r))
