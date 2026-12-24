@@ -21,7 +21,7 @@ try {
   await openEarlierVersion(admin)
   await studio('roles').click()
   await studio('payment').click()
-  await admin.getByRole('button',{name:'Về Sơ đồ',exact:true}).click()
+  await admin.getByRole('button',{name:'Về bản nháp',exact:true}).click()
   const block = (id:string) => admin.locator('.vue-flow__node[data-id="'+id+'"]')
   await block('payment').click()
   // The settings of the first block take a part of the board: the second one is brought back into view.

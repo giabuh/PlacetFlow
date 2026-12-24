@@ -388,13 +388,13 @@ const TRANG = {
 }
 const HUONG_DAN: Array<{ khi: (t: string) => boolean; trang: Array<keyof typeof TRANG>; text: string }> = [
   { khi: (t) => [' bo sung ', ' tra lai '].some((w) => t.includes(w)), trang: ['tasks', 'mine'],
-    text: `Khi đề nghị bị trả lại để bổ sung:${dong(['Mở Việc cần làm, chọn việc “Bổ sung”', 'Sửa hoặc thêm đúng mục người duyệt ghi trong lý do, rồi bấm Gửi lại', 'Theo dõi lại ở Đề nghị của tôi'], '')}` },
+    text: `Khi đề nghị bị trả lại để bổ sung:${dong(['Mở Việc cần làm hoặc Đề nghị của tôi, chọn đề nghị ghi “Cần bạn bổ sung”', 'Sửa đúng mục người duyệt yêu cầu, rồi bấm Gửi bổ sung', 'Theo dõi lại ở Đề nghị của tôi'], '')}` },
   { khi: (t) => t.includes(' duyet '), trang: ['tasks'],
-    text: `Để duyệt:${dong(['Mở Việc cần làm, chọn hồ sơ đang chờ', 'Xem tác động nếu duyệt (ngân sách, định mức, hồ sơ gần giống)', 'Bấm Duyệt, Yêu cầu bổ sung hoặc Từ chối; hai việc sau cần ghi lý do'], '')}` },
+    text: `Để duyệt:${dong(['Mở Việc cần làm, chọn hồ sơ đang chờ', 'Đọc phần Cần xem trước khi quyết định (ngân sách, giá, hồ sơ tương tự)', 'Bấm Duyệt, Yêu cầu bổ sung hoặc Từ chối; hai việc sau cần ghi lý do'], '')}` },
   { khi: (t) => [' xem ', ' theo doi ', ' kiem tra ', ' buoc nao ', ' trang thai ', ' den dau '].some((w) => t.includes(w)), trang: ['mine'],
     text: `Để xem đề nghị đang ở bước nào:${dong(['Mở Đề nghị của tôi', 'Bấm vào đề nghị: trang đó cho thấy bước đang chờ, người đang giữ và lịch sử duyệt'], '')}` },
   { khi: (t) => [' tao ', ' gui ', ' lap ', ' nop ', ' viet ', ' tao sao '].some((w) => t.includes(w)), trang: ['catalog', 'mine'],
-    text: `Để tạo đề nghị:${dong(['Bấm Tạo đề nghị, chọn quy trình đúng việc (ví dụ mua sắm, tạm ứng)', 'Điền các mục, đính kèm tệp nếu cần, rồi bấm Gửi', 'Theo dõi ở Đề nghị của tôi'], '')}\nCó thể nhắn ngay cho trợ lý việc cần chi, ví dụ “Tôi muốn mua 2 màn hình 8 triệu”, trợ lý kiểm tra ngân sách và soạn sẵn đề nghị.` },
+    text: `Để tạo đề nghị:${dong(['Bấm Tạo đề nghị, chọn quy trình đúng việc (ví dụ mua sắm, tạm ứng)', 'Điền các mục, đính kèm tệp nếu cần, rồi bấm Gửi đề nghị', 'Theo dõi ở Đề nghị của tôi'], '')}\nCó thể nhắn ngay cho trợ lý việc cần chi, ví dụ “Tôi muốn mua 2 màn hình 8 triệu”, trợ lý kiểm tra ngân sách và soạn sẵn đề nghị.` },
 ]
 // The rest of the app: each guide names the role its page needs (layout/nav.ts shown()), so one without it is told who
 // does it instead of getting a link it cannot open. Checked before the request guides; a request word skips the
