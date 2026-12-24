@@ -177,6 +177,17 @@ test('"Báo cho": each result names its groups below the steps, says what they m
   assert.deepEqual(node<EndNode>(at.g, 'end-approved').props, { outcome: 'approved' })
 })
 
+test('what the server says about a result stands under the choice of groups, so nothing moves under the pointer when it goes', async () => {
+  const empty = { severity: 'warning', code: 'org-role-no-holder', node: 'end-approved', message: 'Nhóm "Thủ quỹ" chưa có ai giữ: không ai được báo' } as CanvasFinding
+  const { page } = await build(applyOps(withFields(), [{ op: 'setProps', id: 'end-approved', path: 'props', value: { outcome: 'approved', tell: ['hanh-chinh'] } }]), { findings: [empty] })
+  await page.click('tell-edit-end-approved')
+  assert.match(page.text, /Báo cho[\s\S]*Bỏ hết[\s\S]*không ai được báo[\s\S]*Bị từ chối/)
+  let held = 0
+  ;(page.need('tell-end-approved-q') as unknown as { focus: () => void }).focus = () => { held++ }
+  await page.press('Bỏ hết')
+  assert.equal(held, 1, 'the keyboard stays with the choice')
+})
+
 test('looking for "thông báo", "báo" or "cho biết" among the steps leads to the results and adds no step', async () => {
   const titles = (q: string) => findBlocks(q).flatMap((g) => g.blocks.map((b) => b.title))
   for (const q of ['thông báo', 'thong bao', 'báo', 'cho biết', 'Báo cho']) assert.equal(titles(q)[0], 'Báo cho một nhóm', q)

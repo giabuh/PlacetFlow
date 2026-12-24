@@ -36,8 +36,9 @@ watch(() => ctx.props.opened, async (id) => { if (!ends.value.some((e) => e.node
           <UiButton v-if="!ctx.props.readonly" :id="`tell-edit-${e.node.id}`" size="sm" class="shrink-0" :aria-expanded="ctx.props.opened === e.node.id" :aria-label="`${verb(e)} khi ${e.name}`" @click="ctx.toggle(e.node.id)">{{ verb(e) }}</UiButton>
         </div>
         <template v-if="!ctx.props.readonly">
-          <p v-for="(f, i) in e.problems" :key="i" class="flex items-start gap-2 text-body text-amber"><UiIcon name="triangle-alert" class="mt-1 shrink-0" />{{ f.message }}</p>
+          <!-- Above what is said about it: the server's answer comes a moment later and must move nothing that is being pressed or typed in. -->
           <ToldGroups v-if="ctx.props.opened === e.node.id" ref="form" :node="e.node" :catalog="ctx.props.catalog" @ops="ctx.ops" />
+          <p v-for="(f, i) in e.problems" :key="i" class="flex items-start gap-2 text-body text-amber"><UiIcon name="triangle-alert" class="mt-1 shrink-0" />{{ f.message }}</p>
         </template>
       </li>
     </ul>

@@ -78,7 +78,7 @@ function listen(on: boolean) {
 }
 onBeforeUnmount(() => listen(false))
 const type = (e: Event) => { query.value = (e.target as HTMLInputElement).value; act.value = 0; open.value = true }
-const clear = () => emit('change', [])
+const clear = () => { emit('change', []); field.value?.focus?.() } // the button goes away with the last group
 function drop(ma: string) { change(ma, false); field.value?.focus?.() }
 
 function key(e: KeyboardEvent) {
