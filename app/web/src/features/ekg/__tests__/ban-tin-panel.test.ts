@@ -98,7 +98,7 @@ test('a reminder nobody would get cannot be sent; a failed read says why', async
   assert.doesNotMatch(page.text, /Không còn ai khác/)
 })
 
-test('Giao người khác needs a person and a reason; afterwards the row says who has it and offers nothing that is done', async () => {
+test('Giao người khác needs a person and a reason; afterwards the row says who has it and offers to change the person, not what is done', async () => {
   const { calls, callApi } = answers()
   const page = await mount({ banTin: leader(), callApi })
   await page.click(`the-${OVERDUE}-giao-tam`)
@@ -113,7 +113,8 @@ test('Giao người khác needs a person and a reason; afterwards the row says w
   await page.press('Giao')
   assert.deepEqual(calls.at(-1)!.body, { key: OVERDUE, viec: ['task-od1', 'task-od2'], username: 'cv.hcth', lyDo: 'Chị Lan nghỉ phép' })
   assert.match(page.text, /Bạn đã giao 2 hồ sơ cho Lê Thu Hà lúc \d\d:\d\d\./)
-  assert.equal(page.el(`the-${OVERDUE}-giao-tam`), null)
+  assert.ok(page.el(`the-${OVERDUE}-giao-tam`))
+  assert.match(page.text, /Đổi người/)
   assert.equal(page.el(`the-${OVERDUE}-nhac`), null)
 })
 
