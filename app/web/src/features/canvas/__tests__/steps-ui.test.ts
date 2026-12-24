@@ -45,8 +45,10 @@ test('a new process reads as two cards and a result, and every other step is add
   assert.deepEqual(row.when, [{ var: 'soNgay', op: '==', value: '' }])
   assert.match(page.text, /So với giá trị nào\?/)
   await pick(page, 'i-b0-c0-op', 'lớn hơn')
+  ;(page.need('i-b0-c0-value').props.onFocus as () => void)()
   await page.change('i-b0-c0-value', '3')
   assert.deepEqual(node<BranchNode>(at.g, branch).props.rows[0]!.when, [{ var: 'soNgay', op: '>', value: 3 }])
+  assert.ok(page.el('i-b0-c0-warn'), 'the answered question keeps its room, so nothing moves away under a click')
   assert.match(page.text, /Số ngày nghỉ lớn hơn 3/)
   await add(page, `add-${branch}-${row.id}`, 'approval')
   const second = to(at.g, branch, row.id)!

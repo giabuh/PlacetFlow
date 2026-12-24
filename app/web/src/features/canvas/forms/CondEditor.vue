@@ -62,6 +62,9 @@ const warn = computed(() => {
   if (gone.value) return 'Giá trị này đã bị xoá khỏi danh sách: hãy chọn lại.'
   return c.value === '' ? 'So với giá trị nào?' : ''
 })
+// Typing the value answers the question under it. The line keeps its room then: everything below would move up under the pointer between
+// pressing and letting go of the mouse, and the click would be lost.
+const held = ref(false)
 const KIND_WORD: Record<string, string> = { number: 'số', string: 'chữ', boolean: 'đúng/sai' }
 const noOther = computed(() => (!isRef.value && !other.value ? `Không có dữ liệu ${KIND_WORD[kind.value]} nào khác để so` : undefined))
 const isRef = computed(() => 'ref' in props.cond)
@@ -91,13 +94,13 @@ function setValue(raw: string) {
     <VariablePicker v-if="isRef" ref="refRef" :id="`${id}-ref`" :autofocus="autofocusPart === 'value'" :label-of="labelOf" label="Dữ liệu so sánh" :vars="vars.filter((v) => v.id !== cond.var)" :kind="kind" :model-value="cond.ref" @update:model-value="emit('change', { ...cond, ref: $event })" />
     <UiSelect v-else-if="kind === 'boolean'" ref="valueRef" :id="`${id}-value`" :autofocus="autofocusPart === 'value'" aria-label="Giá trị" :options="BOOLS" :model-value="yes" @update:model-value="setValue" />
     <UiSelect v-else-if="valueOptions" ref="valueRef" :id="`${id}-value`" :autofocus="autofocusPart === 'value'" aria-label="Giá trị" placeholder="Chọn giá trị" :class="inline ? 'min-w-32 flex-1 basis-32' : ''" :options="valueOptions" :model-value="cond.value as string | number" @update:model-value="setValue" />
-    <input v-else ref="valueRef" :id="`${id}-value`" :data-autofocus="autofocusPart === 'value' ? '' : undefined" maxlength="2000" aria-label="Giá trị" :class="[input, grow]" :type="kind === 'number' ? 'number' : 'text'" :value="cond.value" @change="setValue(($event.target as HTMLInputElement).value)" />
+    <input v-else ref="valueRef" :id="`${id}-value`" :data-autofocus="autofocusPart === 'value' ? '' : undefined" maxlength="2000" aria-label="Giá trị" :class="[input, grow]" :type="kind === 'number' ? 'number' : 'text'" :value="cond.value" @focus="held = !!warn" @change="setValue(($event.target as HTMLInputElement).value)" />
     <label v-if="kind !== 'boolean' || isRef" class="flex items-center gap-1 text-small" :class="inline ? 'whitespace-nowrap' : ''" :title="noOther">
       <input :id="`${id}-isref`" type="checkbox" :checked="isRef" :disabled="!isRef && !other" :aria-label="noOther ? `So với dữ liệu khác. ${noOther}` : undefined" @change="toRef(($event.target as HTMLInputElement).checked)" />
       So với dữ liệu khác
     </label>
     <slot name="after" />
   </div>
-  <p v-if="warn" :id="`${id}-warn`" class="text-small" :class="stale || gone ? 'text-red-deep' : 'text-amber'">{{ warn }}</p>
+  <p v-if="warn || held" :id="`${id}-warn`" class="text-small" :class="stale || gone ? 'text-red-deep' : 'text-amber'">{{ warn || '\u00a0' }}</p>
   </div>
 </template>
