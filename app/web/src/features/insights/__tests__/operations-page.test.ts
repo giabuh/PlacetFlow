@@ -69,7 +69,7 @@ test('Nhắc names who gets the message before it is sent, then the row says wha
   const sent: unknown[] = []
   const { page } = await open((path, body) => {
     if (path.startsWith('/ban-tin/nhac?')) { assert.equal(path, '/ban-tin/nhac?key=' + encodeURIComponent(KEY)); return { nguoiNhan: [{ username: 'a', ten: 'Trần Văn Bình', soHoSo: 2 }], daNhac: [] } }
-    if (path === '/ban-tin/nhac') { sent.push(body); return { daGui: 1, trangThai: 'da-xep-hang', soHoSo: 2, daNhacTruocDo: 0, nguoiNhan: [], daNhac: [], thongBao: 'Đang gửi lời nhắc 2 hồ sơ quá hạn cho Trần Văn Bình qua Chat.' } }
+    if (path === '/ban-tin/nhac') { sent.push(body); return { daGui: 1, trangThai: 'da-xep-hang', soHoSo: 2, daNhacTruocDo: 0, nguoiNhan: [], daNhac: [], thongBao: 'Bạn đã nhắc Trần Văn Bình về 2 hồ sơ quá hạn. Lời nhắc đã hiện trên việc của họ.' } }
     return answer([row('1', { remind: KEY }), row('2', { remind: KEY })])
   })
   await page.click('nhac-1')
@@ -80,7 +80,7 @@ test('Nhắc names who gets the message before it is sent, then the row says wha
   await page.press('Gửi lời nhắc')
   await page.settle()
   assert.deepEqual(sent, [{ key: KEY }])
-  assert.match(page.text, /Đang gửi lời nhắc 2 hồ sơ/)
+  assert.match(page.text, /Bạn đã nhắc Trần Văn Bình về 2 hồ sơ quá hạn/)
   assert.equal(page.focused, 'da-nhac-1')
   assert.deepEqual([page.el('nhac-1'), page.el('nhac-2')], [null, null])
   assert.match(page.text, /Đã nhắc/)

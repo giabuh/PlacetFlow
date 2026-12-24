@@ -25,7 +25,11 @@ export const TEXT = {
   checkLead: 'Người nhận quét mã QR trên giấy hoặc nhập mã của tờ giấy. Không cần tài khoản.',
   accountsTitle: 'Thử với bốn tài khoản mẫu',
   accountsLead: 'Mỗi người thấy đúng việc của mình. Gửi ở tài khoản đầu, rồi duyệt ở tài khoản sau.',
-  password: 'Mật khẩu chung: người cài đặt xem dòng DEMO_USER_PASSWORD trong tệp .env. Đang xem bản trực tuyến thì dùng tài khoản và mật khẩu gửi kèm thư dự thi.',
+  password: 'Bốn tài khoản dùng chung một mật khẩu. Hãy hỏi người đã gửi bạn trang này.',
+  passwordSource: 'Người cài đặt xem dòng DEMO_USER_PASSWORD trong tệp .env. Bản trực tuyến của cuộc thi dùng mật khẩu gửi kèm thư dự thi.',
+  qr: 'Trên giấy thật, chỗ này là mã QR để ai cũng kiểm tra được.',
+  about: 'PlacetFlow là phần mềm mã nguồn mở',
+  links: 'Tài liệu trên GitHub',
 }
 export const PAPER_STATES = [
   { tone: 'good', name: 'Còn hiệu lực', text: 'Tổ chức đã cấp, còn hạn. Trang hiện mã, ngày cấp và người nhận để so với tờ giấy.' },
@@ -41,7 +45,7 @@ export const SCREENS = [
 ]
 export const LINKS = [
   { label: 'Hướng dẫn sử dụng', href: `${REPO}/blob/main/docs/USER_GUIDE.md` },
-  { label: 'Hướng dẫn chấm thi', href: `${REPO}/blob/main/docs/guides/JUDGING_GUIDE.md` },
+  { label: 'Dành cho giám khảo', href: `${REPO}/blob/main/docs/guides/JUDGING_GUIDE.md` },
   { label: 'Mã nguồn', href: REPO },
   { label: 'Báo lỗi', href: `${REPO}/issues/new?template=bug_report.yml` },
 ]

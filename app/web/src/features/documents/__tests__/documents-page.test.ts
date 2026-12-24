@@ -35,6 +35,17 @@ test('a paper is found by the code on its row, by an older short code, by its ho
   assert.equal(seen(page, papers).length, 3)
 })
 
+test('papers of one kind are told apart by what they were asked for, then code, person and date; no login', async () => {
+  const same = { doc_type_label: 'Đề nghị mua sắm', holder_id: 'nv.mkt', full_name: 'Bùi Văn Tài' }
+  const papers = [paper(1, { ...same, title: 'Thuê xe tải' }), paper(2, { ...same, title: 'Mua máy chiếu' }), paper(3, { ...same, title: null }), paper(4)]
+  const page = await open(papers)
+  assert.match(page.text, /Thuê xe tải.*VB-2026-00001ABC · Đề nghị mua sắm · Bùi Văn Tài · cấp 01\/12\/2026.*Mua máy chiếu.*Đề nghị mua sắm.*VB-2026-00003ABC · Bùi Văn Tài/)
+  assert.doesNotMatch(page.text, /nv\.mkt/)
+  assert.match(page.text, /2280600014/, 'the number of a student stays')
+  await type(page, 'tim-van-ban', 'may chieu')
+  assert.ok(page.el('vb-' + papers[1]!.id) && !page.el('vb-' + papers[0]!.id))
+})
+
 test('what is in order says nothing; a paper to look at again has its own chip and "Thu hồi" on the row', async () => {
   const papers = [paper(1), paper(2, { student_changed: true }), paper(3, { status: 'het-han' }), paper(4, { status: 'da-thu-hoi', can_revoke: false, revoked_at: '2026-12-05T03:00:00Z', revoked_by: 'cb.binh', revoked_by_name: 'Trần Thị Bình', revoke_reason: 'Cấp nhầm: ghi sai tên' })]
   const page = await open(papers)

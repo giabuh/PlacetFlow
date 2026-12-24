@@ -12,18 +12,41 @@ import { stampRevoked } from './documents.ts'
 import { parseAnchor } from './anchors.ts'
 import { UUID, labelOf } from './labels.ts'
 import { staffNames } from '../requests/people.ts'
+import { varsOf } from '../requests/instances.ts'
 import type { Reader } from './issuing.ts'
 
 export function documentRoutes(app: FastifyInstance, ctx: Ctx): void {
-const { gw, bffToken, getFile, w, W, docLabels } = ctx
+const { gw, bffToken, getFile, w, W, docLabels, shown } = ctx
+
+// What each paper was asked for, as far as this reader may read the case (the read rules of its steps); twenty papers of one kind are
+// told apart by it. shortcut: the newest 500 papers; an older one shows its kind.
+const TITLED = 500, CHUNK = 100
+async function titlesOf(svc: string, user: AuthUser, ids: string[]): Promise<Map<string, string>> {
+  const newest = ids.slice(0, TITLED)
+  const found = await Promise.all(Array.from({ length: Math.ceil(newest.length / CHUNK) }, async (_, i): Promise<[string, string][]> => {
+    const papers = await gw<{ id: string; process_instance_id: string }[]>(svc, `/data/documents?select=id,process_instance_id&id=in.(${newest.slice(i * CHUNK, (i + 1) * CHUNK).join(',')})`)
+    const pids = [...new Set(papers.map((p) => p.process_instance_id))]
+    if (!pids.length) return []
+    const { data } = await gw<{ data: { id: string; processDefinitionId: string; variables?: { name: string; value: unknown }[] }[] }>(svc, '/workflow/query/historic-process-instances',
+      { method: 'POST', body: { processInstanceIds: pids, includeProcessVariables: true, size: pids.length } })
+    const titles = new Map(await Promise.all(data.map(async (h): Promise<[string, string]> => {
+      const vars = varsOf(h.variables), title = typeof vars.title === 'string' ? vars.title.trim() : ''
+      const may = title && (await shown.forPerson(h.processDefinitionId, { username: user.username, roles: user.roles, vars })).canRead('title')
+      return [h.id, may ? title : '']
+    })))
+    return papers.flatMap((p): [string, string][] => { const title = titles.get(p.process_instance_id); return title ? [[p.id, title]] : [] })
+  }))
+  return new Map(found.flat())
+}
 
 app.get('/api/documents', async (req): Promise<DocumentsListResponse> => {
   const svc = await bffToken()
   const rows = await gw(req.user.token, '/data/document_list?order=issued_at.desc') as DocumentListRow[]
-  const [labels, names] = await Promise.all([docLabels(svc, rows.map((r) => r.process_key)), staffNames(gw, svc, rows.map((r) => r.revoked_by))])
+  const [labels, names, titles] = await Promise.all([docLabels(svc, rows.map((r) => r.process_key)), staffNames(gw, svc, rows.map((r) => r.revoked_by)),
+    titlesOf(svc, req.user, rows.map((r) => r.id)).catch((err: unknown) => { req.log.warn({ err }, 'titles of the papers unavailable'); return new Map<string, string>() })])
   return rows.map((r) => {
     const issuer = req.user.roles.includes(r.issuer_group)
-    return { ...r, doc_type_label: labelOf(labels, r), ...(r.revoked_by && { revoked_by_name: names.get(r.revoked_by) ?? null }), can_revoke: r.status !== 'da-thu-hoi' && issuer,
+    return { ...r, title: titles.get(r.id) ?? null, doc_type_label: labelOf(labels, r), ...(r.revoked_by && { revoked_by_name: names.get(r.revoked_by) ?? null }), can_revoke: r.status !== 'da-thu-hoi' && issuer,
       can_reissue: r.status === 'da-thu-hoi' && !r.replaced_by && issuer }
   })
 })

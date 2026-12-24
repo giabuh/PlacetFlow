@@ -44,6 +44,7 @@ import { whatBecame } from './sent.ts'
 import { canStart } from './catalog.ts'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.ts'
 import { recordedName, staffNames } from './people.ts'
+import { remindersOf } from './reminders.ts'
 import { hasApprover, instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.ts'
 import { LEVEL_LABEL } from '../ekg/format.ts'
 import { T as THRESHOLDS } from '../ekg/thresholds.ts'
@@ -472,7 +473,7 @@ app.get('/api/tasks', async (req): Promise<TasksResponse> => {
     workspace: doc ? workspaceOf(dataObjects(doc)) : undefined,
     fields: doc ? taskFieldsOf(doc) : undefined,
   }]))
-  const [levels, names, sources, reviewFlags] = await Promise.all([
+  const [levels, names, sources, reviewFlags, reminders] = await Promise.all([
     // Advisory only: a level that cannot be computed (also an expense request without a valid amount) is null with impactFailed, so the inbox
     // tells it from a task the graph does not rate (null alone) and leaves it out of batch approval.
     ekg.levelsFor(req.user, tasks) as Promise<Map<string, { level?: string | null; failed?: boolean; why?: string }>>,
@@ -483,6 +484,7 @@ app.get('/api/tasks', async (req): Promise<TasksResponse> => {
       if (xmlForm !== null) return isReview(xmlForm)
       return taskForm(svc, t.id).then((f) => (Array.isArray(f) ? isReview(f) : null)).catch(() => null)
     })),
+    tasks.length ? remindersOf(gw, svc, req.user.username, req.log) : null,
   ])
   return tasks.map((t, i) => {
     const v = Object.fromEntries((t.variables ?? []).map((x) => [x.name, x.value]))
@@ -499,6 +501,7 @@ app.get('/api/tasks', async (req): Promise<TasksResponse> => {
       createTime: t.createTime, title: docs.get(t.processDefinitionId) && access.canRead('title') ? v.title : undefined,
       initiator: v.initiator, initiatorName: names.get(v.initiator as string) ?? (doc ? recordedName(dataObjects(doc), v, sources, access.canRead) : null),
       amount: Number.isFinite(amount) && amount > 0 ? amount : null, overdue: Date.now() - Date.parse(t.createTime!) >= OVERDUE_HOURS * 3600_000,
+      reminder: reminders?.get(t.id) ?? null,
       aiVerdict: diagnostics ? v.aiVerdict : undefined, ...(diagnostics && v.aiVerdict ? { aiBy: verdictBy(v) } : {}),
       // A review task of a case the caller sent: they cannot decide it (completeTask), so batch approval leaves it out.
       ownRequest: !t.assignee && v.initiator === req.user.username,
@@ -572,7 +575,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
   }
   const page = isStudioKey(pi.processDefinitionId) ? await releasedPage(gw, svc, pi.processDefinitionId, task.taskDefinitionKey, req.user.roles) : undefined
   const captions = new Map(Object.entries(page?.captions ?? {}))
-  const names = await staffNames(gw, svc, [v.initiator])
+  const [names, reminders] = await Promise.all([staffNames(gw, svc, [v.initiator]), remindersOf(gw, svc, req.user.username, req.log)])
   const recorded = names.size ? null : await Promise.all([docOf(), sourcesOf()]).then(([doc, sources]) => recordedName(dataObjects(doc), v, sources, access.canRead), () => null)
   const spent = expenseConfig(v)?.amount
   return {
@@ -589,6 +592,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     amount: spent && access.canRead(spent) && Number(v[spent]) > 0 ? Number(v[spent]) : null,
     // The web shows a notice instead of the decision buttons (completeTask is the real guard).
     ownRequestNote: whoDecides(levelUpOf(v, task)),
+    reminder: reminders.get(task.id) ?? null,
     ownRequest: (review || (page && isCheck(task.taskDefinitionKey)) || false) && v.initiator === req.user.username,
     // A reviewer's own form is the decision and its comment: hints are for staff steps and the requester's supplement step.
     // A reviewer decides afresh each round: Flowable fills a property from the variable of the same name, which after a

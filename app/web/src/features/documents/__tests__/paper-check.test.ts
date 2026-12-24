@@ -12,6 +12,7 @@ const doc = (status: string, over: Partial<VerifyDoc> = {}, opts = {}): VerifyDo
 test('a paper is found by its code or its address, however it was copied', () => {
   for (const input of [ID, `  ${ID.toUpperCase()} `, ID.replaceAll('-', ''), `Mã văn bản: ${ID}`, `http://localhost:9080/v/${ID}`, `${ID.slice(0, 20)}\n${ID.slice(20)}`]) assert.equal(paperPath(input), `/v/${ID}`, input)
   assert.equal(paperPath(`http://x/v/${ID}?moc=${MOC}&fbclid=1`), `/v/${ID}?moc=${MOC}`, 'the anchor of the paper is kept')
+  for (const input of [ID.replaceAll('1', 'l'), ID.replaceAll('1', 'I'), ID.replaceAll('0', 'O'), `http://localhost:9080/v/${ID.replace('1', 'l')}`]) assert.equal(paperPath(input), `/v/${ID}`, input)
   for (const input of ['', 'hello', 'http://x/v/not-an-id', 'a'.repeat(64)]) assert.equal(paperPath(input), null, input)
 })
 
@@ -19,6 +20,10 @@ test('a code that cannot be used says which one can, also for the short code sta
   assert.match(codeProblem(' '), /^Hãy nhập mã/)
   assert.match(codeProblem('VB-2026-3F9A'), /mã rút gọn.*36 ký tự/)
   assert.match(codeProblem('123'), /Chưa nhận ra.*1b4e28ba-/)
+  assert.match(codeProblem(ID.replace('2fa1', '2fg1')), /không có “g” \(ở chỗ “-2fg1-1”\)/)
+  assert.match(codeProblem('http://x/v/' + ID.replace('2fa1', '2fg1')), /không có “g”/)
+  assert.match(codeProblem(ID.replace('2fa1', '2f1')), /Nhóm thứ 2 của mã, “2f1”, phải có 4 ký tự/)
+  assert.match(codeProblem(ID.replaceAll('-', '').slice(2)), /thiếu 2 ký tự/)
 })
 
 test('every state says in a sentence what to do, and no sentence accuses anybody', () => {
@@ -60,7 +65,7 @@ test('a compared file: the issued one, the approved original, or simply another 
 })
 
 test('how the ledger answered is told for a paper it knows, and for each mismatch', () => {
-  assert.match(ledgerNotes(doc('hop-le', {}, { moc: true, nho: true }), MOC, null).join(' '), /khớp với sổ \(#128\).*lần kiểm tra trước/)
+  assert.match(ledgerNotes(doc('hop-le', {}, { moc: true, nho: true }), MOC, null).join(' '), /khớp với sổ của đơn vị cấp \(#128\).*lần kiểm tra trước/)
   assert.match(ledgerNotes(doc('hop-le'), null, null)[0], /Quét mã QR/)
   assert.equal(ledgerNotes(doc('khong-xac-minh', {}, { khongKhop: ['moc', 'nho'] }), MOC, { seq: 150, hash: '0', at: '2026-11-05T07:20:00Z' }).length, 2)
   assert.deepEqual(ledgerNotes(doc('khong-ton-tai'), null, null), [])

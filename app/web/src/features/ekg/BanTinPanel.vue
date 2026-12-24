@@ -13,7 +13,7 @@ import { NAVIGATE } from '../../core/run.ts'
 import { dateTime, shortDateTime } from '../../core/format.ts'
 import { t, T } from '../../core/terms.ts'
 import { textarea } from '../../ui/classes.ts'
-import { nhacFeedback, peopleText, type NhacFeedback } from './nhac.ts'
+import { nhacFeedback, peopleText, reminderWhere, type NhacFeedback } from './nhac.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
@@ -112,7 +112,7 @@ function press(r: Row, c: Item, n: TheBanTinNut) {
   if (n.ma === 'own') emit('own', c.key)
   else if (n.link) { emit('open', n.link); navigate?.(n.link.route, {}, n.link.query ?? {}) }
   else if (n.ma === 'hoi') emit('hoi', n.cau)
-  else if (n.ma === 'nhac') fill<BanTinNhacXemResponse>({ kind: 'nhac', card: c, loading: true, nguoiNhan: [], daNhac: [] }, '/ban-tin/nhac', (x) => x)
+  else if (n.ma === 'nhac') fill<BanTinNhacXemResponse>({ kind: 'nhac', card: c, loading: true, nguoiNhan: [], daNhac: [], kenh: null }, '/ban-tin/nhac', (x) => x)
   else if (n.ma === 'giao-tam') fill<BanTinGiaoTamListResponse>({ kind: 'giao-tam', card: c, loading: true, viec: [], goiY: [], chon: [], nguoi: '', lyDo: '' }, '/ban-tin/giao-tam', (x) => ({ ...x, chon: x.viec.map((v) => v.id) }))
   else if (n.ma === 'da-kiem-tra') dialog.value = { kind: 'da-kiem-tra', card: c, loading: false, lyDo: '' }
 }
@@ -125,7 +125,12 @@ const canConfirm = computed(() => {
   return reasonOk(d.lyDo) && (d.kind === 'da-kiem-tra' || (!!d.nguoi && d.chon.length > 0))
 })
 const handedOver = computed(() => dialog.value?.kind === 'giao-tam' && dialog.value.viec.some((v) => v.daGiao && (dialog.value as { chon: string[] }).chon.includes(v.id)))
-const pick = (d: BanTinDialog & { kind: 'giao-tam' }, id: string, on: boolean) => { d.chon = on ? [...d.chon, id] : d.chon.filter((x) => x !== id) }
+// Nobody is handed what they sent: whoever sent a ticked case leaves the list, and the list says why.
+const senders = computed(() => { const d = dialog.value; return d?.kind === 'giao-tam' ? d.goiY.filter((p) => p.daGui.some((id) => d.chon.includes(id))) : [] })
+const pick = (d: BanTinDialog & { kind: 'giao-tam' }, id: string, on: boolean) => {
+  d.chon = on ? [...d.chon, id] : d.chon.filter((x) => x !== id)
+  if (senders.value.some((p) => p.username === d.nguoi)) d.nguoi = ''
+}
 
 const showChecked = ref(false)
 async function confirm() {
@@ -254,7 +259,7 @@ const TONE: Record<NhacFeedback['tone'], string> = { ok: 'text-green', wait: 'te
         <p class="font-semibold wrap-anywhere">{{ dialog.card.ketLuan }}</p>
         <p v-if="dialog.loading" role="status" class="text-fog">Đang tải…</p>
         <template v-else-if="dialog.kind === 'nhac' && !dialogError">
-          <p v-if="dialog.nguoiNhan.length" id="nhac-ai" class="wrap-anywhere">Gửi tin nhắn Chat cho <strong>{{ peopleText(dialog.nguoiNhan) }}</strong>.</p>
+          <p v-if="dialog.nguoiNhan.length" id="nhac-ai" class="wrap-anywhere"><strong>{{ peopleText(dialog.nguoiNhan) }}</strong> {{ reminderWhere(dialog.kenh) }}</p>
           <p v-else-if="!dialog.daNhac.length">Không còn ai khác để nhắc.</p>
           <p v-if="dialog.daNhac.length" class="text-steel wrap-anywhere">Hôm nay {{ peopleText(dialog.daNhac) }} đã được nhắc rồi.</p>
         </template>
@@ -269,11 +274,12 @@ const TONE: Record<NhacFeedback['tone'], string> = { ok: 'text-green', wait: 'te
           <fieldset class="flex flex-col gap-1.5">
             <legend class="mb-1 text-small font-semibold">{{ handedOver ? 'Đổi người, giao cho' : 'Giao cho' }}</legend>
             <p v-if="handedOver" class="text-small text-steel">Người đang được giao sẽ không còn thấy {{ t('hoSo') }} bạn chuyển đi.</p>
-            <p v-if="!dialog.goiY.length" class="text-small text-fog">Không có ai cùng {{ t('donVi') }} hoặc trong Ban Giám đốc để giao.</p>
-            <label v-for="p in dialog.goiY" :key="p.username" class="flex items-start gap-2 text-small">
+            <p v-if="dialog.goiY.length === senders.length" class="text-small text-fog">Không có ai cùng {{ t('donVi') }} hoặc trong Ban Giám đốc để giao.</p>
+            <label v-for="p in dialog.goiY.filter((x) => !senders.includes(x))" :key="p.username" class="flex items-start gap-2 text-small">
               <input :id="`giao-tam-nguoi-${p.username}`" type="radio" name="giao-tam-nguoi" :checked="dialog.nguoi === p.username" class="mt-0.5" @change="dialog.nguoi = p.username" />
               <span class="wrap-anywhere"><span class="font-semibold">{{ p.ten }}</span> · {{ p.ly }}</span>
             </label>
+            <p v-if="senders.length" id="giao-tam-nguoi-gui" class="text-small text-steel wrap-anywhere">Không giao được cho {{ senders.map((p) => p.ten).join(', ') }}: {{ t('nguoiGui') }} không tự duyệt {{ t('hoSo') }} của mình.</p>
           </fieldset>
         </template>
         <UiField v-if="dialog.kind !== 'nhac' && !dialog.loading" id="ban-tin-ly-do" label="Lý do" hint="Ít nhất 3 ký tự. Lý do được lưu lại." required>

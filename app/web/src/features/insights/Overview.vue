@@ -27,6 +27,7 @@ import ProcessFigure from './ProcessFigure.vue'
 import FlowBars from './FlowBars.vue'
 import BanTinPanel, { type OwnRow } from '../ekg/BanTinPanel.vue'
 import { askAssistant } from '../tro-ly/ask.ts'
+import type { TheBanTin } from '../../../../server/tro-ly/types.ts'
 import { datTrang, roiTrang } from '../tro-ly/ngu-canh.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStatStrip from '../../ui/UiStatStrip.vue'
@@ -91,7 +92,8 @@ function keepDays(n: number) {
 }
 const days = ref(props.initialData?.days ?? readDays())
 // The assistant answers about this overview and period while it is open.
-const pageCtx = computed(() => ({ loai: 'tong-quan' as const, ky: days.value }))
+const canRemind = computed(() => ((banTin.value?.the ?? []) as TheBanTin[]).some((c) => c.nut.some((n) => n.ma === 'nhac')))
+const pageCtx = computed(() => ({ loai: 'tong-quan' as const, ky: days.value, nhac: canRemind.value }))
 watch(pageCtx, (now, before) => { if (before) roiTrang(before); datTrang(now) }, { immediate: true })
 onBeforeUnmount(() => roiTrang(pageCtx.value))
 
