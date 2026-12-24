@@ -229,7 +229,7 @@ try {
   const viaPw = await call<{ code?: string }>(tpTok, `/tasks/${review!.id}`, { method: 'POST', body: { values: { decision: 'duyet', comment: 'ok' } } })
   check('guard: a password token gets 401 CAN_XAC_THUC_PASSKEY', viaPw.status === 401 && viaPw.body?.code === 'CAN_XAC_THUC_PASSKEY', text(viaPw.body))
   const batch = await call<{ done?: unknown[]; skipped?: { id: string; message: string }[] }>(tpTok, '/tasks/batch', { method: 'POST', body: { ids: [review!.id] } })
-  check('guard: batch approval refuses the passkey step', batch.status === 200 && !batch.body.done?.length && batch.body.skipped?.some((s) => s.id === review!.id && /passkey/i.test(s.message)), text(batch.body))
+  check('guard: batch approval refuses the passkey step', batch.status === 200 && !batch.body.done?.length && batch.body.skipped?.some((s) => s.id === review!.id && /vân tay hoặc khuôn mặt/.test(s.message)), text(batch.body))
 
   // 6. The approval in the browser: step-up through Keycloak, then the decision is sent.
   await go(tp.page, `#/viec/${review!.id}`)
