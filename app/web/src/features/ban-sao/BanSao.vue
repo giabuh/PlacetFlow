@@ -9,11 +9,14 @@ import { RUN, RELOAD, ROUTE } from '../../core/run.ts'
 import { debounce } from '../../core/debounce.ts'
 import { date } from '../../core/format.ts'
 import { input } from '../../ui/classes.ts'
+import { dateError } from '../../ui/date.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiDate from '../../ui/UiDate.vue'
+import UiField from '../../ui/UiField.vue'
 import GraphView from './GraphView.vue'
 import ToChucTaiNgay from '../ekg/ToChucTaiNgay.vue'
 import { GROUPS, DEFAULT_GROUPS, MAX_DRAWN, PERMISSION_LINE, FULL_MESSAGE, NOTHING_NEW, addLinks, kindLabel, propLabel, formatPropValue, sourceLabel, linkGroupTitle, nodeInsights, summaryLine, exportName, groupCounts, visibleGraph, compactGraph, kindCounts, type TwinDrawnNode, type TwinEdge, type TwinFoundItem, type TwinKhungResponse, type TwinLink, type TwinNutResponse, type TwinTimResponse } from './ban-sao.ts'
@@ -42,7 +45,8 @@ let seenNode = 0
 let seenFind = 0
 onBeforeUnmount(() => { alive = false; finder.cancel() })
 
-const valid = computed(() => ngay.value === '' || (/^\d{4}-\d{2}-\d{2}$/.test(ngay.value) && ngay.value <= today && ngay.value >= '2000-01-01'))
+const FIRST_DAY = '2000-01-01'
+const valid = computed(() => !dateError(ngay.value, { min: FIRST_DAY, max: today }))
 const asOf = () => (ngay.value ? `ngay=${encodeURIComponent(ngay.value)}` : '')
 const shown = computed(() => ({ nodes: [...skeleton.value.nodes, ...added.value.nodes], edges: [...skeleton.value.edges, ...added.value.edges] }))
 
@@ -236,10 +240,7 @@ const GRAPH_HEIGHT = 'height: max(440px, calc(100vh - 29rem))'
           Tìm một mục
           <input v-model="q" type="search" :class="input" placeholder="Ví dụ: marketing" @input="finder.schedule()" />
         </label>
-        <label class="flex flex-col gap-1.5 text-small font-medium">
-          Xem tại ngày
-          <input :value="ngay || today" type="date" :max="today" min="2000-01-01" :class="input" @change="ngay = ($event.target as HTMLInputElement).value === today ? '' : ($event.target as HTMLInputElement).value" />
-        </label>
+        <UiField id="twin-ngay" label="Xem tại ngày" class="w-full sm:w-48"><UiDate id="twin-ngay" :model-value="ngay || today" :max="today" :min="FIRST_DAY" @change="ngay = $event === today ? '' : $event" /></UiField>
         <UiButton class="hidden md:inline-flex" @click="showList = !showList">{{ showList ? 'Xem dạng hình' : 'Xem dạng danh sách' }}</UiButton>
         <UiButton class="hidden md:inline-flex" :disabled="!compact && on.size === GROUPS.length" @click="expandAllGraph">Thấy tổng quan</UiButton>
         <UiButton class="hidden md:inline-flex" :disabled="compact && !hasAdded && !selected" @click="collapseGraph">Thu gọn đồ thị</UiButton>

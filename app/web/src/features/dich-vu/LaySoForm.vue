@@ -5,7 +5,7 @@
 import { computed, nextTick, reactive, watch, type PropType } from 'vue'
 import { CHON, GOI_Y, LOI, NHAN, NUT, O } from './lop.ts'
 import { demSo, giaTriGui, kiemTatCa, loiTruong } from './bieu-mau.ts'
-import { dayWords } from '../../../../server/workflow/day.ts'
+import UiDate from '../../ui/UiDate.vue'
 import type { TruongCongKhai } from '../../../../server/dich-vu/types.ts'
 
 const props = defineProps({
@@ -75,9 +75,9 @@ defineExpose({ xoa })
           <option value="">Chọn…</option>
           <option v-for="g in t.giaTri" :key="g.id" :value="g.id">{{ g.ten }}</option>
         </select>
-        <input v-else :id="oId(t)" v-model="giaTri[t.id]" :type="t.kieu === 'date' ? 'date' : 'text'" :inputmode="laSo(t) ? 'numeric' : undefined" autocomplete="off" spellcheck="false" :class="O"
+        <UiDate v-else-if="t.kieu === 'date'" :id="oId(t)" v-model="giaTri[t.id]" :look="O" :aria-invalid="loiCua(t) ? 'true' : undefined" :aria-describedby="moTa(t)" @blur="daRoi[t.id] = true" @input="daSua[t.id] = true" />
+        <input v-else :id="oId(t)" v-model="giaTri[t.id]" type="text" :inputmode="laSo(t) ? 'numeric' : undefined" autocomplete="off" spellcheck="false" :class="O"
           :aria-invalid="loiCua(t) ? 'true' : undefined" :aria-describedby="moTa(t)" @blur="daRoi[t.id] = true" @input="daSua[t.id] = true" />
-        <p v-if="t.kieu === 'date' && dayWords(giaTri[t.id])" :class="GOI_Y">{{ dayWords(giaTri[t.id]) }}</p>
         <p v-if="demSo(t, giaTri[t.id] ?? '')" :class="GOI_Y">{{ demSo(t, giaTri[t.id] ?? '')!.co }}/{{ demSo(t, giaTri[t.id] ?? '')!.can }} số</p>
         <p v-if="loiCua(t)" :id="`${oId(t)}-loi`" role="alert" :class="LOI">{{ loiCua(t) }}</p>
       </div>

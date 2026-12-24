@@ -14,13 +14,16 @@ import { IMPACT_LABEL, toneOf } from '../../ui/status.ts'
 import { dateTime, money } from '../../core/format.ts'
 import { T, t } from '../../core/terms.ts'
 import { input } from '../../ui/classes.ts'
+import { dateError } from '../../ui/date.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiDate from '../../ui/UiDate.vue'
 import UiDisclosure from '../../ui/UiDisclosure.vue'
 import UiEmpty from '../../ui/UiEmpty.vue'
+import UiField from '../../ui/UiField.vue'
 import UiIcon from '../../ui/UiIcon.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 import { groupFactors, budgetBar } from './impact.ts'
@@ -64,12 +67,14 @@ const filtered = computed(() => Object.values(filters).some((v) => v.trim()))
 // How often the reviewers followed the suggestion, over the records this person may read; nothing shown when it fails.
 const followed = ref<HopDenTheoGoiYResponse | null>(null)
 const people = ref<HopDenNguoiResponse['nguoi']>([])
+// A box that holds no date says so itself; the list is asked without it.
+const day = (key: 'tu' | 'den') => (dateError(filters[key]) ? '' : filters[key])
 let asked = 0
 async function list(more = false) {
   const mine = ++asked
   loading.value = true
   listError.value = ''
-  const query = new URLSearchParams(Object.entries({ ...filters, ...(more && next.value ? { cursor: String(next.value) } : {}) }).filter(([, v]) => v.trim()))
+  const query = new URLSearchParams(Object.entries({ ...filters, tu: day('tu'), den: day('den'), ...(more && next.value ? { cursor: String(next.value) } : {}) }).filter(([, v]) => v.trim()))
   try {
     const page = await api<HopDenListResponse>(`/hop-den${query.size ? `?${query}` : ''}`)
     if (mine !== asked) return
@@ -155,7 +160,7 @@ watch(inject(RELOAD)!, load)
 <template>
   <div class="flex flex-col gap-4 print:gap-2">
     <UiPanel v-if="!seq" flush>
-      <form role="search" class="grid grid-cols-2 items-end gap-3 border-b border-ash px-4.5 py-3.5 lg:grid-cols-6" @submit.prevent="set('q', filters.q)">
+      <form role="search" class="grid grid-cols-2 items-start gap-3 border-b border-ash px-4.5 py-3.5 lg:grid-cols-6" @submit.prevent="set('q', filters.q)">
         <label class="col-span-2 flex min-w-0 flex-col gap-1.5 text-small font-medium">Tìm
           <input id="hop-den-tim" type="search" :class="input" class="font-normal" :placeholder="`Nội dung, ${t('quyTrinh')} hoặc người quyết định`" maxlength="100" :value="filters.q" @input="onType(($event.target as HTMLInputElement).value)" />
         </label>
@@ -163,10 +168,8 @@ watch(inject(RELOAD)!, load)
           <UiSelect id="hop-den-quyet-dinh" :model-value="filters['quyet-dinh']" :options="DECISION_OPTIONS" @update:model-value="(v: string) => set('quyet-dinh', v)" /></div>
         <div class="flex min-w-0 flex-col gap-1.5"><label for="hop-den-nguoi" class="text-small font-medium">Người quyết định</label>
           <UiSelect id="hop-den-nguoi" :model-value="filters.nguoi" :options="peopleOptions" @update:model-value="(v: string) => set('nguoi', v)" /></div>
-        <label class="flex min-w-0 flex-col gap-1.5 text-small font-medium">Từ ngày
-          <input id="hop-den-tu" type="date" :class="input" class="font-normal" :max="filters.den || undefined" :value="filters.tu" @change="set('tu', ($event.target as HTMLInputElement).value)" /></label>
-        <label class="flex min-w-0 flex-col gap-1.5 text-small font-medium">Đến ngày
-          <input id="hop-den-den" type="date" :class="input" class="font-normal" :min="filters.tu || undefined" :value="filters.den" @change="set('den', ($event.target as HTMLInputElement).value)" /></label>
+        <UiField id="hop-den-tu" label="Từ ngày"><UiDate id="hop-den-tu" :max="day('den') || undefined" :model-value="filters.tu" @change="set('tu', $event)" /></UiField>
+        <UiField id="hop-den-den" label="Đến ngày"><UiDate id="hop-den-den" :min="day('tu') || undefined" :model-value="filters.den" @change="set('den', $event)" /></UiField>
       </form>
       <p v-if="filtered || followed?.coGoiY" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-ash px-4.5 py-2 text-small text-steel">
         <span v-if="followed?.coGoiY">{{ T('nguoiDuyet') }} làm theo gợi ý {{ followed.theo }} trên {{ followed.coGoiY }} lần có gợi ý.</span>

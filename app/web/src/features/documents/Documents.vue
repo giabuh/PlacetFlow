@@ -9,6 +9,7 @@ import { t, T } from '../../core/terms.ts'
 import { RUN, RELOAD, ROUTE } from '../../core/run.ts'
 import { DOCUMENT_LABEL as STATUS, toneOf } from '../../ui/status.ts'
 import { input } from '../../ui/classes.ts'
+import { dateError } from '../../ui/date.ts'
 import { filterRows, pageOf } from '../../ui/table.ts'
 import { date, dateTime } from '../../core/format.ts'
 import { LOAI_THU_HOI, docCode as codeFor } from './thu-hoi.ts'
@@ -18,6 +19,7 @@ import { pdfFilename, saveBlob } from './pdf.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiDate from '../../ui/UiDate.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -108,6 +110,8 @@ const WRONG = LOAI_THU_HOI[1]!
 // As revoke: a refusal (the budget, a field) keeps the dialog open with what was typed.
 async function reissue() {
   const r = reissuing.value!
+  const wrong = r.fields.find((f) => f.type === 'date' && dateError(String(r.values[f.id])))
+  if (wrong) return globalThis.document?.getElementById(`cap-lai-${wrong.id}`)?.focus()
   let made: string | null = null
   await run(`Đang cấp lại ${t('vanBan')}…`, async () => {
     r.error = ''
@@ -252,7 +256,8 @@ watch(inject(RELOAD)!, load)
           <select v-if="f.type === 'enum'" :id="`cap-lai-${f.id}`" v-model="reissuing.values[f.id]" :class="input">
             <option v-for="o in f.enumValues" :key="o.id" :value="o.id">{{ o.name }}</option>
           </select>
-          <input v-else :id="`cap-lai-${f.id}`" v-model="reissuing.values[f.id]" :type="f.type === 'long' ? 'number' : f.type === 'date' ? 'date' : 'text'" :class="input" />
+          <UiDate v-else-if="f.type === 'date'" :id="`cap-lai-${f.id}`" v-model="reissuing.values[f.id] as string" />
+          <input v-else :id="`cap-lai-${f.id}`" v-model="reissuing.values[f.id]" :type="f.type === 'long' ? 'number' : 'text'" :class="input" />
         </UiField>
         <p v-if="reissuing.kept" class="text-small text-steel">{{ reissuing.kept }}</p>
         <!-- Not cap-lai-*: those ids are the form's own fields, and a form may have one named "note". -->

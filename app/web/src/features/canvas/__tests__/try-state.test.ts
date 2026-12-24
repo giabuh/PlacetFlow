@@ -65,6 +65,9 @@ test('missingValues', () => {
   assert.deepEqual(missingValues(hand, emptyTry()), ['Số tiền', 'X'])
   const s = { ...emptyTry(), values: { amount: '1' }, staffValues: { staff1: { x: '2' } } }
   assert.deepEqual(missingValues(hand, s), [])
+  const dated = { ...hand, fields: [{ id: 'hen', label: 'Ngày hẹn', kind: 'date', required: false }], staff: [] } as TryInputs
+  const on = (hen: string) => missingValues(dated, { ...emptyTry(), values: { hen } })
+  assert.deepEqual([on(''), on('5/1'), on('2027-01-05')], [[], ['Ngày hẹn'], []], 'half a date is not run as if it were empty')
 })
 
 test('body: defaults, typing, found and not found', () => {

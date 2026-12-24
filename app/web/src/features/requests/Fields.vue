@@ -4,7 +4,7 @@
 import { computed, inject, nextTick, ref, type Component, type PropType } from 'vue'
 import type { DeviceKind } from '../../../../server/canvas/types.ts'
 import type { ProcessCatalogField } from '../../../../server/requests/types.ts'
-import { PAST_DAY, dayWords, isDay, today } from '../../../../server/workflow/day.ts'
+import { PAST_DAY, dayWords, today } from '../../../../server/workflow/day.ts'
 import { api } from '../../core/api.ts'
 import { RUN } from '../../core/run.ts'
 import { inline } from '../workspace/view.ts'
@@ -15,9 +15,11 @@ import { amountWords, isMoney, readAmount } from './amount.ts'
 import { fileUrl, MAX_PHOTOS } from './device/capture.ts'
 import DauAi from '../../ui/DauAi.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiDate from '../../ui/UiDate.vue'
 import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 import { input, textarea } from '../../ui/classes.ts'
+import { dateError } from '../../ui/date.ts'
 import PhotoInput from './device/PhotoInput.vue'
 import SignaturePad from './device/SignaturePad.vue'
 import LocationInput from './device/LocationInput.vue'
@@ -68,19 +70,16 @@ const clearFile = (id: string) => {
   if (el) el.value = ''
   values.value = { ...values.value, [id]: '' }
 }
-// A half-typed date reads as empty; only the browser knows. Told as soon as the person leaves the box, or it would be left out unseen.
-const halfDates = ref<Record<string, boolean>>({})
-const half = (el: unknown) => !!(el as HTMLInputElement | null)?.validity?.badInput
 const attempted = ref(false)
 const writable = computed(() => props.fields.filter((field) => field.writable))
 // What a box takes, before a mistake. A date or an amount that is there is repeated in words in the same place.
 const DEVICE_RULE: Record<DeviceKind, string> = { photo: `Tối đa ${MAX_PHOTOS} ảnh, chụp ngay hoặc chọn từ máy.`, signature: 'Ký trong khung bằng ngón tay, bút hoặc chuột.',
   location: 'Bấm nút để lấy vị trí hiện tại. Trình duyệt sẽ hỏi bạn có cho phép không.', scan: 'Gõ mã, hoặc quét mã vạch, mã QR.' }
 const amountOf = (field: FormFieldView) => (isMoney(field) ? readAmount(String(values.value[field.id] ?? '')) : null)
-const inWords = (field: FormFieldView) => { const n = amountOf(field), day = values.value[field.id]; return n !== null && n >= 0 ? amountWords(n) : field.type === 'date' && isDay(day) ? dayWords(day) : '' }
+const inWords = (field: FormFieldView) => { const n = amountOf(field), day = values.value[field.id]; return n !== null && n >= 0 ? amountWords(n) : field.type === 'date' ? dayWords(day) : '' }
 function hintOf(field: FormFieldView) {
   const rule = field.device ? DEVICE_RULE[field.device as DeviceKind] : field.id === 'attachment' ? FILE_RULE : inWords(field) ? ''
-    : field.type === 'date' ? 'Chọn trên lịch, hoặc gõ đủ ngày, tháng, năm.' : isMoney(field) ? 'Gõ số tiền, ví dụ 12.500.000.' : ''
+    : field.type === 'date' ? 'Gõ ngày/tháng/năm, hoặc chọn trên lịch.' : isMoney(field) ? 'Gõ số tiền, ví dụ 12.500.000.' : ''
   return [field.hint, rule].filter(Boolean).join(' ') || undefined
 }
 function missing(field: FormFieldView) {
@@ -93,7 +92,7 @@ function missing(field: FormFieldView) {
 }
 function message(field: FormFieldView) {
   const text = String(values.value[field.id] ?? '').trim()
-  if (field.type === 'date' && (text ? !isDay(text) : halfDates.value[field.id])) return 'Chọn đủ ngày, tháng, năm có thật.'
+  if (field.type === 'date' && dateError(text)) return dateError(text)
   if (field.notPast && text && text < today()) return `${field.name} ${PAST_DAY}.`
   if (!text) return field.required ? missing(field) : ''
   if (field.type === 'long' && readAmount(text) === null) return 'Nhập số nguyên, ví dụ 12.500.000.'
@@ -101,11 +100,10 @@ function message(field: FormFieldView) {
   if (!field.device && text.length > 2000) return 'Rút gọn nội dung còn tối đa 2.000 ký tự.'
   return ''
 }
-const errors = computed<Record<string, string>>(() => Object.fromEntries(writable.value.filter((f) => attempted.value || halfDates.value[f.id] || refused.value[f.id]).map((f) => [f.id, refused.value[f.id] || message(f)])))
+const errors = computed<Record<string, string>>(() => Object.fromEntries(writable.value.filter((f) => attempted.value || refused.value[f.id]).map((f) => [f.id, refused.value[f.id] || message(f)])))
 // How many boxes still stop the form, once the person has tried to send it.
 const left = computed(() => attempted.value ? Object.values(errors.value).filter(Boolean).length : 0)
 function validate() {
-  for (const f of writable.value) if (f.type === 'date') halfDates.value[f.id] = half(globalThis.document?.getElementById(`f-${f.id}`))
   attempted.value = true
   refused.value = {}
   const first = writable.value.find((field) => errors.value[field.id])
@@ -140,8 +138,7 @@ defineExpose({ validate, refuse, left })
     </div>
     <textarea v-bind="attrs" v-else-if="PROSE.has(f.id)" :id="`f-${f.id}`" v-model="values[f.id]" rows="3" :required="f.required"
       :class="[textarea, 'field-sizing-content min-h-20 max-h-80 resize-y']"></textarea>
-    <input v-else-if="f.type === 'date'" v-bind="attrs" :id="`f-${f.id}`" v-model="values[f.id]" type="date" :min="f.notPast ? today() : '1000-01-01'" max="9999-12-31" :required="f.required" :class="input"
-      @blur="halfDates[f.id] = half($event.target)" />
+    <UiDate v-else-if="f.type === 'date'" v-bind="attrs" :id="`f-${f.id}`" v-model="values[f.id]" :min="f.notPast ? today() : undefined" :required="f.required" />
     <AmountInput v-else-if="isMoney(f)" v-bind="attrs" :id="`f-${f.id}`" v-model="values[f.id]" :required="f.required" />
     <input
       v-else

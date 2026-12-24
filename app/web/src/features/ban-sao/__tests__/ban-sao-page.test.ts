@@ -18,7 +18,7 @@ test('the page: one permission line, downloads, showcase link, legend, list and 
   for (const s of ['Tải JSON-LD', 'Tải NGSI-LD', 'Mở màn hình trình chiếu', 'href="#/trinh-dien"', 'Hôm nay', 'Thu gọn', 'Xem dạng danh sách', 'role="status"']) assert.ok(html.includes(s), s)
   for (const g of ['tổ chức', 'quy trình', 'tiền', 'bên ngoài', 'dữ liệu']) assert.ok(html.includes(g), g)
   assert.ok(html.includes('hidden md:block') && html.includes('md:hidden'))
-  assert.ok(/<input[^>]*type="date"/.test(html))
+  assert.ok(/<input[^>]*id="twin-ngay"[^>]*value="\d\d\/\d\d\/\d{4}"/.test(html), 'the day is read as day/month/year')
   assert.ok(!/class="[^"]*\b(?:bg|text|fill|stroke)-\[/.test(html))
   const legend = html.slice(html.indexOf('aria-label="Lọc theo nhóm"'))
   assert.ok(legend.length < html.length, 'the group filter is on the page')

@@ -368,7 +368,7 @@ try {
     await page.reload()
     await page.locator('#f-needs').waitFor()
 
-    // A date is picked, repeated in words, and half a date is not left out in silence. The calendar follows the date field.
+    // A date is typed, repeated in words, and half a date is not left out in silence. The calendar follows the date field.
     await open('nv&mo=page', 'ung-dung/nghi-phep')
     await button('Xin nghỉ').first().click()
     await page.locator('#f-title').fill('Việc riêng')
@@ -376,7 +376,7 @@ try {
     await page.locator('#f-fromDate').focus()
     await page.keyboard.type('31')
     await page.locator('#f-days').focus()
-    await has('Chọn đủ ngày, tháng, năm có thật.')
+    await has('Ngày chưa đúng.')
     await page.locator('#f-fromDate').fill('2027-01-03')
     await has('Chủ nhật, 03/01/2027')
     await noOverflow('date field')

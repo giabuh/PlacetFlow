@@ -11,6 +11,7 @@ import { t } from '../../../core/terms.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiBadge from '../../../ui/UiBadge.vue'
 import UiButton from '../../../ui/UiButton.vue'
+import UiDate from '../../../ui/UiDate.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import Fields from '../../requests/Fields.vue'
@@ -440,7 +441,8 @@ async function readReal(name: string) {
           <h4 class="text-body font-semibold">{{ s.name }}</h4>
           <UiField v-for="f in s.fields" :id="`try-staff-${s.id}-${f.id}`" :key="f.id" :label="f.label" required>
             <UiSelect v-if="choicesOf(f)" :id="`try-staff-${s.id}-${f.id}`" :options="pickOptions(f)" :model-value="state.staffValues[s.id]?.[f.id] ?? ''" @update:model-value="setStaff(s.id, f.id, $event)" />
-            <input v-else :id="`try-staff-${s.id}-${f.id}`" :type="f.kind === 'date' ? 'date' : 'text'" :class="input" :value="state.staffValues[s.id]?.[f.id] ?? ''" @input="setStaff(s.id, f.id, ($event.target as HTMLInputElement).value)" />
+            <UiDate v-else-if="f.kind === 'date'" :id="`try-staff-${s.id}-${f.id}`" :model-value="state.staffValues[s.id]?.[f.id] ?? ''" @update:model-value="setStaff(s.id, f.id, $event)" />
+            <input v-else :id="`try-staff-${s.id}-${f.id}`" type="text" :class="input" :value="state.staffValues[s.id]?.[f.id] ?? ''" @input="setStaff(s.id, f.id, ($event.target as HTMLInputElement).value)" />
           </UiField>
         </section>
 

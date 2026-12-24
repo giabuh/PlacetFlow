@@ -183,7 +183,7 @@ test('a chart, a register, a linked workflow and a condition are set from lists'
   assert.deepEqual([blocks().at(-1)!.hideOn, blocks().at(-1)!.width], [['phone'], { desktop: 6 }])
 })
 
-test('a condition on a date is picked on a calendar and reads before or after', async () => {
+test('a condition on a date is typed as a date and reads before or after', async () => {
   const graph = receiving()
   graph.nodes.find((n) => n.kind === 'start')!.props.fields.push({ id: 'due', name: 'Hạn giao', type: 'date', required: true })
   const { ui, last } = await open({ graph, focus: { page: 'step-stage2', block: 'form' } })
@@ -192,8 +192,11 @@ test('a condition on a date is picked on a calendar and reads before or after', 
   await ui.click('pb-when-add')
   await choose(ui, 'pb-when-0-field', 'Hạn giao')
   await choose(ui, 'pb-when-0-op', 'trước ngày')
-  assert.equal(ui.need('pb-when-0-value').props.type, 'date')
-  await ui.change('pb-when-0-value', '2027-01-05')
+  const day = async (text: string) => { await ui.input('pb-when-0-value', text); (ui.need('pb-when-0-value').props.onBlur as () => void)(); await ui.settle() }
+  await day('5/1')
+  assert.match(ui.text, /Ngày chưa đúng/)
+  await day('5/1/2027')
+  assert.doesNotMatch(ui.text, /Ngày chưa đúng/)
   assert.deepEqual(last().pages[0].blocks.at(-1)!.when, [{ field: 'due', op: 'lt', value: '2027-01-05' }])
 })
 
