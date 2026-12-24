@@ -888,7 +888,7 @@ function openGraph(next: CanvasGraph, diagram: CanvasDiagram | null) {
   autosave = makeAutosave()
   app.begin()
   started.value = true
-  view.value = 'flow'
+  view.value = 'steps'
   baseVersion.value = null
   bundled.value = false
   overwrites.value = null
@@ -1168,7 +1168,7 @@ const openNewer = () => run('Đang mở…', async () => {
         <UiButton v-if="!showStart" id="c-try" icon="play" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">Chạy thử</UiButton>
         <StudioPanel v-if="((showStart && hasOld) || studio) && !offer" :graph="graph" :roles="catalog.roles" :user-roles="userRoles"
           @edit-field="(id, fieldId) => openSetup(id, { kind: 'field', nodeId: id, fieldId })"
-          @load="(g) => { studio = true; view = 'flow'; openGraph(g, null) }" @update="(g) => store.swap(g)" />
+          @load="(g) => { studio = true; openGraph(g, null); view = 'flow' }" @update="(g) => store.swap(g)" />
         <template v-if="isApp">
           <UiButton id="c-app-save" :disabled="!!busy || !!offer || !app.dirty.value" @click="app.save">Lưu bản nháp</UiButton>
           <UiButton id="c-app-publish" variant="primary" :disabled="!!busy || !!offer || unchanged" @click="app.review">Đưa vào sử dụng</UiButton>

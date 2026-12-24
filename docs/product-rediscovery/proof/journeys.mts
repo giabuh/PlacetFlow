@@ -225,8 +225,8 @@ try {
   // In the list of applications, and back from it to the pages: only the look changes this time.
   const inMenu = (name: string) => page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name }).or(page.getByRole('navigation', { name: 'Chức năng' }).getByRole('link', { name })).first()
   // Beside applications the managing pages are folded; once opened they stay open.
-  if (!await inMenu('Quản lý quy trình').isVisible()) await page.locator('#nav-fold-manage').click()
-  await inMenu('Quản lý quy trình').click()
+  const manage = async (name: string) => { if (!await inMenu(name).isVisible()) await page.locator('#nav-fold-manage').click(); await inMenu(name).click() }
+  await manage('Quản lý quy trình')
   await page.getByRole('heading', { name: 'Quản lý quy trình' }).waitFor()
   await capture(page, 'danh-sach')
   await button(/^Thao tác khác với Bảo trì thiết bị/).click()
@@ -266,6 +266,8 @@ try {
     const [app] = await get<{ key: string }[]>(u, '/workspaces')
     return (await get<{ rows: { title: string; outcome: string; step: { name: string } | null; values: Record<string, unknown> }[] }>(u, '/workspaces/' + app.key + '/records')).rows
   }
+  // From Trang chính into the application.
+  const openApp = () => page.locator('#apps').getByRole('link', { name: /Bảo trì thiết bị/ }).click()
   for (const { sender, fitter, code, typed, name, cost } of [
     { sender: 1440, fitter: 390, code: 'MAY-01', typed: 'may01', name: 'Máy tiện số 1', cost: 1200000 },
     { sender: 390, fitter: 1440, code: 'MAY-02', typed: 'may 02', name: 'Máy phay', cost: 6000000 },
@@ -273,7 +275,8 @@ try {
     page = await signIn(people.sender, sender)
     await seen('Bảo trì thiết bị')
     await capture(page, 'nguoi-gui-cong')
-    await link(/^Báo hỏng/).click()
+    await openApp()
+    await button('Báo hỏng').first().click()
     await field(/^Mã thiết bị/).fill(typed)
     await field(/^Mã thiết bị/).press('Tab')
     await seen('Đã có trong sổ')
@@ -295,9 +298,10 @@ try {
     const senderPage = page
 
     page = await signIn(people.fitter, fitter)
-    await link(/^Xử lý 1 việc/).waitFor()
+    await seen('Cần bạn làm')
+    await page.locator('#apps').getByRole('link', { name: /Bảo trì thiết bị.*1 việc đang chờ/ }).waitFor()
     await capture(page, 'nguoi-sua-cong')
-    await link(/^Xử lý 1 việc/).click()
+    await openApp()
     const finish = async (step: string, picture: string, fill: () => Promise<void>, press = 'Hoàn thành', lost?: 'arrived' | 'never') => {
       const waiting = page.locator('[data-block="records"] li').filter({ hasText: name }).filter({ hasText: step })
       await waiting.getByRole('button').click()
@@ -310,6 +314,7 @@ try {
         await route.abort()
       })
       await button(press).click()
+      if (press !== 'Hoàn thành') await dialog().getByRole('button', { name: press, exact: true }).click() // a decision is read once more in its sheet
       if (lost) {
         // The answer is lost: nobody presses again before asking, and asking tells which way it went.
         await saidInView('Chưa rõ lần gửi vừa rồi đã được nhận chưa')
@@ -369,12 +374,11 @@ try {
     await opensFile()
     await capture(page, 'nguoi-sua-xem-lai')
     page = senderPage
-    await page.reload()
-    await page.locator('[data-block="records"]').getByText(name).click()
+    await page.reload() // it stands on the case that was sent
     await page.getByText(/^Lịch sử xử lý/).click()
     await seen('Nghiệm thu: đã hoàn thành')
     // One word for the end: approved only where a review step decided.
-    await page.getByText(cost > 5000000 ? /^Đã duyệt ngày/ : /^Hoàn thành ngày/).first().waitFor()
+    await page.getByText(cost > 5000000 ? 'Đã duyệt' : 'Hoàn thành', { exact: true }).first().waitFor()
     await opensFile()
     await capture(page, 'nguoi-gui-ket-qua')
     assert.deepEqual((await records(people.sender)).filter((r) => r.title === name).map((r) => [r.outcome, r.step]), [['approved', null]])
@@ -382,7 +386,8 @@ try {
   }
   // The answer to a first send is lost. The person corrects the form and sends it again: told that the first one arrived, they decide.
   page = await signIn(people.sender, 1440)
-  await link(/^Báo hỏng/).click()
+  await openApp()
+  await button('Báo hỏng').first().click()
   const send = () => button('Gửi').click()
   await field(/^Thiết bị/).fill('Dao phay')
   await field(/^Mã thiết bị/).fill('MAY-02')
@@ -414,10 +419,12 @@ try {
   const typedKept = () => page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }).includes('Chữ gõ dở'))
   await page.waitForTimeout(300)
   assert.equal(await typedKept(), true, 'an unsent form is kept for a reload')
-  await button('Tài khoản').click()
+  await page.locator('#account').click()
   await capture(page, 'nguoi-gui-dang-xuat')
   // Signed out and in again, the browser is back on the same form.
-  await Promise.all([page.waitForResponse(/\/token$/), button('Đăng xuất').click()])
+  await button('Đăng xuất').click()
+  await seen('Bạn còn phần đang điền dở')
+  await Promise.all([page.waitForResponse(/\/token$/), dialog().getByRole('button', { name: 'Đăng xuất', exact: true }).click()])
   await field(/^Tình trạng/).waitFor()
   assert.equal(signedOut, 1)
   assert.equal(await typedKept(), false, 'nothing typed is left after signing out')
@@ -429,9 +436,9 @@ try {
   page = await signIn(people.admin, 390)
   await seen('Bảo trì thiết bị')
   await capture(page, 'quan-tri-cong')
-  await link(/Quản lý Quy trình$/).click()
+  await button('Mở menu').click()
+  await manage('Quản lý quy trình')
   await page.getByRole('heading', { name: 'Quản lý quy trình' }).waitFor()
-  await button(/^Giao diện/).waitFor()
   await capture(page, 'quan-tri-danh-sach')
   await button(/^Thao tác khác với Bảo trì thiết bị/).click()
   await page.getByRole('menuitem', { name: 'Sửa giao diện' }).click()
@@ -440,7 +447,8 @@ try {
 
   // Each case is kept with its machine; no second row was made for a code typed another way.
   page = await signIn(people.admin, 1440)
-  await link('Sổ dữ liệu').click()
+  await seen(/^Chào /)
+  await manage('Sổ dữ liệu')
   await link('Máy móc ' + run).click()
   await seen(/^2 dòng\./)
   await link('MAY-01').click()

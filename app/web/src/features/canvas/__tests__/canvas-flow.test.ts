@@ -2379,6 +2379,7 @@ test('an application template asks for its groups, then opens as a checked, save
   const screen = await fromTemplate()
   assert.equal(screen.posted(CHECK).at(-1)?.body.graph.process.name, '')
   await screen.confirm()
+  assert.equal(screen.button('Các bước').props['aria-pressed'], true, 'it is read as steps first')
   const g = screen.board.props.graph
   assert.deepEqual([g.process.name, g.process.key, g.process.managers, g.process.starters], ['Nhập kho', 'pfapp-moi', ['hanh-chinh'], ['nhan-vien']])
   assert.deepEqual(g.nodes.flatMap((n) => (n.kind === 'staff' ? n.props.groups : [])), ['ban-giam-doc', 'ban-giam-doc'])
