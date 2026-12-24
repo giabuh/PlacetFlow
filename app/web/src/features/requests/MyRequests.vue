@@ -29,7 +29,7 @@ import ListProblem from '../../layout/ListProblem.vue'
 
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 const props = defineProps({ requests: { type: Array as PropType<RequestListItem[]>, required: true }, busy: String,
-  processes: { type: Array as PropType<(NavProcess & { key: string; congKhai?: string | null })[]>, default: () => [] }, // what the person may send
+  processes: { type: Array as PropType<(NavProcess & { key: string; congKhai?: string | null; document?: string | null })[]>, default: () => [] }, // what the person may send
   more: Boolean, // there may be older ones than these
   failed: { type: String, default: '' }, // why the list did not load
   loaded: { type: Boolean, default: true }, // false: the list has not arrived, so nothing may be said about it
@@ -53,6 +53,8 @@ const options = computed(() => {
 const noun = computed(() => nounOf(apps.value.get(chosen.value), t('deNghi')))
 const trackHref = (r: RequestListItem) => routeOf('track', { id: r.process_instance_id })
 // The application's own page of the case, when the viewer may open it.
+// What its paper is called, as the form promised it.
+const paperKind = (r: RequestListItem) => props.processes.find((p) => p.key === r.process_key)?.document || t('vanBan')
 const caseHref = (r: RequestListItem) => (apps.value.get(keyOf(r))?.open ? routeOf('appCase', { key: r.process_key, id: r.process_instance_id }, { ve: 'mine' }) : trackHref(r))
 
 const isSupplement = (r: RequestListItem) => r.guidance?.nextAction === 'supplement'
@@ -130,7 +132,7 @@ async function openPaper(id: string) {
               <BlockedTab v-if="blocked?.id === r.process_instance_id" :url="blocked.url" />
               <template v-if="isSupplement(r) || r.guidance?.nextAction === 'documents'" #action>
                 <UiButton v-if="isSupplement(r)" :id="`supplement-${r.process_instance_id}`" variant="primary" size="sm" :href="trackHref(r)">Bổ sung<span class="sr-only"> {{ r.title }}</span></UiButton>
-                <UiButton v-else :id="`paper-${r.process_instance_id}`" size="sm" :disabled="!!opening" :loading="opening === r.process_instance_id" @click="openPaper(r.process_instance_id)">Xem {{ t('vanBan') }}<span class="sr-only"> {{ r.title }}</span></UiButton>
+                <UiButton v-else :id="`paper-${r.process_instance_id}`" size="sm" :disabled="!!opening" :loading="opening === r.process_instance_id" @click="openPaper(r.process_instance_id)">Xem {{ paperKind(r) }}<span class="sr-only"> {{ r.title }}</span></UiButton>
               </template>
             </UiRow>
           </ul>

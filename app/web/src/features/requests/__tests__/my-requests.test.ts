@@ -47,6 +47,12 @@ test('the paper opens from its row, the newest one; a failure is said in the row
   } finally { globalThis.window = before }
 })
 
+test('the button names the paper as the form promised it', async () => {
+  const named = await mount({ processes: [{ ...PROCESS, document: 'Phiếu phê duyệt' }] }), unknown = await mount({ processes: [] })
+  assert.match(named.page.text, /Xem Phiếu phê duyệt/)
+  assert.match(unknown.page.text, /Xem văn bản/)
+})
+
 test('the filter and the page are read from the address and written to it', async () => {
   const { page, went } = await mount({}, { loc: 'da-xong', 'quy-trinh': '' })
   assert.doesNotMatch(page.text, /hoãn nghĩa vụ quân sự/)
