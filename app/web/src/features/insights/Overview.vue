@@ -328,7 +328,7 @@ const closeSource = () => { sourceToken++; source.value = null }
 const loaded = computed(() => (source.value?.answer ? source.value as SourceState & SourceLoaded : null))
 
 // Behind a figure of open cases: who has each, and for how long.
-const heldBy = (it: LineageMember) => [it.holder && holderText(it.holder), it.since && `chờ ${waitedFor(it.since)}`].filter(Boolean).join(' · ')
+const heldBy = (it: LineageMember) => [it.holder ? holderText(it.holder) : it.with === 'sender' ? `${T('nguoiGui')} đang bổ sung` : it.with === 'system' && 'Hệ thống đang xử lý', it.since && `chờ ${waitedFor(it.since)}`].filter(Boolean).join(' · ')
 
 function onBulletinOpen(l: BulletinLink) {
   const quota = l.query?.['dinh-muc'], process = l.query?.['quy-trinh']

@@ -311,6 +311,7 @@ export type LineageMember = {
   since?: string | null
 }
 
+  with?: 'sender' | 'system' // nobody else has it: the sender adds to it, or an automatic step runs
 export type LineageResult = {
   metric: string
   label: string

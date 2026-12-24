@@ -376,11 +376,11 @@ async function openSteps(req: FastifyRequest, { instances = [], view }: Overview
     const at = standing({ instances: cases.map(({ id }) => ({ id })), tasks: pages.flatMap((p) => p.data), now: Date.now() })
     const holders = await holdersFor(req, svc, await Promise.all(at.map(async ({ task }, n) => {
       const vars = varsOf(read.get(cases[n]!.id)), definition = cases[n]!.processDefinitionId!
-      if (!task || task.assignee === vars.initiator) return null
+      if (!task || supplement(task, n)) return null
       const [doc, seen] = await Promise.all([docOf(definition), shown.forPerson(definition, { username, roles, vars })])
       return { task, vars, doc, managed: view === 'admin', canRead: seen.canRead }
     })))
-    return new Map(at.map(({ task }, n) => [cases[n]!.id, { holder: holders[n]!, since: task?.createTime ?? null }]))
+    return new Map(at.map(({ task }, n) => [cases[n]!.id, { holder: holders[n]!, since: task?.createTime ?? null, ...(!task ? { with: 'system' as const } : supplement(task, n) && { with: 'sender' as const }) }]))
   } catch (err) {
     req.log.warn({ err }, 'who has the cases of a figure is unavailable')
     return new Map()
