@@ -455,9 +455,9 @@ const current = computed(() => itemOf(route.value))
 const user = { name: personName(me), username: me.preferred_username }
 const unit = computed(() => roleLabel(roles, roleCatalog.value))
 // A click on the item already lit does nothing: "Việc cần làm" with a task open keeps the task and what was typed into it.
-// An application's own item leads back to its first page, and the canvas to the list it was opened from (its draft is kept).
+// From one's own request the item leads to the list (a supplement half written is kept). An application's own item leads back to its first page, and the canvas to the list it was opened from (its draft is kept).
 function openItem(id: string) {
-  if (id === current.value && !['appPage', 'appCase', 'canvas', 'canvasOpen'].includes(route.value.name)) return
+  if (id === current.value && !['track', 'appPage', 'appCase', 'canvas', 'canvasOpen'].includes(route.value.name)) return
   const { name, params } = routeOfItem(id, navCtx.value)
   navigate(name, params)
 }

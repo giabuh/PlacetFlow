@@ -2267,3 +2267,14 @@ test('the sender reads why a step was passed over, and what the request asks for
   state.vars = { ...vars, lyDoChuyenCap: '' }
   assert.equal((await read()).passedOver, null)
 })
+
+test('the sender who corrects a returned request finds the supplier by name there too; whoever reviews gets no such field', async (t) => {
+  const form = [{ id: 'mstNcc', name: 'Nhà cung cấp', writable: true, type: 'string' }, { id: 'tenNcc', name: 'Tên nhà cung cấp', writable: true, type: 'string' }]
+  const { call } = await fixture(t, { bpmnXml: readFileSync(new URL('../../processes/doanh-nghiep/mua-sam.bpmn20.xml', import.meta.url), 'utf8'), vars: { initiator: 'sv1', title: 'Máy tính' },
+    task: { id: 't1', taskDefinitionKey: 'supplement', processInstanceId: 'p1', assignee: 'sv1', name: 'Bổ sung đề nghị' },
+    route: (path) => path.startsWith('/workflow/form/form-data?') ? { formProperties: form }
+      : path.startsWith('/data/ekg_nguon?') ? [{ view: 'mh_ncc', khai_niem: { mst: 'Vendor.taxCode', ten: 'Vendor.name' }, phong_ban: 'Phòng Mua hàng', ca_nhan: false }] : undefined })
+  const res = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().form.map((f: { id: string; supplier?: unknown }) => [f.id, f.supplier]), [['mstNcc', { department: 'Phòng Mua hàng', nameField: 'tenNcc' }], ['tenNcc', undefined]])
+})
