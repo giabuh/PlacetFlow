@@ -47,7 +47,7 @@ const data = computed((): { produces: string[]; uses: string[] } => blockData(da
 const personal = (name: string) => dataMap.value[name]?.personal
 const split = (list: string[]) => ({ user: list.filter((n) => !isSystem(props.graph, n)), system: list.filter((n) => isSystem(props.graph, n)) })
 const facts = computed((): BlockFacts => blockFacts(props.node, props.graph, { catalog: props.catalog, dataMap: dataMap.value, findings: mine.value }) as BlockFacts)
-const seen = computed((): string[] | null => (props.node.kind === 'approval' || props.node.kind === 'approvalTask' ? reviewerSees(props.graph, dataMap.value, props.node.id) : null))
+const seen = computed((): string[] | null => (props.node.kind === 'approval' || props.node.kind === 'approvalTask' ? reviewerSees(props.graph, dataMap.value, props.node.id, props.catalog) : null))
 </script>
 
 <template>

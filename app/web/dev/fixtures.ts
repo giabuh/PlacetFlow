@@ -800,7 +800,7 @@ export function taskDetail(id: string) {
     changes: shownChanges(row.processKey, v.supplementChanges ? JSON.parse(v.supplementChanges as string) as MockChange[] : []),
     revisions: (v.revisionHistory ? JSON.parse(v.revisionHistory as string) as MockRevision[] : []).map((r) => ({ ...r, changes: shownChanges(row.processKey, r.changes) })),
     // Department data is for reviewers and staff steps: the requester's supplement step gets none.
-    linked: review ? linkedData(LOOKUPS[row.processKey], v, SOURCES) : [],
+    linked: review ? linkedData(LOOKUPS[row.processKey], v, SOURCES, undefined, true) : [],
     rule: review ? ruleOf(v) : null,
     mode: review ? 'review' : 'supplement', staffData: [], ghi: [], expense: row.processKey === 'duyet-to-trinh',
     needsPasskey: false,

@@ -32,6 +32,9 @@ test('reviewerSees: variables written before the block, without the internal one
   assert.ok(seen.includes('cb_ho_ten'))
   assert.ok(!seen.includes('initiator') && !seen.includes('cb_found'))
   assert.deepEqual(reviewerSees(graph, map, 'start'), [])
+  const known = { sources: [{ view: 'can_bo', nhan: 'Cán bộ', cot: {}, cot_nhom_duyet: ['nhom_truong_don_vi'] }] }
+  const shown = reviewerSees(graph, map, target, known as unknown as Parameters<typeof reviewerSees>[3])
+  assert.ok(shown.includes('cb_ho_ten') && !shown.includes('cb_nhom_truong_don_vi') && !shown.includes('cb_ma_cb'), shown.join())
 })
 
 test('labelOf: field name, source · column, never the raw name', () => {

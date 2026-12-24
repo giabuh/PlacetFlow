@@ -23,7 +23,7 @@ const approval = computed(() => (node.value?.kind === 'approval' || node.value?.
 const form = computed(() => (node.value?.kind === 'staff' || node.value?.kind === 'revise' ? node.value : props.graph.nodes.find((n): n is StartNode => n.kind === 'start')!) as StartNode | StaffNode)
 const title = computed(() => (approval.value ? `${T('nguoiDuyet')} sẽ thấy` : form.value.kind === 'staff' ? 'Người làm bước này sẽ thấy' : `${T('nguoiGui')} sẽ thấy`))
 const fields = computed(() => form.value.props.fields.map((f) => ({ ...f, name: f.name?.trim() || UNNAMED_FIELD })))
-const seen = computed(() => (approval.value ? reviewerSees(props.graph, props.dataMap, approval.value.id) : []))
+const seen = computed(() => (approval.value ? reviewerSees(props.graph, props.dataMap, approval.value.id, props.catalog) : []))
 const said = computed(() => stepSentences(props.graph, props.catalog))
 const only = computed(() => (node.value ? said.value.get(node.value.id)?.only ?? '' : ''))
 // Who the request passes after it was sent, with the cases a step is only for: the place where a step put in the wrong case shows.

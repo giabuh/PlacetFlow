@@ -4,6 +4,7 @@
 // (the lookup step wrote them as <name>_found and <name>_<column>); nothing is stored or computed here.
 import { NS, byTag, fieldKindsOf, parseLookups } from '../workflow/bpmn.ts'
 import { shownValue } from '../workflow/forms.ts'
+import { routing } from './routing.ts'
 import type { LinkedBlock, LookupSpec, OrgRoleRow, OrgUnitRow, RuleResult, SourceColumn, SourceRegistry, StaffStep } from './types.ts'
 
 const GAP = '—'
@@ -40,12 +41,13 @@ const inOrder = (cot: Record<string, SourceColumn>): [string, SourceColumn][] =>
 
 // objects: the process's data objects (lookup_<n>_<name>); sources: api.nguon_du_lieu rows keyed by view.
 // A lookup whose view is not registered is skipped; a lookup that found no row has no fields to show.
-export function linkedData(objects: Record<string, unknown> | null | undefined, vars: Record<string, unknown> | null | undefined, sources: SourceRegistry | null | undefined, canRead: (id: string) => boolean = () => true): LinkedBlock[] {
+// deciding: for a person who decides, without what only finds the way (routing.ts).
+export function linkedData(objects: Record<string, unknown> | null | undefined, vars: Record<string, unknown> | null | undefined, sources: SourceRegistry | null | undefined, canRead: (id: string) => boolean = () => true, deciding = false): LinkedBlock[] {
   return (parseLookups(objects ?? {}) as LookupSpec[]).flatMap((l) => {
     const source = Object.hasOwn(sources ?? {}, l.view) ? sources![l.view] : undefined
     if (!source?.cot) return []
     const found = isTrue(vars?.[`${l.name}_found`])
-    const columns = inOrder(source.cot).filter(([column]) => canRead(`${l.name}_${column}`))
+    const columns = inOrder(source.cot).filter(([column]) => canRead(`${l.name}_${column}`) && !(deciding && routing(l, source, column)))
     if (!columns.length) return []
     const fields = found
       ? columns.map(([column, { nhan, kieu, gia_tri }]) => ({ label: nhan, value: show(vars![`${l.name}_${column}`], kieu, gia_tri) }))
