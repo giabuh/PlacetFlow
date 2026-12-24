@@ -58,6 +58,10 @@ An office worker who has never seen PlacetFlow opens any screen, knows within fi
 
 **D57 · Without a model there is no talk of AI.** Results of rules are called results of rules. Nothing waits for a model that is switched off or does not answer. The decision log records only what the person was shown.
 
+**D58 · Who does the check writes the next date.** A person whose group is responsible for a register row that is due writes its next check date ("Đã kiểm tra"), also when their group may only read the register. Nothing else becomes writable for them, and the history names them.
+
+**D59 · A case says where it is.** Whoever may read a case sees which group holds it. A review that went up to one person names nobody except to the sender and the managers.
+
 ## Words
 
 The organization can still rename its twelve terms; only the default of `hopViec` changes.
