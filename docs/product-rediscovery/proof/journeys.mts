@@ -149,7 +149,7 @@ try {
   await capture(page, 'da-chon-nhom')
   await button('Tạo bản nháp').click()
   await dialog().waitFor({ state: 'detached' })
-  await seen(/^Đã lưu lúc/)
+  await seen(/^Đã lưu trên máy này lúc/)
   await capture(page, 'ban-nhap')
   // One more thing to fill in on the first form, dragged between two others: a file.
   const drag = async (from: import('playwright').Locator, to: import('playwright').Locator, at: number) => {
