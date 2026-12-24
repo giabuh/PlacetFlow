@@ -37,6 +37,15 @@ test('saving is in sight and rests until something changed; what was typed is th
   assert.equal((await open()).need('settings-phone').value, config.value.phone)
 })
 
+test('while the organization has no telephone number the page says who misses it', async () => {
+  const page = await open()
+  assert.ok(page.el('settings-no-phone'))
+  await type(page, 'settings-phone', '028 1234')
+  await save(page)
+  assert.equal(page.el('settings-no-phone'), null)
+  page.unmount()
+})
+
 test('a word shows where it is read while it is typed, and is saved', async () => {
   const page = await open()
   await page.click('settings-wording')

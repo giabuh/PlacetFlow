@@ -6,6 +6,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { forgetMemory, nextMemory, readMemory, verifyQuery, writeMemory, type AnchorMemory } from './anchor-memory.ts'
 import { TEXT, compared, factsOf, ledgerNotes, loadProblem, stateOf, type VerifyDoc } from './paper-check.ts'
 import { publicOrg } from '../front/org.ts'
+import OrgPhone from '../front/OrgPhone.vue'
 import PublicFrame from '../front/PublicFrame.vue'
 import PaperCodeForm from './PaperCodeForm.vue'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -20,6 +21,7 @@ const moc = mocs.length === 1 ? mocs[0] : null
 const storage = (() => { try { return window.localStorage } catch { return null } })()
 
 const org = ref('')
+const phone = ref('')
 const doc = shallowRef<VerifyDoc | null>(null)
 const sent = shallowRef<AnchorMemory | null>(null)
 const busy = ref(false)
@@ -90,7 +92,7 @@ onMounted(() => {
   window.addEventListener('dragover', over)
   window.addEventListener('drop', drop)
   void check()
-  void publicOrg().then((o) => { org.value = o?.orgName ?? ''; if (o) document.title = `${TEXT.title} · ${o.orgName}` })
+  void publicOrg().then((o) => { org.value = o?.orgName ?? ''; phone.value = o?.phone ?? ''; if (o) document.title = `${TEXT.title} · ${o.orgName}` })
 })
 onBeforeUnmount(() => { window.removeEventListener('dragover', over); window.removeEventListener('drop', drop) })
 </script>
@@ -104,6 +106,7 @@ onBeforeUnmount(() => { window.removeEventListener('dragover', over); window.rem
       <section v-else-if="doc && state" :data-status="doc.status" class="flex flex-col gap-2 rounded-card border px-4.5 py-4" :class="TONE[state.tone]">
         <h2 class="flex items-center gap-2.5 font-display text-stat font-bold tracking-stat"><UiIcon :name="state.icon" class="size-7" />{{ state.title }}</h2>
         <p class="text-charcoal">{{ state.text }}</p>
+        <OrgPhone v-if="doc.status !== 'hop-le'" :org="org" :phone="phone" />
       </section>
     </div>
     <UiPanel v-if="doc && known" :title="doc.status === 'hop-le' ? TEXT.compareFacts : TEXT.facts">
@@ -117,7 +120,7 @@ onBeforeUnmount(() => { window.removeEventListener('dragover', over); window.rem
           </dd>
         </div>
       </dl>
-      <p v-if="doc.status === 'hop-le'" id="khong-hien" class="mt-4 border-t border-ash pt-3 text-steel">{{ TEXT.notShown }}</p>
+      <div v-if="doc.status === 'hop-le'" id="khong-hien" class="mt-4 flex flex-col gap-1 border-t border-ash pt-3 text-steel"><p>{{ TEXT.notShown }}</p><OrgPhone :org="org" :phone="phone" /></div>
     </UiPanel>
     <UiDisclosure v-if="doc?.status === 'hop-le'" v-model:open="comparing" framed :summary="TEXT.compare">
       <p v-if="!canCompare">{{ TEXT.insecure }}</p>
