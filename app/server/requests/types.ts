@@ -290,6 +290,8 @@ export type TaskSummary = {
   reminder: Reminder | null
   aiVerdict: unknown
   aiBy?: VerdictBy // with aiVerdict: who found it
+  ruleWhy: string | null // the first reason why the rules failed, for whoever may read it on the case
+  question: string | null // at the sender's own supplement: what they are asked
   ownRequest: boolean
   escalation: string | null
   processKey: string | null

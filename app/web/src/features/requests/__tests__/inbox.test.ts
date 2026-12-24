@@ -135,6 +135,11 @@ test('whoever waited longest comes first, and the cases this person sent are not
   assert.equal(readFilter({ han: 'x' }).han, '')
 })
 
+test('what is late stands first, then what came back to its sender, then the longest wait', () => {
+  const rows = [row('new', 1), row('asked', 2, { mode: 'supplement' }), row('old', 50), row('late', 80, { overdue: true }), row('late-asked', 90, { overdue: true, mode: 'supplement' })]
+  assert.deepEqual(inboxRows(rows, {}, '').map((x) => x.id), ['late-asked', 'late', 'asked', 'old', 'new'])
+})
+
 test('how long a case waits reads in hours, then in days', () => {
   const at = (hours: number) => waited(new Date(NOW - hours * HOUR).toISOString(), NOW)
   assert.deepEqual([at(0.2), at(5), at(23.9), at(24), at(80), waited(undefined, NOW)], ['Vừa đến', 'Chờ 5 giờ', 'Chờ 23 giờ', 'Chờ 1 ngày', 'Chờ 3 ngày', ''])
@@ -145,6 +150,7 @@ test('a row says one thing that is out of order, and red is only for a case that
   assert.equal(note({ aiVerdict: 'hop-le', impactLevel: 'thap' }), null)
   assert.deepEqual(note({ impactLevel: 'cao', impactWhy: 'Ngân sách 109% sau khoản này', aiVerdict: 'can-luu-y' }), ['wait', 'Ngân sách 109% sau khoản này'])
   assert.deepEqual(note({ impactLevel: 'nghiem-trong', impactWhy: 'Ngân sách 109% sau khoản này', aiVerdict: 'khong-du-dieu-kien' }), ['bad', 'Không đủ điều kiện'])
+  assert.deepEqual(note({ aiVerdict: 'khong-du-dieu-kien', ruleWhy: 'Vượt định mức còn lại' }), ['bad', 'Không đủ điều kiện: Vượt định mức còn lại'])
   assert.deepEqual(note({ impactLevel: 'cao' }), ['wait', 'Ảnh hưởng cao'])
   assert.deepEqual(note({ impactFailed: true }), ['neutral', 'Chưa tính được ảnh hưởng'])
 })
@@ -160,6 +166,13 @@ test('the row shows the reminder beside the one thing that is out of order', asy
   const page = await mountSfc('features/requests/TaskRows.vue', { rows: [row('a', 80, { reminder: { by: 'Ban Giám đốc', at: '2026-01-02T06:58:00Z' }, aiVerdict: 'khong-du-dieu-kien' }), row('b', 1, {})] })
   assert.match(page.text, /Ban Giám đốc nhắc lúc 13:58 ngày 02\/01\s*Không đủ điều kiện/)
   assert.equal(page.text.match(/nhắc lúc/g)!.length, 1)
+})
+
+test('what came back says what is asked, or that opening it tells', async () => {
+  const { mountSfc } = await import('../../../../dev/mount-sfc.mts')
+  const page = await mountSfc('features/requests/TaskRows.vue', { rows: [row('a', 1, { mode: 'supplement', question: 'Cần giấy mời của ban tổ chức' }), row('b', 2, { mode: 'supplement' }), row('c', 3)] })
+  assert.match(page.text, /Hồ sơ a[\s\S]*Cần bạn bổ sung: Cần giấy mời của ban tổ chức[\s\S]*Hồ sơ b[\s\S]*Cần bạn bổ sung: mở ra để xem người duyệt cần gì[\s\S]*Hồ sơ c/)
+  assert.equal(page.text.match(/Cần bạn bổ sung/g)!.length, 2)
 })
 
 test('a sender is told by name; the login stands in for a name nobody knows', () => {

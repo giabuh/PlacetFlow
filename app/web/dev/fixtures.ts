@@ -417,12 +417,12 @@ export type MockTask = {
   processDefinitionId: string; mode: 'staff' | 'review' | 'supplement'
   id: string; name: string; taskDefinitionKey: string; createTime: string;
   escalation: string | null; ownRequest: boolean; impactLevel: ImpactLevel | null; impactFailed: boolean; review: boolean;
-  impactWhy: string | null; initiatorName: string | null; amount: number | null; overdue: boolean
+  ruleWhy: string | null; question: string | null; impactWhy: string | null; initiatorName: string | null; amount: number | null; overdue: boolean
   title: string; initiator: string; aiVerdict: string; aiBy?: 'ai' | 'luat'; processKey: string; process: string;
 }
 const reviewTask = (id: string, name: string, key: string, hoursAgo: number, rest: Pick<MockTask, 'title' | 'initiator' | 'aiVerdict' | 'processKey' | 'process'> & Partial<MockTask>): MockTask =>
   ({ id, name, mode: 'review', processDefinitionId: `${rest.processKey}:1:mock`, taskDefinitionKey: key, createTime: ago(hoursAgo), escalation: null, ownRequest: false, impactLevel: null, impactWhy: null, impactFailed: false, review: true,
-    initiatorName: PEOPLE[rest.initiator] ?? null, amount: null, overdue: hoursAgo >= 72, reminder: null, ...rest })
+    initiatorName: PEOPLE[rest.initiator] ?? null, amount: null, overdue: hoursAgo >= 72, reminder: null, ruleWhy: null, question: null, ...rest })
 
 // GET /api/tasks/:id/impact for the tờ trình tasks, computed by the server's own impactOf over a small graph of Phòng Hành
 // chính - Tổng hợp: a budget of 50.000.000 đ with 18.500.000 đ approved this year, and one supplier that two departments
@@ -685,18 +685,18 @@ const leveled = (t: MockTask): MockTask => {
   return { ...t, impactLevel: level, impactWhy: level === 'cao' || level === 'nghiem-trong' ? goiY.chips[0]!.nhan : null, amount: instanceVars(t).soTien as number }
 }
 
-export const tasks = (who = 'ctsv'): MockTask[] => inboxOf(who).map(withBy)
+export const tasks = (who = 'ctsv'): MockTask[] => inboxOf(who).map((t) => withBy({ ...t, ruleWhy: t.mode === 'review' ? ruleOf(instanceVars(t))?.reasons[0] ?? null : null }))
 function inboxOf(who: string): MockTask[] {
   if (who === 'staff') {
     return ['An', 'Bình'].map((name, i) => ({
       id: `task-staff-${i}`, mode: 'staff', processDefinitionId: 'tuyen-sinh:1:mock', name: 'Xếp lớp', taskDefinitionKey: 'xepLop', createTime: ago(2 + i),
-      title: `TS-00${i + 1} · Nguyễn Minh ${name}`, initiator: 'phong.tuyensinh', initiatorName: null, amount: null, overdue: false, reminder: null, impactWhy: null, aiVerdict: '', escalation: null,
+      title: `TS-00${i + 1} · Nguyễn Minh ${name}`, initiator: 'phong.tuyensinh', initiatorName: null, amount: null, overdue: false, reminder: null, ruleWhy: null, question: null, impactWhy: null, aiVerdict: '', escalation: null,
       ownRequest: false, impactLevel: null, impactFailed: false, review: false, processKey: 'tuyen-sinh', process: 'Tiếp nhận học viên',
     }))
   }
   if (who === 'sv') {
     return [{ id: 'task-supp', mode: 'supplement', processDefinitionId: 'xac-nhan-sinh-vien:1:mock', name: SUPPLEMENT_XN, taskDefinitionKey: 'supplement', createTime: new Date().toISOString(),
-      title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: USERS.sv.preferred_username, initiatorName: 'Nguyễn Văn An', amount: null, overdue: false, reminder: null, impactWhy: null, aiVerdict: 'can-luu-y', escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, review: false,
+      title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: USERS.sv.preferred_username, initiatorName: 'Nguyễn Văn An', amount: null, overdue: false, reminder: null, ruleWhy: null, question: ASKED, impactWhy: null, aiVerdict: 'can-luu-y', escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, review: false,
       processKey: 'xac-nhan-sinh-vien', process: NAME['xac-nhan-sinh-vien'] }]
   }
   if (who === 'tp') {

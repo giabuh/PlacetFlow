@@ -234,7 +234,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   return {
     // The everyday lists (GET /api/tasks, /api/requests) carry the same cases.
     tasks: (): TaskSummary[] => apps.flatMap((a) => a.cases.filter((c) => mayDo(a, c)).slice(0, 4).map((c) => { const step = a.flow.steps[c.step]!; return { workspace: a.w, id: rowOf(a, c).taskId!, name: step.name, taskDefinitionKey: step.id,
-      processDefinitionId: a.item.id, mode: step.kind === 'review' ? 'review' : 'staff', createTime: iso(c.since), title: c.title, initiator: c.by, initiatorName: PEOPLE[c.by] ?? null, amount: null, overdue: Date.now() - c.since >= 72 * 3600_000, reminder: null, impactWhy: null, aiVerdict: undefined, ownRequest: false, escalation: null, processKey: a.id, process: a.app.name,
+      processDefinitionId: a.item.id, mode: step.kind === 'review' ? 'review' : 'staff', createTime: iso(c.since), title: c.title, initiator: c.by, initiatorName: PEOPLE[c.by] ?? null, amount: null, overdue: Date.now() - c.since >= 72 * 3600_000, reminder: null, ruleWhy: null, question: null, impactWhy: null, aiVerdict: undefined, ownRequest: false, escalation: null, processKey: a.id, process: a.app.name,
       impactLevel: null, impactFailed: false, review: step.kind === 'review' } as TaskSummary })),
     handled: (): HandledRequestItem[] => apps.flatMap((a) => a.cases.filter((c) => c.past.some((p) => p.by === me)).map((c) => {
       const k = c.past.findLastIndex((p) => p.by === me)

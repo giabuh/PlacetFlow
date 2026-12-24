@@ -535,6 +535,8 @@ app.get('/api/tasks', async (req): Promise<TasksResponse> => {
       amount: Number.isFinite(amount) && amount > 0 ? amount : null, overdue: Date.now() - Date.parse(t.createTime!) >= OVERDUE_HOURS * 3600_000,
       reminder: reminders?.get(t.id) ?? null,
       aiVerdict: diagnostics ? v.aiVerdict : undefined, ...(diagnostics && v.aiVerdict ? { aiBy: verdictBy(v) } : {}),
+      ruleWhy: diagnostics ? ruleOf(v)?.reasons[0] ?? null : null,
+      question: mode === 'supplement' && t.assignee === req.user.username && typeof v.comment === 'string' ? v.comment.trim() || null : null,
       // A review task of a case the caller sent: they cannot decide it (completeTask), so batch approval leaves it out.
       ownRequest: !t.assignee && v.initiator === req.user.username,
       escalation: access.restricted ? null : escalationOf(v, t), processKey, process: definition?.name || processKey,

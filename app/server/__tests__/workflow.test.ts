@@ -454,6 +454,15 @@ test('a process with neither a rule nor criteria keeps its message', async (t) =
   assert.equal(state.dmnInput, undefined)
 })
 
+test('only the sender reads in the list what they are asked at their supplement, and never why the rules failed', async (t) => {
+  const vars = { title: 'Đi xe buýt', initiator: 'sv1', comment: ' Bạn ghi rõ phường ', ruleOk: false, ruleReasons: 'Hết lượt' }
+  const row = async (task: object, user: object) => (await (await fixture(t, { user, queryTasks: [{ id: 't1', name: 'Bước', processDefinitionId: 'xac-nhan-sinh-vien:1:7', variables: Object.entries(vars).map(([name, value]) => ({ name, value })), ...task }] })).call('/api/tasks', undefined, 'GET')).json()[0]
+  const mine = await row({ taskDefinitionKey: 'supplement', assignee: 'sv1' }, { username: 'sv1', roles: ['sinh-vien'] })
+  assert.deepEqual([mine.question, mine.ruleWhy], ['Bạn ghi rõ phường', null])
+  const review = await row({ taskDefinitionKey: 'ctsvReview' }, { username: 'officer', roles: ['ctsv'] })
+  assert.deepEqual([review.question, review.ruleWhy], [null, 'Hết lượt'])
+})
+
 test('a definition still carrying the old flag answers unavailable before submitting, as the worker does', async (t) => {
   const old = '<dataObject id="aiNoteReview" name="aiNoteReview" itemSubjectRef="xsd:string"><extensionElements><flowable:value>true</flowable:value></extensionElements></dataObject>'
   const { call } = await fixture(t, { bpmnXml: BPMN_XML.replace(dataObject('screeningCriteria'), old), reviewContent: async () => assert.fail('no review') })
