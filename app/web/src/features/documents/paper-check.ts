@@ -69,7 +69,7 @@ export function factsOf(doc: VerifyDoc, id: string): Fact[] {
 // What the ledger said, for whoever wants to know how the page came to its answer.
 export function ledgerNotes(doc: VerifyDoc, moc: string | null, sent: AnchorMemory | null): string[] {
   if (doc.status === 'khong-xac-minh') return (doc.khong_khop ?? []).map((which) => (which === 'moc'
-    ? `Dấu kiểm tra trên đường dẫn không khớp với sổ của đơn vị cấp: ${shownAnchor(moc)}. Hãy so với dòng "Mốc sổ ghi" in trên giấy. Nếu giống nhau, sổ đã thay đổi sau khi in giấy.`
+    ? `Dấu kiểm tra trên đường dẫn không khớp với sổ của đơn vị cấp: ${shownAnchor(moc)}. Hãy so với dòng "Dấu kiểm tra" in trên giấy (giấy cấp trước đây ghi "Mốc sổ ghi"). Nếu giống nhau, sổ đã thay đổi sau khi in giấy.`
     : `Sổ ghi khác với lần kiểm tra trước trên máy này${sent ? ` (#${sent.seq}, lúc ${dateTime(sent.at)})` : ''}. Sổ có thể đã thay đổi, hoặc đơn vị cấp đã cài lại hệ thống.`))
   if (doc.status === 'khong-ton-tai') return []
   return [

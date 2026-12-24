@@ -129,7 +129,7 @@ Script đọc `.env`; nếu bạn đặt `DEMO_DATA`, `KEYCLOAK_REALM_FILE` hay 
 
 ## Đổi tên và từ ngữ
 
-Đăng nhập bằng tài khoản có vai trò `ban-giam-doc`, mở **Tổ chức**. Giữ `ORG_NAME` trong `.env`, vì ứng dụng cần nó khi khởi động, và đổi tên ở màn hình này. Đừng sửa `ORG_NAME` sau khi đã cấp giấy đầu tiên.
+Đăng nhập bằng tài khoản có vai trò `ban-giam-doc`, mở **Tên tổ chức**. Giữ `ORG_NAME` trong `.env`, vì ứng dụng cần nó khi khởi động, và đổi tên ở màn hình này. Đừng sửa `ORG_NAME` sau khi đã cấp giấy đầu tiên.
 
 ## Thêm nguồn dữ liệu của riêng bạn
 

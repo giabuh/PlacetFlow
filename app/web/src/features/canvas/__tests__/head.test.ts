@@ -50,7 +50,7 @@ test('the approval settings offer it first, set it in one step, and show it as c
   let g = plain()
   const props = () => ({ graph: g, node: approval(g), catalog, dataMap: {}, findings: [], userRoles: [], onOps: (ops: never) => { g = applyOps(g, ops) } })
   const page = await mountSfc('features/canvas/forms/ApprovalForm.vue', props())
-  assert.match(page.text, /Trưởng đơn vị của người gửi.*Một nhóm.*Theo dữ liệu khác.*Cần một bước Tra dữ liệu/s)
+  assert.match(page.text, /Trưởng đơn vị của người gửi.*Một nhóm.*Theo một cột của bước Tra dữ liệu.*Cần một bước Tra dữ liệu/s)
   await page.change('i-who-head', true)
   assert.equal(isHead(g, approval(g).props.groupFrom), true)
   const after = await mountSfc('features/canvas/forms/ApprovalForm.vue', props())

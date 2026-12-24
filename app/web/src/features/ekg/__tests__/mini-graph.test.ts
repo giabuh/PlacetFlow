@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The small graph under "Căn cứ chi tiết" (server-rendered strings).
+// The small graph under "Các số liệu khác" (server-rendered strings).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderSfc } from '../../../../dev/render-sfc.mts'

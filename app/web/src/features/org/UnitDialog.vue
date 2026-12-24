@@ -55,7 +55,9 @@ function save() {
     const { unit } = props
     const body: { ten: string; ma?: string; approvers?: string[] } = { ten: form.ten.trim() }
     if (!unit && form.ma.trim()) body.ma = form.ma.trim()
-    if (!locked.value) body.approvers = form.approvers.map((a) => a.id)
+    const now = form.approvers.map((a) => a.id)
+    // Only when changed here: a list as it was read would bring back an approver somebody else has taken off meanwhile.
+    if (!locked.value && (!unit || String(now) !== String(unit.approvers.map((a) => a.id)))) body.approvers = now
     try {
       const made = await (unit ? api<UnitSummary>(`/units/${encodeURIComponent(unit.ma)}`, { method: 'PUT', body }) : api<UnitSummary>('/units', { method: 'POST', body }))
       toast({ title: unit ? `Đã lưu ${body.ten}` : `Đã thêm ${body.ten}` })

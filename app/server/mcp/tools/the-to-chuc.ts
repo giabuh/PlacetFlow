@@ -115,8 +115,8 @@ const toChuc: McpTool<ToChucArgs> = {
       if (a.donVi && !a.chucVu?.trim() && !u.title?.trim()) return no('Người thuộc đơn vị cần có chức vụ (chucVu).', 'thiếu chức vụ', cau)
       const kept = (u.roles ?? []).filter((r) => managed.has(r)) // the server keeps these whatever is sent
       const body: Record<string, unknown> = { firstName: a.ten?.trim() || u.firstName, lastName: a.ho?.trim() || u.lastName, email: a.email?.trim() || u.email,
-        roles: a.vaiTro ? [...new Set([...a.vaiTro, ...kept])] : u.roles ?? [], ...(a.donVi && { unit: a.donVi, title: a.chucVu?.trim() || u.title }) }
-      const lines: WebCardLineInput[] = ([['lastName', 'Họ', u.lastName], ['firstName', 'Tên', u.firstName], ['email', 'Email', u.email], ['roles', 'Vai trò', list(u.roles)], ['unit', 'Đơn vị', u.unit ?? ''], ['title', 'Chức vụ', u.title ?? '']] as Array<[string, string, string | undefined]>)
+        roles: a.vaiTro ? [...new Set([...a.vaiTro, ...kept])] : u.roles ?? [], had: u.roles ?? [], ...(a.donVi && { unit: a.donVi, title: a.chucVu?.trim() || u.title }) }
+      const lines: WebCardLineInput[] = ([['lastName', 'Họ', u.lastName], ['firstName', 'Tên', u.firstName], ['email', 'Email', u.email], ['roles', 'Vai trò', list(u.roles)], ['had', 'Vai trò lúc soạn thẻ này', undefined], ['unit', 'Đơn vị', u.unit ?? ''], ['title', 'Chức vụ', u.title ?? '']] as Array<[string, string, string | undefined]>)
         .filter(([f]) => body[f] !== undefined).map(([field, label, before]) => ({ field, label, before, after: Array.isArray(body[field]) ? list(body[field] as string[]) : body[field] as string }))
       return laid(c, 'to-chuc', 'Sửa người dùng', [...lines, ...note], [{ method: 'PUT', path: pathOf, body }], { cau, ket: 'thẻ' })
     }

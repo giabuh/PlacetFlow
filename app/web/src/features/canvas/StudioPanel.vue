@@ -579,7 +579,7 @@ function download() {
         </div>
       </fieldset>
       <div v-if="tab !== 'history' && tab !== 'guest'" class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-ash pt-4">
-        <UiField v-if="current.active" id="studio-scope" label="Phạm vi">
+        <UiField v-if="current.active" id="studio-scope" label="Đưa phần nào vào sử dụng?">
           <select id="studio-scope" v-model="scope" :disabled="pending" :class="input" @change="tab === 'impact' && inspect()">
             <option value="auto">Đề xuất theo thay đổi</option>
             <option v-for="(name, id) in scopeNames" :key="id" :value="id">{{ name }}</option>

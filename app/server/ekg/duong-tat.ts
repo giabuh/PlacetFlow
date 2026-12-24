@@ -439,7 +439,7 @@ const BGD = 'ban-giam-doc'
 const TRANG_KHAC = {
   admin: { nhan: 'Quản lý quy trình', href: '#/quan-ly' }, users: { nhan: 'Người và đơn vị', href: '#/nguoi-dung' },
   docs: { nhan: 'Văn bản đã cấp', href: '#/van-ban' }, lienThong: { nhan: 'Dữ liệu của phòng', href: '#/lien-thong' },
-  settings: { nhan: 'Tổ chức', href: '#/cai-dat' }, banSao: { nhan: 'Dữ liệu tổ chức', href: '#/ban-sao' }, quyChe: { nhan: 'Quy chế', href: '#/quy-che' },
+  settings: { nhan: 'Tên tổ chức', href: '#/cai-dat' }, banSao: { nhan: 'Dữ liệu tổ chức', href: '#/ban-sao' }, quyChe: { nhan: 'Quy chế', href: '#/quy-che' },
   apps: { nhan: 'Trang chính', href: '#/' }, registers: { nhan: 'Sổ dữ liệu', href: '#/so-du-lieu' }, ...TRANG,
 }
 // What else decides an answer: whether the asker heads a unit, and the name of theirs.
@@ -464,7 +464,7 @@ const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?
     text: `Để nối dữ liệu của một phòng vào hệ thống:${dong(['Mở Dữ liệu tổ chức › Dữ liệu của phòng (trưởng đơn vị và quản trị)', 'Bấm Tải tệp lên và chọn tệp Excel hoặc CSV', 'Xem lại điều hệ thống hiểu về từng cột, rồi bấm Đúng rồi, lưu dữ liệu này'], '')}` },
   { khi: (t) => co(t, 'ten cong ty', 'ten to chuc', 'doi ten', 'tu ngu', 'goi nganh', 'cai dat', 'cai goi'),
     quyen: [BGD, HT], ai: 'Ban Giám đốc hoặc Quản trị hệ thống', trang: ['settings'],
-    text: `Trong trang Tổ chức:${dong(['Đổi tên tổ chức, số điện thoại và cách gọi, rồi bấm Lưu', 'Thiết lập từ tệp: tạo đơn vị và nhân viên cùng lúc từ bảng Excel, làm theo 4 bước. Phần này chỉ hiện khi tài khoản có cả ba vai trò Ban Giám đốc, Quản trị quy trình và Quản trị hệ thống'], '')}` },
+    text: `Trong trang Tên tổ chức:${dong(['Đổi tên tổ chức, số điện thoại và cách gọi, rồi bấm Lưu', 'Thiết lập từ tệp: tạo đơn vị và nhân viên cùng lúc từ bảng Excel, làm theo 4 bước. Phần này chỉ hiện khi tài khoản có cả ba vai trò Ban Giám đốc, Quản trị quy trình và Quản trị hệ thống'], '')}` },
   { khi: (t) => co(t, 'quy che'), quyen: [BGD, QT], ai: 'Ban Giám đốc hoặc Quản trị quy trình', trang: ['quyChe'],
     text: `Để đưa quy chế lên:${dong(['Mở Quản lý quy trình › Quy chế, bấm Đăng quy chế', 'Hệ thống tách quy chế thành các Điều và cho thấy điều nào đã có quy tắc trong quy trình, bản mới ảnh hưởng quy trình nào'], '')}` },
   { khi: (t) => co(t, 'do thi', 'ban sao so'), quyen: [BGD, QT], ai: 'Ban Giám đốc hoặc Quản trị quy trình', trang: ['banSao'],

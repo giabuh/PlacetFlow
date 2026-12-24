@@ -415,6 +415,19 @@ test('managed unit roles are never added or removed', async (t) => {
   assert.deepEqual(c.json().roles, ['nhan-vien'])
 })
 
+// The administrator took her off as approver while her panel was open: the unit has no role any more, so nothing else stops the old copy.
+test('a panel opened before somebody else changed the roles changes only what was changed in it', async (t) => {
+  const h = await harness(t, { users: [{ id: U1, username: 'a', roles: ['nhan-vien'] }] })
+  const maps = () => h.calls.filter((c) => c.path === `/users/${U1}/role-mappings/realm` && c.method !== 'GET').map((c) => [c.method, (c.body as KeycloakRole[]).map((r) => r.name)])
+  const stale = await h.call('PUT', `/api/users/${U1}`, { ...EDIT, roles: ['nhan-vien', 'truong-x'], had: ['nhan-vien', 'truong-x'] })
+  assert.equal(stale.statusCode, 200)
+  assert.deepEqual(stale.json().roles, ['nhan-vien'])
+  assert.deepEqual(maps(), [], 'the role taken away meanwhile is not given back')
+  const other = await h.call('PUT', `/api/users/${U1}`, { ...EDIT, roles: ['ban-giam-doc'], had: [] })
+  assert.deepEqual(other.json().roles.sort(), ['ban-giam-doc', 'nhan-vien'], 'a role given meanwhile is not taken away')
+  assert.deepEqual(maps(), [['POST', ['ban-giam-doc']]])
+})
+
 test('roles of locked units stay assignable', async (t) => {
   const h = await harness(t, { units: [{ ma_dv: 'hanh-chinh', nhom_truong: 'ban-giam-doc' }], users: [{ id: U1, username: 'a' }] })
   await h.call('PUT', `/api/users/${U1}`, { ...EDIT, roles: ['ban-giam-doc'] })

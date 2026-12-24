@@ -8,7 +8,7 @@ API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route 
 - **Địa chỉ:** mọi lời gọi đi qua cổng APISIX `http://<máy chủ>:9080`. Cổng của ứng dụng không mở ra ngoài.
 - **Xác thực:** route `/api/*` cần `Authorization: Bearer <access token>` do Keycloak realm `placetflow` cấp (client `placetflow-web`). Thiếu hoặc sai token: `401`. Token của cửa MCP (`azp` = `placetflow-mcp`) bị từ chối với `403 Token của cửa MCP không dùng được ở đây`, cả khi cửa MCP tắt. `/public/*`, `/v/:id`, `/dich-vu`, `/dich-vu/:ma`, `/phieu/:maXem`, `/man-hinh` và `/healthz` không cần đăng nhập; `/noi-bo/chat/lenh` chỉ Mattermost gọi, kiểm bằng token của lệnh.
 - **Lỗi:** JSON `{ "message": "..." }` bằng tiếng Việt, viết cho người dùng đọc. Lỗi `5xx` không lộ chi tiết bên trong (`Lỗi hệ thống, vui lòng thử lại`). Trình soạn quy trình trả thêm `findings` khi sơ đồ có lỗi. Bước duyệt đòi passkey mà token chưa đủ trả `401 { code: "CAN_XAC_THUC_PASSKEY", message: "Bước này cần xác nhận bằng vân tay / Face ID." }` (trường `code` chỉ có ở lỗi này và ở `400` mã `NGUON_KHAC` khi cài plugin); giao diện xác thực lại rồi gửi lại.
-- **Từ ngữ:** thông điệp dùng từ ngữ của tổ chức (đặt ở **Tổ chức**), nên "hồ sơ", "quy trình", "văn bản" có thể đổi tên.
+- **Từ ngữ:** thông điệp dùng từ ngữ của tổ chức (đặt ở **Tên tổ chức**), nên "hồ sơ", "quy trình", "văn bản" có thể đổi tên.
 - **Giới hạn tần suất:** các route gọi AI 10 lần/phút (`aiLimit` trong `index.ts`); `/public/verify/:id` và `/public/to-chuc` 30 lần/phút theo địa chỉ IP; trình soạn quy trình và gợi ý quy trình có giới hạn riêng theo tài khoản (`limitOf` trong `canvas/routes.ts`, `TRY_LIMIT`, `SUGGEST_LIMIT`). Vượt giới hạn: `429`.
 - **Vai trò** ghi theo mã trong Keycloak: `quan-tri-quy-trinh` (người vận hành quy trình), `quan-tri-he-thong` (quản trị hệ thống), `ban-giam-doc` (lãnh đạo). "Nhóm duyệt" là vai trò được giao một bước duyệt trong BPMN (`candidateGroups`).
 
@@ -255,7 +255,7 @@ Hợp đồng cho người viết plugin: [`docs/schema/plugin-api.openapi.yaml`
 | `PUT /api/role-admin/:ma` | `quan-tri-he-thong` | `{ ten, phong_ban }` | Vai trò sau khi sửa |
 | `GET /api/users` | `quan-tri-he-thong` | `?q=&page=&unit=&role=&state=` | Tài khoản, vai trò, trạng thái. `q` không cần dấu; `unit` rỗng là người chưa thuộc đơn vị nào; `state` là `locked` hoặc `admin` (người giữ vai trò quản trị) |
 | `POST /api/users` | `quan-tri-he-thong` | Tài khoản, họ tên, email, vai trò, đơn vị, chức danh | Tài khoản mới (Keycloak và danh bạ cán bộ) |
-| `PUT /api/users/:id` | `quan-tri-he-thong` | Họ tên, email, vai trò, đơn vị, chức danh | Tài khoản sau khi sửa. `400` tự bỏ vai trò quản trị của chính mình |
+| `PUT /api/users/:id` | `quan-tri-he-thong` | Họ tên, email, vai trò, đơn vị, chức danh; `had` là các vai trò lúc đọc, khi có thì chỉ phần khác biệt được ghi | Tài khoản sau khi sửa. `400` tự bỏ vai trò quản trị của chính mình |
 | `POST /api/users/:id/enabled` | `quan-tri-he-thong` | `{ enabled, force? }` | Khóa hoặc mở tài khoản. Khóa người đang là người duyệt của đơn vị hoặc còn việc mở: `409 { code: 'DANG_DUYET', message, units: [{ id, name }], openTasks }` và không đổi gì (`openTasks` là `null` khi chưa đếm được; `openTasksMore: true` khi đếm chạm mức 100 của một truy vấn, tức là còn nhiều hơn); gửi lại với `force: true` để khóa luôn. Mở khóa không kiểm tra. `400` tự khóa mình |
 | `POST /api/users/:id/password` | `quan-tri-he-thong` | `{ password? }` | Đặt lại mật khẩu tạm (không ghi mật khẩu vào nhật ký). Không gửi `password` thì hệ thống tạo và trả `password` một lần |
 

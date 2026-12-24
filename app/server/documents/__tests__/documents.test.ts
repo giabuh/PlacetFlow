@@ -91,7 +91,7 @@ test('footerText puts the anchor in the QR link only, and prints it on its own l
     qrUrl: 'http://h/v/abc?moc=7.' + 'cd'.repeat(16),
     url: 'http://h/v/abc',
     code: 'Mã văn bản: abc',
-    anchor: 'Mốc sổ ghi: #7 · ' + 'cd'.repeat(16),
+    anchor: 'Dấu kiểm tra: #7 · ' + 'cd'.repeat(16),
   })
   const bare = footerText('abc', null, 'http://h')
   assert.equal(bare.anchor, null)
@@ -100,7 +100,7 @@ test('footerText puts the anchor in the QR link only, and prints it on its own l
 })
 
 test('footerText prints the empty ledger anchor too', () => {
-  assert.equal(footerText('abc', { seq: 0, hash: '0'.repeat(64) }, 'http://h').anchor, 'Mốc sổ ghi: #0 · ' + '0'.repeat(32))
+  assert.equal(footerText('abc', { seq: 0, hash: '0'.repeat(64) }, 'http://h').anchor, 'Dấu kiểm tra: #0 · ' + '0'.repeat(32))
 })
 
 const record = {
@@ -223,8 +223,8 @@ test('the approval slip names the requester, their unit and the approvers, and n
 })
 
 test('the record prints why it was approved although a rule failed', { skip }, async () => {
-  assert.match(await paperText({ exception: 'Máy cũ hỏng, cần gấp' }), /Lý do duyệt ngoại lệ: Máy cũ hỏng, cần gấp Ngày cấp:/)
-  assert.doesNotMatch(await paperText({}), /ngoại lệ/)
+  assert.match(await paperText({ exception: 'Máy cũ hỏng, cần gấp' }), /Lý do vẫn duyệt: Máy cũ hỏng, cần gấp Ngày cấp:/)
+  assert.doesNotMatch(await paperText({}), /vẫn duyệt/)
 })
 
 test('the letter is signed with a name and a position; a long position goes on under it', { skip }, async () => {

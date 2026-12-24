@@ -1,9 +1,9 @@
 -- SPDX-License-Identifier: Apache-2.0
--- The one settings row: no seed, at most one row, written and read only by the BFF.
+-- The one settings row: the demo seeds a telephone number and nothing else, at most one row, written and read only by the BFF.
 BEGIN;
 SET LOCAL ROLE app_service;
 DO $$ BEGIN
-  ASSERT NOT EXISTS (SELECT 1 FROM api.cau_hinh), 'no seed row: nothing must be configured before first use';
+  ASSERT (SELECT dien_thoai IS NOT NULL AND ten_to_chuc IS NULL AND cap_nhat_luc IS NULL FROM api.cau_hinh), 'the demo has a telephone number, and no name or save that would hide ORG_NAME';
   INSERT INTO api.cau_hinh (id, ten_to_chuc, thuat_ngu) VALUES (true, 'A', '{"hoSo": "phiếu"}')
     ON CONFLICT (id) DO UPDATE SET ten_to_chuc = excluded.ten_to_chuc;
   INSERT INTO api.cau_hinh (id, ten_to_chuc) VALUES (true, 'B')

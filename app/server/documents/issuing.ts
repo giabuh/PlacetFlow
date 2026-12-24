@@ -25,7 +25,7 @@ import type { DocumentTrailRow, IssueRuleCheck, LedgerAnchor, ReissueFieldsRespo
 
 const systemError = (terms: Partial<Terms>): string => `Lỗi hệ thống khi cấp ${t(terms, 'vanBan')}, vui lòng duyệt lại`
 const QUOTA_ERROR = 'Sinh viên đã có một giấy loại này còn hiệu lực trong học kỳ (tối đa 1 giấy mỗi học kỳ). ' +
-  'Hãy từ chối, hoặc ghi lý do duyệt ngoại lệ rồi duyệt lại.'
+  'Hãy từ chối, hoặc ghi vì sao vẫn duyệt rồi duyệt lại.'
 const budgetError = (terms: Partial<Terms>): string => `Định mức còn lại của ${t(terms, 'donVi')} không còn đủ (vừa có ${t(terms, 'deNghi')} khác được duyệt). ` +
   `${T(terms, 'hoSo')} tự động chuyển lên cấp duyệt cao hơn để phê duyệt vượt khung.`
 const enc = encodeURIComponent
@@ -41,7 +41,7 @@ const printable = async (svc: string, definitionId: string, props: FormProperty[
 // Approving an ineligible request needs a written exception.
 export function ruleBlock(rule: IssueRuleCheck, exceptionNote: string): string | null {
   if (rule.ok || exceptionNote) return null
-  return `Không còn đủ điều kiện: ${rule.reasons.join('; ')}. Muốn cấp vẫn phải ghi lý do duyệt ngoại lệ.`
+  return `Không còn đủ điều kiện: ${rule.reasons.join('; ')}. Muốn vẫn cấp, hãy ghi vì sao vẫn duyệt.`
 }
 
 // issue_document raises 'quota: …' or 'dinh-muc: …'; gw keeps the PostgREST body in err.detail.

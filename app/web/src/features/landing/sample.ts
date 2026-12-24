@@ -17,6 +17,7 @@ const REPO = 'https://github.com/giabuh/PlacetFlow'
 export const TEXT = {
   follow: 'Xem từng bước',
   tryIt: 'Thử với tài khoản mẫu',
+  example: 'Ví dụ minh họa',
   examples: 'Chọn một ví dụ',
   stepsTitle: 'Một đề nghị đi qua những ai',
   stepsLead: 'Ví dụ thứ nhất ở trên, từ lúc gửi đến lúc người ngoài kiểm tra được.',

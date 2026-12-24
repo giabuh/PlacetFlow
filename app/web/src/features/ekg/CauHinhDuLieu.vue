@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Dữ liệu tổ chức › Cấu hình, for the system administrator: the sources and what they mean, where changes are sent, and three things to look
+<!-- Dữ liệu tổ chức › Cấu hình dữ liệu, for the system administrator: the sources and what they mean, where changes are sent, and three things to look
      up now and then (do the budgets agree, how the departments' data overlap, the dictionary). -->
 <script setup lang="ts">
 import { computed, inject, onMounted, ref, watch } from 'vue'

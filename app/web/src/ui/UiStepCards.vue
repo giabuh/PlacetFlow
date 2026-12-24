@@ -61,7 +61,7 @@ const rows = computed(() => props.steps.map((step, i) => {
         <p class="font-semibold" :class="r.ahead ? 'text-steel' : 'text-charcoal'">{{ r.step.name }}</p>
         <p class="text-small text-fog"><span :class="!r.ahead && ['font-semibold', TEXT[r.tone]]">{{ r.said }}</span><template v-if="r.who"> · {{ r.who }}</template></p>
         <p v-if="r.step.state === 'done' && r.step.comment" class="mt-1 text-body text-charcoal">“{{ r.step.comment }}”</p>
-        <p v-if="r.step.state === 'done' && r.step.exception" class="mt-1 text-body text-charcoal">Duyệt ngoại lệ vì: “{{ r.step.exception }}”</p>
+        <p v-if="r.step.state === 'done' && r.step.exception" class="mt-1 text-body text-charcoal">Vẫn duyệt vì: “{{ r.step.exception }}”</p>
       </div>
     </li>
   </ol>

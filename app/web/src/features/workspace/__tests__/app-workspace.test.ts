@@ -100,7 +100,7 @@ test('whoever decided reads their words again, opens the paper and knows the sup
     steps: [{ id: 's', name: 'Duyệt', state: 'done', decision: 'duyet', byName: 'Bạn', at: '2026-12-01T00:00:00Z', comment: 'Mua loại rẻ hơn', exception: 'Máy cũ hỏng' }] }
   const read: string[] = []
   const { m } = await open('#/ung-dung/nhap-kho/ho-so/mau-1', { '/workspaces/nhap-kho/records/mau-1': () => record, '/documents/d-1/pdf': () => { read.push('pdf'); return { type: 'text/plain' } } })
-  for (const words of ['“Mua loại rẻ hơn”', 'Duyệt ngoại lệ vì: “Máy cũ hỏng”', 'Xem văn bản', 'Công ty An Phát (9900100003)']) assert.ok(m.text.includes(words), words)
+  for (const words of ['“Mua loại rẻ hơn”', 'Vẫn duyệt vì: “Máy cũ hỏng”', 'Xem văn bản', 'Công ty An Phát (9900100003)']) assert.ok(m.text.includes(words), words)
   m.unmount()
   const none = await open('#/ung-dung/nhap-kho/ho-so/mau-1', { '/workspaces/nhap-kho/records/mau-1': () => ({ ...record, paper: undefined }) })
   assert.equal(none.m.el('open-paper'), null)
