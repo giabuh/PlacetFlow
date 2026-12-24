@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { SOURCES } from '../../../test/support/test-sources.ts'
 import type { CanvasGraph, StaffNode } from '../../canvas/types.ts'
-import { buildApp, compareApp, readApp, reviewApp, selectApp, type AppDraft, type Env } from '../generic.ts'
+import { buildApp, compareApp, differsOf, readApp, reviewApp, selectApp, type AppDraft, type Env } from '../generic.ts'
 import { instantiate } from '../solution.ts'
 import { templates } from '../templates.ts'
 import type { RecordLink } from '../workspace.ts'
@@ -60,14 +60,21 @@ test('a draft that is malformed or of another kind is refused before anything is
   assert.deepEqual(Object.keys(readApp({ ...draft, owner: 'someone' })).sort(), ['graph', 'kind', 'slug', 'version'])
 })
 
-test('a first release carries the advice of the Canvas, and a later one only what it adds', () => {
+test('a release says only what it adds, and no advice about approvers where nobody approves', () => {
   const approved = readApp({ kind: 'app', slug: 'muon-thiet-bi', version: '1.0.0', graph: branching() })
-  const first = reviewApp(approved, null, env())
-  assert.equal(first.blocked, false)
-  assert.ok(brief(first).includes('warning no-screening'))
+  assert.equal(reviewApp(approved, null, env()).blocked, false)
   assert.deepEqual(reviewApp(approved, approved, env()), { findings: [], blocked: false })
   // Nobody approves here, so advice about approvers would be untrue.
   assert.deepEqual(reviewApp(receiving(), null, env()), { findings: [], blocked: false })
+})
+
+test('a release says in a few words what it changed', () => {
+  const before = receiving(), after = structuredClone(before)
+  assert.equal(differsOf(null, before), null)
+  assert.deepEqual(differsOf(before, after), [])
+  staff(after.graph, 'stage1').name = 'Đếm hàng'
+  after.graph.process.name = 'Nhập hàng'
+  assert.deepEqual(differsOf(before, after), ['đổi tên', 'đổi “Đếm hàng”'])
 })
 
 test('what follows the workflow is told apart from what the administrator kept', () => {

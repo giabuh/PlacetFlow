@@ -411,9 +411,9 @@ const TRANG_KHAC = {
   apps: { nhan: 'Trang chính', href: '#/' }, ...TRANG,
 }
 const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?: string; trang: Array<keyof typeof TRANG_KHAC>; text: string }> = [
-  { khi: (t) => co(t, 'quy trinh', 'luong duyet') && co(t, 'them', 'tao', 'moi', 'khung ve', 'ban ve', 'sua', 'thiet ke', 'doi', 'trien khai') && !HO_SO.some((w) => t.includes(w)),
+  { khi: (t) => co(t, 'quy trinh', 'luong duyet') && co(t, 'them', 'tao', 'moi', 'khung ve', 'ban ve', 'sua', 'thiet ke', 'doi', 'trien khai', 'dua vao su dung') && !HO_SO.some((w) => t.includes(w)),
     quyen: [QT], ai: 'Quản trị quy trình', trang: ['admin'],
-    text: `Để thêm hoặc sửa quy trình:${dong(['Mở Quản lý quy trình', 'Bấm Tạo quy trình để mở khung vẽ, hoặc Mở ở một quy trình có sẵn để sửa', 'Kéo các khối biểu mẫu, bước duyệt, luật; khung vẽ báo ngay chỗ còn thiếu', 'Hết lỗi thì bấm Triển khai. Bấm Tác động trước để xem thay đổi chạm những hồ sơ nào'], '')}` },
+    text: `Để thêm hoặc sửa quy trình:${dong(['Mở Quản lý quy trình', 'Bấm Tạo quy trình để mở khung vẽ, hoặc bấm tên một quy trình có sẵn để sửa', 'Kéo các khối biểu mẫu, bước duyệt, luật; khung vẽ báo ngay chỗ còn thiếu', 'Hết lỗi thì bấm Đưa vào sử dụng, đọc lại các thay đổi rồi xác nhận'], '')}` },
   { khi: (t) => co(t, 'huy', 'rut', 'rut lai', 'thu hoi') && HO_SO.some((w) => t.includes(w)), trang: ['mine'],
     text: 'Mở đề nghị ở Đề nghị của tôi, bấm Theo dõi rồi bấm Rút lại đề nghị. Nút này có khi chưa ai xử lý đề nghị. Đã có người xử lý thì nhờ người đang giữ trả lại hoặc từ chối.' },
   { khi: (t) => co(t, 'nguoi dung', 'tai khoan', 'phan quyen', 'cap quyen', 'vai tro', 'nhan vien moi'),

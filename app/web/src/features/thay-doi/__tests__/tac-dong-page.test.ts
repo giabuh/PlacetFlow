@@ -14,12 +14,14 @@ test('a version comparison: steps, rules, clauses, running work and units', asyn
   assert.equal(html.match(/aria-live/g)!.length, 1)
   assert.match(html, />Đổi</)
   assert.match(html, /Tên: Trưởng phòng xem xét → Trưởng phòng duyệt/)
-  assert.match(html, /Theo dữ liệu: cb_nhom_truong_don_vi/)
+  assert.match(html, /Trước:<\/span> Trưởng phòng Marketing duyệt\./)
+  assert.ok(html.indexOf('Trưởng đơn vị của người gửi duyệt.') < html.indexOf('Chi tiết'), 'the sentences come before the tables')
+  assert.doesNotMatch(html, /cb_|nguong_|soTien/)
   assert.match(html, />Cần xem lại</)
   assert.match(html, />Mất chỗ thực thi</)
   assert.match(html, /Phòng Marketing/)
-  assert.match(html, /Còn thay đổi khác/)
-  assert.match(html, /Mở khung vẽ/)
+  assert.doesNotMatch(html, /Còn thay đổi khác/, 'the sentences list it')
+  assert.match(html, /Mở quy trình</)
   assert.match(html, /Mở Quy chế/)
 })
 
@@ -27,7 +29,13 @@ test('a stale draft and a cut-short answer show their alerts; no canvas link unl
   const html = await impact(F.thayDoiCompare('admin', 'mua-sam', { draft: { baseVersion: 1, graph: { format: 'placetflow-canvas/1' } }, limited: true }))
   assert.match(html, /Bản nháp dựa trên phiên bản 1, đã có phiên bản 2/)
   assert.match(html, /chỉ tính một phần/)
-  assert.doesNotMatch(html, /Mở khung vẽ/)
+  assert.doesNotMatch(html, /Mở quy trình</)
+})
+
+test('a version the canvas cannot read still says that something else changed, with no sentences', async () => {
+  const html = await impact({ ...F.thayDoiCompare('admin', 'mua-sam', { tu: '1', den: '2' }), cau: null })
+  assert.match(html, /Còn thay đổi khác/)
+  assert.doesNotMatch(html, /Trưởng phòng Marketing duyệt\./)
 })
 
 test('no result: only the empty announcing region', async () => {

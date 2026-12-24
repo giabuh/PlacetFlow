@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Quy chế (spec 4, C5): the internal regulations, split into Điều; each Điều with the rules and steps that enforce it, a
-     person confirming every link; the Điều nobody enforces; and "Đăng phiên bản mới", which ends on the comparison with
-     the processes the change affects. The leadership sees the same page read-only. -->
+     person confirming every link; the Điều nobody enforces; and "Đăng phiên bản mới", which shows the split and the comparison, with
+     the processes the change affects, before anything is published. The leadership sees the same page read-only. -->
 <script setup lang="ts">
 import { ref, computed, inject, nextTick, watch, onMounted, onBeforeUnmount, type PropType } from 'vue'
-import type { QuyCheDetailResponse, QuyCheLienKetListResponse, QuyCheLinkView, QuyCheListResponse, QuyCheSaveResponse, QuyCheSoSanhResponse, QuyCheUngVienResponse } from '../../../../server/ekg/types.ts'
+import type { QuyCheDetailResponse, QuyCheLienKetListResponse, QuyCheLinkView, QuyCheListResponse, QuyCheSaveResponse, QuyCheSoSanhResponse, QuyCheUngVienResponse, QuyCheXemTruocResponse } from '../../../../server/ekg/types.ts'
 import type { AdminProcessesResponse } from '../../../../server/workflow/types.ts'
 import type { UploadFileResponse } from '../../../../server/requests/types.ts'
 import { api } from '../../core/api.ts'
@@ -21,8 +21,10 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiField from '../../ui/UiField.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiSelect from '../../ui/UiSelect.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
 import MoPhong from './MoPhong.vue'
-import { linkChip, statusLabel, statusTone, compareLine, changedOf, keptCount, unenforcedText, shownLinks, needsConfirm, registerBody, registerGap } from './quy-che.ts'
+import QuyCheChanges from './QuyCheChanges.vue'
+import { linkChip, changedOf, keptCount, unenforcedText, shownLinks, needsConfirm, registerBody, registerGap } from './quy-che.ts'
 
 type RegisterForm = { ten: string; ma: string; text: string; file: File | null }
 type AddingState = { ref: string; processes: AdminProcessesResponse; quyTrinh: string; candidates: QuyCheUngVienResponse['items']; id: string }
@@ -43,8 +45,8 @@ const error = ref('')
 // One persistent polite region says what an action did; the heading of the new view takes the focus (as HoiDap.vue does).
 const say = ref('')
 const head = ref<HTMLElement | null>(null)
-const headText = computed(() => (compare.value ? `${policy.value!.ten}: phiên bản ${compare.value.tu} sang ${compare.value.den}` : policy.value ? `${policy.value.ten}, phiên bản ${policy.value.phienBan}` : form.value ? 'Đăng quy chế' : 'Quy chế nội bộ'))
-const focusHead = async () => { await nextTick(); head.value?.focus() }
+const headText = computed(() => (draft.value ? `Xem trước phiên bản ${draft.value.phienBan}` : form.value ? 'Đăng quy chế' : compare.value ? `${policy.value!.ten}: phiên bản ${compare.value.tu} sang ${compare.value.den}` : policy.value ? `${policy.value.ten}, phiên bản ${policy.value.phienBan}` : 'Quy chế nội bộ'))
+const focusHead = async () => { await nextTick(); head.value?.focus?.() }
 const idOf = (ref_: string) => `qc-links-${String(ref_).replace(/\W/g, '_')}`
 const focusLinks = async (ref_: string) => { await nextTick(); document.getElementById(idOf(ref_))?.focus() }
 
@@ -52,13 +54,15 @@ const listColumns = [
   { key: 'ten', label: 'Quy chế', primary: true },
   { key: 'phienBan', label: 'Phiên bản' },
   { key: 'soDieu', label: 'Số điều' },
-  { key: 'chuaThucThi', label: 'Chưa có luật thực thi' },
+  { key: 'chuaThucThi', label: 'Chưa được thực thi' },
   { key: 'at', label: 'Cập nhật' },
   { key: 'actions', label: 'Thao tác', actions: true },
 ]
 
+const listError = ref('') // never shown as an empty list
 async function loadList() {
-  try { items.value = (await api<QuyCheListResponse>('/quy-che')).items } catch (e) { error.value = (e as Error).message; items.value = [] }
+  listError.value = ''
+  try { items.value = (await api<QuyCheListResponse>('/quy-che')).items } catch (e) { listError.value = (e as Error).message || 'Lỗi không rõ' }
 }
 const versionOptions = computed(() => (policy.value?.phienBans ?? []).map((n) => ({ value: n, label: `Phiên bản ${n}` })))
 const processOptions = computed(() => [{ value: '', label: `Chọn ${t('quyTrinh')}`, disabled: true }, ...(adding.value?.processes ?? []).map((p) => ({ value: p.key, label: p.name || p.key }))])
@@ -75,7 +79,7 @@ const open = (ma: string, phienBan?: number | string, focus = true) => run('Đan
   } catch (e) { error.value = (e as Error).message; return }
   if (focus) { say.value = `Đã mở ${policy.value.ten}, phiên bản ${policy.value.phienBan}`; await focusHead() }
 })
-const back = async () => { policy.value = null; compare.value = null; form.value = null; loadList(); say.value = 'Đã về danh sách quy chế'; await focusHead() }
+const back = async () => { policy.value = null; compare.value = null; form.value = null; draft.value = null; loadList(); say.value = 'Đã về danh sách quy chế'; await focusHead() }
 onMounted(() => { if (!policy.value) loadList() })
 // The top bar's "Làm mới": the open regulation, else the list.
 watch(inject(RELOAD)!, () => (policy.value ? open(policy.value.ma, policy.value.phienBan, false) : loadList()))
@@ -93,25 +97,37 @@ const latest = computed(() => policy.value && policy.value.phienBan === Math.max
 // --- register a regulation or a new version ---
 const form = ref<RegisterForm | null>(null) // { ten, ma, text, file }
 const formError = ref('')
-const openForm = async () => { form.value = { ten: policy.value?.ten ?? '', ma: policy.value?.ma ?? '', text: '', file: null }; formError.value = ''; await focusHead() }
+const openForm = async () => { form.value = { ten: policy.value?.ten ?? '', ma: policy.value?.ma ?? '', text: '', file: null }; formError.value = ''; draft.value = null; await focusHead() }
 const gap = computed(() => (form.value ? registerGap({ ten: form.value.ten, text: form.value.text, hasFile: !!form.value.file }) : ''))
-const pick = (event: Event) => { form.value!.file = (event.target as HTMLInputElement).files![0] ?? null }
+const pick = (event: Event) => { form.value!.file = (event.target as HTMLInputElement).files![0] ?? null; uploaded = undefined }
+// What the text would become. The file goes up once, for the look and for the publication after it.
+const draft = ref<QuyCheXemTruocResponse | null>(null)
+let uploaded: string | undefined
+const lost = computed(() => (draft.value?.soSanh ?? []).filter((d) => d.status === 'bo'))
+const unchanged = computed(() => !!draft.value?.soSanh && !changedOf(draft.value.soSanh).length)
+const look = () => run('Đang đọc…', async () => {
+  formError.value = ''
+  try {
+    const { file } = form.value!
+    if (file) uploaded ??= (await api<UploadFileResponse>('/files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } })).key
+    const found = await api<QuyCheXemTruocResponse>('/quy-che/xem-truoc', { method: 'POST', body: registerBody({ ...form.value!, fileKey: file ? uploaded : undefined }) })
+    if (!alive) return
+    draft.value = found
+  } catch (e) { formError.value = (e as Error).message; return }
+  say.value = `Tách được ${draft.value.dieu.length} điều`
+  await focusHead()
+})
+const editAgain = async () => { draft.value = null; formError.value = ''; await focusHead() }
 
 const send = () => run('Đang đăng…', async () => {
   formError.value = ''
   try {
-    let fileKey: string | undefined
-    if (form.value!.file) {
-      const file = form.value!.file
-      fileKey = (await api<UploadFileResponse>('/files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } })).key
-    }
-    const done = await api<QuyCheSaveResponse>('/quy-che', { method: 'POST', body: registerBody({ ...form.value!, fileKey }) })
+    const done = await api<QuyCheSaveResponse>('/quy-che', { method: 'POST', body: registerBody({ ...form.value!, fileKey: form.value!.file ? uploaded : undefined }) })
     if (!alive) return
-    form.value = null
+    form.value = draft.value = null
     if (!done.moi) toast({ title: 'Nội dung không đổi so với phiên bản mới nhất' })
     await open(done.ma)
-    if (done.moi && done.soSanh) await showCompare(done.phienBan - 1)
-    else if (done.moi) { toast({ title: `Đã đăng phiên bản ${done.phienBan}` }); say.value = `Đã đăng phiên bản ${done.phienBan}` }
+    if (done.moi) { toast({ title: `Đã đăng phiên bản ${done.phienBan}` }); say.value = `Đã đăng phiên bản ${done.phienBan}` }
   } catch (e) {
     formError.value = (e as Error).message
   }
@@ -125,10 +141,10 @@ const sendLink = (ref_: string, l: QuyCheLinkView, trangThai: string) => run('Đ
     await api(`/quy-che/${encodeURIComponent(policy.value!.ma)}/lien-ket`, { method: 'POST', body: { ref: ref_, loai: l.loai, quyTrinh: l.quyTrinh, dich: l.dich, trangThai } })
   } catch (e) { fail(e); return }
   await reload()
-  say.value = trangThai === 'dong-y' ? `Đã xác nhận liên kết của ${ref_}` : `Đã từ chối liên kết của ${ref_}`
+  say.value = trangThai === 'dong-y' ? `Đã xác nhận liên kết của ${ref_}` : l.trangThai === 'dong-y' ? `Đã gỡ liên kết của ${ref_}` : `Đã từ chối liên kết của ${ref_}`
   await focusLinks(ref_)
 })
-const NO_PROPOSAL = 'Chưa tìm được dòng luật hay bước nào khớp với Điều này'
+const NO_PROPOSAL = 'Chưa tìm được quy tắc hay bước nào khớp với Điều này'
 const propose = (ref_: string) => run('Đang đề xuất…', async () => {
   let found: QuyCheLienKetListResponse
   try {
@@ -178,7 +194,7 @@ const confirmAdd = () => run('Đang lưu…', async () => {
   say.value = `Đã thêm liên kết cho ${ref_}`
   await focusLinks(ref_)
 })
-const titleOf = (d: QuyCheDetailResponse['dieu'][number]) => (d.tieuDe ? `${d.ref}. ${d.tieuDe}` : d.ref)
+const titleOf = (d: { ref: string; tieuDe: string }) => (d.tieuDe ? `${d.ref}. ${d.tieuDe}` : d.ref)
 </script>
 
 <template>
@@ -187,9 +203,37 @@ const titleOf = (d: QuyCheDetailResponse['dieu'][number]) => (d.tieuDe ? `${d.re
     <p class="sr-only" role="status" aria-live="polite">{{ say }}</p>
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
 
+    <!-- what the text would become, before it is published -->
+    <template v-if="draft">
+      <UiPanel :title="draft.soSanh ? `Xem trước phiên bản ${draft.phienBan} của ${draft.ten}` : `Xem trước: ${draft.ten}`"
+        :description="draft.soSanh ? `${changedOf(draft.soSanh).length} điều thay đổi, ${keptCount(draft.soSanh)} điều giữ nguyên so với phiên bản ${draft.phienBan - 1}. Chưa đăng gì.` : `Tách được ${draft.dieu.length} điều. Chưa đăng gì.`">
+        <div class="flex flex-col gap-4">
+          <UiAlert v-if="formError" tone="error">{{ formError }}</UiAlert>
+          <UiAlert v-if="lost.length" tone="error">{{ lost.length }} điều đang có sẽ bị bỏ: {{ lost.map((d) => d.ref).join(', ') }}. Nếu bạn chỉ dán phần sửa, hãy sửa lại và dán đầy đủ nội dung.</UiAlert>
+          <UiAlert v-if="unchanged">Nội dung giống hệt phiên bản đang dùng nên không có gì để đăng.</UiAlert>
+          <QuyCheChanges v-if="draft.soSanh && !unchanged" :changes="changedOf(draft.soSanh)" />
+          <component :is="draft.soSanh ? UiDisclosure : 'div'" v-bind="draft.soSanh ? { summary: `Toàn bộ ${draft.dieu.length} điều đã tách` } : {}">
+            <ol class="divide-y divide-ash">
+              <li v-for="d in draft.dieu" :key="d.ref" class="py-2.5">
+                <p class="font-medium wrap-anywhere">{{ titleOf(d) }}</p>
+                <p v-if="d.noiDung" class="line-clamp-3 text-small text-slate wrap-anywhere">{{ d.noiDung }}</p>
+              </li>
+            </ol>
+          </component>
+        </div>
+        <template #footer>
+          <span />
+          <div class="flex flex-wrap gap-2">
+            <UiButton :disabled="!!busy" @click="editAgain">Sửa lại</UiButton>
+            <UiButton variant="primary" :disabled="unchanged || !!busy" @click="send">Đăng phiên bản {{ draft.phienBan }}</UiButton>
+          </div>
+        </template>
+      </UiPanel>
+    </template>
+
     <!-- the registration form, for a first regulation or a new version -->
-    <UiPanel v-if="form" :title="policy ? `Đăng phiên bản mới của ${policy.ten}` : 'Đăng quy chế'"
-      description="Dán nội dung hoặc chọn tệp PDF có chữ. Hệ thống tách theo Điều; chưa có liên kết nào được áp dụng khi bạn chưa xác nhận.">
+    <UiPanel v-else-if="form" :title="policy ? `Đăng phiên bản mới của ${policy.ten}` : 'Đăng quy chế'"
+      description="Dán nội dung hoặc chọn tệp PDF có chữ. Hệ thống tách theo Điều cho bạn xem trước, chưa đăng gì cho tới khi bạn đồng ý.">
       <div class="flex flex-col gap-4">
         <UiAlert v-if="formError" tone="error">{{ formError }}</UiAlert>
         <div class="grid gap-3 md:grid-cols-2">
@@ -211,17 +255,21 @@ const titleOf = (d: QuyCheDetailResponse['dieu'][number]) => (d.tieuDe ? `${d.re
         <small class="text-micro text-fog">{{ gap }}</small>
         <div class="flex flex-wrap gap-2">
           <UiButton :disabled="!!busy" @click="form = null">Hủy</UiButton>
-          <UiButton variant="primary" :disabled="!!gap || !!busy" @click="send">Đăng</UiButton>
+          <UiButton variant="primary" :disabled="!!gap || !!busy" @click="look">Xem trước</UiButton>
         </div>
       </template>
     </UiPanel>
 
     <!-- the list -->
-    <UiPanel v-else-if="!policy" flush title="Quy chế nội bộ" description="Mỗi Điều được nối với dòng luật hoặc bước duyệt thực thi nó, do một người xác nhận.">
+    <UiPanel v-else-if="!policy" flush title="Quy chế nội bộ" description="Mỗi Điều được nối với quy tắc hoặc bước duyệt thực thi nó, do một người xác nhận.">
       <template v-if="canEdit" #actions>
         <UiButton variant="primary" :disabled="!!busy" @click="openForm">Đăng quy chế</UiButton>
       </template>
-      <UiTable :columns="listColumns" :rows="items ?? []" row-key="ma" :page-size="20" :empty="items ? 'Chưa đăng quy chế nào.' : 'Đang tải…'">
+      <UiAlert v-if="listError" tone="error" class="m-4">
+        <p>Chưa tải được danh sách quy chế: {{ listError }}</p>
+        <template #action><UiButton size="sm" :disabled="!!busy" @click="loadList">Thử lại</UiButton></template>
+      </UiAlert>
+      <UiTable v-else :columns="listColumns" :rows="items ?? []" row-key="ma" :page-size="20" :empty="items ? 'Chưa đăng quy chế nào.' : 'Đang tải…'">
         <template #cell-chuaThucThi="{ row }">
           <UiBadge :tone="row.chuaThucThi ? 'wait' : 'good'">{{ row.chuaThucThi ? `${row.chuaThucThi} điều` : 'Không có' }}</UiBadge>
         </template>
@@ -239,12 +287,7 @@ const titleOf = (d: QuyCheDetailResponse['dieu'][number]) => (d.tieuDe ? `${d.re
         <template #actions>
           <UiButton variant="primary" :disabled="!!busy" @click="compare = null">Xem quy chế</UiButton>
         </template>
-        <ul v-if="changed.length" class="flex flex-col gap-3">
-          <li v-for="d in changed" :key="d.ref" class="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-3">
-            <UiBadge :tone="statusTone(d.status)" class="shrink-0">{{ statusLabel(d.status) }}</UiBadge>
-            <span class="min-w-0 wrap-anywhere"><template v-if="d.tieuDe"><b class="font-medium">{{ d.tieuDe }}</b> · </template>{{ compareLine(d) }}</span>
-          </li>
-        </ul>
+        <QuyCheChanges v-if="changed.length" :changes="changed" />
         <p v-else class="text-fog">Không có Điều nào thay đổi.</p>
       </UiPanel>
     </template>
@@ -263,50 +306,55 @@ const titleOf = (d: QuyCheDetailResponse['dieu'][number]) => (d.tieuDe ? `${d.re
         </div>
       </UiPanel>
 
-      <UiPanel title="Chưa có luật thực thi" description="Những Điều chưa có dòng luật hoặc bước duyệt nào được xác nhận là thực thi.">
-        <p v-if="!policy.chuaThucThi.length" class="text-fog">Mọi Điều đều đã có luật thực thi.</p>
-        <ul v-else class="flex flex-wrap gap-2">
-          <li v-for="r in policy.chuaThucThi" :key="r"><UiBadge tone="wait">{{ r }}</UiBadge></li>
-        </ul>
-      </UiPanel>
+      <UiAlert v-if="policy.chuaThucThi.length" tone="wait">
+        <p>Chưa có quy tắc hay bước duyệt nào thực thi:</p>
+        <p class="flex flex-wrap gap-x-3"><button v-for="r in policy.chuaThucThi" :key="r" type="button" class="min-h-8 cursor-pointer font-medium text-blue-deep underline" @click="focusLinks(r)">{{ r }}</button></p>
+      </UiAlert>
 
-      <UiPanel v-for="d in policy.dieu" :key="d.ref" :title="titleOf(d)">
-        <p v-if="d.noiDung" class="whitespace-pre-line text-body text-steel wrap-anywhere">{{ d.noiDung }}</p>
-        <div :id="idOf(d.ref)" tabindex="-1" class="mt-3 outline-none" :aria-label="`Liên kết của ${d.ref}`">
-        <ul v-if="shownLinks(d.lienKet).length" class="flex flex-col gap-3">
-          <li v-for="l in shownLinks(d.lienKet)" :key="`${l.loai}|${l.quyTrinh}|${l.dich}`" class="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3">
-            <UiBadge :tone="linkChip(l).tone" class="shrink-0">{{ linkChip(l).text }}</UiBadge>
-            <span class="min-w-0 flex-1 wrap-anywhere">
-              <span class="block"><b class="font-medium">{{ l.quyTrinhTen }}</b> · {{ l.nhan }}</span>
-              <span v-if="l.lyDo" class="block text-small text-fog">{{ l.nguon === 'ai' ? 'AI: ' : '' }}{{ l.lyDo }}</span>
-            </span>
-            <span v-if="canEdit && latest && needsConfirm(l)" class="flex shrink-0 gap-2">
-              <UiButton variant="quiet" :disabled="!!busy" :aria-label="`Xác nhận liên kết ${d.ref} với ${l.nhan}`" @click="sendLink(d.ref, l, 'dong-y')">{{ l.trangThai === 'dong-y' ? 'Xác nhận lại' : 'Xác nhận' }}</UiButton>
-              <UiButton variant="quiet" :disabled="!!busy" :aria-label="`Từ chối liên kết ${d.ref} với ${l.nhan}`" @click="sendLink(d.ref, l, 'tu-choi')">Từ chối</UiButton>
-            </span>
+      <UiPanel title="Các điều" flush>
+        <ul class="divide-y divide-ash border-t border-ash">
+          <li v-for="d in policy.dieu" :key="d.ref" class="grid gap-x-8 gap-y-3 px-4.5 py-4 lg:grid-cols-2">
+            <div class="min-w-0">
+              <h3 class="font-semibold wrap-anywhere">{{ titleOf(d) }}</h3>
+              <p v-if="d.noiDung" class="mt-1 whitespace-pre-line text-body text-steel wrap-anywhere">{{ d.noiDung }}</p>
+            </div>
+            <div class="min-w-0">
+              <div :id="idOf(d.ref)" tabindex="-1" class="scroll-mt-24 rounded-card outline-offset-4" role="group" :aria-label="`${d.ref} được thực thi bởi`">
+                <p class="text-small font-medium text-fog">Được thực thi bởi</p>
+                <ul v-if="shownLinks(d.lienKet).length" class="mt-1.5 flex flex-col gap-3">
+                  <li v-for="l in shownLinks(d.lienKet)" :key="`${l.loai}|${l.quyTrinh}|${l.dich}`" class="flex flex-col gap-1">
+                    <span class="flex flex-wrap items-center gap-x-2 gap-y-1"><b class="font-medium wrap-anywhere">{{ l.quyTrinhTen }}</b><UiBadge :tone="linkChip(l).tone">{{ linkChip(l).text }}</UiBadge>
+                      <span v-if="canEdit && latest" class="ml-auto flex flex-wrap items-center gap-2">
+                        <UiButton v-if="needsConfirm(l)" size="sm" :disabled="!!busy" :aria-label="`Xác nhận liên kết ${d.ref} với ${l.nhan}`" @click="sendLink(d.ref, l, 'dong-y')">{{ l.trangThai === 'dong-y' ? 'Xác nhận lại' : 'Xác nhận' }}</UiButton>
+                        <UiButton size="sm" variant="quiet" :disabled="!!busy" :aria-label="`${l.trangThai === 'dong-y' ? 'Gỡ' : 'Từ chối'} liên kết ${d.ref} với ${l.nhan}`" @click="sendLink(d.ref, l, 'tu-choi')">{{ l.trangThai === 'dong-y' ? 'Gỡ liên kết' : 'Từ chối' }}</UiButton>
+                      </span>
+                    </span>
+                    <span class="text-body wrap-anywhere">{{ l.nhan }}</span>
+                    <span v-if="l.lyDo" class="text-small text-fog wrap-anywhere">{{ l.nguon === 'ai' ? 'AI: ' : '' }}{{ l.lyDo }}</span>
+                  </li>
+                </ul>
+                <p v-else class="mt-1 text-small text-fog">Chưa có liên kết nào.</p>
+              </div>
+              <div v-if="latest && (canEdit || d.moPhong)" class="mt-2 flex flex-wrap gap-2">
+                <UiButton v-if="canEdit" size="sm" variant="quiet" :disabled="!!busy" :aria-label="`Đề xuất liên kết cho ${d.ref}`" @click="propose(d.ref)">Đề xuất liên kết</UiButton>
+                <UiButton v-if="canEdit" size="sm" variant="quiet" :disabled="!!busy" :aria-label="`Thêm liên kết cho ${d.ref}`" @click="startAdd(d.ref)">Thêm liên kết</UiButton>
+                <UiButton v-if="d.moPhong && simulating !== d.ref" size="sm" variant="quiet" :disabled="!!busy" :aria-label="`Mô phỏng thay đổi ${d.ref}`" @click="simulating = d.ref">Mô phỏng thay đổi</UiButton>
+              </div>
+              <MoPhong v-if="latest && d.moPhong && simulating === d.ref" class="mt-2" :ma="policy.ma" :dieu-ref="d.ref" @close="simulating = null" />
+            </div>
           </li>
         </ul>
-        <p v-else class="text-small text-fog">Chưa có liên kết nào.</p>
-        </div>
-        <div v-if="canEdit && latest" class="mt-3 flex flex-wrap gap-2">
-          <UiButton :disabled="!!busy" :aria-label="`Đề xuất liên kết cho ${d.ref}`" @click="propose(d.ref)">Đề xuất liên kết</UiButton>
-          <UiButton variant="quiet" :disabled="!!busy" :aria-label="`Thêm liên kết cho ${d.ref}`" @click="startAdd(d.ref)">Thêm liên kết</UiButton>
-        </div>
-        <div v-if="latest && d.moPhong" class="mt-3">
-          <UiButton v-if="simulating !== d.ref" :disabled="!!busy" :aria-label="`Mô phỏng thay đổi ${d.ref}`" @click="simulating = d.ref">Mô phỏng thay đổi</UiButton>
-          <MoPhong v-else :ma="policy.ma" :dieu-ref="d.ref" @close="simulating = null" />
-        </div>
       </UiPanel>
     </template>
 
     <UiDialog :open="!!adding" :title="`Thêm liên kết cho ${adding?.ref ?? ''}`" confirm-label="Xác nhận liên kết" :busy="!!busy" :confirm-disabled="!chosen"
-      description="Chọn dòng luật hoặc bước duyệt thực thi Điều này; liên kết có hiệu lực ngay khi bạn xác nhận." @close="adding = null" @confirm="confirmAdd">
+      description="Chọn quy tắc hoặc bước duyệt thực thi Điều này; liên kết có hiệu lực ngay khi bạn xác nhận." @close="adding = null" @confirm="confirmAdd">
       <div v-if="adding" class="flex flex-col gap-3">
         <UiAlert v-if="addError" tone="error">{{ addError }}</UiAlert>
         <UiField id="qc-qt" :label="T('quyTrinh')" required>
           <UiSelect id="qc-qt" :model-value="adding.quyTrinh" :options="processOptions" @update:model-value="pickProcess" />
         </UiField>
-        <UiField v-if="adding.quyTrinh" id="qc-uv" label="Dòng luật hoặc bước duyệt" required>
+        <UiField v-if="adding.quyTrinh" id="qc-uv" label="Quy tắc hoặc bước duyệt" required>
           <UiSelect id="qc-uv" :model-value="adding.id" :options="candidateOptions" @update:model-value="adding.id = $event" />
         </UiField>
       </div>

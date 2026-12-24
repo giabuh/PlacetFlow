@@ -204,7 +204,7 @@ const change = (action: 'recover' | 'cancel' | 'rollback', target?: number) => a
   report.value = history.value = undefined
   scope.value = 'auto'
   tab.value = 'page'
-  message.value = action === 'cancel' ? 'Đã hủy lần xuất bản. Bạn có thể chỉnh sửa bản nháp.' : 'Lần ghi danh mới sẽ dùng bản ' + result.active + '.'
+  message.value = action === 'cancel' ? 'Đã hủy lần đưa vào sử dụng. Bạn có thể chỉnh sửa bản nháp.' : 'Lần ghi danh mới sẽ dùng bản ' + result.active + '.'
   await versions(true)
 })
 let bound = ''
@@ -320,7 +320,7 @@ const publish = () => attempt(async () => {
   if (!report.value || report.value.blocked || (scope.value !== 'auto' && scope.value !== report.value.scope) || reviewed !== JSON.stringify(candidate())) {
     report.value = undefined
     tab.value = 'page'
-    throw new Error('Bản nháp vừa đổi. Hãy kiểm tra lại trước khi xuất bản.')
+    throw new Error('Bản nháp vừa đổi. Hãy kiểm tra lại trước khi đưa vào sử dụng.')
   }
   const { scope: selected, active: base } = report.value
   await save()
@@ -331,11 +331,11 @@ const publish = () => attempt(async () => {
     })
     draft.active = result.active
     scope.value = 'auto'
-    message.value = 'Đã xuất bản “' + scopeNames[selected] + '”. Lần ghi danh mới sẽ dùng bản ' + result.active + '.'
+    message.value = 'Đã đưa vào sử dụng “' + scopeNames[selected] + '”. Lần ghi danh mới sẽ dùng bản ' + result.active + '.'
   } catch (e) {
     await versions()
     if (!history.value?.pending) throw e
-    message.value = 'Đã lưu bản nháp. Kiểm tra lần xuất bản đang chờ.'
+    message.value = 'Đã lưu bản nháp. Kiểm tra lần đưa vào sử dụng đang chờ.'
   }
 })
 const exportDraft = () => attempt(async () => {
@@ -352,7 +352,7 @@ function download() {
 </script>
 
 <template>
-  <UiButton id="studio-open" :variant="current ? 'primary' : 'secondary'" @click="open">{{ current ? 'Trang và xuất bản' : 'Ứng dụng bản trước' }}</UiButton>
+  <UiButton id="studio-open" :variant="current ? 'primary' : 'secondary'" @click="open">{{ current ? 'Trang và đưa vào sử dụng' : 'Ứng dụng bản trước' }}</UiButton>
   <UiDialog :open="show" :wide="!!current" :busy="pending" :title="current ? graph.process.name : 'Ứng dụng tạo bằng phiên bản trước'"
     :info="!current || tab === 'history' || tab === 'guest'" close-label="Đóng" cancel-label="Về khung vẽ" confirm-label="Lưu bản nháp"
     @close="show = false" @confirm="attempt(save)">
@@ -362,7 +362,7 @@ function download() {
     </UiAlert>
     <p v-if="message" class="text-body font-medium text-blue" role="status">{{ message }}</p>
     <template v-if="!current">
-      <p class="text-body text-steel">Các ứng dụng này vẫn mở, sửa và xuất bản được tại đây. Ứng dụng mới bắt đầu từ mục Tạo ứng dụng từ mẫu.</p>
+      <p class="text-body text-steel">Các ứng dụng này vẫn mở, sửa và đưa vào sử dụng được tại đây. Ứng dụng mới bắt đầu từ một mẫu ở màn hình này.</p>
       <label class="w-fit cursor-pointer text-body font-semibold text-blue underline-offset-4 hover:underline focus-within:underline">Nhập gói bản trước từ Hub
         <input id="studio-file" type="file" accept=".json,.zip" class="sr-only" :disabled="pending" @change="pickFile" />
       </label>
@@ -378,7 +378,7 @@ function download() {
       <p v-else-if="!list.length && !error" class="text-body text-fog">Không có ứng dụng nào từ phiên bản trước.</p>
       <div v-if="list.length" class="border-t border-ash pt-2">
         <button v-for="row in list" :key="row.id" type="button" :disabled="pending" class="flex w-full cursor-pointer flex-wrap justify-between gap-2 py-3 text-left hover:text-blue" @click="load(row.id)">
-          <span>{{ row.name }} · {{ row.id.slice(0, 8) }}</span><span class="text-small text-steel">Bản {{ row.revision }} · {{ row.active ? 'Đang dùng bản ' + row.active : 'Chưa xuất bản' }}</span>
+          <span>{{ row.name }} · {{ row.id.slice(0, 8) }}</span><span class="text-small text-steel">Bản {{ row.revision }} · {{ row.active ? 'Đang dùng bản ' + row.active : 'Chưa đưa vào sử dụng' }}</span>
         </button>
       </div>
     </template>
@@ -388,7 +388,7 @@ function download() {
           variant="secondary" class="aria-pressed:border-blue aria-pressed:bg-blue/10 aria-pressed:text-blue"
           :disabled="pending || !!history?.pending" @click="tab = item.id; error = message = ''">{{ item.label }}</UiButton>
         <div class="ml-auto flex flex-wrap items-center gap-3">
-          <span class="text-small text-steel">{{ current.active ? 'Đang dùng bản ' + current.active : 'Chưa xuất bản' }}</span>
+          <span class="text-small text-steel">{{ current.active ? 'Đang dùng bản ' + current.active : 'Chưa đưa vào sử dụng' }}</span>
           <UiButton id="studio-history" variant="quiet" :disabled="pending" @click="attempt(() => versions(true))">Phiên bản</UiButton>
         </div>
       </div>
@@ -396,7 +396,7 @@ function download() {
         <StudioHistory v-if="tab === 'history' && history" :key="history.active ?? 0" :app-id="current.id" :history="history" :group-name="groupName" :labels="scopeNames" @change="change" />
         <template v-else-if="tab === 'guest'">
           <StudioGuest v-if="current.active" :key="current.id + current.active" :id="current.id" :active="current.active" :revision="current.revision" @busy="pending = $event" />
-          <p v-else>Hãy xuất bản ứng dụng trước. Sau đó bạn có thể mở riêng trang đăng ký cho khách tại đây.</p>
+          <p v-else>Hãy đưa ứng dụng vào sử dụng trước. Sau đó bạn có thể mở riêng trang đăng ký cho khách tại đây.</p>
         </template>
         <div v-else-if="tab === 'page'" class="grid gap-5 md:grid-cols-2">
           <div class="flex flex-col gap-4">
@@ -485,7 +485,7 @@ function download() {
         <div v-else-if="tab === 'impact' && report" class="space-y-4">
           <UiAlert v-if="current.active" tone="wait">Nếu đang nhận đăng ký công khai, liên kết cho khách sẽ đóng khi đổi phiên bản. Bạn có thể mở lại ở mục Trang cho khách.</UiAlert>
           <div v-if="current.active" class="space-y-1 bg-paper p-3 rounded-input">
-            <p class="font-semibold">{{ scope === 'auto' ? 'Đề xuất' : 'Sẽ xuất bản' }} · {{ scopeNames[report.scope] }}</p>
+            <p class="font-semibold">{{ scope === 'auto' ? 'Đề xuất' : 'Sẽ đưa vào sử dụng' }} · {{ scopeNames[report.scope] }}</p>
             <p class="text-body text-steel">{{ scopeHelp[report.scope] }}</p>
           </div>
           <StudioImpact :report="report" :groups="audiences" @focus="focus" />
@@ -493,7 +493,7 @@ function download() {
         <div v-else-if="tab === 'fields'" class="grid gap-5 md:grid-cols-2">
           <section class="space-y-3">
             <h4 class="text-title font-semibold">Nhãn trên khung vẽ</h4>
-            <p class="text-small text-steel">Trang liên kết tự cập nhật khi bạn xuất bản.</p>
+            <p class="text-small text-steel">Trang liên kết tự cập nhật khi bạn đưa bản mới vào sử dụng.</p>
             <UiField v-for="id in fieldIds" :id="'studio-field-' + id" :key="id" :label="labels[id]">
               <input v-if="findField(graph, id)" :id="'studio-field-' + id" :class="input" maxlength="96" :value="findField(graph, id)?.name"
                 @change="rename(id, ($event.target as HTMLInputElement).value)" />
@@ -522,7 +522,7 @@ function download() {
             <p class="text-body text-steel">Kế toán xem học phí và nhập số phiếu thu. Người xếp lớp chỉ nhận việc sau khi kế toán xác nhận.</p>
             <template v-if="hasPayment && current.source.payment">
               <label class="flex items-center gap-2 text-body"><input id="studio-child" type="checkbox" :checked="current.source.payment.child" @change="packageChild"> Chạy thu học phí và xếp lớp trong luồng con</label>
-              <p v-if="current.source.payment.child" class="text-small text-steel">Hai bước này được xuất bản cùng bản ghi danh. Chỉ tên lớp và số buổi được trả về. Số phiếu thu vẫn ở bước kế toán.</p>
+              <p v-if="current.source.payment.child" class="text-small text-steel">Hai bước này đi cùng bản ghi danh. Chỉ tên lớp và số buổi được trả về. Số phiếu thu vẫn ở bước kế toán.</p>
               <label v-if="current.source.payment.child" class="flex items-center gap-2 text-body">
                 <input id="studio-parallel" type="checkbox" :checked="current.source.payment.parallel" @change="toggleChecks(($event.target as HTMLInputElement).checked)">
                 Hai nhóm xét duyệt song song trước khi thu học phí
@@ -579,15 +579,15 @@ function download() {
         </div>
       </fieldset>
       <div v-if="tab !== 'history' && tab !== 'guest'" class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-ash pt-4">
-        <UiField v-if="current.active" id="studio-scope" label="Phạm vi xuất bản">
+        <UiField v-if="current.active" id="studio-scope" label="Phạm vi">
           <select id="studio-scope" v-model="scope" :disabled="pending" :class="input" @change="tab === 'impact' && inspect()">
             <option value="auto">Đề xuất theo thay đổi</option>
             <option v-for="(name, id) in scopeNames" :key="id" :value="id">{{ name }}</option>
           </select>
         </UiField>
         <p v-else class="text-small text-steel">Bản nháp {{ current.revision }} · Lần ghi danh cũ giữ nguyên phiên bản.</p>
-        <UiButton v-if="tab === 'impact' && report" id="studio-publish" :disabled="pending || report.blocked" @click="publish">{{ report.scope === 'mobile' ? 'Xuất bản cho điện thoại' : report.scope === 'page' ? 'Xuất bản trang xếp lớp' : 'Lưu và xuất bản' }}</UiButton>
-        <UiButton v-else id="studio-review" :disabled="pending" @click="inspect">Xem ảnh hưởng trước khi xuất bản</UiButton>
+        <UiButton v-if="tab === 'impact' && report" id="studio-publish" :disabled="pending || report.blocked" @click="publish">{{ report.scope === 'mobile' ? 'Đưa bản điện thoại vào sử dụng' : report.scope === 'page' ? 'Đưa trang xếp lớp vào sử dụng' : 'Lưu và đưa vào sử dụng' }}</UiButton>
+        <UiButton v-else id="studio-review" :disabled="pending" @click="inspect">Xem ảnh hưởng trước khi đưa vào sử dụng</UiButton>
       </div>
     </template>
   </UiDialog>

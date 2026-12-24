@@ -1623,8 +1623,8 @@ const cand = (loai: string, quyTrinh: string, dich: string, label: string, text:
 export const quyCheCandidates = (quyTrinh: string) => {
   const name = PROCESS_NAME[quyTrinh] ?? quyTrinh
   return [
-    cand('luat', quyTrinh, 'cap-duyet#r4', `${name}: cấp duyệt · r4 · Vượt ngưỡng Trưởng phòng được duyệt`, 'cap duyet vuot nguong truong phong duoc duyet'),
-    cand('luat', quyTrinh, 'dinh-muc#r1', `${name}: định mức · r1 · Trong định mức năm`, 'dinh muc trong dinh muc nam'),
+    cand('luat', quyTrinh, 'cap-duyet#r4', `${name}: cấp duyệt · dòng 4 · Vượt ngưỡng Trưởng phòng được duyệt`, 'cap duyet vuot nguong truong phong duoc duyet'),
+    cand('luat', quyTrinh, 'dinh-muc#r1', `${name}: định mức · dòng 1 · Trong định mức năm`, 'dinh muc trong dinh muc nam'),
     cand('buoc', quyTrinh, 'tpReview', 'Bước Trưởng phòng duyệt', 'buoc truong phong duyet'),
   ]
 }
@@ -1717,17 +1717,25 @@ export const quyCheCompare = (who: string, store: MockQuyCheStore, ma: string, t
   const den = latest(store)
   const from = tu == null ? den - 1 : Number(tu)
   if (!store.versions[from] || from >= den) throw apiError(400, { message: BAD_POLICY })
-  return { tu: from, den, dieu: quyCheDiff(store.versions[from], store.versions[den]).map((d) => ({ ref: d.ref, status: d.status, tieuDe: (d.sau ?? d.truoc)!.tieu_de, anhHuong: d.status === 'doi' || d.status === 'bo' ? affected(who, store, d.ref) : [] })) }
+  return { tu: from, den, dieu: compared(who, store, store.versions[from], store.versions[den]) }
 }
+const compared = (who: string, store: MockQuyCheStore, before: MockClause[], now: MockClause[]) => quyCheDiff(before, now).map((d) => ({ ref: d.ref, status: d.status, tieuDe: (d.sau ?? d.truoc)!.tieu_de, anhHuong: d.status === 'doi' || d.status === 'bo' ? affected(who, store, d.ref) : [] }))
 // A new version: clauses whose text changed turn their confirmed links to "cần xem lại"; the same text is not a new version.
-export const quyCheRegister = (who: string, store: MockQuyCheStore, body: { ten?: unknown; text?: unknown; fileKey?: unknown }) => {
+const clausesIn = (who: string, store: MockQuyCheStore, body: { ten?: unknown; text?: unknown; fileKey?: unknown }): MockClause[] => {
   need(who, store, null, true)
   const text = typeof body.text === 'string' ? body.text : null
   if (typeof body.ten !== 'string' || !body.ten.trim() || (text == null) === (body.fileKey == null) || (text != null && text.length > 200_000)) throw apiError(400, { message: BAD_POLICY })
   const source = text ?? 'Điều 1. Phạm vi áp dụng\nNội dung đọc từ tệp PDF.\nĐiều 2. Định mức chi\nMỗi phòng chi trong định mức năm được giao.'
   const found = [...source.matchAll(/^Điều (\d+)\.?[ \t]*(.*)\n?([^\n]*(?:\n(?!Điều \d)[^\n]*)*)/gm)]
   if (!found.length) throw apiError(400, { message: NO_CLAUSE })
-  const now = found.map((m, i) => clause([`Điều ${m[1]}`, m[2].trim(), m[3].trim()], i))
+  return found.map((m, i) => clause([`Điều ${m[1]}`, m[2].trim(), m[3].trim()], i))
+}
+export const quyChePreview = (who: string, store: MockQuyCheStore, body: { ten?: unknown; ma?: unknown; text?: unknown; fileKey?: unknown }) => {
+  const now = clausesIn(who, store, body), n = latest(store)
+  return { ma: store.ma, ten: store.ten, phienBan: n + 1, dieu: now.map((c) => ({ ref: c.ref, tieuDe: c.tieu_de, noiDung: c.noi_dung })), soSanh: compared(who, store, store.versions[n], now) }
+}
+export const quyCheRegister = (who: string, store: MockQuyCheStore, body: { ten?: unknown; text?: unknown; fileKey?: unknown }) => {
+  const now = clausesIn(who, store, body)
   const n = latest(store)
   const diff = quyCheDiff(store.versions[n], now)
   if (diff.every((d) => d.status === 'giu')) return { ma: store.ma, phienBan: n, moi: false, soSanh: diff }
@@ -1789,13 +1797,13 @@ export const thayDoiList = (who: string) => {
   })) }
 }
 const tdNames: Record<string, string> = { 'bat-dau': 'Bắt đầu', 'ket-thuc': 'Kết thúc', tpReview: 'Trưởng phòng duyệt', bgdReview: 'Ban Giám đốc duyệt', supplement: 'Bổ sung đề nghị' }
-const tdGroups: Record<string, { ma: string; ten: string }[]> = { tpReview: [{ ma: '${cb_nhom_truong_don_vi}', ten: 'Theo dữ liệu: cb_nhom_truong_don_vi' }], bgdReview: [{ ma: 'ban-giam-doc', ten: 'ban-giam-doc' }], supplement: [{ ma: '${initiator}', ten: 'Người gửi' }] }
+const tdGroups: Record<string, { ma: string; ten: string }[]> = { tpReview: [{ ma: '${cb_nhom_truong_don_vi}', ten: 'Trưởng đơn vị của người gửi' }], bgdReview: [{ ma: 'ban-giam-doc', ten: 'ban-giam-doc' }], supplement: [{ ma: '${initiator}', ten: 'Người gửi' }] }
 const tdNext: Record<string, string[]> = { tpReview: ['supplement', 'bgdReview', 'ket-thuc'], bgdReview: ['supplement', 'bgdReview', 'ket-thuc'], supplement: ['tpReview', 'bgdReview'] }
 const tdSide = (id: string, over: Record<string, unknown> = {}) => ({ ten: tdNames[id], nhom: tdGroups[id], tiepTheo: tdNext[id].map((n) => ({ id: n, ten: tdNames[n] })), ...over })
 const TD_STEPS = ['tpReview', 'bgdReview', 'supplement']
 const TD_WAITING: Record<string, number> = { tpReview: 2, bgdReview: 1, supplement: 0 }
 // mua-sam's cấp duyệt table: the head row r4 moves its threshold, the Điều 4 link needs another look.
-const TD_ROW = { id: 'r4', text: 'nguong_truong_phong < soTien → ban-giam-doc · Vượt ngưỡng Trưởng phòng được duyệt' }
+const TD_ROW = { id: 'r4', text: 'Nếu Số tiền lớn hơn Ngưỡng của Trưởng phòng thì Cấp duyệt là Ban Giám đốc' }
 const tdImpact = (draft: boolean, limited?: boolean) => {
   const stepRows = TD_STEPS.map((id) => {
     const changed = !draft && id === 'tpReview'
@@ -1805,18 +1813,20 @@ const tdImpact = (draft: boolean, limited?: boolean) => {
   return {
     buoc: stepRows,
     luat: [{ key: 'muaSam_capDuyet', ten: 'Đề nghị mua sắm: cấp duyệt', trangThai: 'doi', dong: [
-      { trangThai: 'doi', truoc: TD_ROW, sau: { id: 'r4', text: 'nguong_truong_phong < soTien · ngưỡng mới → ban-giam-doc · Vượt ngưỡng Trưởng phòng được duyệt' } },
-      ...(draft ? [] : [{ trangThai: 'them', truoc: null, sau: { id: 'r6', text: 'soTien > 500000000 → ban-giam-doc · Khoản lớn' } }]),
+      { trangThai: 'doi', truoc: TD_ROW, sau: { id: 'r4', text: 'Nếu Số tiền từ 20.000.000 trở lên thì Cấp duyệt là Ban Giám đốc' } },
+      ...(draft ? [] : [{ trangThai: 'them', truoc: null, sau: { id: 'r6', text: 'Nếu Số tiền lớn hơn 500.000.000 thì Cấp duyệt là Ban Giám đốc' } }]),
     ] }],
+    cau: draft ? [{ id: 'capDuyet', name: 'Cấp duyệt', before: 'Hệ thống tính theo quy tắc “Cấp duyệt”. Nếu Số tiền lớn hơn Ngưỡng của Trưởng phòng thì Cấp duyệt là Ban Giám đốc.', after: 'Hệ thống tính theo quy tắc “Cấp duyệt”. Nếu Số tiền từ 20.000.000 trở lên thì Cấp duyệt là Ban Giám đốc.' }]
+      : [{ id: 'tpReview', name: 'Trưởng phòng duyệt', before: 'Trưởng phòng Marketing duyệt.', after: 'Trưởng đơn vị của người gửi duyệt.' }],
     thayDoiKhac: !draft,
     dangChay: { tong: 3, theoPhienBan: [{ phienBan: 1, so: 2 }, { phienBan: 2, so: 1 }], taiBuocDoi: draft ? 0 : 2 },
     donVi: [{ ma: 'mkt', ten: 'Phòng Marketing', so: 2, taiBuocDoi: draft ? 0 : 1 }, { ma: 'kd', ten: 'Phòng Kinh doanh', so: 1, taiBuocDoi: draft ? 0 : 1 }],
     quyChe: {
       lienKet: [
-        { ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu nội bộ', ref: 'Điều 4', tieuDe: 'Thẩm quyền phê duyệt', loai: 'luat', dich: 'cap-duyet#r4', nhan: 'Đề nghị mua sắm: cấp duyệt · r4 · Vượt ngưỡng Trưởng phòng được duyệt', truoc: 'ok', sau: 'xem-lai', dichMoi: null },
+        { ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu nội bộ', ref: 'Điều 4', tieuDe: 'Thẩm quyền phê duyệt', loai: 'luat', dich: 'cap-duyet#r4', nhan: 'Đề nghị mua sắm: cấp duyệt · dòng 4 · Vượt ngưỡng Trưởng phòng được duyệt', truoc: 'ok', sau: 'xem-lai', dichMoi: null },
         ...(draft ? [] : [{ ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu nội bộ', ref: 'Điều 3', tieuDe: 'Chia nhỏ đề nghị', loai: 'buoc', dich: 'tpReview', nhan: 'Bước Trưởng phòng duyệt', truoc: 'ok', sau: 'mat', dichMoi: 'tpReview' }]),
       ],
-      chuaCoDieu: draft ? [] : [{ loai: 'luat', dich: 'cap-duyet#r6', nhan: 'Đề nghị mua sắm: cấp duyệt · r6 · Khoản lớn' }],
+      chuaCoDieu: draft ? [] : [{ loai: 'luat', dich: 'cap-duyet#r6', nhan: 'Đề nghị mua sắm: cấp duyệt · dòng 6 · Khoản lớn' }],
     },
     limited: !!limited,
   }

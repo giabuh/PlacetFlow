@@ -213,8 +213,8 @@ test('the canvas is a page of its own, lit and named under process administratio
     assert.equal(pageOf(r), 'canvas')
     assert.equal(itemOf(r), 'admin')
   }
-  assert.equal(pages().admin.desc, 'Tạo quy trình trên khung vẽ, sửa quy trình đã có và theo dõi tình trạng các quy trình đang chạy.')
-  assert.equal(pages().canvas.desc, 'Vẽ và sửa quy trình bằng các khối.')
+  assert.equal(pages().admin.desc, 'Tạo, sửa và theo dõi tình trạng các quy trình.')
+  assert.equal(pages().canvas.title, 'Soạn quy trình')
 })
 
 test('the user page is for quan-tri-he-thong only, under Hệ thống', () => {

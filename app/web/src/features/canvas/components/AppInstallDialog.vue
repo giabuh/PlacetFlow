@@ -31,7 +31,7 @@ const props = defineProps({
   createRegister: { type: Function as PropType<(body: { name: string; fields: Field[] }) => Promise<InstallBook>>, required: true },
   inline: Boolean, // for a test, as in DeployDialog
 })
-const emit = defineEmits(['install', 'registers', 'close'])
+const emit = defineEmits(['install', 'registers', 'earlier', 'close'])
 
 const pkg = shallowRef<Package | null>(null)
 const choices = ref<Choices>({ slots: {}, registers: {}, sources: {}, workflows: {} })
@@ -101,6 +101,8 @@ async function read(files: ArrayLike<PickedFile> | null | undefined) {
     if (my !== reading) return
     pkg.value = null
     errors.value = (e as Error).message.split('\n')
+    // Such a file opens elsewhere: the way there shows only to whoever needs it.
+    if (errors.value.some((x) => x.includes('định dạng 1'))) emit('earlier')
   } finally { busy.value = false }
 }
 function pick(e: Event) {
@@ -201,7 +203,7 @@ const h = 'text-title font-semibold outline-none'
               <span class="wrap-anywhere">{{ [s.need.id, s.need.operation, s.need.version].filter(Boolean).join(' ') }}</span><UiBadge :tone="TONE[s.state]">{{ s.text }}</UiBadge>
             </li>
           </ul>
-          <p v-if="states.some((s) => s.state !== 'ready')" class="text-small text-fog">Bạn vẫn tạo được bản nháp. Cài tiện ích trước khi xuất bản.</p>
+          <p v-if="states.some((s) => s.state !== 'ready')" class="text-small text-fog">Bạn vẫn tạo được bản nháp. Cài tiện ích trước khi đưa vào sử dụng.</p>
         </div>
       </div>
     </section>
@@ -277,7 +279,7 @@ const h = 'text-title font-semibold outline-none'
         <h5 class="text-body font-medium">Làm tiếp trên khung vẽ</h5>
         <ul class="list-disc pl-5 text-body"><li v-for="x in later" :key="x.what + x.why" class="wrap-anywhere">{{ x.what }}: {{ x.why }}</li></ul>
       </div>
-      <UiAlert>{{ toCreate.length ? 'Bấm nút bên dưới sẽ tạo sổ ở trên rồi mở bản nháp.' : 'Bấm nút bên dưới sẽ mở bản nháp trên khung vẽ.' }} Chưa có ai được cấp quyền và chưa có gì chạy cho tới khi bạn xuất bản.</UiAlert>
+      <UiAlert>{{ toCreate.length ? 'Bấm nút bên dưới sẽ tạo sổ ở trên rồi mở bản nháp.' : 'Bấm nút bên dưới sẽ mở bản nháp trên khung vẽ.' }} Chưa có ai được cấp quyền và chưa có gì chạy cho tới khi bạn đưa vào sử dụng.</UiAlert>
     </section>
 
     <div v-if="at > 0"><UiButton id="install-back" variant="quiet" :disabled="busy" @click="go(steps[at - 1].id)">Quay lại</UiButton></div>

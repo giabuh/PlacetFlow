@@ -34,10 +34,10 @@ async function compare(target:number) {
   <section aria-labelledby="studio-history-title" class="space-y-4">
     <div v-if="history.pending" class="space-y-3 rounded-card bg-paper p-4">
       <h4 class="text-title font-semibold">Bản {{ history.revision }} chưa kích hoạt</h4>
-      <p>{{ labels[history.pending.scope] }}. Kiểm tra bản đã gửi để tiếp tục xuất bản. Bạn có thể hủy để mở lại bản nháp.</p>
+      <p>{{ labels[history.pending.scope] }}. Kiểm tra bản đã gửi để hoàn tất. Bạn có thể hủy để mở lại bản nháp.</p>
       <div v-if="confirm !== 'cancel'" class="flex flex-wrap gap-3">
         <UiButton id="studio-recover" @click="$emit('change', 'recover')">Kiểm tra và kích hoạt</UiButton>
-        <UiButton variant="quiet" @click="confirm = 'cancel'">Hủy lần xuất bản</UiButton>
+        <UiButton variant="quiet" @click="confirm = 'cancel'">Hủy lần này</UiButton>
       </div>
       <div v-else class="flex flex-wrap items-center gap-3">
         <span>Giữ nguyên bản đang dùng và bỏ lần gửi này?</span>

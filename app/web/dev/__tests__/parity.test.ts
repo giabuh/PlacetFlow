@@ -627,13 +627,15 @@ test('the mock catalog and administration rows have the BFF shape', async () => 
   const [none] = await realAll('admin', ['/api/admin/processes'], { empty: true })
   const [unread] = await realAll('admin', ['/api/admin/processes'], { healthUnread: true })
   assert.equal(unread[0].health, null)
+  // With its tables read the row says the way a case goes; without them it does not.
+  const tables = { rows: [], states: [], dmn: readFileSync(new URL('../../../processes/xac-nhan-sinh-vien.dieu-kien.dmn', import.meta.url), 'utf8') }
+  const [drawn] = await realAll('admin', ['/api/admin/processes'], { baiHoc: tables })
   // One deployed before a paper had to wait for an approval.
   const key = 'xac-nhan-sinh-vien', kept = XML[key]
   XML[key] = kept.replace('</process>', '<serviceTask id="ghi" flowable:type="external-worker" flowable:topic="ghi-du-lieu"/><sequenceFlow id="lac" sourceRef="start" targetRef="ghi"/></process>')
-  const tables = { rows: [], states: [], dmn: readFileSync(new URL(`../../../processes/${key}.dieu-kien.dmn`, import.meta.url), 'utf8') }
   const [refused] = await realAll('admin', ['/api/admin/processes'], { baiHoc: tables }).finally(() => { XML[key] = kept })
   assert.ok(refused.some((r: { refusals?: string[]; fixIn?: string }) => r.refusals?.length && r.fixIn === 'file'))
-  sameShape([rows, none, unread, refused], [B.adminRows('admin')])
+  sameShape([rows, none, unread, drawn, refused], [B.adminRows('admin')])
 })
 
 
@@ -884,6 +886,7 @@ test('mock quy chế answers have the BFF shape: all seven routes, a new version
     // R4 stays proposed (state null in the detail), the step is confirmed (state ok).
     const manual = await call('POST', `${base}/lien-ket`, { ...link, loai: 'buoc', dich: 'tpReview', trangThai: 'dong-y' })
     const reg2 = await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V2 })
+    const preview = await call('POST', '/api/quy-che/xem-truoc', { ten: 'Quy chế chi tiêu', text: V1 })
     const [list, detail, detail1, compare, cands] = await Promise.all([call('GET', '/api/quy-che'), call('GET', base), call('GET', `${base}?phienBan=1`),
       call('GET', `${base}/so-sanh`), call('GET', '/api/quy-che/ung-vien?quyTrinh=mua-sam')])
     assert.ok(detail.chuaThucThi.length > 0 && cands.items.length > 0 && compare.dieu.some((d: { anhHuong: unknown[] }) => d.anhHuong.length > 0))
@@ -894,6 +897,7 @@ test('mock quy chế answers have the BFF shape: all seven routes, a new version
     sameShape([list], [F.quyCheList('admin', s), F.quyCheList('lead', s)])
     sameShape([detail, detail1], [F.quyCheDetail('admin', s, s.ma), F.quyCheDetail('lead', s, s.ma, 1)])
     sameShape([compare], [F.quyCheCompare('admin', s, s.ma)])
+    sameShape([preview], [F.quyChePreview('admin', s, { ten: 'Quy chế chi tiêu', text: 'Điều 1. Phạm vi áp dụng\nKhác.' })])
     sameShape([proposed, manual], [F.quyCheDeXuat('admin', F.quyCheSeed(), s.ma, { ref: 'Điều 1' }), F.quyCheLink('admin', F.quyCheSeed(), s.ma, { ref: 'Điều 2', loai: 'luat', quyTrinh: 'mua-sam', dich: 'dinh-muc#r1', trangThai: 'dong-y' })])
     sameShape([cands], [F.quyCheUngVien('admin', 'mua-sam')])
     // Both sides refuse the same requests with the same status: version 0 is 404, a target that is no candidate is 400.
@@ -969,7 +973,7 @@ async function realThayDoi() {
   const [P1, P2] = ['a', 'b'].map((c) => 'muaSam_capDuyet__' + c.repeat(32))
   const pin = (xml: string, k: string) => xml.split('muaSam_capDuyet</flowable:string>').join(`${k}</flowable:string>`)
   const r4 = /<rule id="r4">[\s\S]*?<\/rule>/.exec(CAP)![0]
-  const CAP2 = CAP.replace(r4, r4.replace('== true', '== false')).replace('</decisionTable>', `${r4.replaceAll('r4', 'r9').replace('Vượt ngưỡng Trưởng phòng được duyệt', 'Khoản lớn')}</decisionTable>`)
+  const CAP2 = CAP.replace(r4, r4.replace('Vượt ngưỡng Trưởng phòng được duyệt', 'Vượt mức Trưởng phòng được duyệt')).replace('</decisionTable>', `${r4.replaceAll('r4', 'r9').replace('Vượt ngưỡng Trưởng phòng được duyệt', 'Khoản lớn')}</decisionTable>`)
   const V: Record<string, string> = { 1: pin(BPMN, P1), 2: pin(BPMN.replace('name="Ban Giám đốc duyệt"', 'name="Ban Giám đốc xét duyệt"'), P2) }
   const cands = shapeOf({ key: 'mua-sam', name: 'Đề nghị mua sắm', bpmn: V[1], dmns: [{ xml: CAP }, { xml: DK }] }).candidates
   const cand = cands.find((c) => c.dich === 'muaSam_capDuyet#r4')!

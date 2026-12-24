@@ -129,11 +129,12 @@ async function measureRequests(processDefinitionId) {
     assert.deepEqual(result.map(r=>r.title),rows.slice(2,50).map((_,i)=>'Test '+(49-i)))
     expected ??= result
     assert.deepEqual(result,expected)
-    assert.equal(workflowCalls,baseline?148:49)
+    // One read of the definition the 48 cases share, for their own words, on top of what each case needs.
+    assert.equal(workflowCalls,baseline?149:50)
     if(i) samples[mode].push(+duration.toFixed(1))
   }
   baseline=false
-  console.log('Fastify /requests, 50 rows, 48 visible, 148 vs 49 engine requests, ms',JSON.stringify(samples))
+  console.log('Fastify /requests, 50 rows, 48 visible, 149 vs 50 engine requests, ms',JSON.stringify(samples))
 }
 async function check() {
   await call(admin, {}, 'ctsv', 403)

@@ -537,7 +537,7 @@ export type CanvasCheckResponse = {
   findings: CanvasFinding[]
   dataMap: CanvasDataMap
   keyStatus: string
-  replaces: { version: number; running: number } | null
+  replaces: { version: number; running: number; stopped?: true } | null
   renamed: { from: string; to: string } | null
 }
 

@@ -18,6 +18,8 @@ import { UNNAMED_FIELD } from '../model/labels.ts'
 import ApprovalValues from './ApprovalValues.vue'
 import { labelsFor } from '../model/label-ctx.ts'
 import { eligibleOutputs, resultOutput } from './approval-result.ts'
+import HeadNote from '../components/HeadNote.vue'
+import { headGaps, headOps, isHead } from '../model/head.ts'
 import GroupPicker from './GroupPicker.vue'
 import ReadsField from './ReadsField.vue'
 import VariablePicker from './VariablePicker.vue'
@@ -51,11 +53,19 @@ const usable = computed(() => eligible.value.some((e) => e.name === props.node.p
 // A stored result that is no longer eligible stays listed under its own label.
 const resultOptions = computed(() => (usable.value ? eligible.value : [...eligible.value, { name: props.node.props.groupFrom!, label: labelsFor(props.graph, props.catalog)(props.node.props.groupFrom!) }]).map((e) => ({ value: e.name, label: e.label })))
 const byResult = computed(() => !!resultOut.value)
-const fromColumn = computed(() => props.node.props.groupFrom !== null && !byResult.value)
+const byHead = computed(() => isHead(props.graph, props.node.props.groupFrom))
+const headless = computed(() => headGaps(props.catalog).some((g) => g.stop))
+const fromColumn = computed(() => props.node.props.groupFrom !== null && !byResult.value && !byHead.value)
+const whyNot = ref('')
+function chooseHead() {
+  const ops = headOps(props.graph, props.catalog, id.value)
+  if (ops) emit('ops', ops)
+  else whyNot.value = `${T('quyTrinh')} đã tra đủ số nguồn dữ liệu cho phép. Bỏ bớt một nguồn ở khối Tra dữ liệu trước.`
+}
 const set = (path: string, value: unknown) => ({ op: 'setProps', id: id.value, path: `props.${path}`, value })
 // Columns a lookup can name approvers from (<lookup>_<column>, listed in the source's cot_nhom_duyet) that every path to this block has filled.
 const names = computed(() => new Set(props.graph.lookups.flatMap((l) => (props.catalog.sources!.find((s) => s.view === l.view)?.cot_nhom_duyet ?? []).map((c) => `${l.name}_${c}`))))
-const columns = computed(() => availableVars(props.graph, props.catalog, props.dataMap, id.value).filter((v) => names.value.has(v.id)))
+const columns = computed(() => availableVars(props.graph, props.catalog, props.dataMap, id.value).filter((v) => names.value.has(v.id) && !isHead(props.graph, v.id)))
 const decisionOn = (d: CanvasDecision) => (props.node as ApprovalNode | ApprovalTaskNode).props.decisions.includes(d)
 function decide(d: CanvasDecision, on: boolean) {
   const decisions = DECISION_ORDER.filter((x) => x === 'duyet' || (x === d ? on : decisionOn(x as CanvasDecision)))
@@ -63,7 +73,7 @@ function decide(d: CanvasDecision, on: boolean) {
   emit('ops', [...edges, set('decisions', decisions)])
 }
 
-const focusGroups = computed(() => props.focusTarget?.section === 'groups' && !fromColumn.value && !byResult.value)
+const focusGroups = computed(() => props.focusTarget?.section === 'groups' && !fromColumn.value && !byResult.value && !byHead.value)
 const focusReads = computed(() => props.focusTarget?.section === 'reads')
 const focusWho = computed(() => Boolean(props.focusTarget?.section) && !focusReads.value)
 
@@ -92,15 +102,22 @@ watch(() => props.focusTarget, applyFocus)
     </div>
     <fieldset ref="whoBox" class="flex flex-col gap-2">
       <legend class="text-small font-medium">{{ node.kind === 'staff' ? 'Ai làm bước này' : 'Ai duyệt' }}</legend>
+      <label class="flex items-center gap-2 text-body" :class="headless && !byHead && 'text-fog'">
+        <input id="i-who-head" type="radio" name="i-who" :checked="byHead" :disabled="headless && !byHead" @change="chooseHead" />
+        Trưởng {{ t('donVi') }} của {{ t('nguoiGui') }}
+      </label>
+      <HeadNote :catalog="catalog" :chosen="byHead" />
+      <p v-if="whyNot" class="pl-6 text-small text-red-deep" role="alert">{{ whyNot }}</p>
       <label class="flex items-center gap-2 text-body">
-        <input ref="whoFixed" id="i-who-fixed" :data-autofocus="focusWho && !focusGroups && !(focusTarget?.section === 'result' && byResult) ? '' : undefined" type="radio" name="i-who" :checked="!fromColumn && !byResult" @change="emit('ops', [set('groupFrom', null)])" />
-        Nhóm cố định
+        <input ref="whoFixed" id="i-who-fixed" :data-autofocus="focusWho && !focusGroups && !(focusTarget?.section === 'result' && byResult) ? '' : undefined" type="radio" name="i-who" :checked="!fromColumn && !byResult && !byHead" @change="emit('ops', [set('groupFrom', null)])" />
+        Một nhóm
       </label>
       <label class="flex items-center gap-2 text-body">
-        <input id="i-who-from" type="radio" name="i-who" :checked="fromColumn" :disabled="!columns.length && !fromColumn"
+        <input id="i-who-from" type="radio" name="i-who" :aria-describedby="!columns.length && !fromColumn ? 'i-who-from-why' : undefined" :checked="fromColumn" :disabled="!columns.length && !fromColumn"
           @change="emit('ops', [set('groupFrom', columns[0].id), set('groups', null)])" />
-        Theo cột dữ liệu
+        Theo dữ liệu khác
       </label>
+      <p v-if="!columns.length && !fromColumn" id="i-who-from-why" class="pl-6 text-small text-fog">Cần một bước Tra dữ liệu có cột {{ t('nguoiDuyet') }} đứng trước bước này.</p>
       <label v-if="eligible.length || byResult" class="flex items-center gap-2 text-body">
         <input id="i-who-result" type="radio" name="i-who" :checked="byResult" @change="emit('ops', [set('groupFrom', eligible[0].name), set('groups', null)])" />
         Theo kết quả Quy tắc
@@ -112,9 +129,9 @@ watch(() => props.focusTarget, applyFocus)
         <p v-if="!usable" id="i-who-result-bad" class="text-small text-red-deep">{{ `Kết quả này không còn dùng được để chọn ${t('nguoiDuyet')}.` }}</p>
         <ApprovalValues :output="resultOut" :graph="graph" :catalog="catalog" />
       </template>
-      <GroupPicker v-else-if="!fromColumn" ref="groupPicker" id-prefix="i-grp" legend="Nhóm" :autofocus-first="focusGroups" :choices="roleChoices(catalog.roles)" :model-value="node.props.groups ?? []"
+      <GroupPicker v-else-if="!fromColumn && !byHead" ref="groupPicker" id-prefix="i-grp" legend="Nhóm" :autofocus-first="focusGroups" :choices="roleChoices(catalog.roles)" :model-value="node.props.groups ?? []"
         @change="emit('ops', [set('groups', $event.length ? $event : null)])" />
-      <UiField v-else id="i-from" label="Cột dữ liệu">
+      <UiField v-else-if="fromColumn" id="i-from" label="Cột dữ liệu">
         <VariablePicker id="i-from" label="Cột dữ liệu" :vars="columns" :model-value="node.props.groupFrom" @update:model-value="emit('ops', [set('groupFrom', $event)])" />
       </UiField>
     </fieldset>

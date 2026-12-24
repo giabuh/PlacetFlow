@@ -531,7 +531,7 @@ onBeforeUnmount(() => {
     <RegisterNew v-if="route.name === 'registerNew'" :admin="roles.includes('quan-tri-quy-trinh')" :roles="roleCatalog ?? []" />
     <RegisterPage v-if="REGISTER_ROUTES.includes(route.name)" :key="route.params.id" :id="route.params.id" :row="route.params.row" :roles="roleCatalog ?? []" :dues="dues.value" />
     <RegisterImport v-if="route.name === 'registerImport'" :key="route.params.id" :id="route.params.id" />
-    <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :roles="roleCatalog" :busy="busy" />
+    <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :busy="busy" />
     <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? route.query['ung-dung'] ?? 'moi'" :process-key="route.params.key" :app-id="route.query['ung-dung']" :describe="route.query['mo-ta']" :draft="route.query.nhap" :server-draft="route.query['ban-nhap']" :focus-field="route.query.muc" :user-roles="roles" :username="user.username" :busy="busy" />
     <People v-if="['users', 'units'].includes(route.name) && allowed" :roles="roleCatalog" :busy="busy" @changed="loadRoles" />
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" @changed="loadRoles" />

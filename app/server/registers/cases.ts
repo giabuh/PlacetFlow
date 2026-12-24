@@ -36,13 +36,13 @@ export type RecordResult = { code: string; created: boolean; differences: { fiel
 
 const refusals = (sent: string, quyTrinh: string, hoSo: string): Record<string, string> => ({
   missing: 'Sổ lưu ' + hoSo + ' không còn. Báo người quản trị chọn lại sổ.',
-  'not-allowed': 'Chủ sổ chưa cho phép ' + quyTrinh + ' này ghi vào sổ. Báo người quản trị xuất bản lại.',
+  'not-allowed': 'Chủ sổ chưa cho phép ' + quyTrinh + ' này ghi vào sổ. Báo người quản trị đưa bản mới vào sử dụng.',
   many: 'Bạn có quá nhiều ' + hoSo + ' chưa xong đã thêm mã mới vào sổ này. Chờ bớt ' + hoSo + ' xong rồi gửi lại, hoặc nhờ chủ sổ thêm mã “' + sent + '” trước.',
   ambiguous: 'Mã “' + sent + '” khớp nhiều dòng trong sổ. Báo chủ sổ kiểm tra.',
   retired: 'Mã “' + sent + '” đã ngừng sử dụng trong sổ. Kiểm tra lại mã.',
   parent: 'Mã “' + sent + '” chưa có trong sổ và dòng mới cần mã liên kết. Nhờ người quản lý sổ thêm trước.',
   full: 'Sổ đã đủ 1.000 dòng nên chưa thêm được mã “' + sent + '”. Báo chủ sổ.',
-  invalid: 'Cấu hình liên kết với sổ không còn đúng. Báo người quản trị xuất bản lại.',
+  invalid: 'Cấu hình liên kết với sổ không còn đúng. Báo người quản trị đưa bản mới vào sử dụng.',
 })
 // The engine is asked by business key. An answer that ignored the filter says nothing about this start, so it is an error, not a no.
 export async function startedAs(gw: Ctx['gw'], svc: string, id: string): Promise<Instance | undefined> {

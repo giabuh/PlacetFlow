@@ -316,9 +316,6 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
     if (lookupNames.includes(n.id) || fieldIds.has(n.id) || lookupNames.some((l) => n.id.startsWith(`${l}_`))) err('id-collision', `Bước "${nameOf(n)}" có mã nội bộ trùng với một dữ liệu khác: hãy dùng gợi ý sửa để đổi`, { node: n.id })
   }
 
-  // Only an approver reads what the screening found.
-  if (!of('screening').length && nodes.some((n) => n.kind === 'approval' || n.kind === 'approvalTask')) add('warning', 'no-screening', `${lc.words.T('quyTrinh')} chưa có bước "${kindTitle(lc, 'screening')}": ${word('nguoiDuyet')} sẽ không thấy lý do cần xem xét và không duyệt hàng loạt được`)
-
   for (const t of of('revise')) {
     const e = edges.find((x) => {
       const src = byId.get(x.source)
@@ -375,7 +372,7 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
       const other = installed.find((x) => x.id === id)
       if (pkg) err('plugin-operation', `Bước "${nameOf(n)}" dùng thao tác hoặc phiên bản không có trong tiện ích đã cài. Chọn lại thao tác.`, at)
       else if (other) err('plugin-major', `Bước "${nameOf(n)}" dùng tiện ích "${id}" bản ${major}, nhưng hệ thống đang cài bản ${Number(other.version.split('.')[0])}: hãy thay khối này bằng khối của bản đang cài`, at)
-      else err('plugin-missing', `Bước "${nameOf(n)}" dùng tiện ích "${id}" chưa được cài hoặc đã bị tắt: bản nháp vẫn lưu được nhưng chưa phát hành được`, at)
+      else err('plugin-missing', `Bước "${nameOf(n)}" dùng tiện ích "${id}" chưa được cài hoặc đã bị tắt: bản nháp vẫn lưu được nhưng chưa đưa vào sử dụng được`, at)
       continue
     }
     if (pkg?.schema === 2 && (n.parts.ports?.length !== m.ports.length || !m.ports.every((port) => n.parts.ports?.includes(port.id)))) {

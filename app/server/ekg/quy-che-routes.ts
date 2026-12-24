@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Internal regulations (spec 4, C3): register a version, read it with its links, compare versions, propose and confirm links.
 // The tables are service-only; every read and write here runs as the service after the caller's role has been checked.
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Ctx } from '../index.ts'
 import type { AuthUser, gw as platformGw, getFile as platformGetFile } from '../infra/platform.ts'
 import type { TermKey } from '../org/types.ts'
@@ -46,6 +46,7 @@ import type {
   QuyCheSaveResponse,
   QuyCheSoSanhResponse,
   QuyCheUngVienResponse,
+  QuyCheXemTruocResponse,
 } from './types.ts'
 
 const enc = encodeURIComponent
@@ -56,7 +57,7 @@ const BUSY = 'Đang bận đọc tệp, hãy thử lại sau ít phút'
 const TOO_MANY = 'Văn bản có quá nhiều dòng bắt đầu bằng "Điều", hãy kiểm tra lại tệp'
 const MA = /^[a-z0-9-]{2,60}$/
 // Path words under /api/quy-che/ that a regulation code must not take.
-const RESERVED = new Set(['ung-vien', 'so-sanh', 'de-xuat', 'lien-ket', 'mo-phong'])
+const RESERVED = new Set(['ung-vien', 'xem-truoc', 'so-sanh', 'de-xuat', 'lien-ket', 'mo-phong'])
 const MAX_TEXT = 200_000
 const MAX_CLAUSES = 500
 const MAX_CLAUSE = 20_000
@@ -215,7 +216,8 @@ app.get('/api/quy-che', async (req): Promise<QuyCheListResponse> => {
   })) }
 })
 
-app.post('/api/quy-che', async (req): Promise<QuyCheSaveResponse> => {
+// What the person sent, split into its Điều; refused with the reason when it cannot be a regulation.
+async function regulationIn(req: FastifyRequest): Promise<{ ma: string; ten: string; now: ClauseRecord[] }> {
   requireAdmin(req.user)
   const b = (req.body as { ten?: unknown; text?: unknown; fileKey?: unknown; ma?: unknown } | null | undefined) ?? {}
   const ten = typeof b.ten === 'string' ? b.ten.trim() : ''
@@ -248,6 +250,11 @@ app.post('/api/quy-che', async (req): Promise<QuyCheSaveResponse> => {
   }
   if (!now.length) throw new HttpError(400, 'Không tìm thấy Điều nào trong văn bản')
   if (now.length > MAX_CLAUSES || now.some((c) => c.noi_dung.length > MAX_CLAUSE)) throw new HttpError(400, BAD)
+  return { ma, ten, now }
+}
+
+app.post('/api/quy-che', async (req): Promise<QuyCheSaveResponse> => {
+  const { ma, ten, now } = await regulationIn(req)
   const svc = await bffToken()
   const saved = await rpc<{ phien_ban: number; moi: boolean }>(svc, 'quy_che_luu', { ma, ten, nguoi: req.user.username, dieu: now })
   // Read after the RPC: the version it picked under its lock, not one that another upload may have passed since.
@@ -255,6 +262,17 @@ app.post('/api/quy-che', async (req): Promise<QuyCheSaveResponse> => {
   const previous = prevVersion >= 1 ? await dieuOf(svc, ma, prevVersion) : null
   if (saved.moi) ctx.ekgSync?.touch?.()
   return { ma, phienBan: saved.phien_ban, moi: saved.moi, soSanh: previous ? diffVersions(previous, now) : null }
+})
+
+// What posting the same body would make, and what it would take away. Writes nothing.
+app.post('/api/quy-che/xem-truoc', async (req): Promise<QuyCheXemTruocResponse> => {
+  const { ma, ten, now } = await regulationIn(req)
+  const svc = await bffToken()
+  const p = await policyOf(svc, ma).catch((e) => { if (e instanceof HttpError && e.status === 404) return null; throw e })
+  const dieu = now.map((d) => ({ ref: d.ref, tieuDe: d.tieu_de, noiDung: d.noi_dung }))
+  if (!p) return { ma, ten, dieu, phienBan: 1, soSanh: null }
+  const [before, links, w] = await Promise.all([dieuOf(svc, ma, p.phien_ban), linksOf(svc, ma), world(svc)])
+  return { ma, ten: p.ten, dieu, phienBan: p.phien_ban + 1, soSanh: await compared(svc, req.user, before, now, links, w) }
 })
 
 app.get('/api/quy-che/ung-vien', async (req): Promise<QuyCheUngVienResponse> => {
@@ -294,6 +312,11 @@ app.get('/api/quy-che/:ma/so-sanh', async (req): Promise<QuyCheSoSanhResponse> =
   const tu = (req.query as { tu?: unknown }).tu === undefined ? den - 1 : parseNat((req.query as { tu?: unknown }).tu)
   if (tu === null || tu < 1 || tu >= den) throw new HttpError(400, BAD)
   const [before, now, links, w] = await Promise.all([dieuOf(svc, p.ma, tu), dieuOf(svc, p.ma, den), linksOf(svc, p.ma), world(svc)])
+  return { tu, den, dieu: await compared(svc, req.user, before, now, links, w) }
+})
+
+// Every Điều of two versions, and the running processes that a changed or removed one touches, of those the viewer may see.
+async function compared(svc: string, user: AuthUser, before: ClauseRecord[], now: ClauseRecord[], links: QuyCheLienKetRow[], w: World): Promise<QuyCheSoSanhResponse['dieu']> {
   const dieu: QuyCheSoSanhResponse['dieu'] = []
   const counts = new Map<string, Promise<number>>() // key -> running instances, one call per process in this request
   const runningOf = (key: string): Promise<number> => {
@@ -305,15 +328,15 @@ app.get('/api/quy-che/:ma/so-sanh', async (req): Promise<QuyCheSoSanhResponse> =
       ? [...new Set(links.filter((l) => l.ref === d.ref && l.trang_thai === 'dong-y').map((l) => l.quy_trinh))] : []
     const anhHuong: Array<{ key: string; name: string; dangChay: number }> = []
     for (const key of keys) {
-      if (!isLeader(req.user) && !(await w.manages(req.user, key))) continue
+      if (!isLeader(user) && !(await w.manages(user, key))) continue
       const proc = await w.peek(key)
       const running = proc ? await runningOf(key) : 0
       anhHuong.push({ key, name: proc?.name ?? key, dangChay: running })
     }
     dieu.push({ ref: d.ref, status: d.status, tieuDe: (d.sau ?? d.truoc)!.tieu_de, anhHuong })
   }
-  return { tu, den, dieu }
-})
+  return dieu
+}
 
 // --- policy simulation: the deployed approval-level table run again on this year's requests with other values ---
 // The clause's confirmed rule links whose row compares the amount with a threshold or what is left, in the processes the

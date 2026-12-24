@@ -17,7 +17,6 @@ import type {
   CanvasLabelCtx,
   CanvasNode,
   CanvasPoint,
-  CanvasScreening,
   EndNode,
   NodeKind,
   ReviseNode,
@@ -47,7 +46,7 @@ const PROPS: Record<string, () => Record<string, unknown>> = {
 }
 PROPS.approvalTask = PROPS.approval
 PROPS.issue = PROPS.issueTask = () => ({})
-const SCREENING = (): CanvasScreening => ({ criteria: [], normal: [], fields: [], context: [], attachment: false })
+
 
 const lowerFirst = (s: string): string => s[0].toLowerCase() + s.slice(1)
 const round = (p: CanvasPoint): CanvasPoint => ({ x: Math.round(p.x), y: Math.round(p.y) })
@@ -208,30 +207,6 @@ const BUILDERS: Record<string, (f: CanvasFinding, g: CanvasGraph, ctx: CanvasChe
     const n = g.nodes.find((x) => x.id === f.node)
     if (!isReading(n) || !n.props.reads?.includes(f.var!)) return null
     return { label: `Bỏ "${labelOf(g, labelCtx(ctx), f.var!)}" khỏi danh sách được xem`, ops: [{ op: 'setProps', id: n.id, path: 'props.reads', value: n.props.reads.filter((id) => id !== f.var) }] }
-  },
-  'no-screening'(f, g, ctx, used) {
-    const c = sortCanonical(g)
-    const byId = new Map(c.nodes.map((n) => [n.id, n]))
-    const start = c.nodes.find((n) => n.kind === 'start')
-    if (!start) return null
-    const seen = new Set([start.id])
-    const queue = [start.id]
-    let target: string | null = null
-    while (queue.length && !target) {
-      const id = queue.shift()!
-      for (const e of c.edges.filter((x) => x.source === id && byId.has(x.target))) {
-        if (seen.has(e.target)) continue
-        seen.add(e.target)
-        if (!target && ['approval', 'approvalTask'].includes(byId.get(e.target)!.kind)) target = e.target
-        queue.push(e.target)
-      }
-    }
-    const edge = target && c.edges.find((e) => e.target === target && seen.has(e.source) && byId.has(e.source))
-    if (!edge) return null
-    const block = newBlock(g, used!, 'screening', { x: 0, y: 0 }, {}, labelCtx(ctx))
-    const ops = insertOps(g, used!, edge, [block])
-    if (g.screening === null) ops.push({ op: 'setProcess', path: 'screening', value: SCREENING() })
-    return { label: `Chèn bước "${kindTitle(labelCtx(ctx), 'screening')}"`, ops }
   },
   'lookup-privacy'(f, g, ctx) {
     if (!g.lookups.some((l) => l.name === f.var)) return null

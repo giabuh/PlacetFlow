@@ -27,6 +27,8 @@ import { watchTyping } from './model/typing.ts'
 import { conflictFrom, conflictKind, createAutosave, canvasDraft, draftKey, dropDraft as dropStored, newDraftBase, restoreOffer, type DeployConflict, type DraftRecord, type RestoreOffer } from './model/session.ts'
 import { sameDraft } from './model/graph-equal.ts'
 import DeployDialog from './components/DeployDialog.vue'
+import InUseDialog from './components/InUseDialog.vue'
+import { dryRun } from './model/dry-run.ts'
 import StudioPanel from './StudioPanel.vue'
 import { createGraphState } from './model/graph-state.ts'
 import { livePlugins, titleOf } from './model/blocks.ts'
@@ -55,7 +57,6 @@ import AppDesigner from './components/AppDesigner.vue'
 import ViewSwitch, { type EditorView } from './components/AppViewSwitch.vue'
 import AppExportDialog from './components/AppExportDialog.vue'
 import AppHistory from './components/AppHistory.vue'
-import AppList from './components/AppList.vue'
 import AppPublishDialog from './components/AppPublishDialog.vue'
 import { hasInstallDialog, loadInstallDialog } from './model/app-builder.ts'
 import { appClient, asApp, type AppFinding, type AppSummary } from './model/app-release.ts'
@@ -63,9 +64,9 @@ import { useAppSession } from './model/app-session.ts'
 import { tabSlots } from './model/draft-slots.ts'
 import { roleNamer } from './model/managers.ts'
 import { isLinkProblem } from './model/record-link.ts'
+import { studioKey } from '../../../../server/studio/workspace.ts'
 import { appFindings, type AppCanvasFinding, type PageRef } from './model/app-workspace.ts'
 import { applicationTemplates as apps } from '../../../../server/studio/templates.ts'
-import ReadinessCard from './components/ReadinessCard.vue'
 import CanvasAssistant from './components/CanvasAssistant.vue'
 import AssistantNotes from './components/AssistantNotes.vue'
 import TryPanel from './components/TryPanel.vue'
@@ -119,7 +120,7 @@ const originalName = ref('')
 const running = ref(0)
 const loadError = ref('')
 const keyStatus = ref('new')
-const replaces = shallowRef<{ version: number; running: number } | null>(null)
+const replaces = shallowRef<CanvasCheckResponse['replaces']>(null)
 const renamed = shallowRef<{ from: string; to: string } | null>(null)
 const answeredOnce = ref(false)
 const checkFailed = ref(false)
@@ -148,7 +149,6 @@ const board = ref<CanvasBoardExpose>(null!)
 // P5: the start card, the assistant, the modes (try, data, path: at most one), the reveal, fixes, notes and import.
 const started = ref(false)
 const startError = ref('')
-const readiness = shallowRef<CanvasReadinessResponse | null | undefined>(undefined) // undefined until answered; null when the read failed
 const side = ref<'assistant' | 'try' | null>(null) // the right-hand card: 'assistant' or 'try'
 const assistantText = ref('')
 const assistantRun = ref(0)
@@ -290,14 +290,22 @@ const app = useAppSession({ client: appClient(api), graph, store, run,
     history.replaceState(null, '', routeOf('canvas', {}, { 'ung-dung': row.id }))
     if (app.dirty.value) saveDraft()
   },
-  async released(message) { toast({ title: graph.value.process.name, message }); await refresh() },
+  async released(message, first) {
+    await refresh()
+    if (first === null) toast({ title: graph.value.process.name, message })
+    else inUse.value = { key: studioKey(app.row.value!.id), later: !first }
+  },
 })
 const isApp = computed(() => {
   if (app.row.value) return true
   const { workspace, keySource, key } = graph.value.process
   return isNew.value && !studio.value && !!workspace && !(keySource === 'imported' && !key.startsWith('pfapp-') && replaces.value)
 })
-const goal = 'đưa vào sử dụng'
+// The process just put into use, while its panel is open.
+const inUse = shallowRef<{ key: string; later: boolean } | null>(null)
+// An ordinary process as the server gave it: equal to the board, there is nothing to put into use.
+const served = shallowRef<CanvasGraph | null>(null)
+const unchanged = computed(() => (isApp.value ? !!app.row.value && app.unchanged.value : !!served.value && overwrites.value === null && sameDraft(graph.value, served.value)))
 const studio = ref(false)
 // "Các bước", "Sơ đồ" or "Giao diện": three views of the one draft. The board stays mounted, so its zoom and place are kept.
 const view = ref<EditorView>('steps')
@@ -348,12 +356,13 @@ const overlay = computed((): BoardOverlay | null => {
   if (pathMark.value) return { mode: 'path', path: pathMark.value.path }
   return null
 })
-const draftStatus = computed(() => (saveFailed.value ? 'Chưa lưu được bản nháp' : app.row.value ? (app.dirty.value ? 'Chưa lưu' : `Đã lưu bản ${app.row.value.revision}`) : savedAt.value ? `Đã lưu lúc ${savedAt.value}` : ''))
-const clock = (at: number) => new Date(at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
-const menu = computed(() => [
+const draftStatus = computed(() => (saveFailed.value ? 'Chưa lưu được bản nháp' : app.row.value ? (app.dirty.value ? 'Chưa lưu' : unchanged.value ? 'Chưa có thay đổi' : app.savedAt.value ? `Đã lưu lúc ${clock(app.savedAt.value)}` : 'Đã lưu') : unchanged.value ? 'Chưa có thay đổi' : savedAt.value ? `Đã lưu lúc ${savedAt.value}` : ''))
+const clock = (at: number | string) => new Date(at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+// The start screen offers these itself.
+const menu = computed(() => showStart.value ? [] : [
   ...(isApp.value && app.row.value ? [{ id: 'history', label: 'Phiên bản', disabled: !!props.busy }] : []),
   ...(!studio.value ? [{ id: 'import', label: 'Nhập và xuất' }] : []),
-  ...(!showStart.value && !offer.value ? [{ id: 'json', label: 'Sửa JSON', disabled: !!props.busy }] : []),
+  ...(!offer.value ? [{ id: 'json', label: 'Sửa JSON', disabled: !!props.busy }] : []),
   ...(config.value.ai && isNew.value && !studio.value && !isApp.value ? [{ id: 'ai', label: `AI vẽ ${t('quyTrinh')}` }] : []),
 ])
 const MENU: Record<string, () => unknown> = { history: () => app.openHistory(), import: () => openImport(), json: () => json.value?.begin(), ai: () => openAssistant() }
@@ -402,6 +411,7 @@ function holdProcess(answer: CanvasProcessResponse) {
   store.replace({ graph: answer.graph, viewOnly: answer.graph.viewOnly, diagram: answer.diagram })
   // A package with no diagram positions is laid out once; that is no edit, so it is neither an undo step nor a draft.
   layoutOnce(answer.graph)
+  served.value = graph.value
 }
 // Groups too: a collapsed one sits at its first member's stored place, which leaves a gap in a bundled process's row.
 function layoutOnce(g: CanvasGraph) {
@@ -410,10 +420,10 @@ function layoutOnce(g: CanvasGraph) {
 }
 async function load() {
   catalog.value = await api<LiveCatalog>('/admin/builder/catalog')
+  readOrg()
   if (props.appId) {
     const next = await app.load(props.appId)
     started.value = true
-    if (!wide) view.value = 'app'
     store.replace({ graph: next, viewOnly: next.viewOnly })
     layoutOnce(next)
     app.saved.value = graph.value
@@ -422,7 +432,6 @@ async function load() {
   if (!props.processKey) {
     const manager = defaultManager(props.userRoles, catalog.value.roles)
     store.replace({ graph: starterGraph({ managers: manager ? [manager] : [] }) })
-    if (readiness.value === undefined) api<CanvasReadinessResponse>('/admin/canvas-readiness').then((d) => { readiness.value = d }, () => { readiness.value = null })
     return
   }
   holdProcess(await readProcess(props.processKey))
@@ -457,7 +466,9 @@ async function convertOld() {
   const done = await convertOldDraft({ storage, username: props.username, key: props.processKey, canvasKey: slots.base, ask: (body) => api<CanvasFromSpecResponse>('/admin/canvas/from-spec', { method: 'POST', body }) })
   convertError.value = (done as { failed?: string })?.failed ? `Chưa chuyển được bản nháp cũ sang khung vẽ: ${(done as { failed?: string }).failed}` : ''
 }
-const reloadCatalog = () => api<LiveCatalog>('/admin/builder/catalog').then((c) => { catalog.value = c }, () => {})
+const reloadCatalog = () => api<LiveCatalog>('/admin/builder/catalog').then((c) => { catalog.value = c; readOrg() }, () => {})
+// Who lacks a unit or a head is said where an approver is chosen; without it that is only left out.
+const readOrg = () => { api<CanvasReadinessResponse>('/admin/canvas-readiness').then((org) => { if (catalog.value) catalog.value = { ...catalog.value, org } }, () => {}) }
 // One load at a time: a second answer arriving after the person began drawing would overwrite what was drawn.
 let loading: Promise<void> | null = null
 const open = () => {
@@ -511,9 +522,10 @@ const preview = createPreview<{ graph: CanvasGraph; baseVersion: number | null }
     keyStatus.value = answer.keyStatus
     replaces.value = answer.replaces
     renamed.value = answer.renamed
-    const clean = !app.dirty.value
+    const clean = !app.dirty.value, same = served.value && sameDraft(graph.value, served.value)
     store.adopt(answer.graph)
     answered = store.get().graph
+    if (same) served.value = answered
     if (clean) app.saved.value = answered // the server filled in ids; the person changed nothing
     fixStale.value = false
     store.setAnswer(answer)
@@ -606,7 +618,7 @@ async function openFocusedField() {
     fieldId: field.id,
     focusPart: field.hint ? 'hint' : 'required',
     title: 'Đề xuất từ AI đã áp dụng vào bản nháp',
-    detail: 'Kiểm tra lại mục này rồi bấm Triển khai bản mới để áp dụng.',
+    detail: 'Kiểm tra lại mục này rồi bấm Đưa vào sử dụng để áp dụng.',
   })
 }
 // Once answered, a reload must not hand the draft over again: the address loses ban-nhap (a replace, not a new entry).
@@ -670,6 +682,12 @@ function toggleTry() {
 }
 const askTry = (body: unknown) => api<CanvasTryResponse>('/admin/canvas/try', { method: 'POST', body })
 const testPlugin = (body: unknown) => api('/admin/canvas/test-plugin', { method: 'POST', body })
+const tryAll = () => dryRun(graph.value, baseVersion.value, catalog.value!, askBatch)
+// The board of an ordinary process still stands on the version before, so it is left; an application goes on being edited.
+function closeInUse() {
+  inUse.value = null
+  if (!isApp.value) navigate(back.to)
+}
 const askBatch = (body: unknown) => api<CanvasTryBatchResponse>('/admin/canvas/try-batch', { method: 'POST', body })
 function clearRun() {
   board.value?.run?.stop()
@@ -869,7 +887,7 @@ function openGraph(next: CanvasGraph, diagram: CanvasDiagram | null) {
   autosave = makeAutosave()
   app.begin()
   started.value = true
-  view.value = 'flow'
+  view.value = 'steps'
   baseVersion.value = null
   bundled.value = false
   overwrites.value = null
@@ -881,14 +899,14 @@ function openGraph(next: CanvasGraph, diagram: CanvasDiagram | null) {
   startOver()
   fitBoard()
 }
-// What the start card offers: the person's own applications, and the bundled templates, whose failed read only hides the tile.
-const mine = shallowRef<AppSummary[]>([])
-const mineError = ref('')
-const readMine = () => { mineError.value = ''; appClient(api).list().then((list) => { mine.value = list }, (e) => { mineError.value = (e as ApiErrorLike).message || 'Lỗi không rõ' }) }
+// What the start offers beside its own templates: the bundled ones, and the way to an application of the earlier Studio when the person
+// has one. A failed read only leaves them out.
+const hasOld = ref(false)
+const readOld = () => { api<AppSummary[]>('/admin/studio').then((list) => { hasOld.value = list.some((a) => a.kind !== 'app') }, () => {}) }
 const templates = ref<CanvasTemplateItem[]>([])
 watch(showStart, (start) => {
   if (start && wide && !templates.value.length) api<CanvasTemplatesResponse>('/admin/canvas/templates').then((list) => { templates.value = list }, () => {})
-  if (start && wide) readMine()
+  if (start && wide) readOld()
 }, { immediate: true })
 const startTemplate = (id: string) => run('Đang mở mẫu…', async () => {
   startError.value = ''
@@ -1027,11 +1045,11 @@ async function recheckList() {
   preview.forget()
   await preview()
 }
-const deploy = () => run('Đang triển khai…', async () => {
+const deploy = () => run('Đang đưa vào sử dụng…', async () => {
   deployError.value = ''
-  let answer: { version?: number }
+  let answer: { key: string }
   try {
-    answer = await api<{ version?: number }>('/admin/canvas/deploy', { method: 'POST', body: { graph: graph.value, baseVersion: baseVersion.value } })
+    answer = await api<{ key: string }>('/admin/canvas/deploy', { method: 'POST', body: { graph: graph.value, baseVersion: baseVersion.value } })
   } catch (e) {
     const found = conflictFrom(e as Parameters<typeof conflictFrom>[0])
     if (found) {
@@ -1054,9 +1072,8 @@ const deploy = () => run('Đang triển khai…', async () => {
   confirming.value = false
   drawnFromPack = false
   tellPack('deployed', graph.value.process)
-  toast({ title: `Đã triển khai ${graph.value.process.name}`, message: answer.version ? `Phiên bản ${answer.version}` : '' })
   await refresh()
-  navigate(back.to)
+  inUse.value = { key: answer.key, later: baseVersion.value !== null }
 })
 // §9.3: "Giữ bản của tôi" takes the newer version as the base and asks again, naming what it overwrites. With no version the process
 // is gone: the base becomes null, so this is a new process again. A failed read of the newer figures only leaves the older ones.
@@ -1115,7 +1132,7 @@ const openNewer = () => run('Đang mở…', async () => {
 
     <UiAlert v-if="convertError" tone="error">{{ convertError }}</UiAlert>
     <UiAlert v-if="serverError" tone="error">{{ serverError }}</UiAlert>
-    <UiAlert v-if="bundled" tone="info">{{ `Đây là ${t('quyTrinh')} có sẵn của hệ thống. Nếu bản cài đặt được cập nhật mà gói có sẵn này đổi, hệ thống sẽ triển khai phiên bản có sẵn mới đè lên bản bạn sửa.` }}</UiAlert>
+    <UiAlert v-if="bundled" tone="info">{{ `Đây là ${t('quyTrinh')} có sẵn của hệ thống. Nếu bản cài đặt được cập nhật mà gói có sẵn này đổi, phiên bản có sẵn mới sẽ thay bản bạn sửa.` }}</UiAlert>
     <UiAlert v-if="!wide && !processKey && !appId">{{ `Hãy mở trên máy tính để vẽ ${t('quyTrinh')}.` }}</UiAlert>
 
     <template v-else-if="held && (viewOnly !== null || !wide)">
@@ -1124,8 +1141,8 @@ const openNewer = () => run('Đang mở…', async () => {
           <li v-for="(r, i) in viewOnly.reasons" :key="i">{{ r }}</li>
         </ul>
       </UiAlert>
-      <p v-else>{{ `Trên điện thoại chỉ xem được các bước. Hãy mở trên máy tính để sửa ${t('quyTrinh')}.` }}</p>
-      <ViewSwitch v-if="!appId" :view="viewOnly && view === 'steps' ? 'flow' : view" :views="viewOnly ? ['flow', 'app'] : ['steps', 'app']" @change="openView($event)" />
+      <p v-else>{{ `Trên điện thoại chỉ xem được các bước và các trang. Hãy mở trên máy tính để sửa ${t('quyTrinh')}.` }}</p>
+      <ViewSwitch :view="viewOnly && view === 'steps' ? 'flow' : view" :views="viewOnly ? ['flow', 'app'] : ['steps', 'app']" @change="openView($event)" />
       <UiPanel v-if="view !== 'app' && viewOnly" title="Sơ đồ các bước">
         <FlowDiagram v-if="state.diagram" :graph="state.diagram" direction="right" toggle />
       </UiPanel>
@@ -1138,7 +1155,7 @@ const openNewer = () => run('Đang mở…', async () => {
       <div class="flex min-h-0 flex-1 flex-col">
       <div class="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-2 border-b border-ash bg-canvas px-3 py-2 lg:gap-x-2">
         <UiIconButton id="c-back" icon="arrow-left" :label="back.label" size="sm" @click="navigate(back.to)" />
-        <div class="flex min-w-52 flex-1 flex-col items-start pr-2">
+        <div class="flex min-w-40 flex-1 flex-col items-start pr-2 dock:min-w-52">
           <button id="c-name" type="button" :title="processName" class="flex max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-button text-body font-semibold text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="(infoTarget = null, infoOpen = true)"><span class="min-w-0 truncate">{{ processName }}</span><UiIcon name="pencil" class="size-3.5 shrink-0 text-fog" /></button>
           <span v-if="draftStatus" class="max-w-full truncate text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
         </div>
@@ -1148,22 +1165,21 @@ const openNewer = () => run('Đang mở…', async () => {
           <UiIconButton id="c-redo" size="sm" icon="redo-2" label="Làm lại" title="Làm lại (Ctrl+Shift+Z)" :disabled="!state.canRedo" @click="store.redo()" />
         </div>
         <UiButton v-if="!showStart" id="c-try" icon="play" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">Chạy thử</UiButton>
-        <UiButton v-if="showStart && !offer" id="c-registers" @click="navigate('registers')">Sổ dữ liệu</UiButton>
-        <StudioPanel v-if="(showStart || studio) && !offer" :graph="graph" :roles="catalog.roles" :user-roles="userRoles"
+        <StudioPanel v-if="((showStart && hasOld) || studio) && !offer" :graph="graph" :roles="catalog.roles" :user-roles="userRoles"
           @edit-field="(id, fieldId) => openSetup(id, { kind: 'field', nodeId: id, fieldId })"
-          @load="(g) => { studio = true; view = 'flow'; openGraph(g, null) }" @update="(g) => store.swap(g)" />
+          @load="(g) => { studio = true; openGraph(g, null); view = 'flow' }" @update="(g) => store.swap(g)" />
         <template v-if="isApp">
-          <UiButton id="c-app-save" :disabled="!!busy || !!offer || !app.dirty.value" @click="app.save">Lưu bản nháp</UiButton>
-          <UiButton id="c-app-publish" variant="primary" :disabled="!!busy || !!offer" @click="app.review">Xuất bản</UiButton>
+          <UiButton id="c-app-save" :disabled="!!busy || !!offer || !app.dirty.value" @click="app.save">Lưu<span class="max-dock:sr-only"> bản nháp</span></UiButton>
+          <UiButton id="c-app-publish" variant="primary" :disabled="!!busy || !!offer || unchanged" @click="app.review">Đưa vào sử dụng</UiButton>
         </template>
-        <UiButton v-if="!studio && !isApp && !showStart" id="c-deploy" variant="primary" :disabled="!!busy || !!offer || errors.length > 0 || checkFailed || !!conflict || viewOnly !== null" @click="askDeploy">Đưa vào sử dụng</UiButton>
+        <UiButton v-if="!studio && !isApp && !showStart" id="c-deploy" variant="primary" :disabled="!!busy || !!offer || errors.length > 0 || checkFailed || !!conflict || viewOnly !== null || unchanged" @click="askDeploy">Đưa vào sử dụng</UiButton>
         <UiMenu v-if="menu.length" id="c-more" label="Thao tác khác" :items="menu" @pick="pickMenu" />
         <JsonEditor ref="json" :graph="graph" :base-version="baseVersion" @apply="store.swap($event)" />
       </div>
       <UiAlert v-if="isApp && app.error.value" tone="error">{{ app.error.value }}</UiAlert>
-      <UiAlert v-if="app.history.value?.pending && !app.historyOpen.value" tone="wait"><div class="flex flex-wrap items-center gap-3">Lần xuất bản gần nhất chưa hoàn tất. <UiButton size="sm" @click="app.openHistory">Xem và xử lý</UiButton></div></UiAlert>
+      <UiAlert v-if="app.history.value?.pending && !app.historyOpen.value" tone="wait"><div class="flex flex-wrap items-center gap-3">Lần đưa vào sử dụng gần nhất chưa hoàn tất. <UiButton size="sm" @click="app.openHistory">Xem và xử lý</UiButton></div></UiAlert>
       <div v-if="saveFailed || conflict || checkFailed" class="flex shrink-0 flex-col gap-2 border-b border-ash bg-canvas px-3 py-2">
-        <UiAlert v-if="saveFailed">Trình duyệt không lưu được bản nháp. Đừng đóng trang trước khi triển khai.</UiAlert>
+        <UiAlert v-if="saveFailed">Trình duyệt không lưu được bản nháp. Đừng đóng trang trước khi đưa vào sử dụng.</UiAlert>
         <div v-if="conflict" id="c-conflict" ref="conflictBox" tabindex="-1" class="flex scroll-mt-24 flex-col gap-2">
           <UiAlert tone="error">
             <template v-if="conflictIs === 'gone'">{{ conflict.message }}.</template>
@@ -1182,7 +1198,7 @@ const openNewer = () => run('Đang mở…', async () => {
           <UiAlert>Chưa kiểm tra được với máy chủ. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn sửa.</UiAlert>
         </div>
       </div>
-      <AppDesigner v-if="view === 'app'" :graph="graph" :roles="catalog.roles" :focus="pageFocus" :todo="flowErrors.length" :goal="goal" @ops="dispatch" @todo="(openView('steps'), listOpen = true)" />
+      <AppDesigner v-if="view === 'app'" :graph="graph" :roles="catalog.roles" :focus="pageFocus" :todo="flowErrors.length" @ops="dispatch" @todo="(openView('steps'), listOpen = true)" />
       <div v-show="view !== 'app'" class="relative flex min-h-0 flex-1 flex-col">
       <div v-if="view === 'steps' && !showStart" class="min-h-0 flex-1 overflow-auto bg-paper-soft p-4 lg:p-6">
         <AssistantNotes v-if="looseNotes.length || goiY?.aiNgoai" class="mb-6" :notes="looseNotes" :ai-ngoai="!!goiY?.aiNgoai" @read="readNotes" />
@@ -1205,11 +1221,7 @@ const openNewer = () => run('Đang mở…', async () => {
         <div v-if="showStart" class="absolute inset-0 z-10 overflow-auto bg-paper p-4">
           <div class="flex flex-col gap-4">
             <UiAlert v-if="startError" tone="error">{{ startError }}</UiAlert>
-            <div class="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @4xl:grid-cols-4">
-              <AppList class="col-span-full" :apps="mine" :error="mineError" @open="navigate('canvas', {}, { 'ung-dung': $event })" @retry="readMine" />
-              <StartCard :can-install="hasInstallDialog()" @install="openInstall" @describe="openAssistant" @blank="started = true" @files="startFiles" :templates="templates" @template="startTemplate" @app="startApp" />
-              <ReadinessCard v-if="readiness !== undefined" class="col-span-full min-w-0" :data="readiness" :catalog="catalog" :user-roles="userRoles" @go="navigate" />
-            </div>
+            <StartCard :can-install="hasInstallDialog()" @install="openInstall" @describe="openAssistant" @blank="started = true" @files="startFiles" :templates="templates" @template="startTemplate" @app="startApp" />
           </div>
         </div>
         <!-- The right-hand card (the assistant or the dry-run) and the assistant's notes that belong to no block. -->
@@ -1252,28 +1264,29 @@ const openNewer = () => run('Đang mở…', async () => {
           <UiButton id="c-reveal-stop" size="sm" @click="endReveal">Dừng</UiButton>
         </p>
         <DataPanel v-if="dataOpen" class="pointer-events-auto" :data-map="state.dataMap ?? {}" :graph="graph" :catalog="catalog" :variable="dataVariable" @pick="dataVariable = $event" @close="setMode(null)" />
-        <FindingList v-if="listOpen" class="pointer-events-auto min-h-0" :findings="findings" :acknowledged="acknowledged" :user-roles="userRoles" :catalog="catalog" :graph="graph" :stale="fixStale" :notice="listNotice" :goal="goal"
+        <FindingList v-if="listOpen" class="pointer-events-auto min-h-0" :findings="findings" :acknowledged="acknowledged" :user-roles="userRoles" :catalog="catalog" :graph="graph" :stale="fixStale" :notice="listNotice"
           @pick="pick" @close="closeList" @fix="fix" @ack="ack" @select-path="selectPath" @recheck="recheckList" />
       </div>
       </div>
-      <StatusBar v-if="!showStart && view !== 'app'" class="shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" :drawing="view === 'flow'" :goal="goal" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
+      <StatusBar v-if="!showStart && view !== 'app'" class="shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" :drawing="view === 'flow'" :unchanged="unchanged" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
       </div>
       <ImportDialog v-if="importOpen" :key="importEntry" open :graph="graph" :catalog="catalog" :ask="askPost" :entry-id="importEntry" :answer="importAnswer" @pack="(closeImport(), exporting = true)"
         @open="onImportOpen" @close="closeImport" />
       <ProcessInfoDialog :open="infoOpen" :graph="graph" :catalog="catalog" :server-name="originalName" :focus-target="infoTarget" @ops="dispatch" @close="(infoOpen = false, infoTarget = null)" />
-      <AppTemplateDialog v-if="appTemplate" :key="appTemplate.id" :template="appTemplate" :roles="catalog.roles" :user-roles="userRoles" @create="createApp" @close="appTemplate = null" @roles="navigate('roles')" />
-      <InstallDialog v-if="install" :roles="catalog.roles" :registers="install.registers" :workflows="install.workflows" :plugins="catalog.plugins ?? []" :sources="catalog.sources ?? []" :create-register="createRegister" @registers="rereadRegisters" @install="(install = null, createApp(asApp($event)))" @close="install = null" />
+      <AppTemplateDialog v-if="appTemplate" :key="appTemplate.id" :template="appTemplate" :catalog="catalog" :user-roles="userRoles" @create="createApp" @close="appTemplate = null" @roles="navigate('roles')" />
+      <InstallDialog v-if="install" :roles="catalog.roles" :registers="install.registers" :workflows="install.workflows" :plugins="catalog.plugins ?? []" :sources="catalog.sources ?? []" :create-register="createRegister" @registers="rereadRegisters" @earlier="hasOld = true" @install="(install = null, createApp(asApp($event)))" @close="install = null" />
       <AppExportDialog v-if="exporting" :graph="graph" :slug="app.pack.value.slug" :version="app.pack.value.version" :plugins="catalog.plugins ?? []" :roles="catalog.roles" @meta="app.setPack" @close="exporting = false" />
-      <AppPublishDialog v-if="app.report.value" :report="app.report.value" :name="graph.process.name" :error="app.dialogError.value" :busy="!!busy" @scope="app.setScope" @confirm="app.publish" @focus="openAppFinding" @close="app.report.value = null" />
+      <AppPublishDialog v-if="app.report.value" :report="app.report.value" :graph="graph" :catalog="catalog" :try-all="tryAll" :error="app.dialogError.value" :busy="!!busy" @scope="app.setScope" @confirm="app.publish" @focus="openAppFinding" @close="app.report.value = null" />
       <AppHistory v-if="app.historyOpen.value && app.history.value" :history="app.history.value" :compare="app.compare" :group-name="groupName" :error="app.dialogError.value" :busy="!!busy" @change="app.change" @close="app.historyOpen.value = false" />
       <!-- Closing decides nothing: the edits stay here and the next save asks again. -->
-      <UiDialog v-if="app.stale.value" open title="Bản nháp trên máy chủ đã đổi" :description="`Máy chủ đang giữ bản ${app.stale.value.row.revision}. Phần bạn sửa vẫn còn ở đây.`"
+      <UiDialog v-if="app.stale.value" open title="Bản nháp trên máy chủ đã đổi" description="Bản nháp đã được lưu ở nơi khác. Phần bạn sửa vẫn còn ở đây."
         confirm-label="Lưu bản của tôi" extra-label="Dùng bản trên máy chủ" :busy="!!busy" @close="app.stale.value = null" @confirm="app.keepMine" @extra="app.takeServer">
         <ul v-if="app.stale.value.changes.length" class="list-disc pl-5 text-body"><li v-for="c in app.stale.value.changes" :key="c">{{ c }}</li></ul>
         <p v-else class="text-body">Hai bản có cùng nội dung.</p>
         <p class="text-small text-slate">Dùng bản trên máy chủ rồi vẫn có thể bấm Hoàn tác để lấy lại bản của bạn.</p>
       </UiDialog>
-      <DeployDialog :open="confirming" :running="replaces?.running ?? 0" :renamed="!!renamed" :overwrites="overwrites" :warnings="warnings" :impact="impact" :impact-error="impactError" :error="deployError" :busy="!!busy" @close="closeDeploy" @confirm="deploy" />
+      <InUseDialog v-if="inUse" :graph="graph" :catalog="catalog" :process-key="inUse.key" :later="inUse.later" :user-roles="userRoles" @close="closeInUse" @send="navigate('start', { key: inUse.key })" />
+      <DeployDialog v-if="confirming" :graph="graph" :catalog="catalog" :try-all="tryAll" :first="baseVersion === null" :running="replaces?.running ?? 0" :stopped="replaces?.stopped" :renamed="!!renamed" :overwrites="overwrites" :warnings="warnings" :impact="impact" :impact-error="impactError" :error="deployError" :busy="!!busy" @close="closeDeploy" @confirm="deploy" />
     </template>
 
     <UiPanel v-else>
@@ -1286,8 +1299,8 @@ const openNewer = () => run('Đang mở…', async () => {
     <!-- Over whatever the page shows: closing is "keep drawing", so nothing is dropped by accident. -->
     <UiDialog v-if="serverAsk" open title="Bản nháp từ trợ lý AI" description="Bảng đang có bản nháp chưa lưu. Thay bằng bản nháp từ trợ lý AI?"
       confirm-label="Thay" extra-label="Giữ bản đang có" @close="answerServer(null)" @confirm="replaceWithServer" @extra="answerServer(null)" />
-    <UiDialog v-if="offer && !serverWait" open :title="app.row.value ? 'Có thay đổi chưa lưu' : 'Có bản nháp chưa triển khai'" :description="offers.length > 1 ? 'Trình duyệt này giữ các bản dưới đây. Chọn bản để mở. Bỏ bản nào thì không lấy lại được bản đó.'
-        : app.row.value ? 'Lần trước bạn sửa ứng dụng này nhưng chưa lưu lên máy chủ. Bỏ thay đổi thì không lấy lại được.' : `Bản nháp “${offerName(offer)}” vẽ dở chưa triển khai. Bỏ bản nháp thì không lấy lại được.`"
+    <UiDialog v-if="offer && !serverWait" open :title="app.row.value ? 'Có thay đổi chưa lưu' : 'Có bản nháp chưa đưa vào sử dụng'" :description="offers.length > 1 ? 'Trình duyệt này giữ các bản dưới đây. Chọn bản để mở. Bỏ bản nào thì không lấy lại được bản đó.'
+        : app.row.value ? 'Lần trước bạn sửa ứng dụng này nhưng chưa lưu lên máy chủ. Bỏ thay đổi thì không lấy lại được.' : `Bản nháp “${offerName(offer)}” vẽ dở, chưa đưa vào sử dụng. Bỏ bản nháp thì không lấy lại được.`"
       :confirm-label="app.row.value ? 'Sửa tiếp' : 'Vẽ tiếp bản nháp'" :extra-label="app.row.value ? 'Bỏ thay đổi, dùng bản đã lưu' : 'Bỏ nháp, tạo mới'" @close="restore" @confirm="restore" @extra="discard">
       <fieldset v-if="offers.length > 1" class="m-0 grid min-w-0 gap-2 border-0 p-0">
         <legend class="sr-only">Bản nháp</legend>
@@ -1299,10 +1312,10 @@ const openNewer = () => run('Đang mở…', async () => {
       <p v-else-if="offerTime(offer)" class="text-small text-slate">Lưu lúc {{ offerTime(offer) }}</p>
       <UiButton v-if="!loadError" id="offer-later" variant="quiet" class="self-start" @click="later">{{ app.row.value || processKey ? 'Để lại, mở bản trên máy chủ' : 'Để lại, tạo mới' }}</UiButton>
       <UiAlert v-if="loadError" tone="error">{{ `Không mở được ${t('quyTrinh')} trên máy chủ: ${loadError}` }}</UiAlert>
-      <UiAlert v-if="offer.moved && offer.from === null">{{ `Khi lưu bản nháp, ${t('quyTrinh')} này chưa có trên máy chủ; giờ đã có phiên bản ${offer.to}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.` }}</UiAlert>
+      <UiAlert v-if="offer.moved && offer.from === null">{{ `Khi lưu bản nháp, ${t('quyTrinh')} này chưa có trên máy chủ; giờ đã có phiên bản ${offer.to}. Khôi phục thì khi đưa vào sử dụng hệ thống sẽ hỏi lại.` }}</UiAlert>
       <UiAlert v-else-if="offer.moved && app.row.value">Bản trên máy chủ đã được lưu lại từ nơi khác (bản {{ offer.from }} thành bản {{ offer.to }}). Khi lưu, bạn chọn giữ bản nào.</UiAlert>
-      <UiAlert v-else-if="offer.moved">Phiên bản trên máy chủ đã đổi từ {{ offer.from }} sang {{ offer.to }}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.</UiAlert>
-      <UiAlert v-if="offer.overwrites !== null">Bản nháp này sẽ thay thế phiên bản {{ offer.overwrites }} mà người khác đã triển khai.</UiAlert>
+      <UiAlert v-else-if="offer.moved">Phiên bản trên máy chủ đã đổi từ {{ offer.from }} sang {{ offer.to }}. Khôi phục thì khi đưa vào sử dụng hệ thống sẽ hỏi lại.</UiAlert>
+      <UiAlert v-if="offer.overwrites !== null">Bản nháp này sẽ thay thế phiên bản {{ offer.overwrites }} mà người khác đã đưa vào sử dụng.</UiAlert>
     </UiDialog>
   </div>
 </template>

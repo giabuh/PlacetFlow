@@ -28,7 +28,7 @@ const bare = (id: string): LinkBook => ({ id, name: '', fields: [], parent: null
 // Why a register cannot be chosen; '' when it can.
 export const bookProblem = (book: LinkBook): string =>
   book.parent ? 'Mỗi dòng cần mã liên kết tới một sổ khác, nên ' + t('quyTrinh') + ' chưa thêm dòng mới vào sổ này được.'
-    : !book.manage ? 'Bạn không quản lý sổ này. Chủ sổ là người cho phép ' + t('quyTrinh') + ' ghi vào, bằng cách tự liên kết và xuất bản.' : ''
+    : !book.manage ? 'Bạn không quản lý sổ này. Chủ sổ là người cho phép ' + t('quyTrinh') + ' ghi vào, bằng cách tự liên kết và đưa vào sử dụng.' : ''
 
 export function codeFields(graph: CanvasGraph): LinkField[] {
   return startFields(graph).filter((f) => !check(graph, { register: 'x', code: f.id, columns: {} }, bare('x')).length).map((f) => ({ id: f.id, name: f.name || f.id }))

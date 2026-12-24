@@ -28,8 +28,9 @@ async function studio() {
     const res = await app.inject({ method: payload ? 'POST' : 'GET', url: '/api/admin/studio' + url, ...(payload && { payload }) })
     return { status: res.statusCode, body: res.json() }
   }
+  const drop = async (id: string, revision: number) => { const res = await app.inject({ method: 'DELETE', url: '/api/admin/studio/' + id + '?revision=' + revision }); return { status: res.statusCode, body: res.json() } }
   const create = async (graph: unknown = graphOf()) => (await call('', body(graph))).body as { id: string; revision: number; source: AppDraft }
-  return { ...p, call, create }
+  return { ...p, call, create, drop }
 }
 
 test('any workflow can be created, saved with a revision check and listed with its kind', async () => {
@@ -77,6 +78,7 @@ test('a workflow with rules, a branch and an approval is published, updated by p
   const impact = await s.call('/' + id + '/impact', { revision: 1, base: null, source, scope: 'auto' })
   assert.deepEqual([impact.status, impact.body.blocked, impact.body.scope], [200, false, 'all'])
   assert.deepEqual(impact.body.groups.steps.map((x: { node: string }) => x.node), ['approval1', 'staff1'])
+  assert.equal(impact.body.cau, null, 'nothing to compare with')
   const first = await s.call('/' + id + '/publish', { revision: 1, base: null, scope: 'all' })
   assert.deepEqual([first.status, first.body.active], [200, 1], JSON.stringify(first.body))
   assert.equal(s.state.decisions.length, 1)
@@ -86,20 +88,27 @@ test('a workflow with rules, a branch and an approval is published, updated by p
   source.graph.process.workspace!.palette = 'teal'
   source.graph.process.name = 'Chưa phát hành'
   await s.call('/' + id + '/save', { revision: 1, base: 1, source })
-  const second = await s.call('/' + id + '/publish', { revision: 2, base: 1, scope: 'page' })
-  assert.equal(second.body.active, 2, JSON.stringify(second.body))
+  const renamed = structuredClone(source), step = renamed.graph.nodes.find((n) => n.id === 'staff1')!
+  step.name = 'Giao tận tay'
+  await s.call('/' + id + '/save', { revision: 2, base: 1, source: renamed })
+  const { cau } = (await s.call('/' + id + '/impact', { revision: 3, base: 1, source: renamed, scope: 'all' })).body as { cau: { id: string; name: string; before: string; after: string }[] }
+  assert.ok(cau.some((c) => c.id === 'staff1' && c.name === 'Giao tận tay' && c.before !== c.after), JSON.stringify(cau))
+  await s.call('/' + id + '/save', { revision: 3, base: 1, source })
+  const second = await s.call('/' + id + '/publish', { revision: 4, base: 1, scope: 'page' })
+  assert.equal(second.body.active, 4, JSON.stringify(second.body))
   assert.deepEqual([s.releases[1].source.graph.process.workspace!.palette, s.releases[1].source.graph.process.name], ['teal', 'Mượn thiết bị'])
   const history = (await s.call('/' + id + '/releases')).body
-  assert.deepEqual(history.releases.map((r: { revision: number; scope: string; steps: string[] }) => [r.revision, r.scope, r.steps]), [[2, 'page', ['Kiểm soát duyệt', 'Giao thiết bị']], [1, 'all', ['Kiểm soát duyệt', 'Giao thiết bị']]])
+  assert.deepEqual(history.releases.map((r: { revision: number; scope: string; steps: string[] }) => [r.revision, r.scope, r.steps]), [[4, 'page', ['Kiểm soát duyệt', 'Giao thiết bị']], [1, 'all', ['Kiểm soát duyệt', 'Giao thiết bị']]])
+  assert.deepEqual(history.releases.map((r: { so: number; khac: string[] | null }) => [r.so, r.khac]), [[2, ['đổi giao diện']], [1, null]])
   // A release from before the store kept them has neither.
   Object.assign(s.releases[0], { published_at: null, published_by: null })
   assert.deepEqual((await s.call('/' + id + '/releases')).body.releases.map((r: { published_at: string | null; published_by: string | null }) => [r.published_at, r.published_by]),
     [['2026-12-23T02:00:00+00:00', 'Quản lý Một'], [null, null]])
 
   s.state.tasks = ['staff1']
-  assert.deepEqual((await s.call('/' + id + '/migration-preview', { revision: 2, base: 2, target: 1 })).body.rows.map((r: { name: string; reason: string | null }) => [r.name, r.reason]), [['Giao thiết bị', null]])
-  const back = await s.call('/' + id + '/rollback', { revision: 2, base: 2, target: 1 })
-  assert.deepEqual([back.body.active, back.body.revision, back.body.definition], [1, 3, s.releases[0].definition])
+  assert.deepEqual((await s.call('/' + id + '/migration-preview', { revision: 4, base: 4, target: 1 })).body.rows.map((r: { name: string; reason: string | null }) => [r.name, r.reason]), [['Giao thiết bị', null]])
+  const back = await s.call('/' + id + '/rollback', { revision: 4, base: 4, target: 1 })
+  assert.deepEqual([back.body.active, back.body.revision, back.body.definition], [1, 5, s.releases[0].definition])
   assert.equal(s.deployments.length, 2, 'a rollback deploys nothing')
 })
 
@@ -255,6 +264,46 @@ test('an old release that no longer passes the checks is not put back in use, an
   s.releases[0].source.graph.edges = s.releases[0].source.graph.edges.slice(1)
   const back = await s.call('/' + id + '/rollback', { revision: 2, base: 2, target: 1 })
   assert.equal(back.status, 400)
-  assert.match(back.body.message, /^Bản 1 không dùng lại được.*Hãy sửa trong bản nháp rồi xuất bản bản mới\.$/)
+  assert.match(back.body.message, /^Bản này không dùng lại được.*Hãy sửa trong bản nháp rồi đưa bản mới vào sử dụng\.$/)
   assert.equal(s.apps[0].active, 2)
+})
+
+test('a draft nobody used is deleted by its owner only, with what a cancelled publication left in the engine', async () => {
+  const s = await studio()
+  const { id, source } = await s.create(), other = await s.create()
+  s.state.loseAnswer = true
+  assert.equal((await s.call('/' + id + '/publish', { revision: 1, base: null, scope: 'all' })).status, 502)
+  assert.deepEqual([(await s.drop(id, 1)).status, s.apps.length], [409, 2], 'a publication under way may still go live')
+  await s.call('/' + id + '/cancel', { revision: 1, token: s.apps[0].pending!.token })
+  assert.equal(s.deployments.length, 1)
+  s.state.user = { ...s.state.user, id: 'u2' }
+  assert.equal((await s.drop(id, 2)).status, 404)
+  s.state.user = { ...s.state.user, id: 'u1' }
+  assert.equal((await s.drop(id, 1)).status, 409, 'saved again elsewhere since the list was read')
+  assert.equal((await s.drop(id, 2)).status, 200)
+  assert.deepEqual([s.apps.map((a) => a.id), s.deployments.length], [[other.id], 0])
+  assert.equal((await s.call('/' + id + '/save', { revision: 2, base: null, source })).status, 404)
+})
+
+test('what has been in use is not deleted, and the answer names what to do instead', async () => {
+  const s = await studio(), { id } = await s.create()
+  await s.call('/' + id + '/publish', { revision: 1, base: null, scope: 'all' })
+  const kept = await s.drop(id, 1)
+  assert.equal(kept.status, 409)
+  assert.match(kept.body.message, /Ngừng nhận hồ sơ mới/)
+  assert.equal(s.apps.length, 1)
+})
+
+test('a release that was stopped is said so before the next one, and takes cases again when it is put back in use', async () => {
+  const s = await studio(), { id, source } = await s.create()
+  await s.call('/' + id + '/publish', { revision: 1, base: null, scope: 'all' })
+  const impact = async (revision: number, base: number) => (await s.call('/' + id + '/impact', { revision, base, source: s.apps[0].source, scope: 'all' })).body
+  assert.equal('stopped' in await impact(1, 1), false)
+  s.deployments[0].def.suspended = true
+  assert.equal((await impact(1, 1)).stopped, true)
+  source.graph.process.name = 'Nhập hàng'
+  await s.call('/' + id + '/save', { revision: 1, base: 1, source })
+  assert.equal((await s.call('/' + id + '/publish', { revision: 2, base: 1, scope: 'all' })).body.active, 2)
+  assert.equal((await s.call('/' + id + '/rollback', { revision: 2, base: 2, target: 1 })).status, 200)
+  assert.equal(s.deployments[0].def.suspended, false)
 })

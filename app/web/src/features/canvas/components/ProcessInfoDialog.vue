@@ -134,7 +134,7 @@ watch(() => [props.open, props.focusTarget], ([isOpen]) => { if (isOpen) applyFo
             <button ref="startersSome" id="p-starters-some" type="button" role="radio" :aria-checked="everyone() ? 'false' : 'true'" :data-autofocus="focusSection === 'starters' && everyone() ? '' : undefined" :class="[seg, everyone() ? 'text-slate' : 'bg-canvas text-blue-deep outline outline-field']" @click="everyone() && set('starters', [])">Chọn nhóm</button>
           </div>
           <p v-if="ck" class="text-small text-fog">Dịch vụ công khai: người dân lấy {{ t('phieu') }} không cần tài khoản. Chọn các nhóm được cấp {{ t('phieu') }} tại chỗ (kiosk, nhân viên {{ t('quay') }}).</p>
-          <GroupPicker v-if="!everyone()" ref="stPicker" id-prefix="p-st" legend="Nhóm được gửi" :empty-warn="`Chưa chọn nhóm nào: chưa ai gửi được ${t('deNghi')} này, nên chưa triển khai được.`" :autofocus-first="focusSection === 'starters'" :choices="roleChoices(catalog.roles)" :model-value="graph.process.starters as string[]" @change="set('starters', $event)" />
+          <GroupPicker v-if="!everyone()" ref="stPicker" id-prefix="p-st" legend="Nhóm được gửi" :empty-warn="`Chưa chọn nhóm nào: chưa ai gửi được ${t('deNghi')} này, nên chưa đưa vào sử dụng được.`" :autofocus-first="focusSection === 'starters'" :choices="roleChoices(catalog.roles)" :model-value="graph.process.starters as string[]" @change="set('starters', $event)" />
         </div>
       </div>
     </div>

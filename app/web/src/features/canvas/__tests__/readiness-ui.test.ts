@@ -12,14 +12,14 @@ const warn = { severity: 'warning', code: 'not-found-unhandled', node: 'a', var:
 
 test('StatusBar: only errors are jobs left; warnings do not make it contradict itself', async () => {
   const page = await mountSfc(STATUS, { findings: [err('A'), err('B'), warn], answered: true })
-  assert.equal(page.need('c-todo').text.trim(), 'Còn 2 việc trước khi triển khai')
-  assert.ok(!/Sẵn sàng triển khai/.test(page.text))
+  assert.equal(page.need('c-todo').text.trim(), 'Còn 2 việc trước khi đưa vào sử dụng')
+  assert.ok(!/Sẵn sàng đưa vào sử dụng/.test(page.text))
 })
 
 test('StatusBar: warnings alone are ready, with a separate "N lưu ý" button that opens the list', async () => {
   const opened = []
   const page = await mountSfc(STATUS, { findings: [warn], answered: true, onOpen: () => opened.push(1) })
-  assert.match(page.text, /Sẵn sàng triển khai/)
+  assert.match(page.text, /Sẵn sàng đưa vào sử dụng/)
   assert.doesNotMatch(page.text, /Còn \d+ việc/)
   assert.equal(page.need('c-todo').text.trim(), '1 lưu ý')
   await page.click('c-todo')
@@ -29,7 +29,7 @@ test('StatusBar: warnings alone are ready, with a separate "N lưu ý" button th
 test('StatusBar: no findings is ready and shows no chip', async () => {
   const page = await mountSfc(STATUS, { findings: [], answered: true })
   assert.ok(!page.el('c-todo'))
-  assert.match(page.text, /Sẵn sàng triển khai/)
+  assert.match(page.text, /Sẵn sàng đưa vào sử dụng/)
 })
 
 test('FindingList: rows name their block, lead there, and offer the fix by its real action name', async () => {
@@ -126,7 +126,7 @@ test('FindingList: real quick fix action labels, true collapse hiding actions/im
   assert.match(textOf(page.need('c-finding-1-fix')), /Để mọi người cùng gửi/)
   assert.doesNotMatch(textOf(page.need('c-finding-1-fix')), /Sửa giúp tôi/)
   const impactText = textOf(page.need('c-finding-1-impact'))
-  assert.match(impactText, /Tác động quyền khi triển khai/)
+  assert.match(impactText, /Tác động quyền khi đưa vào sử dụng/)
   assert.match(impactText, /Bạn có thể hoàn tác thay đổi này trong bản nháp\./)
   // Expanding row 2 (ackable warning) reveals Đã hiểu
   await page.click('c-finding-2-toggle')

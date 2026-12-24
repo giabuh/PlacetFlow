@@ -285,6 +285,8 @@ export type AdminProcessRow = {
   deployedAt: string
   running: number
   managers: string[]
+  way: string | null // who sends and who decides, on one line; null when the canvas cannot read it
+  stopped: boolean // takes no new case; the open ones run on
   hasSpec: boolean
   health: ProcessHealth | null
   app?: { pages: number } // an application (it declares giaoDien), and how many pages were arranged by hand

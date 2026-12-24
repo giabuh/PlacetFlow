@@ -133,6 +133,24 @@ test('the list is position:fixed with an inline position, and closes on resize',
   delete (globalThis as Partial<typeof globalThis>).innerHeight; delete (globalThis as Partial<typeof globalThis>).addEventListener; delete (globalThis as Partial<typeof globalThis>).removeEventListener
 })
 
+test('a scroll closes the list only when it moves the field: not something else on the page, not the end of a scroll before the press', async () => {
+  globalThis.innerHeight = 600
+  const listeners: Record<string, (e: { target: unknown }) => void> = {}
+  globalThis.addEventListener = (n: string, f: EventListenerOrEventListenerObject) => { listeners[n] = f as (e: { target: unknown }) => void }
+  globalThis.removeEventListener = (n: string) => { delete listeners[n] }
+  const { page, btn, shown } = await mount()
+  const field = page.find((p) => p.role === 'combobox')!.parent as unknown as { getBoundingClientRect: () => object }
+  let top = 100
+  field.getBoundingClientRect = () => ({ left: 10, top, right: 210, bottom: top + 40, width: 200, height: 40 })
+  ;(btn().onClick as () => void)(); await page.settle()
+  listeners.scroll!({ target: {} }); await page.settle()
+  assert.equal(shown(), true)
+  top = 60
+  listeners.scroll!({ target: {} }); await page.settle()
+  assert.equal(shown(), false)
+  delete (globalThis as Partial<typeof globalThis>).innerHeight; delete (globalThis as Partial<typeof globalThis>).addEventListener; delete (globalThis as Partial<typeof globalThis>).removeEventListener
+})
+
 test('the list lives in body; mousedown outside closes it, mousedown inside the list does not', async () => {
   const listeners: Record<string, (e: { target: unknown }) => void> = {}
   const { page, btn, shown } = await mount()

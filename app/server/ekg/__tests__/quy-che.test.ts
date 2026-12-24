@@ -137,7 +137,7 @@ test('candidatesOf: rows of the real DMN with the unpinned key, and steps', () =
   const r4 = c.find((x) => x.id === 'luat:mua-sam:muaSam_capDuyet#r4')
   assert.ok(r4)
   assert.equal(r4.loai, 'luat'); assert.equal(r4.quyTrinh, 'mua-sam'); assert.equal(r4.dich, 'muaSam_capDuyet#r4')
-  assert.equal(r4.label, 'Đề nghị mua sắm: cấp duyệt · r4 · Vượt ngưỡng Trưởng phòng được duyệt')
+  assert.equal(r4.label, 'Đề nghị mua sắm: cấp duyệt · dòng 4 · Vượt ngưỡng Trưởng phòng được duyệt')
   assert.match(r4.text, /Đề nghị mua sắm: cấp duyệt/)
   assert.match(r4.text, /nguong_truong_phong/)
   assert.match(r4.text, /Vượt ngưỡng Trưởng phòng được duyệt/)

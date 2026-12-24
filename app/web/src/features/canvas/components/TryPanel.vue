@@ -19,12 +19,12 @@ import { input } from '../../../ui/classes.ts'
 import { sameGraph } from '../model/graph-equal.ts'
 import { PORT_LABEL, titleOf } from '../model/blocks.ts'
 import { toFormFields } from '../model/form-fields.ts'
+import { edgeText, nodeName as nameIn, runBatch, statusOfRun, type ScenarioStatus } from '../model/dry-run.ts'
 import { generateScenarios, predictPath } from '../model/scenarios.ts'
 import { answerAgainst, answeredEdges, emptyTry, lookedOf, matchOf, missingValues, pathView, tryBody, tryInputs } from '../model/try-state.ts'
 import type { CanvasCatalog, CanvasDecision, CanvasFinding, CanvasGraph, Scenario, StartNode, TryApprovalInput, TryFieldInput, TryLookedEntry, TryLookupInput, TryState, UncoveredEdge } from '../model/types.ts'
 
 type TryTimers = { setTimeout: typeof setTimeout; clearTimeout: typeof clearTimeout }
-type ScenarioStatus = { tone: string; text: string; tip?: string; ok?: boolean }
 type TryCoverage = { covered: number; total: number; gaps: { edge: string; text: string; reason: string }[] }
 type TryErrorLike = { message?: string; body?: { findings?: CanvasFinding[] } }
 type TryFormState = Omit<TryState, 'values'> & { values: Record<string, string>; staffValues: Record<string, Record<string, string>> }
@@ -43,7 +43,6 @@ const props = defineProps({
 // "Chạy hết" (null: clear). `focus-edge`: pan the board to an edge.
 const emit = defineEmits(['play', 'coverage', 'focus-edge'])
 
-const BATCH = 12
 const DEBOUNCE = 400
 const inputs = computed(() => tryInputs(props.graph, props.catalog))
 const generated = shallowRef<{ scenarios: Scenario[]; uncovered: UncoveredEdge[] } | null>(null)
@@ -74,10 +73,7 @@ const batchable = computed(() => auto.value.filter((s) => !s.state.useOwnRecord)
 const byHand = computed(() => scenarios.value.filter((s) => s.hand))
 const unitless = (label: string) => label.replace(/\s*\([^)]*\)/g, '')
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v))
-const nodeName = (id: string | null | undefined) => {
-  const n = props.graph.nodes.find((x) => x.id === id)
-  return n ? (n.name?.trim() ? n.name : titleOf(n.kind)) : ''
-}
+const nodeName = (id: string | null | undefined) => nameIn(props.graph, id)
 
 function generate() {
   base = clone(props.graph)
@@ -103,29 +99,7 @@ onBeforeUnmount(clearTimer)
 
 const RAN: Record<string, ScenarioStatus> = { idle: { tone: 'neutral', text: 'Chưa chạy' }, running: { tone: 'current', text: 'Đang chạy…' } }
 const statusOf = (sc: Scenario) => status[sc.id] ?? RAN.idle
-function describe(sc: Scenario, answer: CanvasTryResponse): ScenarioStatus {
-  const { ok, at } = matchOf(sc.expected, answer)
-  const stopped = answer.outcome === 'stopped'
-  // The way was the one drawn, but the end is not what the person answered.
-  const against = ok ? answerAgainst(props.graph, sc.state.choices, answer) : null
-  if (against) {
-    const [said, end] = against.answer === 'duyet' ? ['Duyệt', 'bị từ chối'] : ['Từ chối', 'được duyệt']
-    return { ok: false, tone: against.answer === 'duyet' ? 'wait' : 'bad', text: `${said} nhưng ${end}`, tip: `Đã bấm “${said}” ở “${nodeName(against.step)}” nhưng ${t('hoSo')} kết thúc là ${end}` }
-  }
-  if (ok) return { ok, tone: 'good', text: stopped ? `Khớp · dừng ở ${nodeName(answer.stoppedAt?.node)}` : 'Khớp' }
-  if (stopped) return { ok, tone: 'wait', text: `Dừng: ${answer.stoppedAt?.message ?? ''}` }
-  const want = sc.expected?.edges?.[at]
-  const got = answeredEdges(answer)[at]
-  const tip = at >= 0 ? `Bước ${at + 1}: mong đợi ${edgeText(want)}, thực tế ${edgeText(got)}` : 'Kết thúc ở khối khác với dự đoán'
-  return { ok, tone: 'bad', text: 'Lệch', tip }
-}
-function edgeText(id: string | undefined) {
-  const e = props.graph.edges.find((x) => x.id === id)
-  if (!e) return 'không đi tiếp'
-  const from = props.graph.nodes.find((n) => n.id === e.source)
-  const port = e.label || (from ? PORT_LABEL(from)[e.port] : '') || ''
-  return `${nodeName(e.source)}${port ? ` → ${port}` : ''} → ${nodeName(e.target)}`
-}
+const describe = (sc: Scenario, answer: CanvasTryResponse) => statusOfRun(props.graph, sc, answer)
 
 // One try on the single route. Null on failure (the reason is in `failure`).
 async function single(st: TryState) {
@@ -218,17 +192,7 @@ async function runAll() {
   trying.value = true
   try {
     const snapshot = clone(props.graph)
-    const results: CanvasTryBatchResponse['results'] = []
-    for (let i = 0; i < list.length; i += BATCH) {
-      const runs = list.slice(i, i + BATCH).map((s) => {
-        // A batch refuses an own record and typed keys outright, even as false: leave them out.
-        // eslint-disable-next-line no-unused-vars
-        const { graph, baseVersion, useOwnRecord, readKeys, ...run } = tryBody(snapshot, props.baseVersion, inputs.value, s.state) as Record<string, unknown>
-        return run
-      })
-      list.slice(i, i + BATCH).forEach((s) => { status[s.id] = RAN.running })
-      results.push(...(await props.askBatch({ graph: snapshot, baseVersion: props.baseVersion, runs })).results)
-    }
+    const results = await runBatch(snapshot, props.baseVersion, inputs.value, list, props.askBatch, (part) => part.forEach((s) => { status[s.id] = RAN.running }))
     if (!sameGraph(snapshot, props.graph)) {
       for (const s of list) delete status[s.id]
       failure.value = 'Bản thiết kế vừa đổi. Hãy chạy thử lại.'
@@ -242,7 +206,7 @@ async function runAll() {
       status[s.id] = describe(s, r)
     })
     const why = Object.fromEntries((generated.value?.uncovered ?? []).map((u) => [u.edge, u.reason]))
-    const gaps = props.graph.edges.filter((e) => !covered.has(e.id)).map((e) => ({ edge: e.id, text: edgeText(e.id), reason: REASON[why[e.id]] ?? '' }))
+    const gaps = props.graph.edges.filter((e) => !covered.has(e.id)).map((e) => ({ edge: e.id, text: edgeText(props.graph, e.id), reason: REASON[why[e.id]] ?? '' }))
     coverage.value = { covered: props.graph.edges.length - gaps.length, total: props.graph.edges.length, gaps }
     const byHandN = byHand.value.length
     const own = auto.value.length - list.length

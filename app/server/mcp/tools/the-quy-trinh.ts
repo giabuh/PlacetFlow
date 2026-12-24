@@ -68,13 +68,13 @@ const quyTrinh: McpTool<QuyTrinhArgs> = {
   name: 'chuan_bi_quy_trinh', title: 'Chuẩn bị việc về quy trình', kind: 'web-card', for: [AUD.QTQT],
   routes: [['GET', '/api/admin/canvas/nhap/:id'], ['GET', '/api/admin/processes/:key/deadletters'], ['GET', '/api/bai-hoc']],
   input: { type: 'object', properties: { hanhDong: { type: 'string', enum: ['trien-khai', 'thu-lai-viec-ket', 'an-bai-hoc', 'them-luat-bai-hoc'],
-      description: 'trien-khai: chỉ trả đường dẫn mở bản nháp trên khung vẽ (bạn tự bấm triển khai); thu-lai-viec-ket: chạy lại việc tự động bị kẹt; an-bai-hoc: ẩn hoặc hiện một bài học; them-luat-bai-hoc: ghi nhận luật đã triển khai cho một bài học' },
+      description: 'trien-khai: chỉ trả đường dẫn mở bản nháp trên khung vẽ (bạn tự bấm Đưa vào sử dụng); thu-lai-viec-ket: chạy lại việc tự động bị kẹt; an-bai-hoc: ẩn hoặc hiện một bài học; them-luat-bai-hoc: ghi nhận luật đã đưa vào sử dụng cho một bài học' },
     nhap: str('Mã bản nháp (trien-khai)', 100), quyTrinh: str('Khóa quy trình'), jobId: str('Mã việc bị kẹt (thu-lai-viec-ket)', 100), ma: str('Mã bài học'),
     an: { type: 'boolean', description: 'an-bai-hoc: true để ẩn, false để hiện lại; mặc định true' },
     version: { type: 'integer', minimum: 1, description: 'Phiên bản quy trình đã có luật (them-luat-bai-hoc)' }, text: str('Câu luật đã đưa vào bảng quyết định (them-luat-bai-hoc)', 2000),
     min: { type: 'integer', minimum: 1, description: 'Số tiền từ đó luật chặn (them-luat-bai-hoc)' } },
     required: ['hanhDong'], additionalProperties: false },
-  description: 'Chuẩn bị việc về quy trình: mở bản nháp trên khung vẽ để bạn triển khai (trợ lý không tự triển khai), thử lại việc tự động bị kẹt, ẩn bài học hoặc ghi nhận luật cho bài học. Chỉ tạo thẻ trên web, chưa làm gì.',
+  description: 'Chuẩn bị việc về quy trình: mở bản nháp trên khung vẽ để bạn đưa vào sử dụng (trợ lý không tự làm việc này), thử lại việc tự động bị kẹt, ẩn bài học hoặc ghi nhận luật cho bài học. Chỉ tạo thẻ trên web, chưa làm gì.',
   async run(a, c) {
     const { hanhDong } = a
     if (hanhDong === 'trien-khai') {
@@ -82,7 +82,7 @@ const quyTrinh: McpTool<QuyTrinhArgs> = {
       const d = await c.get<CanvasNhapDetailReply>(`/api/admin/canvas/nhap/${enc(a.nhap)}`)
       if (d.status !== 200) return cannot(d, 'bản nháp')
       const name = d.body?.spec?.name ?? d.body?.spec?.ten
-      return { text: `Bản nháp${name ? ` ${typed(sv(name, 'name'))}` : ''} chưa được triển khai. Trợ lý không tự triển khai: mở khung vẽ, kiểm tra rồi bấm triển khai (làm trên web): ${c.link(`khung-ve?ban-nhap=${enc(a.nhap)}`)}`, log: { cau: `chuan_bi_quy_trinh trien-khai ${idOf(a.nhap)}` } }
+      return { text: `Bản nháp${name ? ` ${typed(sv(name, 'name'))}` : ''} chưa được đưa vào sử dụng. Trợ lý không tự làm việc này: mở khung vẽ, kiểm tra rồi bấm Đưa vào sử dụng (làm trên web): ${c.link(`khung-ve?ban-nhap=${enc(a.nhap)}`)}`, log: { cau: `chuan_bi_quy_trinh trien-khai ${idOf(a.nhap)}` } }
     }
     if (!a.quyTrinh) return no('Hãy cho biết khóa quy trình.')
     const cau = `chuan_bi_quy_trinh ${hanhDong} ${idOf(a.quyTrinh)}`
@@ -116,10 +116,10 @@ const quyTrinh: McpTool<QuyTrinhArgs> = {
     if (!r.body.reasonsTable) return no('Quy trình này chưa có bảng lý do để ghi luật.')
     if (l.rule) return no('Bài học này đã có luật chặn.')
     if (!l.proposal?.category?.id) return no('Bài học này chưa có đề xuất luật.')
-    if (!a.version || !a.text || !a.min) return no('Hãy cho biết version, text (câu luật đã triển khai) và min (số tiền).')
+    if (!a.version || !a.text || !a.min) return no('Hãy cho biết version, text (câu luật đang dùng) và min (số tiền).')
     return lay(c, { kind: 'quy-trinh', title: `Ghi luật cho một bài học của ${a.quyTrinh}`,
       lines: [{ field: 'quyTrinh', label: 'Quy trình', after: a.quyTrinh }, lesson, { field: 'category', label: 'Nhóm', after: l.proposal.category.label ?? l.proposal.category.id },
-        { field: 'version', label: 'Phiên bản đã triển khai', after: String(a.version) }, { field: 'min', label: 'Từ số tiền', after: String(a.min) },
+        { field: 'version', label: 'Phiên bản đã đưa vào sử dụng', after: String(a.version) }, { field: 'min', label: 'Từ số tiền', after: String(a.min) },
         { field: 'text', label: `Câu luật (${MODEL})`, after: a.text }],
       calls: [{ method: 'POST', path: '/api/bai-hoc/luat', body: { quyTrinh: a.quyTrinh, ma: a.ma, version: a.version, text: a.text, category: l.proposal.category.id, min: a.min } }] }, cau)
   },

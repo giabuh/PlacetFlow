@@ -27,7 +27,7 @@ export function createRegistry({ gw, bffToken, now = Date.now, ttlMs = 30_000 }:
   }
   const load = async (): Promise<DichVu[]> => {
     const svc = await bffToken()
-    const latest = await newestDefinitions<Def>(gw, svc, { open: true })
+    const latest = await newestDefinitions<Def>(gw, svc)
     const defs = await startableNow(gw, svc, latest)
     const rows = await Promise.all(defs.map(async (d): Promise<DichVu | null> => {
       // One definition whose read fails is left out of this load; it is not remembered (configOf drops it) and is tried again next time.

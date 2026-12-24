@@ -210,7 +210,7 @@ test('clauseEffects: added rows and steps without a link are chuaCoDieu; the one
   const diff = diffShapes(before, added)
   const out = clauseEffects({ links: [], clauses, before: before.candidates, after: added.candidates, diff })
   assert.deepEqual(out.chuaCoDieu.map((x) => [x.loai, x.dich]), [['luat', 'muaSam_capDuyet#r9']])
-  assert.match(out.chuaCoDieu[0].nhan, /r9/)
+  assert.match(out.chuaCoDieu[0].nhan, /dòng 6 · Mới/)
   const newRow = added.candidates.find((c) => c.dich === 'muaSam_capDuyet#r9')!
   const linked = clauseEffects({ links: [linkOf(newRow)], clauses, before: before.candidates, after: added.candidates, diff })
   assert.deepEqual(linked.chuaCoDieu, [])

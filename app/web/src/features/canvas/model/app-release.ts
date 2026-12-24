@@ -3,6 +3,7 @@
 // edited stays in the Canvas's own store.
 import type { AppDraft, describeApp, Finding, Impact } from '../../../../../server/studio/generic.ts'
 import type { MigrationPreview } from '../../../../../server/studio/generic.ts'
+import type { SentenceChange } from '../../../../../server/canvas/sentences.ts'
 import { rekey } from '../../../../../server/studio/rekey.ts'
 import { studioKey } from '../../../../../server/studio/workspace.ts'
 import type { ApiOptions } from '../../../core/api.ts'
@@ -14,16 +15,18 @@ export type AppScope = 'all' | 'page'
 export type AppRow = { id: string; revision: number; active: number | null; slug: string; version: string }
 export type AppSummary = { id: string; name: string; revision: number; active: number | null; kind?: string; edited?: boolean }
 export type AppHistory = { active: number | null; revision: number; pending: { token: string; scope: AppScope } | null; releases: AppVersion[] }
-// published_at, published_by: null for a version from before the server kept them.
-export type AppVersion = ReturnType<typeof describeApp> & { published_at: string | null; published_by: string | null }
-export type AppReport = Impact & { active: number | null; scope: AppScope }
+// published_at, published_by: null for a version from before the server kept them. so: 1 for the first one. khac: what it changed
+// against the one before, null for the first.
+export type AppVersion = ReturnType<typeof describeApp> & { published_at: string | null; published_by: string | null; so: number; khac: string[] | null }
+// cau: the steps that read differently from the release in use, null for a first one. stopped: that release takes no new case.
+export type AppReport = Impact & { active: number | null; scope: AppScope; cau: SentenceChange[] | null; stopped?: true }
 export type AppFinding = Finding
 export type AppAction = 'recover' | 'cancel' | 'rollback'
 type Api = <X>(path: string, options?: ApiOptions) => Promise<X>
 export type AppSource = AppDraft
 type Answer = Pick<AppRow, 'id' | 'revision' | 'active'> & { source: AppDraft }
 
-export const SCOPES: Record<AppScope, string> = { all: 'Toàn bộ', page: 'Chỉ giao diện' }
+export const SCOPES: Record<AppScope, string> = { all: 'Cả quy trình', page: 'Chỉ giao diện' }
 const NEW_KEY = 'pfapp-moi'
 
 // The key of an application comes from its id. A graph not saved yet carries a stand-in, so it never competes with a process of the same name.
@@ -45,7 +48,6 @@ export const sourceOf = (graph: CanvasGraph, { slug, version }: Pack): AppSource
 export function appClient(api: Api) {
   const post = <X>(row: AppRow, op: string, body: object) => api<X>(`/admin/studio/${row.id}/${op}`, { method: 'POST', body: { revision: row.revision, base: row.active, ...body } })
   return {
-    list: async () => (await api<AppSummary[]>('/admin/studio')).filter((a) => a.kind === 'app'),
     async open(id: string): Promise<{ row: AppRow; source: AppSource; graph: CanvasGraph }> {
       const { revision, active, source } = await api<Answer>(`/admin/studio/${encodeURIComponent(id)}`)
       if (source.kind !== 'app') throw new Error('Ứng dụng này tạo bằng phiên bản trước. Mở từ mục Ứng dụng bản trước ở màn hình bắt đầu.')

@@ -38,6 +38,7 @@ async function draft(template: string, registers: number) {
   page = await start()
   await page.goto(base + '/?as=admin&instant&so-luong=' + registers + '#/khung-ve')
   await by('start-app-' + template).click()
+  await by('app-some').check()
   await group('app-starter')
   await by('app-one-group').check()
   await group('app-shared')

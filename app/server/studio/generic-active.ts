@@ -13,6 +13,9 @@ const releases = (name: string) => (gw: GwCall, svc: string, keys: string[]) =>
 const activeReleases = releases('studio_active')
 const releasesInUse = releases('studio_in_use')
 
+// The release new cases of one application start on; none for an enrollment and for one never put into use.
+export const releaseOf = async (gw: GwCall, svc: string, key: string): Promise<Active | undefined> => (await activeReleases(gw, svc, [key]))[0]
+
 type Log = { warn: (o: object, m: string) => void }
 type Def = { id: string; key: string; suspended?: boolean; managedBy?: string }
 // A release may hold a second process, which the first one calls. The store names only the first; their deployment is the same.
@@ -56,8 +59,9 @@ export async function currentDefinitions<D extends Def>(gw: GwCall, svc: string,
 }
 
 // Those that take new cases.
+// The newest version of an ordinary process may be suspended: it was stopped.
 export const startableNow = async <D extends Def>(gw: GwCall, svc: string, latest: D[], log?: Log): Promise<D[]> =>
-  (await currentDefinitions(gw, svc, latest, log)).filter((d) => !d.closed)
+  (await currentDefinitions(gw, svc, latest, log)).filter((d) => !d.closed && !d.suspended)
 
 // The same for reading and administering what runs, for applications of every kind. Only one never published keeps its newest version. A
 // suspended release still has cases to follow. One the engine lost is left out: the newest version may name managers of a publication
@@ -76,9 +80,14 @@ export async function publishedInUse<D extends Def>(gw: GwCall, svc: string, key
 // The definition that names who manages this one.
 export const managersFrom = (d: { id: string; managedBy?: string }): string => d.managedBy ?? d.id
 
-// Refuses to start a case on anything but the active release. Ordinary processes pass.
+// Refuses to start a case on anything but the active release, and on a process that was stopped (workflow/intake-stop.ts).
 export async function requireActive(gw: GwCall, svc: string, definition: string, W: (key: TermKey) => Promise<string>): Promise<void> {
-  if (!isStudioKey(definition)) return
+  if (isStudioKey(definition)) await requireRelease(gw, svc, definition, W)
+  const { suspended } = await gw(svc, '/workflow/repository/process-definitions/' + encodeURIComponent(definition)) as Def
+  if (suspended) throw await stopped(W)
+}
+export const stopped = async (W: (key: TermKey) => Promise<string>) => new HttpError(409, `${await W('quyTrinh')} này đã ngừng nhận hồ sơ mới. Hồ sơ đã gửi vẫn được xử lý tiếp.`, { code: 'ngung-nhan' })
+async function requireRelease(gw: GwCall, svc: string, definition: string, W: (key: TermKey) => Promise<string>): Promise<void> {
   const [active] = await activeReleases(gw, svc, [keyOf(definition)!])
   if (!active) throw new HttpError(403, `${await W('quyTrinh')} này chưa được đưa vào sử dụng`)
   if (active.definition !== definition) throw new HttpError(409, `${await W('quyTrinh')} vừa được cập nhật, hãy tải lại biểu mẫu`)
