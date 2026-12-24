@@ -27,13 +27,12 @@ const edgeName = (e: PathEdgeBase) => `${e.tuTen} → ${e.denTen}`
 
 <template>
   <div class="flex flex-col gap-4">
-    <p class="text-body font-medium">Phiên bản {{ paths.phienBan }}: {{ pathSummary(paths) }}</p>
     <UiAlert v-if="paths.limited" tone="wait">Lịch sử quá dài nên chỉ tính một phần.</UiAlert>
     <div v-if="hours.length" id="thoi-gian-buoc">
       <h4 class="mb-2 text-small font-semibold">Thời gian trung bình ở mỗi bước</h4>
       <UiBarList :rows="hours" :format="averageTime" />
     </div>
-    <h4 class="-mb-2 text-small font-semibold">Đường đi thực tế</h4>
+    <div class="-mb-2"><h4 class="text-small font-semibold">Đường đi thực tế</h4><p class="mt-1 text-small text-steel">Phiên bản {{ paths.phienBan }}: {{ pathSummary(paths) }}</p></div>
     <UiTable v-if="paths.canh.length" :columns="pathCols" :rows="paths.canh" :row-key="edgeName" :page-size="10">
       <template #cell-thietKe="{ row }"><UiBadge :tone="row.thietKe ? 'good' : 'wait'">{{ row.thietKe ? 'Theo thiết kế' : 'Ngoài thiết kế' }}</UiBadge></template>
     </UiTable>

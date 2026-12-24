@@ -655,6 +655,8 @@ function banTinRoute(route: string, method: string, query: string, body: Record<
     if (!leader) throw apiError(403, { message: 'Chỉ Ban Giám đốc được giao tạm' })
     if (item.code !== 'overdue') throw apiError(422, { message: 'Mục này không có hồ sơ đang chờ' })
     const found = F.banTinGiaoTam(state.given)
+    // ?giao=tung: nobody fits both requests, so they are handed over one by one.
+    if (params.get('giao') === 'tung') found.goiY = found.goiY.map((p, i) => ({ ...p, viec: [found.viec[i % 2]!.id] }))
     if (method === 'GET') return found
     reason()
     if (!found.goiY.some((p) => p.username === body!.username)) throw apiError(422, { message: 'Hãy chọn một người trong danh sách gợi ý' })
