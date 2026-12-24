@@ -32,7 +32,7 @@ import DecisionBar from './DecisionBar.vue'
 import { sayDone, type Done } from './done.ts'
 import Fields from './Fields.vue'
 import { useFormSubmit } from './form-submit.ts'
-import { senderName } from './inbox.ts'
+import { reminded, senderName } from './inbox.ts'
 import ReviewPoints from './ReviewPoints.vue'
 import { reviewOf } from './review-points.ts'
 import SendNotice from './SendNotice.vue'
@@ -219,6 +219,7 @@ const question = computed(() => (isSupplement.value && !props.inRequest && props
 
 <template>
   <form :id="formId" class="flex flex-col gap-4" novalidate @submit.prevent="isReview ? undefined : send()">
+    <UiAlert v-if="task.reminder" id="nhac-viec" tone="wait">{{ reminded(task.reminder) }}. Việc này đã quá hạn.</UiAlert>
     <UiAlert v-if="question" tone="wait">
       <p class="font-semibold text-amber">Yêu cầu bổ sung</p>
       <p class="mt-0.5 whitespace-pre-line wrap-anywhere">{{ question }}</p>

@@ -7,7 +7,7 @@ import { routeOf } from '../../core/router.ts'
 import type { Tone } from '../../ui/status.ts'
 import UiIcon from '../../ui/UiIcon.vue'
 import { useApplications } from './applications.ts'
-import { processName, rowNote, senderName, waited, type WorkItem } from './inbox.ts'
+import { processName, reminded, rowNote, senderName, waited, type WorkItem } from './inbox.ts'
 
 const props = defineProps<{ rows: WorkItem[]; oneProcess?: boolean }>()
 const picked = defineModel<string[] | null>('picked', { default: null })
@@ -15,6 +15,8 @@ const apps = useApplications(() => [], () => props.rows)
 const titleOf = (row: WorkItem) => row.title || apps.value.get(row.processKey ?? '')?.subject || row.name
 const facts = (row: WorkItem) => [...new Set([row.mode !== 'supplement' && (row.initiator || row.initiatorName) && !row.ownRequest && senderName(row), !props.oneProcess && row.process && processName(row), row.name, row.amount ? money(row.amount).replace(' ', '\u00a0') : ''])]
   .filter((x) => x && x !== titleOf(row)).join(' · ')
+// A reminder is what a person said about this case; it stands beside the one thing that is out of order.
+const notes = (row: WorkItem) => [row.reminder ? { tone: 'wait' as const, text: reminded(row.reminder) } : null, rowNote(row)].filter((n) => n !== null)
 const TONE: Partial<Record<Tone, string>> = { bad: 'text-red-deep', wait: 'text-amber' }
 const toggle = (id: string) => { picked.value = picked.value!.includes(id) ? picked.value!.filter((x) => x !== id) : [...picked.value!, id] }
 
@@ -36,7 +38,7 @@ function move(event: KeyboardEvent) {
         <span class="min-w-0 flex-1 wrap-anywhere">
           <strong class="line-clamp-2 font-semibold text-charcoal" :title="titleOf(row)">{{ titleOf(row) }}</strong>
           <span class="mt-0.5 block text-small text-steel">{{ facts(row) }}</span>
-          <span v-for="note in [rowNote(row)].filter((n) => n !== null)" :key="note.text" class="mt-1 flex items-start gap-1.5 text-small" :class="TONE[note.tone] ?? 'text-steel'">
+          <span v-for="note in notes(row)" :key="note.text" class="mt-1 flex items-start gap-1.5 text-small" :class="TONE[note.tone] ?? 'text-steel'">
             <UiIcon v-if="TONE[note.tone]" :name="note.tone === 'bad' ? 'circle-alert' : 'triangle-alert'" class="mt-0.5" /><span class="min-w-0">{{ note.text }}</span>
           </span>
           <span v-if="row.escalation" class="mt-1 block text-small text-steel">Tự động chuyển cấp: {{ row.escalation }}</span>

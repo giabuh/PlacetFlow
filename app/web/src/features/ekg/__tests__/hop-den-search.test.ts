@@ -46,6 +46,13 @@ test('words, a decision and a day go to the server; the filters can be dropped t
   assert.match(page.text, /Thuê xe/)
 })
 
+test('a line says for how much, and what makes a high level high', async () => {
+  const { page } = await open(() => ({ items: [{ ...row(1, 'Mua máy ảnh'), level: 'cao', amount: 18_500_000, why: 'Ngân sách 88% sau khoản này' }, row(2, 'Thuê xe')], next: null }))
+  assert.match(page.text, /Mua máy ảnhMua sắm · 18\.500\.000 đ/)
+  assert.match(page.text, /Mức ảnh hưởng[\s\S]*CaoNgân sách 88% sau khoản này/)
+  assert.doesNotMatch(page.text, /Tác động/)
+})
+
 test('one button goes further back and keeps what is on screen; when that fails the rows stay and it asks again', async () => {
   let fail = true
   const { page, asked } = await open((q) => (q.get('cursor') ? (fail ? new Error('Mạng chậm') : { items: [row(1, 'Thuê xe')], next: null }) : { items: [row(9, 'Mua máy in')], next: 9 }))

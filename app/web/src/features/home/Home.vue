@@ -13,7 +13,7 @@ import { routeOf } from '../../core/router.ts'
 import { t, T } from '../../core/terms.ts'
 import { initials, pages, processTitle, shown, type NavContext } from '../../layout/nav.ts'
 import { requestStatus, toneOf } from '../../ui/status.ts'
-import { forMe, inboxOrder, senderName, waited, type WorkItem } from '../requests/inbox.ts'
+import { forMe, inboxOrder, reminded, senderName, waited, type WorkItem } from '../requests/inbox.ts'
 import { startHref } from '../requests/applications.ts'
 import { drafts, unfinished } from '../requests/start.ts'
 import ListProblem from '../../layout/ListProblem.vue'
@@ -109,6 +109,7 @@ const nothing = computed(() => [props.tasks, props.requests, props.processes, pr
         <ul v-else-if="needs" id="needs" :class="card" class="divide-y divide-ash overflow-hidden">
           <UiRow short v-for="row in waiting.slice(0, ROWS)" :key="row.id" :title="row.title || row.name" :meta="asked(row)" :href="workHref(row)">
             <template #action><UiButton :id="`need-${row.id}`" size="sm" :href="workHref(row)">{{ row.mode === 'supplement' ? 'Bổ sung' : 'Xử lý' }}<span class="sr-only"> {{ row.title || row.name }}</span></UiButton></template>
+            <p v-if="row.reminder" :id="`need-${row.id}-nhac`" class="mt-1 flex items-start gap-1.5 text-small text-amber"><UiIcon name="triangle-alert" class="mt-0.5" /><span class="min-w-0 wrap-anywhere">{{ reminded(row.reminder) }}</span></p>
           </UiRow>
           <DueRow v-for="n in dues.slice(0, ROWS)" :key="n.book + n.item" :notice="n" />
           <li v-if="waiting.length > ROWS || dues.length > ROWS" class="px-4.5 py-2"><UiButton id="needs-all" variant="quiet" :href="routeOf('tasks')">Xem tất cả {{ waiting.length + dues.length }} việc</UiButton></li>

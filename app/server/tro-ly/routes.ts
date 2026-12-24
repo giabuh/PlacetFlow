@@ -75,7 +75,7 @@ export function troLyRoutes(app: FastifyInstance, { troLy, troLyWeb = troLy, tro
   }
   const docNganSach = gw && bffToken ? async (): Promise<NganSachRow[]> => gw(await bffToken(), '/data/ekg_ngan_sach') as Promise<NganSachRow[]> : null
   const docTrang: DocTrangFn = (deps.docTrang as DocTrangFn | undefined) ?? ((page, req, reader) => readPage(page, reader ?? getAs(req), { docNganSach }))
-  // Capability permissions come strictly from existing product mechanisms (processCatalog, vai_tro.phong_ban, ns_don_vi.nhom_truong, app.chat),
+  // Capability permissions come strictly from existing product mechanisms (processCatalog, vai_tro.phong_ban, ns_don_vi.nhom_truong),
   // never hard-coded role names, never scanning /api/tasks, never calling an LLM.
   const docQuyenKhaNang: DocQuyenFn = (deps.docQuyenKhaNang as DocQuyenFn | undefined) ?? (async (req) => {
     const roles = req.user?.roles ?? []
@@ -92,7 +92,6 @@ export function troLyRoutes(app: FastifyInstance, { troLy, troLyWeb = troLy, tro
       coDuyet: roles.some((r) => reviewing.has(r)),
       coNhac: viewer.leader || viewer.heads.length > 0,
       coGiaoTam: viewer.leader,
-      chatBat: Boolean(app.chat),
     }
   })
 

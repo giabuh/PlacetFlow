@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // The task inbox: pure functions over the rows of GET /api/tasks and the
 // #/viec?quy-trinh=<key>&buoc=<stepKey>&ai=<verdict>&muc=<level>&han=qua query.
-import type { TaskSummary } from '../../../../server/requests/types.ts'
+import type { Reminder, TaskSummary } from '../../../../server/requests/types.ts'
+import { shortDateTime } from '../../core/format.ts'
 import { verdictLabel, IMPACT_LABEL, type Tone } from '../../ui/status.ts'
 import { filterRows } from '../../ui/table.ts'
 import { theoThuTu } from '../tro-ly/lam-giup.ts'
 
 // A row of the lists the browser holds (App.vue); a row of an older answer may lack what was added since.
-export type WorkItem = Omit<TaskSummary, 'title' | 'initiator' | 'aiVerdict' | 'initiatorName' | 'amount' | 'overdue' | 'impactWhy'>
-  & Partial<Pick<TaskSummary, 'initiatorName' | 'amount' | 'overdue' | 'impactWhy'>> & { title?: string; initiator?: string | null; aiVerdict?: string | null }
+export type WorkItem = Omit<TaskSummary, 'title' | 'initiator' | 'aiVerdict' | 'initiatorName' | 'amount' | 'overdue' | 'impactWhy' | 'reminder'>
+  & Partial<Pick<TaskSummary, 'initiatorName' | 'amount' | 'overdue' | 'impactWhy' | 'reminder'>> & { title?: string; initiator?: string | null; aiVerdict?: string | null }
 
 export type TaskFilterable = {
   id?: string | number
@@ -66,6 +67,12 @@ export function waited(at: string | null | undefined, now = Date.now()): string 
 export function waitedFor(at: string | null | undefined, now = Date.now()): string {
   const h = (now - Date.parse(at ?? '')) / HOUR
   return !Number.isFinite(h) ? '' : h < 1 ? 'dưới 1 giờ' : h < 24 ? `${Math.floor(h)} giờ` : `${Math.floor(h / 24)} ngày`
+}
+
+// "Ban Giám đốc nhắc lúc 13:58" (D63); another day than today is named.
+export function reminded({ by, at }: Reminder, now = Date.now()): string {
+  const [day, time] = shortDateTime(at).split(' '), today = shortDateTime(new Date(now).toISOString()).split(' ')[0]
+  return `${by} nhắc lúc ${time}${day === today ? '' : ` ngày ${day}`}`
 }
 
 // The one thing a row has to say beyond its facts; nothing about what is in order. Red is kept for a case that failed its rules: on every

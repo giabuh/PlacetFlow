@@ -51,6 +51,7 @@ const NHAC_LIST_LIMIT = 3
 type WaitingTask = OverdueTaskRow & {
   id: string
   processInstanceId: string
+  initiator: unknown // who sent the case, and so never decides it
   groups: string[]
   users: string[]
 }
@@ -198,7 +199,8 @@ app.post('/api/admin/ban-tin/gui', async (req: FastifyRequest): Promise<BanTinGu
 })
 
 // The cards' buttons (spec AI làm giúp, K2). Nothing runs until a person presses and confirms; each acts only on an item the
-// presser sees in their own bulletin right now, and every message goes through the chat outbox.
+// presser sees in their own bulletin right now, and every message goes through the chat outbox. A reminder stands there with its tasks,
+// so it arrives on the task itself without chat too (requests/reminders.ts, D63).
 const PUBLIC_URL = String(process.env.PUBLIC_URL || 'http://localhost:9080').replace(/\/+$/, '')
 const LIMIT = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }
 const GONE = 'Mục này không còn trong bản tin của bạn'
@@ -234,8 +236,9 @@ async function waitingOf({ svc, units, viewer, item }: Found, cap = 2000): Promi
   }
   return Promise.all(data.filter((t) => !t.assignee).map(async (t) => {
     const links = (await gw(svc, `/workflow/runtime/tasks/${enc(t.id)}/identitylinks`) as Array<{ type?: string; group?: string; user?: string }>).filter((l) => l.type === 'candidate')
+    const initiator = t.variables?.find((v) => v.name === 'initiator')?.value
     const variables = shownVariables(await shown.atStep(t.processDefinitionId, t.taskDefinitionKey), t.processInstanceId, t.variables)
-    return { ...t, variables, groups: links.filter((l) => l.group).map((l) => l.group!), users: links.filter((l) => l.user).map((l) => l.user!) }
+    return { ...t, variables, initiator, groups: links.filter((l) => l.group).map((l) => l.group!), users: links.filter((l) => l.user).map((l) => l.user!) }
   }))
 }
 
@@ -247,7 +250,7 @@ async function holders(role: string): Promise<string[]> {
   return res.body.map((u: { username: string }) => u.username)
 }
 
-const toOutbox = (svc: string, rows: Array<{ key: string; target: string; message: string }>): Promise<Array<{ key: string; target?: string }>> => (rows.length
+const toOutbox = (svc: string, rows: Array<{ key: string; target: string; message: string; viec?: string[]; nguoi_nhac?: string; status?: 'pending' | 'skipped' }>): Promise<Array<{ key: string; target?: string }>> => (rows.length
   ? gw(svc, '/data/chat_outbox', { method: 'POST', prefer: 'resolution=ignore-duplicates,return=representation', body: rows }) as Promise<Array<{ key: string; target?: string }>>
   : [] as unknown as Promise<Array<{ key: string; target?: string }>>)
 
@@ -257,7 +260,7 @@ function reasonOf(body: unknown): string {
   return lyDo
 }
 
-// Everybody but the presser who may decide one of the waiting reviews, with those that wait for them.
+// Everybody but the presser who may decide one of the waiting reviews, with those that wait for them. Nobody decides what they sent.
 async function remindable(tasks: WaitingTask[], presser: string, holders: Holders): Promise<Map<string, WaitingTask[]>> {
   const groupHolders = new Map<string, Set<string>>()
   for (const g of new Set(tasks.flatMap((t) => t.groups))) groupHolders.set(g, new Set(await holders(g)))
@@ -267,6 +270,7 @@ async function remindable(tasks: WaitingTask[], presser: string, holders: Holder
     const eligible = new Set(t.users)
     for (const g of t.groups) for (const u of groupHolders.get(g) ?? []) eligible.add(u)
     eligible.delete(presser)
+    eligible.delete(t.initiator as string)
     for (const u of eligible) {
       if (!byUser.has(u)) byUser.set(u, [])
       byUser.get(u)!.push(t)
@@ -275,8 +279,8 @@ async function remindable(tasks: WaitingTask[], presser: string, holders: Holder
   return byUser
 }
 
-type StaffRow = { ma_cb: string; ho_ten: string; don_vi: string }
-const staffOf = (svc: string): Promise<StaffRow[]> => gw(svc, '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi') as Promise<StaffRow[]>
+type StaffRow = { ma_cb: string; ho_ten: string; don_vi: string; chuc_vu?: string | null }
+const staffOf = (svc: string): Promise<StaffRow[]> => gw(svc, '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi,chuc_vu') as Promise<StaffRow[]>
 // The names for a screen; without them the accounts stand in.
 const staffNames = async (svc: string): Promise<Map<string, string>> => {
   const staff = await staffOf(svc).catch(() => [])
@@ -303,7 +307,7 @@ async function lateWork(req: FastifyRequest, { svc, units, viewer, items }: Omit
     const cuaToi = own.filter((t) => t.taskDefinitionKey === f.stepKey && (keyOf(t.processDefinitionId) ?? t.processDefinitionId) === f.processKey).length
     try {
       const tasks = await waitingOf({ svc, units, viewer, item }, 20)
-      const [others, standIns] = await Promise.all([app.chat ? remindable(tasks, username, ask) : new Map(), viewer.leader ? standInsFor({ svc, units, tasks }, username, ask) : []])
+      const [others, standIns] = await Promise.all([remindable(tasks, username, ask), viewer.leader ? standInsFor({ svc, units, tasks }, username, ask) : []])
       return [item.key, { cuaToi, nhac: others.size > 0, giaoTam: standIns.length > 0 }]
     } catch (err) {
       req.log.warn({ err, item: item.key }, 'who decides a late step is unavailable')
@@ -319,11 +323,11 @@ app.get('/api/ban-tin/nhac', async (req: FastifyRequest): Promise<BanTinNhacXemR
   const names = await staffNames(found.svc)
   const keyed = [...byUser.keys()].sort().map((u) => ({ key: remindKey(found.item.key, u, today()), entry: { username: u, ten: names.get(u) || u, soHoSo: byUser.get(u)!.length } }))
   const told = new Set((keyed.length ? await gw(found.svc, `/data/chat_outbox?select=key&key=in.(${keyed.map((k) => enc(`"${k.key.replace(/["\\]/g, '\\$&')}"`)).join(',')})`) as Array<{ key: string }> : []).map((r) => r.key))
-  return { nguoiNhan: keyed.filter((k) => !told.has(k.key)).map((k) => k.entry), daNhac: keyed.filter((k) => told.has(k.key)).map((k) => k.entry) }
+  return { nguoiNhan: keyed.filter((k) => !told.has(k.key)).map((k) => k.entry), daNhac: keyed.filter((k) => told.has(k.key)).map((k) => k.entry), kenh: app.chat ? 'Mattermost' : null }
 })
 
 app.post('/api/ban-tin/nhac', LIMIT, async (req: FastifyRequest): Promise<BanTinNhacResponse> => {
-  if (!app.chat) throw new HttpError(409, 'Chat chưa được bật trên máy chủ này')
+  const kenh = app.chat ? 'Mattermost' as const : null
   const found = await itemFor(req, (req.body as { key?: unknown } | undefined)?.key)
   const byUser = await remindable(await waitingOf(found), req.user.username, holders)
   const recipients = [...byUser.keys()].sort()
@@ -333,7 +337,7 @@ app.post('/api/ban-tin/nhac', LIMIT, async (req: FastifyRequest): Promise<BanTin
       trangThai: 'khong-co-nguoi-nhan',
       soHoSo: 0,
       daNhacTruocDo: 0,
-      kenh: 'Mattermost',
+      kenh,
       nguoiNhan: [],
       daNhac: [],
       thongBao: 'Không có người duyệt nào khác để nhắc.',
@@ -344,7 +348,8 @@ app.post('/api/ban-tin/nhac', LIMIT, async (req: FastifyRequest): Promise<BanTin
   const sender = names.get(req.user.username) ?? req.user.username
   const now = Date.now()
   const day = today()
-  // One message per person, item and day in chat_outbox: pressing again the same day inserts nothing for that person.
+  // One message per person, item and day in chat_outbox: pressing again the same day inserts nothing for that person. Without chat the
+  // row waits for nothing: a chat switched on later must not send it.
   const rows = recipients.map((u) => ({
     key: remindKey(found.item.key, u, day),
     target: `dm:${u}`,
@@ -358,6 +363,9 @@ app.post('/api/ban-tin/nhac', LIMIT, async (req: FastifyRequest): Promise<BanTin
       now,
       publicUrl: PUBLIC_URL,
     }),
+    viec: byUser.get(u)!.map((t) => t.id),
+    nguoi_nhac: isLeader(req) ? 'Ban Giám đốc' : sender,
+    status: kenh ? 'pending' as const : 'skipped' as const,
   }))
   const written = await toOutbox(found.svc, rows)
   const userByKey = new Map(rows.map((r, i) => [r.key, recipients[i]]))
@@ -375,33 +383,36 @@ app.post('/api/ban-tin/nhac', LIMIT, async (req: FastifyRequest): Promise<BanTin
   const daNhac = alreadyReminded.map(toEntry)
   const daGui = newlyQueued.length
   const daNhacTruocDo = alreadyReminded.length
+  const where = `Lời nhắc đã hiện trên việc của họ${kenh ? ' và đang được gửi qua Chat' : ''}.`
   let trangThai: BanTinNhacResponse['trangThai'], thongBao: string
   if (daGui === 0) {
     trangThai = 'da-nhac-hom-nay'
     thongBao = `Hôm nay ${namesOf(daNhac)} đã được nhắc rồi.`
   } else if (daNhacTruocDo === 0) {
     trangThai = 'da-xep-hang'
-    thongBao = `Đang gửi lời nhắc ${soHoSo} hồ sơ quá hạn cho ${namesOf(nguoiNhan)} qua Chat.`
+    thongBao = `Bạn đã nhắc ${namesOf(nguoiNhan)} về ${soHoSo} hồ sơ quá hạn. ${where}`
   } else {
     trangThai = 'da-xep-hang-mot-phan'
-    thongBao = `Đang gửi lời nhắc ${soHoSo} hồ sơ quá hạn cho ${namesOf(nguoiNhan)} qua Chat. Hôm nay ${namesOf(daNhac)} đã được nhắc rồi.`
+    thongBao = `Bạn đã nhắc ${namesOf(nguoiNhan)} về ${soHoSo} hồ sơ quá hạn. ${where} Hôm nay ${namesOf(daNhac)} đã được nhắc rồi.`
   }
-  return { daGui, trangThai, soHoSo, daNhacTruocDo, kenh: 'Mattermost', nguoiNhan, daNhac, thongBao }
+  return { daGui, trangThai, soHoSo, daNhacTruocDo, kenh, nguoiNhan, daNhac, thongBao }
 })
 
 // Up to three by name, then how many more.
 const namesOf = (people: BanTinNhacRecipient[]): string => people.slice(0, NHAC_LIST_LIMIT).map((p) => p.ten).join(', ') + (people.length > NHAC_LIST_LIMIT ? ` và ${people.length - NHAC_LIST_LIMIT} người khác` : '')
 
 // Who a leader may hand reviews to: people of the unit whose head group holds the step, and the leaders; never someone who already
-// holds the group, nor the leader pressing.
-async function standInsFor({ svc, units, tasks }: { svc: string; units: UnitRef[]; tasks: WaitingTask[] }, presser: string, holders: Holders): Promise<Array<{ username: string; ten: string; ly: string }>> {
+// holds the group, nor the leader pressing, nor whoever sent every one of the cases. daGui: the cases a person sent, which are never
+// handed to them.
+async function standInsFor({ svc, units, tasks }: { svc: string; units: UnitRef[]; tasks: WaitingTask[] }, presser: string, holders: Holders): Promise<BanTinGiaoTamListResponse['goiY']> {
   const groups = [...new Set(tasks.flatMap((t) => t.groups))]
   const busy = new Set([presser])
   for (const g of groups) for (const u of await holders(g)) busy.add(u)
   const leaders = new Set(await holders(LEADERS))
   const unitName = new Map(units.filter((u) => groups.includes(u.nhom_truong!)).map((u) => [u.ma_dv, u.ten!]))
   return (await staffOf(svc)).filter((p) => !busy.has(p.ma_cb) && (unitName.has(p.don_vi) || leaders.has(p.ma_cb)))
-    .map((p) => ({ username: p.ma_cb, ten: p.ho_ten, ly: unitName.has(p.don_vi) ? `Cùng ${unitName.get(p.don_vi)}` : 'Ban Giám đốc' }))
+    .map((p) => ({ username: p.ma_cb, ten: p.ho_ten, ly: [p.chuc_vu?.trim(), unitName.get(p.don_vi) ?? 'Ban Giám đốc'].filter(Boolean).join(' · '), daGui: tasks.filter((t) => t.initiator === p.ma_cb).map((t) => t.id) }))
+    .filter((p) => p.daGui.length < tasks.length)
 }
 
 async function handOver(req: FastifyRequest, key: unknown): Promise<{
@@ -410,7 +421,7 @@ async function handOver(req: FastifyRequest, key: unknown): Promise<{
   viewer: BulletinViewer
   item: BulletinItem
   tasks: WaitingTask[]
-  goiY: Array<{ username: string; ten: string; ly: string }>
+  goiY: BanTinGiaoTamListResponse['goiY']
 }> {
   if (!isLeader(req)) throw new HttpError(403, 'Chỉ Ban Giám đốc được giao tạm')
   const found = await itemFor(req, key)
@@ -432,6 +443,7 @@ app.post('/api/ban-tin/giao-tam', LIMIT, async (req: FastifyRequest): Promise<Ba
   const ids = new Set(Array.isArray((req.body as { viec?: unknown } | undefined)?.viec) ? (req.body as { viec: string[] }).viec : [])
   const chosen = tasks.filter((t) => ids.has(t.id))
   if (!chosen.length || chosen.length !== ids.size) throw new HttpError(422, 'Hãy chọn hồ sơ trong mục này')
+  if (to.daGui.some((id) => ids.has(id))) throw new HttpError(422, `${to.ten} đã gửi một hồ sơ bạn chọn nên không tự quyết định được. Hãy chọn người khác`)
   // One stand-in at a time: whoever had it before no longer does, once the new one has it.
   const before = await standIns(gw as Parameters<typeof standIns>[0], svc, chosen.map((t) => t.id))
   for (const t of chosen) {

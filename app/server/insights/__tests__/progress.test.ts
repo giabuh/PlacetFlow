@@ -61,10 +61,8 @@ test('rights: nobody gets a process they do not watch; the leadership sees a row
 })
 
 test('a reminder is offered to the leadership only, for a late step of others, with the key the bulletin uses', async (t) => {
-  const { progress, app } = await setup(t)
+  const { progress } = await setup(t)
   const keys = async (roles: string[]) => (await progress('khach', '?quyTrinh=' + KEY, roles)).body.rows.filter((r) => r.remind).map((r) => [r.id, r.remind])
-  assert.deepEqual(await keys(['ban-giam-doc']), [], 'no chat, no reminder')
-  app.chat = {} as typeof app.chat
   assert.deepEqual(await keys(['ban-giam-doc']), [['c1', `overdue:${KEY}:check`]])
   assert.deepEqual(await keys(['quan-tri-quy-trinh', 'quan-ly']), [])
   assert.deepEqual(await keys(['ban-giam-doc', 'kho']), [], 'a step the reader holds is done, not reminded')

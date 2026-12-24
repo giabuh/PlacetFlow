@@ -35,6 +35,12 @@ test('how long something waits reads as a length of time', async () => {
   assert.match(page.text, /Tờ trình t2[\s\S]*chờ 1 ngày[\s\S]*Tờ trình t1[\s\S]*chờ 3 giờ/, 'in the words and the order of Việc cần làm: the longest wait first')
 })
 
+test('a reminder stands under the work it is about', async () => {
+  const page = await mount({ tasks: list([task('t1', { reminder: { by: 'Ban Giám đốc', at: '2020-01-02T06:58:00Z' } }), task('t2')]) })
+  assert.match(page.need('need-t1-nhac').text + page.text, /Ban Giám đốc nhắc lúc 13:58 ngày 02\/01/)
+  assert.equal(page.el('need-t2-nhac'), null)
+})
+
 test('five rows, then the way to all of them', async () => {
   const page = await mount({ tasks: list(Array.from({ length: 12 }, (_, i) => task('t' + i))) })
   assert.ok(page.el('need-t4') && !page.el('need-t5'))

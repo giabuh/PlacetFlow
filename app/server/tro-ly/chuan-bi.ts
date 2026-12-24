@@ -4,6 +4,7 @@
 // calls. They read through the app's own routes as the asker (get/post carry the asker's authorization), so they see what the
 // screen shows under the asker's rights. Nothing here approves, sends or hands over: the person's confirmation does, through
 // routes that check everything again.
+import type { BanTinNhacXemResponse } from '../ekg/types.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { vnd, LEVEL_LABEL, dong } from '../ekg/format.ts'
 import { verdictLabel } from '../requests/verdict.ts'
@@ -31,7 +32,7 @@ const inRange = (n: number, { duoi, tren }: MoneyRange = {}): boolean => (!duoi 
 
 type OverdueFacts = { count: number; process: string; step: string; days: number }
 type OverdueItem = BulletinItem & { facts: OverdueFacts }
-type HandOverData = { viec: Array<{ id: string; tieuDe: string; soNgay: number }>; goiY?: Array<{ username: string; ten: string; ly: string }> }
+type HandOverData = { viec: Array<{ id: string; tieuDe: string; soNgay: number }>; goiY?: Array<{ username: string; ten: string; ly: string; daGui: string[] }> }
 
 export function createChuanBi({ get, post, now = Date.now }: { get: AppReader; post: AppPoster; now?: () => number }) {
   // ① A quick approval of the valid requests the sentence names. The same conditions as POST /api/tasks/batch (valid, rated, not
@@ -157,15 +158,22 @@ export function createChuanBi({ get, post, now = Date.now }: { get: AppReader; p
     return items.filter((i) => !process || i.facts.process === process)
   }
 
-  // ④a One reminder per stuck step, through the bulletin's own button (one message per person, item and day).
+  // ④a One reminder per stuck step, through the bulletin's own button (one message per person, item and day). Each says who would get it;
+  // a step nobody can be reminded of now is not offered. Who gets it could not be read: the button says it when pressed.
   async function nhac({ text }: { text: string }): Promise<ChuanBiResult> {
     const items = await stuck(text)
     if (!items.length) return { khongCo: 'Không có hồ sơ nào đang kẹt quá hạn mà bạn theo dõi.' }
+    const told = await Promise.all(items.map(async (i) => ({ i, who: await Promise.resolve(get(`/api/ban-tin/nhac?key=${encodeURIComponent(i.key)}`)).catch(() => null) as BanTinNhacXemResponse | null })))
+    const open = told.filter(({ who }) => !who || who.nguoiNhan.length)
+    if (!open.length) {
+      const had = [...new Set(told.flatMap(({ who }) => who!.daNhac.map((p) => p.ten)))]
+      return { khongCo: had.length ? `Hôm nay ${had.join(', ')} đã được nhắc rồi. Ngày mai bạn nhắc lại được.` : 'Các hồ sơ quá hạn này không chờ ai khác ngoài bạn hoặc người đã gửi, nên không có ai để nhắc.' }
+    }
     return {
       viec: 'nhac',
-      tieuDe: `Nhắc người đang giữ ${items.length} bước bị kẹt`,
-      muc: items.map((i) => ({ id: i.key, dong: `${i.facts.count} hồ sơ "${i.facts.process}" · bước "${i.facts.step}" · ${i.facts.days} ngày`,
-        lyDo: 'Gửi một tin nhắc qua Chat cho người đang giữ bước này', chon: true, body: { key: i.key } })),
+      tieuDe: `Nhắc người đang giữ ${open.length} bước bị kẹt`,
+      muc: open.map(({ i, who }) => ({ id: i.key, dong: `${i.facts.count} hồ sơ "${i.facts.process}" · bước "${i.facts.step}" · ${i.facts.days} ngày`,
+        lyDo: who ? `${who.nguoiNhan.map((p) => p.ten).join(', ')} sẽ thấy lời nhắc trên việc của họ` : 'Lời nhắc hiện trên việc của người đang giữ bước này', chon: true, body: { key: i.key } })),
       boQua: [],
       xacNhan: { nhan: 'Gửi nhắc', cach: 'tung-dong', url: '/api/ban-tin/nhac' },
     }
@@ -186,10 +194,12 @@ export function createChuanBi({ get, post, now = Date.now }: { get: AppReader; p
       return { khongCo: names.length ? `Bạn muốn giao cho ai: ${names.join(', ')}?` : 'Không có ai phù hợp để giao tạm bước này.' }
     }
     const to = hits[0]
+    // What this person sent themself is not theirs to decide.
+    const viec = h.viec.filter((v) => !to.daGui.includes(v.id))
     return {
       viec: 'giao-tam',
-      tieuDe: `Giao tạm ${h.viec.length} hồ sơ "${item.facts.process}" cho ${to.ten} (${to.ly})`,
-      muc: h.viec.map((v) => ({ id: v.id, dong: `${v.tieuDe} · chờ ${v.soNgay} ngày`, lyDo: `${to.ten} được thêm vào người xử lý hồ sơ này`, chon: true, href: `#/viec/${v.id}` })),
+      tieuDe: `Giao tạm ${viec.length} hồ sơ "${item.facts.process}" cho ${to.ten} (${to.ly})`,
+      muc: viec.map((v) => ({ id: v.id, dong: `${v.tieuDe} · chờ ${v.soNgay} ngày`, lyDo: `${to.ten} được thêm vào người xử lý hồ sơ này`, chon: true, href: `#/viec/${v.id}` })),
       boQua: [],
       xacNhan: { nhan: `Giao tạm cho ${to.ten}`, cach: 'mot-lan', url: '/api/ban-tin/giao-tam', truongId: 'viec',
         body: { key: item.key, username: to.username, viec: [], lyDo }, canLyDo: !lyDo },

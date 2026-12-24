@@ -111,6 +111,8 @@ type HopDenListRow = SealedStep & {
   nguoi: string
   title?: string | null
   level?: string | null
+  amount?: number | string | null
+  why?: string | null
   hienThi?: HienThi | null
   name?: string | null
 }
@@ -213,13 +215,13 @@ app.get('/api/hop-den', async (req: FastifyRequest): Promise<HopDenListResponse>
     from && `at=gte.${enc(`${from}T00:00:00+07:00`)}`, to && `at=lt.${enc(`${addDays(to, 1)}T00:00:00+07:00`)}`].filter(Boolean).map((x) => `&${x}`).join('')
   const svc = await bffToken()
   const { filter, names, whole } = await readable(svc, req.user)
-  const select = 'seq,at,process_instance_id,task_id,quy_trinh,quyet_dinh,nguoi,title:noi_dung->request->>title,level:noi_dung->impact->>level,hienThi:noi_dung->>hienThi,name:noi_dung->decider->>name,gioiHan:noi_dung->gioiHan'
+  const select = 'seq,at,process_instance_id,task_id,quy_trinh,quyet_dinh,nguoi,title:noi_dung->request->>title,level:noi_dung->impact->>level,amount:noi_dung->impact->budget->amount,why:noi_dung->impact->goiY->chips->0->>nhan,hienThi:noi_dung->>hienThi,name:noi_dung->decider->>name,gioiHan:noi_dung->gioiHan'
   const read = (before: unknown, limit: number) => gw(svc, `/data/hop_den?select=${select}&order=seq.desc&limit=${limit}${before !== undefined ? `&seq=lt.${enc(String(before))}` : ''}${narrowed}${filter ? `&${filter}` : ''}`) as Promise<HopDenListRow[]>
   const asShown = async (rows: HopDenListRow[]): Promise<HopDenListRow[]> => {
     const limitOf = await limitsOf(svc, rows.filter((r) => !r.gioiHan && !whole(r.quy_trinh)))
     return rows.map((r) => {
       const limit = whole(r.quy_trinh) ? null : r.gioiHan ?? limitOf(r)
-      return limit ? { ...r, title: limit.title ? r.title : null, level: null, hienThi: null } : r
+      return limit ? { ...r, title: limit.title ? r.title : null, level: null, amount: null, why: null, hienThi: null } : r
     })
   }
   const words = fold(q).split(/\s+/).filter(Boolean)
@@ -242,7 +244,8 @@ app.get('/api/hop-den', async (req: FastifyRequest): Promise<HopDenListResponse>
     }
   }
   return { items: page.map((r) => ({ seq: r.seq, at: r.at, processInstanceId: r.process_instance_id, process: names.get(r.quy_trinh) ?? r.quy_trinh,
-    title: r.title ?? null, decision: r.quyet_dinh, by: { username: r.nguoi, name: r.name ?? r.nguoi }, level: r.level ?? null, hienThi: r.hienThi ?? null })),
+    title: r.title ?? null, decision: r.quyet_dinh, by: { username: r.nguoi, name: r.name ?? r.nguoi }, level: r.level ?? null,
+    amount: Number(r.amount) > 0 ? Number(r.amount) : null, why: r.level === 'cao' || r.level === 'nghiem-trong' ? r.why ?? null : null, hienThi: r.hienThi ?? null })),
   next }
 })
 

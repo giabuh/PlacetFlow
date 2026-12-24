@@ -38,7 +38,7 @@ test('the suggestions of every page are answered by rules', () => {
   const entry = (name: string) => ({ name, filter: name, head: 'tp' })
   const cat = { lists: { don_vi: new Map([['mkt', entry('Phòng Marketing')], ['kho', entry('Phòng Kho')]]), quy_trinh: new Map(), loai_chi: new Map() } } as unknown as Parameters<typeof hieuNhanh>[1]
   const facts = [{ id: 'trang:ngan-sach', loai: 'Ngân sách nếu duyệt', ten: 'x', chiTiet: ['Còn lại: 1 đ', 'Cách tính: y'] }]
-  for (const page of [HS, { loai: 'hop-viec' }, { loai: 'tong-quan', ky: 30 }, null] as (PageContextRef | null)[]) {
+  for (const page of [HS, { loai: 'hop-viec' }, { loai: 'tong-quan', ky: 30, nhac: true }, null] as (PageContextRef | null)[]) {
     const list = goiYTrang(page)
     assert.equal(list.length, 3)
     assert.ok(list.some((s) => s.loai !== 'gui' || (page && nhanViec(s.cau, page).viec !== 'hoi-dap')), page?.loai ?? 'elsewhere')
@@ -50,4 +50,9 @@ test('the suggestions of every page are answered by rules', () => {
       assert.ok(known, cau)
     }
   }
+})
+test('reminding is suggested only where there is somebody to remind', () => {
+  const said = (nhac?: boolean) => goiYTrang({ loai: 'tong-quan', ky: 30, nhac }).map((s) => s.nhan).join()
+  assert.match(said(true), /Nhắc người đang giữ/)
+  assert.doesNotMatch(said(false), /Nhắc/)
 })

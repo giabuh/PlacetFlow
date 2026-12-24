@@ -134,7 +134,7 @@ export function overdueItems(tasks: OverdueTaskRow[], { now, names }: { now: num
     return { key: `overdue:${s.id}`, code: 'overdue', level: days >= T.overdueHighDays ? 'cao' : 'trung-binh', units: [], leadersOnly: false,
       facts: { count: s.count, process: s.process, step: s.step, processKey: s.key, stepKey: s.stepKey, days },
       text: `${s.count} hồ sơ "${s.process}" đang chờ ở bước "${s.step}" quá ${OVERDUE_HOURS / 24} ngày, lâu nhất ${days} ngày.`,
-      path: [{ fact: `${s.process} · ${s.step}` }], link: { route: 'operations', query: { 'quy-trinh': s.key, buoc: s.stepKey } } }
+      path: [{ fact: `${s.process} · ${s.step}` }], link: { route: 'operations', query: { 'quy-trinh': s.key, buoc: s.stepKey, loc: 'qua-han' } } }
   }))
 }
 

@@ -30,7 +30,7 @@ const chuanBiNhac: McpTool<{ muc: string }> = {
     if (!item) return { text: GONE, log: { ...log, ket: 'không có mục' } }
     const ma = c.the.dat(c.sub, { loai: 'nhac', key })
     const units = item.units?.length ? ` · đơn vị: ${item.units.map((u) => sv(u)).join(', ')}` : ''
-    return { log: { ...log, ket: 'đã chuẩn bị' }, text: `Sắp nhắc người duyệt của mục: ${typed(sv(item.text), 400)}${units}\nMỗi người đang giữ hồ sơ quá hạn của mục này (trừ bạn) nhận một tin nhắn riêng qua chat, mỗi ngày một lần.\nMã xác nhận: ${ma} (${TTL}).` }
+    return { log: { ...log, ket: 'đã chuẩn bị' }, text: `Sắp nhắc người duyệt của mục: ${typed(sv(item.text), 400)}${units}\nMỗi người đang giữ hồ sơ quá hạn của mục này (trừ bạn) thấy lời nhắc trên việc của họ trong PlacetFlow, và qua chat nếu chat đang bật; mỗi ngày một lần.\nMã xác nhận: ${ma} (${TTL}).` }
   },
 }
 
@@ -41,7 +41,6 @@ export const nhacChay = async (card: NhacCard, c: ToolCtx): Promise<ToolResult> 
   if (r) return { text: refused(r.status) ?? 'Không đọc được bản tin, hãy chuẩn bị lại.', isError: !refused(r.status), log }
   if (!item) return { text: GONE, log: { ...log, ket: 'không còn mục' } }
   const p = await c.post<BanTinNhacReply>('/api/ban-tin/nhac', { key: card.key })
-  if (p.status === 409) return { text: 'Kênh chat đang tắt nên chưa nhắc được.', log: { ...log, ket: 'chat tắt' } }
   if (p.status !== 200) return { text: sv(p.body?.message) || refused(p.status) || 'Chưa nhắc được.', isError: !refused(p.status), log: { ...log, ket: 'không nhắc được' } }
   const names = [...(p.body?.nguoiNhan ?? []), ...(p.body?.daNhac ?? [])].slice(0, 20).map((n) => sv(n.ten, 'name'))
   return { text: `${sv(p.body?.thongBao)}${names.length ? ` Người duyệt: ${names.join(', ')}.` : ''}`, log: { ...log, ket: 'đã nhắc' } }

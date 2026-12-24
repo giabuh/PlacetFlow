@@ -1922,14 +1922,14 @@ export type BanTinNhacRecipient = {
 }
 
 // Who a reminder would reach now, and who already had today's.
-export type BanTinNhacXemResponse = Pick<BanTinNhacResponse, 'nguoiNhan' | 'daNhac'>
+export type BanTinNhacXemResponse = Pick<BanTinNhacResponse, 'nguoiNhan' | 'daNhac' | 'kenh'>
 
 export type BanTinNhacResponse = {
   daGui: number
   trangThai: 'khong-co-nguoi-nhan' | 'da-nhac-hom-nay' | 'da-xep-hang' | 'da-xep-hang-mot-phan'
   soHoSo: number
   daNhacTruocDo: number
-  kenh: 'Mattermost'
+  kenh: 'Mattermost' | null // null: this installation has no chat, the reminder stands on the task only
   nguoiNhan: BanTinNhacRecipient[]
   daNhac: BanTinNhacRecipient[]
   thongBao: string
@@ -1937,7 +1937,7 @@ export type BanTinNhacResponse = {
 
 export type BanTinGiaoTamListResponse = {
   viec: Array<{ id: string; tieuDe: unknown; soNgay: number; daGiao: { ten: string; luc: string | null } | null }> // daGiao: who has it for now; luc: null when only the first time is known
-  goiY: Array<{ username: string; ten: string; ly: string }>
+  goiY: Array<{ username: string; ten: string; ly: string; daGui: string[] }> // daGui: the cases this person sent, never theirs to decide
 }
 
 export type BanTinGiaoTamResponse = {
@@ -2058,6 +2058,8 @@ export type HopDenListItem = {
   decision: string
   by: { username: string; name: string }
   level: string | null
+  amount: number | null // as the decider saw it
+  why: string | null // for a high level: what made it so, in a few words
   hienThi?: HienThi | null // absent on a record sealed before it was kept
 }
 
