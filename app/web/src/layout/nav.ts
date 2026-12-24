@@ -222,7 +222,7 @@ export function searchItems(ctx: NavContext): NavItem[] {
   // Pages that stand below another in the sidebar.
   const below = (['roles', 'setup'] as PageKey[]).filter((id) => shown(id, ctx)).map((id) => item(id))
   return [...canCreate(ctx) ? [item('catalog')] : [], ...found, ...below, item('account'), ...ctx.mcp ? [item('ketNoiAI')] : []]
-    .map(({ count: _, ...i }) => { const { alias, words } = map[i.id as PageKey] ?? {}; return { ...i, ...alias && { sub: `Tên cũ: ${alias}` }, ...words && { words } } })
+    .map(({ count: _, ...i }) => { const { alias, words, desc } = map[i.id as PageKey] ?? {}; return { ...i, ...words ? { sub: desc, words: `${words}, ${alias}` } : alias && { sub: `Tên cũ: ${alias}` } } })
 }
 
 const REGISTERS = { registerNew: 'registers', register: 'registers', registerImport: 'registers', registerRow: 'registers' }

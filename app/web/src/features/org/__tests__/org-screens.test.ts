@@ -226,7 +226,7 @@ async function toUnit() {
 
 test('the first question says already what an approver leaves behind, and one press answers it', async () => {
   const { page, sent, settle } = await toUnit()
-  assert.match(page.text, /Nguyễn Bình là người duyệt của đơn vị Kho\. Khóa xong, đề nghị mới của Kho sẽ không có ai duyệt/)
+  assert.match(page.text, /Nguyễn Bình là người duyệt của đơn vị Kho\. Khóa xong, đề nghị mới của đơn vị này sẽ không có ai duyệt/)
   await page.press('Khóa')
   await settle()
   assert.deepEqual(sent().map((c) => c.body), [{ enabled: false }, { enabled: false, force: true }])

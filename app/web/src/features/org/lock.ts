@@ -29,7 +29,7 @@ export function lockWarning({ units, openTasks, more = false }: LockWarningInfo,
   const alone = units.filter((u) => !others(u.id).length)
   return [`${name} ${parts.join(' và ')}.`,
     openTasks && 'Khóa xong sẽ không ai thấy các việc này.',
-    alone.length && `Khóa xong, ${requestWord} mới của ${alone.map((u) => u.name).join(', ')} sẽ không có ai duyệt.`,
+    alone.length && `Khóa xong, ${requestWord} mới của ${units.length > 1 ? alone.map((u) => u.name).join(', ') : `${unitWord} này`} sẽ không có ai duyệt.`,
     ...units.filter((u) => !alone.includes(u)).map((u) => `${u.name} vẫn còn ${others(u.id).join(', ')} duyệt.`),
     (alone.length || openTasks) && `Hãy đổi ${approverWord} trước.`].filter(Boolean).join(' ')
 }

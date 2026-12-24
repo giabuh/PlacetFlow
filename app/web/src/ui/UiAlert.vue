@@ -20,7 +20,7 @@ defineProps({ tone: { type: String, default: 'info' } })
 <template>
   <div :role="tone === 'error' ? 'alert' : 'status'" class="flex flex-wrap items-start gap-x-2.5 gap-y-2 rounded-md border px-3.5 py-2.5 text-body" :class="TONE[tone] ?? TONE.info">
     <UiIcon :name="(ICON[tone] ?? ICON.info)[0]" class="mt-0.5" :class="(ICON[tone] ?? ICON.info)[1]" />
-    <div class="min-w-0 flex-1 wrap-anywhere"><slot /></div>
+    <div class="min-w-0 grow basis-48 wrap-anywhere"><slot /></div>
     <div v-if="$slots.action" class="flex shrink-0 flex-wrap items-center gap-2"><slot name="action" /></div>
   </div>
 </template>
