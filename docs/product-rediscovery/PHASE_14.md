@@ -76,6 +76,14 @@ An office worker who has never seen PlacetFlow opens any screen, knows within fi
 
 **D66 · The public check page shows no amount and no approver.** It says so, and says what to do when one must be sure: compare the PDF, or ask the unit that issued the paper.
 
+**D67 · The owner of a unit's register decides who it is for.** Seven more people tried the repaired product on 2026-12-24 (D67 to D70 answer what still stopped them). The head may share a register with everybody in their own unit, to read or to edit, and have them reminded. They may let any other group of the organization read it. Editing never leaves the unit, and whoever leaves the unit loses the register at once. Where a request is judged, one line links the registers of the sender's unit that this approver may already open.
+
+**D68 · A hand-over offers the right person for each request.** Heads of units come first, then the directors, then staff. The present holder stands beside each request, and one line says who is left out and why. The director who presses may take a request over themself, except one they sent. Nobody ever decides their own request.
+
+**D69 · A request on a unit's budget gives its head no new right to read.** When it was handed past the head, the warning names who holds it and says that the head cannot open it.
+
+**D70 · Whoever decided can read again why.** Their comment and the reason of an exceptional approval stand in the steps of the request for them, and in the decision record for those who may read that record. The paper prints the reason of an exception. The sender reads what they read before. A sealed record is never rewritten: new decisions also seal the rule that was overridden.
+
 ## Words
 
 The organization can still rename its twelve terms; only the default of `hopViec` changes.
