@@ -356,7 +356,7 @@ const overlay = computed((): BoardOverlay | null => {
   if (pathMark.value) return { mode: 'path', path: pathMark.value.path }
   return null
 })
-const draftStatus = computed(() => (saveFailed.value ? 'Chưa lưu được bản nháp' : app.row.value ? (app.dirty.value ? 'Chưa lưu' : unchanged.value ? 'Chưa có thay đổi' : app.savedAt.value ? `Đã lưu lúc ${clock(app.savedAt.value)}` : 'Đã lưu') : unchanged.value ? 'Chưa có thay đổi' : savedAt.value ? `Đã lưu lúc ${savedAt.value}` : ''))
+const draftStatus = computed(() => (saveFailed.value ? 'Chưa lưu được bản nháp' : app.row.value ? (app.dirty.value ? 'Chưa lưu' : unchanged.value ? 'Chưa có thay đổi' : app.savedAt.value ? `Đã lưu lúc ${clock(app.savedAt.value)}` : 'Đã lưu') : unchanged.value ? 'Chưa có thay đổi' : savedAt.value ? `Đã lưu trên máy này lúc ${savedAt.value}` : ''))
 const clock = (at: number | string) => new Date(at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
 // The start screen offers these itself.
 const menu = computed(() => showStart.value ? [] : [

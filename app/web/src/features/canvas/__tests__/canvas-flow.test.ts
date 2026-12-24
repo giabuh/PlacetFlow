@@ -461,9 +461,9 @@ test('an op writes the draft, leaving writes it at once, and the pill says it is
   await settle()
   assert.deepEqual([screen.saved().graph.process.name, screen.saved().baseVersion], ['Tên mới', 3])
   assert.equal('overwrites' in screen.saved(), false)
-  assert.match(screen.text(), /Đã lưu lúc \d\d:\d\d/)
+  assert.match(screen.text(), /Đã lưu trên máy này lúc \d\d:\d\d/)
   await screen.emit('ops', named('Tên khác'))
-  assert.doesNotMatch(screen.text(), /Đã lưu lúc/, 'not saved again until the write lands')
+  assert.doesNotMatch(screen.text(), /Đã lưu trên máy này lúc/, 'not saved again until the write lands')
 })
 
 test('a blocked storage does not stop the screen and an edit reports it', async () => {
