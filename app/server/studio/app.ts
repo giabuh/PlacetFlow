@@ -17,7 +17,11 @@ export type AppFinding = { level: 'block' | 'warning'; code: string; message: st
 export type App = { key: string; name: string; subject: string; create: string; steps: FlowStep[]; pages: ResolvedPage[]; findings: AppFinding[] }
 
 // A start step may have no name of its own. The page still needs one a person can read.
-const createLabel = (flow: AppFlow, w: Workspace) => w.create || flow.start.name || 'Tạo ' + (w.subject || 'hồ sơ').toLowerCase()
+// "Người gửi nộp hồ sơ", as the editor calls it by itself, says who acts: on the button of that very person it is no name either.
+export function createLabel(flow: Pick<AppFlow, 'name' | 'start'>, w: Workspace): string {
+  const what = w.subject || flow.name || 'hồ sơ'
+  return w.create || (/\snộp\s/.test(flow.start.name) ? '' : flow.start.name) || 'Tạo ' + what[0]!.toLowerCase() + what.slice(1)
+}
 const HUMAN = { staff: 'staff', approval: 'review', approvalTask: 'review', revise: 'revise' } as const
 
 // Human steps so that each comes after every step that precedes it. The Canvas graph and the deployed definition both use
