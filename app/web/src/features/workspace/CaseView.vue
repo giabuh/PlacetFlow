@@ -7,6 +7,7 @@ import type { RecordDetail, RecordValue, WorkspaceView } from '../../../../serve
 import type { RequestTimelineResponse, TaskDetailResponse, VerdictBy } from '../../../../server/requests/types.ts'
 import type { ApiError } from '../../core/api-error.ts'
 import { shortDateTime } from '../../core/format.ts'
+import { whileSeen } from '../../core/shared-list.ts'
 import { capitalize } from '../../core/terms.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -155,16 +156,18 @@ async function stays(text: string) {
 }
 const answers = computed(() => step.value?.task.mode === 'supplement' && !!own.value)
 
-// While the system works on it the page asks again by itself, for a minute; and when the person comes back to the window.
+// While the system works on it the page asks again every few seconds, for a minute; then once a minute, and when the person comes back to the window.
 let timer: ReturnType<typeof setInterval> | undefined
-watch(automatic, (now) => {
+watch(automatic, (now, before) => {
   clearInterval(timer)
   let left = 12
   if (now) timer = setInterval(() => { if (left-- > 0) load(true); else clearInterval(timer) }, 5000)
+  // A review that only its sender could decide goes to the next level a moment after it opened.
+  else if (before) timer = setTimeout(() => { if (row.value?.outcome === 'open' && !task.value) load(true) }, 8000)
 }, { immediate: true })
-const seen = () => { if (document.visibilityState === 'visible' && row.value?.outcome === 'open' && !task.value) load(true) }
-onMounted(() => document.addEventListener('visibilitychange', seen))
-onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visibilitychange', seen) })
+let stopLooking = () => {}
+onMounted(() => { stopLooking = whileSeen(() => { if (row.value?.outcome === 'open' && !task.value) load(true) }) })
+onBeforeUnmount(() => { clearInterval(timer); stopLooking() })
 </script>
 
 <template>

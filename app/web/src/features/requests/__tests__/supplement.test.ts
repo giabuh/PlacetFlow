@@ -44,6 +44,27 @@ test('the page says who asks for what, and holds the form; sending says so and s
   page.unmount()
 })
 
+test('the page left open learns who took the request, and what came of it, by itself', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] })
+  const wait = { nextAction: 'wait', label: 'Đang xử lý' } as const
+  let now: Record<string, unknown> = running
+  const page = await mountSfc('features/requests/RequestTrack.vue', { id: 'pi-2', busy: '', callApi: async () => now,
+    provide: { [RUN]: async (_: string, fn: () => unknown) => { await fn() }, [REFRESH]: async () => {}, [RELOAD]: ref(0), [NAVIGATE]: () => {}, [ROUTE]: ref(parseRoute('#/de-nghi/pi-2')) } })
+  const after = async (ms: number) => { t.mock.timers.tick(ms); for (let i = 0; i < 8; i++) await page.settle() }
+  await after(0)
+  now = { ...running, running: false, status: 'Trưởng phòng duyệt', guidance: { ...wait, summary: 'Đang chờ', holder: 'Trưởng phòng' } }
+  await after(5_000)
+  assert.match(page.text, /Trưởng phòng đang xem/)
+  // The server hands it on a moment later: the sender was the only approver.
+  now = { ...now, guidance: { ...wait, summary: 'Đang chờ Ban Giám đốc', holder: 'Ban Giám đốc' } }
+  await after(8_000)
+  assert.match(page.text, /Ban Giám đốc đang xem/)
+  now = { ...now, done: true, status: 'Đã duyệt', guidance: undefined }
+  await after(60_000)
+  assert.doesNotMatch(page.text, /đang xem/)
+  page.unmount()
+})
+
 test('a supplement with nothing changed is asked about once; a word to the reviewer is an answer', async () => {
   const same = await open()
   await same.page.press('Gửi bổ sung')

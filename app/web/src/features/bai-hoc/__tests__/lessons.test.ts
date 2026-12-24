@@ -23,7 +23,7 @@ test('ruleState: applied rule, hidden, or nothing to say', () => {
 
 test('matchingWarnings: what is said of the chosen category alone stands before the general reasons, however often those come', () => {
   const items = [{ text: 'a', count: 48, categories: ['tb', 'vp'] }, { text: 'b', count: 21, categories: ['tb', 'vp'] }, { text: 'c', count: 19, categories: [] }, { text: 'd', count: 9, categories: ['tb'] }]
-  assert.deepEqual(matchingWarnings(items, { hangMuc: 'tb' }, { category: 'hangMuc', amount: null }).map((i) => i.text), ['d', 'a', 'b'])
+  assert.deepEqual(matchingWarnings(items, { hangMuc: 'tb' }, { category: 'hangMuc', amount: 'soTien' }).map((i) => i.text), ['d', 'a', 'b'])
 })
 
 test('matchingWarnings: category match or no categories, at most 3, otherwise in the order given', () => {

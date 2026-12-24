@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Mounts a component in a test with no browser: Vue's own renderer over a small tree of plain objects, so real handlers run and
 // re-render. The parent is a stand-in that takes `update` as the screen does. Layout and real focus order are for web/dev/shots.mts.
+import { after } from 'node:test'
 import { createRenderer, h, shallowRef, type Component } from 'vue'
 import './render-sfc.mts'
 
@@ -56,6 +57,9 @@ export type MountedPage<S = unknown> = {
 // vModelText asks `el.getRootNode() instanceof Document`: no root here is one.
 globalThis.Document ??= class {} as unknown as typeof Document
 globalThis.ShadowRoot ??= class {} as unknown as typeof ShadowRoot
+// A page that asks again when the person comes back (whileSeen) listens on the window; nobody comes back here.
+globalThis.addEventListener ??= () => {}
+globalThis.removeEventListener ??= () => {}
 const hidden = (value: unknown): PropertyDescriptor => ({ value, writable: true, configurable: true, enumerable: false })
 const node = (tag: string | null): MountedElement => Object.defineProperties({ tag, text: '', querySelector: () => null, addEventListener() {}, removeEventListener() {}, getRootNode: () => ({}),
   [Symbol.for('nodejs.util.inspect.custom')](this: MountedElement) { return `<${this.tag ?? '#text'}${this.props?.id ? '#' + this.props.id : ''}>` } },
@@ -88,6 +92,9 @@ const { createApp } = createRenderer<MountedElement, MountedElement>({
     if (key === 'value' || key === 'checked') el[key] = next
   },
 } as Parameters<typeof createRenderer<MountedElement, MountedElement>>[0])
+// A page left open asks again by itself (whileSeen), and its timer would keep the test file running for ever.
+const mounted = new Set<() => void>()
+after(() => { for (const unmount of mounted) unmount() })
 const walk = (n: MountedElement, visit: (n: MountedElement) => void): void => { visit(n); n.children.forEach((c) => walk(c, visit)) }
 
 export async function mountSfc<S = unknown>(file: string, { spec, errors = [], provide = {}, ...props }: MountSfcOptions<S>): Promise<MountedPage<S>> {
@@ -172,7 +179,7 @@ export async function mountSfc<S = unknown>(file: string, { spec, errors = [], p
   // no-op listeners: UiDialog adds a key handler while open
   // core/target.ts lands on an element by id: here it scrolls nowhere and records the id it reached, as focus does.
   globalThis.CSS ??= { escape: String } as unknown as typeof CSS
-  globalThis.document = { body: { offsetHeight: 0 }, addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [], getElementById: (id: string) => { const el = page.el(id); return el && { focus: () => { page.focused = id },
+  globalThis.document = { visibilityState: 'visible', body: { offsetHeight: 0 }, addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [], getElementById: (id: string) => { const el = page.el(id); return el && { focus: () => { page.focused = id },
     closest: () => null, scrollIntoView: () => { page.focused = id }, classList: { add() {}, remove() {} } } } } as unknown as Document
   const app = createApp({
     render: () => h(component, { ...props, ...given.value, spec: state.value, errors: shown.value, onUpdate: (next: S) => { state.value = next }, onPreview: () => { page.previews++ } }),
@@ -180,7 +187,8 @@ export async function mountSfc<S = unknown>(file: string, { spec, errors = [], p
   for (const key of Reflect.ownKeys(provide)) app.provide(key, provide[key])
   app.mount(root)
   page.give = async (next) => { given.value = { ...given.value, ...next }; await page.settle() }
-  page.unmount = () => app.unmount()
+  page.unmount = () => { mounted.delete(page.unmount); app.unmount() }
+  mounted.add(page.unmount)
   await page.settle()
   return page
 }
