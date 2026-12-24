@@ -49,7 +49,9 @@ const CHU_DE: Record<string, string> = { gia: 'giá', 'precedent.highAmount': 'g
 const TOPIC: Record<string, string> = { budget: 'ngân sách', precedent: 'tiền lệ', anomaly: 'điểm bất thường', knockon: 'ảnh hưởng' }
 
 function chipOf(x: ImpactFactor): DimensionChip {
-  return { ma: x.code, chieu: x.dimension, muc: x.level ? MUC[x.level] : 'chua-kiem-tra',
+  // Most budgets are used for the greater part late in the year: that is no reason for a second look until little is left.
+  const far = x.code === 'budget.usage' && x.level === 'trung-binh'
+  return { ma: x.code, chieu: x.dimension, muc: far ? 'ok' : x.level ? MUC[x.level] : 'chua-kiem-tra',
     nhan: (NHAN[x.code] ?? (() => DIM[x.dimension] ?? 'Tín hiệu khác'))(x), canCu: x.path ?? [], lienQuan: x.related ?? [] }
 }
 function priceChip(p: ImpactPrice): DimensionChip {
@@ -76,12 +78,12 @@ export function goiYOf(impact: ImpactData, nguonCu: StaleSource[] = []): GoiYRes
   let ketLuan = top?.ma === 'anomaly.selfReview' ? 'Đề nghị này do bạn gửi, người khác phải duyệt'
     : muc === 'chan' ? `Nên yêu cầu bổ sung: ${lower(top.nhan)}`
       : muc === 'xem-ky' ? `Cần xem kỹ: ${lower(top.nhan)}`
-        : muc === 'luu-y' ? `Nên duyệt, nhưng xem lại ${CHU_DE[top.ma] ?? TOPIC[top.chieu] ?? 'hồ sơ'}`
+        : muc === 'luu-y' ? `Xem lại ${CHU_DE[top.ma] ?? TOPIC[top.chieu] ?? 'hồ sơ'}`
           : muc === 'ok' ? 'Có thể duyệt' : 'Chưa đủ dữ liệu để gợi ý'
   // Stale sources only lower "Có thể duyệt": a warning or a block already asks for a second look. Their chip is never cut.
   if (nguonCu.length) {
     chips.push(nguonChip(nguonCu))
-    if (muc === 'ok') [muc, ketLuan] = ['luu-y', 'Nên duyệt, nhưng xem lại dữ liệu nguồn']
+    if (muc === 'ok') [muc, ketLuan] = ['luu-y', 'Xem lại dữ liệu nguồn']
   }
   const b = impact.budget
   const p = impact.price
