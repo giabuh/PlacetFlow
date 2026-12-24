@@ -443,8 +443,8 @@ test('which supplier the most is bought from: by amount, from the completed requ
   const plan = [{ cong_cu: 'tong_hop' as const, nhom_theo: 'nha_cung_cap' as const, nam: 2026 }]
   const out = vietTraLoi(plan, [{ count: 9, facts: [f('a', 'Tất cả', 9, '90.000.000 đ'), f('k', 'Không rõ', 4, '60.000.000 đ'), f('x', 'Công ty X', 3, '10.000.000 đ'), f('y', 'Công ty Y', 2, '20.000.000 đ')] }] as never)!
   assert.match(out.text, /năm 2026: Công ty Y: 20\.000\.000 đ, 2 đề nghị\. Tiếp theo:\n• Công ty X/)
-  assert.match(out.text, /mà bạn được xem.*Ban Giám đốc/)
+  assert.match(out.text, /mà bạn được xem\.$/)
   assert.doesNotMatch(out.text, /Không rõ/)
   assert.deepEqual(out.trichDan, ['a', 'y', 'x'])
-  assert.match(vietTraLoi(plan, [{ count: 0, facts: [{ id: 'a', ten: 'Tất cả', chiTiet: ['Trạng thái dữ liệu: Không có đề nghị nào'] }] }] as never)!.text, /chưa có đề nghị nào ghi nhà cung cấp.*Ban Giám đốc/)
+  assert.match(vietTraLoi(plan, [{ count: 0, facts: [{ id: 'a', ten: 'Tất cả', chiTiet: ['Trạng thái dữ liệu: Không có đề nghị nào'] }] }] as never)!.text, /chưa có đề nghị nào ghi nhà cung cấp\.$/)
 })

@@ -52,7 +52,7 @@ export const pages = (): Record<PageKey, PageMeta> => ({
   baiHoc: { title: 'Bài học', desc: `Lý do ${t('hoSo')} bị trả về lặp lại nhiều lần, và cách sửa để không lặp lại.` },
   hopDen: { title: 'Nhật ký quyết định', desc: 'Ai đã quyết định gì, lúc nào, và đã thấy gì lúc đó. Bản ghi không ai sửa được.', alias: 'Hộp đen quyết định' },
   theoNgay: { title: 'Tổ chức theo ngày', desc: `Xem ${t('donVi')}, người đứng đầu, hạn mức và số liệu chi tiêu như tại một ngày trong quá khứ.` },
-  banSao: { title: 'Dữ liệu tổ chức', desc: `Tìm ${t('donVi')}, người, nhà cung cấp hoặc ngân sách và xem mọi thứ liên quan.`, alias: 'Tra cứu tổ chức, Đồ thị tổ chức, Toàn cảnh, Bản sao số, EKG' },
+  banSao: { title: 'Dữ liệu tổ chức', desc: `Tìm ${t('donVi')}, người, nhà cung cấp hoặc ngân sách và xem mọi thứ liên quan.`, alias: 'Tra cứu tổ chức, Đồ thị tổ chức, Toàn cảnh, Bản sao số, EKG', words: 'Nhà cung cấp, danh sách nhà cung cấp, công ty bán hàng' },
   thietBi: { title: 'Thiết bị', desc: `Số đo trực tiếp của từng thiết bị và ${t('deNghi')} được mở khi vượt ngưỡng.`, alias: 'Bản sao số của thiết bị' },
   xemTep: { title: 'Xem tệp đã xuất', desc: 'Dành cho kỹ thuật: mở tệp JSON-LD hoặc NGSI-LD ngay trong trình duyệt, kiểm tra và xem từng mục.' },
   quyChe: { title: 'Quy chế', desc: `Quy chế nội bộ tách thành các Điều, điều nào đã có quy tắc trong ${t('quyTrinh')}, và bản mới ảnh hưởng ${t('quyTrinh')} nào.` },

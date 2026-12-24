@@ -215,6 +215,40 @@ export function mineOf(cat: DuongTatCatalog, roles: string[] = []): HoiDapCatalo
 const VENDOR_WORDS = new Set('mua hang dat o ben thuong xuyen hay lay ma su dung van de'.split(' '))
 export const hoiNhaCungCap = (question: unknown): boolean => { const t = spaced(question); return t.includes(' nha cung cap nao ') && t.includes(' nhat ') }
 
+// A question whether a supplier is all right. nhat: the one bought from most; truoc: "nhà cung cấp đó", the one named before; ten: the words that
+// name it and no supplier of the list has (list capped at 200, 011_ekg_hoi_dap.sql).
+const VAN_DE = / (van de|rui ro|dang ngo|bat thuong|canh bao|dang tin|tin cay|uy tin|co sao khong|on khong|co gi la) /
+const NCC_RONG = new Set(('nha cung cap ncc cong ty cty co van de gi khong nao nay do ay kia ve cua cho hoi biet la ai thi va bi duoc xem kiem tra giup minh toi em rui ro dang ngo bat thuong canh bao tin cay uy '
+  + 'sao on ma hay hien nhi vay a the ben mua hang voi muon trong').split(' '))
+export function hoiVeNcc(question: unknown, cat: DuongTatCatalog): { hits: HoiDapCatalogEntry[]; nhat?: true; truoc?: true; ten?: string } | null {
+  const t = spaced(question)
+  const ncc = co(t, 'nha cung cap', 'ncc')
+  if (HO_SO.some((w) => t.includes(w)) || laChi(t)) return null
+  const names = [...(cat.lists.nha_cung_cap?.values() ?? [])].map((e) => ({ e, ten: foldName(e.name).join(' ') })).filter((x) => x.ten)
+  const exact = names.filter((x) => t.includes(` ${x.ten} `)).sort((a, b) => b.ten.length - a.ten.length)
+  let rest = exact.length ? t.replace(` ${exact[0]!.ten} `, ' ') : t
+  rest = rest.trim().split(' ').filter((w) => w && !NCC_RONG.has(w)).join(' ')
+  const asks = VAN_DE.test(t)
+  // Only the words, as from the quick search: what can be asked of them. Only a name: the same as asking about it.
+  if (!asks && !rest && !exact.length && ncc && !co(t, 'nao', 'nhat')) return { hits: [] }
+  if (!asks && (!ncc || !exact.length || rest)) return null
+  if (exact.length) return { hits: exact.filter((x) => x.ten === exact[0]!.ten).map((x) => x.e) }
+  if (asks && ncc && t.includes(' nhat ')) return { hits: [], nhat: true }
+  const words = rest.split(' ').filter(Boolean)
+  const hits = words.length ? names.filter((x) => words.every((w) => ` ${x.ten} `.includes(` ${w} `))).map((x) => x.e) : []
+  if (hits.length) return { hits }
+  if (words.length && !ncc) return null
+  return words.length ? { hits: [], ten: words.join(' ') } : co(t, 'nao') ? { hits: [] } : { hits: [], truoc: true }
+}
+const laChi = (t: string): boolean => MUA.some((w) => t.includes(w)) && /\d/.test(t)
+
+// The questions of one message, each as it was written: "Nhà cung cấp nào mua nhiều nhất, và nhà đó có vấn đề gì không?". Pure cutting; whether a
+// piece can be answered, or asks anything of its own (hoiRieng), is decided after.
+export const tachCau = (question: unknown): string[] => String(question ?? '').split(/[?!;\n]+|[.,]\s+|\s+(?=(?:và|va|đồng thời|với lại)\s)/iu)
+  .map((x) => x.replace(/^\s*(?:(?:và|va|đồng thời|với lại|còn|rồi|thì)\s+)+/iu, '').trim()).filter((x) => x.includes(' '))
+const KHONG_RIENG = new Set(('thi vao dau o cho nao gio lam sao the phai can gi bay di roi vay a nhi duoc khong co toi minh em ban anh chi ai hoi nua nhe nen xem la nhu de biet cho giup voi va muon con den bao may ra tai vi').split(' '))
+export const hoiRieng = (cau: string): boolean => / (gi|nao|sao|dau|khong|bao nhieu|bao gio|may|ai|chua) /.test(spaced(cau)) && spaced(cau).trim().split(' ').filter((w) => !KHONG_RIENG.has(w)).length >= 2
+
 // question → { buoc: raw plan steps (validated later by stepOf, like the model's) } | { hoiLai: the list to ask back } | null.
 // roles: the asker's; "phòng mình" is the one unit whose head role they hold.
 function ke(question: string, cat: DuongTatCatalog, { yearNow, thangNay = null, coViecCho = false, roles = [] }: KeOptions = {}): KeResult | null {
@@ -616,11 +650,10 @@ function nhaCungCap(step: RawPlanStep, facts: DuongTatFact[]): { text: string; i
   const dau = step.don_vi ? valueOf(all, 'Phạm vi') ?? ky : ky
   const rows = facts.slice(1).filter((f) => f.ten && f.ten !== 'Không rõ' && valueOf(f, 'Tổng tiền') !== null)
     .sort((a, b) => amountOf(valueOf(b, 'Tổng tiền')) - amountOf(valueOf(a, 'Tổng tiền')))
-  const ai = 'Ban Giám đốc và Quản trị quy trình xem được cả tổ chức ở Dữ liệu tổ chức › Tra cứu tổ chức.'
-  if (!rows.length) return { text: `Trong các đề nghị đã hoàn thành bạn được xem, ${dau}, chưa có đề nghị nào ghi nhà cung cấp. ${ai}`, ids: [all.id] }
+  if (!rows.length) return { text: `Trong các đề nghị đã hoàn thành bạn được xem, ${dau}, chưa có đề nghị nào ghi nhà cung cấp.`, ids: [all.id] }
   const item = (f: DuongTatFact): string => `${f.ten}: ${valueOf(f, 'Tổng tiền')}, ${valueOf(f, 'Số đề nghị')} đề nghị`
   const [top, ...rest] = rows.slice(0, 4)
-  return { text: `Mua nhiều nhất theo số tiền, ${dau}: ${item(top!)}.${rest.length ? ` Tiếp theo:${dong(rest.map(item))}\n` : ' '}Chỉ tính các đề nghị đã hoàn thành mà bạn được xem. ${ai}`,
+  return { text: `Mua nhiều nhất theo số tiền, ${dau}: ${item(top!)}.${rest.length ? ` Tiếp theo:${dong(rest.map(item))}\n` : ' '}Chỉ tính các đề nghị đã hoàn thành mà bạn được xem.`,
     ids: [all.id, ...rows.slice(0, 4).map((f) => f.id)] }
 }
 
