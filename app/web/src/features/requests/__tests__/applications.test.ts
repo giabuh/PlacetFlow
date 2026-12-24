@@ -54,7 +54,7 @@ test('catalog: an application begins with its own verb, inside it', async () => 
   const { page } = await mount('Catalog.vue', { processes: [store, leave], loaded: true })
   assert.equal(page.need('create-nhap-kho').props.href, '#/ung-dung/nhap-kho/create')
   assert.match(page.text, /Tạo phiếu nhập/)
-  assert.match(page.text, /Kiểm đếm, rồi Duyệt/)
+  assert.match(page.text, /bước “Kiểm đếm”, rồi bước “Duyệt”/)
   assert.equal(page.need('create-nghi-phep').props.href, '#/quy-trinh/nghi-phep')
 })
 
@@ -110,24 +110,24 @@ test('a list that failed after it was read once keeps its last answer, and says 
 test('what the person handled opens where the server says it may, finished or not, and older ones come on request', async () => {
   const row = (id: string, over: object = {}) => ({ processInstanceId: id, process: 'Nhập kho', title: 'Lô ' + id, decision: 'duyet', decidedAt: '2026-12-01T00:00:00Z', waitingFor: null, ending: 'Đã duyệt', endedAt: '2026-12-02T00:00:00Z', escalation: null, issueError: null, href: '#/ung-dung/nhap-kho/ho-so/' + id, ...over })
   let more = 0
-  const { page } = await mount('Tasks.vue', { tasks: [], handled: [row('a'), row('b', { ending: null, waitingFor: 'Kế toán duyệt', href: null })], handledTotal: 30, handledMore: true, onMoreHandled: () => { more++ } }, { query: { xem: 'da-xu-ly' } })
+  const { page } = await mount('Tasks.vue', { tasks: [], handled: [row('a'), row('b', { ending: null, waitingFor: 'Kế toán duyệt', holder: { name: 'Kế toán' }, href: null })], handledTotal: 30, handledMore: true, onMoreHandled: () => { more++ } }, { query: { xem: 'da-xu-ly' } })
   assert.match(page.text, /Đã xử lý30/)
   assert.ok(page.find((p) => p.href === '#/ung-dung/nhap-kho/ho-so/a?ve=tasks'))
   assert.ok(!page.find((p) => String(p.href).endsWith('/b')), 'no address, no link')
   assert.match(page.text, /Đã duyệt/)
-  assert.match(page.text, /Chờ Kế toán duyệt/)
+  assert.match(page.text, /Kế toán đang xem/)
   await page.click('handled-more')
   assert.equal(more, 1)
   const { page: whole } = await mount('Tasks.vue', { tasks: [], handled: [row('a')], handledTotal: 30, handledMore: false }, { query: { xem: 'da-xu-ly' } })
   assert.equal(whole.el('handled-more'), null, 'nothing older to read')
 })
 
-test('who a request goes to is a sentence: a choice for steps only some pass, never "nếu cần"', () => {
-  const step = (name: string, state: string, id = name) => ({ id, name, state })
-  const TP = step('Trưởng phòng duyệt', 'maybe'), BGD = step('Ban Giám đốc duyệt', 'maybe'), money = [{ type: 'long', name: 'Số tiền (đồng)' }]
-  assert.deepEqual(pathOf({ steps: [TP, BGD, step('Cấp phiếu', 'next', 'issue')], document: 'Phiếu phê duyệt', fields: money }), { people: 'Trưởng phòng hoặc Ban Giám đốc duyệt, tùy số tiền và nội dung', paper: 'Phiếu phê duyệt' })
-  assert.equal(pathOf({ steps: [TP, BGD, step('Kế toán chi', 'next')] }).people, 'Trưởng phòng hoặc Ban Giám đốc duyệt, tùy nội dung, rồi Kế toán chi')
-  assert.equal(pathOf({ steps: [TP, step('Phòng Đào tạo duyệt', 'next')] }).people, 'có thể qua Trưởng phòng, rồi Phòng Đào tạo duyệt')
-  assert.equal(pathOf({ steps: [step('Kiểm đếm', 'maybe'), step('Đóng gói', 'maybe')] }).people, 'bước “Kiểm đếm” hoặc “Đóng gói”, tùy nội dung')
-  assert.equal(pathOf({ steps: [step('Phòng CTSV duyệt', 'next')] }).people, 'Phòng CTSV duyệt')
+test('who a request goes to is a sentence: a choice for steps only some pass, never "nếu cần"; a step nobody is known for has its name', () => {
+  const step = (name: string, state: string, who?: string, review = true, id = name) => ({ id, name, state, ...(who && { who }), review })
+  const TP = step('Trưởng phòng duyệt', 'maybe', 'Trưởng đơn vị của bạn'), BGD = step('Duyệt', 'maybe', 'Ban Giám đốc'), money = [{ type: 'long', name: 'Số tiền (đồng)' }]
+  assert.deepEqual(pathOf({ steps: [TP, BGD, step('Cấp phiếu', 'next', undefined, false, 'issue')], document: 'Phiếu phê duyệt', fields: money }), { people: 'Trưởng đơn vị của bạn hoặc Ban Giám đốc duyệt, tùy số tiền và nội dung', paper: 'Phiếu phê duyệt' })
+  assert.equal(pathOf({ steps: [TP, BGD, step('Chi tiền', 'next', 'Phòng Kế toán', false)] }).people, 'Trưởng đơn vị của bạn hoặc Ban Giám đốc duyệt, tùy nội dung, rồi Phòng Kế toán làm bước “Chi tiền”')
+  assert.equal(pathOf({ steps: [TP, step('Duyệt đơn', 'next', 'Phòng Đào tạo')] }).people, 'có thể Trưởng đơn vị của bạn duyệt, rồi Phòng Đào tạo duyệt')
+  assert.equal(pathOf({ steps: [step('Kiểm đếm', 'maybe'), step('Đóng gói', 'maybe')] }).people, 'bước “Kiểm đếm” hoặc bước “Đóng gói”, tùy nội dung')
+  assert.equal(pathOf({ steps: [step('Kiểm đếm', 'maybe')] }).people, 'có thể qua bước “Kiểm đếm”')
 })

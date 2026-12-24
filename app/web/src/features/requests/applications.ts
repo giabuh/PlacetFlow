@@ -5,7 +5,6 @@ import type { Workspace } from '../../../../server/studio/workspace.ts'
 import type { WorkspaceSummary } from '../../../../server/workspaces/types.ts'
 import { routeOf } from '../../core/router.ts'
 import { t } from '../../core/terms.ts'
-import { holderOf } from '../../ui/status.ts'
 import { isMoney } from './amount.ts'
 import { inline } from '../workspace/view.ts'
 
@@ -43,18 +42,20 @@ export const startHref = (p: { key: string; congKhai?: string | null }, inApp: b
 
 // Who a request goes to and what comes out, for whoever is about to send it. The issuing step is the paper. Steps in a row that only some
 // requests pass are said as a choice, with what it depends on as far as the form tells it.
-type PathStep = { id: string; name: string; state: string }
+type PathStep = { id: string; name: string; state: string; who?: string; review?: boolean }
+const said = (s: PathStep) => (s.who && s.review ? `${s.who} duyệt` : s.who ? `${s.who} làm bước “${s.name}”` : `bước “${s.name}”`)
 export function pathOf(p: { steps?: PathStep[]; document?: string | null; fields?: { type: string; name?: string | null }[] }): { people: string; paper: string } {
   const steps = (p.steps ?? []).filter((s) => !(p.document && s.id === 'issue'))
   const people: string[] = []
   for (let i = 0; i < steps.length;) {
-    if (steps[i]!.state !== 'maybe') { people.push(steps[i++]!.name); continue }
     let end = i
     while (steps[end]?.state === 'maybe') end++
-    const some = steps.slice(i, end), who = some.map((s) => holderOf(s.name)), all = who.every(Boolean)
-    const names = all ? who : some.map((s) => `“${s.name}”`)
+    const some = steps.slice(i, end)
     const depends = p.fields?.some((f) => isMoney({ type: f.type, name: f.name ?? '' })) ? 'số tiền và nội dung' : 'nội dung'
-    people.push(some.length === 1 ? `có thể qua ${all ? names[0] : `bước ${names[0]}`}` : `${all ? '' : 'bước '}${names.slice(0, -1).join(', ')} hoặc ${names.at(-1)}${all ? ' duyệt' : ''}, tùy ${depends}`)
+    if (!some.length) people.push(said(steps[end++]!))
+    else if (some.length === 1) people.push(`có thể ${some[0]!.who ? '' : 'qua '}${said(some[0]!)}`)
+    else if (some.every((s) => s.who && s.review)) people.push(`${some.map((s) => s.who).join(' hoặc ')} duyệt, tùy ${depends}`)
+    else people.push(`${some.map(said).join(' hoặc ')}, tùy ${depends}`)
     i = end
   }
   return { people: [...people.slice(0, 3), ...people.length > 3 ? [`${people.length - 3} bước nữa`] : []].join(', rồi '), paper: p.document ?? '' }

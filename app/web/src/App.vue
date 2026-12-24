@@ -510,12 +510,12 @@ onBeforeUnmount(() => {
     <CustomerHistory v-if="route.name === 'mine'" />
     <RequestTrack :processes="processes.value" :process-key="requests.value.find((r) => r.process_instance_id === route.params.id)?.process_key" :workflow="route.query.mot" :origin="route.query.tu" v-if="route.name === 'track'" :key="route.params.id" @title="tracked = $event" :id="route.params.id" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <HangCho v-if="route.name === 'hangCho' && allowed" :roles="roleCatalog" :busy="busy" @line="hangCho.value = $event" />
-    <AppWorkspace v-if="inApp" :processes="processes.value" :apps="apps.value" :loaded="processes.loaded" :processes-failed="processes.failed" :busy="busy" :error="error" :groups="roleCatalog ?? []" :origin="back" @title="appTitle = $event" @next="nextCase = $event" />
+    <AppWorkspace v-if="inApp" :processes="processes.value" :apps="apps.value" :loaded="processes.loaded" :processes-failed="processes.failed" :busy="busy" :error="error" :origin="back" @title="appTitle = $event" @next="nextCase = $event" />
     <Tasks v-if="route.name === 'tasks'" v-model:query="inboxSearch" :dues="dues" :tasks="tasks.value" :handled="handled.value.rows" :handled-total="handled.value.total" :handled-more="handled.value.next !== null" :handled-failed="handled.failed" :loaded="tasks.loaded" :failed="tasks.failed" :busy="busy" @more-handled="moreHandled" />
     <Enrollment v-if="reception && route.name === 'tasks' && !route.query.xem" :key="route.name" @available="studioCount = $event" />
     <TaskPage v-if="route.name === 'task'" :id="taskId" v-model:task="task" :title="taskRow?.title" :next="hrefOf(nextTask)" :busy="busy" @back="toInbox" @done="onCompleted" @request="toRequest" />
     <Documents v-if="route.name === 'docs'" :busy="busy" />
-    <Operations v-if="route.name === 'operations' && allowed" :apps="apps.value" :roles="roleCatalog" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
+    <Operations v-if="route.name === 'operations' && allowed" :apps="apps.value" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <ListProblem v-if="['lienThong', 'napTep'].includes(route.name) && !lienThong.loaded && lienThong.failed" what="trang này" :failed="lienThong.failed" :busy="busy" />
     <DuLieuPhong v-if="route.name === 'lienThong' && lienThong.loaded && allowed" :quan-tri="lienThong.value.quanTri" :ban-do="lienThong.value.banDo !== false" @uploads="uploads = $event" />
     <NapTep v-if="route.name === 'napTep' && lienThong.loaded && allowed" :key="route.query.nguon" :nguon="route.query.nguon" />

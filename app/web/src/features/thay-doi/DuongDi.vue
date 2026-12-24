@@ -4,6 +4,7 @@
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
 import type { PathEdgeBase, ThayDoiDuongDiResponse } from '../../../../server/ekg/types.ts'
+import { number } from '../../core/format.ts'
 import { t } from '../../core/terms.ts'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -18,7 +19,9 @@ const pathCols = [
   { key: 'so', label: 'Số lần' },
   { key: 'thietKe', label: 'So với thiết kế' },
 ]
-const hours = computed(() => (props.paths.thoiGian ?? []).map((s) => ({ key: s.buoc, label: `${s.ten} (${s.so} lượt)`, segments: [{ label: 'Giờ trung bình', value: s.gioTrungBinh, tone: 'info' }] })))
+const hours = computed(() => (props.paths.thoiGian ?? []).filter((s) => s.gioTrungBinh !== null).map((s) => ({ key: s.buoc, label: `${s.ten} (${s.so} lượt đã xong)`, segments: [{ label: 'Giờ trung bình', value: s.gioTrungBinh!, tone: 'info' }] })))
+const waiting = computed(() => (props.paths.thoiGian ?? []).filter((s) => s.dangCho).sort((a, b) => b.choLauNhat! - a.choLauNhat!))
+const span = (h: number) => (h < 1 ? 'dưới 1 giờ' : h < 48 ? `${number(h)} giờ` : `${Math.floor(h / 24)} ngày`)
 const edgeName = (e: PathEdgeBase) => `${e.tuTen} → ${e.denTen}`
 </script>
 
@@ -37,9 +40,13 @@ const edgeName = (e: PathEdgeBase) => `${e.tuTen} → ${e.denTen}`
       <h4 class="text-small font-semibold">Lặp lại</h4>
       <ul class="mt-1 list-disc pl-5 text-body"><li v-for="s in paths.lapLai" :key="s.buoc" class="wrap-anywhere">{{ s.ten }}: {{ s.soHoSo }} {{ t('hoSo') }} vào bước này từ hai lần</li></ul>
     </div>
+    <div v-if="waiting.length" id="dang-cho">
+      <h4 class="text-small font-semibold">Đang chờ, lâu nhất trước</h4>
+      <ul class="mt-1 list-disc pl-5 text-body"><li v-for="s in waiting" :key="s.buoc" class="wrap-anywhere">{{ s.ten }}: {{ s.dangCho }} {{ t('hoSo') }}, lâu nhất {{ span(s.choLauNhat!) }}</li></ul>
+    </div>
     <div v-if="hours.length">
       <h4 class="mb-2 text-small font-semibold">Giờ trung bình ở mỗi bước</h4>
-      <UiBarList :rows="hours" :format="(v) => `${v} giờ`" />
+      <UiBarList :rows="hours" :format="span" />
     </div>
   </div>
 </template>

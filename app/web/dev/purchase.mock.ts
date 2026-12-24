@@ -13,7 +13,7 @@ const field = (id: string, name: string, over: Partial<ProcessCatalogField> = {}
 const KINDS = [['phan-mem', 'Phần mềm, bản quyền'], ['thiet-bi', 'Thiết bị'], ['van-phong-pham', 'Văn phòng phẩm'], ['quang-cao', 'Quảng cáo']].map(([id, name]) => ({ id: id!, name: name! }))
 const common = [field('loaiChi', 'Loại chi', { type: 'enum', required: true, enumValues: KINDS }), field('soTien', 'Số tiền (đồng)', { type: 'long', required: true })]
 const process = (key: string, name: string, description: string, fields: ProcessCatalogField[]): ProcessCatalogItem => ({ id: key + ':1:1', key, name, description, fields, department: 'Phòng Kế toán', starters: [], document: 'Phiếu phê duyệt', congKhai: null,
-  steps: [{ id: 'tpReview', name: 'Trưởng phòng duyệt', state: 'maybe' }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe' }, { id: 'issue', name: 'Cấp phiếu phê duyệt', state: 'next' }] })
+  steps: [{ id: 'tpReview', name: 'Trưởng phòng duyệt', state: 'maybe', who: 'Trưởng đơn vị của bạn', review: true }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe', who: 'Ban Giám đốc', review: true }, { id: 'issue', name: 'Cấp phiếu phê duyệt', state: 'next' }] })
 const PROCESSES = [
   process('mua-sam', 'Đề nghị mua sắm', 'Nhân viên đề nghị mua hàng hóa, dịch vụ. Cấp duyệt theo ngưỡng và ngân sách còn lại của đơn vị; phiếu phê duyệt có mã QR.', [
     field('title', 'Nội dung đề nghị', { required: true }), ...common, field('mstNcc', 'Nhà cung cấp (mã số thuế)', { supplier: { department: 'Phòng Mua hàng', nameField: 'tenNcc' } }),

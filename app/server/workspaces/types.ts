@@ -3,6 +3,7 @@
 // here is one they may not see.
 import type { FlowStep, ResolvedPage } from '../studio/app.ts'
 import type { Workspace } from '../studio/workspace.ts'
+import type { Holder } from '../requests/holder.ts'
 import type { PlannedStep } from '../workflow/types.ts'
 
 // GET /api/workspaces
@@ -31,6 +32,7 @@ export type RecordRow = {
   id: string // process instance
   title: string
   step: { id: string; name: string } | null // null once the case has ended
+  holder: Holder | null // who has the open step, as far as the viewer may know
   // cancelled: ended without a decision (expired, ticket not used). Nobody refused it. withdrawn: its sender took it back.
   outcome: 'open' | 'approved' | 'rejected' | 'cancelled' | 'withdrawn'
   ending: string | null // how it ended, in the one word every screen uses (workflow/progress.ts endWord)
@@ -56,6 +58,5 @@ export type CaseLinks = { cases: Map<string, string>; tasks: Set<string> }
 // GET /api/workspaces/:key/records/:id
 // done: the tasks this viewer completed themselves, by id: whether a send whose answer was lost is what closed a step.
 // steps: what is done, where it stands and what is ahead (steps.ts), as far as this viewer may know.
-// holders: the groups the open step waits for, by role code; empty when it is the system's, the sender's or a group taken from data.
-export type RecordDetail = { row: RecordRow; events: { at: string; text: string }[]; done: string[]; steps: CaseStep[]; holders: string[] }
+export type RecordDetail = { row: RecordRow; events: { at: string; text: string }[]; done: string[]; steps: CaseStep[] }
 export type CaseStep = Omit<PlannedStep, 'by'>

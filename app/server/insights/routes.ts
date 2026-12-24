@@ -25,9 +25,10 @@ import { fixedReviewGroups } from './watch.ts'
 import { definitionsInUse, managersFrom } from '../studio/generic-active.ts'
 import { vnd } from '../ekg/format.ts'
 import { LEADERS, overdueKey } from '../ekg/ban-tin.ts'
-import { levelUpOf } from '../requests/level-up.ts'
+import { readHolders, stepIn } from '../requests/holders.ts'
+import type { Holder } from '../requests/holder.ts'
 import { recordedName, staffNames } from '../requests/people.ts'
-import { byTag, dataObjects, NS } from '../workflow/bpmn.ts'
+import { dataObjects } from '../workflow/bpmn.ts'
 import type {
   AnalyzableProcess,
   BoardInstance,
@@ -47,6 +48,7 @@ import type {
   OverviewTask,
   ProgressResponse,
   ProgressRow,
+  SlowestStep,
   WatchableProcess,
 } from './types.ts'
 
@@ -94,12 +96,14 @@ const readOnce = (svc: string) => {
   return (id: string) => { if (!docs.has(id)) docs.set(id, definitionXml(svc, id).catch(() => null)); return docs.get(id)! }
 }
 
-// The groups a step waits for: named in its definition, or read from the case where a value names them and the viewer may read it.
-const DATA_GROUP = /^\$\{(\w+)\}$/
-function groupsOf(doc: Document, step: string, vars: Record<string, unknown>, canRead: (id: string) => boolean): string[] {
-  const task = byTag(doc, NS.bpmn, 'userTask').find((x) => x.getAttribute('id') === step)
-  return (task?.getAttributeNS(NS.flowable, 'candidateGroups') ?? '').split(',').map((g) => g.trim())
-    .map((g) => { const from = DATA_GROUP.exec(g)?.[1]; return from ? canRead(from) ? String(vars[from] ?? '') : '' : g }).filter((g) => /^[a-z0-9.-]+$/.test(g))
+// Who has these open steps, as this reader may know it: a step that left its group is told to its sender, to whoever manages the process
+// and to the leadership, who follow every case without reading it (D59, D65).
+type OpenStep = { task: BoardTask; vars: Record<string, unknown>; doc: Document | null; managed: boolean; canRead: (id: string) => boolean }
+async function holdersFor(req: Pick<FastifyRequest, 'user' | 'log'>, svc: string, open: (OpenStep | null)[]): Promise<(Holder | null)[]> {
+  const { username, roles } = req.user
+  const holderOf = await readHolders(gw, svc, open.flatMap((x) => x?.task ?? []), req.log)
+  return open.map((x) => x && x.doc && holderOf({ task: x.task, vars: x.vars, canRead: x.canRead, ...stepIn(x.doc, x.task.taskDefinitionKey),
+    named: roles.includes(LEADERS) || x.managed || x.vars.initiator === username }))
 }
 
 // Every open request of the processes the viewer watches (watchable, as the board), the longest wait first, fifty at a time.
@@ -117,7 +121,7 @@ app.get('/api/progress', async (req): Promise<ProgressResponse> => {
   if (key && !watched.some((p) => p.key === key)) throw new HttpError(403, `Bạn không theo dõi ${await w('quyTrinh')} này`)
   const now = Date.now()
   let limited = false
-  const found = (await Promise.all(watched.filter((p) => !key || p.key === key).map(async (p) => {
+  const everything = (await Promise.all(watched.filter((p) => !key || p.key === key).map(async (p) => {
     const [hist, tasks] = await openOf(svc, p.key, { variables: false })
     if (cut(hist, tasks)) limited = true
     const supplement = new Set(boardColumns(flowGraph(p.doc)).filter((c) => c.kind === 'supplement').map((c) => c.id))
@@ -127,7 +131,13 @@ app.get('/api/progress', async (req): Promise<ProgressResponse> => {
       const back = !!s.task && (supplement.has(s.task.taskDefinitionKey) || (!!s.task.assignee && s.task.assignee === varsOf(held.get(s.instance.id)).initiator))
       return { ...s, p, startTime: s.instance.startTime ?? null, waitsFor: !s.task ? 'system' as const : back ? 'sender' as const : 'group' as const }
     })
-  }))).flat().filter((s) => !step || s.task?.taskDefinitionKey === step).sort(byWait)
+  }))).flat().sort(byWait)
+  // The longest wait comes first, so the first case of a process stands at its slowest step.
+  const slowest = [...Map.groupBy(everything.filter((s) => s.waitsFor === 'group'), (s) => s.p.key).values()].map((list): SlowestStep => {
+    const { p, task } = list[0]!, step = task!.taskDefinitionKey
+    return { key: p.key, process: p.name, step, name: task!.name, waiting: list.filter((s) => s.task!.taskDefinitionKey === step).length, since: task!.createTime }
+  })
+  const found = everything.filter((s) => !step || s.task?.taskDefinitionKey === step)
   const kept = found.filter((s) => (only === 'qua-han' ? s.late : only === 'nguoi-gui' ? s.waitsFor === 'sender' : true))
   const page = Math.min(Number(at), Math.max(1, Math.ceil(kept.length / PROGRESS_PAGE)))
   const shownRows = kept.slice((page - 1) * PROGRESS_PAGE, page * PROGRESS_PAGE)
@@ -140,22 +150,25 @@ app.get('/api/progress', async (req): Promise<ProgressResponse> => {
     labelledSources(svc).catch(() => ({}) as SourceRegistry),
   ])
   const docOf = readOnce(svc)
-  const rows = await Promise.all(part.map(async ({ instance, task, vars, p, hours, late, startTime, waitsFor }): Promise<ProgressRow> => {
+  const may = await Promise.all(part.map(async ({ instance, p }) => {
     const [seen, doc] = await Promise.all([seenBy(user, p.managers)(instance), instance.processDefinitionId ? docOf(instance.processDefinitionId) : p.doc])
-    const canRead = seen ? seen.canRead : () => true
+    return { seen, doc, canRead: seen ? seen.canRead : () => true }
+  }))
+  const holders = await holdersFor(req, svc, part.map(({ task, vars, p, waitsFor }, i) => (waitsFor === 'group' ? { task: task!, vars, managed: manages(user.roles, p.managers), ...may[i]! } : null)))
+  const rows = part.map(({ instance, task, vars, p, hours, late, startTime, waitsFor }, i): ProgressRow => {
+    const { seen, doc, canRead } = may[i]!
     const mine = !!task && !!links?.tasks.has(task.id)
-    const raised = task && levelUpOf(vars, task)
     const initiator = (vars.initiator as string | null) ?? null
     return { id: instance.id, processKey: p.key, process: p.name, title: ((seen ? seen.title(vars.title, instance.id) : vars.title) as string | null) ?? null,
       initiator, initiatorName: names.get(initiator ?? '') ?? (doc ? recordedName(dataObjects(doc), vars, sources, canRead) : null),
-      step: task?.name ?? null, waitsFor, holders: waitsFor !== 'group' ? [] : raised ? raised.to ? [raised.to] : [] : doc ? groupsOf(doc, task!.taskDefinitionKey, vars, canRead) : [],
+      step: task?.name ?? null, waitsFor, holder: holders[i]!,
       startTime, since: task?.createTime ?? null, hours, overdue: late,
       taskId: mine && (waitsFor === 'sender' || initiator !== user.username) ? task!.id : null, href: links?.cases.get(instance.id) ?? null,
       // As the bulletin (ekg/ban-tin.ts): the leadership reminds whoever holds a late step that waits for a group. One's own work is done, not reminded.
       remind: app.chat && user.roles.includes(LEADERS) && late && !mine && !task!.assignee && !task!.category && task!.processDefinitionId
         ? overdueKey({ processDefinitionId: task!.processDefinitionId, taskDefinitionKey: task!.taskDefinitionKey }) : null }
-  }))
-  return { processes: watched.map(({ key: k, name }) => ({ key: k, name })).sort((a, b) => a.name.localeCompare(b.name, 'vi')),
+  })
+  return { slowest, processes: watched.map(({ key: k, name }) => ({ key: k, name })).sort((a, b) => a.name.localeCompare(b.name, 'vi')),
     counts: { open: found.length, overdue: found.filter((s) => s.late).length, sender: found.filter((s) => s.waitsFor === 'sender').length },
     step: step ? found.find((s) => s.task)?.task!.name ?? step : null, rows, total: kept.length, page, size: PROGRESS_PAGE, limited }
 })
@@ -176,15 +189,18 @@ app.get('/api/operations/:key', async (req): Promise<OperationsBoardResponse> =>
     staffNames(gw, svc, instances.map((h) => varsOf(h.variables).initiator)),
     labelledSources(svc).catch(() => ({}) as SourceRegistry),
   ])
-  // Who has no staff record is named as in the list of open requests: by the case's own record, as far as the reader may read it.
   const docOf = readOnce(svc)
-  const recorded = new Map(await Promise.all(hist.data.map(async (h, i): Promise<[string, string | null]> => {
-    const v = varsOf(h.variables), may = readable[i]
-    if (names.has(v.initiator as string)) return [h.id, null]
-    const doc = h.processDefinitionId ? await docOf(h.processDefinitionId) : p.doc
-    return [h.id, doc && recordedName(dataObjects(doc), v, sources, may ? may.canRead : () => true)]
-  })))
-  return { key: p.key, name: p.name, limited: cut(hist, tasks), ...board, columns: board.columns.map((c) => ({ ...c, cases: c.cases.map((x) => ({ ...x, initiatorName: names.get(x.initiator ?? '') ?? recorded.get(x.id) ?? null, href: links?.cases.get(x.id) ?? null })) })) }
+  const docs = await Promise.all(hist.data.map((h) => (h.processDefinitionId ? docOf(h.processDefinitionId) : p.doc)))
+  const canRead = (i: number) => readable[i] ? readable[i].canRead : () => true
+  // Who has no staff record is named as in the list of open requests: by the case's own record, as far as the reader may read it.
+  const recorded = new Map(hist.data.map((h, i): [string, string | null] => {
+    const v = varsOf(h.variables), doc = docs[i]
+    return [h.id, names.has(v.initiator as string) || !doc ? null : recordedName(dataObjects(doc), v, sources, canRead(i))]
+  }))
+  const at = new Map(standing({ instances: hist.data, tasks: tasks.data, now: Date.now() }).map((s) => [s.instance.id, s.task]))
+  const held = await holdersFor(req, svc, hist.data.map((h, i) => { const task = at.get(h.id), vars = varsOf(h.variables); return task && task.assignee !== vars.initiator ? { task, vars, doc: docs[i]!, managed: manages(req.user.roles, p.managers), canRead: canRead(i) } : null }))
+  const holders = new Map(hist.data.map((h, i) => [h.id, held[i]!]))
+  return { key: p.key, name: p.name, limited: cut(hist, tasks), ...board, columns: board.columns.map((c) => ({ ...c, cases: c.cases.map((x) => ({ ...x, initiatorName: names.get(x.initiator ?? '') ?? recorded.get(x.id) ?? null, href: links?.cases.get(x.id) ?? null, holder: holders.get(x.id) ?? null })) })) }
 })
 
 // Overview by role (spec §5.3, §9.2, §9.3): the BFF reads the history, open tasks and documents of the user's scope
@@ -223,7 +239,8 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
     const v = varsOf(t.variables)
     const { restricted } = await shown.atStep(t.processDefinitionId, t.taskDefinitionKey)
     return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, processInstanceId: t.processInstanceId, processKey: keyOf(t.processDefinitionId)!,
-      createTime: t.createTime, aiVerdict: restricted || v.initiator === username ? null : (v.aiVerdict as string | null) ?? null, review: !(t.assignee && t.assignee === v.initiator) }
+      createTime: t.createTime, aiVerdict: restricted || v.initiator === username ? null : (v.aiVerdict as string | null) ?? null, review: !(t.assignee && t.assignee === v.initiator),
+      own: !t.assignee && v.initiator === username, title: t.assignee === username && v.initiator === username ? (v.title as string | null) ?? null : null }
   }
   const unique = <T extends { id?: string }>(lists: T[][]): T[] => [...new Map(lists.flat().map((x): [string | undefined, T] => [x.id, x])).values()]
   // One request shape for every history read; figures go through capped, the approver probe does not.
@@ -247,13 +264,14 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
     ;[instances, tasks] = await Promise.all([perProcess(scope, instancesWhere), perProcess(scope, taskQuery).then((list) => Promise.all(list.map(taskOf)))])
   } else {
     // Tasks waiting on the user, as in /api/tasks; only review tasks (not their own supplement step) make them a reviewer.
-    const [byGroup, mine, approved] = await Promise.all([
-      roles.length ? taskQuery({ candidateGroupIn: roles }) : [],
-      taskQuery({ assignee: username }),
+    const [byGroup, mine, handedOver, approved] = await Promise.all([
+      roles.length ? taskQuery({ candidateGroupIn: roles, withoutCategory: true }) : [],
+      taskQuery({ assignee: username, withoutCategory: true }),
+      taskQuery({ candidateUser: username, withoutCategory: true }),
       // A scope probe, not a figure: it only finds which processes the user approved in, so its size does not set `limited`.
       historicPage({ variables: [{ name: 'approvers', value: `%,${username},%`, operation: 'like', type: 'string' }] }).then((r) => r?.data ?? []),
     ])
-    tasks = await Promise.all(unique([byGroup, mine]).map(taskOf))
+    tasks = await Promise.all(unique([byGroup, mine, handedOver]).map(taskOf))
     const reviews = tasks.filter((t) => t.review)
     const waitingOn = new Set(reviews.map((t) => t.processInstanceId))
     // A fixed review group shows the whole process; a process reached only through a dynamic group or approvers shows
@@ -293,17 +311,22 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
   let progress: OverviewProgressItem[] | null = null
   if (view === 'requester' && withProgress) {
     const open = instances.filter((i) => !i.endTime).sort((a, b) => Date.parse(b.startTime!) - Date.parse(a.startTime!))
-    progress = await Promise.all(open.map(async (i) => {
+    const at = await Promise.all(open.map(async (i) => {
       const [task, doc] = await Promise.all([
         gw<FlowablePage<FlowableTask>>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(i.id)}`).then((r) => r.data[0] ?? null),
         xmlOf(i.processDefinitionId!),
       ])
+      return { task, doc }
+    }))
+    const holders = await holdersFor(req, svc, at.map(({ task, doc }, n) => (task && !task.assignee ? { task: task as BoardTask, vars: varsById.get(open[n]!.id)!, doc, managed: false, canRead: () => true } : null)))
+    progress = open.map((i, n) => {
+      const { task, doc } = at[n]!
       const graph = flowGraph(doc)
       // No open task (an automated step is running): no current step, so no "bước a/b" and nulls rather than a guess.
       const p = progressOf(planSteps(graph, { trail: i.trail as ApprovalTrailRow[], current: task?.taskDefinitionKey ?? null }), graph)
       return { processInstanceId: i.id, title: i.title as string | null, process: i.process ?? nameOf.get(i.processKey) ?? i.processKey,
-        current: task?.name ?? null, at: p?.at ?? null, of: p?.of ?? null }
-    }))
+        current: task?.name ?? null, holder: holders[n]!, at: p?.at ?? null, of: p?.of ?? null }
+    })
   }
 
   // Requesters count all their documents, whenever issued, with the status the ledger view computes. The other views
@@ -342,6 +365,28 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
     unitLabels: sources?.dinh_muc_con_lai?.cot?.don_vi?.gia_tri as Record<string, string> | undefined, progress }
 }
 
+// Behind a figure of open cases: who has each now, and since when. An outage costs only that.
+const OPEN_FIGURES = new Set(['running', 'stale', 'process.running', 'process.overdue'])
+async function openSteps(req: FastifyRequest, { instances = [], view }: OverviewInput, ids: string[]): Promise<Map<string, { holder: Holder | null; since: string | null }>> {
+  try {
+    const svc = await bffToken(), { username, roles } = req.user, docOf = readOnce(svc)
+    const cases = instances.filter((i) => ids.includes(i.id))
+    const [read, ...pages] = await Promise.all([variablesOf(svc, cases.map((i) => i.id)),
+      ...[...new Set(cases.map((i) => i.processKey))].map((key) => gw<FlowablePage<BoardTask>>(svc, '/workflow/query/tasks', { method: 'POST', body: { processDefinitionKey: key, size: QUERY_LIMIT } }))])
+    const at = standing({ instances: cases.map(({ id }) => ({ id })), tasks: pages.flatMap((p) => p.data), now: Date.now() })
+    const holders = await holdersFor(req, svc, await Promise.all(at.map(async ({ task }, n) => {
+      const vars = varsOf(read.get(cases[n]!.id)), definition = cases[n]!.processDefinitionId!
+      if (!task || task.assignee === vars.initiator) return null
+      const [doc, seen] = await Promise.all([docOf(definition), shown.forPerson(definition, { username, roles, vars })])
+      return { task, vars, doc, managed: view === 'admin', canRead: seen.canRead }
+    })))
+    return new Map(at.map(({ task }, n) => [cases[n]!.id, { holder: holders[n]!, since: task?.createTime ?? null }]))
+  } catch (err) {
+    req.log.warn({ err }, 'who has the cases of a figure is unavailable')
+    return new Map()
+  }
+}
+
 app.get('/api/overview', async (req): Promise<OverviewResponse> => summarize(await loadOverview(req)))
 
 // The records behind one overview figure (spec 7): the same reads and scope as the overview, one figure kept.
@@ -364,7 +409,11 @@ app.get('/api/overview/nguon-goc', async (req): Promise<LineageResponse> => {
   // The figure is told without addresses rather than not at all.
   const links = await app.caseLinks(req.user, shownMembers.flatMap((m) => m.caseId ? [m.caseId] : []))
     .catch((err: unknown) => { req.log.warn({ err }, 'addresses of a figure unavailable'); return null })
-  const items = shownMembers.map(({ caseId, ...m }): LineageMember => ({ ...m, href: m.href ?? (caseId && links ? (m.kind === 'viec' && links.tasks.has(m.id!) ? `#/viec/${enc(m.id!)}` : links.cases.get(caseId) ?? null) : null) }))
+  const open = OPEN_FIGURES.has(found.metric) ? await openSteps(req, input, shownMembers.flatMap((m) => m.caseId ?? m.id ?? [])) : null
+  const items = shownMembers.map(({ caseId, ...m }): LineageMember => {
+    const href = m.href ?? (caseId && links ? (m.kind === 'viec' && links.tasks.has(m.id!) ? `#/viec/${enc(m.id!)}` : links.cases.get(caseId) ?? null) : null)
+    return { ...m, href, ...(caseId && links && !href && { locked: true as const }), ...open?.get(caseId ?? m.id!) }
+  })
   const more = Math.max(0, total - LINEAGE_ITEMS)
   return { ...figure, computedAt: input.now.toISOString(), items, more, check }
 })

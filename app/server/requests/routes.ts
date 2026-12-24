@@ -23,7 +23,7 @@ import { checkKind } from '../infra/file-kind.ts'
 import { verdictBy, verdictFrom } from './verdict.ts'
 import { linkedData, ruleOf, staffData } from '../sources/linked.ts'
 import { runLookups, loadSources } from '../sources/lookup.ts'
-import { findSuppliers, looksUp, registrations, supplierFields, withSuppliers, type Registration } from '../sources/suppliers.ts'
+import { findSuppliers, lookupsOf, looksUp, registrations, supplierFields, withSuppliers, type Registration } from '../sources/suppliers.ts'
 import { dmnXml } from '../ekg/dmn-cache.ts'
 import type { LinkedBlock, RuleResult, SourceRegistry } from '../sources/types.ts'
 import { executeDecision, reasonFields } from '../workflow/rules.ts'
@@ -51,6 +51,7 @@ import { checkDeviceFiles, headFrom } from './device.ts'
 import { ownedBy, ownFile } from '../infra/platform.ts'
 import { papersOf, paperEvents, paperNews, paperNote, type Paper } from '../documents/papers.ts'
 import { levelUpOf, levelUps, whoDecides } from './level-up.ts'
+import { readHolders, stepIn, willAsk } from './holders.ts'
 import { sendStored } from '../infra/stored-file.ts'
 import { startLinked } from '../registers/cases.ts'
 import { sealsOf } from '../ekg/hop-den-routes.ts'
@@ -126,6 +127,10 @@ async function processCatalog(user: AuthUser, log: FastifyBaseLogger): Promise<P
   const defs = await newestDefinitions(gw, svc)
   let vendors: Promise<Registration[]> | undefined
   const vendorsOf = () => (vendors ??= suppliersKnown(svc, log))
+  // Without the names of the groups a step is called by its own name.
+  let groups: Promise<Map<string, string | null>> | undefined
+  const groupsOf = () => (groups ??= gw<{ ma: string; ten: string | null }[]>(svc, '/data/vai_tro?select=ma,ten').then((rows) => new Map(rows.map((r) => [r.ma, r.ten])))
+    .catch((err) => { log.warn({ err }, 'names of the groups unavailable'); return new Map() }))
   // shortcut: a few calls per definition; fine for a handful of processes.
   const rows = await Promise.all((await startableNow(gw, svc, defs, log)).filter((d) => !isSystemProcess(d.key)).map(async (d) => {
     // Gateway calls fail the request (an outage must not look like an empty catalog); only a definition that cannot be
@@ -146,9 +151,10 @@ async function processCatalog(user: AuthUser, log: FastifyBaseLogger): Promise<P
       const objects = dataObjects(doc)
       const { description, department } = processMeta(objects)
       const starters = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group!)
-      const steps = planSteps(flowGraph(doc)).filter((s) => s.state !== 'current').map(({ id, name, state }) => ({ id, name, state }))
+      const steps = planSteps(flowGraph(doc)).filter((s) => s.state !== 'current')
+      const roles = steps.some((s) => !s.issue) ? await groupsOf() : new Map(), ownHead = `Trưởng ${await w('donVi')} của bạn`
       const workspace = workspaceOf(objects)
-      return { ...(workspace && { workspace }), id: d.id, key: d.key, name: processName(d), fields: withHints(looksUp(objects, fields) ? withSuppliers(fields, objects, await vendorsOf()) : fields, fieldHints(objects)), description, department, starters, steps, document: templateLabel(objects.documentTemplate), congKhai: congKhaiOf(objects)?.ma ?? null }
+      return { ...(workspace && { workspace }), id: d.id, key: d.key, name: processName(d), fields: withHints(looksUp(objects, fields) ? withSuppliers(fields, objects, await vendorsOf()) : fields, fieldHints(objects)), description, department, starters, steps: steps.map(({ id, name, state, issue }) => ({ id, name, state, ...(!issue && willAsk(doc, id, lookupsOf(objects), roles, ownHead)) })), document: templateLabel(objects.documentTemplate), congKhai: congKhaiOf(objects)?.ma ?? null }
     } catch (err) {
       // One definition whose BPMN cannot be read must not empty the whole catalog.
       log.warn({ err, definition: d.id }, 'process skipped in the catalog')
@@ -321,11 +327,11 @@ app.get('/api/requests', async (req): Promise<RequestsResponse> => {
   const { terms } = await loadConfig(gw, svc, req.log)
   // The case's own words and whether its definition issues a document: read once per definition per call. An unreadable
   // definition keeps the organization's words and the old wording.
-  const read = new Map<string, Promise<{ caseWords: Terms; issue: boolean }>>()
+  const read = new Map<string, Promise<{ caseWords: Terms; issue: boolean; doc: Document | null }>>()
   const definitionOf = (definitionId: string) => {
     if (!read.has(definitionId)) read.set(definitionId, definitionXml(svc, definitionId)
-      .then((doc) => ({ caseWords: caseTerms(terms, doc), issue: [...flowGraph(doc).nodes.values()].some((n) => n.issue) }))
-      .catch((err) => { req.log.warn({ err, definition: definitionId }, 'definition unreadable for guidance'); return { caseWords: terms, issue: true } }))
+      .then((doc) => ({ caseWords: caseTerms(terms, doc), issue: [...flowGraph(doc).nodes.values()].some((n) => n.issue), doc }))
+      .catch((err) => { req.log.warn({ err, definition: definitionId }, 'definition unreadable for guidance'); return { caseWords: terms, issue: true, doc: null } }))
     return read.get(definitionId)!
   }
   const batch = await requestHistory(gw, svc, rows.map(r => r.process_instance_id))
@@ -337,26 +343,28 @@ app.get('/api/requests', async (req): Promise<RequestsResponse> => {
     return { ...hist, variables: vars.data.map(x => x.variable) }
   }
   const papers = await papersOf(gw, svc, rows.map((r) => r.process_instance_id)).catch((err) => { req.log.warn({ err }, 'papers unreadable for the request list'); return new Map<string, Paper[]>() })
-  return Promise.all(rows.map(async (r) => {
+  const found = (await Promise.all(rows.map(async (r) => {
     const pid = enc(r.process_instance_id)
     const paper = paperNews(papers.get(r.process_instance_id))
     const hist = batch?.get(r.process_instance_id) ?? await single(pid)
     const v = varsOf(hist.variables)
     // Rows from before only the BFF could write them may point at any process, so a row only counts for its initiator.
     if (v.initiator !== req.user.username) return null
-    const { caseWords, issue } = await definitionOf(hist.processDefinitionId)
+    const { caseWords, issue, doc } = await definitionOf(hist.processDefinitionId)
     let status: string, currentTask: FlowableTask | null = null
     if (hist.endTime) status = paper?.revoked ? REVOKED : endWord(hist.endActivityId, v, hist.deleteReason)
     else {
       currentTask = (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`)).data[0] ?? null
       status = currentTask?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
     }
-    return { ...r, title: v.title as string ?? r.title, process: instanceProcess(hist), amount: amountOf(v), status, done: Boolean(hist.endTime), running: !hist.endTime && !currentTask, comment: v.comment,
-      taskId: currentTask && currentTask.assignee === req.user.username ? currentTask.id : null,
-      escalation: escalationOf(v, currentTask),
-      guidance: requestGuidance(hist, v, currentTask, caseWords, { hasIssue: issue, paper }), revisions: parseRevisions(v.revisionHistory, caseWords),
-    }
-  })).then((list) => list.filter(Boolean) as RequestListItem[])
+    return { r, paper, hist, v, caseWords, issue, doc, status, currentTask }
+  }))).filter((x) => x !== null)
+  const holderOf = await readHolders(gw, svc, found.flatMap((x) => x.currentTask ?? []), req.log)
+  return found.map(({ r, paper, hist, v, caseWords, issue, doc, status, currentTask }): RequestListItem => ({ ...r, title: v.title as string ?? r.title, process: instanceProcess(hist), amount: amountOf(v), status, done: Boolean(hist.endTime), running: !hist.endTime && !currentTask, comment: v.comment,
+    taskId: currentTask && currentTask.assignee === req.user.username ? currentTask.id : null,
+    escalation: escalationOf(v, currentTask),
+    guidance: requestGuidance(hist, v, currentTask, caseWords, { hasIssue: issue, paper, holder: currentTask && doc && holderOf({ task: currentTask, vars: v, named: true, ...stepIn(doc, currentTask.taskDefinitionKey) }) }), revisions: parseRevisions(v.revisionHistory, caseWords),
+  }))
 })
 
 // Where one request stands: its planned steps (done from the approval trail, the open task, what is still ahead)
@@ -408,6 +416,7 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   const since = Date.parse(task?.createTime!)
   const waitingSince = Number.isFinite(since) ? new Date(since).toISOString() : null
   const overdue = waitingSince !== null && Date.now() - since >= OVERDUE_HOURS * 3600_000
+  const holder = task && (await readHolders(gw, svc, [task], req.log))({ task, vars: v, named: true, ...stepIn(doc, task.taskDefinitionKey) })
   let sent: RequestTimelineResponse['sent'] = null, resend: RequestTimelineResponse['resend'] = null
   try {
     const def = readDefinition(doc)
@@ -423,7 +432,7 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
     .catch((err) => { req.log.warn({ err, pid: (req.params as { pid: string }).pid }, 'finished steps unreadable for the timeline'); return false })
   return { processInstanceId: (req.params as { pid: string }).pid, process: instanceProcess(hist), processKey: keyOf(hist.processDefinitionId) || null, title: v.title ?? null, status, done, running: !done && !task, waitingSince, overdue,
     taskId: task && task.assignee === req.user.username ? task.id : null, documentId, paper: paper && { revoked: paper.revoked, note: paperNote(paper, terms) }, steps, progress: progressOf(steps, graph), events, seals, sent, canWithdraw,
-    guidance: requestGuidance(hist, v, task, caseWords, { hasIssue: [...graph.nodes.values()].some((n) => n.issue), paper }), resend, passedOver: over.length ? { steps: over, reason: v.lyDoChuyenCap as string } : null }
+    guidance: requestGuidance(hist, v, task, caseWords, { hasIssue: [...graph.nodes.values()].some((n) => n.issue), paper, holder }), resend, passedOver: over.length ? { steps: over, reason: v.lyDoChuyenCap as string } : null }
 })
 
 // The sender takes the request back (withdraw.ts). Asking again after a lost answer finds it done.
@@ -827,14 +836,16 @@ app.get('/api/handled', async (req): Promise<HandledResponse> => {
     more = list.data.length > 0 && at < total
     if (found.length === size) break
   }
-  const rows = await Promise.all(found.map(async ({ h, v }) => {
-    const done = Boolean(h.endTime)
-    const current = done ? null : (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(h.id!)}`)).data[0] ?? null
+  const open = await Promise.all(found.map(async ({ h }) => (h.endTime ? null : (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(h.id!)}`)).data[0] ?? null)))
+  const holderOf = await readHolders(gw, svc, open.filter((x) => x !== null), req.log)
+  const rows = await Promise.all(found.map(async ({ h, v }, i) => {
+    const done = Boolean(h.endTime), current = open[i]!
     const seen = await shown.forPerson(h.processDefinitionId, { username, vars: v })
     const own = parseTrail(v.approvalTrail).findLast((r) => r.by === username)
     const key = h.processDefinitionKey ?? keyOf(h.processDefinitionId)
     return { processInstanceId: h.id!, process: instanceProcess(h), title: seen.title(v.title ?? null, h.id!), decision: own?.decision ?? null, decidedAt: own?.at ?? null,
-      waitingFor: done ? null : current?.name ?? 'Đang xử lý tự động', ending: done ? endWord(h.endActivityId, v, h.deleteReason) : null, endedAt: h.endTime ?? null,
+      waitingFor: done ? null : current?.name ?? 'Đang xử lý tự động',
+      holder: current && await definitionXml(svc, h.processDefinitionId).then((doc) => holderOf({ task: current, vars: v, named: false, canRead: seen.canRead, ...stepIn(doc, current.taskDefinitionKey) }), () => null), ending: done ? endWord(h.endActivityId, v, h.deleteReason) : null, endedAt: h.endTime ?? null,
       escalation: seen.restricted ? null : escalationOf(v, current), issueError: seen.restricted ? null : v.issueError || null,
       href: key && !isSystemProcess(key) ? caseAddress(key, h.id!) : null }
   }))

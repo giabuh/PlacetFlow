@@ -10,7 +10,7 @@ import type { BanTinGiaoTamListResponse, BanTinGiaoTamResponse, BanTinNhacRespon
 import type { BulletinLink, TheBanTin, TheBanTinNut } from '../../../../server/tro-ly/types.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
 import { NAVIGATE } from '../../core/run.ts'
-import { dateTime } from '../../core/format.ts'
+import { dateTime, shortDateTime } from '../../core/format.ts'
 import { t, T } from '../../core/terms.ts'
 import { textarea } from '../../ui/classes.ts'
 import { nhacFeedback, peopleText, type NhacFeedback } from './nhac.ts'
@@ -72,7 +72,7 @@ const shown = computed(() => (all.value ? rows.value : rows.value.slice(0, SHOWN
 const count = computed(() => rows.value.length)
 
 // What was done on an item in this visit: the line it says, and the buttons that no longer apply.
-const done = ref<Record<string, NhacFeedback & { gone: string[] }>>({})
+const done = ref<Record<string, NhacFeedback & { gone: string[]; changed?: true }>>({})
 const buttonsOf = (c: Item) => c.nut.filter((n) => (n.ma !== 'hoi' || props.canAsk) && !done.value[c.key]?.gone.includes(n.ma))
 // The item of a row whose first button stands on the closed row.
 const lead = (r: Row) => r.items.find((c) => buttonsOf(c).length)
@@ -124,6 +124,7 @@ const canConfirm = computed(() => {
   if (d.kind === 'nhac') return d.nguoiNhan.length > 0
   return reasonOk(d.lyDo) && (d.kind === 'da-kiem-tra' || (!!d.nguoi && d.chon.length > 0))
 })
+const handedOver = computed(() => dialog.value?.kind === 'giao-tam' && dialog.value.viec.some((v) => v.daGiao && (dialog.value as { chon: string[] }).chon.includes(v.id)))
 const pick = (d: BanTinDialog & { kind: 'giao-tam' }, id: string, on: boolean) => { d.chon = on ? [...d.chon, id] : d.chon.filter((x) => x !== id) }
 
 const showChecked = ref(false)
@@ -138,7 +139,7 @@ async function confirm() {
     else if (d.kind === 'giao-tam') {
       const { daGiao } = await post<BanTinGiaoTamResponse>('/ban-tin/giao-tam', { viec: d.chon, username: d.nguoi, lyDo: d.lyDo.trim() })
       done.value[d.card.key] = { trangThai: 'da-giao', tone: 'ok', detail: '', text: `Bạn đã giao ${daGiao} ${t('hoSo')} cho ${d.goiY.find((p) => p.username === d.nguoi)!.ten} lúc ${clock(new Date().toISOString())}.`,
-        gone: daGiao === d.viec.length ? ['xu-ly', 'nhac', 'giao-tam'] : [] }
+        gone: daGiao === d.viec.length ? ['xu-ly', 'nhac'] : [], changed: true }
     } else {
       await post('/ban-tin/da-kiem-tra', { lyDo: d.lyDo.trim() })
       showChecked.value = true
@@ -222,7 +223,7 @@ const TONE: Record<NhacFeedback['tone'], string> = { ok: 'text-green', wait: 'te
               <p v-if="done[c.key]!.detail" class="font-normal text-steel">{{ done[c.key]!.detail }}</p>
             </div>
             <div v-if="buttonsOf(c).length" class="flex flex-wrap gap-2">
-              <UiButton v-for="n in buttonsOf(c)" :id="`the-${c.key}-${n.ma}`" :key="n.ma" size="sm" :variant="isMain(r, c, n) ? 'primary' : 'secondary'" @click="press(r, c, n)">{{ n.nhan }}</UiButton>
+              <UiButton v-for="n in buttonsOf(c)" :id="`the-${c.key}-${n.ma}`" :key="n.ma" size="sm" :variant="isMain(r, c, n) ? 'primary' : 'secondary'" @click="press(r, c, n)">{{ n.ma === 'giao-tam' && done[c.key]?.changed ? 'Đổi người' : n.nhan }}</UiButton>
             </div>
           </div>
         </div>
@@ -262,11 +263,12 @@ const TONE: Record<NhacFeedback['tone'], string> = { ok: 'text-green', wait: 'te
             <legend class="mb-1 text-small font-semibold">{{ T('hoSo') }}</legend>
             <label v-for="v in dialog.viec" :key="v.id" class="flex items-start gap-2 text-small">
               <input :id="`giao-tam-viec-${v.id}`" type="checkbox" :checked="dialog.chon.includes(v.id)" class="mt-0.5" @change="pick(dialog, v.id, ($event.target as HTMLInputElement).checked)" />
-              <span class="wrap-anywhere">{{ v.tieuDe }} · chờ {{ v.soNgay }} ngày</span>
+              <span class="wrap-anywhere">{{ v.tieuDe }} · chờ {{ v.soNgay }} ngày<span v-if="v.daGiao" class="block text-charcoal">Đã giao cho <b class="font-semibold">{{ v.daGiao.ten }}</b><template v-if="v.daGiao.luc"> lúc {{ shortDateTime(v.daGiao.luc) }}</template></span></span>
             </label>
           </fieldset>
           <fieldset class="flex flex-col gap-1.5">
-            <legend class="mb-1 text-small font-semibold">Giao cho</legend>
+            <legend class="mb-1 text-small font-semibold">{{ handedOver ? 'Đổi người, giao cho' : 'Giao cho' }}</legend>
+            <p v-if="handedOver" class="text-small text-steel">Người đang được giao sẽ không còn thấy {{ t('hoSo') }} bạn chuyển đi.</p>
             <p v-if="!dialog.goiY.length" class="text-small text-fog">Không có ai cùng {{ t('donVi') }} hoặc trong Ban Giám đốc để giao.</p>
             <label v-for="p in dialog.goiY" :key="p.username" class="flex items-start gap-2 text-small">
               <input :id="`giao-tam-nguoi-${p.username}`" type="radio" name="giao-tam-nguoi" :checked="dialog.nguoi === p.username" class="mt-0.5" @change="dialog.nguoi = p.username" />

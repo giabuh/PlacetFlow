@@ -12,11 +12,13 @@ import { card } from '../../ui/classes.ts'
 import { verdictLabel, toneOf } from '../../ui/status.ts'
 import { appOf, listBehind, nounOf, OPEN, type AppRef } from './app-lists.ts'
 import { waited } from '../requests/inbox.ts'
-import { backHere } from './operations-view.ts'
+import { holderText } from '../../../../server/requests/holder.ts'
+import { backHere, WHO_OPENS } from './operations-view.ts'
 import DuongDi from '../thay-doi/DuongDi.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiIcon from '../../ui/UiIcon.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
@@ -27,6 +29,7 @@ const board = ref<OperationsBoardResponse | null>(null)
 const failed = ref('')
 const app = computed(() => appOf(props.apps, props.processKey))
 const noun = computed(() => nounOf(app.value))
+const followed = computed(() => board.value?.columns?.some((col) => col.cases.some((c) => !c.href)))
 const openList = computed(() => listBehind(app.value, OPEN, board.value?.open ?? 0))
 const load = () => run('Đang tải…', async () => {
   failed.value = ''
@@ -67,6 +70,7 @@ const showPaths = () => run('Đang tải…', async () => { paths.value = await 
         </p>
         <UiButton v-if="leader && !paths" id="duong-di" variant="quiet" :disabled="!!busy" @click="showPaths">Đường đi thực tế</UiButton>
       </div>
+      <p v-if="followed" class="-mt-2 flex items-start gap-1.5 text-small text-fog"><UiIcon name="lock" class="mt-0.75 size-3.5 shrink-0" /><span class="min-w-0">{{ WHO_OPENS() }}</span></p>
       <UiAlert v-if="board.limited">Chỉ hiện 1.000 {{ noun }} đầu tiên.</UiAlert>
       <div tabindex="0" role="region" :aria-label="`Các bước của ${board.name}`" class="flex flex-col gap-4 lg:flex-row lg:items-start lg:overflow-x-auto lg:pb-2">
         <section v-for="col in board.columns" :id="`buoc-${col.id}`" :key="col.id" :aria-labelledby="`col-${col.id}`"
@@ -86,7 +90,8 @@ const showPaths = () => run('Đang tải…', async () => { paths.value = await 
           <p v-if="!col.cases.length" class="py-4 text-center text-small text-fog">Không có {{ noun }}</p>
           <ul v-else class="m-0 flex list-none flex-col gap-2.5 p-0">
             <li v-for="c in col.cases" :key="c.id" class="flex flex-col gap-2 p-3.5 wrap-anywhere" :class="card">
-              <component :is="c.href ? 'a' : 'p'" :href="c.href ? backHere(c.href) : undefined" class="font-medium text-charcoal" :class="c.href && 'hover:text-blue hover:underline'">{{ c.title || 'Không có tiêu đề' }}</component>
+              <component :is="c.href ? 'a' : 'p'" :href="c.href ? backHere(c.href) : undefined" class="text-charcoal" :class="c.href && 'font-semibold hover:text-blue hover:underline'"><UiIcon v-if="!c.href" name="lock" class="mr-1.5 inline size-3.5 text-fog" />{{ c.title || 'Không có tiêu đề' }}</component>
+              <p v-if="c.holder" class="text-small text-steel">{{ holderText(c.holder) }}</p>
               <div class="flex flex-wrap items-center justify-between gap-2 text-micro text-fog">
                 <span v-if="c.initiator" class="min-w-0 wrap-anywhere">{{ c.initiatorName || c.initiator }}</span>
                 <span v-if="c.overdue" class="font-semibold text-red-deep">Quá hạn · {{ waited(c.since) }}</span>

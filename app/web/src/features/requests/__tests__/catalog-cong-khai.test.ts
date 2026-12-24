@@ -15,8 +15,8 @@ test('a public service is entered through its number page, never through the req
 })
 
 test('a card says who will look at it and what comes out; an office nobody named is not called "Khác"', async () => {
-  const page = await mount([row('giay', 'Giấy xác nhận', { document: 'Giấy xác nhận', department: 'Phòng Công tác sinh viên', steps: [{ id: 'a', name: 'Phòng CTSV duyệt', state: 'next' }, { id: 'b', name: 'Ban Giám đốc duyệt', state: 'maybe' }, { id: 'issue', name: 'Cấp giấy', state: 'next' }] }), row('la', 'Việc lạ')])
-  assert.match(page.text, /Phòng CTSV duyệt, rồi có thể qua Ban Giám đốc · nhận Giấy xác nhận/)
+  const page = await mount([row('giay', 'Giấy xác nhận', { document: 'Giấy xác nhận', department: 'Phòng Công tác sinh viên', steps: [{ id: 'a', name: 'Duyệt đơn', state: 'next', who: 'Phòng CTSV', review: true }, { id: 'b', name: 'Ban Giám đốc duyệt', state: 'maybe', who: 'Ban Giám đốc', review: true }, { id: 'issue', name: 'Cấp giấy', state: 'next' }] }), row('la', 'Việc lạ')])
+  assert.match(page.text, /Phòng CTSV duyệt, rồi có thể Ban Giám đốc duyệt · nhận Giấy xác nhận/)
   assert.doesNotMatch(page.text, /Khác|Cấp giấy/)
   assert.doesNotMatch(page.text, /Công tác sinh viên/, 'the office is not said a second time')
   assert.match((await mount([row('tu-dong', 'Tra điểm', { department: 'Phòng Đào tạo' })])).text, /Phòng Đào tạo/)

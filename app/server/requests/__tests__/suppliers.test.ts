@@ -41,6 +41,7 @@ async function site(t: TestContext, over: { xml?: string; registered?: unknown[]
       if (path === '/data/rpc/mh_ncc_mst_loi') return null
       if (path === '/workflow-dmn/dmn-rule/execute') return { resultVariables: (over.reasons ?? []).map((value) => [{ name: 'reason', value }]) }
       if (path.startsWith('/data/cau_hinh?')) return []
+      if (path === '/data/vai_tro?select=ma,ten') return [{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }]
       throw new Error('unexpected ' + path)
     } } as unknown as AppDeps)
   t.after(() => app.close())
@@ -94,6 +95,13 @@ test('the form says which field finds suppliers and where the name of an unliste
   assert.deepEqual(fields.filter((f) => f.supplier).map((f) => [f.id, f.supplier]), [['mstNcc', { department: 'Phòng Mua hàng', nameField: 'tenNcc' }]])
   const down = await fieldsOf(await site(t, { registered: new Error('down') }))
   assert.deepEqual([down.length, down.some((f) => f.supplier)], [4, false])
+})
+
+test('before sending, the catalog names who may be asked: the head of the own unit, a group by its name, nobody guessed', async (t) => {
+  const steps = async (xml?: string) => (await (await site(t, { xml })).call('GET', '/api/processes')).json()[0].steps
+  assert.deepEqual(await steps(), [{ id: 'tpReview', name: 'Trưởng phòng duyệt', state: 'maybe', who: 'Trưởng đơn vị của bạn', review: true }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe', who: 'Ban Giám đốc', review: true }, { id: 'issue', name: 'Cấp phiếu phê duyệt', state: 'next' }])
+  const other = await steps(PURCHASE.replaceAll('can_bo:ma_cb=initiator', 'can_bo:ma_cb=title').replaceAll('candidateGroups="ban-giam-doc"', 'candidateGroups="nhom-la"'))
+  assert.deepEqual(other.map((s: { who?: string }) => s.who), [undefined, undefined, undefined])
 })
 
 test('a purchase without a supplier passes the check of its form, and the reason names the field it is about', async (t) => {

@@ -18,7 +18,7 @@ export const SUPPLIERS_MAX = 8
 const ROWS_MAX = 10_000
 
 // A malformed declaration is the check of the process to report; here it only offers nobody.
-const lookupsOf = (objects: Record<string, unknown>) => { try { return parseLookups(objects) } catch { return [] } }
+export const lookupsOf = (objects: Record<string, unknown>) => { try { return parseLookups(objects) } catch { return [] } }
 // Whether something is looked up for a form field: without that, nobody needs to read the registrations.
 export const looksUp = (objects: Record<string, unknown>, fields: ReadonlyArray<{ id: string }>): boolean =>
   lookupsOf(objects).some((l) => fields.some((f) => f.id === l.from))

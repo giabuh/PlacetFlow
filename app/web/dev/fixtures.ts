@@ -4,6 +4,7 @@
 // shapes here against the real BFF.
 import { requestGuidance, validateDraft } from '../../server/requests/assistance.ts'
 import { whoDecides } from '../../server/requests/level-up.ts'
+import type { Holder } from '../../server/requests/holder.ts'
 import { paperNote, type PaperNews } from '../../server/documents/papers.ts'
 import { describe, shownValue } from '../../server/workflow/forms.ts'
 import { progressOf as progressOfSteps } from '../../server/workflow/progress.ts'
@@ -204,27 +205,27 @@ const shownChanges = (key: string, changes: MockChange[]): MockChange[] => chang
 
 // description, department, starters, steps and document are what /api/processes derives from the BPMN (server/workflow/bpmn.ts,
 // server/workflow/progress.ts planSteps from the start). The fourth process declares no department: it lands in the "Khác" group.
-const planned = (...rows: [string, string, StepState][]) => rows.map(([id, name, state]) => ({ id, name, state }))
+const planned = (...rows: [string, string, StepState, who?: string][]) => rows.map(([id, name, state, who]) => ({ id, name, state, ...(id !== 'issue' && { ...(who && { who }), review: true }) }))
 
 export const processes = [
   { id: 'xac-nhan-sinh-vien:3:1', key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên', fields: START_FORM['xac-nhan-sinh-vien'],
   description: 'Sinh viên xin giấy xác nhận đang học để vay vốn, hoãn nghĩa vụ quân sự hoặc đi xe buýt. Hồ sơ được đối chiếu với dữ liệu Phòng Đào tạo và Phòng CTSV; giấy có mã QR để bên nhận kiểm tra.',
   department: 'Phòng Công tác sinh viên', starters: ['sinh-vien'],
-  steps: planned(['ctsvReview', 'Phòng CTSV duyệt', 'next'], ['issue', 'Cấp giấy', 'next']), document: 'Giấy xác nhận sinh viên', congKhai: null },
+  steps: planned(['ctsvReview', 'Phòng CTSV duyệt', 'next', 'Phòng Công tác sinh viên'], ['issue', 'Cấp giấy', 'next']), document: 'Giấy xác nhận sinh viên', congKhai: null },
   { id: 'duyet-de-cuong:1:2', key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần', fields: START_FORM['duyet-de-cuong'],
   description: 'Giảng viên gửi đề cương học phần. Trưởng bộ môn phụ trách học phần duyệt chuyên môn, Phòng Đào tạo ban hành; phiếu ban hành có mã QR, đối chiếu được với tệp đề cương gốc.',
   department: 'Phòng Đào tạo', starters: ['giang-vien'],
-  steps: planned(['tbmReview', 'Trưởng bộ môn duyệt', 'maybe'], ['pdtReview', 'Phòng Đào tạo duyệt', 'next'], ['issue', 'Ban hành đề cương', 'next']),
+  steps: planned(['tbmReview', 'Trưởng bộ môn duyệt', 'maybe'], ['pdtReview', 'Phòng Đào tạo duyệt', 'next', 'Phòng Đào tạo'], ['issue', 'Ban hành đề cương', 'next']),
   document: 'Phiếu ban hành đề cương học phần', congKhai: null },
   { id: 'duyet-to-trinh:1:3', key: 'duyet-to-trinh', name: 'Duyệt tờ trình', fields: START_FORM['duyet-to-trinh'],
   description: 'Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo ngưỡng và định mức còn lại của đơn vị; phiếu phê duyệt có mã QR.',
   department: 'Phòng Kế hoạch - Tài chính', starters: ['nhan-vien'],
-  steps: planned(['tpReview', 'Trưởng phòng duyệt', 'maybe'], ['bgdReview', 'Ban Giám đốc duyệt', 'maybe'], ['issue', 'Cấp phiếu phê duyệt', 'next']),
+  steps: planned(['tpReview', 'Trưởng phòng duyệt', 'maybe', 'Trưởng đơn vị của bạn'], ['bgdReview', 'Ban Giám đốc duyệt', 'maybe', 'Ban Giám đốc'], ['issue', 'Cấp phiếu phê duyệt', 'next']),
   document: 'Phiếu phê duyệt', congKhai: null },
   { id: 'de-nghi-khac:1:4', key: 'de-nghi-khac', name: 'Đề nghị khác gửi Phòng Hành chính - Tổng hợp', fields: START_FORM['de-nghi-khac'],
   description: 'Đề nghị chung gửi Phòng Hành chính - Tổng hợp xem xét khi chưa có quy trình riêng; không cấp văn bản.',
   department: '', starters: ['sinh-vien', 'giang-vien', 'nhan-vien'],
-  steps: planned(['hcthReview', 'Phòng Hành chính - Tổng hợp duyệt', 'next']), document: null, congKhai: null },
+  steps: planned(['hcthReview', 'Phòng Hành chính - Tổng hợp duyệt', 'next', 'Trưởng phòng Hành chính - Tổng hợp']), document: null, congKhai: null },
 ]
 const NAME: Record<string, string> = Object.fromEntries(processes.map((p) => [p.key, p.name]))
 // /api/processes for one mock user: the BFF lists only what server/requests/catalog.ts canStart allows over the starter groups.
@@ -302,7 +303,7 @@ export function requests() {
   return rows.map(({ task = null, end, documentId, aiVerdict, aiReview, ...r }, i) => ({
     id: i + 1, owner: sv, process_instance_id: `pi-${i + 1}`, process_key: i === 4 ? 'de-nghi-khac' : 'xac-nhan-sinh-vien', created_at: ago(i * 20 + 2),
     process: i === 4 ? NAME['de-nghi-khac'] : NAME['xac-nhan-sinh-vien'], amount: null as number | null, taskId: null as string | null, escalation: null as string | null, revisions: [] as MockRevision[], running: !r.done && !task, ...r, ...(PAPER_NEWS[`pi-${i + 1}`]?.revoked && { status: 'Đã thu hồi' }),
-    guidance: requestGuidance(r.done ? { endTime: ago(1), endActivityId: end } : {}, { initiator: sv, documentId }, task, undefined, { paper: PAPER_NEWS[`pi-${i + 1}`] }),
+    guidance: requestGuidance(r.done ? { endTime: ago(1), endActivityId: end } : {}, { initiator: sv, documentId }, task, undefined, { paper: PAPER_NEWS[`pi-${i + 1}`], holder: task && !task.assignee ? { name: i === 4 ? 'Trưởng phòng Hành chính - Tổng hợp' : 'Phòng CTSV' } : null }),
   }))
 }
 
@@ -542,8 +543,8 @@ export function bulletinRead(today = vnToday()) {
 export const bulletinTasks = () => [5, 8].map((days, i) => ({ id: `task-od${i + 1}`, name: 'Trưởng phòng HCTH duyệt', taskDefinitionKey: 'tpReview',
   processDefinitionId: 'duyet-to-trinh:1:1', createTime: ago(24 * days + 1), assignee: null, groups: ['tp-hcth'] }))
 // GET /api/ban-tin/giao-tam for the overdue HCTH reviews: the two waiting tasks and who could stand in.
-export const banTinGiaoTam = () => ({
-  viec: bulletinTasks().map((t, i) => ({ id: t.id, tieuDe: ['Tờ trình mua máy chiếu phòng B2.04', 'Tờ trình in ấn tài liệu hội nghị'][i], soNgay: [5, 8][i] })),
+export const banTinGiaoTam = (given: Record<string, { ten: string; luc: string | null }> = {}) => ({
+  viec: bulletinTasks().map((t, i) => ({ id: t.id, tieuDe: ['Tờ trình mua máy chiếu phòng B2.04', 'Tờ trình in ấn tài liệu hội nghị'][i], soNgay: [5, 8][i]!, daGiao: given[t.id] ?? null })),
   goiY: [{ username: 'cv.hcth', ten: 'Lê Thu Hà', ly: 'Cùng Phòng Hành chính - Tổng hợp' }, { username: 'pgd', ten: 'Nguyễn Văn Bình', ly: 'Ban Giám đốc' }],
 })
 export const bulletinDefinitions = () => [{ id: 'duyet-to-trinh:1:1', key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'] }]
@@ -707,9 +708,9 @@ function inboxOf(who: string): MockTask[] {
 }
 
 export const handled = () => [
-  { processInstanceId: 'pi-h1', process: NAME['duyet-to-trinh'], title: 'Tờ trình mua máy chiếu phòng B2.04', decision: 'duyet', decidedAt: ago(5), waitingFor: 'Ban Giám đốc duyệt' as string | null, ending: null as string | null, endedAt: null as string | null, escalation: 'Số tiền vượt định mức còn lại của đơn vị.', issueError: null, href: null as string | null },
-  { processInstanceId: 'pi-h2', process: NAME['xac-nhan-sinh-vien'], title: 'Giấy xác nhận vay vốn', decision: 'duyet', decidedAt: ago(30), waitingFor: 'Kiểm tra lại trước khi cấp', ending: null, endedAt: null, href: null, escalation: null, issueError: 'Chưa cấp được văn bản: hồ sơ sinh viên vừa thay đổi.' },
-  { processInstanceId: 'pi-h3', process: NAME['duyet-to-trinh'], title: 'Tờ trình thuê xe đưa đón đoàn khảo sát', decision: 'tu-choi', decidedAt: ago(75), waitingFor: null, ending: 'Từ chối', endedAt: ago(75), escalation: null, issueError: null, href: null },
+  { processInstanceId: 'pi-h1', process: NAME['duyet-to-trinh'], title: 'Tờ trình mua máy chiếu phòng B2.04', decision: 'duyet', decidedAt: ago(5), waitingFor: 'Ban Giám đốc duyệt' as string | null, holder: { name: 'Ban Giám đốc' } as Holder | null, ending: null as string | null, endedAt: null as string | null, escalation: 'Số tiền vượt định mức còn lại của đơn vị.', issueError: null, href: null as string | null },
+  { processInstanceId: 'pi-h2', process: NAME['xac-nhan-sinh-vien'], title: 'Giấy xác nhận vay vốn', decision: 'duyet', decidedAt: ago(30), waitingFor: 'Kiểm tra lại trước khi cấp', holder: { name: 'Phòng CTSV', work: true }, ending: null, endedAt: null, href: null, escalation: null, issueError: 'Chưa cấp được văn bản: hồ sơ sinh viên vừa thay đổi.' },
+  { processInstanceId: 'pi-h3', process: NAME['duyet-to-trinh'], title: 'Tờ trình thuê xe đưa đón đoàn khảo sát', decision: 'tu-choi', decidedAt: ago(75), waitingFor: null, holder: null, ending: 'Từ chối', endedAt: ago(75), escalation: null, issueError: null, href: null },
 ]
 
 const AI_REVIEW: Record<string, string> = {
@@ -1031,9 +1032,9 @@ export function overview(who: string, days: OverviewDays, empty = false) {
   return { ...o, explain: Object.fromEntries(ids.map((id) => [id, 'Đếm các mục thuộc phạm vi của bạn theo điều kiện của số liệu này.'])) }
 }
 
-type MockOverviewTableRow = { key: string; name: string; running: number; overdue: number; completed: number; approved: number; rejected: number; approvalRate: number | null; avgHours: number | null; aiWarnRate: number | null }
+type MockOverviewTableRow = { key: string; name: string; running: number; overdue: number; completed: number; approved: number; rejected: number; approvalRate: number | null; avgHours: number | null; avgHoursBefore: number | null; aiWarnRate: number | null }
 type MockOverviewChart = { kind: 'lines'; labels: string[]; series: { id: string; label: string; values: number[] }[] }
-type MockOverviewProgress = { processInstanceId: string; title: string; process: string; current: string | null; at: number | null; of: number | null }
+type MockOverviewProgress = { processInstanceId: string; title: string; process: string; current: string | null; holder: Holder | null; at: number | null; of: number | null }
 type MockOverviewQuota = { code: string; unit: string; used: number; limit: number; left: number }
 function overviewBody(who: string, days: OverviewDays, empty: boolean) {
   const view = chooseView(USERS[who].realm_access.roles, REVIEWER_SCOPE[who]?.length ?? 0)
@@ -1051,7 +1052,7 @@ function overviewBody(who: string, days: OverviewDays, empty: boolean) {
   const table: MockOverviewTableRow[] = scope.map((key) => {
     const [running, approved, rejected, avgHours, aiWarnRate] = PER_PROCESS[key]
     const [yes, no] = [period(approved), period(rejected)]
-    return { key, name: NAME[key], running: now(running), overdue: now(key === XN ? 3 : key === TT ? 2 : 0), completed: yes, approved: yes, rejected: no, approvalRate: yes + no ? Math.round((100 * yes) / (yes + no)) : null, avgHours: empty ? null : avgHours, aiWarnRate: empty ? null : aiWarnRate }
+    return { key, name: NAME[key], running: now(running), overdue: now(key === XN ? 3 : key === TT ? 2 : 0), completed: yes, approved: yes, rejected: no, approvalRate: yes + no ? Math.round((100 * yes) / (yes + no)) : null, avgHours: empty ? null : avgHours, avgHoursBefore: empty || avgHours === null || key === DC ? null : Math.round((avgHours + (key === XN ? 4 : -2.5)) * 10) / 10, aiWarnRate: empty ? null : aiWarnRate }
   })
   // Leader and admin: requests arriving and ending per day, as the BFF answers.
   const flow = (): MockOverviewChart => {
@@ -1075,7 +1076,7 @@ function overviewBody(who: string, days: OverviewDays, empty: boolean) {
       progress: open.map((r) => {
         const t = timeline(r.process_instance_id)!
         return { processInstanceId: t.processInstanceId, title: t.title, process: t.process,
-          current: t.steps.find((st) => st.state === 'current')?.name ?? null, at: t.progress?.at ?? null, of: t.progress?.of ?? null }
+          current: t.steps.find((st) => st.state === 'current')?.name ?? null, holder: t.guidance.holder ?? null, at: t.progress?.at ?? null, of: t.progress?.of ?? null }
       }),
     }
   }
@@ -1152,10 +1153,14 @@ export function lineage(who: string, days: OverviewDays, so: string | null, { qu
   const total = unit === 'count' ? value! : 0
   const n = Math.min(total, 50)
   // As the route: a request links to #/de-nghi/<id> for its requester, a task to #/viec/<id>.
-  type MockLineageMember = { kind: string; id: string | null; title: string; at: string; note?: string | null; href: string | null }
+  type MockLineageMember = { kind: string; id: string | null; title: string; at: string; note?: string | null; href: string | null; locked?: true; holder?: Holder | null; since?: string | null }
+  // Behind a figure of open cases a leader reads who has each; they follow them without opening them.
+  const open = ['running', 'stale', 'process.running', 'process.overdue'].includes(so!) && o.view !== 'requester'
+  const followed = open ? progress(Object.keys(BOARDS()).filter((k) => !quyTrinh || k === quyTrinh).map((k) => operationsBoard(k)), new URLSearchParams()).rows.filter((r) => so!.endsWith('running') || (r.overdue && r.waitsFor === 'group')) : []
   const members: MockLineageMember[] = so === 'running' && o.view === 'requester' ? requests().filter((r) => !r.done).map((r) => ({ kind: 'hoSo', id: r.process_instance_id, title: r.title, at: r.created_at, href: `#/de-nghi/${r.process_instance_id}` }))
     : so === 'supplement' ? tasks('sv').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
     : so === 'waiting' || so === 'quick' ? tasks(who).filter((t) => so === 'waiting' || t.aiVerdict === 'hop-le').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
+    : open ? followed.map((r) => ({ kind: KIND[so!] ?? 'hoSo', id: r.id, title: r.title!, at: (KIND[so!] === 'viec' ? r.since : r.startTime) ?? ago(1), note: KIND[so!] === 'viec' ? 'quá 3 ngày' : r.process, href: null, locked: true, holder: r.holder, since: r.since }))
     : []
   // A document is never listed by id (the route gives null); a request or decision keeps its instance id.
   const synthetic = (_: unknown, i: number): MockLineageMember => {
@@ -1284,26 +1289,31 @@ const BOARDS = (): Record<string, { id: string; name: string; kind: string; case
 
 // GET /api/progress over boards of the mock, as server/insights/routes.ts answers it. waiting: the viewer's own tasks, found by title;
 // remindable: the items of their bulletin about late steps.
-const STEP_GROUP: Record<string, string> = { ctsvReview: 'ctsv', tpReview: 'tp-hcth', bgdReview: 'ban-giam-doc', tbmReview: 'tp-hcth', pdtReview: 'phong-dao-tao', hcthReview: 'tp-hcth' }
+const STEP_HOLDER: Record<string, string> = { ctsvReview: 'Phòng CTSV', tpReview: 'Trưởng phòng Hành chính - Tổng hợp', bgdReview: 'Ban Giám đốc', tbmReview: 'Trưởng bộ môn', pdtReview: 'Phòng Đào tạo', hcthReview: 'Trưởng phòng Hành chính - Tổng hợp' }
+// One went up a level because its sender is the only approver; one was handed over.
+const HELD: Record<string, Holder> = { 'pi-tt-5': { name: 'Ban Giám đốc', instead: STEP_HOLDER.tpReview! }, 'pi-tt-4': { name: 'Lê Thu Hà', instead: STEP_HOLDER.tpReview! } }
 export function progress(boards: OperationsBoardResponse[], query: URLSearchParams, { waiting = [], remindable = [] }: { waiting?: { id: string; title?: string }[]; remindable?: string[] } = {}): ProgressResponse {
   const key = query.get('quyTrinh') ?? '', step = query.get('buoc') ?? '', only = query.get('loc') ?? ''
   if (key && !boards.some((b) => b.key === key)) throw new Error(NOT_WATCHING)
-  const all = boards.filter((b) => !key || b.key === key).flatMap((b) => b.columns.filter((c) => !step || c.id === step).flatMap((c) => c.cases.map((x): ProgressRow => {
+  const everything = boards.filter((b) => !key || b.key === key).flatMap((b) => b.columns.flatMap((c) => c.cases.map((x): ProgressRow => {
     const taskId = waiting.find((w) => w.title === x.title)?.id ?? null, item = `overdue:${b.key}:${c.id}`
     return { id: x.id, processKey: b.key, process: b.name, title: x.title, initiator: x.initiator, initiatorName: PEOPLE[x.initiator ?? ''] ?? null, step: c.kind === 'system' ? null : c.name,
-      waitsFor: c.kind === 'system' ? 'system' : c.kind === 'supplement' ? 'sender' : 'group', holders: c.kind === 'review' ? [STEP_GROUP[c.id] ?? 'nhom-mot'] : [],
+      waitsFor: c.kind === 'system' ? 'system' : c.kind === 'supplement' ? 'sender' : 'group', holder: x.holder ?? null,
       startTime: x.startTime, since: x.since, hours: x.hours, overdue: x.overdue, taskId, href: x.href ?? null, remind: !taskId && x.overdue && remindable.includes(item) ? item : null }
   }))).sort(byWait)
+  const all = everything.filter((r) => !step || boards.find((b) => b.key === r.processKey)!.columns.some((c) => c.id === step && c.name === r.step))
+  const slowest = [...Map.groupBy(everything.filter((r) => r.waitsFor === 'group'), (r) => r.processKey).values()].map((list) => ({ key: list[0]!.processKey, process: list[0]!.process, name: list[0]!.step!,
+    step: boards.find((b) => b.key === list[0]!.processKey)!.columns.find((c) => c.name === list[0]!.step)!.id, waiting: list.filter((r) => r.step === list[0]!.step).length, since: list[0]!.since! }))
   const kept = all.filter((r) => (only === 'qua-han' ? r.overdue : only === 'nguoi-gui' ? r.waitsFor === 'sender' : true))
   const size = 50, page = Math.min(Number(query.get('trang') ?? 1), Math.max(1, Math.ceil(kept.length / size)))
-  return { processes: boards.map(({ key, name }) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name, 'vi')), counts: { open: all.length, overdue: all.filter((r) => r.overdue).length, sender: all.filter((r) => r.waitsFor === 'sender').length },
+  return { slowest, processes: boards.map(({ key, name }) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name, 'vi')), counts: { open: all.length, overdue: all.filter((r) => r.overdue).length, sender: all.filter((r) => r.waitsFor === 'sender').length },
     step: step ? all[0]?.step ?? step : null, rows: kept.slice((page - 1) * size, page * size), total: kept.length, page, size, limited: false }
 }
 
 export function operationsBoard(key: string, empty = false): OperationsBoardResponse {
   const boards = BOARDS()
   if (!Object.hasOwn(boards, key)) throw new Error(NOT_WATCHING)
-  const columns = boards[key].map((c) => ({ ...c, kind: c.kind as BoardColumnKind, cases: empty ? [] : c.cases }))
+  const columns = boards[key].map((c) => ({ ...c, kind: c.kind as BoardColumnKind, cases: empty ? [] : c.cases.map((x) => ({ ...x, holder: c.kind === 'review' ? HELD[x.id] ?? { name: STEP_HOLDER[c.id] ?? 'Tổ Vận hành' } : null })) }))
   const cases = columns.flatMap((c) => c.cases)
   return {
     key, name: NAME[key], limited: false,
@@ -1867,7 +1877,7 @@ export const thayDoiPaths = (who: string, key: string, phienBan?: string | numbe
     soHoSo: used ? 5 : 0, soXong: used ? 4 : 0, canh: taken,
     chuaDi: TD_DESIGNED.filter(([x, y]) => !TD_TAKEN[`${x}>${y}`] || !used).map(([x, y]) => ({ tu: x, den: y, tuTen: tdNames[x], denTen: tdNames[y] })),
     lapLai: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, soHoSo: 1 }] : [],
-    thoiGian: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, so: 6, gioTrungBinh: 4.5 }, { buoc: 'bgdReview', ten: tdNames.bgdReview, so: 5, gioTrungBinh: 22 }, { buoc: 'supplement', ten: tdNames.supplement, so: 1, gioTrungBinh: 30.5 }] : [],
+    thoiGian: used ? [{ buoc: 'tpReview', ten: tdNames.tpReview, so: 6, gioTrungBinh: 4.5, dangCho: 2, choLauNhat: 150 }, { buoc: 'bgdReview', ten: tdNames.bgdReview, so: 5, gioTrungBinh: 22, dangCho: 0, choLauNhat: null }, { buoc: 'supplement', ten: tdNames.supplement, so: 1, gioTrungBinh: 30.5, dangCho: 0, choLauNhat: null }] : [],
     limited: !!limited,
   }
 }

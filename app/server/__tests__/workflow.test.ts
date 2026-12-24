@@ -137,6 +137,7 @@ async function fixture(t: TestContext, options: Partial<WorkflowState> = {}) {
         return Object.values(SOURCES)
       }
       if (path === '/data/vai_tro?select=ma,ten,phong_ban&order=ma') return [{ ma: 'ctsv', ten: 'Phòng Công tác sinh viên', phong_ban: 'Phòng CTSV' }]
+      if (path === '/data/vai_tro?select=ma,ten') return [{ ma: 'ctsv', ten: 'Phòng Công tác sinh viên' }]
       if (path === '/data/vai_tro?select=ma') return (state.roles ?? ['ctsv']).map((ma) => ({ ma }))
       if (path.startsWith('/data/han_muc_giay?')) return [{ student_id: 'sv1', so_giay_vay_von: 0, so_giay_nvqs: 0 }]
       if (path === '/workflow-dmn/dmn-rule/execute') { state.dmnInput = opts.body as WorkflowState['dmnInput']; return { resultVariables: (state.dmnReasons ?? []).map((r) => [{ name: 'reason', value: r }]) } }
@@ -544,7 +545,7 @@ test('handled list asks Flowable for the processes this user approved', async (t
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual(state.handledQuery!.variables, [{ name: 'approvers', value: '%,tp.hcth,%', operation: 'like', type: 'string' }])
   assert.equal(state.handledQuery!.finished, undefined, 'the finished ones too')
-  assert.deepEqual(res.json().rows[0], { processInstanceId: 'p1', process: 'Duyệt tờ trình', title: 'Máy chiếu', decision: null, decidedAt: null, waitingFor: 'Ban Giám đốc duyệt', ending: null, endedAt: null,
+  assert.deepEqual(res.json().rows[0], { processInstanceId: 'p1', process: 'Duyệt tờ trình', title: 'Máy chiếu', decision: null, decidedAt: null, waitingFor: 'Ban Giám đốc duyệt', holder: null, ending: null, endedAt: null,
     escalation: 'Vượt định mức còn lại của đơn vị', issueError: null, href: null })
 })
 
@@ -661,7 +662,7 @@ test('catalog entries describe the process, who may send it, its steps and its d
   assert.equal(p.department, 'Phòng Công tác sinh viên')
   assert.equal('managers' in p, false)
   assert.deepEqual(p.starters, ['sinh-vien'])
-  assert.deepEqual(p.steps, [{ id: 'ctsvReview', name: 'Phòng CTSV duyệt', state: 'next' }, { id: 'issue', name: 'Cấp giấy', state: 'next' }])
+  assert.deepEqual(p.steps, [{ id: 'ctsvReview', name: 'Phòng CTSV duyệt', state: 'next', who: 'Phòng Công tác sinh viên', review: true }, { id: 'issue', name: 'Cấp giấy', state: 'next' }])
   assert.equal(p.document, 'Giấy xác nhận sinh viên')
   assert.equal(p.fields.length, 3)
 })
@@ -1217,6 +1218,8 @@ test('the lineage route makes the same reads as the overview, minus the requeste
       assert.equal((await call(url, undefined, 'GET')).statusCode, 200)
       seen.push(state.paths.map((p) => (p.path + JSON.stringify(p.body)).replace(/\d{4}-\d\d-\d\dT[^Z"]*Z/g, 'NOW')).filter((p) => !p.startsWith('/workflow/runtime/tasks?processInstanceId=')))
     }
+    // Who holds the requests in progress is read for the page alone.
+    seen[0] = seen[0]!.filter((p) => !p.startsWith('/data/vai_tro') && !p.startsWith('/data/giao_tam'))
     // What follows works out the addresses of the records shown (workspaces caseLinks).
     assert.deepEqual(seen[1].slice(0, seen[0].length), seen[0], user.username)
   }
@@ -1456,7 +1459,7 @@ test('the requester sees their own requests with progress and all their valid do
   assert.equal(res.statusCode, 200, res.body)
   const body = res.json()
   assert.equal(body.view, 'requester')
-  assert.deepEqual(body.progress, [{ processInstanceId: 'p1', title: 'Đi xe buýt', process: 'Giấy xác nhận sinh viên', current: 'Phòng CTSV duyệt', at: 1, of: 2 }])
+  assert.deepEqual(body.progress, [{ processInstanceId: 'p1', title: 'Đi xe buýt', process: 'Giấy xác nhận sinh viên', current: 'Phòng CTSV duyệt', holder: { name: 'Phòng Công tác sinh viên' }, at: 1, of: 2 }])
   const value = (id: string) => body.cards.find((c: { id: string }) => c.id === id).value
   assert.equal(value('running'), 1)
   assert.equal(value('finished'), 1)
@@ -1781,7 +1784,7 @@ test('the catalog derives a new process from its BPMN alone: description, office
     id: 'muon-phong-hoc:1:9', key: 'muon-phong-hoc', name: 'Mượn phòng học', fields: form,
     description: 'Mượn phòng học cho sinh hoạt lớp hoặc hội thảo; quá 50 người thì Ban Giám đốc duyệt thêm.',
     department: 'Phòng Quản trị - Vật tư', starters: ['sinh-vien', 'giang-vien'],
-    steps: [{ id: 'qtvtReview', name: 'Phòng Quản trị - Vật tư duyệt', state: 'next' }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe' },
+    steps: [{ id: 'qtvtReview', name: 'Phòng Quản trị - Vật tư duyệt', state: 'next', review: true }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe', review: true },
       { id: 'issue', name: 'Cấp phiếu mượn phòng', state: 'next' }],
     document: 'Phiếu xác nhận kết quả xử lý', congKhai: null,
   })
