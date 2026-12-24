@@ -983,7 +983,7 @@ function roleAdminRoute(route: string, method: string, body: Record<string, unkn
     const base = slug(ten, 'vai-tro')
     let ma = base
     for (let n = 2; rows.some((r) => r.ma === ma) || unlabeled.includes(ma); n++) ma = `${base}-${n}`
-    const row = { ma, ten, phong_ban, holders: 0, kind: 'custom' as const }
+    const row = { ma, ten, phong_ban, holders: 0, steps: [], kind: 'custom' as const }
     rows.push(row)
     return row
   }
@@ -993,7 +993,7 @@ function roleAdminRoute(route: string, method: string, body: Record<string, unkn
   if (row?.kind === 'unit') throw apiError(400, { message: 'Vai trò của đơn vị đổi tên cùng đơn vị đó, ở trang Người và đơn vị' })
   if (row) return Object.assign(row, { ten, phong_ban })
   unlabeled.splice(unlabeled.indexOf(ma), 1)
-  const made = { ma, ten, phong_ban, holders: 0, kind: 'custom' as const }
+  const made = { ma, ten, phong_ban, holders: 0, steps: [], kind: 'custom' as const }
   rows.push(made)
   return made
 }

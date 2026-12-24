@@ -29,7 +29,8 @@ import UiSelect from '../../ui/UiSelect.vue'
 import UiTable from '../../ui/UiTable.vue'
 
 // `roles`: /api/roles as App.vue loaded it, null until it arrives.
-const props = defineProps<{ roles: RoleCatalogItem[] | null; busy?: string }>()
+// setup: may open the page that sets up from files.
+const props = defineProps<{ roles: RoleCatalogItem[] | null; setup?: boolean; busy?: string }>()
 const emit = defineEmits<{ changed: [] }>() // an approver role can be made or renamed with a unit: App.vue reads the role names again
 const run = inject(RUN)!
 const navigate = inject(NAVIGATE)!
@@ -158,7 +159,7 @@ const me = kc.tokenParsed!.sub
 <template>
   <div class="flex flex-col gap-5">
     <UiPageHeader :title="`Người và ${t('donVi')}`" :description="`Ai làm ở ${t('donVi')} nào, giữ vai trò gì, và ai duyệt cho ${t('donVi')} đó.`">
-      <template #actions><UiButton id="person-add" variant="primary" icon="plus" :disabled="!!busy" @click="open = { person: null }">Thêm người</UiButton></template>
+      <template #actions><UiButton v-if="setup" id="people-setup" icon="upload" :href="routeOf('setup')">Thêm nhiều người từ tệp</UiButton><UiButton id="person-add" variant="primary" icon="plus" :disabled="!!busy" @click="open = { person: null }">Thêm người</UiButton></template>
     </UiPageHeader>
 
     <UiAlert v-if="unitsFailed" tone="error">Chưa tải được danh sách {{ t('donVi') }}: {{ unitsFailed }}<template #action><UiButton size="sm" :disabled="!!busy" @click="refresh">Thử lại</UiButton></template></UiAlert>

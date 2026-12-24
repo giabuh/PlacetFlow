@@ -155,6 +155,14 @@ function faceOf(hub: HubId, tabs: TabItem[]): { title: string; icon: string } {
   return only ? { title: pages()[only].title, icon: ICON[only] ?? ICON[hub]! } : { title: hubs()[hub].title, icon: ICON[hub]! }
 }
 
+// What somebody who holds this one role finds in the menu beyond what everybody has: said beside the role, so it cannot fall behind.
+// head: the role of a unit, whose holders see its data.
+export function pagesOfRole(role: string, { reviewer = false, head = false }: { reviewer?: boolean; head?: boolean } = {}): string[] {
+  const ids = (ctx: NavContext) => navGroups(ctx).flatMap((g) => g.items)
+  const common = new Set(ids({ roles: [], reviewer: false }).map((i) => i.id))
+  return ids({ roles: [role], reviewer, lienThong: head, registers: role === 'quan-tri-quy-trinh' }).filter((i) => !common.has(i.id)).map((i) => i.title)
+}
+
 // The tab strip of a route: { hub, title, tabs } for a hub member, else null.
 export function tabsOf(routeName: string, ctx: NavContext): HubTabs | null {
   const hub = hubOfRoute(routeName)

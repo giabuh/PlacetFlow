@@ -451,8 +451,20 @@ test('a saved role and a saved unit are announced, so the other screens read the
   assert.equal(heard, 2)
 })
 
+test('a role says what it opens and which steps it does; a role that does nothing yet says that too', async () => {
+  const role = (ma: string, more = {}) => ({ ma, ten: ma, phong_ban: '', kind: 'custom', holders: 1, steps: [], ...more })
+  const about = async (r: object) => (await open('Roles', () => ({ rows: [r], unlabeled: [] }))).page.text
+  assert.match(await about(role('quan-tri-he-thong', { kind: 'system' })), /Mở được .*Người và đơn vị.*Trạng thái hệ thống, Tổ chức/)
+  assert.match(await about(role('ke-toan', { steps: [1, 2, 3, 4].map((n) => ({ process: `Loại ${n}`, step: 'Kế toán kiểm tra' })) })), /Làm bước Kế toán kiểm tra \(Loại 1\), .* và 1 bước khác\./)
+  assert.match(await about(role('truong-kho', { kind: 'unit', unit: 'kho', phong_ban: 'Kho' })), /Duyệt đề nghị của Kho ở các bước dành cho người đứng đầu đơn vị\. .*Dữ liệu của phòng/)
+  assert.match(await about(role('thu-quy')), /Chỉ dùng các trang chung\. Chưa có bước nào/)
+  const unread = await about(role('thu-quy', { steps: null }))
+  assert.match(unread, /Chưa đọc được các bước/)
+  assert.doesNotMatch(unread, /Chưa có bước nào/)
+})
+
 test('the holders of a role lead to those people, and a role with no name yet is asked for one', async () => {
-  const { page } = await open('Roles', () => ({ rows: [{ ma: 'ke-toan', ten: 'Kế toán', phong_ban: '', kind: 'custom', holders: 4 }, { ma: 'kho', ten: 'Kho', phong_ban: '', kind: 'custom', holders: 0 }], unlabeled: ['khao-thi'] }))
+  const { page } = await open('Roles', () => ({ rows: [{ ma: 'ke-toan', ten: 'Kế toán', phong_ban: '', kind: 'custom', holders: 4, steps: [] }, { ma: 'kho', ten: 'Kho', phong_ban: '', kind: 'custom', holders: 0, steps: [] }], unlabeled: ['khao-thi'] }))
   assert.equal(page.find((p) => String(p.href).includes('vai-tro='))!.props.href, '#/nguoi-dung?vai-tro=ke-toan')
   assert.match(page.text, /Chưa có ai/)
   assert.match(page.text, /khao-thi/)

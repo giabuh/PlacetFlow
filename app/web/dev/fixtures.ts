@@ -30,7 +30,7 @@ import { theoGoiY } from '../src/features/tro-ly/theo-goi-y.ts'
 import { highest } from '../../server/ekg/format.ts'
 import { apiError } from '../src/core/api-error.ts'
 import { money } from '../src/core/format.ts'
-import type { ConfigResponse, RoleAdminResponse, Terms, UnitApprover, UnitLock, UnitSummary } from '../../server/org/types.ts'
+import type { ConfigResponse, RoleAdminResponse, RoleStep, Terms, UnitApprover, UnitLock, UnitSummary } from '../../server/org/types.ts'
 import type { FlowGraph, FormProperty, PlannedStep, StepState } from '../../server/workflow/types.ts'
 import type { BulletinData, HienThi, ImpactLevel, PhieuField, PhieuRow } from '../../server/ekg/types.ts'
 import { byWait } from '../../server/insights/operations.ts'
@@ -86,10 +86,11 @@ export const units = (): UnitSummary[] => [
 
 // The BFF's /api/role-admin: labeled roles with holder counts and kind (unit | system | custom), plus roles with no label.
 const PROTECTED = ['admin', 'nhan-vien', 'ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong']
+const ROLE_STEPS: Record<string, RoleStep[]> = { ctsv: [{ process: 'Giấy xác nhận sinh viên', step: 'Cán bộ duyệt' }, { process: 'Đăng ký vay vốn', step: 'Kiểm tra hồ sơ' }], 'ban-giam-doc': [{ process: 'Duyệt tờ trình', step: 'Ban Giám đốc duyệt' }, { process: 'Đề nghị mua sắm', step: 'Ban Giám đốc duyệt' }, { process: 'Tạm ứng', step: 'Ban Giám đốc duyệt' }, { process: 'Thanh toán', step: 'Ban Giám đốc duyệt' }], 'phong-dao-tao': [{ process: 'Duyệt đề cương học phần', step: 'Phòng Đào tạo duyệt' }] }
 export const roleAdmin = (): RoleAdminResponse => ({
   rows: roles().map((r, i) => {
     const unit = units().find((u) => u.role === r.ma && !u.locked)
-    return { ...r, holders: (i * 3) % 7, kind: unit ? 'unit' as const : PROTECTED.includes(r.ma) ? 'system' as const : 'custom' as const, ...(unit ? { unit: unit.ma } : {}) }
+    return { ...r, holders: (i * 3) % 7, steps: ROLE_STEPS[r.ma] ?? [], kind: unit ? 'unit' as const : PROTECTED.includes(r.ma) ? 'system' as const : 'custom' as const, ...(unit ? { unit: unit.ma } : {}) }
   }),
   unlabeled: ['khao-thi', 'ma-la-chua-co'],
 })

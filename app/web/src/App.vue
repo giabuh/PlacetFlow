@@ -544,9 +544,9 @@ onBeforeUnmount(() => {
     <RegisterImport v-if="route.name === 'registerImport'" :key="route.params.id" :id="route.params.id" />
     <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :busy="busy" />
     <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? route.query['ung-dung'] ?? 'moi'" :process-key="route.params.key" :app-id="route.query['ung-dung']" :describe="route.query['mo-ta']" :draft="route.query.nhap" :server-draft="route.query['ban-nhap']" :focus-field="route.query.muc" :user-roles="roles" :username="user.username" :busy="busy" />
-    <People v-if="['users', 'units'].includes(route.name) && allowed" :roles="roleCatalog" :busy="busy" @changed="loadRoles" />
+    <People v-if="['users', 'units'].includes(route.name) && allowed" :roles="roleCatalog" :setup="shown('setup', navCtx)" :busy="busy" @changed="loadRoles" />
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" @changed="loadRoles" />
-    <SystemStatus v-if="route.name === 'system' && allowed" :user-roles="roles" :busy="busy" />
+    <SystemStatus v-if="route.name === 'system' && allowed" :user-roles="roles" :mcp="navCtx.mcp" :busy="busy" />
     <Plugins v-if="route.name === 'plugins' && allowed" :busy="busy" />
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :setup="shown('setup', navCtx)" />
     <PackInstall v-if="route.name === 'setup' && allowed" :busy="busy" @installed="loadRoles" />
