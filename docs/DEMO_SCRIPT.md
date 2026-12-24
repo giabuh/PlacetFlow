@@ -204,7 +204,7 @@ Dùng cùng bản cài doanh nghiệp mới. Sổ chi cũ có sẵn lý do lặp
 
 1. **Lý do.** `qt.quytrinh` mở **Theo dõi tiến độ › Lý do hay bị trả lại**. Trong danh sách có "Thiếu báo giá" (38 lần) và "Thiết bị trên 20 triệu cần có báo giá của hai nhà cung cấp" (10 lần). Bấm **Xem … hồ sơ** để thấy các hồ sơ đó.
 2. **Sửa.** Ở lý do thứ hai bấm **Sửa để không lặp lại**, chọn **Thêm quy tắc báo ngay khi gửi**: đọc quy tắc và số lần đã xảy ra, sửa câu báo hoặc mức tiền nếu cần, rồi bấm **Thêm và đưa vào sử dụng**.
-3. **Người gửi.** `nv.mkt` mở **Đề nghị mua sắm**: dòng **Hay bị trả lại vì** nêu lý do. Chọn loại chi Thiết bị, nhập số tiền từ 21 triệu rồi bấm **Gửi đề nghị**: trang nêu điểm cần xem lại. Hệ thống không chặn gửi; người duyệt quyết định.
+3. **Người gửi.** `nv.mkt` mở **Đề nghị mua sắm**: dưới biểu mẫu, **Trước đây hay bị trả lại vì** nêu lý do. Chọn loại chi Thiết bị, nhập số tiền từ 21 triệu rồi bấm **Gửi đề nghị**: trang nêu điểm cần xem lại. Hệ thống không chặn gửi; người duyệt quyết định.
 
 ## Kịch bản phụ: tác động của một thay đổi
 

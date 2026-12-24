@@ -6,7 +6,7 @@ import { NAVIGATE, REFRESH, RUN } from '../../../core/run.ts'
 import { apiError } from '../../../core/api-error.ts'
 import { parseRoute } from '../../../core/router.ts'
 import { toasts } from '../../../ui/toast.ts'
-import { startFrom } from '../start.ts'
+import { sendAgain, startFrom } from '../start.ts'
 import { justSent } from '../state.ts'
 
 const field = (id: string, name: string, over: Record<string, unknown> = {}) => ({ id, name, type: 'string', required: false, readable: true, writable: true, ...over })
@@ -170,7 +170,7 @@ test('conditions that are not met are said before sending: correct them, or send
   assert.deepEqual([sent.length, checks.length, checks[0]!.rulesOnly], [0, 1, true])
   assert.match(m.text, /Đã hết hạn mức học kỳ này[\s\S]*Hãy liên hệ phòng/)
   await m.press('Sửa lại')
-  assert.doesNotMatch(m.text, /Đã hết hạn mức/)
+  assert.match(m.text, /Đã hết hạn mức/, 'a reason about no field of the form has no other place')
   assert.equal(m.focused, 'f-title')
   await m.press('Gửi đề nghị')
   await m.settle()
@@ -178,6 +178,36 @@ test('conditions that are not met are said before sending: correct them, or send
   await m.press('Vẫn gửi')
   await m.settle()
   assert.deepEqual([checks.length, sent.length, sent[0]!.body.values], [2, 1, { hoTen: 'Lê An' }])
+  m.unmount()
+})
+
+test('correcting leads to the field the reason is about, and the reason stands there until its value changes', async () => {
+  const { mount, sent } = await open('sua-dung-cho', (path) => path === '/agent/preflight' ? { ...UNMET, about: { [UNMET.rule.reasons[0]!]: 'hoTen' } } : {})
+  const m = await mount()
+  await type(m, 'hoTen', 'Lê An')
+  await m.press('Gửi đề nghị')
+  await m.settle()
+  await m.press('Sửa lại')
+  await m.settle()
+  assert.equal(m.focused, 'f-hoTen')
+  assert.doesNotMatch(m.text, /Chưa gửi: nội dung này chưa đạt/)
+  assert.match(m.text, /Đã hết hạn mức học kỳ này/)
+  await type(m, 'ma', 'KH-1')
+  assert.match(m.text, /Đã hết hạn mức học kỳ này/, 'another field changed')
+  await type(m, 'hoTen', 'Lê Bình')
+  assert.doesNotMatch(m.text, /Đã hết hạn mức/)
+  assert.equal(sent.length, 0)
+  m.unmount()
+})
+
+test('a form made from an earlier request says that its file is the old one, until it is changed', async () => {
+  const { mount, process } = await open('tep-cu')
+  process.fields = [...FIELDS, field('attachment', 'Báo giá')]
+  sendAgain(process, { id: 'pi-1', title: 'Mua 5 máy', form: { definition: process.id, fields: process.fields.map(({ id, name, type }) => ({ id, name, type })), values: { hoTen: 'Lê An', attachment: 'k/bao-gia.pdf' }, again: [] } }, parseRoute('#/de-nghi/pi-1'))
+  const m = await mount()
+  assert.match(m.text, /bao-gia\.pdf[\s\S]*Tệp của đề nghị cũ\. Đổi tệp nếu/)
+  await m.press('Xóa tệp')
+  assert.doesNotMatch(m.text, /Tệp của đề nghị cũ/)
   m.unmount()
 })
 

@@ -97,7 +97,7 @@ const path = computed(() => pathOf(selected.value ?? {}))
 // A field is the assistant's until the person changes it.
 const byAi = computed(() => Object.entries(kept.value?.byAi ?? {}).filter(([id, value]) => values.value[id] === value).map(([id]) => id))
 
-// "Hay bị trả lại vì": loaded once when the form opens; a failed load shows nothing, and nothing blocks sending.
+// "Trước đây hay bị trả lại vì": loaded once when the form opens; a failed load shows nothing, and nothing blocks sending.
 const lessons = ref<BaiHocCanhBaoResponse | null>(null)
 const warnings = computed(() => (lessons.value ? matchingWarnings(lessons.value.items, values.value, lessons.value.fields) : []))
 async function loadLessons(processId: string, key: string) {
@@ -180,10 +180,21 @@ function sendAnyway() {
   unmet.value = null
   submit()
 }
+// What the rules said about a field stays beside it until its value changes.
+const said = ref<{ id: string; value: string; reason: string }[]>([])
+const notes = computed(() => {
+  const by: Record<string, string> = {}
+  for (const s of said.value) if ((values.value[s.id] ?? '') === s.value) by[s.id] = by[s.id] ? `${by[s.id]}. ${s.reason}` : s.reason
+  return by
+})
+watch(kept, (now, was) => { if (now !== was) said.value = [] })
 function correct() {
-  unmet.value = null
-  const first = selected.value?.fields.find((f) => f.writable)
-  if (first) nextTick(() => toField(first.id))
+  const { rule, about = {} } = unmet.value!
+  const order = selected.value!.fields.map((f) => f.id)
+  said.value = rule!.reasons.filter((r) => about[r]).map((r) => ({ id: about[r]!, value: values.value[about[r]!] ?? '', reason: r })).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+  if (said.value.length === rule!.reasons.length) unmet.value = null
+  const first = said.value[0]?.id ?? selected.value!.fields.find((f) => f.writable)?.id
+  if (first) nextTick(() => toField(first))
 }
 
 const aiSaid = ref('')
@@ -341,6 +352,8 @@ function fillFrom(row: Record<string, string>) {
 }
 // Files and captures a reload could not keep, until they are added again.
 const addAgain = computed(() => selected.value?.fields.filter((f) => f.writable && kept.value?.again?.includes(f.id) && !values.value[f.id]).map((f) => f.name).join(', '))
+// The file of the request this form was made from, while nobody changed it.
+const oldFile = computed(() => !!kept.value?.from && !!values.value.attachment && kept.value.given.values.attachment === values.value.attachment)
 const typing = computed(() => !!selected.value && unfinished().includes(selected.value.key))
 function leave() {
   const back = (kept.value?.offer?.from ?? kept.value?.from)?.back
@@ -381,12 +394,6 @@ function leave() {
         <UiButton size="sm" class="mt-2" @click="newDraft(selected)">Bỏ và điền từ đầu</UiButton>
       </UiAlert>
       <UiAlert v-if="addAgain" tone="wait"><p class="wrap-anywhere">Tệp, ảnh, chữ ký và vị trí không giữ được khi tải lại trang. Bạn cần thêm lại: {{ addAgain }}.</p></UiAlert>
-      <UiAlert v-if="warnings.length" tone="wait" aria-label="Hay bị trả lại vì">
-        <p class="font-semibold">Hay bị trả lại vì:</p>
-        <ul class="list-disc pl-5">
-          <li v-for="w in warnings" :key="w.text" class="wrap-anywhere">{{ w.text }} <span class="text-steel">({{ w.count }} lần)</span></li>
-        </ul>
-      </UiAlert>
 
       <UiDisclosure v-if="config.ai" framed summary="Mô tả bằng lời để AI điền giúp">
         <div class="flex flex-col gap-2">
@@ -398,10 +405,18 @@ function leave() {
       <p role="status" class="text-small text-steel wrap-anywhere" :class="!aiSaid && 'sr-only'">{{ aiSaid }}</p>
 
       <UiPanel>
-        <div class="flex flex-col gap-5"><Fields ref="fields" :key="`${selected.id} ${round}`" v-model="values" :fields="selected.fields" :definition="selected.id" :call-api="callApi" :by-ai="byAi" @upload="upload" @leave="left">
+        <div class="flex flex-col gap-5"><Fields ref="fields" :key="`${selected.id} ${round}`" v-model="values" :fields="selected.fields" :definition="selected.id" :call-api="callApi" :by-ai="byAi" :notes="notes" :old-file="oldFile" @upload="upload" @leave="left">
           <template #after="{ field }"><RegisterMatch v-if="record && field.id === record.code" ref="match" :record="record" :definition="selected.id" :fields="selected.fields" :values="values" :call-api="callApi" @choose="fillFrom" @close="toCode" /></template>
         </Fields></div>
       </UiPanel>
+
+      <!-- Under the form: it comes and goes with what is chosen, and must not move a box somebody is about to press. -->
+      <UiAlert v-if="warnings.length" tone="wait" aria-label="Trước đây hay bị trả lại vì">
+        <p class="font-semibold">Trước đây hay bị trả lại vì:</p>
+        <ul class="list-disc pl-5">
+          <li v-for="w in warnings" :key="w.text" class="wrap-anywhere">{{ w.text }} <span class="text-steel">({{ w.count }} lần)</span></li>
+        </ul>
+      </UiAlert>
 
       <div v-if="problem || earlier || unmet" ref="notice" class="flex flex-col gap-4">
         <UiAlert v-if="problem" tone="error"><p class="max-w-prose wrap-anywhere">{{ problem }}</p></UiAlert>
@@ -432,7 +447,7 @@ function leave() {
       <UiActionBar narrow :label="`Gửi ${noun}`">
         <template #info>
           <span v-if="fields?.left" class="font-semibold text-red-deep" role="status">Còn {{ fields.left }} mục cần điền hoặc sửa.</span>
-          <span v-else-if="typing">Phần đang điền được giữ trong thẻ này.</span>
+          <span v-else-if="typing">Phần đang điền được giữ khi bạn chưa đóng trang.</span>
         </template>
         <UiButton @click="leave">Quay lại</UiButton>
         <UiButton type="submit" :form="formId" variant="primary" :disabled="!!busy" wrap>{{ subject ? 'Gửi' : `Gửi ${t('deNghi')}` }}</UiButton>

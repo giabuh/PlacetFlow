@@ -7,7 +7,7 @@ import type { ProcessCatalogField } from '../../../../server/requests/types.ts'
 import { PAST_DAY, dayWords, today } from '../../../../server/workflow/day.ts'
 import { api } from '../../core/api.ts'
 import { RUN } from '../../core/run.ts'
-import { T } from '../../core/terms.ts'
+import { t, T } from '../../core/terms.ts'
 import { inline } from '../workspace/view.ts'
 import BlockedTab from '../documents/BlockedTab.vue'
 import { useOpenFile } from '../documents/open-file.ts'
@@ -34,7 +34,9 @@ export type FormFieldView = Omit<ProcessCatalogField, 'name' | 'enumValues'> & {
 
 // task: the open task this form belongs to, so a reviser still sees the request's earlier photos and signature. byAi: the fields that
 // still hold what the assistant wrote. definition: the process whose form this is, where its suppliers are asked.
-const props = defineProps({ definition: { type: String, default: '' }, callApi: { type: Function as PropType<typeof api>, default: api }, fields: { type: Array as PropType<FormFieldView[]>, required: true }, task: { type: String, default: '' }, byAi: { type: Array as PropType<string[]>, default: () => [] } })
+const props = defineProps({ definition: { type: String, default: '' }, callApi: { type: Function as PropType<typeof api>, default: api }, fields: { type: Array as PropType<FormFieldView[]>, required: true }, task: { type: String, default: '' }, byAi: { type: Array as PropType<string[]>, default: () => [] },
+  // What was found about a field that is filled in as asked: said beside it, and stops nothing. oldFile: the attachment came with the form.
+  notes: { type: Object as PropType<Record<string, string>>, default: () => ({}) }, oldFile: Boolean })
 const values = defineModel<Record<string, string>>({ type: Object, required: true })
 const emit = defineEmits(['upload', 'leave'])
 // after: more under one field, for example what a look-up of its value found.
@@ -47,7 +49,7 @@ const setFileInput = (id: string, el: HTMLInputElement | null) => { if (el) file
 const pickFile = (id: string) => fileInputs.get(id)?.click()
 const fileName = (key: string | undefined) => (key ? key.split('/').pop() ?? key : '')
 // What the server takes (POST /api/files), said before a file is chosen and checked before it travels.
-const FILE_RULE = 'PDF, ảnh PNG hoặc JPEG, hoặc TXT, tối đa 10 MB. Tệp Word: lưu thành PDF trước.'
+const FILE_RULE = 'Một tệp PDF, ảnh PNG hoặc JPEG, hoặc TXT, tối đa 10 MB. Có nhiều tệp thì gộp thành một tệp PDF. Tệp Word: lưu thành PDF trước.'
 const refused = ref<Record<string, string>>({})
 const refuse = (id: string, why: string) => { refused.value = { ...refused.value, [id]: why } }
 function choose(event: Event, id: string) {
@@ -150,7 +152,7 @@ defineExpose({ validate, refuse, left })
 
 <template>
   <template v-for="f in writable" :key="f.id">
-  <UiField v-slot="{ attrs }" :data-field="f.id" @focusout="emit('leave', f.id)" :error="errors[f.id]" :id="`f-${f.id}`" :label="f.name" :required="mustFill(f)"
+  <UiField v-slot="{ attrs }" :data-field="f.id" @focusout="emit('leave', f.id)" :error="errors[f.id] || notes[f.id]" :id="`f-${f.id}`" :label="f.name" :required="mustFill(f)"
     :hint="hintOf(f)" :wide="f.type === 'string' || !!f.device">
     <component :is="DEVICE[f.device as DeviceKind]" v-if="DEVICE[f.device as DeviceKind]" :id="`f-${f.id}`" v-model="values[f.id]" v-bind="f.device === 'photo' || f.device === 'signature' ? { task } : {}" />
     <div v-else-if="isUnlisted(f)" class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -169,6 +171,7 @@ defineExpose({ validate, refuse, left })
         <UiButton variant="quiet" :aria-label="`Xem tệp ${fileName(values[f.id])}`" @click="view(values[f.id]!)">Xem</UiButton>
         <UiButton variant="quiet-danger" :aria-label="`Xóa tệp ${fileName(values[f.id])}`" @click="clearFile(f.id)">Xóa tệp</UiButton>
         <BlockedTab v-if="blocked?.id === values[f.id]" :url="blocked.url" />
+        <p v-if="oldFile" class="basis-full text-small text-amber">Tệp của {{ t('deNghi') }} cũ. Đổi tệp nếu số tiền hoặc nội dung đã khác.</p>
       </template>
     </div>
     <textarea v-bind="attrs" v-else-if="PROSE.has(f.id)" :id="`f-${f.id}`" v-model="values[f.id]" rows="3" :required="f.required"
