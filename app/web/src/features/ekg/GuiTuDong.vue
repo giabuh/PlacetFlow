@@ -50,7 +50,7 @@ async function save() {
         <UiAlert v-if="problem" tone="error">{{ problem }}</UiAlert>
         <template v-if="open && !open.off">
           <UiField id="dia-chi-nhan" label="Địa chỉ nhận" required><input id="dia-chi-nhan" v-model="address" :class="input" type="url" maxlength="2000" autocomplete="off" placeholder="https://phanmem.example.vn/thay-doi"></UiField>
-          <UiField id="khoa-bi-mat" label="Khóa bí mật" required hint="16 đến 200 ký tự. Không hiện lại sau khi lưu."><input id="khoa-bi-mat" v-model="secret" :class="input" type="password" maxlength="200" autocomplete="new-password"></UiField>
+          <UiField id="bi-mat-nhan" label="Khóa bí mật" required hint="16 đến 200 ký tự. Không hiện lại sau khi lưu."><input id="bi-mat-nhan" v-model="secret" :class="input" type="password" maxlength="200" autocomplete="new-password"></UiField>
         </template>
       </div>
     </UiDialog>
