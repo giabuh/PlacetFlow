@@ -27,10 +27,13 @@ const SIMILAR_TONE: Record<string, Tone> = { approved: 'good', rejected: 'bad', 
 const near = computed(() => (props.similar?.search === 'semantic' ? props.similar.items ?? [] : []))
 const groups = computed(() => groupFactors(props.rest))
 const long = (value: unknown) => String(value).length > 60
+// The figures were read when the system checked the case, which it does again after each approval; the budget among the points is that of now.
+const asOf = computed(() => `Số liệu lúc hệ thống kiểm tra ${props.noun} này, ${props.impact?.budget ? 'chưa gồm các khoản duyệt sau đó' : 'từ đó có thể đã thay đổi'}.`)
 </script>
 
 <template>
   <UiPanel v-if="linked.length" title="Dữ liệu đối chiếu">
+    <p v-if="linked.some((c) => c.found)" id="so-lieu-luc" class="mb-2 text-small text-fog">{{ asOf }}</p>
     <div v-for="c in linked" :id="`doi-chieu-${c.name}`" :key="c.name">
       <UiDisclosure v-if="c.found && c.fields?.length" :summary="`${c.source} · ${c.department}`">
         <dl class="grid grid-cols-2 gap-x-3 gap-y-2">
