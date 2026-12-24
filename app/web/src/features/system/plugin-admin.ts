@@ -5,8 +5,6 @@ import type { Tone } from '../../ui/status.ts'
 import { t } from '../../core/terms.ts'
 
 export type InstallState = 'invalid' | 'new' | 'upgrade' | 'major-blocked'
-// Where an extension is added from.
-export type AddFrom = { mode: 'catalog'; entry: CatalogListedEntry } | { mode: 'url' } | { mode: 'file' }
 export type InstallOutcome = 'secret' | 'no-secret' | 'upgrade'
 
 const names = (list: Array<{ id: string; label?: string }> | null | undefined): string => (list ?? []).map((x) => x.label || x.id).join(', ')
