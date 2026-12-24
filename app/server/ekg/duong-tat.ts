@@ -436,7 +436,7 @@ const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?
   { khi: (t) => co(t, 'chat', 'mattermost', 'nhan tin', 'phong chat'), trang: ['apps'],
     text: `Trong phòng chat của đơn vị (mở từ menu có tên bạn):${dong(['Gõ @placetflow kèm câu hỏi: cả phòng thấy câu trả lời', 'Gõ /hoi kèm câu hỏi: chỉ mình bạn thấy', 'Gõ /tro-giup để xem các lệnh'], '')}` },
   { khi: (t) => co(t, 'dinh kem', 'bao gia', 'tep', 'file', 'hoa don'), trang: ['catalog', 'tasks'],
-    text: `Để đính kèm tệp (báo giá, hóa đơn):${dong(['Khi tạo đề nghị: ở mục đính kèm của biểu mẫu, chọn tệp hoặc kéo thả vào', 'Khi bị trả lại để bổ sung: mở việc “Bổ sung” ở Việc cần làm, thêm tệp rồi Gửi lại'], '')}` },
+    text: `Để đính kèm tệp (báo giá, hóa đơn):${dong(['Khi tạo đề nghị: ở mục đính kèm của biểu mẫu, chọn tệp hoặc kéo thả vào', 'Khi bị trả lại để bổ sung: mở đề nghị đó, thêm tệp rồi bấm Gửi bổ sung'], '')}` },
 ]
 
 export function huongDan(question: string, roles: string[] = []): { text: string; trang: TrangLink[] } | null {
