@@ -360,7 +360,7 @@ const reviewer = computed(() => canReview(roles, roleCatalog.value))
 const uploads = ref(false) // the person may put files of a unit in (DuLieuPhong.vue asks)
 const createsRegisters = computed(() => roles.includes('quan-tri-quy-trinh') || !!lienThong.value.taoSo) // the head of a unit too
 // Who opens a new kind of request for this person, as the assistant says it (hoiAi of server/ekg/duong-tat.ts); the administrator does it.
-const contact = computed(() => roles.includes('quan-tri-quy-trinh') || !lienThong.loaded && !lienThong.failed ? undefined : lienThong.value.taoSo ? 'Quản trị quy trình' : `trưởng ${t('donVi')} của bạn`)
+const contact = computed(() => roles.includes('quan-tri-quy-trinh') || !lienThong.loaded && !lienThong.failed ? undefined : lienThong.value.taoSo ? `Quản trị ${t('quyTrinh')}` : `trưởng ${t('donVi')} của bạn`)
 const hasRegisters = ref(roles.includes('quan-tri-quy-trinh'))
 const registersKnown = ref(hasRegisters.value)
 const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value || createsRegisters.value, reviewer: reviewer.value, mcp: portal.value.some((a) => a.id === 'mcp'), taskCount: forMe(tasks.news ?? tasks.value).length + dues.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat, thietBi: devices.value }))
