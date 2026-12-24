@@ -7,8 +7,8 @@
 import { computed, nextTick, ref, watch, type PropType } from 'vue'
 import type { ColumnShape, PhieuView } from '../../../../server/ekg/types.ts'
 import { t, T } from '../../core/terms.ts'
-import { KIND_TITLE, shapeText } from './lien-thong.ts'
-import { changeLines, rowOf } from './phieu.ts'
+import { KEY } from './ban-do.ts'
+import { changeLines, KIND_TITLE, shapeText } from './lien-thong.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -65,11 +65,11 @@ const fix = computed(() => {
 const ticket = computed(() => props.proposal?.phieu)
 const why = computed(() => (ticket.value?.lyDo?.loai === 'ho-so'
   ? `Từ ${t('hoSo')} đã duyệt “${ticket.value.lyDo.tieuDe}”${ticket.value.lyDo.nguoiDuyet ? `, duyệt bởi ${ticket.value.lyDo.nguoiDuyet}` : ''}.`
-  : `Từ chỗ dữ liệu lệch: ${ticket.value?.lyDo?.tieuDe ?? ''}${ticket.value?.lyDo?.goc ? `, phòng gốc là ${ticket.value.lyDo.goc.phongBan}` : ''}.`))
+  : `Vì hai phòng ghi khác nhau${ticket.value?.lyDo?.goc ? `; ${ticket.value.lyDo.goc.phongBan} được tin về giá trị này` : ''}.`))
 const ASKS: Record<string, string> = {
-  confirmTicket: 'Chọn “Đồng ý thay đổi” để thay đổi đi theo mức kết nối của nguồn, hoặc “Không đồng ý” kèm lý do.',
-  applyFile: 'Sửa trong tệp, tải bản mới lên trang Liên thông, rồi xác nhận. Phiếu tự đóng khi lần đọc sau thấy giá trị mới.',
-  applyOwn: 'Sửa trong phần mềm của phòng rồi xác nhận. Phiếu tự đóng khi lần đọc sau thấy giá trị mới.',
+  confirmTicket: 'Chọn “Đồng ý thay đổi” để dữ liệu của phòng được sửa, hoặc “Không đồng ý” kèm lý do.',
+  applyFile: 'Sửa trong tệp, tải bản mới ở Dữ liệu của phòng, rồi xác nhận. Yêu cầu tự đóng khi thấy giá trị mới.',
+  applyOwn: 'Sửa trong phần mềm của phòng rồi xác nhận. Yêu cầu tự đóng khi thấy giá trị mới.',
 }
 const said = ref<HTMLElement | null>(null)
 watch(() => props.missing, async (now) => { if (!now) return; await nextTick(); said.value?.scrollIntoView?.({ block: 'center' }) })
@@ -84,17 +84,17 @@ watch(() => props.missing, async (now) => { if (!now) return; await nextTick(); 
       <UiAlert v-if="proposal.lanTruoc" tone="wait">{{ proposal.lanTruoc }}</UiAlert>
 
       <template v-if="proposal.loai === 'nguon'">
-        <p class="wrap-anywhere">{{ proposal.nhan }} ({{ proposal.view }}) của {{ proposal.phong_ban }}: mỗi dòng là một {{ proposal.kindLabel }}; {{ t('donVi') }} sở hữu: {{ proposal.unitName }}.</p>
+        <p class="wrap-anywhere">{{ proposal.nhan }} của {{ proposal.phong_ban }}: mỗi dòng là một {{ proposal.kindLabel?.toLowerCase() }}. {{ proposal.unitName }} giữ dữ liệu này.</p>
         <table class="w-full text-small">
-          <thead><tr class="border-b border-ash"><th scope="col" :class="head">Cột</th><th scope="col" :class="head">Nghĩa</th><th scope="col" :class="head">Dạng giá trị</th></tr></thead>
+          <thead><tr class="border-b border-ash"><th scope="col" :class="head">Cột</th><th scope="col" :class="head">Ghi gì</th><th scope="col" :class="head">Dạng giá trị</th></tr></thead>
           <tbody>
             <tr v-for="m in proposal.mapping" :key="m.column" class="border-b border-ash">
-              <td :class="cell"><span class="block font-medium">{{ m.label }}</span><span class="block text-micro text-fog wrap-anywhere">{{ m.column }}</span></td>
+              <td :class="cell"><span class="block font-medium">{{ m.label }}</span></td>
               <td :class="cell">
                 <span>{{ m.conceptLabel ?? 'Không dùng' }}</span>
                 <span class="mt-1 flex flex-wrap gap-1.5">
-                  <UiBadge v-if="m.key" tone="current">Khóa</UiBadge>
-                  <UiBadge v-if="m.master" tone="good">Gốc</UiBadge>
+                  <UiBadge v-if="m.key" tone="current">Để nhận ra từng dòng</UiBadge>
+                  <UiBadge v-if="m.master" tone="good">Được tin khi ghi khác nhau</UiBadge>
                 </span>
               </td>
               <td :class="cell" class="text-steel">{{ shapeText(m.shape) }}</td>
@@ -123,8 +123,8 @@ watch(() => props.missing, async (now) => { if (!now) return; await nextTick(); 
 
       <template v-else-if="proposal.loai === 'xung-dot'">
         <p class="wrap-anywhere">{{ proposal.conceptLabel }} của {{ proposal.entityLabel }} không giống nhau giữa các {{ t('phongBan') }}.
-          <template v-if="proposal.master">Chọn “Sửa theo giá trị đúng” để sửa thành giá trị của phòng gốc ({{ proposal.master.department }}), hoặc “Phòng tôi đúng” kèm lý do.</template>
-          <template v-else>Chọn giá trị đúng bên dưới rồi “Sửa theo giá trị đúng”; mỗi bản ghi khác giá trị đó thành một phiếu cho {{ t('phongBan') }} chủ nguồn xác nhận.</template>
+          <template v-if="proposal.master">Chọn “Sửa theo giá trị đúng” để sửa thành giá trị của {{ proposal.master.department }}, hoặc “Phòng tôi đúng” kèm lý do.</template>
+          <template v-else>Chọn giá trị đúng bên dưới rồi “Sửa theo giá trị đúng”; {{ t('phongBan') }} nào ghi khác sẽ nhận một yêu cầu sửa.</template>
         </p>
         <p v-if="fix" class="font-medium">Sẽ sửa: <span class="whitespace-nowrap">{{ fix.from }}</span> <span class="whitespace-nowrap">→ {{ fix.to }}</span> ({{ fix.department }})</p>
         <div class="overflow-x-auto">
@@ -132,11 +132,11 @@ watch(() => props.missing, async (now) => { if (!now) return; await nextTick(); 
             <thead><tr class="border-b border-ash"><th scope="col" :class="head">{{ T('phongBan') }}</th><th scope="col" :class="head">Mã</th><th scope="col" :class="head">{{ proposal.conceptLabel }}</th></tr></thead>
             <tbody>
               <tr v-for="m in proposal.members" :key="`${m.view}:${m.id}`" class="border-b border-ash">
-                <td :class="cell">{{ m.department }} <UiBadge v-if="m.master" tone="good">Gốc</UiBadge></td>
+                <td :class="cell">{{ m.department }} <UiBadge v-if="m.master" tone="good">Được tin</UiBadge></td>
                 <td :class="cell" class="whitespace-nowrap">{{ m.id }}</td>
                 <td :class="cell">
                   <span class="block font-medium whitespace-nowrap">{{ m.value }}</span>
-                  <span v-if="proposal.master && proposal.deviating?.view === m.view" class="block text-micro text-red">Lệch so với gốc</span>
+                  <span v-if="proposal.master && proposal.deviating?.view === m.view" class="block text-micro text-red">Khác giá trị được tin</span>
                 </td>
               </tr>
             </tbody>
@@ -153,7 +153,7 @@ watch(() => props.missing, async (now) => { if (!now) return; await nextTick(); 
       </template>
 
       <template v-else-if="proposal.loai === 'phieu' && ticket">
-        <p class="wrap-anywhere">{{ ticket.ma }} · {{ ticket.nguon }} của {{ ticket.phongBan }}: {{ ticket.thaoTac === 'sua' ? 'sửa' : 'thêm' }} dòng {{ rowOf(ticket) }}</p>
+        <p class="wrap-anywhere">{{ ticket.ma }} · {{ ticket.nguon }} của {{ ticket.phongBan }}: {{ ticket.thaoTac === 'sua' ? 'sửa' : 'thêm' }} dòng {{ ticket[KEY].nhan || ticket[KEY].cot }} = {{ ticket[KEY].giaTri }}</p>
         <ul class="flex flex-col gap-1 rounded-button border border-ash bg-paper-soft px-3.5 py-2.5">
           <li v-for="(line, i) in changeLines(ticket)" :key="i" class="font-medium wrap-anywhere">{{ line }}</li>
         </ul>

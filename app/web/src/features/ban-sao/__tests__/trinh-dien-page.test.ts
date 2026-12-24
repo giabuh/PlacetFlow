@@ -22,7 +22,7 @@ test('the route and the shell-less branch', () => {
   assert.equal(parseRoute('#/trinh-dien').name, 'trinhDien')
   const app = readFileSync(new URL('../../../App.vue', import.meta.url), 'utf8')
   assert.ok(app.indexOf("route.name === 'trinhDien' && allowed") < app.indexOf('<AppShell'))
-  assert.ok(app.includes("['banSao', 'xemTep', 'trinhDien', 'quyChe'].includes"))
+  assert.ok(app.includes("['banSao', 'mucToChuc', 'xemTep', 'trinhDien', 'quyChe'].includes"))
 })
 
 test('the page aborts its stream on unmount', () => {

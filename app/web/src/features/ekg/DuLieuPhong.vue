@@ -1,154 +1,215 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- "Dữ liệu của phòng tôi" (Liên thông mức 1): the files a unit's head or the person they named answers for, as
-     GET /api/lien-thong/cua-toi gives them. Each file is one row (name, age, state, buttons); its upload history, who uploads
-     and the template sit in a "Chi tiết" disclosure. The head registers a file here with the form the administrator uses,
-     the AI proposing the columns' meaning. -->
+<!-- Dữ liệu của phòng: what waits for this person first, then the files and sources of their unit, then what others are putting right. Values
+     that differ and change tickets are one list (viec.ts). ?phieu= and ?xung-dot= land on one of its rows; ?muc=xac-nhan on the first part. -->
 <script setup lang="ts">
-import { ref, computed, inject, onMounted, watch, nextTick } from 'vue'
-import type { LienThongCuaToiResponse } from '../../../../server/ekg/types.ts'
+import { computed, inject, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import type { LienThongCuaToiResponse, LienThongPhieuResponse, PhieuSourceGroup } from '../../../../server/ekg/types.ts'
 import { api } from '../../core/api.ts'
-import { RUN, ROUTE } from '../../core/run.ts'
-import { date, number } from '../../core/format.ts'
+import { ago, dateTime, number } from '../../core/format.ts'
+import { routeOf } from '../../core/router.ts'
+import { NAVIGATE, RELOAD, ROUTE } from '../../core/run.ts'
+import { showTarget } from '../../core/target.ts'
+import { t } from '../../core/terms.ts'
 import { toast } from '../../ui/toast.ts'
-import { t, T } from '../../core/terms.ts'
-import { stateOf, age, changeText } from './tep.ts'
-import ThaTep from './ThaTep.vue'
-import DangKyNguon from './DangKyNguon.vue'
-import UiPanel from '../../ui/UiPanel.vue'
-import UiButton from '../../ui/UiButton.vue'
-import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
+import UiBadge from '../../ui/UiBadge.vue'
+import UiButton from '../../ui/UiButton.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
+import UiEmpty from '../../ui/UiEmpty.vue'
+import UiField from '../../ui/UiField.vue'
+import UiFilterTabs from '../../ui/UiFilterTabs.vue'
+import UiMenu from '../../ui/UiMenu.vue'
+import UiPanel from '../../ui/UiPanel.vue'
+import UiRow from '../../ui/UiRow.vue'
 import UiSelect from '../../ui/UiSelect.vue'
-import UiInfo from '../../ui/UiInfo.vue'
+import UiSheet from '../../ui/UiSheet.vue'
+import type { BanDoMapData } from './ban-do.ts'
+import SuaLech from './SuaLech.vue'
+import { age, changeText } from './tep.ts'
+import { actorOf, differing, foundLine, HISTORY, tail, viecOf, type OpenItem, type Proposal, type Viec } from './viec.ts'
 
-type MineSource = LienThongCuaToiResponse['nguon'][number]
-
-defineProps({ busy: String })
-const emit = defineEmits(['loaded'])
-const run = inject(RUN)!
+type Mine = LienThongCuaToiResponse['nguon'][number]
+const props = withDefaults(defineProps<{ quanTri?: boolean; banDo?: boolean }>(), { banDo: true })
+const emit = defineEmits<{ uploads: [can: boolean] }>()
+const navigate = inject(NAVIGATE)!
 const route = inject(ROUTE, null)
 
 const mine = ref<LienThongCuaToiResponse | null>(null)
-const error = ref('')
-const upload = ref<{ nguon: MineSource | null } | null>(null) // { nguon } or { nguon: null } for a new source
-const registering = ref<MineSource | null>(null)
-const opened = ref<string[]>([]) // slugs of the rows whose "Chi tiết" is open
-const toggle = (slug: string) => { opened.value = opened.value.includes(slug) ? opened.value.filter((x) => x !== slug) : [...opened.value, slug] }
-
-const load = () => run('Đang tải…', async () => {
-  error.value = ''
-  try {
-    mine.value = await api<LienThongCuaToiResponse>('/lien-thong/cua-toi')
-    emit('loaded', mine.value)
-  } catch (e) {
-    error.value = (e as Error).message || 'Chưa tải được dữ liệu của phòng.'
-  }
-})
-
-// A bulletin card opens here with ?muc=cua-toi&nguon=<slug>: scroll to that source and offer its new version. The page can
-// stay mounted while the query changes (or sit on a hidden tab until it does), so this runs on mount and on every change.
-const target = computed(() => (route?.value.query.muc === 'cua-toi' ? String(route.value.query.nguon ?? '') : null))
-async function land() {
-  const slug = target.value
-  if (slug === null || !mine.value) return
-  await nextTick()
-  document.getElementById(slug ? `nguon-${slug}` : 'du-lieu-phong')?.scrollIntoView({ block: 'start' })
-  const n = mine.value.nguon.find((x) => x.slug === slug)
-  if (n && n.dangKy !== 'chua-dang-ky') upload.value = { nguon: n }
+const map = ref<BanDoMapData | null>(null)
+const groups = ref<PhieuSourceGroup[] | null>(null)
+const failed = ref<string[]>([])
+const loading = ref(false)
+const proposals = reactive<Record<string, Proposal | null>>({})
+let turn = 0
+async function load() {
+  const at = ++turn
+  loading.value = true
+  // Each part stands on its own: one that fails says so and leaves the others.
+  const why: string[] = []
+  const read = <T,>(path: string, name: string) => api<T>(path).catch((e: Error) => { why.push(`Chưa tải được ${name}: ${e.message}`); return null })
+  const [m, b, p] = await Promise.all([read<LienThongCuaToiResponse>('/lien-thong/cua-toi', 'các tệp của phòng'),
+    props.banDo ? read<BanDoMapData>('/lien-thong/ban-do', 'những chỗ ghi khác nhau') : null, props.banDo ? read<LienThongPhieuResponse>('/lien-thong/phieu', 'các yêu cầu sửa') : null])
+  if (at !== turn) return
+  if (m) mine.value = m
+  if (b) map.value = b
+  if (p) groups.value = p.nguon
+  failed.value = why
+  loading.value = false
+  emit('uploads', !!mine.value?.donVi.length)
+  // The two values themselves are read only for what this person decides, a screenful of them.
+  await Promise.all(viec.value.filter((v) => v.kind === 'xung-dot' && v.viecId && !(v.viecId in proposals)).slice(0, 10)
+    .map(async (v) => { proposals[v.viecId!] = await api<Proposal>(`/tasks/${encodeURIComponent(v.viecId!)}/lien-thong`).catch(() => null) }))
 }
-onMounted(async () => { await load(); await land() })
-watch(target, land)
 
-const staffOf = (unit: string) => (mine.value?.nhanSu ?? []).filter((s) => s.donVi === unit).map((s) => ({ value: s.ma, label: s.ten }))
-const ownerOptions = (n: MineSource) => [{ value: '', label: 'Chỉ trưởng phòng', disabled: true }, ...staffOf(n.donVi)]
-const setOwner = (n: MineSource, username: string) => run('Đang lưu…', async () => {
-  try {
-    await api(`/lien-thong/tep/${encodeURIComponent(n.slug)}/phu-trach`, { method: 'PUT', body: { username } })
-  } catch (e) {
-    toast({ title: (e as Error).message, tone: 'bad' })
-    return
-  }
-  toast({ title: `Đã giao ${staffOf(n.donVi).find((s) => s.value === username)?.label ?? username} phụ trách ${n.ten}` })
+const viec = computed(() => viecOf((map.value?.open ?? []) as OpenItem[], map.value?.sources ?? [], groups.value ?? []))
+const waiting = computed(() => viec.value.filter((v) => v.group === 'ban').map((v) => ({ ...v, differ: v.viecId ? differing(proposals[v.viecId]) : null })))
+const ALL = 20
+const filter = ref<'cho' | 'xong'>('cho')
+const rest = computed(() => viec.value.filter((v) => v.group === filter.value))
+const many = ref(false)
+watch(filter, () => { many.value = false })
+const count = (group: string) => viec.value.filter((v) => v.group === group).length
+
+// The sources of the units this person answers for; who answers for none (leaders, the administrator) sees every one.
+const sources = computed(() => {
+  const files = new Map((mine.value?.nguon ?? []).map((n) => [n.view, n]))
+  const kept = (map.value?.sources ?? []).filter((s) => props.quanTri || !mine.value?.donVi.length || files.has(s.view) || groups.value?.find((g) => g.view === s.view)?.laChu)
+  const rows = kept.map((s) => ({ view: s.view, name: s.label, unit: s.department, rows: s.records, file: files.get(s.view), group: groups.value?.find((g) => g.view === s.view), tep: !!s.tep }))
+  const shown = new Set(rows.map((r) => r.view))
+  return [...[...files.values()].filter((n) => !shown.has(n.view)).map((n) => ({ view: n.view, name: n.ten, unit: n.phongBan, rows: n.soDong ?? 0, file: n as Mine | undefined, group: undefined as PhieuSourceGroup | undefined, tep: true })), ...rows]
+})
+type Source = (typeof sources.value)[number]
+const single = computed(() => new Set(sources.value.map((s) => s.unit)).size <= 1)
+const way = (s: Source) => (s.tep ? 'Tải tệp' : s.group?.muc === 'ghi' ? 'Tự cập nhật hai chiều' : 'Tự cập nhật')
+const metaOf = (s: Source) => [!single.value && s.unit, `${number(s.rows, 0)} dòng`, s.file?.docLuc ? `cập nhật ${ago(s.file.docLuc)}` : way(s)].filter(Boolean).join(' · ')
+
+const sheet = ref<{ what: 'nguoi' | 'lich-su'; file: Mine } | null>(null)
+const menuOf = (s: Source) => [
+  ...s.file?.laTruong ? [{ id: 'nguoi', label: 'Người tải bản mới' }] : [],
+  ...s.file ? [{ id: 'mau', label: 'Tải tệp mẫu' }, { id: 'lich-su', label: 'Các lần đã tải' }] : [],
+  ...s.group?.laChu ? [{ id: 'ap-ngay', label: s.group.apNgay ? `Hỏi lại với mỗi ${t('hoSo')} đã duyệt` : `Không cần hỏi lại với ${t('hoSo')} đã duyệt` }] : [],
+]
+const sending = ref(false)
+async function act(fn: () => Promise<unknown>, done?: string) {
+  if (sending.value) return
+  sending.value = true
+  try { await fn(); if (done) toast({ title: done }) } catch (e) { toast({ title: (e as Error).message, tone: 'bad' }) } finally { sending.value = false }
+}
+function choose(s: Source, what: string) {
+  if (what === 'nguoi' || what === 'lich-su') { person.value = s.file!.phuTrach ?? ''; sheet.value = { what, file: s.file! }; return }
+  if (what === 'mau') return act(async () => {
+    const url = URL.createObjectURL(await api<Blob>(`/lien-thong/tep/${encodeURIComponent(s.file!.slug)}/mau`, { raw: true }))
+    Object.assign(document.createElement('a'), { href: url, download: `${s.name}.csv` }).click()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  })
+  const on = !s.group!.apNgay
+  return act(async () => { await api(`/lien-thong/nguon/${encodeURIComponent(s.view)}/ap-ngay`, { method: 'PUT', body: { apNgay: on } }); await load() },
+    on ? `Thay đổi từ ${t('hoSo')} đã duyệt vào ${s.name} mà không hỏi lại` : `Mỗi thay đổi của ${s.name} sẽ hỏi lại bạn`)
+}
+const person = ref('')
+const staff = computed(() => [{ value: '', label: 'Chọn một người', disabled: true }, ...(mine.value?.nhanSu ?? []).filter((x) => x.donVi === sheet.value?.file.donVi).map((x) => ({ value: x.ma, label: x.ten }))])
+const savePerson = () => act(async () => {
+  await api(`/lien-thong/tep/${encodeURIComponent(sheet.value!.file.slug)}/phu-trach`, { method: 'PUT', body: { username: person.value } })
+  sheet.value = null
   await load()
-})
+}, `Đã giao cho ${staff.value.find((x) => x.value === person.value)?.label ?? person.value}`)
 
-const template = (n: MineSource) => run('Đang tải tệp mẫu…', async () => {
-  const blob = await api<Blob>(`/lien-thong/tep/${encodeURIComponent(n.slug)}/mau`, { raw: true })
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${n.ten}.csv` })
-  a.click()
-  URL.revokeObjectURL(a.href)
-})
+const fixing = ref<{ id: string; what: NonNullable<ReturnType<typeof differing>>; follow: boolean } | null>(null)
+const task = (v: Viec) => routeOf('task', { id: v.viecId! })
 
-// The registration form of the administrator, given only this source, the units this person heads and the meanings.
-const registry = computed(() => registering.value! && {
-  sources: [], links: [], concepts: mine.value!.concepts,
-  candidates: [{ view: registering.value!.view, nhan: registering.value!.ten, phong_ban: registering.value!.phongBan, ca_nhan: false, columns: registering.value!.columns }],
-  units: mine.value!.donVi.map((u) => ({ ...u, coTruong: true })),
-})
-const done = async () => { upload.value = null; registering.value = null; await load() }
-const heads = computed(() => (mine.value?.donVi ?? []).length > 0)
+const wanted = computed(() => { const q = route?.value.query ?? {}; return q.phieu ? `phieu-${q.phieu}` : q['xung-dot'] ? `xung-dot-${q['xung-dot']}` : q.muc === 'xac-nhan' ? 'can-xu-ly' : '' })
+async function land() {
+  if (!wanted.value) return
+  const row = viec.value.find((v) => v.id === wanted.value || `xung-dot-${v.item}` === wanted.value)
+  if (row && row.group !== 'ban') { filter.value = row.group; await nextTick(); many.value = true }
+  await nextTick()
+  showTarget(row?.id ?? wanted.value)
+}
+// The row is gone, and the button that had the focus with it.
+const list = ref<HTMLElement | null>(null)
+const done = async () => { fixing.value = null; await load(); await nextTick(); list.value?.focus?.({ preventScroll: true }) }
+onMounted(async () => { await load(); await land() })
+watch(wanted, land)
+const reload = inject(RELOAD, undefined)
+if (reload) watch(reload, load)
 </script>
 
 <template>
-  <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
-  <UiPanel v-else-if="mine && (mine.nguon.length || heads)" id="du-lieu-phong" title="Dữ liệu của phòng tôi">
-    <template #actions>
-      <UiInfo id="info-du-lieu-phong" down :lines="[
-        `Dữ liệu ${t('phongBan')} bạn đưa vào. ${T('donVi')} vẫn là chủ dữ liệu; ${t('nguoiDuyet')} chỉ đọc khi đã đăng ký.`,
-        'Thả tệp CSV xuất từ Excel; PlacetFlow vẫn chạy đủ khi chưa có nguồn nào.']" />
-      <UiButton v-if="heads" variant="primary" :disabled="!!busy || !!upload" @click="upload = { nguon: null }">Tải tệp lên</UiButton>
-    </template>
-    <div class="flex flex-col gap-3">
-      <ThaTep v-if="upload" :nguon="upload.nguon" :don-vi="mine.donVi" :busy="busy" @xong="done" @huy="upload = null" />
-      <DangKyNguon v-if="registering" only-form :registry="registry" :start="{ view: registering.view, don_vi: registering.donVi }" :busy="busy"
-        @changed="done" @huy="registering = null" />
+  <div ref="list" tabindex="-1" class="flex flex-col gap-5 focus:outline-none">
+    <UiAlert v-for="why in failed" :key="why" tone="error">{{ why }}<template #action><UiButton size="sm" :disabled="loading" @click="load">Thử lại</UiButton></template></UiAlert>
+    <p v-if="loading && !mine && !map" role="status" class="text-steel">Đang tải…</p>
 
-      <p v-if="!mine.nguon.length" class="text-body text-steel">Chưa có tệp nào.</p>
-      <ul v-else class="flex flex-col divide-y divide-ash">
-        <li v-for="n in mine.nguon" :id="`nguon-${n.slug}`" :key="n.slug" class="flex scroll-mt-4 flex-col gap-3 py-3 first:pt-0 last:pb-0">
-          <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <div class="min-w-0">
-              <p class="flex flex-wrap items-center gap-2 font-semibold text-ink wrap-anywhere">
-                {{ n.ten }}
-                <UiBadge v-if="n.dangKy !== 'hoat-dong'" :tone="stateOf(n.dangKy).tone">{{ stateOf(n.dangKy).label }}</UiBadge>
-              </p>
-              <p class="text-small text-steel">{{ n.phongBan }} · {{ number(n.soDong ?? 0, 0) }} dòng</p>
-              <p class="text-small" :class="age(n.docLuc).stale ? 'font-semibold text-red' : 'text-steel'">
-                Tính đến {{ date(n.docLuc) }}<template v-if="age(n.docLuc).stale"> · {{ age(n.docLuc).days }} ngày</template>
-              </p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <UiButton v-if="n.laTruong && n.dangKy === 'chua-dang-ky'" variant="secondary" :disabled="!!busy || !!registering" @click="registering = n">Đăng ký</UiButton>
-              <UiButton variant="secondary" :disabled="!!busy || !!upload" @click="upload = { nguon: n }">Tải bản mới</UiButton>
-              <UiButton variant="quiet" :aria-expanded="opened.includes(n.slug)" :aria-controls="`nguon-chi-tiet-${n.slug}`" @click="toggle(n.slug)">Chi tiết</UiButton>
-            </div>
-          </div>
-
-          <div v-if="opened.includes(n.slug)" :id="`nguon-chi-tiet-${n.slug}`" class="flex flex-col gap-3 rounded-card bg-paper p-3">
-            <ol v-if="n.banGanDay.length" class="flex items-start overflow-x-auto pb-1" aria-label="Các lần tải gần nhất">
-              <li v-for="(b, i) in [...n.banGanDay].reverse()" :key="b.so" class="flex min-w-24 flex-1 flex-col items-center gap-1 text-center">
-                <span class="flex w-full items-center" aria-hidden="true">
-                  <span class="h-0.5 flex-1" :class="i ? 'bg-smoke' : 'bg-transparent'" />
-                  <span class="size-3 rounded-pill border-2" :class="i === n.banGanDay.length - 1 ? 'border-blue bg-blue' : 'border-smoke bg-canvas'" />
-                  <span class="h-0.5 flex-1" :class="i < n.banGanDay.length - 1 ? 'bg-smoke' : 'bg-transparent'" />
-                </span>
-                <span class="text-micro font-semibold">Bản {{ b.so }} · {{ date(b.tai_luc) }}</span>
-                <span class="text-micro text-steel">{{ b.tai_boi }}</span>
-                <span class="text-micro text-fog">{{ changeText(b) }}</span>
-              </li>
-            </ol>
-            <div class="flex flex-wrap items-center gap-2 text-small">
-              <span class="text-steel">Người tải bản mới:</span>
-              <UiSelect v-if="n.laTruong" class="min-w-48" :model-value="n.phuTrach ?? ''" :options="ownerOptions(n)" :disabled="!!busy"
-                :aria-label="`Người phụ trách ${n.ten}`" @update:model-value="(v) => setOwner(n, v)" />
-              <span v-else class="font-medium">bạn</span>
-            </div>
-            <div>
-              <UiButton variant="quiet" :disabled="!!busy" @click="template(n)">Tải tệp mẫu</UiButton>
-            </div>
-          </div>
-        </li>
+    <UiPanel v-if="waiting.length" id="can-xu-ly" flush :title="`Cần bạn xử lý (${waiting.length})`">
+      <ul class="divide-y divide-ash">
+        <UiRow v-for="v in waiting" :id="v.id" :key="v.id" :title="v.differ?.title ?? v.title" :meta="v.meta" class="scroll-mt-below-topbar">
+          <template #status><UiBadge :tone="v.state.tone">{{ v.state.label }}</UiBadge></template>
+          <p v-if="v.differ" class="mt-1 wrap-anywhere">Phòng bạn ghi <b class="font-semibold">{{ v.differ.ours }}</b>, {{ v.differ.other }} ghi <b class="font-semibold">{{ v.differ.theirs }}</b>.</p>
+          <p v-for="l in v.lines" :key="l" class="mt-1 font-medium wrap-anywhere">{{ l }}</p>
+          <p v-if="v.note" class="mt-1 text-small text-steel wrap-anywhere">{{ v.note }}</p>
+          <template #action>
+            <template v-if="v.differ">
+              <UiButton @click="fixing = { id: v.viecId!, what: v.differ, follow: false }">Phòng tôi đúng</UiButton>
+              <UiButton @click="fixing = { id: v.viecId!, what: v.differ, follow: true }">Sửa theo {{ tail(v.differ.theirs) }}</UiButton>
+            </template>
+            <UiButton v-else-if="v.upload" :href="routeOf('napTep', {}, { nguon: v.upload })">Tải bản mới</UiButton>
+            <UiButton v-else :href="task(v)" :aria-label="`Xử lý: ${v.title}`">Xử lý</UiButton>
+          </template>
+        </UiRow>
       </ul>
-    </div>
-  </UiPanel>
+    </UiPanel>
+
+    <UiPanel v-if="mine || map" id="nguon-du-lieu" flush title="Tệp và nguồn dữ liệu">
+      <UiEmpty v-if="!sources.length" icon="table" title="Chưa có dữ liệu nào" :text="mine?.donVi.length ? `Tải tệp Excel của phòng lên để ${t('nguoiDuyet')} có số liệu khi xét ${t('hoSo')}.` : `Trưởng ${t('donVi')} tải tệp lên thì dữ liệu hiện ở đây.`" />
+      <ul v-else class="divide-y divide-ash">
+        <UiRow v-for="s in sources" :id="s.file ? `nguon-${s.file.slug}` : undefined" :key="s.view" :title="s.name" :meta="metaOf(s)">
+          <template v-if="s.file && (s.file.dangKy !== 'hoat-dong' || age(s.file.docLuc).stale)" #status>
+            <UiBadge v-if="s.file.dangKy === 'chua-dang-ky'" tone="wait">Chưa dùng được</UiBadge>
+            <UiBadge v-else-if="s.file.dangKy !== 'hoat-dong'" tone="current">Chờ trưởng phòng xác nhận</UiBadge>
+            <UiBadge v-else tone="wait">Đã cũ</UiBadge>
+          </template>
+          <template v-if="s.file || menuOf(s).length" #action>
+            <UiButton v-if="s.file?.dangKy === 'chua-dang-ky' && s.file.laTruong" :href="routeOf('napTep', {}, { nguon: s.file.slug })" :aria-label="`Làm nốt ${s.name}`">Làm nốt</UiButton>
+            <UiButton v-else-if="s.file && s.file.dangKy !== 'chua-dang-ky'" :href="routeOf('napTep', {}, { nguon: s.file.slug })" :aria-label="`Tải bản mới của ${s.name}`">Tải bản mới</UiButton>
+            <UiMenu v-if="menuOf(s).length" :label="`Thao tác khác với ${s.name}`" :items="menuOf(s)" :disabled="sending" @pick="(id) => choose(s, id)" />
+          </template>
+        </UiRow>
+      </ul>
+    </UiPanel>
+
+    <UiPanel v-if="count('cho') + count('xong')" id="yeu-cau-sua" flush title="Các yêu cầu sửa dữ liệu">
+      <div class="px-4.5 py-3"><UiFilterTabs id="loc-yeu-cau" v-model="filter" label="Lọc yêu cầu" :items="[{ id: 'cho', label: 'Đang chờ', count: count('cho') }, { id: 'xong', label: 'Đã xong', count: count('xong') }]" /></div>
+      <p v-if="!rest.length" class="border-t border-ash px-4.5 py-6 text-fog">{{ filter === 'cho' ? 'Không có yêu cầu nào đang chờ.' : 'Chưa có yêu cầu nào xong.' }}</p>
+      <ul v-else class="divide-y divide-ash border-t border-ash">
+        <UiRow v-for="v in many ? rest : rest.slice(0, ALL)" :id="v.id" :key="v.id" :title="v.title" :meta="v.meta" class="scroll-mt-below-topbar">
+          <template #status><UiBadge :tone="v.state.tone">{{ v.state.label }}</UiBadge></template>
+          <p v-for="l in v.lines" :key="l" class="mt-1 font-medium wrap-anywhere">{{ l }}</p>
+          <p v-if="v.note" class="mt-1 text-small text-steel wrap-anywhere">{{ v.note }}</p>
+          <UiDisclosure v-if="v.ticket" :summary="`Diễn biến ${v.ticket.ma}`" class="text-small">
+            <p v-if="foundLine(v.ticket)">{{ foundLine(v.ticket) }}</p>
+            <ol class="flex flex-col gap-1 border-l-2 border-ash pl-3">
+              <li v-for="(h, i) in v.ticket.nhatKy" :key="i" class="wrap-anywhere">{{ HISTORY[h.trangThai] ?? h.trangThai }} · {{ actorOf(h.boi) }} · {{ dateTime(h.luc) }}<template v-if="h.ghiChu"> · {{ h.ghiChu }}</template></li>
+            </ol>
+          </UiDisclosure>
+        </UiRow>
+      </ul>
+      <div v-if="!many && rest.length > ALL" class="border-t border-ash px-4.5 py-3"><UiButton variant="quiet" @click="many = true">Xem thêm {{ rest.length - ALL }} yêu cầu</UiButton></div>
+    </UiPanel>
+
+    <SuaLech v-if="fixing" :id="fixing.id" :key="fixing.id" :what="fixing.what" :follow="fixing.follow" @close="fixing = null" @done="done" />
+
+    <UiSheet :open="sheet?.what === 'nguoi'" title="Người tải bản mới" :description="sheet?.file.ten" :busy="sending" @close="sheet = null" @submit="person && savePerson()">
+      <UiField id="nguoi-tai" label="Giao cho" hint="Người này chỉ tải được bản mới của tệp này. Bạn vẫn tải được như trước.">
+        <UiSelect id="nguoi-tai" v-model="person" :options="staff" />
+      </UiField>
+      <p v-if="staff.length === 1" class="text-small text-fog">Chưa có ai trong danh sách nhân sự của phòng.</p>
+      <template #footer><UiButton :disabled="sending" @click="sheet = null">Đóng</UiButton><UiButton type="submit" variant="primary" :loading="sending" :disabled="!person">Giao</UiButton></template>
+    </UiSheet>
+    <UiSheet :open="sheet?.what === 'lich-su'" title="Các lần đã tải" :description="sheet?.file.ten" @close="sheet = null">
+      <p v-if="!sheet?.file.banGanDay.length" class="text-fog">Chưa có lần tải nào được ghi lại.</p>
+      <ol v-else class="divide-y divide-ash">
+        <li v-for="b in sheet.file.banGanDay" :key="b.so" class="py-3 first:pt-0"><p class="font-semibold">{{ dateTime(b.tai_luc) }}</p><p class="text-small text-fog wrap-anywhere">{{ b.tai_boi }} · {{ changeText(b) }}</p></li>
+      </ol>
+      <template #footer><UiButton @click="sheet = null">Đóng</UiButton></template>
+    </UiSheet>
+  </div>
 </template>

@@ -58,10 +58,13 @@ const Roles = loadPage(() => import('./features/org/Roles.vue'))
 const SystemStatus = loadPage(() => import('./features/system/SystemStatus.vue'))
 const PluginAdmin = loadPage(() => import('./features/system/PluginAdmin.vue'))
 const Settings = loadPage(() => import('./features/org/Settings.vue'))
-const BanDo = loadPage(() => import('./features/ekg/BanDo.vue'))
+const DuLieuPhong = loadPage(() => import('./features/ekg/DuLieuPhong.vue'))
+const NapTep = loadPage(() => import('./features/ekg/NapTep.vue'))
+const CauHinhDuLieu = loadPage(() => import('./features/ekg/CauHinhDuLieu.vue'))
 const BaiHoc = loadPage(() => import('./features/bai-hoc/BaiHoc.vue'))
 const HopDen = loadPage(() => import('./features/ekg/HopDen.vue'))
-const BanSao = loadPage(() => import('./features/ban-sao/BanSao.vue'))
+const TraCuu = loadPage(() => import('./features/ban-sao/TraCuu.vue'))
+const MucToChuc = loadPage(() => import('./features/ban-sao/MucToChuc.vue'))
 const XemTep = loadPage(() => import('./features/ban-sao/XemTep.vue'))
 const ThietBi = loadPage(() => import('./features/ot/ThietBi.vue'))
 const QuyChe = loadPage(() => import('./features/quy-che/QuyChe.vue'))
@@ -330,21 +333,22 @@ function showNews() {
 }
 
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
+const uploads = ref(false) // the person may put files of a unit in (DuLieuPhong.vue asks)
 const hasRegisters = ref(roles.includes('quan-tri-quy-trinh'))
 const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value, reviewer: reviewer.value, mcp: portal.value.some((a) => a.id === 'mcp'), taskCount: forMe(tasks.news ?? tasks.value).length + dues.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat, thietBi: devices.value }))
 // Pages the user may not open lead to Trang chính, which says so;
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.ts shown).
 const allowed = computed(() => {
   if (route.value.name === 'admin') return roles.includes('quan-tri-quy-trinh')
-  if (['users', 'units', 'roles', 'system', 'plugins'].includes(route.value.name)) return roles.includes('quan-tri-he-thong')
+  if (['users', 'units', 'roles', 'system', 'plugins', 'cauHinhDuLieu'].includes(route.value.name)) return roles.includes('quan-tri-he-thong')
   if (route.value.name === 'settings') return roles.includes('ban-giam-doc')
   if (['canvas', 'canvasOpen'].includes(route.value.name)) return roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'operations') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || !insightProcesses.loaded || insightProcesses.value.length > 0
   if (route.value.name === 'insights') return roles.includes('quan-tri-quy-trinh') || !insightProcesses.loaded || insightProcesses.value.length > 0
-  if (route.value.name === 'lienThong') return !lienThong.loaded || lienThong.value.xem
+  if (['lienThong', 'napTep'].includes(route.value.name)) return !lienThong.loaded || lienThong.value.xem
   // shortcut: an internal called step shows the page only while a task waits; list declared groups for internal processes too when one needs an always-on counter.
   if (route.value.name === 'hangCho') return !hangCho.loaded || coHang(hangCho.value)
-  if (['banSao', 'xemTep', 'trinhDien', 'quyChe'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+  if (['banSao', 'mucToChuc', 'xemTep', 'trinhDien', 'quyChe'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   // The device page reads with the service token behind the twin's guard (server/ot/routes.ts).
   if (route.value.name === 'thietBi') return leads
   // A record is open to any signed-in user; the server answers 404 unless they decided it, lead, or administer its process.
@@ -355,11 +359,16 @@ const allowed = computed(() => {
   return true
 })
 watch(allowed, (ok) => { if (!ok) goHome('Tài khoản của bạn không mở được trang đó. Đây là trang chính của bạn.') }, { immediate: true })
-// Pages folded into others keep their old addresses: Bài học is the "Lý do hay bị trả lại" tab, Theo ngày the past-day block of Toàn
-// cảnh (the day kept), Việc theo quy trình the task list narrowed to that process, Hỏi đáp the box on Tổng quan, Tác động thay đổi the deploy confirm and the process list's dialog.
+// Pages folded into others keep their old addresses: Bài học is the "Lý do hay bị trả lại" tab, Theo ngày the past day of Tra cứu tổ
+// chức (the day kept), Việc theo quy trình the task list narrowed to that process, Hỏi đáp the box on Tổng quan, Tác động thay đổi the deploy confirm and the process list's dialog.
 const MOVED: Partial<Record<RouteName, (q: RouteQuery) => string>> = { thayDoi: () => routeOf('admin'), baiHoc: () => routeOf('insights'), theoNgay: (q) => routeOf('banSao', {}, q.ngay ? { ngay: q.ngay } : {}), hoiDap: () => routeOf('overview'),
   workbench: (q) => { const to = fromWorkbench(q); return routeOf(to.name, to.params, to.query) } }
 watch(() => route.value.name, (name) => { if (MOVED[name]) location.replace(MOVED[name]!(route.value.query ?? {})) }, { immediate: true })
+// A card or an answer names one thing by the query of the page it used to be on: an item of the organization, a file that needs a new version.
+watch(route, ({ name, query: { nut, muc, nguon } }) => {
+  if (name === 'banSao' && nut) location.replace(routeOf('mucToChuc', { key: nut }))
+  if (name === 'lienThong' && muc === 'cua-toi' && nguon) location.replace(routeOf('napTep', {}, { nguon }))
+}, { immediate: true })
 
 // The words of an open application come from the application itself.
 const inApp = computed(() => APP_ROUTES.includes(route.value.name))
@@ -409,12 +418,13 @@ const links = computed(() => accountLinks(portal.value))
 // The way back of a page below the first level: where it was opened from, by its name.
 const back = computed(() => {
   const { name, params: { key }, query: { tu, mot, ve } } = route.value
-  const to = (id: 'home' | 'mine' | 'tasks' | 'catalog' | 'hopDen' | 'operations', query: RouteQuery = {}) => ({ label: pages()[id].title, href: routeOf(id, {}, query) })
+  const to = (id: 'home' | 'mine' | 'tasks' | 'catalog' | 'hopDen' | 'operations' | 'banSao', query: RouteQuery = {}) => ({ label: pages()[id].title, href: routeOf(id, {}, query) })
   if (name === 'task') return tu === 'home' ? to('home') : tu === 'operations' ? to('operations', { 'quy-trinh': route.value.query['quy-trinh'] ?? '' }) : to('tasks', inboxQuery.value)
   if ((name === 'start' && mot === key) || (name === 'track' && mot)) return { label: T('hopViec'), href: routeOf('tasks', {}, { 'quy-trinh': mot }) }
   if (name === 'start') return to(tu === 'home' ? 'home' : 'catalog')
   if (name === 'track') return tu === 'tasks' ? to('tasks', inboxQuery.value) : tu === 'home' ? to('home') : to('mine', mineQuery.value)
   if (name === 'hopDenChiTiet') return to('hopDen')
+  if (name === 'xemTep') return to('banSao')
   // ?ve=: the page outside its application that a case was opened from.
   if (name === 'appCase') return ve === 'home' ? to('home') : ve === 'mine' ? to('mine', mineQuery.value) : ve === 'tasks' ? to('tasks', inboxQuery.value) : undefined
   return undefined
@@ -463,10 +473,11 @@ onBeforeUnmount(() => {
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
-  <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :own-header="inApp || route.name.startsWith('register')" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
+  <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :own-header="inApp || route.name.startsWith('register') || ['napTep', 'mucToChuc'].includes(route.name)" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
     :busy="busy" :user="user" :unit="unit" :can-create="canCreate(navCtx)" :links="links" :daily="dailyBar(navCtx)" :ready="apps.loaded || !!apps.failed" :assistant="hasAssistant ? assistantOpen : undefined" :unread="assistantUnread" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @assistant="assistantOpen = !assistantOpen" @logout="logout">
     <template v-if="['home', 'mine'].includes(route.name) && canCreate(navCtx)" #page-actions><UiButton id="create" variant="primary" icon="plus" :href="routeOf('catalog')">Tạo {{ t('deNghi') }}</UiButton></template>
+    <template v-else-if="route.name === 'lienThong' && uploads" #page-actions><UiButton id="tai-tep" variant="primary" icon="upload" :href="routeOf('napTep')">Tải tệp lên</UiButton></template>
     <template v-else-if="route.name === 'task' && (openTask?.amount || place >= 0 && queue.length > 1)" #page-actions>
       <b v-if="openTask?.amount" id="so-tien" class="mr-3 font-display text-page font-bold tabular-nums">{{ money(openTask.amount) }}</b>
       <nav v-if="place >= 0 && queue.length > 1" id="chuyen-viec" aria-label="Chuyển việc" class="flex items-center justify-end gap-1">
@@ -497,14 +508,17 @@ onBeforeUnmount(() => {
     <TaskPage v-if="route.name === 'task'" :id="taskId" v-model:task="task" :title="taskRow?.title" :next="hrefOf(nextTask)" :busy="busy" @back="toInbox" @done="onCompleted" @request="toRequest" />
     <Documents v-if="route.name === 'docs'" :busy="busy" />
     <Operations :tasks="tasks.value" :apps="apps.value" v-if="route.name === 'operations' && allowed" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
-    <ListProblem v-if="route.name === 'lienThong' && !lienThong.loaded && lienThong.failed" what="trang này" :failed="lienThong.failed" :busy="busy" />
-    <BanDo v-if="route.name === 'lienThong' && lienThong.loaded && allowed" :quan-tri="lienThong.value.quanTri" :ban-do="lienThong.value.banDo !== false" :busy="busy" />
+    <ListProblem v-if="['lienThong', 'napTep'].includes(route.name) && !lienThong.loaded && lienThong.failed" what="trang này" :failed="lienThong.failed" :busy="busy" />
+    <DuLieuPhong v-if="route.name === 'lienThong' && lienThong.loaded && allowed" :quan-tri="lienThong.value.quanTri" :ban-do="lienThong.value.banDo !== false" @uploads="uploads = $event" />
+    <NapTep v-if="route.name === 'napTep' && lienThong.loaded && allowed" :key="route.query.nguon" :nguon="route.query.nguon" />
+    <CauHinhDuLieu v-if="route.name === 'cauHinhDuLieu' && allowed" :busy="busy" />
     <Account v-if="route.name === 'account'" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />
     <ListProblem v-if="route.name === 'ketNoiAI' && !portal.loaded && portal.failed" what="trang này" :failed="portal.failed" :busy="busy" />
     <KetNoiAI v-if="route.name === 'ketNoiAI' && portal.loaded && allowed" :admin="roles.includes('quan-tri-he-thong')" />
     <XacNhan v-if="route.name === 'xacNhan'" :id="route.params.id" :busy="busy" />
-    <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
+    <TraCuu v-if="route.name === 'banSao' && allowed && !route.query.nut" />
+    <MucToChuc v-if="route.name === 'mucToChuc' && allowed" :key="route.params.key" :id="route.params.key" />
     <XemTep v-if="route.name === 'xemTep' && allowed" :busy="busy" />
     <ThietBi v-if="route.name === 'thietBi' && allowed" />
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />

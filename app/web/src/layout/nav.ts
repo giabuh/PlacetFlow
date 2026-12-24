@@ -44,14 +44,16 @@ export const pages = (): Record<PageKey, PageMeta> => ({
   hangCho: { title: 'Gọi số', desc: `Gọi người tiếp theo trong hàng chờ đến ${t('quay')} của bạn.` },
   docs: { title: `${T('vanBan')} đã cấp`, desc: 'Tải bản PDF, thu hồi khi cần.' },
   operations: { title: 'Theo dõi tiến độ', desc: `${T('hoSo')} đang ở bước nào, ${t('hoSo')} nào chờ quá lâu.`, alias: `Vận hành, ${T('hoSo')} đang chạy` },
-  lienThong: { title: 'Dữ liệu của phòng', desc: `Dữ liệu của các ${t('phongBan')} nối với nhau ở đâu, và việc xác nhận nào đang chờ.`, alias: 'Liên thông dữ liệu, Bản đồ liên thông' },
+  lienThong: { title: 'Dữ liệu của phòng', desc: `Tệp và số liệu ${t('phongBan')} đưa vào, và những chỗ cần sửa cho khớp.`, alias: 'Liên thông dữ liệu' },
+  napTep: { title: 'Tải tệp lên', desc: '' },
+  cauHinhDuLieu: { title: 'Cấu hình dữ liệu', desc: 'Nối nguồn dữ liệu, và xem các nguồn khớp nhau đến đâu.', alias: 'Cấu hình nguồn, Đăng ký nguồn, Bản đồ liên thông, Từ điển dữ liệu' },
   hoiDap: { title: 'Hỏi đáp', desc: `Hỏi bằng lời thường về chi tiêu, ngân sách và các ${t('deNghi')}; câu trả lời dẫn về dữ liệu gốc.` },
   baiHoc: { title: 'Bài học', desc: `Lý do ${t('hoSo')} bị trả về lặp lại nhiều lần, và luật có thể rút ra từ đó.` },
   hopDen: { title: 'Nhật ký quyết định', desc: 'Ai đã quyết định gì, lúc nào, và đã thấy gì lúc đó. Bản ghi không ai sửa được.', alias: 'Hộp đen quyết định' },
   theoNgay: { title: 'Tổ chức theo ngày', desc: `Xem ${t('donVi')}, người đứng đầu, hạn mức và số liệu chi tiêu như tại một ngày trong quá khứ.` },
-  banSao: { title: 'Dữ liệu tổ chức', desc: 'Toàn cảnh tổ chức: tìm, mở từng mục, xem như tại một ngày và xuất theo chuẩn mở.', alias: 'Đồ thị tổ chức, Bản sao số, EKG' },
+  banSao: { title: 'Dữ liệu tổ chức', desc: `Tìm ${t('donVi')}, người, nhà cung cấp hoặc ngân sách và xem mọi thứ liên quan.`, alias: 'Tra cứu tổ chức, Đồ thị tổ chức, Toàn cảnh, Bản sao số, EKG' },
   thietBi: { title: 'Thiết bị', desc: `Số đo trực tiếp của từng thiết bị và ${t('deNghi')} được mở khi vượt ngưỡng.`, alias: 'Bản sao số của thiết bị' },
-  xemTep: { title: 'Xem tệp dữ liệu liên kết', desc: 'Mở tệp JSON-LD hoặc NGSI-LD ngay trong trình duyệt: kiểm tra tệp, xem từng mục và các liên kết của nó.' },
+  xemTep: { title: 'Xem tệp đã xuất', desc: 'Dành cho kỹ thuật: mở tệp JSON-LD hoặc NGSI-LD ngay trong trình duyệt, kiểm tra và xem từng mục.' },
   quyChe: { title: 'Quy chế', desc: `Quy chế nội bộ tách thành các Điều, điều nào đã có luật thực thi và phiên bản mới ảnh hưởng ${t('quyTrinh')} nào.` },
   thayDoi: { title: 'Tác động thay đổi', desc: `Một thay đổi của ${t('quyTrinh')} chạm bước, luật, quy chế và ${t('hoSo')} đang chạy nào; đường đi thực tế so với thiết kế.` },
   insights: { title: 'Lý do hay bị trả lại', desc: `${T('hoSo')} hay bị trả về hoặc từ chối vì sao, và quy tắc có thể rút ra từ đó.`, alias: 'Vướng mắc, Bài học' },
@@ -72,7 +74,7 @@ export const pages = (): Record<PageKey, PageMeta> => ({
 
 export type PageKey =
   | 'overview' | 'catalog' | 'new' | 'mine' | 'track' | 'tasks' | 'workbench' | 'hangCho' | 'docs'
-  | 'operations' | 'lienThong' | 'hoiDap' | 'baiHoc' | 'hopDen' | 'theoNgay'
+  | 'operations' | 'lienThong' | 'napTep' | 'cauHinhDuLieu' | 'hoiDap' | 'baiHoc' | 'hopDen' | 'theoNgay'
   | 'banSao' | 'thietBi' | 'xemTep' | 'quyChe' | 'thayDoi' | 'insights' | 'xacNhan'
   | 'ketNoiAI' | 'settings' | 'admin' | 'users' | 'units' | 'account'
   | 'registers' | 'plugins' | 'roles' | 'system' | 'canvas' | 'home' | 'app'
@@ -106,12 +108,12 @@ const ICON: Partial<Record<PageKey, string>> = { home: 'house', account: 'key-ro
 const item = (id: PageKey, extra: Partial<NavItem> = {}): NavItem => ({ id, title: pages()[id].title, icon: ICON[id]!, href: routeOf(id), ...extra })
 const withCount = (id: PageKey, n: number | undefined): NavItem => item(id, (n as number) > 0 ? { count: n } : {})
 
-// Hubs: one sidebar item that groups several pages as tabs (PageTabs.vue). The hub id is also its first tab's route.
+// Hubs: one sidebar item that groups several pages as tabs (PageTabs.vue). It opens the tab with its own id, or the first one the viewer has.
 // A function, like pages(): the dictionary words are known only after main.ts has read /api/config.
 export const hubs = (): Record<HubId, HubConfig> => ({
   admin: { title: pages().admin.title, tabs: [['admin', T('quyTrinh')], ['quyChe', 'Quy chế']] },
   operations: { title: pages().operations.title, tabs: [['operations', 'Tiến độ'], ['insights', pages().insights.title]] },
-  banSao: { title: pages().banSao.title, tabs: [['banSao', 'Toàn cảnh'], ['lienThong', pages().lienThong.title], ['thietBi', pages().thietBi.title], ['xemTep', 'Xem tệp']] },
+  banSao: { title: pages().banSao.title, tabs: [['lienThong', pages().lienThong.title], ['banSao', 'Tra cứu tổ chức'], ['thietBi', pages().thietBi.title], ['cauHinhDuLieu', 'Cấu hình']] },
   users: { title: pages().users.title, tabs: [['users', 'Người dùng'], ['roles', 'Vai trò']] },
 })
 const hubOfRoute = (name: string): HubId | undefined => Object.entries(hubs()).find(([, h]) => h.tabs.some(([id]) => id === name))?.[0] as HubId | undefined
@@ -133,15 +135,16 @@ export function shown(id: string, { roles, reviewer, hasInsights, lienThong = fa
     case 'docs': return board || capPhat === true
     // The decision log answers leaders and process admins only (hop-den-routes.ts).
     case 'hopDen': return leaders
-    case 'banSao': case 'xemTep': case 'quyChe': return leaders
+    case 'banSao': case 'quyChe': return leaders
     case 'thietBi': return leaders && thietBi
     case 'lienThong': return !!lienThong
     case 'settings': return board
-    case 'users': case 'units': case 'roles': case 'system': case 'plugins': return roles.includes('quan-tri-he-thong')
+    case 'users': case 'units': case 'roles': case 'system': case 'plugins': case 'cauHinhDuLieu': return roles.includes('quan-tri-he-thong')
     default: return false
   }
 }
 
+const firstOf = (hub: HubId, tabs: TabItem[]): PageKey | undefined => (tabs.find((x) => x.id === hub) ?? tabs[0])?.id
 const shownTabs = (hub: HubId, ctx: NavContext): TabItem[] => hubs()[hub].tabs.filter(([id]) => shown(id, ctx)).map(([id, title]) => ({ id, title }))
 
 // A hub of which the viewer sees one page only is that page, by its name and icon: somebody who may only read the regulations is
@@ -168,7 +171,7 @@ export function navGroups(ctx: NavContext): NavGroup[] {
   const { taskCount, hangCho } = ctx
   const hubItem = (hub: HubId): NavItem | false => {
     const tabs = shownTabs(hub, ctx)
-    return tabs.length > 0 && { id: hub, ...faceOf(hub, tabs), href: routeOf(tabs[0]!.id) }
+    return tabs.length > 0 && { id: hub, ...faceOf(hub, tabs), href: routeOf(firstOf(hub, tabs)!) }
   }
   const work = [item('home'), withCount('tasks', taskCount), item('mine'), shown('docs', ctx) && item('docs'), hangCho !== undefined && withCount('hangCho', hangCho)]
   // Told apart by their letters: one drawing for all of them would say nothing.
@@ -213,18 +216,18 @@ export function searchItems(ctx: NavContext): NavItem[] {
 
 const REGISTERS = { registerNew: 'registers', register: 'registers', registerImport: 'registers', registerRow: 'registers' }
 // The page (key of pages()) a route shows: a task is a page of the inbox, a started process a new request.
-export const pageOf = (route: { name: string }): PageKey => (({ appPage: 'app', appCase: 'app', task: 'tasks', start: 'new', canvasOpen: 'canvas', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', laySo: 'catalog', ...REGISTERS }) as Record<string, PageKey>)[route.name] ?? route.name as PageKey
+export const pageOf = (route: { name: string }): PageKey => (({ appPage: 'app', appCase: 'app', task: 'tasks', start: 'new', canvasOpen: 'canvas', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', mucToChuc: 'banSao', laySo: 'catalog', ...REGISTERS }) as Record<string, PageKey>)[route.name] ?? route.name as PageKey
 
 // The sidebar item a route lights up; creating lights its button.
 export function itemOf(route: { name: string; params?: Record<string, string> }): string {
   if (inApp(route.name)) return APP + route.params?.key
-  return (({ workbench: 'tasks', start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview', thayDoi: 'admin', laySo: 'catalog', ...REGISTERS }) as Record<string, string>)[route.name] ?? hubOfRoute(route.name) ?? route.name
+  return (({ workbench: 'tasks', start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', mucToChuc: 'banSao', xemTep: 'banSao', napTep: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview', thayDoi: 'admin', laySo: 'catalog', ...REGISTERS }) as Record<string, string>)[route.name] ?? hubOfRoute(route.name) ?? route.name
 }
 
 // The route a sidebar item opens: { name, params } for routeOf.
-// A hub opens its first shown tab (ctx as navGroups takes it).
+// ctx as navGroups takes it.
 export function routeOfItem(id: string, ctx?: NavContext): { name: string; params: Record<string, string> } {
-  if ((hubs() as Partial<Record<string, HubConfig>>)[id] && ctx) return { name: shownTabs(id as HubId, ctx)[0]?.id ?? id, params: {} }
+  if ((hubs() as Partial<Record<string, HubConfig>>)[id] && ctx) return { name: firstOf(id as HubId, shownTabs(id as HubId, ctx)) ?? id, params: {} }
   if (id.startsWith(APP)) return { name: 'app', params: { key: id.slice(APP.length) } }
   if (id.startsWith(START)) return { name: 'start', params: { key: id.slice(START.length) } }
   return { name: id, params: {} }

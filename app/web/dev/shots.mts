@@ -734,7 +734,7 @@ async function canvasChecks(browser: PwBrowser): Promise<void> {
   await go(page, '?as=lead', ['overview', {}, { 'dinh-muc': 'qtvt' }])
   report(await page.locator('#dinh-muc-qtvt.ring-2').count() === 1, 'lead mở Tổng quan?dinh-muc=qtvt thì tới đúng ngân sách đó')
   await go(page, '?as=lead', ['banSao', {}, { nut: 'Unit:kho' }])
-  report(await page.getByText('Nguồn: view · ns_don_vi').count() > 0, 'lead mở Toàn cảnh?nut=Unit:kho thì thẻ của nút đó mở sẵn')
+  report(await page.getByRole('heading', { name: 'Kho vận', exact: true }).count() > 0, 'lead mở Tra cứu?nut=Unit:kho thì tới trang của mục đó')
   report(!(await go(page, '?as=sv', ['settings'])), 'sv bị chuyển khỏi Cài đặt')
   report(!(await go(page, '?as=sv', ['canvas'])), 'sv bị chuyển khỏi Khung vẽ')
   await page.close()

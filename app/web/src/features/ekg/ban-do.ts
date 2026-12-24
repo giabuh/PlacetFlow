@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The integration map (spec 2, C9) and its registration form as plain data, no DOM and no Vue: the states of a registration
-// and of an open item with their badge tones, the counts per source, the open items by owner, where the department frames,
+// with their badge tones, the counts per source, where the department frames,
 // source cards and lines of the drawing go, and the form rules the BFF would otherwise refuse (one meaning per column, meanings of the chosen kind).
 import { t } from '../../core/terms.ts'
 import { sCurve, sideCurve } from '../../ui/graph-draw.ts'
@@ -74,14 +74,11 @@ export type SourceFormInput = Partial<Record<KeyField, string>> & {
   trang_thai?: string | null
 }
 
-export const OPEN_KIND: Record<string, string> = { nguon: 'Xác nhận nguồn', gop: 'Ghép nhà cung cấp', 'xung-dot': 'Dữ liệu lệch' }
-export const OPEN_STATE: Record<string, { label: string; tone: string }> = { mo: { label: 'Đang chờ xử lý', tone: 'current' }, 'cho-kiem-tra': { label: 'Chờ đồng bộ kiểm tra lại', tone: 'wait' } }
-// A conflict with no master source, or a master without a value: nobody is asked to fix it (spec 2, C5).
-export const NO_OWNER = 'Chưa có nguồn gốc'
+const OPEN_KIND: Record<string, string> = { nguon: 'Nguồn chờ xác nhận', gop: 'Nhà cung cấp chờ xác nhận', 'xung-dot': 'Chỗ ghi khác nhau' }
 
 // A registration of GET /api/admin/lien-thong/nguon: active, waiting on the owner's head, or returned with a note.
 export function sourceState(s: { trang_thai?: string; returned?: unknown }): { label: string; tone: string } {
-  if (s.trang_thai === 'hoat-dong') return { label: 'Đang hoạt động', tone: 'good' }
+  if (s.trang_thai === 'hoat-dong') return { label: 'Đang dùng', tone: 'good' }
   return s.returned ? { label: 'Bị trả lại', tone: 'wait' } : { label: 'Chờ xác nhận', tone: 'current' }
 }
 
@@ -104,16 +101,6 @@ export const openTotal = (counts: Record<string, number> | undefined): number =>
 export function openText(counts: Record<string, number> | undefined): string {
   const parts = Object.entries(OPEN_KIND).filter(([k]) => counts?.[k]).map(([k, label]) => `${counts![k]} ${label.toLowerCase()}`)
   return parts.join(' · ') || 'Không có'
-}
-
-// By owner (the unit's name, plus the source's label when on the map), those nobody owns last, then by id.
-export function openRows<O extends MapOpenItem>(open: O[], sources: Array<{ view: string; label: string }> = []): Array<O & { kind: string; owner: string }> {
-  const byView = new Map(sources.map((s) => [s.view, s.label]))
-  return open.map((o) => {
-    const unit = o.unitName ?? o.unit
-    const label = o.view ? byView.get(o.view) : ''
-    return { ...o, kind: OPEN_KIND[o.loai] ?? o.loai, owner: o.unit ? (label ? `${unit} · ${label}` : unit) : NO_OWNER }
-  }).sort((a, b) => ((!a.unit as unknown as number) - (!b.unit as unknown as number)) || a.owner.localeCompare(b.owner, 'vi') || a.id - b.id)
 }
 
 // The API's key-column field is also the name of a faculty, a word the school-words test bars from screen sources; built apart.
@@ -256,8 +243,8 @@ export function setMeaning(form: SourceForm, column: string, value: string): Sou
 // What still stops the form from being sent, in the order of its fields; '' when it can go.
 export function formGap(form: SourceForm): string {
   if (!form.view) return 'Hãy chọn nguồn'
-  if (!form.thuc_the) return 'Hãy chọn loại thực thể'
-  if (!form[KEY]) return 'Hãy chọn cột khóa'
-  if (!form.don_vi) return `Hãy chọn ${t('donVi')} sở hữu nguồn`
+  if (!form.thuc_the) return 'Hãy chọn mỗi dòng là gì'
+  if (!form[KEY]) return 'Hãy chọn cột để nhận ra từng dòng'
+  if (!form.don_vi) return `Hãy chọn ${t('donVi')} giữ dữ liệu này`
   return ''
 }

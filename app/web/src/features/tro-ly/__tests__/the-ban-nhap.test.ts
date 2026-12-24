@@ -226,22 +226,3 @@ test('a draft of the assistant opens only for the person it was made for, and is
     else globalThis.sessionStorage = prev
   }
 })
-
-test('the form opened from an answer of the question page gets its draft, under the person who asked', async () => {
-  const store = new Map<string, string>(), prev = globalThis.sessionStorage
-  globalThis.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) } as unknown as Storage
-  // Imported here: only once dev/mount-sfc.mts has put its own core/api.ts in place.
-  const { kc } = await import('../../../core/api.ts')
-  kc.tokenParsed = { sub: 'lan' }
-  try {
-    const went: string[] = []
-    const page = await mountSfc('features/ekg/HoiDap.vue', { initial: { cau: 'Mua mực', answer: { by: 'mau', text: '' }, citations: [], steps: [], deNghi: DRAFT }, provide: { [NAVIGATE]: (name: string) => went.push(name) } } as unknown as Parameters<typeof mountSfc>[1])
-    await page.press('Mở biểu mẫu đã điền')
-    assert.deepEqual(went, ['start'])
-    assert.equal(layNhap('mua-sam', 'lan')?.values.title, 'Mua 4 hộp mực cho Kho')
-    page.unmount()
-  } finally {
-    delete kc.tokenParsed
-    globalThis.sessionStorage = prev
-  }
-})

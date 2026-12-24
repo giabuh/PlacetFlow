@@ -35,7 +35,8 @@ test('managing and administration follow the role', () => {
   assert.deepEqual(ids(board[1].items), ['overview', 'operations', 'admin', 'banSao', 'hopDen'])
   assert.deepEqual(board[2], { id: 'system', label: 'Hệ thống', items: [{ id: 'settings', title: 'Cài đặt', icon: 'settings-2', href: '#/cai-dat' }] })
   const sys = navGroups({ roles: ['quan-tri-he-thong'], reviewer: false, taskCount: 0, hasInsights: false })
-  assert.deepEqual(sys.map((g) => g.label), ['Công việc hằng ngày', 'Hệ thống'])
+  assert.deepEqual(sys.map((g) => g.label), ['Công việc hằng ngày', 'Quản lý', 'Hệ thống'])
+  assert.deepEqual(sys[1].items.map((i) => i.href), ['#/lien-thong/cau-hinh'])
   assert.deepEqual(ids(navGroups({ roles: ['quan-tri-he-thong', 'ban-giam-doc'], taskCount: 0, hasInsights: false }).at(-1)!.items), ['users', 'units', 'system', 'plugins', 'settings'])
 })
 
@@ -91,9 +92,14 @@ test('a hub shows iff one of its tabs shows; its tabs and first tab follow the r
   assert.deepEqual(routeOfItem('admin', ctx(['quan-tri-quy-trinh'])), { name: 'admin', params: {} })
   assert.deepEqual(tabs('admin', ctx(['quan-tri-quy-trinh'])), ['admin', 'quyChe'])
   assert.deepEqual(tabs('operations', ctx(['quan-tri-quy-trinh'])), ['operations', 'insights'])
-  assert.deepEqual(tabs('banSao', ctx(['ban-giam-doc'])), ['banSao', 'xemTep'])
+  assert.deepEqual(tabs('banSao', ctx(['ban-giam-doc'])), ['banSao'])
   // Thiết bị only once a device sends readings, found by its name then
-  assert.deepEqual(tabs('banSao', ctx(['ban-giam-doc'], { thietBi: true })), ['banSao', 'thietBi', 'xemTep'])
+  assert.deepEqual(tabs('banSao', ctx(['ban-giam-doc'], { thietBi: true })), ['banSao', 'thietBi'])
+  // every job in its order; a leader still lands on the look-up, the administrator on the data itself
+  const all = ctx(['ban-giam-doc', 'quan-tri-he-thong'], { lienThong: true, thietBi: true })
+  assert.deepEqual(tabs('banSao', all), ['lienThong', 'banSao', 'thietBi', 'cauHinhDuLieu'])
+  assert.deepEqual(routeOfItem('banSao', all), { name: 'banSao', params: {} })
+  assert.deepEqual(routeOfItem('banSao', ctx(['quan-tri-he-thong'], { lienThong: true })), { name: 'lienThong', params: {} })
   assert.deepEqual(tabs('banSao', ctx(['tp-mkt'], { lienThong: true, thietBi: true })), ['lienThong'])
   assert.ok(searchItems({ ...ctx(['ban-giam-doc'], { thietBi: true }), taskCount: 0 }).some((i) => i.id === 'thietBi' && i.title === 'Thiết bị'))
   // a unit head with insights and the integration map
@@ -241,7 +247,7 @@ test('the unit word comes from the terms', async () => {
 })
 
 test('hub member pages: every old route lights its hub, opens through its tab and keeps its own description', () => {
-  const lit = { admin: 'admin', quyChe: 'admin', thayDoi: 'admin', operations: 'operations', insights: 'operations', baiHoc: 'operations', banSao: 'banSao', theoNgay: 'banSao', lienThong: 'banSao', trinhDien: 'banSao' }
+  const lit = { admin: 'admin', quyChe: 'admin', thayDoi: 'admin', operations: 'operations', insights: 'operations', baiHoc: 'operations', banSao: 'banSao', theoNgay: 'banSao', lienThong: 'banSao', trinhDien: 'banSao', xemTep: 'banSao', mucToChuc: 'banSao', napTep: 'banSao', cauHinhDuLieu: 'banSao' }
   for (const [name, hub] of Object.entries(lit)) assert.equal(itemOf(route(name)), hub, name)
   assert.equal(itemOf(route('canvas')), 'admin')
   assert.equal(itemOf(route('canvasOpen', { key: 'a' })), 'admin')
@@ -252,10 +258,11 @@ test('hub member pages: every old route lights its hub, opens through its tab an
 
 test('visibility rules of every page (the sidebar and tab strips)', () => {
   const on = (id: string, roles: string[], over: Partial<NavContext> = {}) => shown(id, { roles, reviewer: false, hasInsights: false, ...over })
-  for (const id of ['banSao', 'xemTep', 'quyChe']) {
+  for (const id of ['banSao', 'quyChe']) {
     assert.ok(on(id, ['ban-giam-doc']) && on(id, ['quan-tri-quy-trinh']) && !on(id, ['nhan-vien'], { reviewer: true }), id)
   }
   assert.equal(on('thietBi', ['ban-giam-doc']), false)
+  assert.ok(on('cauHinhDuLieu', ['quan-tri-he-thong']) && !on('cauHinhDuLieu', ['ban-giam-doc', 'quan-tri-quy-trinh']))
   // Vướng mắc (the lessons engine): process admins act on it, reviewers of a process read it; #/bai-hoc is its old address.
   assert.ok(on('insights', ['quan-tri-quy-trinh']) && !on('insights', ['ban-giam-doc']) && on('insights', [], { hasInsights: true }))
   assert.equal(itemOf(route('baiHoc')), 'operations')
@@ -268,12 +275,12 @@ test('visibility rules of every page (the sidebar and tab strips)', () => {
   assert.equal(on('nonsense', ['ban-giam-doc']), false)
 })
 
-test('Hỏi đáp lives on Tổng quan and Theo ngày on Toàn cảnh: no item of their own, their old addresses light the host', () => {
+test('Hỏi đáp lives on Tổng quan and Theo ngày on Tra cứu tổ chức: no item of their own, their old addresses light the host', () => {
   const items = navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false }).flatMap((g) => g.items).map((i) => i.id)
   assert.ok(!items.includes('hoiDap') && !items.includes('theoNgay'))
   assert.equal(itemOf(route('hoiDap')), 'overview')
   assert.equal(itemOf(route('theoNgay')), 'banSao')
-  assert.deepEqual(tabsOf('banSao', { roles: ['ban-giam-doc'], lienThong: true })!.tabs.map((x) => x.id), ['banSao', 'lienThong', 'xemTep'])
+  assert.deepEqual(tabsOf('banSao', { roles: ['ban-giam-doc'], lienThong: true })!.tabs.map((x) => x.id), ['lienThong', 'banSao'])
 })
 
 test('the sidebar follows the question each role asks: the overview for who needs the whole picture, documents for the issuing group, the black box for leaders', () => {
