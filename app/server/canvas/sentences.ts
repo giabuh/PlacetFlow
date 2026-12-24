@@ -71,7 +71,7 @@ export function whoOf(node: ApprovalNode | ApprovalTaskNode | StaffNode, graph: 
   return fromTable && table ? `${fromTable} (theo quy tắc “${table.name}”)` : `Người theo “${labelsOf(graph, ctx)(groupFrom)}”`
 }
 // Who learns of a result (D62), and what they then read. Said to whoever sets it and again before the process is put into use.
-export const TOLD_READS = (ctx: SentenceCtx): string => `Người trong nhóm đọc được những gì ${ctx.words.t('nguoiGui')} đã điền và kết quả, trong 30 ngày. Họ không phải làm gì. Mục đã giới hạn người xem ở một bước thì họ không thấy.`
+export const TOLD_READS = (ctx: SentenceCtx): string => `Người trong nhóm đọc được những gì ${ctx.words.t('nguoiGui')} đã điền và kết quả, trong 30 ngày. Họ không phải làm gì. Mục đã giới hạn người xem ở một bước thì họ không thấy`
 const tellText = (n: EndNode, graph: CanvasGraph, ctx: SentenceCtx): string =>
   `Khi kết quả là “${nodeLabel(graph, ctx, n.id)}”: ${n.props.tell?.length ? `báo cho ${listed(n.props.tell.map((g) => roleLabel(ctx, g)), 'và', 20)}` : 'không báo cho nhóm nào'}.`
 export const sendersOf = ({ process: { starters, congKhai } }: CanvasGraph, ctx: SentenceCtx): string => (congKhai ? 'Người dân (không cần tài khoản)'
@@ -186,7 +186,7 @@ export function sentencesOf(graph: CanvasGraph, ctx: SentenceCtx): Sentence[] {
   const when = casesOf(graph, ctx), only = onlyWhen(graph, ctx)
   // Where nobody approves, nothing was approved.
   const good = graph.nodes.some((n) => n.kind === 'approval' || n.kind === 'approvalTask') ? 'kết thúc, được duyệt' : 'kết thúc, hoàn tất'
-  const fields = (list: CanvasField[]): string => (list.length ? `Điền: ${list.map((f) => (label(f.id)) + (f.count ? ` (số ngày, tính từ ${label(f.count.from)} đến ${label(f.count.to)})` : f.required ? '' : ' (không bắt buộc)')).join(', ')}` : '')
+  const fields = (list: CanvasField[]): string => (list.length ? `Điền: ${list.map((f) => (label(f.id)) + (f.count ? ` (tự tính từ “${label(f.count.from)}” và “${label(f.count.to)}”)` : f.required ? '' : ' (không bắt buộc)')).join(', ')}` : '')
   const then = (id: string | null): string => {
     const n = id === null ? undefined : byId.get(id)
     if (!n) return 'chưa chọn bước tiếp theo'

@@ -11,7 +11,7 @@ import { organization, type User } from './support/organization.ts'
 const manager: User = { name: 'quan-tri', roles: ['quan-tri-quy-trinh', 'quan-ly'] }
 const sender: User = { name: 'nguoi-gui', roles: ['nhan-vien'] }
 const approver: User = { name: 'nguoi-duyet', roles: ['hcns'] }
-const values = { title: 'Việc nhà', fromDate: '2026-12-28', days: 2, handover: 'Lan' }
+const values = { title: 'Việc nhà', fromDate: '2026-12-28', toDate: '2026-12-29', days: 2, handover: 'Lan' }
 
 async function inUse(t: TestContext) {
   const org = await organization(t, { roles: ['quan-ly', 'nhan-vien', 'hcns'] })

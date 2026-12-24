@@ -24,7 +24,7 @@ const lines = (g: CanvasGraph) => sentencesOf(g, ctx).map((s) => [s.text, s.deta
 
 test('a leave request reads as who sends, who decides and where each answer leads', () => {
   assert.deepEqual(lines(leave()).slice(0, 3), [
-    'Nhân viên gửi được. | Điền: Lý do nghỉ, Nghỉ từ ngày, Số ngày nghỉ, Người nhận bàn giao',
+    'Nhân viên gửi được. | Điền: Lý do nghỉ, Nghỉ từ ngày, Đến hết ngày, Số ngày nghỉ (tự tính từ “Nghỉ từ ngày” và “Đến hết ngày”), Người nhận bàn giao',
     'Phòng Quản lý duyệt. | Duyệt thì sang bước “Ghi nhận ngày phép”; Từ chối thì kết thúc, bị từ chối',
     'Phòng Hành chính điền thêm thông tin. | Điền: Số ngày phép còn lại',
   ])

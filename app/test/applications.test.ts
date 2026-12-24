@@ -51,7 +51,15 @@ function readsAt(g: CanvasGraph, step: Step, live: boolean): string[] {
   return sorted([...(reads ? offered.filter((id) => reads.includes(id)) : offered), ...ids(fieldsOf(step))])
 }
 const valueFor = (f: CanvasField, size: number): string | number => f.type === 'long' ? size : f.type === 'enum' ? f.values![size % f.values!.length].id : f.type === 'date' ? '2026-12-0' + (1 + size % 9) : f.type === 'string' ? f.id + ' ' + size : assert.fail('type ' + f.type)
-const fill = (fields: CanvasField[], size: number): Values => Object.fromEntries(fields.map((f) => [f.id, valueFor(f, size)]))
+function fill(fields: CanvasField[], size: number): Values {
+  const values: Values = Object.fromEntries(fields.map((f) => [f.id, valueFor(f, size)]))
+  // Counted by the server from two dates: both days belong to it.
+  for (const { id, count } of fields) if (count) {
+    values[count.to] = '2026-12-2' + size % 9
+    values[id] = (Date.parse(String(values[count.to])) - Date.parse(String(values[count.from]))) / 86_400_000 + 1
+  }
+  return values
+}
 const everything = (g: CanvasGraph, size: number) => fill(g.nodes.flatMap(fieldsOf), size)
 
 // ---- People of one organization, named after what the graph asks of them.

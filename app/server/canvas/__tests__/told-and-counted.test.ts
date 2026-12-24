@@ -103,5 +103,5 @@ test('the sentences name who is told and what they read, and a new version says 
   assert.match(said.detail, /đọc được những gì người gửi đã điền và kết quả/)
   assert.deepEqual(changedSentences(minimal(), told('ke-toan'), words).map((c) => [/không báo cho nhóm nào/.test(c.before!), /báo cho Kế toán\.$/.test(c.after!)]), [[true, true]])
   assert.deepEqual(changedSentences(told('ke-toan'), told('ke-toan'), words), [])
-  assert.match(sentencesOf(counted(), words)[0]!.detail, /soNgay \(số ngày, tính từ tuNgay đến denNgay\)/)
+  assert.match(sentencesOf(counted(), words)[0]!.detail, /soNgay \(tự tính từ “tuNgay” và “denNgay”\)/)
 })
