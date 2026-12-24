@@ -42,6 +42,17 @@ test('column-name rules: Kho vận assets and a vendor list', () => {
   assert.equal(Object.values(ruleProposal(pay, { ngay_thanh_toan: { date: true } }).khai_niem).includes('Asset.expiresAt'), false)
 })
 
+test('column-name rules read the headings people write in full, and never key a table by its running number', () => {
+  const of = (...names: string[]) => ({ view: 'x', nhan: 'x', phong_ban: 'x', cot: Object.fromEntries(names.map((n, i) => [n, { thu_tu: i + 1 }])) })
+  const vendors = ruleProposal(of('stt', 'ma_so_thue', 'ten_nha_cung_cap', 'so_tai_khoan', 'so_dien_thoai'), {})
+  assert.deepEqual([vendors.thuc_the, vendors.khoa, vendors.khai_niem], ['Vendor', 'ma_so_thue',
+    { ma_so_thue: 'Vendor.taxCode', ten_nha_cung_cap: 'Vendor.name', so_tai_khoan: 'Vendor.bankAccount', so_dien_thoai: 'Vendor.phone' }])
+  assert.deepEqual(ruleProposal(of('ma_so_thue', 'nha_cung_cap'), {}).khai_niem, { ma_so_thue: 'Vendor.taxCode', nha_cung_cap: 'Vendor.name' })
+  const things = ruleProposal(of('stt', 'ma_tb', 'ten_thiet_bi', 'ngay_kiem_dinh', 'gia_mua'), {})
+  assert.deepEqual([things.thuc_the, things.khoa, things.khai_niem], ['Asset', 'ma_tb', { ten_thiet_bi: 'Asset.name' }])
+  assert.equal(ruleProposal(of('nhom', 'ma_hang', 'ten'), { nhom: { distinct: 0.2, empty: 0 }, ma_hang: { distinct: 1, empty: 0 } }).khoa, 'ma_hang', 'a key names one row')
+})
+
 test('an AI answer keeps only what the vocabulary, the columns and the units allow', () => {
   const ctx = { columns: COLUMNS, units: ['kho', 'mh'] }
   assert.deepEqual(checkProposal({ thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: { ...MAPPING, ma_ts: 'Vendor.taxCode', khong_co: 'Asset.name' }, don_vi: 'kho', ly_do: 'Cột ngày' }, ctx),
