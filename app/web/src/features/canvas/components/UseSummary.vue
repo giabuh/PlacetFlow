@@ -69,7 +69,7 @@ const good = computed(() => answer.value?.rows.every((r) => r.tone !== 'bad' && 
           <span class="min-w-0 flex-1 basis-60 wrap-anywhere">{{ r.name }}<span v-if="r.tip" class="block text-small text-fog">{{ r.tip }}</span></span><UiBadge :tone="r.tone">{{ r.text }}</UiBadge>
         </li>
       </ul>
-      <p v-if="answer?.left" class="text-small text-fog">{{ answer.left }} trường hợp cần bạn điền giá trị: mở Chạy thử trên khung vẽ.</p>
+      <p v-if="answer?.left" class="text-small text-fog">{{ answer.left }} trường hợp cần bạn điền giá trị: đóng hộp này rồi bấm Chạy thử.</p>
     </section>
   </template>
 </template>

@@ -361,7 +361,7 @@ function onBulletinOpen(l: BulletinLink) {
 
       <UiPanel v-if="data.table" title="Theo ứng dụng" :description="data.table.length ? `Hoàn thành, từ chối và thời gian xử lý tính trong ${data.days} ngày.` : undefined" flush>
         <UiEmpty v-if="!data.table.length" title="Bạn chưa phụ trách ứng dụng nào">
-          <template v-if="data.view === 'admin'" #action><UiButton :href="routeOf('canvas')">Tạo ứng dụng</UiButton></template>
+          <template v-if="data.view === 'admin'" #action><UiButton :href="routeOf('canvas')">{{ `Tạo ${t('quyTrinh')}` }}</UiButton></template>
         </UiEmpty>
         <template v-else>
           <UiTable :columns="processColumns" :rows="active" row-key="key" :page-size="50" :empty="`Chưa có ${t('hoSo')} nào trong ${data.days} ngày.`">

@@ -1269,7 +1269,7 @@ const openNewer = () => run('Đang mở…', async () => {
           @pick="pick" @close="closeList" @fix="fix" @ack="ack" @select-path="selectPath" @recheck="recheckList" />
       </div>
       </div>
-      <StatusBar v-if="!showStart && view !== 'app'" class="shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" :drawing="view === 'flow'" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
+      <StatusBar v-if="!showStart && view !== 'app'" class="shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" :drawing="view === 'flow'" :unchanged="unchanged" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
       </div>
       <ImportDialog v-if="importOpen" :key="importEntry" open :graph="graph" :catalog="catalog" :ask="askPost" :entry-id="importEntry" :answer="importAnswer" @pack="(closeImport(), exporting = true)"
         @open="onImportOpen" @close="closeImport" />

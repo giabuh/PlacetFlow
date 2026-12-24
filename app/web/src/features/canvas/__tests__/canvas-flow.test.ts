@@ -492,7 +492,7 @@ test('a check answer is adopted: the prepared graph and its findings reach the b
   const screen = await open({ routes: { [CHECK]: (b) => ({ ...echo(b), graph: { ...b.graph, process: { ...b.graph.process, doc: 'đã chuẩn bị' } }, findings: [finding] }) } })
   assert.equal(screen.board.props.graph.process.doc, 'đã chuẩn bị')
   assert.deepEqual(screen.board.props.findings, [finding])
-  assert.match(screen.text(), /Sẵn sàng đưa vào sử dụng/)
+  assert.match(screen.text(), /Giống bản đang dùng/)
   screen.pageListeners.get('pagehide')!()
   assert.equal(kept(screen.storage, STORE_KEY), null, 'an answer writes no draft')
 })
@@ -548,6 +548,8 @@ test('warnings with no error show "N lưu ý" beside "Sẵn sàng đưa vào s�
   const screen = await open({ routes: { [CHECK]: (b) => ({ ...echo(b), findings: [{ severity: 'warning', code: 'w', message: 'Cảnh báo A' }, { severity: 'warning', code: 'w', message: 'Cảnh báo B' }] }) } })
   assert.equal(screen.button('Đưa vào sử dụng').props.disabled, true, 'nothing differs from the version in use')
   assert.match(screen.text(), /Chưa có thay đổi/)
+  assert.match(screen.text(), /Giống bản đang dùng/)
+  assert.doesNotMatch(screen.text(), /Sẵn sàng đưa vào sử dụng/, 'nothing is ready while the button is off')
   await screen.emit('ops', named('Tên mới'))
   assert.equal(screen.named('c-todo').children.map(textOf).join(''), '2 lưu ý')
   assert.match(screen.text(), /Sẵn sàng đưa vào sử dụng/)
@@ -2232,8 +2234,8 @@ test('one fix clearing multiple errors, check failure offline state, warnings-on
       }),
     },
   })
-  assert.match(s2.text(), /Sẵn sàng đưa vào sử dụng/)
   await s2.emit('ops', named('Tên mới'))
+  assert.match(s2.text(), /Sẵn sàng đưa vào sử dụng/)
   assert.ok(!s2.button('Đưa vào sử dụng').props.disabled, 'warnings-only remains deployable')
   await s2.click('4 lưu ý')
   assert.ok(s2.named('c-finding-0-ack'), 'not-found-unhandled keeps Đã hiểu button')
