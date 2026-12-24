@@ -105,7 +105,7 @@ flowchart LR
 
 | Tài khoản | Thao tác | Kết quả cần thấy |
 |---|---|---|
-| `qt.quytrinh` | **Quản lý quy trình › Quy chế** → mở *Quy chế chi tiêu nội bộ* → **Đăng phiên bản mới** (`app/data/doanh-nghiep/quy-che-chi-tieu-v2.txt`), **Xem trước**, đăng → **So sánh với bản trước** → ở Điều 4 bấm **Mô phỏng thay đổi › Chạy mô phỏng** | Các liên kết bị ảnh hưởng tự đổi nhãn **Cần xem lại**; mô phỏng báo bao nhiêu hồ sơ năm nay đổi cấp duyệt mà chưa ghi hay đổi gì |
+| `qt.quytrinh` | **Quản lý quy trình › Quy chế** → mở *Quy chế chi tiêu nội bộ* → **Đăng phiên bản mới** (`app/data/doanh-nghiep/quy-che-chi-tieu-v2.txt`), **Xem trước**, đăng → **So sánh với bản trước** → ở Điều 4 bấm **Mô phỏng thay đổi › Chạy mô phỏng** | Các liên kết bị ảnh hưởng tự đổi nhãn **Cần xem lại**; mô phỏng báo bao nhiêu hồ sơ năm nay đổi người duyệt mà chưa ghi hay đổi gì |
 
 ### Hồi 3: Thủ tục mới, nói bằng lời
 

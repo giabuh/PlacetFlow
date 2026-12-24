@@ -22,12 +22,12 @@ test('the frame: the year, a row per unit in millions, the suggestion noted, the
   assert.match(html, /không đoán người đó có duyệt hay không/)
   assert.match(html, />\s*Chạy mô phỏng\s*</)
   assert.match(html, /aria-label="Ngưỡng trưởng phòng của Phòng Marketing \(triệu đồng\)"/)
-  assert.doesNotMatch(html, /đổi cấp duyệt/, 'no result before a run')
+  assert.doesNotMatch(html, /đổi người duyệt/, 'no result before a run')
 })
 
 test('the result: the headline, the months, each request old level to new with its reason', async () => {
   const html = await renderSfc('features/quy-che/MoPhong.vue', { ma: 'qc', dieuRef: 'Điều 4', start: INFO, result: RESULT })
-  assert.match(html, /2\/38 đề nghị đổi cấp duyệt: Ban Giám đốc thêm 2, bớt 0/)
+  assert.match(html, /2 trong 38 đề nghị đổi người duyệt: Ban Giám đốc duyệt thêm 2/)
   assert.match(html, /Tháng 3\/2026: thêm 1/)
   assert.match(html, /02\/03\/2026/)
   assert.match(html, /Trưởng phòng → Ban Giám đốc/)

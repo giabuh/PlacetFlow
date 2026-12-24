@@ -340,8 +340,8 @@ const titleOf = (d: { ref: string; tieuDe: string }) => (d.tieuDe ? `${d.ref}. $
                 <UiButton v-if="canEdit" size="sm" variant="quiet" :disabled="!!busy" :aria-label="`Thêm liên kết cho ${d.ref}`" @click="startAdd(d.ref)">Thêm liên kết</UiButton>
                 <UiButton v-if="d.moPhong && simulating !== d.ref" size="sm" variant="quiet" :disabled="!!busy" :aria-label="`Mô phỏng thay đổi ${d.ref}`" @click="simulating = d.ref">Mô phỏng thay đổi</UiButton>
               </div>
-              <MoPhong v-if="latest && d.moPhong && simulating === d.ref" class="mt-2" :ma="policy.ma" :dieu-ref="d.ref" @close="simulating = null" />
             </div>
+            <MoPhong v-if="latest && d.moPhong && simulating === d.ref" class="min-w-0 lg:col-span-2" :ma="policy.ma" :dieu-ref="d.ref" @close="simulating = null" />
           </li>
         </ul>
       </UiPanel>
