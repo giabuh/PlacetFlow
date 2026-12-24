@@ -29,7 +29,7 @@ import UiSelect from '../../ui/UiSelect.vue'
 import { groupFactors, budgetBar } from './impact.ts'
 import CanCu from './CanCu.vue'
 import KiemTra from './KiemTra.vue'
-import { DECISIONS, decisionLabel, decisionTone, checkOk, deciderNote, passkeyAt, deviceLines, troLyNote, hienThiText, HIEN_THI_LIST } from './hop-den.ts'
+import { DECISIONS, decisionLabel, decisionTone, checkOk, deciderNote, followText, passkeyAt, deviceLines, troLyNote, hienThiText, HIEN_THI_LIST } from './hop-den.ts'
 import { theoGoiY } from '../tro-ly/theo-goi-y.ts'
 import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 
@@ -241,7 +241,7 @@ watch(inject(RELOAD)!, load)
           </template>
           <section v-if="suggestion" aria-label="Gợi ý lúc đó" class="flex flex-col gap-2 border-t border-ash pt-4 print:pt-1.5">
             <GoiYTroLy :goi-y="suggestion" />
-            <p v-if="follows !== null" class="text-small font-semibold" :class="follows ? 'text-green' : 'text-amber'">{{ T('nguoiDuyet') }} {{ follows ? 'đã làm theo gợi ý' : 'đã quyết định khác gợi ý' }}.</p>
+            <p v-if="follows !== null" class="text-small font-semibold" :class="follows ? 'text-green' : 'text-amber'">{{ followText(suggestion.muc, record.decision, follows) }}</p>
           </section>
           <p v-if="troLyNote(record.body)" class="text-small text-steel">{{ troLyNote(record.body) }}</p>
           <p v-if="passkeyAt(record.body?.xacThuc)" class="flex items-center gap-2 font-medium text-green"><UiIcon name="check" />Đã xác nhận bằng vân tay hoặc khuôn mặt lúc {{ dateTime(passkeyAt(record.body.xacThuc)) }}</p>

@@ -3,7 +3,7 @@
 // (GET /api/hop-den, /api/hop-den/:seq, /api/theo-ngay, and `seals` of a request's timeline).
 import type { CanCuClause, HienThi, HopDenDetailResponse, RequestSeal, TheoNgayResponse } from '../../../../server/ekg/types.ts'
 import { money } from '../../core/format.ts'
-import { t } from '../../core/terms.ts'
+import { T, t } from '../../core/terms.ts'
 
 export type SealCheckInput = {
   bamKhop?: boolean
@@ -89,6 +89,10 @@ export const anchor = (check: SealCheckInput): string => `dòng ${(check?.dauSo 
 // The sealed factor texts say "bạn" for the decider; a viewer who is not the decider is told who that is.
 export const deciderNote = (by: { username: string; name?: string | null } | null | undefined, viewer: string | null | undefined): string =>
   by && viewer !== by.username ? `"Bạn" trong các dòng dưới là ${by.name || by.username}, người đã quyết định.` : ''
+
+// Whether the suggestion was followed, naming both sides when it was not.
+export const followText = (muc: string, decision: string, follows: boolean): string =>
+  (follows ? `${T('nguoiDuyet')} đã làm theo gợi ý.` : `Gợi ý là ${muc === 'chan' ? 'yêu cầu bổ sung' : 'duyệt'}, ${t('nguoiDuyet')} đã ${decisionLabel(decision).toLowerCase()}.`)
 
 export const sealBadge = (seal: { ok: boolean }): { text: string; tone: string } => (seal.ok ? { text: 'Bản ghi còn nguyên', tone: 'good' } : { text: 'Bản ghi không khớp', tone: 'bad' })
 

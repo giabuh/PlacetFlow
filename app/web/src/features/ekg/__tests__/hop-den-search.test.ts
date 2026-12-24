@@ -88,6 +88,12 @@ test('a record: the decision, then whether it is intact, what was seen, the regu
   assert.doesNotMatch(page.text, /niêm phong|passkey|đồ thị|mã băm/i)
 })
 
+test('a refusal does not follow the suggestion to ask for more, and the record names both', async () => {
+  const { page } = await open(() => hopDenRecord('lead', 117)!, { seq: '117' })
+  assert.match(page.text, /Gợi ý là yêu cầu bổ sung, người duyệt đã từ chối\./)
+  assert.doesNotMatch(page.text, /đã làm theo gợi ý/)
+})
+
 test('a record that no longer matches the ledger is a warning; a case one may not open has no button; a failure can be asked again', async () => {
   const rec = hopDenRecord('lead', 128)!
   const bad = await open(() => ({ ...rec, href: null, check: { ...rec.check, bamKhop: false } }), { seq: '128' })

@@ -54,7 +54,7 @@ async function harness(t: TestContext, user: MockUser) {
     if (path.startsWith('/workflow/history/historic-task-instances?taskId=')) { const id = path.split('=')[1]!; return { data: state.steps[id] ? [{ id, taskDefinitionKey: state.steps[id], processInstanceId: 'p5' }] : [] } }
     if (path.startsWith('/data/hop_den?select=seq,at,quyet_dinh')) return state.seals ?? []
     if (path.startsWith('/data/hop_den?select=quyet_dinh,muc:')) return state.suggestions ?? [{ quyet_dinh: 'duyet', muc: 'ok' }, { quyet_dinh: 'duyet', muc: 'chan' },
-      { quyet_dinh: 'bo-sung', muc: 'chan' }, { quyet_dinh: 'duyet', muc: null }].map((r) => ({ ...r, process_instance_id: 'p4', task_id: 't4' }))
+      { quyet_dinh: 'bo-sung', muc: 'chan' }, { quyet_dinh: 'tu-choi', muc: 'chan' }, { quyet_dinh: 'duyet', muc: null }].map((r) => ({ ...r, process_instance_id: 'p4', task_id: 't4' }))
     if (path.startsWith('/data/hop_den?select=nguoi,')) return state.rows.map(({ nguoi, name }) => ({ nguoi, name }))
     if (path.startsWith('/data/hop_den?select=seq,')) {
       const q = new URLSearchParams(path.split('?')[1]), before = q.get('seq')?.slice(3)
@@ -232,7 +232,7 @@ test('how often reviewers followed the suggestion, over the records the viewer m
   const { state, call } = await harness(t, U('tp.kho', ['tp-kho']))
   const res = await call('/api/hop-den/theo-goi-y')
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json(), { coGoiY: 3, theo: 2 })
+  assert.deepEqual(res.json(), { coGoiY: 4, theo: 2 })
   const path = state.paths.find((p) => p.path.startsWith('/data/hop_den?select=quyet_dinh,muc:'))!.path
   assert.ok(path.includes('muc:noi_dung->impact->goiY->>muc') && path.includes('or=(nguoi.eq.'))
 })

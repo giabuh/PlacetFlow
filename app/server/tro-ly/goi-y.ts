@@ -93,6 +93,6 @@ export function goiYOf(impact: ImpactData, nguonCu: StaleSource[] = []): GoiYRes
 // Did the reviewer follow the suggestion? null when there was none to follow (grey, a case to read closely, or a decision sealed before suggestions).
 export function theoGoiY(muc: string | undefined, quyetDinh: string): boolean | null {
   if (muc === 'ok' || muc === 'luu-y') return quyetDinh === 'duyet'
-  if (muc === 'chan') return quyetDinh === 'bo-sung' || quyetDinh === 'tu-choi'
+  if (muc === 'chan') return quyetDinh === 'bo-sung'
   return null
 }
