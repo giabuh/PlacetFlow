@@ -103,7 +103,7 @@ async function added(done: PluginInstallResponse) {
   await run('Đang tải…', async () => { await Promise.all([readInstalled(), readCatalog()]) })
   watchCallbacks()
 }
-const keyMade = (made: PluginSecretResponse, p: { id: string; title: string }, kind: 'new' | 'key') => { running.value = { ...p, kind, clientId: made.clientId, secret: made.secret, run: made.run } }
+const keyMade = (made: PluginSecretResponse, p: { id: string; title: string }, kind: 'new' | 'key') => { running.value = { ...p, kind, clientId: made.clientId, secret: made.secret, run: made.run }; watchCallbacks() }
 const firstKey = () => run('Đang tạo khóa…', async () => {
   keyError.value = ''
   const { id, title } = running.value!

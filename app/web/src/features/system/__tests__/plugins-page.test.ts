@@ -54,6 +54,21 @@ test('adding: the rights are read first, then the command already carries the ke
   assert.doesNotMatch(page.text, /khoa-1/)
 })
 
+test('a new key: once its service runs again the list says so without a reload', async (t) => {
+  const { page, settle, state } = await open(t, { installed: [{ ...MST, connected: false }], query: { plugin: 'mst-check' }, answer: (c) => c.path.endsWith('/secret') ? { clientId: 'plugin-mst-check', secret: 'khoa-2', run } : undefined })
+  await page.click('plugin-newkey')
+  await page.press('Cấp lại khóa')
+  await settle()
+  assert.match(page.text, /khoa-2/)
+  state.installed = [MST]
+  t.mock.timers.tick(5000)
+  await settle()
+  await page.click('plugin-run-done')
+  await settle()
+  assert.doesNotMatch(page.text, /Chưa kết nối/)
+  assert.match(page.text, /Đang chạy/)
+})
+
 test('a link from the hub opens the rights and adds nothing; one that no catalog has says so with the way to connect', async (t) => {
   const { page, sent } = await open(t, { query: { tab: 'catalog', plugin: 'ty-gia' }, answer: (c) => c.path.endsWith('/preview') ? { manifest, problems: [], warnings: [], upgrade: null } : undefined })
   assert.deepEqual(sent(), ['/admin/plugins/catalog/preview'])
