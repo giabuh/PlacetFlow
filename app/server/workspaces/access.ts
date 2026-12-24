@@ -6,13 +6,15 @@ import { KEY as STORED } from '../infra/pdftext.ts'
 import { hasApprover, parseTrail } from '../requests/instances.ts'
 import { shownValue } from '../workflow/forms.ts'
 import { defaultWorkspace } from '../studio/workspace.ts'
+import { outcomeOf } from '../workflow/progress.ts'
 import { fieldAccess } from '../workflow/task-fields.ts'
 import type { Definition } from './definition.ts'
 import type { RecordValue } from './types.ts'
 
 // past: one entry per step the viewer completed. An entry with several ids is a step the trail names ambiguously, and grants
 // only what all of them allow; an empty one proves the viewer took part and grants no field.
-export type Grants = { manager: boolean; starter: boolean; current: string[]; past: string[][] }
+// told: a group of theirs is told of the result ("Báo cho", D62).
+export type Grants = { manager: boolean; starter: boolean; current: string[]; past: string[][]; told?: true }
 
 // The page of one case in its application, for a link that the server gives out.
 export const caseAddress = (key: string, id: string): string => `#/ung-dung/${encodeURIComponent(key)}/ho-so/${encodeURIComponent(id)}`
@@ -33,11 +35,19 @@ function readableAt(def: Definition, id: string, live: boolean): Set<string> {
   return new Set([...before, ...step.fields].map((f) => f.id).filter(canRead))
 }
 
+// What the sender filled in and every step may see. A field that one step is not shown, or that is personal, is not for people who
+// have no work on the case.
+function openToAll(def: Definition): string[] {
+  const steps = ['', ...Object.keys(def.policy?.rules ?? {}), ...(def.policy?.hidden.keys() ?? [])].map((step) => fieldAccess(def.policy, step))
+  return def.flow.start.fields.map((f) => f.id).filter((id) => !def.personal.has(id) && steps.every((s) => s.canRead(id)))
+}
+
 export function readable(def: Definition, g: Grants): Set<string> {
   const all = [...fieldsOf(def).keys()]
   const sets = [
     ...(g.manager ? [new Set(all.filter((id) => !def.personal.has(id)))] : []),
     ...(g.starter ? [new Set(def.flow.start.fields.map((f) => f.id))] : []),
+    ...(g.told ? [new Set(openToAll(def))] : []),
     ...g.current.map((id) => readableAt(def, id, true)),
   ]
   const past = g.past.map((ids) => ids.map((id) => readableAt(def, id, false)))
@@ -47,7 +57,9 @@ export function readable(def: Definition, g: Grants): Set<string> {
 // What the variables of a case say about a person: they sent it, or completed one of its steps. A step repeated by someone else
 // overwrites <step>_by; an approval is also kept in approvers and the trail.
 // did: the steps the engine's finished tasks say they completed.
-export function rolesOn(def: Definition, vars: Record<string, unknown>, username: string, did: string[] = []): Pick<Grants, 'starter' | 'past'> {
+// ended: how the case ended, for a reader who may only be told of it. Left out, nobody is told: the lists and figures of an application
+// hold no case that somebody is merely told of.
+export function rolesOn(def: Definition, vars: Record<string, unknown>, username: string, did: string[] = [], ended?: Ended): Pick<Grants, 'starter' | 'past' | 'told'> {
   if (!username) return { starter: false, past: [] }
   // A form field called like a completion mark holds what someone typed, not who completed the step.
   const typed = new Set([def.flow.start, ...def.flow.steps].flatMap((s) => s.fields.map((f) => f.id)))
@@ -57,7 +69,18 @@ export function rolesOn(def: Definition, vars: Record<string, unknown>, username
     const names = new Set(parseTrail(vars.approvalTrail).filter((r) => r.by === username).map((r) => r.step))
     past.push([], ...[...names].map((name) => def.flow.steps.filter((s) => s.kind === 'review' && s.name === name).map((s) => s.id)))
   }
-  return { starter: vars.initiator === username, past }
+  return { starter: vars.initiator === username, past, ...(ended && toldOf(def, ended) && { told: true as const }) }
+}
+
+// latest: the version in use now. A group learns of a result when the version the case ran on and the one in use both say so, so taking a
+// group out ends its right to earlier cases, and adding one opens none. Refused for everything else: a running case, one without a
+// decision or taken back, one that ended longer ago than the list on the home page goes back.
+export const TOLD_DAYS = 30
+export type Ended = { end: string | null; endId: string | null; why?: string | null; roles: readonly string[]; latest: Definition | null | undefined; now?: number }
+export const toldEnds = (def: Definition, roles: readonly string[]): string[] => [...def.told].filter(([, groups]) => groups.some((g) => roles.includes(g))).map(([id]) => id)
+function toldOf(def: Definition, { end, endId, why, roles, latest, now = Date.now() }: Ended): boolean {
+  if (!end || !endId || why || !latest || outcomeOf(endId) === 'cancelled' || !(now - Date.parse(end) <= TOLD_DAYS * 86_400_000)) return false
+  return roles.some((r) => def.told.get(endId)?.includes(r) && latest.told.get(endId)?.includes(r))
 }
 
 // A sender never decides on their own case, and a supplement belongs to its sender (requests/access.ts completeTask).

@@ -47,7 +47,7 @@ const FLOWABLE_ATTRS = new Set(['type', 'topic', 'candidateGroups', 'candidateSt
 // The note elements take only these plain attributes, whatever PLAIN_ATTRS lets other elements carry.
 const NOTE_ATTRS: Record<string, Set<string>> = { association: new Set(['id', 'sourceRef', 'targetRef']), textAnnotation: new Set(['id']), text: new Set() }
 const DMN_ATTRS = new Set(['id', 'name', 'label', 'hitPolicy', 'typeRef', 'namespace'])
-export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|ghi_[A-Za-z_][A-Za-z0-9_-]{0,63}|plugin_[A-Za-z_][A-Za-z0-9_]{0,40}|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|fieldMeanings|moTa|phongBan|quanLyNhom|goiYMuc|taskFields|deviceFields|dateFields|passkeySteps|congKhai|hangCho|caNhan|luuTru|giaoDien)$/
+export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|ghi_[A-Za-z_][A-Za-z0-9_-]{0,63}|plugin_[A-Za-z_][A-Za-z0-9_]{0,40}|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|fieldMeanings|moTa|phongBan|quanLyNhom|goiYMuc|taskFields|deviceFields|dateFields|countedFields|toldGroups|passkeySteps|congKhai|hangCho|caNhan|luuTru|giaoDien)$/
 // Variables the platform writes itself: a form field with one of these names could overwrite them.
 // screening*: a form field of that name would let a submitter rewrite what the AI is asked to look for.
 // fieldMeanings: a form field of that name would let a submitter say which field is the amount.
@@ -351,6 +351,26 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
       else if (id === 'title' || id === 'attachment' || APPROVAL_FIELDS.has(id)) problems.push(`dateFields: "${id}" là trường dành riêng của hệ thống, không dùng làm mục ngày`)
       else if (kinds && Object.hasOwn(kinds, id)) problems.push(`dateFields: "${id}" đã là mục thiết bị`)
     })
+  }
+  const plainObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
+  // countedFields: numbers of the sender's form worked out from two of its dates.
+  const counted = jsonObject('countedFields', plainObject, 'một đối tượng JSON')
+  if (counted) {
+    const typeOf = new Map(startForm(doc).map((p) => [p.id, p.type])), days = fieldKindsOf(doc)
+    const day = (id: unknown): boolean => typeof id === 'string' && typeOf.has(id) && Object.hasOwn(days, id) && days[id] === 'date'
+    for (const [id, c] of Object.entries(counted)) {
+      if (typeOf.get(id) !== 'long') problems.push(`countedFields: "${id}" không phải mục số trong biểu mẫu của người gửi`)
+      else if (!plainObject(c) || Object.keys(c).sort().join() !== 'from,to' || !day(c.from) || !day(c.to) || c.from === c.to) problems.push(`countedFields: "${id}" phải tính từ hai mục ngày khác nhau của biểu mẫu`)
+    }
+  }
+  // toldGroups: who learns of a result (D62). Whether a group exists is the canvas check's to say, as for every other group.
+  const told = jsonObject('toldGroups', plainObject, 'một đối tượng JSON')
+  if (told) {
+    const ends = new Set(byTag(doc, NS.bpmn, 'endEvent').map((e) => e.getAttribute('id')))
+    for (const [id, groups] of Object.entries(told)) {
+      if (!ends.has(id) || outcomeOf(id) === 'cancelled') problems.push(`toldGroups: "${id}" không phải một kết quả của quy trình`)
+      else if (!Array.isArray(groups) || !groups.length || groups.length > 20 || new Set(groups).size !== groups.length || !groups.every((g) => typeof g === 'string' && GROUP.test(g))) problems.push(`toldGroups: "${id}" cần từ 1 đến 20 nhóm`)
+    }
   }
   const steps = jsonObject('passkeySteps', Array.isArray as (v: unknown) => v is unknown[], 'một mảng JSON')
   if (steps) {

@@ -49,10 +49,10 @@ const block = (shared: boolean): Schema => {
 }
 
 const fieldTypes = ['string', 'long', 'date', 'enum', 'file', ...DEVICE_KINDS]
-const formField = (kinds: string[], start: boolean): Schema => obj({ id: like(/^[a-zA-Z][a-zA-Z0-9_]*$/), name: text(200), type: one(kinds), required: bool }, {
+const formField = (kinds: string[], start: boolean, sender: boolean): Schema => obj({ id: like(/^[a-zA-Z][a-zA-Z0-9_]*$/), name: text(200), type: one(kinds), required: bool }, {
   values: list(obj({ id: like(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/), name: text(200) }), 200, { minItems: 1 }), hint: text(200, { minLength: 1 }),
-  ...(start && { meaning: one(MEANINGS), personal: { type: 'object' } }) })
-const forms = (kinds: string[], start = false) => list(formField(kinds, start), 100)
+  ...(start && { meaning: one(MEANINGS), personal: { type: 'object' } }), ...(sender && { count: obj({ from: field, to: field }) }) })
+const forms = (kinds: string[], start = false, sender = start) => list(formField(kinds, start, sender), 100)
 const team = { groups: maybe(list(slotId, 20, { minItems: 1 })), groupFrom: maybe(name) }
 const reads = list(name, 500)
 const approval: [Record<string, Schema>, Record<string, Schema>] = [{ ...team, decisions: list(one(DECISION_ORDER), 3, { minItems: 1 }), exceptionNote: bool }, { confirm: one(['passkey', null]), reads }]
@@ -67,7 +67,7 @@ const nodes: Record<string, { props: Schema; parts?: Schema }> = {
   approval: { props: obj(...approval), parts: obj({ gateway: element, doneFlow: element }) },
   approvalTask: { props: obj(...approval) },
   staff: { props: obj({ ...team, fields: forms(fieldTypes.filter((t) => t !== 'file')) }, { dispatch: { const: true }, reads }) },
-  revise: { props: obj({ fields: forms(fieldTypes) }) },
+  revise: { props: obj({ fields: forms(fieldTypes, false, true) }) },
   screening: { props: obj({}) },
   issue: { props: obj({}), parts: obj({ gateway: element, toFlow: element }) },
   issueTask: { props: obj({}) },
@@ -75,7 +75,7 @@ const nodes: Record<string, { props: Schema; parts?: Schema }> = {
     fields: list(obj({ column: text(63), from: maybe(name), value: maybe(text(200)) }), 20) }) },
   plugin: { props: obj({ plugin: like(PLUGIN_ID, 29), major: { type: 'integer', minimum: 1 }, config: map({ type: 'integer', exclusiveMinimum: -1e6, exclusiveMaximum: 1e6 }, 20), inputs: map(text(2000), 20) },
     { operation: like(/^[a-zA-Z][a-zA-Z0-9]*$/, 40), version: like(SEMVER, 80) }), parts: obj({ gateway: element, toFlow: element, ports: list(text(40), 5) }) },
-  end: { props: obj({ outcome: one(['approved', 'rejected']) }) },
+  end: { props: obj({ outcome: one(['approved', 'rejected']) }, { tell: list(slotId, 20, { minItems: 1 }) }) },
 }
 const point = obj({ x: number, y: number }), size = obj({ w: number, h: number })
 const node = { oneOf: Object.entries(nodes).map(([kind, { props, parts }]) => obj({ id: element, kind: { const: kind }, name: text(200), position: point, size, doc: empty, props, parts: parts ?? obj({}),

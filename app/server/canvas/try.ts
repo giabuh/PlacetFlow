@@ -6,6 +6,7 @@ import { resolveOperation } from '../plugins/operations.ts'
 import { randomBytes } from 'node:crypto'
 import { tryVariables, draftXml, bounded, timedOut, CALL_MS } from '../builder/try.ts'
 import { typed } from '../sources/lookup.ts'
+import { daysCounted } from '../workflow/day.ts'
 import { upload } from '../workflow/deploy.ts'
 import { executeDecision, reasonsOf } from '../workflow/rules.ts'
 import { validateDraftDmn } from '../workflow/validate.ts'
@@ -95,7 +96,9 @@ export function canvasVariables(
   const sampleOf = (p: Personal): string => (p.kind === 'cccd' ? '079075001234' : p.format ? '1'.repeat(p.format.min) : 'Nguyễn Văn An')
   const filled = { ...sampled.values, ...Object.fromEntries(Object.entries(personal).filter(([id]) => given[id] == null || given[id] === '').map(([id, p]) => [id, sampleOf(p)])) }
   const taken = intake(personal, filled, { processKey: graph.process?.key ?? '', secret: 'thu-quy-trinh' })
+  // Counted as at sending, whatever number came with the dates.
   const spec = { fields: sampled.fields, lookups: graph.lookups }
+  for (const { id, count } of startFields) if (count) taken.values[id] = daysCounted(taken.values[count.from], taken.values[count.to]) ?? ''
   const r: { variables: CanvasTypedVar[]; defaults: string[]; errors: { field: string; message: string }[] } = tryVariables(spec, sources as BuilderSourceRegistry, { values: taken.values, looked: flat, username, rows } as Parameters<typeof tryVariables>[2])
   // Lookup names are [a-z]+, so "<name>_" prefixes one lookup only.
   const defaults = r.defaults.map((d) => {

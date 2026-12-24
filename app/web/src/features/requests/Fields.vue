@@ -4,7 +4,7 @@
 import { computed, inject, nextTick, ref, watch, type Component, type PropType } from 'vue'
 import type { DeviceKind } from '../../../../server/canvas/types.ts'
 import type { ProcessCatalogField } from '../../../../server/requests/types.ts'
-import { PAST_DAY, dayWords, today } from '../../../../server/workflow/day.ts'
+import { COUNT_RULE, PAST_DAY, dayWords, daysCounted, isDay, showDay, today, wrongOrder } from '../../../../server/workflow/day.ts'
 import { api } from '../../core/api.ts'
 import { RUN } from '../../core/run.ts'
 import { t, T } from '../../core/terms.ts'
@@ -103,10 +103,24 @@ const supplierHint = (field: FormFieldView) => {
 // What a box takes, before a mistake. A date or an amount that is there is repeated in words in the same place.
 const DEVICE_RULE: Record<DeviceKind, string> = { photo: `Tối đa ${MAX_PHOTOS} ảnh, chụp ngay hoặc chọn từ máy.`, signature: 'Ký trong khung bằng ngón tay, bút hoặc chuột.',
   location: 'Bấm nút để lấy vị trí hiện tại. Trình duyệt sẽ hỏi bạn có cho phép không.', scan: 'Gõ mã, hoặc quét mã vạch, mã QR.' }
+// Days counted from two dates of this form: written here for whoever reads the form meanwhile, counted again on the server.
+const fieldOf = (id: string) => writable.value.find((f) => f.id === id)
+const both = (field: FormFieldView) => { const a = fieldOf(field.count!.from), b = fieldOf(field.count!.to); return a && b ? [a, b] as const : null }
+const counts = computed(() => writable.value.filter((f) => f.count && both(f)).map((f) => [f.id, String(daysCounted(values.value[f.count!.from], values.value[f.count!.to]) ?? '')] as const))
+watch(counts, (list) => {
+  const changed = list.filter(([id, n]) => (values.value[id] ?? '') !== n)
+  if (changed.length) values.value = { ...values.value, ...Object.fromEntries(changed) }
+}, { immediate: true })
+const countOf = (field: FormFieldView) => counts.value.find(([id]) => id === field.id)?.[1] ?? values.value[field.id]
+const toChoose = (field: FormFieldView) => { const pair = both(field); return pair ? `Chọn “${pair[0].name}” và “${pair[1].name}”.` : 'Tự tính từ hai ngày.' }
+// The last day is not before the first one.
+const firstDay = (field: FormFieldView) => { const c = writable.value.find((f) => f.count?.to === field.id)?.count, day = c && values.value[c.from]; return isDay(day) ? day : '' }
+const earliest = (field: FormFieldView) => [firstDay(field), field.notPast ? today() : ''].sort().at(-1) || undefined
 const amountOf = (field: FormFieldView) => (isMoney(field) ? readMoney(String(values.value[field.id] ?? '')) : null)
 const inWords = (field: FormFieldView) => { const n = amountOf(field), day = values.value[field.id]; return n !== null && n >= 0 ? amountWords(n) : field.type === 'date' ? dayWords(day) : '' }
 function hintOf(field: FormFieldView) {
   if (isUnlisted(field)) return undefined
+  if (field.count) return [field.hint, COUNT_RULE].filter(Boolean).join(' ')
   const rule = asSupplier(field) ? values.value[field.id] ? '' : supplierHint(field) : named.value.has(field.id) ? `${T('nguoiDuyet')} sẽ thấy tên này. Chưa biết mua ở đâu thì ghi “chưa chọn”.` : field.device ? DEVICE_RULE[field.device as DeviceKind] : field.id === 'attachment' ? FILE_RULE : inWords(field) ? ''
     : field.type === 'date' ? values.value[field.id] ? '' : 'Gõ ngày/tháng/năm, hoặc chọn trên lịch.' : isMoney(field) ? 'Gõ số tiền, ví dụ 12.500.000.' : ''
   return [field.hint, rule].filter(Boolean).join(' ') || undefined
@@ -120,10 +134,13 @@ function missing(field: FormFieldView) {
   if (field.device === 'location') return 'Hãy bấm “Lấy vị trí hiện tại”.'
   return `${field.type === 'enum' ? 'Hãy chọn' : 'Vui lòng điền'} ${name}.`
 }
-function message(field: FormFieldView) {
+function message(field: FormFieldView): string {
   const text = String(values.value[field.id] ?? '').trim()
   if (field.type === 'date' && dateError(text)) return dateError(text)
   if (field.notPast && text && text < today()) return `${field.name} ${PAST_DAY}.`
+  if (field.type === 'date' && wrongOrder(firstDay(field), text)) return `Chọn từ ngày ${showDay(firstDay(field))} trở đi.`
+  // What is missing is said at the dates; a number whose dates may both stay empty says it itself.
+  if (field.count) return !text && field.required && !both(field)?.some((d) => d.required || message(d)) ? toChoose(field) : ''
   if (isUnlisted(field)) return ''
   if (!text) return mustFill(field) ? missing(field) : ''
   if (isMoney(field) && readMoney(text) === null) return NO_AMOUNT
@@ -152,7 +169,7 @@ defineExpose({ validate, refuse, left })
 
 <template>
   <template v-for="f in writable" :key="f.id">
-  <UiField v-slot="{ attrs }" :data-field="f.id" @focusout="emit('leave', f.id)" :error="errors[f.id] || notes[f.id]" :id="`f-${f.id}`" :label="f.name" :required="mustFill(f)"
+  <UiField v-slot="{ attrs }" :data-field="f.id" @focusout="emit('leave', f.id)" :error="errors[f.id] || notes[f.id]" :id="`f-${f.id}`" :label="f.name" :required="mustFill(f) && !f.count"
     :hint="hintOf(f)" :wide="f.type === 'string' || !!f.device">
     <component :is="DEVICE[f.device as DeviceKind]" v-if="DEVICE[f.device as DeviceKind]" :id="`f-${f.id}`" v-model="values[f.id]" v-bind="f.device === 'photo' || f.device === 'signature' ? { task } : {}" />
     <div v-else-if="isUnlisted(f)" class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -176,7 +193,10 @@ defineExpose({ validate, refuse, left })
     </div>
     <textarea v-bind="attrs" v-else-if="PROSE.has(f.id)" :id="`f-${f.id}`" v-model="values[f.id]" rows="3" :required="f.required"
       :class="[textarea, 'field-sizing-content min-h-20 max-h-80 resize-y']"></textarea>
-    <UiDate v-else-if="f.type === 'date'" v-bind="attrs" :id="`f-${f.id}`" v-model="values[f.id]" :min="f.notPast ? today() : undefined" :required="f.required" />
+    <UiDate v-else-if="f.type === 'date'" v-bind="attrs" :id="`f-${f.id}`" v-model="values[f.id]" :min="earliest(f)" :required="f.required" />
+    <output v-else-if="f.count" v-bind="attrs" :id="`f-${f.id}`" tabindex="-1" class="flex min-h-10 items-center rounded-input bg-paper px-3 text-body focus:outline-none">
+      <b v-if="countOf(f)" class="font-semibold tabular-nums">{{ countOf(f) }} ngày</b><span v-else class="text-slate">{{ toChoose(f) }}</span>
+    </output>
     <AmountInput v-else-if="isMoney(f)" v-bind="attrs" :id="`f-${f.id}`" v-model="values[f.id]" :required="f.required" />
     <input
       v-else

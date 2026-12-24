@@ -70,7 +70,7 @@ export const pluginProps = (d: CanvasPluginDecl): CanvasPluginProps => pluginDec
 export const NOTE_SIZE: CanvasSize = { w: 200, h: 90 }
 
 const FIXED_OBJECTS = ['giaoDien', 'moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
-  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'taskFields', 'deviceFields', 'dateFields', 'passkeySteps']
+  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'taskFields', 'deviceFields', 'dateFields', 'countedFields', 'toldGroups', 'passkeySteps']
 const GENERATED_KEY = /^[a-zA-Z0-9]+_(dieuKien|capDuyet|t\d+|nhanh\d+)$/
 const MAX_BASE = 55
 const HIDDEN_OUT = /^nhanh[1-9]\d*$/

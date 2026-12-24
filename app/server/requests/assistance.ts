@@ -24,7 +24,10 @@ export function validateDraft(props: FormProperty[], raw: unknown, partial = tru
     }
   }
   const values = Object.fromEntries(toVariables(fields.map((p) => ({ ...p, required: false })), raw as Record<string, unknown>, { previous }).map((v: FlowableVariable) => [v.name, v.value]))
-  const missing = fields.filter((p) => p.required && (values[p.id] === undefined || values[p.id] === '')).map(({ id, name }) => ({ id, name }))
+  const empty = (id: string): boolean => values[id] === undefined || values[id] === ''
+  // Counted days are missing when a date is: the date is what the person can fill in.
+  const asked = new Set(fields.filter((p) => p.required && empty(p.id)).flatMap((p) => (p.count ? [p.count.from, p.count.to].filter(empty) : [p.id])))
+  const missing = fields.filter((p) => asked.has(p.id)).map(({ id, name }) => ({ id, name }))
   if (!partial && missing.length) throw new HttpError(400, `Thiếu "${missing[0].name}"`)
   return { values, missing }
 }
@@ -87,7 +90,7 @@ export function revisionVariables(props: FormProperty[], previous: Record<string
   }))
   const history = [...revisions, { at: new Date().toISOString(), actor, question: previous.comment ?? '', comment: previous.comment ?? '', ...(reply && { reply }), changes }]
   // Typed as the start form types them: a long written as text would compare as text in a gateway or a table.
-  const typed = new Map<string, FlowableVariable>(toVariables(fields.map((p) => ({ ...p, required: false })), next).map((v: FlowableVariable) => [v.name, v]))
+  const typed = new Map<string, FlowableVariable>(toVariables(fields.map((p) => ({ ...p, required: false })), next, { previous }).map((v: FlowableVariable) => [v.name, v]))
   const strings = {
     revisionHistory: JSON.stringify(history), supplementChanges: JSON.stringify(changes),
     aiVerdict: '', aiReview: '', ruleReasons: '', exceptionNote: '', issueError: '', workerError: '', decision: '',

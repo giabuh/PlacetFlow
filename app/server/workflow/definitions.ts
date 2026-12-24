@@ -2,7 +2,7 @@
 // Reading deployed definitions: start and task forms, the BPMN XML, the data-source registry with people's labels.
 import { taskFieldsOf } from './task-fields.ts'
 import { HttpError } from '../errors.ts'
-import { parseXml, dataObjects, processMeta, deviceFieldsOf, dateFieldsOf, passkeyStepsOf } from './bpmn.ts'
+import { parseXml, dataObjects, processMeta, deviceFieldsOf, dateFieldsOf, countedFieldsOf, passkeyStepsOf } from './bpmn.ts'
 import { parseMeanings } from './meanings.ts'
 import { loadSources } from '../sources/lookup.ts'
 import { withOrgLabels } from '../sources/linked.ts'
@@ -22,7 +22,7 @@ const deviceInfoOf = async (svc: string, definitionId: string): Promise<DeviceIn
     let info: DeviceInfo
     try {
       const doc = parseXml(await rawXml(svc, definitionId))
-      info = { taskFields: taskFieldsOf(doc), deviceFields: deviceFieldsOf(doc), dateFields: dateFieldsOf(doc), deadlines: Object.entries(parseMeanings(dataObjects(doc).fieldMeanings)).filter(([, m]) => m === 'deadline').map(([id]) => id), passkeySteps: passkeyStepsOf(doc) }
+      info = { taskFields: taskFieldsOf(doc), deviceFields: deviceFieldsOf(doc), dateFields: dateFieldsOf(doc), countedFields: countedFieldsOf(dataObjects(doc)), deadlines: Object.entries(parseMeanings(dataObjects(doc).fieldMeanings)).filter(([, m]) => m === 'deadline').map(([id]) => id), passkeySteps: passkeyStepsOf(doc) }
     } catch {
       throw new HttpError(503, 'Chưa đọc được định nghĩa quy trình, thử lại sau.')
     }
@@ -30,10 +30,12 @@ const deviceInfoOf = async (svc: string, definitionId: string): Promise<DeviceIn
   }
   return deviceCache.get(definitionId)!
 }
-// The engine knows both as strings: a declared device field gets device: '<kind>', a declared date gets type: 'date', one that is a deadline notPast.
+// The engine knows both as strings: a declared device field gets device: '<kind>', a declared date gets type: 'date', one that is a deadline notPast. A number
+// counted from two dates says which.
 const withKinds = async (svc: string, definitionId: string, props: FormProperty[]): Promise<FormProperty[]> => {
-  const { deviceFields: kinds, dateFields, deadlines } = await deviceInfoOf(svc, definitionId)
-  return props.map((p) => (Object.hasOwn(kinds, p.id) ? { ...p, device: kinds[p.id] } : dateFields.includes(p.id) ? { ...p, type: 'date', ...(deadlines.includes(p.id) && { notPast: true as const }) } : p))
+  const { deviceFields: kinds, dateFields, countedFields, deadlines } = await deviceInfoOf(svc, definitionId)
+  return props.map((p) => (Object.hasOwn(kinds, p.id) ? { ...p, device: kinds[p.id] } : dateFields.includes(p.id) ? { ...p, type: 'date', ...(deadlines.includes(p.id) && { notPast: true as const }) }
+    : p.type === 'long' && Object.hasOwn(countedFields, p.id) ? { ...p, count: countedFields[p.id] } : p))
 }
 const startForm = async (svc: string, processId: string): Promise<FormProperty[]> =>
   withKinds(svc, processId, (await gw(svc, `/workflow/form/form-data?processDefinitionId=${enc(processId)}`) as { formProperties: FormProperty[] }).formProperties)

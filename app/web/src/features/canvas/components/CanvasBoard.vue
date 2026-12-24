@@ -21,7 +21,7 @@ import SelectionToolbar from './SelectionToolbar.vue'
 import { detailMode, showDetail, type DetailMode } from '../model/summary.ts'
 import { blockFacts } from '../model/block-facts.ts'
 import { clipboardKey, withoutRemovals, dropOps, isBlockKind, isPan, isStepKey, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges, revealShift, startViewport, viewCentre, type EdgeChangeLike, type NodeChangeLike } from '../model/board-events.ts'
-import { END_TOKEN, KIND_FAMILY, KIND_SVG, PLUGIN_TOKEN, PORT_LABEL, titleOf } from '../model/blocks.ts'
+import { END_TOKEN, KIND_FAMILY, KIND_SVG, PLUGIN_TOKEN, PORT_LABEL, TELL_TOKEN, firstEnd, titleOf } from '../model/blocks.ts'
 import { TILE } from '../model/tile-tones.ts'
 import { chooseContinuation, continuation, insertionTarget, MULTI_WIRED, insertOnEdgeOps, insertOnPortOps, spliceChainOps, type FreePort } from '../model/insert.ts'
 import { addStepOps, joinExistingOps, placeFor, removeStepsOps, tidy } from '../model/step-ops.ts'
@@ -454,6 +454,8 @@ function onKey(e: KeyboardEvent) {
 
 // A palette click puts the step after the selected one, else before the end, already joined.
 function pick(kind: string) {
+  const result = firstEnd(props.graph)
+  if (kind === TELL_TOKEN) return void (result && emit('open-setup', result))
   const way = placeFor(props.graph, only.value && !isGroupNode(only.value) ? lastOf(only.value) : null)
   if (way) insertAt(way, kind)
   else {
@@ -519,6 +521,8 @@ function confirmInsert() {
 function insertPicked(kind: string) {
   const { edge, port } = picker.value!.target
   closePicker()
+  const result = firstEnd(props.graph)
+  if (kind === TELL_TOKEN) return void (result && emit('open-setup', result))
   const way = edge ? props.graph.edges.find((e) => e.id === edge) : port
   if (way) insertAt({ source: way.source, port: way.port }, kind)
 }

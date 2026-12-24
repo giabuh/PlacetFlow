@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { generateScenarios, predictPath, literalCandidates, unitOf } from '../model/scenarios.ts'
 import { emptyTry, missingValues, tryBody, tryInputs } from '../model/try-state.ts'
+import { applyOps } from '../model/ops.ts'
+import { addBetweenOps, starterGraph } from '../model/step-ops.ts'
 import { rulesOf } from '../model/sentences.ts'
 import { canonGraph, packageToGraph } from '../../../../../server/canvas/codec.ts'
 import { canvasVariables, walkGraph } from '../../../../../server/canvas/try.ts'
@@ -265,4 +267,25 @@ test('a required date gets a real day in every scenario, so the server accepts t
   for (const s of generateScenarios(g, dated).scenarios) assert.match(String(s.state.values.hanGiao), /^\d{4}-\d\d-\d\d$/)
   const s = generateScenarios(g, dated).scenarios[0]
   assert.deepEqual(canvasVariables(g, SOURCES, { ...tryBody(g, 1, dated, s.state), username: 'x' }).errors, [])
+})
+
+test('a number counted from two dates: every case has two dates that give its number, and the server counts the same', async () => {
+  const g = structuredClone(starterGraph({ managers: [] }))
+  const start = g.nodes.find((n): n is StartNode => n.kind === 'start')!
+  const f = (id: string, type: CanvasField['type'], more: Partial<CanvasField> = {}): CanvasField => ({ id, name: id, type, required: true, ...more })
+  start.props.fields = [f('title', 'string'), f('tu', 'date'), f('den', 'date'), f('soNgay', 'long', { count: { from: 'tu', to: 'den' } })]
+  const made = addBetweenOps(g, [{ source: 'start', port: 'out' }], 'branch')
+  const split = applyOps(g, [...made.ops, { op: 'setProps', id: made.id, path: 'props.rows', value: [{ id: 'r1', when: [{ var: 'soNgay', op: '>', value: 3 }], label: '' }] }])
+  split.edges.push({ id: 'long', source: made.id, port: 'r1', target: 'end-rejected', label: '' })
+  const io = tryInputs(split, catalog), { scenarios } = generateScenarios(split, io)
+  assert.ok(scenarios.length > 1)
+  const seen = new Set<number>()
+  for (const sc of scenarios) {
+    const { variables, errors } = canvasVariables(split, SOURCES as never, { ...tryBody(split, 1, io, sc.state), username: 'u' } as never)
+    assert.deepEqual(errors, [])
+    const days = variables.find((v) => v.name === 'soNgay')!.value as number
+    assert.equal(String(days), sc.state.values.soNgay, sc.name)
+    seen.add(days)
+  }
+  assert.ok([...seen].some((n) => n > 3) && [...seen].some((n) => n <= 3))
 })

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { OrgWords, Terms } from '../org/types.ts'
 import type { CongKhai, Personal } from '../workflow/cong-khai.ts'
+import type { DayCount } from '../workflow/day.ts'
 import type { PluginManifest } from '../plugins/types.ts'
 import type { ProcessSpec } from '../builder/types.ts'
 import type { SourceColumn, SourceDef, SourceRegistry } from '../sources/types.ts'
@@ -135,6 +136,7 @@ export type CanvasField = {
   hint?: string
   meaning?: string
   personal?: Personal
+  count?: DayCount // a number of the sender's form, counted from two of its dates
 }
 
 export type CanvasCondition = {
@@ -230,7 +232,7 @@ export type IssueNode = CanvasNodeBase & { kind: 'issue'; props: Record<string, 
 export type IssueTaskNode = CanvasNodeBase & { kind: 'issueTask'; props: Record<string, never> }
 export type WriteNode = CanvasNodeBase & { kind: 'write'; props: CanvasWriteProps }
 export type PluginNode = CanvasNodeBase & { kind: 'plugin'; props: CanvasPluginProps }
-export type EndNode = CanvasNodeBase & { kind: 'end'; props: { outcome: 'approved' | 'rejected' } }
+export type EndNode = CanvasNodeBase & { kind: 'end'; props: { outcome: 'approved' | 'rejected'; tell?: string[] } } // tell: the groups that learn of it (D62)
 
 export type CanvasNode =
   | StartNode

@@ -204,6 +204,12 @@ export function graphToPackage(graph: CanvasGraph, { sources }: { sources: Canva
   for (const [id, value] of [['deviceFields', Object.keys(kinds).length && kinds], ['passkeySteps', passkeys.length && passkeys]] as [string, unknown][]) {
     if (value) objects.push(`    <dataObject id="${id}" name="${id}" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>${esc(JSON.stringify(value))}</flowable:value></extensionElements>\n    </dataObject>`)
   }
+  // Numbers counted from two dates, and the groups that learn of each result (bpmn.ts countedFieldsOf, toldGroupsOf).
+  const counts = Object.fromEntries((g.nodes.find((n): n is StartNode => n.kind === 'start')?.props.fields ?? []).filter((f) => f.count).map((f) => [f.id, { from: f.count!.from, to: f.count!.to }]))
+  const told = Object.fromEntries(g.nodes.filter((n) => n.kind === 'end').filter((n) => n.props.tell?.length).map((n) => [n.id, n.props.tell]))
+  for (const [id, value] of Object.entries({ countedFields: counts, toldGroups: told })) {
+    if (Object.keys(value).length) objects.push(`    <dataObject id="${id}" name="${id}" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>${esc(JSON.stringify(value))}</flowable:value></extensionElements>\n    </dataObject>`)
+  }
   // The four public-service switches (spec 2026-12-05 dich-vu-cong-khai, section 3): each object only when it has content.
   const startFields = g.nodes.find((n): n is StartNode => n.kind === 'start')?.props.fields ?? []
   const caNhan = Object.fromEntries(startFields.filter((f) => f.personal).map((f) => [f.id, canonPersonal(f.personal!)]))

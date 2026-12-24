@@ -6,8 +6,9 @@ import { mountSfc, type MountedPage } from '../../../../dev/mount-sfc.mts'
 import { CATALOG } from './test-catalog.ts'
 import { applyOps, connectOps } from '../model/ops.ts'
 import { starterGraph } from '../model/step-ops.ts'
+import { findBlocks } from '../model/blocks.ts'
 import { pick } from './pick.ts'
-import type { ApprovalNode, BranchNode, CanvasFinding, CanvasGraph, GraphOp, StartNode } from '../model/types.ts'
+import type { ApprovalNode, BranchNode, CanvasFinding, CanvasGraph, EndNode, GraphOp, StartNode } from '../model/types.ts'
 
 const FIELDS = [{ id: 'title', name: 'Tiêu đề', type: 'string', required: true }, { id: 'soNgay', name: 'Số ngày nghỉ', type: 'long', required: true }]
 const withFields = () => applyOps(starterGraph({ managers: ['hanh-chinh'] }), [{ op: 'setProps', id: 'start', path: 'props.fields', value: FIELDS }])
@@ -158,4 +159,39 @@ test('a phone reads the steps and changes nothing', async () => {
   const { page } = await build(withFields(), { readonly: true })
   assert.match(page.text, /Nếu từ chối: kết thúc, bị từ chối/)
   for (const id of ['step-edit-start', 'step-del-approval1', 'add-start-out', 'step-return-approval1']) assert.equal(page.el(id), null, id)
+})
+
+test('"Báo cho": each result names its groups below the steps, says what they may read, and none is no setting', async () => {
+  const { page, at } = await build(withFields())
+  assert.match(page.text, /Khi có kết quả[\s\S]*Được duyệt[\s\S]*Chưa báo cho nhóm nào\.[\s\S]*Bị từ chối/)
+  await page.click('tell-edit-end-approved')
+  assert.equal(at.opened, 'end-approved')
+  assert.match(page.text, /Người trong nhóm đọc được những gì người gửi đã điền và kết quả, trong 30 ngày/)
+  ;(page.need('tell-end-approved-q').props.onFocus as () => void)()
+  await page.settle()
+  ;(page.need('tell-end-approved-o-hanh-chinh').props.onClick as () => void)()
+  await page.settle()
+  assert.deepEqual(node<EndNode>(at.g, 'end-approved').props, { outcome: 'approved', tell: ['hanh-chinh'] })
+  assert.match(page.text, /Báo cho Hành chính\./)
+  await page.press('Bỏ hết')
+  assert.deepEqual(node<EndNode>(at.g, 'end-approved').props, { outcome: 'approved' })
+})
+
+test('looking for "thông báo", "báo" or "cho biết" among the steps leads to the results and adds no step', async () => {
+  const titles = (q: string) => findBlocks(q).flatMap((g) => g.blocks.map((b) => b.title))
+  for (const q of ['thông báo', 'thong bao', 'báo', 'cho biết', 'Báo cho']) assert.equal(titles(q)[0], 'Báo cho một nhóm', q)
+  assert.ok(!titles('duyệt').includes('Báo cho một nhóm'))
+  const { page, at } = await build(withFields())
+  const before = at.g
+  await page.click('add-approval1-duyet')
+  await page.click('add-approval1-duyet-more')
+  await page.press('Báo cho một nhóm' + findBlocks('báo cho')[0]!.blocks[0]!.desc)
+  assert.deepEqual([at.opened, at.g], ['end-approved', before])
+  assert.ok(page.el('tell-end-approved-q'))
+})
+
+test('a phone reads who is told and changes nothing', async () => {
+  const { page } = await build(applyOps(withFields(), [{ op: 'setProps', id: 'end-approved', path: 'props', value: { outcome: 'approved', tell: ['hanh-chinh', 'ban-giam-doc'] } }]), { readonly: true })
+  assert.match(page.text, /Báo cho Hành chính, Ban Giám đốc\./)
+  assert.equal(page.el('tell-edit-end-approved'), null)
 })

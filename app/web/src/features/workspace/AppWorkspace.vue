@@ -26,6 +26,7 @@ import PageView from './PageView.vue'
 import { LIST_AT, type ListAt } from './context.ts'
 import { fieldsOf, type BlockAct } from './data.ts'
 import { liveData, recordsPath, workspacePath, type CallApi } from './live.ts'
+import { pages } from '../../layout/nav.ts'
 import { findBlock, findPage, takesPlace } from './shape.ts'
 import { inline } from './view.ts'
 import { adminRows, canvasOf, type StudioRow } from '../workflow/admin-apps.ts'
@@ -135,8 +136,8 @@ function openCase(id: string, working: boolean) {
   if (route.value.name === 'appCase' || app.value.open === 'page') navigate('appCase', { key: key.value, id }, { tu: page.value?.id === home.value?.id ? undefined : page.value?.id, ...kept.value, lam })
   else navigate(route.value.name, { key: key.value, page: page.value?.id }, { ...kept.value, hoSo: id, lam })
 }
-// The way back of an open case: to the place it was opened from, by its name.
-const back = computed(() => props.origin ?? (!page.value || page.value.id === home.value?.id
+// The way back of an open case: to the place it was opened from, by its name. Whoever is only told of its result has no page here.
+const back = computed(() => props.origin ?? (app.value && !home.value ? { label: pages().home.title, href: routeOf('home') } : !page.value || page.value.id === home.value?.id
   ? { label: app.value?.name ?? '', href: routeOf('app', { key: key.value }, kept.value) } : { label: page.value.title, href: routeOf('appPage', { key: key.value, page: page.value.id }, kept.value) }))
 const root = ref<HTMLElement | null>(null)
 const focused = () => globalThis.document?.activeElement

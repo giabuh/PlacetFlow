@@ -24,7 +24,7 @@ const READS_MAX = 500
 const MAX_DEPTH = 8
 const MAX_STRING = 2000
 const FIXED_OBJECTS = ['giaoDien', 'moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
-  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'taskFields', 'deviceFields', 'dateFields', 'passkeySteps']
+  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'taskFields', 'deviceFields', 'dateFields', 'countedFields', 'toldGroups', 'passkeySteps']
 const TYPES3 = ['string', 'number', 'boolean']
 const OPS = ['==', '!=', '<', '>', '<=', '>=']
 // Fields filled from the phone (spec B §1): each is a string form property in the BPMN, told apart by the deviceFields data object.
@@ -272,11 +272,12 @@ function walk(g: unknown, findings: CanvasFinding[]): void {
   const nodesOk = Array.isArray(g.nodes) && g.nodes.length <= 200
   const nodeIds = new Map<string, Obj>()
   const goodNodes = new Map<string, CanvasNode>()
-  // `meaning` is optional and a start field's only (spec B9): what the knowledge graph reads the field as.
-  const field = (f: unknown, fp: string, types: string[], seen: Set<string>, start: boolean): void => {
+  // `meaning` is optional and a start field's only (spec B9): what the knowledge graph reads the field as. sender: the form is the
+  // sender's own, at the start or at a supplement, where a number may be counted from two dates.
+  const field = (f: unknown, fp: string, types: string[], seen: Set<string>, start: boolean, sender: boolean): void => {
     const isEnum = isObj(f) && f.type === 'enum'
     const keys = ['id', 'name', 'type', 'required', ...(isEnum || (isObj(f) && has(f, 'values')) ? ['values'] : []), ...(isObj(f) && has(f, 'hint') ? ['hint'] : [])]
-    if (!object(f, fp, start ? [...keys, ...['meaning', 'personal'].filter((k) => has(f as object, k))] : keys)) return
+    if (!object(f, fp, [...keys, ...(start ? ['meaning', 'personal', 'count'] : sender ? ['count'] : []).filter((k) => has(f as object, k))])) return
     // The BPMN keeps a hint trimmed, one line: any other value would not read back the same.
     if (has(f, 'hint') && name(f.hint, `${fp}.hint`, HINT_MAX) && (!f.hint.trim() || f.hint !== f.hint.trim())) bad(`${fp}.hint`, 'không được để trống hay có khoảng trắng ở đầu, cuối')
     if (code(f.id, `${fp}.id`, ID)) dupCheck(seen, f.id, `${fp}.id`)
@@ -285,6 +286,7 @@ function walk(g: unknown, findings: CanvasFinding[]): void {
     bool(f.required, `${fp}.required`)
     if (start && has(f, 'meaning')) oneOf(f.meaning, `${fp}.meaning`, MEANINGS)
     if (start && has(f, 'personal') && !isPersonal(f.personal)) bad(`${fp}.personal`, 'sai kiểu dữ liệu')
+    if (sender && has(f, 'count') && object(f.count, `${fp}.count`, ['from', 'to'])) { code(f.count.from, `${fp}.count.from`, ID); code(f.count.to, `${fp}.count.to`, ID) }
     if (has(f, 'values') && !isEnum) bad(`${fp}.values`, 'thuộc tính không được hỗ trợ')
     else if (isEnum) {
       const ids = new Set<string>()
@@ -295,7 +297,7 @@ function walk(g: unknown, findings: CanvasFinding[]): void {
       }, 1)
     }
   }
-  const fields = (v: unknown, fp: string, types: string[], start = false): void => { const seen = new Set<string>(); each(v, fp, 100, (f, p) => field(f, p, types, seen, start)) }
+  const fields = (v: unknown, fp: string, types: string[], start = false, sender = start): void => { const seen = new Set<string>(); each(v, fp, 100, (f, p) => field(f, p, types, seen, start, sender)) }
   const cond = (c: unknown, cp: string): void => {
     if (!isObj(c)) { bad(cp, 'sai kiểu dữ liệu'); return }
     const keys = ['var', 'op', has(c, 'ref') && !has(c, 'value') ? 'ref' : 'value']
@@ -312,8 +314,9 @@ function walk(g: unknown, findings: CanvasFinding[]): void {
     // `confirm` is optional so a draft saved before it existed still opens; prepareGraph writes it back as null.
     const baseKeys = KEYS.props[n.kind as string]
     const keys = n.kind === 'plugin' && isObj(v) && (has(v, 'operation') || has(v, 'version')) ? [...baseKeys, 'operation', 'version'] : baseKeys
-    const optional = (n.kind === 'approval' || n.kind === 'approvalTask') ? ['confirm', 'reads'] : n.kind === 'staff' ? ['dispatch', 'reads'] : []
+    const optional = (n.kind === 'approval' || n.kind === 'approvalTask') ? ['confirm', 'reads'] : n.kind === 'staff' ? ['dispatch', 'reads'] : n.kind === 'end' ? ['tell'] : []
     if (!object(v, pp, [...keys, ...optional.filter((k) => isObj(v) && has(v, k))])) return
+    if (n.kind === 'end' && has(v, 'tell')) groupCodes(v.tell, `${pp}.tell`, 1)
     if (optional.length && has(v, 'reads')) {
       const seen = new Set<string>()
       each(v.reads, `${pp}.reads`, READS_MAX, (id, p) => { if (code(id, p, NAME)) dupCheck(seen, id, p) })
@@ -324,7 +327,7 @@ function walk(g: unknown, findings: CanvasFinding[]): void {
       nullable(v.groupFrom, () => code(v.groupFrom, `${pp}.groupFrom`, NAME))
     }
     if (n.kind === 'start') fields(v.fields, `${pp}.fields`, FIELD_TYPES, true)
-    else if (n.kind === 'revise') fields(v.fields, `${pp}.fields`, FIELD_TYPES)
+    else if (n.kind === 'revise') fields(v.fields, `${pp}.fields`, FIELD_TYPES, false, true)
     else if (n.kind === 'staff') { groups(); fields(v.fields, `${pp}.fields`, NO_FILE) }
     else if (n.kind === 'rule') code(v.table, `${pp}.table`, DECISION_KEY, 64)
     else if (n.kind === 'end') oneOf(v.outcome, `${pp}.outcome`, ['approved', 'rejected'])

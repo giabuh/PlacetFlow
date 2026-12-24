@@ -50,6 +50,7 @@ type FreeVarInfo = {
   lookup?: string
   found?: boolean
   names?: Record<string, string | unknown>
+  counted?: true // the days between two dates: at least one
 }
 
 type ValueDim = FreeVarInfo & {
@@ -397,7 +398,7 @@ function dimensionsOf(graph: CanvasGraph, inputs: TryInputs): { dims: ScenarioDi
   for (const f of start?.props.fields ?? []) {
     if (!f.required || f.type === 'file') continue
     const label = inputs.fields.find((x) => x.id === f.id)?.label ?? f.name
-    free.set(f.id, { var: f.id, type: KIND[f.type] ?? 'text', label, values: f.values, start: true, money: MONEY.test(label ?? '') })
+    free.set(f.id, { var: f.id, type: KIND[f.type] ?? 'text', label, values: f.values, start: true, money: MONEY.test(label ?? ''), ...(f.count && { counted: true }) })
   }
   for (const l of inputs.lookups) {
     free.set(`${l.name}_found`, { var: `${l.name}_found`, type: 'boolean', label: l.label, lookup: l.name, found: true })
@@ -409,7 +410,7 @@ function dimensionsOf(graph: CanvasGraph, inputs: TryInputs): { dims: ScenarioDi
     const lits = conds.filter((c) => c.var === v.var && !('ref' in c))
     const refs = [...new Set(conds.flatMap((c) => (!('ref' in c) ? [] : c.var === v.var ? [c.ref!] : c.ref === v.var ? [c.var] : [])))].filter((r) => free.has(r))
     if (!conds.some((c) => c.var === v.var || c.ref === v.var)) continue
-    dims.push({ key: v.var, kind: 'value', ...v, lits: literalCandidates(lits, v), refs, conds: lits })
+    dims.push({ key: v.var, kind: 'value', ...v, lits: literalCandidates(lits, v).filter((x) => !v.counted || Number(x) >= 1), refs, conds: lits })
   }
   // A text or enum value that holds no literal condition on it (a `!=` row holds for "a different one").
   const quiet = (d: ValueDim): unknown => d.lits.find((x) => !d.conds.some((c) => holds(c, new Map([[d.var, x as EvalValue]]), false) === true)) ?? d.lits.at(-1)
@@ -484,6 +485,11 @@ export function generateScenarios(graph: CanvasGraph, inputs: TryInputs, { maxCo
       if (!f.required) continue
       const v = dimOf.has(f.id) ? valueOf(a, f.id) : f.kind === 'number' ? seedOf(f.label) : f.kind === 'enum' ? f.values?.[0]?.id : fillerOf(f.kind)
       if (v !== undefined) s.values[f.id] = asText(v)
+    }
+    // Two dates that give the number of days this case is about.
+    for (const { id, count } of startOf(graph)!.props.fields) {
+      const n = Number(s.values[id]), first = Date.parse(asText(s.values[count?.from ?? '']))
+      if (count && n >= 1 && Number.isFinite(first) && !dimOf.has(count.to)) s.values[count.to] = new Date(first + (n - 1) * 86_400_000).toISOString().slice(0, 10)
     }
     for (const l of inputs.lookups) {
       const found: boolean = dimOf.has(`${l.name}_found`) ? valueOf(a, `${l.name}_found`) as boolean : true

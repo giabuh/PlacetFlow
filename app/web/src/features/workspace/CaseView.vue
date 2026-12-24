@@ -26,6 +26,7 @@ import { closedStep, closedText, lostAnswers, loseOthers, settle } from '../requ
 import type { FormFieldView } from '../requests/Fields.vue'
 import Gone from './Gone.vue'
 import PageView from './PageView.vue'
+import ToldNote from './ToldNote.vue'
 import type { BlockAct } from './data.ts'
 import { liveData, workspacePath, type CallApi } from './live.ts'
 import { shapeStep, typedValues, without } from './shape.ts'
@@ -142,7 +143,7 @@ const state = computed(() => {
 })
 const steps = computed(() => [{ id: 'start', name: props.app.create, state: 'done' as const, at: row.value!.startedAt, byName: row.value!.mine ? 'Bạn' : task.value ? senderName(task.value) : undefined },
   ...(record.value?.steps ?? []).map((s) => ({ ...s, decision: s.decision as 'duyet' | undefined, comment: own.value?.steps.find((x) => x.state === 'done' && x.name === s.name && x.at === s.at)?.comment }))])
-const sentBy = computed(() => row.value && `${row.value.mine ? 'Bạn gửi' : task.value?.initiator ? `${senderName(task.value)} gửi` : 'Gửi'} lúc ${shortDateTime(row.value.startedAt)}`)
+const sentBy = computed(() => row.value && `${row.value.mine ? 'Bạn gửi' : task.value?.initiator ? `${senderName(task.value)} gửi` : record.value?.told?.sender ? `${record.value.told.sender} gửi` : 'Gửi'} lúc ${shortDateTime(row.value.startedAt)}`)
 const panel = ref<{ arrive: () => void } | null>(null)
 async function stays(text: string) {
   task.value = null // sent, so it did not close under them
@@ -203,7 +204,8 @@ onBeforeUnmount(() => { clearInterval(timer); stopLooking() })
         <RequestState v-if="own" :id="id" ref="panel" class="lg:col-span-2" :timeline="own" :state="state" :processes="processes" :busy="busy" :call-api="callApi" @withdrawn="stays('')" />
         <CaseState v-else ref="panel" class="lg:col-span-2" :state="state" />
         <!-- On a phone the form comes before the steps. -->
-        <UiPanel title="Các bước" class="lg:col-start-3 lg:row-span-2 lg:row-start-1" :class="step && (surface === 'page' ? 'max-lg:order-last' : 'order-last')"><UiStepCards :steps="steps" :mine="!!row!.taskId" :holder="row!.holder" class="-mb-5" /></UiPanel>
+        <ToldNote v-if="record.told" :id="id" :key="id" class="lg:col-start-3 lg:row-span-2 lg:row-start-1" :read="record.told.read" :call-api="callApi" />
+        <UiPanel v-else title="Các bước" class="lg:col-start-3 lg:row-span-2 lg:row-start-1" :class="step && (surface === 'page' ? 'max-lg:order-last' : 'order-last')"><UiStepCards :steps="steps" :mine="!!row!.taskId" :holder="row!.holder" class="-mb-5" /></UiPanel>
         <div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
           <PageView v-if="step" :page="step.page" :app="app" :data="data" :device="surface === 'panel' ? 'phone' : undefined" :typed="typed">
             <template #form>

@@ -48,7 +48,8 @@ export function dichVuRoutes(app: FastifyInstance, ctx: Ctx): void {
   })
   const chiTiet = async (dv: DichVu): Promise<DichVuChiTiet> => {
     const svc = await bffToken()
-    const props = (await startForm(svc, dv.definitionId)).filter((p) => p.writable)
+    // Days counted from two dates are worked out when the ticket is taken.
+    const props = (await startForm(svc, dv.definitionId)).filter((p) => p.writable && !p.count)
     const personal = personalOf(dv.config), hints = fieldHints(dv.config) as Map<string, string>
     const t = await words()
     const truong = props.map((p): TruongCongKhai => {

@@ -54,6 +54,23 @@ test('what the server left out cannot be reached: no page by its address, no cas
   m.unmount()
 })
 
+test('a person who is told of a result reads who sent it, the result and why it opens for them, and no list of steps', async () => {
+  const view = app([pageOf('record', 'record', [summary()])]), told = { ...detail({ luong: 5 }), told: { sender: 'Nguyễn Văn An', read: false } }
+  const { m } = await open('#/ung-dung/x/ho-so/1', view, told)
+  assert.match(m.text, /Nguyễn Văn An gửi lúc[\s\S]*Hoàn thành[\s\S]*Nhóm của bạn được báo kết quả này\. Bạn không phải làm gì/)
+  assert.doesNotMatch(m.text, /Các bước/)
+  await m.click('told-read')
+  await m.settle()
+  assert.match(m.text, /Chưa đánh dấu được: Không có/)
+  assert.ok(m.el('told-read'))
+  m.unmount()
+  assert.ok((await open('#/ung-dung/x/ho-so/1', view, told)).m.find((p) => p.href === '#/'), 'the way back is the home page: this reader has no page in the application')
+  const seen = await open('#/ung-dung/x/ho-so/1', view, { ...told, told: { sender: null, read: true } })
+  assert.match(seen.m.text, /Bạn đã đọc\./)
+  assert.equal(seen.m.el('told-read'), null)
+  seen.m.unmount()
+})
+
 test('no screen of an application looks at who the viewer is', () => {
   const root = new URL('../', import.meta.url)
   const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(vue|ts)$/.test(f) && !f.includes('__tests__'))

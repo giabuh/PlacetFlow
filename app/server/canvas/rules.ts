@@ -91,6 +91,7 @@ export function ruleFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): CanvasFin
   rule(() => {
     for (const g of proc.starters ?? []) if (unknownGroup(g)) add('group-unknown', `Có nhóm được gửi không còn trong ${word('donVi')} này: hãy chọn lại`)
     for (const n of grouped) for (const g of n.props.groups ?? []) if (unknownGroup(g)) add('group-unknown', `Nhóm duyệt của "${nameOf(n)}" không còn trong ${word('donVi')} này: hãy chọn lại`, { node: n.id })
+    for (const n of nodes) if (n.kind === 'end') for (const g of n.props.tell ?? []) if (unknownGroup(g)) add('group-unknown', `Có nhóm được báo khi “${nameOf(n)}” không còn trong ${word('donVi')} này: hãy chọn lại`, { node: n.id })
   })
   rule(() => { if (proc.keySource === 'name' && !KEY.test(deriveKey(graph))) add('process-name', 'Hãy đặt tên quy trình') })
   rule(() => { if (proc.starters?.length === 0) add('starters-empty', 'Hãy chọn nhóm được gửi, hoặc để mọi người cùng gửi') })
