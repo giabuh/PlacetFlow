@@ -3,7 +3,7 @@
 // version (any sync that changes something bumps it); the factors are computed on every call because some depend on the
 // viewer (self-review, a shared contact with them) and on today's date.
 import { expenseConfig, requestFacts } from './expense.ts'
-import { impactOf } from './impact.ts'
+import { impactOf, type Held } from './impact.ts'
 import { vnToday } from './dates.ts'
 import { varsOf } from '../requests/instances.ts'
 import { keyOf } from '../workflow/system.ts'
@@ -46,15 +46,20 @@ const JUST = 60 * 60_000
 
 type EkgState = { version?: number | null; syncedAt?: string | null; error?: string | null }
 type ImpactUser = { username: string; name?: string }
+// The two warnings that name requests which wait beside this one.
+const WAITING = ['budget.crowded', 'knockon.pendingShortfall']
+const HELD = 60_000 // who has them is read again after a minute, so the page, its summary and the seal of a decision say the same
 
-export function createImpactService({ gw, bffToken, narrate, log, today = vnToday, canCu }: {
+export function createImpactService({ gw, bffToken, narrate, log, today = vnToday, canCu, heldBy }: {
   gw: GwFn
   bffToken: BffTokenFn
   narrate: NarratorFn
   log: EkgLog
   today?: () => string
   canCu?: (svc: string, task: FlowableTask) => Promise<unknown>
+  heldBy?: (svc: string, user: ImpactUser, cases: string[]) => Promise<Held>
 }) {
+  const held = new Map<string, { at: number; found: Held }>()
   const starts = new Map<string, string>()
   const slices = new Map<string, ImpactSlice>()
   // The figures this server showed, so a decision seals those and not the ones of a later moment. Lost on a restart: then only equal figures count.
@@ -123,11 +128,28 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
       startedAt: await startOf(svc, task.processInstanceId) }) as RequestFacts | null
   }
 
-  async function compute(svc: string, user: ImpactUser, task: FlowableTask, vars: Record<string, unknown>, state: EkgState | null, facts?: RequestFacts | null): Promise<ImpactComputed | null> {
+  // Who has the requests these warnings name. Not knowing leaves the warnings as they were.
+  async function holdersOf(svc: string, user: ImpactUser, impact: ImpactComputed): Promise<Held | undefined> {
+    const cases = [...new Set(impact.factors.filter((f) => WAITING.includes(f.code)).flatMap((f) => f.related))].flatMap((key) => (key.startsWith('Request:pi:') ? key.slice('Request:pi:'.length) : []))
+    if (!heldBy || !cases.length) return undefined
+    const key = JSON.stringify([user.username, ...cases]), known = held.get(key)
+    if (known && Date.now() - known.at < HELD) return known.found
+    try {
+      return remember(held, key, { at: Date.now(), found: await heldBy(svc, user, cases) }).found
+    } catch (e) {
+      log.warn({ err: e, detail: (e as ErrorWithDetail).detail }, 'holders of the waiting requests unavailable')
+      return undefined
+    }
+  }
+
+  // told: for the case page, which says who has the requests that wait beside this one; a list only needs the level.
+  async function compute(svc: string, user: ImpactUser, task: FlowableTask, vars: Record<string, unknown>, state: EkgState | null, facts?: RequestFacts | null, told = false): Promise<ImpactComputed | null> {
     const request = facts ?? await factsOf(svc, task, vars)
     if (!request) return null
     const slice = await sliceOf(svc, request)
-    const impact = impactOf({ request, slice, viewer: { username: user.username }, today: today() })
+    const work = (who?: Held) => impactOf({ request, slice, viewer: { username: user.username }, today: today(), held: who })
+    const plain = work(), who = told ? await holdersOf(svc, user, plain) : undefined
+    const impact = who ? work(who) : plain
     if (!impact.budget) return impact
     const counted = new Set((slice.peers ?? []).filter((p) => p.props.status !== 'pending').map((p) => p.key))
     const missing = [...approvals].filter(([key, a]) => a.by === user.username && a.unit === request.unit && a.year === request.year && key !== request.key && Date.now() - a.at < JUST && !counted.has(key))
@@ -148,7 +170,7 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     if (!expenseConfig(vars)) return null
     const svc = await bffToken()
     const state = await stateOf(svc)
-    const impact = await compute(svc, user, task, vars, state)
+    const impact = await compute(svc, user, task, vars, state, null, tomTat)
     if (!impact) return null
     const cu = await nguonCuFor(svc)
     const goiY = goiYOf(impact, cu) as GoiYResult
@@ -165,7 +187,7 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
   async function summaryFor(user: ImpactUser, task: FlowableTask, vars: Record<string, unknown>): Promise<ImpactSummaryResponse | null> {
     if (!expenseConfig(vars)) return null
     const svc = await bffToken()
-    const impact = await compute(svc, user, task, vars, await stateOf(svc))
+    const impact = await compute(svc, user, task, vars, await stateOf(svc), null, true)
     return impact && { dau: dauOf(shownImpact(impact, goiYOf(impact, await nguonCuFor(svc)) as GoiYResult)), summary: await narrate(impact) }
   }
 
@@ -194,7 +216,7 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
       const svc = await bffToken()
       const state = await stateOf(svc)
       const request = await factsOf(svc, task, vars)
-      const impact = request && await compute(svc, user, task, vars, state, request)
+      const impact = request && await compute(svc, user, task, vars, state, request, true)
       if (!impact) throw new Error('request facts unreadable')
       const cu = await nguonCuFor(svc)
       const now: Shown = { impact: shownImpact(impact, goiYOf(impact, cu) as GoiYResult), graph: graphOf(state, cu) }

@@ -6,7 +6,7 @@ import type { ApiError } from './core/api-error.ts'
 import { isDestination } from '../../server/studio/presentation.ts'
 import { dateTime, money, personName } from './core/format.ts'
 import { RUN, REFRESH, RELOAD, SEEN, NAVIGATE, ROUTE, createRun } from './core/run.ts'
-import { newRows, otherRows, sharedList, untilSettled, whileSeen } from './core/shared-list.ts'
+import { newRows, otherRows, sharedList, untilSettled, whileSeen, type SharedList } from './core/shared-list.ts'
 import { knownRoute, parseRoute, routeOf, type ParsedRoute, type RouteName, type RouteParamValues, type RouteQuery, type RouteQueryValues } from './core/router.ts'
 import { accountLinks, pages, navGroups, canCreate, canReview, dailyBar, shown, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems, type HubTabs, type RoleCatalogItem } from './layout/nav.ts'
 import { createPlaces } from './layout/places.ts'
@@ -36,6 +36,7 @@ import TaskPage from './features/requests/TaskPage.vue'
 import { caseTitleOf, type TaskDetailView } from './features/requests/task-view.ts'
 import DoneNote from './features/requests/DoneNote.vue'
 import { passDone } from './features/requests/done.ts'
+import { newest, settling, type Handled } from './features/requests/handled.ts'
 import { forMe, fromWorkbench, inboxRows, processName, readFilter, senderName, type WorkItem } from './features/requests/inbox.ts'
 import { keepsUp } from './features/requests/state.ts'
 import { closedStep } from './features/requests/step-answers.ts'
@@ -91,12 +92,10 @@ import type { AppsResponse } from '../../server/integrations/types.ts'
 import type { ToldCase, WorkspaceSummary } from '../../server/workspaces/types.ts'
 import type { Notice } from '../../server/registers/automation.ts'
 import type { Summary } from '../../server/registers/model.ts'
-import type { HandledRequestItem, ProcessCatalogItem, RequestsResponse } from '../../server/requests/types.ts'
+import type { ProcessCatalogItem, RequestsResponse } from '../../server/requests/types.ts'
 import type { FormFieldView } from './features/requests/Fields.vue'
 
 type AppProcess = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: string; fields: FormFieldView[] }
-type AppHandledRow = Omit<HandledRequestItem, 'title' | 'issueError' | 'initiatorName' | 'amount'> & Partial<Pick<HandledRequestItem, 'initiatorName' | 'amount'>> & { title?: string; issueError?: string | null }
-type AppHandled = { rows: AppHandledRow[]; total: number; next: number | null }
 type LienThongQuyen = Partial<Pick<LienThongQuyenResponse, 'banDo' | 'taoSo'>> & Pick<LienThongQuyenResponse, 'xem' | 'quanTri'>
 type HoiDapQuyen = Pick<HoiDapQuyenResponse, 'xem'>
 type IssuingQuyen = DocumentPermissionResponse
@@ -126,7 +125,9 @@ const asked = ref(REQUESTS)
 const requests = sharedList(() => api<RequestsResponse>(asked.value > REQUESTS ? `/requests?limit=${asked.value}` : '/requests'), [])
 const olderRequests = () => { asked.value += REQUESTS; return run('Đang tải…', () => requests.load()) }
 const tasks = sharedList(() => api<WorkItem[]>('/tasks'), [])
-const handled = sharedList(() => api<AppHandled>('/handled'), { rows: [], total: 0, next: null })
+let keepOlder = false
+const handled: SharedList<Handled> = sharedList(() => { const keep = keepOlder; return api<Handled>('/handled').then((first) => (keep ? newest(handled.value, first) : first)) }, { rows: [], total: 0, next: null })
+const peekHandled = () => { keepOlder = true; handled.peek(); keepOlder = false }
 const insightProcesses = sharedList(() => api<Record<string, unknown>[]>('/insights/processes'), [])
 const lienThong = sharedList(() => api<LienThongQuyen>('/lien-thong/quyen'), { xem: false, quanTri: false, taoSo: false })
 // Not allowed to see any is the same as having none.
@@ -162,13 +163,24 @@ provide(SEEN, keepsUp(() => requests.value, refresh))
 const applications = computed(() => applicationsOf(processes.value, tasks.value, apps.value))
 provide(APPLICATIONS, applications)
 // The next page of what this person handled, after the ones on screen. "Làm mới" starts again from the first.
-const moreHandled = () => run('Đang tải…', async () => {
+async function olderHandled(size = '') {
   const { rows, next } = handled.value
-  const found = await api<AppHandled>(`/handled?offset=${next}`)
+  const found = await api<Handled>(`/handled?offset=${next}${size}`)
   const known = new Set(rows.map((r) => r.processInstanceId))
   const all = [...rows, ...found.rows.filter((r) => !known.has(r.processInstanceId))]
   handled.value = { rows: all, total: found.next === null ? all.length : found.total, next: found.next }
-})
+}
+const moreHandled = () => run('Đang tải…', () => olderHandled())
+// All of them, for a search or a filter in that list; quietly, so the person can go on typing.
+const handledRest = ref<'' | 'reading' | 'failed'>('')
+async function allHandled() {
+  if (handledRest.value === 'reading') return
+  handledRest.value = 'reading'
+  try {
+    while (handled.value.next !== null && route.value.name === 'tasks') await olderHandled('&limit=100')
+    handledRest.value = ''
+  } catch { handledRest.value = 'failed' }
+}
 
 async function loadSearchDocs() {
   searchDocsError.value = false
@@ -290,7 +302,7 @@ watch(route, (r) => {
   if (r.name === 'mine') mineQuery.value = r.query
   if (r.name === 'operations') watchedQuery.value = r.query
   if (r.name === 'tasks') inboxQuery.value = r.query
-  else if (r.name !== 'task') inboxSearch.value = ''
+  else if (r.name !== 'task' && r.query.ve !== 'tasks') inboxSearch.value = ''
 })
 const toInbox = () => {
   const { tu } = route.value.query
@@ -342,12 +354,15 @@ const quietly = () => {
   if (busy.value) return
   tasks.peek((shown, next) => ['home', 'tasks'].includes(route.value.name) && otherRows(shown, next))
   requests.peek()
+  peekHandled()
   apps.peek()
   dues.peek()
   told.peek()
 }
 // Right after sending, the system still works on the request: the list follows until a person has it.
 watch(() => route.value.name === 'mine', (open, _, cleanup) => { if (open) cleanup(untilSettled(() => { requests.peek() }, () => requests.value.some((r) => r.running))) }, { immediate: true })
+// The same after a decision, wherever the person went: what they just did is told on every page they may land on, and in the quick search.
+watch(() => settling(handled.value.rows), (moving, _, cleanup) => { if (moving) cleanup(untilSettled(peekHandled, () => true)) })
 // A new application is in the menu: its form must be there too.
 watch(() => apps.value.map((a) => a.key).sort().join(), () => { if (processes.loaded) processes.peek() })
 const newWork = computed(() => (tasks.news && ['home', 'tasks'].includes(route.value.name) ? newRows(tasks.value, tasks.news) : null))
@@ -540,7 +555,7 @@ onBeforeUnmount(() => {
     <RequestTrack :processes="processes.value" :process-key="requests.value.find((r) => r.process_instance_id === route.params.id)?.process_key" :workflow="route.query.mot" :origin="route.query.tu" v-if="route.name === 'track'" :key="route.params.id" @title="tracked = $event" :id="route.params.id" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <HangCho v-if="route.name === 'hangCho' && allowed" :roles="roleCatalog" :busy="busy" @line="hangCho.value = $event" />
     <AppWorkspace v-if="inApp" :processes="processes.value" :apps="apps.value" :loaded="processes.loaded" :processes-failed="processes.failed" :busy="busy" :error="error" :origin="back" @title="appTitle = $event" @next="nextCase = $event" />
-    <Tasks v-if="route.name === 'tasks'" v-model:query="inboxSearch" :dues="dues" :tasks="tasks.value" :handled="handled.value.rows" :handled-total="handled.value.total" :handled-more="handled.value.next !== null" :handled-failed="handled.failed" :loaded="tasks.loaded" :failed="tasks.failed" :busy="busy" @more-handled="moreHandled" />
+    <Tasks v-if="route.name === 'tasks'" v-model:query="inboxSearch" :dues="dues" :tasks="tasks.value" :handled="handled.value.rows" :handled-total="handled.value.total" :handled-more="handled.value.next !== null" :handled-failed="handled.failed" :loaded="tasks.loaded" :failed="tasks.failed" :busy="busy" :handled-rest="handledRest" @more-handled="moreHandled" @all-handled="allHandled" />
     <Enrollment v-if="reception && route.name === 'tasks' && !route.query.xem" :key="route.name" @available="studioCount = $event" />
     <TaskPage v-if="route.name === 'task'" :id="taskId" v-model:task="task" :title="taskRow?.title" :next="hrefOf(nextTask)" :busy="busy" @back="toInbox" @done="onCompleted" @request="toRequest" />
     <Documents v-if="route.name === 'docs'" :busy="busy" />

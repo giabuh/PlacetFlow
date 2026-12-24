@@ -2,7 +2,7 @@
 <!-- Who sees the register and who corrects it. Everybody else does not know it is there. -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { Sheet, Team } from '../../../../server/registers/model.ts'
+import { UNIT, type Sheet, type Team } from '../../../../server/registers/model.ts'
 import { t } from '../../core/terms.ts'
 import { toast } from '../../ui/toast.ts'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -12,19 +12,32 @@ import UiSelect from '../../ui/UiSelect.vue'
 import UiSheet from '../../ui/UiSheet.vue'
 import RegisterWorkflows from './RegisterWorkflows.vue'
 import type { Send } from './book.ts'
+import type { Sees } from '../../../../server/registers/service.ts'
+import { seenLines, sharedWords, type Shared } from './share.ts'
 
 const props = defineProps<{ sheet: Sheet; teams: Team[]; send: Send; busy: boolean }>()
-const emit = defineEmits<{ close: [] }>()
+// shared: the register is open to somebody. lines: to whom, and how many people that is; alone: nobody but the owner is among them.
+const emit = defineEmits<{ close: []; shared: [lines: string[], alone: boolean] }>()
 const reader = ref(props.sheet.reader ?? '')
 const editor = ref(props.sheet.editor ?? '')
+const units = computed(() => props.sheet.units ?? [])
+// A unit and what its people may do are one choice.
+const EDIT = 'sua:', READ = 'xem:'
+const unit = ref(props.sheet.unit ? (props.sheet.unit_edit ? EDIT : READ) + props.sheet.unit : '')
 const error = ref('')
-const options = computed(() => [{ value: '', label: 'Chỉ mình tôi' }, ...props.teams.filter((x) => !props.sheet.shareWith || props.sheet.shareWith.includes(x.id)).map((x) => ({ value: x.id, label: x.name }))])
+const groups = computed(() => props.teams.filter((x) => !x.id.startsWith(UNIT)).map((x) => ({ value: x.id, label: x.name })))
+// The right comes first: a long name of a unit is cut at its end. Hardly anybody heads two.
+const only = computed(() => (units.value.length === 1 ? units.value[0]!.name : ''))
+const unitOptions = computed(() => [{ value: '', label: 'Không thấy sổ' }, ...units.value.flatMap((u) => [{ value: READ + u.id, label: 'Được xem' }, { value: EDIT + u.id, label: 'Được xem và sửa' }].map((o) => (only.value ? o : { ...o, label: `${o.label}: ${u.name}` })))])
 const name = (id: string) => props.teams.find((x) => x.id === id)?.name ?? id
+const wanted = computed((): Shared => ({ reader: reader.value || null, editor: editor.value || null, unit: unit.value.slice(READ.length) || null, unit_edit: unit.value.startsWith(EDIT) }))
 async function save() {
   error.value = ''
+  const to = wanted.value
   try {
-    await props.send(() => ({ action: 'share', reader: reader.value || null, editor: editor.value || null }))
-    toast({ title: reader.value || editor.value ? `Đã chia sẻ ${props.sheet.name}` : `Chỉ còn bạn thấy ${props.sheet.name}` })
+    const { sees } = await props.send<{ sees: Sees[] }>(() => ({ action: 'share', ...to }))
+    if (to.reader || to.editor || to.unit) emit('shared', seenLines(to, sees, name), sees.every((x) => x.others === 0))
+    else toast({ title: `Chỉ còn bạn thấy ${props.sheet.name}` })
     emit('close')
   } catch (e) { error.value = (e as Error).message }
 }
@@ -33,10 +46,10 @@ async function save() {
 <template>
   <UiSheet open title="Chia sẻ" :description="sheet.name" :busy="busy" full @close="emit('close')" @submit="save">
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
-    <UiField id="reader" label="Ai được xem"><UiSelect id="reader" v-model="reader" :options="options" /></UiField>
-    <UiField id="editor" label="Ai được sửa" hint="Nhóm này xem, thêm và sửa các dòng. Xóa dòng, đổi cột và đổi trạng thái vẫn chỉ mình bạn làm được."><UiSelect id="editor" v-model="editor" :options="options" /></UiField>
-    <p class="rounded-md bg-paper px-3.5 py-2.5 text-body wrap-anywhere">{{ !reader && !editor ? 'Chỉ bạn thấy sổ này.' : [reader && reader !== editor && `Mọi người trong nhóm ${name(reader)} xem được.`, editor && `Mọi người trong nhóm ${name(editor)} xem và sửa được.`].filter(Boolean).join(' ') }}</p>
-    <p v-if="sheet.shareWith" class="text-small text-steel wrap-anywhere">Bạn chia sẻ được trong nhóm mình phụ trách. Cần nhóm khác cùng dùng thì nhờ Quản trị {{ t('quyTrinh') }} tạo sổ.</p>
+    <UiField v-if="units.length" id="unit" :label="`Mọi người trong ${only || `${t('donVi')} của bạn`}`" :hint="`Ai chuyển sang ${t('donVi')} khác thì không còn thấy sổ.`"><UiSelect id="unit" v-model="unit" :options="unitOptions" /></UiField>
+    <UiField id="reader" :label="units.length ? 'Nhóm khác được xem' : 'Ai được xem'" :hint="sheet.head ? 'Nhóm khác chỉ xem, không sửa được.' : ''"><UiSelect id="reader" v-model="reader" :options="[{ value: '', label: units.length ? 'Không nhóm nào' : 'Chỉ mình tôi' }, ...groups]" /></UiField>
+    <UiField v-if="!sheet.head || sheet.editor" id="editor" label="Ai được sửa" hint="Nhóm này xem, thêm và sửa các dòng. Xóa dòng, đổi cột và đổi trạng thái vẫn chỉ mình bạn làm được."><UiSelect id="editor" v-model="editor" :options="[{ value: '', label: 'Chỉ mình tôi' }, ...groups.filter((x) => !sheet.head || x.value === sheet.editor)]" /></UiField>
+    <p class="rounded-md bg-paper px-3.5 py-2.5 text-body wrap-anywhere">{{ sharedWords(wanted, name) || 'Chỉ bạn thấy sổ này' }}.</p>
     <RegisterWorkflows :book="sheet.id" />
     <template #footer><UiButton :disabled="busy" @click="emit('close')">Hủy</UiButton><UiButton id="save-share" type="submit" variant="primary" :loading="busy">Lưu</UiButton></template>
   </UiSheet>

@@ -91,7 +91,7 @@ const doors = computed(() => {
     ...roles.includes('ban-giam-doc') ? [{ id: 'overview', title: pages().overview.title, meta: 'Số liệu của tổ chức và những việc cần bạn chú ý.', verb: 'Xem', href: routeOf('overview'), main: false }] : [],
     ...none ? [] : users,
     // The head of a unit; whoever sees every unit has other work first.
-    ...props.context.lienThong && !['ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong'].some((r) => roles.includes(r)) ? [{ id: 'data', title: pages().lienThong.title, meta: `Đưa danh sách của ${t('phongBan')} lên để ${t('nguoiDuyet')} thấy khi xét ${t('hoSo')}.`, verb: 'Mở', href: routeOf('lienThong'), main: false }] : [],
+    ...props.context.lienThong && !['ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong'].some((r) => roles.includes(r)) ? [{ id: 'data', title: pages().lienThong.title, meta: `Danh sách nhà cung cấp của ${t('phongBan')}, để ${t('nguoiDuyet')} thấy tên và được cảnh báo. Tồn kho, số lượng thì ghi trong Sổ dữ liệu.`, verb: 'Mở', href: routeOf('lienThong'), main: false }] : [],
   ]
 })
 // Someone new to whom nothing is open yet.

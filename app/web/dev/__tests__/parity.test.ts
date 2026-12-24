@@ -76,7 +76,8 @@ const INSTANCES: Record<string, FakeInstance> = {
     approvers: ',canbo,', lyDoChuyenCap: 'Vượt ngưỡng', cb_found: true, cb_ma_cb: 'nv1', dm_found: true, dm_han_muc: 50000000, ruleOk: true, ruleReasons: '' } },
   // A đề nghị khác at Phòng Hành chính - Tổng hợp: no screening rule ran, so the review has rule null.
   p9: { hist: H('p9', 'de-nghi-khac', 0.4), vars: { initiator: 'nv2', title: 'Mượn hội trường', note: '', aiVerdict: 'hop-le', aiReview: 'Không có điểm bất thường' } },
-  p7: { hist: H('p7', 'duyet-de-cuong', 40), vars: { initiator: 'gv1', title: 'Đề cương', maHocPhan: 'INT3306', soTinChi: 3, cb_found: true, hp_found: false, ruleOk: false, ruleReasons: 'Không có học phần' } },
+  // Approved once, and back because its paper could not be issued.
+  p7: { hist: H('p7', 'duyet-de-cuong', 40), vars: { issueError: 'Thiếu mẫu giấy', approvalTrail: JSON.stringify([{ ...trail('Phòng Đào tạo duyệt', 1, 'duyet'), by: 'qt.daotao' }]), initiator: 'gv1', title: 'Đề cương', maHocPhan: 'INT3306', soTinChi: 3, cb_found: true, hp_found: false, ruleOk: false, ruleReasons: 'Không có học phần' } },
 }
 const task = (id: string, pid: string, tdk: string, name: string, assignee: string | null, groups: string[]) => ({ id, name, taskDefinitionKey: tdk, processInstanceId: pid, processDefinitionId: INSTANCES[pid].hist.processDefinitionId,
   createTime: ago(pid === 'p1' ? 4 : 0.5), assignee, groups })
@@ -144,7 +145,7 @@ const SEAL_BODY = { v: 1, quyChe: QUY_CHE, request: { pid: 'p1', key: 'Request:p
   graph: { version: 7, syncedAt: ago(5), syncError: false },
   impact: { level: 'trung-binh', budget: { limit: 50000000, approved: 18500000, pending: 9000000, amount: 21000000, remaining: 1500000, runOut: null, yearEnd: '2026-12-31' },
     factors: [{ code: 'budget.usage', dimension: 'budget', level: 'trung-binh', text: 'Nếu duyệt, đã dùng 99%', facts: {} }],
-    goiY: { muc: 'luu-y', ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', chips: [{ ma: 'budget.usage', muc: 'luu-y', nhan: 'Ngân sách 99% sau khoản này' }] } } }
+    goiY: { muc: 'luu-y', ketLuan: 'Xem lại ngân sách', chips: [{ ma: 'budget.usage', muc: 'luu-y', nhan: 'Ngân sách 99% sau khoản này' }] } } }
 const SEALS = [
   { seq: 128, at: ago(5), process_instance_id: 'p1', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'duyet', nguoi: 'tp.hcth', noi_dung: { ...SEAL_BODY, hienThi: 'da-hien', yKien: 'Đồng ý', ngoaiLe: 'Cần gấp', quyTac: { dat: false, lyDo: ['Thiếu báo giá'] } } },
   { seq: 121, at: ago(30), process_instance_id: 'p2', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'bo-sung', nguoi: 'tp.hcth', noi_dung: { ...SEAL_BODY, quyChe: null, quyCheLoi: true, impact: null, graph: null, loi: 'Không đọc được số liệu tác động lúc quyết định' } },
@@ -779,7 +780,7 @@ test('mock black box routes have the BFF shape: list, a record (sound and not), 
   const [people, today] = await realAll('lead', ['/api/hop-den/nguoi', '/api/ban-sao/hom-nay'])
   sameShape([people], [F.hopDenNguoi('lead')])
   sameShape([today], [F.banSaoHomNay('lead'), F.banSaoHomNay('admin')])
-  assert.deepEqual(followed, { coGoiY: 1, theo: 1 })
+  assert.deepEqual(followed, { coGoiY: 0, theo: 0 }, 'asking for a second look is no advice to follow')
   sameShape([followed], [F.hopDenTheoGoiY('lead')])
   assert.equal(list.items.length, 30)
   sameShape([list, last], [F.hopDenList('lead'), F.hopDenList('lead', 116)])

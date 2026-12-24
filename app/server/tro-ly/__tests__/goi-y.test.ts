@@ -27,12 +27,12 @@ test('everything fine: "Có thể duyệt", approve first, one chip per dimensio
   assert.deepEqual(g.nganSach, { han: 600e6, daDung: 430e6, khoanNay: 80e6, con: 90e6 })
 })
 
-test('a warning: "Nên duyệt, nhưng xem lại <topic>", the worst chip first, at most 4 chips', () => {
+test('a warning: "Xem lại <topic>", the worst chip first, at most 4 chips', () => {
   const g = goiYOf({ budget: BUDGET, price: { amounts: [69e6, 70e6, 72e6], median: 70e6, amount: 80e6, diff: 0.143 }, factors: [
     f('budget.usage', 'budget', 'thap', { used: 85 }), f('precedent.similar', 'precedent', 'thap', { similar: 4, bad: 0 }),
     f('anomaly.newVendor', 'anomaly', 'trung-binh'), f('knockon.recurring', 'knockon', 'thap')] })
   assert.equal(g.muc, 'luu-y')
-  assert.equal(g.ketLuan, 'Nên duyệt, nhưng xem lại giá')
+  assert.equal(g.ketLuan, 'Xem lại giá')
   assert.equal(g.nut, 'duyet')
   assert.deepEqual(g.chips.map((c) => [c.ma, c.muc]), [['gia', 'luu-y'], ['anomaly.newVendor', 'luu-y'], ['budget.usage', 'ok'], ['knockon.recurring', 'ok']])
   assert.equal(g.chips[0].nhan, 'Giá +14% so với thường lệ')
@@ -54,7 +54,7 @@ test('a grave warning is never followed by the advice to approve, nor by a leadi
   const own = f('anomaly.selfReview', 'anomaly', 'nghiem-trong')
   const table: Array<[string, ImpactFactor[], string, string]> = [
     ['none', [fine], 'Có thể duyệt', 'duyet'],
-    ['light', [fresh, fine], 'Nên duyệt, nhưng xem lại nhà cung cấp', 'duyet'],
+    ['light', [fresh, fine], 'Xem lại nhà cung cấp', 'duyet'],
     ['grave', [refused, fresh, fine], 'Cần xem kỹ: 16/19 khoản tương tự bị trả', 'xem'],
     ['two grave ones', [split, account, refused], 'Cần xem kỹ: có thể chia nhỏ, cộng lại 55 tr', 'xem'],
     ['two bank accounts', [account, fine], 'Cần xem kỹ: hai phòng ghi khác số tài khoản', 'xem'],
@@ -98,10 +98,10 @@ test('every verdict is at most 15 words and every chip names its proof', () => {
   }
 })
 
-test('following the suggestion: ok and luu-y mean approve, chan means send back and not refuse, grey is not counted', () => {
+test('following the suggestion: ok means approve, chan means send back and not refuse, a second look and grey are not counted', () => {
   assert.equal(theoGoiY('ok', 'duyet'), true)
-  assert.equal(theoGoiY('luu-y', 'duyet'), true)
-  assert.equal(theoGoiY('luu-y', 'bo-sung'), false)
+  assert.equal(theoGoiY('ok', 'bo-sung'), false)
+  assert.equal(theoGoiY('luu-y', 'duyet'), null, 'it only asked for a second look')
   assert.equal(theoGoiY('chan', 'bo-sung'), true)
   assert.equal(theoGoiY('chan', 'tu-choi'), false, 'it advised to ask for more, not to refuse')
   assert.equal(theoGoiY('chan', 'duyet'), false)
@@ -115,7 +115,7 @@ const CU = [{ ten: 'Danh sách cán bộ', phongBan: 'HCTH', ngay: 60, loiTu: nu
 test('stale sources: "Có thể duyệt" becomes a second look, the chip lists each source, last', () => {
   const g = goiYOf({ budget: BUDGET, price: null, factors: [f('budget.usage', 'budget', 'thap', { used: 85 })] }, CU)
   assert.equal(g.muc, 'luu-y')
-  assert.equal(g.ketLuan, 'Nên duyệt, nhưng xem lại dữ liệu nguồn')
+  assert.equal(g.ketLuan, 'Xem lại dữ liệu nguồn')
   assert.equal(g.nut, 'duyet')
   assert.deepEqual(g.chips.at(-1), { ma: 'nguon.cu', chieu: 'du-lieu', muc: 'luu-y', nhan: '2 nguồn dữ liệu cũ',
     canCu: [[{ fact: 'Danh sách cán bộ (HCTH): 60 ngày chưa cập nhật' }], [{ fact: 'Danh bạ NCC (QTVT): đọc lỗi từ 11/11/2026' }]], lienQuan: [] })

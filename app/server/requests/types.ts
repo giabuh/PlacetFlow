@@ -334,6 +334,7 @@ export type TaskDetailResponse = {
   ai: { verdict: unknown; review: unknown; by: VerdictBy; aiNgoai?: true } | null
   ruleReasons: unknown
   issueError: unknown
+  approvedAt: string | null // when this reader approved the case, if that was their last decision on it and it is with them again
   escalation: string | null
   lastComment: unknown
   changes: RevisionChange[]
@@ -387,7 +388,8 @@ export type HandledRequestItem = {
   ending: string | null // how it ended (workflow/progress.ts endWord)
   endedAt: string | null
   escalation: string | null
-  issueError: unknown
+  issueError: unknown // of an issuing that failed and waits for a person
+  paper: 'issuing' | 'issued' | null // the system is issuing the paper now, or the case has ended with one
   href: string | null // where this person reads the case
 }
 

@@ -70,6 +70,7 @@ import { createSync } from './ekg/sync.ts'
 import { createLive, publishSynced } from './ekg/live.ts'
 import { banSaoRoutes } from './ekg/ban-sao-routes.ts'
 import { createImpactService } from './ekg/service.ts'
+import { heldBy } from './requests/waiting.ts'
 import { createEmbedder, indexRequests } from './ekg/embed.ts'
 import { ekgRoutes } from './ekg/routes.ts'
 import { createLienThong } from './ekg/lien-thong.ts'
@@ -377,7 +378,7 @@ const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, shown, log: app.
 const mapper = deps.mapper ?? createMapper({ ...(isolatedAi && { chat: systemAgent.chat }), log: app.log })
 // ctx.rawXml exists once the definitions are built below; it is only called at decision time.
 const ekg = deps.ekg ?? createImpactService({ gw, bffToken, narrate: deps.narrateImpact ?? createNarrator({ ...(isolatedAi && { chat: systemAgent.chat }), log: app.log }), log: app.log,
-  canCu: createCanCu({ gw, rawXml: (...a: Parameters<Ctx['rawXml']>) => ctx.rawXml(...a), log: app.log }) })
+  canCu: createCanCu({ gw, rawXml: (...a: Parameters<Ctx['rawXml']>) => ctx.rawXml(...a), log: app.log }), heldBy: (svc, user, cases) => heldBy(ctx, svc, user as AuthUser, cases) })
 const hopDenOutbox = deps.hopDenOutbox ?? createHopDenOutbox({ gw, bffToken, log: deps.hopDenLog ?? app.log,
   dir: deps.hopDenSpoolDir ?? process.env.HOP_DEN_SPOOL_DIR, store: deps.hopDenStore as Parameters<typeof createHopDenOutbox>[0]['store'], now: deps.hopDenNow })
 const narrateBulletin = deps.narrateBulletin ?? createNarrator({ ...(isolatedAi && { chat: systemAgent.chat }), log: app.log, system: BULLETIN_SYSTEM })

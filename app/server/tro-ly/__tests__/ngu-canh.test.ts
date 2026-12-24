@@ -15,7 +15,7 @@ const IMPACT: ImpactData = { budget: { limit: 400e6, approved: 338_736_000, pend
     { code: 'precedent.insufficient', dimension: 'precedent', level: null, text: 'Chỉ có 2 đề nghị tương tự trong 12 tháng.' },
     { code: 'budget.runOut', dimension: 'budget', level: 'cao', text: 'Hết ngân sách vào khoảng 31/12/2026.' },
     { code: 'anomaly.sharedContact', dimension: 'anomaly', level: 'cao', text: 'Trùng số điện thoại với một nhân viên.' }],
-  goiY: { ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', muc: 'luu-y', chips: [{ ma: 'budget.usage', nhan: 'Ngân sách 86% sau khoản này' }, { ma: 'anomaly.sharedContact', nhan: 'Trùng liên hệ' }] } }
+  goiY: { ketLuan: 'Xem lại ngân sách', muc: 'luu-y', chips: [{ ma: 'budget.usage', nhan: 'Ngân sách 86% sau khoản này' }, { ma: 'anomaly.sharedContact', nhan: 'Trùng liên hệ' }] } }
 const SIMILAR = { search: 'semantic', items: [{ key: 'Request:pi:b6', label: 'Tạm ứng công tác phí', amount: 8e6, status: 'approved', statusLabel: 'Đã duyệt', submittedAt: '2026-10-16', similarity: 0.86 }] }
 
 test('only the two pages, a task id and a known period are taken from the query', () => {

@@ -70,7 +70,7 @@ test('a request paying Ánh Dương meets the conflict, Cao, and no account numb
   const i = impact({ ...STAGED, title: 'Quảng cáo mạng xã hội quý 4', amount: 20_000_000, category: 'quang-cao', vendorTaxCode: '9900100004' })
   const c = i.factors.find((f) => f.code === 'anomaly.dataConflict')!
   assert.equal(c.level, 'cao')
-  assert.equal(c.text, 'Phòng Mua hàng và Phòng Kế toán ghi hai số tài khoản khác nhau cho Quảng cáo Ánh Dương (mẫu). Phòng Kế toán đang được giao xử lý.')
+  assert.equal(c.text, 'Phòng Mua hàng và Phòng Kế toán ghi hai số tài khoản khác nhau cho Quảng cáo Ánh Dương (mẫu). Phòng Kế toán đang được giao xử lý. Chưa chắc thì yêu cầu bổ sung, hoặc hỏi Phòng Kế toán trước khi duyệt.')
   assert.equal(i.level, 'cao')
   const all = JSON.stringify(i)
   for (const value of ['190355550040', '190355550004', '1903 5555 0004']) assert.equal(all.includes(value), false, value)

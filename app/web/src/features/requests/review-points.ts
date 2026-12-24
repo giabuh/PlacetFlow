@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // "Cần xem trước khi quyết định": what the rules, the organization's data, the assistant and an earlier supplement found, as one list with
-// the gravest first, and one sentence above it. A failed rule leads whatever the others say, and a grave point is never told beside the
-// advice to approve.
+// the gravest first, and one sentence above it. A failed rule leads whatever the others say, what is missing follows it, and a grave point is
+// never told beside the advice to approve. Only what is grave stands before the content of the request (isFirst).
 import type { ImpactPathNode } from '../../../../server/tro-ly/types.ts'
 import type { TaskImpactResponse } from '../../../../server/ekg/types.ts'
 import type { VerdictBy } from '../../../../server/requests/types.ts'
 import type { EmptyField } from '../../../../server/workflow/types.ts'
+import { T as LIMITS } from '../../../../server/ekg/thresholds.ts'
 import { t, T } from '../../core/terms.ts'
 import { dateTime } from '../../core/format.ts'
 import { verdictLabel, type RuleVerdict, type Tone } from '../../ui/status.ts'
@@ -25,10 +26,17 @@ export type ReviewInput = {
   escalation?: string | null
   empty?: EmptyField[] // what the sender left empty
   issueError?: unknown
+  approvedAt?: string | null // when this person approved it before, if that was their last word on it
+  revisedAt?: string // the last supplement
 }
 
 const DATA = 'Dữ liệu tổ chức'
-const weightOf = (p: Point): number => (p.tone === 'bad' ? 0 : p.grave ? 1 : p.tone === 'wait' ? 2 : 3)
+// That the person decided on it before comes first, then the failed rules and what is missing, then the rest by how grave it is.
+const PLACE: Record<string, number> = { 'da-duyet': 0, 'chua-cap': 0, 'con-thieu': 2, 'chua-giai-thich': 5 }
+const weightOf = (p: Point): number => PLACE[p.id] ?? (p.id.startsWith('kiem-tra-luat') ? 1 : p.tone === 'bad' ? 3 : p.grave ? 4 : p.tone === 'wait' ? 6 : 7)
+export const isFirst = (p: Point): boolean => weightOf(p) < 6
+// An empty field that was to say why is worth a question; any other optional field may stay empty.
+const EXPLAINS = /thuyết minh|giải trình|diễn giải|lý do/i
 const LEVEL: Record<string, Point['tone']> = { 'nghiem-trong': 'bad', cao: 'wait', 'trung-binh': 'wait' }
 const GRAVE = new Set<string | null | undefined>(['nghiem-trong', 'cao'])
 
@@ -38,9 +46,12 @@ const why = (path: ImpactPathNode[] | undefined): string => pathText((path ?? []
 // Names in one line; "(nếu có)" is said to the sender, not to whoever misses it.
 export const namesOf = (fields: EmptyField[]): string => fields.map((f) => (f.name || f.id).replace(/\s*\(nếu có\)$/i, '')).join(', ')
 
-export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, issueError, empty = [] }: ReviewInput): Review {
+export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, issueError, approvedAt, revisedAt, empty = [] }: ReviewInput): Review {
   const points: Point[] = [], rest: Review['rest'] = []
-  if (issueError) points.push({ id: 'chua-cap', tone: 'bad', text: `Chưa cấp được ${t('vanBan')}: ${String(issueError)}`, source: 'Hệ thống' })
+  const again = approvedAt ? `Bạn đã duyệt lúc ${dateTime(approvedAt)}; ` : ''
+  if (issueError) points.push({ id: 'chua-cap', tone: 'bad', text: `${again ? `${again}quay lại vì chưa` : 'Chưa'} cấp được ${t('vanBan')}: ${String(issueError)}`, source: 'Hệ thống' })
+  else if (again && revisedAt && revisedAt > approvedAt!) points.push({ id: 'da-duyet', tone: 'neutral', text: `${again}quay lại vì ${t('nguoiGui')} phải bổ sung.`, source: '' })
+  else if (again && escalation) points.push({ id: 'da-duyet', tone: 'neutral', text: `${again}lên bước này vì: ${escalation}`, source: '' })
   const failed = rule?.tone === 'bad'
   if (failed) rule!.reasons.forEach((text, i) => points.push({ id: i ? `kiem-tra-luat-${i}` : 'kiem-tra-luat', tone: 'bad', text, source: 'Quy tắc' }))
   for (const f of impact?.factors ?? []) {
@@ -59,8 +70,10 @@ export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, is
     if (chip.ma === 'nguon.cu') points.push({ id: 'nguon-cu', tone: 'wait', source: DATA, text: `${chip.nhan}: số liệu bên dưới có thể chưa mới.`, proof: (chip.canCu as ImpactPathNode[][]).map(pathText).join(' · ') })
   }
   // Approving without what the process asks for is the approver's to know before, not after.
-  const lacking = namesOf(empty.filter((f) => f.asked)), blank = namesOf(empty.filter((f) => !f.asked))
+  const explains = (f: EmptyField) => !f.asked && EXPLAINS.test(f.name ?? '')
+  const lacking = namesOf(empty.filter((f) => f.asked)), unsaid = namesOf(empty.filter(explains)), blank = namesOf(empty.filter((f) => !f.asked && !explains(f)))
   if (lacking) points.push({ id: 'con-thieu', tone: 'wait', grave: true, text: `${T('nguoiGui')} chưa gửi kèm: ${lacking}.`, source: '' })
+  if (unsaid) points.push({ id: 'chua-giai-thich', tone: 'wait', text: `${T('nguoiGui')} để trống: ${unsaid}.`, source: '' })
   const who = ai?.by === 'ai' ? 'Trợ lý AI' : 'Kiểm tra tự động'
   // A failed rule is told by itself; the check only repeats it.
   const unread = ai?.verdict === 'khong-kha-dung'
@@ -68,13 +81,13 @@ export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, is
   if (says) points.push({ id: 'ai-tham-dinh', tone: says.verdict === 'khong-du-dieu-kien' ? 'bad' : 'wait', text: says.review, source: who, aiNgoai: says.aiNgoai })
   if (changes.length) points.push({ id: 'da-bo-sung', tone: 'neutral', text: `${T('nguoiGui')} vừa sửa: ${changes.map((c) => c.name).filter(Boolean).join(', ')}.`, source: 'Bổ sung' })
   if (reply) points.push({ id: 'tra-loi', tone: 'neutral', text: `${T('nguoiGui')} nhắn: “${reply}”`, source: 'Bổ sung' })
-  if (escalation) points.push({ id: 'chuyen-cap', tone: 'neutral', text: `Chuyển lên bước này vì: ${escalation}`, source: T('quyTrinh') })
+  if (escalation && !points.some((p) => p.id === 'da-duyet' && p.text.includes(escalation))) points.push({ id: 'chuyen-cap', tone: 'neutral', text: `Chuyển lên bước này vì: ${escalation}`, source: T('quyTrinh') })
   // The budget is told whatever it says: it is what an expense is weighed against.
   const b = impact?.budget, usage = impact?.factors.find((f) => f.code === 'budget.usage')
   if (b) {
     const share = (n: number) => Math.floor((n / b.limit) * 100 + 1e-9), used = share(b.approved + b.amount), just = b.justApproved, all = share(b.approved + b.amount + (just?.amount ?? 0)), name = usage?.path?.flatMap((s) => ('node' in s && s.node?.startsWith('Budget:') ? [s.label] : []))[0] ?? 'Ngân sách'
-    points.push({ id: 'chuoi-budget.usage', tone: all > 100 ? 'bad' : (usage?.level && LEVEL[usage.level]) || (just ? 'wait' : 'neutral'), grave: GRAVE.has(usage?.level), source: DATA, proof: why(usage?.path),
-      text: `Nếu duyệt, ${name} dùng từ ${gon(b.approved)} lên ${gon(b.approved + b.amount)} trên ${gon(b.limit)} (${used}%).${just ? ` Chưa tính ${gon(just.amount)} bạn vừa duyệt${all === used ? '' : `, cộng vào là ${all}%`}.` : ''}` })
+    points.push({ id: 'chuoi-budget.usage', tone: all > 100 ? 'bad' : all >= LIMITS.usage.high * 100 ? 'wait' : 'neutral', grave: GRAVE.has(usage?.level), source: DATA, proof: why(usage?.path),
+      text: `${name} sẽ dùng ${used}% nếu duyệt: từ ${gon(b.approved)} lên ${gon(b.approved + b.amount)} trên ${gon(b.limit)}.${just ? ` Chưa tính ${gon(just.amount)} bạn vừa duyệt${all === used ? '' : `, cộng vào là ${all}%`}.` : ''}` })
   }
   points.sort((a, b) => weightOf(a) - weightOf(b))
 
@@ -85,7 +98,8 @@ export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, is
   const conclusion: Review['conclusion'] = failed ? { tone: 'bad', text: `Không đạt quy tắc của ${t('quyTrinh')}` }
     : goiY?.muc === 'chan' ? { tone: 'bad', text: goiY.ketLuan }
       : goiY?.muc === 'xem-ky' ? { tone: 'wait', text: goiY.ketLuan }
-        : serious ? { tone: points[0]!.tone, text: points[0]!.id === 'con-thieu' ? `Cần xem kỹ: chưa có ${lacking}` : 'Cần xem kỹ trước khi quyết định' }
+        : serious ? { tone: points.some((p) => p.tone === 'bad') ? 'bad' : 'wait', text: points.find((p) => p.tone === 'bad' || p.grave)!.id === 'con-thieu' ? `Cần xem kỹ: chưa có ${lacking}` : 'Cần xem kỹ trước khi quyết định' }
+          : unsaid ? { tone: 'wait', text: `Cần xem: chưa có ${unsaid}` }
           : goiY?.muc === 'luu-y' ? { tone: 'wait', text: goiY.ketLuan }
             : open ? { tone: 'wait', text: `Có ${open} điểm cần xem` }
               : passed ? { tone: 'good', text: 'Đủ điều kiện, không có điểm cần lưu ý' }

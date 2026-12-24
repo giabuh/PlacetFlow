@@ -6,7 +6,7 @@ import { mountSfc } from '../../../../dev/mount-sfc.mts'
 
 const GOI_Y = {
   muc: 'luu-y',
-  ketLuan: 'Nên duyệt, nhưng xem lại giá',
+  ketLuan: 'Xem lại giá',
   nut: 'duyet',
   chips: [
     { ma: 'gia', chieu: 'precedent', muc: 'luu-y', nhan: 'Giá +14% so với thường lệ',
@@ -24,7 +24,7 @@ test('GoiYTroLy renders region, label, verdict with muc colour and the exact num
   const html = await renderSfc('features/tro-ly/GoiYTroLy.vue', { goiY: GOI_Y, loading: false })
   assert.match(html, /role="region"[^>]*aria-label="Gợi ý theo quy tắc"/)
   assert.match(html, /GỢI Ý THEO QUY TẮC/)
-  assert.match(html, /text-amber[^>]*>Nên duyệt, nhưng xem lại giá</)
+  assert.match(html, /text-amber[^>]*>Xem lại giá</)
   const buttons = html.match(/<button\b/g) ?? []
   assert.equal(buttons.length, 3)
   assert.match(html, /Giá \+14% so với thường lệ/)

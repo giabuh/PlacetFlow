@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- "Nhắc đến hạn": which group is told when which day comes, at what time. On the page it is one line, only when rows need the owner. -->
 <script setup lang="ts">
-import { computed, inject, onMounted, ref, watch } from 'vue'
-import type { Sheet, Team } from '../../../../server/registers/model.ts'
+import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
+import { UNIT, unitTeam, type Sheet, type Team } from '../../../../server/registers/model.ts'
 import type { Rule } from '../../../../server/registers/automation.ts'
-import { dueColumn, inspectionList, teamColumn } from '../../../../server/registers/inspection-list.ts'
+import { dueColumn, dueRows, inspectionList, teamColumn } from '../../../../server/registers/inspection-list.ts'
 import { showDay } from '../../../../server/workflow/day.ts'
 import { api } from '../../core/api.ts'
 import { dateTime } from '../../core/format.ts'
@@ -73,9 +73,12 @@ const preview = computed(() => {
 })
 const name = (id: string | undefined) => props.teams.find((x) => x.id === id)?.name ?? id ?? ''
 const typed = computed(() => props.sheet.fields[team.value]?.type === 'team')
+const unmatched = computed(() => preview.value?.results.filter((r) => r.status === 'unmatched').length ?? 0)
+// Due by any day the register holds, before anybody has said which column counts.
+const late = computed(() => (dates.value.length ? dueRows(props.sheet, dates.value[0]!.value, day()).length : 0))
 const blank = computed(() => (typed.value ? props.sheet.rows.filter((r) => r.fields[team.value] === '').length : 0))
 // Told only when they may read the register, which the list of groups cannot say for somebody who is in several.
-const outside = computed(() => [...new Set((typed.value ? props.sheet.rows : []).map((r) => String(r.fields[team.value])).filter((id) => id && id !== props.sheet.reader && id !== props.sheet.editor))].map(name))
+const outside = computed(() => [...new Set((typed.value ? props.sheet.rows : []).map((r) => String(r.fields[team.value])).filter((id) => id && id !== props.sheet.reader && id !== props.sheet.editor && id !== UNIT + props.sheet.unit))].map(name))
 
 async function perform(work: () => Promise<void>) {
   if (busy.value) return
@@ -113,28 +116,45 @@ const stop = () => perform(async () => {
   toast({ title: 'Đã tắt nhắc đến hạn' })
   emit('close')
 })
+// Kept on the server as a rule without a reminder, so it is not asked again.
+const decline = () => perform(async () => {
+  current.value = { ...current.value, ...await api<Settings>(url, { method: 'POST', body: { version: current.value!.version, config: null } }) }
+  toast({ title: 'Sổ này không nhắc đến hạn', message: 'Muốn bật sau này, mở “Nhắc đến hạn” trong các thao tác của sổ.' })
+})
 const skip = (x: Exception) => perform(async () => {
   await api(url + '/resolve', { method: 'POST', body: { item: x.item, day: x.due, version: x.version, revision: props.sheet.revision, action: 'skip' } })
   await load()
   toast({ title: `Bỏ qua ${x.code} kỳ này` })
 })
 const everybody = ref('')
+// The head of a unit gives rows to everybody in it, or to whoever heads it. A register is open to one unit.
+const mine = computed(() => (props.sheet.units ?? []).filter((u) => !props.sheet.unit || u.id === props.sheet.unit).map(unitTeam))
+const receivers = computed(() => [...mine.value, ...props.teams.filter((x) => !x.id.startsWith(UNIT) && (!props.sheet.head || props.sheet.units!.some((u) => u.head === x.id)))].map((x) => ({ value: x.id, label: x.name })))
+const opens = computed(() => everybody.value.startsWith(UNIT) && everybody.value !== UNIT + props.sheet.unit)
 const assign = () => perform(async () => {
   const count = blank.value
+  // Only who may read the register is reminded; the hint under the choice has said so.
+  if (opens.value) await props.send(({ reader, editor }) => ({ action: 'share', reader, editor, unit: everybody.value.slice(UNIT.length), unit_edit: false }))
   await props.send(() => ({ action: 'fill', column: team.value, value: everybody.value }))
   toast({ title: `Đã giao ${count} dòng cho ${name(everybody.value)}` })
   everybody.value = ''
   if (current.value?.config) await run()
+  // The choice is gone with the blank rows; what is left to do is to save.
+  await nextTick()
+  document.getElementById('save-reminder')?.focus()
 })
 </script>
 
 <template>
   <UiAlert v-if="exceptions.length" id="reminder-problems" tone="wait">{{ exceptions.length }} dòng đến hạn mà chưa có nhóm phụ trách, nên chưa nhắc được ai.<template #action><UiButton size="sm" @click="emit('open')">Xem</UiButton></template></UiAlert>
+  <UiAlert v-else-if="current?.version === 0 && dates.length" id="reminder-off"><span class="font-semibold">Chưa bật nhắc.</span> {{ late ? `${late} dòng đã đến hạn mà chưa ai được nhắc.` : `Đến “${dates[0]!.label}” sẽ chưa có ai được nhắc.` }}<p v-if="error && !open" role="alert" class="text-red-deep">{{ error }}</p>
+    <template #action><UiButton size="sm" variant="quiet" :disabled="busy" @click="decline">Không cần nhắc</UiButton><UiButton id="reminder-on" size="sm" :disabled="busy" @click="emit('open')">Bật nhắc</UiButton></template></UiAlert>
   <UiSheet :open="open" title="Nhắc đến hạn" description="Dòng đến hạn hiện ở Trang chính của nhóm phụ trách, với nút “Đã kiểm tra”." :busy="busy" full @close="emit('close')" @submit="save">
     <UiAlert v-if="failed" tone="error">Chưa tải được cách nhắc: {{ failed }}<template #action><UiButton size="sm" @click="load">Thử lại</UiButton></template></UiAlert>
     <p v-else-if="!current" role="status" class="text-steel">Đang tải…</p>
     <template v-else-if="!ready">
-      <p>Để nhắc được, sổ cần một cột loại Ngày và một cột loại Nhóm phụ trách.</p>
+      <p v-if="late" id="reminder-late" class="font-semibold">{{ late }} dòng đã đến hạn nhưng chưa có nhóm phụ trách.</p>
+      <p>Để nhắc được, sổ cần {{ dates.length ? '' : 'một cột ghi ngày đến hạn và ' }}một cột ghi nhóm nào lo dòng đó.</p>
       <UiButton id="reminder-columns" variant="primary" class="self-start" @click="emit('columns')">Thêm cột còn thiếu</UiButton>
     </template>
     <template v-else>
@@ -143,11 +163,12 @@ const assign = () => perform(async () => {
       <UiField id="inspection-date" label="Khi đến ngày nào?"><UiSelect id="inspection-date" v-model="due" :options="dates" /></UiField>
       <UiField v-if="daily" id="inspection-time" label="Lúc mấy giờ mỗi ngày?"><input id="inspection-time" v-model="time" type="time" required :class="input"></UiField>
       <div v-if="preview" id="reminder-preview" class="flex flex-col gap-2 rounded-md bg-paper px-3.5 py-3">
-        <p>{{ preview.ready.length ? `Hôm nay sẽ nhắc ${preview.ready.length} dòng.` : 'Hôm nay chưa có dòng nào cần nhắc.' }}</p>
-        <p v-if="outside.length" class="text-small text-steel wrap-anywhere">Người của {{ outside.slice(0, 3).join(', ') }}{{ outside.length > 3 ? ' và nhóm khác' : '' }} chỉ thấy lời nhắc khi cũng xem được sổ này. {{ sheet.shareWith ? 'Sổ này chỉ nhắc được nhóm bạn phụ trách.' : 'Kiểm tra lại ở “Chia sẻ”.' }}</p>
+        <p v-if="preview.ready.length || !unmatched">{{ preview.ready.length ? `Hôm nay sẽ nhắc ${preview.ready.length} dòng.` : 'Hôm nay chưa có dòng nào cần nhắc.' }}</p>
+        <p v-if="unmatched" id="reminder-unmatched">{{ unmatched }} dòng đã đến hạn nhưng chưa có nhóm phụ trách.</p>
+        <p v-if="outside.length" class="text-small text-steel wrap-anywhere">Ngoài bạn, người của {{ outside.slice(0, 3).join(', ') }}{{ outside.length > 3 ? ' và nhóm khác' : '' }} chỉ thấy lời nhắc khi cũng xem được sổ này. Cho họ xem ở “Chia sẻ”.</p>
       </div>
       <div v-if="blank" id="reminder-blank" class="flex flex-col gap-3 rounded-card border border-ash p-3.5">
-        <UiField id="everybody" :label="`${blank} dòng chưa có nhóm phụ trách. Giao tất cả cho`"><UiSelect id="everybody" v-model="everybody" placeholder="Chọn nhóm" :options="teams.filter((x) => !sheet.shareWith || sheet.shareWith.includes(x.id)).map((x) => ({ value: x.id, label: x.name }))" /></UiField>
+        <UiField id="everybody" :label="`${blank} dòng chưa có nhóm phụ trách. Giao tất cả cho`" :hint="opens ? `${name(everybody)} cũng sẽ xem được sổ này.` : ''"><UiSelect id="everybody" v-model="everybody" placeholder="Chọn nhóm" :options="receivers" /></UiField>
         <UiButton class="self-start" :disabled="!everybody || busy" @click="assign">Giao {{ blank }} dòng</UiButton>
       </div>
       <UiDisclosure v-if="exceptions.length" :summary="`${exceptions.length} dòng chưa nhắc được ai`" open>

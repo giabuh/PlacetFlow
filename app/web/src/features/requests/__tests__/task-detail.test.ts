@@ -205,7 +205,7 @@ test('back from the fingerprint, the decision the person took is sent by itself'
 
 test('the figures stand while a model writes; its sentence comes after them', async () => {
   const page = await open({ task: taskDetail('task-tp1'), impact: undefined }, (path) => (path.endsWith('/impact') ? { ...impact('task-tp1'), dangViet: true } : path.endsWith('/impact/tom-tat') ? { dau: impact('task-tp1').dau, summary: { text: 'Câu của AI.', by: 'ai' } } : { items: [], search: 'off' }))
-  assert.match(page.text, /dùng từ 18,5 tr lên 31 tr trên 50 tr \(62%\)/)
+  assert.match(page.text, /sẽ dùng 62% nếu duyệt: từ 18,5 tr lên 31 tr trên 50 tr/)
   assert.match(page.text, /Câu của AI\./)
   page.unmount()
 })

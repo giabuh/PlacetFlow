@@ -547,7 +547,27 @@ test('handled list asks Flowable for the processes this user approved', async (t
   assert.deepEqual(state.handledQuery!.variables, [{ name: 'approvers', value: '%,tp.hcth,%', operation: 'like', type: 'string' }])
   assert.equal(state.handledQuery!.finished, undefined, 'the finished ones too')
   assert.deepEqual(res.json().rows[0], { processInstanceId: 'p1', process: 'Duyệt tờ trình', title: 'Máy chiếu', initiatorName: null, amount: null, decision: null, decidedAt: null, waitingFor: 'Ban Giám đốc duyệt', holder: null, ending: null, endedAt: null,
-    escalation: 'Vượt định mức còn lại của đơn vị', issueError: null, href: null })
+    escalation: 'Vượt định mức còn lại của đơn vị', issueError: null, paper: null, href: null })
+})
+
+test('the error of a failed issuing goes once the case was decided again: from the case, and from the list while the system works or has ended', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] } })
+  state.vars = { ...state.vars, issueError: 'Đơn vị chưa có định mức', approvalTrail: JSON.stringify([{ step: 'Phòng CTSV duyệt', by: 'officer', at: '2026-12-24T09:10:00.000Z', decision: 'duyet' }]) }
+  const back = (await call('/api/tasks/t1', undefined, 'GET')).json()
+  assert.deepEqual([back.issueError, back.approvedAt], ['Đơn vị chưa có định mức', '2026-12-24T09:10:00.000Z'])
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet', comment: 'Ok' } })).statusCode, 200)
+  assert.equal(state.vars.issueError, '')
+  const row = async (over: object, currentTasks: object[], activity?: string) => {
+    const f = await fixture(t, { user: { username: 'tp.hcth', roles: ['tp-hcth'] }, currentTasks: currentTasks as WorkflowState['currentTasks'],
+      handled: [{ id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionName: 'Duyệt tờ trình', variables: [{ name: 'issueError', value: 'Hết số' }, { name: 'issued', value: !activity && !currentTasks.length }, { name: 'approvers', value: ',tp.hcth,' }], ...over }],
+      route: (path) => (path.startsWith('/workflow/history/historic-activity-instances?processInstanceId=p1') ? { data: activity ? [{ activityId: activity }] : [] } : undefined) })
+    const { issueError, paper } = (await f.call('/api/handled', undefined, 'GET')).json().rows[0]
+    return [issueError, paper]
+  }
+  assert.deepEqual(await row({}, [{ id: 't9', name: 'Kiểm tra lại' }]), ['Hết số', null])
+  assert.deepEqual(await row({}, [], 'issue'), [null, 'issuing'])
+  assert.deepEqual(await row({}, [], 'gateway'), [null, null])
+  assert.deepEqual(await row({ endTime: '2026-12-24T09:20:00.000Z', endActivityId: 'end-approved' }, []), [null, 'issued'])
 })
 
 test('revoking needs the issuing group; the list says who may revoke', async (t) => {
