@@ -505,7 +505,7 @@ onBeforeUnmount(() => {
     <MyRequests v-if="route.name === 'mine' && !route.query.dangKy" :requests="requests.value" :processes="processes.value" :more="requests.value.length >= asked && asked < REQUESTS_MAX" :loaded="requests.loaded" :failed="requests.failed" :busy="busy" @more="olderRequests" />
     <CustomerHistory v-if="route.name === 'mine'" />
     <RequestTrack :processes="processes.value" :process-key="requests.value.find((r) => r.process_instance_id === route.params.id)?.process_key" :workflow="route.query.mot" :origin="route.query.tu" v-if="route.name === 'track'" :key="route.params.id" @title="tracked = $event" :id="route.params.id" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
-    <HangCho v-if="route.name === 'hangCho' && allowed" :roles="roleCatalog" :busy="busy" />
+    <HangCho v-if="route.name === 'hangCho' && allowed" :roles="roleCatalog" :busy="busy" @line="hangCho.value = $event" />
     <AppWorkspace v-if="inApp" :processes="processes.value" :apps="apps.value" :loaded="processes.loaded" :processes-failed="processes.failed" :busy="busy" :error="error" :groups="roleCatalog ?? []" :origin="back" @title="appTitle = $event" @next="nextCase = $event" />
     <Tasks v-if="route.name === 'tasks'" v-model:query="inboxSearch" :dues="dues" :tasks="tasks.value" :handled="handled.value.rows" :handled-total="handled.value.total" :handled-more="handled.value.next !== null" :handled-failed="handled.failed" :loaded="tasks.loaded" :failed="tasks.failed" :busy="busy" @more-handled="moreHandled" />
     <Enrollment v-if="reception && route.name === 'tasks' && !route.query.xem" :key="route.name" @available="studioCount = $event" />

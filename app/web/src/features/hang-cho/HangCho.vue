@@ -18,6 +18,7 @@ import type { DangGoi, HangCho } from '../../../../server/dich-vu/types.ts'
 
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 const props = defineProps({ roles: { type: Array as PropType<RoleCatalogItem[] | null>, default: null }, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
+const emit = defineEmits<{ line: [hang: HangCho] }>() // each reading of the line, for the count in the menu
 const run = inject(RUN)!
 const e = encodeURIComponent
 
@@ -48,6 +49,7 @@ async function docViec(): Promise<void> {
   } catch (loiDoc) { if (hang.value?.dangGoi?.taskId === id) viecLoi.value = (loiDoc as Error).message }
 }
 watch(() => hang.value?.dangGoi?.taskId, docViec)
+watch(hang, (h) => { if (h) emit('line', h) })
 
 const post = <T = unknown>(path: string, body: unknown = {}): Promise<T> => props.callApi<T>(path, { method: 'POST', body })
 const cua = (duoi: string): string => `/hang-cho/${e(hang.value!.dangGoi!.taskId)}/${duoi}`

@@ -117,9 +117,9 @@ test('what depends on the number: absent after a repeat call, transfer when ther
 // The page around it: one line at the server, two numbers in it.
 async function trang(over: Record<string, (body: unknown) => unknown> = {}) {
   const cho = (so: string) => ({ so, tieuDe: so, uuTien: false, taoLuc: '2026-12-07T02:30:00.000Z' })
-  const may = { hang: hang({ dangGoi: goi(), cho: [cho('A-015'), cho('A-016')] }), sent: [] as [string, unknown][] }
+  const may = { hang: hang({ dangGoi: goi(), cho: [cho('A-015'), cho('A-016')] }), sent: [] as [string, unknown][], line: null as { cho: unknown[] } | null }
   globalThis.localStorage = { getItem: () => 'Quầy 3', setItem() {} } as unknown as Storage
-  const page = await mountSfc('features/hang-cho/HangCho.vue', { roles: ROLES, busy: '', provide: { [RUN]: async (_: string, fn: () => unknown) => fn() },
+  const page = await mountSfc('features/hang-cho/HangCho.vue', { roles: ROLES, busy: '', onLine: (v: { cho: unknown[] }) => { may.line = v }, provide: { [RUN]: async (_: string, fn: () => unknown) => fn() },
     callApi: async (path: string, o?: { method?: string; body?: unknown }) => {
       if (o?.method === 'POST') may.sent.push([path, o.body])
       if (over[path]) return over[path](o?.body)
@@ -141,6 +141,7 @@ test('"Xong và gọi A-015" is one press: the number is done, the next one stan
   assert.deepEqual(may.sent.map(([p]) => p), ['/tasks/t1', '/hang-cho/goi'])
   assert.equal(so(), 'A-015')
   assert.match(page.text, /Đã xong số A-014\./)
+  assert.equal(may.line!.cho.length, 1, 'the menu counts the line this page shows')
   page.unmount()
 })
 
