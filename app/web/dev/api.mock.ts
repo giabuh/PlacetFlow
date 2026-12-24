@@ -925,11 +925,12 @@ function usersRoute(route: string, method: string, body: Record<string, unknown>
   if (!user) throw apiError(404, { message: 'Không tìm thấy người dùng' })
   const self = user.id === userSub
   if (method === 'PUT') {
-    if (self && !(body.roles as string[]).includes('quan-tri-he-thong')) throw apiError(400, { message: SELF })
+    const had = body.had as string[] ?? user.roles, sentRoles = body.roles as string[]
+    const roles = [...sentRoles.filter((r) => !managed.has(r) && !had.includes(r) && !user.roles.includes(r)), ...user.roles.filter((r) => managed.has(r) || !had.includes(r) || sentRoles.includes(r))]
+    if (self && !roles.includes('quan-tri-he-thong')) throw apiError(400, { message: SELF })
     const rec = staff(!!user.unit)
-    const kept = user.roles.filter((r) => managed.has(r))
     if (rec.unit && rec.unit !== user.unit) for (const u of state.units) u.members += Number(u.ma === rec.unit) - Number(u.ma === user.unit)
-    return Object.assign(user, { firstName: body.firstName as string, lastName: body.lastName as string, email: body.email as string, roles: [...(body.roles as string[]).filter((r) => !managed.has(r)), ...kept], ...rec })
+    return Object.assign(user, { firstName: body.firstName as string, lastName: body.lastName as string, email: body.email as string, roles, ...rec })
   }
   if (action === 'enabled') {
     if (self && !body.enabled) throw apiError(400, { message: SELF })
@@ -995,6 +996,8 @@ function unitsRoute(route: string, method: string, body: Record<string, unknown>
     row.approvers = wanted
     if (wanted.length && !row.role) row.role = `truong-${row.ma}`
     if (wanted.length) row.roleMissing = false
+    for (const u of state.users) if (!row.locked && row.role) u.roles = [...u.roles.filter((r) => r !== row.role), ...wanted.some((a) => a.id === u.id) ? [row.role] : []]
+    if (!wanted.length && !row.locked) row.role = null
   }
   return row
 }

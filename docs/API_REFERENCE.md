@@ -253,7 +253,7 @@ Hợp đồng cho người viết plugin: [`docs/schema/plugin-api.openapi.yaml`
 | `PUT /api/role-admin/:ma` | `quan-tri-he-thong` | `{ ten, phong_ban }` | Vai trò sau khi sửa |
 | `GET /api/users` | `quan-tri-he-thong` | `?q=&page=&unit=&role=&state=` | Tài khoản, vai trò, trạng thái. `q` không cần dấu; `unit` rỗng là người chưa thuộc đơn vị nào; `state` là `locked` hoặc `admin` (người giữ vai trò quản trị) |
 | `POST /api/users` | `quan-tri-he-thong` | Tài khoản, họ tên, email, vai trò, đơn vị, chức danh | Tài khoản mới (Keycloak và danh bạ cán bộ) |
-| `PUT /api/users/:id` | `quan-tri-he-thong` | Họ tên, email, vai trò, đơn vị, chức danh | Tài khoản sau khi sửa. `400` tự bỏ vai trò quản trị của chính mình |
+| `PUT /api/users/:id` | `quan-tri-he-thong` | Họ tên, email, vai trò, đơn vị, chức danh; `had` là các vai trò lúc đọc, khi có thì chỉ phần khác biệt được ghi | Tài khoản sau khi sửa. `400` tự bỏ vai trò quản trị của chính mình |
 | `POST /api/users/:id/enabled` | `quan-tri-he-thong` | `{ enabled, force? }` | Khóa hoặc mở tài khoản. Khóa người đang là người duyệt của đơn vị hoặc còn việc mở: `409 { code: 'DANG_DUYET', message, units: [{ id, name }], openTasks }` và không đổi gì (`openTasks` là `null` khi chưa đếm được; `openTasksMore: true` khi đếm chạm mức 100 của một truy vấn, tức là còn nhiều hơn); gửi lại với `force: true` để khóa luôn. Mở khóa không kiểm tra. `400` tự khóa mình |
 | `POST /api/users/:id/password` | `quan-tri-he-thong` | `{ password? }` | Đặt lại mật khẩu tạm (không ghi mật khẩu vào nhật ký). Không gửi `password` thì hệ thống tạo và trả `password` một lần |
 

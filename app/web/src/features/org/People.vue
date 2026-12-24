@@ -128,10 +128,19 @@ function toApprovers(ma: string) {
   open.value = null
   editing.value = { unit: units.value.find((u) => u.ma === ma) ?? null, start: 'approvers', leaving }
 }
+// Read anew: the unit just saved may have taken a role from them, and an old copy would still show it. Not read: the red line stays, with
+// its button to try again.
+async function askLock(who: UserListRow) {
+  const answer = await api<UsersResponse>(`/users?${new URLSearchParams({ q: (who.email || who.username).slice(0, 100) })}`).catch(() => null)
+  const person = answer?.rows.find((r) => r.id === who.id)
+  editing.value = null
+  open.value = person ? { person, locking: true } : null
+  notLocked.value = answer ? null : who
+}
 function unitClosed() {
   const leaving = editing.value?.leaving
+  if (leaving) return askLock(leaving)
   editing.value = null
-  if (leaving) open.value = { person: leaving, locking: true }
 }
 async function unitSaved(saved?: { ma: string; ten: string }, outside: UserListRow[] = []) {
   const isNew = !editing.value?.unit
@@ -140,7 +149,7 @@ async function unitSaved(saved?: { ma: string; ten: string }, outside: UserListR
   // The question names who approves now.
   if (editing.value?.leaving) await refresh()
   else if (isNew && saved) { loadUnits(); go({ unit: saved.ma, filter: 'tat-ca', role: '' }) } else refresh()
-  unitClosed()
+  await unitClosed()
 }
 const moveHere = () => { moving.value = { unit: { ma: unit.value!.ma, ten: unit.value!.ten }, people: [null] } }
 function moved() {
@@ -183,7 +192,7 @@ const me = kc.tokenParsed!.sub
 
       <div class="flex min-w-0 flex-1 flex-col gap-4">
         <UiAlert v-if="notLocked && !open && !editing" id="not-locked" tone="error">Chưa khóa: {{ nameOf(notLocked) }} vẫn đăng nhập được.
-          <template #action><UiButton id="lock-again" size="sm" :disabled="!!busy" @click="open = { person: notLocked, locking: true }">Khóa tài khoản</UiButton><UiButton size="sm" variant="quiet" @click="notLocked = null">Không khóa nữa</UiButton></template>
+          <template #action><UiButton id="lock-again" size="sm" :disabled="!!busy" @click="askLock(notLocked)">Khóa tài khoản</UiButton><UiButton size="sm" variant="quiet" @click="notLocked = null">Không khóa nữa</UiButton></template>
         </UiAlert>
         <div v-if="unit" id="unit-line" class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-ash bg-canvas px-4.5 py-3">
           <div class="min-w-0 flex-1 basis-60">

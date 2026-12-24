@@ -38,8 +38,9 @@ function save() {
   if (!u.email) { error.value = `${nameOf(u)} chưa có email. Hãy mở người này trong danh sách, điền email rồi đổi ${t('donVi')} ở đó.`; return }
   return run('Đang lưu…', async () => {
     error.value = ''
+    const roles = u.roles.filter((r) => !props.managed.has(r)) // sent as they were shown: moving changes none
     try {
-      await api(`/users/${encodeURIComponent(u.id)}`, { method: 'PUT', body: { firstName: u.firstName, lastName: u.lastName, email: u.email, roles: u.roles.filter((r) => !props.managed.has(r)), unit: props.unit.ma, title: title.value.trim() } })
+      await api(`/users/${encodeURIComponent(u.id)}`, { method: 'PUT', body: { firstName: u.firstName, lastName: u.lastName, email: u.email, roles, had: roles, unit: props.unit.ma, title: title.value.trim() } })
     } catch (e) { error.value = (e as Error).message; return }
     toast({ title: `${nameOf(u)} đã thuộc ${props.unit.ten}` })
     emit('changed')

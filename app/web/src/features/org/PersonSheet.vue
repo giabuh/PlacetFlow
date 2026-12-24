@@ -42,6 +42,7 @@ const start = (): PersonForm => (props.person
   : { username: '', lastName: '', firstName: '', email: '', unit: props.unit ?? '', title: props.unit ? 'Nhân viên' : '', roles: props.roles?.some((r) => r.ma === BASE_ROLE) ? [BASE_ROLE] : [] })
 const form = reactive(start())
 const untouched = JSON.stringify(form)
+const had = [...form.roles]
 const dirty = computed(() => JSON.stringify(form) !== untouched)
 const formError = ref('')
 const errors = ref<FormErrors<keyof PersonForm>>({})
@@ -112,7 +113,7 @@ const store = () => run('Đang lưu…', async () => {
   const body = { firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim(), roles: form.roles, unit: form.unit || null, title: form.unit ? form.title.trim() : '' }
   let hand: Handed | null = null
   const ok = await attempt(async () => {
-    if (props.person) return api(`/users/${encodeURIComponent(props.person.id)}`, { method: 'PUT', body })
+    if (props.person) return api(`/users/${encodeURIComponent(props.person.id)}`, { method: 'PUT', body: { ...body, had } })
     try {
       const made = await api<CreatedUserResponse>('/users', { method: 'POST', body: { username, ...body, firstPassword: true } })
       hand = { id: made.id, username: made.username, name: nameOf(made), password: made.password ?? null, isNew: true }

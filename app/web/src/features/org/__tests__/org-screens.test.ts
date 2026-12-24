@@ -251,6 +251,37 @@ test('changing the approver on the way comes back to the question, and the accou
   assert.equal(page.el('not-locked'), null)
 })
 
+test('after somebody is taken off as approver, the panel shows the person as they are now', async () => {
+  let off = false
+  const { page, sent, settle } = await open('People', (c) => {
+    if (c.path === '/units') return { rows: [off ? { ...KHO, role: null, approvers: [] } : KHO, XUONG], fallback: 'Ban Giám đốc' }
+    if (c.path === '/units/kho') { off = true; return KHO }
+    return people([{ ...LEAVING, roles: off ? ['nhan-vien'] : ['nhan-vien', 'truong-kho'] }])(c)
+  })
+  await page.click('person-binh')
+  assert.match(page.text, /Trưởng Kho/)
+  await page.click('person-lock')
+  await page.click('person-approvers')
+  await submit(page)
+  await settle()
+  assert.match(page.text, /Khóa tài khoản của Nguyễn Bình\?/)
+  assert.doesNotMatch(page.text, /Trưởng Kho/)
+  await page.press('Hủy')
+  await type(page, 'person-title', 'Nhân viên')
+  await submit(page)
+  await settle()
+  assert.deepEqual([sent().at(-1)!.body!.roles, sent().at(-1)!.body!.had], [['nhan-vien'], ['nhan-vien']])
+})
+
+test('a unit renamed says nothing of its approvers', async () => {
+  const { page, sent, settle } = await open('People', people([]), {}, { 'don-vi': 'kho' })
+  await page.click('unit-edit')
+  await type(page, 'unit-name', 'Kho vận')
+  await submit(page)
+  await settle()
+  assert.deepEqual(sent()[0].body, { ten: 'Kho vận' })
+})
+
 test('whoever gives up on the way reads in red that the account is still open, and can go on from there', async () => {
   const { page, sent, settle } = await toUnit()
   await page.click('person-approvers')
@@ -297,7 +328,7 @@ test('a unit takes somebody who has an account already, keeping their roles', as
   assert.match(page.text, /Nguyễn An đang ở Kho, Thủ kho\. Người này sẽ rời Kho/)
   await submit(page)
   await settle()
-  assert.deepEqual([sent()[0].path, sent()[0].body], ['/users/u-1', { firstName: 'An', lastName: 'Nguyễn', email: 'an@x.vn', roles: ['nhan-vien'], unit: 'xuong', title: 'Thủ kho' }])
+  assert.deepEqual([sent()[0].path, sent()[0].body], ['/users/u-1', { firstName: 'An', lastName: 'Nguyễn', email: 'an@x.vn', roles: ['nhan-vien'], had: ['nhan-vien'], unit: 'xuong', title: 'Thủ kho' }])
   assert.equal(page.el('move-title'), null)
 })
 
