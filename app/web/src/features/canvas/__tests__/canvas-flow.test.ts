@@ -1182,13 +1182,13 @@ test('files from the start card open at once when nothing is unresolved, as a ne
   assert.equal(kept(screen.storage, NEW_KEY), null, 'no draft until an edit')
 })
 
-test('files with unresolved entries open the dialog on that answer; Mở lên canvas opens it', async () => {
+test('files with unresolved entries open the dialog on that answer; Mở thành bản nháp opens it', async () => {
   const screen = await open({ processKey: null, routes: { '/admin/canvas/import': imported({ imports: { unresolved: [GROUP_ENTRY] } }) } })
   screen.named('start-files').props.onChange({ target: { files: [BPMN()], value: '' } })
   await settle()
   assert.match(screen.text(), /nhom-la/)
   assert.equal(screen.board.props.graph.process.name, '')
-  await screen.click('Mở lên canvas')
+  await screen.click('Mở thành bản nháp')
   assert.equal(screen.board.props.graph.process.name, 'Đã nạp')
 })
 
@@ -1197,7 +1197,7 @@ test('an import over an existing process opens with no base version', async () =
   await screen.more('import')
   screen.find('imp-file').props.onChange({ target: { files: [BPMN()], value: '' } })
   await settle()
-  await screen.click('Mở lên canvas')
+  await screen.click('Mở thành bản nháp')
   assert.equal(screen.board.props.graph.process.name, 'Đã nạp')
   assert.equal(screen.posted(CHECK).at(-1)!.body.baseVersion, null)
   assert.equal(screen.dialogOpen(), false)
@@ -1210,7 +1210,7 @@ test('an import over a bundled process clears the bundled notice', async () => {
   await screen.more('import')
   screen.find('imp-file').props.onChange({ target: { files: [BPMN()], value: '' } })
   await settle()
-  await screen.click('Mở lên canvas')
+  await screen.click('Mở thành bản nháp')
   assert.equal(NOTICE.test(screen.text()), false)
 })
 
@@ -2812,7 +2812,7 @@ test('starting another draft leaves the one on the board in the browser', async 
   await screen.more('import')
   screen.find('imp-file').props.onChange({ target: { files: [BPMN()], value: '' } })
   await settle()
-  await screen.click('Mở lên canvas')
+  await screen.click('Mở thành bản nháp')
   await screen.emit('ops', named('Bản thứ hai'))
   leave(screen)
   assert.deepEqual(baseNames(screen.storage, NEW_KEY), ['Nhập kho', 'Bản thứ hai'])

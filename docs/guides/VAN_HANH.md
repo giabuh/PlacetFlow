@@ -28,7 +28,7 @@ Cấp lại secret ở trang quản trị Plugin (nút "Cấp lại secret"; sec
 - Plugin mẫu `mst-check` chạy trong Compose: sửa `PLUGIN_MST_SECRET` trong `.env`, rồi `docker compose --profile plugin-mst up -d plugin-mst` (tạo lại container; không cần `up.sh`).
 - Plugin chạy tay bằng `docker run` (ví dụ `kiem-stk`): Docker không đổi được biến môi trường của container đang có, nên xóa và chạy lại với cùng tham số, chỉ đổi secret: `docker rm -f <tên container>`, rồi `docker run -d --name <tên container> --restart unless-stopped --network <dự án>_default -e PLACETFLOW_URL=http://gateway:9080 -e KEYCLOAK_TOKEN_URL=http://keycloak:8080/auth/realms/placetflow/protocol/openid-connect/token -e PLUGIN_CLIENT_ID=plugin-<id> -e PLUGIN_CLIENT_SECRET=<secret mới> <ảnh>`. Container chạy trong mạng Docker nên không dùng `localhost:<cổng>` (đó là máy chủ, không phải máy của container): vào cổng qua `gateway` trong mạng `<dự án>_default` như trên (xem tên mạng bằng `docker network ls`). Ghi lệnh `docker run` vào sổ vận hành của bạn: hệ thống không giữ nó.
 - Việc đang chờ được chạy ở lần thử lại kế tiếp (chờ tối đa 30 giây); tổng cộng khoảng một phút kể từ lúc cập nhật. Việc không mất.
-- Khi dịch vụ plugin dừng, hồ sơ cũng đứng ở "Đang xử lý" (có thể nhiều phút) và tự chạy tiếp vài giây sau khi dịch vụ bật lại; trang Vận hành chưa báo "đang đợi plugin". Thay bản plugin cũng làm như trên: dựng ảnh mới, xóa container cũ, chạy lại với cùng tham số.
+- Khi dịch vụ plugin dừng, hồ sơ cũng đứng ở "Đang xử lý" (có thể nhiều phút) và tự chạy tiếp vài giây sau khi dịch vụ bật lại; trang **Theo dõi tiến độ** chưa báo "đang đợi plugin". Thay bản plugin cũng làm như trên: dựng ảnh mới, xóa container cũ, chạy lại với cùng tham số.
 
 ## Khôi phục
 

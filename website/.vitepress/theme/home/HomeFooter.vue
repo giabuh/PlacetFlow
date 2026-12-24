@@ -14,7 +14,7 @@ import { withBase } from 'vitepress'
               <span>PlacetFlow Docs</span>
             </div>
             <p class="pf-footer-about">
-              AI chuẩn bị, người quyết định, hộp đen SHA-256 ghi lại.
+              AI chuẩn bị, người quyết định, nhật ký quyết định SHA-256 ghi lại.
             </p>
           </div>
 

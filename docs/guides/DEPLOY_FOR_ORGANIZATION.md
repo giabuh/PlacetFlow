@@ -59,13 +59,13 @@ Trong `.env`, trước lần khởi động đầu tiên: `PUBLIC_URL=https://pf
 
 ## Bước 5. Thêm đơn vị, người và vai trò trên màn hình
 
-Đăng nhập bằng `quan.tri` (vai trò `quan-tri-he-thong`). Menu có ba trang; không cần vào Keycloak.
+Đăng nhập bằng `quan.tri` (vai trò `quan-tri-he-thong`). Mọi việc nằm ở trang **Người và đơn vị**; không cần vào Keycloak.
 
-Làm theo thứ tự **Đơn vị → Vai trò → Người dùng → Quy trình**: vai trò duyệt do trang Đơn vị tạo, người dùng chọn đơn vị và vai trò đã có, và khung vẽ quy trình chỉ chọn được những vai trò và đơn vị đã tồn tại. Thứ tự này khớp với thẻ **Tổ chức đã sẵn sàng chưa?** ở bước 7.
+Làm theo thứ tự **đơn vị → vai trò → người → quy trình**: vai trò duyệt được tạo cùng đơn vị, người dùng chọn đơn vị và vai trò đã có, và trình soạn quy trình chỉ chọn được những vai trò và đơn vị đã tồn tại.
 
-1. **Đơn vị**, **Thêm đơn vị**: nhập tên (mã tự sinh từ tên, hoặc tự đặt một mã gồm chữ thường, số và dấu gạch nối; mã không đổi được sau khi tạo). Ô **Người duyệt** nhận 0 đến 10 người: tìm theo tên hoặc email rồi bấm chọn. Chọn người nào thì họ được gán một vai trò duyệt của đơn vị (hệ thống tự tạo, ví dụ `truong-hanh-chinh`, nhãn "Trưởng Phòng Hành chính"); để trống thì Ban Giám đốc duyệt. Muốn đổi người duyệt, mở **Sửa** và chọn lại. Bỏ trống hết người duyệt bị từ chối khi còn việc đang chờ họ; xử lý xong hoặc chọn người mới trước.
-2. **Vai trò**: đặt tên hiển thị cho vai trò (giao diện hiện nhãn thay cho mã), thêm vai trò dùng riêng cho tổ chức (ví dụ "Kế toán" cho quy trình của bạn), và xem mỗi vai trò có bao nhiêu người giữ. Vai trò của đơn vị đổi tên ở trang Đơn vị. Gán người vào một vai trò thường: mở **Sửa** ở trang Người dùng.
-3. **Người dùng**, **Thêm người dùng**: điền tên đăng nhập (tên này **phải đúng bằng** mã cán bộ `ma_cb`), họ tên, email, chọn `nhan-vien` cho mọi người được gửi đề nghị, chọn **đơn vị** và **chức vụ** nếu họ thuộc một đơn vị. Chọn đơn vị thì hệ thống tự ghi hồ sơ cán bộ, nên không cần nhập CSV cho những người này. Vai trò duyệt của đơn vị chỉ gán ở trang **Đơn vị**, ô vai trò đó trên trang Người dùng bị khóa. Nút **Đặt mật khẩu tạm** cho người dùng một mật khẩu để đăng nhập lần đầu; họ phải đổi ngay.
+1. **Thêm đơn vị**: nhập tên (mã tự sinh từ tên, hoặc tự đặt một mã gồm chữ thường, số và dấu gạch nối; mã không đổi được sau khi tạo). Ô **Người duyệt** nhận 0 đến 10 người: tìm theo tên hoặc email rồi bấm chọn. Chọn người nào thì họ được gán một vai trò duyệt của đơn vị (hệ thống tự tạo, ví dụ `truong-hanh-chinh`, nhãn "Trưởng Phòng Hành chính"); để trống thì Ban Giám đốc duyệt. Muốn đổi người duyệt, chọn đơn vị rồi bấm **Đổi người duyệt**. Bỏ trống hết người duyệt bị từ chối khi còn việc đang chờ họ; xử lý xong hoặc chọn người mới trước.
+2. **Các vai trò**: đặt tên hiển thị cho vai trò (giao diện hiện nhãn thay cho mã), thêm vai trò dùng riêng cho tổ chức (ví dụ "Kế toán" cho quy trình của bạn), và xem mỗi vai trò có bao nhiêu người giữ. Vai trò của đơn vị đổi tên cùng đơn vị đó. Gán người vào một vai trò thường: bấm tên người đó.
+3. **Thêm người**: điền tên đăng nhập (tên này **phải đúng bằng** mã cán bộ `ma_cb`), họ tên, email, chọn `nhan-vien` cho mọi người được gửi đề nghị, chọn **đơn vị** và **chức vụ** nếu họ thuộc một đơn vị. Chọn đơn vị thì hệ thống tự ghi hồ sơ cán bộ, nên không cần nhập CSV cho những người này. Vai trò duyệt của đơn vị chỉ đổi được bằng **Đổi người duyệt**. Tạo xong, bấm **Sao chép để gửi** để gửi mật khẩu tạm; mật khẩu chỉ hiện một lần và họ phải đổi ngay khi đăng nhập.
 
 Thay đổi vai trò có hiệu lực với người dùng khi mã truy cập của họ được cấp lại, tối đa khoảng 5 phút; người đang đăng nhập có thể đăng nhập lại để thấy ngay.
 
@@ -87,7 +87,7 @@ Cách làm trực tiếp trong Keycloak (realm **placetflow**, mục **Users** v
 
 ## Bước 6. Nhập hàng loạt từ CSV (tùy chọn)
 
-Khi đã có sẵn danh sách lớn, nhập CSV nhanh hơn gõ từng người. Dữ liệu nhập qua `scripts/import-csv.sh <view> <tệp.csv>`; dòng đầu là tên cột, dòng đã có khóa chính thì được cập nhật, nên chạy lại an toàn. Tài khoản đăng nhập vẫn tạo ở trang **Người dùng** hoặc trong Keycloak: CSV chỉ ghi dữ liệu nhân sự.
+Khi đã có sẵn danh sách lớn, nhập CSV nhanh hơn gõ từng người. Dữ liệu nhập qua `scripts/import-csv.sh <view> <tệp.csv>`; dòng đầu là tên cột, dòng đã có khóa chính thì được cập nhật, nên chạy lại an toàn. Tài khoản đăng nhập vẫn tạo ở **Người và đơn vị** hoặc trong Keycloak: CSV chỉ ghi dữ liệu nhân sự.
 
 | View | Bảng đích | Cột |
 |---|---|---|
@@ -109,15 +109,15 @@ Họ tên trong `ho_ten` là tên in trên giấy và trang kiểm chứng. Nhó
 
 ## Bước 7. Triển khai quy trình
 
-Quy trình mẫu: đăng nhập `quan.tri`, trang **Quản lý quy trình**, chọn `de-nghi-chung.bpmn20.xml` và `de-nghi-chung.dieu-kien.dmn`, **Xem trước**, đọc 6 bước, rồi **Triển khai**; hoặc
+Quy trình mẫu: đăng nhập `quan.tri`, **Quản lý quy trình › Tạo quy trình › Mở từ tệp**, chọn `de-nghi-chung.bpmn20.xml` và `de-nghi-chung.dieu-kien.dmn`, đọc lại các bước, rồi **Đưa vào sử dụng**; hoặc
 
 ```bash
 ADMIN_USER=quan.tri scripts/deploy-process.sh app/examples/de-nghi-chung/de-nghi-chung.bpmn20.xml app/examples/de-nghi-chung/de-nghi-chung.*.dmn
 ```
 
-Quy trình mẫu khai `quanLyNhom` = `ban-giam-doc`, một vai trò `quan.tri` có. Quy trình của bạn: viết theo [Thêm một quy trình mới](ADD_A_PROCESS.md) và nhớ khai `quanLyNhom` là một nhóm mà người tải lên thuộc về. Tệp đặt trong `app/processes/` chỉ được tự triển khai khi `DEMO_DATA` không phải `false`; ở chế độ này hãy tải lên bằng trang web hoặc lệnh trên. Quy trình vẽ trên khung vẽ chỉ chọn được vai trò có một dòng `vai_tro` (khối Duyệt và khối Nhập thông tin): vai trò tạo thẳng trong Keycloak mà chưa có dòng này sẽ không được đề xuất; đặt tên cho nó ở trang **Vai trò**. Vai trò tạo ở trang Vai trò hoặc Đơn vị đã có dòng này.
+Quy trình mẫu khai `quanLyNhom` = `ban-giam-doc`, một vai trò `quan.tri` có. Quy trình của bạn: viết theo [Thêm một quy trình mới](ADD_A_PROCESS.md) và nhớ khai `quanLyNhom` là một nhóm mà người tải lên thuộc về. Tệp đặt trong `app/processes/` chỉ được tự triển khai khi `DEMO_DATA` không phải `false`; ở chế độ này hãy tải lên bằng trang web hoặc lệnh trên. Quy trình vẽ trong trình soạn quy trình chỉ chọn được vai trò có một dòng `vai_tro` (bước Duyệt và bước Người gửi nộp hồ sơ): vai trò tạo thẳng trong Keycloak mà chưa có dòng này sẽ không được đề xuất; đặt tên cho nó ở **Các vai trò**. Vai trò tạo trên màn hình đã có dòng này.
 
-Trước khi vẽ quy trình, mở **Quản lý quy trình** → **Tạo quy trình**: khung vẽ trống hiện thẻ **Tổ chức đã sẵn sàng chưa?** với các dòng ✓ và ⚠: có đơn vị chưa, mỗi đơn vị có trưởng chưa, mọi người dùng thuộc một đơn vị chưa, mọi vai trò có người giữ chưa (vai trò chưa ai giữ thì không ai nhận được việc). Dòng ⚠ dẫn tới trang **Đơn vị**, **Vai trò** hoặc **Người dùng** nếu bạn giữ `quan-tri-he-thong`; người khác thấy "Nhờ quản trị hệ thống". Thẻ cũng ghi quy trình mới sẽ do nhóm nào của bạn quản lý. Dữ liệu của thẻ không chứa tên đăng nhập của ai.
+Khi tạo quy trình từ mẫu, trang báo trước đơn vị nào chưa có trưởng và bao nhiêu người chưa thuộc đơn vị nào, vì đề nghị của họ sẽ không tới đúng người duyệt. Vai trò chưa ai giữ thì không ai nhận được việc: xem số người giữ ở **Các vai trò**.
 
 ## Bước 8. Kiểm tra
 
@@ -129,7 +129,7 @@ Script đọc `.env`; nếu bạn đặt `DEMO_DATA`, `KEYCLOAK_REALM_FILE` hay 
 
 ## Đổi tên và từ ngữ
 
-Đăng nhập bằng tài khoản có vai trò `ban-giam-doc`, mở **Quản trị › Cài đặt**. Giữ `ORG_NAME` trong `.env`, vì ứng dụng cần nó khi khởi động, và đổi tên ở màn hình này. Đừng sửa `ORG_NAME` sau khi đã cấp giấy đầu tiên.
+Đăng nhập bằng tài khoản có vai trò `ban-giam-doc`, mở **Tổ chức**. Giữ `ORG_NAME` trong `.env`, vì ứng dụng cần nó khi khởi động, và đổi tên ở màn hình này. Đừng sửa `ORG_NAME` sau khi đã cấp giấy đầu tiên.
 
 ## Thêm nguồn dữ liệu của riêng bạn
 

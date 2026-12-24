@@ -50,7 +50,7 @@ const box = computed(() => {
       <template v-if="pickedNode">
         <b class="font-medium text-charcoal">{{ pickedNode.label }}</b> · {{ KIND[pickedNode.kind] ?? pickedNode.kind }} · nguồn: {{ pickedNode.from }}<template v-if="pickedNode.facts"> · {{ pickedNode.facts }}</template>
       </template>
-      <template v-else>Chọn một nút để xem nó lấy từ đâu.</template>
+      <template v-else>Chọn một ô để xem nó lấy từ đâu.</template>
     </figcaption>
   </figure>
 </template>

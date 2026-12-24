@@ -35,6 +35,7 @@ const RETIRED: [word: RegExp, instead: string][] = [
   [/passkey(?!Steps)/, 'vân tay hoặc khuôn mặt'],
   [/khóa quy trình/, 'mã quy trình'],
   [/(từ|tệp|gói) hub\b/, 'Kho mẫu'],
+  [/\bcanvas\b/, 'Sơ đồ, bản nháp, ở đây'],
   [/\bsso\b/, 'đăng nhập'],
   [/nền tảng (từ chối|không)/, 'Hệ thống …'],
 ]

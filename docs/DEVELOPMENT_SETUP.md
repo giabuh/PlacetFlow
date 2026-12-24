@@ -71,7 +71,7 @@ Bản demo mặc định là doanh nghiệp mẫu (`DEMO_ORG=doanh-nghiep`, real
 
 | Tài khoản | Vai trò | Dùng để thử nghiệm |
 |---|---|---|
-| `giamdoc` | Ban Giám đốc (`ban-giam-doc`, `nhan-vien`) | Duyệt chi vượt cấp trưởng phòng, xem bản đồ vận hành và đồ thị tri thức |
+| `giamdoc` | Ban Giám đốc (`ban-giam-doc`, `nhan-vien`) | Duyệt chi vượt cấp trưởng phòng, xem Theo dõi tiến độ và Dữ liệu tổ chức |
 | `tp.mkt` | Trưởng phòng Marketing (`nhan-vien`, `tp-mkt`) | Duyệt tạm ứng, mua sắm của phòng mình |
 | `nv.mkt` | Nhân viên Marketing (`nhan-vien`) | Gửi tạm ứng, mua sắm, thanh toán |
 | `nv.kho` | Nhân viên Kho vận (`nhan-vien`) | Gửi đề nghị của Kho vận |
@@ -79,7 +79,7 @@ Bản demo mặc định là doanh nghiệp mẫu (`DEMO_ORG=doanh-nghiep`, real
 | `nv.mh` | Nhân viên Mua hàng (`nhan-vien`) | Gửi đăng ký nhà cung cấp mới |
 | `tp.mh` | Trưởng phòng Mua hàng (`nhan-vien`, `tp-mh`) | Duyệt đăng ký nhà cung cấp; xác nhận phiếu thay đổi dữ liệu và xử lý dữ liệu lệch của Phòng Mua hàng |
 | `ketoan` | Kế toán trưởng (`nhan-vien`, `ke-toan`, `tp-ktoan`) | Đối chiếu sổ chi cũ và hạn mức; xử lý dữ liệu lệch của Phòng Kế toán |
-| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `nhan-vien`, `qt-tai-chinh`) | Khung vẽ, triển khai, chạy thử ba quy trình chi; tab **Vướng mắc** |
+| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `nhan-vien`, `qt-tai-chinh`) | Trình soạn quy trình, triển khai, chạy thử ba quy trình chi; tab **Lý do hay bị trả lại** |
 | `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Người dùng, đơn vị, vai trò, trạng thái hệ thống |
 | `admin` | Toàn quyền (`admin`) | Mọi chức năng trên một tài khoản |
 
@@ -88,12 +88,12 @@ Demo trường học (`./scripts/init-env.sh --truong` trên bản cài mới, `
 | Tài khoản | Vai trò | Dùng để thử nghiệm |
 |---|---|---|
 | `2280600001` | Sinh viên (`sinh-vien`) | Gửi đề nghị cấp Giấy xác nhận sinh viên, nhờ AI điền nháp, bổ sung hồ sơ |
-| `canbo.ctsv` | Cán bộ CTSV (`ctsv`) | Xem dữ liệu liên thông, kết quả luật DMN, nhãn AI sàng lọc, duyệt cấp giấy PDF + QR |
+| `canbo.ctsv` | Cán bộ CTSV (`ctsv`) | Xem dữ liệu đối chiếu, kết quả quy tắc DMN, nhận xét của AI, duyệt cấp giấy PDF + QR |
 | `gv.an` / `gv.binh` | Giảng viên (`giang-vien`) | Gửi đề cương học phần kèm tệp PDF đính kèm |
 | `qt.daotao` | Phòng Đào tạo (`phong-dao-tao`, `quan-tri-quy-trinh`) | Duyệt đề cương học phần, quản lý quy trình của Phòng Đào tạo |
 | `nv.hcth` / `tp.hcth` | Nhân viên / Trưởng phòng HC-TH | Gửi và duyệt tờ trình theo hạn mức ngân sách đơn vị |
 | `bgd.hieutruong` | Ban Giám đốc (`ban-giam-doc`) | Duyệt tờ trình vượt ngưỡng, xem Tổng quan toàn trường, cài đặt tên & thuật ngữ tổ chức |
-| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `ctsv`) | Mở **khung vẽ quy trình**, nhờ **✦ AI vẽ quy trình**, **▶ Chạy thử** luật DMN và triển khai |
+| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `ctsv`) | Soạn quy trình, nhờ AI vẽ theo mô tả, **Chạy thử** rồi **Đưa vào sử dụng** |
 | `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Quản lý Đơn vị, Người dùng đồng bộ Keycloak + PostgreSQL, Vai trò và xem **Trạng thái hệ thống** (`#/he-thong`) |
 | `admin` | Tài khoản thử tổng hợp (`admin` composite) | Trải nghiệm nhanh mọi chức năng quản trị và nghiệp vụ của bản demo trên một tài khoản |
 
