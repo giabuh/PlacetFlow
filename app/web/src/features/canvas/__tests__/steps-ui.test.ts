@@ -202,6 +202,7 @@ test('an approval is called after the group that approves until somebody names i
   await page.click('step-edit-approval1')
   await group(page, 'ban-giam-doc')
   assert.equal(nameOf('approval1'), 'Ban Giám đốc duyệt')
+  assert.doesNotMatch(page.text, /Ban Giám đốc duyệt\s*Ban Giám đốc duyệt\./, 'and does not say it twice')
   await add(page, 'add-approval1-duyet', 'approval')
   const second = to(at.g, 'approval1', 'duyet')!
   assert.equal(nameOf(second), 'Duyệt')
