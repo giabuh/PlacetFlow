@@ -41,6 +41,12 @@ const emit = defineEmits<{ 'dat-quay': [ten: string]; goi: []; xong: [values: Re
 const goi = computed(() => props.hang.dangGoi)
 const oNhap = computed(() => props.viec?.form.filter((f) => f.writable) ?? [])
 const tenQuay = ref('')
+const thieuTen = ref(false)
+function luuQuay(): void {
+  if (tenQuay.value.trim()) return emit('dat-quay', tenQuay.value)
+  thieuTen.value = true
+  globalThis.document?.getElementById('hc-quay')?.focus()
+}
 const giaTri = ref<Record<string, string>>({})
 // A new number starts from the step's own values; a failed "Xong" keeps what was typed.
 watch(() => props.viec?.id, () => { giaTri.value = Object.fromEntries(oNhap.value.map((f) => [f.id, (f.value as string) ?? ''])) }, { immediate: true })
@@ -72,8 +78,8 @@ const chonKhac = (id: Khac): void => { if (id === 'tra-ve') emit('tra-ve'); else
 
 <template>
   <UiPanel v-if="!quay" :title="`Bạn đang ngồi ở ${t('quay')} nào?`" description="Tên này hiện trên màn hình sảnh và trên điện thoại của người được gọi.">
-    <form class="flex flex-wrap items-end gap-3" @submit.prevent="tenQuay.trim() && emit('dat-quay', tenQuay)">
-      <UiField id="hc-quay" :label="`Tên ${t('quay')}`" hint="Ví dụ: Quầy 3"><input id="hc-quay" v-model="tenQuay" maxlength="40" :class="input" /></UiField>
+    <form class="flex flex-col items-start gap-3" @submit.prevent="luuQuay">
+      <UiField id="hc-quay" v-slot="{ attrs }" :label="`Tên ${t('quay')}`" hint="Ví dụ: Quầy 3" :error="thieuTen && !tenQuay.trim() ? `Gõ tên ${t('quay')} để bắt đầu gọi số.` : ''"><input id="hc-quay" v-model="tenQuay" v-bind="attrs" maxlength="40" :class="input" /></UiField>
       <UiButton type="submit" variant="primary">Lưu</UiButton>
     </form>
   </UiPanel>

@@ -52,6 +52,15 @@ test('first the page asks which counter this is', async () => {
   assert.equal(chinh(html), 1)
 })
 
+test('a counter without a name is asked for one, not ignored', async () => {
+  const sent: unknown[] = []
+  const page = await mountSfc('features/hang-cho/QuayGoi.vue', { hang: hang(), quay: '', roles: ROLES, onDatQuay: (v: unknown) => sent.push(v) })
+  await page.press('Lưu')
+  assert.match(page.text, /Gõ tên quầy để bắt đầu gọi số/)
+  assert.equal(page.focused, 'hc-quay')
+  assert.deepEqual(sent, [])
+})
+
 test('nobody called: one large button with the next number on it, how many wait, who is next', async () => {
   const html = await ve({})
   assert.match(html, /Gọi A-015/)
