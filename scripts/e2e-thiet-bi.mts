@@ -119,7 +119,7 @@ async function session(user: string, { authenticator = false }: { authenticator?
     await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } })
   }
   await page.goto(`${APP}/`)
-  await page.click('.top__login', { timeout: 30_000 })
+  await page.click('button:has-text("Đăng nhập")', { timeout: 30_000 })
   await page.fill('#username', user)
   await page.fill('#password', PASSWORD)
   await page.click('#kc-login')

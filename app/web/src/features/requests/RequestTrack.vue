@@ -9,6 +9,7 @@ import type { PlannedStep } from '../../../../server/workflow/types.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
 import { RUN, REFRESH, RELOAD, NAVIGATE } from '../../core/run.ts'
+import { whileSeen } from '../../core/shared-list.ts'
 import { dateTime, shortDateTime } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
 import { card } from '../../ui/classes.ts'
@@ -80,8 +81,8 @@ function take(found: TimelineView) {
 watch(() => props.id, () => { load(true) }, { immediate: true })
 watch(inject(RELOAD)!, () => { load(false) })
 
-// While the system works on it the page asks again by itself, for a minute; and when the person comes back to the window. Quietly: a
-// failure is left for the next time. The lists elsewhere learn of a change.
+// While the system works on it the page asks again every few seconds, for a minute; then once a minute, and when the person comes back
+// to the window. Quietly: a failure is left for the next time. The lists elsewhere learn of a change.
 let timer: ReturnType<typeof setInterval> | undefined
 async function look() {
   const id = props.id, before = timeline.value
@@ -90,14 +91,16 @@ async function look() {
   take(found)
   if (before && (found.status !== before.status || found.done !== before.done)) refresh?.()
 }
-watch(() => !!timeline.value?.running, (running) => {
+watch(() => !!timeline.value?.running, (running, before) => {
   clearInterval(timer)
   let left = 12
   if (running) timer = setInterval(() => { if (left-- > 0) look(); else clearInterval(timer) }, 5000)
+  // A review that only its sender could decide goes to the next level a moment after it opened.
+  else if (before) timer = setTimeout(look, 8000)
 })
-const seen = () => { if (document.visibilityState === 'visible' && timeline.value && !timeline.value.done) look() }
-onMounted(() => document.addEventListener('visibilitychange', seen))
-onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visibilitychange', seen) })
+let stopLooking = () => {}
+onMounted(() => { stopLooking = whileSeen(() => { if (timeline.value && !timeline.value.done) look() }) })
+onBeforeUnmount(() => { clearInterval(timer); stopLooking() })
 
 const state = computed(() => timeline.value && stateOf(timeline.value, noun.value))
 // Where the reader lands when what they pressed went away with the state it belonged to.

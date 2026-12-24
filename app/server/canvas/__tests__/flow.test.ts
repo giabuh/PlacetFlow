@@ -237,6 +237,30 @@ test('GEN of a hidden branch, of rules by hit policy, and of the bo-sung port', 
   assert.deepEqual([...genOf(g, approval, 'timer', ctx)], [])
 })
 
+test('stale-check: without a screening, what is looked up and checked must be looked up and checked again after a correction', () => {
+  const plain = (back: string) => {
+    const g = withSupplement(minimal())
+    g.nodes = g.nodes.filter((n) => n.kind !== 'screening')
+    g.edges = g.edges.filter((e) => e.source !== 'screen1')
+    retarget(g, 'f3', 'approval1')
+    g.edges.push(edge('f20', 'approval1', 'bo-sung', 'revise1'), edge('f21', 'revise1', 'out', back))
+    return g
+  }
+  assert.deepEqual([...codes(plain('lookup1'), 'stale-screening'), ...codes(plain('lookup1'), 'stale-check')], [])
+  const old = codes(plain('approval1'), 'stale-check')
+  assert.deepEqual(old.map((x) => [x.node, x.severity, x.path]), [['approval1', 'error', ['revise1', 'approval1']], ['issue1', 'error', ['revise1', 'approval1', 'issue1']]])
+  assert.equal(old[0].message, 'Sau bước "Trả lại người gửi sửa", hồ sơ tới "Phòng A duyệt" với kết quả cũ: hãy nối về bước tra dữ liệu rồi kiểm tra quy tắc')
+  assert.match(codes(plain('rule1'), 'stale-check')[0].message, /hãy nối về bước tra dữ liệu$/)
+})
+
+test('stale-check: a check that comes only after the approval is not asked for before it', () => {
+  const g = withSupplement(minimal())
+  g.nodes = g.nodes.filter((n) => n.kind !== 'screening' && n.kind !== 'rule')
+  g.edges = [edge('a', 'start', 'out', 'approval1'), edge('b', 'approval1', 'duyet', 'lookup1'), edge('c', 'lookup1', 'out', 'end-approved'), edge('d', 'approval1', 'tu-choi', 'end-rejected'),
+    edge('e', 'approval1', 'bo-sung', 'revise1'), edge('f', 'revise1', 'out', 'approval1')]
+  assert.deepEqual(codes(g, 'stale-check'), [])
+})
+
 test('stale-screening: a process that looks nothing up and checks nothing may send back straight to the approval', () => {
   const g = withSupplement(minimal())
   g.nodes = g.nodes.filter((n) => !['lookup', 'rule', 'screening'].includes(n.kind))

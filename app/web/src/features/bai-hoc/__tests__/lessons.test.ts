@@ -21,12 +21,17 @@ test('ruleState: applied rule, hidden, or nothing to say', () => {
   assert.equal(ruleState({ rule: null, hidden: false }), null)
 })
 
-test('matchingWarnings: category match or no categories, at most 3, order kept', () => {
+test('matchingWarnings: what is said of the chosen category alone stands before the general reasons, however often those come', () => {
+  const items = [{ text: 'a', count: 48, categories: ['tb', 'vp'] }, { text: 'b', count: 21, categories: ['tb', 'vp'] }, { text: 'c', count: 19, categories: [] }, { text: 'd', count: 9, categories: ['tb'] }]
+  assert.deepEqual(matchingWarnings(items, { hangMuc: 'tb' }, { category: 'hangMuc', amount: 'soTien' }).map((i) => i.text), ['d', 'a', 'b'])
+})
+
+test('matchingWarnings: category match or no categories, at most 3, otherwise in the order given', () => {
   const items = [{ text: 'a', count: 5, categories: ['tb'] }, { text: 'b', count: 4, categories: [] }, { text: 'c', count: 4, categories: ['vp'] }, { text: 'd', count: 3, categories: ['tb', 'vp'] }, { text: 'e', count: 3, categories: [] }]
   const f = { category: 'hangMuc', amount: 'soTien' }
   assert.deepEqual(matchingWarnings(items, { hangMuc: 'tb' }, f).map((i) => i.text), ['a', 'b', 'd'])
   assert.deepEqual(matchingWarnings(items, {}, f).map((i) => i.text), ['b', 'e'])
-  assert.deepEqual(matchingWarnings(items, { hangMuc: 'vp' }, f).map((i) => i.text), ['b', 'c', 'd'])
+  assert.deepEqual(matchingWarnings(items, { hangMuc: 'vp' }, f).map((i) => i.text), ['c', 'b', 'd'])
   assert.equal(SHOWN, 3)
 })
 

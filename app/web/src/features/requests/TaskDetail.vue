@@ -100,6 +100,7 @@ const { problem, unsure, passkeyDialog, registerPasskey, work, checkSent, submit
     values.value = { ...values.value, ...Object.fromEntries(kept.filter(([id]) => page.has(id))) }
     if (typeof pending.decision !== 'string' || !choicesOf(props.task.form).some((c) => c.id === pending.decision)) return
     texts.value = { ...texts.value, [pending.decision]: Object.fromEntries(kept.filter(([id]) => !page.has(id))) }
+    chosen.value = pending.decision // sent in this same moment, before its sheet opens
     show(pending.decision)
   },
   sent: async () => {

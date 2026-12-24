@@ -61,6 +61,25 @@ export function retypeField(f: CanvasField, type: CanvasFieldType, first = ''): 
 
 export const toFormFields = (fields: CanvasField[]): FormPreviewField[] => fields.map((f) => ({ id: f.id, name: f.name, type: f.type, required: !!f.required, writable: true, enumValues: f.values ?? [], ...(f.hint && { hint: f.hint }) }))
 
+// The steps that send a case back hold their own copy of the sender's form. A change of that form goes on into them: a new field where
+// the sender may correct everything, and what was renamed, changed or removed everywhere.
+export function withReturnForms(graph: CanvasGraph, ops: GraphOp[]): GraphOp[] {
+  const start = graph.nodes.find((n): n is StartNode => n.kind === 'start')
+  const change = ops.find((o) => o.op === 'setProps' && o.id === start?.id && o.path === 'props.fields') as { value: CanvasField[] } | undefined
+  if (!start || !change) return ops
+  const old = new Map(start.props.fields.map((f) => [f.id, f]))
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+  return [...ops, ...graph.nodes.filter((n): n is ReviseNode => n.kind === 'revise').flatMap((n): GraphOp[] => {
+    const own = new Map(n.props.fields.map((f) => [f.id, f]))
+    const whole = start.props.fields.every((f) => own.has(f.id))
+    const next = change.value.filter((f) => own.has(f.id) || (whole && !old.has(f.id))).map((f) => {
+      const { meaning: _, ...plain } = f
+      return own.has(f.id) && same(f, old.get(f.id)) ? own.get(f.id)! : structuredClone(plain)
+    })
+    return same(next, n.props.fields) ? [] : put(n, next)
+  })]
+}
+
 const fieldsOf = (node: FormFieldNode): CanvasField[] => node.props.fields ?? []
 const put = (node: FormFieldNode, fields: CanvasField[]): GraphOp[] => [{ op: 'setProps', id: node.id, path: 'props.fields', value: fields }]
 

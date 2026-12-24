@@ -150,7 +150,7 @@ test('leaving in the middle of an import loses nothing: the register says so and
 test('a register is made out of a pasted table: the types are guessed, the code is found, the rows go in', async () => {
   const { memory, mount, went } = serve()
   const page = await mount('RegisterNew.vue')
-  await type(page, 'paste', 'STT\tSố hiệu\tTên\tNgày mua\tGiá\tĐiện thoại\tNhóm\n1\tM1\tMáy in\t5/1/2025\t1.200.000\t0901234567\tTổ kho\n2\tM2\tMáy chiếu\t\t2.000\t0907654321\tCán bộ Công tác sinh viên')
+  await type(page, 'paste', 'STT\tSố hiệu\tTên\tNgày mua\tGiá\tĐiện thoại\tNhóm\n1\tM1\tMáy in\t05/01/2025\t1.200.000\t0901234567\tTổ kho\n2\tM2\tMáy chiếu\t\t2.000\t0907654321\tCán bộ Công tác sinh viên')
   await click(page, 'paste-next')
   await press(page, 'Tạo sổ với 2 dòng')
   assert.match(page.text, /Đặt tên cho sổ/)
@@ -162,6 +162,19 @@ test('a register is made out of a pasted table: the types are guessed, the code 
   assert.deepEqual(made.fields.map((f) => [f.name, f.type]), [['Tên', 'text'], ['Ngày mua', 'date'], ['Giá', 'number'], ['Điện thoại', 'text'], ['Nhóm', 'team']])
   assert.deepEqual(memory.rows.get(made.id)!.map((r) => [r.code, ...r.fields]), [['M1', 'Máy in', '2025-01-05', 1200000, '0901234567', 'kho'], ['M2', 'Máy chiếu', '', 2000, '0907654321', 'ctsv']])
   assert.deepEqual(went, [['register', { id: made.id }]])
+})
+
+test('a wrong cell or a code written twice does not hide what a column is: the rows to put right are shown', async () => {
+  const { memory, mount } = serve()
+  const page = await mount('RegisterNew.vue')
+  await type(page, 'paste', 'Mã HĐ\tKhách hàng\tNgày hết hạn\tGiá trị\nHD-01\tAn Bình\t31/12/2026\t125.000.000\nHD-02\tBách Việt\t15/1/2027\t48,5 triệu\nHD-02\tCửu Long\t30/2/2027\t20000000')
+  await click(page, 'paste-next')
+  assert.match(page.text, /2 dòng cần sửa/)
+  await type(page, 'book-name', 'Hợp đồng')
+  await press(page, 'Tạo sổ với 1 dòng')
+  const made = memory.books[1]!
+  assert.deepEqual(made.fields.map((f) => [f.name, f.type]), [['Khách hàng', 'text'], ['Ngày hết hạn', 'date'], ['Giá trị', 'number']])
+  assert.deepEqual(memory.rows.get(made.id)!.map((r) => r.code), ['HD-01'])
 })
 
 test('a table without a code gets numbers', async () => {

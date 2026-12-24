@@ -50,7 +50,7 @@ export function readExcel(bytes: Uint8Array, parse: Parse = (xml) => new DOMPars
     if (type === 's') return shared[Number(v)] ?? ''
     if (type === 'b') return v === '1' ? 'Có' : 'Không'
     if (type === 'e') return ''
-    if (type || !v || !Number.isFinite(Number(v))) return v
+    if ((type && type !== 'n') || !v || !Number.isFinite(Number(v))) return v
     const look = looks[Number(c.getAttribute('s') ?? 0)]
     if (look && isDate(look.n, look.format)) return dateText(Number(v), from1904)
     // A tax code kept as a number, shown with the zero it starts with.

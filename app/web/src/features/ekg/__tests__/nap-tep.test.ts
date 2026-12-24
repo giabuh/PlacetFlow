@@ -77,6 +77,13 @@ test('a file that cannot be read says why and the page stays at the first step',
   assert.ok(!sent.some(([p]) => p.includes('xem-truoc')))
 })
 
+test('a first file is not compared with a version that never was', async () => {
+  const { page, choose } = await mount({ '/lien-thong/tep/xem-truoc': { columns: COLUMNS, mau: [], soDong: 2, khacBiet: { them: 2, bot: 0, sua: 0 }, cotDoi: null, problems: [] } })
+  await choose('a.csv')
+  assert.match(page.text, /2 dòng/)
+  assert.doesNotMatch(page.text, /bản trước/)
+})
+
 test('without a proposal the person picks the meaning; with rows it would refuse the form is open and the send is off', async () => {
   const none = await mount({ '/lien-thong/tep/goi-y': apiError(429, { message: 'Thử lại sau một phút.' }) })
   await none.choose('a.csv')

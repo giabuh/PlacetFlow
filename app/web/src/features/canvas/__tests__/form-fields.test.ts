@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import { newGraph, newBlockOps } from '../model/blocks.ts'
 import { applyOps } from '../model/ops.ts'
 import { checkGraphShape } from '../../../../../server/canvas/check.ts'
-import { addFieldOps, moveFieldOps, patchFieldOps, removeFieldOps, toFormFields } from '../model/form-fields.ts'
-import type { ApprovalNode, CanvasField, CanvasFieldType, CanvasGraph, StartNode } from '../model/types.ts'
+import { addFieldOps, moveFieldOps, patchFieldOps, removeFieldOps, toFormFields, withReturnForms } from '../model/form-fields.ts'
+import type { ApprovalNode, CanvasField, CanvasFieldType, CanvasGraph, GraphOp, ReviseNode, StartNode } from '../model/types.ts'
 
 const fresh = () => newGraph({ managers: [] })
 const start = (g: CanvasGraph): StartNode => g.nodes.find((n): n is StartNode => n.kind === 'start')!
@@ -101,4 +101,24 @@ test('a date is an ordinary kind: its own name, no device, and it may be a deadl
   assert.deepEqual(meaningsOf({ type: 'date' }), ['deadline'])
   assert.equal(names(add(fresh(), 'date')).at(-1), 'Mục ngày 1')
   assert.deepEqual(retypeField({ id: 'a', name: 'A', type: 'string', required: true, meaning: 'unit', personal: { mode: 'mask' } }, 'date'), { id: 'a', name: 'A', type: 'date', required: true })
+})
+
+test('the form of a step that sends back follows the sender form', () => {
+  let g = newGraph({ managers: [] })
+  const start = () => g.nodes.find((n) => n.kind === 'start') as StartNode
+  const revise = () => (g.nodes.find((n) => n.kind === 'revise') as ReviseNode).props.fields
+  const go = (ops: GraphOp[]) => { g = applyOps(g, withReturnForms(g, ops)) }
+  go(addFieldOps(g, start(), 'string'))
+  g = structuredClone(g)
+  g.nodes.push({ ...structuredClone(start()), id: 'revise1', kind: 'revise', props: { fields: structuredClone(start().props.fields) } } as unknown as ReviseNode)
+  go(addFieldOps(g, start(), 'date'))
+  go(patchFieldOps(start(), 1, { name: 'Lý do', meaning: 'wording' }))
+  assert.deepEqual(revise().map((f) => f.name), ['Tiêu đề', 'Lý do', 'Mục ngày 1'])
+  assert.ok(revise().every((f) => !('meaning' in f)))
+  // The administrator took one out: it stays out, and what is new is theirs to add.
+  ;(g.nodes.find((n) => n.kind === 'revise') as ReviseNode).props.fields.splice(2, 1)
+  go(addFieldOps(g, start(), 'long'))
+  assert.deepEqual(revise().map((f) => f.name), ['Tiêu đề', 'Lý do'])
+  go(removeFieldOps(start(), 1))
+  assert.deepEqual(revise().map((f) => f.name), ['Tiêu đề'])
 })

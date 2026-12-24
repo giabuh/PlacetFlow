@@ -30,7 +30,7 @@ export function stateOf(row: AdminRow): { tone: Tone; text: string } {
   if (health && health.deadLetters > 0) return { tone: 'bad', text: `Có việc bị kẹt (${health.deadLetters})` }
   if (refusals?.length) return { tone: 'wait', text: 'Cần sửa trước lần cập nhật sau' }
   if (stopped) return { tone: 'neutral', text: STOPPED }
-  if (health && (health.oldestReviewDays ?? 0) > 3) return { tone: 'wait', text: `Có việc chờ ${health.oldestReviewDays} ngày` }
+  if (health && (health.oldestReviewDays ?? 0) >= 3) return { tone: 'wait', text: `Có việc chờ ${health.oldestReviewDays} ngày` }
   return { tone: 'good', text: 'Đang dùng' }
 }
 const STOPPED = 'Đã ngừng nhận'

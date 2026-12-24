@@ -37,8 +37,8 @@ test('one state per row: what needs somebody first, and a stopped one that also 
   assert.match(factsOf(of({ health: { deadLetters: 2, oldestReviewDays: 9 }, stopped: true })), /Đã ngừng nhận/)
   assert.equal(stateOf(of({ refusals: ['x'], stopped: true })).text, 'Cần sửa trước lần cập nhật sau')
   assert.equal(stateOf(of({ stopped: true })).text, 'Đã ngừng nhận')
-  assert.equal(stateOf(of({ health: { deadLetters: 0, oldestReviewDays: 3 } })).text, 'Đang dùng')
-  assert.match(stateOf(of({ health: { deadLetters: 0, oldestReviewDays: 4 } })).text, /4 ngày/)
+  assert.equal(stateOf(of({ health: { deadLetters: 0, oldestReviewDays: 2 } })).text, 'Đang dùng')
+  assert.match(stateOf(of({ health: { deadLetters: 0, oldestReviewDays: 3 } })).text, /3 ngày/)
   assert.match(factsOf(of({ health: null })), /Chưa đọc được tình trạng/)
 })
 

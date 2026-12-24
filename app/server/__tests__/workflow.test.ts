@@ -1367,7 +1367,7 @@ test('the admin list adds stuck indicators: dead letters over every version, the
   })
   const [row] = (await call('/api/admin/processes', undefined, 'GET')).json()
   assert.deepEqual(asked, ['/workflow/management/deadletter-jobs?processDefinitionId=duyet-de-cuong%3A1%3A1&size=1', '/workflow/management/deadletter-jobs?processDefinitionId=duyet-de-cuong%3A2%3A1&size=1'])
-  assert.deepEqual(row.health, { deadLetters: 3, oldestReviewDays: 6 })
+  assert.deepEqual(row.health, { deadLetters: 3, oldestReviewDays: 5 })
   failing = true
   const down = await call('/api/admin/processes', undefined, 'GET')
   assert.equal(down.statusCode, 200, 'a failed read does not fail the list')

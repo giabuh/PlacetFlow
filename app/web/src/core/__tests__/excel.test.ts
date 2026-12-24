@@ -31,6 +31,7 @@ test('a date cell reads as day/month/year, also with a format of its own and in 
   const styles = '<numFmts><numFmt numFmtId="164" formatCode="[$-42A]dd&quot; tháng &quot;mm"/><numFmt numFmtId="165" formatCode="0000000000"/><numFmt numFmtId="166" formatCode="#,##0&quot; đ&quot;"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="165"/><xf numFmtId="166"/></cellXfs>'
   const rows = '<row r="1"><c r="A1" s="1"><v>46387</v></c><c r="B1" s="2"><v>46387.5</v></c><c r="C1" s="3"><v>312000777</v></c><c r="D1" s="4"><v>1200</v></c><c r="E1" s="0"><v>46387</v></c></row>'
   assert.deepEqual(read({ rows, styles }), [['31/12/2026', '31/12/2026 12:00', '0312000777', '1200', '46387']])
+  assert.deepEqual(read({ rows: rows.replaceAll('<c ', '<c t="n" '), styles }), read({ rows, styles }), 'LibreOffice and others say that a number is one')
   assert.equal(read({ rows, styles, pr: '<workbookPr date1904="1"/>' })[0]![0], '01/01/2031')
 })
 

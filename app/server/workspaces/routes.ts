@@ -20,7 +20,7 @@ import { COMPLETER_VAR, UNDONE } from '../requests/access.ts'
 import { canStart } from '../requests/catalog.ts'
 import { hasApprover, parseTrail, varsOf } from '../requests/instances.ts'
 import type { FlowableHistoricInstance, FlowableHistoricVarItem, FlowableTask, IdentityLink } from '../requests/types.ts'
-import { resolveApp, type App, type ResolvedBlock } from '../studio/app.ts'
+import { createLabel, resolveApp, type App, type ResolvedBlock } from '../studio/app.ts'
 import { defaultWorkspace, scopes, type Scope } from '../studio/workspace.ts'
 import { parseXml } from '../workflow/bpmn.ts'
 import { HANG_CHO } from '../workflow/cong-khai.ts'
@@ -249,7 +249,7 @@ function rowOf(c: Case, { def, grants }: Access, user: AuthUser, tasks: Tasks, m
 const summaryOf = (d: FlowableProcessDefinition, def: Definition, facts: Pick<WorkspaceSummary, 'waiting' | 'canStart' | 'manage'>): WorkspaceSummary => {
   const w = def.workspace ?? defaultWorkspace()
   const name = def.flow.name || d.name || d.key
-  return { key: d.key, name, subject: w.subject || name, create: w.create || def.flow.start.name || name, palette: w.palette, ...facts }
+  return { key: d.key, name, subject: w.subject || name, create: createLabel(def.flow, w), palette: w.palette, ...facts }
 }
 const initiatorOf = (x: FlowableTask) => x.variables?.find((v) => v.name === 'initiator')?.value
 async function waitingIn(svc: string, user: AuthUser, tasks: FlowableTask[]): Promise<Map<string, number>> {

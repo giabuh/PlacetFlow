@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { contextOf, flowOf, generatedPages, reachOf, repair, resolveApp } from '../app.ts'
+import { contextOf, createLabel, flowOf, generatedPages, reachOf, repair, resolveApp } from '../app.ts'
 import { instantiate } from '../solution.ts'
 import { templates } from '../templates.ts'
 import { defaultWorkspace, isWorkspace, workspaceOf, type Page, type Workspace } from '../workspace.ts'
@@ -18,6 +18,12 @@ for (const m of templates) test(m.id + ' becomes an application without any page
   assert.deepEqual(app.findings, [])
   assert.deepEqual(app.pages.map((p) => p.title), [m.name, m.workspace.create, m.workspace.subject, ...m.steps.map((s) => s.name)])
   assert.ok(app.pages.every((p) => p.generated))
+})
+
+test('the button that opens a case never carries the name the editor gave the first step', () => {
+  const named = (name: string, more: Partial<Workspace> = {}) => createLabel({ name: 'Đăng ký làm thêm giờ', start: { name, fields: [] } }, { ...defaultWorkspace(), ...more })
+  assert.deepEqual([named('Người gửi nộp hồ sơ'), named(''), named('Gửi đăng ký'), named('Sinh viên nộp đơn', { subject: 'Đơn' }), named('Người gửi nộp hồ sơ', { create: 'Xin làm thêm' })],
+    ['Tạo đăng ký làm thêm giờ', 'Tạo đăng ký làm thêm giờ', 'Gửi đăng ký', 'Tạo đơn', 'Xin làm thêm'])
 })
 
 test('a step page shows what was entered before it and asks for its own fields', () => {

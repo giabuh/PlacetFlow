@@ -6,7 +6,7 @@ import { t } from '../../../core/terms.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import UiSegment from '../../../ui/UiSegment.vue'
 import FormBuilder from '../components/FormBuilder.vue'
-import { KINDS } from '../model/form-fields.ts'
+import { KINDS, withReturnForms } from '../model/form-fields.ts'
 import { UNNAMED_FIELD } from '../model/labels.ts'
 import { roleChoices } from '../model/managers.ts'
 import type { StartNode } from '../model/types.ts'
@@ -46,6 +46,6 @@ defineExpose({ openSetup })
       </ul>
       <UiButton id="i-open-builder" icon="pencil" class="self-start" @click="openSetup()">Sửa biểu mẫu</UiButton>
     </div>
-    <FormBuilder :open="builder" :graph="graph" :node="node" :findings="findings" :focus-target="target" @ops="emit('ops', $event)" @close="(builder = false, target = null)" />
+    <FormBuilder :open="builder" :graph="graph" :node="node" :findings="findings" :focus-target="target" @ops="emit('ops', withReturnForms(graph, $event))" @close="(builder = false, target = null)" />
   </div>
 </template>

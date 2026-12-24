@@ -42,8 +42,8 @@ export function shapesOf(rows: Array<Record<string, unknown>>, columns: string[]
 }
 
 const RULES: Array<[RegExp, string]> = [
-  [/^mst(_|$)/, 'taxCode'], [/^stk(_|$)/, 'bankAccount'], [/^(sdt|dien_thoai)(_|$)/, 'phone'], [/^email(_|$)/, 'email'],
-  [/^ten(_|$)/, 'name'], [/^(ncc|nha_cung_cap)(_|$)/, 'vendorName'], [/^ngay_mua$/, 'purchasedAt'], [/^ma_cb$/, 'id'], [/^ma$/, 'code'],
+  [/^(mst|ma_so_thue)(_|$)/, 'taxCode'], [/^(stk|so_tk|so_tai_khoan)(_|$)/, 'bankAccount'], [/^(sdt|(so_)?dien_thoai)(_|$)/, 'phone'], [/^email(_|$)/, 'email'],
+  [/^ten(_|$)/, 'name'], [/^(ncc|nha_cung_cap)(_|$)/, 'vendorName'], [/^ngay_mua$/, 'purchasedAt'], [/^ma_(cb|can_bo|nv|nhan_vien)$/, 'id'], [/^ma$/, 'code'],
 ]
 
 export function ruleProposal(source: Pick<CatalogSourceRow, 'cot'>, shapes: Record<string, Partial<ColumnShape>>): MappingProposal {
@@ -54,10 +54,16 @@ export function ruleProposal(source: Pick<CatalogSourceRow, 'cot'>, shapes: Reco
     if (hit && !Object.values(meaning).includes(hit)) meaning[c] = hit
   }
   const has = (x: string): boolean => Object.values(meaning).includes(x)
-  const kind: ConceptKind = has('purchasedAt') || has('expiresAt') || has('vendorName') ? 'Asset' : has('id') ? 'Person'
-    : has('taxCode') || has('bankAccount') ? 'Vendor' : has('code') ? 'Category' : 'Vendor'
+  const things = columns.some((c) => /(^|_)(thiet_bi|tai_san|may_moc|vat_tu)(_|$)/.test(c))
+  const kind: ConceptKind = has('purchasedAt') || has('expiresAt') || things ? 'Asset' : has('id') ? 'Person'
+    : has('taxCode') || has('bankAccount') ? 'Vendor' : has('vendorName') ? 'Asset' : has('code') ? 'Category' : 'Vendor'
+  // In a list of vendors that column is the name itself.
+  if (kind === 'Vendor' && !has('name')) for (const c of columns) if (meaning[c] === 'vendorName') meaning[c] = 'name'
+  // The key names one row and stays with it; a running number does neither.
+  const keys = columns.filter((c) => !/^(stt|tt|so_tt|so_thu_tu)$/.test(c))
+  const khoa = keys.find((c) => (shapes[c]?.distinct ?? 1) === 1 && !shapes[c]?.empty) ?? keys[0] ?? columns[0] ?? ''
   const khai_niem = Object.fromEntries(Object.entries(meaning).filter(([, c]) => (CONCEPTS as Record<string, string[]>)[kind].includes(c)).map(([col, c]) => [col, `${kind}.${c}`]))
-  return { thuc_the: kind, khoa: columns[0] ?? '', khai_niem, don_vi: '', ly_do: 'Đề xuất theo tên cột.', nguon: 'quy-tac' }
+  return { thuc_the: kind, khoa, khai_niem, don_vi: '', ly_do: 'Đề xuất theo tên cột.', nguon: 'quy-tac' }
 }
 
 export function checkProposal(answer: Record<string, unknown> | null | undefined, { columns, units }: { columns: string[]; units: string[] }): MappingProposal | null {
