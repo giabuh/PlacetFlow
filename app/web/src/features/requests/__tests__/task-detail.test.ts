@@ -10,6 +10,7 @@ import { forgetForms } from '../keep-forms.ts'
 import { answersOf, closedStep, keepAnswers } from '../step-answers.ts'
 import { done } from '../done.ts'
 import { apiError, noAnswer } from '../../../core/api-error.ts'
+import { savePending } from '../step-up.ts'
 
 beforeEach(() => { forgetForms(); done.value = null; closedStep.value = '' })
 
@@ -181,6 +182,24 @@ test('a decision names the impact that was on the screen, or says there was none
   assert.deepEqual((await seen(() => new Promise(() => {}))).daXem, { tacDong: null }, 'still working it out')
   assert.deepEqual((await seen(() => { throw apiError(503, { message: 'Chưa tính được tác động' }) })).daXem, { tacDong: null }, 'it failed')
   assert.equal('daXem' in await seen(() => { throw apiError(404, { message: 'x' }) }), false, 'a process without an impact')
+})
+
+test('back from the fingerprint, the decision the person took is sent by itself', async () => {
+  const held = new Map<string, string>(), before = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => held.set(k, v), removeItem: (k: string) => held.delete(k) } })
+  const { kc } = await import('../../../core/api.ts')
+  kc.tokenParsed = { sub: 'u1', acr: 'passkey', auth_time: Date.now() / 1000 }
+  savePending(globalThis.sessionStorage, { taskId: 'task-tp1', sub: 'u1', decision: 'tu-choi', comment: 'Chưa cần mua', values: { decision: 'tu-choi', comment: 'Chưa cần mua' } })
+  try {
+    const page = await open({ task: { ...taskDetail('task-tp1'), needsPasskey: true } })
+    for (let i = 0; i < 4; i++) await page.settle()
+    assert.deepEqual(page.posts.map((p) => [p.path, p.values.decision, p.values.comment]), [['/tasks/task-tp1', 'tu-choi', 'Chưa cần mua']])
+    page.unmount()
+  } finally {
+    kc.tokenParsed = undefined
+    if (before) Object.defineProperty(globalThis, 'sessionStorage', before)
+    else delete (globalThis as { sessionStorage?: unknown }).sessionStorage
+  }
 })
 
 test('the figures stand while a model writes; its sentence comes after them', async () => {
