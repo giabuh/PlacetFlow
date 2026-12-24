@@ -423,7 +423,7 @@ function leave() {
         </UiAlert>
       </div>
 
-      <UiActionBar :label="`Gửi ${noun}`">
+      <UiActionBar narrow :label="`Gửi ${noun}`">
         <template #info>
           <span v-if="fields?.left" class="font-semibold text-red-deep" role="status">Còn {{ fields.left }} mục cần điền hoặc sửa.</span>
           <span v-else-if="typing">Phần đang điền được giữ trong thẻ này.</span>
