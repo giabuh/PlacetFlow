@@ -67,6 +67,8 @@ const loading = ref(false)
 const listError = ref('')
 const NONE = { q: '', 'quyet-dinh': '', nguoi: '', tu: '', den: '' }
 const filters = reactive({ ...NONE })
+const more = ref(false) // the other filters are open on a phone
+const narrowed = computed(() => Object.entries(filters).filter(([k, v]) => k !== 'q' && v.trim()).length)
 const filtered = computed(() => Object.values(filters).some((v) => v.trim()))
 // How often the reviewers followed the suggestion, over the records this person may read; nothing shown when it fails.
 const followed = ref<HopDenTheoGoiYResponse | null>(null)
@@ -167,15 +169,20 @@ watch(inject(RELOAD)!, load)
   <div class="flex flex-col gap-4 print:gap-2">
     <UiPanel v-if="!seq" flush>
       <form role="search" class="grid items-start gap-3 border-b border-ash px-4.5 py-3.5 sm:grid-cols-2 lg:grid-cols-6" @submit.prevent="set('q', filters.q)">
-        <label class="flex min-w-0 flex-col gap-1.5 text-small font-semibold sm:col-span-2">Tìm
-          <input id="hop-den-tim" type="search" :class="input" class="font-normal" :placeholder="`Nội dung, ${t('quyTrinh')} hoặc người quyết định`" maxlength="100" :value="filters.q" @input="onType(($event.target as HTMLInputElement).value)" />
-        </label>
-        <div class="flex min-w-0 flex-col gap-1.5"><label for="hop-den-quyet-dinh" class="text-small font-semibold">Quyết định</label>
-          <UiSelect id="hop-den-quyet-dinh" :model-value="filters['quyet-dinh']" :options="DECISION_OPTIONS" @update:model-value="(v: string) => set('quyet-dinh', v)" /></div>
-        <div class="flex min-w-0 flex-col gap-1.5"><label for="hop-den-nguoi" class="text-small font-semibold">Người quyết định</label>
-          <UiSelect id="hop-den-nguoi" :model-value="filters.nguoi" :options="peopleOptions" @update:model-value="(v: string) => set('nguoi', v)" /></div>
-        <UiField id="hop-den-tu" label="Từ ngày"><UiDate id="hop-den-tu" :max="day('den') || undefined" :model-value="filters.tu" @change="set('tu', $event)" /></UiField>
-        <UiField id="hop-den-den" label="Đến ngày"><UiDate id="hop-den-den" :min="day('tu') || undefined" :model-value="filters.den" @change="set('den', $event)" /></UiField>
+        <div class="flex min-w-0 items-end gap-2 sm:col-span-2">
+          <label class="flex min-w-0 flex-1 flex-col gap-1.5 text-small font-semibold">Tìm
+            <input id="hop-den-tim" type="search" :class="input" class="font-normal" :placeholder="`Nội dung, ${t('quyTrinh')} hoặc người quyết định`" maxlength="100" :value="filters.q" @input="onType(($event.target as HTMLInputElement).value)" />
+          </label>
+          <UiButton id="hop-den-loc" class="sm:hidden" icon="filter" :aria-expanded="more" aria-controls="hop-den-dieu-kien" @click="more = !more">Lọc{{ narrowed ? ` (${narrowed})` : '' }}</UiButton>
+        </div>
+        <div id="hop-den-dieu-kien" class="contents" :class="!more && 'max-sm:hidden'">
+          <div class="flex min-w-0 flex-col gap-1.5"><label for="hop-den-quyet-dinh" class="text-small font-semibold">Quyết định</label>
+            <UiSelect id="hop-den-quyet-dinh" :model-value="filters['quyet-dinh']" :options="DECISION_OPTIONS" @update:model-value="(v: string) => set('quyet-dinh', v)" /></div>
+          <div class="flex min-w-0 flex-col gap-1.5"><label for="hop-den-nguoi" class="text-small font-semibold">Người quyết định</label>
+            <UiSelect id="hop-den-nguoi" :model-value="filters.nguoi" :options="peopleOptions" @update:model-value="(v: string) => set('nguoi', v)" /></div>
+          <UiField id="hop-den-tu" label="Từ ngày"><UiDate id="hop-den-tu" :max="day('den') || undefined" :model-value="filters.tu" @change="set('tu', $event)" /></UiField>
+          <UiField id="hop-den-den" label="Đến ngày"><UiDate id="hop-den-den" :min="day('tu') || undefined" :model-value="filters.den" @change="set('den', $event)" /></UiField>
+        </div>
       </form>
       <p v-if="filtered || followed?.coGoiY" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-ash px-4.5 py-2 text-small text-steel">
         <span v-if="followed?.coGoiY">{{ T('nguoiDuyet') }} làm theo gợi ý {{ followed.theo }} trên {{ followed.coGoiY }} lần có gợi ý.</span>

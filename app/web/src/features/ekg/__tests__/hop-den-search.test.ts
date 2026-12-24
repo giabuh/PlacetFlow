@@ -46,6 +46,16 @@ test('words, a decision and a day go to the server; the filters can be dropped t
   assert.match(page.text, /Thuê xe/)
 })
 
+test('on a phone the other filters wait behind one button that says how many are set', async () => {
+  const { page } = await open(() => ({ items: [], next: null }))
+  const state = () => [page.need('hop-den-loc').props['aria-expanded'], String(page.need('hop-den-dieu-kien').props.class).includes('max-sm:hidden')]
+  assert.deepEqual(state(), [false, true])
+  await page.click('hop-den-loc')
+  assert.deepEqual(state(), [true, false])
+  await page.input('hop-den-tu', '1/12/2026'); (page.need('hop-den-tu').props.onBlur as () => void)(); await page.settle()
+  assert.match(page.text, /Lọc \(1\)/)
+})
+
 test('a line says for how much, and what makes a high level high', async () => {
   const { page } = await open(() => ({ items: [{ ...row(1, 'Mua máy ảnh'), level: 'cao', amount: 18_500_000, why: 'Ngân sách 88% sau khoản này' }, row(2, 'Thuê xe')], next: null }))
   assert.match(page.text, /Mua máy ảnhMua sắm · 18\.500\.000 đ/)
