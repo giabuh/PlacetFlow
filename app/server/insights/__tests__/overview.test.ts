@@ -39,7 +39,7 @@ const CARDS = {
     ['finished', 'Đề nghị kết thúc trong kỳ']],
   reviewer: [['waiting', 'Việc đang chờ tôi'], ['quick', 'Đạt kiểm tra, duyệt nhanh được'],
     ['handled', 'Tôi đã xử lý trong kỳ'], ['issued', 'Văn bản nhóm tôi cấp trong kỳ']],
-  leader: [['running', 'Hồ sơ đang chạy'], ['stale', 'Hồ sơ chờ quá 3 ngày'], ['finished', 'Hồ sơ kết thúc trong kỳ'],
+  leader: [['running', 'Hồ sơ đang xử lý'], ['stale', 'Hồ sơ chờ quá 3 ngày'], ['finished', 'Hồ sơ kết thúc trong kỳ'],
     ['issued', 'Văn bản đã cấp trong kỳ']],
 } as Record<OverviewView, [string, string][]>
 CARDS.admin = CARDS.leader
@@ -439,7 +439,7 @@ test('card labels follow the organization\'s words', () => {
   const words = { hoSo: 'phiếu', deNghi: 'yêu cầu', vanBan: 'giấy tờ' }
   const requester = summarize(input({ view: 'requester', processes: [], progress: [], terms: words })).cards.map((c) => c.label)
   assert.ok(requester.includes('Yêu cầu đang xử lý') && requester.includes('Giấy tờ còn hiệu lực'))
-  assert.ok(summarize(input({ view: 'leader', terms: words })).cards.some((c) => c.label === 'Phiếu đang chạy'))
+  assert.ok(summarize(input({ view: 'leader', terms: words })).cards.some((c) => c.label === 'Phiếu đang xử lý'))
 })
 
 test('a case nobody had to approve is completed, not approved, and gives no approval rate', () => {

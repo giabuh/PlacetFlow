@@ -20,12 +20,12 @@ export function packUse({ files, resource, oldFormat }: { files: string[]; resou
     return canvas({ text: 'Mở Ứng dụng bản trước, tìm phần giao diện từ kho và chọn tệp vừa tải' }, { text: 'Xem lại rồi áp dụng vào bản nháp' })
   }
   if (files.includes('application.json')) return canvas(
-    { text: oldFormat ? 'Mở Ứng dụng bản trước rồi nhập tệp vừa tải' : 'Khi tạo quy trình mới, chọn mở từ tệp, bấm Cài từ gói ứng dụng và chọn tệp vừa tải' },
+    { text: oldFormat ? 'Mở Ứng dụng bản trước rồi nhập tệp vừa tải' : 'Bấm Tạo quy trình, mở mục Mở từ tệp, bấm Cài từ gói rồi chọn tệp vừa tải' },
     { text: 'Chọn nhóm của bạn cho từng việc, xem lại bản nháp', note: 'Chưa ai dùng được ứng dụng cho tới khi bạn đưa nó vào sử dụng.' })
-  return { path: PACK_PATH, open: 'Mở trang cài gói', steps: [
+  return { path: PACK_PATH, open: 'Mở Thiết lập từ tệp', steps: [
     { text: 'Tải mẫu về máy', action: 'download' },
     { text: 'Giải nén tệp ZIP vừa tải', note: 'Bấm chuột phải vào tệp, chọn Giải nén tất cả.' },
-    { text: 'Mở trang cài gói trong PlacetFlow của bạn', note: 'Tài khoản cần có quyền quản trị hệ thống, Ban Giám đốc và quản trị quy trình.', action: 'open' },
+    { text: 'Mở trang Thiết lập từ tệp trong PlacetFlow của bạn', note: 'Tài khoản cần có quyền quản trị hệ thống, Ban Giám đốc và quản trị quy trình.', action: 'open' },
     { text: 'Chọn tất cả tệp vừa giải nén, xem trước rồi bấm Cài', note: 'Chưa có gì thay đổi trước khi bạn bấm Cài.' }] }
 }
 

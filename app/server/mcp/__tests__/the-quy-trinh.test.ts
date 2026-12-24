@@ -56,7 +56,7 @@ test('chuan_bi_quy_che stores one link call with the path encoded and nothing el
 
 test('chuan_bi_quy_che refuses: 403, 404, no such clause, no such target, already linked; a link can be dismissed after its target is gone', async () => {
   for (const [over, say] of [[{ [`GET ${QC}`]: 403 }, 'không có quyền'], [{ [`GET ${QC}`]: 404 }, 'Không tìm thấy'],
-    [{ 'GET /api/quy-che/ung-vien?quyTrinh=tam-ung': 403 }, 'không có quyền'], [{ 'GET /api/quy-che/ung-vien?quyTrinh=tam-ung': ok({ items: [] }) }, 'không có luật hay bước'],
+    [{ 'GET /api/quy-che/ung-vien?quyTrinh=tam-ung': 403 }, 'không có quyền'], [{ 'GET /api/quy-che/ung-vien?quyTrinh=tam-ung': ok({ items: [] }) }, 'không có quy tắc hay bước'],
     [{ [`GET ${QC}`]: ok({ dieu: [] }) }, 'không có điều'],
     [{ [`GET ${QC}`]: ok({ dieu: [{ ref: 'D1', lienKet: [{ loai: 'luat', quyTrinh: 'tam-ung', dich: 'dmn1', trangThai: 'dong-y' }] }] }) }, 'đã ở trạng thái']] as Array<[Record<string, unknown>, string]>) {
     const c = ctx('chuan_bi_quy_che', qcRoutes(over))
@@ -162,7 +162,7 @@ test('chuan_bi_plugin cai refuses on problems, warnings, revoked, missing, insta
     [{ ...cat(), [PV]: ok({ ...PREVIEW, warnings: ['Tiện ích này đã cài từ nguồn khác'] }) }, 'nguồn khác'],
     [{ ...cat(), [PV]: 403 }, 'không có quyền'],
     [{ ...cat(), [PV]: { status: 409, body: { message: 'Không cài bản cũ hơn' } } }, 'Không cài bản cũ hơn'],
-    [cat([{ ...ENTRY, state: 'bi-thu-hoi', reason: 'Lỗ hổng' }]), 'thu hồi'], [cat([]), 'không có plugin này'],
+    [cat([{ ...ENTRY, state: 'bi-thu-hoi', reason: 'Lỗ hổng' }]), 'thu hồi'], [cat([]), 'không có tiện ích này'],
     [cat([{ ...ENTRY, state: 'da-cai' }]), 'đã cài'], [{ 'GET /api/admin/plugins/catalog': 403 }, 'không có quyền']] as Array<[Record<string, unknown>, string]>) {
     const c = ctx('chuan_bi_plugin', routes)
     const r = await run('chuan_bi_plugin', args, c)

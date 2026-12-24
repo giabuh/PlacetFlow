@@ -17,7 +17,7 @@ export type Choices = { slots: Record<string, string>; registers: Record<string,
 const MAX_FILE = 1024 * 1024
 
 export async function readApplication(file: PickedFile): Promise<Package> {
-  if (!/\.(zip|json)$/i.test(file.name)) throw new Error('Chọn application.json hoặc tệp ZIP tải từ Hub.')
+  if (!/\.(zip|json)$/i.test(file.name)) throw new Error('Chọn application.json hoặc tệp ZIP tải từ Kho mẫu.')
   if (file.size! > MAX_FILE) throw new Error('Chọn tệp dưới 1 MB.')
   const bytes = new Uint8Array(await file.arrayBuffer())
   let text: string

@@ -126,7 +126,7 @@ export const SYSTEM_CODES = new Set(['table-count', 'file-size', 'view-only', 's
 
 const SHARED_RULE_OR_BRANCH = new Set(['choice-gone', 'kind-mismatch', 'text-unsafe'])
 const UNSAFE_BRANCH_VALUE = /["'\\$#{}]/
-const PORT_LABELS: Record<string, string> = { duyet: 'Cổng “Duyệt”', 'tu-choi': 'Cổng “Từ chối”', 'bo-sung': 'Cổng “Yêu cầu bổ sung”', issued: 'Cổng “Đã cấp”', failed: 'Cổng “Cấp lỗi”', timer: 'Cổng “Hết giờ”', otherwise: 'Trường hợp “Còn lại”', out: 'Đường ra' }
+const PORT_LABELS: Record<string, string> = { duyet: 'Đường “Duyệt”', 'tu-choi': 'Đường “Từ chối”', 'bo-sung': 'Đường “Yêu cầu bổ sung”', issued: 'Đường “Đã cấp”', failed: 'Đường “Cấp lỗi”', timer: 'Đường “Hết giờ”', otherwise: 'Trường hợp “Còn lại”', out: 'Đường ra' }
 const UNRESOLVED_KIND_LABEL: Record<string, string> = { group: 'nhóm thay thế', source: 'nguồn dữ liệu thay thế', column: 'cột dữ liệu thay thế', template: 'mẫu thay thế', key: 'mã mới', managers: 'nhóm quản lý thay thế' }
 
 export const findingKey = (f: Partial<CanvasFinding>): string => `${f.code ?? ''}|${f.node ?? ''}|${f.var ?? ''}|${f.field ?? ''}|${f.row ?? ''}|${f.edge ?? ''}|${f.port ?? ''}|${f.table ?? ''}|${f.entryId ?? ''}|${f.jsonPath ?? ''}`
@@ -515,7 +515,7 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
     if (finding.code === 'lookup-key-match') {
       const isUnit = key?.id === 'don_vi'
       const isBudget = isUnit && (info.lookup.view === 'dinh_muc_con_lai' || info.lookup.view === 'ekg_ngan_sach' || /ngân sách|định mức/i.test(sourceName))
-      const needText = isUnit ? `${t('donVi')} chịu chi` : lowerFirst(keyLabel || 'khóa tra cứu')
+      const needText = isUnit ? `${t('donVi')} chịu chi` : lowerFirst(keyLabel || 'giá trị để tra')
       const title = isBudget && info.lookup.view === 'dinh_muc_con_lai'
         ? `Chọn ${t('donVi')} để tra ngân sách`
         : isUnit
@@ -652,7 +652,7 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
         stepLabel,
         title: fName ? `Đổi hoặc bỏ ý nghĩa bị trùng ở mục “${fName}”` : finding.message,
         shortTitle: fName ? `Trùng ý nghĩa · ${fName}` : 'Trùng ý nghĩa mục biểu mẫu',
-        summary: `${finding.message}. Mỗi ý nghĩa chỉ gắn cho một mục để đồ thị tổ chức đọc đúng giá trị của ${t('hoSo')}.`,
+        summary: `${finding.message}. Mỗi ý nghĩa chỉ gắn cho một mục để hệ thống đọc đúng giá trị của ${t('hoSo')}.`,
         actionLabel: 'Sửa mục',
       }, technical)
     }
@@ -661,7 +661,7 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
         stepLabel,
         title: fName ? `Đổi kiểu dữ liệu của mục “${fName}”` : finding.message,
         shortTitle: fName ? `Sai kiểu mục · ${fName}` : finding.message,
-        summary: `${finding.message}. Nếu để sai kiểu, đồ thị tổ chức và sổ ngân sách không đọc được giá trị này khi chạy.`,
+        summary: `${finding.message}. Nếu để sai kiểu, hệ thống và sổ ngân sách không đọc được giá trị này khi chạy.`,
         actionLabel: 'Sửa mục',
       }, technical)
     }
@@ -749,15 +749,15 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
         stepLabel: `Bước: ${step} · ${pName}`,
         title: `Bỏ bớt đường nối thừa từ ${lowerFirst(pName)} ở “${step}”`,
         shortTitle: `${pName} nối nhiều nơi · ${step}`,
-        summary: `Mỗi cổng chỉ được dẫn tới một bước tiếp theo để luồng không bị tách đôi ngoài ý muốn.`,
+        summary: `Mỗi đường chỉ dẫn tới một bước tiếp theo, nếu không ${t('hoSo')} không biết đi lối nào.`,
         actionLabel: 'Tới bước này',
       }, technical)
     }
     if (finding.code === 'unreachable') {
       return makeCard({
         stepLabel: `Bước: ${step}`,
-        title: `Nối bước “${step}” vào luồng hoặc xóa đi`,
-        shortTitle: `Chưa nối vào luồng · ${step}`,
+        title: `Nối bước “${step}” với bước phía trước, hoặc xóa đi`,
+        shortTitle: `Chưa nối với bước nào · ${step}`,
         summary: `Chưa có đường nào từ bước bắt đầu đi tới “${step}”, nên bước này sẽ không bao giờ chạy.`,
         actionLabel: 'Tới bước này',
       }, technical)
@@ -786,16 +786,16 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
         stepLabel: `Vòng lặp tự động · ${step}`,
         title: 'Ngắt vòng lặp chỉ gồm các bước tự động',
         shortTitle: `Vòng lặp tự động · ${step}`,
-        summary: `${finding.message}. Vòng lặp không có bước duyệt của con người sẽ chạy mãi không dừng.`,
+        summary: `${finding.message}.`,
         actionLabel: 'Xem đường lặp',
       }, technical)
     }
     if (finding.code === 'revise-entry') {
       return makeCard({
         stepLabel: `Bước bổ sung: ${step}`,
-        title: `Nối “${step}” từ cổng “Yêu cầu bổ sung”`,
+        title: `Nối “${step}” từ đường “Yêu cầu bổ sung”`,
         shortTitle: `Đường vào bước bổ sung · ${step}`,
-        summary: `Bước trả lại sửa nên được nối từ cổng “Yêu cầu bổ sung” của bước duyệt để đúng luồng bổ sung ${t('hoSo')}.`,
+        summary: `Bước trả lại sửa nên được nối từ đường “Yêu cầu bổ sung” của bước duyệt, để ${t('nguoiGui')} chỉ phải sửa khi được yêu cầu.`,
         actionLabel: 'Xem đường nối',
       }, technical)
     }
@@ -822,7 +822,7 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
         stepLabel: `Hạn xử lý · ${step}`,
         title: finding.code === 'timer-kind' ? `Tắt hẹn giờ ở bước “${step}”` : `Sửa thời hạn xử lý ở bước “${step}”`,
         shortTitle: `Lỗi hẹn giờ · ${step}`,
-        summary: `${finding.message}. Hãy đặt lại số phút/giờ/ngày hợp lệ hoặc tắt giới hạn thời gian.`,
+        summary: `${finding.message}.`,
         actionLabel: 'Sửa hạn xử lý',
       }, technical)
     }
@@ -945,22 +945,22 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
   if (finding.code === 'stale-screening') {
     const step = blockName || 'bước duyệt'
     return makeCard({
-      stepLabel: `Sàng lọc sau bổ sung · ${step}`,
-      title: `Kiểm tra lại dữ liệu và sàng lọc trước “${step}”`,
-      shortTitle: `Chưa sàng lọc lại sau bổ sung · ${step}`,
-      summary: `Sau khi ${t('nguoiGui')} sửa bổ sung, ${t('hoSo')} đi thẳng tới “${step}” với kết quả sàng lọc cũ. Hãy vòng qua bước Tra dữ liệu, kiểm tra quy tắc và Sàng lọc AI.`,
+      stepLabel: `Kiểm tra lại sau bổ sung · ${step}`,
+      title: `Kiểm tra lại ${t('hoSo')} đã sửa trước “${step}”`,
+      shortTitle: `Chưa kiểm tra lại sau bổ sung · ${step}`,
+      summary: `Sau khi ${t('nguoiGui')} sửa bổ sung, ${t('hoSo')} đi thẳng tới “${step}” với kết quả kiểm tra cũ. Hãy nối bước sửa về bước tra dữ liệu hoặc bước kiểm tra đầu tiên.`,
       actionLabel: 'Xem đường đi',
     }, technical)
   }
 
   if (finding.code === 'screening-config') {
-    const step = blockName || 'Sàng lọc AI'
+    const step = blockName || 'Nhận xét trước khi duyệt'
     return makeCard({
-      stepLabel: `Sàng lọc AI · ${step}`,
-      title: 'Cập nhật lại dữ liệu cho bước Sàng lọc AI',
-      shortTitle: 'Thiết lập Sàng lọc AI dùng dữ liệu đã xoá',
-      summary: `${finding.message}. Mở thiết lập Sàng lọc AI để bỏ chọn mục hoặc nguồn không còn tồn tại.`,
-      actionLabel: 'Mở Sàng lọc AI',
+      stepLabel: `Bước: ${step}`,
+      title: 'Chọn lại dữ liệu cho bước nhận xét',
+      shortTitle: 'Bước nhận xét đọc dữ liệu đã xoá',
+      summary: finding.message,
+      actionLabel: 'Mở bước nhận xét',
     }, technical)
   }
 
@@ -1050,9 +1050,9 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
   }
 
   if (PLUGIN_CODES.has(finding.code)) {
-    const step = blockName || 'Plugin'
+    const step = blockName || 'Tiện ích'
     const [title, short, action] = PLUGIN_GUIDE[finding.code]
-    return makeCard({ stepLabel: `Plugin: ${step}`, title: `${title} ở “${step}”`, shortTitle: `${short} · ${step}`, summary: finding.message, actionLabel: action }, technical)
+    return makeCard({ stepLabel: `Tiện ích: ${step}`, title: `${title} ở “${step}”`, shortTitle: `${short} · ${step}`, summary: finding.message, actionLabel: action }, technical)
   }
 
   if (finding.code === 'unresolved') {
@@ -1083,7 +1083,7 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
     const labelMap: Record<string, { title: string; short: string; action: string }> = {
       'table-count': { title: 'Vượt quá giới hạn 9 bảng quy tắc', short: 'Quá 9 bảng quy tắc', action: 'Xem hướng dẫn' },
       'file-size': { title: 'Tệp quy trình vượt quá 256 KB', short: 'Tệp vượt quá 256 KB', action: 'Xem hướng dẫn' },
-      'view-only': { title: 'Bản này chỉ xem, không sửa trên khung vẽ', short: 'Chỉ xem được', action: 'Xem hướng dẫn' },
+      'view-only': { title: 'Bản này chỉ xem, không sửa được ở đây', short: 'Chỉ xem được', action: 'Xem hướng dẫn' },
       shape: { title: blockName ? `Dữ liệu ở bước “${blockName}” chưa hợp lệ` : 'Bản thiết kế có dữ liệu chưa hợp lệ', short: blockName ? `Lỗi cấu trúc · ${blockName}` : 'Lỗi cấu trúc bản nháp', action: finding.node ? 'Tới bước này' : 'Xem hướng dẫn' },
     }
     const info = labelMap[finding.code]
@@ -1322,7 +1322,7 @@ export function resolveFindingTarget(finding: CanvasFinding, graph: CanvasGraph 
 
   if (finding.code === 'screening-config') {
     const screenNode = (finding.node ? nodeById(graph, finding.node) : null) ?? (graph?.nodes ?? []).find((n) => n.kind === 'screening') ?? null
-    if (!screenNode) return { kind: 'missing', reason: 'node-deleted', message: 'Bước Sàng lọc AI không còn trên sơ đồ. Hãy kiểm tra lại bản nháp.' }
+    if (!screenNode) return { kind: 'missing', reason: 'node-deleted', message: 'Bước nhận xét không còn trên sơ đồ. Hãy kiểm tra lại bản nháp.' }
     return { kind: 'screening', nodeId: screenNode.id, fieldId: finding.field ?? '', varName: finding.var ?? '', title: guide.title, detail: guide.summary }
   }
 
@@ -1391,7 +1391,7 @@ export function resolveFindingTarget(finding: CanvasFinding, graph: CanvasGraph 
       : finding.code === 'file-size'
         ? `Tệp ${t('quyTrinh')} vượt quá giới hạn 256 KB. Hãy rút gọn bớt quy tắc lặp lại hoặc mô tả dài rồi kiểm tra lại bản nháp.`
         : finding.code === 'view-only'
-          ? `Bản ${t('quyTrinh')} này chỉ xem được, không sửa trực tiếp trên khung vẽ.`
+          ? `Bản ${t('quyTrinh')} này chỉ xem được, không sửa được ở đây.`
           : `${finding.message}. Hãy kiểm tra lại bản nháp hoặc hoàn tác thao tác vừa thực hiện.`
     return { kind: 'info', message: infoText }
   }

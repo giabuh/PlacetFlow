@@ -16,7 +16,7 @@ const invalid = (message:string):never => { throw new Error(message) }
 function port(f:CanvasField):Port {
   if (!f || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(f.id) || ['prototype','constructor'].includes(f.id) ||
       f.personal || f.hint || f.meaning || !f.name?.trim() || (f.type !== 'string' && f.type !== 'long'))
-    return invalid('Chỉ dùng trường văn bản hoặc số nguyên thông thường.')
+    return invalid('Chỉ dùng mục chữ hoặc mục số thông thường.')
   return {id:f.id,name:f.name,type:f.type,required:f.required}
 }
 
@@ -36,7 +36,7 @@ export function extractChild(graph: CanvasGraph, group:CanvasGroup, version:stri
     const edges = graph.edges.filter(e => e.source === current)
     if (seen.has(current) || edges.length !== 1 || edges[0].port !== 'out') return invalid('Nhóm không được có vòng lặp hoặc nhánh phụ.')
     if (n?.kind !== 'staff' || n.timer || n.props.dispatch || n.props.groupFrom || !n.props.fields.length)
-      return invalid('Chỉ tách các bước nhập liệu có trường dữ liệu, không có hẹn giờ hoặc phân công tự động.')
+      return invalid('Chỉ tách các bước điền thông tin, không có hạn xử lý hoặc người nhận lấy theo dữ liệu.')
     // The snapshot has no place for a read rule, and a step without one sees everything.
     if (n.props.reads) return invalid('Bước “' + n.name + '” đang giới hạn mục được xem nên chưa tách ra dùng lại được.')
     seen.add(current)
@@ -45,11 +45,11 @@ export function extractChild(graph: CanvasGraph, group:CanvasGroup, version:stri
   }
   if (seen.size !== ids.size) return invalid('Kiểm tra lại thứ tự kết nối các bước trong nhóm.')
   const start = graph.nodes.find(n => n.kind === 'start')
-  const allowed = inputs.map(id => port(start?.props.fields.find(f => f.id === id) ?? invalid('Thiếu trường đầu vào.')))
+  const allowed = inputs.map(id => port(start?.props.fields.find(f => f.id === id) ?? invalid('Thiếu mục cần cho các bước này.')))
   const fields = steps.flatMap(s => s.fields)
   const names = [...allowed,...fields].map(f => f.id)
   if (new Set(names).size !== names.length || new Set(outputs).size !== outputs.length || outputs.some(id => !fields.some(f => f.id === id)))
-    return invalid('Kiểm tra trường bị trùng hoặc không thuộc nhóm.')
+    return invalid('Có mục bị trùng hoặc không thuộc các bước này.')
   return {format:'placetflow-child/1',name:group.name,version,inputs:allowed,outputs:[...outputs],steps}
 }
 

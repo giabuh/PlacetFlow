@@ -38,7 +38,7 @@ async function mount(selection: string[], graph: CanvasGraph = splitGraph()) {
     graph, selection, onSelect: (id: string | null) => events.push(['select', id]), onToggle: (id: string) => events.push(['toggle', id]), onSelectMany: (ids: string[]) => events.push(['select-many', ids]), onOps: (ops: GraphOp[]) => events.push(['ops', ops]),
   })
   const flow = page.need('flow').props as unknown as MockFlow
-  const root = page.find((p) => p['aria-label'] === 'Khung vẽ') as MockRoot
+  const root = page.find((p) => p['aria-label'] === 'Sơ đồ') as MockRoot
   const press = (k: string, o: Record<string, unknown> = {}, target: Record<string, unknown> = {}) => { const e: { key: string; target: Record<string, unknown>; stopped?: boolean; preventDefault: () => void; [k: string]: unknown } = { key: k, target, preventDefault() { this.stopped = true }, ...o }; root.props.onKeydown(e); return e }
   return { page, flow, root, press, events }
 }
@@ -62,7 +62,7 @@ test('a block gone to is centred in what the details panel leaves of the board',
   const graph = splitGraph()
   const page = await mountSfc('features/canvas/components/CanvasBoard.vue', { graph, selection: [], ref: (b: unknown) => { board ??= b as typeof board },
     onSelect: () => { root!.clientWidth = 640 } }) // the panel opens beside it
-  root = page.find((p) => p['aria-label'] === 'Khung vẽ')!
+  root = page.find((p) => p['aria-label'] === 'Sơ đồ')!
   Object.assign(root, { clientWidth: 1000, clientHeight: 600 })
   const seen = async (id: string) => { views.length = 0; await board!.focusNode(id); return views.at(-1)! }
   const { position } = graph.nodes.find((n) => n.id === 'approval1')!

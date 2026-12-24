@@ -50,7 +50,7 @@ export function pluginClients(idp: PluginIdp): PluginKeycloakClients {
         rep ??= await find(clientId)
       }
       // An existing client that is not locked down is never adopted: the admin must fix or delete it in Keycloak.
-      if (created ? false : !rep || !locked(rep)) throw new Error(`Client ${clientId} trong Keycloak đang cho phép đăng nhập hoặc không phải client dịch vụ; hãy xóa hoặc sửa client này rồi cài lại plugin.`)
+      if (created ? false : !rep || !locked(rep)) throw new Error(`Client ${clientId} trong Keycloak đang cho phép đăng nhập hoặc không phải client dịch vụ; hãy xóa hoặc sửa client này rồi cài lại tiện ích.`)
       await strip(clientId)
       return { clientId, secret: created ? await secretOf(clientId, 'GET') : null, created }
     },

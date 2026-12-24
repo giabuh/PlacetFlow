@@ -124,7 +124,7 @@ const xemHoSo: McpTool<{ viec: string }> = {
       out.push(quoted(REQUESTER, rows(t.details, (d) => `${short(d.name, 60)}: ${d.id === 'attachment' ? (d.value ? FILE : '') : dev.has(d.id) ? '(xem trên web)' : short(m(d.value, d.id, d.name, { field: true }), per)}`)))
     }
     if (t.ai) out.push(`${t.ai.by === 'ai' ? 'Trợ lý AI đã đọc nội dung' : 'Kiểm tra tự động'}: ${verdictLabel(t.ai.verdict, t.ai.by)}` + (t.ai.review ? '\n' + block('Nhận xét khi kiểm tra nội dung người gửi', m(t.ai.review)) : ''))
-    if (t.rule) out.push(`Quy tắc sàng lọc: ${t.rule.ok ? 'đạt' : 'không đạt'}${t.rule.reasons?.length ? '\n' + rows(t.rule.reasons, (x) => `- ${typed(m(x), 300)}`) : ''}`)
+    if (t.rule) out.push(`Quy tắc kiểm tra: ${t.rule.ok ? 'đạt' : 'không đạt'}${t.rule.reasons?.length ? '\n' + rows(t.rule.reasons, (x) => `- ${typed(m(x), 300)}`) : ''}`)
     if (imp) {
       const b = imp.budget
       out.push(`Tác động: ${imp.level ?? 'chưa rõ'}` + (b ? `\nNgân sách: hạn mức ${num(b.limit)}, đã duyệt ${num(b.approved)}, đang chờ ${num(b.pending)}, hồ sơ này ${num(b.amount)}, còn lại ${num(b.remaining)}` : ''))
@@ -144,7 +144,7 @@ const xemHoSo: McpTool<{ viec: string }> = {
 
 const vanHanh: McpTool<{ quyTrinhKey?: string }> = {
   name: 'van_hanh', title: 'Theo dõi tiến độ', kind: 'read', for: 'anyone', routes: [['GET', '/api/operations'], ['GET', '/api/operations/:key'], ['GET', '/api/ban-tin']],
-  input: { type: 'object', properties: { quyTrinhKey: { type: 'string', description: 'Khóa quy trình để xem hồ sơ đang chờ ở từng bước' } }, additionalProperties: false },
+  input: { type: 'object', properties: { quyTrinhKey: { type: 'string', description: 'Mã quy trình để xem hồ sơ đang chờ ở từng bước' } }, additionalProperties: false },
   description: 'Các quy trình bạn theo dõi; truyền quyTrinhKey để xem mỗi bước đang chờ bao nhiêu hồ sơ và chờ lâu nhất bao lâu. Kèm các mục quá hạn của bản tin.',
   async run({ quyTrinhKey } = {}, c) {
     const [r, ban] = await Promise.all([c.get(quyTrinhKey ? `/api/operations/${enc(quyTrinhKey)}` : '/api/operations'), c.get<BanTinReply>('/api/ban-tin?gon=1')])

@@ -133,12 +133,12 @@ test('the log line has the task id and no value', async () => {
 test('a passkey step gives the web link, no code, and xac_nhan re-reads it and sends nothing', async () => {
   const pk = task({ needsPasskey: true })
   const r = await by.chuan_bi_bo_sung.run({ viec: 't9', giaTri: { ghiChu: 'x' } }, ctx({ get: { status: 200, body: pk } }))
-  assert.ok(r.text.includes('http://x/#/viec/t9') && r.text.includes('passkey') && r.text.includes('trên web')); assert.doesNotMatch(r.text, NO_CODE)
+  assert.ok(r.text.includes('http://x/#/viec/t9') && r.text.includes('vân tay hoặc khuôn mặt') && r.text.includes('trên web')); assert.doesNotMatch(r.text, NO_CODE)
   const c = ctx()
   const ma = c.the.dat('u1', { loai: 'bo-sung', taskId: 't9', values: { ghiChu: 'x' }, ten: 'x' })
   c.get = async <T = unknown>(): Promise<ToolResponse<T>> => ({ status: 200, body: pk as T })
   const x = await by.xac_nhan.run({ ma }, c)
-  assert.ok(x.text.includes('http://x/#/viec/t9') && x.text.includes('passkey'))
+  assert.ok(x.text.includes('http://x/#/viec/t9') && x.text.includes('vân tay hoặc khuôn mặt'))
   assert.equal(c.posts.length, 0)
 })
 

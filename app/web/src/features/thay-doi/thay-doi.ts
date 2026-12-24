@@ -51,7 +51,7 @@ export function summary(r: ThayDoiSummaryInput | null | undefined): string {
   if (r.thayDoiKhac === true) text += ', còn thay đổi khác chưa liệt kê được'
   if (clauses) text += `; ${clauses} điều trong quy chế cần xem`
   const { tong, taiBuocDoi } = r.dangChay
-  text += `; ${tong} ${t('hoSo')} đang chạy`
+  text += `; ${tong} ${t('hoSo')} đang xử lý`
   if (taiBuocDoi) text += `, ${taiBuocDoi} đang chờ ở bước đổi`
   return `${text}.`
 }

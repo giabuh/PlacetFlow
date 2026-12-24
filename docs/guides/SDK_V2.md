@@ -12,7 +12,7 @@ node scripts/plugin-thu.mts ../asset-calendar/plugin.json --port 0 --operation c
 
 Thư mục mới chạy độc lập bằng thư viện chuẩn của Node. Hai lệnh cuối khởi động máy chủ thử trên máy của bạn, cấp thông tin đăng nhập giả và kiểm tra phản hồi bằng cùng bộ kiểm tra với máy chủ chính. Chỉ chạy mã bạn đã xem xét. Công cụ thử chạy tiến trình với quyền của người dùng hiện tại.
 
-## Nối hai thao tác trên khung vẽ
+## Nối hai thao tác trong trình soạn quy trình
 
 1. Chọn **Tính ngày bảo trì**, gắn cột ngày bảo trì gần nhất vào `lastDate` và nhập chu kỳ theo ngày. Ngày 28/02/2028 cộng một ngày trả về `deadline` bằng `2028-02-29`.
 2. Nối cổng **Đã tính** với **Kiểm tra hạn bảo trì**. Gắn kết quả `deadline` vào cột đầu vào cùng tên và chọn ngày kiểm tra `asOf`. Dùng ngày theo định dạng YYYY-MM-DD.
@@ -40,7 +40,7 @@ Ví dụ đầy đủ nằm ở [docs/examples/nghi-phep](../examples/nghi-phep/
 
 ## Tạo gói
 
-Cách nhanh nhất là dựng ứng dụng trên khung vẽ, mở **Nạp / Xuất** rồi bấm **Xuất gói ứng dụng**. Để viết tay, chép thư mục ví dụ ra ngoài rồi sửa. Khai báo `$schema` không được nhận trong tệp, nên hãy gắn schema trong trình soạn thảo: [application-v3.schema.json](../schema/application-v3.schema.json) cho ứng dụng và [page-layout.schema.json](../schema/page-layout.schema.json) cho mẫu trang.
+Cách nhanh nhất là dựng ứng dụng trong trình soạn quy trình, mở **⋯ › Nhập và xuất** rồi bấm **Xuất gói ứng dụng**. Để viết tay, chép thư mục ví dụ ra ngoài rồi sửa. Khai báo `$schema` không được nhận trong tệp, nên hãy gắn schema trong trình soạn thảo: [application-v3.schema.json](../schema/application-v3.schema.json) cho ứng dụng và [page-layout.schema.json](../schema/page-layout.schema.json) cho mẫu trang.
 
 | Phần của `application.json` | Nội dung |
 | --- | --- |
@@ -64,13 +64,13 @@ node scripts/sdk/validate.mts docs/examples/nghi-phep/application.json docs/exam
 
 Lệnh chạy trên máy của bạn, không gửi gì đi, và dùng cùng bộ kiểm tra với PlacetFlow và Hub. Tệp đạt được tóm tắt theo trang, nhóm, sổ và tiện ích. Tệp lỗi được liệt kê chỗ cần sửa, kèm tên trang và khối nếu lỗi nằm ở đó. Lỗi cấu trúc được báo trước; sửa xong thì chạy lại để thấy các lỗi còn lại. Mã thoát là 0 khi mọi tệp đạt, 1 khi có tệp cần sửa và 2 khi gọi sai cách.
 
-JSON Schema bắt lỗi tên trường, kiểu và giới hạn ngay khi soạn. Lệnh trên còn kiểm tra những gì schema không diễn đạt được: vị trí nhóm có được khai báo và sử dụng, trang có trỏ tới trường và bước có thật, nội dung có email, số điện thoại, số tài khoản, khóa truy cập hay địa chỉ mạng, và phép so sánh với tài khoản của một người. Khi xuất từ khung vẽ, mã nhóm của tổ chức dùng làm mã lựa chọn được đổi thành mã trung tính, còn mã nằm trong điều kiện hay giá trị ghi cố định thì bị từ chối. Tệp viết tay không được kiểm tra chỗ này, vì tệp không cho biết tổ chức có những nhóm nào. Công cụ không nhận ra tên người trong nhãn, nên hãy đọc lại toàn bộ chữ trước khi chia sẻ.
+JSON Schema bắt lỗi tên trường, kiểu và giới hạn ngay khi soạn. Lệnh trên còn kiểm tra những gì schema không diễn đạt được: vị trí nhóm có được khai báo và sử dụng, trang có trỏ tới trường và bước có thật, nội dung có email, số điện thoại, số tài khoản, khóa truy cập hay địa chỉ mạng, và phép so sánh với tài khoản của một người. Khi xuất từ trình soạn quy trình, mã nhóm của tổ chức dùng làm mã lựa chọn được đổi thành mã trung tính, còn mã nằm trong điều kiện hay giá trị ghi cố định thì bị từ chối. Tệp viết tay không được kiểm tra chỗ này, vì tệp không cho biết tổ chức có những nhóm nào. Công cụ không nhận ra tên người trong nhãn, nên hãy đọc lại toàn bộ chữ trước khi chia sẻ.
 
 ## Xem trước
 
 Chạy Hub trên máy theo [hướng dẫn của Hub](../../hub/README.md) rồi đăng gói vào đó. Trang chi tiết của ứng dụng hiện sơ đồ, từng trang với các khối, việc mỗi vị trí nhóm được làm, những gì ứng dụng ghi, gửi ra ngoài hoặc xóa, sổ và tiện ích cần có. Trang chi tiết của mẫu trang hiện bố cục các khối.
 
-Để thử ứng dụng thật, mở **Nhập từ tệp** ở màn hình bắt đầu của khung vẽ rồi bấm **Cài từ gói ứng dụng**, trên một máy chủ thử. Chọn `application.json`, chọn nhóm, tạo hoặc chọn sổ rồi mở bản nháp. Chưa có gì được xuất bản ở bước này. Bản nháp nằm trong trình duyệt cho tới khi bạn bấm **Lưu bản nháp**. Phần chưa nối, như nguồn dữ liệu hay tiện ích chưa cài, được liệt kê để làm tiếp trên khung vẽ.
+Để thử ứng dụng thật, bấm **Tạo quy trình**, mở **Mở từ tệp** rồi bấm **Cài từ gói**, trên một máy chủ thử. Chọn `application.json`, chọn nhóm, tạo hoặc chọn sổ rồi mở bản nháp. Chưa có gì được đưa vào sử dụng ở bước này. Bản nháp nằm trong trình duyệt cho tới khi bạn bấm **Lưu**. Phần chưa nối, như nguồn dữ liệu hay tiện ích chưa cài, được liệt kê để làm tiếp trong trình soạn quy trình.
 
 ## Đăng lên Hub
 

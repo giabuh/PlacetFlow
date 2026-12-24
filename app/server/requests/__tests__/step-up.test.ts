@@ -168,7 +168,7 @@ test('batch: the passkey task is refused per item; the task detail says needsPas
   state.vars.aiVerdict = 'hop-le'
   const res = await post('/api/tasks/batch', { ids: ['t1'] })
   assert.equal(res.statusCode, 200)
-  assert.deepEqual(res.json(), { done: [], skipped: [{ id: 't1', message: 'Bước này cần xác nhận bằng passkey, hãy duyệt từng hồ sơ.' }] })
+  assert.deepEqual(res.json(), { done: [], skipped: [{ id: 't1', message: 'Bước này cần xác nhận bằng vân tay hoặc khuôn mặt, hãy duyệt từng hồ sơ.' }] })
   assert.deepEqual(state.writes, [])
   const detail = await app.inject({ method: 'GET', url: '/api/tasks/t1', headers: { authorization: 'Bearer x' } })
   assert.equal((detail.json() as TaskDetailResponse).needsPasskey, true)
@@ -188,7 +188,7 @@ test('GET /api/me/passkey: registered, not registered, and 503 when Keycloak can
     f = await fixture(t, { idp: mk(r) })
     const res = await get(f.app)
     assert.equal(res.statusCode, 503)
-    assert.equal((res.json() as { message: string }).message, 'Chưa kiểm tra được passkey')
+    assert.equal((res.json() as { message: string }).message, 'Chưa kiểm tra được vân tay hoặc khuôn mặt đã cài đặt, hãy thử lại')
   }
 })
 

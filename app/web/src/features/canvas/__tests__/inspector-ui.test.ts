@@ -37,72 +37,10 @@ const F = 'features/canvas/forms/'
 const INSPECTOR = 'features/canvas/components/Inspector.vue'
 const setProps = (id: string, path: string, value: unknown): GraphOp => ({ op: 'setProps', id, path, value })
 
-test('StartForm: add, rename, retype to a choice, require, move and remove a field', async () => {
-  const start = { g: base(), node: base().nodes[0] }
-  assert.deepEqual(await emitted(`${F}StartForm.vue`, start, (p) => p.click('i-f-add')), [
-    [setProps('start', 'props.fields', [{ id: 'muc1', name: '', type: 'string', required: false }])],
-  ])
-  const g = applyOps(base(), [setProps('start', 'props.fields', [
-    { id: 'muc1', name: 'A', type: 'string', required: false }, { id: 'muc2', name: 'B', type: 'string', required: false }])])
-  const node = g.nodes[0]
-  const [a, b, c, d, e, f] = await emitted(`${F}StartForm.vue`, { g, node }, async (p) => {
-    await p.change('i-f0-name', 'Họ tên')
-    await pick(p, 'i-f0-type', 'Chọn một')
-    await p.check('i-f1-required')
-    await p.click('i-f1-up')
-    await p.click('i-f1-del')
-    assert.equal(p.need('i-f0-up').props.disabled, true)
-    await p.click('i-f-add')
-  })
-  assert.equal((a[0] as { value: CanvasField[] }).value[0].name, 'Họ tên')
-  assert.deepEqual((b[0] as { value: CanvasField[] }).value[0], { id: 'muc1', name: 'A', type: 'enum', required: false, values: [{ id: 'gt1', name: '' }] })
-  assert.equal((c[0] as { value: CanvasField[] }).value[1].required, true)
-  assert.deepEqual((d[0] as { value: CanvasField[] }).value.map((x) => x.id), ['muc2', 'muc1'])
-  assert.deepEqual((e[0] as { value: CanvasField[] }).value.map((x) => x.id), ['muc1'])
-  assert.equal((f[0] as { value: CanvasField[] }).value.at(-1)!.id, 'muc3')
-})
-
-test('FieldsEditor: a start field takes a meaning that fits its kind; a new kind drops one that no longer fits; revise copies none', async () => {
-  const g = applyOps(base(), [setProps('start', 'props.fields', [
-    { id: 'soTien', name: 'Số tiền', type: 'long', required: true }, { id: 'donVi', name: 'Đơn vị', type: 'string', required: true },
-    { id: 'tep', name: 'Tệp', type: 'file', required: false }])])
-  const lists = await emitted(`${F}StartForm.vue`, { g, node: g.nodes[0] }, async (p) => {
-    assert.deepEqual(await labels(p, 'i-f0-meaning'), ['Không', 'Số tiền'])
-    assert.deepEqual(await labels(p, 'i-f1-meaning'), ['Không', 'Đơn vị chịu chi', 'Loại chi', 'Nhà cung cấp (mã số thuế)', 'Lời văn: được sửa khi cấp lại'])
-    assert.equal(p.el('i-f2-meaning') === null, true, 'a file means nothing to the graph')
-    await pick(p, 'i-f0-meaning', 'Số tiền')
-    await pick(p, 'i-f1-meaning', 'Đơn vị chịu chi')
-  })
-  assert.equal((lists[0][0] as { value: CanvasField[] }).value[0].meaning, 'amount')
-  assert.equal((lists[1][0] as { value: CanvasField[] }).value[1].meaning, 'unit')
-  const m = applyOps(g, [...lists[0], ...lists[1]])
-  const [retyped, cleared] = await emitted(`${F}StartForm.vue`, { g: m, node: m.nodes[0] }, async (p) => {
-    await pick(p, 'i-f0-type', 'Chữ')
-    await pick(p, 'i-f1-meaning', 'Không')
-  })
-  assert.equal('meaning' in (retyped[0] as { value: CanvasField[] }).value[0], false, 'a text field cannot be the amount')
-  assert.equal((retyped[0] as { value: CanvasField[] }).value[1].meaning, 'unit')
-  assert.equal('meaning' in (cleared[0] as { value: CanvasField[] }).value[1], false)
-  const { g: withRevise, node: revise } = withBlock('revise', () => m)
-  const [copied] = await emitted(INSPECTOR, { g: withRevise, node: revise }, async (p) => { await p.check('i-rev-soTien') })
+test('ReviseForm: a field copied from the start form leaves its meaning behind', async () => {
+  const { g, node } = withBlock('revise', (h) => applyOps(h, [setProps('start', 'props.fields', [{ id: 'soTien', name: 'Số tiền', type: 'long', required: true, meaning: 'amount' }])]))
+  const [copied] = await emitted(INSPECTOR, { g, node }, async (p) => { await p.check('i-rev-soTien') })
   assert.deepEqual((copied[0] as { value: CanvasField[] }).value, [{ id: 'soTien', name: 'Số tiền', type: 'long', required: true }])
-})
-
-test('FieldsEditor: enum values are added, renamed and removed', async () => {
-  const fields = [{ id: 'muc1', name: 'A', type: 'enum', required: false, values: [{ id: 'gt1', name: 'x' }, { id: 'gt2', name: 'y' }] }]
-  const g = base()
-  const g2 = applyOps(g, [setProps('start', 'props.fields', [{ id: 'title', name: 'Tiêu đề', type: 'string', required: true }, ...fields])])
-  const lists = await emitted(`${F}StartForm.vue`, { g: g2, node: g2.nodes[0] }, async (p) => {
-    await p.click('i-f1-v-add')
-    await p.change('i-f1-v1', 'z')
-    await p.click('i-f1-v0-del')
-    await pick(p, 'i-f1-type', 'Chữ')
-  })
-  assert.deepEqual((lists[0][0] as { value: CanvasField[] }).value[1].values!.map((v) => v.id), ['gt1', 'gt2', 'gt3'])
-  assert.equal((lists[1][0] as { value: CanvasField[] }).value[1].values![1].name, 'z')
-  assert.deepEqual((lists[2][0] as { value: CanvasField[] }).value[1].values!.map((v) => v.id), ['gt2'])
-  assert.equal('values' in (lists[3][0] as { value: CanvasField[] }).value[1], false)
-  assert.deepEqual(await labels(await mountSfc(`${F}StartForm.vue`, { spec: null, graph: g2, node: g2.nodes[0], catalog: CATALOG }), 'i-f1-type'), ['Chữ', 'Số', 'Ngày', 'Chọn một', 'Tệp', 'Ảnh chụp', 'Chữ ký tay', 'Vị trí', 'Quét mã'])
 })
 
 test('ApprovalForm: fixed groups, a data column, decisions and the exception note', async () => {

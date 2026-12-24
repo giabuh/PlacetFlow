@@ -91,16 +91,16 @@ const download = async () => {
     setTimeout(() => URL.revokeObjectURL(url), 0)
   } catch (e) { exportError.value = (e as Error).message } finally { exporting.value = false }
 }
-const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá trị' : 'Nạp / Xuất gói', confirmLabel: 'Xong', busy: busy.value, onClose: () => emit('close'), onConfirm: () => emit('close') })
+const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá trị' : 'Nhập và xuất', confirmLabel: 'Xong', busy: busy.value, onClose: () => emit('close'), onConfirm: () => emit('close') })
 </script>
 
 <template>
   <component :is="inline ? 'div' : UiDialog" v-bind="inline ? {} : dialog()">
     <div class="flex flex-col gap-4">
       <section v-if="!entryId" class="flex flex-col gap-2">
-        <h3 class="text-body font-medium">Nạp gói</h3>
+        <h3 class="text-body font-medium">Nhập từ tệp</h3>
         <input id="imp-file" ref="fileInput" type="file" accept=".zip,.xml,.dmn" multiple tabindex="-1" aria-hidden="true" class="sr-only" @change="onFiles" />
-        <div id="imp-drop" role="button" tabindex="0" aria-label="Chọn tệp để nạp gói"
+        <div id="imp-drop" role="button" tabindex="0" aria-label="Chọn tệp để nhập"
           class="flex cursor-pointer flex-col items-center gap-2 rounded-button border border-dashed border-field p-4 text-center text-small text-fog transition-colors hover:bg-paper focus-visible:outline-2 focus-visible:outline-blue"
           :class="dragging ? 'border-blue bg-paper' : ''"
           @click="fileInput?.click()" @keydown.enter.prevent="fileInput?.click()" @keydown.space.prevent="fileInput?.click()"
@@ -114,7 +114,7 @@ const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá tr�
 
       <section v-if="current" class="flex flex-col gap-2">
         <template v-if="current.graph.viewOnly">
-          <p class="text-body">Chỉ xem được, không sửa được trên canvas:</p>
+          <p class="text-body">Chỉ xem được, không sửa được ở đây:</p>
           <ul class="list-disc pl-5 text-body"><li v-for="r in current.graph.viewOnly.reasons" :key="r">{{ r }}</li></ul>
         </template>
         <div v-for="u in entries" :key="u.id" class="flex flex-col gap-1 rounded-button border border-field p-2.5">
@@ -131,11 +131,11 @@ const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá tr�
           <p class="text-body">Phần bị bỏ khi đọc:</p>
           <ul class="list-disc pl-5 text-small"><li v-for="d in current.graph.dropped" :key="d">{{ d }}</li></ul>
         </template>
-        <div><UiButton id="imp-open" variant="primary" :disabled="busy || (!!entryId && !Object.keys(mappingOf(picks)).length)" @click="openIt">{{ entryId ? 'Thay' : 'Mở lên canvas' }}</UiButton></div>
+        <div><UiButton id="imp-open" variant="primary" :disabled="busy || (!!entryId && !Object.keys(mappingOf(picks)).length)" @click="openIt">{{ entryId ? 'Thay' : 'Mở thành bản nháp' }}</UiButton></div>
       </section>
 
       <section v-if="!entryId" class="flex flex-col gap-2">
-        <h3 class="text-body font-medium">Xuất gói</h3>
+        <h3 class="text-body font-medium">Xuất ra tệp</h3>
         <div class="flex flex-wrap gap-2"><UiButton id="imp-pack" @click="emit('pack')">Xuất gói ứng dụng</UiButton><UiButton id="imp-export" :disabled="exporting" @click="download">{{ `Tải gói ${t('quyTrinh')} về máy` }}</UiButton></div>
         <UiAlert v-if="exportError" tone="error">{{ exportError }}</UiAlert>
       </section>

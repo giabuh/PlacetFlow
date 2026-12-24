@@ -193,7 +193,7 @@ test('kind rules', () => {
   g = minimal()
   g.edges[0].source = 'lookup1'
   g.edges[0].port = 'duyet'
-  expectFinding(g, 'edges[0].port', 'cổng không có trên khối này')
+  expectFinding(g, 'edges[0].port', 'đường ra không có trên khối này')
   g = minimal()
   g.edges[0].target = 'nope'
   expectFinding(g, 'edges[0].target', 'trỏ tới khối không có')
@@ -314,7 +314,7 @@ test('timer edge pointing at another edge, and a timer port edge without a timer
   expectFinding(g, 'nodes[7].timer.edge', 'trỏ tới khối không có')
   g = minimal()
   g.nodes[7].timer = null
-  expectFinding(g, 'edges[8].port', 'cổng không có trên khối này')
+  expectFinding(g, 'edges[8].port', 'đường ra không có trên khối này')
 })
 
 test('depth 8 really nests to 8', () => {

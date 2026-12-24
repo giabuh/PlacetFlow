@@ -214,7 +214,7 @@ test('18: resign writes a log row and a newer catalog; unknown kind is 400', asy
   assert.ok(Date.parse((await verifyWithHubKey(env)).index.generatedAt) > Date.parse(before))
   const r = await call<ErrBody>(env, 'POST', '/api/upload/check', { cookie: author, body: { kind: 'khac' } })
   assert.equal(r.status, 400)
-  assert.equal(r.json.message, 'Loại chỉ là plugin hoặc pack')
+  assert.equal(r.json.message, 'Hãy chọn tiện ích hoặc gói mẫu')
 })
 
 test('19: an approve that loses the race to a reject publishes nothing and answers 409', async () => {

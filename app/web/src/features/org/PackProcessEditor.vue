@@ -61,7 +61,7 @@ const segment = (on: boolean) => (on ? 'border-blue bg-blue-tint text-blue-deep'
       <template v-for="n in steps" :key="n.id">
         <GroupPicker v-if="!n.props.groupFrom" :id-prefix="`${idPrefix}-${n.id}`" empty-warn="Chưa chọn nhóm nào." :legend="`${capitalize(t('nguoiDuyet'))} bước “${n.name || titleOf(n.kind)}”`" :choices="choices"
           :model-value="n.props.groups ?? []" @change="emit('edit', [{ op: 'setProps', id: n.id, path: 'props.groups', value: $event.length ? $event : null }] as GraphOp[])" />
-        <p v-else class="text-small text-steel wrap-anywhere">Bước “{{ n.name || titleOf(n.kind) }}”: {{ t('nguoiDuyet') }} lấy theo dữ liệu, sửa trên khung vẽ sau khi cài.</p>
+        <p v-else class="text-small text-steel wrap-anywhere">Bước “{{ n.name || titleOf(n.kind) }}”: {{ t('nguoiDuyet') }} lấy theo dữ liệu, sửa được trong Quản lý {{ t('quyTrinh') }} sau khi cài.</p>
       </template>
     </div>
 

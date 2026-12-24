@@ -35,7 +35,7 @@ try {
     assert.equal(await studio('afterSubmit').inputValue(),'tasks')
   }
   await studio('afterSubmit').selectOption('catalog')
-  await admin.getByText('Giao diện từ Hub và trình sửa JSON').click()
+  await admin.getByText('Giao diện từ Kho mẫu và trình sửa JSON').click()
   const action = name => admin.getByRole('button',{name,exact:true})
   await studio('json').fill('{"script":"alert(1)"}')
   await action('Kiểm tra mẫu').click()

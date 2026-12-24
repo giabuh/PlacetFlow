@@ -229,14 +229,14 @@ REVOKE ALL ON api.ekg_ngan_sach FROM app_user, app_service;
 GRANT SELECT ON api.ekg_ngan_sach TO app_service;
 
 INSERT INTO api.nguon_du_lieu (view, nhan, phong_ban, cot, nhan_mau, phong_ban_mau, ca_nhan)
-VALUES ('ekg_ngan_sach', 'Chỉ số ngân sách từ đồ thị', 'Tài chính', '{
+VALUES ('ekg_ngan_sach', 'Chỉ số ngân sách trong năm', 'Tài chính', '{
     "don_vi": {"nhan": "Đơn vị", "kieu": "text", "thu_tu": 1},
     "han_muc": {"nhan": "Hạn mức năm", "kieu": "number", "thu_tu": 2},
     "da_duyet": {"nhan": "Đã duyệt", "kieu": "number", "thu_tu": 3},
     "ti_le_da_dung": {"nhan": "Tỉ lệ đã dùng (%)", "kieu": "number", "thu_tu": 4},
     "toc_do_chi_thang": {"nhan": "Tốc độ chi mỗi tháng", "kieu": "number", "thu_tu": 5},
     "so_ngay_den_khi_can": {"nhan": "Số ngày đến khi cạn (-1: chưa chi)", "kieu": "number", "thu_tu": 6},
-    "can_truoc_cuoi_nam": {"nhan": "Cạn trước cuối năm", "kieu": "boolean", "thu_tu": 7}}', 'Chỉ số ngân sách từ đồ thị', 'Tài chính', false)
+    "can_truoc_cuoi_nam": {"nhan": "Cạn trước cuối năm", "kieu": "boolean", "thu_tu": 7}}', 'Chỉ số ngân sách trong năm', 'Tài chính', false)
 ON CONFLICT (view) DO UPDATE SET
   nhan = CASE WHEN api.nguon_du_lieu.nhan = api.nguon_du_lieu.nhan_mau THEN excluded.nhan ELSE api.nguon_du_lieu.nhan END,
   phong_ban = CASE WHEN api.nguon_du_lieu.phong_ban = api.nguon_du_lieu.phong_ban_mau THEN excluded.phong_ban ELSE api.nguon_du_lieu.phong_ban END,

@@ -43,6 +43,8 @@ const studio = ref<StudioRow[]>([])
 const studioError = ref(false)
 // What is stuck stands first; the rest keeps the order of the answer.
 const list = computed(() => adminRows(deployed.value ?? [], studio.value).sort((a, b) => Number(stateOf(b).tone === 'bad') - Number(stateOf(a).tone === 'bad')))
+// The empty state has the button itself.
+const noneYet = computed(() => !!deployed.value && !failed.value && !studioError.value && !list.value.length)
 async function loadDeployed() {
   try { deployed.value = await props.callApi<AdminProcessesResponse>('/admin/processes'); failed.value = '' } catch (e) { failed.value = (e as Error)?.message || 'Lỗi không rõ' }
 }
@@ -160,7 +162,7 @@ watch(inject(RELOAD)!, load)
 <template>
   <div class="flex flex-col gap-4">
     <UiPanel :title="T('quyTrinh')" flush>
-      <template #actions>
+      <template v-if="!noneYet" #actions>
         <UiButton variant="primary" icon="plus" @click="create">Tạo {{ t('quyTrinh') }}</UiButton>
       </template>
       <UiAlert v-if="failed" tone="error" class="m-4">
@@ -184,8 +186,8 @@ watch(inject(RELOAD)!, load)
         </UiRow>
       </ul>
       <p v-else-if="!deployed && !failed" class="px-4.5 py-10 text-center text-fog" role="status">Đang tải…</p>
-      <UiEmpty v-else-if="!failed && !studioError" :title="`Chưa có ${t('quyTrinh')} nào`" icon="workflow" :text="`Tạo ${t('quyTrinh')} đầu tiên: chọn một mẫu gần với việc của bạn, chọn ai duyệt, rồi đưa vào sử dụng.`">
-        <template #action><UiButton @click="create">Tạo {{ t('quyTrinh') }}</UiButton></template>
+      <UiEmpty v-else-if="noneYet" :title="`Chưa có ${t('quyTrinh')} nào`" icon="workflow" :text="`Tạo ${t('quyTrinh')} đầu tiên: chọn một mẫu gần với việc của bạn, chọn ai duyệt, rồi đưa vào sử dụng.`">
+        <template #action><UiButton variant="primary" icon="plus" @click="create">Tạo {{ t('quyTrinh') }}</UiButton></template>
       </UiEmpty>
     </UiPanel>
     <UiPanel v-if="serverDrafts.length" title="Bản nháp từ trợ lý AI" flush>

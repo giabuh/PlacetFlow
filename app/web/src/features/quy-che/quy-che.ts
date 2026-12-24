@@ -101,11 +101,11 @@ export function simChanges(rows: SimRow[]): SimChange[] | null {
   return out
 }
 export const LEVEL_LABEL: Record<string, string> = { 'ban-giam-doc': 'Ban Giám đốc', 'truong-phong': 'Trưởng phòng' }
-export const levelLabel = (x: string | null | undefined): string => (x ? LEVEL_LABEL[x] ?? x : 'Không dòng luật nào khớp')
+export const levelLabel = (x: string | null | undefined): string => (x ? LEVEL_LABEL[x] ?? x : 'Không quy tắc nào khớp')
 export const monthLabel = (m: string): string => `Tháng ${Number(m.slice(5, 7))}/${m.slice(0, 4)}`
 export function simHeadline(s: Pick<MoPhongSummary, 'doiCap' | 'soDeNghi' | 'len' | 've' | 'tien'>): string {
   const word = t('deNghi')
   if (!s.doiCap) return `Không ${word} nào trong ${s.soDeNghi} ${word} đổi cấp duyệt.`
   return `${s.doiCap}/${s.soDeNghi} ${word} đổi cấp duyệt: Ban Giám đốc thêm ${s.len}, bớt ${s.ve}; tổng ${money(s.tien)}.`
 }
-export const SIM_NOTE = 'Mô phỏng chỉ cho biết ai sẽ duyệt theo luật mới, không đoán người đó có duyệt hay không. Không có gì được ghi lại hay thay đổi.'
+export const SIM_NOTE = 'Mô phỏng chỉ cho biết ai sẽ duyệt theo quy tắc mới, không đoán người đó có duyệt hay không. Không có gì được ghi lại hay thay đổi.'

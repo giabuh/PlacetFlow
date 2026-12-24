@@ -13,7 +13,7 @@ const pathOf = (r: Pick<ApprovedPluginRow, 'slug' | 'version'>): string => `plug
 export function buildIndex({ rows, name, prevGeneratedAt, now }: BuildIndexInput): BuildIndexResult {
   const at = Math.max(now, prevGeneratedAt ? Date.parse(prevGeneratedAt) + 1000 : 0)
   const live = rows.filter((r) => r.status === 'approved')
-  if (live.length > MAX_ENTRIES) return { text: '', generatedAt: null, problems: [`Danh mục tối đa ${MAX_ENTRIES} plugin`] }
+  if (live.length > MAX_ENTRIES) return { text: '', generatedAt: null, problems: [`Danh mục tối đa ${MAX_ENTRIES} tiện ích`] }
   const plugins = live.map((r) => {
     const m = JSON.parse(r.content) as PluginManifest
     return { id: r.slug, version: r.version, title: m.title, ...(m.description && { description: m.description }), author: m.author ?? { name: 'Cộng đồng' },

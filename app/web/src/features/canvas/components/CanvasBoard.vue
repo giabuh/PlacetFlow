@@ -871,7 +871,7 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey" @pointerdown.capture="onPanDown" @pointermove.capture="onPanMove" @pointerup.capture="endPan" @pointercancel.capture="endPan" @pointerleave="pointerOut" @wheel.capture="driver.userMoved()">
+  <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Sơ đồ" @keydown="onKey" @pointerdown.capture="onPanDown" @pointermove.capture="onPanMove" @pointerup.capture="endPan" @pointercancel.capture="endPan" @pointerleave="pointerOut" @wheel.capture="driver.userMoved()">
     <VueFlow :nodes="nodes" :edges="edges" :class="{ 'blk-focus': flow, 'blk-moving': sliding, 'blk-chain-drag': chainDrag }" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true"
       :min-zoom="0.2" :max-zoom="2" :zoom-on-double-click="false" @nodes-change="onNodesChange" @edges-change="onEdgesChange" @connect="onConnect" @connect-start="startConnection" @connect-end="endConnection"
       @viewport-change="onViewport" @node-click="onNodeClick" @selection-end="onSelectionEnd" @node-double-click="onNodeDouble" @node-drag-start="onNodeDragStart" @node-drag="onNodeDrag" @node-drag-stop="finish(false)" @node-mouse-enter="onEnter" @node-mouse-leave="onLeave"

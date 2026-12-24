@@ -165,7 +165,7 @@ test('20 xac-nhan: tu-choi needs a reason, which shows under "do trợ lý soạ
   c = ctx('chuan_bi_lien_thong', routes)
   await by.chuan_bi_lien_thong.run({ hanhDong: 'xac-nhan', viec: 't1', quyetDinh: 'duyet' }, c); assert.equal(c.cards.length, 0)
   c = ctx('chuan_bi_lien_thong', { '/api/tasks/t1': task({ id: 't1' }), '/api/tasks/t1/lien-thong': 404 })
-  assert.equal((await by.chuan_bi_lien_thong.run({ hanhDong: 'xac-nhan', viec: 't1', quyetDinh: 'duyet' }, c)).text, 'Việc này không phải xác nhận liên thông.')
+  assert.equal((await by.chuan_bi_lien_thong.run({ hanhDong: 'xac-nhan', viec: 't1', quyetDinh: 'duyet' }, c)).text, 'Việc này không phải xác nhận dữ liệu.')
 })
 
 const ADMIN = { roles: ['quan-tri-he-thong'] }
@@ -240,7 +240,7 @@ test('20 xac-nhan: a proposal already handled is refused, a 404 says which kind,
   o = await run({ ...t, '/api/tasks/t1/lien-thong': { loai: 'phieu', buoc: 'confirmTicket', state: 'da-khop' } }, { quyetDinh: 'ap-dung' })
   assert.equal(o.c.cards.length, 0)
   o = await run({ ...t, '/api/tasks/t1/lien-thong': 404 }, { quyetDinh: 'duyet' })
-  assert.ok(o.r.text.includes('không phải xác nhận liên thông'))
+  assert.ok(o.r.text.includes('không phải xác nhận dữ liệu'))
   const c = ctx('chuan_bi_lien_thong', { ...t, '/api/tasks/t1/lien-thong': { status: 404 } })
   c.get = async <T = unknown>(p: string): Promise<ToolResponse<T>> => (p.endsWith('/lien-thong') ? { status: 404, body: { message: 'Không còn nội dung cần xác nhận cho việc này' } as T } : { status: 200, body: task({ id: 't1' }) as T })
   assert.ok((await by.chuan_bi_lien_thong.run({ hanhDong: 'xac-nhan', viec: 't1', quyetDinh: 'duyet' }, c)).text.includes('không còn nội dung'))

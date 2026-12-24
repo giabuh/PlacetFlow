@@ -92,7 +92,7 @@ function copyMdTree(srcDir: string, destDir: string, depth = 0): void {
         )
       }
       writeFileSync(to, rewriteDocLinks(content, depth), 'utf8')
-    } else if (/\.(png|svg|jpg|jpeg|webp)$/i.test(ent.name) && (srcDir.endsWith('brand') || /^(anh-|so-do-kien-truc|giao-dien-v2)/.test(ent.name))) {
+    } else if (/\.(png|svg|jpg|jpeg|webp)$/i.test(ent.name) && (srcDir.endsWith('brand') || /^(anh-|so-do-kien-truc)/.test(ent.name))) {
       cpSync(from, to)
     }
   }

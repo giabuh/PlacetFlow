@@ -35,7 +35,7 @@ const box = computed(() => {
 
 <template>
   <figure class="flex flex-col gap-2">
-    <svg :viewBox="box" :style="`max-width: ${boxWidth}px`" class="mx-auto block h-auto w-full" role="group" :aria-label="`Đồ thị liên quan: ${graph.nodes.length} nút`">
+    <svg :viewBox="box" :style="`max-width: ${boxWidth}px`" class="mx-auto block h-auto w-full" role="group" :aria-label="`Sơ đồ liên quan: ${graph.nodes.length} mục`">
       <line v-for="(e, i) in layout.edges" :key="i" :x1="e.x1" :y1="e.y1" :x2="e.x2" :y2="e.y2" stroke-width="1.5"
         :class="on.has(e.source) && on.has(e.target) ? 'stroke-blue' : 'stroke-smoke'" />
       <g v-for="n in layout.nodes" :key="n.id" role="button" tabindex="0" class="cursor-pointer"
@@ -50,7 +50,7 @@ const box = computed(() => {
       <template v-if="pickedNode">
         <b class="font-medium text-charcoal">{{ pickedNode.label }}</b> · {{ KIND[pickedNode.kind] ?? pickedNode.kind }} · nguồn: {{ pickedNode.from }}<template v-if="pickedNode.facts"> · {{ pickedNode.facts }}</template>
       </template>
-      <template v-else>Chọn một nút để xem nó lấy từ đâu.</template>
+      <template v-else>Chọn một ô để xem nó lấy từ đâu.</template>
     </figcaption>
   </figure>
 </template>

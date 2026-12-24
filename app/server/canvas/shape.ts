@@ -442,7 +442,7 @@ function walk(g: unknown, findings: CanvasFinding[]): void {
       else if (nodesOk && !nodeIds.has(e[k] as string)) bad(`${ep}.${k}`, 'trỏ tới khối không có')
     }
     if (typeof e.port !== 'string') bad(`${ep}.port`, 'sai kiểu dữ liệu')
-    else if (goodNodes.has(e.source as string) && !portsOf(goodNodes.get(e.source as string)!).includes(e.port)) bad(`${ep}.port`, 'cổng không có trên khối này')
+    else if (goodNodes.has(e.source as string) && !portsOf(goodNodes.get(e.source as string)!).includes(e.port)) bad(`${ep}.port`, 'đường ra không có trên khối này')
     str(e.label, `${ep}.label`)
   })
   // a timer port edge and the node's timer.edge must agree (timer without an edge is allowed)

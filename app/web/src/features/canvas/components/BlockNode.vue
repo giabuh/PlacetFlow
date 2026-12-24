@@ -58,7 +58,7 @@ const mid = computed(() => (props.data.h ? `${props.data.h / 2}px` : undefined))
       <span v-if="data.assistant" :aria-label="`${data.assistant} ghi chú của trợ lý`" class="inline-flex items-center gap-0.5 rounded-pill border border-violet bg-canvas px-1.5 text-violet"><UiIcon name="sparkles" class="size-3" />{{ data.assistant }}</span>
       <button v-for="uid in data.unresolvedIds ?? []" :key="uid" type="button" aria-label="Chọn giá trị thay cho tham chiếu chưa có" title="Tham chiếu chưa khớp"
         class="nodrag nopan cursor-pointer rounded-pill border border-red bg-red-tint px-1.5 text-red-deep" @click.stop="board?.unresolved(uid)">?</button>
-      <span v-if="data.unconnected && !data.milestone" aria-label="Chưa nối vào luồng" title="Chưa nối vào luồng" class="my-auto size-2.5 rounded-pill border border-canvas bg-amber" />
+      <span v-if="data.unconnected && !data.milestone" aria-label="Chưa nối với bước nào" title="Chưa nối với bước nào" class="my-auto size-2.5 rounded-pill border border-canvas bg-amber" />
     </div>
     <!-- The end's name beside its copy; every other block names itself under its body. -->
     <div v-if="copy" class="pointer-events-none absolute left-11 top-1/2 -translate-y-1/2 whitespace-nowrap text-small font-medium text-steel">{{ data.name }}</div>
@@ -75,7 +75,7 @@ const mid = computed(() => (props.data.h ? `${props.data.h / 2}px` : undefined))
         :class="[row.free && data.rows.length > 1 ? 'ml-11 -translate-y-1/2' : '-mt-1 -translate-y-full', row.error ? 'text-red-deep' : TONE[row.tone] ?? TONE.neutral]" :style="{ top: `${row.y}px` }">{{ row.short }}</span>
       <template v-if="row.free">
         <span class="blk-stub absolute h-0 w-6 border-t border-dashed border-silver" :style="{ top: `${row.y}px` }" />
-        <button type="button" :aria-label="row.label ? `Thêm bước sau cổng ${row.label}` : 'Thêm bước tiếp theo'" data-insert-trigger
+        <button type="button" :aria-label="row.label ? `Thêm bước sau đường ${row.label}` : 'Thêm bước tiếp theo'" data-insert-trigger
           :title="row.label ? `Chưa nối · ${row.label}` : 'Thêm bước tiếp theo'"
           :class="{ 'bg-amber-tint! border-amber!': data.rows.length > 1 }"
           class="blk-add nodrag nopan absolute grid size-5 -translate-y-1/2 cursor-pointer place-items-center rounded-md border border-silver bg-canvas text-title leading-none text-steel hover:border-blue hover:text-blue"

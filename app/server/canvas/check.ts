@@ -8,7 +8,7 @@ import { withFix } from './fixes.ts'
 import type { CanvasCheckCtx, CanvasDataMap, CanvasFinding, CanvasGraph } from './types.ts'
 export { checkGraphShape } from './shape.ts'
 
-const viewOnly = (): CanvasFinding => ({ severity: 'error', code: 'view-only', message: 'Quy trình này chỉ xem được, không sửa trên khung vẽ được' })
+const viewOnly = (): CanvasFinding => ({ severity: 'error', code: 'view-only', message: 'Quy trình này chỉ xem được, không sửa được ở đây' })
 
 export const checkGraph = (graph: CanvasGraph, ctx: CanvasCheckCtx): { findings: CanvasFinding[]; dataMap: CanvasDataMap } => (graph.viewOnly != null
   ? { findings: [viewOnly()], dataMap: {} }

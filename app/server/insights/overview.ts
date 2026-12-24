@@ -177,7 +177,7 @@ function figures(input: OverviewInput) {
   } else if (view === 'leader' || view === 'admin') {
     scopeDocuments = documents.filter((d) => keys.has(d.process_key))
     cards = [
-      nowFig('running', `${T(terms, 'hoSo')} đang chạy`, 'hoSo', instances.filter(running), startTime),
+      nowFig('running', `${T(terms, 'hoSo')} đang xử lý`, 'hoSo', instances.filter(running), startTime),
       nowFig('stale', `${T(terms, 'hoSo')} chờ quá 3 ngày`, 'viec', staleReviews, createTime),
       periodFig('finished', `${T(terms, 'hoSo')} kết thúc trong kỳ`, 'hoSo', instances, endTime),
       periodFig('issued', `${T(terms, 'vanBan')} đã cấp trong kỳ`, 'vanBan', scopeDocuments, issuedAt),

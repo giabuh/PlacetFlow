@@ -48,7 +48,7 @@ async function harness(t: TestContext, { plugins = [row()], pluginId = 'mst-chec
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'svc', verifyUser: async () => { throw new HttpError(403, 'Tài khoản người dùng') },
-    verifyPlugin: async (h) => { if (h !== 'Bearer t') throw new HttpError(403, 'Chỉ plugin mới được gọi API này'); return { pluginId, clientId: `plugin-${pluginId}`, token: 'x' } },
+    verifyPlugin: async (h) => { if (h !== 'Bearer t') throw new HttpError(403, 'Chỉ tiện ích mới được gọi API này'); return { pluginId, clientId: `plugin-${pluginId}`, token: 'x' } },
     declOf: declOf ?? (async () => DECL) })
   t.after(() => app.close())
   const post = (url: string, payload?: string | object | Buffer, headers: Record<string, string> = { authorization: 'Bearer t' }) => app.inject({ method: 'POST', url, headers, payload })

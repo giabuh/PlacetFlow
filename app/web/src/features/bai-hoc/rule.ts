@@ -30,7 +30,7 @@ export function parseMin(text: unknown): ParseMinResult {
   const n = /^\d+$/.test(s) ? Number(s) : /^\d{1,3}(\.\d{3})+$/.test(s) ? Number(s.replaceAll('.', '')) : NaN
   return Number.isSafeInteger(n) && n > 0 ? { min: n } : { error: 'Số tiền tối thiểu phải là số nguyên dương, ví dụ 21000000 hoặc 21.000.000' }
 }
-export const NOTE = 'Từ bài học trả về'
+export const NOTE = 'Từ lý do hay bị trả lại'
 
 // { fieldId: name } of the start block's form fields, for the words of a rule.
 export const fieldNames = (graph: { nodes?: GraphNodeLike[] } | null | undefined): Record<string, string> => Object.fromEntries((graph?.nodes ?? []).find((n): n is StartNodeLike => n.kind === 'start')?.props?.fields?.map((f) => [f.id, f.name]) ?? [])
@@ -41,9 +41,9 @@ export const ruleWords = (proposal: Pick<LessonProposal, 'category' | 'amount'>,
 // → { graph } (a new object) or { error } (Vietnamese, shown in the dialog).
 export function addReasonRow<G extends ReasonGraphLike>(graph: G, { categoryField, category, amountField, min, text, labels = {} }: AddReasonRowInput): AddReasonRowResult<G> {
   const at = (graph?.tables ?? []).findIndex((t) => t.role === 'reasons')
-  if (at < 0) return { error: 'Phiên bản này chưa có bảng lý do để thêm luật' }
-  if (typeof text !== 'string' || !text.trim() || text.length > 160 || UNSAFE.test(text) || text !== text.trim()) return { error: 'Nội dung luật để trống, quá 160 ký tự hoặc có ký tự không dùng được' }
-  if (typeof category !== 'string' || !category || UNSAFE.test(category) || !Number.isSafeInteger(min) || min <= 0) return { error: 'Thiếu hoặc sai thông tin của luật' }
+  if (at < 0) return { error: 'Phiên bản này chưa có bảng lý do để thêm quy tắc' }
+  if (typeof text !== 'string' || !text.trim() || text.length > 160 || UNSAFE.test(text) || text !== text.trim()) return { error: 'Nội dung quy tắc để trống, quá 160 ký tự hoặc có ký tự không dùng được' }
+  if (typeof category !== 'string' || !category || UNSAFE.test(category) || !Number.isSafeInteger(min) || min <= 0) return { error: 'Thiếu hoặc sai thông tin của quy tắc' }
   const old = graph.tables![at]
   const out = `"${text}"`
   const same = old.rows.filter((r) => r.out?.[0] === out)

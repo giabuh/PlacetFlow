@@ -52,7 +52,7 @@ export function sourceFields(graph: Draft['graph']) {
 export function review(input: unknown, base: Draft, roles: readonly string[], actor: readonly string[]): Impact {
   const draft = input as Draft
   const shape = checkGraphShape(draft?.graph)
-  if (!shape.ok) throw new HttpError(400, shape.findings[0]?.message ?? 'Luồng không hợp lệ.')
+  if (!shape.ok) throw new HttpError(400, shape.findings[0]?.message ?? 'Các bước còn chỗ chưa đúng, hãy mở mục Các bước để sửa.')
   const { page, graph } = draft
   const findings: Finding[] = []
   const note = (level: Finding['level'], audience: Audience, target: Target, message: string) =>
@@ -148,8 +148,8 @@ export function review(input: unknown, base: Draft, roles: readonly string[], ac
       else note('automatic','management','accountant','Hai nhóm xét duyệt cùng lúc. Chỉ thu học phí khi cả hai đồng ý.')
     } else if (base.payment?.parallel) note('warning','management','accountant','Lượt mới sẽ bỏ qua hai bước xét duyệt.')
     if (draft.payment?.child !== base.payment?.child) note('warning','accounting','accountant',draft.payment?.child
-      ? 'Đóng gói thu học phí và xếp lớp trong cùng một bản. Số phiếu thu chỉ lưu trong luồng con.'
-      : 'Các bước thu học phí và xếp lớp sẽ chạy trực tiếp trong luồng chính.')
+      ? 'Đóng gói thu học phí và xếp lớp trong cùng một bản. Số phiếu thu chỉ lưu trong quy trình con.'
+      : 'Các bước thu học phí và xếp lớp sẽ chạy trực tiếp trong quy trình chính.')
     if (!base.payment) note('automatic', 'placement', 'accountant', 'Chỉ xếp lớp sau khi có số phiếu thu.')
   } else if (base.payment) {
     note('warning', 'placement', 'accountant', 'Hồ sơ mới sẽ đi thẳng đến xếp lớp. Hồ sơ cũ vẫn theo bản đã dùng.')

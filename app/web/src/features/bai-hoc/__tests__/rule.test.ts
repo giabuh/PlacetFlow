@@ -27,7 +27,7 @@ test('adds the two inputs, pads old rows with "-" and appends the row', () => {
   const t = out!.tables[0]
   assert.deepEqual(t.inputs, [{ var: 'hangMuc', type: 'string', label: 'Loại chi' }, { var: 'soTien', type: 'number', label: 'Số tiền' }])
   assert.deepEqual(t.rows[0].cells, ['-', '-'])
-  assert.deepEqual(t.rows[1], { id: 'r2', cells: ['== "thiet-bi"', '>= 21000000'], out: ['"Chưa có biên bản nghiệm thu"'], note: 'Từ bài học trả về' })
+  assert.deepEqual(t.rows[1], { id: 'r2', cells: ['== "thiet-bi"', '>= 21000000'], out: ['"Chưa có biên bản nghiệm thu"'], note: 'Từ lý do hay bị trả lại' })
   assert.deepEqual(g.tables[0].inputs, [], 'the input graph is not touched')
 })
 

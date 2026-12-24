@@ -12,11 +12,11 @@ Tài liệu đối chiếu nhanh cho Hội đồng Chấm thi **Olympic Tin họ
 | **Dự án & Chủ đề** | **PlacetFlow** — Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở (**DX-OS Open-Core**, OLP 2026) |
 | **Giấy phép** | **Apache-2.0** (100% lõi chuẩn OSI, tuân thủ **REUSE 3.3**) |
 | **Tầng 1 (Headless Core)** | Keycloak 26 (SSO/Passkey), Apache APISIX (Zero-Trust Gateway), PostgreSQL 17 + PostgREST (RLS), SeaweedFS (S3), Flowable 7.1 (BPMN/DMN) |
-| **Tầng 2 (Ứng dụng H–P–D–I)** | Vẽ & chạy quy trình không viết mã, Đồ thị tổ chức EKG, **Tờ căn cứ quyết định** niêm phong **SHA-256 + QR**, AI sàng lọc *Human-in-the-loop* (Ollama tại chỗ là tùy chọn, bật bằng profile `ollama`) |
+| **Tầng 2 (Ứng dụng H–P–D–I)** | Vẽ & chạy quy trình không viết mã, Dữ liệu tổ chức EKG, **Tờ căn cứ quyết định** niêm phong **SHA-256 + QR**, nhận xét của AI *Human-in-the-loop* (Ollama tại chỗ là tùy chọn, bật bằng profile `ollama`) |
 | **Bốn nguyên lý thiết kế (i)–(iv)** | Lõi mặc định cộng các profile tùy chọn: kho Parquet `lake`, cảm biến và bản sao số `noi`, quét mã độc `scan` ([ARCHITECTURE.md](../ARCHITECTURE.md#nguyên-lý-thiết-kế-dx-os-i-iv)). Không bật thì cài mặc định không đổi |
 | **Tầng 3 (Mở rộng cắm–rút)** | Gói ngành 0 dòng SQL (Doanh nghiệp / Trường đại học), Kho **PlacetFlow Hub** (20 plugin ký số Ed25519 trên PlacetFlow Hub; thư mục `catalog/` trong kho mã chỉ chứa 2 plugin), Cổng **MCP 39 công cụ** |
 
-![Màn hình duyệt hồ sơ kèm bảng Tác động nếu duyệt trên PlacetFlow](../design/anh-duyet-ho-so.png)
+![Màn hình duyệt hồ sơ với phần Cần xem trước khi quyết định trên PlacetFlow](../design/anh-duyet-ho-so.png)
 
 > **Nguyên lý cốt lõi:** Mỗi quyết định duyệt một đề nghị chi, và mỗi bước đòi passkey, tạo một **Tờ căn cứ** (*ai duyệt, theo Điều nào của quy chế, trên số liệu nào*) niêm phong trong sổ ghi chỉ thêm; các quyết định khác không được niêm phong ([LIMITATIONS.md](../LIMITATIONS.md)). Sổ chứng minh hồ sơ không bị sửa sau khi ký. Xem chi tiết: [Bốn nguyên lý kỹ thuật của đề](../ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề).
 
@@ -60,18 +60,18 @@ Chạy 3 lệnh sau tại thư mục gốc repository. Lần đầu mất khoả
 | Mục | Lệnh / Địa chỉ | Ghi chú |
 |---|---|---|
 | **Đổi bộ mẫu** | `./scripts/reset-demo.sh --goi mac-dinh` *(hoặc `--goi truong`)* | Lần đầu `./scripts/up.sh` hỏi chọn bộ Doanh nghiệp, Trường học hay bản sạch (`quan.tri`) |
-| **Cổng ứng dụng chung** | [http://localhost:9080](http://localhost:9080) | Web App, API APISIX & SSO Keycloak (`/auth`) |
+| **Trang chính chung** | [http://localhost:9080](http://localhost:9080) | Web App, API APISIX & SSO Keycloak (`/auth`) |
 | **Quản trị Keycloak** | [http://127.0.0.1:8081/auth/admin](http://127.0.0.1:8081/auth/admin) | Chỉ mở cục bộ trên máy chủ |
 
 ### Tài khoản dùng thử trên bản trực tuyến
 
-Bản trực tuyến [https://placetflow.hutech.online:8443](https://placetflow.hutech.online:8443) công khai đúng ba tài khoản không có quyền quản trị, đủ đi Hồi 1 đúng như [DEMO_SCRIPT.md](../DEMO_SCRIPT.md): `nv.mkt` gửi, `tp.mkt` duyệt, `giamdoc` mở Hộp đen quyết định. Dữ liệu có thể được đặt lại bất kỳ lúc nào.
+Bản trực tuyến [https://placetflow.hutech.online:8443](https://placetflow.hutech.online:8443) công khai đúng ba tài khoản không có quyền quản trị, đủ đi Hồi 1 đúng như [DEMO_SCRIPT.md](../DEMO_SCRIPT.md): `nv.mkt` gửi, `tp.mkt` duyệt, `giamdoc` mở Nhật ký quyết định. Dữ liệu có thể được đặt lại bất kỳ lúc nào.
 
 | Tài khoản | Vai trò | Mật khẩu |
 |---|---|---|
 | `nv.mkt` | Nhân viên Marketing (người gửi đề nghị) | `placet@123` |
 | `tp.mkt` | Trưởng phòng Marketing (người duyệt, xem Tác động nếu duyệt) | `placet@123` |
-| `giamdoc` | Ban Giám đốc (mở Hộp đen quyết định, in Tờ căn cứ) | `placet@123` |
+| `giamdoc` | Ban Giám đốc (mở Nhật ký quyết định, in Tờ căn cứ) | `placet@123` |
 
 Các hồi cần quản trị (Hồi 2 đến 4) chạy trên bản tự cài (mật khẩu ở `DEMO_USER_PASSWORD` trong `.env`).
 
@@ -83,7 +83,7 @@ Bản cài mặc định là **doanh nghiệp mẫu** (mật khẩu tài khoản
 
 ```mermaid
 flowchart LR
-  H1["Hồi 1 · Tờ căn cứ<br/>nv.mkt → tp.mkt → giamdoc<br/>Tác động + Hộp đen SHA-256 + QR"]
+  H1["Hồi 1 · Tờ căn cứ<br/>nv.mkt → tp.mkt → giamdoc<br/>Căn cứ + Nhật ký SHA-256 + QR"]
   H2["Hồi 2 · Quy chế đổi<br/>qt.quytrinh<br/>So sánh Điều 4 + Mô phỏng"]
   H3["Hồi 3 · Thủ tục mới<br/>qt.quytrinh<br/>AI vẽ BPMN/DMN + Chạy thử"]
   H4["Hồi 4 · Kho cộng đồng<br/>PlacetFlow Hub<br/>Tải gói + Plugin ký số Ed25519"]
@@ -94,39 +94,39 @@ flowchart LR
 
 | Bước | Tài khoản | Thao tác | Kết quả cần thấy |
 |---|---|---|---|
-| **1** | `nv.mkt` | **Tạo đề nghị › Đề nghị mua sắm**: Thiết bị · `25000000` · MST `9900100003` → **Kiểm tra trước khi gửi** → **Gửi** | Hồ sơ qua bước sàng lọc tự động |
-| **2** | `tp.mkt` | **Hộp việc** → mở đề nghị → xem **Tác động nếu duyệt** → **Duyệt › Xác nhận** | Hiện ngân sách còn lại, tiền lệ & cảnh báo liên phòng |
-| **3** | `giamdoc` | **Thiết kế & vận hành › Hộp đen quyết định** → mở dòng mới nhất → **In tờ căn cứ** | Có **Căn cứ quy chế** (*Bước này*), **3 dòng Đạt** SHA-256, bản in kèm QR |
-| **4** | `nv.mkt` | **Đề nghị của tôi** → **Xem văn bản** (PDF) → quét QR hoặc mở `/v/<mã phiếu>` | Trang công khai (không cần đăng nhập) báo **Hợp lệ** |
+| **1** | `nv.mkt` | **Tạo đề nghị › Đề nghị mua sắm**: Thiết bị · `25000000` · MST `9900100003` → **Gửi đề nghị** (trang nêu điểm cần xem lại thì đọc rồi **Vẫn gửi**) | Hồ sơ qua bước kiểm tra tự động rồi tới người duyệt |
+| **2** | `tp.mkt` | **Việc cần làm** → mở đề nghị → đọc **Cần xem trước khi quyết định** → **Duyệt** rồi xác nhận | Hiện ngân sách còn lại, tiền lệ & cảnh báo liên phòng |
+| **3** | `giamdoc` | **Nhật ký quyết định** → mở dòng mới nhất → **Cách kiểm tra** → **In tờ căn cứ** | Có **Theo quy chế nào** (*Bước này*), dòng "Bản ghi còn nguyên" (SHA-256), bản in kèm QR |
+| **4** | `nv.mkt` | **Đề nghị của tôi** → **Xem văn bản** (PDF) → quét QR hoặc mở `/v/<mã phiếu>` | Trang công khai (không cần đăng nhập) báo **Còn hiệu lực** |
 
-![Hộp đen quyết định niêm phong Căn cứ quy chế và 3 dòng kiểm tra SHA-256](../design/anh-hop-den-sha256.png)
+![Một bản ghi của Nhật ký quyết định: ai quyết định, đã thấy gì và theo quy chế nào](../design/anh-hop-den-sha256.png)
 
 ### Hồi 2: Quy chế đổi, hệ thống báo trước
 
 | Tài khoản | Thao tác | Kết quả cần thấy |
 |---|---|---|
-| `qt.quytrinh` | **Quản lý quy trình › Quy chế** → mở *Quy chế chi tiêu nội bộ* → **Đăng phiên bản mới** (`app/data/doanh-nghiep/quy-che-chi-tieu-v2.txt`) → **So sánh với bản trước** → ở Điều 4 bấm **Mô phỏng thay đổi › Chạy mô phỏng** | Các liên kết bị ảnh hưởng tự đổi nhãn **Cần xem lại**; mô phỏng báo bao nhiêu hồ sơ năm nay đổi cấp duyệt mà chưa ghi hay triển khai gì |
+| `qt.quytrinh` | **Quản lý quy trình › Quy chế** → mở *Quy chế chi tiêu nội bộ* → **Đăng phiên bản mới** (`app/data/doanh-nghiep/quy-che-chi-tieu-v2.txt`), **Xem trước**, đăng → **So sánh với bản trước** → ở Điều 4 bấm **Mô phỏng thay đổi › Chạy mô phỏng** | Các liên kết bị ảnh hưởng tự đổi nhãn **Cần xem lại**; mô phỏng báo bao nhiêu hồ sơ năm nay đổi cấp duyệt mà chưa ghi hay đổi gì |
 
 ### Hồi 3: Thủ tục mới, nói bằng lời
 
 | Tài khoản | Thao tác | Kết quả cần thấy |
 |---|---|---|
-| `qt.quytrinh` | **Quản lý quy trình › Tạo quy trình** → nhập ô **Mô tả bằng lời, AI vẽ giúp** → **Vẽ giúp tôi** → xử lý **Việc cần làm** (chọn *Để mọi người cùng gửi*) → **▶ Chạy thử** → **Triển khai bản mới** | Sinh trọn biểu mẫu, luật DMN và sơ đồ BPMN **không viết mã**; `nv.mkt` gửi thử thấy đúng nhóm duyệt |
+| `qt.quytrinh` | **Quản lý quy trình › Tạo quy trình** → **Để AI vẽ theo mô tả** → **Vẽ giúp tôi** → làm các việc còn lại ghi ở dòng dưới cùng (chọn ai được gửi) → **Chạy thử** → **Đưa vào sử dụng** | Sinh trọn biểu mẫu, quy tắc DMN và sơ đồ BPMN **không viết mã**; `nv.mkt` gửi thử thấy đúng nhóm duyệt |
 
-![Khung vẽ BPMN/DMN trực quan không viết mã có nút Chạy thử](../design/anh-khung-ve-full.png)
+![Sơ đồ của một quy trình, với nút Chạy thử và Đưa vào sử dụng](../design/anh-khung-ve-full.png)
 
 ### Hồi 4: Kho cộng đồng
 
 | Bước | Nơi thao tác | Thao tác & Kết quả |
 |---|---|---|
-| **1 · Tải gói ngành** | Kho cộng đồng (`hub/README.md`) | Tìm `"mua sắm"` → mở gói **Doanh nghiệp thương mại** (xem sơ đồ) → **Tải gói** → vào **Gói ngành** (`quan.tri`) xem trước tệp giải nén |
-| **2 · Cài plugin ký số** | `.env` + **Quản trị › Plugin** | Khai báo `PLUGIN_CATALOGS` & `PLUGIN_TRUSTED_KEYS` ([Cấu hình](CONFIGURATION.md)) → cài `mst-check` từ Danh mục *(máy ngoại tuyến nhập `/catalog/bundle.json`)* |
+| **1 · Tải gói ngành** | Kho cộng đồng (`hub/README.md`) | Tìm `"mua sắm"` → mở gói **Doanh nghiệp thương mại** (xem sơ đồ) → **Tải gói** → vào **Tổ chức › Mở thiết lập** (`quan.tri`), chọn các tệp giải nén và xem trước |
+| **2 · Cài plugin ký số** | `.env` + **Tiện ích mở rộng** | Khai báo `PLUGIN_CATALOGS` & `PLUGIN_TRUSTED_KEYS` ([Cấu hình](CONFIGURATION.md)) → cài `mst-check` từ Danh mục *(máy ngoại tuyến nhập `/catalog/bundle.json`)* |
 
 ### Kịch bản phụ
 
-Bộ mẫu trường đại học (`./scripts/init-env.sh --truong`, tài khoản `2280600001`, `canbo.ctsv`), Đồ thị tổ chức EKG, liên thông dữ liệu, bài học, tác động thay đổi và bản sao số: xem các mục *Kịch bản phụ* trong [DEMO_SCRIPT.md](../DEMO_SCRIPT.md).
+Bộ mẫu trường đại học (`./scripts/init-env.sh --truong`, tài khoản `2280600001`, `canbo.ctsv`), đồ thị tri thức, dữ liệu của các phòng, lý do hay bị trả lại, tác động của một thay đổi và xuất chuẩn mở: xem các mục *Kịch bản phụ* trong [DEMO_SCRIPT.md](../DEMO_SCRIPT.md).
 
-![Đồ thị tổ chức EKG phân quyền RLS và xuất chuẩn W3C JSON-LD / NGSI-LD](../design/anh-ekg-do-thi.png)
+![Tra cứu tổ chức: một mục và mọi thứ liên quan mà người xem được phép thấy](../design/anh-ekg-do-thi.png)
 
 ### Bảng chấm 100 điểm: xem ở đâu
 
@@ -138,7 +138,7 @@ Bộ mẫu trường đại học (`./scripts/init-env.sh --truong`, tài khoả
 | Dựng từ mã nguồn (10) | Mục 3 của tài liệu này | `./scripts/up.sh`, rồi `./scripts/smoke.sh` |
 | Thư viện nguồn mở (10) | [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md), bảng Công nghệ trong [README.md](../../README.md) | `app/package.json`, `docker-compose.yml` |
 | Tài liệu (10) | [Mục lục tài liệu](../README.md), [ARCHITECTURE.md](../ARCHITECTURE.md), [ADR](../adr/) | `npm --prefix app test` (`app/test/governance.test.ts` kiểm tra SPDX, liên kết & `API_REFERENCE.md`) |
-| Chung kết: độc đáo (10) | [PROBLEM.md](../PROBLEM.md), Hồi 1 và 2 ở trên | Hộp đen quyết định, Quy chế nối luật |
+| Chung kết: độc đáo (10) | [PROBLEM.md](../PROBLEM.md), Hồi 1 và 2 ở trên | Nhật ký quyết định, Quy chế nối luật |
 | Chung kết: hoàn thiện (10) | Mục 5 bên dưới, [LIMITATIONS.md](../LIMITATIONS.md) | `npm --prefix app test`, `./scripts/e2e-doanh-nghiep.sh` |
 | Chung kết: thân thiện (10) | [USER_GUIDE.md](../USER_GUIDE.md), Hồi 3 ở trên | `node scripts/e2e-ui.mts` (1440px & 390px, kiểm tra trợ năng) |
 | Chung kết: bền vững (10) | [CONFIGURATION.md](CONFIGURATION.md), [UPGRADING.md](UPGRADING.md), [DEPLOY_FOR_ORGANIZATION.md](DEPLOY_FOR_ORGANIZATION.md) | `./scripts/init-env.sh --sach "<Tên đơn vị>"` |

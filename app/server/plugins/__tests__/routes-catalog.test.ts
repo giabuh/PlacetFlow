@@ -100,7 +100,7 @@ test('a URL install needs confirmUnsigned; the preview warns; the source is the 
   const U = 'https://pl.example/plugin.json'
   const h = await harness(t, { extra: { [U]: { body: MST } } })
   const pv = (await h.call('POST', '/api/admin/plugins/url/preview', { url: U })).json<PluginPreviewResponse>()
-  assert.ok(pv.warnings.includes('Tiện ích này không có chữ ký: chỉ thêm khi bạn tin nơi phát hành'))
+  assert.ok(pv.warnings.includes('Tiện ích này không có chữ ký: chỉ thêm khi bạn tin người làm ra nó'))
   for (const body of [{ url: U }, { url: U, confirmUnsigned: 'true' }, { url: U, confirmUnsigned: false }]) {
     assert.equal((await h.call('POST', '/api/admin/plugins/url/install', body)).statusCode, 400)
   }
@@ -181,7 +181,7 @@ test('uninstall: 409 while enabled or used (with usedBy), 502 and the row stays 
   const f = await harness(t, { plugins: [installed()], remove: async () => { throw new Error('keycloak delete client: HTTP 500') } })
   res = await f.call('DELETE', '/api/admin/plugins/mst-check')
   assert.equal(res.statusCode, 502)
-  assert.match(res.json<{ message: string }>().message, /plugin-mst-check/)
+  assert.match(res.json<{ message: string }>().message, /tiện ích vẫn còn trong danh sách/)
   assert.equal(f.state.plugin.get('mst-check')!.removed_at, undefined)
 
   const g = await harness(t, { plugins: [installed()] })

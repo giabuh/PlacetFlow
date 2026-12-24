@@ -6,7 +6,7 @@ import { useInView, useScrollProgress, prefersReducedMotion } from './useInView.
 import { vReveal } from './useReveal.ts'
 
 const STATEMENT_WORDS =
-  'Dữ liệu ở phòng ban, quyết định ở con người, bằng chứng ở hộp đen.'.split(' ')
+  'Dữ liệu ở phòng ban, quyết định ở con người, bằng chứng ở nhật ký.'.split(' ')
 
 const statementRef = ref<HTMLElement | null>(null)
 const gridRef = ref<HTMLElement | null>(null)
@@ -120,7 +120,7 @@ function isWordLit(idx: number): boolean {
             <span class="pf-chip">SHA-256 · QR</span>
           </div>
 
-          <h3 class="pf-cell-title">Hộp đen &amp; Mã QR</h3>
+          <h3 class="pf-cell-title">Nhật ký &amp; Mã QR</h3>
           <p class="pf-cell-desc">
             Niêm phong số liệu và Điều quy chế lúc ký, phát hiện sửa lén từng byte.
           </p>
@@ -160,7 +160,7 @@ function isWordLit(idx: number): boolean {
             <span class="pf-chip">JSON-LD · NGSI-LD</span>
           </div>
 
-          <h3 class="pf-cell-title">Đồ thị tổ chức EKG</h3>
+          <h3 class="pf-cell-title">Dữ liệu tổ chức (EKG)</h3>
           <p class="pf-cell-desc">
             Nối dữ liệu 3 mức không bỏ phần mềm cũ, tua theo ngày và xuất chuẩn W3C.
           </p>
@@ -209,7 +209,7 @@ function isWordLit(idx: number): boolean {
             <span class="pf-chip">BPMN · DMN</span>
           </div>
 
-          <h3 class="pf-cell-title">Quy chế &amp; Khung vẽ</h3>
+          <h3 class="pf-cell-title">Quy chế &amp; Quy trình</h3>
           <p class="pf-cell-desc">
             Gắn Điều quy chế vào luật chạy thật, kéo thả hoặc để AI vẽ nháp rồi chạy thử.
           </p>

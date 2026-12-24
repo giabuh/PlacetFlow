@@ -93,7 +93,7 @@ async function verifyToken(header: string | undefined, keys: VerifyKeys = jwks):
 // keys: the signing keys to verify against (a test passes a local set).
 export async function verifyUser(header: string | undefined, keys?: VerifyKeys): Promise<AuthUser> {
   const { token, payload } = await verifyToken(header, keys)
-  if (classifyAzp(payload) === 'plugin') throw new HttpError(403, 'Tài khoản plugin không được gọi API này')
+  if (classifyAzp(payload) === 'plugin') throw new HttpError(403, 'Tài khoản của tiện ích không được gọi API này')
   // Family name first, as Vietnamese is written: Keycloak's own name claim is "given family".
   return { token, id: payload.sub as string, username: payload.preferred_username as string, name: [payload.family_name, payload.given_name].filter(Boolean).join(' ') || payload.name || (payload.preferred_username as string), exp: payload.exp, azp: payload.azp, roles: payload.realm_access?.roles ?? [], email: payload.email, firstName: payload.given_name, lastName: payload.family_name,
     // Step-up evidence (device spec 4.2): Keycloak sets acr "passkey" and a fresh auth_time (seconds) after the passkey prompt.
@@ -102,7 +102,7 @@ export async function verifyUser(header: string | undefined, keys?: VerifyKeys):
 
 export async function verifyPlugin(header: string | undefined): Promise<AuthPlugin> {
   const { token, payload } = await verifyToken(header)
-  if (classifyAzp(payload) !== 'plugin') throw new HttpError(403, 'Chỉ plugin mới được gọi API này')
+  if (classifyAzp(payload) !== 'plugin') throw new HttpError(403, 'Chỉ tiện ích mới được gọi API này')
   return { token, clientId: payload.azp as string, pluginId: (payload.azp as string).slice('plugin-'.length) }
 }
 
@@ -186,12 +186,15 @@ export async function gw(token: string, path: string, { method = 'GET', body, fo
 }
 
 const BUSY = 'Hệ thống đang nhận quá nhiều yêu cầu, vui lòng đợi một lát rồi thử lại'
-const DOWN = 'Nền tảng tạm thời không sẵn sàng, vui lòng thử lại sau ít phút'
+const DOWN = 'Hệ thống tạm thời chưa sẵn sàng, vui lòng thử lại sau ít phút'
+export const REFUSED = 'Hệ thống chưa làm được việc này, hãy thử lại; nếu vẫn lỗi, hãy báo người quản trị hệ thống'
+const FORBIDDEN = 'Hệ thống không cho phép việc này; nếu bạn cần làm, hãy báo người quản trị hệ thống'
+const GONE = 'Không tìm thấy mục này, có thể mục vừa bị xóa hoặc thay đổi; hãy tải lại trang'
 // The gateway's rate limit (429) and an unavailable service (503) get their own words. A 503 stays a 502: callers read a
 // 503 as "this definition cannot be read" and skip it (requests/routes.ts), which an outage must not look like.
 const refused = (status: number): HttpError =>
   status === 429 ? new HttpError(429, BUSY) : status === 503 ? new HttpError(502, DOWN)
-    : new HttpError(status === 404 || status === 403 ? status : 502, 'Nền tảng từ chối yêu cầu')
+    : status === 404 ? new HttpError(404, GONE) : status === 403 ? new HttpError(403, FORBIDDEN) : new HttpError(502, REFUSED)
 
 // S3 through the gateway (/storage admits only the BFF's service account). The key stays inside the bucket: fetch and nginx
 // both resolve dot segments (also %2e, %2F and \ forms), which would turn a file call into a service-token call elsewhere.

@@ -75,7 +75,7 @@ test('hasContent asks first: nothing is sent before the confirm, then Vẽ runs 
   await write(page, LONG)
   await page.click('c-assistant-go')
   assert.equal(calls, 0)
-  assert.ok(page.text.includes('Khi bản vẽ xong, nội dung đang có trên khung vẽ sẽ được thay.'))
+  assert.ok(page.text.includes('Khi bản vẽ xong, các bước đang có sẽ được thay.'))
   await page.press('Vẽ')
   await page.settle()
   assert.equal(calls, 3)
@@ -105,7 +105,7 @@ test('a failing part shows its message, Thử lại bước này and Mở phần
   await write(page, LONG)
   await page.click('c-assistant-go')
   await page.settle()
-  for (const text of ['Trợ lý AI đang không khả dụng', 'Thử lại bước này', 'Mở phần đã có', 'Chưa gợi ý được']) assert.ok(page.text.includes(text), text)
+  for (const text of ['Trợ lý AI chưa trả lời được', 'Thử lại bước này', 'Mở phần đã có', 'Chưa gợi ý được']) assert.ok(page.text.includes(text), text)
   down = false
   await page.click('c-assistant-retry')
   await page.settle()

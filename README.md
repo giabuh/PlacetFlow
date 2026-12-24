@@ -54,7 +54,7 @@ Doanh nghiệp nhỏ duyệt chi qua chat, email và chữ ký tay; mỗi phòng
 <table>
   <tr>
     <td width="33%" valign="top"><b>01 · Thấy trước khi ký</b><br/><br/>Trợ lý soi giá so với các lần mua trước, ngân sách còn lại và quan hệ nhà cung cấp giữa các phòng. Mọi con số do cơ sở dữ liệu tính, bấm vào là thấy nguồn.</td>
-    <td width="33%" valign="top"><b>02 · Khóa căn cứ sau khi ký</b><br/><br/>Mỗi quyết định được ghi vào hộp đen nối chuỗi SHA-256. Văn bản cấp ra có mã QR: ai cũng quét để kiểm, sửa 1 byte là bị phát hiện.</td>
+    <td width="33%" valign="top"><b>02 · Khóa căn cứ sau khi ký</b><br/><br/>Mỗi quyết định được ghi vào nhật ký quyết định nối chuỗi SHA-256. Văn bản cấp ra có mã QR: ai cũng quét để kiểm, sửa 1 byte là bị phát hiện.</td>
     <td width="33%" valign="top"><b>03 · Nối dữ liệu các phòng</b><br/><br/>Dữ liệu từ Excel hay phần mềm riêng của từng phòng được quy về một đồ thị tổ chức, có nguồn gốc. Hai phòng ghi lệch thì lập phiếu cho chủ dữ liệu xác nhận, không tự ghi đè.</td>
   </tr>
 </table>
@@ -64,7 +64,7 @@ AI chỉ chuẩn bị, người quyết định: trợ lý không tự gửi, kh
 ## Dành cho giám khảo
 
 1. **Mở bản chạy sẵn:** <https://placetflow.hutech.online:8443>. Tài khoản thử và mật khẩu được gửi kèm thư dự thi.
-2. **Đi một vòng 5 phút:** nhân viên gửi đề nghị mua sắm → trưởng phòng xem gợi ý và *Tác động nếu duyệt* rồi quyết → giám đốc mở *Hộp đen quyết định*, quét mã QR trên văn bản đã cấp. Từng bước ở [Lộ trình trải nghiệm nhanh](docs/DEMO_SCRIPT.md).
+2. **Đi một vòng 5 phút:** nhân viên gửi đề nghị mua sắm → trưởng phòng đọc *Cần xem trước khi quyết định* rồi quyết → giám đốc mở *Nhật ký quyết định*, quét mã QR trên văn bản đã cấp. Từng bước ở [Lộ trình trải nghiệm nhanh](docs/DEMO_SCRIPT.md).
 3. **Tự cài bằng Docker:** mục [Chạy nhanh](#chạy-nhanh).
 4. **Đối chiếu với bảng điểm của BTC:** [Hướng dẫn chấm thi](docs/guides/JUDGING_GUIDE.md) · số đo AI ở [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md) · việc chưa làm ở [Giới hạn đã biết](#giới-hạn-đã-biết).
 
@@ -75,22 +75,22 @@ AI chỉ chuẩn bị, người quyết định: trợ lý không tự gửi, kh
 | Tài khoản | Vai trò | Mật khẩu |
 |---|---|---|
 | `nv.mkt` | Nhân viên Marketing (người gửi đề nghị) | `placet@123` |
-| `tp.mkt` | Trưởng phòng Marketing (người duyệt, xem Tác động nếu duyệt) | `placet@123` |
-| `giamdoc` | Ban Giám đốc (mở Hộp đen quyết định, in Tờ căn cứ) | `placet@123` |
+| `tp.mkt` | Trưởng phòng Marketing (người duyệt, xem căn cứ trước khi quyết định) | `placet@123` |
+| `giamdoc` | Ban Giám đốc (mở Nhật ký quyết định, in Tờ căn cứ) | `placet@123` |
 
 <p align="center">
-  <img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng duyệt đề nghị mua sắm kèm gợi ý của trợ lý và bảng tác động ngân sách"/>
+  <img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng mở một đề nghị: những điểm cần xem đứng trước, rồi đến nội dung và ba nút quyết định"/>
   <br/>
-  <sub>Trưởng phòng mở một đề nghị: gợi ý của trợ lý ở trên, tác động ngân sách ở bên phải</sub>
+  <sub>Trưởng phòng mở một đề nghị: những điểm cần xem trước khi quyết định, mỗi điểm có căn cứ</sub>
 </p>
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/design/anh-tong-quan.png" alt="Tổng quan lãnh đạo"/><br/><sub>Tổng quan lãnh đạo: số liệu 30 ngày và việc cần xử lý</sub></td>
-    <td width="50%"><img src="docs/design/anh-khung-ve.png" alt="Khung vẽ quy trình"/><br/><sub>Khung vẽ không viết mã: mô tả thành BPMN/DMN chạy thử được</sub></td>
+    <td width="50%"><img src="docs/design/anh-tong-quan.png" alt="Tổng quan lãnh đạo"/><br/><sub>Tổng quan: việc cần xử lý trước, số liệu sau</sub></td>
+    <td width="50%"><img src="docs/design/anh-khung-ve.png" alt="Soạn quy trình"/><br/><sub>Soạn quy trình không viết mã: đọc bằng lời, chạy thử được, lưu thành BPMN/DMN</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/design/anh-phieu-mua-hang.png" alt="Liên thông hai chiều"/><br/><sub>Liên thông hai chiều: phiếu thay đổi dữ liệu giữa các phòng</sub></td>
+    <td width="50%"><img src="docs/design/anh-phieu-mua-hang.png" alt="Dữ liệu của phòng"/><br/><sub>Dữ liệu của phòng: hai phòng ghi khác nhau thì phòng giữ dữ liệu quyết định</sub></td>
     <td width="50%"><img src="docs/design/anh-tro-ly.png" alt="Trợ lý hỏi đáp"/><br/><sub>Trợ lý hỏi đáp theo quyền xem, kèm trích dẫn tới từng hồ sơ</sub></td>
   </tr>
 </table>
@@ -118,12 +118,12 @@ PlacetFlow tách **Tầng 1** (dịch vụ lõi không giao diện) khỏi **T�
 
 | Không gian | PlacetFlow thể hiện |
 |---|---|
-| **[H] Con người số** | SSO Keycloak, xác nhận passkey, cổng ứng dụng và Chat Mattermost tùy chọn (nhắc quá hạn theo quyền xử lý, trợ lý chat). |
-| **[P] Quy trình số** | Khung vẽ BPMN 2.0 / DMN 1.3 không viết mã, chạy thử tại chỗ, chặn tự duyệt, và **Quy chế nối luật** (đổi Điều → báo *Cần xem lại* + mô phỏng). |
-| **[D] Dữ liệu số** | Đồ thị EKG phân quyền tận dòng (RLS), xuất **W3C JSON-LD 1.1** và **ETSI NGSI-LD**; **Hộp đen quyết định** (có outbox phục hồi) niêm phong **SHA-256** và cấp PDF có mã **QR**. |
-| **[I] Trí tuệ số** | Trợ lý AI *Human-in-the-loop*: suy luận trên dữ liệu được xem, soạn/sửa nháp nhiều lượt, duyệt nhanh 3 trạng thái, đề xuất sửa biểu mẫu — không tự duyệt hay triển khai. |
+| **[H] Con người số** | SSO Keycloak, xác nhận passkey, Trang chính và Chat Mattermost tùy chọn (nhắc quá hạn theo quyền xử lý, trợ lý chat). |
+| **[P] Quy trình số** | Trình soạn quy trình BPMN 2.0 / DMN 1.3 không viết mã, chạy thử tại chỗ, chặn tự duyệt, và **Quy chế nối quy tắc** (đổi Điều → báo *Cần xem lại* + mô phỏng). |
+| **[D] Dữ liệu số** | Đồ thị EKG phân quyền tận dòng (RLS), xuất **W3C JSON-LD 1.1** và **ETSI NGSI-LD**; **Nhật ký quyết định** (có outbox phục hồi) niêm phong **SHA-256** và cấp PDF có mã **QR**. |
+| **[I] Trí tuệ số** | Trợ lý AI *Human-in-the-loop*: suy luận trên dữ liệu được xem, soạn/sửa nháp nhiều lượt, đề xuất sửa biểu mẫu — không tự duyệt hay đưa quy trình vào sử dụng. |
 
-**Ví dụ plugin cắm/rút (`mst-check`):** [Kiểm tra mã số thuế](plugins/mst-check/README.md) chạy ngoài lõi (Python), kéo việc `external-worker` qua môi giới `pluginBroker` (`/api/plugin/jobs/*`) bằng client `plugin-mst-check`, chỉ đọc `mstNcc` của luồng mua sắm. Quản trị bật/tắt ngay tại **Quản trị › Plugin** (danh mục ký số Ed25519 ở `catalog/`) không sửa mã lõi; khi tắt, khung vẽ tự ẩn khối và chặn triển khai.
+**Ví dụ plugin cắm/rút (`mst-check`):** [Kiểm tra mã số thuế](plugins/mst-check/README.md) chạy ngoài lõi (Python), kéo việc `external-worker` qua môi giới `pluginBroker` (`/api/plugin/jobs/*`) bằng client `plugin-mst-check`, chỉ đọc `mstNcc` của luồng mua sắm. Quản trị bật/tắt ngay tại **Tiện ích mở rộng** (danh mục ký số Ed25519 ở `catalog/`) không sửa mã lõi; khi tắt, trình soạn quy trình tự ẩn khối và không cho đưa vào sử dụng.
 
 Chi tiết: [Kiến trúc & 4 nguyên lý kỹ thuật](docs/ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề) · [Bài toán](docs/PROBLEM.md) · [ADR 0001–0015](docs/adr/) · [4 nguyên lý thiết kế (i)–(iv) và cách bật từng profile](docs/ARCHITECTURE.md#nguyên-lý-thiết-kế-dx-os-i-iv).
 
@@ -141,15 +141,15 @@ git clone https://github.com/giabuh/PlacetFlow.git && cd PlacetFlow
 
 Mở **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`).
 
-**Thử luồng mua sắm (2 phút):** `nv.mkt` gửi **Đề nghị mua sắm** → `tp.mkt` xem **Tác động nếu duyệt** và duyệt → `giamdoc` mở **Hộp đen quyết định** và bấm **In tờ căn cứ**.
+**Thử luồng mua sắm (2 phút):** `nv.mkt` gửi **Đề nghị mua sắm** → `tp.mkt` đọc **Cần xem trước khi quyết định** và duyệt → `giamdoc` mở **Nhật ký quyết định** và bấm **In tờ căn cứ**.
 
 | Tài khoản | Vai trò | Thử nhanh |
 |---|---|---|
 | `nv.mkt` | Nhân viên Marketing | Gửi đề nghị mua sắm, nhờ trợ lý soạn nháp |
-| `tp.mkt` | Trưởng phòng Marketing | Xem tác động ngân sách, duyệt hoặc duyệt nhanh |
-| `giamdoc` | Ban Giám đốc | Duyệt vượt cấp, mở Hộp đen, đồ thị EKG, JSON-LD |
-| `qt.quytrinh` | Quản trị quy trình | Quy chế nối luật, Khung vẽ, **▶ Chạy thử** |
-| `qt.hethong` | Quản trị hệ thống | Người dùng, đơn vị, vai trò, **Plugin**, trạng thái lõi |
+| `tp.mkt` | Trưởng phòng Marketing | Xem tác động ngân sách, duyệt một hoặc nhiều hồ sơ |
+| `giamdoc` | Ban Giám đốc | Duyệt vượt cấp, mở Nhật ký quyết định, đồ thị EKG, JSON-LD |
+| `qt.quytrinh` | Quản trị quy trình | Quy chế, soạn quy trình, **Chạy thử** |
+| `qt.hethong` | Quản trị hệ thống | **Người và đơn vị**, **Tiện ích mở rộng**, **Trạng thái hệ thống** |
 
 <details>
 <summary><b>Tài khoản khác, bộ mẫu trường đại học và cài sạch</b></summary>
@@ -173,7 +173,7 @@ Mở **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài kho�
 | **Tầng 1 — Dữ liệu & Tệp** | PostgreSQL 17 + pgvector, PostgREST 12, SeaweedFS 3.80 | OLTP, RLS tận dòng, sổ cái SHA-256, S3 ([0003](docs/adr/0003-postgrest.md), [0004](docs/adr/0004-seaweedfs.md), [0007](docs/adr/0007-so-ghi-postgresql.md), [0008](docs/adr/0008-moc-so-ghi.md)) |
 | **Tầng 1 — Quy trình** | Flowable 7.1 | BPMN 2.0 / DMN 1.3, external-worker cho plugin ([0005](docs/adr/0005-flowable.md)) |
 | **Tầng 2 — Add-on tùy chọn** (`app/compose.yml`, mỗi cái một profile) | Mattermost 12.0.2 (`chat`), Node-RED 4.1 (`noi`), ClamAV 1.4 (`scan`), DuckDB 2.0.1 (`lake`), plugin ngoài lõi (`plugin-mst`) | Chat nhắc việc, nguồn cảm biến mô phỏng, quét mã độc tệp tải lên, kho Parquet cho lịch sử; mặc định không chạy cái nào |
-| **Tầng 2 — Ứng dụng & AI** | TypeScript (`strict`), Vue 3 (`<script setup lang="ts">`), Tailwind CSS 4, Node.js 22.18+, Fastify 5, Ollama `qwen3:4b-instruct` | Web, khung vẽ, BFF chạy `.ts`/`.mts` trực tiếp trên Node 22.18+, Hộp đen, EKG, PDF/QR, AI tại chỗ ([0006](docs/adr/0006-ollama-qwen3.md), [0009](docs/adr/0009-hop-den-quyet-dinh.md), [0010](docs/adr/0010-ban-sao-so.md)) |
+| **Tầng 2 — Ứng dụng & AI** | TypeScript (`strict`), Vue 3 (`<script setup lang="ts">`), Tailwind CSS 4, Node.js 22.18+, Fastify 5, Ollama `qwen3:4b-instruct` | Web, trình soạn quy trình, BFF chạy `.ts`/`.mts` trực tiếp trên Node 22.18+, Nhật ký quyết định, EKG, PDF/QR, AI tại chỗ ([0006](docs/adr/0006-ollama-qwen3.md), [0009](docs/adr/0009-hop-den-quyet-dinh.md), [0010](docs/adr/0010-ban-sao-so.md)) |
 
 ## Cấu trúc thư mục & Lệnh thường dùng
 
@@ -207,7 +207,7 @@ Bản cài mới không dùng AI (`LLM_PROVIDER=off`, do `scripts/init-env.sh` g
 | Chế độ | Biến trong `.env` | Phạm vi |
 |---|---|---|
 | **Tại chỗ (tùy chọn, bật profile)** | `COMPOSE_PROFILES=ollama`, `LLM_PROVIDER=ollama` | Mọi tác vụ chạy trên máy chủ; thêm `COMPOSE_PROFILES=embed` + `EMBED_MODEL=bge-m3` (MIT, ~1,2 GB) cho `pgvector` nội bộ |
-| **Haiku riêng cho Trợ lý web** | Giữ `LLM_PROVIDER=ollama`, thêm `WEB_ASSISTANT_LLM_PROVIDER=anthropic`, `WEB_ASSISTANT_LLM_MODEL=claude-haiku-5-5`, `ANTHROPIC_API_KEY` (tùy chọn `WEB_ASSISTANT_ANTHROPIC_EFFORT`) | Chỉ Trợ lý web (hỏi đáp, soạn/sửa nháp, phân loại việc, soạn yêu cầu bổ sung) dùng Haiku; sàng lọc, AI vẽ, bản tin và Mattermost vẫn chạy Ollama. Bỏ trống `WEB_ASSISTANT_LLM_*` để kế thừa hệ thống |
+| **Haiku riêng cho Trợ lý web** | Giữ `LLM_PROVIDER=ollama`, thêm `WEB_ASSISTANT_LLM_PROVIDER=anthropic`, `WEB_ASSISTANT_LLM_MODEL=claude-haiku-5-5`, `ANTHROPIC_API_KEY` (tùy chọn `WEB_ASSISTANT_ANTHROPIC_EFFORT`) | Chỉ Trợ lý web (hỏi đáp, soạn/sửa nháp, phân loại việc, soạn yêu cầu bổ sung) dùng Haiku; nhận xét hồ sơ, AI vẽ, bản tin và Mattermost vẫn chạy Ollama. Bỏ trống `WEB_ASSISTANT_LLM_*` để kế thừa hệ thống |
 | **Dự phòng / toàn bộ Claude** | `LLM_FALLBACK=anthropic` (chỉ gọi khi Ollama lỗi, gắn nhãn **Dùng AI ngoài**) hoặc `LLM_PROVIDER=anthropic` | Gửi ngữ cảnh tới Anthropic ở các lượt dùng Claude |
 | **Chuẩn OpenAI** | `LLM_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | OpenAI, Gemini, OpenRouter, Groq… (chưa có bộ số đo riêng) |
 
@@ -219,8 +219,8 @@ Số đo tóm tắt — đánh giá hồ sơ: Ollama 20/22, Haiku 54/54; hỏi �
 
 Những việc PlacetFlow chưa làm được hoặc chưa kiểm, nêu thẳng để người dùng tự cân nhắc:
 
-- **Một bản cài cho một tổ chức.** Chưa tách nhiều tổ chức trên cùng một bản cài (multi-tenancy). Cài gói ngành chỉ thêm hoặc cập nhật, không xóa dữ liệu đang có, nên đổi ngành nghĩa là dựng một bản cài sạch.
-- **Hộp đen chặn sửa, nhưng người quản trị cơ sở dữ liệu vẫn vượt được.** Bảng hộp đen và sổ văn bản có trigger chỉ thêm: mọi lệnh sửa hay xóa đều bị từ chối, kể cả SQL gõ thẳng vào cơ sở dữ liệu. Chỉ người có quyền quản trị cơ sở dữ liệu mới tắt được trigger để sửa bảng; khi đó chuỗi SHA-256 và mốc đầu sổ in trên mã QR làm lộ ngay. Văn bản PDF chưa mang chữ ký số PAdES.
+- **Một bản cài cho một tổ chức.** Chưa tách nhiều tổ chức trên cùng một bản cài (multi-tenancy). Thiết lập từ tệp chỉ thêm hoặc cập nhật, không xóa dữ liệu đang có, nên đổi ngành nghĩa là dựng một bản cài sạch.
+- **Nhật ký quyết định chặn sửa, nhưng người quản trị cơ sở dữ liệu vẫn vượt được.** Bảng nhật ký quyết định và sổ văn bản có trigger chỉ thêm: mọi lệnh sửa hay xóa đều bị từ chối, kể cả SQL gõ thẳng vào cơ sở dữ liệu. Chỉ người có quyền quản trị cơ sở dữ liệu mới tắt được trigger để sửa bảng; khi đó chuỗi SHA-256 và mốc đầu sổ in trên mã QR làm lộ ngay. Văn bản PDF chưa mang chữ ký số PAdES.
 - **Mức 3 của liên thông đang ở bản thử.** Gửi kết quả đã duyệt sang phần mềm của phòng (qua Node-RED, có ký số) đã chạy với phần mềm mẫu, chưa có plugin cho phần mềm kế toán thật.
 - **AI đo trên bộ câu của đội.** Các con số ở [Mô hình AI](#mô-hình-ai) đo trên bộ câu trong `app/eval/`, chưa trên dữ liệu của doanh nghiệp thật. AI tại chỗ trên máy yếu chậm hơn: soạn một đề nghị mất khoảng 10 giây, vẽ một quy trình khoảng 20 giây.
 - **Dữ liệu mẫu là một công ty giả định.** PlacetFlow chưa chạy ở doanh nghiệp thật.
@@ -236,9 +236,9 @@ Trang tài liệu có ô tìm kiếm: **<https://giabuh.github.io/PlacetFlow/>**
 |---|---|
 | [Hướng dẫn chấm thi](docs/guides/JUDGING_GUIDE.md) | Đối chiếu bảng điểm BTC, chạy nhanh, lệnh kiểm thử |
 | [Lộ trình trải nghiệm nhanh](docs/DEMO_SCRIPT.md) | Đi trọn một luồng mua sắm từ gửi đến đối chiếu QR |
-| [Kiến trúc](docs/ARCHITECTURE.md) | Luồng token, Hộp đen, đồ thị EKG, plugin ngoài lõi, bốn nguyên lý của đề |
+| [Kiến trúc](docs/ARCHITECTURE.md) | Luồng token, Nhật ký quyết định, đồ thị EKG, plugin ngoài lõi, bốn nguyên lý của đề |
 | [Quyết định kiến trúc (ADR)](docs/adr/) | Vì sao chọn Keycloak, APISIX, Flowable, Ollama, JSON-LD và các lựa chọn khác |
-| [Hướng dẫn sử dụng](docs/USER_GUIDE.md) | Từng vai: nhân viên, trưởng phòng, giám đốc, quản trị |
+| [Hướng dẫn sử dụng](docs/USER_GUIDE.md) | Theo việc cần làm: gửi, duyệt, theo dõi, văn bản, sổ dữ liệu, tạo quy trình, người và đơn vị |
 | [Viết plugin](docs/guides/VIET_PLUGIN.md) | Hợp đồng plugin ngoài lõi, ký số Ed25519 |
 | [Tài liệu API](docs/API_REFERENCE.md) | Các route của BFF |
 | [Triển khai cho tổ chức](docs/guides/DEPLOY_FOR_ORGANIZATION.md) | Cài sạch `--sach`, tên miền và HTTPS |

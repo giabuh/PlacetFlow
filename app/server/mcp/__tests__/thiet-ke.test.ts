@@ -89,7 +89,7 @@ test('soan_quy_trinh shows the server message for a part sent out of order', asy
 
 test('every note code has a sentence', () => {
   for (const code of NOTE_CODES) assert.equal(typeof NOTE_TEXT[code], 'function', code)
-  assert.ok(NOTE_TEXT.unsupported_ask({ what: 'timer' }).includes('hẹn giờ') && NOTE_TEXT.unsupported_ask({ what: 'zzz' }))
+  assert.ok(NOTE_TEXT.unsupported_ask({ what: 'timer' }).includes('hạn xử lý') && NOTE_TEXT.unsupported_ask({ what: 'zzz' }))
   for (const code of NOTE_CODES) assert.ok(NOTE_TEXT[code]({ name: 'a', label: 'b', view: 'v', reason: 'r', level: 'l', group: 'g', steps: [1], part: 1 }), code)
 })
 
@@ -205,7 +205,7 @@ test('soan_quy_trinh lists the managers and starters findings under the canvas h
   const c = ctx({ 'POST /api/admin/canvas/nhap': { ...sent, phan: 3, complete: true, keyStatus: 'new', steps: [],
     findings: [{ severity: 'error', code: 'managers-empty', message: 'Hãy chọn nhóm quản lý' }, { severity: 'error', code: 'starters-empty', message: 'Hãy chọn nhóm được gửi' }, { severity: 'error', code: 'x', message: 'Thiếu mẫu' }] } })
   const r = await by.soan_quy_trinh.run({ nhap: ID, phan: 3, noiDung: {} }, c)
-  const [errs, canvas] = r.text.split('Chọn trên khung vẽ khi mở bản nháp:')
+  const [errs, canvas] = r.text.split('Chọn khi mở bản nháp:')
   assert.ok(errs.includes('Thiếu mẫu') && !errs.includes('nhóm quản lý'))
   assert.ok(canvas.includes('Hãy chọn nhóm quản lý') && canvas.includes('Hãy chọn nhóm được gửi'))
 })

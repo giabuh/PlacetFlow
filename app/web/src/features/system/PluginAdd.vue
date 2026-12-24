@@ -99,7 +99,7 @@ onMounted(() => { if (entry.value) look() })
         <UiAlert v-if="state === 'major-blocked'" tone="wait">Bản này thay đổi cách làm việc của tiện ích. Nếu còn {{ t('quyTrinh') }} đang dùng bản cũ thì chưa cập nhật được, và tên các {{ t('quyTrinh') }} đó sẽ hiện ở đây.</UiAlert>
         <UiAlert v-for="w in preview!.warnings" :key="w" tone="wait">{{ w }}</UiAlert>
         <label v-if="needsReplace" class="flex cursor-pointer items-start gap-2.5 text-body"><input id="plugin-replace" v-model="replaceSource" type="checkbox" class="mt-1 size-4 shrink-0" /><span>Từ nay lấy tiện ích này từ nguồn mới</span></label>
-        <label v-if="from.mode === 'url'" class="flex cursor-pointer items-start gap-2.5 text-body"><input id="plugin-unsigned" v-model="confirmUnsigned" type="checkbox" class="mt-1 size-4 shrink-0" /><span>Tôi tin nơi phát hành tiện ích này</span></label>
+        <label v-if="from.mode === 'url'" class="flex cursor-pointer items-start gap-2.5 text-body"><input id="plugin-unsigned" v-model="confirmUnsigned" type="checkbox" class="mt-1 size-4 shrink-0" /><span>Tôi tin người làm ra tiện ích này</span></label>
         <UiDisclosure summary="Chi tiết kỹ thuật">
           <dl class="grid grid-cols-label-value gap-x-4 gap-y-1.5 text-small wrap-anywhere">
             <dt class="text-steel">Mã và phiên bản</dt><dd class="font-mono">{{ manifest.id }} {{ manifest.version }}<template v-if="preview!.upgrade"> (đang dùng {{ preview!.upgrade.from }})</template></dd>

@@ -96,7 +96,7 @@ function readPlugins(byName: Map<string, string>, problems: string[]): PackPlugi
   let declared: unknown
   try { declared = JSON.parse((byName.get('goi.json') ?? '{}').replace(/^\uFEFF/, '')).plugins } catch { return [] }
   if (declared === undefined) return []
-  if (!Array.isArray(declared) || declared.length > MAX_PLUGINS) { problems.push(`goi.json: plugins phải là danh sách tối đa ${MAX_PLUGINS} plugin`); return [] }
+  if (!Array.isArray(declared) || declared.length > MAX_PLUGINS) { problems.push(`goi.json: plugins phải là danh sách tối đa ${MAX_PLUGINS} tiện ích`); return [] }
   const plugins: PackPlugin[] = []
   declared.forEach((d: Record<string, unknown> | null | undefined, i) => {
     const at = `goi.json plugin ${i + 1}`

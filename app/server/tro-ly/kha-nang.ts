@@ -20,7 +20,7 @@ const wordsOf = (text: unknown): string => ` ${fold(String(text ?? '').normalize
 const has = (w: string, ...phrases: string[]): boolean => phrases.some((p) => w.includes(` ${p} `))
 
 export const DIEU_KIEN_DUYET_NHANH: string[] = [
-  'Bạn có quyền xử lý hồ sơ ở bước duyệt. Việc xác nhận liên thông được xử lý riêng.',
+  'Bạn có quyền xử lý hồ sơ ở bước duyệt. Việc xác nhận dữ liệu của phòng được xử lý riêng.',
   'Hồ sơ đã đạt kiểm tra tự động của quy trình. Nếu tính tác động bị lỗi hoặc kết quả là Cao/Nghiêm trọng, hồ sơ cần xem riêng.',
   'Khi có số liệu ngân sách, trợ lý loại khoản làm số dư sau duyệt nhỏ hơn 0 (không tính các khoản khác còn đang chờ). Số dư đúng 0 vẫn qua điều kiện này. Khi thiếu số liệu, không khẳng định ngân sách đã đủ.',
   'Người dùng xem danh sách, chọn hồ sơ và xác nhận. Máy chủ kiểm lại quyền và điều kiện ở bước xác nhận.',
@@ -61,7 +61,7 @@ export const DANH_MUC: CapDef[] = [
       { nhan: 'Soạn đề nghị', loai: 'soan', loiHoi: SOAN_PROMPT, goiY: SOAN_GOI_Y },
     ],
     duocDung: (q) => Boolean(q?.coGui),
-    lyDoThieuQuyen: 'Tài khoản của bạn hiện chưa có quy trình nào được phép gửi đề nghị.',
+    lyDoThieuQuyen: 'Tài khoản của bạn hiện chưa có quy trình nào được phép tạo đề nghị.',
     aliases: ['soan de nghi', 'tao de nghi', 'lap de nghi', 'gui de nghi', 'viet de nghi', 'soan don', 'tao don', 'lap don', 'lap phieu', 'tao phieu', 'soan phieu', 'dien bieu mau', 'dien giup', 'soan nhap', 'tao ho so', 'soan ho so', 'sua ban nhap', 'chinh ban nhap', 'cap nhat ban nhap', 'sua de nghi da soan'],
   },
   {

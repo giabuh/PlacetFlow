@@ -14,7 +14,7 @@ const over = ref<number | null>(null)
 const KIND_LABEL: Record<string, string> = Object.fromEntries(KINDS.map((k) => [k.value, k.label]))
 const DEVICE_PLACEHOLDER: Record<string, string> = {
   photo: 'Chụp hoặc chọn tối đa 5 ảnh từ thiết bị',
-  signature: 'Ký tay trực tiếp trên khung vẽ',
+  signature: 'Ký tay trực tiếp trên màn hình',
   location: 'Tự động lấy tọa độ hiện tại của thiết bị',
   scan: 'Quét mã QR hoặc mã vạch bằng camera',
 }

@@ -56,7 +56,7 @@ export async function convertOldDraft({ storage, username, key, canvasKey, ask }
   try {
     answer = await ask({ spec: oldWire(draft.spec as unknown as Record<string, unknown>, draft.baseVersion), notes: goiY?.notes ?? [], aiCriteria: goiY?.aiCriteria ?? [] })
     const next = { graph: answer.graph, baseVersion: draft.baseVersion, ...(draft.overwrites != null && { overwrites: draft.overwrites }) }
-    if (!draftFits(next, { payloadKey: 'graph' })) throw new Error('Máy chủ trả về khung vẽ không đọc được')
+    if (!draftFits(next, { payloadKey: 'graph' })) throw new Error('Bản nháp máy chủ trả về không đọc được, hãy thử lại')
     // Another tab may have saved a canvas draft while we waited: keep it, and the old draft with it. No await from here to setItem.
     if (canvasDraftExists(storage, canvasKey)) return 'none'
     storage.setItem(canvasKey, JSON.stringify(next))

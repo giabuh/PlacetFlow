@@ -215,10 +215,10 @@ function flowXml(spec: ProcessSpec, ruleKey: string | null, routeKey: string | n
   // The spine: every step present links to the next one; the flow is named after its target.
   const spine: Array<[string, string, string]> = []
   if (spec.lookups.length) spine.push(['lookup', 'toLookup', svc('lookup', 'Tra dữ liệu', 'lookup')])
-  if (ruleKey) spine.push(['rule', 'toRule', dmn('rule', 'Luật điều kiện', ruleKey)])
+  if (ruleKey) spine.push(['rule', 'toRule', dmn('rule', 'Kiểm tra điều kiện', ruleKey)])
   if (routeKey) spine.push(['route', 'toRoute', dmn('route', 'Xác định cấp duyệt', routeKey)])
   // Stays without AI: this step writes ruleOk and aiVerdict, which the review card and bulk approval read.
-  spine.push(['screen', 'toScreen', svc('screen', 'Sàng lọc', 'ai-screen')])
+  spine.push(['screen', 'toScreen', svc('screen', 'Nhận xét trước khi duyệt', 'ai-screen')])
   let from = 'start'
   for (const [id, flowId, xml] of spine) { p.push(flow(flowId, from, id), xml); from = id }
   p.push('    <boundaryEvent id="screenTimeout" attachedToRef="screen" cancelActivity="true">\n      <timerEventDefinition><timeDuration>PT2M</timeDuration></timerEventDefinition>\n    </boundaryEvent>')

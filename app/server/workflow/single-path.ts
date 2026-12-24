@@ -20,7 +20,7 @@ export function defaultProblems(doc: Document): string[] {
   const { flowsFrom } = parts(doc)
   return byTag(doc, NS.bpmn, '*').filter((e) => e.getAttribute('default')
     && !(e.localName === 'exclusiveGateway' && flowsFrom(e).some((f) => f.getAttribute('id') === e.getAttribute('default'))))
-    .map((e) => `Bước ${nameOf(e)} có đường mặc định không hợp lệ: chỉ rẽ nhánh được có đường mặc định, và phải là đường ra của chính nó`)
+    .map((e) => `Bước ${nameOf(e)} có đường mặc định không hợp lệ: chỉ bước chia trường hợp được có đường mặc định, và phải là đường ra của chính nó`)
 }
 
 // Where a case may go on two ways at once.
@@ -28,7 +28,7 @@ const splitProblems = (e: Element, out: Element[]): string[] => {
   const problems: string[] = []
   if (e.localName !== 'exclusiveGateway' && out.length > 1) {
     const answers = out.map((f) => ANSWER.exec(byTag(f, NS.bpmn, 'conditionExpression')[0]?.textContent!.trim() ?? '')?.[1])
-    if (answers.includes(undefined) || new Set(answers).size !== answers.length) problems.push(`Bước ${nameOf(e)} có nhiều đường ra có thể đi cùng lúc: hãy nối tới một rẽ nhánh rồi mới chia đường`)
+    if (answers.includes(undefined) || new Set(answers).size !== answers.length) problems.push(`Bước ${nameOf(e)} có nhiều đường ra có thể đi cùng lúc: hãy nối tới một bước chia trường hợp rồi mới chia đường`)
   }
   if (e.localName === 'boundaryEvent' && !['', 'true'].includes(e.getAttribute('cancelActivity') ?? '')) problems.push(`Hẹn giờ ${nameOf(e)} không dừng bước đang chờ nên quy trình đi hai đường cùng lúc: hãy bỏ cancelActivity="false"`)
   return problems

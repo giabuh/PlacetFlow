@@ -137,7 +137,7 @@ test('"Khi nào hồ sơ được duyệt nhanh?" returns exact ordered general 
   assert.equal(rev.khaNang!.loai, 'dieu-kien-duyet-nhanh')
   assert.equal(rev.khaNang!.dieuKien!.length, 4)
   assert.match(rev.khaNang!.dieuKien![0], /bước duyệt/i)
-  assert.match(rev.khaNang!.dieuKien![0], /xác nhận liên thông/i)
+  assert.match(rev.khaNang!.dieuKien![0], /xác nhận dữ liệu/i)
   assert.match(rev.khaNang!.dieuKien![1], /đạt kiểm tra tự động/)
   assert.match(rev.khaNang!.dieuKien![1], /Cao\/Nghiêm trọng/)
   assert.match(rev.khaNang!.dieuKien![2], /nhỏ hơn 0/)

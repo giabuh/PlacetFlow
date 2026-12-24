@@ -100,9 +100,9 @@ test('xem_ho_so logs an id, never a sentence a model put in viec', async () => {
 
 test('xem_ho_so of a passkey step gives the web link before any typed block', async () => {
   const r = await by.xem_ho_so.run({ viec: 't1' }, ctx({ '/api/tasks/t1': hs({ needsPasskey: true }) }))
-  assert.ok(r.text.includes(link('viec/t1')) && r.text.includes('passkey') && r.text.includes('trên web'))
-  assert.ok(r.text.indexOf('passkey') < r.text.indexOf(REQUESTER))
-  assert.ok(!(await by.xem_ho_so.run({ viec: 't1' }, ctx({ '/api/tasks/t1': hs() }))).text.includes('passkey'))
+  assert.ok(r.text.includes(link('viec/t1')) && r.text.includes('vân tay hoặc khuôn mặt') && r.text.includes('trên web'))
+  assert.ok(r.text.indexOf('vân tay hoặc khuôn mặt') < r.text.indexOf(REQUESTER))
+  assert.ok(!(await by.xem_ho_so.run({ viec: 't1' }, ctx({ '/api/tasks/t1': hs() }))).text.includes('vân tay hoặc khuôn mặt'))
 })
 
 test('xem_ho_so never prints a photo, signature, location or scan value', async () => {

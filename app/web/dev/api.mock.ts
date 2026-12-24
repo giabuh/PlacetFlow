@@ -149,7 +149,7 @@ function pluginRoute(route: string, method: string, body: Record<string, unknown
   if (/^\/admin\/plugins(\/(catalog|url))?(\/(preview|install))?$/.test(route)) {
     const { manifest, problems } = checkManifest(route.includes('/catalog/') ? offered().find((x) => x.id === body.id) : route.includes('/url/') ? offered()[2] : body.manifest)
     const old = manifest && find(manifest.id)
-    if (route.endsWith('preview')) return { manifest, problems, warnings: route.includes('/url/') ? ['Tiện ích này không có chữ ký: chỉ thêm khi bạn tin nơi phát hành'] : [], upgrade: old ? { from: old.version, major: majorOf(manifest!.version) !== majorOf(old.version) } : null }
+    if (route.endsWith('preview')) return { manifest, problems, warnings: route.includes('/url/') ? ['Tiện ích này không có chữ ký: chỉ thêm khi bạn tin người làm ra nó'] : [], upgrade: old ? { from: old.version, major: majorOf(manifest!.version) !== majorOf(old.version) } : null }
     if (problems.length) throw apiError(400, { message: problems[0], problems })
     if (old && majorOf(old.version) !== majorOf(manifest!.version) && old.usedBy.length) throw apiError(409, { message: 'Còn quy trình đang dùng phiên bản lớn cũ', usedBy: old.usedBy })
     const plugin = { ...F.pluginMstCheck(), id: manifest!.id, version: manifest!.version, manifest, enabled: old ? old.enabled : true, updated_at: now(0), usedBy: old?.usedBy ?? [], runs: old?.runs ?? [] } as F.MockPluginItem
@@ -213,7 +213,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (get && route === '/apps') return { apps: list(F.apps(who).apps) }
   if (get && route === '/config') return state.config
   if (method === 'PUT' && route === '/admin/config') {
-    if (!F.canConfigure(who)) throw new Error('Bạn không có quyền đổi cài đặt của tổ chức')
+    if (!F.canConfigure(who)) throw new Error('Bạn không có quyền đổi thông tin của tổ chức')
     const f = validateConfig(body, F.config().orgName)
     state.config = { ...configFrom(f, F.config().orgName), ai: F.model.on }
     return state.config
@@ -224,7 +224,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   // Liên thông with the data change tickets (luồng ghi); the owner's switch and the receive address answer as the BFF and keep nothing.
   if (get && route === '/lien-thong/quyen') return F.lienThongQuyen(who)
   if (get && route === '/lien-thong/ban-do') {
-    if (!F.lienThongQuyen(who).banDo) throw apiError(403, { message: 'Bạn không có quyền xem bản đồ liên thông' })
+    if (!F.lienThongQuyen(who).banDo) throw apiError(403, { message: 'Bạn không có quyền xem cấu hình nguồn dữ liệu' })
     const r = F.lienThongBanDo(who)
     return { ...r, sources: empty ? [] : r.sources, open: empty ? [] : r.open.filter((o) => !isOver(o.viecId ?? '')) }
   }
@@ -323,10 +323,9 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const q = new URLSearchParams(query)
     const day = q.get('ngay') ?? undefined
     if (route === '/ban-sao/hom-nay') return F.banSaoHomNay(who, empty)
-    if (route === '/ban-sao/khung') { const r = F.banSaoKhung(who, day); return empty ? { ...r, nodes: [], edges: [], limited: false } : r }
     if (route === '/ban-sao/tim') { const r = F.banSaoTim(who, q.get('q') ?? '', q.get('loai') ?? undefined); return empty ? { items: [] } : r }
     if (route === '/ban-sao/nut') {
-      if (empty) throw apiError(404, { message: 'Không tìm thấy mục này trong bản sao số' })
+      if (empty) throw apiError(404, { message: 'Không tìm thấy mục này trong dữ liệu tổ chức' })
       return F.banSaoNut(who, q.get('key') ?? '', day)
     }
     if (route === '/ban-sao/xuat') {
@@ -663,7 +662,7 @@ function baiHocRoute(route: string, method: string, query: string, body: Record<
     return empty ? { processes: [], quyTrinh: null, quanTri: false, fields: null, reasonsTable: false, items: [] } : view(key)
   }
   const item = view(body?.quyTrinh as string | undefined).items.find((l) => l.ma === body?.ma)
-  if (!F.BAI_HOC_PROCESSES.some((p) => p.key === body?.quyTrinh) || !item) throw apiError(404, { message: 'Không tìm thấy bài học này' })
+  if (!F.BAI_HOC_PROCESSES.some((p) => p.key === body?.quyTrinh) || !item) throw apiError(404, { message: 'Không tìm thấy lý do này' })
   // K5: the assistant's change; the attachment made required, or added to the form that has none.
   if (route === '/bai-hoc/de-xuat') return { deXuat: { ...(F.BAI_HOC_FIELDS[body!.quyTrinh as string] ? { loai: 'muc_moi', kieu: 'file' } : { loai: 'sua_muc', muc: 'attachment' }), ten: 'Tệp đính kèm', batBuoc: true,
     goiY: 'Kèm báo giá của ít nhất hai nhà cung cấp', lyDo: `${item.requests} đề nghị trong 12 tháng bị trả lại vì "${item.text}". Bắt buộc kèm báo giá ngay từ lúc gửi thì người duyệt không phải trả lại.`, boi: 'ai' },
@@ -671,7 +670,7 @@ function baiHocRoute(route: string, method: string, query: string, body: Record<
   const mine = (state.baiHoc[body!.quyTrinh as string] ??= {})
   if (route === '/bai-hoc/an') mine[body!.ma as string] = { ...mine[body!.ma as string], hidden: body!.an === true }
   else if (route === '/bai-hoc/luat') {
-    if (state.versions[body!.quyTrinh as string] !== undefined && state.versions[body!.quyTrinh as string] !== body!.version) throw apiError(409, { message: 'Phiên bản đang chạy chưa có luật này' })
+    if (state.versions[body!.quyTrinh as string] !== undefined && state.versions[body!.quyTrinh as string] !== body!.version) throw apiError(409, { message: 'Bản đang dùng chưa có quy tắc này' })
     mine[body!.ma as string] = { ...mine[body!.ma as string], rule: { text: body!.text as string, category: body!.category as string | null, min: body!.min as number | null, version: body!.version as number, by: user.preferred_username, at: new Date().toISOString() } }
   } else throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
   return { item: view(body!.quyTrinh as string).items.find((l) => l.ma === body!.ma) }
@@ -728,7 +727,7 @@ function canvasRoute(route: string, method: string, body?: Record<string, unknow
   if (route === '/admin/canvas/from-spec') {
     const graph = specToGraph(normalizeSpec(body!.spec as Partial<ProcessSpec>), { sources: SOURCES, skip: [] })
     const shape = checkGraphShape(graph)
-    if (!shape.ok) throw apiError(400, { message: 'Quy trình này vượt giới hạn của khung vẽ', findings: shape.findings })
+    if (!shape.ok) throw apiError(400, { message: 'Quy trình này quá lớn để soạn ở đây, hãy bớt bước hoặc quy tắc', findings: shape.findings })
     return { graph, notes: (body!.notes as { step: number; code: string; params: Record<string, unknown> }[] ?? []).map((n) => ({ node: blockOf(graph, n), code: n.code, params: n.params })), aiCriteria: body!.aiCriteria ?? [] }
   }
   // As the server: a template opens as a new draft, so its process key is empty.
@@ -851,7 +850,7 @@ function importRoute(files: { name: string; content: string }[]) {
 // pendingRoles: groups a pack will create, accepted as the server does (server/canvas/routes.ts).
 function prepareCanvas(input: CanvasGraph, baseVersion: number | null, pendingRoles: { ma: string }[] = []) {
   const shape = checkGraphShape(input)
-  if (!shape.ok) throw apiError(400, { message: 'Bản thiết kế không đúng định dạng khung vẽ', findings: shape.findings })
+  if (!shape.ok) throw apiError(400, { message: 'Bản nháp không đúng định dạng, hãy tải lại trang', findings: shape.findings })
   const graph = prepareGraph(baseVersion === null ? input : { ...input, process: { ...input.process, keySource: 'deployed' } }, { sources: SOURCES })
   const key = graph.process.key
   const refusal = key ? B.specRefusal(key, who) : apiError(404, {})

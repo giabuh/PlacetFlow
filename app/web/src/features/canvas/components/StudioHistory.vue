@@ -47,7 +47,7 @@ async function compare(target:number) {
     </div>
     <div class="space-y-1">
       <h4 id="studio-history-title" class="text-title font-semibold">Phiên bản đã xuất</h4>
-      <p class="text-body text-steel">{{ history.releases.length ? 'Đổi phiên bản sẽ áp dụng cả luồng, trang và phân quyền cho lần ghi danh mới. Liên kết cho khách sẽ đóng. Bản nháp và việc đang xử lý vẫn giữ nguyên.' : 'Chưa có phiên bản nào được sử dụng.' }}</p>
+      <p class="text-body text-steel">{{ history.releases.length ? 'Đổi phiên bản sẽ áp dụng cả các bước, trang và phân quyền cho lần ghi danh mới. Liên kết cho khách sẽ đóng. Bản nháp và việc đang xử lý vẫn giữ nguyên.' : 'Chưa có phiên bản nào được sử dụng.' }}</p>
     </div>
     <ul class="divide-y divide-ash">
       <li v-for="item in history.releases" :key="item.revision" class="flex flex-wrap items-center gap-3 py-3">

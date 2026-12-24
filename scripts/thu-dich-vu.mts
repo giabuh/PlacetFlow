@@ -475,7 +475,7 @@ try {
     notes.internal.firstStep = completed
     check('14 the first step of the internal request completes', completed?.status === 200, notes.internal)
     const paths = ['/insights/processes', '/operations', '/operations/' + KEY, '/operations/' + p.key, '/overview', '/overview/nguon-goc', '/ban-tin', '/ban-tin/giao-tam', '/thay-doi', '/thay-doi/' + KEY, '/thay-doi/' + KEY + '/duong-di',
-      '/lien-thong/ban-do', '/lien-thong/phieu', '/theo-ngay', '/hop-den', '/hop-den/cho', '/requests', '/tasks', '/handled', '/processes', '/bai-hoc', '/ban-sao/khung']
+      '/lien-thong/ban-do', '/lien-thong/phieu', '/theo-ngay', '/hop-den', '/hop-den/cho', '/requests', '/tasks', '/handled', '/processes', '/bai-hoc', '/ban-sao/tim?q=ph%C3%B2ng']
     const failed: Json[] = [], seen: Record<string, Record<string, number | string>> = {}
     for (const u of ['admin', 'qt.quytrinh', 'giamdoc', 'nv.mkt']) {
       seen[u] = {}

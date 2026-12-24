@@ -24,7 +24,7 @@ test('inputs of a bundled graph', () => {
   assert.deepEqual(inputs.lookups.map((l) => [l.name, l.label, l.ownRecord, l.keyable, l.columns.length]), [['cb', 'Hồ sơ cán bộ', true, false, 6], ['dm', 'Định mức ngân sách còn lại', false, true, 7]])
   assert.deepEqual(inputs.approvals.map((a) => a.id), ['bgdReview', 'tpReview'])
   assert.deepEqual(inputs.staff, [])
-  assert.deepEqual(inputs.timed, [{ id: 'screen', name: 'Sàng lọc' }])
+  assert.deepEqual(inputs.timed, [{ id: 'screen', name: 'Nhận xét trước khi duyệt' }])
   assert.equal(inputs.hasIssue, true)
 })
 

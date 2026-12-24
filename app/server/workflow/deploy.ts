@@ -76,7 +76,7 @@ export const upload = (name: string, xml: string): FormData => {
 
 type DetailError = { detail?: unknown; message?: unknown; status?: number }
 
-// gw's detail is "<METHOD> <path> -> <status> <body>": the user gets Flowable's own reason, never the path or body.
+// gw's detail is "<METHOD> <path> -> <status> <body>": the user gets Flowable's own reason after a sentence of ours, never the path or body.
 function reason(e: unknown): string {
   const detail = String((e as DetailError).detail ?? '')
   const body = detail.slice(Math.max(detail.indexOf('{'), 0))
@@ -86,15 +86,16 @@ function reason(e: unknown): string {
     text = /"exception"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(body)?.[1] ?? /"message"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(body)?.[1]
   }
   const status = / -> (\d{3})\b/.exec(detail)?.[1]
-  const out = typeof text === 'string' && text.trim() ? text.trim() : status ? `lỗi HTTP ${status}` : 'không gọi được nền tảng'
-  return out.length > 150 ? `${out.slice(0, 149)}…` : out
+  const out = typeof text === 'string' && text.trim() ? text.trim() : status ? `lỗi HTTP ${status}` : 'không có câu trả lời'
+  return out.length > 100 ? `${out.slice(0, 99)}…` : out
 }
 
 // Flowable answering 400/409 refused the package itself (422, the uploader's to fix); anything else is the platform's.
 async function platform<T>(message: string, call: () => Promise<T>): Promise<T> {
   try { return await call() } catch (e) {
     const refused = /^\S+ \S+ -> (400|409)\b/.test(String((e as DetailError).detail ?? ''))
-    throw Object.assign(new HttpError(refused ? 422 : 502, `${message}: ${reason(e)}`), { detail: (e as DetailError).detail ?? String((e as DetailError).message ?? e) })
+    const said = refused ? 'Hệ thống không nhận quy trình này, hãy sửa quy trình rồi thử lại' : 'Hệ thống chưa nhận được quy trình, hãy thử lại sau ít phút'
+    throw Object.assign(new HttpError(refused ? 422 : 502, `${said}. Chi tiết kỹ thuật: ${message}: ${reason(e)}`), { detail: (e as DetailError).detail ?? String((e as DetailError).message ?? e) })
   }
 }
 
@@ -125,13 +126,13 @@ export async function deployPackage(gw: GwCall, svc: string, files: readonly Pac
   for (const d of out.dmns) {
     const present: boolean[] = []
     for (const k of d.keys) {
-      const found = await platform('Không kiểm tra được luật DMN trên nền tảng',
+      const found = await platform('không kiểm tra được tệp DMN',
         () => gw(svc, `/workflow-dmn/dmn-repository/decisions?key=${enc(k)}`) as Promise<{ total: number }>)
       present.push(found.total > 0)
     }
     if (present.every(Boolean)) continue
     if (present.some(Boolean)) {
-      throw new HttpError(409, `Tệp ${d.name}: một số luật đã có trên nền tảng, số khác chưa có; không thể nạp tệp này`)
+      throw new HttpError(409, `Tệp ${d.name}: một số bảng quy tắc đã có trong hệ thống, số khác chưa có, nên không nạp được. Hãy đổi mã các bảng trong tệp rồi thử lại`)
     }
     pending.push(d)
   }
@@ -174,7 +175,7 @@ export async function deployBundled(gw: GwCall, svc: string, dir: string, source
       const id = byTag(parseXml(files[0].xml), NS.bpmn, 'process')[0]?.getAttribute('id')
       if (id !== key) throw new HttpError(400, `Tệp ${file} phải mang tên của quy trình "${id ?? ''}" (${id ?? ''}.bpmn20.xml)`)
       const name = bundleName(key, files)
-      const existing = await platform('Không kiểm tra được gói trên nền tảng',
+      const existing = await platform('không kiểm tra được bản đã có',
         () => gw(svc, `/workflow/repository/deployments?name=${enc(name)}`) as Promise<{ total: number }>)
       if (existing.total > 0) continue
       // An update must not open again what an administrator stopped.

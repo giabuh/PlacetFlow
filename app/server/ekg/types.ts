@@ -1754,13 +1754,6 @@ export type BanSaoHomNayResponse = {
   suKien: BanSaoHomNaySuKien[]
 }
 
-export type BanSaoKhungResponse = {
-  ngay: string | null
-  nodes: unknown[]
-  edges: unknown[]
-  limited: boolean
-}
-
 export type BanSaoTimResponse = {
   items: unknown[]
 }

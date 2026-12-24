@@ -73,12 +73,12 @@ function download(item:Preset) {
 </script>
 
 <template>
-  <UiDisclosure summary="Giao diện từ Hub và trình sửa JSON" class="border-y border-ash py-3">
+  <UiDisclosure summary="Giao diện từ Kho mẫu và trình sửa JSON" class="border-y border-ash py-3">
 <div class="space-y-3">
     <p class="text-small text-steel">Mở mẫu hoặc sửa JSON. Màu và hướng dẫn chỉ áp dụng cho trang xếp lớp.</p>
     <div class="flex flex-wrap gap-2">
       <input ref="picker" hidden type="file" accept=".zip,.json" @change="pick">
-      <UiButton :disabled="busy" @click="picker?.click()">Mở tệp Hub</UiButton>
+      <UiButton :disabled="busy" @click="picker?.click()">Mở tệp từ Kho mẫu</UiButton>
       <UiButton :disabled="busy" variant="quiet" @click="sample(false)">Mẫu hướng dẫn</UiButton>
       <UiButton :disabled="busy" variant="quiet" @click="sample(true)">Mẫu màu</UiButton>
     </div>

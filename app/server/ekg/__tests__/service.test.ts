@@ -148,8 +148,8 @@ test('sealFor: the body of what the reviewer saw, without the narration; a graph
   assert.equal(await service.sealFor(user, TASK, { initiator: 'sv1' }), null, 'not an expense process')
   const down = await mk({ sliceDown: true }).service.sealFor(user, { ...TASK, name: 'S' }, VARS) as SealBody
   const stateDown = await mk({ stateDown: true }).service.sealFor(user, { ...TASK, name: 'S' }, VARS) as SealBody
-  assert.equal(stateDown.loi, 'Không đọc được đồ thị lúc quyết định')
-  assert.deepEqual(down, { v: 1, request: { pid: 'p1' }, decider: user, step: 'S', graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định' })
+  assert.equal(stateDown.loi, 'Không đọc được số liệu tác động lúc quyết định')
+  assert.deepEqual(down, { v: 1, request: { pid: 'p1' }, decider: user, step: 'S', graph: null, impact: null, loi: 'Không đọc được số liệu tác động lúc quyết định' })
 })
 
 const USER = { username: 'tp.mkt', name: 'Trần Phương' }
@@ -178,7 +178,7 @@ test('the seal says what was on the screen: these figures, older ones this serve
   over.sliceDown = true
   bump()
   const down = await seal(dau)
-  assert.deepEqual([down.hienThi, down.impact!.budget!.approved, down.loi], ['da-hien', 0, 'Không đọc được đồ thị lúc quyết định'])
+  assert.deepEqual([down.hienThi, down.impact!.budget!.approved, down.loi], ['da-hien', 0, 'Không đọc được số liệu tác động lúc quyết định'])
 })
 
 test('"not on the page" is not sealed as such about figures this server sent to that person for that task', async () => {
@@ -202,7 +202,7 @@ test('"not on the page" is not sealed as such about figures this server sent to 
   over.sliceDown = true
   bump()
   const down = await seal(null)
-  assert.deepEqual([down.hienThi, down.daGui, down.loi], ['khong-khop', true, 'Không đọc được đồ thị lúc quyết định'])
+  assert.deepEqual([down.hienThi, down.daGui, down.loi], ['khong-khop', true, 'Không đọc được số liệu tác động lúc quyết định'])
 })
 
 test('figures come at once with the fixed sentence while a model words them; its sentence is asked for apart', async () => {

@@ -154,10 +154,10 @@ type LienThongArgs = {
 }
 
 const lienThong: McpTool<LienThongArgs> = {
-  name: 'chuan_bi_lien_thong', title: 'Chuẩn bị xác nhận liên thông dữ liệu', kind: 'web-card', for: 'anyone',
+  name: 'chuan_bi_lien_thong', title: 'Chuẩn bị xác nhận dữ liệu của phòng', kind: 'web-card', for: 'anyone',
   routes: [['GET', '/api/tasks/:id'], ['GET', '/api/tasks/:id/lien-thong'], ['GET', '/api/admin/lien-thong/nguon'], ['GET', '/api/lien-thong/phieu'], ['GET', '/api/lien-thong/cua-toi']],
   input: { type: 'object', required: ['hanhDong'], additionalProperties: false, properties: {
-    hanhDong: { type: 'string', enum: ACTIONS, description: 'xac-nhan: quyết định cho việc xác nhận liên thông của bạn; dang-ky-nguon: đăng ký một nguồn; dich: TẮT địa chỉ nhận thay đổi của nguồn (đặt địa chỉ và khóa bí mật phải làm trên web); ap-ngay: bật/tắt áp ngay phiếu; phu-trach: giao người phụ trách tệp; lam-moi: đọc lại nguồn CSV; xoa-nguon: bỏ đăng ký; nguon-goc: đặt nguồn gốc (ai sửa khi dữ liệu lệch) của một nguồn đang hoạt động' },
+    hanhDong: { type: 'string', enum: ACTIONS, description: 'xac-nhan: quyết định cho việc xác nhận dữ liệu của bạn; dang-ky-nguon: đăng ký một nguồn; dich: TẮT địa chỉ nhận thay đổi của nguồn (đặt địa chỉ và khóa bí mật phải làm trên web); ap-ngay: bật/tắt áp ngay phiếu; phu-trach: giao người phụ trách tệp; lam-moi: đọc lại nguồn CSV; xoa-nguon: bỏ đăng ký; nguon-goc: đặt nguồn gốc (ai sửa khi dữ liệu lệch) của một nguồn đang hoạt động' },
     viec: { type: 'string', description: 'Mã việc xác nhận (xac-nhan)' },
     quyetDinh: { type: 'string', description: 'Quyết định (xac-nhan): duyet, tra-lai, dong-y, khong-phai, da-sua, chap-nhan, ap-dung hoặc tu-choi tùy loại nội dung' },
     ungVien: { type: 'string', description: 'Khóa nhà cung cấp được chọn (với dong-y)' },
@@ -172,7 +172,7 @@ const lienThong: McpTool<LienThongArgs> = {
     khaiNiem: { type: 'object', additionalProperties: { type: 'string' }, description: 'Nghĩa từng cột: tên cột -> loại.nghĩa (dang-ky-nguon)' },
     goc: { type: 'array', items: { type: 'string' }, description: 'Nghĩa lấy làm giá trị gốc (dang-ky-nguon, nguon-goc)' },
     donVi: { type: 'string', description: 'Mã đơn vị sở hữu nguồn (dang-ky-nguon)' } } },
-  description: 'Chuẩn bị một thẻ xác nhận trên web cho việc liên thông dữ liệu: quyết định cho việc xác nhận liên thông của bạn, hoặc quản lý nguồn dữ liệu. Việc cần passkey không làm thẻ mà trả liên kết sang trang việc. Chưa làm gì cho đến khi người dùng xác nhận trên web.',
+  description: 'Chuẩn bị một thẻ xác nhận trên web cho dữ liệu của phòng: quyết định cho việc xác nhận dữ liệu của bạn, hoặc quản lý nguồn dữ liệu. Việc cần vân tay hoặc khuôn mặt không làm thẻ mà trả liên kết sang trang việc. Chưa làm gì cho đến khi người dùng xác nhận trên web.',
   async run(a = {}, c) {
     const { hanhDong } = a
     const log = { cau: `chuan_bi_lien_thong ${hanhDong} ${idOf(a.viec ?? a.view ?? a.slug)}` }
@@ -185,9 +185,9 @@ const lienThong: McpTool<LienThongArgs> = {
       const t = await c.get<TaskDetailReply>(`/api/tasks/${enc(a.viec)}`)
       if (t.status !== 200) return fail(t, 'việc này')
       // The card page has no passkey step (D10): the web task page runs it.
-      if (t.body?.needsPasskey) return { text: `Bước này cần passkey nên không làm thẻ được. Hãy mở trang việc để xác nhận: ${c.link('viec/' + enc(a.viec))}`, log: { ...log, ket: 'cần passkey' } }
+      if (t.body?.needsPasskey) return { text: `Bước này cần xác nhận bằng vân tay hoặc khuôn mặt nên không làm thẻ được. Hãy mở trang việc để xác nhận: ${c.link('viec/' + enc(a.viec))}`, log: { ...log, ket: 'cần vân tay hoặc khuôn mặt' } }
       const l = await c.get<LienThongTaskReply>(`/api/tasks/${enc(a.viec)}/lien-thong`)
-      if (l.status === 404) return refuse(/không còn/i.test(l.body?.message ?? '') ? 'Việc này không còn nội dung cần xác nhận (đã xử lý hoặc đã bị gỡ).' : 'Việc này không phải xác nhận liên thông.')
+      if (l.status === 404) return refuse(/không còn/i.test(l.body?.message ?? '') ? 'Việc này không còn nội dung cần xác nhận (đã xử lý hoặc đã bị gỡ).' : 'Việc này không phải xác nhận dữ liệu.')
       if (l.status !== 200) return fail(l, 'nội dung cần xác nhận')
       const p = l.body ?? {}
       const waiting = p.loai === 'phieu' ? (p.buoc === 'confirmTicket' ? 'cho-xac-nhan' : 'dang-ap-dung') : 'mo'
@@ -220,7 +220,7 @@ const lienThong: McpTool<LienThongArgs> = {
         if (!lyDo) return refuse('Hãy ghi lý do.')
         values.lyDo = lyDo; lines.push(aiLine('values', 'Lý do', lyDo))
       }
-      return card(c, { kind: 'lien-thong', title: 'Xác nhận liên thông dữ liệu', lines, calls: [{ method: 'POST', path: `/api/tasks/${enc(a.viec)}`, body: { values } }] }, log)
+      return card(c, { kind: 'lien-thong', title: 'Xác nhận dữ liệu của phòng', lines, calls: [{ method: 'POST', path: `/api/tasks/${enc(a.viec)}`, body: { values } }] }, log)
     }
     // Source administration: read the state first, refuse what the routes would refuse.
     const view = typeof a.view === 'string' ? a.view : '', slug = typeof a.slug === 'string' ? a.slug : ''

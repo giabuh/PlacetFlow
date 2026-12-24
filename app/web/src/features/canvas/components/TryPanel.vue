@@ -349,7 +349,7 @@ async function readReal(name: string) {
     </div>
 
     <footer class="flex shrink-0 flex-col gap-1 border-t border-ash px-4 py-2 text-small text-fog">
-      <p>Sàng lọc AI không chạy thật khi chạy thử — kết quả là giả lập</p>
+      <p>Bước nhận xét không chạy thật khi chạy thử, kết quả là giả lập</p>
       <p>{{ `Không dùng ${t('hoSo')} thật của người khác` }}</p>
     </footer>
 
@@ -412,7 +412,7 @@ async function readReal(name: string) {
 
         <label v-for="n in inputs.timed" :key="n.id" class="flex items-center gap-2 text-body">
           <input :id="`try-timeout-${n.id}`" type="checkbox" :checked="state.timeouts.includes(n.id)" @change="state.timeouts = toggle(state.timeouts, n.id, ($event.target as HTMLInputElement).checked)" />
-          {{ `Giả lập hết giờ: ${n.name}` }}
+          {{ `Giả lập quá hạn: ${n.name}` }}
         </label>
         <UiField v-for="n in inputs.plugins" :id="`try-plugin-${n.id}`" :key="n.id" :label="`Kết quả của ${n.name}`" hint="Chạy thử không gọi tiện ích thật: chọn trường hợp bạn muốn thử.">
           <UiSelect :id="`try-plugin-${n.id}`" :options="[{ value: '', label: 'Theo kết quả mẫu của tiện ích' }, ...n.ports]" :model-value="state.pluginPorts?.[n.id] ?? ''" @update:model-value="setPort(n.id, $event)" />

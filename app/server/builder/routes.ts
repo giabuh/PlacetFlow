@@ -98,7 +98,7 @@ function embeddedSpecProblem(text: string, bpmnXml: string, files: PackageFile[]
   if (built.bpmn !== bpmnXml) return 'Tệp BPMN khác với quy trình dựng từ bản thiết kế'
   const uploaded = files.filter((f) => f.name.endsWith('.dmn')).map((f) => f.xml).sort()
   const expected = Object.values(built.dmns).sort()
-  if (uploaded.length !== expected.length || uploaded.some((x, i) => x !== expected[i])) return 'Tệp DMN khác với luật dựng từ bản thiết kế'
+  if (uploaded.length !== expected.length || uploaded.some((x, i) => x !== expected[i])) return 'Tệp DMN khác với quy tắc dựng từ bản thiết kế'
   return null
 }
 
@@ -129,7 +129,7 @@ export async function deployChecked({ gw, svc, user, key, files, sources, plugin
   if (current ? current.version !== baseVersion : baseVersion !== null) {
     // A base version the platform never had is not "older": it comes from a broken or edited client.
     const unknown = current && baseVersion !== null && (baseVersion < 1 || baseVersion > current.version)
-    const message = !current ? 'Quy trình đã bị xóa khỏi nền tảng'
+    const message = !current ? 'Quy trình đã bị xóa khỏi hệ thống'
       : unknown ? `Không có phiên bản ${baseVersion} của quy trình này; phiên bản mới nhất là ${current.version}`
         : `Quy trình đã có phiên bản ${current.version} mới hơn bản bạn đang sửa`
     return { conflict: { message, version: current?.version ?? null } }

@@ -86,7 +86,7 @@ for (const kind of ['generic', 'earlier', 'child'] as const) test('oversight sta
     assert.equal((await s.call(`/thay-doi/${key}/duong-di`, undefined, real)).body.phienBan, 1)
     // Hiding a lesson writes. Past the check, the lesson itself is what is missing.
     const hide = async (as: string[]) => (await s.call('/bai-hoc/an', { quyTrinh: key, ma: 'x', an: true }, as)).body.message
-    assert.deepEqual([await hide(real), await hide(never)], ['Không tìm thấy bài học này', 'Không tìm thấy quy trình này'])
+    assert.deepEqual([await hide(real), await hide(never)], ['Không tìm thấy lý do này', 'Không tìm thấy quy trình này'])
     for (const [as, seen] of [[real, true], [never, false]] as const) {
       assert.equal((await s.call('/admin/processes', undefined, [...as])).body.some((r: { key: string }) => r.key === key), seen)
       assert.equal((await s.call('/thay-doi', undefined, [...as])).body.processes.some((r: { key: string }) => r.key === key), seen)
