@@ -71,7 +71,7 @@ export function purchaseMock(params: URLSearchParams, user: { preferred_username
     if (!row.done && s.looks++) Object.assign(row, { status: open.name, running: false, guidance: requestGuidance({}, { initiator: row.owner }, { name: open.name }) })
     const steps = row.done || row.running ? [] : [{ ...open, state: 'current' as const }, ...(high(values) ? [] : [{ ...board!, state: 'maybe' as const }]), { ...issue!, state: 'next' as const, issue: true as const }]
     const text = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== '').map(([id, v]) => [id, String(v)]))
-    return { processInstanceId: row.process_instance_id, process: row.process ?? null, processKey: p.key, title: row.title ?? null, status: row.status, done: row.done, running: row.running, waitingSince: row.running ? null : row.created_at, overdue: false, taskId: null, documentId: null, paper: null,
+    return { processInstanceId: row.process_instance_id, process: row.process ?? null, processKey: p.key, title: row.title ?? null, status: row.status, done: row.done, running: row.running, waitingSince: row.running ? null : row.created_at ?? null, overdue: false, taskId: null, documentId: null, paper: null,
       steps, progress: null, events: [{ at: row.created_at as string, text: 'Gửi đề nghị' }], seals: [], sent: describe(p.fields, Object.entries(text).map(([name, value]) => ({ name, value }))), guidance: row.guidance,
       resend: row.done ? { definition: p.id, fields: p.fields.map(({ id, name, type }) => ({ id, name: name!, type: type! })), values: text, again: [] } : null, canWithdraw: !row.done }
   }

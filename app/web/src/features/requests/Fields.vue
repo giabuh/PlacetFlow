@@ -12,7 +12,7 @@ import { inline } from '../workspace/view.ts'
 import BlockedTab from '../documents/BlockedTab.vue'
 import { useOpenFile } from '../documents/open-file.ts'
 import AmountInput from './AmountInput.vue'
-import { amountWords, isMoney, readAmount } from './amount.ts'
+import { amountWords, isMoney, NO_AMOUNT, readAmount, readMoney } from './amount.ts'
 import { fileUrl, MAX_PHOTOS } from './device/capture.ts'
 import DauAi from '../../ui/DauAi.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -101,7 +101,7 @@ const supplierHint = (field: FormFieldView) => {
 // What a box takes, before a mistake. A date or an amount that is there is repeated in words in the same place.
 const DEVICE_RULE: Record<DeviceKind, string> = { photo: `Tối đa ${MAX_PHOTOS} ảnh, chụp ngay hoặc chọn từ máy.`, signature: 'Ký trong khung bằng ngón tay, bút hoặc chuột.',
   location: 'Bấm nút để lấy vị trí hiện tại. Trình duyệt sẽ hỏi bạn có cho phép không.', scan: 'Gõ mã, hoặc quét mã vạch, mã QR.' }
-const amountOf = (field: FormFieldView) => (isMoney(field) ? readAmount(String(values.value[field.id] ?? '')) : null)
+const amountOf = (field: FormFieldView) => (isMoney(field) ? readMoney(String(values.value[field.id] ?? '')) : null)
 const inWords = (field: FormFieldView) => { const n = amountOf(field), day = values.value[field.id]; return n !== null && n >= 0 ? amountWords(n) : field.type === 'date' ? dayWords(day) : '' }
 function hintOf(field: FormFieldView) {
   if (isUnlisted(field)) return undefined
@@ -124,8 +124,9 @@ function message(field: FormFieldView) {
   if (field.notPast && text && text < today()) return `${field.name} ${PAST_DAY}.`
   if (isUnlisted(field)) return ''
   if (!text) return mustFill(field) ? missing(field) : ''
-  if (field.type === 'long' && readAmount(text) === null) return 'Nhập số nguyên, ví dụ 12.500.000.'
-  if (isMoney(field) && readAmount(text)! < 0) return 'Số tiền không được âm.'
+  if (isMoney(field) && readMoney(text) === null) return NO_AMOUNT
+  if (!isMoney(field) && field.type === 'long' && readAmount(text) === null) return 'Nhập số nguyên, ví dụ 12.500.000.'
+  if (isMoney(field) && readMoney(text)! < 0) return 'Số tiền không được âm.'
   if (!field.device && text.length > 2000) return 'Rút gọn nội dung còn tối đa 2.000 ký tự.'
   return ''
 }
