@@ -300,10 +300,11 @@ async function behaviour(browser: PwBrowser): Promise<void> {
     const page = await newPage(browser, { viewport: { width: 390, height: 844 } })
     report(await go(page, '?as=lead', ['settings']), 'cài đặt: lead mở được')
     await noSideScroll(page, 'cài đặt/lead/390')
+    await page.locator('#settings-wording').click()
     await page.locator('#settings-word-hoSo').fill('phiếu yêu cầu')
-    await page.getByRole('button', { name: 'Lưu cài đặt' }).click()
+    await page.locator('#settings-save').click()
     await settle(page)
-    report(await page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name: 'Cài đặt' }).count() === 1, 'cài đặt: mục trên menu')
+    report(await page.getByRole('navigation', { name: 'Chức năng' }).getByRole('link', { name: 'Tổ chức' }).count() === 1, 'cài đặt: mục trên menu')
     report(!(await go(page, '?as=sv', ['settings'])), 'cài đặt: sv bị chuyển về tổng quan')
     report(!(await go(page, '?as=admin', ['settings'])), 'cài đặt: quản trị quy trình bị chuyển về tổng quan')
     await page.close()
@@ -724,7 +725,7 @@ async function canvasChecks(browser: PwBrowser): Promise<void> {
   await page.close()
 
   page = await newPage(browser, { viewport: { width: 1440, height: 900 } })
-  report(await go(page, '?as=lead', ['settings']), 'lead mở được Cài đặt')
+  report(await go(page, '?as=lead', ['settings']), 'lead mở được Tổ chức')
   // One page, one role's question: the overview is for leaders and reviewers, Văn bản for the groups that issue papers.
   report(!(await go(page, '?as=sv', ['overview'])) && (await page.evaluate(() => location.hash)) === routeOf('mine'), 'sv mở Tổng quan thì về Đề nghị của tôi')
   report(!(await go(page, '?as=sv', ['docs'])), 'sv bị chuyển khỏi Văn bản')
@@ -735,7 +736,7 @@ async function canvasChecks(browser: PwBrowser): Promise<void> {
   report(await page.locator('#dinh-muc-qtvt.ring-2').count() === 1, 'lead mở Tổng quan?dinh-muc=qtvt thì tới đúng ngân sách đó')
   await go(page, '?as=lead', ['banSao', {}, { nut: 'Unit:kho' }])
   report(await page.getByText('Nguồn: view · ns_don_vi').count() > 0, 'lead mở Toàn cảnh?nut=Unit:kho thì thẻ của nút đó mở sẵn')
-  report(!(await go(page, '?as=sv', ['settings'])), 'sv bị chuyển khỏi Cài đặt')
+  report(!(await go(page, '?as=sv', ['settings'])), 'sv bị chuyển khỏi Tổ chức')
   report(!(await go(page, '?as=sv', ['canvas'])), 'sv bị chuyển khỏi Khung vẽ')
   await page.close()
 
@@ -879,13 +880,14 @@ async function dichVu(browser: PwBrowser): Promise<void> {
     await page.getByRole('button', { name: 'Lưu' }).click()
     await settle(page)
     await shoot(page, `hang-cho-cho-${w}`, `hang-cho/cho/${w}`)
-    await page.getByRole('button', { name: 'Gọi số tiếp theo' }).click()
+    await page.getByRole('button', { name: 'Gọi A-014' }).click()
     await page.locator('[data-so]').waitFor()
     await settle(page)
-    report((await page.locator('[data-so]').innerText()).trim() === 'A-014' && (await page.getByRole('button', { name: 'Gọi số tiếp theo' }).count()) === 0, `hang-cho/${w}: gọi xong thì thấy số đang phục vụ và không gọi tiếp được khi chưa xong`)
+    report((await page.locator('[data-so]').innerText()).trim() === 'A-014' && (await page.locator('#goi-so').count()) === 0, `hang-cho/${w}: gọi xong thì thấy số đang phục vụ và không gọi tiếp được khi chưa xong`)
     await shoot(page, `hang-cho-goi-${w}`, `hang-cho/goi/${w}`)
+    await page.locator('#f-ketQua').fill('Đủ giấy tờ')
     await page.getByRole('button', { name: 'Xong', exact: true }).click()
-    await page.getByRole('button', { name: 'Gọi số tiếp theo' }).waitFor()
+    await page.getByRole('button', { name: 'Gọi A-015' }).waitFor()
     report(true, `hang-cho/${w}: bấm Xong thì quay lại nút gọi số`)
     await page.close()
   }
@@ -941,7 +943,7 @@ try {
   // Between the two shot widths, as the spec asks for the anchor cases.
   if (want('verify')) await anchorCases(browser, 820, 900)
 
-  // Table width on #/nguoi-dung (no internal horizontal scroll at >=1280px, keyboard-accessible "⋯" menu) and
+  // Table width on #/nguoi-dung (no internal horizontal scroll at >=1280px, a person opens from the keyboard) and
   // readable initial zoom on #/khung-ve/de-nghi-chi-phi anchored at the Start block.
   if (want('users')) {
     for (const width of [1440, 1280]) {
@@ -952,17 +954,13 @@ try {
       })
       report(tableFit, `ht/users/${width}: bảng người dùng vừa khung, không cuộn ngang`)
       if (width === 1440) {
-        const moreBtn = page.getByRole('button', { name: 'Thao tác khác cho nv.002' })
-        await moreBtn.focus()
+        await page.locator('[id="person-nv.002"]').focus()
         await page.keyboard.press('Enter')
         await settle(page)
-        const focusedItem = await page.evaluate(() => document.activeElement?.getAttribute('role') === 'menuitem')
-        const hasActions = (await page.getByRole('menuitem', { name: 'Đặt mật khẩu tạm cho nv.002' }).isVisible()) &&
-          (await page.getByRole('menuitem', { name: 'Khóa nv.002' }).isVisible())
-        report(focusedItem && hasActions, 'ht/users/1440: menu "⋯" mở bằng bàn phím, hiện Đặt mật khẩu tạm và Khóa')
+        report(await page.locator('#person-password').isVisible() && await page.locator('#person-lock').isVisible(), 'ht/users/1440: mở một người bằng bàn phím, có Cấp lại mật khẩu và Khóa tài khoản')
         await page.keyboard.press('Escape')
         await settle(page)
-        report((await focused(page)).label === 'Thao tác khác cho nv.002', 'ht/users/1440: Esc đóng menu "⋯" và trả focus về nút')
+        report(await page.evaluate(() => document.activeElement?.id) === 'person-nv.002', 'ht/users/1440: Esc đóng và trả focus về tên người đó')
       }
       await page.close()
     }
@@ -993,21 +991,20 @@ try {
       for (const as of ['lead', 'ctsv']) {
         const page = await newPage(browser, { viewport: { width: w, height: h } })
         report(await go(page, `?as=${as}`, ['operations']), `${as}/operations/${w}: mở #/van-hanh`)
-        await page.locator('main [role="status"]').first().waitFor({ timeout: 5000 })
+        await page.locator('#tien-do').waitFor({ timeout: 5000 })
         await shoot(page, `${as}-operations-${w}`, `${as}/operations/${w}`)
         await page.close()
       }
     }
     const page = await open(browser, `?as=lead${routeOf('operations')}`, 1440)
-    await page.locator('main [role="status"]').first().waitFor({ timeout: 5000 })
-    const statusText = await page.locator('main [role="status"]').first().innerText()
-    report(statusText.includes('5 hồ sơ đang mở') && statusText.includes('1 hồ sơ chờ quá 3 ngày'), 'bản đồ vận hành lead: dòng tóm tắt 5 hồ sơ đang mở · 1 hồ sơ chờ quá 3 ngày')
-    report((await page.getByText('Quá 3 ngày', { exact: true }).count()) === 1, 'bản đồ vận hành lead: thẻ quá hạn hiện nhãn "Quá 3 ngày"')
-    await page.locator('#operations-process').selectOption('duyet-de-cuong')
+    await page.locator('#tien-do li').first().waitFor({ timeout: 5000 })
+    await page.locator('#loc-qua-han').click()
     await settle(page)
-    report((await page.evaluate(() => location.hash)) === '#/van-hanh?quy-trinh=duyet-de-cuong' &&
-      (await page.locator('main [role="status"]').first().innerText()).includes('0 hồ sơ đang mở'),
-      'bản đồ vận hành lead: chọn quy trình cập nhật ?quy-trinh= và tải lại cột')
+    report((await page.evaluate(() => location.hash)) === '#/van-hanh?loc=qua-han' && (await page.locator('#tien-do li').count()) === (await page.locator('#tien-do').getByText('Quá hạn').count()), 'theo dõi tiến độ lead: lọc quá hạn chỉ còn hồ sơ quá hạn')
+    await page.locator('#operations-process').click()
+    await page.getByRole('option', { name: /đề cương/ }).click()
+    await settle(page)
+    report((await page.evaluate(() => location.hash)).includes('quy-trinh=duyet-de-cuong'), 'theo dõi tiến độ lead: chọn quy trình cập nhật ?quy-trinh=')
     await page.close()
     const svPage = await newPage(browser, { viewport: { width: 1440, height: 900 } })
     report(!(await go(svPage, '?as=sv', ['operations'])), 'bản đồ vận hành: sv mở #/van-hanh bị chuyển về cổng ứng dụng')

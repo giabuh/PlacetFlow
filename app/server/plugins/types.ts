@@ -383,6 +383,7 @@ export type PluginToggleResponse = {
 export type PluginSecretResponse = {
   clientId: string
   secret: string | undefined
+  run: RunSnippetResult
 }
 
 export type PluginRemoveResponse = {
@@ -394,6 +395,7 @@ export type PluginListItem = PluginRow & {
   usedBy: PluginUsedProcess[]
   runs: PluginRunRow[]
   revokedRuns: PluginRevokedRuns | null
+  connected: boolean // its service asked for work in the last minute and a half
 }
 
 export type PluginsListResponse = PluginListItem[]

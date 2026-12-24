@@ -80,7 +80,7 @@ const danhMucPlugin: McpTool<{ id?: string }> = {
     const [inst, cat] = await Promise.all([c.get<AdminPluginRow[]>('/api/admin/plugins'), c.get<PluginCatalogReply>('/api/admin/plugins/catalog')])
     if (inst.status !== 200 || !Array.isArray(inst.body)) return fail(inst, 'danh sách plugin')
     const list = id ? inst.body.filter((p) => p.id === id) : inst.body
-    if (id && !list.length) return { text: 'Không tìm thấy plugin này.' }
+    if (id && !list.length) return { text: 'Không tìm thấy tiện ích này.' }
     // Only counts and the last outcome of a run: a run row can carry request ids and inputs.
     const plugin = (p: AdminPluginRow) => {
       const m = p.manifest ?? {}

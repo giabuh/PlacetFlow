@@ -405,9 +405,9 @@ const QT = 'quan-tri-quy-trinh'
 const HT = 'quan-tri-he-thong'
 const BGD = 'ban-giam-doc'
 const TRANG_KHAC = {
-  admin: { nhan: 'Quản lý quy trình', href: '#/quan-ly' }, users: { nhan: 'Người dùng', href: '#/nguoi-dung' }, roles: { nhan: 'Vai trò', href: '#/vai-tro' },
-  units: { nhan: 'Đơn vị', href: '#/don-vi' }, docs: { nhan: 'Văn bản đã cấp', href: '#/van-ban' }, lienThong: { nhan: 'Dữ liệu của phòng', href: '#/lien-thong' },
-  settings: { nhan: 'Cài đặt', href: '#/cai-dat' }, banSao: { nhan: 'Dữ liệu tổ chức', href: '#/ban-sao' }, quyChe: { nhan: 'Quy chế', href: '#/quy-che' },
+  admin: { nhan: 'Quản lý quy trình', href: '#/quan-ly' }, users: { nhan: 'Người và đơn vị', href: '#/nguoi-dung' },
+  docs: { nhan: 'Văn bản đã cấp', href: '#/van-ban' }, lienThong: { nhan: 'Dữ liệu của phòng', href: '#/lien-thong' },
+  settings: { nhan: 'Tổ chức', href: '#/cai-dat' }, banSao: { nhan: 'Dữ liệu tổ chức', href: '#/ban-sao' }, quyChe: { nhan: 'Quy chế', href: '#/quy-che' },
   apps: { nhan: 'Trang chính', href: '#/' }, ...TRANG,
 }
 const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?: string; trang: Array<keyof typeof TRANG_KHAC>; text: string }> = [
@@ -417,18 +417,18 @@ const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?
   { khi: (t) => co(t, 'huy', 'rut', 'rut lai', 'thu hoi') && HO_SO.some((w) => t.includes(w)), trang: ['mine'],
     text: 'Mở đề nghị ở Đề nghị của tôi, bấm Theo dõi rồi bấm Rút lại đề nghị. Nút này có khi chưa ai xử lý đề nghị. Đã có người xử lý thì nhờ người đang giữ trả lại hoặc từ chối.' },
   { khi: (t) => co(t, 'nguoi dung', 'tai khoan', 'phan quyen', 'cap quyen', 'vai tro', 'nhan vien moi'),
-    quyen: [HT], ai: 'Quản trị hệ thống', trang: ['users', 'roles'],
-    text: `Để thêm người dùng hoặc đổi quyền:${dong(['Mở Người dùng, bấm Thêm người dùng, nhập tên đăng nhập và chọn vai trò', 'Vai trò quyết định trang được thấy và hồ sơ được duyệt; tên vai trò sửa ở trang Vai trò'], '')}` },
+    quyen: [HT], ai: 'Quản trị hệ thống', trang: ['users'],
+    text: `Để thêm người dùng hoặc đổi quyền:${dong(['Mở Người và đơn vị, bấm Thêm người, nhập họ tên, email rồi chọn đơn vị và vai trò', 'Tạo xong, sao chép tên đăng nhập và mật khẩu tạm để gửi cho người đó', 'Đổi quyền: bấm vào tên người trong danh sách. Vai trò quyết định trang được thấy và hồ sơ được duyệt'], '')}` },
   { khi: (t) => co(t, 'don vi', 'phong ban') && co(t, 'them', 'tao', 'moi', 'sua', 'doi', 'nguoi duyet'),
-    quyen: [HT], ai: 'Quản trị hệ thống', trang: ['units'],
-    text: `Để thêm hoặc sửa đơn vị:${dong(['Mở Đơn vị, bấm Thêm đơn vị (hoặc Sửa ở đơn vị có sẵn)', 'Nhập tên và chọn người duyệt của đơn vị'], '')}` },
+    quyen: [HT], ai: 'Quản trị hệ thống', trang: ['users'],
+    text: `Để thêm hoặc sửa đơn vị:${dong(['Mở Người và đơn vị, bấm Thêm đơn vị, nhập tên và chọn người duyệt', 'Đơn vị có sẵn: chọn đơn vị trong danh sách rồi bấm Đổi người duyệt hoặc Đổi tên'], '')}` },
   { khi: (t) => co(t, 'van ban', 'giay xac nhan', 'pdf', 'ma qr', 'qr'), trang: ['mine'],
     text: `Về văn bản đã cấp:${dong(['Tải PDF: mở đề nghị đã duyệt ở Đề nghị của tôi', 'Thu hồi: đơn vị đã cấp mở trang Văn bản, bấm Thu hồi và ghi lý do', 'Kiểm tra thật giả: quét mã QR trên văn bản, trang kiểm chứng mở ra không cần đăng nhập'], '')}` },
   { khi: (t) => co(t, 'lien thong', 'ket noi', 'nguon du lieu', 'csv', 'excel') || (co(t, 'du lieu') && co(t, 'tai len', 'nhap', 'noi', 'dua vao')), trang: ['lienThong'],
     text: `Để nối dữ liệu của một phòng vào hệ thống:${dong(['Mở Dữ liệu tổ chức › Dữ liệu của phòng (trưởng đơn vị và quản trị)', 'Thả tệp CSV vào, hoặc bấm Đăng ký nguồn, rồi gán nghĩa cho từng cột', 'Khi nguồn được duyệt, đồ thị nối dữ liệu đó với các đơn vị và đề nghị'], '')}` },
   { khi: (t) => co(t, 'ten cong ty', 'ten to chuc', 'doi ten', 'tu ngu', 'goi nganh', 'cai dat', 'cai goi'),
     quyen: [BGD], ai: 'Ban Giám đốc', trang: ['settings'],
-    text: `Trong Cài đặt:${dong(['Tab Tổ chức và từ ngữ: đổi tên tổ chức và các từ dùng trên giao diện, rồi bấm Lưu cài đặt', 'Tab Cài gói ngành: tải gói lên và làm theo 4 bước'], '')}` },
+    text: `Trong trang Tổ chức:${dong(['Đổi tên tổ chức, số điện thoại và cách gọi, rồi bấm Lưu', 'Thiết lập từ tệp: tạo đơn vị và nhân viên cùng lúc từ bảng Excel, làm theo 4 bước'], '')}` },
   { khi: (t) => co(t, 'quy che'), quyen: [BGD, QT], ai: 'Ban Giám đốc hoặc Quản trị quy trình', trang: ['quyChe'],
     text: `Để đưa quy chế lên:${dong(['Mở Quản lý quy trình › Quy chế, bấm Đăng quy chế', 'Hệ thống tách quy chế thành các Điều và cho thấy điều nào đã có luật thực thi, bản mới chạm quy trình nào'], '')}` },
   { khi: (t) => co(t, 'do thi', 'ban sao so'), quyen: [BGD, QT], ai: 'Ban Giám đốc hoặc Quản trị quy trình', trang: ['banSao'],

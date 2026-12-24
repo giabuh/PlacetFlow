@@ -74,7 +74,7 @@ try {
     await matches(running)
     await shot('list-running')
 
-    await open('ql', 'van-hanh?quy-trinh=nhap-kho')
+    await open('ql', 'van-hanh?quy-trinh=nhap-kho&xem=cot')
     await page.locator('#so-dang-mo').waitFor()
     await shot('operations')
     await matches('[id^=so-buoc-]')
@@ -113,7 +113,7 @@ try {
       await seen(count ? /đang chạy/i : 'Bạn chưa phụ trách ứng dụng nào')
       await shot(`overview-${count}`)
       await open('ql', 'van-hanh', count)
-      await seen(count ? /đang mở/ : 'Bạn chưa theo dõi ứng dụng nào')
+      await seen(count ? 'Đang xử lý' : 'Bạn chưa theo dõi quy trình nào.')
       await shot(`operations-${count}`)
       await open('ql', 'quan-ly', count)
       await (count ? page.getByRole('button', { name: /^Thao tác khác với/ }).locator('visible=true').first() : page.getByText('Chưa có quy trình nào')).waitFor()

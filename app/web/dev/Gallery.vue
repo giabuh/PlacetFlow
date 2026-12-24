@@ -117,7 +117,7 @@ const colors = [
 const sizes = [['text-label', '12px'], ['text-micro', '13px'], ['text-small', '14px'], ['text-body', '15px'], ['text-title', '16px'], ['text-heading', '19px'], ['text-page', '26px'], ['text-stat', '28px']]
 const navGroups: NavGroup[] = [
   { id: 'work', label: 'Công việc hằng ngày', items: [{ id: 'home', title: 'Trang chính', icon: 'house', href: '#' }, { id: 'tasks', title: 'Việc cần làm', icon: 'inbox', count: 4, href: '#' }, { id: 'mine', title: 'Đề nghị của tôi', icon: 'file-text', href: '#' }] },
-  { id: 'system', label: 'Hệ thống', items: [{ id: 'users', title: 'Người dùng', icon: 'user-cog', href: '#' }, { id: 'system', title: 'Hệ thống với một tên rất dài để thử cắt dòng', icon: 'heart-pulse', href: '#' }] },
+  { id: 'system', label: 'Hệ thống', items: [{ id: 'users', title: 'Người và đơn vị', icon: 'user-cog', href: '#' }, { id: 'system', title: 'Hệ thống với một tên rất dài để thử cắt dòng', icon: 'heart-pulse', href: '#' }] },
 ]
 const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
 </script>

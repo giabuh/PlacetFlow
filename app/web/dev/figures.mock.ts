@@ -28,7 +28,7 @@ export function figuresMock(source: Source) {
       if (!app) return null
       const open = records(key).rows.filter((r) => r.outcome === 'open')
       const columns = get<WorkspaceView>(`/workspaces/${key}`).steps.map((s) => ({ id: s.id, name: s.name, kind: s.kind === 'revise' ? 'supplement' as const : 'review' as const,
-        cases: open.filter((r) => r.step?.id === s.id).map((r) => { const hours = Math.floor((Date.now() - Date.parse(r.since!)) / HOUR); return { id: r.id, title: r.title, initiator: null, aiVerdict: null, startTime: r.startedAt, since: r.since, hours, overdue: hours >= 72 } }) }))
+        cases: open.filter((r) => r.step?.id === s.id).map((r) => { const hours = Math.floor((Date.now() - Date.parse(r.since!)) / HOUR); return { id: r.id, title: r.title, initiator: null, initiatorName: null, aiVerdict: null, startTime: r.startedAt, since: r.since, hours, overdue: hours >= 72, href: `#/ung-dung/${key}/ho-so/${r.id}` } }) }))
       return { key, name: app.name, limited: false, columns: [...columns, { id: 'auto', name: 'Hệ thống đang xử lý', kind: 'system', cases: [] }], open: open.length, overdue: columns.flatMap((c) => c.cases).filter((c) => c.overdue).length, overdueHours: 72 }
     },
     table: (days: OverviewDays): OverviewTableRow[] => summarize(input(days, mine())).table ?? [],

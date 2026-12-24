@@ -1,28 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { countLine, topLine, evidenceLine, ruleState, matchingWarnings, SHOWN } from '../lessons.ts'
+import { countLine, evidenceLine, ruleState, matchingWarnings, SHOWN } from '../lessons.ts'
 
-test('countLine: decisions with the reject/supplement split', () => {
-  assert.equal(countLine({ count: 11, tuChoi: 7, boSung: 4 }), '11 lần (7 từ chối, 4 bổ sung)')
-  assert.equal(countLine({ count: 3, tuChoi: 3, boSung: 0 }), '3 lần (3 từ chối)')
-  assert.equal(countLine({ count: 3, tuChoi: 0, boSung: 3 }), '3 lần (3 bổ sung)')
-})
-
-test('topLine: label and count, joined; empty list is a dash', () => {
-  assert.equal(topLine([{ label: 'A', count: 5 }, { label: 'B', count: 2 }]), 'A (5), B (2)')
-  assert.equal(topLine([]), '—')
-  assert.equal(topLine([{ code: 'x', count: 1 }]), 'x (1)')
+test('countLine: how often, how it ended and where most, in one sentence', () => {
+  const kho = { code: 'kho', label: 'Phòng Kho', count: 8 }, hc = { code: 'hc', label: 'Phòng Hành chính', count: 3 }
+  assert.equal(countLine({ count: 11, requests: 11, tuChoi: 7, boSung: 4, units: [kho, hc] }), '11 lần trong 12 tháng (7 lần từ chối, 4 lần yêu cầu bổ sung), nhiều nhất ở Phòng Kho.')
+  assert.equal(countLine({ count: 3, requests: 3, tuChoi: 3, boSung: 0, units: [hc] }), '3 lần trong 12 tháng, đều là từ chối, đều ở Phòng Hành chính.')
+  assert.equal(countLine({ count: 5, requests: 5, tuChoi: 0, boSung: 5, units: [hc] }), '5 lần trong 12 tháng, đều là yêu cầu bổ sung, nhiều nhất ở Phòng Hành chính.', 'two came from no unit')
+  assert.equal(countLine({ count: 3, requests: 3, tuChoi: 0, boSung: 3, units: [] }), '3 lần trong 12 tháng, đều là yêu cầu bổ sung.')
 })
 
 test('evidenceLine: matched/hits from the proposal', () => {
   assert.equal(evidenceLine({ hits: 9, matched: 11 }), '9 trong 11 đề nghị như vậy trong 12 tháng đã bị trả về vì lý do này')
 })
 
-test('ruleState: applied rule, hidden, or shown', () => {
-  assert.equal(ruleState({ rule: { text: 't', version: 4 }, hidden: false }).text, 'Đã thành luật (phiên bản 4)')
-  assert.equal(ruleState({ rule: null, hidden: true }).text, 'Đã ẩn')
-  assert.equal(ruleState({ rule: null, hidden: false }).text, 'Người gửi thấy')
+test('ruleState: applied rule, hidden, or nothing to say', () => {
+  assert.equal(ruleState({ rule: { text: 't', version: 4 }, hidden: false })!.text, 'Đã có quy tắc từ bản 4')
+  assert.equal(ruleState({ rule: null, hidden: true })!.text, 'Không nhắc người gửi')
+  assert.equal(ruleState({ rule: null, hidden: false }), null)
 })
 
 test('matchingWarnings: category match or no categories, at most 3, order kept', () => {

@@ -69,7 +69,8 @@ test('anyone but ban-giam-doc and quan-tri-quy-trinh gets 403 on every route', a
 })
 
 test('the wall screen: per application what runs and ended today, today\'s counts and events, only of what an administrator manages', async (t) => {
-  const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const now = Date.now() // read once: two cases of the same minute stay in their order
+  const at = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
   const today = (fn: string): unknown => {
     if (fn.startsWith('/data/hop_den?')) return [{ at: at(2), quy_trinh: 'mua-sam', quyet_dinh: 'duyet', step: 'Trưởng phòng duyệt' }, { at: at(9), quy_trinh: 'cong-tac', quyet_dinh: 'tu-choi', step: 'Duyệt' }]
     return undefined

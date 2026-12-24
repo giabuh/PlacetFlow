@@ -20,10 +20,14 @@ import { shownVariables, type ShownReader } from '../workspaces/shown.ts'
 import type { ApprovalTrailRow, FlowablePage, SourceRegistry } from '../workflow/types.ts'
 import type { FlowableHistoricInstance, FlowableTask } from '../requests/types.ts'
 import { summarize, lineageOf, LINEAGE_ITEMS, chooseView, periodBounds, DAYS } from './overview.ts'
-import { operationsBoard } from './operations.ts'
+import { boardColumns, byWait, operationsBoard, standing } from './operations.ts'
 import { fixedReviewGroups } from './watch.ts'
 import { definitionsInUse, managersFrom } from '../studio/generic-active.ts'
 import { vnd } from '../ekg/format.ts'
+import { LEADERS, overdueKey } from '../ekg/ban-tin.ts'
+import { levelUpOf } from '../requests/level-up.ts'
+import { recordedName, staffNames } from '../requests/people.ts'
+import { byTag, dataObjects, NS } from '../workflow/bpmn.ts'
 import type {
   AnalyzableProcess,
   BoardInstance,
@@ -41,6 +45,8 @@ import type {
   OverviewQuotaRow,
   OverviewResponse,
   OverviewTask,
+  ProgressResponse,
+  ProgressRow,
   WatchableProcess,
 } from './types.ts'
 
@@ -50,6 +56,7 @@ const QUERY_LIMIT = 1000
 // Document ids per PostgREST id=in.(…) read: 100 UUIDs keep the URL near 4 KB.
 const ID_CHUNK = 100
 const ID_READS = 4
+const PROGRESS_PAGE = 50
 
 type InsightRoutesCtx = {
   gw: typeof platformGw
@@ -70,23 +77,94 @@ app.get('/api/insights/processes', async (req): Promise<OperationsProcessRespons
 
 app.get('/api/operations', async (req): Promise<OperationsProcessResponse> => (await watchable(await bffToken(), req.user.roles)).map(({ key, name }) => ({ key, name })))
 
+// What a reader sees of these cases: whoever manages the process all of it, anyone else what the steps of their groups or their own part may read.
+const seenBy = (user: AuthUser, managers: string[]) => async (h: BoardInstance) => manages(user.roles, managers) ? null
+  : shown.forPerson(h.processDefinitionId!, { username: user.username, roles: user.roles, vars: varsOf(h.variables) })
+const openOf = (svc: string, key: string) => Promise.all([
+  gw<FlowablePage<BoardInstance>>(svc, '/workflow/query/historic-process-instances',
+    { method: 'POST', body: { processDefinitionKey: key, finished: false, includeProcessVariables: true, size: QUERY_LIMIT } }),
+  gw<FlowablePage<BoardTask>>(svc, '/workflow/query/tasks', { method: 'POST', body: { processDefinitionKey: key, size: QUERY_LIMIT } }),
+])
+const cut = (...pages: FlowablePage<unknown>[]): boolean => pages.some((p) => (p.total ?? 0) > QUERY_LIMIT)
+
+// The groups a step waits for: named in its definition, or read from the case where a value names them and the viewer may read it.
+const DATA_GROUP = /^\$\{(\w+)\}$/
+function groupsOf(doc: Document, step: string, vars: Record<string, unknown>, canRead: (id: string) => boolean): string[] {
+  const task = byTag(doc, NS.bpmn, 'userTask').find((x) => x.getAttribute('id') === step)
+  return (task?.getAttributeNS(NS.flowable, 'candidateGroups') ?? '').split(',').map((g) => g.trim())
+    .map((g) => { const from = DATA_GROUP.exec(g)?.[1]; return from ? canRead(from) ? String(vars[from] ?? '') : '' : g }).filter((g) => /^[a-z0-9.-]+$/.test(g))
+}
+
+// Every open request of the processes the viewer watches (watchable, as the board), the longest wait first, fifty at a time.
+// loc narrows it: qua-han, nguoi-gui (waits for its sender). The counts are those of the process and step asked for.
+app.get('/api/progress', async (req): Promise<ProgressResponse> => {
+  const query = req.query as Record<string, unknown>
+  const asked = (name: string): string => { const v = query[name] ?? ''; if (typeof v !== 'string' || v.length > 200) throw new HttpError(400, `Tham số ${name} không hợp lệ`); return v }
+  const [key, step, only, at] = [asked('quyTrinh'), asked('buoc'), asked('loc'), asked('trang') || '1']
+  if (!['', 'qua-han', 'nguoi-gui'].includes(only)) throw new HttpError(400, 'Tham số loc không hợp lệ')
+  if (!/^[1-9]\d{0,4}$/.test(at)) throw new HttpError(400, 'Tham số trang không hợp lệ')
+  const { user } = req
+  const svc = await bffToken()
+  const watched = await watchable(svc, user.roles)
+  if (key && !watched.some((p) => p.key === key)) throw new HttpError(403, `Bạn không theo dõi ${await w('quyTrinh')} này`)
+  const now = Date.now()
+  let limited = false
+  const found = (await Promise.all(watched.filter((p) => !key || p.key === key).map(async (p) => {
+    const [hist, tasks] = await openOf(svc, p.key)
+    if (cut(hist, tasks)) limited = true
+    const supplement = new Set(boardColumns(flowGraph(p.doc)).filter((c) => c.kind === 'supplement').map((c) => c.id))
+    return standing({ instances: hist.data, tasks: tasks.data, now }).map((s) => {
+      const vars = varsOf(s.instance.variables)
+      const back = !!s.task && (supplement.has(s.task.taskDefinitionKey) || (!!s.task.assignee && s.task.assignee === vars.initiator))
+      return { ...s, p, vars, startTime: s.instance.startTime ?? null, waitsFor: !s.task ? 'system' as const : back ? 'sender' as const : 'group' as const }
+    })
+  }))).flat().filter((s) => !step || s.task?.taskDefinitionKey === step).sort(byWait)
+  const kept = found.filter((s) => (only === 'qua-han' ? s.late : only === 'nguoi-gui' ? s.waitsFor === 'sender' : true))
+  const page = Math.min(Number(at), Math.max(1, Math.ceil(kept.length / PROGRESS_PAGE)))
+  const part = kept.slice((page - 1) * PROGRESS_PAGE, page * PROGRESS_PAGE)
+  const [links, names, sources] = await Promise.all([
+    // The list is told without addresses rather than not at all.
+    app.caseLinks(user, part.map((s) => s.instance.id)).catch((err: unknown) => { req.log.warn({ err }, 'addresses of the open requests unavailable'); return null }),
+    staffNames(gw, svc, part.map((s) => s.vars.initiator)),
+    labelledSources(svc).catch(() => ({}) as SourceRegistry),
+  ])
+  const docs = new Map<string, Promise<Document | null>>()
+  const docOf = (id: string) => { if (!docs.has(id)) docs.set(id, definitionXml(svc, id).catch(() => null)); return docs.get(id)! }
+  const rows = await Promise.all(part.map(async ({ instance, task, vars, p, hours, late, startTime, waitsFor }): Promise<ProgressRow> => {
+    const [seen, doc] = await Promise.all([seenBy(user, p.managers)(instance), instance.processDefinitionId ? docOf(instance.processDefinitionId) : p.doc])
+    const canRead = seen ? seen.canRead : () => true
+    const mine = !!task && !!links?.tasks.has(task.id)
+    const raised = task && levelUpOf(vars, task)
+    const initiator = (vars.initiator as string | null) ?? null
+    return { id: instance.id, processKey: p.key, process: p.name, title: ((seen ? seen.title(vars.title, instance.id) : vars.title) as string | null) ?? null,
+      initiator, initiatorName: names.get(initiator ?? '') ?? (doc ? recordedName(dataObjects(doc), vars, sources, canRead) : null),
+      step: task?.name ?? null, waitsFor, holders: waitsFor !== 'group' ? [] : raised ? raised.to ? [raised.to] : [] : doc ? groupsOf(doc, task!.taskDefinitionKey, vars, canRead) : [],
+      startTime, since: task?.createTime ?? null, hours, overdue: late,
+      taskId: mine && (waitsFor === 'sender' || initiator !== user.username) ? task!.id : null, href: links?.cases.get(instance.id) ?? null,
+      // As the bulletin (ekg/ban-tin.ts): the leadership reminds whoever holds a late step that waits for a group. One's own work is done, not reminded.
+      remind: app.chat && user.roles.includes(LEADERS) && late && !mine && !task!.assignee && !task!.category && task!.processDefinitionId
+        ? overdueKey({ processDefinitionId: task!.processDefinitionId, taskDefinitionKey: task!.taskDefinitionKey }) : null }
+  }))
+  return { processes: watched.map(({ key: k, name }) => ({ key: k, name })).sort((a, b) => a.name.localeCompare(b.name, 'vi')),
+    counts: { open: found.length, overdue: found.filter((s) => s.late).length, sender: found.filter((s) => s.waitsFor === 'sender').length },
+    step: step ? found.find((s) => s.task)?.task!.name ?? step : null, rows, total: kept.length, page, size: PROGRESS_PAGE, limited }
+})
+
 app.get('/api/operations/:key', async (req): Promise<OperationsBoardResponse> => {
   const svc = await bffToken()
   const p = (await watchable(svc, req.user.roles)).find((x) => x.key === (req.params as { key: string }).key)
   if (!p) throw new HttpError(403, `Bạn không theo dõi ${await w('quyTrinh')} này`)
-  const [hist, tasks] = await Promise.all([
-    gw<FlowablePage<BoardInstance>>(svc, '/workflow/query/historic-process-instances',
-      { method: 'POST', body: { processDefinitionKey: p.key, finished: false, includeProcessVariables: true, size: QUERY_LIMIT } }),
-    gw<FlowablePage<BoardTask>>(svc, '/workflow/query/tasks', { method: 'POST', body: { processDefinitionKey: p.key, size: QUERY_LIMIT } }),
-  ])
-  // Whoever manages the process sees all of a case; anyone else what the steps of their groups or their own part may read.
-  const { username, roles } = req.user
-  const seen = manages(roles, p.managers) ? hist.data : await Promise.all(hist.data.map(async (h) => ({ ...h,
-    variables: shownVariables(await shown.forPerson(h.processDefinitionId!, { username, roles, vars: varsOf(h.variables) }), h.id, h.variables) })))
+  const [hist, tasks] = await openOf(svc, p.key)
+  const { username } = req.user, read = seenBy(req.user, p.managers)
+  const seen = await Promise.all(hist.data.map(async (h) => { const may = await read(h); return may ? { ...h, variables: shownVariables(may, h.id, h.variables) } : h }))
   // The assistant's opinion of a case never reaches its sender.
   const instances = seen.map((h) => (varsOf(h.variables).initiator === username ? { ...h, variables: h.variables?.filter((x) => x.name !== 'aiVerdict') } : h))
-  const limited = (hist.total ?? 0) > QUERY_LIMIT || (tasks.total ?? 0) > QUERY_LIMIT
-  return { key: p.key, name: p.name, limited, ...operationsBoard({ graph: flowGraph(p.doc), instances, tasks: tasks.data, now: Date.now() }) }
+  const board = operationsBoard({ graph: flowGraph(p.doc), instances, tasks: tasks.data, now: Date.now() })
+  const [links, names] = await Promise.all([
+    app.caseLinks(req.user, instances.map((h) => h.id)).catch((err: unknown) => { req.log.warn({ err }, 'addresses of the board unavailable'); return null }),
+    staffNames(gw, svc, instances.map((h) => varsOf(h.variables).initiator)),
+  ])
+  return { key: p.key, name: p.name, limited: cut(hist, tasks), ...board, columns: board.columns.map((c) => ({ ...c, cases: c.cases.map((x) => ({ ...x, initiatorName: names.get(x.initiator ?? '') ?? null, href: links?.cases.get(x.id) ?? null })) })) }
 })
 
 // Overview by role (spec §5.3, §9.2, §9.3): the BFF reads the history, open tasks and documents of the user's scope

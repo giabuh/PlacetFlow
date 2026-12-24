@@ -12,6 +12,11 @@ export const ghiQuay = (kho: Storage | null, ten: string): string => {
 }
 
 export const tongCho = (hang: HangCho): number => hang.nhom.reduce((n, g) => n + g.cho, 0)
+// How long somebody has waited, as the person at the counter would say it.
+export function daCho(taoLuc: string, now = Date.now()): string {
+  const phut = Math.floor((now - Date.parse(taoLuc)) / 60_000)
+  return !Number.isFinite(phut) ? '' : phut < 1 ? 'vừa tới' : phut < 60 ? `chờ ${phut} phút` : `chờ ${Math.floor(phut / 60)} giờ ${phut % 60 ? `${phut % 60} phút` : ''}`.trim()
+}
 // Whether the user gets the page at all: a line to call from, or a number they are serving.
 export const coHang = (hang: HangCho | null): boolean => !!hang && (hang.nhom.length > 0 || hang.dangGoi !== null)
 // "Không đến" closes a citizen's number for good: only after one repeat call, and only where there is a number.

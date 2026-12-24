@@ -16,10 +16,15 @@ import { managersOf } from '../workflow/definitions.ts'
 import { managersFrom } from '../studio/generic-active.ts'
 import { expenseConfig } from './expense.ts'
 import { addDays, vnToday } from './dates.ts'
-import { lessonsOf, warningsOf, dmnText, ruleInDmn, hasVariant, writeKhoa, KHOA_MAX } from './bai-hoc.ts'
+import { lessonsOf, warningsOf, dmnText, ruleInDmn, hasVariant, requestsOf, writeKhoa, KHOA_MAX } from './bai-hoc.ts'
+import { KEY } from './concepts.ts'
+import { varsOf } from '../requests/instances.ts'
+import type { FlowableHistoricInstance } from '../requests/types.ts'
+import { endWord } from '../workflow/progress.ts'
 import type {
   BaiHocCanhBaoResponse,
   BaiHocDeXuatResponse,
+  BaiHocHoSoResponse,
   BaiHocListResponse,
   BaiHocMutationResponse,
   Lesson,
@@ -34,6 +39,7 @@ const BAD = 'Thiếu hoặc sai thông tin'
 const NO_LESSON = 'Không tìm thấy bài học này'
 const NO_RULE = 'Phiên bản đang chạy chưa có luật này'
 const DOWN = 'Chưa đọc được bài học, hãy thử lại sau'
+const HO_SO_MAX = 50
 const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max
 
 type StartFormProp = {
@@ -46,7 +52,7 @@ type StartFormProp = {
 }
 
 export function baiHocRoutes(app: FastifyInstance, ctx: Ctx): void {
-const { gw, bffToken, definitionXml, startForm, startableDefinition, requireLatest, analyzable, w, deXuatBaiHoc } = ctx
+const { gw, bffToken, definitionXml, startForm, startableDefinition, requireLatest, analyzable, w, deXuatBaiHoc, shown } = ctx
 
 // The processes whose lessons the user reads (Vướng mắc): the ones a process administrator manages, which they may also
 // act on (`quanTri`), and the ones whose fixed review group the user holds, read only.
@@ -115,6 +121,33 @@ app.get('/api/bai-hoc', async (req: FastifyRequest): Promise<BaiHocListResponse>
     if (!def) return { processes, quyTrinh: null, quanTri: false, fields: null, reasonsTable: false, items: [] }
     const { config, fields, items } = await read(svc, def)
     return { processes, quyTrinh: def.key, quanTri: acts.has(def.key), fields, reasonsTable: Boolean(config.screeningRule), items }
+  })
+})
+
+// The cases behind a reason. Whoever reads the reason gets the ones that are theirs to open (caseLinks) and how many there are in all.
+app.get('/api/bai-hoc/ho-so', async (req: FastifyRequest): Promise<BaiHocHoSoResponse> => {
+  const { quyTrinh, ma } = req.query as { quyTrinh?: unknown; ma?: unknown } ?? {}
+  if (!isText(quyTrinh, 200) || !isText(ma, KHOA_MAX)) throw new HttpError(400, BAD)
+  return orDown(DOWN, async () => {
+    const svc = await bffToken()
+    const { defs, acts } = await readable(svc, req.user)
+    const def = defs.find((d) => d.key === quyTrinh)
+    if (!def) throw new HttpError(404, `Không tìm thấy ${await w('quyTrinh')} này`)
+    const lesson = (await read(svc, def)).items.find((l) => hasVariant(l, ma))
+    if (!lesson) throw new HttpError(404, NO_LESSON)
+    const prefix = KEY.request('')
+    const ids = requestsOf(lesson).filter((k) => k.startsWith(prefix)).slice(0, HO_SO_MAX).map((k) => k.slice(prefix.length))
+    const { cases } = await app.caseLinks(req.user, ids)
+    const wanted = ids.filter((id) => cases.has(id))
+    if (!wanted.length) return { total: lesson.requests, rows: [] }
+    const { data } = await gw(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: { processInstanceIds: wanted, includeProcessVariables: true, size: wanted.length } }) as { data: FlowableHistoricInstance[] }
+    const byId = new Map(data.map((h) => [h.id, h]))
+    const rows = await Promise.all(wanted.flatMap((id) => byId.get(id) ?? []).map(async (h) => {
+      const vars = varsOf(h.variables)
+      const title = acts.has(def.key) ? vars.title : (await shown.forPerson(h.processDefinitionId, { username: req.user.username, roles: req.user.roles, vars })).title(vars.title, h.id!)
+      return { id: h.id!, title: (title as string | null) ?? null, at: h.startTime ?? null, state: h.endTime ? endWord(h.endActivityId, vars, h.deleteReason) : 'Đang xử lý', href: cases.get(h.id!)! }
+    }))
+    return { total: lesson.requests, rows }
   })
 })
 

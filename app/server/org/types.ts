@@ -177,8 +177,10 @@ export type UserEnabledConflictResponse = {
   openTasksMore: boolean
 }
 
-export type OkResponse = {
+// `password` only when the server made it: shown once.
+export type PasswordResponse = {
   ok: true
+  password?: string
 }
 
 export type WarnLogger = {

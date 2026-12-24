@@ -1,200 +1,143 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Operations board (K15, #/van-hanh): Kanban columns of open cases per application, in its own words. A count opens the list behind it. -->
+<!-- "Theo dõi tiến độ" (#/van-hanh): what is stuck, and with whom. One list over every process the viewer watches, the longest wait first
+     (GET /api/progress); the figures above it are its filters. One process can also be seen as columns (OperationsBoard.vue). -->
 <script setup lang="ts">
-import { ref, computed, inject, watch, onMounted, nextTick, type PropType } from 'vue'
-import type { AnalyzableProcess, OperationsBoardResponse, OperationsProcessResponse } from '../../../../server/insights/types.ts'
+import { computed, inject, nextTick, onMounted, reactive, ref, watch, type PropType } from 'vue'
+import type { ProgressResponse, ProgressRow } from '../../../../server/insights/types.ts'
 import type { ThayDoiDuongDiResponse } from '../../../../server/ekg/types.ts'
-import { showTarget } from '../../core/target.ts'
-import { api } from '../../core/api.ts'
+import { api, type ApiOptions } from '../../core/api.ts'
 import type { ApiError } from '../../core/api-error.ts'
+import { dateTime } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
-import { appOf, listBehind, nounOf, OPEN, type AppRef } from './app-lists.ts'
-import { t } from '../../core/terms.ts'
-import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
-import type { WorkItem } from '../requests/inbox.ts'
-import { card } from '../../ui/classes.ts'
-import { verdictLabel, toneOf } from '../../ui/status.ts'
-import { waitText, overdueDays, overdueText, pickProcessKey } from './operations-view.ts'
+import { NAVIGATE, RELOAD, ROUTE, RUN } from '../../core/run.ts'
+import { t, T } from '../../core/terms.ts'
+import type { RoleCatalogItem } from '../../layout/nav.ts'
+import type { NhacFeedback } from '../ekg/nhac.ts'
+import NhacDialog, { type NhacItem } from '../ekg/NhacDialog.vue'
+import { waited } from '../requests/inbox.ts'
+import { appOf, nounOf, type AppRef } from './app-lists.ts'
+import OperationsBoard from './OperationsBoard.vue'
+import { hrefOf, progressPath, readView, standing, viewQuery, type ProgressFilter, type ProgressView } from './operations-view.ts'
 import UiAlert from '../../ui/UiAlert.vue'
-import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
-import UiSelect from '../../ui/UiSelect.vue'
+import UiEmpty from '../../ui/UiEmpty.vue'
+import UiFilterTabs from '../../ui/UiFilterTabs.vue'
+import UiPager from '../../ui/UiPager.vue'
 import UiPanel from '../../ui/UiPanel.vue'
-import DuongDi from '../thay-doi/DuongDi.vue'
+import UiRow from '../../ui/UiRow.vue'
+import UiSelect from '../../ui/UiSelect.vue'
 
-// leader: leaders and process admins also see Đường đi thực tế (GET /api/thay-doi/:key/duong-di answers only them).
-// paths: a loaded answer to show first (the render tests feed it).
-type CallApi = <T = unknown>(path: string) => Promise<T>
-const props = defineProps({ apps: Array as PropType<AppRef[]>, callApi: { type: Function as PropType<CallApi>, default: api }, tasks: Array as PropType<WorkItem[]>, busy: String, leader: Boolean, paths: Object as PropType<ThayDoiDuongDiResponse | null> })
+// leader: leaders and process admins also see Đường đi thực tế, beside the columns. paths: a loaded answer to show first (the tests feed it).
+type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
+const props = defineProps({ apps: Array as PropType<AppRef[]>, roles: { type: Array as PropType<RoleCatalogItem[] | null>, default: null }, callApi: { type: Function as PropType<CallApi>, default: api }, busy: String, leader: Boolean, paths: Object as PropType<ThayDoiDuongDiResponse | null> })
 const run = inject(RUN)!
 const navigate = inject(NAVIGATE)!
 const route = inject(ROUTE)!
 
-const processes = ref<AnalyzableProcess[]>([])
-const loadedList = ref(false)
-const board = ref<OperationsBoardResponse | null>(null)
-const loadError = ref('')
+const view = computed(() => readView(route.value.query))
+const found = ref<ProgressResponse | null>(null)
+const failed = ref('')
+// Following one process only, that process is the one looked at.
+const only = computed(() => (found.value?.processes.length === 1 ? found.value.processes[0]!.key : ''))
+const chosen = computed(() => view.value.process || only.value)
+const columns = computed(() => route.value.query.xem === 'cot' && !!chosen.value)
+const noun = computed(() => nounOf(appOf(props.apps, chosen.value)))
+const nothingWatched = computed(() => !!found.value && !found.value.processes.length)
 
-const selectedKey = computed(() => (processes.value.length ? pickProcessKey(processes.value, route.value.query['quy-trinh']) : ''))
-
-const app = computed(() => appOf(props.apps, selectedKey.value))
-const noun = computed(() => nounOf(app.value))
-const openList = computed(() => listBehind(app.value, OPEN, board.value?.open ?? 0))
-
-const assigned = computed(() => props.tasks?.filter(row => row.processKey === selectedKey.value) ?? [])
-const waiting = computed(() => assigned.value.length)
-const openAssigned = (viec?: string) => viec ? navigate('task', { id: viec }, { tu: 'operations', 'quy-trinh': selectedKey.value }) : navigate('tasks', {}, { 'quy-trinh': selectedKey.value })
-
-// Đường đi thực tế of the selected process's latest version, opened on demand; another process closes it.
-const paths = ref<ThayDoiDuongDiResponse | null>(props.paths ?? null)
-const showPaths = () => run('Đang tải…', async () => {
-  const key = selectedKey.value
-  const found = await props.callApi<ThayDoiDuongDiResponse>(`/thay-doi/${encodeURIComponent(key)}/duong-di`)
-  if (key === selectedKey.value) paths.value = found
-})
-
-async function fetchBoard(key: string) {
-  board.value = null
-  paths.value = null
-  if (!key) return
-  board.value = await props.callApi<OperationsBoardResponse>(`/operations/${encodeURIComponent(key)}`)
-  // A bulletin card about a step opens here with ?buoc=<step>: the page lands on that column once.
-  const step = route.value.query.buoc
-  if (step && !landed) { landed = true; await nextTick(); showTarget(`buoc-${step}`) }
-}
-let landed = false
-
-const loadAll = () => run('Đang tải…', async () => {
-  loadError.value = ''
+let asked = 0
+const load = () => run('Đang tải…', async () => {
+  const mine = ++asked
   try {
-    const list = await props.callApi<OperationsProcessResponse>('/operations').catch((e: ApiError) => {
-      // Not allowed to follow any is the same as following none.
-      if ([403, 404].includes(e.status)) return []
-      throw e
-    })
-    processes.value = Array.isArray(list) ? list : []
-    loadedList.value = true
-    await fetchBoard(pickProcessKey(processes.value, route.value.query['quy-trinh']))
+    const answer = await props.callApi<ProgressResponse>(progressPath(view.value))
+    if (mine !== asked) return
+    found.value = answer
+    failed.value = ''
   } catch (e) {
-    loadError.value = (e as Error)?.message || 'Không tải được dữ liệu'
+    if (mine !== asked) return
+    found.value = null
+    failed.value = (e as ApiError).message || 'Không tải được dữ liệu'
   }
 })
+onMounted(load)
+watch(inject(RELOAD)!, load)
+watch(() => progressPath(view.value), load)
 
-const loadSelected = (key: string) => run('Đang tải…', async () => {
-  loadError.value = ''
-  try {
-    await fetchBoard(key)
-  } catch (e) {
-    loadError.value = (e as Error)?.message || 'Không tải được dữ liệu'
-  }
+const go = (change: Partial<ProgressView>, more = {}) => navigate('operations', {}, { ...viewQuery({ ...view.value, page: 1, ...change }), ...more })
+const chips = computed(() => {
+  const n = found.value?.counts
+  return [{ id: '' as const, label: 'Đang xử lý', count: n?.open }, { id: 'qua-han' as const, label: 'Quá hạn', count: n?.overdue }, { id: 'nguoi-gui' as const, label: `Chờ ${t('nguoiGui')}`, count: n?.sender }] satisfies { id: ProgressFilter; label: string; count?: number }[]
 })
+const chip = computed({ get: () => view.value.only, set: (id: ProgressFilter) => go({ only: id }) })
+const options = computed(() => [{ value: '', label: `Mọi ${t('quyTrinh')}` }, ...(found.value?.processes ?? []).map((p) => ({ value: p.key, label: p.name || p.key }))])
+const pages = computed(() => (found.value ? Math.max(1, Math.ceil(found.value.total / found.value.size)) : 1))
+const note = computed(() => { const f = found.value!, from = (f.page - 1) * f.size; return `${from + 1}–${from + f.rows.length} trong ${f.total} ${noun.value}` })
 
-function onSelect(key: string) {
-  navigate('operations', {}, { 'quy-trinh': key })
-  loadSelected(key)
+const facts = (r: ProgressRow) => [!chosen.value && r.process, (r.initiatorName || r.initiator) && `${r.initiatorName || r.initiator} gửi`].filter(Boolean).join(' · ')
+const EMPTY: Record<ProgressFilter, () => string> = { '': () => `Không có ${noun.value} nào đang xử lý.`, 'qua-han': () => `Không có ${noun.value} nào quá hạn.`, 'nguoi-gui': () => `Không có ${noun.value} nào chờ ${t('nguoiGui')}.` }
+
+// A reminder goes to whoever holds the step, for all its late cases at once: the row that was pressed says what was done, the others of the step only that it was.
+const reminding = ref<(NhacItem & { row: string }) | null>(null)
+const reminded = reactive<Record<string, NhacFeedback & { row: string }>>({})
+const remind = (r: ProgressRow) => { reminding.value = { key: r.remind!, row: r.id, step: r.step!, process: r.process } }
+async function onReminded(said: NhacFeedback) {
+  const { key, row } = reminding.value!
+  reminded[key] = { ...said, row }
+  reminding.value = null
+  // The button that opened the dialog is gone.
+  await nextTick()
+  globalThis.document?.getElementById?.(`da-nhac-${row}`)?.focus()
 }
-
-function retry() {
-  if (!loadedList.value) loadAll()
-  else loadSelected(selectedKey.value)
-}
-
-onMounted(loadAll)
-watch(inject(RELOAD)!, loadAll)
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
-    <div v-if="processes.length" class="flex flex-wrap items-end gap-3">
-      <p v-if="board && board.open" role="status" class="mr-auto min-w-0 text-small text-slate wrap-anywhere">
-        <component :is="openList ? 'a' : 'span'" :id="openList ? 'so-dang-mo' : undefined" :href="openList ?? undefined" :class="openList && 'font-semibold text-blue-deep hover:underline'">{{ board.open }} {{ noun }} đang mở</component><span> · </span>
-        <span :class="board.overdue > 0 ? 'font-semibold text-red-deep' : 'text-fog'">
-          {{ board.overdue }} {{ noun }} chờ quá {{ overdueDays(board.overdueHours) }} ngày
-        </span>
-      </p>
-      <span v-else class="mr-auto"></span>
-      <div class="flex w-full flex-col gap-1.5 sm:w-72">
-        <label for="operations-process" class="text-small font-medium wrap-anywhere">Ứng dụng</label>
-        <UiSelect id="operations-process" :model-value="selectedKey" :options="processes.map((p) => ({ value: p.key, label: p.name }))" :disabled="!!busy"
-          @update:model-value="onSelect" />
-      </div>
-      <UiButton v-if="waiting && selectedKey" variant="primary" :disabled="!!busy" @click="openAssigned()">Xử lý {{ waiting }} việc của tôi</UiButton>
-      <UiButton v-if="leader && selectedKey && !paths" variant="secondary" :disabled="!!busy" @click="showPaths">Đường đi thực tế</UiButton>
-    </div>
+    <UiAlert v-if="failed" tone="error">
+      <p>Chưa tải được tiến độ: {{ failed }}</p>
+      <template #action><UiButton v-if="view.process" size="sm" @click="navigate('operations')">Xem mọi {{ t('quyTrinh') }}</UiButton><UiButton size="sm" :disabled="!!busy" @click="load">Thử lại</UiButton></template>
+    </UiAlert>
 
-    <UiPanel v-if="paths" title="Đường đi thực tế" :description="`So lối thiết kế của phiên bản đang chạy với lối các ${noun} đã đi.`">
-      <template #actions><UiButton variant="quiet" @click="paths = null">Đóng</UiButton></template>
-      <DuongDi :paths="paths" />
+    <UiPanel v-else-if="nothingWatched" flush>
+      <UiEmpty :title="`Bạn chưa theo dõi ${t('quyTrinh')} nào.`" :text="`Trang này cho ${t('nguoiDuyet')} và người quản lý thấy ${t('hoSo')} đang ở bước nào, ai đang giữ.`">
+        <template #action><UiButton :href="routeOf('tasks')">Mở việc đang chờ bạn</UiButton></template>
+      </UiEmpty>
     </UiPanel>
 
-    <div v-if="loadError" class="flex flex-col items-start gap-3">
-      <UiAlert tone="error" class="w-full">{{ loadError }}</UiAlert>
-      <UiButton :disabled="!!busy" @click="retry">Thử lại</UiButton>
-    </div>
-
-    <div v-else-if="loadedList && !processes.length" class="flex flex-col items-start gap-3 rounded-card border border-ash bg-canvas p-5 text-body">
-      <p class="text-steel wrap-anywhere">Bạn chưa theo dõi ứng dụng nào. Trang này cho {{ t('nguoiDuyet') }} và quản trị viên thấy {{ t('hoSo') }} đang ở bước nào.</p>
-      <a :href="routeOf('tasks')" class="font-semibold text-blue-deep hover:underline">Mở việc đang chờ bạn</a>
-    </div>
-
-    <div v-else-if="!board && busy" class="flex flex-col gap-4 lg:flex-row lg:items-start" aria-label="Đang tải">
-      <div v-for="n in 3" :key="n" class="flex flex-col gap-3 rounded-card border border-ash bg-paper-soft p-4 lg:w-72 lg:shrink-0">
-        <div class="h-4 w-36 rounded-input bg-paper"></div>
-        <div class="h-20 p-3.5" :class="card"></div>
-        <div class="h-20 p-3.5" :class="card"></div>
+    <template v-else>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <UiFilterTabs v-if="!columns" id="loc" v-model="chip" :items="chips" label="Lọc theo tình trạng" class="max-w-full" />
+        <UiButton v-if="view.step && !columns" id="bo-buoc" size="sm" icon="x" wrap :aria-label="`Bỏ lọc bước ${found?.step ?? view.step}`" @click="go({ step: '' })">Bước: {{ found?.step ?? view.step }}</UiButton>
+        <div class="ml-auto flex flex-wrap items-center gap-3 max-sm:w-full">
+          <UiSelect v-if="(found?.processes.length ?? 0) > 1" id="operations-process" class="w-full sm:w-72" :aria-label="T('quyTrinh')" :model-value="view.process" :options="options" @update:model-value="(v) => go({ process: v, step: '' }, columns && v ? { xem: 'cot' } : {})" />
+          <UiButton v-if="columns" id="xem-danh-sach" icon="list" @click="go({})">Xem dạng danh sách</UiButton>
+          <UiButton v-else-if="chosen" id="xem-cot" icon="columns-3" @click="go({ process: chosen }, { xem: 'cot' })">Xem dạng cột</UiButton>
+        </div>
       </div>
-    </div>
 
-    <template v-else-if="board">
-      <UiAlert v-if="board.limited">Chỉ hiện 1000 {{ noun }} đầu tiên.</UiAlert>
-
-      <UiPanel v-if="!board.open && !route.query.buoc && waiting" title="Cần bạn xử lý" flush>
-        <ul class="divide-y divide-ash">
-          <li v-for="row in assigned.slice(0, 5)" :key="row.id">
-            <button type="button" :disabled="!!busy" class="flex w-full cursor-pointer items-center justify-between gap-4 px-4 py-3 text-left text-body hover:bg-paper" @click="openAssigned(row.id)">
-              <span class="min-w-0 wrap-anywhere"><strong class="block font-semibold">{{ row.title || row.name }}</strong>
-                <span v-if="row.title && row.name !== row.title" class="text-small text-steel">{{ row.name }}</span>
-              </span>
-              <span class="shrink-0 font-semibold text-blue-deep">Xử lý</span>
-            </button>
-          </li>
-        </ul>
-      </UiPanel>
-      <p v-else-if="!board.open && !route.query.buoc" role="status" class="rounded-card border border-ash bg-canvas p-5 text-body text-steel">Hiện không có {{ noun }} nào đang xử lý.</p>
-      <div v-else-if="board.open || route.query.buoc" tabindex="0" role="region" :aria-label="`Các bước của ${board.name}`" class="flex flex-col gap-4 lg:flex-row lg:items-start lg:overflow-x-auto lg:pb-2">
-        <section v-for="col in board.columns" :id="`buoc-${col.id}`" :key="col.id" :aria-labelledby="`col-${col.id}`"
-          class="flex min-w-0 flex-col gap-3 rounded-card border p-4 lg:w-72 lg:shrink-0"
-          :class="col.id === 'auto' ? 'border-ash border-dashed bg-paper' : 'border-ash bg-paper-soft'">
-          <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-              <h2 :id="`col-${col.id}`" class="font-display text-body font-bold text-charcoal wrap-anywhere">{{ col.name }}</h2>
-              <p v-if="col.kind === 'supplement'" class="text-micro font-medium text-amber">chờ {{ t('nguoiGui') }}</p>
-              <p v-else-if="col.id === 'auto'" class="text-micro text-fog">tự động</p>
-            </div>
-            <a v-if="listBehind(app, col.id, col.cases.length)" :id="`so-buoc-${col.id}`" :href="listBehind(app, col.id, col.cases.length)!" :aria-label="`${col.cases.length} ${noun} ở bước ${col.name}: mở danh sách`" class="shrink-0 rounded-pill hover:underline">
-              <UiBadge :tone="col.kind === 'supplement' ? 'wait' : col.id === 'auto' ? 'system' : 'current'">{{ col.cases.length }}</UiBadge>
-            </a>
-            <UiBadge v-else :tone="col.kind === 'supplement' ? 'wait' : col.id === 'auto' ? 'system' : 'current'">{{ col.cases.length }}</UiBadge>
-          </div>
-
-          <p v-if="!col.cases.length" class="py-4 text-center text-small text-fog">Không có {{ noun }}</p>
-
-          <ul v-else class="m-0 flex list-none flex-col gap-2.5 p-0">
-            <li v-for="c in col.cases" :key="c.id"
-              class="flex flex-col gap-2 p-3.5 wrap-anywhere" :class="card">
-              <p class="font-medium text-charcoal">{{ c.title || 'Không có tiêu đề' }}</p>
-              <div class="flex flex-wrap items-center justify-between gap-2 text-micro text-fog">
-                <span v-if="c.initiator">{{ c.initiator }}</span>
-                <span v-if="waitText(c.hours)">{{ waitText(c.hours) }}</span>
-              </div>
-              <div v-if="c.overdue || c.aiVerdict" class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                <UiBadge v-if="c.aiVerdict" :tone="toneOf('verdict', c.aiVerdict)">{{ verdictLabel(c.aiVerdict, c.aiBy) }}</UiBadge>
-                <span v-if="c.overdue" class="text-micro font-semibold text-red-deep">{{ overdueText(board.overdueHours) }}</span>
-              </div>
-            </li>
+      <OperationsBoard v-if="columns" :key="chosen" :process-key="chosen" :apps="apps" :leader="leader" :busy="busy" :call-api="callApi" :paths="paths" />
+      <UiPanel v-else id="tien-do" flush>
+        <div v-if="!found" role="status" class="flex flex-col gap-3 p-4.5"><span class="sr-only">Đang tải…</span><div v-for="n in 4" :key="n" class="h-5 rounded-input bg-paper"></div></div>
+        <template v-else-if="found.rows.length">
+          <p v-if="found.limited" class="border-b border-ash px-4.5 py-2.5 text-small text-steel">Có {{ t('quyTrinh') }} đang chạy quá 1.000 {{ t('hoSo') }}, danh sách này chưa đủ.</p>
+          <ul class="divide-y divide-ash">
+            <UiRow v-for="r in found.rows" :id="`tien-do-${r.id}`" :key="r.id" :title="r.title || r.process" :href="hrefOf(r)" :meta="facts(r)">
+              <p class="mt-0.5 text-small text-steel wrap-anywhere">{{ standing(r, roles) }}</p>
+              <p v-if="r.remind && reminded[r.remind]?.row === r.id" :id="`da-nhac-${r.id}`" role="status" tabindex="-1" class="mt-1 text-small font-semibold wrap-anywhere focus:outline-none" :class="reminded[r.remind]!.tone === 'ok' ? 'text-green' : 'text-steel'">{{ reminded[r.remind]!.text }}</p>
+              <template #action>
+                <span v-if="r.remind && reminded[r.remind] && reminded[r.remind]!.row !== r.id" class="text-small text-steel">Đã nhắc</span>
+                <UiButton v-else-if="r.remind && !reminded[r.remind]" :id="`nhac-${r.id}`" size="sm" :disabled="!!busy" @click="remind(r)">Nhắc<span class="sr-only"> người đang giữ “{{ r.title || r.process }}”</span></UiButton>
+                <UiButton v-else-if="r.taskId" size="sm" :href="hrefOf(r)">Xử lý<span class="sr-only"> “{{ r.title || r.process }}”</span></UiButton>
+                <time v-if="r.since" :datetime="r.since" :title="`Đến bước này lúc ${dateTime(r.since)}`" class="text-small tabular-nums sm:w-24 sm:text-right" :class="r.overdue ? 'font-semibold text-red-deep' : 'text-fog'"><span v-if="r.overdue" class="sm:block">Quá hạn<span class="sm:hidden"> · </span></span>{{ waited(r.since) }}</time>
+              </template>
+            </UiRow>
           </ul>
-        </section>
-      </div>
+          <UiPager v-if="pages > 1" class="border-t border-ash" :model-value="found.page" :pages="pages" :note="note" :disabled="!!busy" @update:model-value="(n) => go({ page: n })" />
+        </template>
+        <UiEmpty v-else :icon="view.only ? undefined : 'circle-check'" :title="EMPTY[view.only]()">
+          <template v-if="view.only || view.step || view.process" #action><UiButton id="bo-loc" @click="navigate('operations')">Xem tất cả</UiButton></template>
+        </UiEmpty>
+      </UiPanel>
     </template>
+
+    <NhacDialog :item="reminding" :call-api="callApi" @close="reminding = null" @done="onReminded" />
   </div>
 </template>

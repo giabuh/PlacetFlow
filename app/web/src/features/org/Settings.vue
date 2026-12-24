@@ -1,98 +1,108 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The organization's name, its words and the national header. Only ban-giam-doc reaches this (App.vue, and the BFF again). -->
+<!-- The organization: its name, telephone, the national header, and what it calls things. Only ban-giam-doc reaches this (App.vue,
+     and the BFF again). -->
+<script lang="ts">
+import { shallowRef } from 'vue'
+import type { TermKey } from '../../core/terms.ts'
+
+type OrgForm = { name: string; phone: string; header: boolean; words: Record<TermKey, string> }
+// What was typed and not saved outlives a look at another page; signing out loads the app anew and it is gone.
+const draft = shallowRef<OrgForm | null>(null)
+</script>
+
 <script setup lang="ts">
-import { reactive, ref, computed, inject, onMounted, watch, type PropType } from 'vue'
+import { reactive, ref, computed, inject, nextTick, onBeforeUnmount, onMounted } from 'vue'
 import type { ConfigResponse } from '../../../../server/org/types.ts'
 import { api } from '../../core/api.ts'
-import { RUN, ROUTE } from '../../core/run.ts'
-import { DEFAULT_TERMS, config, applyConfig, capitalize, t, type PartialOrgConfig, type TermKey } from '../../core/terms.ts'
+import { RUN } from '../../core/run.ts'
+import { routeOf } from '../../core/router.ts'
+import { DEFAULT_TERMS, config, applyConfig, capitalize, t } from '../../core/terms.ts'
+import { pages } from '../../layout/nav.ts'
 import { toast } from '../../ui/toast.ts'
 import { input } from '../../ui/classes.ts'
-import UiPanel from '../../ui/UiPanel.vue'
-import UiField from '../../ui/UiField.vue'
+import UiActionBar from '../../ui/UiActionBar.vue'
+import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
-import UiDialog from '../../ui/UiDialog.vue'
-import UiTabs from '../../ui/UiTabs.vue'
-import PackInstall from './PackInstall.vue'
-import { kept } from './pack.ts'
-const props = defineProps({ busy: String, roles: { type: Array as PropType<string[]>, default: () => [] } })
-const emit = defineEmits(['installed'])
-// A pack writes what each of these roles guards; the BFF checks again.
-const PACK_ROLES = ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh']
-const canInstall = computed(() => PACK_ROLES.every((r) => props.roles.includes(r)))
-const TABS = [{ id: 'org', name: 'Tổ chức và từ ngữ' }, { id: 'pack', name: 'Cài gói ngành' }]
-const { tab } = kept
-// The template hub links to ?tab=pack.
-const route = inject(ROUTE, null)
-watch(() => route?.value.query.tab, (wanted) => { if (wanted === 'pack' && canInstall.value) tab.value = 'pack' }, { immediate: true })
+import UiField from '../../ui/UiField.vue'
+import UiPanel from '../../ui/UiPanel.vue'
+
+defineProps<{ busy?: string; setup?: boolean }>() // setup: may open the page that sets up from files
 const run = inject(RUN)!
 const keys = Object.keys(DEFAULT_TERMS) as TermKey[]
-const form = reactive({ name: '', phone: '', words: Object.fromEntries(keys.map((k) => [k, ''])) as Record<TermKey, string>, header: true })
-const restoring = ref(false)
+// Where each word is read, so that somebody sees what a change does before saving it.
+const EXAMPLE: Record<TermKey, (w: string) => string> = {
+  hoSo: (w) => `Theo dõi ${w}`, deNghi: (w) => `Tạo ${w}`, vanBan: (w) => `${capitalize(w)} đã cấp`, quyTrinh: (w) => `Quản lý ${w}`, nguoiGui: (w) => `Trả lại cho ${w}`, nguoiDuyet: (w) => `Chọn ${w}`,
+  nguoiNhan: (w) => `Tên ${w}`, donVi: (w) => `Người và ${w}`, phongBan: (w) => `Dữ liệu của các ${w}`, hopViec: (w) => capitalize(w), phieu: (w) => `Lấy ${w}`, quay: (w) => `Mời đến ${w} 3`,
+}
 // A word equal to the default shows as empty, with the default as placeholder: it has not been changed.
-function fill() {
-  form.name = config.value.orgName
-  form.phone = config.value.phone
-  for (const k of keys) form.words[k] = config.value.terms[k] === DEFAULT_TERMS[k] ? '' : config.value.terms[k]
-  form.header = config.value.printNationalHeader
+const saved = (): OrgForm => ({ name: config.value.orgName, phone: config.value.phone, header: config.value.printNationalHeader,
+  words: Object.fromEntries(keys.map((k) => [k, config.value.terms[k] === DEFAULT_TERMS[k] ? '' : config.value.terms[k]])) as OrgForm['words'] })
+const form = reactive<OrgForm>(draft.value ?? saved())
+const dirty = computed(() => JSON.stringify({ ...form }) !== JSON.stringify(saved()))
+const back = () => { Object.assign(form, saved()); error.value = missing.value = '' }
+
+const own = computed(() => keys.filter((k) => form.words[k].trim()))
+const wording = ref(keys.some((k) => form.words[k] !== saved().words[k])) // the words are open to be changed
+const plainWords = () => { for (const k of keys) form.words[k] = '' }
+
+const error = ref('')
+const missing = ref('')
+function save() {
+  missing.value = form.name.trim() ? '' : 'Nhập tên tổ chức.'
+  if (missing.value) return nextTick(() => document.getElementById('settings-name')?.focus())
+  return run('Đang lưu…', async () => {
+    error.value = ''
+    try {
+      applyConfig(await api<ConfigResponse>('/admin/config', { method: 'PUT', body: { orgName: form.name, phone: form.phone, terms: form.words, printNationalHeader: form.header } }))
+      back()
+      wording.value = false
+      toast({ title: 'Đã lưu, áp dụng ngay cho mọi người' })
+    } catch (e) { error.value = (e as Error).message }
+  })
 }
-
-function saved(answer: PartialOrgConfig, title: string) {
-  applyConfig(answer)
-  fill()
-  toast({ title })
-}
-
-const save = () => run('Đang lưu…', async () => {
-  saved(await api<ConfigResponse>('/admin/config', { method: 'PUT', body: { orgName: form.name, phone: form.phone, terms: form.words, printNationalHeader: form.header } }), 'Đã lưu cài đặt')
-})
-
-const restore = () => run('Đang khôi phục…', async () => {
-  saved(await api<ConfigResponse>('/admin/config', { method: 'PUT', body: { orgName: null, terms: {}, printNationalHeader: true } }), 'Đã khôi phục mặc định')
-  restoring.value = false
-})
-// Read again: another administrator may have saved since this tab started.
-const reread = async () => {
+// Read again: another administrator may have saved since this tab started. What is being typed stays.
+onMounted(() => run('Đang tải…', async () => {
+  const typed = dirty.value
   applyConfig(await api<ConfigResponse>('/config'))
-  fill()
-}
-onMounted(() => run('Đang tải…', reread))
-fill()
+  if (!typed) back()
+}))
+onBeforeUnmount(() => { draft.value = dirty.value ? JSON.parse(JSON.stringify(form)) as OrgForm : null })
 </script>
+
 <template>
-  <UiTabs v-if="canInstall" id="settings" v-model="tab" label="Các mục cài đặt" class="mb-5" :items="TABS.map((x) => ({ id: x.id, label: x.name }))" />
-  <form id="settings-panel-org" :role="canInstall ? 'tabpanel' : undefined" :hidden="tab !== 'org'" class="flex flex-col gap-4" @submit.prevent="save">
-    <UiPanel title="Tổ chức" :description="`Thay đổi chỉ áp dụng cho ${t('vanBan')} cấp từ nay; ${t('vanBan')} đã cấp giữ nguyên.`">
-      <div class="flex flex-col gap-4">
-        <UiField id="settings-name" label="Tên tổ chức" required hint="Tối đa 100 ký tự; in trên giấy và trang kiểm tra công khai.">
-          <input id="settings-name" v-model="form.name" :class="input" maxlength="100" required />
-        </UiField>
-        <UiField id="settings-phone" label="Số điện thoại" hint="Hiện cho khách mở biểu mẫu đăng ký không cần tài khoản. Để trống nếu không muốn hiện.">
-          <input id="settings-phone" v-model="form.phone" type="tel" :class="input" maxlength="30" />
-        </UiField>
-        <label class="flex items-center gap-2.25">
-          <input id="settings-header" v-model="form.header" type="checkbox" />
-          <span>In quốc hiệu "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM" trên giấy</span>
-        </label>
+  <form id="settings-form" class="flex max-w-page flex-col gap-5" novalidate @submit.prevent="save">
+    <UiPanel title="Tên và liên hệ" :description="`Tên in trên ${t('vanBan')} và trang kiểm tra công khai. ${capitalize(t('vanBan'))} đã cấp giữ nguyên tên cũ.`">
+      <div class="flex max-w-xl flex-col gap-4">
+        <UiField id="settings-name" v-slot="{ attrs }" label="Tên tổ chức" required :error="missing"><input id="settings-name" v-bind="attrs" v-model="form.name" :class="input" maxlength="100" /></UiField>
+        <UiField id="settings-phone" label="Số điện thoại" hint="Hiện cho khách mở biểu mẫu đăng ký không cần tài khoản. Để trống nếu không muốn hiện."><input id="settings-phone" v-model="form.phone" type="tel" :class="input" maxlength="30" /></UiField>
+        <label class="flex cursor-pointer items-start gap-2.5"><input id="settings-header" v-model="form.header" type="checkbox" class="mt-1 size-4 shrink-0" /><span>In quốc hiệu “CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM” trên giấy</span></label>
       </div>
     </UiPanel>
-    <UiPanel title="Từ ngữ" description="Để trống thì dùng từ mặc định. Viết như giữa câu, ví dụ: phiếu yêu cầu. Từ do AI viết không đổi theo.">
-      <div class="grid gap-4 md:grid-cols-2">
-        <UiField v-for="k in keys" :id="`settings-word-${k}`" :key="k" :label="capitalize(DEFAULT_TERMS[k])">
-          <input :id="`settings-word-${k}`" v-model="form.words[k]" :class="input" maxlength="40" :placeholder="DEFAULT_TERMS[k]" />
-        </UiField>
-      </div>
-      <template #footer>
-        <UiButton :disabled="!!busy" @click="restoring = true">Khôi phục mặc định</UiButton>
-        <UiButton type="submit" variant="primary" :disabled="!!busy">Lưu cài đặt</UiButton>
+
+    <UiPanel title="Cách gọi" description="Đổi các từ dùng trên mọi trang cho quen với tổ chức của bạn. Từ do AI viết không đổi theo.">
+      <template v-if="!wording" #actions><UiButton id="settings-wording" @click="wording = true">Đổi cách gọi</UiButton></template>
+      <template v-if="!wording">
+        <p v-if="!own.length" class="text-body">Đang dùng từ mặc định.</p>
+        <dl v-else class="grid grid-cols-label-value gap-x-4 gap-y-1.5 text-body"><template v-for="k in own" :key="k"><dt class="text-steel">{{ capitalize(DEFAULT_TERMS[k]) }}</dt><dd class="font-semibold wrap-anywhere">{{ form.words[k] }}</dd></template></dl>
       </template>
+      <div v-else class="flex flex-col gap-4">
+        <div class="grid gap-x-5 gap-y-4 md:grid-cols-2 lg:grid-cols-3">
+          <UiField v-for="k in keys" :id="`settings-word-${k}`" :key="k" :label="capitalize(DEFAULT_TERMS[k])" :hint="`Hiện ra: “${EXAMPLE[k](form.words[k].trim() || DEFAULT_TERMS[k])}”`">
+            <input :id="`settings-word-${k}`" v-model="form.words[k]" :class="input" maxlength="40" :placeholder="DEFAULT_TERMS[k]" autocomplete="off" />
+          </UiField>
+        </div>
+        <UiButton v-if="own.length" id="settings-plain" size="sm" class="self-start" @click="plainWords">Dùng lại từ mặc định</UiButton>
+      </div>
+    </UiPanel>
+
+    <UiPanel v-if="setup" :title="pages().setup.title" :description="pages().setup.desc">
+      <template #actions><UiButton id="settings-setup" :href="routeOf('setup')">Mở thiết lập</UiButton></template>
+      <p class="text-small text-steel">Dùng khi mới cài đặt, hoặc khi cần thêm nhiều người một lúc.</p>
     </UiPanel>
   </form>
-  <UiDialog :open="restoring" danger title="Khôi phục mặc định"
-    description="Tên tổ chức trở về tên lúc cài đặt, các từ ngữ về mặc định và giấy in lại quốc hiệu." confirm-label="Khôi phục"
-    :busy="!!busy" @close="restoring = false" @confirm="restore" />
-  <!-- Hidden, not removed: leaving the tab must not lose the first-time passwords on it. -->
-  <div v-if="canInstall" id="settings-panel-pack" role="tabpanel" aria-labelledby="settings-tab-pack" :hidden="tab !== 'pack'">
-    <PackInstall :busy="busy" @installed="reread(); emit('installed')" />
-  </div>
+  <UiActionBar v-if="dirty" label="Lưu thay đổi">
+    <template #info><UiAlert v-if="error" tone="error">{{ error }}</UiAlert><template v-else>Có thay đổi chưa lưu.</template></template>
+    <UiButton id="settings-undo" :disabled="!!busy" @click="back">Bỏ thay đổi</UiButton>
+    <UiButton id="settings-save" type="submit" form="settings-form" variant="primary" :loading="!!busy">Lưu</UiButton>
+  </UiActionBar>
 </template>
