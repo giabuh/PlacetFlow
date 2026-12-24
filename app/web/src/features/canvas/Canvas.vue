@@ -1155,7 +1155,7 @@ const openNewer = () => run('Đang mở…', async () => {
       <div class="flex min-h-0 flex-1 flex-col">
       <div class="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-2 border-b border-ash bg-canvas px-3 py-2 lg:gap-x-2">
         <UiIconButton id="c-back" icon="arrow-left" :label="back.label" size="sm" @click="navigate(back.to)" />
-        <div class="flex min-w-52 flex-1 flex-col items-start pr-2">
+        <div class="flex min-w-40 flex-1 flex-col items-start pr-2 dock:min-w-52">
           <button id="c-name" type="button" :title="processName" class="flex max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-button text-body font-semibold text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="(infoTarget = null, infoOpen = true)"><span class="min-w-0 truncate">{{ processName }}</span><UiIcon name="pencil" class="size-3.5 shrink-0 text-fog" /></button>
           <span v-if="draftStatus" class="max-w-full truncate text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
         </div>
@@ -1169,7 +1169,7 @@ const openNewer = () => run('Đang mở…', async () => {
           @edit-field="(id, fieldId) => openSetup(id, { kind: 'field', nodeId: id, fieldId })"
           @load="(g) => { studio = true; openGraph(g, null); view = 'flow' }" @update="(g) => store.swap(g)" />
         <template v-if="isApp">
-          <UiButton id="c-app-save" :disabled="!!busy || !!offer || !app.dirty.value" @click="app.save">Lưu bản nháp</UiButton>
+          <UiButton id="c-app-save" :disabled="!!busy || !!offer || !app.dirty.value" @click="app.save">Lưu<span class="max-dock:sr-only"> bản nháp</span></UiButton>
           <UiButton id="c-app-publish" variant="primary" :disabled="!!busy || !!offer || unchanged" @click="app.review">Đưa vào sử dụng</UiButton>
         </template>
         <UiButton v-if="!studio && !isApp && !showStart" id="c-deploy" variant="primary" :disabled="!!busy || !!offer || errors.length > 0 || checkFailed || !!conflict || viewOnly !== null || unchanged" @click="askDeploy">Đưa vào sử dụng</UiButton>

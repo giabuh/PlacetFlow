@@ -47,8 +47,11 @@ try {
   await submit().click()
   await by('c-app-publish').waitFor()
   // The toolbar stays on one row while the draft status shows.
-  const row = await by('c-app-publish').evaluate((el) => el.closest('.border-b')!.getBoundingClientRect().height)
-  assert.ok(row < 64, 'toolbar wraps: ' + row)
+  for (const width of [1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const row = await by('c-app-publish').evaluate((el) => el.closest('.border-b')!.getBoundingClientRect().height)
+    assert.ok(row < 64, 'toolbar wraps at ' + width + ': ' + row)
+  }
   await capture('01-ban-nhap')
 
   await by('c-view-app').click()
