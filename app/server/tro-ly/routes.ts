@@ -8,6 +8,7 @@ import { trangOf, truocOf, nhapOf, docTrang as readPage } from './ngu-canh.ts'
 import { docViecCho } from './viec-cho.ts'
 import { nhanKhaNang, traLoiKhaNang } from './kha-nang.ts'
 import { nhanSuaNhap } from './de-nghi.ts'
+import { laCauHoi } from '../ekg/duong-tat.ts'
 import { viewerOf } from '../ekg/ban-tin.ts'
 import { MIN, MAX } from './lenh.ts'
 import { thongKe, KENH, KET_QUA } from './nhat-ky.ts'
@@ -32,7 +33,14 @@ export const readAs = (app: FastifyInstance, authorization: string | undefined):
   }
 }
 // The asker's live readers for the assistant (hoi-dap.ts `nguon`), the same on the web and in the chat.
-export const nguonAs = (app: FastifyInstance, authorization: string | undefined): LiveSources => ({ viecCho: () => docViecCho(readAs(app, authorization)) })
+export const nguonAs = (app: FastifyInstance, authorization: string | undefined): LiveSources => {
+  const read = readAs(app, authorization)
+  return {
+    viecCho: () => docViecCho(read),
+    deNghiCuaToi: async () => { const rows = await read('/api/requests'); return Array.isArray(rows) ? (rows as Array<{ process_instance_id: string; title: string; status: string; process?: string | null }>).map((r) => ({ id: r.process_instance_id, title: r.title, status: r.status, process: r.process })) : null },
+    guiDuoc: async () => { const list = await read('/api/processes'); return Array.isArray(list) ? (list as Array<{ name?: string | null }>).flatMap((p) => (p.name ? [p.name] : [])) : null },
+  }
+}
 
 type DocTrangFn = (page: PageRef, req: FastifyRequest, reader?: AppReader) => Promise<PageContext | null>
 type DocQuyenFn = (req: FastifyRequest) => Promise<QuyenKhaNang>
@@ -169,7 +177,7 @@ export function troLyRoutes(app: FastifyInstance, { troLy, troLyWeb = troLy, tro
       const nguon = nguonAs(app, req.headers.authorization)
       const out = await troLyWeb.hoi({ user: req.user, text: q, kenh: 'web', onStep: (e: HoiDapStep) => send('buoc', e), nguCanh, truoc, nguon })
       let draft: DeNghiDraft | null = null
-      if ((out.chi || soanMoi) && deNghi && !closed) {
+      if (((out.chi && !laCauHoi(q)) || soanMoi) && deNghi && !closed) {
         send('buoc', { ma: 'de-nghi', loai: 'de-nghi', trangThai: 'dang', nhan: 'Soạn sẵn đề nghị' })
         draft = await deNghi.soan(req.user, q).catch((err: unknown) => {
           log.warn({ err }, 'tro ly: the request could not be drafted')
@@ -182,7 +190,7 @@ export function troLyRoutes(app: FastifyInstance, { troLy, troLyWeb = troLy, tro
       }
       const answer = soanMoi && !out.chi && draft
         ? { text: `Đã soạn bản nháp "${draft.name}". Bạn kiểm tra lại, nhắn thêm để sửa hoặc mở bản nháp để gửi.`, by: 'tro-ly' }
-        : out.answer
+        : out.chi && !soanMoi && laCauHoi(q) ? { ...out.answer, text: `${out.answer.text} Muốn gửi thì mở Tạo đề nghị, hoặc nhắn “Tôi muốn mua…” kèm số tiền để trợ lý soạn sẵn.` } : out.answer
       send('ket-qua', { ...out, answer, ...(draft?.aiNgoai && { aiNgoai: true }), deNghi: draft, trang: nguCanh ? page : null, nguCanhLoi: Boolean(page && !nguCanh) })
     } catch (err) {
       if (!(err instanceof HttpError)) log.error({ err }, 'tro ly stream failed')

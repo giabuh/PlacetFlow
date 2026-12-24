@@ -93,7 +93,8 @@ test('the plan is checked again in code: unknown codes, unknown tools, extra ste
   out = await h.hoiDap.ask(USER, 'Phòng khác thế nào?')
   assert.equal(out.answer.by, 'mau', 'zero valid steps')
   assert.equal(h.rpcs('ekg_hoi_nut').length, 0)
-  assert.equal(out.answer.text, 'Trợ lý chưa hiểu rõ câu này. Đây là các đề nghị có chữ trùng với câu hỏi, có thể chưa đúng ý bạn.')
+  assert.match(out.answer.text, /^Trợ lý chưa trả lời được câu này\./, 'a request that does not match is no source')
+  assert.deepEqual(out.citations, [])
 })
 
 test('each tool maps to its function and parameters', async () => {
@@ -211,7 +212,7 @@ test('an empty plan is outside the data: plain answer, no rows, no citations; on
   assert.equal(out.search, null)
   assert.equal(h.rpcs('ekg_hoi_ho_so').length, 0)
   const bad = await harness({ plan: { buoc: [{ cong_cu: 'xoa' }] }, answer: GOOD }).hoiDap.ask(USER, 'Chi quảng cáo')
-  assert.match(bad.answer.text, /^Trợ lý chưa hiểu rõ câu này/)
+  assert.match(bad.answer.text, /^Trợ lý chưa hiểu hết câu này\. Đây là các đề nghị có tên khớp/)
   assert.equal(bad.citations.length, 1)
 })
 test('the model failing falls back with one warning, never a throw; a graph failure is a 502', async () => {
@@ -222,7 +223,7 @@ test('the model failing falls back with one warning, never a throw; a graph fail
     assert.equal(h.warns.length, 1)
   }
   const none = await harness({ plan: new Error('down'), rows: [] }).hoiDap.ask(USER, 'Chi quảng cáo')
-  assert.deepEqual(none.answer, { text: 'Trợ lý chưa trả lời được câu này.', by: 'mau' })
+  assert.match(none.answer.text, /^Trợ lý chưa trả lời được câu này\.\nCần việc khác, hãy hỏi trưởng đơn vị của bạn\.$/)
   assert.deepEqual(none.citations, [])
   assert.equal(none.search, 'keyword')
 
@@ -350,7 +351,7 @@ test('a budget with no line is said plainly; the prompt words for "not enough da
   assert.equal(h.prompts.length, 1, 'no answer call')
 
   const jargon = await harness({ plan: FIND, answer: { cau_tra_loi: 'Du_du_lieu: false', trich_dan: [], du_du_lieu: false } }).hoiDap.ask(USER, 'Chi quảng cáo')
-  assert.deepEqual(jargon.answer, { text: 'Dữ liệu bạn được xem chưa trả lời được câu này.', by: 'mau' })
+  assert.match(jargon.answer.text, /^Dữ liệu bạn được xem chưa trả lời được câu này\.\nCần việc khác, hãy hỏi/)
   assert.ok(jargon.goiY!.length >= 1)
 })
 
@@ -540,13 +541,14 @@ test('a prospective spending question still sets chi in code when a small model 
   assert.equal(past.chi, null)
 })
 
-test('a spending question in short money words, or asked with "làm sao", sets chi too', async () => {
+test('a spending question in short money words, asked whether it may be, sets chi; asked only how, it gets the steps', async () => {
   const r1 = await harness({ plan: { buoc: [{ cong_cu: 'tim_ho_so' }] }, answer: GOOD })
     .hoiDap.ask(USER, 'tôi muốn mua máy in khoảng 45tr được không và làm sao')
   assert.equal(r1.chi?.soTien, 45_000_000)
   assert.ok(!/45|làm sao/.test(r1.chi!.moTa), r1.chi!.moTa)
   const r2 = await harness({ plan: { buoc: [{ cong_cu: 'tim_ho_so' }] }, answer: GOOD }).hoiDap.ask(USER, 'mua laptop thì làm sao')
-  assert.ok(r2.chi)
+  assert.equal(r2.chi, undefined, 'how, with no amount: the steps')
+  assert.match(r2.answer.text, /^Để tạo đề nghị/)
 })
 
 const PAGE = { moTa: 'Hồ sơ "Sửa mái che" (Đề nghị tạm ứng, bước Trưởng phòng duyệt)', facts: [
@@ -1564,4 +1566,36 @@ test('W06 regression: pair differing only by "theo phòng" / "theo đơn vị" k
     // Fixed path (0 LLM calls)
     assertByUnit(await createHoiDap({ gw, chat: noModel, log, now, duongTat: true }).ask(ketoan, qUnit))
   }
+})
+
+test('somebody looking for their own request gets that request, whatever the model would have planned', async () => {
+  const h = harness({ plan: { buoc: [], chi: { mo_ta: 'máy ảnh' } }, answer: GOOD })
+  const rows = [{ id: 'p 1', title: 'Mua máy ảnh sự kiện', status: 'Đang chờ Trưởng phòng duyệt', process: 'Mua sắm' }, { id: 'p2', title: 'Tạm ứng công tác', status: 'Đã duyệt', process: 'Tạm ứng' }]
+  const nguon = { deNghiCuaToi: async () => rows }
+  const out = await h.hoiDap.ask(USER, 'làm sao tìm lại đề nghị mua máy ảnh của tôi', { nguon })
+  assert.match(out.answer.text, /Mua máy ảnh sự kiện: Đang chờ Trưởng phòng duyệt/)
+  assert.doesNotMatch(out.answer.text, /Tạm ứng/)
+  assert.deepEqual(out.citations.map((c) => c.href), ['#/de-nghi/p%201', '#/de-nghi'])
+  assert.equal(out.chi, undefined)
+  assert.equal(h.prompts.length, 0)
+  assert.match((await h.hoiDap.ask(USER, 'đề nghị của tôi đến đâu rồi', { nguon })).answer.text, /gần đây của bạn:\n• Mua máy ảnh.*\n• Tạm ứng/)
+  assert.match((await h.hoiDap.ask(USER, 'tìm lại đề nghị thuê xe của tôi', { nguon })).answer.text, /không có đề nghị nào có tên như vậy/)
+  // The list cannot be read: the guide answers.
+  assert.match((await h.hoiDap.ask(USER, 'đề nghị của tôi đến đâu rồi', { nguon: { deNghiCuaToi: async () => { throw new Error('x') } } })).answer.text, /^Để xem đề nghị đang ở bước nào/)
+  const q = await harness({ plan: { buoc: [{ cong_cu: 'tim_ho_so' }], chi: { mo_ta: 'máy ảnh' } }, answer: GOOD }).hoiDap.ask(USER, 'tìm giúp chỗ mua máy ảnh')
+  assert.equal(q.chi, null)
+})
+
+test('a miss says what this person may send and whom to ask', async () => {
+  const none = await harness({ plan: new Error('down') }).hoiDap.ask(USER, 'xin nghỉ phép ba ngày', { nguon: { guiDuoc: async () => ['Mua sắm', 'Tạm ứng'] } })
+  assert.match(none.answer.text, /Bạn gửi được: Mua sắm, Tạm ứng\. Cần loại khác, hãy hỏi trưởng đơn vị của bạn\./)
+  assert.deepEqual(none.citations, [])
+})
+
+test('the top supplier is answered by rule, also where a model plans', async () => {
+  const h = harness({ plan: new Error('not asked'), answer: new Error('not asked'), tongHop: { count: 3, amount: 30_000_000, groups: [{ group: 'Vendor:stk:0123456789', label: 'Công ty Quảng Cáo Sao', count: 3, amount: 30_000_000 }] } })
+  const out = await h.hoiDap.ask({ ...USER, roles: ['tp-mkt'] }, 'Nhà cung cấp nào phòng mua nhiều nhất năm nay?')
+  assert.equal(h.prompts.length, 0)
+  assert.deepEqual(h.rpcs('ekg_hoi_tong_hop')[0].p, { status: 'approved', year: 2027, by: 'vendor' })
+  assert.match(out.answer.text, /năm 2027: Công ty Quảng Cáo Sao: 30\.000\.000 đ, 3 đề nghị/)
 })

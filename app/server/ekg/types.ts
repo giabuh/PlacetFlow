@@ -2166,6 +2166,7 @@ export type HoiDapCatalog = {
   years: number[]
   mine?: HoiDapCatalogEntry | null
   cuaToi?: HoiDapCatalogEntry | null
+  truong?: boolean // the asker heads a unit
 }
 
 export type RawPlanStep = {
@@ -2300,6 +2301,8 @@ export type HoiDapPageContext = {
 }
 
 export type HoiDapLiveReaders = {
+  deNghiCuaToi?: () => Promise<Array<{ id: string; title: string; status: string; process?: string | null }> | null> // what the asker sent, newest first
+  guiDuoc?: () => Promise<string[] | null> // the kinds of request they may send, by name
   viecCho?: () => Promise<{ viec: Array<{ title?: string }>; facts: HoiDapFact[] } | null>
 }
 

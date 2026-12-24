@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Single source of truth for the web assistant's capabilities, permission/context filtering,
 // targeted & general intent recognition, and quick-approval general conditions (Chặng 1).
+import { hoiNhacNgay } from '../ekg/duong-tat.ts'
 import { fold, cacSoTien } from './so-tien.ts'
 import type { KhaNangDanhSachItem, KhaNangGioiHan, KhaNangItemView, KhaNangNut, KhaNangResponse, PageRef, PhanTichKhaNang, QuyenKhaNang } from './types.ts'
 
@@ -273,7 +274,7 @@ function scanMentions(rawText: unknown): { hits: MentionHit[]; clean: string } {
 // Returns null for real data queries, concrete drafting requests, or actual approval/inbox commands.
 export function nhanKhaNang(text: unknown, _trang: PageRef | { loai: string } | null = null): PhanTichKhaNang | null {
   const raw = String(text ?? '').normalize('NFC').trim()
-  if (!raw || raw.startsWith('/')) return null
+  if (!raw || raw.startsWith('/') || hoiNhacNgay(raw)) return null
   const w = wordsOf(raw)
   const tokenCount = w.trim().split(' ').filter(Boolean).length
   if (tokenCount < 2 || tokenCount > 45) return null

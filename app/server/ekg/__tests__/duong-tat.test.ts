@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { chaoHoi, coChiaTheoDonVi, hieuNhanh, huongDan, ketHoach, kieuTongHopDonVi, ngoaiDuLieu, traLoiTrang, vietSoSanhDonVi, vietTraLoi } from '../duong-tat.ts'
+import { chaoHoi, coChiaTheoDonVi, hieuNhanh, hoiNhaCungCap, hoiNhacNgay, huongDan, ketHoach, kieuTongHopDonVi, laCauHoi, ngoaiDuLieu, timCuaToi, traLoiTrang, vietSoSanhDonVi, vietTraLoi } from '../duong-tat.ts'
 import type { DuongTatCatalog, DuongTatFact, HoiDapCatalogEntry, HoiDapFact, PreviousTurn, RawPlanStep } from '../types.ts'
 
 const list = (pairs: Array<[string, string]>) => new Map<string, HoiDapCatalogEntry>(pairs.map(([code, name]) => [code, { filter: code, key: code, name }]))
@@ -279,8 +279,10 @@ test('how-to about the rest of the app: the page when the role allows it, who do
   assert.deepEqual(href('thêm người dùng mới ở đâu', ['quan-tri-he-thong']), ['#/nguoi-dung'])
   assert.deepEqual(href('thêm đơn vị mới thế nào', ['quan-tri-he-thong']), ['#/nguoi-dung'])
   assert.deepEqual(href('thu hồi văn bản thế nào', []), ['#/de-nghi'])
-  assert.deepEqual(href('làm sao kết nối dữ liệu của phòng khác', []), ['#/lien-thong'])
-  assert.deepEqual(href('làm sao tải file csv lên', []), ['#/lien-thong'], 'a data file, not an attachment')
+  assert.deepEqual(href('làm sao kết nối dữ liệu của phòng khác', ['quan-tri-he-thong']), ['#/lien-thong'])
+  assert.deepEqual(huongDan('làm sao tải file csv lên', [], { truong: true })!.trang.map((p) => p.href), ['#/lien-thong'], 'a data file, not an attachment')
+  const nhanVien = huongDan('làm sao tải file csv lên', [], { donVi: 'Phòng Kho vận' })!
+  assert.deepEqual([nhanVien.trang, /trưởng Phòng Kho vận/.test(nhanVien.text)], [[], true])
   assert.deepEqual(href('đổi tên công ty ở đâu', ['ban-giam-doc']), ['#/cai-dat'])
   assert.match(huongDan('hủy đề nghị đã gửi được không', [])!.text, /bấm Rút lại đề nghị.*chưa ai xử lý/)
   assert.deepEqual(href('làm sao đính kèm báo giá', []), ['#/quy-trinh', '#/viec'])
@@ -400,4 +402,44 @@ test('vietSoSanhDonVi binds per-unit amount, period, scope, basis and source; sk
   assert.equal(kieuTongHopDonVi('Chi đã duyệt năm 2026 theo phòng là bao nhiêu?'), 'so-sanh')
   assert.equal(kieuTongHopDonVi('So sánh chi đã duyệt của Marketing và Kinh doanh năm 2026.'), 'so-sanh')
   assert.equal(kieuTongHopDonVi('Tổng là bao nhiêu, chia theo từng phòng thế nào?'), 'tong-va-don-vi')
+})
+
+test('a search, "where" or "how" about something is a question, never a new purchase', () => {
+  for (const q of ['tìm lại đề nghị mua máy ảnh', 'đề nghị mua máy ảnh của tôi ở đâu', 'muốn mua máy ảnh thì làm sao']) assert.equal(laCauHoi(q), true, q)
+  for (const q of ['Tôi muốn mua 2 màn hình 8 triệu', 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu']) assert.equal(laCauHoi(q), false, q)
+  assert.deepEqual(timCuaToi('làm sao tìm lại đề nghị mua máy ảnh của tôi?'), ['mua', 'may', 'anh'])
+  assert.deepEqual(timCuaToi('đề nghị của tôi đến đâu rồi'), [])
+  for (const q of ['tìm hồ sơ quảng cáo năm nay', 'làm sao rút đề nghị của tôi', 'bao nhiêu đề nghị của tôi bị từ chối', 'việc của tôi']) assert.equal(timCuaToi(q), null, q)
+  assert.deepEqual(huongDan('mua laptop thì làm sao')!.trang.map((p) => p.href), ['#/quy-trinh', '#/de-nghi'])
+})
+
+test('a reminder of a date is a register: a head gets the steps, others whom to ask; reminding an approver is another matter', () => {
+  for (const q of ['nhắc ngày kiểm tra', 'nhắc tôi khi đến hạn bảo hành', 'Làm sao để được nhắc ngày kiểm tra bình chữa cháy?', 'lịch bảo trì', 'theo dõi tồn kho']) assert.equal(hoiNhacNgay(q), true, q)
+  for (const q of ['nhắc người duyệt', 'nhắc hồ sơ quá hạn', 'nhắc trưởng phòng', 'kiểm tra ngân sách']) assert.equal(hoiNhacNgay(q), false, q)
+  assert.deepEqual(huongDan('nhắc ngày kiểm tra', [], { truong: true })!.trang.map((p) => p.href), ['#/so-du-lieu'])
+  const nv = huongDan('nhắc ngày kiểm tra', ['nhan-vien'], { donVi: 'Phòng Kho vận' })!
+  assert.deepEqual([nv.trang, /trưởng Phòng Kho vận, hoặc Quản trị quy trình/.test(nv.text)], [[], true])
+})
+
+test('a question with no guide names only what this person can do', () => {
+  const nv = huongDan('làm sao để in danh bạ', ['nhan-vien'])!.text
+  assert.doesNotMatch(nv, /vai trò|thiết lập từ tệp|quy chế/)
+  assert.match(nv, /hãy hỏi trưởng đơn vị của bạn/)
+  assert.match(huongDan('làm sao để in danh bạ', ['quan-tri-he-thong'])!.text, /thêm người, vai trò/)
+})
+
+test('which supplier the most is bought from: by amount, from the completed requests, with the period and who sees the rest', () => {
+  for (const q of ['Nhà cung cấp nào mình mua nhiều nhất?', 'mua hàng của nhà cung cấp nào nhiều nhất năm nay', 'nhà cung cấp nào được trả nhiều nhất']) {
+    assert.equal(hoiNhaCungCap(q), true, q)
+    assert.equal(ketHoach(q, CAT, { yearNow: 2026 })?.[0]?.nhom_theo, 'nha_cung_cap', q)
+  }
+  assert.equal(ketHoach('mua hàng của nhà cung cấp nào nhiều nhất năm nay', CAT, { yearNow: 2026 })![0]!.nam, 2026)
+  const f = (id: string, ten: string, n: number, tien: string) => ({ id, ten, chiTiet: [`Số đề nghị: ${n}`, `Tổng tiền: ${tien}`] })
+  const plan = [{ cong_cu: 'tong_hop' as const, nhom_theo: 'nha_cung_cap' as const, nam: 2026 }]
+  const out = vietTraLoi(plan, [{ count: 9, facts: [f('a', 'Tất cả', 9, '90.000.000 đ'), f('k', 'Không rõ', 4, '60.000.000 đ'), f('x', 'Công ty X', 3, '10.000.000 đ'), f('y', 'Công ty Y', 2, '20.000.000 đ')] }] as never)!
+  assert.match(out.text, /năm 2026: Công ty Y: 20\.000\.000 đ, 2 đề nghị\. Tiếp theo:\n• Công ty X/)
+  assert.match(out.text, /mà bạn được xem.*Ban Giám đốc/)
+  assert.doesNotMatch(out.text, /Không rõ/)
+  assert.deepEqual(out.trichDan, ['a', 'y', 'x'])
+  assert.match(vietTraLoi(plan, [{ count: 0, facts: [{ id: 'a', ten: 'Tất cả', chiTiet: ['Trạng thái dữ liệu: Không có đề nghị nào'] }] }] as never)!.text, /chưa có đề nghị nào ghi nhà cung cấp.*Ban Giám đốc/)
 })

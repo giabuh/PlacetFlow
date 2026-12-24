@@ -7,9 +7,9 @@ import { providerOf } from '../ai/llm.ts'
 import { HttpError } from '../errors.ts'
 import { orDown } from './gateway-errors.ts'
 import { foldName } from './concepts.ts'
-import { chaoHoi, hieuNhanh, huongDan, kieuTongHopDonVi, mineOf, ngoaiDuLieu, traLoiTrang, vietSoSanhDonVi, vietTongHop, vietTraLoi } from './duong-tat.ts'
+import { chaoHoi, hieuNhanh, hoiAi, hoiNhaCungCap, huongDan, kieuTongHopDonVi, laCauHoi, mineOf, ngoaiDuLieu, timCuaToi, traLoiTrang, vietSoSanhDonVi, vietTongHop, vietTraLoi } from './duong-tat.ts'
 import { vnToday } from './dates.ts'
-import { STATUS_LABEL, budgetRunOutLines, compareRunOut, day, statusWord, vnd } from './format.ts'
+import { STATUS_LABEL, budgetRunOutLines, compareRunOut, day, dong, statusWord, vnd } from './format.ts'
 import { numbersOf } from './narrate.ts'
 import { cacSoTien } from '../tro-ly/so-tien.ts'
 import { goiYChi } from '../tro-ly/chi.ts'
@@ -64,18 +64,20 @@ const TOOLS: HoiDapToolName[] = ['tim_ho_so', 'tong_hop', 'ly_do', 'ngan_sach', 
 const MAX_FACTS = 30
 // Questions the tools answer for sure, offered when the AI cannot help; {don_vi}/{quy_trinh} are filled from the asker's catalog.
 // {don_vi} is only the unit the asker heads: any other unit may have no budget line, and the offer would lead nowhere.
-const MAU_HOI = ['Năm nay {don_vi} đã chi bao nhiêu?', 'Ngân sách {don_vi} còn bao nhiêu?', 'Phòng nào hết ngân sách sớm nhất?',
+const MAU_HOI = ['Đề nghị của tôi đến đâu rồi?', 'Năm nay {don_vi} đã chi bao nhiêu?', 'Ngân sách {don_vi} còn bao nhiêu?', 'Phòng nào hết ngân sách sớm nhất?',
   'Vì sao {quy_trinh} hay bị trả lại?', 'Năm nay có bao nhiêu đề nghị bị từ chối?', 'Việc nào nên duyệt trước?']
 const MAX_ANSWER = 1200
-const ROWS_TEXT = 'Trợ lý chưa hiểu rõ câu này. Đây là các đề nghị có chữ trùng với câu hỏi, có thể chưa đúng ý bạn.'
+const ROWS_TEXT = 'Trợ lý chưa hiểu hết câu này. Đây là các đề nghị có tên khớp với câu hỏi.'
 const FACTS_TEXT = 'Đây là dữ liệu trợ lý đã tra cho câu hỏi này.'
 const KHONG_DU_TEXT = 'Dữ liệu bạn được xem chưa trả lời được câu này.'
 const HOI_LAI_WORD: Record<HoiLaiCan, string> = { don_vi: 'đơn vị', nam: 'năm', quy_trinh: 'quy trình', viec: 'việc' }
-const OUT_TEXT = 'Câu này nằm ngoài dữ liệu mình có. Mình tra được đề nghị chi, ngân sách và hạn mức, nhà cung cấp, loại chi và quy trình của tổ chức. Ví dụ: “Năm nay phòng mình đã chi bao nhiêu?”, “Ngân sách phòng mình còn bao nhiêu?”.'
+const OUT_TEXT = 'Câu này nằm ngoài dữ liệu mình có. Mình tra được đề nghị chi, ngân sách và hạn mức, nhà cung cấp, loại chi và quy trình của tổ chức.'
 const NONE_TEXT = 'Trợ lý chưa trả lời được câu này.'
 
 const STOP = new Set(('nam nay cua va cho cac nhung la co khong nao bao nhieu gi the mot duoc da trong voi ve phong minh toi ban hay nhat bang '
   + 'theo den tu o khi ai sao chi phi nhu tat ca nhieu it hon').split(' '))
+// Words of any request, which say nothing about which one.
+const CHUNG = new Set('de nghi ho so don phieu yeu cau tim xem lai can muon lam the hoi giup biet duyet gui mua nha cung cap'.split(' '))
 export const tokensOf = (text: unknown): string[] => [...new Set(foldName(text).join(' ').split(' ').filter((w) => w.length >= 2 && !STOP.has(w)))].slice(0, 12)
 // A keyword is up to 6 phrases split on commas, semicolons or "hoặc": all words of one phrase must appear, any phrase will do.
 const phraseList = (text: unknown): Array<{ p: string; toks: string[] }> => String(text ?? '').split(/[,;]|\s+hoặc\s+/iu).map((p) => ({ p, toks: tokensOf(p) })).filter((x) => x.toks.length).slice(0, 6)
@@ -732,6 +734,8 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
   const DONG_TU_CHI = ['mua', 'thue', 'tam ung', 'thanh toan', 'dat', 'sua', 'in', 'to chuc', 'ung truoc']
   const HOI_CHI = ['duoc khong', 'co duoc', 'co nen', 'nen khong', 'on khong', 'phai lam gi', 'can lam gi', 'thu tuc gi', 'xin duyet', 'gui de nghi', 'tao de nghi', 'soan de nghi', 'lap de nghi', 'lam sao', 'the nao', 'can gi', 'muon', 'can']
   const TRA_CUU_LICH_SU = ['da chi', 'da duyet', 'da tieu', 'bao nhieu', 'vi sao', 'tai sao', 'de nghi nao', 'ho so nao', 'khoan nao', 'nam ngoai', 'so sanh']
+  // Somebody who asks how, where or for something of theirs is not about to spend, unless they name the amount and ask whether they may.
+  const hoiThoi = (question: string): boolean => laCauHoi(question) && !(cacSoTien(question).length && / (duoc khong|co nen|nen khong) /.test(` ${foldName(question).join(' ')} `))
   // A sentence about the page being viewed ("hồ sơ này") is answered from the page, not as a new spending question.
   const VE_TRANG = /(hồ sơ|đề nghị|việc|khoản|trang) này(?!\p{L})/iu
   // Small local models often plan `buoc` and omit optional `chi` even when the user plainly states or asks about a spending need.
@@ -784,10 +788,34 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
     const unit = cat.mine?.name
     const proc = [...cat.lists.quy_trinh.values()][0]?.name
     const words = new Set(foldName(question).filter((w) => w.length > 2))
-    return MAU_HOI.filter((m) => (!m.includes('{don_vi}') || unit) && (!m.includes('{quy_trinh}') || proc) && (!m.startsWith('Việc nào') || nguon?.viecCho))
+    return MAU_HOI.filter((m) => (!m.includes('{don_vi}') || unit) && (!m.includes('{quy_trinh}') || proc) && (!m.startsWith('Việc nào') || nguon?.viecCho) && (!m.startsWith('Đề nghị của tôi') || nguon?.deNghiCuaToi))
       .map((m) => m.replace('{don_vi}', unit!).replace('{quy_trinh}', proc!))
       .map((m, i) => ({ m, i, hit: foldName(m).filter((w) => words.has(w)).length }))
       .sort((a, b) => b.hit - a.hit || a.i - b.i).slice(0, 3).map((x) => x.m)
+  }
+
+  // Every miss ends with what this person can do next: the kinds of request they may send, and whom to ask.
+  const cauKhac = async (cat: HoiDapCatalog, nguon: HoiDapLiveReaders | null): Promise<string> => {
+    const gui = (await nguon?.guiDuoc?.().catch(() => null)) ?? []
+    return `${gui.length ? `\nBạn gửi được: ${gui.slice(0, 6).join(', ')}${gui.length > 6 ? ` và ${gui.length - 6} loại khác ở Tạo đề nghị` : ''}. Cần loại khác` : '\nCần việc khác'}, hãy hỏi ${hoiAi({ truong: Boolean(cat.truong), donVi: cat.cuaToi?.name })}.`
+  }
+  // A request is shown for a question only when its name holds what was asked, not one common word.
+  const khop = (question: string, label: unknown): boolean => {
+    const want = tokensOf(question).filter((w) => !CHUNG.has(w)), have = new Set(foldName(label))
+    const hit = want.filter((w) => have.has(w)).length
+    return hit > 0 && (hit === want.length || (hit >= 2 && hit / want.length >= 2 / 3))
+  }
+  // The asker's own requests by the words of the question; null when they cannot be read now (the guide then answers).
+  async function cuaToi(want: string[], nguon: HoiDapLiveReaders | null): Promise<Pick<HoiDapAskResponse, 'answer' | 'citations'> | null> {
+    const rows = await nguon?.deNghiCuaToi?.().catch(() => null)
+    if (!rows) return null
+    const mine = { key: 'trang:#/de-nghi', kind: 'Trang', kindLabel: 'Mở trang', label: 'Đề nghị của tôi', line: '', open: false, href: '#/de-nghi' }
+    const hits = rows.map((r) => ({ r, n: want.filter((w) => foldName(`${r.title} ${r.process ?? ''}`).includes(w)).length })).filter((x) => x.n >= Math.max(want.length && 1, want.length / 2)).sort((a, b) => b.n - a.n)
+    const found = hits.filter((x) => x.n === hits[0]!.n).slice(0, 5).map((x) => x.r)
+    const text = !rows.length ? 'Bạn chưa gửi đề nghị nào.'
+      : !found.length ? `Trong các đề nghị bạn gửi gần đây không có đề nghị nào có tên như vậy. Mở Đề nghị của tôi để tìm trong cả danh sách; nếu người khác gửi thì hãy hỏi người đó.`
+        : `${want.length ? (found.length === 1 ? 'Đề nghị của bạn' : 'Các đề nghị của bạn có tên khớp') : 'Các đề nghị gần đây của bạn'}:${dong(found.map((r) => `${r.title}: ${r.status}`))}\nBấm vào đề nghị để xem đang ở bước nào và ai đang giữ.`
+    return { answer: { text, by: 'tra-thang' }, citations: [...found.map((r) => ({ key: `Request:pi:${r.id}`, kind: 'Trang', kindLabel: 'Mở', label: r.title, line: r.status, open: false, href: `#/de-nghi/${encodeURIComponent(r.id)}` })), mine] }
   }
 
   // facts: what the steps already read for this question; shown as they are, rather than requests found anew by its words.
@@ -797,10 +825,10 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
     }
     // Words only: the nearest by meaning always exist, so they would be shown even when nothing matches.
     const res = await rpc(user, 'ekg_hoi_ho_so', { limit: 8, tokens: tokensOf(question) }) as { rows?: RequestRow[] } | null
-    const rows = Array.isArray(res?.rows) ? res.rows : []
+    const rows = (Array.isArray(res?.rows) ? res.rows : []).filter((r) => khop(question, r.label))
     const search = 'keyword'
     return {
-      answer: { text: rows.length ? ROWS_TEXT : NONE_TEXT, by: 'mau' },
+      answer: { text: `${rows.length ? ROWS_TEXT : NONE_TEXT}${await cauKhac(cat, nguon)}`, by: 'mau' },
       citations: rows.map((r) => citation(requestFact(cat, r))),
       steps: [...steps, { tool: 'tim_ho_so', label: 'Tìm hồ sơ theo câu hỏi', count: rows.length }],
       search, goiY: goiYOf(cat, question, nguon),
@@ -832,6 +860,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       const heads = [...cat.lists.don_vi.values()].filter((e) => e.head && (user?.roles ?? []).includes(e.head))
       cat.mine = heads.length === 1 ? heads[0] : null
       cat.cuaToi = mineOf(cat, user?.roles ?? [])
+      cat.truong = heads.length > 0
       let plan!: CheckedStep[]
       let asked = 0
       let chi: HoiDapChiIntent | null = null
@@ -852,8 +881,14 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Lời chào' })
         return { answer: { text: chao, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon) }
       }
+      const tim = page && VE_TRANG.test(cauHoi) ? null : timCuaToi(cauHoi)
+      const minhGui = tim && await cuaToi(tim, nguon)
+      if (minhGui) {
+        emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Tìm trong đề nghị của bạn' })
+        return { ...minhGui, steps: [], search: null }
+      }
       // "How do I…" about the app: the steps and a link to each page, on every page and provider, no model call.
-      const hd = huongDan(cauHoi, user?.roles ?? [])
+      const hd = huongDan(cauHoi, user?.roles ?? [], { truong: cat.truong, donVi: cat.cuaToi?.name })
       if (hd) {
         emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Câu hỏi cách dùng' })
         return { answer: { text: hd.text, by: 'mau' }, steps: [], search: null,
@@ -861,12 +896,12 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       }
       if (!page && ngoaiDuLieu(cauHoi)) {
         emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Câu hỏi nằm ngoài dữ liệu' })
-        return { answer: { text: OUT_TEXT, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon) }
+        return { answer: { text: `${OUT_TEXT}${await cauKhac(cat, nguon)}`, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon) }
       }
       const tatOf = (): HieuNhanhResult | null => hieuNhanh(cauHoi, cat, { yearNow: yearNow(), thangNay: Number(vnToday(now()).slice(5, 7)), coViecCho: Boolean(nguon?.viecCho), truoc, roles: user?.roles ?? [] })
       // A question about the page ("hồ sơ này") needs what the page shows; any other question asked on a page reads the data
       // as anywhere else ("phòng mình còn bao nhiêu ngân sách?" on the inbox), and org-wide budget exhaustion always does.
-      const nhanh = duongTat ? tatOf() : null
+      const nhanh = duongTat || hoiNhaCungCap(cauHoi) ? tatOf() : null
       let tat = nhanh && (!page || !VE_TRANG.test(cauHoi) || nhanh.buoc?.[0]?.sap_het) ? nhanh : null
       // The fast reading said the way the model says it, so both go through the same checks.
       const argsOf = (x: HieuNhanhResult): RawPlanArgs => ({ buoc: x.buoc ?? [], ...(x.hoiLai && { hoi_lai: x.hoiLai }), ...(x.hieuLa && { loai_tin: 'hoi-tiep', cau_day_du: x.hieuLa }) })
@@ -877,7 +912,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         if (['hoi-tiep', 'tra-loi'].includes(args.loai_tin as string) && rewrite) { cauHoi = rewrite; hieuLa = rewrite }
         const h = args.hoi_lai
         if (!truoc?.hoiLai && h && typeof h.cau === 'string' && h.cau.trim() && Object.hasOwn(HOI_LAI_WORD, h.can as string)) hoiLai = { cau: h.cau.trim().length <= 120 ? h.cau.trim() : `Bạn hỏi ${HOI_LAI_WORD[h.can as HoiLaiCan]} nào?`, can: h.can as HoiLaiCan } // a long question is never cut mid-word
-        chi = chiOf(args.chi, cat, cauHoi) ?? (!(page && VE_TRANG.test(cauHoi)) && !hoiLai && !tat ? chiTuCau(cat, cauHoi) : null)
+        chi = hoiThoi(cauHoi) ? null : chiOf(args.chi, cat, cauHoi) ?? (!(page && VE_TRANG.test(cauHoi)) && !hoiLai && !tat ? chiTuCau(cat, cauHoi) : null)
         // A spending question always reads the same three things, whatever the model planned.
         plan = chi ? chiSteps(chi, cat) : buoc.slice(0, 3).map((s) => stepOf(s, cat)).filter(Boolean as unknown as (s: CheckedStep | null) => s is CheckedStep)
         asked = chi ? plan.length : buoc.length
@@ -894,7 +929,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       } catch (err) {
         tat = tatOf()
         if (!tat) {
-          const byChi = !(page && VE_TRANG.test(cauHoi)) ? chiTuCau(cat, cauHoi) : null
+          const byChi = !(page && VE_TRANG.test(cauHoi)) && !hoiThoi(cauHoi) ? chiTuCau(cat, cauHoi) : null
           if (!byChi) {
             log?.warn({ err }, 'hoi dap: no plan from the AI, fixed answer shown')
             emit({ ma: 'hieu', loai: 'hieu', trangThai: 'loi', nhan: 'Chưa hiểu được câu hỏi, tìm theo từ khoá' })
@@ -919,7 +954,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         nut: chi ? [chi.donVi && { key: `Unit:${chi.donVi}`, kind: 'Unit', nhan: chi.donViTen! }, chi.loaiChi && { key: `Category:${chi.loaiChi}`, kind: 'Category', nhan: chi.loaiChiTen! }].filter(Boolean as unknown as (x: unknown) => x is { key: string; kind: string; nhan: string }) : [] })
       if (!asked && !page) {
         log?.info?.('hoi dap: the question is outside the data')
-        return markNgoai({ answer: { text: OUT_TEXT, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon), ...((hieuLa && { hieuLa }) as unknown as { hieuLa?: string }) })
+        return markNgoai({ answer: { text: `${OUT_TEXT}${await cauKhac(cat, nguon)}`, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon), ...((hieuLa && { hieuLa }) as unknown as { hieuLa?: string }) })
       }
       if (!plan.length && !page) {
         log?.warn('hoi dap: the plan has no valid step, fixed answer shown')
@@ -1048,7 +1083,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       // The model says the facts do not answer it in the prompt's own words ("Du_du_lieu: false", "không có dữ kiện"): one plain sentence.
       if (a.du_du_lieu === false && !(a.trich_dan as string[]).length && /du_du_lieu|trich_dan|dữ kiện/iu.test(a.cau_tra_loi as string)) {
         emit({ ma: 'viet', loai: 'viet', trangThai: 'xong', nhan: 'Dữ liệu chưa trả lời được câu này' })
-        return done({ answer: { text: KHONG_DU_TEXT, by: 'mau' }, citations: [], steps, search, goiY: goiYOf(cat, cauHoi, nguon) })
+        return done({ answer: { text: `${KHONG_DU_TEXT}${await cauKhac(cat, nguon)}`, by: 'mau' }, citations: [], steps, search, goiY: goiYOf(cat, cauHoi, nguon) })
       }
       // When structured multi-unit aggregates ran alongside other steps, verify that the LLM preserved each unit's
       // amount, period, and view scope (catching swapped amounts or partial->full overclaim on the second unit).
