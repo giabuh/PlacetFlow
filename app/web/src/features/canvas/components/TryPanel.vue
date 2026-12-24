@@ -13,6 +13,7 @@ import UiBadge from '../../../ui/UiBadge.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDate from '../../../ui/UiDate.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
+import UiDisclosure from '../../../ui/UiDisclosure.vue'
 import UiField from '../../../ui/UiField.vue'
 import Fields from '../../requests/Fields.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
@@ -107,6 +108,9 @@ const describe = (sc: Scenario, answer: CanvasTryResponse) => statusOfRun(props.
 const said = computed(() => stepSentences(props.graph, props.catalog))
 // The sender's own step is where every case begins: it tells nothing.
 const wayOf = (answer: CanvasTryResponse) => answer.path.map((s) => wordOfRun(props.graph, said.value, s)).slice(1)
+// With more cases than that only the one just run is told in full.
+const FEW = 4
+const latest = ref('')
 const TONE: Record<string, string> = { duyet: 'good', 'tu-choi': 'bad', 'bo-sung': 'wait', timer: 'wait', failed: 'bad', issued: 'good' }
 
 // One try on the single route. Null on failure (the reason is in `failure`).
@@ -184,6 +188,7 @@ async function runOne(sc: Scenario) {
   const d = describe(sc, res.answer)
   status[sc.id] = d
   passed[sc.id] = wayOf(res.answer)
+  latest.value = sc.id
   show(sc.name, res, d.ok)
 }
 
@@ -349,9 +354,11 @@ async function readReal(name: string) {
             <p v-if="sc.chips.length" class="flex flex-wrap gap-1.5 text-small">
               <span v-for="c in sc.chips" :key="c.label" class="inline-flex max-w-full gap-1.5 rounded-pill bg-paper px-2 py-0.5"><span class="min-w-0 truncate text-fog" :title="c.label">{{ unitless(c.label) }}</span><strong class="shrink-0 font-semibold whitespace-nowrap">{{ c.value }}</strong></span>
             </p>
-            <ol v-if="passed[sc.id]" :aria-label="`${sc.name}: các bước đã qua`" class="flex list-decimal flex-col gap-1.5 border-t border-ash pt-2 pl-5 text-body">
+            <UiDisclosure v-if="passed[sc.id]" :summary="'Các bước đã qua'" :open="scenarios.length <= FEW || latest === sc.id" class="border-t border-ash">
+            <ol :aria-label="`${sc.name}: các bước đã qua`" class="flex list-decimal flex-col gap-1.5 pl-5 text-body">
               <li v-for="(l, i) in passed[sc.id]" :key="i" class="wrap-anywhere"><strong class="font-semibold">{{ l.name }}</strong><template v-if="l.text">: {{ l.text }}</template> <UiBadge v-if="l.result" :tone="TONE[l.port!] ?? 'neutral'">{{ l.result }}</UiBadge></li>
             </ol>
+            </UiDisclosure>
             <div class="flex items-center justify-end gap-3">
               <UiButton v-if="!grp.hand" :id="`try-edit-${sc.id}`" size="sm" variant="quiet" :disabled="trying" @click="openForm(sc)">Sửa giá trị</UiButton>
               <UiButton v-else :id="`try-edit-${sc.id}`" size="sm" variant="primary" :disabled="trying" @click="openForm(sc)">{{ grp.run }}</UiButton>
