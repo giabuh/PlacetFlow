@@ -13,6 +13,7 @@ import { checkCoreVersion, checkManifest, majorOf, topicOf } from './manifest.ts
 import { coreVersion } from '../version.ts'
 import { pluginClients } from './keycloak.ts'
 import { MAX_BUNDLE, createCatalog, newer, sourceLabel } from './catalog.ts'
+import { readiness } from './readiness.ts'
 import { runSnippet } from './run-snippet.ts'
 import { RUNS_CAP, getPlugin, listPlugins, markRemoved, recentRuns, runsWithVersions, savePlugin, setEnabled, setSource } from './registry.ts'
 import type {
@@ -38,7 +39,7 @@ import type {
 
 const BODY = { bodyLimit: 128 * 1024 }
 const BUNDLE_BODY = { bodyLimit: MAX_BUNDLE + 64 * 1024 }
-const UNSIGNED = 'Plugin này không có chữ ký: chỉ cài khi anh/chị tin nguồn'
+const UNSIGNED = 'Tiện ích này không có chữ ký: chỉ thêm khi bạn tin nơi phát hành'
 const enc = encodeURIComponent
 
 type DeployedUsingFn = (topic: string) => Promise<PluginUsedProcess[]>
@@ -70,7 +71,7 @@ export function pluginRoutes(app: FastifyInstance, { gw, bffToken, idp, log, dep
 
   const known = async (id: string): Promise<PluginRow> => {
     const row = await getPlugin(db, id)
-    if (!row || row.removed_at) throw new HttpError(404, 'Không tìm thấy plugin')
+    if (!row || row.removed_at) throw new HttpError(404, 'Không tìm thấy tiện ích')
     return row
   }
   // The manifest checked, with the core-version floor folded into the problems (computed once).
@@ -97,7 +98,7 @@ export function pluginRoutes(app: FastifyInstance, { gw, bffToken, idp, log, dep
     if (!old) return {}
     if (newer(old.version, manifest.version)) return { code: 409, message: 'Không cài bản cũ hơn bản đang dùng; gỡ cài đặt trước.' }
     if ((old.source?.kind ?? 'manual') === source.kind && old.source?.url === source.url) return {}
-    const message = `Plugin này đã cài từ nguồn khác: ${sourceLabel(old)}. Gỡ cài đặt hoặc xác nhận thay nguồn.`
+    const message = `Tiện ích này đã cài từ nguồn khác: ${sourceLabel(old)}. Gỡ cài đặt hoặc xác nhận thay nguồn.`
     return replace ? { warning: message } : { code: 400, message, sourceChange: true }
   }
   const previewOf = async (raw: unknown, extra: { catalog?: { name: string; keyId: string; sha256: string } } = {}, source: PluginSource = { kind: 'manual' }): Promise<PluginPreviewResponse> => {
@@ -133,17 +134,17 @@ export function pluginRoutes(app: FastifyInstance, { gw, bffToken, idp, log, dep
     // If the save fails after the client was created we keep the client: installing again repairs it.
     await savePlugin(db, { manifest, enabled: old ? old.enabled : true, user: req.user.username })
     const plugin = await setSource(db, manifest.id, source)
-    if (!plugin) throw new HttpError(404, 'Không tìm thấy plugin')
+    if (!plugin) throw new HttpError(404, 'Không tìm thấy tiện ích')
     const res: InstallResult = { plugin, clientId: client.clientId, secret: client.secret, manifest }
     if (replaceContainer) res.replaceContainer = true
-    if (!old && client.secret == null) res.message = 'Client Keycloak đã có sẵn nên chưa có mật khẩu; hãy tạo mật khẩu mới cho plugin.'
+    if (!old && client.secret == null) res.message = 'Tài khoản kết nối đã có sẵn nên chưa có khóa; hãy tạo khóa mới cho tiện ích.'
     return res
   }
+  const runOf = (manifest: PluginManifest, clientId: string) => runSnippet({ manifest, clientId, gatewayUrl: publicUrl, tokenUrl: `${publicUrl}/auth/realms/placetflow/protocol/openid-connect/token` })
   const withRun = (res: InstallResult): PluginInstallResponse => {
     const { manifest, ...rest } = res
-    return { ...rest, run: runSnippet({ manifest, clientId: res.clientId, gatewayUrl: publicUrl, tokenUrl: `${publicUrl}/auth/realms/placetflow/protocol/openid-connect/token` }) }
+    return { ...rest, run: runOf(manifest, res.clientId) }
   }
-  const noManifest = ({ manifest: _m, ...rest }: InstallResult): PluginInstallResponse => rest
 
   app.post('/api/admin/plugins/preview', BODY, async (req) => {
     adminGuard(req)
@@ -153,12 +154,12 @@ export function pluginRoutes(app: FastifyInstance, { gw, bffToken, idp, log, dep
   app.post('/api/admin/plugins', BODY, async (req, reply) => {
     adminGuard(req)
     const res = await install(req, reply, (req.body as { manifest?: unknown } | null)?.manifest, { kind: 'manual' }, (req.body as { replaceSource?: unknown } | null)?.replaceSource === true)
-    return reply.sent ? res : noManifest(res as InstallResult)
+    return reply.sent ? res : withRun(res as InstallResult)
   })
 
   const idVersion = (req: FastifyRequest): { id: string; version: string } => {
     const { id, version } = req.body as { id?: unknown; version?: unknown } ?? {}
-    if (typeof id !== 'string' || typeof version !== 'string') throw new HttpError(400, 'Cần id và version của plugin trong danh mục')
+    if (typeof id !== 'string' || typeof version !== 'string') throw new HttpError(400, 'Cần id và version của tiện ích trong danh mục')
     return { id, version }
   }
   app.get('/api/admin/plugins/catalog', async (req): Promise<PluginCatalogResponse> => {
@@ -194,7 +195,7 @@ export function pluginRoutes(app: FastifyInstance, { gw, bffToken, idp, log, dep
   })
   const urlOf = (req: FastifyRequest): string => {
     const url = (req.body as { url?: unknown } | null)?.url
-    if (typeof url !== 'string' || !url.trim()) throw new HttpError(400, 'Cần địa chỉ của bản kê khai plugin')
+    if (typeof url !== 'string' || !url.trim()) throw new HttpError(400, 'Cần địa chỉ của bản kê khai tiện ích')
     return url.trim()
   }
   app.post('/api/admin/plugins/url/preview', BODY, async (req) => {
@@ -207,7 +208,7 @@ export function pluginRoutes(app: FastifyInstance, { gw, bffToken, idp, log, dep
   app.post('/api/admin/plugins/url/install', BODY, async (req, reply) => {
     adminGuard(req)
     const url = urlOf(req)
-    if ((req.body as { confirmUnsigned?: unknown } | null)?.confirmUnsigned !== true) throw new HttpError(400, 'Cần xác nhận cài plugin chưa được ký (confirmUnsigned)')
+    if ((req.body as { confirmUnsigned?: unknown } | null)?.confirmUnsigned !== true) throw new HttpError(400, 'Cần xác nhận cài tiện ích chưa được ký (confirmUnsigned)')
     const m = await catalog.manifestAt(url)
     const res = await install(req, reply, m.json, m.source, (req.body as { replaceSource?: unknown }).replaceSource === true)
     return reply.sent ? res : withRun(res as InstallResult)
@@ -218,7 +219,7 @@ export function pluginRoutes(app: FastifyInstance, { gw, bffToken, idp, log, dep
     const row = await known((req.params as { id: string }).id)
     if (enabled && row.source?.kind === 'catalog' && await catalog.revokedReason(row.id, row.version, row.source.url)) throw new HttpError(409, 'Bản này đã bị thu hồi')
     const plugin = await setEnabled(db, row.id, enabled)
-    if (!plugin) throw new HttpError(404, 'Không tìm thấy plugin')
+    if (!plugin) throw new HttpError(404, 'Không tìm thấy tiện ích')
     return { plugin, usedBy: await deployedUsing(topicOf(row.manifest)) }
   }
   // Literal paths: the governance test matches docs/API_REFERENCE.md against registered routes.
@@ -229,7 +230,7 @@ export function pluginRoutes(app: FastifyInstance, { gw, bffToken, idp, log, dep
     adminGuard(req)
     const row = await known((req.params as { id: string }).id)
     const { clientId, secret } = await clients.regenerate(row.id)
-    return { clientId, secret }
+    return { clientId, secret, run: runOf(row.manifest, clientId) }
   })
 
   // Uninstall: off and unused first; the Keycloak client goes before the row is hidden, so a failure leaves everything as it was.
@@ -237,13 +238,13 @@ export function pluginRoutes(app: FastifyInstance, { gw, bffToken, idp, log, dep
     adminGuard(req)
     const row = await known((req.params as { id: string }).id)
     const usedBy = await deployedUsing(topicOf(row.manifest))
-    if (row.enabled) return reply.code(409).send({ message: 'Hãy tắt plugin trước', usedBy })
-    if (usedBy.length) return reply.code(409).send({ message: 'Còn quy trình đang dùng plugin này', usedBy })
+    if (row.enabled) return reply.code(409).send({ message: 'Hãy tắt tiện ích trước', usedBy })
+    if (usedBy.length) return reply.code(409).send({ message: 'Còn quy trình đang dùng tiện ích này', usedBy })
     try { await clients.remove(row.id) } catch (err) {
       req.log.error({ err, plugin: row.id }, 'plugin client not deleted')
-      return reply.code(502).send({ message: `Không xóa được client Keycloak plugin-${row.id}; plugin vẫn còn trong danh sách, hãy thử lại.` })
+      return reply.code(502).send({ message: `Không xóa được client Keycloak plugin-${row.id}; tiện ích vẫn còn trong danh sách, hãy thử lại.` })
     }
-    if (!(await markRemoved(db, row.id))) throw new HttpError(404, 'Không tìm thấy plugin')
+    if (!(await markRemoved(db, row.id))) throw new HttpError(404, 'Không tìm thấy tiện ích')
     return { id: row.id, removed: true }
   })
 
@@ -260,6 +261,6 @@ export function pluginRoutes(app: FastifyInstance, { gw, bffToken, idp, log, dep
     const rows = await listPlugins(db)
     // The stored catalogs are read once for the whole list; if that fails every row gets revokedRuns: null.
     const indexes = await catalog.indexes().catch((err) => { app.log.error?.({ err }, 'catalogs not read'); return null })
-    return Promise.all(rows.map(async (r) => ({ ...r, usedBy: await deployedUsing(topicOf(r.manifest)), runs: await recentRuns(db, r.id), revokedRuns: indexes ? await revokedRunsOf(r, indexes) : null })))
+    return Promise.all(rows.map(async (r) => ({ ...r, usedBy: await deployedUsing(topicOf(r.manifest)), runs: await recentRuns(db, r.id), revokedRuns: indexes ? await revokedRunsOf(r, indexes) : null, connected: readiness(app, r) !== 'offline' })))
   })
 }

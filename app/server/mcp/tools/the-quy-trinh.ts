@@ -163,12 +163,12 @@ const plugin: McpTool<{ hanhDong: string; id: string; phienBan?: string }> = {
     const r = await c.get<AdminPluginRow[]>('/api/admin/plugins')
     if (r.status !== 200 || !Array.isArray(r.body)) return cannot(r, 'danh sách plugin')
     const p = r.body.find((x) => x.id === id)
-    if (!p) return no('Không tìm thấy plugin này.')
+    if (!p) return no('Không tìm thấy tiện ích này.')
     const used = (p.usedBy ?? []).map((u) => (typeof u === 'string' ? u : u?.name ?? u?.key ?? '?'))
     if (hanhDong === 'bat' && p.enabled) return no('Plugin này đang bật rồi.')
     if (hanhDong === 'tat' && !p.enabled) return no('Plugin này đang tắt rồi.')
-    if (hanhDong === 'go' && p.enabled) return no('Hãy tắt plugin trước khi gỡ.')
-    if (hanhDong === 'go' && used.length) return no(`Còn quy trình đang dùng plugin này: ${used.map((u) => typed(sv(u))).join(', ')}.`)
+    if (hanhDong === 'go' && p.enabled) return no('Hãy tắt tiện ích trước khi gỡ.')
+    if (hanhDong === 'go' && used.length) return no(`Còn quy trình đang dùng tiện ích này: ${used.map((u) => typed(sv(u))).join(', ')}.`)
     const verb = { bat: 'Bật', tat: 'Tắt', go: 'Gỡ' }[hanhDong as 'bat' | 'tat' | 'go']
     return lay(c, { kind: 'plugin', title: `${verb} plugin ${id}`,
       lines: [{ field: 'id', label: 'Plugin', after: `${p.id} ${p.version ?? ''}`.trim() },

@@ -39,8 +39,9 @@ export const ROUTES = {
   canvas: 'khung-ve',
   canvasOpen: 'khung-ve/:key',
   settings: 'cai-dat',
+  setup: 'thiet-lap',
   users: 'nguoi-dung',
-  units: 'don-vi',
+  units: 'don-vi', // the page of the people too, which has the units beside them
   roles: 'vai-tro',
   system: 'he-thong',
   plugins: 'plugin',
@@ -115,7 +116,10 @@ export function parseRoute(hash: string | null | undefined): ParsedRoute {
   const found = match(path.split('/'))
   if (!found) return { name: FALLBACK, params: {}, query: {} }
   const search = cut < 0 ? '' : text.slice(cut + 1)
-  return { name: found.name, params: found.params, query: Object.fromEntries(new URLSearchParams(search)) }
+  const query = Object.fromEntries(new URLSearchParams(search))
+  // Where the template hub sends people since before the page stood alone.
+  if (found.name === 'settings' && query.tab === 'pack') return { name: 'setup', params: {}, query: {} }
+  return { name: found.name, params: found.params, query }
 }
 
 // The inverse of parseRoute; query entries that are empty, null or undefined are left out.

@@ -87,7 +87,7 @@ migrate >/dev/null
 same "a role added by the organization" 'Giữ lại' "$(q sach "SELECT ten FROM api.vai_tro WHERE ma = 'tp-giu-lai'")"
 same "a changed label" 'Hội đồng quản trị' "$(q sach "SELECT ten FROM api.vai_tro WHERE ma = 'ban-giam-doc'")"
 same "a label changed before the markers existed" 'Nhân sự công ty' "$(q sach "SELECT ten FROM api.vai_tro WHERE ma = 'nhan-vien'")"
-same "an unchanged label follows the release" 'Quản trị quy trình (tải BPMN/DMN)' "$(q sach "SELECT ten FROM api.vai_tro WHERE ma = 'quan-tri-quy-trinh'")"
+same "an unchanged label follows the release" 'Quản trị quy trình' "$(q sach "SELECT ten FROM api.vai_tro WHERE ma = 'quan-tri-quy-trinh'")"
 same "a changed source label" 'Nhãn riêng' "$(q sach "SELECT nhan FROM api.nguon_du_lieu WHERE view = 'can_bo'")"
 same "an unchanged source label follows the release" 'Định mức ngân sách còn lại' "$(q sach "SELECT nhan FROM api.nguon_du_lieu WHERE view = 'dinh_muc_con_lai'")"
 same "cot is always the code's" 5 "$(q sach "SELECT count(*) FROM api.nguon_du_lieu n, jsonb_each(n.cot) WHERE n.view = 'dinh_muc_con_lai'")"

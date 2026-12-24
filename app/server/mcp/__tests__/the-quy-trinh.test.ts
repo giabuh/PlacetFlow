@@ -159,7 +159,7 @@ test('chuan_bi_plugin cai refuses on problems, warnings, revoked, missing, insta
   const args = { hanhDong: 'cai', id: 'ky-so' }
   for (const [routes, say] of [
     [{ ...cat(), [PV]: ok({ ...PREVIEW, problems: ['Thiếu quyền ghi'] }) }, 'Thiếu quyền ghi'],
-    [{ ...cat(), [PV]: ok({ ...PREVIEW, warnings: ['Plugin này đã cài từ nguồn khác'] }) }, 'nguồn khác'],
+    [{ ...cat(), [PV]: ok({ ...PREVIEW, warnings: ['Tiện ích này đã cài từ nguồn khác'] }) }, 'nguồn khác'],
     [{ ...cat(), [PV]: 403 }, 'không có quyền'],
     [{ ...cat(), [PV]: { status: 409, body: { message: 'Không cài bản cũ hơn' } } }, 'Không cài bản cũ hơn'],
     [cat([{ ...ENTRY, state: 'bi-thu-hoi', reason: 'Lỗ hổng' }]), 'thu hồi'], [cat([]), 'không có plugin này'],
@@ -180,7 +180,7 @@ test('chuan_bi_plugin bat, tat and go store the one call, encoded, and refuse wr
     isCard(await run('chuan_bi_plugin', { hanhDong, id: 'ky so' }, c), c)
     assert.deepEqual(card(c).calls, [call])
   }
-  for (const [hanhDong, p, say] of [['bat', {}, 'đang bật'], ['tat', { enabled: false }, 'đang tắt'], ['go', {}, 'tắt plugin trước'], ['go', { enabled: false, usedBy: [{ key: 'tam-ung' }] }, 'đang dùng']] as Array<[string, Record<string, unknown>, string]>) {
+  for (const [hanhDong, p, say] of [['bat', {}, 'đang bật'], ['tat', { enabled: false }, 'đang tắt'], ['go', {}, 'tắt tiện ích trước'], ['go', { enabled: false, usedBy: [{ key: 'tam-ung' }] }, 'đang dùng']] as Array<[string, Record<string, unknown>, string]>) {
     const c = ctx('chuan_bi_plugin', list(p))
     const r = await run('chuan_bi_plugin', { hanhDong, id: 'ky so' }, c)
     noCard(r, c)

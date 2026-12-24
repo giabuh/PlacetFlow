@@ -5,7 +5,7 @@ import type { FastifyInstance, FastifyRequest, FastifySchema, RouteShorthandOpti
 import { HttpError } from '../errors.ts'
 import type { GwOptions, IdpOptions, bffToken as platformBffToken, gw as platformGw, idp as platformIdp } from '../infra/platform.ts'
 import { adminGuard, keycloak } from './users.ts'
-import { CODE, isProtected, slug, uniqueCode, lockOf, managedRoles } from './model.ts'
+import { CODE, isProtected, plain, slug, uniqueCode, lockOf, managedRoles } from './model.ts'
 import type { KeycloakCallOptions, KeycloakRole, KeycloakUser, RoleAdminResponse, RoleAdminRow, RoleRelabelResponse, RoleRow, TermKey, UnitRow, UnitSummary, UnitsResponse, WarnLogger } from './types.ts'
 
 const enc = encodeURIComponent
@@ -35,7 +35,7 @@ export const holdersWith = <Req = { log: WarnLogger }>(
   kc: (req: Req, path: string, opts?: IdpOptions, options?: KeycloakCallOptions) => Promise<{ body: KeycloakUser[] }>,
 ) => async (req: Req, role: string): Promise<KeycloakUser[] | null> => (await kc(req, `/roles/${role}/users${HOLDERS}`, undefined, { notFound: 'role' }).catch(ignoreMissing))?.body.filter((u) => !u.username?.startsWith(SERVICE)) ?? null
 
-export function unitRoutes(app: FastifyInstance, { idp, gw, bffToken, w, W, onOrgChange = () => {} }: { idp: typeof platformIdp; gw: typeof platformGw; bffToken: typeof platformBffToken; w: (key: TermKey) => Promise<string>; W: (key: TermKey) => Promise<string>; onOrgChange?: () => void }): void {
+export function unitRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgChange = () => {} }: { idp: typeof platformIdp; gw: typeof platformGw; bffToken: typeof platformBffToken; w: (key: TermKey) => Promise<string>; onOrgChange?: () => void }): void {
   const kc = keycloak(idp)
   const data = async <T = unknown>(path: string, opts?: GwOptions): Promise<T> => gw<T>(await bffToken(), path, opts)
   const allUnits = () => data<UnitRow[]>('/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv')
@@ -87,7 +87,7 @@ export function unitRoutes(app: FastifyInstance, { idp, gw, bffToken, w, W, onOr
     const head = `Vai trò duyệt của ${await w('donVi')} này`
     const why = { system: `${head} là vai trò hệ thống`, unsupported: `${head} có mã không hỗ trợ` }[lock as 'system' | 'unsupported']
       ?? `${head} dùng chung với ${await w('donVi')} ${units.find((u) => u.ma_dv !== unit.ma_dv && u.nhom_truong === unit.nhom_truong)!.ten}`
-    throw new HttpError(400, `${why}; đổi người giữ vai trò này ở trang Người dùng`)
+    throw new HttpError(400, `${why}; đổi vai trò của từng người ở trang Người và ${await w('donVi')}`)
   }
 
   async function ensureRole(req: FastifyRequest, code: string, ma: string, write: WriteFn): Promise<KeycloakRole> {
@@ -162,7 +162,7 @@ export function unitRoutes(app: FastifyInstance, { idp, gw, bffToken, w, W, onOr
     await checkApprovers(req, wanted)
     const unit: UnitRow = { ma_dv: ma, ten: name.trim(), nhom_truong: null }
     const plan = wanted.length ? await planApprovers(req, unit, [...units, unit], wanted) : null
-    const message = `Đã tạo ${await w('donVi')} nhưng chưa lưu xong người duyệt, hãy mở Sửa để lưu lại`
+    const message = `Đã tạo ${await w('donVi')} nhưng chưa lưu xong người duyệt, hãy chọn lại người duyệt`
     await data('/data/ns_don_vi', { method: 'POST', body: { ma_dv: ma, ten: unit.ten } })
     const changed = await saveUnit(req, unit, wanted, { plan }, { wrote: true, message, log: { unit: ma, created: true } })
     audit(req, { unit: ma, created: true, ...changed })
@@ -214,9 +214,17 @@ export function unitRoutes(app: FastifyInstance, { idp, gw, bffToken, w, W, onOr
     return { rows, unlabeled: [...names].filter((n) => !labeled.has(n) && !isProtected(n)).sort() }
   })
 
+  // Two roles a person cannot tell apart in a list: the same name in the same group, accents and capitals aside.
+  async function refuseTwin({ ten: name, phong_ban: group }: { ten: string; phong_ban: string }, self?: string): Promise<void> {
+    const same = (r: { ten: string; phong_ban?: string | null }) => plain(`${r.ten.trim()}\n${(r.phong_ban ?? '').trim()}`)
+    const labels = await data<RoleRow[]>('/data/vai_tro?select=ma,ten,phong_ban&order=ma')
+    if (labels.some((l) => l.ma !== self && same(l) === same({ ten: name, phong_ban: group }))) throw new HttpError(409, `Đã có vai trò tên ${name.trim()}${group.trim() ? ` trong nhóm ${group.trim()}` : ''}. Hãy đặt tên khác.`)
+  }
+
   app.post('/api/role-admin', route({ body: roleBody }), async (req): Promise<RoleAdminRow> => {
     adminGuard(req)
     const name = (req.body as { ten: string }).ten.trim()
+    await refuseTwin(req.body as { ten: string; phong_ban: string })
     const base = slug(name, 'vai-tro')
     const code = uniqueCode(isProtected(base) ? `vai-tro-${base}` : base, await roleNames(req)) // never a protected code
     await kc(req, '/roles', { method: 'POST', body: { name: code, description: name } }).catch((e: unknown) => {
@@ -237,7 +245,8 @@ export function unitRoutes(app: FastifyInstance, { idp, gw, bffToken, w, W, onOr
     const { ma } = req.params as { ma: string }
     if (!CODE.test(ma)) throw new HttpError(404, 'Không tìm thấy vai trò')
     await kc(req, `/roles/${ma}`, undefined, { notFound: 'Không tìm thấy vai trò' })
-    if (managedRoles(await allUnits()).has(ma)) throw new HttpError(400, `Vai trò của ${await w('donVi')} đổi tên ở trang ${await W('donVi')}`)
+    if (managedRoles(await allUnits()).has(ma)) throw new HttpError(400, `Vai trò của ${await w('donVi')} đổi tên cùng ${await w('donVi')} đó, ở trang Người và ${await w('donVi')}`)
+    await refuseTwin(req.body as { ten: string; phong_ban: string }, ma)
     const name = (req.body as { ten: string }).ten.trim()
     await labelRole(ma, name, (req.body as { phong_ban: string }).phong_ban)
     audit(req, { role: ma, relabeled: true })

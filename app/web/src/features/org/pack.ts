@@ -10,11 +10,11 @@ export type PackStorage = { getItem: (key: string) => string | null; setItem: (k
 export type PreviewLike = { ok?: boolean; units?: Array<{ status: string }> } | null | undefined
 export type ResultLike = { ok?: boolean } | null | undefined
 
-// The screen's work outlives the screen: leaving Settings, another tab or a reload loses nothing (see keepInBrowser).
+// The screen's work outlives the screen: leaving the page, another tab or a reload loses nothing (see keepInBrowser).
 export const kept = {
   files: ref<PackFile[]>([]), preview: ref<GoiPreviewResponse | null>(null), result: ref<GoiInstallResponse | null>(null),
   suggestion: ref<GoiDeXuatResponse | null>(null), failure: ref<PackFailure | null>(null), asking: ref(false),
-  table: ref('units'), tab: ref('org'), picks: 0, at: ref(0), cards: ref<PackCard[]>([]),
+  table: ref('units'), picks: 0, at: ref(0), cards: ref<PackCard[]>([]),
   accounts: ref<InstalledAccount[]>([]), downloadedAt: ref<Date | null>(null)
 }
 
@@ -36,7 +36,7 @@ export const dropDownloaded = (): void => { if (kept.downloadedAt.value) kept.ac
 
 // Kept in the browser, per user, so another tab or a reload finds the work where it was left.
 // Never the first-time passwords: they are shown once, in the tab that installed, and only ever held in its memory.
-const SAVED = ['files', 'preview', 'result', 'suggestion', 'table', 'tab', 'at', 'cards'] as const
+const SAVED = ['files', 'preview', 'result', 'suggestion', 'table', 'at', 'cards'] as const
 export const snapshot = (): string => JSON.stringify(Object.fromEntries(SAVED.map((k) => [k, k === 'result' && kept.result.value ? { ...kept.result.value, accounts: [] } : kept[k].value])))
 export function restore(text: string): boolean {
   let data: Record<string, unknown>
@@ -83,6 +83,32 @@ export function mergeFiles(have: PackFile[], picked: PackFile[]): PackFile[] {
   for (const f of picked) byName.set(f.name.toLowerCase(), f)
   return [...byName.values()]
 }
+
+// What each file must have in its first row. The samples are what the installer downloads and fills in: Excel on a Vietnamese system
+// separates with ';', and they are one small organization that installs as it is.
+export const COLUMNS: Record<string, string[]> = { 'don-vi.csv': ['ma_dv', 'ten', 'truong'], 'nhan-vien.csv': ['ma', 'ho_ten', 'don_vi', 'chuc_vu'], 'dinh-muc.csv': ['don_vi', 'han_muc', 'nguong_truong_phong'] }
+export const SAMPLES: Record<string, string> = {
+  'don-vi.csv': 'ma_dv;ten;truong\nke-toan;Phòng Kế toán;tran.thi.binh\nkinh-doanh;Phòng Kinh doanh;le.van.cuong\n',
+  'nhan-vien.csv': 'ma;ho_ten;don_vi;chuc_vu;email\ntran.thi.binh;Trần Thị Bình;ke-toan;Trưởng phòng;binh@congty.vn\nnguyen.van.an;Nguyễn Văn An;ke-toan;Nhân viên;an@congty.vn\nle.van.cuong;Lê Văn Cường;kinh-doanh;Trưởng phòng;cuong@congty.vn\n',
+  'dinh-muc.csv': 'don_vi;han_muc;nguong_truong_phong\nke-toan;40000000;10000000\nkinh-doanh;120000000;10000000\n',
+}
+const KNOWN = [...Object.keys(COLUMNS), 'goi.json', 'mo-ta.txt']
+const EXCEL = /\.xls[xmb]?$/i
+
+// Where a chosen file belongs: by the box it was put in, by its name, else by the columns in its first row, whatever it is called.
+// A file nothing can be done with is refused here, by name, with what to do about it.
+export function placeFile(file: PackFile, slot?: string): { file: PackFile } | { refused: string } {
+  const name = file.name.toLowerCase()
+  if (EXCEL.test(name)) return { refused: `“${file.name}” là tệp Excel. Mở tệp, chọn Lưu thành › CSV UTF-8, rồi chọn lại tệp vừa lưu.` }
+  if (slot) return { file: { ...file, name: slot } }
+  if (KNOWN.includes(name) || /\.bpmn20\.xml$|\.dmn$|^nguon-.*\.csv$/.test(name)) return { file }
+  if (!name.endsWith('.csv')) return { refused: `Không dùng được tệp “${file.name}”.` }
+  const first = file.content.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/).find((l) => l.trim()) ?? ''
+  const has = first.toLowerCase().split(/[;,]/).map((c) => c.trim().replace(/^"|"$/g, ''))
+  const found = Object.keys(COLUMNS).find((k) => COLUMNS[k]!.every((c) => has.includes(c)))
+  return found ? { file: { ...file, name: found } } : { refused: `Chưa nhận ra “${file.name}” là danh sách nào. Giữ nguyên hàng đầu tiên của tệp mẫu, hoặc bấm Chọn tệp ở đúng danh sách.` }
+}
+export const rowsIn = (content: string): number => Math.max(0, content.split(/\r\n|\r|\n/).filter((l) => l.replace(/[;,]/g, '').trim()).length - 1)
 
 export const hasFile = (files: PackFile[], name: string): boolean => files.some((f) => f.name.toLowerCase() === name)
 export const missingFiles = (files: PackFile[]): string[] => REQUIRED_FILES.filter((n) => !hasFile(files, n))

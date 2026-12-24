@@ -30,7 +30,7 @@ INSERT INTO api.vai_tro (ma, ten, phong_ban, ten_mau, phong_ban_mau)
 SELECT s.ma, s.ten, s.phong_ban, s.ten, s.phong_ban FROM (VALUES
   ('nhan-vien', 'Nhân viên', ''),
   ('ban-giam-doc', 'Ban Giám đốc', 'Ban Giám đốc'),
-  ('quan-tri-quy-trinh', 'Quản trị quy trình (tải BPMN/DMN)', ''),
+  ('quan-tri-quy-trinh', 'Quản trị quy trình', ''),
   ('quan-tri-he-thong', 'Quản trị hệ thống', '')) s(ma, ten, phong_ban)
 ON CONFLICT (ma) DO UPDATE SET
   ten = CASE WHEN api.vai_tro.ten = api.vai_tro.ten_mau THEN excluded.ten ELSE api.vai_tro.ten END,
