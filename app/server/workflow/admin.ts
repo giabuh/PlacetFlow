@@ -31,8 +31,8 @@ async function processHealth(svc: string, log: { warn: LogFn }, key: string): Pr
     const counts = await Promise.all(definitions.data.map((d) => gw(svc, `/workflow/management/deadletter-jobs?processDefinitionId=${enc(d.id)}&size=1`) as Promise<{ total: number }>))
     const oldest = await gw(svc, '/workflow/query/tasks', { method: 'POST', body: { processDefinitionKey: key, unassigned: true, sort: 'createTime', order: 'asc', size: 1 } }) as FlowablePage<{ createTime?: string }>
     const at = oldest.data?.[0]?.createTime
-    // Rounded up, so a task older than 3 days reads as more than 3.
-    return { deadLetters: counts.reduce((n, c) => n + c.total, 0), oldestReviewDays: at ? Math.ceil((Date.now() - Date.parse(at)) / DAY_MS) : null }
+    // Whole days, as every other page counts them.
+    return { deadLetters: counts.reduce((n, c) => n + c.total, 0), oldestReviewDays: at ? Math.floor((Date.now() - Date.parse(at)) / DAY_MS) : null }
   } catch (err) {
     log.warn({ err, detail: (err as { detail?: unknown }).detail, key }, 'process health unavailable')
     return null
