@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The counter (spec section 18.4): two states, one main button each. Nobody called: "Gọi số tiếp theo". A number at
-     the counter: its data, the fields of this step, "Xong". Everything else is a small action beside them. -->
+<!-- The counter (spec section 18.4): two states, one main button each. Nobody called: one large button with the next number on it. A
+     number at the counter: its data, the fields of this step, "Xong", and beside it "Xong và gọi A-015" for one press per person. -->
 <script setup lang="ts">
 import { computed, ref, watch, type PropType } from 'vue'
 import Fields, { type FormFieldView } from '../requests/Fields.vue'
@@ -11,26 +11,32 @@ import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import { input } from '../../ui/classes.ts'
-import UiDisclosure from '../../ui/UiDisclosure.vue'
+import UiAlert from '../../ui/UiAlert.vue'
+import UiEmpty from '../../ui/UiEmpty.vue'
+import UiMenu, { type MenuItem } from '../../ui/UiMenu.vue'
 import { roleName, type RoleCatalogItem } from '../../layout/nav.ts'
 import { t } from '../../core/terms.ts'
 import { gioPhut } from '../dich-vu/trang-thai.ts'
-import { LY_DO, duocBaoVang, tongCho } from './hang-cho.ts'
+import { LY_DO, daCho, duocBaoVang, tongCho } from './hang-cho.ts'
 import type { HangCho } from '../../../../server/dich-vu/types.ts'
 import type { TaskDetailResponse } from '../../../../server/requests/types.ts'
 
 // The called task as GET /api/tasks/:id gives it: what was submitted (masked where personal) and this step's fields.
 export type ViecGoi = Pick<TaskDetailResponse, 'id' | 'details'> & { form: FormFieldView[] }
+// What came of the last action, by its number.
+export type KetQua = { cau: string; loi?: boolean }
 type Hop = '' | 'vang' | 'chuyen' | 'uu-tien' | 'doi-chieu'
 
 const props = defineProps({
   hang: { type: Object as PropType<HangCho>, required: true },
   quay: { type: String, default: '' },
   viec: { type: Object as PropType<ViecGoi | null>, default: null },
+  viecLoi: { type: String, default: '' }, // why the data of the number did not load
+  ketQua: { type: Object as PropType<KetQua | null>, default: null },
   roles: { type: Array as PropType<RoleCatalogItem[] | null>, default: null },
   busy: String,
 })
-const emit = defineEmits<{ 'dat-quay': [ten: string]; goi: []; xong: [values: Record<string, string>]; 'goi-lai': []; vang: []; 'tra-ve': []; chuyen: [nhom: string]; 'uu-tien': [lyDo: string]; 'doi-chieu': [so: string] }>()
+const emit = defineEmits<{ 'dat-quay': [ten: string]; goi: []; xong: [values: Record<string, string>, tiep: boolean]; 'tai-viec': []; 'goi-lai': []; vang: []; 'tra-ve': []; chuyen: [nhom: string]; 'uu-tien': [lyDo: string]; 'doi-chieu': [so: string] }>()
 
 const goi = computed(() => props.hang.dangGoi)
 const oNhap = computed(() => props.viec?.form.filter((f) => f.writable) ?? [])
@@ -50,6 +56,18 @@ function mo(ten: Hop): void {
   hop.value = ten
 }
 const gui = (viec: () => void): void => { hop.value = ''; viec() }
+
+const ten = (g: { so: string | null; tieuDe: string }): string => g.so ?? `“${g.tieuDe}”`
+const tiep = computed(() => props.hang.cho[0])
+// "Xong" waits for the form: without it nobody knows what this step asks for.
+const fields = ref<{ validate(): boolean } | null>(null)
+function xong(goiTiep: boolean): void {
+  if (props.busy || !props.viec || (oNhap.value.length && !fields.value?.validate())) return
+  emit('xong', wireValues(oNhap.value, giaTri.value) as Record<string, string>, goiTiep)
+}
+type Khac = 'tra-ve' | 'chuyen' | 'uu-tien'
+const khac = computed((): MenuItem<Khac>[] => [{ id: 'tra-ve', label: 'Trả về hàng' }, ...(goi.value?.chuyenToi.length ? [{ id: 'chuyen' as const, label: 'Chuyển sang nơi khác' }] : []), ...(goi.value?.uuTien ? [] : [{ id: 'uu-tien' as const, label: 'Đánh dấu ưu tiên' }])])
+const chonKhac = (id: Khac): void => { if (id === 'tra-ve') emit('tra-ve'); else mo(id) }
 </script>
 
 <template>
@@ -60,54 +78,67 @@ const gui = (viec: () => void): void => { hop.value = ''; viec() }
     </form>
   </UiPanel>
   <div v-else class="flex flex-col gap-4">
-    <p class="flex flex-wrap items-center gap-2 text-small text-fog">Bạn đang ở <strong class="text-ink">{{ quay }}</strong><UiButton variant="quiet" @click="emit('dat-quay', '')">Đổi</UiButton></p>
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <p><strong class="font-semibold">{{ quay }}</strong> · <span class="text-steel">{{ tongCho(hang) ? `${tongCho(hang)} người đang chờ` : 'Chưa có ai chờ' }}</span></p>
+      <!-- In a line that is always there: the buttons below stay under the pointer from one number to the next. -->
+      <p id="ket-qua" role="status" class="font-semibold text-green sm:ml-3">{{ ketQua && !ketQua.loi ? ketQua.cau : '' }}</p>
+      <UiButton v-if="!goi" id="doi-quay" variant="quiet" class="ml-1" @click="emit('dat-quay', '')">Đổi {{ t('quay') }}</UiButton>
+    </div>
+    <UiAlert v-if="ketQua?.loi" tone="error">{{ ketQua.cau }}</UiAlert>
 
-    <UiPanel v-if="goi" title="Đang phục vụ">
-      <div class="flex flex-col gap-4">
-        <div class="flex flex-wrap items-center gap-3">
-          <p class="font-display text-stat font-bold tabular-nums" data-so>{{ goi.so ?? goi.tieuDe }}</p>
-          <UiBadge v-if="goi.uuTien" tone="wait">Ưu tiên</UiBadge>
-          <UiBadge v-if="goi.doiChieu" :tone="goi.doiChieu === 'khop' ? 'good' : 'bad'">{{ goi.doiChieu === 'khop' ? 'Căn cước khớp' : 'Căn cước không khớp' }}</UiBadge>
-        </div>
-        <p class="text-small text-fog">{{ goi.buoc }} · gọi lúc {{ gioPhut(goi.goiLuc) }}{{ goi.goiLai ? ` · đã gọi lại ${goi.goiLai} lần` : '' }}</p>
-        <dl v-if="viec?.details.length" class="grid gap-x-4 gap-y-1 text-body sm:grid-cols-label-value">
-          <template v-for="d in viec.details" :key="d.id"><dt class="text-fog">{{ d.name }}</dt><dd>{{ d.value }}</dd></template>
-        </dl>
-        <div v-if="viec && oNhap.length" class="grid gap-4 md:grid-cols-2"><Fields v-model="giaTri" :fields="oNhap" :task="viec.id" /></div>
-        <UiButton v-if="goi.coPhieu" variant="quiet" :disabled="!!busy" @click="mo('doi-chieu')">Đối chiếu căn cước</UiButton>
-        <UiDisclosure summary="Chuyển, trả hoặc ưu tiên số" class="border-t border-ash pt-2">
-          <div class="flex flex-wrap gap-x-4 gap-y-2">
-          <UiButton variant="quiet" :disabled="!!busy" @click="emit('tra-ve')">Trả về hàng</UiButton>
-          <UiButton v-if="goi.chuyenToi.length" variant="quiet" :disabled="!!busy" @click="mo('chuyen')">Chuyển sang nơi khác</UiButton>
-          <UiButton v-if="!goi.uuTien" variant="quiet" :disabled="!!busy" @click="mo('uu-tien')">Đánh dấu ưu tiên</UiButton>
+    <div class="grid items-start gap-4 lg:grid-cols-3">
+      <UiPanel v-if="goi" class="lg:col-span-2">
+        <div class="flex flex-col gap-5">
+          <div class="flex flex-col gap-1">
+            <p class="text-small text-steel">Đang phục vụ · {{ goi.buoc }}</p>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <h2 id="so-dang-goi" tabindex="-1" class="font-display font-bold wrap-anywhere tabular-nums focus:outline-none" :class="goi.so ? 'text-hero' : 'text-page'" data-so>{{ goi.so ?? goi.tieuDe }}</h2>
+              <UiBadge v-if="goi.uuTien" tone="wait">Ưu tiên</UiBadge>
+              <span role="status"><UiBadge v-if="goi.doiChieu" :tone="goi.doiChieu === 'khop' ? 'good' : 'bad'">{{ goi.doiChieu === 'khop' ? 'Căn cước khớp' : 'Căn cước không khớp' }}</UiBadge></span>
+            </div>
+            <p class="text-small text-fog">Gọi lúc {{ gioPhut(goi.goiLuc) }}{{ goi.goiLai ? `, đã gọi lại ${goi.goiLai} lần` : '' }}</p>
           </div>
-        </UiDisclosure>
-      </div>
-      <template #footer>
-        <div class="flex flex-wrap gap-2">
-          <UiButton :disabled="!!busy" @click="emit('goi-lai')">Gọi lại</UiButton>
-          <UiButton v-if="duocBaoVang(goi)" :disabled="!!busy" @click="mo('vang')">Không đến</UiButton>
+          <dl v-if="viec?.details.length" class="grid gap-x-4 gap-y-1 text-title sm:grid-cols-label-value">
+            <template v-for="d in viec.details" :key="d.id"><dt class="text-fog">{{ d.name }}</dt><dd class="font-semibold wrap-anywhere">{{ d.value }}</dd></template>
+          </dl>
+          <div class="flex flex-wrap items-center gap-2">
+            <UiButton :disabled="!!busy" @click="emit('goi-lai')">Gọi lại</UiButton>
+            <UiButton v-if="goi.coPhieu" :disabled="!!busy" @click="mo('doi-chieu')">Đối chiếu căn cước</UiButton>
+            <UiButton v-if="duocBaoVang(goi)" :disabled="!!busy" @click="mo('vang')">Không đến</UiButton>
+            <UiMenu id="viec-khac" :label="`Việc khác với ${ten(goi)}`" :items="khac" :disabled="!!busy" @pick="chonKhac" />
+          </div>
+          <UiAlert v-if="viecLoi" tone="error"><p>Chưa tải được thông tin của số này: {{ viecLoi }}</p><template #action><UiButton size="sm" @click="emit('tai-viec')">Thử lại</UiButton></template></UiAlert>
+          <p v-else-if="!viec" role="status" class="text-fog">Đang tải thông tin của số này…</p>
+          <div v-else-if="oNhap.length" class="grid gap-4 border-t border-ash pt-5 md:grid-cols-2"><Fields ref="fields" v-model="giaTri" :fields="oNhap" :task="viec.id" /></div>
         </div>
-        <UiButton variant="primary" :disabled="!!busy" @click="emit('xong', wireValues(oNhap, giaTri) as Record<string, string>)">Xong</UiButton>
-      </template>
-    </UiPanel>
+        <template #footer>
+          <div class="flex flex-wrap items-center gap-2">
+            <UiButton id="xong" variant="primary" :disabled="!!busy || !viec" @click="xong(false)">Xong</UiButton>
+            <UiButton v-if="tiep" id="xong-goi" wrap :disabled="!!busy || !viec" @click="xong(true)">Xong và gọi {{ ten(tiep) }}</UiButton>
+          </div>
+        </template>
+      </UiPanel>
 
-    <UiPanel v-else :title="tongCho(hang) ? `${tongCho(hang)} người đang chờ` : 'Chưa có ai chờ'">
-      <template #actions><UiButton variant="primary" :disabled="!!busy" @click="emit('goi')">Gọi số tiếp theo</UiButton></template>
-      <ul class="flex flex-wrap gap-2">
-        <li v-for="g in hang.nhom" :key="g.ma"><UiBadge>{{ roleName(g.ma, roles) }}: {{ g.cho }} chờ{{ g.uuTien ? `, ${g.uuTien} ưu tiên` : '' }}</UiBadge></li>
-      </ul>
-    </UiPanel>
+      <UiPanel v-else class="lg:col-span-2">
+        <div v-if="tiep" class="flex flex-wrap items-center gap-4 py-4">
+          <UiButton id="goi-so" variant="primary" wrap class="min-h-16! px-8! text-heading!" :disabled="!!busy" @click="emit('goi')">Gọi {{ ten(tiep) }}</UiButton>
+          <UiBadge v-if="tiep.uuTien" tone="wait">Ưu tiên</UiBadge>
+          <span class="text-small text-steel">{{ daCho(tiep.taoLuc) }}</span>
+        </div>
+        <UiEmpty v-else icon="megaphone" title="Chưa có ai chờ" text="Khi có người lấy số, nút gọi hiện ở đây." />
+      </UiPanel>
 
-    <UiPanel v-if="hang.cho.length" title="Sắp tới lượt">
-      <ol class="flex flex-col divide-y divide-ash">
-        <li v-for="c in hang.cho" :key="(c.so ?? c.tieuDe) + c.taoLuc" class="flex flex-wrap items-center gap-3 py-2 text-body">
-          <span class="font-semibold tabular-nums">{{ c.so ?? c.tieuDe }}</span>
-          <UiBadge v-if="c.uuTien" tone="wait">Ưu tiên</UiBadge>
-          <span class="ml-auto text-small text-fog">chờ từ {{ gioPhut(c.taoLuc) }}</span>
-        </li>
-      </ol>
-    </UiPanel>
+      <UiPanel v-if="hang.cho.length" title="Sắp tới lượt" flush>
+        <p v-if="hang.nhom.length > 1" class="px-4.5 pb-2 text-small text-steel">{{ hang.nhom.map((g) => `${roleName(g.ma, roles)}: ${g.cho}`).join(' · ') }}</p>
+        <ol class="flex flex-col divide-y divide-ash">
+          <li v-for="c in hang.cho" :key="(c.so ?? c.tieuDe) + c.taoLuc" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4.5 py-2.5 text-body">
+            <span class="min-w-0 font-semibold wrap-anywhere tabular-nums">{{ c.so ?? c.tieuDe }}</span>
+            <UiBadge v-if="c.uuTien" tone="wait">Ưu tiên</UiBadge>
+            <time class="ml-auto text-small text-fog tabular-nums" :datetime="c.taoLuc" :title="`Lấy số lúc ${gioPhut(c.taoLuc)}`">{{ daCho(c.taoLuc) }}</time>
+          </li>
+        </ol>
+      </UiPanel>
+    </div>
 
     <UiDialog :open="hop === 'vang'" danger :title="`${goi?.so ?? ''} không đến?`" description="Số này sẽ bị đóng. Nếu quay lại, người đó phải lấy số mới."
       confirm-label="Không đến" cancel-label="Chờ thêm" @close="hop = ''" @confirm="gui(() => emit('vang'))" />
