@@ -9,11 +9,17 @@ export type Paper = { id: string; issuedAt: string; replaces: string | null; not
 // About the newest paper: revoked, or issued again in place of a revoked one. null: the first one stands.
 export type PaperNews = { revoked: boolean; at: string; reason: string } | null
 const enc = encodeURIComponent
+// Requests per read: 100 ids keep the address near 4 KB.
+const ID_CHUNK = 100
 
 // The papers of each request, oldest first.
 export async function papersOf(gw: typeof platformGw, svc: string, pids: string[]): Promise<Map<string, Paper[]>> {
+  const some = Array.from({ length: Math.ceil(pids.length / ID_CHUNK) }, (_, i) => pids.slice(i * ID_CHUNK, (i + 1) * ID_CHUNK))
+  return new Map((await Promise.all(some.map((ids) => papersOfSome(gw, svc, ids)))).flatMap((m) => [...m]))
+}
+
+async function papersOfSome(gw: typeof platformGw, svc: string, pids: string[]): Promise<Map<string, Paper[]>> {
   const out = new Map<string, Paper[]>()
-  if (!pids.length) return out
   const rows = await gw<{ id: string; process_instance_id: string; issued_at: string; replaces: string | null }[]>(svc,
     `/data/documents?process_instance_id=in.(${pids.map(enc).join(',')})&select=id,process_instance_id,issued_at,replaces&order=issued_at`)
   if (!rows.length) return out
