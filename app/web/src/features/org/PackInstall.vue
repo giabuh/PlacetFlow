@@ -8,8 +8,8 @@ import type { GoiDeXuatResponse, GoiPreviewResponse } from '../../../../server/g
 import type { CatalogResponse } from '../../../../server/builder/types.ts'
 import { api, kc } from '../../core/api.ts'
 import { RUN, NAVIGATE } from '../../core/run.ts'
-import { DESCRIBE_KEY } from '../../core/router.ts'
-import { config, t, capitalize } from '../../core/terms.ts'
+import { DESCRIBE_KEY, routeOf } from '../../core/router.ts'
+import { applyConfig, config, t, capitalize, type PartialOrgConfig } from '../../core/terms.ts'
 import type { Tone } from '../../ui/status.ts'
 import { toast } from '../../ui/toast.ts'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -24,7 +24,8 @@ import UiDisclosure from '../../ui/UiDisclosure.vue'
 import UiIcon from '../../ui/UiIcon.vue'
 import PackProcessCard from './PackProcessCard.vue'
 import type { CanvasCatalog, CanvasCatalogRole, GraphOp } from '../canvas/model/types.ts'
-import { mergeFiles, hasFile, missingFiles, stepStates, reach, REQUIRED_FILES, kept, keepInBrowser, accountsDownloaded, dropDownloaded, type PackStepState } from './pack.ts'
+import { pages } from '../../layout/nav.ts'
+import { mergeFiles, hasFile, missingFiles, stepStates, reach, placeFile, rowsIn, SAMPLES, REQUIRED_FILES, kept, keepInBrowser, accountsDownloaded, dropDownloaded, type PackStepState } from './pack.ts'
 import { cardsOf, runQueue, editCard, removeCard, restoreCard, blockerOf, installAll, type DraftDeps, type PackCard, type RemovedCard } from './drafts.ts'
 
 defineProps({ busy: String })
@@ -39,7 +40,7 @@ const drawWarn = ref<string | null>(null) // the card whose edits the canvas han
 const top = ref<HTMLElement | null>(null)
 keepInBrowser((() => { try { return localStorage } catch { return null } })(), kc.tokenParsed?.preferred_username)
 
-const stepNames = computed(() => ['Chọn tệp', 'Kiểm tra dữ liệu', config.value.ai ? `AI đề xuất và vẽ ${t('quyTrinh')}` : capitalize(t('quyTrinh')), 'Xem lại và cài'])
+const stepNames = computed(() => ['Chọn tệp', 'Kiểm tra', config.value.ai ? `${capitalize(t('quyTrinh'))} gợi ý` : capitalize(t('quyTrinh')), 'Cài'])
 const furthest = computed(() => reach({ files: files.value, preview: preview.value, result: result.value }))
 // A step kept from an earlier visit may no longer be reachable, e.g. its check was dropped with a new pick.
 const on = computed(() => Math.min(at.value, furthest.value))
@@ -53,14 +54,19 @@ const STEP_MARK: Record<PackStepState, string> = { done: 'bg-green text-canvas',
 const STEP_SAID: Record<PackStepState, string> = { done: 'Đã xong', current: 'Đang làm', bad: 'Cần sửa', next: 'Chưa tới' }
 
 const fileRows = computed(() => [
-  { name: 'don-vi.csv', what: `Danh sách ${t('donVi')}`, columns: 'ma_dv, ten, truong' },
-  { name: 'nhan-vien.csv', what: 'Danh sách nhân sự', columns: 'ma, ho_ten, don_vi, chuc_vu; có thể thêm vai_tro, email' },
-  { name: 'dinh-muc.csv', what: `Định mức chi năm nay của từng ${t('donVi')}`, columns: 'don_vi, han_muc, nguong_truong_phong' },
-  { name: 'goi.json', what: 'Tên tổ chức và từ ngữ riêng', columns: 'orgName, terms' },
-  { name: 'mo-ta.txt', what: 'Tổ chức tự mô tả bằng lời, để AI đọc', columns: config.value.ai ? `không có thì AI chỉ dựa vào ${t('phongBan')} và chức vụ` : 'chỉ dùng khi máy chủ có bật AI' },
-].map((r) => ({ ...r, required: REQUIRED_FILES.includes(r.name), chosen: hasFile(files.value, r.name) })))
+  { name: 'don-vi.csv', title: `Danh sách ${t('donVi')}`, about: `Mỗi dòng một ${t('donVi')}: mã, tên và người đứng đầu.` },
+  { name: 'nhan-vien.csv', title: 'Danh sách nhân viên', about: `Mỗi dòng một người: tên đăng nhập, họ tên, ${t('donVi')}, chức vụ, email. Mỗi người có một tài khoản.` },
+  { name: 'dinh-muc.csv', title: 'Định mức chi năm nay', about: `Số tiền mỗi ${t('donVi')} được chi, và mức trưởng ${t('donVi')} tự duyệt. Viết liền các chữ số.` },
+  { name: 'mo-ta.txt', title: 'Mô tả công việc', about: config.value.ai ? `Vài đoạn văn kể tổ chức làm gì, để AI gợi ý ${t('quyTrinh')} sát hơn.` : 'Chỉ dùng khi máy chủ có bật AI.' },
+  { name: 'goi.json', title: 'Tên tổ chức và cách gọi', about: 'Có sẵn trong gói tải từ Kho mẫu. Không có thì đặt ở trang Tổ chức.' },
+].map((r) => ({ ...r, id: r.name.split('.')[0]!, ext: `.${r.name.split('.')[1]}`, sample: SAMPLES[r.name], required: REQUIRED_FILES.includes(r.name), chosen: files.value.find((f) => f.name.toLowerCase() === r.name) })))
+const mainRows = computed(() => fileRows.value.filter((r) => r.required))
+const moreRows = computed(() => fileRows.value.filter((r) => !r.required))
+const chosenMore = computed(() => moreRows.value.filter((r) => r.chosen).length)
 const extraFiles = computed(() => files.value.map((f) => f.name).filter((n) => !fileRows.value.some((r) => r.name === n.toLowerCase())))
 const missing = computed(() => missingFiles(files.value))
+const missingSaid = computed(() => `Còn thiếu: ${mainRows.value.filter((r) => !r.chosen).map((r) => r.title.toLowerCase()).join(', ')}`)
+const refused = ref<string[]>([]) // files that could not be used, each with what to do
 const already = computed(() => Boolean(preview.value?.units.length && preview.value.units.every((u) => u.status === 'update')))
 
 const unitColumns = computed(() => [
@@ -169,26 +175,36 @@ const check = () => act(2, 'Đang đọc tệp…', async () => {
 })
 
 // Only the latest choice may fill the page, so what is previewed is what is installed.
-async function take(list: Iterable<File>) {
+async function take(list: Iterable<File>, slot?: string) {
   const mine = ++kept.picks
+  const read = (await Promise.all([...list].map(async (f) => placeFile({ name: f.name, content: /\.xls/i.test(f.name) ? '' : await f.text() }, slot))))
+  if (mine !== kept.picks) return
+  refused.value = read.flatMap((r) => ('refused' in r ? [r.refused] : []))
+  const good = read.flatMap((r) => ('file' in r ? [r.file] : []))
+  if (!good.length) return
   dropDownloaded()
   preview.value = result.value = suggestion.value = failure.value = null
   cards.value = []
-  const read = await Promise.all([...list].map(async (f) => ({ name: f.name, content: await f.text() })))
-  if (mine !== kept.picks) return
-  files.value = mergeFiles(files.value, read)
+  files.value = mergeFiles(files.value, good)
   at.value = 0
   if (!missing.value.length) await check()
 }
-const pick = (e: Event) => {
+const pick = (e: Event, slot?: string) => {
   const list = [...(e.target as HTMLInputElement).files!]
   ;(e.target as HTMLInputElement).value = '' // the same file, fixed, must fire a change when picked again
-  if (list.length) take(list)
+  if (list.length) take(list, slot)
 }
 const drop = (e: DragEvent) => { if (e.dataTransfer?.files?.length) take(e.dataTransfer.files) }
+// With a byte order mark, so that Excel reads the Vietnamese letters.
+const save = (name: string, content: string) => {
+  const url = URL.createObjectURL(new Blob([`\uFEFF${content}`], { type: 'text/csv;charset=utf-8' }))
+  Object.assign(document.createElement('a'), { href: url, download: name }).click()
+  URL.revokeObjectURL(url)
+}
 const clear = () => {
   kept.picks++
   dropDownloaded()
+  refused.value = []
   files.value = []
   preview.value = result.value = suggestion.value = failure.value = null
   cards.value = []
@@ -199,6 +215,7 @@ const install = () => act(4, 'Đang cài, có thể mất một phút…', async
   const out = await installAll({ api, files: files.value }, { result, cards })
   stopped.value = out.stopped
   emit('installed')
+  api<PartialOrgConfig>('/config').then(applyConfig, () => {}) // the files may have named the organization and its words
   if (result.value?.ok) toast({ title: 'Đã cài tổ chức. Hãy lưu mật khẩu lần đầu.' })
 })
 
@@ -273,18 +290,14 @@ function draw(c: PackCard) {
 }
 function saveAccounts() {
   const quote = (v: unknown) => `"${String(v).replaceAll('"', '""')}"`
-  const csv = [['Họ tên', 'Tên đăng nhập', 'Mật khẩu lần đầu'], ...accounts.value.map((a) => [a.hoTen, a.ma, a.matKhau])].map((r) => r.map(quote).join(',')).join('\r\n')
-  const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' }))
-  const a = Object.assign(document.createElement('a'), { href: url, download: 'mat-khau-lan-dau.csv' })
-  a.click()
-  URL.revokeObjectURL(url)
+  save('mat-khau-lan-dau.csv', [['Họ tên', 'Tên đăng nhập', 'Mật khẩu lần đầu'], ...accounts.value.map((a) => [a.hoTen, a.ma, a.matKhau])].map((r) => r.map(quote).join(',')).join('\r\n'))
   accountsDownloaded()
 }
 const downloadedSaid = computed(() => downloadedAt.value && `Đã tải lúc ${downloadedAt.value.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`)
 </script>
 <template>
   <div ref="top" class="flex scroll-mt-20 flex-col gap-4">
-    <ol class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" aria-label="Các bước cài gói">
+    <ol class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" aria-label="Các bước thiết lập">
       <li v-for="(s, i) in steps" :key="s.name">
         <button :id="`pack-go-${i + 1}`" type="button" class="flex w-full items-center gap-2.5 rounded-card border p-3 text-left enabled:cursor-pointer"
           :class="STEP_CARD[s.state]" :disabled="i > furthest || !!busy" :aria-current="i === on ? 'step' : undefined" @click="go(i)">
@@ -297,39 +310,56 @@ const downloadedSaid = computed(() => downloadedAt.value && `Đã tải lúc ${d
       </li>
     </ol>
 
+    <!-- On every step until downloaded: nothing else can show these passwords again. -->
+    <UiPanel v-if="accounts.length && (on === 3 || !downloadedAt)" id="pack-accounts" flush :title="`Mật khẩu lần đầu (${accounts.length})`" description="Chỉ hiện một lần ở đây. Hãy tải về và gửi riêng cho từng người; họ phải đổi mật khẩu khi đăng nhập lần đầu.">
+      <template #actions>
+        <span v-if="downloadedSaid" class="inline-flex items-center gap-1.5 text-small font-medium text-green" role="status"><UiIcon name="check" class="size-4" />{{ downloadedSaid }}</span>
+        <UiButton id="pack-save" icon="download" :variant="downloadedAt ? 'secondary' : 'primary'" @click="saveAccounts">{{ downloadedAt ? 'Tải lại' : 'Tải danh sách mật khẩu' }}</UiButton>
+      </template>
+      <UiTable :columns="accountColumns" :rows="accounts" row-key="ma" :page-size="50" />
+    </UiPanel>
+
     <!-- Step 1: choose the files. -->
-    <UiPanel v-if="on === 0" id="pack-step-1" title="Bước 1. Chọn tệp" description="Chọn nhiều tệp một lúc hoặc từng tệp. Chọn lại một tệp đã sửa thì tệp mới thay tệp cũ. CSV lưu dạng UTF-8; số tiền viết liền, không dấu chấm.">
+    <UiPanel v-if="on === 0" id="pack-step-1" title="Bước 1. Chọn tệp" :description="`Chuẩn bị hai danh sách: ${t('donVi')} và nhân viên. Tải tệp mẫu, điền bằng Excel, chọn Lưu thành › CSV UTF-8, rồi chọn tệp đó ở đây.`" @dragover.prevent @drop.prevent="drop">
       <div class="flex flex-col gap-4">
-        <label for="pack-files" class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-card border border-dashed border-field bg-paper-soft px-4 py-6 text-center hover:border-blue hover:bg-blue-tint focus-frame"
-          @dragover.prevent @drop.prevent="drop">
-          <input id="pack-files" class="sr-only" type="file" multiple accept=".csv,.json,.txt,.xml,.dmn" :disabled="!!busy" @change="pick" />
-          <span class="inline-flex h-9 items-center rounded-button border px-3.5 font-medium" :class="files.length ? 'border-field bg-canvas text-charcoal' : 'border-blue bg-blue text-canvas'">{{ files.length ? 'Chọn thêm hoặc thay tệp' : 'Chọn tệp từ máy' }}</span>
-          <span class="text-small text-steel">hoặc kéo thả các tệp vào đây</span>
+        <UiAlert v-if="refused.length" tone="error"><p v-for="r in refused" :key="r">{{ r }}</p></UiAlert>
+        <template v-for="group in [{ id: 'main', rows: mainRows }, { id: 'more', rows: moreRows }]" :key="group.id">
+          <component :is="group.id === 'more' ? UiDisclosure : 'div'" v-bind="group.id === 'more' ? { id: 'pack-more', summary: chosenMore ? `Thêm nữa, nếu có (đã chọn ${chosenMore})` : 'Thêm nữa, nếu có' } : {}">
+            <ul class="divide-y divide-ash rounded-card border border-ash">
+              <li v-for="r in group.rows" :id="`pack-row-${r.id}`" :key="r.name" class="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5">
+                <span class="min-w-0 flex-1 basis-60">
+                  <span class="flex flex-wrap items-center gap-2"><b class="font-semibold wrap-anywhere">{{ r.title }}</b><UiBadge v-if="r.chosen" tone="good">{{ r.ext === '.csv' ? `Đã chọn, ${rowsIn(r.chosen.content)} dòng` : 'Đã chọn' }}</UiBadge></span>
+                  <span class="block text-small text-fog wrap-anywhere">{{ r.about }}</span>
+                </span>
+                <span class="flex flex-wrap gap-2">
+                  <UiButton v-if="r.sample" :id="`pack-sample-${r.id}`" size="sm" icon="download" :aria-label="`Tải tệp mẫu: ${r.title}`" @click="save(r.name, r.sample)">Tải tệp mẫu</UiButton>
+                  <label class="focus-frame inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-button border border-field bg-canvas px-3 text-small font-semibold text-charcoal hover:border-steel hover:bg-paper pointer-coarse:h-10" :class="busy && 'pointer-events-none opacity-55'">
+                    <UiIcon name="upload" class="size-4" />{{ r.chosen ? 'Chọn lại' : 'Chọn tệp' }}<span class="sr-only">: {{ r.title }}</span>
+                    <input :id="`pack-file-${r.id}`" class="sr-only" type="file" :accept="r.ext === '.csv' ? '.csv,.xls,.xlsx' : r.ext" :disabled="!!busy" @change="pick($event, r.name)" />
+                  </label>
+                </span>
+              </li>
+            </ul>
+          </component>
+        </template>
+        <label for="pack-files" class="focus-frame flex cursor-pointer flex-wrap items-center justify-center gap-x-1.5 rounded-card border border-dashed border-field bg-paper-soft px-4 py-4 text-center text-body text-steel hover:border-blue hover:bg-blue-tint">
+          <input id="pack-files" class="sr-only" type="file" multiple accept=".csv,.xls,.xlsx,.json,.txt,.xml,.dmn" :disabled="!!busy" @change="pick" />
+          Có sẵn nhiều tệp? Kéo thả tất cả vào đây hoặc <span class="font-semibold text-blue">chọn nhiều tệp cùng lúc</span>
         </label>
-        <ul class="divide-y divide-ash rounded-card border border-ash">
-          <li v-for="r in fileRows" :key="r.name" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2.5">
-            <span class="grid size-5.5 shrink-0 place-items-center rounded-pill text-micro font-semibold" :class="r.chosen ? 'bg-green text-canvas' : 'border border-dashed border-field text-fog'" aria-hidden="true"><UiIcon v-if="r.chosen" name="check" class="size-3.5" /></span>
-            <span class="min-w-0 flex-1 basis-56">
-              <span class="block font-semibold wrap-anywhere">{{ r.name }}<span class="font-normal text-steel"> · {{ r.what }}</span></span>
-              <span class="block text-small text-fog wrap-anywhere">{{ r.columns }}</span>
-            </span>
-            <UiBadge :tone="r.chosen ? 'good' : r.required ? 'wait' : 'neutral'">{{ r.chosen ? 'Đã chọn' : r.required ? 'Bắt buộc, chưa chọn' : 'Không bắt buộc' }}</UiBadge>
-          </li>
-        </ul>
         <p v-if="extraFiles.length" class="text-small text-steel wrap-anywhere">Tệp khác đã chọn ({{ t('quyTrinh') }}, nguồn dữ liệu): {{ extraFiles.join(', ') }}</p>
       </div>
       <template #footer>
         <span class="flex flex-wrap items-center gap-3">
-          <span class="text-small" :class="missing.length ? 'text-amber' : 'text-green'">{{ missing.length ? `Còn thiếu: ${missing.join(', ')}` : `Đã chọn ${files.length} tệp` }}</span>
+          <span class="text-small" :class="missing.length ? 'text-steel' : 'text-green'">{{ missing.length ? missingSaid : `Đã chọn ${files.length} tệp` }}</span>
           <UiButton v-if="files.length" id="pack-clear" variant="quiet" :disabled="!!busy" @click="clear">Bỏ chọn tất cả</UiButton>
         </span>
-        <UiButton id="pack-next-1" variant="primary" :disabled="!!busy || missing.length > 0" @click="go(1)">Tiếp theo: kiểm tra dữ liệu</UiButton>
+        <UiButton id="pack-next-1" variant="primary" :disabled="!!busy || missing.length > 0" @click="go(1)">Tiếp theo: kiểm tra</UiButton>
       </template>
     </UiPanel>
 
     <!-- Step 2: what the files say, nothing written yet. -->
     <template v-if="on === 1">
-      <UiPanel id="pack-step-2" title="Bước 2. Kiểm tra dữ liệu" description="Hệ thống đọc thử các tệp. Chưa có gì được ghi.">
+      <UiPanel id="pack-step-2" title="Bước 2. Kiểm tra" description="Hệ thống đọc thử các tệp. Chưa có gì được ghi.">
         <div class="flex flex-col gap-3">
           <UiAlert v-if="failure?.step === 2" tone="error">{{ failure.message }}</UiAlert>
           <UiButton v-if="!preview" id="pack-check" class="self-start" :disabled="!!busy" @click="check">Đọc lại tệp</UiButton>
@@ -347,7 +377,7 @@ const downloadedSaid = computed(() => downloadedAt.value && `Đã tải lúc ${d
         </div>
         <template #footer>
           <UiButton id="pack-back-2" icon="arrow-left" :disabled="!!busy" @click="go(0)">Chọn lại tệp</UiButton>
-          <UiButton id="pack-next-2" variant="primary" :disabled="!!busy || !preview?.ok" @click="go(2)">Tiếp theo: {{ config.ai ? 'AI đề xuất và vẽ' : t('quyTrinh') }}</UiButton>
+          <UiButton id="pack-next-2" variant="primary" :disabled="!!busy || !preview?.ok" @click="go(2)">Tiếp theo: {{ t('quyTrinh') }}{{ config.ai ? ' gợi ý' : '' }}</UiButton>
         </template>
       </UiPanel>
 
@@ -423,13 +453,13 @@ const downloadedSaid = computed(() => downloadedAt.value && `Đã tải lúc ${d
       <template #footer>
         <UiButton id="pack-back-3" icon="arrow-left" :disabled="!!busy" @click="go(1)">Quay lại</UiButton>
         <span v-if="blocker" id="pack-block-3" class="min-w-0 text-small text-amber wrap-anywhere" role="status">{{ blockSaid }}</span>
-        <UiButton id="pack-next-3" variant="primary" :disabled="!!busy || !!blocker" @click="go(3)">Tiếp theo: xem lại và cài</UiButton>
+        <UiButton id="pack-next-3" variant="primary" :disabled="!!busy || !!blocker" @click="go(3)">Tiếp theo: cài</UiButton>
       </template>
     </UiPanel>
 
     <!-- Step 4: a summary of what changes, then one install: the organisation, then every process in the list. -->
     <template v-if="on === 3">
-      <UiPanel id="pack-step-4" title="Bước 4. Xem lại và cài" :description="result?.ok ? 'Đã ghi vào hệ thống. Cài lại nhiều lần vẫn an toàn.' : 'Đây là những gì sẽ thay đổi. Người đã có được cập nhật và giữ vai trò cũ; không xóa gì. Cài lại nhiều lần vẫn an toàn.'">
+      <UiPanel id="pack-step-4" title="Bước 4. Cài" :description="result?.ok ? 'Đã ghi vào hệ thống. Cài lại nhiều lần vẫn an toàn.' : 'Đây là những gì sẽ thay đổi. Người đã có được cập nhật và giữ vai trò cũ; không xóa gì. Cài lại nhiều lần vẫn an toàn.'">
         <div class="flex flex-col gap-4">
           <p v-if="(preview as GoiPreviewResponse).org" class="wrap-anywhere">
             <span class="text-steel">Tên tổ chức:</span> <strong>{{ ((preview as GoiPreviewResponse).org as NonNullable<GoiPreviewResponse['org']>).orgName }}</strong>
@@ -459,18 +489,10 @@ const downloadedSaid = computed(() => downloadedAt.value && `Đã tải lúc ${d
         </div>
         <template #footer>
           <UiButton id="pack-back-4" icon="arrow-left" :disabled="!!busy" @click="go(2)">Quay lại</UiButton>
+          <UiButton v-if="result?.ok" id="pack-people" :variant="accounts.length && !downloadedAt ? 'secondary' : 'primary'" :href="routeOf('users')">Xem {{ pages().users.title.toLowerCase() }}</UiButton>
           <UiButton id="pack-install" :variant="result?.ok ? 'secondary' : 'primary'" :disabled="!!busy || !(preview as GoiPreviewResponse).ok" @click="install">{{ result ? 'Cài lại' : 'Cài vào hệ thống' }}</UiButton>
         </template>
       </UiPanel>
     </template>
-
-    <!-- On every step until downloaded: nothing else can show these passwords again. -->
-    <UiPanel v-if="accounts.length && (on === 3 || !downloadedAt)" id="pack-accounts" flush :title="`Mật khẩu lần đầu (${accounts.length})`" description="Chỉ hiện một lần ở đây. Hãy tải về và gửi riêng cho từng người; họ phải đổi mật khẩu khi đăng nhập lần đầu.">
-      <template #actions>
-        <span v-if="downloadedSaid" class="inline-flex items-center gap-1.5 text-small font-medium text-green" role="status"><UiIcon name="check" class="size-4" />{{ downloadedSaid }}</span>
-        <UiButton id="pack-save" icon="download" :variant="downloadedAt ? 'secondary' : 'primary'" @click="saveAccounts">{{ downloadedAt ? 'Tải lại' : 'Tải danh sách mật khẩu' }}</UiButton>
-      </template>
-      <UiTable :columns="accountColumns" :rows="accounts" row-key="ma" :page-size="50" />
-    </UiPanel>
   </div>
 </template>

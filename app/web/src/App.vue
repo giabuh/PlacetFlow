@@ -55,7 +55,7 @@ const loadPage = <T extends Component>(loader: AsyncComponentLoader<T>) => defin
 const People = loadPage(() => import('./features/org/People.vue'))
 const Roles = loadPage(() => import('./features/org/Roles.vue'))
 const SystemStatus = loadPage(() => import('./features/system/SystemStatus.vue'))
-const PluginAdmin = loadPage(() => import('./features/system/PluginAdmin.vue'))
+const Plugins = loadPage(() => import('./features/system/Plugins.vue'))
 const Settings = loadPage(() => import('./features/org/Settings.vue'))
 const PackInstall = loadPage(() => import('./features/org/PackInstall.vue'))
 const BanDo = loadPage(() => import('./features/ekg/BanDo.vue'))
@@ -464,7 +464,7 @@ onBeforeUnmount(() => {
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
-  <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :own-header="inApp || route.name.startsWith('register') || ['users', 'units', 'roles', 'system'].includes(route.name)" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
+  <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :own-header="inApp || route.name.startsWith('register') || ['users', 'units', 'roles', 'system', 'plugins'].includes(route.name)" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
     :busy="busy" :user="user" :unit="unit" :can-create="canCreate(navCtx)" :links="links" :daily="dailyBar(navCtx)" :ready="apps.loaded || !!apps.failed" :assistant="hasAssistant ? assistantOpen : undefined" :unread="assistantUnread" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @assistant="assistantOpen = !assistantOpen" @logout="logout">
     <template v-if="['home', 'mine'].includes(route.name) && canCreate(navCtx)" #page-actions><UiButton id="create" variant="primary" icon="plus" :href="routeOf('catalog')">Tạo {{ t('deNghi') }}</UiButton></template>
@@ -519,7 +519,7 @@ onBeforeUnmount(() => {
     <People v-if="['users', 'units'].includes(route.name) && allowed" :roles="roleCatalog" :busy="busy" @changed="loadRoles" />
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" @changed="loadRoles" />
     <SystemStatus v-if="route.name === 'system' && allowed" :user-roles="roles" :busy="busy" />
-    <PluginAdmin v-if="route.name === 'plugins' && allowed" :busy="busy" />
+    <Plugins v-if="route.name === 'plugins' && allowed" :busy="busy" />
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :setup="shown('setup', navCtx)" />
     <PackInstall v-if="route.name === 'setup' && allowed" :busy="busy" @installed="loadRoles" />
   </AppShell>

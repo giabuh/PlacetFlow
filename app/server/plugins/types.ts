@@ -383,6 +383,7 @@ export type PluginToggleResponse = {
 export type PluginSecretResponse = {
   clientId: string
   secret: string | undefined
+  run: RunSnippetResult
 }
 
 export type PluginRemoveResponse = {

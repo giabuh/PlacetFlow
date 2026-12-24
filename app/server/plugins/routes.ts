@@ -140,9 +140,10 @@ export function pluginRoutes(app: FastifyInstance, { gw, bffToken, idp, log, dep
     if (!old && client.secret == null) res.message = 'Tài khoản kết nối đã có sẵn nên chưa có khóa; hãy tạo khóa mới cho tiện ích.'
     return res
   }
+  const runOf = (manifest: PluginManifest, clientId: string) => runSnippet({ manifest, clientId, gatewayUrl: publicUrl, tokenUrl: `${publicUrl}/auth/realms/placetflow/protocol/openid-connect/token` })
   const withRun = (res: InstallResult): PluginInstallResponse => {
     const { manifest, ...rest } = res
-    return { ...rest, run: runSnippet({ manifest, clientId: res.clientId, gatewayUrl: publicUrl, tokenUrl: `${publicUrl}/auth/realms/placetflow/protocol/openid-connect/token` }) }
+    return { ...rest, run: runOf(manifest, res.clientId) }
   }
 
   app.post('/api/admin/plugins/preview', BODY, async (req) => {
@@ -229,7 +230,7 @@ export function pluginRoutes(app: FastifyInstance, { gw, bffToken, idp, log, dep
     adminGuard(req)
     const row = await known((req.params as { id: string }).id)
     const { clientId, secret } = await clients.regenerate(row.id)
-    return { clientId, secret }
+    return { clientId, secret, run: runOf(row.manifest, clientId) }
   })
 
   // Uninstall: off and unused first; the Keycloak client goes before the row is hidden, so a failure leaves everything as it was.

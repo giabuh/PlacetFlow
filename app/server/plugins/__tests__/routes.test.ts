@@ -169,7 +169,9 @@ test('disable answers the processes that use the plugin; an unknown id is 404', 
 
 test('regenerating returns the new secret; a Keycloak failure is an error', async (t) => {
   const a = await harness(t, { rows: [row()] })
-  assert.deepEqual((await a.call('/api/admin/plugins/mst-check/secret')).json(), { clientId: 'plugin-mst-check', secret: 'new' })
+  const { run, ...made } = (await a.call('/api/admin/plugins/mst-check/secret')).json()
+  assert.deepEqual(made, { clientId: 'plugin-mst-check', secret: 'new' })
+  assert.doesNotMatch(JSON.stringify(run), /"new"|=new/, 'the command holds a place for the key, never the key')
   const b = await harness(t, { rows: [row()], regenerate: async () => { throw new Error('keycloak client secret: HTTP 500') } })
   assert.equal((await b.call('/api/admin/plugins/mst-check/secret')).statusCode, 500)
 })
