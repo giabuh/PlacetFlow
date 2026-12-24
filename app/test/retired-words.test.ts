@@ -15,7 +15,7 @@ const PLACES = ['app/web/src', 'app/web/public', 'app/server', 'app/processes', 
 const RETIRED: [word: RegExp, instead: string][] = [
   [/khung vẽ/, 'Các bước, Sơ đồ, bản nháp'],
   [/xuất bản|phát hành|triển khai/, 'đưa vào sử dụng'],
-  [/luật điều kiện|bảng luật|dòng luật|câu luật/, 'quy tắc'],
+  [/luật điều kiện|bảng luật|dòng luật|câu luật|do luật quyết định|không có luật/, 'quy tắc'],
   [/sàng lọc/, 'nhận xét trước khi duyệt, kiểm tra'],
   [/hộp đen/, 'Nhật ký quyết định'],
   [/niêm phong/, 'ghi vào nhật ký'],
