@@ -20,8 +20,10 @@ export function ruleState({ rule, hidden }: { rule: { version?: number | null; t
   return hidden ? { tone: 'neutral', text: `Không nhắc ${t('nguoiGui')}` } : null
 }
 
-// The warnings for the category now chosen on the form, or those that name no category; at most SHOWN.
+// The warnings for the category now chosen on the form, or those that name no category; at most SHOWN. What concerns this category alone
+// comes first: the general reasons are more frequent and would push it off the list.
 export function matchingWarnings(items: LessonWarning[] | null | undefined, values: Record<string, unknown> | null | undefined, fields: LessonFields | null | undefined): LessonWarning[] {
   const chosen = fields?.category ? values?.[fields.category] : undefined
-  return (items ?? []).filter((i) => !i.categories?.length || (chosen && i.categories.includes(chosen as string))).slice(0, SHOWN)
+  const own = (i: LessonWarning) => i.categories?.length === 1
+  return (items ?? []).filter((i) => !i.categories?.length || (chosen && i.categories.includes(chosen as string))).sort((a, b) => Number(own(b)) - Number(own(a))).slice(0, SHOWN)
 }
