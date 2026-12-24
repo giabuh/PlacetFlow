@@ -61,7 +61,11 @@ export const inboxRows = (tasks: WorkItem[], filter: InboxFilterInput, query: st
 const HOUR = 36e5
 export function waited(at: string | null | undefined, now = Date.now()): string {
   const h = (now - Date.parse(at ?? '')) / HOUR
-  return !Number.isFinite(h) ? '' : h < 1 ? 'Vừa đến' : h < 24 ? `Chờ ${Math.floor(h)} giờ` : `Chờ ${Math.floor(h / 24)} ngày`
+  return !Number.isFinite(h) ? '' : h < 1 ? 'Vừa đến' : `Chờ ${waitedFor(at, now)}`
+}
+export function waitedFor(at: string | null | undefined, now = Date.now()): string {
+  const h = (now - Date.parse(at ?? '')) / HOUR
+  return !Number.isFinite(h) ? '' : h < 1 ? 'dưới 1 giờ' : h < 24 ? `${Math.floor(h)} giờ` : `${Math.floor(h / 24)} ngày`
 }
 
 // What a row has to say beyond its facts; nothing about what is in order.

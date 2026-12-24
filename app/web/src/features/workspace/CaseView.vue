@@ -19,7 +19,6 @@ import CaseState from '../requests/CaseState.vue'
 import RequestState, { type Startable } from '../requests/RequestState.vue'
 import { senderName } from '../requests/inbox.ts'
 import { caseState, justSent, stateOf } from '../requests/state.ts'
-import { holderOf } from '../../ui/status.ts'
 import ClosedStep from '../requests/ClosedStep.vue'
 import KeptAnswers from '../requests/KeptAnswers.vue'
 import TaskDetail from '../requests/TaskDetail.vue'
@@ -41,9 +40,8 @@ type Task = Omit<TaskDetailResponse, 'form' | 'ai' | 'process' | 'initiator' | '
   title?: string
   staffData?: Array<{ step: string | null; fields: Array<{ id: string; name: string | null; value: unknown }> }>
 }
-// surface: where the case is drawn. version: a new number reads the case again. back: the place the page leads back to. places: the names of
-// groups, by role code. processes: those the person may start.
-const props = defineProps<{ app: WorkspaceView; id: string; work: boolean; surface: 'page' | 'panel' | 'dialog'; version: number; busy: string; error?: string; back: { label: string; href: string }; places: Record<string, string>; processes: Startable[]; callApi: CallApi; mayStart: (workflow: string) => boolean }>()
+// surface: where the case is drawn. version: a new number reads the case again. back: the place the page leads back to. processes: those the person may start.
+const props = defineProps<{ app: WorkspaceView; id: string; work: boolean; surface: 'page' | 'panel' | 'dialog'; version: number; busy: string; error?: string; back: { label: string; href: string }; processes: Startable[]; callApi: CallApi; mayStart: (workflow: string) => boolean }>()
 // changed: the case stands elsewhere now, so the application reads itself and this case again.
 const emit = defineEmits<{ close: []; left: []; changed: []; done: []; act: [action: BlockAct, record?: RecordDetail]; title: [title: string]; passkey: [needed: boolean] }>()
 
@@ -137,11 +135,10 @@ watch(() => step.value?.task.id, (now) => { if (!now) typed.value = undefined })
 const noun = computed(() => inline(props.app.subject))
 // While no step is open the system works on it.
 const automatic = computed(() => row.value?.outcome === 'open' && (!row.value.step || row.value.step.id === AUTO))
-// The sender's own words for it, except on a step that waits for them as for anybody of its group; and whom to ask.
+// The sender's own words for it, except on a step that waits for them as for anybody of its group.
 const state = computed(() => {
-  const r = row.value!, said = own.value && (own.value.taskId || !r.taskId) ? stateOf(own.value, noun.value) : caseState(r, automatic.value)
-  const groups = r.step && !r.taskId && !holderOf(r.step.name) ? (record.value?.holders ?? []).flatMap((g) => props.places[g] ?? []) : []
-  return groups.length ? { ...said, text: [`Nơi xử lý: ${groups.join(', ')}.`, said.text].filter(Boolean).join(' ') } : said
+  const r = row.value!
+  return own.value && (own.value.taskId || !r.taskId) ? stateOf(own.value, noun.value) : caseState(r, automatic.value)
 })
 const steps = computed(() => [{ id: 'start', name: props.app.create, state: 'done' as const, at: row.value!.startedAt, byName: row.value!.mine ? 'Bạn' : task.value ? senderName(task.value) : undefined },
   ...(record.value?.steps ?? []).map((s) => ({ ...s, decision: s.decision as 'duyet' | undefined, comment: own.value?.steps.find((x) => x.state === 'done' && x.name === s.name && x.at === s.at)?.comment }))])
@@ -204,7 +201,7 @@ onBeforeUnmount(() => { clearInterval(timer); stopLooking() })
         <RequestState v-if="own" :id="id" ref="panel" class="lg:col-span-2" :timeline="own" :state="state" :processes="processes" :busy="busy" :call-api="callApi" @withdrawn="stays('')" />
         <CaseState v-else ref="panel" class="lg:col-span-2" :state="state" />
         <!-- On a phone the form comes before the steps. -->
-        <UiPanel title="Các bước" class="lg:col-start-3 lg:row-span-2 lg:row-start-1" :class="step && (surface === 'page' ? 'max-lg:order-last' : 'order-last')"><UiStepCards :steps="steps" :mine="!!row!.taskId" class="-mb-5" /></UiPanel>
+        <UiPanel title="Các bước" class="lg:col-start-3 lg:row-span-2 lg:row-start-1" :class="step && (surface === 'page' ? 'max-lg:order-last' : 'order-last')"><UiStepCards :steps="steps" :mine="!!row!.taskId" :holder="row!.holder" class="-mb-5" /></UiPanel>
         <div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
           <PageView v-if="step" :page="step.page" :app="app" :data="data" :device="surface === 'panel' ? 'phone' : undefined" :typed="typed">
             <template #form>

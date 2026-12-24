@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ResolvedBlock } from '../../studio/app.ts'
 import type { RecordDetail, RecordPage, WorkspaceSummary, WorkspaceView } from '../types.ts'
-import { checking, engine, KEY, SECRETS, V1, V2, workspace, xmlOf, type Person } from './engine.ts'
+import { checking, engine, NAMES, KEY, SECRETS, V1, V2, workspace, xmlOf, type Person } from './engine.ts'
 
 const at = '/' + KEY
 type Row = { view: string[] | 404; waiting: number; canStart: boolean; manage: boolean; cases: Record<string, string[]>; counts: Record<string, number> }
@@ -195,12 +195,30 @@ test('steps: done, where it stands and what is ahead; who did them and what was 
   assert.ok(!(await get('an', at + '/records/c3')).text.includes('ý kiến riêng'))
 })
 
-test('the groups an open step waits for are named; not once it went to one person, and not for a closed case', async (t) => {
-  const { get, state } = await engine(t)
-  const holders = async (person: Person, id: string) => (await get<RecordDetail>(person, at + '/records/' + id)).body.holders
-  assert.deepEqual([await holders('an', 'c1'), await holders('an', 'c3')], [['kho'], []])
-  state.cases[1].vars.lastLevelUp = JSON.stringify([{ task: 't-c2', step: 'Duyệt cấp', at: '2026-12-03T02:00:00Z', to: 'giam.doc', name: 'Giám đốc' }])
-  assert.deepEqual(await holders('binh', 'c2'), [])
+test('who has a case is said the same on its page and in the list, by the name of the group, and never for a closed case', async (t) => {
+  const { get } = await engine(t, { first: NAMES })
+  const page = async (person: Person, id: string) => (await get<RecordDetail>(person, at + '/records/' + id)).body.row.holder
+  const list = async (person: Person) => Object.fromEntries((await get<RecordPage>(person, at + '/records')).body.rows.map((r) => [r.id, r.holder]))
+  assert.deepEqual([await page('an', 'c1'), await page('an', 'c3'), await page('binh', 'c2')], [{ name: 'Tổ Kho', work: true }, null, { name: 'Trưởng phòng Hành chính' }])
+  assert.deepEqual(await list('an'), { c1: { name: 'Tổ Kho', work: true }, c3: null })
+})
+
+test('a review that went up says so to its sender and the managers; anybody else reads no wrong group', async (t) => {
+  const { get, state } = await engine(t, { first: NAMES })
+  state.cases[1]!.vars.lastLevelUp = JSON.stringify([{ task: 't-c2', step: 'Duyệt cấp', at: '2026-12-03T02:00:00Z', to: 'ban-giam-doc', name: 'Ban Giám đốc' }])
+  const page = async (person: Person) => (await get<RecordDetail>(person, at + '/records/c2')).body.row.holder
+  const up = { name: 'Ban Giám đốc', instead: 'Trưởng phòng Hành chính' }
+  assert.deepEqual([await page('binh'), await page('quan.ly')], [up, up])
+  assert.equal(await page('kho.cu'), null, 'who did an earlier step')
+})
+
+test('a group that a value of the case names is told to who may read that value, and to the sender', async (t) => {
+  const { get, state } = await engine(t, { first: NAMES })
+  state.xml[KEY + ':1:a'] = state.xml[KEY + ':1:a']!.replace('flowable:candidateGroups="truong-phong"', 'flowable:candidateGroups="${cb_nhom}"').replace('"check":{"read":["title"', '"check":{"read":["title"')
+  state.cases[1]!.vars.cb_nhom = 'truong-phong'
+  const page = async (person: Person) => (await get<RecordDetail>(person, at + '/records/c2')).body.row.holder
+  assert.deepEqual(await page('binh'), { name: 'Trưởng phòng Hành chính' })
+  assert.equal(await page('kho.cu'), null, 'the read rule of their step hides the value')
 })
 
 test('one answer carries the list and the figures over every case the viewer may see', async (t) => {

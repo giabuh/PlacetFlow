@@ -6,6 +6,7 @@ import { ago, dateTime } from '../../../core/format.ts'
 import { showValue } from '../view.ts'
 import CasePhoto from './CasePhoto.vue'
 import StepBadge from './StepBadge.vue'
+import { holderText } from '../../../../../server/requests/holder.ts'
 
 // cover: a photo field whose first picture heads the card.
 defineProps<{ row: RecordRow; fields: FlowField[]; step?: boolean; cover?: FlowField }>()
@@ -17,6 +18,7 @@ const emit = defineEmits<{ open: [id: string] }>()
     <CasePhoto v-if="cover" :id="row.id" :field="cover.id" :at="0" :name="Number(row.values[cover.id]) > 1 ? `${cover.name} 1` : cover.name" size="cover" />
     <strong class="font-semibold wrap-anywhere">{{ row.title }}</strong>
     <StepBadge v-if="step" :row="row" />
+    <span v-else-if="row.holder?.instead" class="text-small text-charcoal wrap-anywhere">{{ holderText(row.holder) }}</span>
     <span v-for="f in fields" :key="f.id" class="block text-small wrap-anywhere"><span class="text-steel">{{ f.name }}:</span> {{ showValue(f.type, row.values[f.id]) }}</span>
     <span class="flex flex-wrap items-center gap-x-2 text-small text-steel">
       <time :datetime="row.since ?? row.endedAt ?? row.startedAt" :title="dateTime(row.since ?? row.endedAt ?? row.startedAt)">{{ ago(row.since ?? row.endedAt ?? row.startedAt) }}</time>
