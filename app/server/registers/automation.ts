@@ -88,6 +88,9 @@ export async function drainInspections(ctx: Context) {
   return results
 }
 
+// What waits for this person in the registers: the home page, the inbox, the menu and the overview count these same rows.
+export const noticesFor = (gw: Context['gw'], svc: string, user: Pick<AuthUser, 'id' | 'roles'>): Promise<Notice[]> => gw<Notice[]>(svc, '/data/rpc/register_notices', { method: 'POST', body: { p_roles: user.roles, p_user: user.id } })
+
 export function automationRoutes(app: FastifyInstance, ctx: Context) {
   const keeper = (svc:string,book:Book,user:AuthUser) => asKeeper(user,book.owner === user.id,roles => headedGroups(ctx.gw,svc,roles))
   async function load(id: string) {
@@ -98,7 +101,7 @@ export function automationRoutes(app: FastifyInstance, ctx: Context) {
     const [binding] = await ctx.gw<Binding[]>(svc, '/data/register_rule?book=eq.' + id)
     return { book, binding, svc }
   }
-  app.get('/api/registers/notices', async (req): Promise<Notice[]> => ctx.gw(await ctx.bffToken(),'/data/rpc/register_notices',{method:'POST',body:{p_roles:req.user.roles,p_user:req.user.id}}))
+  app.get('/api/registers/notices', async (req): Promise<Notice[]> => noticesFor(ctx.gw, await ctx.bffToken(), req.user))
   const key = (params:unknown) => (params as {id:string; origin:string})
   app.get('/api/registers/:id/inspection', async req => {
     const {book,binding,svc} = await load(key(req.params).id)

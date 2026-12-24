@@ -37,7 +37,7 @@ import { caseTitleOf, type TaskDetailView } from './features/requests/task-view.
 import DoneNote from './features/requests/DoneNote.vue'
 import { passDone } from './features/requests/done.ts'
 import { newest, settling, type Handled } from './features/requests/handled.ts'
-import { forMe, fromWorkbench, inboxRows, processName, readFilter, senderName, type WorkItem } from './features/requests/inbox.ts'
+import { fromWorkbench, inboxRows, processName, readFilter, senderName, waitingCount, type WorkItem } from './features/requests/inbox.ts'
 import { closedStep } from './features/requests/step-answers.ts'
 import { askAssistant } from './features/tro-ly/ask.ts'
 import { sapXep } from './features/tro-ly/lam-giup.ts'
@@ -336,8 +336,8 @@ const taskDesc = computed(() => {
   return [...new Set([row.ownRequest ? 'Bạn gửi' : row.initiator && row.mode !== 'supplement' ? `${senderName(row)} gửi` : '', row.process ? processName(row) : '', row.name, taskRow.value?.createTime ? `đến ${dateTime(taskRow.value.createTime)}` : ''])].filter((x) => x && x !== taskTitle.value).join(' · ')
 })
 const queue = computed(() => {
-  const mine = forMe(inboxRows(tasks.value, readFilter(inboxQuery.value), inboxSearch.value, sapXep.value?.ids))
-  return !taskId.value || mine.some((row) => row.id === taskId.value) ? mine : forMe(inboxRows(tasks.value, {}, '', sapXep.value?.ids))
+  const mine = inboxRows(tasks.value, readFilter(inboxQuery.value), inboxSearch.value, sapXep.value?.ids)
+  return !taskId.value || mine.some((row) => row.id === taskId.value) ? mine : inboxRows(tasks.value, {}, '', sapXep.value?.ids)
 })
 const place = computed(() => queue.value.findIndex((row) => row.id === taskId.value))
 const hrefOf = (row: WorkItem | undefined) => {
@@ -374,7 +374,7 @@ const uploads = ref(false) // the person may put files of a unit in (DuLieuPhong
 const createsRegisters = computed(() => roles.includes('quan-tri-quy-trinh') || !!lienThong.value.taoSo) // the head of a unit too
 const hasRegisters = ref(roles.includes('quan-tri-quy-trinh'))
 const registersKnown = ref(hasRegisters.value)
-const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value || createsRegisters.value, reviewer: reviewer.value, mcp: portal.value.some((a) => a.id === 'mcp'), taskCount: forMe(tasks.news ?? tasks.value).length + dues.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat, thietBi: devices.value }))
+const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value || createsRegisters.value, reviewer: reviewer.value, mcp: portal.value.some((a) => a.id === 'mcp'), taskCount: waitingCount(tasks.news ?? tasks.value, dues.value), hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat, thietBi: devices.value }))
 // Pages the user may not open lead to Trang chính, which says so;
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.ts shown).
 const allowed = computed(() => {
@@ -539,7 +539,7 @@ onBeforeUnmount(() => {
     <DoneNote v-if="route.name !== 'task'" :next="inApp ? nextCase : hrefOf(nextTask)" :handled="handled.value.rows" />
     <Home v-if="route.name === 'home'" :context="navCtx" :tasks="tasks" :requests="requests" :processes="processes" :apps="apps" :dues="dues" :told="told" :notice="notice" :busy="busy" />
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
-    <Overview v-if="route.name === 'overview'" :leader="roles.includes('ban-giam-doc')" :apps="apps.value" :tasks="tasks" :busy="busy" :hoi-dap="hoiDap.value.xem" />
+    <Overview v-if="route.name === 'overview'" :leader="roles.includes('ban-giam-doc')" :apps="apps.value" :tasks="tasks" :dues="dues" :busy="busy" :hoi-dap="hoiDap.value.xem" />
     <Enrollment v-if="reception && route.name === 'catalog'" :key="route.name" @available="studioCount = $event" />
     <Catalog v-if="route.name === 'catalog'" :studio-count="studioCount" :processes="processes.value" :loaded="processes.loaded" :failed="processes.failed" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->

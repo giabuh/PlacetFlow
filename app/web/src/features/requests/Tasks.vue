@@ -16,7 +16,7 @@ import { money, dateTime } from '../../core/format.ts'
 import { t, T } from '../../core/terms.ts'
 import { routeOf } from '../../core/router.ts'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.ts'
-import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, forMe, inboxRows, processCounts, readFilter, type InboxFilter, type InboxFilterInput, type WorkItem } from './inbox.ts'
+import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, forMe, inboxRows, processCounts, readFilter, waitingCount, type InboxFilter, type InboxFilterInput, type WorkItem } from './inbox.ts'
 import { nounOf, useApplications } from './applications.ts'
 import { sayDone } from './done.ts'
 import { DECISIONS, decided, handledRows, type HandledRow } from './handled.ts'
@@ -61,17 +61,17 @@ const route = inject(ROUTE)!
 
 const tab = computed(() => (route.value.query.xem === 'da-xu-ly' ? 'da-xu-ly' : 'cho'))
 const tabs = computed(() => [
-  { id: 'cho' as const, label: 'Đang chờ bạn', count: props.loaded ? forMe(props.tasks).length + (props.dues?.value.length ?? 0) : undefined, href: routeOf('tasks') },
+  { id: 'cho' as const, label: 'Đang chờ bạn', count: props.loaded ? waitingCount(props.tasks, props.dues?.value) : undefined, href: routeOf('tasks') },
   { id: 'da-xu-ly' as const, label: 'Đã xử lý', count: Math.max(props.handledTotal, props.handled.length), href: routeOf('tasks', {}, { xem: 'da-xu-ly' }) },
 ])
 
 const filter = computed(() => readFilter(route.value.query))
 const query = defineModel('query', { type: String, default: '' })
 const apps = useApplications(() => [], () => props.tasks)
-const workflows = computed(() => processCounts(props.tasks))
-// The numbers of the chips say what waits for this person, as the tab above them does; their own requests are in the list without a number.
-const waiting = computed(() => new Map(processCounts(forMe(props.tasks)).map((p) => [p.key, p.count])))
-const oneProcess = computed(() => workflows.value.length === 1 && workflows.value[0]!.count === props.tasks.length)
+// What this person can do. A request they sent waits for somebody else and is found under Đề nghị của tôi: the tab, the chips and the list count the same.
+const mine = computed(() => forMe(props.tasks))
+const workflows = computed(() => processCounts(mine.value))
+const oneProcess = computed(() => workflows.value.length === 1 && workflows.value[0]!.count === mine.value.length)
 // The application the list is about: the one filtered on, else the only one with work.
 const scope = computed(() => apps.value.get(filter.value.process || (oneProcess.value ? workflows.value[0]!.key : '')))
 const noun = computed(() => nounOf(scope.value, t('hoSo')))
@@ -88,19 +88,19 @@ const processes = computed(() => {
   const key = filter.value.process
   return !key || workflows.value.some((p) => p.key === key) ? workflows.value : [...workflows.value, { key, name: apps.value.get(key)?.name ?? key, count: 0 }]
 })
-const late = computed(() => props.tasks.filter((x) => x.overdue && !x.ownRequest).length)
+const late = computed(() => mine.value.filter((x) => x.overdue).length)
 const many = computed(() => processes.value.length > CHIPS)
 const chips = computed(() => [
   { id: '', label: 'Tất cả' },
   ...(late.value || filter.value.han ? [{ id: LATE, label: 'Quá hạn', count: late.value }] : []),
-  ...(many.value || processes.value.length < 2 && !filter.value.process ? [] : processes.value.map((p) => ({ id: p.key, label: p.name, count: waiting.value.get(p.key) ?? 0 }))),
+  ...(many.value || processes.value.length < 2 && !filter.value.process ? [] : processes.value.map((p) => ({ id: p.key, label: p.name, count: p.count }))),
 ])
 const chip = computed({ get: () => (filter.value.han ? LATE : filter.value.process), set: (id) => { navigate('tasks', {}, filterQuery(id === LATE ? { han: 'qua' } : { process: id })) } })
-const options = computed(() => [{ value: '', label: `Mọi ${t('quyTrinh')}` }, ...processes.value.map((p) => ({ value: p.key, label: `${p.name} (${waiting.value.get(p.key) ?? 0})` }))])
+const options = computed(() => [{ value: '', label: `Mọi ${t('quyTrinh')}` }, ...processes.value.map((p) => ({ value: p.key, label: `${p.name} (${p.count})` }))])
 // What an old link or another page narrowed the list by, each with a way to let go of it.
 const extras = computed(() => {
   const { buoc, ai, muc, process } = filter.value, name = (list: [string, string][], id: string) => list.find(([x]) => x === id)?.[1]
-  return ([['buoc', buoc && `Bước: ${props.tasks.find((x) => (!process || x.processKey === process) && x.taskDefinitionKey === buoc)?.name || buoc}`], ['ai', ai && `Kiểm tra: ${name(AI_FILTERS, ai)}`], ['muc', muc && `Ảnh hưởng: ${name(IMPACT_FILTERS, muc)}`]] as [keyof InboxFilter, string][]).filter(([, label]) => label)
+  return ([['buoc', buoc && `Bước: ${mine.value.find((x) => (!process || x.processKey === process) && x.taskDefinitionKey === buoc)?.name || buoc}`], ['ai', ai && `Kiểm tra: ${name(AI_FILTERS, ai)}`], ['muc', muc && `Ảnh hưởng: ${name(IMPACT_FILTERS, muc)}`]] as [keyof InboxFilter, string][]).filter(([, label]) => label)
 })
 const narrowed = computed(() => Object.values(filter.value).some(Boolean) || !!query.value.trim())
 
@@ -168,14 +168,14 @@ const handledDrawn = computed(() => (handledNarrowed.value ? handledShown.value.
 const allHandled = () => { query.value = ''; decision.value = '' }
 
 // The assistant's hint ("Có 3 hồ sơ duyệt nhanh được, xem?"), read again when the list changes; no hint on any error.
-const hasReview = computed(() => props.tasks.some((row) => row.mode === 'review' || (!row.mode && row.review !== false && row.taskDefinitionKey !== 'supplement')))
+const hasReview = computed(() => mine.value.some((row) => row.mode === 'review' || (!row.mode && row.review !== false && row.taskDefinitionKey !== 'supplement')))
 const goiY = ref<GoiYViecHint | null>(null)
 const docGoiY = async () => {
   if (!hasReview.value) { goiY.value = null; return }
   try { const r = await props.callApi<GoiYViecResponse>('/tro-ly/goi-y-viec?trang=hop-viec') as Partial<GoiYViecHint> | null; goiY.value = r?.cau ? r as GoiYViecHint : null } catch { goiY.value = null }
 }
 onMounted(docGoiY)
-watch([() => props.tasks.length, hasReview], docGoiY)
+watch([() => mine.value.length, hasReview], docGoiY)
 </script>
 
 <template>
@@ -189,7 +189,7 @@ watch([() => props.tasks.length, hasReview], docGoiY)
       <DueList v-if="dues && !selecting" id="viec-dues" :title="`Đến hạn trong sổ dữ liệu (${dues.value.length})`" :dues="dues.value" />
       <ListProblem v-if="failed" what="việc đang chờ bạn" :failed="failed" :stale="loaded" :busy="busy" />
       <p v-if="selecting" id="duyet-nhieu-dieu-kien" class="max-w-prose text-small text-steel">Đây là những {{ eligibleNoun }} đã đạt kiểm tra và có ảnh hưởng không lớn. Những {{ eligibleNoun }} khác bạn cần mở ra xem từng cái.</p>
-      <div v-else-if="tasks.length || narrowed" class="flex flex-wrap items-center gap-x-4 gap-y-3">
+      <div v-else-if="mine.length || narrowed" class="flex flex-wrap items-center gap-x-4 gap-y-3">
         <UiFilterTabs v-if="chips.length > 1" id="loc" v-model="chip" :items="chips" label="Lọc việc" class="max-w-full" />
         <UiSelect v-if="many" id="tasks-process" class="w-full sm:w-72" :aria-label="T('quyTrinh')" :model-value="filter.process" :options="options" @update:model-value="(v) => setFilter({ process: v, buoc: '' })" />
         <label class="flex min-h-10 min-w-0 flex-1 basis-60 items-center gap-2 rounded-input border border-field bg-canvas px-3 focus-frame sm:max-w-md">
@@ -205,7 +205,7 @@ watch([() => props.tasks.length, hasReview], docGoiY)
         <span v-if="sapXep" class="inline-flex items-center gap-2 text-small text-violet">Đang theo thứ tự trợ lý gợi ý<UiButton id="bo-sap-xep" variant="quiet" @click="sapXep = null">Bỏ sắp xếp</UiButton></span>
       </div>
 
-      <UiPanel v-if="(loaded || !failed) && (tasks.length || narrowed || !dues?.value.length)" id="viec-list" flush>
+      <UiPanel v-if="(loaded || !failed) && (mine.length || narrowed || !dues?.value.length)" id="viec-list" flush>
         <div v-if="!loaded" role="status" class="flex flex-col gap-3 p-4.5"><span class="sr-only">Đang tải…</span><div v-for="n in 4" :key="n" class="h-5 rounded-input bg-paper"></div></div>
         <template v-else-if="list.length">
           <div v-if="selecting" class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-ash px-4.5 py-2.5 text-small text-steel">

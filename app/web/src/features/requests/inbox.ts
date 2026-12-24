@@ -50,14 +50,17 @@ export const senderName = (t: { initiator?: unknown; initiatorName?: string | nu
 // What this person can do now; a case they sent themself waits for somebody else.
 export const forMe = <T extends { ownRequest?: boolean }>(tasks: T[]): T[] => tasks.filter((t) => !t.ownRequest)
 
-// Whoever waited longest comes first, the late ones with them; the person's own cases stand at the end.
-export const inboxOrder = <T extends TaskFilterable>(tasks: T[]): T[] =>
-  [...tasks].sort((a, b) => Number(!!a.ownRequest) - Number(!!b.ownRequest) || (Date.parse(a.createTime ?? '') || 0) - (Date.parse(b.createTime ?? '') || 0))
+// The one number of what waits for this person, on every page: the cases, and the register rows that are due.
+export const waitingCount = (tasks: { ownRequest?: boolean }[], dues: unknown[] = []): number => forMe(tasks).length + dues.length
 
-// The rows as the list shows them, which is also the way from one case to the next. suggested: the order the assistant proposed.
+// Whoever waited longest comes first, the late ones with them.
+export const inboxOrder = <T extends TaskFilterable>(tasks: T[]): T[] =>
+  [...tasks].sort((a, b) => (Date.parse(a.createTime ?? '') || 0) - (Date.parse(b.createTime ?? '') || 0))
+
+// The rows as the list shows them, without the cases this person sent (they wait for somebody else), which is also the way from one case to the next. suggested: the order the assistant proposed.
 export const searchFields = (t: WorkItem): unknown[] => [t.title, t.workspace?.subject, t.name, processName(t), t.initiatorName, t.initiator]
 export const inboxRows = (tasks: WorkItem[], filter: InboxFilterInput, query: string, suggested?: string[] | null): WorkItem[] =>
-  filterRows(theoThuTu(filterTasks(inboxOrder(tasks), filter), suggested), query, searchFields)
+  filterRows(theoThuTu(filterTasks(inboxOrder(forMe(tasks)), filter), suggested), query, searchFields)
 
 const HOUR = 36e5
 export function waited(at: string | null | undefined, now = Date.now()): string {
@@ -78,7 +81,6 @@ export function reminded({ by, at }: Reminder, now = Date.now()): string {
 // The one thing a row has to say beyond its facts; nothing about what is in order. Red is kept for a case that failed its rules: on every
 // second row it would say nothing.
 export function rowNote(t: WorkItem): { tone: Tone; text: string } | null {
-  if (t.ownRequest) return { tone: 'neutral', text: 'Bạn gửi · chờ người khác duyệt' }
   if (t.aiVerdict === 'khong-du-dieu-kien') return { tone: 'bad', text: verdictLabel(t.aiVerdict, t.aiBy) }
   if (t.impactWhy) return { tone: 'wait', text: t.impactWhy }
   if (t.impactLevel === 'cao' || t.impactLevel === 'nghiem-trong') return { tone: 'wait', text: `Ảnh hưởng ${IMPACT_LABEL[t.impactLevel]!.toLowerCase()}` }

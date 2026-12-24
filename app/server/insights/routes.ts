@@ -22,6 +22,7 @@ import type { FlowableHistoricInstance, FlowableTask } from '../requests/types.t
 import { summarize, lineageOf, LINEAGE_ITEMS, chooseView, periodBounds, DAYS } from './overview.ts'
 import { boardColumns, byWait, operationsBoard, standing } from './operations.ts'
 import { fixedReviewGroups } from './watch.ts'
+import { noticesFor, type Notice } from '../registers/automation.ts'
 import { definitionsInUse, managersFrom } from '../studio/generic-active.ts'
 import { vnd } from '../ekg/format.ts'
 import { LEADERS, overdueKey } from '../ekg/ban-tin.ts'
@@ -258,7 +259,7 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
   const perProcess = async <T>(scope: AnalyzableProcess[], read: (filter: { processDefinitionKey: string }) => Promise<T[]>): Promise<T[]> => (await Promise.all(scope.map((p) => read({ processDefinitionKey: p.key })))).flat()
 
   let view = chooseView(roles, 0)
-  let scope: AnalyzableProcess[] = [], instances: OverviewInstance[], tasks: OverviewTask[]
+  let scope: AnalyzableProcess[] = [], instances: OverviewInstance[], tasks: OverviewTask[], dues: Notice[] = []
   if (view === 'admin' || view === 'leader') {
     scope = view === 'admin' ? catalog.filter((p) => manages(roles, p.managers)) : catalog
     ;[instances, tasks] = await Promise.all([perProcess(scope, instancesWhere), perProcess(scope, taskQuery).then((list) => Promise.all(list.map(taskOf)))])
@@ -282,8 +283,11 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
     view = chooseView(roles, keys.size)
     if (view === 'reviewer') {
       scope = [...keys].map((key) => ({ key, name: nameOf.get(key) ?? key }))
-      instances = (await perProcess(scope, instancesWhere))
-        .filter((i) => whole.has(i.processKey) || hasApprover(i.approvers, username) || waitingOn.has(i.id))
+      const [found, due] = await Promise.all([perProcess(scope, instancesWhere), noticesFor(gw, svc, req.user)
+        .catch((err: unknown) => { req.log.warn({ err }, 'register rows that are due are unavailable'); return [] })])
+      dues = due
+      // Their own requests too, as the application lists them.
+      instances = found.filter((i) => whole.has(i.processKey) || hasApprover(i.approvers, username) || waitingOn.has(i.id) || i.initiator === username)
     } else {
       // The requester's own requests: initiator is set by the BFF at start, as /api/requests and the timeline rely on.
       // Re-checked here as well: another person's request must never reach a requester's overview.
@@ -361,19 +365,20 @@ async function loadOverview(req: FastifyRequest, { progress: withProgress = true
   const ids = new Set(documents.map((d) => d.id))
 
   return { terms, view, username, roles, days, now, limited, processes: scope.map(({ key, name }) => ({ key, name })),
-    instances, tasks, documents, docEvents: events.filter((e) => ids.has(e.document_id)), quotas,
+    instances, tasks, dues, documents, docEvents: events.filter((e) => ids.has(e.document_id)), quotas,
     unitLabels: sources?.dinh_muc_con_lai?.cot?.don_vi?.gia_tri as Record<string, string> | undefined, progress }
 }
 
 // Behind a figure of open cases: who has each now, and since when. An outage costs only that.
 const OPEN_FIGURES = new Set(['running', 'stale', 'process.running', 'process.overdue'])
-async function openSteps(req: FastifyRequest, { instances = [], view }: OverviewInput, ids: string[]): Promise<Map<string, { holder: Holder | null; since: string | null }>> {
+async function openSteps(req: FastifyRequest, { instances = [], view }: OverviewInput, ids: string[]): Promise<Map<string, Pick<LineageMember, 'holder' | 'since' | 'with'>>> {
   try {
     const svc = await bffToken(), { username, roles } = req.user, docOf = readOnce(svc)
     const cases = instances.filter((i) => ids.includes(i.id))
     const [read, ...pages] = await Promise.all([variablesOf(svc, cases.map((i) => i.id)),
       ...[...new Set(cases.map((i) => i.processKey))].map((key) => gw<FlowablePage<BoardTask>>(svc, '/workflow/query/tasks', { method: 'POST', body: { processDefinitionKey: key, size: QUERY_LIMIT } }))])
     const at = standing({ instances: cases.map(({ id }) => ({ id })), tasks: pages.flatMap((p) => p.data), now: Date.now() })
+    const supplement = (task: BoardTask | null, n: number) => !!task?.assignee && task.assignee === varsOf(read.get(cases[n]!.id)).initiator
     const holders = await holdersFor(req, svc, await Promise.all(at.map(async ({ task }, n) => {
       const vars = varsOf(read.get(cases[n]!.id)), definition = cases[n]!.processDefinitionId!
       if (!task || supplement(task, n)) return null

@@ -3,8 +3,9 @@
 // register for the user's scope and passes them in. Every figure is a count of what was passed; when there is nothing
 // to divide by the figure is null, so the output never holds NaN or Infinity and nothing is estimated.
 import { codeLabel } from '../sources/linked.ts'
-import { outcomeOf } from '../workflow/progress.ts'
+import { cameToResult, outcomeOf } from '../workflow/progress.ts'
 import { DEFAULT_TERMS, t, T } from '../org/terms.ts'
+import type { Notice } from '../registers/automation.ts'
 import { verdictLabel } from '../requests/verdict.ts'
 import type { TermKey, Terms } from '../org/types.ts'
 import type {
@@ -90,7 +91,7 @@ const HOURS = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
 
 type OwnRow = TrailEntry & { instance: OverviewInstance }
 type FigureKind = 'hoSo' | 'quyetDinh' | 'viec' | 'vanBan'
-type FigureMember = OverviewInstance | OverviewTask | OverviewDocument | OwnRow
+type FigureMember = OverviewInstance | OverviewTask | Notice | OverviewDocument | OwnRow
 type Figure = {
   id: string
   label: string
@@ -140,12 +141,13 @@ function figures(input: OverviewInput) {
   const reviews = tasks.filter((t) => t.review)
   const isStale = (t: OverviewTask): boolean => msOf(t.createTime) < now.getTime() - STALE_AFTER
   const staleReviews = reviews.filter(isStale)
-  // What the viewer can do now, counted as the inbox and the menu count it (web inbox.ts forMe): a case they sent waits for somebody else, and
-  // a hand-over or a supplement counts whatever process it belongs to.
+  // What the viewer can do now, counted as the inbox and the menu count it (web inbox.ts waitingCount): a case they sent waits for somebody else,
+  // a hand-over or a supplement counts whatever process it belongs to, and so does a register row that is due.
   const forMe = (input.tasks ?? []).filter((t) => !t.own)
   const lateForMe = forMe.filter(isStale).length
   // Each own decision keeps its request, so its lineage can name it.
   const ownRows: OwnRow[] = instances.flatMap((i) => (i.trail ?? []).filter((r) => r.by === username).map((r) => ({ ...r, instance: i })))
+  const finished = instances.filter((i) => cameToResult(i.endActivityId, i.deleteReason))
   const startTime = (i: OverviewInstance) => i.startTime
   const endTime = (i: OverviewInstance) => i.endTime
   const issuedAt = (d: OverviewDocument) => d.issued_at
@@ -167,12 +169,12 @@ function figures(input: OverviewInput) {
       nowFig('running', `${T(terms, 'deNghi')} đang xử lý`, 'hoSo', instances.filter(running), startTime),
       nowFig('supplement', 'Cần tôi bổ sung', 'viec', tasks.filter((t) => !t.review), createTime),
       nowFig('validDocs', `${T(terms, 'vanBan')} còn hiệu lực`, 'vanBan', documents.filter((d) => d.holder_id === username && d.status === 'hop-le'), issuedAt),
-      periodFig('finished', `${T(terms, 'deNghi')} kết thúc trong kỳ`, 'hoSo', instances, endTime),
+      periodFig('finished', `${T(terms, 'deNghi')} kết thúc trong kỳ`, 'hoSo', finished, endTime),
     ]
   } else if (view === 'reviewer') {
     scopeDocuments = documents.filter((d) => roles.includes(d.issuer_group))
     cards = [
-      nowFig('waiting', 'Việc đang chờ tôi', 'viec', forMe, createTime, lateForMe > 0 ? `${lateForMe} việc quá 3 ngày` : null),
+      nowFig<OverviewTask | Notice>('waiting', 'Việc đang chờ tôi', 'viec', [...forMe, ...input.dues ?? []], (x) => ('due' in x ? x.due : x.createTime), lateForMe > 0 ? `${lateForMe} việc quá 3 ngày` : null),
       nowFig('quick', 'Đạt kiểm tra, duyệt nhanh được', 'viec', forMe.filter((t) => t.review && t.aiVerdict === 'hop-le'), createTime),
       { ...periodFig('handled', 'Tôi đã xử lý trong kỳ', 'quyetDinh', handled, rowAt), trend: against(handled.length, handledIn(inPrevious).length) },
       periodFig('issued', `${T(terms, 'vanBan')} nhóm tôi cấp trong kỳ`, 'vanBan', scopeDocuments, issuedAt),
@@ -182,7 +184,7 @@ function figures(input: OverviewInput) {
     cards = [
       nowFig('running', `${T(terms, 'hoSo')} đang xử lý`, 'hoSo', instances.filter(running), startTime),
       nowFig('stale', `${T(terms, 'hoSo')} chờ quá 3 ngày`, 'viec', staleReviews, createTime),
-      periodFig('finished', `${T(terms, 'hoSo')} kết thúc trong kỳ`, 'hoSo', instances, endTime),
+      periodFig('finished', `${T(terms, 'hoSo')} kết thúc trong kỳ`, 'hoSo', finished, endTime),
       periodFig('issued', `${T(terms, 'vanBan')} đã cấp trong kỳ`, 'vanBan', scopeDocuments, issuedAt),
     ]
   } else {
@@ -220,7 +222,7 @@ function figures(input: OverviewInput) {
     }
   })
 
-  return { view, terms, limited, bounds, names, instances, tasks, scopeDocuments, cards, perProcess, handled, rowAt, isStale }
+  return { view, terms, limited, bounds, names, instances, finished, tasks, scopeDocuments, cards, perProcess, handled, rowAt, isStale }
 }
 
 // Finance may keep a budget for a unit that the organization has not added yet.
@@ -256,7 +258,7 @@ export function summarize(input: OverviewInput): OverviewResponse {
     }
     const handled = view === 'reviewer'
       ? { id: 'handled', label: 'Đã xử lý', values: perDay(f.handled.map(f.rowAt)) }
-      : { id: 'finished', label: 'Kết thúc', values: perDay(f.instances.map((i) => i.endTime).filter(Boolean)) }
+      : { id: 'finished', label: 'Kết thúc', values: perDay(f.finished.map((i) => i.endTime).filter(Boolean)) }
     chart = {
       kind: 'lines', labels,
       series: [{ id: 'incoming', label: `${T(terms, 'hoSo')} đến`, values: perDay(f.instances.map((i) => i.startTime)) }, handled],
@@ -280,9 +282,9 @@ const RULES: Record<string, (v: OverviewView, q: (key: TermKey) => string) => st
     : `Số ${q('hoSo')} chưa kết thúc của các ${q('quyTrinh')} trong phạm vi của bạn, tính tại lúc xem.`),
   supplement: (v, q) => `Số việc bổ sung đang chờ bạn: ${q('deNghi')} được trả về để bạn sửa và gửi lại.`,
   validDocs: (v, q) => `Số ${q('vanBan')} cấp cho bạn đang còn hiệu lực (chưa hết hạn, chưa bị thu hồi).`,
-  finished: (v, q) => (v === 'requester' ? `Số ${q('deNghi')} của bạn kết thúc trong kỳ.`
-    : `Số ${q('hoSo')} của các ${q('quyTrinh')} trong phạm vi của bạn kết thúc trong kỳ.`),
-  waiting: (_, q) => `Số việc bạn làm được ngay: việc của nhóm bạn, việc giao riêng cho bạn, ${q('deNghi')} cần bạn bổ sung. Không tính ${q('deNghi')} do chính bạn gửi, vì người khác duyệt. Tính tại lúc xem.`,
+  finished: (v, q) => (v === 'requester' ? `Số ${q('deNghi')} của bạn có kết quả trong kỳ: hoàn thành hoặc bị từ chối. Không tính ${q('deNghi')} đã rút lại hoặc đã hủy.`
+    : `Số ${q('hoSo')} của các ${q('quyTrinh')} trong phạm vi của bạn có kết quả trong kỳ: hoàn thành hoặc bị từ chối. Không tính ${q('hoSo')} đã rút lại hoặc đã hủy.`),
+  waiting: (_, q) => `Số việc bạn làm được ngay: việc của nhóm bạn, việc giao riêng cho bạn, ${q('deNghi')} cần bạn bổ sung, dòng đến hạn trong sổ dữ liệu. Không tính ${q('deNghi')} do chính bạn gửi, vì người khác duyệt. Tính tại lúc xem.`,
   quick: () => 'Trong các việc duyệt đang chờ bạn, số việc đạt kiểm tra tự động: đúng quy tắc của quy trình và, nếu có trợ lý AI đọc nội dung, không thấy vấn đề.',
   handled: (_, q) => `Số ${q('hoSo')} bạn đã duyệt, từ chối hoặc yêu cầu bổ sung trong kỳ. Mỗi ${q('hoSo')} tính một lần.`,
   issued: (v, q) => (v === 'reviewer' ? `Số ${q('vanBan')} nhóm của bạn cấp trong kỳ.`
@@ -338,7 +340,7 @@ export function lineageOf(input: OverviewInput, metric: string, { process = null
   if (metric === 'quota.used') {
     const row = view === 'leader' && Array.isArray(input.quotas) ? input.quotas.find((x) => x.don_vi === unit) : undefined
     if (!row) return null
-    return answer({ label: `Đã dùng · ${unitName(row.don_vi, input.unitLabels)}`, value: row.da_duyet, unit: 'vnd', members: [],
+    return answer({ label: `Đã dùng · ${unitName(row.don_vi, input.unitLabels, terms)}`, value: row.da_duyet, unit: 'vnd', members: [],
       sources: [{ name: 'Định mức năm (tài chính)', detail: 'Hạn mức của năm nay' },
         { name: `Phiếu phê duyệt trong sổ ${q('vanBan')}`, detail: 'Chỉ các phiếu chưa bị thu hồi' },
         { name: 'Sổ chi cũ', detail: 'Các dòng đã duyệt của năm nay' }] })
@@ -368,6 +370,7 @@ export function lineageOf(input: OverviewInput, metric: string, { process = null
   // A requester's own requests and tasks open for them. What anybody else may open is asked for the few that are shown (routes.ts).
   const itemOf = (x: FigureMember): LineageResult['members'][number] => {
     if (kind === 'quyetDinh') return { kind, id: (x as OwnRow).instance.id, title: titleOf((x as OwnRow).instance), at: (x as OwnRow).at, note: decisionVerb((x as OwnRow).decision), href: null, caseId: (x as OwnRow).instance.id }
+    if ('due' in x) return { kind: 'dong', id: x.item, title: [x.label, x.code].filter(Boolean).join(' · '), at: x.due, note: `Đến hạn trong sổ ${x.name}`, href: `#/so-du-lieu/${x.book}/dong/${x.item}` }
     if (kind === 'viec') {
       const title = [(x as OverviewTask).name, instanceTitle.get((x as OverviewTask).processInstanceId!) ?? (x as OverviewTask).title ?? f.names.get((x as OverviewTask).processKey) ?? (x as OverviewTask).processKey].filter(Boolean).join(' · ')
       return { kind, id: (x as OverviewTask).id, title, at: (x as OverviewTask).createTime, note: f.isStale(x as OverviewTask) ? 'quá 3 ngày' : null, ...(requester ? { href: `#/viec/${(x as OverviewTask).id}` } : { href: null, caseId: (x as OverviewTask).processInstanceId }) }

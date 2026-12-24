@@ -277,6 +277,17 @@ test('a request its sender took back is no handled one: it leaves the average al
   assert.equal(summarize(input({ view: 'requester', instances: [back] })).activity[0].text, 'Bạn rút lại "Rút"')
 })
 
+test('finished is one figure: the card, the days, the rows and the lists behind them count the same cases', () => {
+  const s = ago(2 * DAY), e = ago(DAY), end = (id: string, over: Partial<OverviewInstance>) => inst({ id, startTime: s, endTime: e, ...over })
+  const data = input({ view: 'leader', instances: [end('a', { endActivityId: 'end-approved' }), end('b', { endActivityId: 'end-rejected' }), end('taken-back', { deleteReason: 'rut-lai' }), end('expired', {})] })
+  const o = summarize(data), [r] = o.table!
+  assert.equal(card(o, 'finished').value, 2)
+  assert.equal(r!.completed + r!.rejected, 2)
+  assert.equal(o.chart!.series.find((x) => x.id === 'finished')!.values.reduce((a, b) => a + b), 2)
+  assert.deepEqual(lineageOf(data, 'finished')!.members.map((m) => m.id).sort(), ['a', 'b'])
+  assert.equal(card(summarize({ ...data, view: 'requester' }), 'finished').value, 2)
+})
+
 test('summarize: limited data hides every trend', () => {
   for (const view of VIEWS) {
     const o = summarize(input({
@@ -626,7 +637,7 @@ test('the overview explains each figure with the same sentences as the source di
   const out = summarize(input())
   assert.match(out.explain.running, /chưa kết thúc/)
   assert.match(out.explain.stale, /72 giờ/)
-  assert.match(out.explain.finished, /kết thúc trong kỳ/)
+  assert.match(out.explain.finished, /có kết quả trong kỳ.*Không tính hồ sơ đã rút lại/)
   assert.match(out.explain['process.avgHours'], /từ lúc gửi đến lúc kết thúc/)
   assert.match(out.explain['quota.used'], /phiếu phê duyệt/)
   for (const c of out.cards) assert.ok(out.explain[c.id], c.id)

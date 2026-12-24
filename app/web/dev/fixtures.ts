@@ -1174,7 +1174,7 @@ export function lineage(who: string, days: OverviewDays, so: string | null, { qu
   const members: MockLineageMember[] = so === 'running' && o.view === 'requester' ? requests().filter((r) => !r.done).map((r) => ({ kind: 'hoSo', id: r.process_instance_id, title: r.title, at: r.created_at, href: `#/de-nghi/${r.process_instance_id}` }))
     : so === 'supplement' ? tasks('sv').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
     : so === 'waiting' || so === 'quick' ? tasks(who).filter((t) => so === 'waiting' || t.aiVerdict === 'hop-le').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
-    : open ? followed.map((r) => ({ kind: KIND[so!] ?? 'hoSo', id: r.id, title: r.title!, at: (KIND[so!] === 'viec' ? r.since : r.startTime) ?? ago(1), note: KIND[so!] === 'viec' ? 'quá 3 ngày' : r.process, href: null, locked: true, holder: r.holder, since: r.since }))
+    : open ? followed.map((r) => ({ kind: KIND[so!] ?? 'hoSo', id: r.id, title: r.title!, at: (KIND[so!] === 'viec' ? r.since : r.startTime) ?? ago(1), note: KIND[so!] === 'viec' ? 'quá 3 ngày' : r.process, href: null, locked: true, holder: r.holder, since: r.since, ...(r.waitsFor !== 'group' && { with: r.waitsFor }) }))
     : []
   // A document is never listed by id (the route gives null); a request or decision keeps its instance id.
   const synthetic = (_: unknown, i: number): MockLineageMember => {

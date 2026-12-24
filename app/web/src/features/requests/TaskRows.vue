@@ -13,7 +13,7 @@ const props = defineProps<{ rows: WorkItem[]; oneProcess?: boolean }>()
 const picked = defineModel<string[] | null>('picked', { default: null })
 const apps = useApplications(() => [], () => props.rows)
 const titleOf = (row: WorkItem) => row.title || apps.value.get(row.processKey ?? '')?.subject || row.name
-const facts = (row: WorkItem) => [...new Set([row.mode !== 'supplement' && (row.initiator || row.initiatorName) && !row.ownRequest && senderName(row), !props.oneProcess && row.process && processName(row), row.name, row.amount ? money(row.amount).replace(' ', '\u00a0') : ''])]
+const facts = (row: WorkItem) => [...new Set([row.mode !== 'supplement' && (row.initiator || row.initiatorName) && senderName(row), !props.oneProcess && row.process && processName(row), row.name, row.amount ? money(row.amount).replace(' ', '\u00a0') : ''])]
   .filter((x) => x && x !== titleOf(row)).join(' · ')
 // A reminder is what a person said about this case; it stands beside the one thing that is out of order.
 const notes = (row: WorkItem) => [row.reminder ? { tone: 'wait' as const, text: reminded(row.reminder) } : null, rowNote(row)].filter((n) => n !== null)
@@ -43,8 +43,8 @@ function move(event: KeyboardEvent) {
           </span>
           <span v-if="row.escalation" class="mt-1 block text-small text-steel">Tự động chuyển cấp: {{ row.escalation }}</span>
         </span>
-        <time v-if="row.createTime" :datetime="row.createTime" :title="`Đến lúc ${dateTime(row.createTime)}`" class="shrink-0 pt-0.5 text-right text-small tabular-nums" :class="row.overdue && !row.ownRequest ? 'font-semibold text-red-deep' : 'text-fog'">
-          <span v-if="row.overdue && !row.ownRequest" class="block">Quá hạn</span>{{ waited(row.createTime) }}
+        <time v-if="row.createTime" :datetime="row.createTime" :title="`Đến lúc ${dateTime(row.createTime)}`" class="shrink-0 pt-0.5 text-right text-small tabular-nums" :class="row.overdue ? 'font-semibold text-red-deep' : 'text-fog'">
+          <span v-if="row.overdue" class="block">Quá hạn</span>{{ waited(row.createTime) }}
         </time>
       </component>
     </li>

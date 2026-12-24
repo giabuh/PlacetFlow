@@ -201,7 +201,7 @@ const TONE: Record<NhacFeedback['tone'], string> = { ok: 'text-green', wait: 'te
 </script>
 
 <template>
-  <UiPanel id="can-xu-ly" flush :title="count ? `Cần bạn xử lý · ${count}` : 'Cần bạn xử lý'">
+  <UiPanel id="can-xu-ly" flush :title="count ? `Cần bạn xử lý · ${count} mục` : 'Cần bạn xử lý'">
     <template v-if="summary || banTin?.syncedAt" #actions>
       <UiButton v-if="summary" icon="sparkles" variant="quiet" size="sm" :aria-expanded="showSummary" aria-controls="ban-tin-tom-tat" @click="showSummary = !showSummary">{{ showSummary ? 'Ẩn tóm tắt' : 'Tóm tắt của trợ lý' }}</UiButton>
       <span v-if="banTin?.syncedAt" class="text-micro text-fog">Dữ liệu lúc {{ clock(banTin.syncedAt) }}</span>
@@ -247,7 +247,7 @@ const TONE: Record<NhacFeedback['tone'], string> = { ok: 'text-green', wait: 'te
           </div>
         </div>
       </li>
-      <li v-if="count > SHOWN" class="px-4.5 py-2"><UiButton id="can-xu-ly-them" variant="quiet" :aria-expanded="all" @click="all = !all">{{ all ? 'Thu gọn' : `Xem thêm ${count - SHOWN} việc` }}</UiButton></li>
+      <li v-if="count > SHOWN" class="px-4.5 py-2"><UiButton id="can-xu-ly-them" variant="quiet" :aria-expanded="all" @click="all = !all">{{ all ? 'Thu gọn' : `Xem thêm ${count - SHOWN} mục` }}</UiButton></li>
     </ul>
     <div v-else-if="loading" role="status" aria-label="Đang tải việc cần xử lý" class="flex flex-col gap-3 p-4.5"><div v-for="n in 3" :key="n" class="h-6 rounded-input bg-paper"></div></div>
     <p v-else-if="!failed" id="can-xu-ly-het" class="flex items-center gap-2 px-4.5 py-4 text-steel"><UiIcon name="circle-check" class="text-green" />Hôm nay không có việc nào cần bạn.</p>

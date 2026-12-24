@@ -24,6 +24,7 @@ import type { ApiOptions } from '../src/core/api.ts'
 import { validateConfig, configFrom } from '../../server/org/terms.ts'
 import { WITHDRAWN } from '../../server/workflow/progress.ts'
 import { DAYS } from '../../server/insights/overview.ts'
+import type { Notice } from '../../server/registers/automation.ts'
 import { build, packageFiles } from '../../server/builder/build.ts'
 import { graphToPackage, packageToGraph, specToGraph } from '../../server/canvas/codec.ts'
 import { changedSentences } from '../../server/canvas/sentences.ts'
@@ -207,6 +208,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (purchases.owns(route, body, query)) return purchases.respond(route, body, query)
   if (workspaces.owns(route, body)) return workspaces.respond(route, get, body, query)
   if (route === '/registers' || route.startsWith('/registers/')) return registerMock(route, get, body, user.preferred_username, user.realm_access.roles, query)
+  const notices = () => registerMock('/registers/notices', true, undefined, user.preferred_username, user.realm_access.roles) as Notice[]
   if (route === '/studio' || route.startsWith('/studio/')) return receptionMock(route, get, body, user.realm_access.roles, params.has('intake'))
   if (route === '/admin/studio' || route.startsWith('/admin/studio/')) {
     const answer = studioMock(route, get, body, user.realm_access.roles, method === 'DELETE')
@@ -252,6 +254,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const days = DAYS.find((d) => String(d) === (new URLSearchParams(query).get('days') ?? '30'))
     if (!days) throw new Error(`Kỳ thống kê chỉ nhận ${DAYS.join(', ')} ngày`)
     const answer = F.overview(who, days, empty)
+    answer.cards = answer.cards.map((c) => (c.id === 'waiting' ? { ...c, value: c.value + notices().length } : c))
     return answer.table ? { ...answer, table: [...answer.table, ...figures.table(days)] } : answer
   }
   if (get && route === '/overview/nguon-goc') {
@@ -260,6 +263,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     if (!days) throw apiError(400, { message: `Kỳ thống kê chỉ nhận ${DAYS.join(', ')} ngày` })
     const answer = figures.lineage(days, q.get('so'), q.get('quyTrinh')) ?? F.lineage(who, days, q.get('so'), { quyTrinh: q.get('quyTrinh'), donVi: q.get('donVi') }, empty)
     if (!answer) throw apiError(404, { message: 'Không có số liệu này trên trang tổng quan của bạn' })
+    if (answer.metric === 'waiting') return { ...answer, value: answer.value! + notices().length, items: [...answer.items, ...notices().map((n) => ({ kind: 'dong' as const, id: n.item, title: [n.label, n.code].filter(Boolean).join(' · '), at: n.due, note: `Đến hạn trong sổ ${n.name}`, href: `#/so-du-lieu/${n.book}/dong/${n.item}` }))] }
     return answer
   }
   if (get && /^\/requests\/[\w-]+\/timeline$/.test(route)) {

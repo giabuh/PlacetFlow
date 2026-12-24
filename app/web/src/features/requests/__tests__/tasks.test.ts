@@ -64,12 +64,13 @@ test('a few processes are chips, many are a list to choose from', async () => {
   many.unmount()
 })
 
-test('the number of a chip and of the tab count what waits for this person, not what they sent', async () => {
-  const page = await open([row(1), row(2, { ownRequest: true }), row(3, { processKey: 'nghi', process: 'Nghỉ phép', ownRequest: true })])
+test('the tab, the chips and the list hold what waits for this person, not what they sent', async () => {
+  const page = await open([row(1), row(2, { ownRequest: true }), row(3, { processKey: 'nghi', process: 'Nghỉ phép', ownRequest: true }), row(4, { processKey: 'chi', process: 'Đề nghị chi' })])
   const said = (id: string) => { const all = (n: MountedElement): string => n.text + n.children.map(all).join(''); return all(page.need(id)) }
-  assert.match(page.text, /Đang chờ bạn1/)
+  assert.match(page.text, /Đang chờ bạn2/)
   assert.match(said('loc-mua-sam'), /^Mua sắm1/)
-  assert.match(said('loc-nghi'), /^Nghỉ phép0?$/)
+  assert.equal(page.el('loc-nghi'), null)
+  assert.deepEqual(page.titles(), ['Mua ghế số 1', 'Mua ghế số 4'])
   page.unmount()
 })
 
