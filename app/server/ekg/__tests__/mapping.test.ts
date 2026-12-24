@@ -50,6 +50,7 @@ test('column-name rules read the headings people write in full, and never key a 
   assert.deepEqual(ruleProposal(of('ma_so_thue', 'nha_cung_cap'), {}).khai_niem, { ma_so_thue: 'Vendor.taxCode', nha_cung_cap: 'Vendor.name' })
   const things = ruleProposal(of('stt', 'ma_tb', 'ten_thiet_bi', 'ngay_kiem_dinh', 'gia_mua'), {})
   assert.deepEqual([things.thuc_the, things.khoa, things.khai_niem], ['Asset', 'ma_tb', { ten_thiet_bi: 'Asset.name' }])
+  assert.deepEqual([['ma_hang', 'ten_hang', 'so_luong'], ['ten_khach_hang', 'dia_chi']].map((c) => ruleProposal(of(...c), {}).thuc_the), ['Asset', 'Vendor'], 'goods are no suppliers')
   assert.equal(ruleProposal(of('nhom', 'ma_hang', 'ten'), { nhom: { distinct: 0.2, empty: 0 }, ma_hang: { distinct: 1, empty: 0 } }).khoa, 'ma_hang', 'a key names one row')
 })
 

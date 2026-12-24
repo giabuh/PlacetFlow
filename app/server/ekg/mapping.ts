@@ -54,7 +54,8 @@ export function ruleProposal(source: Pick<CatalogSourceRow, 'cot'>, shapes: Reco
     if (hit && !Object.values(meaning).includes(hit)) meaning[c] = hit
   }
   const has = (x: string): boolean => Object.values(meaning).includes(x)
-  const things = columns.some((c) => /(^|_)(thiet_bi|tai_san|may_moc|vat_tu)(_|$)/.test(c))
+  // A list of goods without a supplier is still no list of suppliers.
+  const things = columns.some((c) => /(^|_)(thiet_bi|tai_san|may_moc|vat_tu)(_|$)|^(ma|ten)_((mat_)?hang(_hoa)?|san_pham)$/.test(c))
   const kind: ConceptKind = has('purchasedAt') || has('expiresAt') || things ? 'Asset' : has('id') ? 'Person'
     : has('taxCode') || has('bankAccount') ? 'Vendor' : has('vendorName') ? 'Asset' : has('code') ? 'Category' : 'Vendor'
   // In a list of vendors that column is the name itself.
