@@ -243,7 +243,7 @@ const onHash = () => {
     tasks.showNews()
   }
   route.value = next
-  if (moved) nextTick(() => places.arrive(here, () => shell.value?.focusHeading()))
+  if (moved) nextTick(() => places.arrive(here, () => shell.value?.focusHeading(), next.name === 'start'))
   else places.stay()
 }
 provide(ROUTE, route)
