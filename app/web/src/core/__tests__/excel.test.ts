@@ -43,7 +43,7 @@ test('the first sheet a person sees is read, wherever the workbook keeps it', ()
 test('the table starts at its column names; a title above it, blank rows and empty edges go, each line keeps its row in Excel', () => {
   const t = tableOf([['DANH SÁCH NHÀ CUNG CẤP'], [], ['', 'Mã', 'Tên', ''], ['', 'A1', 'An Phát'], [], ['', 'A2', 'Bình\nMinh "mẫu"', '']])
   assert.deepEqual(t, { lines: [['Mã', 'Tên'], ['A1', 'An Phát'], ['A2', 'Bình\nMinh "mẫu"']], rows: [3, 4, 6] })
-  assert.equal(toCsv(t.lines), '"Mã","Tên"\r\n"A1","An Phát"\r\n"A2","Bình Minh ""mẫu"""')
+  assert.equal(toCsv(t.lines), 'Mã,Tên\r\nA1,An Phát\r\nA2,"Bình Minh ""mẫu"""')
   assert.deepEqual(tableOf([['Mã'], ['A1']]).rows, [1, 2], 'a table of one column')
   assert.deepEqual(tableOf([[], ['']]), { lines: [], rows: [] })
 })

@@ -82,4 +82,22 @@ export function tableOf(cells: string[][]): { lines: string[][]; rows: number[] 
 }
 
 // One line of text is one row for the server, so a line break inside a cell becomes a space.
-export const toCsv = (lines: string[][]): string => lines.map((line) => line.map((v) => `"${v.replace(/\s*[\r\n]+\s*/g, ' ').replaceAll('"', '""')}"`).join(',')).join('\r\n')
+export const toCsv = (lines: string[][]): string => lines.map((line) => line.map((v) => {
+  const one = v.replace(/\s*[\r\n]+\s*/g, ' ')
+  return /[",;\t]/.test(one) ? `"${one.replaceAll('"', '""')}"` : one
+}).join(',')).join('\r\n')
+
+// What a person picked, as CSV text. rows: where each line of it stands in their file, for messages that name a line.
+const MAX_FILE = 10 * 1024 * 1024
+export async function readTable(file: Pick<File, 'name' | 'size' | 'text' | 'arrayBuffer'>): Promise<{ text: string; rows: number[] }> {
+  if (/\.(xls|ods)$/i.test(file.name)) throw new Error('Tệp này không phải kiểu .xlsx. Mở tệp, chọn Tệp › Lưu thành › Sổ làm việc Excel (.xlsx), rồi chọn tệp mới.')
+  if (!/\.(xlsx|xlsm|csv|tsv|txt)$/i.test(file.name)) throw new Error('Chỉ đọc được tệp Excel (.xlsx) hoặc CSV.')
+  if (file.size > MAX_FILE) throw new Error('Tệp lớn hơn 10 MB. Chép phần cần dùng sang một tệp mới rồi chọn lại.')
+  if (/\.xls[xm]$/i.test(file.name)) {
+    const { lines, rows } = tableOf(readExcel(new Uint8Array(await file.arrayBuffer())))
+    if (!lines.length) throw new Error('Trang tính đầu tiên của tệp này đang trống.')
+    return { text: toCsv(lines), rows }
+  }
+  const text = await file.text()
+  return { text, rows: text.split(/\r\n|\r|\n/).flatMap((l, i) => (l.replace(/[;,\t]/g, '').trim() ? [i + 1] : [])) }
+}
