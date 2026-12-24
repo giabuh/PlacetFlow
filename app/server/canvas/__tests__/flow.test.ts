@@ -128,7 +128,7 @@ test('group-may-be-empty: guarded only behind a found branch', () => {
   }
   const g = grouped()
   assert.deepEqual(codes(g, 'group-may-be-empty'), [{ severity: 'warning', code: 'group-may-be-empty', node: 'approval1', var: 'cb_found',
-    message: 'Khi không tìm thấy dữ liệu "Hồ sơ cán bộ", bước "Phòng A duyệt" không có ai nhận việc và hồ sơ dừng lại: hãy chọn một nhóm nhận thay' }])
+    message: 'Nếu người gửi chưa thuộc đơn vị nào, bước "Phòng A duyệt" không có ai nhận việc và hồ sơ dừng lại: hãy chọn một nhóm nhận thay' }])
 
   const behind = (rows: CanvasBranchRow[], guarded: boolean) => {
     const h = grouped()

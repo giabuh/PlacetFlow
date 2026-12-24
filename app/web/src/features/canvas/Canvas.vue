@@ -28,11 +28,12 @@ import { conflictFrom, conflictKind, createAutosave, canvasDraft, draftKey, drop
 import { sameDraft } from './model/graph-equal.ts'
 import DeployDialog from './components/DeployDialog.vue'
 import InUseDialog from './components/InUseDialog.vue'
-import { dryRun } from './model/dry-run.ts'
+import { dryRun, wordOfRun } from './model/dry-run.ts'
+import { stepSentences } from './model/step-view.ts'
 import StudioPanel from './StudioPanel.vue'
 import { createGraphState } from './model/graph-state.ts'
 import { livePlugins, titleOf } from './model/blocks.ts'
-import { starterGraph } from './model/step-ops.ts'
+import { laidOut, starterGraph, tidy } from './model/step-ops.ts'
 import { applyOps, moveOps } from './model/ops.ts'
 import { autoLayout } from './model/layout.ts'
 import { historyShortcut } from './model/board-events.ts'
@@ -80,7 +81,7 @@ import { ackKey } from './model/fixes.ts'
 import { findingKey, resolveFindingTarget } from './model/finding-guide.ts'
 import { cleanText } from './model/text.ts'
 import { routeOf, DESCRIBE_KEY, DRAW_CHANNEL } from '../../core/router.ts'
-import { cleanWhy, pathUpTo } from './model/try-state.ts'
+import { pathUpTo } from './model/try-state.ts'
 import { readPicked } from './model/zip-read.ts'
 import type { BoardOverlay, CanvasCatalog, CanvasCatalogRole, CanvasDiagram, CanvasFinding, CanvasGraph, CanvasNode, CanvasProcessMeta, GraphOp, PathView, PathViewStep, StartNode, StorageLike, SuggestResponse } from './model/types.ts'
 import type { CanvasBoardExpose, HandoffPayload, ImportAnswer, RunLine, RunState, TryCoverageEvent, TryPlayEvent } from './components/types.ts'
@@ -231,7 +232,7 @@ const unnamed = computed((): CanvasFinding[] => (isApp.value && !graph.value.pro
 const findings = computed((): CanvasFinding[] => [...unnamed.value, ...flowFindings.value, ...pageFindings.value])
 const flowErrors = computed(() => [...unnamed.value, ...flowFindings.value].filter((f) => f.severity === 'error'))
 const errors = computed(() => findings.value.filter((f) => f.severity === 'error'))
-const warnings = computed(() => findings.value.filter((f) => f.severity === 'warning').map((f) => f.message))
+const warnings = computed(() => [...new Set(findings.value.filter((f) => f.severity === 'warning').map((f) => f.message))])
 const inspector = ref<{ openSetup: (target?: FocusTarget | null) => void } | null>(null)
 // A double-click or Enter on a block, or a finding: the step is opened at what it asks, in the view that is on the screen.
 async function openSetup(id: string, target?: FocusTarget) {
@@ -315,15 +316,16 @@ const pageFocus = shallowRef<PageRef | null>(null)
 const linked = inject(ROUTE, null)
 function openView(next: EditorView, at: PageRef | null = null) {
   if (next === 'app') { store.select(null); listOpen.value = false; pageFocus.value = at }
-  if (next !== 'flow') setMode(null)
+  // The dry-run stands beside the steps as it stands beside the drawing; there it also plays.
+  if (next !== 'flow') setMode(next === 'steps' && side.value === 'try' ? 'try' : null)
+  if (view.value === 'flow') board.value?.run?.stop()
   view.value = next
+  if (next === 'flow' && tryRun.value) void playRun()
 }
-// The dry-run and the assistant play on the drawing; what is left to do is asked on the steps. Closing the dry-run goes back.
-let beforeTry: EditorView = 'steps'
-watch(side, (now, old) => {
-  if (now === 'try') beforeTry = view.value
-  if (now) view.value = 'flow'
-  else if (old === 'try' && view.value === 'flow') view.value = beforeTry
+// The assistant plays on the drawing; the dry-run is read where the person is, and what is left to do is asked on the steps.
+watch(side, (now) => {
+  if (now === 'assistant') view.value = 'flow'
+  else if (now === 'try' && view.value === 'app') view.value = 'steps'
 }, { flush: 'sync' })
 watch(listOpen, (now) => { if (now && view.value === 'app') view.value = 'steps' })
 const showStart = computed(() => isNew.value && !started.value)
@@ -333,6 +335,8 @@ watch(showStart, async (on) => {
   if (!on && globalThis.document?.activeElement === document.body) document.getElementById?.('c-name')?.focus()
 })
 const visibleFindings = computed(() => findings.value.filter((f) => !acknowledged.value.has(ackKey(f))))
+// Everybody in the groups of a step is gone or was never there.
+const nobody = computed(() => { const f = visibleFindings.value.find((x) => x.code === 'org-role-no-holder' && x.node); return f ? { step: nameOfBlock(f.node!), finding: f } : null })
 const blockNotes = computed(() => {
   const out: Record<string, number> = {}
   for (const n of goiY.value?.notes ?? []) if (n.node != null) out[n.node] = (out[n.node] ?? 0) + 1
@@ -362,10 +366,9 @@ const clock = (at: number | string) => new Date(at).toLocaleTimeString('vi-VN', 
 const menu = computed(() => showStart.value ? [] : [
   ...(isApp.value && app.row.value ? [{ id: 'history', label: 'Phiên bản', disabled: !!props.busy }] : []),
   ...(!studio.value ? [{ id: 'import', label: 'Nhập và xuất' }] : []),
-  ...(!offer.value ? [{ id: 'json', label: 'Sửa JSON', disabled: !!props.busy }] : []),
   ...(config.value.ai && isNew.value && !studio.value && !isApp.value ? [{ id: 'ai', label: `AI vẽ ${t('quyTrinh')}` }] : []),
 ])
-const MENU: Record<string, () => unknown> = { history: () => app.openHistory(), import: () => openImport(), json: () => json.value?.begin(), ai: () => openAssistant() }
+const MENU: Record<string, () => unknown> = { history: () => app.openHistory(), import: () => openImport(), ai: () => openAssistant() }
 const pickMenu = (id: string) => { MENU[id]?.() }
 const conflictBox = ref<HTMLElement | null>(null)
 const checkFailedBox = ref<HTMLElement | null>(null)
@@ -397,8 +400,12 @@ store.onChange((snap, { committed }) => {
   saveDraft()
   check.schedule()
 })
-// Card sizes follow the summary, so the same undo step carries the size changes of the blocks it touched.
-const withSizes = (ops: GraphOp[]): GraphOp[] => { try { return catalog.value ? [...ops, ...sizeOps(applyOps(graph.value, ops), catalog.value)] : ops } catch (err) { console.warn('canvas: card sizes not synced', (err as Error).message); return ops } }
+// Card sizes follow the summary, so the same undo step carries the size changes of the blocks it touched, and a drawing that was laid out
+// is laid out for the new sizes.
+const withSizes = (ops: GraphOp[]): GraphOp[] => { try {
+  const next = applyOps(graph.value, ops), sizes = catalog.value ? sizeOps(next, catalog.value) : []
+  return !sizes.length ? ops : laidOut(next, [...next.nodes, ...next.notes]) ? withLayout(graph.value, [...ops, ...sizes]) : [...ops, ...sizes]
+} catch (err) { console.warn('canvas: card sizes not synced', (err as Error).message); return ops } }
 const dispatch = (ops: GraphOp[] | null | undefined) => { if (ops?.length) store.dispatch(withSizes(ops)) }
 
 const readProcess = (key: string) => api<CanvasProcessResponse>(`/admin/canvas/process/${encodeURIComponent(key)}`)
@@ -699,16 +706,26 @@ async function onPlay(info: TryPlayEvent | null) {
   clearRun()
   if (!info) return
   // The dot and the log see a collapsed group as one block: its consecutive steps are folded into one.
-  const view = { ...info.view, steps: foldSteps(graph.value, info.view.steps) }
-  tryRun.value = { ...info, view, total: info.view.steps.length }
-  await nextTick()
-  board.value?.startRun?.(view.steps, { step: wantStep.value })
+  const shown = { ...info.view, steps: foldSteps(graph.value, info.view.steps) }
+  tryRun.value = { ...info, view: shown, total: info.view.steps.length }
+  if (view.value === 'flow') await playRun()
 }
-const onCoverage = (c: TryCoverageEvent | null) => { board.value?.run?.stop(); tryRun.value = null; runState.value = null; coverage.value = c; if (c) board.value?.fit?.() }
+async function playRun() {
+  await nextTick()
+  board.value?.startRun?.(tryRun.value!.view.steps, { step: wantStep.value })
+}
+// A way no case took: shown where it can be changed.
+function showWay(id: string) {
+  if (view.value === 'flow') return board.value.run.focusEdge(id)
+  const edge = graph.value.edges.find((e) => e.id === id)
+  if (edge) void openSetup(edge.source, { port: edge.port })
+}
+const onCoverage = (c: TryCoverageEvent | null) => { board.value?.run?.stop(); tryRun.value = null; runState.value = null; coverage.value = c; if (c && view.value === 'flow') board.value?.fit?.() }
 const nameOfBlock = (id: string | undefined) => { const n = graph.value.nodes.find((x) => x.id === id); return n ? (n.name?.trim() ? n.name : titleOf(n.kind)) : '' }
+const said = computed(() => stepSentences(graph.value, catalog.value))
 const lineOf = (s: PathViewStep): RunLine => {
-  const why = cleanWhy(s.why)
-  return { name: s.name?.trim() ? s.name : nameOfBlock(s.node), why: why || s.portLabel, portLabel: why ? s.portLabel : '', port: s.port! }
+  const { name, text, result } = wordOfRun(graph.value, said.value, { node: s.node, port: s.port, why: s.why })
+  return { name, why: text, portLabel: result, port: s.port! }
 }
 // A folded group is one line, "Kiểm tra lại", with its member steps indented under it.
 const runLines = computed((): RunLine[] => (tryRun.value?.view.steps ?? []).slice(0, (runState.value?.index ?? 0) + 1).map((s) => {
@@ -920,10 +937,12 @@ const startTemplate = (id: string) => run('Đang mở mẫu…', async () => {
 // An application template: the groups are asked first, then the graph opens as any new one. It holds choices already, so it is a draft at once.
 const appTemplate = shallowRef<(typeof apps)[number] | null>(null)
 const startApp = (id: string) => { startError.value = ''; appTemplate.value = apps.find((m) => m.id === id) ?? null }
-function createApp(next: CanvasGraph) {
+function createApp(next: CanvasGraph, layOut = false) {
   appTemplate.value = null
   // Card sizes settle now: synced at a later page edit, they would make it look like a change of the workflow.
-  openGraph(applyOps(next, sizeOps(next, catalog.value!)), null)
+  const sized = applyOps(next, sizeOps(next, catalog.value!))
+  // Nobody arranged a template that just took a step in; from here on it stays laid out (step-ops.ts tidy).
+  openGraph(layOut ? applyOps(sized, moveOps(autoLayout(sized))) : sized, null)
   saveDraft()
 }
 // What an installation can be mapped to; a list that cannot be read is empty there, and the dialog says what is missing.
@@ -1200,12 +1219,13 @@ const openNewer = () => run('Đang mở…', async () => {
       </div>
       <AppDesigner v-if="view === 'app'" :graph="graph" :roles="catalog.roles" :focus="pageFocus" :todo="flowErrors.length" @ops="dispatch" @todo="(openView('steps'), listOpen = true)" />
       <div v-show="view !== 'app'" class="relative flex min-h-0 flex-1 flex-col">
-      <div v-if="view === 'steps' && !showStart" class="min-h-0 flex-1 overflow-auto bg-paper-soft p-4 lg:p-6">
+      <div class="flex min-h-0 flex-1">
+      <div v-if="view === 'steps' && !showStart" class="min-h-0 min-w-0 flex-1 overflow-auto bg-paper-soft p-4 lg:p-6">
         <AssistantNotes v-if="looseNotes.length || goiY?.aiNgoai" class="mb-6" :notes="looseNotes" :ai-ngoai="!!goiY?.aiNgoai" @read="readNotes" />
-        <StepsView ref="steps" :graph="graph" :catalog="catalog" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :user-roles="userRoles" :ai-criteria="goiY?.aiCriteria ?? []" :opened="selected?.id ?? null"
+        <StepsView ref="steps" :alone="side === 'try'" :graph="graph" :catalog="catalog" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :user-roles="userRoles" :ai-criteria="goiY?.aiCriteria ?? []" :opened="selected?.id ?? null"
           @ops="dispatch" @select="store.select($event)" @pick="pick" @fix="fix" @ack="ack" @drawing="(id) => { openView('flow'); board.focusNode(id) }" />
       </div>
-      <div v-show="view === 'flow' || showStart" class="flex min-h-0 flex-1">
+      <div v-show="view === 'flow' || showStart" class="flex min-h-0 min-w-0 flex-1">
         <Palette :away="side === 'try' || showStart" @pick="board.pick($event)" @drag="board.drag($event)" />
         <div class="flex min-h-0 min-w-0 flex-1 flex-col">
         <div class="@container relative min-h-80 min-w-0 flex-1 overflow-hidden">
@@ -1242,11 +1262,6 @@ const openNewer = () => run('Đang mở…', async () => {
           @pause="board.run.pause()" @resume="board.run.resume()" @step-mode="setStepMode" @next="board.run.next()" @speed="board.run.setSpeed($event)"
           @restart="board.run.restart()" @pick="board.run.focusNode(tryRun!.view.steps[$event].node)" />
         </div>
-        <!-- The dry-run docks as a column beside the board (the board narrows); v-show keeps its run under the inspector. -->
-        <aside v-if="side === 'try'" v-show="!panelOpen" aria-label="Chạy thử" class="flex w-inspector shrink-0 flex-col border-l border-ash bg-canvas">
-          <TryPanel :graph="graph" :base-version="baseVersion" :catalog="catalog" :error-count="flowErrors.length" :ask="askTry" :test-plugin="testPlugin" :ask-batch="askBatch" @play="onPlay" @coverage="onCoverage" @focus-edge="board.run.focusEdge($event)" />
-          <div class="shrink-0 border-t border-ash px-4 py-2"><UiButton id="c-try-close" variant="quiet" @click="setMode(null)">Đóng chạy thử</UiButton></div>
-        </aside>
         <aside v-if="selectedGroup" aria-label="Nhóm khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4">
           <GroupPanel :key="selectedGroup.id" :group="selectedGroup" :graph="graph" @open="openGroup" @ungroup="groupEdit(ungroupOps(graph, selectedGroup.id))"
             @rename="dispatch(renameGroupOps(graph, selectedGroup.id, $event))" @pick="pickMember" @close="closeGroup" />
@@ -1255,8 +1270,14 @@ const openNewer = () => run('Đang mở…', async () => {
         <aside v-if="selected && view === 'flow'" aria-label="Chi tiết khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4" @keydown.esc="backToBoard">
           <Inspector ref="inspector" :key="selected.id" :graph="graph" :node="selected" :catalog="catalog" :findings="state.findings" :data-map="state.dataMap ?? {}"
             :user-roles="userRoles" :assistant-notes="goiY?.notes ?? []" :acknowledged="acknowledged" :ai-criteria="goiY?.aiCriteria ?? []"
-            @ops="dispatch" @close="store.select(null)" @fix="fix" @ack="ack" @pick-variable="openData" />
+            @ops="dispatch(tidy(graph, $event))" @close="store.select(null)" @fix="fix" @ack="ack" @pick-variable="openData" />
         </aside>
+      </div>
+      <!-- The dry-run docks as a column beside the steps or the board; v-show keeps its run under the inspector of the board. -->
+      <aside v-if="side === 'try'" v-show="view !== 'flow' || !panelOpen" aria-label="Chạy thử" class="flex w-inspector shrink-0 flex-col border-l border-ash bg-canvas">
+        <TryPanel :graph="graph" :base-version="baseVersion" :catalog="catalog" :error-count="flowErrors.length" :ask="askTry" :test-plugin="testPlugin" :ask-batch="askBatch" @play="onPlay" @coverage="onCoverage" @focus-edge="showWay($event)" />
+        <div class="shrink-0 border-t border-ash px-4 py-2"><UiButton id="c-try-close" variant="quiet" @click="setMode(null)">Đóng chạy thử</UiButton></div>
+      </aside>
       </div>
       <div class="pointer-events-none absolute inset-3 z-20 flex flex-col items-center justify-end gap-2">
         <p v-if="revealShown" class="ai-vien pointer-events-auto flex items-center gap-3 rounded-pill bg-canvas px-4 py-1.5 text-small" aria-live="polite">
@@ -1268,12 +1289,12 @@ const openNewer = () => run('Đang mở…', async () => {
           @pick="pick" @close="closeList" @fix="fix" @ack="ack" @select-path="selectPath" @recheck="recheckList" />
       </div>
       </div>
-      <StatusBar v-if="!showStart && view !== 'app'" class="shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" :drawing="view === 'flow'" :unchanged="unchanged" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
+      <StatusBar v-if="!showStart && view !== 'app'" class="shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" :drawing="view === 'flow'" :unchanged="unchanged" :nobody="nobody" @pick="pick" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
       </div>
-      <ImportDialog v-if="importOpen" :key="importEntry" open :graph="graph" :catalog="catalog" :ask="askPost" :entry-id="importEntry" :answer="importAnswer" @pack="(closeImport(), exporting = true)"
+      <ImportDialog v-if="importOpen" :key="importEntry" open :graph="graph" :catalog="catalog" :ask="askPost" :entry-id="importEntry" :answer="importAnswer" @pack="(closeImport(), exporting = true)" :can-edit-source="!offer && !busy" @source="(closeImport(), json?.begin())"
         @open="onImportOpen" @close="closeImport" />
       <ProcessInfoDialog :open="infoOpen" :graph="graph" :catalog="catalog" :server-name="originalName" :focus-target="infoTarget" @ops="dispatch" @close="(infoOpen = false, infoTarget = null)" />
-      <AppTemplateDialog v-if="appTemplate" :key="appTemplate.id" :template="appTemplate" :catalog="catalog" :user-roles="userRoles" @create="createApp" @close="appTemplate = null" @roles="navigate('roles')" />
+      <AppTemplateDialog v-if="appTemplate" :key="appTemplate.id" :template="appTemplate" :catalog="catalog" :user-roles="userRoles" @create="createApp($event, true)" @close="appTemplate = null" @roles="navigate('roles')" />
       <InstallDialog v-if="install" :roles="catalog.roles" :registers="install.registers" :workflows="install.workflows" :plugins="catalog.plugins ?? []" :sources="catalog.sources ?? []" :create-register="createRegister" @registers="rereadRegisters" @earlier="hasOld = true" @install="(install = null, createApp(asApp($event)))" @close="install = null" />
       <AppExportDialog v-if="exporting" :graph="graph" :slug="app.pack.value.slug" :version="app.pack.value.version" :plugins="catalog.plugins ?? []" :roles="catalog.roles" @meta="app.setPack" @close="exporting = false" />
       <AppPublishDialog v-if="app.report.value" :report="app.report.value" :graph="graph" :catalog="catalog" :try-all="tryAll" :error="app.dialogError.value" :busy="!!busy" @scope="app.setScope" @confirm="app.publish" @focus="openAppFinding" @close="app.report.value = null" />

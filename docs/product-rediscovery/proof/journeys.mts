@@ -133,7 +133,7 @@ try {
   // From the portal to a template, and the groups of the organization.
   await page.getByRole('navigation', { name: 'Chức năng' }).getByRole('link', { name: 'Trang chính' }).click()
   await button('Tạo quy trình').or(link('Tạo quy trình')).first().click()
-  await seen('Bạn muốn làm quy trình gì?')
+  await seen('Tự tạo từng bước')
   await capture(page, 'chon-mau')
   await button(/^Bảo trì thiết bị/).click()
   await capture(page, 'chon-nhom')

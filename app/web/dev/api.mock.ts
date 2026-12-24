@@ -25,6 +25,9 @@ import { DAYS } from '../../server/insights/overview.ts'
 import { build, packageFiles } from '../../server/builder/build.ts'
 import { graphToPackage, packageToGraph, specToGraph } from '../../server/canvas/codec.ts'
 import { changedSentences } from '../../server/canvas/sentences.ts'
+import { orgFindings } from '../../server/canvas/org.ts'
+import { perStep } from '../../server/canvas/per-step.ts'
+import { labelCtx } from '../../server/canvas/structure.ts'
 import { simulate } from './simulation.mock.ts'
 import { checkGraph, checkGraphShape } from '../../server/canvas/check.ts'
 import { checkManifest, majorOf } from '../../server/plugins/manifest.ts'
@@ -834,6 +837,12 @@ function readiness() {
     canManageOrg: user.realm_access.roles.includes('quan-tri-he-thong'),
   }
 }
+// The same organization as readiness(), as the check reads it. ?nhomTrong=<ma>: nobody is in that group.
+function organization() {
+  const { units, unitsWithoutHead, usersWithoutUnit, rolesWithoutHolder } = readiness(), roles = B.catalog().roles, empty = new Set([...rolesWithoutHolder.map((r) => r.ma), params.get('nhomTrong')])
+  return { roles, holders: Object.fromEntries(roles.map((r) => [r.ma, empty.has(r.ma) ? 0 : 1])), usersWithoutUnit,
+    units: [...unitsWithoutHead.map((u) => ({ ...u, head: null })), ...Array.from({ length: units - unitsWithoutHead.length }, (_, i) => ({ ma: `dv${i}`, ten: `Đơn vị ${i}`, head: 'ban-giam-doc' }))] }
+}
 // The real reader on the files; nothing is unresolved except one made-up group when a file name holds "lien-truong".
 function importRoute(files: { name: string; content: string }[]) {
   const bpmn = files.find((f) => f.name.endsWith('.bpmn20.xml'))
@@ -857,7 +866,8 @@ function prepareCanvas(input: CanvasGraph, baseVersion: number | null, pendingRo
   const key = graph.process.key
   const refusal = key ? B.specRefusal(key, who) : apiError(404, {})
   const status = !refusal ? 'yours' : refusal.status === 404 ? 'new' : 'other'
-  const { findings, dataMap } = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), plugins: new Map(B.pluginManifests.map((p) => [`plugin.${p.id}.v${Number(p.version.split('.')[0])}`, p])), roles: [...B.catalog().roles.map((r) => r.ma), ...pendingRoles.map((r) => r.ma)], callerGroups: user.realm_access.roles, isNewKey: status === 'new' })
+  const { findings: found, dataMap } = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), plugins: new Map(B.pluginManifests.map((p) => [`plugin.${p.id}.v${Number(p.version.split('.')[0])}`, p])), roles: [...B.catalog().roles.map((r) => r.ma), ...pendingRoles.map((r) => r.ma)], callerGroups: user.realm_access.roles, isNewKey: status === 'new' })
+  const findings = perStep(graph, [...found, ...orgFindings(graph, organization(), labelCtx({ sources: SOURCES, roleList: B.catalog().roles, terms: {} }))])
   if (baseVersion === null && (status === 'other' || (status === 'yours' && graph.process.keySource === 'name'))) findings.push({ severity: 'error', code: 'key-taken', message: 'Tên này trùng một quy trình đã có' })
   return { graph, key, status, findings, dataMap }
 }

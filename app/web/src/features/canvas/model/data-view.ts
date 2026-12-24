@@ -2,6 +2,7 @@
 // Reads of the data map for the Inspector's Dữ liệu tab and the data-map picker.
 import { isSystem, labelOf as sharedLabelOf } from './labels.ts'
 import { labelCtx } from './label-ctx.ts'
+import { routing } from '../../../../../server/sources/routing.ts'
 import type { CanvasCatalog, CanvasDataMap, CanvasField, CanvasGraph } from './types.ts'
 
 const INTERNAL = new Set(['initiator', 'decision', 'comment', 'exceptionNote', 'lastApprover', 'lastApproverGroup', 'approvalTrail', 'approvers',
@@ -17,8 +18,9 @@ export function blockData(dataMap: CanvasDataMap | null | undefined, nodeId: str
 }
 
 // What is known when a case reaches this step: every field filled in before it, in the order of the forms, then what was looked up or worked
-// out. Values the system keeps for itself are left out; a restricted step shows only the chosen ones.
-export function reviewerSees(graph: CanvasGraph, dataMap: CanvasDataMap | null | undefined, nodeId: string): string[] {
+// out. Values the system keeps for itself are left out, and without a choice of its own also the columns that only find the way
+// (server/sources/routing.ts); a restricted step shows only the chosen ones.
+export function reviewerSees(graph: CanvasGraph, dataMap: CanvasDataMap | null | undefined, nodeId: string, catalog?: CanvasCatalog | null): string[] {
   const before = new Set<string>()
   const stack = [nodeId]
   while (stack.length) {
@@ -28,7 +30,12 @@ export function reviewerSees(graph: CanvasGraph, dataMap: CanvasDataMap | null |
   const reads = (graph.nodes.find((n) => n.id === nodeId)?.props as { reads?: string[] } | undefined)?.reads
   const fields = graph.nodes.filter((n) => before.has(n.id) && (n.kind === 'start' || n.kind === 'staff')).flatMap((n) => (n.props as { fields: CanvasField[] }).fields.map((f) => f.id))
   const rest = variablesOf(dataMap).map((v) => v.name).filter((name) => !internal(name) && !isSystem(graph, name) && dataMap![name].producers.some((p) => before.has(p)))
-  return [...new Set([...fields, ...rest])].filter((name) => !reads || reads.includes(name))
+  const lookups = [...graph.lookups].sort((a, b) => b.name.length - a.name.length)
+  const hidden = (name: string): boolean => {
+    const l = lookups.find((x) => name.startsWith(x.name + '_'))
+    return !!l && routing(catalog?.sources?.find((s) => s.view === l.view), name.slice(l.name.length + 1))
+  }
+  return [...new Set([...fields, ...rest])].filter((name) => (reads ? reads.includes(name) : !hidden(name)))
 }
 
 // What the data panels show: the shared labels (model/labels.ts) with the current org's words.

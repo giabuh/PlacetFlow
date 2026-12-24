@@ -196,9 +196,13 @@ export function removeStepsOps(graph: CanvasGraph, ids: string[]): GraphOp[] {
   return p.ops
 }
 
-// The drawing stays tidy while nobody arranged it by hand; an arrangement somebody made is kept.
+// The drawing stays tidy while nobody arranged it by hand; an arrangement somebody made is kept. A changed condition counts too: its words
+// stand on the line and take room.
 export function tidy(graph: CanvasGraph, ops: GraphOp[]): GraphOp[] {
-  if (!ops.some((o) => /^(add|remove)/.test(o.op))) return ops
+  return ops.length && !ops.every((o) => o.op === 'setProps' && o.path === 'position') && laidOut(graph) ? withLayout(graph, ops) : ops
+}
+// items: what must stand where the layout puts it.
+export function laidOut(graph: CanvasGraph, items: { id: string; position: { x: number; y: number } }[] = graph.nodes): boolean {
   const at = autoLayout(graph)
-  return graph.nodes.every((n) => !at[n.id] || (at[n.id]!.x === n.position.x && at[n.id]!.y === n.position.y)) ? withLayout(graph, ops) : ops
+  return items.every((n) => !at[n.id] || (at[n.id]!.x === n.position.x && at[n.id]!.y === n.position.y))
 }

@@ -15,6 +15,7 @@ import { isSystemProcess } from '../workflow/system.ts'
 import { serializeXml, byTag, NS, parseWrite } from '../workflow/bpmn.ts'
 import { requireAdmin, keyStatus, deployChecked, BODY_LIMIT, HAS_ERRORS, BUILDER_BUG, TRY_LIMIT } from '../builder/routes.ts'
 import { loadOrg, readinessOf, orgFindings } from './org.ts'
+import { perStep } from './per-step.ts'
 import { checkGraphShape, checkGraph, checkFiles } from './check.ts'
 import { labelCtx } from './structure.ts'
 import { prepareGraph, fillIds, followKey, endRenames, writeDecl, writeProps, portsOf } from './model.ts'
@@ -218,8 +219,8 @@ export function canvasRoutes(
     const graph = prepareGraph(baseVersion === null ? input as CanvasGraph : { ...(input as CanvasGraph), process: { ...(input as CanvasGraph).process, keySource: 'deployed' } }, { sources })
     const key = graph.process.key
     const { status, current } = await keyStatus({ gw, definitionXml, managersOf } as unknown as Parameters<typeof keyStatus>[0], svc, req.user.roles, key)
-    const { findings, dataMap } = checkGraph(graph, { sources, templates, plugins, roles, roleList, terms, callerGroups: req.user.roles, isNewKey: status === 'new' })
-    if (org) findings.push(...orgFindings(graph, org, labelCtx({ sources, roleList, terms })))
+    const { findings: found, dataMap } = checkGraph(graph, { sources, templates, plugins, roles, roleList, terms, callerGroups: req.user.roles, isNewKey: status === 'new' })
+    const findings = org ? perStep(graph, [...found, ...orgFindings(graph, org, labelCtx({ sources, roleList, terms }))]) : found
     if (isSystemProcess(key)) findings.push({ severity: 'error', code: 'system-key', message: `Tên này dành cho ${wordsFrom(terms).t('quyTrinh')} của hệ thống: hãy đặt tên khác` })
     // A key not derived from the name (imported, or an existing process) can exceed what Flowable keeps in a definition id.
     if (key.length > MAX_PROCESS_KEY) findings.push({ severity: 'error', code: 'key-too-long', message: `Mã quy trình "${key.slice(0, 20)}…" dài quá ${MAX_PROCESS_KEY} ký tự. Hãy lưu thành quy trình mới với mã ngắn hơn` })
