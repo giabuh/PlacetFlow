@@ -107,6 +107,11 @@ const caseTerms = (terms: Terms, doc: Document): Terms => {
 }
 
 const enc = encodeURIComponent
+// How long the open step has waited; a task without a readable createTime has no waiting line.
+const waiting = (task: FlowableTask | null): { waitingSince: string | null; overdue: boolean } => {
+  const since = Date.parse(task?.createTime ?? '')
+  return Number.isFinite(since) ? { waitingSince: new Date(since).toISOString(), overdue: Date.now() - since >= OVERDUE_HOURS * 3600_000 } : { waitingSince: null, overdue: false }
+}
 // What a case asks for, when its process says which field is the amount.
 const amountOf = (v: Record<string, unknown>): number | null => { const n = Number(v[expenseConfig(v)?.amount ?? '']); return n > 0 ? n : null }
 // The case was approved, but what its sender reads first is that the paper no longer counts.
@@ -363,7 +368,7 @@ app.get('/api/requests', async (req): Promise<RequestsResponse> => {
   }))).filter((x) => x !== null)
   const holderOf = await readHolders(gw, svc, found.flatMap((x) => x.currentTask ?? []), req.log)
   return found.map(({ r, paper, hist, v, caseWords, issue, doc, status, currentTask }): RequestListItem => ({ ...r, title: v.title as string ?? r.title, process: instanceProcess(hist), amount: amountOf(v), status, done: Boolean(hist.endTime), running: !hist.endTime && !currentTask, comment: v.comment,
-    taskId: currentTask && currentTask.assignee === req.user.username ? currentTask.id : null,
+    taskId: currentTask && currentTask.assignee === req.user.username ? currentTask.id : null, ...waiting(currentTask),
     escalation: escalationOf(v, currentTask),
     guidance: requestGuidance(hist, v, currentTask, caseWords, { hasIssue: issue, paper, holder: currentTask && doc && holderOf({ task: currentTask, vars: v, named: true, ...stepIn(doc, currentTask.taskDefinitionKey) }) }), revisions: parseRevisions(v.revisionHistory, caseWords),
   }))
@@ -414,10 +419,6 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   const status = done ? paper?.revoked ? REVOKED : endWord(hist.endActivityId, v, hist.deleteReason) : task?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
   // Said only when the process says why.
   const over = v.lyDoChuyenCap && !levelUpOf(v, task) ? passedOver(graph, steps) : []
-  // How long the open step has waited; a task without a readable createTime has no waiting line.
-  const since = Date.parse(task?.createTime!)
-  const waitingSince = Number.isFinite(since) ? new Date(since).toISOString() : null
-  const overdue = waitingSince !== null && Date.now() - since >= OVERDUE_HOURS * 3600_000
   const holder = task && (await readHolders(gw, svc, [task], req.log))({ task, vars: v, named: true, ...stepIn(doc, task.taskDefinitionKey) })
   let sent: RequestTimelineResponse['sent'] = null, resend: RequestTimelineResponse['resend'] = null
   try {
@@ -432,7 +433,7 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   // An outage leaves the action out; the page itself still reads.
   const canWithdraw = !done && !trail.length && await untouched(svc, (req.params as { pid: string }).pid, hist.processDefinitionId)
     .catch((err) => { req.log.warn({ err, pid: (req.params as { pid: string }).pid }, 'finished steps unreadable for the timeline'); return false })
-  return { processInstanceId: (req.params as { pid: string }).pid, process: instanceProcess(hist), processKey: keyOf(hist.processDefinitionId) || null, title: v.title ?? null, status, done, running: !done && !task, waitingSince, overdue,
+  return { processInstanceId: (req.params as { pid: string }).pid, process: instanceProcess(hist), processKey: keyOf(hist.processDefinitionId) || null, title: v.title ?? null, status, done, running: !done && !task, ...waiting(task),
     taskId: task && task.assignee === req.user.username ? task.id : null, documentId, paper: paper && { revoked: paper.revoked, note: paperNote(paper, terms) }, steps, progress: progressOf(steps, graph), events, seals, sent, canWithdraw,
     guidance: requestGuidance(hist, v, task, caseWords, { hasIssue: [...graph.nodes.values()].some((n) => n.issue), paper, holder }), resend, passedOver: over.length ? { steps: over, reason: v.lyDoChuyenCap as string } : null }
 })

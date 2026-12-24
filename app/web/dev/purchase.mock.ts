@@ -47,7 +47,7 @@ export function purchaseMock(params: URLSearchParams, user: { preferred_username
       }
       const known = sent.get(route.split('/')[2] ?? '')
       if (known && route.endsWith('/withdraw')) {
-        Object.assign(known.row, { status: 'Đã rút lại', done: true, running: false, guidance: requestGuidance({ endTime: new Date().toISOString(), deleteReason: WITHDRAWN }, { initiator: user.preferred_username }, null) })
+        Object.assign(known.row, { status: 'Đã rút lại', done: true, running: false, waitingSince: null, guidance: requestGuidance({ endTime: new Date().toISOString(), deleteReason: WITHDRAWN }, { initiator: user.preferred_username }, null) })
         return { ok: true }
       }
       if (known) return timeline(known)
@@ -61,14 +61,14 @@ export function purchaseMock(params: URLSearchParams, user: { preferred_username
       if (route !== '/requests') throw apiError(404, { message: 'Không có trong bản thử' })
       const { values: v } = validateDraft(p.fields, values, false), id = 'mua-' + (sent.size + 1)
       const row = { id: 900 + sent.size, owner: user.preferred_username, process_instance_id: id, process_key: p.key, title: String(v.title), created_at: new Date().toISOString() }
-      sent.set(id, { p, values: v, looks: 0, row: { ...row, process: p.name, amount: Number(v.soTien) || null, status: 'Đề nghị đang được xử lý', done: false, running: true, comment: undefined, taskId: null, escalation: null, revisions: [], guidance: requestGuidance({}, { initiator: row.owner }, null) } as unknown as RequestListItem })
+      sent.set(id, { p, values: v, looks: 0, row: { ...row, process: p.name, amount: Number(v.soTien) || null, status: 'Đề nghị đang được xử lý', done: false, running: true, comment: undefined, taskId: null, waitingSince: null, overdue: false, escalation: null, revisions: [], guidance: requestGuidance({}, { initiator: row.owner }, null) } as unknown as RequestListItem })
       return row
     },
   }
   // The first look finds the system at work, the second the person who decides.
   function timeline(s: { row: RequestListItem; p: ProcessCatalogItem; values: Record<string, unknown>; looks: number }): RequestTimelineResponse {
     const { row, p, values } = s, [head, board, issue] = p.steps, open = high(values) ? board! : head!
-    if (!row.done && s.looks++) Object.assign(row, { status: open.name, running: false, guidance: requestGuidance({}, { initiator: row.owner }, { name: open.name }, undefined, { holder: { name: high(values) ? 'Ban Giám đốc' : 'Trưởng phòng Hành chính - Tổng hợp' } }) })
+    if (!row.done && s.looks++) Object.assign(row, { status: open.name, running: false, waitingSince: row.created_at, guidance: requestGuidance({}, { initiator: row.owner }, { name: open.name }, undefined, { holder: { name: high(values) ? 'Ban Giám đốc' : 'Trưởng phòng Hành chính - Tổng hợp' } }) })
     const steps = row.done || row.running ? [] : [{ ...open, state: 'current' as const }, ...(high(values) ? [] : [{ ...board!, state: 'maybe' as const }]), { ...issue!, state: 'next' as const, issue: true as const }]
     const text = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== '').map(([id, v]) => [id, String(v)]))
     return { processInstanceId: row.process_instance_id, process: row.process ?? null, processKey: p.key, title: row.title ?? null, status: row.status, done: row.done, running: row.running, waitingSince: row.running ? null : row.created_at ?? null, overdue: false, taskId: null, documentId: null, paper: null,

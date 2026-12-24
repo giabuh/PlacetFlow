@@ -229,6 +229,8 @@ export type RequestListItem = RequestRow & {
   running: boolean
   comment: unknown
   taskId: string | null
+  waitingSince: string | null // since when the open step waits
+  overdue: boolean
   escalation: string | null
   guidance: RequestGuidance
   revisions: RevisionEntry[]
