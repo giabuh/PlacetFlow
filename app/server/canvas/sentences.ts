@@ -94,7 +94,8 @@ function lookedUpFor(graph: CanvasGraph, ctx: SentenceCtx): string {
   const head = graph.lookups.some((l) => l.from === 'initiator' && whos.some((w) => from(w, l) && HEAD.test(w!.slice(l.name.length + 1))))
   const used = graph.nodes.filter((n) => graph.lookups.some((l) => (n.kind === 'branch' ? n.props.rows.some((r) => r.when.some((c) => from(c.var, l) || from(c.ref, l)))
     : n.kind === 'rule' && graph.tables.some((x) => x.key === n.props.table && x.inputs.some((i) => from(i.var, l)))))).map((n) => `“${nodeLabel(graph, ctx, n.id)}”`)
-  return [head && `Để biết ai là trưởng ${ctx.words.t('donVi')} của ${ctx.words.t('nguoiGui')}`, used.length && `Để dùng ở bước ${listed([...new Set(used)], 'và')}`].filter(Boolean).join('. ')
+  if (head) return `Để biết ai là trưởng ${ctx.words.t('donVi')} của ${ctx.words.t('nguoiGui')}`
+  return used.length ? `Để dùng ở bước ${used.length > 3 ? `${used.slice(0, 3).join(', ')} và ${used.length - 3} bước khác` : used.join(', ')}` : ''
 }
 
 // Each row of a rule table as "Nếu … thì …", by row id. For the impact tables and the regulation links, which show single rows.
