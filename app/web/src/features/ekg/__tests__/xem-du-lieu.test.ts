@@ -11,7 +11,7 @@ register('./api-feed-hook.mts', import.meta.url) // after mount-sfc's hook, so i
 
 const col = (name: string, label: string) => ({ name, label, kieu: 'text' })
 const FILE = { ten: 'Tồn kho', phongBan: 'Kho vận', docLuc: new Date().toISOString(), dangKy: 'hoat-dong', columns: [col('ten', 'Tên hàng'), col('ma', 'Mã'), col('sl', 'Số lượng')],
-  rows: [['Giấy A4', 'G1', '1.250']], entry: { thuc_the: 'Asset', ['kh' + 'oa']: 'ma', khai_niem: { ten: 'Asset.name' } }, laTruong: true, nguoiTai: null as string | null, quyTrinh: [] as string[] | null }
+  rows: [['Giấy A4', 'G1', '1.250']], entry: { thuc_the: 'Asset', khai_niem: { ten: 'Asset.name' } }, cotNhanRa: 'ma', laTruong: true, nguoiTai: null as string | null, quyTrinh: [] as string[] | null }
 async function mount(answer: unknown) {
   const box = { answer }
   ;(globalThis as Record<string, unknown>).__api = async () => { if (box.answer instanceof Error) throw box.answer; return structuredClone(box.answer) }
@@ -23,6 +23,7 @@ async function mount(answer: unknown) {
 test('every column is there, also those nothing uses, with who sees them and no promise about approvers', async () => {
   const { page } = await mount(FILE)
   assert.match(page.text, /Số lượng.*1\.250/)
+  assert.match(page.text, /Mã.*Tên hàng.*Số lượng/, 'the column a row is known by comes first')
   assert.match(page.need('ai-xem').text, /^Chỉ bạn, trưởng Kho vận\.$/)
   assert.match(page.text, /chưa dùng để kiểm tra đề nghị nào/)
   assert.doesNotMatch(page.text, /người duyệt thấy/i)

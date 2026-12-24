@@ -31,10 +31,9 @@ async function load() {
 }
 onMounted(load)
 
-const KEY = 'kh' + 'oa'
 // The column a row is known by comes first and heads it on a phone.
 const columns = computed(() => {
-  const by = (file.value?.entry as Record<string, unknown> | null | undefined)?.[KEY]
+  const by = file.value?.cotNhanRa
   const all = (file.value?.columns ?? []).map((c, i) => ({ key: `c${i}`, label: c.label, primary: by ? c.name === by : i === 0, class: 'max-w-md min-w-28 wrap-anywhere' }))
   return [...all.filter((c) => c.primary), ...all.filter((c) => !c.primary)]
 })

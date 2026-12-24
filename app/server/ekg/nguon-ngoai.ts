@@ -349,7 +349,7 @@ export function createNguonNgoai({ gw, bffToken, log = console, touch = () => {}
   }
 
   // The rows of the version in use, for whoever may read them back; its columns in the order of the file.
-  async function rowsOf(slug: string, user: NguonUser, units: UnitRow[]): Promise<Omit<TepDuLieuResponse, 'nguoiTai' | 'quyTrinh'> & { taiBoi: string | null }> {
+  async function rowsOf(slug: string, user: NguonUser, units: UnitRow[]): Promise<Omit<TepDuLieuResponse, 'nguoiTai' | 'quyTrinh' | 'cotNhanRa'> & { taiBoi: string | null }> {
     const file = (await mine(user, units)).find((f) => f.slug === slug)
     if (!file) throw new HttpError(403, 'Bạn không phụ trách dữ liệu này')
     if (!file.xemDuoc) throw new HttpError(403, 'Chỉ trưởng phòng và người đã tải bản đang dùng xem được các dòng.')

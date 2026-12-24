@@ -90,7 +90,7 @@ export function dataRoute(who: string, route: string, method: string, body: Reco
   if (/^\/lien-thong\/tep\/\w+\/du-lieu$/.test(route)) {
     const f = mine(route.split('/')[3]), last = f.banGanDay[0]?.tai_boi
     if (!mayRead(who, f)) throw apiError(403, { message: 'Chỉ trưởng phòng và người đã tải bản đang dùng xem được các dòng.' })
-    return { ten: f.ten, phongBan: f.phongBan, docLuc: f.docLuc, dangKy: f.dangKy, columns: f.columns, rows: f.rows, entry: f.entry as unknown as TepDuLieuResponse['entry'], laTruong: heads(who).some((u) => who !== 'ht' && u.ma_dv === f.donVi),
+    return { ten: f.ten, phongBan: f.phongBan, docLuc: f.docLuc, dangKy: f.dangKy, columns: f.columns, rows: f.rows, entry: f.entry as unknown as TepDuLieuResponse['entry'], cotNhanRa: (f.entry as Record<string, unknown> | null)?.[KEY] as string ?? null, laTruong: heads(who).some((u) => who !== 'ht' && u.ma_dv === f.donVi),
       nguoiTai: last && last !== F.USERS[who]!.preferred_username ? 'Trần Quốc Bảo' : null, quyTrinh: f.slug === 'van_phong_pham' ? ['Đề nghị mua sắm'] : [] } satisfies TepDuLieuResponse
   }
   if (/^\/lien-thong\/tep\/\w+\/mau$/.test(route)) return new Blob(['\uFEFF', mine(route.split('/')[3]).columns.map((c) => c.label).join(',')], { type: 'text/csv' })

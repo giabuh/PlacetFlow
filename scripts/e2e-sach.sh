@@ -228,15 +228,12 @@ check "sender not in the staff list: khong-du-dieu-kien" khong-du-dieu-kien "$(w
 task3=$(wait_task admin "$title3")
 present "sender not in the staff list: the task is in ban-giam-doc's inbox" "$task3"
 check "sender not in the staff list: the reason is shown" 1 "$(screening "$pi3" aiReview | grep -cF 'Người gửi chưa có trong danh sách nhân sự')"
-# The note is enforced when the paper is issued: without it the approval is accepted, nothing is issued, and the task
-# comes back to the approvers.
+# Nobody approves against the rules without saying why: the decision is refused, the task stays, nothing is issued.
 check "the sender may not decide on their own request" 403 "$(status admin POST "/tasks/$task3" '{"values":{"decision":"duyet"}}')"
-check "approving without an exception note issues nothing" 200 "$(status bgd.an POST "/tasks/$task3" '{"values":{"decision":"duyet"}}')"
-returned_task() { local id; id=$(task_titled admin "$title3"); [ "$id" != "$task3" ] && echo "$id"; }
-task3b=$(POLL_TRIES=20 poll returned_task)
-present "without the note the task returns to ban-giam-doc" "$task3b"
+check "approving without saying why is refused" 400 "$(status bgd.an POST "/tasks/$task3" '{"values":{"decision":"duyet"}}')"
+check "refused, the task stays with ban-giam-doc" "$task3" "$(task_titled admin "$title3")"
 check "without the note no paper is issued" "$docs_admin" "$(call admin GET /documents | jq length)"
-check "approving with an exception note" 200 "$(status bgd.an POST "/tasks/$task3b" '{"values":{"decision":"duyet","exceptionNote":"Quản trị viên gửi thay, đã kiểm tra"}}')"
+check "approving with an exception note" 200 "$(status bgd.an POST "/tasks/$task3" '{"values":{"decision":"duyet","exceptionNote":"Quản trị viên gửi thay, đã kiểm tra"}}')"
 doc3=$(newest_doc admin "$docs_admin")
 present "the exception approval issues a paper" "$doc3"
 v3=$(curl -s "$PUB/public/verify/$doc3")

@@ -267,6 +267,7 @@ export type TepDuLieuResponse = {
   columns: CatalogColumn[]
   rows: string[][]
   entry: { thuc_the: string; khoa: string; khai_niem: Record<string, string> } | null
+  cotNhanRa: string | null // the column a row is known by, once somebody said which
   laTruong: boolean // the reader heads the unit; otherwise they sent the version in use
   nguoiTai: string | null // who sent it, by name, when it is not the reader
   quyTrinh: string[] | null

@@ -433,7 +433,7 @@ app.get('/api/lien-thong/tep/:slug/du-lieu', async (req): Promise<TepDuLieuRespo
   } catch (err) {
     req.log.warn({ err, slug }, 'the processes that read a file could not be listed')
   }
-  return { ...file, quyTrinh, nguoiTai: taiBoi && taiBoi !== req.user.username ? await ctx.recordName(taiBoi) : null }
+  return { ...file, cotNhanRa: file.entry?.khoa ?? null, quyTrinh, nguoiTai: taiBoi && taiBoi !== req.user.username ? await ctx.recordName(taiBoi) : null }
 })
 
 app.get('/api/lien-thong/tep/:slug/mau', async (req, reply): Promise<string> => {
