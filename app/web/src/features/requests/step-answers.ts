@@ -56,6 +56,9 @@ export function loseOthers(record: string, open: string | undefined): void {
 }
 export const lostAnswers = (record?: string): [string, StepAnswers][] => [...answers].filter(([, a]) => a.lost && (record === undefined || a.record === record))
 
+// The steps this person finished since the page was loaded: whoever comes back to one is not told that somebody else may have done it.
+export const finishedHere = new Set<string>()
+
 // What a person is told where they land after their step closed: which step, how, and where the case stands now. Empty: nothing to tell.
 export const closedStep = ref('')
 export const readCase = (callApi: CallApi, from: CaseOf | undefined): Promise<RecordDetail | null> =>
