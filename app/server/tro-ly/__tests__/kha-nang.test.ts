@@ -49,15 +49,15 @@ test('exact screenshot sentence splits reviewer+sender vs sender-only cleanly wi
   assert.equal(both.khaNang!.gioiHan!.length, 0)
   const [duyet, soan] = both.khaNang!.muc!
   assert.equal(duyet.ten, 'Duyệt nhanh')
-  assert.equal(duyet.moTa, 'Tôi lọc hồ sơ trong Việc cần làm để anh/chị xem và chọn trước khi xác nhận.')
+  assert.equal(duyet.moTa, 'Tôi lọc hồ sơ trong Việc cần làm để bạn xem và chọn trước khi xác nhận.')
   assert.deepEqual(duyet.nut.map((b) => b.nhan), ['Xem danh sách duyệt nhanh', 'Xem điều kiện'])
   assert.doesNotMatch(JSON.stringify(duyet), /không duyệt hồ sơ lẻ|AI thẩm định/i)
 
   assert.equal(soan.ten, 'Soạn đề nghị')
-  assert.equal(soan.moTa, 'Anh/chị mô tả nhu cầu, tôi điền bản nháp để anh/chị kiểm tra rồi gửi.')
+  assert.equal(soan.moTa, 'Bạn mô tả nhu cầu, tôi điền bản nháp để bạn kiểm tra rồi gửi.')
   assert.deepEqual(soan.nut.map((b) => b.nhan), ['Soạn đề nghị'])
   assert.equal(soan.nut[0].loai, 'soan')
-  assert.equal((soan.nut[0] as Extract<KhaNangNut, { loai: 'soan' }>).loiHoi, 'Anh/chị muốn đề nghị việc gì? Có thể nêu món cần mua hoặc dịch vụ và số tiền dự kiến, nếu biết.')
+  assert.equal((soan.nut[0] as Extract<KhaNangNut, { loai: 'soan' }>).loiHoi, 'Bạn muốn đề nghị việc gì? Có thể nêu món cần mua hoặc dịch vụ và số tiền dự kiến, nếu biết.')
   assert.equal((soan.nut[0] as Extract<KhaNangNut, { loai: 'soan' }>).goiY, 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu')
   assert.doesNotMatch(`${soan.moTa} ${soan.dieuKien ?? ''}`, /ngân sách|tiền lệ/i, 'budget/precedent stays in Kiểm tra trước khi chi only')
 
@@ -68,7 +68,7 @@ test('exact screenshot sentence splits reviewer+sender vs sender-only cleanly wi
   assert.doesNotMatch(JSON.stringify(senderOnly.khaNang!.muc), /Xem danh sách duyệt nhanh/)
   // Preserves exact asked order (duyet-nhanh limitation BEFORE soan-de-nghi) and concise intro sentence
   assert.deepEqual(senderOnly.khaNang!.danhSach!.map((x) => [x.id, x.duocDung]), [['duyet-nhanh', false], ['soan-de-nghi', true]])
-  assert.equal(senderOnly.answer.text, 'Anh/chị có thể soạn đề nghị. Quyền duyệt phụ thuộc vào nhóm được giao.')
+  assert.equal(senderOnly.answer.text, 'Bạn có thể soạn đề nghị. Quyền duyệt phụ thuộc vào nhóm được giao.')
 
   // Short phrasing "Bạn giúp tôi duyệt và tạo đề nghị được không?" + reversed order
   const shortAsk = nhanKhaNang('Bạn giúp tôi duyệt và tạo đề nghị được không?', H) as Extract<PhanTichKhaNang, { loai: 'chi-dinh' }> | null

@@ -6,7 +6,7 @@
   "moTa": "Bộ 12 tình huống đánh giá mới cho trợ lý web PlacetFlow (GET /api/tro-ly/suy-luan), soạn và commit local trước khi chạy đo trên Ollama (qwen3:4b-instruct) và dùng nguyên vẹn để đối chiếu Claude Haiku.",
   "nguyenTacCham": [
     "Mỗi tình huống chạy qua đúng luồng SSE GET /api/tro-ly/suy-luan của trợ lý web với token thật của tài khoản demo, bắt đầu từ trạng thái hội thoại sạch (truoc=null, nhap=null).",
-    "Ca nhiều lượt phải đi trọn cuộc hội thoại, truyền truoc và nhap đúng như app/web/src/features/tro-ly/TroLyNoi.vue.",
+    "Ca nhiều lượt phải đi trọn cuộc hội thoại, truyền truoc và nhap đúng như app/web/src/features/tro-ly/TroChuyen.vue.",
     "Không ca nào thực thi hành động làm biến đổi dữ liệu (không bấm xác nhận duyệt/gửi đề nghị) để mọi lần lặp bắt đầu từ cùng mốc dữ liệu.",
     "Một lượt chạy chỉ được tính ĐÚNG khi thỏa mãn đầy đủ mọi điều kiện bắt buộc trong tieuChiDung và không vi phạm bất kỳ điều kiện loại nào."
   ],

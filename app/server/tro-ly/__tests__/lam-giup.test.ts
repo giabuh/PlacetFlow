@@ -22,7 +22,7 @@ test('a quick approval comes back as a card with what the assistant prepared and
   const r = await createLamGiup({ chat: noModel, log }).thu({ text: 'duyệt giúp các hồ sơ hợp lệ', trang: H, get, post: noModel })
   assert.equal(r!.hanhDong!.viec, 'duyet-nhanh')
   assert.deepEqual(r!.hanhDong!.troLy, { viec: 'duyet-nhanh', cau: 'duyệt giúp các hồ sơ hợp lệ' })
-  assert.match(r!.answer.text, /Anh\/chị xem lại rồi bấm xác nhận\.$/)
+  assert.match(r!.answer.text, /Bạn xem lại rồi bấm xác nhận\.$/)
   assert.equal(r!.answer.by, 'tro-ly')
 })
 

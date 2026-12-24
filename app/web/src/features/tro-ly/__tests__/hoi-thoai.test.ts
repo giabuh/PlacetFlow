@@ -2,7 +2,7 @@
 import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
-import { forgetTalk, keyOf, openTalks, readTalk, writeTalk, suggestionsFor, KEEP, type TalkMessage } from '../hoi-thoai.ts'
+import { forgetTalk, keyOf, openTalks, readTalk, readTyped, writeTalk, suggestionsFor, KEEP, type TalkMessage } from '../hoi-thoai.ts'
 
 const memory = () => {
   const m = new Map<string, string>()
@@ -25,13 +25,15 @@ test('the talk comes back for the same person only, also when an expired session
   assert.deepEqual(readTalk({ getItem: () => '{bad' }, 'giamdoc'), [])
 })
 
-test('signing out removes the talk, and an answer that arrives after it is not written back', () => {
+test('signing out removes the talk and what was being typed, and an answer that arrives after it is not written back', () => {
   const s = memory()
   s.setItem('khac', '1')
   openTalks(s, 'lan')
-  writeTalk(s, 'lan', said('a'))
+  writeTalk(s, 'lan', said('a'), 'đang gõ về lương')
+  assert.equal(readTyped(s, 'lan'), 'đang gõ về lương')
+  assert.equal(readTyped(s, 'an'), '')
   forgetTalk()
-  writeTalk(s, 'lan', said('muộn'))
+  writeTalk(s, 'lan', said('muộn'), 'gõ tiếp')
   assert.deepEqual(s.keys(), ['khac'])
 })
 
@@ -51,7 +53,7 @@ test('a tab still open when the person signs out in another one lets its talk go
   const heard: Record<string, (e: unknown) => void> = {}
   Object.assign(g, { localStorage: s, addEventListener: (name: string, fn: (e: unknown) => void) => { heard[name] = fn }, removeEventListener() {}, innerWidth: 1440, innerHeight: 900 })
   writeTalk(s, undefined, said('Lương của phòng Kho'))
-  const page = await mountSfc('features/tro-ly/TroLyNoi.vue', { open: true } as unknown as Parameters<typeof mountSfc>[1])
+  const page = await mountSfc('features/tro-ly/TroChuyen.vue', {})
   assert.ok(page.text.includes('Lương của phòng Kho'))
   s.removeItem(keyOf(undefined))
   heard.storage!({ key: keyOf(undefined), newValue: null })
@@ -62,7 +64,7 @@ test('a tab still open when the person signs out in another one lets its talk go
 })
 
 test('suggestions skip what was already asked', () => {
-  assert.deepEqual(suggestionsFor(['a', 'b', 'c', 'd'], [{ ai: false, text: 'b' }, { ai: true, text: 'c' }]), ['a', 'c', 'd'])
+  assert.deepEqual(suggestionsFor([{ nhan: 'a' }, { nhan: 'b' }, { nhan: 'c' }], [{ ai: false, text: 'b' }, { ai: true, text: 'c' }]).map((s) => s.nhan), ['a', 'c'])
 })
 
 test('the previous turn sent with a question is the last answer of the talk, short, with the question it asked back', async () => {
@@ -70,13 +72,13 @@ test('the previous turn sent with a question is the last answer of the talk, sho
   assert.deepEqual(truocTu([]), {})
   assert.deepEqual(truocTu([{ ai: false, text: 'x' }]), {})
   assert.deepEqual(truocTu([{ ai: true, error: 'x' }]), {})
-  const tin: TalkMessage[] = [{ ai: false, text: 'Ngân sách?' }, { ai: true, cau: 'Ngân sách?', answer: { answer: { text: 'Anh/chị hỏi đơn vị nào?', by: 'hoi-lai' }, hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } } }]
-  assert.deepEqual(truocTu(tin).truoc, { cau: 'Ngân sách?', traLoi: 'Anh/chị hỏi đơn vị nào?', hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } })
+  const tin: TalkMessage[] = [{ ai: false, text: 'Ngân sách?' }, { ai: true, cau: 'Ngân sách?', answer: { answer: { text: 'Bạn hỏi đơn vị nào?', by: 'hoi-lai' }, hoiLai: { cau: 'Bạn hỏi đơn vị nào?', can: 'don_vi' } } }]
+  assert.deepEqual(truocTu(tin).truoc, { cau: 'Ngân sách?', traLoi: 'Bạn hỏi đơn vị nào?', hoiLai: { cau: 'Bạn hỏi đơn vị nào?', can: 'don_vi' } })
   const t = truocTu([{ ai: true, cau: 'q', answer: { hieuLa: 'Câu đầy đủ?', answer: { text: 'a'.repeat(900), by: 'ai' } } }]).truoc!
   assert.equal(t.cau, 'Câu đầy đủ?')
   assert.equal(t.traLoi.length, 600)
   // Capability/drafting local prompt bubbles mark khongTruoc so the next turn starts clean.
-  assert.deepEqual(truocTu([{ ai: true, cau: 'Soạn đề nghị', answer: { answer: { text: 'Anh/chị muốn đề nghị việc gì?', by: 'tro-ly' }, khongTruoc: true } }]), {})
+  assert.deepEqual(truocTu([{ ai: true, cau: 'Soạn đề nghị', answer: { answer: { text: 'Bạn muốn đề nghị việc gì?', by: 'tro-ly' }, khongTruoc: true } }]), {})
 })
 
 test('nhapTu carries the latest draft in the talk and clears when starting a fresh talk; soanTu flags immediate drafting turn', async () => {
@@ -98,6 +100,6 @@ test('nhapTu carries the latest draft in the talk and clears when starting a fre
   // Fresh talk clears active draft context
   assert.deepEqual(nhapTu([]), {})
   // Immediate drafting prompt flag
-  assert.deepEqual(soanTu([{ ai: true, answer: { answer: { text: 'Anh/chị muốn đề nghị việc gì?' }, khongTruoc: true, dangSoan: true } }]), { soan: true })
+  assert.deepEqual(soanTu([{ ai: true, answer: { answer: { text: 'Bạn muốn đề nghị việc gì?' }, khongTruoc: true, dangSoan: true } }]), { soan: true })
   assert.deepEqual(soanTu(talk), {})
 })

@@ -111,6 +111,7 @@
   --breakpoint-sm: 520px;
   --breakpoint-md: 760px;
   --breakpoint-lg: 1100px;
+  --breakpoint-dock: 1280px; /* the assistant stands beside the page (features/tro-ly/TroLy.vue asks the same width) */
 
   --container-page: 1200px;
   --container-wide: 1600px;
@@ -120,7 +121,6 @@
   --container-sheet: 480px;
   --container-quiet: calc(100% + 14px); /* a quiet button reaches 7 px past each side of its text */
   --container-toast: 320px;
-  --container-chat: 384px;
   --container-chat-wide: 760px;
   --container-cd-page: 30rem;     /* the column of the public screens */
   --container-cd-dialog: min(92vw, 26rem);
@@ -128,6 +128,8 @@
   --spacing-topbar: 3.75rem; /* the bar that stays at the top of the shell */
   --spacing-below-topbar: calc(3.75rem + 1rem); /* scroll-mt-below-topbar: scrolled to, it stands clear of that bar */
   --spacing-inspector: 360px; /* the canvas side panel */
+  --spacing-assistant: 400px; /* the assistant's column or sheet */
+  --spacing-beside-assistant: 420px; /* what stands in the page's corner, clear of that column */
   --spacing-vw2: 2vw; --spacing-vw3: 3vw; --spacing-vw4: 4vw; --spacing-vw15: 1.5vw; /* hall screen gaps */
   --spacing-vh1: 1vh; --spacing-vh2: 2vh; --spacing-vh3: 3vh; --spacing-vh15: 1.5vh;
   --spacing-mini-board: 520px; /* the small canvas on the pack screen: room for a whole process at a readable zoom */

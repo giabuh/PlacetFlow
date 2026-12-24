@@ -13,6 +13,7 @@ export type MountedElement = {
   addEventListener: (...args: unknown[]) => void
   removeEventListener: (...args: unknown[]) => void
   getRootNode: () => Record<string, unknown>
+  style: Record<string, string> // v-show writes here
   props: Record<string, unknown>
   children: MountedElement[]
   parent: MountedElement | null
@@ -56,7 +57,7 @@ globalThis.ShadowRoot ??= class {} as unknown as typeof ShadowRoot
 const hidden = (value: unknown): PropertyDescriptor => ({ value, writable: true, configurable: true, enumerable: false })
 const node = (tag: string | null): MountedElement => Object.defineProperties({ tag, text: '', querySelector: () => null, addEventListener() {}, removeEventListener() {}, getRootNode: () => ({}),
   [Symbol.for('nodejs.util.inspect.custom')](this: MountedElement) { return `<${this.tag ?? '#text'}${this.props?.id ? '#' + this.props.id : ''}>` } },
-{ props: hidden({}), children: hidden([]), parent: hidden(null), classList: hidden({ add() {}, remove() {} }), ownerDocument: { get: () => globalThis.document, configurable: true, enumerable: false } }) as MountedElement
+{ style: hidden({}), props: hidden({}), children: hidden([]), parent: hidden(null), classList: hidden({ add() {}, remove() {} }), ownerDocument: { get: () => globalThis.document, configurable: true, enumerable: false } }) as MountedElement
 function insert(child: MountedElement | null, parent: MountedElement | null, anchor: MountedElement | null = null): void {
   if (!child || !parent) return
   if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1)

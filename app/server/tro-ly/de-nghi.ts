@@ -337,7 +337,7 @@ export function createDeNghi<U = AuthUser, L extends SimpleLog = SimpleLog>({ gw
     const p = processes.find((x) => x.key === nhap?.key)
     if (!p) {
       return {
-        answer: { text: 'Không tìm thấy hoặc tài khoản của anh/chị không có quyền gửi quy trình của bản nháp này.', by: 'tro-ly' },
+        answer: { text: 'Không tìm thấy hoặc tài khoản của bạn không có quyền gửi quy trình của bản nháp này.', by: 'tro-ly' },
         deNghi: null,
       }
     }
@@ -353,9 +353,9 @@ export function createDeNghi<U = AuthUser, L extends SimpleLog = SimpleLog>({ gw
       const list = candidates.slice(0, 4)
       const names = list.map((c) => c.name).join(', ')
       return {
-        answer: { text: `Yêu cầu này có thể cập nhật vào nhiều mục (${names}). Anh/chị muốn cập nhật mục nào trên bản nháp?`, by: 'hoi-lai' },
+        answer: { text: `Yêu cầu này có thể cập nhật vào nhiều mục (${names}). Bạn muốn cập nhật mục nào trên bản nháp?`, by: 'hoi-lai' },
         deNghi: null,
-        hoiLai: { cau: `Anh/chị muốn cập nhật mục nào trên bản nháp (${names})?`, can: 'truong_nhap' },
+        hoiLai: { cau: `Bạn muốn cập nhật mục nào trên bản nháp (${names})?`, can: 'truong_nhap' },
         luaChon: list.map((c) => ({ nhan: c.name, cau: `Cập nhật mục "${c.name}" thành: ${rawValue}` })),
       }
     }
