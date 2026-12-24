@@ -23,6 +23,7 @@ import UiRow from '../../ui/UiRow.vue'
 import TacDong from '../thay-doi/TacDong.vue'
 import { processTitle } from '../../layout/nav.ts'
 import FixFile from './FixFile.vue'
+import IntakeStop from './IntakeStop.vue'
 import { actionsOf, adminRows, canvasOf, factsOf, stateOf, type AdminRow, type StudioRow } from './admin-apps.ts'
 import { draftKey, dropDraft, newDraftBase } from '../canvas/model/session.ts'
 import { draftsAt } from '../canvas/model/draft-slots.ts'
@@ -117,37 +118,26 @@ const retryStuck = (job: DeadLetterJob) => run('Đang thử chạy lại…', as
 })
 
 // --- the menu of a row ---
-const asking = ref<{ what: 'stop' | 'drop'; row: AdminRow } | null>(null)
+const dropping = ref<AdminRow | null>(null)
+const intake = ref<InstanceType<typeof IntakeStop> | null>(null)
 const askError = ref('')
 function act(id: string, row: AdminRow) {
   askError.value = ''
   if (id === 'flow' || id === 'app') open(row, id)
   else if (id === 'fix') refused.value = row
   else if (id === 'impact') void openImpact(row)
-  else if (id === 'resume') void intake(row, true)
-  else asking.value = { what: id as 'stop' | 'drop', row }
+  else if (id === 'stop' || id === 'resume') void intake.value![id]({ key: row.key, name: processTitle(row), running: row.running })
+  else dropping.value = row
 }
-const intake = (row: AdminRow, open: boolean) => run('Đang lưu…', async () => {
-  const name = processTitle(row)
-  try { await props.callApi(`/admin/processes/${encodeURIComponent(row.key)}/intake`, { method: 'POST', body: { open } }) } catch (e) {
-    if (open) toast({ title: `Chưa mở lại được ${name}`, message: (e as Error).message, tone: 'bad' })
-    else askError.value = (e as Error).message
-    return
-  }
-  asking.value = null
-  toast({ title: open ? `${name} nhận ${t('hoSo')} mới trở lại` : `Đã ngừng nhận ${t('hoSo')} mới: ${name}`, message: open ? '' : `Mở lại lúc nào cũng được trong menu “⋯”.` })
-  await loadDeployed()
-})
 const drop = (row: AdminRow) => run('Đang xóa…', async () => {
   const { id, revision } = row.studio!
   try { await props.callApi(`/admin/studio/${id}?revision=${revision}`, { method: 'DELETE' }) } catch (e) { askError.value = (e as Error).message; await loadStudio(); return }
   // What this browser kept of it would only offer to open something that is gone.
   for (const d of draftsAt(storage, draftKey(props.username, `ung-dung+${id}`, 'canvas'))) dropDraft(storage!, d.key)
-  asking.value = null
+  dropping.value = null
   toast({ title: `Đã xóa bản nháp ${processTitle(row)}` })
   await loadStudio()
 })
-const confirmAsk = () => { const { what, row } = asking.value!; return what === 'stop' ? intake(row, false) : drop(row) }
 
 const draftColumns = [
   { key: 'ten', label: 'Tên', primary: true, class: 'w-full min-w-40 wrap-anywhere' },
@@ -234,9 +224,9 @@ watch(inject(RELOAD)!, load)
         </li>
       </ul>
     </UiDialog>
-    <UiDialog v-if="asking" open :danger="asking.what === 'drop'" :busy="!!busy" :title="asking.what === 'stop' ? `Ngừng nhận ${t('hoSo')} mới cho “${processTitle(asking.row)}”?` : `Xóa bản nháp “${processTitle(asking.row)}”?`"
-      :description="asking.what === 'stop' ? `Không ai gửi thêm được, kể cả từ liên kết đã chia sẻ. ${asking.row.running ? `${asking.row.running} ${t('hoSo')} đang xử lý vẫn đi tiếp tới khi xong. ` : ''}Bạn mở lại được bất cứ lúc nào.` : 'Các bước và trang đã làm trong bản nháp mất hẳn, không lấy lại được.'"
-      :confirm-label="asking.what === 'stop' ? 'Ngừng nhận' : 'Xóa bản nháp'" @close="asking = null" @confirm="confirmAsk">
+    <IntakeStop ref="intake" :busy="busy" :call-api="callApi" @changed="loadDeployed" />
+    <UiDialog v-if="dropping" open danger :busy="!!busy" :title="`Xóa bản nháp “${processTitle(dropping)}”?`" description="Các bước và trang đã làm trong bản nháp mất hẳn, không lấy lại được."
+      confirm-label="Xóa bản nháp" @close="dropping = null" @confirm="drop(dropping)">
       <UiAlert v-if="askError" tone="error">{{ askError }}</UiAlert>
     </UiDialog>
   </div>

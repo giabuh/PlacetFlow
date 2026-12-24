@@ -2437,7 +2437,7 @@ test('the template window says of a group that nobody is in it, before and after
   const screen = await open({ processKey: null, routes: { [READINESS]: () => ({ ...READY, rolesWithoutHolder: [{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }] }) } })
   screen.named('start-app-nghi-phep').props.onClick()
   await settle()
-  screen.find('app-step-1-q').props.onFocus()
+  ;(screen.find('app-step-1-q').props.onFocus as () => void)()
   await settle()
   assert.match(textOf(screen.find('app-step-1-o-ban-giam-doc')), /Chưa có ai trong nhóm/)
   assert.doesNotMatch(textOf(screen.find('app-step-1-o-hanh-chinh')), /Chưa có ai/)
@@ -2614,6 +2614,39 @@ test('an application is saved to the release store, reviewed, published and roll
   await settle()
   assert.deepEqual([sent(screen, 'rollback')[0].target, server.row.active], [1, 1])
   assert.deepEqual(screen.posted(DEPLOY), [])
+})
+
+test('an application in use stops taking requests from the menu of the editor, and takes them again', async () => {
+  const server = appServer()
+  const deployed = { key: APP_KEY, name: 'Nhập kho', version: 1, running: 2, managers: [], way: null, stopped: false, hasSpec: false, health: null }
+  const asked: unknown[] = []
+  const screen = await fromTemplate({ ...server.routes, '/admin/processes': () => [{ ...deployed, key: 'khac' }, ...(server.row.active === null ? [] : [{ ...deployed }])],
+    [`/admin/processes/${APP_KEY}/intake`]: (b) => { asked.push(b); if (asked.length === 1) throw new Error('Mất kết nối'); deployed.stopped = !b.open; return b } })
+  await screen.confirm()
+  await screen.click('Lưu bản nháp')
+  assert.ok(!(await screen.menu()).includes('stop'), 'nobody sends to a draft')
+  await screen.click('Đưa vào sử dụng')
+  await screen.confirm()
+  await screen.click('Xong')
+  await screen.more('stop')
+  assert.match(screen.text(), /2 hồ sơ đang xử lý vẫn đi tiếp/)
+  await screen.confirm()
+  assert.match(screen.text(), /Mất kết nối/, 'a refusal stays in the window')
+  await screen.confirm()
+  assert.ok(!screen.dialogOpen())
+  assert.match(screen.text(), /Đã ngừng nhận hồ sơ mới/)
+  await screen.more('resume')
+  assert.doesNotMatch(screen.text(), /Đã ngừng nhận/)
+  assert.ok((await screen.menu()).includes('stop'))
+  assert.deepEqual(asked, [{ open: false }, { open: false }, { open: true }])
+})
+
+test('a process of the organization offers the same; somebody else\'s application does not', async () => {
+  const row = { name: 'Duyệt đề cương học phần', version: 3, running: 0, managers: [], way: null, stopped: true, hasSpec: false, health: null }
+  assert.ok((await (await open({ routes: { '/admin/processes': () => [{ ...row, key: KEY }] } })).menu()).includes('resume'))
+  const other = 'pfapp-0a1b2c3d00004000'
+  const theirs = await open({ processKey: other, routes: { [`/admin/canvas/process/${other}`]: () => served(), '/admin/processes': () => [{ ...row, key: other }] } })
+  assert.deepEqual((await theirs.menu()).filter((id) => ['stop', 'resume'].includes(id)), [])
 })
 
 test('from an idea to a first request: one answer, one look, and the way to send it', async () => {
