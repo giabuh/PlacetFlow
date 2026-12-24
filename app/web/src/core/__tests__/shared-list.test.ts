@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { newRows, otherRows, sharedList, whileSeen } from '../shared-list.ts'
+import { newRows, otherRows, sharedList, untilSettled, whileSeen } from '../shared-list.ts'
 
 test('a list says whether it arrived, keeps its last answer through a failure, and forgets the failure when it loads again', async () => {
   let next: () => Promise<string[]> = async () => { throw new Error('mất kết nối') }
@@ -77,4 +77,21 @@ test('the page asks again when the person comes back to it and once a minute, on
   assert.equal(asked, 2)
   stop()
   assert.deepEqual(Object.keys(on), [])
+})
+
+test('what is still on its way is asked again every few seconds until it arrives, a minute at most', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let asked = 0, moving = true
+  untilSettled(() => { asked++ }, () => moving)
+  assert.equal(asked, 1, 'at once')
+  t.mock.timers.tick(10_000)
+  assert.equal(asked, 3)
+  moving = false
+  t.mock.timers.tick(60_000)
+  assert.equal(asked, 3)
+  moving = true
+  const stop = untilSettled(() => { asked++ }, () => moving)
+  t.mock.timers.tick(300_000)
+  assert.equal(asked, 16)
+  stop()
 })

@@ -296,3 +296,23 @@ test('a purchase whose supplier is not in the list is sent without a warning abo
   assert.doesNotMatch(two.m.text, new RegExp(NOT_LISTED))
   two.m.unmount()
 })
+
+test('a process put into use a moment ago is looked for once more before the person is refused, and the way out is the general page', async () => {
+  let asked = 0, arrive = () => {}
+  const { mount, process } = await open('vua-dung', undefined, { processes: [] })
+  const m = await mountSfc('features/requests/NewRequest.vue', { processKey: 'vua-dung', processes: [], loaded: true, busy: '',
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: () => { asked++; return new Promise<void>((r) => { arrive = r }) }, [RUN]: async (_: string, fn: () => unknown) => { await fn() } } } as Parameters<typeof mountSfc>[1])
+  await m.settle()
+  assert.equal(asked, 1)
+  assert.doesNotMatch(m.text, /Bạn không gửi được/)
+  await m.give({ processes: [process] })
+  arrive()
+  await m.settle()
+  assert.ok(m.el('f-title'))
+  m.unmount()
+  const none = await mount()
+  await none.settle()
+  assert.match(none.text, /Bạn không gửi được/)
+  assert.ok(none.find((p) => p.href === '#/quy-trinh'))
+  none.unmount()
+})

@@ -9,6 +9,7 @@ import { api, kc, type ApiOptions } from '../../core/api.ts'
 import { isNoAnswer, type ApiError } from '../../core/api-error.ts'
 import { capitalize, config, t, T } from '../../core/terms.ts'
 import { newId } from '../../core/id.ts'
+import { routeOf } from '../../core/router.ts'
 import { diVaoSo } from './cong-khai.ts'
 import { wireValues } from './amount.ts'
 import { mergeDraft } from './assistance.ts'
@@ -130,6 +131,16 @@ function loadPendingNhap() {
 }
 watch(nhapMoi, loadPendingNhap)
 onActivated(loadPendingNhap)
+
+// A form that is missing may be of a process put into use since the list was read: it is read once more before the person is refused.
+const looked = ref('')
+const looking = ref(false)
+watch(() => props.loaded && !props.failed && !props.processes.some((p) => p.key === props.processKey) && looked.value !== props.processKey, async (again) => {
+  if (!again) return
+  looked.value = props.processKey
+  looking.value = true
+  try { await refresh() } finally { looking.value = false }
+}, { immediate: true })
 
 // Every refresh brings new process objects: compare by key so the form is kept unless another process is opened.
 watch(() => [props.processKey, props.processes] as const, ([key, list]) => {
@@ -367,9 +378,9 @@ function leave() {
 <template>
   <section :aria-label="`Tạo ${noun}`" class="max-w-chat-wide">
     <ListProblem v-if="!selected && !loaded && failed" what="biểu mẫu" :failed="failed" :busy="busy" />
-    <UiPanel v-else-if="!selected && loaded">
+    <UiPanel v-else-if="!selected && loaded && !looking">
       <UiEmpty icon="file-text" :title="`Bạn không gửi được ${t('deNghi')} này`" :text="`${T('quyTrinh')} đã ngừng nhận, hoặc không dành cho nhóm của bạn.`">
-        <template #action><UiButton @click="navigate('catalog')">Xem những gì bạn gửi được</UiButton></template>
+        <template #action><UiButton :href="routeOf('catalog')">Xem những gì bạn gửi được</UiButton></template>
       </UiEmpty>
     </UiPanel>
     <div v-else-if="!selected" role="status" class="flex flex-col gap-5 p-4.5" :class="card">
