@@ -116,7 +116,7 @@ try {
       await seen(count ? /đang mở/ : 'Bạn chưa theo dõi ứng dụng nào')
       await shot(`operations-${count}`)
       await open('ql', 'quan-ly', count)
-      await seen(count ? 'Trang tạo sẵn' : 'Chưa có ứng dụng nào')
+      await (count ? page.getByRole('button', { name: /^Thao tác khác với/ }).locator('visible=true').first() : page.getByText('Chưa có quy trình nào')).waitFor()
       await shot(`administration-${count}`)
       await open('nv', 'de-nghi', count)
       await page.locator('main h1').waitFor({ state: 'attached' })
