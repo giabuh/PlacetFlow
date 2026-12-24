@@ -3,7 +3,7 @@
      Several cases that passed every check are approved together: first chosen, then named once more in a dialog. -->
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type PropType } from 'vue'
-import type { HandledRequestItem, TaskBatchResponse } from '../../../../server/requests/types.ts'
+import type { TaskBatchResponse } from '../../../../server/requests/types.ts'
 import type { Notice } from '../../../../server/registers/automation.ts'
 import type { SharedList } from '../../core/shared-list.ts'
 import DueList from '../registers/DueList.vue'
@@ -19,6 +19,7 @@ import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.ts'
 import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, forMe, inboxRows, processCounts, readFilter, type InboxFilter, type InboxFilterInput, type WorkItem } from './inbox.ts'
 import { nounOf, useApplications } from './applications.ts'
 import { sayDone } from './done.ts'
+import { DECISIONS, decided, handledRows, type HandledRow } from './handled.ts'
 import { handledNow, toneOf } from '../../ui/status.ts'
 import { pageOf } from '../../ui/table.ts'
 import ClosedStep from './ClosedStep.vue'
@@ -40,19 +41,19 @@ import UiSelect from '../../ui/UiSelect.vue'
 import UiTabs from '../../ui/UiTabs.vue'
 
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
-type HandledRow = Omit<HandledRequestItem, 'title' | 'issueError' | 'initiatorName' | 'amount'> & Partial<Pick<HandledRequestItem, 'initiatorName' | 'amount'>> & { title?: string; issueError?: string | null }
 type GoiYViecHint = { cau: string; nhan: string }
 
 const props = defineProps({ dues: Object as PropType<SharedList<Notice[]>>, // register rows that wait for a group of this person
   tasks: { type: Array as PropType<WorkItem[]>, required: true }, handled: { type: Array as PropType<HandledRow[]>, required: true }, busy: String, callApi: { type: Function as PropType<CallApi>, default: api },
   handledTotal: { type: Number, default: 0 }, // all of them; `handled` holds the pages read so far
   handledMore: Boolean, // there are older ones to read
+  handledRest: { type: String as PropType<'' | 'reading' | 'failed'>, default: '' }, // reading all the older ones, for a search
   handledFailed: { type: String, default: '' }, failed: { type: String, default: '' }, // why the list did not load
   loaded: { type: Boolean, default: true } }) // false: the list has not arrived, so nothing may be said about it
 // The assistant reads this list as "this page" while it is open.
 onMounted(() => datTrang({ loai: 'hop-viec' }))
 onBeforeUnmount(() => roiTrang({ loai: 'hop-viec' }))
-const emit = defineEmits(['more-handled'])
+const emit = defineEmits(['more-handled', 'all-handled'])
 const run = inject(RUN)!
 const refresh = inject(REFRESH)!
 const navigate = inject(NAVIGATE)!
@@ -154,6 +155,18 @@ const approve = () => run('Đang duyệt…', async () => {
   }
 })
 
+// What was handled, narrowed by the person's own decision and the same search box. The answer must hold for all of it, so the older pages are read first.
+const decision = computed({ get: () => (DECISIONS.includes(route.value.query.chon ?? '') ? route.value.query.chon! : ''), set: (chon) => { navigate('tasks', {}, { xem: 'da-xu-ly', chon }) } })
+const decisionChips = [{ id: '', label: 'Tất cả' }, ...DECISIONS.map((id) => ({ id, label: decisionLabel(id) }))]
+const handledShown = computed(() => handledRows(props.handled, decision.value, query.value))
+const handledNarrowed = computed(() => !!decision.value || !!query.value.trim())
+watch(() => tab.value === 'da-xu-ly' && handledNarrowed.value && props.handledMore, (all) => { if (all) emit('all-handled') }, { immediate: true })
+// What was found is drawn a part at a time: it may be years of decisions.
+const upTo = ref(SIZE)
+watch([decision, query], () => { upTo.value = SIZE })
+const handledDrawn = computed(() => (handledNarrowed.value ? handledShown.value.slice(0, upTo.value) : handledShown.value))
+const allHandled = () => { query.value = ''; decision.value = '' }
+
 // The assistant's hint ("Có 3 hồ sơ duyệt nhanh được, xem?"), read again when the list changes; no hint on any error.
 const hasReview = computed(() => props.tasks.some((row) => row.mode === 'review' || (!row.mode && row.review !== false && row.taskDefinitionKey !== 'supplement')))
 const goiY = ref<GoiYViecHint | null>(null)
@@ -228,17 +241,30 @@ watch([() => props.tasks.length, hasReview], docGoiY)
 
     <template v-else>
       <ListProblem v-if="handledFailed" :what="`${t('hoSo')} bạn đã xử lý`" :failed="handledFailed" :stale="!!handled.length" :busy="busy" />
+      <div v-if="handled.length" class="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <UiFilterTabs id="chon" v-model="decision" :items="decisionChips" label="Lọc theo quyết định của bạn" class="max-w-full" />
+        <label class="flex min-h-10 min-w-0 flex-1 basis-60 items-center gap-2 rounded-input border border-field bg-canvas px-3 focus-frame sm:max-w-md">
+          <UiIcon name="search" class="text-steel" />
+          <input id="tim-da-xu-ly" v-model="query" type="search" :placeholder="`Tìm tên ${t('hoSo')}, ${t('nguoiGui')}…`" :aria-label="`Tìm trong những ${t('hoSo')} bạn đã xử lý, theo tên, ${t('quyTrinh')} hoặc ${t('nguoiGui')}`" class="min-w-0 flex-1 bg-transparent text-body caret-blue outline-none placeholder:text-steel pointer-coarse:text-title" />
+        </label>
+      </div>
       <UiPanel v-if="handled.length || !handledFailed" id="da-xu-ly" flush>
-        <ul v-if="handled.length" class="divide-y divide-ash">
-          <UiRow v-for="h in handled" :key="h.processInstanceId" :title="h.title || h.process || ''" :href="h.href ? `${h.href}?ve=tasks` : undefined"
-            :meta="[h.initiatorName, h.amount && money(h.amount), h.decision && `Bạn đã chọn: ${decisionLabel(h.decision)}`, dateTime(h.decidedAt), h.process !== h.title && h.process].filter(Boolean).join(' · ')">
+        <ul v-if="handledShown.length" class="divide-y divide-ash">
+          <UiRow v-for="h in handledDrawn" :key="h.processInstanceId" :title="h.title || h.process || ''" :href="h.href ? `${h.href}?ve=tasks` : undefined"
+            :meta="[h.initiatorName, h.amount && money(h.amount), decided(h), dateTime(h.decidedAt), h.process !== h.title && h.process].filter(Boolean).join(' · ')">
             <template #status><UiBadge :tone="toneOf('handled', h)">{{ handledNow(h) }}</UiBadge></template>
             <p v-if="h.escalation" class="mt-0.5 text-small text-steel">Tự động chuyển cấp: {{ h.escalation }}</p>
             <p v-if="h.issueError" class="mt-0.5 text-small text-red-deep">{{ h.issueError }}</p>
           </UiRow>
         </ul>
-        <UiEmpty v-else :title="busy ? 'Đang tải…' : 'Bạn chưa xử lý việc nào.'" />
-        <div v-if="handledMore" class="border-t border-ash px-4.5 py-3"><UiButton id="handled-more" size="sm" :disabled="!!busy" @click="emit('more-handled')">Xem thêm {{ t('hoSo') }} cũ hơn</UiButton></div>
+        <UiEmpty v-else-if="handled.length && !handledMore" :title="`Không tìm thấy ${t('hoSo')} phù hợp.`"><template #action><UiButton id="xem-het-da-xu-ly" @click="allHandled">Xem tất cả</UiButton></template></UiEmpty>
+        <UiEmpty v-else-if="!handled.length" :title="busy ? 'Đang tải…' : 'Bạn chưa xử lý việc nào.'" />
+        <div v-if="handledDrawn.length < handledShown.length" class="border-t border-ash px-4.5 py-3"><UiButton id="tim-them" size="sm" @click="upTo += SIZE">Xem thêm {{ Math.min(SIZE, handledShown.length - upTo) }} trong {{ handledShown.length }} {{ t('hoSo') }}</UiButton></div>
+        <p v-if="handledNarrowed && handledMore" role="status" class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ash px-4.5 py-3 text-small text-steel">
+          <template v-if="handledRest === 'failed'">Chưa tìm được trong những {{ t('hoSo') }} cũ hơn.<UiButton id="tim-lai" size="sm" @click="emit('all-handled')">Thử lại</UiButton></template>
+          <template v-else>Đang tìm trong những {{ t('hoSo') }} cũ hơn…</template>
+        </p>
+        <div v-else-if="handledMore" class="border-t border-ash px-4.5 py-3"><UiButton id="handled-more" size="sm" :disabled="!!busy" @click="emit('more-handled')">Xem thêm {{ t('hoSo') }} cũ hơn</UiButton></div>
       </UiPanel>
     </template>
   </div>

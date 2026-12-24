@@ -41,6 +41,7 @@ export function conflictSides(c: ConflictSideInput): ConflictSides {
 const lower = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1)
 // Requests by name and amount, the largest first; count includes those whose figures may not be read.
 const NAMED = 5
+const CLOSED = 2 // of those the reader cannot open, so many are named in the sentence itself
 function named(list: SlicePeer[], count: number): string {
   const some = [...list].sort((a, b) => b.props.amount - a.props.amount).slice(0, NAMED).map((p) => `${p.label || 'không tên'} (${vnd(p.props.amount)})`)
   return [...some, ...(count > some.length ? [`${count - some.length} đề nghị khác`] : [])].join(', ')
@@ -73,11 +74,14 @@ function topReasons(requests: SlicePeer[]): string[] {
   return [...count].sort((a, b) => b[1] - a[1] || cmp(a[0], b[0])).slice(0, 2).map(([r]) => r)
 }
 
-export function impactOf({ request: r, slice, viewer, today }: {
+// held: who has each request that waits beside this one, and whether this reader may open it (requests/waiting.ts).
+export type Held = ReadonlyMap<string, { who: string | null; opens: boolean }>
+export function impactOf({ request: r, slice, viewer, today, held }: {
   request: RequestFacts
   slice: ImpactSlice
   viewer: { username?: string | null }
   today: string
+  held?: Held
 }): ImpactComputed {
   // A request whose figures some step may not read weighs in the budget and is compared, named and drawn nowhere.
   const all = slice.peers ?? []
@@ -117,8 +121,8 @@ export function impactOf({ request: r, slice, viewer, today }: {
     budget = { limit, approved, pending, amount: r.amount, remaining, runOut, yearEnd }
     const atBudget: ImpactPathStep[] = [here, { edge: 'chargedTo' }, { node: b.key, label: b.label }]
     const usage: ImpactLevel = used < T.usage.medium ? 'thap' : used < T.usage.high ? 'trung-binh' : used <= T.usage.over ? 'cao' : 'nghiem-trong'
-    add('budget.usage', 'budget', usage, `Nếu duyệt, ${b.label} đã dùng ${pct(used)} (${vnd(after)} trên ${vnd(limit)}).`,
-      { approved, pending, amount: r.amount, limit, used: Math.floor(used * 100 + 1e-9) }, [...atBudget, { fact: `đã dùng ${pct(used)}` }])
+    add('budget.usage', 'budget', usage, `${b.label} sẽ dùng ${pct(used)} nếu duyệt (${vnd(after)} trên ${vnd(limit)}).`,
+      { approved, pending, amount: r.amount, limit, used: Math.floor(used * 100 + 1e-9) }, [...atBudget, { fact: `đã duyệt ${vnd(approved)}, khoản này ${vnd(r.amount)}, hạn mức ${vnd(limit)}` }])
     if (remaining > 0 && runOut && runOut < yearEnd && daysBetween(runOut, yearEnd) > T.runOutMarginDays) {
       add('budget.runOut', 'budget', 'cao', `Cứ chi như 90 ngày qua (${vnd(burn / 3)} mỗi tháng), ngân sách còn lại hết khoảng ${day(runOut)}, trước cuối năm ${daysBetween(runOut, yearEnd)} ngày.`,
         { burnPerMonth: Math.round(burn / 3), runOut, yearEnd }, [...atBudget, { fact: `hết vào khoảng ${day(runOut)}` }])
@@ -127,12 +131,14 @@ export function impactOf({ request: r, slice, viewer, today }: {
     const shown = pendingList.filter((p) => !p.props.hidden)
     const waiting = shown.map((p) => p.key)
     const who = { fact: `đang chờ: ${named(shown, pendingList.length)}` }
+    const closed = shown.filter((p) => held?.get(p.key)?.opens === false).sort((x, y) => y.props.amount - x.props.amount).slice(0, CLOSED)
+      .map((p) => ` “${p.label || 'không tên'}”: ${[held!.get(p.key)!.who, 'bạn không mở được'].filter(Boolean).join(', ')}.`).join('')
     if (room > 0 && pending > room) {
       // Too much is waiting whether or not this one is approved, so it is no consequence of this one.
-      add('budget.crowded', 'budget', 'trung-binh', `Riêng ${pendingList.length} đề nghị khác đang chờ (${vnd(pending)}) đã nhiều hơn phần ngân sách còn lại (${vnd(room)}), dù có duyệt khoản này hay không.`,
+      add('budget.crowded', 'budget', 'trung-binh', `Riêng ${pendingList.length} đề nghị khác đang chờ (${vnd(pending)}) đã nhiều hơn phần ngân sách còn lại (${vnd(room)}), dù có duyệt khoản này hay không.${closed}`,
         { room, pending, count: pendingList.length }, [...atBudget, who], waiting)
     } else if (pendingList.length && remaining < pending) {
-      add('knockon.pendingShortfall', 'knockon', 'cao', `Sau khi duyệt còn ${vnd(remaining)}, không đủ cho ${pendingList.length} đề nghị đang chờ (${vnd(pending)}).`,
+      add('knockon.pendingShortfall', 'knockon', 'cao', `Sau khi duyệt còn ${vnd(remaining)}, không đủ cho ${pendingList.length} đề nghị đang chờ (${vnd(pending)}).${closed}`,
         { left: remaining, pending, count: pendingList.length }, [...atBudget, who], waiting)
     }
   }
@@ -183,9 +189,11 @@ export function impactOf({ request: r, slice, viewer, today }: {
   if (head && r.amount < head) {
     const group = peers.filter((p) => {
       const d = daysBetween(p.props.submittedAt, r.submittedAt)
-      // A rejected request spent nothing and passed no approval, so it is no part of a split.
+      // A rejected request spent nothing and passed no approval, so it is no part of a split. Neither is what another department buys, nor what
+      // this one buys elsewhere for something else: without a kind of cost, only the sender's own requests of the same process are alike.
+      const own = p.props.submitter === r.submitter
       return d >= 0 && d <= T.splitDays && p.props.amount < head && p.props.status !== 'rejected'
-        && ((vendorKey && p.props.vendor === vendorKey) || (sameKind(p) && p.props.submitter === r.submitter))
+        && (own || p.props.unit === r.unit) && ((vendorKey && p.props.vendor === vendorKey) || (sameKind(p) && (own || Boolean(r.category))))
     })
     const total = sum(group) + r.amount
     if (group.length && total >= head) {
@@ -229,8 +237,8 @@ export function impactOf({ request: r, slice, viewer, today }: {
     const what = (CONCEPT_LABEL as Record<string, string>)[c.concept] ?? c.concept
     const sides = c.master && c.deviating ? conflictSides(c) : null
     const text = sides
-      ? `${sides.same ? sides.between[0]!.toUpperCase() + sides.between.slice(1) : sides.between} ghi hai ${lower(what)} khác nhau cho ${vendorName}. ${c.deviating} ${c.state === 'cho-kiem-tra' ? 'đã báo sửa, đang chờ kiểm tra lại' : 'đang được giao xử lý'}.`
-      : `Các phòng ghi ${lower(what)} của ${vendorName} khác nhau, chưa rõ bên nào đúng.`
+      ? `${sides.same ? sides.between[0]!.toUpperCase() + sides.between.slice(1) : sides.between} ghi hai ${lower(what)} khác nhau cho ${vendorName}. ${c.deviating} ${c.state === 'cho-kiem-tra' ? 'đã báo sửa, đang chờ kiểm tra lại' : 'đang được giao xử lý'}. Chưa chắc thì yêu cầu bổ sung, hoặc hỏi ${c.deviating} trước khi duyệt.`
+      : `Các phòng ghi ${lower(what)} của ${vendorName} khác nhau, chưa rõ bên nào đúng. Chưa chắc thì yêu cầu bổ sung trước khi duyệt.`
     add('anomaly.dataConflict', 'anomaly', 'cao', text, { concept: c.concept, state: c.state },
       [here, ...atVendor, { fact: sides ? `${sides.between} ghi khác nhau` : 'chưa rõ bên nào đúng' }])
   }

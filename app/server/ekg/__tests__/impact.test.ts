@@ -32,7 +32,8 @@ test('budget used after approval: < 70% thấp, < 90% trung bình, up to 100% ca
   }
   const i = run({ peers: [peer({ amount: 300e6, submittedAt: '2026-03-01' }), peer({ amount: 100e6, status: 'pending', submittedAt: '2026-10-30' })] })
   assert.deepEqual(i.budget, { limit: 600e6, approved: 300e6, pending: 100e6, amount: 45e6, remaining: 255e6, runOut: null, yearEnd: '2026-12-31' })
-  assert.match(factor(i, 'budget.usage')!.text, /đã dùng 57% \(345\.000\.000 đ trên 600\.000\.000 đ\)/)
+  assert.match(factor(i, 'budget.usage')!.text, /^Ngân sách Phòng Marketing 2026 sẽ dùng 57% nếu duyệt \(345\.000\.000 đ trên 600\.000\.000 đ\)\.$/)
+  assert.deepEqual(factor(i, 'budget.usage')!.path.at(-1), { fact: 'đã duyệt 300.000.000 đ, khoản này 45.000.000 đ, hạn mức 600.000.000 đ' }, 'the basis says from what, not the share again')
 })
 
 test('a request whose figures a step may not read counts in the budget and is named, priced and compared nowhere', () => {
@@ -123,6 +124,17 @@ test('split: requests to the same vendor in the 14 days before, each under the t
     undefined, 'a rejected request is no part of a split')
 })
 
+test('a split is of one department: what others buy from the same supplier, or the rest of the same process, is none of it', () => {
+  const near = { submittedAt: '2026-10-25', submitter: 'nv.kho', unit: 'kho' }
+  const split = (peers: SlicePeer[], r: Partial<RequestFacts> = {}) => factor(run({ peers }, { amount: 20e6, ...r }), 'anomaly.split')
+  assert.equal(split([peer({ ...near, vendor: V, amount: 35e6 }), peer({ ...near, category: 'phan-mem', amount: 35e6 })]), undefined, 'another department')
+  assert.equal(split([peer({ ...near, unit: 'mkt', category: 'phan-mem', amount: 35e6 })])!.facts.count, 1, 'a colleague, the same kind of cost')
+  assert.equal(split([peer({ ...near, submitter: 'nv.mkt', vendor: V, amount: 35e6 })])!.facts.count, 1, 'the same sender, charged to another unit')
+  assert.equal(split([peer({ ...near, unit: 'mkt', amount: 35e6 })]), undefined, 'the same department, another supplier and kind')
+  assert.equal(split([peer({ ...near, unit: 'mkt', category: null, amount: 35e6 })], { category: null }), undefined, 'a process is no kind of cost for a whole department')
+  assert.equal(split([peer({ submittedAt: '2026-10-25', category: null, amount: 35e6 })], { category: null })!.facts.count, 1, 'but for one sender it is all there is to go by')
+})
+
 test('a shared contact: cao with an employee, nghiêm trọng with the submitter or the reviewer; the value stays masked', () => {
   const contact = (username: string | null) => [{ via: 'phone', tail: '456', record: { key: 'Record:ns_lien_he:NV-KD-03', label: 'Liên hệ cá nhân: NV-KD-03' },
     person: { key: 'Person:cb:NV-KD-03', label: 'Trần Thị Thu', props: { username }, unitLabel: 'Phòng Kinh doanh' } }]
@@ -170,6 +182,19 @@ test('the requests that wait beside this one are named with their amounts; one w
   const { path } = factor(i, 'knockon.pendingShortfall')!
   assert.deepEqual(path.at(-1), { fact: 'đang chờ: In tờ rơi (40.000.000 đ), Thuê gian hàng (30.000.000 đ), 1 đề nghị khác' })
   assert.ok(!JSON.stringify(i).includes('SECRET'))
+})
+
+test('a waiting request that the reader cannot open is named in the warning with who has it; one of their own work is not', () => {
+  const waiting = (key: string, label: string, amount: number, hidden = false) => ({ ...peer({ status: 'pending', submittedAt: '2026-10-28', amount, ...(hidden && { hidden: true, category: null, vendor: null }) }), key, label })
+  const peers = [peer({ amount: 500e6, submittedAt: '2026-03-01' }), waiting('Request:pi:a', 'Mua 6 máy tính', 96e6), waiting('Request:pi:b', 'In tờ rơi', 9e6), waiting('Request:pi:c', 'SECRET', 5e6, true)]
+  const impactWith = (held?: Map<string, { who: string | null; opens: boolean }>) => impactOf({ request: { ...REQUEST, amount: 20e6 }, slice: slice({ peers }), viewer: { username: 'tp.mkt' }, today: '2026-11-01', held })
+  const held = new Map([['Request:pi:a', { who: 'Ban Giám đốc đang xem', opens: false }], ['Request:pi:b', { who: 'Trưởng phòng Marketing đang xem', opens: true }], ['Request:pi:c', { who: 'Phòng Kho đang xem', opens: false }]])
+  const told = factor(impactWith(held), 'budget.crowded')!
+  assert.match(told.text, /hay không\. “Mua 6 máy tính”: Ban Giám đốc đang xem, bạn không mở được\.$/)
+  assert.deepEqual(told.path.at(-1), { fact: 'đang chờ: Mua 6 máy tính (96.000.000 đ), In tờ rơi (9.000.000 đ), 1 đề nghị khác' })
+  assert.doesNotMatch(JSON.stringify(impactWith(held)), /SECRET|Phòng Kho/)
+  assert.match(factor(impactWith(new Map([['Request:pi:a', { who: null, opens: false }]])), 'budget.crowded')!.text, /“Mua 6 máy tính”: bạn không mở được\.$/)
+  assert.doesNotMatch(factor(impactWith(), 'budget.crowded')!.text, /mở được/, 'nothing is said that was not read')
 })
 
 test('of factors as grave as each other, a split purchase and a supplier\'s two bank accounts come before the budget and the precedents', () => {
@@ -226,14 +251,14 @@ test('spec 2: a key value the departments record differently — assigned, repor
   const c = (over?: Partial<SliceConflict>): SliceConflict => ({ concept: 'bankAccount', master: 'Phòng Mua hàng', deviating: 'Phòng Kế toán', state: 'mo', ...over })
   const open = factor(run({ conflicts: [c()] }), 'anomaly.dataConflict')!
   assert.equal(open.level, 'cao')
-  assert.equal(open.text, 'Phòng Mua hàng và Phòng Kế toán ghi hai số tài khoản khác nhau cho Vân Khê (mẫu). Phòng Kế toán đang được giao xử lý.')
-  assert.match(factor(run({ conflicts: [c({ state: 'cho-kiem-tra' })] }), 'anomaly.dataConflict')!.text, /\. Phòng Kế toán đã báo sửa, đang chờ kiểm tra lại\.$/)
+  assert.equal(open.text, 'Phòng Mua hàng và Phòng Kế toán ghi hai số tài khoản khác nhau cho Vân Khê (mẫu). Phòng Kế toán đang được giao xử lý. Chưa chắc thì yêu cầu bổ sung, hoặc hỏi Phòng Kế toán trước khi duyệt.')
+  assert.match(factor(run({ conflicts: [c({ state: 'cho-kiem-tra' })] }), 'anomaly.dataConflict')!.text, /\. Phòng Kế toán đã báo sửa, đang chờ kiểm tra lại\. Chưa chắc thì/)
   assert.equal(factor(run({ conflicts: [c({ concept: 'taxCode', master: null, deviating: null })] }), 'anomaly.dataConflict')!.text,
-    'Các phòng ghi mã số thuế của Vân Khê (mẫu) khác nhau, chưa rõ bên nào đúng.')
+    'Các phòng ghi mã số thuế của Vân Khê (mẫu) khác nhau, chưa rõ bên nào đúng. Chưa chắc thì yêu cầu bổ sung trước khi duyệt.')
   assert.equal(factor(run({ conflicts: [c({ master: 'Phòng Mua hàng', deviating: 'Phòng Mua hàng', masterSource: 'Nhà cung cấp', deviatingSource: 'Nhà cung cấp (phần mềm Mua hàng)' })] }), 'anomaly.dataConflict')!.text,
-    'Hai nguồn của Phòng Mua hàng (“Nhà cung cấp” và “Nhà cung cấp (phần mềm Mua hàng)”) ghi hai số tài khoản khác nhau cho Vân Khê (mẫu). Phòng Mua hàng đang được giao xử lý.')
+    'Hai nguồn của Phòng Mua hàng (“Nhà cung cấp” và “Nhà cung cấp (phần mềm Mua hàng)”) ghi hai số tài khoản khác nhau cho Vân Khê (mẫu). Phòng Mua hàng đang được giao xử lý. Chưa chắc thì yêu cầu bổ sung, hoặc hỏi Phòng Mua hàng trước khi duyệt.')
   assert.equal(factor(run({ conflicts: [c({ master: 'Phòng Mua hàng', deviating: 'Phòng Mua hàng' })] }), 'anomaly.dataConflict')!.text,
-    'Hai nguồn của Phòng Mua hàng ghi hai số tài khoản khác nhau cho Vân Khê (mẫu). Phòng Mua hàng đang được giao xử lý.')
+    'Hai nguồn của Phòng Mua hàng ghi hai số tài khoản khác nhau cho Vân Khê (mẫu). Phòng Mua hàng đang được giao xử lý. Chưa chắc thì yêu cầu bổ sung, hoặc hỏi Phòng Mua hàng trước khi duyệt.')
   assert.equal(run({ conflicts: [c()] }).level, 'cao', 'it alone raises the level')
   assert.equal(run().factors.some((f) => f.code === 'anomaly.dataConflict' || f.code === 'anomaly.assetHeld'), false, 'a spec 1 slice has neither')
 })

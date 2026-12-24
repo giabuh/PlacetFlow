@@ -584,6 +584,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
   const [names, reminders] = await Promise.all([staffNames(gw, svc, [v.initiator]), remindersOf(gw, svc, req.user.username, req.log)])
   const recorded = names.size ? null : await Promise.all([docOf(), sourcesOf()]).then(([doc, sources]) => recordedName(dataObjects(doc), v, sources, access.canRead), () => null)
   const spent = expenseConfig(v)?.amount
+  const own = review ? parseTrail(v.approvalTrail).findLast((r) => r.by === req.user.username) : undefined
   return {
     id: task.id,
     taskDefinitionKey: task.taskDefinitionKey,
@@ -613,6 +614,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     ai: !access.restricted && (review || staff) && v.initiator !== req.user.username && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview, by: verdictBy(v), ...(v.aiNgoai as boolean && { aiNgoai: true as const }) } : null,
     ruleReasons: access.restricted ? null : v.ruleReasons || null,
     issueError: access.restricted ? null : v.issueError || null,
+    approvedAt: own?.decision === 'duyet' ? own.at ?? null : null,
     escalation: access.restricted ? null : escalationOf(v, task),
     lastComment: access.canRead('approvalTrail') ? v.comment ?? null : null,
     changes: visibleChanges(v.supplementChanges ? JSON.parse(v.supplementChanges as string) : []),
@@ -869,6 +871,10 @@ app.get('/api/handled', async (req): Promise<HandledResponse> => {
   const names = await staffNames(gw, svc, found.map(({ v }) => v.initiator))
   const open = await Promise.all(found.map(async ({ h }) => (h.endTime ? null : (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(h.id!)}`)).data[0] ?? null)))
   const holderOf = await readHolders(gw, svc, open.filter((x) => x !== null), req.log)
+  // While no person has it: is the paper being issued right now? Not knowing costs only that word.
+  const issuing = (h: FlowableHistoricInstance) => Promise.all([
+    gw<{ data?: { activityId?: string; endTime?: string | null }[] }>(svc, `/workflow/history/historic-activity-instances?processInstanceId=${enc(h.id!)}&finished=false`), definitionXml(svc, h.processDefinitionId),
+  ]).then(([{ data }, doc]) => { const { nodes } = flowGraph(doc); return (data ?? []).some((a) => !a.endTime && nodes.get(a.activityId ?? '')?.issue) }, () => false)
   const rows = await Promise.all(found.map(async ({ h, v }, i) => {
     const ended = Boolean(h.endTime), current = open[i]!
     const seen = await shown.forPerson(h.processDefinitionId, { username, vars: v })
@@ -878,7 +884,8 @@ app.get('/api/handled', async (req): Promise<HandledResponse> => {
     return { processInstanceId: h.id!, process: instanceProcess(h), title: seen.title(v.title ?? null, h.id!), initiatorName: names.get(v.initiator as string) ?? null, amount: amount > 0 ? amount : null, decision: own?.decision ?? null, decidedAt: own?.at ?? null,
       waitingFor: ended ? null : current?.name ?? 'Đang xử lý tự động',
       holder: current && await definitionXml(svc, h.processDefinitionId).then((doc) => holderOf({ task: current, vars: v, named: false, canRead: seen.canRead, ...stepIn(doc, current.taskDefinitionKey) }), () => null), ending: ended ? endWord(h.endActivityId, v, h.deleteReason) : null, endedAt: h.endTime ?? null,
-      escalation: seen.restricted ? null : escalationOf(v, current), issueError: seen.restricted ? null : v.issueError || null,
+      escalation: seen.restricted ? null : escalationOf(v, current), issueError: seen.restricted || !current ? null : v.issueError || null,
+      paper: ended ? v.issued === true && outcomeOf(h.endActivityId) === 'approved' ? 'issued' as const : null : !current && await issuing(h) ? 'issuing' as const : null,
       href: key && !isSystemProcess(key) ? caseAddress(key, h.id!) : null }
   }))
   return { rows, total, next: at < order.length ? at : null }
