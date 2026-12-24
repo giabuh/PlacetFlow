@@ -124,6 +124,18 @@ function staleScreening(f: CanvasFinding, g: CanvasGraph): FixResult {
   return { label: 'Chèn bước kiểm tra lại', ops: [{ op: 'removeEdge', id: outEdge.id }, addEdge(outEdge.id, revise.id, 'out', entry.id, outEdge.label)] }
 }
 
+// The same where nothing is screened: back to the first lookup or rule on the way to the step.
+function staleCheck(f: CanvasFinding, g: CanvasGraph): FixResult {
+  const byId = byIdOf(g)
+  const revise = byId.get(f.path?.[0] as string)
+  const start = g.nodes.find((n) => n.kind === 'start')
+  if (revise?.kind !== 'revise' || !start) return null
+  const outEdge = g.edges.find((e) => e.source === revise.id && e.port === 'out')
+  const entry = (pathTo(g, start.id, f.node as string) ?? []).map((id) => byId.get(id)!).find((n) => n.kind === 'lookup' || n.kind === 'rule')
+  if (!outEdge || !entry || outEdge.target === entry.id) return null
+  return { label: 'Chèn bước kiểm tra lại', ops: [{ op: 'removeEdge', id: outEdge.id }, addEdge(outEdge.id, revise.id, 'out', entry.id, outEdge.label)] }
+}
+
 // The finding has no witness path: walk back from the Issue over the edges that arrive without a fresh note, up to the
 // human blocks they leave. Every one must be an approval left by a non-timer port, so the note fixes all of them.
 function issueStaleNote(f: CanvasFinding, g: CanvasGraph): FixResult {
@@ -306,6 +318,7 @@ function branchNotCompilable(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckC
 const FIXES: Record<string, FlowFixFn> = {
   'undefined-var': undefinedVar,
   'stale-screening': staleScreening,
+  'stale-check': staleCheck,
   'issue-stale-note': issueStaleNote,
   'no-recheck': noRecheck,
   'group-may-be-empty': groupMayBeEmpty,

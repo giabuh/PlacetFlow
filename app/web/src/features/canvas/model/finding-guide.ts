@@ -953,6 +953,17 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
     }, technical)
   }
 
+  if (finding.code === 'stale-check') {
+    const step = blockName || 'bước duyệt'
+    return makeCard({
+      stepLabel: `Kiểm tra lại sau bổ sung · ${step}`,
+      title: `Tra và kiểm tra lại trước “${step}”`,
+      shortTitle: `Chưa kiểm tra lại sau bổ sung · ${step}`,
+      summary: `Sau khi ${t('nguoiGui')} sửa bổ sung, ${t('hoSo')} đi thẳng tới “${step}” với kết quả cũ. Hãy cho ${t('hoSo')} quay lại bước Tra dữ liệu hoặc Kiểm tra quy tắc.`,
+      actionLabel: 'Xem đường đi',
+    }, technical)
+  }
+
   if (finding.code === 'screening-config') {
     const step = blockName || 'Sàng lọc AI'
     return makeCard({

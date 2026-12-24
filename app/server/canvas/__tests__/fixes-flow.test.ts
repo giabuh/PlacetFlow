@@ -85,6 +85,11 @@ const CASES: [string, string, (g: CanvasGraph) => void, string, Record<string, u
     g.notes.push({ id: 'note1', text: 'x', position: { x: 0, y: 0 }, size: { w: 200, h: 90 }, attachedTo: 'cb', linkId: 'note1Link' })
   }, 'cb', { op: 'removeNode', id: 'cb' }],
   ['branch-not-compilable', 'Tách thành các bước chia trường hợp nối tiếp', compilable(splitRows), 'gw1'],
+  ['stale-check', 'Chèn bước kiểm tra lại', (g) => {
+    (node(g, 'approval1') as ApprovalNode).props.decisions = ['duyet', 'tu-choi', 'bo-sung']
+    g.nodes = g.nodes.filter((n) => n.id !== 'screen1'); g.edges = g.edges.filter((e) => e.source !== 'screen1' && e.target !== 'screen1'); edge(g, 'fc', 'rule1', 'out', 'approval1')
+    g.nodes.push(blank('revise1', 'revise', { fields: [] })); edge(g, 'fa', 'approval1', 'bo-sung', 'revise1'); edge(g, 'fb', 'revise1', 'out', 'approval1')
+  }, 'approval1', { op: 'removeEdge', id: 'fb' }],
 ]
 
 CASES.forEach(([code, label, mutate, at, first], i) => {

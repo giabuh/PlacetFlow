@@ -32,9 +32,13 @@ import type {
 const APPROVALS = new Set(['approval', 'approvalTask'])
 const REVISE_GEN = ['revisionHistory', 'supplementChanges', 'decision', 'exceptionNote', 'aiVerdict', 'aiReview', 'ruleReasons',
   'issueError', 'workerError', 'ruleOk']
-const CODES = ['undefined-var', 'table-no-otherwise', 'stale-screening', 'issue-stale-note', 'no-recheck', 'group-may-be-empty', 'not-found-unhandled', 'read-missing', 'read-later']
+const CODES = ['undefined-var', 'table-no-otherwise', 'stale-screening', 'stale-check', 'issue-stale-note', 'no-recheck', 'group-may-be-empty', 'not-found-unhandled', 'read-missing', 'read-later']
 // Freshness facts share the variable lattice; '#' never appears in a variable name.
 const R = '#R', F = '#F', L = '#L', LK = '#LK', RK = '#RK', G = (l: string): string => `#G:${l}`
+
+// Where nothing is screened, what makes a step up to date again: each lookup and each rule table the case had passed.
+const again = (n: CanvasNode): string | null => (n.kind === 'lookup' ? '#A:' : n.kind === 'rule' ? `#A:${n.props.table}` : null)
+const rechecks = (g: CanvasGraph): string[] => (g.nodes.some((n) => n.kind === 'screening') ? [] : [...new Set(g.nodes.flatMap((n) => again(n) ?? []))])
 
 const reasonsOf = (graph: CanvasGraph): CanvasTable | null => graph.tables.find((t) => t.role === 'reasons') ?? null
 const startOf = (graph: CanvasGraph): StartNode | undefined => graph.nodes.find((n): n is StartNode => n.kind === 'start')
@@ -203,11 +207,14 @@ function witness(g: CanvasGraph, from: string[], to: string, follow: (e: CanvasE
 function freshness(g: CanvasGraph): (IN: Set<string>, n: CanvasNode, port: string) => Set<string> {
   const reasons = reasonsOf(g)
   const notes = new Map(g.nodes.filter((n) => APPROVALS.has(n.kind)).map((n) => [n.id, effectiveExceptionNote(g, n.id)]))
+  const all = rechecks(g)
+  const passed = new Map(g.nodes.filter((n) => n.kind === 'revise').map((n) => { const before = ancestors(g, n.id); return [n.id, g.nodes.flatMap((x) => (before.has(x.id) ? again(x) ?? [] : []))] }))
   return (IN, n, port) => {
     const s = new Set(IN)
     const set = (k: string, v: boolean): void => { if (v) s.add(k); else s.delete(k) }
-    if (n.kind === 'start') return new Set([R, F])
-    if (n.kind === 'revise') { set(R, false); set(F, false) }
+    if (n.kind === 'start') return new Set([R, F, ...all])
+    if (n.kind === 'revise') { set(R, false); set(F, false); for (const k of passed.get(n.id)!) set(k, false) }
+    if (all.length && again(n)) set(again(n)!, true)
     if (n.kind === 'rule' && reasons && n.props.table === reasons.key) { set(R, true); set(RK, true) }
     if (n.kind === 'screening') set(F, reasons ? IN.has(R) : true)
     if (HUMAN.has(n.kind)) set(L, port !== 'timer' && notes.get(n.id) === true)
@@ -307,20 +314,26 @@ export function flowFindings(graph: CanvasGraph, ctx?: CanvasCheckCtx): CanvasFi
     }
   }
 
-  // A process that looks nothing up and checks nothing holds nothing a sender's correction could make out of date.
-  const checked = g.nodes.some((n) => n.kind === 'lookup' || n.kind === 'rule' || n.kind === 'screening')
+  const screened = g.nodes.some((n) => n.kind === 'screening')
+  const checks = rechecks(g)
   const transfer = freshness(g)
   const fresh = solve(g, transfer)
   const revises = g.nodes.filter((n) => n.kind === 'revise' && fresh.has(n.id)).map((n) => n.id)
-  const staleEdge = (e: CanvasEdge): boolean => byId.has(e.source) && fresh.has(e.source) && !transfer(fresh.get(e.source)!, byId.get(e.source)!, e.port).has(F)
+  const staleEdge = (e: CanvasEdge, fact = F): boolean => byId.has(e.source) && fresh.has(e.source) && !transfer(fresh.get(e.source)!, byId.get(e.source)!, e.port).has(fact)
   for (const n of g.nodes) {
     const IN = fresh.get(n.id)
     if (!IN) continue
     const isIssue = ISSUE.has(n.kind)
-    if (checked && (APPROVALS.has(n.kind) || isIssue) && !IN.has(F)) {
+    const old = APPROVALS.has(n.kind) || isIssue ? checks.filter((k) => !IN.has(k)) : []
+    if (old.length) {
+      const path = witness(g, revises, n.id, (e) => staleEdge(e, old[0]))
+      const todo = [old.includes('#A:') && 'tra lại dữ liệu', old.some((k) => k !== '#A:') && 'kiểm tra lại quy tắc'].filter(Boolean).join(' và ')
+      report('error', 'stale-check', n, `Sau bước "${kindTitle(lc, 'revise')}", cần ${todo} trước bước "${nameOf(n)}"`, path ? { path } : {})
+    }
+    if (screened && (APPROVALS.has(n.kind) || isIssue) && !IN.has(F)) {
       // A screening reached with a stale rule leaves no screening-free path, so fall back to any stale edges.
       const path = witness(g, revises, n.id, (e) => byId.get(e.source)?.kind !== 'screening')
-        ?? witness(g, revises, n.id, staleEdge)
+        ?? witness(g, revises, n.id, (e) => staleEdge(e))
       report('error', 'stale-screening', n, `Sau bước "${kindTitle(lc, 'revise')}", "${nameOf(n)}" cần được sàng lọc lại: tra dữ liệu, kiểm tra quy tắc rồi sàng lọc`,
         path ? { path } : {})
     }
