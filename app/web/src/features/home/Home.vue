@@ -78,10 +78,13 @@ const tiles = computed(() => (all.value ? byWaiting.value : byWaiting.value.slic
 const doors = computed(() => {
   const { roles, hasInsights } = props.context
   const none = roles.includes('quan-tri-quy-trinh') && props.processes.loaded && !props.processes.value.length && props.apps.loaded && !props.apps.value.length && !hasInsights
+  const users = shown('users', props.context) ? [{ id: 'users', title: pages().users.title, meta: none ? `Nên khai báo trước khi tạo ${t('quyTrinh')}: ai ở ${t('donVi')} nào, ai duyệt cho ${t('donVi')} đó.` : 'Thêm người, giao vai trò, đặt lại mật khẩu.', verb: none ? 'Khai báo' : 'Xem', href: routeOf('users'), main: false }] : []
   return [
+    // A new organization: a template asks who sends and who approves.
+    ...none ? users : [],
     ...none ? [{ id: 'first-process', title: `Tổ chức chưa có ${t('quyTrinh')} nào`, meta: 'Chọn một mẫu có sẵn hoặc tự tạo từng bước, rồi đưa vào sử dụng.', verb: `Tạo ${t('quyTrinh')}`, href: routeOf('canvas'), main: true }] : [],
     ...roles.includes('ban-giam-doc') ? [{ id: 'overview', title: pages().overview.title, meta: 'Số liệu của tổ chức và những việc cần bạn chú ý.', verb: 'Xem', href: routeOf('overview'), main: false }] : [],
-    ...shown('users', props.context) ? [{ id: 'users', title: pages().users.title, meta: 'Thêm người, giao vai trò, đặt lại mật khẩu.', verb: 'Xem', href: routeOf('users'), main: false }] : [],
+    ...none ? [] : users,
   ]
 })
 // Someone new to whom nothing is open yet.

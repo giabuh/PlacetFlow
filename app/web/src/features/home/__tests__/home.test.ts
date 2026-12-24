@@ -89,6 +89,10 @@ test('whoever manages finds their first step: the overview, the people, the firs
   assert.equal(admin.need('door-first-process').props.href, '#/khung-ve')
   assert.equal((await mount({}, { roles: ['quan-tri-quy-trinh'] })).el('door-first-process'), null)
   assert.equal((await mount({ processes: list([]) }, { roles: ['quan-tri-he-thong'] })).need('door-users').props.href, '#/nguoi-dung')
+  // A template asks who sends and who approves: on the first day the people come before the first process.
+  const first = await mount({ processes: list([]) }, { roles: ['quan-tri-quy-trinh', 'quan-tri-he-thong'] })
+  assert.ok(first.text.indexOf('Người và đơn vị') < first.text.indexOf('Tổ chức chưa có quy trình nào'))
+  assert.match(first.text, /Nên khai báo trước khi tạo quy trình/)
 })
 
 test('an account to which nothing is open is told when that changes', async () => {
