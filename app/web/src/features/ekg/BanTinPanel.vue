@@ -279,7 +279,7 @@ const TONE: Record<NhacFeedback['tone'], string> = { ok: 'text-green', wait: 'te
               <input :id="`giao-tam-nguoi-${p.username}`" type="radio" name="giao-tam-nguoi" :checked="dialog.nguoi === p.username" class="mt-0.5" @change="dialog.nguoi = p.username" />
               <span class="wrap-anywhere"><span class="font-semibold">{{ p.ten }}</span> · {{ p.ly }}</span>
             </label>
-            <p v-if="senders.length" id="giao-tam-nguoi-gui" class="text-small text-steel wrap-anywhere">Không giao được cho {{ senders.map((p) => p.ten).join(', ') }}: người gửi không tự duyệt {{ t('hoSo') }} của mình.</p>
+            <p v-if="senders.length" id="giao-tam-nguoi-gui" class="text-small text-steel wrap-anywhere">Không giao được cho {{ senders.map((p) => p.ten).join(', ') }}: {{ t('nguoiGui') }} không tự duyệt {{ t('hoSo') }} của mình.</p>
           </fieldset>
         </template>
         <UiField v-if="dialog.kind !== 'nhac' && !dialog.loading" id="ban-tin-ly-do" label="Lý do" hint="Ít nhất 3 ký tự. Lý do được lưu lại." required>
