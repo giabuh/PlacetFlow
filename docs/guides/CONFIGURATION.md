@@ -56,7 +56,7 @@ Xóa hoặc để trống cả ba biến `WEB_ASSISTANT_LLM_PROVIDER`, `WEB_ASSI
 | Trợ lý trên Chat nội bộ (Mattermost `troLyChat`) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | Tách khỏi cấu hình Trợ lý web |
 | Sàng lọc hồ sơ (`ai-screen`, `POST /api/agent/preflight`) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | Toàn bộ chữ hồ sơ và chữ PDF ở lại máy chủ |
 | AI vẽ quy trình (`POST /api/admin/builder/suggest`) & gợi ý gói (`goi/de-xuat`) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | `goi/de-xuat` có cache SHA-256 trong bộ nhớ (lần 2 trùng tệp = 0 lượt AI) |
-| Nút **Điền giúp** trên biểu mẫu (`POST /api/processes/:id/draft`) & nút **Gợi ý câu hỏi** trên trang duyệt (`POST /api/tasks/:id/clarification` trực tiếp) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | Không bị ảnh hưởng bởi cấu hình Trợ lý web |
+| Nút **Điền giúp** trên biểu mẫu (`POST /api/processes/:id/draft`) & nút **Soạn giúp tôi** khi yêu cầu bổ sung (`POST /api/tasks/:id/clarification` trực tiếp) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | Không bị ảnh hưởng bởi cấu hình Trợ lý web |
 | Tóm tắt bảng tác động (`GET /api/tasks/:id/impact/tom-tat`) & bản tin (`GET /api/ban-tin/tom-tat`) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | Có bộ nhớ đệm trong `narrate.ts` (tối đa 200 mục): lần đầu gọi Ollama, lần sau trùng yếu tố trả từ cache (**0 lượt AI**) |
 
 ### Phạm vi dữ liệu gửi ra ngoài khi chỉ bật Haiku cho Trợ lý web
@@ -171,7 +171,7 @@ Danh mục được tải lại khi BFF khởi động và mỗi 24 giờ; mở 
 
 Profile `plugin-mst` chạy dịch vụ mẫu `plugins/mst-check` (chỉ khi bật). Dịch vụ cần secret của client `plugin-mst-check`, nên làm theo thứ tự (chi tiết ở [README của plugin](../../plugins/mst-check/README.md)):
 
-1. Cài `plugins/mst-check/plugin.json` ở trang quản trị Plugin và chép secret (hiện một lần). Nếu trang trả `secret` là `null`, bấm "Cấp lại secret".
+1. Cài `plugins/mst-check/plugin.json` ở trang **Tiện ích mở rộng** và chép khóa (hiện một lần). Lỡ mất khóa thì bấm **Tạo khóa**.
 2. Ghi vào `.env`: `PLUGIN_MST_SECRET=<secret>` và thêm `plugin-mst` vào `COMPOSE_PROFILES` (nối bằng dấu phẩy, ví dụ `COMPOSE_PROFILES=chat,plugin-mst`). Secret rỗng thì dịch vụ ghi một dòng cảnh báo rồi đứng chờ, không nhận việc và không làm `scripts/up.sh` báo lỗi; có secret rồi thì chạy lại `scripts/up.sh` để dựng lại dịch vụ.
 3. `./scripts/up.sh` hoặc `docker compose up -d --build plugin-mst`.
 

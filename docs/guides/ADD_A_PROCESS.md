@@ -113,7 +113,7 @@ Mọi thứ khác nhau giữa các quy trình nằm trong `dataObject` của BPM
 | `goiYMuc` | Gợi ý hiện dưới ô nhập của một trường, mỗi dòng `mã_trường = gợi ý`, mỗi gợi ý tối đa 200 ký tự (tùy chọn). Bước bổ sung của người gửi và bước nhân viên dùng cùng gợi ý theo mã trường | `soTien = Số tiền trước VAT, đơn vị đồng` |
 | `deviceFields` | Loại thiết bị của các mục `string`, JSON `{"<mã mục>":"photo\|signature\|location\|scan"}`, tối đa 50 mục, mỗi khóa là một mục chữ của quy trình. Trình soạn quy trình tự ghi; xem [Mục thiết bị](#mục-thiết-bị-ảnh-chữ-ký-tay-vị-trí-quét-mã) | `{"anhHoaDon":"photo","viTri":"location"}` |
 | `dateFields` | Mã các mục `string` là ngày, mảng JSON, tối đa 50 mục. Trình soạn quy trình tự ghi khi chọn kiểu **Ngày**. Giá trị lưu là `YYYY-MM-DD` và phải là ngày có thật; người đọc thấy `dd/mm/yyyy`. Mục ngày không phải mục thiết bị: AI, plugin và văn bản đã cấp đọc được | `["tuNgay"]` |
-| `passkeySteps` | Mã các bước duyệt đòi xác nhận bằng passkey, mảng JSON. Trình soạn quy trình tự ghi khi bật ô "Yêu cầu xác nhận bằng vân tay / Face ID (passkey)" | `["duyet_truong_phong"]` |
+| `passkeySteps` | Mã các bước duyệt đòi xác nhận bằng passkey, mảng JSON. Trình soạn quy trình tự ghi khi bật ô "Xác nhận bằng vân tay hoặc khuôn mặt" | `["duyet_truong_phong"]` |
 
 Độ dài của `moTa` và `phongBan` tính theo ký tự (chữ có dấu tính là một ký tự), không theo byte. `<ten>` chỉ gồm chữ thường `a-z`. Tra cứu sau dùng được cột của tra cứu trước (`lookup_2_dm` dùng `cb_don_vi`). Không có dòng nào khớp thì `<ten>_found = false` và mọi cột nhận giá trị mặc định (`''`, `0`, `false`).
 
@@ -121,7 +121,7 @@ Quy ước mà BFF và giao diện dựa vào:
 
 | Quy ước | Ý nghĩa |
 |---|---|
-| `userTask` có trường `decision` (`duyet`, `tu-choi`, `bo-sung`) | Bước duyệt: ghi người duyệt, nhóm duyệt, vết duyệt; "Duyệt N hồ sơ hợp lệ" chỉ áp dụng cho bước này |
+| `userTask` có trường `decision` (`duyet`, `tu-choi`, `bo-sung`) | Bước duyệt: ghi người duyệt, nhóm duyệt, vết duyệt; **Duyệt nhiều hồ sơ** chỉ áp dụng cho bước này |
 | Trường `comment`, `exceptionNote` | Ý kiến; vì sao vẫn duyệt (bắt buộc khi quy tắc điều kiện không đạt mà vẫn duyệt) |
 | `userTask` có `flowable:assignee="${initiator}"` | Bước bổ sung của người gửi (khi người duyệt chọn `bo-sung`) |
 | `candidateGroups` | Danh sách nhóm cố định (`ban-giam-doc`) hoặc đúng một biến tra cứu (`${cb_nhom_truong_don_vi}`) |
@@ -171,7 +171,7 @@ Quy tắc:
 
 ### Bước duyệt cần xác nhận bằng passkey
 
-Ở khối duyệt, chọn ô **Yêu cầu xác nhận bằng vân tay / Face ID (passkey)**; trình soạn quy trình ghi mã bước vào `passkeySteps`. Điều kiện:
+Ở bước duyệt, chọn ô **Xác nhận bằng vân tay hoặc khuôn mặt**; trình soạn quy trình ghi mã bước vào `passkeySteps`. Điều kiện:
 
 1. Cài đặt Keycloak đã chạy `scripts/setup-passkey.sh` (do `up.sh` tự chạy; xem [CONFIGURATION.md](CONFIGURATION.md#xác-thực-bằng-passkey-vân-tay--face-id)).
 2. Mỗi người duyệt đăng ký passkey một lần ở mục **Tài khoản và mật khẩu** trong menu tài khoản, trên thiết bị họ dùng để duyệt. Vân tay hay khuôn mặt không rời khỏi thiết bị; hệ thống chỉ nhận một chữ ký của thiết bị trả lời thách thức.

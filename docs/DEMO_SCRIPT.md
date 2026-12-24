@@ -146,7 +146,7 @@ Các con số dưới đây tính tại ngày 01/11/2026; ngày hết ngân sác
    - đã dùng 92% ngân sách năm, hết trước cuối năm;
    - số điện thoại của nhà cung cấp (…456) trùng nhân viên Trần Thị Thu (Phòng Kinh doanh), hiện là "cần kiểm tra, chưa phải kết luận";
    - khoản gia hạn hằng năm tăng khoảng 20%.
-4. **Cho xem căn cứ.** Bấm **Căn cứ** ở dòng trùng số điện thoại: các mục liên quan hiện ra. Bấm nhà cung cấp: một nhà cung cấp, "hợp nhất từ 2 hồ sơ" của Mua hàng và Kế toán.
+4. **Cho xem căn cứ.** Bấm **Căn cứ** ở dòng trùng số điện thoại: các mục liên quan hiện ra. Bấm nhà cung cấp: một nhà cung cấp, ghép từ hồ sơ của Mua hàng và Kế toán.
 5. **Việc cần làm.** Bấm **Duyệt nhiều hồ sơ**: đề nghị này không có trong danh sách.
 6. **Người gửi.** `nv.mkt` không thấy những điểm này.
 
