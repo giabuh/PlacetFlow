@@ -38,6 +38,7 @@ import { reviewOf } from './review-points.ts'
 import SendNotice from './SendNotice.vue'
 import { givenValues } from './step-answers.ts'
 import StepNotes from './StepNotes.vue'
+import UnitRegisters from './UnitRegisters.vue'
 import { caseTitleOf, type TaskDetailView } from './task-view.ts'
 import { useCaseData } from './use-case-data.ts'
 import { useStepAnswers } from './use-step-answers.ts'
@@ -231,6 +232,8 @@ const question = computed(() => (isSupplement.value && !props.inRequest && props
         <ReviewPoints v-else-if="!isSupplement" :class="isStaff && 'order-last'" :review="review" :loading="impactLoading" :error="impactError" />
 
         <CaseFacts v-if="hasFacts" :class="formFirst && 'order-last'" :task="task.id" :title="task.page?.context || (isStaff ? `Nội dung ${noun}` : `Nội dung ${t('deNghi')}`)" :details="task.details ?? []" :empty="task.empty" :changes="task.changes" :staff-data="task.staffData" :layout="task.page?.layout" :call-api="props.callApi" />
+
+        <UnitRegisters v-if="isReview && !confirmation && !task.ownRequest" :task="task.id" :call-api="props.callApi" />
 
         <UiPanel v-if="pageForm.length" :data-palette="task.page?.layout?.palette" :title="isSupplement ? 'Nội dung cần bổ sung' : task.page?.heading || 'Bạn cần điền'">
           <div class="flex flex-col gap-4">

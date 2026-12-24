@@ -100,8 +100,8 @@ BEGIN
 END $$;
 RESET ROLE;
 DO $$ BEGIN
-  ASSERT NOT has_function_privilege('app_user','api.register_care(uuid,text,int,text,jsonb)','EXECUTE') AND NOT has_function_privilege('anon','api.register_checked(uuid,uuid,date,date,text,text[])','EXECUTE')
-    AND NOT has_function_privilege('app_user','api.register_notices(text[],text,uuid)','EXECUTE') AND NOT has_function_privilege('app_user','api.register_changes(uuid,text,uuid)','EXECUTE');
+  ASSERT NOT has_function_privilege('app_user','api.register_care(uuid,text,int,text,jsonb)','EXECUTE') AND NOT has_function_privilege('anon','api.register_checked(uuid,uuid,date,date,text,text[],text)','EXECUTE')
+    AND NOT has_function_privilege('app_user','api.register_notices(text[],text,uuid,text)','EXECUTE') AND NOT has_function_privilege('app_user','api.register_changes(uuid,text,uuid)','EXECUTE');
   ASSERT NOT has_table_privilege('app_service','api.register_row','UPDATE,DELETE') AND NOT has_table_privilege('app_service','api.register_change','SELECT');
 END $$;
 ROLLBACK;

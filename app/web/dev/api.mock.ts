@@ -13,7 +13,7 @@ import { defaultPage } from '../../server/studio/enrollment/manifest.ts'
 import { isDestination } from '../../server/studio/presentation.ts'
 import { studioKey } from '../../server/studio/workspace.ts'
 import { inUse, studioMock, receptionMock } from './studio.mock.ts'
-import { registerMock } from './registers.mock.ts'
+import { registerMock, unitRegistersMock } from './registers.mock.ts'
 import { ACCOUNTS, GROUPS, needReason, withdrawnTooLate, workspacesMock } from './workspaces.mock.ts'
 import { figuresMock } from './figures.mock.ts'
 import { purchaseMock } from './purchase.mock.ts'
@@ -204,6 +204,8 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (params.get('fail') === path.split('?')[0]) throw new Error('Lỗi thử nghiệm')
   const [route, query = ''] = path.split('?')
   const get = method === 'GET'
+  const beside = /^\/tasks\/([^/]+)\/registers$/.exec(route)?.[1]
+  if (beside) return unitRegistersMock((await answer('/tasks/' + beside) as { initiator?: string }).initiator, user.preferred_username, user.realm_access.roles)
   if (purchases.owns(route, body, query)) return purchases.respond(route, body, query)
   if (workspaces.owns(route, body)) return workspaces.respond(route, get, body, query)
   if (route === '/registers' || route.startsWith('/registers/')) return registerMock(route, get, body, user.preferred_username, user.realm_access.roles, query)
