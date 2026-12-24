@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Table of loaded rows with optional search and paging. Below 760px each row becomes a stacked block:
+<!-- Table of loaded rows with optional search and paging. Below 760px each row is drawn as a stacked block instead (never both, so an id in a cell stays one of its kind):
      the `primary` column on top, other columns as "label: value", the `actions` column last.
      `v-model:query` (optional) shares the search text, so a parent can apply filterRows with the same `search` and know the
      rows shown; the `toolbar` slot puts the parent's filters in the same bar as the search; the `empty` slot replaces the
@@ -29,6 +29,12 @@ function press(event: MouseEvent, row: T) {
   if (!props.openable || (event.target as HTMLElement).closest('a, button, input, label') || globalThis.getSelection?.()?.toString()) return
   emit('open', row)
 }
+
+const media = globalThis.matchMedia?.('(min-width: 760px)')
+const wide = ref(media?.matches ?? true)
+const widen = () => { wide.value = media!.matches }
+media?.addEventListener('change', widen)
+onBeforeUnmount(() => media?.removeEventListener('change', widen))
 
 const query = defineModel('query', { type: String, default: '' })
 const page = defineModel('page', { type: Number, default: 1 })
@@ -76,7 +82,7 @@ onBeforeUnmount(() => observer?.disconnect())
 
     <slot v-if="view.total && $slots.list" name="list" :rows="view.rows" />
     <template v-else-if="view.total">
-      <div class="relative hidden md:block">
+      <div v-if="wide" class="relative">
         <div ref="scroller" class="relative overflow-x-auto" @scroll.passive="measure">
           <table class="w-full border-collapse">
             <thead>
@@ -101,7 +107,7 @@ onBeforeUnmount(() => observer?.disconnect())
         <div v-if="more" class="pointer-events-none absolute inset-y-0 right-0 w-8 bg-linear-to-l from-smoke to-transparent" aria-hidden="true"></div>
       </div>
 
-      <ul class="md:hidden">
+      <ul v-else>
         <li v-for="row in view.rows" :key="keyOf(row)" class="flex flex-col gap-2 border-b border-ash px-4 py-3 text-small wrap-anywhere" :class="openable && 'cursor-pointer'" @click="press($event, row)">
           <template v-for="c in stacked" :key="c.key">
             <div v-if="c.primary" class="min-w-0"><slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot></div>
