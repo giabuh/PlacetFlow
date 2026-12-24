@@ -80,7 +80,16 @@ test('with no news the search field takes the click, not the empty place of the 
   assert.match(await renderSfc('layout/Topbar.vue', { busy: '' }), /<div(?=[^>]*aria-live="polite")(?=[^>]*pointer-events-none)/)
 })
 
-test('managing folds away beside applications, stays as it was left, and never hides the open page', async (t) => {
+test('the entries of the menu come all at once, when it is known which there are', async () => {
+  const groups = [{ id: 'work', label: 'Làm việc', items: [{ id: 'home', title: 'Trang chính', icon: 'house', href: '#/' }] }]
+  const page = await mountSfc('layout/Sidebar.vue', { groups, user: { name: 'A' }, canCreate: true, ready: false })
+  assert.doesNotMatch(page.text, /Trang chính|Tạo đề nghị/)
+  await page.give({ ready: true })
+  assert.match(page.text, /Tạo đề nghị[\s\S]*Trang chính/)
+  page.unmount()
+})
+
+test('managing folds away when asked, stays as it was left, and never hides the open page', async (t) => {
   const kept: Record<string, string> = {}, before = globalThis.localStorage
   globalThis.localStorage = { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => { kept[k] = v } } as unknown as Storage
   t.after(() => { globalThis.localStorage = before })
@@ -88,17 +97,14 @@ test('managing folds away beside applications, stays as it was left, and never h
   const manage = { id: 'manage', label: 'Quản lý', items: [item('overview', 'Tổng quan'), item('admin', 'Quản lý quy trình')] }
   const apps = { id: 'apps', label: 'Ứng dụng', items: [item('app:kho', 'Nhập kho')] }
   const mount = (props: object) => mountSfc('layout/Sidebar.vue', { groups: [manage], user: { name: 'A' }, ...props })
-  const plain = await mount({})
-  assert.match(plain.text, /Tổng quan/, 'with little else there is nothing to fold')
-  plain.unmount()
   const busy = await mount({ groups: [apps, manage], current: 'admin' })
+  assert.match(busy.text, /Tổng quan/, 'nothing is hidden from somebody new')
+  await busy.click('nav-fold-manage')
   assert.doesNotMatch(busy.text, /Tổng quan/)
   assert.match(busy.text, /Quản lý quy trình/)
-  await busy.click('nav-fold-manage')
-  assert.match(busy.text, /Tổng quan/)
   busy.unmount()
   const again = await mount({ groups: [apps, manage] })
-  assert.match(again.text, /Tổng quan/)
+  assert.doesNotMatch(again.text, /Tổng quan/)
   again.unmount()
 })
 

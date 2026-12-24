@@ -31,7 +31,7 @@ const props = defineProps({
   unit: String,
   canCreate: Boolean,
   links: Array as PropType<AccountLink[]>,
-  ready: Boolean, // the applications are known
+  ready: { type: Boolean, default: true }, // what the menu holds is known
   daily: { type: Array as PropType<NavItem[]>, default: () => [] }, // the bar at the bottom of a phone
   assistant: { type: Boolean, default: undefined }, // open; on a wide screen its column takes room beside the page
   unread: Boolean,
@@ -63,7 +63,7 @@ let wide: MediaQueryList | null = null
 function openDrawer(event?: Event) {
   opener = event?.currentTarget as HTMLElement | null ?? null
   drawer.value = true
-  nextTick(() => sidebar.value?.$el.querySelector('nav a')?.focus())
+  nextTick(() => sidebar.value?.$el.querySelector('nav a, a')?.focus())
 }
 function closeDrawer() {
   if (!drawer.value) return

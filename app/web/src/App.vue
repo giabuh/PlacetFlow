@@ -231,6 +231,7 @@ provide(ROUTE, route)
 // Applications of the earlier Studio this person may start. Their screen exists only when there is one, or to explain a link
 // that no longer opens.
 const studioCount = ref(0)
+const studioKnown = ref(false)
 const reception = computed(() => studioCount.value > 0 || !!route.value.query.ghiDanh)
 // Asked again on the way to a page that shows them: one may have been published since.
 watch([reloads, () => ['tasks', 'catalog'].includes(route.value.name)], async (_, __, cleanup) => {
@@ -238,6 +239,7 @@ watch([reloads, () => ['tasks', 'catalog'].includes(route.value.name)], async (_
   cleanup(() => { current = false })
   const forms = await api<unknown[]>('/studio').catch(() => [])
   if (current && Array.isArray(forms)) studioCount.value = forms.length
+  studioKnown.value = true
 }, { immediate: true })
 // The route changes at once (not on the later hashchange), so a screen that navigates at the end of a run is gone
 // before the busy lock lifts.
@@ -338,6 +340,7 @@ function showNews() {
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
 const uploads = ref(false) // the person may put files of a unit in (DuLieuPhong.vue asks)
 const hasRegisters = ref(roles.includes('quan-tri-quy-trinh'))
+const registersKnown = ref(hasRegisters.value)
 const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value, reviewer: reviewer.value, mcp: portal.value.some((a) => a.id === 'mcp'), taskCount: forMe(tasks.news ?? tasks.value).length + dues.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat, thietBi: devices.value }))
 // Pages the user may not open lead to Trang chính, which says so;
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.ts shown).
@@ -449,6 +452,12 @@ function openFound(to: { name: string; params: Record<string, string>; query: Re
 }
 const current = computed(() => itemOf(route.value))
 const user = { name: personName(me), username: me.preferred_username }
+// Everything that decides which entries the menu has. Shown before that, they would jump under the pointer; a list that never answers
+// does not keep the menu away for ever.
+const menuLists = [processes, insightProcesses, lienThong, issuing, hangCho, apps, ...leads ? [devices] : []]
+const menuReady = ref(false)
+watch(() => registersKnown.value && studioKnown.value && roleCatalog.value !== null && menuLists.every((l) => l.loaded || l.failed), (known) => { if (known) menuReady.value = true }, { immediate: true })
+let menuLate: ReturnType<typeof setTimeout> | undefined
 const unit = computed(() => roleLabel(roles, roleCatalog.value))
 // A click on the item already lit does nothing: "Việc cần làm" with a task open keeps the task and what was typed into it.
 // An application's own item leads back to its first page, and the canvas to the list it was opened from (its draft is kept).
@@ -464,11 +473,13 @@ onMounted(() => {
   addEventListener('keydown', onSearchKey)
   refresh()
   stopWatching = whileSeen(quietly)
-  if (!hasRegisters.value) api<unknown[]>('/registers').then(list => { hasRegisters.value = list.length > 0 }, () => {})
+  if (!hasRegisters.value) api<unknown[]>('/registers').then(list => { hasRegisters.value = list.length > 0 }, () => {}).then(() => { registersKnown.value = true })
+  menuLate = setTimeout(() => { menuReady.value = true }, 8000)
   loadRoles()
 })
 onBeforeUnmount(() => {
   stopWatching()
+  clearTimeout(menuLate)
   removeEventListener('hashchange', onHash)
   removeEventListener('keydown', onSearchKey)
 })
@@ -478,7 +489,7 @@ onBeforeUnmount(() => {
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
   <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :own-header="inApp || route.name.startsWith('register') || ['napTep', 'mucToChuc', 'users', 'units', 'roles', 'system', 'plugins'].includes(route.name)" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
-    :busy="busy" :user="user" :unit="unit" :can-create="canCreate(navCtx)" :links="links" :daily="dailyBar(navCtx)" :ready="apps.loaded || !!apps.failed" :assistant="hasAssistant ? assistantOpen : undefined" :unread="assistantUnread" :error="error"
+    :busy="busy" :user="user" :unit="unit" :can-create="canCreate(navCtx)" :links="links" :daily="menuReady ? dailyBar(navCtx) : []" :ready="menuReady" :assistant="hasAssistant ? assistantOpen : undefined" :unread="assistantUnread" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @assistant="assistantOpen = !assistantOpen" @logout="logout">
     <template v-if="['home', 'mine'].includes(route.name) && canCreate(navCtx)" #page-actions><UiButton id="create" variant="primary" icon="plus" :href="routeOf('catalog')">Tạo {{ t('deNghi') }}</UiButton></template>
     <template v-else-if="route.name === 'lienThong' && uploads" #page-actions><UiButton id="tai-tep" variant="primary" icon="upload" :href="routeOf('napTep')">Tải tệp lên</UiButton></template>

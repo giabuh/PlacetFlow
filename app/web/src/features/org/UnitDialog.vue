@@ -78,7 +78,7 @@ function save() {
   <UiDialog open :title="unit ? `Sửa ${unit.ten}` : `Thêm ${t('donVi')}`" :confirm-label="unit ? 'Lưu' : `Thêm ${t('donVi')}`" :busy="!!busy" @close="emit('close')" @confirm="save">
     <div class="flex flex-col gap-4">
       <UiAlert v-if="formError" tone="error">{{ formError }}</UiAlert>
-      <UiAlert v-if="leaving && !locked" tone="info">Chọn người duyệt thay {{ nameOf(leaving) }}. Lưu xong, bạn trở lại để khóa tài khoản này.</UiAlert>
+      <UiAlert v-if="leaving && !locked" tone="info">Chọn {{ t('nguoiDuyet') }} thay {{ nameOf(leaving) }}. Lưu xong, bạn trở lại để khóa tài khoản này.</UiAlert>
       <UiField id="unit-name" v-slot="{ attrs }" :label="`Tên ${t('donVi')}`" required :error="wrong.ten">
         <input id="unit-name" v-bind="attrs" v-model="form.ten" :class="input" maxlength="100" autocomplete="off" :data-autofocus="start !== 'approvers' ? '' : undefined" />
       </UiField>

@@ -62,7 +62,7 @@ export const pages = (): Record<PageKey, PageMeta> => ({
   settings: { title: 'Tổ chức', desc: 'Tên, số điện thoại và cách gọi dùng trên mọi trang và giấy tờ.', alias: 'Cài đặt, Từ ngữ', words: 'Tên công ty, tên tổ chức, tên trường, đổi tên, quốc hiệu' },
   setup: { title: 'Thiết lập từ tệp', desc: `Tạo ${t('donVi')}, tài khoản nhân viên và định mức cùng lúc từ bảng Excel.`, alias: 'Cài gói ngành' },
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo, sửa và theo dõi tình trạng các ${t('quyTrinh')}.` },
-  users: { title: `Người và ${t('donVi')}`, desc: `Ai làm ở ${t('donVi')} nào, giữ vai trò gì, và ai duyệt cho ${t('donVi')} đó.`, alias: `Người dùng, ${T('donVi')}`, words: 'Tài khoản, nhân viên, mật khẩu, phòng ban' },
+  users: { title: `Người và ${t('donVi')}`, desc: `Ai làm ở ${t('donVi')} nào, giữ vai trò gì, và ai duyệt cho ${t('donVi')} đó.`, alias: `Người dùng, ${T('donVi')}`, words: `Tài khoản, nhân viên, mật khẩu, ${t('phongBan')}` },
   account: { title: 'Tài khoản và mật khẩu', desc: '', alias: 'Xác nhận bằng vân tay hoặc khuôn mặt, Passkey' },
   plugins: { title: 'Tiện ích mở rộng', desc: `Dịch vụ làm thêm một bước trong ${t('quyTrinh')}, như kiểm tra mã số thuế.`, alias: 'Plugin' },
   roles: { title: 'Vai trò', desc: `Vai trò quyết định một người thấy trang nào và duyệt ${t('hoSo')} nào.` },
