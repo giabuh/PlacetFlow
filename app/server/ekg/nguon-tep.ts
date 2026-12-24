@@ -2,7 +2,7 @@
 // Uploaded CSV files as sources (Liên thông mức 1 "Tải tệp"): what an upload would change and what refuses it. Pure: rows
 // in, counts and sentences out. A row is an array of text in the file's column order.
 import { parseConcept, normalize, CONCEPT_LABEL } from './concepts.ts'
-import type { ColumnDiff, CsvColumn, RowDiff, SourceRegistrationCheck } from './types.ts'
+import type { CellDiff, ColumnDiff, CsvColumn, RowDiff, SourceRegistrationCheck } from './types.ts'
 
 const clean = (v: unknown): string => String(v ?? '').trim()
 // A Vietnamese tax code: 10 digits, or 13 for a branch (0101234567-001).
@@ -31,6 +31,16 @@ export function khacBiet(oldRows: unknown[][], newRows: unknown[][], key = -1): 
     else if (before.get(k) !== v) sua++
   }
   return { them, bot: [...before.keys()].filter((k) => !after.has(k)).length, sua }
+}
+
+// The cells that differ in the rows both versions have, at most `max`: "Sửa 1 dòng" says nothing without which one.
+export function oDoi(columns: Array<Pick<CsvColumn, 'label'>>, oldRows: unknown[][], newRows: unknown[][], key: number, max = 5): CellDiff[] {
+  if (key < 0) return []
+  const before = new Map(oldRows.map((r) => [clean(r[key]), r]))
+  return newRows.flatMap((r) => {
+    const old = before.get(clean(r[key]))
+    return old ? columns.flatMap((c, i) => (clean(old[i]) === clean(r[i]) ? [] : [{ dong: clean(r[key]), cot: c.label, cu: clean(old[i]), moi: clean(r[i]) }])) : []
+  }).slice(0, max)
 }
 
 export const cotDoi = (oldNames: string[], newNames: string[]): ColumnDiff => ({

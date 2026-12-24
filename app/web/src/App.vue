@@ -59,6 +59,7 @@ const Plugins = loadPage(() => import('./features/system/Plugins.vue'))
 const Settings = loadPage(() => import('./features/org/Settings.vue'))
 const DuLieuPhong = loadPage(() => import('./features/ekg/DuLieuPhong.vue'))
 const NapTep = loadPage(() => import('./features/ekg/NapTep.vue'))
+const XemDuLieu = loadPage(() => import('./features/ekg/XemDuLieu.vue'))
 const CauHinhDuLieu = loadPage(() => import('./features/ekg/CauHinhDuLieu.vue'))
 const PackInstall = loadPage(() => import('./features/org/PackInstall.vue'))
 const BaiHoc = loadPage(() => import('./features/bai-hoc/BaiHoc.vue'))
@@ -343,7 +344,7 @@ const allowed = computed(() => {
   if (['canvas', 'canvasOpen'].includes(route.value.name)) return roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'operations') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || !insightProcesses.loaded || insightProcesses.value.length > 0
   if (route.value.name === 'insights') return roles.includes('quan-tri-quy-trinh') || !insightProcesses.loaded || insightProcesses.value.length > 0
-  if (['lienThong', 'napTep'].includes(route.value.name)) return !lienThong.loaded || lienThong.value.xem
+  if (['lienThong', 'napTep', 'xemDuLieu'].includes(route.value.name)) return !lienThong.loaded || lienThong.value.xem
   // shortcut: an internal called step shows the page only while a task waits; list declared groups for internal processes too when one needs an always-on counter.
   if (route.value.name === 'hangCho') return !hangCho.loaded || coHang(hangCho.value)
   if (['banSao', 'mucToChuc', 'xemTep', 'trinhDien', 'quyChe'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
@@ -472,7 +473,7 @@ onBeforeUnmount(() => {
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
-  <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :own-header="inApp || route.name.startsWith('register') || ['napTep', 'mucToChuc', 'users', 'units', 'roles', 'system', 'plugins'].includes(route.name)" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
+  <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :own-header="inApp || route.name.startsWith('register') || ['napTep', 'xemDuLieu', 'mucToChuc', 'users', 'units', 'roles', 'system', 'plugins'].includes(route.name)" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
     :busy="busy" :user="user" :unit="unit" :can-create="canCreate(navCtx)" :links="links" :daily="dailyBar(navCtx)" :ready="apps.loaded || !!apps.failed" :assistant="hasAssistant ? assistantOpen : undefined" :unread="assistantUnread" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @assistant="assistantOpen = !assistantOpen" @logout="logout">
     <template v-if="['home', 'mine'].includes(route.name) && canCreate(navCtx)" #page-actions><UiButton id="create" variant="primary" icon="plus" :href="routeOf('catalog')">Tạo {{ t('deNghi') }}</UiButton></template>
@@ -507,9 +508,10 @@ onBeforeUnmount(() => {
     <TaskPage v-if="route.name === 'task'" :id="taskId" v-model:task="task" :title="taskRow?.title" :next="hrefOf(nextTask)" :busy="busy" @back="toInbox" @done="onCompleted" @request="toRequest" />
     <Documents v-if="route.name === 'docs'" :busy="busy" />
     <Operations v-if="route.name === 'operations' && allowed" :apps="apps.value" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
-    <ListProblem v-if="['lienThong', 'napTep'].includes(route.name) && !lienThong.loaded && lienThong.failed" what="trang này" :failed="lienThong.failed" :busy="busy" />
+    <ListProblem v-if="['lienThong', 'napTep', 'xemDuLieu'].includes(route.name) && !lienThong.loaded && lienThong.failed" what="trang này" :failed="lienThong.failed" :busy="busy" />
     <DuLieuPhong v-if="route.name === 'lienThong' && lienThong.loaded && allowed" :quan-tri="lienThong.value.quanTri" :ban-do="lienThong.value.banDo !== false" @uploads="uploads = $event" />
     <NapTep v-if="route.name === 'napTep' && lienThong.loaded && allowed" :key="route.query.nguon" :nguon="route.query.nguon" />
+    <XemDuLieu v-if="route.name === 'xemDuLieu' && lienThong.loaded && allowed" :key="route.params.slug" :slug="route.params.slug" />
     <CauHinhDuLieu v-if="route.name === 'cauHinhDuLieu' && allowed" :busy="busy" />
     <Account v-if="route.name === 'account'" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />

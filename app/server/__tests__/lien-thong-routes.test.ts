@@ -500,3 +500,46 @@ test('the source list carries the data dictionary, or null when the process list
   assert.equal(noBudget.tuDien.nganSach, null)
   assert.ok(Array.isArray(noBudget.tuDien.khaiNiem))
 })
+
+test('the rows of a file are for the head of its unit and for whoever sent the version in use, nobody else', async (t) => {
+  const file = { slug: 'qua', ten: 'Quà tặng', phong_ban: 'Kho vận', don_vi: 'kho', phu_trach: 'nv.kho', doc_luc: '2026-11-10T03:00:00Z', so_dong: 1 }
+  const versions = [{ slug: 'qua', so: 1, tai_boi: 'tp.kho.cu' }]
+  const extra = (path: string) => {
+    if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep&select=slug,ten')) return [file]
+    if (path.startsWith('/data/nguon_ngoai_ban?')) return versions
+    if (path.startsWith('/data/ekg_nguon?view=like.ngoai_')) return [{ view: 'ngoai_qua', trang_thai: 'hoat-dong' }]
+    if (path.startsWith('/data/ekg_nguon?view=eq.ngoai_qua')) return [{ thuc_the: 'Asset', ['kh' + 'oa']: 'ma', khai_niem: { ten: 'Asset.name' } }]
+    if (path.startsWith('/data/nguon_du_lieu?view=')) return [{ view: 'ngoai_qua', cot: { so_luong: col('Số lượng', 3), ma: col('Mã', 1), ten: col('Tên', 2) } }]
+    if (path === '/data/ngoai_qua?limit=5000') return [{ ma: 'Q1', ten: 'Bình', so_luong: '1.250' }]
+    if (path.startsWith('/data/ns_can_bo?')) return path.includes('ma_cb=eq.') ? [{ ho_ten: 'Trần Quốc Bảo' }] : []
+    if (path.startsWith('/workflow/repository/process-definitions')) return { data: [], total: 0 }
+    return undefined
+  }
+  const { state, call } = await fixture(t, { extra, user: { username: 'tp.kho', roles: ['nhan-vien', 'tp-kho'] } })
+  const url = '/api/lien-thong/tep/qua/du-lieu'
+  const res = await call(url, undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual([res.json().columns.map((c: { label: string }) => c.label), res.json().rows, res.json().nguoiTai, res.json().quyTrinh], [['Mã', 'Tên', 'Số lượng'], [['Q1', 'Bình', '1.250']], 'Trần Quốc Bảo', []])
+  const list = async () => (await call('/api/lien-thong/cua-toi', undefined, 'GET')).json().nguon.map((n: { xemDuoc: boolean }) => n.xemDuoc)
+  assert.deepEqual(await list(), [true])
+  // Named to send the next version: not shown what somebody else sent, until it is their own.
+  state.user = { username: 'nv.kho', roles: ['nhan-vien'] }
+  assert.deepEqual([(await call(url, undefined, 'GET')).statusCode, await list()], [403, [false]])
+  assert.equal(state.paths.filter((p) => p.path.startsWith('/data/ngoai_qua')).length, 1, 'refused before the rows are read')
+  versions.unshift({ slug: 'qua', so: 2, tai_boi: 'nv.kho' })
+  assert.deepEqual([(await call(url, undefined, 'GET')).statusCode, await list()], [200, [true]])
+  // The system administrator registers and replaces files, and still reads no value; another head and the board do not even have it.
+  state.user = ADMIN
+  assert.deepEqual([(await call(url, undefined, 'GET')).statusCode, await list()], [403, [false]])
+  for (const roles of [['tp-mh'], ['ban-giam-doc'], ['quan-tri-quy-trinh']]) {
+    state.user = { username: 'ai', roles }
+    assert.equal((await call(url, undefined, 'GET')).statusCode, 403, roles[0])
+  }
+  // The old value of a changed cell is told to the same people only.
+  const csv = 'Mã,Tên,Số lượng\nQ1,Bình,1.205\n'
+  state.user = { username: 'tp.kho', roles: ['tp-kho'] }
+  assert.deepEqual((await call('/api/lien-thong/tep/xem-truoc', { slug: 'qua', csv })).json().doi, [{ dong: 'Q1', cot: 'Số lượng', cu: '1.250', moi: '1.205' }])
+  versions.shift()
+  state.user = { username: 'nv.kho', roles: ['nhan-vien'] }
+  assert.equal((await call('/api/lien-thong/tep/xem-truoc', { slug: 'qua', csv })).json().doi, undefined)
+})

@@ -3,8 +3,8 @@
 // from the list. Reading and refusing use the server's own pure rules; what a column means is guessed by its name, as the server does
 // without a model.
 import { CONCEPTS, CONCEPT_LABEL, KIND_LABEL } from '../../server/ekg/concepts.ts'
-import { khacBiet, kiemTep } from '../../server/ekg/nguon-tep.ts'
-import type { LienThongCuaToiResponse, TepGoiYResponse, TepPreviewResponse, TepUploadResponse } from '../../server/ekg/types.ts'
+import { khacBiet, kiemTep, oDoi } from '../../server/ekg/nguon-tep.ts'
+import type { LienThongCuaToiResponse, TepDuLieuResponse, TepGoiYResponse, TepPreviewResponse, TepUploadResponse } from '../../server/ekg/types.ts'
 import { apiError } from '../src/core/api-error.ts'
 import { plain } from '../src/ui/table.ts'
 import * as F from './fixtures.ts'
@@ -20,15 +20,19 @@ const version = (slug: string, so: number, days: number, o: Partial<Version>): V
 const file = (o: Partial<Kept> & Pick<Kept, 'slug' | 'ten' | 'donVi' | 'phongBan' | 'columns' | 'rows' | 'dangKy'>): Kept => ({ view: `ngoai_${o.slug}`, phuTrach: null, docLuc: at(3), soDong: o.rows.length, laTruong: true, entry: null,
   banGanDay: [version(o.slug, 2, 3, { so_dong: 40, them: 2, sua: 1 }), version(o.slug, 1, 40, { so_dong: 38, them: 38 })], ...o } as Kept)
 const files: Kept[] = [
-  file({ slug: 'van_phong_pham', ten: 'Văn phòng phẩm', donVi: 'hcth', phongBan: 'Phòng Hành chính - Tổng hợp', dangKy: 'hoat-dong', soDong: 40, columns: cot({ ma_ncc: 'Mã nhà cung cấp', so_tk: 'Số tài khoản' }), rows: [['NCC-07', '190355550770']],
+  file({ slug: 'van_phong_pham', ten: 'Văn phòng phẩm', donVi: 'hcth', phongBan: 'Phòng Hành chính - Tổng hợp', dangKy: 'hoat-dong', soDong: 40, columns: cot({ ma_ncc: 'Mã nhà cung cấp', so_tk: 'Số tài khoản' }), rows: Array.from({ length: 40 }, (_, i) => [`NCC-${String(i + 7).padStart(2, '0')}`, String(190355550770 + i * 137)]),
     entry: { thuc_the: 'Vendor', [KEY]: 'ma_ncc', khai_niem: { so_tk: 'Vendor.bankAccount' } } }),
   file({ slug: 'phong_hop', ten: 'Danh sách phòng họp', donVi: 'hcth', phongBan: 'Phòng Hành chính - Tổng hợp', dangKy: 'chua-dang-ky', docLuc: at(45), columns: cot({ ma: 'Mã phòng', ten: 'Tên phòng' }), rows: [['P1', 'Phòng họp 1'], ['P2', 'Phòng họp 2']] }),
+  file({ slug: 'ton_kho', ten: 'Tồn kho văn phòng phẩm', donVi: 'hcth', phongBan: 'Phòng Hành chính - Tổng hợp', dangKy: 'hoat-dong', docLuc: at(1), columns: cot({ ma: 'Mã hàng', ten: 'Tên hàng', so_luong: 'Số lượng', don_vi_tinh: 'Đơn vị tính', ngay_kiem_ke: 'Ngày kiểm kê' }),
+    rows: [['VPP-01', 'Giấy A4 Double A 80gsm', '1.250', 'ram', '15/12/2026'], ['VPP-02', 'Mực in Canon 2900', '18', 'hộp', '15/12/2026'], ['VPP-03', 'Bút bi xanh, loại nét 0,5 dùng cho hồ sơ lưu trữ lâu năm', '640', 'cây', '10/12/2026'], ['VPP-04', 'Kẹp tài liệu', '', 'hộp', '']],
+    entry: { thuc_the: 'Asset', [KEY]: 'ma', khai_niem: { ten: 'Asset.name' } }, banGanDay: [version('ton_kho', 1, 1, { so_dong: 4, them: 4 })] }),
 ]
 const concepts = Object.fromEntries(Object.entries(CONCEPTS).map(([kind, list]) => [kind, { label: KIND_LABEL[kind]!, concepts: list.map((c) => ({ value: `${kind}.${c}`, label: CONCEPT_LABEL[c]! })) }]))
 const heads = (who: string) => (who === 'ht' ? F.BULLETIN_UNITS : F.BULLETIN_UNITS.filter((u) => F.USERS[who]!.realm_access.roles.includes(u.nhom_truong)))
 const own = (who: string) => files.filter((f) => heads(who).some((u) => u.ma_dv === f.donVi))
+const mayRead = (who: string, f: Pick<Kept, 'donVi' | 'banGanDay'>) => heads(who).some((u) => who !== 'ht' && u.ma_dv === f.donVi) || f.banGanDay[0]?.tai_boi === F.USERS[who]!.preferred_username
 export const cuaToi = (who: string, empty = false): LienThongCuaToiResponse => ({
-  nguon: empty ? [] : own(who).map(({ rows: _rows, entry: _entry, ...f }) => f),
+  nguon: empty ? [] : own(who).map(({ rows: _rows, entry: _entry, ...f }) => ({ ...f, xemDuoc: mayRead(who, f) })),
   donVi: heads(who).map((u) => ({ code: u.ma_dv, name: u.ten })),
   nhanSu: heads(who).flatMap((u) => [{ ma: `nv.${u.ma_dv}`, ten: 'Nguyễn Thị Phương Thảo', donVi: u.ma_dv }, { ma: `nv2.${u.ma_dv}`, ten: 'Trần Quốc Bảo', donVi: u.ma_dv }]),
   concepts,
@@ -64,7 +68,7 @@ export function dataRoute(who: string, route: string, method: string, body: Reco
   const mine = (slug: unknown) => { const f = own(who).find((x) => x.slug === slug); if (!f) throw apiError(403, { message: 'Bạn không phụ trách dữ liệu này' }); return f }
   if (route === '/lien-thong/tep/xem-truoc') {
     const { columns, rows } = read(body.csv), old = body.slug ? mine(body.slug) : null
-    return { columns, mau: rows.slice(0, 5), soDong: rows.length, khacBiet: old && khacBiet(old.rows, rows, 0), cotDoi: null, problems: old?.entry ? kiemTep({ columns, rows }, checkOf(old.entry)) : [] } satisfies TepPreviewResponse
+    return { columns, mau: rows.slice(0, 5), soDong: rows.length, khacBiet: old && khacBiet(old.rows, rows, 0), cotDoi: null, ...(old && mayRead(who, old) && { doi: oDoi(columns, old.rows, rows, 0) }), problems: old?.entry ? kiemTep({ columns, rows }, checkOf(old.entry)) : [] } satisfies TepPreviewResponse
   }
   if (route === '/lien-thong/tep/goi-y') { const { columns, rows } = read(body.csv), p = propose(columns, rows); return { ...p, don_vi: body.don_vi, problems: kiemTep({ columns, rows }, checkOf(p)) } as unknown as TepGoiYResponse }
   if (route === '/lien-thong/tep' && method === 'POST') {
@@ -83,6 +87,12 @@ export function dataRoute(who: string, route: string, method: string, body: Reco
     return { slug, view: `ngoai_${slug}`, rows: rows.length, so: 1, khacBiet: khac, dangKy } satisfies TepUploadResponse
   }
   if (/^\/lien-thong\/tep\/\w+\/phu-trach$/.test(route)) { const f = mine(route.split('/')[3]); f.phuTrach = String(body.username); return { slug: f.slug, phuTrach: f.phuTrach } }
+  if (/^\/lien-thong\/tep\/\w+\/du-lieu$/.test(route)) {
+    const f = mine(route.split('/')[3]), last = f.banGanDay[0]?.tai_boi
+    if (!mayRead(who, f)) throw apiError(403, { message: 'Chỉ trưởng phòng và người đã tải bản đang dùng xem được các dòng.' })
+    return { ten: f.ten, phongBan: f.phongBan, docLuc: f.docLuc, dangKy: f.dangKy, columns: f.columns, rows: f.rows, entry: f.entry as unknown as TepDuLieuResponse['entry'], laTruong: heads(who).some((u) => who !== 'ht' && u.ma_dv === f.donVi),
+      nguoiTai: last && last !== F.USERS[who]!.preferred_username ? 'Trần Quốc Bảo' : null, quyTrinh: f.slug === 'van_phong_pham' ? ['Đề nghị mua sắm'] : [] } satisfies TepDuLieuResponse
+  }
   if (/^\/lien-thong\/tep\/\w+\/mau$/.test(route)) return new Blob(['\uFEFF', mine(route.split('/')[3]).columns.map((c) => c.label).join(',')], { type: 'text/csv' })
   if (route === '/admin/lien-thong/goi-y') { const f = files.find((x) => x.view === body.view); return propose((f?.columns as Column[] | undefined) ?? cot({ ma: 'Mã', ten: 'Tên' }), f?.rows ?? []) }
   if (route === '/admin/lien-thong/nguon' && method === 'POST') { const f = files.find((x) => x.view === body.view); if (f) Object.assign(f, { dangKy: 'hoat-dong', entry: body }); return { id: 90, view: body.view, state: f ? 'hoat-dong' : 'cho-xac-nhan' } }

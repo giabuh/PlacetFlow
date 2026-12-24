@@ -5,7 +5,7 @@
 import { computed, inject, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import type { LienThongCuaToiResponse, LienThongPhieuResponse, PhieuSourceGroup } from '../../../../server/ekg/types.ts'
 import { api } from '../../core/api.ts'
-import { ago, dateTime, number } from '../../core/format.ts'
+import { dateTime, number } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
 import { NAVIGATE, RELOAD, ROUTE } from '../../core/run.ts'
 import { showTarget } from '../../core/target.ts'
@@ -25,7 +25,7 @@ import UiSelect from '../../ui/UiSelect.vue'
 import UiSheet from '../../ui/UiSheet.vue'
 import type { BanDoMapData } from './ban-do.ts'
 import SuaLech from './SuaLech.vue'
-import { age, changeText } from './tep.ts'
+import { age, changeText, readAgo } from './tep.ts'
 import { actorOf, differing, foundLine, HISTORY, tail, viecOf, type OpenItem, type Proposal, type Viec } from './viec.ts'
 
 type Mine = LienThongCuaToiResponse['nguon'][number]
@@ -81,12 +81,13 @@ const sources = computed(() => {
 type Source = (typeof sources.value)[number]
 const single = computed(() => new Set(sources.value.map((s) => s.unit)).size <= 1)
 const way = (s: Source) => (s.tep ? 'Tải tệp' : s.group?.muc === 'ghi' ? 'Tự cập nhật hai chiều' : 'Tự cập nhật')
-const metaOf = (s: Source) => [!single.value && s.unit, `${number(s.rows, 0)} dòng`, s.file?.docLuc ? `cập nhật ${ago(s.file.docLuc)}` : way(s)].filter(Boolean).join(' · ')
+const metaOf = (s: Source) => [!single.value && s.unit, `${number(s.rows, 0)} dòng`, s.file?.docLuc ? `cập nhật ${readAgo(s.file.docLuc)}` : way(s)].filter(Boolean).join(' · ')
 
 const sheet = ref<{ what: 'nguoi' | 'lich-su'; file: Mine } | null>(null)
+const seen = (s: Source) => (s.file?.xemDuoc ? routeOf('xemDuLieu', { slug: s.file.slug }) : undefined)
 const menuOf = (s: Source) => [
   ...s.file?.laTruong ? [{ id: 'nguoi', label: 'Người tải bản mới' }] : [],
-  ...s.file ? [{ id: 'mau', label: 'Tải tệp mẫu' }, { id: 'lich-su', label: 'Các lần đã tải' }] : [],
+  ...s.file ? [{ id: 'mau', label: 'Lấy tệp mẫu' }, { id: 'lich-su', label: 'Các lần đã tải' }] : [],
   ...s.group?.laChu ? [{ id: 'ap-ngay', label: s.group.apNgay ? `Hỏi lại với mỗi ${t('hoSo')} đã duyệt` : `Không cần hỏi lại với ${t('hoSo')} đã duyệt` }] : [],
 ]
 const sending = ref(false)
@@ -95,8 +96,7 @@ async function act(fn: () => Promise<unknown>, done?: string) {
   sending.value = true
   try { await fn(); if (done) toast({ title: done }) } catch (e) { toast({ title: (e as Error).message, tone: 'bad' }) } finally { sending.value = false }
 }
-function choose(s: Source, what: string) {
-  if (what === 'nguoi' || what === 'lich-su') { person.value = s.file!.phuTrach ?? ''; sheet.value = { what, file: s.file! }; return }
+function choose(s: Source, what: string) {  if (what === 'nguoi' || what === 'lich-su') { person.value = s.file!.phuTrach ?? ''; sheet.value = { what, file: s.file! }; return }
   if (what === 'mau') return act(async () => {
     const url = URL.createObjectURL(await api<Blob>(`/lien-thong/tep/${encodeURIComponent(s.file!.slug)}/mau`, { raw: true }))
     Object.assign(document.createElement('a'), { href: url, download: `${s.name}.csv` }).click()
@@ -161,13 +161,14 @@ if (reload) watch(reload, load)
     <UiPanel v-if="mine || map" id="nguon-du-lieu" flush title="Tệp và nguồn dữ liệu">
       <UiEmpty v-if="!sources.length" icon="table" title="Chưa có dữ liệu nào" :text="mine?.donVi.length ? `Tải tệp Excel của phòng lên để ${t('nguoiDuyet')} có số liệu khi xét ${t('hoSo')}.` : `Trưởng ${t('donVi')} tải tệp lên thì dữ liệu hiện ở đây.`" />
       <ul v-else class="divide-y divide-ash">
-        <UiRow v-for="s in sources" :id="s.file ? `nguon-${s.file.slug}` : undefined" :key="s.view" :title="s.name" :meta="metaOf(s)">
+        <UiRow v-for="s in sources" :id="s.file ? `nguon-${s.file.slug}` : undefined" :key="s.view" :title="s.name" :meta="metaOf(s)" :href="seen(s)">
           <template v-if="s.file && (s.file.dangKy !== 'hoat-dong' || age(s.file.docLuc).stale)" #status>
             <UiBadge v-if="s.file.dangKy === 'chua-dang-ky'" tone="wait">Chưa dùng được</UiBadge>
             <UiBadge v-else-if="s.file.dangKy !== 'hoat-dong'" tone="current">Chờ trưởng phòng xác nhận</UiBadge>
             <UiBadge v-else tone="wait">Đã cũ</UiBadge>
           </template>
           <template v-if="s.file || menuOf(s).length" #action>
+            <UiButton v-if="seen(s) && s.file?.dangKy !== 'chua-dang-ky'" :href="seen(s)" :aria-label="`Xem dữ liệu ${s.name}`">Xem</UiButton>
             <UiButton v-if="s.file?.dangKy === 'chua-dang-ky' && s.file.laTruong" :href="routeOf('napTep', {}, { nguon: s.file.slug })" :aria-label="`Làm nốt ${s.name}`">Làm nốt</UiButton>
             <UiButton v-else-if="s.file && s.file.dangKy !== 'chua-dang-ky'" :href="routeOf('napTep', {}, { nguon: s.file.slug })" :aria-label="`Tải bản mới của ${s.name}`">Tải bản mới</UiButton>
             <UiMenu v-if="menuOf(s).length" :label="`Thao tác khác với ${s.name}`" :items="menuOf(s)" :disabled="sending" @pick="(id) => choose(s, id)" />
@@ -198,7 +199,7 @@ if (reload) watch(reload, load)
     <SuaLech v-if="fixing" :id="fixing.id" :key="fixing.id" :what="fixing.what" :follow="fixing.follow" @close="fixing = null" @done="done" />
 
     <UiSheet :open="sheet?.what === 'nguoi'" title="Người tải bản mới" :description="sheet?.file.ten" :busy="sending" @close="sheet = null" @submit="person && savePerson()">
-      <UiField id="nguoi-tai" label="Giao cho" hint="Người này chỉ tải được bản mới của tệp này. Bạn vẫn tải được như trước.">
+      <UiField id="nguoi-tai" label="Giao cho" hint="Người này tải được bản mới của tệp này, và xem lại bản mình đã tải. Bạn vẫn tải và xem được như trước.">
         <UiSelect id="nguoi-tai" v-model="person" :options="staff" />
       </UiField>
       <p v-if="staff.length === 1" class="text-small text-fog">Chưa có ai trong danh sách nhân sự của phòng.</p>

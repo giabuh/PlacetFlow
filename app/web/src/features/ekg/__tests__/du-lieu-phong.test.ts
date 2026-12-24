@@ -55,6 +55,12 @@ test('an old file, one whose meaning is missing, and nobody\'s data', async () =
   assert.match(none.page.text, /Chưa có dữ liệu nào/)
 })
 
+test('the name of a data set opens its rows for whoever may read them, and stays a name for the others', async () => {
+  const link = (page: { find: (test: (p: Record<string, unknown>) => unknown) => unknown }) => page.find((p) => p.href === '#/lien-thong/tep/qua')
+  assert.ok(link((await mount({ '/lien-thong/cua-toi': MINE([file({ xemDuoc: true })]) })).page))
+  assert.equal(link((await mount()).page), null)
+})
+
 test('two values that differ stand in the row, and following the other department is one confirmed press', async () => {
   const { page, sent } = await mount({ '/lien-thong/ban-do': MAP([conflict()]), '/tasks/tk-3/lien-thong': PROPOSAL })
   assert.match(page.text, /Cần bạn xử lý \(1\)/)

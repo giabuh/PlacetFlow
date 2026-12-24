@@ -245,7 +245,7 @@ test('the unit word comes from the terms', async () => {
 })
 
 test('hub member pages: every old route lights its hub, opens through its tab and keeps its own description', () => {
-  const lit = { admin: 'admin', quyChe: 'admin', thayDoi: 'admin', operations: 'operations', insights: 'operations', baiHoc: 'operations', banSao: 'banSao', theoNgay: 'banSao', lienThong: 'banSao', trinhDien: 'banSao', xemTep: 'banSao', mucToChuc: 'banSao', napTep: 'banSao', cauHinhDuLieu: 'banSao' }
+  const lit = { admin: 'admin', quyChe: 'admin', thayDoi: 'admin', operations: 'operations', insights: 'operations', baiHoc: 'operations', banSao: 'banSao', theoNgay: 'banSao', lienThong: 'banSao', trinhDien: 'banSao', xemTep: 'banSao', mucToChuc: 'banSao', napTep: 'banSao', xemDuLieu: 'banSao', cauHinhDuLieu: 'banSao' }
   for (const [name, hub] of Object.entries(lit)) assert.equal(itemOf(route(name)), hub, name)
   assert.equal(itemOf(route('canvas')), 'admin')
   assert.equal(itemOf(route('canvasOpen', { key: 'a' })), 'admin')
