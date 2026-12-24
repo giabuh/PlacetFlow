@@ -427,6 +427,7 @@ function leave() {
         <ul class="list-disc pl-5">
           <li v-for="w in warnings" :key="w.text" class="wrap-anywhere">{{ w.text }} <span class="text-steel">({{ w.count }} lần)</span></li>
         </ul>
+        <p class="mt-1">Đây không phải điều bắt buộc: bạn vẫn gửi được, nhưng có thể bị trả lại.</p>
       </UiAlert>
 
       <div v-if="problem || earlier || unmet" ref="notice" class="flex flex-col gap-4">

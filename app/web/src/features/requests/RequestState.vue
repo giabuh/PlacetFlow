@@ -19,7 +19,7 @@ import type { RequestState } from './state.ts'
 import WithdrawRequest from './WithdrawRequest.vue'
 
 export type Startable = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: string; fields: FormFieldView[] }
-type TimelineView = Pick<RequestTimelineResponse, 'status' | 'documentId' | 'paper' | 'events' | 'resend' | 'canWithdraw'> & { title?: unknown; process?: string | null }
+type TimelineView = Pick<RequestTimelineResponse, 'status' | 'processKey' | 'documentId' | 'paper' | 'events' | 'resend' | 'canWithdraw'> & { title?: unknown; process?: string | null }
 // processes: those the person may start.
 const props = defineProps<{ id: string; timeline: TimelineView; state: RequestState; processes: Startable[]; busy?: string; callApi: CallApi }>()
 const emit = defineEmits<{ withdrawn: [] }>()
@@ -46,6 +46,8 @@ function correct() {
   if (apps.value.get(p.key)?.open) navigate('appPage', { key: p.key, page: 'create' })
   else navigate('start', { key: p.key })
 }
+// Taking back and sending again is how a sent request is corrected; a public case starts at the ticket page only.
+const correctable = computed(() => props.timeline.canWithdraw && props.processes.some((p) => p.key === props.timeline.processKey && !p.congKhai))
 const panel = ref<InstanceType<typeof CaseState> | null>(null)
 defineExpose({ arrive: () => panel.value?.arrive() })
 </script>
@@ -60,6 +62,7 @@ defineExpose({ arrive: () => panel.value?.arrive() })
       </template>
       <UiButton v-if="startable" id="send-again" variant="primary" :disabled="!!busy" @click="correct">{{ timeline.status === 'Từ chối' || revoked ? 'Sửa và gửi lại' : apps.get(startable.key)?.create ?? `Tạo ${t('deNghi')} mới` }}</UiButton>
       <WithdrawRequest v-if="timeline.canWithdraw" :id="id" :title="title" :disabled="!!busy" :call-api="callApi" @changed="emit('withdrawn')" />
+      <p v-if="correctable" id="correct-hint" class="min-w-0 text-small text-steel wrap-anywhere">Muốn sửa? Rút lại rồi gửi lại, nội dung được điền sẵn.</p>
     </template>
   </CaseState>
 </template>

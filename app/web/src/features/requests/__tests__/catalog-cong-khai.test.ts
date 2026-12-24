@@ -37,3 +37,9 @@ test('nothing to send says why', async () => {
   assert.match((await mount([])).text, /Hiện chưa có đề nghị nào bạn gửi được/)
   assert.doesNotMatch((await mount([], { studioCount: 1 })).text, /Hiện chưa có/)
 })
+
+test('the last line says whom to ask when the kind somebody needs is missing', async () => {
+  assert.match((await mount([row('a', 'A')], { contact: 'trưởng phòng ban của bạn' })).text, /Không thấy loại bạn cần\? Hãy hỏi trưởng phòng ban của bạn\./)
+  assert.equal((await mount([row('a', 'A')])).el('catalog-missing'), null, 'the administrator opens it')
+  assert.equal((await mount([], { contact: 'x' })).el('catalog-missing'), null, 'nothing to send says so already')
+})

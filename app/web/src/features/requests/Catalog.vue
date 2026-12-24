@@ -16,7 +16,8 @@ import UiPanel from '../../ui/UiPanel.vue'
 type CatalogRow = Omit<ProcessCatalogItem, 'name'> & { name?: string }
 
 // `loaded`: the process list has arrived, so an empty list means there is nothing to start (not "still loading").
-const props = defineProps({ studioCount: Number, processes: { type: Array as PropType<CatalogRow[]>, required: true }, loaded: Boolean, failed: { type: String, default: '' }, busy: String })
+// contact: who opens a new kind for this person.
+const props = defineProps({ contact: String, studioCount: Number, processes: { type: Array as PropType<CatalogRow[]>, required: true }, loaded: Boolean, failed: { type: String, default: '' }, busy: String })
 const apps = useApplications(() => props.processes)
 
 const search = ref('')
@@ -57,5 +58,6 @@ const cards = computed(() => props.processes
         </a>
       </li>
     </ul>
+    <p v-if="contact && loaded && processes.length" id="catalog-missing" class="text-body text-steel">Không thấy loại bạn cần? Hãy hỏi {{ contact }}.</p>
   </div>
 </template>
