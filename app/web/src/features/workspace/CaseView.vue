@@ -144,8 +144,10 @@ const state = computed(() => {
   const r = row.value!
   return own.value && (own.value.taskId || !r.taskId) ? stateOf(own.value, noun.value) : caseState(r, automatic.value)
 })
+// Who comes next is told to the sender.
+const ahead = (s: { id: string; state: string }) => { const { who, when } = (s.state === 'maybe' || s.state === 'next') && own.value?.steps.find((x) => x.id === s.id && x.state === s.state) || {}; return { who, when } }
 const steps = computed(() => [{ id: 'start', name: props.app.create, state: 'done' as const, at: row.value!.startedAt, byName: row.value!.mine ? 'Bạn' : task.value ? senderName(task.value) : undefined },
-  ...(record.value?.steps ?? []).map((s) => ({ ...s, decision: s.decision as 'duyet' | undefined, comment: own.value?.steps.find((x) => x.state === 'done' && x.name === s.name && x.at === s.at)?.comment }))])
+  ...(record.value?.steps ?? []).map((s) => ({ ...s, decision: s.decision as 'duyet' | undefined, comment: own.value?.steps.find((x) => x.state === 'done' && x.name === s.name && x.at === s.at)?.comment, ...ahead(s) }))])
 const sentBy = computed(() => row.value && `${row.value.mine ? 'Bạn gửi' : task.value?.initiator ? `${senderName(task.value)} gửi` : record.value?.told?.sender ? `${record.value.told.sender} gửi` : 'Gửi'} lúc ${shortDateTime(row.value.startedAt)}`)
 const panel = ref<{ arrive: () => void } | null>(null)
 async function stays(text: string) {

@@ -377,7 +377,7 @@ export function timeline(pid: string) {
   if (i < 0) return null
   const r = all[i]
   const p = plan(r, i)
-  const steps: PlannedStep[] = [...p.trail, ...(p.after ?? []), ...(p.ahead ?? []).map(([id, name, state]) => ({ id, name, state }))].map((s) => ({ ...s, ...GRAPH.nodes.get(s.id) }))
+  const steps: PlannedStep[] = [...p.trail, ...(p.after ?? []), ...(p.ahead ?? []).map(([id, name, state]) => { const who = processes.find((x) => x.key === r.process_key)?.steps.find((x) => x.id === id && 'who' in x) as { who?: string } | undefined; return { id, name, state, ...(who?.who && { who: who.who }) } })].map((s) => ({ ...s, ...GRAPH.nodes.get(s.id) }))
   const documentId = p.approved ? ISSUED_DOC : null, news = PAPER_NEWS[pid]
   const events = [
     { at: r.created_at, text: 'Gửi đề nghị' },

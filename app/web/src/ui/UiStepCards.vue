@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The steps of one request, one under the other on a line: who, when, what they said, and what is still ahead. A step is { id, name,
      state: 'done'|'current'|'next'|'maybe', byName?, at?, decision?, comment?, issue?: true, supplement?: true }. mine: the open step
-     waits for the reader. holder: who has the open step otherwise. -->
+     waits for the reader. holder: who has the open step otherwise. who and when: of a step still ahead, who will be asked. -->
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
 import { stepTone, type Tone } from './status.ts'
 import { holderText, type Holder } from '../../../server/requests/holder.ts'
 import { shortDateTime } from '../core/format.ts'
+import { capitalize } from '../core/terms.ts'
 import UiIcon from './UiIcon.vue'
 
 type StepCardItem = {
@@ -19,6 +20,8 @@ type StepCardItem = {
   comment?: string
   issue?: boolean
   supplement?: boolean
+  who?: string
+  when?: string
 }
 
 const props = defineProps({ steps: { type: Array as PropType<StepCardItem[]>, required: true }, mine: Boolean, holder: { type: Object as PropType<Holder | null>, default: null } })
@@ -38,7 +41,7 @@ const rows = computed(() => props.steps.map((step, i) => {
   const tone = step.state === 'maybe' ? 'neutral' : stepTone(step)
   const said = step.state === 'done' ? DECISION[step.decision!] ?? 'Đã xong'
     : step.state === 'current' ? (step.supplement ? (props.mine ? 'Đang chờ bạn bổ sung' : 'Đang chờ bổ sung') : props.mine ? 'Đang chờ bạn' : step.issue ? 'Hệ thống đang làm' : props.holder ? holderText(props.holder) : 'Đang ở bước này')
-      : step.state === 'maybe' ? 'Chỉ khi cần' : step.issue ? 'Hệ thống tự cấp khi được duyệt' : 'Chưa tới'
+      : step.state === 'maybe' ? capitalize([step.who, step.when ?? 'chỉ khi cần'].filter(Boolean).join(', ')) : step.issue ? 'Hệ thống tự cấp khi được duyệt' : ['Chưa tới', [step.who, step.when].filter(Boolean).join(', ')].filter(Boolean).join(' · ')
   return { key: `${step.id}-${i}`, step, tone, said, who: step.state === 'done' ? [step.byName, shortDateTime(step.at)].filter(Boolean).join(' · ') : '', ahead: step.state === 'next' || step.state === 'maybe' }
 }))
 </script>
