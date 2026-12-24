@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Left navigation: 240px, or a 72px icon rail on desktop when collapsed. Below 760px it is a drawer the shell opens and closes.
      Flat: the organization, creating, daily work, applications, then managing and administration, which fold and stay as the person
-     left them. `unit` is the user's role label, `links` the rest of the account menu, `ready` whether the applications are known. -->
+     left them. `unit` is the user's role label, `links` the rest of the account menu, `ready` whether everything that decides on the entries is known:
+     they come all at once, so that nothing moves under the pointer afterwards. -->
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, type PropType } from 'vue'
 import { routeOf } from '../core/router.ts'
@@ -26,8 +27,8 @@ const CHOSEN = 'border-blue! bg-blue-tint! text-blue-deep!'
 const FOLDS = ['manage', 'system']
 const FOLD_KEY = 'placetflow-nav-open'
 const kept = ref<Record<string, boolean>>((() => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) ?? '{}') ?? {} } catch { return {} } })())
-// Without applications there is room for everything, so nothing is hidden until the person hides it.
-const isOpen = (id: string) => kept.value[id] ?? (props.ready && !props.groups.some((g) => g.id === 'apps'))
+// Nothing is hidden until the person hides it: a closed group is not looked into by somebody new.
+const isOpen = (id: string) => kept.value[id] ?? true
 function fold(id: string) {
   kept.value = { ...kept.value, [id]: !isOpen(id) }
   try { localStorage.setItem(FOLD_KEY, JSON.stringify(kept.value)) } catch { /* it opens as before next time */ }
@@ -59,17 +60,18 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
       <a :href="routeOf('home')" :aria-label="org ? `${org}, về trang chính` : 'Về trang chính'" :title="org || undefined"
         class="flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-button" :class="collapsed ? 'justify-center' : 'px-1'" @click.exact.prevent="emit('navigate', 'home')">
         <span class="grid size-8 shrink-0 place-items-center rounded-input bg-blue font-display text-small font-extrabold text-canvas" aria-hidden="true">{{ orgInitial || 'PF' }}</span>
-        <span v-if="!collapsed" class="line-clamp-2 min-w-0 font-bold text-charcoal wrap-anywhere">{{ org || 'PlacetFlow' }}</span>
+        <span v-if="!collapsed" class="line-clamp-3 min-w-0 font-bold text-charcoal wrap-anywhere">{{ org || 'PlacetFlow' }}</span>
       </a>
       <UiIconButton icon="x" label="Đóng menu" class="md:hidden" @click="emit('close')" />
     </div>
 
     <nav aria-label="Chức năng" class="sidebar-scroll flex flex-1 flex-col gap-4 overflow-y-auto pt-2 pb-4" :class="collapsed ? 'items-center px-2' : 'px-3'">
-      <template v-if="canCreate">
+      <div v-if="!ready" role="status" aria-label="Đang tải menu" class="flex flex-col gap-2.5"><div v-for="n in 6" :key="n" class="h-9 rounded-button bg-sidebar-hover" :class="collapsed && 'w-10'"></div></div>
+      <template v-if="ready && canCreate">
         <UiIconButton v-if="collapsed" id="nav-create" icon="plus" :label="`Tạo ${t('deNghi')}`" variant="secondary" :class="current === 'catalog' && CHOSEN" :href="routeOf('catalog')" :aria-current="current === 'catalog' ? 'page' : undefined" @click.exact.prevent="emit('navigate', 'catalog')" />
         <UiButton v-else id="nav-create" icon="plus" class="w-full" :class="current === 'catalog' && CHOSEN" :href="routeOf('catalog')" :aria-current="current === 'catalog' ? 'page' : undefined" @click.exact.prevent="emit('navigate', 'catalog')">Tạo {{ t('deNghi') }}</UiButton>
       </template>
-      <div v-for="g in view" :key="g.id" role="group" :aria-label="g.label" class="flex flex-col gap-0.5" :class="collapsed && 'items-center not-first:border-t not-first:border-sidebar-border not-first:pt-3'">
+      <div v-for="g in ready ? view : []" :key="g.id" role="group" :aria-label="g.label" class="flex flex-col gap-0.5" :class="collapsed && 'items-center not-first:border-t not-first:border-sidebar-border not-first:pt-3'">
         <button v-if="g.folds" :id="`nav-fold-${g.id}`" type="button" :aria-expanded="g.open"
           class="flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-button px-2 text-left text-micro font-semibold text-sidebar-muted hover:bg-sidebar-hover hover:text-charcoal pointer-coarse:min-h-10" @click="fold(g.id)">
           {{ g.label }}<UiIcon :name="g.open ? 'chevron-up' : 'chevron-down'" />
@@ -104,9 +106,9 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
         :aria-expanded="menu" :aria-label="`Tài khoản: ${user.name}`" @click="menu = !menu">
         <span class="grid size-8 shrink-0 place-items-center rounded-pill bg-blue-tint font-display text-micro font-bold text-blue-deep" aria-hidden="true">{{ initials(user.name) }}</span>
         <span v-if="!collapsed" class="min-w-0 flex-1">
-          <span class="block truncate text-small font-semibold text-charcoal">{{ user.name }}</span>
+          <span class="line-clamp-2 text-small font-semibold text-charcoal wrap-anywhere">{{ user.name }}</span>
           <!-- A blank line until the role list arrives, so the block does not change height. -->
-          <span class="block truncate text-micro text-sidebar-muted">{{ unit }}<template v-if="!unit">&nbsp;</template></span>
+          <span class="line-clamp-3 text-micro text-sidebar-muted wrap-anywhere">{{ unit }}<template v-if="!unit">&nbsp;</template></span>
         </span>
         <span v-if="!collapsed" class="text-sidebar-muted" aria-hidden="true"><UiIcon name="ellipsis" /></span>
       </button>

@@ -25,6 +25,7 @@ const sent = shallowRef<AnchorMemory | null>(null)
 const busy = ref(false)
 const problem = ref('')
 const state = computed(() => doc.value && stateOf(doc.value, moc))
+const notFound = computed(() => doc.value?.status === 'khong-ton-tai')
 const known = computed(() => Boolean(doc.value?.issued_at))
 const notes = computed(() => (doc.value ? ledgerNotes(doc.value, moc, sent.value) : []))
 const TONE = { good: 'border-green/40 bg-green-tint text-green', wait: 'border-amber/40 bg-amber-tint text-amber', bad: 'border-red/40 bg-red-tint text-red-deep' }
@@ -116,6 +117,7 @@ onBeforeUnmount(() => { window.removeEventListener('dragover', over); window.rem
           </dd>
         </div>
       </dl>
+      <p v-if="doc.status === 'hop-le'" id="khong-hien" class="mt-4 border-t border-ash pt-3 text-steel">{{ TEXT.notShown }}</p>
     </UiPanel>
     <UiDisclosure v-if="doc?.status === 'hop-le'" v-model:open="comparing" framed :summary="TEXT.compare">
       <p v-if="!canCompare">{{ TEXT.insecure }}</p>
@@ -140,6 +142,6 @@ onBeforeUnmount(() => { window.removeEventListener('dragover', over); window.rem
         </template>
       </div>
     </UiDisclosure>
-    <UiPanel :title="id ? TEXT.another : undefined"><PaperCodeForm /></UiPanel>
+    <UiPanel :title="notFound ? TEXT.correct : id ? TEXT.another : undefined"><PaperCodeForm :key="String(notFound)" :typed="notFound ? id : ''" /></UiPanel>
   </PublicFrame>
 </template>

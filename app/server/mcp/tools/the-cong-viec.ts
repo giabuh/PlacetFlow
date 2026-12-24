@@ -67,6 +67,7 @@ ${rows(goiY, (p) => `- ${p.username} · ${sv(p.ten, 'name')} · ${sv(p.ly)}`)}` 
     if (!to) return refuse('Hãy chọn người nhận trong danh sách gợi ý.')
     const chosen = tasks.filter((t) => ids.includes(t.id))
     if (!chosen.length || chosen.length !== ids.length) return refuse('Hãy chọn hồ sơ trong mục này.')
+    if (to.daGui.some((id) => ids.includes(id))) return refuse('Người này đã gửi một hồ sơ được chọn nên không tự quyết định được. Hãy chọn người khác.')
     return card(c, { kind: 'ban-tin', title: `Giao tạm ${chosen.length} hồ sơ cho ${sv(to.ten, 'name')}`, lines: [itemLine,
       { field: 'viec', label: 'Hồ sơ giao tạm', after: chosen.map((t) => t.tieuDe).join('; '), masked: chosen.map((t) => typed(sv(t.tieuDe, 'title'), 80)).join('; ') },
       { field: 'username', label: 'Giao cho', after: `${to.ten} (${to.ly})`, masked: `${sv(to.ten, 'name')} (${sv(to.ly)})` }, reasonLine],

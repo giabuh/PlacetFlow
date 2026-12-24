@@ -239,9 +239,10 @@ export function userRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgCh
       let openTasksMore = false
       try { ({ count: openTasks, more: openTasksMore } = await openTasksOf(req, u, [...new Set(units.map((x) => x.nhom_truong!))])) } catch (e) { req.log.warn({ detail: (e as HttpError).detail ?? (e as Error).message }, 'open tasks not counted') }
       if (units.length || openTasks !== 0) {
-        const left = openTasks === null ? 'chưa đếm được số việc đang chờ' : `còn ${openTasksMore ? 'hơn ' : ''}${openTasks} việc đang chờ`
+        const left = openTasks === null ? 'chưa đếm được số việc đang chờ' : openTasks ? `còn ${openTasksMore ? 'hơn ' : ''}${openTasks} việc đang chờ` : 'không còn việc đang chờ'
+        const then = openTasks === 0 ? `Khóa xong, ${await w('deNghi')} mới có thể không có ai duyệt.` : 'Khóa xong sẽ không ai thấy các việc này.'
         const head = units.length ? `đang là ${await w('nguoiDuyet')} của ${units.length} ${await w('donVi')} và ` : ''
-        const message = `${u.username} ${head}${left}. Khóa xong sẽ không ai thấy các việc này. Hãy đổi ${await w('nguoiDuyet')} trước.`
+        const message = `${u.username} ${head}${left}. ${then} Hãy đổi ${await w('nguoiDuyet')} trước.`
         return reply.code(409).send({ code: DANG_DUYET, message, units: units.map((x) => ({ id: x.ma_dv, name: x.ten })), openTasks, openTasksMore })
       }
     }

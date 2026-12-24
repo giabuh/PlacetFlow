@@ -45,6 +45,7 @@ export function importUnresolved(
     scan(p.starters, null, 'process.starters')
     scan(p.managers, null, 'process.managers')
     for (const n of g.nodes) if (HUMAN_GROUPS.has(n.kind)) scan((n as ApprovalNode | ApprovalTaskNode | StaffNode).props.groups, n.id, 'props.groups')
+    for (const n of g.nodes) if (n.kind === 'end') scan(n.props.tell ?? null, n.id, 'props.tell')
     for (const t of g.tables) t.outputs.forEach((o, i) => scan((o.values ?? []).filter((v): v is Extract<CanvasOutputValue, { from: 'group' }> => v.from === 'group').map((v) => v.code), null, `tables[${t.key}].outputs[${i}].values`))
   }
 

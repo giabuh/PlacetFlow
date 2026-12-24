@@ -8,9 +8,9 @@ import { t as word, T } from '../../core/terms.ts'
 export type PageContextRef =
   | { loai: 'hop-viec'; id?: undefined; ky?: undefined; ten?: undefined }
   | { loai: 'ho-so'; id: string; ten?: string; ky?: undefined }
-  | { loai: 'tong-quan'; ky: number; id?: undefined; ten?: undefined }
+  | { loai: 'tong-quan'; ky: number; nhac?: boolean; id?: undefined; ten?: undefined }
 
-export const trang = ref<PageContextRef | null>(null) // { loai: 'ho-so', id, ten } | { loai: 'tong-quan', ky }
+export const trang = ref<PageContextRef | null>(null) // { loai: 'ho-so', id, ten } | { loai: 'tong-quan', ky, nhac }
 export const datTrang = (t: PageContextRef): void => { trang.value = t }
 // A page leaving clears its own context only: the next page may have set its own already.
 export const roiTrang = (t: PageContextRef): void => { if (cungTrang(trang.value, t)) trang.value = null }
@@ -34,9 +34,11 @@ export function goiYTrang(t: PageContextRef | null | undefined): KhaNangNut[] {
     { nhan: `${T('hoSo')} này có vượt ngân sách không?`, loai: 'gui', cau: 'Hồ sơ này có vượt ngân sách không?' },
   ]
   if (t?.loai === 'tong-quan') return [
-    { nhan: `Nhắc người đang giữ ${word('hoSo')} quá hạn`, loai: 'gui', cau: 'nhắc người duyệt các hồ sơ kẹt' },
+    // Only while there is somebody this reader can remind.
+    ...(t.nhac ? [{ nhan: `Nhắc người đang giữ ${word('hoSo')} quá hạn`, loai: 'gui' as const, cau: 'nhắc người duyệt các hồ sơ kẹt' }] : []),
     { nhan: 'Phòng nào sắp hết ngân sách?', loai: 'gui', cau: 'Phòng nào sắp hết ngân sách?' },
     { nhan: 'Các con số trên trang này tính thế nào?', loai: 'gui', cau: 'Các con số trên trang này tính thế nào?' },
+    ...(t.nhac ? [] : [{ nhan: 'Bạn làm được gì?', loai: 'gui' as const, cau: 'Bạn làm được gì?' }]),
   ]
   return [
     { nhan: `Soạn ${word('deNghi')}`, loai: 'soan', loiHoi: 'Bạn cần gì? Hãy nêu món cần mua hoặc dịch vụ, và số tiền dự kiến nếu biết.', goiY: 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu' },

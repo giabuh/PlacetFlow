@@ -16,6 +16,7 @@ import type { ApiError } from '../../src/core/api-error.ts'
 import { HttpError } from '../../../server/errors.ts'
 import { parseXml, byTag, NS } from '../../../server/workflow/bpmn.ts'
 import { flowGraph, planSteps, graphJson, requesterGraph } from '../../../server/workflow/progress.ts'
+import { stepIn } from '../../../server/requests/holders.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
 import { templateSummary } from '../../../server/ekg/narrate.ts'
 import { createHoiDap } from '../../../server/ekg/hoi-dap.ts'
@@ -156,7 +157,8 @@ function hopDenRows(path: string, q: URLSearchParams) {
   if (path.includes('muc:noi_dung->impact->goiY->>muc')) return rows.map((r) => ({ quyet_dinh: r.quyet_dinh, muc: r.noi_dung.impact?.goiY?.muc ?? null }))
   if (path.includes('select=nguoi,')) return rows.map((r) => ({ nguoi: r.nguoi, name: r.noi_dung.decider.name }))
   if (path.includes('title:')) {
-    const list = rows.map(({ noi_dung: n, ...r }) => ({ ...r, title: n.request.title, level: n.impact?.level ?? null, hienThi: (n as { hienThi?: string }).hienThi ?? null, name: n.decider.name }))
+    const list = rows.map(({ noi_dung: n, ...r }) => ({ ...r, title: n.request.title, level: n.impact?.level ?? null, amount: (n.impact as { budget?: { amount: number } } | null)?.budget?.amount ?? null, why: n.impact?.goiY?.chips?.[0]?.nhan ?? null, hienThi: (n as { hienThi?: string }).hienThi ?? null, name: n.decider.name }))
+    Object.assign(list[0]!, { level: 'cao', why: 'Ngân sách 88% sau khoản này' })
     // The first page is full (31 rows read: a next cursor); a page after a cursor is the short last one.
     return path.includes('seq=lt.') ? list : Array.from({ length: 31 }, (_, k) => ({ ...list[k % list.length], seq: 200 - k }))
   }
@@ -242,6 +244,7 @@ async function real(user: FakeUser, { empty = false, other = false, flagNote = f
     }
     // The tờ trình was handed to a stand-in.
     if (path.startsWith('/data/giao_tam?')) return empty ? [] : [{ task_id: 't6', nguoi_nhan: 'nv1', at: ago(0.1) }].filter((x) => path.includes(x.task_id))
+    if (path.startsWith('/data/chat_outbox?select=viec')) return empty || !path.includes('tp.hcth') ? [] : [{ viec: ['t6'], nguoi_nhac: 'Ban Giám đốc', created_at: ago(1) }]
     if (path.startsWith('/data/vai_tro?')) return F.roles()
     if (path === '/data/cau_hinh?on_conflict=id') return [opts.body]
     if (path.startsWith('/data/cau_hinh?')) return []
@@ -487,7 +490,8 @@ test('the mock catalog, forms and step names are those of the bundled BPMNs', as
   for (const key of KEYS) {
     const p = F.processes.find((x) => x.key === key)!
     assert.deepEqual(p.fields, flowableForm(key, 'start'), `${key} start form`)
-    assert.deepEqual(p.steps, planSteps(flowGraph(parseXml(XML[key]))).map(({ id, name, state }) => ({ id, name, state })), `${key} steps`)
+    const doc = parseXml(XML[key])
+    assert.deepEqual(p.steps.map(({ id, name, state, review }) => ({ id, name, state, review })), planSteps(flowGraph(doc)).map(({ id, name, state, issue }) => ({ id, name, state, review: issue ? undefined : stepIn(doc, id).review })), `${key} steps`)
     assert.equal(p.name, NAMES[key])
   }
   for (const t of ['sv', 'ctsv', 'tp', 'qtdt', 'lead'].flatMap((u) => F.tasks(u))) {
@@ -614,6 +618,9 @@ test('the mock refuses the settings as the BFF does', async () => {
   try { await app.call('PUT', '/api/admin/config', { orgName: null, terms: {}, printNationalHeader: true }, 403) } finally { await app.close() }
   assert.equal(F.canConfigure('admin'), false)
   assert.equal(F.canConfigure('lead'), true)
+  const system = await real(USER.ht)
+  try { await system.call('PUT', '/api/admin/config', { orgName: 'Công ty', terms: {}, printNationalHeader: true }) } finally { await system.close() }
+  assert.equal(F.canConfigure('ht'), true)
 })
 
 // The builder routes. A process whose BPMN embeds its spec opens in the form; the embedded text is written here, so this
@@ -1069,7 +1076,7 @@ test('mock bulletin has the BFF items and shape for the leader, a unit head and 
     if (path.startsWith('/workflow/repository/process-definitions?latest')) return { data: F.bulletinDefinitions() }
     if (path.startsWith('/data/cau_hinh')) return []
     if (/^\/workflow\/runtime\/tasks\/[^/]+\/identitylinks$/.test(path)) return [{ type: 'candidate', group: 'tp-hcth' }]
-    if (path === '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi') return [{ ma_cb: 'cv.hcth', ho_ten: 'Lê Thu Hà', don_vi: 'hcth' }]
+    if (path === '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi,chuc_vu') return [{ ma_cb: 'cv.hcth', ho_ten: 'Lê Thu Hà', don_vi: 'hcth', chuc_vu: 'Chuyên viên' }]
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const idp = async (path: string) => ({ status: 200, body: path.includes('tp-hcth') ? [{ username: USER.tp!.username }] : [] })

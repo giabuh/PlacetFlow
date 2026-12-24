@@ -336,7 +336,7 @@ watch(showStart, async (on) => {
 })
 const visibleFindings = computed(() => findings.value.filter((f) => !acknowledged.value.has(ackKey(f))))
 // Everybody in the groups of a step is gone or was never there.
-const nobody = computed(() => { const f = visibleFindings.value.find((x) => x.code === 'org-role-no-holder' && x.node); return f ? { step: nameOfBlock(f.node!), finding: f } : null })
+const nobody = computed(() => { const f = visibleFindings.value.find((x) => x.code === 'org-role-no-holder' && x.node && graph.value.nodes.find((n) => n.id === x.node)?.kind !== 'end'); return f ? { step: nameOfBlock(f.node!), finding: f } : null })
 const blockNotes = computed(() => {
   const out: Record<string, number> = {}
   for (const n of goiY.value?.notes ?? []) if (n.node != null) out[n.node] = (out[n.node] ?? 0) + 1
@@ -1037,8 +1037,8 @@ async function pick(finding: CanvasFinding) {
   if (view.value !== 'flow') {
     const edge = target.kind === 'edge' ? graph.value.edges.find((e) => e.id === target.edgeId) : undefined
     if (edge) return openSetup(edge.source, { port: edge.port })
-    if (step && step.kind !== 'end') return openSetup(step.id, target.kind === 'node' && !target.port ? undefined : target)
-    // An end has no card of its own.
+    if (step && (step.kind !== 'end' || target.kind === 'approval')) return openSetup(step.id, target.kind === 'node' && !target.port ? undefined : target)
+    // What is wrong with the lines to an end shows in the drawing.
     openView('flow')
     await nextTick()
   }

@@ -6,7 +6,7 @@ import { ref, watch, type PropType } from 'vue'
 import type { BanTinNhacResponse, BanTinNhacXemResponse } from '../../../../server/ekg/types.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
 import { t } from '../../core/terms.ts'
-import { nhacFeedback, peopleText, type NhacFeedback } from './nhac.ts'
+import { nhacFeedback, peopleText, reminderWhere, type NhacFeedback } from './nhac.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 
@@ -48,7 +48,7 @@ async function send() {
     <p v-if="item" class="wrap-anywhere">Lời nhắc nói về mọi {{ t('hoSo') }} quá hạn ở bước “{{ item.step }}” của {{ item.process }}. Mỗi người chỉ được nhắc một lần mỗi ngày.</p>
     <p v-if="!who && !error" role="status" class="text-fog">Đang xem ai sẽ nhận…</p>
     <template v-else-if="who">
-      <p v-if="who.nguoiNhan.length" id="nhac-ai" class="wrap-anywhere">Gửi tin nhắn Chat cho <strong>{{ peopleText(who.nguoiNhan) }}</strong>.</p>
+      <p v-if="who.nguoiNhan.length" id="nhac-ai" class="wrap-anywhere"><strong>{{ peopleText(who.nguoiNhan) }}</strong> {{ reminderWhere(who.kenh) }}</p>
       <p v-else-if="!who.daNhac.length">Không có ai khác để nhắc.</p>
       <p v-if="who.daNhac.length" class="text-steel wrap-anywhere">Hôm nay {{ peopleText(who.daNhac) }} đã được nhắc rồi.</p>
     </template>

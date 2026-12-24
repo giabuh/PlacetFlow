@@ -2,7 +2,8 @@
 <!-- 3-pane studio form builder: field palette left, elevated live form sheet center, field inspector right. One setProps op per change. -->
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch, type PropType } from 'vue'
-import { t } from '../../../core/terms.ts'
+import { COUNT_RULE } from '../../../../../server/workflow/day.ts'
+import { t, T } from '../../../core/terms.ts'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
@@ -10,7 +11,7 @@ import { input } from '../../../ui/classes.ts'
 import UiDisclosure from '../../../ui/UiDisclosure.vue'
 import { newEnumId } from '../model/blocks.ts'
 import { MEANING_LABEL } from '../model/contract.ts'
-import { DEVICE_KINDS, KINDS, KIND_MIME, isDeviceKind, addFieldOps, meaningsOf, moveFieldOps, patchFieldOps, removeFieldOps, retypeField, fieldFindings, type FormFieldNode } from '../model/form-fields.ts'
+import { DEVICE_KINDS, KINDS, KIND_MIME, isDeviceKind, addFieldOps, datesOf, firstDates, meaningsOf, moveFieldOps, patchFieldOps, removeFieldOps, retypeField, fieldFindings, type FormFieldNode } from '../model/form-fields.ts'
 import { cleanText } from '../model/text.ts'
 import { datCaNhan, datDinhDang, datDinhDanh, kieuCaNhanOf, gioiHan, type KieuCaNhan } from '../model/cong-khai.ts'
 import type { CanvasEnumValue, CanvasField, CanvasFieldType, CanvasFinding, CanvasGraph, GraphOp } from '../model/types.ts'
@@ -126,6 +127,13 @@ const dinhDang = (doi: { chars?: string; min?: string; max?: string }) => {
   const max = Math.max(min, doi.max === undefined ? cu.max : gioiHan(doi.max, 1, 64))
   thay(datDinhDang(field.value, { chars, min, max }))
 }
+// "Số ngày, tính từ hai ngày": the sender's own form only.
+const dates = computed(() => datesOf(fields.value).map((f) => ({ value: f.id, label: f.name })))
+function setCount(on: boolean) {
+  const { count: _, meaning: _amount, ...rest } = field.value
+  thay(on ? { ...rest, count: firstDates(fields.value)! } : rest)
+}
+const setDate = (end: 'from' | 'to', id: string) => thay({ ...field.value, count: { ...field.value.count!, [end]: id } })
 function setHint(event: Event) {
   const el = event.target as HTMLInputElement
   const hint = cleanText(el.value).trim().slice(0, 200).trim()
@@ -250,7 +258,18 @@ const TILE = 'group flex w-full cursor-pointer items-center gap-2.5 rounded-md b
             <UiField id="fb-hint" label="Gợi ý">
               <input ref="hintRef" id="fb-hint" :data-autofocus="focusPart === 'hint' ? '' : undefined" :class="input" maxlength="200" placeholder="Hướng dẫn ngắn hiện dưới ô điền" :value="field.hint ?? ''" @change="setHint($event)" />
             </UiField>
-            <UiField v-if="!noMeaning && field.type !== 'file' && !isDeviceKind(field.type)" id="fb-meaning" label="Ý nghĩa của mục">
+            <div v-if="node.kind === 'start' && field.type === 'long'" class="flex flex-col gap-3 rounded-md border border-ash p-3">
+              <label class="flex items-start gap-2 text-body" :class="!firstDates(fields) && !field.count && 'text-fog'">
+                <input id="fb-count" type="checkbox" class="mt-1" aria-describedby="fb-count-hint" :checked="!!field.count" :disabled="!firstDates(fields) && !field.count" @change="setCount(($event.target as HTMLInputElement).checked)" />
+                Số ngày, tính từ hai ngày
+              </label>
+              <p id="fb-count-hint" class="text-small text-steel">{{ firstDates(fields) || field.count ? `${T('nguoiGui')} không phải điền ô này. ${COUNT_RULE}` : 'Thêm hai ô Ngày vào biểu mẫu để dùng cách này.' }}</p>
+              <template v-if="field.count">
+                <UiField id="fb-count-from" label="Từ ngày"><UiSelect id="fb-count-from" :model-value="field.count.from" :options="dates" @update:model-value="setDate('from', $event)" /></UiField>
+                <UiField id="fb-count-to" label="Đến ngày"><UiSelect id="fb-count-to" :model-value="field.count.to" :options="dates" @update:model-value="setDate('to', $event)" /></UiField>
+              </template>
+            </div>
+            <UiField v-if="!noMeaning && !field.count && field.type !== 'file' && !isDeviceKind(field.type)" id="fb-meaning" label="Ý nghĩa của mục">
               <UiSelect ref="meaningRef" id="fb-meaning" :autofocus="focusPart === 'meaning'" :model-value="field.meaning || ''" :options="meaningOptions" @update:model-value="mean" />
             </UiField>
             <template v-if="node.kind === 'start' && !isTitle && (field.type === 'string' || field.personal)">

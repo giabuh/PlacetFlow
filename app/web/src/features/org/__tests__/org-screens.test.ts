@@ -12,6 +12,7 @@ import { loginOf, personErrors } from '../people.ts'
 register('../../ekg/__tests__/api-feed-hook.mts', import.meta.url)
 const { kc } = await import('../../../core/api.ts') as unknown as { kc: { tokenParsed?: unknown } }
 kc.tokenParsed = { sub: 'me' }
+;(globalThis as unknown as { location: unknown }).location = { origin: 'https://pf.congty.vn', pathname: '/' }
 
 type Call = { path: string; method: string; body?: Record<string, unknown> }
 const PERSON = { id: 'u-1', username: 'an', firstName: 'An', lastName: 'Nguyễn', email: 'an@x.vn', enabled: true, roles: ['nhan-vien'], unit: null, title: '', hasPassword: true }
@@ -70,7 +71,7 @@ test('a login is written from the name until somebody writes their own', async (
   assert.equal(page.need('person-username').value, 'datlv')
 })
 
-test('a new account shows the two lines to pass on, once, to copy together', async () => {
+test('a new account shows the three lines to pass on, once, to copy together', async () => {
   const { page, sent, settle } = await open('People', (c) => (isNew(c) ? { ...MADE, password: 'ab2c-de3f-gh4k' } : undefined))
   await fillUser(page)
   await page.press('Tạo tài khoản')
@@ -81,7 +82,7 @@ test('a new account shows the two lines to pass on, once, to copy together', asy
   let copied = ''
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async (t: string) => { copied = t } } } })
   await page.click('handover-copy')
-  assert.equal(copied, 'Tên đăng nhập: le.van.dat\nMật khẩu tạm: ab2c-de3f-gh4k')
+  assert.equal(copied, 'Địa chỉ: https://pf.congty.vn/\nTên đăng nhập: le.van.dat\nMật khẩu tạm: ab2c-de3f-gh4k')
   await page.click('handover-done')
   assert.doesNotMatch(page.text, /ab2c/)
 })
@@ -208,6 +209,121 @@ test('locking an approver warns first, leads to the unit, and locks on the secon
   assert.deepEqual(sent().map((c) => c.body), [{ enabled: false }, { enabled: false, force: true }])
 })
 
+// The whole way the first administrator lost: the approver leaves, somebody else is named, and the account is locked.
+const LEAVING = { ...PERSON, id: 'u-2', username: 'binh', firstName: 'Bình', unit: 'kho', title: 'Thủ kho' }
+async function toUnit() {
+  let approvers = KHO.approvers
+  const open2 = await open('People', (c) => {
+    if (c.path === '/units') return { rows: [{ ...KHO, approvers }, XUONG], fallback: 'Ban Giám đốc' }
+    if (c.path === '/units/kho') { approvers = (c.body!.approvers as string[]).map((id) => ({ id, username: 'an', name: 'Nguyễn An', enabled: true })); return KHO }
+    if (c.path.endsWith('/enabled')) { if (approvers[0]?.id === 'u-2' && !c.body?.force) throw apiError(409, { code: 'DANG_DUYET', message: 'x', units: [{ id: 'kho', name: 'Kho' }], openTasks: 0 }); return { ok: true } }
+    return people([LEAVING, { ...PERSON, unit: 'kho', title: 'Nhân viên' }])(c)
+  })
+  await open2.page.click('person-binh')
+  await open2.page.click('person-lock')
+  return open2
+}
+
+test('the first question says already what an approver leaves behind, and one press answers it', async () => {
+  const { page, sent, settle } = await toUnit()
+  assert.match(page.text, /Nguyễn Bình là người duyệt của đơn vị Kho\. Khóa xong, đề nghị mới của đơn vị này sẽ không có ai duyệt/)
+  await page.press('Khóa')
+  await settle()
+  assert.deepEqual(sent().map((c) => c.body), [{ enabled: false }, { enabled: false, force: true }])
+  assert.equal(page.el('person-not-locked'), null)
+})
+
+test('changing the approver on the way comes back to the question, and the account ends locked', async () => {
+  const { page, sent, settle } = await toUnit()
+  await page.click('person-approvers')
+  assert.match(page.text, /Chọn người duyệt thay Nguyễn Bình/)
+  assert.equal(page.find((p) => p['aria-label'] === 'Bỏ Nguyễn Bình'), null)
+  await type(page, 'unit-search', 'an')
+  await key(page, 'unit-search', 'Enter')
+  await key(page, 'unit-search', 'Enter')
+  await submit(page)
+  await settle()
+  assert.match(page.text, /Khóa tài khoản của Nguyễn Bình\?/)
+  assert.doesNotMatch(page.text, /không có ai duyệt/)
+  await page.press('Khóa')
+  await settle()
+  assert.deepEqual(sent().at(-1), { path: '/users/u-2/enabled', method: 'POST', body: { enabled: false } })
+  assert.equal(page.el('not-locked'), null)
+})
+
+test('whoever gives up on the way reads in red that the account is still open, and can go on from there', async () => {
+  const { page, sent, settle } = await toUnit()
+  await page.click('person-approvers')
+  await page.press('Hủy')
+  await settle()
+  assert.match(page.text, /Khóa tài khoản của Nguyễn Bình\?/)
+  await page.press('Hủy')
+  assert.match(page.text, /Chưa khóa: Nguyễn Bình vẫn đăng nhập được/)
+  await page.press('Đóng')
+  assert.equal(page.need('not-locked').props.role, 'alert')
+  await page.click('lock-again')
+  await page.press('Khóa')
+  await settle()
+  assert.equal(sent().at(-1)!.body!.enabled, false)
+  await page.press('Đóng')
+  assert.equal(page.el('not-locked'), null)
+})
+
+test('a lock that failed says so in red; one whose answer was lost is looked up', async () => {
+  let enabled = true, lost = false
+  const at = await open('People', (c) => {
+    if (c.path.endsWith('/enabled')) { if (lost) { enabled = false; throw noAnswer(true) } throw apiError(502, { message: 'Hệ thống từ chối' }) }
+    return people([{ ...PERSON, enabled }])(c)
+  })
+  await at.page.click('person-an')
+  await at.page.click('person-lock')
+  await at.page.press('Khóa')
+  await at.settle()
+  assert.match(at.page.text, /Chưa khóa được: Hệ thống từ chối/)
+  lost = true
+  await at.page.press('Khóa')
+  await at.settle()
+  assert.ok(at.page.el('person-unlock'))
+  assert.equal(at.page.el('person-not-locked'), null)
+})
+
+// --- somebody who has an account comes to a unit ---
+test('a unit takes somebody who has an account already, keeping their roles', async () => {
+  const { page, sent, settle } = await open('People', (c) => (c.path.includes('unit=xuong') ? { rows: [], total: 0 } : people([{ ...PERSON, roles: ['nhan-vien', 'truong-kho'], unit: 'kho', title: 'Thủ kho' }])(c)), {}, { 'don-vi': 'xuong' })
+  await page.click('unit-move')
+  await type(page, 'move-search', 'an')
+  await key(page, 'move-search', 'Enter')
+  await key(page, 'move-search', 'Enter')
+  assert.match(page.text, /Nguyễn An đang ở Kho, Thủ kho\. Người này sẽ rời Kho/)
+  await submit(page)
+  await settle()
+  assert.deepEqual([sent()[0].path, sent()[0].body], ['/users/u-1', { firstName: 'An', lastName: 'Nguyễn', email: 'an@x.vn', roles: ['nhan-vien'], unit: 'xuong', title: 'Thủ kho' }])
+  assert.equal(page.el('move-title'), null)
+})
+
+test('naming an approver who works elsewhere asks whether to move them; who works there already is not asked about', async () => {
+  const made = async (unit: string, answer: string) => {
+    const at = await open('People', (c) => (c.path === '/units' && c.method === 'POST' ? { ...XUONG, ma: 'cskh' } : people([{ ...PERSON, unit }])(c)))
+    await at.page.click('unit-add')
+    await type(at.page, 'unit-name', 'Chăm sóc khách hàng')
+    await type(at.page, 'unit-search', 'an')
+    await key(at.page, 'unit-search', 'Enter')
+    await key(at.page, 'unit-search', 'Enter')
+    await submit(at.page)
+    await at.settle()
+    if (answer) await at.page.press(answer)
+    await at.settle()
+    return at
+  }
+  const yes = await made('kho', '')
+  assert.match(yes.page.text, /Chuyển Nguyễn An vào Chăm sóc khách hàng\?/)
+  await yes.page.press('Chuyển vào đây')
+  await yes.settle()
+  assert.deepEqual([yes.sent()[1].path, yes.sent()[1].body?.unit, yes.sent()[1].body?.title], ['/users/u-1', 'cskh', 'Trưởng Chăm sóc khách hàng'])
+  assert.equal((await made('kho', 'Để nguyên')).sent().length, 1)
+  assert.equal((await made('cskh', '')).page.el('move-title'), null)
+})
+
 // --- the list ---
 test('the list marks an account without a password, and only when that is known', async () => {
   const said = async (hasPassword: boolean | null) => (await open('People', people([{ ...PERSON, hasPassword }]))).page.text
@@ -230,7 +346,7 @@ test('a unit says who approves for it, or who does instead, and who has no accou
   const xuong = await open('People', () => undefined, {}, { 'don-vi': 'xuong' })
   assert.match(xuong.page.text, /Chưa có người duyệt: Ban Giám đốc duyệt thay/)
   assert.match(xuong.page.text, /Chưa có tài khoản nào ở Xưởng/)
-  await xuong.page.press('Thêm người vào đây')
+  await xuong.page.press('Tạo tài khoản mới ở đây')
   await type(xuong.page, 'person-lastName', 'Lê')
   await type(xuong.page, 'person-firstName', 'An')
   await type(xuong.page, 'person-email', 'an@x.vn')
@@ -335,8 +451,20 @@ test('a saved role and a saved unit are announced, so the other screens read the
   assert.equal(heard, 2)
 })
 
+test('a role says what it opens and which steps it does; a role that does nothing yet says that too', async () => {
+  const role = (ma: string, more = {}) => ({ ma, ten: ma, phong_ban: '', kind: 'custom', holders: 1, steps: [], ...more })
+  const about = async (r: object) => (await open('Roles', () => ({ rows: [r], unlabeled: [] }))).page.text
+  assert.match(await about(role('quan-tri-he-thong', { kind: 'system' })), /Mở được .*Người và đơn vị.*Trạng thái hệ thống, Tổ chức/)
+  assert.match(await about(role('ke-toan', { steps: [1, 2, 3, 4].map((n) => ({ process: `Loại ${n}`, step: 'Kế toán kiểm tra' })) })), /Làm bước Kế toán kiểm tra \(Loại 1\), .* và 1 bước khác\./)
+  assert.match(await about(role('truong-kho', { kind: 'unit', unit: 'kho', phong_ban: 'Kho' })), /Duyệt đề nghị của Kho ở các bước dành cho người đứng đầu đơn vị\. .*Dữ liệu của phòng/)
+  assert.match(await about(role('thu-quy')), /Chỉ dùng các trang chung\. Chưa có bước nào/)
+  const unread = await about(role('thu-quy', { steps: null }))
+  assert.match(unread, /Chưa đọc được các bước/)
+  assert.doesNotMatch(unread, /Chưa có bước nào/)
+})
+
 test('the holders of a role lead to those people, and a role with no name yet is asked for one', async () => {
-  const { page } = await open('Roles', () => ({ rows: [{ ma: 'ke-toan', ten: 'Kế toán', phong_ban: '', kind: 'custom', holders: 4 }, { ma: 'kho', ten: 'Kho', phong_ban: '', kind: 'custom', holders: 0 }], unlabeled: ['khao-thi'] }))
+  const { page } = await open('Roles', () => ({ rows: [{ ma: 'ke-toan', ten: 'Kế toán', phong_ban: '', kind: 'custom', holders: 4, steps: [] }, { ma: 'kho', ten: 'Kho', phong_ban: '', kind: 'custom', holders: 0, steps: [] }], unlabeled: ['khao-thi'] }))
   assert.equal(page.find((p) => String(p.href).includes('vai-tro='))!.props.href, '#/nguoi-dung?vai-tro=ke-toan')
   assert.match(page.text, /Chưa có ai/)
   assert.match(page.text, /khao-thi/)

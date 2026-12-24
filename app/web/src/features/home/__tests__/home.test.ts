@@ -2,6 +2,7 @@
 // Trang chính: what each kind of person finds first.
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { reactive } from 'vue'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
 import { drafts, newDraft } from '../../requests/start.ts'
 
@@ -10,7 +11,7 @@ const PROCESSES = [{ key: 'giay', name: 'Giấy xác nhận', description: 'Xin 
 const REQUEST = { process_instance_id: 'pi-1', title: 'Giấy vay vốn', process: 'Giấy xác nhận', process_key: 'giay', created_at: '2026-12-20T02:00:00Z', status: 'Phòng CTSV duyệt', done: false, running: false, taskId: null }
 const task = (id: string, over: object = {}) => ({ id, title: 'Tờ trình ' + id, name: 'Trưởng phòng duyệt', process: 'Tờ trình', mode: 'review', initiator: 'nv.an', createTime: new Date().toISOString(), ...over })
 const app = (key: string, waiting = 0) => ({ key, name: 'Ứng dụng ' + key, subject: 'Phiếu', create: 'Tạo phiếu', palette: 'teal', waiting, canStart: true, manage: false })
-const mount = (over: Record<string, unknown> = {}, context: object = {}) => mountSfc('features/home/Home.vue', { context: { roles: ['nhan-vien'], reviewer: false, ...context }, tasks: list([]), requests: list([]), processes: list(PROCESSES), apps: list([]), dues: list([]), ...over })
+const mount = (over: Record<string, unknown> = {}, context: object = {}) => mountSfc('features/home/Home.vue', { context: { roles: ['nhan-vien'], reviewer: false, ...context }, tasks: list([]), requests: list([]), processes: list(PROCESSES), apps: list([]), dues: list([]), told: list([]), ...over })
 afterEach(() => drafts.clear())
 
 test('a first visit asks what to send, with at most six choices that open their form', async () => {
@@ -33,6 +34,12 @@ test('a row says what is asked: what came back first, with the words of the revi
 test('how long something waits reads as a length of time', async () => {
   const page = await mount({ tasks: list([task('t1', { createTime: new Date(Date.now() - 3 * 3600e3).toISOString() }), task('t2', { createTime: new Date(Date.now() - 24 * 3600e3).toISOString() })]) })
   assert.match(page.text, /Tờ trình t2[\s\S]*chờ 1 ngày[\s\S]*Tờ trình t1[\s\S]*chờ 3 giờ/, 'in the words and the order of Việc cần làm: the longest wait first')
+})
+
+test('a reminder stands under the work it is about', async () => {
+  const page = await mount({ tasks: list([task('t1', { reminder: { by: 'Ban Giám đốc', at: '2020-01-02T06:58:00Z' } }), task('t2')]) })
+  assert.match(page.need('need-t1-nhac').text + page.text, /Ban Giám đốc nhắc lúc 13:58 ngày 02\/01/)
+  assert.equal(page.el('need-t2-nhac'), null)
 })
 
 test('five rows, then the way to all of them', async () => {
@@ -95,6 +102,46 @@ test('whoever manages finds their first step: the overview, the people, the firs
   assert.match(first.text, /Nên khai báo trước khi tạo quy trình/)
 })
 
+test('the head of a unit and whoever builds processes find their tools on the home page', async () => {
+  const head = await mount({}, { roles: ['nhan-vien', 'truong-kho'], lienThong: true })
+  assert.equal(head.need('door-data').props.href, '#/lien-thong')
+  const admin = await mount({}, { roles: ['quan-tri-quy-trinh'], lienThong: true })
+  assert.equal(admin.need('door-new-process').props.href, '#/khung-ve')
+  assert.equal(admin.el('door-data'), null)
+  assert.equal((await mount()).el('door-data'), null)
+})
+
 test('an account to which nothing is open is told when that changes', async () => {
   assert.match((await mount({ processes: list([]) })).text, /Chưa có gì mở cho bạn/)
+})
+
+const result = (id: string, over: object = {}) => ({ id, key: 'nghi', title: 'Nghỉ phép ' + id, process: 'Đơn nghỉ', sender: 'Nguyễn Văn An', outcome: 'approved', ending: 'Đã duyệt', endedAt: '2026-12-22T03:00:00Z', ...over })
+test('"Để bạn biết": who sent what, the result and its day; "Đã đọc" takes it away, and a failure leaves it', async () => {
+  let fail = true
+  const asked: unknown[] = []
+  const told = reactive(list([result('c1'), result('c2', { outcome: 'rejected', ending: 'Từ chối', sender: null })]))
+  const page = await mountSfc('features/home/Told.vue', { list: told, callApi: async (path: string, o: { method?: string } = {}) => { asked.push([o.method, path]); if (fail) throw new Error('Mất kết nối') } })
+  assert.match(page.text, /Để bạn biết[\s\S]*Nghỉ phép c1[\s\S]*Đã duyệt[\s\S]*Đơn nghỉ · Nguyễn Văn An gửi · xong ngày 22\/12\/2026[\s\S]*Nghỉ phép c2[\s\S]*Từ chối[\s\S]*Đơn nghỉ · xong ngày/)
+  assert.ok(page.find((p) => p.href === '#/ung-dung/nghi/ho-so/c1?ve=home'))
+  await page.click('read-c1')
+  await page.settle()
+  assert.match(page.text, /Chưa đánh dấu được “Nghỉ phép c1”: Mất kết nối/)
+  assert.ok(page.el('read-c1'))
+  fail = false
+  await page.click('read-c1')
+  await page.settle()
+  assert.deepEqual(asked.at(-1), ['POST', '/told/c1/read'])
+  assert.deepEqual([told.value.map((c) => c.id), !!page.el('read-c1')], [['c2'], false])
+  assert.doesNotMatch(page.text, /Chưa đánh dấu/)
+})
+
+test('results stand on the home page: five, then all; none leaves no trace, and a lost list is said', async () => {
+  const page = await mount({ told: list(Array.from({ length: 7 }, (_, i) => result('c' + i))) })
+  assert.ok(page.el('read-c4') && !page.el('read-c5'))
+  await page.click('told-all')
+  assert.ok(page.el('read-c6'))
+  assert.doesNotMatch((await mount()).text, /Để bạn biết/)
+  assert.match((await mount({ told: list([], { loaded: false, failed: 'Mất kết nối' }) })).text, /Chưa tải được các kết quả báo cho bạn: Mất kết nối/)
+  const only = await mount({ processes: list([]), told: list([result('c1')]) })
+  assert.doesNotMatch(only.text, /Chưa có gì mở cho bạn/)
 })

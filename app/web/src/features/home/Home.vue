@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import { computed, ref, type PropType } from 'vue'
 import type { SharedList } from '../../core/shared-list.ts'
-import type { WorkspaceSummary } from '../../../../server/workspaces/types.ts'
+import type { ToldCase, WorkspaceSummary } from '../../../../server/workspaces/types.ts'
 import type { ProcessCatalogItem, RequestListItem } from '../../../../server/requests/types.ts'
 import type { Notice } from '../../../../server/registers/automation.ts'
 import DueRow from '../registers/DueRow.vue'
@@ -13,10 +13,11 @@ import { routeOf } from '../../core/router.ts'
 import { t, T } from '../../core/terms.ts'
 import { initials, pages, processTitle, shown, type NavContext } from '../../layout/nav.ts'
 import { requestStatus, toneOf } from '../../ui/status.ts'
-import { forMe, inboxOrder, senderName, waited, type WorkItem } from '../requests/inbox.ts'
+import { forMe, inboxOrder, reminded, senderName, waited, type WorkItem } from '../requests/inbox.ts'
 import { startHref } from '../requests/applications.ts'
 import { drafts, unfinished } from '../requests/start.ts'
 import ListProblem from '../../layout/ListProblem.vue'
+import Told from './Told.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -36,6 +37,7 @@ const props = defineProps({
   processes: { type: Object as PropType<SharedList<HomeProcess[]>>, required: true },
   apps: { type: Object as PropType<SharedList<WorkspaceSummary[]>>, required: true },
   dues: { type: Object as PropType<SharedList<Notice[]>>, required: true }, // register rows that wait for a group of this person
+  told: { type: Object as PropType<SharedList<ToldCase[]>>, required: true }, // results a group of this person is told of
   notice: { type: String, default: '' }, // why the person is here and not where the address said
   busy: String,
 })
@@ -83,12 +85,15 @@ const doors = computed(() => {
     // A new organization: a template asks who sends and who approves.
     ...none ? users : [],
     ...none ? [{ id: 'first-process', title: `Tổ chức chưa có ${t('quyTrinh')} nào`, meta: 'Chọn một mẫu có sẵn hoặc tự tạo từng bước, rồi đưa vào sử dụng.', verb: `Tạo ${t('quyTrinh')}`, href: routeOf('canvas'), main: true }] : [],
+    ...roles.includes('quan-tri-quy-trinh') && !none ? [{ id: 'new-process', title: `Tạo ${t('quyTrinh')} mới`, meta: 'Chọn một mẫu có sẵn hoặc tự tạo từng bước, rồi đưa vào sử dụng.', verb: 'Tạo', href: routeOf('canvas'), main: false }] : [],
     ...roles.includes('ban-giam-doc') ? [{ id: 'overview', title: pages().overview.title, meta: 'Số liệu của tổ chức và những việc cần bạn chú ý.', verb: 'Xem', href: routeOf('overview'), main: false }] : [],
     ...none ? [] : users,
+    // The head of a unit; whoever sees every unit has other work first.
+    ...props.context.lienThong && !['ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong'].some((r) => roles.includes(r)) ? [{ id: 'data', title: pages().lienThong.title, meta: `Đưa danh sách của ${t('phongBan')} lên để ${t('nguoiDuyet')} thấy khi xét ${t('hoSo')}.`, verb: 'Mở', href: routeOf('lienThong'), main: false }] : [],
   ]
 })
 // Someone new to whom nothing is open yet.
-const nothing = computed(() => [props.tasks, props.requests, props.processes, props.apps].every((l) => l.loaded && !l.value.length) && !props.context.studioCount && !needs.value && !doors.value.length)
+const nothing = computed(() => [props.tasks, props.requests, props.processes, props.apps].every((l) => l.loaded && !l.value.length) && !props.context.studioCount && !needs.value && !props.told.value.length && !doors.value.length)
 </script>
 
 <template>
@@ -109,6 +114,7 @@ const nothing = computed(() => [props.tasks, props.requests, props.processes, pr
         <ul v-else-if="needs" id="needs" :class="card" class="divide-y divide-ash overflow-hidden">
           <UiRow short v-for="row in waiting.slice(0, ROWS)" :key="row.id" :title="row.title || row.name" :meta="asked(row)" :href="workHref(row)">
             <template #action><UiButton :id="`need-${row.id}`" size="sm" :href="workHref(row)">{{ row.mode === 'supplement' ? 'Bổ sung' : 'Xử lý' }}<span class="sr-only"> {{ row.title || row.name }}</span></UiButton></template>
+            <p v-if="row.reminder" :id="`need-${row.id}-nhac`" class="mt-1 flex items-start gap-1.5 text-small text-amber"><UiIcon name="triangle-alert" class="mt-0.5" /><span class="min-w-0 wrap-anywhere">{{ reminded(row.reminder) }}</span></p>
           </UiRow>
           <DueRow v-for="n in dues.slice(0, ROWS)" :key="n.book + n.item" :notice="n" />
           <li v-if="waiting.length > ROWS || dues.length > ROWS" class="px-4.5 py-2"><UiButton id="needs-all" variant="quiet" :href="routeOf('tasks')">Xem tất cả {{ waiting.length + dues.length }} việc</UiButton></li>
@@ -124,6 +130,8 @@ const nothing = computed(() => [props.tasks, props.requests, props.processes, pr
         </ul>
         <p v-else-if="!tasks.failed && !props.dues.failed" id="needs-none" class="flex items-center gap-2 text-steel"><UiIcon name="circle-check" class="text-green" />Không có việc nào đang chờ bạn.</p>
       </section>
+
+      <Told :list="props.told" :busy="busy" />
 
       <section v-if="doors.length" aria-label="Quản lý">
         <ul :class="card" class="divide-y divide-ash overflow-hidden">

@@ -7,6 +7,7 @@ import { build } from './build.ts'
 import { RESERVED } from '../workflow/validate.ts'
 import { NS, byTag } from '../workflow/bpmn.ts'
 import { availableTemplates } from '../workflow/templates.ts'
+import { mayStayEmpty } from '../canvas/lookup-key.ts'
 import type { ProcessSpec, SourceDef, SourceRegistry, SpecValidationError } from './types.ts'
 
 type AddError = (step: number, field: string, message: string) => void
@@ -254,6 +255,7 @@ function checkLookups(spec: Record<string, unknown>, sources: SourceRegistry, ad
   // What traces back to the sender: a column of a lookup keyed by a typed field is still chosen by whoever typed it.
   const fromSender = new Set(['initiator'])
   const required = new Set(list(spec.fields).filter((f): f is Record<string, unknown> => isObject(f) && f.required as boolean && f.type !== 'file').map((f) => f.id))
+  const text = new Set(list(spec.fields).filter((f) => isObject(f) && f.type === 'string').map((f) => (f as { id: unknown }).id))
   const names = new Set<unknown>()
   spec.lookups.forEach((l, i) => {
     const at = `lookups[${i}]`
@@ -268,7 +270,7 @@ function checkLookups(spec: Record<string, unknown>, sources: SourceRegistry, ad
     // Only the first column is a key: another can match several rows, and the lookup job then dead-letters (lookup.ts:40).
     else if (source.cot[l.column].thu_tu !== 1) add(3, `${at}.column`, 'Chỉ tra theo cột đầu tiên của nguồn')
     if (typeof l.from !== 'string') add(3, `${at}.from`, 'Hãy chọn tra theo gì')
-    else if (!earlier.has(l.from) && !required.has(l.from)) add(3, `${at}.from`, 'Chỉ tra theo người gửi, một mục bắt buộc hoặc cột của nguồn trước')
+    else if (!earlier.has(l.from) && !required.has(l.from) && !(mayStayEmpty(String(l.column)) && text.has(l.from))) add(3, `${at}.from`, 'Chỉ tra theo người gửi, một mục bắt buộc hoặc cột của nguồn trước')
     // A requester must not read a colleague's row, or choose an approver, by typing a key.
     else if (isPersonal(source) && !fromSender.has(l.from)) add(3, `${at}.from`, 'Nguồn chứa dữ liệu cá nhân chỉ tra theo người gửi hoặc cột của nguồn đã tra từ người gửi')
     if (typeof l.name !== 'string') return

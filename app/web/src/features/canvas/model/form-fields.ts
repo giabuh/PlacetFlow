@@ -28,6 +28,7 @@ export type FormPreviewField = {
   writable: boolean
   enumValues: CanvasEnumValue[]
   hint?: string
+  count?: CanvasField['count']
 }
 
 // Device kinds (spec B §1): the BPMN keeps type="string"; the server tells them apart by the process data object deviceFields.
@@ -43,8 +44,8 @@ export const KINDS: FieldKindOption[] = [{ value: 'string', label: 'Chữ' }, { 
 export const KIND_MIME = 'application/x-dx-field-kind'
 const NAME: Record<string, string> = { string: 'Mục chữ', long: 'Mục số', date: 'Mục ngày', enum: 'Mục chọn', photo: 'Ảnh chụp', signature: 'Chữ ký tay', location: 'Vị trí', scan: 'Quét mã' }
 
-// The amount is a number, a deadline a date, wording text; the unit, category and vendor's tax code are text or a choice.
-const HOLDS: Record<string, string[]> = { amount: ['long'], deadline: ['date'], wording: ['string'] }
+// The amount is a number, a deadline a date, wording and the name of a supplier text; the unit, category and vendor's tax code are text or a choice.
+const HOLDS: Record<string, string[]> = { amount: ['long'], deadline: ['date'], wording: ['string'], vendorName: ['string'] }
 const fits = (meaning: string, type: string): boolean => (HOLDS[meaning] ?? ['string', 'enum']).includes(type)
 // The checks of server/canvas (structure.ts, rules.ts) that concern the start form's fields; the builder shows only these, not flow findings.
 export const FIELD_FINDING_CODES = ['title-field', 'file-field-id', 'attachment-field-type', 'reserved-field', 'field-meaning-duplicate', 'field-meaning-amount', 'field-meaning-type', 'field-meaning-pair', 'ledger-amount']
@@ -53,13 +54,13 @@ export const meaningsOf = (f: Pick<CanvasField, 'type'>): (typeof MEANINGS)[numb
 // `values` exists exactly on a choice (shape check), so leaving the kind drops it and a choice starts with one value (named
 // `first`); a meaning the new kind cannot hold is dropped too.
 export function retypeField(f: CanvasField, type: CanvasFieldType, first = ''): CanvasField {
-  const { values, meaning, personal, ...rest } = f
+  const { values, meaning, personal, count, ...rest } = f
   const kept = meaning && fits(meaning, type) ? { meaning } : {}
-  const keep = { ...kept, ...(type === 'string' && personal && { personal }) }
+  const keep = { ...kept, ...(type === 'string' && personal && { personal }), ...(type === 'long' && count && { count }) }
   return type === 'enum' ? { ...rest, type, values: values ?? [{ id: newEnumId({}), name: first }], ...keep } : { ...rest, type, ...keep }
 }
 
-export const toFormFields = (fields: CanvasField[]): FormPreviewField[] => fields.map((f) => ({ id: f.id, name: f.name, type: f.type, required: !!f.required, writable: true, enumValues: f.values ?? [], ...(f.hint && { hint: f.hint }) }))
+export const toFormFields = (fields: CanvasField[]): FormPreviewField[] => fields.map((f) => ({ id: f.id, name: f.name, type: f.type, required: !!f.required, writable: true, enumValues: f.values ?? [], ...(f.hint && { hint: f.hint }), ...(f.count && { count: f.count }) }))
 
 // The steps that send a case back hold their own copy of the sender's form. A change of that form goes on into them: a new field where
 // the sender may correct everything, and what was renamed, changed or removed everywhere.
@@ -107,6 +108,10 @@ export function moveFieldOps(node: FormFieldNode, from: number, to: number): Gra
   list.splice(to, 0, list.splice(from, 1)[0])
   return put(node, list)
 }
+
+// A number may be the days between two dates of the form. null while the form has no two of them; the first two stand for a start.
+export const datesOf = (fields: CanvasField[]): CanvasField[] => fields.filter((f) => f.type === 'date')
+export const firstDates = (fields: CanvasField[]): CanvasField['count'] | null => { const [from, to] = datesOf(fields); return from && to ? { from: from.id, to: to.id } : null }
 
 // The title is the one field every request needs: it cannot go.
 export const removeFieldOps = (node: FormFieldNode, index: number): GraphOp[] => (fieldsOf(node)[index]?.id === 'title' ? [] : put(node, fieldsOf(node).filter((_, k) => k !== index)))

@@ -200,9 +200,9 @@ test('initials', () => {
   assert.equal(initials('canbo.ctsv'), 'C')
 })
 
-test('the settings page is for ban-giam-doc only, under Hệ thống', () => {
+test('the settings page is for ban-giam-doc and quan-tri-he-thong, under Hệ thống', () => {
   const ids = (roles: string[]) => navGroups({ roles, taskCount: 0, hasInsights: false }).flatMap((g) => g.items).map((i) => i.id)
-  assert.ok(ids(['ban-giam-doc']).includes('settings'))
+  assert.ok(ids(['ban-giam-doc']).includes('settings') && ids(['quan-tri-he-thong']).includes('settings'))
   assert.ok(!ids(['quan-tri-quy-trinh']).includes('settings'))
   assert.ok(!ids(['nhan-vien']).includes('settings'))
   assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false }).at(-1)!.label, 'Hệ thống')
@@ -230,7 +230,7 @@ test('the user page is for quan-tri-he-thong only, under Hệ thống', () => {
 
 test('the extensions and the system status are for quan-tri-he-thong only, after the people in Hệ thống', () => {
   const manage = (roles: string[]) => navGroups({ roles, taskCount: 0, hasInsights: false }).find((g) => g.label === 'Hệ thống') ?? { items: [] }
-  assert.deepEqual(manage(['quan-tri-he-thong']).items.map((i) => i.id), ['users', 'plugins', 'system'])
+  assert.deepEqual(manage(['quan-tri-he-thong']).items.map((i) => i.id), ['users', 'plugins', 'system', 'settings'])
   assert.equal(manage(['quan-tri-quy-trinh']).items.some((i) => ['units', 'roles', 'system'].includes(i.id)), false)
   assert.equal(manage(['ban-giam-doc']).items.some((i) => i.id === 'system'), false)
   assert.deepEqual(manage(['ban-giam-doc']).items.map((i) => i.id), ['settings'])

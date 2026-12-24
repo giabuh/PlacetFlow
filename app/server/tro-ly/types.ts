@@ -580,7 +580,6 @@ export type QuyenKhaNang = {
   coDuyet?: boolean
   coNhac?: boolean
   coGiaoTam?: boolean
-  chatBat?: boolean
 }
 
 export type KhaNangNut =

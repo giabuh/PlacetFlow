@@ -6,7 +6,7 @@ import { NAVIGATE, REFRESH, RUN } from '../../../core/run.ts'
 import { apiError } from '../../../core/api-error.ts'
 import { parseRoute } from '../../../core/router.ts'
 import { toasts } from '../../../ui/toast.ts'
-import { startFrom } from '../start.ts'
+import { sendAgain, startFrom } from '../start.ts'
 import { justSent } from '../state.ts'
 
 const field = (id: string, name: string, over: Record<string, unknown> = {}) => ({ id, name, type: 'string', required: false, readable: true, writable: true, ...over })
@@ -170,7 +170,7 @@ test('conditions that are not met are said before sending: correct them, or send
   assert.deepEqual([sent.length, checks.length, checks[0]!.rulesOnly], [0, 1, true])
   assert.match(m.text, /Đã hết hạn mức học kỳ này[\s\S]*Hãy liên hệ phòng/)
   await m.press('Sửa lại')
-  assert.doesNotMatch(m.text, /Đã hết hạn mức/)
+  assert.match(m.text, /Đã hết hạn mức/, 'a reason about no field of the form has no other place')
   assert.equal(m.focused, 'f-title')
   await m.press('Gửi đề nghị')
   await m.settle()
@@ -178,6 +178,36 @@ test('conditions that are not met are said before sending: correct them, or send
   await m.press('Vẫn gửi')
   await m.settle()
   assert.deepEqual([checks.length, sent.length, sent[0]!.body.values], [2, 1, { hoTen: 'Lê An' }])
+  m.unmount()
+})
+
+test('correcting leads to the field the reason is about, and the reason stands there until its value changes', async () => {
+  const { mount, sent } = await open('sua-dung-cho', (path) => path === '/agent/preflight' ? { ...UNMET, about: { [UNMET.rule.reasons[0]!]: 'hoTen' } } : {})
+  const m = await mount()
+  await type(m, 'hoTen', 'Lê An')
+  await m.press('Gửi đề nghị')
+  await m.settle()
+  await m.press('Sửa lại')
+  await m.settle()
+  assert.equal(m.focused, 'f-hoTen')
+  assert.doesNotMatch(m.text, /Chưa gửi: nội dung này chưa đạt/)
+  assert.match(m.text, /Đã hết hạn mức học kỳ này/)
+  await type(m, 'ma', 'KH-1')
+  assert.match(m.text, /Đã hết hạn mức học kỳ này/, 'another field changed')
+  await type(m, 'hoTen', 'Lê Bình')
+  assert.doesNotMatch(m.text, /Đã hết hạn mức/)
+  assert.equal(sent.length, 0)
+  m.unmount()
+})
+
+test('a form made from an earlier request says that its file is the old one, until it is changed', async () => {
+  const { mount, process } = await open('tep-cu')
+  process.fields = [...FIELDS, field('attachment', 'Báo giá')]
+  sendAgain(process, { id: 'pi-1', title: 'Mua 5 máy', form: { definition: process.id, fields: process.fields.map(({ id, name, type }) => ({ id, name, type })), values: { hoTen: 'Lê An', attachment: 'k/bao-gia.pdf' }, again: [] } }, parseRoute('#/de-nghi/pi-1'))
+  const m = await mount()
+  assert.match(m.text, /bao-gia\.pdf[\s\S]*Tệp của đề nghị cũ\. Đổi tệp nếu/)
+  await m.press('Xóa tệp')
+  assert.doesNotMatch(m.text, /Tệp của đề nghị cũ/)
   m.unmount()
 })
 
@@ -232,4 +262,57 @@ test('inside an application the form speaks of its own work', async () => {
   await m.settle()
   assert.deepEqual([toasts.at(-1)!.title, toasts.at(-1)!.message], ['Đã gửi đơn nghỉ “Việc nhà”', 'Bạn theo dõi ở danh sách.'])
   m.unmount()
+})
+
+const SUPPLIERS = [field('title', 'Nội dung'), field('soTien', 'Số tiền (đồng)', { type: 'long' }), field('mstNcc', 'Nhà cung cấp', { supplier: { department: 'Phòng Mua hàng', nameField: 'tenNcc' } }), field('tenNcc', 'Tên nhà cung cấp')]
+const NOT_LISTED = 'Nhà cung cấp chưa có trong danh sách', BUDGET = 'Đơn vị chưa có định mức'
+async function purchase(key: string, reasons: string[], about: Record<string, string>) {
+  const p = await open(key, (path) => path === '/agent/preflight' ? { missing: [], rule: { ok: !reasons.length, reasons }, nextSteps: [], about } : path === '/requests' ? { process_instance_id: 'p1' } : [])
+  p.process.fields = SUPPLIERS as typeof p.process.fields
+  const m = await p.mount()
+  await type(m, 'title', 'Máy tính')
+  return { ...p, m }
+}
+
+test('a purchase whose supplier is not in the list is sent without a warning about it; another reason is still said', async () => {
+  const one = await purchase('mua-1', [NOT_LISTED], { [NOT_LISTED]: 'mstNcc' })
+  await one.m.press('Gửi đề nghị')
+  assert.equal(one.sent.length, 0)
+  assert.match(one.m.text, /Chọn một nhà cung cấp trong danh sách, hoặc bấm “Không thấy trong danh sách”/)
+  await one.m.press('Không thấy trong danh sách')
+  await one.m.press('Gửi đề nghị')
+  assert.equal(one.sent.length, 0, 'the approver needs a name')
+  await type(one.m, 'tenNcc', 'Cửa hàng Minh')
+  await one.m.press('Gửi đề nghị')
+  assert.deepEqual(one.sent.at(-1)!.body.values, { title: 'Máy tính', mstNcc: '', tenNcc: 'Cửa hàng Minh' })
+  one.m.unmount()
+
+  const two = await purchase('mua-2', [BUDGET, NOT_LISTED], { [NOT_LISTED]: 'mstNcc' })
+  await two.m.press('Không thấy trong danh sách')
+  await type(two.m, 'tenNcc', 'Cửa hàng Minh')
+  await two.m.press('Gửi đề nghị')
+  assert.equal(two.sent.length, 0)
+  assert.match(two.m.text, new RegExp(BUDGET))
+  assert.doesNotMatch(two.m.text, new RegExp(NOT_LISTED))
+  two.m.unmount()
+})
+
+test('a process put into use a moment ago is looked for once more before the person is refused, and the way out is the general page', async () => {
+  let asked = 0, arrive = () => {}
+  const { mount, process } = await open('vua-dung', undefined, { processes: [] })
+  const m = await mountSfc('features/requests/NewRequest.vue', { processKey: 'vua-dung', processes: [], loaded: true, busy: '',
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: () => { asked++; return new Promise<void>((r) => { arrive = r }) }, [RUN]: async (_: string, fn: () => unknown) => { await fn() } } } as Parameters<typeof mountSfc>[1])
+  await m.settle()
+  assert.equal(asked, 1)
+  assert.doesNotMatch(m.text, /Bạn không gửi được/)
+  await m.give({ processes: [process] })
+  arrive()
+  await m.settle()
+  assert.ok(m.el('f-title'))
+  m.unmount()
+  const none = await mount()
+  await none.settle()
+  assert.match(none.text, /Bạn không gửi được/)
+  assert.ok(none.find((p) => p.href === '#/quy-trinh'))
+  none.unmount()
 })

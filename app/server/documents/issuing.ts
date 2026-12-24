@@ -145,7 +145,7 @@ async function correctable(svc: string, doc: Document, fields: readonly FormProp
   const meanings = parseMeanings(dataObjects(doc).fieldMeanings), policy = taskFieldsOf(doc)
   const reviews = [...flowGraph(doc).nodes.values()].filter((n) => n.review).map((n) => fieldAccess(policy, n.id))
   const open = fields.filter((p) => meanings[p.id] === 'wording'
-    || (!GRAPH_MEANINGS.includes(meanings[p.id]!) && !reviews.some((step) => step.canRead(p.id))))
+    || (!GRAPH_MEANINGS.includes(meanings[p.id]!) && meanings[p.id] !== 'vendorName' && !reviews.some((step) => step.canRead(p.id))))
   if (!open.length) return []
   const used = await ruled(svc, doc)
   return open.filter((p) => !used.has(p.id))

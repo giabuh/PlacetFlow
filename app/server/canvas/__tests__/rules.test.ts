@@ -301,3 +301,10 @@ test('field-meaning, ledger and screening-config findings carry exact draft loca
   const [scCtx] = ruleFindings(gScCtx, ctx)
   assert.deepEqual([scCtx.node, scCtx.var], ['screen1', 'gone'])
 })
+
+test('a field that finds a supplier may stay empty; one that keys any other source may not', () => {
+  const vendors = { ...ctx, sources: { ...ctx.sources, ncc: { view: 'ncc', nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', ca_nhan: false, cot: { mst: { nhan: 'Mã số thuế', kieu: 'text', thu_tu: 1 } } } } } as CanvasCheckCtx
+  const by = (view: string, column: string) => copy((g) => { (node(g, 'start') as StartNode).props.fields.push({ id: 'ma', name: 'Mã', type: 'string', required: false }); g.lookups.push({ order: 2, name: 'x', view, column, from: 'ma' }) })
+  assert.deepEqual(codes(by('ncc', 'mst'), vendors).filter((c) => c.startsWith('lookup')), [])
+  assert.deepEqual(codes(by('dinh_muc_con_lai', 'don_vi'), vendors).filter((c) => c.startsWith('lookup')), ['lookup-from'])
+})

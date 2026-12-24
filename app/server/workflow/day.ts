@@ -21,3 +21,8 @@ export const today = (now: number = Date.now()): string => new Date(now + 7 * 36
 export const PAST_DAY = 'phải từ hôm nay trở đi'
 // With its weekday, where that helps to choose the day.
 export const dayWords = (v: unknown): string => (isDay(v) ? `${['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'][new Date(v).getUTCDay()]}, ${showDay(v)}` : '')
+// Days counted from two dates, both of them included, weekends too. null unless both are days in this order.
+export type DayCount = { from: string; to: string }
+export const COUNT_RULE = 'Tính cả ngày đầu, ngày cuối, thứ Bảy và Chủ nhật.'
+export const daysCounted = (from: unknown, to: unknown): number | null => (isDay(from) && isDay(to) && from <= to ? (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1 : null)
+export const wrongOrder = (from: unknown, to: unknown): boolean => isDay(from) && isDay(to) && from > to

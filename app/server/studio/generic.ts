@@ -72,6 +72,7 @@ const handlers = (graph: CanvasGraph) => graph.nodes.filter((n) => HANDLED.inclu
 function groupsIn(graph: CanvasGraph): string[] {
   return [...new Set([...graph.process.managers, ...graph.process.starters ?? [],
     ...handlers(graph).flatMap((h) => h.groupFrom ? groupsNamedBy(graph.tables, h.groupFrom) : h.groups ?? []),
+    ...graph.nodes.flatMap((n) => n.kind === 'end' ? n.props.tell ?? [] : []),
     ...(graph.process.workspace?.pages ?? []).flatMap((p) => p.audience)])].sort()
 }
 
@@ -240,6 +241,14 @@ function changes(base: AppDraft, graph: CanvasGraph, app: App, env: Env): Findin
   moved('group-starters', 'Nhóm được tạo ' + record, fixed(base.graph.process.starters), fixed(graph.process.starters))
   const was = new Map(handlers(base.graph).map((h) => [h.node, h]))
   for (const h of handlers(graph)) if (was.has(h.node)) moved('group-step', 'Nhóm xử lý “' + h.name + '”', was.get(h.node)!, h, h.node)
+  // Whoever is told of a result reads what was sent (D62).
+  const toldBy = (g: CanvasGraph) => new Map(g.nodes.flatMap((n) => n.kind === 'end' ? [[n.id, n.props.tell ?? []] as const] : []))
+  const [priorTold, told] = [toldBy(base.graph), toldBy(graph)]
+  const groupList = (groups: string[]) => (groups.length ? 'báo cho ' + groups.map((g) => names.get(g) || g).join(', ') : 'không báo cho nhóm nào')
+  for (const n of graph.nodes) if (n.kind === 'end') {
+    const [a, b] = [priorTold.get(n.id) ?? [], told.get(n.id)!]
+    if (!same([...a].sort(), [...b].sort())) note('warning', 'group-told', 'Khi kết quả là “' + n.name + '”: ' + groupList(b) + (a.length ? ', trước đây ' + groupList(a) : '') + '.', { node: n.id })
+  }
   return out
 }
 

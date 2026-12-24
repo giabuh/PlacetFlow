@@ -7,7 +7,7 @@ import { HttpError } from '../errors.ts'
 import { parseMeanings } from '../workflow/meanings.ts'
 import { HANG_CHO, UU_TIEN_EXPR, congKhaiOf, hangChoOf, personalOf, luuTruOf } from '../workflow/cong-khai.ts'
 import { taskFieldsOf } from '../workflow/task-fields.ts'
-import { NS, DEVICE_KINDS, parseXml, serializeXml, all, byTag, walk, dataObjects, fieldKindsOf, passkeyStepsOf, processMeta, parseLookups, parseWrites, parsePlugins, fieldHints } from '../workflow/bpmn.ts'
+import { NS, DEVICE_KINDS, parseXml, serializeXml, all, byTag, walk, dataObjects, fieldKindsOf, passkeyStepsOf, processMeta, parseLookups, parseWrites, parsePlugins, fieldHints, countedFieldsOf, toldGroupsOf } from '../workflow/bpmn.ts'
 import { checkLanguage, checkReferences, COMPARE } from '../workflow/validate.ts'
 import { flowGraph, graphJson, outcomeOf } from '../workflow/progress.ts'
 import { DEFAULT_LABELS } from '../builder/build.ts'
@@ -538,10 +538,19 @@ export function packageToGraph(
   for (const t of tables) if (t.role !== 'value') for (const o of t.outputs) delete o.values
   const hints = fieldHints(objects) as Map<string, string>
   for (const n of flow.nodes) for (const f of (n.props as { fields?: CanvasField[] }).fields ?? []) if (hints.has(f.id)) f.hint = hints.get(f.id)
+  const counts = countedFieldsOf(objects), told = toldGroupsOf(objects)
+  for (const n of flow.nodes) {
+    if (n.kind === 'start' || n.kind === 'revise') for (const f of n.props.fields) if (Object.hasOwn(counts, f.id)) f.count = { ...counts[f.id]! }
+    if (n.kind === 'end' && Object.hasOwn(told, n.id)) n.props.tell = [...told[n.id]!]
+  }
   // The public-service declarations: one that is present but unreadable, or that points at nothing, keeps the process view-only.
   const note = (r: string): void => { if (!flow.reasons.includes(r)) flow.reasons.push(r) }
   const workspace = workspaceOf(objects)
   if ('giaoDien' in objects && !workspace) note('Cấu hình trang làm việc không hợp lệ')
+  // One that names a field or an end that is not there would be lost when written back.
+  for (const [id, read, here] of [['countedFields', counts, (x: string) => flow.nodes.some((n) => n.kind === 'start' && n.props.fields.some((f) => f.id === x))],
+    ['toldGroups', told, (x: string) => flow.nodes.some((n) => n.kind === 'end' && n.id === x)]] as const)
+    if (id in objects && (!Object.keys(read).length || !Object.keys(read).every(here) || JSON.stringify(read) !== JSON.stringify(JSON.parse(objects[id]!)))) note(`Khai báo ${id} không đọc được`)
   const startNode = flow.nodes.find((n): n is StartNode => n.kind === 'start')
   for (const [id, read] of [['congKhai', congKhaiOf], ['hangCho', hangChoOf], ['caNhan', personalOf], ['luuTru', luuTruOf]] as const) {
     const v = read(objects)

@@ -6,7 +6,8 @@ import { groupsNamedBy, isChoiceOutput } from '../canvas/output-values.ts'
 import { defaultWorkspace, type Action, type Block, type FieldRule, type Page, type Workspace } from './workspace.ts'
 
 // readOnly: this form only shows the value (an uploaded file can say so, the canvas never does).
-export type FlowField = { id: string; name: string; type: string; required: boolean; readOnly?: true }
+// insteadOf: filled in only where that other field was not (the name of a supplier who is not in the list).
+export type FlowField = { id: string; name: string; type: string; required: boolean; readOnly?: true; insteadOf?: string }
 // reads: the fields this step may see; null leaves every earlier field visible.
 // before: the human steps a case can have passed on its way here, and none that may also come after it.
 export type FlowStep = { id: string; name: string; kind: 'staff' | 'review' | 'revise'; fields: FlowField[]; reads: string[] | null; before: string[] }
@@ -62,8 +63,8 @@ export function orderSteps(start: string | undefined, next: (id: string) => stri
 export function flowOf(graph: CanvasGraph): AppFlow {
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]))
   const start = graph.nodes.find((n) => n.kind === 'start')
-  const fields = (n: unknown): FlowField[] => ((n as { props?: { fields?: FlowField[] } } | undefined)?.props?.fields ?? [])
-    .map(({ id, name, type, required }) => ({ id, name, type, required }))
+  const fields = (n: unknown): FlowField[] => ((n as { props?: { fields?: (FlowField & { meaning?: string })[] } } | undefined)?.props?.fields ?? [])
+    .map(({ id, name, type, required, meaning }, _, all) => { const vendor = all.find((f) => f.meaning === 'vendor'); return { id, name, type, required, ...(vendor && meaning === 'vendorName' && { insteadOf: vendor.id }) } })
   const next = (id: string) => graph.edges.filter((e) => e.source === id && nodes.has(e.target)).map((e) => e.target)
   const steps = orderSteps(start?.id, next, (id) => HUMAN[nodes.get(id)!.kind as keyof typeof HUMAN]).map(({ id, kind, before }): FlowStep => {
     const n = nodes.get(id)!

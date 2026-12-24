@@ -69,3 +69,10 @@ export function whileSeen(again: () => void, now = Date.now): () => void {
   document.addEventListener('visibilitychange', back)
   return () => { clearInterval(timer); removeEventListener('focus', back); document.removeEventListener('visibilitychange', back) }
 }
+
+// Asks now, and every few seconds for a minute as long as something is still on its way. Returns a stop.
+export function untilSettled(ask: () => void, moving: () => boolean, every = 5_000, times = 12): () => void {
+  ask()
+  const timer = setInterval(() => { if (times-- > 0 && moving()) ask(); else clearInterval(timer) }, every)
+  return () => clearInterval(timer)
+}

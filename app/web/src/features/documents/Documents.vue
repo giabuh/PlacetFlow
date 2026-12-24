@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- "Văn bản đã cấp": one row per paper, found by its name, its holder or the code shown on the row. Holders see their own; the issuing
+<!-- "Văn bản đã cấp": one row per paper under what it was asked for, found by that, its kind, its holder or the code shown on the row. Holders see their own; the issuing
      group sees what it issued and may revoke. What is in order says nothing; a paper to look at again offers "Thu hồi" on its row. -->
 <script setup lang="ts">
 import { ref, computed, inject, nextTick, watch, onMounted, type PropType } from 'vue'
@@ -105,6 +105,7 @@ const startReissue = (d: DocItem) => run('Đang mở…', async () => {
 // The list after a change that is done: when it cannot be read again, the change still stands and the list says it is old.
 const refreshed = () => read().catch((e: Error) => { failed.value = e.message })
 const nameOf = (d: DocItem) => d.full_name || d.holder_id || t('nguoiNhan')
+const paperName = (d: DocItem) => d.title || d.doc_type_label
 const WRONG = LOAI_THU_HOI[1]!
 // Revoked as wrong, and nothing in it may be corrected without a new approval: issuing it again prints the same mistake.
 const sameMistake = computed(() => !!reissuing.value && !reissuing.value.fields.length && reasonParts(reissuing.value.doc.revoke_reason).kind === WRONG)
@@ -127,7 +128,7 @@ async function reissue() {
   })
   if (!made) return
   reissuing.value = null
-  await say(`Đã cấp lại “${r.doc.doc_type_label}” cho ${nameOf(r.doc)}. Mã mới: ${codeOf(made)}.`)
+  await say(`Đã cấp lại “${paperName(r.doc)}” cho ${nameOf(r.doc)}. Mã mới: ${codeOf(made)}.`)
 }
 
 // A failed revoke keeps the dialog open with the reason as typed and says why inside it. The dialog closes only
@@ -149,7 +150,7 @@ async function revoke() {
   if (!done) return
   revoking.value = null
   const now = byId.value.get(d.id)
-  await say(`Đã thu hồi “${d.doc_type_label}” của ${nameOf(d)}. Người quét mã QR trên giấy sẽ thấy “Đã thu hồi”.`, loai.value === WRONG && now?.can_reissue ? now : undefined)
+  await say(`Đã thu hồi “${paperName(d)}” của ${nameOf(d)}. Người quét mã QR trên giấy sẽ thấy “Đã thu hồi”.`, loai.value === WRONG && now?.can_reissue ? now : undefined)
 }
 
 // The holder's data changed after the paper was issued: whoever may revoke it looks at it again.
@@ -164,14 +165,15 @@ const chips = computed(() => [
 
 const docCode = (d: { id: string; issued_at?: string | null }) => codeFor(d.id, d.issued_at)
 // The code as it is shown, with and without its dashes, and the whole id of the printed address.
-const searchFields = (d: DocItem) => [d.doc_type_label, d.full_name, d.holder_id, docCode(d), docCode(d).replaceAll('-', ''), d.id]
+const searchFields = (d: DocItem) => [d.title, d.doc_type_label, d.full_name, d.holder_id, docCode(d), docCode(d).replaceAll('-', ''), d.id]
 const shown = computed(() => filterRows(docs.value.filter(FILTERS[statusFilter.value]!), query.value, searchFields))
 const SIZE = 20
 const at = ref(1)
 watch([statusFilter, query], () => { at.value = 1 })
 const page = computed(() => pageOf(shown.value, at.value, SIZE))
 const reset = () => { query.value = ''; statusFilter.value = 'all' }
-const facts = (d: DocItem) => [d.full_name, d.holder_id, `cấp ${date(d.issued_at)}`, date(d.expires_at) && `${d.status === 'het-han' ? 'hết hạn' : 'đến'} ${date(d.expires_at)}`].filter(Boolean).join(' · ')
+// The number of a student tells two of one name apart; the login of a colleague tells nobody anything.
+const facts = (d: DocItem) => [d.title && d.title !== d.doc_type_label && d.doc_type_label, d.full_name, (!d.full_name || /^\d+$/.test(d.holder_id ?? '')) && d.holder_id, `cấp ${date(d.issued_at)}`, date(d.expires_at) && `${d.status === 'het-han' ? 'hết hạn' : 'đến'} ${date(d.expires_at)}`].filter(Boolean).join(' · ')
 
 type Act = 'tai' | 'kiem-tra' | 'cap-lai' | 'thu-hoi'
 const acts = (d: DocItem): MenuItem<Act>[] => [
@@ -198,7 +200,7 @@ watch(inject(RELOAD)!, load)
     <template v-if="docs.length">
       <label class="flex min-h-10 items-center gap-2 rounded-input border border-field bg-canvas px-3 focus-frame">
         <UiIcon name="search" class="text-steel" />
-        <input id="tim-van-ban" v-model="query" type="search" :placeholder="`Tìm theo tên, mã số hoặc mã ${t('vanBan')}`" :aria-label="`Tìm ${t('vanBan')} theo tên, mã số hoặc mã`" class="min-w-0 flex-1 bg-transparent text-body caret-blue outline-none placeholder:text-steel pointer-coarse:text-title" />
+        <input id="tim-van-ban" v-model="query" type="search" :placeholder="`Tìm theo nội dung, tên người hoặc mã ${t('vanBan')}`" :aria-label="`Tìm ${t('vanBan')} theo nội dung, tên người hoặc mã`" class="min-w-0 flex-1 bg-transparent text-body caret-blue outline-none placeholder:text-steel pointer-coarse:text-title" />
       </label>
       <UiFilterTabs id="loc" v-model="statusFilter" :label="`Lọc ${t('vanBan')}`" :items="chips" />
     </template>
@@ -208,9 +210,9 @@ watch(inject(RELOAD)!, load)
       <template v-else-if="shown.length">
         <ul class="divide-y divide-ash">
           <UiRow v-for="d in page.rows" :id="`vb-${d.id}`" :key="d.id">
-            <template #title><span class="min-w-0 font-semibold text-charcoal wrap-anywhere">{{ d.doc_type_label }}</span><span class="font-mono text-micro text-steel">{{ docCode(d) }}</span></template>
+            <template #title><span class="min-w-0 font-semibold text-charcoal wrap-anywhere">{{ paperName(d) }}</span></template>
             <template v-if="d.status !== 'hop-le' || doubtful(d)" #status><UiBadge :tone="doubtful(d) ? 'wait' : toneOf('document', d.status)">{{ doubtful(d) ? 'Cần xem lại' : STATUS[d.status] ?? d.status }}</UiBadge></template>
-            <template #meta><span :title="`Cấp lúc ${dateTime(d.issued_at)}`">{{ facts(d) }}</span></template>
+            <template #meta><span class="font-mono text-micro text-steel">{{ docCode(d) }}</span> · <span :title="`Cấp lúc ${dateTime(d.issued_at)}`">{{ facts(d) }}</span></template>
             <p v-if="doubtful(d)" class="mt-1 text-small text-amber wrap-anywhere">{{ T('hoSo') }} của {{ t('nguoiNhan') }} đã thay đổi sau khi cấp, có thể không còn đủ điều kiện.</p>
             <p v-if="d.revoked_at" class="mt-1 text-small text-steel wrap-anywhere" data-thu-hoi>
               Thu hồi lúc {{ dateTime(d.revoked_at) }}<template v-if="d.revoked_by">, <span :title="d.revoked_by">{{ d.revoked_by_name || d.revoked_by }}</span></template>.
@@ -234,7 +236,7 @@ watch(inject(RELOAD)!, load)
       <UiEmpty v-else icon="file-check-2" :title="`Chưa có ${t('vanBan')} nào.`" :text="`${T('vanBan')} hiện ở đây sau khi ${t('hoSo')} được duyệt và cấp.`" />
     </UiPanel>
 
-    <UiDialog :open="!!revoking" danger :title="revoking ? `Thu hồi “${revoking.doc_type_label}” của ${nameOf(revoking)}?` : ''"
+    <UiDialog :open="!!revoking" danger :title="revoking ? `Thu hồi “${paperName(revoking)}” của ${nameOf(revoking)}?` : ''"
       description="Người quét mã QR trên giấy sẽ thấy “Đã thu hồi” ngay. Không hoàn tác được; muốn dùng tiếp thì phải cấp lại bản mới."
       confirm-label="Thu hồi" :confirm-disabled="!loai || !ghiChu.trim()" :busy="!!busy" @close="revoking = null" @confirm="revoke">
       <UiAlert v-if="revokeError" tone="error">{{ revokeError }}</UiAlert>
@@ -250,7 +252,7 @@ watch(inject(RELOAD)!, load)
     </UiDialog>
 
     <UiDialog :open="!!reissuing" :title="`Cấp lại ${t('vanBan')}`"
-      :description="reissuing ? `${reissuing.doc.doc_type_label}, ${codeOf(reissuing.doc.id)}. ${reissuing.fields.length ? 'Sửa chỗ sai rồi cấp.' : 'Cấp một bản mới cùng nội dung.'} Không cần duyệt lại.` : ''"
+      :description="reissuing ? `${paperName(reissuing.doc)}, ${codeOf(reissuing.doc.id)}. ${reissuing.fields.length ? 'Sửa chỗ sai rồi cấp.' : 'Cấp một bản mới cùng nội dung.'} Không cần duyệt lại.` : ''"
       :confirm-label="`Cấp lại ${t('vanBan')}`" :confirm-disabled="!reissuing?.note.trim()" :busy="!!busy" @close="reissuing = null" @confirm="reissue">
       <template v-if="reissuing">
         <UiAlert v-if="reissuing.error" tone="error">{{ reissuing.error }}</UiAlert>

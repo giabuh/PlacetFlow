@@ -6,7 +6,7 @@ import { HttpError } from '../errors.ts'
 import type { GwOptions, IdpOptions, bffToken as platformBffToken, gw as platformGw, idp as platformIdp } from '../infra/platform.ts'
 import { adminGuard, keycloak } from './users.ts'
 import { CODE, isProtected, plain, slug, uniqueCode, lockOf, managedRoles } from './model.ts'
-import type { KeycloakCallOptions, KeycloakRole, KeycloakUser, RoleAdminResponse, RoleAdminRow, RoleRelabelResponse, RoleRow, TermKey, UnitRow, UnitSummary, UnitsResponse, WarnLogger } from './types.ts'
+import type { KeycloakCallOptions, KeycloakRole, KeycloakUser, RoleAdminResponse, RoleAdminRow, RoleRelabelResponse, RoleRow, RoleStep, TermKey, UnitRow, UnitSummary, UnitsResponse, WarnLogger } from './types.ts'
 
 const enc = encodeURIComponent
 const SERVICE = 'service-account-'
@@ -35,7 +35,7 @@ export const holdersWith = <Req = { log: WarnLogger }>(
   kc: (req: Req, path: string, opts?: IdpOptions, options?: KeycloakCallOptions) => Promise<{ body: KeycloakUser[] }>,
 ) => async (req: Req, role: string): Promise<KeycloakUser[] | null> => (await kc(req, `/roles/${role}/users${HOLDERS}`, undefined, { notFound: 'role' }).catch(ignoreMissing))?.body.filter((u) => !u.username?.startsWith(SERVICE)) ?? null
 
-export function unitRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgChange = () => {} }: { idp: typeof platformIdp; gw: typeof platformGw; bffToken: typeof platformBffToken; w: (key: TermKey) => Promise<string>; onOrgChange?: () => void }): void {
+export function unitRoutes(app: FastifyInstance, { idp, gw, bffToken, w, stepsByRole, onOrgChange = () => {} }: { idp: typeof platformIdp; gw: typeof platformGw; bffToken: typeof platformBffToken; w: (key: TermKey) => Promise<string>; stepsByRole: (svc: string) => Promise<Map<string, RoleStep[]>>; onOrgChange?: () => void }): void {
   const kc = keycloak(idp)
   const data = async <T = unknown>(path: string, opts?: GwOptions): Promise<T> => gw<T>(await bffToken(), path, opts)
   const allUnits = () => data<UnitRow[]>('/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv')
@@ -199,7 +199,8 @@ export function unitRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgCh
 
   app.get('/api/role-admin', route(), async (req): Promise<RoleAdminResponse> => {
     adminGuard(req)
-    const [labels, units, names] = await Promise.all([data<RoleRow[]>('/data/vai_tro?select=ma,ten,phong_ban&order=ma'), allUnits(), roleNames(req)])
+    const [labels, units, names, steps] = await Promise.all([data<RoleRow[]>('/data/vai_tro?select=ma,ten,phong_ban&order=ma'), allUnits(), roleNames(req),
+      bffToken().then(stepsByRole).catch((e: unknown) => { req.log.warn({ detail: (e as HttpError).detail ?? (e as Error).message }, 'steps of the roles not read'); return null })])
     const managed = managedRoles(units)
     const rows: RoleAdminRow[] = await Promise.all(labels.map(async (l) => {
       let holders: number | '100+' | null = null
@@ -208,7 +209,7 @@ export function unitRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgCh
         holders = list.length > 100 ? '100+' : list.length
       }
       const unit = managed.has(l.ma) ? units.find((u) => u.nhom_truong === l.ma)!.ma_dv : undefined
-      return { ma: l.ma, ten: l.ten, phong_ban: l.phong_ban ?? '', kind: unit ? 'unit' : isProtected(l.ma) ? 'system' : 'custom', ...(unit && { unit }), holders }
+      return { ma: l.ma, ten: l.ten, phong_ban: l.phong_ban ?? '', kind: unit ? 'unit' : isProtected(l.ma) ? 'system' : 'custom', ...(unit && { unit }), holders, steps: steps && (steps.get(l.ma) ?? []) }
     }))
     const labeled = new Set(labels.map((l) => l.ma))
     return { rows, unlabeled: [...names].filter((n) => !labeled.has(n) && !isProtected(n)).sort() }
@@ -237,7 +238,7 @@ export function unitRoutes(app: FastifyInstance, { idp, gw, bffToken, w, onOrgCh
     })
     audit(req, { role: code, created: true })
     onOrgChange()
-    return { ma: code, ten: name, phong_ban: (req.body as { phong_ban: string }).phong_ban, kind: 'custom', holders: 0 }
+    return { ma: code, ten: name, phong_ban: (req.body as { phong_ban: string }).phong_ban, kind: 'custom', holders: 0, steps: [] }
   })
 
   app.put('/api/role-admin/:ma', route({ params: maParam, body: roleBody }), async (req): Promise<RoleRelabelResponse> => {

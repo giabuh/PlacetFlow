@@ -9,9 +9,9 @@ const H: PageRef = { loai: 'hop-viec' }
 const S: PageRef = { loai: 'ho-so', id: '00000000-0000-0000-0000-000000000000' }
 const Q: PageRef = { loai: 'tong-quan', ky: 30 }
 
-const FULL_HEAD = { coGui: true, coDuyet: true, coNhac: true, coGiaoTam: false, chatBat: true }
-const SENDER_ONLY = { coGui: true, coDuyet: false, coNhac: false, coGiaoTam: false, chatBat: true }
-const LEADER = { coGui: true, coDuyet: true, coNhac: true, coGiaoTam: true, chatBat: true }
+const FULL_HEAD = { coGui: true, coDuyet: true, coNhac: true, coGiaoTam: false }
+const SENDER_ONLY = { coGui: true, coDuyet: false, coNhac: false, coGiaoTam: false }
+const LEADER = { coGui: true, coDuyet: true, coNhac: true, coGiaoTam: true }
 
 test('shared catalog holds stable ids and single-sentence descriptions', () => {
   assert.ok(DANH_MUC.length >= 9)

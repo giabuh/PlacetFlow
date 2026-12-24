@@ -25,7 +25,7 @@ try {
   for (const width of [1440, 1024, 390]) {
     await page.setViewportSize({ width, height: 900 })
 
-    // --- a new colleague, with the keyboard, down to the two lines to pass on ---
+    // --- a new colleague, with the keyboard, down to the lines to pass on ---
     await open('as=ht', 'nguoi-dung?don-vi=hcth')
     await page.locator('#unit-line').waitFor()
     await capture(`people-unit-${width}`)
@@ -41,7 +41,7 @@ try {
     await capture(`people-add-${width}`)
     await page.keyboard.press('Enter')
     await page.locator('#handover-copy').click()
-    assert.match(await copied(), /^Tên đăng nhập: dang\.thi\.ngoc\.anh\nMật khẩu tạm: \S{14}$/)
+    assert.match(await copied(), /^Địa chỉ: http:\/\/localhost:\d+\/\nTên đăng nhập: dang\.thi\.ngoc\.anh\nMật khẩu tạm: \S{14}$/)
     await capture(`people-made-${width}`)
     await page.locator('#handover-done').click()
     await focused('person-add')
@@ -68,6 +68,60 @@ try {
     await capture(`people-none-${width}`)
     await button('Bỏ tìm và lọc').click()
     await page.locator('[id^="person-"]:visible').nth(1).waitFor()
+
+    // --- somebody leaves who approves for a unit: another is named on the way, and the account ends locked ---
+    await open('as=ht', 'nguoi-dung?don-vi=hcth')
+    await page.locator('[id="person-nv.002"]').click()
+    await page.locator('#person-lock').click()
+    await page.getByText('đề nghị mới của đơn vị này sẽ không có ai duyệt').waitFor()
+    await capture(`leave-${width}`)
+    await page.locator('#person-approvers').click()
+    await focused('unit-search')
+    await page.keyboard.type('nguyen van an')
+    await page.locator('#unit-found').waitFor()
+    await capture(`leave-approver-${width}`)
+    await page.keyboard.press('Enter')
+    await button('Lưu').click()
+    await page.getByRole('alertdialog').waitFor()
+    assert.doesNotMatch(await text('[role=alertdialog]'), /không có ai duyệt/)
+    await button('Hủy').click()
+    await page.locator('#person-not-locked').waitFor()
+    await button('Đóng').last().click()
+
+    // --- whoever was named works elsewhere: asked about ---
+    await page.locator('#move-title').waitFor()
+    await capture(`leave-move-${width}`)
+    await button('Thêm vào đây').click()
+    await page.locator('[id="person-nv.001"]').waitFor()
+    await page.locator('#not-locked').waitFor()
+    await capture(`leave-not-locked-${width}`)
+    await page.locator('#lock-again').click()
+    await button('Khóa').click()
+    await page.getByText('Đã khóa: không đăng nhập được').waitFor()
+    await button('Đóng').last().click()
+    await page.locator('#not-locked').waitFor({ state: 'detached' })
+
+    // --- a unit takes somebody who has an account, with the keyboard ---
+    await open('as=ht', 'nguoi-dung?don-vi=qtvt')
+    await page.locator('#unit-move').click()
+    await focused('move-search')
+    await page.keyboard.type('chau')
+    await page.locator('#move-found').waitFor()
+    await page.keyboard.press('Enter')
+    await focused('move-title')
+    await capture(`move-${width}`)
+    await page.keyboard.press('Enter')
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+
+    // --- the name of the company, found by what people call it ---
+    await page.keyboard.press('Control+k')
+    await page.getByRole('dialog').locator('input').fill('tên công ty')
+    await capture(`name-search-${width}`)
+    await page.keyboard.press('Enter')
+    await page.locator('#settings-name').fill('Công ty Mới')
+    await page.locator('#settings-save').click()
+    await page.getByText('Đã lưu, áp dụng ngay cho mọi người').waitFor()
+    await capture(`name-${width}`)
 
     // --- the old addresses ---
     await open('as=ht', 'don-vi')

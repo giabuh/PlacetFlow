@@ -1,14 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- What PlacetFlow is, on a demo installation (D54): the promise with an example, one request step by step, four real screens, how anybody
+<!-- What PlacetFlow is, on a demo installation (D54): the promise with an example and what a guest can do, one request step by step, four real screens, how anybody
      checks a paper, the four sample accounts. -->
 <script setup lang="ts">
 import { computed, ref, type PropType } from 'vue'
 import { LINKS, PAPER_STATES, SCREENS, TEXT, type LandingSample } from './sample.ts'
 import PaperCodeForm from '../documents/PaperCodeForm.vue'
+import Guests from '../front/Guests.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiDisclosure from '../../ui/UiDisclosure.vue'
 import UiFilterTabs from '../../ui/UiFilterTabs.vue'
-import UiIcon from '../../ui/UiIcon.vue'
 import UiTabs from '../../ui/UiTabs.vue'
 
 const props = defineProps({
@@ -41,9 +42,10 @@ const WRAP = 'mx-auto w-full max-w-portal px-4'
               <UiButton variant="primary" href="#thu">{{ TEXT.tryIt }}</UiButton>
               <UiButton href="#tung-buoc">{{ TEXT.follow }}</UiButton>
             </div>
+            <Guests class="mt-3 max-w-prose" />
           </div>
           <div class="flex min-w-0 flex-col gap-3">
-            <UiFilterTabs v-model="example" :items="sample.examples" :label="TEXT.examples" />
+            <UiFilterTabs v-model="example" wrap :items="sample.examples" :label="TEXT.examples" />
             <article class="rounded-card border border-ash bg-canvas p-5.5" aria-live="polite">
               <header class="flex items-start justify-between gap-3 border-b border-ash pb-4">
                 <div class="min-w-0">
@@ -58,7 +60,7 @@ const WRAP = 'mx-auto w-full max-w-portal px-4'
                   <dd class="sm:col-span-2">{{ value }}</dd>
                 </div>
               </dl>
-              <p class="mt-4 flex items-center gap-2.5 border-t border-ash pt-4 text-small text-fog"><UiIcon name="qr-code" class="size-7 text-charcoal" />Quét mã trên giấy để kiểm tra</p>
+              <p class="mt-4 border-t border-ash pt-4 text-small text-fog">{{ TEXT.qr }}</p>
             </article>
           </div>
         </div>
@@ -104,7 +106,7 @@ const WRAP = 'mx-auto w-full max-w-portal px-4'
             <h2 :class="H2">{{ TEXT.checkTitle }}</h2>
             <p class="text-steel">{{ TEXT.checkLead }}</p>
           </div>
-          <PaperCodeForm />
+          <PaperCodeForm id="paper-code-below" />
         </div>
         <ul class="flex flex-col justify-center divide-y divide-ash">
           <li v-for="s in PAPER_STATES" :key="s.name" class="flex flex-col items-start gap-1.5 py-4 first:pt-0 last:pb-0"><UiBadge :tone="s.tone">{{ s.name }}</UiBadge><p>{{ s.text }}</p></li>
@@ -123,14 +125,17 @@ const WRAP = 'mx-auto w-full max-w-portal px-4'
               <UiButton size="sm" @click="login({ loginHint: a.account })">Đăng nhập bằng {{ a.account }}</UiButton>
             </li>
           </ul>
-          <p class="max-w-prose text-small text-fog">{{ TEXT.password }}</p>
+          <div class="max-w-prose text-steel">
+            <p>{{ TEXT.password }}</p>
+            <UiDisclosure summary="Chi tiết kỹ thuật"><p class="text-small">{{ TEXT.passwordSource }}</p></UiDisclosure>
+          </div>
         </div>
       </section>
     </main>
     <footer class="border-t border-ash">
       <div :class="WRAP" class="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-6 text-small text-fog">
-        <p>PlacetFlow · mã nguồn mở, giấy phép Apache-2.0</p>
-        <nav aria-label="Liên kết" class="flex flex-wrap gap-x-5 gap-y-1"><a v-for="l in LINKS" :key="l.href" :href="l.href" class="py-1 text-blue hover:underline">{{ l.label }}</a></nav>
+        <p>{{ TEXT.about }}</p>
+        <nav :aria-label="TEXT.links" class="flex flex-wrap items-center gap-x-5 gap-y-1"><span>{{ TEXT.links }}:</span><a v-for="l in LINKS" :key="l.href" :href="l.href" class="py-1 text-blue hover:underline">{{ l.label }}</a></nav>
       </div>
     </footer>
   </div>

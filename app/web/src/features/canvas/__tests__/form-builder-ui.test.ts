@@ -150,3 +150,21 @@ test('a text field of the start form can be marked as personal data; the title a
   assert.ok(!(await mount(g)).page.el('fb-ca-nhan'), 'the title is never personal data')
   assert.ok(!(await mount(g, { node: { ...g.nodes[0], kind: 'staff' }, focusTarget: { fieldId: muc.id } })).page.el('fb-ca-nhan'), 'only the start form takes personal data')
 })
+
+test('a number can be counted from two dates of the form; without two of them it says what is missing', async () => {
+  const days = (g: CanvasGraph) => (g.nodes[0] as StartNode).props.fields.find((f) => f.type === 'long')!
+  const alone = graphWith('long', 'date'), first = await mount(alone, { focusTarget: { fieldId: days(alone).id } })
+  assert.equal(first.page.need('fb-count').props.disabled, true)
+  assert.match(first.page.text, /Thêm hai ô Ngày vào biểu mẫu để dùng cách này\./)
+  const g = graphWith('long', 'date', 'date'), [from, to] = (g.nodes[0] as StartNode).props.fields.filter((f) => f.type === 'date')
+  const { page, lists } = await mount(g, { focusTarget: { fieldId: days(g).id } })
+  ;(page.need('fb-count').props.onChange as (e: object) => void)({ target: { checked: true } })
+  const next = applyOps(g, lists.at(-1)!)
+  assert.deepEqual(days(next).count, { from: from!.id, to: to!.id })
+  assert.deepEqual(checkGraphShape(next).findings, [])
+  await page.give({ graph: next, node: next.nodes[0] })
+  assert.match(page.text, /Người gửi không phải điền ô này\. Tính cả ngày đầu, ngày cuối, thứ Bảy và Chủ nhật\./)
+  assert.ok(page.el('fb-count-from') && page.el('fb-count-to'))
+  ;(page.need('fb-count').props.onChange as (e: object) => void)({ target: { checked: false } })
+  assert.equal('count' in days(applyOps(next, lists.at(-1)!)), false)
+})

@@ -6,7 +6,7 @@ import type { WorkspaceSummary } from '../../../server/workspaces/types.ts'
 import { t, T } from '../core/terms.ts'
 import { routeOf } from '../core/router.ts'
 
-export type PageMeta = { title: string; desc: string; alias?: string }
+export type PageMeta = { title: string; desc: string; alias?: string; words?: string }
 export type RoleCatalogItem = { ma: string; ten?: string; phong_ban?: string | null }
 export type NavProcess = { key?: string; name?: string | null }
 export type NavContext = {
@@ -31,12 +31,12 @@ export type AccountLink = { id: string; label: string; href: string; external?: 
 export type ShellUser = { name: string; username?: string }
 
 // A function, not a constant: the words are known only after main.ts has read /api/config.
-// alias: older names of the page and other words people look for it with. The quick search finds it by them and never shows them.
+// alias: older names of the page. words: what people call what is done there. The quick search finds it by both and shows neither.
 export const pages = (): Record<PageKey, PageMeta> => ({
   overview: { title: 'Tổng quan', desc: 'Việc cần bạn hôm nay, rồi đến số liệu.' },
   catalog: { title: `Tạo ${t('deNghi')}`, desc: 'Bạn muốn gửi gì?', alias: `Danh mục ${t('quyTrinh')}, Gửi ${t('deNghi')}` },
   new: { title: `Tạo ${t('deNghi')}`, desc: '' },
-  registers: { title: 'Sổ dữ liệu', desc: 'Bảng thiết bị, tồn kho, hợp đồng: sửa từng dòng, nhắc khi đến ngày.', alias: 'Nhắc ngày kiểm tra, Nhắc đến hạn, Lịch bảo trì, Bảo hành, Tồn kho, Danh sách tài sản' },
+  registers: { title: 'Sổ dữ liệu', desc: 'Bảng thiết bị, tồn kho, hợp đồng: sửa từng dòng, nhắc khi đến ngày.', words: 'Nhắc ngày kiểm tra, Nhắc đến hạn, Lịch bảo trì, Bảo hành, Tồn kho, Danh sách tài sản' },
   mine: { title: `${T('deNghi')} của tôi`, desc: `Theo dõi trạng thái và bổ sung ${t('hoSo')} khi được yêu cầu.`, alias: `Theo dõi ${t('hoSo')}` },
   track: { title: T('deNghi'), desc: '' },
   workbench: { title: T('hopViec'), desc: '' },
@@ -60,10 +60,10 @@ export const pages = (): Record<PageKey, PageMeta> => ({
   insights: { title: 'Lý do hay bị trả lại', desc: `${T('hoSo')} hay bị trả về hoặc từ chối vì sao, và quy tắc có thể rút ra từ đó.`, alias: 'Vướng mắc, Bài học' },
   xacNhan: { title: 'Xem lại trước khi thay đổi', desc: '' },
   ketNoiAI: { title: 'Kết nối trợ lý AI', desc: 'Hỏi và xử lý việc trong PlacetFlow ngay từ Claude hoặc ChatGPT, bằng tài khoản của bạn.' },
-  settings: { title: 'Tổ chức', desc: 'Tên, số điện thoại và cách gọi dùng trên mọi trang và giấy tờ.', alias: 'Cài đặt, Từ ngữ' },
+  settings: { title: 'Tổ chức', desc: 'Tên, số điện thoại và cách gọi dùng trên mọi trang và giấy tờ.', alias: 'Cài đặt, Từ ngữ', words: 'Tên công ty, tên tổ chức, tên trường, đổi tên, quốc hiệu' },
   setup: { title: 'Thiết lập từ tệp', desc: `Tạo ${t('donVi')}, tài khoản nhân viên và định mức cùng lúc từ bảng Excel.`, alias: 'Cài gói ngành' },
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo, sửa và theo dõi tình trạng các ${t('quyTrinh')}.` },
-  users: { title: `Người và ${t('donVi')}`, desc: `Ai làm ở ${t('donVi')} nào, giữ vai trò gì, và ai duyệt cho ${t('donVi')} đó.`, alias: `Người dùng, ${T('donVi')}` },
+  users: { title: `Người và ${t('donVi')}`, desc: `Ai làm ở ${t('donVi')} nào, giữ vai trò gì, và ai duyệt cho ${t('donVi')} đó.`, alias: `Người dùng, ${T('donVi')}`, words: `Tài khoản, nhân viên, mật khẩu, ${t('phongBan')}` },
   account: { title: 'Tài khoản và mật khẩu', desc: '', alias: 'Xác nhận bằng vân tay hoặc khuôn mặt, Passkey' },
   plugins: { title: 'Tiện ích mở rộng', desc: `Dịch vụ làm thêm một bước trong ${t('quyTrinh')}, như kiểm tra mã số thuế.`, alias: 'Plugin' },
   roles: { title: 'Vai trò', desc: `Vai trò quyết định một người thấy trang nào và duyệt ${t('hoSo')} nào.` },
@@ -138,7 +138,7 @@ export function shown(id: string, { roles, reviewer, hasInsights, lienThong = fa
     case 'banSao': case 'quyChe': return leaders
     case 'thietBi': return leaders && thietBi
     case 'lienThong': return !!lienThong
-    case 'settings': return board
+    case 'settings': return board || roles.includes('quan-tri-he-thong')
     // It writes what each of the three guards; the BFF checks again.
     case 'setup': return board && admin && roles.includes('quan-tri-he-thong')
     case 'users': case 'roles': case 'system': case 'plugins': case 'cauHinhDuLieu': return roles.includes('quan-tri-he-thong')
@@ -154,6 +154,14 @@ const shownTabs = (hub: HubId, ctx: NavContext): TabItem[] => hubs()[hub].tabs.f
 function faceOf(hub: HubId, tabs: TabItem[]): { title: string; icon: string } {
   const only = tabs.length === 1 ? tabs[0]!.id : undefined
   return only ? { title: pages()[only].title, icon: ICON[only] ?? ICON[hub]! } : { title: hubs()[hub].title, icon: ICON[hub]! }
+}
+
+// What somebody who holds this one role finds in the menu beyond what everybody has: said beside the role, so it cannot fall behind.
+// head: the role of a unit, whose holders see its data.
+export function pagesOfRole(role: string, { reviewer = false, head = false }: { reviewer?: boolean; head?: boolean } = {}): string[] {
+  const ids = (ctx: NavContext) => navGroups(ctx).flatMap((g) => g.items)
+  const common = new Set(ids({ roles: [], reviewer: false }).map((i) => i.id))
+  return ids({ roles: [role], reviewer, lienThong: head, registers: role === 'quan-tri-quy-trinh' }).filter((i) => !common.has(i.id)).map((i) => i.title)
 }
 
 // The tab strip of a route: { hub, title, tabs } for a hub member, else null.
@@ -215,7 +223,7 @@ export function searchItems(ctx: NavContext): NavItem[] {
   // Pages that stand below another in the sidebar.
   const below = (['roles', 'setup'] as PageKey[]).filter((id) => shown(id, ctx)).map((id) => item(id))
   return [...canCreate(ctx) ? [item('catalog')] : [], ...found, ...below, item('account'), ...ctx.mcp ? [item('ketNoiAI')] : []]
-    .map(({ count: _, ...i }) => { const { desc, alias } = map[i.id as PageKey] ?? {}; return { ...i, ...desc && { sub: desc }, ...alias && { words: alias } } })
+    .map(({ count: _, ...i }) => { const { alias, words, desc } = map[i.id as PageKey] ?? {}; const by = [words, alias].filter(Boolean).join(', '); return { ...i, ...desc && { sub: desc }, ...by && { words: by } } })
 }
 
 const REGISTERS = { registerNew: 'registers', register: 'registers', registerImport: 'registers', registerRow: 'registers' }

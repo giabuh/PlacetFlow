@@ -23,7 +23,8 @@ const props = defineProps({
   tryAll: { type: Function as PropType<() => Promise<DryRun>>, required: true },
 })
 const sentences = computed(() => sentencesOf(props.graph, labelCtx(props.catalog))
-  .filter((s) => s.kind !== 'end').map((s) => ({ ...s, text: withOnly(s), ways: waysText(s) })))
+  .filter((s) => s.kind !== 'end' || s.detail) // an end says who will be told
+ .map((s) => ({ ...s, text: withOnly(s), ways: waysText(s) })))
 const whole = computed(() => props.first || !props.changes)
 const answer = shallowRef<DryRun | null>(null)
 const failure = ref('')

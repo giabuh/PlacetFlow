@@ -32,7 +32,7 @@ import DecisionBar from './DecisionBar.vue'
 import { sayDone, type Done } from './done.ts'
 import Fields from './Fields.vue'
 import { useFormSubmit } from './form-submit.ts'
-import { senderName } from './inbox.ts'
+import { reminded, senderName } from './inbox.ts'
 import ReviewPoints from './ReviewPoints.vue'
 import { reviewOf } from './review-points.ts'
 import SendNotice from './SendNotice.vue'
@@ -219,6 +219,7 @@ const question = computed(() => (isSupplement.value && !props.inRequest && props
 
 <template>
   <form :id="formId" class="flex flex-col gap-4" novalidate @submit.prevent="isReview ? undefined : send()">
+    <UiAlert v-if="task.reminder" id="nhac-viec" tone="wait">{{ reminded(task.reminder) }}. Việc này đã quá hạn.</UiAlert>
     <UiAlert v-if="question" tone="wait">
       <p class="font-semibold text-amber">Yêu cầu bổ sung</p>
       <p class="mt-0.5 whitespace-pre-line wrap-anywhere">{{ question }}</p>
@@ -237,7 +238,7 @@ const question = computed(() => (isSupplement.value && !props.inRequest && props
             <p v-if="isSupplement && !task.page?.layout" class="text-small text-steel">Sửa các mục được yêu cầu. Giữ nguyên thông tin đã đúng.</p>
             <StepNotes v-if="task.page?.layout" :layout="task.page.layout" section="form" />
             <fieldset class="m-0 grid min-w-0 border-0 p-0" :disabled="task.ownRequest || undefined"
-              :class="[task.page?.layout?.columns !== 1 && 'md:grid-cols-2', task.page?.layout?.density === 'compact' ? 'gap-2' : 'gap-4']"><Fields ref="fields" :key="task.id" v-model="values" :fields="pageForm" :task="task.id" @upload="upload" /></fieldset>
+              :class="[task.page?.layout?.columns !== 1 && 'md:grid-cols-2', task.page?.layout?.density === 'compact' ? 'gap-2' : 'gap-4']"><Fields ref="fields" :key="task.id" v-model="values" :fields="pageForm" :task="task.id" :definition="task.processDefinitionId" :call-api="props.callApi" @upload="upload" /></fieldset>
             <UiField v-if="isSupplement" id="f-tra-loi" :label="`Nhắn ${t('nguoiDuyet')} (nếu cần)`" hint="Ví dụ: đã sửa mục nào, hoặc vì sao không bổ sung được.">
               <textarea id="f-tra-loi" v-model="reply" rows="2" maxlength="2000" :class="[textarea, 'field-sizing-content min-h-20 max-h-80 resize-y']"></textarea>
             </UiField>

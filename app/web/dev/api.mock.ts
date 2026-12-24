@@ -3,7 +3,7 @@
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail,
 // ?slow=1 answers in 1 s, ?stale=1 makes a deploy on the current version answer 409, ?stripped=1 makes an upload lose its spec,
 // ?limited=1 makes the change-impact answers say they were cut short, ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503,
-// ?tiep=1 lets a request that was just sent reach its first reviewer, ?khongAI=1 is a server without a model, ?troLyLoi=1 fails the first question to the assistant, ?tacDongCham=<ms> makes the impact of a task take that long. The canvas routes run the
+// ?bao=<n> tells an account with no part in the applications of n results, ?tiep=1 lets a request that was just sent reach its first reviewer, ?khongAI=1 is a server without a model, ?troLyLoi=1 fails the first question to the assistant, ?tacDongCham=<ms> makes the impact of a task take that long. The canvas routes run the
 // server's own codec and checks on the designer's sample processes.
 import './node-shim.ts'
 import * as F from './fixtures.ts'
@@ -16,6 +16,7 @@ import { inUse, studioMock, receptionMock } from './studio.mock.ts'
 import { registerMock } from './registers.mock.ts'
 import { ACCOUNTS, GROUPS, needReason, withdrawnTooLate, workspacesMock } from './workspaces.mock.ts'
 import { figuresMock } from './figures.mock.ts'
+import { purchaseMock } from './purchase.mock.ts'
 import { noteAction } from '../src/core/account-action.ts'
 import type { HandledRequestItem } from '../../server/requests/types.ts'
 import { apiError, noAnswer } from '../src/core/api-error.ts'
@@ -65,6 +66,7 @@ let dangGoi: Partial<DangGoi> = {}
 let daGoi = 0
 const workspaces = workspacesMock(params, user)
 const figures = figuresMock(workspaces)
+const purchases = purchaseMock(params, user)
 const list = <T>(rows: T[]): T[] => (empty ? [] : rows)
 
 export const mockApi = true
@@ -202,6 +204,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (params.get('fail') === path.split('?')[0]) throw new Error('Lỗi thử nghiệm')
   const [route, query = ''] = path.split('?')
   const get = method === 'GET'
+  if (purchases.owns(route, body, query)) return purchases.respond(route, body, query)
   if (workspaces.owns(route, body)) return workspaces.respond(route, get, body, query)
   if (route === '/registers' || route.startsWith('/registers/')) return registerMock(route, get, body, user.preferred_username, user.realm_access.roles, query)
   if (route === '/studio' || route.startsWith('/studio/')) return receptionMock(route, get, body, user.realm_access.roles, params.has('intake'))
@@ -213,7 +216,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   }
   // As the BFF: only the processes one of the user's roles may start (a process with no starter group is open to all).
   if (get && route === '/processes') {
-    const rows = list([...F.startable(who).filter((p) => !B.stoppedKeys.has(p.key)), ...workspaces.processes(), ...(dv ? [F.dichVuRow] : [])])
+    const rows = list([...F.startable(who).filter((p) => !B.stoppedKeys.has(p.key)), ...workspaces.processes(), ...purchases.processes(), ...(dv ? [F.dichVuRow] : [])])
     return state.staleForm ? rows.map((p) => ({ ...p, id: `${p.id}-moi`, fields: p.fields.slice(0, -1) })) : rows
   }
   if (get && route === '/roles') return [...state.roleAdmin.rows.map(({ ma, ten, phong_ban }) => ({ ma, ten, phong_ban })), ...(['nv', 'ql'].includes(who) ? GROUPS : [])]
@@ -267,7 +270,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     if (current?.guidance.label === 'Đã rút lại') {
       const { sent, resend } = sentNow.get(id)!
       return { processInstanceId: id, process: current.process, processKey: current.process_key, title: current.title, status: current.status, done: true, running: false, taskId: null, documentId: null, paper: null, waitingSince: null, overdue: false, progress: null,
-        steps: [], events: [{ at: current.created_at, text: 'Gửi đề nghị' }, receipt], seals: [], sent, resend, guidance: current.guidance, canWithdraw: false }
+        steps: [], events: [{ at: current.created_at, text: 'Gửi đề nghị' }, receipt], seals: [], sent, resend, guidance: current.guidance, passedOver: null, canWithdraw: false }
     }
     if (current && receipt && current.owner === user.preferred_username) {
       // ?tiep=1: the system is done with it by the second look, and the first reviewer has it.
@@ -275,14 +278,14 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
         const step = F.processes.find((p) => p.key === current.process_key)!.steps[0]!
         Object.assign(current, { status: step.name, running: false, guidance: requestGuidance({}, { initiator: current.owner }, { name: step.name }) })
         return { processInstanceId: id, process: current.process, processKey: current.process_key, title: current.title, status: step.name, done: false, running: false, taskId: null, documentId: null, waitingSince: receipt.at, overdue: false, progress: null,
-          steps: F.processes.find((p) => p.key === current.process_key)!.steps.map((s, i) => i ? s : { ...s, state: 'current' as const }), events: [receipt], seals: [], sent: sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, canWithdraw: true }
+          steps: F.processes.find((p) => p.key === current.process_key)!.steps.map((s, i) => i ? s : { ...s, state: 'current' as const }), events: [receipt], seals: [], sent: sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, passedOver: null, canWithdraw: true }
       }
       looked.add(id)
       return {
         processInstanceId: id, process: current.process, processKey: current.process_key, title: current.title, status: current.status, done: false,
         running: true, taskId: null, documentId: null, paper: null, waitingSince: null, overdue: false, progress: null,
         steps: timeline?.steps.filter(step => step.state === 'done') ?? F.processes.find((p) => p.key === current.process_key)?.steps ?? [],
-        events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [], sent: timeline?.sent ?? sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, canWithdraw: !timeline,
+        events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [], sent: timeline?.sent ?? sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, passedOver: null, canWithdraw: !timeline,
       }
     }
     // As the BFF: an unknown id is a 404, someone else's request a 403.
@@ -357,7 +360,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
   }
   if (route === '/quy-che' || route.startsWith('/quy-che/')) return quyCheRoute(route, method, body as Record<string, unknown>, query)
-  if (get && route === '/requests') return [...list(workspaces.requests()), ...state.requests]
+  if (get && route === '/requests') return [...purchases.requests(), ...list(workspaces.requests()), ...state.requests]
   if (get && route === '/hang-cho') return F.hangCho(dv, dangGoi, daGoi)
   if (dv && route === '/hang-cho/goi') { dv = 'goi'; dangGoi = {}; const { dangGoi: task } = F.hangCho(dv, {}, daGoi); if (!task) dv = 'cho'; return { task } }
   if (dv && route.startsWith('/hang-cho/')) {
@@ -484,7 +487,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const row = { ...created, id, owner: user.preferred_username, process_instance_id: 'pi-new-' + id }
     state.requests.unshift({
       ...row, title: String(row.title), process: F.processes.find(p => p.key === row.process_key)?.name ?? row.process_key,
-      status: 'Hồ sơ đang được xử lý', running: true, done: false, escalation: null, revisions: [],
+      amount: null, status: 'Hồ sơ đang được xử lý', running: true, done: false, escalation: null, revisions: [],
       taskId: null, guidance: requestGuidance({}, { initiator: row.owner }, null),
     })
     receiptEvents.set(row.process_instance_id, { at: row.created_at, text: 'Gửi đề nghị' })
@@ -602,39 +605,42 @@ function banTinRoute(route: string, method: string, query: string, body: Record<
   }
   if (route === '/ban-tin/nhac') {
     if (item.code !== 'overdue') throw apiError(422, { message: 'Mục này không có hồ sơ đang chờ' })
+    // This installation has no chat unless ?chat=1.
+    const kenh = params.has('chat') ? 'Mattermost' : null
+    const said = (n: number, who: { ten: string }[]) => `Bạn đã nhắc ${who.map((r) => r.ten).join(', ')} về ${n} hồ sơ quá hạn. Lời nhắc đã hiện trên việc của họ${kenh ? ' và đang được gửi qua Chat' : ''}.`
     // Mock scenarios via query param (?nhac=mixed|none|multi7) for deterministic UI review without sending real DMs.
     const mode = params.get('nhac')
     if (mode === 'none' || (who === 'tp' && !mode)) {
-      if (method === 'GET') return { nguoiNhan: [], daNhac: [] }
+      if (method === 'GET') return { nguoiNhan: [], daNhac: [], kenh }
       return {
-        daGui: 0, trangThai: 'khong-co-nguoi-nhan', soHoSo: 0, daNhacTruocDo: 0, kenh: 'Mattermost',
+        daGui: 0, trangThai: 'khong-co-nguoi-nhan', soHoSo: 0, daNhacTruocDo: 0, kenh,
         nguoiNhan: [], daNhac: [], thongBao: 'Không có người duyệt nào khác để nhắc.',
       }
     }
     const receivers = mode === 'multi7'
       ? [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }, { username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }]
       : [{ username: 'tp.hcth', ten: 'Nguyễn Thị Minh', soHoSo: item.facts?.count as number ?? 2 }]
-    if (method === 'GET') return state.reminded.has(item.key) ? { nguoiNhan: [], daNhac: receivers } : { nguoiNhan: receivers, daNhac: [] }
+    if (method === 'GET') return state.reminded.has(item.key) ? { nguoiNhan: [], daNhac: receivers, kenh } : { nguoiNhan: receivers, daNhac: [], kenh }
     if (state.reminded.has(item.key)) {
       return {
-        daGui: 0, trangThai: 'da-nhac-hom-nay', soHoSo: 0, daNhacTruocDo: receivers.length, kenh: 'Mattermost',
+        daGui: 0, trangThai: 'da-nhac-hom-nay', soHoSo: 0, daNhacTruocDo: receivers.length, kenh,
         nguoiNhan: [], daNhac: receivers, thongBao: `Hôm nay ${receivers.map((r) => r.ten).join(', ')} đã được nhắc rồi.`,
       }
     }
     state.reminded.add(item.key)
     if (mode === 'mixed') {
       return {
-        daGui: 1, trangThai: 'da-xep-hang-mot-phan', soHoSo: 5, daNhacTruocDo: 1, kenh: 'Mattermost',
+        daGui: 1, trangThai: 'da-xep-hang-mot-phan', soHoSo: 5, daNhacTruocDo: 1, kenh,
         nguoiNhan: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }],
         daNhac: [{ username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }],
-        thongBao: 'Đang gửi lời nhắc 5 hồ sơ quá hạn cho Hoàng Thu Hà qua Chat. Hôm nay Ngô Thị Lan đã được nhắc rồi.',
+        thongBao: `${said(5, [{ ten: 'Hoàng Thu Hà' }])} Hôm nay Ngô Thị Lan đã được nhắc rồi.`,
       }
     }
     const soHoSo = mode === 'multi7' ? 7 : (item.facts?.count as number ?? 2)
     return {
-      daGui: receivers.length, trangThai: 'da-xep-hang', soHoSo, daNhacTruocDo: 0, kenh: 'Mattermost',
+      daGui: receivers.length, trangThai: 'da-xep-hang', soHoSo, daNhacTruocDo: 0, kenh,
       nguoiNhan: receivers, daNhac: [],
-      thongBao: `Đang gửi lời nhắc ${soHoSo} hồ sơ quá hạn cho ${receivers.map((r) => r.ten).join(', ')} qua Chat.`,
+      thongBao: said(soHoSo, receivers),
     }
   }
   if (route === '/ban-tin/giao-tam') {
@@ -646,6 +652,7 @@ function banTinRoute(route: string, method: string, query: string, body: Record<
     if (!found.goiY.some((p) => p.username === body!.username)) throw apiError(422, { message: 'Hãy chọn một người trong danh sách gợi ý' })
     const ids = new Set<string>(body!.viec as string[] ?? [])
     if (!ids.size || [...ids].some((id) => !found.viec.some((v) => v.id === id))) throw apiError(422, { message: 'Hãy chọn hồ sơ trong mục này' })
+    if (found.goiY.find((p) => p.username === body!.username)!.daGui.some((id) => ids.has(id))) throw apiError(422, { message: 'Người này đã gửi một hồ sơ bạn chọn nên không tự quyết định được. Hãy chọn người khác' })
     for (const id of ids) state.given[id] = { ten: found.goiY.find((p) => p.username === body!.username)!.ten, luc: new Date().toISOString() }
     return { daGiao: ids.size }
   }
@@ -921,10 +928,14 @@ function usersRoute(route: string, method: string, body: Record<string, unknown>
     if (self && !(body.roles as string[]).includes('quan-tri-he-thong')) throw apiError(400, { message: SELF })
     const rec = staff(!!user.unit)
     const kept = user.roles.filter((r) => managed.has(r))
+    if (rec.unit && rec.unit !== user.unit) for (const u of state.units) u.members += Number(u.ma === rec.unit) - Number(u.ma === user.unit)
     return Object.assign(user, { firstName: body.firstName as string, lastName: body.lastName as string, email: body.email as string, roles: [...(body.roles as string[]).filter((r) => !managed.has(r)), ...kept], ...rec })
   }
   if (action === 'enabled') {
     if (self && !body.enabled) throw apiError(400, { message: SELF })
+    // As the BFF: whoever approves for a unit is asked about first. ?viec=3: with work still waiting.
+    const units = state.units.filter((u) => u.approvers.some((a) => a.id === user.id)), openTasks = Number(params.get('viec') ?? 0)
+    if (!body.enabled && !body.force && (units.length || openTasks)) throw apiError(409, { code: 'DANG_DUYET', message: 'Người này đang duyệt cho một đơn vị', units: units.map((u) => ({ id: u.ma, name: u.ten })), openTasks, openTasksMore: false })
     user.enabled = body.enabled as boolean
     return { ok: true }
   }
@@ -1002,7 +1013,7 @@ function roleAdminRoute(route: string, method: string, body: Record<string, unkn
     const base = slug(ten, 'vai-tro')
     let ma = base
     for (let n = 2; rows.some((r) => r.ma === ma) || unlabeled.includes(ma); n++) ma = `${base}-${n}`
-    const row = { ma, ten, phong_ban, holders: 0, kind: 'custom' as const }
+    const row = { ma, ten, phong_ban, holders: 0, steps: [], kind: 'custom' as const }
     rows.push(row)
     return row
   }
@@ -1012,7 +1023,7 @@ function roleAdminRoute(route: string, method: string, body: Record<string, unkn
   if (row?.kind === 'unit') throw apiError(400, { message: 'Vai trò của đơn vị đổi tên cùng đơn vị đó, ở trang Người và đơn vị' })
   if (row) return Object.assign(row, { ten, phong_ban })
   unlabeled.splice(unlabeled.indexOf(ma), 1)
-  const made = { ma, ten, phong_ban, holders: 0, kind: 'custom' as const }
+  const made = { ma, ten, phong_ban, holders: 0, steps: [], kind: 'custom' as const }
   rows.push(made)
   return made
 }
@@ -1108,7 +1119,7 @@ async function suyLuan(body: Record<string, unknown>, signal: AbortSignal | unde
     if (failing) { failing = false; return [...one('hieu', 'Đọc câu hỏi'), ['loi', { message: 'Trợ lý đang bận, thử lại sau ít phút.' }]] }
     const leader = user.realm_access.roles.includes('ban-giam-doc'), reviews = state.tasks.length > 0
     const kn = nhanKhaNang(cau, page)
-    if (kn) return [...one('hieu', 'Xem khả năng hỗ trợ'), ['ket-qua', { ...plain, ...traLoiKhaNang(kn, { trang: page, quyen: { coGui: true, coDuyet: reviews, coNhac: leader, coGiaoTam: leader, chatBat: true } }) }]]
+    if (kn) return [...one('hieu', 'Xem khả năng hỗ trợ'), ['ket-qua', { ...plain, ...traLoiKhaNang(kn, { trang: page, quyen: { coGui: true, coDuyet: reviews, coNhac: leader, coGiaoTam: leader } }) }]]
     const v = nhanViec(cau, page), cb = createChuanBi({ get, post })
     const h = v.viec === 'duyet-nhanh' ? await cb.duyetNhanh({ text: cau, tien: v.tien }) : v.viec === 'xep-viec' ? await cb.xepViec() : v.viec === 'nhac' ? await cb.nhac({ text: cau })
       : v.viec === 'soan-y-kien' && page?.loai === 'ho-so' ? await cb.soanYKien({ taskId: page.id, quyetDinh: v.quyetDinh, lyDo: v.lyDo }) : null

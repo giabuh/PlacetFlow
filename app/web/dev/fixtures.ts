@@ -4,6 +4,7 @@
 // shapes here against the real BFF.
 import { requestGuidance, validateDraft } from '../../server/requests/assistance.ts'
 import { whoDecides } from '../../server/requests/level-up.ts'
+import type { Reminder } from '../../server/requests/types.ts'
 import type { Holder } from '../../server/requests/holder.ts'
 import { paperNote, type PaperNews } from '../../server/documents/papers.ts'
 import { describe, leftEmpty, shownValue } from '../../server/workflow/forms.ts'
@@ -31,7 +32,7 @@ import { theoGoiY } from '../src/features/tro-ly/theo-goi-y.ts'
 import { highest } from '../../server/ekg/format.ts'
 import { apiError } from '../src/core/api-error.ts'
 import { money } from '../src/core/format.ts'
-import type { ConfigResponse, RoleAdminResponse, Terms, UnitApprover, UnitLock, UnitSummary } from '../../server/org/types.ts'
+import type { ConfigResponse, RoleAdminResponse, RoleStep, Terms, UnitApprover, UnitLock, UnitSummary } from '../../server/org/types.ts'
 import type { FlowGraph, FormProperty, PlannedStep, StepState } from '../../server/workflow/types.ts'
 import type { BulletinData, HienThi, ImpactLevel, PhieuField, PhieuRow } from '../../server/ekg/types.ts'
 import { byWait } from '../../server/insights/operations.ts'
@@ -87,10 +88,11 @@ export const units = (): UnitSummary[] => [
 
 // The BFF's /api/role-admin: labeled roles with holder counts and kind (unit | system | custom), plus roles with no label.
 const PROTECTED = ['admin', 'nhan-vien', 'ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong']
+const ROLE_STEPS: Record<string, RoleStep[]> = { ctsv: [{ process: 'Giấy xác nhận sinh viên', step: 'Cán bộ duyệt' }, { process: 'Đăng ký vay vốn', step: 'Kiểm tra hồ sơ' }], 'ban-giam-doc': [{ process: 'Duyệt tờ trình', step: 'Ban Giám đốc duyệt' }, { process: 'Đề nghị mua sắm', step: 'Ban Giám đốc duyệt' }, { process: 'Tạm ứng', step: 'Ban Giám đốc duyệt' }, { process: 'Thanh toán', step: 'Ban Giám đốc duyệt' }], 'phong-dao-tao': [{ process: 'Duyệt đề cương học phần', step: 'Phòng Đào tạo duyệt' }] }
 export const roleAdmin = (): RoleAdminResponse => ({
   rows: roles().map((r, i) => {
     const unit = units().find((u) => u.role === r.ma && !u.locked)
-    return { ...r, holders: (i * 3) % 7, kind: unit ? 'unit' as const : PROTECTED.includes(r.ma) ? 'system' as const : 'custom' as const, ...(unit ? { unit: unit.ma } : {}) }
+    return { ...r, holders: (i * 3) % 7, steps: ROLE_STEPS[r.ma] ?? [], kind: unit ? 'unit' as const : PROTECTED.includes(r.ma) ? 'system' as const : 'custom' as const, ...(unit ? { unit: unit.ma } : {}) }
   }),
   unlabeled: ['khao-thi', 'ma-la-chua-co'],
 })
@@ -205,27 +207,27 @@ const shownChanges = (key: string, changes: MockChange[]): MockChange[] => chang
 
 // description, department, starters, steps and document are what /api/processes derives from the BPMN (server/workflow/bpmn.ts,
 // server/workflow/progress.ts planSteps from the start). The fourth process declares no department: it lands in the "Khác" group.
-const planned = (...rows: [string, string, StepState][]) => rows.map(([id, name, state]) => ({ id, name, state }))
+const planned = (...rows: [string, string, StepState, who?: string][]) => rows.map(([id, name, state, who]) => ({ id, name, state, ...(id !== 'issue' && { ...(who && { who }), review: true }) }))
 
 export const processes = [
   { id: 'xac-nhan-sinh-vien:3:1', key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên', fields: START_FORM['xac-nhan-sinh-vien'],
   description: 'Sinh viên xin giấy xác nhận đang học để vay vốn, hoãn nghĩa vụ quân sự hoặc đi xe buýt. Hồ sơ được đối chiếu với dữ liệu Phòng Đào tạo và Phòng CTSV; giấy có mã QR để bên nhận kiểm tra.',
   department: 'Phòng Công tác sinh viên', starters: ['sinh-vien'],
-  steps: planned(['ctsvReview', 'Phòng CTSV duyệt', 'next'], ['issue', 'Cấp giấy', 'next']), document: 'Giấy xác nhận sinh viên', congKhai: null },
+  steps: planned(['ctsvReview', 'Phòng CTSV duyệt', 'next', 'Phòng Công tác sinh viên'], ['issue', 'Cấp giấy', 'next']), document: 'Giấy xác nhận sinh viên', congKhai: null },
   { id: 'duyet-de-cuong:1:2', key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần', fields: START_FORM['duyet-de-cuong'],
   description: 'Giảng viên gửi đề cương học phần. Trưởng bộ môn phụ trách học phần duyệt chuyên môn, Phòng Đào tạo ban hành; phiếu ban hành có mã QR, đối chiếu được với tệp đề cương gốc.',
   department: 'Phòng Đào tạo', starters: ['giang-vien'],
-  steps: planned(['tbmReview', 'Trưởng bộ môn duyệt', 'maybe'], ['pdtReview', 'Phòng Đào tạo duyệt', 'next'], ['issue', 'Ban hành đề cương', 'next']),
+  steps: planned(['tbmReview', 'Trưởng bộ môn duyệt', 'maybe'], ['pdtReview', 'Phòng Đào tạo duyệt', 'next', 'Phòng Đào tạo'], ['issue', 'Ban hành đề cương', 'next']),
   document: 'Phiếu ban hành đề cương học phần', congKhai: null },
   { id: 'duyet-to-trinh:1:3', key: 'duyet-to-trinh', name: 'Duyệt tờ trình', fields: START_FORM['duyet-to-trinh'],
   description: 'Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo ngưỡng và định mức còn lại của đơn vị; phiếu phê duyệt có mã QR.',
   department: 'Phòng Kế hoạch - Tài chính', starters: ['nhan-vien'],
-  steps: planned(['tpReview', 'Trưởng phòng duyệt', 'maybe'], ['bgdReview', 'Ban Giám đốc duyệt', 'maybe'], ['issue', 'Cấp phiếu phê duyệt', 'next']),
+  steps: planned(['tpReview', 'Trưởng phòng duyệt', 'maybe', 'Trưởng đơn vị của bạn'], ['bgdReview', 'Ban Giám đốc duyệt', 'maybe', 'Ban Giám đốc'], ['issue', 'Cấp phiếu phê duyệt', 'next']),
   document: 'Phiếu phê duyệt', congKhai: null },
   { id: 'de-nghi-khac:1:4', key: 'de-nghi-khac', name: 'Đề nghị khác gửi Phòng Hành chính - Tổng hợp', fields: START_FORM['de-nghi-khac'],
   description: 'Đề nghị chung gửi Phòng Hành chính - Tổng hợp xem xét khi chưa có quy trình riêng; không cấp văn bản.',
   department: '', starters: ['sinh-vien', 'giang-vien', 'nhan-vien'],
-  steps: planned(['hcthReview', 'Phòng Hành chính - Tổng hợp duyệt', 'next']), document: null, congKhai: null },
+  steps: planned(['hcthReview', 'Phòng Hành chính - Tổng hợp duyệt', 'next', 'Trưởng phòng Hành chính - Tổng hợp']), document: null, congKhai: null },
 ]
 const NAME: Record<string, string> = Object.fromEntries(processes.map((p) => [p.key, p.name]))
 // /api/processes for one mock user: the BFF lists only what server/requests/catalog.ts canStart allows over the starter groups.
@@ -302,7 +304,7 @@ export function requests() {
   // The AI label is the reviewers': /api/requests never sends it to the requester.
   return rows.map(({ task = null, end, documentId, aiVerdict, aiReview, ...r }, i) => ({
     id: i + 1, owner: sv, process_instance_id: `pi-${i + 1}`, process_key: i === 4 ? 'de-nghi-khac' : 'xac-nhan-sinh-vien', created_at: ago(i * 20 + 2),
-    process: i === 4 ? NAME['de-nghi-khac'] : NAME['xac-nhan-sinh-vien'], taskId: null as string | null, escalation: null as string | null, revisions: [] as MockRevision[], running: !r.done && !task, ...r, ...(PAPER_NEWS[`pi-${i + 1}`]?.revoked && { status: 'Đã thu hồi' }),
+    process: i === 4 ? NAME['de-nghi-khac'] : NAME['xac-nhan-sinh-vien'], amount: null as number | null, taskId: null as string | null, escalation: null as string | null, revisions: [] as MockRevision[], running: !r.done && !task, ...r, ...(PAPER_NEWS[`pi-${i + 1}`]?.revoked && { status: 'Đã thu hồi' }),
     guidance: requestGuidance(r.done ? { endTime: ago(1), endActivityId: end } : {}, { initiator: sv, documentId }, task, undefined, { paper: PAPER_NEWS[`pi-${i + 1}`], holder: task && !task.assignee ? { name: i === 4 ? 'Trưởng phòng Hành chính - Tổng hợp' : 'Phòng CTSV' } : null }),
   }))
 }
@@ -395,7 +397,7 @@ export function timeline(pid: string) {
     documentId, paper: news ? { revoked: news.revoked, note: paperNote(news, {}) } : null, steps, progress: progressOf(steps), events, seals,
     // The open step has waited since the last thing that happened (the BFF reads the task's createTime).
     waitingSince: waiting, overdue: waiting !== null && Date.now() - Date.parse(waiting) >= 72 * 3600e3,
-    sent, guidance: r.guidance, resend: again ? resendOf(r.process_key, vars) : null, canWithdraw: !r.done && !p.trail.length,
+    sent, guidance: r.guidance, resend: again ? resendOf(r.process_key, vars) : null, passedOver: null, canWithdraw: !r.done && !p.trail.length,
   }
 }
 
@@ -411,6 +413,7 @@ const PEOPLE: Record<string, string> = {
   'nv.hcth': 'Đỗ Minh Hải', 'nv.qtvt': 'Vũ Thu Trang', 'gv.an': 'Nguyễn Văn An', 'gv.binh': 'Lê Thị Bình',
 }
 export type MockTask = {
+  reminder: Reminder | null
   processDefinitionId: string; mode: 'staff' | 'review' | 'supplement'
   id: string; name: string; taskDefinitionKey: string; createTime: string;
   escalation: string | null; ownRequest: boolean; impactLevel: ImpactLevel | null; impactFailed: boolean; review: boolean;
@@ -419,7 +422,7 @@ export type MockTask = {
 }
 const reviewTask = (id: string, name: string, key: string, hoursAgo: number, rest: Pick<MockTask, 'title' | 'initiator' | 'aiVerdict' | 'processKey' | 'process'> & Partial<MockTask>): MockTask =>
   ({ id, name, mode: 'review', processDefinitionId: `${rest.processKey}:1:mock`, taskDefinitionKey: key, createTime: ago(hoursAgo), escalation: null, ownRequest: false, impactLevel: null, impactWhy: null, impactFailed: false, review: true,
-    initiatorName: PEOPLE[rest.initiator] ?? null, amount: null, overdue: hoursAgo >= 72, ...rest })
+    initiatorName: PEOPLE[rest.initiator] ?? null, amount: null, overdue: hoursAgo >= 72, reminder: null, ...rest })
 
 // GET /api/tasks/:id/impact for the tờ trình tasks, computed by the server's own impactOf over a small graph of Phòng Hành
 // chính - Tổng hợp: a budget of 50.000.000 đ with 18.500.000 đ approved this year, and one supplier that two departments
@@ -545,7 +548,8 @@ export const bulletinTasks = () => [5, 8].map((days, i) => ({ id: `task-od${i + 
 // GET /api/ban-tin/giao-tam for the overdue HCTH reviews: the two waiting tasks and who could stand in.
 export const banTinGiaoTam = (given: Record<string, { ten: string; luc: string | null }> = {}) => ({
   viec: bulletinTasks().map((t, i) => ({ id: t.id, tieuDe: ['Tờ trình mua máy chiếu phòng B2.04', 'Tờ trình in ấn tài liệu hội nghị'][i], soNgay: [5, 8][i]!, daGiao: given[t.id] ?? null })),
-  goiY: [{ username: 'cv.hcth', ten: 'Lê Thu Hà', ly: 'Cùng Phòng Hành chính - Tổng hợp' }, { username: 'pgd', ten: 'Nguyễn Văn Bình', ly: 'Ban Giám đốc' }],
+  goiY: [{ username: 'cv.hcth', ten: 'Lê Thu Hà', ly: 'Chuyên viên · Phòng Hành chính - Tổng hợp', daGui: [] }, { username: 'nv.hcth', ten: 'Trần Thị Bích', ly: 'Nhân viên · Phòng Hành chính - Tổng hợp', daGui: ['task-od1'] },
+    { username: 'pgd', ten: 'Nguyễn Văn Bình', ly: 'Phó Hiệu trưởng · Ban Giám đốc', daGui: [] }],
 })
 export const bulletinDefinitions = () => [{ id: 'duyet-to-trinh:1:1', key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'] }]
 // The holder of tp-hcth is the head of HCTH alone: their late reviews wait for them and nobody else can be reminded; the leader can
@@ -666,13 +670,13 @@ function inboxOf(who: string): MockTask[] {
   if (who === 'staff') {
     return ['An', 'Bình'].map((name, i) => ({
       id: `task-staff-${i}`, mode: 'staff', processDefinitionId: 'tuyen-sinh:1:mock', name: 'Xếp lớp', taskDefinitionKey: 'xepLop', createTime: ago(2 + i),
-      title: `TS-00${i + 1} · Nguyễn Minh ${name}`, initiator: 'phong.tuyensinh', initiatorName: null, amount: null, overdue: false, impactWhy: null, aiVerdict: '', escalation: null,
+      title: `TS-00${i + 1} · Nguyễn Minh ${name}`, initiator: 'phong.tuyensinh', initiatorName: null, amount: null, overdue: false, reminder: null, impactWhy: null, aiVerdict: '', escalation: null,
       ownRequest: false, impactLevel: null, impactFailed: false, review: false, processKey: 'tuyen-sinh', process: 'Tiếp nhận học viên',
     }))
   }
   if (who === 'sv') {
     return [{ id: 'task-supp', mode: 'supplement', processDefinitionId: 'xac-nhan-sinh-vien:1:mock', name: SUPPLEMENT_XN, taskDefinitionKey: 'supplement', createTime: new Date().toISOString(),
-      title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: USERS.sv.preferred_username, initiatorName: 'Nguyễn Văn An', amount: null, overdue: false, impactWhy: null, aiVerdict: 'can-luu-y', escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, review: false,
+      title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: USERS.sv.preferred_username, initiatorName: 'Nguyễn Văn An', amount: null, overdue: false, reminder: null, impactWhy: null, aiVerdict: 'can-luu-y', escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, review: false,
       processKey: 'xac-nhan-sinh-vien', process: NAME['xac-nhan-sinh-vien'] }]
   }
   if (who === 'tp') {
@@ -680,7 +684,7 @@ function inboxOf(who: string): MockTask[] {
     return [
       reviewTask('task-tp1', 'Trưởng phòng duyệt', 'tpReview', 3, { ...base, title: 'Tờ trình mua máy chiếu phòng B2.04', initiator: 'nv.hcth', aiVerdict: 'hop-le' }),
       reviewTask('task-tp2', 'Trưởng phòng duyệt', 'tpReview', 26, { ...base, title: 'Tờ trình sửa điều hòa phòng họp tầng 3', initiator: 'nv.hcth', aiVerdict: 'khong-du-dieu-kien' }),
-      reviewTask('task-tp3', 'Trưởng phòng duyệt', 'tpReview', 50, { ...base, title: 'Tờ trình mua văn phòng phẩm quý 4', initiator: 'nv.hcth', aiVerdict: 'hop-le' }),
+      reviewTask('task-tp3', 'Trưởng phòng duyệt', 'tpReview', 98, { ...base, title: 'Tờ trình mua văn phòng phẩm quý 4', initiator: 'nv.hcth', aiVerdict: 'hop-le', reminder: { by: 'Ban Giám đốc', at: ago(1) } }),
       ...[['task-hc1', 9, 'Đề nghị cấp thẻ gửi xe cho cán bộ mới', 'nv.qtvt', 'hop-le'] as const,
         ['task-hc2', 30, 'Đề nghị mượn hội trường cho buổi sinh hoạt câu lạc bộ', 'gv.binh', 'can-luu-y'] as const].map(([id, hours, title, initiator, aiVerdict]) =>
         reviewTask(id, 'Phòng Hành chính - Tổng hợp duyệt', 'hcthReview', hours, { processKey: 'de-nghi-khac', process: NAME['de-nghi-khac'], title, initiator, aiVerdict })),
@@ -788,12 +792,12 @@ export function taskDetail(id: string) {
     ...row, id, processInstanceId: 'ho-so-' + id, details: [{ id: 'title', name: 'Học viên', value: row.title }, { id: 'phone', name: 'Số điện thoại gia đình', value: '0900000000' }], empty: [],
     form: [{ id: 'lop', name: 'Tên lớp', type: 'string', required: true, readable: true, writable: true, value: '' },
       { id: 'soBuoi', name: 'Số buổi mỗi tuần', type: 'long', required: true, readable: true, writable: true, value: '' }],
-    amount: null, ownRequestNote: whoDecides(undefined), staffData: [], linked: [], ghi: [], rule: null, needsPasskey: false, ai: null, revisions: [], changes: [], expense: false,
+    amount: null, ownRequestNote: whoDecides(undefined), reminder: null, staffData: [], linked: [], ghi: [], rule: null, needsPasskey: false, ai: null, revisions: [], changes: [], expense: false,
   }
   const v = instanceVars(row)
   const review = row.taskDefinitionKey !== 'supplement'
   return {
-    id, processDefinitionId: row.processDefinitionId, processInstanceId: requests().find((r) => r.taskId === id)?.process_instance_id ?? 'ho-so-' + id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator as string, initiatorName: PEOPLE[v.initiator as string] ?? null, amount: (v.soTien as number | undefined) ?? null, ownRequest: false, ownRequestNote: whoDecides(undefined),
+    id, processDefinitionId: row.processDefinitionId, processInstanceId: requests().find((r) => r.taskId === id)?.process_instance_id ?? 'ho-so-' + id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator as string, initiatorName: PEOPLE[v.initiator as string] ?? null, amount: (v.soTien as number | undefined) ?? null, ownRequest: false, ownRequestNote: whoDecides(undefined), reminder: row.reminder,
     form: filled(review ? TASK_FORM[row.taskDefinitionKey] : START_FORM[row.processKey], v, review),
     details: details(row.processKey, v),
     empty: review ? leftEmpty(START_FORM[row.processKey], v, { hints: new Map(), money: row.processKey === 'duyet-to-trinh' }) : [],
@@ -814,7 +818,7 @@ export function taskDetail(id: string) {
 // api.document_list rows plus doc_type_label, can_revoke and can_reissue (set in api.mock.ts). doc_type is the docType variable, or the
 // process key for a process without one (server/documents/issuing.ts); the label is that docType's enum name, else the process name.
 export type MockDocument = {
-  id: string; holder_id: string; full_name: string; doc_type: string; process_key: string; template: string;
+  title: string; id: string; holder_id: string; full_name: string; doc_type: string; process_key: string; template: string;
   issued_at: string; expires_at: string; status: string; student_changed: boolean; issuer_group: string; doc_type_label: string;
   can_revoke?: boolean; can_reissue?: boolean; revoked_at: string | null; revoke_reason: string | null; revoked_by: string | null; revoked_by_name?: string; replaces: string | null; replaced_by: string | null; reissue_note: string | null;
 }
@@ -823,13 +827,14 @@ const TEMPLATE: Record<string, string> = { 'xac-nhan-sinh-vien': 'giay-xac-nhan'
 export function documents(username: string): MockDocument[] {
   const day = 864e5
   const rows = [
-    { status: 'hop-le', process_key: 'xac-nhan-sinh-vien', doc_type: 'vay-von', holder_id: '2280600001', full_name: 'Nguyễn Văn An', issuer_group: 'ctsv' },
-    { status: 'hop-le', process_key: 'xac-nhan-sinh-vien', doc_type: 'xe-buyt', holder_id: '2280600012', full_name: 'Phạm Thu Hà', issuer_group: 'ctsv', student_changed: true },
-    { status: 'het-han', process_key: 'xac-nhan-sinh-vien', doc_type: 'nvqs', holder_id: '2280600001', full_name: 'Nguyễn Văn An', issuer_group: 'ctsv' },
-    { status: 'da-thu-hoi', process_key: 'xac-nhan-sinh-vien', doc_type: 'vay-von', holder_id: '2280600013', full_name: 'Đỗ Quang Huy', issuer_group: 'ctsv' },
-    { status: 'hop-le', process_key: 'duyet-de-cuong', doc_type: 'duyet-de-cuong', holder_id: 'gv.lan', full_name: 'Võ Thị Lan', issuer_group: 'phong-dao-tao' },
+    { status: 'hop-le', process_key: 'xac-nhan-sinh-vien', doc_type: 'vay-von', holder_id: '2280600001', full_name: 'Nguyễn Văn An', issuer_group: 'ctsv', title: 'Giấy xác nhận để vay vốn học kỳ này' },
+    { status: 'hop-le', process_key: 'xac-nhan-sinh-vien', doc_type: 'xe-buyt', holder_id: '2280600012', full_name: 'Phạm Thu Hà', issuer_group: 'ctsv', title: 'Làm thẻ xe buýt tháng', student_changed: true },
+    { status: 'het-han', process_key: 'xac-nhan-sinh-vien', doc_type: 'nvqs', holder_id: '2280600001', full_name: 'Nguyễn Văn An', issuer_group: 'ctsv', title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự' },
+    { status: 'da-thu-hoi', process_key: 'xac-nhan-sinh-vien', doc_type: 'vay-von', holder_id: '2280600013', full_name: 'Đỗ Quang Huy', issuer_group: 'ctsv', title: 'Giấy xác nhận để vay vốn ngân hàng' },
+    { status: 'hop-le', process_key: 'duyet-de-cuong', doc_type: 'duyet-de-cuong', holder_id: 'gv.lan', full_name: 'Võ Thị Lan', issuer_group: 'phong-dao-tao', title: 'Đề cương học phần Phát triển ứng dụng web (INT3306)' },
   ]
-  return rows.map(({ student_changed = false, ...r }, i) => ({
+  return rows.map(({ student_changed = false, title, ...r }, i) => ({
+    title,
     id: `0000000${i}-0000-4000-8000-000000000000`, holder_id: r.holder_id, full_name: r.full_name, doc_type: r.doc_type, process_key: r.process_key,
     template: TEMPLATE[r.process_key], issued_at: new Date(Date.now() - (i * 9 + 1) * day).toISOString(),
     expires_at: new Date(Date.now() + (r.status === 'het-han' ? -2 : 28) * day).toISOString(), status: r.status, student_changed,
@@ -1190,8 +1195,8 @@ export const config = (long = false): ConfigResponse => ({ ai: model.on, ...(lon
   ? { orgName: 'M'.repeat(100), phone: '0236 3.841.000', terms: Object.fromEntries(Object.keys(DEFAULT_TERMS).map((k) => [k, 'm'.repeat(40)])) as Terms, printNationalHeader: true }
   : { orgName: 'Trường Đại học Mẫu', phone: '0236 3.841.000', terms: { ...DEFAULT_TERMS }, printNationalHeader: true }) })
 
-// As the BFF's CONFIG_ROLE: a process administrator may not change the whole organization.
-export const canConfigure = (who: string): boolean => rolesOf(who).includes('ban-giam-doc')
+// As the BFF: a process administrator may not change the whole organization.
+export const canConfigure = (who: string): boolean => rolesOf(who).some((r) => ['ban-giam-doc', 'quan-tri-he-thong'].includes(r))
 
 // POST /api/admin/processes/preview answer (server/workflow/preview.ts previewPackage), plain data.
 const PREVIEW_GRAPH = {
@@ -1378,7 +1383,7 @@ const BLACK_BOX: MockBlackBox[] = [
 const boxWho = (w: string) => ({ username: USERS[w].preferred_username, name: USERS[w].name })
 // The figures went to `impact` when the decider saw them (or nobody asked yet), else to `tinhToan`.
 const shownIn = (b: MockBlackBox): boolean => !b.hienThi || b.hienThi === 'da-hien'
-const boxRow = (b: MockBlackBox) => ({ seq: b.seq, at: ago(b.ago), processInstanceId: `pi-${b.seq}`, process: 'Duyệt tờ trình', title: b.title, decision: b.decision, by: boxWho(b.who), level: shownIn(b) ? b.level : null, hienThi: b.hienThi ?? null })
+const boxRow = (b: MockBlackBox) => ({ seq: b.seq, at: ago(b.ago), processInstanceId: `pi-${b.seq}`, process: 'Duyệt tờ trình', title: b.title, decision: b.decision, by: boxWho(b.who), level: shownIn(b) ? b.level : null, amount: shownIn(b) ? b.amount : null, why: shownIn(b) && (b.level === 'cao' || b.level === 'nghiem-trong') ? b.goiY!.chips[0]!.nhan : null, hienThi: b.hienThi ?? null })
 
 // Who reads a record: its decider, the leadership and the process admins; the requester gets an empty list and a 404.
 const boxReads = (who: string): boolean => ['tp', 'lead', 'admin'].includes(who)
@@ -1415,7 +1420,7 @@ export const hopDenRecord = (who: string, seq: string | number) => {
   const b = BLACK_BOX.find((x) => x.seq === Number(seq))
   if (!b || !boxReads(who) || (who === 'tp' && b.who !== 'tp')) return null
   const limit = 50_000_000
-  const { level, hienThi, ...row } = boxRow(b) // the record has neither at the top: they live in the sealed body
+  const { level, hienThi, amount, why, ...row } = boxRow(b) // the record has none of them at the top: they live in the sealed body
   return {
     ...row, href: b.seq === 128 ? null : `#/ung-dung/duyet-to-trinh/ho-so/${row.processInstanceId}`, decidedAt: row.at, step: 'Trưởng phòng duyệt', xacThuc: null, thietBi: null, qr: QR_PNG,
     body: {

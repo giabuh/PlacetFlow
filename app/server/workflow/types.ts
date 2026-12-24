@@ -15,7 +15,7 @@ export type WorkflowLog = {
   error: LogFn
 }
 
-export type FieldMeaning = 'amount' | 'unit' | 'category' | 'vendor' | 'deadline' | 'wording'
+export type FieldMeaning = 'amount' | 'unit' | 'category' | 'vendor' | 'deadline' | 'wording' | 'vendorName'
 
 export type TemplateCode = 'giay-xac-nhan' | 'phieu-xac-nhan-chung' | 'ban-hanh-de-cuong' | 'phieu-phe-duyet'
 
@@ -79,6 +79,7 @@ export type DeviceInfo = {
   taskFields?: import('./task-fields.ts').TaskFields
   deviceFields: Record<string, DeviceKind>
   dateFields: string[]
+  countedFields: Record<string, import('./day.ts').DayCount>
   deadlines: string[]
   passkeySteps: string[]
 }
@@ -98,6 +99,7 @@ export type FormProperty = {
   enumValues?: FormEnumValue[]
   device?: DeviceKind
   notPast?: true // a day from today on
+  count?: import('./day.ts').DayCount // the days between two other fields: worked out, never typed
   value?: unknown
 }
 

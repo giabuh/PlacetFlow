@@ -10,6 +10,7 @@ import { definitionsInUse, managersFrom } from '../studio/generic-active.ts'
 import type { FlowableProcessDefinition } from '../workflow/types.ts'
 import type { AuthUser, gw as platformGw } from '../infra/platform.ts'
 import type { AnalyzableProcess, WatchableProcess } from './types.ts'
+import type { RoleStep } from '../org/types.ts'
 
 // Fixed candidate groups of a process's review steps (from its deployed BPMN). Groups taken from data
 // (${...}) are not known in advance and do not grant access to the aggregate view.
@@ -47,5 +48,20 @@ async function watchable(svc: string, roles: string[]): Promise<WatchableProcess
   return rows.filter(Boolean) as WatchableProcess[]
 }
 
-return { reviewGroups, analyzable, watchable }
+// Which steps a role is named in, by the processes in use: said beside the role ("Vai trò"). Groups taken from data are not known here.
+async function stepsByRole(svc: string): Promise<Map<string, RoleStep[]>> {
+  const out = new Map<string, RoleStep[]>()
+  const inUse = (await current(svc)).filter((d) => !d.managedBy)
+  const docs = await Promise.all(inUse.map((d) => definitionXml(svc, d.id)))
+  for (const [i, d] of inUse.entries()) {
+    for (const t of byTag(docs[i]!, NS.bpmn, 'userTask')) {
+      for (const role of new Set((t.getAttributeNS(NS.flowable, 'candidateGroups') || '').split(',').map((g) => g.trim()).filter((g) => g && !g.includes('${')))) {
+        out.set(role, [...out.get(role) ?? [], { process: processName(d)!, step: t.getAttribute('name') || t.getAttribute('id')! }])
+      }
+    }
+  }
+  return out
+}
+
+return { reviewGroups, analyzable, watchable, stepsByRole }
 }

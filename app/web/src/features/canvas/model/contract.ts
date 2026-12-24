@@ -20,11 +20,11 @@ export const NODE_SIZE: CanvasSize = { w: 96, h: 96 }
 export const NOTE_SIZE: CanvasSize = { w: 200, h: 90 }
 export const LOOKUP_LIMIT = 20
 // What a start field can mean to the knowledge graph; equal to server/workflow/meanings.ts (contract.test.ts).
-export const MEANINGS = ['amount', 'unit', 'category', 'vendor', 'deadline', 'wording'] as const
-export const MEANING_LABEL: Record<string, string> = { amount: 'Số tiền', unit: 'Đơn vị chịu chi', category: 'Loại chi', vendor: 'Nhà cung cấp (mã số thuế)', deadline: 'Hạn: từ hôm nay trở đi', wording: 'Lời văn: được sửa khi cấp lại' }
+export const MEANINGS = ['amount', 'unit', 'category', 'vendor', 'deadline', 'wording', 'vendorName'] as const
+export const MEANING_LABEL: Record<string, string> = { amount: 'Số tiền', unit: 'Đơn vị chịu chi', category: 'Loại chi', vendor: 'Nhà cung cấp (mã số thuế)', deadline: 'Hạn: từ hôm nay trở đi', wording: 'Lời văn: được sửa khi cấp lại', vendorName: 'Tên nhà cung cấp chưa có trong danh sách' }
 
 const FIXED_OBJECTS = ['giaoDien', 'moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
-  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'taskFields', 'deviceFields', 'dateFields', 'passkeySteps']
+  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'taskFields', 'deviceFields', 'dateFields', 'countedFields', 'toldGroups', 'passkeySteps']
 const MAX_BASE = 55
 const blank = (v: unknown): boolean => v === undefined || v === null || v === ''
 const cap = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : '')

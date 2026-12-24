@@ -4,6 +4,7 @@ import { SEMVER } from '../plugins/manifest.ts'
 // The deployed BPMN is the only copy of a process's configuration; the BFF keeps none of its own.
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 import { HttpError } from '../errors.ts'
+import type { DayCount } from './day.ts'
 import type { DeviceKind, GwCall, HintLine, LookupDecl, PluginDecl, PluginTaskDecl, ProcessMeta, ScreeningConfig, StartFormProp, WriteDecl, WriteFieldDecl, WriteTaskDecl } from './types.ts'
 
 export const NS = {
@@ -81,6 +82,16 @@ const idsOf = (doc: Document | Element, object: string): string[] => {
 export const passkeyStepsOf = (doc: Document | Element): string[] => idsOf(doc, 'passkeySteps')
 // Date fields are string properties too, listed apart from deviceFields: a date is typed, so no device rule applies to it.
 export const dateFieldsOf = (doc: Document | Element): string[] => idsOf(doc, 'dateFields')
+// Number fields that hold the days between two dates of the sender's form, by field id.
+export const countedFieldsOf = (objects: Record<string, unknown>): Record<string, DayCount> => {
+  const o = jsonOf(objects.countedFields)
+  return isPlainObject(o) ? Object.fromEntries(Object.entries(o).filter((e): e is [string, DayCount] => exactly(e[1], ['from', 'to']) && typeof e[1].from === 'string' && typeof e[1].to === 'string')) : {}
+}
+// "Báo cho" (D62): the groups that learn of each result, by the id of the end. One that cannot be read tells nobody.
+export const toldGroupsOf = (objects: Record<string, unknown>): Record<string, string[]> => {
+  const o = jsonOf(objects.toldGroups)
+  return isPlainObject(o) ? Object.fromEntries(Object.entries(o).filter((e): e is [string, string[]] => Array.isArray(e[1]) && e[1].every((g) => typeof g === 'string'))) : {}
+}
 // What each declared string property really is, by field id.
 export const fieldKindsOf = (doc: Document | Element): Record<string, DeviceKind | 'date'> => ({ ...Object.fromEntries(dateFieldsOf(doc).map((id) => [id, 'date' as const])), ...deviceFieldsOf(doc) })
 

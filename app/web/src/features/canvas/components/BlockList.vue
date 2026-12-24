@@ -2,7 +2,7 @@
 <!-- The grouped, searchable list of block kinds, shared by the docked palette and the insert picker; a block is picked by click or, in the palette, dragged. -->
 <script setup lang="ts">
 import { computed } from 'vue'
-import { blockToken, findBlocks, livePlugins } from '../model/blocks.ts'
+import { TELL_TOKEN, blockToken, findBlocks, livePlugins } from '../model/blocks.ts'
 
 const props = defineProps({ query: { type: String, default: '' }, withEnd: Boolean, port: { type: String, default: undefined }, drags: Boolean })
 const emit = defineEmits(['pick', 'drag'])
@@ -11,7 +11,7 @@ const groups = computed(() => findBlocks(props.query, { plugins: livePlugins.val
 let press: { kind: string | null; x: number; y: number; card: HTMLElement | null } | null = null
 let dragged = false
 function down(e: PointerEvent, kind: string | null) {
-  if (!props.drags || e.button !== 0) return
+  if (!props.drags || e.button !== 0 || kind === TELL_TOKEN) return
   press = { kind, x: e.clientX, y: e.clientY, card: e.currentTarget as HTMLElement | null }
   dragged = false
   try { press.card?.setPointerCapture?.(e.pointerId) } catch { /* the pointer is gone already */ }
@@ -36,7 +36,7 @@ const click = (kind: string | null) => { if (dragged) dragged = false; else emit
         </div>
         <button v-else type="button"
           class="rounded-md border border-ash bg-canvas px-3 py-2 text-left transition-colors hover:border-blue hover:bg-row-hover"
-          :class="drags ? 'cursor-grab touch-none select-none' : 'cursor-pointer'"
+          :class="drags && b.kind !== TELL_TOKEN ? 'cursor-grab touch-none select-none' : 'cursor-pointer'"
           @pointerdown="down($event, blockToken(b))" @pointermove="move" @pointerup="press = null" @pointercancel="press = null" @click="click(blockToken(b))">
           <div class="text-small font-semibold">{{ b.title }}</div>
           <div class="text-micro text-fog">{{ b.desc }}</div>

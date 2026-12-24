@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The organization: its name, telephone, the national header, and what it calls things. Only ban-giam-doc reaches this (App.vue,
-     and the BFF again). -->
+<!-- The organization: its name, telephone, the national header, and what it calls things. For ban-giam-doc and
+     quan-tri-he-thong (App.vue, and the BFF again). -->
 <script lang="ts">
 import { shallowRef } from 'vue'
 import type { TermKey } from '../../core/terms.ts'

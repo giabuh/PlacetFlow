@@ -17,7 +17,7 @@ import { vnToday } from '../dates.ts'
 type MockUser = { username: string; roles: string[]; token: string }
 
 const bpmn = (managers: string) => `<?xml version="1.0" encoding="UTF-8"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="x" isExecutable="true">${managers ? `<dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${managers}</flowable:value></extensionElements></dataObject>` : ''}<startEvent id="s"/></process></definitions>`
-type SealRow = { seq: number; at: string; process_instance_id: string; task_id: string; quy_trinh: string; quyet_dinh: string; nguoi: string; title: string | null; level: string | null; name: string | null; gioiHan?: unknown }
+type SealRow = { seq: number; at: string; process_instance_id: string; task_id: string; quy_trinh: string; quyet_dinh: string; nguoi: string; title: string | null; level: string | null; amount?: number; why?: string; name: string | null; gioiHan?: unknown }
 const ROWS: SealRow[] = [
   { seq: 5, at: 'a', process_instance_id: 'p5', task_id: 't5', quy_trinh: 'mua-sam', quyet_dinh: 'duyet', nguoi: 'tp.mkt', title: 'Mua', level: 'high', name: 'Trưởng phòng' },
   { seq: 4, at: 'b', process_instance_id: 'p4', task_id: 't4', quy_trinh: 'cong-tac', quyet_dinh: 'tu-choi', nguoi: 'tp.kho', title: null, level: null, name: null },
@@ -77,13 +77,15 @@ const listPath = (state: HarnessState) => state.paths.find((p) => p.path.startsW
 
 test('a leader reads every record; the list is newest first with the body fields as arrow selects', async (t) => {
   const { state, call } = await harness(t, U('gd', ['ban-giam-doc']))
+  state.rows = state.rows.map((r, i) => (i ? r : { ...r, level: 'cao', amount: 18_500_000, why: 'Ngân sách 88% sau khoản này' }))
   const res = await call('/api/hop-den')
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json().items[0], { seq: 5, at: 'a', processInstanceId: 'p5', process: 'Mua sắm', title: 'Mua', decision: 'duyet', by: { username: 'tp.mkt', name: 'Trưởng phòng' }, level: 'high', hienThi: null })
+  assert.deepEqual(res.json().items[0], { seq: 5, at: 'a', processInstanceId: 'p5', process: 'Mua sắm', title: 'Mua', decision: 'duyet', by: { username: 'tp.mkt', name: 'Trưởng phòng' }, level: 'cao', amount: 18_500_000, why: 'Ngân sách 88% sau khoản này', hienThi: null })
+  assert.deepEqual([res.json().items[1].amount, res.json().items[1].why], [null, null])
   assert.deepEqual(res.json().items[1].by, { username: 'tp.kho', name: 'tp.kho' })
   assert.equal(res.json().next, null)
   const path = listPath(state)
-  assert.ok(path.includes('title:noi_dung->request->>title,level:noi_dung->impact->>level,hienThi:noi_dung->>hienThi,name:noi_dung->decider->>name'))
+  assert.ok(path.includes('title:noi_dung->request->>title,level:noi_dung->impact->>level,amount:noi_dung->impact->budget->amount,why:noi_dung->impact->goiY->chips->0->>nhan,hienThi:noi_dung->>hienThi,name:noi_dung->decider->>name'))
   assert.ok(!path.includes('or=') && path.includes('order=seq.desc&limit=31'))
 })
 
@@ -132,9 +134,10 @@ test('words are found without accents in any older record, by title, process or 
 
 test('a search never confirms a title the decider\'s step hid', async (t) => {
   const { state, call } = await harness(t, U('tp.mkt', ['tp-mkt']))
-  state.rows = [{ ...ROWS[0], title: 'SECRET-title', gioiHan: { title: false, thietBi: [] } }]
+  state.rows = [{ ...ROWS[0], title: 'SECRET-title', amount: 5, why: 'SECRET-why', level: 'cao', gioiHan: { title: false, thietBi: [] } }]
   assert.deepEqual((await call('/api/hop-den?q=secret')).json(), { items: [], next: null })
-  assert.equal((await call('/api/hop-den?q=mua')).json().items[0].title, null)
+  const { title, amount, why } = (await call('/api/hop-den?q=mua')).json().items[0]
+  assert.deepEqual([title, amount, why], [null, null, null])
 })
 
 test('the deciders to choose from are those of the records the viewer may read, by name', async (t) => {

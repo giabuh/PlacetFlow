@@ -102,7 +102,7 @@ test('every item opens the place where it is handled, naming the item to land on
   assert.deepEqual(link('warrantySoon'), { route: 'banSao', query: { nut: (of(items, 'warrantySoon')[0].path[0] as { node: string }).node } })
   const [od] = overdueItems([{ createTime: '2026-10-30T00:00:00Z', processDefinitionId: 'mua-sam:3:x', taskDefinitionKey: 'tp', name: 'TP duyệt' }],
     { now: Date.parse('2026-11-07T00:00:00Z'), names: new Map() })
-  assert.deepEqual(od.link, { route: 'operations', query: { 'quy-trinh': 'mua-sam', buoc: 'tp' } })
+  assert.deepEqual(od.link, { route: 'operations', query: { 'quy-trinh': 'mua-sam', buoc: 'tp', loc: 'qua-han' } }, 'only the late ones, as many as it counts')
 })
 
 test('every item carries the facts its card needs', () => {

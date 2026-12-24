@@ -38,7 +38,7 @@ test('three web-card tools, none declares a consequential route', () => {
 // ---- 18 ----
 const item = { key: 'overdue:a/b', code: 'overdue', text: 'Có 3 hồ sơ quá hạn, liên hệ 0912345678', leadersOnly: false }
 const secret = { key: 'sharedContact:v:1', code: 'sharedContact', text: 'Hai nhà cung cấp dùng chung liên hệ', leadersOnly: true }
-const giaoTam = { viec: [{ id: 't1', tieuDe: 'Xin ứng 0912345678', soNgay: 4 }, { id: 't2', tieuDe: 'Mua máy', soNgay: 6 }], goiY: [{ username: 'cv.hcth', ten: 'Đỗ Minh Quân', ly: 'Cùng Hành chính' }] }
+const giaoTam = { viec: [{ id: 't1', tieuDe: 'Xin ứng 0912345678', soNgay: 4 }, { id: 't2', tieuDe: 'Mua máy', soNgay: 6 }], goiY: [{ username: 'cv.hcth', ten: 'Đỗ Minh Quân', ly: 'Hành chính', daGui: ['t2'] }] }
 const bulletin = { '/api/ban-tin?gon=1': { items: [item, secret] } }
 
 test('18 giao-tam: stores the one POST giao-tam call with the encoded key, shows every body field, chat is masked', async () => {
@@ -54,12 +54,12 @@ test('18 giao-tam: stores the one POST giao-tam call with the encoded key, shows
   assert.ok(c.seen.every((p) => !p.includes('POST')))
 })
 
-test('18 giao-tam: without hồ sơ or người nhận it lists them and makes no card; a stranger or a foreign task is refused', async () => {
+test('18 giao-tam: without hồ sơ or người nhận it lists them and makes no card; a stranger, a foreign task or their own is refused', async () => {
   const routes = { ...bulletin, '/api/ban-tin/giao-tam?key=overdue%3Aa%2Fb': giaoTam }
   let c = ctx('chuan_bi_xu_ly_ban_tin', routes)
   const r = await by.chuan_bi_xu_ly_ban_tin.run({ muc: item.key, hanhDong: 'giao-tam', lyDo: 'Chị Lan nghỉ phép' }, c)
   assert.equal(c.cards.length, 0); assert.ok(r.text.includes('cv.hcth') && r.text.includes('mã: t2'))
-  for (const a of [{ viec: ['t1'], nguoiNhan: 'ai.do' }, { viec: ['zzz'], nguoiNhan: 'cv.hcth' }]) {
+  for (const a of [{ viec: ['t1'], nguoiNhan: 'ai.do' }, { viec: ['zzz'], nguoiNhan: 'cv.hcth' }, { viec: ['t2'], nguoiNhan: 'cv.hcth' }]) {
     c = ctx('chuan_bi_xu_ly_ban_tin', routes)
     await by.chuan_bi_xu_ly_ban_tin.run({ muc: item.key, hanhDong: 'giao-tam', lyDo: 'Chị Lan nghỉ phép', ...a }, c)
     assert.equal(c.cards.length, 0)

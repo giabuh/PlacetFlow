@@ -64,7 +64,7 @@ test('real-name personas', async (t) => {
     [['nhan-vien'], ['hom_nay', 'xac_nhan', 'chuan_bi_lien_thong'], ['ban_tin_rui_ro', 'chuan_bi_cau_hinh', 'chuan_bi_to_chuc', 'mo_ta_quy_trinh']],
     [['ban-giam-doc'], ['chuan_bi_cau_hinh', 'chuan_bi_xu_ly_ban_tin', 'quy_che'], ['chuan_bi_to_chuc', 'chuan_bi_plugin', 'mo_ta_quy_trinh']],
     [['quan-tri-quy-trinh'], ['mo_ta_quy_trinh', 'chuan_bi_quy_trinh', 'chuan_bi_quy_che'], ['chuan_bi_cau_hinh', 'chuan_bi_to_chuc', 'suc_khoe_he_thong']],
-    [['quan-tri-he-thong'], ['suc_khoe_he_thong', 'chuan_bi_to_chuc', 'chuan_bi_plugin'], ['chuan_bi_cau_hinh', 'mo_ta_quy_trinh', 'chuan_bi_quy_che']],
+    [['quan-tri-he-thong'], ['suc_khoe_he_thong', 'chuan_bi_to_chuc', 'chuan_bi_plugin', 'chuan_bi_cau_hinh'], ['mo_ta_quy_trinh', 'chuan_bi_quy_che']],
   ]
   for (const [roles, yes, no] of cases) {
     const h = await harness(t, { tools: allTools, user: { roles } })

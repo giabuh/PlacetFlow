@@ -6,7 +6,7 @@ import type { ApiError } from './core/api-error.ts'
 import { isDestination } from '../../server/studio/presentation.ts'
 import { dateTime, money, personName } from './core/format.ts'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './core/run.ts'
-import { newRows, otherRows, sharedList, whileSeen } from './core/shared-list.ts'
+import { newRows, otherRows, sharedList, untilSettled, whileSeen } from './core/shared-list.ts'
 import { knownRoute, parseRoute, routeOf, type ParsedRoute, type RouteName, type RouteParamValues, type RouteQuery, type RouteQueryValues } from './core/router.ts'
 import { accountLinks, pages, navGroups, canCreate, canReview, dailyBar, shown, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems, type HubTabs, type RoleCatalogItem } from './layout/nav.ts'
 import { createPlaces } from './layout/places.ts'
@@ -87,7 +87,7 @@ import TroLy from './features/tro-ly/TroLy.vue'
 import type { DocumentPermissionResponse } from '../../server/documents/types.ts'
 import type { HoiDapQuyenResponse, LienThongCuaToiResponse, LienThongQuyenResponse } from '../../server/ekg/types.ts'
 import type { AppsResponse } from '../../server/integrations/types.ts'
-import type { WorkspaceSummary } from '../../server/workspaces/types.ts'
+import type { ToldCase, WorkspaceSummary } from '../../server/workspaces/types.ts'
 import type { Notice } from '../../server/registers/automation.ts'
 import type { Summary } from '../../server/registers/model.ts'
 import type { HandledRequestItem, ProcessCatalogItem, RequestsResponse } from '../../server/requests/types.ts'
@@ -141,7 +141,9 @@ const leads = roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-tri
 const devices = sharedList(() => api<OtResponse>('/thiet-bi').then((r) => r.coSoLieu), false)
 // The register rows that are due and wait for a group of this person.
 const dues = sharedList(() => api<Notice[]>('/registers/notices'), [])
-const lists = [processes, requests, tasks, handled, insightProcesses, lienThong, hoiDap, issuing, hangCho, apps, portal, dues, ...leads ? [devices] : []]
+// Results a group of this person is told of, until they are read.
+const told = sharedList(() => api<ToldCase[]>('/told'), [])
+const lists = [processes, requests, tasks, handled, insightProcesses, lienThong, hoiDap, issuing, hangCho, apps, portal, dues, told, ...leads ? [devices] : []]
 const roleCatalog = ref<RoleCatalogItem[] | null>(null)
 const searchOpen = ref(false)
 const searchDocs = ref<QuickDocumentInput[] | null>(null)
@@ -246,6 +248,7 @@ provide(ROUTE, route)
 // Applications of the earlier Studio this person may start. Their screen exists only when there is one, or to explain a link
 // that no longer opens.
 const studioCount = ref(0)
+const studioKnown = ref(false)
 const reception = computed(() => studioCount.value > 0 || !!route.value.query.ghiDanh)
 // Asked again on the way to a page that shows them: one may have been published since.
 watch([reloads, () => ['tasks', 'catalog'].includes(route.value.name)], async (_, __, cleanup) => {
@@ -253,6 +256,7 @@ watch([reloads, () => ['tasks', 'catalog'].includes(route.value.name)], async (_
   cleanup(() => { current = false })
   const forms = await api<unknown[]>('/studio').catch(() => [])
   if (current && Array.isArray(forms)) studioCount.value = forms.length
+  studioKnown.value = true
 }, { immediate: true })
 // The route changes at once (not on the later hashchange), so a screen that navigates at the end of a run is gone
 // before the busy lock lifts.
@@ -338,7 +342,12 @@ const quietly = () => {
   requests.peek()
   apps.peek()
   dues.peek()
+  told.peek()
 }
+// Right after sending, the system still works on the request: the list follows until a person has it.
+watch(() => route.value.name === 'mine', (open, _, cleanup) => { if (open) cleanup(untilSettled(() => { requests.peek() }, () => requests.value.some((r) => r.running))) }, { immediate: true })
+// A new application is in the menu: its form must be there too.
+watch(() => apps.value.map((a) => a.key).sort().join(), () => { if (processes.loaded) processes.peek() })
 const newWork = computed(() => (tasks.news && ['home', 'tasks'].includes(route.value.name) ? newRows(tasks.value, tasks.news) : null))
 function showNews() {
   tasks.showNews()
@@ -349,6 +358,7 @@ const reviewer = computed(() => canReview(roles, roleCatalog.value))
 const uploads = ref(false) // the person may put files of a unit in (DuLieuPhong.vue asks)
 const createsRegisters = computed(() => roles.includes('quan-tri-quy-trinh') || !!lienThong.value.taoSo) // the head of a unit too
 const hasRegisters = ref(roles.includes('quan-tri-quy-trinh'))
+const registersKnown = ref(hasRegisters.value)
 const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value || createsRegisters.value, reviewer: reviewer.value, mcp: portal.value.some((a) => a.id === 'mcp'), taskCount: forMe(tasks.news ?? tasks.value).length + dues.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat, thietBi: devices.value }))
 // Pages the user may not open lead to Trang chính, which says so;
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.ts shown).
@@ -460,11 +470,17 @@ function openFound(to: { name: string; params: Record<string, string>; query: Re
 }
 const current = computed(() => itemOf(route.value))
 const user = { name: personName(me), username: me.preferred_username }
+// Everything that decides which entries the menu has. Shown before that, they would jump under the pointer; a list that never answers
+// does not keep the menu away for ever.
+const menuLists = [processes, insightProcesses, lienThong, issuing, hangCho, apps, ...leads ? [devices] : []]
+const menuReady = ref(false)
+watch(() => registersKnown.value && studioKnown.value && roleCatalog.value !== null && menuLists.every((l) => l.loaded || l.failed), (known) => { if (known) menuReady.value = true }, { immediate: true })
+let menuLate: ReturnType<typeof setTimeout> | undefined
 const unit = computed(() => roleLabel(roles, roleCatalog.value))
 // A click on the item already lit does nothing: "Việc cần làm" with a task open keeps the task and what was typed into it.
-// An application's own item leads back to its first page, and the canvas to the list it was opened from (its draft is kept).
+// From one's own request the item leads to the list (a supplement half written is kept). An application's own item leads back to its first page, and the canvas to the list it was opened from (its draft is kept).
 function openItem(id: string) {
-  if (id === current.value && !['appPage', 'appCase', 'canvas', 'canvasOpen'].includes(route.value.name)) return
+  if (id === current.value && !['track', 'appPage', 'appCase', 'canvas', 'canvasOpen'].includes(route.value.name)) return
   const { name, params } = routeOfItem(id, navCtx.value)
   navigate(name, params)
 }
@@ -475,11 +491,13 @@ onMounted(() => {
   addEventListener('keydown', onSearchKey)
   refresh()
   stopWatching = whileSeen(quietly)
-  if (!hasRegisters.value) api<unknown[]>('/registers').then(list => { hasRegisters.value = list.length > 0 }, () => {})
+  if (!hasRegisters.value) api<unknown[]>('/registers').then(list => { hasRegisters.value = list.length > 0 }, () => {}).then(() => { registersKnown.value = true })
+  menuLate = setTimeout(() => { menuReady.value = true }, 8000)
   loadRoles()
 })
 onBeforeUnmount(() => {
   stopWatching()
+  clearTimeout(menuLate)
   removeEventListener('hashchange', onHash)
   removeEventListener('keydown', onSearchKey)
 })
@@ -489,7 +507,7 @@ onBeforeUnmount(() => {
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
   <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :own-header="inApp || route.name.startsWith('register') || ['napTep', 'xemDuLieu', 'mucToChuc', 'users', 'units', 'roles', 'system', 'plugins'].includes(route.name)" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
-    :busy="busy" :user="user" :unit="unit" :can-create="canCreate(navCtx)" :links="links" :daily="dailyBar(navCtx)" :ready="apps.loaded || !!apps.failed" :assistant="hasAssistant ? assistantOpen : undefined" :unread="assistantUnread" :error="error"
+    :busy="busy" :user="user" :unit="unit" :can-create="canCreate(navCtx)" :links="links" :daily="menuReady ? dailyBar(navCtx) : []" :ready="menuReady" :assistant="hasAssistant ? assistantOpen : undefined" :unread="assistantUnread" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @assistant="assistantOpen = !assistantOpen" @logout="logout">
     <template v-if="['home', 'mine'].includes(route.name) && canCreate(navCtx)" #page-actions><UiButton id="create" variant="primary" icon="plus" :href="routeOf('catalog')">Tạo {{ t('deNghi') }}</UiButton></template>
     <template v-else-if="route.name === 'lienThong' && uploads" #page-actions><UiButton id="tai-tep" variant="primary" icon="upload" :href="routeOf('napTep')">Tải tệp lên</UiButton></template>
@@ -504,7 +522,7 @@ onBeforeUnmount(() => {
     <!-- Over the page, not in it: it comes while somebody reads. -->
     <div role="status" class="sticky top-below-topbar z-20 flex h-0 justify-end" :class="route.name === 'tasks' && '-mt-11 mb-11'"><UiButton v-if="newWork !== null" id="viec-moi" size="sm" icon="refresh-cw" class="shadow-overlay" @click="showNews">{{ newWork ? `${newWork} việc mới` : 'Danh sách vừa thay đổi' }}</UiButton></div>
     <DoneNote v-if="route.name !== 'task'" :next="inApp ? nextCase : hrefOf(nextTask)" :handled="handled.value.rows" />
-    <Home v-if="route.name === 'home'" :context="navCtx" :tasks="tasks" :requests="requests" :processes="processes" :apps="apps" :dues="dues" :notice="notice" :busy="busy" />
+    <Home v-if="route.name === 'home'" :context="navCtx" :tasks="tasks" :requests="requests" :processes="processes" :apps="apps" :dues="dues" :told="told" :notice="notice" :busy="busy" />
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
     <Overview v-if="route.name === 'overview'" :leader="roles.includes('ban-giam-doc')" :apps="apps.value" :tasks="tasks" :busy="busy" :hoi-dap="hoiDap.value.xem" />
     <Enrollment v-if="reception && route.name === 'catalog'" :key="route.name" @available="studioCount = $event" />
@@ -545,9 +563,9 @@ onBeforeUnmount(() => {
     <RegisterImport v-if="route.name === 'registerImport'" :key="route.params.id" :id="route.params.id" />
     <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :busy="busy" />
     <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? route.query['ung-dung'] ?? 'moi'" :process-key="route.params.key" :app-id="route.query['ung-dung']" :describe="route.query['mo-ta']" :draft="route.query.nhap" :server-draft="route.query['ban-nhap']" :focus-field="route.query.muc" :user-roles="roles" :username="user.username" :busy="busy" />
-    <People v-if="['users', 'units'].includes(route.name) && allowed" :roles="roleCatalog" :busy="busy" @changed="loadRoles" />
+    <People v-if="['users', 'units'].includes(route.name) && allowed" :roles="roleCatalog" :setup="shown('setup', navCtx)" :busy="busy" @changed="loadRoles" />
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" @changed="loadRoles" />
-    <SystemStatus v-if="route.name === 'system' && allowed" :user-roles="roles" :busy="busy" />
+    <SystemStatus v-if="route.name === 'system' && allowed" :user-roles="roles" :mcp="navCtx.mcp" :busy="busy" />
     <Plugins v-if="route.name === 'plugins' && allowed" :busy="busy" />
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :setup="shown('setup', navCtx)" />
     <PackInstall v-if="route.name === 'setup' && allowed" :busy="busy" @installed="loadRoles" />

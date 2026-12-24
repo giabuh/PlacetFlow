@@ -165,7 +165,7 @@ app.get('/api/progress', async (req): Promise<ProgressResponse> => {
       startTime, since: task?.createTime ?? null, hours, overdue: late,
       taskId: mine && (waitsFor === 'sender' || initiator !== user.username) ? task!.id : null, href: links?.cases.get(instance.id) ?? null,
       // As the bulletin (ekg/ban-tin.ts): the leadership reminds whoever holds a late step that waits for a group. One's own work is done, not reminded.
-      remind: app.chat && user.roles.includes(LEADERS) && late && !mine && !task!.assignee && !task!.category && task!.processDefinitionId
+      remind: user.roles.includes(LEADERS) && late && !mine && !task!.assignee && !task!.category && task!.processDefinitionId
         ? overdueKey({ processDefinitionId: task!.processDefinitionId, taskDefinitionKey: task!.taskDefinitionKey }) : null }
   })
   return { slowest, processes: watched.map(({ key: k, name }) => ({ key: k, name })).sort((a, b) => a.name.localeCompare(b.name, 'vi')),

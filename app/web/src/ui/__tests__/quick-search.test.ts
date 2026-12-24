@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { quickItems, quickSearch, GROUPS, type QuickGroup } from '../quick-search.ts'
+import { searchItems } from '../../layout/nav.ts'
 
 const SOURCES = {
   pages: [{ id: 'overview', title: 'Tổng quan' }, { id: 'docs', title: 'Văn bản' }],
@@ -98,4 +99,11 @@ test('a page is found by other words people use, which are not shown; the words 
   assert.deepEqual(items.find((i) => i.label.startsWith('Tồn'))!.to, { name: 'xemDuLieu', params: { slug: 'ton_kho' }, query: {} })
   assert.deepEqual(labels(quickSearch(items, 'máy ảnh mua')), ['Mua máy ảnh cho sự kiện'])
   assert.deepEqual(labels(quickSearch(items, 'an may')), [], 'a short word is not taken as the start of another')
+})
+
+test('a page is found by what people call its work, and those words are not shown', () => {
+  const pages = searchItems({ roles: ['quan-tri-he-thong'] })
+  const [found] = quickSearch(quickItems({ pages }), 'ten cong ty')[0]!.items
+  assert.equal(found!.to.name, 'settings')
+  assert.doesNotMatch(found!.sub, /công ty/)
 })

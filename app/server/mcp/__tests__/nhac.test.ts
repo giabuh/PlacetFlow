@@ -62,14 +62,11 @@ test('xac_nhan posts the key and names who was reminded', async () => {
   assert.ok(r.text.includes('Đã xếp hàng nhắc') && r.text.includes('Lan'))
 })
 
-test('xac_nhan refuses when the item is gone, and says so on a 409', async () => {
+test('xac_nhan refuses when the item is gone', async () => {
   const c = make()
   const ma = code(await nhac.run({ muc: ITEM.key }, c))
   c.state.items = []
   const r = await xac.run({ ma }, c)
   assert.match(r.text, /không còn trong bản tin/)
   assert.equal(c.posts.length, 0)
-  const d = make({ post: { status: 409, body: { message: 'Chat chưa được bật' } } })
-  const r2 = await xac.run({ ma: code(await nhac.run({ muc: ITEM.key }, d)) }, d)
-  assert.equal(r2.text, 'Kênh chat đang tắt nên chưa nhắc được.')
 })

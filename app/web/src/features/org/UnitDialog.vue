@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- A unit: its name and the 0 to 10 people who approve for it. -->
 <script setup lang="ts">
-import { ref, reactive, computed, inject, nextTick, onBeforeUnmount } from 'vue'
-import type { UnitApprover, UnitSummary, UserListRow, UsersResponse } from '../../../../server/org/types.ts'
+import { ref, reactive, computed, inject, nextTick } from 'vue'
+import type { UnitApprover, UnitSummary, UserListRow } from '../../../../server/org/types.ts'
 import { api } from '../../core/api.ts'
 import type { ApiError } from '../../core/api-error.ts'
 import { RUN } from '../../core/run.ts'
@@ -10,8 +10,8 @@ import { toast } from '../../ui/toast.ts'
 import { input } from '../../ui/classes.ts'
 import { toneOf } from '../../ui/status.ts'
 import { t, T } from '../../core/terms.ts'
-import { debounce } from '../../core/debounce.ts'
 import { nameOf } from './people.ts'
+import PersonPick from './PersonPick.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
@@ -19,20 +19,18 @@ import UiDisclosure from '../../ui/UiDisclosure.vue'
 import UiField from '../../ui/UiField.vue'
 import UiIconButton from '../../ui/UiIconButton.vue'
 
-// Mounted while it is open. unit: null for a new one. start: where the person begins.
-const props = defineProps<{ unit: UnitSummary | null; units: UnitSummary[]; fallback: string; start?: 'name' | 'approvers'; busy?: string }>()
-// saved: the code of the unit when it is known. A partial save says it too: what is stored has changed.
-const emit = defineEmits<{ close: []; saved: [ma?: string]; stale: [] }>()
+// Mounted while it is open. unit: null for a new one. start: where the person begins. leaving: whose account is being locked, so
+// somebody else has to approve.
+const props = defineProps<{ unit: UnitSummary | null; units: UnitSummary[]; fallback: string; start?: 'name' | 'approvers'; leaving?: UserListRow | null; busy?: string }>()
+// saved: the unit when its code is known, and the approvers chosen now who do not work in it. A partial save says it too: what is stored has changed.
+const emit = defineEmits<{ close: []; saved: [unit?: { ma: string; ten: string }, outside?: UserListRow[]]; stale: [] }>()
 const run = inject(RUN)!
 
 const MAX_APPROVERS = 10
-const form = reactive<{ ma: string; ten: string; approvers: UnitApprover[] }>({ ma: '', ten: props.unit?.ten ?? '', approvers: (props.unit?.approvers ?? []).map((a) => ({ ...a })) })
+const form = reactive<{ ma: string; ten: string; approvers: UnitApprover[] }>({ ma: '', ten: props.unit?.ten ?? '', approvers: (props.unit?.approvers ?? []).filter((a) => props.unit?.locked || a.id !== props.leaving?.id).map((a) => ({ ...a })) })
 const formError = ref('')
 const wrong = reactive({ ten: '', ma: '' })
-const q = ref('')
-const found = ref<UserListRow[]>([])
-const answered = ref('') // the text `found` answers; while it differs from the box, the list is still on its way
-const active = ref<string | null>(null) // the person Enter picks
+const outside: UserListRow[] = [] // chosen here; whoever works elsewhere is asked about after the save
 
 const locked = computed(() => !!props.unit?.locked)
 const lockReason = computed(() => {
@@ -43,60 +41,9 @@ const lockReason = computed(() => {
   return `Vai trò duyệt của ${t('donVi')} này ${why}. Muốn đổi ${t('nguoiDuyet')}, mở từng người trong danh sách và đổi vai trò của họ.`
 })
 const full = computed(() => form.approvers.length >= MAX_APPROVERS)
-const choices = computed(() => found.value.filter((u) => !form.approvers.some((a) => a.id === u.id)))
-const listed = computed(() => !!answered.value && answered.value === q.value.trim() && !full.value)
-
-// An answer for a search the user has already changed is dropped.
-let latest = 0
-async function find() {
-  lookup.cancel()
-  const mine = ++latest
-  const text = q.value.trim()
-  if (!text) return clearSearch()
-  try {
-    const answer = await api<UsersResponse>(`/users?${new URLSearchParams({ q: text })}`)
-    if (mine !== latest) return
-    found.value = answer.rows
-    answered.value = text
-    active.value = choices.value.find((u) => u.enabled)?.id ?? null
-  } catch (e) {
-    if (mine === latest) { found.value = []; answered.value = ''; formError.value = (e as Error).message }
-  }
-}
-const lookup = debounce(find, 300)
-function clearSearch() {
-  lookup.cancel()
-  latest++
-  q.value = answered.value = ''
-  found.value = []
-  active.value = null
-}
 const add = (u: UserListRow) => {
-  if (!u.enabled) return
   form.approvers.push({ id: u.id, username: u.username, name: nameOf(u), enabled: u.enabled })
-  clearSearch()
-}
-// Enter belongs to the search, never to the form: it would save the unit without the person being looked for. It picks only from a
-// list that is on screen for this very text; before that it asks at once.
-function onSearchKey(event: KeyboardEvent) {
-  if (event.isComposing) return
-  if (event.key === 'Enter') {
-    event.preventDefault()
-    const u = listed.value && choices.value.find((x) => x.id === active.value)
-    if (u) add(u)
-    else if (!listed.value) find()
-  } else if (event.key === 'Escape' && q.value) {
-    event.preventDefault()
-    event.stopPropagation()
-    clearSearch()
-  } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && listed.value) {
-    event.preventDefault()
-    const able = choices.value.filter((u) => u.enabled)
-    if (!able.length) return
-    const at = able.findIndex((u) => u.id === active.value)
-    active.value = able[(at + (event.key === 'ArrowDown' ? 1 : -1) + able.length) % able.length].id
-    nextTick(() => document.getElementById(`unit-found-${active.value}`)?.scrollIntoView?.({ block: 'nearest' }))
-  }
+  if (!outside.some((x) => x.id === u.id)) outside.push(u)
 }
 const remove = (id: string) => { form.approvers = form.approvers.filter((a) => a.id !== id) }
 
@@ -112,7 +59,8 @@ function save() {
     try {
       const made = await (unit ? api<UnitSummary>(`/units/${encodeURIComponent(unit.ma)}`, { method: 'PUT', body }) : api<UnitSummary>('/units', { method: 'POST', body }))
       toast({ title: unit ? `Đã lưu ${body.ten}` : `Đã thêm ${body.ten}` })
-      emit('saved', unit?.ma ?? made?.ma)
+      const ma = unit?.ma ?? made?.ma
+      emit('saved', ma ? { ma, ten: body.ten } : undefined, outside.filter((u) => u.unit !== ma && form.approvers.some((a) => a.id === u.id)))
     } catch (e) {
       const { status, message } = e as ApiError
       if (!unit && status === 502) { // created, approvers not saved: saving again would add a duplicate
@@ -124,13 +72,13 @@ function save() {
     }
   })
 }
-onBeforeUnmount(lookup.cancel)
 </script>
 
 <template>
   <UiDialog open :title="unit ? `Sửa ${unit.ten}` : `Thêm ${t('donVi')}`" :confirm-label="unit ? 'Lưu' : `Thêm ${t('donVi')}`" :busy="!!busy" @close="emit('close')" @confirm="save">
     <div class="flex flex-col gap-4">
       <UiAlert v-if="formError" tone="error">{{ formError }}</UiAlert>
+      <UiAlert v-if="leaving && !locked" tone="info">Chọn {{ t('nguoiDuyet') }} thay {{ nameOf(leaving) }}. Lưu xong, bạn trở lại để khóa tài khoản này.</UiAlert>
       <UiField id="unit-name" v-slot="{ attrs }" :label="`Tên ${t('donVi')}`" required :error="wrong.ten">
         <input id="unit-name" v-bind="attrs" v-model="form.ten" :class="input" maxlength="100" autocomplete="off" :data-autofocus="start !== 'approvers' ? '' : undefined" />
       </UiField>
@@ -147,18 +95,10 @@ onBeforeUnmount(lookup.cancel)
         </ul>
         <p v-else class="text-small text-fog">Chưa chọn ai: {{ fallback }} duyệt thay.</p>
         <template v-if="!locked">
-          <input id="unit-search" v-model="q" type="search" role="combobox" :class="input" :disabled="full" placeholder="Tìm theo tên, không cần gõ dấu" :aria-label="`Tìm ${t('nguoiDuyet')}`" autocomplete="off"
-            aria-autocomplete="list" aria-haspopup="listbox" aria-controls="unit-found" :aria-expanded="listed ? 'true' : 'false'" :aria-activedescendant="listed && active ? `unit-found-${active}` : undefined"
-            :data-autofocus="start === 'approvers' ? '' : undefined" @input="lookup.schedule()" @keydown="onSearchKey" />
+          <PersonPick id="unit" :label="`Tìm ${t('nguoiDuyet')}`" :exclude="[...form.approvers.map((a) => a.id), ...leaving ? [leaving.id] : []]" none="Những người khớp đều đã được chọn." :disabled="full"
+            :data-autofocus="start === 'approvers' ? '' : undefined" @pick="add" @failed="formError = $event" />
           <small v-if="full" class="text-micro text-fog">Tối đa {{ MAX_APPROVERS }} {{ t('nguoiDuyet') }}.</small>
-          <ul v-if="listed && choices.length" id="unit-found" role="listbox" class="flex max-h-44 flex-col overflow-y-auto rounded-input border border-field" aria-label="Kết quả tìm kiếm" @mousedown.prevent>
-            <li v-for="u in choices" :id="`unit-found-${u.id}`" :key="u.id" role="option" :aria-selected="u.id === active" :aria-disabled="!u.enabled"
-              class="flex shrink-0 items-center gap-2 border-b border-ash px-2.5 py-2 text-body last:border-b-0" :class="[u.enabled ? 'cursor-pointer' : 'cursor-not-allowed text-fog', u.id === active && 'bg-blue-tint']" @mousemove="u.enabled && (active = u.id)" @click="add(u)">
-              <span class="min-w-0 flex-1 wrap-anywhere">{{ nameOf(u) }} <span class="text-micro text-fog">{{ u.username }}</span></span>
-              <UiBadge v-if="!u.enabled" :tone="toneOf('account', u.enabled)">Đã khóa</UiBadge>
-            </li>
-          </ul>
-          <p v-else-if="listed" class="text-small text-steel wrap-anywhere" role="status">{{ found.length ? 'Những người khớp đều đã được chọn.' : `Không tìm thấy ai khớp “${answered}”.` }}</p>
+          <p class="text-small text-fog">Thường là người đứng đầu {{ t('donVi') }}. {{ T('deNghi') }} của chính họ do {{ t('nguoiDuyet') }} còn lại hoặc {{ fallback }} duyệt.</p>
         </template>
       </fieldset>
       <UiDisclosure summary="Chi tiết kỹ thuật" :open="!!wrong.ma || undefined">

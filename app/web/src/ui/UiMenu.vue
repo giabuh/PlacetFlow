@@ -4,6 +4,7 @@
      dialog opened from it gives the focus back there. -->
 <script setup lang="ts" generic="V extends string">
 import { nextTick, onBeforeUnmount, ref } from 'vue'
+import { placeMenu, type MenuPlace } from './menu-place.ts'
 import UiIconButton from './UiIconButton.vue'
 
 export type MenuItem<V extends string = string> = { id: V; label: string; danger?: boolean; disabled?: boolean }
@@ -12,8 +13,7 @@ const emit = defineEmits<{ pick: [id: V] }>()
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 const box = ref<HTMLElement | null>(null)
-const place = ref<{ top?: string; bottom?: string; right: string }>({ right: '0px' })
-const GAP = 4
+const place = ref<MenuPlace>()
 const trigger = () => root.value?.querySelector<HTMLElement>('button')
 const entries = () => [...(box.value?.querySelectorAll?.<HTMLElement>('button:not(:disabled)') ?? [])]
 
@@ -31,9 +31,8 @@ async function toggle() {
   const at = trigger()?.getBoundingClientRect()
   box.value?.showPopover?.()
   if (at && box.value) {
-    const { clientWidth, clientHeight } = document.documentElement
-    const right = Math.max(GAP, clientWidth - at.right) + 'px'
-    place.value = at.bottom + GAP + box.value.offsetHeight > clientHeight && at.top > clientHeight / 2 ? { bottom: clientHeight - at.top + GAP + 'px', right } : { top: at.bottom + GAP + 'px', right }
+    const { clientWidth: width, clientHeight: height } = document.documentElement
+    place.value = placeMenu(at, { width: box.value.offsetWidth, height: box.value.offsetHeight }, { width, height })
   }
   entries()[0]?.focus()
 }
@@ -62,9 +61,9 @@ onBeforeUnmount(() => listen(false))
   <span ref="root" class="inline-flex shrink-0 grow-0!">
     <UiIconButton :id="id" icon="ellipsis" :label="label" :disabled="disabled" aria-haspopup="menu" :aria-expanded="open ? 'true' : 'false'" @click="toggle" />
     <div v-if="open" ref="box" popover="manual" role="menu" :aria-label="label" :style="place"
-      class="fixed inset-auto z-50 m-0 min-w-52 rounded-card border border-ash bg-canvas p-1 shadow-overlay" @keydown="onKey">
+      class="fixed inset-auto z-50 m-0 w-max min-w-52 overflow-y-auto rounded-card border border-ash bg-canvas p-1 shadow-overlay" @keydown="onKey">
       <button v-for="i in props.items" :key="i.id" type="button" role="menuitem" tabindex="-1" :disabled="i.disabled" :data-item="i.id"
-        class="flex min-h-10 w-full cursor-pointer items-center rounded-button px-3 text-left text-body hover:bg-paper pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:text-fog"
+        class="flex min-h-10 w-full cursor-pointer items-center rounded-button px-3 py-1.5 text-left text-body wrap-anywhere hover:bg-paper pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:text-fog"
         :class="i.danger ? 'text-red-deep' : 'text-charcoal'" @click="choose(i.id)">{{ i.label }}</button>
     </div>
   </span>

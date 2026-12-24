@@ -106,5 +106,10 @@ export function orgFindings(graph: CanvasGraph, org: CanvasOrg, lc: CanvasLabelC
       out.push({ severity: 'warning', code: 'org-user-no-unit', node: n.id, message: `${org.usersWithoutUnit} người hiện chưa thuộc ${unit} nào` })
     }
   }
+  // Nobody is told by a group without people.
+  for (const n of graph.nodes) if (n.kind === 'end') {
+    const groups = n.props.tell ?? []
+    if (groups.length && groups.every(empty)) out.push({ severity: 'warning', code: 'org-role-no-holder', node: n.id, message: `Nhóm ${groups.map((c) => `"${roleOf.get(c)!.ten}"`).join(', ')} chưa có ai giữ: không ai được báo` })
+  }
   return out
 }
