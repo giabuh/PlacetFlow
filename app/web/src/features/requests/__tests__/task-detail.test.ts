@@ -217,6 +217,15 @@ test('the review page leads with what to look at, and marks the places the assis
   assert.match(html, /Không đạt quy tắc của quy trình/)
 })
 
+test('a purchase without its quotation says so above the decision and in the content, and an empty field leaves no label with nothing under it', async () => {
+  const page = await open({ task: taskDetail('task-tp3'), impact: impact('task-tp3') })
+  const text = page.text, at = (s: string) => { const i = text.indexOf(s); assert.ok(i >= 0, s); return i }
+  assert.ok(at('chưa gửi kèm: Báo giá.') < at('Nội dung đề nghị'))
+  assert.ok(at('Nội dung đề nghị') < at('Chưa có: Thuyết minh, Báo giá.'))
+  assert.equal(text.match(/Thuyết minh/g)!.length, 2)
+  page.unmount()
+})
+
 test('"Hỏi thêm" is offered only where there is an assistant to open', async () => {
   const html = () => renderSfc('features/requests/TaskDetail.vue', { task: taskDetail('task-tp1'), impact: impact('task-tp1'), busy: '', callApi: async () => ({}) })
   assert.doesNotMatch(await html(), /Hỏi thêm/)

@@ -2,7 +2,7 @@
 import { workspaceOf } from '../studio/workspace.ts'
 // Requests and tasks: the catalog, AI drafting and the pre-send check, sending, tracking, the inbox, deciding, attachments.
 import { randomUUID } from 'node:crypto'
-import type { FastifyBaseLogger, FastifyInstance } from 'fastify'
+import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify'
 import { fieldAccess, taskFieldsOf } from '../workflow/task-fields.ts'
 import { HttpError } from '../errors.ts'
 import type { Ctx } from '../index.ts'
@@ -12,19 +12,22 @@ import { requireActive, startableNow, stopped } from '../studio/generic-active.t
 import { isCheck } from '../studio/enrollment/parallel.ts'
 import { newestDefinitions } from '../workflow/newest.ts'
 import { isStudioKey, isSystemProcess, keyOf } from '../workflow/system.ts'
-import { toVariables, describe, processName } from '../workflow/forms.ts'
+import { toVariables, describe, leftEmpty, processName } from '../workflow/forms.ts'
 import { intakeOrThrow } from '../workflow/intake.ts'
+import { parseMeanings } from '../workflow/meanings.ts'
 import { hangChoOf, congKhaiOf, personalOf, UU_TIEN_THUONG, HANG_CHO } from '../workflow/cong-khai.ts'
-import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf, formRights } from '../workflow/bpmn.ts'
-import { endWord, flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.ts'
+import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf, formRights, parseLookups } from '../workflow/bpmn.ts'
+import { endWord, flowGraph, passedOver, planSteps, progressOf, outcomeOf } from '../workflow/progress.ts'
 import { readAttachment, KEY } from '../infra/pdftext.ts'
 import { screenUpload } from '../infra/scan.ts'
 import { checkKind } from '../infra/file-kind.ts'
 import { verdictBy, verdictFrom } from './verdict.ts'
 import { linkedData, ruleOf, staffData } from '../sources/linked.ts'
 import { runLookups, loadSources } from '../sources/lookup.ts'
+import { findSuppliers, lookupsOf, looksUp, registrations, supplierFields, withSuppliers, type Registration } from '../sources/suppliers.ts'
+import { dmnXml } from '../ekg/dmn-cache.ts'
 import type { LinkedBlock, RuleResult, SourceRegistry } from '../sources/types.ts'
-import { executeDecision } from '../workflow/rules.ts'
+import { executeDecision, reasonFields } from '../workflow/rules.ts'
 import { templateLabel } from '../workflow/templates.ts'
 import { trailLine } from '../insights/overview.ts'
 import { OVERDUE_HOURS } from '../insights/operations.ts'
@@ -36,7 +39,7 @@ import { resendForm, submittedFields } from './submitted.ts'
 import { caseAddress } from '../workspaces/access.ts'
 import { readDefinition } from '../workspaces/definition.ts'
 import { startOnce } from './once.ts'
-import { isClosed } from './access.ts'
+import { COMPLETER_VAR, isClosed } from './access.ts'
 import { whatBecame } from './sent.ts'
 import { canStart } from './catalog.ts'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.ts'
@@ -50,7 +53,7 @@ import { checkDeviceFiles, headFrom } from './device.ts'
 import { ownedBy, ownFile } from '../infra/platform.ts'
 import { papersOf, paperEvents, paperNews, paperNote, type Paper } from '../documents/papers.ts'
 import { levelUpOf, levelUps, whoDecides } from './level-up.ts'
-import { readHolders, stepIn } from './holders.ts'
+import { readHolders, stepIn, willAsk } from './holders.ts'
 import { sendStored } from '../infra/stored-file.ts'
 import { startLinked } from '../registers/cases.ts'
 import { sealsOf } from '../ekg/hop-den-routes.ts'
@@ -60,6 +63,7 @@ import type {
   BatchUnconfirmedItem,
   CreateRequestResponse,
   SentResponse,
+  SuppliersResponse,
   FlowableHistoricInstance,
   FlowableHistoricVarItem,
   FlowableProcessDefinition,
@@ -103,6 +107,8 @@ const caseTerms = (terms: Terms, doc: Document): Terms => {
 }
 
 const enc = encodeURIComponent
+// What a case asks for, when its process says which field is the amount.
+const amountOf = (v: Record<string, unknown>): number | null => { const n = Number(v[expenseConfig(v)?.amount ?? '']); return n > 0 ? n : null }
 // The case was approved, but what its sender reads first is that the paper no longer counts.
 const REVOKED = 'Đã thu hồi'
 
@@ -111,12 +117,22 @@ const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggest
   webSuggestClarification = suggestClarification, internalWebSurfaceToken, reviewContent,
   deviceInfoOf, startForm, taskForm, readTaskForm, untouched, withdraw, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, ownCaseError, checkAttachment, passkeyTask, taskHasFile, idp, ekg, ekgSync, lienThong, live, shown, selfApproval } = ctx
 
+// Without the registrations a form asks for the tax code itself, as before: they must not take the form away.
+const suppliersKnown = (svc: string, log: FastifyBaseLogger): Promise<Registration[]> =>
+  registrations(gw, svc).catch((err) => { log.warn({ err }, 'supplier lists unreadable'); return [] })
+
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
 // The processes a person may start, as the catalog lists them. The assistant picks among the same (server/tro-ly/de-nghi.ts).
 async function processCatalog(user: AuthUser, log: FastifyBaseLogger): Promise<ProcessCatalogResponse> {
   const svc = await bffToken()
   const defs = await newestDefinitions(gw, svc)
+  let vendors: Promise<Registration[]> | undefined
+  const vendorsOf = () => (vendors ??= suppliersKnown(svc, log))
+  // Without the names of the groups a step is called by its own name.
+  let groups: Promise<Map<string, string | null>> | undefined
+  const groupsOf = () => (groups ??= gw<{ ma: string; ten: string | null }[]>(svc, '/data/vai_tro?select=ma,ten').then((rows) => new Map(rows.map((r) => [r.ma, r.ten])))
+    .catch((err) => { log.warn({ err }, 'names of the groups unavailable'); return new Map() }))
   // shortcut: a few calls per definition; fine for a handful of processes.
   const rows = await Promise.all((await startableNow(gw, svc, defs, log)).filter((d) => !isSystemProcess(d.key)).map(async (d) => {
     // Gateway calls fail the request (an outage must not look like an empty catalog); only a definition that cannot be
@@ -137,9 +153,10 @@ async function processCatalog(user: AuthUser, log: FastifyBaseLogger): Promise<P
       const objects = dataObjects(doc)
       const { description, department } = processMeta(objects)
       const starters = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group!)
-      const steps = planSteps(flowGraph(doc)).filter((s) => s.state !== 'current').map(({ id, name, state }) => ({ id, name, state }))
+      const steps = planSteps(flowGraph(doc)).filter((s) => s.state !== 'current')
+      const roles = steps.some((s) => !s.issue) ? await groupsOf() : new Map(), ownHead = `Trưởng ${await w('donVi')} của bạn`
       const workspace = workspaceOf(objects)
-      return { ...(workspace && { workspace }), id: d.id, key: d.key, name: processName(d), fields: withHints(fields, fieldHints(objects)), description, department, starters, steps, document: templateLabel(objects.documentTemplate), congKhai: congKhaiOf(objects)?.ma ?? null }
+      return { ...(workspace && { workspace }), id: d.id, key: d.key, name: processName(d), fields: withHints(looksUp(objects, fields) ? withSuppliers(fields, objects, await vendorsOf()) : fields, fieldHints(objects)), description, department, starters, steps: steps.map(({ id, name, state, issue }) => ({ id, name, state, ...(!issue && willAsk(doc, id, lookupsOf(objects), roles, ownHead)) })), document: templateLabel(objects.documentTemplate), congKhai: congKhaiOf(objects)?.ma ?? null }
     } catch (err) {
       // One definition whose BPMN cannot be read must not empty the whole catalog.
       log.warn({ err, definition: d.id }, 'process skipped in the catalog')
@@ -150,6 +167,21 @@ async function processCatalog(user: AuthUser, log: FastifyBaseLogger): Promise<P
 }
 app.processCatalog = processCatalog
 app.get('/api/processes', async (req) => processCatalog(req.user, req.log))
+
+// Suppliers for a field of a start form, by name or number: at most eight, and no other column of the list (spec D61). Whatever is not
+// such a field of a process the asker may start answers 404, so nobody searches people or accounts through it. Asked while typing.
+const SUPPLIERS = { config: { rateLimit: { max: 60, timeWindow: '1 minute', hook: 'preHandler' as const, keyGenerator: (req: FastifyRequest) => req.user?.username ?? req.ip } } }
+app.get('/api/requests/suppliers', SUPPLIERS, async (req): Promise<SuppliersResponse> => {
+  const { processId, field, q } = req.query as { processId?: unknown; field?: unknown; q?: unknown }
+  const absent = new HttpError(404, 'Không tìm thấy danh sách nhà cung cấp cho mục này')
+  if (typeof processId !== 'string' || !processId || typeof field !== 'string' || typeof q !== 'string' || q.length > 200) throw absent
+  const svc = await bffToken()
+  const def = await startableDefinition(svc, req.user, processId).catch((e: { status?: number }) => { throw e.status === 403 || e.status === 404 ? absent : e })
+  const objects = await definitionConfig(gw, svc, def.id), fields = await startForm(svc, def.id)
+  const source = looksUp(objects, fields) ? supplierFields(objects, fields, await registrations(gw, svc)).get(field) : undefined
+  if (!source) throw absent
+  return findSuppliers(gw, svc, source, q)
+})
 
 app.post('/api/agent/draft', aiLimit, async (req) => {
   const { processId, text } = req.body as { processId?: unknown; text?: unknown } ?? {}
@@ -190,6 +222,7 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
   const decided = config.screeningRule ? await executeDecision(gw, svc, config.screeningRule, [...formVars, ...looked]) : []
   const reasons = decided.map((r) => r.reason as string).filter(Boolean)
   const rule = { ok: !reasons.length, reasons }
+  const about = reasons.length ? await reasonsAbout(svc, config, props, reasons, req.log) : {}
   let ai: ScreeningAiResult | null | undefined
   if (screening && rulesOnly !== true) {
     const variables = { ...vars, ...Object.fromEntries(looked.map((v) => [v.name, v.value])) }
@@ -208,11 +241,20 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
   // The rule only knows that the supplier is missing. The process that adds one is named to whoever can open it here.
   const newSupplier = looked.some((v) => v.name === 'ncc_found' && v.value === false) && (await processCatalog(req.user, req.log)).find((p) => p.key === 'dang-ky-nha-cung-cap')
   if (newSupplier) nextSteps.push(`Bạn có thể gửi "${newSupplier.name}" trước, rồi quay lại ${await w('deNghi')} này.`)
-  if (!rule.ok) nextSteps.push(`Điều kiện trong ${await w('hoSo')} hiện chưa đạt. Hãy liên hệ ${await w('donVi')} xử lý để kiểm tra hoặc làm rõ.`)
+  // A reason about a field says itself what to correct.
+  if (reasons.some((r) => !about[r])) nextSteps.push(`Điều kiện trong ${await w('hoSo')} hiện chưa đạt. Hãy liên hệ ${await w('donVi')} xử lý để kiểm tra hoặc làm rõ.`)
   if (ai?.flag) nextSteps.push(`Hãy kiểm tra lại nội dung theo cảnh báo; ${await w('nguoiDuyet')} sẽ quyết định.`)
   if (ai === null && rule.ok) nextSteps.push(`Bạn có thể gửi ${await w('deNghi')} ngay.`)
-  return { missing: draft.missing, rule: ran ? rule : null, ai, ...verdict, nextSteps, ...blocked }
+  return { missing: draft.missing, rule: ran ? rule : null, ai, ...verdict, nextSteps, ...blocked, ...(Object.keys(about).length && { about }) }
 })
+
+async function reasonsAbout(svc: string, config: Record<string, string>, props: FormProperty[], reasons: string[], log: FastifyBaseLogger): Promise<Record<string, string>> {
+  try {
+    const xml = await dmnXml(gw as Parameters<typeof dmnXml>[0], svc, config.screeningRule!)
+    const all = xml ? reasonFields(xml, parseLookups(config), props.filter((p) => p.writable).map((p) => p.id)) : {}
+    return Object.fromEntries(reasons.filter((r) => all[r]).map((r) => [r, all[r]!]))
+  } catch (err) { log.warn({ err }, 'reasons without their fields'); return {} }
+}
 
 const nobodyElse = ({ step, level }: { step: string; level: string }): string =>
   `Chưa gửi được: bước “${step}” chỉ có bạn duyệt được, mà không ai tự duyệt việc của mình. Hãy nhờ người quản trị hệ thống thêm một người vào ${level} rồi gửi lại.`
@@ -320,7 +362,7 @@ app.get('/api/requests', async (req): Promise<RequestsResponse> => {
     return { r, paper, hist, v, caseWords, issue, doc, status, currentTask }
   }))).filter((x) => x !== null)
   const holderOf = await readHolders(gw, svc, found.flatMap((x) => x.currentTask ?? []), req.log)
-  return found.map(({ r, paper, hist, v, caseWords, issue, doc, status, currentTask }): RequestListItem => ({ ...r, title: v.title as string ?? r.title, process: instanceProcess(hist), status, done: Boolean(hist.endTime), running: !hist.endTime && !currentTask, comment: v.comment,
+  return found.map(({ r, paper, hist, v, caseWords, issue, doc, status, currentTask }): RequestListItem => ({ ...r, title: v.title as string ?? r.title, process: instanceProcess(hist), amount: amountOf(v), status, done: Boolean(hist.endTime), running: !hist.endTime && !currentTask, comment: v.comment,
     taskId: currentTask && currentTask.assignee === req.user.username ? currentTask.id : null,
     escalation: escalationOf(v, currentTask),
     guidance: requestGuidance(hist, v, currentTask, caseWords, { hasIssue: issue, paper, holder: currentTask && doc && holderOf({ task: currentTask, vars: v, named: true, ...stepIn(doc, currentTask.taskDefinitionKey) }) }), revisions: parseRevisions(v.revisionHistory, caseWords),
@@ -370,6 +412,8 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
     ...phieuEvents(tickets) as TimelineEvent[],
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const status = done ? paper?.revoked ? REVOKED : endWord(hist.endActivityId, v, hist.deleteReason) : task?.name ?? `${T(caseWords, 'hoSo')} đang được xử lý`
+  // Said only when the process says why.
+  const over = v.lyDoChuyenCap && !levelUpOf(v, task) ? passedOver(graph, steps) : []
   // How long the open step has waited; a task without a readable createTime has no waiting line.
   const since = Date.parse(task?.createTime!)
   const waitingSince = Number.isFinite(since) ? new Date(since).toISOString() : null
@@ -390,7 +434,7 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
     .catch((err) => { req.log.warn({ err, pid: (req.params as { pid: string }).pid }, 'finished steps unreadable for the timeline'); return false })
   return { processInstanceId: (req.params as { pid: string }).pid, process: instanceProcess(hist), processKey: keyOf(hist.processDefinitionId) || null, title: v.title ?? null, status, done, running: !done && !task, waitingSince, overdue,
     taskId: task && task.assignee === req.user.username ? task.id : null, documentId, paper: paper && { revoked: paper.revoked, note: paperNote(paper, terms) }, steps, progress: progressOf(steps, graph), events, seals, sent, canWithdraw,
-    guidance: requestGuidance(hist, v, task, caseWords, { hasIssue: [...graph.nodes.values()].some((n) => n.issue), paper, holder }), resend }
+    guidance: requestGuidance(hist, v, task, caseWords, { hasIssue: [...graph.nodes.values()].some((n) => n.issue), paper, holder }), resend, passedOver: over.length ? { steps: over, reason: v.lyDoChuyenCap as string } : null }
 })
 
 // The sender takes the request back (withdraw.ts). Asking again after a lost answer finds it done.
@@ -498,11 +542,14 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
       req.log.warn({ err: e, task: task.id }, 'linked data unavailable')
     }
   }
-  // A reviewer's own form is the decision and its comment: hints are for staff steps and the requester's supplement step.
-  let hints = new Map<string, string>()
-  if (!review) {
-    try { hints = fieldHints(dataObjects(await docOf())) } catch (e) { req.log.warn({ err: e, task: task.id }, 'field hints unavailable') }
-  }
+  let hints = new Map<string, string>(), editable: ProcessCatalogField[] = access.editable(form), meanings: ReturnType<typeof parseMeanings> = {}
+  try {
+    const objects = dataObjects(await docOf())
+    hints = fieldHints(objects)
+    meanings = parseMeanings(objects.fieldMeanings)
+    // Only the requester's supplement step asks for a supplier again.
+    if (!review && !staff && looksUp(objects, editable)) editable = withSuppliers(editable, objects, await suppliersKnown(svc, req.log))
+  } catch (e) { req.log.warn({ err: e, task: task.id }, 'field hints unavailable') }
   // In an application the case page shows the same person the same values (workspaces/), so its steps see them too.
   if (review || (staff && isStudioKey(pi.processDefinitionId))) {
     try {
@@ -547,13 +594,15 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     ownRequestNote: whoDecides(levelUpOf(v, task)),
     reminder: reminders.get(task.id) ?? null,
     ownRequest: (review || (page && isCheck(task.taskDefinitionKey)) || false) && v.initiator === req.user.username,
+    // A reviewer's own form is the decision and its comment: hints are for staff steps and the requester's supplement step.
     // A reviewer decides afresh each round: Flowable fills a property from the variable of the same name, which after a
     // supplement round is the earlier decision ('bo-sung') and question (kept apart in lastComment). The requester's
     // supplement step keeps their earlier answers to edit.
-    form: withHints(access.editable(form).map((p) => ({ ...p,
+    form: withHints(editable.map((p) => ({ ...p,
       ...(captions.get(p.id) && { name: captions.get(p.id) }),
-      value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })), hints),
+      value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })), review ? new Map() : hints),
     details: describe(start.filter((p) => access.canRead(p.id)), vars),
+    empty: review || staff ? leftEmpty(start.filter((p) => access.canRead(p.id)), v, { hints, money: !!spent, meanings }) : [],
     // The AI label helps whoever decides; the sender never sees it, at their supplement step or at one of their own group.
     ai: !access.restricted && (review || staff) && v.initiator !== req.user.username && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview, by: verdictBy(v), ...(v.aiNgoai as boolean && { aiNgoai: true as const }) } : null,
     ruleReasons: access.restricted ? null : v.ruleReasons || null,
@@ -761,9 +810,9 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
   return { done, skipped, ...(unconfirmed.length && { unconfirmed }) }
 })
 
-// The cases this person decided on, the finished ones too, newest first: what they decided and where each stands now, read as the steps
+// The cases this person decided on, the finished ones too, the latest decision first: what they decided and where each stands now, read as the steps
 // they completed may read them. The address opens for them because the case page follows the same approvers (workspaces/access.ts rolesOn).
-const HANDLED_PAGE = 50, HANDLED_MAX = 100
+const HANDLED_PAGE = 50, HANDLED_MAX = 100, HANDLED_KNOWN = 2000
 app.get('/api/handled', async (req): Promise<HandledResponse> => {
   const query = req.query as Record<string, unknown>
   const count = (name: string, fallback: number, min: number, max: number): number => {
@@ -774,39 +823,59 @@ app.get('/api/handled', async (req): Promise<HandledResponse> => {
   const size = count('limit', HANDLED_PAGE, 1, HANDLED_MAX), start = count('offset', 0, 0, 999_999)
   const { username } = req.user
   const svc = await bffToken()
+  // The engine sorts cases by when they were sent and cannot sort by a variable, so the order comes from the steps this person completed, by
+  // when they completed them. That costs one more search; both answer without variables, and only the cases of the page are read whole.
+  const [cases, steps] = await Promise.all([
+    gw<{ data: FlowableHistoricInstance[]; total?: number }>(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: {
+      ...(query['dang-chay'] === '1' && { finished: false }), start: 0, size: HANDLED_KNOWN, sort: 'startTime', order: 'desc',
+      variables: [{ name: 'approvers', value: `%,${username},%`, operation: 'like', type: 'string' }],
+    } }),
+    gw<{ data: { name: string; processInstanceId: string; deleteReason?: string | null }[] }>(svc, '/workflow/query/historic-task-instances', { method: 'POST', body: {
+      finished: true, taskVariables: [{ name: COMPLETER_VAR, value: username, operation: 'equals', type: 'string' }], start: 0, size: HANDLED_KNOWN, sort: 'endTime', order: 'desc',
+    } }),
+  ])
+  const known = new Set(cases.data.map((h) => h.id!))
+  const done = steps.data.filter((x) => known.has(x.processInstanceId) && !x.deleteReason)
+  const dated = new Set(done.map((x) => x.processInstanceId))
+  // A step finished before its person was written into it answers no search by person: those cases are the oldest and follow by when they were sent.
+  const order = [...done, ...[...known].filter((id) => !dated.has(id)).map((id) => ({ name: '', processInstanceId: id }))]
+  // Someone who did several steps of a case has it once, where they decided last.
+  const placeOf = (id: string, step?: string) => { const own = order.findIndex((x) => x.processInstanceId === id && x.name === step); return own < 0 ? order.findIndex((x) => x.processInstanceId === id) : own }
   // "_" in a user name matches any character in the search, so each case is checked again and reading goes on until the page is full.
   const found: { h: FlowableHistoricInstance; v: ReturnType<typeof varsOf> }[] = []
-  let at = start, total = 0, others = 0, more = true
-  while (more) {
-    const list = await gw<{ data: FlowableHistoricInstance[]; total?: number }>(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: {
-      ...(query['dang-chay'] === '1' && { finished: false }), includeProcessVariables: true, start: at, size: at === start ? size : HANDLED_MAX, sort: 'startTime', order: 'desc',
-      variables: [{ name: 'approvers', value: `%,${username},%`, operation: 'like', type: 'string' }],
-    } })
-    total = list.total ?? at + list.data.length
-    for (const h of list.data) {
+  const others = new Set<string>()
+  let at = start
+  while (at < order.length && found.length < size) {
+    const some = order.slice(at, at + size), ids = [...new Set(some.map((x) => x.processInstanceId))]
+    const { data } = await gw<{ data: FlowableHistoricInstance[] }>(svc, '/workflow/query/historic-process-instances', { method: 'POST', body: { processInstanceIds: ids, includeProcessVariables: true, size: ids.length } })
+    const read = new Map(data.map((h) => [h.id!, { h, v: varsOf(h.variables) }]))
+    for (const x of some) {
       if (found.length === size) break
+      const c = read.get(x.processInstanceId)
+      if (!c || !hasApprover(c.v.approvers, username)) others.add(x.processInstanceId)
+      else if (placeOf(x.processInstanceId, parseTrail(c.v.approvalTrail).findLast((r) => r.by === username)?.step) === at) found.push(c)
       at++
-      const v = varsOf(h.variables)
-      if (hasApprover(v.approvers, username)) found.push({ h, v })
-      else others++
     }
-    more = list.data.length > 0 && at < total
-    if (found.length === size) break
   }
+  // What is left may only be earlier steps of cases already here.
+  while (at < order.length && found.some(({ h }) => h.id === order[at]!.processInstanceId)) at++
+  const total = (cases.total ?? cases.data.length) - others.size
+  const names = await staffNames(gw, svc, found.map(({ v }) => v.initiator))
   const open = await Promise.all(found.map(async ({ h }) => (h.endTime ? null : (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(h.id!)}`)).data[0] ?? null)))
   const holderOf = await readHolders(gw, svc, open.filter((x) => x !== null), req.log)
   const rows = await Promise.all(found.map(async ({ h, v }, i) => {
-    const done = Boolean(h.endTime), current = open[i]!
+    const ended = Boolean(h.endTime), current = open[i]!
     const seen = await shown.forPerson(h.processDefinitionId, { username, vars: v })
     const own = parseTrail(v.approvalTrail).findLast((r) => r.by === username)
     const key = h.processDefinitionKey ?? keyOf(h.processDefinitionId)
-    return { processInstanceId: h.id!, process: instanceProcess(h), title: seen.title(v.title ?? null, h.id!), decision: own?.decision ?? null, decidedAt: own?.at ?? null,
-      waitingFor: done ? null : current?.name ?? 'Đang xử lý tự động',
-      holder: current && await definitionXml(svc, h.processDefinitionId).then((doc) => holderOf({ task: current, vars: v, named: false, canRead: seen.canRead, ...stepIn(doc, current.taskDefinitionKey) }), () => null), ending: done ? endWord(h.endActivityId, v, h.deleteReason) : null, endedAt: h.endTime ?? null,
+    const spent = expenseConfig(v)?.amount, amount = spent && seen.canRead(spent) ? Number(v[spent]) : NaN
+    return { processInstanceId: h.id!, process: instanceProcess(h), title: seen.title(v.title ?? null, h.id!), initiatorName: names.get(v.initiator as string) ?? null, amount: amount > 0 ? amount : null, decision: own?.decision ?? null, decidedAt: own?.at ?? null,
+      waitingFor: ended ? null : current?.name ?? 'Đang xử lý tự động',
+      holder: current && await definitionXml(svc, h.processDefinitionId).then((doc) => holderOf({ task: current, vars: v, named: false, canRead: seen.canRead, ...stepIn(doc, current.taskDefinitionKey) }), () => null), ending: ended ? endWord(h.endActivityId, v, h.deleteReason) : null, endedAt: h.endTime ?? null,
       escalation: seen.restricted ? null : escalationOf(v, current), issueError: seen.restricted ? null : v.issueError || null,
       href: key && !isSystemProcess(key) ? caseAddress(key, h.id!) : null }
   }))
-  return { rows, total: Math.max(0, total - others), next: more ? at : null }
+  return { rows, total, next: at < order.length ? at : null }
 })
 
 app.post('/api/files', async (req): Promise<UploadFileResponse> => {

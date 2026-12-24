@@ -2,7 +2,8 @@
 <!-- What the person has just done (done.ts), first thing on the page they land on: it takes the focus, which reads it once, leads to the next
      case, and stays until they go on. -->
 <script setup lang="ts">
-import { nextTick, ref, watch, type PropType } from 'vue'
+import { computed, nextTick, ref, watch, type PropType } from 'vue'
+import { holderText, type Holder } from '../../../../server/requests/holder.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
 import { routeOf } from '../../core/router.ts'
 import { t } from '../../core/terms.ts'
@@ -11,8 +12,17 @@ import UiButton from '../../ui/UiButton.vue'
 import { done } from './done.ts'
 
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
-const props = defineProps({ next: String, callApi: { type: Function as PropType<CallApi>, default: api } })
+const props = defineProps({ next: String,
+  // What this person handled, read again after the decision: where the case stands now.
+  handled: { type: Array as PropType<{ processInstanceId: string; waitingFor?: string | null; ending?: string | null; holder?: Holder | null }[]>, default: () => [] },
+  callApi: { type: Function as PropType<CallApi>, default: api } })
 const box = ref<HTMLElement | null>(null), said = ref<HTMLElement | null>(null)
+const onward = computed(() => {
+  const row = done.value?.approved && props.handled.find((h) => h.processInstanceId === done.value!.approved)
+  if (!row) return ''
+  if (row.ending) return `Không còn bước nào nữa: ${row.ending}.`
+  return !row.waitingFor || row.waitingFor === 'Đang xử lý tự động' ? 'Tiếp theo: hệ thống tự làm bước còn lại.' : `Tiếp theo: ${row.holder ? holderText(row.holder) : row.waitingFor}.`
+})
 const applying = ref<'' | 'busy' | 'on'>(''), error = ref('')
 watch(done, async (now) => {
   applying.value = error.value = ''
@@ -41,7 +51,7 @@ async function applyNow(view: string) {
     <UiAlert :tone="done.left?.length ? 'wait' : 'good'" role="group">
       <div ref="said" tabindex="-1" class="focus:outline-none">
         <p class="font-semibold">{{ done.text }}</p>
-        <p v-if="done.detail" class="text-small text-steel">{{ done.detail }}</p>
+        <p v-if="done.detail || onward" class="text-small text-steel">{{ [onward, done.detail].filter(Boolean).join(' ') }}</p>
       </div>
       <ul v-if="done.left?.length" class="mt-2 flex flex-col gap-1 text-small">
         <li v-for="(x, i) in done.left" :key="i"><a v-if="x.href" :href="x.href" class="font-semibold text-blue-deep underline underline-offset-2">{{ x.title }}</a><b v-else class="font-semibold">{{ x.title }}</b>: {{ x.why }}</li>

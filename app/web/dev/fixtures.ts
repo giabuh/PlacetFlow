@@ -7,7 +7,7 @@ import { whoDecides } from '../../server/requests/level-up.ts'
 import type { Reminder } from '../../server/requests/types.ts'
 import type { Holder } from '../../server/requests/holder.ts'
 import { paperNote, type PaperNews } from '../../server/documents/papers.ts'
-import { describe, shownValue } from '../../server/workflow/forms.ts'
+import { describe, leftEmpty, shownValue } from '../../server/workflow/forms.ts'
 import { progressOf as progressOfSteps } from '../../server/workflow/progress.ts'
 import { linkedData, ruleOf, codeLabel } from '../../server/sources/linked.ts'
 import type { DangGoi, DichVuChiTiet, HangCho, PhieuMoi } from '../../server/dich-vu/types.ts'
@@ -206,27 +206,27 @@ const shownChanges = (key: string, changes: MockChange[]): MockChange[] => chang
 
 // description, department, starters, steps and document are what /api/processes derives from the BPMN (server/workflow/bpmn.ts,
 // server/workflow/progress.ts planSteps from the start). The fourth process declares no department: it lands in the "Khác" group.
-const planned = (...rows: [string, string, StepState][]) => rows.map(([id, name, state]) => ({ id, name, state }))
+const planned = (...rows: [string, string, StepState, who?: string][]) => rows.map(([id, name, state, who]) => ({ id, name, state, ...(id !== 'issue' && { ...(who && { who }), review: true }) }))
 
 export const processes = [
   { id: 'xac-nhan-sinh-vien:3:1', key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên', fields: START_FORM['xac-nhan-sinh-vien'],
   description: 'Sinh viên xin giấy xác nhận đang học để vay vốn, hoãn nghĩa vụ quân sự hoặc đi xe buýt. Hồ sơ được đối chiếu với dữ liệu Phòng Đào tạo và Phòng CTSV; giấy có mã QR để bên nhận kiểm tra.',
   department: 'Phòng Công tác sinh viên', starters: ['sinh-vien'],
-  steps: planned(['ctsvReview', 'Phòng CTSV duyệt', 'next'], ['issue', 'Cấp giấy', 'next']), document: 'Giấy xác nhận sinh viên', congKhai: null },
+  steps: planned(['ctsvReview', 'Phòng CTSV duyệt', 'next', 'Phòng Công tác sinh viên'], ['issue', 'Cấp giấy', 'next']), document: 'Giấy xác nhận sinh viên', congKhai: null },
   { id: 'duyet-de-cuong:1:2', key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần', fields: START_FORM['duyet-de-cuong'],
   description: 'Giảng viên gửi đề cương học phần. Trưởng bộ môn phụ trách học phần duyệt chuyên môn, Phòng Đào tạo ban hành; phiếu ban hành có mã QR, đối chiếu được với tệp đề cương gốc.',
   department: 'Phòng Đào tạo', starters: ['giang-vien'],
-  steps: planned(['tbmReview', 'Trưởng bộ môn duyệt', 'maybe'], ['pdtReview', 'Phòng Đào tạo duyệt', 'next'], ['issue', 'Ban hành đề cương', 'next']),
+  steps: planned(['tbmReview', 'Trưởng bộ môn duyệt', 'maybe'], ['pdtReview', 'Phòng Đào tạo duyệt', 'next', 'Phòng Đào tạo'], ['issue', 'Ban hành đề cương', 'next']),
   document: 'Phiếu ban hành đề cương học phần', congKhai: null },
   { id: 'duyet-to-trinh:1:3', key: 'duyet-to-trinh', name: 'Duyệt tờ trình', fields: START_FORM['duyet-to-trinh'],
   description: 'Nhân viên gửi tờ trình chi. Cấp duyệt được chọn theo ngưỡng và định mức còn lại của đơn vị; phiếu phê duyệt có mã QR.',
   department: 'Phòng Kế hoạch - Tài chính', starters: ['nhan-vien'],
-  steps: planned(['tpReview', 'Trưởng phòng duyệt', 'maybe'], ['bgdReview', 'Ban Giám đốc duyệt', 'maybe'], ['issue', 'Cấp phiếu phê duyệt', 'next']),
+  steps: planned(['tpReview', 'Trưởng phòng duyệt', 'maybe', 'Trưởng đơn vị của bạn'], ['bgdReview', 'Ban Giám đốc duyệt', 'maybe', 'Ban Giám đốc'], ['issue', 'Cấp phiếu phê duyệt', 'next']),
   document: 'Phiếu phê duyệt', congKhai: null },
   { id: 'de-nghi-khac:1:4', key: 'de-nghi-khac', name: 'Đề nghị khác gửi Phòng Hành chính - Tổng hợp', fields: START_FORM['de-nghi-khac'],
   description: 'Đề nghị chung gửi Phòng Hành chính - Tổng hợp xem xét khi chưa có quy trình riêng; không cấp văn bản.',
   department: '', starters: ['sinh-vien', 'giang-vien', 'nhan-vien'],
-  steps: planned(['hcthReview', 'Phòng Hành chính - Tổng hợp duyệt', 'next']), document: null, congKhai: null },
+  steps: planned(['hcthReview', 'Phòng Hành chính - Tổng hợp duyệt', 'next', 'Trưởng phòng Hành chính - Tổng hợp']), document: null, congKhai: null },
 ]
 const NAME: Record<string, string> = Object.fromEntries(processes.map((p) => [p.key, p.name]))
 // /api/processes for one mock user: the BFF lists only what server/requests/catalog.ts canStart allows over the starter groups.
@@ -303,7 +303,7 @@ export function requests() {
   // The AI label is the reviewers': /api/requests never sends it to the requester.
   return rows.map(({ task = null, end, documentId, aiVerdict, aiReview, ...r }, i) => ({
     id: i + 1, owner: sv, process_instance_id: `pi-${i + 1}`, process_key: i === 4 ? 'de-nghi-khac' : 'xac-nhan-sinh-vien', created_at: ago(i * 20 + 2),
-    process: i === 4 ? NAME['de-nghi-khac'] : NAME['xac-nhan-sinh-vien'], taskId: null as string | null, escalation: null as string | null, revisions: [] as MockRevision[], running: !r.done && !task, ...r, ...(PAPER_NEWS[`pi-${i + 1}`]?.revoked && { status: 'Đã thu hồi' }),
+    process: i === 4 ? NAME['de-nghi-khac'] : NAME['xac-nhan-sinh-vien'], amount: null as number | null, taskId: null as string | null, escalation: null as string | null, revisions: [] as MockRevision[], running: !r.done && !task, ...r, ...(PAPER_NEWS[`pi-${i + 1}`]?.revoked && { status: 'Đã thu hồi' }),
     guidance: requestGuidance(r.done ? { endTime: ago(1), endActivityId: end } : {}, { initiator: sv, documentId }, task, undefined, { paper: PAPER_NEWS[`pi-${i + 1}`], holder: task && !task.assignee ? { name: i === 4 ? 'Trưởng phòng Hành chính - Tổng hợp' : 'Phòng CTSV' } : null }),
   }))
 }
@@ -396,7 +396,7 @@ export function timeline(pid: string) {
     documentId, paper: news ? { revoked: news.revoked, note: paperNote(news, {}) } : null, steps, progress: progressOf(steps), events, seals,
     // The open step has waited since the last thing that happened (the BFF reads the task's createTime).
     waitingSince: waiting, overdue: waiting !== null && Date.now() - Date.parse(waiting) >= 72 * 3600e3,
-    sent, guidance: r.guidance, resend: again ? resendOf(r.process_key, vars) : null, canWithdraw: !r.done && !p.trail.length,
+    sent, guidance: r.guidance, resend: again ? resendOf(r.process_key, vars) : null, passedOver: null, canWithdraw: !r.done && !p.trail.length,
   }
 }
 
@@ -711,9 +711,9 @@ function inboxOf(who: string): MockTask[] {
 }
 
 export const handled = () => [
-  { processInstanceId: 'pi-h1', process: NAME['duyet-to-trinh'], title: 'Tờ trình mua máy chiếu phòng B2.04', decision: 'duyet', decidedAt: ago(5), waitingFor: 'Ban Giám đốc duyệt' as string | null, holder: { name: 'Ban Giám đốc' } as Holder | null, ending: null as string | null, endedAt: null as string | null, escalation: 'Số tiền vượt định mức còn lại của đơn vị.', issueError: null, href: null as string | null },
-  { processInstanceId: 'pi-h2', process: NAME['xac-nhan-sinh-vien'], title: 'Giấy xác nhận vay vốn', decision: 'duyet', decidedAt: ago(30), waitingFor: 'Kiểm tra lại trước khi cấp', holder: { name: 'Phòng CTSV', work: true }, ending: null, endedAt: null, href: null, escalation: null, issueError: 'Chưa cấp được văn bản: hồ sơ sinh viên vừa thay đổi.' },
-  { processInstanceId: 'pi-h3', process: NAME['duyet-to-trinh'], title: 'Tờ trình thuê xe đưa đón đoàn khảo sát', decision: 'tu-choi', decidedAt: ago(75), waitingFor: null, holder: null, ending: 'Từ chối', endedAt: ago(75), escalation: null, issueError: null, href: null },
+  { processInstanceId: 'pi-h1', process: NAME['duyet-to-trinh'], title: 'Tờ trình mua máy chiếu phòng B2.04', initiatorName: 'Đỗ Minh Hải' as string | null, amount: 12_500_000 as number | null, decision: 'duyet', decidedAt: ago(5), waitingFor: 'Ban Giám đốc duyệt' as string | null, holder: { name: 'Ban Giám đốc' } as Holder | null, ending: null as string | null, endedAt: null as string | null, escalation: 'Số tiền vượt định mức còn lại của đơn vị.', issueError: null, href: null as string | null },
+  { processInstanceId: 'pi-h2', process: NAME['xac-nhan-sinh-vien'], title: 'Giấy xác nhận vay vốn', initiatorName: 'Nguyễn Văn An', amount: null, decision: 'duyet', decidedAt: ago(30), waitingFor: 'Kiểm tra lại trước khi cấp', holder: { name: 'Phòng CTSV', work: true }, ending: null, endedAt: null, href: null, escalation: null, issueError: 'Chưa cấp được văn bản: hồ sơ sinh viên vừa thay đổi.' },
+  { processInstanceId: 'pi-h3', process: NAME['duyet-to-trinh'], title: 'Tờ trình thuê xe đưa đón đoàn khảo sát', initiatorName: 'Đỗ Minh Hải', amount: 18_000_000, decision: 'tu-choi', decidedAt: ago(75), waitingFor: null, holder: null, ending: 'Từ chối', endedAt: ago(75), escalation: null, issueError: null, href: null },
 ]
 
 const AI_REVIEW: Record<string, string> = {
@@ -761,7 +761,9 @@ function instanceVars(row: MockTask): Record<string, unknown> {
     // task-tp2 came back from a supplement round: the requester changed the category and raised the amount (stored raw).
     const tpChanges = [{ id: 'hangMuc', name: 'Hạng mục', before: 'thiet-bi', after: 'dich-vu' }, { id: 'soTien', name: 'Số tiền (đồng)', before: '30000000', after: '36000000' }]
     const round = ok ? {} : { supplementChanges: JSON.stringify(tpChanges), revisionHistory: JSON.stringify([revision(20, 'Bạn ghi rõ hạng mục chi.', tpChanges, row.initiator)]) }
-    return { ...own, ...round, hangMuc: ok ? 'thiet-bi' : 'dich-vu', soTien: ok ? 12500000 : 36000000, note: 'Thay máy chiếu hỏng không sửa được.', attachment: 'f2/bao-gia.pdf',
+    return { ...own, ...round, hangMuc: ok ? 'thiet-bi' : 'dich-vu', soTien: ok ? 12500000 : 36000000,
+      // task-tp3 was sent without a word on why and without its quotation.
+      ...(row.id === 'task-tp3' ? { note: '' } : { note: 'Thay máy chiếu hỏng không sửa được.', attachment: 'f2/bao-gia.pdf' }),
       ...staff('nv.hcth', 'hcth', null, 'Chuyên viên', 'tp-hcth'), ...budget('hcth'), ...rule(ok ? null : 'Số tiền vượt định mức còn lại của đơn vị') }
   }
   if (row.taskDefinitionKey === 'bgdReview') {
@@ -786,7 +788,7 @@ export function taskDetail(id: string) {
   const base = id.replace(/-m\d+$/, '')
   const row = ['staff', 'sv', 'tp', 'qtdt', 'lead', 'ctsv'].flatMap(tasks).find((t) => t.id === base) ?? tasks('ctsv')[0]
   if (row.mode === 'staff') return {
-    ...row, id, processInstanceId: 'ho-so-' + id, details: [{ id: 'title', name: 'Học viên', value: row.title }, { id: 'phone', name: 'Số điện thoại gia đình', value: '0900000000' }],
+    ...row, id, processInstanceId: 'ho-so-' + id, details: [{ id: 'title', name: 'Học viên', value: row.title }, { id: 'phone', name: 'Số điện thoại gia đình', value: '0900000000' }], empty: [],
     form: [{ id: 'lop', name: 'Tên lớp', type: 'string', required: true, readable: true, writable: true, value: '' },
       { id: 'soBuoi', name: 'Số buổi mỗi tuần', type: 'long', required: true, readable: true, writable: true, value: '' }],
     amount: null, ownRequestNote: whoDecides(undefined), reminder: null, staffData: [], linked: [], ghi: [], rule: null, needsPasskey: false, ai: null, revisions: [], changes: [], expense: false,
@@ -797,6 +799,7 @@ export function taskDetail(id: string) {
     id, processDefinitionId: row.processDefinitionId, processInstanceId: requests().find((r) => r.taskId === id)?.process_instance_id ?? 'ho-so-' + id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator as string, initiatorName: PEOPLE[v.initiator as string] ?? null, amount: (v.soTien as number | undefined) ?? null, ownRequest: false, ownRequestNote: whoDecides(undefined), reminder: row.reminder,
     form: filled(review ? TASK_FORM[row.taskDefinitionKey] : START_FORM[row.processKey], v, review),
     details: details(row.processKey, v),
+    empty: review ? leftEmpty(START_FORM[row.processKey], v, { hints: new Map(), money: row.processKey === 'duyet-to-trinh' }) : [],
     ai: review && v.aiVerdict ? { verdict: v.aiVerdict as string, review: v.aiReview as string, by: byOf(v.aiVerdict) } : null,
     ruleReasons: (v.ruleReasons as string) || null, issueError: (v.issueError as string) || null,
     escalation: v.approvers && v.lyDoChuyenCap ? v.lyDoChuyenCap as string : null,
@@ -1373,7 +1376,7 @@ const BLACK_BOX: MockBlackBox[] = [
   { seq: 121, ago: 30, decision: 'bo-sung', who: 'tp', level: 'cao', title: 'Mua máy chiếu cho phòng họp lớn', amount: 64_000_000, ok: true, hienThi: 'chua-hien',
     goiY: { muc: 'ok', ketLuan: 'Có thể duyệt', chips: [{ ma: 'budget.after', muc: 'ok', nhan: 'Ngân sách 62% sau khoản này' }] } },
   { seq: 117, ago: 80, decision: 'tu-choi', who: 'lead', level: 'nghiem-trong', title: 'Thuê đơn vị tổ chức hội nghị khách hàng', amount: 240_000_000, ok: false,
-    goiY: { muc: 'chan', ketLuan: 'Nên trả lại: vượt hạn mức năm', chips: [{ ma: 'budget.over', muc: 'chan', nhan: 'Vượt hạn mức năm' }, { ma: 'precedent.price', muc: 'luu-y', nhan: 'Giá +18% so với thường lệ' }] } },
+    goiY: { muc: 'chan', ketLuan: 'Nên yêu cầu bổ sung: vượt hạn mức năm', chips: [{ ma: 'budget.over', muc: 'chan', nhan: 'Vượt hạn mức năm' }, { ma: 'precedent.price', muc: 'luu-y', nhan: 'Giá +18% so với thường lệ' }] } },
   ...Array.from({ length: 33 }, (_, k): MockBlackBox => ({ seq: 116 - k, ago: 100 + k * 9, decision: 'duyet', who: k % 3 ? 'tp' : 'lead', level: k % 2 ? 'thap' : null, title: `Văn phòng phẩm đợt ${33 - k}`, amount: 2_000_000 + k * 150_000, ok: true })),
 ]
 const boxWho = (w: string) => ({ username: USERS[w].preferred_username, name: USERS[w].name })

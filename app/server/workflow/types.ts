@@ -15,7 +15,7 @@ export type WorkflowLog = {
   error: LogFn
 }
 
-export type FieldMeaning = 'amount' | 'unit' | 'category' | 'vendor' | 'deadline' | 'wording'
+export type FieldMeaning = 'amount' | 'unit' | 'category' | 'vendor' | 'deadline' | 'wording' | 'vendorName'
 
 export type TemplateCode = 'giay-xac-nhan' | 'phieu-xac-nhan-chung' | 'ban-hanh-de-cuong' | 'phieu-phe-duyet'
 
@@ -119,6 +119,9 @@ export type DescribedField = {
   value: unknown
   device?: DeviceKind
 }
+
+// asked: the process speaks of it, so its being empty is told to whoever decides.
+export type EmptyField = { id: string; name: string | undefined; asked?: true }
 
 export type FlowableJob = {
   id: string

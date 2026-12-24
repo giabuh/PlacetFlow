@@ -405,6 +405,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
         .catch((err: unknown) => log.error({ err, task: task.id }, 'decision black box not recorded'))
     }
   }
+  if (draft.values.decision === 'duyet' && !access.restricted) await ekg?.noteApproval?.(user, task, previous).catch((err: unknown) => log.warn({ err, task: task.id }, 'approval not noted for the next budget'))
   // The graph learns of the decision a few seconds later; never fails the decision.
   try { ekgSync?.touch() } catch (err) { log.error(err) }
   const quyTrinh = keyOf(task.processDefinitionId)

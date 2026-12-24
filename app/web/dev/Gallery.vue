@@ -9,6 +9,7 @@ import UiBadge from '../src/ui/UiBadge.vue'
 import UiTable from '../src/ui/UiTable.vue'
 import Sidebar from '../src/layout/Sidebar.vue'
 import type { NavGroup } from '../src/layout/nav.ts'
+import UiCombobox from '../src/ui/UiCombobox.vue'
 import UiDate from '../src/ui/UiDate.vue'
 import UiField from '../src/ui/UiField.vue'
 import { today } from '../../server/workflow/day.ts'
@@ -50,6 +51,8 @@ const icons = ['plus', 'search', 'pencil', 'trash-2', 'check', 'x', 'arrow-left'
 const part = ref('info')
 const parts = [{ id: 'info', label: 'Thông tin' }, { id: 'steps', label: 'Các bước', count: 5 }, { id: 'history', label: 'Lịch sử' }]
 const narrow = ref('all')
+const typed = ref('')
+const offered = [{ value: 'An Phát', label: 'Công ty CP Thiết bị An Phát', note: 'Mã số thuế 9900100003' }, { value: 'Đại Phát', label: 'Công ty TNHH Văn phòng phẩm Đại Phát có tên rất dài để xem dòng thứ hai', note: 'Mã số thuế 9900100008' }, { value: 'khac', label: 'Không thấy trong danh sách', aside: true }]
 const filters = [{ id: 'all', label: 'Tất cả', count: 23 }, { id: 'wait', label: 'Đang chờ', count: 8 }, { id: 'done', label: 'Đã xong', count: 15 }, { id: 'back', label: 'Bị trả lại', count: 0 }]
 const view = ref('steps')
 const views = [{ id: 'steps', label: 'Các bước', icon: 'list' }, { id: 'map', label: 'Sơ đồ', icon: 'workflow' }, { id: 'page', label: 'Giao diện', disabled: true }]
@@ -276,7 +279,7 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
     </section>
 
     <section class="flex flex-col gap-3">
-      <h2 class="font-display text-heading font-bold">Ô nhập (UiField), chọn (UiSelect), ngày (UiDate)</h2>
+      <h2 class="font-display text-heading font-bold">Ô nhập (UiField), chọn (UiSelect), tìm (UiCombobox), ngày (UiDate)</h2>
       <UiPanel>
         <div class="grid gap-4 md:grid-cols-2">
           <UiField id="g-type" label="Loại giấy" required>
@@ -285,6 +288,7 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
           <UiField id="g-money" label="Số tiền (đồng)" hint="Chỉ nhập số."><input id="g-money" :class="input" inputmode="numeric" /></UiField>
           <UiField id="g-name" label="Tên" required error="Hãy đặt tên" v-slot="{ attrs }"><input id="g-name" v-bind="attrs as Record<string, never>" :class="input" /></UiField>
           <UiField id="g-unit" label="Đơn vị" hint="Gõ chữ đầu để tìm nhanh, không cần dấu."><UiSelect id="g-unit" v-model="unit" :options="units" placeholder="Chọn đơn vị…" /></UiField>
+          <UiField id="g-found" label="Nhà cung cấp" hint="Ô tìm có gợi ý (UiCombobox): gõ để mở, phím mũi tên và Enter để chọn."><UiCombobox id="g-found" v-model="typed" label="Kết quả" :options="offered" @pick="(v: string) => { typed = v }" /></UiField>
           <UiField id="g-day" label="Ngày hẹn" hint="Gõ, dán, hoặc chọn trên lịch."><UiDate id="g-day" v-model="day" :min="today()" /></UiField>
           <UiField id="g-day-bad" v-slot="{ attrs }" label="Ngày kiểm tra" required error="Hãy điền ngày kiểm tra"><UiDate id="g-day-bad" v-bind="attrs as Record<string, never>" /></UiField>
           <UiField id="g-day-off" label="Ngày cấp (không sửa được)"><UiDate id="g-day-off" model-value="2027-01-05" disabled /></UiField>

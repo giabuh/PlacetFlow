@@ -48,14 +48,14 @@ function harness(over: HarnessOver = {}) {
   let version = 1
   const gw: GwFn = async (_token, path, opts?: GwOptions) => {
     calls.push(path)
-    if (path === '/workflow/history/historic-process-instances/p1') return { id: 'p1', startTime: '2026-10-31T20:00:00.000Z' }
+    if (/^\/workflow\/history\/historic-process-instances\/p\d$/.test(path)) return { id: path.at(-2)! + path.at(-1)!, startTime: '2026-10-31T20:00:00.000Z' }
     if (path === '/data/rpc/ekg_state') {
       if (over.stateDown) throw new Error('database down')
     }
     if (path === '/data/rpc/ekg_state') return { version, syncedAt: '2026-11-01T01:00:00Z', error: null, errorAt: null }
     if (path === '/data/rpc/ekg_slice') {
       if (over.sliceDown) throw new Error('database down')
-      assert.deepEqual((opts!.body as { p: unknown }).p, { exclude: 'Request:pi:p1', unit: 'mkt', year: 2026, vendorTaxCode: null, category: null, process: 'mua-sam', submitter: 'nv.mkt' })
+      if ((opts!.body as { p: { exclude: string } }).p.exclude === 'Request:pi:p1') assert.deepEqual((opts!.body as { p: unknown }).p, { exclude: 'Request:pi:p1', unit: 'mkt', year: 2026, vendorTaxCode: null, category: null, process: 'mua-sam', submitter: 'nv.mkt' })
       return { ...SLICE, peers: over.peers ?? [], state: { version: over.sliceVersion ?? version } }
     }
     if (path.startsWith('/data/nguon_ngoai?')) {
@@ -100,6 +100,27 @@ test('a slice read under another graph version than the one held is used once, n
   await service.impactFor(REVIEWER, TASK, VARS)
   await service.impactFor(REVIEWER, TASK, VARS)
   assert.equal(count(calls, '/data/rpc/ekg_slice'), 2)
+})
+
+test('an approval of a moment ago is told beside the budget of the next request until the graph counts it', async () => {
+  const over: HarnessOver = {}
+  const { service, bump } = harness(over)
+  const other = { ...TASK, id: 't2', processInstanceId: 'p2' } as FlowableTask, amount = { ...VARS, soTien: 18_500_000 }
+  const before = await service.impactFor(REVIEWER, TASK, VARS) as TaskImpactResponse
+  await service.noteApproval(REVIEWER, other, amount)
+  const next = await service.impactFor(REVIEWER, TASK, VARS) as TaskImpactResponse
+  assert.deepEqual([before.budget!.justApproved, next.budget!.justApproved], [undefined, { count: 1, amount: 18_500_000 }])
+  assert.notEqual(next.dau, before.dau, 'the page shows something else, and the decision log names it')
+  assert.equal((await service.summaryFor(REVIEWER, TASK, VARS))!.dau, next.dau)
+  assert.equal((await service.impactFor({ username: 'gd' }, TASK, VARS) as TaskImpactResponse).budget!.justApproved, undefined, 'somebody else approved it')
+  assert.equal((await service.impactFor(REVIEWER, other, amount) as TaskImpactResponse).budget!.justApproved, undefined, 'not beside itself')
+  const seen = (status: string) => { over.peers = [{ key: 'Request:pi:p2', label: 'Máy ảnh', props: { unit: 'mkt', year: 2026, process: 'x', category: null, vendor: null, submitter: 'nv.kho', status, sentBack: false, reasons: [], amount: 18_500_000, submittedAt: '2026-10-30', decidedAt: status === 'pending' ? null : '2026-11-01' } }]; bump() }
+  seen('pending') // its paper is still being issued
+  assert.deepEqual((await service.impactFor(REVIEWER, TASK, VARS) as TaskImpactResponse).budget!.justApproved, { count: 1, amount: 18_500_000 })
+  seen('approved')
+  const counted = (await service.impactFor(REVIEWER, TASK, VARS) as TaskImpactResponse).budget!
+  assert.deepEqual([counted.approved, counted.justApproved], [18_500_000, undefined])
+  await service.noteApproval(REVIEWER, other, { initiator: 'sv1' })
 })
 
 test('who looks is checked on every call, also from the shared slice', async () => {

@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { HttpError } from '../../errors.ts'
-import { toVariables, describe, shownValue, processName } from '../forms.ts'
+import { toVariables, describe, shownValue, processName, leftEmpty } from '../forms.ts'
 
 const props = [
   { id: 'title', name: 'Nội dung', type: 'string', writable: true, required: true },
@@ -10,6 +10,22 @@ const props = [
   { id: 'decision', name: 'Quyết định', type: 'enum', writable: true, enumValues: [{ id: 'duyet' }] },
   { id: 'aiReview', name: 'AI', type: 'string', writable: false },
 ]
+
+test('what the sender left empty is named; what the process speaks of is marked for whoever decides', () => {
+  const start = [{ id: 'title', name: 'Nội dung', type: 'string', required: true, writable: true }, { id: 'note', name: 'Thuyết minh', type: 'string', writable: true }, { id: 'attachment', name: 'Báo giá', type: 'string', writable: true },
+    { id: 'anh', name: 'Ảnh', type: 'string', device: 'photo' as const, writable: true }, { id: 'tra', name: 'Đơn giá chuẩn', type: 'string', writable: false }]
+  const marked = (values: Record<string, unknown>, hints: [string, string][] = [], money = false) => leftEmpty(start, values, { hints: new Map(hints), money }).map((f) => f.id + (f.asked ? '!' : ''))
+  assert.deepEqual(marked({ title: 'Mua ghế', note: ' ', anh: '[]' }), ['note', 'attachment', 'anh'], 'a file nobody speaks of may be missing')
+  assert.deepEqual(marked({ title: 'Mua ghế', anh: '["a/b.jpg"]' }, [], true), ['note', 'attachment!'], 'money without the paper that says the price')
+  assert.deepEqual(marked({ title: 'Mua ghế' }, [['anh', 'Chụp chỗ hỏng'], ['note', 'Nếu cần']]), ['note', 'attachment', 'anh!'], 'a file the form explains; an explained text is still optional')
+  assert.deepEqual(marked({ note: 'x', attachment: 'f/a.pdf', anh: '["a"]' }), ['title!'], 'an earlier version did not require it')
+})
+
+test('a supplier from the list, or the name of one who is not in it: either answers the question', () => {
+  const start = [{ id: 'mst', name: 'Nhà cung cấp', type: 'string', writable: true }, { id: 'ten', name: 'Tên nhà cung cấp', type: 'string', writable: true }]
+  const left = (values: Record<string, unknown>) => leftEmpty(start, values, { hints: new Map(), money: true, meanings: { mst: 'vendor', ten: 'vendorName' } }).map((f) => f.id)
+  assert.deepEqual([left({ mst: '9900100003' }), left({ ten: 'Cửa hàng Minh' }), left({})], [[], [], ['mst', 'ten']])
+})
 
 test('types values from the form definition and drops read-only fields', () => {
   const vars = toVariables(props, { title: ' Laptop ', quantity: '2', decision: 'duyet', aiReview: 'hack' })

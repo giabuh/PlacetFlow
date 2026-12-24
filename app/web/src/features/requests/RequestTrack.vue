@@ -164,6 +164,7 @@ const shownSeals = (found: TimelineView) => sealed(found).filter((x) => props.le
       </template>
 
       <UiPanel v-if="timeline.steps.length" title="Các bước">
+        <p v-if="timeline.passedOver" id="passed-over" class="mb-4 max-w-prose text-small text-steel wrap-anywhere">Không qua {{ timeline.passedOver.steps.map((s) => `bước “${s}”`).join(', ') }}. Lý do: {{ timeline.passedOver.reason }}.</p>
         <UiStepCards :steps="timeline.steps" :mine="!!timeline.taskId" :holder="timeline.guidance?.holder" class="-mb-5" />
         <UiAlert v-for="o in orphans(timeline)" :key="o.seq" tone="error" class="mt-3">Bản ghi quyết định không khớp: {{ decisionLabel(o.decision) }} lúc {{ dateTime(o.at) }}</UiAlert>
         <ul v-if="shownSeals(timeline).length" class="mt-6 flex flex-col gap-1.5" aria-label="Bản ghi quyết định">

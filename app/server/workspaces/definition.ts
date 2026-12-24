@@ -5,6 +5,7 @@ import { orderSteps, type AppFlow, type FlowField, type FlowStep } from '../stud
 import { workspaceOf, type Workspace } from '../studio/workspace.ts'
 import { byTag, dataObjects, fieldKindsOf, NS, processMeta } from '../workflow/bpmn.ts'
 import { isPersonalMap } from '../workflow/cong-khai.ts'
+import { parseMeanings } from '../workflow/meanings.ts'
 import { flowGraph } from '../workflow/progress.ts'
 import { RESERVED } from '../workflow/reserved.ts'
 import { taskFieldsOf, type TaskFields } from '../workflow/task-fields.ts'
@@ -59,6 +60,7 @@ export function readDefinition(doc: Document): Definition {
   if (!isPersonalMap(personal)) throw new Error('caNhan')
   const elements = new Map([...byTag(process, NS.bpmn, 'startEvent'), ...byTag(process, NS.bpmn, 'userTask')].map((e) => [e.getAttribute('id')!, e]))
   const choices = new Map<string, FormEnumValue[]>()
+  const meanings = parseMeanings(objects.fieldMeanings), vendor = Object.keys(meanings).find((id) => meanings[id] === 'vendor')
   const fieldsOf = (id: string | null): FlowField[] => {
     const node = id === null ? undefined : elements.get(id)
     return (node ? byTag(node, NS.flowable, 'formProperty') : []).filter((p) => p.getAttribute('readable') !== 'false').map((p) => {
@@ -67,6 +69,7 @@ export function readDefinition(doc: Document): Definition {
       const values = byTag(p, NS.flowable, 'value').map((v) => ({ id: v.getAttribute('id')!, name: v.getAttribute('name') || undefined }))
       if (type === 'enum' && !choices.has(field)) choices.set(field, values)
       return { id: field, name: p.getAttribute('name') || field, required: p.getAttribute('required') === 'true', ...(p.getAttribute('writable') === 'false' && { readOnly: true as const }),
+        ...(vendor && id === graph.start && meanings[field] === 'vendorName' && { insteadOf: vendor }),
         type: type !== 'string' ? type : field === 'attachment' ? 'file' : Object.hasOwn(kinds, field) ? kinds[field] : type }
     })
   }

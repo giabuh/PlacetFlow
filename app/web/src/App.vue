@@ -6,7 +6,7 @@ import type { ApiError } from './core/api-error.ts'
 import { isDestination } from '../../server/studio/presentation.ts'
 import { dateTime, money, personName } from './core/format.ts'
 import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './core/run.ts'
-import { newRows, otherRows, sharedList, whileSeen } from './core/shared-list.ts'
+import { newRows, otherRows, sharedList, untilSettled, whileSeen } from './core/shared-list.ts'
 import { knownRoute, parseRoute, routeOf, type ParsedRoute, type RouteName, type RouteParamValues, type RouteQuery, type RouteQueryValues } from './core/router.ts'
 import { accountLinks, pages, navGroups, canCreate, canReview, dailyBar, shown, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems, type HubTabs, type RoleCatalogItem } from './layout/nav.ts'
 import { createPlaces } from './layout/places.ts'
@@ -91,7 +91,7 @@ import type { HandledRequestItem, ProcessCatalogItem, RequestsResponse } from '.
 import type { FormFieldView } from './features/requests/Fields.vue'
 
 type AppProcess = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: string; fields: FormFieldView[] }
-type AppHandledRow = Omit<HandledRequestItem, 'title' | 'issueError'> & { title?: string; issueError?: string | null }
+type AppHandledRow = Omit<HandledRequestItem, 'title' | 'issueError' | 'initiatorName' | 'amount'> & Partial<Pick<HandledRequestItem, 'initiatorName' | 'amount'>> & { title?: string; issueError?: string | null }
 type AppHandled = { rows: AppHandledRow[]; total: number; next: number | null }
 type LienThongQuyen = Partial<Pick<LienThongQuyenResponse, 'banDo'>> & Pick<LienThongQuyenResponse, 'xem' | 'quanTri'>
 type HoiDapQuyen = Pick<HoiDapQuyenResponse, 'xem'>
@@ -313,13 +313,8 @@ const hrefOf = (row: WorkItem | undefined) => {
   const { tu } = route.value.query
   return row && routeOf('task', { id: row.id }, { tu: tu === 'home' ? tu : undefined })
 }
-// Once this one is done, the next is the one that stood after it, not the first of the list again.
-let following: string[] = []
-watch([taskId, queue], () => { if (place.value >= 0) following = queue.value.slice(place.value + 1).map((row) => row.id) }, { immediate: true, flush: 'sync' })
-const nextTask = computed(() => {
-  const left = queue.value.filter((row) => row.id !== taskId.value)
-  return left.find((row) => row.id === following.find((id) => left.some((x) => x.id === id))) ?? left[0]
-})
+// Once this one is done, the next is the one that waits longest: the first of the list, also when it was passed over before.
+const nextTask = computed(() => queue.value.find((row) => row.id !== taskId.value))
 
 // A page left open learns of new work by itself. Rows a person may be reading are not moved: the button above them does that.
 const quietly = () => {
@@ -329,6 +324,10 @@ const quietly = () => {
   apps.peek()
   dues.peek()
 }
+// Right after sending, the system still works on the request: the list follows until a person has it.
+watch(() => route.value.name === 'mine', (open, _, cleanup) => { if (open) cleanup(untilSettled(() => { requests.peek() }, () => requests.value.some((r) => r.running))) }, { immediate: true })
+// A new application is in the menu: its form must be there too.
+watch(() => apps.value.map((a) => a.key).sort().join(), () => { if (processes.loaded) processes.peek() })
 const newWork = computed(() => (tasks.news && ['home', 'tasks'].includes(route.value.name) ? newRows(tasks.value, tasks.news) : null))
 function showNews() {
   tasks.showNews()
@@ -451,9 +450,9 @@ const current = computed(() => itemOf(route.value))
 const user = { name: personName(me), username: me.preferred_username }
 const unit = computed(() => roleLabel(roles, roleCatalog.value))
 // A click on the item already lit does nothing: "Việc cần làm" with a task open keeps the task and what was typed into it.
-// An application's own item leads back to its first page, and the canvas to the list it was opened from (its draft is kept).
+// From one's own request the item leads to the list (a supplement half written is kept). An application's own item leads back to its first page, and the canvas to the list it was opened from (its draft is kept).
 function openItem(id: string) {
-  if (id === current.value && !['appPage', 'appCase', 'canvas', 'canvasOpen'].includes(route.value.name)) return
+  if (id === current.value && !['track', 'appPage', 'appCase', 'canvas', 'canvasOpen'].includes(route.value.name)) return
   const { name, params } = routeOfItem(id, navCtx.value)
   navigate(name, params)
 }
@@ -492,7 +491,7 @@ onBeforeUnmount(() => {
     </template>
     <!-- Over the page, not in it: it comes while somebody reads. -->
     <div role="status" class="sticky top-below-topbar z-20 flex h-0 justify-end" :class="route.name === 'tasks' && '-mt-11 mb-11'"><UiButton v-if="newWork !== null" id="viec-moi" size="sm" icon="refresh-cw" class="shadow-overlay" @click="showNews">{{ newWork ? `${newWork} việc mới` : 'Danh sách vừa thay đổi' }}</UiButton></div>
-    <DoneNote v-if="route.name !== 'task'" :next="inApp ? nextCase : hrefOf(nextTask)" />
+    <DoneNote v-if="route.name !== 'task'" :next="inApp ? nextCase : hrefOf(nextTask)" :handled="handled.value.rows" />
     <Home v-if="route.name === 'home'" :context="navCtx" :tasks="tasks" :requests="requests" :processes="processes" :apps="apps" :dues="dues" :notice="notice" :busy="busy" />
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
     <Overview v-if="route.name === 'overview'" :leader="roles.includes('ban-giam-doc')" :apps="apps.value" :tasks="tasks" :busy="busy" :hoi-dap="hoiDap.value.xem" />

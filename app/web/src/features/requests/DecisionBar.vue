@@ -11,6 +11,7 @@ import UiSheet from '../../ui/UiSheet.vue'
 import Fields, { type FormFieldView } from './Fields.vue'
 import SendNotice from './SendNotice.vue'
 import { barOf, choicesOf, fieldsOf, sendWord, type Choice } from './decision.ts'
+import type { Lead } from './review-points.ts'
 
 const props = defineProps<{
   form: FormFieldView[]
@@ -18,7 +19,7 @@ const props = defineProps<{
   noun: string
   failed: boolean // the rules did not pass
   confirmation: boolean
-  sendBack: boolean
+  lead: Lead
   own?: string // the person sent this case: who decides it
   passkey?: boolean
   writes?: TaskWriteSummary[] // what approving changes in the data of a department
@@ -36,7 +37,7 @@ const texts = defineModel<Record<string, Record<string, string>>>('texts', { req
 const chosen = defineModel<string>('chosen', { required: true })
 
 const choices = computed(() => choicesOf(props.form))
-const bar = computed(() => barOf(choices.value, props.sendBack))
+const bar = computed(() => barOf(choices.value, props.lead))
 const choice = computed(() => choices.value.find((c) => c.id === chosen.value))
 const fieldsFor = (c: Choice) => fieldsOf(props.form, c, props)
 const fields = computed(() => (choice.value ? fieldsFor(choice.value) : []))

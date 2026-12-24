@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AI_FILTERS, IMPACT_FILTERS, batchable, BATCH_LIMIT, approveInBatches, batches, filterQuery, filterTasks, forMe, fromWorkbench, inboxRows, processCounts, processName, readFilter, reminded, rowNotes, senderName, waited, type WorkItem } from '../inbox.ts'
+import { AI_FILTERS, IMPACT_FILTERS, batchable, BATCH_LIMIT, approveInBatches, batches, filterQuery, filterTasks, forMe, fromWorkbench, inboxRows, processCounts, processName, readFilter, reminded, rowNote, senderName, waited, type WorkItem } from '../inbox.ts'
 import { routeOf } from '../../../core/router.ts'
 
 const tasks = [
@@ -140,19 +140,27 @@ test('how long a case waits reads in hours, then in days', () => {
   assert.deepEqual([at(0.2), at(5), at(23.9), at(24), at(80), waited(undefined, NOW)], ['Vừa đến', 'Chờ 5 giờ', 'Chờ 23 giờ', 'Chờ 1 ngày', 'Chờ 3 ngày', ''])
 })
 
-test('a row says only what is out of order', () => {
-  assert.deepEqual(rowNotes(row('a', 1, { aiVerdict: 'hop-le', impactLevel: 'thap' })), [])
-  assert.deepEqual(rowNotes(row('a', 1, { impactLevel: 'cao', impactWhy: 'Ngân sách 109% sau khoản này', aiVerdict: 'can-luu-y' })).map((n) => n.text), ['Ngân sách 109% sau khoản này', 'Cần xem kỹ'])
-  assert.deepEqual(rowNotes(row('a', 1, { impactLevel: 'cao' })).map((n) => n.text), ['Ảnh hưởng cao'])
-  assert.deepEqual(rowNotes(row('a', 1, { impactFailed: true })).map((n) => n.text), ['Chưa tính được ảnh hưởng'])
-  assert.deepEqual(rowNotes(row('a', 1, { ownRequest: true, aiVerdict: 'can-luu-y' })).map((n) => n.text), ['Bạn gửi · chờ người khác duyệt'])
+test('a row says one thing that is out of order, and red is only for a case that failed its rules', () => {
+  const note = (over: object) => { const n = rowNote(row('a', 1, over)); return n && [n.tone, n.text] }
+  assert.equal(note({ aiVerdict: 'hop-le', impactLevel: 'thap' }), null)
+  assert.deepEqual(note({ impactLevel: 'cao', impactWhy: 'Ngân sách 109% sau khoản này', aiVerdict: 'can-luu-y' }), ['wait', 'Ngân sách 109% sau khoản này'])
+  assert.deepEqual(note({ impactLevel: 'nghiem-trong', impactWhy: 'Ngân sách 109% sau khoản này', aiVerdict: 'khong-du-dieu-kien' }), ['bad', 'Không đủ điều kiện'])
+  assert.deepEqual(note({ impactLevel: 'cao' }), ['wait', 'Ảnh hưởng cao'])
+  assert.deepEqual(note({ impactFailed: true }), ['neutral', 'Chưa tính được ảnh hưởng'])
+  assert.deepEqual(note({ ownRequest: true, aiVerdict: 'can-luu-y' }), ['neutral', 'Bạn gửi · chờ người khác duyệt'])
 })
 
-test('a reminder stands on the row, with the day when it is not of today', () => {
+test('a reminder says who and when, with the day when it is not of today', () => {
   const at = '2026-12-23T06:58:00Z'
-  assert.deepEqual(rowNotes(row('a', 80, { reminder: { by: 'Ban Giám đốc', at } })).map((n) => n.text.slice(0, 27)), ['Ban Giám đốc nhắc lúc 13:58'])
   assert.equal(reminded({ by: 'Ban Giám đốc', at }, NOW), 'Ban Giám đốc nhắc lúc 13:58')
   assert.equal(reminded({ by: 'Lan', at }, NOW + 24 * HOUR), 'Lan nhắc lúc 13:58 ngày 23/12')
+})
+
+test('the row shows the reminder beside the one thing that is out of order', async () => {
+  const { mountSfc } = await import('../../../../dev/mount-sfc.mts')
+  const page = await mountSfc('features/requests/TaskRows.vue', { rows: [row('a', 80, { reminder: { by: 'Ban Giám đốc', at: '2026-01-02T06:58:00Z' }, aiVerdict: 'khong-du-dieu-kien' }), row('b', 1, {})] })
+  assert.match(page.text, /Ban Giám đốc nhắc lúc 13:58 ngày 02\/01\s*Không đủ điều kiện/)
+  assert.equal(page.text.match(/nhắc lúc/g)!.length, 1)
 })
 
 test('a sender is told by name; the login stands in for a name nobody knows', () => {

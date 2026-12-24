@@ -16,6 +16,7 @@ import type { ApiError } from '../../src/core/api-error.ts'
 import { HttpError } from '../../../server/errors.ts'
 import { parseXml, byTag, NS } from '../../../server/workflow/bpmn.ts'
 import { flowGraph, planSteps, graphJson, requesterGraph } from '../../../server/workflow/progress.ts'
+import { stepIn } from '../../../server/requests/holders.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
 import { templateSummary } from '../../../server/ekg/narrate.ts'
 import { createHoiDap } from '../../../server/ekg/hoi-dap.ts'
@@ -489,7 +490,8 @@ test('the mock catalog, forms and step names are those of the bundled BPMNs', as
   for (const key of KEYS) {
     const p = F.processes.find((x) => x.key === key)!
     assert.deepEqual(p.fields, flowableForm(key, 'start'), `${key} start form`)
-    assert.deepEqual(p.steps, planSteps(flowGraph(parseXml(XML[key]))).map(({ id, name, state }) => ({ id, name, state })), `${key} steps`)
+    const doc = parseXml(XML[key])
+    assert.deepEqual(p.steps.map(({ id, name, state, review }) => ({ id, name, state, review })), planSteps(flowGraph(doc)).map(({ id, name, state, issue }) => ({ id, name, state, review: issue ? undefined : stepIn(doc, id).review })), `${key} steps`)
     assert.equal(p.name, NAMES[key])
   }
   for (const t of ['sv', 'ctsv', 'tp', 'qtdt', 'lead'].flatMap((u) => F.tasks(u))) {

@@ -2,11 +2,23 @@
 // A whole number as people write one, with or without đồng: "12.500.000", "12.500.000 đ", "12500000". The check of a form and what it
 // sends read it here, so whatever passes the one is taken by the other.
 import { readNumber } from '../../../../server/workflow/number.ts'
+import { cacSoTien, fold } from '../../../../server/tro-ly/so-tien.ts'
 
 export function readAmount(text: string): number | null {
   const n = readNumber(text.trim().replace(/\s*(?:đ|₫|vnđ|vnd|đồng)$/i, ''))
   return Number.isInteger(n) ? n : null
 }
+
+// An amount of money, also as people say it: "80 triệu", "1,2 tỷ", "1 tỷ 200 triệu". Null unless every word of it is part of the amount.
+const SPOKEN = /^\s*(?:\d+(?:[.,]\d+)*\s*(?:ty|trieu|tr|nghin|ngan|k)\s*)+(?:d|dong|vnd)?\s*$/
+export function readMoney(text: string): number | null {
+  const plain = readAmount(text)
+  if (plain !== null || !SPOKEN.test(fold(text))) return plain
+  const parts = cacSoTien(text)
+  return parts.length && parts.every((n, i) => !i || n < parts[i - 1]!) ? parts.reduce((sum, n) => sum + n) : null
+}
+
+export const NO_AMOUNT = 'Chưa đọc được số tiền này. Hãy gõ bằng số, ví dụ 12.500.000.'
 
 // Whether a whole number of a form is an amount of money: only its name says so.
 export const isMoney = (f: { type: string; name: string }): boolean =>
@@ -18,6 +30,8 @@ export const grouped = (text: string): string => { const n = readAmount(text); r
 // The box after one more change, from before to now. A key pressed keeps the digits and moves the dots; a text put in at once is only
 // arranged when it can mean one number.
 export function typedAmount(before: string, now: string): string {
+  // The space before a word: "80 triệu".
+  if (now === before + ' ') return now
   if (!/^[\d.\s]*$/.test(now)) return now
   let head = 0, tail = 0
   const most = Math.min(before.length, now.length)
@@ -35,9 +49,9 @@ export function amountWords(n: number): string {
 }
 
 // What the server gets of a form: only the fields it shows (a draft may hold one that another page left out), numbers as digits.
-export function wireValues(fields: { id: string; type: string }[] | undefined, values: Record<string, unknown>): Record<string, unknown> {
+export function wireValues(fields: { id: string; type: string; name?: string | null }[] | undefined, values: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries((fields ?? []).filter((f) => Object.hasOwn(values, f.id)).map((f) => {
-    const value = values[f.id], n = f.type === 'long' && typeof value === 'string' ? readAmount(value) : null
+    const value = values[f.id], n = f.type === 'long' && typeof value === 'string' ? (isMoney({ type: f.type, name: f.name ?? '' }) ? readMoney : readAmount)(value) : null
     return [f.id, n === null ? value : String(n)]
   }))
 }

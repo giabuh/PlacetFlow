@@ -28,3 +28,7 @@ export function fieldFitsKey(field: FieldKeyInput, key: LookupKeyCol | null | un
 
 // A column C of an earlier lookup can key K only when it is the same column (same id and kind).
 export const columnFitsKey = (col: LookupKeyCol, key: LookupKeyCol | null | undefined): boolean => !!key && col.id === key.id && col.kieu === key.kieu
+
+// A field that keys a source must be required, or the source is asked for nothing. Not one that keys suppliers: who does not find theirs
+// sends without it, the look-up says "not found", and the rules tell whoever approves.
+export const mayStayEmpty = (column: string): boolean => KEY_MEANING[column] === 'vendor'
