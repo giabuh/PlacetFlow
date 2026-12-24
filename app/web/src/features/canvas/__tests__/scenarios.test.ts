@@ -244,7 +244,7 @@ test('a condition the client cannot read cuts the prediction and gives a hand sc
   // Only an n the rule cannot read reaches r2: the edge into the rule and the one after it both need a hand.
   assert.deepEqual(r.uncovered, [{ edge: 'b-r2', reason: 'needs-hand' }, { edge: 'rl-out', reason: 'needs-hand' }])
   const hand = r.scenarios.filter((s) => s.hand)
-  assert.deepEqual(hand.map((s) => s.name), ['Cần điền tay: b (nhánh 2) → rl', 'Cần điền tay: rl → no'])
+  assert.deepEqual(hand.map((s) => s.name), ['Cần điền tay: b (trường hợp 2) → rl', 'Cần điền tay: rl → no'])
   for (const s of hand) { assert.equal(s.state.useOwnRecord, false); assert.deepEqual(s.state.readKeys, {}) }
   assert.equal(predictPath(g, { ...emptyTry(), values: { n: '0' } }).unknown, 'rl')
 })

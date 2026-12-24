@@ -44,6 +44,6 @@ const click = (kind: string | null) => { if (dragged) dragged = false; else emit
         </button>
       </template>
     </div>
-    <p v-if="!groups.length" class="text-small text-steel">Không có khối nào khớp.</p>
+    <p v-if="!groups.length" class="text-small text-steel">Không có bước nào khớp.</p>
   </div>
 </template>

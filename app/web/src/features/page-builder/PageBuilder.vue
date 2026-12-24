@@ -323,7 +323,7 @@ const ACTION = 'inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 r
     <div class="m-2 shrink-0 @5xl:hidden"><UiSegment id="pb-pane" v-model="pane" label="Phần đang mở" class="flex!" :items="choices(PANES)" /></div>
     <UiAlert v-if="problem" id="pb-problem" tone="error" class="m-2 shrink-0">{{ problem }}</UiAlert>
     <div class="flex min-h-0 flex-1">
-      <section aria-label="Trang và khối" class="min-h-0 w-full min-w-0 flex-col border-ash bg-canvas @5xl:flex @5xl:w-64 @5xl:shrink-0 @5xl:border-r" :class="pane === 'tools' ? 'flex' : 'hidden'">
+      <section aria-label="Trang và khối" class="min-h-0 w-full min-w-0 flex-col border-ash bg-canvas @5xl:flex @5xl:w-68 @5xl:shrink-0 @5xl:border-r" :class="pane === 'tools' ? 'flex' : 'hidden'">
         <UiSegment id="pb-tab" v-model="tab" label="Công cụ" class="m-2 flex! shrink-0" :items="choices(TABS)" />
 
         <div v-if="tab === 'pages'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-3">

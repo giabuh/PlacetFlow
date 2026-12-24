@@ -29,7 +29,8 @@ import { sameDraft } from './model/graph-equal.ts'
 import DeployDialog from './components/DeployDialog.vue'
 import StudioPanel from './StudioPanel.vue'
 import { createGraphState } from './model/graph-state.ts'
-import { livePlugins, newGraph, titleOf } from './model/blocks.ts'
+import { livePlugins, titleOf } from './model/blocks.ts'
+import { starterGraph } from './model/step-ops.ts'
 import { applyOps, moveOps } from './model/ops.ts'
 import { autoLayout } from './model/layout.ts'
 import { historyShortcut } from './model/board-events.ts'
@@ -39,6 +40,8 @@ import { sizeOps } from './model/summary.ts'
 import JsonEditor from './components/JsonEditor.vue'
 import CanvasBoard from './components/CanvasBoard.vue'
 import Palette from './components/Palette.vue'
+import StepsView from './components/StepsView.vue'
+import UiMenu from '../../ui/UiMenu.vue'
 import Inspector from './components/Inspector.vue'
 import GroupPanel from './components/GroupPanel.vue'
 import ProcessInfoDialog from './components/ProcessInfoDialog.vue'
@@ -49,7 +52,7 @@ import RunResultCard from './components/RunResultCard.vue'
 import StartCard from './components/StartCard.vue'
 import AppTemplateDialog from './components/AppTemplateDialog.vue'
 import AppDesigner from './components/AppDesigner.vue'
-import ViewSwitch from './components/AppViewSwitch.vue'
+import ViewSwitch, { type EditorView } from './components/AppViewSwitch.vue'
 import AppExportDialog from './components/AppExportDialog.vue'
 import AppHistory from './components/AppHistory.vue'
 import AppList from './components/AppList.vue'
@@ -73,12 +76,12 @@ import { convertOldDraft } from './model/old-draft.ts'
 import { NOTE_SIZE, PREFIX, nextId, partId, usedIds } from './model/contract.ts'
 import { revealOrder } from './model/flow-view.ts'
 import { ackKey } from './model/fixes.ts'
-import { resolveFindingTarget } from './model/finding-guide.ts'
+import { findingKey, resolveFindingTarget } from './model/finding-guide.ts'
 import { cleanText } from './model/text.ts'
 import { routeOf, DESCRIBE_KEY, DRAW_CHANNEL } from '../../core/router.ts'
 import { cleanWhy, pathUpTo } from './model/try-state.ts'
 import { readPicked } from './model/zip-read.ts'
-import type { BoardOverlay, CanvasCatalog, CanvasCatalogRole, CanvasDiagram, CanvasFinding, CanvasGraph, CanvasProcessMeta, GraphOp, PathView, PathViewStep, StartNode, StorageLike, SuggestResponse } from './model/types.ts'
+import type { BoardOverlay, CanvasCatalog, CanvasCatalogRole, CanvasDiagram, CanvasFinding, CanvasGraph, CanvasNode, CanvasProcessMeta, GraphOp, PathView, PathViewStep, StartNode, StorageLike, SuggestResponse } from './model/types.ts'
 import type { CanvasBoardExpose, HandoffPayload, ImportAnswer, RunLine, RunState, TryCoverageEvent, TryPlayEvent } from './components/types.ts'
 import type { FocusTarget } from './forms/form-props.ts'
 
@@ -98,7 +101,7 @@ const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 760px)')
 
 const catalog = shallowRef<LiveCatalog | null>(null)
 watch(catalog, (c) => { livePlugins.value = c?.plugins ?? [] }) // the palette and drops read the installed plugins
-const store = createGraphState({ graph: newGraph({ managers: [] }) })
+const store = createGraphState({ graph: starterGraph({ managers: [] }) })
 const state = shallowRef(store.get())
 // Undo and redo from the keyboard work wherever focus is on this page, not only inside the board.
 function onHistoryKey(e: KeyboardEvent) {
@@ -139,7 +142,7 @@ const listOpen = ref(false)
 const listNotice = ref('')
 const infoOpen = ref(false)
 const infoTarget = shallowRef<FocusTarget | null>(null)
-const saved = ref(false)
+const savedAt = ref('') // the time of the last write to this browser, '' while one is on its way
 const saveFailed = ref(false)
 const board = ref<CanvasBoardExpose>(null!)
 // P5: the start card, the assistant, the modes (try, data, path: at most one), the reveal, fixes, notes and import.
@@ -193,7 +196,7 @@ const makeAutosave = () => createAutosave({ storage, key: slots.own, onFail: () 
   if (goiY.value) saveGoiY(storage!, slots.own, goiY.value)
   slots.wrote()
   saveFailed.value = false
-  saved.value = true
+  savedAt.value = clock(Date.now())
 } })
 let autosave = makeAutosave()
 // The pack's AI suggestion this page was opened to draw, read once. A leftover draft must not hide it.
@@ -230,11 +233,14 @@ const flowErrors = computed(() => [...unnamed.value, ...flowFindings.value].filt
 const errors = computed(() => findings.value.filter((f) => f.severity === 'error'))
 const warnings = computed(() => findings.value.filter((f) => f.severity === 'warning').map((f) => f.message))
 const inspector = ref<{ openSetup: (target?: FocusTarget | null) => void } | null>(null)
-// A double-click on a block: select it, then open its setup dialog once the panel is there.
+// A double-click or Enter on a block, or a finding: the step is opened at what it asks, in the view that is on the screen.
 async function openSetup(id: string, target?: FocusTarget) {
   clearTimeout(clickPanTimer!)
+  if (view.value === 'app') view.value = 'steps'
   store.select(id)
   await nextTick()
+  // The card already asks it; the fields a dialog shows still say what is wrong with them.
+  if (view.value === 'steps') return void steps.value?.openSetup(target && !['field', 'lookup', 'rule'].includes(target.kind ?? '') ? { ...target, title: undefined, detail: undefined } : target)
   inspector.value?.openSetup(target)
   board.value?.revealNode?.(id)
 }
@@ -263,6 +269,8 @@ function closeGroup() {
   store.select(null)
   board.value?.focus?.()
 }
+// Enter goes into the panel, Esc comes back to the drawing with the block still selected; an open list or dialog takes its Esc first.
+const backToBoard = (e: KeyboardEvent) => { if (!e.defaultPrevented) { e.preventDefault(); board.value?.focus?.() } }
 const conflictIs = computed(() => (conflict.value ? conflictKind(conflict.value, baseVersion.value) : ''))
 const processName = computed(() => graph.value.process.name || `${T('quyTrinh')} chưa đặt tên`)
 const isNew = computed(() => baseVersion.value === null && !props.processKey)
@@ -278,7 +286,7 @@ const app = useAppSession({ client: appClient(api), graph, store, run,
       slots = slotsFor(appSlot(row.id))
     }
     autosave = makeAutosave()
-    saved.value = false
+    savedAt.value = ''
     history.replaceState(null, '', routeOf('canvas', {}, { 'ung-dung': row.id }))
     if (app.dirty.value) saveDraft()
   },
@@ -289,19 +297,27 @@ const isApp = computed(() => {
   const { workspace, keySource, key } = graph.value.process
   return isNew.value && !studio.value && !!workspace && !(keySource === 'imported' && !key.startsWith('pfapp-') && replaces.value)
 })
-const goal = computed(() => (isApp.value ? 'xuất bản' : 'triển khai'))
+const goal = 'đưa vào sử dụng'
 const studio = ref(false)
-const guide = ref(false)
-// "Quy trình" or "Giao diện": two views of the one draft. The board stays mounted, so its zoom and place are kept.
-const view = ref<'flow' | 'app'>('flow')
+// "Các bước", "Sơ đồ" or "Giao diện": three views of the one draft. The board stays mounted, so its zoom and place are kept.
+const view = ref<EditorView>('steps')
+const steps = ref<{ openSetup: (target?: FocusTarget | null) => Promise<void> } | null>(null)
+const json = ref<{ begin: () => void } | null>(null)
 const pageFocus = shallowRef<PageRef | null>(null)
 const linked = inject(ROUTE, null)
-function openView(next: 'flow' | 'app', at: PageRef | null = null) {
-  if (next === 'app') { store.select(null); listOpen.value = false; setMode(null); pageFocus.value = at }
+function openView(next: EditorView, at: PageRef | null = null) {
+  if (next === 'app') { store.select(null); listOpen.value = false; pageFocus.value = at }
+  if (next !== 'flow') setMode(null)
   view.value = next
 }
-// What only the board can show brings it back.
-for (const shown of [listOpen, side, conflict]) watch(shown, (now) => { if (now) view.value = 'flow' })
+// The dry-run and the assistant play on the drawing; what is left to do is asked on the steps. Closing the dry-run goes back.
+let beforeTry: EditorView = 'steps'
+watch(side, (now, old) => {
+  if (now === 'try') beforeTry = view.value
+  if (now) view.value = 'flow'
+  else if (old === 'try' && view.value === 'flow') view.value = beforeTry
+}, { flush: 'sync' })
+watch(listOpen, (now) => { if (now && view.value === 'app') view.value = 'steps' })
 const showStart = computed(() => isNew.value && !started.value)
 // The start screen takes the button that was pressed with it: the keyboard goes on from the name of what was made.
 watch(showStart, async (on) => {
@@ -332,7 +348,16 @@ const overlay = computed((): BoardOverlay | null => {
   if (pathMark.value) return { mode: 'path', path: pathMark.value.path }
   return null
 })
-const draftStatus = computed(() => (saveFailed.value ? 'Chưa lưu được bản nháp' : app.row.value ? (app.dirty.value ? 'Chưa lưu' : `Đã lưu bản ${app.row.value.revision}`) : saved.value ? 'Mới lưu trong trình duyệt' : ''))
+const draftStatus = computed(() => (saveFailed.value ? 'Chưa lưu được bản nháp' : app.row.value ? (app.dirty.value ? 'Chưa lưu' : `Đã lưu bản ${app.row.value.revision}`) : savedAt.value ? `Đã lưu lúc ${savedAt.value}` : ''))
+const clock = (at: number) => new Date(at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+const menu = computed(() => [
+  ...(isApp.value && app.row.value ? [{ id: 'history', label: 'Phiên bản', disabled: !!props.busy }] : []),
+  ...(!studio.value ? [{ id: 'import', label: 'Nhập và xuất' }] : []),
+  ...(!showStart.value && !offer.value ? [{ id: 'json', label: 'Sửa JSON', disabled: !!props.busy }] : []),
+  ...(config.value.ai && isNew.value && !studio.value && !isApp.value ? [{ id: 'ai', label: `AI vẽ ${t('quyTrinh')}` }] : []),
+])
+const MENU: Record<string, () => unknown> = { history: () => app.openHistory(), import: () => openImport(), json: () => json.value?.begin(), ai: () => openAssistant() }
+const pickMenu = (id: string) => { MENU[id]?.() }
 const conflictBox = ref<HTMLElement | null>(null)
 const checkFailedBox = ref<HTMLElement | null>(null)
 async function reveal(box: Ref<HTMLElement | null>) {
@@ -396,7 +421,7 @@ async function load() {
   }
   if (!props.processKey) {
     const manager = defaultManager(props.userRoles, catalog.value.roles)
-    store.replace({ graph: newGraph({ managers: manager ? [manager] : [] }) })
+    store.replace({ graph: starterGraph({ managers: manager ? [manager] : [] }) })
     if (readiness.value === undefined) api<CanvasReadinessResponse>('/admin/canvas-readiness').then((d) => { readiness.value = d }, () => { readiness.value = null })
     return
   }
@@ -464,6 +489,7 @@ const open = () => {
     held.value = true
     // The management page links to either side of a process or an application.
     if ((props.processKey || props.appId) && viewOnly.value === null && linked?.value.query.xem === 'giao-dien') openView('app')
+    if (viewOnly.value === null && linked?.value.query.xem === 'so-do') openView('flow')
     // The management page already asked: "Vẽ tiếp bản nháp" arrives as ?nhap=tiep, so the offer is not shown twice.
     if (fetched) { if (offer.value) serverAsk.value = fetched; else answerServer(fetched) }
     else if (props.draft === 'tiep' && offer.value) restore()
@@ -475,7 +501,6 @@ const open = () => {
 // The race is in model/preview-state.ts: an answer applies only to the graph it was asked about, else the current one is asked.
 const typing = watchTyping(document)
 onBeforeUnmount(typing.stop)
-let listAfterDraw = false
 let drawnFromPack = false
 const preview = createPreview<{ graph: CanvasGraph; baseVersion: number | null }, CanvasCheckResponse>({
   wireOf: () => (editable.value ? { graph: app.row.value ? asApp(graph.value, app.row.value.id) : isApp.value && graph.value.process.keySource === 'name' ? asApp(graph.value) : graph.value, baseVersion: baseVersion.value } : null),
@@ -492,8 +517,7 @@ const preview = createPreview<{ graph: CanvasGraph; baseVersion: number | null }
     if (clean) app.saved.value = answered // the server filled in ids; the person changed nothing
     fixStale.value = false
     store.setAnswer(answer)
-    // After an AI drawing the errors are what is left to do: shown at once, and told to the pack card it came from.
-    if (listAfterDraw) { listAfterDraw = false; if (errors.value.length) listOpen.value = true }
+    // The pack card an AI drawing came from is told what is left to do.
     if (drawnFromPack) tellPack('drawn', graph.value.process, [...new Set(errors.value.map((f) => f.message))])
   },
   onFail() { checkFailed.value = true },
@@ -503,7 +527,7 @@ const preview = createPreview<{ graph: CanvasGraph; baseVersion: number | null }
 const saveDraft = () => {
   if (studio.value) return
   // Not saved again until this write lands.
-  saved.value = false
+  savedAt.value = ''
   autosave.schedule({ at: Date.now(), user: props.username, graph: graph.value, baseVersion: app.row.value?.revision ?? baseVersion.value, ...(!app.row.value && { first: app.first.value }), ...(overwrites.value !== null && { overwrites: overwrites.value }) })
 }
 const check = debounce(() => preview(), CHECK_AFTER_MS)
@@ -536,7 +560,7 @@ function startOver() {
   replaces.value = null
   renamed.value = null
   listOpen.value = false
-  saved.value = false
+  savedAt.value = ''
   saveFailed.value = false
   answered = null
   fixStale.value = false
@@ -696,11 +720,19 @@ function selectPath(path: string[]) {
 }
 
 // Decision 2: a fix is ops against the graph its check answered. Anything drawn since makes it stale.
-function fix(ops: GraphOp[] | null | undefined) {
+async function fix(ops: GraphOp[] | null | undefined): Promise<void> {
   fixStale.value = false
   if (!ops?.length) return
   // The repair of the pages comes from the graph on the board itself, so it cannot be stale.
   if (pageFindings.value.some((f) => f.fix?.ops === ops)) return dispatch(ops)
+  // Pressed while the last edit is still being checked: the same repair is taken from the new answer.
+  const asked = findings.value.find((f) => f.fix?.ops === ops)
+  if (graph.value !== answered && asked) {
+    check.cancel()
+    await preview()
+    const again = findings.value.find((f) => f.fix && findingKey(f) === findingKey(asked))
+    if (!checkFailed.value && graph.value === answered) return again ? void store.dispatch(again.fix!.ops) : undefined
+  }
   if (graph.value !== answered || !store.dispatch(ops)) {
     fixStale.value = true
     listOpen.value = true
@@ -709,12 +741,14 @@ function fix(ops: GraphOp[] | null | undefined) {
 const ack = (key: string) => { acknowledged.value.add(key) }
 const closeList = () => { listOpen.value = false; fixStale.value = false; listNotice.value = '' }
 
-// Decision 6: a note at the middle of the view, linked by setProps (the server fills linkId).
+// Decision 6: a note above everything drawn, where it covers nothing, linked by setProps (the server fills linkId).
 function addNote() {
-  const c = board.value?.viewCentre?.() ?? { x: 0, y: 0 }
+  const top = Math.min(...[...graph.value.nodes, ...graph.value.notes].map((n) => n.position.y))
+  const c = { x: board.value?.viewCentre?.().x ?? 0, y: top - NOTE_SIZE.h / 2 - 64 }
   const note = { id: nextId(usedIds(graph.value), PREFIX.note), text: '', position: { x: Math.round(c.x - NOTE_SIZE.w / 2), y: Math.round(c.y - NOTE_SIZE.h / 2) },
     size: { ...NOTE_SIZE }, attachedTo: null, linkId: null }
   dispatch([{ op: 'setProcess', path: 'notes', value: [...graph.value.notes, note] }])
+  board.value?.showPoint?.(c)
 }
 const noteText = ({ id, text }: { id: string; text: string }) => dispatch([{ op: 'setProps', id, path: 'text', value: cleanText(text) }])
 // A linked note needs its link's id now: the shape check refuses an attached note without one (the server's fillIds names it the same way).
@@ -725,9 +759,10 @@ function noteLink({ id, target }: { id: string; target: string | null }) {
   dispatch([{ op: 'setProps', id, path: 'attachedTo', value: target }, { op: 'setProps', id, path: 'linkId', value: linkId }])
 }
 
-// The assistant (Decisions 7–9). Content is anything beyond the Start and the default End blocks, a lookup, a table, a name or a description.
+// The assistant (Decisions 7–9). Content is anything beyond what a new process starts with (starterGraph): a chosen approver, another step, a lookup, a table, a name or a description.
+const untouched = (n: CanvasNode) => n.kind === 'start' || n.kind === 'end' || (n.id === 'approval1' && n.kind === 'approval' && !n.props.groups && !n.props.groupFrom)
 function graphHasContent(g: CanvasGraph) {
-  return g.nodes.some((n) => n.kind !== 'start' && n.kind !== 'end') || g.lookups.length > 0 || g.tables.length > 0 || !!g.process.name?.trim() || !!g.process.description?.trim()
+  return g.nodes.some((n) => !untouched(n)) || g.lookups.length > 0 || g.tables.length > 0 || !!g.process.name?.trim() || !!g.process.description?.trim()
 }
 const hasContent = computed(() => graphHasContent(graph.value))
 const sendSuggest = (body: unknown) => api<SuggestResponse>('/admin/builder/suggest', { method: 'POST', body })
@@ -774,7 +809,6 @@ async function handoff({ spec, notes, aiCriteria, ghi, aiNgoai }: HandoffPayload
     }, FADE_MS)
   }
   runReveal(next)
-  listAfterDraw = true
   drawnFromPack = describedDone
   tellPack('drawn', next.process)
 }
@@ -794,14 +828,16 @@ function stopReveal() {
 // A whole new graph is framed once it is all on the board.
 // It keeps the readable zoom and the start of the flow in view; the fit button still shows the whole graph.
 const fitBoard = () => nextTick(() => board.value?.start?.())
+// The drawing is there; it is read and finished as a list of steps.
 function endReveal() {
   stopReveal()
   fitBoard()
+  openView('steps')
 }
 function runReveal(g: CanvasGraph) {
   stopReveal()
   const order = revealOrder(g)
-  if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches || order.length < 2) return fitBoard()
+  if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches || order.length < 2) return endReveal()
   const show = (k: number) => { revealCount.value = k; revealShown.value = new Set(order.slice(0, k)) }
   show(1)
   revealTimer = setInterval(() => (revealCount.value >= order.length ? endReveal() : show(revealCount.value + 1)), REVEAL_MS)
@@ -894,7 +930,7 @@ function openAppFinding(f: AppFinding) {
     const section = f.code === 'group-starters' ? 'starters' : f.code === 'group-managers' ? 'managers' : null
     if (section) { infoTarget.value = { kind: 'process', section, _seq: ++infoSeq }; infoOpen.value = true; return }
   }
-  openView('flow')
+  openView('steps')
   void pick({ severity: 'error', code: f.code, message: f.message, node: f.node, edge: f.edge, field: f.field })
 }
 const startFiles = (files: FileList | File[]) => run('Đang nạp…', async () => {
@@ -915,7 +951,6 @@ const startFiles = (files: FileList | File[]) => run('Đang nạp…', async () 
 async function askDeploy() {
   await preview()
   if (checkFailed.value) {
-    view.value = 'flow'
     reveal(checkFailedBox)
     return
   }
@@ -961,6 +996,15 @@ async function pick(finding: CanvasFinding) {
     openImport(target.entryId)
     return
   }
+  const step = graph.value.nodes.find((n) => n.id === target.nodeId)
+  if (view.value !== 'flow') {
+    const edge = target.kind === 'edge' ? graph.value.edges.find((e) => e.id === target.edgeId) : undefined
+    if (edge) return openSetup(edge.source, { port: edge.port })
+    if (step && step.kind !== 'end') return openSetup(step.id, target.kind === 'node' && !target.port ? undefined : target)
+    // An end has no card of its own.
+    openView('flow')
+    await nextTick()
+  }
   if (target.kind === 'edge') {
     board.value?.run?.focusEdge?.(target.edgeId)
     store.select(target.edgeId)
@@ -971,9 +1015,9 @@ async function pick(finding: CanvasFinding) {
     try { await board.value.focusNode(target.nodeId) } finally { focusing = false }
     if (finding.path) selectPath(finding.path)
     if ((target as { edgeId?: string }).edgeId) board.value.run?.focusEdge?.((target as { edgeId?: string }).edgeId!)
-    if (['lookup', 'approval', 'rule', 'branch', 'field', 'revise', 'screening', 'issue', 'write', 'plugin', 'name', 'timer'].includes(target.kind)) {
+    if (['lookup', 'approval', 'rule', 'branch', 'field', 'revise', 'screening', 'issue', 'write', 'plugin', 'name', 'timer', 'node'].includes(target.kind) && !(step?.kind === 'start' && target.kind === 'node')) {
       await nextTick()
-      inspector.value?.openSetup(target)
+      inspector.value?.openSetup(target.kind === 'node' && !target.port ? undefined : target)
     }
   }
 }
@@ -1080,56 +1124,74 @@ const openNewer = () => run('Đang mở…', async () => {
           <li v-for="(r, i) in viewOnly.reasons" :key="i">{{ r }}</li>
         </ul>
       </UiAlert>
-      <ViewSwitch v-if="!appId" :view="view" @change="openView($event)" />
-      <UiPanel v-if="view === 'flow'" title="Sơ đồ các bước">
+      <p v-else>{{ `Trên điện thoại chỉ xem được các bước. Hãy mở trên máy tính để sửa ${t('quyTrinh')}.` }}</p>
+      <ViewSwitch v-if="!appId" :view="viewOnly && view === 'steps' ? 'flow' : view" :views="viewOnly ? ['flow', 'app'] : ['steps', 'app']" @change="openView($event)" />
+      <UiPanel v-if="view !== 'app' && viewOnly" title="Sơ đồ các bước">
         <FlowDiagram v-if="state.diagram" :graph="state.diagram" direction="right" toggle />
       </UiPanel>
+      <StepsView v-else-if="view !== 'app'" readonly :graph="graph" :catalog="catalog ?? undefined" />
       <AppDesigner v-else readonly class="rounded-card border border-ash bg-canvas" :graph="graph" :roles="catalog?.roles ?? []" />
     </template>
 
     <template v-else-if="editable && catalog">
-      <!-- The toolbar is the first row; under it the palette, the board and the inspector sit side by side. -->
+      <!-- One row on top; under it the view that is chosen, and what is left to do at the bottom. -->
       <div class="flex min-h-0 flex-1 flex-col">
-      <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-ash bg-canvas px-3 py-2">
-      <div class="flex max-w-max min-w-0 grow basis-52 items-center gap-2 px-1 py-1">
+      <div class="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-2 border-b border-ash bg-canvas px-3 py-2 lg:gap-x-2">
         <UiIconButton id="c-back" icon="arrow-left" :label="back.label" size="sm" @click="navigate(back.to)" />
-        <button id="c-name" type="button" :title="processName" class="flex min-w-0 cursor-pointer items-center gap-1 rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="(infoTarget = null, infoOpen = true)"><span class="min-w-0 truncate">{{ processName }}</span><UiIcon name="pencil" class="size-3.5 text-fog" /></button>
-        <span v-if="draftStatus" class="shrink-0 text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
-      </div>
-      <ViewSwitch v-if="!showStart && !studio" class="mr-auto" :view="view" @change="openView($event)" />
-      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
-        <div v-if="!showStart" class="flex items-center gap-1">
-          <UiIconButton id="c-undo" icon="undo-2" size="sm" variant="secondary" label="Hoàn tác" title="Hoàn tác (Ctrl+Z)" :disabled="!state.canUndo" @click="store.undo()" />
-          <UiIconButton id="c-redo" icon="redo-2" size="sm" variant="secondary" label="Làm lại" title="Làm lại (Ctrl+Shift+Z)" :disabled="!state.canRedo" @click="store.redo()" />
+        <div class="flex min-w-52 flex-1 flex-col items-start pr-2">
+          <button id="c-name" type="button" :title="processName" class="flex max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-button text-body font-semibold text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="(infoTarget = null, infoOpen = true)"><span class="min-w-0 truncate">{{ processName }}</span><UiIcon name="pencil" class="size-3.5 shrink-0 text-fog" /></button>
+          <span v-if="draftStatus" class="max-w-full truncate text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
         </div>
-        <UiButton v-if="config.ai && isNew && !studio && !isApp && view === 'flow'" id="c-ai" icon="sparkles" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `AI vẽ ${t('quyTrinh')}` }}</UiButton>
-        <JsonEditor v-if="view === 'flow' && !showStart && !offer && !busy && editable" :graph="graph" :base-version="baseVersion" @apply="store.swap($event)" />
-        <UiButton v-if="!showStart && view === 'flow'" id="c-try" icon="play" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">Chạy thử</UiButton>
+        <ViewSwitch v-if="!showStart && !studio" class="shrink-0" :view="view" @change="openView($event)" />
+        <div v-if="!showStart" class="flex shrink-0 items-center">
+          <UiIconButton id="c-undo" size="sm" icon="undo-2" label="Hoàn tác" title="Hoàn tác (Ctrl+Z)" :disabled="!state.canUndo" @click="store.undo()" />
+          <UiIconButton id="c-redo" size="sm" icon="redo-2" label="Làm lại" title="Làm lại (Ctrl+Shift+Z)" :disabled="!state.canRedo" @click="store.redo()" />
+        </div>
+        <UiButton v-if="!showStart" id="c-try" icon="play" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">Chạy thử</UiButton>
         <UiButton v-if="showStart && !offer" id="c-registers" @click="navigate('registers')">Sổ dữ liệu</UiButton>
         <StudioPanel v-if="(showStart || studio) && !offer" :graph="graph" :roles="catalog.roles" :user-roles="userRoles"
           @edit-field="(id, fieldId) => openSetup(id, { kind: 'field', nodeId: id, fieldId })"
-          @load="(g) => { studio = true; openGraph(g, null) }" @update="(g) => store.swap(g)" />
-        <UiButton v-if="!studio" id="c-import" icon="arrow-up-down" aria-label="Nạp / Xuất gói" @click="openImport()">Nạp / Xuất</UiButton>
+          @load="(g) => { studio = true; view = 'flow'; openGraph(g, null) }" @update="(g) => store.swap(g)" />
         <template v-if="isApp">
-          <UiButton v-if="app.row.value" id="c-app-history" :disabled="!!busy" @click="app.openHistory">Phiên bản</UiButton>
           <UiButton id="c-app-save" :disabled="!!busy || !!offer || !app.dirty.value" @click="app.save">Lưu bản nháp</UiButton>
           <UiButton id="c-app-publish" variant="primary" :disabled="!!busy || !!offer" @click="app.review">Xuất bản</UiButton>
         </template>
-        <UiButton v-if="!studio && !isApp && !showStart" id="c-deploy" variant="primary" :disabled="!!busy || !!offer || errors.length > 0 || checkFailed || !!conflict || viewOnly !== null" @click="askDeploy">Triển khai bản mới</UiButton>
-      </div>
+        <UiButton v-if="!studio && !isApp && !showStart" id="c-deploy" variant="primary" :disabled="!!busy || !!offer || errors.length > 0 || checkFailed || !!conflict || viewOnly !== null" @click="askDeploy">Đưa vào sử dụng</UiButton>
+        <UiMenu v-if="menu.length" id="c-more" label="Thao tác khác" :items="menu" @pick="pickMenu" />
+        <JsonEditor ref="json" :graph="graph" :base-version="baseVersion" @apply="store.swap($event)" />
       </div>
       <UiAlert v-if="isApp && app.error.value" tone="error">{{ app.error.value }}</UiAlert>
       <UiAlert v-if="app.history.value?.pending && !app.historyOpen.value" tone="wait"><div class="flex flex-wrap items-center gap-3">Lần xuất bản gần nhất chưa hoàn tất. <UiButton size="sm" @click="app.openHistory">Xem và xử lý</UiButton></div></UiAlert>
-      <UiAlert v-if="view === 'app' && checkFailed">Chưa kiểm tra được với máy chủ. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn sửa.</UiAlert>
-      <AppDesigner v-if="view === 'app'" :graph="graph" :roles="catalog.roles" :focus="pageFocus" :todo="flowErrors.length" :goal="goal" @ops="dispatch" @todo="(openView('flow'), listOpen = true)" />
-      <div v-show="view === 'flow'" class="flex min-h-0 flex-1">
+      <div v-if="saveFailed || conflict || checkFailed" class="flex shrink-0 flex-col gap-2 border-b border-ash bg-canvas px-3 py-2">
+        <UiAlert v-if="saveFailed">Trình duyệt không lưu được bản nháp. Đừng đóng trang trước khi triển khai.</UiAlert>
+        <div v-if="conflict" id="c-conflict" ref="conflictBox" tabindex="-1" class="flex scroll-mt-24 flex-col gap-2">
+          <UiAlert tone="error">
+            <template v-if="conflictIs === 'gone'">{{ conflict.message }}.</template>
+            <template v-else-if="conflictIs === 'ahead'">Máy chủ không có phiên bản {{ baseVersion }} mà bản này dựa trên; mới nhất là phiên bản {{ conflict.version }}.</template>
+            <template v-else-if="conflictIs === 'taken'">{{ `${T('quyTrinh')} trùng tên này đã có trên máy chủ, phiên bản ${conflict.version}.` }}</template>
+            <template v-else>Đã có phiên bản {{ conflict.version }} mới hơn.</template>
+            Bản của bạn vẫn còn đây.
+          </UiAlert>
+          <UiAlert v-if="openNewerError" tone="error">Chưa mở được bản mới: {{ openNewerError }}</UiAlert>
+          <div class="flex flex-wrap gap-2">
+            <UiButton v-if="conflict.version !== null" :disabled="!!busy" @click="openNewer">Mở bản mới</UiButton>
+            <UiButton :disabled="!!busy" @click="keepMine">Giữ bản của tôi</UiButton>
+          </div>
+        </div>
+        <div v-if="checkFailed" id="c-check-failed" ref="checkFailedBox" tabindex="-1" class="scroll-mt-24">
+          <UiAlert>Chưa kiểm tra được với máy chủ. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn sửa.</UiAlert>
+        </div>
+      </div>
+      <AppDesigner v-if="view === 'app'" :graph="graph" :roles="catalog.roles" :focus="pageFocus" :todo="flowErrors.length" :goal="goal" @ops="dispatch" @todo="(openView('steps'), listOpen = true)" />
+      <div v-show="view !== 'app'" class="relative flex min-h-0 flex-1 flex-col">
+      <div v-if="view === 'steps' && !showStart" class="min-h-0 flex-1 overflow-auto bg-paper-soft p-4 lg:p-6">
+        <AssistantNotes v-if="looseNotes.length || goiY?.aiNgoai" class="mb-6" :notes="looseNotes" :ai-ngoai="!!goiY?.aiNgoai" @read="readNotes" />
+        <StepsView ref="steps" :graph="graph" :catalog="catalog" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :user-roles="userRoles" :ai-criteria="goiY?.aiCriteria ?? []" :opened="selected?.id ?? null"
+          @ops="dispatch" @select="store.select($event)" @pick="pick" @fix="fix" @ack="ack" @drawing="(id) => { openView('flow'); board.focusNode(id) }" />
+      </div>
+      <div v-show="view === 'flow' || showStart" class="flex min-h-0 flex-1">
         <Palette :away="side === 'try' || showStart" @pick="board.pick($event)" @drag="board.drag($event)" />
         <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div v-if="guide && !showStart && !studio && side !== 'try'" class="flex flex-wrap items-center gap-3 border-b border-ash bg-canvas px-4 py-2 text-small">
-          <p class="min-w-48 flex-1">{{ T('quyTrinh') }} bắt đầu khi có người nộp biểu mẫu. Chọn đường nối rồi nhấn <kbd class="font-semibold">/</kbd> để chèn bước.</p>
-          <UiButton size="sm" @click="openSetup('start')">Thiết lập biểu mẫu</UiButton>
-          <UiButton size="sm" variant="quiet" @click="guide = false">Ẩn hướng dẫn</UiButton>
-        </div>
         <div class="@container relative min-h-80 min-w-0 flex-1 overflow-hidden">
         <CanvasBoard ref="board" :inert="showStart || undefined" display-options :graph="graph" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
           :overlay="overlay" :assistant-notes="blockNotes" :catalog="catalog" :try-open="side === 'try'" @run-state="runState = $event"
@@ -1145,30 +1207,9 @@ const openNewer = () => run('Đang mở…', async () => {
             <UiAlert v-if="startError" tone="error">{{ startError }}</UiAlert>
             <div class="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @4xl:grid-cols-4">
               <AppList class="col-span-full" :apps="mine" :error="mineError" @open="navigate('canvas', {}, { 'ung-dung': $event })" @retry="readMine" />
-              <StartCard :can-install="hasInstallDialog()" @install="openInstall" @describe="openAssistant" @blank="started = true; guide = true" @files="startFiles" :templates="templates" @template="startTemplate" @app="startApp" />
+              <StartCard :can-install="hasInstallDialog()" @install="openInstall" @describe="openAssistant" @blank="started = true" @files="startFiles" :templates="templates" @template="startTemplate" @app="startApp" />
               <ReadinessCard v-if="readiness !== undefined" class="col-span-full min-w-0" :data="readiness" :catalog="catalog" :user-roles="userRoles" @go="navigate" />
             </div>
-          </div>
-        </div>
-        <!-- Alerts stack at the top centre, under the pill and the buttons, above the inspector so they stay readable. -->
-        <div v-if="saveFailed || conflict || checkFailed" class="absolute top-3 left-1/2 z-30 flex w-full max-w-dialog -translate-x-1/2 flex-col gap-2 px-3">
-          <UiAlert v-if="saveFailed">Trình duyệt không lưu được bản nháp. Đừng đóng trang trước khi triển khai.</UiAlert>
-          <div v-if="conflict" id="c-conflict" ref="conflictBox" tabindex="-1" class="flex scroll-mt-24 flex-col gap-2">
-            <UiAlert tone="error">
-              <template v-if="conflictIs === 'gone'">{{ conflict.message }}.</template>
-              <template v-else-if="conflictIs === 'ahead'">Máy chủ không có phiên bản {{ baseVersion }} mà bản này dựa trên; mới nhất là phiên bản {{ conflict.version }}.</template>
-              <template v-else-if="conflictIs === 'taken'">{{ `${T('quyTrinh')} trùng tên này đã có trên máy chủ, phiên bản ${conflict.version}.` }}</template>
-              <template v-else>Đã có phiên bản {{ conflict.version }} mới hơn.</template>
-              Bản của bạn vẫn còn đây.
-            </UiAlert>
-            <UiAlert v-if="openNewerError" tone="error">Chưa mở được bản mới: {{ openNewerError }}</UiAlert>
-            <div class="flex flex-wrap gap-2">
-              <UiButton v-if="conflict.version !== null" :disabled="!!busy" @click="openNewer">Mở bản mới</UiButton>
-              <UiButton :disabled="!!busy" @click="keepMine">Giữ bản của tôi</UiButton>
-            </div>
-          </div>
-          <div v-if="checkFailed" id="c-check-failed" ref="checkFailedBox" tabindex="-1" class="scroll-mt-24">
-            <UiAlert>Chưa kiểm tra được với máy chủ. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn sửa.</UiAlert>
           </div>
         </div>
         <!-- The right-hand card (the assistant or the dry-run) and the assistant's notes that belong to no block. -->
@@ -1182,16 +1223,6 @@ const openNewer = () => run('Đang mở…', async () => {
             <CanvasAssistant :key="assistantRun" :send="sendSuggest" :has-content="hasContent" :start="assistantText" :handing="handingOff || fading"
               @handoff="handoff" @close="side = null" @phase="assistantPhase = $event" />
           </div>
-        </div>
-        <div class="pointer-events-none absolute inset-3 z-20 flex flex-col items-center justify-end gap-2">
-          <p v-if="revealShown" class="ai-vien pointer-events-auto flex items-center gap-3 rounded-pill bg-canvas px-4 py-1.5 text-small" aria-live="polite">
-            Đang vẽ {{ Math.min(revealCount, blockTotal) }} / {{ blockTotal }} khối
-            <UiButton id="c-reveal-stop" size="sm" @click="endReveal">Dừng</UiButton>
-          </p>
-          <DataPanel v-if="dataOpen" class="pointer-events-auto" :data-map="state.dataMap ?? {}" :graph="graph" :catalog="catalog" :variable="dataVariable" @pick="dataVariable = $event" @close="setMode(null)" />
-          <FindingList v-if="listOpen" class="pointer-events-auto min-h-0" :findings="findings" :acknowledged="acknowledged" :user-roles="userRoles" :catalog="catalog" :graph="graph" :stale="fixStale" :notice="listNotice" :goal="goal"
-            @pick="pick" @close="closeList" @fix="fix" @ack="ack" @select-path="selectPath" @recheck="recheckList" />
-          <StatusBar v-if="!showStart" class="pointer-events-auto shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" :goal="goal" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
         </div>
         </div>
         <RunLog v-if="side === 'try'" :name="tryRun?.name ?? ''" :note="coverage?.note ?? ''" :lines="runLines" :current="runState?.index ?? 0" :has-run="!!tryRun" :paused="runState?.paused ?? false"
@@ -1209,12 +1240,23 @@ const openNewer = () => run('Đang mở…', async () => {
             @rename="dispatch(renameGroupOps(graph, selectedGroup.id, $event))" @pick="pickMember" @close="closeGroup" />
         </aside>
         <!-- Docked on the right, only while a block, edge or note is selected. -->
-        <aside v-if="selected" aria-label="Chi tiết khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4">
+        <aside v-if="selected && view === 'flow'" aria-label="Chi tiết khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4" @keydown.esc="backToBoard">
           <Inspector ref="inspector" :key="selected.id" :graph="graph" :node="selected" :catalog="catalog" :findings="state.findings" :data-map="state.dataMap ?? {}"
             :user-roles="userRoles" :assistant-notes="goiY?.notes ?? []" :acknowledged="acknowledged" :ai-criteria="goiY?.aiCriteria ?? []"
             @ops="dispatch" @close="store.select(null)" @fix="fix" @ack="ack" @pick-variable="openData" />
         </aside>
       </div>
+      <div class="pointer-events-none absolute inset-3 z-20 flex flex-col items-center justify-end gap-2">
+        <p v-if="revealShown" class="ai-vien pointer-events-auto flex items-center gap-3 rounded-pill bg-canvas px-4 py-1.5 text-small" aria-live="polite">
+          Đang vẽ {{ Math.min(revealCount, blockTotal) }} / {{ blockTotal }} khối
+          <UiButton id="c-reveal-stop" size="sm" @click="endReveal">Dừng</UiButton>
+        </p>
+        <DataPanel v-if="dataOpen" class="pointer-events-auto" :data-map="state.dataMap ?? {}" :graph="graph" :catalog="catalog" :variable="dataVariable" @pick="dataVariable = $event" @close="setMode(null)" />
+        <FindingList v-if="listOpen" class="pointer-events-auto min-h-0" :findings="findings" :acknowledged="acknowledged" :user-roles="userRoles" :catalog="catalog" :graph="graph" :stale="fixStale" :notice="listNotice" :goal="goal"
+          @pick="pick" @close="closeList" @fix="fix" @ack="ack" @select-path="selectPath" @recheck="recheckList" />
+      </div>
+      </div>
+      <StatusBar v-if="!showStart && view !== 'app'" class="shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" :drawing="view === 'flow'" :goal="goal" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
       </div>
       <ImportDialog v-if="importOpen" :key="importEntry" open :graph="graph" :catalog="catalog" :ask="askPost" :entry-id="importEntry" :answer="importAnswer" @pack="(closeImport(), exporting = true)"
         @open="onImportOpen" @close="closeImport" />

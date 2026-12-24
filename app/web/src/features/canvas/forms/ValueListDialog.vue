@@ -49,6 +49,6 @@ const blank = (v: CanvasOutputValue) => (typeof v.code === 'boolean' ? (v.code ?
         <p v-if="dupe === n" :id="`vl-${n}-dupe`" class="basis-full pl-6 text-small text-red">Đã có giá trị này.</p>
       </li>
     </ul>
-    <p class="text-small text-fog">Tên nhóm theo tổ chức nên không sửa ở đây. Đổi tên giá trị tự đặt không làm hỏng quy tắc hay nhánh nào.</p>
+    <p class="text-small text-fog">Tên nhóm theo tổ chức nên không sửa ở đây. Đổi tên giá trị tự đặt không làm hỏng quy tắc hay trường hợp nào.</p>
   </UiDialog>
 </template>

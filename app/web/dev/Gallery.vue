@@ -144,7 +144,7 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
     </section>
 
     <section class="flex flex-col gap-3">
-      <h2 class="font-display text-heading font-bold">Nút (UiButton), nút biểu tượng (UiIconButton), biểu tượng (UiIcon)</h2>
+      <h2 class="font-display text-heading font-bold">Nút (UiButton), nút biểu tượng (UiIconButton), menu (UiMenu), biểu tượng (UiIcon)</h2>
       <div v-for="size in (['md', 'sm'] as const)" :key="size" class="flex flex-wrap items-center gap-3">
         <UiButton v-for="v in variants" :key="v" :variant="v" :size="size">{{ v }} {{ size }}</UiButton>
         <UiButton variant="primary" :size="size" icon="plus">Tạo đề nghị</UiButton>
@@ -156,6 +156,7 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
       <div class="flex flex-wrap items-center gap-3">
         <UiIconButton icon="refresh-cw" label="Làm mới" variant="secondary" /><UiIconButton icon="ellipsis" label="Thao tác khác" /><UiIconButton icon="trash-2" label="Xóa dòng" variant="danger" />
         <UiIconButton icon="plus" label="Thêm" variant="primary" /><UiIconButton icon="x" label="Đóng" size="sm" /><UiIconButton icon="refresh-cw" label="Đang tải" loading /><UiIconButton icon="pencil" label="Sửa" disabled />
+        <UiMenu label="Thao tác khác với Nghỉ phép" :items="[{ id: 'edit', label: 'Sửa quy trình' }, { id: 'off', label: 'Đang khóa', disabled: true }, { id: 'drop', label: 'Xóa bản nháp', danger: true }]" />
       </div>
       <div class="flex flex-wrap gap-4 text-slate"><span v-for="n in icons" :key="n" class="flex items-center gap-1.5 text-micro"><UiIcon :name="n" />{{ n }}</span></div>
     </section>
@@ -194,9 +195,9 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
     </section>
 
     <section class="flex flex-col gap-3">
-      <h2 class="font-display text-heading font-bold">Bảng bên (UiSheet), ghi chú (UiInfo), tin tốt (UiNotice), thao tác khác (UiMenu)</h2>
+      <h2 class="font-display text-heading font-bold">Bảng bên (UiSheet), ghi chú (UiInfo), tin tốt (UiNotice)</h2>
       <div class="flex flex-wrap items-center gap-3">
-        <UiButton @click="sheet = true">Mở bảng bên</UiButton><UiInfo id="g-info" :lines="['Số liệu tính trong 30 ngày.', 'Cập nhật lúc 8:00.']" down /><UiNotice class="h-10" /><UiMenu label="Thao tác khác" :items="[{ id: 'doi-ten', label: 'Đổi tên' }, { id: 'xoa', label: 'Xóa', danger: true }]" />
+        <UiButton @click="sheet = true">Mở bảng bên</UiButton><UiInfo id="g-info" :lines="['Số liệu tính trong 30 ngày.', 'Cập nhật lúc 8:00.']" down /><UiNotice class="h-10" />
       </div>
       <UiSheet :open="sheet" title="Từ chối đề nghị" description="Mua máy in cho phòng Đào tạo" :busy="sheetBusy" @close="sheet = false" @submit="sheet = false">
         <UiField id="g-why" label="Lý do" required hint="Người gửi đọc được lý do này."><textarea id="g-why" rows="4" :class="textarea"></textarea></UiField>

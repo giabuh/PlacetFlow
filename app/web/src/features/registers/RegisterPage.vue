@@ -92,7 +92,7 @@ const toRow = (row?: string) => navigate(row ? 'registerRow' : 'register', { id:
     <UiPageHeader :title="sheet?.name ?? 'Sổ dữ liệu'" :description="about" :back="{ label: 'Sổ dữ liệu', href: routeOf('registers') }">
       <template v-if="sheet?.retired" #status><UiBadge>Đã ngừng dùng</UiBadge></template>
       <template v-if="sheet && (items.length || sheet.edit)" #actions>
-        <UiMenu v-if="items.length" id="register-menu" label="Thao tác khác với sổ" :items="items" :disabled="busy" @select="choose" />
+        <UiMenu v-if="items.length" id="register-menu" label="Thao tác khác với sổ" :items="items" :disabled="busy" @pick="choose" />
         <UiButton v-if="sheet.manage && !sheet.retired" id="share" icon="users" @click="open('share')">Chia sẻ</UiButton>
         <UiButton v-if="sheet.edit && sheet.rows.length" id="add-row" variant="primary" icon="plus" @click="open('add')">Thêm dòng</UiButton>
         <UiButton v-if="sheet.retired" id="reopen" variant="primary" :loading="busy" @click="perform({ action: 'reopen', confirm: true }, 'Sổ đã dùng lại được')">Dùng lại sổ</UiButton>

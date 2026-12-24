@@ -19,11 +19,11 @@ const { mountSfc } = await import('../../../../dev/mount-sfc.mts')
 
 test('the palette lists the groups, labels its search and keeps Sắp có disabled', async () => {
   const html = await renderSfc('features/canvas/components/Palette.vue', { editing: false })
-  assert.match(html, /aria-label="Tìm khối"/)
-  assert.match(html, /Rẽ nhánh/)
+  assert.match(html, /aria-label="Tìm bước"/)
+  assert.match(html, /Chia trường hợp/)
   assert.match(html, /aria-disabled="true"[^>]*>[\s\S]*Song song/)
   // Docked: selecting a block no longer collapses it.
-  assert.match(await renderSfc('features/canvas/components/Palette.vue', { editing: true }), /aria-label="Tìm khối"/)
+  assert.match(await renderSfc('features/canvas/components/Palette.vue', { editing: true }), /aria-label="Tìm bước"/)
   assert.doesNotMatch(html, /absolute/)
 })
 
@@ -85,10 +85,10 @@ test('the palette remembers the + rail in localStorage and fails safe without it
   (globalThis as unknown as { localStorage?: unknown }).localStorage = { getItem: (k: string) => (k === 'placetflow.canvas.palette' ? 'closed' : null), setItem() {} }
   try {
     const html = await renderSfc('features/canvas/components/Palette.vue', {})
-    assert.doesNotMatch(html, /Tìm khối/)
-    assert.match(html, /aria-label="Thêm khối"/);
+    assert.doesNotMatch(html, /Tìm bước/)
+    assert.match(html, /aria-label="Thêm bước"/);
     (globalThis as unknown as { localStorage?: unknown }).localStorage = { getItem() { throw new Error('blocked') }, setItem() { throw new Error('blocked') } }
-    assert.match(await renderSfc('features/canvas/components/Palette.vue', {}), /Tìm khối/)
+    assert.match(await renderSfc('features/canvas/components/Palette.vue', {}), /Tìm bước/)
   } finally { delete (globalThis as unknown as { localStorage?: unknown }).localStorage }
 })
 
@@ -109,8 +109,8 @@ test('a card shows free ports, short port labels and the unconnected marker; the
   const rows = [{ port: 'duyet', label: 'Duyệt', short: 'Duyệt', y: 33, tone: 'ok', free: false, error: false }, { port: 'tu-choi', label: 'Từ chối câu dài', short: 'Từ chối', y: 63, tone: 'bad', free: true, error: false }]
   const html = await render({ summary: { lines: [{ icon: 'Aa', text: 'Tiêu đề *', muted: false }], more: 2 }, rows, h: 96 })
   assert.doesNotMatch(html, /Tiêu đề \*|mục nữa/)
-  assert.match(html, /aria-label="Thêm khối sau cổng Từ chối câu dài"/)
-  assert.doesNotMatch(html, /aria-label="Thêm khối sau cổng Duyệt"/)
+  assert.match(html, /aria-label="Thêm bước sau cổng Từ chối câu dài"/)
+  assert.doesNotMatch(html, /aria-label="Thêm bước sau cổng Duyệt"/)
   assert.match(html, /text-green[^>]*top:33px[^>]*>Duyệt</)
   assert.match(html, /top:63px[^>]*>Từ chối</)
   assert.match(html, /data-handleid="duyet"[^>]*title="Duyệt"|title="Duyệt"[^>]*data-handleid="duyet"/)
@@ -134,12 +134,12 @@ test('milestones are shaped and steps are rounded squares with a family tint', a
 test('an edge draws its route, dashes a back edge and keeps the insert button', async () => {
   const edge = (data: Record<string, unknown>) => renderSfc('features/canvas/components/FlowEdge.vue', { id: 'f1', sourceX: 0, sourceY: 0, targetX: 200, targetY: 100, sourcePosition: 'right', targetPosition: 'left', data })
   const html = await edge({ tone: 'ok', insert: true, route: { kind: 'bezier', path: 'M0 0L200 100', mid: { x: 100, y: 50 } } })
-  assert.match(html, /aria-label="Chèn khối vào đây"/)
+  assert.match(html, /aria-label="Chèn bước vào đây"/)
   assert.match(html, /d="M0 0L200 100"/)
   assert.match(html, /<foreignObject x="90" y="40"/)
   assert.doesNotMatch(html, /stroke-dasharray/)
   assert.match(await edge({ tone: 'ok', insert: false, word: 'Không', route: { kind: 'back', path: 'M0 0L0 50', mid: { x: 100, y: 50 } } }), /stroke-dasharray:6 4[\s\S]*>Không</)
-  assert.doesNotMatch(await edge({ label: '', insert: false }), /Chèn khối/)
+  assert.doesNotMatch(await edge({ label: '', insert: false }), /Chèn bước/)
 })
 
 test('an edge tags a label that differs from its port word, and only that', async () => {
@@ -173,10 +173,10 @@ test('no repeated subtitle for a default name; unconnected ends are dashed witho
 
 test('the insert picker offers the two ends only when asked, and labels its search', async () => {
   const on = await renderSfc('features/canvas/components/InsertPicker.vue', { at: { x: 0, y: 0 }, withEnd: true })
-  assert.match(on, /aria-label="Tìm khối"/)
+  assert.match(on, /aria-label="Tìm bước"/)
   assert.match(on, /Kết thúc: được duyệt[^]*Kết thúc: bị từ chối/)
-  assert.match(await renderSfc('features/canvas/components/InsertPicker.vue', { at: { x: 0, y: 0 }, withEnd: true, port: 'tu-choi' }), /Kết thúc: bị từ chối[^]*Kết thúc: được duyệt[^]*Rẽ nhánh/)
-  assert.match(on, /Rẽ nhánh/)
+  assert.match(await renderSfc('features/canvas/components/InsertPicker.vue', { at: { x: 0, y: 0 }, withEnd: true, port: 'tu-choi' }), /Kết thúc: bị từ chối[^]*Kết thúc: được duyệt[^]*Chia trường hợp/)
+  assert.match(on, /Chia trường hợp/)
   const off = await renderSfc('features/canvas/components/InsertPicker.vue', { at: { x: 0, y: 0 }, withEnd: false })
   assert.doesNotMatch(off, /Kết thúc/)
 })
@@ -186,9 +186,9 @@ test('the palette hides while away without writing the remembered choice', async
   (globalThis as unknown as { localStorage?: unknown }).localStorage = { getItem: () => null, setItem: (k: string, v: string) => writes.push([k, v]) }
   try {
     const html = await renderSfc('features/canvas/components/Palette.vue', { away: true })
-    assert.doesNotMatch(html, /Tìm khối|Thêm khối/)
+    assert.doesNotMatch(html, /Tìm bước|Thêm bước/)
     assert.deepEqual(writes, [])
-    assert.match(await renderSfc('features/canvas/components/Palette.vue', { away: false }), /Tìm khối/)
+    assert.match(await renderSfc('features/canvas/components/Palette.vue', { away: false }), /Tìm bước/)
   } finally { delete (globalThis as unknown as { localStorage?: unknown }).localStorage }
 })
 
@@ -206,7 +206,7 @@ test('the hover card shows the name, kind, rows, finding and footer, and flips i
 
 test('the hover card keeps +N outside the clipped chip box, however long the chips', async () => {
   const long = ['Định mức ngân sách còn lại (2 mục)', 'Hồ sơ cán bộ (3 mục)', 'Quyết định bổ nhiệm gần nhất', 'Bảng lương tháng trước']
-  const facts = { title: 'Luật', kind: 'Quy tắc tính', icon: 'rule', tile: 'data', badges: { errors: 0, warnings: 0, personal: false }, rows: [{ label: 'DÙNG', chips: long, more: 2 }], meta: '1 luật' }
+  const facts = { title: 'Luật', kind: 'Quy tắc', icon: 'rule', tile: 'data', badges: { errors: 0, warnings: 0, personal: false }, rows: [{ label: 'DÙNG', chips: long, more: 2 }], meta: '1 quy tắc' }
   const html = await renderSfc('features/canvas/components/BlockHoverCard.vue', { facts, at: { left: 8, top: 100, arrow: 20, up: true } })
   assert.match(html, /<span class="flex-none pl-0\.5 text-fog">\+2<\/span>/)
   assert.ok(html.indexOf('+2') > html.indexOf('overflow-hidden') && html.indexOf('</div>', html.indexOf('overflow-hidden')) < html.indexOf('+2'))

@@ -188,7 +188,7 @@ export function continuation(graph: CanvasGraph, ops: GraphOp[]) {
 
 export function chooseContinuation(graph: CanvasGraph, ops: GraphOp[], port: string): GraphOp[] {
   const plan = continuation(graph, ops)
-  if (!plan?.ports.includes(port)) throw new Error('Chọn nhánh đi tiếp trước khi chèn.')
+  if (!plan?.ports.includes(port)) throw new Error('Chọn trường hợp đi tiếp trước khi chèn.')
   return ops.map((op) => op.op === 'addEdge' && op.edge.id === plan.edge ? { ...op, edge: { ...op.edge, port } } : op)
 }
 

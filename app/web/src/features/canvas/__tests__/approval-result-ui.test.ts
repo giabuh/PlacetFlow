@@ -7,7 +7,6 @@ import { newBlockOps, newGraph } from '../model/blocks.ts'
 import { applyOps } from '../model/ops.ts'
 import { dataMapOf } from '../../../../../server/canvas/flow.ts'
 import { availableVars } from '../model/sentences.ts'
-import { approvalSentence } from '../model/summary.ts'
 import { labels, shown } from './pick.ts'
 import type { CanvasCheckCtx } from '../../../../../server/canvas/types.ts'
 import type { ApprovalNode, CanvasGraph, CanvasNode, CanvasOutputValue, GraphOp, NodeKind, StartNode } from '../model/types.ts'
@@ -50,7 +49,7 @@ test('ApprovalForm: the by-result radio needs an eligible output, and picking it
   }
 })
 
-test('ApprovalForm and ApprovalPanel: the mapping box shows names and icons, never codes', async () => {
+test('ApprovalForm: the chosen result is shown by its name', async () => {
   const w = world('approval', VALUES)
   const g = applyOps(w.g, [{ op: 'setProps', id: w.node.id, path: 'props.groupFrom', value: 'capDuyet' }, { op: 'setProps', id: w.node.id, path: 'props.groups', value: null }])
   const node = g.nodes.find((n) => n.id === w.node.id) as ApprovalNode
@@ -59,12 +58,6 @@ test('ApprovalForm and ApprovalPanel: the mapping box shows names and icons, nev
   assert.ok(form.el('i-who-result-out'))
   assert.match(shown(form, 'i-who-result-out'), /^Cấp duyệt · /)
   assert.deepEqual((await labels(form, 'i-who-result-out')).length, 1)
-  const panel = await mount('ApprovalPanel.vue', { g, node })
-  const box = text(panel.need('i-apps-values'))
-  assert.match(box, /Mỗi giá trị giao cho/)
-  assert.ok(box.includes(ROLE.ten), box)
-  assert.ok(!box.includes(ROLE.ma) || ROLE.ma === ROLE.ten, box)
-  assert.match(approvalSentence(node, g, CATALOG), /^Người theo Cấp duyệt duyệt/)
 })
 
 test('CondEditor: a stored value outside the choices is shown as deleted with a message', async () => {

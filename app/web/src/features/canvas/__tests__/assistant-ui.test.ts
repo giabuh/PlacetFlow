@@ -22,7 +22,7 @@ test('STEP_FREE covers the step-bound codes, none says "bước <n>", the rest f
     assert.ok(canvasNoteText({ code, params: PARAMS }), code)
     assert.doesNotMatch(canvasNoteText({ code, params: PARAMS }), /bước \d/, code)
   }
-  assert.equal(canvasNoteText({ code: 'part_failed', params: PARAMS }), 'Trợ lý chưa gợi ý được phần này. Hãy tự vẽ phần Nguồn dữ liệu và luật.')
+  assert.equal(canvasNoteText({ code: 'part_failed', params: PARAMS }), 'Trợ lý chưa gợi ý được phần này. Hãy tự vẽ phần Nguồn dữ liệu và quy tắc.')
   assert.match(canvasNoteText({ code: 'source_repeated', params: PARAMS }), /ở khối Tra dữ liệu\.$/)
   for (const code of NOTE_TEXT_CODES) assert.doesNotMatch(canvasNoteText({ code, params: PARAMS }), /bước \d/, code)
   assert.equal(canvasNoteText({ code: 'part_failed', params: { steps: [1] } }), 'Trợ lý chưa gợi ý được phần này. Hãy tự vẽ phần này.')
@@ -66,7 +66,7 @@ test('the card glows only while a part runs, tells its phase, and keeps the part
   assert.equal(glows(), false)
   assert.deepEqual(phases, ['idle', 'working', 'result'])
   assert.ok(!page.el('c-assistant-text'), 'no flash of the description form while the parent places the draft')
-  assert.match(page.text, /Cấp duyệt, rẽ nhánh và tiêu chí AI: Xong/)
+  assert.match(page.text, /Cấp duyệt, chia trường hợp và tiêu chí AI: Xong/)
 })
 
 test('hasContent asks first: nothing is sent before the confirm, then Vẽ runs it', async () => {
@@ -127,7 +127,7 @@ test('Dừng stops a running call and offers the retry', async () => {
 test('AssistantNotes lists the step-free texts and Đã đọc emits read', async () => {
   let read = 0
   const page = await mountSfc('features/canvas/components/AssistantNotes.vue', { spec: null, notes: [{ node: null, code: 'source_repeated', params: { label: 'x' } }], onRead: () => { read++ } })
-  for (const text of ['Trợ lý ghi chú', 'Trợ lý đã vẽ bản nháp. Hãy xem lại từng khối, chạy thử rồi mới triển khai.', 'ở khối Tra dữ liệu']) assert.ok(page.text.includes(text), text)
+  for (const text of ['Trợ lý ghi chú', 'Trợ lý đã vẽ bản nháp. Hãy xem lại từng bước, chạy thử rồi mới đưa vào sử dụng.', 'ở khối Tra dữ liệu']) assert.ok(page.text.includes(text), text)
   assert.ok(!page.text.includes('Dùng AI ngoài'))
   await page.click('c-notes-read')
   assert.equal(read, 1)

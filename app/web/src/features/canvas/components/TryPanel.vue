@@ -352,7 +352,7 @@ async function readReal(name: string) {
         <ul v-if="findings.length" class="list-disc pl-5"><li v-for="(m, i) in findings" :key="i">{{ m }}</li></ul>
       </UiAlert>
       <section v-if="coverage" id="try-coverage" aria-live="polite" class="flex max-h-40 flex-col gap-2 overflow-auto rounded-card border p-3 text-small" :class="coverage.gaps.length ? 'border-red-tint bg-red-tint' : 'border-green-tint bg-green-tint'">
-        <p class="font-semibold">{{ `Đã đi qua ${coverage.covered}/${coverage.total} đường nối · ${coverage.gaps.length} nhánh chưa đi qua` }}</p>
+        <p class="font-semibold">{{ `Đã đi qua ${coverage.covered}/${coverage.total} đường nối · ${coverage.gaps.length} đường chưa đi qua` }}</p>
         <ul v-if="coverage.gaps.length" class="flex flex-col gap-1">
           <li v-for="(g, i) in coverage.gaps" :key="g.edge">
             <UiButton :id="`try-gap-${i}`" variant="quiet" @click="emit('focus-edge', g.edge)">{{ g.text }}<template v-if="g.reason"> · {{ g.reason }}</template></UiButton>
@@ -448,8 +448,8 @@ async function readReal(name: string) {
           <input :id="`try-timeout-${n.id}`" type="checkbox" :checked="state.timeouts.includes(n.id)" @change="state.timeouts = toggle(state.timeouts, n.id, ($event.target as HTMLInputElement).checked)" />
           {{ `Giả lập hết giờ: ${n.name}` }}
         </label>
-        <UiField v-for="n in inputs.plugins" :id="`try-plugin-${n.id}`" :key="n.id" :label="`Nhánh ra của ${n.name}`" hint="Chạy thử không gọi plugin thật: chọn nhánh bạn muốn thử.">
-          <UiSelect :id="`try-plugin-${n.id}`" :options="[{ value: '', label: 'Theo kết quả mẫu của plugin' }, ...n.ports]" :model-value="state.pluginPorts?.[n.id] ?? ''" @update:model-value="setPort(n.id, $event)" />
+        <UiField v-for="n in inputs.plugins" :id="`try-plugin-${n.id}`" :key="n.id" :label="`Kết quả của ${n.name}`" hint="Chạy thử không gọi tiện ích thật: chọn trường hợp bạn muốn thử.">
+          <UiSelect :id="`try-plugin-${n.id}`" :options="[{ value: '', label: 'Theo kết quả mẫu của tiện ích' }, ...n.ports]" :model-value="state.pluginPorts?.[n.id] ?? ''" @update:model-value="setPort(n.id, $event)" />
         </UiField>
         <label v-if="inputs.hasIssue" class="flex items-center gap-2 text-body">
           <input id="try-issue" type="checkbox" :checked="state.issueFails" @change="state.issueFails = ($event.target as HTMLInputElement).checked" />

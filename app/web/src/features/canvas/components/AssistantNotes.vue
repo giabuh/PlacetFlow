@@ -12,12 +12,12 @@ const emit = defineEmits(['read'])
 </script>
 
 <template>
-  <section class="flex flex-col gap-2 rounded-card border border-violet bg-paper-soft p-3 text-body" aria-label="Trợ lý ghi chú">
+  <section class="flex flex-col gap-2 rounded-card border border-violet bg-canvas p-3 text-body" aria-label="Trợ lý ghi chú">
     <div class="flex flex-wrap items-center gap-2">
       <h3 class="font-semibold text-violet">Trợ lý ghi chú</h3>
       <NhanAiNgoai v-if="aiNgoai" />
     </div>
-    <p class="font-medium">Trợ lý đã vẽ bản nháp. Hãy xem lại từng khối, chạy thử rồi mới triển khai.</p>
+    <p class="font-medium">Trợ lý đã vẽ bản nháp. Hãy xem lại từng bước, chạy thử rồi mới đưa vào sử dụng.</p>
     <ul v-if="notes.length" class="flex list-disc flex-col gap-1 pl-5">
       <li v-for="(note, i) in notes" :key="i">{{ canvasNoteText(note) }}</li>
     </ul>

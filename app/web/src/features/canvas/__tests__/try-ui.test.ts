@@ -116,7 +116,7 @@ test('Chạy hết sends one batch without own record or keys, then marks what w
   const walked = new Set(auto.flatMap((s) => s.expected.edges))
   const gaps = graph.edges.filter((e) => !walked.has(e.id)).map((e) => e.id)
   assert.ok(gaps.length > 0, 'the fixture has an edge no scenario walks')
-  assert.ok(page.text.includes(`Đã đi qua ${graph.edges.length - gaps.length}/${graph.edges.length} đường nối · ${gaps.length} nhánh chưa đi qua`))
+  assert.ok(page.text.includes(`Đã đi qua ${graph.edges.length - gaps.length}/${graph.edges.length} đường nối · ${gaps.length} đường chưa đi qua`))
   assert.ok(page.text.includes('chỉ xảy ra khi dữ liệu thay đổi giữa hai lần tra — chạy thử không giả lập được'))
   assert.deepEqual(events.filter((e): e is ['coverage', TryCoverageEvent | null] => e[0] === 'coverage').at(-1)![1]!.uncovered, gaps)
   await page.click('try-gap-0')

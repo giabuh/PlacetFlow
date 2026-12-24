@@ -7,7 +7,9 @@ import { portsOf } from './contract.ts'
 import { PORT_LABEL, titleOf } from './blocks.ts'
 import { bodySize, layoutBox, LABEL_H, CHAR_W, COPY_D, COPY_GAP, FRAME_HEAD, FRAME_PAD, FRAME_GAP } from './geometry.ts'
 import { groupsOf, foldGroups } from './groups.ts'
-import type { CanvasEdge, CanvasGraph, CanvasGroup, CanvasNode, CanvasNote, CanvasPoint, FoldedCanvasGraph, Rect } from './types.ts'
+import { labelOf, STALE, valueNamer } from './labels.ts'
+import { words } from '../../../core/terms.ts'
+import type { CanvasBranchRow, CanvasEdge, CanvasGraph, CanvasGroup, CanvasNode, CanvasNote, CanvasPoint, FoldedCanvasGraph, Rect } from './types.ts'
 
 type ClusterLayout = {
   w: number
@@ -87,8 +89,21 @@ export function mainPath(graph: FoldedCanvasGraph, back = backEdges(graph), out 
 }
 
 // Port labels without a catalog: a branch reads its edge's word when set, as flow-view.ts does. `edges` are the node's out edges.
-export function labelsOf(node: CanvasNode, edges: CanvasEdge[]): Record<string, string> {
+// A case is written as its condition where the graph alone can name it: "Số ngày nghỉ > 3", or just the choice.
+const SIGN: Record<string, string> = { '==': '=', '!=': '≠', '>': '>', '<': '<', '>=': '≥', '<=': '≤' }
+const CASE_MAX = 24
+function caseWord(row: CanvasBranchRow, graph: FoldedCanvasGraph): string | null {
+  const c = row.when?.[0]
+  if (!c || c.value === undefined || c.value === '' || graph.lookups.some((l) => c.var.startsWith(`${l.name}_`))) return null
+  const label = labelOf(graph, { sources: {}, words }, c.var)
+  if (label === STALE) return null
+  const value = typeof c.value === 'string' ? valueNamer(graph, { roles: null })(c.var, c.value) : c.value
+  const text = (typeof value === 'boolean' ? `${label}: ${(c.op === '==') === value ? 'đúng' : 'sai'}` : typeof value === 'string' && c.op === '==' ? value : `${label} ${SIGN[c.op]} ${value.toLocaleString('vi-VN')}`) + (row.when.length > 1 ? ' và…' : '')
+  return text.length > CASE_MAX ? `${text.slice(0, CASE_MAX - 1)}…` : text
+}
+export function labelsOf(node: CanvasNode, edges: CanvasEdge[], graph: FoldedCanvasGraph): Record<string, string> {
   const labels = PORT_LABEL(node)
+  if (node.kind === 'branch') for (const r of node.props.rows) labels[r.id] = caseWord(r, graph) ?? labels[r.id]!
   if (node.kind === 'branch') for (const e of edges) if (e.label && e.port in labels) labels[e.port] = e.label
   return labels
 }
@@ -109,7 +124,7 @@ function copyRoom(graph: FoldedCanvasGraph, ends = splitEnds(graph)): Record<str
 function clusterOf(graph: CanvasGraph, group: CanvasGroup, extraW = 0): ClusterLayout {
   const out = outEdges(graph)
   const members = group.nodes.map((id) => graph.nodes.find((n) => n.id === id)!)
-  const boxes = members.map((m, i) => layoutBox(m, labelsOf(m, out[m.id]), i === members.length - 1 ? extraW : 0))
+  const boxes = members.map((m, i) => layoutBox(m, labelsOf(m, out[m.id], graph), i === members.length - 1 ? extraW : 0))
   const bh = Math.max(...members.map((m) => bodySize(m).h))
   const at: Record<string, CanvasPoint> = {}
   let x = FRAME_PAD
@@ -122,7 +137,7 @@ export function frameOf(graph: CanvasGraph, group: CanvasGroup): Rect {
   const out = outEdges(graph)
   const extraW = copyRoom(graph)
   const boxes = group.nodes.map((id) => graph.nodes.find((n) => n.id === id)).filter(Boolean as unknown as (x: CanvasNode | undefined) => x is CanvasNode)
-    .map((m) => ({ ...m.position, ...layoutBox(m, labelsOf(m, out[m.id]), extraW[m.id] ?? 0) }))
+    .map((m) => ({ ...m.position, ...layoutBox(m, labelsOf(m, out[m.id], graph), extraW[m.id] ?? 0) }))
   const x = Math.min(...boxes.map((b) => b.x)) - FRAME_PAD
   const y = Math.min(...boxes.map((b) => b.y)) - FRAME_HEAD
   return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) + FRAME_PAD - x, h: Math.max(...boxes.map((b) => b.y + b.h)) + FRAME_PAD - y }
@@ -174,7 +189,7 @@ export function autoLayout(source: CanvasGraph): Record<string, CanvasPoint> {
       g.setNode(n.id, { width: c.w, height: info[n.id].h })
       continue
     }
-    const box = layoutBox(n, labelsOf(n, out[n.id]), extraW[n.id] ?? 0)
+    const box = layoutBox(n, labelsOf(n, out[n.id], graph), extraW[n.id] ?? 0)
     info[n.id] = { a, bh: bodySize(n).h, h: box.h + a } as LayoutInfo
     g.setNode(n.id, { width: box.w, height: info[n.id].h })
   }

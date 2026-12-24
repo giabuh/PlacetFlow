@@ -307,6 +307,8 @@ export function flowFindings(graph: CanvasGraph, ctx?: CanvasCheckCtx): CanvasFi
     }
   }
 
+  // A process that looks nothing up and checks nothing holds nothing a sender's correction could make out of date.
+  const checked = g.nodes.some((n) => n.kind === 'lookup' || n.kind === 'rule' || n.kind === 'screening')
   const transfer = freshness(g)
   const fresh = solve(g, transfer)
   const revises = g.nodes.filter((n) => n.kind === 'revise' && fresh.has(n.id)).map((n) => n.id)
@@ -315,16 +317,16 @@ export function flowFindings(graph: CanvasGraph, ctx?: CanvasCheckCtx): CanvasFi
     const IN = fresh.get(n.id)
     if (!IN) continue
     const isIssue = ISSUE.has(n.kind)
-    if ((APPROVALS.has(n.kind) || isIssue) && !IN.has(F)) {
+    if (checked && (APPROVALS.has(n.kind) || isIssue) && !IN.has(F)) {
       // A screening reached with a stale rule leaves no screening-free path, so fall back to any stale edges.
       const path = witness(g, revises, n.id, (e) => byId.get(e.source)?.kind !== 'screening')
         ?? witness(g, revises, n.id, staleEdge)
-      report('error', 'stale-screening', n, `Sau bước "${kindTitle(lc, 'revise')}", "${nameOf(n)}" cần được sàng lọc lại: tra dữ liệu, kiểm tra luật rồi sàng lọc`,
+      report('error', 'stale-screening', n, `Sau bước "${kindTitle(lc, 'revise')}", "${nameOf(n)}" cần được sàng lọc lại: tra dữ liệu, kiểm tra quy tắc rồi sàng lọc`,
         path ? { path } : {})
     }
     if (isIssue && !IN.has(L)) report('error', 'issue-stale-note', n, `Bước duyệt cuối cùng trước "${nameOf(n)}" phải có ô "Ghi lý do khi duyệt ngoại lệ"`)
     if (isIssue && ((g.lookups.length && !IN.has(LK)) || (reasons && !IN.has(RK)))) {
-      report('warning', 'no-recheck', n, `Chưa tra lại dữ liệu và kiểm tra lại luật giữa bước duyệt cuối cùng và "${nameOf(n)}"`)
+      report('warning', 'no-recheck', n, `Chưa tra lại dữ liệu và kiểm tra lại quy tắc giữa bước duyệt cuối cùng và "${nameOf(n)}"`)
     }
     const from = (APPROVALS.has(n.kind) || n.kind === 'staff') && typeof (n as ApprovalNode | ApprovalTaskNode | StaffNode).props.groupFrom === 'string' ? columnLookup(g, (n as ApprovalNode | ApprovalTaskNode | StaffNode).props.groupFrom!, sources) : null
     if (from && !IN.has(G(from.name))) {

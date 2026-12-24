@@ -18,6 +18,7 @@ const SKIP_DIRS = new Set([
   'dist',
   '.git',
   '.wrangler',
+  '.scratch', // work folders outside the repository
 ])
 
 const SKIP_PREFIXES = [

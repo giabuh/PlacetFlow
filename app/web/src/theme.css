@@ -452,6 +452,9 @@ body:has([data-action-bar]) .bottom-nav { display: none; }
 .vue-flow .blk-dim,
 .vue-flow.blk-focus .vue-flow__edge-default { transition: opacity 150ms ease-out; }
 .vue-flow .blk-dim { opacity: 0.3; }
+/* The block a line being drawn would end on. */
+.vue-flow .blk-link-ok .blk-body { border-color: var(--color-blue); box-shadow: 0 0 0 4px var(--color-blue-tint); }
+.vue-flow .blk-link-no .blk-body { border-color: var(--color-red); box-shadow: 0 0 0 4px var(--color-red-tint); }
 .vue-flow.blk-focus .vue-flow__edge-default { opacity: 0.3; }
 .vue-flow .blk-flow-dash {
   fill: none;

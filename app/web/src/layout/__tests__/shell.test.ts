@@ -136,3 +136,17 @@ test('AppShell applies expanded margin by default and collapsed margin when stor
     globalThis.localStorage = prev
   }
 })
+
+test('on a full-bleed page the menu stands as the icon rail; opening it there is not kept', async (t) => {
+  const before = { matchMedia: globalThis.matchMedia, localStorage: globalThis.localStorage }
+  t.after(() => { Object.assign(globalThis, before) })
+  const stored: string[] = []
+  Object.assign(globalThis, { matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }), localStorage: { getItem: () => null, setItem: (k: string) => { stored.push(k) }, removeItem() {} } })
+  const page = await mountSfc('layout/AppShell.vue', { spec: null, ...props, bleed: true })
+  const wide = () => !!page.find((p) => String(p.class ?? '').includes('md:ml-60'))
+  assert.equal(wide(), false)
+  ;(page.find((p) => p['aria-controls'] === 'sidebar' && p['aria-keyshortcuts'])!.props.onClick as () => void)()
+  await page.settle()
+  assert.equal(wide(), true)
+  assert.deepEqual(stored, [])
+})

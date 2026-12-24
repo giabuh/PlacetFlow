@@ -159,7 +159,7 @@ const graph = { process: { key: 'tam-ung', name: 'Đề nghị tạm ứng', des
 
 test('mo_ta_quy_trinh describes a deployed process as an outline, never the graph or plugin config', async () => {
   const r = await run('mo_ta_quy_trinh', { key: 'tam-ung' }, { 'GET /api/admin/canvas/process/tam-ung': { graph, version: 3, running: 2 } })
-  for (const s of ['«Đề nghị tạm ứng»', 'phiên bản 3, đang chạy 2', 'nha_cung_cap', '1. «Gửi đề nghị» · bắt đầu · 2 trường · sau đó: «Xếp cấp»', 'bảng luật: «Cấp duyệt theo số tiền»',
+  for (const s of ['«Đề nghị tạm ứng»', 'phiên bản 3, đang chạy 2', 'nha_cung_cap', '1. «Gửi đề nghị» · bắt đầu · 2 trường · sau đó: «Xếp cấp»', 'bảng quy tắc: «Cấp duyệt theo số tiền»',
     'người duyệt: truong-mkt', 'có hẹn giờ', 'duyet → «Xong»', 'tiện ích mail']) assert.ok(r.text.includes(s), s)
   assert.ok(!r.text.includes('SECRET-123') && !r.text.includes('"nodes"'))
   assert.ok(r.text.indexOf('«Gửi đề nghị»') < r.text.indexOf('«Xếp cấp»') && r.text.indexOf('«Xếp cấp»') < r.text.indexOf('«Trưởng phòng duyệt»'))

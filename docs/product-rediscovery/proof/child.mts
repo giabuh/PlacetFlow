@@ -24,6 +24,8 @@ try {
   await admin.getByRole('button',{name:'Về khung vẽ',exact:true}).click()
   const block = (id:string) => admin.locator('.vue-flow__node[data-id="'+id+'"]')
   await block('payment').click()
+  // The settings of the first block take a part of the board: the second one is brought back into view.
+  await admin.getByRole('button',{name:'Vừa khung nhìn',exact:true}).click()
   await block('placement').click({modifiers:['Control']})
   await admin.locator('#sel-group').click()
   await admin.locator('#gp-reuse').click()

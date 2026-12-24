@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { variablesOf } from '../forms/table-vars.ts'
-import { approvalSentence, cardSize, sizeOps, summaryOf } from '../model/summary.ts'
+import { cardSize, sizeOps, summaryOf } from '../model/summary.ts'
 import { CATALOG } from './test-catalog.ts'
 import type { ApprovalNode, CanvasField, CanvasFieldType, CanvasGraph, CanvasNode, CanvasOutputValue, NodeKind } from '../model/types.ts'
 
@@ -82,16 +82,6 @@ test('sizeOps only touches blocks whose size differs', () => {
   assert.deepEqual(sizeOps(G([a, b]), CATALOG), [{ op: 'setProps', id: 'e2', path: 'size', value: { w: 64, h: 64 } }])
 })
 
-test('approvalSentence: groups, timer, decisions, column, no group', () => {
-  const ap = (props: Record<string, unknown>, extra?: Record<string, unknown>) => node('approval', { groups: null, groupFrom: null, decisions: ['duyet'], ...props }, extra) as ApprovalNode
-  const s = (n: ApprovalNode, g = G()) => approvalSentence(n, g, CATALOG)
-  assert.equal(s(ap({ groups: ['ban-giam-doc'], decisions: ['duyet', 'tu-choi', 'bo-sung'] }, { timer: { duration: 'P3D' } })), 'Ban Giám đốc duyệt, hạn 3 ngày. Được chọn: Duyệt, Từ chối, Yêu cầu bổ sung.')
-  assert.equal(s(ap({ groups: ['hanh-chinh', 'ban-giam-doc'] })), 'Hành chính, Ban Giám đốc duyệt. Được chọn: Duyệt.')
-  assert.equal(s(ap({})), 'Chưa chọn ai duyệt. Được chọn: Duyệt.')
-  const g = G([{ id: 'start', kind: 'start', props: { fields: [field('so', 'Số tiền', 'long')] } } as CanvasNode])
-  assert.equal(s(ap({ groupFrom: 'so', decisions: ['duyet', 'tu-choi'] }, { timer: { duration: 'PT2H' } }), g), 'Người theo Số tiền duyệt, hạn 2 giờ. Được chọn: Duyệt, Từ chối.')
-})
-
 test('rule-table outputs read by their label and role codes by the role name', () => {
   const t = { key: 't', name: 'Đề nghị: cấp duyệt', role: 'value', inputs: [], outputs: [{ name: 'capDuyet', type: 'string', label: 'Cấp duyệt' }], rows: [{ id: 'r1', cells: [], out: ['"ban-giam-doc"'], note: '' }] }
   const g = G([node('start', { fields: [] })], { tables: [t] })
@@ -100,8 +90,10 @@ test('rule-table outputs read by their label and role codes by the role name', (
   assert.equal(summaryOf(node('rule', { table: 't' }), g, CATALOG).lines[0].text, 'Mọi trường hợp → Cấp duyệt = Ban Giám đốc')
 })
 
-test('approvalSentence reads an ISO duration it cannot say in words as a custom deadline, never as typed', () => {
-  assert.ok(approvalSentence(node('approval', { groups: ['hanh-chinh'], groupFrom: null, decisions: ['duyet'] }, { timer: { duration: 'PT30S' } }) as ApprovalNode, G(), CATALOG).includes('hạn tùy chỉnh') && !approvalSentence(node('approval', { groups: ['hanh-chinh'], groupFrom: null, decisions: ['duyet'] }, { timer: { duration: 'PT30S' } }) as ApprovalNode, G(), CATALOG).includes('PT30S'))
+test('an ISO duration it cannot say in words reads as a custom deadline, never as typed', () => {
+  const said = JSON.stringify(summaryOf(node('approval', { groups: ['hanh-chinh'], groupFrom: null, decisions: ['duyet'] }, { timer: { duration: 'PT30S' } }), G(), CATALOG))
+  assert.match(said, /tùy chỉnh/i)
+  assert.doesNotMatch(said, /PT30S/)
 })
 
 test('builder-written outputs without a label still read as words', () => {

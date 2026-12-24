@@ -11,7 +11,7 @@ const ownFiles = () => [...canvas.flatMap((dir) => readdirSync(dir).filter((f) =
 test('the canvas and its neighbours have no school wording and never say Trường', () => {
   for (const file of ownFiles()) {
     const text = readFileSync(file, 'utf8')
-    assert.doesNotMatch(text, /(?<!\p{L})trường(?!\p{L})/iu, `${file}: say "mục"`)
+    assert.doesNotMatch(text, /(?<!\p{L})trường(?! hợp)(?!\p{L})/iu, `${file}: say "mục"`)
     for (const word of words) assert.doesNotMatch(text, new RegExp(`(?<!\\p{L})${word}(?!\\p{L})`, 'iu'), `${file}: ${word}`)
   }
 })

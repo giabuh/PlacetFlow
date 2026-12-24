@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- A collapsed group on the board (spec 2026-11-11 nhom-khoi §1.3): one block-sized card with the group's icon (a turning arrow for an automatic one), its name,
-     "N luật" or "N khối" under it, a chip, and a chevron that opens it. Its input is the first member's, its ports the last member's. -->
+     "N quy tắc" or "N khối" under it, a chip, and a chevron that opens it. Its input is the first member's, its ports the last member's. -->
 <script setup lang="ts">
 import { computed, inject, type PropType } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
@@ -52,7 +52,7 @@ const edge = () => (props.data.errors ? 'border-red' : props.selected ? 'border-
         :class="row.error ? 'text-red-deep' : TONE[row.tone] ?? TONE.neutral" :style="{ top: `${row.y}px` }">{{ row.short }}</span>
       <template v-if="row.free">
         <span class="blk-stub absolute h-0 w-6 border-t border-dashed border-silver" :style="{ top: `${row.y}px` }" />
-        <button type="button" :aria-label="row.label ? `Thêm khối sau cổng ${row.label}` : 'Thêm khối tiếp theo'" data-insert-trigger
+        <button type="button" :aria-label="row.label ? `Thêm bước sau cổng ${row.label}` : 'Thêm bước tiếp theo'" data-insert-trigger
           class="blk-add nodrag nopan absolute grid size-5 -translate-y-1/2 cursor-pointer place-items-center rounded-md border border-silver bg-canvas text-title leading-none text-steel hover:border-blue hover:text-blue"
           :style="{ top: `${row.y}px` }" @click.stop="board?.insertPort(id, row.port, $event.currentTarget)"><UiIcon name="plus" class="size-3.5" /></button>
       </template>

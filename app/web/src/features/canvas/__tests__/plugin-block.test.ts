@@ -26,11 +26,11 @@ const dropped = () => {
 }
 
 test('palette: Plugin group only with plugins', () => {
-  assert.equal(PALETTE(words, []).some((g) => g.group === 'Plugin'), false)
+  assert.equal(PALETTE(words, []).some((g) => g.group === 'Tiện ích mở rộng'), false)
   const last = PALETTE(words, [mst]).at(-1)
-  assert.equal(PALETTE(words, [mst]).findIndex((g) => g.group === 'Plugin'), PALETTE(words, [mst]).findIndex((g) => g.group === 'Hệ thống') + 1)
+  assert.equal(PALETTE(words, [mst]).findIndex((g) => g.group === 'Tiện ích mở rộng'), PALETTE(words, [mst]).findIndex((g) => g.group === 'Hệ thống') + 1)
   assert.ok(last)
-  const g = PALETTE(words, [mst]).find((x) => x.group === 'Plugin')!
+  const g = PALETTE(words, [mst]).find((x) => x.group === 'Tiện ích mở rộng')!
   assert.deepEqual(g.blocks, [{ kind: 'plugin', plugin: 'mst-check', title: mst.title, desc: mst.description, tag: 'mst-check@1.2.0' }])
 })
 
@@ -40,7 +40,7 @@ test('a dropped plugin block passes the shape gate and carries the manifest port
   const n = graph.nodes.find((x) => x.id === id) as PluginNode
   assert.deepEqual([n.props.plugin, n.props.major, n.name], ['mst-check', 1, mst.title])
   assert.deepEqual(portsOf(n), ['ok', 'bad'])
-  assert.equal(titleOf('plugin'), 'Plugin')
+  assert.equal(titleOf('plugin'), 'Tiện ích mở rộng')
 })
 
 test('explicit extra builds the same block', () => {
@@ -81,7 +81,7 @@ test('summary without the manifest still renders, with a Vietnamese prompt', () 
   const { id, graph } = dropped()
   const n = graph.nodes.find((x) => x.id === id) as PluginNode
   const lines = summaryOf(n, graph, { ...catalog, plugins: [] }).lines
-  assert.deepEqual(lines.map((l) => l.text), ['mst-check@1', 'Plugin chưa cài hoặc đang tắt'])
+  assert.deepEqual(lines.map((l) => l.text), ['mst-check@1', 'Tiện ích chưa cài hoặc đang tắt'])
 })
 
 test('every plugin-* code has a Vietnamese guide', () => {
@@ -108,7 +108,7 @@ test('two actions from one plugin have distinct tokens, settings and output port
   const { readFileSync } = await import('node:fs')
   const manifest = JSON.parse(readFileSync(new URL('../../../../../server/plugins/__tests__/fixtures/training-tools.json', import.meta.url), 'utf8'))
   const plugins = catalogOperations(manifest)
-  const items = PALETTE(words, plugins).find((g) => g.group === 'Plugin')!.blocks
+  const items = PALETTE(words, plugins).find((g) => g.group === 'Tiện ích mở rộng')!.blocks
   assert.deepEqual(items.map((item) => item.plugin), ['training-tools:estimate', 'training-tools:checkCode'])
   let graph = newGraph({ managers: [] })
   for (const [index, item] of items.entries()) {

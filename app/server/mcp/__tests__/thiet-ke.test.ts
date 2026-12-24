@@ -135,9 +135,9 @@ test('chay_thu_quy_trinh prints a case with missing input as that case\'s error'
 })
 
 test('chay_thu_quy_trinh prints where a case stopped', async () => {
-  const c = ctx(route({ 'POST /api/admin/canvas/try-batch': { results: [{ path: [], reasons: [], outcome: 'stopped', stoppedAt: { node: 'duyet_1', message: 'Không có nhánh nào khớp' } }] } }))
+  const c = ctx(route({ 'POST /api/admin/canvas/try-batch': { results: [{ path: [], reasons: [], outcome: 'stopped', stoppedAt: { node: 'duyet_1', message: 'Không có trường hợp nào khớp' } }] } }))
   const r = await by.chay_thu_quy_trinh.run({ nhap: ID, ca: [{ giaTri: values }] }, c)
-  assert.ok(r.text.includes('Không có nhánh nào khớp') && r.text.includes('Trưởng phòng duyệt'))
+  assert.ok(r.text.includes('Không có trường hợp nào khớp') && r.text.includes('Trưởng phòng duyệt'))
 })
 
 test('chay_thu_quy_trinh on a draft with errors returns the findings', async () => {

@@ -217,7 +217,7 @@ function typedValues(g: CanvasGraph): { variable: string; value: string; where: 
   const add = (variable: string, value: unknown, where: string) => { if (typeof value === 'string' && value && !/^(decision$|aiVerdict$|pl_)/.test(variable)) out.push({ variable, value, where }) }
   for (const n of g.nodes) {
     for (const f of fieldsOf(n)) for (const v of f.values ?? []) add(f.id, v.id, 'Lựa chọn ' + said(v.name) + ' của mục ' + said(f.name))
-    if (n.kind === 'branch') for (const r of n.props.rows) for (const c of r.when) add(c.var, c.value, 'Rẽ nhánh ' + said(n.name))
+    if (n.kind === 'branch') for (const r of n.props.rows) for (const c of r.when) add(c.var, c.value, 'Bước ' + said(n.name))
     if (n.kind === 'write') for (const f of n.props.fields) add('', f.value, 'Bước ' + said(n.name) + ', cột ' + said(f.column))
   }
   for (const t of g.tables) {

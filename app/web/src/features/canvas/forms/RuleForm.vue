@@ -68,5 +68,5 @@ function kind(role: 'reasons' | 'value') {
     </RuleSentences>
     <RuleOverview clickable :table="table" :label-of="labelOf" :name-of="valueOf" @pick="sentences?.focusRule($event)" />
   </div>
-  <p v-else class="text-body text-fog">Bảng luật của khối này không còn.</p>
+  <p v-else class="text-body text-fog">Bảng quy tắc của khối này không còn.</p>
 </template>

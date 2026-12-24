@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: Apache-2.0
+// "Các bước": a process built and edited as cards, driven through the real StepsView with the ops applied as the editor applies them.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mountSfc, type MountedPage } from '../../../../dev/mount-sfc.mts'
+import { CATALOG } from './test-catalog.ts'
+import { applyOps, connectOps } from '../model/ops.ts'
+import { starterGraph } from '../model/step-ops.ts'
+import { pick } from './pick.ts'
+import type { ApprovalNode, BranchNode, CanvasFinding, CanvasGraph, GraphOp, StartNode } from '../model/types.ts'
+
+const FIELDS = [{ id: 'title', name: 'Tiêu đề', type: 'string', required: true }, { id: 'soNgay', name: 'Số ngày nghỉ', type: 'long', required: true }]
+const withFields = () => applyOps(starterGraph({ managers: ['hanh-chinh'] }), [{ op: 'setProps', id: 'start', path: 'props.fields', value: FIELDS }])
+const node = <T>(g: CanvasGraph, id: string) => g.nodes.find((n) => n.id === id) as unknown as T
+const to = (g: CanvasGraph, source: string, port: string) => g.edges.find((e) => e.source === source && e.port === port)?.target
+
+// The page as Canvas.vue holds it: what it emits becomes its next props.
+async function build(g: CanvasGraph, extra: Record<string, unknown> = {}) {
+  const at = { g, opened: null as string | null, picked: [] as unknown[], drawn: [] as string[], fixed: [] as unknown[] }
+  let page!: MountedPage
+  const props = () => ({ graph: at.g, opened: at.opened, catalog: CATALOG, findings: [], ...extra })
+  const again = () => page.give(props())
+  page = await mountSfc('features/canvas/components/StepsView.vue', { spec: null, ...props(),
+    onOps: (ops: GraphOp[]) => { at.g = applyOps(at.g, ops); void again() }, onSelect: (id: string | null) => { at.opened = id; void again() },
+    onPick: (f: unknown) => at.picked.push(f), onFix: (o: unknown) => at.fixed.push(o), onDrawing: (id: string) => at.drawn.push(id) })
+  return { page, at }
+}
+const add = async (page: MountedPage, id: string, kind: string) => {
+  await page.click(id)
+  ;(page.find((p) => p['data-add'] === kind)!.props.onClick as () => void)()
+  await page.settle()
+}
+
+test('a new process reads as two cards and a result, and every other step is added between them, already joined', async () => {
+  const { page, at } = await build(withFields())
+  assert.match(page.text, /Mọi người gửi được\./)
+  assert.match(page.text, /Nếu từ chối: kết thúc, bị từ chối/)
+  assert.match(page.text, /Kết thúc, được duyệt/)
+  await add(page, 'add-approval1-duyet', 'branch')
+  const branch = at.g.nodes.find((n) => n.kind === 'branch')!.id
+  assert.equal(at.opened, branch, 'the new step is open')
+  assert.equal(to(at.g, 'approval1', 'duyet'), branch)
+  await page.click('i-b-add')
+  const row = node<BranchNode>(at.g, branch).props.rows[0]!
+  assert.deepEqual(row.when, [{ var: 'soNgay', op: '==', value: '' }])
+  assert.match(page.text, /So với giá trị nào\?/)
+  await pick(page, 'i-b0-c0-op', 'lớn hơn')
+  await page.change('i-b0-c0-value', '3')
+  assert.deepEqual(node<BranchNode>(at.g, branch).props.rows[0]!.when, [{ var: 'soNgay', op: '>', value: 3 }])
+  assert.match(page.text, /Số ngày nghỉ lớn hơn 3/)
+  await add(page, `add-${branch}-${row.id}`, 'approval')
+  const second = to(at.g, branch, row.id)!
+  assert.equal(node<ApprovalNode>(at.g, second).kind, 'approval')
+  assert.equal(to(at.g, second, 'duyet'), 'end-approved')
+})
+
+test('sending back for a correction is one press: the step of the sender is made with their fields and comes back', async () => {
+  const { page, at } = await build(withFields())
+  await page.click('step-return-approval1')
+  const back = to(at.g, 'approval1', 'bo-sung')!
+  assert.deepEqual((at.g.nodes.find((n) => n.id === back) as StartNode).props.fields.map((f) => f.id), ['title', 'soNgay'])
+  assert.equal(to(at.g, back, 'out'), 'approval1')
+  assert.match(page.text, /Xong bước này: quay lại bước 2/)
+  assert.equal(page.el(`add-${back}-out`), null, 'nothing is added after a way back')
+  assert.equal(page.el('step-return-approval1'), null)
+})
+
+test('deleting a middle step joins what was around it, and the sender cannot be deleted', async () => {
+  const { page, at } = await build(withFields())
+  await add(page, 'add-start-out', 'staff')
+  const staff = to(at.g, 'start', 'out')!
+  assert.notEqual(staff, 'approval1')
+  await page.click(`step-del-${staff}`)
+  assert.equal(to(at.g, 'start', 'out'), 'approval1')
+  assert.equal(at.opened, null)
+  assert.equal(page.el('step-del-start'), null)
+})
+
+test('what is missing is asked on the card; it goes when answered, before the server is asked again', async () => {
+  const missing = { severity: 'error', code: 'approval-group-missing', node: 'approval1', message: 'Bước "Duyệt" chưa chọn nhóm duyệt' } as CanvasFinding
+  const { page, at } = await build(withFields(), { findings: [missing] })
+  const ask = () => page.find((p) => p['data-ask'] === 'approval-group-missing')
+  assert.match(page.text, /Ai duyệt bước này\?/)
+  ;(ask()!.props.onClick as () => void)()
+  assert.deepEqual(at.picked, [missing])
+  at.g = applyOps(at.g, [{ op: 'setProps', id: 'approval1', path: 'props.groups', value: ['hanh-chinh'] }])
+  await page.give({ graph: at.g })
+  assert.equal(ask() ?? null, null)
+})
+
+test('a way the list cannot change safely is still said, and leads to the drawing', async () => {
+  let g = withFields()
+  g = applyOps(g, connectOps(g, { source: 'approval1', port: 'tu-choi', target: 'start' }))
+  g = { ...g, edges: [...g.edges, { id: 'x2', source: 'approval1', port: 'duyet', target: 'end-rejected', label: '' }] }
+  const { page, at } = await build(g)
+  assert.match(page.text, /Sửa trong Sơ đồ/)
+  await page.press('Sửa trong Sơ đồ')
+  assert.deepEqual(at.drawn, ['approval1'])
+})
+
+test('a phone reads the steps and changes nothing', async () => {
+  const { page } = await build(withFields(), { readonly: true })
+  assert.match(page.text, /Nếu từ chối: kết thúc, bị từ chối/)
+  for (const id of ['step-edit-start', 'step-del-approval1', 'add-start-out', 'step-return-approval1']) assert.equal(page.el(id), null, id)
+})

@@ -121,7 +121,7 @@ test('file-field-id', () => one('file-field-id', (g) => (node_(g, 'start') as St
 test('attachment-field-type', () => one('attachment-field-type', (g) => (node_(g, 'start') as StartNode).props.fields.push({ id: 'attachment', name: 'A', type: 'string', required: false }), { node: 'start', field: 'attachment' }) as unknown as void)
 test('table-count', () => {
   const f = one('table-count', (g) => { for (let i = 0; i < 9; i++) g.tables.push({ ...g.tables[0], key: `t${i}`, role: 'value' }) }, {})
-  assert.equal(f.message, 'Tối đa 9 bảng luật, kể cả bảng luật tự tạo cho các bước rẽ nhánh nhiều điều kiện')
+  assert.equal(f.message, 'Tối đa 9 bảng quy tắc, kể cả bảng quy tắc tự tạo cho các bước chia trường hợp nhiều điều kiện')
 })
 test('id-collision', () => one('id-collision', (g) => g.nodes.push(node('title', 'staff', { groups: ['g'], groupFrom: null, fields: [] })), { node: 'title' }) as unknown as void)
 test('no-screening', () => {
@@ -217,4 +217,14 @@ test('unresolved findings carry exact entryId for each unmapped import entry', (
   }
   const found = run(g, 'unresolved')
   assert.deepEqual(found.map((f) => f.entryId), ['u1', 'u2'])
+})
+
+test('a branch with no case, or a case with nothing to compare with, is still to do', () => {
+  const empty = one('branch-empty', (g) => addBranch(g, [], true), { node: 'gw1' })
+  assert.equal(empty.message, 'Bước "gw1" chưa có trường hợp nào')
+  const blank = [{ id: 'ra', when: [eq('soTien', '')], reason: '' }]
+  one('branch-value', (g) => addBranch(g, blank, true), { node: 'gw1', row: 'ra' })
+  const g = minimal()
+  addBranch(g, blank, true)
+  assert.deepEqual(run(g, 'kind-mismatch'), [], 'said once, not again as a wrong kind')
 })

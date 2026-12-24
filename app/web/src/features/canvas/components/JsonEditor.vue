@@ -6,7 +6,6 @@ import type { CanvasGraph } from '../model/types.ts'
 import { differences, newErrors, parseCandidate } from '../model/json-edit.ts'
 import { api } from '../../../core/api.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
-import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import { textarea } from '../../../ui/classes.ts'
 
@@ -15,6 +14,8 @@ const emit = defineEmits<{ apply: [CanvasGraph] }>()
 const open = ref(false)
 const busy = ref(false)
 const source = ref('')
+const given = ref('')
+const leaving = ref(false) // asked before typed text is dropped
 const problem = ref('')
 const candidate = shallowRef<CanvasGraph>()
 const base = shallowRef<CanvasGraph>()
@@ -28,9 +29,11 @@ function begin() {
   reset()
   checkedBase.value = undefined
   base.value = props.graph
-  source.value = JSON.stringify(props.graph, null, 2)
+  source.value = given.value = JSON.stringify(props.graph, null, 2)
   open.value = true
 }
+defineExpose({ begin })
+const close = () => { if (source.value !== given.value) leaving.value = true; else open.value = false }
 function stale() {
   // The debounced visual preview can adopt the server's normalized copy while
   // the dialog is open. Accept that copy, but never overwrite a different edit.
@@ -71,9 +74,8 @@ async function confirm() {
 </script>
 
 <template>
-  <UiButton id="c-json" size="sm" aria-label="Sửa JSON" @click="begin">JSON</UiButton>
   <UiDialog :open="open" wide title="Sửa JSON" :busy="busy" :confirm-disabled="!!candidate && !changes.length"
-    :confirm-label="candidate ? 'Áp dụng thay đổi' : 'Kiểm tra thay đổi'" cancel-label="Hủy" @close="open = false" @confirm="confirm">
+    :confirm-label="candidate ? 'Áp dụng thay đổi' : 'Kiểm tra thay đổi'" cancel-label="Hủy" @close="close" @confirm="confirm">
     <p class="text-small text-steel">Kiểm tra trước khi áp dụng. Bạn có thể hoàn tác toàn bộ lần sửa này trên sơ đồ.</p>
     <UiAlert v-if="problem" tone="error" role="alert" class="wrap-anywhere">{{ problem }}</UiAlert>
     <div class="grid min-h-0 gap-4" :class="candidate && 'lg:grid-cols-2'">
@@ -90,4 +92,5 @@ async function confirm() {
       </section>
     </div>
   </UiDialog>
+  <UiDialog :open="leaving" title="Bỏ phần đã sửa?" description="Phần JSON vừa sửa chưa được áp dụng và sẽ mất." confirm-label="Sửa tiếp" extra-label="Bỏ phần đã sửa" @close="leaving = false" @confirm="leaving = false" @extra="(leaving = false, open = false)" />
 </template>
