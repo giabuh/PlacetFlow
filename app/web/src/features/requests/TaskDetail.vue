@@ -237,7 +237,7 @@ const question = computed(() => (isSupplement.value && !props.inRequest && props
             <p v-if="isSupplement && !task.page?.layout" class="text-small text-steel">Sửa các mục được yêu cầu. Giữ nguyên thông tin đã đúng.</p>
             <StepNotes v-if="task.page?.layout" :layout="task.page.layout" section="form" />
             <fieldset class="m-0 grid min-w-0 border-0 p-0" :disabled="task.ownRequest || undefined"
-              :class="[task.page?.layout?.columns !== 1 && 'md:grid-cols-2', task.page?.layout?.density === 'compact' ? 'gap-2' : 'gap-4']"><Fields ref="fields" :key="task.id" v-model="values" :fields="pageForm" :task="task.id" @upload="upload" /></fieldset>
+              :class="[task.page?.layout?.columns !== 1 && 'md:grid-cols-2', task.page?.layout?.density === 'compact' ? 'gap-2' : 'gap-4']"><Fields ref="fields" :key="task.id" v-model="values" :fields="pageForm" :task="task.id" :definition="task.processDefinitionId" :call-api="props.callApi" @upload="upload" /></fieldset>
             <UiField v-if="isSupplement" id="f-tra-loi" :label="`Nhắn ${t('nguoiDuyet')} (nếu cần)`" hint="Ví dụ: đã sửa mục nào, hoặc vì sao không bổ sung được.">
               <textarea id="f-tra-loi" v-model="reply" rows="2" maxlength="2000" :class="[textarea, 'field-sizing-content min-h-20 max-h-80 resize-y']"></textarea>
             </UiField>

@@ -233,3 +233,36 @@ test('inside an application the form speaks of its own work', async () => {
   assert.deepEqual([toasts.at(-1)!.title, toasts.at(-1)!.message], ['Đã gửi đơn nghỉ “Việc nhà”', 'Bạn theo dõi ở danh sách.'])
   m.unmount()
 })
+
+const SUPPLIERS = [field('title', 'Nội dung'), field('soTien', 'Số tiền (đồng)', { type: 'long' }), field('mstNcc', 'Nhà cung cấp', { supplier: { department: 'Phòng Mua hàng', nameField: 'tenNcc' } }), field('tenNcc', 'Tên nhà cung cấp')]
+const NOT_LISTED = 'Nhà cung cấp chưa có trong danh sách', BUDGET = 'Đơn vị chưa có định mức'
+async function purchase(key: string, reasons: string[], about: Record<string, string>) {
+  const p = await open(key, (path) => path === '/agent/preflight' ? { missing: [], rule: { ok: !reasons.length, reasons }, nextSteps: [], about } : path === '/requests' ? { process_instance_id: 'p1' } : [])
+  p.process.fields = SUPPLIERS as typeof p.process.fields
+  const m = await p.mount()
+  await type(m, 'title', 'Máy tính')
+  return { ...p, m }
+}
+
+test('a purchase whose supplier is not in the list is sent without a warning about it; another reason is still said', async () => {
+  const one = await purchase('mua-1', [NOT_LISTED], { [NOT_LISTED]: 'mstNcc' })
+  await one.m.press('Gửi đề nghị')
+  assert.equal(one.sent.length, 0)
+  assert.match(one.m.text, /Chọn một nhà cung cấp trong danh sách, hoặc bấm “Không thấy trong danh sách”/)
+  await one.m.press('Không thấy trong danh sách')
+  await one.m.press('Gửi đề nghị')
+  assert.equal(one.sent.length, 0, 'the approver needs a name')
+  await type(one.m, 'tenNcc', 'Cửa hàng Minh')
+  await one.m.press('Gửi đề nghị')
+  assert.deepEqual(one.sent.at(-1)!.body.values, { title: 'Máy tính', mstNcc: '', tenNcc: 'Cửa hàng Minh' })
+  one.m.unmount()
+
+  const two = await purchase('mua-2', [BUDGET, NOT_LISTED], { [NOT_LISTED]: 'mstNcc' })
+  await two.m.press('Không thấy trong danh sách')
+  await type(two.m, 'tenNcc', 'Cửa hàng Minh')
+  await two.m.press('Gửi đề nghị')
+  assert.equal(two.sent.length, 0)
+  assert.match(two.m.text, new RegExp(BUDGET))
+  assert.doesNotMatch(two.m.text, new RegExp(NOT_LISTED))
+  two.m.unmount()
+})

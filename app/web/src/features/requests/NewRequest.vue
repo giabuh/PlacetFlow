@@ -81,6 +81,9 @@ const diVao = (): boolean => diVaoSo(selected.value, (h) => location.replace(h))
 watch(selected, diVao, { immediate: true })
 onActivated(diVao)
 const kept = computed(() => selected.value ? draftOf(selected.value.key) : undefined)
+// Each new form starts with untouched boxes, also the next one of the same process.
+const round = ref(0)
+watch(kept, (now, was) => { if (now && was) round.value++ })
 const values = computed<Record<string, string>>({ get: () => kept.value?.values ?? {}, set: (next) => { if (kept.value) kept.value.values = next } })
 const prompt = computed({ get: () => kept.value?.prompt ?? '', set: (next) => { if (kept.value) kept.value.prompt = next } })
 // The conditions of the process that this form does not meet. The person corrects it, or sends it as it is.
@@ -164,7 +167,10 @@ async function meetsRules(form: StartDraft, processId: string): Promise<boolean>
   }
   // Nobody but the sender could approve it: sending would be refused, so it is not offered either.
   if (found?.blocked) throw new Error(here.value && kept.value === form ? found.blocked : `Chưa gửi “${processTitle(selected.value)}”, nội dung vẫn còn trong biểu mẫu đó: ${found.blocked}`)
-  if (!found?.rule || found.rule.ok) return true
+  // A supplier who is not in the list is what the sender has just said: the approver reads it, and it stops nobody.
+  const known = (reason: string) => { const id = found?.about?.[reason]; return !!id && !form.values[id] && selected.value!.fields.some((f) => f.id === id && f.supplier) }
+  if (!found?.rule || found.rule.reasons.every(known)) return true
+  found.rule.reasons = found.rule.reasons.filter((r) => !known(r))
   if (!here.value || kept.value !== form) throw new Error(`Chưa gửi “${processTitle(selected.value)}”, nội dung vẫn còn trong biểu mẫu đó: ${found.rule.reasons.join('; ')}`)
   unmet.value = found
   return false
@@ -392,7 +398,7 @@ function leave() {
       <p role="status" class="text-small text-steel wrap-anywhere" :class="!aiSaid && 'sr-only'">{{ aiSaid }}</p>
 
       <UiPanel>
-        <div class="flex flex-col gap-5"><Fields ref="fields" :key="selected.id" v-model="values" :fields="selected.fields" :by-ai="byAi" @upload="upload" @leave="left">
+        <div class="flex flex-col gap-5"><Fields ref="fields" :key="`${selected.id} ${round}`" v-model="values" :fields="selected.fields" :definition="selected.id" :call-api="callApi" :by-ai="byAi" @upload="upload" @leave="left">
           <template #after="{ field }"><RegisterMatch v-if="record && field.id === record.code" ref="match" :record="record" :definition="selected.id" :fields="selected.fields" :values="values" :call-api="callApi" @choose="fillFrom" @close="toCode" /></template>
         </Fields></div>
       </UiPanel>

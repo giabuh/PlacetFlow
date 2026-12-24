@@ -2,7 +2,7 @@
 import { workspaceOf } from '../studio/workspace.ts'
 // Requests and tasks: the catalog, AI drafting and the pre-send check, sending, tracking, the inbox, deciding, attachments.
 import { randomUUID } from 'node:crypto'
-import type { FastifyBaseLogger, FastifyInstance } from 'fastify'
+import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify'
 import { fieldAccess, taskFieldsOf } from '../workflow/task-fields.ts'
 import { HttpError } from '../errors.ts'
 import type { Ctx } from '../index.ts'
@@ -15,7 +15,7 @@ import { isStudioKey, isSystemProcess, keyOf } from '../workflow/system.ts'
 import { toVariables, describe, processName } from '../workflow/forms.ts'
 import { intakeOrThrow } from '../workflow/intake.ts'
 import { hangChoOf, congKhaiOf, personalOf, UU_TIEN_THUONG, HANG_CHO } from '../workflow/cong-khai.ts'
-import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf, formRights } from '../workflow/bpmn.ts'
+import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf, formRights, parseLookups } from '../workflow/bpmn.ts'
 import { endWord, flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.ts'
 import { readAttachment, KEY } from '../infra/pdftext.ts'
 import { screenUpload } from '../infra/scan.ts'
@@ -23,8 +23,10 @@ import { checkKind } from '../infra/file-kind.ts'
 import { verdictBy, verdictFrom } from './verdict.ts'
 import { linkedData, ruleOf, staffData } from '../sources/linked.ts'
 import { runLookups, loadSources } from '../sources/lookup.ts'
+import { findSuppliers, looksUp, registrations, supplierFields, withSuppliers, type Registration } from '../sources/suppliers.ts'
+import { dmnXml } from '../ekg/dmn-cache.ts'
 import type { LinkedBlock, RuleResult, SourceRegistry } from '../sources/types.ts'
-import { executeDecision } from '../workflow/rules.ts'
+import { executeDecision, reasonFields } from '../workflow/rules.ts'
 import { templateLabel } from '../workflow/templates.ts'
 import { trailLine } from '../insights/overview.ts'
 import { OVERDUE_HOURS } from '../insights/operations.ts'
@@ -58,6 +60,7 @@ import type {
   BatchUnconfirmedItem,
   CreateRequestResponse,
   SentResponse,
+  SuppliersResponse,
   FlowableHistoricInstance,
   FlowableHistoricVarItem,
   FlowableProcessDefinition,
@@ -109,12 +112,18 @@ const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggest
   webSuggestClarification = suggestClarification, internalWebSurfaceToken, reviewContent,
   deviceInfoOf, startForm, taskForm, readTaskForm, untouched, withdraw, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, ownCaseError, checkAttachment, passkeyTask, taskHasFile, idp, ekg, ekgSync, lienThong, live, shown, selfApproval } = ctx
 
+// Without the registrations a form asks for the tax code itself, as before: they must not take the form away.
+const suppliersKnown = (svc: string, log: FastifyBaseLogger): Promise<Registration[]> =>
+  registrations(gw, svc).catch((err) => { log.warn({ err }, 'supplier lists unreadable'); return [] })
+
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
 // The processes a person may start, as the catalog lists them. The assistant picks among the same (server/tro-ly/de-nghi.ts).
 async function processCatalog(user: AuthUser, log: FastifyBaseLogger): Promise<ProcessCatalogResponse> {
   const svc = await bffToken()
   const defs = await newestDefinitions(gw, svc)
+  let vendors: Promise<Registration[]> | undefined
+  const vendorsOf = () => (vendors ??= suppliersKnown(svc, log))
   // shortcut: a few calls per definition; fine for a handful of processes.
   const rows = await Promise.all((await startableNow(gw, svc, defs, log)).filter((d) => !isSystemProcess(d.key)).map(async (d) => {
     // Gateway calls fail the request (an outage must not look like an empty catalog); only a definition that cannot be
@@ -137,7 +146,7 @@ async function processCatalog(user: AuthUser, log: FastifyBaseLogger): Promise<P
       const starters = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group!)
       const steps = planSteps(flowGraph(doc)).filter((s) => s.state !== 'current').map(({ id, name, state }) => ({ id, name, state }))
       const workspace = workspaceOf(objects)
-      return { ...(workspace && { workspace }), id: d.id, key: d.key, name: processName(d), fields: withHints(fields, fieldHints(objects)), description, department, starters, steps, document: templateLabel(objects.documentTemplate), congKhai: congKhaiOf(objects)?.ma ?? null }
+      return { ...(workspace && { workspace }), id: d.id, key: d.key, name: processName(d), fields: withHints(looksUp(objects, fields) ? withSuppliers(fields, objects, await vendorsOf()) : fields, fieldHints(objects)), description, department, starters, steps, document: templateLabel(objects.documentTemplate), congKhai: congKhaiOf(objects)?.ma ?? null }
     } catch (err) {
       // One definition whose BPMN cannot be read must not empty the whole catalog.
       log.warn({ err, definition: d.id }, 'process skipped in the catalog')
@@ -148,6 +157,21 @@ async function processCatalog(user: AuthUser, log: FastifyBaseLogger): Promise<P
 }
 app.processCatalog = processCatalog
 app.get('/api/processes', async (req) => processCatalog(req.user, req.log))
+
+// Suppliers for a field of a start form, by name or number: at most eight, and no other column of the list (spec D61). Whatever is not
+// such a field of a process the asker may start answers 404, so nobody searches people or accounts through it. Asked while typing.
+const SUPPLIERS = { config: { rateLimit: { max: 60, timeWindow: '1 minute', hook: 'preHandler' as const, keyGenerator: (req: FastifyRequest) => req.user?.username ?? req.ip } } }
+app.get('/api/requests/suppliers', SUPPLIERS, async (req): Promise<SuppliersResponse> => {
+  const { processId, field, q } = req.query as { processId?: unknown; field?: unknown; q?: unknown }
+  const absent = new HttpError(404, 'Không tìm thấy danh sách nhà cung cấp cho mục này')
+  if (typeof processId !== 'string' || !processId || typeof field !== 'string' || typeof q !== 'string' || q.length > 200) throw absent
+  const svc = await bffToken()
+  const def = await startableDefinition(svc, req.user, processId).catch((e: { status?: number }) => { throw e.status === 403 || e.status === 404 ? absent : e })
+  const objects = await definitionConfig(gw, svc, def.id), fields = await startForm(svc, def.id)
+  const source = looksUp(objects, fields) ? supplierFields(objects, fields, await registrations(gw, svc)).get(field) : undefined
+  if (!source) throw absent
+  return findSuppliers(gw, svc, source, q)
+})
 
 app.post('/api/agent/draft', aiLimit, async (req) => {
   const { processId, text } = req.body as { processId?: unknown; text?: unknown } ?? {}
@@ -188,6 +212,7 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
   const decided = config.screeningRule ? await executeDecision(gw, svc, config.screeningRule, [...formVars, ...looked]) : []
   const reasons = decided.map((r) => r.reason as string).filter(Boolean)
   const rule = { ok: !reasons.length, reasons }
+  const about = reasons.length ? await reasonsAbout(svc, config, props, reasons, req.log) : {}
   let ai: ScreeningAiResult | null | undefined
   if (screening && rulesOnly !== true) {
     const variables = { ...vars, ...Object.fromEntries(looked.map((v) => [v.name, v.value])) }
@@ -206,11 +231,20 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
   // The rule only knows that the supplier is missing. The process that adds one is named to whoever can open it here.
   const newSupplier = looked.some((v) => v.name === 'ncc_found' && v.value === false) && (await processCatalog(req.user, req.log)).find((p) => p.key === 'dang-ky-nha-cung-cap')
   if (newSupplier) nextSteps.push(`Bạn có thể gửi "${newSupplier.name}" trước, rồi quay lại ${await w('deNghi')} này.`)
-  if (!rule.ok) nextSteps.push(`Điều kiện trong ${await w('hoSo')} hiện chưa đạt. Hãy liên hệ ${await w('donVi')} xử lý để kiểm tra hoặc làm rõ.`)
+  // A reason about a field says itself what to correct.
+  if (reasons.some((r) => !about[r])) nextSteps.push(`Điều kiện trong ${await w('hoSo')} hiện chưa đạt. Hãy liên hệ ${await w('donVi')} xử lý để kiểm tra hoặc làm rõ.`)
   if (ai?.flag) nextSteps.push(`Hãy kiểm tra lại nội dung theo cảnh báo; ${await w('nguoiDuyet')} sẽ quyết định.`)
   if (ai === null && rule.ok) nextSteps.push(`Bạn có thể gửi ${await w('deNghi')} ngay.`)
-  return { missing: draft.missing, rule: ran ? rule : null, ai, ...verdict, nextSteps, ...blocked }
+  return { missing: draft.missing, rule: ran ? rule : null, ai, ...verdict, nextSteps, ...blocked, ...(Object.keys(about).length && { about }) }
 })
+
+async function reasonsAbout(svc: string, config: Record<string, string>, props: FormProperty[], reasons: string[], log: FastifyBaseLogger): Promise<Record<string, string>> {
+  try {
+    const xml = await dmnXml(gw as Parameters<typeof dmnXml>[0], svc, config.screeningRule!)
+    const all = xml ? reasonFields(xml, parseLookups(config), props.filter((p) => p.writable).map((p) => p.id)) : {}
+    return Object.fromEntries(reasons.filter((r) => all[r]).map((r) => [r, all[r]!]))
+  } catch (err) { log.warn({ err }, 'reasons without their fields'); return {} }
+}
 
 const nobodyElse = ({ step, level }: { step: string; level: string }): string =>
   `Chưa gửi được: bước “${step}” chỉ có bạn duyệt được, mà không ai tự duyệt việc của mình. Hãy nhờ người quản trị hệ thống thêm một người vào ${level} rồi gửi lại.`
@@ -492,9 +526,13 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     }
   }
   // A reviewer's own form is the decision and its comment: hints are for staff steps and the requester's supplement step.
-  let hints = new Map<string, string>()
+  let hints = new Map<string, string>(), editable: ProcessCatalogField[] = access.editable(form)
   if (!review) {
-    try { hints = fieldHints(dataObjects(await docOf())) } catch (e) { req.log.warn({ err: e, task: task.id }, 'field hints unavailable') }
+    try {
+      const objects = dataObjects(await docOf())
+      hints = fieldHints(objects)
+      if (!staff && looksUp(objects, editable)) editable = withSuppliers(editable, objects, await suppliersKnown(svc, req.log))
+    } catch (e) { req.log.warn({ err: e, task: task.id }, 'field hints unavailable') }
   }
   // In an application the case page shows the same person the same values (workspaces/), so its steps see them too.
   if (review || (staff && isStudioKey(pi.processDefinitionId))) {
@@ -542,7 +580,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
     // A reviewer decides afresh each round: Flowable fills a property from the variable of the same name, which after a
     // supplement round is the earlier decision ('bo-sung') and question (kept apart in lastComment). The requester's
     // supplement step keeps their earlier answers to edit.
-    form: withHints(access.editable(form).map((p) => ({ ...p,
+    form: withHints(editable.map((p) => ({ ...p,
       ...(captions.get(p.id) && { name: captions.get(p.id) }),
       value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })), hints),
     details: describe(start.filter((p) => access.canRead(p.id)), vars),

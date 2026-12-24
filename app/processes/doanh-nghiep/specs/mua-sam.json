@@ -112,8 +112,14 @@
     },
     {
       "id": "mstNcc",
-      "name": "Mã số thuế nhà cung cấp",
-      "required": true,
+      "name": "Nhà cung cấp (mã số thuế)",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "id": "tenNcc",
+      "name": "Tên nhà cung cấp",
+      "required": false,
       "type": "string"
     },
     {
@@ -233,7 +239,7 @@
       ]
     },
     {
-      "reason": "Nhà cung cấp có mã số thuế này chưa có trong danh sách của Phòng Mua hàng: nhờ Phòng Mua hàng thêm vào trước",
+      "reason": "Nhà cung cấp chưa có trong danh sách của Phòng Mua hàng",
       "when": [
         {
           "op": "==",
