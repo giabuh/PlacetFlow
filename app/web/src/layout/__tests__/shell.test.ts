@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc } from '../../../dev/mount-sfc.mts'
-import { renderSfc } from '../../../dev/render-sfc.mts'
+import { renderSfc, tagWith } from '../../../dev/render-sfc.mts'
 import { toasts } from '../../ui/toast.ts'
 
 const props = { groups: [], current: 'x', title: 'Khung vẽ', desc: 'Mô tả trang', user: { username: 'a', name: 'A' } }
@@ -70,6 +70,8 @@ test('Sidebar collapses to a 72px icon rail that keeps the way home, sr-only lab
   assert.match(expanded, /Nguyễn Văn An[\s\S]*Ban Giám đốc/)
   assert.match(expanded, /href="#\/quy-trinh"[\s\S]*Tạo đề nghị/)
 
+  assert.match(tagWith(await renderSfc('layout/Sidebar.vue', { ...base, canCreate: true, current: 'catalog' }), 'id="nav-create"'), /bg-blue-tint/, 'creating looks chosen on its page')
+  assert.doesNotMatch(tagWith(await renderSfc('layout/Sidebar.vue', { ...base, canCreate: true, current: 'home' }), 'id="nav-create"'), /bg-blue-tint/)
   const collapsed = await renderSfc('layout/Sidebar.vue', { ...base, collapsed: true })
   assert.match(collapsed, /data-collapsed="true"/)
   assert.match(collapsed, /md:w-18/)
