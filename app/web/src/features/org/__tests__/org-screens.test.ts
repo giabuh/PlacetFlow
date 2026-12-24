@@ -12,6 +12,7 @@ import { loginOf, personErrors } from '../people.ts'
 register('../../ekg/__tests__/api-feed-hook.mts', import.meta.url)
 const { kc } = await import('../../../core/api.ts') as unknown as { kc: { tokenParsed?: unknown } }
 kc.tokenParsed = { sub: 'me' }
+;(globalThis as unknown as { location: unknown }).location = { origin: 'https://pf.congty.vn', pathname: '/' }
 
 type Call = { path: string; method: string; body?: Record<string, unknown> }
 const PERSON = { id: 'u-1', username: 'an', firstName: 'An', lastName: 'Nguyễn', email: 'an@x.vn', enabled: true, roles: ['nhan-vien'], unit: null, title: '', hasPassword: true }
@@ -70,7 +71,7 @@ test('a login is written from the name until somebody writes their own', async (
   assert.equal(page.need('person-username').value, 'datlv')
 })
 
-test('a new account shows the two lines to pass on, once, to copy together', async () => {
+test('a new account shows the three lines to pass on, once, to copy together', async () => {
   const { page, sent, settle } = await open('People', (c) => (isNew(c) ? { ...MADE, password: 'ab2c-de3f-gh4k' } : undefined))
   await fillUser(page)
   await page.press('Tạo tài khoản')
@@ -81,7 +82,7 @@ test('a new account shows the two lines to pass on, once, to copy together', asy
   let copied = ''
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async (t: string) => { copied = t } } } })
   await page.click('handover-copy')
-  assert.equal(copied, 'Tên đăng nhập: le.van.dat\nMật khẩu tạm: ab2c-de3f-gh4k')
+  assert.equal(copied, 'Địa chỉ: https://pf.congty.vn/\nTên đăng nhập: le.van.dat\nMật khẩu tạm: ab2c-de3f-gh4k')
   await page.click('handover-done')
   assert.doesNotMatch(page.text, /ab2c/)
 })
