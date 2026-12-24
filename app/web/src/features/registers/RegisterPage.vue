@@ -3,7 +3,7 @@
 <script setup lang="ts">
 import { computed, inject, ref } from 'vue'
 import type { Notice } from '../../../../server/registers/automation.ts'
-import { teamsOf } from '../../../../server/registers/model.ts'
+import { teamsOf, unitTeam } from '../../../../server/registers/model.ts'
 import type { ApiError } from '../../core/api-error.ts'
 import { number } from '../../core/format.ts'
 import { NAVIGATE, ROUTE } from '../../core/run.ts'
@@ -32,12 +32,13 @@ import RowPanel from './RowPanel.vue'
 import ShareSheet from './ShareSheet.vue'
 import { useBook } from './book.ts'
 import { importOf, kept } from './kept.ts'
+import { sharedWords } from './share.ts'
 
 const props = defineProps<{ id: string; row?: string; roles: RoleCatalogItem[]; dues: Notice[] }>()
 const navigate = inject(NAVIGATE)!
 const route = inject(ROUTE)!
 const { sheet, failed, gone, busy, load, send } = useBook(props.id)
-const teams = computed(() => teamsOf(props.roles))
+const teams = computed(() => [...teamsOf(props.roles), ...(sheet.value?.units ?? []).map(unitTeam)])
 const teamName = (id: string) => teams.value.find((x) => x.id === id)?.name ?? id
 const mine = computed(() => props.dues.filter((n) => n.book === props.id))
 
@@ -47,8 +48,7 @@ const shared = computed(() => {
   if (!s) return ''
   if (s.retired) return 'Đã ngừng dùng. Chỉ bạn thấy sổ này.'
   if (!s.manage) return s.edit ? 'Bạn được xem và sửa.' : 'Bạn chỉ xem.'
-  if (!s.reader && !s.editor) return 'Chỉ bạn thấy sổ này.'
-  return [s.reader && s.reader !== s.editor && `${teamName(s.reader)} được xem`, s.editor && `${teamName(s.editor)} được sửa`].filter(Boolean).join(', ') + '.'
+  return (sharedWords(s, teamName) || 'Chỉ bạn thấy sổ này') + '.'
 })
 const about = computed(() => (sheet.value ? `${number(sheet.value.rows.length)} dòng. ${shared.value}` : ''))
 const waiting = computed(() => { const k = kept.get(importOf(props.id)); return !!(k?.pasted || k?.text?.trim()) })
@@ -57,16 +57,17 @@ type Task = 'add' | 'share' | 'columns' | 'rename' | 'reminders' | 'retire' | 'h
 const task = ref<Task>('')
 const error = ref('')
 const name = ref('')
+const told = ref<{ lines: string[]; alone: boolean } | null>(null) // who sees it, right after sharing
 const wantDue = ref(false) // the columns are opened to add what a reminder needs
 const hub = ref<InstanceType<typeof RegisterHub> | null>(null)
-const open = (what: Task) => { error.value = ''; wantDue.value = false; if (what === 'rename') name.value = sheet.value!.name; task.value = what }
+const open = (what: Task) => { error.value = ''; told.value = null; wantDue.value = false; if (what === 'rename') name.value = sheet.value!.name; task.value = what }
 const items = computed(() => {
   const s = sheet.value
   if (!s) return []
   return [
     ...s.edit ? [{ id: 'import', label: 'Nhập từ Excel' }] : [],
     ...s.manage && !s.retired ? [{ id: 'reminders', label: 'Nhắc đến hạn' }, { id: 'columns', label: 'Sửa cột' }, { id: 'rename', label: 'Đổi tên sổ' }] : [],
-    ...s.manage ? [{ id: 'history', label: 'Lịch sử thay đổi' }, ...s.shareWith ? [] : [{ id: 'save-template', label: 'Lưu làm mẫu…' }]] : [],
+    ...s.manage ? [{ id: 'history', label: 'Lịch sử thay đổi' }, ...s.head ? [] : [{ id: 'save-template', label: 'Lưu làm mẫu…' }]] : [],
     ...s.manage && !s.retired && s.template ? [{ id: 'update-template', label: 'Cập nhật từ mẫu mới…' }, { id: 'detach', label: 'Ngừng nhận cập nhật từ mẫu' }] : [],
     ...s.manage && !s.retired && s.canRestore ? [{ id: 'restore-template', label: 'Khôi phục mẫu trước' }] : [],
     ...s.manage && !s.retired ? [{ id: 'retire', label: 'Ngừng dùng sổ', danger: true }] : [],
@@ -104,6 +105,10 @@ const toRow = (row?: string) => navigate(row ? 'registerRow' : 'register', { id:
     <p v-else-if="!sheet && !failed" role="status" class="text-steel">Đang tải sổ…</p>
 
     <template v-if="sheet">
+      <UiAlert v-if="told" id="share-result" :tone="told.alone ? 'wait' : 'good'">
+        <p class="font-semibold">{{ told.alone ? 'Đã lưu, nhưng chưa có ai khác xem được sổ này' : `Đã chia sẻ ${sheet.name}` }}</p>
+        <p v-for="line in told.lines" :key="line">{{ line }}</p>
+      </UiAlert>
       <UiAlert v-if="waiting && sheet.edit" id="import-waiting" tone="info">Bạn đang nhập dở một bảng vào sổ này.<template #action><UiButton size="sm" :href="routeOf('registerImport', { id })">Nhập tiếp</UiButton></template></UiAlert>
       <DueList id="register-dues" :title="`${mine.length} dòng đến hạn, chờ bạn kiểm tra`" :dues="mine" here @done="load" />
       <Reminders v-if="sheet.manage && !sheet.retired" :sheet="sheet" :teams="teams" :open="task === 'reminders'" :send="send" @open="open('reminders')" @close="task = ''" @columns="open('columns'); wantDue = true" @row="(row) => { task = ''; toRow(row) }" />
@@ -116,7 +121,7 @@ const toRow = (row?: string) => navigate(row ? 'registerRow' : 'register', { id:
 
       <RowPanel v-if="row" :key="row" :sheet="sheet" :row="row" :send="send" :busy="busy" :notice="mine.find((n) => n.item === row)" @close="toRow()" @changed="load" />
       <AddRow :open="task === 'add'" :sheet="sheet" :send="send" :busy="busy" @close="task = ''" @row="(id) => { task = ''; toRow(id) }" />
-      <ShareSheet v-if="sheet.manage && task === 'share'" :sheet="sheet" :teams="teams" :send="send" :busy="busy" @close="task = ''" />
+      <ShareSheet v-if="sheet.manage && task === 'share'" :sheet="sheet" :teams="teams" :send="send" :busy="busy" @close="task = ''" @shared="(lines, alone) => { told = { lines, alone } }" />
       <ColumnsSheet v-if="sheet.manage && task === 'columns'" :sheet="sheet" :send="send" :busy="busy" :due="wantDue" @close="task = ''" @reminders="open('reminders')" />
       <RegisterHistory v-if="sheet.manage && task === 'history'" :sheet="sheet" :teams="teams" @close="task = ''" />
       <RegisterHub v-if="sheet.manage" ref="hub" :sheet="sheet" @changed="load" />

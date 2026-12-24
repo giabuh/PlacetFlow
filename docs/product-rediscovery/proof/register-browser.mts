@@ -73,7 +73,7 @@ try {
   await click('Sửa Ghi chú')
   await at('cell-value').fill('Cạnh cầu thang')
   await click('Lưu')
-  await dialog.getByText('Cạnh cầu thang').waitFor()
+  await dialog.getByText('Cạnh cầu thang', { exact: true }).waitFor()
   await click('Sửa mã')
   await at('cell-value').fill('TB-06')
   await click('Lưu')

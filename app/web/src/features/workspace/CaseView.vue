@@ -2,11 +2,12 @@
 <!-- One case, the same page for its sender, whoever handles it and whoever manages the application: where it stands, the form or the
      decision when it waits for the reader, what it holds, its steps beside that. work: the reader came for the step. -->
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { RecordDetail, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
 import type { RequestTimelineResponse, TaskDetailResponse, VerdictBy } from '../../../../server/requests/types.ts'
 import type { ApiError } from '../../core/api-error.ts'
 import { money, shortDateTime } from '../../core/format.ts'
+import { SEEN } from '../../core/run.ts'
 import { whileSeen } from '../../core/shared-list.ts'
 import { capitalize } from '../../core/terms.ts'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -65,6 +66,7 @@ async function toTop() {
 }
 // What the person did last on this page, said until they leave it.
 const news = ref('')
+const seen = inject(SEEN, null)
 let asked = false // the open step found itself closed
 let turn = 0
 async function load(quiet = false) {
@@ -83,6 +85,7 @@ async function load(quiet = false) {
     if (mine !== turn) return
     failed.value = null
     own.value = sent
+    if (sent) seen?.(sent)
     ownProblem.value = problem
     late.value = !opened && (props.work || !!wanted)
     const before = new Set(lostAnswers(props.id).map(([id]) => id)), was = task.value
@@ -142,8 +145,10 @@ const state = computed(() => {
   const r = row.value!
   return own.value && (own.value.taskId || !r.taskId) ? stateOf(own.value, noun.value) : caseState(r, automatic.value)
 })
+// Who comes next is told to the sender.
+const ahead = (s: { id: string; state: string }) => { const { who, when } = (s.state === 'maybe' || s.state === 'next') && own.value?.steps.find((x) => x.id === s.id && x.state === s.state) || {}; return { who, when } }
 const steps = computed(() => [{ id: 'start', name: props.app.create, state: 'done' as const, at: row.value!.startedAt, byName: row.value!.mine ? 'Bạn' : task.value ? senderName(task.value) : undefined },
-  ...(record.value?.steps ?? []).map((s) => ({ ...s, decision: s.decision as 'duyet' | undefined, comment: own.value?.steps.find((x) => x.state === 'done' && x.name === s.name && x.at === s.at)?.comment ?? s.comment }))])
+  ...(record.value?.steps ?? []).map((s) => ({ ...s, decision: s.decision as 'duyet' | undefined, comment: own.value?.steps.find((x) => x.state === 'done' && x.name === s.name && x.at === s.at)?.comment ?? s.comment, ...ahead(s) }))])
 const sentBy = computed(() => row.value && `${row.value.mine ? 'Bạn gửi' : task.value?.initiator ? `${senderName(task.value)} gửi` : record.value?.told?.sender ? `${record.value.told.sender} gửi` : 'Gửi'} lúc ${shortDateTime(row.value.startedAt)}`)
 const panel = ref<{ arrive: () => void } | null>(null)
 async function stays(text: string) {

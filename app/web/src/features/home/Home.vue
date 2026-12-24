@@ -8,7 +8,7 @@ import type { ToldCase, WorkspaceSummary } from '../../../../server/workspaces/t
 import type { ProcessCatalogItem, RequestListItem } from '../../../../server/requests/types.ts'
 import type { Notice } from '../../../../server/registers/automation.ts'
 import DueRow from '../registers/DueRow.vue'
-import { shortDateTime } from '../../core/format.ts'
+import { money, shortDateTime } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
 import { t, T } from '../../core/terms.ts'
 import { initials, pages, processTitle, shown, type NavContext } from '../../layout/nav.ts'
@@ -49,8 +49,10 @@ const requestOf = (row: WorkItem) => props.requests.value.find((r) => r.taskId =
 const waiting = computed(() => inboxOrder(forMe(props.tasks.value)).sort((a, b) => Number(b.mode === 'supplement') - Number(a.mode === 'supplement')))
 const asked = (row: WorkItem): string => {
   if (row.mode === 'supplement') return `Cần bạn bổ sung: ${requestOf(row)?.comment || `mở ra để xem ${t('nguoiDuyet')} cần gì`}`
-  return [row.title && row.name, row.process !== row.title && row.process, row.initiator && `${senderName(row)} gửi`, waited(row.createTime).toLocaleLowerCase('vi')].filter(Boolean).join(' · ')
+  return [row.title && row.name, row.process !== row.title && row.process, row.initiator && `${senderName(row)} gửi`, row.amount && money(row.amount).replace(' ', '\u00a0')].filter(Boolean).join(' · ')
 }
+// The words of Việc cần làm; how long something of their own waits is said only when it is late.
+const since = (row: WorkItem) => (row.overdue ? ['Quá hạn', waited(row.createTime)].join(', ') : row.mode === 'supplement' ? '' : waited(row.createTime)).toLocaleLowerCase('vi')
 const app = (key: string) => props.apps.value.find((a) => a.key === key)
 const createHref = (p: { key: string; congKhai?: string | null }) => startHref(p, !!app(p.key)?.canStart)
 // What came back to the sender is answered on the page of the request.
@@ -89,7 +91,7 @@ const doors = computed(() => {
     ...roles.includes('ban-giam-doc') ? [{ id: 'overview', title: pages().overview.title, meta: 'Số liệu của tổ chức và những việc cần bạn chú ý.', verb: 'Xem', href: routeOf('overview'), main: false }] : [],
     ...none ? [] : users,
     // The head of a unit; whoever sees every unit has other work first.
-    ...props.context.lienThong && !['ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong'].some((r) => roles.includes(r)) ? [{ id: 'data', title: pages().lienThong.title, meta: `Đưa danh sách của ${t('phongBan')} lên để ${t('nguoiDuyet')} thấy khi xét ${t('hoSo')}.`, verb: 'Mở', href: routeOf('lienThong'), main: false }] : [],
+    ...props.context.lienThong && !['ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong'].some((r) => roles.includes(r)) ? [{ id: 'data', title: pages().lienThong.title, meta: `Danh sách nhà cung cấp của ${t('phongBan')}, để ${t('nguoiDuyet')} thấy tên và được cảnh báo. Tồn kho, số lượng thì ghi trong Sổ dữ liệu.`, verb: 'Mở', href: routeOf('lienThong'), main: false }] : [],
   ]
 })
 // Someone new to whom nothing is open yet.
@@ -112,7 +114,8 @@ const nothing = computed(() => [props.tasks, props.requests, props.processes, pr
         <div v-if="!known(tasks)" role="status" aria-label="Đang tải việc" :class="card" class="flex flex-col gap-3 p-4.5"><div v-for="n in 2" :key="n" class="h-5 rounded-input bg-paper"></div></div>
         <!-- One list for everything that waits for this person. -->
         <ul v-else-if="needs" id="needs" :class="card" class="divide-y divide-ash overflow-hidden">
-          <UiRow short v-for="row in waiting.slice(0, ROWS)" :key="row.id" :title="row.title || row.name" :meta="asked(row)" :href="workHref(row)">
+          <UiRow short v-for="row in waiting.slice(0, ROWS)" :key="row.id" :title="row.title || row.name" :href="workHref(row)">
+            <template #meta>{{ asked(row) }}<template v-if="since(row)"> · <span :class="row.overdue && 'font-semibold text-red-deep'">{{ since(row) }}</span></template></template>
             <template #action><UiButton :id="`need-${row.id}`" size="sm" :href="workHref(row)">{{ row.mode === 'supplement' ? 'Bổ sung' : 'Xử lý' }}<span class="sr-only"> {{ row.title || row.name }}</span></UiButton></template>
             <p v-if="row.reminder" :id="`need-${row.id}-nhac`" class="mt-1 flex items-start gap-1.5 text-small text-amber"><UiIcon name="triangle-alert" class="mt-0.5" /><span class="min-w-0 wrap-anywhere">{{ reminded(row.reminder) }}</span></p>
           </UiRow>

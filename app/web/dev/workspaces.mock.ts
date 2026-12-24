@@ -242,7 +242,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
         waitingFor: c.outcome === 'open' ? a.flow.steps[c.step]!.name : null, holder: holderOf(a, c), ending: endingOf(a, c), endedAt: c.outcome === 'open' ? null : iso(c.since), escalation: null, issueError: null, paper: null, href: `#/ung-dung/${a.id}/ho-so/${c.id}` }
     })),
     requests: (): RequestListItem[] => apps.flatMap((a) => a.cases.filter((c) => c.by === me).slice(0, 4).map((c) => ({ owner: me, process_instance_id: c.id, process_key: a.id, title: c.title, created_at: iso(c.at), process: a.app.name, status: statusOf(a, c),
-      amount: null, done: c.outcome !== 'open', running: false, comment: null, taskId: null, escalation: null, guidance: guidanceOf(a, c), revisions: [] }) as RequestListItem)),
+      amount: null, done: c.outcome !== 'open', running: false, comment: null, taskId: null, waitingSince: c.outcome === 'open' ? iso(c.since) : null, overdue: c.outcome === 'open' && now - c.since >= LATE, escalation: null, guidance: guidanceOf(a, c), revisions: [] }) as RequestListItem)),
     processes: (): ProcessCatalogItem[] => apps.filter(maySend).map((a) => a.item),
     // What an administrator does here: puts an application into use, stops one and lists them.
     publish(key: string, graph: CanvasGraph) {

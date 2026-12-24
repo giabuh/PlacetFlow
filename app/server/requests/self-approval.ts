@@ -88,6 +88,9 @@ export function createSelfApproval({ gw, bffToken, idp, definitionXml, log, now 
   const levelName = async (svc: string): Promise<string> =>
     (await gw<{ ten: string }[]>(svc, `/data/vai_tro?ma=eq.${NEXT_LEVEL}&select=ten`).catch(() => []))[0]?.ten || 'Ban Giám đốc'
 
+  // Who decides instead of a sender who alone holds these groups, by name; null when somebody of the groups can.
+  const above = async (svc: string, groups: string[], sender: string): Promise<string | null> => (await instead(groups, [], sender)) ? levelName(svc) : null
+
   // Returns what the case now says about its tasks, for the next open task of the same case.
   async function offer(svc: string, task: FlowableTask, vars: Record<string, unknown>): Promise<string | undefined> {
     const path = `/workflow/runtime/tasks/${enc(task.id)}/identitylinks`
@@ -235,7 +238,7 @@ export function createSelfApproval({ gw, bffToken, idp, definitionXml, log, now 
     }
   }
 
-  return { sweep, start, deadEnd, whenAlone }
+  return { sweep, start, deadEnd, whenAlone, above }
 }
 
 // The steps after one, without those its conditions rule out.

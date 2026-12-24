@@ -107,7 +107,7 @@ Xem từng cái ở mọi trạng thái trong trang trưng bày (mục Xem thử
 | `UiPanel` | Khung của một khối. `flush` khi bên trong là danh sách hoặc bảng |
 | `UiActionBar` | Thanh nút ở cuối cột nội dung, mỗi trang một thanh. Nó đứng ngoài thẻ `<form>` nên nút gửi cần thuộc tính `form`. `narrow` khi trang chỉ có một cột ô nhập. Dùng cho quyết định duyệt, gửi và lưu |
 | `UiTabs` | Các phần của một trang |
-| `UiFilterTabs` | Lọc một danh sách, có số đếm; cuộn ngang trên điện thoại, hoặc xuống dòng khi có `wrap` |
+| `UiFilterTabs` | Lọc một danh sách, có số đếm; cuộn ngang trên điện thoại, hoặc xuống dòng khi có `wrap`. Từ hai bộ lọc trở lên thì gập sau nút Lọc trên điện thoại và ghi số bộ lọc đang bật |
 | `UiSegment` | Cùng một thứ, xem cách khác (2 đến 4 lựa chọn) |
 | `UiDisclosure` | Chi tiết gập lại |
 
@@ -130,7 +130,7 @@ Xem từng cái ở mọi trạng thái trong trang trưng bày (mục Xem thử
 | `UiBadge`, `UiCount` | Trạng thái bằng chữ; số đếm |
 | `UiStatStrip` | Bốn hoặc năm con số trên một dải |
 | `UiBarList`, `UiQuotaList` | So sánh theo thanh; định mức theo đơn vị |
-| `UiStepCards` | Các bước của một hồ sơ, xếp dọc: ai đã làm gì, đang ở đâu, còn gì |
+| `UiStepCards` | Các bước của một hồ sơ, xếp dọc: ai đã làm gì, đang ở đâu, còn gì. Ý kiến và lý do ngoại lệ chỉ hiện cho người đã ghi |
 | `FlowDiagram` | Hình của một quy trình, chỉ để xem |
 
 Sơ đồ quan hệ ở **Tra cứu tổ chức** (`features/ban-sao/QuanHe.vue`) là hình tĩnh: một mục ở giữa và tối đa 12 mục quanh nó, đứng dưới danh sách. Tên dài được cắt theo bề rộng đo được (`cutToWidth` trong `ui/graph-draw.ts`).

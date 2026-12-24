@@ -197,7 +197,7 @@ export function navGroups(ctx: NavContext): NavGroup[] {
 export function dailyBar(ctx: NavContext): NavItem[] {
   const work = navGroups(ctx)[0]!.items
   const [home, tasks, mine] = ['home', 'tasks', 'mine'].map((id) => work.find((i) => i.id === id)!) as [NavItem, NavItem, NavItem]
-  return [home, tasks, ...canCreate(ctx) ? [item('catalog', { title: 'Tạo', icon: 'plus' })] : [], { ...mine, title: T('deNghi') }]
+  return [home, tasks, ...canCreate(ctx) ? [item('catalog', { title: 'Tạo', icon: 'plus' })] : [], { ...mine, title: 'Của tôi' }]
 }
 
 // The account menu: the person's account, the outside assistant, then whatever else apps.json lists (Chat).

@@ -10,13 +10,19 @@ export const types = { text: 'Chữ', number: 'Số', date: 'Ngày', team: 'Nhó
 export type Field = { name: string; type: keyof typeof types; required: boolean; hidden?: boolean }
 // A group of people. A cell of a team column stores the id and shows the name.
 export type Team = { id: string; name: string }
+// A unit of the organization. head: the group of whoever heads it.
+export type Unit = { id: string; name: string; head: string | null }
+// Everybody in one unit, wherever a group is named. The code of a group has no colon.
+export const UNIT = 'don-vi:'
+export const unitTeam = ({ id, name }: Pick<Unit, 'id' | 'name'>): Team => ({ id: UNIT + id, name: 'Mọi người trong ' + name })
 export type Definition = { name: string; fields: Field[]; parent: string | null }
-export type Book = Definition & { previous_template?:TemplateSnapshot|null; template?:RegisterTemplate | null; id: string; owner: string; revision: number; reader: string | null; editor: string | null; retired_at?: string | null }
-export type Summary = Omit<Book, 'previous_template' | 'template' | 'owner' | 'reader' | 'editor' | 'retired_at'> & { manage: boolean; edit: boolean; retired?: boolean; size?: number }
+export type Book = Definition & { previous_template?:TemplateSnapshot|null; template?:RegisterTemplate | null; id: string; owner: string; revision: number; reader: string | null; editor: string | null; unit?: string | null; unit_edit?: boolean; retired_at?: string | null }
+export type Summary = Omit<Book, 'previous_template' | 'template' | 'owner' | 'reader' | 'editor' | 'unit' | 'unit_edit' | 'retired_at'> & { manage: boolean; edit: boolean; retired?: boolean; size?: number }
 export type Entry = { retirement_reason?: string | null; id: string; code: string; fields: (string | number)[]; linked: string | null }
-export type Sheet = Summary & { canRestore?:boolean; template?:RegisterTemplate; rows: Entry[]; links: { id: string; code: string }[]; teams?: Team[]; reader?: string | null; editor?: string | null; shareWith?: string[] }
-// heads: the groups of the units this person heads; only asked for when it matters (service.ts asKeeper).
-type Actor = { id: string; roles: string[]; heads?: string[] }
+// units: those a register can be opened to by the one who keeps it. head: they keep it as the head of a unit.
+export type Sheet = Summary & { canRestore?:boolean; template?:RegisterTemplate; rows: Entry[]; links: { id: string; code: string }[]; teams?: Team[]; reader?: string | null; editor?: string | null; unit?: string | null; unit_edit?: boolean; units?: Unit[]; head?: boolean }
+// heads: the units this person heads, unit: the one they are in; only asked for when it matters (service.ts asReader).
+export type Actor = { id: string; username?: string; roles: string[]; heads?: Unit[]; unit?: string | null }
 type DraftRow = Omit<Entry, 'id'>
 // titles: the header line of the sheet. columns: for each name of headers(), the place of its column there, null when it is not found.
 // ignored: the places nothing is read from. rows is empty while a required column is not found. hints: read, but perhaps not as it was meant.
@@ -63,12 +69,14 @@ export function definition(input: Record<string, unknown>): Definition {
   return { name: clean(input.name, 80), fields, parent: input.parent == null ? null : clean(input.parent, 36) }
 }
 export function access(b: Book, actor: Actor): Summary | undefined {
-  // The head of a unit keeps registers of their own, as long as nobody outside the groups they head is in them.
-  const manage = actor.id === b.owner && (actor.roles.includes('quan-tri-quy-trinh') || !!actor.heads?.length && [b.reader, b.editor].every(g => !g || actor.heads!.includes(g)))
+  // The head of a unit keeps registers of their own, as long as nobody outside the units they head can change them.
+  const heads = actor.heads ?? []
+  const manage = actor.id === b.owner && (actor.roles.includes('quan-tri-quy-trinh') || !!heads.length && (!b.editor || heads.some(u => u.head === b.editor)) && (!b.unit || heads.some(u => u.id === b.unit)))
+  const member = !!b.unit && b.unit === actor.unit
   // Out of use: its owner still reads it and can bring it back, nobody else finds it.
   if (b.retired_at) return manage ? { ...summary(b), edit: false, manage, retired: true } : undefined
-  const edit = manage || !!b.editor && actor.roles.includes(b.editor)
-  if (!edit && !(b.reader && actor.roles.includes(b.reader))) return
+  const edit = manage || !!b.editor && actor.roles.includes(b.editor) || member && !!b.unit_edit
+  if (!edit && !member && !(b.reader && actor.roles.includes(b.reader))) return
   return { ...summary(b), edit, manage }
 }
 const summary = ({ id, revision, name, fields, parent }: Book) => ({ id, name, revision, fields, parent })

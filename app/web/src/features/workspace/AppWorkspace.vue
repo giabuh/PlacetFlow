@@ -161,6 +161,12 @@ watch([page, caseId], async () => {
   await nextTick()
   if (focused() === globalThis.document?.body) root.value?.focus?.({ preventScroll: true })
 })
+// The create form opened from further down, such as "Sửa và gửi lại" under a refused case, starts at its top.
+watch(() => page.value?.kind === 'create' && !caseId.value, async (open) => {
+  if (!open) return
+  await nextTick()
+  root.value?.scrollIntoView?.({ block: 'start' })
+})
 // Left without finishing, also when someone else had finished the step first.
 function left() {
   leave()
