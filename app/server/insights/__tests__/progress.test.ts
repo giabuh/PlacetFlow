@@ -2,12 +2,12 @@
 // GET /api/progress: every open request of the processes a person watches, who holds it and where they may read it.
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { engine, KEY, checking, type Person } from '../../workspaces/__tests__/engine.ts'
+import { engine, KEY, V2, checking, xmlOf, type Person } from '../../workspaces/__tests__/engine.ts'
 import type { ProgressResponse } from '../types.ts'
 
 const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
-async function setup(t: TestContext) {
-  const { state, get, app } = await engine(t)
+async function setup(t: TestContext, options?: Parameters<typeof engine>[1]) {
+  const { state, get, app } = await engine(t, options)
   state.deployed = state.deployed.filter((d) => d.id in state.xml)
   // The cases of the engine share one task object; each gets its own time here.
   state.cases = state.cases.filter((c) => !c.end && c.def.startsWith(KEY)).map((c) => ({ ...c, task: { ...c.task!, since: ago({ c1: 100, c4: 6 }[c.id] ?? 5) } }))
@@ -85,4 +85,31 @@ test('the list still reads when the addresses do not', async (t) => {
   state.down = (path) => path === '/workflow/query/historic-task-instances'
   const { status, body } = await progress('quan.ly')
   assert.deepEqual([status, body.rows.length >= 5, body.rows.every((r) => r.href === null)], [200, true, true])
+})
+
+test('a page reads the variables of its own rows only, and of steps held by one person', async (t) => {
+  const { state, progress } = await setup(t)
+  state.cases = Array.from({ length: 60 }, (_, i) => ({ id: 'n' + i, def: KEY + ':2:b', at: ago(200), vars: { initiator: 'an', title: 'N' + i }, task: { ...checking, since: ago(200 - i) } }))
+  // Steps of an earlier drawing: one waits for the sender, one is held by somebody of the group.
+  state.cases.push({ id: 'old', def: KEY + ':1:a', at: ago(200), vars: { initiator: 'an', title: 'Cũ' }, task: { step: 'sua-lai', name: 'Sửa lại', groups: [], assignee: 'an', since: ago(5) } },
+    { id: 'own', def: KEY + ':1:a', at: ago(200), vars: { initiator: 'an', title: 'Đang giữ' }, task: { step: 'cho', name: 'Chờ', groups: ['kho'], assignee: 'kho.moi', since: ago(4) } })
+  state.calls.length = 0
+  const { body } = await progress('quan.ly')
+  assert.deepEqual([body.rows.length, body.counts.open, body.counts.sender, body.rows[0]!.title, body.rows[0]!.initiator], [50, 62, 1, 'N0', 'an'])
+  const reads = state.calls.filter((c) => c.path === '/workflow/query/historic-process-instances' && c.body!.includeProcessVariables).map((c) => (c.body!.processInstanceIds as string[] | undefined)?.length ?? Infinity)
+  assert.ok(reads.length && reads.every((n) => n <= 50), String(reads))
+  assert.deepEqual((await progress('quan.ly', '?loc=nguoi-gui')).body.rows.map((r) => [r.id, r.title]), [['old', 'Cũ']])
+})
+
+test('a sender without a staff record is named by the record of the case, in the list and on the board, for whoever may read it', async (t) => {
+  const { state, progress, app } = await setup(t, { first: async (path) => (path === '/data/nguon_du_lieu' ? [{ view: 'students', nhan: 'Sinh viên', cot: { full_name: { nhan: 'Họ tên', kieu: 'text', thu_tu: 1 } } }] : undefined) })
+  state.xml[KEY + ':2:b'] = xmlOf({ ...V2, extra: '<dataObject id="lookup_1_sv"><extensionElements><flowable:value>students:student_id=initiator</flowable:value></extensionElements></dataObject>' })
+  state.cases = [{ id: 'sv', def: KEY + ':2:b', at: ago(9), vars: { initiator: '2280600001', title: 'Loa', sv_full_name: 'Nguyễn Văn An' }, task: { ...checking, since: ago(8) } }]
+  const board = async () => (await app.inject({ url: '/api/operations/' + KEY, headers: { authorization: 'Bearer x' } })).json().columns.flatMap((c: { cases: { initiatorName: string | null }[] }) => c.cases.map((x) => x.initiatorName))
+  assert.equal((await progress('quan.ly')).body.rows[0]!.initiatorName, 'Nguyễn Văn An')
+  assert.deepEqual(await board(), ['Nguyễn Văn An'])
+  // The step of this reader may read the title and three fields, not the record.
+  const reader = await progress('khach', '', ['ban-giam-doc', 'kho'])
+  assert.equal(reader.body.rows[0]!.initiatorName, null)
+  assert.deepEqual(await board(), [null])
 })
