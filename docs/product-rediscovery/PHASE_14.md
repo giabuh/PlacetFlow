@@ -84,6 +84,8 @@ An office worker who has never seen PlacetFlow opens any screen, knows within fi
 
 **D70 · Whoever decided can read again why.** Their comment and the reason of an exceptional approval stand in the steps of the request for them, and in the decision record for those who may read that record. The paper prints the reason of an exception. The sender reads what they read before. A sealed record is never rewritten: new decisions also seal the rule that was overridden.
 
+**D71 · Nobody approves against the rules without knowing it.** Found on the running system on 2026-12-24. The server refuses an approval of a request that failed its rules until the approver says why, as the page already asked. A step that may read only a part of the request is told that the rules failed, never the reason. Before, that person approved unknowingly, no paper came out, and the request returned to them without a word.
+
 ## Words
 
 The organization can still rename its twelve terms; only the default of `hopViec` changes.

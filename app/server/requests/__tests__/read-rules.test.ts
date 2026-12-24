@@ -118,13 +118,16 @@ test('a restricted step cannot write what it may only read, nor anything else', 
   assert.equal((await call('POST', '/api/tasks/t1', { values: { buocSau: 'A' } })).statusCode, 200)
 })
 
+// That the rules failed is told, never why.
+const FAILED_UNSEEN = { ok: false, reasons: ['Hồ sơ không đạt quy tắc của quy trình. Bước này không được xem lý do cụ thể'] }
+
 test('a restricted approval sees chosen staff input, and an earlier comment only when it is chosen', async (t) => {
   const { call } = await fixture(t, 'approval1', ['buocTruoc'])
   const res = await call('GET', '/api/tasks/t1')
   assert.equal(res.statusCode, 200, res.body)
   const body = res.json()
   assert.deepEqual(body.staffData.flatMap((s: { fields: { id: string }[] }) => s.fields.map((f) => f.id)), ['buocTruoc'])
-  assert.deepEqual([body.details, body.linked, body.rule, body.lastComment], [[], [], null, null])
+  assert.deepEqual([body.details, body.linked, body.rule, body.lastComment], [[], [], FAILED_UNSEEN, null])
   assert.doesNotMatch(res.body.replace('SECRET-earlier', ''), /SECRET/)
   assert.deepEqual(body.form.map((f: { id: string }) => f.id), ['decision', 'comment', 'exceptionNote'], 'its own form is whole')
 })
@@ -138,7 +141,7 @@ test('approvalTrail opens what earlier reviewers said, and nothing else', async 
     assert.equal(body.lastComment, 'SECRET-comment')
     assert.deepEqual(body.revisions.map((r: Record<string, unknown>) => [r.question, r.actor]), [['SECRET-question', '']])
     assert.doesNotMatch(res.body.replaceAll(/SECRET-(comment|question)/g, ''), /SECRET|sv1.*sv1/)
-    assert.deepEqual([body.details.map((d: { id: string }) => d.id), body.linked, body.ai, body.rule, body.ruleReasons, body.staffData], [['title'], [], null, null, null, []])
+    assert.deepEqual([body.details.map((d: { id: string }) => d.id), body.linked, body.ai, body.rule, body.ruleReasons, body.staffData], [['title'], [], null, step === 'approval1' ? FAILED_UNSEEN : null, null, []])
   }
   // The variable the forms share is not a way in: only the entry the control offers is.
   const named = await fixture(t, 'approval1', ['comment'])
@@ -214,7 +217,7 @@ test('a decision keeps its words: sealed with the rule that failed, and the exce
   assert.deepEqual(await decide({ decision: 'duyet' }, ['ruleOk']), ['', undefined, undefined, '', undefined], 'no rule ran, nothing was said')
 })
 
-test('a case that failed its rules is approved only with a word on why; a step that may not read the rules is not asked', async (t) => {
+test('a case that failed its rules is approved only with a word on why', async (t) => {
   const send = async (values: Record<string, string>, reads?: string[]) => {
     const { call, state } = await fixture(t, 'approval1', reads)
     const res = await call('POST', '/api/tasks/t1', { values })
@@ -225,7 +228,9 @@ test('a case that failed its rules is approved only with a word on why; a step t
   assert.deepEqual(await send({ decision: 'duyet', exceptionNote: '  ' }), asked)
   assert.deepEqual(await send({ decision: 'duyet', exceptionNote: 'Máy cũ hỏng' }), [200, 1, ''])
   assert.deepEqual(await send({ decision: 'tu-choi', comment: 'Thiếu' }), [200, 1, ''])
-  assert.deepEqual(await send({ decision: 'duyet' }, ['title']), [200, 1, ''], 'they never saw the rules')
+  // A step that may read only a part learns that the rules failed, not why.
+  assert.deepEqual(await send({ decision: 'duyet' }, ['title']), [400, 0, 'Hồ sơ không đạt quy tắc của quy trình. Muốn vẫn duyệt, hãy mở hồ sơ và ghi vì sao.'])
+  assert.deepEqual(await send({ decision: 'duyet', exceptionNote: 'Máy cũ hỏng' }, ['title']), [200, 1, ''])
 })
 
 test('whoever decides reads the supplier by name, unless their step hides the look-up; the value stays the number', async (t) => {

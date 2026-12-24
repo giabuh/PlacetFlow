@@ -565,7 +565,9 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
   let docP: Promise<Document> | null = null, sourcesP: Promise<SourceRegistry> | null = null
   const docOf = (): Promise<Document> => (docP ??= definitionXml(svc, pi.processDefinitionId))
   const sourcesOf = (): Promise<SourceRegistry> => (sourcesP ??= labelledSources(svc))
-  if (review && !access.restricted) rule = ruleOf(v)
+  if (review) rule = ruleOf(v)
+  // Whoever may read only a part is told that the rules failed, never why: they have to say why they approve all the same (access.ts).
+  if (rule && access.restricted) rule = rule.reasons.length ? { ok: false, reasons: [`${await W('hoSo')} không đạt quy tắc của ${await w('quyTrinh')}. Bước này không được xem lý do cụ thể`] } : null
   if (review || staff) {
     try {
       linked = linkedData(dataObjects(await docOf()), v, await sourcesOf(), access.canRead, !access.restricted)

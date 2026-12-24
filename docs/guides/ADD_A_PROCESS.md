@@ -122,7 +122,7 @@ Quy ước mà BFF và giao diện dựa vào:
 | Quy ước | Ý nghĩa |
 |---|---|
 | `userTask` có trường `decision` (`duyet`, `tu-choi`, `bo-sung`) | Bước duyệt: ghi người duyệt, nhóm duyệt, vết duyệt; "Duyệt N hồ sơ hợp lệ" chỉ áp dụng cho bước này |
-| Trường `comment`, `exceptionNote` | Ý kiến; lý do duyệt ngoại lệ (bắt buộc khi quy tắc điều kiện không đạt mà vẫn duyệt) |
+| Trường `comment`, `exceptionNote` | Ý kiến; vì sao vẫn duyệt (bắt buộc khi quy tắc điều kiện không đạt mà vẫn duyệt) |
 | `userTask` có `flowable:assignee="${initiator}"` | Bước bổ sung của người gửi (khi người duyệt chọn `bo-sung`) |
 | `candidateGroups` | Danh sách nhóm cố định (`ban-giam-doc`) hoặc đúng một biến tra cứu (`${cb_nhom_truong_don_vi}`) |
 | `flowable:candidateStarterGroups` trên `<process>` | Ai được khởi tạo |

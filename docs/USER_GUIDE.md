@@ -161,9 +161,11 @@ Dành cho người có vai trò Quản trị quy trình. Sửa quy trình cần 
 1. Mở **Quản lý quy trình**, bấm **Tạo quy trình**.
 2. Tìm một mẫu gần giống, ví dụ nghỉ phép, rồi chọn mẫu đó. Không có mẫu hợp thì chọn **Để AI vẽ theo mô tả**, **Tự tạo từng bước** hoặc **Mở từ tệp**.
 3. Trả lời ai được gửi, ai duyệt, ai làm từng bước, rồi bấm **Tạo bản nháp**. Trang báo trước nếu có đơn vị chưa có trưởng hoặc người chưa thuộc đơn vị nào.
-4. Quy trình mở ra ở mục **Các bước**. Bấm **Thêm bước** để thêm, **Sửa** để đổi. Chỗ còn thiếu được hỏi ngay trên bước đó, và dòng dưới cùng ghi còn mấy việc phải làm.
-5. Bấm **Chạy thử** rồi **Chạy hết** để xem từng trường hợp đi qua những bước nào và ai làm bước đó. Chạy thử không tạo hồ sơ thật.
+4. Quy trình mở ra ở mục **Các bước**. Bấm **Thêm bước** để thêm, **Sửa** để đổi. Chỗ còn thiếu được hỏi ngay trên bước đó, và dòng dưới cùng ghi còn mấy việc phải làm. Bước duyệt mới tự lấy tên theo người duyệt, ví dụ "Ban Giám đốc duyệt"; bạn đặt tên khác thì tên đó được giữ.
+5. Bấm **Chạy thử** rồi **Chạy hết** để xem từng trường hợp đi qua những bước nào và ai làm bước đó. Câu "tất cả đi đúng các bước bạn đặt" nghĩa là mọi trường hợp đều chạy tới kết quả. Chạy thử không tạo hồ sơ thật.
 6. Bấm **Đưa vào sử dụng**, đọc lại quy trình bằng lời, rồi bấm **Đưa vào sử dụng** lần nữa. Trước lúc này chưa ai gửi được.
+
+**Nhóm ghi "Chưa có ai trong nhóm"** thì chưa ai nhận được việc của bước đó: chọn nhóm khác, hoặc nhờ quản trị hệ thống thêm người vào nhóm.
 
 **Sơ đồ** là cùng một quy trình, vẽ thành hình; dùng khi có nhiều đường đi khác nhau. **Hoàn tác** (Ctrl+Z) dùng được ở mọi mục. Bản nháp được giữ trong trình duyệt; bấm **Lưu bản nháp** để giữ trên máy chủ.
 
@@ -173,7 +175,7 @@ Dành cho người có vai trò Quản trị quy trình. Sửa quy trình cần 
 
 **Số ngày tự tính:** trong biểu mẫu, chọn loại **Số ngày, tính từ hai ngày** để người gửi không phải tự đếm. Hệ thống tính cả ngày đầu, ngày cuối, thứ Bảy và Chủ nhật.
 
-**Các bước có thể thêm:** Tra dữ liệu, Quy tắc, Chia trường hợp, Duyệt, Điền thêm thông tin, Trả lại người gửi sửa, Nhận xét trước khi duyệt, Cấp văn bản, Ghi vào dữ liệu phòng ban, và các tiện ích mở rộng đã cài.
+**Các bước có thể thêm:** Tra dữ liệu (dưới tên bước có ghi tra để làm gì), Quy tắc, Chia trường hợp, Duyệt, Điền thêm thông tin, Trả lại người gửi sửa, Nhận xét trước khi duyệt, Cấp văn bản, Ghi vào dữ liệu phòng ban, và các tiện ích mở rộng đã cài.
 
 **Ý nghĩa của mục:** trong biểu mẫu người gửi, chọn ý nghĩa cho mục số tiền, đơn vị chịu chi, loại chi và nhà cung cấp để người duyệt thấy ảnh hưởng tới ngân sách. "Hạn: từ hôm nay trở đi" không cho nhập ngày đã qua. "Lời văn: được sửa khi cấp lại" cho phép sửa mục đó khi cấp lại văn bản.
 
@@ -183,7 +185,7 @@ Dành cho người có vai trò Quản trị quy trình. Sửa quy trình cần 
 
 Nút **⋯** ở mỗi dòng có **Sửa quy trình**, **Sửa giao diện**, **Xem lần thay đổi gần nhất** và **Ngừng nhận hồ sơ mới** (hồ sơ đang mở vẫn chạy tiếp; mở lại lúc nào cũng được). Dòng ghi **Có việc bị kẹt** thì bấm **Xem việc bị kẹt** để đọc lỗi và cho chạy lại.
 
-Trong lúc soạn, nút **⋯** có **Phiên bản** (dùng lại một bản trước) và **Nhập và xuất** (phần **Chi tiết kỹ thuật** có **Sửa JSON**).
+Trong lúc soạn, nút **⋯** có **Phiên bản** (dùng lại một bản trước), **Nhập và xuất** (phần **Chi tiết kỹ thuật** có **Sửa JSON**) và, với quy trình đang dùng, **Ngừng nhận hồ sơ mới**.
 
 ### Sửa giao diện
 
