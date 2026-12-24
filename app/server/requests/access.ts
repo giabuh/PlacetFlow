@@ -294,6 +294,8 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
       { name: 'lastApprover', type: 'string', value: user.username },
       { name: 'lastApproverGroup', type: 'string', value: group },
       { name: 'approvalTrail', type: 'string', value: JSON.stringify(trail) },
+      // Why the paper could not be issued before this decision; what happens after it is told anew (documents/issuing.ts).
+      ...(previous.issueError ? [{ name: 'issueError', type: 'string', value: '' }] : []),
       { name: 'approvers', type: 'string', value: (previous.approvers as string || ',').includes(`,${user.username},`) ? previous.approvers : `${previous.approvers || ','}${user.username},` },
     ]
   }

@@ -3,25 +3,26 @@
      case, and stays until they go on. -->
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, type PropType } from 'vue'
-import { holderText, type Holder } from '../../../../server/requests/holder.ts'
+import { holderText } from '../../../../server/requests/holder.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
 import { routeOf } from '../../core/router.ts'
 import { t } from '../../core/terms.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import { done } from './done.ts'
+import type { HandledRow } from './handled.ts'
 
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 const props = defineProps({ next: String,
   // What this person handled, read again after the decision: where the case stands now.
-  handled: { type: Array as PropType<{ processInstanceId: string; waitingFor?: string | null; ending?: string | null; holder?: Holder | null }[]>, default: () => [] },
+  handled: { type: Array as PropType<Pick<HandledRow, 'processInstanceId' | 'waitingFor' | 'ending' | 'holder' | 'paper'>[]>, default: () => [] },
   callApi: { type: Function as PropType<CallApi>, default: api } })
 const box = ref<HTMLElement | null>(null), said = ref<HTMLElement | null>(null)
 const onward = computed(() => {
   const row = done.value?.approved && props.handled.find((h) => h.processInstanceId === done.value!.approved)
   if (!row) return ''
-  if (row.ending) return `Không còn bước nào nữa: ${row.ending}.`
-  return !row.waitingFor || row.waitingFor === 'Đang xử lý tự động' ? 'Tiếp theo: hệ thống tự làm bước còn lại.' : `Tiếp theo: ${row.holder ? holderText(row.holder) : row.waitingFor}.`
+  if (row.ending) return row.paper === 'issued' ? `Đã cấp ${t('vanBan')}, không còn bước nào nữa.` : `Không còn bước nào nữa: ${row.ending}.`
+  return !row.waitingFor || row.waitingFor === 'Đang xử lý tự động' ? `Hệ thống đang ${row.paper === 'issuing' ? `cấp ${t('vanBan')}` : 'làm bước tiếp theo'}, bạn không cần làm gì.` : `Tiếp theo: ${row.holder ? holderText(row.holder) : row.waitingFor}.`
 })
 const applying = ref<'' | 'busy' | 'on'>(''), error = ref('')
 watch(done, async (now) => {
