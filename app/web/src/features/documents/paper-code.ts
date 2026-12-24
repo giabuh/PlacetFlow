@@ -2,7 +2,7 @@
 // What a person types or pastes to check a paper: the long code printed beside the QR, or the whole address behind it.
 // The code may have lost its dashes or gained spaces on the way out of a PDF.
 const CODE = /(?<![0-9a-f])([0-9a-f]{8})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{12})(?![0-9a-f])/i
-const SHORT = /^\s*VB-\d{4}-[0-9a-f]{4}\s*$/i
+const SHORT = /^\s*VB-\d{4}-(?:[0-9a-f]{4}){1,2}\s*$/i
 
 // The page that checks this paper, or null. The ledger anchor of a pasted address goes along: without it the check is weaker.
 export function paperPath(input: string): string | null {
