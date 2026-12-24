@@ -40,6 +40,7 @@ type SavedBaiHoc = {
 
 type HarnessState = {
   rows: LessonSourceRow[]
+  none?: string // the process without any reason
   states: Array<LessonStateRow & { quy_trinh: string }>
   dmn: string
   saved: SavedBaiHoc[]
@@ -69,7 +70,7 @@ async function harness(t: TestContext, { deXuatBaiHoc }: { deXuatBaiHoc?: AppDep
     }
     if (path.startsWith('/workflow-dmn/dmn-repository/decisions?key=muaSamDk&latest=true')) return { data: state.dmnFound ? [{ deploymentId: 'd1', resourceName: 'mua-sam.dmn' }] : [] }
     if (path === '/workflow-dmn/dmn-repository/deployments/d1/resourcedata/mua-sam.dmn') return state.dmn
-    if (path === '/data/rpc/ekg_bai_hoc_nguon') { state.nguon = (opts.body as { p: { tu: string; quy_trinh: string } }).p; return state.rows }
+    if (path === '/data/rpc/ekg_bai_hoc_nguon') { state.nguon = (opts.body as { p: { tu: string; quy_trinh: string } }).p; return state.nguon.quy_trinh === state.none ? [] : state.rows }
     if (path.startsWith('/data/bai_hoc?quy_trinh=eq.')) return state.states.filter((s) => path.endsWith(s.quy_trinh))
     if (path === '/data/rpc/bai_hoc_luu') {
       const p = (opts.body as { p: SavedBaiHoc }).p
@@ -83,7 +84,7 @@ async function harness(t: TestContext, { deXuatBaiHoc }: { deXuatBaiHoc?: AppDep
       variables: [{ name: 'title', value: 'Mua máy ' + id }] })) }
     throw new Error(`Unexpected gateway request: ${path}`)
   }
-  const users: Record<string, string[]> = { admin: ['quan-tri-quy-trinh', 'ban-giam-doc'], lonely: ['quan-tri-quy-trinh'], staff: ['nv-mkt'], reviewer: ['tp-ktoan', 'nhan-vien'] }
+  const users: Record<string, string[]> = { admin: ['quan-tri-quy-trinh', 'ban-giam-doc'], lonely: ['quan-tri-quy-trinh'], staff: ['nv-mkt'], reviewer: ['tp-ktoan', 'nhan-vien'], both: ['quan-tri-quy-trinh', 'ban-giam-doc', 'tp-ktoan'] }
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ...((deXuatBaiHoc && { deXuatBaiHoc }) as { deXuatBaiHoc?: AppDeps['deXuatBaiHoc'] }),
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
     verifyUser: async (header: string | undefined) => {
@@ -116,6 +117,18 @@ test('the lessons page is for administrators who manage the process and reviewer
   assert.deepEqual([read.json().processes, read.json().quyTrinh, read.json().quanTri], [[{ key: 'tam-ung', name: 'Tạm ứng' }], 'tam-ung', false])
   assert.equal((await call('GET', '/api/bai-hoc?quyTrinh=mua-sam', null, 'reviewer')).statusCode, 404)
   assert.equal((await call('POST', '/api/bai-hoc/an', { quyTrinh: 'tam-ung', ma: 'x', an: true }, 'reviewer')).statusCode, 403)
+})
+
+test('the page opens at the first process that has a reason to show', async (t) => {
+  const { state, call } = await harness(t)
+  const open = async () => (await call('GET', '/api/bai-hoc', null, 'both')).json()
+  const [first, second] = (await open()).processes.map((p: { key: string }) => p.key)
+  assert.equal((await open()).quyTrinh, first)
+  state.none = first
+  assert.equal((await open()).quyTrinh, second)
+  state.rows = []
+  assert.equal((await open()).quyTrinh, first, 'none has one')
+  assert.equal((await call('GET', `/api/bai-hoc?quyTrinh=${second}`, null, 'both')).json().quyTrinh, second)
 })
 
 test('the page lists managed processes and the full item', async (t) => {

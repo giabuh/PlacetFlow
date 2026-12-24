@@ -116,10 +116,18 @@ app.get('/api/bai-hoc', async (req: FastifyRequest): Promise<BaiHocListResponse>
     const svc = await bffToken()
     const { defs, acts } = await readable(svc, req.user)
     const processes = defs.map((d) => ({ key: d.key, name: processName(d) as string | null }))
-    const def = asked === undefined ? defs[0] : defs.find((d) => d.key === asked)
+    let def = asked === undefined ? defs[0] : defs.find((d) => d.key === asked)
     if (!def && asked !== undefined) throw new HttpError(404, `Không tìm thấy ${await w('quyTrinh')} này`)
     if (!def) return { processes, quyTrinh: null, quanTri: false, fields: null, reasonsTable: false, items: [] }
-    const { config, fields, items } = await read(svc, def)
+    let found = await read(svc, def)
+    // Nobody chose: a process made yesterday has nothing to show, the next one may.
+    if (asked === undefined && !found.items.length) {
+      for (const d of defs.slice(1)) {
+        const other = await read(svc, d)
+        if (other.items.length) { def = d; found = other; break }
+      }
+    }
+    const { config, fields, items } = found
     return { processes, quyTrinh: def.key, quanTri: acts.has(def.key), fields, reasonsTable: Boolean(config.screeningRule), items }
   })
 })
