@@ -3,6 +3,7 @@
      checks a paper, the four sample accounts. -->
 <script setup lang="ts">
 import { computed, ref, type PropType } from 'vue'
+import type { PublicOrgResponse } from '../../../../server/org/types.ts'
 import { LINKS, PAPER_STATES, SCREENS, TEXT, type LandingSample } from './sample.ts'
 import PaperCodeForm from '../documents/PaperCodeForm.vue'
 import Guests from '../front/Guests.vue'
@@ -13,6 +14,7 @@ import UiFilterTabs from '../../ui/UiFilterTabs.vue'
 import UiTabs from '../../ui/UiTabs.vue'
 
 const props = defineProps({
+  org: { type: Object as PropType<PublicOrgResponse | null>, default: null },
   sample: { type: Object as PropType<LandingSample>, required: true },
   login: { type: Function as PropType<(opts?: { loginHint?: string }) => unknown>, required: true },
 })
@@ -44,13 +46,14 @@ const WRAP = 'mx-auto w-full max-w-portal px-4'
             </div>
             <Guests class="mt-3 max-w-prose" />
           </div>
-          <div class="flex min-w-0 flex-col gap-3">
+          <div class="flex min-w-0 flex-col gap-3 max-lg:border-t max-lg:border-ash max-lg:pt-8">
+            <h2 class="text-title font-bold">{{ TEXT.example }}</h2>
             <UiFilterTabs v-model="example" wrap :items="sample.examples" :label="TEXT.examples" />
             <article class="rounded-card border border-ash bg-canvas p-5.5" aria-live="polite">
               <header class="flex items-start justify-between gap-3 border-b border-ash pb-4">
                 <div class="min-w-0">
                   <p class="text-small text-fog">{{ sample.org }} · {{ sample.paper }}</p>
-                  <h2 class="font-display text-heading font-bold">{{ shown.title }}</h2>
+                  <h3 class="font-display text-heading font-bold">{{ shown.title }}</h3>
                 </div>
                 <UiBadge tone="neutral">Ví dụ</UiBadge>
               </header>
@@ -134,7 +137,7 @@ const WRAP = 'mx-auto w-full max-w-portal px-4'
     </main>
     <footer class="border-t border-ash">
       <div :class="WRAP" class="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-6 text-small text-fog">
-        <p>{{ TEXT.about }}</p>
+        <p><template v-if="org?.orgName">Trang này do {{ org.orgName }} vận hành. </template>{{ TEXT.about }}.</p>
         <nav :aria-label="TEXT.links" class="flex flex-wrap items-center gap-x-5 gap-y-1"><span>{{ TEXT.links }}:</span><a v-for="l in LINKS" :key="l.href" :href="l.href" class="py-1 text-blue hover:underline">{{ l.label }}</a></nav>
       </div>
     </footer>

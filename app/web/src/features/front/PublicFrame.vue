@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The frame of the pages opened without an account: whose page it is, one narrow column, what it runs on. The sign-in page of Keycloak
+<!-- The frame of the pages opened without an account: whose page it is, one narrow column, who runs it and what on. The sign-in page of Keycloak
      draws the same one (platform/keycloak/themes/placetflow). `home` makes the name the heading of the page; elsewhere it leads to the first page. -->
 <script setup lang="ts">
 defineProps<{ org: string; home?: boolean }>()
@@ -17,6 +17,10 @@ const initial = (name: string): string => ([...name][0] ?? '').toLocaleUpperCase
       </header>
       <slot />
     </main>
-    <footer class="flex items-center justify-center gap-1.5 px-4 pb-6 text-micro text-fog"><img src="/logo.svg" alt="" class="size-4" />Chạy bằng PlacetFlow</footer>
+    <footer class="mx-auto flex w-full max-w-verify flex-col gap-1.5 px-4 pb-6 text-small text-steel">
+      <p v-if="org" class="wrap-anywhere">Trang này do {{ org }} vận hành.</p>
+      <a v-if="!home" href="/" class="self-start py-1 font-semibold text-blue underline hover:text-blue-deep">Về trang đầu</a>
+      <p class="flex items-center gap-1.5 text-micro text-fog"><img src="/logo.svg" alt="" class="size-4" />Chạy bằng PlacetFlow</p>
+    </footer>
   </div>
 </template>

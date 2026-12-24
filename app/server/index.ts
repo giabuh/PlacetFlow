@@ -103,6 +103,7 @@ import { createTroLyChat } from './tro-ly/chat.ts'
 import { createLamGiup } from './tro-ly/lam-giup.ts'
 import { aiReady, claudeChat, effortOf, lookForModel, providerOf, webConfigOf } from './ai/llm.ts'
 import type { ChatFn, ChatMessage, ChatOptions, ChatTool, CreateAgentOptions } from './ai/types.ts'
+import type { BulletinData } from './ekg/types.ts'
 import { createCanCu } from './ekg/can-cu.ts'
 import { quyCheRoutes } from './ekg/quy-che-routes.ts'
 import { hopDenRoutes } from './ekg/hop-den-routes.ts'
@@ -383,14 +384,16 @@ const hopDenOutbox = deps.hopDenOutbox ?? createHopDenOutbox({ gw, bffToken, log
   dir: deps.hopDenSpoolDir ?? process.env.HOP_DEN_SPOOL_DIR, store: deps.hopDenStore as Parameters<typeof createHopDenOutbox>[0]['store'], now: deps.hopDenNow })
 const narrateBulletin = deps.narrateBulletin ?? createNarrator({ ...(isolatedAi && { chat: systemAgent.chat }), log: app.log, system: BULLETIN_SYSTEM })
 // System Hỏi đáp + Trợ lý (used by Mattermost and /api/hoi-dap/* metadata endpoints): follows LLM_PROVIDER.
-const hoiDap = deps.hoiDap ?? createHoiDap({ gw, chat: systemAgent.chat, embedder, log: app.log, duongTat: ['ollama', 'off'].includes(providerOf(env)) })
+// What the departments' data disagree on: the read of the risk bulletin (nothing else of it is asked for).
+const docLech = async () => gw(await bffToken(), '/data/rpc/ekg_ban_tin', { method: 'POST', body: { p: {} } }) as Promise<BulletinData>
+const hoiDap = deps.hoiDap ?? createHoiDap({ gw, docLech, chat: systemAgent.chat, embedder, log: app.log, duongTat: ['ollama', 'off'].includes(providerOf(env)) })
 const recordName = createRecordName({ gw, bffToken })
 const nhatKy = createNhatKy({ gw, bffToken, log: app.log, recordName })
 const aiQueue = createQueue()
 const troLy = createTroLy({ hoiDap, queue: aiQueue, nhatKy })
 // Dedicated Web Assistant stack: inherits system config when WEB_ASSISTANT_LLM_* is unset, or runs on its own provider/model (e.g. Haiku) without affecting Mattermost, screening, builder or page narrators.
 const hoiDapWeb = deps.hoiDapWeb ?? deps.hoiDap ?? (webCfg.inherited && !isolatedAi && !deps.webAgent ? hoiDap
-  : createHoiDap({ gw, chat: webAgent.chat, embedder, log: app.log, duongTat: ['ollama', 'off'].includes(webCfg.provider) }))
+  : createHoiDap({ gw, docLech, chat: webAgent.chat, embedder, log: app.log, duongTat: ['ollama', 'off'].includes(webCfg.provider) }))
 const troLyWeb = deps.troLyWeb ?? (hoiDapWeb === hoiDap ? troLy : createTroLy({ hoiDap: hoiDapWeb, queue: aiQueue, nhatKy }))
 const webFallbackChat: ChatFn | null = webCfg.fallback === 'anthropic'
   ? (deps.llm?.claude

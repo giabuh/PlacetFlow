@@ -8,7 +8,7 @@ import { api } from '../../core/api.ts'
 import UiButton from '../../ui/UiButton.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
-import { errorText } from './hoi-dap.ts'
+import { errorText, nodeName } from './hoi-dap.ts'
 
 const props = defineProps({ initialError: String })
 const WRAP = 'max-w-full cursor-pointer rounded-full border border-ash bg-canvas px-3 py-1.5 text-left text-small font-semibold text-charcoal transition hover:bg-paper disabled:cursor-not-allowed disabled:opacity-55'
@@ -43,10 +43,17 @@ defineExpose({ open, close, busy })
 </script>
 
 <template>
-  <UiDialog :open="mounted && (stack.length > 0 || !!error)" :title="node ? `${node.kindLabel}: ${node.label}` : 'Không mở được'" info @close="close">
+  <UiDialog :open="mounted && (stack.length > 0 || !!error)" :title="node ? nodeName(node.kindLabel, node.label) : 'Không mở được'" info @close="close">
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
     <template v-if="node">
-      <div ref="top" tabindex="-1" class="sr-only">{{ node.kindLabel }}: {{ node.label }}</div>
+      <div ref="top" tabindex="-1" class="sr-only">{{ nodeName(node.kindLabel, node.label) }}</div>
+      <!-- What the departments' data say about a supplier: a hint to look, in words, first of all. -->
+      <UiAlert v-if="node.dataCheck?.points.length" tone="wait">
+        <p class="font-medium">{{ node.dataCheck.points.length }} điều nên kiểm tra</p>
+        <ul class="mt-1 flex list-disc flex-col gap-1 pl-5"><li v-for="p in node.dataCheck.points" :key="p">{{ p }}</li></ul>
+        <p class="mt-1.5 text-small">{{ node.dataCheck.note }}</p>
+      </UiAlert>
+      <p v-else-if="node.dataCheck" class="text-body">{{ node.dataCheck.note }}</p>
       <dl class="flex flex-col gap-1 text-small">
         <div v-for="f in node.facts" :key="f.name" class="flex gap-3">
           <dt class="w-2/5 shrink-0 text-fog wrap-anywhere">{{ f.name }}</dt>
@@ -57,7 +64,7 @@ defineExpose({ open, close, busy })
         <h4 id="h-hd-links" class="text-small font-medium">Liên quan</h4>
         <ul class="mt-1.5 flex flex-col gap-1.5">
           <li v-for="(l, k) in node.links" :key="`${l.edge}-${l.key}-${k}`">
-            <button type="button" :class="WRAP" :disabled="busy" :title="`${l.edgeLabel}: ${l.kindLabel} ${l.label}`" @click="open(l.key)">{{ l.edgeLabel }}: {{ l.kindLabel }} {{ l.label }}</button>
+            <button type="button" :class="WRAP" :disabled="busy" @click="open(l.key)">{{ l.edgeLabel }}: {{ nodeName(l.kindLabel, l.label, ' ', l.edgeLabel) }}</button>
           </li>
         </ul>
       </section>

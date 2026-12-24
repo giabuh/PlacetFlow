@@ -12,7 +12,7 @@ import { number, shortDateTime } from '../../core/format.ts'
 import { t } from '../../core/terms.ts'
 import { toast } from '../../ui/toast.ts'
 import { card } from '../../ui/classes.ts'
-import { noticesOf, stateOf, troubleOf, verdictOf } from './status-view.ts'
+import { STILL_ODD, noticesOf, stateOf, troubleOf, verdictOf } from './status-view.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -53,9 +53,11 @@ const troubles = computed(() => [...services.value.filter((s) => !s.ok).map(trou
 const webhookLine = computed(() => {
   const w = webhook.value
   if (!w) return ''
-  if (!w.on) return w.note || 'Đặt WEBHOOK_URL và WEBHOOK_SECRET trong tệp .env để gửi sự kiện sang phần mềm khác.'
+  if (!w.on) return ''
   return [w.lastSent ? `gửi gần nhất ${shortDateTime(w.lastSent)}` : 'chưa gửi tin nào', w.pending !== undefined && `${number(w.pending, 0)} tin chờ`, w.failed !== undefined && `${number(w.failed, 0)} tin lỗi`].filter(Boolean).join(' · ')
 })
+// Only for whoever installs the system.
+const webhookSetup = computed(() => (webhook.value && !webhook.value.on ? `${webhook.value.note ? `${webhook.value.note}. ` : ''}Đặt WEBHOOK_URL và WEBHOOK_SECRET trong tệp .env trên máy chủ, cùng chỗ với docker-compose.yml, rồi khởi động lại ứng dụng.` : ''))
 const rows = computed(() => [
   ...services.value.map((s) => ({ id: s.id, label: s.label, state: stateOf(s), tone: s.off ? 'neutral' : s.ok ? 'good' : troubleOf(s).tone, ms: s.off ? '' : `${number(s.ms, 0)} ms`, note: s.note ?? (s.id === 'ai' && s.off ? 'Trợ lý vẫn trả lời, theo quy tắc có sẵn.' : '') })),
   ...webhook.value ? [{ id: 'webhook', label: 'Báo tin sang phần mềm khác (webhook)', state: webhook.value.on ? 'Hoạt động' : 'Chưa bật', tone: webhook.value.on ? 'good' : 'neutral', ms: '', note: webhookLine.value }] : [],
@@ -64,12 +66,17 @@ const columns = [{ key: 'label', label: 'Dịch vụ', primary: true, class: 'mi
 // Everything that can be joined to other software, in one place; each is set up on its own page.
 const links = computed(() => [
   { id: 'assistant', title: 'Claude hoặc ChatGPT', meta: props.mcp ? 'Mỗi người tự nối bằng tài khoản của mình.' : 'Chưa bật trên máy chủ này.', href: props.mcp ? routeOf('ketNoiAI') : '' },
-  { id: 'data', title: 'Phần mềm của từng phòng', meta: 'Lấy dữ liệu về, và gửi thay đổi đã duyệt sang.', href: routeOf('cauHinhDuLieu') },
-  { id: 'webhook', title: 'Báo tin sang phần mềm khác', meta: webhook.value?.on ? `Đang bật: ${webhookLine.value}.` : `Chưa bật. ${webhookLine.value}`, href: '' },
+  { id: 'data', title: pages().cauHinhDuLieu.title, meta: 'Lấy dữ liệu từ phần mềm của từng phòng về, và gửi thay đổi đã duyệt sang.', href: routeOf('cauHinhDuLieu') },
+  { id: 'webhook', title: 'Báo tin sang phần mềm khác', meta: webhook.value?.on ? `Đang bật: ${webhookLine.value}.` : 'Chưa bật. Người cài đặt hệ thống bật trên máy chủ.', href: '' },
   { id: 'plugins', title: pages().plugins.title, meta: pages().plugins.desc, href: routeOf('plugins') },
 ])
 async function copy(command: string) {
   try { await navigator.clipboard.writeText(command); toast({ title: 'Đã sao chép lệnh' }) } catch { toast({ title: 'Không sao chép được', message: 'Hãy chọn lệnh và sao chép bằng tay.', tone: 'bad' }) }
+}
+// Everything runs and somebody still complains: what whoever supports the installation asks for first.
+async function copyState() {
+  const lines = [`PlacetFlow ${location.origin}, ${shortDateTime(checkedAt.value)}`, ...rows.value.map((r) => `${r.label}: ${[r.state, r.ms, r.note].filter(Boolean).join(', ')}`)]
+  try { await navigator.clipboard.writeText(lines.join('\n')); toast({ title: 'Đã sao chép tình trạng' }) } catch { toast({ title: 'Không sao chép được', message: 'Hãy mở “Xem tất cả dịch vụ” ở dưới và chụp màn hình.', tone: 'bad' }) }
 }
 const consoleUrl = `${kc.authServerUrl ?? ''}/admin/${kc.realm}/console/`
 
@@ -91,7 +98,11 @@ watch(inject(RELOAD)!, load)
         <div class="min-w-0">
           <h2 class="font-display text-heading font-bold wrap-anywhere">{{ verdict.title }}</h2>
           <p v-if="verdict.text" class="mt-0.5 text-body wrap-anywhere">{{ verdict.text }}</p>
-          <p class="mt-0.5 text-small text-fog">{{ failed ? 'Lần kiểm tra gần nhất' : 'Đã kiểm tra' }} lúc {{ CLOCK.format(new Date(checkedAt)) }}</p>
+          <div v-if="verdict.tone === 'good'" id="status-still" class="mt-2 flex flex-col items-start gap-2 text-body">
+            <p>{{ STILL_ODD }}</p>
+            <UiButton id="status-copy" size="sm" icon="copy" wrap @click="copyState">Sao chép tình trạng để gửi</UiButton>
+          </div>
+          <p class="mt-2 text-small text-fog">{{ failed ? 'Lần kiểm tra gần nhất' : 'Đã kiểm tra' }} lúc {{ CLOCK.format(new Date(checkedAt)) }}</p>
         </div>
       </section>
 
@@ -113,7 +124,10 @@ watch(inject(RELOAD)!, load)
 
       <UiPanel id="status-links" flush title="Kết nối với phần mềm khác">
         <ul class="divide-y divide-ash">
-          <UiRow v-for="l in links" :key="l.id" :title="l.title" :meta="l.meta" :href="l.href || undefined"><template v-if="l.href" #action><UiButton size="sm" :href="l.href">Mở<span class="sr-only"> {{ l.title }}</span></UiButton></template></UiRow>
+          <UiRow v-for="l in links" :key="l.id" :title="l.title" :meta="l.meta" :href="l.href || undefined">
+            <template v-if="l.href" #action><UiButton size="sm" :href="l.href">Mở<span class="sr-only"> {{ l.title }}</span></UiButton></template>
+            <UiDisclosure v-if="l.id === 'webhook' && webhookSetup" summary="Chi tiết kỹ thuật"><p class="text-small text-steel wrap-anywhere">{{ webhookSetup }}</p></UiDisclosure>
+          </UiRow>
         </ul>
       </UiPanel>
 

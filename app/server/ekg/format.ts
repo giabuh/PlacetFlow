@@ -21,6 +21,8 @@ export function vnd(n: number): string {
 }
 // A list in an answer: each item on its own line under the sentence before it (the web bubble and the chat keep line breaks).
 export const dong = (items: ReadonlyArray<string>, mark = '•'): string => items.map((x) => `\n${mark ? `${mark} ` : ''}${x}`).join('')
+// The steps of a guide, in the order they are done.
+export const buoc = (items: ReadonlyArray<string>): string => items.map((x, i) => `\n${i + 1}. ${x}`).join('')
 // Floored, so "92%" never claims more than was used; the epsilon keeps 1.2 from reading 119%.
 export const pct = (x: number): string => `${Math.floor(x * 100 + 1e-9)}%`
 export const day = (d: string): string => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`

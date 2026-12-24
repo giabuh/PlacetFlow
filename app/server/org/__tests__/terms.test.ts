@@ -68,7 +68,7 @@ test('what looks blank or cannot be read is refused: a name is sealed as a perso
 })
 
 test('the telephone is kept as it is written, left alone when it is not sent, and refused when it is not one', () => {
-  assert.equal(validateConfig(body({ phone: ' 0236 3.841.000 ' }), ENV).dien_thoai, '0236 3.841.000')
+  assert.equal(validateConfig(body({ phone: ' 0236 000 0000 ' }), ENV).dien_thoai, '0236 000 0000')
   assert.equal(validateConfig(body({ phone: '' }), ENV).dien_thoai, null)
   assert.ok(!Object.hasOwn(validateConfig(body({}), ENV), 'dien_thoai'))
   for (const bad of ['gọi An', '12', '0901<b>', 5]) refused({ phone: bad })

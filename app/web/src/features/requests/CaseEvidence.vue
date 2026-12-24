@@ -69,7 +69,7 @@ const long = (value: unknown) => String(value).length > 60
     </article>
   </UiDisclosure>
 
-  <UiDisclosure v-if="impact" id="mo-yeu-to-khac" framed summary="Căn cứ chi tiết">
+  <UiDisclosure v-if="impact" id="mo-yeu-to-khac" framed summary="Các số liệu khác">
     <div class="flex flex-col gap-4">
       <div v-if="impact.summary?.by === 'ai'" class="flex flex-col gap-1">
         <div class="flex flex-wrap items-center gap-1.5"><DauAi nhan="AI tóm tắt" /><NhanAiNgoai v-if="impact.summary.aiNgoai" /></div>

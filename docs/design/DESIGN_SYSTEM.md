@@ -105,7 +105,7 @@ Xem từng cái ở mọi trạng thái trong trang trưng bày (mục Xem thử
 |---|---|
 | `UiPageHeader` | Tên trang, mô tả, đường về, nút. Khung trang tự vẽ; chỉ tự dùng ở màn hình `ownHeader` |
 | `UiPanel` | Khung của một khối. `flush` khi bên trong là danh sách hoặc bảng |
-| `UiActionBar` | Thanh nút ở cuối cột nội dung, mỗi trang một thanh. Nó đứng ngoài thẻ `<form>` nên nút gửi cần thuộc tính `form`. `narrow` khi trang chỉ có một cột ô nhập. Dùng cho quyết định duyệt, gửi và lưu |
+| `UiActionBar` | Thanh nút ở cuối cột nội dung, mỗi trang một thanh. Nó đứng ngoài thẻ `<form>` nên nút gửi cần thuộc tính `form`. `narrow` khi trang chỉ có một cột ô nhập. Dùng cho quyết định duyệt, gửi và lưu. Trang cài đặt luôn hiện nút Lưu; chưa đổi gì thì nút mờ và có câu nói vậy |
 | `UiTabs` | Các phần của một trang |
 | `UiFilterTabs` | Lọc một danh sách, có số đếm; cuộn ngang trên điện thoại, hoặc xuống dòng khi có `wrap`. Từ hai bộ lọc trở lên thì gập sau nút Lọc trên điện thoại và ghi số bộ lọc đang bật |
 | `UiSegment` | Cùng một thứ, xem cách khác (2 đến 4 lựa chọn) |

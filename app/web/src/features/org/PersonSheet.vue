@@ -42,6 +42,7 @@ const start = (): PersonForm => (props.person
   : { username: '', lastName: '', firstName: '', email: '', unit: props.unit ?? '', title: props.unit ? 'Nhân viên' : '', roles: props.roles?.some((r) => r.ma === BASE_ROLE) ? [BASE_ROLE] : [] })
 const form = reactive(start())
 const untouched = JSON.stringify(form)
+const had = [...form.roles]
 const dirty = computed(() => JSON.stringify(form) !== untouched)
 const formError = ref('')
 const errors = ref<FormErrors<keyof PersonForm>>({})
@@ -112,7 +113,7 @@ const store = () => run('Đang lưu…', async () => {
   const body = { firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim(), roles: form.roles, unit: form.unit || null, title: form.unit ? form.title.trim() : '' }
   let hand: Handed | null = null
   const ok = await attempt(async () => {
-    if (props.person) return api(`/users/${encodeURIComponent(props.person.id)}`, { method: 'PUT', body })
+    if (props.person) return api(`/users/${encodeURIComponent(props.person.id)}`, { method: 'PUT', body: { ...body, had } })
     try {
       const made = await api<CreatedUserResponse>('/users', { method: 'POST', body: { username, ...body, firstPassword: true } })
       hand = { id: made.id, username: made.username, name: nameOf(made), password: made.password ?? null, isNew: true }
@@ -211,10 +212,8 @@ const setEnabled = (on: boolean) => run(on ? 'Đang mở khóa…' : 'Đang khó
       <input id="person-username" v-bind="attrs" v-model="form.username" :class="input" maxlength="60" autocomplete="off" autocapitalize="none" spellcheck="false" @input="ownLogin = !!form.username" />
     </UiField>
     <UiField id="person-email" v-slot="{ attrs }" label="Email" required :error="errors.email"><input id="person-email" v-bind="attrs" v-model="form.email" inputmode="email" :class="input" maxlength="200" autocomplete="off" /></UiField>
-    <div class="grid gap-4" :class="form.unit && 'sm:grid-cols-2'">
-      <UiField id="person-unit" :label="T('donVi')"><UiSelect id="person-unit" v-model="form.unit" :options="unitOptions" /></UiField>
-      <UiField v-if="form.unit" id="person-title" v-slot="{ attrs }" label="Chức vụ" required :error="errors.title"><input id="person-title" v-bind="attrs" v-model="form.title" :class="input" maxlength="100" autocomplete="off" /></UiField>
-    </div>
+    <UiField id="person-unit" :label="T('donVi')"><UiSelect id="person-unit" v-model="form.unit" :options="unitOptions" /></UiField>
+    <UiField v-if="form.unit" id="person-title" v-slot="{ attrs }" label="Chức vụ" required :error="errors.title"><input id="person-title" v-bind="attrs" v-model="form.title" :class="input" maxlength="100" autocomplete="off" /></UiField>
 
     <section class="flex flex-col gap-2" aria-labelledby="person-roles">
       <h3 id="person-roles" class="text-small font-semibold">Vai trò</h3>

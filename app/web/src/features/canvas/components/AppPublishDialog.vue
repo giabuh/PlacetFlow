@@ -63,7 +63,7 @@ const dialog = () => ({ open: true, wide: true, title: `Đưa vào sử dụng: 
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
     <p id="app-report" class="text-body outline-none" :class="report.blocked && 'font-semibold text-red-deep'" role="status" tabindex="-1" data-autofocus>{{ report.blocked ? 'Chưa đưa vào sử dụng được. Sửa các mục dưới đây trước.' : report.active ? 'Đọc lại phần thay đổi trước khi thay bản đang dùng.' : 'Đọc lại một lượt trước khi mọi người bắt đầu gửi.' }}</p>
     <fieldset v-if="report.active" class="m-0 grid min-w-0 gap-2 border-0 p-0 sm:grid-cols-2" ref="fields">
-      <legend class="mb-1.5 p-0 text-small font-medium text-charcoal">Phạm vi</legend>
+      <legend class="mb-1.5 p-0 text-small font-medium text-charcoal">Đưa phần nào vào sử dụng?</legend>
       <label v-for="(label, id) in SCOPES" :key="id" class="flex items-start gap-2.5 rounded-card border border-field p-3 has-checked:border-blue has-checked:bg-blue-tint">
         <input :id="`app-scope-${id}`" type="radio" name="app-scope" class="mt-1 shrink-0" :checked="report.scope === id" @change="choose(id)" />
         <span><span class="block text-body font-medium">{{ label }}</span><span class="text-small text-slate">{{ HELP[id] }}</span></span>

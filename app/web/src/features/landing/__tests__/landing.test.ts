@@ -22,6 +22,7 @@ test('each sample shows its five parts and what a guest can do, under a name tha
     assert.match(sample.org, /mẫu$/, mau)
     assert.equal(html.match(/<section/g)!.length, 6, mau)
     assert.ok(html.indexOf('Bạn không có tài khoản?') < html.indexOf(sample.examples[0].title), `${mau}: a guest is told before the example`)
+    assert.ok(html.indexOf('Bạn không có tài khoản?') < html.indexOf('Ví dụ minh họa') && html.indexOf('Ví dụ minh họa') < html.indexOf(sample.examples[0].label), `${mau}: the examples are not taken for services`)
     for (const s of [sample.org, sample.title, 'Ví dụ', ...sample.steps.map((x) => x.title), ...sample.accounts.map((x) => x.account)]) assert.ok(html.includes(s), `${mau}: ${s}`)
     assert.doesNotMatch(JSON.stringify(sample) + html, /SSO|Hộp đen|niêm phong|BPMN|DMN|SHA|[Ll]uật |Hợp lệ|Apache|chấm thi/, mau)
     assert.ok(html.indexOf('DEMO_USER_PASSWORD') > html.indexOf('Chi tiết kỹ thuật'), 'what the installer needs is folded away')

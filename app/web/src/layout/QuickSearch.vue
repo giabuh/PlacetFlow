@@ -151,11 +151,11 @@ function onKeydown(event: KeyboardEvent) {
         <div class="flex items-center gap-2 border-b border-ash p-3">
           <input id="quick-search-input" type="text" role="combobox" aria-label="Tìm nhanh"
             :aria-expanded="flat.length > 0" aria-controls="quick-search-list" :aria-activedescendant="activeEntry?.id"
-            autocomplete="off" :placeholder="`Tìm việc, ${t('deNghi')}, trang… (không cần dấu)`"
+            autocomplete="off" :placeholder="`Tìm việc, ${t('deNghi')}, trang…`"
             :value="query" :class="input" @input="onInput" @keydown="onKeydown" />
           <button id="quick-search-close" type="button"
             class="h-9 shrink-0 cursor-pointer rounded-button border border-ash bg-canvas px-2.5 text-small font-medium text-slate hover:bg-paper"
-            aria-label="Đóng tìm nhanh" @click="close">Esc</button>
+            aria-label="Đóng tìm nhanh" @click="close"><span class="max-md:hidden">Esc</span><span class="md:hidden">Đóng</span></button>
         </div>
 
         <p class="sr-only" aria-live="polite">{{ statusText }}</p>
@@ -195,7 +195,8 @@ function onKeydown(event: KeyboardEvent) {
         </div>
 
         <div class="flex items-center justify-between gap-3 border-t border-ash bg-paper-soft px-3.5 py-2 text-micro text-fog rounded-b-lg">
-          <span>↑↓ di chuyển · Enter mở · Esc đóng</span>
+          <!-- A phone has none of these keys. -->
+          <span><span class="max-md:hidden">↑↓ di chuyển · Enter mở · Esc đóng · </span>Gõ không cần dấu</span>
           <span>{{ flat.length }} mục</span>
         </div>
       </div>

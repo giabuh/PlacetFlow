@@ -2344,6 +2344,7 @@ export type HoiDapAskResponse = {
 }
 
 export type HoiDapUserLike = {
+  username?: string
   token: string
   roles?: string[]
 }
@@ -2358,6 +2359,7 @@ export type HoiDapNodeResponse = {
   kindLabel: string
   label: string
   facts: Array<{ name: string; value: string }>
+  dataCheck?: { points: string[]; note: string } // a supplier: what this reader may be told that the data say (hoi-dap.ts)
   links: Array<{ edge: string; edgeLabel: string; key: string; kind: string; kindLabel: string; label: string }>
 }
 

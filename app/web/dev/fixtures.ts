@@ -498,6 +498,21 @@ export const hoiDapNode = (key: string) => ({
   ],
 })
 
+// The suppliers the assistant knows, and what the departments' data say about the first one (server/ekg/hoi-dap.ts kiemTraNcc).
+export const SUPPLIERS = [{ key: 'Vendor:mst:1', label: 'Công ty Giấy An Phát', count: 5, amount: 96_500_000 },
+  { key: 'Vendor:mst:2', label: 'Công ty TNHH Thiết bị và Giải pháp Văn phòng Toàn cầu Miền Trung', count: 1, amount: 82_000_000 }, { key: 'Vendor:mst:3', label: 'Công ty In Mẫu', count: 3, amount: 33_500_000 }]
+export const LECH = {
+  conflicts: [{ id: 1, vendor: SUPPLIERS[0]!, concept: 'bankAccount' as const, master: 'Phòng Quản trị vật tư', deviating: 'Phòng Hành chính - Tổng hợp', unit: 'hcth', openedAt: '2026-12-01T02:00:00Z', state: 'mo' as const },
+    { id: 2, vendor: SUPPLIERS[2]!, concept: 'bankAccount' as const, master: 'Phòng Quản trị vật tư', deviating: 'Phòng Hành chính - Tổng hợp', unit: 'hcth', openedAt: '2026-12-01T02:00:00Z', state: 'mo' as const }],
+  contacts: [{ vendor: SUPPLIERS[0]!, via: 'phone' as const, tail: '217', record: 'Record:ns_lien_he:NV-QT-07', person: { key: 'Person:cb:NV-QT-07', label: 'Vũ Thu Trang' } }],
+}
+// api.ekg_hoi_nut: a supplier with its requests, and a budget.
+export const hoiNut = (key: string) => {
+  const s = SUPPLIERS.find((x) => x.key === key)
+  if (s) return { key, kind: 'Vendor', label: s.label, props: {}, links: ['In ấn tài liệu sự kiện cuối năm', 'Giấy A4 quý 4'].map((label, i) => ({ edge: 'pays', dir: 'in', key: `Request:pi:hd-00${i + 1}`, kind: 'Request', label })) }
+  return key.startsWith('Budget:') ? { key, kind: 'Budget', label: 'Ngân sách Phòng Hành chính 2026', props: { unit: 'hcth', year: 2026, limit: 50_000_000, approved: 38_500_000, pending: 0 }, links: [{ edge: 'ofUnit', dir: 'out', key: 'Unit:hcth', kind: 'Unit', label: 'Phòng Hành chính - Tổng hợp' }] } : null
+}
+
 export const similarRequests = () => ({
   items: [
     { key: 'Request:pi:hd-001', label: 'In ấn tài liệu sự kiện cuối năm', amount: 21000000, status: 'approved', statusLabel: 'Đã duyệt', submittedAt: '2026-10-12T02:00:00.000Z', similarity: 0.87 },
@@ -775,7 +790,7 @@ function instanceVars(row: MockTask): Record<string, unknown> {
   if (row.taskDefinitionKey === 'bgdReview') {
     const unit = row.initiator === 'nv.qtvt' ? 'qtvt' : 'hcth'
     // task-bgd2 was approved once and came back, because its paper could not be issued.
-    return { ...own, ...(row.id === 'task-bgd2' && { issueError: 'Đơn vị chưa có định mức năm nay. Muốn cấp vẫn phải ghi lý do duyệt ngoại lệ.', approvedAt: ago(1) }), hangMuc: 'dich-vu', soTien: 84000000, note: '', attachment: 'f3/bao-gia.pdf',
+    return { ...own, ...(row.id === 'task-bgd2' && { issueError: 'Đơn vị chưa có định mức năm nay. Muốn vẫn cấp, hãy ghi vì sao vẫn duyệt.', approvedAt: ago(1) }), hangMuc: 'dich-vu', soTien: 84000000, note: '', attachment: 'f3/bao-gia.pdf',
       ...staff(row.initiator, unit, null, 'Chuyên viên', `tp-${unit}`), ...budget(unit), ...rule(row.aiVerdict === 'hop-le' ? null : 'Số tiền vượt định mức còn lại của đơn vị') }
   }
   if (row.taskDefinitionKey === 'hcthReview') {
@@ -1198,8 +1213,8 @@ export function lineage(who: string, days: OverviewDays, so: string | null, { qu
 
 // GET /api/config. long: the longest name and words the settings screen accepts, with no spaces (shots.mts long).
 export const config = (long = false): ConfigResponse => ({ ai: model.on, ...(long
-  ? { orgName: 'M'.repeat(100), phone: '0236 3.841.000', terms: Object.fromEntries(Object.keys(DEFAULT_TERMS).map((k) => [k, 'm'.repeat(40)])) as Terms, printNationalHeader: true }
-  : { orgName: 'Trường Đại học Mẫu', phone: '0236 3.841.000', terms: { ...DEFAULT_TERMS }, printNationalHeader: true }) })
+  ? { orgName: 'M'.repeat(100), phone: '0236 000 0000', terms: Object.fromEntries(Object.keys(DEFAULT_TERMS).map((k) => [k, 'm'.repeat(40)])) as Terms, printNationalHeader: true }
+  : { orgName: 'Trường Đại học Mẫu', phone: '0236 000 0000', terms: { ...DEFAULT_TERMS }, printNationalHeader: true }) })
 
 // As the BFF: a process administrator may not change the whole organization.
 export const canConfigure = (who: string): boolean => rolesOf(who).some((r) => ['ban-giam-doc', 'quan-tri-he-thong'].includes(r))

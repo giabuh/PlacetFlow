@@ -107,7 +107,7 @@ test('a refusal does not follow the suggestion to ask for more, and the record n
 test('a record says for how much, which rule was overridden and why; one sealed before says it holds no words', async () => {
   const rec = hopDenRecord('lead', 128)!
   const { page } = await open(() => ({ ...rec, body: { ...rec.body, yKien: 'Mua loại rẻ hơn', ngoaiLe: 'Máy cũ hỏng', quyTac: { dat: false, lyDo: ['Thiếu báo giá'] } } }), { seq: '128' })
-  assert.match(page.text, /Số tiền21\.000\.000 đKhông đạt quy tắcThiếu báo giá, duyệt ngoại lệLý do duyệt ngoại lệMáy cũ hỏngÝ kiếnMua loại rẻ hơn/)
+  assert.match(page.text, /Số tiền21\.000\.000 đKhông đạt quy tắcThiếu báo giá, vẫn được duyệtLý do vẫn duyệtMáy cũ hỏngÝ kiếnMua loại rẻ hơn/)
   assert.doesNotMatch(page.text, /không lưu ý kiến/)
   const { yKien, ngoaiLe, quyTac, ...older } = rec.body as Record<string, unknown>
   const old = await open(() => ({ ...rec, body: older }), { seq: '128' })

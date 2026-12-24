@@ -19,16 +19,20 @@ const emit = defineEmits<{ close: []; changed: [] }>()
 const run = inject(RUN)!
 const password = ref(props.it.password)
 const error = ref('')
+const lines = ref<HTMLElement | null>(null)
+const byHand = ref(false) // the browser did not let the page copy: the lines are selected instead
 const title = computed(() => (props.it.isNew ? `Đã tạo tài khoản cho ${props.it.name}` : `Mật khẩu mới của ${props.it.name}`))
 
 const site = `${location.origin}${location.pathname}`
 
 async function copy() {
+  byHand.value = false
   try {
     await navigator.clipboard.writeText(`Địa chỉ: ${site}\nTên đăng nhập: ${props.it.username}\nMật khẩu tạm: ${password.value}`)
     toast({ title: 'Đã sao chép địa chỉ, tên đăng nhập và mật khẩu' })
   } catch {
-    toast({ title: 'Không sao chép được', message: 'Hãy chọn ba dòng trên và sao chép bằng tay.', tone: 'bad' })
+    byHand.value = true
+    if (lines.value) globalThis.getSelection?.()?.selectAllChildren(lines.value)
   }
 }
 const make = () => run('Đang tạo mật khẩu…', async () => {
@@ -44,12 +48,13 @@ const make = () => run('Đang tạo mật khẩu…', async () => {
   <UiDialog open info persistent :close-label="password ? 'Xong' : 'Để sau'" close-id="handover-done" :title="title" @close="emit('close')">
     <template v-if="password">
       <p class="text-body">Gửi riêng cho người này ba dòng dưới đây. Họ sẽ đổi mật khẩu ở lần đăng nhập đầu tiên.</p>
-      <dl class="grid grid-cols-label-value gap-x-4 gap-y-2 rounded-input border border-ash bg-paper px-3.5 py-3 text-body">
+      <dl ref="lines" class="grid grid-cols-label-value gap-x-4 gap-y-2 rounded-input border border-ash bg-paper px-3.5 py-3 text-body">
         <dt class="text-steel">Địa chỉ</dt><dd id="handover-site" class="font-mono font-medium break-all select-all">{{ site }}</dd>
         <dt class="text-steel">Tên đăng nhập</dt><dd class="font-mono font-medium break-all select-all">{{ it.username }}</dd>
         <dt class="text-steel">Mật khẩu tạm</dt><dd id="handover-password" class="font-mono font-medium break-all select-all">{{ password }}</dd>
       </dl>
       <UiButton id="handover-copy" icon="copy" wrap class="self-start" data-autofocus @click="copy">Sao chép để gửi</UiButton>
+      <UiAlert v-if="byHand" id="handover-by-hand" tone="wait">Trình duyệt không cho trang tự sao chép. Ba dòng trên đã được chọn sẵn: nhấn Ctrl+C, hoặc trên điện thoại giữ ngón tay vào chỗ đã chọn rồi bấm Sao chép.</UiAlert>
       <p class="text-small text-steel">Mật khẩu này chỉ hiện một lần. Nếu lỡ mất, mở người này trong danh sách rồi bấm Cấp lại mật khẩu.</p>
     </template>
     <template v-else>

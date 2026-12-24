@@ -4,6 +4,7 @@ BEGIN;
 SET LOCAL ROLE app_service;
 DO $$ BEGIN
   ASSERT NOT EXISTS (SELECT 1 FROM api.nguon_du_lieu WHERE view = 'students'), 'no school sources in the enterprise mode';
+  ASSERT (SELECT dien_thoai IS NOT NULL AND NOT in_quoc_hieu FROM api.cau_hinh), 'a telephone number for guests, and still no national header on the papers of a company';
   ASSERT (SELECT count(*) FROM api.mh_ncc WHERE mst = '9900100001') = 1, 'Mua hàng knows the vendor by tax code';
   ASSERT (SELECT count(*) FROM api.ekg_nguon) = 4, 'the graph links four department views';
   ASSERT (SELECT ca_nhan FROM api.ekg_nguon WHERE view = 'ns_lien_he'), 'personal contacts are restricted records';
