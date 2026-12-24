@@ -58,6 +58,6 @@ const cards = computed(() => props.processes
         </a>
       </li>
     </ul>
-    <p v-if="contact && loaded && processes.length" id="catalog-missing" class="text-body text-steel">Không thấy loại bạn cần? Hãy hỏi {{ contact }}.</p>
+    <p v-if="contact && loaded && processes.length" id="catalog-missing" class="text-body text-steel wrap-anywhere">Không thấy loại bạn cần? Hãy hỏi {{ contact }}.</p>
   </div>
 </template>
