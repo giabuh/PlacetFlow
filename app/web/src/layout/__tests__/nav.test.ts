@@ -33,11 +33,11 @@ test('managing and administration follow the role', () => {
   assert.deepEqual(ids(navGroups({ roles: ['nhan-vien'], reviewer: false, registers: true })[1].items), ['registers'])
   const board = navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false })
   assert.deepEqual(ids(board[1].items), ['overview', 'operations', 'admin', 'banSao', 'hopDen'])
-  assert.deepEqual(board[2], { id: 'system', label: 'Hệ thống', items: [{ id: 'settings', title: 'Cài đặt', icon: 'settings-2', href: '#/cai-dat' }] })
+  assert.deepEqual(board[2], { id: 'system', label: 'Hệ thống', items: [{ id: 'settings', title: 'Tổ chức', icon: 'building-2', href: '#/cai-dat' }] })
   const sys = navGroups({ roles: ['quan-tri-he-thong'], reviewer: false, taskCount: 0, hasInsights: false })
   assert.deepEqual(sys.map((g) => g.label), ['Công việc hằng ngày', 'Quản lý', 'Hệ thống'])
   assert.deepEqual(sys[1].items.map((i) => i.href), ['#/lien-thong/cau-hinh'])
-  assert.deepEqual(ids(navGroups({ roles: ['quan-tri-he-thong', 'ban-giam-doc'], taskCount: 0, hasInsights: false }).at(-1)!.items), ['users', 'units', 'system', 'plugins', 'settings'])
+  assert.deepEqual(ids(navGroups({ roles: ['quan-tri-he-thong', 'ban-giam-doc'], taskCount: 0, hasInsights: false }).at(-1)!.items), ['users', 'plugins', 'system', 'settings'])
 })
 
 test('a hub of which one page is visible is that page, by its name, icon and address', () => {
@@ -163,13 +163,13 @@ test('role label prefers a role of an office (phong_ban), then registry order', 
     { ma: 'ctsv', ten: 'Cán bộ Công tác sinh viên', phong_ban: 'Phòng Công tác sinh viên' },
     { ma: 'nhan-vien', ten: 'Nhân viên', phong_ban: '' },
     { ma: 'phong-dao-tao', ten: 'Chuyên viên Phòng Đào tạo', phong_ban: 'Phòng Đào tạo' },
-    { ma: 'quan-tri-quy-trinh', ten: 'Quản trị quy trình (tải BPMN/DMN)', phong_ban: '' },
+    { ma: 'quan-tri-quy-trinh', ten: 'Quản trị quy trình', phong_ban: '' },
     { ma: 'tp-hcth', ten: 'Trưởng phòng Hành chính - Tổng hợp', phong_ban: 'Phòng Hành chính - Tổng hợp' },
   ]
   assert.equal(roleLabel(['default-roles-placetflow', 'nhan-vien', 'tp-hcth'], catalog), 'Trưởng phòng Hành chính - Tổng hợp')
   assert.equal(roleLabel(['ctsv', 'quan-tri-quy-trinh'], catalog), 'Cán bộ Công tác sinh viên')
   assert.equal(roleLabel(['quan-tri-quy-trinh', 'phong-dao-tao'], catalog), 'Chuyên viên Phòng Đào tạo')
-  assert.equal(roleLabel(['quan-tri-quy-trinh'], catalog), 'Quản trị quy trình (tải BPMN/DMN)')
+  assert.equal(roleLabel(['quan-tri-quy-trinh'], catalog), 'Quản trị quy trình')
   assert.equal(roleLabel(['giam-khao'], catalog), 'giam-khao')
   assert.equal(roleLabel(['giam-khao', 'nhan-vien'], catalog), 'Nhân viên')
 })
@@ -222,28 +222,26 @@ test('the user page is for quan-tri-he-thong only, under Hệ thống', () => {
   const ids = (roles: string[]) => groups(roles).flatMap((g) => g.items).map((i) => i.id)
   assert.ok(groups(['quan-tri-he-thong']).find((g) => g.label === 'Hệ thống')!.items.some((i) => i.id === 'users'))
   assert.ok(!ids(['quan-tri-quy-trinh']).includes('users'))
-  assert.equal(pages().users.title, 'Người dùng')
+  assert.equal(pages().users.title, 'Người và đơn vị')
   assert.equal(itemOf(route('users')), 'users')
 })
 
-test('units, roles and system status pages are for quan-tri-he-thong only, after users in Hệ thống (roles as its tab)', () => {
+test('the extensions and the system status are for quan-tri-he-thong only, after the people in Hệ thống', () => {
   const manage = (roles: string[]) => navGroups({ roles, taskCount: 0, hasInsights: false }).find((g) => g.label === 'Hệ thống') ?? { items: [] }
-  assert.deepEqual(manage(['quan-tri-he-thong']).items.map((i) => i.id), ['users', 'units', 'system', 'plugins'])
+  assert.deepEqual(manage(['quan-tri-he-thong']).items.map((i) => i.id), ['users', 'plugins', 'system'])
   assert.equal(manage(['quan-tri-quy-trinh']).items.some((i) => ['units', 'roles', 'system'].includes(i.id)), false)
   assert.equal(manage(['ban-giam-doc']).items.some((i) => i.id === 'system'), false)
   assert.deepEqual(manage(['ban-giam-doc']).items.map((i) => i.id), ['settings'])
-  assert.equal(pages().units.title, 'Đơn vị')
   assert.equal(pages().roles.title, 'Vai trò')
   assert.equal(pages().system.title, 'Trạng thái hệ thống')
-  assert.equal(pages().system.desc, 'Sức khỏe các dịch vụ lõi, đo lúc bạn mở trang.')
-  assert.equal(itemOf(route('units')), 'units')
+  assert.equal(itemOf(route('units')), 'users')
   assert.equal(itemOf(route('system')), 'system')
 })
 
 test('the unit word comes from the terms', async () => {
   const { applyConfig } = await import('../../core/terms.ts')
   applyConfig({ terms: { donVi: 'Phòng ban' } })
-  try { assert.equal(pages().units.title, 'Phòng ban') } finally { applyConfig({}) }
+  try { assert.equal(pages().users.title, 'Người và phòng ban') } finally { applyConfig({}) }
 })
 
 test('hub member pages: every old route lights its hub, opens through its tab and keeps its own description', () => {
@@ -302,11 +300,12 @@ test('the sidebar follows the question each role asks: the overview for who need
   assert.equal(shown('hopDen', ctx(['quan-tri-quy-trinh'])), true)
 })
 
-test('Vai trò is a tab of Người dùng', () => {
-  const sys = { roles: ['quan-tri-he-thong'] }
-  assert.deepEqual(tabsOf('roles', sys)!.tabs.map((x) => x.id), ['users', 'roles'])
-  assert.equal(tabsOf('users', sys)!.title, 'Người dùng')
-  assert.equal(itemOf(route('roles')), 'users')
+test('roles stand below the people and setting up from files below the organization: found by the search, not in the sidebar', () => {
+  const all = { roles: ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh'] }
+  assert.deepEqual([itemOf(route('roles')), itemOf(route('setup')), pageOf(route('units'))], ['users', 'settings', 'users'])
+  assert.ok(['roles', 'setup'].every((id) => searchItems(all).some((i) => i.id === id)))
+  assert.ok(!navGroups(all).flatMap((g) => g.items).some((i) => ['roles', 'setup', 'units'].includes(i.id)))
+  assert.equal(shown('setup', { roles: ['ban-giam-doc'] }), false)
 })
 
 test('"Gọi số" shows for whoever has a line, with the number of people waiting', () => {

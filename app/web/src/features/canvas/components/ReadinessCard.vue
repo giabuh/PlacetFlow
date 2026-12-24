@@ -5,7 +5,8 @@ import { computed, type PropType } from 'vue'
 import type { CanvasReadinessResponse, CanvasRole } from '../../../../../server/canvas/types.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import UiIcon from '../../../ui/UiIcon.vue'
-import { T, t } from '../../../core/terms.ts'
+import { t } from '../../../core/terms.ts'
+import { pages } from '../../../layout/nav.ts'
 import { defaultManager } from '../model/managers.ts'
 import type { CanvasCatalog } from '../model/types.ts'
 
@@ -20,11 +21,12 @@ const lines = computed(() => {
   const d = props.data
   if (!d) return []
   const out: ReadinessLine[] = []
+  const people = `Mở ${pages().users.title}`
   const line = (ok: boolean, text: string, go?: string, label?: string, aria?: string) => out.push({ ok, text, go, label, aria })
-  line(d.units > 0, d.units > 0 ? `Có ${d.units} ${t('donVi')}` : `Chưa có ${t('donVi')} nào`, 'units', `Mở ${T('donVi')}`)
+  line(d.units > 0, d.units > 0 ? `Có ${d.units} ${t('donVi')}` : `Chưa có ${t('donVi')} nào`, 'users', people)
   const heads = d.unitsWithoutHead
-  line(!heads.length, heads.length ? `${heads.length} ${t('donVi')} chưa có trưởng: ${names(heads)}` : `Mọi ${t('donVi')} đều có trưởng`, 'units', `Mở ${T('donVi')}`)
-  line(!d.usersWithoutUnit, d.usersWithoutUnit ? `${d.usersWithoutUnit} người dùng chưa thuộc ${t('donVi')} nào` : `Mọi người dùng đều thuộc một ${t('donVi')}`, 'users', 'Mở Người dùng')
+  line(!heads.length, heads.length ? `${heads.length} ${t('donVi')} chưa có trưởng: ${names(heads)}` : `Mọi ${t('donVi')} đều có trưởng`, 'users', people)
+  line(!d.usersWithoutUnit, d.usersWithoutUnit ? `${d.usersWithoutUnit} người dùng chưa thuộc ${t('donVi')} nào` : `Mọi người dùng đều thuộc một ${t('donVi')}`, 'users', people)
   if (d.rolesWithoutHolder.length) {
     for (const r of d.rolesWithoutHolder.slice(0, 5)) line(false, `Vai trò ${r.ten} chưa có ai giữ: không ai nhận được việc`, 'roles', 'Mở Vai trò', `Mở Vai trò ${r.ten}`)
   } else line(true, 'Mọi vai trò đều có người giữ')

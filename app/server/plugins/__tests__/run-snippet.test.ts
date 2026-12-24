@@ -10,7 +10,7 @@ test('the snippet carries the hardening flags, the four variables and no secret'
   const r = runSnippet(args({ image: IMG }))
   for (const part of ['--restart unless-stopped', '--read-only', '--cap-drop ALL', '--security-opt no-new-privileges:true', 'PLACETFLOW_URL', 'KEYCLOAK_TOKEN_URL', "PLUGIN_CLIENT_ID='plugin-mst-check'", IMG]) assert.ok(r.docker.includes(part), part)
   for (const part of ['restart: unless-stopped', 'read_only: true', 'cap_drop: [ALL]', 'security_opt: ["no-new-privileges:true"]', `image: "${IMG}"`]) assert.ok(r.compose.includes(part), part)
-  assert.ok(r.docker.includes('<dán khoá bí mật>') && r.compose.includes('PLUGIN_CLIENT_SECRET: "<dán khoá bí mật>"'))
+  assert.ok(r.docker.includes('<dán khóa bí mật>') && r.compose.includes('PLUGIN_CLIENT_SECRET: "<dán khóa bí mật>"'))
   assert.equal(r.note, null)
 })
 

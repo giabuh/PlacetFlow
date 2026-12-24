@@ -60,7 +60,7 @@ type ToChucArgs = {
 const toChuc: McpTool<ToChucArgs> = {
   name: 'chuan_bi_to_chuc', title: 'Chuẩn bị thay đổi tổ chức', kind: 'web-card', for: [AUD.QTHT],
   routes: [['GET', '/api/users'], ['GET', '/api/units'], ['GET', '/api/role-admin']],
-  description: 'Chuẩn bị tạo hoặc sửa người dùng, đơn vị, vai trò, hoặc khóa/mở khóa tài khoản. Chưa làm gì cho đến khi người dùng mở liên kết và xác nhận trên web. Không đặt được mật khẩu: việc đó làm trên trang Người dùng.',
+  description: 'Chuẩn bị tạo hoặc sửa người dùng, đơn vị, vai trò, hoặc khóa/mở khóa tài khoản. Chưa làm gì cho đến khi người dùng mở liên kết và xác nhận trên web. Không đặt được mật khẩu: việc đó làm trên trang Người và đơn vị.',
   input: { type: 'object', properties: {
     doiTuong: { type: 'string', enum: ['nguoi', 'don-vi', 'vai-tro'] },
     hanhDong: { type: 'string', enum: ['tao', 'sua', 'khoa', 'mo-khoa'], description: 'khoa và mo-khoa chỉ dùng cho nguoi' },
@@ -72,7 +72,7 @@ const toChuc: McpTool<ToChucArgs> = {
     required: ['doiTuong', 'hanhDong'], additionalProperties: false },
   async run(a, c) {
     const cau = `chuan_bi_to_chuc ${idOf(a.doiTuong)} ${idOf(a.hanhDong)}`
-    if (Object.keys(a).some((k) => PASSWORD.test(k))) return no(`Không đặt mật khẩu qua trò chuyện. Hãy đặt trên trang Người dùng: ${c.link('nguoi-dung')}`, 'đòi mật khẩu', cau)
+    if (Object.keys(a).some((k) => PASSWORD.test(k))) return no(`Không đặt mật khẩu qua trò chuyện. Hãy đặt trên trang Người và đơn vị: ${c.link('nguoi-dung')}`, 'đòi mật khẩu', cau)
     const { doiTuong: dt, hanhDong: hd } = a
     const note: WebCardLineInput[] = a.lyDo ? [{ field: 'lyDo', label: NOTE, after: String(a.lyDo).slice(0, 300) }] : []
     const need = <K extends keyof ToChucArgs>(...ks: K[]): K | undefined => ks.find((k) => !String(a[k] ?? '').trim())
@@ -148,7 +148,7 @@ const toChuc: McpTool<ToChucArgs> = {
         return laid(c, 'to-chuc', 'Thêm đơn vị', [...lines, ...note], [{ method: 'POST', path: '/api/units', body }], { cau, ket: 'thẻ' })
       }
       if (!cur) return no('Không tìm thấy đơn vị này.', 'không thấy', cau)
-      if (ids && cur.locked) return no('Người duyệt của đơn vị này đổi ở trang Người dùng, không đổi ở đây được.', 'đơn vị khóa', cau)
+      if (ids && cur.locked) return no('Người duyệt của đơn vị này đổi ở vai trò của từng người, trang Người và đơn vị; không đổi ở đây được.', 'đơn vị khóa', cau)
       const body = { ten: a.ten?.trim() || cur.ten, ...(ids && { approvers: ids.map((u) => u.id) }) }
       const lines: WebCardLineInput[] = [{ field: 'ten', label: 'Tên đơn vị', before: cur.ten, after: body.ten },
         ...(ids ? [{ field: 'approvers', label: 'Người duyệt', before: list((cur.approvers ?? []).map((x) => x.username)), after } as WebCardLineInput] : [])]

@@ -68,7 +68,7 @@ export function goiRoutes(app: FastifyInstance, { gw, bffToken, deps: { chat = r
     for (const { id, minVersion } of pack.plugins) {
       const p = have.get(id)
       const why = !p ? 'chưa cài' : !p.enabled ? 'đang tắt' : cmpVersion(p.version, minVersion) < 0 ? `đang là ${p.version}` : null
-      if (why) pack.problems.push(`Gói cần plugin ${id} từ ${minVersion}: ${why}`)
+      if (why) pack.problems.push(`Gói cần tiện ích ${id} từ ${minVersion}: ${why}`)
     }
   }
   // The caller's token, so the inner route decides exactly as it would for them.

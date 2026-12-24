@@ -3,7 +3,8 @@
      the `primary` column on top, other columns as "label: value", the `actions` column last.
      `v-model:query` (optional) shares the search text, so a parent can apply filterRows with the same `search` and know the
      rows shown; the `toolbar` slot puts the parent's filters in the same bar as the search; the `empty` slot replaces the
-     sentence for no rows (a UiEmpty with the next step). `v-model:page` (optional) keeps the page elsewhere, such as in the address. When the table is wider than its card, a shade on the right edge says more columns are hidden there, until it is scrolled to the end. -->
+     sentence for no rows (a UiEmpty with the next step). `v-model:page` (optional) keeps the page elsewhere, such as in the address. When the table is wider than its card, a shade on the right edge says more columns are hidden there, until it is scrolled to the end. `openable`: a press
+     anywhere in a row says @open, beside the button or link in it that does the same for the keyboard. -->
 <script setup lang="ts" generic="T extends Record<string, unknown>">
 import { ref, computed, watch, onBeforeUnmount, type PropType } from 'vue'
 import { filterRows, pageOf } from './table.ts'
@@ -20,7 +21,14 @@ const props = defineProps({
   searchLabel: { type: String, default: 'Tìm kiếm…' },
   pageSize: { type: Number, default: 10 },
   empty: { type: String, default: 'Chưa có dữ liệu.' },
+  openable: Boolean,
 })
+const emit = defineEmits<{ open: [row: T] }>()
+// A control in the row does its own work, and words being marked are not a press.
+function press(event: MouseEvent, row: T) {
+  if (!props.openable || (event.target as HTMLElement).closest('a, button, input, label') || globalThis.getSelection?.()?.toString()) return
+  emit('open', row)
+}
 
 const query = defineModel('query', { type: String, default: '' })
 const page = defineModel('page', { type: Number, default: 1 })
@@ -80,7 +88,7 @@ onBeforeUnmount(() => observer?.disconnect())
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in view.rows" :key="keyOf(row)" class="hover:bg-row-hover last:*:border-b-0">
+              <tr v-for="row in view.rows" :key="keyOf(row)" class="hover:bg-row-hover last:*:border-b-0" :class="openable && 'cursor-pointer'" @click="press($event, row)">
                 <td v-for="c in columns" :key="c.key" class="h-11 border-b border-ash px-3.5 py-2.5 align-middle text-body first:pl-4.5 last:pr-4.5"
                   :class="[c.class ?? (c.primary ? 'w-full min-w-60 wrap-anywhere' : 'whitespace-nowrap'), c.sticky && 'sticky left-0 z-10 bg-canvas']">
                   <div v-if="c.actions" class="flex items-center gap-3"><slot :name="`cell-${c.key}`" :row="row" /></div>
@@ -94,7 +102,7 @@ onBeforeUnmount(() => observer?.disconnect())
       </div>
 
       <ul class="md:hidden">
-        <li v-for="row in view.rows" :key="keyOf(row)" class="flex flex-col gap-2 border-b border-ash px-4 py-3 text-small wrap-anywhere">
+        <li v-for="row in view.rows" :key="keyOf(row)" class="flex flex-col gap-2 border-b border-ash px-4 py-3 text-small wrap-anywhere" :class="openable && 'cursor-pointer'" @click="press($event, row)">
           <template v-for="c in stacked" :key="c.key">
             <div v-if="c.primary" class="min-w-0"><slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot></div>
             <div v-else-if="c.actions" class="flex flex-wrap items-center gap-3"><slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot></div>

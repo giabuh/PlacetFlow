@@ -46,7 +46,7 @@ test('lock reasons and managed roles', () => {
 const ADMIN = { id: 'aaaaaaaa-0000-4000-8000-0000000000ee', username: 'quan.tri', name: 'Q', roles: [SYSTEM_ADMIN], token: 'u' }
 const NOT_ADMIN = 'Chỉ quản trị hệ thống được dùng chức năng này'
 const PARTIAL = 'Mới lưu được một phần, hãy bấm Lưu lại'
-const TAIL = '; đổi người giữ vai trò này ở trang Người dùng'
+const TAIL = '; đổi vai trò của từng người ở trang Người và đơn vị'
 const uid = (n: number): string => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`
 const HUNG = uid(1), LAN = uid(2), SVC = uid(3), LOCKED = uid(4), MAI = uid(5)
 const USERS: KeycloakUser[] = [
@@ -357,13 +357,22 @@ test('role-admin create derives a unique code', async (t) => {
   assert.deepEqual(order.slice(0, 2), ['POST /roles', 'POST /data/vai_tro'])
 })
 
+test('a second role of the same name in the same group is refused, made or renamed; its own name stays allowed', async (t) => {
+  const h = await harness(t, { labels: [{ ma: 'ke-toan', ten: 'Kế toán', phong_ban: 'TC' }, { ma: 'kho', ten: 'Kho', phong_ban: 'TC' }], roles: { 'ke-toan': [], kho: [] } })
+  const twin = await h.call('POST', '/api/role-admin', { ten: ' kế toán', phong_ban: 'TC' })
+  assert.deepEqual([twin.statusCode, twin.json().message], [409, 'Đã có vai trò tên kế toán trong nhóm TC. Hãy đặt tên khác.'])
+  assert.equal((await h.call('PUT', '/api/role-admin/kho', { ten: 'Ke toan', phong_ban: 'TC' })).statusCode, 409)
+  assert.deepEqual(h.writes(), [])
+  assert.equal((await h.call('PUT', '/api/role-admin/kho', { ten: 'Kho', phong_ban: 'TC' })).statusCode, 200)
+})
+
 test('role-admin rename', async (t) => {
   const h = await harness(t, { units: [{ ma_dv: 'x', ten: 'X', nhom_truong: 'truong-x' }], roles: { 'truong-x': [], 'moi-tao': [] } })
   const put = (ma: string, ten = 'Tên') => h.call('PUT', `/api/role-admin/${ma}`, { ten, phong_ban: 'P' })
   assert.equal((await put('khong-co')).statusCode, 404)
   const unit = await put('truong-x')
   assert.equal(unit.statusCode, 400)
-  assert.equal(unit.json().message, 'Vai trò của đơn vị đổi tên ở trang Đơn vị')
+  assert.equal(unit.json().message, 'Vai trò của đơn vị đổi tên cùng đơn vị đó, ở trang Người và đơn vị')
   assert.equal(h.db.labels.length, 0)
   const ok = await put('moi-tao')
   assert.equal(ok.statusCode, 200)
@@ -438,7 +447,7 @@ test('POST with a failing approver step says the unit was created', async (t) =>
   const h = await harness(t, { fail: (m, p) => (m === 'POST' && p.includes('role-mappings') ? 500 : null) })
   const res = await h.call('POST', '/api/units', { ten: 'Mới', ma: 'moi', approvers: [LAN] })
   assert.equal(res.statusCode, 502)
-  assert.equal(res.json().message, 'Đã tạo đơn vị nhưng chưa lưu xong người duyệt, hãy mở Sửa để lưu lại')
+  assert.equal(res.json().message, 'Đã tạo đơn vị nhưng chưa lưu xong người duyệt, hãy chọn lại người duyệt')
   assert.ok(h.unit('moi'))
 })
 

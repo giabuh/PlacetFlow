@@ -134,6 +134,6 @@ const core3 = (v: string): number[] => String(v).split(/[-+]/)[0].split('.').map
 export function checkCoreVersion(manifest: { minCore?: string } | null | undefined, coreVersion: string): string | null {
   if (!manifest?.minCore) return null
   const [a, b] = [core3(manifest.minCore), core3(coreVersion)]
-  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? `Plugin cần PlacetFlow từ ${manifest.minCore}` : null
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? `Tiện ích cần PlacetFlow từ ${manifest.minCore}` : null
   return null
 }

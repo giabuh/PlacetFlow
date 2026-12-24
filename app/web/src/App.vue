@@ -52,15 +52,15 @@ import PageLoading from './layout/PageLoading.vue'
 const loadPage = <T extends Component>(loader: AsyncComponentLoader<T>) => defineAsyncComponent({
   loader, loadingComponent: PageLoading, errorComponent: PageLoading,
 })
-const Users = loadPage(() => import('./features/org/Users.vue'))
-const Units = loadPage(() => import('./features/org/Units.vue'))
+const People = loadPage(() => import('./features/org/People.vue'))
 const Roles = loadPage(() => import('./features/org/Roles.vue'))
 const SystemStatus = loadPage(() => import('./features/system/SystemStatus.vue'))
-const PluginAdmin = loadPage(() => import('./features/system/PluginAdmin.vue'))
+const Plugins = loadPage(() => import('./features/system/Plugins.vue'))
 const Settings = loadPage(() => import('./features/org/Settings.vue'))
 const DuLieuPhong = loadPage(() => import('./features/ekg/DuLieuPhong.vue'))
 const NapTep = loadPage(() => import('./features/ekg/NapTep.vue'))
 const CauHinhDuLieu = loadPage(() => import('./features/ekg/CauHinhDuLieu.vue'))
+const PackInstall = loadPage(() => import('./features/org/PackInstall.vue'))
 const BaiHoc = loadPage(() => import('./features/bai-hoc/BaiHoc.vue'))
 const HopDen = loadPage(() => import('./features/ekg/HopDen.vue'))
 const TraCuu = loadPage(() => import('./features/ban-sao/TraCuu.vue'))
@@ -344,7 +344,7 @@ const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: ap
 const allowed = computed(() => {
   if (route.value.name === 'admin') return roles.includes('quan-tri-quy-trinh')
   if (['users', 'units', 'roles', 'system', 'plugins', 'cauHinhDuLieu'].includes(route.value.name)) return roles.includes('quan-tri-he-thong')
-  if (route.value.name === 'settings') return roles.includes('ban-giam-doc')
+  if (['settings', 'setup'].includes(route.value.name)) return shown(route.value.name, navCtx.value)
   if (['canvas', 'canvasOpen'].includes(route.value.name)) return roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'operations') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || !insightProcesses.loaded || insightProcesses.value.length > 0
   if (route.value.name === 'insights') return roles.includes('quan-tri-quy-trinh') || !insightProcesses.loaded || insightProcesses.value.length > 0
@@ -421,13 +421,14 @@ const links = computed(() => accountLinks(portal.value))
 // The way back of a page below the first level: where it was opened from, by its name.
 const back = computed(() => {
   const { name, params: { key }, query: { tu, mot, ve } } = route.value
-  const to = (id: 'home' | 'mine' | 'tasks' | 'catalog' | 'hopDen' | 'operations' | 'banSao', query: RouteQuery = {}) => ({ label: pages()[id].title, href: routeOf(id, {}, query) })
+  const to = (id: 'home' | 'mine' | 'tasks' | 'catalog' | 'hopDen' | 'operations' | 'banSao' | 'settings', query: RouteQuery = {}) => ({ label: pages()[id].title, href: routeOf(id, {}, query) })
   if (name === 'task') return tu === 'home' ? to('home') : tu === 'operations' ? to('operations', watchedQuery.value) : to('tasks', inboxQuery.value)
   if ((name === 'start' && mot === key) || (name === 'track' && mot)) return { label: T('hopViec'), href: routeOf('tasks', {}, { 'quy-trinh': mot }) }
   if (name === 'start') return to(tu === 'home' ? 'home' : 'catalog')
   if (name === 'track') return tu === 'tasks' ? to('tasks', inboxQuery.value) : tu === 'home' ? to('home') : tu === 'operations' ? to('operations', watchedQuery.value) : to('mine', mineQuery.value)
   if (name === 'hopDenChiTiet') return to('hopDen')
   if (name === 'xemTep') return to('banSao')
+  if (name === 'setup') return to('settings')
   // ?ve=: the page outside its application that a case was opened from.
   if (name === 'appCase') return ve === 'home' ? to('home') : ve === 'mine' ? to('mine', mineQuery.value) : ve === 'tasks' ? to('tasks', inboxQuery.value) : ve === 'operations' ? to('operations', watchedQuery.value) : undefined
   return undefined
@@ -476,7 +477,7 @@ onBeforeUnmount(() => {
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
-  <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :own-header="inApp || route.name.startsWith('register') || ['napTep', 'mucToChuc'].includes(route.name)" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
+  <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :own-header="inApp || route.name.startsWith('register') || ['napTep', 'mucToChuc', 'users', 'units', 'roles', 'system', 'plugins'].includes(route.name)" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
     :busy="busy" :user="user" :unit="unit" :can-create="canCreate(navCtx)" :links="links" :daily="dailyBar(navCtx)" :ready="apps.loaded || !!apps.failed" :assistant="hasAssistant ? assistantOpen : undefined" :unread="assistantUnread" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @assistant="assistantOpen = !assistantOpen" @logout="logout">
     <template v-if="['home', 'mine'].includes(route.name) && canCreate(navCtx)" #page-actions><UiButton id="create" variant="primary" icon="plus" :href="routeOf('catalog')">Tạo {{ t('deNghi') }}</UiButton></template>
@@ -532,12 +533,12 @@ onBeforeUnmount(() => {
     <RegisterImport v-if="route.name === 'registerImport'" :key="route.params.id" :id="route.params.id" />
     <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :roles="roleCatalog" :busy="busy" />
     <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? route.query['ung-dung'] ?? 'moi'" :process-key="route.params.key" :app-id="route.query['ung-dung']" :describe="route.query['mo-ta']" :draft="route.query.nhap" :server-draft="route.query['ban-nhap']" :focus-field="route.query.muc" :user-roles="roles" :username="user.username" :busy="busy" />
-    <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />
-    <Units v-if="route.name === 'units' && allowed" :busy="busy" @changed="loadRoles" />
+    <People v-if="['users', 'units'].includes(route.name) && allowed" :roles="roleCatalog" :busy="busy" @changed="loadRoles" />
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" @changed="loadRoles" />
     <SystemStatus v-if="route.name === 'system' && allowed" :user-roles="roles" :busy="busy" />
-    <PluginAdmin v-if="route.name === 'plugins' && allowed" :busy="busy" />
-    <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :roles="roles" @installed="loadRoles" />
+    <Plugins v-if="route.name === 'plugins' && allowed" :busy="busy" />
+    <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :setup="shown('setup', navCtx)" />
+    <PackInstall v-if="route.name === 'setup' && allowed" :busy="busy" @installed="loadRoles" />
   </AppShell>
   <TroLy v-if="hasAssistant" v-model:open="assistantOpen" v-model:unread="assistantUnread" :busy="busy" />
   <QuickSearch :open="searchOpen" :apps="apps.value" :pages="searchPages" :processes="processes.value" :requests="requests.value" :tasks="tasks.value"
