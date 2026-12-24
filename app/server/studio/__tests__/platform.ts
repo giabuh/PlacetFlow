@@ -67,6 +67,10 @@ export function platform() {
     if (url.pathname === '/data/rpc/studio_active' || url.pathname === '/data/rpc/studio_in_use') return apps.flatMap((a) => releases.filter((r) => r.app_id === a.id && r.revision === a.active))
       .map((r) => ({ app: r.app_id, revision: r.revision, key: r.definition.split(':')[0], definition: r.definition, kind: r.source.kind, ...(url.pathname.endsWith('in_use') && { deployment: r.deployment, deployments: releases.filter((x) => x.app_id === r.app_id).map((x) => x.deployment) }) }))
       .filter((r) => (opts.body as unknown as { p_keys: string[] }).p_keys.includes(r.key) && (url.pathname.endsWith('in_use') || r.kind === 'app')).map(({ kind: _, ...r }) => r)
+    if (url.pathname === '/data/rpc/studio_drop_draft') {
+      const p = opts.body!, i = apps.findIndex((a) => a.id === p.p_app && a.owner === (p as unknown as { p_owner: string }).p_owner && a.revision === p.p_revision && a.active === null && !a.pending)
+      return i >= 0 && !releases.some((r) => r.app_id === p.p_app) && !!apps.splice(i, 1)
+    }
     if (url.pathname === '/data/register_book') return state.books.filter((b) => b.id === eq('id'))
     if (url.pathname === '/data/register_workflow') return state.grants.filter((g) => g.book === eq('book') && g.process_key === eq('process_key') && g.owner === eq('owner'))
     if (url.pathname === '/data/rpc/register_allow') {
@@ -96,7 +100,10 @@ export function platform() {
       return { total: data.length, data }
     }
     const one = url.pathname.match(/^\/workflow\/repository\/process-definitions\/([^/]+)$/)
+    if (one && opts.method === 'PUT') { deployments.find((x) => x.def.id === decodeURIComponent(one[1]))!.def.suspended = (opts.body as unknown as { action: string }).action === 'suspend'; return {} }
     if (one) { const d = deployments.find((x) => x.def.id === decodeURIComponent(one[1])); if (!d) throw new HttpError(404, 'gone'); return d.def }
+    if (url.pathname.startsWith('/workflow/repository/deployments/') && opts.method === 'DELETE') { deployments.splice(0, deployments.length, ...deployments.filter((d) => d.id !== decodeURIComponent(url.pathname.split('/').at(-1)!))); return null }
+    if (/^\/workflow\/repository\/deployments\/[^/]+$/.test(url.pathname)) return { id: url.pathname.split('/').at(-1), deploymentTime: '2026-12-23T02:00:00.000Z' }
     if (url.pathname.endsWith('/resourcedata')) return deployments.find((d) => url.pathname.includes(encodeURIComponent(d.def.id)))!.xml
     if (url.pathname === '/workflow/runtime/tasks') { const id = url.searchParams.get('processDefinitionId'); return { total: state.tasks.length, data: state.tasks.map((taskDefinitionKey) => ({ processDefinitionId: id, taskDefinitionKey })) } }
     throw new Error('Unexpected gateway request: ' + path)

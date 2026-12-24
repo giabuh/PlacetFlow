@@ -94,9 +94,11 @@ try {
     await page.waitForURL(/#\/ung-dung\/nhap-kho\/bao-cao/)
 
     await open('ql', 'quan-ly')
-    await page.getByText('trang tự sắp xếp').locator('visible=true').first().waitFor()
+    await page.getByRole('heading', { name: 'Quản lý quy trình' }).waitFor()
+    await page.getByRole('button', { name: /^Thao tác khác với/ }).locator('visible=true').first().waitFor()
     await shot('administration')
-    await page.getByRole('button', { name: /^Giao diện/ }).locator('visible=true').first().click()
+    await page.getByRole('button', { name: /^Thao tác khác với/ }).locator('visible=true').first().click()
+    await page.getByRole('menuitem', { name: 'Sửa giao diện' }).click()
     await page.waitForURL(/xem=giao-dien/)
 
     // The same screens for someone with no application, one, and many.
@@ -114,7 +116,7 @@ try {
       await seen(count ? 'Đang xử lý' : 'Bạn chưa theo dõi quy trình nào.')
       await shot(`operations-${count}`)
       await open('ql', 'quan-ly', count)
-      await seen(count ? 'Trang tạo sẵn' : 'Chưa có ứng dụng nào')
+      await (count ? page.getByRole('button', { name: /^Thao tác khác với/ }).locator('visible=true').first() : page.getByText('Chưa có quy trình nào')).waitFor()
       await shot(`administration-${count}`)
       await open('nv', 'de-nghi', count)
       await page.locator('main h1').waitFor({ state: 'attached' })

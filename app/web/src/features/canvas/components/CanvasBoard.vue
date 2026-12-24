@@ -948,7 +948,7 @@ defineExpose({
             <span v-if="chosen && chosen !== port" class="ml-auto text-small text-steel">Chưa nối</span>
           </label>
         </fieldset>
-        <p class="text-small text-steel">Nối các trường hợp còn lại bằng dấu cộng trên sơ đồ trước khi triển khai.</p>
+        <p class="text-small text-steel">Nối các trường hợp còn lại bằng dấu cộng trên sơ đồ trước khi đưa vào sử dụng.</p>
       </template>
     </UiDialog>
     <InsertPicker v-if="picker" :context="pickerTitle" :at="picker.at" :with-end="!!picker.target.port" :port="picker.target.port?.port" @pick="insertPicked" @close="closePicker" />

@@ -132,8 +132,8 @@ try {
 
   // From the portal to a template, and the groups of the organization.
   await page.getByRole('navigation', { name: 'Chức năng' }).getByRole('link', { name: 'Trang chính' }).click()
-  await button('Tạo ứng dụng').or(link('Tạo ứng dụng')).first().click()
-  await seen('Tạo ứng dụng từ mẫu')
+  await button('Tạo quy trình').or(link('Tạo quy trình')).first().click()
+  await seen('Bạn muốn làm quy trình gì?')
   await capture(page, 'chon-mau')
   await button(/^Bảo trì thiết bị/).click()
   await capture(page, 'chon-nhom')
@@ -141,13 +141,15 @@ try {
     await dialog().getByRole('group', { name: legend, exact: true }).getByRole('combobox').click()
     await page.getByRole('option', { name }).first().click()
   }
-  await pick('Nhóm tạo hồ sơ', 'Nhân viên xưởng ' + run)
-  await dialog().getByLabel('Cùng một nhóm cho mọi bước').check()
-  await pick('Nhóm xử lý mọi bước', 'Tổ kỹ thuật ' + run)
+  await dialog().getByRole('radio', { name: 'Chọn nhóm' }).check()
+  await pick('Nhóm được gửi', 'Nhân viên xưởng ' + run)
+  await dialog().getByRole('radio', { name: 'Một nhóm' }).check()
+  await dialog().getByLabel('Một nhóm làm mọi bước').check()
+  await pick('Nhóm làm các bước', 'Tổ kỹ thuật ' + run)
   await capture(page, 'da-chon-nhom')
   await button('Tạo bản nháp').click()
   await dialog().waitFor({ state: 'detached' })
-  await seen('Mới lưu trong trình duyệt')
+  await seen(/^Đã lưu lúc/)
   await capture(page, 'ban-nhap')
   // One more thing to fill in on the first form, dragged between two others: a file.
   const drag = async (from: import('playwright').Locator, to: import('playwright').Locator, at: number) => {
@@ -156,8 +158,8 @@ try {
     await page.mouse.down()
     await page.mouse.move(b.x + 80, b.y + at, { steps: 12 })
   }
-  await page.locator('.vue-flow__node').getByText('Báo hỏng', { exact: true }).click()
-  await button(/Thiết lập$/).click()
+  await button('Sửa bước Báo hỏng').click()
+  await button('Sửa biểu mẫu').click()
   await capture(page, 'bieu-mau')
   const kinds = dialog().getByRole('button', { name: 'Thêm ô Tệp' })
   await drag(kinds, dialog().getByRole('region', { name: 'Xem trước' }).getByText(/^Mức độ/).first(), -20)
@@ -194,11 +196,11 @@ try {
   await page.getByRole('textbox', { name: 'Nội dung', exact: true }).fill('Máy đang nguy hiểm thì ngắt điện trước rồi mới báo.')
   await page.getByRole('textbox', { name: 'Nội dung', exact: true }).press('Tab')
 
-  await button('Xuất bản').click()
+  await button('Đưa vào sử dụng').click()
   await dialog().waitFor()
   // The name of the machine was left open above. The server refuses, and the way back leads to that very place.
   await seen('Chọn mục cho cột bắt buộc “Tên máy”.')
-  assert.equal(await dialog().getByRole('button', { name: /^Xuất bản/ }).isDisabled(), true)
+  assert.equal(await dialog().getByRole('button', { name: /^Đưa vào sử dụng/ }).isDisabled(), true)
   // One remark for a group, however many steps it has.
   assert.equal(await dialog().getByRole('listitem').filter({ hasText: 'Tổ kỹ thuật ' + run }).count(), 1)
   await dialog().getByText(/Tổ kỹ thuật .* \(4 bước\)/).waitFor()
@@ -210,49 +212,51 @@ try {
   await capture(page, 'noi-so-du')
   await button('Xong').click()
   await dialog().waitFor({ state: 'detached' })
-  await button('Xuất bản').click()
-  await seen('Có thể xuất bản.')
+  await button('Đưa vào sử dụng').click()
+  await seen('Quy trình sẽ chạy như sau')
+  await seen(/Đã thử \d+ trường hợp/)
   await capture(page, 'xem-lai-xuat-ban')
-  await dialog().getByRole('button', { name: /^Xuất bản/ }).click()
+  await dialog().getByRole('button', { name: /^Đưa vào sử dụng/ }).click()
+  await seen('Đã đưa vào sử dụng')
+  await button('Xong').click()
   await dialog().waitFor({ state: 'detached' })
   await capture(page, 'da-xuat-ban')
 
   // In the list of applications, and back from it to the pages: only the look changes this time.
   const inMenu = (name: string) => page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name }).or(page.getByRole('navigation', { name: 'Chức năng' }).getByRole('link', { name })).first()
   // Beside applications the managing pages are folded; once opened they stay open.
-  if (!await inMenu('Quản lý quy trình').isVisible()) await page.locator('#nav-fold-manage').click()
-  await inMenu('Quản lý quy trình').click()
+  const manage = async (name: string) => { if (!await inMenu(name).isVisible()) await page.locator('#nav-fold-manage').click(); await inMenu(name).click() }
+  await manage('Quản lý quy trình')
   await page.getByRole('heading', { name: 'Quản lý quy trình' }).waitFor()
   await capture(page, 'danh-sach')
-  await button(/^Giao diện/).click()
+  await button(/^Thao tác khác với Bảo trì thiết bị/).click()
+  await page.getByRole('menuitem', { name: 'Sửa giao diện' }).click()
   await page.locator('[data-block="text"]').waitFor()
   await page.locator('[data-block="text"]').click()
   await page.getByRole('textbox', { name: 'Tiêu đề', exact: true }).fill('An toàn trước')
   await page.getByRole('textbox', { name: 'Tiêu đề', exact: true }).press('Tab')
-  await button('Xuất bản').click()
+  await button('Đưa vào sử dụng').click()
   await dialog().waitFor()
   assert.equal(await dialog().getByRole('radio', { name: /Chỉ giao diện/ }).isChecked(), true)
   await capture(page, 'chi-giao-dien')
-  await dialog().getByRole('button', { name: /^Xuất bản/ }).click()
+  await dialog().getByRole('button', { name: /^Đưa vào sử dụng/ }).click()
+  await seen('Đã đưa vào sử dụng')
+  await button('Xong').click()
   await dialog().waitFor({ state: 'detached' })
-  // The refused attempt was saved as number 1, so the releases are 2 and 3.
+  // Counted by what was put into use: the refused attempt has no number.
   await button('Thao tác khác').click()
   await page.getByRole('menuitem', { name: 'Phiên bản' }).click()
-  await button('Dùng lại bản 2').click()
-  await seen(/Không có việc nào của bản 2/)
+  await button('Dùng lại bản 1').click()
+  await seen(/Không có việc nào của bản 1/)
   await capture(page, 'dung-lai')
-  await button(/^Dùng bản 2 cho/).click()
-  await button('Dùng lại bản 3').waitFor()
+  await button(/^Dùng bản 1 cho/).click()
+  await button('Dùng lại bản 2').waitFor()
   await capture(page, 'da-quay-lai')
   await dialog().getByRole('button', { name: 'Đóng' }).first().click()
   await inMenu('Quản lý quy trình').click()
   await page.getByRole('heading', { name: 'Quản lý quy trình' }).waitFor()
-  assert.equal(await page.getByText('có bản nháp mới hơn').count(), 0, 'nobody edited after the rollback')
+  assert.equal(await page.getByText('Có sửa đổi chưa đưa vào sử dụng').count(), 0, 'nobody edited after the rollback')
   await capture(page, 'danh-sach-sau-quay-lai')
-  await button('Tạo quy trình').click()
-  await seen('Ứng dụng của bạn')
-  await button(/^Bảo trì thiết bị\s*Đang dùng bản 2$/).waitFor()
-  await capture(page, 'ung-dung-cua-ban')
   await inMenu('Trang chính').click()
   await page.locator('#apps a').first().waitFor()
   await capture(page, 'cong-da-co-ung-dung')
@@ -262,6 +266,8 @@ try {
     const [app] = await get<{ key: string }[]>(u, '/workspaces')
     return (await get<{ rows: { title: string; outcome: string; step: { name: string } | null; values: Record<string, unknown> }[] }>(u, '/workspaces/' + app.key + '/records')).rows
   }
+  // From Trang chính into the application.
+  const openApp = () => page.locator('#apps').getByRole('link', { name: /Bảo trì thiết bị/ }).click()
   for (const { sender, fitter, code, typed, name, cost } of [
     { sender: 1440, fitter: 390, code: 'MAY-01', typed: 'may01', name: 'Máy tiện số 1', cost: 1200000 },
     { sender: 390, fitter: 1440, code: 'MAY-02', typed: 'may 02', name: 'Máy phay', cost: 6000000 },
@@ -269,7 +275,8 @@ try {
     page = await signIn(people.sender, sender)
     await seen('Bảo trì thiết bị')
     await capture(page, 'nguoi-gui-cong')
-    await link(/^Báo hỏng/).click()
+    await openApp()
+    await button('Báo hỏng').first().click()
     await field(/^Mã thiết bị/).fill(typed)
     await field(/^Mã thiết bị/).press('Tab')
     await seen('Đã có trong sổ')
@@ -291,9 +298,10 @@ try {
     const senderPage = page
 
     page = await signIn(people.fitter, fitter)
-    await link(/^Xử lý 1 việc/).waitFor()
+    await seen('Cần bạn làm')
+    await page.locator('#apps').getByRole('link', { name: /Bảo trì thiết bị.*1 việc đang chờ/ }).waitFor()
     await capture(page, 'nguoi-sua-cong')
-    await link(/^Xử lý 1 việc/).click()
+    await openApp()
     const finish = async (step: string, picture: string, fill: () => Promise<void>, press = 'Hoàn thành', lost?: 'arrived' | 'never') => {
       const waiting = page.locator('[data-block="records"] li').filter({ hasText: name }).filter({ hasText: step })
       await waiting.getByRole('button').click()
@@ -306,6 +314,7 @@ try {
         await route.abort()
       })
       await button(press).click()
+      if (press !== 'Hoàn thành') await dialog().getByRole('button', { name: press, exact: true }).click() // a decision is read once more in its sheet
       if (lost) {
         // The answer is lost: nobody presses again before asking, and asking tells which way it went.
         await saidInView('Chưa rõ lần gửi vừa rồi đã được nhận chưa')
@@ -365,12 +374,11 @@ try {
     await opensFile()
     await capture(page, 'nguoi-sua-xem-lai')
     page = senderPage
-    await page.reload()
-    await page.locator('[data-block="records"]').getByText(name).click()
+    await page.reload() // it stands on the case that was sent
     await page.getByText(/^Lịch sử xử lý/).click()
     await seen('Nghiệm thu: đã hoàn thành')
     // One word for the end: approved only where a review step decided.
-    await page.getByText(cost > 5000000 ? /^Đã duyệt ngày/ : /^Hoàn thành ngày/).first().waitFor()
+    await page.getByText(cost > 5000000 ? 'Đã duyệt' : 'Hoàn thành', { exact: true }).first().waitFor()
     await opensFile()
     await capture(page, 'nguoi-gui-ket-qua')
     assert.deepEqual((await records(people.sender)).filter((r) => r.title === name).map((r) => [r.outcome, r.step]), [['approved', null]])
@@ -378,7 +386,8 @@ try {
   }
   // The answer to a first send is lost. The person corrects the form and sends it again: told that the first one arrived, they decide.
   page = await signIn(people.sender, 1440)
-  await link(/^Báo hỏng/).click()
+  await openApp()
+  await button('Báo hỏng').first().click()
   const send = () => button('Gửi').click()
   await field(/^Thiết bị/).fill('Dao phay')
   await field(/^Mã thiết bị/).fill('MAY-02')
@@ -410,10 +419,12 @@ try {
   const typedKept = () => page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }).includes('Chữ gõ dở'))
   await page.waitForTimeout(300)
   assert.equal(await typedKept(), true, 'an unsent form is kept for a reload')
-  await button('Tài khoản').click()
+  await page.locator('#account').click()
   await capture(page, 'nguoi-gui-dang-xuat')
   // Signed out and in again, the browser is back on the same form.
-  await Promise.all([page.waitForResponse(/\/token$/), button('Đăng xuất').click()])
+  await button('Đăng xuất').click()
+  await seen('Bạn còn phần đang điền dở')
+  await Promise.all([page.waitForResponse(/\/token$/), dialog().getByRole('button', { name: 'Đăng xuất', exact: true }).click()])
   await field(/^Tình trạng/).waitFor()
   assert.equal(signedOut, 1)
   assert.equal(await typedKept(), false, 'nothing typed is left after signing out')
@@ -425,17 +436,19 @@ try {
   page = await signIn(people.admin, 390)
   await seen('Bảo trì thiết bị')
   await capture(page, 'quan-tri-cong')
-  await link(/Quản lý Quy trình$/).click()
+  await button('Mở menu').click()
+  await manage('Quản lý quy trình')
   await page.getByRole('heading', { name: 'Quản lý quy trình' }).waitFor()
-  await button(/^Giao diện/).waitFor()
   await capture(page, 'quan-tri-danh-sach')
-  await button(/^Giao diện/).click()
+  await button(/^Thao tác khác với Bảo trì thiết bị/).click()
+  await page.getByRole('menuitem', { name: 'Sửa giao diện' }).click()
   await page.locator('[data-block="text"]').waitFor()
   await capture(page, 'quan-tri-trang')
 
   // Each case is kept with its machine; no second row was made for a code typed another way.
   page = await signIn(people.admin, 1440)
-  await link('Sổ dữ liệu').click()
+  await seen(/^Chào /)
+  await manage('Sổ dữ liệu')
   await link('Máy móc ' + run).click()
   await seen(/^2 dòng\./)
   await link('MAY-01').click()

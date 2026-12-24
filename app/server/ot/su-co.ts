@@ -65,9 +65,9 @@ export function createSuCo({ gw, bffToken, putFile, start, log, now = Date.now }
     let evidence: Array<{ luc: string; gia_tri: number; don_vi_do: string }>
     try {
       evidence = await gw(svc, `/data/ot_chi_so?thiet_bi=eq.${enc(b.thietBi)}&chi_so=eq.${enc(b.chiSo)}&select=luc,gia_tri,don_vi_do&order=luc.desc&limit=${EVIDENCE}`)
-      const defs = await gw<{ data?: Array<{ id: string; key: string }> }>(svc, `/workflow/repository/process-definitions?key=${enc(b.quyTrinh!)}&latest=true&suspended=false`)
+      const defs = await gw<{ data?: Array<{ id: string; key: string }> }>(svc, `/workflow/repository/process-definitions?key=${enc(b.quyTrinh!)}&latest=true`)
       const [def] = await startableNow(gw, svc, defs?.data ?? [], log)
-      if (!def) throw new Error(`quy trình ${b.quyTrinh} chưa được triển khai`)
+      if (!def) throw new Error(`quy trình ${b.quyTrinh} chưa được đưa vào sử dụng hoặc đã ngừng nhận hồ sơ mới`)
       const vars: Record<string, string> = { thietBi: b.tenThietBi, chiSo: (b.tenChiSo || b.chiSo).toLowerCase(), giaTri: `${so(b.giaTri)}${b.donVi ? ` ${b.donVi}` : ''}`,
         nguong: nguong(b), bangChung: '',
         moTa: `${b.tenChiSo || b.chiSo} của ${b.tenThietBi} đo được ${so(b.giaTri)}${b.donVi ? ` ${b.donVi}` : ''} lúc ${vnTime(b.luc)}, ngoài ngưỡng ${nguong(b)}. Đề nghị do cảm biến tự tạo; ${evidence.length} số liệu gần nhất đính kèm.` }

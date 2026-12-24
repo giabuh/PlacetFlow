@@ -197,7 +197,7 @@ test('preflight without a model says the result of the rules first, and names th
       if (path === '/data/nguon_du_lieu') return [...Object.values(SOURCES), ENTERPRISE_SOURCES.mh_ncc_mst]
       if (path.startsWith('/data/mh_ncc_mst?')) return known ? [{ mst: 'x', ma_ncc: 'NCC-01', ten: 'A' }] : []
       if (path === '/data/rpc/mh_ncc_mst_loi') return null
-      if (path === '/workflow/repository/process-definitions?latest=true&suspended=false&size=1000&sort=name') return { total: 2, data: deployed ? [own, supplier] : [own] }
+      if (path === '/workflow/repository/process-definitions?latest=true&size=1000&sort=name') return { total: 2, data: deployed ? [own, supplier] : [own] }
       if (path.startsWith('/workflow/repository/process-definitions/dang-ky') && path.endsWith('/identitylinks')) return [{ type: 'candidate', group: opener }]
     },
   })
@@ -863,7 +863,7 @@ test('an upload naming an approver group nobody has is refused; the same package
   bundle = bundleName('xac-nhan-sinh-vien', old.files.map((f) => ({ name: f.name, xml: f.content })))
   const live = await call('/api/admin/processes', old)
   assert.equal(live.json().unchanged, true, live.body)
-  assert.match(live.json().warnings.join(), /Lần phát hành sau sẽ bị từ chối.*mặc định/)
+  assert.match(live.json().warnings.join(), /Lần đưa vào sử dụng sau sẽ bị từ chối.*mặc định/)
   files.files[0].content = files.files[0].content.replaceAll('"end-rejected"', '"khong-cap"')
   const odd = await call('/api/admin/processes', files)
   assert.equal(odd.statusCode, 200, odd.body)
@@ -1231,7 +1231,7 @@ test('administrators list only the processes their groups manage, with the manag
   })
   const res = await call('/api/admin/processes', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json(), [{ key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần', version: 1, deployedAt: '2026-10-01T00:00:00.000Z', running: 4, managers: ['phong-dao-tao'], hasSpec: true, health: { deadLetters: 0, oldestReviewDays: null } }])
+  assert.deepEqual(res.json(), [{ key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần', version: 1, deployedAt: '2026-10-01T00:00:00.000Z', running: 4, managers: ['phong-dao-tao'], way: null, stopped: false, hasSpec: true, health: { deadLetters: 0, oldestReviewDays: null } }])
   const overview = await call('/api/overview?days=7', undefined, 'GET')
   assert.equal(overview.statusCode, 200, overview.body)
   assert.equal(overview.json().view, 'admin')
@@ -1262,11 +1262,13 @@ test('the admin list says which release in use would be refused today, only to i
   assert.deepEqual(state.writes.filter((w) => !w.path.startsWith('/workflow/query/')), [], 'reading changes nothing')
   state.route = plain
   assert.equal('refusals' in (await call('/api/admin/processes', undefined, 'GET')).json()[0], false)
+  // A definition never changes, so what was read of one is kept: the next one is asked of another server.
+  const other = await fixture(t, { user: { username: 'qt.daotao', roles: ['quan-tri-quy-trinh', 'phong-dao-tao'], token: 'user' } })
   // Where it can be put right: on the canvas when that can change it, else in the file.
   assert.equal(rows[0].fixIn, 'file', 'a second way out of the start cannot be drawn')
   const refusalIssues = (xml: string) => xml.replace(/(<sequenceFlow [^>]*targetRef=")end-rejected("[^>]*>\s*<conditionExpression[^>]*>\$\{decision == 'tu-choi'\})/, '$1issue$2')
-  state.route = async (path, opts) => { const found = await plain(path, opts); return opts.raw && typeof found === 'string' && found.includes('<process') ? refusalIssues(found) : found }
-  const [drawn] = (await call('/api/admin/processes', undefined, 'GET')).json()
+  other.state.route = async (path, opts) => { const found = await plain(path, opts); return opts.raw && typeof found === 'string' && found.includes('<process') ? refusalIssues(found) : found }
+  const [drawn] = (await other.call('/api/admin/processes', undefined, 'GET')).json()
   assert.ok(drawn.refusals.length)
   assert.equal('fixIn' in drawn, false)
   // An application is corrected in its draft: an upload under its key is always refused.
@@ -1662,7 +1664,7 @@ test('one unreadable BPMN is skipped with a warning; the catalog lists the other
   })
   const list = state.route
   state.route = async (path, opts) => {
-    if (path === '/workflow/repository/process-definitions?latest=true&suspended=false&size=1000&sort=name') {
+    if (path === '/workflow/repository/process-definitions?latest=true&size=1000&sort=name') {
       return { total: 3, data: ['hong', 'xac-nhan-sinh-vien', 'duyet-de-cuong'].map((key) => ({ id: `${key}:1:1`, key, name: NAMES[key] ?? 'Hỏng' })) }
     }
     return list(path, opts)
@@ -1763,7 +1765,7 @@ test('the catalog derives a new process from its BPMN alone: description, office
   const xml: Record<string, string> = { 'muon-phong-hoc:1:9': LIBRARY_XML, 'muon-phong-khac:1:9': LIBRARY_NAMELESS }
   const form = [{ id: 'title', name: 'Mục đích', type: 'string', writable: true, required: true }, { id: 'soNguoi', name: 'Số người', type: 'long', writable: true, required: true }]
   state.route = (path, opts) => {
-    if (path === '/workflow/repository/process-definitions?latest=true&suspended=false&size=1000&sort=name') {
+    if (path === '/workflow/repository/process-definitions?latest=true&size=1000&sort=name') {
       return { total: 2, data: [{ id: 'muon-phong-khac:1:9', key: 'muon-phong-khac', name: null }, { id: 'muon-phong-hoc:1:9', key: 'muon-phong-hoc', name: 'Mượn phòng học' }] }
     }
     const id = Object.keys(xml).find((k) => path.includes(`/process-definitions/${encodeURIComponent(k)}/`) || path.endsWith(`processDefinitionId=${encodeURIComponent(k)}`))

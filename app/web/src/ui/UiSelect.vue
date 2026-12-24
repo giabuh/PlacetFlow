@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Styled replacement for a native <select>: v-model, options [{ value, label, disabled? }]; '' is a real value. A button with
      role=combobox keeps focus; the list is a position:fixed popover computed from the button's rect (so an overflow-auto panel
-     or card never clips it), flipped above when there is no room below, closed on scroll outside it and on resize. Typing the first letters moves to that option.
+     or card never clips it), flipped above when there is no room below, closed on a scroll that moves the button and on resize. Typing the first letters moves to that option.
      Props: required (aria-required + a hidden native input so a <form> still blocks an
      empty submit), placeholder, disabled, id (on the button, so <label for> names it), ariaLabel (on the button).
      Attrs: inheritAttrs stays on, so `class` (w-auto, sm:w-40, ...) lands on the ROOT div; aria-label is a prop because it
@@ -24,6 +24,7 @@ const list = ref<HTMLElement | null>(null)
 const open = ref(false)
 const active = ref(-1)
 const pos = ref<CSSProperties>({})
+let placed: DOMRect | undefined
 const index = computed(() => props.options.findIndex((o) => o.value === props.modelValue))
 const label = computed(() => props.options[index.value]?.label ?? props.placeholder ?? '')
 const optionId = (i: number) => `${uid}-o${i}`
@@ -32,7 +33,7 @@ const off = (i: number) => !props.options[i] || !!props.options[i].disabled
 // Next enabled option from i going by step, or -1.
 const seek = (i: number, step: number) => { for (; i >= 0 && i < props.options.length; i += step) if (!off(i)) return i; return -1 }
 function place() {
-  const r = root.value?.getBoundingClientRect?.()
+  const r = placed = root.value?.getBoundingClientRect?.()
   if (!r) return
   const below = (globalThis.innerHeight || 0) - r.bottom, flip = below < 240 && r.top > below
   pos.value = { left: `${r.left}px`, minWidth: `${r.width}px`, maxHeight: `${Math.min(240, Math.max(96, (flip ? r.top : below) - 8))}px`, ...(flip ? { bottom: `${globalThis.innerHeight - r.top + 4}px` } : { top: `${r.bottom + 4}px` }) }
@@ -90,7 +91,13 @@ function onKey(e: KeyboardEvent) {
   e.preventDefault()
 }
 const outside = (e: Event) => { if (!root.value?.contains(e.target as Node | null) && !list.value?.contains?.(e.target as Node | null)) open.value = false }
-const scrolled = (e: Event) => { if (!list.value?.contains?.(e.target as Node | null)) open.value = false }
+// Only a scroll that moved the field leaves the list in the wrong place; another part of the page may scroll, and the last event of an
+// earlier scroll arrives after the press.
+function scrolled(e: Event) {
+  const r = root.value?.getBoundingClientRect?.()
+  if (list.value?.contains?.(e.target as Node | null) || (r && r.top === placed?.top && r.left === placed.left)) return
+  open.value = false
+}
 const close = () => { open.value = false }
 function listen(on: boolean) {
   const m = on ? 'addEventListener' : 'removeEventListener'

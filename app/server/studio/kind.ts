@@ -6,7 +6,8 @@ import { HttpError } from '../errors.ts'
 import type { Draft } from './enrollment/application.ts'
 import type { Finding } from './enrollment/impact.ts'
 import { enrollment, fromManifest } from './enrollment/kind.ts'
-import { appGroups, compareApp, describeApp, readApp, reviewApp, selectApp, type AppDraft, type Env, type Finding as AppFinding, type MigrationPreview, type Scope } from './generic.ts'
+import type { SentenceChange } from '../canvas/sentences.ts'
+import { appGroups, changesOf, compareApp, describeApp, differsOf, readApp, reviewApp, selectApp, type AppDraft, type Env, type Finding as AppFinding, type MigrationPreview, type Scope } from './generic.ts'
 import { solutionFromGraph } from './solution.ts'
 import { studioKey } from './workspace.ts'
 
@@ -23,6 +24,10 @@ export type Kind<S> = {
   select(draft: unknown, active: S | null, scope: unknown): { source: S; scope: Scope }
   describe(release: { revision: number; scope: Scope; source: S }): object
   groups(source: S): object
+  // The steps that no longer read the same, in the sentences of the process. null: this kind has none.
+  changes(before: S, after: S, env: Env): SentenceChange[] | null
+  // The same between two releases, a few words each; null for the first one.
+  differs(before: S | null, after: S): string[] | null
   compare(before: S, after: S, tasks: string[]): MigrationPreview
   // The definitions one deployment holds, the one cases start on first.
   definitions(id: string, source: S): string[]
@@ -39,6 +44,8 @@ const app: Kind<AppDraft> = {
   select: (draft, active, scope) => selectApp(readApp(draft), active, scope),
   describe: describeApp,
   groups: (source) => appGroups(source.graph),
+  changes: changesOf,
+  differs: differsOf,
   compare: compareApp,
   definitions: (id) => [studioKey(id)],
 }

@@ -72,7 +72,7 @@ export function pageProblem(v: unknown): string | null {
     return 'Trang không liên kết đúng bước xếp lớp.'
   if (event && !isDestination(v.afterSubmit)) return 'Chọn lại trang đích sau khi hoàn thành.'
   if (styled && !validLayout(v.layout)) return 'Kiểm tra bố cục và nội dung hướng dẫn. Mỗi khối cần từ 1 đến 96 ký tự hợp lệ.'
-  if (v.action !== ACTION) return 'Thao tác chưa được hỗ trợ. Hãy chọn Hoàn thành trước khi xuất bản.'
+  if (v.action !== ACTION) return 'Thao tác chưa được hỗ trợ. Hãy chọn Hoàn thành trước khi đưa vào sử dụng.'
   if (![v.context, v.heading, v.button].every(isLabel)) return 'Đặt tên cho hai phần và nút hoàn thành, tối đa 96 ký tự.'
   if (custom && (!v.captions || typeof v.captions !== 'object' || Array.isArray(v.captions)
       || Object.entries(v.captions).some(([id, text]) => !fields.some((f) => f === id) || !isLabel(text))))

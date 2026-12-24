@@ -38,8 +38,6 @@ const props = defineProps({
   error: String,
   // A full-bleed page (the canvas) fills the area under the top bar: no heading row, no page padding.
   bleed: Boolean,
-  // A page with its own top row (Tổng quan) drops the visual heading row while keeping padding and an sr-only h1.
-  noHeader: Boolean,
   // A page that draws UiPageHeader itself (an application, a register), because its buttons follow what it read. It has the h1.
   ownHeader: Boolean,
 })
@@ -119,7 +117,7 @@ onBeforeUnmount(() => {
         @menu="openDrawer" @toggle-sidebar="toggleSidebar" @search="emit('search')" @refresh="emit('refresh')" @assistant="emit('assistant')" />
       <!-- The page name is the one h1, here, with the way back above it. -->
       <main ref="main" tabindex="-1" class="scroll-mt-16 flex-1 focus:outline-none" :class="bleed ? 'flex min-h-0 flex-col' : 'mx-auto w-full max-w-wide px-4 py-5 sm:px-6 lg:px-8 lg:py-6'">
-        <h1 v-if="bleed || noHeader" ref="plain" tabindex="-1" class="sr-only">{{ heading || title }}</h1>
+        <h1 v-if="bleed" ref="plain" tabindex="-1" class="sr-only">{{ heading || title }}</h1>
         <UiPageHeader v-else-if="!ownHeader" ref="header" :title="heading || title || ''" :description="desc" :back="back" class="mb-5">
           <template v-if="$slots['page-actions']" #actions><slot name="page-actions" /></template>
         </UiPageHeader>

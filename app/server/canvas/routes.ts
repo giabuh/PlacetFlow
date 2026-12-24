@@ -285,7 +285,7 @@ export function canvasRoutes(
     const yours = status === 'yours'
     return {
       graph, findings, dataMap, keyStatus: status,
-      replaces: yours ? { version: current!.version, running: await running(svc, current!.key!) } : null,
+      replaces: yours ? { version: current!.version, running: await running(svc, current!.key!), ...(current!.suspended === true && { stopped: true as const }) } : null,
       renamed: yours && current!.name !== graph.process.name ? { from: current!.name as string, to: graph.process.name } : null,
     }
   }))

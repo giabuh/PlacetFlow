@@ -156,7 +156,8 @@ test('a breach of a sample rule starts its request through the real request path
     if (path === '/data/rpc/ot_ghi') return { nhan: 1, boQua: 0, vuot }
     if (path === '/data/rpc/ot_mo_su_co') return { moi: true, id: 5 }
     if (path.startsWith('/data/ot_chi_so?')) return [{ luc, gia_tri: 29.6, don_vi_do: '°C' }]
-    if (path.startsWith('/workflow/repository/process-definitions?key=mua-sam&latest=true')) return { data: [{ id: 'mua-sam:4:7' }] }
+    if (path.startsWith('/workflow/repository/process-definitions?key=mua-sam&latest=true')) return { data: [{ id: 'mua-sam:4:7', key: 'mua-sam' }] }
+    if (path === '/workflow/repository/process-definitions/mua-sam%3A4%3A7') return { id: 'mua-sam:4:7', key: 'mua-sam' }
     if (path.startsWith('/workflow/form/form-data?processDefinitionId=mua-sam%3A4%3A7')) return { formProperties: form }
     if (path === '/data/rpc/request_reserve') return { state: 'reserved', id: 'held-1' }
     if (path === '/data/rpc/request_attach') return { id: 1, process_instance_id: 'pi-9', process_key: 'mua-sam', title: (opts.body as { p_title: string }).p_title }

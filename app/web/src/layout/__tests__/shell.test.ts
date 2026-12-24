@@ -24,14 +24,6 @@ test('a normal page keeps its heading, description and padding', async () => {
   assert.match(html, /max-w-wide/)
 })
 
-test('a noHeader page drops the heading row and description, keeps padding and one sr-only h1', async () => {
-  const html = await renderSfc('layout/AppShell.vue', { ...props, noHeader: true })
-  assert.doesNotMatch(html, /Mô tả trang/)
-  assert.equal(h1s(html), 1)
-  assert.match(html, /<h1[^>]*sr-only[^>]*>Khung vẽ/)
-  assert.match(html, /max-w-wide/)
-})
-
 test('good news takes the place of the search field in the top bar; only failures stay in the corner', async (t) => {
   t.after(() => { toasts.length = 0 })
   toasts.push({ id: 1, tone: 'good', title: 'Đã lưu', message: '' }, { id: 2, tone: 'bad', title: 'Chưa gửi được', message: '' })

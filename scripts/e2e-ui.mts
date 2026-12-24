@@ -35,6 +35,7 @@ type PwLocator = {
   selectOption: (val: string | { label: string }) => Promise<unknown>
   setInputFiles: (files: { name: string; mimeType: string; buffer: Buffer }[]) => Promise<void>
   innerText: () => Promise<string>
+  inputValue: () => Promise<string>
   getAttribute: (name: string) => Promise<string | null>
   isVisible: () => Promise<boolean>
   isDisabled: () => Promise<boolean>

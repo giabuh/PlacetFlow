@@ -122,7 +122,7 @@ function ruleCandidates(proc: CandidateProcessInput, xml: string): LinkCandidate
     const text = (n: Element): string => unquote((byTag(n, NS.dmn, 'text') as Element[])[0]?.textContent)
     const inputs = (byTag(table, NS.dmn, 'input') as Element[]).map((i) => [i.getAttribute('label') ?? '', text(i)] as const)
     const outputs = (byTag(table, NS.dmn, 'output') as Element[]).map((o) => o.getAttribute('name') ?? '')
-    for (const rule of byTag(table, NS.dmn, 'rule') as Element[]) {
+    for (const [n, rule] of (byTag(table, NS.dmn, 'rule') as Element[]).entries()) {
       const cells = (byTag(rule, NS.dmn, 'inputEntry') as Element[]).map(text)
       const outs = (byTag(rule, NS.dmn, 'outputEntry') as Element[]).map(text)
       const id = rule.getAttribute('id')
@@ -132,7 +132,7 @@ function ruleCandidates(proc: CandidateProcessInput, xml: string): LinkCandidate
         ...outputs.flatMap((o, i) => (outs[i] ? [o, outs[i]] : []))]
       const body = squash(parts.join(' '))
       out.push({ id: `luat:${proc.key}:${key}#${id}`, loai: 'luat', quyTrinh: proc.key, dich: `${key}#${id}`,
-        label: [name, id, shown].filter(Boolean).join(' · '), text: body, bam: bamOf(body) })
+        label: [name, `dòng ${n + 1}`, shown].filter(Boolean).join(' · '), text: body, bam: bamOf(body) })
     }
   }
   return out

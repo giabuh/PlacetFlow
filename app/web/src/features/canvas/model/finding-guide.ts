@@ -266,10 +266,10 @@ export function compatibleLookupFields(graph: CanvasGraph | null | undefined, ca
 export function fixImpact(finding: Pick<CanvasFinding, 'code'> | null | undefined, fix: Pick<CanvasFix, 'id' | 'label'> | null | undefined): string {
   if (!fix) return ''
   if (finding?.code === 'starters-empty' || fix.id === 'starters') {
-    return `Tác động quyền khi triển khai: chọn “${fix.label}” sẽ cho phép mọi tài khoản đã đăng nhập tạo ${t('deNghi')} này. Bạn có thể hoàn tác thay đổi này trong bản nháp.`
+    return `Tác động quyền khi đưa vào sử dụng: chọn “${fix.label}” sẽ cho phép mọi tài khoản đã đăng nhập tạo ${t('deNghi')} này. Bạn có thể hoàn tác thay đổi này trong bản nháp.`
   }
   if (MANAGER_CODES.includes(finding?.code!) || fix.id === 'managers') {
-    return `Tác động quyền khi triển khai: chọn “${fix.label}” sẽ cấp quyền sửa và triển khai ${t('quyTrinh')} cho nhóm của bạn. Bạn có thể hoàn tác thay đổi này trong bản nháp.`
+    return `Tác động quyền khi đưa vào sử dụng: chọn “${fix.label}” sẽ cho phép sửa và đưa ${t('quyTrinh')} vào sử dụng với nhóm của bạn. Bạn có thể hoàn tác thay đổi này trong bản nháp.`
   }
   return ''
 }
@@ -597,7 +597,7 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
       title: finding.code === 'managers-admin' ? 'Đổi sang nhóm nghiệp vụ quản lý cấu hình' : `Chọn nhóm quản lý cấu hình ${t('quyTrinh')}`,
       shortTitle: 'Chọn nhóm quản lý cấu hình',
       summary: finding.code === 'managers-empty'
-        ? `Cần ít nhất một nhóm phụ trách chỉnh sửa và triển khai ${t('quyTrinh')} này.`
+        ? `Cần ít nhất một nhóm phụ trách sửa và đưa ${t('quyTrinh')} này vào sử dụng.`
         : finding.message,
       actionLabel: 'Chọn nhóm quản lý',
     }, technical)
@@ -964,16 +964,6 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
     }, technical)
   }
 
-  if (finding.code === 'no-screening') {
-    return makeCard({
-      stepLabel: 'Sàng lọc AI',
-      title: 'Chưa có bước Sàng lọc AI trước khi duyệt',
-      shortTitle: 'Chưa có bước Sàng lọc AI',
-      summary: `Không bắt buộc triển khai, nhưng có bước Sàng lọc AI giúp ${t('nguoiDuyet')} thấy lý do cần lưu ý và duyệt hàng loạt nhanh hơn.`,
-      actionLabel: 'Xem hướng dẫn',
-    }, technical)
-  }
-
   if (ISSUE_LEDGER_CODES.has(finding.code)) {
     const step = blockName || `Cấp ${t('vanBan')}`
     if (finding.code === 'template-missing' || finding.code === 'template-unknown') {
@@ -1334,10 +1324,6 @@ export function resolveFindingTarget(finding: CanvasFinding, graph: CanvasGraph 
     const screenNode = (finding.node ? nodeById(graph, finding.node) : null) ?? (graph?.nodes ?? []).find((n) => n.kind === 'screening') ?? null
     if (!screenNode) return { kind: 'missing', reason: 'node-deleted', message: 'Bước Sàng lọc AI không còn trên sơ đồ. Hãy kiểm tra lại bản nháp.' }
     return { kind: 'screening', nodeId: screenNode.id, fieldId: finding.field ?? '', varName: finding.var ?? '', title: guide.title, detail: guide.summary }
-  }
-
-  if (finding.code === 'no-screening') {
-    return { kind: 'info', message: 'Mở rộng thẻ này để bấm “Chèn bước Sàng lọc AI”, hoặc thêm bước “Sàng lọc AI” trước bước duyệt.' }
   }
 
   if (ISSUE_LEDGER_CODES.has(finding.code)) {

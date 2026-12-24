@@ -73,10 +73,11 @@ export async function organization(t: TestContext, { roles, books = [] }: { role
         const process = byTag(parseXml(d.xml), NS.bpmn, 'process')[0]
         app.state.xml[d.def.id] = d.xml
         app.state.starters[d.def.id] = list(flowable(process, 'candidateStarterGroups'))
-        app.state.deployed.push({ id: d.def.id, key: d.def.key, version: 1 + app.state.deployed.filter((x) => x.key === d.def.key).length, name: process.getAttribute('name')!, deploymentId: d.id, suspended: false })
+        app.state.deployed.push(Object.assign(d.def, { name: process.getAttribute('name')! })) // one object: both fakes see it suspended
       }
       return answer
     }
+    if (part === 'repository' && kind === 'process-definitions' && method === 'PUT') { app.state.deployed.find((d) => d.id === id)!.suspended = (body as unknown as { action: string }).action === 'suspend'; return {} }
     if (path.startsWith('/workflow/form/form-data?')) {
       const task = url.searchParams.get('taskId')
       if (!task) return { formProperties: form(elements(url.searchParams.get('processDefinitionId')!).start) }
@@ -93,6 +94,8 @@ export async function organization(t: TestContext, { roles, books = [] }: { role
         app.state.cases.push(c)
         return { id: c.id, processDefinitionId: c.def, processDefinitionKey: def.key, processDefinitionName: def.name, businessKey: body.businessKey ?? null }
       }
+      const of = url.searchParams.get('processDefinitionKey')
+      if (of) return { total: app.state.cases.filter((x) => !x.end && x.def.split(':')[0] === of).length, data: [] }
       const c = app.state.cases.find((x) => x.id === id && !x.end)
       if (!c) throw new HttpError(404, 'no case')
       if (sub === 'variables') return Object.entries(c.vars).map(([name, value]) => ({ name, value }))
@@ -135,6 +138,6 @@ export async function organization(t: TestContext, { roles, books = [] }: { role
     const res = await app.app.inject({ method: payload ? 'POST' : 'GET', url: '/api' + path, headers: { authorization: 'Bearer x' }, ...(payload && { payload }) })
     return { status: res.statusCode, text: res.body, body: res.json() as T }
   }
-  return { call, rows, links, deployments: store.deployments }
+  return { call, rows, links, deployments: store.deployments, state: app.state }
 }
 export type Organization = Awaited<ReturnType<typeof organization>>

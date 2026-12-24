@@ -200,6 +200,22 @@ test('compare 1 -> 2: step and row changes, relabelled groups and next steps, op
   assert.deepEqual(a.quyChe, { lienKet: [], chuaCoDieu: [] })
 })
 
+test('the change is told in sentences, and neither they nor the tables carry a code', async (t) => {
+  const [from, to] = ['Vượt ngưỡng Trưởng phòng được duyệt', 'Vượt mức Trưởng phòng được duyệt']
+  const h = await harness(t, ADMIN, { dmn: { [PIN1]: CAP, [PIN2]: edit(CAP, from, to), muaSam_dieuKien: DK } })
+  const a = (await h.call('GET', '/api/thay-doi/mua-sam?tu=1&den=2')).json<ThayDoiImpactResponse>()
+  assert.ok(a.cau?.some((c) => c.before?.includes(from) && c.after?.includes(to)), JSON.stringify(a.cau))
+  assert.match(a.luat[0].dong[0].sau!.text, /^Nếu /)
+  assert.equal(a.buoc.find((b) => b.id === 'tpReview')!.truoc!.nhom[0].ten, 'Trưởng đơn vị của người gửi')
+  assert.doesNotMatch(JSON.stringify([a.cau, a.luat[0].dong]), /nguong_truong_phong|soTien|cb_/)
+})
+
+test('a version the canvas cannot read gives no sentences, and the tables stay', async (t) => {
+  const a = (await (await harness(t)).call('GET', '/api/thay-doi/mua-sam?tu=1&den=2')).json<ThayDoiImpactResponse>()
+  assert.equal(a.cau, null)
+  assert.ok(a.luat.length)
+})
+
 test('clause effects come from the confirmed links of the process, with the latest clause text', async (t) => {
   const rows = (await (async () => {
     const { shapeOf } = await import('../thay-doi.ts')

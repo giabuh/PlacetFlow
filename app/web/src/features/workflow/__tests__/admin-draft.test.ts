@@ -28,7 +28,7 @@ const failures: string[] = []
 async function open() {
   const navigated: unknown[][] = []
   const page = await mountSfc('features/workflow/Admin.vue', {
-    spec: null, username: 'an', roles: [], busy: '',
+    spec: null, username: 'an', busy: '',
     provide: { [NAVIGATE]: (...a: unknown[]) => navigated.push(a), [RUN]: async (_label: string, fn: () => Promise<unknown> | unknown) => { try { await fn() } catch (e) { failures.push((e as Error).message) } }, [RELOAD]: ref(0) },
   })
   return { page, navigated }
@@ -38,24 +38,24 @@ test('no draft: "Tạo quy trình" goes straight to the canvas', async () => {
   const { page, navigated } = await open()
   await page.press('Tạo quy trình')
   assert.deepEqual(navigated, [['canvas']])
-  assert.ok(!page.text.includes('Có bản nháp'))
+  assert.ok(!page.text.includes('làm dở'))
 })
 
 test('a draft asks first and nothing moves until the person answers', async () => {
   items.set(KEY, stored())
   const { page, navigated } = await open()
   await page.press('Tạo quy trình')
-  assert.ok(page.text.includes('Có bản nháp chưa triển khai'))
+  assert.ok(page.text.includes('Bạn đang làm dở một bản nháp'))
   assert.ok(page.text.includes('Của tôi'))
   assert.deepEqual(navigated, [])
   assert.ok(items.has(KEY))
 })
 
-test('"Vẽ tiếp bản nháp" opens the canvas on the draft and keeps it', async () => {
+test('"Làm tiếp bản nháp" opens the canvas on the draft and keeps it', async () => {
   items.set(KEY, stored())
   const { page, navigated } = await open()
   await page.press('Tạo quy trình')
-  await page.press('Vẽ tiếp bản nháp')
+  await page.press('Làm tiếp bản nháp')
   assert.deepEqual(navigated, [['canvas', {}, { nhap: 'tiep' }]])
   assert.ok(items.has(KEY))
 })
@@ -91,7 +91,7 @@ test('the management page lists server drafts, opens one and deletes one', async
   const { page, navigated } = await open()
   assert.ok(page.text.includes('Bản nháp từ trợ lý AI'))
   assert.ok(page.text.includes('Mua sắm'))
-  await page.press('Mở trên khung vẽMua sắm')
+  await page.press('Mở bản nhápMua sắm')
   assert.deepEqual(navigated, [['canvas', {}, { 'ban-nhap': 'd1' }]])
   answers[DRAFTS] = () => ({ items: [] })
   await page.press('XóaMua sắm')

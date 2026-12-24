@@ -92,7 +92,7 @@ test('administration says which processes are applications and how many pages we
   assert.deepEqual((await row()).app, { pages: 1 })
   state.active = two
   assert.equal('app' in await row(), false, 'a process that declares no pages is not an application')
-  assert.deepEqual((await call('/api/admin/studio')).body, [{ id: 'x', active: null, revision: 1, name: 'Nháp', kind: 'app', pages: 1, edited: false }, { id: 'y', active: 1, revision: 1, name: 'Cũ', kind: 'enrollment', pages: 0, edited: false }])
+  assert.deepEqual((await call('/api/admin/studio')).body, [{ id: 'x', active: null, revision: 1, name: 'Nháp', kind: 'app', pages: 1, way: null, edited: false }, { id: 'y', active: 1, revision: 1, name: 'Cũ', kind: 'enrollment', pages: 0, way: null, edited: false }])
 })
 
 test('without an active release the newest definition stands in; one the engine lost is left out', async (t) => {

@@ -86,10 +86,10 @@ export async function installPack(pack: ParsedPack, { call, writeBudgets, passwo
       const bpmn = p.files.find((f) => f.name.toLowerCase().endsWith('.bpmn20.xml'))
       const cfg = dichVu && bpmn ? congKhaiOf(dataObjects(parseXml(bpmn.content))) : null
       const other = cfg && await dichVu!.byMa(cfg.ma)
-      if (other && other.key !== p.key) throw new Stop(`Triển khai quy trình ${p.key}: Mã dịch vụ "${other.ma}" đang được quy trình "${other.ten}" dùng`)
-      const r = await must(`Triển khai quy trình ${p.key}`, 'POST', '/api/admin/processes', { files: p.files })
+      if (other && other.key !== p.key) throw new Stop(`Đưa quy trình ${p.key} vào sử dụng: Mã dịch vụ "${other.ma}" đang được quy trình "${other.ten}" dùng`)
+      const r = await must(`Đưa quy trình ${p.key} vào sử dụng`, 'POST', '/api/admin/processes', { files: p.files })
       dichVu?.reset()
-      done.push(r.body!.unchanged ? `Quy trình ${p.key}: không đổi` : `Quy trình ${p.key}: đã triển khai`)
+      done.push(r.body!.unchanged ? `Quy trình ${p.key}: không đổi` : `Quy trình ${p.key}: đã đưa vào sử dụng`)
     }
     return { ok: true, done, accounts }
   } catch (e) {

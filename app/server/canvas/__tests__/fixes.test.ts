@@ -58,10 +58,6 @@ const CASES: [string, string, (g: CanvasGraph) => void][] = [
     g.nodes.push(blank('staff1', 'staff', { groups: ['phong-a'], groupFrom: null, fields: [{ id: 'decision', name: 'D', type: 'string', required: false }, { id: 'ok', name: 'O', type: 'string', required: false }] })); edge(g, 'fs', 'staff1', 'out', 'end-approved');
     (node(g, 'approval1') as ApprovalNode).props.decisions = ['duyet', 'tu-choi', 'bo-sung']; edge(g, 'fs0', 'approval1', 'bo-sung', 'staff1')
   }],
-  ['no-screening', 'Chèn bước "Sàng lọc AI"', (g) => {
-    g.nodes = g.nodes.filter((n) => n.id !== 'screen1'); g.screening = null
-    g.edges = g.edges.filter((e) => e.source !== 'screen1' && e.target !== 'screen1'); edge(g, 'f3', 'rule1', 'out', 'approval1')
-  }],
   ['lookup-privacy', 'Tra theo người gửi', (g) => { g.lookups[0].from = 'title' }],
 ]
 

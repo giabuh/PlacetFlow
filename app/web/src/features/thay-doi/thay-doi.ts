@@ -46,8 +46,8 @@ export function summary(r: ThayDoiSummaryInput | null | undefined): string {
   const steps = r.buoc.filter((s) => s.trangThai !== 'giu').length
   const rows = r.luat.reduce((n, table) => n + table.dong.length, 0)
   const clauses = r.quyChe.lienKet.length
-  const parts = [steps && `${steps} bước`, rows && `${rows} dòng luật`].filter(Boolean)
-  let text = parts.length ? `Thay đổi chạm ${parts.join(' và ')}` : 'Không có bước hay dòng luật nào thay đổi'
+  const parts = [steps && `${steps} bước`, rows && `${rows} quy tắc`].filter(Boolean)
+  let text = parts.length ? `Thay đổi chạm ${parts.join(' và ')}` : 'Không có bước hay quy tắc nào thay đổi'
   if (r.thayDoiKhac === true) text += ', còn thay đổi khác chưa liệt kê được'
   if (clauses) text += `; ${clauses} điều trong quy chế cần xem`
   const { tong, taiBuocDoi } = r.dangChay

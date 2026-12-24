@@ -257,8 +257,8 @@ function outline(g: CanvasGraph): string[] {
 const moTaQuyTrinh: McpTool<{ key?: string; mau?: string }> = {
   name: 'mo_ta_quy_trinh', title: 'Mô tả quy trình', kind: 'read', for: [AUD.QTQT],
   routes: [['GET', '/api/admin/canvas/process/:key'], ['GET', '/api/admin/canvas/templates'], ['GET', '/api/admin/canvas/templates/:id']],
-  input: { type: 'object', properties: { key: { type: 'string', description: 'Khóa quy trình đã triển khai' }, mau: { type: 'string', description: 'Mã mẫu quy trình (từ danh sách mẫu)' } }, additionalProperties: false },
-  description: 'Mô tả bằng lời một quy trình đã triển khai (key) hoặc một mẫu (mau): các bước theo thứ tự, ai duyệt, quy tắc, tra cứu và ghi dữ liệu. Không đưa ra đồ thị thô; để trống để xem danh sách mẫu.',
+  input: { type: 'object', properties: { key: { type: 'string', description: 'Khóa quy trình đã đưa vào sử dụng' }, mau: { type: 'string', description: 'Mã mẫu quy trình (từ danh sách mẫu)' } }, additionalProperties: false },
+  description: 'Mô tả bằng lời một quy trình đã đưa vào sử dụng (key) hoặc một mẫu (mau): các bước theo thứ tự, ai duyệt, quy tắc, tra cứu và ghi dữ liệu. Không đưa ra đồ thị thô; để trống để xem danh sách mẫu.',
   async run({ key, mau } = {}, c) {
     const log: ToolLog = { cau: `mo_ta_quy_trinh ${idOf(key ?? mau)}` }
     if (!key && !mau) {

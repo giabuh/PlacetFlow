@@ -6,11 +6,6 @@ import { t } from '../../core/terms.ts'
 import { money } from '../../core/format.ts'
 
 export type LinkChip = { text: string; tone: string }
-export type CompareLineInput = {
-  ref: string
-  status: string
-  anhHuong?: Array<{ name: string; dangChay: number }>
-}
 export type RegisterBodyInput = {
   ten?: string | null
   ma?: string | null
@@ -42,23 +37,19 @@ export type SimChange = {
 export function linkChip(link: Pick<QuyCheLinkView, 'trangThai' | 'tinhTrang'>): LinkChip {
   if (link.trangThai === 'tu-choi') return { text: 'Đã từ chối', tone: 'neutral' }
   if (link.trangThai !== 'dong-y') return { text: 'Đề xuất', tone: 'info' }
-  if (link.tinhTrang === 'mat') return { text: 'Dòng luật không còn', tone: 'bad' }
+  if (link.tinhTrang === 'mat') return { text: 'Quy tắc không còn', tone: 'bad' }
   if (link.tinhTrang === 'xem-lai') return { text: 'Cần xem lại', tone: 'wait' }
   return { text: 'Đã xác nhận', tone: 'good' }
 }
 
 export const STATUS_LABEL: Record<string, string> = { them: 'Thêm mới', bo: 'Đã bỏ', doi: 'Đã đổi', giu: 'Giữ nguyên' }
 const STATUS_TONE: Record<string, string> = { them: 'good', bo: 'bad', doi: 'wait', giu: 'neutral' }
-const STATUS_VERB: Record<string, string> = { them: 'thêm mới', bo: 'đã bỏ', doi: 'đã đổi', giu: 'giữ nguyên' }
 export const statusLabel = (s: string | null | undefined): string => STATUS_LABEL[s as string] ?? String(s ?? '')
 export const statusTone = (s: string | null | undefined): string => STATUS_TONE[s as string] ?? 'neutral'
 
-// "Điều 4 đã đổi → Đề nghị mua sắm (3 đang chạy), Tạm ứng (1 đang chạy)"; `anhHuong` is [{ name, dangChay }].
-export function compareLine(d: CompareLineInput): string {
-  const verb = `${d.ref} ${STATUS_VERB[d.status] ?? d.status}`
-  const hit = (d.anhHuong ?? []).map((p) => `${p.name} (${p.dangChay} đang chạy)`)
-  return hit.length ? `${verb} → ${hit.join(', ')}` : verb
-}
+// "Đang thực thi trong: Đề nghị mua sắm (3 hồ sơ đang xử lý), Tạm ứng"
+export const affectedLine = (hit: Array<{ name: string; dangChay: number }>, cases: string): string =>
+  `Đang thực thi trong: ${hit.map((p) => (p.dangChay ? `${p.name} (${p.dangChay} ${cases} đang xử lý)` : p.name)).join(', ')}`
 
 // The clauses a new version touched, in order, and how many it left alone.
 export const changedOf = <T extends { status: string }>(dieu: T[]): T[] => dieu.filter((d) => d.status !== 'giu')
@@ -66,7 +57,7 @@ export const keptCount = (dieu: Array<{ status: string }>): number => dieu.lengt
 
 export function unenforcedText(soDieu: number, chua: number): string {
   const all = `${soDieu} điều`
-  return chua > 0 ? `${all}, ${chua} điều chưa có luật thực thi` : `${all}, đều đã có luật thực thi`
+  return chua > 0 ? `${all}, ${chua} điều chưa được thực thi` : `${all}, đều đã được thực thi`
 }
 
 // Links worth a row on a clause: a refused proposal is history, not state.

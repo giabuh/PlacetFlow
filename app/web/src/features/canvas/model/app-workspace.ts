@@ -5,7 +5,9 @@ import { flowOf, reachOf, repair, resolveApp, type App, type AppFinding } from '
 import type { ApplicationTemplate } from '../../../../../server/studio/templates.ts'
 import { defaultWorkspace, isWorkspace, type Workspace } from '../../../../../server/studio/workspace.ts'
 import { cleanText } from './text.ts'
-import type { CanvasFinding, CanvasFixOp, CanvasGraph } from './types.ts'
+import { headGaps, headOps } from './head.ts'
+import { applyOps } from './ops.ts'
+import type { CanvasCatalog, CanvasFinding, CanvasFixOp, CanvasGraph } from './types.ts'
 
 // link: the register link of the application, which is set in the settings and not on a page.
 export type PageRef = { page: string; block?: string; link?: boolean }
@@ -15,9 +17,16 @@ export const workspaceIn = (graph: CanvasGraph): Workspace => graph.process.work
 export const appOf = (graph: CanvasGraph): App => resolveApp(flowOf(graph), graph.process.workspace)
 
 // A new process follows its name, as a bundled template does: a second application from one template must not take over the first.
-export function graphFromTemplate(template: ApplicationTemplate, manager: string, starter: string, steps: string[]): CanvasGraph {
-  const graph = template.create({ manager, starter, steps })
-  return { ...graph, process: { ...graph.process, key: '', keySource: 'name' } }
+// starters null: everyone. A step null: the head of the sender's unit.
+export function graphFromTemplate(template: ApplicationTemplate, manager: string, starters: string | string[] | null, steps: (string | null)[], catalog: CanvasCatalog = {}): CanvasGraph {
+  const made = template.create({ manager, starter: manager, steps: steps.map((s) => s ?? manager) })
+  const graph: CanvasGraph = { ...made, process: { ...made.process, starters: starters === null ? null : [starters].flat(), key: '', keySource: 'name' } }
+  return template.steps.reduce<CanvasGraph>((g, s, i) => {
+    if (steps[i] !== null) return g
+    const ops = headOps(g, catalog, s.id)
+    if (!ops) throw new Error(headGaps(catalog)[0]?.text ?? `Chọn nhóm cho bước “${s.name}”.`)
+    return applyOps(g, ops)
+  }, graph)
 }
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)

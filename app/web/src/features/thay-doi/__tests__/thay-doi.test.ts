@@ -21,7 +21,7 @@ test('badges: every state of a change and of a link has a word and a tone', () =
 test('summary counts the changes, the clauses to look at and the open requests', () => {
   const s = summary(RESULT)
   assert.match(s, /2 bước/)
-  assert.match(s, /2 dòng luật/)
+  assert.match(s, /2 quy tắc/)
   assert.match(s, /2 điều trong quy chế/)
   assert.match(s, /3 hồ sơ đang chạy/)
   assert.match(s, /1 đang chờ ở bước đổi/)
@@ -29,7 +29,7 @@ test('summary counts the changes, the clauses to look at and the open requests',
 
 test('summary: nothing changed, and other changes it does not list', () => {
   const none = { buoc: [{ trangThai: 'giu' }], luat: [], quyChe: { lienKet: [], chuaCoDieu: [] }, dangChay: { tong: 0, taiBuocDoi: 0 }, thayDoiKhac: false }
-  assert.match(summary(none), /Không có bước hay dòng luật nào thay đổi/)
+  assert.match(summary(none), /Không có bước hay quy tắc nào thay đổi/)
   assert.match(summary({ ...none, thayDoiKhac: true }), /thay đổi khác/)
   assert.equal(summary(null), '')
 })

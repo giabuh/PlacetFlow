@@ -13,7 +13,12 @@ import { platformOf } from './generic-platform.ts'
 import { created, kindOf, type AnyDraft } from './kind.ts'
 import { manages } from '../workflow/ownership.ts'
 import { allowRecordLink } from '../registers/link.ts'
+import { openAgain } from '../workflow/intake-stop.ts'
+import { publishedInUse } from './generic-active.ts'
 import { studioKey } from './workspace.ts'
+import { wayOf } from '../canvas/sentences.ts'
+import { sentenceWords } from '../canvas/words.ts'
+import type { GwCall } from '../workflow/types.ts'
 
 const owner = (req: FastifyRequest) => {
   requireAdmin(req.user)
@@ -44,11 +49,12 @@ export function studioRoutes(app: FastifyInstance, ctx: Ctx) {
     return { row, svc, match }
   }
   app.get('/api/admin/studio', async (req) => {
-    const user = owner(req)
-    const rows = await gw<{ id: string; active: number | null; revision: number; name: string | null; kind: string | null; pages: unknown[] | null; graph?: CanvasGraph; studio_release?: { graph: CanvasGraph }[] }[]>(await bffToken(),
+    const user = owner(req), svc = await bffToken()
+    const words = await sentenceWords(gw as GwCall, svc, req.log)
+    const rows = await gw<{ id: string; active: number | null; revision: number; name: string | null; kind: string | null; pages: unknown[] | null; graph?: CanvasGraph; studio_release?: { graph: CanvasGraph }[] }[]>(svc,
       `${drafts}?owner=eq.${user}&select=id,active,revision,name:source->graph->process->>name,kind:source->>kind,pages:source->graph->process->workspace->pages,graph:source->graph,studio_release(graph:source->graph)&studio_release.order=revision.desc&studio_release.limit=1&order=id`)
     // edited: the draft holds something the newest release does not. The revision number also moves on a rollback, which edits nothing.
-    return rows.map(({ graph, studio_release: newest, ...row }) => ({ ...row, kind: row.kind ?? 'enrollment', pages: row.pages?.length ?? 0,
+    return rows.map(({ graph, studio_release: newest, ...row }) => ({ ...row, kind: row.kind ?? 'enrollment', pages: row.pages?.length ?? 0, way: graph && words ? wayOf(graph, words) : null,
       edited: !!graph && !!newest?.length && !sameGraph(graph, newest[0].graph) }))
   })
   app.get('/api/admin/studio/:id', async (req) => {
@@ -81,6 +87,21 @@ export function studioRoutes(app: FastifyInstance, ctx: Ctx) {
     if (!next) throw stale()
     return next
   })
+  // Only what nobody ever used: once there is a release, the process is stopped instead (workflow/routes.ts).
+  app.delete('/api/admin/studio/:id', async (req) => {
+    const { svc, row } = await load(req)
+    if (row.active !== null) throw new HttpError(409, 'Bản này đã được đưa vào sử dụng nên không xóa được. Hãy chọn Ngừng nhận hồ sơ mới.')
+    if (row.pending) throw new HttpError(409, 'Lần đưa vào sử dụng gần nhất chưa hoàn tất. Mở Phiên bản để hoàn tất hoặc hủy rồi xóa.')
+    if (row.revision !== Number((req.query as { revision?: string }).revision)) throw stale()
+    if (!await gw<boolean>(svc, '/data/rpc/studio_drop_draft', { method: 'POST', body: { p_app: row.id, p_owner: req.user.id, p_revision: row.revision } })) throw stale()
+    // A first publication that was cancelled left its version in the engine, where it would show as a process of nobody.
+    try {
+      const { data } = await gw<{ data: { deploymentId: string }[] }>(svc, '/workflow/repository/process-definitions?key=' + enc(studioKey(row.id)) + '&size=1000')
+      for (const id of new Set(data.map((d) => d.deploymentId))) await gw(svc, '/workflow/repository/deployments/' + enc(id), { method: 'DELETE' })
+    } catch (err) { req.log.warn({ err, detail: (err as { detail?: unknown }).detail, app: row.id }, 'versions of a deleted draft not removed') }
+    req.log.info({ app: row.id, by: req.user.username }, 'draft deleted')
+    return { ok: true }
+  })
   app.get('/api/admin/studio/:id/export', async (req) => {
     const { row } = await load(req)
     return kindOf(row.source).portable(row.source)
@@ -108,17 +129,20 @@ export function studioRoutes(app: FastifyInstance, ctx: Ctx) {
     const { svc, row, kind } = await releaseContext(req)
     const rows = await gw<{ revision: number; scope: Scope; source: AnyDraft; published_at: string | null; published_by: string | null }[]>(svc,
       `/data/studio_release?app_id=eq.${row.id}&select=revision,scope,source,published_at,published_by&order=revision.desc`)
-    const releases = rows.map(({ published_at, published_by, ...release }) => ({ ...kind.describe(release), published_at, published_by }))
+    // Kept releases only ever get older ones before them, so their place in the list is their number.
+    const releases = rows.map(({ published_at, published_by, ...release }, i) => ({ ...kind.describe(release), published_at, published_by,
+      so: rows.length - i, khac: kind.differs(rows[i + 1]?.source ?? null, release.source) }))
     const pending = row.pending && { token: row.pending.token, scope: row.pending.scope }
     return { active: row.active, revision: row.revision, releases, pending }
   })
   app.post('/api/admin/studio/:id/impact', async (req) => {
-    const { row, base, env, kind } = await releaseContext(req)
+    const ctx = await releaseContext(req), { row, base, env, kind } = ctx
     // The stored draft is what gets published. A report on anything else would have the administrator confirm something else.
     if (kind.name === 'app' && !same(kind.read(input(req).source), kind.read(row.source))) throw stale()
     const { source, scope } = kind.select(input(req).source, base, input(req).scope)
-    const report = kind.review(source, base, await env(source))
-    return { ...report, active: row.active, scope, groups: kind.groups(source) }
+    const known = await env(source), report = kind.review(source, base, known)
+    const stopped = base !== null && (await publishedInUse(gw as GwCall, ctx.svc, studioKey(row.id), req.log))?.suspended === true
+    return { ...report, active: row.active, scope, groups: kind.groups(source), cau: base && kind.changes(base, source, known), ...(stopped && { stopped }) }
   })
 
   // Naming a register gives no right to it: its owner allows the application here, or already has.
@@ -213,10 +237,12 @@ export function studioRoutes(app: FastifyInstance, ctx: Ctx) {
     const { groups } = ((): ReturnType<typeof prepare> => {
       try { return prepare(prior.source, env) } catch (err) {
         if (!(err instanceof HttpError && err.status === 400)) throw err
-        throw new HttpError(400, `Bản ${target} không dùng lại được vì không còn qua được kiểm tra hiện nay: ${err.message.replace(/\.$/, '')}. Hãy sửa trong bản nháp rồi xuất bản bản mới.`)
+        throw new HttpError(400, `Bản này không dùng lại được vì không còn qua được kiểm tra hiện nay: ${err.message.replace(/\.$/, '')}. Hãy sửa trong bản nháp rồi đưa bản mới vào sử dụng.`)
       }
     })()
     await allowRegister(req, ctx, prior.source)
+    // It may have been stopped while it was in use. Put back in use, it takes new cases.
+    await openAgain(gw, svc, prior.definition)
     return activate(req, ctx, prior, prior.deployment, groups)
   })
 

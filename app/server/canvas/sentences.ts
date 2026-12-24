@@ -56,7 +56,8 @@ export function rulesOf(table: CanvasTable): Rule[] {
 const listed = (names: string[], or: string, max = 3): string => (names.length > max ? `${names.slice(0, max).join(', ')} và ${names.length - max} nhóm khác`
   : names.length > 1 ? `${names.slice(0, -1).join(', ')} ${or} ${names.at(-1)}` : names[0] ?? '')
 
-const HEAD = /(^|_)truong_don_vi$/
+// The column of a source that names the head of the sender's unit. Shared with the approval settings (web).
+export const HEAD = /(^|_)truong_don_vi$/
 // Who does a step, '' while nobody is chosen.
 export function whoOf(node: ApprovalNode | ApprovalTaskNode | StaffNode, graph: CanvasGraph, ctx: SentenceCtx): string {
   const { groups, groupFrom } = node.props
@@ -81,6 +82,19 @@ function portsOf(n: CanvasNode): string[] {
   return n.timer ? [...own, 'timer'] : own
 }
 
+// Each row of a rule table as "Nếu … thì …", by row id. For the impact tables and the regulation links, which show single rows.
+export function ruleSentences(graph: CanvasGraph, table: CanvasTable, ctx: SentenceCtx): Map<string, string> {
+  const label = labelsOf(graph, ctx), value = valueNamer(graph, ctx)
+  const result = (name: string, v: Result): string => {
+    if (typeof v === 'string') return value(name, v)
+    const d = valueOfCell((table.outputs.find((o) => o.name === name) ?? {}) as OutputLike, v.raw)
+    return d?.from === 'data' ? label(d.var) : v.raw
+  }
+  return new Map(rulesOf(table).map((r) => [r.id, `${r.when.length ? `Nếu ${whenText(r.when, label, value)}` : 'Còn lại'} thì ${Object.entries(r.then).filter(([, v]) => v !== '' && v !== '""').map(([k, v]) => `${label(k)} là ${result(k, v)}`).join(', ')}`]))
+}
+const whenText = (list: Condition[], label: (name: string) => string, value: (v: string, x: unknown) => string): string =>
+  list.map((c) => (c.raw === undefined ? sentenceOf(c, label, value).replace(/^(Có|Không có) dữ liệu/, (x) => x.toLowerCase()) : `${label(c.var)} ${c.raw}`)).join(' và ')
+
 // From the start, each step after every step that leads to it; a way back does not count. What nothing leads to comes last.
 function inOrder(graph: CanvasGraph): CanvasNode[] {
   const byId = new Map(graph.nodes.map((n) => [n.id, n])), out: CanvasNode[] = [], seen = new Set<string>()
@@ -104,7 +118,7 @@ function inOrder(graph: CanvasGraph): CanvasNode[] {
 export function sentencesOf(graph: CanvasGraph, ctx: SentenceCtx): Sentence[] {
   const label = labelsOf(graph, ctx), value = valueNamer(graph, ctx), { t, T } = ctx.words
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
-  const when = (list: Condition[]): string => list.map((c) => (c.raw === undefined ? sentenceOf(c, label, value).replace(/^(Có|Không có) dữ liệu/, (x) => x.toLowerCase()) : `${label(c.var)} ${c.raw}`)).join(' và ')
+  const when = (list: Condition[]): string => whenText(list, label, value)
   // Where nobody approves, nothing was approved.
   const good = graph.nodes.some((n) => n.kind === 'approval' || n.kind === 'approvalTask') ? 'kết thúc, được duyệt' : 'kết thúc, hoàn tất'
   const fields = (list: CanvasField[]): string => (list.length ? `Điền: ${list.map((f) => (label(f.id)) + (f.required ? '' : ' (không bắt buộc)')).join(', ')}` : '')
@@ -136,12 +150,7 @@ export function sentencesOf(graph: CanvasGraph, ctx: SentenceCtx): Sentence[] {
       case 'rule': {
         const table = graph.tables.find((x) => x.key === n.props.table)
         if (!table?.rows.length) return ['Chưa có quy tắc nào.', '']
-        const result = (name: string, v: Result): string => {
-          if (typeof v === 'string') return value(name, v)
-          const d = valueOfCell((table.outputs.find((o) => o.name === name) ?? {}) as OutputLike, v.raw)
-          return d?.from === 'data' ? label(d.var) : v.raw
-        }
-        return [`Hệ thống tính theo quy tắc “${table.name || nodeLabel(graph, ctx, n.id)}”.`, rulesOf(table).map((r) => `${r.when.length ? `Nếu ${when(r.when)}` : 'Còn lại'} thì ${Object.entries(r.then).filter(([, v]) => v !== '' && v !== '""').map(([k, v]) => `${label(k)} là ${result(k, v)}`).join(', ')}`).join('; ')]
+        return [`Hệ thống tính theo quy tắc “${table.name || nodeLabel(graph, ctx, n.id)}”.`, [...ruleSentences(graph, table, ctx).values()].join('; ')]
       }
       case 'branch': return ['Chia trường hợp.', '']
       case 'screening': return [graph.screening?.criteria.length ? `AI đọc ${t('hoSo')} trước và ghi nhận xét, không quyết định thay ai.` : `Hệ thống kiểm tra ${t('hoSo')} theo quy tắc.`, graph.screening?.criteria.join('; ') ?? '']
@@ -169,7 +178,15 @@ export function changedSentences(before: CanvasGraph, after: CanvasGraph, ctx: S
   // The one way out of a step counts too: two steps in another order read the same one by one.
   const whole = (s: Sentence) => [s.text, s.detail && s.detail + '.', (waysText(s) || s.ways.map((w) => `Sau đó ${w.then}`).join('')) + (s.ways.length ? '.' : '')].filter(Boolean).join(' ')
   const lines = (g: CanvasGraph) => new Map(sentencesOf(g, ctx).filter((s) => s.kind !== 'end').map((s) => [s.id, { name: s.name, text: whole(s) }]))
-  const old = lines(before), now = lines(after)
+  // A new name is a change of that step alone, not of every step that leads to it: the old version is read with the new names.
+  const names = new Map(after.nodes.map((n) => [n.id, n.name])), was = new Map(before.nodes.map((n) => [n.id, n.name]))
+  const old = lines({ ...before, nodes: before.nodes.map((n) => ({ ...n, name: names.get(n.id) ?? n.name })) }), now = lines(after)
+  for (const [id, s] of now) {
+    const prior = old.get(id)
+    if (!prior || was.get(id) === names.get(id)) continue
+    prior.text = `Tên bước: “${was.get(id)}”. ${prior.text}`
+    s.text = `Tên bước: “${s.name}”. ${s.text}`
+  }
   return [...[...now].filter(([id, s]) => old.get(id)?.text !== s.text).map(([id, s]) => ({ id, name: s.name, before: old.get(id)?.text ?? null, after: s.text })),
     ...[...old].filter(([id]) => !now.has(id)).map(([id, s]) => ({ id, name: s.name, before: s.text, after: null }))]
 }

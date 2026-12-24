@@ -37,7 +37,7 @@ function server() {
       if (lose === op) { lose = ''; throw error('Mất kết nối') }
       return row()
     }
-    if (op === 'releases') return copy({ revision: db.revision, active: db.active, pending: null, releases: [...db.releases].reverse() })
+    if (op === 'releases') return copy({ revision: db.revision, active: db.active, pending: null, releases: db.releases.map((r, i) => ({ ...r, so: i + 1 })).reverse() })
     if (op === 'save') await gate
     if (b.revision !== db.revision || b.base !== db.active) throw error('Bản nháp đã thay đổi.', 409)
     if (op === 'impact' && JSON.stringify(b.source) !== JSON.stringify(db.source)) throw error('Nội dung khác bản nháp đã lưu.', 409)
@@ -133,7 +133,7 @@ test('a publication whose answer was lost is recognised as done', async () => {
   await a.session.review()
   on.lose('publish')
   await a.session.publish()
-  assert.deepEqual([a.session.report.value, a.session.dialogError.value, a.said, on.db.releases.length], [null, '', ['Bản 1 đang được dùng.'], 1])
+  assert.deepEqual([a.session.report.value, a.session.dialogError.value, a.said, on.db.releases.length], [null, '', ['Đã đưa vào sử dụng.'], 1])
   a.name('Bản sau')
   await a.session.save()
   assert.deepEqual([a.session.error.value, on.db.revision], ['', 2])

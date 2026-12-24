@@ -17,7 +17,7 @@ import { studioKey as keyFor } from './workspace.ts'
 const attemptName = (id: string, token: string) => keyFor(id) + '@' + token
 const enc = encodeURIComponent
 const repository = '/workflow/repository/'
-const uncertain = () => new HttpError(409, 'Chưa xác minh được bản triển khai. Kiểm tra lại trong Phiên bản hoặc hủy lần xuất bản này.')
+const uncertain = () => new HttpError(409, 'Chưa xác nhận được bản mới. Kiểm tra lại trong Phiên bản hoặc hủy lần đưa vào sử dụng này.')
 
 export type Release = Built & { artifact: string }
 const builders: Record<KindName, (source: never, env: Env) => Release> = {

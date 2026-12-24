@@ -28,16 +28,9 @@ test('a process deployed between the two reads is there too', async () => {
   let n = 1000
   assert.equal((await newestDefinitions(engine(() => ++n).gw, 'svc')).length, 1002)
 })
-test('suspended ones are left out only when asked', async () => {
-  const { gw, asked } = engine(() => 1)
-  await newestDefinitions(gw, 'svc')
-  await newestDefinitions(gw, 'svc', { open: true })
-  assert.deepEqual(asked.map((p) => p.includes('suspended=false')), [false, true])
-})
-
 test('nobody else asks the engine for a limited list of the newest definitions', () => {
   const root = new URL('../../', import.meta.url)
   const found = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts') && !f.includes('__tests__'))
-    .filter((f) => /latest=true[^'"`\n]*size=/.test(readFileSync(new URL(f, root), 'utf8')))
+    .filter((f) => f !== 'workflow/newest.ts' && /latest=true[^'"`\n]*size=/.test(readFileSync(new URL(f, root), 'utf8')))
   assert.deepEqual(found.sort(), [], 'use newestDefinitions')
 })

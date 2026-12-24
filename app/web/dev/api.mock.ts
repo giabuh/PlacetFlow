@@ -11,7 +11,8 @@ import { requestGuidance } from '../../server/requests/assistance.ts'
 import * as B from './builder-fixtures.ts'
 import { defaultPage } from '../../server/studio/enrollment/manifest.ts'
 import { isDestination } from '../../server/studio/presentation.ts'
-import { studioMock, receptionMock } from './studio.mock.ts'
+import { studioKey } from '../../server/studio/workspace.ts'
+import { inUse, studioMock, receptionMock } from './studio.mock.ts'
 import { registerMock } from './registers.mock.ts'
 import { ACCOUNTS, GROUPS, needReason, withdrawnTooLate, workspacesMock } from './workspaces.mock.ts'
 import { figuresMock } from './figures.mock.ts'
@@ -23,6 +24,7 @@ import { WITHDRAWN } from '../../server/workflow/progress.ts'
 import { DAYS } from '../../server/insights/overview.ts'
 import { build, packageFiles } from '../../server/builder/build.ts'
 import { graphToPackage, packageToGraph, specToGraph } from '../../server/canvas/codec.ts'
+import { changedSentences } from '../../server/canvas/sentences.ts'
 import { simulate } from './simulation.mock.ts'
 import { checkGraph, checkGraphShape } from '../../server/canvas/check.ts'
 import { checkManifest, majorOf } from '../../server/plugins/manifest.ts'
@@ -110,6 +112,7 @@ function quyCheRoute(route: string, method: string, body: Record<string, unknown
   const q = new URLSearchParams(query)
   const s = state.quyChe
   if (route === '/quy-che') return method === 'GET' ? F.quyCheList(who, s) : F.quyCheRegister(who, s, body)
+  if (route === '/quy-che/xem-truoc') return F.quyChePreview(who, s, body)
   if (route === '/quy-che/ung-vien') return F.quyCheUngVien(who, q.get('quyTrinh'))
   const [, , ma, tail] = route.split('/')
   if (method === 'GET' && !tail) return F.quyCheDetail(who, s, decodeURIComponent(ma), q.get('phienBan'))
@@ -195,10 +198,15 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (workspaces.owns(route, body)) return workspaces.respond(route, get, body, query)
   if (route === '/registers' || route.startsWith('/registers/')) return registerMock(route, get, body, user.preferred_username, user.realm_access.roles, query)
   if (route === '/studio' || route.startsWith('/studio/')) return receptionMock(route, get, body, user.realm_access.roles, params.has('intake'))
-  if (route === '/admin/studio' || route.startsWith('/admin/studio/')) return studioMock(route, get, body, user.realm_access.roles)
+  if (route === '/admin/studio' || route.startsWith('/admin/studio/')) {
+    const answer = studioMock(route, get, body, user.realm_access.roles, method === 'DELETE')
+    const [, , , id, op] = route.split('/'), graph = ['publish', 'rollback', 'recover'].includes(op) && inUse(id)
+    if (graph) workspaces.publish(studioKey(id), structuredClone(graph))
+    return answer
+  }
   // As the BFF: only the processes one of the user's roles may start (a process with no starter group is open to all).
   if (get && route === '/processes') {
-    const rows = list([...F.startable(who), ...workspaces.processes(), ...(dv ? [F.dichVuRow] : [])])
+    const rows = list([...F.startable(who).filter((p) => !B.stoppedKeys.has(p.key)), ...workspaces.processes(), ...(dv ? [F.dichVuRow] : [])])
     return state.staleForm ? rows.map((p) => ({ ...p, id: `${p.id}-moi`, fields: p.fields.slice(0, -1) })) : rows
   }
   if (get && route === '/roles') return [...state.roleAdmin.rows.map(({ ma, ten, phong_ban }) => ({ ma, ten, phong_ban })), ...(['nv', 'ql'].includes(who) ? GROUPS : [])]
@@ -331,7 +339,13 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const limited = params.has('limited')
     if (get && route === '/thay-doi') { const all = F.thayDoiList(who); return empty ? { processes: [] } : all }
     const [, , key, tail] = route.split('/')
+    if (get && !tail && B.specAnswer(key)) return { ...F.thayDoiCompare('admin', 'mua-sam'), key, name: B.specAnswer(key)!.spec?.name ?? key }
     if (get && !tail) return F.thayDoiCompare(who, decodeURIComponent(key), { tu: q.get('tu'), den: q.get('den'), limited })
+    if (method === 'POST' && tail === 'nhap' && B.specAnswer(key)) {
+      // A process of the canvas mock: the sentences that really changed, without the tables.
+      const draft = body as { baseVersion?: number; graph: CanvasGraph }, was = (canvasRoute(`/admin/canvas/process/${key}`, 'GET') as { graph: CanvasGraph }).graph
+      return { ...F.thayDoiCompare('admin', 'mua-sam', { draft }), key, name: was.process.name, buoc: [], luat: [], cau: changedSentences(was, draft.graph, B.sentenceCtx()) }
+    }
     if (method === 'POST' && tail === 'nhap') return F.thayDoiCompare(who, decodeURIComponent(key), { draft: body as { baseVersion?: number; graph?: CanvasGraph }, limited })
     if (get && tail === 'duong-di') return F.thayDoiPaths(who, decodeURIComponent(key), q.get('phienBan'), { limited })
     throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
@@ -388,6 +402,15 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (get && route === '/admin/processes') {
     if (!F.isAdmin(who)) throw new Error(F.NOT_ADMIN)
     return list([...B.adminRows(who), ...figures.processes()])
+  }
+  if (method === 'POST' && /^\/admin\/processes\/[\w-]+\/intake$/.test(route)) {
+    const key = route.split('/')[3]!, { open } = body as { open: boolean }
+    if (!workspaces.intake(key, open)) {
+      const refusal = B.specRefusal(key, who)
+      if (refusal) throw refusal
+      B.stoppedKeys[open ? 'delete' : 'add'](key)
+    }
+    return { open }
   }
   if (get && /^\/admin\/processes\/[\w-]+\/file$/.test(route)) {
     const key = route.split('/')[3]!

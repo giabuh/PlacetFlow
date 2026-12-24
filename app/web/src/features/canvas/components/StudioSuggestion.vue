@@ -38,7 +38,7 @@ function accept(proposal:Proposal) {
     if (signature!==JSON.stringify(source)) throw new Error('Bản nháp vừa thay đổi. Hãy lấy gợi ý mới.')
     emit('accept',proposedPage(source,proposal))
     reset()
-    feedback.value = 'Đã đổi bản nháp. Kiểm tra ảnh hưởng trước khi xuất bản.'
+    feedback.value = 'Đã đổi bản nháp. Kiểm tra ảnh hưởng trước khi đưa vào sử dụng.'
   } catch(e) { feedback.value = (e as Error).message }
 }
 </script>
