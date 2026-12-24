@@ -85,7 +85,7 @@ import TroLy from './features/tro-ly/TroLy.vue'
 import type { DocumentPermissionResponse } from '../../server/documents/types.ts'
 import type { HoiDapQuyenResponse, LienThongQuyenResponse } from '../../server/ekg/types.ts'
 import type { AppsResponse } from '../../server/integrations/types.ts'
-import type { WorkspaceSummary } from '../../server/workspaces/types.ts'
+import type { ToldCase, WorkspaceSummary } from '../../server/workspaces/types.ts'
 import type { Notice } from '../../server/registers/automation.ts'
 import type { HandledRequestItem, ProcessCatalogItem, RequestsResponse } from '../../server/requests/types.ts'
 import type { FormFieldView } from './features/requests/Fields.vue'
@@ -138,7 +138,9 @@ const leads = roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-tri
 const devices = sharedList(() => api<OtResponse>('/thiet-bi').then((r) => r.coSoLieu), false)
 // The register rows that are due and wait for a group of this person.
 const dues = sharedList(() => api<Notice[]>('/registers/notices'), [])
-const lists = [processes, requests, tasks, handled, insightProcesses, lienThong, hoiDap, issuing, hangCho, apps, portal, dues, ...leads ? [devices] : []]
+// Results a group of this person is told of, until they are read.
+const told = sharedList(() => api<ToldCase[]>('/told'), [])
+const lists = [processes, requests, tasks, handled, insightProcesses, lienThong, hoiDap, issuing, hangCho, apps, portal, dues, told, ...leads ? [devices] : []]
 const roleCatalog = ref<RoleCatalogItem[] | null>(null)
 const searchOpen = ref(false)
 const searchDocs = ref<QuickDocumentInput[] | null>(null)
@@ -328,6 +330,7 @@ const quietly = () => {
   requests.peek()
   apps.peek()
   dues.peek()
+  told.peek()
 }
 const newWork = computed(() => (tasks.news && ['home', 'tasks'].includes(route.value.name) ? newRows(tasks.value, tasks.news) : null))
 function showNews() {
@@ -493,7 +496,7 @@ onBeforeUnmount(() => {
     <!-- Over the page, not in it: it comes while somebody reads. -->
     <div role="status" class="sticky top-below-topbar z-20 flex h-0 justify-end" :class="route.name === 'tasks' && '-mt-11 mb-11'"><UiButton v-if="newWork !== null" id="viec-moi" size="sm" icon="refresh-cw" class="shadow-overlay" @click="showNews">{{ newWork ? `${newWork} việc mới` : 'Danh sách vừa thay đổi' }}</UiButton></div>
     <DoneNote v-if="route.name !== 'task'" :next="inApp ? nextCase : hrefOf(nextTask)" />
-    <Home v-if="route.name === 'home'" :context="navCtx" :tasks="tasks" :requests="requests" :processes="processes" :apps="apps" :dues="dues" :notice="notice" :busy="busy" />
+    <Home v-if="route.name === 'home'" :context="navCtx" :tasks="tasks" :requests="requests" :processes="processes" :apps="apps" :dues="dues" :told="told" :notice="notice" :busy="busy" />
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
     <Overview v-if="route.name === 'overview'" :leader="roles.includes('ban-giam-doc')" :apps="apps.value" :tasks="tasks" :busy="busy" :hoi-dap="hoiDap.value.xem" />
     <Enrollment v-if="reception && route.name === 'catalog'" :key="route.name" @available="studioCount = $event" />

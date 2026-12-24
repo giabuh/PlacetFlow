@@ -3,7 +3,7 @@
 // ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail,
 // ?slow=1 answers in 1 s, ?stale=1 makes a deploy on the current version answer 409, ?stripped=1 makes an upload lose its spec,
 // ?limited=1 makes the change-impact answers say they were cut short, ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503,
-// ?tiep=1 lets a request that was just sent reach its first reviewer, ?khongAI=1 is a server without a model, ?troLyLoi=1 fails the first question to the assistant, ?tacDongCham=<ms> makes the impact of a task take that long. The canvas routes run the
+// ?bao=<n> tells an account with no part in the applications of n results, ?tiep=1 lets a request that was just sent reach its first reviewer, ?khongAI=1 is a server without a model, ?troLyLoi=1 fails the first question to the assistant, ?tacDongCham=<ms> makes the impact of a task take that long. The canvas routes run the
 // server's own codec and checks on the designer's sample processes.
 import './node-shim.ts'
 import * as F from './fixtures.ts'

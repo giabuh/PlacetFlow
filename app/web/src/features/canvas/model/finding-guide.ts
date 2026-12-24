@@ -92,6 +92,7 @@ export const FORM_FIELD_CODES = new Set([
   'field-meaning-amount',
   'field-meaning-type',
   'field-meaning-pair',
+  'count-dates',
   'ledger-amount',
 ])
 export const EDGE_PORT_PATH_CODES = new Set([
@@ -605,6 +606,7 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
 
   if (APPROVAL_GROUP_CODES.has(finding.code) || ((finding.code === 'group-unknown' || finding.code === 'org-role-no-holder') && finding.node)) {
     const step = blockName || 'bước duyệt'
+    if (nodeById(graph, finding.node)?.kind === 'end') return makeCard({ stepLabel: `Khi có kết quả: ${step}`, title: finding.message, shortTitle: `Kiểm tra nhóm được báo khi “${step}”`, summary: finding.message, actionLabel: 'Chọn nhóm được báo' }, technical)
     const isMissing = finding.code === 'approval-group-missing'
     return makeCard({
       stepLabel: `Bước duyệt: ${step}`,

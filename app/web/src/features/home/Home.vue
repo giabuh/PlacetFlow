@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import { computed, ref, type PropType } from 'vue'
 import type { SharedList } from '../../core/shared-list.ts'
-import type { WorkspaceSummary } from '../../../../server/workspaces/types.ts'
+import type { ToldCase, WorkspaceSummary } from '../../../../server/workspaces/types.ts'
 import type { ProcessCatalogItem, RequestListItem } from '../../../../server/requests/types.ts'
 import type { Notice } from '../../../../server/registers/automation.ts'
 import DueRow from '../registers/DueRow.vue'
@@ -17,6 +17,7 @@ import { forMe, inboxOrder, senderName, waited, type WorkItem } from '../request
 import { startHref } from '../requests/applications.ts'
 import { drafts, unfinished } from '../requests/start.ts'
 import ListProblem from '../../layout/ListProblem.vue'
+import Told from './Told.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -36,6 +37,7 @@ const props = defineProps({
   processes: { type: Object as PropType<SharedList<HomeProcess[]>>, required: true },
   apps: { type: Object as PropType<SharedList<WorkspaceSummary[]>>, required: true },
   dues: { type: Object as PropType<SharedList<Notice[]>>, required: true }, // register rows that wait for a group of this person
+  told: { type: Object as PropType<SharedList<ToldCase[]>>, required: true }, // results a group of this person is told of
   notice: { type: String, default: '' }, // why the person is here and not where the address said
   busy: String,
 })
@@ -88,7 +90,7 @@ const doors = computed(() => {
   ]
 })
 // Someone new to whom nothing is open yet.
-const nothing = computed(() => [props.tasks, props.requests, props.processes, props.apps].every((l) => l.loaded && !l.value.length) && !props.context.studioCount && !needs.value && !doors.value.length)
+const nothing = computed(() => [props.tasks, props.requests, props.processes, props.apps].every((l) => l.loaded && !l.value.length) && !props.context.studioCount && !needs.value && !props.told.value.length && !doors.value.length)
 </script>
 
 <template>
@@ -124,6 +126,8 @@ const nothing = computed(() => [props.tasks, props.requests, props.processes, pr
         </ul>
         <p v-else-if="!tasks.failed && !props.dues.failed" id="needs-none" class="flex items-center gap-2 text-steel"><UiIcon name="circle-check" class="text-green" />Không có việc nào đang chờ bạn.</p>
       </section>
+
+      <Told :list="props.told" :busy="busy" />
 
       <section v-if="doors.length" aria-label="Quản lý">
         <ul :class="card" class="divide-y divide-ash overflow-hidden">

@@ -9,7 +9,7 @@ import { branchWord, kindTitle } from './labels.ts'
 import type { CanvasCatalog, CanvasEnumValue, CanvasField, CanvasGraph, CanvasNode, CanvasPoint, CatalogPlugin, GraphOp, NodeKind, WordsLike } from './types.ts'
 
 export type PaletteBlock = {
-  kind: NodeKind | null
+  kind: NodeKind | 'tell' | null
   plugin?: string
   outcome?: 'approved' | 'rejected' // an end
   title: string
@@ -74,12 +74,19 @@ const END_ITEMS: PaletteBlock[] = [
   { kind: 'end', outcome: 'rejected', title: 'Kết thúc: bị từ chối', get desc() { return `${words.T('hoSo')} kết thúc, đề nghị không được chấp nhận` }, words: 'kết quả, xong, không duyệt, hủy, huỷ, dừng' },
 ]
 
+// "Báo cho" is a setting of a result, not a step: looked for among the steps, it leads to the results (D62).
+export const TELL_TOKEN = 'tell'
+const TELL: PaletteGroup = { group: 'Khi có kết quả', blocks: [{ kind: TELL_TOKEN, title: 'Báo cho một nhóm', get desc() { return `Nhóm biết kết quả của ${words.t('hoSo')}, không phải làm gì` }, words: 'thông báo, báo tin, cho biết, nhắn, email, thư, đồng gửi' }] }
+// The result it opens first: most groups are told of what was approved.
+export const firstEnd = (graph: CanvasGraph): string | undefined => { const ends = graph.nodes.filter((n) => n.kind === 'end'); return (ends.find((n) => n.props.outcome === 'approved') ?? ends[0])?.id }
+
 // Search as people type: without accents, by the words they use. What the title or a synonym names comes before what only the
 // description mentions, so Enter takes the first. After "Từ chối" the rejected end leads the whole list.
 export function findBlocks(query: string, { plugins = [], ends = false, port }: { plugins?: CatalogPlugin[]; ends?: boolean; port?: string } = {}): PaletteGroup[] {
   const refused = port === 'tu-choi'
   const end: PaletteGroup = { group: 'Kết thúc', blocks: refused ? [...END_ITEMS].reverse() : END_ITEMS }
-  const all = [...(ends && refused ? [end] : []), ...PALETTE(undefined, plugins), ...(ends && !refused ? [end] : [])]
+  const steps = PALETTE(undefined, plugins)
+  const all = [...(ends && refused ? [end] : []), ...steps.filter((g) => !g.disabled), TELL, ...steps.filter((g) => g.disabled), ...(ends && !refused ? [end] : [])]
   const q = plain(query).trim()
   if (!q) return all
   const rank = (b: PaletteBlock): number => (plain(`${b.title}, ${b.words ?? ''}`).includes(q) ? 2 : plain(`${b.desc ?? ''} ${b.tag ?? ''} ${b.plugin ?? ''}`).includes(q) ? 1 : 0)

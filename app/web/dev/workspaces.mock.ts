@@ -13,9 +13,9 @@ import type { Holder } from '../../server/requests/holder.ts'
 import { flowOf, resolveApp, type ResolvedBlock } from '../../server/studio/app.ts'
 import { applicationTemplates } from '../../server/studio/templates.ts'
 import { defaultWorkspace, views, type Block, type Workspace } from '../../server/studio/workspace.ts'
-import type { MeasurePage, RecordDetail, RecordPage, RecordRow, RecordValue, WorkspaceSummary, WorkspaceView } from '../../server/workspaces/types.ts'
+import type { MeasurePage, RecordDetail, RecordPage, RecordRow, RecordValue, ToldCase, WorkspaceSummary, WorkspaceView } from '../../server/workspaces/types.ts'
 import { apiError } from '../src/core/api-error.ts'
-import { showDay } from '../../server/workflow/day.ts'
+import { daysCounted, showDay, wrongOrder } from '../../server/workflow/day.ts'
 import { endWord, WITHDRAWN } from '../../server/workflow/progress.ts'
 import { measureRows } from '../src/features/workspace/data.ts'
 import { tallyOf } from '../../server/workspaces/tally.ts'
@@ -63,6 +63,15 @@ const iso = (at: number) => new Date(at).toISOString()
 const valueOf = (f: CanvasField, i: number, now: number): RecordValue => f.type === 'photo' ? i % 4 === 3 ? null : (i % 3) + 1 : f.type === 'signature' ? 1 : f.type === 'file' ? `bien-ban-${i + 1}.pdf` : f.type === 'long' ? ((i * 7) % 23 + 1) * (/phí|giá/i.test(f.name) ? 250_000 : 5)
   : f.type === 'enum' ? f.values![i % f.values!.length]!.id : f.type === 'date' ? iso(now + (i % 20) * DAY).slice(0, 10) : `${f.name} ${String.fromCharCode(65 + (i % 6))}${i + 1}`
 
+// The days between two dates of the form, as the server counts them; in the samples the last day is a few after the first.
+const counted = (start: CanvasField[], values: Record<string, RecordValue>, sample?: number) => {
+  for (const { id, count } of start) if (count) {
+    if (sample !== undefined) values[count.to] = iso(Date.parse(String(values[count.from])) + (sample % 4) * DAY).slice(0, 10)
+    values[id] = daysCounted(values[count.from], values[count.to])
+  }
+  return values
+}
+
 // As the server: a refusal, like a call for a supplement, goes to the sender with its reason.
 export function needReason(values?: Record<string, unknown>): void {
   if (values?.decision === 'tu-choi' && !String(values.comment ?? '').trim()) throw apiError(400, { message: 'Hãy nêu lý do từ chối để người gửi được biết' })
@@ -75,6 +84,9 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
   const roles = user.realm_access.roles
   const known = roles.includes(MINE) || (roles.includes(MANAGER) && roles.includes(STARTER))
   const manager = known && roles.includes(MANAGER)
+  // ?bao=1: an account with no part in these applications, whose group is told of their results.
+  const toldOnly = params.has('bao') && !known
+  const read = new Set<string>()
   const now = Date.now()
   let made = 0
   // As the BFF: one request id, one case.
@@ -96,7 +108,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       fields: start.map(formField), steps: flow.steps.map((s) => ({ id: s.id, name: s.name, state: 'next' })) }
     return { id, app: resolveApp(flow, w), flow, w, inputs, start, cases: [] as Case[], item, graph, fresh, stopped: false }
   }
-  const apps = known ? kinds.map((k, n) => {
+  const apps = known || toldOnly ? kinds.map((k, n) => {
     const t = long ? { ...k, name: `${k.name} dành cho các chi nhánh và điểm làm việc ở xa` } : k
     const graph = t.create({ manager: MANAGER, starter: STARTER, steps: t.steps.map((_, i) => i % 2 ? OTHERS : MINE) })
     graph.process.name = t.name
@@ -119,24 +131,25 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       const at = now - (i * 1.7 + 0.2) * DAY
       const handled = flow.steps.slice(0, step)
       const rejects = flow.steps.some((s) => s.kind === 'review') && i % 11 === 6
-      return { id: `${t.id}-${i + 1}`, title: `${app.subject} ${String(i + 1).padStart(3, '0')}${long ? ' cần kiểm tra lại số lượng, tình trạng và người nhận trước khi chuyển sang bước sau, mã LO-2026-12-CHI-NHANH-MIEN-TRUNG-0001' : ''}`, by: i % 3 ? 'nv.khac' : me, at, since: at + 0.1 * DAY, step,
+      return { id: `${t.id}-${i + 1}`, title: `${app.subject} ${String(i + 1).padStart(3, '0')}${long ? ' cần kiểm tra lại số lượng, tình trạng và người nhận trước khi chuyển sang bước sau, mã LO-2026-12-CHI-NHANH-MIEN-TRUNG-0001' : ''}`, by: i % 3 || toldOnly ? 'nv.khac' : me, at, since: at + 0.1 * DAY, step,
         outcome: step < flow.steps.length ? 'open' : rejects ? 'rejected' : i % 13 === 11 ? 'cancelled' : 'approved',
-        values: Object.fromEntries([...start, ...handled.flatMap((s) => inputs(s.id))].filter((f) => f.id !== 'title').map((f) => [f.id, valueOf(f, i, now)])),
-        past: handled.map((s, k) => ({ at: at + (k + 1) * 0.02 * DAY, step: s.name, by: k % 2 ? 'nv.khac' : me })) }
+        values: counted(start, Object.fromEntries([...start, ...handled.flatMap((s) => inputs(s.id))].filter((f) => f.id !== 'title').map((f) => [f.id, valueOf(f, i, now)])), i),
+        past: handled.map((s, k) => ({ at: at + (k + 1) * 0.02 * DAY, step: s.name, by: k % 2 || toldOnly ? 'nv.khac' : me })) }
     })
     return { ...made, cases }
   }) : []
   type App = typeof apps[number]
-  const maySend = (a: App) => !a.stopped && (a.fresh ? !a.graph.process.starters || a.graph.process.starters.some((r) => roles.includes(r)) : !manager)
+  const maySend = (a: App) => !toldOnly && !a.stopped && (a.fresh ? !a.graph.process.starters || a.graph.process.starters.some((r) => roles.includes(r)) : !manager)
 
   function formField(f: CanvasField) {
-    return { id: f.id, name: f.name, type: ['long', 'date', 'enum'].includes(f.type) ? f.type : 'string', required: f.required, readable: true, writable: true,
+    return { id: f.id, name: f.name, type: ['long', 'date', 'enum'].includes(f.type) ? f.type : 'string', required: f.required, readable: true, writable: true, ...(f.count && { count: f.count }),
       ...(f.type === 'enum' && { enumValues: f.values!.map(({ id, name }) => ({ id, name })) }), ...(!['string', 'long', 'date', 'enum', 'file'].includes(f.type) && { device: f.type as 'photo' }) }
   }
   // ?moiBuoc=1: every step waits for this person, so one that closes opens the next.
   const mayDo = (a: App, c: Case) => (a.fresh ? c.outcome === 'open' && !!(a.graph.nodes.find((x) => x.id === a.flow.steps[c.step]!.id)!.props as { groups?: string[] }).groups?.some((g) => roles.includes(g))
-    : !manager && c.outcome === 'open' && (params.has('moiBuoc') || c.step % 2 === 0))
-  const sees = (a: App, c: Case) => manager || c.by === me || mayDo(a, c) || c.past.some((p) => p.by === me)
+    : !manager && !toldOnly && c.outcome === 'open' && (params.has('moiBuoc') || c.step % 2 === 0))
+  const told = (c: Case) => toldOnly && ['approved', 'rejected'].includes(c.outcome) && now - c.since < 30 * DAY
+  const sees = (a: App, c: Case) => told(c) || manager || c.by === me || mayDo(a, c) || c.past.some((p) => p.by === me)
   const takenBack = (c: Case) => c.outcome === 'withdrawn' ? [{ at: iso(c.since), text: 'Rút lại đề nghị' }] : []
   const varsOf = (a: App, c: Case) => ({ initiator: me, approvalTrail: JSON.stringify(a.flow.steps.slice(0, c.step).filter((s) => s.kind === 'review').map((s) => ({ step: s.name, decision: 'duyet' }))) })
   const endingOf = (a: App, c: Case) => c.outcome === 'open' ? null : endWord({ approved: 'end-approved', rejected: 'end-rejected', cancelled: null, withdrawn: null }[c.outcome], varsOf(a, c), c.outcome === 'withdrawn' ? WITHDRAWN : null)
@@ -171,6 +184,8 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     const all = new URLSearchParams([...query, ['limit', '100000']])
     return { ...measureRows(pageOf(a, all).rows, a.flow.steps, { by: by as 'stage', field, sum }), truncated: params.has('many') }
   }
+  const toldCases = (): ToldCase[] => apps.flatMap((a) => a.cases.filter((c) => told(c) && !read.has(c.id)).map((c) => ({ id: c.id, key: a.id, title: c.title, process: a.app.name, sender: PEOPLE[c.by] ?? c.by,
+    outcome: c.outcome as ToldCase['outcome'], ending: endingOf(a, c)!, endedAt: iso(c.since) }))).sort((x, y) => y.endedAt.localeCompare(x.endedAt)).slice(0, Number(params.get('bao')) || 3)
   const taskOf = (id: string) => { for (const a of apps) for (const c of a.cases) if (rowOf(a, c).taskId === id) return { a, c }; return null }
   const closed = () => apiError(404, { message: 'Việc này không còn chờ bạn xử lý.' })
   function advance(a: App, c: Case, values: Record<string, RecordValue>, by: string) {
@@ -236,11 +251,13 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
     },
     intake(key: string, open: boolean): boolean { const a = apps.find((x) => x.id === key); if (a) a.stopped = !open; return !!a },
     deployed: (key: string) => { const a = apps.find((x) => x.id === key)!; return { stopped: a.stopped, graph: a.graph } },
-    owns: (route: string, body: unknown): boolean => route === '/registers/so-mau/match' || route === '/workspaces' || route.startsWith('/workspaces/') || route.startsWith('/tasks/wt-') || (/^\/requests\/[\w-]+\/(timeline|withdraw)$/.test(route) && !!caseOf(route.split('/')[2]!))
+    owns: (route: string, body: unknown): boolean => route === '/told' || route.startsWith('/told/') || route === '/registers/so-mau/match' || route === '/workspaces' || route.startsWith('/workspaces/') || route.startsWith('/tasks/wt-') || (/^\/requests\/[\w-]+\/(timeline|withdraw)$/.test(route) && !!caseOf(route.split('/')[2]!))
       || route === '/requests/sent' || (['/requests', '/agent/preflight'].includes(route) && apps.some((a) => a.item.id === (body as { processId?: string } | undefined)?.processId)),
     respond(route: string, get: boolean, body: unknown, query: string): unknown {
       const input = (body ?? {}) as { processId?: string; requestId?: string; values?: Record<string, RecordValue> }
-      if (route === '/workspaces') return apps.map(summary)
+      if (route === '/told') return toldCases()
+      if (route.startsWith('/told/')) { read.add(decodeURIComponent(route.split('/')[2]!)); return { ok: true } }
+      if (route === '/workspaces') return toldOnly ? [] : apps.map(summary)
       if (route === '/registers/so-mau/match') {
         const bare = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/(\D)0+/g, '$1')
         const { code, fields } = body as { code: string; fields: Record<string, string> }
@@ -279,6 +296,8 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       if (route === '/requests') {
         const a = apps.find((x) => x.item.id === input.processId)!
         const { title, ...values } = input.values ?? {}
+        for (const { count } of a.start) if (count && wrongOrder(values[count.from], values[count.to])) throw apiError(400, { message: `"${a.start.find((f) => f.id === count.to)!.name}" phải từ "${a.start.find((f) => f.id === count.from)!.name}" trở đi` })
+        counted(a.start, values)
         const at = Date.now()
         const c: Case = { id: `${a.id}-moi-${++made}`, title: String(title), by: me, at, since: at, step: 0, outcome: 'open', past: [],
           values: Object.fromEntries(a.start.filter((f) => f.id in values).map((f) => [f.id, f.type === 'long' ? Number(values[f.id]) : values[f.id]!])) }
@@ -302,7 +321,7 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
       const a = apps.find((x) => x.id === key)
       if (!a) throw apiError(404, { message: 'Không tìm thấy ứng dụng' })
       if (route.split('/').length === 3) return { ...summary(a), definition: a.item.id, open: a.w.open, steps: a.flow.steps.map(({ id, name, kind }) => ({ id, name, kind })),
-        pages: a.app.pages.filter((p) => a.fresh || !manager || p.kind !== 'create'), ...(!manager && RECORDS[a.id] && { record: RECORDS[a.id] }) } satisfies WorkspaceView
+        pages: (toldOnly ? a.app.pages.filter((p) => p.kind === 'record').map((p) => ({ ...p, blocks: p.blocks.map((b) => (b.fields ? { ...b, fields: b.fields.filter((f) => a.start.some((x) => x.id === f.id)) } : b)) })) : a.app.pages).filter((p) => toldOnly || a.fresh || !manager || p.kind !== 'create'), ...(!manager && RECORDS[a.id] && { record: RECORDS[a.id] }) } satisfies WorkspaceView
       if (route.endsWith('/measure')) return measureOf(a, new URLSearchParams(query))
       if (!id) return pageOf(a, new URLSearchParams(query))
       const c = a.cases.find((x) => x.id === id)
@@ -313,6 +332,11 @@ export function workspacesMock(params: URLSearchParams, user: { preferred_userna
         if (type === 'file' && held) return new Blob(['%PDF-1.7 mock'], { type: 'application/pdf' })
         if (!['photo', 'signature'].includes(type!) || Number(at) >= Number(held)) throw apiError(404, { message: 'Không tìm thấy' })
         return picture(`${c.title} · ${Number(at) + 1}`, (a.cases.indexOf(c) * 47 + Number(at) * 90) % 360)
+      }
+      if (told(c)) {
+        const row = rowOf(a, c), own = ['title', ...a.start.map((f) => f.id)]
+        return { row: { ...row, values: Object.fromEntries(Object.entries(row.values).filter(([id]) => own.includes(id))) }, events: [{ at: iso(c.at), text: a.app.create }, { at: iso(c.since), text: row.ending! }], done: [], steps: [],
+          told: { sender: PEOPLE[c.by] ?? c.by, read: read.has(c.id) } } satisfies RecordDetail
       }
       return { row: rowOf(a, c), events: [{ at: iso(c.at), text: a.app.create }, ...c.past.map((p) => ({ at: iso(p.at), text: p.step + (p.by === me ? ' (bạn)' : '') })), ...takenBack(c)], done: c.past.flatMap((p, i) => p.by === me ? [`wt-${c.id}-${i}`] : []),
         steps: [...c.past.map((p, i) => ({ id: a.flow.steps[i]!.id, name: p.step, state: 'done' as const, at: iso(p.at), ...(a.flow.steps[i]!.kind === 'review' && { decision: c.outcome === 'rejected' && i === c.past.length - 1 ? 'tu-choi' : 'duyet' }),

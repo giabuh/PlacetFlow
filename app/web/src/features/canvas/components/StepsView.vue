@@ -3,17 +3,19 @@
      findings and undo as the drawing: every change leaves as graph ops. -->
 <script setup lang="ts">
 import { computed, nextTick, provide, ref, shallowRef, type PropType } from 'vue'
-import { t } from '../../../core/terms.ts'
+import { t, T } from '../../../core/terms.ts'
 import { toast } from '../../../ui/toast.ts'
 import UiIcon from '../../../ui/UiIcon.vue'
 import type { FocusTarget, UiCatalog } from '../forms/form-props.ts'
 import type { FreePort } from '../model/insert.ts'
+import { TELL_TOKEN, firstEnd } from '../model/blocks.ts'
 import { cannotRemove } from '../model/ops.ts'
 import { flatSteps, stepList, stepNumbers } from '../model/step-list.ts'
 import { addBetweenOps, insideOf, removeStepOps, tidy } from '../model/step-ops.ts'
 import { stepSentences, stillAsked } from '../model/step-view.ts'
 import type { CanvasDataMap, CanvasFinding, CanvasGraph, GraphOp } from '../model/types.ts'
 import StepPreview from './StepPreview.vue'
+import StepResults from './StepResults.vue'
 import StepRow from './StepRow.vue'
 import { STEPS, type StepEditorRef } from './steps-context.ts'
 
@@ -44,6 +46,13 @@ async function openSetup(target: FocusTarget | null = null) {
 }
 defineExpose({ openSetup })
 function add(ways: FreePort[], kind: string) {
+  if (kind === TELL_TOKEN) {
+    const result = firstEnd(props.graph)
+    if (!result) return toast({ title: `${T('quyTrinh')} chưa có kết quả nào. Cho bước cuối chuyển tới “Được duyệt” trước.`, tone: 'bad' })
+    adding.value = null
+    if (props.opened !== result) emit('select', result)
+    return void openSetup()
+  }
   try {
     const { id, ops } = addBetweenOps(props.graph, ways, kind)
     emit('ops', tidy(props.graph, ops))
@@ -92,6 +101,7 @@ provide(STEPS, {
         <p class="text-body text-slate">Chưa bước nào dẫn tới các bước này. Chọn chúng ở mục “chuyển tới” của một bước khác, hoặc xóa đi.</p>
         <StepRow v-for="row in list.loose" :key="row[0]!.id" :row="row" />
       </section>
+      <StepResults />
     </div>
     <StepPreview v-if="!readonly && !alone" class="md:sticky md:top-0 md:col-span-2" :graph="graph" :catalog="catalog" :data-map="dataMap" :opened="opened" />
   </div>
