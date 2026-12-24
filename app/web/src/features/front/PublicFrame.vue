@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The frame of the pages opened without an account: whose page it is, one narrow column, what it runs on. The sign-in page of Keycloak
-     draws the same one (platform/keycloak/themes/placetflow). `home` makes the name the heading of the page. -->
+     draws the same one (platform/keycloak/themes/placetflow). `home` makes the name the heading of the page; elsewhere it leads to the first page. -->
 <script setup lang="ts">
 defineProps<{ org: string; home?: boolean }>()
 const initial = (name: string): string => ([...name][0] ?? '').toLocaleUpperCase('vi')
@@ -12,7 +12,8 @@ const initial = (name: string): string => ([...name][0] ?? '').toLocaleUpperCase
       <header class="flex min-w-0" :class="home ? 'flex-col gap-4' : 'items-center gap-3'">
         <span v-if="org" class="grid size-10 shrink-0 place-items-center rounded-input bg-blue font-display text-title font-extrabold text-canvas" aria-hidden="true">{{ initial(org) }}</span>
         <img v-else src="/logo.svg" alt="" class="size-10 shrink-0" />
-        <component :is="home ? 'h1' : 'p'" class="min-w-0 font-display font-bold" :class="home ? 'text-page tracking-page' : 'text-title'">{{ org || 'PlacetFlow' }}</component>
+        <h1 v-if="home" class="min-w-0 font-display text-page font-bold tracking-page">{{ org || 'PlacetFlow' }}</h1>
+        <a v-else href="/" class="min-w-0 py-1 font-display text-title font-bold hover:text-blue hover:underline">{{ org || 'PlacetFlow' }}</a>
       </header>
       <slot />
     </main>

@@ -35,7 +35,7 @@ export function stateOf(doc: VerifyDoc, moc: string | null): PaperState {
   if (doc.status === 'hop-le') return { tone: 'good', icon: 'circle-check', title: 'Còn hiệu lực', text: `${issuer} đã cấp văn bản này và nó còn hiệu lực. Hãy so từng dòng dưới đây với tờ giấy bạn đang cầm: phải giống nhau.` }
   if (doc.status === 'het-han') return { tone: 'wait', icon: 'clock', title: 'Hết hạn', text: `${issuer} có cấp văn bản này, nhưng nó đã hết hạn từ ${date(doc.expires_at)}. Hãy yêu cầu bản mới.` }
   if (doc.status === 'da-thu-hoi') return { tone: 'bad', icon: 'circle-alert', title: 'Đã thu hồi', text: `${issuer} đã thu hồi văn bản này ngày ${date(doc.revoked_at)}. ${doc.replaced_by ? 'Đừng dùng tờ giấy này nữa, hãy dùng bản thay thế.' : 'Đừng dùng tờ giấy này nữa.'}` }
-  if (doc.status === 'khong-ton-tai') return { tone: 'wait', icon: 'circle-help', title: 'Không tìm thấy', text: 'Trong sổ không có văn bản nào mang mã này. Hãy so lại mã với tờ giấy. Nếu mã đúng, hãy hỏi đơn vị ghi trên giấy trước khi chấp nhận.' }
+  if (doc.status === 'khong-ton-tai') return { tone: 'wait', icon: 'circle-help', title: 'Không tìm thấy', text: 'Trong sổ không có văn bản nào mang mã này. Hãy so lại mã dưới đây với tờ giấy, sửa chỗ sai rồi kiểm tra lại. Nếu mã đúng, hãy hỏi đơn vị ghi trên giấy trước khi chấp nhận.' }
   // A QR read badly or an address copied in part says nothing about the paper.
   if (doc.khong_khop?.includes('moc') && shownAnchor(moc) === BAD_ANCHOR) return { tone: 'wait', icon: 'circle-help', title: 'Đường dẫn chưa đủ', text: 'Đường dẫn bạn mở bị thiếu hoặc sai một phần. Hãy quét lại mã QR trên giấy, hoặc nhập mã văn bản ở cuối trang này.' }
   return { tone: 'bad', icon: 'triangle-alert', title: 'Chưa xác minh được', text: 'Sổ của đơn vị cấp không khớp với lần ghi trước, nên trang này chưa kết luận được. Hãy gọi cho đơn vị cấp trước khi chấp nhận tờ giấy.' }
@@ -69,11 +69,11 @@ export function factsOf(doc: VerifyDoc, id: string): Fact[] {
 // What the ledger said, for whoever wants to know how the page came to its answer.
 export function ledgerNotes(doc: VerifyDoc, moc: string | null, sent: AnchorMemory | null): string[] {
   if (doc.status === 'khong-xac-minh') return (doc.khong_khop ?? []).map((which) => (which === 'moc'
-    ? `Mốc sổ ghi trên đường dẫn không khớp với sổ: ${shownAnchor(moc)}. Hãy so với dòng "Mốc sổ ghi" in trên giấy. Nếu giống nhau, sổ đã thay đổi sau khi in giấy.`
+    ? `Dấu kiểm tra trên đường dẫn không khớp với sổ của đơn vị cấp: ${shownAnchor(moc)}. Hãy so với dòng "Mốc sổ ghi" in trên giấy. Nếu giống nhau, sổ đã thay đổi sau khi in giấy.`
     : `Sổ ghi khác với lần kiểm tra trước trên máy này${sent ? ` (#${sent.seq}, lúc ${dateTime(sent.at)})` : ''}. Sổ có thể đã thay đổi, hoặc đơn vị cấp đã cài lại hệ thống.`))
   if (doc.status === 'khong-ton-tai') return []
   return [
-    doc.moc_khop && moc ? `Mốc sổ ghi in trên giấy khớp với sổ (#${moc.split('.')[0]}).` : 'Đường dẫn không kèm mốc sổ ghi, nên trang chỉ kiểm được trạng thái. Quét mã QR trên giấy để kiểm cả mốc.',
+    doc.moc_khop && moc ? `Dấu kiểm tra in trên giấy khớp với sổ của đơn vị cấp (#${moc.split('.')[0]}).` : 'Đường dẫn bạn mở không kèm dấu kiểm tra in trên giấy, nên trang chỉ xem được tờ giấy còn hiệu lực hay không. Quét mã QR trên giấy để so cả dấu đó.',
     ...(doc.nho_khop ? ['Sổ khớp với lần kiểm tra trước trên máy này.'] : []),
   ]
 }
@@ -90,6 +90,9 @@ export const TEXT = {
   compareFacts: 'So với tờ giấy',
   facts: 'Thông tin văn bản',
   another: 'Kiểm tra văn bản khác',
+  correct: 'Sửa lại mã',
+  // D66: neither is public, so a changed amount must not pass as checked.
+  notShown: 'Trang này không hiện số tiền và người duyệt. Cần chắc về những điều đó, hãy so tệp PDF ở ngay dưới đây hoặc hỏi đơn vị cấp.',
   compare: 'Bạn có tệp PDF? Xem tệp có đúng bản đã cấp không',
   compareHow: 'Chọn tệp hoặc thả tệp vào trang. Tệp không được gửi đi đâu, việc so sánh diễn ra trên máy bạn.',
   insecure: 'Trình duyệt chỉ so được tệp khi địa chỉ trang bắt đầu bằng https.',

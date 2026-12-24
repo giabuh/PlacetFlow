@@ -73,6 +73,20 @@ test('forgetting what this machine remembers takes two presses and checks again 
   assert.match(page.text, /Còn hiệu lực/)
 })
 
+test('a code that is not found stays in the box to be corrected; another paper starts with an empty one', async (t) => {
+  const { page } = await open(t, [() => verify('khong-ton-tai')])
+  assert.match(page.text, /Không tìm thấy.*Sửa lại mã/)
+  assert.equal(page.need('paper-code').value, ID)
+  assert.equal(page.el('khong-hien'), null)
+})
+
+test('a paper in force says what the page does not show, and the name leads to the first page', async (t) => {
+  const { page } = await open(t, [() => verify('hop-le')])
+  assert.match(page.text, /không hiện số tiền và người duyệt.*so tệp PDF.*hỏi đơn vị cấp/)
+  assert.equal(page.need('paper-code').value, '')
+  assert.ok(page.find((p) => p.href === '/'))
+})
+
 test('without a code the page only asks for one', async (t) => {
   const { page, asked } = await open(t, [() => ({})], { path: '/v/' })
   assert.equal(asked.length, 0)

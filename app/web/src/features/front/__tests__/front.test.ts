@@ -23,11 +23,11 @@ test('only a demo installation shows the page about PlacetFlow, with the sample 
   assert.deepEqual(await show(new TypeError('Failed to fetch')), { org: null, sample: null })
 })
 
-test('the front door: the organization, one main button, a paper to check, and nothing about a number without a public service', async () => {
+test('the front door: the organization, one main button, a paper to check', async () => {
   const html = await renderSfc('features/front/FrontDoor.vue', { org, login: () => {}, services: async () => [] })
   assert.match(html, /<h1[^>]*>Công ty Hòa Bình<\/h1>/)
   assert.equal(html.match(/bg-blue text-canvas hover/g)!.length, 1)
-  assert.ok(html.includes('Kiểm tra một văn bản') && html.includes('Chạy bằng PlacetFlow'))
+  assert.ok(html.includes('Kiểm tra một văn bản bạn đang cầm') && html.includes('Chạy bằng PlacetFlow'))
   assert.doesNotMatch(html, /Docker|BPMN|Lấy số|OLP/)
 })
 
@@ -37,13 +37,28 @@ test('signing in, taking a number, and a server that does not answer', async () 
   await page.click('login')
   assert.equal(signedIn, 1)
   assert.ok(page.find((p) => p.href === '/dich-vu'))
-  assert.match(page.text, /Lấy số thứ tự/)
+  assert.match(page.text, /Lấy số thứ tự.*Hộ tịch/)
+  assert.match(page.text, /Đã lấy số thứ tự\? Mở lại trang này/)
   page.unmount()
   const down = await mountSfc('features/front/FrontDoor.vue', { org: null, login: () => {}, services: async () => { throw new Error('down') } })
   assert.match(down.text, /Chưa kết nối được máy chủ/)
   assert.equal(down.find((p) => p.href === '/dich-vu'), null)
+  assert.match(down.text, /Chưa xem được dịch vụ cho người ngoài/)
+  assert.doesNotMatch(down.text, /Hiện chưa có dịch vụ/, 'a list that was not read is not an empty one')
   assert.ok(down.el('login'), 'signing in is still offered')
   down.unmount()
+})
+
+test('a guest is told when there is nothing for them, and a list that failed is read again', async () => {
+  let asked = 0
+  const page = await mountSfc('features/front/Guests.vue', { services: async () => { if (!asked++) throw new Error('down'); return [] } })
+  await page.settle()
+  assert.match(page.text, /Kiểm tra một văn bản bạn đang cầm/)
+  await page.press('Thử lại')
+  await page.settle()
+  assert.match(page.text, /Hiện chưa có dịch vụ qua mạng cho người ngoài.*hãy hỏi nơi bạn đã nộp/)
+  assert.doesNotMatch(page.text, /số thứ tự/)
+  page.unmount()
 })
 
 test('a code opens its page; a wrong one is explained under the field and loses nothing', async () => {
