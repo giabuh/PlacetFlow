@@ -26,8 +26,8 @@ import type {
 
 const cap = (s: string): string => s[0].toUpperCase() + s.slice(1)
 const stem = (id: string): string => id.replace(/Review$/, '')
-const LABELS: Record<string, string> = { rules: 'Luật điều kiện', routing: 'Xác định cấp duyệt', approvals: 'Các bước duyệt', supplement: 'Bổ sung',
-  screening: 'Sàng lọc AI', document: 'Văn bản' }
+const LABELS: Record<string, string> = { rules: 'Kiểm tra điều kiện', routing: 'Xác định cấp duyệt', approvals: 'Các bước duyệt', supplement: 'Bổ sung',
+  screening: 'Nhận xét trước khi duyệt', document: 'Văn bản' }
 
 const node = (id: string, kind: NodeKind, name: string, props: Record<string, unknown> = {}, parts: CanvasNodeParts = {}, timer: CanvasNodeTimer | null = null): CanvasNode => ({ id, kind, name, position: { x: 0, y: 0 }, size: { ...NODE_SIZE },
   doc: '', props, parts, timer } as CanvasNode)
@@ -85,7 +85,7 @@ export function specToGraph(input: Partial<ProcessSpec> | Record<string, unknown
   const part = <T>(name: string, present: unknown, make: () => T): T | null => {
     if (!present) return null
     if (!skip.includes(name)) try { return make() } catch { /* drawn without it */ }
-    notes.push({ id: '', text: `Chưa vẽ được phần "${LABELS[name]}" của bản đặc tả: hãy bổ sung trên khung vẽ.`, position: { x: 280 * notes.length, y: -160 },
+    notes.push({ id: '', text: `Chưa vẽ được phần "${LABELS[name]}" của bản đặc tả: hãy tự thêm phần này.`, position: { x: 280 * notes.length, y: -160 },
       size: { ...NOTE_SIZE }, attachedTo: null, linkId: null })
     return null
   }
@@ -103,9 +103,9 @@ export function specToGraph(input: Partial<ProcessSpec> | Record<string, unknown
   // The spine: every step present links to the next one; the flow is named after its target.
   const spine: [string, string, CanvasNode][] = []
   if (spec.lookups.length) spine.push(['lookup', 'toLookup', node('lookup', 'lookup', 'Tra dữ liệu')])
-  if (ruleKey) spine.push(['rule', 'toRule', node('rule', 'rule', 'Luật điều kiện', { table: ruleKey })])
+  if (ruleKey) spine.push(['rule', 'toRule', node('rule', 'rule', 'Kiểm tra điều kiện', { table: ruleKey })])
   if (routeKey) spine.push(['route', 'toRoute', node('route', 'rule', 'Xác định cấp duyệt', { table: routeKey })])
-  spine.push(['screen', 'toScreen', node('screen', 'screening', 'Sàng lọc', {}, {}, { id: 'screenTimeout', duration: 'PT2M', edge: 'screenLate' })])
+  spine.push(['screen', 'toScreen', node('screen', 'screening', 'Nhận xét trước khi duyệt', {}, {}, { id: 'screenTimeout', duration: 'PT2M', edge: 'screenLate' })])
   let from = 'start'
   for (const [id, flowId, n] of spine) { nodes.push(n); edges.push(edge(flowId, from, 'out', id)); from = id }
   const firstStep = spine[0][0]

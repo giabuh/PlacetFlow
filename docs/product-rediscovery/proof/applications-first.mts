@@ -110,7 +110,7 @@ try {
       assert.equal(await page.locator('#apps a').count(), Math.min(count, 8))
       await shot(`home-${count}`)
       await open('ql', 'tong-quan', count)
-      await seen(count ? /đang chạy/i : 'Bạn chưa phụ trách ứng dụng nào')
+      await seen(count ? /đang xử lý/i : 'Bạn chưa phụ trách ứng dụng nào')
       await shot(`overview-${count}`)
       await open('ql', 'van-hanh', count)
       await seen(count ? 'Đang xử lý' : 'Bạn chưa theo dõi quy trình nào.')

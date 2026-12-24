@@ -23,7 +23,7 @@ test('summary counts the changes, the clauses to look at and the open requests',
   assert.match(s, /2 bước/)
   assert.match(s, /2 quy tắc/)
   assert.match(s, /2 điều trong quy chế/)
-  assert.match(s, /3 hồ sơ đang chạy/)
+  assert.match(s, /3 hồ sơ đang xử lý/)
   assert.match(s, /1 đang chờ ở bước đổi/)
 })
 

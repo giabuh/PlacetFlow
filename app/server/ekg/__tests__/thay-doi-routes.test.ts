@@ -292,7 +292,7 @@ test('draft refusals: baseVersion, shape, key mismatch, incomplete, other team, 
   const mismatch = await post({ graph: draftGraph((g) => { g.process.key = 'khac-ten'; return g }), baseVersion: 1 })
   assert.equal(mismatch.statusCode, 400); assert.equal(mismatch.json().message, 'Thiếu hoặc sai thông tin')
   const incomplete = await post({ graph: draftGraph((g) => { g.edges.push({ ...g.edges[0], id: 'dup-edge' }); return g }), baseVersion: 1 })
-  assert.equal(incomplete.statusCode, 400); assert.equal(incomplete.json().message, 'Bản nháp chưa hoàn chỉnh, hãy kiểm tra trên khung vẽ')
+  assert.equal(incomplete.statusCode, 400); assert.equal(incomplete.json().message, 'Bản nháp chưa hoàn chỉnh, hãy mở bản nháp để sửa các điểm được báo')
   assert.equal((await post({ graph: draftGraph(), baseVersion: 1 }, 'khong-co')).statusCode, 404)
   assert.equal((await post({ graph: draftGraph(), baseVersion: 9 })).json().message, 'Không tìm thấy phiên bản này')
   const team = await harness(t, TEAM)

@@ -30,7 +30,7 @@ test('minimal.json has no structure finding', () => assert.deepEqual(structureFi
 
 test('start-count', () => {
   const f = one('start-count', (g) => g.nodes.push(node('start2', 'start', { fields: [] })), { node: 'start2' })
-  assert.equal(f.message, 'Quy trình cần đúng một bước "Người gửi nộp hồ sơ"')
+  assert.equal(f.message, 'Quy trình cần đúng một bước "Người gửi nộp hồ sơ": hãy xoá bước thừa')
   const g = minimal()
   g.nodes = g.nodes.filter((n) => n.kind !== 'start')
   assert.deepEqual(run(g, 'start-count').map((x) => x.node), [undefined])
@@ -39,9 +39,9 @@ test('start-incoming', () => one('start-incoming', (g) => g.edges.push(edge('fx'
 test('port-open', () => one('port-open', (g) => { g.edges = g.edges.filter((e) => e.id !== 'f7') }, { node: 'approval1', port: 'tu-choi' }) as unknown as void)
 test('port findings speak the words on the card, not port ids', () => {
   const msg = (code: string, edit: (g: CanvasGraph) => unknown, at: Partial<CanvasFinding>) => one(code, edit, at).message
-  assert.match(msg('port-open', (g) => { g.edges = g.edges.filter((e) => e.id !== 'f7') }, { node: 'approval1', port: 'tu-choi' }), /^Cổng "Từ chối" của bước ".+" chưa nối tới đâu$/)
+  assert.match(msg('port-open', (g) => { g.edges = g.edges.filter((e) => e.id !== 'f7') }, { node: 'approval1', port: 'tu-choi' }), /^Đường "Từ chối" của bước ".+" chưa nối tiếp nên hồ sơ sẽ dừng ở đây: hãy nối tới một bước$/)
   const m = msg('port-multi', (g) => g.edges.push(edge('fx', 'approval1', 'duyet', 'end-approved')), { node: 'approval1', port: 'duyet' })
-  assert.match(m, /^Cổng "Duyệt" của bước /)
+  assert.match(m, /^Đường "Duyệt" của bước /)
   assert.doesNotMatch(m, /duyet/)
 })
 
@@ -57,7 +57,7 @@ test('auto-cycle', () => {
     g.nodes.push(node('lookup2', 'lookup'), node('lookup3', 'lookup'))
     g.edges.push(edge('fx', 'lookup2', 'out', 'lookup3'), edge('fy', 'lookup3', 'out', 'lookup2'))
   }, { node: 'lookup2', path: ['lookup2', 'lookup3'] })
-  assert.equal(f.message, 'Vòng lặp chỉ gồm các bước tự động: lookup2 → lookup3')
+  assert.equal(f.message, 'Hồ sơ sẽ chạy vòng mãi qua các bước tự động lookup2 → lookup3: hãy bỏ một đường nối, hoặc thêm một bước có người xử lý')
 })
 test('auto-cycle self-loop', () => {
   const g = minimal()
@@ -121,7 +121,7 @@ test('file-field-id', () => one('file-field-id', (g) => (node_(g, 'start') as St
 test('attachment-field-type', () => one('attachment-field-type', (g) => (node_(g, 'start') as StartNode).props.fields.push({ id: 'attachment', name: 'A', type: 'string', required: false }), { node: 'start', field: 'attachment' }) as unknown as void)
 test('table-count', () => {
   const f = one('table-count', (g) => { for (let i = 0; i < 9; i++) g.tables.push({ ...g.tables[0], key: `t${i}`, role: 'value' }) }, {})
-  assert.equal(f.message, 'Tối đa 9 bảng quy tắc, kể cả bảng quy tắc tự tạo cho các bước chia trường hợp nhiều điều kiện')
+  assert.equal(f.message, 'Tối đa 9 bảng quy tắc, kể cả bảng quy tắc tự tạo cho các bước chia trường hợp nhiều điều kiện: hãy gộp bớt bảng')
 })
 test('id-collision', () => one('id-collision', (g) => g.nodes.push(node('title', 'staff', { groups: ['g'], groupFrom: null, fields: [] })), { node: 'title' }) as unknown as void)
 test('revise-entry', () => one('revise-entry', (g) => {
@@ -149,7 +149,7 @@ test('checkGraph returns only view-only for a view-only graph', () => {
   const g = minimal()
   g.viewOnly = { reasons: ['x'] }
   assert.deepEqual(checkGraph(g, ctx), {
-    findings: [{ severity: 'error', code: 'view-only', message: 'Quy trình này chỉ xem được, không sửa trên khung vẽ được' }],
+    findings: [{ severity: 'error', code: 'view-only', message: 'Quy trình này chỉ xem được, không sửa được ở đây' }],
     dataMap: {},
   })
 })
@@ -212,7 +212,7 @@ test('unresolved findings carry exact entryId for each unmapped import entry', (
 
 test('a branch with no case, or a case with nothing to compare with, is still to do', () => {
   const empty = one('branch-empty', (g) => addBranch(g, [], true), { node: 'gw1' })
-  assert.equal(empty.message, 'Bước "gw1" chưa có trường hợp nào')
+  assert.equal(empty.message, 'Bước "gw1" chưa có trường hợp nào: hãy thêm một trường hợp hoặc xoá bước này')
   const blank = [{ id: 'ra', when: [eq('soTien', '')], reason: '' }]
   one('branch-value', (g) => addBranch(g, blank, true), { node: 'gw1', row: 'ra' })
   const g = minimal()

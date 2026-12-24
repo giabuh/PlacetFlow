@@ -26,7 +26,7 @@ const BRANCH = 'bước Chia trường hợp'
 const q = typed
 const CUT_WHAT: Record<string, string> = { fields: 'mục', values: 'lựa chọn', lookups: 'nguồn', rules: 'quy tắc', approvals: 'cấp duyệt', criteria: 'tiêu chí AI', writes: 'khối ghi dữ liệu' }
 export const NOTE_TEXT: Record<string, (params: Record<string, unknown>) => string> = {
-  description_used: () => 'Mô tả này cũng được đưa vào câu lệnh của AI sàng lọc.',
+  description_used: () => 'AI cũng đọc mô tả này khi nhận xét trước bước duyệt.',
   description_blanked: () => 'Mô tả có câu nhắm vào hệ thống nên đã bị bỏ. Hãy viết lại.',
   field_type: ({ name }) => `Đã đổi kiểu của mục ${q(name)} cho phù hợp.`,
   field_type_unknown: ({ name }) => `Đã bỏ mục ${q(name)} vì kiểu không dùng được.`,
@@ -71,11 +71,11 @@ export const NOTE_TEXT: Record<string, (params: Record<string, unknown>) => stri
   rule_number_unstated: ({ reason }) => `Đã bỏ quy tắc ${q(reason)} vì mô tả không nêu con số đó; cần thì thêm lại trong bảng điều kiện.`,
   rule_restates_routing: ({ reason }) => `Đã bỏ quy tắc ${q(reason)} vì nó chỉ nhắc lại ngưỡng chọn cấp duyệt, đã có ở phần phân cấp.`,
   unsupported_ask: ({ what } = {}) => ({
-    parallel: 'Khung vẽ chưa hỗ trợ duyệt song song: các cấp duyệt được vẽ nối tiếp nhau. Hãy xem lại.',
-    subprocess: 'Khung vẽ chưa hỗ trợ quy trình con: phần này chưa được vẽ, hãy bổ sung bằng tay.',
-    notify: 'Khung vẽ chưa hỗ trợ gửi thông báo, nhắc việc hay email: phần này chưa được vẽ.',
-    timer: 'Bản gợi ý chưa vẽ được hẹn giờ kiểu "quá N ngày chưa duyệt thì...". Hãy thêm hẹn giờ vào khối duyệt trên khung vẽ.',
-  }[what as 'parallel' | 'subprocess' | 'notify' | 'timer'] ?? 'Khung vẽ chưa hỗ trợ một điều trong mô tả: phần đó chưa được vẽ.'),
+    parallel: 'Chưa làm được duyệt song song: các cấp duyệt đang đứng nối tiếp nhau. Hãy xem lại.',
+    subprocess: 'Chưa làm được quy trình con: phần này chưa có trong bản nháp, hãy tự thêm.',
+    notify: 'Chưa làm được việc gửi thông báo, nhắc việc hay email: phần này chưa có trong bản nháp.',
+    timer: 'Bản gợi ý chưa đặt được hạn kiểu "quá N ngày chưa duyệt thì...". Hãy đặt hạn xử lý ở bước duyệt.',
+  }[what as 'parallel' | 'subprocess' | 'notify' | 'timer'] ?? 'Có một điều trong mô tả chưa làm được: phần đó chưa có trong bản nháp.'),
   catalog_cut: () => 'Danh mục quá dài nên chưa đọc hết. Hãy xem lại các nguồn và vai trò.',
   part_failed: ({ part }) => `Phần ${part ?? ''} chưa dùng được, hãy gửi lại phần ${part ?? ''}.`,
 }
@@ -131,10 +131,10 @@ const soanQuyTrinh: McpTool<{ nhap?: string; phan: 1 | 2 | 3; noiDung: Record<st
       const warnings = (d.findings ?? []).filter((f) => f.severity !== 'error' && !canvasOnes.includes(f))
       out.push(`Đã đủ ba phần. Trạng thái khóa: ${d.keyStatus ?? 'chưa rõ'}`)
       if (errors.length) out.push('Lỗi:\n' + messages(errors).join('\n'))
-      if (canvasOnes.length) out.push('Chọn trên khung vẽ khi mở bản nháp:\n' + messages(canvasOnes).join('\n'))
+      if (canvasOnes.length) out.push('Chọn khi mở bản nháp:\n' + messages(canvasOnes).join('\n'))
       if (warnings.length) out.push('Cảnh báo:\n' + messages(warnings).join('\n'))
       if (d.steps?.length) out.push('Các bước duyệt (mã dùng cho quyetDinh khi chạy thử):\n' + d.steps.map((s) => `- ${s.id}: ${typed(s.name)}`).join('\n'))
-      if (d.nhap) out.push(`Mở bản nháp trên khung vẽ để xem và sửa (làm trên web): ${c.link(`khung-ve?ban-nhap=${d.nhap}`)}`)
+      if (d.nhap) out.push(`Mở bản nháp để xem và sửa (làm trên web): ${c.link(`khung-ve?ban-nhap=${d.nhap}`)}`)
     }
     return { text: out.join('\n'), log: { cau: `soan_quy_trinh ${idOf(d.nhap ?? '-')} phan ${phan}` } }
   },
@@ -187,7 +187,7 @@ const chayThu: McpTool<{ nhap: string; ca: TryCaseInput[] }> = {
         found.length ? 'Hãy sửa bản nháp trước khi chạy thử' : 'Hãy kiểm tra lại quyetDinh: mã bước duyệt lấy từ kết quả soan_quy_trinh, quyết định phải là duyet, tu-choi hoặc bo-sung mà bước đó có.'].join('\n'), isError: true }
     }
     if (t.status !== 200 || !Array.isArray(t.body?.results)) return fail(t, 'Chưa chạy thử được.')
-    return { text: [...t.body.results.map((res, i) => caText(graph, res, i)), 'Chạy thử với nhóm quản lý mặc định và mọi người cùng gửi; hãy chọn hai mục này trên khung vẽ trước khi đưa vào sử dụng.'].join('\n\n'), log: { cau: `chay_thu_quy_trinh ${idOf(nhap)} ${ca.length} ca` } }
+    return { text: [...t.body.results.map((res, i) => caText(graph, res, i)), 'Chạy thử với nhóm quản lý mặc định và mọi người cùng gửi; hãy chọn hai mục này trong bản nháp trước khi đưa vào sử dụng.'].join('\n\n'), log: { cau: `chay_thu_quy_trinh ${idOf(nhap)} ${ca.length} ca` } }
   },
 }
 

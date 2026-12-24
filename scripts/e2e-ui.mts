@@ -127,8 +127,8 @@ const ACCOUNTS: Account[] = [
   { user: 'canbo.ctsv', label: 'cán bộ CTSV', processes: false, admin: false, insights: true, overview: 'Đang chờ tôi' },
   { user: 'tp.qtvt', label: 'trưởng phòng QTVT', processes: true, admin: false, insights: false, overview: 'Đang chờ tôi' },
   { user: 'bgd.hieutruong', label: 'Ban Giám đốc', processes: false, admin: false, insights: true, overview: 'Ngân sách năm theo đơn vị' },
-  { user: 'qt.quytrinh', label: 'quản trị CTSV', processes: false, admin: true, insights: true, overview: 'Hồ sơ đang chạy' },
-  { user: 'qt.daotao', label: 'quản trị Đào tạo', processes: false, admin: true, insights: true, overview: 'Hồ sơ đang chạy' },
+  { user: 'qt.quytrinh', label: 'quản trị CTSV', processes: false, admin: true, insights: true, overview: 'Hồ sơ đang xử lý' },
+  { user: 'qt.daotao', label: 'quản trị Đào tạo', processes: false, admin: true, insights: true, overview: 'Hồ sơ đang xử lý' },
   { user: 'gv.an', label: 'giảng viên', processes: true, admin: false, insights: false, overview: 'Đề nghị đang xử lý' },
 ]
 const PAGES = [['#/tong-quan', 'Tổng quan'], ['#/quy-trinh', 'Danh mục quy trình'], ['#/de-nghi', 'Đề nghị của tôi'],

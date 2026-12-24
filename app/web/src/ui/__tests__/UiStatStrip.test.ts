@@ -5,7 +5,7 @@ import { renderSfc } from '../../../dev/render-sfc.mts'
 import { mountSfc } from '../../../dev/mount-sfc.mts'
 
 const ITEMS = [
-  { id: 'running', label: 'Hồ sơ đang chạy', mobileLabel: 'Đang chạy', value: 4 },
+  { id: 'running', label: 'Đang xử lý', mobileLabel: 'Đang xử lý', value: 4 },
   { id: 'stale', label: 'Hồ sơ chờ quá 3 ngày', shortLabel: 'Chờ quá 3 ngày', mobileLabel: 'Quá 3 ngày', value: 0, okChip: 'ổn' },
   { id: 'finished', label: 'Hồ sơ kết thúc trong kỳ', shortLabel: 'Kết thúc trong kỳ', mobileLabel: 'Kết thúc', value: 7, trend: { prev: 0, pct: null } },
   { id: 'issued', label: 'Văn bản đã cấp trong kỳ', shortLabel: 'Văn bản đã cấp', mobileLabel: 'Văn bản', value: 6, trend: { prev: 8, pct: -25 } },

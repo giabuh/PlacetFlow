@@ -187,7 +187,7 @@ async function actionableTasks(svc: string, user: AuthUser, pids: Set<string>, l
 app.get('/api/lien-thong/ban-do', async (req): Promise<LienThongBanDoResponse> => {
   const svc = await bffToken()
   const units = await unitsOf(svc)
-  if (!canViewMap(req.user.roles, units)) throw new HttpError(403, 'Bạn không có quyền xem bản đồ liên thông')
+  if (!canViewMap(req.user.roles, units)) throw new HttpError(403, 'Bạn không có quyền xem cấu hình nguồn dữ liệu')
   const [map, files, tickets] = await Promise.all([
     gw<{ sources?: Array<Record<string, unknown> & { view: string }>; open?: Array<Record<string, unknown> & { id: number; loai: string; state: string; unit: string; title: string; pid?: string | null }>; [key: string]: unknown }>(svc, '/data/rpc/ekg_ban_do', { method: 'POST', body: {} }),
     gw<Array<{ slug: string }>>(svc, '/data/nguon_ngoai?kieu=eq.tep&select=slug'),
@@ -461,7 +461,7 @@ app.delete('/api/admin/lien-thong/nguon/:view', async (req): Promise<DeleteNguon
 app.get('/api/tasks/:id/lien-thong', async (req): Promise<TaskLienThongResponse> => {
   const svc = await bffToken()
   const task = await allowedTask(svc, req.user, (req.params as { id: string }).id) as FlowableTask
-  if (!isSystemProcess(task.processDefinitionId)) throw new HttpError(404, 'Việc này không phải xác nhận liên thông')
+  if (!isSystemProcess(task.processDefinitionId)) throw new HttpError(404, 'Việc này không phải xác nhận dữ liệu của phòng')
   const d = await lienThong.proposalOf(svc, task)
   const view = d.loai === 'phieu' ? d.noi_dung.phieu?.view : null
   if (!VIEW.test(String(view ?? ''))) return { ...d.noi_dung, id: d.id, loai: d.loai, state: d.trang_thai }

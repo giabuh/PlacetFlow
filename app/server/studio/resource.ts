@@ -74,6 +74,6 @@ export function resource(value:unknown):Resource {
 export type RegisterTemplate = Extract<Resource,{kind:'automation'|'register'}>
 export function registerTemplate(value:unknown):RegisterTemplate {
   const template = resource(value)
-  if (template.kind !== 'register' && template.kind !== 'automation') throw new Error('Chọn mẫu sổ hoặc tự động hóa từ Hub.')
+  if (template.kind !== 'register' && template.kind !== 'automation') throw new Error('Chọn mẫu sổ hoặc tự động hóa từ Kho mẫu.')
   return template
 }

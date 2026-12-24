@@ -340,7 +340,7 @@ const ACTION = 'inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 r
               </button>
             </li>
           </ul>
-          <p v-if="!flow.steps.length" class="px-2.5 text-micro text-fog">{{ T('quyTrinh') }} chưa có bước nào do người xử lý. Thêm một bước trên khung vẽ, trang của bước đó sẽ tự xuất hiện ở đây.</p>
+          <p v-if="!flow.steps.length" class="px-2.5 text-micro text-fog">{{ T('quyTrinh') }} chưa có bước nào do người xử lý. Thêm một bước ở mục Các bước, trang của bước đó sẽ tự xuất hiện ở đây.</p>
           <div v-if="!readonly" class="mx-2.5 flex flex-wrap gap-2">
             <UiButton id="pb-add-page" size="sm" @click="newPage">Thêm trang</UiButton>
             <UiButton id="pb-use-layout" size="sm" @click="sharing = 'import'">Dùng mẫu trang</UiButton>

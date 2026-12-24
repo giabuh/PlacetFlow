@@ -198,7 +198,7 @@ test('open: a DMN the platform cannot give opens view-only with its reason and a
   const res = await call('/api/admin/canvas/process/xac-nhan-sinh-vien', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
   const { graph, diagram } = res.json<CanvasProcessResponse>()
-  assert.equal(graph.viewOnly!.reasons[0], 'Không đọc được bảng quyết định "xacNhanSinhVien_dieuKien" trên nền tảng')
+  assert.equal(graph.viewOnly!.reasons[0], 'Không đọc được bảng quy tắc "xacNhanSinhVien_dieuKien"')
   assert.ok(diagram.nodes.length > 0)
 })
 
@@ -210,7 +210,7 @@ test('open: a pinned decision key shows its base key in the view-only reason', a
   const { call } = await harness(t, { deployed: { 'xac-nhan-sinh-vien': { version: 1, name: spec.name, xml: pinned.bpmn, dmns: pinned.dmns } }, missingDmn: [pin] })
   const res = await call('/api/admin/canvas/process/xac-nhan-sinh-vien', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
-  assert.equal(res.json<CanvasProcessResponse>().graph.viewOnly!.reasons[0], 'Không đọc được bảng quyết định "xacNhanSinhVien_dieuKien" trên nền tảng')
+  assert.equal(res.json<CanvasProcessResponse>().graph.viewOnly!.reasons[0], 'Không đọc được bảng quy tắc "xacNhanSinhVien_dieuKien"')
 })
 
 test('open: a failed decision lookup or resource read opens view-only with that key\'s reason', async (t) => {
@@ -218,7 +218,7 @@ test('open: a failed decision lookup or resource read opens view-only with that 
     const { call } = await harness(t, { deployed: { 'xac-nhan-sinh-vien': deployedOf('xac-nhan-sinh-vien', 1) }, failDmn })
     const res = await call('/api/admin/canvas/process/xac-nhan-sinh-vien', undefined, 'GET')
     assert.equal(res.statusCode, 200, `${failDmn} ${res.body}`)
-    assert.equal(res.json<CanvasProcessResponse>().graph.viewOnly!.reasons[0], 'Không đọc được bảng quyết định "xacNhanSinhVien_dieuKien" trên nền tảng', failDmn)
+    assert.equal(res.json<CanvasProcessResponse>().graph.viewOnly!.reasons[0], 'Không đọc được bảng quy tắc "xacNhanSinhVien_dieuKien"', failDmn)
   }
 })
 
@@ -230,7 +230,7 @@ test('open: a read graph over the canvas limits is a 400 TOO_BIG', async (t) => 
   const { call } = await harness(t, { deployed: { 'xac-nhan-sinh-vien': d } })
   const res = await call('/api/admin/canvas/process/xac-nhan-sinh-vien', undefined, 'GET')
   assert.equal(res.statusCode, 400, res.body)
-  assert.equal(res.json().message, 'Quy trình này vượt giới hạn của khung vẽ')
+  assert.equal(res.json().message, 'Quy trình này quá lớn để soạn ở đây, hãy bớt bước hoặc quy tắc')
 })
 
 test('check: a clean bundled graph has no error and keyStatus new; nothing is written', async (t) => {
@@ -364,7 +364,7 @@ test('check: a bad shape or base version is a 400', async (t) => {
   const { call } = await harness(t)
   const shape = await call('/api/admin/canvas/check', { graph: { format: 'x' }, baseVersion: null })
   assert.equal(shape.statusCode, 400)
-  assert.equal(shape.json().message, 'Bản thiết kế không đúng định dạng khung vẽ')
+  assert.equal(shape.json().message, 'Bản nháp không đúng định dạng, hãy tải lại trang')
   assert.ok(shape.json<FindingsBody>().findings.length > 0 && shape.json<FindingsBody>().findings.every((f) => f.severity === 'error' && f.code === 'shape'))
   const base = await call('/api/admin/canvas/check', { graph: graphOf('xac-nhan-sinh-vien'), baseVersion: '1' })
   assert.equal(base.statusCode, 400)
@@ -430,7 +430,7 @@ test('deploy: the three conflicts answer 409 with deployChecked\'s messages', as
   gone.process.key = 'da-xoa'
   const a = await call('/api/admin/canvas/deploy', { graph: gone, baseVersion: 3 })
   assert.equal(a.statusCode, 409, a.body)
-  assert.deepEqual(a.json(), { message: 'Quy trình đã bị xóa khỏi nền tảng', version: null })
+  assert.deepEqual(a.json(), { message: 'Quy trình đã bị xóa khỏi hệ thống', version: null })
   const b = await call('/api/admin/canvas/deploy', { graph: graphOf('xac-nhan-sinh-vien'), baseVersion: null })
   assert.equal(b.statusCode, 409, b.body)
   assert.deepEqual(b.json(), { message: 'Quy trình đã có phiên bản 2 mới hơn bản bạn đang sửa', version: 2 })
@@ -869,7 +869,7 @@ test('remap: a bad graph or mapping is a 400', async (t) => {
   const { call } = await harness(t)
   const shape = await call('/api/admin/canvas/remap', { graph: { format: 'x' }, mapping: {} })
   assert.equal(shape.statusCode, 400)
-  assert.equal(shape.json().message, 'Bản thiết kế không đúng định dạng khung vẽ')
+  assert.equal(shape.json().message, 'Bản nháp không đúng định dạng, hãy tải lại trang')
   const none = await call('/api/admin/canvas/remap', { graph: graphOf('xac-nhan-sinh-vien'), mapping: { u1: 'x' } })
   assert.equal(none.statusCode, 400)
   assert.deepEqual(none.json(), { message: 'Mục cần thay không có trong gói đã nạp' })

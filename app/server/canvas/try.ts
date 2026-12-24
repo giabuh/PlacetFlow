@@ -192,7 +192,7 @@ async function step(
     const from = props.groupFrom && vars.get(props.groupFrom)?.value
     const groups = props.groups ?? (typeof from === 'string' ? from.split(',').map((g) => g.trim()).filter(Boolean) : [])
     const alone = groups.length ? await run.whenAlone?.(groups) : ''
-    return { port: kind === 'approval' ? choice : 'out', why: [(DEFAULT_LABELS as Record<string, string>)[choice], props.confirm === 'passkey' && 'Bước này cần passkey khi chạy thật', alone].filter(Boolean).join('. ') }
+    return { port: kind === 'approval' ? choice : 'out', why: [(DEFAULT_LABELS as Record<string, string>)[choice], props.confirm === 'passkey' && 'Khi chạy thật, bước này cần xác nhận bằng vân tay hoặc khuôn mặt', alone].filter(Boolean).join('. ') }
   }
   if (kind === 'staff') {
     const sampled = withSamples(props.fields, run.staffValues?.[node.id])

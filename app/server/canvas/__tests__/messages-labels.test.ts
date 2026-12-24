@@ -25,8 +25,8 @@ test('a school reads its own words in structure messages', () => {
   const g = minimal()
   g.nodes = g.nodes.filter((n) => n.kind !== 'start')
   const m = messages(g, { ...base, terms: SCHOOL })
-  assert.ok(m.includes('Thủ tục cần đúng một bước "Phụ huynh nộp đơn"'), JSON.stringify(m))
-  assert.ok(messages(g, { ...base }).includes('Quy trình cần đúng một bước "Người gửi nộp hồ sơ"'))
+  assert.ok(m.includes('Thủ tục cần đúng một bước "Phụ huynh nộp đơn": hãy thêm bước này ở đầu'), JSON.stringify(m))
+  assert.ok(messages(g, { ...base }).includes('Quy trình cần đúng một bước "Người gửi nộp hồ sơ": hãy thêm bước này ở đầu'))
 })
 
 test('a group that is gone reads as a sentence with the org word, not its code', () => {
@@ -42,8 +42,8 @@ test('a port finding names the branch and the step, never the row id', () => {
   const lc = labelCtx(base)
   const gw = { id: 'gw1', kind: 'branch', name: '', props: { rows: [{ id: 'r1', when: [], reason: '' }] } } as unknown as BranchNode
   g.nodes.push(gw)
-  assert.equal(portText(g, lc, gw, 'r1', 'chưa nối tới đâu'), 'Trường hợp 1 của bước "Chia trường hợp" chưa nối tới đâu')
-  assert.equal(portText(g, lc, gw, 'mystery', 'chưa nối tới đâu'), 'Một đường ra của bước "Chia trường hợp" chưa nối tới đâu')
+  assert.equal(portText(g, lc, gw, 'r1', 'chưa nối tiếp nên hồ sơ sẽ dừng ở đây: hãy nối tới một bước'), 'Trường hợp 1 của bước "Chia trường hợp" chưa nối tiếp nên hồ sơ sẽ dừng ở đây: hãy nối tới một bước')
+  assert.equal(portText(g, lc, gw, 'mystery', 'chưa nối tiếp nên hồ sơ sẽ dừng ở đây: hãy nối tới một bước'), 'Một đường ra của bước "Chia trường hợp" chưa nối tiếp nên hồ sơ sẽ dừng ở đây: hãy nối tới một bước')
 })
 
 test('a shape finding speaks of the step; the JSON path is a data field only', () => {
@@ -61,7 +61,7 @@ test('a walk that stops names the step and the org word, never an id', async () 
   g.tables = [{ key: 'x', role: 'value', outputs: [] }] as unknown as CanvasGraph['tables']
   g.edges = [{ id: 'e', source: 'start', port: 'out', target: 'a', label: '' }]
   const r = await walkGraph(g, { sources: SOURCES, terms: SCHOOL, variables: [] }, async () => [])
-  assert.equal(r.stoppedAt!.message, 'Bước "Quy tắc" chưa nối tới bước tiếp theo')
+  assert.equal(r.stoppedAt!.message, 'Bước "Quy tắc" chưa nối tới bước nào')
 })
 
 test('broken graphs never leak an id, enum or path into a message', () => {

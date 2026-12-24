@@ -51,7 +51,7 @@ export const USERS: Record<string, MockUser> = {
   qtdt: { name: 'Quản trị Đào tạo', preferred_username: 'qt.daotao', realm_access: { roles: ['quan-tri-quy-trinh', 'phong-dao-tao'] } },
   lead: { name: 'Nguyễn Hiệu Trưởng', preferred_username: 'bgd.hieutruong', realm_access: { roles: ['ban-giam-doc'] } },
   tp: { name: 'Phạm Trưởng Phòng', preferred_username: 'tp.hcth', realm_access: { roles: ['nhan-vien', 'tp-hcth'] } },
-  goi: { name: 'Quản trị gói ngành', preferred_username: 'qt.goi', realm_access: { roles: ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh'] } }, // installs a pack
+  goi: { name: 'Quản trị hệ thống mẫu', preferred_username: 'qt.goi', realm_access: { roles: ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh'] } }, // installs a pack
   ht: { sub: 'u-ht', name: 'Vũ Quản Trị', preferred_username: 'qt.hethong', realm_access: { roles: ['quan-tri-he-thong'] } },
 }
 
@@ -715,7 +715,7 @@ export const handled = () => [
 const AI_REVIEW: Record<string, string> = {
   'hop-le': 'Đủ điều kiện theo quy tắc của quy trình. Trợ lý AI đã đọc nội dung và không thấy vấn đề.',
   'can-luu-y': 'Đủ điều kiện theo quy tắc của quy trình. Trợ lý AI thấy cần xem kỹ: xin gửi giấy cho người nhận ngoài trường.',
-  'khong-du-dieu-kien': 'Không đủ điều kiện theo dữ liệu liên thông.',
+  'khong-du-dieu-kien': 'Không đủ điều kiện theo dữ liệu của các phòng.',
   'khong-kha-dung': 'Chưa đủ thông tin để kiểm tra điều kiện.',
 }
 
@@ -1105,7 +1105,7 @@ function overviewBody(who: string, days: OverviewDays, empty: boolean) {
   return {
     ...base,
     cards: [
-      statCard('running', 'Hồ sơ đang chạy', table.reduce((n, r) => n + r.running, 0)),
+      statCard('running', 'Đang xử lý', table.reduce((n, r) => n + r.running, 0)),
       statCard('stale', 'Hồ sơ chờ quá 3 ngày', stale),
       statCard('finished', 'Hồ sơ kết thúc trong kỳ', finished, { trend: trendOf(finished, view === 'leader' ? period(62) : 0) }),
       statCard('issued', 'Văn bản đã cấp trong kỳ', issued, { trend: trendOf(issued, period(48)) }),
@@ -1417,7 +1417,7 @@ export const hopDenRecord = (who: string, seq: string | number) => {
         ],
         ...(b.goiY && { goiY: b.goiY }),
       },
-      ...(b.seq === 116 ? { graph: null, impact: null, quyChe: null, quyCheLoi: true, loi: 'Không đọc được đồ thị lúc quyết định' } : {}),
+      ...(b.seq === 116 ? { graph: null, impact: null, quyChe: null, quyCheLoi: true, loi: 'Không đọc được số liệu tác động lúc quyết định' } : {}),
     },
     check: { bamKhop: true, soKhop: b.ok, chuoiKhop: b.ok, dauSo: { seq: b.seq, hash: '3f9a1c2e5b7d9f00aabbccddeeff0011' } },
   }
@@ -1515,7 +1515,7 @@ const FILL = ['Organization', 'Unit', 'Process', 'Budget', 'Category', 'DataSour
 const MONEY_KINDS = new Set(['Budget'])
 const NO_ROLE = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
 const NO_PARAM = 'Thiếu hoặc sai thông tin'
-const NO_NODE = 'Không tìm thấy mục này trong bản sao số'
+const NO_NODE = 'Không tìm thấy mục này trong dữ liệu tổ chức'
 // What `who` may read on `ngay` (a day, or undefined for open rows): the director sees everything, a process admin no budgets.
 function twinRows(who: string, ngay?: string) {
   if (!['lead', 'admin', 'qtdt'].includes(who)) throw apiError(403, { message: NO_ROLE })
@@ -1660,7 +1660,7 @@ const SIM_UNITS = [
   { donVi: 'mkt', ten: 'Phòng Marketing', nguong: 5e6, hanMuc: 600e6 }, { donVi: 'kd', ten: 'Phòng Kinh doanh', nguong: 5e6, hanMuc: 200e6 },
   { donVi: 'kho', ten: 'Kho vận', nguong: 3e6, hanMuc: 300e6 },
 ]
-const NO_SIM = 'Điều này chưa nối với dòng luật nào mô phỏng được'
+const NO_SIM = 'Điều này chưa nối với quy tắc nào chạy thử được'
 const amountIn = (text: string): string | undefined => (text.match(/(\d{1,3}(?:\.\d{3})+)\s*đồng/) ?? [])[1]?.replace(/\./g, '')
 const simNeed = (who: string, store: MockQuyCheStore, ma: string, ref: string | null | undefined): void => {
   need(who, store, ma, false)

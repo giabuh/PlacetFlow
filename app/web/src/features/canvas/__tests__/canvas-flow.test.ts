@@ -342,9 +342,9 @@ test('the bundled notice shows when the server says bundled, and not otherwise',
 })
 
 test('a view-only process shows its reasons and the diagram, never the board, and is not checked', async () => {
-  const graph = { ...graphOf(), viewOnly: { reasons: ['Không đọc được bảng quyết định "x" trên nền tảng'] } }
+  const graph = { ...graphOf(), viewOnly: { reasons: ['Không đọc được bảng quy tắc "x"'] } }
   const screen = await open({ routes: { [PROCESS_PATH]: () => served({ graph }) } })
-  assert.match(screen.text(), /Không đọc được bảng quyết định "x"/)
+  assert.match(screen.text(), /Không đọc được bảng quy tắc "x"/)
   assert.match(screen.text(), /Sơ đồ các bước/)
   assert.ok(!screen.board)
   assert.ok(!screen.button('Đưa vào sử dụng'))
@@ -966,7 +966,7 @@ test('after the hand-off the centred card fades and closes after 500 ms, then th
   t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
   const screen = await open({ processKey: null, routes: AI_ROUTES })
   await describe(screen)
-  assert.match(screen.text(), /Đang đặt các khối lên khung vẽ/)
+  assert.match(screen.text(), /Đang đặt các bước vào bản nháp/)
   assert.doesNotMatch(screen.text(), new RegExp(canvasNoteText(NOTE_FREE).replace(/[.?]/g, '\\$&')), 'the notes wait for the card to go')
   t.mock.timers.tick(500)
   await settle()
@@ -1288,7 +1288,7 @@ test('an old form draft is converted and offered when the process is gone (404),
 test('a failed conversion keeps the old draft, says so, and the screen still opens', async () => {
   const storage = memoryStorage({ [OLD_KEY]: oldSpecDraft() })
   const screen = await open({ storage, routes: { [FROM_SPEC]: thrown(400, { message: 'Không đọc được' }) } })
-  assert.match(screen.text(), /Chưa chuyển được bản nháp cũ sang khung vẽ: Không đọc được/)
+  assert.match(screen.text(), /Chưa mở được bản nháp cũ: Không đọc được/)
   assert.ok(storage.getItem(OLD_KEY))
   assert.equal(kept(storage, STORE_KEY), null)
   assert.ok(screen.board, 'the server graph opens')
@@ -1337,8 +1337,8 @@ test('opened from a pack suggestion, the AI draws at once and the description is
   assert.equal(storage.getItem(WAITING), null)
   assert.ok(!screen.addresses.at(-1)!.includes('mo-ta'), 'a reload does not draw it again')
   screen.named('c-back').props.onClick()
-  assert.deepEqual(screen.navigated.at(-1), ['settings'], 'back leads to the pack screen, to draw the next one')
-  assert.equal(screen.named('c-back').props['aria-label'], 'Về Cài đặt')
+  assert.deepEqual(screen.navigated.at(-1), ['setup'], 'back leads to the pack screen, to draw the next one')
+  assert.equal(screen.named('c-back').props['aria-label'], 'Về Thiết lập từ tệp')
 })
 
 test('a leftover draft does not hide a pack suggestion: discarding the draft lets the AI draw', async () => {
@@ -1430,7 +1430,7 @@ const BUDGET_CATALOG = {
   sources: [
     { view: 'can_bo', nhan: 'Hồ sơ nhân viên', ca_nhan: true, cot_nhom_duyet: ['nhom_truong_don_vi'], cot: { ma_cb: { nhan: 'Mã nhân viên', kieu: 'text', thu_tu: 1 }, don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 3 }, nhom_truong_don_vi: { nhan: 'Nhóm duyệt của đơn vị', kieu: 'text', thu_tu: 6 } } },
     { view: 'dinh_muc_con_lai', nhan: 'Định mức ngân sách còn lại', ca_nhan: false, cot_nhom_duyet: [], cot: { don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 1 }, con_lai: { nhan: 'Còn lại', kieu: 'number', thu_tu: 2 } } },
-    { view: 'ekg_ngan_sach', nhan: 'Chỉ số ngân sách từ đồ thị', ca_nhan: false, cot_nhom_duyet: [], cot: { don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 1 }, ti_le_da_dung: { nhan: 'Tỉ lệ đã dùng (%)', kieu: 'number', thu_tu: 2 } } },
+    { view: 'ekg_ngan_sach', nhan: 'Chỉ số ngân sách trong năm', ca_nhan: false, cot_nhom_duyet: [], cot: { don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 1 }, ti_le_da_dung: { nhan: 'Tỉ lệ đã dùng (%)', kieu: 'number', thu_tu: 2 } } },
     { view: 'kt_loai_chi', nhan: 'Loại chi', ca_nhan: false, cot_nhom_duyet: [], cot: { ma: { nhan: 'Mã loại chi', kieu: 'text', thu_tu: 1 }, ten: { nhan: 'Tên loại chi', kieu: 'text', thu_tu: 2 } } },
   ],
 }
@@ -1465,7 +1465,7 @@ const lookupMatchFindings = (g: CanvasGraph) => [...g.lookups]
     return { severity: 'error', code: 'lookup-key-match', var: l.name, message: `Nguồn "${src.nhan}" dò theo cột "${col}" nhưng giá trị "Số tiền (đồng)" khác loại nên không bao giờ tìm thấy` }
   })
 
-test('clicking the 2nd lookup-key-match error (var=cs) opens Nguồn dữ liệu on Chỉ số ngân sách từ đồ thị and focuses its Tra theo control by data identity', async () => {
+test('clicking the 2nd lookup-key-match error (var=cs) opens Nguồn dữ liệu on Chỉ số ngân sách trong năm and focuses its Tra theo control by data identity', async () => {
   const g = budgetLookupGraph()
   const screen = await open({
     routes: {
@@ -1478,17 +1478,17 @@ test('clicking the 2nd lookup-key-match error (var=cs) opens Nguồn dữ liệu
   // 1st card shows compatible draft fields (name + source)
   assert.match(screen.text(), /Đơn vị chịu chi/)
   assert.match(screen.text(), /Hồ sơ nhân viên/)
-  // Click the 2nd error: var="cs" (Chỉ số ngân sách từ đồ thị)
+  // Click the 2nd error: var="cs" (Chỉ số ngân sách trong năm)
   screen.named('c-finding-1').props.onClick()
   await settle()
   assert.doesNotMatch(screen.text(), /Thông tin quy trình/, 'must NOT jump to ProcessInfoDialog')
   assert.ok(screen.named('i-lk-add'), 'opens the lookups of the step beside the drawing')
   const csSection = everywhere().find((n) => n.props?.['data-lookup-name'] === 'cs')
   assert.ok(csSection, 'locates lookup section by data-lookup-name="cs"')
-  assert.match(textOf(csSection), /Chỉ số ngân sách từ đồ thị/)
+  assert.match(textOf(csSection), /Chỉ số ngân sách trong năm/)
   const csFrom = walk(csSection).find((n) => n.tag === 'button' && n.props?.role === 'combobox' && n.props?.id?.endsWith('-from'))
   assert.ok(csFrom, 'has Tra theo combobox inside cs section')
-  assert.ok(csFrom.focused > 0, 'Tra theo of Chỉ số ngân sách từ đồ thị received focus')
+  assert.ok(csFrom.focused > 0, 'Tra theo of Chỉ số ngân sách trong năm received focus')
   const dmSection = everywhere().find((n) => n.props?.['data-lookup-name'] === 'dm')!
   const dmFrom = walk(dmSection).find((n) => n.tag === 'button' && n.props?.role === 'combobox' && n.props?.id?.endsWith('-from'))!
   assert.equal(dmFrom.focused, 0, 'other lookup row must not take focus')
@@ -2034,7 +2034,7 @@ test('screening, issue/ledger, write, staff/revise fields, unresolved import and
     { id: 'soTien', name: 'Số tiền', type: 'string', required: false },
   ]
   g.nodes.push(
-    { id: 'screen1', kind: 'screening', name: 'Sàng lọc AI', position: { x: 200, y: 0 }, size: { w: 240, h: 96 }, doc: '', props: {}, parts: {}, timer: null },
+    { id: 'screen1', kind: 'screening', name: 'Nhận xét trước khi duyệt', position: { x: 200, y: 0 }, size: { w: 240, h: 96 }, doc: '', props: {}, parts: {}, timer: null },
     { id: 'issue1', kind: 'issue', name: 'Cấp văn bản', position: { x: 400, y: 0 }, size: { w: 240, h: 96 }, doc: '', props: {}, parts: { gateway: 'gI', toFlow: 'fI' }, timer: null },
     { id: 'write1', kind: 'write', name: 'Ghi nhà cung cấp', position: { x: 600, y: 0 }, size: { w: 240, h: 96 }, doc: '', props: { view: '', op: 'them', key: { column: '', from: '' }, fields: [] }, parts: {}, timer: null },
     { id: 'staff1', kind: 'staff', name: 'Kế toán nhập', position: { x: 800, y: 0 }, size: { w: 240, h: 96 }, doc: '', props: { groups: ['hanh-chinh'], groupFrom: null, fields: [{ id: 'title', name: 'Tiêu đề trùng', type: 'string', required: false }] }, parts: {}, timer: null },

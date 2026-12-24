@@ -21,7 +21,7 @@ const sections = computed(() => levels.map((level) => ({
 })).filter((group) => group.rows.length))
 function action({ target }: Finding) {
   if (target === 'payment-links') return 'Sửa liên kết'
-  if (target === 'graph') return 'Về khung vẽ'
+  if (target === 'graph') return 'Về Sơ đồ'
   if (target.startsWith('field-')) return 'Mở mục'
   if (target.startsWith('caption-')) return 'Mở nhãn'
   if (target === 'button') return 'Mở nút'

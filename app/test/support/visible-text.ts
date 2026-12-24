@@ -39,6 +39,10 @@ function fromTemplate(root: unknown): Piece[] {
   return out
 }
 
+// Of an XML file: its text and its names. Comments keep their line breaks, so the lines still count right.
+const xmlText = (source: string): string => source.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ''))
+  .replace(/\s[\w:]+="[^"]*"/g, (a) => (a.trim().startsWith('name=') ? a : ''))
+
 export function visibleText(path: string, source: string): Piece[] {
   if (path.endsWith('.vue')) {
     const { descriptor } = parse(source, { sourceMap: false })
@@ -48,7 +52,8 @@ export function visibleText(path: string, source: string): Piece[] {
     ]
   }
   if (/\.m?[jt]s$/.test(path)) return fromScript(source, 1)
-  const lines = source.split('\n').map((text, i) => ({ line: i + 1, text }))
-  const comment = path.endsWith('.sql') ? /^\s*--/ : /^\s*(#|<!--)/
+  const read = path.endsWith('.xml') ? xmlText(source) : source
+  const lines = read.split('\n').map((text, i) => ({ line: i + 1, text }))
+  const comment = path.endsWith('.sql') ? /^\s*--/ : /^\s*#/
   return lines.filter((l) => l.text.trim() && !comment.test(l.text))
 }

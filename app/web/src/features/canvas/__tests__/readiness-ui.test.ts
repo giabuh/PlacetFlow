@@ -79,11 +79,11 @@ test('FindingList: expands first required item with draft-derived lookup suggest
     sources: [
       { view: 'can_bo', nhan: 'Hồ sơ nhân viên', ca_nhan: true, cot: { ma_cb: { nhan: 'Mã nhân viên', kieu: 'text', thu_tu: 1 }, don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 2 } } },
       { view: 'dinh_muc_con_lai', nhan: 'Định mức ngân sách còn lại', ca_nhan: false, cot: { don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 1 }, con_lai: { nhan: 'Còn lại', kieu: 'number', thu_tu: 2 } } },
-      { view: 'ekg_ngan_sach', nhan: 'Chỉ số ngân sách từ đồ thị', ca_nhan: false, cot: { don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 1 } } },
+      { view: 'ekg_ngan_sach', nhan: 'Chỉ số ngân sách trong năm', ca_nhan: false, cot: { don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 1 } } },
     ],
   }
   const f1 = { severity: 'error', code: 'lookup-key-match', var: 'dm', message: 'Nguồn "Định mức ngân sách còn lại" dò theo cột "Đơn vị" nhưng giá trị "Số tiền" khác loại nên không bao giờ tìm thấy' }
-  const f2 = { severity: 'error', code: 'lookup-key-match', var: 'cs', message: 'Nguồn "Chỉ số ngân sách từ đồ thị" dò theo cột "Đơn vị" nhưng giá trị "Số tiền" khác loại nên không bao giờ tìm thấy' }
+  const f2 = { severity: 'error', code: 'lookup-key-match', var: 'cs', message: 'Nguồn "Chỉ số ngân sách trong năm" dò theo cột "Đơn vị" nhưng giá trị "Số tiền" khác loại nên không bao giờ tìm thấy' }
   const withUnit = {
     nodes: [{ id: 'start', kind: 'start', props: { fields: [{ id: 'title', name: 'Nội dung đề nghị', type: 'string', required: true }, { id: 'soTien', name: 'Số tiền', type: 'long', required: true }, { id: 'donVi', name: 'Đơn vị chịu chi', type: 'string', required: true, meaning: 'unit' }] } }, { id: 'lookup', kind: 'lookup', name: 'Tra dữ liệu', props: {} }],
     lookups: [
@@ -140,7 +140,7 @@ test('compatibleLookupFields: excludes transitive candidates from a broken looku
     sources: [
       { view: 'can_bo', nhan: 'Hồ sơ nhân viên', ca_nhan: true, cot: { ma_cb: { nhan: 'Mã nhân viên', kieu: 'text', thu_tu: 1 }, don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 2 } } },
       { view: 'dinh_muc_con_lai', nhan: 'Định mức ngân sách còn lại', ca_nhan: false, cot: { don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 1 }, con_lai: { nhan: 'Còn lại', kieu: 'number', thu_tu: 2 } } },
-      { view: 'ekg_ngan_sach', nhan: 'Chỉ số ngân sách từ đồ thị', ca_nhan: false, cot: { don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 1 }, ti_le: { nhan: 'Tỉ lệ', kieu: 'number', thu_tu: 2 } } },
+      { view: 'ekg_ngan_sach', nhan: 'Chỉ số ngân sách trong năm', ca_nhan: false, cot: { don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 1 }, ti_le: { nhan: 'Tỉ lệ', kieu: 'number', thu_tu: 2 } } },
       { view: 'ngan_sach_phong', nhan: 'Ngân sách phòng', ca_nhan: false, cot: { don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 1 }, han_muc: { nhan: 'Hạn mức', kieu: 'number', thu_tu: 2 } } },
     ],
   }
@@ -183,7 +183,7 @@ test('compatibleLookupFields: excludes transitive candidates from a broken looku
 
 test('FindingList: legacy rule-table findings without table or row fields still render cleanly', async () => {
   const legacyChoice = { severity: 'error', code: 'choice-gone', row: 'r1', var: 'loai', message: 'Quy tắc 1 của bảng "Bảng cũ" so với một lựa chọn đã bị xoá khỏi "Loại".' }
-  const legacyCell = { severity: 'error', code: 'table-cell', message: 'Ô "abc" ở quy tắc 1 của bảng "Bảng cũ" không đúng cú pháp' }
+  const legacyCell = { severity: 'error', code: 'table-cell', message: 'Ô "abc" ở quy tắc 1 của bảng "Bảng cũ" viết chưa đúng: hãy chọn lại' }
   const page = await mountSfc(LIST, { findings: [legacyChoice, legacyCell], graph: { nodes: [], tables: [] } })
   assert.match(page.text, /Bảng cũ/)
   assert.ok(page.el('c-finding-0'))
@@ -203,7 +203,7 @@ test('FindingList: renders plain-language guidance for form fields, edges/ports,
     imports: { unresolved: [{ id: 'u1', kind: 'group', value: 'phong-cu', lookup: null, uses: [], mappedTo: null }] },
   }
   const fField = { severity: 'error', code: 'field-meaning-amount', node: 'start', field: 'soTien', message: 'Số tiền phải là một mục kiểu số và bắt buộc' }
-  const fPort = { severity: 'error', code: 'port-open', node: 'approval1', port: 'tu-choi', message: 'Cổng "Từ chối" của bước "Trưởng phòng duyệt" chưa nối tới đâu' }
+  const fPort = { severity: 'error', code: 'port-open', node: 'approval1', port: 'tu-choi', message: 'Đường "Từ chối" của bước "Trưởng phòng duyệt" chưa nối tiếp nên hồ sơ sẽ dừng ở đây: hãy nối tới một bước' }
   const fUnres = { severity: 'error', code: 'unresolved', entryId: 'u1', message: 'Nhóm duyệt "phong-cu" của gói đã nạp chưa có trong đơn vị này: hãy chọn nhóm thay thế' }
   const fUnknown = { severity: 'error', code: 'brand-new-unknown-code', message: 'Thông báo gốc của mã chưa biết' }
 

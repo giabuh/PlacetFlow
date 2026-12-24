@@ -29,7 +29,7 @@ export async function installPack(pack: ParsedPack, { call, writeBudgets, passwo
   }
   try {
     if (pack.org) {
-      await must('Lưu cài đặt', 'PUT', '/api/admin/config', pack.org)
+      await must('Lưu thông tin tổ chức', 'PUT', '/api/admin/config', pack.org)
       done.push(`Tên tổ chức: ${pack.org.orgName}`)
     }
     for (const u of pack.units) {

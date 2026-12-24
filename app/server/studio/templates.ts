@@ -27,7 +27,7 @@ export const templates = [
     { name:'Ghi nhận kết quả', fields:[text('result','Phản hồi')] },
   ],'Đã xử lý','board'),
   template('tuyen-dung','Tuyển dụng','Ứng viên','Thêm ứng viên',[text('position','Vị trí ứng tuyển')],[
-    { name:'Sàng lọc', fields:[text('profileNote','Nhận xét hồ sơ')] },
+    { name:'Nhận xét trước khi duyệt', fields:[text('profileNote','Nhận xét hồ sơ')] },
     { name:'Phỏng vấn', fields:[text('evaluation','Đánh giá')] },
   ],'Đã đánh giá','board'),
 ]

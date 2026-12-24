@@ -25,7 +25,7 @@ test('minimal has no error, only the recheck warning at the issue', () => {
   const g = minimal()
   // The fixture's approval goes straight to the issue, which is exactly what no-recheck reports.
   assert.deepEqual(flowFindings(g, ctx), [{ severity: 'warning', code: 'no-recheck', node: 'issue1',
-    message: 'Chưa tra lại dữ liệu và kiểm tra lại quy tắc giữa bước duyệt cuối cùng và "Cấp phiếu"' }])
+    message: 'Dữ liệu có thể đã đổi trong lúc chờ duyệt mà không được kiểm tra lại trước "Cấp phiếu": hãy thêm bước tra dữ liệu và quy tắc ngay trước bước này' }])
   const map = dataMapOf(g, ctx)
   assert.equal(map.cb_ho_ten.personal, true)
   assert.deepEqual(map.cb_ho_ten.producers, ['lookup1'])
@@ -92,7 +92,7 @@ test('stale-screening: revise straight back to the approval', () => {
   const f = codes(g, 'stale-screening')
   assert.deepEqual(f.map((x) => [x.node, x.path]), [['approval1', ['revise1', 'approval1']], ['issue1', ['revise1', 'approval1', 'issue1']]])
   assert.equal(f[0].severity, 'error')
-  assert.equal(f[0].message, 'Sau bước "Trả lại người gửi sửa", "Phòng A duyệt" cần được sàng lọc lại: tra dữ liệu, kiểm tra quy tắc rồi sàng lọc')
+  assert.equal(f[0].message, 'Sau bước "Trả lại người gửi sửa", hồ sơ tới "Phòng A duyệt" mà chưa được kiểm tra lại: hãy nối về bước tra dữ liệu hoặc bước kiểm tra đầu tiên')
 })
 
 test('stale-screening: a screening without the reasons rule after revise still fails, with a path', () => {
@@ -108,7 +108,7 @@ test('issue-stale-note: a staff step between the approval and the issue', () => 
   retarget(g, 'f6', 'staff1')
   g.edges.push(edge('f20', 'staff1', 'out', 'issue1'))
   assert.deepEqual(codes(g, 'issue-stale-note'), [{ severity: 'error', code: 'issue-stale-note', node: 'issue1',
-    message: 'Bước duyệt cuối cùng trước "Cấp phiếu" phải có ô "Ghi lý do khi duyệt ngoại lệ"' }])
+    message: 'Bước duyệt cuối cùng trước "Cấp phiếu" phải có ô "Ghi lý do khi duyệt ngoại lệ": hãy bật ô này ở bước duyệt đó' }])
   assert.deepEqual(codes(minimal(), 'issue-stale-note'), [])
 })
 
@@ -128,7 +128,7 @@ test('group-may-be-empty: guarded only behind a found branch', () => {
   }
   const g = grouped()
   assert.deepEqual(codes(g, 'group-may-be-empty'), [{ severity: 'warning', code: 'group-may-be-empty', node: 'approval1', var: 'cb_found',
-    message: 'Nhóm duyệt của "Phòng A duyệt" lấy từ dữ liệu "Hồ sơ cán bộ" có thể trống: không ai nhận được việc' }])
+    message: 'Khi không tìm thấy dữ liệu "Hồ sơ cán bộ", bước "Phòng A duyệt" không có ai nhận việc và hồ sơ dừng lại: hãy chọn một nhóm nhận thay' }])
 
   const behind = (rows: CanvasBranchRow[], guarded: boolean) => {
     const h = grouped()
@@ -149,7 +149,7 @@ test('not-found-unhandled: a reasons table on a column needs a not-found row', (
   t.inputs = [{ var: 'cb_found', type: 'boolean', label: '' }, { var: 'cb_don_vi', type: 'string', label: '' }]
   t.rows = [{ id: 'r1', cells: ['== true', '== "X"'], out: ['"Sai đơn vị"'], note: '' }]
   assert.deepEqual(codes(g, 'not-found-unhandled'), [{ severity: 'warning', code: 'not-found-unhandled', node: 'rule1', var: 'cb_found',
-    message: 'Chưa xử lý trường hợp không tìm thấy dữ liệu "Hồ sơ cán bộ" trước bước "Điều kiện"' }])
+    message: 'Khi không tìm thấy dữ liệu "Hồ sơ cán bộ", hồ sơ vẫn đi tiếp qua bước "Điều kiện" mà không ai được báo: hãy thêm một quy tắc cho trường hợp này' }])
   t.rows.push({ id: 'r2', cells: ['== false', '-'], out: ['"Không tìm thấy"'], note: '' })
   assert.deepEqual(codes(g, 'not-found-unhandled'), [])
 })

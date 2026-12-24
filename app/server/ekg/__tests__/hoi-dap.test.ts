@@ -233,7 +233,7 @@ test('the model failing falls back with one warning, never a throw; a graph fail
   assert.equal(out.steps[0].count, 0)
 
   const all = harness({ plan: FIND, answer: GOOD, gwFail: (path) => path.endsWith('ekg_hoi_ho_so') })
-  await assert.rejects(all.hoiDap.ask(USER, 'Chi quảng cáo'), (e) => (e as HttpError).status === 502 && (e as HttpError).message === 'Chưa tra cứu được đồ thị, hãy thử lại sau')
+  await assert.rejects(all.hoiDap.ask(USER, 'Chi quảng cáo'), (e) => (e as HttpError).status === 502 && (e as HttpError).message === 'Chưa tra cứu được dữ liệu, hãy thử lại sau')
 })
 
 test('keyword tokens: folded, no stop words, length 2 or more, at most 12', () => {

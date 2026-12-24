@@ -71,7 +71,7 @@ export function linesOf(node: CanvasNode, graph: CanvasGraph, catalog: CanvasCat
       if (!(props as CanvasWriteProps).view) return [prompt('Chưa chọn nguồn')]
       const col = (c: string): string => (c ? columnLabel(ctx, (props as CanvasWriteProps).view, c) : '…')
       return [line(`${(props as CanvasWriteProps).op === 'sua' ? 'Sửa dòng trong' : 'Thêm dòng vào'} ${sourceLabel(ctx, (props as CanvasWriteProps).view)}`),
-        line(`Khóa: ${col((props as CanvasWriteProps).key.column)} = ${(props as CanvasWriteProps).key.from ? labelOf((props as CanvasWriteProps).key.from) : '…'}`),
+        line(`Nhận ra dòng: ${col((props as CanvasWriteProps).key.column)} = ${(props as CanvasWriteProps).key.from ? labelOf((props as CanvasWriteProps).key.from) : '…'}`),
         ...(props as CanvasWriteProps).fields.map((f) => line(`${col(f.column)} ← ${f.from ? labelOf(f.from) : `"${f.value ?? ''}"`}`))]
     }
     case 'plugin': {

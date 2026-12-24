@@ -571,7 +571,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
 app.get('/api/me/passkey', async (req): Promise<PasskeyStatusResponse> => {
   let res: IdpResponse | null
   try { res = await idp(`/users/${enc(req.user.id)}/credentials`) } catch { res = null }
-  if (!res || res.status !== 200 || !Array.isArray(res.body)) throw new HttpError(503, 'Chưa kiểm tra được passkey')
+  if (!res || res.status !== 200 || !Array.isArray(res.body)) throw new HttpError(503, 'Chưa kiểm tra được vân tay hoặc khuôn mặt đã cài đặt, hãy thử lại')
   return { registered: res.body.some((c: { type?: unknown } | null) => c?.type === 'webauthn-passwordless') }
 })
 
@@ -680,7 +680,7 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
     const { task } = entry
     try {
       if (isSystemProcess(task.processDefinitionId)) {
-        skipped.push({ id: task.id, message: `Việc "${task.name}" là xác nhận liên thông, hãy mở để xử lý` })
+        skipped.push({ id: task.id, message: `Việc "${task.name}" là xác nhận dữ liệu của phòng, hãy mở để xử lý` })
         continue
       }
       const form = await readTaskForm(svc, task.id)
@@ -694,7 +694,7 @@ app.post('/api/tasks/batch', async (req): Promise<TaskBatchResponse> => {
       if (vars.find((v) => v.name === 'initiator')?.value === req.user.username) throw await ownCaseError(varsOf(vars), task)
       // One touch decides one request (device spec 4.3): a passkey step is never approved in bulk.
       if (await passkeyTask(svc, task)) {
-        skipped.push({ id: task.id, message: 'Bước này cần xác nhận bằng passkey, hãy duyệt từng hồ sơ.' })
+        skipped.push({ id: task.id, message: 'Bước này cần xác nhận bằng vân tay hoặc khuôn mặt, hãy duyệt từng hồ sơ.' })
         continue
       }
       // Neither the verdict nor the impact may show here, not even as the reason a request was left out.

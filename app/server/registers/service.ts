@@ -53,7 +53,7 @@ export async function registers(store: Store, actor: Actor, id?: string, body?: 
     let template
     if (Object.hasOwn(input,'template')) {
       try { template = registerTemplate(input.template) }
-      catch { return fail('Mẫu sổ không hợp lệ. Kiểm tra lại tệp Hub.') }
+      catch { return fail('Mẫu sổ không hợp lệ. Hãy tải lại tệp từ Kho mẫu.') }
     }
     const def = definition(template ? {fields:template.fields,name:input.name ?? template.title} : input)
     if (def.parent && !visible.some(x => x.id === def.parent && x.manage)) throw denied()

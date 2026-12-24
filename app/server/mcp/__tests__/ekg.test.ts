@@ -41,7 +41,7 @@ test('bai_hoc_quy_trinh lists lessons under the reviewer-text label and skips hi
 
 test('bai_hoc_quy_trinh with a key asks that process; with a definition id it gives the warnings', async () => {
   const c = ctx({ '/api/bai-hoc?quyTrinh=a%2Fb': { processes: [], quyTrinh: null, items: [] }, '/api/bai-hoc/canh-bao?processId=d%3A1': { items: [{ text: 'Thiếu hóa đơn', count: 4, categories: ['vp'] }] } })
-  assert.equal((await by.bai_hoc_quy_trinh.run({ quyTrinh: 'a/b' }, c)).text, 'Chưa có quy trình nào để xem bài học.')
+  assert.equal((await by.bai_hoc_quy_trinh.run({ quyTrinh: 'a/b' }, c)).text, 'Chưa có quy trình nào để xem lý do hay bị trả lại.')
   const w = await by.bai_hoc_quy_trinh.run({ quyTrinhId: 'd:1' }, c)
   assert.ok(w.text.includes('«Thiếu hóa đơn» · 4 lần') && !w.text.includes('vp'))
 })
@@ -92,7 +92,7 @@ test('hop_den lists decisions, shows a record with its check and never its seale
   assert.ok(!l.text.includes('0912345678'))
   const d = await run('hop_den', { seq: 41 }, { '/api/hop-den/41': { ...row(), step: 'Trưởng phòng duyệt', xacThuc: { acr: 'x', sid: 'SID-SECRET' }, thietBi: { cam: 'ANH-BASE64' },
     body: { request: { values: { stk: '0071000123456' } } }, qr: 'data:image/png;base64,AAAA', check: { bamKhop: true, soKhop: true, chuoiKhop: false, dauSo: { seq: 41, hash: 'abc' } } } })
-  for (const s of ['Bản ghi #41', 'passkey: có', 'bằng chứng thiết bị: có', 'KHÔNG đạt', 'chuỗi không đạt', 'băm đạt', 'Trưởng phòng duyệt']) assert.ok(d.text.includes(s), s)
+  for (const s of ['Bản ghi #41', 'Xác nhận bằng vân tay hoặc khuôn mặt: có', 'bằng chứng thiết bị: có', 'KHÔNG đạt', 'chuỗi không đạt', 'băm đạt', 'Trưởng phòng duyệt']) assert.ok(d.text.includes(s), s)
   for (const s of ['SID-SECRET', 'ANH-BASE64', '0071000123456', 'data:image', 'abc']) assert.ok(!d.text.includes(s), s)
 })
 
@@ -100,7 +100,7 @@ test('hop_den: queue, follow rate, 403, 404, 25 rows, a bad seq', async () => {
   const q = await run('hop_den', { cho: true }, { '/api/hop-den/cho': { pending: 1, reconciling: 1, total: 2, items: [
     { processKey: 'tam-ung', decision: 'duyet', by: 'tp.kt', stage: 'pending', ageMs: 7200000 }, { processKey: 'mua', decision: 'tu-choi', by: 'tp.kt', stage: 'reconciling', ageMs: 60000 }] } })
   for (const s of ['1 chờ gửi, 1 đang đối chiếu', 'tam-ung', 'đã 2 giờ', 'đã 1 phút']) assert.ok(q.text.includes(s), s)
-  assert.equal((await run('hop_den', { cho: true }, { '/api/hop-den/cho': { total: 0, items: [] } })).text, 'Không có bản ghi nào đang chờ niêm phong.')
+  assert.equal((await run('hop_den', { cho: true }, { '/api/hop-den/cho': { total: 0, items: [] } })).text, 'Không có quyết định nào đang chờ ghi vào nhật ký.')
   assert.ok((await run('hop_den', { theoGoiY: true }, { '/api/hop-den/theo-goi-y': { coGoiY: 10, theo: 7 } })).text.includes('10 quyết định') )
   assert.equal((await run('hop_den', { cho: true }, { '/api/hop-den/cho': 403 })).text, NO)
   assert.ok((await run('hop_den', { seq: 5 }, { '/api/hop-den/5': 404 })).text.includes('Không tìm thấy'))
@@ -141,7 +141,7 @@ test('do_thi search (leaders) masks keys, 403 and short queries are sentences, 2
   assert.ok((await run('do_thi', { q: 'ab' }, { '/api/ban-sao/tim?q=ab': 400 })).isError)
   assert.equal((await run('do_thi', {}, {})).isError, true)
   const soft = (await run('do_thi', { key: 'Unit:kt' }, { '/api/hoi-dap/quyen': { xem: false } })).text
-  assert.ok(soft.includes('Chưa xem được đồ thị lúc này') && soft !== NO)
+  assert.ok(soft.includes('Chưa xem được dữ liệu tổ chức lúc này') && soft !== NO)
   assert.equal((await run('do_thi', { key: 'Unit:zz' }, { ...quyen, '/api/hoi-dap/nut/Unit%3Azz': 404 })).text, 'Không tìm thấy, hoặc việc này đã được xử lý.')
   const links = many(25, (i) => ({ edge: 'e', key: 'Unit:u' + i, kind: 'Unit', kindLabel: 'Đơn vị', label: 'U' + i }))
   const r = await run('do_thi', { key: 'Unit:kt' }, { ...quyen, '/api/hoi-dap/nut/Unit%3Akt': { ...card, links } })

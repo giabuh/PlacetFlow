@@ -69,7 +69,7 @@ test('without reads nothing is written; a caller policy wins for the steps it na
   assert.deepEqual(rulesOf(graphToPackage(g, { sources: SOURCES }, own).bpmn), { ...own, approval1: { read: ['title'], write: ['decision', 'comment', 'exceptionNote'] } })
 })
 
-const REASON = 'Quy trình có quyền theo trường (taskFields), chỉ có thể xem trong khung vẽ này.'
+const REASON = 'Quy trình có quy định riêng về mục mà từng bước được xem và sửa, nên ở đây chỉ xem được.'
 test('reads survive writing and reading: staff, approval and approvalTask stay editable, byte for byte', () => {
   const g = base()
   staff(g).props.reads = ['cb_ho_ten', 'title']
@@ -166,8 +166,8 @@ test('a removed field is an error whose fix drops only the dead references, and 
   staff(g).props.reads = ['gone1']
   const found = findings(g)
   assert.deepEqual(found.map((f) => [f.severity, f.code, f.node, f.message]), [
-    ['error', 'read-missing', 'approval1', 'Bước "Phòng A duyệt" cho xem 2 mục không còn trong quy trình'],
-    ['error', 'read-missing', 'staff1', 'Bước "Nhập số" cho xem 1 mục không còn trong quy trình'],
+    ['error', 'read-missing', 'approval1', 'Bước "Phòng A duyệt" cho xem 2 mục không còn trong quy trình: hãy chọn lại các mục được xem'],
+    ['error', 'read-missing', 'staff1', 'Bước "Nhập số" cho xem 1 mục không còn trong quy trình: hãy chọn lại các mục được xem'],
   ])
   const fixed = applyOps(g as never, found.flatMap((f) => f.fix!.ops) as never) as unknown as CanvasGraph
   assert.deepEqual(approval(fixed).props.reads, ['title'])
@@ -186,7 +186,7 @@ test('a field entered later or on another branch is an error, dropped one at a t
   approval(g).props.reads = ['o_staffB', 'soPhong']
   const found = findings(g)
   assert.deepEqual(found.map((f) => [f.severity, f.code, f.node, f.var]), [['error', 'read-later', 'staff1', 'o_staffB'], ['error', 'read-later', 'staff1', 'o_staffC']])
-  assert.equal(found[0].message, 'Bước "Nhập số" cho xem "Ô khác", nhưng mục này chưa được nhập trước khi tới bước đó')
+  assert.equal(found[0].message, 'Bước "Nhập số" cho xem "Ô khác", nhưng mục này chưa được nhập trước khi tới bước đó: hãy bỏ mục này khỏi danh sách được xem')
   assert.deepEqual(staff(applyOps(g as never, found[0].fix!.ops as never) as unknown as CanvasGraph).props.reads, ['title', 'o_staffC'])
 })
 

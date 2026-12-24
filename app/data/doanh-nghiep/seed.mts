@@ -505,10 +505,10 @@ const ASSISTANT_LOG: Array<[string, string, string, string, string, string, stri
   ['qt.quytrinh', '15', 'web', 'Quy trình tạm ứng đang dùng ngưỡng duyệt nào?', 'Tạm ứng dùng bảng cấp duyệt theo số tiền; xem chi tiết trong bảng quyết định của quy trình.', 'luat', 'tra-loi', 2, 380],
   ['qt.quytrinh', '25', 'web', 'Có phiếu nào bị kẹt quá 5 ngày không?', 'Chưa đủ căn cứ để kết luận, vì dữ liệu thời hạn xử lý chưa đầy đủ.', 'ai', 'khong-du', 0, 1330],
   ['qt.hethong', '08', 'web', 'Nhật ký trợ lý có lưu bao lâu?', 'Nhật ký được xóa sau 180 ngày.', 'dung-san', 'tra-loi', 1, 200],
-  ['qt.hethong', '19', 'web', 'Các nguồn dữ liệu nào đã được liên kết vào đồ thị tri thức?', 'Bốn nguồn: nhà cung cấp, đối tượng thanh toán, loại chi và liên hệ cá nhân.', 'luat', 'tra-loi', 4, 520],
+  ['qt.hethong', '19', 'web', 'Các nguồn dữ liệu nào đã được đưa vào dữ liệu tổ chức?', 'Bốn nguồn: nhà cung cấp, đối tượng thanh toán, loại chi và liên hệ cá nhân.', 'luat', 'tra-loi', 4, 520],
   ['qt.hethong', '27', 'web', 'Dịch vụ trợ lý có đang bận không?', 'Dịch vụ đang rảnh và sẵn sàng trả lời.', 'dung-san', 'tra-loi', 0, 180],
   ['admin', '06', 'web', 'Ai là trưởng các phòng ban trong hệ thống?', 'Các vai trò trưởng phòng gồm Marketing, Kinh doanh, Kho vận, Kế toán, Nhân sự và Mua hàng.', 'luat', 'tra-loi', 2, 360],
-  ['admin', '17', 'web', 'Hướng dẫn thêm một tài khoản mới', 'Tạo tài khoản trong Keycloak rồi gán vai trò nhan-vien và vai trò trưởng phòng nếu có.', 'ai', 'tra-loi', 2, 1480],
+  ['admin', '17', 'web', 'Hướng dẫn thêm một tài khoản mới', 'Mở Người và đơn vị, bấm Thêm người, nhập họ tên và email, rồi chọn đơn vị và vai trò.', 'ai', 'tra-loi', 2, 1480],
   ['admin', '26', 'lenh', 'Liệt kê quy trình đang hoạt động', 'Có các quy trình mua sắm, tạm ứng, thanh toán và đăng ký nhà cung cấp.', 'luat', 'tra-loi', 4, 330],
 ]
 

@@ -117,7 +117,7 @@ async function onReminded(said: NhacFeedback) {
       <UiPanel v-else id="tien-do" flush>
         <div v-if="!found" role="status" class="flex flex-col gap-3 p-4.5"><span class="sr-only">Đang tải…</span><div v-for="n in 4" :key="n" class="h-5 rounded-input bg-paper"></div></div>
         <template v-else-if="found.rows.length">
-          <p v-if="found.limited" class="border-b border-ash px-4.5 py-2.5 text-small text-steel">Có {{ t('quyTrinh') }} đang chạy quá 1.000 {{ t('hoSo') }}, danh sách này chưa đủ.</p>
+          <p v-if="found.limited" class="border-b border-ash px-4.5 py-2.5 text-small text-steel">Một {{ t('quyTrinh') }} có quá 1.000 {{ t('hoSo') }} đang xử lý, danh sách này chưa đủ.</p>
           <ul class="divide-y divide-ash">
             <UiRow v-for="r in found.rows" :id="`tien-do-${r.id}`" :key="r.id" :title="r.title || r.process" :href="hrefOf(r)" :meta="facts(r)">
               <p class="mt-0.5 text-small text-steel wrap-anywhere">{{ standing(r, roles) }}</p>

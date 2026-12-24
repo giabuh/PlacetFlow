@@ -103,7 +103,7 @@ const unitCols = [
       </UiPanel>
 
       <UiPanel title="Đang chạy" :description="`${T('hoSo')} mở của ${t('quyTrinh')} này không tự chuyển sang bản mới: mỗi ${t('hoSo')} giữ phiên bản lúc gửi.`">
-        <p class="text-body">{{ result.dangChay.tong }} {{ t('hoSo') }} đang chạy, {{ result.dangChay.taiBuocDoi }} đang chờ ở bước đổi.</p>
+        <p class="text-body">{{ result.dangChay.tong }} {{ t('hoSo') }} đang xử lý, {{ result.dangChay.taiBuocDoi }} đang chờ ở bước đổi.</p>
         <ul v-if="result.dangChay.theoPhienBan.length" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-small text-fog">
           <li v-for="v in result.dangChay.theoPhienBan" :key="v.phienBan">Phiên bản {{ v.phienBan }}: {{ v.so }}</li>
         </ul>

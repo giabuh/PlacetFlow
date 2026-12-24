@@ -41,13 +41,13 @@ export const tableLabel = (t: { name?: string }): string => (t.name?.trim() ? t.
 const PORT_NAME: Record<string, string> = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung', issued: 'Đã cấp', failed: 'Cấp lỗi', timer: 'Hết giờ', otherwise: 'Còn lại' }
 // Findings name a port the way the card shows it, never by its internal id.
 export const portText = (graph: CanvasGraph, lc: CanvasLabelCtx, n: CanvasNode, port: string, text: string): string => (port === 'out'
-  ? `Bước "${nodeLabel(graph, lc, n.id)}" ${text.startsWith('chưa') ? 'chưa nối tới bước tiếp theo' : 'nối tới nhiều bước'}`
+  ? `Bước "${nodeLabel(graph, lc, n.id)}" ${text}`
   : `${wayName(graph, lc, n, port)} ${text}`)
 export const wayName = (graph: CanvasGraph, lc: CanvasLabelCtx, n: CanvasNode, port: string): string => {
   const step = `bước "${nodeLabel(graph, lc, n.id)}"`
   if (port === 'out') return step
   const row = n.kind === 'branch' ? n.props.rows.findIndex((r) => r.id === port) : -1
-  return `${row >= 0 ? branchWord(row) : PORT_NAME[port] ? `Cổng "${PORT_NAME[port]}"` : 'Một đường ra'} của ${step}`
+  return `${row >= 0 ? branchWord(row) : PORT_NAME[port] ? `Đường "${PORT_NAME[port]}"` : 'Một đường ra'} của ${step}`
 }
 export const condEq = (a: CanvasCondition, b: CanvasCondition): boolean => a.var === b.var && a.op === b.op && a.value === b.value && a.ref === b.ref
 const kindOfValue = (v: unknown): string => typeof v
@@ -119,12 +119,12 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
 
   if (starts.length !== 1) {
     const one = `${lc.words.T('quyTrinh')} cần đúng một bước "${startTitle}"`
-    if (starts.length === 0) err('start-count', one)
-    for (const n of starts.slice(1)) err('start-count', one, { node: n.id })
+    if (starts.length === 0) err('start-count', `${one}: hãy thêm bước này ở đầu`)
+    for (const n of starts.slice(1)) err('start-count', `${one}: hãy xoá bước thừa`, { node: n.id })
   }
-  for (const e of edges) if (byId.get(e.target)?.kind === 'start') err('start-incoming', `Bước "${startTitle}" không được có luồng vào`, { edge: e.id })
+  for (const e of edges) if (byId.get(e.target)?.kind === 'start') err('start-incoming', `Có đường nối quay về bước "${startTitle}", nơi ${word('hoSo')} mới bắt đầu: hãy xoá đường nối này`, { edge: e.id })
 
-  for (const [code, bad, text] of [['port-open', (c: number) => c === 0, 'chưa nối tới đâu'], ['port-multi', (c: number) => c > 1, 'nối tới nhiều nơi']] as [string, (c: number) => boolean, string][]) {
+  for (const [code, bad, text] of [['port-open', (c: number) => c === 0, `chưa nối tiếp nên ${word('hoSo')} sẽ dừng ở đây: hãy nối tới một bước`], ['port-multi', (c: number) => c > 1, 'nối tới nhiều bước: hãy chỉ giữ một đường']] as [string, (c: number) => boolean, string][]) {
     for (const n of nodes) for (const port of portsOf(n)) {
       if (bad(outEdges.get(n.id)!.filter((e) => e.port === port).length)) err(code, portText(g, lc, n, port, text), { node: n.id, port })
     }
@@ -148,14 +148,14 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
       err('outcome-against', againstText(a, (id) => nameOf(byId.get(id)!), word('hoSo')), { node: a.step, port: byId.get(a.step)!.kind === 'approval' ? a.answer : 'out', path: a.path })
     }
     const seen = reached()
-    for (const n of nodes) if (!seen.has(n.id)) err('unreachable', `Bước "${nameOf(n)}" không đi tới được từ bước "${startTitle}"`, { node: n.id })
+    for (const n of nodes) if (!seen.has(n.id)) err('unreachable', `Không ${word('hoSo')} nào tới được bước "${nameOf(n)}": hãy nối một bước phía trước tới đây, hoặc xoá bước này`, { node: n.id })
   }
   const toEnd = new Set(of('end').map((n) => n.id))
   for (let changed = true; changed;) {
     changed = false
     for (const n of nodes) if (!toEnd.has(n.id) && next(n.id).some((t) => toEnd.has(t))) { toEnd.add(n.id); changed = true }
   }
-  for (const n of nodes) if (n.kind !== 'end' && !toEnd.has(n.id)) err('dead-end', `Bước "${nameOf(n)}" không đi tới được bước "${kindTitle(lc, 'end')}" nào`, { node: n.id })
+  for (const n of nodes) if (n.kind !== 'end' && !toEnd.has(n.id)) err('dead-end', `${lc.words.T('hoSo')} tới bước "${nameOf(n)}" sẽ không bao giờ kết thúc: hãy nối tiếp tới một bước "${kindTitle(lc, 'end')}"`, { node: n.id })
 
   const auto = nodes.filter((n) => AUTOMATIC.has(n.kind) || ISSUE.has(n.kind)).map((n) => n.id)
   const autoSet = new Set(auto)
@@ -164,7 +164,7 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
     .filter((c) => c.length > 1 || succ.get(c[0])!.includes(c[0]))
     .map((c) => c.sort((a, b) => order.get(a)! - order.get(b)!))
     .sort((a, b) => order.get(a[0])! - order.get(b[0])!)
-  for (const c of cycles) err('auto-cycle', `Vòng lặp chỉ gồm các bước tự động: ${c.map((id) => nameOf(byId.get(id)!)).join(' → ')}`, { node: c[0], path: c })
+  for (const c of cycles) err('auto-cycle', `${lc.words.T('hoSo')} sẽ chạy vòng mãi qua các bước tự động ${c.map((id) => nameOf(byId.get(id)!)).join(' → ')}: hãy bỏ một đường nối, hoặc thêm một bước có người xử lý`, { node: c[0], path: c })
 
   const branches = of('branch')
   const startFields = start?.props.fields ?? []
@@ -196,13 +196,13 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
     const lits = new Set(rows.map((r) => r.when[0].value!))
     return !!domain?.length && domain.every((v) => lits.has(v))
   }
-  for (const n of branches) if (!n.props.rows.length) err('branch-empty', `Bước "${nameOf(n)}" chưa có trường hợp nào`, { node: n.id })
-  for (const n of branches) n.props.rows.forEach((r, j) => { for (const c of r.when) if (c.value === '') err('branch-value', `${branchWord(j)} của bước "${nameOf(n)}" chưa có giá trị để so với "${label(c.var)}"`, { node: n.id, row: r.id, var: c.var }) })
-  for (const n of branches) if (!n.props.otherwise && !covered(n)) err('branch-otherwise', `Bước "${nameOf(n)}" cần dòng "Còn lại"`, { node: n.id })
+  for (const n of branches) if (!n.props.rows.length) err('branch-empty', `Bước "${nameOf(n)}" chưa có trường hợp nào: hãy thêm một trường hợp hoặc xoá bước này`, { node: n.id })
+  for (const n of branches) n.props.rows.forEach((r, j) => { for (const c of r.when) if (c.value === '') err('branch-value', `${branchWord(j)} của bước "${nameOf(n)}" chưa có giá trị để so với "${label(c.var)}": hãy điền giá trị`, { node: n.id, row: r.id, var: c.var }) })
+  for (const n of branches) if (!n.props.otherwise && !covered(n)) err('branch-otherwise', `${lc.words.T('hoSo')} không khớp trường hợp nào ở bước "${nameOf(n)}" sẽ không có đường đi: hãy thêm dòng "Còn lại"`, { node: n.id })
 
   for (const n of branches) n.props.rows.forEach((r, j) => {
     const at = n.props.rows.slice(0, j).findIndex((p) => p.when.every((c) => r.when.some((d) => condEq(c, d))))
-    if (at >= 0) add('warning', 'row-shadowed', `${branchWord(j)} của bước "${nameOf(n)}" không bao giờ được chọn vì ${branchWord(at).toLowerCase()} phía trên khớp trước`, { node: n.id, row: r.id })
+    if (at >= 0) add('warning', 'row-shadowed', `${branchWord(j)} của bước "${nameOf(n)}" không bao giờ được chọn vì ${branchWord(at).toLowerCase()} phía trên khớp trước: hãy đổi thứ tự hoặc xoá trường hợp này`, { node: n.id, row: r.id })
   })
 
   const kind = (v: string) => varKind(g, ctx.sources!, v)
@@ -215,7 +215,7 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
     const ordered = c.op !== '==' && c.op !== '!='
     if ((k && other && k !== other) || (ordered && (k === 'boolean' || other === 'boolean'))) bad.add(c.var)
     }
-    for (const v of bad) err('kind-mismatch', `So sánh "${label(v)}" với giá trị sai kiểu`, { node: n.id, row: r.id, var: v })
+    for (const v of bad) err('kind-mismatch', `"${label(v)}" đang được so với một giá trị khác loại: hãy chọn lại giá trị`, { node: n.id, row: r.id, var: v })
   }
   // The choices a variable can hold, when closed: an enum field's, or a Lựa chọn output's fixed values.
   const choicesOf = (v: string): Set<string | number | boolean> | null => {
@@ -226,7 +226,7 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
   for (const n of branches) n.props.rows.forEach((r) => {
     for (const c of r.when) {
       const known = (c.op === '==' || c.op === '!=') && typeof c.value === 'string' && c.value !== '' ? choicesOf(c.var) : null
-      if (known && !known.has(c.value as string)) err('choice-gone', `Bước "${nameOf(n)}" đang chọn một giá trị đã bị xoá khỏi "${label(c.var)}".`, { node: n.id, row: r.id, var: c.var })
+      if (known && !known.has(c.value as string)) err('choice-gone', `Bước "${nameOf(n)}" đang chọn một giá trị đã bị xoá khỏi "${label(c.var)}": hãy chọn lại`, { node: n.id, row: r.id, var: c.var })
     }
   })
   const tableAt = (t: CanvasTable): { node?: string; table: string } => {
@@ -238,40 +238,40 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
     if (!known) return
     t.rows.forEach((r, k) => {
       const m = /^(?:==|!=)\s*"(.*)"$/.exec(r.cells[col] ?? '')
-      if (m && !known.has(m[1])) err('choice-gone', `Quy tắc ${k + 1} của bảng "${tableLabel(t)}" so với một lựa chọn đã bị xoá khỏi "${label(i.var)}".`, { ...tableAt(t), row: r.id, var: i.var })
+      if (m && !known.has(m[1])) err('choice-gone', `Quy tắc ${k + 1} của bảng "${tableLabel(t)}" so với một lựa chọn đã bị xoá khỏi "${label(i.var)}": hãy chọn lại`, { ...tableAt(t), row: r.id, var: i.var })
     })
   })
   for (const t of g.tables) for (const i of t.inputs) {
     const k = kind(i.var)
-    if (k && k !== i.type) err('kind-mismatch', `Cột "${label(i.var)}" của bảng "${tableLabel(t)}" khai báo kiểu ${kindWord(i.type)} nhưng dữ liệu có kiểu ${kindWord(k)}`, { ...tableAt(t), var: i.var })
+    if (k && k !== i.type) err('kind-mismatch', `Cột "${label(i.var)}" của bảng "${tableLabel(t)}" đang so theo kiểu ${kindWord(i.type)} nhưng dữ liệu là kiểu ${kindWord(k)}: hãy xoá cột này rồi thêm lại`, { ...tableAt(t), var: i.var })
   }
 
   const plan = hiddenPlan(g)
   const hidden = branches.filter((n) => plan.branches[n.id])
   for (const n of hidden) n.props.rows.forEach((r, j) => {
     const vars = [...new Set(r.when.flatMap((c) => ('ref' in c ? [c.var, c.ref!] : [c.var])))]
-    for (const v of vars) if (!isDmnReadable(g, v)) err('branch-not-compilable', `${branchWord(j)} của bước "${nameOf(n)}" có nhiều điều kiện nên cần so sánh "${label(v)}", nhưng dữ liệu này không dùng được ở đây`, { node: n.id, row: r.id, var: v })
+    for (const v of vars) if (!isDmnReadable(g, v)) err('branch-not-compilable', `${branchWord(j)} của bước "${nameOf(n)}" có nhiều điều kiện nên cần so sánh "${label(v)}", nhưng dữ liệu này không dùng được ở đây: hãy tách thành nhiều bước chia trường hợp`, { node: n.id, row: r.id, var: v })
   })
   for (const n of hidden) n.props.rows.forEach((r, j) => {
     const vars = r.when.map((c) => c.var)
-    for (const v of new Set(vars.filter((x, i) => vars.indexOf(x) !== i))) err('row-repeat-var', `${branchWord(j)} của bước "${nameOf(n)}" so sánh "${label(v)}" hai lần`, { node: n.id, row: r.id, var: v })
+    for (const v of new Set(vars.filter((x, i) => vars.indexOf(x) !== i))) err('row-repeat-var', `${branchWord(j)} của bước "${nameOf(n)}" so sánh "${label(v)}" hai lần: hãy chỉ giữ một điều kiện cho mục này`, { node: n.id, row: r.id, var: v })
   })
 
   const names = new Set<string>()
   for (const n of nodes.filter((x) => HUMAN.has(x.kind))) {
     const name = n.name.trim()
-    if (names.has(name)) err('human-name-dup', `Tên bước "${nameOf(n)}" bị trùng`, { node: n.id })
+    if (names.has(name)) err('human-name-dup', `Có hai bước cùng tên "${nameOf(n)}": hãy đặt tên khác để phân biệt`, { node: n.id })
     names.add(name)
   }
   for (const [code, kinds, text] of [['issue-count', ISSUE, kindTitle(lc, 'issue')], ['screening-count', new Set(['screening']), kindTitle(lc, 'screening')]] as [string, Set<string>, string][]) {
-    for (const n of nodes.filter((x) => kinds.has(x.kind)).slice(1)) err(code, `Chỉ được có một bước "${text}"`, { node: n.id })
+    for (const n of nodes.filter((x) => kinds.has(x.kind)).slice(1)) err(code, `Chỉ được có một bước "${text}": hãy xoá bước thừa`, { node: n.id })
   }
-  for (const n of nodes) if (n.timer && !TIMER_KINDS.has(n.kind)) err('timer-kind', `Bước "${nameOf(n)}" không đặt hẹn giờ được`, { node: n.id })
-  for (const n of nodes) if (n.timer && !DURATION.test(n.timer.duration)) err('timer-duration', `Thời hạn hẹn giờ của bước "${nameOf(n)}" không hợp lệ`, { node: n.id })
+  for (const n of nodes) if (n.timer && !TIMER_KINDS.has(n.kind)) err('timer-kind', `Bước "${nameOf(n)}" không đặt hạn xử lý được: hãy tắt hạn ở bước này`, { node: n.id })
+  for (const n of nodes) if (n.timer && !DURATION.test(n.timer.duration)) err('timer-duration', `Hạn xử lý của bước "${nameOf(n)}" chưa đúng: hãy đặt lại số phút, giờ hoặc ngày`, { node: n.id })
 
   const startIds = new Map(startFields.map((f) => [f.id, f]))
-  for (const n of of('staff')) for (const f of n.props.fields) if (startIds.has(f.id)) err('staff-field-start', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" trùng với một mục của biểu mẫu nộp ${word('hoSo')}`, { node: n.id, field: f.id })
-  for (const n of of('revise')) for (const f of n.props.fields) if (startIds.get(f.id)?.type !== f.type) err('revise-field', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" phải là một mục của biểu mẫu nộp ${word('hoSo')}, cùng kiểu`, { node: n.id, field: f.id })
+  for (const n of of('staff')) for (const f of n.props.fields) if (startIds.has(f.id)) err('staff-field-start', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" trùng với một mục của biểu mẫu nộp ${word('hoSo')}: hãy xoá rồi thêm lại mục này`, { node: n.id, field: f.id })
+  for (const n of of('revise')) for (const f of n.props.fields) if (startIds.get(f.id)?.type !== f.type) err('revise-field', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" không còn khớp với biểu mẫu nộp ${word('hoSo')}: hãy bỏ mục này khỏi bước`, { node: n.id, field: f.id })
   for (const f of startFields) {
     const at = { node: start.id, field: f.id }
     if (f.id === 'title' && (f.type !== 'string' || f.required !== true)) err('title-field', 'Mục tiêu đề phải là chữ và bắt buộc', at)
@@ -281,16 +281,16 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
   // A device field or a date keeps one kind per id across the start, revise and staff forms, and never takes the attachment's id.
   const kindsOf = new Map<string, Set<string>>()
   for (const n of nodes.filter((x): x is StartNode | StaffNode | ReviseNode => x.kind === 'start' || x.kind === 'staff' || x.kind === 'revise')) for (const f of n.props.fields) {
-    if (DEVICE_KINDS.includes(f.type as DeviceKind) && f.id === 'attachment') err('device-field-id', `Mục "${fieldName(f)}" không được dùng mã attachment, mã này dành cho mục tệp đính kèm`, { node: n.id, field: f.id })
+    if (DEVICE_KINDS.includes(f.type as DeviceKind) && f.id === 'attachment') err('device-field-id', `Mục "${fieldName(f)}" trùng mã với mục tệp đính kèm: hãy xoá rồi thêm lại mục này`, { node: n.id, field: f.id })
     const seen = kindsOf.get(f.id) ?? new Set<string>()
     kindsOf.set(f.id, seen.add(f.type))
-    if (seen.size > 1 && [...seen].some((t) => t === 'date' || DEVICE_KINDS.includes(t as DeviceKind))) err('device-field-kind', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" dùng mã đã có kiểu khác ở một biểu mẫu khác: một mã chỉ có một kiểu`, { node: n.id, field: f.id })
+    if (seen.size > 1 && [...seen].some((t) => t === 'date' || DEVICE_KINDS.includes(t as DeviceKind))) err('device-field-kind', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" trùng mã với một mục khác kiểu ở biểu mẫu khác: hãy xoá rồi thêm lại mục này`, { node: n.id, field: f.id })
   }
   const lookupNames = g.lookups.map((l) => l.name)
   const staffRevise = new Set(['decision', 'comment', 'exceptionNote'])
   for (const n of nodes.filter((x): x is StartNode | StaffNode | ReviseNode => x.kind === 'start' || x.kind === 'staff' || x.kind === 'revise')) for (const f of n.props.fields) {
     const bad = RESERVED.test(f.id) || NOT_FIELD_IDS.has(f.id) || lookupNames.some((l) => f.id.startsWith(`${l}_`)) || (n.kind !== 'start' && staffRevise.has(f.id))
-    if (bad) err('reserved-field', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" dùng tên dành riêng của hệ thống`, { node: n.id, field: f.id })
+    if (bad) err('reserved-field', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" dùng tên dành riêng của hệ thống: hãy xoá rồi thêm lại mục này`, { node: n.id, field: f.id })
   }
 
   // The four switches (spec 2026-12-05 dich-vu-cong-khai, section 11): one rule set shared with the package validator.
@@ -309,7 +309,7 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
     otherFieldIds: nodes.filter((x): x is StaffNode | ReviseNode => x.kind === 'staff' || x.kind === 'revise').flatMap((x) => x.props.fields.map((f) => f.id)),
   })) (p.severity === 'error' ? err : warn)(p.code, p.message, { ...(p.field && { field: p.field }), ...(p.field && { node: nodes.find((x) => x.kind === 'start')?.id }) })
 
-  if (g.tables.filter((t) => t.role !== 'branch').length + Object.keys(plan.branches).length > 9) err('table-count', 'Tối đa 9 bảng quy tắc, kể cả bảng quy tắc tự tạo cho các bước chia trường hợp nhiều điều kiện')
+  if (g.tables.filter((t) => t.role !== 'branch').length + Object.keys(plan.branches).length > 9) err('table-count', 'Tối đa 9 bảng quy tắc, kể cả bảng quy tắc tự tạo cho các bước chia trường hợp nhiều điều kiện: hãy gộp bớt bảng')
 
   const fieldIds = new Set(nodes.flatMap((n) => (n.props as { fields?: CanvasField[] }).fields ?? []).map((f) => f.id))
   for (const n of nodes.filter((x) => HUMAN.has(x.kind))) {
@@ -324,7 +324,7 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
       const viaRow = row && row.when.length === 1 && condEq(row.when[0], { var: 'decision', op: '==', value: 'bo-sung', ref: undefined })
       return !(src.kind === 'approval' && x.port === 'bo-sung') && !viaRow
     })
-    if (e) add('warning', 'revise-entry', `Bước "${nameOf(t)}" nên được nối từ cổng "Yêu cầu bổ sung" của bước duyệt, nhưng đang nối từ cổng khác`, { node: t.id, edge: e.id })
+    if (e) add('warning', 'revise-entry', `Bước "${nameOf(t)}" nên được nối từ đường "Yêu cầu bổ sung" của bước duyệt, nhưng đang nối từ đường khác: hãy nối lại`, { node: t.id, edge: e.id })
   }
 
   if (start) {
@@ -336,7 +336,7 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
       const place = `Bước "${nameOf(n)}" phải nằm sau bước duyệt và chỉ dẫn tới kết quả được duyệt`
       const ways = wrong.get(n.id) ?? []
       for (const { passed, path } of ways) err(code, passed ? unapprovedText(passed, n.id, (id) => nameOf(byId.get(id)!))
-        : n.kind === 'write' ? place : `Có đường tới bước "${kindTitle(lc, 'issue')}" mà không qua bước duyệt nào`, { node: n.id, path })
+        : n.kind === 'write' ? place : `Có đường tới bước "${kindTitle(lc, 'issue')}" mà không qua bước duyệt nào: hãy thêm một bước duyệt ở trước`, { node: n.id, path })
       // A write block also leads only to "Được duyệt" (spec luồng ghi §4).
       if (n.kind === 'write' && !ways.length && endsFrom(n.id).some((e) => e.props.outcome !== 'approved')) err(code, place, { node: n.id })
       // The start's own fields have their own finding (staff-field-start).
@@ -351,13 +351,13 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
 
   for (const n of nodes) {
     if (!['approval', 'approvalTask', 'staff'].includes(n.kind)) continue
-    if ((n as ApprovalNode | ApprovalTaskNode | StaffNode).props.groupFrom === null && !(n as ApprovalNode | ApprovalTaskNode | StaffNode).props.groups?.length) err('approval-group-missing', `Bước "${nameOf(n)}" chưa chọn nhóm`, { node: n.id })
+    if ((n as ApprovalNode | ApprovalTaskNode | StaffNode).props.groupFrom === null && !(n as ApprovalNode | ApprovalTaskNode | StaffNode).props.groups?.length) err('approval-group-missing', `Bước "${nameOf(n)}" chưa chọn ai xử lý nên ${word('hoSo')} tới đây sẽ không ai nhận: hãy chọn một nhóm`, { node: n.id })
     if ((n as ApprovalNode | ApprovalTaskNode | StaffNode).props.groupFrom !== null && (n as ApprovalNode | ApprovalTaskNode | StaffNode).props.groups?.length) err('approval-group-both', `Bước "${nameOf(n)}" chọn cả nhóm cố định lẫn nhóm theo dữ liệu: hãy chọn một`, { node: n.id })
   }
   const tables = new Map(g.tables.map((t) => [t.key, t]))
   for (const n of of('rule')) {
     const t = tables.get(n.props.table)
-    if (!t || t.role === 'branch') err('rule-table', `Bước "${nameOf(n)}" trỏ tới bảng quy tắc không có`, { node: n.id, ...(n.props.table ? { table: n.props.table } : {}) })
+    if (!t || t.role === 'branch') err('rule-table', `Bảng quy tắc của bước "${nameOf(n)}" không còn: hãy chọn bảng khác hoặc xoá bước này`, { node: n.id, ...(n.props.table ? { table: n.props.table } : {}) })
   }
   // A plugin block against the enabled manifests (ctx.plugins: topic → manifest). Draft saves; the codes below block deploy.
   const installed = [...(ctx?.plugins ?? new Map<string, PluginManifest>()).values()]
@@ -376,21 +376,21 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
       continue
     }
     if (pkg?.schema === 2 && (n.parts.ports?.length !== m.ports.length || !m.ports.every((port) => n.parts.ports?.includes(port.id)))) {
-      err('plugin-ports', `Kết quả của bước "${nameOf(n)}" không khớp với thao tác đã chọn`, at)
+      err('plugin-ports', `Kết quả của bước "${nameOf(n)}" không khớp với thao tác đã chọn: hãy chọn lại thao tác`, at)
     }
     for (const r of m.reads) {
       const f = formFields.find((x) => x.id === inputs[r.id])
       if (!Object.hasOwn(inputs, r.id)) err('plugin-input', `Bước "${nameOf(n)}" chưa chọn dữ liệu gửi đi cho "${r.label}"`, { ...at, input: r.id })
-      else if (f && DEVICE_KINDS.includes(f.type as DeviceKind)) err('plugin-input-device', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" không được lấy từ mục ảnh, chữ ký, vị trí hay mã quét "${fieldName(f)}"`, { ...at, input: r.id })
-      else if (!f) err('plugin-input', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" đang lấy từ một mục không còn trong biểu mẫu`, { ...at, input: r.id })
-      else if (asLong(f) !== (r.type === 'long') || f.type === 'file') err('plugin-input', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" cần kiểu ${r.type === 'long' ? 'số' : 'chữ'} nhưng mục "${fieldName(f)}" khác kiểu`, { ...at, input: r.id })
+      else if (f && DEVICE_KINDS.includes(f.type as DeviceKind)) err('plugin-input-device', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" không được lấy từ mục ảnh, chữ ký, vị trí hay mã quét "${fieldName(f)}": hãy chọn mục khác`, { ...at, input: r.id })
+      else if (!f) err('plugin-input', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" đang lấy từ một mục không còn trong biểu mẫu: hãy chọn lại`, { ...at, input: r.id })
+      else if (asLong(f) !== (r.type === 'long') || f.type === 'file') err('plugin-input', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" cần kiểu ${r.type === 'long' ? 'số' : 'chữ'} nhưng mục "${fieldName(f)}" khác kiểu: hãy chọn mục khác`, { ...at, input: r.id })
     }
     for (const k of Object.keys(inputs)) if (!m.reads.some((r) => r.id === k)) err('plugin-input', `Bước "${nameOf(n)}" gửi một dữ liệu "${k}" mà tiện ích không đọc`, { ...at, input: k })
     for (const c of m.config) {
       const v = Object.hasOwn(config, c.id) ? config[c.id] : undefined
       const none = v === undefined || v === ''
       const ok = c.type === 'long' ? Number.isSafeInteger(v) : c.type === 'enum' ? c.options!.some((o) => o.value === v) : typeof v === 'string'
-      if (none ? c.required === true : !ok) err('plugin-config', `Thiết lập "${c.label}" của bước "${nameOf(n)}" ${none ? 'còn trống' : 'không hợp lệ'}`, { ...at, config: c.id })
+      if (none ? c.required === true : !ok) err('plugin-config', `Thiết lập "${c.label}" của bước "${nameOf(n)}" ${none ? 'còn trống: hãy điền' : 'chưa đúng: hãy chọn lại'}`, { ...at, config: c.id })
     }
     for (const k of Object.keys(config)) if (!m.config.some((c) => c.id === k)) err('plugin-config', `Bước "${nameOf(n)}" có thiết lập "${k}" mà tiện ích không có`, { ...at, config: k })
   }

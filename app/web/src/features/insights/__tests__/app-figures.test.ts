@@ -38,7 +38,7 @@ test('the overview opens the running cases of an application in its list, and sh
   assert.equal(page.find((p) => p.href === '#/ung-dung/cap-phat?buoc=dang-mo'), null)
   assert.equal(page.need('quy-trinh-cap-phat').props.href, '#/ung-dung/cap-phat')
   const press = async (label: string) => { (page.find((p) => p['aria-label'] === label)!.props.onClick as () => void)(); await page.settle() }
-  await press('Đang chạy, Cấp phát: 4, mở danh sách')
+  await press('Đang xử lý, Cấp phát: 4, mở danh sách')
   assert.ok(asked.some((p) => p.includes('so=process.running') && p.includes('quyTrinh=cap-phat')))
   // Results are counted in the period, the list holds them all: the sheet lists the period and links to the longer list.
   assert.equal(page.el('nguon-danh-sach'), null)

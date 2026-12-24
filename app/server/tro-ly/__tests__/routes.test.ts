@@ -149,10 +149,10 @@ test('POST /api/tro-ly/suy-luan streams each step, then the answer and the reque
 })
 
 test('the live reading: a short question is a 400 before the stream; a failure is a loi event; no spending, no draft', async (t) => {
-  const { call } = await harness(t, { ask: async () => { throw new HttpError(502, 'Chưa tra cứu được đồ thị, hãy thử lại sau') } })
+  const { call } = await harness(t, { ask: async () => { throw new HttpError(502, 'Chưa tra cứu được dữ liệu, hãy thử lại sau') } })
   assert.equal((await call('POST', '/api/tro-ly/suy-luan', { cau: 'a' })).statusCode, 400)
   assert.deepEqual(events((await call('POST', '/api/tro-ly/suy-luan', { cau: 'ngân sách còn bao nhiêu' })).body),
-    [['loi', { message: 'Chưa tra cứu được đồ thị, hãy thử lại sau' }]])
+    [['loi', { message: 'Chưa tra cứu được dữ liệu, hãy thử lại sau' }]])
   const plain = await harness(t)
   const ev = events((await plain.call('POST', '/api/tro-ly/suy-luan', { cau: 'ngân sách còn bao nhiêu' })).body)
   assert.deepEqual(ev.map(([e]) => e), ['ket-qua'])

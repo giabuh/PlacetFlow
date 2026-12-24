@@ -73,11 +73,11 @@ defineExpose({ openSetup })
       <UiSegment id="i-wr-op" class="self-start" :model-value="p.op" label="Thao tác" :items="OPS.map((o) => ({ id: o.value, label: o.label }))" @update:model-value="set('props.op', $event)" />
     </fieldset>
     <template v-if="p.view">
-      <section class="flex flex-col gap-3 rounded-card border border-ash p-3" aria-label="Khóa tìm dòng">
-        <UiField id="i-wr-key-col" label="Cột khóa">
+      <section class="flex flex-col gap-3 rounded-card border border-ash p-3" aria-label="Nhận ra dòng">
+        <UiField id="i-wr-key-col" label="Cột để nhận ra dòng">
           <UiSelect ref="keyColSel" id="i-wr-key-col" :model-value="p.key.column" placeholder="Chọn cột…" :options="columns" @update:model-value="setKey({ column: $event })" />
         </UiField>
-        <UiField id="i-wr-key-from" label="Giá trị khóa lấy từ ô">
+        <UiField id="i-wr-key-from" label="Giá trị của cột đó lấy từ ô">
           <UiSelect ref="keyFromSel" id="i-wr-key-from" :model-value="p.key.from" placeholder="Chọn ô…" :options="fields" @update:model-value="setKey({ from: $event })" />
         </UiField>
       </section>

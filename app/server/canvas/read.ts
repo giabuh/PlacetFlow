@@ -69,7 +69,7 @@ const quoted = (kind: string, name: string): string => (name ? `${kind} "${name}
 const cap = (t: string): string => t[0].toUpperCase() + t.slice(1)
 const flowRef = (f: { name: string }): string => quoted('luồng nối', f.name)
 const stepRef = (el: Element): string => quoted('bước', attr(el, 'name'))
-const gatewayRef = (el: Element): string => quoted('rẽ nhánh', attr(el, 'name'))
+const gatewayRef = (el: Element): string => quoted('bước chia trường hợp', attr(el, 'name'))
 const dtext = (el: Element | undefined): string => kids(el, NS.dmn, 'text')[0]?.textContent!.trim() ?? ''
 
 function parse(name: string, xml: string): Document {
@@ -113,8 +113,8 @@ function deviceReasons(objects: Record<string, string>, doc: Document, nodes: Ca
   }
   if (objects.passkeySteps !== undefined) {
     const a = parse('passkeySteps')
-    if (!Array.isArray(a)) out.push('Khai báo bước cần passkey (passkeySteps) không đọc được')
-    else for (const id of a) if (!nodes.some((n) => n.id === id && (n.kind === 'approval' || n.kind === 'approvalTask'))) out.push(`Bước cần passkey "${String(id)}" không phải một bước duyệt`)
+    if (!Array.isArray(a)) out.push('Khai báo bước cần vân tay hoặc khuôn mặt (passkeySteps) không đọc được')
+    else for (const id of a) if (!nodes.some((n) => n.id === id && (n.kind === 'approval' || n.kind === 'approvalTask'))) out.push(`Bước cần vân tay hoặc khuôn mặt "${String(id)}" không phải một bước duyệt`)
   }
   return out
 }
@@ -279,8 +279,8 @@ function readFlow(
   for (const f of flows) {
     const src = byId.get(f.from)
     if (!src || !byId.has(f.to) || is(byId.get(f.to), 'boundaryEvent')) reasons.add(`${cap(flowRef(f))} tới phần tử không có`)
-    else if (f.cond !== null && !is(src, 'exclusiveGateway')) reasons.add(`${cap(flowRef(f))} có điều kiện nhưng không đi ra từ một rẽ nhánh`)
-    else if (f.cond !== null && !condOf(f.cond)) reasons.add(`${cap(flowRef(f))} có điều kiện khung vẽ chưa đọc được`)
+    else if (f.cond !== null && !is(src, 'exclusiveGateway')) reasons.add(`${cap(flowRef(f))} có điều kiện nhưng không đi ra từ một bước chia trường hợp`)
+    else if (f.cond !== null && !condOf(f.cond)) reasons.add(`${cap(flowRef(f))} có điều kiện chưa đọc được ở đây`)
   }
   for (const [id, el] of byId) {
     const plain = out(id).filter((f) => f.cond === null)
@@ -295,7 +295,7 @@ function readFlow(
     } else if (!is(el, 'boundaryEvent') && plain.length > 1) reasons.add(`${cap(stepRef(el))} có nhiều luồng ra không điều kiện`)
     // The writer never writes readable/writable: a field the form hides or locks would come back open.
     if ((byTag(el, NS.flowable, 'formProperty') as Element[]).some((p) => ['readable', 'writable'].some((a) => p.hasAttribute(a) && attr(p, a) !== 'true'))) {
-      reasons.add(`${cap(stepRef(el))} có biểu mẫu khung vẽ chưa biểu diễn được`)
+      reasons.add(`${cap(stepRef(el))} có biểu mẫu chưa hiện được ở đây`)
     }
   }
 
@@ -332,11 +332,11 @@ function readFlow(
       if (fattr(el, 'assignee') && fattr(el, 'candidateGroups')) reasons.add(`${cap(stepRef(el))} chưa có loại khối tương ứng`)
       else if (fattr(el, 'assignee')) {
         if (fields.every((f) => start.some((s) => s.id === f.id && s.type === f.type))) add(el, 'revise', { fields: canvasFields(fields, kinds) })
-        else reasons.add(`${cap(stepRef(el))} có biểu mẫu khung vẽ chưa biểu diễn được`)
+        else reasons.add(`${cap(stepRef(el))} có biểu mẫu chưa hiện được ở đây`)
       } else if (!fattr(el, 'candidateGroups')) reasons.add(`${cap(stepRef(el))} chưa có loại khối tương ứng`)
       else if (fields.some((f) => f.id === 'decision')) {
         const form = approvalForm(fields)
-        if (!form) { reasons.add(`${cap(stepRef(el))} có biểu mẫu khung vẽ chưa biểu diễn được`); continue }
+        if (!form) { reasons.add(`${cap(stepRef(el))} có biểu mẫu chưa hiện được ở đây`); continue }
         if (form.relabelled) relabelled.push(el)
         const props = { ...groupsOf(el), decisions: form.decisions, exceptionNote: form.exceptionNote, confirm: passkeys.has(id) ? 'passkey' : null }
         const [done] = out(id)
@@ -353,7 +353,7 @@ function readFlow(
         for (const [fid, c] of want) ports.set(fid, c!.value as string)
       } else {
         const staff = canvasFields(fields, kinds)
-        if (staff.some((f) => f.type === 'file')) reasons.add(`${cap(stepRef(el))} có biểu mẫu khung vẽ chưa biểu diễn được`)
+        if (staff.some((f) => f.type === 'file')) reasons.add(`${cap(stepRef(el))} có biểu mẫu chưa hiện được ở đây`)
         else add(el, 'staff', { ...groupsOf(el), fields: staff, ...(dispatched && { dispatch: true as const }) })
       }
     } else if (is(el, 'serviceTask')) {
@@ -515,7 +515,7 @@ export function packageToGraph(
   if (deviceBad.length) flow = { reasons: deviceBad, nodes: [], edges: [], notes: [], owner: new Map() }
   // Never silently strip a restriction the graph cannot hold on republish.
   if (!flow.reasons.length && !applyReads(doc, flow.nodes)) {
-    flow = { reasons: ['Quy trình có quyền theo trường (taskFields), chỉ có thể xem trong khung vẽ này.'], nodes: [], edges: [], notes: [], owner: new Map() }
+    flow = { reasons: ['Quy trình có quy định riêng về mục mà từng bước được xem và sửa, nên ở đây chỉ xem được.'], nodes: [], edges: [], notes: [], owner: new Map() }
   }
   // A plugin block with no readable declaration cannot be drawn: written back it would run another plugin or none.
   const lost = flow.nodes.filter((n) => n.kind === 'plugin' && !plugins.some((x) => x.task === n.id)).map((n) => n.id)

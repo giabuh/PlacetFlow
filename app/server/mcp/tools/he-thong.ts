@@ -73,12 +73,12 @@ const nguoiVaDonVi: McpTool<{ loai?: string; q?: string; trang?: number }> = {
 const used = (u: PluginUsedBy): string => (typeof u === 'string' ? u : u?.name ?? u?.key ?? u?.process ?? '?')
 const RUN: Record<string, string> = { done: 'xong', failed: 'lỗi', rejected: 'bị từ chối' }
 const danhMucPlugin: McpTool<{ id?: string }> = {
-  name: 'danh_muc_plugin', title: 'Danh mục plugin', kind: 'read', for: [AUD.QTHT], routes: [['GET', '/api/admin/plugins'], ['GET', '/api/admin/plugins/catalog']],
-  input: { type: 'object', properties: { id: { type: 'string', maxLength: 29, description: 'Mã plugin để xem chi tiết một plugin đã cài' } }, additionalProperties: false },
-  description: 'Plugin đã cài (trạng thái, nguồn, quyền khai báo, quy trình đang dùng, lần chạy gần đây, phiên bản bị thu hồi) và plugin trong danh mục. Không hiện khóa bí mật hay giá trị cấu hình.',
+  name: 'danh_muc_plugin', title: 'Danh mục tiện ích', kind: 'read', for: [AUD.QTHT], routes: [['GET', '/api/admin/plugins'], ['GET', '/api/admin/plugins/catalog']],
+  input: { type: 'object', properties: { id: { type: 'string', maxLength: 29, description: 'Mã tiện ích để xem chi tiết một tiện ích đã cài' } }, additionalProperties: false },
+  description: 'Tiện ích đã cài (trạng thái, nguồn, quyền khai báo, quy trình đang dùng, lần chạy gần đây, phiên bản bị thu hồi) và tiện ích trong danh mục. Không hiện khóa bí mật hay giá trị cấu hình.',
   async run({ id } = {}, c) {
     const [inst, cat] = await Promise.all([c.get<AdminPluginRow[]>('/api/admin/plugins'), c.get<PluginCatalogReply>('/api/admin/plugins/catalog')])
-    if (inst.status !== 200 || !Array.isArray(inst.body)) return fail(inst, 'danh sách plugin')
+    if (inst.status !== 200 || !Array.isArray(inst.body)) return fail(inst, 'danh sách tiện ích')
     const list = id ? inst.body.filter((p) => p.id === id) : inst.body
     if (id && !list.length) return { text: 'Không tìm thấy tiện ích này.' }
     // Only counts and the last outcome of a run: a run row can carry request ids and inputs.
@@ -92,10 +92,10 @@ const danhMucPlugin: McpTool<{ id?: string }> = {
         + `\n  lần chạy gần đây: ${runs.length}${runs[0] ? `, lần cuối: ${RUN[runs[0].outcome] ?? '?'}` : ''}`
         + (revoked === null ? '\n  chưa kiểm tra được phiên bản bị thu hồi' : revoked?.count ? `\n  CẢNH BÁO: ${revoked.count}${revoked.truncated ? '+' : ''} lần chạy dùng phiên bản bị thu hồi (${(revoked.requestIds ?? []).length} hồ sơ)` : '')
     }
-    const out = [list.length ? 'Plugin đã cài:\n' + rows(list, plugin) : 'Chưa cài plugin nào.']
+    const out = [list.length ? 'Tiện ích đã cài:\n' + rows(list, plugin) : 'Chưa cài tiện ích nào.']
     const entries = cat.status === 200 ? (cat.body?.entries ?? []).filter((e) => !id || e.id === id) : null
     if (entries?.length) out.push('Trong danh mục:\n' + rows(entries, (e) => `- ${idOf(e.id)} ${sv(e.version)} · ${label(e.title ?? e.id)} · ${sv(e.state)}${e.reason ? ` (${ty(e.reason)})` : ''}`))
-    else if (!entries) out.push('Không đọc được danh mục plugin.')
+    else if (!entries) out.push('Không đọc được danh mục tiện ích.')
     return { text: out.join('\n\n'), log: { cau: `danh_muc_plugin ${idOf(id)}`, ket: String(list.length) } }
   },
 }

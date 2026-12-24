@@ -51,7 +51,7 @@ const snapshot = computed(() => {
 function copyNode() {
   if (!snapshot.value.child) return
   setClipboard(childBlocks(snapshot.value.child))
-  status.value = 'Đã sao chép các bước. Dán vào khung vẽ rồi chọn nhóm phụ trách từng bước.'
+  status.value = 'Đã sao chép các bước. Dán vào Sơ đồ rồi chọn nhóm phụ trách từng bước.'
 }
 function download() {
   if (!snapshot.value.child) return

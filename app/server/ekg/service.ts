@@ -187,7 +187,7 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     } catch (e) {
       log.warn({ err: e, task: task.id }, 'decision seal: impact unreadable')
       const shown = seen ? showed.get(showedKey(user, task, seen)) : undefined
-      return { v: 1, request: { pid: task.processInstanceId }, decider, step: task.name, graph: shown?.graph ?? null, impact: shown?.impact ?? null, ...(shown ? { hienThi: 'da-hien' } : seen !== undefined && notShown(user, task, seen)), loi: 'Không đọc được đồ thị lúc quyết định', ...clauses, ...extra }
+      return { v: 1, request: { pid: task.processInstanceId }, decider, step: task.name, graph: shown?.graph ?? null, impact: shown?.impact ?? null, ...(shown ? { hienThi: 'da-hien' } : seen !== undefined && notShown(user, task, seen)), loi: 'Không đọc được số liệu tác động lúc quyết định', ...clauses, ...extra }
     }
   }
 

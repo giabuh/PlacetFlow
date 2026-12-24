@@ -15,7 +15,6 @@ import type {
   BanSaoEdge,
   BanSaoHomNayResponse,
   BanSaoHomNaySuKien,
-  BanSaoKhungResponse,
   BanSaoNode,
   BanSaoNutResponse,
   BanSaoTimResponse,
@@ -24,8 +23,8 @@ import type {
 } from './types.ts'
 
 const BAD = 'Thiếu hoặc sai thông tin'
-const NOT_FOUND = 'Không tìm thấy mục này trong bản sao số'
-const DOWN = 'Chưa đọc được bản sao số, hãy thử lại sau'
+const NOT_FOUND = 'Không tìm thấy mục này trong dữ liệu tổ chức'
+const DOWN = 'Chưa đọc được dữ liệu tổ chức, hãy thử lại sau'
 const FULL = 'Màn hình trực tiếp đang có quá nhiều người xem, hãy thử lại sau'
 const PAGE = 5000
 const MAX_NODES = 5000
@@ -46,13 +45,6 @@ const read = (gw: GwClient, token: string, fn: string, p: Record<string, unknown
 export function banSaoRoutes(app: FastifyInstance, ctx: Ctx): void {
 const { gw, bffToken, live, definitionXml } = ctx
 const rpc = (req: FastifyRequest, fn: string, p: Record<string, unknown>): Promise<unknown> => read(gw, req.user.token, fn, p)
-
-app.get('/api/ban-sao/khung', async (req: FastifyRequest): Promise<BanSaoKhungResponse> => {
-  guard(req)
-  const ngay = dayOf((req.query as { ngay?: unknown }).ngay)
-  const r = await rpc(req, 'ekg_ban_sao_khung', ngay ? { ngay } : {}) as { nodes?: unknown[]; edges?: unknown[]; limited?: boolean } | null
-  return { ngay, nodes: r?.nodes ?? [], edges: r?.edges ?? [], limited: Boolean(r?.limited) }
-})
 
 app.get('/api/ban-sao/tim', async (req: FastifyRequest): Promise<BanSaoTimResponse> => {
   guard(req)

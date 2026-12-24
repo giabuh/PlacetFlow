@@ -217,14 +217,14 @@ test('a block reached a 4th time stops: bổ sung on an approval whose revise le
 test('a port with no edge stops', async () => {
   const g = G([N('start', 'start'), approval('a'), END], [E('start', 'out', 'a'), E('a', 'duyet', 'end')])
   const r = await walk(g, { choices: { a: 'tu-choi' } })
-  assert.deepEqual(r.stoppedAt, stop('a', 'Cổng "Từ chối" của bước "a" chưa nối tới bước nào'))
+  assert.deepEqual(r.stoppedAt, stop('a', 'Đường "Từ chối" của bước "a" chưa nối tới bước nào'))
   assert.equal(r.outcome, 'stopped')
 })
 
 test('an open out port stops with the step named', async () => {
   const g = G([N('start', 'start'), END], [])
   const r = await walk(g)
-  assert.match(r.stoppedAt!.message, /^Bước ".*" chưa nối tới bước tiếp theo$/)
+  assert.match(r.stoppedAt!.message, /^Bước ".*" chưa nối tới bước nào$/)
 })
 
 test('canvasVariables flattens the nested lookups, own properties and registered columns only', () => {
@@ -426,7 +426,7 @@ test('tryGraphs: past the total deadline the next deploy or execute is a 504 and
   const slow = async (svc: string, path: string, opts: GwOptions = {}) => { if (opts.method !== 'DELETE') t += 60_000; return base.gw(svc, path, opts) }
   const runs = [{ variables: inputsOf(graph), run: { sources: SOURCES } }, { variables: inputsOf(graph), run: { sources: SOURCES } }]
   await assert.rejects(tryGraphs({ gw: slow, svc: 's', log: silent, now: () => t }, { graph, pkg, context, runs }),
-    (e) => (e as HttpError).status === 504 && (e as HttpError).message === 'Nền tảng không trả lời kịp, hãy chạy thử lại')
+    (e) => (e as HttpError).status === 504 && (e as HttpError).message === 'Hệ thống không trả lời kịp, hãy chạy thử lại')
   const n = deployedNames(base.calls).length
   assert.ok(n > 0)
   assert.equal(base.calls.filter(([m]) => m === 'DELETE').length, n)

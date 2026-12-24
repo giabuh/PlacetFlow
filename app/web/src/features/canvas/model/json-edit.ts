@@ -33,7 +33,7 @@ export function parseCandidate(text: string): unknown {
   try { value = JSON.parse(text) } catch (error) {
     throw new Error(`Dòng ${lineOf(text, (error as Error).message)} viết sai JSON. Xem lại dấu phẩy, dấu ngoặc kép và dấu ngoặc ở dòng này và dòng ngay trên.`)
   }
-  if (!record(value) || Array.isArray(value)) throw new Error('Dán một đối tượng JSON của khung vẽ.')
+  if (!record(value) || Array.isArray(value)) throw new Error('Dán đúng nội dung JSON lấy từ một bản nháp.')
   if (new TextEncoder().encode(JSON.stringify(value)).length > 512 * 1024 - 64) throw new Error('Bản nháp vượt giới hạn 512 KB.')
   return value
 }

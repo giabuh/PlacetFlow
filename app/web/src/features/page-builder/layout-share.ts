@@ -24,7 +24,7 @@ export async function readLayout(file: PickedFile): Promise<PageResource> {
   let value: unknown
   try { value = JSON.parse(text) } catch { throw new Error('Tệp bị hỏng hoặc thiếu nội dung nên không đọc được. Tải lại tệp rồi thử lại.') }
   const format = isObj(value) && typeof value.format === 'string' ? value.format : ''
-  if (format.startsWith('placetflow-application/')) throw new Error('Đây là gói ứng dụng, không phải mẫu trang. Cài gói ở màn hình bắt đầu của khung vẽ.')
+  if (format.startsWith('placetflow-application/')) throw new Error(`Đây là gói ứng dụng, không phải mẫu trang. Muốn dùng gói này, bấm Tạo ${t('quyTrinh')} rồi chọn Mở từ tệp.`)
   if (Number(/^placetflow-resource\/(\d{1,6})$/.exec(format)?.[1]) > 1) throw new Error('Mẫu này được tạo từ phiên bản PlacetFlow mới hơn. Cập nhật PlacetFlow rồi thử lại.')
   if (format !== resourceFormat || (value as Record<string, unknown>).kind !== 'page') throw new Error('Tệp này không phải mẫu trang của PlacetFlow.')
   try { return resource(value) as PageResource } catch (e) {

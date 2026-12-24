@@ -321,16 +321,16 @@ export function flowFindings(graph: CanvasGraph, ctx?: CanvasCheckCtx): CanvasFi
       // A screening reached with a stale rule leaves no screening-free path, so fall back to any stale edges.
       const path = witness(g, revises, n.id, (e) => byId.get(e.source)?.kind !== 'screening')
         ?? witness(g, revises, n.id, staleEdge)
-      report('error', 'stale-screening', n, `Sau bước "${kindTitle(lc, 'revise')}", "${nameOf(n)}" cần được sàng lọc lại: tra dữ liệu, kiểm tra quy tắc rồi sàng lọc`,
+      report('error', 'stale-screening', n, `Sau bước "${kindTitle(lc, 'revise')}", ${lc.words.t('hoSo')} tới "${nameOf(n)}" mà chưa được kiểm tra lại: hãy nối về bước tra dữ liệu hoặc bước kiểm tra đầu tiên`,
         path ? { path } : {})
     }
-    if (isIssue && !IN.has(L)) report('error', 'issue-stale-note', n, `Bước duyệt cuối cùng trước "${nameOf(n)}" phải có ô "Ghi lý do khi duyệt ngoại lệ"`)
+    if (isIssue && !IN.has(L)) report('error', 'issue-stale-note', n, `Bước duyệt cuối cùng trước "${nameOf(n)}" phải có ô "Ghi lý do khi duyệt ngoại lệ": hãy bật ô này ở bước duyệt đó`)
     if (isIssue && ((g.lookups.length && !IN.has(LK)) || (reasons && !IN.has(RK)))) {
-      report('warning', 'no-recheck', n, `Chưa tra lại dữ liệu và kiểm tra lại quy tắc giữa bước duyệt cuối cùng và "${nameOf(n)}"`)
+      report('warning', 'no-recheck', n, `Dữ liệu có thể đã đổi trong lúc chờ duyệt mà không được kiểm tra lại trước "${nameOf(n)}": hãy thêm bước tra dữ liệu và quy tắc ngay trước bước này`)
     }
     const from = (APPROVALS.has(n.kind) || n.kind === 'staff') && typeof (n as ApprovalNode | ApprovalTaskNode | StaffNode).props.groupFrom === 'string' ? columnLookup(g, (n as ApprovalNode | ApprovalTaskNode | StaffNode).props.groupFrom!, sources) : null
     if (from && !IN.has(G(from.name))) {
-      report('warning', 'group-may-be-empty', n, `Nhóm duyệt của "${nameOf(n)}" lấy từ dữ liệu "${sourceLabel(lc, from.view)}" có thể trống: không ai nhận được việc`,
+      report('warning', 'group-may-be-empty', n, `Khi không tìm thấy dữ liệu "${sourceLabel(lc, from.view)}", bước "${nameOf(n)}" không có ai nhận việc và ${lc.words.t('hoSo')} dừng lại: hãy chọn một nhóm nhận thay`,
         { var: `${from.name}_found` })
     }
   }
@@ -343,15 +343,15 @@ export function flowFindings(graph: CanvasGraph, ctx?: CanvasCheckCtx): CanvasFi
     for (const l of g.lookups) {
       if (!reads.some((v) => columnLookup(g, v, sources) === l)) continue
       if (handlesNotFound(g, n, l.name) || before.some((b) => handlesNotFound(g, b, l.name))) continue
-      report('warning', 'not-found-unhandled', n, `Chưa xử lý trường hợp không tìm thấy dữ liệu "${sourceLabel(lc, l.view)}" trước bước "${nameOf(n)}"`,
+      report('warning', 'not-found-unhandled', n, `Khi không tìm thấy dữ liệu "${sourceLabel(lc, l.view)}", ${lc.words.t('hoSo')} vẫn đi tiếp qua bước "${nameOf(n)}" mà không ai được báo: hãy thêm một quy tắc cho trường hợp này`,
         { var: `${l.name}_found` })
     }
   }
 
   for (const n of g.nodes) {
     const { missing, later } = badReads(g, n, ctx)
-    if (missing.length) report('error', 'read-missing', n, `Bước "${nameOf(n)}" cho xem ${missing.length} mục không còn trong ${lc.words.t('quyTrinh')}`)
-    for (const v of later) report('error', 'read-later', n, `Bước "${nameOf(n)}" cho xem "${label(v)}", nhưng mục này chưa được nhập trước khi tới bước đó`, { var: v })
+    if (missing.length) report('error', 'read-missing', n, `Bước "${nameOf(n)}" cho xem ${missing.length} mục không còn trong ${lc.words.t('quyTrinh')}: hãy chọn lại các mục được xem`)
+    for (const v of later) report('error', 'read-later', n, `Bước "${nameOf(n)}" cho xem "${label(v)}", nhưng mục này chưa được nhập trước khi tới bước đó: hãy bỏ mục này khỏi danh sách được xem`, { var: v })
   }
 
   const rank = (f: CanvasFinding): [number, number, string] => [CODES.indexOf(f.code), at.get(f.node as string)!, f.var ?? '']

@@ -173,7 +173,7 @@ test('an: hides and shows a lesson, 404 for an unknown key, 400 for a bad body',
   assert.equal((await call('POST', '/api/bai-hoc/an', { ...GOOD, an: false })).json().item.hidden, false)
   const none = await call('POST', '/api/bai-hoc/an', { quyTrinh: 'mua-sam', ma: 'khac', an: true })
   assert.equal(none.statusCode, 404)
-  assert.equal(none.json().message, 'Không tìm thấy bài học này')
+  assert.equal(none.json().message, 'Không tìm thấy lý do này')
   assert.equal((await call('POST', '/api/bai-hoc/an', { quyTrinh: 'tam-ung', ma: 'x', an: true })).statusCode, 404)
   assert.equal((await call('POST', '/api/bai-hoc/an', {}, 'staff')).statusCode, 403)
   for (const body of [null, {}, { quyTrinh: 'mua-sam', ma: 'x', an: 'yes' }, { quyTrinh: 'mua-sam', ma: '', an: true }, { quyTrinh: 5, ma: 'x', an: true }]) {
@@ -187,7 +187,7 @@ test('luat: 409 for a wrong version and for a DMN without the row, 200 with it',
   const { state, call } = await harness(t)
   const wrong = await call('POST', '/api/bai-hoc/luat', { ...GOOD, version: 2 })
   assert.equal(wrong.statusCode, 409)
-  assert.equal(wrong.json().message, 'Phiên bản đang chạy chưa có luật này')
+  assert.equal(wrong.json().message, 'Bản đang dùng chưa có quy tắc này')
   assert.equal((await call('POST', '/api/bai-hoc/luat', GOOD)).statusCode, 409)
   state.dmn = dmn(ROW.replace('21000000', '22000000'))
   assert.equal((await call('POST', '/api/bai-hoc/luat', GOOD)).statusCode, 409)

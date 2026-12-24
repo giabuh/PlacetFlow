@@ -99,7 +99,7 @@ const fullscreen = () => root.value?.requestFullscreen?.()?.catch?.(() => {})
             :class="pulsing.has(a.key) ? 'border-blue bg-blue text-canvas' : 'border-ash bg-canvas'">
             <p class="line-clamp-2 text-hall-text leading-tight font-bold wrap-anywhere">{{ a.name }}</p>
             <dl class="flex items-end justify-between gap-4">
-              <div><dd class="font-display text-hall-turn leading-tight font-extrabold tabular-nums">{{ number(a.dangChay) }}</dd><dt class="text-hall-note leading-tight" :class="pulsing.has(a.key) ? '' : 'text-steel'">đang chạy</dt></div>
+              <div><dd class="font-display text-hall-turn leading-tight font-extrabold tabular-nums">{{ number(a.dangChay) }}</dd><dt class="text-hall-note leading-tight" :class="pulsing.has(a.key) ? '' : 'text-steel'">đang xử lý</dt></div>
               <div class="text-right"><dd class="font-display text-hall-turn leading-tight font-extrabold tabular-nums">{{ number(a.xong) }}</dd><dt class="text-hall-note leading-tight" :class="pulsing.has(a.key) ? '' : 'text-steel'">xong hôm nay</dt></div>
             </dl>
           </li>

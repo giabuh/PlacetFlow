@@ -24,7 +24,7 @@ test('da_duyet_dang_chay shows a short code, the wait and the title as typed tex
   const r = await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled?dang-chay=1': { rows: [h], total: 1 } }))
   for (const s of ['«Xin ứng …678»', 'abcdef12', 'Ban Giám đốc duyệt', 'Đã chuyển lên BGD']) assert.ok(r.text.includes(s), s)
   assert.ok(!r.text.includes('3456-7890') && !r.text.includes('0912345678'))
-  assert.equal((await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled?dang-chay=1': { rows: [], total: 0 } }))).text, 'Không có hồ sơ nào bạn đã duyệt mà còn đang chạy.')
+  assert.equal((await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled?dang-chay=1': { rows: [], total: 0 } }))).text, 'Không có hồ sơ nào bạn đã duyệt mà còn đang xử lý.')
   assert.equal((await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled?dang-chay=1': 500 }))).isError, true)
 })
 
@@ -69,7 +69,7 @@ test('tong_quan shows cards, per-process table and quotas for the chosen period'
     table: [{ key: 'tam-ung', name: 'Tạm ứng', running: 1, completed: 6, approved: 5, rejected: 2, approvalRate: 71, avgHours: 3.5, aiWarnRate: null }],
     quotas: [{ code: 'mkt', unit: 'Marketing', used: 100, limit: 500, left: 400 }] }
   const r = await by.tong_quan.run({ ky: 90 }, ctx('tong_quan', { '/api/overview?days=90': body }))
-  for (const s of ['90 ngày', 'Đang chạy [running]: 4 (kỳ trước 2)', 'Tạm ứng [tam-ung]: đang chạy 1, hoàn thành 6 (đã duyệt 5), từ chối 2, TB 3.5 giờ, có cảnh báo khi kiểm tra ?%', 'Marketing [mkt]: đã dùng 100, hạn mức 500, còn 400']) assert.ok(r.text.includes(s), s)
+  for (const s of ['90 ngày', 'Đang chạy [running]: 4 (kỳ trước 2)', 'Tạm ứng [tam-ung]: đang xử lý 1, hoàn thành 6 (đã duyệt 5), từ chối 2, TB 3.5 giờ, có cảnh báo khi kiểm tra ?%', 'Marketing [mkt]: đã dùng 100, hạn mức 500, còn 400']) assert.ok(r.text.includes(s), s)
   assert.equal((await by.tong_quan.run({ ky: 10 }, ctx('tong_quan', {}))).isError, true)
   assert.ok((await by.tong_quan.run({}, ctx('tong_quan', { '/api/overview?days=30': body }))).text.includes('30 ngày'))
 })

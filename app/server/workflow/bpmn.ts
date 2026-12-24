@@ -200,14 +200,14 @@ const isPlainObject = (o: unknown): o is Record<string, unknown> => o !== null &
 
 // plugin_<task id> = the JSON of a plugin block: which plugin and major, its config values, and the form field each read comes from.
 export function parsePlugin(text: unknown): PluginDecl {
-  const bad: (why: string) => never = (why) => { throw new HttpError(400, `Khai báo khối plugin không hợp lệ: ${why}`) }
+  const bad: (why: string) => never = (why) => { throw new HttpError(400, `Khai báo bước tiện ích không hợp lệ: ${why}`) }
   let p: unknown = null
   try { p = JSON.parse(String(text ?? '')) } catch { bad('không đọc được JSON') }
   const keys = ['plugin', 'major', 'config', 'inputs']
   if (!exactly(p, keys) && !exactly(p, [...keys, 'operation', 'version'])) bad('cần đúng các mục plugin, major, config, inputs và cặp operation, version nếu có')
   if (Object.hasOwn(p, 'operation') && (typeof p.operation !== 'string' || !/^[a-zA-Z][a-zA-Z0-9]{0,39}$/.test(p.operation)
     || typeof p.version !== 'string' || p.version.length > 80 || !SEMVER.test(p.version))) bad('mã thao tác hoặc phiên bản')
-  if (typeof p.plugin !== 'string' || p.plugin.length > 29 || !PLUGIN_ID.test(p.plugin)) bad('mã plugin')
+  if (typeof p.plugin !== 'string' || p.plugin.length > 29 || !PLUGIN_ID.test(p.plugin)) bad('mã tiện ích')
   if (!Number.isSafeInteger(p.major) || (p.major as number) < 1) bad('major phải là số nguyên dương')
   if (!valuesOf(p.config)) bad(`config là một đối tượng tối đa ${PLUGIN_VALUES_MAX} giá trị chữ hoặc số`)
   if (!valuesOf(p.inputs) || !Object.values(p.inputs).every((v) => typeof v === 'string')) bad(`inputs là một đối tượng tối đa ${PLUGIN_VALUES_MAX} mục, mỗi mục trỏ tới một mã dữ liệu`)

@@ -21,7 +21,7 @@ try {
   await openEarlierVersion(admin)
   await studio('roles').click()
   await studio('payment').click()
-  await admin.getByRole('button',{name:'Về khung vẽ',exact:true}).click()
+  await admin.getByRole('button',{name:'Về Sơ đồ',exact:true}).click()
   const block = (id:string) => admin.locator('.vue-flow__node[data-id="'+id+'"]')
   await block('payment').click()
   // The settings of the first block take a part of the board: the second one is brought back into view.
@@ -46,7 +46,7 @@ try {
   assert.deepEqual(json.outputs,['lop'])
   assert.equal(json.version,'1.2.0')
   await capture(admin,'child')
-  await admin.locator('[aria-label="Khung vẽ"]').focus()
+  await admin.locator('[aria-label="Sơ đồ"]').focus()
   await admin.keyboard.press('Control+v')
   await admin.getByText('Đã dán 2 khối',{exact:true}).waitFor()
   await admin.locator('.vue-flow__node[data-id="group:nhom2"]').waitFor()

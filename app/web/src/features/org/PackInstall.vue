@@ -9,7 +9,7 @@ import type { CatalogResponse } from '../../../../server/builder/types.ts'
 import { api, kc } from '../../core/api.ts'
 import { RUN, NAVIGATE } from '../../core/run.ts'
 import { DESCRIBE_KEY, routeOf } from '../../core/router.ts'
-import { applyConfig, config, t, capitalize, type PartialOrgConfig } from '../../core/terms.ts'
+import { applyConfig, config, t, T, capitalize, type PartialOrgConfig } from '../../core/terms.ts'
 import type { Tone } from '../../ui/status.ts'
 import { toast } from '../../ui/toast.ts'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -283,7 +283,7 @@ function draw(c: PackCard) {
   try {
     localStorage.setItem(`${DESCRIBE_KEY}${id}`, c.input ? JSON.stringify(c.input) : c.proposal.moTaVe)
   } catch {
-    toast({ title: 'Trình duyệt chặn lưu tạm. Hãy mở "Xem mô tả", sao chép rồi dán vào khung vẽ.', tone: 'bad' })
+    toast({ title: `Trình duyệt chặn lưu tạm. Hãy mở "Xem mô tả", sao chép rồi dán vào ô mô tả khi tạo ${t('quyTrinh')}.`, tone: 'bad' })
     return
   }
   navigate('canvas', {}, { 'mo-ta': id })
@@ -473,10 +473,10 @@ const downloadedSaid = computed(() => downloadedAt.value && `Đã tải lúc ${d
             <li v-for="c in cards" :key="c.proposal.ten" class="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span class="min-w-0 font-medium wrap-anywhere">{{ c.graph?.process.name || c.proposal.ten }}</span>
               <UiBadge :tone="TONE[c.status] ?? 'neutral'">{{ c.status === 'installed' ? 'Đã cài' : c.status === 'install-failed' ? 'Chưa cài được' : 'Chờ cài' }}</UiBadge>
-              <UiButton v-if="c.status === 'installed'" variant="quiet" :aria-label="`Mở ${c.proposal.ten} trên khung vẽ`" @click="navigate('canvasOpen', { key: c.key })">Mở trên khung vẽ</UiButton>
+              <UiButton v-if="c.status === 'installed'" variant="quiet" :aria-label="`Mở ${c.proposal.ten} để sửa`" @click="navigate('canvasOpen', { key: c.key })">Mở để sửa</UiButton>
               <span v-if="c.status === 'install-failed'" class="min-w-0 text-small text-red wrap-anywhere">{{ c.message }}</span>
-              <UiButton v-if="c.status === 'install-failed'" variant="quiet" :disabled="!!busy" :aria-label="`Mở ${c.proposal.ten} trên khung vẽ`" @click="draw(c)">Mở trên khung vẽ</UiButton>
-              <span v-if="drawWarn === c.proposal.ten" class="text-small text-amber">Khung vẽ vẽ lại từ mô tả của AI, bản bạn đã sửa không đi theo. Bấm lần nữa để mở.</span>
+              <UiButton v-if="c.status === 'install-failed'" variant="quiet" :disabled="!!busy" :aria-label="`Mở ${c.proposal.ten} để sửa`" @click="draw(c)">Mở để sửa</UiButton>
+              <span v-if="drawWarn === c.proposal.ten" class="text-small text-amber">{{ T('quyTrinh') }} sẽ được dựng lại từ mô tả của AI, phần bạn đã sửa không đi theo. Bấm lần nữa để mở.</span>
             </li>
           </ul>
           <template v-if="result">

@@ -13,7 +13,7 @@ try {
   await page.locator('#c-view-flow').click()
   // The first fit is a pan, and a pan closes the picker.
   await page.waitForFunction(() => !/translate\(0px, ?0px\)/.test(document.querySelector<HTMLElement>('.vue-flow__transformationpane')?.style.transform ?? 'translate(0px, 0px)'))
-  const board = page.locator('[aria-label="Khung vẽ"]')
+  const board = page.locator('[aria-label="Sơ đồ"]')
   const search = page.getByRole('dialog').getByRole('searchbox')
   const target = 'Kiểm tra mã học viên'
   const node = page.locator('.vue-flow__node[data-id=plugin1]')

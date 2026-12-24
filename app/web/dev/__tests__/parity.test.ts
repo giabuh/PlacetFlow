@@ -146,7 +146,7 @@ const SEAL_BODY = { v: 1, quyChe: QUY_CHE, request: { pid: 'p1', key: 'Request:p
     goiY: { muc: 'luu-y', ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', chips: [{ ma: 'budget.usage', muc: 'luu-y', nhan: 'Ngân sách 99% sau khoản này' }] } } }
 const SEALS = [
   { seq: 128, at: ago(5), process_instance_id: 'p1', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'duyet', nguoi: 'tp.hcth', noi_dung: { ...SEAL_BODY, hienThi: 'da-hien' } },
-  { seq: 121, at: ago(30), process_instance_id: 'p2', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'bo-sung', nguoi: 'tp.hcth', noi_dung: { ...SEAL_BODY, quyChe: null, quyCheLoi: true, impact: null, graph: null, loi: 'Không đọc được đồ thị lúc quyết định' } },
+  { seq: 121, at: ago(30), process_instance_id: 'p2', quy_trinh: 'duyet-to-trinh', quyet_dinh: 'bo-sung', nguoi: 'tp.hcth', noi_dung: { ...SEAL_BODY, quyChe: null, quyCheLoi: true, impact: null, graph: null, loi: 'Không đọc được số liệu tác động lúc quyết định' } },
 ]
 function hopDenRows(path: string, q: URLSearchParams) {
   const pid = /process_instance_id=eq\.([^&]+)/.exec(path)?.[1]
@@ -946,12 +946,11 @@ test('mock simulation answers have the BFF shape: the detail flag, the form with
   } finally { await app.close() }
 })
 
-test('mock digital twin answers have the BFF shape: skeleton, search, node card, and the two export documents', async () => {
-  const [khung, khungNgay, tim, nut, nutOrg, ld, ngsi] = await realAll('lead', ['/api/ban-sao/khung', '/api/ban-sao/khung?ngay=2026-06-01', '/api/ban-sao/tim?q=marketing', '/api/ban-sao/nut?key=Unit%3Amkt', '/api/ban-sao/nut?key=Organization%3Aplacetflow', '/api/ban-sao/xuat?dang=jsonld', '/api/ban-sao/xuat?dang=ngsi'])
-  sameShape([khung, khungNgay], [F.banSaoKhung('lead'), F.banSaoKhung('lead', '2026-06-01')])
+test('mock digital twin answers have the BFF shape: search, node card, and the two export documents', async () => {
+  const [tim, nut, nutOrg, ld, ngsi] = await realAll('lead', ['/api/ban-sao/tim?q=marketing', '/api/ban-sao/nut?key=Unit%3Amkt', '/api/ban-sao/nut?key=Organization%3Aplacetflow', '/api/ban-sao/xuat?dang=jsonld', '/api/ban-sao/xuat?dang=ngsi'])
   sameShape([tim], [F.banSaoTim('lead', 'marketing')])
   sameShape([nut, nutOrg], [F.banSaoNut('lead', 'Unit:mkt'), F.banSaoNut('lead', 'Organization:placetflow')])
-  assert.ok(khung.nodes.length > 0 && tim.items.length > 0 && nut.links.length > 0, 'the real side has content to compare')
+  assert.ok(tim.items.length > 0 && nut.links.length > 0, 'the real side has content to compare')
   // The mock export is a static stand-in (the server's mapping imports node:crypto, which the browser build cannot): same top-level
   // keys, and every key of its sample object is one the real mapping writes.
   const mockLd = F.banSaoXuat('lead', 'jsonld') as { '@graph': Record<string, unknown>[] }

@@ -165,6 +165,6 @@ test('activity feed groups consecutive ago() strings, maps icons & text, keeps <
 test('a requester sees their running requests as a table', async () => {
   const html = await renderSfc('features/insights/Overview.vue', { initialData: overview('sv', 30), initialBanTin: EMPTY_BULLETIN, user: { name: 'Nguyễn Văn An' } }, {}, provideEnv())
   assert.match(html, /id="so-lieu-running"/)
-  assert.match(html, /Đề nghị đang chạy/)
+  assert.match(html, /Đề nghị đang xử lý/)
   assert.match(html, /Bạn gửi · /)
 })

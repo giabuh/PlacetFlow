@@ -35,7 +35,7 @@ test('a new field gets a fresh id; a second file field is refused', () => {
 test('the words of each kind of change', () => {
   assert.equal(deXuatChu({ loai: 'sua_muc', ten: 'Tệp đính kèm', batBuoc: true, goiY: 'Kèm 2 báo giá' }), 'Mục "Tệp đính kèm": bắt buộc điền, gợi ý "Kèm 2 báo giá".')
   assert.equal(deXuatChu({ loai: 'muc_moi', ten: 'Mã báo giá', kieu: 'string', batBuoc: true }), 'Thêm mục chữ "Mã báo giá", bắt buộc.')
-  assert.match(deXuatChu({ loai: 'luat', luat: { category: { label: 'Thiết bị' }, amount: { min: 21000000 }, text: 'Thiếu báo giá' } }), /^Thêm dòng luật: Thiết bị từ 21.000.000 đ/)
+  assert.match(deXuatChu({ loai: 'luat', luat: { category: { label: 'Thiết bị' }, amount: { min: 21000000 }, text: 'Thiếu báo giá' } }), /^Thêm quy tắc: Thiết bị từ 21.000.000 đ/)
 })
 
 test('the draft is one the canvas reads back as its own', () => {

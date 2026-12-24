@@ -52,7 +52,7 @@ const columns = [
   { key: 'donVi', label: T('donVi') },
   { key: 'soTien', label: 'Số tiền' },
   { key: 'cap', label: 'Cấp duyệt' },
-  { key: 'lyDo', label: 'Lý do của bảng luật' },
+  { key: 'lyDo', label: 'Lý do của bảng quy tắc' },
 ]
 </script>
 
@@ -88,7 +88,7 @@ const columns = [
     </div>
     <p class="text-small text-fog">{{ SIM_NOTE }}</p>
     <div class="flex flex-wrap items-center gap-2">
-      <UiButton variant="primary" :disabled="!canRun" @click="run">{{ running ? 'Đang chạy lại bảng luật…' : 'Chạy mô phỏng' }}</UiButton>
+      <UiButton variant="primary" :disabled="!canRun" @click="run">{{ running ? 'Đang chạy lại bảng quy tắc…' : 'Chạy mô phỏng' }}</UiButton>
       <small v-if="changes === null" class="text-small text-fog">Mỗi ô là một số từ 0 trở lên.</small>
       <small v-else-if="info && !changes.length" class="text-small text-fog">Hãy đổi ít nhất một ô.</small>
     </div>

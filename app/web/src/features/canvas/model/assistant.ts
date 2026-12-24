@@ -174,7 +174,7 @@ const CUT_WHAT: Record<string, string> = { fields: 'mục', values: 'lựa chọ
 const STEPS_OF = (steps: number[]): string => steps.join(' và ')
 // Through t() at render time: the note texts follow the organization's words, and the server holds none of them.
 const TEXT: Record<string, (params: AssistantNoteParams) => string> = {
-  description_used: () => 'Mô tả này cũng được đưa vào câu lệnh của AI sàng lọc.',
+  description_used: () => 'AI cũng đọc mô tả này khi nhận xét trước bước duyệt.',
   description_blanked: () => 'Mô tả trợ lý viết có câu nhắm vào hệ thống nên đã bị bỏ. Hãy tự viết lại.',
   field_level_dropped: ({ name }) => `Đã bỏ mục ${quoted(name)}: cấp duyệt do quy trình tự tính, ${t('nguoiGui')} không tự chọn.`,
   field_type: ({ name }) => `Đã đổi kiểu của mục ${quoted(name)} cho phù hợp.`,
@@ -219,11 +219,11 @@ const TEXT: Record<string, (params: AssistantNoteParams) => string> = {
   rule_number_unstated: ({ reason }) => `Đã bỏ quy tắc ${quoted(reason)} vì mô tả không nêu con số đó; cần thì thêm lại trong bảng điều kiện.`,
   rule_restates_routing: ({ reason }) => `Đã bỏ quy tắc ${quoted(reason)} vì nó chỉ nhắc lại ngưỡng chọn cấp duyệt, đã có ở phần phân cấp.`,
   unsupported_ask: ({ what } = {}) => ({
-    parallel: 'Khung vẽ chưa hỗ trợ duyệt song song: các cấp duyệt được vẽ nối tiếp nhau. Hãy xem lại.',
-    subprocess: 'Khung vẽ chưa hỗ trợ quy trình con: phần này chưa được vẽ, hãy bổ sung bằng tay.',
-    notify: 'Khung vẽ chưa hỗ trợ gửi thông báo, nhắc việc hay email: phần này chưa được vẽ.',
-    timer: 'Bản gợi ý chưa vẽ được hẹn giờ kiểu "quá N ngày chưa duyệt thì...". Hãy thêm hẹn giờ vào khối duyệt trên khung vẽ.',
-  } as Record<string, string>)[what!] ?? 'Khung vẽ chưa hỗ trợ một điều trong mô tả: phần đó chưa được vẽ.',
+    parallel: 'Chưa làm được duyệt song song: các cấp duyệt đang đứng nối tiếp nhau. Hãy xem lại.',
+    subprocess: 'Chưa làm được quy trình con: phần này chưa có trong bản nháp, hãy tự thêm.',
+    notify: 'Chưa làm được việc gửi thông báo, nhắc việc hay email: phần này chưa có trong bản nháp.',
+    timer: 'Bản gợi ý chưa đặt được hạn kiểu "quá N ngày chưa duyệt thì...". Hãy đặt hạn xử lý ở bước duyệt.',
+  } as Record<string, string>)[what!] ?? 'Có một điều trong mô tả chưa làm được: phần đó chưa có trong bản nháp.',
   catalog_cut: () => 'Danh mục quá dài nên trợ lý chưa đọc hết. Hãy xem lại các nguồn và vai trò.',
   part_failed: ({ steps }) => `Trợ lý chưa gợi ý được phần này. Hãy tự điền bước ${STEPS_OF(steps!)}.`,
 }
