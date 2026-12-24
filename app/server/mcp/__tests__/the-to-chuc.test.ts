@@ -167,8 +167,8 @@ test('fix: locked unit role is not managed, no-email edit refused, user lookup p
   assert.ok(s.cards[0].lines.some((l) => l.field === 'terms' && l.before === 'khoa' && l.after === 'khoa'))
 })
 
-test('chuan_bi_cau_hinh refuses: not BGD, nothing asked, unknown word, nothing changed, 403', async () => {
-  const a = ctx('chuan_bi_cau_hinh', {}, ['quan-tri-he-thong'])
+test('chuan_bi_cau_hinh refuses: a process administrator, nothing asked, unknown word, nothing changed, 403', async () => {
+  const a = ctx('chuan_bi_cau_hinh', {}, ['quan-tri-quy-trinh'])
   noCard(await run('chuan_bi_cau_hinh', { tenToChuc: 'X' }, a), a, /không có quyền/); assert.equal(a.seen.length, 0)
   const b = ctx('chuan_bi_cau_hinh')
   noCard(await run('chuan_bi_cau_hinh', {}, b), b, /Chưa có gì để đổi/)

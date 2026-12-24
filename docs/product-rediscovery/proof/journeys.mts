@@ -225,7 +225,7 @@ try {
   // In the list of applications, and back from it to the pages: only the look changes this time.
   const inMenu = (name: string) => page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name }).or(page.getByRole('navigation', { name: 'Chức năng' }).getByRole('link', { name })).first()
   // Beside applications the managing pages are folded; once opened they stay open.
-  const manage = async (name: string) => { if (!await inMenu(name).isVisible()) await page.locator('#nav-fold-manage').click(); await inMenu(name).click() }
+  const manage = async (name: string) => { await page.locator('#nav-fold-manage').waitFor(); if (!await inMenu(name).isVisible()) await page.locator('#nav-fold-manage').click(); await inMenu(name).click() }
   await manage('Quản lý quy trình')
   await page.getByRole('heading', { name: 'Quản lý quy trình' }).waitFor()
   await capture(page, 'danh-sach')

@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc } from '../../../dev/mount-sfc.mts'
+import { placeMenu } from '../menu-place.ts'
 
 const items = [{ id: 'edit', label: 'Sửa' }, { id: 'off', label: 'Khóa', disabled: true }, { id: 'drop', label: 'Xóa', danger: true }]
 const open = async () => {
@@ -32,4 +33,14 @@ test('Esc closes the menu and goes no further, so a dialog under it stays', asyn
   ;(menu.props.onKeydown as (e: object) => void)({ key: 'Escape', preventDefault() {}, stopPropagation() { stopped = true } })
   await page.settle()
   assert.deepEqual([stopped, picked, page.find((p) => p.role === 'menu')], [true, [], null])
+})
+
+test('a menu stays on a phone whatever its button and its entries are', () => {
+  const PHONE = { width: 390, height: 844 }
+  const at = (right: number, width: number, top = 100) => { const p = placeMenu({ top, right, bottom: top + 40 }, { width, height: 200 }, PHONE); return [parseInt(p.left), parseInt(p.left) + Math.min(width, parseInt(p.maxWidth))] }
+  assert.deepEqual(at(386, 208), [178, 386], 'under its button')
+  assert.deepEqual(at(150, 208), [4, 212], 'a button at the left: the menu starts at the edge')
+  assert.deepEqual(at(300, 900), [4, 386], 'a very long entry takes the screen and a second line')
+  const low = placeMenu({ top: 760, right: 386, bottom: 800 }, { width: 208, height: 200 }, PHONE)
+  assert.deepEqual([low.bottom, low.top], ['88px', undefined], 'no room below: above the button')
 })

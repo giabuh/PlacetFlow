@@ -13,6 +13,7 @@ import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDisclosure from '../../ui/UiDisclosure.vue'
+import UiWordDiff from '../../ui/UiWordDiff.vue'
 import SentenceChanges from '../canvas/components/SentenceChanges.vue'
 import { summary, changeBadge, linkBadge, stepDetail } from './thay-doi.ts'
 
@@ -79,6 +80,7 @@ const unitCols = [
 
       <UiPanel flush title="Quy tắc">
         <UiTable :columns="ruleCols" :rows="ruleRows" row-key="id" :page-size="20" empty="Không có quy tắc nào thay đổi.">
+          <template v-for="side in (['truoc', 'sau'] as const)" :key="side" #[`cell-${side}`]="{ row }"><UiWordDiff v-if="row.trangThai === 'doi'" :side="side === 'truoc' ? 'before' : 'after'" :before="row.truoc" :after="row.sau" /><template v-else>{{ row[side] }}</template></template>
           <template #cell-trangThai="{ row }"><UiBadge :tone="changeBadge(row.trangThai).tone">{{ changeBadge(row.trangThai).text }}</UiBadge></template>
         </UiTable>
       </UiPanel>

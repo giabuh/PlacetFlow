@@ -1876,7 +1876,7 @@ test('a stored config is cached, and PUT clears the cache', async (t) => {
   assert.equal(await name(), 'Ba')
 })
 
-test('PUT /api/admin/config: only ban-giam-doc; a process administrator cannot', async (t) => {
+test('PUT /api/admin/config: ban-giam-doc and quan-tri-he-thong; a process administrator cannot', async (t) => {
   const { state, call } = await fixture(t)
   const good = { orgName: null, terms: {}, printNationalHeader: true }
   for (const roles of [['quan-tri-quy-trinh'], ['nhan-vien'], []]) {
@@ -1888,6 +1888,9 @@ test('PUT /api/admin/config: only ban-giam-doc; a process administrator cannot',
   assert.equal((await call('/api/admin/config', { ...good, terms: { khac: 'x' } }, 'PUT')).statusCode, 400)
   assert.equal((await call('/api/admin/config', good, 'PUT')).statusCode, 200)
   assert.equal(state.configWrite!.body!.ten_to_chuc, null, 'restore clears the stored name')
+  state.user = { username: 'may.tinh', roles: ['quan-tri-he-thong'] }
+  assert.equal((await call('/api/admin/config', { ...good, orgName: 'Công ty Mới' }, 'PUT')).statusCode, 200)
+  assert.deepEqual([state.configWrite!.body!.ten_to_chuc, state.configWrite!.body!.cap_nhat_boi], ['Công ty Mới', 'may.tinh'])
 })
 
 test('GET /api/config survives a token failure: the last value, else the defaults; PUT may still fail', async (t) => {

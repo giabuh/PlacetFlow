@@ -13,6 +13,7 @@ import { t, T } from '../../core/terms.ts'
 import { debounce } from '../../core/debounce.ts'
 import { nameOf, rolesInOrder } from './people.ts'
 import HandOver, { type Handed } from './HandOver.vue'
+import MoveIn from './MoveIn.vue'
 import PersonSheet from './PersonSheet.vue'
 import UnitDialog from './UnitDialog.vue'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -28,7 +29,8 @@ import UiSelect from '../../ui/UiSelect.vue'
 import UiTable from '../../ui/UiTable.vue'
 
 // `roles`: /api/roles as App.vue loaded it, null until it arrives.
-const props = defineProps<{ roles: RoleCatalogItem[] | null; busy?: string }>()
+// setup: may open the page that sets up from files.
+const props = defineProps<{ roles: RoleCatalogItem[] | null; setup?: boolean; busy?: string }>()
 const emit = defineEmits<{ changed: [] }>() // an approver role can be made or renamed with a unit: App.vue reads the role names again
 const run = inject(RUN)!
 const navigate = inject(NAVIGATE)!
@@ -109,24 +111,41 @@ const columns = [
 ]
 
 // --- what is open over the page ---
-const open = ref<{ person: UserListRow | null } | null>(null)
-const editing = ref<{ unit: UnitSummary | null; start?: 'name' | 'approvers' } | null>(null)
+const open = ref<{ person: UserListRow | null; locking?: boolean } | null>(null)
+const editing = ref<{ unit: UnitSummary | null; start?: 'name' | 'approvers'; leaving?: UserListRow | null } | null>(null)
+const moving = ref<{ unit: { ma: string; ten: string }; people: (UserListRow | null)[] } | null>(null) // null: somebody still to be chosen
+const notLocked = ref<UserListRow | null>(null) // somebody set out to lock this account and it is still open
 const handed = ref<Handed | null>(null)
-const refresh = () => { loadUnits(); return load() }
+const refresh = async () => { await Promise.all([loadUnits(), load()]) }
 // The button that opened the form was locked while saving, so the focus could not go back to it by itself.
 function handedOver() {
   handed.value = null
   nextTick(() => { if (!open.value) document.getElementById('person-add')?.focus() })
 }
+// From the question whether to lock: it is asked again afterwards, whatever became of the unit.
 function toApprovers(ma: string) {
+  const leaving = open.value!.person
   open.value = null
-  editing.value = { unit: units.value.find((u) => u.ma === ma) ?? null, start: 'approvers' }
+  editing.value = { unit: units.value.find((u) => u.ma === ma) ?? null, start: 'approvers', leaving }
 }
-function unitSaved(ma?: string) {
-  const isNew = !editing.value?.unit
+function unitClosed() {
+  const leaving = editing.value?.leaving
   editing.value = null
+  if (leaving) open.value = { person: leaving, locking: true }
+}
+async function unitSaved(saved?: { ma: string; ten: string }, outside: UserListRow[] = []) {
+  const isNew = !editing.value?.unit
   emit('changed')
-  if (isNew && ma) { loadUnits(); go({ unit: ma, filter: 'tat-ca', role: '' }) } else refresh()
+  if (saved && outside.length) moving.value = { unit: saved, people: outside }
+  // The question names who approves now.
+  if (editing.value?.leaving) await refresh()
+  else if (isNew && saved) { loadUnits(); go({ unit: saved.ma, filter: 'tat-ca', role: '' }) } else refresh()
+  unitClosed()
+}
+const moveHere = () => { moving.value = { unit: { ma: unit.value!.ma, ten: unit.value!.ten }, people: [null] } }
+function moved() {
+  const rest = moving.value!.people.slice(1)
+  moving.value = rest.length ? { ...moving.value!, people: rest } : null
 }
 function unitStale() { emit('changed'); refresh() }
 
@@ -140,7 +159,7 @@ const me = kc.tokenParsed!.sub
 <template>
   <div class="flex flex-col gap-5">
     <UiPageHeader :title="`Người và ${t('donVi')}`" :description="`Ai làm ở ${t('donVi')} nào, giữ vai trò gì, và ai duyệt cho ${t('donVi')} đó.`">
-      <template #actions><UiButton id="person-add" variant="primary" icon="plus" :disabled="!!busy" @click="open = { person: null }">Thêm người</UiButton></template>
+      <template #actions><UiButton v-if="setup" id="people-setup" icon="upload" :href="routeOf('setup')">Thêm nhiều người từ tệp</UiButton><UiButton id="person-add" variant="primary" icon="plus" :disabled="!!busy" @click="open = { person: null }">Thêm người</UiButton></template>
     </UiPageHeader>
 
     <UiAlert v-if="unitsFailed" tone="error">Chưa tải được danh sách {{ t('donVi') }}: {{ unitsFailed }}<template #action><UiButton size="sm" :disabled="!!busy" @click="refresh">Thử lại</UiButton></template></UiAlert>
@@ -163,6 +182,9 @@ const me = kc.tokenParsed!.sub
       </div>
 
       <div class="flex min-w-0 flex-1 flex-col gap-4">
+        <UiAlert v-if="notLocked && !open && !editing" id="not-locked" tone="error">Chưa khóa: {{ nameOf(notLocked) }} vẫn đăng nhập được.
+          <template #action><UiButton id="lock-again" size="sm" :disabled="!!busy" @click="open = { person: notLocked, locking: true }">Khóa tài khoản</UiButton><UiButton size="sm" variant="quiet" @click="notLocked = null">Không khóa nữa</UiButton></template>
+        </UiAlert>
         <div v-if="unit" id="unit-line" class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-ash bg-canvas px-4.5 py-3">
           <div class="min-w-0 flex-1 basis-60">
             <h2 class="font-display text-title font-bold wrap-anywhere">{{ unit.ten }}</h2>
@@ -172,6 +194,7 @@ const me = kc.tokenParsed!.sub
             </p>
           </div>
           <div class="flex flex-wrap gap-2">
+            <UiButton id="unit-move" size="sm" :disabled="!!busy" @click="moveHere">Chọn người đã có tài khoản</UiButton>
             <UiButton v-if="!unit.locked" id="unit-approvers" size="sm" :disabled="!!busy" @click="editing = { unit, start: 'approvers' }">{{ unit.approvers.length ? 'Đổi' : 'Chọn' }} {{ t('nguoiDuyet') }}</UiButton>
             <UiButton id="unit-edit" size="sm" :disabled="!!busy" @click="editing = { unit, start: 'name' }">Đổi tên</UiButton>
           </div>
@@ -206,7 +229,7 @@ const me = kc.tokenParsed!.sub
               <template #action><UiButton v-if="unit" @click="go({ unit: '' })">Tìm ở mọi {{ t('donVi') }}</UiButton><UiButton @click="clearAll">Bỏ tìm và lọc</UiButton></template>
             </UiEmpty>
             <UiEmpty v-else icon="users" :title="unit ? `Chưa có tài khoản nào ở ${unit.ten}` : at.unit === NO_UNIT ? `Ai cũng đã thuộc một ${t('donVi')}` : 'Chưa có tài khoản nào'">
-              <template v-if="at.unit !== NO_UNIT" #action><UiButton @click="open = { person: null }">Thêm người{{ unit ? ' vào đây' : '' }}</UiButton></template>
+              <template v-if="at.unit !== NO_UNIT" #action><UiButton v-if="unit" @click="moveHere">Chọn người đã có tài khoản</UiButton><UiButton @click="open = { person: null }">{{ unit ? 'Tạo tài khoản mới ở đây' : 'Thêm người' }}</UiButton></template>
             </UiEmpty>
           </template>
           <p v-if="noAccount" class="border-t border-ash px-4.5 py-3 text-small text-steel">Còn {{ noAccount }} người trong danh sách nhân sự của {{ unit!.ten }} chưa có tài khoản đăng nhập.</p>
@@ -216,8 +239,9 @@ const me = kc.tokenParsed!.sub
     </div>
   </div>
 
-  <PersonSheet v-if="open" :person="open.person" :unit="unit?.ma" :units="units" :managed="managed" :roles="roles" :busy="busy"
-    @close="open = null" @hand="handed = $event" @changed="refresh" @approvers="toApprovers" />
+  <PersonSheet v-if="open" :key="open.person?.id" :person="open.person" :locking="open.locking" :unit="unit?.ma" :units="units" :managed="managed" :roles="roles" :busy="busy"
+    @close="open = null" @hand="handed = $event" @changed="refresh" @approvers="toApprovers" @lock="notLocked = $event ? open!.person : null" />
   <HandOver v-if="handed" :key="handed.id" :it="handed" :busy="busy" @close="handedOver" @changed="load" />
-  <UnitDialog v-if="editing" :unit="editing.unit" :units="units" :fallback="fallback" :start="editing.start" :busy="busy" @close="editing = null" @saved="unitSaved" @stale="unitStale" />
+  <UnitDialog v-if="editing" :unit="editing.unit" :units="units" :fallback="fallback" :start="editing.start" :leaving="editing.leaving" :busy="busy" @close="unitClosed" @saved="unitSaved" @stale="unitStale" />
+  <MoveIn v-if="moving && !open && !editing" :key="moving.people[0]?.id" :unit="moving.unit" :person="moving.people[0]!" :units="units" :managed="managed" :busy="busy" @close="moved" @changed="refresh" />
 </template>

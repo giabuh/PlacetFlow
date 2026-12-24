@@ -10,7 +10,7 @@ import { toast } from '../../ui/toast.ts'
 import { input } from '../../ui/classes.ts'
 import { roleName, type RoleCatalogItem } from '../../layout/nav.ts'
 import { t, T } from '../../core/terms.ts'
-import { dangDuyet, lockWarning, type LockWarningInfo } from './lock.ts'
+import { approvesFor, dangDuyet, lockWarning, othersOf, type LockWarningInfo } from './lock.ts'
 import { ADMIN_RIGHTS, isAdminRight, loginOf, nameOf, personErrors, type FormErrors, type PersonForm } from './people.ts'
 import type { Handed } from './HandOver.vue'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -23,10 +23,12 @@ import UiIconButton from '../../ui/UiIconButton.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 import UiSheet from '../../ui/UiSheet.vue'
 
-// Mounted while it is open. managed: the roles a unit gives to its approvers. unit: where a new person starts.
-const props = defineProps<{ person: UserListRow | null; unit?: string; units: UnitSummary[]; managed: Set<string>; roles: RoleCatalogItem[] | null; busy?: string }>()
+// Mounted while it is open. managed: the roles a unit gives to its approvers. unit: where a new person starts. locking: open at the
+// question whether to lock, after the approver of a unit was changed for it.
+const props = defineProps<{ person: UserListRow | null; locking?: boolean; unit?: string; units: UnitSummary[]; managed: Set<string>; roles: RoleCatalogItem[] | null; busy?: string }>()
 // hand: an account whose login and temporary password have to be passed on. changed: read the list again. approvers: open that unit.
-const emit = defineEmits<{ close: []; hand: [it: Handed]; changed: []; approvers: [ma: string] }>()
+// lock: whether somebody set out to lock this account and has not done it.
+const emit = defineEmits<{ close: []; hand: [it: Handed]; changed: []; approvers: [ma: string]; lock: [open: boolean] }>()
 const run = inject(RUN)!
 
 const SELF_HINT = 'Bạn không thể tự khóa hoặc tự gỡ quyền quản trị của mình.'
@@ -128,10 +130,26 @@ const store = () => run('Đang lưu…', async () => {
 
 // --- the account ---
 const enabled = ref(props.person?.enabled ?? true)
-const asking = ref<'password' | 'lock' | null>(null)
+const asking = ref<'password' | 'lock' | null>(props.locking && enabled.value ? 'lock' : null)
 const askError = ref('')
 const warned = ref<LockWarningInfo | null>(null) // set by a 409 DANG_DUYET: the second press of "Vẫn khóa" sends force
 const ask = (what: 'password' | 'lock') => { asking.value = what; askError.value = ''; warned.value = null }
+// Said in the first question already; the answer adds the tasks that wait.
+const units = computed(() => (props.person ? approvesFor(props.person.id, props.units) : []))
+const warning = computed(() => {
+  const p = props.person, info = warned.value ?? (units.value.length ? { units: units.value } : null)
+  return p && info ? lockWarning(info, nameOf(p), { unitWord: t('donVi'), approverWord: t('nguoiDuyet'), requestWord: t('deNghi'), others: (ma) => othersOf(p.id, ma, props.units) }) : ''
+})
+const toChange = computed(() => (warned.value?.units ?? units.value)[0])
+// Setting out to lock and not having done it is said until it is done: the person can still sign in.
+const tried = ref(!!props.locking)
+const notLocked = ref(false)
+function stopAsking() {
+  asking.value = null
+  if (!tried.value) return
+  notLocked.value = true
+  emit('lock', true)
+}
 const newPassword = () => run('Đang tạo mật khẩu…', async () => {
   const p = props.person!
   let made: PasswordResponse | undefined
@@ -140,21 +158,29 @@ const newPassword = () => run('Đang tạo mật khẩu…', async () => {
   emit('hand', { id: p.id, username: p.username, name: nameOf(p), password: made!.password ?? null, isNew: false })
   emit('changed')
 })
+const lockedAnyway = async (p: UserListRow) => (await api<UsersResponse>(`/users?${new URLSearchParams({ q: p.username })}`).catch(() => null))?.rows.some((r) => r.id === p.id && !r.enabled)
 const setEnabled = (on: boolean) => run(on ? 'Đang mở khóa…' : 'Đang khóa…', async () => {
   const p = props.person!
-  const force = !on && !!warned.value
-  formError.value = ''
+  const send = (force: boolean) => api(`/users/${encodeURIComponent(p.id)}/enabled`, { method: 'POST', body: force ? { enabled: on, force } : { enabled: on } })
+  formError.value = askError.value = ''
+  if (!on) tried.value = true
+  let asked = false
   const ok = await attempt(async () => {
-    try { await api(`/users/${encodeURIComponent(p.id)}/enabled`, { method: 'POST', body: force ? { enabled: on, force } : { enabled: on } }) } catch (e) {
+    try { await send(!on && !!warned.value) } catch (e) {
       const warn = !on && dangDuyet(e as ApiError)
-      if (!warn) { warned.value = null; throw e } // another error shows as an error, and the next press checks again
-      warned.value = warn
-      throw Object.assign(new Error(lockWarning(warn, nameOf(p), t('donVi'), t('nguoiDuyet'))), { status: 409 })
+      // Nothing the question did not say already: that was the answer to it.
+      if (warn && !warned.value && warn.openTasks === 0 && warn.units.every((u) => units.value.some((x) => x.id === u.id))) return void await send(true)
+      warned.value = warn || null
+      if (warn) { asked = true; return }
+      if (!on && isNoAnswer(e) && await lockedAnyway(p)) return
+      throw on ? e : Object.assign(new Error(`Chưa khóa được: ${(e as Error).message}`), { status: (e as ApiError).status })
     }
   }, on ? formError : askError)
-  if (!ok) return
+  if (!ok || asked) return
   asking.value = null
   enabled.value = on
+  notLocked.value = tried.value = false
+  emit('lock', false)
   toast({ title: on ? `Đã mở khóa ${nameOf(p)}` : `Đã khóa ${nameOf(p)}` })
   emit('changed')
 })
@@ -173,6 +199,7 @@ const setEnabled = (on: boolean) => run(on ? 'Đang mở khóa…' : 'Đang khó
         <UiButton v-else id="person-unlock" size="sm" icon="lock" :disabled="!!busy" @click="setEnabled(true)">Mở khóa tài khoản</UiButton>
       </div>
       <p v-if="isSelf" class="text-small text-fog">{{ SELF_HINT }}</p>
+      <UiAlert v-if="notLocked && enabled" id="person-not-locked" tone="error">Chưa khóa: {{ nameOf(person) }} vẫn đăng nhập được.</UiAlert>
     </template>
     <UiAlert v-if="formError" tone="error">{{ formError }}</UiAlert>
 
@@ -231,8 +258,9 @@ const setEnabled = (on: boolean) => run(on ? 'Đang mở khóa…' : 'Đang khó
   </UiDialog>
 
   <UiDialog :open="asking === 'lock'" danger :title="`Khóa tài khoản của ${person ? nameOf(person) : ''}?`" description="Người này không đăng nhập được cho đến khi được mở khóa. Dữ liệu của họ vẫn còn."
-    :confirm-label="warned ? 'Vẫn khóa' : 'Khóa'" :busy="!!busy" @close="asking = null" @confirm="setEnabled(false)">
-    <UiAlert v-if="askError" :tone="warned ? 'wait' : 'error'">{{ askError }}</UiAlert>
-    <UiButton v-if="warned?.units.length" id="person-approvers" class="self-start" @click="emit('approvers', warned.units[0]!.id)">Đổi {{ t('nguoiDuyet') }} của {{ warned.units[0]!.name }}</UiButton>
+    :confirm-label="warned ? 'Vẫn khóa' : 'Khóa'" :busy="!!busy" @close="stopAsking" @confirm="setEnabled(false)">
+    <UiAlert v-if="askError" tone="error">{{ askError }}</UiAlert>
+    <UiAlert v-if="warning" tone="wait">{{ warning }}</UiAlert>
+    <UiButton v-if="toChange" id="person-approvers" class="self-start" wrap :disabled="!!busy" @click="emit('approvers', toChange.id)">Đổi {{ t('nguoiDuyet') }} của {{ toChange.name }}</UiButton>
   </UiDialog>
 </template>

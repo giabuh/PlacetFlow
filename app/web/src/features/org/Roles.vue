@@ -8,11 +8,11 @@ import { api } from '../../core/api.ts'
 import type { ApiError } from '../../core/api-error.ts'
 import { RUN, RELOAD } from '../../core/run.ts'
 import { routeOf } from '../../core/router.ts'
-import { pages } from '../../layout/nav.ts'
+import { pages, pagesOfRole } from '../../layout/nav.ts'
 import { toast } from '../../ui/toast.ts'
 import { input } from '../../ui/classes.ts'
 import { t } from '../../core/terms.ts'
-import { isAdminRight } from './people.ts'
+import { ADMIN_RIGHTS, isAdminRight } from './people.ts'
 import UiPageHeader from '../../ui/UiPageHeader.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
@@ -50,6 +50,21 @@ const columns = computed(() => [
 ])
 // Why a role is there, when its name alone does not say it.
 const about = (r: RoleAdminRow) => (r.kind === 'unit' ? `Nhóm duyệt của ${r.phong_ban || r.unit}, đổi tên cùng ${t('donVi')} đó` : isAdminRight(r.ma) ? 'Quyền quản trị' : r.phong_ban !== r.ten ? r.phong_ban : '')
+
+// What it lets somebody do, from the menu and from the processes in use.
+const SOME = 3
+function does(r: RoleAdminRow): string {
+  if (r.ma === 'admin') return ADMIN_RIGHTS.find((x) => x.ma === r.ma)!.opens
+  const opened = pagesOfRole(r.ma, { reviewer: !!r.phong_ban, head: r.kind === 'unit' })
+  const steps = r.steps ?? []
+  const said = [
+    r.kind === 'unit' && `Duyệt ${t('deNghi')} của ${r.phong_ban || r.unit} ở các bước dành cho người đứng đầu ${t('donVi')}.`,
+    steps.length > 0 && `Làm bước ${steps.slice(0, SOME).map((s) => `${s.step} (${s.process})`).join(', ')}${steps.length > SOME ? ` và ${steps.length - SOME} bước khác` : ''}.`,
+    opened.length > 0 && `Mở được ${opened.join(', ')}.`,
+    !r.steps && 'Chưa đọc được các bước giao cho vai trò này.',
+  ].filter(Boolean)
+  return said.length ? said.join(' ') : `Chỉ dùng các trang chung. Chưa có bước nào trong ${t('quyTrinh')} giao cho vai trò này.`
+}
 
 // --- add / rename / name ---
 const form = reactive({ ma: '', ten: '', phong_ban: '' })
@@ -95,7 +110,7 @@ watch(inject(RELOAD)!, load)
     <UiAlert v-if="failed" tone="error">Chưa tải được danh sách vai trò: {{ failed }}<template #action><UiButton size="sm" :disabled="!!busy" @click="load">Thử lại</UiButton></template></UiAlert>
     <UiPanel v-if="loaded || !failed" flush>
       <UiTable :columns="columns" :rows="rows" row-key="ma" :page-size="50" :search="(r) => [r.ten, r.phong_ban]" search-label="Tìm vai trò" :empty="loaded ? 'Chưa có vai trò nào.' : 'Đang tải…'">
-        <template #cell-ten="{ row }"><span class="font-semibold">{{ row.ten }}</span><span v-if="about(row)" class="block text-small text-fog">{{ about(row) }}</span></template>
+        <template #cell-ten="{ row }"><span class="font-semibold">{{ row.ten }}</span><span v-if="about(row)" class="block text-small text-fog">{{ about(row) }}</span><span class="block text-small text-steel">{{ does(row) }}</span></template>
         <template #cell-holders="{ row }">
           <a v-if="row.holders" :href="routeOf('users', {}, { 'vai-tro': row.ma })" class="font-medium text-blue hover:underline">{{ row.holders }} người</a>
           <span v-else class="text-fog">{{ row.holders === null ? 'Chưa đếm được' : 'Chưa có ai' }}</span>

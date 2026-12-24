@@ -102,6 +102,8 @@ export type UnitsResponse = {
 
 export type RoleKind = 'unit' | 'system' | 'custom'
 
+export type RoleStep = { process: string; step: string }
+
 export type RoleAdminRow = {
   ma: string
   ten: string
@@ -109,6 +111,7 @@ export type RoleAdminRow = {
   kind: RoleKind
   unit?: string
   holders: number | '100+' | null
+  steps: RoleStep[] | null // the steps of the processes in use that name the role; null: could not be read
 }
 
 export type RoleAdminResponse = {

@@ -545,6 +545,8 @@ async function orgFlow(): Promise<void> {
     await shot(page, '2-add-unit')
     await page.getByRole('dialog').locator('[data-confirm]').click()
     await page.getByText(/^Đã thêm /).waitFor({ timeout: 15_000 })
+    // The approver works in another unit, so the page asks whether to move them.
+    await page.getByRole('button', { name: 'Để nguyên', exact: true }).click({ timeout: 15_000 })
     const line = page.locator('#unit-line', { hasText: 'E2E Phòng thử' })
     await line.waitFor({ timeout: 15_000 })
     check('org: the new unit is open with its approver', /Trần Quốc Hùng/.test(await line.innerText()))

@@ -14,7 +14,9 @@ export const NATIONAL_HEADER = !(DEMO_DATA && DEMO_ORG === 'doanh-nghiep')
 const TTL = 30_000
 const ROW = '/data/cau_hinh?select=ten_to_chuc,thuat_ngu,in_quoc_hieu,dien_thoai&limit=1'
 
-export const CONFIG_ROLE = 'ban-giam-doc'
+// Who may change the name and the words (D64): the directors, and the system administrator, who gives out every role anyway.
+export const CONFIG_ROLES = ['ban-giam-doc', 'quan-tri-he-thong']
+export const mayConfigure = (roles: readonly string[]): boolean => CONFIG_ROLES.some((r) => roles.includes(r))
 
 let cached: { value: OrgConfig; at: number } | null = null // { value, at }
 

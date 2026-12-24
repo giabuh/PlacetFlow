@@ -7,6 +7,7 @@ import UiPanel from '../src/ui/UiPanel.vue'
 import UiStatStrip from '../src/ui/UiStatStrip.vue'
 import UiBadge from '../src/ui/UiBadge.vue'
 import UiTable from '../src/ui/UiTable.vue'
+import UiWordDiff from '../src/ui/UiWordDiff.vue'
 import Sidebar from '../src/layout/Sidebar.vue'
 import type { NavGroup } from '../src/layout/nav.ts'
 import UiCombobox from '../src/ui/UiCombobox.vue'
@@ -316,6 +317,11 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
           <Sidebar :groups="navGroups" :current="cur" :user="galleryUser" unit="Quản trị viên" can-create open />
         </div>
       </div>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="font-display text-heading font-bold">Chỗ khác nhau của hai câu (UiWordDiff)</h2>
+      <UiPanel><p v-for="side in (['before', 'after'] as const)" :key="side"><UiWordDiff :side="side" before="Số tiền dưới 5.000.000 đ thì Trưởng phòng duyệt." after="Số tiền dưới 8.000.000 đ thì Trưởng phòng và Kế toán duyệt." /></p></UiPanel>
     </section>
 
     <section class="flex flex-wrap gap-3">

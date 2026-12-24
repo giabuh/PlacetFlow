@@ -83,8 +83,11 @@ const doors = computed(() => {
     // A new organization: a template asks who sends and who approves.
     ...none ? users : [],
     ...none ? [{ id: 'first-process', title: `Tổ chức chưa có ${t('quyTrinh')} nào`, meta: 'Chọn một mẫu có sẵn hoặc tự tạo từng bước, rồi đưa vào sử dụng.', verb: `Tạo ${t('quyTrinh')}`, href: routeOf('canvas'), main: true }] : [],
+    ...roles.includes('quan-tri-quy-trinh') && !none ? [{ id: 'new-process', title: `Tạo ${t('quyTrinh')} mới`, meta: 'Chọn một mẫu có sẵn hoặc tự tạo từng bước, rồi đưa vào sử dụng.', verb: 'Tạo', href: routeOf('canvas'), main: false }] : [],
     ...roles.includes('ban-giam-doc') ? [{ id: 'overview', title: pages().overview.title, meta: 'Số liệu của tổ chức và những việc cần bạn chú ý.', verb: 'Xem', href: routeOf('overview'), main: false }] : [],
     ...none ? [] : users,
+    // The head of a unit; whoever sees every unit has other work first.
+    ...props.context.lienThong && !['ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong'].some((r) => roles.includes(r)) ? [{ id: 'data', title: pages().lienThong.title, meta: `Đưa danh sách của ${t('phongBan')} lên để ${t('nguoiDuyet')} thấy khi xét ${t('hoSo')}.`, verb: 'Mở', href: routeOf('lienThong'), main: false }] : [],
   ]
 })
 // Someone new to whom nothing is open yet.

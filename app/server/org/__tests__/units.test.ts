@@ -8,6 +8,8 @@ import { buildApp } from '../../index.ts'
 import type { AuthUser, GwOptions, IdpOptions, IdpResponse } from '../../infra/platform.ts'
 import { SYSTEM_ADMIN } from '../users.ts'
 import { holdersWith } from '../units.ts'
+import { watching } from '../../insights/watch.ts'
+import { parseXml } from '../../workflow/bpmn.ts'
 import { isProtected, slug, uniqueCode, lockOf, managedRoles } from '../model.ts'
 import type { KeycloakCallOptions, KeycloakUser, RoleAdminRow, RoleRow, UnitRow, UnitSummary } from '../types.ts'
 
@@ -337,6 +339,14 @@ test('role-admin list', async (t) => {
   assert.equal(by['Bad Code'].holders, null)
   assert.deepEqual(unlabeled, ['chua-co'])
   assert.ok(h.calls.some((c) => c === 'GET /roles/ke-toan/users?first=0&max=101'))
+  assert.equal(by['ke-toan'].steps, null, 'the processes could not be read: the list still answers, and says so')
+})
+
+test('a role says in which steps of the processes in use it is named; a group taken from data names nobody', async () => {
+  const xml = (steps: string) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="p">${steps}</process></definitions>`
+  const docs: Record<string, string> = { 'mua:1': xml('<userTask id="a" name="Kế toán kiểm tra" flowable:candidateGroups="ke-toan, thu-quy"/><userTask id="b" flowable:candidateGroups="${donVi_truong}"/>'), 'nghi:1': xml('<userTask id="c" name="Nhận đơn" flowable:candidateGroups="thu-quy"/>') }
+  const { stepsByRole } = watching({ gw: (async (_: string, path: string) => (path.startsWith('/workflow/repository/process-definitions') ? { data: [{ id: 'mua:1', key: 'mua', name: 'Mua sắm', version: 1 }, { id: 'nghi:1', key: 'nghi', name: 'Nghỉ phép', version: 1 }], total: 2 } : [])) as never, definitionXml: async (_, id) => parseXml(docs[id]!) })
+  assert.deepEqual(Object.fromEntries(await stepsByRole('s')), { 'ke-toan': [{ process: 'Mua sắm', step: 'Kế toán kiểm tra' }], 'thu-quy': [{ process: 'Mua sắm', step: 'Kế toán kiểm tra' }, { process: 'Nghỉ phép', step: 'Nhận đơn' }] })
 })
 
 test('role-admin counts exactly 100 holders as a number', async (t) => {

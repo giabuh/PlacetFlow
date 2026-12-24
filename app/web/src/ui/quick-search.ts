@@ -20,6 +20,7 @@ export type QuickItem = {
   group: string
   label: string
   sub: string
+  words?: string // finds it, and is not shown
   to: QuickRouteTarget
 }
 
@@ -28,7 +29,7 @@ export type QuickGroup = {
   items: QuickItem[]
 }
 
-export type QuickPageInput = { id?: string; title?: string; sub?: string }
+export type QuickPageInput = { id?: string; title?: string; sub?: string; words?: string }
 export type QuickProcessInput = { key?: string; name?: string | null; department?: string | null }
 export type QuickRequestInput = { process_instance_id?: string; title?: string; status?: string; process?: string | null }
 export type QuickTaskInput = { id?: string; title?: unknown; name?: string; process?: string | null }
@@ -71,7 +72,7 @@ export function quickItems({ apps, appPages, pages, processes, requests, tasks, 
       ...list(appPages).filter((p) => p.app === a.key).map((p) => item(APPS, p.title, a.name, 'appPage', { key: a.key, page: p.id })),
     ]),
     // The sidebar lists the applications among the pages.
-    ...list(pages).filter((p) => p.id && !(p.id.startsWith('app:') && mine.has(p.id.slice(4)))).map((p) => item(PAGE, p.title, p.sub, p.id!)),
+    ...list(pages).filter((p) => p.id && !(p.id.startsWith('app:') && mine.has(p.id.slice(4)))).map((p) => ({ ...item(PAGE, p.title, p.sub, p.id!), ...p.words && { words: p.words } })),
     ...list(tasks).filter((x) => x.id).map((x) => item(TASK, x.title || x.name, [x.name, x.process].filter(Boolean).join(' · '), 'task', { id: x.id! })),
     // Only with the address the server gave: the tracking page is the sender's.
     ...list(handled).filter((x) => x.href).map((x) => { const to = parseRoute(x.href); return item(DONE, x.title, [handledNow(x), x.process].filter(Boolean).join(' · '), to.name, to.params) }),
@@ -82,13 +83,13 @@ export function quickItems({ apps, appPages, pages, processes, requests, tasks, 
   ]
 }
 
-// 0: the label starts with the query, 1: a word of the label does, 2: the label holds it, 3: only the line below does.
+// 0: the label starts with the query, 1: a word of the label does, 2: the label holds it, 3: only the line below or its other words do.
 function rank(it: QuickItem, q: string): number {
   const label = plain(it.label)
   if (label.startsWith(q)) return 0
   if (label.split(/\s+/).some((w) => w.startsWith(q))) return 1
   if (label.includes(q)) return 2
-  return plain(it.sub).includes(q) ? 3 : -1
+  return plain(`${it.sub}\n${it.words ?? ''}`).includes(q) ? 3 : -1
 }
 
 // The groups in a fixed order, each with its best matches; an empty query gives the applications and the pages only, as shortcuts.

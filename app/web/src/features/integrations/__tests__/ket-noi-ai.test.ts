@@ -22,3 +22,13 @@ test('what concerns the administrator is told to them only', async () => {
   assert.doesNotMatch((await open()).text, /HTTPS công khai/)
   assert.match((await open({ admin: true })).text, /HTTPS công khai/)
 })
+
+test('a site that the internet cannot reach says so before the steps, with who can change it', async () => {
+  for (const [origin, reached] of [['http://localhost:9080', false], ['https://192.168.1.5', false], ['http://placet.example', false], ['https://may-chu', false], ['https://placet.example', true]] as const) {
+    globalThis.location = { origin } as Location
+    const page = await mountSfc('features/integrations/KetNoiAI.vue', {})
+    assert.equal(!page.el('not-reachable'), reached, origin)
+    if (!reached) assert.match(page.text, /Chưa nối được: http[\s\S]*nhờ quản trị hệ thống[\s\S]*Connectors[\s\S]*Địa chỉ này chưa dùng được/)
+    page.unmount()
+  }
+})

@@ -927,10 +927,14 @@ function usersRoute(route: string, method: string, body: Record<string, unknown>
     if (self && !(body.roles as string[]).includes('quan-tri-he-thong')) throw apiError(400, { message: SELF })
     const rec = staff(!!user.unit)
     const kept = user.roles.filter((r) => managed.has(r))
+    if (rec.unit && rec.unit !== user.unit) for (const u of state.units) u.members += Number(u.ma === rec.unit) - Number(u.ma === user.unit)
     return Object.assign(user, { firstName: body.firstName as string, lastName: body.lastName as string, email: body.email as string, roles: [...(body.roles as string[]).filter((r) => !managed.has(r)), ...kept], ...rec })
   }
   if (action === 'enabled') {
     if (self && !body.enabled) throw apiError(400, { message: SELF })
+    // As the BFF: whoever approves for a unit is asked about first. ?viec=3: with work still waiting.
+    const units = state.units.filter((u) => u.approvers.some((a) => a.id === user.id)), openTasks = Number(params.get('viec') ?? 0)
+    if (!body.enabled && !body.force && (units.length || openTasks)) throw apiError(409, { code: 'DANG_DUYET', message: 'Người này đang duyệt cho một đơn vị', units: units.map((u) => ({ id: u.ma, name: u.ten })), openTasks, openTasksMore: false })
     user.enabled = body.enabled as boolean
     return { ok: true }
   }
@@ -1008,7 +1012,7 @@ function roleAdminRoute(route: string, method: string, body: Record<string, unkn
     const base = slug(ten, 'vai-tro')
     let ma = base
     for (let n = 2; rows.some((r) => r.ma === ma) || unlabeled.includes(ma); n++) ma = `${base}-${n}`
-    const row = { ma, ten, phong_ban, holders: 0, kind: 'custom' as const }
+    const row = { ma, ten, phong_ban, holders: 0, steps: [], kind: 'custom' as const }
     rows.push(row)
     return row
   }
@@ -1018,7 +1022,7 @@ function roleAdminRoute(route: string, method: string, body: Record<string, unkn
   if (row?.kind === 'unit') throw apiError(400, { message: 'Vai trò của đơn vị đổi tên cùng đơn vị đó, ở trang Người và đơn vị' })
   if (row) return Object.assign(row, { ten, phong_ban })
   unlabeled.splice(unlabeled.indexOf(ma), 1)
-  const made = { ma, ten, phong_ban, holders: 0, kind: 'custom' as const }
+  const made = { ma, ten, phong_ban, holders: 0, steps: [], kind: 'custom' as const }
   rows.push(made)
   return made
 }

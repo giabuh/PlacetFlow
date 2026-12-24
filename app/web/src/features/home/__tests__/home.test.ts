@@ -101,6 +101,15 @@ test('whoever manages finds their first step: the overview, the people, the firs
   assert.match(first.text, /Nên khai báo trước khi tạo quy trình/)
 })
 
+test('the head of a unit and whoever builds processes find their tools on the home page', async () => {
+  const head = await mount({}, { roles: ['nhan-vien', 'truong-kho'], lienThong: true })
+  assert.equal(head.need('door-data').props.href, '#/lien-thong')
+  const admin = await mount({}, { roles: ['quan-tri-quy-trinh'], lienThong: true })
+  assert.equal(admin.need('door-new-process').props.href, '#/khung-ve')
+  assert.equal(admin.el('door-data'), null)
+  assert.equal((await mount()).el('door-data'), null)
+})
+
 test('an account to which nothing is open is told when that changes', async () => {
   assert.match((await mount({ processes: list([]) })).text, /Chưa có gì mở cho bạn/)
 })

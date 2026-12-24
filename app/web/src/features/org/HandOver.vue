@@ -21,12 +21,14 @@ const password = ref(props.it.password)
 const error = ref('')
 const title = computed(() => (props.it.isNew ? `Đã tạo tài khoản cho ${props.it.name}` : `Mật khẩu mới của ${props.it.name}`))
 
+const site = `${location.origin}${location.pathname}`
+
 async function copy() {
   try {
-    await navigator.clipboard.writeText(`Tên đăng nhập: ${props.it.username}\nMật khẩu tạm: ${password.value}`)
-    toast({ title: 'Đã sao chép tên đăng nhập và mật khẩu' })
+    await navigator.clipboard.writeText(`Địa chỉ: ${site}\nTên đăng nhập: ${props.it.username}\nMật khẩu tạm: ${password.value}`)
+    toast({ title: 'Đã sao chép địa chỉ, tên đăng nhập và mật khẩu' })
   } catch {
-    toast({ title: 'Không sao chép được', message: 'Hãy chọn hai dòng trên và sao chép bằng tay.', tone: 'bad' })
+    toast({ title: 'Không sao chép được', message: 'Hãy chọn ba dòng trên và sao chép bằng tay.', tone: 'bad' })
   }
 }
 const make = () => run('Đang tạo mật khẩu…', async () => {
@@ -41,8 +43,9 @@ const make = () => run('Đang tạo mật khẩu…', async () => {
 <template>
   <UiDialog open info persistent :close-label="password ? 'Xong' : 'Để sau'" close-id="handover-done" :title="title" @close="emit('close')">
     <template v-if="password">
-      <p class="text-body">Gửi riêng cho người này hai dòng dưới đây. Họ sẽ đổi mật khẩu ở lần đăng nhập đầu tiên.</p>
+      <p class="text-body">Gửi riêng cho người này ba dòng dưới đây. Họ sẽ đổi mật khẩu ở lần đăng nhập đầu tiên.</p>
       <dl class="grid grid-cols-label-value gap-x-4 gap-y-2 rounded-input border border-ash bg-paper px-3.5 py-3 text-body">
+        <dt class="text-steel">Địa chỉ</dt><dd id="handover-site" class="font-mono font-medium break-all select-all">{{ site }}</dd>
         <dt class="text-steel">Tên đăng nhập</dt><dd class="font-mono font-medium break-all select-all">{{ it.username }}</dd>
         <dt class="text-steel">Mật khẩu tạm</dt><dd id="handover-password" class="font-mono font-medium break-all select-all">{{ password }}</dd>
       </dl>
