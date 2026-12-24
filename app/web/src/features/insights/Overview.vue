@@ -340,7 +340,7 @@ function onBulletinOpen(l: BulletinLink) {
 <template>
   <div class="flex flex-col gap-6">
     <BanTinPanel :ban-tin="banTin" :own="own" :own-work="!!mine.length" :loading="!banTin && !banTinFailed" :failed="banTinFailed || tasks?.failed || ''" :reload="reloadWork" :call-api="callApi" :can-ask="hoiDap"
-      @own="openOwn" @hoi="(cau) => askFromCard(cau ?? '')" @open="onBulletinOpen" />
+      @own="openOwn" @taken="tasks?.peek()" @hoi="(cau) => askFromCard(cau ?? '')" @open="onBulletinOpen" />
 
     <section aria-labelledby="so-lieu-tieu-de" class="flex flex-col gap-3">
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

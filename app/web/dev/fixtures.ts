@@ -34,7 +34,7 @@ import { apiError } from '../src/core/api-error.ts'
 import { money } from '../src/core/format.ts'
 import type { ConfigResponse, RoleAdminResponse, RoleStep, Terms, UnitApprover, UnitLock, UnitSummary } from '../../server/org/types.ts'
 import type { FlowGraph, FormProperty, PlannedStep, StepState } from '../../server/workflow/types.ts'
-import type { BulletinData, HienThi, ImpactLevel, PhieuField, PhieuRow } from '../../server/ekg/types.ts'
+import type { BanTinGiaoTamListResponse, BulletinData, HienThi, ImpactLevel, PhieuField, PhieuRow } from '../../server/ekg/types.ts'
 import { byWait } from '../../server/insights/operations.ts'
 import type { BoardColumnKind, OperationsBoardResponse, OverviewDays, OverviewTrend, ProgressResponse, ProgressRow } from '../../server/insights/types.ts'
 import type { PluginManifest } from '../../server/plugins/types.ts'
@@ -549,10 +549,12 @@ export function bulletinRead(today = vnToday()) {
 export const bulletinTasks = () => [5, 8].map((days, i) => ({ id: `task-od${i + 1}`, name: 'Trưởng phòng HCTH duyệt', taskDefinitionKey: 'tpReview',
   processDefinitionId: 'duyet-to-trinh:1:1', createTime: ago(24 * days + 1), assignee: null, groups: ['tp-hcth'] }))
 // GET /api/ban-tin/giao-tam for the overdue HCTH reviews: the two waiting tasks and who could stand in.
-export const banTinGiaoTam = (given: Record<string, { ten: string; luc: string | null }> = {}) => ({
-  viec: bulletinTasks().map((t, i) => ({ id: t.id, tieuDe: ['Tờ trình mua máy chiếu phòng B2.04', 'Tờ trình in ấn tài liệu hội nghị'][i], soNgay: [5, 8][i]!, daGiao: given[t.id] ?? null })),
-  goiY: [{ username: 'cv.hcth', ten: 'Lê Thu Hà', ly: 'Chuyên viên · Phòng Hành chính - Tổng hợp', daGui: [] }, { username: 'nv.hcth', ten: 'Trần Thị Bích', ly: 'Nhân viên · Phòng Hành chính - Tổng hợp', daGui: ['task-od1'] },
-    { username: 'pgd', ten: 'Nguyễn Văn Bình', ly: 'Phó Hiệu trưởng · Ban Giám đốc', daGui: [] }],
+export const banTinGiaoTam = (given: Record<string, { ten: string; luc: string | null }> = {}): BanTinGiaoTamListResponse => ({
+  viec: bulletinTasks().map((t, i) => ({ id: t.id, tieuDe: ['Tờ trình mua máy chiếu phòng B2.04', 'Tờ trình in ấn tài liệu hội nghị'][i], soNgay: [5, 8][i]!, dangGiu: ['Phạm Trưởng Phòng'], daGiao: given[t.id] ?? null })),
+  goiY: [{ username: 'tp.qtvt', ten: 'Đinh Công Sơn', ly: 'Trưởng phòng · Phòng Quản trị vật tư', nhom: 'truong', viec: ['task-od1', 'task-od2'] },
+    { username: 'bgd.hieutruong', ten: 'Nguyễn Hiệu Trưởng', ly: 'Hiệu trưởng · Ban Giám đốc', nhom: 'bgd', viec: ['task-od1', 'task-od2'], toi: true }, { username: 'pgd', ten: 'Nguyễn Văn Bình', ly: 'Phó Hiệu trưởng · Ban Giám đốc', nhom: 'bgd', viec: ['task-od1', 'task-od2'] },
+    { username: 'cv.hcth', ten: 'Lê Thu Hà', ly: 'Chuyên viên · Phòng Hành chính - Tổng hợp', nhom: 'nhan-vien', viec: ['task-od1', 'task-od2'] }, { username: 'nv.hcth', ten: 'Trần Thị Bích', ly: 'Nhân viên · Phòng Hành chính - Tổng hợp', nhom: 'nhan-vien', viec: ['task-od2'] }],
+  vang: [{ ten: 'Phạm Trưởng Phòng', vi: 'giu', viec: ['task-od1', 'task-od2'] }, { ten: 'Trần Thị Bích', vi: 'gui', viec: ['task-od1'] }],
 })
 export const bulletinDefinitions = () => [{ id: 'duyet-to-trinh:1:1', key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'] }]
 // The holder of tp-hcth is the head of HCTH alone: their late reviews wait for them and nobody else can be reminded; the leader can
