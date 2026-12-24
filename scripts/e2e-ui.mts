@@ -1136,7 +1136,7 @@ async function banSaoFlow(): Promise<void> {
       await hit.waitFor({ timeout: 30_000 })
       check(`ban-sao ${width}: search finds Marketing`, await hit.isVisible())
       await hit.click()
-      await page.getByRole('heading', { level: 1, name: 'Phòng Marketing' }).waitFor({ timeout: 30_000 })
+      await page.getByRole('heading', { name: 'Phòng Marketing', exact: true }).waitFor({ timeout: 30_000 })
       check(`ban-sao ${width}: its page has an address of its own`, page.url().includes('#/ban-sao/Unit'))
       check(`ban-sao ${width}: the money of the year shows`, /Hạn mức năm/.test(await page.locator('#so-lieu').innerText()))
       check(`ban-sao ${width}: what belongs to it is listed`, (await page.getByRole('region', { name: 'Liên quan' }).getByRole('link').count()) > 0)
