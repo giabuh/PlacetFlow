@@ -247,6 +247,16 @@ test('the person in charge uploads a new version: what changed against the curre
   assert.equal(db.patches[0].so_dong, 2)
 })
 
+test('a new file is checked under the meaning its columns were given, before anything is stored', async () => {
+  const { db, gw } = filePlatform()
+  const n = fileService(gw)
+  const reg = { khoa: 'ma_so_thue', khai_niem: { ma_so_thue: 'Vendor.taxCode' } }
+  assert.deepEqual((await n.preview({ csv: CSV, dang_ky: reg })).problems, [])
+  assert.deepEqual((await n.preview({ csv: 'Mã số thuế,Tên\n123,A\n', dang_ky: reg })).problems, ['Dòng 2: mã số thuế "123" phải có 10 hoặc 13 chữ số'])
+  assert.deepEqual((await n.preview({ csv: 'Mã số thuế,Tên\n123,A\n', dang_ky: 'x' })).problems, [], 'anything else is no registration')
+  assert.equal(db.loads.length, 0)
+})
+
 test('a new version is refused, nothing loaded, for changed columns of a registered source or a bad key', async () => {
   const reg = { khoa: 'ma_so_thue', khai_niem: { ma_so_thue: 'Vendor.taxCode' }, trang_thai: 'hoat-dong' }
   const catalog = { ma_so_thue: { nhan: 'Mã số thuế', thu_tu: 1 }, ten: { nhan: 'Tên', thu_tu: 2 } }
@@ -254,10 +264,10 @@ test('a new version is refused, nothing loaded, for changed columns of a registe
   db.configs.push({ slug: 'qua', ten: 'Quà', phong_ban: 'Phòng Marketing', don_vi: 'mkt', phu_trach: 'nv.mkt', kieu: 'tep' })
   const n = fileService(gw)
   const changed = await n.preview({ slug: 'qua', csv: 'Mã số thuế,SĐT\n0101234567,0909\n' })
-  assert.match(changed.problems[0], /^Các cột khác bản trước \(thêm: sdt; thiếu: ten\)/)
+  assert.match(changed.problems[0]!, /^Các cột khác bản trước\. Thêm: SĐT\. Thiếu: Tên\./)
   assert.equal((changed as Record<string, unknown>).parsed, undefined, 'the preview sent to the browser carries no parsed copy')
   await assert.rejects(n.upload({ slug: 'qua', csv: 'Mã số thuế,Tên\n0101234567,A\n0101234567,B\n' }, staff, units),
-    (e: ErrorWithDetail) => e.status === 400 && /trùng dòng 2/.test(e.message))
+    (e: ErrorWithDetail) => e.status === 400 && /đã có ở dòng 2/.test(e.message))
   await assert.rejects(n.upload({ slug: 'qua', csv: CSV }, { username: 'nv.kho', roles: ['tp-kho'] }, units), (e: ErrorWithDetail) => e.status === 403)
   assert.equal(db.loads.length, 0)
 })

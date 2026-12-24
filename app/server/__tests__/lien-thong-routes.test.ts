@@ -25,7 +25,7 @@ type TestUser = { username: string; name?: string; roles: string[]; token?: stri
 type FixtureState = {
   user: TestUser
   paths: { path: string; body: unknown }[]
-  registered: { entry: Record<string, unknown> & { noi_dung: { title: string; unitName: string; mapping: { column: string; conceptLabel: string | null; key: boolean }[] }; don_vi?: string }; group: string }[]
+  registered: { entry: Record<string, unknown> & { noi_dung: { title: string; unitName: string; mapping: { column: string; conceptLabel: string | null; key: boolean }[] }; don_vi?: string }; group: string; by?: string }[]
   unregistered: string[]
   checked: { task: { id: string }; values: Record<string, unknown> }[]
   touches: number
@@ -34,6 +34,8 @@ type FixtureState = {
   mapped?: unknown
   proposal?: unknown
   checkError?: Error | null
+  registerError?: Error
+  phieu?: unknown[]
   viewer?: unknown
   apNgay?: { view: string; on: boolean; by: string }
   dich?: { view: string; body: Record<string, unknown> }
@@ -52,7 +54,7 @@ async function fixture(t: TestContext, over: Partial<FixtureState> = {}) {
     ekgSync: { run: async () => ({}), touch: () => { state.touches++ }, start() {} },
     mapper: async (input: unknown) => { state.mapped = input; return { thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: { ten: 'Asset.name' }, don_vi: 'kho', ly_do: 'Theo tên cột', nguon: 'ai' } },
     lienThong: {
-      register: async (_svc: string, entry: FixtureState['registered'][number]['entry'], group: string) => { state.registered.push({ entry, group }); return { id: 11, close: null } },
+      register: async (_svc: string, entry: FixtureState['registered'][number]['entry'], group: string, by?: string) => { if (state.registerError) throw state.registerError; state.registered.push({ entry, group, by }); return { id: 11, close: null, confirmed: Boolean(by) } },
       unregister: async (_svc: string, view: string) => { state.unregistered.push(view); return view === 'kho_tai_san' },
       proposalOf: async () => state.proposal,
       check: async (_svc: string, task: { id: string }, values: Record<string, unknown>) => { state.checked.push({ task, values }); if (state.checkError) throw state.checkError },
@@ -60,7 +62,7 @@ async function fixture(t: TestContext, over: Partial<FixtureState> = {}) {
       decide: async () => [],
     },
     phieu: {
-      list: async (viewer: unknown) => { state.viewer = viewer; return [{ view: 'mh_ncc', nhan: 'Nhà cung cấp', phieu: [] }] },
+      list: async (viewer: unknown) => { state.viewer = viewer; return [{ view: 'mh_ncc', nhan: 'Nhà cung cấp', phieu: state.phieu ?? [] }] },
       setApNgay: async (view: string, on: boolean, user: { username: string }) => { state.apNgay = { view, on, by: user.username }; return { view, apNgay: on } },
       setDich: async (view: string, body: Record<string, unknown>) => { state.dich = { view, body }; return { view, coDiaChi: true } },
       verify: async () => 0, fromRequest: async () => [], fromConflict: async () => null, decide: async () => null,
@@ -177,6 +179,7 @@ test('a registration is checked, saved as pending with what the head will read, 
   assert.deepEqual(res.json(), { id: 11, view: 'kho_tai_san', state: 'cho-xac-nhan' })
   const [{ entry, group }] = state.registered
   assert.equal(group, 'tp-kho')
+  assert.equal(state.registered[0].by, undefined, 'the administrator registers, the head still confirms')
   const { noi_dung, ...saved } = entry
   assert.deepEqual(saved, { view: 'kho_tai_san', khoa: 'ma_ts', thuc_the: 'Asset', khai_niem: body.khai_niem, goc: [],
     nhan: 'Tài sản', phong_ban: 'Kho vận', don_vi: 'kho', ca_nhan: false })
@@ -196,7 +199,7 @@ test('a registration whose rows the sync could not read is refused with the firs
   const res = await call('/api/admin/lien-thong/nguon', { view: 'kho_tai_san', thuc_the: 'Asset', khoa: 'ma_ts', goc: [], don_vi: 'kho',
     khai_niem: { ten: 'Asset.name', het_bao_hanh: 'Asset.expiresAt' } })
   assert.equal(res.statusCode, 400)
-  assert.equal(res.json().message, 'Dữ liệu chưa đăng ký được: Dòng 2: ngày hết hạn "31/02/2027" không phải ngày thật (viết 31/12/2026 hoặc 2026-12-31) (và 1 lỗi khác)')
+  assert.equal(res.json().message, 'Dữ liệu chưa dùng được: Dòng 2: ngày hết hạn "31/02/2027" không phải ngày thật (viết 31/12/2026 hoặc 2026-12-31) (và 1 lỗi khác)')
   assert.deepEqual(state.registered, [])
 })
 
@@ -205,9 +208,9 @@ test('a registration names a key column, one concept per column of its kind, mas
   const ok = { thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: { ten: 'Asset.name', het_bao_hanh: 'Asset.expiresAt', ncc_ghi_tay: '' }, goc: ['Asset.name'], don_vi: 'kho' }
   assert.deepEqual(checkEntry(ok, ctx).khai_niem, { ten: 'Asset.name', het_bao_hanh: 'Asset.expiresAt' }, 'an empty choice is no concept')
   const bad = (over: Record<string, unknown>, re: RegExp) => assert.throws(() => checkEntry({ ...ok, ...over }, ctx), (e: unknown) => (e as HttpError).status === 400 && re.test((e as Error).message), re as unknown as string)
-  bad({ thuc_the: 'Thing' }, /loại thực thể/)
-  bad({ thuc_the: 'constructor' }, /Hãy chọn loại thực thể của nguồn/)
-  bad({ khoa: 'khong_co' }, /Cột khóa/)
+  bad({ thuc_the: 'Thing' }, /mỗi dòng của dữ liệu là gì/)
+  bad({ thuc_the: 'constructor' }, /Hãy chọn mỗi dòng của dữ liệu là gì/)
+  bad({ khoa: 'khong_co' }, /Cột để nhận ra từng dòng/)
   bad({ khai_niem: { khong_co: 'Asset.name' } }, /không có cột/)
   bad({ khai_niem: { ten: 'Vendor.name' } }, /không thuộc loại/)
   bad({ khai_niem: { ten: 'Asset.name', ncc_ghi_tay: 'Asset.name' } }, /hai cột/)
@@ -217,7 +220,7 @@ test('a registration names a key column, one concept per column of its kind, mas
   // A key's value becomes the record's label, shown whole: never a contact value (only its last 3 characters may show).
   const ns = { source: { ...KHO, cot: { ma_cb: col('Mã cán bộ', 1), sdt: col('Số điện thoại', 2) } }, units: UNITS }
   const person = { thuc_the: 'Person', khoa: 'sdt', khai_niem: { ma_cb: 'Person.id', sdt: 'Person.phone' }, goc: [], don_vi: 'kho' }
-  assert.throws(() => checkEntry(person, ns), (e: unknown) => (e as HttpError).status === 400 && (e as Error).message === 'Cột khóa không được là số điện thoại, email hay số tài khoản')
+  assert.throws(() => checkEntry(person, ns), (e: unknown) => (e as HttpError).status === 400 && (e as Error).message === 'Cột để nhận ra từng dòng không được là số điện thoại, email hay số tài khoản')
   assert.equal(checkEntry({ ...person, khoa: 'ma_cb' }, ns).khoa, 'ma_cb')
   const ktDt = { source: { ...KHO, cot: { mst: col('Mã số thuế', 1), ma_so: col('Mã số', 2) } }, units: UNITS }
   assert.throws(() => checkEntry({ thuc_the: 'Vendor', khoa: 'mst', khai_niem: { mst: 'Vendor.taxCode', ma_so: ['Vendor.taxCode'] }, goc: [], don_vi: 'kho' }, ktDt),
@@ -303,7 +306,8 @@ test('a unit head registers a file source of their own unit, owned by that unit 
   assert.equal((await call('/api/admin/lien-thong/goi-y', { view: 'ngoai_qua' })).statusCode, 200)
   const sent = await call('/api/admin/lien-thong/nguon', { view: 'ngoai_qua', thuc_the: 'Category', khoa: 'ma', khai_niem: { ma: 'Category.code', ten: 'Category.name' }, don_vi: 'mh' })
   assert.equal(sent.statusCode, 200, sent.body)
-  assert.deepEqual([state.registered[0].entry.don_vi, state.registered[0].group], ['kho', 'tp-kho'])
+  assert.deepEqual([state.registered[0].entry.don_vi, state.registered[0].group, state.registered[0].by], ['kho', 'tp-kho', 'tp.kho'], 'their own word is the confirmation')
+  assert.equal(sent.json().state, 'hoat-dong')
   state.user = { username: 'tp.mh', roles: ['nhan-vien', 'tp-mh'] }
   assert.equal((await call('/api/admin/lien-thong/goi-y', { view: 'ngoai_qua' })).statusCode, 403)
   assert.equal((await call('/api/admin/lien-thong/goi-y', { view: 'kho_tai_san' })).statusCode, 403)
@@ -322,6 +326,54 @@ test('file routes: a person with no unit to answer for previews nothing; a bad n
   const p = await call('/api/lien-thong/tep/xem-truoc', { csv: 'Mã,Tên\nQ1,Bình\n' })
   assert.equal(p.statusCode, 200, p.body)
   assert.deepEqual([p.json().soDong, p.json().problems, p.json().parsed], [1, [], undefined])
+})
+
+const FILE = { ten: 'Quà tặng', don_vi: 'kho', csv: 'Mã,Tên\nQ1,Bình\nQ2,Ấm\n' }
+const MEANING = { thuc_the: 'Category', khoa: 'ma', khai_niem: { ma: 'Category.code', ten: 'Category.name' }, goc: [], nguon: 'ai', ly_do: 'Theo tên cột' }
+const newFile = (path: string, opts?: GwOptions) => (path === '/data/rpc/nguon_ngoai_nap' ? 2 : path === '/data/nguon_ngoai' && opts?.method === 'POST' ? null : path === '/data/nguon_ngoai_ban' ? null
+  : path.startsWith('/data/nguon_ngoai?slug=') || path.startsWith('/data/nguon_ngoai_ban?') ? [] : undefined)
+
+test('a file not stored yet: what its columns mean is proposed from names and shapes, with the rows that would not pass', async (t) => {
+  const { state, call } = await fixture(t, { extra: newFile, user: { username: 'tp.kho', roles: ['tp-kho'] } })
+  const res = await call('/api/lien-thong/tep/goi-y', { ten: 'Tài sản', don_vi: 'kho', csv: 'Mã TS,Tên\n"T1",Máy in\nT1,Máy chiếu\n' })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual([res.json().khoa, res.json().thuc_the, res.json().don_vi], ['ma_ts', 'Asset', 'kho'])
+  assert.deepEqual(res.json().problems, ['Dòng 3: “T1” ở cột “Mã TS” đã có ở dòng 2'])
+  assert.equal(JSON.stringify(state.mapped).includes('Máy in'), false, 'no value reaches the model')
+  assert.equal(state.paths.some((p) => p.path.includes('nguon_ngoai_nap')), false)
+  assert.equal((await call('/api/lien-thong/tep/goi-y', { ten: 'x', don_vi: 'mh', csv: 'a\n1\n' })).statusCode, 403, 'another unit')
+})
+
+test('a new file and its meaning go in together: checked first, stored, registered and confirmed by the head who sent it', async (t) => {
+  const { state, call } = await fixture(t, { extra: newFile, user: { username: 'tp.kho', roles: ['tp-kho'] } })
+  const bad = await call('/api/lien-thong/tep', { ...FILE, dang_ky: { ...MEANING, khoa: 'khong_co' } })
+  assert.equal(bad.statusCode, 400, bad.body)
+  const twice = await call('/api/lien-thong/tep', { ...FILE, csv: 'Mã,Tên\nQ1,Bình\nQ1,Ấm\n', dang_ky: MEANING })
+  assert.match(twice.json().message, /đã có ở dòng 2/)
+  assert.equal(state.paths.some((p) => p.path.includes('nguon_ngoai_nap')), false, 'a refused file stores nothing')
+  const res = await call('/api/lien-thong/tep', { ...FILE, dang_ky: MEANING })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual([res.json().view, res.json().rows, res.json().dangKy], ['ngoai_qua_tang', 2, 'hoat-dong'])
+  const [r] = state.registered
+  assert.deepEqual([r.entry.view, r.entry.don_vi, r.entry.nhan, r.group, r.by], ['ngoai_qua_tang', 'kho', 'Quà tặng', 'tp-kho', 'tp.kho'])
+  state.registerError = new Error('down')
+  assert.equal((await call('/api/lien-thong/tep', { ...FILE, dang_ky: MEANING })).json().dangKy, 'chua-dang-ky', 'the file is in; the page says what is left')
+  state.registerError = undefined
+  state.user = ADMIN
+  assert.equal((await call('/api/lien-thong/tep', { ...FILE, dang_ky: MEANING })).json().dangKy, 'cho-xac-nhan')
+  assert.equal((await call('/api/lien-thong/tep', FILE)).json().dangKy, 'chua-dang-ky')
+})
+
+test('a ticket carries the step a viewer may do on it, never its process id', async (t) => {
+  const extra = (path: string, opts?: GwOptions) => (path === '/workflow/query/tasks' ? { data: (opts!.body as { candidateGroupIn?: string[] }).candidateGroupIn?.includes('tp-kho')
+    ? [{ id: 'tk-1', processInstanceId: 'pi-1', taskDefinitionKey: 'confirmTicket' }, { id: 'tk-2', processInstanceId: 'pi-2', taskDefinitionKey: 'applyFile' }] : [] } : undefined)
+  const { state, call } = await fixture(t, { extra, phieu: [{ id: 1, trangThai: 'cho-xac-nhan', pid: 'pi-1' }, { id: 2, trangThai: 'dang-ap-dung', pid: 'pi-2' }, { id: 3, trangThai: 'da-khop', pid: 'pi-1' }, { id: 4, trangThai: 'cho-xac-nhan', pid: null }] })
+  state.user = { username: 'tp.kho', roles: ['tp-kho'] }
+  const res = await call('/api/lien-thong/phieu', undefined, 'GET')
+  assert.deepEqual(res.json().nguon[0].phieu.map((p: { viecId?: string }) => p.viecId), ['tk-1', 'tk-2', undefined, undefined])
+  assert.equal(res.body.includes('pi-'), false)
+  state.user = { username: 'bgd', roles: ['ban-giam-doc'] }
+  assert.ok((await call('/api/lien-thong/phieu', undefined, 'GET')).json().nguon[0].phieu.every((p: { viecId?: string }) => p.viecId === undefined))
 })
 
 async function fakeClamd(t: TestContext, reply: string) {
