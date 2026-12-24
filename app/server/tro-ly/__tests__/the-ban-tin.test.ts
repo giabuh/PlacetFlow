@@ -47,7 +47,7 @@ test('budget running out, a data conflict, a shared contact', () => {
   assert.equal(same.ketLuan, 'Số tài khoản của Hòa Bình ghi khác nhau ở hai nguồn dữ liệu')
   const s = theOf(item('sharedContact', 'cao', { vendor: 'Ánh Dương', via: 'số điện thoại' }, { leadersOnly: true, ...about }), LEADER)
   assert.equal(s.ketLuan, 'Ánh Dương trùng số điện thoại với hồ sơ nhân sự')
-  assert.deepEqual(s.nut.map((n) => n.ma), ['da-kiem-tra', 'xem'])
+  assert.deepEqual(s.nut.map((n) => n.ma), ['xem', 'da-kiem-tra'], 'the first button opens the matter, it does not close it')
   assert.deepEqual([d.nhom, s.nhom, same.nhom], ['Vendor:mst:1', 'Vendor:mst:1', undefined], 'items about one supplier can be one row')
 })
 
