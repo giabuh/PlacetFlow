@@ -20,5 +20,5 @@ export function lockWarning({ units, openTasks, more = false }: LockWarningInfo,
   const parts: string[] = []
   if (units.length) parts.push(`là ${approverWord} của ${unitWord} ${units.map((u) => u.name).join(', ')}`)
   parts.push(openTasks === null ? 'chưa đếm được số việc đang chờ' : openTasks > 0 ? `còn ${more ? 'hơn ' : ''}${openTasks} việc đang chờ` : 'không còn việc đang chờ')
-  return `${username} ${parts.join(' và ')}. Khóa xong sẽ không ai thấy các việc này. Hãy đổi ${approverWord} ở trang ${unitWord} trước, hoặc bấm Vẫn khóa nếu đã sắp xếp xong.`
+  return `${username} ${parts.join(' và ')}. Khóa xong sẽ không ai thấy các việc này. Hãy đổi ${approverWord} của ${unitWord} trước, hoặc bấm Vẫn khóa nếu đã sắp xếp xong.`
 }

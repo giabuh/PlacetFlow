@@ -57,14 +57,14 @@ export const pages = (): Record<PageKey, PageMeta> => ({
   insights: { title: 'Lý do hay bị trả lại', desc: `${T('hoSo')} hay bị trả về hoặc từ chối vì sao, và quy tắc có thể rút ra từ đó.`, alias: 'Vướng mắc, Bài học' },
   xacNhan: { title: 'Xem lại trước khi thay đổi', desc: '' },
   ketNoiAI: { title: 'Kết nối trợ lý AI', desc: 'Hỏi và xử lý việc trong PlacetFlow ngay từ Claude hoặc ChatGPT, bằng tài khoản của bạn.' },
-  settings: { title: 'Cài đặt', desc: 'Tên tổ chức, từ ngữ dùng trên giao diện và cài gói ngành.' },
+  settings: { title: 'Tổ chức', desc: 'Tên, số điện thoại và cách gọi dùng trên mọi trang và giấy tờ.', alias: 'Cài đặt, Từ ngữ' },
+  setup: { title: 'Thiết lập từ tệp', desc: `Tạo ${t('donVi')}, tài khoản nhân viên và định mức cùng lúc từ bảng Excel.`, alias: 'Cài gói ngành' },
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo ${t('quyTrinh')} trên khung vẽ, sửa ${t('quyTrinh')} đã có và theo dõi tình trạng các ${t('quyTrinh')} đang chạy.` },
-  users: { title: 'Người dùng', desc: 'Tài khoản, vai trò và trạng thái đăng nhập.' },
-  units: { title: T('donVi'), desc: `Các ${t('donVi')}, ${t('nguoiDuyet')} và số người.` },
+  users: { title: `Người và ${t('donVi')}`, desc: `Ai làm ở ${t('donVi')} nào, giữ vai trò gì, và ai duyệt cho ${t('donVi')} đó.`, alias: `Người dùng, ${T('donVi')}` },
   account: { title: 'Tài khoản và mật khẩu', desc: '', alias: 'Xác nhận bằng vân tay hoặc khuôn mặt, Passkey' },
-  plugins: { title: 'Tiện ích mở rộng', desc: 'Cài, bật, tắt tiện ích và cấp khóa cho dịch vụ của nó.', alias: 'Plugin' },
-  roles: { title: 'Vai trò', desc: 'Nhóm duyệt và tên hiển thị của vai trò.' },
-  system: { title: 'Trạng thái hệ thống', desc: 'Sức khỏe các dịch vụ lõi, đo lúc bạn mở trang.' },
+  plugins: { title: 'Tiện ích mở rộng', desc: `Dịch vụ làm thêm một bước trong ${t('quyTrinh')}, như kiểm tra mã số thuế.`, alias: 'Plugin' },
+  roles: { title: 'Vai trò', desc: `Vai trò quyết định một người thấy trang nào và duyệt ${t('hoSo')} nào.` },
+  system: { title: 'Trạng thái hệ thống', desc: '' },
   canvas: { title: `Khung vẽ ${t('quyTrinh')}`, desc: `Vẽ và sửa ${t('quyTrinh')} bằng các khối.` },
   app: { title: 'Ứng dụng', desc: '' },
   home: { title: 'Trang chính', desc: '', alias: 'Cổng ứng dụng' },
@@ -74,10 +74,10 @@ export type PageKey =
   | 'overview' | 'catalog' | 'new' | 'mine' | 'track' | 'tasks' | 'workbench' | 'hangCho' | 'docs'
   | 'operations' | 'lienThong' | 'hoiDap' | 'baiHoc' | 'hopDen' | 'theoNgay'
   | 'banSao' | 'thietBi' | 'xemTep' | 'quyChe' | 'thayDoi' | 'insights' | 'xacNhan'
-  | 'ketNoiAI' | 'settings' | 'admin' | 'users' | 'units' | 'account'
+  | 'ketNoiAI' | 'settings' | 'setup' | 'admin' | 'users' | 'account'
   | 'registers' | 'plugins' | 'roles' | 'system' | 'canvas' | 'home' | 'app'
 
-export type HubId = 'admin' | 'operations' | 'banSao' | 'users'
+export type HubId = 'admin' | 'operations' | 'banSao'
 export type HubConfig = { title: string; tabs: [PageKey, string][] }
 export type TabItem = { id: PageKey; title: string }
 export type HubTabs = { hub: HubId; title: string; tabs: TabItem[] }
@@ -102,7 +102,7 @@ export function canReview(roles: string[], catalog: RoleCatalogItem[] | null | u
   return roles.some((r) => reviewing.has(r))
 }
 // Lucide icon name of each sidebar item (drawn by UiIcon.vue).
-const ICON: Partial<Record<PageKey, string>> = { home: 'house', account: 'key-round', ketNoiAI: 'plug', registers: 'table', overview: 'layout-dashboard', tasks: 'inbox', hangCho: 'megaphone', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', plugins: 'puzzle', lienThong: 'network', hopDen: 'shield-check', theoNgay: 'history', banSao: 'waypoints', quyChe: 'scroll-text', hoiDap: 'message-circle-question', baiHoc: 'lightbulb', thayDoi: 'git-compare' }
+const ICON: Partial<Record<PageKey, string>> = { home: 'house', account: 'key-round', ketNoiAI: 'plug', registers: 'table', overview: 'layout-dashboard', tasks: 'inbox', hangCho: 'megaphone', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'building-2', users: 'user-cog', setup: 'upload', roles: 'key-round', system: 'heart-pulse', plugins: 'puzzle', lienThong: 'network', hopDen: 'shield-check', theoNgay: 'history', banSao: 'waypoints', quyChe: 'scroll-text', hoiDap: 'message-circle-question', baiHoc: 'lightbulb', thayDoi: 'git-compare' }
 const item = (id: PageKey, extra: Partial<NavItem> = {}): NavItem => ({ id, title: pages()[id].title, icon: ICON[id]!, href: routeOf(id), ...extra })
 const withCount = (id: PageKey, n: number | undefined): NavItem => item(id, (n as number) > 0 ? { count: n } : {})
 
@@ -112,7 +112,6 @@ export const hubs = (): Record<HubId, HubConfig> => ({
   admin: { title: pages().admin.title, tabs: [['admin', T('quyTrinh')], ['quyChe', 'Quy chế']] },
   operations: { title: pages().operations.title, tabs: [['operations', 'Tiến độ'], ['insights', pages().insights.title]] },
   banSao: { title: pages().banSao.title, tabs: [['banSao', 'Toàn cảnh'], ['lienThong', pages().lienThong.title], ['thietBi', pages().thietBi.title], ['xemTep', 'Xem tệp']] },
-  users: { title: pages().users.title, tabs: [['users', 'Người dùng'], ['roles', 'Vai trò']] },
 })
 const hubOfRoute = (name: string): HubId | undefined => Object.entries(hubs()).find(([, h]) => h.tabs.some(([id]) => id === name))?.[0] as HubId | undefined
 
@@ -137,7 +136,9 @@ export function shown(id: string, { roles, reviewer, hasInsights, lienThong = fa
     case 'thietBi': return leaders && thietBi
     case 'lienThong': return !!lienThong
     case 'settings': return board
-    case 'users': case 'units': case 'roles': case 'system': case 'plugins': return roles.includes('quan-tri-he-thong')
+    // It writes what each of the three guards; the BFF checks again.
+    case 'setup': return board && admin && roles.includes('quan-tri-he-thong')
+    case 'users': case 'roles': case 'system': case 'plugins': return roles.includes('quan-tri-he-thong')
     default: return false
   }
 }
@@ -174,7 +175,7 @@ export function navGroups(ctx: NavContext): NavGroup[] {
   // Told apart by their letters: one drawing for all of them would say nothing.
   const apps = (ctx.apps ?? []).map((a): NavItem => ({ id: APP + a.key, title: a.name, icon: 'app-window', href: routeOf('app', { key: a.key }), letters: initials(a.name), ...(a.waiting > 0 && { count: a.waiting }) }))
   const manage = [shown('overview', ctx) && item('overview'), hubItem('operations'), hubItem('admin'), !!ctx.registers && item('registers'), hubItem('banSao'), shown('hopDen', ctx) && item('hopDen')]
-  const system = [hubItem('users'), ...(['units', 'system', 'plugins', 'settings'] as PageKey[]).filter((id) => shown(id, ctx)).map((id) => item(id))]
+  const system = [...(['users', 'plugins', 'system', 'settings'] as PageKey[]).filter((id) => shown(id, ctx)).map((id) => item(id))]
   return ([['work', WORK, work], ['apps', APPS, apps], ['manage', MANAGE, manage], ['system', SYSTEM, system]] as [NavGroup['id'], string, (NavItem | false)[]][])
     .map(([id, label, items]) => ({ id, label, items: items.filter(Boolean) as NavItem[] }))
     .filter((g) => g.items.length)
@@ -207,18 +208,20 @@ export function foldItems(items: NavItem[], current: string | undefined, open: b
 export function searchItems(ctx: NavContext): NavItem[] {
   const map = pages()
   const found = navGroups(ctx).flatMap((g) => g.items).flatMap((i) => ((hubs() as Partial<Record<string, HubConfig>>)[i.id] ? shownTabs(i.id as HubId, ctx).map((x) => item(x.id, { icon: ICON[x.id] ?? i.icon })) : [i]))
-  return [...canCreate(ctx) ? [item('catalog')] : [], ...found, item('account'), ...ctx.mcp ? [item('ketNoiAI')] : []]
+  // Pages that stand below another in the sidebar.
+  const below = (['roles', 'setup'] as PageKey[]).filter((id) => shown(id, ctx)).map((id) => item(id))
+  return [...canCreate(ctx) ? [item('catalog')] : [], ...found, ...below, item('account'), ...ctx.mcp ? [item('ketNoiAI')] : []]
     .map(({ count: _, ...i }) => { const old = map[i.id as PageKey]?.alias; return old ? { ...i, sub: `Tên cũ: ${old}` } : i })
 }
 
 const REGISTERS = { registerNew: 'registers', register: 'registers', registerImport: 'registers', registerRow: 'registers' }
 // The page (key of pages()) a route shows: a task is a page of the inbox, a started process a new request.
-export const pageOf = (route: { name: string }): PageKey => (({ appPage: 'app', appCase: 'app', task: 'tasks', start: 'new', canvasOpen: 'canvas', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', laySo: 'catalog', ...REGISTERS }) as Record<string, PageKey>)[route.name] ?? route.name as PageKey
+export const pageOf = (route: { name: string }): PageKey => (({ appPage: 'app', appCase: 'app', task: 'tasks', start: 'new', canvasOpen: 'canvas', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', laySo: 'catalog', units: 'users', ...REGISTERS }) as Record<string, PageKey>)[route.name] ?? route.name as PageKey
 
 // The sidebar item a route lights up; creating lights its button.
 export function itemOf(route: { name: string; params?: Record<string, string> }): string {
   if (inApp(route.name)) return APP + route.params?.key
-  return (({ workbench: 'tasks', start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview', thayDoi: 'admin', laySo: 'catalog', ...REGISTERS }) as Record<string, string>)[route.name] ?? hubOfRoute(route.name) ?? route.name
+  return (({ workbench: 'tasks', start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview', thayDoi: 'admin', laySo: 'catalog', units: 'users', roles: 'users', setup: 'settings', ...REGISTERS }) as Record<string, string>)[route.name] ?? hubOfRoute(route.name) ?? route.name
 }
 
 // The route a sidebar item opens: { name, params } for routeOf.

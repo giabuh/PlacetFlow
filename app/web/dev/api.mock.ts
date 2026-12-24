@@ -34,6 +34,8 @@ import { availableTemplates } from '../../server/workflow/templates.ts'
 import type { DangGoi } from '../../server/dich-vu/types.ts'
 import { SOURCES } from '../../test/support/test-sources.ts'
 import type { CanvasGraph, CanvasNode } from '../../server/canvas/types.ts'
+import { plain } from '../../server/org/model.ts'
+import { ADMIN_ROLES } from '../../server/org/users.ts'
 import type { PluginManifest } from '../../server/plugins/types.ts'
 import type { UnitApprover, UnitSummary } from '../../server/org/types.ts'
 import type { ProcessSpec } from '../../server/builder/types.ts'
@@ -781,14 +783,16 @@ function prepareCanvas(input: CanvasGraph, baseVersion: number | null, pendingRo
   return { graph, key, status, findings, dataMap }
 }
 
-// As the BFF: 20 a page, q matches username, name or email; only quan-tri-he-thong; own lock and own admin role are refused.
+// As the BFF: 20 a page, q matches username, name or email without accents, unit, role and state narrow the list; only quan-tri-he-thong; own lock and own admin role are refused.
 function usersRoute(route: string, method: string, body: Record<string, unknown>, query: string): unknown {
   if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
   const [, , id, action] = route.split('/')
   if (method === 'GET') {
     const sp = new URLSearchParams(query)
-    const q = (sp.get('q') ?? '').toLowerCase()
-    const all = state.users.filter((u) => `${u.username} ${u.lastName} ${u.firstName} ${u.email}`.toLowerCase().includes(q))
+    const words = plain(sp.get('q') ?? '').split(/\s+/).filter(Boolean)
+    const unit = sp.get('unit'), role = sp.get('role'), only = sp.get('state')
+    const all = state.users.filter((u) => { const hay = plain(`${u.lastName} ${u.firstName} ${u.username} ${u.email}`)
+      return words.every((w) => hay.includes(w)) && (unit === null || (u.unit ?? '') === unit) && (!role || u.roles.includes(role)) && (only !== 'locked' || !u.enabled) && (only !== 'admin' || u.roles.some((r) => ADMIN_ROLES.includes(r))) })
     const from = ((Number(sp.get('page')) || 1) - 1) * 20
     return { rows: all.slice(from, from + 20), total: all.length }
   }
@@ -829,9 +833,9 @@ function usersRoute(route: string, method: string, body: Record<string, unknown>
     return { ok: true }
   }
   if (action === 'password') {
-    if ((body.password as string).length < 8) throw apiError(400, { message: 'Mật khẩu cần ít nhất 8 ký tự, không trùng tên đăng nhập hay email' })
+    if (body.password !== undefined && (body.password as string).length < 8) throw apiError(400, { message: 'Mật khẩu cần ít nhất 8 ký tự, không trùng tên đăng nhập hay email' })
     user.hasPassword = true
-    return { ok: true }
+    return body.password === undefined ? { ok: true, password: 'h7wn-c3ke-pt9a' } : { ok: true }
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
 }
@@ -853,7 +857,7 @@ function unitsRoute(route: string, method: string, body: Record<string, unknown>
   if (method === 'POST' && state.units.some((u) => u.ma === body.ma)) throw apiError(409, { message: `Mã ${word} đã được dùng` })
   if (unit?.locked && body.approvers) {
     const shared = unit.locked === 'shared' ? `dùng chung với ${word} ${state.units.find((u) => u !== unit && u.role === unit.role)?.ten}` : WHY[unit.locked]
-    throw apiError(400, { message: `Vai trò duyệt của ${word} này ${shared}; đổi người giữ vai trò này ở trang Người dùng` })
+    throw apiError(400, { message: `Vai trò duyệt của ${word} này ${shared}; đổi vai trò của từng người ở trang Người và ${word}` })
   }
   const current = unit?.approvers.map((a) => a.id) ?? []
   // As the BFF: the approver checks run only when the list differs from the current holders.
@@ -876,7 +880,7 @@ function unitsRoute(route: string, method: string, body: Record<string, unknown>
     if (params.get('fail') === 'create-approvers' && wanted.length) {
       row.ten = ten
       row.approvers = []
-      throw apiError(502, { message: `Đã tạo ${word} nhưng chưa lưu xong người duyệt, hãy mở Sửa để lưu lại` })
+      throw apiError(502, { message: `Đã tạo ${word} nhưng chưa lưu xong người duyệt, hãy chọn lại người duyệt` })
     }
   }
   row.ten = ten
@@ -896,6 +900,8 @@ function roleAdminRoute(route: string, method: string, body: Record<string, unkn
   const phong_ban = String(body.phong_ban ?? '').trim()
   if (!ten || ten.length > 100 || phong_ban.length > 80) throw apiError(400, { message: 'Dữ liệu chưa hợp lệ' })
   const { rows, unlabeled } = state.roleAdmin
+  const code = method === 'PUT' ? decodeURIComponent(route.split('/')[2]) : ''
+  if (rows.some((r) => r.ma !== code && plain(`${r.ten}\n${r.phong_ban}`) === plain(`${ten}\n${phong_ban}`))) throw apiError(409, { message: `Đã có vai trò tên ${ten}${phong_ban ? ` trong nhóm ${phong_ban}` : ''}. Hãy đặt tên khác.` })
   if (method === 'POST') {
     const base = slug(ten, 'vai-tro')
     let ma = base
@@ -904,10 +910,10 @@ function roleAdminRoute(route: string, method: string, body: Record<string, unkn
     rows.push(row)
     return row
   }
-  const ma = decodeURIComponent(route.split('/')[2])
+  const ma = code
   const row = rows.find((r) => r.ma === ma)
   if (!row && !unlabeled.includes(ma)) throw apiError(404, { message: 'Không tìm thấy vai trò' })
-  if (row?.kind === 'unit') throw apiError(400, { message: 'Vai trò của đơn vị đổi tên ở trang Đơn vị' })
+  if (row?.kind === 'unit') throw apiError(400, { message: 'Vai trò của đơn vị đổi tên cùng đơn vị đó, ở trang Người và đơn vị' })
   if (row) return Object.assign(row, { ten, phong_ban })
   unlabeled.splice(unlabeled.indexOf(ma), 1)
   const made = { ma, ten, phong_ban, holders: 0, kind: 'custom' as const }
@@ -918,6 +924,8 @@ const SELF = 'Không thể tự khóa hoặc tự gỡ quyền quản trị củ
 
 // ?many=1: 400 tasks, to see paging with many pages.
 if (params.has('mau')) state.tasks.push(...samples.map((s) => s.row))
+if (params.has('many')) state.users.push(...Array.from({ length: 375 }, (_, i) => ({ ...state.users[1 + (i % 24)], id: `u-m${i}`, username: `nv.m${i}` })))
+if (params.has('long')) { state.units[0].ten = 'Phòng Hành chính, Tổng hợp, Pháp chế và Quản lý cơ sở vật chất khu vực miền Trung Tây Nguyên'; Object.assign(state.users[2], { firstName: 'Nguyệt Ánh Dương', lastName: 'Tôn Nữ Công Huyền Hoàng Thị', email: 'ton-nu-cong-huyen-hoang-thi-nguyet-anh-duong@chinhanh-mientrung.example.vn' }) }
 if (params.has('many')) state.tasks = Array.from({ length: 400 }, (_, i) => ({ ...state.tasks[i % state.tasks.length], id: `task-m${i}` }))
 
 for (const d of state.documents) {
