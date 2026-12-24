@@ -36,9 +36,9 @@ const route = inject(ROUTE, ref<ParsedRoute>({ name: 'users', params: {}, query:
 
 const PAGE_SIZE = 20
 const NO_UNIT = '_' // no code of a unit has it
-const FILTERS = [{ id: 'tat-ca', label: 'Tất cả' }, { id: 'khoa', label: 'Đã khóa' }, { id: 'quan-tri', label: 'Quản trị viên' }] as const
+const FILTERS = [{ id: 'tat-ca', label: 'Tất cả' }, { id: 'ngung', label: 'Đã khóa' }, { id: 'quan-tri', label: 'Quản trị viên' }] as const
 type Filter = typeof FILTERS[number]['id']
-const STATE = { 'tat-ca': '', khoa: 'locked', 'quan-tri': 'admin' }
+const STATE = { 'tat-ca': '', ngung: 'locked', 'quan-tri': 'admin' }
 
 // --- where the person stands, read from the address ---
 const at = computed(() => {

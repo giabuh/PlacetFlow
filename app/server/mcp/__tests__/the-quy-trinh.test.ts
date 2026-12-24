@@ -180,7 +180,7 @@ test('chuan_bi_plugin bat, tat and go store the one call, encoded, and refuse wr
     isCard(await run('chuan_bi_plugin', { hanhDong, id: 'ky so' }, c), c)
     assert.deepEqual(card(c).calls, [call])
   }
-  for (const [hanhDong, p, say] of [['bat', {}, 'đang bật'], ['tat', { enabled: false }, 'đang tắt'], ['go', {}, 'tắt plugin trước'], ['go', { enabled: false, usedBy: [{ key: 'tam-ung' }] }, 'đang dùng']] as Array<[string, Record<string, unknown>, string]>) {
+  for (const [hanhDong, p, say] of [['bat', {}, 'đang bật'], ['tat', { enabled: false }, 'đang tắt'], ['go', {}, 'tắt tiện ích trước'], ['go', { enabled: false, usedBy: [{ key: 'tam-ung' }] }, 'đang dùng']] as Array<[string, Record<string, unknown>, string]>) {
     const c = ctx('chuan_bi_plugin', list(p))
     const r = await run('chuan_bi_plugin', { hanhDong, id: 'ky so' }, c)
     noCard(r, c)

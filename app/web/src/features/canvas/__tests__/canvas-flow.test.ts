@@ -835,7 +835,7 @@ test('a new process shows the start card beside the readiness card; Bắt đầu
   assert.match(screen.text(), /Bạn thuộc nhóm Hành chính/)
   assert.equal(screen.calls.filter((c) => c.path === READINESS).length, 1)
   screen.named('go-1').props.onClick()
-  assert.deepEqual(screen.navigated.at(-1), ['units'])
+  assert.deepEqual(screen.navigated.at(-1), ['users'])
   await screen.click('Bắt đầu vẽ')
   assert.doesNotMatch(screen.text(), /Tổ chức đã sẵn sàng chưa\?/)
   assert.deepEqual(screen.board.props.graph.nodes.map((n) => n.id), ['start', 'approval1', 'end-approved', 'end-rejected'])

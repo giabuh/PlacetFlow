@@ -9,6 +9,7 @@ import { RUN, RELOAD } from '../../core/run.ts'
 import { routeOf } from '../../core/router.ts'
 import { pages } from '../../layout/nav.ts'
 import { number, shortDateTime } from '../../core/format.ts'
+import { t } from '../../core/terms.ts'
 import { toast } from '../../ui/toast.ts'
 import { card } from '../../ui/classes.ts'
 import { noticesOf, stateOf, troubleOf, verdictOf } from './status-view.ts'
@@ -110,7 +111,7 @@ watch(inject(RELOAD)!, load)
       <UiDisclosure id="status-tools" framed summary="Công cụ cho kỹ thuật viên">
         <ul class="flex flex-col gap-2 text-body">
           <li><a :href="consoleUrl" target="_blank" rel="noopener" class="font-medium text-blue hover:underline">Mở trang quản trị đăng nhập (Keycloak)</a> <span class="text-steel">để đặt chính sách mật khẩu, thư điện tử, kết nối tài khoản. Trang bằng tiếng Anh.</span></li>
-          <li v-if="props.userRoles.includes('quan-tri-quy-trinh')"><a :href="routeOf('admin')" class="font-medium text-blue hover:underline">{{ pages().admin.title }}</a> <span class="text-steel">để xem việc tự động bị kẹt trong từng quy trình.</span></li>
+          <li v-if="props.userRoles.includes('quan-tri-quy-trinh')"><a :href="routeOf('admin')" class="font-medium text-blue hover:underline">{{ pages().admin.title }}</a> <span class="text-steel">để xem việc tự động bị kẹt trong từng {{ t('quyTrinh') }}.</span></li>
         </ul>
       </UiDisclosure>
     </template>

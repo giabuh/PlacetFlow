@@ -218,7 +218,7 @@ test('the list marks an account without a password, and only when that is known'
 
 test('the address says which unit, role, narrowing and page are asked for', async () => {
   const at = async (query: Record<string, string>) => new URLSearchParams((await open('People', () => undefined, {}, query)).asked().split('?')[1])
-  assert.deepEqual(Object.fromEntries(await at({ 'don-vi': 'kho', loc: 'khoa', trang: '2' })), { page: '2', unit: 'kho', state: 'locked' })
+  assert.deepEqual(Object.fromEntries(await at({ 'don-vi': 'kho', loc: 'ngung', trang: '2' })), { page: '2', unit: 'kho', state: 'locked' })
   assert.deepEqual(Object.fromEntries(await at({ 'don-vi': '_', 'vai-tro': 'ke-toan' })), { page: '1', unit: '', role: 'ke-toan' })
   assert.deepEqual(Object.fromEntries(await at({ loc: 'linh-tinh' })), { page: '1' })
 })
