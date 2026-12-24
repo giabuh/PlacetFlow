@@ -52,13 +52,13 @@ test('the page left open learns who took the request, and what came of it, by it
     provide: { [RUN]: async (_: string, fn: () => unknown) => { await fn() }, [REFRESH]: async () => {}, [RELOAD]: ref(0), [NAVIGATE]: () => {}, [ROUTE]: ref(parseRoute('#/de-nghi/pi-2')) } })
   const after = async (ms: number) => { t.mock.timers.tick(ms); for (let i = 0; i < 8; i++) await page.settle() }
   await after(0)
-  now = { ...running, running: false, status: 'Trưởng phòng duyệt', guidance: { ...wait, summary: 'Đang chờ', holder: 'Trưởng phòng' } }
+  now = { ...running, running: false, status: 'Trưởng phòng duyệt', guidance: { ...wait, summary: 'Đang chờ', holder: { name: 'Trưởng phòng' } } }
   await after(5_000)
   assert.match(page.text, /Trưởng phòng đang xem/)
   // The server hands it on a moment later: the sender was the only approver.
-  now = { ...now, guidance: { ...wait, summary: 'Đang chờ Ban Giám đốc', holder: 'Ban Giám đốc' } }
+  now = { ...now, guidance: { ...wait, summary: 'Đang chờ Ban Giám đốc', holder: { name: 'Ban Giám đốc', instead: 'Trưởng phòng' } } }
   await after(8_000)
-  assert.match(page.text, /Ban Giám đốc đang xem/)
+  assert.match(page.text, /Ban Giám đốc đang xem .*thay Trưởng phòng/)
   now = { ...now, done: true, status: 'Đã duyệt', guidance: undefined }
   await after(60_000)
   assert.doesNotMatch(page.text, /đang xem/)

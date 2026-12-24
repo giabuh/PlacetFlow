@@ -74,7 +74,7 @@ export function sampleData(app: WorkspaceView): BlockData {
     const ended = typeof place === 'string'
     const at = day(i) + 'T02:00:00.000Z'
     return {
-      id: `mau-${i + 1}`, title: `${app.subject} ${i + 1}`, step: ended ? null : { id: place.id, name: place.name },
+      id: `mau-${i + 1}`, title: `${app.subject} ${i + 1}`, step: ended ? null : { id: place.id, name: place.name }, holder: null,
       outcome: ended ? place : 'open', ending: ended ? OUTCOME[place] : null, startedAt: at, since: ended ? null : at, endedAt: ended ? at : null,
       mine: i % 2 === 0, taskId: !ended && i % 2 === 0 ? `mau-viec-${i + 1}` : null,
       values: Object.fromEntries(fields.map((f) => [f.id, sampleValue(f, i)])),
@@ -91,7 +91,7 @@ export function sampleData(app: WorkspaceView): BlockData {
       return { rows: found.slice(offset, offset + limit), total: found.length, counts, tally: tallyOf(rows), truncated: false }
     },
     async measure(q) { return measureRows(inScope(q.scope ?? 'all').filter((r) => !q.stages?.length || q.stages.includes(r.step?.id ?? r.outcome)), app.steps, q) },
-    record: { row: first, events: [{ at: first.startedAt, text: app.create }, ...(first.step ? [{ at: first.startedAt, text: first.step.name }] : [])], done: [], holders: [],
+    record: { row: first, events: [{ at: first.startedAt, text: app.create }, ...(first.step ? [{ at: first.startedAt, text: first.step.name }] : [])], done: [],
       steps: app.steps.map((s) => ({ id: s.id, name: s.name, state: s.id === first.step?.id ? 'current' as const : 'next' as const })) },
     async register(id) {
       return { id, name: 'Sổ dữ liệu', revision: 1, parent: null, manage: false, edit: false, links: [],

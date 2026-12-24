@@ -2,12 +2,12 @@
 // GET /api/progress: every open request of the processes a person watches, who holds it and where they may read it.
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { engine, KEY, V2, checking, xmlOf, type Person } from '../../workspaces/__tests__/engine.ts'
+import { engine, KEY, NAMES, V2, checking, xmlOf, type Person } from '../../workspaces/__tests__/engine.ts'
 import type { ProgressResponse } from '../types.ts'
 
 const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 async function setup(t: TestContext, options?: Parameters<typeof engine>[1]) {
-  const { state, get, app } = await engine(t, options)
+  const { state, get, app } = await engine(t, { first: NAMES, ...options })
   state.deployed = state.deployed.filter((d) => d.id in state.xml)
   // The cases of the engine share one task object; each gets its own time here.
   state.cases = state.cases.filter((c) => !c.end && c.def.startsWith(KEY)).map((c) => ({ ...c, task: { ...c.task!, since: ago({ c1: 100, c4: 6 }[c.id] ?? 5) } }))
@@ -24,9 +24,9 @@ const ids = (r: { body: ProgressResponse }) => r.body.rows.map((x) => x.id)
 test('a manager gets every open request, the longest wait first, with who holds it and an address that opens', async (t) => {
   const { progress } = await setup(t)
   const { body } = await progress('quan.ly')
-  assert.deepEqual(body.rows.map((r) => [r.id, r.step, r.waitsFor, r.holders, r.overdue]), [
-    ['c1', 'Kiểm kho', 'group', ['kho'], true], ['c6', 'Bổ sung', 'sender', [], false], ['c4', 'Kiểm kho', 'group', ['kho'], false],
-    ['c2', 'Duyệt cấp', 'group', ['truong-phong'], false], ['c5', null, 'system', [], false]])
+  assert.deepEqual(body.rows.map((r) => [r.id, r.step, r.waitsFor, r.holder?.name ?? null, r.overdue]), [
+    ['c1', 'Kiểm kho', 'group', 'Tổ Kho', true], ['c6', 'Bổ sung', 'sender', null, false], ['c4', 'Kiểm kho', 'group', 'Tổ Kho', false],
+    ['c2', 'Duyệt cấp', 'group', 'Trưởng phòng Hành chính', false], ['c5', null, 'system', null, false]])
   assert.ok(body.rows.every((r) => r.href === `#/ung-dung/${KEY}/ho-so/${r.id}`))
   assert.equal(body.rows[0]!.title, 'Máy in tầng 2')
 })
@@ -85,6 +85,35 @@ test('the list still reads when the addresses do not', async (t) => {
   state.down = (path) => path === '/workflow/query/historic-task-instances'
   const { status, body } = await progress('quan.ly')
   assert.deepEqual([status, body.rows.length >= 5, body.rows.every((r) => r.href === null)], [200, true, true])
+})
+
+test('a step that left its group names who has it: the leadership and the managers read the person, others the group', async (t) => {
+  const { state, progress } = await setup(t, { first: async (path) => (path.startsWith('/data/giao_tam?') ? [{ task_id: 't-c1', nguoi_nhan: 'nv.dat', at: ago(1) }]
+    : path === '/workflow/runtime/tasks/t-c1/identitylinks' ? [{ type: 'candidate', group: 'kho' }, { type: 'candidate', user: 'nv.dat' }]
+    : path.startsWith('/data/ns_can_bo?') ? [{ ma_cb: 'nv.dat', ho_ten: 'Võ Thành Đạt' }] : NAMES(path)) })
+  state.cases.find((c) => c.id === 'c2')!.vars.lastLevelUp = JSON.stringify([{ task: 't-c2', step: 'Duyệt cấp', at: ago(1), to: 'ban-giam-doc', name: 'Ban Giám đốc' }])
+  const held = async (person: Person, roles?: string[]) => Object.fromEntries((await progress(person, '', roles)).body.rows.map((r) => [r.id, r.holder]))
+  const all = { c1: { name: 'Võ Thành Đạt', instead: 'Tổ Kho', work: true }, c2: { name: 'Ban Giám đốc', instead: 'Trưởng phòng Hành chính' } }
+  for (const seen of [await held('quan.ly'), await held('khach', ['ban-giam-doc'])]) assert.deepEqual({ c1: seen.c1, c2: seen.c2 }, all)
+  const head = await held('khach', ['truong-phong'])
+  assert.deepEqual([head.c1, head.c2], [{ name: 'Tổ Kho', work: true }, null])
+})
+
+test('each process says where it is slow now: the step with the longest wait at a group, whatever is filtered', async (t) => {
+  const { state, progress } = await setup(t)
+  const slow = { key: KEY, process: 'cap-thiet-bi', step: 'check', name: 'Kiểm kho', waiting: 2, since: state.cases.find((c) => c.id === 'c1')!.task!.since }
+  assert.deepEqual((await progress('quan.ly')).body.slowest, [slow])
+  assert.deepEqual((await progress('quan.ly', '?loc=nguoi-gui&buoc=approve')).body.slowest, [slow])
+  // The sender, or the system, is not a step of the office that is slow.
+  state.cases = state.cases.filter((c) => ['c5', 'c6'].includes(c.id))
+  assert.deepEqual((await progress('quan.ly')).body.slowest, [])
+})
+
+test('the list still reads when the names of the groups do not', async (t) => {
+  const { state, progress } = await setup(t)
+  state.down = (path) => path.startsWith('/data/vai_tro') || path.startsWith('/data/giao_tam')
+  const { status, body } = await progress('quan.ly')
+  assert.deepEqual([status, body.rows.length, body.rows.every((r) => r.holder === null)], [200, 5, true])
 })
 
 test('a page reads the variables of its own rows only, and of steps held by one person', async (t) => {

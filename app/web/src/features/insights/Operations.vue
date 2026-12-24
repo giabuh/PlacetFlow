@@ -7,17 +7,16 @@ import type { ProgressResponse, ProgressRow } from '../../../../server/insights/
 import type { ThayDoiDuongDiResponse } from '../../../../server/ekg/types.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
 import type { ApiError } from '../../core/api-error.ts'
-import { dateTime } from '../../core/format.ts'
+import { dateTime, number } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
 import { NAVIGATE, RELOAD, ROUTE, RUN } from '../../core/run.ts'
 import { t, T } from '../../core/terms.ts'
-import type { RoleCatalogItem } from '../../layout/nav.ts'
 import type { NhacFeedback } from '../ekg/nhac.ts'
 import NhacDialog, { type NhacItem } from '../ekg/NhacDialog.vue'
-import { waited } from '../requests/inbox.ts'
+import { waited, waitedFor } from '../requests/inbox.ts'
 import { appOf, nounOf, type AppRef } from './app-lists.ts'
 import OperationsBoard from './OperationsBoard.vue'
-import { hrefOf, progressPath, readView, standing, viewQuery, type ProgressFilter, type ProgressView } from './operations-view.ts'
+import { WHO_OPENS, hrefOf, progressPath, readView, standing, viewQuery, type ProgressFilter, type ProgressView } from './operations-view.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiEmpty from '../../ui/UiEmpty.vue'
@@ -29,7 +28,7 @@ import UiSelect from '../../ui/UiSelect.vue'
 
 // leader: leaders and process admins also see Đường đi thực tế, beside the columns. paths: a loaded answer to show first (the tests feed it).
 type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
-const props = defineProps({ apps: Array as PropType<AppRef[]>, roles: { type: Array as PropType<RoleCatalogItem[] | null>, default: null }, callApi: { type: Function as PropType<CallApi>, default: api }, busy: String, leader: Boolean, paths: Object as PropType<ThayDoiDuongDiResponse | null> })
+const props = defineProps({ apps: Array as PropType<AppRef[]>, callApi: { type: Function as PropType<CallApi>, default: api }, busy: String, leader: Boolean, paths: Object as PropType<ThayDoiDuongDiResponse | null> })
 const run = inject(RUN)!
 const navigate = inject(NAVIGATE)!
 const route = inject(ROUTE)!
@@ -73,6 +72,11 @@ const pages = computed(() => (found.value ? Math.max(1, Math.ceil(found.value.to
 const note = computed(() => { const f = found.value!, from = (f.page - 1) * f.size; return `${from + 1}–${from + f.rows.length} trong ${f.total} ${noun.value}` })
 
 const facts = (r: ProgressRow) => [!chosen.value && r.process, (r.initiatorName || r.initiator) && `${r.initiatorName || r.initiator} gửi`].filter(Boolean).join(' · ')
+// Where each process is slow now: the three longest waits, the others on request. The list below follows the same choice of process.
+const SLOW = 3
+const allSlow = ref(false)
+const slowest = computed(() => (found.value?.slowest ?? []).filter((s) => !chosen.value || s.key === chosen.value))
+
 const EMPTY: Record<ProgressFilter, () => string> = { '': () => `Không có ${noun.value} nào đang xử lý.`, 'qua-han': () => `Không có ${noun.value} nào quá hạn.`, 'nguoi-gui': () => `Không có ${noun.value} nào chờ ${t('nguoiGui')}.` }
 
 // A reminder goes to whoever holds the step, for all its late cases at once: the row that was pressed says what was done, the others of the step only that it was.
@@ -113,14 +117,23 @@ async function onReminded(said: NhacFeedback) {
         </div>
       </div>
 
+      <UiPanel v-if="!columns && !view.step && slowest.length" id="cham-nhat" title="Chậm nhất hiện giờ" :description="`Bước đang để ${t('hoSo')} chờ lâu nhất của mỗi ${t('quyTrinh')}.`" flush>
+        <ul class="divide-y divide-ash">
+          <UiRow v-for="s in allSlow ? slowest : slowest.slice(0, SLOW)" :id="`cham-${s.key}`" :key="s.key" :title="s.process" :href="routeOf('operations', {}, viewQuery({ process: s.key, step: s.step }))">
+            <p class="mt-0.5 text-body text-charcoal wrap-anywhere">{{ s.name }}: {{ number(s.waiting) }} đang chờ, lâu nhất {{ waitedFor(s.since) }}</p>
+          </UiRow>
+        </ul>
+        <div v-if="slowest.length > SLOW" class="border-t border-ash px-4.5 py-1"><UiButton id="cham-nhat-them" variant="quiet" :aria-expanded="allSlow" @click="allSlow = !allSlow">{{ allSlow ? 'Thu gọn' : `Xem thêm ${slowest.length - SLOW} ${t('quyTrinh')}` }}</UiButton></div>
+      </UiPanel>
+
       <OperationsBoard v-if="columns" :key="chosen" :process-key="chosen" :apps="apps" :leader="leader" :busy="busy" :call-api="callApi" :paths="paths" />
       <UiPanel v-else id="tien-do" flush>
         <div v-if="!found" role="status" class="flex flex-col gap-3 p-4.5"><span class="sr-only">Đang tải…</span><div v-for="n in 4" :key="n" class="h-5 rounded-input bg-paper"></div></div>
         <template v-else-if="found.rows.length">
           <p v-if="found.limited" class="border-b border-ash px-4.5 py-2.5 text-small text-steel">Một {{ t('quyTrinh') }} có quá 1.000 {{ t('hoSo') }} đang xử lý, danh sách này chưa đủ.</p>
           <ul class="divide-y divide-ash">
-            <UiRow v-for="r in found.rows" :id="`tien-do-${r.id}`" :key="r.id" :title="r.title || r.process" :href="hrefOf(r)" :meta="facts(r)">
-              <p class="mt-0.5 text-small text-steel wrap-anywhere">{{ standing(r, roles) }}</p>
+            <UiRow v-for="r in found.rows" :id="`tien-do-${r.id}`" :key="r.id" :title="r.title || r.process" :href="hrefOf(r)" :locked="hrefOf(r) ? undefined : WHO_OPENS()" :meta="facts(r)">
+              <p class="mt-0.5 text-small text-steel wrap-anywhere">{{ standing(r) }}</p>
               <p v-if="r.remind && reminded[r.remind]?.row === r.id" :id="`da-nhac-${r.id}`" role="status" tabindex="-1" class="mt-1 text-small font-semibold wrap-anywhere focus:outline-none" :class="reminded[r.remind]!.tone === 'ok' ? 'text-green' : 'text-steel'">{{ reminded[r.remind]!.text }}</p>
               <template #action>
                 <span v-if="r.remind && reminded[r.remind] && reminded[r.remind]!.row !== r.id" class="text-small text-steel">Đã nhắc</span>
