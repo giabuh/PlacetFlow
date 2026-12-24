@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { loadOrg, clearOrgCache, readinessOf, orgFindings } from '../org.ts'
+import { perStep } from '../per-step.ts'
 import { HttpError } from '../../errors.ts'
 import { readFileSync } from 'node:fs'
 import { packageToGraph } from '../read.ts'
@@ -112,9 +113,23 @@ test('orgFindings: groupFrom gives both unit warnings in table order', () => {
   const g = graph([node('a', 'approvalTask', { groups: null, groupFrom: 'cb_nhom' })])
   const fs = orgFindings(g, ORG, LC)
   assert.deepEqual(codes(fs), ['org-unit-no-head@a', 'org-user-no-unit@a'])
-  assert.equal(fs[0].message, 'Có 1 đơn vị chưa có nhóm trưởng: việc của các đơn vị đó chuyển cho nhóm "Ban Giám đốc"')
-  assert.equal(fs[1].message, 'Có 3 người dùng chưa thuộc đơn vị nào: bước này không tìm được nhóm duyệt cho họ')
+  assert.equal(fs[0].message, '1 đơn vị chưa có trưởng: việc từ đó chuyển cho nhóm "Ban Giám đốc"')
+  assert.equal(fs[1].message, '3 người hiện chưa thuộc đơn vị nào')
   assert.deepEqual(orgFindings(g, { ...ORG, units: [ORG.units[0]], usersWithoutUnit: 0 }, LC), [])
+})
+
+test('one group with people in it is enough for a step', () => {
+  assert.deepEqual(orgFindings(graph([node('a', 'approval', { groups: ['ghost', 'ban-giam-doc'], groupFrom: null })]), ORG, LC), [])
+})
+
+test('what is missing around the head of a unit is one remark on the step, with its repair', () => {
+  const g = { ...graph([node('a', 'approval', { groups: null, groupFrom: 'cb_nhom' }), node('b', 'approval', { groups: null, groupFrom: 'capDuyet' })]), lookups: [{ name: 'cb' }] } as unknown as CanvasGraph
+  const risk = { severity: 'warning', code: 'group-may-be-empty', node: 'a', message: 'Nếu người gửi chưa thuộc đơn vị nào, …', fix: { label: 'x', ops: [] } } as unknown as CanvasFinding
+  const [only, ...rest] = perStep(g, [risk, ...orgFindings(g, ORG, LC)])
+  assert.equal(only.message, 'Nếu người gửi chưa thuộc đơn vị nào, …. 3 người hiện chưa thuộc đơn vị nào. 1 đơn vị chưa có trưởng: việc từ đó chuyển cho nhóm "Ban Giám đốc"')
+  assert.ok(only.fix)
+  assert.deepEqual(codes(rest), ['org-unit-no-head@b', 'org-user-no-unit@b'], 'a step told by a rule keeps its own')
+  assert.deepEqual(codes(perStep(g, orgFindings(g, ORG, LC)).filter((f) => f.node === 'a')), ['org-unit-no-head@a'], 'another group stands in for a sender without a unit')
 })
 
 test('orgFindings: the de-nghi-chung package gives both unit warnings', () => {

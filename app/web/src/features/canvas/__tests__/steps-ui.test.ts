@@ -45,13 +45,60 @@ test('a new process reads as two cards and a result, and every other step is add
   assert.deepEqual(row.when, [{ var: 'soNgay', op: '==', value: '' }])
   assert.match(page.text, /So với giá trị nào\?/)
   await pick(page, 'i-b0-c0-op', 'lớn hơn')
+  ;(page.need('i-b0-c0-value').props.onFocus as () => void)()
   await page.change('i-b0-c0-value', '3')
   assert.deepEqual(node<BranchNode>(at.g, branch).props.rows[0]!.when, [{ var: 'soNgay', op: '>', value: 3 }])
+  assert.ok(page.el('i-b0-c0-warn'), 'the answered question keeps its room, so nothing moves away under a click')
   assert.match(page.text, /Số ngày nghỉ lớn hơn 3/)
   await add(page, `add-${branch}-${row.id}`, 'approval')
   const second = to(at.g, branch, row.id)!
   assert.equal(node<ApprovalNode>(at.g, second).kind, 'approval')
   assert.equal(to(at.g, second, 'duyet'), 'end-approved')
+})
+
+// The leave form with a second approval over three days: the state in which the last "Thêm bước" was taken for everybody's.
+async function split() {
+  const { page, at } = await build(withFields())
+  await add(page, 'add-approval1-duyet', 'branch')
+  const branch = at.g.nodes.find((n) => n.kind === 'branch')!.id
+  await page.click('i-b-add')
+  await pick(page, 'i-b0-c0-op', 'lớn hơn')
+  await page.change('i-b0-c0-value', '3')
+  const row = node<BranchNode>(at.g, branch).props.rows[0]!.id
+  await add(page, `add-${branch}-${row}`, 'approval')
+  return { page, at, branch, second: to(at.g, branch, row)! }
+}
+
+test('below the cases there are two places for a new step, and each says whom it is for', async () => {
+  const { page, at, branch, second } = await split()
+  assert.match(page.text, /Thêm bước cho trường hợp Số ngày nghỉ lớn hơn 3/)
+  assert.match(page.text, /Thêm bước cho mọi trường hợp/)
+  await page.click(`add-${branch}-all`)
+  assert.match(page.text, /Thêm bước nào cho mọi trường hợp\?/)
+  ;(page.find((p) => p['data-add'] === 'staff')!.props.onClick as () => void)()
+  await page.settle()
+  const last = at.g.nodes.find((n) => n.kind === 'staff')!.id
+  assert.deepEqual([to(at.g, branch, 'otherwise'), to(at.g, second, 'duyet'), to(at.g, last, 'out')], [last, last, 'end-approved'])
+  assert.equal(to(at.g, second, 'tu-choi'), 'end-rejected')
+  assert.match(page.text, /Thêm bước cho mọi trường hợp/, 'and between the cases and what follows them the place says the same')
+})
+
+test('a step added inside a case is named with that case where the sender’s way is shown', async () => {
+  const { page, second } = await split()
+  await add(page, `add-${second}-duyet`, 'staff')
+  await page.click('step-edit-start')
+  assert.match(page.text, /Gửi xong, đề nghị đi qua.*Chưa chọn ai điền thông tin\.\s*Chỉ khi Số ngày nghỉ lớn hơn 3/s)
+})
+
+test('where a way leads can be a step that does not exist yet', async () => {
+  const { page, at } = await build(withFields(), {})
+  await page.click('step-edit-approval1')
+  await pick(page, 'i-way-duyet', 'Thêm bước mới…')
+  assert.equal(to(at.g, 'approval1', 'duyet'), 'end-approved', 'nothing is moved before a step is chosen')
+  ;(page.find((p) => p['data-add'] === 'staff')!.props.onClick as () => void)()
+  await page.settle()
+  const made = at.g.nodes.find((n) => n.kind === 'staff')!.id
+  assert.deepEqual([to(at.g, 'approval1', 'duyet'), to(at.g, made, 'out'), at.opened], [made, 'end-approved', made])
 })
 
 test('sending back for a correction is one press: the step of the sender is made with their fields and comes back', async () => {
@@ -90,10 +137,10 @@ test('what is missing is asked on the card; it goes when answered, before the se
 
 test('an approver read from data that may be missing is asked as a question, with the repair under it', async () => {
   const ops: GraphOp[] = [{ op: 'setProps', id: 'approval1', path: 'props.exceptionNote', value: true }]
-  const risk = { severity: 'warning', code: 'group-may-be-empty', node: 'approval1', message: 'Nhóm duyệt của "Duyệt" lấy từ dữ liệu "Nhân sự" có thể trống: không ai nhận được việc', fix: { label: 'Không tìm thấy thì giao cho một nhóm khác', ops } } as unknown as CanvasFinding
+  const risk = { severity: 'warning', code: 'group-may-be-empty', node: 'approval1', message: 'Nhóm duyệt của "Duyệt" lấy từ dữ liệu "Nhân sự" có thể trống: không ai nhận được việc', fix: { label: 'Giao cho một nhóm nhận thay', ops } } as unknown as CanvasFinding
   const { page, at } = await build(withFields(), { findings: [risk] })
   assert.match(page.text, /Không tìm ra người duyệt thì ai nhận việc\?/)
-  await page.press('Không tìm thấy thì giao cho một nhóm khác')
+  await page.press('Giao cho một nhóm nhận thay')
   assert.deepEqual(at.fixed, [ops])
 })
 

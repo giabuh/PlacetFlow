@@ -438,8 +438,9 @@ function onBulletinOpen(l: BulletinLink) {
       <template v-else-if="loaded">
         <p class="font-display text-stat font-extrabold tabular-nums tracking-stat">{{ loaded.text.value }}</p>
         <div v-if="loaded.answer.items?.length" class="-mx-4.5 border-y border-ash">
+          <p v-if="loaded.answer.items.some((it) => it.locked)" class="border-b border-ash px-4.5 py-2.5 text-small text-steel">{{ WHO_OPENS() }}</p>
           <ul class="divide-y divide-ash">
-            <UiRow v-for="(it, i) in loaded.answer.items" :key="i" :title="it.title" :meta="[itemTime(it.at), it.note].filter(Boolean).join(' · ')" :href="it.href ?? undefined" :locked="it.locked && WHO_OPENS()" @click="(e: MouseEvent) => { if ((e.target as HTMLElement).closest('a')) closeSource() }">
+            <UiRow v-for="(it, i) in loaded.answer.items" :key="i" :title="it.title" :meta="[itemTime(it.at), it.note].filter(Boolean).join(' · ')" :href="it.href ?? undefined" :locked="it.locked" @click="(e: MouseEvent) => { if ((e.target as HTMLElement).closest('a')) closeSource() }">
               <p v-if="heldBy(it)" class="mt-0.5 text-small text-charcoal wrap-anywhere">{{ heldBy(it) }}</p>
             </UiRow>
           </ul>

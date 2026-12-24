@@ -532,7 +532,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
   if (review && !access.restricted) rule = ruleOf(v)
   if (review || staff) {
     try {
-      linked = linkedData(dataObjects(await docOf()), v, await sourcesOf(), access.canRead)
+      linked = linkedData(dataObjects(await docOf()), v, await sourcesOf(), access.canRead, !access.restricted)
     } catch (e) {
       // A bad lookup declaration or an unreachable registry must not hide the task itself.
       req.log.warn({ err: e, task: task.id }, 'linked data unavailable')

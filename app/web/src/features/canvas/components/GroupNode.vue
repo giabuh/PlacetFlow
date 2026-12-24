@@ -37,7 +37,7 @@ const edge = () => (props.data.errors ? 'border-red' : props.selected ? 'border-
       <span v-if="data.warnings" :aria-label="`${data.warnings} cảnh báo`" class="rounded-pill border border-amber bg-amber-tint px-1.5 text-amber">{{ data.warnings }}</span>
       <span v-if="data.personal" aria-label="Có dữ liệu cá nhân" role="img" class="grid place-items-center rounded-pill border border-smoke bg-canvas px-1.5"><UiIcon name="lock" class="size-3" /></span>
       <span v-if="data.assistant" :aria-label="`${data.assistant} ghi chú của trợ lý`" class="inline-flex items-center gap-0.5 rounded-pill border border-violet bg-canvas px-1.5 text-violet"><UiIcon name="sparkles" class="size-3" />{{ data.assistant }}</span>
-      <span v-if="data.uncovered" :aria-label="`${data.uncovered} đường chưa có kịch bản đi qua trong nhóm`" class="rounded-pill border border-red bg-canvas px-1.5 text-red-deep">{{ data.uncovered }} chưa chạy</span>
+      <span v-if="data.uncovered" :aria-label="`${data.uncovered} đường trong nhóm chưa được thử`" class="rounded-pill border border-red bg-canvas px-1.5 text-red-deep">{{ data.uncovered }} chưa chạy</span>
     </div>
     <span v-if="original" class="blk-original-badge pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-pill bg-blue px-2 text-micro font-semibold text-canvas">bước gốc</span>
     <div class="pointer-events-none absolute left-1/2 top-full mt-2 w-40 -translate-x-1/2 text-center">

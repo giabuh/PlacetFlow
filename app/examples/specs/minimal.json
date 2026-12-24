@@ -2,7 +2,7 @@
   "specVersion": 1,
   "key": "de-nghi-toi-gian",
   "name": "Đề nghị tối giản",
-  "description": "Một biểu mẫu, một người duyệt, một phiếu xác nhận. Không tra dữ liệu, không có luật.",
+  "description": "Một biểu mẫu, một người duyệt, một phiếu xác nhận. Không tra dữ liệu, không có quy tắc.",
   "department": "Hành chính",
   "nextFieldNo": 2,
   "nextStepNo": 2,

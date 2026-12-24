@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The words around a step: what is chosen where each way leads, and what a card still asks for.
 import { sentencesOf, type Sentence } from '../../../../../server/canvas/sentences.ts'
-import { t } from '../../../core/terms.ts'
+import { T, t } from '../../../core/terms.ts'
 import { END_TOKEN, PORT_LABEL, titleOf } from './blocks.ts'
 import { labelCtx } from './label-ctx.ts'
 import { stepList, stepNumbers } from './step-list.ts'
@@ -11,11 +11,8 @@ export const END_WORD = { approved: 'Kết thúc: được duyệt', rejected: '
 
 // What each step says (server/canvas/sentences.ts), by step; a plugin's results by the names its maintainer gave them.
 export function stepSentences(graph: CanvasGraph, catalog: CanvasCatalog | null): Map<string, Sentence> {
-  const all = sentencesOf(graph, { ...labelCtx(catalog), template: (code) => catalog?.templates?.find((x) => x.code === code)?.label ?? undefined })
-  return new Map(all.map((s) => {
-    const node = s.kind === 'plugin' ? graph.nodes.find((n) => n.id === s.id) : undefined
-    return [s.id, node ? { ...s, ways: s.ways.map((w) => ({ ...w, when: w.port === 'timer' ? w.when : `Kết quả “${PORT_LABEL(node)[w.port]}”` })) } : s]
-  }))
+  const all = sentencesOf(graph, { ...labelCtx(catalog), template: (code) => catalog?.templates?.find((x) => x.code === code)?.label ?? undefined, port: (n, p) => PORT_LABEL(n)[p] })
+  return new Map(all.map((s) => [s.id, s]))
 }
 
 const WHOLE = /^(Nếu|Các|Quá|Kết quả)/ // already says when
@@ -36,9 +33,11 @@ export function wayChoices(graph: CanvasGraph, source: string): { value: string;
   return [...steps, ...ends]
 }
 
-const ASKS: Record<string, (node: CanvasNode) => string> = {
+const ASKS: Record<string, (node: CanvasNode, finding: CanvasFinding) => string> = {
   'approval-group-missing': (n) => (n.kind === 'staff' ? 'Ai làm bước này?' : 'Ai duyệt bước này?'),
-  'group-may-be-empty': () => `Không tìm ra ${t('nguoiDuyet')} thì ai nhận việc?`,
+  // The finding says when that happens (server/canvas/flow.ts).
+  'group-may-be-empty': (_, f) => (f.message.startsWith('Nếu ') ? `${T('nguoiGui')} chưa thuộc ${t('donVi')} nào thì ai nhận việc?` : `Không tìm ra ${t('nguoiDuyet')} thì ai nhận việc?`),
+  'org-role-no-holder': () => 'Chưa có ai trong nhóm này nhận việc. Chọn người khác?',
   'template-missing': () => `Cấp theo mẫu ${t('vanBan')} nào?`,
   'branch-empty': () => 'Chia theo điều kiện nào?',
   'branch-value': () => 'So với giá trị nào?',
@@ -65,11 +64,14 @@ export function questionOf(finding: CanvasFinding, graph: CanvasGraph, sentence:
     return { text: !when || when === 'Xong' ? 'Xong bước này thì chuyển đi đâu?' : `${WHOLE.test(when) ? when : `Khi ${when}`} thì chuyển đi đâu?`, wrong: false }
   }
   const ask = node && ASKS[finding.code]
-  return { text: ask ? ask(node) : finding.message, wrong: finding.code === 'outcome-against' }
+  return { text: ask ? ask(node, finding) : finding.message, wrong: finding.code === 'outcome-against' }
 }
 
 // "Nếu duyệt: sang bước 3". What stands before the colon.
 export const wayWhen = (when: string): string => (WHOLE.test(when) ? when : `Nếu ${when.charAt(0).toLowerCase()}${when.slice(1)}`)
+// The same case named as a place for a new step: "trường hợp Số ngày nghỉ lớn hơn 3".
+export const caseOf = (when: string): string => (when.startsWith('Các trường hợp') ? when.charAt(0).toLowerCase() + when.slice(1)
+  : `trường hợp ${when.replace(/^Nếu /, '').replace(/^\((.*)\)$/, '$1').replace(/^(Quá|Kết quả)/, (x) => x.toLowerCase())}`)
 // Where a way leads, by the numbers on the cards.
 export function wayThen(graph: CanvasGraph, numbers: Map<string, number>, from: string, to: string | null): string {
   const node = graph.nodes.find((n) => n.id === to)

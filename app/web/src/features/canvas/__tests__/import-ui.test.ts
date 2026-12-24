@@ -27,6 +27,17 @@ const mount = (extra: { answers?: Record<string, unknown>; props?: Record<string
 const upload = async (page: MountedPage, files = [xmlFile]) => { (page.need('imp-file').props.onChange as (e: unknown) => void)({ target: { files } }); await page.settle(); await page.settle() }
 const ANSWERS = { '/admin/canvas/import': { graph: imported, diagram: '<d/>' } }
 
+test('editing the draft as text stands behind Chi tiết kỹ thuật, and only where the draft may be edited', async () => {
+  let asked = 0
+  const { page } = await mount({ props: { canEditSource: true, onSource: () => asked++ } })
+  let n = page.need('imp-json').parent
+  while (n && n.tag !== 'details') n = n.parent
+  assert.ok(n)
+  await page.click('imp-json')
+  assert.equal(asked, 1)
+  assert.equal((await mount()).page.el('imp-json'), null)
+})
+
 test('an import shows one row per entry, with a picker or "no choice"', async () => {
   const { page, calls } = await mount({ answers: ANSWERS })
   await upload(page)

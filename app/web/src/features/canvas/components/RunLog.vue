@@ -9,7 +9,7 @@ import UiSegment from '../../../ui/UiSegment.vue'
 import type { RunLine } from './types.ts'
 
 const props = defineProps({
-  name: { type: String, default: '' }, // the scenario being shown
+  name: { type: String, default: '' }, // the case being shown
   note: { type: String, default: '' }, // shown in place of the empty hint (the "Chạy hết" summary)
   lines: { type: Array as PropType<RunLine[]>, default: () => [] }, // { name, why, portLabel, port, children? } for each step reached; a collapsed group's line carries its member steps as `children`
   current: { type: Number, default: -1 },
@@ -29,11 +29,11 @@ watch(() => [props.current, props.lines.length], async () => {
 </script>
 
 <template>
-  <section aria-label="Nhật ký chạy" class="flex shrink-0 flex-col border-t border-ash bg-canvas" :class="lines.length ? 'h-48' : ''">
+  <section aria-label="Các bước đã qua" class="flex shrink-0 flex-col border-t border-ash bg-canvas" :class="lines.length ? 'h-48' : ''">
     <header class="flex min-h-11 flex-wrap items-center gap-2 px-3 py-1.5">
-      <h3 class="shrink-0 text-body font-semibold">Nhật ký chạy</h3>
+      <h3 class="shrink-0 text-body font-semibold">Các bước đã qua</h3>
       <span v-if="name" class="min-w-0 flex-1 truncate text-small text-fog">{{ name }}</span>
-      <span v-else-if="!lines.length" class="min-w-0 flex-1 truncate text-small text-fog">{{ note || 'Chọn một kịch bản rồi bấm "Chạy" để xem đường đi từng bước.' }}</span>
+      <span v-else-if="!lines.length" class="min-w-0 flex-1 truncate text-small text-fog">{{ note || 'Bấm “Chạy” ở một trường hợp để xem đường đi từng bước.' }}</span>
       <span v-else class="flex-1" />
       <UiButton v-if="paused" id="run-pause" size="sm" variant="primary" :disabled="!hasRun || done" @click="emit('resume')">Tiếp tục</UiButton>
       <UiButton v-else id="run-pause" size="sm" :disabled="!hasRun || done" @click="emit('pause')">Tạm dừng</UiButton>

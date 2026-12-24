@@ -33,8 +33,17 @@ test('without a model on the server the AI is not offered', async () => {
   const before = config.value
   config.value = { ...before, ai: false }
   try {
-    const page = await mountSfc(START, { spec: null })
+    const opened: unknown[] = []
+    const page = await mountSfc(START, { spec: null, onApp: (id: string) => opened.push(id) })
     assert.equal(page.el('start-describe-go') === null, true)
+    // Nothing reads a sentence here, so the box is a search and Enter opens what it found.
+    assert.match(page.text, /Tìm mẫu\s*Chọn một mẫu gần giống, rồi sửa các bước\./)
+    assert.doesNotMatch(page.text, /Bạn muốn làm/)
+    const enter = () => (page.need('start-search').props.onKeydown as (e: unknown) => void)({ key: 'Enter', preventDefault() {}, isComposing: false })
+    enter()
+    await page.input('start-search', 'nghi phep')
+    enter()
+    assert.deepEqual(opened, ['nghi-phep'])
     await page.input('start-search', 'zzzz')
     assert.doesNotMatch(page.text, /AI/)
   } finally { config.value = before }

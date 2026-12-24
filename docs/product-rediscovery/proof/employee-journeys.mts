@@ -60,7 +60,9 @@ try {
     await page.locator('#unmet').getByText('Đã dùng hết hạn mức giấy loại này trong học kỳ.').waitFor()
     await shot('form-unmet')
     await button('Sửa lại').click()
-    await page.locator('#unmet').waitFor({state:'detached'})
+    // The reason is about no field of the form: it stays, and the form has the cursor.
+    await page.waitForFunction(() => document.activeElement?.id.startsWith('f-'))
+    await page.locator('#unmet').getByText('Đã dùng hết hạn mức giấy loại này trong học kỳ.').waitFor()
     await button('Gửi đề nghị').click()
     await button('Vẫn gửi').click()
     await page.locator('#request-news').waitFor()

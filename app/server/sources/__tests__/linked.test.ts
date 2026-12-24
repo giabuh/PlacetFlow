@@ -205,3 +205,11 @@ test('staffData lists what each staff step that ran entered, as people read it',
   const dated = parseXml(STAFF_BPMN_WITH_ENUM.replace('<startEvent id="start"/>', '<dataObject id="dateFields"><extensionElements><flowable:value>["ghiChu"]</flowable:value></extensionElements></dataObject><startEvent id="start"/>'))
   assert.deepEqual(staffData(dated, { chua_by: 'tc1', ghiChu: '2026-12-23' })[0].fields, [{ id: 'ghiChu', name: 'Ghi chú', value: '23/12/2026' }])
 })
+
+test('whoever decides is not shown what only finds the way: the approving group', () => {
+  const cot = { ma_cb: { nhan: 'Mã', kieu: 'text', thu_tu: 1 }, chuc_vu: { nhan: 'Chức vụ', kieu: 'text', thu_tu: 2 }, nhom: { nhan: 'Nhóm duyệt', kieu: 'text', thu_tu: 3 } }
+  const reg = { can_bo: { nhan: 'Hồ sơ', phong_ban: 'Nhân sự', cot, cot_nhom_duyet: ['nhom'] } } as unknown as Parameters<typeof linkedData>[2]
+  const labels = (deciding: boolean) => linkedData({ lookup_1_cb: 'can_bo:ma_cb=initiator' }, { cb_found: true, cb_ma_cb: 'an', cb_chuc_vu: 'Kỹ sư', cb_nhom: 'x' }, reg, undefined, deciding)[0].fields.map((f) => f.label)
+  assert.deepEqual(labels(true), ['Mã', 'Chức vụ'])
+  assert.deepEqual(labels(false), ['Mã', 'Chức vụ', 'Nhóm duyệt'])
+})

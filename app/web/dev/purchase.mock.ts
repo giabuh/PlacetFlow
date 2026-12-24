@@ -68,7 +68,7 @@ export function purchaseMock(params: URLSearchParams, user: { preferred_username
   // The first look finds the system at work, the second the person who decides.
   function timeline(s: { row: RequestListItem; p: ProcessCatalogItem; values: Record<string, unknown>; looks: number }): RequestTimelineResponse {
     const { row, p, values } = s, [head, board, issue] = p.steps, open = high(values) ? board! : head!
-    if (!row.done && s.looks++) Object.assign(row, { status: open.name, running: false, guidance: requestGuidance({}, { initiator: row.owner }, { name: open.name }) })
+    if (!row.done && s.looks++) Object.assign(row, { status: open.name, running: false, guidance: requestGuidance({}, { initiator: row.owner }, { name: open.name }, undefined, { holder: { name: high(values) ? 'Ban Giám đốc' : 'Trưởng phòng Hành chính - Tổng hợp' } }) })
     const steps = row.done || row.running ? [] : [{ ...open, state: 'current' as const }, ...(high(values) ? [] : [{ ...board!, state: 'maybe' as const }]), { ...issue!, state: 'next' as const, issue: true as const }]
     const text = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== '').map(([id, v]) => [id, String(v)]))
     return { processInstanceId: row.process_instance_id, process: row.process ?? null, processKey: p.key, title: row.title ?? null, status: row.status, done: row.done, running: row.running, waitingSince: row.running ? null : row.created_at ?? null, overdue: false, taskId: null, documentId: null, paper: null,
