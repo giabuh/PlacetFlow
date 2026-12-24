@@ -1021,7 +1021,7 @@ test('"Chạy" plays the answer on the board; its state lights blocks and edges 
 test('the log strip: step toggle is a pressed button, a line click pans there, and the result card shows at the end', async () => {
   const screen = await open({ routes: { '/admin/canvas/try': () => TRY_ANSWER } })
   await screen.click('Chạy thử')
-  assert.match(screen.text(), /Chọn một kịch bản rồi bấm/)
+  assert.match(screen.text(), /Bấm “Chạy” ở một trường hợp/)
   await screen.click('Chạy')
   await screen.emit('run-state', state(1))
   assert.equal(screen.named('run-step').props['aria-pressed'], false)
@@ -1059,7 +1059,23 @@ test('"Chạy hết" posts one batch, marks the uncovered edges on the board and
   assert.equal(overlay!.mode, 'coverage')
   assert.ok(overlay!.uncovered.length > 0 && !overlay!.uncovered.includes(firstEdge.id))
   assert.deepEqual(screen.board.calls.at(-1), ['fit'])
-  assert.match(screen.text(), /Đã đi qua 1\/\d+ đường nối/)
+  assert.match(screen.text(), /Còn \d+ đường chưa được thử/)
+})
+
+test('the dry-run stays with the steps when it is opened there, says who does what, and plays only on the drawing', async () => {
+  const screen = await open({ routes: { '/admin/canvas/try': () => TRY_ANSWER } })
+  await screen.click('Các bước')
+  await screen.click('Chạy thử')
+  assert.equal(screen.named('c-view-steps').props['aria-pressed'], true)
+  await screen.click('Chạy')
+  assert.equal(screen.board.started.length, 0)
+  assert.match(screen.text(), /Số tiền lớn/)
+  await screen.click('Sơ đồ')
+  assert.equal(screen.board.started.length, 1, 'the run goes on where the drawing is')
+  await screen.click('Các bước')
+  assert.ok(screen.button('Đóng chạy thử'))
+  await screen.click('Đóng chạy thử')
+  assert.equal(screen.named('c-view-steps').props['aria-pressed'], true)
 })
 
 test('closing the dry-run clears its overlay, and the data map replaces it', async () => {

@@ -2,9 +2,11 @@
 // The scenarios of a process run together on the server: for "Chạy thử", and for the last look before a process is put into use.
 import type { CanvasTryBatchResponse, CanvasTryResponse } from '../../../../../server/canvas/types.ts'
 import { t } from '../../../core/terms.ts'
-import { PORT_LABEL, titleOf } from './blocks.ts'
+import type { Sentence } from '../../../../../server/canvas/sentences.ts'
+import { titleOf } from './blocks.ts'
 import { generateScenarios } from './scenarios.ts'
-import { answerAgainst, answeredEdges, matchOf, tryBody, tryInputs } from './try-state.ts'
+import { stepSentences } from './step-view.ts'
+import { answerAgainst, answeredEdges, cleanWhy, matchOf, tryBody, tryInputs } from './try-state.ts'
 import type { CanvasCatalog, CanvasGraph, Scenario, TryInputs } from './types.ts'
 
 export type AskBatch = (body: unknown) => Promise<CanvasTryBatchResponse>
@@ -16,14 +18,33 @@ export function nodeName(graph: CanvasGraph, id: string | null | undefined): str
   const n = graph.nodes.find((x) => x.id === id)
   return n ? (n.name?.trim() ? n.name : titleOf(n.kind)) : ''
 }
-export function edgeText(graph: CanvasGraph, id: string | undefined): string {
+// One way in the words of the list of steps: "Chia trường hợp (Nếu Số ngày nghỉ lớn hơn 3) → Duyệt".
+export function edgeText(graph: CanvasGraph, id: string | undefined, catalog: CanvasCatalog | null = null): string {
   const e = graph.edges.find((x) => x.id === id)
   if (!e) return 'không đi tiếp'
-  const from = graph.nodes.find((n) => n.id === e.source)
-  const port = e.label || (from ? PORT_LABEL(from)[e.port] : '') || ''
-  return `${nodeName(graph, e.source)}${port ? ` → ${port}` : ''} → ${nodeName(graph, e.target)}`
+  const when = stepSentences(graph, catalog).get(e.source)?.ways.find((w) => w.port === e.port)?.when
+  return `${nodeName(graph, e.source)}${when && when !== 'Xong' ? ` (${when})` : ''} → ${nodeName(graph, e.target)}`
 }
-export function statusOfRun(graph: CanvasGraph, sc: Scenario, answer: CanvasTryResponse): ScenarioStatus {
+// One step of a run as "Các bước" tells it: who does it, and what they answered or which case it was. No name for the end: it says itself.
+export type RunWord = { node: string; name: string; text: string; result: string; port: string | null }
+export function wordOfRun(graph: CanvasGraph, said: Map<string, Sentence>, { node: id, port, why }: { node: string; port?: string | null; why?: string }): RunWord {
+  const node = graph.nodes.find((n) => n.id === id), s = said.get(id), way = s?.ways.find((w) => w.port === port)?.when ?? ''
+  const own = (s?.text ?? '').replace(/\.$/, ''), at = { node: id, port: port ?? null, name: nodeName(graph, id) }
+  const late = port === 'timer' ? way : ''
+  switch (node?.kind) {
+    case 'start': return { ...at, text: '', result: late }
+    case 'end': return { ...at, name: own, text: '', result: '' }
+    case 'branch': return { ...at, text: late ? '' : way, result: late }
+    case 'staff': case 'revise': return { ...at, text: own, result: late }
+    case 'approval': case 'approvalTask': {
+      const [, answer = '', more = ''] = /^(Duyệt|Từ chối|Yêu cầu bổ sung)?(?:\. )?(.*)$/s.exec(why ?? '')!
+      return { ...at, text: [own, more].filter(Boolean).join('. '), result: late || (way === 'Xong' ? answer : way) }
+    }
+    default: return { ...at, text: late ? '' : cleanWhy(why), result: late || (node?.kind === 'plugin' || node?.kind === 'issue' ? way : '') }
+  }
+}
+// Where a case ended. ok: the way and the end are those the steps lead to.
+export function statusOfRun(graph: CanvasGraph, sc: Scenario, answer: CanvasTryResponse, catalog: CanvasCatalog | null = null): ScenarioStatus {
   const { ok, at } = matchOf(sc.expected, answer)
   const stopped = answer.outcome === 'stopped'
   // The way was the one drawn, but the end is not what the person answered.
@@ -32,10 +53,11 @@ export function statusOfRun(graph: CanvasGraph, sc: Scenario, answer: CanvasTryR
     const [said, end] = against.answer === 'duyet' ? ['Duyệt', 'bị từ chối'] : ['Từ chối', 'được duyệt']
     return { ok: false, tone: against.answer === 'duyet' ? 'wait' : 'bad', text: `${said} nhưng ${end}`, tip: `Đã bấm “${said}” ở “${nodeName(graph, against.step)}” nhưng ${t('hoSo')} kết thúc là ${end}` }
   }
-  if (ok) return { ok, tone: 'good', text: stopped ? `Khớp · dừng ở ${nodeName(graph, answer.stoppedAt?.node)}` : 'Khớp' }
+  if (ok) return stopped ? { ok, tone: 'wait', text: `Dừng ở “${nodeName(graph, answer.stoppedAt?.node)}”`, tip: answer.stoppedAt?.message ?? '' }
+    : { ok, ...(answer.outcome === 'approved' ? { tone: 'good', text: 'Được duyệt' } : { tone: 'neutral', text: 'Bị từ chối' }) }
   if (stopped) return { ok, tone: 'wait', text: `Dừng: ${answer.stoppedAt?.message ?? ''}` }
-  const tip = at >= 0 ? `Bước ${at + 1}: mong đợi ${edgeText(graph, sc.expected?.edges?.[at])}, thực tế ${edgeText(graph, answeredEdges(answer)[at])}` : 'Kết thúc ở khối khác với dự đoán'
-  return { ok, tone: 'bad', text: 'Lệch', tip }
+  const tip = at >= 0 ? `Bước ${at + 1}: mong đợi ${edgeText(graph, sc.expected?.edges?.[at], catalog)}, thực tế ${edgeText(graph, answeredEdges(answer)[at], catalog)}` : 'Kết thúc ở nơi khác với các bước bạn đặt'
+  return { ok, tone: 'bad', text: 'Khác mong đợi', tip }
 }
 
 export async function runBatch(graph: CanvasGraph, baseVersion: number | null, inputs: TryInputs, list: Scenario[], ask: AskBatch, started?: (part: Scenario[]) => void): Promise<CanvasTryBatchResponse['results']> {
@@ -64,10 +86,8 @@ export async function dryRun(graph: CanvasGraph, baseVersion: number | null, cat
     rows: list.map((s, i) => {
       const a = answers[i]
       if (!a || 'error' in a) return { name: s.name, tone: 'bad', text: 'Chưa chạy được', tip: a?.error.message ?? '' }
-      const seen = statusOfRun(graph, s, a)
-      if (seen.ok) return { name: s.name, tip: '', ...(a.outcome === 'approved' ? { tone: 'good', text: 'Được duyệt' } : a.outcome === 'rejected' ? { tone: 'neutral', text: 'Bị từ chối' }
-        : { tone: 'wait', text: `Dừng ở “${nodeName(graph, a.stoppedAt?.node)}”` }) }
-      return { name: s.name, tone: seen.tone, text: seen.text, tip: seen.tip ?? '' }
+      const { tone, text, tip = '' } = statusOfRun(graph, s, a, catalog)
+      return { name: s.name, tone, text, tip }
     }),
   }
 }
