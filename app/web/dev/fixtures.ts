@@ -1182,8 +1182,8 @@ export const config = (long = false): ConfigResponse => ({ ai: model.on, ...(lon
   ? { orgName: 'M'.repeat(100), phone: '0236 3.841.000', terms: Object.fromEntries(Object.keys(DEFAULT_TERMS).map((k) => [k, 'm'.repeat(40)])) as Terms, printNationalHeader: true }
   : { orgName: 'Trường Đại học Mẫu', phone: '0236 3.841.000', terms: { ...DEFAULT_TERMS }, printNationalHeader: true }) })
 
-// As the BFF's CONFIG_ROLE: a process administrator may not change the whole organization.
-export const canConfigure = (who: string): boolean => rolesOf(who).includes('ban-giam-doc')
+// As the BFF: a process administrator may not change the whole organization.
+export const canConfigure = (who: string): boolean => rolesOf(who).some((r) => ['ban-giam-doc', 'quan-tri-he-thong'].includes(r))
 
 // POST /api/admin/processes/preview answer (server/workflow/preview.ts previewPackage), plain data.
 const PREVIEW_GRAPH = {

@@ -6,7 +6,7 @@ import type { WorkspaceSummary } from '../../../server/workspaces/types.ts'
 import { t, T } from '../core/terms.ts'
 import { routeOf } from '../core/router.ts'
 
-export type PageMeta = { title: string; desc: string; alias?: string }
+export type PageMeta = { title: string; desc: string; alias?: string; words?: string }
 export type RoleCatalogItem = { ma: string; ten?: string; phong_ban?: string | null }
 export type NavProcess = { key?: string; name?: string | null }
 export type NavContext = {
@@ -25,13 +25,13 @@ export type NavContext = {
   thietBi?: boolean // a device sends readings (GET /api/thiet-bi)
   mcp?: boolean // an outside assistant may be connected (GET /api/apps lists the page)
 }
-export type NavItem = { id: string; title: string; icon: string; href: string; letters?: string; count?: number; sub?: string }
+export type NavItem = { id: string; title: string; icon: string; href: string; letters?: string; count?: number; sub?: string; words?: string }
 export type NavGroup = { id: 'work' | 'apps' | 'manage' | 'system'; label: string; items: NavItem[] }
 export type AccountLink = { id: string; label: string; href: string; external?: boolean } // the account menu, above Đăng xuất
 export type ShellUser = { name: string; username?: string }
 
 // A function, not a constant: the words are known only after main.ts has read /api/config.
-// alias: older names of the page, still found by the quick search.
+// alias: older names of the page, still found by the quick search. words: what people call what is done there.
 export const pages = (): Record<PageKey, PageMeta> => ({
   overview: { title: 'Tổng quan', desc: 'Việc cần bạn hôm nay, rồi đến số liệu.' },
   catalog: { title: `Tạo ${t('deNghi')}`, desc: 'Bạn muốn gửi gì?', alias: `Danh mục ${t('quyTrinh')}, Gửi ${t('deNghi')}` },
@@ -59,10 +59,10 @@ export const pages = (): Record<PageKey, PageMeta> => ({
   insights: { title: 'Lý do hay bị trả lại', desc: `${T('hoSo')} hay bị trả về hoặc từ chối vì sao, và quy tắc có thể rút ra từ đó.`, alias: 'Vướng mắc, Bài học' },
   xacNhan: { title: 'Xem lại trước khi thay đổi', desc: '' },
   ketNoiAI: { title: 'Kết nối trợ lý AI', desc: 'Hỏi và xử lý việc trong PlacetFlow ngay từ Claude hoặc ChatGPT, bằng tài khoản của bạn.' },
-  settings: { title: 'Tổ chức', desc: 'Tên, số điện thoại và cách gọi dùng trên mọi trang và giấy tờ.', alias: 'Cài đặt, Từ ngữ' },
+  settings: { title: 'Tổ chức', desc: 'Tên, số điện thoại và cách gọi dùng trên mọi trang và giấy tờ.', alias: 'Cài đặt, Từ ngữ', words: 'Tên công ty, tên tổ chức, tên trường, đổi tên, quốc hiệu' },
   setup: { title: 'Thiết lập từ tệp', desc: `Tạo ${t('donVi')}, tài khoản nhân viên và định mức cùng lúc từ bảng Excel.`, alias: 'Cài gói ngành' },
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo, sửa và theo dõi tình trạng các ${t('quyTrinh')}.` },
-  users: { title: `Người và ${t('donVi')}`, desc: `Ai làm ở ${t('donVi')} nào, giữ vai trò gì, và ai duyệt cho ${t('donVi')} đó.`, alias: `Người dùng, ${T('donVi')}` },
+  users: { title: `Người và ${t('donVi')}`, desc: `Ai làm ở ${t('donVi')} nào, giữ vai trò gì, và ai duyệt cho ${t('donVi')} đó.`, alias: `Người dùng, ${T('donVi')}`, words: 'Tài khoản, nhân viên, mật khẩu, phòng ban' },
   account: { title: 'Tài khoản và mật khẩu', desc: '', alias: 'Xác nhận bằng vân tay hoặc khuôn mặt, Passkey' },
   plugins: { title: 'Tiện ích mở rộng', desc: `Dịch vụ làm thêm một bước trong ${t('quyTrinh')}, như kiểm tra mã số thuế.`, alias: 'Plugin' },
   roles: { title: 'Vai trò', desc: `Vai trò quyết định một người thấy trang nào và duyệt ${t('hoSo')} nào.` },
@@ -137,7 +137,7 @@ export function shown(id: string, { roles, reviewer, hasInsights, lienThong = fa
     case 'banSao': case 'quyChe': return leaders
     case 'thietBi': return leaders && thietBi
     case 'lienThong': return !!lienThong
-    case 'settings': return board
+    case 'settings': return board || roles.includes('quan-tri-he-thong')
     // It writes what each of the three guards; the BFF checks again.
     case 'setup': return board && admin && roles.includes('quan-tri-he-thong')
     case 'users': case 'roles': case 'system': case 'plugins': case 'cauHinhDuLieu': return roles.includes('quan-tri-he-thong')
@@ -214,7 +214,7 @@ export function searchItems(ctx: NavContext): NavItem[] {
   // Pages that stand below another in the sidebar.
   const below = (['roles', 'setup'] as PageKey[]).filter((id) => shown(id, ctx)).map((id) => item(id))
   return [...canCreate(ctx) ? [item('catalog')] : [], ...found, ...below, item('account'), ...ctx.mcp ? [item('ketNoiAI')] : []]
-    .map(({ count: _, ...i }) => { const old = map[i.id as PageKey]?.alias; return old ? { ...i, sub: `Tên cũ: ${old}` } : i })
+    .map(({ count: _, ...i }) => { const { alias, words } = map[i.id as PageKey] ?? {}; return { ...i, ...alias && { sub: `Tên cũ: ${alias}` }, ...words && { words } } })
 }
 
 const REGISTERS = { registerNew: 'registers', register: 'registers', registerImport: 'registers', registerRow: 'registers' }

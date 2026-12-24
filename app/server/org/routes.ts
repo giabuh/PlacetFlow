@@ -3,13 +3,21 @@
 import type { FastifyInstance } from 'fastify'
 import { HttpError } from '../errors.ts'
 import type { bffToken as platformBffToken, gw as platformGw } from '../infra/platform.ts'
-import { ORG_NAME, loadConfig, clearConfigCache, CONFIG_ROLE } from './config.ts'
+import { ORG_NAME, loadConfig, readConfig, clearConfigCache, mayConfigure } from './config.ts'
 import { validateConfig, configFrom } from './terms.ts'
 import { publicOrg } from './public.ts'
 import { DEMO_ORG } from './demo.ts'
 import { coreVersion } from '../version.ts'
 import { DEMO_DATA } from '../workflow/templates.ts'
-import type { ConfigResponse, MeResponse, OrgConfigRow, PublicOrgResponse, RoleRow, VersionResponse } from './types.ts'
+import type { ConfigResponse, MeResponse, OrgConfig, OrgConfigRow, PublicOrgResponse, RoleRow, VersionResponse } from './types.ts'
+
+// What a save changed, as { orgName: [before, after], 'terms.hoSo': […] }; null when the state before could not be read.
+function changesOf(before: OrgConfig | null, after: OrgConfig): Record<string, unknown[]> | null {
+  if (!before) return null
+  const flat = ({ terms, ...rest }: OrgConfig): Record<string, unknown> => ({ ...rest, ...Object.fromEntries(Object.entries(terms).map(([k, v]) => [`terms.${k}`, v])) })
+  const [old, now] = [flat(before), flat(after)]
+  return Object.fromEntries(Object.keys(now).filter((k) => old[k] !== now[k]).map((k) => [k, [old[k], now[k]]]))
+}
 
 export function orgConfigRoutes(app: FastifyInstance, ctx: { gw: typeof platformGw; bffToken: typeof platformBffToken; aiReady: () => boolean }): void {
 const { gw, bffToken, aiReady } = ctx
@@ -28,16 +36,18 @@ app.get('/public/to-chuc', { config: { rateLimit: { max: 30, timeWindow: '1 minu
 
 // The whole organization's name and words: not for a process administrator (spec §4.6).
 app.put('/api/admin/config', async (req): Promise<ConfigResponse> => {
-  if (!req.user.roles.includes(CONFIG_ROLE)) throw new HttpError(403, 'Bạn không có quyền đổi thông tin của tổ chức')
+  if (!mayConfigure(req.user.roles)) throw new HttpError(403, 'Bạn không có quyền đổi thông tin của tổ chức')
   const fields = validateConfig(req.body, ORG_NAME)
-  const [row] = await gw<OrgConfigRow[]>(await bffToken(), '/data/cau_hinh?on_conflict=id', {
+  const svc = await bffToken()
+  const before = await readConfig(gw, svc).catch(() => null) // for the log only
+  const [row] = await gw<OrgConfigRow[]>(svc, '/data/cau_hinh?on_conflict=id', {
     method: 'POST',
     prefer: 'resolution=merge-duplicates,return=representation',
     body: { id: true, ...fields, cap_nhat_luc: new Date().toISOString(), cap_nhat_boi: req.user.username },
   })
   const config = configFrom(row, ORG_NAME)
   clearConfigCache(config)
-  req.log.info({ by: req.user.username }, 'settings changed')
+  req.log.info({ by: req.user.username, changed: changesOf(before, config) }, 'settings changed')
   return { ...config, ai: aiReady() }
 })
 }

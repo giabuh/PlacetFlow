@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { quickItems, quickSearch, GROUPS, type QuickGroup } from '../quick-search.ts'
+import { searchItems } from '../../layout/nav.ts'
 
 const SOURCES = {
   pages: [{ id: 'overview', title: 'Tổng quan' }, { id: 'docs', title: 'Văn bản' }],
@@ -87,4 +88,11 @@ test('an empty query offers the pages only, as shortcuts', () => {
   const groups = quickSearch(ITEMS, '   ')
   assert.deepEqual(groups.map((g) => g.group), [GROUPS()[0]])
   assert.deepEqual(labels(groups), ['Tổng quan', 'Văn bản'])
+})
+
+test('a page is found by what people call its work, and those words are not shown', () => {
+  const pages = searchItems({ roles: ['quan-tri-he-thong'] })
+  const [found] = quickSearch(quickItems({ pages }), 'ten cong ty')[0]!.items
+  assert.equal(found!.to.name, 'settings')
+  assert.doesNotMatch(found!.sub, /công ty/)
 })

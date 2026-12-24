@@ -611,6 +611,9 @@ test('the mock refuses the settings as the BFF does', async () => {
   try { await app.call('PUT', '/api/admin/config', { orgName: null, terms: {}, printNationalHeader: true }, 403) } finally { await app.close() }
   assert.equal(F.canConfigure('admin'), false)
   assert.equal(F.canConfigure('lead'), true)
+  const system = await real(USER.ht)
+  try { await system.call('PUT', '/api/admin/config', { orgName: 'Công ty', terms: {}, printNationalHeader: true }) } finally { await system.close() }
+  assert.equal(F.canConfigure('ht'), true)
 })
 
 // The builder routes. A process whose BPMN embeds its spec opens in the form; the embedded text is written here, so this

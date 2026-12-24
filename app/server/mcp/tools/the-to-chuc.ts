@@ -5,7 +5,7 @@ import { typed, idOf, refused } from '../van-ban.ts'
 import { AUD } from '../vai-tro.ts'
 import * as che from '../che.ts'
 import { DEFAULT_TERMS, validateConfig } from '../../org/terms.ts'
-import { ORG_NAME } from '../../org/config.ts'
+import { ORG_NAME, mayConfigure } from '../../org/config.ts'
 import type { ConfigResponse, TermKey } from '../../org/types.ts'
 import type { McpTool, RoleAdminReply, ToolCtx, ToolLog, ToolResponse, ToolResult, UnitsReply, UserRow, UsersReply, WebCardCallInput, WebCardKind, WebCardLineInput } from '../types.ts'
 
@@ -173,7 +173,7 @@ const toChuc: McpTool<ToChucArgs> = {
 }
 
 const cauHinh: McpTool<{ tenToChuc?: string; tu?: Record<string, string>; lyDo?: string }> = {
-  name: 'chuan_bi_cau_hinh', title: 'Chuẩn bị đổi tên và từ ngữ của tổ chức', kind: 'web-card', for: [AUD.BGD],
+  name: 'chuan_bi_cau_hinh', title: 'Chuẩn bị đổi tên và từ ngữ của tổ chức', kind: 'web-card', for: [AUD.BGD, AUD.QTHT],
   routes: [['GET', '/api/config']],
   description: 'Chuẩn bị đổi tên tổ chức hoặc các từ ngữ dùng trong ứng dụng (ví dụ hồ sơ, đơn vị). Đổi cho cả tổ chức. Chưa làm gì cho đến khi người dùng xác nhận trên web.',
   input: { type: 'object', properties: {
@@ -182,7 +182,7 @@ const cauHinh: McpTool<{ tenToChuc?: string; tu?: Record<string, string>; lyDo?:
     lyDo: str('Lý do, tối đa 300 ký tự') }, additionalProperties: false },
   async run({ tenToChuc, tu, lyDo } = {}, c) {
     const cau = 'chuan_bi_cau_hinh'
-    if (!c.user?.roles?.includes(AUD.BGD)) return no(refused(403), 'không có quyền', cau)
+    if (!mayConfigure(c.user?.roles ?? [])) return no(refused(403), 'không có quyền', cau)
     if (!tenToChuc && !Object.keys(tu ?? {}).length) return no('Chưa có gì để đổi: cho tên tổ chức (tenToChuc) hoặc từ ngữ (tu).', 'trống', cau)
     const r = await c.get<ConfigResponse>('/api/config')
     if (r.status !== 200 || !r.body) return fail(r, 'thông tin của tổ chức')

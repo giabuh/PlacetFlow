@@ -281,7 +281,12 @@ test('how-to about the rest of the app: the page when the role allows it, who do
   assert.deepEqual(href('thu hồi văn bản thế nào', []), ['#/de-nghi'])
   assert.deepEqual(href('làm sao kết nối dữ liệu của phòng khác', []), ['#/lien-thong'])
   assert.deepEqual(href('làm sao tải file csv lên', []), ['#/lien-thong'], 'a data file, not an attachment')
-  assert.deepEqual(href('đổi tên công ty ở đâu', ['ban-giam-doc']), ['#/cai-dat'])
+  for (const role of ['ban-giam-doc', 'quan-tri-he-thong']) assert.deepEqual(href('đổi tên công ty ở đâu', [role]), ['#/cai-dat'])
+  const asked = huongDan('đổi tên công ty ở đâu', ['nhan-vien'])!
+  assert.match(asked.text, /ở trang Tổ chức.*Ban Giám đốc hoặc Quản trị hệ thống.*hãy nhờ quản trị hệ thống/s)
+  // The one who gives out the roles is not sent to themself.
+  const admin = huongDan('thêm quy trình mới thế nào', ['quan-tri-he-thong'])!
+  assert.deepEqual([admin.trang.map((x) => x.href), /nhờ quản trị hệ thống/.test(admin.text)], [['#/nguoi-dung'], false])
   assert.match(huongDan('hủy đề nghị đã gửi được không', [])!.text, /bấm Rút lại đề nghị.*chưa ai xử lý/)
   assert.deepEqual(href('làm sao đính kèm báo giá', []), ['#/quy-trinh', '#/viec'])
   assert.match(huongDan('làm sao hỏi trợ lý trong phòng chat', [])!.text, /@placetflow/)

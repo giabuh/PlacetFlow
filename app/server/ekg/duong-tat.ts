@@ -427,8 +427,8 @@ const HUONG_DAN_KHAC: Array<{ khi: (t: string) => boolean; quyen?: string[]; ai?
   { khi: (t) => co(t, 'lien thong', 'ket noi', 'nguon du lieu', 'csv', 'excel') || (co(t, 'du lieu') && co(t, 'tai len', 'nhap', 'noi', 'dua vao')), trang: ['lienThong'],
     text: `Để nối dữ liệu của một phòng vào hệ thống:${dong(['Mở Dữ liệu tổ chức › Dữ liệu của phòng (trưởng đơn vị và quản trị)', 'Bấm Tải tệp lên và chọn tệp Excel hoặc CSV', 'Xem lại điều hệ thống hiểu về từng cột, rồi bấm Đúng rồi, dùng dữ liệu này'], '')}` },
   { khi: (t) => co(t, 'ten cong ty', 'ten to chuc', 'doi ten', 'tu ngu', 'goi nganh', 'cai dat', 'cai goi'),
-    quyen: [BGD], ai: 'Ban Giám đốc', trang: ['settings'],
-    text: `Trong trang Tổ chức:${dong(['Đổi tên tổ chức, số điện thoại và cách gọi, rồi bấm Lưu', 'Thiết lập từ tệp: tạo đơn vị và nhân viên cùng lúc từ bảng Excel, làm theo 4 bước'], '')}` },
+    quyen: [BGD, HT], ai: 'Ban Giám đốc hoặc Quản trị hệ thống', trang: ['settings'],
+    text: `Trong trang Tổ chức:${dong(['Đổi tên tổ chức, số điện thoại và cách gọi, rồi bấm Lưu', 'Thiết lập từ tệp: tạo đơn vị và nhân viên cùng lúc từ bảng Excel, làm theo 4 bước. Phần này chỉ hiện khi tài khoản có cả ba vai trò Ban Giám đốc, Quản trị quy trình và Quản trị hệ thống'], '')}` },
   { khi: (t) => co(t, 'quy che'), quyen: [BGD, QT], ai: 'Ban Giám đốc hoặc Quản trị quy trình', trang: ['quyChe'],
     text: `Để đưa quy chế lên:${dong(['Mở Quản lý quy trình › Quy chế, bấm Đăng quy chế', 'Hệ thống tách quy chế thành các Điều và cho thấy điều nào đã có quy tắc trong quy trình, bản mới ảnh hưởng quy trình nào'], '')}` },
   { khi: (t) => co(t, 'do thi', 'ban sao so'), quyen: [BGD, QT], ai: 'Ban Giám đốc hoặc Quản trị quy trình', trang: ['banSao'],
@@ -452,7 +452,10 @@ export function huongDan(question: string, roles: string[] = []): { text: string
   const khac = CACH_RONG.some((w) => t.includes(w)) && HUONG_DAN_KHAC.find((x) => x.khi(t))
   if (khac) {
     if (khac.quyen && !khac.quyen.some((r) => roles.includes(r))) {
-      return { text: `Việc này do người có vai trò ${khac.ai} làm; tài khoản của bạn chưa có quyền này. Nếu cần, hãy nhờ quản trị hệ thống cấp vai trò.`, trang: [] }
+      const viec = `Việc này làm ở trang ${TRANG_KHAC[khac.trang[0]!].nhan}, do người có vai trò ${khac.ai} làm; tài khoản của bạn chưa có quyền này.`
+      // Whoever gives out the roles is not sent to themself.
+      return roles.includes(HT) ? { text: `${viec} Bạn giao được vai trò đó cho mình hoặc cho người khác ở Người và đơn vị.`, trang: [TRANG_KHAC.users] }
+        : { text: `${viec} Nếu cần, hãy nhờ quản trị hệ thống cấp vai trò.`, trang: [] }
     }
     return { text: khac.text, trang: khac.trang.map((k) => TRANG_KHAC[k]) }
   }
