@@ -146,7 +146,7 @@ const label = computed(() => (way.value === 'bieu-mau' ? 'Mở bản nháp để
             <p class="wrap-anywhere">Khi {{ ruleWords(lesson.proposal!, names) }}.</p>
             <p class="mt-0.5 text-small text-steel wrap-anywhere">{{ evidenceLine(lesson.proposal!) }}.</p>
             <div v-if="way === 'quy-tac'" class="mt-3 flex flex-col gap-3">
-              <UiField id="quy-tac-chu" label="Câu báo cho người gửi" hint="Tối đa 160 ký tự." required><input id="quy-tac-chu" v-model="rule.text" :class="input" maxlength="160" @input="edited" /></UiField>
+              <UiField id="quy-tac-chu" :label="`Câu báo cho ${t('nguoiGui')}`" hint="Tối đa 160 ký tự." required><input id="quy-tac-chu" v-model="rule.text" :class="input" maxlength="160" @input="edited" /></UiField>
               <UiField id="quy-tac-tien" :label="`${names[lesson.proposal!.amount.field] || 'Số tiền'} từ (đồng)`" required><input id="quy-tac-tien" v-model="rule.min" :class="input" inputmode="numeric" @input="edited" /></UiField>
               <p class="text-small text-steel">{{ T('quyTrinh') }} có bản mới ngay sau khi bạn bấm. {{ T('hoSo') }} đang chạy không đổi.</p>
             </div>

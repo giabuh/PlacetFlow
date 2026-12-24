@@ -192,7 +192,7 @@ watch(inject(RELOAD)!, load)
     <template v-if="docs.length">
       <label class="flex min-h-10 items-center gap-2 rounded-input border border-field bg-canvas px-3 focus-frame">
         <UiIcon name="search" class="text-steel" />
-        <input id="tim-van-ban" v-model="query" type="search" placeholder="Tìm theo tên, mã số hoặc mã văn bản" :aria-label="`Tìm ${t('vanBan')} theo tên, mã số hoặc mã`" class="min-w-0 flex-1 bg-transparent text-body caret-blue outline-none placeholder:text-steel pointer-coarse:text-title" />
+        <input id="tim-van-ban" v-model="query" type="search" :placeholder="`Tìm theo tên, mã số hoặc mã ${t('vanBan')}`" :aria-label="`Tìm ${t('vanBan')} theo tên, mã số hoặc mã`" class="min-w-0 flex-1 bg-transparent text-body caret-blue outline-none placeholder:text-steel pointer-coarse:text-title" />
       </label>
       <UiFilterTabs id="loc" v-model="statusFilter" :label="`Lọc ${t('vanBan')}`" :items="chips" />
     </template>

@@ -11,6 +11,7 @@ import { api, type ApiOptions } from '../../core/api.ts'
 import { isNoAnswer } from '../../core/api-error.ts'
 import { RUN } from '../../core/run.ts'
 import { roleName, type RoleCatalogItem } from '../../layout/nav.ts'
+import { t } from '../../core/terms.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import type { DangGoi, HangCho } from '../../../../server/dich-vu/types.ts'
@@ -71,7 +72,7 @@ async function goiSo(): Promise<string> {
   const mong = hang.value!.cho[0]
   const { task } = await post<{ task: DangGoi | null }>('/hang-cho/goi', { quay: quay.value })
   if (!task) return 'Chưa có ai chờ.'
-  return mong && ten(mong) !== ten(task) ? `${ten(mong)} vừa được quầy khác gọi, bạn đang gọi ${ten(task)}.` : ''
+  return mong && ten(mong) !== ten(task) ? `${ten(mong)} vừa được ${t('quay')} khác gọi, bạn đang gọi ${ten(task)}.` : ''
 }
 const xong = (values: Record<string, string>, tiep: boolean) => lam('Đang lưu…', async () => {
   const { taskId, ...g } = hang.value!.dangGoi!

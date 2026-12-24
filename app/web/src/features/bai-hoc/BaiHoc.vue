@@ -108,7 +108,7 @@ async function fixed(text: string) {
           <ul v-if="cases.found.rows.length" class="-mx-5 divide-y divide-ash border-b border-ash">
             <UiRow v-for="c in cases.found.rows" :key="c.id" :title="c.title || T('hoSo')" :href="c.href" :meta="[c.at && `Gửi ${date(c.at)}`, c.state].filter(Boolean).join(' · ')" />
           </ul>
-          <p v-if="others > 0" class="text-small text-steel">{{ cases.found.rows.length ? `Còn ${others} ${t('hoSo')} khác` : `Cả ${others} ${t('hoSo')} này` }} là hồ sơ cũ hoặc bạn không có quyền mở.</p>
+          <p v-if="others > 0" class="text-small text-steel">{{ cases.found.rows.length ? `Còn ${others} ${t('hoSo')} khác` : `Cả ${others} ${t('hoSo')} này` }} đã cũ hoặc bạn không có quyền mở.</p>
         </template>
       </template>
     </UiSheet>
