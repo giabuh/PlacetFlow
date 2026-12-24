@@ -98,6 +98,21 @@ test('what I handled: the finished ones too, newest first, each with my decision
   for (const nobody of ['an', 'khach', 'dung', 'quan.ly'] as Person[]) assert.deepEqual((await ask<HandledResponse>(nobody, '/api/handled')).body, { rows: [], total: 0, next: null }, nobody)
 })
 
+test('whoever decided reads who sent the case, by name and never by login', async (t) => {
+  const staff = async (path: string) => (path.startsWith('/data/ns_can_bo?') && decodeURIComponent(path).includes('"an"') ? [{ ma_cb: 'an', ho_ten: 'Nguyễn Văn An' }] : undefined)
+  const { ask } = await world(t, [refused(), { ...refused({ initiator: 'la' }), id: 'r2' }], { first: staff })
+  const sender = async (person: Person, id: string) => (await ask<RecordDetail>(person, `/api/workspaces/${KEY}/records/${id}`)).body.sender
+  assert.deepEqual([await sender('sep.cu', 'r1'), await sender('sep.cu', 'r2'), await sender('an', 'r1')], ['Nguyễn Văn An', undefined, undefined])
+})
+
+test('a handled case says that it is back with its sender, or what the system does with it next', async (t) => {
+  const mine = (decision: string) => ({ ...SECRETS, initiator: 'an', title: 'Tủ', approvers: ',sep.cu,', approvalTrail: JSON.stringify([row('Duyệt cấp', 'sep.cu', decision, '2026-12-09T04:00:00Z')]) })
+  const { ask } = await world(t, [{ ...supplement(), vars: mine('bo-sung') }, { id: 'auto', def: V1, at: '2026-12-09T01:00:00Z', vars: mine('duyet') }], { first: NAMES })
+  const rows = Object.fromEntries((await ask<HandledResponse>('sep.cu', '/api/handled')).body.rows.map((r) => [r.processInstanceId, r]))
+  assert.deepEqual([rows.s1!.withSender, rows.s1!.ahead, rows.auto!.withSender, rows.c3!.withSender], [true, [], false, false])
+  assert.ok(rows.auto!.ahead.length > 0 && rows.auto!.ahead.every((s) => s.name), JSON.stringify(rows.auto!.ahead))
+})
+
 test('what I handled is in the order of my decisions, whenever the cases were sent, also from one page to the next', async (t) => {
   const at = (day: number) => `2026-12-${String(day).padStart(2, '0')}T04:00:00Z`
   const mine = (step: string, day: number, name = 'Duyệt cấp') => ({ step, name, at: at(day), by: 'sep.cu' })

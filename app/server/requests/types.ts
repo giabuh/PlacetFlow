@@ -387,6 +387,8 @@ export type HandledRequestItem = {
   decidedAt: string | null
   waitingFor: string | null // null once it has ended
   holder: Holder | null // who has it now, when this person may know
+  withSender: boolean // it waits for its sender to supplement it
+  ahead: { name: string; maybe?: true }[] // while no person has it: the steps that come, the paper last. maybe: only some cases pass it
   ending: string | null // how it ended (workflow/progress.ts endWord)
   endedAt: string | null
   escalation: string | null

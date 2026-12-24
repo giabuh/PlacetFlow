@@ -903,21 +903,25 @@ app.get('/api/handled', async (req): Promise<HandledResponse> => {
   const names = await staffNames(gw, svc, found.map(({ v }) => v.initiator))
   const open = await Promise.all(found.map(async ({ h }) => (h.endTime ? null : (await gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(h.id!)}`)).data[0] ?? null)))
   const holderOf = await readHolders(gw, svc, open.filter((x) => x !== null), req.log)
-  // While no person has it: is the paper being issued right now? Not knowing costs only that word.
-  const issuing = (h: FlowableHistoricInstance) => Promise.all([
-    gw<{ data?: { activityId?: string; endTime?: string | null }[] }>(svc, `/workflow/history/historic-activity-instances?processInstanceId=${enc(h.id!)}&finished=false`), definitionXml(svc, h.processDefinitionId),
-  ]).then(([{ data }, doc]) => { const { nodes } = flowGraph(doc); return (data ?? []).some((a) => !a.endTime && nodes.get(a.activityId ?? '')?.issue) }, () => false)
+  // While no person has it: is the paper being issued right now, and what comes next? Not knowing costs only those words.
+  const moving = (h: FlowableHistoricInstance, trail: ReturnType<typeof parseTrail>) => Promise.all([
+    gw<{ data?: { activityId?: string; endTime?: string | null }[] }>(svc, `/workflow/history/historic-activity-instances?processInstanceId=${enc(h.id!)}&finished=false`).catch(() => ({ data: [] })), definitionXml(svc, h.processDefinitionId),
+  ]).then(([{ data }, doc]) => {
+    const graph = flowGraph(doc)
+    return { issuing: (data ?? []).some((a) => !a.endTime && graph.nodes.get(a.activityId ?? '')?.issue),
+      ahead: planSteps(graph, { trail }).filter((s) => s.state !== 'done').map((s) => ({ name: s.name, ...(s.state === 'maybe' && { maybe: true as const }) })) }
+  }, () => ({ issuing: false, ahead: [] }))
   const rows = await Promise.all(found.map(async ({ h, v }, i) => {
     const ended = Boolean(h.endTime), current = open[i]!
     const seen = await shown.forPerson(h.processDefinitionId, { username, vars: v })
-    const own = parseTrail(v.approvalTrail).findLast((r) => r.by === username)
+    const trail = parseTrail(v.approvalTrail), own = trail.findLast((r) => r.by === username), now = ended || current ? null : await moving(h, trail)
     const key = h.processDefinitionKey ?? keyOf(h.processDefinitionId)
     const spent = expenseConfig(v)?.amount, amount = spent && seen.canRead(spent) ? Number(v[spent]) : NaN
     return { processInstanceId: h.id!, process: instanceProcess(h), title: seen.title(v.title ?? null, h.id!), initiatorName: names.get(v.initiator as string) ?? null, amount: amount > 0 ? amount : null, decision: own?.decision ?? null, decidedAt: own?.at ?? null,
       waitingFor: ended ? null : current?.name ?? 'Đang xử lý tự động',
-      holder: current && await definitionXml(svc, h.processDefinitionId).then((doc) => holderOf({ task: current, vars: v, named: false, canRead: seen.canRead, ...stepIn(doc, current.taskDefinitionKey) }), () => null), ending: ended ? endWord(h.endActivityId, v, h.deleteReason) : null, endedAt: h.endTime ?? null,
+      holder: current && await definitionXml(svc, h.processDefinitionId).then((doc) => holderOf({ task: current, vars: v, named: false, canRead: seen.canRead, ...stepIn(doc, current.taskDefinitionKey) }), () => null), withSender: !!current?.assignee && current.assignee === v.initiator, ahead: now?.ahead ?? [], ending: ended ? endWord(h.endActivityId, v, h.deleteReason) : null, endedAt: h.endTime ?? null,
       escalation: seen.restricted ? null : escalationOf(v, current), issueError: seen.restricted || !current ? null : v.issueError || null,
-      paper: ended ? v.issued === true && outcomeOf(h.endActivityId) === 'approved' ? 'issued' as const : null : !current && await issuing(h) ? 'issuing' as const : null,
+      paper: ended ? v.issued === true && outcomeOf(h.endActivityId) === 'approved' ? 'issued' as const : null : now?.issuing ? 'issuing' as const : null,
       href: key && !isSystemProcess(key) ? caseAddress(key, h.id!) : null }
   }))
   return { rows, total, next: at < order.length ? at : null }

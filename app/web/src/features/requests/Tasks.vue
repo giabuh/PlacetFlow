@@ -14,12 +14,13 @@ import { sapXep } from '../tro-ly/lam-giup.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
 import { money, dateTime } from '../../core/format.ts'
 import { t, T } from '../../core/terms.ts'
+import { pages } from '../../layout/nav.ts'
 import { routeOf } from '../../core/router.ts'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.ts'
 import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, forMe, inboxRows, processCounts, readFilter, waitingCount, type InboxFilter, type InboxFilterInput, type WorkItem } from './inbox.ts'
 import { nounOf, useApplications } from './applications.ts'
 import { sayDone } from './done.ts'
-import { DECISIONS, decided, handledRows, type HandledRow } from './handled.ts'
+import { DECISIONS, decidedLine, handledRows, type HandledRow } from './handled.ts'
 import { handledNow, toneOf } from '../../ui/status.ts'
 import { pageOf } from '../../ui/table.ts'
 import ClosedStep from './ClosedStep.vue'
@@ -251,14 +252,16 @@ watch([() => mine.value.length, hasReview], docGoiY)
       <UiPanel v-if="handled.length || !handledFailed" id="da-xu-ly" flush>
         <ul v-if="handledShown.length" class="divide-y divide-ash">
           <UiRow v-for="h in handledDrawn" :key="h.processInstanceId" :title="h.title || h.process || ''" :href="h.href ? `${h.href}?ve=tasks` : undefined"
-            :meta="[h.initiatorName, h.amount && money(h.amount), decided(h), dateTime(h.decidedAt), h.process !== h.title && h.process].filter(Boolean).join(' · ')">
+            :meta="[h.initiatorName, h.amount && money(h.amount), decidedLine(h), dateTime(h.decidedAt), h.process !== h.title && h.process].filter(Boolean).join(' · ')">
             <template #status><UiBadge :tone="toneOf('handled', h)">{{ handledNow(h) }}</UiBadge></template>
             <p v-if="h.escalation" class="mt-0.5 text-small text-steel">Tự động chuyển cấp: {{ h.escalation }}</p>
             <p v-if="h.issueError" class="mt-0.5 text-small text-red-deep">{{ h.issueError }}</p>
           </UiRow>
         </ul>
         <UiEmpty v-else-if="handled.length && !handledMore" :title="`Không tìm thấy ${t('hoSo')} phù hợp.`"><template #action><UiButton id="xem-het-da-xu-ly" @click="allHandled">Xem tất cả</UiButton></template></UiEmpty>
-        <UiEmpty v-else-if="!handled.length" :title="busy ? 'Đang tải…' : 'Bạn chưa xử lý việc nào.'" />
+        <UiEmpty v-else-if="!handled.length" :title="busy ? 'Đang tải…' : `Bạn chưa duyệt hay từ chối ${t('deNghi')} nào.`" :text="busy ? undefined : `Thẻ này giữ những ${t('hoSo')} bạn đã quyết định. Phần bổ sung bạn đã gửi nằm ở ${pages().mine.title}, dòng bạn đã kiểm tra nằm ở ${pages().registers.title}.`">
+          <template v-if="!busy" #action><UiButton id="ve-de-nghi" :href="routeOf('mine')">Mở {{ pages().mine.title }}</UiButton></template>
+        </UiEmpty>
         <div v-if="handledDrawn.length < handledShown.length" class="border-t border-ash px-4.5 py-3"><UiButton id="tim-them" size="sm" @click="upTo += SIZE">Xem thêm {{ Math.min(SIZE, handledShown.length - upTo) }} trong {{ handledShown.length }} {{ t('hoSo') }}</UiButton></div>
         <p v-if="handledNarrowed && handledMore" role="status" class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-ash px-4.5 py-3 text-small text-steel">
           <template v-if="handledRest === 'failed'">Chưa tìm được trong những {{ t('hoSo') }} cũ hơn.<UiButton id="tim-lai" size="sm" @click="emit('all-handled')">Thử lại</UiButton></template>

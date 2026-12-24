@@ -231,7 +231,9 @@ const REGISTERS = { registerNew: 'registers', register: 'registers', registerImp
 export const pageOf = (route: { name: string }): PageKey => (({ appPage: 'app', appCase: 'app', task: 'tasks', start: 'new', canvasOpen: 'canvas', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', mucToChuc: 'banSao', laySo: 'catalog', units: 'users', ...REGISTERS }) as Record<string, PageKey>)[route.name] ?? route.name as PageKey
 
 // The sidebar item a route lights up; creating lights its button.
-export function itemOf(route: { name: string; params?: Record<string, string> }): string {
+export function itemOf(route: { name: string; params?: Record<string, string>; query?: Record<string, string> }): string {
+  // A case opened from another page (?ve=) keeps that place lit, as its way back names it.
+  if (route.name === 'appCase' && ['home', 'tasks', 'mine', 'operations'].includes(route.query?.ve ?? '')) return route.query!.ve!
   if (inApp(route.name)) return APP + route.params?.key
   return (({ workbench: 'tasks', start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', mucToChuc: 'banSao', xemTep: 'banSao', napTep: 'banSao', xemDuLieu: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview', thayDoi: 'admin', laySo: 'catalog', units: 'users', roles: 'users', setup: 'settings', ...REGISTERS }) as Record<string, string>)[route.name] ?? hubOfRoute(route.name) ?? route.name
 }
