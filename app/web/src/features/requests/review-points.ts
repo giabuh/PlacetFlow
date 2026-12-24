@@ -13,6 +13,7 @@ import { verdictLabel, type RuleVerdict, type Tone } from '../../ui/status.ts'
 import { pathText, stale } from '../ekg/impact.ts'
 import { gon } from '../tro-ly/gon.ts'
 
+// source: named beside a point without a proof. That the organization's data say so is told once, in the last line.
 export type Point = { id: string; tone: 'bad' | 'wait' | 'neutral'; grave?: boolean; text: string; source: string; proof?: string; aiNgoai?: boolean }
 // Which button leads: approving, asking the sender, or none while there is something to read closely.
 export type Lead = 'approve' | 'ask' | 'none'
@@ -30,7 +31,7 @@ export type ReviewInput = {
   revisedAt?: string // the last supplement
 }
 
-const DATA = 'Dữ liệu tổ chức'
+export const DATA = 'Dữ liệu tổ chức'
 // That the person decided on it before comes first, then the failed rules and what is missing, then the rest by how grave it is.
 // That more is waiting than is left of the budget weighs on the decision, though it is no consequence of this one.
 const PLACE: Record<string, number> = { 'da-duyet': 0, 'chua-cap': 0, 'con-thieu': 2, 'chua-giai-thich': 5, 'chuoi-budget.crowded': 5 }

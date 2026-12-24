@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- What to look at before deciding (review-points.ts): one conclusion, the three gravest points with their source and proof, the others one
-     press away, and in one quiet line what was checked and found in order. What is missing and the budget are always told: nobody should have to
+<!-- What to look at before deciding (review-points.ts): one conclusion, the three gravest points with their proof, the others one
+     press away, and in one quiet line what was checked, found in order and read when. What is missing and the budget are always told: nobody should have to
      open something to learn of them. Around the content of a request it stands twice: `part="first"` with what is grave, `part="later"` under it. -->
 <script setup lang="ts">
 import { computed } from 'vue'
-import { isFirst, type Review } from './review-points.ts'
+import { DATA, isFirst, type Point, type Review } from './review-points.ts'
 import UiButton from '../../ui/UiButton.vue'
 import UiDisclosure from '../../ui/UiDisclosure.vue'
 import UiIcon from '../../ui/UiIcon.vue'
@@ -14,14 +14,15 @@ import { card } from '../../ui/classes.ts'
 const props = defineProps<{ review: Review; loading?: boolean; error?: string; part?: 'first' | 'later' }>()
 const SHOWN = 3, ALWAYS = ['con-thieu', 'chua-giai-thich', 'chuoi-budget.usage', 'chuoi-budget.crowded']
 const later = computed(() => props.part === 'later')
-const below = computed(() => props.review.points.filter((p) => !isFirst(p)))
-const mine = computed(() => (later.value ? below.value : props.part ? props.review.points.filter(isFirst) : props.review.points))
-// What is still worth a look under the content, for whoever would stop at the buttons.
-const ahead = computed(() => (props.part === 'first' ? below.value.filter((p) => p.tone !== 'neutral').length : 0))
+const short = (points: Point[]) => points.filter((p, i) => i < SHOWN || ALWAYS.includes(p.id))
+// Around the content the first few of what is grave stand before it and everything else under it, so one link leads to all the rest.
+const above = computed(() => short(props.review.points.filter(isFirst)))
+const below = computed(() => props.review.points.filter((p) => !above.value.includes(p)))
+const ahead = computed(() => (props.part === 'first' ? below.value.length : 0))
 const go = () => { const to = document.getElementById('diem-sau'); to?.scrollIntoView({ block: 'center' }); to?.focus({ preventScroll: true }) }
 const checked = computed(() => (props.part === 'first' && below.value.length ? [] : props.review.checked))
 const lists = computed(() => {
-  const points = mine.value, seen = points.filter((p, i) => i < SHOWN || ALWAYS.includes(p.id)), others = points.filter((p) => !seen.includes(p))
+  const points = props.review.points, seen = props.part ? later.value ? below.value : above.value : short(points), others = props.part ? [] : points.filter((p) => !seen.includes(p))
   return [{ points: seen, more: '' }, { points: others, more: `Xem thêm ${others.length} điểm` }].filter((l) => l.points.length)
 })
 const ICON: Record<string, [string, string]> = { bad: ['circle-alert', 'text-red'], wait: ['triangle-alert', 'text-amber'], good: ['circle-check', 'text-green'], neutral: ['info', 'text-steel'] }
@@ -29,7 +30,7 @@ const TEXT: Record<string, string> = { bad: 'text-red-deep', wait: 'text-amber',
 </script>
 
 <template>
-  <section v-if="later ? mine.length : review.conclusion || review.points.length || loading || error" :id="later ? 'diem-sau' : 'goi-y-tro-ly'" :tabindex="later ? -1 : undefined" :aria-labelledby="later ? 'diem-sau-title' : 'goi-y-title'" :class="card">
+  <section v-if="later ? below.length : review.conclusion || review.points.length || loading || error" :id="later ? 'diem-sau' : 'goi-y-tro-ly'" :tabindex="later ? -1 : undefined" :aria-labelledby="later ? 'diem-sau-title' : 'goi-y-title'" :class="card">
     <h2 v-if="later" id="diem-sau-title" class="px-4.5 py-3.5 font-display text-title font-bold">Điểm khác nên biết</h2>
     <header v-else class="flex flex-col gap-1 px-4.5 py-3.5">
       <h2 id="goi-y-title" class="font-display text-title font-bold">Cần xem trước khi quyết định</h2>
@@ -46,10 +47,10 @@ const TEXT: Record<string, string> = { bad: 'text-red-deep', wait: 'text-amber',
           <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <UiIcon :name="ICON[p.tone]![0]" class="self-center" :class="ICON[p.tone]![1]" />
             <span class="min-w-0 flex-1 basis-60 wrap-anywhere">{{ p.text }}</span>
-            <span v-if="p.source && !p.proof" class="text-small text-fog">{{ p.source }}</span>
+            <span v-if="p.source && !p.proof && p.source !== DATA" class="text-small text-fog">{{ p.source }}</span>
             <NhanAiNgoai v-if="p.aiNgoai" />
           </div>
-          <UiDisclosure v-if="p.proof" class="ml-6"><template #summary><span class="text-small font-normal text-steel">Căn cứ: {{ p.source }}</span></template><p class="text-small text-steel wrap-anywhere">{{ p.proof }}</p></UiDisclosure>
+          <UiDisclosure v-if="p.proof" class="ml-6"><template #summary><span class="text-small font-normal text-steel">Căn cứ</span></template><p class="text-small text-steel wrap-anywhere">{{ p.proof }}</p></UiDisclosure>
         </li>
       </ul>
     </component>
