@@ -5,7 +5,7 @@ import { kc, api } from './core/api.ts'
 import type { ApiError } from './core/api-error.ts'
 import { isDestination } from '../../server/studio/presentation.ts'
 import { dateTime, money, personName } from './core/format.ts'
-import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './core/run.ts'
+import { RUN, REFRESH, RELOAD, SEEN, NAVIGATE, ROUTE, createRun } from './core/run.ts'
 import { newRows, otherRows, sharedList, untilSettled, whileSeen } from './core/shared-list.ts'
 import { knownRoute, parseRoute, routeOf, type ParsedRoute, type RouteName, type RouteParamValues, type RouteQuery, type RouteQueryValues } from './core/router.ts'
 import { accountLinks, pages, navGroups, canCreate, canReview, dailyBar, shown, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems, type HubTabs, type RoleCatalogItem } from './layout/nav.ts'
@@ -37,6 +37,7 @@ import { caseTitleOf, type TaskDetailView } from './features/requests/task-view.
 import DoneNote from './features/requests/DoneNote.vue'
 import { passDone } from './features/requests/done.ts'
 import { forMe, fromWorkbench, inboxRows, processName, readFilter, senderName, type WorkItem } from './features/requests/inbox.ts'
+import { keepsUp } from './features/requests/state.ts'
 import { closedStep } from './features/requests/step-answers.ts'
 import { askAssistant } from './features/tro-ly/ask.ts'
 import { sapXep } from './features/tro-ly/lam-giup.ts'
@@ -157,6 +158,7 @@ provide(RELOAD, reloads)
 
 const refresh = () => run('Đang tải…', () => Promise.all(lists.map((list) => list.load())))
 provide(REFRESH, refresh)
+provide(SEEN, keepsUp(() => requests.value, refresh))
 const applications = computed(() => applicationsOf(processes.value, tasks.value, apps.value))
 provide(APPLICATIONS, applications)
 // The next page of what this person handled, after the ones on screen. "Làm mới" starts again from the first.

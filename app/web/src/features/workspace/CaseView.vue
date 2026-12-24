@@ -2,11 +2,12 @@
 <!-- One case, the same page for its sender, whoever handles it and whoever manages the application: where it stands, the form or the
      decision when it waits for the reader, what it holds, its steps beside that. work: the reader came for the step. -->
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { RecordDetail, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
 import type { RequestTimelineResponse, TaskDetailResponse, VerdictBy } from '../../../../server/requests/types.ts'
 import type { ApiError } from '../../core/api-error.ts'
 import { money, shortDateTime } from '../../core/format.ts'
+import { SEEN } from '../../core/run.ts'
 import { whileSeen } from '../../core/shared-list.ts'
 import { capitalize } from '../../core/terms.ts'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -64,6 +65,7 @@ async function toTop() {
 }
 // What the person did last on this page, said until they leave it.
 const news = ref('')
+const seen = inject(SEEN, null)
 let asked = false // the open step found itself closed
 let turn = 0
 async function load(quiet = false) {
@@ -82,6 +84,7 @@ async function load(quiet = false) {
     if (mine !== turn) return
     failed.value = null
     own.value = sent
+    if (sent) seen?.(sent)
     ownProblem.value = problem
     late.value = !opened && (props.work || !!wanted)
     const before = new Set(lostAnswers(props.id).map(([id]) => id)), was = task.value
