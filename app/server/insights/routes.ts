@@ -160,8 +160,11 @@ app.get('/api/operations/:key', async (req): Promise<OperationsBoardResponse> =>
   // The assistant's opinion of a case never reaches its sender.
   const instances = seen.map((h) => (varsOf(h.variables).initiator === username ? { ...h, variables: h.variables?.filter((x) => x.name !== 'aiVerdict') } : h))
   const board = operationsBoard({ graph: flowGraph(p.doc), instances, tasks: tasks.data, now: Date.now() })
-  const links = await app.caseLinks(req.user, instances.map((h) => h.id)).catch((err: unknown) => { req.log.warn({ err }, 'addresses of the board unavailable'); return null })
-  return { key: p.key, name: p.name, limited: cut(hist, tasks), ...board, columns: board.columns.map((c) => ({ ...c, cases: c.cases.map((x) => ({ ...x, href: links?.cases.get(x.id) ?? null })) })) }
+  const [links, names] = await Promise.all([
+    app.caseLinks(req.user, instances.map((h) => h.id)).catch((err: unknown) => { req.log.warn({ err }, 'addresses of the board unavailable'); return null }),
+    staffNames(gw, svc, instances.map((h) => varsOf(h.variables).initiator)),
+  ])
+  return { key: p.key, name: p.name, limited: cut(hist, tasks), ...board, columns: board.columns.map((c) => ({ ...c, cases: c.cases.map((x) => ({ ...x, initiatorName: names.get(x.initiator ?? '') ?? null, href: links?.cases.get(x.id) ?? null })) })) }
 })
 
 // Overview by role (spec §5.3, §9.2, §9.3): the BFF reads the history, open tasks and documents of the user's scope

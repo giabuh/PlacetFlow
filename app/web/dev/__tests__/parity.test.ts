@@ -85,8 +85,10 @@ const TASKS = [task('t1', 'p1', 'ctsvReview', 'Phòng CTSV duyệt', null, ['cts
 const vars = (o: Record<string, unknown>) => Object.entries(o).map(([name, value]) => ({ name, value }))
 // api.document_list rows (app/sql/003_ledger.sql).
 const DOCS = [
-  { id: DOC, holder_id: 'sv1', full_name: 'Nguyễn Văn An', doc_type: 'vay-von', process_key: XN, template: 'giay-xac-nhan', issued_at: ago(8), expires_at: ago(-20), status: 'hop-le', student_changed: false, issuer_group: 'ctsv' },
-  { id: '00000000-0000-4000-8000-000000000001', holder_id: 'sv2', full_name: 'Phạm Thu Hà', doc_type: 'xe-buyt', process_key: XN, template: 'giay-xac-nhan', issued_at: ago(3), expires_at: ago(-20), status: 'da-thu-hoi', student_changed: true, issuer_group: 'ctsv' },
+  { id: DOC, holder_id: 'sv1', full_name: 'Nguyễn Văn An', doc_type: 'vay-von', process_key: XN, template: 'giay-xac-nhan', issued_at: ago(8), expires_at: ago(-20), status: 'hop-le', student_changed: false, issuer_group: 'ctsv',
+    revoked_at: null, revoke_reason: null, revoked_by: null, replaces: null, replaced_by: null, reissue_note: null },
+  { id: '00000000-0000-4000-8000-000000000001', holder_id: 'sv2', full_name: 'Phạm Thu Hà', doc_type: 'xe-buyt', process_key: XN, template: 'giay-xac-nhan', issued_at: ago(3), expires_at: ago(-20), status: 'da-thu-hoi', student_changed: true, issuer_group: 'ctsv',
+    revoked_at: ago(2), revoke_reason: 'Cấp nhầm: x', revoked_by: 'cb.binh', replaces: null, replaced_by: null, reissue_note: null },
 ]
 // api.requests rows (app/sql/001_app.sql).
 const REQUESTS = ['p1', 'p2', 'p3', 'p4', 'p5'].map((pid, i) => ({ id: i + 1, owner: 'sv1', process_instance_id: pid, process_key: XN, title: 'Vay vốn', created_at: ago(i + 1) }))
@@ -243,6 +245,7 @@ async function real(user: FakeUser, { empty = false, other = false, flagNote = f
     if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
     if (path.startsWith('/data/plugin?')) return B.pluginManifests.map((manifest) => ({ id: manifest.id, version: manifest.version, enabled: true, manifest }))
     if (path.startsWith('/data/document_events?')) return empty ? [] : [{ document_id: DOC, kind: 'cap', at: ago(8) }, ...(path.includes('document_id=in.') ? [{ document_id: DOCS[1]!.id, kind: 'thu-hoi', reason: 'Cấp nhầm: x', at: ago(2) }] : [])]
+    if (path.startsWith('/data/ns_can_bo?select=ma_cb,ho_ten&ma_cb=in.')) return empty ? [] : [{ ma_cb: 'cb.binh', ho_ten: 'Trần Thị Bình' }, { ma_cb: 'nv1', ho_ten: 'Đỗ Minh Hải' }]
     if (path.startsWith('/data/document_list?')) return empty ? [] : DOCS
     if (path.startsWith('/data/documents?')) return empty ? [] : DOCS.map(({ status, ...d }) => ({ ...d, process_instance_id: 'p4' }))
     if (path === '/data/dinh_muc_con_lai') return empty ? [] : [{ don_vi: 'hcth', nam: 2026, han_muc: 50000000, da_duyet: 18500000, con_lai: 31500000 }]
@@ -704,10 +707,21 @@ test('mock /api/apps has the BFF shape and lists the apps of apps.json', async (
   assert.deepEqual(F.apps('ctsv').apps.map((a) => a.id), ['chat', 'mcp', 'tai-khoan'])
 })
 
+test('mock progress has the BFF shape, filters as the route does and refuses unwatched processes', async () => {
+  const boards = ['xac-nhan-sinh-vien', 'duyet-to-trinh', 'de-nghi-khac'].map((k) => F.operationsBoard(k)), ask = (q = '') => F.progress(boards, new URLSearchParams(q))
+  sameShape(await realAll('ctsv', ['/api/progress']), [ask()])
+  const all = ask()
+  assert.equal(all.rows.length, all.counts.open)
+  assert.equal(ask('loc=qua-han').total, all.counts.overdue)
+  assert.ok(ask('loc=nguoi-gui').rows.every((r) => r.waitsFor === 'sender'))
+  assert.ok(ask('quyTrinh=duyet-to-trinh&buoc=tpReview').rows.every((r) => r.step === ask('quyTrinh=duyet-to-trinh&buoc=tpReview').step))
+  assert.throws(() => ask('quyTrinh=duyet-de-cuong'), { message: F.NOT_WATCHING })
+})
+
 test('mock operations list and board have the BFF shape and refuse unwatched processes', async () => {
   const [listReal, boardReal] = await realAll('ctsv', ['/api/operations', '/api/operations/xac-nhan-sinh-vien'])
   sameShape([listReal], [F.operations('ctsv'), F.operations('lead')])
-  sameShape([boardReal], ['xac-nhan-sinh-vien', 'duyet-to-trinh', 'duyet-de-cuong'].map((k) => F.operationsBoard(k)))
+  sameShape([boardReal, ...await realAll('lead', ['/api/operations/duyet-to-trinh'])], ['xac-nhan-sinh-vien', 'duyet-to-trinh', 'duyet-de-cuong'].map((k) => F.operationsBoard(k)))
   assert.deepEqual(F.operations('sv'), [])
   assert.ok(F.operations('lead').length >= 2)
   assert.equal(F.operations('ctsv').length, 1)

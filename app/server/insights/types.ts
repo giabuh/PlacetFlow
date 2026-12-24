@@ -27,6 +27,7 @@ export type BoardCase = {
   id: string
   title: string | null
   initiator: string | null
+  initiatorName?: string | null // null when the directory does not know them
   aiVerdict: string | null
   aiBy?: VerdictBy // with aiVerdict: who found it
   startTime: string | null

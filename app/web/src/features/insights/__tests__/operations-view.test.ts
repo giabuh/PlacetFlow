@@ -1,29 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { waitText, overdueDays, overdueText, pickProcessKey } from '../operations-view.ts'
+import { hrefOf, progressPath, readView, standing, viewQuery } from '../operations-view.ts'
 
-test('waitText formats hours under 48 as hours, 48+ as days, and null as empty', () => {
-  assert.equal(waitText(null), '')
-  assert.equal(waitText(undefined), '')
-  assert.equal(waitText(0), 'chờ 0 giờ')
-  assert.equal(waitText(6), 'chờ 6 giờ')
-  assert.equal(waitText(47), 'chờ 47 giờ')
-  assert.equal(waitText(48), 'chờ 2 ngày')
-  assert.equal(waitText(72), 'chờ 3 ngày')
-  assert.equal(waitText(80), 'chờ 3 ngày')
+test('the address holds the filters, and what it cannot mean is left out', () => {
+  assert.deepEqual(readView({ 'quy-trinh': 'a', buoc: 'b', loc: 'qua-han', trang: '3' }), { process: 'a', step: 'b', only: 'qua-han', page: 3 })
+  assert.deepEqual(readView({ loc: 'x', trang: '-2' }), { process: '', step: '', only: '', page: 1 })
+  assert.deepEqual(viewQuery(readView({ 'quy-trinh': 'a', trang: '1' })), { 'quy-trinh': 'a' })
+  assert.equal(progressPath(readView({})), '/progress')
+  assert.equal(progressPath(readView({ 'quy-trinh': 'a b', buoc: 's', loc: 'nguoi-gui', trang: '2' })), '/progress?quyTrinh=a+b&buoc=s&loc=nguoi-gui&trang=2')
 })
 
-test('overdueDays and overdueText derive the day threshold from overdueHours', () => {
-  assert.equal(overdueDays(72), 3)
-  assert.equal(overdueDays(), 3)
-  assert.equal(overdueText(72), 'Quá 3 ngày')
+test('a row opens the step when it waits for the reader, else the case they may read, and knows the way back', () => {
+  assert.equal(hrefOf({ taskId: 't1', href: '#/ung-dung/a/ho-so/1' }), '#/viec/t1?tu=operations')
+  assert.equal(hrefOf({ taskId: null, href: '#/ung-dung/a/ho-so/1' }), '#/ung-dung/a/ho-so/1?ve=operations')
+  assert.equal(hrefOf({ taskId: null, href: '#/de-nghi/1' }), '#/de-nghi/1?tu=operations')
+  assert.equal(hrefOf({ taskId: null, href: null }), undefined)
 })
 
-test('pickProcessKey selects a matching query key or falls back to the first process', () => {
-  const list = [{ key: 'xac-nhan-sinh-vien', name: 'A' }, { key: 'duyet-to-trinh', name: 'B' }]
-  assert.equal(pickProcessKey(list, 'duyet-to-trinh'), 'duyet-to-trinh')
-  assert.equal(pickProcessKey(list, 'khong-co'), 'xac-nhan-sinh-vien')
-  assert.equal(pickProcessKey(list, ''), 'xac-nhan-sinh-vien')
-  assert.equal(pickProcessKey([], 'duyet-to-trinh'), '')
+test('where a case stands: with a group by its name, with its sender, with nobody', () => {
+  const roles = [{ ma: 'tp', ten: 'Trưởng phòng Kho' }]
+  assert.equal(standing({ step: 'Duyệt', waitsFor: 'group', holders: ['tp'] }, roles), 'Đang ở bước “Duyệt” · Trưởng phòng Kho đang giữ')
+  assert.equal(standing({ step: 'Duyệt', waitsFor: 'group', holders: [] }, roles), 'Đang ở bước “Duyệt”')
+  assert.equal(standing({ step: 'Duyệt', waitsFor: 'group', holders: ['tp'] }, null), 'Đang ở bước “Duyệt”', 'no code before the names are there')
+  assert.equal(standing({ step: 'Bổ sung', waitsFor: 'sender', holders: [] }, roles), 'Chờ người gửi làm bước “Bổ sung”')
+  assert.equal(standing({ step: null, waitsFor: 'system', holders: [] }, roles), 'Hệ thống đang tự xử lý')
 })

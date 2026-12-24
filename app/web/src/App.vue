@@ -258,10 +258,13 @@ watch(route, (now, before) => {
 const inboxQuery = ref(route.value.name === 'tasks' ? route.value.query : {})
 // The filter and the page of one's own requests, for the way back from one of them.
 const mineQuery = ref<RouteQuery>({})
+// The filters of "Theo dõi tiến độ", for the way back from a case opened there.
+const watchedQuery = ref<RouteQuery>({})
 // Keep free text out of the URL and discard it when leaving the inbox journey.
 const inboxSearch = ref('')
 watch(route, (r) => {
   if (r.name === 'mine') mineQuery.value = r.query
+  if (r.name === 'operations') watchedQuery.value = r.query
   if (r.name === 'tasks') inboxQuery.value = r.query
   else if (r.name !== 'task') inboxSearch.value = ''
 })
@@ -270,7 +273,7 @@ const toInbox = () => {
   // Why a step closed is told on the inbox.
   if (route.value.name === 'task' && !closedStep.value) {
     if (tu === 'home') return navigate(tu)
-    if (tu === 'operations') return navigate(tu, {}, { 'quy-trinh': route.value.query['quy-trinh'] })
+    if (tu === 'operations') return navigate(tu, {}, watchedQuery.value)
   }
   navigate('tasks', {}, inboxQuery.value)
 }
@@ -410,13 +413,13 @@ const links = computed(() => accountLinks(portal.value))
 const back = computed(() => {
   const { name, params: { key }, query: { tu, mot, ve } } = route.value
   const to = (id: 'home' | 'mine' | 'tasks' | 'catalog' | 'hopDen' | 'operations', query: RouteQuery = {}) => ({ label: pages()[id].title, href: routeOf(id, {}, query) })
-  if (name === 'task') return tu === 'home' ? to('home') : tu === 'operations' ? to('operations', { 'quy-trinh': route.value.query['quy-trinh'] ?? '' }) : to('tasks', inboxQuery.value)
+  if (name === 'task') return tu === 'home' ? to('home') : tu === 'operations' ? to('operations', watchedQuery.value) : to('tasks', inboxQuery.value)
   if ((name === 'start' && mot === key) || (name === 'track' && mot)) return { label: T('hopViec'), href: routeOf('tasks', {}, { 'quy-trinh': mot }) }
   if (name === 'start') return to(tu === 'home' ? 'home' : 'catalog')
-  if (name === 'track') return tu === 'tasks' ? to('tasks', inboxQuery.value) : tu === 'home' ? to('home') : to('mine', mineQuery.value)
+  if (name === 'track') return tu === 'tasks' ? to('tasks', inboxQuery.value) : tu === 'home' ? to('home') : tu === 'operations' ? to('operations', watchedQuery.value) : to('mine', mineQuery.value)
   if (name === 'hopDenChiTiet') return to('hopDen')
   // ?ve=: the page outside its application that a case was opened from.
-  if (name === 'appCase') return ve === 'home' ? to('home') : ve === 'mine' ? to('mine', mineQuery.value) : ve === 'tasks' ? to('tasks', inboxQuery.value) : undefined
+  if (name === 'appCase') return ve === 'home' ? to('home') : ve === 'mine' ? to('mine', mineQuery.value) : ve === 'tasks' ? to('tasks', inboxQuery.value) : ve === 'operations' ? to('operations', watchedQuery.value) : undefined
   return undefined
 })
 // shortcut: chỉ tìm trên dữ liệu BFF đã trả cho chính người đang xem (các trang trên thanh bên, quy trình được gửi,
@@ -496,7 +499,7 @@ onBeforeUnmount(() => {
     <Enrollment v-if="reception && route.name === 'tasks' && !route.query.xem" :key="route.name" @available="studioCount = $event" />
     <TaskPage v-if="route.name === 'task'" :id="taskId" v-model:task="task" :title="taskRow?.title" :next="hrefOf(nextTask)" :busy="busy" @back="toInbox" @done="onCompleted" @request="toRequest" />
     <Documents v-if="route.name === 'docs'" :busy="busy" />
-    <Operations :tasks="tasks.value" :apps="apps.value" v-if="route.name === 'operations' && allowed" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
+    <Operations v-if="route.name === 'operations' && allowed" :apps="apps.value" :roles="roleCatalog" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <ListProblem v-if="route.name === 'lienThong' && !lienThong.loaded && lienThong.failed" what="trang này" :failed="lienThong.failed" :busy="busy" />
     <BanDo v-if="route.name === 'lienThong' && lienThong.loaded && allowed" :quan-tri="lienThong.value.quanTri" :ban-do="lienThong.value.banDo !== false" :busy="busy" />
     <Account v-if="route.name === 'account'" />
