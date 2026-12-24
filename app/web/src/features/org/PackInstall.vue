@@ -420,7 +420,7 @@ const downloadedSaid = computed(() => downloadedAt.value && `Đã tải lúc ${d
       <div class="flex flex-col gap-4">
         <UiAlert v-if="failure?.step === 3" tone="error">{{ failure.message }}</UiAlert>
         <p v-if="!config.ai && !cards.length" id="pack-no-ai">Máy chủ này chưa bật AI nên không có {{ t('quyTrinh') }} đề xuất từ tệp. Bấm Tiếp theo để cài tổ chức trước, rồi tạo {{ t('quyTrinh') }} từ mẫu ở mục Quản lý {{ t('quyTrinh') }}.</p>
-        <p v-if="config.ai && !suggestion && !hasFile(files, 'mo-ta.txt')" class="text-small text-amber">Chưa có mo-ta.txt nên AI chỉ dựa vào {{ t('phongBan') }} và chức vụ.</p>
+        <p v-if="config.ai && !suggestion && !hasFile(files, 'mo-ta.txt')" class="text-small text-amber">Chưa có tệp mô tả công việc nên AI chỉ dựa vào {{ t('phongBan') }} và chức vụ.</p>
         <p v-if="suggestion && !suggestion.processes.length" class="text-steel">AI chưa đề xuất {{ t('quyTrinh') }} nào.</p>
         <p v-else-if="suggestion && !cards.length" class="text-steel">Đã xóa hết {{ t('quyTrinh') }} trong danh sách: bước 4 chỉ cài tổ chức.</p>
         <p v-if="removed" class="flex flex-wrap items-center gap-x-2 text-small text-steel" role="status">

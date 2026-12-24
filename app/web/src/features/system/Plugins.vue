@@ -132,6 +132,7 @@ const toggle = (p: Installed) => { toggleError.value = ''; if (p.enabled && p.us
 
 // --- a catalog as one file, for a server without the internet ---
 const connect = ref(false)
+const showConnect = () => { connect.value = true; nextTick(() => document.querySelector<HTMLElement>('#plugin-connect summary')?.focus()) }
 const importError = ref('')
 async function importBundle(e: Event) {
   const box = e.target as HTMLInputElement, file = box.files?.[0]
@@ -193,7 +194,7 @@ watch(linked, (id, before) => { if (id && id !== before && !adding.value) openLi
       </ul>
       <template v-else-if="!catalogFailed">
         <p v-if="!catalogs" role="status" class="px-4.5 py-6 text-steel">Đang tải…</p>
-        <UiEmpty v-else-if="!catalogs.length" icon="puzzle" title="Máy chủ chưa nối với kho tiện ích nào" text="Nối kho để thêm tiện ích bằng một lần bấm."><template #action><UiButton id="catalog-connect" @click="connect = true">Cách nối kho</UiButton></template></UiEmpty>
+        <UiEmpty v-else-if="!catalogs.length" icon="puzzle" title="Máy chủ chưa nối với kho tiện ích nào" text="Nối kho để thêm tiện ích bằng một lần bấm."><template #action><UiButton id="catalog-connect" @click="showConnect">Cách nối kho</UiButton></template></UiEmpty>
         <p v-else class="px-4.5 py-6 text-steel">{{ q.trim() && lists.addable.length ? 'Không có tiện ích nào khớp.' : 'Đã thêm hết các tiện ích trong kho.' }}</p>
       </template>
       <p v-if="catalogs?.some((c) => c.fetchedAt)" class="border-t border-ash px-4.5 py-3 text-small text-steel">Từ {{ catalogs.filter((c) => c.fetchedAt).map((c) => `${c.name || c.url} (tải lúc ${shortDateTime(c.fetchedAt)})`).join(', ') }}</p>
