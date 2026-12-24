@@ -3,6 +3,7 @@
      The words of the machine are under "Chi tiết kỹ thuật". -->
 <script setup lang="ts">
 import { ref } from 'vue'
+import UiAlert from '../../ui/UiAlert.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDisclosure from '../../ui/UiDisclosure.vue'
@@ -12,6 +13,10 @@ import { t } from '../../core/terms.ts'
 defineProps<{ admin?: boolean }>()
 const CLIENT_ID = 'placetflow-mcp'
 const address = `${location.origin}/mcp`
+// Both services call from the internet: a page on this machine or inside the office cannot be reached.
+const site = location.origin
+const { protocol, hostname } = new URL(location.origin)
+const reachable = protocol === 'https:' && /\.[a-z][a-z0-9-]*$/i.test(hostname) && !/\.(local|localhost|internal|lan|home|test)$/i.test(hostname)
 const copied = ref('')
 let timer: ReturnType<typeof setTimeout> | undefined
 const copy = async (text: string) => {
@@ -61,6 +66,8 @@ const forAdmin = [
   <div class="flex max-w-4xl flex-col gap-4">
     <UiPanel title="Các bước kết nối">
       <UiSegment v-model="chosen" label="Trợ lý bạn dùng" :items="[{ id: 'claude', label: 'Claude' }, { id: 'chatgpt', label: 'ChatGPT' }]" />
+      <UiAlert v-if="!reachable" id="not-reachable" tone="wait" class="mt-4">Chưa nối được: {{ site }} chưa mở ra internet, còn Claude và ChatGPT cần một địa chỉ https công khai.
+        {{ admin ? 'Hãy đặt tên miền và https cho máy chủ này trước, rồi làm các bước dưới đây ở địa chỉ mới.' : 'Hãy nhờ quản trị hệ thống. Khi trang có địa chỉ mới, mở lại trang này để làm các bước dưới đây.' }}</UiAlert>
       <ol class="mt-4 flex flex-col gap-4">
         <li v-for="(s, i) in steps[chosen]" :key="chosen + i" class="flex gap-3">
           <span class="grid size-6 shrink-0 place-items-center rounded-pill bg-paper text-small font-semibold text-slate tabular-nums" aria-hidden="true">{{ i + 1 }}</span>
@@ -69,6 +76,7 @@ const forAdmin = [
             <div v-if="s.value" class="mt-2 flex flex-wrap items-center gap-2">
               <code class="min-w-0 rounded-input border border-ash bg-paper px-3 py-2 font-mono text-small text-charcoal wrap-anywhere select-all">{{ s.value }}</code>
               <UiButton size="sm" icon="copy" @click="copy(s.value)">{{ copied === s.value ? 'Đã sao chép' : `Sao chép ${s.what}` }}</UiButton>
+              <span v-if="s.value === address && !reachable" class="text-small text-amber">Địa chỉ này chưa dùng được</span>
               <span role="status" class="sr-only">{{ copied === s.value ? `Đã sao chép ${s.what}` : '' }}</span>
             </div>
           </div>
