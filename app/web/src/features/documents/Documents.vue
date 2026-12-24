@@ -106,6 +106,8 @@ const startReissue = (d: DocItem) => run('Đang mở…', async () => {
 const refreshed = () => read().catch((e: Error) => { failed.value = e.message })
 const nameOf = (d: DocItem) => d.full_name || d.holder_id || t('nguoiNhan')
 const WRONG = LOAI_THU_HOI[1]!
+// Revoked as wrong, and nothing in it may be corrected without a new approval: issuing it again prints the same mistake.
+const sameMistake = computed(() => !!reissuing.value && !reissuing.value.fields.length && reasonParts(reissuing.value.doc.revoke_reason).kind === WRONG)
 
 // As revoke: a refusal (the budget, a field) keeps the dialog open with what was typed.
 async function reissue() {
@@ -190,7 +192,7 @@ watch(inject(RELOAD)!, load)
     </UiAlert>
     <UiAlert v-if="said" tone="good">
       <p id="van-ban-xong" tabindex="-1" class="focus:outline-none">{{ said.text }}</p>
-      <template v-if="said.again" #action><UiButton id="cap-lai-ngay" size="sm" :disabled="!!busy" @click="startReissue(said.again)">Cấp lại bản đúng</UiButton></template>
+      <template v-if="said.again" #action><UiButton id="cap-lai-ngay" size="sm" :disabled="!!busy" @click="startReissue(said.again)">Cấp lại</UiButton></template>
     </UiAlert>
 
     <template v-if="docs.length">
@@ -252,6 +254,7 @@ watch(inject(RELOAD)!, load)
       :confirm-label="`Cấp lại ${t('vanBan')}`" :confirm-disabled="!reissuing?.note.trim()" :busy="!!busy" @close="reissuing = null" @confirm="reissue">
       <template v-if="reissuing">
         <UiAlert v-if="reissuing.error" tone="error">{{ reissuing.error }}</UiAlert>
+        <UiAlert v-if="sameMistake" id="cap-lai-van-sai" tone="wait">Chỗ sai nằm trong phần đã được duyệt nên không sửa được ở đây: bản cấp lại vẫn sai như bản cũ. Để có bản đúng, {{ t('nguoiGui') }} cần gửi {{ t('deNghi') }} mới.</UiAlert>
         <UiField v-for="f in reissuing.fields" :id="`cap-lai-${f.id}`" :key="f.id" :label="f.name" :required="f.required">
           <select v-if="f.type === 'enum'" :id="`cap-lai-${f.id}`" v-model="reissuing.values[f.id]" :class="input">
             <option v-for="o in f.enumValues" :key="o.id" :value="o.id">{{ o.name }}</option>
