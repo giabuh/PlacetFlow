@@ -6,6 +6,7 @@ import { packageFiles } from '../builder/build.ts'
 import { checkFiles, checkGraph, checkGraphShape } from '../canvas/check.ts'
 import { prepareGraph } from '../canvas/model.ts'
 import { groupsNamedBy } from '../canvas/output-values.ts'
+import { perStep } from '../canvas/per-step.ts'
 import { graphToPackage } from '../canvas/write.ts'
 import { HttpError } from '../errors.ts'
 import { checkRecordLink } from '../registers/link.ts'
@@ -90,8 +91,7 @@ function inspect(draft: AppDraft, env: Env): { findings: Finding[]; graph: Canva
   if (!graph.process.name.trim()) add('block', 'process-name', 'Hãy đặt tên ứng dụng.')
   if (!/^[a-z][a-z0-9-]{2,39}$/.test(draft.slug)) add('block', 'slug', 'Kiểm tra mã gói.')
   if (!/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(draft.version)) add('block', 'version', 'Kiểm tra phiên bản gói.')
-  canvas(checkGraph(graph, { ...known, sources, templates, roles, callerGroups: actor, isNewKey: true }).findings)
-  canvas(also?.(graph) ?? [])
+  canvas(perStep(graph, [...checkGraph(graph, { ...known, sources, templates, roles, callerGroups: actor, isNewKey: true }).findings, ...(also?.(graph) ?? [])]))
   const app = resolveApp(flowOf(graph), graph.process.workspace, reachOf(graph))
   findings.push(...app.findings)
   const start = graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? []

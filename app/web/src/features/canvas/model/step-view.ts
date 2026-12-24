@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The words around a step: what is chosen where each way leads, and what a card still asks for.
 import { sentencesOf, type Sentence } from '../../../../../server/canvas/sentences.ts'
-import { t } from '../../../core/terms.ts'
+import { T, t } from '../../../core/terms.ts'
 import { END_TOKEN, PORT_LABEL, titleOf } from './blocks.ts'
 import { labelCtx } from './label-ctx.ts'
 import { stepList, stepNumbers } from './step-list.ts'
@@ -33,9 +33,11 @@ export function wayChoices(graph: CanvasGraph, source: string): { value: string;
   return [...steps, ...ends]
 }
 
-const ASKS: Record<string, (node: CanvasNode) => string> = {
+const ASKS: Record<string, (node: CanvasNode, finding: CanvasFinding) => string> = {
   'approval-group-missing': (n) => (n.kind === 'staff' ? 'Ai làm bước này?' : 'Ai duyệt bước này?'),
-  'group-may-be-empty': () => `Không tìm ra ${t('nguoiDuyet')} thì ai nhận việc?`,
+  // The finding says when that happens (server/canvas/flow.ts).
+  'group-may-be-empty': (_, f) => (f.message.startsWith('Nếu ') ? `${T('nguoiGui')} chưa thuộc ${t('donVi')} nào thì ai nhận việc?` : `Không tìm ra ${t('nguoiDuyet')} thì ai nhận việc?`),
+  'org-role-no-holder': () => 'Chưa có ai trong nhóm này nhận việc. Chọn người khác?',
   'template-missing': () => `Cấp theo mẫu ${t('vanBan')} nào?`,
   'branch-empty': () => 'Chia theo điều kiện nào?',
   'branch-value': () => 'So với giá trị nào?',
@@ -62,7 +64,7 @@ export function questionOf(finding: CanvasFinding, graph: CanvasGraph, sentence:
     return { text: !when || when === 'Xong' ? 'Xong bước này thì chuyển đi đâu?' : `${WHOLE.test(when) ? when : `Khi ${when}`} thì chuyển đi đâu?`, wrong: false }
   }
   const ask = node && ASKS[finding.code]
-  return { text: ask ? ask(node) : finding.message, wrong: finding.code === 'outcome-against' }
+  return { text: ask ? ask(node, finding) : finding.message, wrong: finding.code === 'outcome-against' }
 }
 
 // "Nếu duyệt: sang bước 3". What stands before the colon.

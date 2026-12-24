@@ -137,10 +137,10 @@ test('what is missing is asked on the card; it goes when answered, before the se
 
 test('an approver read from data that may be missing is asked as a question, with the repair under it', async () => {
   const ops: GraphOp[] = [{ op: 'setProps', id: 'approval1', path: 'props.exceptionNote', value: true }]
-  const risk = { severity: 'warning', code: 'group-may-be-empty', node: 'approval1', message: 'Nhóm duyệt của "Duyệt" lấy từ dữ liệu "Nhân sự" có thể trống: không ai nhận được việc', fix: { label: 'Không tìm thấy thì giao cho một nhóm khác', ops } } as unknown as CanvasFinding
+  const risk = { severity: 'warning', code: 'group-may-be-empty', node: 'approval1', message: 'Nhóm duyệt của "Duyệt" lấy từ dữ liệu "Nhân sự" có thể trống: không ai nhận được việc', fix: { label: 'Giao cho một nhóm nhận thay', ops } } as unknown as CanvasFinding
   const { page, at } = await build(withFields(), { findings: [risk] })
   assert.match(page.text, /Không tìm ra người duyệt thì ai nhận việc\?/)
-  await page.press('Không tìm thấy thì giao cho một nhóm khác')
+  await page.press('Giao cho một nhóm nhận thay')
   assert.deepEqual(at.fixed, [ops])
 })
 

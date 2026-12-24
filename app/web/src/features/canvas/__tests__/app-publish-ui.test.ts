@@ -11,7 +11,7 @@ const base = { graph, catalog: { roles: [], sources: [] }, tryAll: async () => (
 
 test('the same remark about several steps is one line with their number', async () => {
   const remark = (node: string, message = 'Nhóm "Kho" chưa có ai giữ: không ai nhận được việc') => ({ level: 'warning', code: 'org-role-no-holder', message, node })
-  const report = { active: null, scope: 'all', blocked: false, findings: [remark('s1'), remark('s2'), remark('s2'), remark('s3', 'Nhóm "Mua" chưa có ai giữ: không ai nhận được việc')] }
+  const report = { active: null, scope: 'all', blocked: false, findings: [{ level: 'warning', code: 'open-start', message: 'Mọi người có tài khoản đều tạo được hồ sơ.' }, remark('s1'), remark('s2'), remark('s2'), remark('s3', 'Nhóm "Mua" chưa có ai giữ: không ai nhận được việc')] }
   const page = await mountSfc('features/canvas/components/AppPublishDialog.vue', { ...base, report })
   assert.equal(page.text.split('Nhóm "Kho"').length, 2)
   assert.match(page.text, /Nhóm "Kho" chưa có ai giữ: không ai nhận được việc \(2 bước\)/)

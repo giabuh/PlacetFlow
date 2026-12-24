@@ -232,7 +232,7 @@ const unnamed = computed((): CanvasFinding[] => (isApp.value && !graph.value.pro
 const findings = computed((): CanvasFinding[] => [...unnamed.value, ...flowFindings.value, ...pageFindings.value])
 const flowErrors = computed(() => [...unnamed.value, ...flowFindings.value].filter((f) => f.severity === 'error'))
 const errors = computed(() => findings.value.filter((f) => f.severity === 'error'))
-const warnings = computed(() => findings.value.filter((f) => f.severity === 'warning').map((f) => f.message))
+const warnings = computed(() => [...new Set(findings.value.filter((f) => f.severity === 'warning').map((f) => f.message))])
 const inspector = ref<{ openSetup: (target?: FocusTarget | null) => void } | null>(null)
 // A double-click or Enter on a block, or a finding: the step is opened at what it asks, in the view that is on the screen.
 async function openSetup(id: string, target?: FocusTarget) {
@@ -335,6 +335,8 @@ watch(showStart, async (on) => {
   if (!on && globalThis.document?.activeElement === document.body) document.getElementById?.('c-name')?.focus()
 })
 const visibleFindings = computed(() => findings.value.filter((f) => !acknowledged.value.has(ackKey(f))))
+// Everybody in the groups of a step is gone or was never there.
+const nobody = computed(() => { const f = visibleFindings.value.find((x) => x.code === 'org-role-no-holder' && x.node); return f ? { step: nameOfBlock(f.node!), finding: f } : null })
 const blockNotes = computed(() => {
   const out: Record<string, number> = {}
   for (const n of goiY.value?.notes ?? []) if (n.node != null) out[n.node] = (out[n.node] ?? 0) + 1
@@ -1288,7 +1290,7 @@ const openNewer = () => run('Đang mở…', async () => {
           @pick="pick" @close="closeList" @fix="fix" @ack="ack" @select-path="selectPath" @recheck="recheckList" />
       </div>
       </div>
-      <StatusBar v-if="!showStart && view !== 'app'" class="shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" :drawing="view === 'flow'" :unchanged="unchanged" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
+      <StatusBar v-if="!showStart && view !== 'app'" class="shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" :drawing="view === 'flow'" :unchanged="unchanged" :nobody="nobody" @pick="pick" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
       </div>
       <ImportDialog v-if="importOpen" :key="importEntry" open :graph="graph" :catalog="catalog" :ask="askPost" :entry-id="importEntry" :answer="importAnswer" @pack="(closeImport(), exporting = true)"
         @open="onImportOpen" @close="closeImport" />

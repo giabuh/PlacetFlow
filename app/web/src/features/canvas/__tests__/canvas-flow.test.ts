@@ -560,6 +560,18 @@ test('warnings with no error show "N lưu ý" beside "Sẵn sàng đưa vào s�
   assert.match(screen.text(), /Cảnh báo B/)
 })
 
+test('a step whose groups are empty is never called ready: it is named and leads to the choice of people', async () => {
+  const empty = { severity: 'warning', code: 'org-role-no-holder', node: 'tbmReview', message: 'Nhóm "Kho" chưa có ai giữ: không ai nhận được việc' }
+  const screen = await open({ routes: { [CHECK]: (b) => ({ ...echo(b), findings: [empty] }) } })
+  await screen.emit('ops', named('Tên mới'))
+  assert.doesNotMatch(screen.text(), /Sẵn sàng đưa vào sử dụng/)
+  assert.match(textOf(screen.named('c-nobody')), /Chưa có ai nhận việc ở bước “Trưởng bộ môn duyệt”/)
+  await screen.click('Các bước')
+  screen.named('c-nobody').props.onClick()
+  await settle()
+  assert.equal(screen.board.props.selection.at(-1), 'tbmReview')
+})
+
 test('opening the dry-run closes the list and hides the palette without storing a choice', async () => {
   const screen = await open({ routes: { [CHECK]: (b) => ({ ...echo(b), findings: [{ severity: 'error', code: 'e', message: 'Lỗi A' }] }) } })
   screen.named('c-todo').props.onClick()

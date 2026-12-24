@@ -5,6 +5,7 @@ import { resolveOperation } from '../plugins/operations.ts'
 import { portsOf, HUMAN, ISSUE, effectiveExceptionNote, hiddenPlan, isReading, sortCanonical } from './model.ts'
 import { labelCtx, tableLabel } from './structure.ts'
 import { hasCatchAll } from './output-values.ts'
+import { HEAD } from './sentences.ts'
 import { bienSinhRa } from '../workflow/cong-khai.ts'
 import { labelsOf, nodeLabel, kindTitle, sourceLabel } from './labels.ts'
 import type {
@@ -49,6 +50,9 @@ const isFound = (c: CanvasCondition, l: string, value: boolean): boolean => c.va
 const columnLookup = (graph: CanvasGraph, v: string, sources: CanvasSources): CanvasLookup | undefined => graph.lookups
   .filter((l) => v.startsWith(`${l.name}_`) && Object.hasOwn(sources[l.view]?.cot ?? {}, v.slice(l.name.length + 1)))
   .sort((a, b) => b.name.length - a.name.length)[0]
+
+// The head of the sender's own unit: no row found means the sender is in no unit.
+const ofUnit = (l: CanvasLookup, v: string): boolean => l.from === 'initiator' && HEAD.test(v.slice(l.name.length + 1))
 
 export function genOf(graph: CanvasGraph, node: CanvasNode, port: string, ctx?: CanvasCheckCtx): Set<string> {
   const gen = new Set<string>()
@@ -343,7 +347,7 @@ export function flowFindings(graph: CanvasGraph, ctx?: CanvasCheckCtx): CanvasFi
     }
     const from = (APPROVALS.has(n.kind) || n.kind === 'staff') && typeof (n as ApprovalNode | ApprovalTaskNode | StaffNode).props.groupFrom === 'string' ? columnLookup(g, (n as ApprovalNode | ApprovalTaskNode | StaffNode).props.groupFrom!, sources) : null
     if (from && !IN.has(G(from.name))) {
-      report('warning', 'group-may-be-empty', n, `Khi không tìm thấy dữ liệu "${sourceLabel(lc, from.view)}", bước "${nameOf(n)}" không có ai nhận việc và ${lc.words.t('hoSo')} dừng lại: hãy chọn một nhóm nhận thay`,
+      report('warning', 'group-may-be-empty', n, `${ofUnit(from, (n as ApprovalNode).props.groupFrom!) ? `Nếu ${lc.words.t('nguoiGui')} chưa thuộc ${lc.words.t('donVi')} nào` : `Khi không tìm thấy dữ liệu "${sourceLabel(lc, from.view)}"`}, bước "${nameOf(n)}" không có ai nhận việc và ${lc.words.t('hoSo')} dừng lại: hãy chọn một nhóm nhận thay`,
         { var: `${from.name}_found` })
     }
   }
