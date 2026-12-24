@@ -16,6 +16,7 @@ import { inUse, studioMock, receptionMock } from './studio.mock.ts'
 import { registerMock } from './registers.mock.ts'
 import { ACCOUNTS, GROUPS, needReason, withdrawnTooLate, workspacesMock } from './workspaces.mock.ts'
 import { figuresMock } from './figures.mock.ts'
+import { purchaseMock } from './purchase.mock.ts'
 import { noteAction } from '../src/core/account-action.ts'
 import type { HandledRequestItem } from '../../server/requests/types.ts'
 import { apiError, noAnswer } from '../src/core/api-error.ts'
@@ -64,6 +65,7 @@ let dangGoi: Partial<DangGoi> = {}
 let daGoi = 0
 const workspaces = workspacesMock(params, user)
 const figures = figuresMock(workspaces)
+const purchases = purchaseMock(params, user)
 const list = <T>(rows: T[]): T[] => (empty ? [] : rows)
 
 export const mockApi = true
@@ -201,6 +203,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (params.get('fail') === path.split('?')[0]) throw new Error('Lỗi thử nghiệm')
   const [route, query = ''] = path.split('?')
   const get = method === 'GET'
+  if (purchases.owns(route, body, query)) return purchases.respond(route, body, query)
   if (workspaces.owns(route, body)) return workspaces.respond(route, get, body, query)
   if (route === '/registers' || route.startsWith('/registers/')) return registerMock(route, get, body, user.preferred_username, user.realm_access.roles, query)
   if (route === '/studio' || route.startsWith('/studio/')) return receptionMock(route, get, body, user.realm_access.roles, params.has('intake'))
@@ -212,7 +215,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   }
   // As the BFF: only the processes one of the user's roles may start (a process with no starter group is open to all).
   if (get && route === '/processes') {
-    const rows = list([...F.startable(who).filter((p) => !B.stoppedKeys.has(p.key)), ...workspaces.processes(), ...(dv ? [F.dichVuRow] : [])])
+    const rows = list([...F.startable(who).filter((p) => !B.stoppedKeys.has(p.key)), ...workspaces.processes(), ...purchases.processes(), ...(dv ? [F.dichVuRow] : [])])
     return state.staleForm ? rows.map((p) => ({ ...p, id: `${p.id}-moi`, fields: p.fields.slice(0, -1) })) : rows
   }
   if (get && route === '/roles') return [...state.roleAdmin.rows.map(({ ma, ten, phong_ban }) => ({ ma, ten, phong_ban })), ...(['nv', 'ql'].includes(who) ? GROUPS : [])]
@@ -266,7 +269,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     if (current?.guidance.label === 'Đã rút lại') {
       const { sent, resend } = sentNow.get(id)!
       return { processInstanceId: id, process: current.process, processKey: current.process_key, title: current.title, status: current.status, done: true, running: false, taskId: null, documentId: null, paper: null, waitingSince: null, overdue: false, progress: null,
-        steps: [], events: [{ at: current.created_at, text: 'Gửi đề nghị' }, receipt], seals: [], sent, resend, guidance: current.guidance, canWithdraw: false }
+        steps: [], events: [{ at: current.created_at, text: 'Gửi đề nghị' }, receipt], seals: [], sent, resend, guidance: current.guidance, passedOver: null, canWithdraw: false }
     }
     if (current && receipt && current.owner === user.preferred_username) {
       // ?tiep=1: the system is done with it by the second look, and the first reviewer has it.
@@ -274,14 +277,14 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
         const step = F.processes.find((p) => p.key === current.process_key)!.steps[0]!
         Object.assign(current, { status: step.name, running: false, guidance: requestGuidance({}, { initiator: current.owner }, { name: step.name }) })
         return { processInstanceId: id, process: current.process, processKey: current.process_key, title: current.title, status: step.name, done: false, running: false, taskId: null, documentId: null, waitingSince: receipt.at, overdue: false, progress: null,
-          steps: F.processes.find((p) => p.key === current.process_key)!.steps.map((s, i) => i ? s : { ...s, state: 'current' as const }), events: [receipt], seals: [], sent: sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, canWithdraw: true }
+          steps: F.processes.find((p) => p.key === current.process_key)!.steps.map((s, i) => i ? s : { ...s, state: 'current' as const }), events: [receipt], seals: [], sent: sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, passedOver: null, canWithdraw: true }
       }
       looked.add(id)
       return {
         processInstanceId: id, process: current.process, processKey: current.process_key, title: current.title, status: current.status, done: false,
         running: true, taskId: null, documentId: null, paper: null, waitingSince: null, overdue: false, progress: null,
         steps: timeline?.steps.filter(step => step.state === 'done') ?? F.processes.find((p) => p.key === current.process_key)?.steps ?? [],
-        events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [], sent: timeline?.sent ?? sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, canWithdraw: !timeline,
+        events: [...(timeline?.events ?? []), receipt], seals: timeline?.seals ?? [], sent: timeline?.sent ?? sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, passedOver: null, canWithdraw: !timeline,
       }
     }
     // As the BFF: an unknown id is a 404, someone else's request a 403.
@@ -356,7 +359,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
   }
   if (route === '/quy-che' || route.startsWith('/quy-che/')) return quyCheRoute(route, method, body as Record<string, unknown>, query)
-  if (get && route === '/requests') return [...list(workspaces.requests()), ...state.requests]
+  if (get && route === '/requests') return [...purchases.requests(), ...list(workspaces.requests()), ...state.requests]
   if (get && route === '/hang-cho') return F.hangCho(dv, dangGoi, daGoi)
   if (dv && route === '/hang-cho/goi') { dv = 'goi'; dangGoi = {}; const { dangGoi: task } = F.hangCho(dv, {}, daGoi); if (!task) dv = 'cho'; return { task } }
   if (dv && route.startsWith('/hang-cho/')) {
@@ -483,7 +486,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     const row = { ...created, id, owner: user.preferred_username, process_instance_id: 'pi-new-' + id }
     state.requests.unshift({
       ...row, title: String(row.title), process: F.processes.find(p => p.key === row.process_key)?.name ?? row.process_key,
-      status: 'Hồ sơ đang được xử lý', running: true, done: false, escalation: null, revisions: [],
+      amount: null, status: 'Hồ sơ đang được xử lý', running: true, done: false, escalation: null, revisions: [],
       taskId: null, guidance: requestGuidance({}, { initiator: row.owner }, null),
     })
     receiptEvents.set(row.process_instance_id, { at: row.created_at, text: 'Gửi đề nghị' })

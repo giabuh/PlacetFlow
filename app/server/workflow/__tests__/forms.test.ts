@@ -21,6 +21,12 @@ test('what the sender left empty is named; what the process speaks of is marked 
   assert.deepEqual(marked({ note: 'x', attachment: 'f/a.pdf', anh: '["a"]' }), ['title!'], 'an earlier version did not require it')
 })
 
+test('a supplier from the list, or the name of one who is not in it: either answers the question', () => {
+  const start = [{ id: 'mst', name: 'Nhà cung cấp', type: 'string', writable: true }, { id: 'ten', name: 'Tên nhà cung cấp', type: 'string', writable: true }]
+  const left = (values: Record<string, unknown>) => leftEmpty(start, values, { hints: new Map(), money: true, meanings: { mst: 'vendor', ten: 'vendorName' } }).map((f) => f.id)
+  assert.deepEqual([left({ mst: '9900100003' }), left({ ten: 'Cửa hàng Minh' }), left({})], [[], [], ['mst', 'ten']])
+})
+
 test('types values from the form definition and drops read-only fields', () => {
   const vars = toVariables(props, { title: ' Laptop ', quantity: '2', decision: 'duyet', aiReview: 'hack' })
   assert.deepEqual(vars, [

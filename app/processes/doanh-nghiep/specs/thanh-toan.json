@@ -92,7 +92,7 @@
     },
     {
       "id": "mstNcc",
-      "name": "Mã số thuế bên nhận",
+      "name": "Bên nhận tiền (mã số thuế)",
       "required": true,
       "type": "string"
     },
@@ -122,6 +122,12 @@
       "from": "cb_don_vi",
       "name": "dm",
       "view": "dinh_muc_con_lai"
+    },
+    {
+      "column": "mst",
+      "from": "mstNcc",
+      "name": "ncc",
+      "view": "mh_ncc_mst"
     }
   ],
   "managers": [
@@ -203,6 +209,16 @@
           "op": "==",
           "value": false,
           "var": "dm_found"
+        }
+      ]
+    },
+    {
+      "reason": "Bên nhận tiền chưa có trong danh sách nhà cung cấp của Phòng Mua hàng: cần đối chiếu số tài khoản trước khi trả",
+      "when": [
+        {
+          "op": "==",
+          "value": false,
+          "var": "ncc_found"
         }
       ]
     }

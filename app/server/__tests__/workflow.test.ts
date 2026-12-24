@@ -663,7 +663,7 @@ test('catalog entries describe the process, who may send it, its steps and its d
   assert.equal(p.department, 'Phòng Công tác sinh viên')
   assert.equal('managers' in p, false)
   assert.deepEqual(p.starters, ['sinh-vien'])
-  assert.deepEqual(p.steps, [{ id: 'ctsvReview', name: 'Phòng CTSV duyệt', state: 'next' }, { id: 'issue', name: 'Cấp giấy', state: 'next' }])
+  assert.deepEqual(p.steps, [{ id: 'ctsvReview', name: 'Phòng CTSV duyệt', state: 'next', who: 'Phòng Công tác sinh viên', review: true }, { id: 'issue', name: 'Cấp giấy', state: 'next' }])
   assert.equal(p.document, 'Giấy xác nhận sinh viên')
   assert.equal(p.fields.length, 3)
 })
@@ -1785,7 +1785,7 @@ test('the catalog derives a new process from its BPMN alone: description, office
     id: 'muon-phong-hoc:1:9', key: 'muon-phong-hoc', name: 'Mượn phòng học', fields: form,
     description: 'Mượn phòng học cho sinh hoạt lớp hoặc hội thảo; quá 50 người thì Ban Giám đốc duyệt thêm.',
     department: 'Phòng Quản trị - Vật tư', starters: ['sinh-vien', 'giang-vien'],
-    steps: [{ id: 'qtvtReview', name: 'Phòng Quản trị - Vật tư duyệt', state: 'next' }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe' },
+    steps: [{ id: 'qtvtReview', name: 'Phòng Quản trị - Vật tư duyệt', state: 'next', review: true }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe', review: true },
       { id: 'issue', name: 'Cấp phiếu mượn phòng', state: 'next' }],
     document: 'Phiếu xác nhận kết quả xử lý', congKhai: null,
   })
@@ -2259,4 +2259,29 @@ test('a previously opened staff task rechecks membership on read and write after
   assert.doesNotMatch(read.body, /Private enrollment/)
   assert.equal((await call('/api/tasks/t1', { values: { soLieu: 2 } })).statusCode, 403)
   assert.ok(!state.writes.some((w) => w.path === '/workflow/runtime/tasks/t1'))
+})
+
+test('the sender reads why a step was passed over, and what the request asks for', async (t) => {
+  const vars = { initiator: 'sv1', title: 'Máy tính', soTien: 96_000_000, ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi', capDuyet: 'ban-giam-doc', lyDoChuyenCap: 'Vượt ngưỡng Trưởng phòng được duyệt' }
+  const { state, call } = await fixture(t, { bpmnXml: readFileSync(new URL('../../processes/doanh-nghiep/mua-sam.bpmn20.xml', import.meta.url), 'utf8'), vars,
+    task: { id: 't1', taskDefinitionKey: 'bgdReview', processInstanceId: 'p1', assignee: null, name: 'Ban Giám đốc duyệt' },
+    requests: [{ id: 1, process_instance_id: 'p1', process_key: 'mua-sam', title: 'Máy tính' }],
+    histories: { p1: { processDefinitionId: 'mua-sam:1:1', processDefinitionName: 'Đề nghị mua sắm' } },
+    history: [{ id: 'p1', processDefinitionId: 'mua-sam:1:1', variables: Object.entries(vars).map(([name, value]) => ({ name, value })) }] })
+  const read = async () => (await call('/api/requests/p1/timeline', undefined, 'GET')).json()
+  assert.deepEqual((await read()).passedOver, { steps: ['Trưởng phòng duyệt'], reason: 'Vượt ngưỡng Trưởng phòng được duyệt' })
+  assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].amount, 96_000_000)
+  state.vars = { ...vars, lyDoChuyenCap: '' }
+  assert.equal((await read()).passedOver, null)
+})
+
+test('the sender who corrects a returned request finds the supplier by name there too; whoever reviews gets no such field', async (t) => {
+  const form = [{ id: 'mstNcc', name: 'Nhà cung cấp', writable: true, type: 'string' }, { id: 'tenNcc', name: 'Tên nhà cung cấp', writable: true, type: 'string' }]
+  const { call } = await fixture(t, { bpmnXml: readFileSync(new URL('../../processes/doanh-nghiep/mua-sam.bpmn20.xml', import.meta.url), 'utf8'), vars: { initiator: 'sv1', title: 'Máy tính' },
+    task: { id: 't1', taskDefinitionKey: 'supplement', processInstanceId: 'p1', assignee: 'sv1', name: 'Bổ sung đề nghị' },
+    route: (path) => path.startsWith('/workflow/form/form-data?') ? { formProperties: form }
+      : path.startsWith('/data/ekg_nguon?') ? [{ view: 'mh_ncc', khai_niem: { mst: 'Vendor.taxCode', ten: 'Vendor.name' }, phong_ban: 'Phòng Mua hàng', ca_nhan: false }] : undefined })
+  const res = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().form.map((f: { id: string; supplier?: unknown }) => [f.id, f.supplier]), [['mstNcc', { department: 'Phòng Mua hàng', nameField: 'tenNcc' }], ['tenNcc', undefined]])
 })

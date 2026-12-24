@@ -74,3 +74,14 @@ test('older ones come on request', async () => {
   assert.equal(more, 1)
   assert.equal((await mount()).page.el('mine-more'), null)
 })
+
+test('the approved, the refused and the rest each have their filter, an old address still works, and a line says the amount', async () => {
+  const base = requests()[0]!
+  const row = (id: string, status: string, over = {}) => ({ ...base, process_instance_id: id, title: 'Mua ' + id, process: 'Đề nghị mua sắm', status, done: true, running: false, amount: null, comment: null, guidance: { summary: '', nextAction: 'done', label: '' }, ...over })
+  const list = [row('a', 'Đã duyệt', { amount: 96_000_000 }), row('b', 'Hoàn thành'), row('c', 'Từ chối'), row('d', 'Đã rút lại'), row('e', 'Trưởng phòng duyệt', { done: false })]
+  const shown = async (loc?: string) => { const { page } = await mount({ requests: list }, loc ? { loc } : {}); return { text: page.text, ids: ['a', 'b', 'c', 'd', 'e'].filter((id) => page.el('case-' + id)).join('') } }
+  assert.match((await shown()).text, /96\.000\.000 đ/)
+  assert.deepEqual([(await shown('da-duyet')).ids, (await shown('tu-choi')).ids, (await shown('khac')).ids, (await shown('dang-xu-ly')).ids, (await shown('da-xong')).ids], ['ab', 'c', 'd', 'e', 'abcd'])
+  assert.doesNotMatch((await mount({ requests: list.slice(0, 3) })).page.text, /Khác/)
+  assert.match((await mount({ requests: [list[4]!] }, { loc: 'da-duyet' })).page.text, /Không có đề nghị nào được duyệt/)
+})

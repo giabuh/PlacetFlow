@@ -994,7 +994,8 @@
                           "category",
                           "vendor",
                           "deadline",
-                          "wording"
+                          "wording",
+                          "vendorName"
                         ]
                       },
                       "personal": {
