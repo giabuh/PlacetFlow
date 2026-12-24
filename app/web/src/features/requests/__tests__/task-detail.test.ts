@@ -9,6 +9,7 @@ import { stepSamples } from '../../../../dev/steps.mock.ts'
 import { forgetForms } from '../keep-forms.ts'
 import { answersOf, closedStep, keepAnswers } from '../step-answers.ts'
 import { done } from '../done.ts'
+import { assistantHere } from '../../tro-ly/ask.ts'
 import { apiError, noAnswer } from '../../../core/api-error.ts'
 import { savePending } from '../step-up.ts'
 
@@ -214,7 +215,13 @@ test('the review page leads with what to look at, and marks the places the assis
   assert.ok(html.indexOf('Cần xem trước khi quyết định') < html.indexOf('id="case-details"'))
   for (const id of ['case-details', 'goi-y-tro-ly', 'chuoi-budget.usage', 'kiem-tra-luat', 'mo-yeu-to-khac']) assert.match(html, new RegExp(`id="${id}"`), id)
   assert.match(html, /Không đạt quy tắc của quy trình/)
-  assert.match(html, /Hỏi thêm về hồ sơ này/)
+})
+
+test('"Hỏi thêm" is offered only where there is an assistant to open', async () => {
+  const html = () => renderSfc('features/requests/TaskDetail.vue', { task: taskDetail('task-tp1'), impact: impact('task-tp1'), busy: '', callApi: async () => ({}) })
+  assert.doesNotMatch(await html(), /Hỏi thêm/)
+  assistantHere.value = true
+  try { assert.match(await html(), /Hỏi thêm về hồ sơ này/) } finally { assistantHere.value = false }
 })
 
 test('text that an AI outside wrote says that the case left the server', async () => {

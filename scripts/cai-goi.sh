@@ -87,7 +87,10 @@ while IFS=, read -r ma ho_ten don_vi chuc_vu vai_tro; do
   body=$(jq -nc --arg u "$ma" --arg f "${ho_ten##* }" --arg l "${ho_ten% *}" --arg d "$don_vi" --arg t "$chuc_vu" --arg r "$vai_tro" \
     '{username:$u, firstName:$f, lastName:$l, email:($u + "@example.com"), roles:($r | split(" ") | map(select(. != ""))), unit:$d, title:$t}')
   c=$(status POST /users "$body")
-  [ "$c" = 409 ] && c=$(status PUT "/users/$(uid_of "$ma")" "$(jq -c 'del(.username)' <<<"$body")")
+  if [ "$c" = 409 ]; then # already here: keeps the address the person has
+    mail=$(api GET "/users?q=$ma" | jq -r --arg u "$ma" '[.rows[] | select(.username == $u)][0].email // empty')
+    c=$(status PUT "/users/$(uid_of "$ma")" "$(jq -c --arg m "$mail" 'del(.username) | if $m != "" then .email = $m else . end' <<<"$body")")
+  fi
   ok "$c" "lưu người dùng $ma"
 done < <(rows "$pack/nhan-vien.csv")
 echo "Người dùng: $(rows "$pack/nhan-vien.csv" | wc -l | tr -d ' ')"

@@ -175,7 +175,7 @@ function readPeople(text: string, unitCodes: Set<string>, roles: Set<string>, pr
     const hoTen = r.ho_ten.replace(/\s+/g, ' ')
     const cut = hoTen.lastIndexOf(' ')
     return { line: r.line, ma: r.ma, hoTen, firstName: hoTen.slice(cut + 1), lastName: hoTen.slice(0, Math.max(cut, 0)),
-      donVi: r.don_vi, chucVu: r.chuc_vu, email: r.email || `${r.ma}@example.com`,
+      donVi: r.don_vi, chucVu: r.chuc_vu, email: r.email || `${r.ma}@example.com`, noEmail: !r.email,
       roles: [...new Set([BASE_ROLE, ...(r.vai_tro ?? '').split(/\s+/).filter(Boolean)])] }
   })
   if (people.length > MAX_PEOPLE) problems.push(`nhan-vien.csv: tối đa ${MAX_PEOPLE} người một lần`)
@@ -225,6 +225,8 @@ export function parsePack(files: PackFile[], { roles, unitsNow = [] }: { roles: 
   const packRoles = readRoles(byName, problems)
   const people = byName.has('nhan-vien.csv') ? readPeople(byName.get('nhan-vien.csv')!, unitCodes, new Set([...roles, ...packRoles.map((r) => r.ma)]), problems) : []
   for (const r of packRoles) if (!people.some((p) => p.roles.includes(r.ma))) warnings.push(`Vai trò ${r.ten}: chưa có ai giữ, việc gửi tới nhóm này sẽ không ai nhận`)
+  const noEmail = people.filter((p) => p.noEmail).map((p) => p.ma)
+  if (noEmail.length) warnings.push(`${noEmail.length} người chưa có email trong tệp (${noEmail.slice(0, 5).join(', ')}${noEmail.length > 5 ? '…' : ''}): người mới dùng tạm địa chỉ @example.com nên không nhận được thư, người đã có giữ địa chỉ cũ`)
   const budgets = byName.has('dinh-muc.csv') ? readBudgets(byName.get('dinh-muc.csv')!, unitCodes, problems) : []
   const sources = readSources(byName, unitCodes, problems)
   const plugins = readPlugins(byName, problems)

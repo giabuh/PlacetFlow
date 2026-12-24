@@ -5,6 +5,7 @@
 // "undefined"/"NaN" on screen, the page title, redirects of foreign and unknown addresses, and the role-specific
 // content the BFF builds from live data. Run it after scripts/e2e.sh so there are requests, tasks and documents.
 // Needs Playwright (npm i -g playwright) and the stack on localhost. Usage: node scripts/e2e-ui.mts [screenshot dir]
+// ONLY=canvas (the school's stack): one process from a package, put into use, sent and approved. An account name: just that account.
 // ONLY=impact (an enterprise stack, DEMO_ORG=doanh-nghiep): just the reviewer's impact panel.
 // ONLY=hoi-dap (same stack): the Hỏi đáp page of the head of Marketing.
 // ONLY=nguon-goc (same stack): the director's overview, the "Nguồn" dialog of the first card.
@@ -74,7 +75,7 @@ type PlaywrightModule = { chromium: { launch: () => Promise<PwBrowser> } }
 type AxeImpact = 'critical' | 'serious' | 'moderate' | 'minor'
 type AxeViolation = { id: string; impact?: AxeImpact | null; nodes: { target: string[] }[] }
 type AxeBuilderCtor = new (opts: { page: PwPage }) => { withTags: (tags: string[]) => { analyze: () => Promise<{ violations: AxeViolation[] }> } }
-type Account = { user: string; label: string; processes?: boolean; admin?: boolean; insights?: boolean; system?: boolean; overview?: string }
+type Account = { user: string; label: string; processes?: boolean; admin?: boolean; insights?: boolean; system?: boolean; overview?: string; papers?: boolean }
 
 const globalRequire = createRequire(`${execSync('npm root -g').toString().trim()}/`)
 const { chromium } = globalRequire('playwright') as PlaywrightModule
@@ -122,17 +123,21 @@ async function checkAxe(page: PwPage, name: string): Promise<void> {
 
 // What each demo account must and must not see, from the realm, the BPMNs and the data scripts/e2e.sh leaves.
 const ONLY = process.env.USERS_FLOW ? ['users'] : process.env.ONLY?.split(',') // ONLY=users (or USERS_FLOW=1), ONLY=org: just that flow, for a clean deployment
+// overview: what the page says to this account; without it the page is not theirs. papers: the list of what their unit issued.
 const ACCOUNTS: Account[] = [
-  { user: '2280600001', label: 'sinh viên', processes: true, admin: false, insights: false, overview: 'Đề nghị đang xử lý' },
-  { user: 'canbo.ctsv', label: 'cán bộ CTSV', processes: false, admin: false, insights: true, overview: 'Đang chờ tôi' },
-  { user: 'tp.qtvt', label: 'trưởng phòng QTVT', processes: true, admin: false, insights: false, overview: 'Đang chờ tôi' },
-  { user: 'bgd.hieutruong', label: 'Ban Giám đốc', processes: false, admin: false, insights: true, overview: 'Ngân sách năm theo đơn vị' },
-  { user: 'qt.quytrinh', label: 'quản trị CTSV', processes: false, admin: true, insights: true, overview: 'Hồ sơ đang xử lý' },
-  { user: 'qt.daotao', label: 'quản trị Đào tạo', processes: false, admin: true, insights: true, overview: 'Hồ sơ đang xử lý' },
-  { user: 'gv.an', label: 'giảng viên', processes: true, admin: false, insights: false, overview: 'Đề nghị đang xử lý' },
+  { user: '2280600001', label: 'sinh viên', processes: true, admin: false, insights: false },
+  { user: 'canbo.ctsv', label: 'cán bộ CTSV', processes: false, admin: false, insights: true, papers: true, overview: 'việc đang chờ bạn' },
+  { user: 'tp.qtvt', label: 'trưởng phòng QTVT', processes: true, admin: false, insights: false, papers: true, overview: 'việc đang chờ bạn' },
+  { user: 'bgd.hieutruong', label: 'Ban Giám đốc', processes: false, admin: false, insights: true, papers: true, overview: 'Ngân sách' },
+  { user: 'qt.quytrinh', label: 'quản trị CTSV', processes: false, admin: true, insights: true, papers: true, overview: 'việc đang chờ bạn' },
+  { user: 'qt.daotao', label: 'quản trị Đào tạo', processes: false, admin: true, insights: true, papers: true, overview: 'việc đang chờ bạn' },
+  { user: 'gv.an', label: 'giảng viên', processes: true, admin: false, insights: false },
 ]
-const PAGES = [['#/tong-quan', 'Tổng quan'], ['#/quy-trinh', 'Danh mục quy trình'], ['#/de-nghi', 'Đề nghị của tôi'],
-  ['#/viec', 'Hộp việc'], ['#/van-ban', 'Văn bản'], ['#/vuong-mac', 'Bản đồ vận hành'], ['#/quan-ly', 'Quản lý quy trình'], ['#/he-thong', 'Trạng thái hệ thống']]
+const everyone = () => true
+const PAGES: [hash: string, heading: string, allowed: (a: Account) => boolean][] = [['#/tong-quan', 'Tổng quan', (a) => !!a.overview], ['#/quy-trinh', 'Tạo đề nghị', everyone],
+  ['#/de-nghi', 'Đề nghị của tôi', everyone], ['#/viec', 'Việc cần làm', everyone], ['#/van-ban', 'Văn bản đã cấp', (a) => !!a.papers],
+  ['#/van-hanh', 'Theo dõi tiến độ', (a) => !!a.insights], ['#/vuong-mac', 'Theo dõi tiến độ', (a) => !!a.insights],
+  ['#/quan-ly', 'Quản lý quy trình', (a) => !!a.admin], ['#/he-thong', 'Trạng thái hệ thống', (a) => !!a.system]]
 
 async function signIn(page: PwPage, user: string, password = PASSWORD): Promise<void> {
   await page.goto(`${APP}/`)
@@ -209,50 +214,28 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
     }
     check(`${account.user} ${width}: signs in through Keycloak`, true)
     await settle(page)
-    const portal = await look(page, '#/', 'cong-ung-dung', account, width, errors)
-    check(`${account.user} ${width}: first page after sign-in is the app portal`,
-      portal.h1.startsWith('Chào ') && portal.text.includes('Duyệt và cấp văn bản') && portal.text.includes('Tài khoản và mật khẩu'),
-      portal.h1)
-    await page.getByRole('link', { name: /Duyệt và cấp văn bản/ }).click()
-    await page.waitForTimeout(200)
-    await settle(page)
-    check(`${account.user} ${width}: clicking "Duyệt và cấp văn bản" opens #/tong-quan`,
-      (await page.evaluate(() => location.hash)) === '#/tong-quan' &&
-      (await page.locator('h1').innerText()).trim() === 'Tổng quan')
-    const nav = await page.locator('nav').first().innerText().catch(() => '')
+    const home = await look(page, '#/', 'trang-chinh', account, width, errors)
+    check(`${account.user} ${width}: first page after sign-in is Trang chính`, home.h1.startsWith('Chào ') && home.text.includes('Cần bạn làm'), home.h1)
 
-    for (const [hash, heading] of PAGES) {
+    for (const [hash, heading, allowed] of PAGES) {
       const seen = await look(page, hash, hash.slice(2), account, width, errors)
-      const allowed = hash === '#/quan-ly' ? account.admin : hash === '#/vuong-mac' ? account.insights : hash === '#/he-thong' ? !!account.system : true
-      const expected = hash === '#/viec' && account.overview === 'Đề nghị đang xử lý' ? 'Cần bổ sung' : heading
-      if (allowed) check(`${account.user} ${hash} ${width}: opens`, seen.h1 === expected, `h1 "${seen.h1}"`)
-      else check(`${account.user} ${hash} ${width}: foreign page goes to the app portal`, seen.hash === '#/', seen.hash)
-      if (hash === '#/tong-quan') check(`${account.user} ${width}: overview is the ${account.label} view`, seen.text.includes(account.overview!))
+      if (allowed(account)) check(`${account.user} ${hash} ${width}: opens`, seen.h1 === heading, `h1 "${seen.h1}"`)
+      else check(`${account.user} ${hash} ${width}: a foreign page leads home and says so`, seen.hash === '#/' && /không mở được trang đó/.test(seen.text), seen.hash)
+      if (hash === '#/tong-quan' && account.overview) check(`${account.user} ${width}: overview is the ${account.label} view`, seen.text.includes(account.overview))
     }
     const unknown = await look(page, '#/khong-co', 'unknown', account, width, errors)
-    check(`${account.user} ${width}: unknown address becomes #/`, unknown.hash === '#/', unknown.hash)
-    await page.evaluate(() => { location.hash = '#/tong-quan' })
+    check(`${account.user} ${width}: an unknown address becomes #/ and says so`, unknown.hash === '#/' && /Không tìm thấy trang này/.test(unknown.text), unknown.hash)
+    await page.evaluate(() => { location.hash = '#/viec' })
     await settle(page)
-    if (width >= 640) {
-      await page.getByRole('banner').getByRole('button', { name: 'Ứng dụng' }).click()
-      await page.waitForTimeout(200)
-      await settle(page)
-      check(`${account.user} ${width}: topbar Ứng dụng button opens #/`,
-        (await page.evaluate(() => location.hash)) === '#/' &&
-        (await page.locator('h1').innerText()).startsWith('Chào '))
-      await page.evaluate(() => { location.hash = '#/tong-quan' })
-      await settle(page)
-    }
-    if (width === 390) await page.getByRole('button', { name: 'Mở menu' }).click().catch(() => {})
-    const navText = width === 390 ? await page.locator('nav').first().innerText().catch(() => nav) : nav
-    await page.getByRole('link', { name: 'Về cổng ứng dụng' }).click()
+    if (width === 390) { await page.getByRole('button', { name: 'Mở menu' }).click(); await page.waitForTimeout(300) }
+    const menu = page.getByRole('navigation', { name: 'Chức năng' })
+    const navText = await menu.innerText()
+    await menu.getByRole('link', { name: 'Trang chính' }).click()
     await page.waitForTimeout(200)
     await settle(page)
-    check(`${account.user} ${width}: sidebar PlacetFlow brand link returns to the app portal`,
-      (await page.evaluate(() => location.hash)) === '#/' &&
-      (await page.locator('h1').innerText()).startsWith('Chào '))
-    check(`${account.user} ${width}: sidebar lists "Danh mục quy trình" only when the account may start a process`,
-      /Danh mục quy trình/.test(navText) === account.processes)
+    check(`${account.user} ${width}: Trang chính in the menu leads home`,
+      (await page.evaluate(() => location.hash)) === '#/' && (await page.locator('h1').innerText()).startsWith('Chào '))
+    check(`${account.user} ${width}: the menu offers "Tạo đề nghị" only when the account may start a process`, /Tạo đề nghị/.test(navText) === account.processes)
 
     // Detail pages reached the way a person reaches them.
     const start = await firstLink(page, '#/quy-trinh', (m) => m.locator('[id^="create-"]'), '#/quy-trinh/')
@@ -268,14 +251,14 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
       const seen = await look(page, track, 'track', account, width, errors)
       check(`${account.user} ${width}: tracking shows the steps and the history`, /Lịch sử xử lý/.test(seen.text) && /Bước|Đang chờ|Đã xong|duyệt/i.test(seen.text))
     }
-    const task = await firstLink(page, '#/viec', (m) => m.getByRole('button', { name: 'Mở', exact: true }), '#/viec/')
+    const task = await firstLink(page, '#/viec', (m) => m.locator('a[href^="#/viec/"]'), '#/viec/')
     if (task) {
       await page.evaluate(() => { location.hash = '#/' })
       await settle(page)
       const seen = await look(page, task, 'task', account, width, errors)
-      check(`${account.user} ${width}: deep link ${task} opens the task directly`, seen.hash === task, seen.hash)
-      const review = /Quyết định/.test(seen.text) && !/Bổ sung hồ sơ/.test(seen.h1)
-      if (review) check(`${account.user} ${width}: a review shows the rule check`, /Kiểm tra theo quy tắc/.test(seen.text))
+      check(`${account.user} ${width}: deep link ${task} opens the task directly, or one's own request that waits for more`, seen.hash === task || (seen.hash.startsWith('#/de-nghi/') && /cần bạn bổ sung/i.test(seen.text)), seen.hash)
+      const review = await page.getByRole('button', { name: 'Từ chối', exact: true }).count() > 0
+      if (review) check(`${account.user} ${width}: a review shows the rule check`, /quy tắc của quy trình/.test(seen.text))
     }
     if (account.user === 'bgd.hieutruong') {
       const seen = await look(page, '#/tong-quan', 'overview-units', account, width, errors)
@@ -283,10 +266,10 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
     }
     if (account.user === 'qt.daotao') {
       const seen = await look(page, '#/quan-ly', 'admin-list', account, width, errors)
-      check(`qt.daotao ${width}: manages the syllabus process only`, /duyet-de-cuong/.test(seen.text) && !/xac-nhan-sinh-vien/.test(seen.text))
+      check(`qt.daotao ${width}: manages the syllabus process only`, /Duyệt đề cương học phần/.test(seen.text) && !/Giấy xác nhận sinh viên/.test(seen.text))
     }
     if (account.user === '2280600001' || account.user === 'canbo.ctsv') {
-      await page.evaluate(() => { location.hash = '#/tong-quan' })
+      await page.evaluate(() => { location.hash = '#/' })
       await settle(page)
       const searchBtn = page.getByRole('banner').getByRole('button', { name: 'Tìm nhanh' })
       await searchBtn.focus()
@@ -318,17 +301,14 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
       await page.waitForTimeout(200)
       check(`${account.user} ${width}: Esc closes quick search and returns focus`,
         (await page.getByRole('dialog', { name: 'Tìm nhanh' }).count()) === 0 &&
-        await page.evaluate(() => document.activeElement?.textContent?.includes('Tìm nhanh') ?? false))
+        await page.evaluate(() => document.activeElement?.id === 'open-search'))
     }
     if (account.user === '2280600001') {
-      check(`2280600001 ${width}: student sidebar does not list "Bản đồ vận hành"`, !/Bản đồ vận hành/.test(navText))
+      check(`2280600001 ${width}: the student's menu does not list "Theo dõi tiến độ"`, !/Theo dõi tiến độ/.test(navText))
     }
     if (account.user === 'bgd.hieutruong') {
-      const seen = await look(page, '#/van-hanh', 'van-hanh', account, width, errors)
-      const optCount = await page.locator('#operations-process option').count()
-      const colCount = await page.locator('main section[aria-labelledby]').count()
-      check(`bgd.hieutruong ${width}: #/van-hanh opens with process select (${optCount}) and step columns (${colCount})`,
-        seen.h1 === 'Bản đồ vận hành' && optCount >= 1 && colCount >= 1, `h1="${seen.h1}" options=${optCount} cols=${colCount}`)
+      const seen = await look(page, '#/van-hanh', 'van-hanh-cot', account, width, errors)
+      check(`bgd.hieutruong ${width}: Theo dõi tiến độ counts what runs, what is late and what waits for its sender`, /Đang xử lý/.test(seen.text) && /Quá hạn/.test(seen.text) && /Chờ người gửi/.test(seen.text))
     }
     await context.close()
   }
@@ -410,16 +390,19 @@ async function designAndRun(): Promise<void> {
   const mapping = admin.locator('#imp-open')
   if (await mapping.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await mapping.click()
   await settle(admin)
-  // The server check of the last edit is still on its way: Triển khai turns on once it finds nothing left to fix.
+  // The server check of the last edit is still on its way: "Đưa vào sử dụng" turns on once it finds nothing left to fix.
   const deploy = admin.locator('#c-deploy')
   await deploy.waitFor({ state: 'visible' })
-  check('canvas: no error left on the minimal process', await until(async () => (await deploy.isEnabled()) && await admin.getByText('Sẵn sàng triển khai').isVisible()))
+  check('canvas: no error left on the minimal process', await until(async () => (await deploy.isEnabled()) && await admin.getByText('Sẵn sàng đưa vào sử dụng').isVisible()))
   await deploy.click()
-  await admin.getByRole('dialog').getByRole('button', { name: 'Triển khai', exact: true }).click()
-  await admin.waitForFunction(() => location.hash === '#/quan-ly', null, { timeout: 60_000 })
-  await settle(admin)
-  const listed = (await admin.locator('tr, li', { hasText: `Đề nghị kiểm thử ${stamp}` }).first().locator('.font-mono').innerText()).trim()
-  check('canvas: the new process is listed under its key', listed === key, listed)
+  await admin.getByRole('dialog').getByRole('button', { name: 'Đưa vào sử dụng', exact: true }).click()
+  // What the screen offers next is one real request, under the key of the new process.
+  await admin.getByRole('dialog').getByRole('button', { name: 'Gửi thử một đơn' }).click({ timeout: 60_000 })
+  await admin.waitForFunction(() => location.hash.startsWith('#/quy-trinh/'), null, { timeout: 30_000 })
+  const sendAt = await admin.evaluate(() => location.hash)
+  check('canvas: the new process can be sent under its key', sendAt === `#/quy-trinh/${key}`, sendAt)
+  await go(admin, '#/quan-ly')
+  check('canvas: the new process is listed as in use', /Đang dùng/.test(await admin.locator('tr, li', { hasText: `Đề nghị kiểm thử ${stamp}` }).first().innerText()))
   await go(admin, `#/quy-trinh/${key}`)
   await admin.getByLabel('Nội dung cần xử lý').fill(`Kiểm thử ${stamp}`)
   await admin.getByRole('button', { name: 'Gửi đề nghị' }).click()
@@ -427,10 +410,11 @@ async function designAndRun(): Promise<void> {
   const reviewer = await asUser('canbo.ctsv')
   const reached = await until(async () => { await go(reviewer, '#/viec'); await reviewer.getByRole('button', { name: 'Làm mới' }).click(); await settle(reviewer); return (await rowOf(reviewer).count()) > 0 })
   check('canvas: the request reached its reviewer', reached)
-  await rowOf(reviewer).getByRole('button', { name: 'Mở', exact: true }).first().click()
+  await rowOf(reviewer).locator('a[href^="#/viec/"]').first().click()
   await settle(reviewer)
-  await reviewer.getByRole('combobox', { name: /Quyết định/ }).selectOption('duyet')
-  await reviewer.getByRole('button', { name: 'Xác nhận' }).click()
+  await reviewer.getByRole('button', { name: 'Duyệt', exact: true }).click()
+  await reviewer.getByRole('dialog').getByRole('button', { name: 'Duyệt', exact: true }).click()
+  await reviewer.getByText(/Đã duyệt “Kiểm thử/).waitFor({ timeout: 30_000 })
   const issued = await until(async () => { await go(admin, '#/de-nghi'); await admin.getByRole('button', { name: 'Làm mới' }).click(); await settle(admin); return /Đã duyệt/.test(await rowOf(admin).first().innerText().catch(() => '')) })
   check('canvas: the request ends approved, with a paper', issued)
   await dropKiemThu()
@@ -475,7 +459,7 @@ async function usersFlow(): Promise<void> {
     const row = page.locator('tr, li', { hasText: 'e2e.tam' }).first()
     await row.waitFor({ timeout: 15_000 })
     check('users: the new account is listed, ready to sign in', !/Đã khóa|Chưa có mật khẩu/.test(await row.innerText()))
-    await page.locator('[id="person-e2e.tam"]').click()
+    await page.locator('[id="person-e2e.tam"]').filter({ visible: true }).click()
     await page.locator('#person-password').click()
     await page.getByRole('button', { name: 'Tạo mật khẩu tạm' }).click()
     await page.locator('#handover-password').waitFor({ timeout: 15_000 })
@@ -505,7 +489,7 @@ async function usersFlow(): Promise<void> {
     await p2.waitForSelector('h1', { timeout: 30_000 })
     await settle(p2)
     await shot(p2, '5-overview')
-    check('users: e2e.tam lands on the app portal', (await p2.locator('h1').first().innerText()).trim().startsWith('Chào '), await p2.evaluate(() => location.hash))
+    check('users: e2e.tam lands on Trang chính', (await p2.locator('h1').first().innerText()).trim().startsWith('Chào '), await p2.evaluate(() => location.hash))
     await p2.evaluate(() => { location.hash = '#/tong-quan' })
     await settle(p2)
     check('users: e2e.tam (nhan-vien) has no "Người và đơn vị" menu', !/Người và đơn vị/.test(await p2.locator('nav').first().innerText()))
@@ -569,7 +553,7 @@ async function orgFlow(): Promise<void> {
     await go('#/nguoi-dung')
     await page.getByLabel('Tìm người').fill('nv.lan')
     const moveTo = async (unit: string): Promise<void> => {
-      await page.locator('[id="person-nv.lan"]').click()
+      await page.locator('[id="person-nv.lan"]').filter({ visible: true }).click()
       await page.locator('#person-unit').click()
       await page.getByRole('option', { name: unit, exact: true }).click()
     }
@@ -1175,7 +1159,7 @@ async function trinhDienFlow(): Promise<void> {
   }
 }
 
-if (!ONLY) await designAndRun()
+if (!ONLY || ONLY.includes('canvas')) await designAndRun()
 if (ONLY?.includes('users')) await usersFlow()
 if (ONLY?.includes('org')) await orgFlow()
 if (ONLY?.includes('impact')) await impactFlow()

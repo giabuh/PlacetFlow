@@ -13,6 +13,7 @@ import { t, T } from '../../core/terms.ts'
 import { input } from '../../ui/classes.ts'
 import DauAi from '../../ui/DauAi.vue'
 import UiAlert from '../../ui/UiAlert.vue'
+import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import { evidenceLine } from './lessons.ts'
@@ -127,7 +128,10 @@ const label = computed(() => (way.value === 'bieu-mau' ? 'Mở bản nháp để
     <template v-if="lesson">
       <p v-if="reading" role="status" class="text-fog">Đang tìm cách sửa…</p>
       <p v-else-if="lesson.rule" class="wrap-anywhere">Bản {{ lesson.rule.version }} đã có quy tắc này: {{ T('hoSo') }} rơi vào trường hợp đó được báo ngay khi gửi.</p>
-      <p v-else-if="!ways.length && !error" class="wrap-anywhere">Chưa có gợi ý sửa nào cho lý do này. Bạn có thể tự sửa biểu mẫu trong Quản lý {{ t('quyTrinh') }}.</p>
+      <div v-else-if="!ways.length && !error" class="flex flex-col items-start gap-3">
+        <p class="wrap-anywhere">Chưa có gợi ý sửa nào cho lý do này. Bạn có thể tự sửa biểu mẫu trong {{ t('quyTrinh') }}.</p>
+        <UiButton id="sua-ly-do-mo" @click="emit('close'); navigate?.('canvasOpen', { key: quyTrinh })">Mở {{ t('quyTrinh') }}</UiButton>
+      </div>
       <fieldset v-else-if="ways.length" class="flex flex-col gap-3">
         <legend class="mb-2 text-small font-semibold">{{ ways.length > 1 ? 'Chọn một cách' : 'Cách sửa' }}</legend>
         <div v-if="form" class="flex items-start gap-2.5">
@@ -147,7 +151,7 @@ const label = computed(() => (way.value === 'bieu-mau' ? 'Mở bản nháp để
             <p class="mt-0.5 text-small text-steel wrap-anywhere">{{ evidenceLine(lesson.proposal!) }}.</p>
             <div v-if="way === 'quy-tac'" class="mt-3 flex flex-col gap-3">
               <UiField id="quy-tac-chu" :label="`Câu báo cho ${t('nguoiGui')}`" hint="Tối đa 160 ký tự." required><input id="quy-tac-chu" v-model="rule.text" :class="input" maxlength="160" @input="edited" /></UiField>
-              <UiField id="quy-tac-tien" :label="`${names[lesson.proposal!.amount.field] || 'Số tiền'} từ (đồng)`" required><input id="quy-tac-tien" v-model="rule.min" :class="input" inputmode="numeric" @input="edited" /></UiField>
+              <UiField id="quy-tac-tien" :label="`${(names[lesson.proposal!.amount.field] || 'Số tiền').replace(/ \(đồng\)$/, '')} từ (đồng)`" required><input id="quy-tac-tien" v-model="rule.min" :class="input" inputmode="numeric" @input="edited" /></UiField>
               <p class="text-small text-steel">{{ T('quyTrinh') }} có bản mới ngay sau khi bạn bấm. {{ T('hoSo') }} đang xử lý không đổi.</p>
             </div>
           </div>

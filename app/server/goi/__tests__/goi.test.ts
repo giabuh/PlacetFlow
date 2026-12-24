@@ -74,7 +74,7 @@ test('the sample company of the repo reads without a problem and carries no proc
 })
 
 // A fake of the admin routes: what exists answers 409, as the real ones do.
-function fakeRoutes({ users = [], units = [], fail, roleCode }: { users?: Array<{ username: string; id: string; roles: string[] }>; units?: string[]; fail?: string; roleCode?: (ten: string) => string } = {}) {
+function fakeRoutes({ users = [], units = [], fail, roleCode }: { users?: Array<{ username: string; id: string; roles: string[]; email?: string }>; units?: string[]; fail?: string; roleCode?: (ten: string) => string } = {}) {
   const calls: Array<{ method: string; url: string; body: Record<string, unknown> | undefined }> = []
   const call: RouteCall = async (method, url, body) => {
     calls.push({ method, url, body } as { method: string; url: string; body: Record<string, unknown> | undefined })
@@ -104,6 +104,16 @@ test('install follows the order a head needs, makes passwords only for new peopl
   assert.deepEqual(calls.findLast((c) => c.url === '/api/units/kho')!.body!.approvers, ['id-tp.kho'])
   assert.equal(calls.filter((c) => c.url.endsWith('/password')).length, 1)
   assert.equal(budgets!.length, 1)
+})
+
+test('a person without an email in the file keeps the address they have, and the check says who gets a made-up one', async () => {
+  const pack = parse([file('don-vi.csv', UNITS), file('nhan-vien.csv', 'ma,ho_ten,don_vi,chuc_vu,email\ntp.kho,Đỗ Minh Hải,kho,Thủ kho,\ngd.an,Nguyễn Văn An,ban-gd,Giám đốc,an@cty.vn\n')])
+  assert.ok(pack.warnings.some((w) => /^1 người chưa có email trong tệp \(tp\.kho\)/.test(w)), pack.warnings.join('\n'))
+  const { call, calls } = fakeRoutes({ users: [{ username: 'tp.kho', id: 'id-1', roles: [], email: 'hai@cty.vn' }, { username: 'gd.an', id: 'id-2', roles: [], email: 'cu@cty.vn' }] })
+  assert.equal((await installPack(pack, { call, writeBudgets: async () => {}, password: () => 'x' })).ok, true)
+  const saved = (id: string) => calls.find((c) => c.method === 'PUT' && c.url === '/api/users/' + id)!.body!.email
+  assert.deepEqual([saved('id-1'), saved('id-2')], ['hai@cty.vn', 'an@cty.vn'])
+  assert.ok(!parse([file('don-vi.csv', UNITS), file('nhan-vien.csv', 'ma,ho_ten,don_vi,chuc_vu,email\ntp.kho,Đỗ Minh Hải,kho,Thủ kho,h@cty.vn\n')]).warnings.some((w) => /email/.test(w)))
 })
 
 test('a pack whose process takes a service code another process holds is refused, and the registry is reset after a deploy', async () => {

@@ -139,6 +139,14 @@ test('sending is refused only when no way to an approval avoids the sender', asy
   assert.equal(await director.send('giamdoc'), null)
 })
 
+test('whoever adds a second director, as the refusal says, may send at once', async () => {
+  const { state, send, later } = engine({ 'tp-mkt': ['tp.mkt'], 'ban-giam-doc': ['giamdoc'] }, [], XML, 'ban-giam-doc')
+  assert.ok(await send('giamdoc'))
+  state.people['ban-giam-doc'] = ['giamdoc', 'pgd']
+  later(1000)
+  assert.equal(await send('giamdoc'), null)
+})
+
 test('a director whose request another group decides may send it, also when the rules choose that way', async () => {
   // The unit has a head of its own: small purchases end there, large ones come back to the director.
   const { state, send } = engine(HEAD)

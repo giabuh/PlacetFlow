@@ -30,6 +30,7 @@ export type PackPerson = {
   donVi: string
   chucVu: string
   email: string
+  noEmail: boolean // the file has none: `email` is made up from the login, for an account that needs one
   roles: string[]
 }
 

@@ -62,6 +62,13 @@ export function checkShape(scenarios: DemoScenario[]): void {
   })
 }
 
+// What an interrupted installation still lacks. Titles the samples do not have mean that somebody works here: nothing is added then.
+export function remaining(scenarios: DemoScenario[], titles: string[]): DemoScenario[] {
+  if (titles.some((t) => !scenarios.some((s) => s.values.title === t))) return []
+  const rest = scenarios.filter((s) => !titles.includes(s.values.title))
+  return titles.length && rest.every((s) => s.needs) ? [] : rest
+}
+
 export async function seed({ base, password, scenarios, log = console.log, fetch = globalThis.fetch as DemoFetch, pdf, pollMs = 1500, waitMs = 180_000 }: SeedOptions): Promise<{ done: number; skipped: number }> {
   const tokens = new Map<string, { token: string; until: number }>() // user -> { token, until }
   const definitions = new Map<string, Array<{ id: string; key: string }>>() // owner -> processes list
@@ -114,14 +121,17 @@ export async function seed({ base, password, scenarios, log = console.log, fetch
   }
 
   const waitDeadline = Date.now() + waitMs
-  let done = 0, skipped = 0
+  let done = 0, skipped = 0, elsewhere = 0
   for (const [i, s] of scenarios.entries()) {
     const title = s.values.title
     try {
       const list = await processes(s.owner)
       const def = list.find((p) => p.key === s.process)
       if (!def || (s.needs === 'node-red' && !list.some((p) => p.key === 'dang-ky-nha-cung-cap'))) {
-        skipped++; log(`Bỏ qua "${title}": quy trình chưa có`); continue
+        skipped++
+        if (s.needs && list.length) elsewhere++
+        else log(`Bỏ qua "${title}": quy trình chưa có`)
+        continue
       }
       const values: Record<string, unknown> = { ...s.values }
       if (s.attachment === 'de-cuong') {
@@ -143,5 +153,6 @@ export async function seed({ base, password, scenarios, log = console.log, fetch
     }
     log(`Seed dữ liệu mẫu: ${i + 1}/${scenarios.length}`)
   }
+  if (elsewhere) log(`${elsewhere} đề nghị mẫu cần quy trình của phần Node-RED, không có trong bản này nên không nạp. Đây không phải lỗi.`)
   return { done, skipped }
 }

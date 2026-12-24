@@ -63,10 +63,10 @@ export async function installPack(pack: ParsedPack, { call, writeBudgets, passwo
         accounts.push({ ma: p.ma, hoTen: p.hoTen, matKhau: secret })
         continue
       }
-      const found = ((await must(`Tìm người dùng ${p.ma}`, 'GET', `/api/users?q=${encodeURIComponent(p.ma)}`)).body!.rows as Array<{ id: string; username: string; roles: string[] }>).find((u) => u.username === p.ma)
+      const found = ((await must(`Tìm người dùng ${p.ma}`, 'GET', `/api/users?q=${encodeURIComponent(p.ma)}`)).body!.rows as Array<{ id: string; username: string; email: string; roles: string[] }>).find((u) => u.username === p.ma)
       if (!found) throw new Stop(`Lưu người dùng ${p.ma}: email ${p.email} đã được người khác dùng`)
       ids.set(p.ma, found.id)
-      await must(`Lưu người dùng ${p.ma}`, 'PUT', `/api/users/${found.id}`, { ...body, roles: [...new Set([...found.roles, ...p.roles])] })
+      await must(`Lưu người dùng ${p.ma}`, 'PUT', `/api/users/${found.id}`, { ...body, ...(p.noEmail && found.email && { email: found.email }), roles: [...new Set([...found.roles, ...p.roles])] })
     }
     done.push(`Người dùng: ${pack.people.length}, trong đó ${accounts.length} tài khoản mới`)
 

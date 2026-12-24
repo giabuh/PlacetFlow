@@ -400,11 +400,13 @@ check "thay-doi: the head rejects the request, nothing is left open" 200 "$(stat
 # fresh, the request it starts is rejected at the end (no budget spent), the stream file is a temp file.
 for u in giamdoc qt.quytrinh nv.mkt tp.mkt; do tokens[$u]=$(token "$u"); done
 BS=/ban-sao
-bs_khung=$(call giamdoc GET "$BS/khung")
-check "ban-sao: the director's skeleton has at most 150 nodes" true "$(echo "$bs_khung" | jq '(.nodes | length) <= 150')"
-check "ban-sao: it holds the Marketing unit and the Mua sắm process" 2 "$(echo "$bs_khung" | jq '[.nodes[] | select(.key=="Unit:mkt" or .key=="Process:mua-sam")] | length')"
-check "ban-sao: the director sees a Budget" true "$(echo "$bs_khung" | jq '[.nodes[] | select(.kind=="Budget")] | length > 0')"
-check "ban-sao: the process administrator sees no Budget" 0 "$(call qt.quytrinh GET "$BS/khung" | jq '[.nodes[] | select(.kind=="Budget")] | length')"
+bs_tim() { call "$1" GET "$BS/tim?q=$2&loai=$3" | jq -c '[.items[].key]'; }
+check "ban-sao: search finds the Mua sắm process" true "$(bs_tim giamdoc mua%20s%E1%BA%AFm Process | jq 'index("Process:mua-sam") != null')"
+check "ban-sao: the director sees a Budget" true "$(bs_tim giamdoc marketing Budget | jq 'length > 0')"
+check "ban-sao: the process administrator sees no Budget" 0 "$(bs_tim qt.quytrinh marketing Budget | jq length)"
+bs_nut() { status "$1" GET "$BS/nut?key=$(bs_tim giamdoc marketing Budget | jq -r '.[0]')"; }
+check "ban-sao: the director opens a Budget" 200 "$(bs_nut giamdoc)"
+check "ban-sao: the process administrator cannot open it by its key" 404 "$(bs_nut qt.quytrinh)"
 check "ban-sao: search finds the Marketing unit" true "$(call giamdoc GET "$BS/tim?q=marketing" | jq '[.items[].key] | index("Unit:mkt") != null')"
 check "ban-sao: the Marketing unit has links" true "$(call giamdoc GET "$BS/nut?key=Unit:mkt" | jq '(.links | length) > 0')"
 check "ban-sao: an unknown key is 404" 404 "$(status giamdoc GET "$BS/nut?key=Unit:khong-co")"
@@ -412,7 +414,7 @@ bs_ld=$(call giamdoc GET "$BS/xuat?dang=jsonld")
 check "ban-sao: JSON-LD names ORG and PROV-O" true "$(echo "$bs_ld" | jq '(.["@context"].org != null) and (.["@context"].prov != null)')"
 check "ban-sao: JSON-LD leaves out usernames" false "$(echo "$bs_ld" | jq 'tostring | test("username|nv\\.mkt")')"
 check "ban-sao: NGSI-LD has entities, each with a urn:ngsi-ld: id and a type" true "$(call giamdoc GET "$BS/xuat?dang=ngsi" | jq 'length > 0 and all(.[]; (.id | startswith("urn:ngsi-ld:")) and (.type | type == "string"))')"
-for r in khung tim nut xuat truc-tiep; do
+for r in tim nut xuat truc-tiep; do
   check "ban-sao: an employee is refused $r" 403 "$(status nv.mkt GET "$BS/$r?q=marketing&key=Unit:mkt&dang=jsonld")"
 done
 # Live stream through the gateway. curl -N reads for 75 s (rc 28 = it was still open at the time limit); in the meantime Marketing's

@@ -5,7 +5,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
 import { ROUTE } from '../../core/run.ts'
-import { asked } from './ask.ts'
+import { asked, assistantHere } from './ask.ts'
 import { moTaTrang, trang } from './ngu-canh.ts'
 import PageLoading from '../../layout/PageLoading.vue'
 import { useModal } from '../../ui/modal.ts'
@@ -77,6 +77,7 @@ const panelStyle = computed(() => (phone.value ? free.value : undefined))
 const queries: MediaQueryList[] = []
 const measure = () => { [docked.value, phone.value] = queries.map((q) => q.matches) as [boolean, boolean] }
 onMounted(() => {
+  assistantHere.value = true
   queries.push(matchMedia(media.docked), matchMedia(media.phone))
   for (const q of queries) q.addEventListener('change', measure)
   measure()
@@ -86,6 +87,7 @@ onMounted(() => {
   globalThis.visualViewport?.addEventListener('scroll', fit)
 })
 onBeforeUnmount(() => {
+  assistantHere.value = false
   for (const q of queries) q.removeEventListener('change', measure)
   removeEventListener('keydown', onKey)
   globalThis.visualViewport?.removeEventListener('resize', fit)

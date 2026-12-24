@@ -6,6 +6,8 @@ import { ref } from 'vue'
 
 export type AskedPrompt = { text?: string; at?: number; gui?: boolean }
 
+// Whether the panel is on this page: without AI and data to ask about there is none, and a button that opens it would do nothing.
+export const assistantHere = ref(false)
 export const asked = ref<AskedPrompt | null>(null)
 export const askAssistant = (text: string, { gui = false }: { gui?: boolean } = {}): void => { asked.value = { text, at: Date.now(), ...(gui && { gui: true }) } }
 // Opens the assistant on the page being viewed, with nothing typed ("Hỏi thêm về hồ sơ này").

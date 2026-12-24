@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { shouldSeed, checkShape, seed } from '../data/demo-seed/runner.mts'
+import { shouldSeed, checkShape, seed, remaining } from '../data/demo-seed/runner.mts'
 import type { DemoFetch, DemoScenario, DemoStep } from '../data/demo-seed/runner.mts'
 
 test('shouldSeed: only demo installs of the two sample organizations', () => {
@@ -19,6 +19,24 @@ test('checkShape rejects duplicate titles and bare bo-sung', () => {
   assert.throws(() => checkShape([row('A'), row('A')]), /A/)
   assert.throws(() => checkShape([row('A', [{ by: 'b', decision: 'bo-sung' }], 'cho-bo-sung')]), /comment/)
   assert.throws(() => checkShape([row('A', [], 'xong')]), /end/)
+})
+
+test('an installation that was interrupted gets the samples it lacks; one in use gets nothing', () => {
+  const row = (title: string, needs?: 'node-red'): DemoScenario => ({ owner: 'a', process: 'p', values: { title }, end: 'cho-duyet', ...(needs && { needs }) })
+  const all = [row('A'), row('B'), row('C', 'node-red')]
+  const left = (titles: string[]) => remaining(all, titles).map((s) => s.values.title)
+  assert.deepEqual(left([]), ['A', 'B', 'C'])
+  assert.deepEqual(left(['A']), ['B', 'C'])
+  assert.deepEqual(left(['A', 'B']), [], 'only what this installation cannot run')
+  assert.deepEqual(left(['A', 'Đề nghị thật']), [], 'somebody works here')
+})
+
+test('samples whose process this installation does not have are told in one line', async () => {
+  const fake: DemoFetch = async (url) => ({ status: 200, ok: true, json: async () => (url.includes('/token') ? { access_token: 't', expires_in: 300 } : url.endsWith('/processes') ? [{ id: 'p:1', key: 'p' }] : {}) })
+  const lines: string[] = []
+  const scenarios: DemoScenario[] = ['A', 'B'].map((title) => ({ owner: 'a', process: 'x', values: { title }, steps: [], end: 'cho-duyet', needs: 'node-red' }))
+  assert.deepEqual(await seed({ base: 'http://x', password: 'pw', scenarios, log: (l) => lines.push(String(l)), fetch: fake, pollMs: 0 }), { done: 0, skipped: 2 })
+  assert.deepEqual(lines.filter((l) => !l.startsWith('Seed')), ['2 đề nghị mẫu cần quy trình của phần Node-RED, không có trong bản này nên không nạp. Đây không phải lỗi.'])
 })
 
 test('seed replays submit and one decision through the API', async () => {

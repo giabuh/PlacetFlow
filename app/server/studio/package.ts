@@ -7,7 +7,7 @@ import { checkGraphShape } from '../canvas/shape.ts'
 import type { CanvasField, CanvasGraph, CanvasUnresolved, PluginNode } from '../canvas/types.ts'
 import { definition, type Field } from '../registers/model.ts'
 import { SEMVER } from '../plugins/manifest.ts'
-import { templateLabel } from '../workflow/templates.ts'
+import { isTemplate } from '../workflow/template-codes.ts'
 import { flowOf, resolveApp } from './app.ts'
 import { invalidPages } from './invalid-block.ts'
 import { privateText, writtenText } from './private-text.ts'
@@ -446,7 +446,7 @@ export function readPackage(input: unknown): Package | Problems {
   if (process.keySource !== 'imported' || process.department || process.doc || g.viewOnly || g.imports || g.notes.length || g.dropped.length ||
       g.nodes.some((n) => n.doc) || g.tables.some((t) => t.rows.some((r) => r.note)) || (process.congKhai && process.congKhai.ma !== p.id))
     problems.push('Gói còn ghi chú hoặc thông tin nội bộ của nơi tạo. Hãy xuất lại từ PlacetFlow.')
-  if (g.document?.template != null && !templateLabel(g.document.template)) problems.push('Mẫu văn bản của ứng dụng không có sẵn trong PlacetFlow nên chưa chia sẻ được.')
+  if (g.document?.template != null && !isTemplate(g.document.template)) problems.push('Mẫu văn bản của ứng dụng không có sẵn trong PlacetFlow nên chưa chia sẻ được.')
   for (const n of pluginsOf(g)) {
     if (!Object.values(n.props.config).every(shortNumber)) problems.push('Bước “' + n.name + '” còn thiết lập riêng của tiện ích. Hãy xuất lại từ PlacetFlow.')
     const need = p.requirements.find((r) => r.kind === undefined && r.id === n.props.plugin && r.operation === n.props.operation &&
