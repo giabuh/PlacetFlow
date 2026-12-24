@@ -169,7 +169,15 @@ export function createSelfApproval({ gw, bffToken, idp, definitionXml, log, now 
 
   // The name of a step that this sender's request must pass and that nobody could then decide, or null. vars: what the request would start with.
   // Only somebody with nobody above them can be stopped, so everyone else costs one cached answer. An outage stops nobody: null.
-  async function deadEnd(svc: string, definitionId: string, sender: string, vars: FlowableVariable[], config: Record<string, unknown>): Promise<{ step: string; level: string } | null> {
+  type DeadEnd = { step: string; level: string } | null
+  async function deadEnd(...of: Parameters<typeof findDeadEnd>): Promise<DeadEnd> {
+    const began = now(), found = await findDeadEnd(...of)
+    // The refusal asks for one more person: whoever has just been added counts, so nobody is stopped by a remembered answer.
+    if (!found || [...held.values()].every((h) => h.at >= began)) return found
+    held.clear()
+    return findDeadEnd(...of)
+  }
+  async function findDeadEnd(svc: string, definitionId: string, sender: string, vars: FlowableVariable[], config: Record<string, unknown>): Promise<DeadEnd> {
     try {
       if ((await holders(NEXT_LEVEL)).some((u) => u !== sender)) return null
       const doc = await definitionXml(svc, definitionId)
