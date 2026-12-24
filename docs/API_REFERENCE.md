@@ -79,7 +79,7 @@ Tải tệp lên là `POST /api/files` (đuôi tên và byte đầu được ki�
 
 | Route | Ai được gọi | Vào | Ra, lỗi chính |
 |---|---|---|---|
-| `GET /api/documents` | Người đăng nhập; người nhận thấy văn bản của mình, nhóm đã cấp thấy văn bản nhóm mình cấp (RLS của view `api.document_list`) | | Danh sách văn bản kèm `doc_type_label`, `can_revoke` |
+| `GET /api/documents` | Người đăng nhập; người nhận thấy văn bản của mình, nhóm đã cấp thấy văn bản nhóm mình cấp (RLS của view `api.document_list`) | | Danh sách văn bản kèm `doc_type_label`, `can_revoke`, `can_reissue`; văn bản đã thu hồi có thêm `revoked_by_name` (tên người thu hồi, `null` khi danh bạ không có) |
 | `GET /api/documents/quyen` | Người đăng nhập | | `{ capPhat }`: người dùng có thuộc một nhóm đã cấp văn bản không (trang Văn bản chỉ hiện cho các nhóm này) |
 | `GET /api/documents/:id/pdf` | Người thấy văn bản đó | | Tệp PDF. Văn bản đã thu hồi được đóng dấu ĐÃ THU HỒI trên mọi trang, kèm ngày, loại lý do và địa chỉ bản thay thế (tệp gốc giữ nguyên trong kho). `404` không thấy văn bản hoặc văn bản không có file PDF |
 | `POST /api/documents/:id/revoke` | Người thuộc nhóm đã cấp văn bản | `{ loai, ghiChu }`: `loai` là một trong Cấp nhầm / Thông tin trên văn bản sai / Hết nhu cầu sử dụng / Lý do khác; ghi chú tối đa 400 ký tự, người gửi hồ sơ đọc được, không hiện công khai | `{ ok: true }`; ghi một dòng thu hồi vào sổ ghi, lý do `"<loai>: <ghiChu>"`. Trang kiểm chứng chỉ hiện loại. `400`, `403`, `409` đã thu hồi |
@@ -124,7 +124,7 @@ Quy trình bật công khai (khai báo `congKhai`) cấp số thứ tự cho ng�
 | `GET /public/man-hinh` | Bất kỳ ai | `?dv=a,b` (mã dịch vụ, tối đa 20) | Màn hình sảnh: `{ goi, capNhat }`, tối đa 5 số mới gọi, chỉ số và quầy. `400` thiếu `dv` |
 | `GET /api/dich-vu/:ma` | Người thuộc nhóm được gửi quy trình đó | | Như `GET /public/dich-vu/:ma` nhưng không có `thu`. `403` không được cấp số |
 | `POST /api/dich-vu/:ma/phieu` | Như trên (máy tại quầy hoặc ki-ốt) | `{ values }` | `201` `{ so, maXem, uuTien }`; `200` `{ so, uuTien, daCo: true }` khi định danh đó đã giữ số. `403`, lỗi mục như trên |
-| `GET /api/hang-cho` | Người đăng nhập | | Hàng của các nhóm mình thuộc (kể cả hàng chưa có ai chờ): `nhom`, `dangGoi` (số mình đang gọi), `cho` (tối đa 20 số đầu, theo thứ tự gọi) |
+| `GET /api/hang-cho` | Người đăng nhập | | Hàng của các nhóm mình thuộc (kể cả hàng chưa có ai chờ): `nhom`, `dangGoi` (số mình đang gọi), `cho` (tối đa 20 số, theo thứ tự gọi; số đầu tiên là số mà lần `goi` kế tiếp sẽ lấy, trừ khi đồng nghiệp gọi trước) |
 | `POST /api/hang-cho/goi` | Người thuộc nhóm của hàng | `{ quay }` (tối đa 40 ký tự) | `{ task }`: số vừa gọi, hoặc `null` khi hàng trống. Mỗi người một lần gọi tại một thời điểm. `409` `dang-goi` khi còn giữ một số, `409` `thu-lai` khi nhiều quầy gọi cùng lúc |
 | `POST /api/hang-cho/:taskId/goi-lai` | Người đã gọi số đó | | `{ task }` với `goiLai` tăng 1 và giờ gọi mới. `403`, `404` |
 | `POST /api/hang-cho/:taskId/vang` | Người đã gọi số đó | | `{ ok: true }`, kết thúc hồ sơ với kết quả `vang`. `409` `chua-goi-lai` khi chưa gọi lại lần nào, `409` `khong-co-so` với hồ sơ nội bộ |
@@ -260,7 +260,8 @@ Các route tổ chức kiểm dữ liệu vào bằng JSON Schema: sai dạng tr
 | `GET /api/overview/nguon-goc` | Người đăng nhập; chỉ số liệu có trên trang tổng quan của vai trò mình (định mức: ban giám đốc) | `?days=7\|30\|90&so=<mã số liệu>&quyTrinh=<khóa>&donVi=<mã>` | Một số liệu với nguồn gốc: `{ metric, label, value, unit, rule, period, previous, ratio, limited, computedAt, sources, items, more, check }`; `items` tối đa 50 bản ghi mới nhất, `more` là số còn lại; `href` của mỗi bản ghi là địa chỉ người xem mở được, `null` khi họ không có quyền mở; `check` chỉ có ở `quota.used` (`{ sum, matches }`). `400` kỳ không hợp lệ; `404` không có số liệu này |
 | `GET /api/insights/processes` | Người đăng nhập | | Quy trình mình duyệt ở một bước cố định (được xem tab Vướng mắc) |
 | `GET /api/operations` | `ban-giam-doc`, nhóm quản lý hoặc nhóm duyệt của quy trình | | Quy trình mình theo dõi được |
-| `GET /api/operations/:key` | Như trên | | Bản đồ vận hành: hồ sơ đang ở bước nào, chờ bao lâu. Người quản lý quy trình thấy đủ; với người khác, tiêu đề và đánh giá AI theo quy tắc đọc. `403` |
+| `GET /api/operations/:key` | Như trên | | Bản đồ vận hành: hồ sơ đang ở bước nào, chờ bao lâu. Mỗi hồ sơ có `initiatorName` và `href` (nơi người gọi đọc được hồ sơ, `null` khi không được mở). Người quản lý quy trình thấy đủ; với người khác, tiêu đề và đánh giá AI theo quy tắc đọc. `403` |
+| `GET /api/progress` | Như trên | `?quyTrinh=`, `?buoc=` (mã bước, cần `quyTrinh`), `?loc=qua-han\|nguoi-gui`, `?trang=` | Hồ sơ đang mở của mọi quy trình mình theo dõi, chờ lâu nhất trước, 50 hồ sơ mỗi trang: `{ processes, counts: { open, overdue, sender }, step, rows, total, page, size, limited }`. Mỗi dòng có `step`, `waitsFor` (`group`, `sender`, `system`), `holders` (mã nhóm đang giữ), `hours`, `overdue`, `taskId` khi đang chờ chính người gọi, `href` như trên và `remind` (khóa cho `/api/ban-tin/nhac`, chỉ với `ban-giam-doc`). `limited` khi có quy trình vượt giới hạn đọc. `400`, `403` |
 
 ## Liên thông dữ liệu
 
@@ -349,6 +350,7 @@ Gom lý do trả về và yêu cầu bổ sung của một quy trình trong 365 
 | Route | Ai được gọi | Vào | Ra, lỗi chính |
 |---|---|---|---|
 | `GET /api/bai-hoc` | `quan-tri-quy-trinh` quản lý quy trình, hoặc nhóm duyệt cố định của quy trình (chỉ xem) | `?quyTrinh=<khóa>` (bỏ trống thì lấy quy trình đầu danh sách) | `{ processes: [{ key, name }], quyTrinh, quanTri, fields: { category, amount } \| null, reasonsTable, items: [{ ma, text, count, requests, tuChoi, boSung, units, categories, first, last, hidden, rule, proposal }] }`; `quanTri` cho biết người dùng được ẩn bài học và đưa vào luật. `403`, `404`, `400`, `502` |
+| `GET /api/bai-hoc/ho-so` | như trên | `?quyTrinh=&ma=` | `{ total, rows: [{ id, title, at, state, href }] }`: hồ sơ đứng sau một lý do, mới nhất trước, tối đa 50, chỉ gồm hồ sơ người gọi được mở; `total` là tổng số. `400`, `403`, `404`, `502` |
 | `POST /api/bai-hoc/an` | như trên | `{ quyTrinh, ma, an }` | `{ item }`: ẩn hoặc hiện bài học với người gửi. `404 Không tìm thấy bài học này`, `400`, `403`, `502` |
 | `POST /api/bai-hoc/luat` | như trên | `{ quyTrinh, ma, version, text, category, min }` | `{ item }`: ghi nhận luật đã triển khai bằng khung vẽ, sau khi đọc lại bảng lý do của phiên bản mới nhất. `409 Phiên bản đang chạy chưa có luật này`, `404`, `400`, `403`, `502` |
 | `POST /api/bai-hoc/de-xuat` | như trên | `{ quyTrinh, ma }` | `{ deXuat, version }`: một thay đổi biểu mẫu gửi cho bài học, chưa ghi gì. `deXuat` là `{ loai: 'luat', luat, lyDo, boi }` (đề xuất luật của bài học), `{ loai: 'sua_muc', muc, ten, batBuoc, goiY, lyDo, boi }` (một mục đã có: bắt buộc và/hoặc gợi ý) hoặc `{ loai: 'muc_moi', ten, kieu, batBuoc, goiY, lyDo, boi }`; `boi` là `ai` hoặc `luat` (AI không dùng được thì chỉ còn đề xuất luật); `null` khi không có gì để đề xuất. `version` là phiên bản đang chạy để mở bản nháp trên khung vẽ. Lý do của AI có số không thuộc bài học thì được thay bằng câu đếm |
