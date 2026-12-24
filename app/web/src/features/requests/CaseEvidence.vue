@@ -18,7 +18,7 @@ import UiDisclosure from '../../ui/UiDisclosure.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import MiniGraph from '../ekg/MiniGraph.vue'
 import { groupFactors } from '../ekg/impact.ts'
-import { openAssistant } from '../tro-ly/ask.ts'
+import { assistantHere, openAssistant } from '../tro-ly/ask.ts'
 import GiaDiem from '../tro-ly/GiaDiem.vue'
 
 const props = defineProps<{ linked: LinkedBlock[]; similar: HoiDapSimilarResponse | null; revisions: RevisionEntry[]; lastComment?: unknown; impact: TaskImpactResponse | null; rest: TaskImpactResponse['factors']; noun: string; ask?: boolean }>()
@@ -84,5 +84,5 @@ const long = (value: unknown) => String(value).length > 60
       <p class="text-small text-fog">Số liệu chỉ để tham khảo, quyết định thuộc về bạn. {{ T('hoSo') }} và quyết định được lưu cùng những số này.</p>
     </div>
   </UiDisclosure>
-  <UiButton v-if="ask" variant="quiet" icon="sparkles" class="self-start" @click="openAssistant">Hỏi thêm về {{ noun }} này</UiButton>
+  <UiButton v-if="ask && assistantHere" variant="quiet" icon="sparkles" class="self-start" @click="openAssistant">Hỏi thêm về {{ noun }} này</UiButton>
 </template>

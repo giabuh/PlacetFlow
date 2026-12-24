@@ -7,7 +7,7 @@ import { ref } from 'vue'
 import { mountSfc, type MountSfcOptions } from '../../../../dev/mount-sfc.mts'
 import { ROUTE } from '../../../core/run.ts'
 import { applyConfig } from '../../../core/terms.ts'
-import { askAssistant, asked, openAssistant } from '../ask.ts'
+import { askAssistant, asked, assistantHere, openAssistant } from '../ask.ts'
 import { readTalk, readTyped, writeTalk } from '../hoi-thoai.ts'
 import { datTrang, roiTrang } from '../ngu-canh.ts'
 
@@ -188,6 +188,7 @@ for (const [name, wide, stays] of [['beside the page it stays when another page 
     const route = ref({ name: 'home' })
     const { page, settle } = await mount('TroLy', { provide: { [ROUTE]: route } })
     const shown = () => page.need('tro-ly').style.display !== 'none'
+    assert.equal(assistantHere.value, true)
     openAssistant()
     await settle()
     assert.ok(shown())
@@ -197,5 +198,6 @@ for (const [name, wide, stays] of [['beside the page it stays when another page 
     await settle()
     assert.equal(shown(), stays)
     page.unmount()
+    assert.equal(assistantHere.value, false)
   })
 }
