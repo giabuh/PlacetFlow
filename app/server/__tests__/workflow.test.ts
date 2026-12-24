@@ -2291,6 +2291,10 @@ test('the sender reads why a step was passed over, and what the request asks for
   const read = async () => (await call('/api/requests/p1/timeline', undefined, 'GET')).json()
   assert.deepEqual((await read()).passedOver, { steps: ['Trưởng phòng duyệt'], reason: 'Vượt ngưỡng Trưởng phòng được duyệt' })
   assert.equal((await call('/api/requests', undefined, 'GET')).json()[0].amount, 96_000_000)
+  state.vars = { ...vars, dm_nguong_truong_phong: 50_000_000, dm_con_lai: 90_000_000 }
+  assert.equal((await read()).passedOver.reason, 'Vượt ngưỡng Trưởng phòng được duyệt (50.000.000 đ)')
+  state.vars = { ...state.vars, lyDoChuyenCap: 'Vượt định mức còn lại của đơn vị' }
+  assert.equal((await read()).passedOver.reason, 'Vượt định mức còn lại của đơn vị', 'what is left of the budget is not told')
   state.vars = { ...vars, lyDoChuyenCap: '' }
   assert.equal((await read()).passedOver, null)
 })

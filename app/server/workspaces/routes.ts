@@ -15,6 +15,7 @@ import { t, T } from '../org/terms.ts'
 import type { Terms } from '../org/types.ts'
 import { covers, type Grant } from '../registers/link.ts'
 import { access as registerAccess, controlled, type Book } from '../registers/model.ts'
+import { asReader, staffList } from '../registers/service.ts'
 import { parseRevisions } from '../requests/assistance.ts'
 import { COMPLETER_VAR, UNDONE } from '../requests/access.ts'
 import { canStart } from '../requests/catalog.ts'
@@ -303,7 +304,8 @@ async function registersOf(svc: string, resolved: App, user: AuthUser): Promise<
   const named = (list: ResolvedBlock[]): string[] => list.flatMap((b) => [...(b.type === 'register' && b.register ? [b.register] : []), ...named(b.children ?? [])])
   const ids = [...new Set(resolved.pages.flatMap((p) => named(p.blocks)))]
   const books = ids.length ? await gw<Book[]>(svc, `/data/register_book?id=in.(${ids.join(',')})`) : []
-  return new Set(books.filter((b) => registerAccess(b, user)).map((b) => b.id))
+  const reader = await asReader(user, books, staffList(gw, svc))
+  return new Set(books.filter((b) => registerAccess(b, reader)).map((b) => b.id))
 }
 const keyParam = (req: FastifyRequest) => (req.params as { key: string }).key
 const maybeManager = (user: AuthUser) => user.roles.includes(ADMIN_ROLE)

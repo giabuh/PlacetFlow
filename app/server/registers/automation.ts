@@ -5,7 +5,7 @@ import type { AuthPlugin, AuthUser } from '../infra/platform.ts'
 import { HttpError } from '../errors.ts'
 import { columns } from './inspection-list.ts'
 import { access, cell, fail, type Book } from './model.ts'
-import { asKeeper, headedGroups } from './service.ts'
+import { asReader, staffList } from './service.ts'
 
 export type Rule = {
   due: number
@@ -89,10 +89,10 @@ export async function drainInspections(ctx: Context) {
 }
 
 // What waits for this person in the registers: the home page, the inbox, the menu and the overview count these same rows.
-export const noticesFor = (gw: Context['gw'], svc: string, user: Pick<AuthUser, 'id' | 'roles'>): Promise<Notice[]> => gw<Notice[]>(svc, '/data/rpc/register_notices', { method: 'POST', body: { p_roles: user.roles, p_user: user.id } })
+export const noticesFor = (gw: Context['gw'], svc: string, user: Pick<AuthUser, 'id' | 'roles' | 'username'>): Promise<Notice[]> => gw<Notice[]>(svc, '/data/rpc/register_notices', { method: 'POST', body: { p_roles: user.roles, p_user: user.id, p_login: user.username } })
 
 export function automationRoutes(app: FastifyInstance, ctx: Context) {
-  const keeper = (svc:string,book:Book,user:AuthUser) => asKeeper(user,book.owner === user.id,roles => headedGroups(ctx.gw,svc,roles))
+  const reader = (svc:string,book:Book,user:AuthUser) => asReader(user,[book],staffList(ctx.gw,svc))
   async function load(id: string) {
     if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) throw denied()
     const svc = await ctx.bffToken()
@@ -105,14 +105,14 @@ export function automationRoutes(app: FastifyInstance, ctx: Context) {
   const key = (params:unknown) => (params as {id:string; origin:string})
   app.get('/api/registers/:id/inspection', async req => {
     const {book,binding,svc} = await load(key(req.params).id)
-    if (!access(book,await keeper(svc,book,req.user))?.manage) throw denied()
+    if (!access(book,await reader(svc,book,req.user))?.manage) throw denied()
     const history = await ctx.gw(svc,'/data/rpc/register_history',{method:'POST',body:{p_book:book.id,p_owner:req.user.id}})
     const exceptions = await ctx.gw(svc,'/data/rpc/register_exceptions',{method:'POST',body:{p_book:book.id,p_owner:req.user.id}})
     return { exceptions, history, version:binding?.version ?? 0, config:binding?.config ?? null }
   })
   app.post('/api/registers/:id/inspection', async req => {
     const {book,svc} = await load(key(req.params).id)
-    if (!access(book,await keeper(svc,book,req.user))?.manage) throw denied()
+    if (!access(book,await reader(svc,book,req.user))?.manage) throw denied()
     if (!exact(req.body,'config,version') || !Number.isSafeInteger(req.body.version)) throw stale()
     const config = req.body.config === null ? null : rule(book,req.body.config)
     const version = await ctx.gw<number | null>(svc,'/data/rpc/register_configure',{method:'POST',
@@ -122,7 +122,7 @@ export function automationRoutes(app: FastifyInstance, ctx: Context) {
   })
   app.post('/api/registers/:id/inspection/resolve', async req => {
     const {book,binding,svc} = await load(key(req.params).id)
-    if (!access(book,await keeper(svc,book,req.user))?.manage) throw denied()
+    if (!access(book,await reader(svc,book,req.user))?.manage) throw denied()
     if (!binding?.config || !exact(req.body,'action,day,item,revision,version') ||
         req.body.version !== binding.version || req.body.revision !== book.revision) throw stale()
     const {item,action} = req.body
@@ -140,7 +140,7 @@ export function automationRoutes(app: FastifyInstance, ctx: Context) {
   async function run(id:string,origin:string,body:unknown,user?:AuthUser,plugin?:AuthPlugin) {
     const {book,binding,svc} = await load(id)
     if (!binding?.config) throw denied()
-    const actor = principal(book,binding.config,origin,user && await keeper(svc,book,user),plugin)
+    const actor = principal(book,binding.config,origin,user && await reader(svc,book,user),plugin)
     const input = inspectionInput(body)
     return execute(ctx,{book:id,version:binding.version,origin:origin as Origin,actor,...input},book.revision)
   }

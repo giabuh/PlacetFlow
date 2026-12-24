@@ -4,8 +4,9 @@
 export type Places = {
   // Before the page at `from` leaves the screen.
   leave: (from: string) => void
-  // The page at `to` is on screen. heading: puts the focus on its name.
-  arrive: (to: string, heading: () => void) => Promise<void>
+  // The page at `to` is on screen. heading: puts the focus on its name. form: opened by a link it is a new start, also when it was the page
+  // before; only the Back of the browser finds the old place.
+  arrive: (to: string, heading: () => void, form?: boolean) => Promise<void>
   // The address changed but the page did not (a filter).
   stay: () => void
 }
@@ -41,8 +42,8 @@ export function createPlaces(): Places {
       left = active()
       kept.set(from, { y: scrollY, mark: markOf(left) })
     },
-    async arrive(to, heading) {
-      const back = visited() || to === before
+    async arrive(to, heading, form = false) {
+      const back = visited() || (to === before && !form)
       sign()
       const place = back ? kept.get(to) : undefined
       const now = active()

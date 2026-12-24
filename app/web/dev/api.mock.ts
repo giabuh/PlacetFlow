@@ -13,7 +13,7 @@ import { defaultPage } from '../../server/studio/enrollment/manifest.ts'
 import { isDestination } from '../../server/studio/presentation.ts'
 import { studioKey } from '../../server/studio/workspace.ts'
 import { inUse, studioMock, receptionMock } from './studio.mock.ts'
-import { registerMock } from './registers.mock.ts'
+import { registerMock, unitRegistersMock } from './registers.mock.ts'
 import { ACCOUNTS, GROUPS, needReason, withdrawnTooLate, workspacesMock } from './workspaces.mock.ts'
 import { figuresMock } from './figures.mock.ts'
 import { purchaseMock, SUPPLIER } from './purchase.mock.ts'
@@ -205,6 +205,8 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (params.get('fail') === path.split('?')[0]) throw new Error('Lỗi thử nghiệm')
   const [route, query = ''] = path.split('?')
   const get = method === 'GET'
+  const beside = /^\/tasks\/([^/]+)\/registers$/.exec(route)?.[1]
+  if (beside) return unitRegistersMock((await answer('/tasks/' + beside) as { initiator?: string }).initiator, user.preferred_username, user.realm_access.roles)
   if (purchases.owns(route, body, query)) return purchases.respond(route, body, query)
   if (workspaces.owns(route, body)) return workspaces.respond(route, get, body, query)
   if (route === '/registers' || route.startsWith('/registers/')) return registerMock(route, get, body, user.preferred_username, user.realm_access.roles, query)
@@ -280,7 +282,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
       // ?tiep=1: the system is done with it by the second look, and the first reviewer has it.
       if (params.has('tiep') && looked.has(id)) {
         const step = F.processes.find((p) => p.key === current.process_key)!.steps[0]!
-        Object.assign(current, { status: step.name, running: false, guidance: requestGuidance({}, { initiator: current.owner }, { name: step.name }) })
+        Object.assign(current, { status: step.name, running: false, waitingSince: receipt.at, guidance: requestGuidance({}, { initiator: current.owner }, { name: step.name }) })
         return { processInstanceId: id, process: current.process, processKey: current.process_key, title: current.title, status: step.name, done: false, running: false, taskId: null, documentId: null, waitingSince: receipt.at, overdue: false, progress: null,
           steps: F.processes.find((p) => p.key === current.process_key)!.steps.map((s, i) => i ? s : { ...s, state: 'current' as const }), events: [receipt], seals: [], sent: sentNow.get(id)?.sent ?? [], guidance: current.guidance, resend: null, passedOver: null, canWithdraw: true }
       }
@@ -311,7 +313,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     if (params.has('tranh') || (timeline && !timeline.canWithdraw)) throw withdrawnTooLate()
     if (timeline) sentNow.set(id, { sent: timeline.sent, resend: F.resendOf(request.process_key, { title: request.title, note: String(timeline.sent.find((f) => f.id === 'note')!.value) }) })
     const at = new Date().toISOString()
-    Object.assign(request, { status: 'Đã rút lại', done: true, running: false, taskId: null, guidance: requestGuidance({ endTime: at, deleteReason: WITHDRAWN }, { initiator: request.owner }, null) })
+    Object.assign(request, { status: 'Đã rút lại', done: true, running: false, taskId: null, waitingSince: null, overdue: false, guidance: requestGuidance({ endTime: at, deleteReason: WITHDRAWN }, { initiator: request.owner }, null) })
     receiptEvents.set(id, { at, text: 'Rút lại đề nghị' })
     return { ok: true }
   }
@@ -496,7 +498,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     state.requests.unshift({
       ...row, title: String(row.title), process: F.processes.find(p => p.key === row.process_key)?.name ?? row.process_key,
       amount: null, status: 'Hồ sơ đang được xử lý', running: true, done: false, escalation: null, revisions: [],
-      taskId: null, guidance: requestGuidance({}, { initiator: row.owner }, null),
+      taskId: null, waitingSince: null, overdue: false, guidance: requestGuidance({}, { initiator: row.owner }, null),
     })
     receiptEvents.set(row.process_instance_id, { at: row.created_at, text: 'Gửi đề nghị' })
     sentNow.set(row.process_instance_id, { sent: F.details(row.process_key, values), resend: F.resendOf(row.process_key, values as Record<string, string>) })
@@ -517,6 +519,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
       request.taskId = null
       request.comment = undefined
       request.running = true
+      Object.assign(request, { waitingSince: null, overdue: false })
       request.status = 'Hồ sơ đang được xử lý'
       request.guidance = requestGuidance({}, { initiator: request.owner }, null)
       receiptEvents.set(request.process_instance_id, { at: new Date().toISOString(), text: 'Bổ sung hồ sơ' })

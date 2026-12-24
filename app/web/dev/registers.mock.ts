@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { access, lifecycle, teamsOf, type Book } from '../../server/registers/model.ts'
+import { access, lifecycle, teamsOf, type Actor, type Book, type Summary, type Unit } from '../../server/registers/model.ts'
 import type { LinkedCase } from '../../server/registers/cases.ts'
+import type { UnitRegisters } from '../../server/registers/routes.ts'
 import { today } from '../../server/workflow/day.ts'
 import { BULLETIN_UNITS, roles } from './fixtures.ts'
 import { registerMemory } from './register-memory.ts'
 
-const memory = registerMemory(() => teamsOf(roles()), () => BULLETIN_UNITS)
+const UNITS: Unit[] = BULLETIN_UNITS.map((u) => ({ id: u.ma_dv, name: u.ten, head: u.nhom_truong }))
+// Who is in which unit, by login; nv is an ordinary person of the unit that tp heads.
+const STAFF: Record<string, string> = { 'tp.hcth': 'hcth', 'nv.hcth': 'hcth', 'nv.minhanh': 'hcth', 'cv.hcth': 'hcth', 'nv.qtvt': 'qtvt' }
+const memory = registerMemory(() => teamsOf(roles()), () => UNITS, () => STAFF)
 const { books, rows, open } = memory
 // The cases of the first row of the demo registers: one still open, one refused, and one the viewer may not see.
 const cases: LinkedCase[] = [
@@ -41,19 +45,28 @@ function seedUsed(id: string, manager: boolean) {
       { name: 'Giá mua', type: 'number', required: false }, { name: 'Ghi chú', type: 'text', required: false }, { name: 'Tình trạng', type: 'lifecycle', required: true }] },
     { id: uuid(102), owner, reader: null, editor: 'ctsv', parent: uuid(101), revision: 1, name: 'Lịch sử sửa chữa', fields: [{ name: 'Nội dung', type: 'text', required: true }, { name: 'Kết quả', type: 'status', required: true }, { name: 'Ngày sửa', type: 'date', required: false }] },
     { id: uuid(103), owner: 'chu-so-khac', reader: 'ctsv', editor: null, parent: null, revision: 1, name: 'Danh bạ nhà cung cấp dịch vụ bảo trì, sửa chữa và cung ứng vật tư', fields: [{ name: 'Tên', type: 'text', required: true }, { name: 'Điện thoại', type: 'text', required: false }] },
+    { id: uuid(105), owner: 'tp.hcth', reader: 'ban-giam-doc', editor: null, unit: 'hcth', unit_edit: false, parent: null, revision: 1, name: 'Tồn kho văn phòng phẩm', fields: [
+      { name: 'Tên hàng', type: 'text', required: true }, { name: 'Số lượng', type: 'number', required: false }, { name: 'Ngày kiểm kê', type: 'date', required: false }] },
     { id: uuid(104), owner, reader: 'ctsv', editor: null, parent: null, revision: 1, name: 'Chìa khóa phòng cũ', retired_at: '2026-11-02T02:00:00Z', fields: [{ name: 'Phòng', type: 'text', required: true }] })
   rows.set(uuid(101), Array.from({ length: 60 }, (_, i) => ({ id: uuid(1000 + i), code: 'TB-' + String(i + 1).padStart(3, '0'), linked: null, retirement_reason: i === 4 ? 'Hỏng động cơ, chi phí sửa cao hơn mua mới' : null,
     fields: [things[i % 5]!, i % 7 === 6 ? '' : 'ctsv', day(i < 4 ? i * 3 - 9 : i === 6 ? -2 : i * 4), i % 4 ? 1_250_000 * (i + 1) : '', i % 6 ? '' : 'Mượn từ phòng khác, cần trả lại khi có yêu cầu. '.repeat(i ? 1 : 6).trim(), i === 4 ? lifecycle.pending : i > 55 ? lifecycle.retired : lifecycle.active] })))
   rows.set(uuid(102), [{ id: uuid(2000), code: 'SC-01', linked: uuid(1001), fields: ['Thay bóng đèn', 'Đã xác nhận', day(-40)] }])
   rows.set(uuid(103), [{ id: uuid(3000), code: 'NCC-01', linked: null, fields: ['Công ty Minh Phát', '0901234567'] }])
   rows.set(uuid(104), [{ id: uuid(4000), code: 'P1', linked: null, fields: ['Phòng 101'] }])
+  rows.set(uuid(105), [['VPP-01', 'Giấy in A4 (ram)', 1250, day(-14)], ['VPP-02', 'Mực in Canon 303', 12, day(-4)], ['VPP-03', 'Bìa còng 7 phân', 48, day(60)]].map(([code, ...fields], i) => ({ id: uuid(5000 + i), code: String(code), linked: null, fields })))
   memory.used.add(uuid(1000))
   memory.inspection(books[0]!, undefined, { config: { due: 2, team: 1, api: null, webhook: null, plugin: null, data: true, workflow: true, schedule: { time: '08:00', zone: 'Asia/Ho_Chi_Minh' } } })
   memory.sweep(books[0]!, 'schedule')
   open.set(uuid(101), workflows())
 }
-export function registerMock(route: string, get: boolean, body: unknown, id: string, roles: string[], query = '') {
-  const asked = new URLSearchParams(location.search), who = { id, roles, heads: roles.includes('quan-tri-quy-trinh') ? undefined : BULLETIN_UNITS.flatMap((u) => (roles.includes(u.nhom_truong) ? [u.nhom_truong] : [])) }, manager = roles.includes('quan-tri-quy-trinh')
+// As server/registers/routes.ts finds the registers beside a request, sent by somebody of the units above.
+export async function unitRegistersMock(sender: unknown, id: string, roles: string[]): Promise<UnitRegisters> {
+  const open = await registerMock('/registers', true, undefined, id, roles) as Summary[], unit = UNITS.find((u) => u.id === STAFF[String(sender)])
+  const registers = open.filter((b) => !b.retired && unit && books.some((x) => x.id === b.id && (x.unit === unit.id || x.owner === 'tp.' + unit.id))).map(({ id, name }) => ({ id, name }))
+  return registers.length ? { unit: unit!.name, registers } : { unit: null, registers: [] }
+}
+export function registerMock(route: string, get: boolean, body: unknown, id: string, roles: string[], query = ''): unknown {
+  const asked = new URLSearchParams(location.search), who: Actor = { id, username: id, roles, unit: STAFF[id] ?? null, heads: roles.includes('quan-tri-quy-trinh') ? undefined : UNITS.filter((u) => u.head && roles.includes(u.head)) }, manager = roles.includes('quan-tri-quy-trinh')
   const wanted = Number(asked.get('so-luong'))
   if (wanted && !books.length) seed(wanted, id)
   if (asked.get('so') === 'mau' && !books.length) seedUsed(id, manager)

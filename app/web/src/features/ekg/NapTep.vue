@@ -278,7 +278,7 @@ const check = () => work('Đang kiểm tra…', async () => {
           <UiAlert v-if="form.thuc_the && idle.length" id="khong-dung" tone="wait">
             <p v-if="uses.length">Không ai khác thấy các cột {{ idle.map((c) => `“${c}”`).join(', ') }}: chưa việc nào dùng đến. Chỉ bạn và trưởng {{ t('donVi') }} xem lại được.</p>
             <p v-else>Tệp này được lưu để bạn và trưởng {{ t('donVi') }} xem lại. Không ai khác thấy, và chưa dùng để kiểm tra {{ t('deNghi') }} nào.</p>
-            <p class="mt-1">Muốn sửa từng dòng, theo dõi số lượng hay được nhắc ngày kiểm tra thì dùng Sổ dữ liệu.{{ taoSo ? '' : ` Trưởng ${t('donVi')} hoặc Quản trị ${t('quyTrinh')} tạo được sổ.` }}</p>
+            <p class="mt-1">Muốn sửa từng dòng, theo dõi số lượng, chia sẻ cho {{ t('nguoiDuyet') }} xem hay được nhắc ngày kiểm tra thì dùng Sổ dữ liệu.{{ taoSo ? '' : ` Trưởng ${t('donVi')} hoặc Quản trị ${t('quyTrinh')} tạo được sổ.` }}</p>
             <template v-if="taoSo && !finishing" #action><UiButton id="thanh-so" size="sm" :disabled="!!busy" @click="toRegister">Tạo sổ từ tệp này</UiButton></template>
           </UiAlert>
         </div>
