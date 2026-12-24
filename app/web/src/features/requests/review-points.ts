@@ -27,6 +27,7 @@ export type ReviewInput = {
   escalation?: string | null
   empty?: EmptyField[] // what the sender left empty
   issueError?: unknown
+  model?: boolean // one is connected. Without it nobody was going to read the text, so nothing is said of that (D57).
   approvedAt?: string | null // when this person approved it before, if that was their last word on it
   revisedAt?: string // the last supplement
 }
@@ -48,7 +49,7 @@ const why = (path: ImpactPathNode[] | undefined): string => pathText((path ?? []
 // Names in one line; "(nếu có)" is said to the sender, not to whoever misses it.
 export const namesOf = (fields: EmptyField[]): string => fields.map((f) => (f.name || f.id).replace(/\s*\(nếu có\)$/i, '')).join(', ')
 
-export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, issueError, approvedAt, revisedAt, empty = [] }: ReviewInput): Review {
+export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, issueError, approvedAt, revisedAt, empty = [], model }: ReviewInput): Review {
   const points: Point[] = [], rest: Review['rest'] = []
   const again = approvedAt ? `Bạn đã duyệt lúc ${dateTime(approvedAt)}; ` : ''
   if (issueError) points.push({ id: 'chua-cap', tone: 'bad', text: `${again ? `${again}quay lại vì chưa` : 'Chưa'} cấp được ${t('vanBan')}: ${String(issueError)}`, source: 'Hệ thống' })
@@ -105,11 +106,11 @@ export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, is
           : goiY?.muc === 'luu-y' ? { tone: 'wait', text: goiY.ketLuan }
             : open ? { tone: 'wait', text: `Có ${open} điểm cần xem` }
               : passed ? { tone: 'good', text: 'Đủ điều kiện, không có điểm cần lưu ý' }
-                : rule || ai || impact ? { tone: 'neutral', text: `Chưa kiểm tra được trước, bạn đọc kỹ ${t('hoSo')}` } : null
+                : rule || impact || ai && (model || !unread) ? { tone: 'neutral', text: `Chưa kiểm tra được trước, bạn đọc kỹ ${t('hoSo')}` } : null
   const checked = [
     ...(blank ? [{ id: 'de-trong', text: `${T('nguoiGui')} để trống: ${blank}` }] : []),
     ...(rule && !failed ? [{ id: 'kiem-tra-luat', text: rule.tone === 'good' ? `Đúng quy tắc của ${t('quyTrinh')}` : `Quy tắc: ${rule.label}` }] : []),
-    ...(unread && !failed ? [{ id: 'ai-tham-dinh', text: 'Nội dung chưa được kiểm tra trước, bạn tự đọc' }] : []),
+    ...(unread && model && !failed ? [{ id: 'ai-tham-dinh', text: 'Nội dung chưa được kiểm tra trước, bạn tự đọc' }] : []),
     ...(ai && !says && !unread && !(failed && ai.by !== 'ai') && !(rule && ai.by !== 'ai') ? [{ id: 'ai-tham-dinh', text: `${who}: ${verdictLabel(ai.verdict, ai.by)}`, aiNgoai: ai.aiNgoai }] : []),
     ...(impact ? [{ id: 'du-lieu-luc', text: `${DATA}: ${impact.syncedAt ? `đọc lúc ${dateTime(impact.syncedAt)}${stale(impact.syncedAt) || impact.syncError ? ', có thể chưa mới' : ''}` : 'chưa đồng bộ lần nào'}` }] : []),
   ]

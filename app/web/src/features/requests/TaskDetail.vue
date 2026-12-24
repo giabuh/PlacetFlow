@@ -77,7 +77,7 @@ const inline = computed(() => !!props.presentation)
 
 const { proposal, proposalError, proposalLoading, impact, impactError, impactLoading, similar, registers, daXem } = useCaseData({ task: () => props.task, mode: () => mode.value, given: () => props.impact, callApi: props.callApi })
 const rule = computed(() => ruleVerdict(props.task.rule))
-const review = computed(() => reviewOf({ rule: rule.value, impact: impact.value, ai: props.task.ai, changes: props.task.changes, reply: props.task.revisions?.at(-1)?.reply, revisedAt: props.task.revisions?.at(-1)?.at, approvedAt: props.task.approvedAt, escalation: props.task.escalation, issueError: props.task.issueError, empty: props.task.empty }))
+const review = computed(() => reviewOf({ rule: rule.value, impact: impact.value, ai: props.task.ai, changes: props.task.changes, reply: props.task.revisions?.at(-1)?.reply, revisedAt: props.task.revisions?.at(-1)?.at, approvedAt: props.task.approvedAt, escalation: props.task.escalation, issueError: props.task.issueError, empty: props.task.empty, model: config.value.ai }))
 
 const caseTitle = computed(() => caseTitleOf(props.task, props.record ?? (props.listed ? { title: props.listed } : undefined)))
 const facts = computed(() => [caseTitle.value, props.task.amount ? money(props.task.amount) : '', props.task.initiator ? senderName(props.task) : ''].filter(Boolean).join(' · '))

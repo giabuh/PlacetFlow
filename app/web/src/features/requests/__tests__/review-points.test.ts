@@ -76,10 +76,17 @@ test('what the process asks for and is missing is said before the decision; what
 })
 
 test('the way to a point does not begin with the case that is open, and an unread text is a quiet line', () => {
-  const r = reviewOf({ ...nothing, rule: good, impact: impact('task-tp2') as ReviewInput['impact'], ai: { verdict: 'khong-kha-dung', review: 'Nội dung chưa được đọc trước, người duyệt tự đọc.', by: 'luat' } })
+  const r = reviewOf({ ...nothing, model: true, rule: good, impact: impact('task-tp2') as ReviewInput['impact'], ai: { verdict: 'khong-kha-dung', review: 'Nội dung chưa được đọc trước, người duyệt tự đọc.', by: 'luat' } })
   assert.ok(r.points.some((p) => p.proof) && r.points.every((p) => !p.proof?.startsWith('Hồ sơ này')))
   assert.ok(!r.points.some((p) => p.id === 'ai-tham-dinh'))
   assert.ok(r.checked.some((c) => c.text === 'Nội dung chưa được kiểm tra trước, bạn tự đọc'))
+})
+
+test('without a model nothing is said of a check that nobody was going to make', () => {
+  const ai = { verdict: 'khong-kha-dung', review: 'Nội dung chưa được đọc trước, người duyệt tự đọc.', by: 'luat' as const }
+  const r = reviewOf({ ...nothing, rule: good, ai })
+  assert.deepEqual([r.checked.map((c) => c.text), r.conclusion!.text], [['Đúng quy tắc của quy trình'], 'Đủ điều kiện, không có điểm cần lưu ý'])
+  assert.deepEqual([reviewOf({ ...nothing, ai }).conclusion, reviewOf({ ...nothing, ai, model: true }).conclusion!.text], [null, 'Chưa kiểm tra được trước, bạn đọc kỹ hồ sơ'])
 })
 
 test('what this person approved a moment ago is told with the budget, and weighs with it', () => {
