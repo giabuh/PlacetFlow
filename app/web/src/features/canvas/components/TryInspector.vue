@@ -48,7 +48,7 @@ const dataGroups = computed(() => {
     label: row.label, value: find(f)?.kind.startsWith('approval') ? f.options?.find(o => o.id === row.value)?.label ?? row.value : row.value,
   }))
   if (f.port && f.port !== 'out' && !find(f)?.kind.startsWith('approval')) output.push({ label: 'Trường hợp đã chọn', value: route(f) })
-  return [{ name: 'Đầu vào', rows: f.input }, { name: 'Đầu ra', rows: output }]
+  return [{ name: 'Bước này đọc', rows: f.input, none: 'Không cần dữ liệu nào.' }, { name: 'Bước này ghi thêm', rows: output, none: 'Không ghi thêm dữ liệu.' }]
 })
 const status = computed(() => props.answer.trace.paused ? 'Đã chạy riêng bước đã chọn'
   : props.answer.stoppedAt ? props.answer.stoppedAt.message : 'Đã đến bước “' + title(frames.value.at(-1)!) + '”')
@@ -90,7 +90,7 @@ const status = computed(() => props.answer.trace.paused ? 'Đã chạy riêng b�
               <dd class="font-medium">{{ showValue(row.value) }}</dd>
             </div>
           </dl>
-          <p v-else class="text-body text-steel">{{ group.name === 'Đầu vào' ? 'Không có giá trị đầu vào.' : 'Không ghi thêm dữ liệu.' }}</p>
+          <p v-else class="text-body text-steel">{{ group.none }}</p>
         </div>
         <UiField v-if="active.options?.length" id="try-option" label="Kết quả khi chạy lại">
           <select id="try-option" :value="option" @change="option = ($event.target as HTMLSelectElement).value" :class="input">

@@ -5,12 +5,13 @@
      failure. -->
 <script setup lang="ts">
 import { ref, reactive, computed, inject, watch, onMounted, onBeforeUnmount, nextTick, type PropType } from 'vue'
-import type { LineageResponse, OverviewActivityItem, OverviewCard, OverviewProgressItem, OverviewResponse, OverviewTableRow, OverviewView } from '../../../../server/insights/types.ts'
+import { holderText } from '../../../../server/requests/holder.ts'
+import type { LineageMember, LineageResponse, OverviewActivityItem, OverviewCard, OverviewProgressItem, OverviewResponse, OverviewTableRow, OverviewView } from '../../../../server/insights/types.ts'
 import type { BanTinResponse, BanTinTomTatResponse } from '../../../../server/ekg/types.ts'
 import type { BulletinLink } from '../../../../server/tro-ly/types.ts'
 import { revealTarget, showTarget } from '../../core/target.ts'
 import type { SharedList } from '../../core/shared-list.ts'
-import { filterQuery, forMe, type WorkItem } from '../requests/inbox.ts'
+import { filterQuery, forMe, waitedFor, type WorkItem } from '../requests/inbox.ts'
 import type { AdminProcessRow } from '../../../../server/workflow/types.ts'
 import { kc, api } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
@@ -18,6 +19,9 @@ import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
 import { ago, dateTime, hours, number, personName, type PersonClaims } from '../../core/format.ts'
 import { itemTime, sourceQuery, sourceText, type SourceParams, type SourceText } from './source.ts'
 import { routeOf } from '../../core/router.ts'
+import { speed } from './compare.ts'
+import { WHO_OPENS } from './operations-view.ts'
+import { standsAt } from '../../ui/status.ts'
 import { appOf, listBehind, nounOf, OPEN, type AppRef } from './app-lists.ts'
 import ProcessFigure from './ProcessFigure.vue'
 import FlowBars from './FlowBars.vue'
@@ -183,23 +187,31 @@ function openOwn(id: string) {
 
 // Shortened display labels per view; c.label stays intact for aria-label and the list.
 const stripLabels = (c: OverviewCard, view: OverviewView | undefined): { shortLabel?: string; mobileLabel?: string } => {
+  const during = `${data.value?.days} ngày`
   if (view === 'requester') {
     if (c.id === 'running') return { mobileLabel: 'Đang xử lý' }
     if (c.id === 'supplement') return { mobileLabel: 'Cần bổ sung' }
     if (c.id === 'validDocs') return { shortLabel: `${T('vanBan')} hiệu lực`, mobileLabel: T('vanBan') }
-    if (c.id === 'finished') return { shortLabel: 'Kết thúc trong kỳ', mobileLabel: 'Kết thúc' }
+    if (c.id === 'finished') return { shortLabel: `Kết thúc, ${during}` }
     return {}
   }
   if (c.id === 'running') return { mobileLabel: 'Đang xử lý' }
   if (c.id === 'stale') return { shortLabel: 'Chờ quá 3 ngày', mobileLabel: 'Quá 3 ngày' }
-  if (c.id === 'finished') return { shortLabel: 'Kết thúc trong kỳ', mobileLabel: 'Kết thúc' }
+  if (c.id === 'finished') return { shortLabel: `Kết thúc, ${during}` }
   if (c.id === 'waiting') return { shortLabel: 'Đang chờ tôi' }
   if (c.id === 'quick') return { shortLabel: 'Duyệt nhanh được' }
-  if (c.id === 'handled') return { shortLabel: 'Tôi đã xử lý' }
-  if (c.id === 'issued') return { shortLabel: view === 'reviewer' ? `${T('vanBan')} phòng cấp` : `${T('vanBan')} đã cấp`, mobileLabel: T('vanBan') }
+  if (c.id === 'handled') return { shortLabel: `Tôi đã xử lý, ${during}` }
+  if (c.id === 'issued') return { shortLabel: `${view === 'reviewer' ? `${T('vanBan')} phòng cấp` : `${T('vanBan')} đã cấp`}, ${during}` }
   return {}
 }
-const stripItems = computed(() => (data.value?.cards ?? []).map((c) => ({ ...c, ...stripLabels(c, data.value?.view), bad: c.id === 'stale' && c.value > 0 })) as StripCard[])
+const stripItems = computed(() => (data.value?.cards ?? []).map((c) => ({ ...c, ...stripLabels(c, data.value?.view), trend: c.trend && { ...c.trend, than: before.value }, bad: c.id === 'stale' && c.value > 0 })) as StripCard[])
+
+const before = computed(() => `${data.value?.days} ngày trước`)
+const during = computed(() => `${data.value?.days} ngày`)
+// A period without one before it: said once, instead of a growth from zero.
+const nothingBefore = computed(() => { const c = (data.value?.cards ?? []).filter((x) => x.trend && x.value); return c.length > 0 && c.every((x) => !x.trend!.prev) })
+const noSpeedBefore = computed(() => !data.value?.limited && active.value.some((r) => r.avgHours !== null) && active.value.every((r) => r.avgHoursBefore === null))
+const perApp = computed(() => `Hoàn thành, từ chối và thời gian xử lý tính trong ${during.value}.${noSpeedBefore.value ? ` ${before.value} chưa có ${t('hoSo')} nào xong, nên chưa so được nhanh hay chậm.` : ''}`)
 
 const chart = computed(() => data.value?.chart ?? null)
 
@@ -271,21 +283,21 @@ const activityGroups = computed(() => {
 // Requester: the step is null while an automated step runs, and a step count is shown only when the answer has one.
 const progressColumns = computed(() => [
   { key: 'title', label: T('deNghi'), primary: true },
-  { key: 'current', label: 'Bước hiện tại' },
+  { key: 'current', label: 'Đang ở đâu' },
   { key: 'step', label: 'Tiến độ' },
 ])
 const stepOf = (p: OverviewProgressItem) => (Number.isFinite(p.at) && Number.isFinite(p.of) && p.of!> 0 ? `bước ${p.at}/${p.of}` : null)
 const openTrack = (id: string) => { if (id) navigate('track', { id }) }
 
 // By application: what is late first; those nothing happened in are only named.
-const processColumns = [
+const processColumns = computed(() => [
   { key: 'name', label: 'Ứng dụng', primary: true },
   { key: 'running', label: 'Đang xử lý' },
   { key: 'overdue', label: 'Quá 3 ngày' },
-  { key: 'completed', label: 'Hoàn thành' },
-  { key: 'rejected', label: 'Từ chối' },
-  { key: 'avgHours', label: 'Xử lý trung bình' },
-]
+  { key: 'completed', label: `Hoàn thành, ${during.value}` },
+  { key: 'rejected', label: `Từ chối, ${during.value}` },
+  { key: 'avgHours', label: `Xử lý trung bình, ${during.value}` },
+])
 const appHref = (key: string) => (appOf(props.apps, key) ? routeOf('app', { key }) : undefined)
 const isIdle = (r: OverviewTableRow) => r.running === 0 && r.completed === 0 && r.rejected === 0
 const active = computed(() => (data.value?.table ?? []).filter((r) => !isIdle(r)).sort((a, b) => b.overdue - a.overdue || b.running - a.running))
@@ -313,6 +325,9 @@ async function openSource(params: SourceParams, label: string) {
 const closeSource = () => { sourceToken++; source.value = null }
 const loaded = computed(() => (source.value?.answer ? source.value as SourceState & SourceLoaded : null))
 
+// Behind a figure of open cases: who has each, and for how long.
+const heldBy = (it: LineageMember) => [it.holder && holderText(it.holder), it.since && `chờ ${waitedFor(it.since)}`].filter(Boolean).join(' · ')
+
 function onBulletinOpen(l: BulletinLink) {
   const quota = l.query?.['dinh-muc'], process = l.query?.['quy-trinh']
   if (quota) nextTick(() => showTarget(`dinh-muc-${quota}`))
@@ -337,6 +352,7 @@ function onBulletinOpen(l: BulletinLink) {
       <div v-else-if="!data" role="status" aria-label="Đang tải số liệu" class="h-24 rounded-card border border-ash bg-canvas"></div>
       <template v-else>
         <UiStatStrip :items="stripItems" :on-source="(c) => openSource({ so: c.id }, c.label)" />
+        <p v-if="nothingBefore" id="chua-co-ky-truoc" class="text-small text-fog">Chưa có số liệu của {{ before }} để so.</p>
         <p v-if="data.limited" id="tong-quan-gioi-han" class="text-small text-fog">Số liệu tính trên 1000 {{ t('hoSo') }} gần nhất.</p>
       </template>
     </section>
@@ -354,12 +370,12 @@ function onBulletinOpen(l: BulletinLink) {
         <span v-else>{{ row.title || row.process }}</span>
         <p v-if="row.title && row.process" class="text-micro text-fog">{{ row.process }}</p>
       </template>
-      <template #cell-current="{ row }">{{ row.current ?? 'Đang xử lý' }}</template>
+      <template #cell-current="{ row }">{{ row.current ? standsAt(row.current, row.holder) : 'Đang xử lý tự động' }}</template>
       <template #cell-step="{ row }">{{ stepOf(row) ?? '—' }}</template>
     </UiTable>
       </UiPanel>
 
-      <UiPanel v-if="data.table" title="Theo ứng dụng" :description="data.table.length ? `Hoàn thành, từ chối và thời gian xử lý tính trong ${data.days} ngày.` : undefined" flush>
+      <UiPanel v-if="data.table" title="Theo ứng dụng" :description="data.table.length ? perApp : undefined" flush>
         <UiEmpty v-if="!data.table.length" title="Bạn chưa phụ trách ứng dụng nào">
           <template v-if="data.view === 'admin'" #action><UiButton :href="routeOf('canvas')">{{ `Tạo ${t('quyTrinh')}` }}</UiButton></template>
         </UiEmpty>
@@ -370,7 +386,7 @@ function onBulletinOpen(l: BulletinLink) {
             <template #cell-overdue="{ row }"><ProcessFigure bad :value="row.overdue" :text="number(row.overdue)" :label="`Chờ quá 3 ngày, ${row.name}`" @open="openSource({ so: 'process.overdue', quyTrinh: row.key }, `Chờ quá 3 ngày · ${row.name}`)" /></template>
             <template #cell-completed="{ row }"><ProcessFigure :value="row.completed" :text="number(row.completed)" :label="`Hoàn thành, ${row.name}`" @open="openSource({ so: 'process.completed', quyTrinh: row.key }, `Hoàn thành · ${row.name}`)" /></template>
             <template #cell-rejected="{ row }"><ProcessFigure :value="row.rejected" :text="number(row.rejected)" :label="`Từ chối, ${row.name}`" @open="openSource({ so: 'process.rejected', quyTrinh: row.key }, `Từ chối · ${row.name}`)" /></template>
-            <template #cell-avgHours="{ row }"><ProcessFigure :value="row.avgHours" :text="hours(row.avgHours)" :label="`Xử lý trung bình, ${row.name}`" @open="openSource({ so: 'process.avgHours', quyTrinh: row.key }, `Thời gian xử lý · ${row.name}`)" /></template>
+            <template #cell-avgHours="{ row }"><ProcessFigure :value="row.avgHours" :text="hours(row.avgHours)" :label="`Xử lý trung bình, ${row.name}`" @open="openSource({ so: 'process.avgHours', quyTrinh: row.key }, `Thời gian xử lý · ${row.name}`)" /><p v-if="!noSpeedBefore && !data.limited" class="text-micro text-steel">{{ speed(row.avgHours, row.avgHoursBefore, data.days) }}</p></template>
           </UiTable>
           <div v-if="idle.length" class="border-t border-ash px-4.5 py-1">
             <UiDisclosure id="ung-dung-chua-co" :summary="`${idle.length} ứng dụng chưa có ${t('hoSo')} trong ${data.days} ngày`">
@@ -422,8 +438,11 @@ function onBulletinOpen(l: BulletinLink) {
       <template v-else-if="loaded">
         <p class="font-display text-stat font-extrabold tabular-nums tracking-stat">{{ loaded.text.value }}</p>
         <div v-if="loaded.answer.items?.length" class="-mx-4.5 border-y border-ash">
+          <p v-if="loaded.answer.items.some((it) => it.locked)" class="border-b border-ash px-4.5 py-2.5 text-small text-steel">{{ WHO_OPENS() }}</p>
           <ul class="divide-y divide-ash">
-            <UiRow v-for="(it, i) in loaded.answer.items" :key="i" :title="it.title" :meta="[itemTime(it.at), it.note].filter(Boolean).join(' · ')" :href="it.href ?? undefined" @click="(e: MouseEvent) => { if ((e.target as HTMLElement).closest('a')) closeSource() }" />
+            <UiRow v-for="(it, i) in loaded.answer.items" :key="i" :title="it.title" :meta="[itemTime(it.at), it.note].filter(Boolean).join(' · ')" :href="it.href ?? undefined" :locked="it.locked" @click="(e: MouseEvent) => { if ((e.target as HTMLElement).closest('a')) closeSource() }">
+              <p v-if="heldBy(it)" class="mt-0.5 text-small text-charcoal wrap-anywhere">{{ heldBy(it) }}</p>
+            </UiRow>
           </ul>
         </div>
         <p v-if="loaded.text.more" class="text-small text-fog">{{ loaded.text.more }}</p>

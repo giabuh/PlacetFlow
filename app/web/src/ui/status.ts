@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // One mapping from process states to badge tones, so every screen colours the same state the same way.
 
+import { holderText, type Holder } from '../../../server/requests/holder.ts'
 export { verdictLabel } from '../../../server/requests/verdict.ts'
 export const DOCUMENT_LABEL: Record<string, string> = { 'hop-le': 'Còn hiệu lực', 'het-han': 'Hết hạn', 'da-thu-hoi': 'Đã thu hồi' }
 
@@ -9,8 +10,8 @@ export const IMPACT_LABEL: Record<string, string> = { thap: 'Thấp', 'trung-bin
 
 export type Tone = 'current' | 'system' | 'good' | 'wait' | 'bad' | 'neutral'
 export type ToneKind = 'request' | 'handled' | 'preflight' | 'lookup' | 'deploy' | 'service' | 'account' | 'impact' | 'verdict' | 'document'
-export type RequestStatusLike = { done?: boolean; running?: boolean; status: string; taskId?: string | null; guidance?: { holder?: string } }
-export type HandledLike = { waitingFor?: string | null; ending?: string | null }
+export type RequestStatusLike = { done?: boolean; running?: boolean; status: string; taskId?: string | null; guidance?: { holder?: Holder } }
+export type HandledLike = { waitingFor?: string | null; ending?: string | null; holder?: Holder | null }
 export type PreflightLike = { missing?: unknown[]; verdict?: string | null }
 export type DeployLike = { replaces?: unknown }
 export type TimelineStepLike = { state: string; decision?: string | null; issue?: boolean }
@@ -48,7 +49,7 @@ export function toneOf(kind: ToneKind, value: unknown): Tone {
 }
 
 // Where a handled case is now: its ending, or the step it waits for.
-export const handledNow = ({ waitingFor, ending }: HandledLike): string => ending ?? (!waitingFor || waitingFor === 'Đang xử lý tự động' ? 'Đang xử lý tự động' : `Chờ ${waitingFor}`)
+export const handledNow = ({ waitingFor, ending, holder }: HandledLike): string => ending ?? (!waitingFor || waitingFor === 'Đang xử lý tự động' ? 'Đang xử lý tự động' : standsAt(waitingFor, holder))
 
 // The tone of one timeline step ({ state, decision? }, see UiStepper) and, when the timeline's graph is known, its node:
 // the issuing step is the system's, a step that may not happen ('maybe') is a condition.
@@ -58,15 +59,8 @@ export function stepTone(step: TimelineStepLike, node: { issue?: boolean } | nul
   return ({ current: 'current', maybe: 'wait' } as Record<string, Tone>)[step.state] ?? 'neutral'
 }
 
-// Who holds a step, when its name says so: "Phòng CTSV duyệt" is with Phòng CTSV. Empty for a name that says what is done and not by
-// whom ("Kiểm đếm", "Kiểm tra và duyệt", "Trình duyệt"): then the step is named instead.
-const HOLDER = /^(.+?)\s+(?:phê\s+|xét\s+|ký\s+)?duyệt$/iu
-const NOBODY = /,|(?:^|\s)(?:và|rồi|để|chờ|xin|trình|gửi|nộp|kiểm|xem|đã|được|cần|tự|không|chưa|đang|sẽ)$|^người$|^(?:kiểm|xem|đánh giá|thẩm|xác|đối|rà|soạn|lập|ký|duyệt|bước|lần|vòng|cấp \d)(?:\s|$)/iu
-export function holderOf(step: string): string {
-  const who = HOLDER.exec(step.trim())?.[1] ?? ''
-  return NOBODY.test(who) ? '' : who
-}
-export const standsAt = (step: string, holder?: string): string => { const who = holder ?? holderOf(step); return who ? `${who} đang xem` : `Đang ở bước “${step}”` }
+// Where an open step is: with whom, as the server says it, else its name. from: " từ <a time>".
+export const standsAt = (step: string, holder?: Holder | null, from = ''): string => holder ? holderText(holder, from) : `Đang ở bước “${step}”${from}`
 
 // The state of a request row or timeline ({ done, running, status, taskId? }) for its sender: the outcome, or who has it now. taskId is
 // the sender's own task.

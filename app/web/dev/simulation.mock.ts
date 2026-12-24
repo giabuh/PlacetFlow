@@ -16,7 +16,7 @@ let last: { id: string; frames: TryFrame[]; state: Partial<TryState> } | undefin
 export function simulate(graph: CanvasGraph, body: Record<string, unknown>) {
   const index = Number(body.index)
   const prior = body.mode && last?.id === body.id ? last : undefined
-  if (body.mode && !prior?.frames[index]) throw apiError(409, { message: 'Hãy chạy lại kịch bản.' })
+  if (body.mode && !prior?.frames[index]) throw apiError(409, { message: 'Hãy chạy thử lại.' })
   const state = JSON.parse(JSON.stringify(prior?.state ?? body)) as Partial<TryState>
   if (prior && typeof body.port === 'string') {
     const { node, visit } = prior.frames[index]

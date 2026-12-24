@@ -11,7 +11,7 @@ import type { AuthUser } from '../infra/platform.ts'
 import { sendStored } from '../infra/stored-file.ts'
 import { AUTO } from '../insights/operations.ts'
 import { decisionVerb, trailLine, vnDay } from '../insights/overview.ts'
-import { t } from '../org/terms.ts'
+import { t, T } from '../org/terms.ts'
 import type { Terms } from '../org/types.ts'
 import { covers, type Grant } from '../registers/link.ts'
 import { access as registerAccess, controlled, type Book } from '../registers/model.ts'
@@ -33,7 +33,7 @@ import { fieldAccess } from '../workflow/task-fields.ts'
 import type { FlowableProcessDefinition } from '../workflow/types.ts'
 import { tallyOf } from './tally.ts'
 import { caseSteps, type FinishedStep } from './steps.ts'
-import { levelUpOf } from '../requests/level-up.ts'
+import { readHolders } from '../requests/holders.ts'
 import { canAct, caseAddress, fieldsOf, fileOf, isNumeric, pagesFor, project, readable, rolesOn, type Grants } from './access.ts'
 import { readDefinition, type Definition } from './definition.ts'
 import type { CaseLinks, MeasureGroup, MeasurePage, RecordDetail, RecordPage, RecordRow, WorkspaceSummary, WorkspaceView } from './types.ts'
@@ -231,18 +231,21 @@ const accessTo = (def: Definition, c: Case, user: AuthUser, manager: boolean, mi
 const tookPart = (c: Case, user: AuthUser): boolean => c.vars.initiator === user.username || c.did.length > 0 || hasApprover(c.vars.approvers, user.username)
 const sees = ({ grants: g }: Access): boolean => g.manager || g.starter || g.current.length > 0 || g.past.length > 0
 
-function rowOf(c: Case, { def, grants }: Access, user: AuthUser, tasks: Tasks, mine: Tasks): RecordRow {
-  const may = readable(def, grants)
-  const values = project(def, may, c.vars)
+// The open step a row tells of: the reader's own, else the one that waits longest.
+function openTask(c: Case, { def }: Access, user: AuthUser, tasks: Tasks, mine: Tasks): { own?: FlowableTask; task?: FlowableTask } {
   const waiting = c.end ? [] : (tasks.get(c.id) ?? []).toSorted((a, b) => Date.parse(a.createTime ?? '') - Date.parse(b.createTime ?? ''))
   const own = c.end ? undefined : mine.get(c.id)?.find((x) => canAct(def, x.taskDefinitionKey, c.vars.initiator, user.username))
-  const task = own ?? waiting[0]
+  return { own, task: own ?? waiting[0] }
+}
+function rowOf(c: Case, access: Access, { own, task }: ReturnType<typeof openTask>): RecordRow {
+  const { def, grants } = access
+  const values = project(def, readable(def, grants), c.vars)
   return {
     id: c.id, title: values.title ? String(values.title) : def.workspace?.subject || def.flow.name || def.flow.key,
     // An open case with no task is in an automatic step, named as on the operations board.
     step: c.end ? null : task ? { id: task.taskDefinitionKey, name: task.name || task.taskDefinitionKey } : { id: AUTO, name: 'Hệ thống đang xử lý' },
     outcome: c.end ? outcomeOf(c.endId, c.why) : 'open', ending: c.end ? endWord(c.endId, c.vars, c.why) : null,
-    startedAt: c.start, since: iso(task?.createTime), endedAt: c.end, mine: grants.starter, taskId: own?.id ?? null, values,
+    holder: null, startedAt: c.start, since: iso(task?.createTime), endedAt: c.end, mine: grants.starter, taskId: own?.id ?? null, values,
   }
 }
 
@@ -359,7 +362,7 @@ app.get('/api/workspaces/:key', async (req): Promise<WorkspaceView> => {
 
 // Every case of an application the viewer may see, newest first, or a 404 for someone with no part in it. The list and the figures
 // read this one function, so they can never disagree on what is visible.
-type Seen = { row: RecordRow; access: Access }
+type Seen = { row: RecordRow; access: Access; c: Case; task?: FlowableTask }
 async function seenIn(svc: string, user: AuthUser, key: string): Promise<{ def: Definition; seen: Seen[]; truncated: boolean; readsAnywhere: () => Promise<Set<string>> }> {
   const d = await currentOf(svc, key)
   if (!d) throw noApp()
@@ -388,23 +391,38 @@ async function seenIn(svc: string, user: AuthUser, key: string): Promise<{ def: 
     const running = visible.filter((x) => !x.c.end).map((x) => x.c.id)
     for (let i = 0; i < running.length; i += ID_CHUNK) await Promise.all(running.slice(i, i + ID_CHUNK).map(async (id) => { open.set(id, await tasksOf(svc, id)) }))
   }
-  const seen = visible.map(({ c, access }): Seen => ({ access, row: rowOf(c, access, user, open, holding) }))
+  const seen = visible.map(({ c, access }): Seen => { const at = openTask(c, access, user, open, holding); return { access, c, task: at.task, row: rowOf(c, access, at) } })
     .sort(({ row: a }, { row: b }) => b.startedAt.localeCompare(a.startedAt) || a.id.localeCompare(b.id))
   if (!manager && !seen.length && !await isStarter(svc, d, user)) throw def instanceof Error && maybeManager(user) ? def : noApp()
   if (def instanceof Error) throw def
   return { def, seen, truncated, readsAnywhere: async () => readable(def, standing(def, user, manager, await isStarter(svc, d, user), mine.rows.filter((x) => keyOf(x.processDefinitionId) === key), seen.map((x) => x.access.grants))) }
 }
 
+// The same rows with who has each open step. A step that left its group names a person: the sender and the managers read who (D59).
+async function withHolders(svc: string, list: Seen[]): Promise<RecordRow[]> {
+  const [holderOf, terms] = await Promise.all([readHolders(gw, svc, list.flatMap((x) => x.task ?? []), app.log), words()])
+  return list.map(({ row, access: { def, grants }, c, task }) => {
+    if (!task) return row
+    const id = task.taskDefinitionKey, kind = def.flow.steps.find((s) => s.id === id)?.kind
+    if (kind === 'revise') return { ...row, holder: { name: T(terms, 'nguoiGui'), work: true } }
+    const reads = [...grants.current, ...grants.past.flat()].map((step) => fieldAccess(def.policy, step))
+    return { ...row, holder: holderOf({ task, vars: c.vars, offered: def.offered.get(id) ?? '', review: kind === 'review', named: grants.starter || grants.manager, canRead: (f) => reads.some((r) => r.canRead(f)) }) }
+  })
+}
+
 app.get('/api/workspaces/:key/records', async (req): Promise<RecordPage> => {
   const query = recordQuery(req)
-  const { def, seen, truncated } = await seenIn(await bffToken(), req.user, keyParam(req))
+  const svc = await bffToken()
+  const { def, seen, truncated } = await seenIn(svc, req.user, keyParam(req))
   const rows = seen.map((x) => x.row), scoped = rows.filter((r) => inScope(r, query.scope))
   if (query.scope === 'waiting') scoped.sort((a, b) => (a.since ?? '').localeCompare(b.since ?? ''))
   const counts: Record<string, number> = Object.fromEntries([...def.flow.steps.map((s) => s.id), ...Object.keys(OUTCOME)].map((id) => [id, 0]))
   for (const r of scoped) counts[stageOf(r)] = (counts[stageOf(r)] ?? 0) + 1
   const hits = scoped.filter((r) => (!query.stages.length || query.stages.includes(stageOf(r)))
     && (!query.q || Object.values(r.values).some((v) => v !== null && [v, showDay(v)].some((x) => fold(String(x)).includes(query.q)))))
-  return { rows: hits.slice(query.offset, query.offset + query.limit), total: hits.length, counts, tally: tallyOf(rows), truncated }
+  const shown = new Set(hits.slice(query.offset, query.offset + query.limit).map((r) => r.id))
+  const held = new Map((await withHolders(svc, seen.filter((x) => shown.has(x.row.id)))).map((r) => [r.id, r]))
+  return { rows: [...shown].map((id) => held.get(id)!), total: hits.length, counts, tally: tallyOf(rows), truncated }
 })
 
 // Figures over the same cases. A case where a field asked for is not the viewer's to read, or is not a number to add up, is left out
@@ -498,11 +516,10 @@ app.get('/api/workspaces/:key/records/:id', async (req): Promise<RecordDetail> =
   const svc = await bffToken()
   const { c, access, holding, done } = await openCase(svc, req)
   const [tasks, terms] = await Promise.all([c.end ? [] : tasksOf(svc, c.id), words()])
-  const row = rowOf(c, access, user, byCase(tasks), holding)
-  const current = row.step && row.step.id !== AUTO ? row.step.id : null
-  // A review that went to the next level waits for one person, not for its group; the sender's page names them.
-  const raised = tasks.some((x) => x.taskDefinitionKey === current && levelUpOf(c.vars, x))
-  return { row, ...await historyOf(svc, c, access, user, terms, current, done), done, holders: current && !raised ? access.def.groups.get(current) ?? [] : [] }
+  const at = openTask(c, access, user, byCase(tasks), holding)
+  const [row] = await withHolders(svc, [{ c, access, task: at.task, row: rowOf(c, access, at) }])
+  const current = row!.step && row!.step.id !== AUTO ? row!.step.id : null
+  return { row: row!, ...await historyOf(svc, c, access, user, terms, current, done), done }
 })
 
 // The file of one field of a case, for who reads that field on that case (readable). The address names the field, never the key: a caller

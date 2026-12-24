@@ -137,6 +137,7 @@ async function fixture(t: TestContext, options: Partial<WorkflowState> = {}) {
         return Object.values(SOURCES)
       }
       if (path === '/data/vai_tro?select=ma,ten,phong_ban&order=ma') return [{ ma: 'ctsv', ten: 'Phòng Công tác sinh viên', phong_ban: 'Phòng CTSV' }]
+      if (path === '/data/vai_tro?select=ma,ten') return [{ ma: 'ctsv', ten: 'Phòng Công tác sinh viên' }]
       if (path === '/data/vai_tro?select=ma') return (state.roles ?? ['ctsv']).map((ma) => ({ ma }))
       if (path.startsWith('/data/han_muc_giay?')) return [{ student_id: 'sv1', so_giay_vay_von: 0, so_giay_nvqs: 0 }]
       if (path === '/workflow-dmn/dmn-rule/execute') { state.dmnInput = opts.body as WorkflowState['dmnInput']; return { resultVariables: (state.dmnReasons ?? []).map((r) => [{ name: 'reason', value: r }]) } }
@@ -545,7 +546,7 @@ test('handled list asks Flowable for the processes this user approved', async (t
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual(state.handledQuery!.variables, [{ name: 'approvers', value: '%,tp.hcth,%', operation: 'like', type: 'string' }])
   assert.equal(state.handledQuery!.finished, undefined, 'the finished ones too')
-  assert.deepEqual(res.json().rows[0], { processInstanceId: 'p1', process: 'Duyệt tờ trình', title: 'Máy chiếu', initiatorName: null, amount: null, decision: null, decidedAt: null, waitingFor: 'Ban Giám đốc duyệt', ending: null, endedAt: null,
+  assert.deepEqual(res.json().rows[0], { processInstanceId: 'p1', process: 'Duyệt tờ trình', title: 'Máy chiếu', initiatorName: null, amount: null, decision: null, decidedAt: null, waitingFor: 'Ban Giám đốc duyệt', holder: null, ending: null, endedAt: null,
     escalation: 'Vượt định mức còn lại của đơn vị', issueError: null, href: null })
 })
 
@@ -1218,6 +1219,8 @@ test('the lineage route makes the same reads as the overview, minus the requeste
       assert.equal((await call(url, undefined, 'GET')).statusCode, 200)
       seen.push(state.paths.map((p) => (p.path + JSON.stringify(p.body)).replace(/\d{4}-\d\d-\d\dT[^Z"]*Z/g, 'NOW')).filter((p) => !p.startsWith('/workflow/runtime/tasks?processInstanceId=')))
     }
+    // Who holds the requests in progress is read for the page alone.
+    seen[0] = seen[0]!.filter((p) => !p.startsWith('/data/vai_tro') && !p.startsWith('/data/giao_tam'))
     // What follows works out the addresses of the records shown (workspaces caseLinks).
     assert.deepEqual(seen[1].slice(0, seen[0].length), seen[0], user.username)
   }
@@ -1457,7 +1460,7 @@ test('the requester sees their own requests with progress and all their valid do
   assert.equal(res.statusCode, 200, res.body)
   const body = res.json()
   assert.equal(body.view, 'requester')
-  assert.deepEqual(body.progress, [{ processInstanceId: 'p1', title: 'Đi xe buýt', process: 'Giấy xác nhận sinh viên', current: 'Phòng CTSV duyệt', at: 1, of: 2 }])
+  assert.deepEqual(body.progress, [{ processInstanceId: 'p1', title: 'Đi xe buýt', process: 'Giấy xác nhận sinh viên', current: 'Phòng CTSV duyệt', holder: { name: 'Phòng Công tác sinh viên' }, at: 1, of: 2 }])
   const value = (id: string) => body.cards.find((c: { id: string }) => c.id === id).value
   assert.equal(value('running'), 1)
   assert.equal(value('finished'), 1)

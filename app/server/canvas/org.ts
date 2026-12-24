@@ -88,20 +88,22 @@ export function orgFindings(graph: CanvasGraph, org: CanvasOrg, lc: CanvasLabelC
   const roleOf = new Map(org.roles.map((r) => [r.ma, r]))
   const empty = (code: string): boolean => roleOf.has(code) && org.holders[code] === 0
   // Without a node the group is one that creates cases: nobody waits for work there, nobody can send.
-  const noHolder = (code: string, node?: string): CanvasFinding => ({
+  const noHolder = (codes: string[], node?: string): CanvasFinding => ({
     severity: 'warning', code: 'org-role-no-holder',
-    message: `Nhóm "${roleOf.get(code)!.ten}" chưa có ai giữ: ${node ? 'không ai nhận được việc' : `không ai trong nhóm này tạo được ${lc.words.t('hoSo')}`}`,
+    message: `Nhóm ${codes.map((c) => `"${roleOf.get(c)!.ten}"`).join(', ')} chưa có ai giữ: ${node ? 'không ai nhận được việc' : `không ai trong nhóm này tạo được ${lc.words.t('hoSo')}`}`,
     ...(node && { node }),
   })
-  const out: CanvasFinding[] = [...new Set(graph.process.starters ?? [])].filter(empty).map((c) => noHolder(c))
+  const out: CanvasFinding[] = [...new Set(graph.process.starters ?? [])].filter(empty).map((c) => noHolder([c]))
   const headless = org.units.filter((u) => u.head === null).length
   for (const n of graph.nodes.filter((x): x is ApprovalNode | ApprovalTaskNode | StaffNode => STAFFED.has(x.kind))) {
-    out.push(...[...new Set(n.props.groups ?? [])].filter(empty).map((c) => noHolder(c, n.id)))
+    // One group with people in it is enough: the work arrives.
+    const groups = [...new Set(n.props.groups ?? [])]
+    if (groups.length && groups.every(empty)) out.push(noHolder(groups, n.id))
     if (n.props.groupFrom && headless > 0) {
-      out.push({ severity: 'warning', code: 'org-unit-no-head', node: n.id, message: `Có ${headless} ${unit} chưa có nhóm trưởng: việc của các ${unit} đó chuyển cho nhóm "${roleLabel(lc, FALLBACK_ROLE)}"` })
+      out.push({ severity: 'warning', code: 'org-unit-no-head', node: n.id, message: `${headless} ${unit} chưa có trưởng: việc từ đó chuyển cho nhóm "${roleLabel(lc, FALLBACK_ROLE)}"` })
     }
     if (n.props.groupFrom && org.usersWithoutUnit > 0) {
-      out.push({ severity: 'warning', code: 'org-user-no-unit', node: n.id, message: `Có ${org.usersWithoutUnit} người dùng chưa thuộc ${unit} nào: bước này không tìm được nhóm duyệt cho họ` })
+      out.push({ severity: 'warning', code: 'org-user-no-unit', node: n.id, message: `${org.usersWithoutUnit} người hiện chưa thuộc ${unit} nào` })
     }
   }
   return out

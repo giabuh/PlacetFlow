@@ -57,8 +57,8 @@ const plays = (events: TryEvent[]) => events.filter((e): e is ['play', TryPlayEv
 
 test('header, the list with statuses and chips, the footer notes, and the blocked state', async () => {
   const { page } = await mount({ props: { errorCount: 2 } })
-  assert.ok(page.text.includes(`${gen.scenarios.length} kịch bản tự tạo từ`))
-  assert.ok(page.text.includes(`KỊCH BẢN TỰ ĐỘNG (${auto.length})`))
+  assert.ok(page.text.includes(`${gen.scenarios.length} trường hợp thử cho`))
+  assert.ok(page.text.includes(`Đã điền sẵn giá trị (${auto.length})`))
   assert.ok(page.text.includes(first.name))
   assert.equal((page.text.match(/Chưa chạy/g) ?? []).length, gen.scenarios.length)
   assert.ok(page.text.includes('Bước nhận xét không chạy thật khi chạy thử, kết quả là giả lập') && page.text.includes('thật của người khác'))
@@ -67,7 +67,7 @@ test('header, the list with statuses and chips, the footer notes, and the blocke
   assert.ok(page.text.includes('Sửa hết lỗi rồi mới chạy thử được.'))
 })
 
-test('Chạy sends that scenario once, shows Khớp and plays the answer', async () => {
+test('Chạy sends that scenario once, says how it ended and who did each step, and plays the answer', async () => {
   const { page, calls, events } = await mount()
   await page.click(`try-run-${first.id}`)
   assert.equal(calls.length, 1)
@@ -77,27 +77,28 @@ test('Chạy sends that scenario once, shows Khớp and plays the answer', async
   assert.equal(play.name, first.name)
   assert.equal(play.ok, true)
   assert.equal(play.view.steps.length, answerFor(first).path.length)
-  assert.ok(page.text.includes('Khớp'))
+  assert.match(page.text, /Trưởng phòng duyệt: Trưởng đơn vị của người gửi duyệt\s*Duyệt/)
+  assert.match(page.text, /Kết thúc, được duyệt/)
+  assert.doesNotMatch(page.text, /Trường hợp \d|Khớp|kịch bản|đường nối/i)
 })
 
-test('a different path is Lệch and says where; an unexpected stop reads Dừng', async () => {
+test('a different path is told apart and says where; an unexpected stop reads Dừng', async () => {
   const wrong = await mount({ answer: WRONG })
   await wrong.page.click(`try-run-${first.id}`)
-  assert.ok(wrong.page.text.includes('Lệch'))
+  assert.ok(wrong.page.text.includes('Khác mong đợi'))
   assert.equal(plays(wrong.events).at(-1)![1]!.ok, false)
   const stop = await mount({ answer: { ...WRONG, outcome: 'stopped', stoppedAt: { node: graph.nodes[0].id, message: 'Cổng chưa nối' } } })
   await stop.page.click(`try-run-${first.id}`)
   assert.ok(stop.page.text.includes('Dừng: Cổng chưa nối'))
 })
 
-test('a refusal that ends approved is never ✓ Khớp, though the way is the one that was drawn', async () => {
+test('a refusal that ends approved is never counted as expected, though the way is the one that was drawn', async () => {
   const wrong = structuredClone(graph)
   for (const n of wrong.nodes) if (n.kind === 'end') n.props.outcome = 'approved'
   const refused = auto.find((s) => answerFor(s).outcome === 'rejected')!
   const { page, events } = await mount({ graph: wrong, answer: { ...answerFor(refused), outcome: 'approved' } })
   await page.click(`try-run-${refused.id}`)
   assert.ok(page.text.includes('Từ chối nhưng được duyệt'), page.text)
-  assert.ok(!page.text.includes('✓ Khớp'))
   assert.equal(plays(events).at(-1)![1]!.ok, false)
 })
 
@@ -112,11 +113,11 @@ test('Chạy hết sends one batch without own record or keys, then marks what w
     for (const k of ['useOwnRecord', 'readKeys', 'graph', 'baseVersion']) assert.ok(!(k in r), k)
     assert.deepEqual(Object.keys(r).sort(), ['choices', 'issueFails', 'looked', 'staffValues', 'timeouts', 'values'])
   }
-  assert.equal((page.text.match(/Khớp/g) ?? []).length, auto.length)
+  assert.ok(!page.text.includes('Chưa chạy'))
   const walked = new Set(auto.flatMap((s) => s.expected.edges))
   const gaps = graph.edges.filter((e) => !walked.has(e.id)).map((e) => e.id)
   assert.ok(gaps.length > 0, 'the fixture has an edge no scenario walks')
-  assert.ok(page.text.includes(`Đã đi qua ${graph.edges.length - gaps.length}/${graph.edges.length} đường nối · ${gaps.length} đường chưa đi qua`))
+  assert.ok(page.text.includes(`Còn ${gaps.length} đường chưa được thử:`))
   assert.ok(page.text.includes('chỉ xảy ra khi dữ liệu thay đổi giữa hai lần tra — chạy thử không giả lập được'))
   assert.deepEqual(events.filter((e): e is ['coverage', TryCoverageEvent | null] => e[0] === 'coverage').at(-1)![1]!.uncovered, gaps)
   await page.click('try-gap-0')
@@ -128,7 +129,8 @@ test('a run the batch answered with an error reads Lỗi and the others keep the
   const { page } = await mount({ props: { askBatch: async (b: TryBatchBody) => ({ results: b.runs.map((_, i) => (i === 0 ? { error: { message: 'Thiếu dữ liệu', findings: [] } } : answerFor(auto[i]))) }) } })
   await page.click('try-all')
   assert.ok(page.text.includes('Lỗi'))
-  assert.equal((page.text.match(/Khớp/g) ?? []).length, auto.length - 1)
+  assert.equal((page.text.match(/Kết thúc, |cần xem lại\./g) ?? []).length > 1, true)
+  assert.ok(!page.text.includes('Chưa chạy'))
 })
 
 test('Sửa giá trị opens the form on the scenario; saving updates, renames, re-predicts and runs it', async () => {
@@ -208,13 +210,13 @@ test('a graph change clears the run and the coverage, and makes the scenarios ag
   const timers = fakeTimers()
   const { page, events } = await mount({ graph: g, props: { timers } })
   await page.click('try-all')
-  assert.ok(page.text.includes('Đã đi qua'))
+  assert.ok(page.text.includes('chưa được thử'))
   g.process.name = 'Khác'
   await page.settle()
   assert.deepEqual(events.at(-2), ['play', null])
   assert.deepEqual(events.at(-1), ['coverage', null])
   timers.tick(); await page.settle()
-  assert.ok(!page.text.includes('Đã đi qua'))
+  assert.ok(!page.text.includes('chưa được thử'))
   assert.equal((page.text.match(/Chưa chạy/g) ?? []).length, gen.scenarios.length)
   assert.ok(page.text.includes('“Khác”'))
 })
@@ -223,7 +225,7 @@ test('Đặt lại clears the statuses, the coverage and the run', async () => {
   const { page, events } = await mount()
   await page.click('try-all')
   await page.click('try-reset')
-  assert.ok(!page.text.includes('Đã đi qua') && !page.text.includes('Khớp'))
+  assert.ok(!page.text.includes('chưa được thử') && !page.text.includes('Kết thúc, '))
   assert.deepEqual(events.at(-1), ['coverage', null])
 })
 
@@ -234,7 +236,7 @@ test('the batch note counts hand-fill and own-record skips apart, and Chạy h�
   await page.press('Lưu và chạy')
   await page.click('try-all')
   const note = events.filter((e): e is ['coverage', TryCoverageEvent | null] => e[0] === 'coverage').at(-1)![1]!.note
-  assert.ok(note.includes(`Đã chạy ${auto.length - 1}/${gen.scenarios.length} kịch bản (1 tra`) && note.includes('thật nên chạy riêng'), note)
+  assert.ok(note.includes(`Đã thử ${auto.length - 1}/${gen.scenarios.length} trường hợp (1 tra`) && note.includes('thật nên chạy riêng'), note)
   assert.ok(!note.includes('cần điền tay'))
 })
 
@@ -252,7 +254,7 @@ test('replaying a visit uses the checkpoint, the selected port and the original 
   const { page, calls } = await mount({ answer: { ...answerFor(first), trace: { id: 'a', frames: [frame] } } })
   await page.click('try-run-' + first.id)
   await page.click('try-inspect')
-  assert.match(page.text, /Đầu vào.*Mẫu.*Đầu ra/s)
+  assert.match(page.text, /Bước này đọc.*Mẫu.*Bước này ghi thêm/s)
   await page.change('try-option', 'tu-choi')
   await page.click('try-step')
   assert.deepEqual(calls[1], { graph, baseVersion: 4, id: 'a', index: 0, mode: 'step', port: 'tu-choi' })

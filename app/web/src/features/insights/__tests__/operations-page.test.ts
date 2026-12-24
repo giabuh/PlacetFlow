@@ -9,14 +9,14 @@ import { NAVIGATE, RELOAD, ROUTE, RUN } from '../../../core/run.ts'
 import { apiError } from '../../../core/api-error.ts'
 import type { RouteQuery } from '../../../core/router.ts'
 
-const row = (id: string, over: Partial<ProgressRow> = {}): ProgressRow => ({ id, processKey: 'to-trinh', process: 'Duyệt tờ trình', title: 'Hồ sơ ' + id, initiator: 'nv1', initiatorName: 'Đỗ Minh Hải', step: 'Trưởng phòng duyệt', waitsFor: 'group', holders: ['tp'],
+const row = (id: string, over: Partial<ProgressRow> = {}): ProgressRow => ({ id, processKey: 'to-trinh', process: 'Duyệt tờ trình', title: 'Hồ sơ ' + id, initiator: 'nv1', initiatorName: 'Đỗ Minh Hải', step: 'Trưởng phòng duyệt', waitsFor: 'group', holder: { name: 'Trưởng phòng Kho' },
   startTime: null, since: new Date(Date.now() - 80 * 3_600_000).toISOString(), hours: 80, overdue: true, taskId: null, href: null, remind: null, ...over })
-const answer = (rows: ProgressRow[], over: Partial<ProgressResponse> = {}): ProgressResponse => ({ processes: [{ key: 'to-trinh', name: 'Duyệt tờ trình' }, { key: 'giay', name: 'Xin giấy' }], counts: { open: 14, overdue: 2, sender: 1 }, step: null, rows, total: rows.length, page: 1, size: 50, limited: false, ...over })
+const answer = (rows: ProgressRow[], over: Partial<ProgressResponse> = {}): ProgressResponse => ({ slowest: [], processes: [{ key: 'to-trinh', name: 'Duyệt tờ trình' }, { key: 'giay', name: 'Xin giấy' }], counts: { open: 14, overdue: 2, sender: 1 }, step: null, rows, total: rows.length, page: 1, size: 50, limited: false, ...over })
 const KEY = 'overdue:to-trinh:tpReview'
 
 async function open(reply: (path: string, body?: unknown) => unknown, query: RouteQuery = {}) {
   const route = ref({ name: 'operations', params: {}, query }), asked: string[] = []
-  const page = await mountSfc('features/insights/Operations.vue', { roles: [{ ma: 'tp', ten: 'Trưởng phòng Kho' }],
+  const page = await mountSfc('features/insights/Operations.vue', {
     provide: { [RUN]: (_: string, fn: () => unknown) => fn(), [RELOAD]: ref(0), [ROUTE]: route, [NAVIGATE]: (name: string, _: unknown, q: RouteQuery = {}) => { route.value = { name, params: {}, query: q } } },
     callApi: async (path: string, options?: { body?: unknown }) => { asked.push(path); const r = reply(path, options?.body); if (r instanceof Error) throw r; return r } })
   await page.settle()
@@ -27,12 +27,23 @@ test('one list over all processes: what, whose, where, with whom, how long; a ca
   const { page, asked } = await open(() => answer([row('1', { taskId: 't1' }), row('2', { href: '#/ung-dung/to-trinh/ho-so/2' }), row('3')]))
   assert.deepEqual(asked, ['/progress'])
   assert.match(page.text, /Duyệt tờ trình · Đỗ Minh Hải gửi/)
-  assert.match(page.text, /Đang ở bước “Trưởng phòng duyệt” · Trưởng phòng Kho đang giữ/)
+  assert.match(page.text, /Trưởng phòng Kho đang xem · bước “Trưởng phòng duyệt”/)
   assert.match(page.text, /Quá hạn · Chờ 3 ngày/)
   assert.ok(page.find((p) => p.href === '#/viec/t1?tu=operations'))
   assert.ok(page.find((p) => p.href === '#/ung-dung/to-trinh/ho-so/2?ve=operations'))
   assert.equal(page.el('tien-do-3')!.children.length > 0 && page.find((p) => String(p.href).includes('ho-so/3')), null)
+  assert.equal(page.text.match(/Hồ sơ có ổ khóa: chỉ người gửi, người duyệt và quản trị mở được\./g)?.length, 1, 'who can open a locked line is said once')
   assert.equal(page.el('xem-cot'), null, 'columns are of one process')
+})
+
+test('each process says its slowest step now, three first, and leads to that step', async () => {
+  const slowest = ['a', 'b', 'c', 'd'].map((key) => ({ key, process: 'Quy trình ' + key, step: 's', name: 'Trưởng phòng duyệt', waiting: 9, since: new Date(Date.now() - 6.5 * 86_400_000).toISOString() }))
+  const { page } = await open(() => answer([row('1')], { slowest }))
+  assert.match(page.text, /Trưởng phòng duyệt: 9 đang chờ, lâu nhất 6 ngày/)
+  assert.ok(page.find((p) => String(p.href).startsWith('#/van-hanh?') && String(p.href).includes('quy-trinh=a') && String(p.href).includes('buoc=s')))
+  assert.equal(page.el('cham-d'), null)
+  await page.click('cham-nhat-them')
+  assert.ok(page.el('cham-d'))
 })
 
 test('the figures are the filters: pressing one asks for that list and puts it in the address', async () => {

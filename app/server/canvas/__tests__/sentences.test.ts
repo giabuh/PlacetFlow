@@ -56,6 +56,53 @@ test('a branch says its conditions and the value of a choice by name', () => {
   assert.match(waysText(sentencesOf(g, ctx).find((s) => s.kind === 'branch')!), /Mức độ bằng Cần xử lý ngay/)
 })
 
+// The leave form as somebody built it who wanted "over three days the directors too", then a last step for everybody.
+const long = (): CanvasGraph => {
+  const g = leave()
+  const at = { position: { x: 0, y: 0 }, size: { w: 1, h: 1 }, doc: '', timer: null, parts: {} }
+  g.nodes.push({ ...at, id: 'split', kind: 'branch', name: '', props: { rows: [{ id: 'r1', when: [{ var: 'days', op: '>', value: 3 }], reason: '' }], otherwise: true } },
+    { ...structuredClone(approval(g)), id: 'gd', name: 'Ban Giám đốc duyệt', props: { ...structuredClone(approval(g).props), groups: ['gd'] } } as never)
+  const to = (id: string, target: string) => { g.edges.find((e) => e.source === id && e.port !== 'tu-choi')!.target = target }
+  const record = g.nodes.find((n) => n.kind === 'staff')!.id
+  to('approve', 'split')
+  const bad = g.nodes.find((n) => n.kind === 'end' && n.props.outcome === 'rejected')!.id
+  g.edges.push(...[['split', 'r1', 'gd'], ['split', 'otherwise', record], ['gd', 'duyet', record], ['gd', 'tu-choi', bad]].map(([source, port, target], i) => ({ id: 'x' + i, source: source!, port: port!, target: target!, label: '' })))
+  return g
+}
+const only = (g: CanvasGraph) => Object.fromEntries(sentencesOf(g, ctx).filter((s) => s.only).map((s) => [s.id, s.only]))
+
+test('a step of one case says so in the check and in the list; a step where the cases meet again does not', () => {
+  const g = long(), record = g.nodes.find((n) => n.kind === 'staff')!.id
+  assert.equal(only(g).gd, 'chỉ khi Số ngày nghỉ lớn hơn 3')
+  assert.equal(only(g)[record], undefined)
+  assert.equal(wayOf(g, ctx), 'Nhân viên gửi → Phòng Quản lý duyệt → Ban Giám đốc duyệt (chỉ khi Số ngày nghỉ lớn hơn 3) → Phòng Hành chính điền thông tin')
+  // The mistake a first-time builder made: the last step stands behind the directors only.
+  const good = g.nodes.find((n) => n.kind === 'end' && n.props.outcome === 'approved')!.id
+  g.edges.find((e) => e.source === 'split' && e.port === 'otherwise')!.target = good
+  assert.equal(only(g)[record], 'chỉ khi Số ngày nghỉ lớn hơn 3')
+  assert.match(wayOf(g, ctx), /Phòng Hành chính điền thông tin \(chỉ khi Số ngày nghỉ lớn hơn 3\)$/)
+})
+
+test('what is left over is said as its opposite, what follows a refusal by the refusal, and no way back makes a step conditional', () => {
+  const g = long(), record = g.nodes.find((n) => n.kind === 'staff')!.id, good = g.nodes.find((n) => n.kind === 'end' && n.props.outcome === 'approved')!.id
+  g.edges.find((e) => e.source === 'gd' && e.port === 'duyet')!.target = good
+  assert.equal(only(g)[record], 'chỉ khi Số ngày nghỉ từ 3 trở xuống')
+  g.edges.find((e) => e.source === 'gd' && e.port === 'tu-choi')!.target = 'approve'
+  assert.deepEqual(only(g), { gd: 'chỉ khi Số ngày nghỉ lớn hơn 3', [record]: 'chỉ khi Số ngày nghỉ từ 3 trở xuống' })
+  const refused = leave()
+  const last = refused.nodes.find((n) => n.kind === 'staff')!.id
+  for (const e of refused.edges) if (e.source === 'approve') e.port = e.port === 'duyet' ? 'tu-choi' : 'duyet'
+  assert.equal(only(refused)[last], 'chỉ khi “Duyệt đơn” bị từ chối')
+})
+
+test('a sender without a row of their own is said as somebody in no unit', () => {
+  const g = byHead(long())
+  const split = g.nodes.find((n) => n.id === 'split')!.props as { rows: { when: object[] }[] }
+  split.rows[0]!.when = [{ var: 'cb_found', op: '==', value: false }]
+  assert.equal(only(g).gd, 'chỉ khi người gửi chưa thuộc đơn vị nào')
+  assert.match(waysText(sentencesOf(g, ctx).find((s) => s.id === 'split')!), /^Nếu người gửi chưa thuộc đơn vị nào thì/)
+})
+
 test('two versions differ only in the sentences that changed; moving a block changes none', () => {
   const before = leave(), after = structuredClone(before)
   after.nodes.forEach((n) => { n.position.x += 40 })

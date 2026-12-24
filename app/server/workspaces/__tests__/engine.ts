@@ -11,6 +11,8 @@ import type { FlowableProcessDefinition } from '../../workflow/types.ts'
 
 export const KEY = 'cap-thiet-bi'
 const ADMIN = 'quan-tri-quy-trinh'
+// The names of the groups, for a test that reads who has a step (engine's `first`).
+export const NAMES = async (path: string): Promise<unknown> => (path.startsWith('/data/vai_tro?') ? [{ ma: 'kho', ten: 'Tổ Kho' }, { ma: 'truong-phong', ten: 'Trưởng phòng Hành chính' }] : undefined)
 export const PEOPLE = {
   'khach': ['khach'], // no part in anything
   'an': ['nhan-vien'], 'binh': ['nhan-vien'], 'dung': ['nhan-vien'], // may send; dung never did

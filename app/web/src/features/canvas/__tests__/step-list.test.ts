@@ -190,6 +190,11 @@ test('a list edit moves the drawing only while it is as the machine laid it out'
   const after = applyOps(g, tidy(g, ops))
   const at = Object.fromEntries(after.nodes.map((n) => [n.id, n.position]))
   for (const [id, place] of Object.entries(autoLayout(after))) assert.deepEqual(at[id], place, id) // a split end is not placed
+  // The words of a condition stand on the line: a changed one moves what follows, or the next step would find an untidy drawing.
+  const cased = applyOps(after, tidy(after, addStepOps(after, { source: 'approval1', port: 'duyet' }, 'branch').ops)), branch = cased.nodes.find((n) => n.kind === 'branch')!.id
+  const rows = [{ id: 'r1', when: [{ var: 'soNgay', op: '>', value: 1234567890 }], reason: '' }]
+  const said = applyOps(cased, tidy(cased, withJoins(cased, [{ op: 'setProps', id: branch, path: 'props.rows', value: rows }])))
+  for (const [id, place] of Object.entries(autoLayout(said))) assert.deepEqual(said.nodes.find((n) => n.id === id)?.position, place, id)
   const moved = applyOps(g, moveOps({ approval1: { x: 500, y: 300 } }))
   assert.deepEqual(applyOps(moved, tidy(moved, addStepOps(moved, { source: 'approval1', port: 'duyet' }, 'approval').ops)).nodes.find((n) => n.id === 'approval1')!.position, { x: 500, y: 300 })
 })

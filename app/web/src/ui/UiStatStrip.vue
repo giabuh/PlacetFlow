@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Figures side by side in one panel (four or five on a wide screen, two on a phone). With `onSource` a figure is a button that
-     opens the list of what it counts; `trend` against the period before is a compact +N / −N with the old count in its title. -->
+     opens the list of what it counts; `trend` says in words how far the figure is from the period before (`than`), and nothing when that
+     period had nothing: growth from zero reads like a result. -->
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
 import { number } from '../core/format.ts'
@@ -16,9 +17,8 @@ type StatStripItem = {
   hint?: string // more about the figure, quiet
   bad?: boolean // the number itself is a warning
   okChip?: string | null
-  trend?: { prev?: number | null } | null
+  trend?: { prev?: number | null; than?: string } | null
 }
-type StatDelta = { text: string; cls: string; title: string }
 
 const props = defineProps({
   items: { type: Array as PropType<StatStripItem[]>, required: true },
@@ -28,22 +28,17 @@ const props = defineProps({
 
 const displayOf = (c: StatStripItem) => (typeof c.value === 'number' ? props.format(c.value) : String(c.value ?? ''))
 
-const deltaOf = (c: StatStripItem): StatDelta | null => {
-  if (typeof c.value !== 'number' || !Number.isFinite(c.trend?.prev)) return null
-  const d = c.value - (c.trend!.prev as number)
-  if (d === 0) return null
-  return {
-    text: d > 0 ? `+${props.format(d)}` : `\u2212${props.format(Math.abs(d))}`,
-    cls: d > 0 ? 'bg-blue-tint text-blue' : 'bg-paper text-steel',
-    title: `Kỳ trước: ${props.format(c.trend!.prev as number)}`,
-  }
+const deltaOf = (c: StatStripItem): string => {
+  if (typeof c.value !== 'number' || !c.trend?.prev) return ''
+  const d = c.value - c.trend.prev, than = c.trend.than ?? 'kỳ trước'
+  return d === 0 ? `Bằng ${than}` : `${d > 0 ? '+' : '\u2212'}${props.format(Math.abs(d))} so với ${than}`
 }
 
 const okOf = (c: StatStripItem) => c.okChip ?? (c.id === 'stale' && c.value === 0 ? 'ổn' : null)
 
 const openLabelOf = (c: StatStripItem) => {
-  const prev = Number.isFinite(c.trend?.prev) ? `, kỳ trước ${props.format(c.trend!.prev as number)}` : ''
-  return `${c.label}: ${displayOf(c)}${prev}, mở danh sách`
+  const delta = deltaOf(c)
+  return `${c.label}: ${displayOf(c)}${delta && `, ${delta}`}, mở danh sách`
 }
 
 // Four in a row on a wide screen, or five when there are just five: no figure is left alone on a line.
@@ -73,9 +68,8 @@ const cellBorder = (i: number) => [
         </template>
         <span v-else>{{ c.shortLabel || c.label }}</span>
         <span v-if="okOf(c)" class="rounded-pill bg-green-tint px-2 py-0.5 text-micro font-semibold text-green">{{ okOf(c) }}</span>
-        <span v-if="deltaOf(c)" :title="(deltaOf(c) as StatDelta).title" class="rounded-pill px-2 py-0.5 text-micro font-semibold tabular-nums"
-          :class="(deltaOf(c) as StatDelta).cls">{{ (deltaOf(c) as StatDelta).text }}</span>
       </p>
+      <p v-if="deltaOf(c)" class="text-micro text-steel tabular-nums">{{ deltaOf(c) }}</p>
       <p v-if="c.note" class="text-micro text-amber wrap-anywhere">{{ c.note }}</p>
       <p v-if="c.hint" class="text-micro text-fog wrap-anywhere">{{ c.hint }}</p>
     </div>

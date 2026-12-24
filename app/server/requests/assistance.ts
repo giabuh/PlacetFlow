@@ -6,6 +6,7 @@ import type { Terms } from '../org/types.ts'
 import { endWord, outcomeOf, reviewed } from '../workflow/progress.ts'
 import { paperNote, type PaperNews } from '../documents/papers.ts'
 import { levelUpOf, whoDecides } from './level-up.ts'
+import type { Holder } from './holder.ts'
 import type { DraftValidation, FlowableVariable, FormProperty, RequestGuidance, RevisionEntry } from './types.ts'
 
 // previous: the stored variables of the request ({ id: value }), read server-side, never from the client; an unchanged
@@ -29,7 +30,7 @@ export function validateDraft(props: FormProperty[], raw: unknown, partial = tru
 }
 
 // The submitter's own task (assigned to the initiator) is the only thing a requester can act on.
-export function requestGuidance(history: { endTime?: string | null; endActivityId?: string | null; deleteReason?: string | null }, vars: Record<string, unknown>, task: { id?: string; assignee?: string | null; name?: string } | null, terms: Partial<Terms> = DEFAULT_TERMS, { hasIssue = true, paper = null }: { hasIssue?: boolean; paper?: PaperNews } = {}): RequestGuidance {
+export function requestGuidance(history: { endTime?: string | null; endActivityId?: string | null; deleteReason?: string | null }, vars: Record<string, unknown>, task: { id?: string; assignee?: string | null; name?: string } | null, terms: Partial<Terms> = DEFAULT_TERMS, { hasIssue = true, paper = null, holder = null }: { hasIssue?: boolean; paper?: PaperNews; holder?: Holder | null } = {}): RequestGuidance {
   if (task && task.assignee && task.assignee === vars.initiator) return {
     summary: `${T(terms, 'deNghi')} đang chờ bạn: ${task.name}.`, nextAction: 'supplement', label: task.name!,
   }
@@ -51,11 +52,12 @@ export function requestGuidance(history: { endTime?: string | null; endActivityI
   }
   const up = task && levelUpOf(vars, task)
   return {
-    summary: up ? up.to ? `${T(terms, 'deNghi')} đang chờ ${up.name} ở bước ${task.name}, vì bạn là người duyệt duy nhất của bước này. Bạn chưa cần làm gì.`
+    summary: up ? up.to ? `${T(terms, 'deNghi')} đang chờ ${holder?.name ?? up.name} ở bước ${task.name}, vì bạn là người duyệt duy nhất của bước này. Bạn chưa cần làm gì.`
         : `${T(terms, 'deNghi')} đang chờ: ${task.name}. ${whoDecides(up)}`
       : vars.issueError ? `Chưa cấp được ${t(terms, 'vanBan')}; ${t(terms, 'nguoiDuyet')} đang kiểm tra lại. Bạn chưa cần làm gì.`
+      : task && holder?.instead ? `${T(terms, 'deNghi')} đang chờ ${holder.name} ở bước ${task.name}, được giao làm thay ${holder.instead}. Bạn chưa cần làm gì.`
       : task ? `${T(terms, 'deNghi')} đang chờ: ${task.name}. Bạn chưa cần làm gì.` : `${T(terms, 'deNghi')} đang được kiểm tra và xử lý. Bạn chưa cần làm gì.`,
-    nextAction: 'wait', label: 'Đang xử lý', ...(vars.issueError || up && !up.to ? { problem: true as const } : {}), ...(up?.to ? { holder: up.name } : {}),
+    nextAction: 'wait', label: 'Đang xử lý', ...(vars.issueError || up && !up.to ? { problem: true as const } : {}), ...(holder ? { holder } : {}),
   }
 }
 

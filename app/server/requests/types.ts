@@ -11,6 +11,7 @@ import type { LiveHub, RequestSeal } from '../ekg/types.ts'
 import type { RecordName } from '../org/record-name.ts'
 import type { TermKey, Terms } from '../org/types.ts'
 import type { LinkedBlock, RuleResult, SourceRegistry, StaffStep } from '../sources/types.ts'
+import type { Holder } from './holder.ts'
 import type { Withdrawal } from './withdraw.ts'
 import type { ApprovalTrailRow, DescribedField, DeviceInfo, EmptyField, FlowableProcessDefinition, FlowableVariable, FormProperty, PlannedStep, ScreeningConfig, StepProgress, TypedFlowableVariable } from '../workflow/types.ts'
 
@@ -91,7 +92,7 @@ export type RequestGuidance = {
   nextAction: 'supplement' | 'documents' | 'done' | 'contact' | 'wait'
   label: string
   problem?: true // the summary says something the state alone does not
-  holder?: string // who has it, when that is not whom the step is named after (level-up.ts)
+  holder?: Holder // who has the open step, as far as it is known
 }
 
 export type TroLyViec = 'duyet-nhanh' | 'soan-y-kien' | 'xep-viec' | 'nhac' | 'giao-tam'
@@ -365,6 +366,7 @@ export type HandledRequestItem = {
   decision: string | null // this person's own last decision on it, and when
   decidedAt: string | null
   waitingFor: string | null // null once it has ended
+  holder: Holder | null // who has it now, when this person may know
   ending: string | null // how it ended (workflow/progress.ts endWord)
   endedAt: string | null
   escalation: string | null
