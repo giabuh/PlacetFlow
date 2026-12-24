@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Whether the system runs, in one sentence; then only what is in trouble, with what it stops and what to do. For quan-tri-he-thong,
-     measured on open and on demand (at most once every 5s, as the server remembers its answer that long). -->
+     measured on open and on demand (the server remembers its answer for 5 s). -->
 <script setup lang="ts">
-import { ref, computed, inject, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, inject, watch, onMounted } from 'vue'
 import type { HopDenStatus, ServiceStatus, SystemStatusResponse, WebhookStatus } from '../../../../server/system/types.ts'
 import { api, kc } from '../../core/api.ts'
 import { RUN, RELOAD } from '../../core/run.ts'
@@ -24,7 +24,6 @@ import UiTable from '../../ui/UiTable.vue'
 const props = withDefaults(defineProps<{ userRoles?: string[]; busy?: string }>(), { userRoles: () => [] })
 const run = inject(RUN)!
 
-const COOLDOWN_MS = 5000
 const CLOCK = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
 
 const services = ref<ServiceStatus[]>([])
@@ -32,8 +31,6 @@ const webhook = ref<WebhookStatus | null>(null)
 const log = ref<HopDenStatus | null>(null)
 const checkedAt = ref('')
 const failed = ref('')
-const cooling = ref(false)
-let timer: ReturnType<typeof setTimeout> | undefined
 
 const load = () => run('Đang kiểm tra…', async () => {
   try {
@@ -43,15 +40,13 @@ const load = () => run('Đang kiểm tra…', async () => {
     log.value = answer.hopDen ?? null
     checkedAt.value = answer.checkedAt
     failed.value = ''
-    cooling.value = true
-    clearTimeout(timer)
-    timer = setTimeout(() => { cooling.value = false }, COOLDOWN_MS)
   } catch (e) { failed.value = (e as Error).message }
 })
 
-const verdict = computed(() => verdictOf(services.value))
+const notices = computed(() => noticesOf(webhook.value, log.value))
+const verdict = computed(() => verdictOf(services.value, notices.value.length))
 const LOOK = { good: ['circle-check', 'text-green'], wait: ['triangle-alert', 'text-amber'], bad: ['circle-alert', 'text-red'] } as const
-const troubles = computed(() => [...services.value.filter((s) => !s.ok).map(troubleOf), ...noticesOf(webhook.value, log.value)])
+const troubles = computed(() => [...services.value.filter((s) => !s.ok).map(troubleOf), ...notices.value])
 const webhookLine = computed(() => {
   const w = webhook.value
   if (!w) return ''
@@ -69,14 +64,13 @@ async function copy(command: string) {
 const consoleUrl = `${kc.authServerUrl ?? ''}/admin/${kc.realm}/console/`
 
 onMounted(load)
-onBeforeUnmount(() => clearTimeout(timer))
 watch(inject(RELOAD)!, load)
 </script>
 
 <template>
   <div class="flex flex-col gap-5">
     <UiPageHeader :title="pages().system.title">
-      <template #actions><UiButton id="status-again" variant="primary" icon="refresh-cw" :disabled="!!busy || cooling" @click="load">Kiểm tra lại</UiButton></template>
+      <template #actions><UiButton id="status-again" variant="primary" icon="refresh-cw" :disabled="!!busy" @click="load">Kiểm tra lại</UiButton></template>
     </UiPageHeader>
     <UiAlert v-if="failed" tone="error">Chưa kiểm tra được: {{ failed }}<template #action><UiButton size="sm" :disabled="!!busy" @click="load">Thử lại</UiButton></template></UiAlert>
     <p v-if="!checkedAt && !failed" role="status" class="text-steel">Đang kiểm tra…</p>

@@ -24,7 +24,7 @@ const status = (services: Service[], more = {}) => ({ checkedAt: '2026-12-24T04:
 
 test('all well is one sentence with the time, and nothing to look at', async () => {
   const page = await open(() => status(FINE))
-  assert.match(page.text, /Mọi thứ đang chạy bình thường/)
+  assert.match(page.text, /Mọi dịch vụ đang chạy bình thường/)
   assert.match(page.text, /Đã kiểm tra lúc 11:40:00/)
   assert.doesNotMatch(page.text, /Cần xem/)
   page.unmount()
@@ -32,12 +32,12 @@ test('all well is one sentence with the time, and nothing to look at', async () 
 
 test('a service that is down is told by what nobody can do, with the command to run; one switched off is no trouble', async () => {
   const page = await open(() => status(but('workflow', { note: 'Không phản hồi trong 3 giây' })))
-  assert.match(page.text, /Quy trình đang ngừng/)
+  assert.match(page.text, /Phần xử lý quy trình đang ngừng/)
   assert.match(page.text, /Chưa gửi và chưa duyệt được hồ sơ/)
   assert.match(page.text, /docker compose logs --tail 50 flowable/)
   page.unmount()
   const off = await open(() => status(but('ai', { ok: true, off: true })))
-  assert.match(off.text, /Mọi thứ đang chạy bình thường/)
+  assert.match(off.text, /Mọi dịch vụ đang chạy bình thường/)
   assert.match(off.text, /Chưa bật/)
   off.unmount()
 })
@@ -52,7 +52,7 @@ test('a model still being fetched is starting, not down, and stops nobody', asyn
 
 test('messages that were given up do not turn the sentence, and are listed', async () => {
   const page = await open(() => status(FINE, { webhook: { on: true, failed: 1, pending: 0, lastSent: null } }))
-  assert.match(page.text, /Mọi thứ đang chạy bình thường/)
+  assert.match(page.text, /Mọi dịch vụ đang chạy bình thường/)
   assert.match(page.text, /1 tin không gửi được/)
   page.unmount()
 })

@@ -103,7 +103,7 @@ const noAccount = computed(() => (unit.value && loaded.value && !failed.value &&
 
 const table = computed(() => rows.value.map((r) => { const list = rolesInOrder(r).map((c) => roleName(c, props.roles)); return { ...r, name: nameOf(r), shownRoles: props.roles ? list.slice(0, 2) : [], moreRoles: props.roles ? list.slice(2) : [] } }))
 const columns = [
-  { key: 'person', label: 'Người', primary: true, class: 'w-1/2 min-w-48 wrap-anywhere' },
+  { key: 'person', label: 'Người', primary: true, class: 'w-2/5 min-w-48 wrap-anywhere' },
   { key: 'unit', label: `${T('donVi')} và chức vụ`, class: 'min-w-36 wrap-anywhere' },
   { key: 'roles', label: 'Vai trò', class: 'min-w-36 wrap-anywhere' },
 ]

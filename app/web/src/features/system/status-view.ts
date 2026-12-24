@@ -16,7 +16,7 @@ const parts = (): Record<string, { name: string; effect: string; compose: string
   identity: { name: 'Đăng nhập', effect: 'Không ai đăng nhập được, và người đang làm việc sẽ dần bị đăng xuất.', compose: 'keycloak' },
   gateway: { name: 'Cổng kết nối', effect: 'Các trang không đọc và không lưu được dữ liệu.', compose: 'gateway' },
   data: { name: 'Cơ sở dữ liệu', effect: `Không mở và không lưu được ${t('hoSo')} nào.`, compose: 'postgres postgrest' },
-  workflow: { name: T('quyTrinh'), effect: `Chưa gửi và chưa duyệt được ${t('hoSo')}.`, compose: 'flowable' },
+  workflow: { name: `Phần xử lý ${t('quyTrinh')}`, effect: `Chưa gửi và chưa duyệt được ${t('hoSo')}.`, compose: 'flowable' },
   storage: { name: 'Kho tệp', effect: `Không tải lên và không mở được tệp đính kèm, ${t('vanBan')} đã cấp.`, compose: 'storage' },
   ai: { name: 'AI', effect: `Không có gợi ý và nhận xét của AI. ${T('hoSo')} vẫn gửi và duyệt bình thường.`, compose: 'ollama' },
 })
@@ -32,13 +32,13 @@ export function troubleOf(s: ServiceStatus): Trouble {
   return base
 }
 
-export function verdictOf(services: ServiceStatus[]): Verdict {
+export function verdictOf(services: ServiceStatus[], notices = 0): Verdict {
   const down = services.filter((s) => !s.ok).map(troubleOf)
   const bad = down.filter((d) => d.tone === 'bad')
   if (bad.length > 1) return { tone: 'bad', title: `${bad.length} phần của hệ thống đang có lỗi`, text: bad.map((d) => d.name).join(', ') }
   if (bad.length) return { tone: 'bad', title: bad[0]!.state === 'Đang ngừng' ? `${bad[0]!.name} đang ngừng` : `${bad[0]!.name}: ${bad[0]!.state.toLowerCase()}`, text: bad[0]!.effect }
   if (down.length) return { tone: 'wait', title: `${down[0]!.name}: ${down[0]!.state.toLowerCase()}`, text: down[0]!.effect }
-  return { tone: 'good', title: 'Mọi thứ đang chạy bình thường', text: '' }
+  return { tone: 'good', title: 'Mọi dịch vụ đang chạy bình thường', text: notices ? `Có ${notices} mục nên xem bên dưới.` : '' }
 }
 
 // What does not stop anybody and still wants a look: messages given up, decisions not yet in the log.

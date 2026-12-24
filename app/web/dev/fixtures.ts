@@ -134,7 +134,7 @@ export const roles = () => [
   ['nhan-vien', 'Nhân viên', ''],
   ['ban-giam-doc', 'Ban Giám đốc', 'Ban Giám đốc'],
   ['quan-tri-quy-trinh', 'Quản trị quy trình', ''],
-  ['quan-tri-he-thong', 'Quản trị hệ thống (người dùng và vai trò)', ''],
+  ['quan-tri-he-thong', 'Quản trị hệ thống', ''],
   ['tbm-cntt', 'Trưởng bộ môn Công nghệ phần mềm', 'Bộ môn Công nghệ phần mềm'],
   ['tbm-qtkd', 'Trưởng bộ môn Quản trị kinh doanh', 'Bộ môn Quản trị kinh doanh'],
   ['tp-hcth', 'Trưởng phòng Hành chính - Tổng hợp', 'Phòng Hành chính - Tổng hợp'],

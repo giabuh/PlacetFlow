@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Screenshots of the Plugin page, catalog tab, as qt.hethong at 1280 and 390 px, with a real-browser check that the expected text shows.
-// Usage: node scripts/e2e-danh-muc-anh.mts <dir> <label> <expected text> [dialog|installed]
-// "installed" shoots the Installed tab instead; "dialog" also opens the replace-source dialog of the last "Thay nguồn" row. Needs the isolated stack (PLACETFLOW_URL) and Playwright:
+// Screenshots of the extensions page as qt.hethong at 1280 and 390 px, with a real-browser check that the expected text shows.
+// Usage: node scripts/e2e-danh-muc-anh.mts <dir> <label> <expected text> [dialog]
+// "dialog" opens the extension mst-check and asks to take it from the catalog instead (replace its source). Needs the isolated stack (PLACETFLOW_URL) and Playwright:
 // PLAYWRIGHT_DIR=<folder holding node_modules/playwright> (default: the global npm root). Called by scripts/e2e-danh-muc.sh.
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
@@ -31,7 +31,7 @@ type PwContext = { newPage: () => Promise<PwPage>; close: () => Promise<void> }
 type PwBrowser = { newContext: (opts: { viewport: { width: number; height: number } }) => Promise<PwContext>; close: () => Promise<void> }
 
 const [dir, label, expected, mode] = process.argv.slice(2)
-if (!dir || !label || !expected) { console.error('Cách dùng: e2e-danh-muc-anh.mts <thư mục> <nhãn> <chữ cần thấy> [dialog|installed]'); process.exit(2) }
+if (!dir || !label || !expected) { console.error('Cách dùng: e2e-danh-muc-anh.mts <thư mục> <nhãn> <chữ cần thấy> [dialog]'); process.exit(2) }
 const { chromium } = createRequire((process.env.PLAYWRIGHT_DIR ?? execSync('npm root -g').toString().trim()).replace(/\/?$/, '/'))('playwright') as { chromium: { launch: () => Promise<PwBrowser> } }
 const APP = process.env.PLACETFLOW_URL ?? 'http://localhost:19080'
 const env = Object.fromEntries((readFileSync(new URL('../.env', import.meta.url), 'utf8').split('\n')
@@ -52,11 +52,12 @@ try {
       await page.click('#kc-login')
       await page.waitForURL((u) => u.origin === new URL(APP).origin && !u.pathname.startsWith('/auth/'), { timeout: 30_000 })
       await page.evaluate(() => { location.hash = '#/plugin' })
-      if (mode !== 'installed') await page.click('#plugin-tab-catalog', { timeout: 30_000 })
       await page.getByText(expected).locator('visible=true').first().waitFor({ timeout: 30_000 })
       if (mode === 'dialog') {
-        await page.getByRole('button', { name: /^Thay nguồn cài đặt của/ }).locator('visible=true').last().click()
-        await page.getByText('Thay nguồn cài đặt', { exact: true }).waitFor({ timeout: 30_000 })
+        await page.click('#plugin-mst-check')
+        await page.getByText('Chi tiết kỹ thuật').locator('visible=true').first().click()
+        await page.getByRole('button', { name: /^Lấy từ / }).click()
+        await page.getByText('Từ nay lấy tiện ích này từ nguồn mới').waitFor({ timeout: 30_000 })
       }
       await page.waitForLoadState('networkidle').catch(() => {})
       await page.waitForTimeout(1000) // the page fades in while it loads

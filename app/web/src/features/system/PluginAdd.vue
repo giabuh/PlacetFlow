@@ -38,7 +38,7 @@ const manifest = computed(() => (state.value && state.value !== 'invalid' ? prev
 const needsReplace = computed(() => entry.value?.state === 'nguon-khac' || sourceChanged(preview.value, failure.value))
 const updating = computed(() => state.value === 'upgrade' || state.value === 'major-blocked')
 const name = computed(() => manifest.value?.title ?? entry.value?.title ?? '')
-const title = computed(() => (name.value ? `${updating.value || entry.value?.state === 'co-ban-moi' ? 'Cập nhật' : 'Thêm'} ${name.value}` : props.from.mode === 'url' ? 'Thêm từ địa chỉ' : 'Thêm từ tệp plugin.json'))
+const title = computed(() => (name.value ? `${updating.value || entry.value?.state === 'co-ban-moi' ? 'Cập nhật' : 'Thêm'} tiện ích ${name.value}` : props.from.mode === 'url' ? 'Thêm từ địa chỉ' : 'Thêm từ tệp plugin.json'))
 const blocked = computed(() => (props.from.mode === 'url' && !url.value.trim()) || (props.from.mode === 'file' && !text.value.trim()) || (entry.value !== null && !preview.value && !failure.value)
   || state.value === 'invalid' || (!!preview.value && ((props.from.mode === 'url' && !confirmUnsigned.value) || (needsReplace.value && !replaceSource.value))))
 

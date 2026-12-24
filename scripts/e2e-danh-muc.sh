@@ -4,7 +4,7 @@
 # served over http by a throwaway container, then mst-check is installed from it, updated, revoked (the plugin switches itself off), taken
 # over from an offline bundle (refused until replaceSource), and uninstalled. Needs ./.env copied as STACK-THU.md says.
 # Catalog settings go to the app through the environment of this script only (no tracked file and no .env change); on exit the app is
-# recreated without them. Optional: SHOTS=<dir> also takes screenshots of the catalog tab (needs PLAYWRIGHT_DIR, see e2e-danh-muc-anh.mts).
+# recreated without them. Optional: SHOTS=<dir> also takes screenshots of the extensions page (needs PLAYWRIGHT_DIR, see e2e-danh-muc-anh.mts).
 # Never run it against the main stack: it refuses any project but placetflow-thu.
 set -euo pipefail
 jq() { command jq "$@" | tr -d '\r'; }
@@ -115,7 +115,7 @@ field "danh mục không báo lỗi" "[.catalogs[] | select(.url==\"$CATURL\")][
 field "danh mục có 1 mục" '.entries | length' 1
 check "trạng thái mst-check 1.0.0" chua-cai "$(state 1.0.0 http)"
 field "độ tin cậy ghi theo danh mục" '.entries[0].trust' da-kiem
-shots chua-cai "Chưa cài"
+shots chua-cai "Có thể thêm"
 
 # --- 3. Preview, then install from the catalog.
 call "xem trước bản cài" 200 "$SYS" POST /admin/plugins/catalog/preview "$(jq -nc --arg u "$CATURL" '{id:"mst-check",version:"1.0.0",catalog:$u}')"
@@ -139,7 +139,7 @@ call "làm mới danh mục" 200 "$SYS" POST /admin/plugins/catalog/refresh '{}'
 field "làm mới không lỗi" '[.results[] | select(.ok == false)] | length' 0
 check "1.0.1 có bản mới" co-ban-moi "$(state 1.0.1 http)"
 field "ghi phiên bản đang dùng" '[.entries[] | select(.version=="1.0.1")][0].installedVersion' 1.0.0
-shots co-ban-moi "Có bản mới"
+shots co-ban-moi "Cập nhật"
 call "cập nhật lên 1.0.1" 200 "$SYS" POST /admin/plugins/catalog/install "$(jq -nc --arg u "$CATURL" '{id:"mst-check",version:"1.0.1",catalog:$u}')"
 field "đã lên 1.0.1" .plugin.version 1.0.1
 field "vẫn bật sau cập nhật" .plugin.enabled true
@@ -165,7 +165,7 @@ check "nhật ký chạy ghi thêm một lần thu hồi" $((RUNS0 + 1)) "$(revo
 call "không bật lại bản bị thu hồi" 409 "$SYS" POST "/admin/plugins/$PLUGIN/enable" '{}'
 call "không cài tay bản bị thu hồi" 400 "$SYS" POST /admin/plugins "$(jq -nc --slurpfile m "$TMP/m101.json" '{manifest:$m[0]}')"
 field "thông báo nêu lý do thu hồi" '.message | startswith("Phiên bản này đã bị thu hồi")' true
-shots bi-thu-hoi "Bị thu hồi: lỗi kiểm tra" installed
+shots bi-thu-hoi "Đã bị thu hồi"
 
 # --- 6. Offline bundle of a second copy of the catalog (1.0.2 added): imported, it is "another source" for the installed plugin.
 cp -r "$CAT" "$CAT2"
@@ -179,8 +179,8 @@ field "gói có 2 bản" .catalog.plugins 2
 call "danh mục sau khi nhập gói" 200 "$SYS" GET /admin/plugins/catalog
 check "1.0.2 trong gói là nguồn khác" nguon-khac "$(state 1.0.2 bundle:)"
 check "1.0.0 trong gói cũng là nguồn khác" nguon-khac "$(state 1.0.0 bundle:)"
-shots nguon-khac "Đã cài từ nguồn khác"
-shots thay-nguon "Đã cài từ nguồn khác" dialog
+shots nguon-khac "Đang có"
+shots thay-nguon "Đang có" dialog
 
 # --- 7. Another source is refused until replaceSource: true; the plugin stays off through the swap and can then be switched on.
 pick=$(jq -nc --arg u "$BUNDLE" '{id:"mst-check",version:"1.0.2",catalog:$u}')

@@ -21,7 +21,7 @@ import UiIcon from '../../ui/UiIcon.vue'
 
 const props = defineProps<{ it: RunView; connected: boolean; error?: string; busy?: string }>()
 const emit = defineEmits<{ close: []; key: [] }>()
-const title = computed(() => ({ new: `Đã thêm ${props.it.title}`, upgrade: `Đã cập nhật ${props.it.title}`, key: `Khóa mới của ${props.it.title}` })[props.it.kind])
+const title = computed(() => ({ new: `Đã thêm tiện ích ${props.it.title}`, upgrade: `Đã cập nhật tiện ích ${props.it.title}`, key: `Khóa mới của ${props.it.title}` })[props.it.kind])
 const command = computed(() => {
   const docker = withKey(props.it.run?.docker ?? '', props.it.secret)
   return docker && props.it.kind !== 'new' ? replacing(docker, props.it.clientId) : docker
