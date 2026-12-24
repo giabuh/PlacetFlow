@@ -6,7 +6,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import type { RecordDetail, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
 import type { RequestTimelineResponse, TaskDetailResponse, VerdictBy } from '../../../../server/requests/types.ts'
 import type { ApiError } from '../../core/api-error.ts'
-import { shortDateTime } from '../../core/format.ts'
+import { money, shortDateTime } from '../../core/format.ts'
 import { whileSeen } from '../../core/shared-list.ts'
 import { capitalize } from '../../core/terms.ts'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -172,7 +172,9 @@ onBeforeUnmount(() => { clearInterval(timer); stopLooking() })
 
 <template>
   <section ref="section" :aria-labelledby="surface === 'page' ? undefined : 'case-heading'" :aria-label="surface === 'page' ? row?.title ?? app.subject : undefined" class="scroll-mt-below-topbar" :aria-busy="loading">
-    <UiPageHeader v-if="surface === 'page'" ref="heading" class="mb-5" :title="row?.title ?? app.subject" :description="sentBy" :back="back" />
+    <UiPageHeader v-if="surface === 'page'" ref="heading" class="mb-5" :title="row?.title ?? app.subject" :description="sentBy" :back="back">
+      <template v-if="task?.amount" #actions><b id="so-tien" class="font-display text-page font-bold tabular-nums">{{ money(task.amount) }}</b></template>
+    </UiPageHeader>
     <div v-else class="mb-4 flex items-start justify-between gap-4">
       <div class="min-w-0">
         <h2 id="case-heading" ref="heading" tabindex="-1" class="font-display text-heading font-bold wrap-anywhere focus:outline-none">{{ row?.title ?? app.subject }}</h2>
