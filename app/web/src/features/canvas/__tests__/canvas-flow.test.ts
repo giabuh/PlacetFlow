@@ -2433,6 +2433,18 @@ test('a leave request needs one answer: everyone may send and the head of the se
   assert.equal(g.nodes.find((n) => n.id === start.target)!.kind, 'lookup')
 })
 
+test('the template window says of a group that nobody is in it, before and after it is chosen', async () => {
+  const screen = await open({ processKey: null, routes: { [READINESS]: () => ({ ...READY, rolesWithoutHolder: [{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }] }) } })
+  screen.named('start-app-nghi-phep').props.onClick()
+  await settle()
+  screen.find('app-step-1-q').props.onFocus()
+  await settle()
+  assert.match(textOf(screen.find('app-step-1-o-ban-giam-doc')), /Chưa có ai trong nhóm/)
+  assert.doesNotMatch(textOf(screen.find('app-step-1-o-hanh-chinh')), /Chưa có ai/)
+  await pickGroup(screen, 'app-step-1', 'ban-giam-doc')
+  assert.match(screen.text(), /Ban Giám đốc\s*· chưa có ai/)
+})
+
 test('a template cannot be created while a group is missing', async () => {
   const screen = await open({ processKey: null })
   screen.named('start-app-ban-hang').props.onClick()

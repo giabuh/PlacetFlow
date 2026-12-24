@@ -474,8 +474,11 @@ async function convertOld() {
   convertError.value = (done as { failed?: string })?.failed ? `Chưa mở được bản nháp cũ: ${(done as { failed?: string }).failed}` : ''
 }
 const reloadCatalog = () => api<LiveCatalog>('/admin/builder/catalog').then((c) => { catalog.value = c; readOrg() }, () => {})
-// Who lacks a unit or a head is said where an approver is chosen; without it that is only left out.
-const readOrg = () => { api<CanvasReadinessResponse>('/admin/canvas-readiness').then((org) => { if (catalog.value) catalog.value = { ...catalog.value, org } }, () => {}) }
+// Who lacks a unit or a head, and which groups nobody is in, is said where people are chosen; without it that is only left out.
+const readOrg = () => { api<CanvasReadinessResponse>('/admin/canvas-readiness').then((org) => {
+  const empty = new Set(org.rolesWithoutHolder.map((r) => r.ma))
+  if (catalog.value) catalog.value = { ...catalog.value, org, roles: catalog.value.roles.map((r) => (empty.has(r.ma) ? { ...r, nobody: true } : r)) }
+}, () => {}) }
 // One load at a time: a second answer arriving after the person began drawing would overwrite what was drawn.
 let loading: Promise<void> | null = null
 const open = () => {
