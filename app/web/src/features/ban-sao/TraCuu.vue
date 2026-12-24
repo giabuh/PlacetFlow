@@ -84,14 +84,15 @@ async function choose(id: string) {
 
 <template>
   <div class="flex flex-col gap-5">
-    <form class="flex flex-wrap items-end gap-3" role="search" @submit.prevent="typing.cancel(); show(typed.trim(), ngay)">
+    <form class="flex flex-wrap items-start gap-3" role="search" @submit.prevent="typing.cancel(); show(typed.trim(), ngay)">
       <UiField id="tim-to-chuc" label="Tìm trong tổ chức" class="flex-1 basis-64">
         <input id="tim-to-chuc" v-model="typed" type="search" :class="input" maxlength="100" :placeholder="`Tên ${t('donVi')}, người, nhà cung cấp, ngân sách`" @input="typing.schedule()">
       </UiField>
-      <UiField id="xem-ngay" label="Xem tại ngày" class="max-sm:flex-1 sm:w-48">
+      <UiField id="xem-ngay" label="Xem tại ngày" class="max-sm:flex-1 max-sm:basis-40 sm:w-48">
         <UiDate id="xem-ngay" :model-value="ngay || today" :max="today" :min="FIRST" @change="pickDay" />
       </UiField>
-      <UiMenu id="khac" label="Xuất dữ liệu và màn hình khác" :items="MENU" :disabled="saving" @pick="choose" />
+      <!-- Beside the boxes, below the height of their labels: a message under a box moves nothing. -->
+      <div class="pt-6.5"><UiMenu id="khac" label="Xuất dữ liệu và màn hình khác" :items="MENU" :disabled="saving" @pick="choose" /></div>
     </form>
     <UiAlert v-if="ngay" tone="wait">Đang xem tổ chức như ngày {{ date(ngay + 'T12:00:00+07:00') }}.<template #action><UiButton id="ve-hom-nay" size="sm" @click="show(typed.trim(), '')">Về hôm nay</UiButton></template></UiAlert>
     <UiAlert v-if="failed" tone="error">{{ failed }}<template #action><UiButton size="sm" @click="load">Thử lại</UiButton></template></UiAlert>
