@@ -152,7 +152,8 @@ const PROPS: Record<string, (table: string) => Record<string, unknown>> = {
   end: () => ({ outcome: 'approved' }),
 }
 
-function defaultName(graph: CanvasGraph, title: string): string {
+// No two steps of a process carry the same name.
+export function defaultName(graph: Pick<CanvasGraph, 'nodes'>, title: string): string {
   const taken = new Set(graph.nodes.map((n) => n.name))
   let name = title
   for (let n = 2; taken.has(name); n++) name = `${title} ${n}`

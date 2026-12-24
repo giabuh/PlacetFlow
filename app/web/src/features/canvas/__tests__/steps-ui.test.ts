@@ -188,6 +188,49 @@ test('what the server says about a result stands under the choice of groups, so 
   assert.equal(held, 1, 'the keyboard stays with the choice')
 })
 
+// Presses a group of the open approval.
+const group = async (page: MountedPage, code: string) => {
+  ;(page.need('i-grp-q').props.onFocus as () => void)()
+  await page.settle()
+  ;(page.need('i-grp-o-' + code).props.onClick as () => void)()
+  await page.settle()
+}
+
+test('an approval is called after the group that approves until somebody names it; two of one group are told apart', async () => {
+  const { page, at } = await build(withFields())
+  const nameOf = (id: string) => node<ApprovalNode>(at.g, id).name
+  await page.click('step-edit-approval1')
+  await group(page, 'ban-giam-doc')
+  assert.equal(nameOf('approval1'), 'Ban Giám đốc duyệt')
+  await add(page, 'add-approval1-duyet', 'approval')
+  const second = to(at.g, 'approval1', 'duyet')!
+  assert.equal(nameOf(second), 'Duyệt')
+  await group(page, 'ban-giam-doc')
+  assert.equal(nameOf(second), 'Ban Giám đốc duyệt 2')
+  await group(page, 'hanh-chinh')
+  assert.match(nameOf(second), / hoặc .* duyệt$/)
+  await group(page, 'ban-giam-doc')
+  assert.equal(nameOf(second), 'Hành chính duyệt')
+  await group(page, 'hanh-chinh')
+  assert.equal(nameOf(second), 'Duyệt', 'nobody approves: nobody to call it after')
+  await page.change('i-name', 'Ký duyệt lần cuối')
+  await group(page, 'hanh-chinh')
+  assert.equal(nameOf(second), 'Ký duyệt lần cuối')
+})
+
+test('an approval by the head of the unit is called so, and choosing a group again calls it after the group', async () => {
+  const catalog = { ...CATALOG, sources: [{ view: 'can_bo', nhan: 'Hồ sơ nhân viên', ca_nhan: true, cot_nhom_duyet: ['nhom_truong_don_vi'], cot: { ma_cb: { nhan: 'Mã', kieu: 'text', thu_tu: 1 }, nhom_truong_don_vi: { nhan: 'Nhóm duyệt', kieu: 'text', thu_tu: 2 } } }] }
+  const { page, at } = await build(withFields(), { catalog })
+  await page.click('step-edit-approval1')
+  ;(page.need('i-who-head').props.onChange as () => void)()
+  await page.settle()
+  assert.equal(node<ApprovalNode>(at.g, 'approval1').name, 'Trưởng đơn vị duyệt')
+  ;(page.need('i-who-fixed').props.onChange as () => void)()
+  await page.settle()
+  await group(page, 'hanh-chinh')
+  assert.equal(node<ApprovalNode>(at.g, 'approval1').name, 'Hành chính duyệt')
+})
+
 test('looking for "thông báo", "báo" or "cho biết" among the steps leads to the results and adds no step', async () => {
   const titles = (q: string) => findBlocks(q).flatMap((g) => g.blocks.map((b) => b.title))
   for (const q of ['thông báo', 'thong bao', 'báo', 'cho biết', 'Báo cho']) assert.equal(titles(q)[0], 'Báo cho một nhóm', q)

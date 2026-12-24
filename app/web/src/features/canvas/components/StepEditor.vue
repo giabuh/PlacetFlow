@@ -26,6 +26,7 @@ import { TIMER_KINDS } from '../model/contract.ts'
 import { valueNamer } from '../model/labels.ts'
 import { labelCtx, labelsFor } from '../model/label-ctx.ts'
 import { stepSentences } from '../model/step-view.ts'
+import { withNames } from '../model/step-name.ts'
 import { withJoins } from '../model/step-ops.ts'
 import { cleanOps } from '../model/text.ts'
 import type { GraphOp, NodeKind } from '../model/types.ts'
@@ -38,7 +39,7 @@ const FORM: Partial<Record<NodeKind, Component>> = {
   start: SenderForm, approval: ApprovalForm, approvalTask: ApprovalForm, staff: ApprovalForm, revise: ReviseForm, end: EndForm, lookup: LookupForm,
   screening: ScreeningForm, issue: IssueForm, issueTask: IssueForm, branch: BranchForm, write: WritePanel, plugin: PluginPanel,
 }
-const out = (ops: GraphOp[]) => emit('ops', withJoins(props.graph, cleanOps(ops)))
+const out = (ops: GraphOp[]) => emit('ops', withNames(props.graph, withJoins(props.graph, cleanOps(ops)), props.catalog))
 const set = (path: string, value: unknown) => out([{ op: 'setProps', id: props.node.id, path, value }])
 const body = computed(() => ({ graph: props.graph, node: props.node, catalog: props.catalog, findings: props.findings, dataMap: props.dataMap, userRoles: props.userRoles, ...(props.node.kind === 'screening' && { aiCriteria: props.aiCriteria }) }))
 // A case says where it leads inside its own box.
