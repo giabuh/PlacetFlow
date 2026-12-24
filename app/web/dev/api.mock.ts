@@ -79,7 +79,7 @@ export const kc = {
   token: 'mock',
   init: async () => !new URLSearchParams(location.search).has('khach'), // ?khach opens the public landing page
   updateToken: async () => true,
-  logout: () => { location.search = '' },
+  logout: () => { location.href = location.pathname + '?khach' }, // the front door
   // Keycloak's page answers at once: the app starts again and is told how it ended (?dung = stopped half way).
   login: async ({ action }: { action?: string } = {}) => { sessionStorage.setItem('mock-kc-action', action ?? ''); location.reload() },
 }
