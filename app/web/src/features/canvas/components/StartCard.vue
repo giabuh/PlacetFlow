@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The start of a new process: one question. What is typed narrows one list of templates; the AI (when the server has a model), a blank
-     process and files stand after it. -->
+<!-- The start of a new process. What is typed narrows one list of templates, so without a model it is called a search; with one the same
+     box also takes a description. A blank process and files stand after it. -->
 <script setup lang="ts">
 import { ref, computed, type PropType } from 'vue'
 import type { CanvasTemplateItem } from '../../../../../server/canvas/types.ts'
@@ -34,6 +34,12 @@ const found = computed(() => {
   return all.value.map((m) => ({ m, hits: asked.filter((w) => new RegExp(`\\b${w}`).test(m.words)).length })).filter((x) => x.hits).sort((a, b) => b.hits - a.hits).map((x) => x.m)
 })
 // The assistant takes 20 to 4000 characters; a shorter idea opens it with nothing sent.
+// Enter does what the screen says: with a model it draws, without one it opens the closest template.
+function enter() {
+  if (config.value.ai) return describe()
+  const [first] = found.value
+  if (first && text.value.trim()) emit(first.kind, first.id)
+}
 const describe = () => { const said = cleanText(text.value).trim(); emit('describe', said.length >= 20 ? said : '') }
 const files = (list: FileList | File[] | null | undefined) => list?.length && emit('files', [...list])
 // Clear the pick so choosing the same file again fires change.
@@ -44,8 +50,10 @@ const openPicker = () => fileInput.value?.click?.()
 <template>
   <div class="mx-auto flex w-full max-w-4xl flex-col gap-5 py-4">
     <div class="flex flex-col gap-3">
-      <h2 class="text-heading font-semibold"><label for="start-search">Bạn muốn làm {{ t('quyTrinh') }} gì?</label></h2>
-      <input id="start-search" :value="text" type="text" autocomplete="off" maxlength="4000" :class="input" placeholder="Ví dụ: xin nghỉ phép, trưởng phòng duyệt" @input="text = ($event.target as HTMLInputElement).value" />
+      <h2 class="text-heading font-semibold"><label for="start-search">{{ config.ai ? `Bạn muốn làm ${t('quyTrinh')} gì?` : 'Tìm mẫu' }}</label></h2>
+      <p v-if="!config.ai" class="text-body text-slate">Chọn một mẫu gần giống, rồi sửa các bước.</p>
+      <input id="start-search" :value="text" type="text" autocomplete="off" maxlength="4000" :class="input" 
+        :placeholder="config.ai ? 'Ví dụ: xin nghỉ phép, trưởng phòng duyệt' : 'Ví dụ: nghỉ phép'" @keydown.enter.prevent="!$event.isComposing && enter()" @input="text = ($event.target as HTMLInputElement).value" />
       <p class="sr-only" role="status">{{ text.trim() ? `${found.length} mẫu phù hợp` : '' }}</p>
     </div>
     <ul v-if="found.length" class="grid grid-cols-1 gap-2 @2xl:grid-cols-2" aria-label="Mẫu">
@@ -58,7 +66,7 @@ const openPicker = () => fileInput.value?.click?.()
         </button>
       </li>
     </ul>
-    <p v-else id="start-none" class="rounded-card border border-ash bg-canvas p-4 text-body text-slate">Chưa có mẫu nào giống vậy. {{ config.ai ? 'Để AI vẽ theo lời bạn tả, hoặc tự tạo từng bước.' : 'Bạn tự tạo từng bước được, bắt đầu từ biểu mẫu.' }}</p>
+    <p v-else id="start-none" class="rounded-card border border-ash bg-canvas p-4 text-body text-slate">Chưa có mẫu nào giống vậy{{ config.ai ? '' : ': thử một hai chữ ngắn hơn' }}. {{ config.ai ? 'Để AI vẽ theo lời bạn tả, hoặc tự tạo từng bước.' : 'Bạn tự tạo từng bước được, bắt đầu từ biểu mẫu.' }}</p>
     <div class="flex flex-wrap gap-3">
       <UiButton v-if="config.ai" id="start-describe-go" icon="sparkles" @click="describe">Để AI vẽ theo mô tả</UiButton>
       <UiButton id="start-blank" icon="plus" @click="emit('blank')">Tự tạo từng bước</UiButton>

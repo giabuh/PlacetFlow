@@ -28,14 +28,14 @@ test('the staged request is Cao for the head of Marketing, for the reasons the d
   const impact = seen(STAGED.reviewer)
   assert.equal(impact.level, 'cao')
   assert.deepEqual(impact.factors.map((f) => [f.code, f.level]), [
-    ['budget.usage', 'cao'], ['budget.runOut', 'cao'], ['anomaly.sharedContact', 'cao'],
+    ['anomaly.sharedContact', 'cao'], ['budget.usage', 'cao'], ['budget.runOut', 'cao'],
     ['budget.nearThreshold', 'trung-binh'], ['knockon.recurring', 'trung-binh'], ['precedent.insufficient', null],
   ])
   const text = (code: string) => impact.factors.find((f) => f.code === code)!.text
   assert.match(text('budget.usage'), /đã dùng 92% \(555\.000\.000 đ trên 600\.000\.000 đ/)
-  assert.match(text('budget.runOut'), /hết vào khoảng 16\/11\/2026, trước cuối năm 45 ngày/)
+  assert.match(text('budget.runOut'), /hết khoảng 16\/11\/2026, trước cuối năm 45 ngày/)
   assert.match(text('anomaly.sharedContact'), /^Công ty TNHH Phần mềm Vân Khê \(mẫu\) có cùng số điện thoại \(…456\) với nhân viên Trần Thị Thu \(Phòng Kinh doanh\)\./)
-  assert.match(text('knockon.recurring'), /^3\/3 khoản chi .* bằng 120% khoản trước: dự kiến khoảng 54\.000\.000 đ vào khoảng 08\/2027/)
+  assert.match(text('knockon.recurring'), /^Khoảng 10 tháng sau thường có khoản tiếp theo, chừng 54\.000\.000 đ/)
 })
 
 test('the vendor is one entity from two departments, and no contact value is in the answer', () => {

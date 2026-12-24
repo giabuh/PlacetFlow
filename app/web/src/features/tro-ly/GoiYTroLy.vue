@@ -12,10 +12,11 @@ type GoiYInput = Partial<Omit<GoiYResult, 'chips'>> & { chips?: GoiYChipInput[] 
 
 const props = defineProps({ goiY: Object as PropType<GoiYInput | null>, loading: Boolean })
 
-const VERDICT_COLOR: Record<string, string> = { ok: 'text-green', 'luu-y': 'text-amber', chan: 'text-red-deep', 'chua-kiem-tra': 'text-steel' }
+const VERDICT_COLOR: Record<string, string> = { ok: 'text-green', 'luu-y': 'text-amber', 'xem-ky': 'text-amber', chan: 'text-red-deep', 'chua-kiem-tra': 'text-steel' }
 const CHIP_TONE: Record<string, string> = {
   ok: 'border-green-tint bg-green-tint text-green',
   'luu-y': 'border-amber-tint bg-amber-tint text-amber',
+  'xem-ky': 'border-amber-tint bg-amber-tint text-amber',
   chan: 'border-red-tint bg-red-tint text-red-deep',
   'chua-kiem-tra': 'border-paper bg-paper text-steel',
 }

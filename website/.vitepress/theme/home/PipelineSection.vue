@@ -4,7 +4,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useInView, prefersReducedMotion } from './useInView.ts'
 import { vReveal } from './useReveal.ts'
 
-const AI_SUMMARY = 'Nên trả lại: giá +1771% so với thường lệ'
+const AI_SUMMARY = 'Nên yêu cầu bổ sung: giá +1771% so với thường lệ'
 
 const secRef = ref<HTMLElement | null>(null)
 const inView = useInView(secRef, { threshold: 0.08 })

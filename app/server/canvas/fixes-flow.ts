@@ -197,7 +197,7 @@ function groupMayBeEmpty(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx |
   if (a.timer) a2.timer = { id: partId(a2.id, 'Timer', used), duration: a.timer.duration, edge: null }
   const into = g.edges.filter((e) => e.target === a.id)
   return {
-    label: 'Không tìm thấy thì giao cho một nhóm khác',
+    label: 'Giao cho một nhóm nhận thay',
     ops: [
       { op: 'addNode', node: branch }, { op: 'addNode', node: a2 },
       ...into.flatMap((e): CanvasFixOp[] => [{ op: 'removeEdge', id: e.id }, addEdge(e.id, e.source, e.port, branch.id, e.label)]),

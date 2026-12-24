@@ -6,9 +6,9 @@ import { T } from '../../../core/terms.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import UiIcon from '../../../ui/UiIcon.vue'
 import UiIconButton from '../../../ui/UiIconButton.vue'
-import { flatSteps, mainPort, type StepItem, type StepWay } from '../model/step-list.ts'
+import { flatSteps, joinOf, mainPort, type StepItem, type StepWay } from '../model/step-list.ts'
 import { withJoins } from '../model/step-ops.ts'
-import { questionOf, wayThen, wayWhen } from '../model/step-view.ts'
+import { caseOf, questionOf, wayThen, wayWhen } from '../model/step-view.ts'
 import type { FreePort } from '../model/insert.ts'
 import type { ApprovalNode, CanvasFinding } from '../model/types.ts'
 import AddStep from './AddStep.vue'
@@ -16,7 +16,8 @@ import FindingActions from './FindingActions.vue'
 import StepEditor from './StepEditor.vue'
 import { STEPS, type StepEditorRef } from './steps-context.ts'
 
-const props = defineProps({ row: { type: Array as PropType<StepItem[]>, required: true } })
+// under: the case this row belongs to, '' for the row every case passes.
+const props = defineProps({ row: { type: Array as PropType<StepItem[]>, required: true }, under: { type: String, default: '' } })
 const ctx = inject(STEPS)!
 const nodeOf = (id: string) => ctx.props.graph.nodes.find((n) => n.id === id)!
 const sayOf = (id: string) => ctx.said.value.get(id)!
@@ -35,6 +36,17 @@ function gapOf(i: number): FreePort[] {
   const ways = flatSteps([item]).flatMap((s) => s.ways.filter((w) => w.to === 'next' && w.target === next).map((w) => ({ source: s.id, port: w.port })))
   return ways.sort((a, b) => Number(b.source === item.id && b.port === main) - Number(a.source === item.id && a.port === main))
 }
+// Where cases part, the new step is for all of them together; below any other card it is for whoever comes that way.
+const splits = (item: StepItem) => ['branch', 'plugin'].includes(nodeOf(item.id).kind)
+function gap(i: number): { id: string; ways: FreePort[]; where: string } | null {
+  const item = props.row[i]!, join = splits(item) ? joinOf(ctx.props.graph, item) : null
+  if (join) return { id: `add-${item.id}-all`, ways: join.ways, where: `${join.all ? 'mọi trường hợp' : 'các trường hợp còn đi tiếp'}${props.under ? ` trong ${props.under}` : ''}` }
+  const ways = gapOf(i)
+  if (!ways.length) return null
+  // Steps stand inside the refusal just above: the row goes on after an approval.
+  const beside = !props.under && !splits(item) && item.ways.some((w) => w.to === 'inside') ? caseOf(whenOf(item.id, ways[0]!.port)) : ''
+  return { id: `add-${ways[0]!.source}-${ways[0]!.port}`, ways, where: props.under || beside }
+}
 const trailing = (i: number, w: StepWay): boolean => i === props.row.length - 1 && gapOf(i)[0]?.port === w.port
 // A step sent back to its sender goes where it came from: nothing is added after it.
 const trails = (item: StepItem) => !['branch', 'revise'].includes(nodeOf(item.id).kind)
@@ -49,7 +61,6 @@ function allowReturn(id: string) {
   ctx.ops(withJoins(ctx.props.graph, [{ op: 'setProps', id, path: 'props.decisions', value: [...n.props.decisions, 'bo-sung'] }]))
 }
 const flip = (key: string) => { ctx.adding.value = ctx.adding.value === key ? null : key }
-const keyOf = (ways: FreePort[]) => `add-${ways[0]!.source}-${ways[0]!.port}`
 const hold = (el: unknown) => { ctx.editor.value = el as StepEditorRef | null }
 const last = (item: StepItem) => item.ways.find((w) => w.port === (mainPort(nodeOf(item.id)) ?? w.port))
 </script>
@@ -75,7 +86,7 @@ const last = (item: StepItem) => item.ways.find((w) => w.port === (mainPort(node
           <li v-for="(w, k) in lines(item, i)" :key="k" class="flex min-w-0 flex-wrap items-center gap-x-2">
             <span class="min-w-0 wrap-anywhere">{{ w.port === 'out' ? 'Xong bước này' : whenOf(item.id, w.port) }}: <b class="font-semibold" :class="w.to === 'open' ? 'text-amber' : 'text-charcoal'">{{ then(item.id, w) }}</b></span>
             <UiButton v-if="drawn(item, w) && !ctx.props.readonly" variant="quiet" size="sm" @click="ctx.drawing(item.id)">Sửa trong Sơ đồ</UiButton>
-            <AddStep v-if="canAdd(item, i, w)" :id="`add-${item.id}-${w.port}`" :class="ctx.adding.value === `add-${item.id}-${w.port}` && 'w-full'" :label="`Thêm bước: ${whenOf(item.id, w.port)}`" :taken="taken"
+            <AddStep v-if="canAdd(item, i, w)" :id="`add-${item.id}-${w.port}`" :class="ctx.adding.value === `add-${item.id}-${w.port}` && 'w-full'" small :where="caseOf(whenOf(item.id, w.port)) + (under && ` trong ${under}`)" :taken="taken"
               :open="ctx.adding.value === `add-${item.id}-${w.port}`" @toggle="flip(`add-${item.id}-${w.port}`)" @pick="ctx.add([{ source: item.id, port: w.port }], $event)" />
           </li>
         </ul>
@@ -97,9 +108,11 @@ const last = (item: StepItem) => item.ways.find((w) => w.port === (mainPort(node
       </article>
       <div v-for="w in item.ways.filter((x) => x.to === 'inside')" :key="w.port" class="ml-4 flex min-w-0 flex-col gap-2 border-l-2 border-smoke pl-4 sm:ml-7">
         <p class="text-body font-semibold text-slate wrap-anywhere">{{ whenOf(item.id, w.port) }}:</p>
-        <StepRow :row="w.steps" />
+        <StepRow :row="w.steps" :under="caseOf(whenOf(item.id, w.port))" />
       </div>
-      <AddStep v-if="!ctx.props.readonly && gapOf(i).length" :id="keyOf(gapOf(i))" class="ml-4" :taken="taken" :open="ctx.adding.value === keyOf(gapOf(i))" @toggle="flip(keyOf(gapOf(i)))" @pick="ctx.add(gapOf(i), $event)" />
+      <template v-for="g in ctx.props.readonly ? [] : [gap(i)]" :key="g?.id">
+        <AddStep v-if="g" :id="g.id" class="ml-4" :where="g.where" :taken="taken" :open="ctx.adding.value === g.id" @toggle="flip(g.id)" @pick="ctx.add(g.ways, $event)" />
+      </template>
       <p v-if="i === row.length - 1 && last(item) && !['inside', 'open'].includes(last(item)!.to) && trails(item)" class="ml-4 flex items-center gap-2 text-body text-slate">
         <UiIcon :name="last(item)!.to === 'end' ? 'check' : 'arrow-right'" class="shrink-0 text-fog" />
         <span>{{ then(item.id, last(item)!).replace(/^./, (c) => c.toUpperCase()) }}<template v-if="nodeOf(last(item)!.target!).kind === 'revise'"> ({{ T('nguoiGui') }} sửa)</template></span>

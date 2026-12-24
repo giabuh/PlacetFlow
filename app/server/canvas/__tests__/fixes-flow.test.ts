@@ -70,7 +70,7 @@ const CASES: [string, string, (g: CanvasGraph) => void, string, Record<string, u
     drop(g, 'f6', 'f7'); edge(g, 'fa', 'approval1', 'duyet', 'end-approved'); edge(g, 'fb', 'approval1', 'tu-choi', 'issue1')
   }, 'issue1', { op: 'setProps', id: 'approval1', path: 'props.exceptionNote', value: true }],
   ['no-recheck', 'Chèn bước kiểm tra lại', recheckTwoPaths, 'issue1', { op: 'removeEdge', id: 'fb' }],
-  ['group-may-be-empty', 'Không tìm thấy thì giao cho một nhóm khác', (g) => {
+  ['group-may-be-empty', 'Giao cho một nhóm nhận thay', (g) => {
     Object.assign(node(g, 'approval1').props, { groups: null, groupFrom: 'cb_nhom_truong_don_vi' })
   }, 'approval1'],
   ['not-found-unhandled', 'Thêm quy tắc báo khi không tìm thấy', (g) => {

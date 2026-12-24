@@ -11,6 +11,8 @@ import type { FlowableProcessDefinition } from '../../workflow/types.ts'
 
 export const KEY = 'cap-thiet-bi'
 const ADMIN = 'quan-tri-quy-trinh'
+// The names of the groups, for a test that reads who has a step (engine's `first`).
+export const NAMES = async (path: string): Promise<unknown> => (path.startsWith('/data/vai_tro?') ? [{ ma: 'kho', ten: 'Tổ Kho' }, { ma: 'truong-phong', ten: 'Trưởng phòng Hành chính' }] : undefined)
 export const PEOPLE = {
   'khach': ['khach'], // no part in anything
   'an': ['nhan-vien'], 'binh': ['nhan-vien'], 'dung': ['nhan-vien'], // may send; dung never did
@@ -88,7 +90,7 @@ export type Engine = {
   as: Person; roles?: string[]; cases: FakeCase[]; xml: Record<string, string>; starters: Record<string, string[]>; deployed: FlowableProcessDefinition[]
   books: Book[]; grants: (Grant & { book: string; process_key: string })[]
   active: { key: string; definition: string }[] // releases in use, as api.studio_active answers
-  ignoreFilters?: boolean; bareBatches?: boolean; down?: (path: string) => boolean; calls: { path: string; body?: Record<string, unknown> }[]; before?: (path: string) => void
+  ignoreFilters?: boolean; looseLike?: boolean; bareBatches?: boolean; down?: (path: string) => boolean; calls: { path: string; body?: Record<string, unknown> }[]; before?: (path: string) => void
 }
 const def = (key: string, version: number, tag: string): FlowableProcessDefinition => ({ id: `${key}:${version}:${tag}`, key, version, name: key, deploymentId: 'd' + version })
 
@@ -113,7 +115,7 @@ export async function engine(t: TestContext, { first, deps }: { first?: (path: s
   const matches = (c: FakeCase, b: Record<string, unknown>) => state.ignoreFilters || (
     (b.processDefinitionKey === undefined || c.def.split(':')[0] === b.processDefinitionKey) && (b.processInstanceIds === undefined || (b.processInstanceIds as string[]).includes(c.id))
     && ((b.variables ?? []) as { name?: string; value: string; operation: string }[]).every((q) => Object.entries(c.vars).some(([name, value]) => (q.name === undefined || q.name === name)
-      && (q.operation === 'like' ? String(value).includes(q.value.slice(1, -1)) : value === q.value))))
+      && (q.operation === 'like' ? state.looseLike || String(value).includes(q.value.slice(1, -1)) : value === q.value))))
 
   const gw = async (_token: string, path: string, options: GwOptions = {}): Promise<unknown> => {
     const { body, raw } = options

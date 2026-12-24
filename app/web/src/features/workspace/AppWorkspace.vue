@@ -4,7 +4,6 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type PropType } from 'vue'
 import type { RecordResult } from '../../../../server/registers/cases.ts'
-import type { RoleCatalogItem } from '../../layout/nav.ts'
 import type { RecordDetail, RecordPage, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
 import type { ResolvedPage } from '../../../../server/studio/app.ts'
 import { api } from '../../core/api.ts'
@@ -34,7 +33,6 @@ import { adminRows, canvasOf, type StudioRow } from '../workflow/admin-apps.ts'
 const props = defineProps({
   processes: { type: Array as PropType<Startable[]>, required: true },
   apps: { type: Array as PropType<{ key: string; name?: string; canStart?: boolean }[]>, default: () => [] },
-  groups: { type: Array as PropType<RoleCatalogItem[]>, default: () => [] }, // by name, to say who holds a case
   origin: Object as PropType<{ label: string; href: string }>, // the page outside this application that an open case was reached from
   loaded: Boolean,
   processesFailed: { type: String, default: '' }, // why the processes, and with them the create form, did not load
@@ -226,7 +224,6 @@ function escape(event: KeyboardEvent) {
 onMounted(() => { document.addEventListener('keydown', escape); wide?.addEventListener('change', resize) })
 onBeforeUnmount(() => { document.removeEventListener('keydown', escape); wide?.removeEventListener('change', resize) })
 
-const names = computed(() => Object.fromEntries(props.groups.map((r) => [r.ma, r.ten || r.ma])))
 // A page that is no tab has the way back to the first one, and its own name.
 const inTabs = computed(() => !page.value || page.value.id === home.value?.id || tabs.value.some((p) => p.id === page.value!.id))
 const heading = computed(() => app.value && !inTabs.value ? page.value!.title : app.value?.name ?? props.apps.find((a) => a.key === key.value)?.name ?? 'Ứng dụng')
@@ -253,7 +250,7 @@ const homeLink = computed(() => app.value && home.value && !inTabs.value ? { lab
         <p class="wrap-anywhere">Đã gửi. Sổ dữ liệu đã có mã này với nội dung khác nên giữ nội dung cũ ở: {{ differs.map((d) => d.name).join(', ') }}.</p>
         <UiButton size="sm" class="mt-2" @click="differs = []">Đã hiểu</UiButton>
       </UiAlert>
-      <CaseView v-if="caseId && surface === 'page'" :app="app" :id="caseId" :work="work" surface="page" :version="version" :busy="busy" :back="back" :places="names" :processes="processes" :call-api="callApi" :may-start="mayStart"
+      <CaseView v-if="caseId && surface === 'page'" :app="app" :id="caseId" :work="work" surface="page" :version="version" :busy="busy" :back="back" :processes="processes" :call-api="callApi" :may-start="mayStart"
         @close="leave" @left="left" @changed="lost" @done="finished" @act="act" @title="caseTitle = $event" @passkey="passkey = $event" />
       <Gone v-else-if="!page" :title="pageId ? 'Trang này không còn' : 'Chưa có trang nào cho bạn'" :text="pageId ? 'Trang đã được đổi hoặc gỡ khỏi ứng dụng, hoặc bạn không có quyền xem.' : 'Ứng dụng chưa có trang nào dành cho nhóm của bạn.'"
         :back="home && pageId ? 'Về trang đầu của ứng dụng' : 'Về trang chính'" @back="home && pageId ? goPage() : navigate('home')" />
@@ -274,7 +271,7 @@ const homeLink = computed(() => app.value && home.value && !inTabs.value ? { lab
             <div v-if="caseId" ref="box" :class="dialog ? 'fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-3' : 'min-w-0 flex-1'" @click.self="dialog && !busy && leave()">
               <div :role="dialog ? 'dialog' : undefined" :aria-modal="dialog || undefined" :aria-labelledby="dialog ? 'case-heading' : undefined"
                 :class="dialog ? 'max-h-dialog w-full max-w-portal overflow-auto rounded-lg bg-paper-soft p-4 shadow-overlay' : 'min-w-0'">
-                <CaseView :app="app" :id="caseId" :work="work" :surface="surface" :version="version" :busy="busy" :error="error" :back="back" :places="names" :processes="processes" :call-api="callApi" :may-start="mayStart"
+                <CaseView :app="app" :id="caseId" :work="work" :surface="surface" :version="version" :busy="busy" :error="error" :back="back" :processes="processes" :call-api="callApi" :may-start="mayStart"
                   @close="leave" @left="left" @changed="lost" @done="finished" @act="act" @title="caseTitle = $event" @passkey="passkey = $event" />
               </div>
             </div>

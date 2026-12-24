@@ -40,6 +40,9 @@ const dauOf = (impact: Shown['impact']): string => createHash('sha256').update(J
 
 const enc = encodeURIComponent
 const CACHE = 500
+// How long an approval may be missing from the graph and still be told as "just now": a sync takes a minute at most, but a case whose paper is
+// being issued counts as spent only once it has ended. After that it waits for somebody else, which the graph tells.
+const JUST = 60 * 60_000
 
 type EkgState = { version?: number | null; syncedAt?: string | null; error?: string | null }
 type ImpactUser = { username: string; name?: string }
@@ -67,6 +70,7 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     const sent = sentTo(user, task)
     return { hienThi: seen === undefined ? 'khong-ro' : seen === null && !sent ? 'chua-hien' : 'khong-khop', ...(sent && { daGui: true as const }) }
   }
+  const approvals = new Map<string, { by: string; unit: string; year: number; amount: number; at: number }>()
   let version: number | null = null
   let nguonRows: [NguonNgoaiStaleRow[], Array<{ view: string }>] | null = null
   const remember = <V>(map: Map<string, V>, key: string, value: V): V => {
@@ -122,7 +126,21 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
   async function compute(svc: string, user: ImpactUser, task: FlowableTask, vars: Record<string, unknown>, state: EkgState | null, facts?: RequestFacts | null): Promise<ImpactComputed | null> {
     const request = facts ?? await factsOf(svc, task, vars)
     if (!request) return null
-    return impactOf({ request, slice: await sliceOf(svc, request), viewer: { username: user.username }, today: today() })
+    const slice = await sliceOf(svc, request)
+    const impact = impactOf({ request, slice, viewer: { username: user.username }, today: today() })
+    if (!impact.budget) return impact
+    const counted = new Set((slice.peers ?? []).filter((p) => p.props.status !== 'pending').map((p) => p.key))
+    const missing = [...approvals].filter(([key, a]) => a.by === user.username && a.unit === request.unit && a.year === request.year && key !== request.key && Date.now() - a.at < JUST && !counted.has(key))
+    if (!missing.length) return impact
+    return { ...impact, budget: { ...impact.budget, justApproved: { count: missing.length, amount: missing.reduce((sum, [, a]) => sum + a.amount, 0) } } }
+  }
+
+  // The graph hears of an approval seconds to minutes later. Until then the next request of the same unit says what its budget leaves out.
+  // shortcut: kept by this server alone; with several, or after a restart, the figures are only as new as "đọc lúc" says.
+  async function noteApproval(user: ImpactUser, task: FlowableTask, vars: Record<string, unknown>): Promise<void> {
+    if (!expenseConfig(vars)) return
+    const r = await factsOf(await bffToken(), task, vars)
+    if (r) remember(approvals, r.key, { by: user.username, unit: r.unit, year: r.year, amount: r.amount, at: Date.now() })
   }
 
   // tomTat false: the figures only, without the model's summary (the assistant reads many at once).
@@ -237,5 +255,5 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     return new Map(wanted.filter(({ t }) => levels.has(t.id)).map(({ t }) => [t.id, levels.get(t.id)!]))
   }
 
-  return { impactFor, summaryFor, sealFor, levelOf, levelsFor }
+  return { impactFor, summaryFor, sealFor, levelOf, levelsFor, noteApproval }
 }

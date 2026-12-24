@@ -17,6 +17,7 @@ import { registerMock } from './registers.mock.ts'
 import { ACCOUNTS, GROUPS, needReason, withdrawnTooLate, workspacesMock } from './workspaces.mock.ts'
 import { figuresMock } from './figures.mock.ts'
 import { noteAction } from '../src/core/account-action.ts'
+import type { HandledRequestItem } from '../../server/requests/types.ts'
 import { apiError, noAnswer } from '../src/core/api-error.ts'
 import type { ApiOptions } from '../src/core/api.ts'
 import { validateConfig, configFrom } from '../../server/org/terms.ts'
@@ -25,6 +26,9 @@ import { DAYS } from '../../server/insights/overview.ts'
 import { build, packageFiles } from '../../server/builder/build.ts'
 import { graphToPackage, packageToGraph, specToGraph } from '../../server/canvas/codec.ts'
 import { changedSentences } from '../../server/canvas/sentences.ts'
+import { orgFindings } from '../../server/canvas/org.ts'
+import { perStep } from '../../server/canvas/per-step.ts'
+import { labelCtx } from '../../server/canvas/structure.ts'
 import { simulate } from './simulation.mock.ts'
 import { checkGraph, checkGraphShape } from '../../server/canvas/check.ts'
 import { checkManifest, majorOf } from '../../server/plugins/manifest.ts'
@@ -85,6 +89,7 @@ const state = {
   tasks: list(F.tasks(params.has('staff') ? 'staff' : who)),
   documents: list(F.documents(user.preferred_username)),
   reminded: new Set<string>(),
+  given: {} as Record<string, { ten: string; luc: string | null }>,
   checked: new Map<string, F.MockChecked>(),
   staleForm: false,
   versions: {} as Record<string, number>,
@@ -99,6 +104,7 @@ const state = {
 
 const samples = params.has('mau') ? stepSamples() : []
 const finished = new Set<string>() // tasks done in this session
+const decidedNow: HandledRequestItem[] = [] // and what was decided there, the latest first
 let reads = 0
 // Keep the mock list and tracking detail consistent with writes made in this session.
 const receiptEvents = new Map<string, { at: string; text: string }>()
@@ -379,7 +385,7 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   if (get && route === '/tasks') return [...list(workspaces.tasks()), ...state.tasks]
   if (get && route === '/handled') {
     const q = new URLSearchParams(query), offset = Number(q.get('offset') ?? 0)
-    const all = list([...workspaces.handled(), ...(who === 'sv' ? [] : F.handled())]).sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt)))
+    const all = list([...decidedNow, ...workspaces.handled(), ...(who === 'sv' ? [] : F.handled())]).sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt)))
     const end = offset + Number(q.get('limit') ?? 20)
     return { rows: all.slice(offset, end), total: all.length, next: end < all.length ? end : null }
   }
@@ -439,7 +445,8 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
   }
   if (get && /^\/tasks\/[\w-]+\/impact$/.test(route)) {
     if (params.has('tacDongCham')) await new Promise((r) => setTimeout(r, Number(params.get('tacDongCham')) || 5000))
-    return F.impact(route.split('/')[2])
+    const found = F.impact(route.split('/')[2]), just = decidedNow.filter((h) => h.decision === 'duyet' && h.amount && h.process === F.processes.find((p) => p.key === 'duyet-to-trinh')!.name)
+    return just.length && found.budget ? { ...found, budget: { ...found.budget, justApproved: { count: just.length, amount: just.reduce((sum, h) => sum + h.amount!, 0) } } } : found
   }
   if (get && /^\/tasks\/[\w-]+\/tuong-tu$/.test(route)) return F.similarRequests()
   if (get && route === '/hoi-dap/quyen') return F.hoiDapQuyen()
@@ -504,6 +511,9 @@ async function answer(path: string, { method = 'GET', body, raw = false }: ApiOp
     }
     if (finished.has(id!)) throw apiError(409, { code: 'TASK_CLOSED', message: 'Việc này đã được xử lý hoặc không còn chờ duyệt' })
     finished.add(id!)
+    const row = state.tasks.find((t) => t.id === id), decision = (body as { values?: { decision?: string } } | undefined)?.values?.decision
+    if (row && decision) decidedNow.unshift({ processInstanceId: samples.some((s) => s.row.id === id) ? 'ho-so-' + id : F.taskDetail(id!).processInstanceId, process: row.process!, title: row.title!, initiatorName: row.initiatorName ?? null, amount: samples.some((s) => s.row.id === id) ? null : F.taskDetail(id!).amount, decision, decidedAt: new Date().toISOString(),
+      waitingFor: decision === 'tu-choi' ? null : decision === 'duyet' ? 'Đang xử lý tự động' : 'Bổ sung hồ sơ', holder: null, ending: decision === 'tu-choi' ? 'Từ chối' : null, endedAt: decision === 'tu-choi' ? new Date().toISOString() : null, escalation: null, issueError: null, href: null })
     state.tasks = state.tasks.filter((t) => t.id !== id)
     return { ok: true }
   }
@@ -629,12 +639,13 @@ function banTinRoute(route: string, method: string, query: string, body: Record<
   if (route === '/ban-tin/giao-tam') {
     if (!leader) throw apiError(403, { message: 'Chỉ Ban Giám đốc được giao tạm' })
     if (item.code !== 'overdue') throw apiError(422, { message: 'Mục này không có hồ sơ đang chờ' })
-    const found = F.banTinGiaoTam()
+    const found = F.banTinGiaoTam(state.given)
     if (method === 'GET') return found
     reason()
     if (!found.goiY.some((p) => p.username === body!.username)) throw apiError(422, { message: 'Hãy chọn một người trong danh sách gợi ý' })
     const ids = new Set<string>(body!.viec as string[] ?? [])
     if (!ids.size || [...ids].some((id) => !found.viec.some((v) => v.id === id))) throw apiError(422, { message: 'Hãy chọn hồ sơ trong mục này' })
+    for (const id of ids) state.given[id] = { ten: found.goiY.find((p) => p.username === body!.username)!.ten, luc: new Date().toISOString() }
     return { daGiao: ids.size }
   }
   if (route === '/ban-tin/da-kiem-tra' && method === 'POST') {
@@ -832,6 +843,12 @@ function readiness() {
     canManageOrg: user.realm_access.roles.includes('quan-tri-he-thong'),
   }
 }
+// The same organization as readiness(), as the check reads it. ?nhomTrong=<ma>: nobody is in that group.
+function organization() {
+  const { units, unitsWithoutHead, usersWithoutUnit, rolesWithoutHolder } = readiness(), roles = B.catalog().roles, empty = new Set([...rolesWithoutHolder.map((r) => r.ma), params.get('nhomTrong')])
+  return { roles, holders: Object.fromEntries(roles.map((r) => [r.ma, empty.has(r.ma) ? 0 : 1])), usersWithoutUnit,
+    units: [...unitsWithoutHead.map((u) => ({ ...u, head: null })), ...Array.from({ length: units - unitsWithoutHead.length }, (_, i) => ({ ma: `dv${i}`, ten: `Đơn vị ${i}`, head: 'ban-giam-doc' }))] }
+}
 // The real reader on the files; nothing is unresolved except one made-up group when a file name holds "lien-truong".
 function importRoute(files: { name: string; content: string }[]) {
   const bpmn = files.find((f) => f.name.endsWith('.bpmn20.xml'))
@@ -855,7 +872,8 @@ function prepareCanvas(input: CanvasGraph, baseVersion: number | null, pendingRo
   const key = graph.process.key
   const refusal = key ? B.specRefusal(key, who) : apiError(404, {})
   const status = !refusal ? 'yours' : refusal.status === 404 ? 'new' : 'other'
-  const { findings, dataMap } = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), plugins: new Map(B.pluginManifests.map((p) => [`plugin.${p.id}.v${Number(p.version.split('.')[0])}`, p])), roles: [...B.catalog().roles.map((r) => r.ma), ...pendingRoles.map((r) => r.ma)], callerGroups: user.realm_access.roles, isNewKey: status === 'new' })
+  const { findings: found, dataMap } = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), plugins: new Map(B.pluginManifests.map((p) => [`plugin.${p.id}.v${Number(p.version.split('.')[0])}`, p])), roles: [...B.catalog().roles.map((r) => r.ma), ...pendingRoles.map((r) => r.ma)], callerGroups: user.realm_access.roles, isNewKey: status === 'new' })
+  const findings = perStep(graph, [...found, ...orgFindings(graph, organization(), labelCtx({ sources: SOURCES, roleList: B.catalog().roles, terms: {} }))])
   if (baseVersion === null && (status === 'other' || (status === 'yours' && graph.process.keySource === 'name'))) findings.push({ severity: 'error', code: 'key-taken', message: 'Tên này trùng một quy trình đã có' })
   return { graph, key, status, findings, dataMap }
 }

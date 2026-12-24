@@ -7,7 +7,7 @@ import { routeOf } from '../../core/router.ts'
 import type { Tone } from '../../ui/status.ts'
 import UiIcon from '../../ui/UiIcon.vue'
 import { useApplications } from './applications.ts'
-import { processName, rowNotes, senderName, waited, type WorkItem } from './inbox.ts'
+import { processName, rowNote, senderName, waited, type WorkItem } from './inbox.ts'
 
 const props = defineProps<{ rows: WorkItem[]; oneProcess?: boolean }>()
 const picked = defineModel<string[] | null>('picked', { default: null })
@@ -36,7 +36,7 @@ function move(event: KeyboardEvent) {
         <span class="min-w-0 flex-1 wrap-anywhere">
           <strong class="line-clamp-2 font-semibold text-charcoal" :title="titleOf(row)">{{ titleOf(row) }}</strong>
           <span class="mt-0.5 block text-small text-steel">{{ facts(row) }}</span>
-          <span v-for="(note, i) in rowNotes(row)" :key="i" class="mt-1 flex items-start gap-1.5 text-small" :class="TONE[note.tone] ?? 'text-steel'">
+          <span v-for="note in [rowNote(row)].filter((n) => n !== null)" :key="note.text" class="mt-1 flex items-start gap-1.5 text-small" :class="TONE[note.tone] ?? 'text-steel'">
             <UiIcon v-if="TONE[note.tone]" :name="note.tone === 'bad' ? 'circle-alert' : 'triangle-alert'" class="mt-0.5" /><span class="min-w-0">{{ note.text }}</span>
           </span>
           <span v-if="row.escalation" class="mt-1 block text-small text-steel">Tự động chuyển cấp: {{ row.escalation }}</span>

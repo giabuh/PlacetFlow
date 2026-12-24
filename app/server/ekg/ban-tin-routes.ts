@@ -5,6 +5,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Ctx } from '../index.ts'
 import { HttpError } from '../errors.ts'
 import { isSystemAdmin } from '../system/status.ts'
+import { standIns, type StandIn } from '../requests/holders.ts'
 import { keyOf } from '../requests/instances.ts'
 import { processName } from '../workflow/forms.ts'
 import { newestDefinitions } from '../workflow/newest.ts'
@@ -418,8 +419,9 @@ async function handOver(req: FastifyRequest, key: unknown): Promise<{
 }
 
 app.get('/api/ban-tin/giao-tam', async (req: FastifyRequest): Promise<BanTinGiaoTamListResponse> => {
-  const { tasks, goiY } = await handOver(req, (req.query as { key?: unknown }).key)
-  return { viec: tasks.map((t) => ({ id: t.id, tieuDe: titleOf(t), soNgay: Math.floor((Date.now() - Date.parse(t.createTime)) / (24 * HOUR)) })), goiY }
+  const { svc, tasks, goiY } = await handOver(req, (req.query as { key?: unknown }).key)
+  const now = await standIns(gw as Parameters<typeof standIns>[0], svc, tasks.map((t) => t.id)).catch((err: unknown) => { req.log.warn({ err }, 'who has the cases for now is unavailable'); return new Map<string, StandIn>() })
+  return { viec: tasks.map((t) => { const s = now.get(t.id); return { id: t.id, tieuDe: titleOf(t), soNgay: Math.floor((Date.now() - Date.parse(t.createTime)) / (24 * HOUR)), daGiao: s ? { ten: s.name, luc: s.at } : null } }), goiY }
 })
 
 app.post('/api/ban-tin/giao-tam', LIMIT, async (req: FastifyRequest): Promise<BanTinGiaoTamResponse> => {
@@ -430,8 +432,14 @@ app.post('/api/ban-tin/giao-tam', LIMIT, async (req: FastifyRequest): Promise<Ba
   const ids = new Set(Array.isArray((req.body as { viec?: unknown } | undefined)?.viec) ? (req.body as { viec: string[] }).viec : [])
   const chosen = tasks.filter((t) => ids.has(t.id))
   if (!chosen.length || chosen.length !== ids.size) throw new HttpError(422, 'Hãy chọn hồ sơ trong mục này')
+  // One stand-in at a time: whoever had it before no longer does, once the new one has it.
+  const before = await standIns(gw as Parameters<typeof standIns>[0], svc, chosen.map((t) => t.id))
   for (const t of chosen) {
     if (!t.users.includes(to.username)) await gw(svc, `/workflow/runtime/tasks/${enc(t.id)}/identitylinks`, { method: 'POST', body: { user: to.username, type: 'candidate' } })
+  }
+  // Before the log: when this fails, pressing again finds the same person to take it from.
+  for (const [id, { username }] of before) {
+    if (username !== to.username) await gw(svc, `/workflow/runtime/tasks/${enc(id)}/identitylinks/users/${enc(username)}/candidate`, { method: 'DELETE' })
   }
   await gw(svc, '/data/giao_tam', { method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal',
     body: chosen.map((t) => ({ task_id: t.id, process_instance_id: t.processInstanceId, nguoi_giao: req.user.username, nguoi_nhan: to.username, ly_do: lyDo })) })

@@ -70,7 +70,7 @@ const INSTANCES: Record<string, FakeInstance> = {
   p8: { hist: H('p8', XN, 20, [19, 'end-rejected']), vars: { initiator: 'sv8', docType: 'nvqs', title: 'Hoãn', decision: 'bo-sung', aiVerdict: 'can-luu-y', aiReview: 'Lưu ý', note: 'Gửi người khác' } },
   p4: { hist: H('p4', XN, 10, [8, 'end-approved']), vars: { ...base, documentId: DOC, approvers: ',canbo.ctsv,', approvalTrail: JSON.stringify([trail('Phòng CTSV duyệt', 8.1, 'duyet')]) } },
   p5: { hist: H('p5', XN, 12, [11, 'end-rejected']), vars: { ...base, approvers: ',canbo.ctsv,', approvalTrail: JSON.stringify([trail('Phòng CTSV duyệt', 11.1, 'tu-choi', 'Đã đủ')]) } },
-  p6: { hist: H('p6', 'duyet-to-trinh', 1), vars: { initiator: 'nv1', title: 'Máy chiếu', hangMuc: 'thiet-bi', soTien: 12500000, ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi', cb_don_vi: 'hcth', aiVerdict: 'can-luu-y', aiReview: 'Lưu ý',
+  p6: { hist: H('p6', 'duyet-to-trinh', 1), vars: { cb_nhom_truong_don_vi: 'tp-hcth', initiator: 'nv1', title: 'Máy chiếu', hangMuc: 'thiet-bi', soTien: 12500000, ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi', cb_don_vi: 'hcth', aiVerdict: 'can-luu-y', aiReview: 'Lưu ý',
     supplementChanges: JSON.stringify(TT_CHANGES), revisionHistory: JSON.stringify([{ at: ago(0.5), actor: 'nv1', question: 'Hạng mục', comment: 'Hạng mục', changes: TT_CHANGES }]),
     approvers: ',canbo,', lyDoChuyenCap: 'Vượt ngưỡng', cb_found: true, cb_ma_cb: 'nv1', dm_found: true, dm_han_muc: 50000000, ruleOk: true, ruleReasons: '' } },
   // A đề nghị khác at Phòng Hành chính - Tổng hợp: no screening rule ran, so the review has rule null.
@@ -182,7 +182,7 @@ async function real(user: FakeUser, { empty = false, other = false, flagNote = f
     // Spec 5: with the meanings, the tờ trình has a category and an amount field a lesson rule may test.
     if (opts.raw) return baiHoc?.meanings && keyFrom(path) === 'duyet-to-trinh' ? XML['duyet-to-trinh'].replace(/(<process [^>]*>)/, '$1<dataObject id="fieldMeanings"><extensionElements><flowable:value>hangMuc=category, soTien=amount</flowable:value></extensionElements></dataObject>') : XML[keyFrom(path)]
     if (starters && path.includes('/identitylinks') && path.includes('process-definitions')) return starterLinks(keyFrom(path))
-    if (path.includes('/identitylinks')) return [{ type: 'candidate', group: path.includes('process-definitions') ? 'sinh-vien' : tasks.find((t) => path.includes(`/${t.id}/`))?.groups[0], user: null }]
+    if (path.includes('/identitylinks')) return [{ type: 'candidate', group: path.includes('process-definitions') ? 'sinh-vien' : tasks.find((t) => path.includes(`/${t.id}/`))?.groups[0], user: null }, ...(path.includes('/t6/') ? [{ type: 'candidate', group: null, user: 'nv1' }] : [])]
     if (path.startsWith('/workflow/repository/process-definitions?key=')) return KEYS.includes(q.get('key')!) ? { total: 1, data: [{ id: `${q.get('key')}:1:1`, key: q.get('key'), name: NAMES[q.get('key')!], version: 1 }] } : { total: 0, data: [] }
     if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 3, data: (other ? [...KEYS, 'de-nghi-khac'] : KEYS).map((key) => ({ id: `${key}:1:1`, key, name: NAMES[key], version: 1, deploymentId: `dep-${key}` })) }
     if (path.startsWith('/workflow/repository/process-definitions/')) { const key = keyFrom(path); return { id: `${key}:1:1`, key, name: NAMES[key] } }
@@ -201,8 +201,8 @@ async function real(user: FakeUser, { empty = false, other = false, flagNote = f
     if (path.startsWith('/workflow/history/historic-variable-instances?')) return { data: vars(instances[q.get('processInstanceId')!]?.vars ?? {}).map((variable) => ({ variable })) }
     if (path.startsWith('/workflow/runtime/tasks?')) { const t = tasks.find((x) => x.processInstanceId === q.get('processInstanceId')); return { total: t ? 1 : 0, data: t ? [t] : [] } }
     if (path === '/workflow/query/tasks') {
-      const b = opts.body as { assignee?: string; candidateGroupIn?: string[]; processDefinitionKey?: string }
-      const rows = tasks.filter((t) => (b.assignee ? t.assignee === b.assignee : !b.candidateGroupIn || t.groups.some((g) => b.candidateGroupIn!.includes(g)))
+      const b = opts.body as { assignee?: string; candidateUser?: string; candidateGroupIn?: string[]; processDefinitionKey?: string }
+      const rows = tasks.filter((t) => (b.assignee ? t.assignee === b.assignee : b.candidateUser ? false : !b.candidateGroupIn || t.groups.some((g) => b.candidateGroupIn!.includes(g)))
         && (!b.processDefinitionKey || keyFrom(t.processDefinitionId) === b.processDefinitionKey))
         .map(({ groups, ...t }) => ({ ...t, variables: vars(instances[t.processInstanceId].vars) }))
       return { total: rows.length, data: rows }
@@ -217,6 +217,7 @@ async function real(user: FakeUser, { empty = false, other = false, flagNote = f
       if (b.finished === false) rows = rows.filter((r) => !r.endTime)
       return { total: rows.length, data: rows }
     }
+    if (path === '/workflow/query/historic-task-instances') return { total: 0, data: [] }
     if (path.startsWith('/data/requests?')) return empty ? [] : REQUESTS
     if (path === '/data/requests' && opts.method === 'POST') return [{ id: 9, owner: user.username, ...opts.body as Record<string, unknown>, created_at: ago(0) }]
     if (path === '/workflow/runtime/process-instances' && opts.method === 'POST') return { id: 'pnew', processDefinitionKey: keyFrom((opts.body as { processDefinitionId: string }).processDefinitionId) }
@@ -239,6 +240,8 @@ async function real(user: FakeUser, { empty = false, other = false, flagNote = f
       const rows = Object.values(instances).map((i) => i.hist).filter((h) => h.processDefinitionKey === q.get('processDefinitionKey'))
       return { total: rows.length, data: rows }
     }
+    // The tờ trình was handed to a stand-in.
+    if (path.startsWith('/data/giao_tam?')) return empty ? [] : [{ task_id: 't6', nguoi_nhan: 'nv1', at: ago(0.1) }].filter((x) => path.includes(x.task_id))
     if (path.startsWith('/data/vai_tro?')) return F.roles()
     if (path === '/data/cau_hinh?on_conflict=id') return [opts.body]
     if (path.startsWith('/data/cau_hinh?')) return []
@@ -373,7 +376,7 @@ for (const [view, who, mockUsers] of [['requester', 'sv', ['sv']], ['reviewer', 
 
 test('the mock lineage has the route\'s shape and labels: a requester finished, a reviewer waiting, a leader process.approved, quota.used and issued', async () => {
   const XNK = 'xac-nhan-sinh-vien'
-  const cases = [['sv', 'finished', ''], ['ctsv', 'waiting', ''], ['lead', 'process.approved', `&quyTrinh=${XNK}`], ['lead', 'quota.used', '&donVi=hcth'], ['lead', 'issued', '']]
+  const cases = [['sv', 'finished', ''], ['ctsv', 'waiting', ''], ['lead', 'process.approved', `&quyTrinh=${XNK}`], ['lead', 'quota.used', '&donVi=hcth'], ['lead', 'issued', ''], ['lead', 'running', ''], ['lead', 'stale', '']]
   const reals: unknown[] = [], mocks: unknown[] = []
   for (const [who, so, extra] of cases) {
     const [real] = await realAll(who, [`/api/overview/nguon-goc?days=30&so=${so}${extra}`])
@@ -714,7 +717,7 @@ test('mock /api/apps has the BFF shape and lists the apps of apps.json', async (
 
 test('mock progress has the BFF shape, filters as the route does and refuses unwatched processes', async () => {
   const boards = ['xac-nhan-sinh-vien', 'duyet-to-trinh', 'de-nghi-khac'].map((k) => F.operationsBoard(k)), ask = (q = '') => F.progress(boards, new URLSearchParams(q))
-  sameShape(await realAll('ctsv', ['/api/progress']), [ask()])
+  sameShape([...await realAll('ctsv', ['/api/progress']), ...await realAll('lead', ['/api/progress'])], [ask()])
   const all = ask()
   assert.equal(all.rows.length, all.counts.open)
   assert.equal(ask('loc=qua-han').total, all.counts.overdue)
@@ -982,7 +985,7 @@ async function realThayDoi() {
   const vars = (unit: string) => [{ name: 'ledgerAmount', value: 'soTien' }, { name: 'ledgerUnit', value: 'cb_don_vi' }, { name: 'soTien', value: 1000 }, { name: 'cb_don_vi', value: unit }]
   const hist = [{ id: 'i1', processDefinitionId: 'mua-sam:1:10', startTime: '2026-01-05T00:00:00Z', variables: vars('hcth') }, { id: 'i2', processDefinitionId: 'mua-sam:2:20', startTime: '2026-02-05T00:00:00Z', variables: vars('hcth') }]
   const act = (pid: string, id: string, type: string, s: number) => ({ processInstanceId: pid, activityId: id, activityType: type, startTime: `2026-01-0${s}T00:00:00Z`, endTime: `2026-01-0${s}T02:00:00Z` })
-  const acts = [act('a', 'tpReview', 'userTask', 1), act('a', 'bgdReview', 'userTask', 2), act('a', 'bgdReview', 'userTask', 3), act('a', 'end', 'endEvent', 4), act('b', 'tpReview', 'userTask', 1), act('b', 'supplement', 'userTask', 2), act('b', 'tpReview', 'userTask', 3)]
+  const acts = [act('a', 'tpReview', 'userTask', 1), act('a', 'bgdReview', 'userTask', 2), act('a', 'bgdReview', 'userTask', 3), act('a', 'end', 'endEvent', 4), act('b', 'tpReview', 'userTask', 1), act('b', 'supplement', 'userTask', 2), act('b', 'tpReview', 'userTask', 3), { ...act('b', 'bgdReview', 'userTask', 4), endTime: null }]
   // A link to a step id that is gone, whose text lives on under another id in version 2.
   const moved = shapeOf({ key: 'mua-sam', name: 'Đề nghị mua sắm', bpmn: V[2], dmns: [{ xml: CAP2 }, { xml: DK }] }).candidates.find((c) => c.loai === 'buoc' && c.dich === 'bgdReview')!
   const link = { ma: 'qc', ref: 'Điều 4', loai: 'luat', quy_trinh: 'mua-sam', dich: cand.dich, bam_dieu: 'D4', bam_dich: cand.bam, trang_thai: 'dong-y' }

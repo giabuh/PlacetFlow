@@ -71,7 +71,7 @@ test('Tổng quan: the figures with how they are computed, the quotas, the proce
     cards: [{ id: 'finished', label: 'Hồ sơ kết thúc trong kỳ', value: 48, trend: { prev: 0 } }],
     explain: { finished: 'Số hồ sơ … kết thúc trong kỳ.', 'quota.used': 'Tổng tiền các phiếu phê duyệt …', 'process.avgHours': 'Trung bình số giờ …' },
     quotas: [{ code: 'mkt', unit: 'Phòng Marketing', used: 556_562_000, limit: 600e6, left: 43_438_000 }],
-    table: [{ key: 'mua-sam', name: 'Đề nghị mua sắm', running: 3, overdue: 1, completed: 20, approved: 18, rejected: 4, approvalRate: 82, avgHours: 15, aiWarnRate: 40 }],
+    table: [{ key: 'mua-sam', name: 'Đề nghị mua sắm', running: 3, overdue: 1, completed: 20, approved: 18, rejected: 4, approvalRate: 82, avgHours: 15, avgHoursBefore: null, aiWarnRate: 40 }],
     chart: { kind: 'lines', labels: ['2026-11-09', '2026-11-10'], series: [{ id: 'incoming', label: 'Hồ sơ đến', values: [2, 1] }, { id: 'finished', label: 'Kết thúc', values: [1, 1] }] } }
   const banTin: BulletinResponseLike = { the: [{ key: 'budgetRunOut:mkt:2026', muc: 'chan', so: 14, nhanSo: 'ngày nữa hết ngân sách', ketLuan: 'Phòng Marketing hết ngân sách trước cuối năm', chiTiet: 'Với tốc độ chi …' }] }
   const by = Object.fromEntries(factsTongQuan({ overview, banTin, ky: 30 }).map((f) => [f.id, f]))

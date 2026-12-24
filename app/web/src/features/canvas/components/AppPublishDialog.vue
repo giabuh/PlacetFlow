@@ -32,7 +32,8 @@ const LEVELS = [
 // The same remark about several steps is one line that opens the first of them.
 function linesOf(level: string) {
   const lines = new Map<string, { f: AppFinding; steps: Set<string> }>()
-  for (const f of props.report.findings.filter((x) => x.level === level)) {
+  // "Mọi người gửi được" is the first sentence of the summary above.
+  for (const f of props.report.findings.filter((x) => x.level === level && x.code !== 'open-start')) {
     const key = f.code + '\n' + f.message, line = lines.get(key) ?? { f, steps: new Set() }
     if (f.node) line.steps.add(f.node)
     lines.set(key, line)

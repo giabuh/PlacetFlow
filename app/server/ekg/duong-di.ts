@@ -7,10 +7,11 @@ const START = 'bat-dau'
 const END = 'ket-thuc'
 const time = (s: string | null | undefined): number => (s == null ? Infinity : Date.parse(s))
 
-export function pathsOf({ activities, steps, designed }: {
+export function pathsOf({ activities, steps, designed, now = Date.now() }: {
   activities: ActivityHistoryRow[] | null | undefined
   steps: PathStep[]
   designed: Array<[string, string]> | null | undefined
+  now?: number
 }): PathsResult {
   const names = new Map(steps.map((s) => [s.id, s.ten]))
   const nameOf = (id: string): string => (id === START ? 'Bắt đầu' : id === END ? 'Kết thúc' : names.get(id) ?? id)
@@ -23,6 +24,8 @@ export function pathsOf({ activities, steps, designed }: {
   const counts = new Map<string, number>()
   const loops = new Map<string, number>()
   const hours = new Map<string, { n: number; sum: number }>()
+  // What waits now is no part of an average, but it is where a process is slow.
+  const waiting = new Map<string, { n: number; since: number }>()
   let soXong = 0
   for (const rows of byInst.values()) {
     rows.sort((x, y) => time(x.startTime) - time(y.startTime) || time(x.endTime) - time(y.endTime)
@@ -34,6 +37,10 @@ export function pathsOf({ activities, steps, designed }: {
       path.push(a.activityId)
       seen.set(a.activityId, (seen.get(a.activityId) || 0) + 1)
       const d = a.startTime && a.endTime ? (Date.parse(a.endTime) - Date.parse(a.startTime)) / 36e5 : NaN
+      if (a.startTime && !a.endTime) {
+        const w = waiting.get(a.activityId) || { n: 0, since: Infinity }
+        waiting.set(a.activityId, { n: w.n + 1, since: Math.min(w.since, Date.parse(a.startTime)) })
+      }
       if (Number.isFinite(d) && d >= 0) {
         const h = hours.get(a.activityId) || { n: 0, sum: 0 }
         h.n++; h.sum += d
@@ -55,7 +62,10 @@ export function pathsOf({ activities, steps, designed }: {
   const lapLai = [...loops].map(([buoc, soHoSo]) => ({ buoc, ten: nameOf(buoc), soHoSo }))
     .sort((a, b) => b.soHoSo - a.soHoSo || (a.buoc < b.buoc ? -1 : 1))
   const order = (id: string): number => { const i = steps.findIndex((s) => s.id === id); return i < 0 ? Infinity : i }
-  const thoiGian = [...hours].map(([buoc, h]) => ({ buoc, ten: nameOf(buoc), so: h.n, gioTrungBinh: Math.round((h.sum / h.n) * 10) / 10 }))
+  const thoiGian = [...new Set([...hours.keys(), ...waiting.keys()])].map((buoc) => {
+    const h = hours.get(buoc), w = waiting.get(buoc)
+    return { buoc, ten: nameOf(buoc), so: h?.n ?? 0, gioTrungBinh: h ? Math.round((h.sum / h.n) * 10) / 10 : null, dangCho: w?.n ?? 0, choLauNhat: w ? Math.max(0, Math.floor((now - w.since) / 36e5)) : null }
+  })
     .sort((a, b) => order(a.buoc) - order(b.buoc) || (a.buoc < b.buoc ? -1 : 1))
   return { soHoSo: byInst.size, soXong, canh, chuaDi, lapLai, thoiGian }
 }

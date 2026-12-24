@@ -13,6 +13,7 @@ import UiBadge from '../../../ui/UiBadge.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDate from '../../../ui/UiDate.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
+import UiDisclosure from '../../../ui/UiDisclosure.vue'
 import UiField from '../../../ui/UiField.vue'
 import Fields from '../../requests/Fields.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
@@ -20,13 +21,14 @@ import { input } from '../../../ui/classes.ts'
 import { sameGraph } from '../model/graph-equal.ts'
 import { PORT_LABEL, titleOf } from '../model/blocks.ts'
 import { toFormFields } from '../model/form-fields.ts'
-import { edgeText, nodeName as nameIn, runBatch, statusOfRun, type ScenarioStatus } from '../model/dry-run.ts'
+import { edgeText, nodeName as nameIn, runBatch, statusOfRun, wordOfRun, type RunWord, type ScenarioStatus } from '../model/dry-run.ts'
+import { stepSentences } from '../model/step-view.ts'
 import { generateScenarios, predictPath } from '../model/scenarios.ts'
 import { answerAgainst, answeredEdges, emptyTry, lookedOf, matchOf, missingValues, pathView, tryBody, tryInputs } from '../model/try-state.ts'
 import type { CanvasCatalog, CanvasDecision, CanvasFinding, CanvasGraph, Scenario, StartNode, TryApprovalInput, TryFieldInput, TryLookedEntry, TryLookupInput, TryState, UncoveredEdge } from '../model/types.ts'
 
 type TryTimers = { setTimeout: typeof setTimeout; clearTimeout: typeof clearTimeout }
-type TryCoverage = { covered: number; total: number; gaps: { edge: string; text: string; reason: string }[] }
+type TryCoverage = { ran: number; odd: number; gaps: { edge: string; text: string; reason: string }[] }
 type TryErrorLike = { message?: string; body?: { findings?: CanvasFinding[] } }
 type TryFormState = Omit<TryState, 'values'> & { values: Record<string, string>; staffValues: Record<string, Record<string, string>> }
 
@@ -49,7 +51,8 @@ const inputs = computed(() => tryInputs(props.graph, props.catalog))
 const generated = shallowRef<{ scenarios: Scenario[]; uncovered: UncoveredEdge[] } | null>(null)
 const scenarios = shallowRef<Scenario[]>([])
 const status = reactive<Record<string, ScenarioStatus>>({}) // scenario id -> { tone, text, tip }
-const coverage = shallowRef<TryCoverage | null>(null) // { covered, total, gaps: [{ edge, text, reason }] }
+const passed = reactive<Record<string, RunWord[]>>({}) // scenario id -> its way, step by step
+const coverage = shallowRef<TryCoverage | null>(null) // { ran, odd: to look at again, gaps: [{ edge, text, reason }] }
 const failure = ref('')
 const findings = ref<string[]>([])
 const trying = ref(false)
@@ -81,6 +84,7 @@ function generate() {
   generated.value = generateScenarios(base, tryInputs(base, props.catalog))
   scenarios.value = generated.value!.scenarios
   for (const k of Object.keys(status)) delete status[k]
+  for (const k of Object.keys(passed)) delete passed[k]
   coverage.value = null
 }
 generate()
@@ -100,7 +104,14 @@ onBeforeUnmount(clearTimer)
 
 const RAN: Record<string, ScenarioStatus> = { idle: { tone: 'neutral', text: 'Chưa chạy' }, running: { tone: 'current', text: 'Đang chạy…' } }
 const statusOf = (sc: Scenario) => status[sc.id] ?? RAN.idle
-const describe = (sc: Scenario, answer: CanvasTryResponse) => statusOfRun(props.graph, sc, answer)
+const describe = (sc: Scenario, answer: CanvasTryResponse) => statusOfRun(props.graph, sc, answer, props.catalog)
+const said = computed(() => stepSentences(props.graph, props.catalog))
+// The sender's own step is where every case begins: it tells nothing.
+const wayOf = (answer: CanvasTryResponse) => answer.path.map((s) => wordOfRun(props.graph, said.value, s)).slice(1)
+// With more cases than that only the one just run is told in full.
+const FEW = 4
+const latest = ref('')
+const TONE: Record<string, string> = { duyet: 'good', 'tu-choi': 'bad', 'bo-sung': 'wait', timer: 'wait', failed: 'bad', issued: 'good' }
 
 // One try on the single route. Null on failure (the reason is in `failure`).
 async function single(st: TryState) {
@@ -160,7 +171,7 @@ async function revisit(index: number, mode: 'step' | 'continue' | 'send', port?:
     } else {
       const reply = await props.ask({ ...target, mode, port })
       if (current !== inspected.value || !sameGraph(asked, props.graph)) return
-      if (!reply.trace?.frames[index]) throw new Error('Không tìm thấy bước này. Hãy chạy lại kịch bản.')
+      if (!reply.trace?.frames[index]) throw new Error('Không tìm thấy bước này. Hãy chạy lại trường hợp này.')
       show((mode === 'step' ? 'Chạy riêng · ' : 'Chạy lại từ · ') + nodeName(answer.trace.frames[index].node), { asked, answer: reply }, null)
     }
   } catch (e) {
@@ -171,17 +182,20 @@ async function runOne(sc: Scenario) {
   if (sc.hand) return openForm(sc)
   emit('play', null)
   status[sc.id] = RAN.running
+  delete passed[sc.id]
   const res = await single(sc.state)
   if (!res) { status[sc.id] = { tone: 'bad', text: 'Lỗi', tip: failure.value }; return }
   const d = describe(sc, res.answer)
   status[sc.id] = d
+  passed[sc.id] = wayOf(res.answer)
+  latest.value = sc.id
   show(sc.name, res, d.ok)
 }
 
 const REASON: Record<string, string> = {
   'needs-hand': 'cần điền giá trị bằng tay',
   unreachable: 'các điều kiện chặn mọi đường tới đây',
-  capped: 'vượt giới hạn số kịch bản',
+  capped: 'vượt giới hạn số trường hợp chạy một lượt',
   'data-change': 'chỉ xảy ra khi dữ liệu thay đổi giữa hai lần tra — chạy thử không giả lập được',
 }
 async function runAll() {
@@ -193,7 +207,7 @@ async function runAll() {
   trying.value = true
   try {
     const snapshot = clone(props.graph)
-    const results = await runBatch(snapshot, props.baseVersion, inputs.value, list, props.askBatch, (part) => part.forEach((s) => { status[s.id] = RAN.running }))
+    const results = await runBatch(snapshot, props.baseVersion, inputs.value, list, props.askBatch, (part) => part.forEach((s) => { status[s.id] = RAN.running; delete passed[s.id] }))
     if (!sameGraph(snapshot, props.graph)) {
       for (const s of list) delete status[s.id]
       failure.value = 'Bản thiết kế vừa đổi. Hãy chạy thử lại.'
@@ -205,16 +219,17 @@ async function runAll() {
       if (!r || r.error) { status[s.id] = { tone: 'bad', text: 'Lỗi', tip: r?.error?.message ?? '' }; return }
       answeredEdges(r).forEach((e: string) => covered.add(e))
       status[s.id] = describe(s, r)
+      passed[s.id] = wayOf(r)
     })
     const why = Object.fromEntries((generated.value?.uncovered ?? []).map((u) => [u.edge, u.reason]))
-    const gaps = props.graph.edges.filter((e) => !covered.has(e.id)).map((e) => ({ edge: e.id, text: edgeText(props.graph, e.id), reason: REASON[why[e.id]] ?? '' }))
-    coverage.value = { covered: props.graph.edges.length - gaps.length, total: props.graph.edges.length, gaps }
+    const gaps = props.graph.edges.filter((e) => !covered.has(e.id)).map((e) => ({ edge: e.id, text: edgeText(props.graph, e.id, props.catalog), reason: REASON[why[e.id]] ?? '' }))
+    coverage.value = { ran: list.length, odd: list.filter((s) => !status[s.id]?.ok || status[s.id]!.tone === 'wait').length, gaps }
     const byHandN = byHand.value.length
     const own = auto.value.length - list.length
     const skipped = [byHandN && `${byHandN} cần điền tay nên bỏ qua`, own && `${own} tra ${t('hoSo')} thật nên chạy riêng`].filter(Boolean).join('; ')
     emit('coverage', {
       uncovered: gaps.map((g) => g.edge),
-      note: `Đã chạy ${list.length}/${scenarios.value.length} kịch bản${skipped ? ` (${skipped})` : ''}. Bấm "Chạy" ở một kịch bản để xem lại từng bước.`,
+      note: `Đã thử ${list.length}/${scenarios.value.length} trường hợp${skipped ? ` (${skipped})` : ''}. Bấm “Chạy” ở một trường hợp để xem lại trên sơ đồ.`,
     })
   } catch (e) {
     for (const s of list) delete status[s.id]
@@ -302,7 +317,7 @@ async function readReal(name: string) {
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="min-w-0">
           <h3 class="font-display text-title font-bold">Chạy thử</h3>
-          <p class="mt-0.5 text-small text-fog wrap-anywhere">{{ `${scenarios.length} kịch bản tự tạo từ ${t('quyTrinh')} “${graph.process.name}”` }}</p>
+          <p class="mt-0.5 text-small text-fog wrap-anywhere">{{ `${scenarios.length} trường hợp thử cho “${graph.process.name}”, giá trị là ví dụ. Không ai nhận được việc, không lưu gì.` }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <UiButton id="try-all" icon="play" size="sm" variant="primary" :disabled="blocked || !batchable.length" @click="runAll">Chạy hết</UiButton>
@@ -311,25 +326,26 @@ async function readReal(name: string) {
       </div>
       <UiButton v-if="inspected" id="try-inspect" :disabled="blocked" @click="inspector = true">Xem dữ liệu từng bước ({{ inspected.answer.trace.frames.length }})</UiButton>
       <p v-if="errorCount > 0" class="text-small text-fog">Sửa hết lỗi rồi mới chạy thử được.</p>
-      <p v-else-if="!batchable.length && scenarios.length" class="text-small text-fog">{{ `Không có kịch bản nào chạy hàng loạt được: mỗi kịch bản cần điền tay hoặc tra ${t('hoSo')} thật.` }}</p>
+      <p v-else-if="!batchable.length && scenarios.length" class="text-small text-fog">{{ `Không có trường hợp nào chạy một lượt được: mỗi trường hợp cần điền tay hoặc tra ${t('hoSo')} thật.` }}</p>
       <UiAlert v-if="failure && !editing && !inspector" tone="error">
         {{ failure }}
         <ul v-if="findings.length" class="list-disc pl-5"><li v-for="(m, i) in findings" :key="i">{{ m }}</li></ul>
       </UiAlert>
-      <section v-if="coverage" id="try-coverage" aria-live="polite" class="flex max-h-40 flex-col gap-2 overflow-auto rounded-card border p-3 text-small" :class="coverage.gaps.length ? 'border-red-tint bg-red-tint' : 'border-green-tint bg-green-tint'">
-        <p class="font-semibold">{{ `Đã đi qua ${coverage.covered}/${coverage.total} đường nối · ${coverage.gaps.length} đường chưa đi qua` }}</p>
+      <section v-if="coverage" id="try-coverage" aria-live="polite" class="flex max-h-40 flex-col gap-2 overflow-auto rounded-card border p-3 text-small" :class="coverage.odd || coverage.gaps.length ? 'border-amber-tint bg-amber-tint' : 'border-green-tint bg-green-tint'">
+        <p class="text-body font-semibold">{{ coverage.odd ? `Đã thử ${coverage.ran} trường hợp: ${coverage.ran - coverage.odd} đúng như mong đợi, ${coverage.odd} cần xem lại.` : `Đã thử ${coverage.ran} trường hợp: đúng như mong đợi.` }}</p>
+        <p>{{ coverage.gaps.length ? `Còn ${coverage.gaps.length} đường chưa được thử:` : 'Mọi đường các bước dẫn tới đều đã được thử.' }}</p>
         <ul v-if="coverage.gaps.length" class="flex flex-col gap-1">
           <li v-for="(g, i) in coverage.gaps" :key="g.edge">
-            <UiButton :id="`try-gap-${i}`" variant="quiet" @click="emit('focus-edge', g.edge)">{{ g.text }}<template v-if="g.reason"> · {{ g.reason }}</template></UiButton>
+            <UiButton :id="`try-gap-${i}`" variant="quiet" wrap @click="emit('focus-edge', g.edge)">{{ g.text }}<template v-if="g.reason"> · {{ g.reason }}</template></UiButton>
           </li>
         </ul>
       </section>
     </header>
 
     <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 py-3">
-      <template v-for="grp in [{ id: 'auto', title: 'KỊCH BẢN TỰ ĐỘNG', list: auto, run: 'Chạy', hand: false }, { id: 'hand', title: 'CẦN ĐIỀN TAY', list: byHand, run: 'Điền giá trị', hand: true }]" :key="grp.id">
+      <template v-for="grp in [{ id: 'auto', title: 'Đã điền sẵn giá trị', list: auto, run: 'Chạy', hand: false }, { id: 'hand', title: 'Cần bạn điền giá trị', list: byHand, run: 'Điền giá trị', hand: true }]" :key="grp.id">
         <section v-if="grp.list.length" :aria-label="grp.title" class="flex flex-col gap-2">
-          <h4 class="text-micro font-semibold tracking-wide text-fog">{{ `${grp.title} (${grp.list.length})` }}</h4>
+          <h4 class="text-small font-semibold text-slate">{{ `${grp.title} (${grp.list.length})` }}</h4>
           <article v-for="sc in grp.list" :id="`try-sc-${sc.id}`" :key="sc.id" class="flex flex-col gap-1.5 rounded-card border border-ash px-2.5 py-2">
             <div class="flex items-start justify-between gap-2">
               <p class="min-w-0 text-body font-semibold">{{ sc.name }}</p>
@@ -338,10 +354,15 @@ async function readReal(name: string) {
             <p v-if="sc.chips.length" class="flex flex-wrap gap-1.5 text-small">
               <span v-for="c in sc.chips" :key="c.label" class="inline-flex max-w-full gap-1.5 rounded-pill bg-paper px-2 py-0.5"><span class="min-w-0 truncate text-fog" :title="c.label">{{ unitless(c.label) }}</span><strong class="shrink-0 font-semibold whitespace-nowrap">{{ c.value }}</strong></span>
             </p>
+            <UiDisclosure v-if="passed[sc.id]" :summary="'Các bước đã qua'" :open="scenarios.length <= FEW || latest === sc.id" class="border-t border-ash">
+            <ol :aria-label="`${sc.name}: các bước đã qua`" class="flex list-decimal flex-col gap-1.5 pl-5 text-body">
+              <li v-for="(l, i) in passed[sc.id]" :key="i" class="wrap-anywhere"><strong class="font-semibold">{{ l.name }}</strong><template v-if="l.text">: {{ l.text }}</template> <UiBadge v-if="l.result" :tone="TONE[l.port!] ?? 'neutral'">{{ l.result }}</UiBadge></li>
+            </ol>
+            </UiDisclosure>
             <div class="flex items-center justify-end gap-3">
               <UiButton v-if="!grp.hand" :id="`try-edit-${sc.id}`" size="sm" variant="quiet" :disabled="trying" @click="openForm(sc)">Sửa giá trị</UiButton>
               <UiButton v-else :id="`try-edit-${sc.id}`" size="sm" variant="primary" :disabled="trying" @click="openForm(sc)">{{ grp.run }}</UiButton>
-              <UiButton v-if="!grp.hand" :id="`try-run-${sc.id}`" icon="play" :aria-label="`Chạy kịch bản ${sc.name}`" size="sm" :disabled="blocked" @click="runOne(sc)">Chạy</UiButton>
+              <UiButton v-if="!grp.hand" :id="`try-run-${sc.id}`" icon="play" :aria-label="`Chạy trường hợp ${sc.name}`" size="sm" :disabled="blocked" @click="runOne(sc)">Chạy</UiButton>
             </div>
           </article>
         </section>
@@ -349,7 +370,7 @@ async function readReal(name: string) {
     </div>
 
     <footer class="flex shrink-0 flex-col gap-1 border-t border-ash px-4 py-2 text-small text-fog">
-      <p>Bước nhận xét không chạy thật khi chạy thử, kết quả là giả lập</p>
+      <p v-if="graph.nodes.some((n) => n.kind === 'screening')">Bước nhận xét không chạy thật khi chạy thử, kết quả là giả lập</p>
       <p>{{ `Không dùng ${t('hoSo')} thật của người khác` }}</p>
     </footer>
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { toneOf, ruleVerdict, requestStatus, holderOf, standsAt, stepTone, TONES, verdictLabel, DOCUMENT_LABEL, IMPACT_LABEL } from '../status.ts'
+import { toneOf, ruleVerdict, requestStatus, handledNow, standsAt, stepTone, TONES, verdictLabel, DOCUMENT_LABEL, IMPACT_LABEL } from '../status.ts'
 
 test('request tone: a person is waited on in blue, the requester supplementing in amber, an automated step in grey', () => {
   assert.equal(toneOf('request', { done: true, status: 'Đã duyệt' }), 'good')
@@ -30,7 +30,7 @@ test('step tone: from the timeline step and, when known, its graph node', () => 
 })
 
 test('request status line', () => {
-  assert.equal(requestStatus({ done: false, status: 'Phòng CTSV duyệt' }), 'Phòng CTSV đang xem')
+  assert.equal(requestStatus({ done: false, status: 'Phòng CTSV duyệt', guidance: { holder: { name: 'Phòng CTSV' } } }), 'Phòng CTSV đang xem')
   assert.equal(requestStatus({ done: false, status: 'Bổ sung hồ sơ', taskId: 'task-1' }), 'Cần bạn bổ sung')
   assert.equal(requestStatus({ done: false, running: true, status: 'Hồ sơ đang được xử lý' }), 'Đang xử lý tự động')
   assert.equal(requestStatus({ done: false, running: true, status: 'Hồ sơ đang được xử lý', taskId: 'task-1' }), 'Đang xử lý tự động')
@@ -38,10 +38,12 @@ test('request status line', () => {
   assert.equal(requestStatus({ done: true, status: 'Từ chối', taskId: null }), 'Từ chối')
 })
 
-test('who holds a step is told only when its name says who', () => {
-  for (const [step, who] of [['Phòng CTSV duyệt', 'Phòng CTSV'], ['Trưởng phòng duyệt', 'Trưởng phòng'], ['Ban Giám đốc phê duyệt', 'Ban Giám đốc'], ['Phòng Hành chính - Tổng hợp duyệt', 'Phòng Hành chính - Tổng hợp'],
-    ['Khoa duyệt', 'Khoa'], ['Tổ mua hàng xét duyệt', 'Tổ mua hàng'], ['Trình duyệt', ''], ['Hồ sơ trình ký duyệt', ''], ['Thẩm định duyệt', ''], ['Duyệt', ''], ['Kiểm đếm', ''], ['Người duyệt', ''], ['Kiểm tra và duyệt', ''], ['Phòng Kho kiểm tra và duyệt', ''], ['Bản nháp chờ duyệt', '']] as const) assert.equal(holderOf(step), who, step)
-  assert.equal(standsAt('Kiểm đếm'), 'Đang ở bước “Kiểm đếm”')
+test('who holds a step is what the server says, never read out of its name', () => {
+  assert.equal(standsAt('Phòng CTSV duyệt'), 'Đang ở bước “Phòng CTSV duyệt”')
+  assert.equal(standsAt('Duyệt', { name: 'Trưởng phòng' }, ' từ 22/11/2026'), 'Trưởng phòng đang xem từ 22/11/2026')
+  assert.equal(standsAt('Duyệt', { name: 'Ban Giám đốc', instead: 'Trưởng phòng' }, ' từ 22/11/2026'), 'Ban Giám đốc đang xem từ 22/11/2026, thay Trưởng phòng')
+  assert.equal(standsAt('Kiểm đếm', { name: 'Tổ Kho', work: true }), 'Tổ Kho đang xử lý')
+  assert.equal(handledNow({ waitingFor: 'Duyệt', holder: { name: 'Lê Thu Hà', instead: 'Trưởng phòng' } }), 'Lê Thu Hà đang xem, thay Trưởng phòng')
 })
 
 test('verdict and document tone', () => {

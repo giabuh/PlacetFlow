@@ -11,8 +11,9 @@ import type { LiveHub, RequestSeal } from '../ekg/types.ts'
 import type { RecordName } from '../org/record-name.ts'
 import type { TermKey, Terms } from '../org/types.ts'
 import type { LinkedBlock, RuleResult, SourceRegistry, StaffStep } from '../sources/types.ts'
+import type { Holder } from './holder.ts'
 import type { Withdrawal } from './withdraw.ts'
-import type { ApprovalTrailRow, DescribedField, DeviceInfo, FlowableProcessDefinition, FlowableVariable, FormProperty, PlannedStep, ScreeningConfig, StepProgress, TypedFlowableVariable } from '../workflow/types.ts'
+import type { ApprovalTrailRow, DescribedField, DeviceInfo, EmptyField, FlowableProcessDefinition, FlowableVariable, FormProperty, PlannedStep, ScreeningConfig, StepProgress, TypedFlowableVariable } from '../workflow/types.ts'
 
 export type IdentityLink = {
   type: string
@@ -91,7 +92,7 @@ export type RequestGuidance = {
   nextAction: 'supplement' | 'documents' | 'done' | 'contact' | 'wait'
   label: string
   problem?: true // the summary says something the state alone does not
-  holder?: string // who has it, when that is not whom the step is named after (level-up.ts)
+  holder?: Holder // who has the open step, as far as it is known
 }
 
 export type TroLyViec = 'duyet-nhanh' | 'soan-y-kien' | 'xep-viec' | 'nhac' | 'giao-tam'
@@ -312,6 +313,7 @@ export type TaskDetailResponse = {
   ownRequestNote: string // who decides instead of the sender
   form: ProcessCatalogField[]
   details: DescribedField[]
+  empty: EmptyField[] // what the sender left empty; none at the sender's own step
   ai: { verdict: unknown; review: unknown; by: VerdictBy; aiNgoai?: true } | null
   ruleReasons: unknown
   issueError: unknown
@@ -359,9 +361,12 @@ export type HandledRequestItem = {
   processInstanceId: string
   process: string | null
   title: unknown
+  initiatorName: string | null
+  amount: number | null // of a request for money whose amount this person may read
   decision: string | null // this person's own last decision on it, and when
   decidedAt: string | null
   waitingFor: string | null // null once it has ended
+  holder: Holder | null // who has it now, when this person may know
   ending: string | null // how it ended (workflow/progress.ts endWord)
   endedAt: string | null
   escalation: string | null
@@ -369,7 +374,7 @@ export type HandledRequestItem = {
   href: string | null // where this person reads the case
 }
 
-// GET /api/handled?limit=&offset=&dang-chay=1 (the running ones only). Newest first. next: the offset of the older ones, null when there are none.
+// GET /api/handled?limit=&offset=&dang-chay=1 (the running ones only). The latest decision first. next: the offset of the older ones, null when there are none.
 export type HandledResponse = { rows: HandledRequestItem[]; total: number; next: number | null }
 
 export type UploadFileResponse = {

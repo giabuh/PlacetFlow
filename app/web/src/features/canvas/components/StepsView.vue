@@ -25,6 +25,7 @@ const props = defineProps({
   userRoles: { type: Array as PropType<string[]>, default: () => [] },
   aiCriteria: { type: Array as PropType<string[]>, default: () => [] },
   opened: { type: String as PropType<string | null>, default: null }, // the step being edited
+  alone: Boolean, // the dry-run stands where the preview would
   readonly: Boolean, // a phone shows the steps and changes nothing
 })
 const emit = defineEmits<{ ops: [GraphOp[]]; select: [string | null]; pick: [CanvasFinding]; fix: [GraphOp[]]; ack: [string]; drawing: [string] }>()
@@ -78,8 +79,8 @@ provide(STEPS, {
 </script>
 
 <template>
-  <div class="mx-auto grid w-full max-w-wide items-start gap-6" :class="readonly ? '' : 'md:grid-cols-5'">
-    <div class="flex min-w-0 flex-col gap-6 md:col-span-3">
+  <div class="mx-auto grid w-full items-start gap-6" :class="alone ? 'max-w-4xl' : readonly ? 'max-w-wide' : 'max-w-wide md:grid-cols-5'">
+    <div class="flex min-w-0 flex-col gap-6" :class="!readonly && !alone && 'md:col-span-3'">
       <ul v-if="rest.length && !readonly" class="flex flex-col items-start gap-2">
         <li v-for="(f, i) in rest" :key="i">
           <button type="button" :data-ask="f.code" class="flex cursor-pointer items-start gap-2 text-left text-body font-semibold text-amber hover:underline" @click="emit('pick', f)"><UiIcon name="triangle-alert" class="mt-1 shrink-0" />{{ f.message }}</button>
@@ -92,6 +93,6 @@ provide(STEPS, {
         <StepRow v-for="row in list.loose" :key="row[0]!.id" :row="row" />
       </section>
     </div>
-    <StepPreview v-if="!readonly" class="md:sticky md:top-0 md:col-span-2" :graph="graph" :catalog="catalog" :data-map="dataMap" :opened="opened" />
+    <StepPreview v-if="!readonly && !alone" class="md:sticky md:top-0 md:col-span-2" :graph="graph" :catalog="catalog" :data-map="dataMap" :opened="opened" />
   </div>
 </template>
