@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Page frame: sidebar, top bar, the page heading row, the shared error, then the screen. -->
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted, onBeforeUnmount, type ComponentPublicInstance, type PropType } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch, type ComponentPublicInstance, type PropType } from 'vue'
 import type { AccountLink, NavGroup, NavItem, ShellUser } from './nav.ts'
 import BottomNav from './BottomNav.vue'
 import Sidebar from './Sidebar.vue'
@@ -60,11 +60,14 @@ const sidebar = ref<ComponentPublicInstance | null>(null)
 let opener: HTMLElement | null = null
 let wide: MediaQueryList | null = null
 
+const intoMenu = () => nextTick(() => sidebar.value?.$el.querySelector(props.ready ? 'nav a' : 'a')?.focus())
 function openDrawer(event?: Event) {
   opener = event?.currentTarget as HTMLElement | null ?? null
   drawer.value = true
-  nextTick(() => sidebar.value?.$el.querySelector('nav a, a')?.focus())
+  intoMenu()
 }
+// Opened before the entries came: the reader goes on to them.
+watch(() => props.ready, () => { if (drawer.value) intoMenu() })
 function closeDrawer() {
   if (!drawer.value) return
   drawer.value = false
