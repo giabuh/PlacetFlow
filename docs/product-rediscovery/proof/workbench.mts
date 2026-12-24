@@ -94,8 +94,9 @@ try {
     await sheet.locator('#gui-quyet-dinh').click()
     await note.getByText(/^Đã từ chối “/).waitFor()
     await at(/^#\/viec\?quy-trinh=duyet-to-trinh$/)
+    // The one that waits longest is next, also when it was passed over.
     await page.locator('#viec-tiep').click()
-    await at(new RegExp('^#/viec/' + ids[2]))
+    await at(new RegExp('^#/viec/' + ids[0]))
 
     // The other kinds of step, on the same frame.
     await open('tp&mau=1', 'viec/task-mau-nhieu')

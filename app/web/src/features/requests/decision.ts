@@ -62,8 +62,8 @@ export const sendWord = (choice: Choice): string => (choice.kind === 'ask' ? 'G�
 // What is said once it is done: the verb, the name of the case, and what follows for its sender. Where it goes next is in DoneNote.vue.
 export function saidDone(choice: Choice, title: string): { text: string; detail: string } {
   const it = `“${title}”`
-  if (choice.id === 'duyet') return { text: `Đã duyệt ${it}`, detail: `${T('nguoiGui')} thấy điều này ở ${T('deNghi')} của tôi.` }
-  if (choice.id === 'tu-choi') return { text: `Đã từ chối ${it}`, detail: `${T('nguoiGui')} đọc được lý do của bạn ở ${T('deNghi')} của tôi.` }
+  if (choice.id === 'duyet') return { text: `Đã duyệt ${it}`, detail: `${T('nguoiGui')} thấy được kết quả này.` }
+  if (choice.id === 'tu-choi') return { text: `Đã từ chối ${it}`, detail: `${T('nguoiGui')} đọc được lý do của bạn.` }
   if (choice.kind === 'ask') return { text: `Đã gửi yêu cầu bổ sung ${it}`, detail: `${T('nguoiGui')} sẽ nhận được câu hỏi của bạn.` }
   return { text: `Đã ghi “${choice.name}” cho ${it}`, detail: '' }
 }

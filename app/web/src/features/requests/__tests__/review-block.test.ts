@@ -19,6 +19,14 @@ test('three points stand open, the budget with them, the rest is folded with its
   assert.equal(few.el('diem-khac'), null)
 })
 
+test('"nothing to see" waits for the figures, and is not said when they could not be read', async () => {
+  const good = { ...review([]), conclusion: { tone: 'good', text: 'Đủ điều kiện, không có điểm cần lưu ý' } }
+  const said = async (props: object) => (await mountSfc('features/requests/ReviewPoints.vue', { review: good, ...props } as Parameters<typeof mountSfc>[1])).text
+  assert.match(await said({}), /Đủ điều kiện/)
+  for (const props of [{ loading: true }, { error: 'Mất kết nối' }]) assert.doesNotMatch(await said(props), /Đủ điều kiện/)
+  assert.match((await mountSfc('features/requests/ReviewPoints.vue', { review: { ...good, conclusion: { tone: 'bad', text: 'Không đạt' } }, loading: true } as Parameters<typeof mountSfc>[1])).text, /Không đạt/)
+})
+
 test('the arrow of a closed part inside an open one points at closed', async () => {
   const page = await mountSfc('features/requests/CaseEvidence.vue', { linked: [], similar: null, revisions: [], impact: impact('task-tp2'), rest: [], noun: 'hồ sơ' } as unknown as Parameters<typeof mountSfc>[1])
   const turned = (id: string) => /rotate-90/.test(String(page.need(id).children[0]!.children[0]!.props.class))

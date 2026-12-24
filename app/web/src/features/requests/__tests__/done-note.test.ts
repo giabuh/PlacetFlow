@@ -21,13 +21,13 @@ test('what was just done is said by name with the way to the next case, survives
 
 test('after an approval it says where the case goes next', async () => {
   const said = async (row: object | null) => {
-    sayDone({ text: 'Đã duyệt “Mua ghế”', detail: 'Người gửi thấy điều này ở Đề nghị của tôi.', approved: 'p1' })
+    sayDone({ text: 'Đã duyệt “Mua ghế”', detail: 'Người gửi thấy được kết quả này.', approved: 'p1' })
     const page = await mountSfc('features/requests/DoneNote.vue', { handled: row ? [{ processInstanceId: 'p0', waitingFor: 'Khác', ending: null }, { processInstanceId: 'p1', ...row }] : [] } as Parameters<typeof mountSfc>[1])
     const { text } = page
     page.unmount()
     return text
   }
-  assert.match(await said({ waitingFor: 'Ban Giám đốc duyệt', ending: null }), /Tiếp theo: Ban Giám đốc duyệt\. Người gửi thấy điều này/)
+  assert.match(await said({ waitingFor: 'Ban Giám đốc duyệt', ending: null }), /Tiếp theo: Ban Giám đốc duyệt\. Người gửi thấy được kết quả này/)
   assert.match(await said({ waitingFor: 'Đang xử lý tự động', ending: null }), /Tiếp theo: hệ thống tự làm bước còn lại\./)
   assert.match(await said({ waitingFor: null, ending: 'Đã duyệt' }), /Không còn bước nào nữa: Đã duyệt\./)
   assert.doesNotMatch(await said(null), /Tiếp theo|Không còn bước/, 'nothing is claimed that was not read')
