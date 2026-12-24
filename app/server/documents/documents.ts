@@ -7,6 +7,7 @@ import type { PDFFont, PDFPage } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import QRCode from 'qrcode'
 import { formatAnchor } from './anchors.ts'
+import { docCode } from './code.ts'
 import { templateTitle } from '../workflow/templates.ts'
 import { ORG_NAME } from '../org/config.ts'
 import { DEFAULT_TERMS, t, T } from '../org/terms.ts'
@@ -24,13 +25,14 @@ export const verifyUrl = (id: string, publicUrl = process.env.PUBLIC_URL ?? 'htt
   `${publicUrl}/v/${id}${anchor ? `?moc=${formatAnchor(anchor)}` : ''}`
 
 // What the footer says: the QR link (with the anchor), the printed link (without it, easier to read and type),
-// the document code and, when there is an anchor, its human-readable line.
-export function footerText(id: string, anchor: LedgerAnchor | null = null, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:9080', terms: Partial<Terms> = DEFAULT_TERMS): FooterText {
+// the long code the check asks for, the short one the lists show and, when there is an anchor, its human-readable line.
+export function footerText(id: string, issuedAt: string | Date, anchor: LedgerAnchor | null = null, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:9080', terms: Partial<Terms> = DEFAULT_TERMS): FooterText {
   const [seq, hash] = anchor ? formatAnchor(anchor).split('.') : []
   return {
     qrUrl: verifyUrl(id, publicUrl, anchor),
     url: verifyUrl(id, publicUrl),
     code: `Mã ${t(terms, 'vanBan')}: ${id}`,
+    short: `Mã rút gọn: ${docCode(id, issuedAt)}`,
     anchor: anchor ? `Dấu kiểm tra: #${seq} · ${hash}` : null,
   }
 }
@@ -132,7 +134,7 @@ export async function renderCertificate({ id, orgName = ORG_NAME, terms = DEFAUL
     for (const line of text ? wrap(text, font, size, 160) : []) { page.drawText(line, { x: PAGE.width - MARGIN - 160, y, size, font }); y -= 15 }
   }
 
-  await drawQrFooter(pdf, page, regular, bold, id, anchor, terms)
+  await drawQrFooter(pdf, page, regular, bold, id, issuedAt, anchor, terms)
 
   return pdf.save()
 }
@@ -143,20 +145,21 @@ export const formatDateTime = (value: string | number | Date): string => new Int
 const MAX_VALUE = 500
 const DECISIONS: Record<string, string> = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
 
-async function drawQrFooter(pdf: PDFDocument, page: PDFPage, regular: PDFFont, bold: PDFFont, id: string, anchor: LedgerAnchor | null | undefined, terms: Partial<Terms>): Promise<void> {
-  const text = footerText(id, anchor, undefined, terms)
+async function drawQrFooter(pdf: PDFDocument, page: PDFPage, regular: PDFFont, bold: PDFFont, id: string, issuedAt: string | Date, anchor: LedgerAnchor | null | undefined, terms: Partial<Terms>): Promise<void> {
+  const text = footerText(id, issuedAt, anchor, undefined, terms)
   const qr = await pdf.embedPng(await QRCode.toBuffer(text.qrUrl, { margin: 1, width: 320, errorCorrectionLevel: 'M' }))
   const qrSize = 110
   page.drawImage(qr, { x: MARGIN, y: MARGIN, width: qrSize, height: qrSize })
   const textX = MARGIN + qrSize + 14
-  page.drawText('Kiểm tra tính xác thực tại:', { x: textX, y: MARGIN + 80, size: 10, font: regular })
+  page.drawText('Kiểm tra tính xác thực tại:', { x: textX, y: MARGIN + 97, size: 10, font: regular })
   wrap(text.url, regular, 10, PAGE.width - MARGIN - textX).forEach((l, i) =>
-    page.drawText(l, { x: textX, y: MARGIN + 64 - i * 13, size: 10, font: bold, color: rgb(0.1, 0.2, 0.6) }))
-  // With an anchor the code moves up one line to make room; every line stays within the QR's height.
+    page.drawText(l, { x: textX, y: MARGIN + 82 - i * 12, size: 10, font: bold, color: rgb(0.1, 0.2, 0.6) }))
+  // Every line stays within the QR's height, also under an address of three lines.
   // A 40-character word beside a 36-character code would leave the page.
   const codeSize = Math.min(9, 9 * (PAGE.width - MARGIN - textX) / regular.widthOfTextAtSize(text.code, 9))
-  page.drawText(text.code, { x: textX, y: MARGIN + (text.anchor ? 28 : 14), size: codeSize, font: regular })
-  if (text.anchor) page.drawText(text.anchor, { x: textX, y: MARGIN + 14, size: 9, font: regular })
+  page.drawText(text.code, { x: textX, y: MARGIN + 40, size: codeSize, font: regular })
+  page.drawText(text.short, { x: textX, y: MARGIN + 26, size: 9, font: regular })
+  if (text.anchor) page.drawText(text.anchor, { x: textX, y: MARGIN + 12, size: 9, font: regular })
 }
 
 // Any process: every start-form field in BPMN order, the approval trail and the QR. No per-process code.
@@ -187,7 +190,8 @@ export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader
     y = PAGE.height - MARGIN
   }
   const row = (label: string, value: unknown) => {
-    const text = String(value ?? '')
+    const text = String(value ?? '').trim()
+    if (!text) return // a line without a value looks like a mistake on a paper
     const lines = wrap(text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE)}…` : text, bold, 11, valueWidth)
     room(lines.length)
     page.drawText(label, { x: MARGIN, y, size: 11, font: regular })
@@ -197,8 +201,8 @@ export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader
   const heading = (text: string) => { room(2); y -= 6; page.drawText(text, { x: MARGIN, y, size: 12, font: bold }); y -= 22 }
 
   if (requester) {
-    row(`Người ${t(terms, 'deNghi')}:`, `${requester.name} (${requester.id})`)
-    if (requester.unit) row(`${T(terms, 'donVi')}:`, requester.unit)
+    row(`Người ${t(terms, 'deNghi')}:`, requester.name)
+    row(`${T(terms, 'donVi')}:`, requester.unit)
   }
   heading(`Nội dung ${t(terms, 'hoSo')}`)
   for (const f of fields) row(`${f.name}:`, f.id === 'attachment' ? String(f.value).split('/').pop() : f.value)
@@ -212,7 +216,7 @@ export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader
   row('Ngày cấp:', formatDate(issuedAt))
   row('Có giá trị đến hết ngày:', formatDate(expiresAt))
 
-  await drawQrFooter(pdf, page, regular, bold, id, anchor, terms)
+  await drawQrFooter(pdf, page, regular, bold, id, issuedAt, anchor, terms)
   return pdf.save()
 }
 

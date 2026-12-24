@@ -11,6 +11,7 @@ export type FooterText = {
   qrUrl: string
   url: string
   code: string
+  short: string
   anchor: string | null
 }
 

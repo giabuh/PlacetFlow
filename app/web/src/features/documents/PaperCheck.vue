@@ -5,6 +5,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { forgetMemory, nextMemory, readMemory, verifyQuery, writeMemory, type AnchorMemory } from './anchor-memory.ts'
 import { TEXT, compared, factsOf, ledgerNotes, loadProblem, stateOf, type VerifyDoc } from './paper-check.ts'
+import { applyConfig } from '../../core/terms.ts'
 import { publicOrg } from '../front/org.ts'
 import OrgPhone from '../front/OrgPhone.vue'
 import PublicFrame from '../front/PublicFrame.vue'
@@ -92,7 +93,7 @@ onMounted(() => {
   window.addEventListener('dragover', over)
   window.addEventListener('drop', drop)
   void check()
-  void publicOrg().then((o) => { org.value = o?.orgName ?? ''; phone.value = o?.phone ?? ''; if (o) document.title = `${TEXT.title} · ${o.orgName}` })
+  void publicOrg().then((o) => { org.value = o?.orgName ?? ''; phone.value = o?.phone ?? ''; if (o) { applyConfig(o); document.title = `${TEXT.title} · ${o.orgName}` } })
 })
 onBeforeUnmount(() => { window.removeEventListener('dragover', over); window.removeEventListener('drop', drop) })
 </script>
