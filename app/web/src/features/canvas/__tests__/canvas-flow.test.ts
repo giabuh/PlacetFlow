@@ -572,6 +572,18 @@ test('a step whose groups are empty is never called ready: it is named and leads
   assert.equal(screen.board.props.selection.at(-1), 'tbmReview')
 })
 
+test('a deleted step is not asked about any more, not even until the server answers', async () => {
+  const empty = { severity: 'warning', code: 'org-role-no-holder', node: 'tbmReview', message: 'Nhóm "Thủ quỹ" chưa có ai giữ: không ai nhận được việc' }
+  const screen = await open({ routes: { [CHECK]: (b) => ({ ...echo(b), findings: b.graph.nodes.some((n) => n.id === 'tbmReview') ? [empty] : [] }) } })
+  await screen.emit('ops', named('Tên mới'))
+  assert.ok(screen.named('c-nobody'))
+  const asked = screen.posted(CHECK).length
+  await screen.emit('ops', [{ op: 'removeNode', id: 'tbmReview' }])
+  assert.equal(screen.posted(CHECK).length, asked, 'the server was not asked yet')
+  assert.ok(!screen.named('c-nobody'))
+  assert.doesNotMatch(screen.text(), /“”|lưu ý/)
+})
+
 test('opening the dry-run closes the list and hides the palette without storing a choice', async () => {
   const screen = await open({ routes: { [CHECK]: (b) => ({ ...echo(b), findings: [{ severity: 'error', code: 'e', message: 'Lỗi A' }] }) } })
   screen.named('c-todo').props.onClick()
