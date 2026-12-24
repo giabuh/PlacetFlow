@@ -1968,7 +1968,7 @@ export type BanTinGiaoTamListResponse = {
   // In the order they are offered. viec: the cases this person may take; toi: the leader who asks
   goiY: Array<{ username: string; ten: string; ly: string; nhom: 'truong' | 'bgd' | 'nhan-vien'; viec: string[]; toi?: true }>
   // Who is left out for these cases: sent them, may decide them already, or has no account that signs in
-  vang: Array<{ ten: string; vi: 'gui' | 'giu' | 'khoa'; viec: string[]; toi?: true }>
+  vang: Array<{ ten: string; vi: 'gui' | 'giu' | 'tat'; viec: string[]; toi?: true }>
 }
 
 export type BanTinGiaoTamResponse = {

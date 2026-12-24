@@ -18,7 +18,7 @@ const NAMED = 3
 const names = (list: string[]) => `${list.slice(0, NAMED).join(', ')}${list.length > NAMED ? ` và ${list.length - NAMED} người khác` : ''}`
 export function leftOut({ goiY, vang }: People, chon: string[]): string {
   const of = (vi: People['vang'][number]['vi']) => vang.filter((p) => p.vi === vi && p.viec.some((id) => chon.includes(id))).map(nameOf)
-  const parts = ([['giu', `đang giữ ${t('hoSo')} này`], ['gui', `${t('nguoiGui')} không tự duyệt`], ['khoa', 'tài khoản không đăng nhập được']] as const)
+  const parts = ([['giu', `đang giữ ${t('hoSo')} này`], ['gui', `${t('nguoiGui')} không tự duyệt`], ['tat', 'tài khoản không đăng nhập được']] as const)
     .flatMap(([vi, why]) => { const who = of(vi); return who.length ? [`${names(who)} (${why})`] : [] })
   const elsewhere = goiY.some((p) => p.nhom === 'nhan-vien' && chon.some((id) => !p.viec.includes(id) && !vang.some((v) => v.ten === p.ten && v.viec.includes(id))))
   if (elsewhere) parts.push(`nhân viên (chỉ nhận ${t('hoSo')} của ${t('donVi')} mình)`)

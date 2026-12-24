@@ -397,8 +397,8 @@ test('Giao tạm: worked out for each case, heads of units first; what a person 
   assert.deepEqual(viec.map((v) => v.dangGiu), [['Lan'], ['An']])
   assert.deepEqual(goiY.map((p) => [p.username, p.nhom, p.viec]), [['tp.kt', 'truong', ['t1']], ['tp.kho', 'truong', ['t2']], ['giamdoc', 'bgd', ['t2']], ['pgd', 'bgd', ['t1', 't2']], ['nv.kho2', 'nhan-vien', ['t1']]])
   assert.equal(goiY[0]!.ly, 'Kế toán trưởng · Phòng Kế toán')
-  assert.deepEqual(vang, [{ ten: 'An', vi: 'giu', viec: ['t2'] }, { ten: 'Cúc', vi: 'khoa', viec: ['t1', 't2'] }, { ten: 'Lan', vi: 'giu', viec: ['t1'] }, { ten: 'Khang', vi: 'gui', viec: ['t1'], toi: true },
-    { ten: 'Dũng', vi: 'khoa', viec: ['t1'] }, { ten: 'Tú', vi: 'gui', viec: ['t2'] }])
+  assert.deepEqual(vang, [{ ten: 'An', vi: 'giu', viec: ['t2'] }, { ten: 'Cúc', vi: 'tat', viec: ['t1', 't2'] }, { ten: 'Lan', vi: 'giu', viec: ['t1'] }, { ten: 'Khang', vi: 'gui', viec: ['t1'], toi: true },
+    { ten: 'Dũng', vi: 'tat', viec: ['t1'] }, { ten: 'Tú', vi: 'gui', viec: ['t2'] }])
   const give = async (username: string, ...ids: string[]) => { const r = await h.send('POST', '/api/ban-tin/giao-tam', { key: OVERDUE, viec: ids, username, lyDo: 'Nghỉ phép' }); return [r.statusCode, r.json().message ?? ''] }
   assert.deepEqual(await give('giamdoc', 't1'), [422, 'Bạn đã gửi một hồ sơ bạn chọn nên không tự quyết định được. Hãy chọn người khác'])
   assert.deepEqual(await give('tp.kho', 't1'), [422, 'Lan đang giữ một hồ sơ bạn chọn rồi. Hãy chọn người khác'])

@@ -455,12 +455,12 @@ app.get('/api/ban-tin/giao-tam', async (req: FastifyRequest): Promise<BanTinGiao
     standIns(gw as Parameters<typeof standIns>[0], svc, tasks.map((t) => t.id)).catch((err: unknown) => { req.log.warn({ err }, 'who has the cases for now is unavailable'); return new Map<string, StandIn>() }),
     staffNames(svc), remindable(tasks, '', once(holders))])
   const toi = (p: Receiver) => (p.username === req.user.username ? { toi: true as const } : {})
-  const why = (p: Receiver, vi: 'gui' | 'giu' | 'khoa', viec: string[]) => (viec.length ? [{ ten: p.ten, vi, viec, ...toi(p) }] : [])
+  const why = (p: Receiver, vi: 'gui' | 'giu' | 'tat', viec: string[]) => (viec.length ? [{ ten: p.ten, vi, viec, ...toi(p) }] : [])
   return {
     viec: tasks.map((t) => { const s = now.get(t.id); return { id: t.id, tieuDe: titleOf(t), soNgay: Math.floor((Date.now() - Date.parse(t.createTime)) / (24 * HOUR)),
       dangGiu: [...deciders].flatMap(([u, list]) => (u !== s?.username && list.includes(t) ? names.get(u) ?? u : [])), daGiao: s ? { ten: s.name, luc: s.at } : null } }),
     goiY: people.filter((p) => p.viec.length).map((p) => ({ username: p.username, ten: p.ten, ly: p.ly, nhom: p.nhom, viec: p.viec, ...toi(p) })),
-    vang: people.flatMap((p) => (p.khoa ? why(p, 'khoa', p.xet) : [...why(p, 'gui', p.daGui), ...why(p, 'giu', p.dangGiu)])),
+    vang: people.flatMap((p) => (p.khoa ? why(p, 'tat', p.xet) : [...why(p, 'gui', p.daGui), ...why(p, 'giu', p.dangGiu)])),
   }
 })
 
