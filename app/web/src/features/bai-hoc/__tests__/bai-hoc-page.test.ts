@@ -118,6 +118,8 @@ test('no way to offer, no process, no answer', async () => {
   await none.page.settle()
   assert.match(none.page.text, /Chưa có gợi ý sửa nào/)
   assert.equal(none.page.el('cach-quy-tac'), null)
+  await none.page.click('sua-ly-do-mo')
+  assert.deepEqual(none.went, [['canvasOpen', { key: KEY }]])
   assert.match((await open({ initial: { processes: [], quyTrinh: null, quanTri: false, fields: null, reasonsTable: false, items: [] } as never })).page.text, /chưa phụ trách quy trình nào/)
   const down = await open({ initial: null as never, reply: { '/bai-hoc': apiError(502, { message: 'Chưa đọc được bài học' }) } })
   assert.match(down.page.text, /Chưa tải được các lý do/)
