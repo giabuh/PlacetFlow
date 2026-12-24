@@ -92,6 +92,11 @@ try {
     await page.locator('#the-viec-cua-toi-own').waitFor()
     await shot('daily')
     await page.locator('#the-viec-cua-toi-own').click()
+    // The figure is about overdue work, so the list opens narrowed to it.
+    await page.waitForURL(/#\/viec\?han=qua$/)
+    await page.locator('#open-task-tp3').waitFor()
+    assert.equal(await page.locator('#open-task-tp1').count(), 0)
+    await button(/^Tất cả/).click()
     await page.locator('#open-task-tp1').waitFor()
     await shot('review-list')
     await page.locator('#open-task-tp1').click()

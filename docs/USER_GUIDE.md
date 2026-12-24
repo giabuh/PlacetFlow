@@ -39,7 +39,7 @@ Sau khi đăng nhập, bạn thấy **Trang chính**: phần **Cần bạn làm*
 1. Bấm **Tạo đề nghị**, chọn thứ bạn muốn gửi. Mỗi mục cho biết ai có thể duyệt và bạn nhận được văn bản gì.
 2. Điền biểu mẫu. Khi tổ chức có bật AI, bạn có thể mở **Mô tả bằng lời để AI điền giúp**, viết nhu cầu rồi bấm **Điền giúp**. Trợ lý chỉ điền ô còn trống; bạn đọc lại trước khi gửi.
 3. Ô nhà cung cấp: gõ tên hoặc mã số thuế rồi chọn trong danh sách. Không có thì bấm **Không thấy trong danh sách** và ghi tên; người duyệt sẽ được báo.
-4. Đọc phần **Trước đây hay bị trả lại vì** dưới biểu mẫu nếu có: đó là những lỗi người gửi trước hay gặp.
+4. Đọc phần **Trước đây hay bị trả lại vì** dưới biểu mẫu nếu có: đó là những lỗi người gửi trước hay gặp. Phần này chỉ để nhắc: thiếu bạn vẫn gửi được, nhưng có thể bị trả lại.
 5. Bấm **Gửi đề nghị**. Hệ thống kiểm tra điều kiện rồi mới gửi. Có chỗ cần xem lại thì trang nói rõ chỗ nào; bấm **Sửa lại** để tới đúng mục đó, hoặc **Vẫn gửi**.
 
 Đang điền dở mà rời trang, lần sau mở lại biểu mẫu bạn chọn **Tiếp tục nội dung đang điền** hoặc **Bỏ và điền từ đầu**.
@@ -48,7 +48,7 @@ Nếu bạn là người duyệt duy nhất của một bước, đề nghị c�
 
 ## Theo dõi đề nghị của bạn
 
-Mở **Đề nghị của tôi** rồi bấm vào một đề nghị. Đầu trang cho biết đề nghị đang ở đâu, ai đang xem và bạn có cần làm gì không. Bên dưới là **Các bước**, **Nội dung đã gửi** và **Lịch sử xử lý**. Bước nào được bỏ qua thì có dòng ghi lý do. Trong danh sách, bấm **Đang xử lý**, **Đã duyệt** hoặc **Từ chối** để lọc.
+Mở **Đề nghị của tôi** rồi bấm vào một đề nghị. Đầu trang cho biết đề nghị đang ở đâu, ai đang xem và bạn có cần làm gì không. Bên dưới là **Các bước**, **Nội dung đã gửi** và **Lịch sử xử lý**. **Các bước** cho biết ai duyệt tiếp theo và khi nào hồ sơ lên Ban Giám đốc. Bước nào được bỏ qua thì có dòng ghi lý do. Trong danh sách, bấm **Đang xử lý**, **Đã duyệt**, **Từ chối** hoặc **Đã rút, đã hủy** để lọc; đề nghị chờ từ 3 ngày ghi "chậm hơn thường lệ". Trên điện thoại, trang này là mục **Của tôi** ở thanh dưới cùng.
 
 | Trang ghi | Bạn làm gì |
 |---|---|
@@ -58,7 +58,7 @@ Mở **Đề nghị của tôi** rồi bấm vào một đề nghị. Đầu tra
 | Từ chối | Đọc lý do. Muốn thử lại, bấm **Sửa và gửi lại**: nội dung cũ được điền sẵn. |
 | Đã thu hồi | Văn bản không còn giá trị; trang ghi ngày và lý do. |
 
-**Rút lại đề nghị:** khi chưa ai xử lý, mở đề nghị và bấm **Rút lại đề nghị**. Đề nghị dừng lại, vẫn nằm trong danh sách với trạng thái Đã rút lại và không khôi phục được. Nếu đã có người xử lý, hãy nhờ người đang giữ trả lại hoặc từ chối.
+**Sửa hoặc rút lại đề nghị đã gửi:** khi chưa ai xử lý, mở đề nghị và bấm **Rút lại đề nghị**. Muốn sửa thì bấm tiếp **Tạo đề nghị mới**: nội dung cũ được điền sẵn. Đề nghị dừng lại, vẫn nằm trong danh sách với trạng thái Đã rút lại và không khôi phục được. Nếu đã có người xử lý, hãy nhờ người đang giữ trả lại hoặc từ chối.
 
 ## Dùng một ứng dụng
 
