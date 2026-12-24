@@ -87,8 +87,8 @@ test('table outputs: label, then the builder words, then a neutral phrase', () =
 test('reason-table keys and hidden branch outputs are system words, never the key', () => {
   assert.equal(label('k_ly_do'), 'Các lý do của "Điều kiện"')
   assert.equal(label('k_khong_ten'), 'Các lý do của quy tắc')
-  assert.equal(label('nhanh2'), 'Nhánh đã chọn ở "Chọn cấp"')
-  assert.equal(label('nhanh5'), 'Nhánh đã chọn')
+  assert.equal(label('nhanh2'), 'Trường hợp đã chọn ở "Chọn cấp"')
+  assert.equal(label('nhanh5'), 'Trường hợp đã chọn')
   for (const n of ['k_ly_do', 'nhanh2', 'nhanh5']) assert.equal(L.isSystem(graph, n), true, n)
 })
 
@@ -169,7 +169,7 @@ test('kinds, rows and branches in words', () => {
   assert.equal(L.kindWord('long'), 'Số')
   assert.equal(L.kindWord('weird'), 'Loại khác')
   assert.equal(L.rowWord(0), 'Dòng số 1')
-  assert.equal(L.branchWord(1), 'Nhánh 2')
+  assert.equal(L.branchWord(1), 'Trường hợp 2')
 })
 
 test('sourceMap turns the catalog list into the server map', () => {
@@ -208,6 +208,6 @@ test('a folded value table whose output is nhanhN reads as the branch, not as an
   const g = { ...graph, tables: [...graph.tables, { key: 'k_nhanh2v', name: 'Giá trị', role: 'value', outputs: [{ name: 'nhanh2', type: 'string', label: '' }] }] }
   g.tables = g.tables.filter((x) => x.key !== 'k_nhanh2')
   g.nodes = g.nodes.map((n) => (n.id === 'gw1' ? { ...n, parts: { dmn: { table: 'k_nhanh2v' } } } : n))
-  assert.equal(L.labelOf(g, BASE, 'nhanh2'), 'Nhánh đã chọn')
+  assert.equal(L.labelOf(g, BASE, 'nhanh2'), 'Trường hợp đã chọn')
   assert.notEqual(L.labelOf(g, BASE, 'nhanh2'), L.UNNAMED_OUTPUT)
 })

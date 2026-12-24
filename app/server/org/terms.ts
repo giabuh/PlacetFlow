@@ -45,6 +45,7 @@ export function mergeTerms(stored: unknown): Terms {
 // header: the national header's switch before anyone saves the settings.
 export const configFrom = (row: OrgConfigRow | null | undefined, envName: string, header = true): OrgConfig => ({
   orgName: (typeof row?.ten_to_chuc === 'string' && row.ten_to_chuc.trim()) || envName,
+  phone: typeof row?.dien_thoai === 'string' ? row.dien_thoai.trim() : '',
   terms: mergeTerms(row?.thuat_ngu),
   printNationalHeader: row ? row.in_quoc_hieu !== false : header,
 })
@@ -74,6 +75,14 @@ function nameFrom(value: unknown, envName: string): string | null {
   return printed
 }
 
+// As people write it: "0236 3 841 000 (giờ hành chính)" is a sentence, not a number.
+function phoneFrom(value: unknown): string | null {
+  const phone = typeof value === 'string' ? oneSpace(clean(value)) : value
+  if (phone === null || phone === '') return null
+  if (typeof phone !== 'string' || !/^\+?[0-9][0-9 .()-]{1,28}$/.test(phone) || phone.replace(/\D/g, '').length < 3) throw new HttpError(400, 'Số điện thoại chỉ gồm chữ số, dấu cách, dấu chấm và gạch nối, từ 3 chữ số')
+  return phone
+}
+
 function termsFrom(value: unknown): Partial<Terms> {
   if (!isObject(value)) throw new HttpError(400, 'Từ ngữ không hợp lệ')
   const out: Partial<Terms> = {}
@@ -93,5 +102,5 @@ function termsFrom(value: unknown): Partial<Terms> {
 // The columns of api.cau_hinh from the body of PUT /api/admin/config.
 export function validateConfig(body: unknown, envName: string): ValidatedOrgConfigRow {
   if (!isObject(body) || typeof body.printNationalHeader !== 'boolean') throw new HttpError(400, 'Cấu hình không hợp lệ')
-  return { ten_to_chuc: nameFrom(body.orgName, envName), thuat_ngu: termsFrom(body.terms), in_quoc_hieu: body.printNationalHeader }
+  return { ten_to_chuc: nameFrom(body.orgName, envName), thuat_ngu: termsFrom(body.terms), in_quoc_hieu: body.printNationalHeader, ...(body.phone !== undefined && { dien_thoai: phoneFrom(body.phone) }) }
 }

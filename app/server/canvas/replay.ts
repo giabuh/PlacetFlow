@@ -22,7 +22,7 @@ type Attempt = {
 type Receiver = { label: string; url: string; token: string; role: string; plugin: string; version: string; operation?: string }
 type Plugins = Map<string, PluginManifest>
 const stale = () => new HttpError(409, 'Lần chạy đã hết hạn hoặc thiết kế vừa đổi. Hãy chạy lại kịch bản.')
-const invalid = () => new HttpError(400, 'Chọn lại bước và nhánh cần thử.')
+const invalid = () => new HttpError(400, 'Chọn lại bước và trường hợp cần thử.')
 const topic = (plugin: string, major: number) => `plugin.${plugin}.v${major}`
 export const manifestsFor = (graph: CanvasGraph, plugins: Plugins) =>
   graph.nodes.flatMap(n => n.kind === 'plugin' ? [plugins.get(topic(n.props.plugin, n.props.major))!] : [])

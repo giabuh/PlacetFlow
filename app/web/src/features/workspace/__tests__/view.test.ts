@@ -2,12 +2,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { MeasurePage, RecordPage, RecordRow } from '../../../../../server/workspaces/types.ts'
+import { tallyOf } from '../../../../../server/workspaces/tally.ts'
 import { boardColumns, calendarField, dayOf, figures, monthGrid, showValue } from '../view.ts'
 
 const row = (id: string, step: string | null, extra: Partial<RecordRow> = {}): RecordRow => ({ id, title: id, step: step ? { id: step, name: 'Bước ' + step } : null,
   outcome: step ? 'open' : 'approved', ending: step ? null : 'Hoàn thành', startedAt: '2026-01-05T02:00:00Z', since: null, endedAt: null, mine: false, taskId: null, values: {}, ...extra })
 const steps = [{ id: 'a', name: 'Bước a', kind: 'staff' as const }, { id: 'b', name: 'Bước b', kind: 'staff' as const }]
-const page = (rows: RecordRow[], counts: Record<string, number>, total = rows.length, truncated = false): RecordPage => ({ rows, counts, total, truncated })
+const page = (rows: RecordRow[], counts: Record<string, number>, total = rows.length, truncated = false): RecordPage => ({ rows, counts, total, tally: tallyOf(rows), truncated })
 
 test('the board has one column per step in workflow order, then the ended cases', () => {
   const columns = boardColumns(steps, page([row('1', 'b'), row('2', null), row('3', 'b')], { b: 7, approved: 1 }))

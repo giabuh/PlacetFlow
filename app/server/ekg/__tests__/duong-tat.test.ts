@@ -124,7 +124,7 @@ test('a sum answered from its facts, the largest group chosen by amount, two per
   assert.deepEqual(vietTraLoi([DA], [{ facts }])!.trichDan, ['tong-hop:1:tat-ca'], 'no group asked: the total only')
   const two = vietTraLoi([{ ...DA, thoi_gian: '2026-Q3' }, { ...DA, thoi_gian: '2026-Q2' }],
     [{ facts: [agg(1, 'tat-ca', 'Tất cả', 3, '30.000.000 đ', 'đã duyệt, quý 3/2026 (theo ngày gửi)')] }, { facts: [agg(2, 'tat-ca', 'Tất cả', 0, '0 đ', 'đã duyệt, quý 2/2026 (theo ngày gửi)')] }])!
-  assert.equal(two.text, 'Đã duyệt, quý 3/2026 (theo ngày gửi): 3 đề nghị, tổng 30.000.000 đ. Đã duyệt, quý 2/2026 (theo ngày gửi): không có đề nghị nào trong dữ liệu anh/chị được xem.')
+  assert.equal(two.text, 'Đã duyệt, quý 3/2026 (theo ngày gửi): 3 đề nghị, tổng 30.000.000 đ. Đã duyệt, quý 2/2026 (theo ngày gửi): không có đề nghị nào trong dữ liệu bạn được xem.')
   assert.equal(vietTraLoi([DA], [{ failed: true, facts: [] }]), null, 'a failed step')
   assert.equal(vietTraLoi([DA], [{ facts: [] }]), null, 'no total fact')
 })
@@ -206,7 +206,7 @@ test('a question about the inbox is answered for what it asks: over budget, quic
 })
 
 const read = (q: string, truoc?: PreviousTurn | null, cat: DuongTatCatalog = CAT) => hieuNhanh(q, cat, { ...OPTS, truoc })
-const turn = (cau: string, hoiLai?: string): PreviousTurn => ({ cau, traLoi: 'x', ...((hoiLai && { hoiLai: { cau: 'Anh/chị hỏi gì?', can: hoiLai } }) as { hoiLai?: { cau: string; can: string } }) })
+const turn = (cau: string, hoiLai?: string): PreviousTurn => ({ cau, traLoi: 'x', ...((hoiLai && { hoiLai: { cau: 'Bạn hỏi gì?', can: hoiLai } }) as { hoiLai?: { cau: string; can: string } }) })
 
 test('a follow-up that only names a new period or name takes the previous plan, and the previous question is rewritten with it', () => {
   // hoi-tiep-tu-choi-2025, hoi-tiep-mua-sam-2026
@@ -243,8 +243,8 @@ test('an answer to a question asked back, typed or tapped, completes the questio
 test('a budget with no unit among several, or reasons with no scope among several processes, are asked back once', () => {
   const TWO = { lists: { ...CAT.lists, quy_trinh: list([['mua-sam', 'Mua sắm'], ['tam-ung', 'Tạm ứng']]) } }
   // hoi-lai-ngan-sach, hoi-lai-ly-do
-  assert.deepEqual(read('Ngân sách còn bao nhiêu?'), { hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } })
-  assert.deepEqual(read('Vì sao hay bị trả lại?', null, TWO), { hoiLai: { cau: 'Anh/chị hỏi quy trình nào?', can: 'quy_trinh' } })
+  assert.deepEqual(read('Ngân sách còn bao nhiêu?'), { hoiLai: { cau: 'Bạn hỏi đơn vị nào?', can: 'don_vi' } })
+  assert.deepEqual(read('Vì sao hay bị trả lại?', null, TWO), { hoiLai: { cau: 'Bạn hỏi quy trình nào?', can: 'quy_trinh' } })
   assert.equal(read('Vì sao hay bị trả lại?'), null, 'one process: nothing to choose, the model reads it')
   assert.equal(read('Ngân sách còn bao nhiêu?', turn('Có bao nhiêu đề nghị đang chờ?'))!.hoiLai!.can, 'don_vi', 'a new question after another')
   assert.equal(read('Ngân sách còn bao nhiêu?', turn('Ngân sách còn bao nhiêu?', 'don_vi')), null, 'never twice in a row')
@@ -317,8 +317,8 @@ test('a question about the open page is answered from its facts: over budget, si
 })
 
 test('"phòng mình" from someone who heads no unit asks which unit, for spending and for the budget', () => {
-  assert.deepEqual(read('Năm nay phòng mình đã chi bao nhiêu?'), { hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } })
-  assert.deepEqual(read('Ngân sách phòng mình còn bao nhiêu?'), { hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } })
+  assert.deepEqual(read('Năm nay phòng mình đã chi bao nhiêu?'), { hoiLai: { cau: 'Bạn hỏi đơn vị nào?', can: 'don_vi' } })
+  assert.deepEqual(read('Ngân sách phòng mình còn bao nhiêu?'), { hoiLai: { cau: 'Bạn hỏi đơn vị nào?', can: 'don_vi' } })
   assert.deepEqual(hieuNhanh('Năm nay phòng mình đã chi bao nhiêu?', ONE_UNIT, OPTS)!.buoc, [{ cong_cu: 'tong_hop', trang_thai: 'da-duyet', nam: 2026 }])
 })
 
@@ -336,7 +336,7 @@ test('the fast path reads "tháng này", payments, a split "chi … bao nhiêu" 
 })
 
 test('small talk is answered in code; anything more than a few polite words is not small talk', () => {
-  assert.match(chaoHoi('xin chào')!, /^Chào anh\/chị\. Mình là trợ lý/)
+  assert.match(chaoHoi('xin chào')!, /^Chào bạn\. Mình là trợ lý/)
   assert.match(chaoHoi('bạn là ai')!, /^Mình là trợ lý/)
   assert.match(chaoHoi('bạn làm được gì')!, /soạn sẵn đề nghị/)
   assert.match(chaoHoi('cảm ơn nhé')!, /Không có gì/)
@@ -372,7 +372,7 @@ test('vietSoSanhDonVi binds per-unit amount, period, scope, basis and source; sk
   ])
   assert.ok(mixed)
   assert.match(mixed.text, /^So sánh theo đơn vị \(lưu ý phạm vi xem khác nhau giữa các đơn vị\):/)
-  assert.match(mixed.text, /• Phòng Marketing \(đã duyệt, quý 3\/2026, theo ngày gửi\): trong các hồ sơ anh\/chị được xem, tổng là 900\.000 đ \(1 đề nghị\)\./)
+  assert.match(mixed.text, /• Phòng Marketing \(đã duyệt, quý 3\/2026, theo ngày gửi\): trong các hồ sơ bạn được xem, tổng là 900\.000 đ \(1 đề nghị\)\./)
   assert.match(mixed.text, /• Phòng CSKH \(đã duyệt, năm 2026\): đã duyệt 0 đ \(theo sổ ngân sách năm 2026, tính theo ngày quyết định\)\./)
   assert.deepEqual(mixed.trichDan, ['tong-hop:1:mkt', 'tong-hop:2:tat-ca', 'Budget:cskh:2026'])
 

@@ -62,7 +62,7 @@ async function withdraw(w: OpenWorkflow) {
           <UiButton v-if="asking !== w.key" :data-close="i" variant="quiet-danger" :disabled="busy" :aria-label="'Ngừng cho phép ' + w.name" @click="ask(w.key)">Ngừng cho phép</UiButton>
         </div>
         <div v-if="asking === w.key" class="space-y-2">
-          <p>Sẽ không gửi được {{ t('hoSo') }} mới của {{ t('quyTrinh') }} này cho đến khi bạn đưa bản mới vào sử dụng. {{ T('hoSo') }} đang mở vẫn tiếp tục.</p>
+          <p>Sẽ không gửi được {{ t('hoSo') }} mới của {{ t('quyTrinh') }} này cho đến khi bạn đưa vào sử dụng lại. {{ T('hoSo') }} đang mở vẫn tiếp tục.</p>
           <div class="flex flex-wrap gap-2">
             <UiButton data-keep size="sm" :disabled="busy" @click="keep(i)">Giữ lại</UiButton>
             <UiButton size="sm" variant="danger" :disabled="busy" @click="withdraw(w)">Ngừng cho phép</UiButton>

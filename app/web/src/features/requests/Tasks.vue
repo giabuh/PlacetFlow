@@ -4,6 +4,9 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type PropType } from 'vue'
 import type { HandledRequestItem, TaskBatchResponse } from '../../../../server/requests/types.ts'
+import type { Notice } from '../../../../server/registers/automation.ts'
+import type { SharedList } from '../../core/shared-list.ts'
+import DueList from '../registers/DueList.vue'
 import type { GoiYViecResponse } from '../../../../server/tro-ly/types.ts'
 import { datTrang, roiTrang } from '../tro-ly/ngu-canh.ts'
 import { askAssistant } from '../tro-ly/ask.ts'
@@ -40,7 +43,8 @@ type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
 type HandledRow = Omit<HandledRequestItem, 'title' | 'issueError'> & { title?: string; issueError?: string | null }
 type GoiYViecHint = { cau: string; nhan: string }
 
-const props = defineProps({ tasks: { type: Array as PropType<WorkItem[]>, required: true }, handled: { type: Array as PropType<HandledRow[]>, required: true }, busy: String, callApi: { type: Function as PropType<CallApi>, default: api },
+const props = defineProps({ dues: Object as PropType<SharedList<Notice[]>>, // register rows that wait for a group of this person
+  tasks: { type: Array as PropType<WorkItem[]>, required: true }, handled: { type: Array as PropType<HandledRow[]>, required: true }, busy: String, callApi: { type: Function as PropType<CallApi>, default: api },
   handledTotal: { type: Number, default: 0 }, // all of them; `handled` holds the pages read so far
   handledMore: Boolean, // there are older ones to read
   handledFailed: { type: String, default: '' }, failed: { type: String, default: '' }, // why the list did not load
@@ -56,7 +60,7 @@ const route = inject(ROUTE)!
 
 const tab = computed(() => (route.value.query.xem === 'da-xu-ly' ? 'da-xu-ly' : 'cho'))
 const tabs = computed(() => [
-  { id: 'cho' as const, label: 'Đang chờ bạn', count: props.loaded ? forMe(props.tasks).length : undefined, href: routeOf('tasks') },
+  { id: 'cho' as const, label: 'Đang chờ bạn', count: props.loaded ? forMe(props.tasks).length + (props.dues?.value.length ?? 0) : undefined, href: routeOf('tasks') },
   { id: 'da-xu-ly' as const, label: 'Đã xử lý', count: Math.max(props.handledTotal, props.handled.length), href: routeOf('tasks', {}, { xem: 'da-xu-ly' }) },
 ])
 
@@ -166,6 +170,8 @@ watch([() => props.tasks.length, hasReview], docGoiY)
     <KeptAnswers />
 
     <template v-if="tab === 'cho'">
+      <ListProblem v-if="dues?.failed" what="các dòng đến hạn trong sổ dữ liệu" :failed="dues.failed" :stale="dues.loaded" :busy="busy" />
+      <DueList v-if="dues && !selecting" id="viec-dues" :title="`Đến hạn trong sổ dữ liệu (${dues.value.length})`" :dues="dues.value" />
       <ListProblem v-if="failed" what="việc đang chờ bạn" :failed="failed" :stale="loaded" :busy="busy" />
       <p v-if="selecting" id="duyet-nhieu-dieu-kien" class="max-w-prose text-small text-steel">Đây là những {{ eligibleNoun }} đã đạt kiểm tra và có ảnh hưởng không lớn. Những {{ eligibleNoun }} khác bạn cần mở ra xem từng cái.</p>
       <div v-else-if="tasks.length || narrowed" class="flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -184,7 +190,7 @@ watch([() => props.tasks.length, hasReview], docGoiY)
         <span v-if="sapXep" class="inline-flex items-center gap-2 text-small text-violet">Đang theo thứ tự trợ lý gợi ý<UiButton id="bo-sap-xep" variant="quiet" @click="sapXep = null">Bỏ sắp xếp</UiButton></span>
       </div>
 
-      <UiPanel v-if="loaded || !failed" id="viec-list" flush>
+      <UiPanel v-if="(loaded || !failed) && (tasks.length || narrowed || !dues?.value.length)" id="viec-list" flush>
         <div v-if="!loaded" role="status" class="flex flex-col gap-3 p-4.5"><span class="sr-only">Đang tải…</span><div v-for="n in 4" :key="n" class="h-5 rounded-input bg-paper"></div></div>
         <template v-else-if="list.length">
           <div v-if="selecting" class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-ash px-4.5 py-2.5 text-small text-steel">
@@ -222,7 +228,7 @@ watch([() => props.tasks.length, hasReview], docGoiY)
       <ListProblem v-if="handledFailed" :what="`${t('hoSo')} bạn đã xử lý`" :failed="handledFailed" :stale="!!handled.length" :busy="busy" />
       <UiPanel v-if="handled.length || !handledFailed" id="da-xu-ly" flush>
         <ul v-if="handled.length" class="divide-y divide-ash">
-          <UiRow v-for="h in handled" :key="h.processInstanceId" :title="h.title || h.process || ''" :href="h.href ?? undefined"
+          <UiRow v-for="h in handled" :key="h.processInstanceId" :title="h.title || h.process || ''" :href="h.href ? `${h.href}?ve=tasks` : undefined"
             :meta="[h.decision && `Bạn đã chọn: ${decisionLabel(h.decision)}`, dateTime(h.decidedAt), h.process !== h.title && h.process].filter(Boolean).join(' · ')">
             <template #status><UiBadge :tone="toneOf('handled', h)">{{ handledNow(h) }}</UiBadge></template>
             <p v-if="h.escalation" class="mt-0.5 text-small text-steel">Tự động chuyển cấp: {{ h.escalation }}</p>

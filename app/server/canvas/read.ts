@@ -371,7 +371,7 @@ function readFlow(
         const folds = is(gw, 'exclusiveGateway') && inc(gid).length === 1 && !attr(gw, 'default')
           && conds.every((c) => c?.var === `pl_${id}_port` && c.op === '==' && typeof c.value === 'string' && PORT_ID.test(c.value))
           && new Set(conds.map((c) => c?.value)).size === gOut.length
-        if (!folds) { reasons.add(`${cap(stepRef(el))} có khối plugin chưa đọc được`); continue }
+        if (!folds) { reasons.add(`${cap(stepRef(el))} có bước tiện ích chưa đọc được`); continue }
         add(el, 'plugin', {}, { gateway: gid, toFlow: to.id, ports: conds.map((c) => c!.value as string) })
         claim(gid, id)
         internal.add(to.id)
@@ -520,7 +520,7 @@ export function packageToGraph(
   // A plugin block with no readable declaration cannot be drawn: written back it would run another plugin or none.
   const lost = flow.nodes.filter((n) => n.kind === 'plugin' && !plugins.some((x) => x.task === n.id)).map((n) => n.id)
   if (!flow.reasons.length && (pluginBad || lost.length)) {
-    flow = { reasons: [pluginBad ?? 'Có khối plugin thiếu khai báo plugin_<mã bước>'], nodes: [], edges: [], notes: [], owner: new Map() }
+    flow = { reasons: [pluginBad ?? 'Có bước tiện ích thiếu khai báo plugin_<mã bước>'], nodes: [], edges: [], notes: [], owner: new Map() }
   }
   for (const n of flow.nodes) if (n.kind === 'plugin') {
     const p = plugins.find((x) => x.task === n.id)!

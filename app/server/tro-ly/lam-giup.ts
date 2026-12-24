@@ -15,7 +15,7 @@ const MAU: Record<string, string[]> = {
   'ho-so': ['trả lại, thiếu báo giá', 'từ chối vì vượt ngân sách', 'hồ sơ này có vượt ngân sách không?'],
   'tong-quan': ['nhắc người duyệt các hồ sơ kẹt', 'giao tạm hồ sơ kẹt cho Hà vì trưởng phòng đi công tác', 'phòng nào sắp hết ngân sách?'],
 }
-const khongLamDuoc = (loai: string | undefined): string => `Trợ lý chưa hiểu việc anh/chị muốn làm. Ở trang này anh/chị có thể nói: ${(MAU[loai!] ?? MAU['hop-viec']).map((c) => `"${c}"`).join(', ')}.`
+const khongLamDuoc = (loai: string | undefined): string => `Trợ lý chưa hiểu việc bạn muốn làm. Ở trang này bạn có thể nói: ${(MAU[loai!] ?? MAU['hop-viec']).map((c) => `"${c}"`).join(', ')}.`
 const QUICK = 'duyệt giúp các hồ sơ hợp lệ'
 
 // queue: the assistant's AI queue (hang-doi.ts), shared with Hỏi đáp so the model's load and each person's rate stay bounded.
@@ -59,7 +59,7 @@ export function createLamGiup({ chat, claude = null, log, queue = null }: {
       return { answer: { text: 'Chưa chuẩn bị được việc này, hãy thử lại.', by: 'mau' }, ...aiNgoai }
     }
     if (h.khongCo) return { answer: { text: h.khongCo, by: 'tro-ly' }, ...aiNgoai }
-    return { answer: { text: `${h.tieuDe}. Anh/chị xem lại rồi bấm xác nhận.`, by: 'tro-ly' },
+    return { answer: { text: `${h.tieuDe}. Bạn xem lại rồi bấm xác nhận.`, by: 'tro-ly' },
       hanhDong: { ...h as HanhDongCard, troLy: { viec: r.viec, cau: String(text).slice(0, 300) } }, ...aiNgoai }
   }
 

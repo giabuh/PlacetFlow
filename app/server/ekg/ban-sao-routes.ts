@@ -7,9 +7,14 @@ import { HttpError } from '../errors.ts'
 import { orDown } from './gateway-errors.ts'
 import { vnToday } from './dates.ts'
 import { realDate, latestDefinitions, managedKeys, guard } from './hop-den-routes.ts'
+import { processName } from '../workflow/forms.ts'
+import { outcomeOf } from '../workflow/progress.ts'
+import { UNDONE } from '../requests/access.ts'
 import { NODE_TYPES, publicProps, toJsonLd, toNgsiLd } from './ban-sao.ts'
 import type {
   BanSaoEdge,
+  BanSaoHomNayResponse,
+  BanSaoHomNaySuKien,
   BanSaoKhungResponse,
   BanSaoNode,
   BanSaoNutResponse,
@@ -116,6 +121,39 @@ app.get('/api/ban-sao/xuat', { config: { rateLimit: { max: 6, timeWindow: '1 min
   return `${JSON.stringify(doc, null, 2)}\n`
 })
 
+// A process administrator hears of their own processes only (as the decision log); a leader of all: null.
+const scopeOf = async (req: FastifyRequest, svc: string): Promise<Set<string> | null> => (req.user.roles.includes('ban-giam-doc') ? null
+  : new Set(await managedKeys(await latestDefinitions(gw, svc), definitionXml, svc, req.user)))
+
+// The live screen's figures: per application what runs and what ended today, today's counts and the latest events. No title and no
+// person: the screen hangs on a wall.
+app.get('/api/ban-sao/hom-nay', async (req: FastifyRequest): Promise<BanSaoHomNayResponse> => {
+  guard(req)
+  return orDown(DOWN, async () => {
+    const svc = await bffToken()
+    const [defs, scope] = await Promise.all([latestDefinitions(gw, svc), scopeOf(req, svc)])
+    const names = new Map(defs.filter((d) => !scope || scope.has(d.key)).map((d) => [d.key, processName(d) as string]))
+    const since = new Date(`${vnToday()}T00:00:00+07:00`).toISOString()
+    type Case = { startTime: string; endActivityId?: string | null; deleteReason?: string | null }
+    const cases = (body: Record<string, unknown>) => gw(svc, '/workflow/query/historic-process-instances', { method: 'POST', body }) as Promise<{ total?: number; data: Case[] }>
+    // shortcut: at most 1000 cases per application and day are looked at.
+    const perApp = await Promise.all([...names].map(async ([key, name]) => {
+      const [open, ended, sent] = await Promise.all([cases({ processDefinitionKey: key, finished: false, size: 1 }),
+        cases({ processDefinitionKey: key, finishedAfter: since, size: 1000 }), cases({ processDefinitionKey: key, startedAfter: since, size: 1000 })])
+      return { key, name, dangChay: open.total ?? open.data.length,
+        xong: ended.data.filter((c) => c.deleteReason !== UNDONE && outcomeOf(c.endActivityId, c.deleteReason) !== 'withdrawn').length,
+        gui: sent.data.filter((c) => c.deleteReason !== UNDONE).map((c) => c.startTime) }
+    }))
+    const sealed = await gw(svc, `/data/hop_den?select=at,quy_trinh,quyet_dinh,step:noi_dung->>step&at=gte.${encodeURIComponent(since)}&order=seq.desc`) as Array<{ at: string; quy_trinh: string; quyet_dinh: string; step?: string | null }>
+    const decided = sealed.filter((r) => names.has(r.quy_trinh))
+    const count = (d: string): number => decided.filter((r) => r.quyet_dinh === d).length
+    const suKien: BanSaoHomNaySuKien[] = [...perApp.flatMap((a) => a.gui.map((at) => ({ at, ungDung: a.name, buoc: null, ketQua: null }))),
+      ...decided.map((r) => ({ at: r.at, ungDung: names.get(r.quy_trinh)!, buoc: r.step ?? null, ketQua: r.quyet_dinh }))]
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 8)
+    return { ungDung: perApp.map(({ gui: _, ...a }) => a), dem: { gui: perApp.reduce((n, a) => n + a.gui.length, 0), duyet: count('duyet'), tuChoi: count('tu-choi'), boSung: count('bo-sung') }, suKien }
+  }) as Promise<BanSaoHomNayResponse>
+})
+
 app.get('/api/ban-sao/truc-tiep', async (req: FastifyRequest, reply: FastifyReply) => {
   guard(req)
   const { heartbeatMs, maxMs } = ctx.liveTiming as { heartbeatMs: number; maxMs: number } | undefined ?? TIMING
@@ -139,12 +177,7 @@ app.get('/api/ban-sao/truc-tiep', async (req: FastifyRequest, reply: FastifyRepl
   }
   req.raw.once('close', cleanup)
   raw.once('close', cleanup)
-  // A process administrator hears of their own processes only (as the black box page); a leader hears of all.
-  let scope: Set<string> | null = null
-  if (!req.user.roles.includes('ban-giam-doc')) {
-    const svc = await bffToken()
-    scope = new Set(await orDown(DOWN, async () => managedKeys(await latestDefinitions(gw, svc), definitionXml, svc, req.user)))
-  }
+  const scope = req.user.roles.includes('ban-giam-doc') ? null : await orDown(DOWN, async () => scopeOf(req, await bffToken()))
   // The sync state is the only graph read with the service token; a failure still opens the stream (the client reloads on every connect).
   const state = await (async (): Promise<{ version?: unknown; syncedAt?: unknown } | null> => { try { return await gw(await bffToken(), '/data/rpc/ekg_state', { method: 'POST', body: {} }) as { version?: unknown; syncedAt?: unknown } | null } catch { return null } })()
   off = live.subscribe(req.user.username, (e: { loai: string; quyTrinh?: string }) => {

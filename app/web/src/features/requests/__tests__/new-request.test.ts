@@ -152,11 +152,11 @@ test('after sending the person stands on the page of the request; one that went 
   assert.deepEqual(plain.went, ['track {"id":"pi-9"}'])
   assert.equal(justSent.value, 'pi-9')
   m.unmount()
-  const app = await open('trong-app', made, { subject: 'Đơn nghỉ', send: 'Xin nghỉ' })
+  const app = await open('trong-app', made, { subject: 'Đơn nghỉ' })
   const own = await app.mount()
-  await own.press('Xin nghỉ')
+  await own.press('Gửi')
   await own.settle()
-  assert.deepEqual(app.went, ['mine {}'], 'an application has its own list')
+  assert.deepEqual(app.went, ['track {"id":"pi-9"}'], 'the application opens it as one of its own cases')
   own.unmount()
 })
 
@@ -178,6 +178,19 @@ test('conditions that are not met are said before sending: correct them, or send
   await m.press('Vẫn gửi')
   await m.settle()
   assert.deepEqual([checks.length, sent.length, sent[0]!.body.values], [2, 1, { hoTen: 'Lê An' }])
+  m.unmount()
+})
+
+test('a request only its sender could approve is not sent, and sending anyway is not offered', async () => {
+  const { mount, sent } = await open('mot-minh', (path) => path === '/agent/preflight' ? { ...UNMET, blocked: 'Chưa gửi được: chỉ có bạn duyệt được.' } : {})
+  const m = await mount()
+  await type(m, 'hoTen', 'Lê An')
+  await m.press('Gửi đề nghị')
+  await m.settle()
+  assert.match(m.text, /chỉ có bạn duyệt được/)
+  assert.doesNotMatch(m.text, /Vẫn gửi/)
+  assert.equal(sent.length, 0)
+  assert.equal(m.need('f-hoTen').value, 'Lê An')
   m.unmount()
 })
 
@@ -211,11 +224,11 @@ test('an empty form names every box, sends nothing and asks nobody', async () =>
 })
 
 test('inside an application the form speaks of its own work', async () => {
-  const { mount } = await open('loi-rieng', () => ({}), { send: 'Xin nghỉ', subject: 'Đơn nghỉ' })
+  const { mount } = await open('loi-rieng', () => ({}), { subject: 'Đơn nghỉ' })
   const m = await mount()
   assert.ok(!m.text.includes('Gửi đề nghị'))
   await type(m, 'title', 'Việc nhà')
-  await m.press('Xin nghỉ')
+  await m.press('Gửi')
   await m.settle()
   assert.deepEqual([toasts.at(-1)!.title, toasts.at(-1)!.message], ['Đã gửi đơn nghỉ “Việc nhà”', 'Bạn theo dõi ở danh sách.'])
   m.unmount()

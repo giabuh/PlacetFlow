@@ -32,8 +32,8 @@ test('sourceText period, previous, ratio, limited, more', () => {
 
 test('sourceText check', () => {
   const q: SourceInput = { ...base, unit: 'vnd', value: 300 }
-  assert.equal(sourceText({ ...q, check: { sum: 300, matches: true } }).check, 'Tổng các dòng: 300 đ, khớp với số trên thẻ')
-  assert.equal(sourceText({ ...q, check: { sum: 299, matches: false } }).check, 'Tổng các dòng: 299 đ, không khớp với số trên thẻ (300 đ)')
+  assert.equal(sourceText({ ...q, check: { sum: 300, matches: true } }).check, 'Tổng các dòng: 300 đ, khớp với con số này')
+  assert.equal(sourceText({ ...q, check: { sum: 299, matches: false } }).check, 'Tổng các dòng: 299 đ, không khớp với con số này (300 đ)')
 })
 
 test('itemTime shows a date-only value as a date and a timestamp with its clock', () => {

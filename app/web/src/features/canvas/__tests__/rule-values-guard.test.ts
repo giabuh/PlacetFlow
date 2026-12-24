@@ -73,7 +73,7 @@ test('warnings: blank value, initiator, empty result, empty Còn lại; each hid
   const rows = (v: string, o: string, rest: string): CanvasTableRow[] => [{ id: 'r1', cells: [v], out: [o], note: '' }, { id: 'r2', cells: ['-'], out: [rest], note: '' }]
   const inp = (var_: string): CanvasTableInput[] => [{ var: var_, type: 'string', label: '' }]
   const blank = await mount(withRules(w, rows('== ""', '"a"', '"b"'), inp('cap')), w.b)
-  assert.match(blank.need('i-q0-c0-warn').text, /Chưa điền giá trị — quy tắc này sẽ không bao giờ khớp\./)
+  assert.match(blank.need('i-q0-c0-warn').text, /So với giá trị nào\?/)
   const filled = await mount(withRules(w, rows('== "Giám đốc"', '"a"', '"b"'), inp('cap')), w.b)
   assert.ok(!filled.el('i-q0-c0-warn') && !filled.el('i-q0-nores') && !filled.el('i-q-rest-warn'))
   const who = await mount(withRules(w, rows('== "quan.tri"', '"a"', '"b"'), inp('initiator')), w.b)
@@ -133,7 +133,7 @@ test('rule popup: pickers hide free text and sender, the tip names them, an old 
   assert.match(page.text, /Không thấy “Người gửi”, “Ghi chú”\?/)
   assert.match(page.need('i-q0-c0-warn').text, /“Ghi chú” là chữ tự do/)
   await pick(page, 'i-q0-c0-var', 'Số tiền')
-  assert.equal((ops.at(-1)![0] as { value: CanvasTable }).value.rows[0].cells[0], '== 0')
+  assert.equal((ops.at(-1)![0] as { value: CanvasTable }).value.rows[0].cells[0], '== ""', 'the number is asked for')
   // a new rule starts on a comparable var
   const fresh: GraphOp[][] = []
   const p2 = await mount(withRules(w, [{ id: 'r1', cells: ['-'], out: ['"a"'], note: '' }], []), w.b, fresh)
@@ -157,12 +157,13 @@ test('tip: lists at most three hidden labels, hides when nothing is hidden', asy
 
 test('CondEditor: the compare-with-data checkbox says why it is disabled', async () => {
   const mk = (kind: string, extra: unknown[] = []) => mountSfc(`${F}CondEditor.vue`, { id: 'c', vars: [{ id: 'x', label: 'X', kind, group: 'g' }, ...extra], cond: { var: 'x', op: '==', value: kind === 'number' ? 1 : kind === 'boolean' ? true : 'a' } })
-  for (const [k, w] of [['number', 'số'], ['string', 'chữ'], ['boolean', 'đúng/sai']]) {
+  for (const [k, w] of [['number', 'số'], ['string', 'chữ']]) {
     const p = await mk(k)
     assert.equal(p.need('c-isref').props.disabled, true)
     assert.match(p.text, /So với dữ liệu khác/)
     assert.equal(p.need('c-isref').props['aria-label'], `So với dữ liệu khác. Không có dữ liệu ${w} nào khác để so`)
   }
+  assert.equal((await mk('boolean')).el('c-isref'), null, 'yes or no is one choice')
   const ok = await mk('number', [{ id: 'y', label: 'Y', kind: 'number', group: 'g' }])
   assert.ok(!ok.need('c-isref').props.disabled)
 })

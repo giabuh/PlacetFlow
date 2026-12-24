@@ -85,9 +85,9 @@ export function createChuanBi({ get, post, now = Date.now }: { get: AppReader; p
       // Saying why beats "nothing": the reviewer sees which ones wait for them and for what.
       const why = boQua.slice(0, 3).map((b) => `${b.dong} (${b.lyDo.replace(/, hãy xem riêng$/, '')})`)
       if (boQua.length > 3) why.push(`… và ${boQua.length - 3} hồ sơ khác`)
-      return { khongCo: `Chưa có hồ sơ nào${scope} duyệt nhanh được. ${boQua.length} hồ sơ cần anh/chị xem riêng:${dong(why)}`, boQua: boQua.slice(0, LEFT_OUT), boQuaTong: boQua.length }
+      return { khongCo: `Chưa có hồ sơ nào${scope} duyệt nhanh được. ${boQua.length} hồ sơ cần bạn xem riêng:${dong(why)}`, boQua: boQua.slice(0, LEFT_OUT), boQuaTong: boQua.length }
     }
-    if (!muc.length) return { khongCo: `Không có hồ sơ hợp lệ${scope} duyệt nhanh được trong Việc cần làm của anh/chị.` }
+    if (!muc.length) return { khongCo: `Không có hồ sơ hợp lệ${scope} duyệt nhanh được trong Việc cần làm của bạn.` }
     // soTien lets the card recount the total when the person unticks a row.
     const shown = muc.slice(0, SHOWN).map(({ amount, ...m }) => ({ ...m, ...(amount !== null && { soTien: amount }) }))
     const tong = muc.slice(0, SHOWN).reduce((s, m) => s + (m.amount ?? 0), 0)
@@ -107,7 +107,7 @@ export function createChuanBi({ get, post, now = Date.now }: { get: AppReader; p
   // reviewer's words as its direction; a refusal is the reviewer's own words. The card only fills the decision form: the reviewer
   // still sends it.
   async function soanYKien({ taskId, quyetDinh, lyDo }: { taskId: string; quyetDinh: QuyetDinhSoan; lyDo: string }): Promise<ChuanBiResult> {
-    if (!lyDo) return { khongCo: 'Anh/chị muốn trả lại vì lý do gì? Ví dụ: "trả lại, thiếu báo giá".' }
+    if (!lyDo) return { khongCo: 'Bạn muốn trả lại vì lý do gì? Ví dụ: "trả lại, thiếu báo giá".' }
     // The step's own choices: a card never fills a decision the form does not offer.
     const detail = await get(`/api/tasks/${encodeURIComponent(taskId)}`) as TaskDetail | null
     if (!detail) throw new Error('the task could not be read')
@@ -137,10 +137,10 @@ export function createChuanBi({ get, post, now = Date.now }: { get: AppReader; p
   async function xepViec(): Promise<ChuanBiResult> {
     const r = await docViecCho(get, { now })
     if (!r) throw new Error('the task list could not be read')
-    if (!r.thuTu.length) return { khongCo: 'Anh/chị không có việc nào đang chờ.' }
+    if (!r.thuTu.length) return { khongCo: 'Bạn không có việc nào đang chờ.' }
     return {
       viec: 'xep-viec',
-      tieuDe: `Thứ tự gợi ý cho ${r.thuTu.length} việc đang chờ anh/chị`,
+      tieuDe: `Thứ tự gợi ý cho ${r.thuTu.length} việc đang chờ bạn`,
       muc: r.thuTu.map((v, i) => ({ id: v.id, dong: `${i + 1}. ${v.title}`, lyDo: v.lyDo, chon: true, href: `#/viec/${v.id}` })),
       boQua: [],
       xacNhan: { nhan: 'Sắp danh sách việc theo thứ tự này', cach: 'sap-xep', sapXep: r.thuTu.map((v) => v.id) },
@@ -160,7 +160,7 @@ export function createChuanBi({ get, post, now = Date.now }: { get: AppReader; p
   // ④a One reminder per stuck step, through the bulletin's own button (one message per person, item and day).
   async function nhac({ text }: { text: string }): Promise<ChuanBiResult> {
     const items = await stuck(text)
-    if (!items.length) return { khongCo: 'Không có hồ sơ nào đang kẹt quá hạn mà anh/chị theo dõi.' }
+    if (!items.length) return { khongCo: 'Không có hồ sơ nào đang kẹt quá hạn mà bạn theo dõi.' }
     return {
       viec: 'nhac',
       tieuDe: `Nhắc người đang giữ ${items.length} bước bị kẹt`,
@@ -183,7 +183,7 @@ export function createChuanBi({ get, post, now = Date.now }: { get: AppReader; p
     const hits = nguoi ? goiY.filter((p) => words(p.ten).includes(words(nguoi)) || p.username === nguoi) : []
     if (hits.length !== 1) {
       const names = (hits.length ? hits : goiY).slice(0, 5).map((p) => p.ten)
-      return { khongCo: names.length ? `Anh/chị muốn giao cho ai: ${names.join(', ')}?` : 'Không có ai phù hợp để giao tạm bước này.' }
+      return { khongCo: names.length ? `Bạn muốn giao cho ai: ${names.join(', ')}?` : 'Không có ai phù hợp để giao tạm bước này.' }
     }
     const to = hits[0]
     return {

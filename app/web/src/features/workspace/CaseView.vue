@@ -1,77 +1,94 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- One case: its page to read it, or the page of its open step when the viewer works on it. -->
+<!-- One case, the same page for its sender, whoever handles it and whoever manages the application: where it stands, the form or the
+     decision when it waits for the reader, what it holds, its steps beside that. work: the reader came for the step. -->
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { RecordDetail, RecordValue, WorkspaceView } from '../../../../server/workspaces/types.ts'
-import type { TaskDetailResponse, VerdictBy } from '../../../../server/requests/types.ts'
+import type { RequestTimelineResponse, TaskDetailResponse, VerdictBy } from '../../../../server/requests/types.ts'
 import type { ApiError } from '../../core/api-error.ts'
-import { dateTime } from '../../core/format.ts'
+import { shortDateTime } from '../../core/format.ts'
+import { capitalize } from '../../core/terms.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiIconButton from '../../ui/UiIconButton.vue'
+import UiPageHeader from '../../ui/UiPageHeader.vue'
+import UiPanel from '../../ui/UiPanel.vue'
+import UiStepCards from '../../ui/UiStepCards.vue'
+import CaseState from '../requests/CaseState.vue'
+import RequestState, { type Startable } from '../requests/RequestState.vue'
+import { senderName } from '../requests/inbox.ts'
+import { caseState, justSent, stateOf } from '../requests/state.ts'
+import { holderOf } from '../../ui/status.ts'
 import ClosedStep from '../requests/ClosedStep.vue'
 import KeptAnswers from '../requests/KeptAnswers.vue'
 import TaskDetail from '../requests/TaskDetail.vue'
 import { closedStep, closedText, lostAnswers, loseOthers, settle } from '../requests/step-answers.ts'
 import type { FormFieldView } from '../requests/Fields.vue'
-import StepBadge from './blocks/StepBadge.vue'
 import Gone from './Gone.vue'
 import PageView from './PageView.vue'
 import type { BlockAct } from './data.ts'
 import { liveData, workspacePath, type CallApi } from './live.ts'
-import { shapeStep, typedValues } from './shape.ts'
-import { inline } from './view.ts'
+import { shapeStep, typedValues, without } from './shape.ts'
+import { AUTO, inline } from './view.ts'
 
 type Task = Omit<TaskDetailResponse, 'form' | 'ai' | 'process' | 'initiator' | 'staffData'> & {
   form: FormFieldView[]
   ai: { verdict: string; review: string; by: VerdictBy; aiNgoai?: boolean } | null
   process?: string
   initiator?: string
+  initiatorName?: string | null
   title?: string
   staffData?: Array<{ step: string | null; fields: Array<{ id: string; name: string | null; value: unknown }> }>
 }
-// surface: where the case is drawn. version: a new number reads the case again.
-const props = defineProps<{ app: WorkspaceView; id: string; work: boolean; surface: 'page' | 'panel' | 'dialog'; version: number; busy: string; error?: string; back: string; callApi: CallApi; mayStart: (workflow: string) => boolean }>()
-const emit = defineEmits<{ close: []; work: []; left: []; lost: []; done: []; act: [action: BlockAct, record?: RecordDetail]; title: [title: string]; passkey: [needed: boolean] }>()
+// surface: where the case is drawn. version: a new number reads the case again. back: the place the page leads back to. places: the names of
+// groups, by role code. processes: those the person may start.
+const props = defineProps<{ app: WorkspaceView; id: string; work: boolean; surface: 'page' | 'panel' | 'dialog'; version: number; busy: string; error?: string; back: { label: string; href: string }; places: Record<string, string>; processes: Startable[]; callApi: CallApi; mayStart: (workflow: string) => boolean }>()
+// changed: the case stands elsewhere now, so the application reads itself and this case again.
+const emit = defineEmits<{ close: []; left: []; changed: []; done: []; act: [action: BlockAct, record?: RecordDetail]; title: [title: string]; passkey: [needed: boolean] }>()
 
 const record = shallowRef<RecordDetail | null>(null)
 const task = shallowRef<Task | null>(null)
+// What only the sender has: why it was refused, the paper, sending again, taking back.
+const own = shallowRef<RequestTimelineResponse | null>(null)
+const ownProblem = ref('')
 const failed = ref<{ gone: boolean; message: string; told?: boolean } | null>(null)
 // The step was asked for, and it no longer waits for this person.
 const late = ref(false)
 const loading = ref(false)
-const heading = ref<HTMLElement | null>(null)
+const heading = ref<{ focus: (o?: FocusOptions) => void } | null>(null)
 const section = ref<HTMLElement | null>(null)
 // A step that opens starts at its top, below the bar of the shell, whatever was scrolled before.
 async function toTop() {
   await nextTick()
   section.value?.scrollIntoView?.({ block: 'start' })
 }
+// What the person did last on this page, said until they leave it.
+const news = ref('')
 let asked = false // the open step found itself closed
 let turn = 0
-async function load() {
+async function load(quiet = false) {
   const mine = ++turn
   loading.value = true
-  let opened: Task | null = null
+  let opened: Task | null = null, sent: RequestTimelineResponse | null = null, problem = ''
   try {
     const found = await props.callApi<RecordDetail>(`${workspacePath(props.app.key)}/records/${encodeURIComponent(props.id)}`)
     if (mine !== turn) return
     const wanted = found.row.taskId
-    if (props.work && wanted) {
-      try {
-        opened = await props.callApi<Task>('/tasks/' + encodeURIComponent(wanted))
-      } catch (e) {
-        if (![403, 404].includes((e as ApiError)?.status)) throw e
-      }
-    }
+    await Promise.all([
+      wanted && props.callApi<Task>('/tasks/' + encodeURIComponent(wanted)).then((t) => { opened = t }, (e: ApiError) => { if (![403, 404].includes(e?.status)) throw e }),
+      found.row.mine && props.callApi<RequestTimelineResponse>(`/requests/${encodeURIComponent(props.id)}/timeline`).then((x) => { sent = x }, (e: Error) => { problem = e?.message || 'Lỗi không rõ' }),
+    ])
+    opened = opened as Task | null // written by the promises above
     if (mine !== turn) return
     failed.value = null
-    late.value = props.work && !opened
+    own.value = sent
+    ownProblem.value = problem
+    late.value = !opened && (props.work || !!wanted)
     const before = new Set(lostAnswers(props.id).map(([id]) => id)), was = task.value
-    loseOthers(props.id, props.work ? opened?.id : wanted ?? undefined)
+    loseOthers(props.id, opened?.id)
     // The step that closed under this person: on screen until now, or typed on before the page was loaded again.
     const [typedOn] = lostAnswers(props.id).filter(([id]) => !before.has(id))
-    const gone = was ? was.id !== opened?.id && was : typedOn && { id: typedOn[0], name: typedOn[1].step }
-    const closed = props.work && gone
+    const closed = was ? was.id !== opened?.id && was : typedOn && { id: typedOn[0], name: typedOn[1].step }
     if (closed) closedStep.value = closedText(closed.name, settle(closed.id, found), found, inline(props.app.subject), opened?.name)
     for (const [id] of lostAnswers(props.id)) settle(id, found)
     record.value = found
@@ -83,72 +100,118 @@ async function load() {
   } catch (e) {
     if (mine !== turn) return
     const gone = [403, 404].includes((e as ApiError)?.status)
+    if (quiet && !gone) return
     // Whoever was on a step of a case its sender took back loses sight of the case with it.
     failed.value = { gone, message: (gone && closedStep.value) || (e as Error)?.message || 'Lỗi không rõ', told: gone && !!closedStep.value }
     // Access that was taken away also takes the case off the screen. Any other failure leaves it, with the form being filled.
-    if (gone) { record.value = task.value = null; loseOthers(props.id, undefined) }
+    if (gone) { record.value = task.value = own.value = null; loseOthers(props.id, undefined) }
     if (asked) toTop()
   } finally {
     if (mine === turn) loading.value = asked = false
   }
 }
 // One getter each: an array made by a single getter is new on every refresh, and would take the form away.
-watch([() => props.app.key, () => props.id, () => props.work] as const, async (now, before) => {
-  if (!before || now[0] !== before[0] || now[1] !== before[1]) record.value = null
-  task.value = failed.value = null
-  closedStep.value = ''
+watch([() => props.app.key, () => props.id] as const, async () => {
+  record.value = task.value = own.value = failed.value = null
+  news.value = justSent.value === props.id ? 'Đã gửi. Kết quả, hoặc điều cần bổ sung, sẽ hiện ở trang này và ở Trang chính.' : ''
+  justSent.value = closedStep.value = ''
   await load()
   await nextTick()
   if (props.surface === 'page') toTop()
   if (props.surface !== 'dialog' && !closedStep.value) heading.value?.focus?.({ preventScroll: true })
 }, { immediate: true })
-watch(() => props.version, load)
+watch(() => props.version, () => load())
 
 const row = computed(() => record.value?.row)
 const step = computed(() => task.value && row.value?.step ? shapeStep(props.app, row.value.step, task.value) : null)
-const page = computed(() => step.value?.page ?? props.app.pages.find((p) => p.kind === 'record')
+const about = computed(() => props.app.pages.find((p) => p.kind === 'record')
   // The viewer may read the case but was given no page for it: show what the server sent.
   ?? { id: 'record', kind: 'record' as const, title: '', audience: [], nav: false, generated: true, blocks: [{ id: 'history', type: 'history' as const }] })
+// Beside an open step the page of the case adds what the step does not show: its facts are there already.
+const rest = computed(() => step.value ? { ...about.value, blocks: without(about.value.blocks, 'summary') } : about.value)
 const data = computed(() => liveData(props.app.key, props.callApi, (a) => emit('act', a, record.value ?? undefined), props.mayStart, record.value ?? undefined))
 const typed = shallowRef<Record<string, RecordValue> | undefined>()
 watch(() => step.value?.task.id, (now) => { if (!now) typed.value = undefined })
+
+const noun = computed(() => inline(props.app.subject))
+// While no step is open the system works on it.
+const automatic = computed(() => row.value?.outcome === 'open' && (!row.value.step || row.value.step.id === AUTO))
+// The sender's own words for it, except on a step that waits for them as for anybody of its group; and whom to ask.
+const state = computed(() => {
+  const r = row.value!, said = own.value && (own.value.taskId || !r.taskId) ? stateOf(own.value, noun.value) : caseState(r, automatic.value)
+  const groups = r.step && !r.taskId && !holderOf(r.step.name) ? (record.value?.holders ?? []).flatMap((g) => props.places[g] ?? []) : []
+  return groups.length ? { ...said, text: [`Nơi xử lý: ${groups.join(', ')}.`, said.text].filter(Boolean).join(' ') } : said
+})
+const steps = computed(() => [{ id: 'start', name: props.app.create, state: 'done' as const, at: row.value!.startedAt, byName: row.value!.mine ? 'Bạn' : task.value ? senderName(task.value) : undefined },
+  ...(record.value?.steps ?? []).map((s) => ({ ...s, decision: s.decision as 'duyet' | undefined, comment: own.value?.steps.find((x) => x.state === 'done' && x.name === s.name && x.at === s.at)?.comment }))])
+const sentBy = computed(() => row.value && `${row.value.mine ? 'Bạn gửi' : task.value?.initiator ? `${senderName(task.value)} gửi` : 'Gửi'} lúc ${shortDateTime(row.value.startedAt)}`)
+const panel = ref<{ arrive: () => void } | null>(null)
+async function stays(text: string) {
+  task.value = null // sent, so it did not close under them
+  news.value = text
+  emit('changed')
+  await nextTick()
+  panel.value?.arrive()
+}
+const answers = computed(() => step.value?.task.mode === 'supplement' && !!own.value)
+
+// While the system works on it the page asks again by itself, for a minute; and when the person comes back to the window.
+let timer: ReturnType<typeof setInterval> | undefined
+watch(automatic, (now) => {
+  clearInterval(timer)
+  let left = 12
+  if (now) timer = setInterval(() => { if (left-- > 0) load(true); else clearInterval(timer) }, 5000)
+}, { immediate: true })
+const seen = () => { if (document.visibilityState === 'visible' && row.value?.outcome === 'open' && !task.value) load(true) }
+onMounted(() => document.addEventListener('visibilitychange', seen))
+onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visibilitychange', seen) })
 </script>
 
 <template>
-  <section ref="section" aria-labelledby="case-heading" class="scroll-mt-below-topbar" :aria-busy="loading">
-    <div class="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+  <section ref="section" :aria-labelledby="surface === 'page' ? undefined : 'case-heading'" :aria-label="surface === 'page' ? row?.title ?? app.subject : undefined" class="scroll-mt-below-topbar" :aria-busy="loading">
+    <UiPageHeader v-if="surface === 'page'" ref="heading" class="mb-5" :title="row?.title ?? app.subject" :description="sentBy" :back="back" />
+    <div v-else class="mb-4 flex items-start justify-between gap-4">
       <div class="min-w-0">
-        <h2 id="case-heading" ref="heading" tabindex="-1" class="font-display wrap-anywhere" :class="surface === 'page' ? 'text-page font-extrabold tracking-page' : 'text-heading font-bold'">{{ row?.title ?? app.subject }}</h2>
-        <p v-if="row" class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-steel"><StepBadge :row="row" /><span v-if="surface === 'page'" class="wrap-anywhere sm:hidden">{{ app.name }}</span><span>Tạo lúc {{ dateTime(row.startedAt) }}</span></p>
+        <h2 id="case-heading" ref="heading" tabindex="-1" class="font-display text-heading font-bold wrap-anywhere focus:outline-none">{{ row?.title ?? app.subject }}</h2>
+        <p v-if="sentBy" class="mt-0.5 text-small text-fog wrap-anywhere">{{ sentBy }}</p>
       </div>
-      <div class="flex flex-wrap items-center gap-3">
-        <UiButton v-if="row?.taskId && !work" variant="primary" :disabled="!!busy" @click="emit('work')">Xử lý</UiButton>
-        <UiButton data-autofocus :disabled="!!busy" @click="emit('close')">{{ back }}</UiButton>
-      </div>
+      <UiIconButton icon="x" label="Đóng" data-autofocus :disabled="!!busy" @click="emit('close')" />
     </div>
     <UiAlert v-if="error && surface === 'dialog'" tone="error" class="mb-4">{{ error }}</UiAlert>
     <template v-if="failed?.gone">
-      <Gone :title="`Không mở được ${inline(app.subject)} này`" :text="failed.told ? failed.message : 'Đường dẫn đã cũ, hoặc bạn không còn quyền xem.'" :back="back" @back="emit('close')" />
+      <Gone :title="`Không mở được ${inline(app.subject)} này`" :text="failed.told ? failed.message : 'Đường dẫn đã cũ, hoặc bạn không còn quyền xem.'" back="Về danh sách" @back="emit('close')" />
       <KeptAnswers :record="id" class="mt-4" />
     </template>
-    <Gone v-else-if="failed && !record" title="Chưa tải được" :text="failed.message" :back="back" retry :busy="loading" @retry="load" @back="emit('close')" />
-    <p v-else-if="!record || (work && !task && !late && !failed)" role="status" class="rounded-card border border-ash bg-canvas p-4.5 text-body text-fog">Đang mở…</p>
+    <Gone v-else-if="failed && !record" title="Chưa tải được" :text="failed.message" back="Về danh sách" retry :busy="loading" @retry="load()" @back="emit('close')" />
+    <p v-else-if="!record" role="status" class="rounded-card border border-ash bg-canvas p-4.5 text-body text-fog">Đang mở…</p>
     <template v-else>
       <UiAlert v-if="failed" tone="error" class="mb-4">
         <p>Chưa cập nhật được nội dung mới: {{ failed.message }}</p>
         <p v-if="step">Những gì bạn đang điền vẫn còn.</p>
-        <UiButton size="sm" class="mt-2" :disabled="loading" @click="load">Thử lại</UiButton>
+        <UiButton size="sm" class="mt-2" :disabled="loading" @click="load()">Thử lại</UiButton>
       </UiAlert>
       <ClosedStep class="mb-4" />
       <KeptAnswers :record="id" class="mb-4" />
       <UiAlert v-if="late && !closedStep && !lostAnswers(id).length" tone="wait" class="mb-4">
         <p>Bước này không còn chờ bạn xử lý. Có thể người khác trong nhóm vừa hoàn thành.</p>
       </UiAlert>
-      <PageView :page="page" :app="app" :data="data" :device="surface === 'panel' ? 'phone' : undefined" :typed="typed">
-        <template v-if="step" #form>
-          <TaskDetail :key="step.task.id" :task="step.task" :busy="busy" :presentation="surface === 'page' ? undefined : surface" :facts-last="step.factsLast" :record="record.row" :call-api="callApi" @values="typed = typedValues(step.task.form, $event)" @back="$event ? (asked = true, emit('lost')) : emit('left')" @done="emit('done')" />
-        </template>
-      </PageView>
+      <UiAlert v-if="news" id="request-news" tone="good" class="mb-4">{{ news }}</UiAlert>
+      <UiAlert v-if="ownProblem" tone="error" class="mb-4">Chưa tải được phần dành cho bạn, như kết quả và việc rút lại: {{ ownProblem }}<template #action><UiButton size="sm" :disabled="loading" @click="load()">Thử lại</UiButton></template></UiAlert>
+      <div class="flex flex-col gap-4" :class="surface === 'page' && 'lg:grid lg:grid-cols-3 lg:grid-rows-content-last lg:items-start'">
+        <RequestState v-if="own" :id="id" ref="panel" class="lg:col-span-2" :timeline="own" :state="state" :processes="processes" :busy="busy" :call-api="callApi" @withdrawn="stays('')" />
+        <CaseState v-else ref="panel" class="lg:col-span-2" :state="state" />
+        <!-- On a phone the form comes before the steps. -->
+        <UiPanel title="Các bước" class="lg:col-start-3 lg:row-span-2 lg:row-start-1" :class="step && (surface === 'page' ? 'max-lg:order-last' : 'order-last')"><UiStepCards :steps="steps" :mine="!!row!.taskId" class="-mb-5" /></UiPanel>
+        <div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
+          <PageView v-if="step" :page="step.page" :app="app" :data="data" :device="surface === 'panel' ? 'phone' : undefined" :typed="typed">
+            <template #form>
+              <TaskDetail :key="step.task.id" :task="step.task" :busy="busy" :presentation="surface === 'page' ? undefined : surface" :facts-last="step.factsLast" :in-request="answers" :record="record.row" :call-api="callApi" @values="typed = typedValues(step.task.form, $event)"
+                @back="$event ? (asked = true, emit('changed')) : emit('left')" @done="answers ? stays(`Đã gửi bổ sung. ${capitalize(noun)} sẽ được xem lại.`) : emit('done')" />
+            </template>
+          </PageView>
+          <PageView v-if="rest.blocks.length" :page="rest" :app="app" :data="data" :device="surface === 'panel' ? 'phone' : undefined" />
+        </div>
+      </div>
     </template>
   </section>
 </template>

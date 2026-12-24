@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Horizontal price strip for the reviewer's suggestion: past approved amounts as grey dots, this request's amount as a
-     larger coloured dot by diff (≥0.3 red, ≥0.1 amber, else green), with short money at both ends, a grey median label
-     and a coloured current-amount label (pushed apart vertically when too close), plus a spoken aria-label. -->
+     larger coloured dot by diff (≥0.3 red, ≥0.1 amber, else green), with short money at both ends, the median named above the line
+     and this amount under it, so the two never meet, plus a spoken aria-label. -->
 <script setup lang="ts">
 import { computed, type CSSProperties, type PropType } from 'vue'
 import type { GoiYGia } from '../../../../server/tro-ly/types.ts'
@@ -18,7 +18,6 @@ const at = (v: number): number => {
 }
 const medianAt = computed(() => at(props.gia.trungVi))
 const currentAt = computed(() => at(props.gia.khoanNay))
-const medianAbove = computed(() => Math.abs(currentAt.value - medianAt.value) < 30)
 
 function labelStyle(pct: number): CSSProperties {
   if (pct <= 15) return { left: `${pct}%` }
@@ -44,8 +43,8 @@ const ariaLabel = computed(() => {
   <div v-if="gia" class="flex items-center gap-2.5" role="img" :aria-label="ariaLabel">
     <span class="shrink-0 text-micro text-fog">{{ gon(low) }}</span>
     <div class="min-w-0 flex-1">
-      <div v-if="medianAbove" class="relative h-4 text-micro text-fog">
-        <span data-median-pos="above" class="absolute bottom-0 whitespace-nowrap" :style="labelStyle(medianAt)">trung vị {{ gon(gia.trungVi) }}</span>
+      <div class="relative h-4 text-micro text-fog">
+        <span class="absolute bottom-0 whitespace-nowrap" :style="labelStyle(medianAt)">trung vị {{ gon(gia.trungVi) }}</span>
       </div>
       <div class="relative flex h-4 items-center">
         <span class="h-1 w-full rounded-pill bg-paper" aria-hidden="true"></span>
@@ -56,7 +55,6 @@ const ariaLabel = computed(() => {
           :class="tone.dot" :style="{ left: `${currentAt}%` }" aria-hidden="true"></span>
       </div>
       <div class="relative h-4 text-micro">
-        <span v-if="!medianAbove" data-median-pos="below" class="absolute top-0 whitespace-nowrap text-fog" :style="labelStyle(medianAt)">trung vị {{ gon(gia.trungVi) }}</span>
         <span class="absolute top-0 whitespace-nowrap font-semibold" :class="tone.text" :style="labelStyle(currentAt)">khoản này {{ gon(gia.khoanNay) }}</span>
       </div>
     </div>

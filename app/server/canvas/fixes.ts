@@ -33,7 +33,7 @@ export type FixHelpers = {
 }
 
 const TITLE: Record<string, string> = {
-  lookup: 'Tra dữ liệu', rule: 'Quy tắc tính', branch: 'Rẽ nhánh', approval: 'Duyệt', approvalTask: 'Duyệt (một cổng)', staff: 'Nhập thông tin',
+  lookup: 'Tra dữ liệu', rule: 'Quy tắc', branch: 'Chia trường hợp', approval: 'Duyệt', approvalTask: 'Duyệt (một cổng)', staff: 'Điền thêm thông tin',
   revise: 'Trả lại người gửi sửa', screening: 'Sàng lọc AI', issue: 'Cấp văn bản', issueTask: 'Cấp văn bản (một cổng)', write: 'Ghi vào dữ liệu phòng ban', plugin: 'Plugin', end: 'Kết quả',
 }
 const PROPS: Record<string, () => Record<string, unknown>> = {

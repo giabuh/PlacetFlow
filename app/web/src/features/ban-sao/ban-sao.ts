@@ -165,12 +165,10 @@ export function kindCounts(nodes: Array<{ kind: string }>): Array<{ kind: string
 }
 
 // The classes of a drawn node: exactly one stroke colour (Tailwind orders same-property utilities by name, not by class
-// order, so a state colour next to the group colour would lose). Selection and pulse also thicken the line, which
-// stays visible without animation.
-export function nodeClasses(kind: string, { selected = false, pulsing = false }: { selected?: boolean; pulsing?: boolean } = {}): string {
+// order, so a state colour next to the group colour would lose). Selection also thickens the line.
+export function nodeClasses(kind: string, { selected = false }: { selected?: boolean } = {}): string {
   const g = groupOf(kind)
-  const stroke = pulsing ? 'stroke-red' : selected ? 'stroke-charcoal' : g.stroke
-  return [g.fill, stroke, selected || pulsing ? 'stroke-2' : 'stroke-1', pulsing ? 'animate-pulse motion-reduce:animate-none' : ''].filter(Boolean).join(' ')
+  return [g.fill, selected ? 'stroke-charcoal' : g.stroke, selected ? 'stroke-2' : 'stroke-1'].join(' ')
 }
 
 // Words come from t()/T() at call time: the organization's terms are known only after startup.

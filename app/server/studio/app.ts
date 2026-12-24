@@ -99,11 +99,8 @@ export function generatedPages(flow: AppFlow, w: Workspace = defaultWorkspace())
   const page = (id: string, kind: Page['kind'], title: string, blocks: Block[], step?: string): Page =>
     ({ id, kind, ...(step !== undefined && { step }), title: title.slice(0, 60).trim() || flow.key, audience: [], nav: kind === 'home', blocks })
   return [
-    page('home', 'home', flow.name, [
-      { id: 'stats', type: 'stats' },
-      { id: 'tasks', type: 'tasks' },
-      { id: 'records', type: 'records', view: w.view, scope: 'all' },
-    ]),
+    // One list: its chips are the figures, and hold what waits for the reader.
+    page('home', 'home', flow.name, [{ id: 'records', type: 'records', view: w.view, scope: 'all' }]),
     page('create', 'create', createLabel(flow, w), [{ id: 'form', type: 'form' }]),
     page('record', 'record', w.subject || flow.name, [{ id: 'summary', type: 'summary' }, { id: 'history', type: 'history' }]),
     ...flow.steps.map((s) => page('step-' + s.id, 'step', s.name, [{ id: 'summary', type: 'summary' }, { id: 'form', type: 'form' }], s.id)),

@@ -47,16 +47,17 @@ try {
     await page.locator('#create-nhap-kho').click()
     await at(/^#\/ung-dung\/nhap-kho\/create$/)
 
-    // My requests: one application and its record page; the request's own page leads there too.
+    // My requests: one application and its record page; the address of the request leads there by itself.
     await open('nv', 'de-nghi?quy-trinh=nhap-kho')
     await page.locator('[id^="case-nhap-kho-"]').first().waitFor()
     assert.equal(await page.locator('[id^="case-"]').count(), await page.locator('[id^="case-nhap-kho-"]').count())
     await check('everyday-mine-' + width)
     await open('nv', 'de-nghi/nhap-kho-1')
-    await page.locator('#track-open-app').waitFor()
+    await at(/^#\/ung-dung\/nhap-kho\/ho-so\/nhap-kho-1\?ve=mine$/)
+    await page.locator('#request-state').waitFor()
     await check('everyday-track-' + width)
-    await page.locator('#track-open-app').click()
-    await at(/^#\/ung-dung\/nhap-kho\/ho-so\/nhap-kho-/)
+    await page.locator('main header a').first().click()
+    await at(/^#\/de-nghi$/)
     await open('nv', 'de-nghi?quy-trinh=nhap-kho')
     await page.locator('[id^="case-nhap-kho-"]').first().click()
     await at(/^#\/ung-dung\/nhap-kho\/ho-so\/nhap-kho-/)
@@ -89,7 +90,7 @@ try {
     for (const [flag, screens] of Object.entries({ long: ['viec', 'viec?quy-trinh=nhap-kho', 'quy-trinh', 'de-nghi', 'de-nghi/nhap-kho-1'], many: ['viec', 'viec?trang=2', 'de-nghi'] })) {
       for (const [i, path] of screens.entries()) {
         await open('nv&' + flag + '=1', path)
-        await page.locator('.task-open:visible, [id^="case-"]:visible, [id^="create-"]:visible, #track-open-app:visible, main li:visible').first().waitFor()
+        await page.locator('.task-open:visible, [id^="case-"]:visible, [id^="create-"]:visible, #request-state:visible, main li:visible').first().waitFor()
         await check('everyday-' + flag + '-' + i + '-' + width)
       }
     }
@@ -114,7 +115,6 @@ try {
     await page.locator('[id^="case-"]').first().click()
     await at(/^#\/de-nghi\//)
     await page.getByText(/Lịch sử xử lý/).waitFor()
-    assert.equal(await page.locator('#track-open-app').count(), 0)
     await open('sv', 'quy-trinh')
     await page.locator('[id^="create-"]').first().waitFor()
     assert.match((await page.locator('[id^="create-"]').first().getAttribute('href'))!, /^#\/quy-trinh\//)

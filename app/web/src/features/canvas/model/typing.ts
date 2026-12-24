@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The text boxes of the Canvas send their text when they are left, and redrawing one before that puts the old text back. So what
-// comes from the server waits until the box being typed in is done.
-const TEXT = 'textarea, input:not([type=checkbox], [type=radio], [type=file], [type=button])'
+// comes from the server waits until the box being typed in is done. A box that only filters a list holds nothing to lose.
+const TEXT = 'textarea, input:not([type=checkbox], [type=radio], [type=file], [type=button], [role=combobox], [type=search])'
 const LOOK_AGAIN_MS = 150
 
 export function watchTyping(doc: Document) {

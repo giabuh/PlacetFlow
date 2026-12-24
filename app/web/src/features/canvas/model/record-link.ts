@@ -38,7 +38,7 @@ const fits = (graph: CanvasGraph, book: LinkBook, index: number, id: string) =>
   !check(graph, { register: book.id, code: '', columns: { [index]: id } }, book).some((p) => p.column === index)
 
 export function columnRows(graph: CanvasGraph, book: LinkBook, columns: Record<string, string> = workspaceIn(graph).record?.columns ?? {}): ColumnRow[] {
-  const open = book.fields.flatMap((f, index) => (controlled(f) ? [] : [{ index, name: f.name, type: types[f.type], required: f.required, stale: false, value: columns[index] ?? '',
+  const open = book.fields.flatMap((f, index) => (controlled(f) || (f.hidden && !(index in columns)) ? [] : [{ index, name: f.name, type: types[f.type], required: f.required, stale: false, value: columns[index] ?? '',
     options: startFields(graph).filter((s) => fits(graph, book, index, s.id)).map((s) => ({ id: s.id, name: s.name || s.id })) }]))
   const stale = Object.keys(columns).map(Number).filter((i) => !open.some((r) => r.index === i))
     .map((index) => ({ index, name: book.fields[index]?.name ?? 'Cột thứ ' + (index + 1), type: '', required: false, stale: true, value: columns[index], options: [] }))

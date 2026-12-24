@@ -10,7 +10,7 @@ import { filterRows, pageOf } from './table.ts'
 import UiIcon from './UiIcon.vue'
 import UiPager from './UiPager.vue'
 
-type TableColumn = { key: string; label: string; primary?: boolean; actions?: boolean; class?: string }
+type TableColumn = { key: string; label: string; primary?: boolean; actions?: boolean; class?: string; sticky?: boolean } // sticky: the first column, which stays in sight while the others scroll
 
 const props = defineProps({
   columns: { type: Array as PropType<TableColumn[]>, required: true },
@@ -74,7 +74,7 @@ onBeforeUnmount(() => observer?.disconnect())
             <thead>
               <tr>
                 <th v-for="c in columns" :key="c.key" scope="col"
-                  class="whitespace-nowrap border-b border-ash bg-paper h-10 px-3.5 text-left align-middle text-micro font-semibold text-steel first:pl-4.5 last:pr-4.5">
+                  class="whitespace-nowrap border-b border-ash bg-paper h-10 px-3.5 align-middle text-micro font-semibold text-steel first:pl-4.5 last:pr-4.5" :class="[c.class?.includes('text-right') ? 'text-right' : 'text-left', c.sticky && 'sticky left-0 z-10']">
                   <span :class="{ 'sr-only': c.actions }">{{ c.label }}</span>
                 </th>
               </tr>
@@ -82,7 +82,7 @@ onBeforeUnmount(() => observer?.disconnect())
             <tbody>
               <tr v-for="row in view.rows" :key="keyOf(row)" class="hover:bg-row-hover last:*:border-b-0">
                 <td v-for="c in columns" :key="c.key" class="h-11 border-b border-ash px-3.5 py-2.5 align-middle text-body first:pl-4.5 last:pr-4.5"
-                  :class="c.class ?? (c.primary ? 'w-full min-w-60 wrap-anywhere' : 'whitespace-nowrap')">
+                  :class="[c.class ?? (c.primary ? 'w-full min-w-60 wrap-anywhere' : 'whitespace-nowrap'), c.sticky && 'sticky left-0 z-10 bg-canvas']">
                   <div v-if="c.actions" class="flex items-center gap-3"><slot :name="`cell-${c.key}`" :row="row" /></div>
                   <slot v-else :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot>
                 </td>

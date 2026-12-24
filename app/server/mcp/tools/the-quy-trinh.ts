@@ -68,13 +68,13 @@ const quyTrinh: McpTool<QuyTrinhArgs> = {
   name: 'chuan_bi_quy_trinh', title: 'Chuẩn bị việc về quy trình', kind: 'web-card', for: [AUD.QTQT],
   routes: [['GET', '/api/admin/canvas/nhap/:id'], ['GET', '/api/admin/processes/:key/deadletters'], ['GET', '/api/bai-hoc']],
   input: { type: 'object', properties: { hanhDong: { type: 'string', enum: ['trien-khai', 'thu-lai-viec-ket', 'an-bai-hoc', 'them-luat-bai-hoc'],
-      description: 'trien-khai: chỉ trả đường dẫn mở bản nháp trên khung vẽ (bạn tự bấm triển khai); thu-lai-viec-ket: chạy lại việc tự động bị kẹt; an-bai-hoc: ẩn hoặc hiện một bài học; them-luat-bai-hoc: ghi nhận luật đã triển khai cho một bài học' },
+      description: 'trien-khai: chỉ trả đường dẫn mở bản nháp trên khung vẽ (bạn tự bấm Đưa vào sử dụng); thu-lai-viec-ket: chạy lại việc tự động bị kẹt; an-bai-hoc: ẩn hoặc hiện một bài học; them-luat-bai-hoc: ghi nhận luật đã đưa vào sử dụng cho một bài học' },
     nhap: str('Mã bản nháp (trien-khai)', 100), quyTrinh: str('Khóa quy trình'), jobId: str('Mã việc bị kẹt (thu-lai-viec-ket)', 100), ma: str('Mã bài học'),
     an: { type: 'boolean', description: 'an-bai-hoc: true để ẩn, false để hiện lại; mặc định true' },
     version: { type: 'integer', minimum: 1, description: 'Phiên bản quy trình đã có luật (them-luat-bai-hoc)' }, text: str('Câu luật đã đưa vào bảng quyết định (them-luat-bai-hoc)', 2000),
     min: { type: 'integer', minimum: 1, description: 'Số tiền từ đó luật chặn (them-luat-bai-hoc)' } },
     required: ['hanhDong'], additionalProperties: false },
-  description: 'Chuẩn bị việc về quy trình: mở bản nháp trên khung vẽ để bạn triển khai (trợ lý không tự triển khai), thử lại việc tự động bị kẹt, ẩn bài học hoặc ghi nhận luật cho bài học. Chỉ tạo thẻ trên web, chưa làm gì.',
+  description: 'Chuẩn bị việc về quy trình: mở bản nháp trên khung vẽ để bạn đưa vào sử dụng (trợ lý không tự làm việc này), thử lại việc tự động bị kẹt, ẩn bài học hoặc ghi nhận luật cho bài học. Chỉ tạo thẻ trên web, chưa làm gì.',
   async run(a, c) {
     const { hanhDong } = a
     if (hanhDong === 'trien-khai') {

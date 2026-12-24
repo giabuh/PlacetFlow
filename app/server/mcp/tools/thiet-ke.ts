@@ -22,9 +22,9 @@ const messages = (findings: CanvasFinding[] | undefined): string[] => (Array.isA
 
 // The repair notes in words, as the web assistant says them, naming canvas blocks instead of numbered steps.
 const LK = 'khối Tra dữ liệu'
-const BRANCH = 'khối Rẽ nhánh'
+const BRANCH = 'bước Chia trường hợp'
 const q = typed
-const CUT_WHAT: Record<string, string> = { fields: 'mục', values: 'lựa chọn', lookups: 'nguồn', rules: 'luật', approvals: 'cấp duyệt', criteria: 'tiêu chí AI', writes: 'khối ghi dữ liệu' }
+const CUT_WHAT: Record<string, string> = { fields: 'mục', values: 'lựa chọn', lookups: 'nguồn', rules: 'quy tắc', approvals: 'cấp duyệt', criteria: 'tiêu chí AI', writes: 'khối ghi dữ liệu' }
 export const NOTE_TEXT: Record<string, (params: Record<string, unknown>) => string> = {
   description_used: () => 'Mô tả này cũng được đưa vào câu lệnh của AI sàng lọc.',
   description_blanked: () => 'Mô tả có câu nhắm vào hệ thống nên đã bị bỏ. Hãy viết lại.',
@@ -45,8 +45,8 @@ export const NOTE_TEXT: Record<string, (params: Record<string, unknown>) => stri
   source_order: () => 'Đã xếp lại thứ tự các nguồn để nguồn sau đọc được nguồn trước.',
   source_personal: ({ label }) => `Người duyệt sẽ thấy dữ liệu của ${q(label)}. Hãy xem lại ở ${LK}.`,
   source_from_sender: ({ label }) => `Nguồn ${q(label)} đang tra theo người gửi. Nếu nguồn này không có dòng theo từng người thì sẽ luôn "không tìm thấy". Hãy xem lại ở ${LK}.`,
-  rule_dropped: ({ reason }) => `Đã bỏ luật ${q(reason)} vì không đọc được điều kiện.`,
-  not_found_row: ({ label }) => `Đã thêm luật báo lý do khi không tìm thấy dữ liệu trong ${q(label)}.`,
+  rule_dropped: ({ reason }) => `Đã bỏ quy tắc ${q(reason)} vì không đọc được điều kiện.`,
+  not_found_row: ({ label }) => `Đã thêm quy tắc báo lý do khi không tìm thấy dữ liệu trong ${q(label)}.`,
   routing_unread: ({ reason }) => (reason ? `Không đọc được điều kiện ${q(reason)}. Hãy đặt lại phân cấp ở ${BRANCH}.` : `Không đọc được phân cấp đã gửi. Hãy đặt lại ở ${BRANCH} nếu cần.`),
   level_unknown: ({ name }) => `Bước ${q(name)} không gắn được với cấp duyệt nào nên luôn chạy.`,
   approver_missing: ({ name, unmatched }) => `Hãy chọn nhóm duyệt cho bước ${q(name)}${unmatched ? `, mô tả ghi ${q(unmatched)}` : ''}.`,
@@ -61,15 +61,15 @@ export const NOTE_TEXT: Record<string, (params: Record<string, unknown>) => stri
   approver_reads: ({ group, label }) => `Người duyệt thuộc ${q(group)} sẽ thấy dữ liệu của ${label ? q(label) : 'các nguồn đã chọn'}.`,
   no_approvals: () => 'Chưa có cấp duyệt nào. Hãy thêm khối Duyệt.',
   no_template: () => 'Hãy chọn mẫu văn bản ở khối Cấp văn bản.',
-  both_run: () => 'Hai cấp đều duyệt mọi hồ sơ. Nếu cấp sau chỉ dùng khi không tìm thấy, hãy thêm khối Rẽ nhánh trước cấp đó.',
+  both_run: () => 'Hai cấp đều duyệt mọi hồ sơ. Nếu cấp sau chỉ dùng khi không tìm thấy, hãy thêm bước Chia trường hợp trước cấp đó.',
   fallback_added: () => 'Hãy chọn nhóm duyệt khi không tìm thấy dữ liệu.',
   escalate_fixed: ({ level }) => `Sau các bước trước, chỉ cấp ${q(level)} mới đi tiếp tới bước cuối.`,
   routing_all_levels: () => 'Bước cuối không gắn với cấp nào, nên mọi cấp đều đi qua bước cuối.',
   criteria_dropped: () => 'Đã bỏ một số tiêu chí AI trống hoặc quá dài.',
   write_dropped: () => 'Đã bỏ khối ghi dữ liệu trỏ tới nguồn, cột hoặc mục không có.',
   field_level_dropped: ({ name }) => `Đã bỏ mục ${q(name)}: cấp duyệt do quy trình tự tính, người gửi không tự chọn.`,
-  rule_number_unstated: ({ reason }) => `Đã bỏ luật ${q(reason)} vì mô tả không nêu con số đó; cần thì thêm lại trong bảng điều kiện.`,
-  rule_restates_routing: ({ reason }) => `Đã bỏ luật ${q(reason)} vì nó chỉ nhắc lại ngưỡng chọn cấp duyệt, đã có ở phần phân cấp.`,
+  rule_number_unstated: ({ reason }) => `Đã bỏ quy tắc ${q(reason)} vì mô tả không nêu con số đó; cần thì thêm lại trong bảng điều kiện.`,
+  rule_restates_routing: ({ reason }) => `Đã bỏ quy tắc ${q(reason)} vì nó chỉ nhắc lại ngưỡng chọn cấp duyệt, đã có ở phần phân cấp.`,
   unsupported_ask: ({ what } = {}) => ({
     parallel: 'Khung vẽ chưa hỗ trợ duyệt song song: các cấp duyệt được vẽ nối tiếp nhau. Hãy xem lại.',
     subprocess: 'Khung vẽ chưa hỗ trợ quy trình con: phần này chưa được vẽ, hãy bổ sung bằng tay.',
@@ -105,7 +105,7 @@ const danhMucThietKe: McpTool<Record<string, never>> = {
 const keptLines = (k: CanvasNhapKept): string[] => [
   `Mục đã giữ: ${k.fields.map((f) => `${f.id} (${typed(f.name)}, ${f.type})`).join('; ') || 'chưa có'}`,
   `Nguồn đã chọn: ${k.lookups.map((l) => `${l.view} (tên tra: ${l.name})`).join('; ') || 'chưa có'}`,
-  `Số luật: ${k.rules}`,
+  `Số quy tắc: ${k.rules}`,
   `Cấp duyệt: ${k.approvals.map((a) => typed(a.name)).join('; ') || 'chưa có'}`,
 ]
 

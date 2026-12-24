@@ -83,6 +83,7 @@
                     "text",
                     "number",
                     "date",
+                    "team",
                     "status",
                     "lifecycle"
                   ]
@@ -303,6 +304,7 @@
                 "all",
                 "mine",
                 "waiting",
+                "open",
                 "done"
               ]
             },
@@ -537,6 +539,7 @@
                 "all",
                 "mine",
                 "waiting",
+                "open",
                 "done"
               ]
             },

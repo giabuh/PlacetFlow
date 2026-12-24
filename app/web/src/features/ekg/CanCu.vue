@@ -6,7 +6,6 @@ import { computed, type PropType } from 'vue'
 import type { HopDenDetailResponse } from '../../../../server/ekg/types.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiBadge from '../../ui/UiBadge.vue'
-import UiButton from '../../ui/UiButton.vue'
 import { T, t } from '../../core/terms.ts'
 import { canCuView } from './hop-den.ts'
 
@@ -14,10 +13,9 @@ type CanCuRecord = { body?: HopDenDetailResponse['body'] | null; qr?: string | n
 
 const props = defineProps({ record: { type: Object as PropType<CanCuRecord>, required: true } })
 const view = computed(() => canCuView(props.record.body))
-const print = () => window.print()
 const EMPTY: Record<string, string> = {
   trong: `Lúc quyết định, ${t('quyTrinh')} này chưa có Điều khoản quy chế nào được xác nhận liên kết.`,
-  cu: `${T('hoSo')} này được niêm phong trước khi có mục căn cứ quy chế.`,
+  cu: 'Quyết định này được ghi trước khi nhật ký có mục quy chế.',
   loi: 'Không đọc được quy chế lúc quyết định.',
 }
 </script>
@@ -32,8 +30,7 @@ const EMPTY: Record<string, string> = {
     <img v-if="record.qr" :src="record.qr" :alt="`Mã QR mở ${t('hoSo')} này`" class="size-24 shrink-0 print:size-20" />
   </div>
 
-  <UiPanel title="Căn cứ quy chế" :description="`Các Điều khoản mà ${t('quyTrinh')} này thực thi lúc quyết định, đã niêm phong cùng ${t('hoSo')}.`">
-    <template #actions><UiButton class="print:hidden" @click="print">In tờ căn cứ</UiButton></template>
+  <UiPanel title="Theo quy chế nào" :description="`Các Điều khoản mà ${t('quyTrinh')} này thực thi lúc quyết định.`">
     <p v-if="view.state !== 'ok'" class="text-fog">{{ EMPTY[view.state] }}</p>
     <ul v-else class="flex flex-col gap-3 print:gap-1.5">
       <li v-for="c in view.clauses" :key="`${c.ma}-${c.ref}`" class="rounded-button border border-ash px-3 py-2 print:break-inside-avoid print:py-0.5 print:px-2 print:text-micro">

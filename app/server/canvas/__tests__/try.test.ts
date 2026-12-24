@@ -113,7 +113,7 @@ test('a branch: strings only compare by == and !=, a missing variable is false, 
 
 test('a branch with no matching row and no otherwise stops', async () => {
   const r = await walk(branchGraph([{ id: 'r1', when: [{ var: 'n', op: '<', value: 1 }], reason: '' }], false), {}, [typed('n', 5, 'number')])
-  assert.deepEqual(r.stoppedAt, stop('gw', 'Không có nhánh nào khớp với dữ liệu thử'))
+  assert.deepEqual(r.stoppedAt, stop('gw', 'Không có trường hợp nào khớp với dữ liệu thử'))
   assert.equal(r.outcome, 'stopped')
   assert.equal(r.path.length, 1)
 })

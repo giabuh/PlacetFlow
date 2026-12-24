@@ -80,7 +80,7 @@ test('quick approval names one process when the sentence does', async () => {
 
 test('nothing to approve is said, not an empty card; more than 20 are cut with a note', async () => {
   const none = harness({ tasks: [task('b', { aiVerdict: 'can-luu-y' })], impact: { b: budget(1e6, 9e6) } })
-  assert.deepEqual(await none.cb.duyetNhanh({ text: '', tien: { duoi: 5e6 } }), { khongCo: 'Chưa có hồ sơ nào dưới 5.000.000 đ duyệt nhanh được. 1 hồ sơ cần anh/chị xem riêng:\n• Hồ sơ b · nv.mkt · 1.000.000 đ (Chưa đạt kiểm tra tự động)',
+  assert.deepEqual(await none.cb.duyetNhanh({ text: '', tien: { duoi: 5e6 } }), { khongCo: 'Chưa có hồ sơ nào dưới 5.000.000 đ duyệt nhanh được. 1 hồ sơ cần bạn xem riêng:\n• Hồ sơ b · nv.mkt · 1.000.000 đ (Chưa đạt kiểm tra tự động)',
     boQua: [{ id: 'b', dong: 'Hồ sơ b · nv.mkt · 1.000.000 đ', lyDo: 'Chưa đạt kiểm tra tự động' }], boQuaTong: 1 })
   const ids = Array.from({ length: 25 }, (_, i) => `t${i}`)
   const many = harness({ tasks: ids.map((id) => task(id)), impact: Object.fromEntries(ids.map((id) => [id, budget(1e6, 9e6)])) })
@@ -118,7 +118,7 @@ test('a return whose draft fails uses the reviewer\'s words; a refusal never ask
   assert.deepEqual((refuse.xacNhan as Extract<HanhDongXacNhan, { cach: 'dien' }>).dien, { decision: 'tu-choi', comment: 'Từ chối: vượt ngân sách.' })
   assert.equal(refuse.muc![0].dong, 'Từ chối')
   assert.deepEqual(no.writes, [])
-  assert.deepEqual(await no.cb.soanYKien({ taskId: TID, quyetDinh: 'bo-sung', lyDo: '' }), { khongCo: 'Anh/chị muốn trả lại vì lý do gì? Ví dụ: "trả lại, thiếu báo giá".' })
+  assert.deepEqual(await no.cb.soanYKien({ taskId: TID, quyetDinh: 'bo-sung', lyDo: '' }), { khongCo: 'Bạn muốn trả lại vì lý do gì? Ví dụ: "trả lại, thiếu báo giá".' })
 })
 
 test('the inbox order: rows in the order code computed, a sort that only changes the view, and a way to the quick group', async () => {
@@ -129,7 +129,7 @@ test('the inbox order: rows in the order code computed, a sort that only changes
   assert.equal(r.muc![0].lyDo, 'xem kỹ, tác động Cao')
   assert.deepEqual(r.xacNhan, { nhan: 'Sắp danh sách việc theo thứ tự này', cach: 'sap-xep', sapXep: ['c', 'b', 'a'] })
   assert.deepEqual(r.phu, { nhan: 'Duyệt nhanh nhóm này', cau: 'duyệt giúp các hồ sơ hợp lệ' })
-  assert.deepEqual(await harness().cb.xepViec(), { khongCo: 'Anh/chị không có việc nào đang chờ.' })
+  assert.deepEqual(await harness().cb.xepViec(), { khongCo: 'Bạn không có việc nào đang chờ.' })
 })
 
 const OVERDUE = (key: string, process: string, days: number, count = 2) => ({ key, code: 'overdue', facts: { count, process, step: 'Trưởng phòng duyệt', days } })
@@ -147,7 +147,7 @@ test('a reminder lists the stuck steps the asker sees, one message each, sent on
   assert.deepEqual(all.xacNhan, { nhan: 'Gửi nhắc', cach: 'tung-dong', url: '/api/ban-tin/nhac' })
   assert.deepEqual((await cb.nhac({ text: 'nhắc những hồ sơ mua sắm đang kẹt' })).muc!.map((m) => m.id), ['overdue:a'])
   const none = createChuanBi({ get: async () => bulletin([]), post: noPost, now: () => NOW })
-  assert.deepEqual(await none.nhac({ text: 'nhắc' }), { khongCo: 'Không có hồ sơ nào đang kẹt quá hạn mà anh/chị theo dõi.' })
+  assert.deepEqual(await none.nhac({ text: 'nhắc' }), { khongCo: 'Không có hồ sơ nào đang kẹt quá hạn mà bạn theo dõi.' })
 })
 
 test('a hand-over: leaders only, the person matched among the suggestions, the reason asked for when missing', async () => {
@@ -166,7 +166,7 @@ test('a hand-over: leaders only, the person matched among the suggestions, the r
   assert.equal((oldest.xacNhan as Extract<HanhDongXacNhan, { cach: 'mot-lan' }>).body.key, 'overdue:b')
   assert.equal((oldest.xacNhan as Extract<HanhDongXacNhan, { cach: 'mot-lan' }>).canLyDo, true)
   assert.deepEqual(await cb.giaoTam({ text: 'giao tạm cho Hà', nguoi: 'Hà', lyDo: '' }),
-    { khongCo: 'Anh/chị muốn giao cho ai: Hoàng Thu Hà, Lê Thị Hà?' })
+    { khongCo: 'Bạn muốn giao cho ai: Hoàng Thu Hà, Lê Thị Hà?' })
   const notLeader = createChuanBi({ get: async (p) => (p === '/api/ban-tin?gon=1' ? bulletin([OVERDUE('overdue:a', 'Đề nghị mua sắm', 5)]) : null), post: noPost, now: () => NOW })
   assert.deepEqual(await notLeader.giaoTam({ text: 'giao tạm cho Quân', nguoi: 'Quân', lyDo: 'x' }), { khongCo: 'Chỉ Ban Giám đốc được giao tạm hồ sơ.' })
 })
@@ -183,7 +183,7 @@ test('a return or refusal the step does not offer is said, not filled; an unread
 test('when every request is left out, the answer says which and why', async () => {
   const h = harness({ tasks: [task('c', { impactLevel: 'cao' }), task('b', { aiVerdict: 'can-luu-y' })], impact: { c: budget(3e6, 5e6), b: budget(1e6, 9e6) } })
   const r = await h.cb.duyetNhanh({ text: '', tien: {} })
-  assert.equal(r.khongCo, 'Chưa có hồ sơ nào duyệt nhanh được. 2 hồ sơ cần anh/chị xem riêng:'
+  assert.equal(r.khongCo, 'Chưa có hồ sơ nào duyệt nhanh được. 2 hồ sơ cần bạn xem riêng:'
     + '\n• Hồ sơ c · nv.mkt · 3.000.000 đ (Tác động Cao)\n• Hồ sơ b · nv.mkt · 1.000.000 đ (Chưa đạt kiểm tra tự động)')
   assert.deepEqual(r.boQua!.map((b) => b.id), ['c', 'b'])
   assert.equal(r.boQuaTong, 2)

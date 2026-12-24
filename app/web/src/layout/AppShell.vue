@@ -18,7 +18,7 @@ const writeCollapsed = (value: boolean) => {
   try { if (typeof localStorage !== 'undefined') localStorage.setItem(SIDEBAR_KEY, value ? '1' : '0') } catch {}
 }
 
-defineProps({
+const props = defineProps({
   groups: { type: Array as PropType<NavGroup[]>, required: true },
   current: String,
   title: String,
@@ -33,12 +33,13 @@ defineProps({
   links: Array as PropType<AccountLink[]>,
   ready: Boolean, // the applications are known
   daily: { type: Array as PropType<NavItem[]>, default: () => [] }, // the bar at the bottom of a phone
-  assistant: { type: Boolean, default: undefined },
+  assistant: { type: Boolean, default: undefined }, // open; on a wide screen its column takes room beside the page
+  unread: Boolean,
   error: String,
   // A full-bleed page (the canvas) fills the area under the top bar: no heading row, no page padding.
   bleed: Boolean,
-  // A page with its own top row (Tổng quan, an open case) drops the visual heading row while keeping padding and an sr-only h1.
-  noHeader: Boolean,
+  // A page that draws UiPageHeader itself (an application, a register), because its buttons follow what it read. It has the h1.
+  ownHeader: Boolean,
 })
 const emit = defineEmits(['navigate', 'search', 'refresh', 'logout', 'assistant'])
 
@@ -48,11 +49,13 @@ const main = ref<HTMLElement>()
 const header = ref<{ focus: () => void } | null>(null)
 const plain = ref<HTMLElement | null>(null)
 // A page opened: the reader starts at its name.
-defineExpose({ focusHeading: () => (header.value ?? { focus: () => plain.value?.focus({ preventScroll: true }) }).focus() })
+defineExpose({ focusHeading: () => (header.value ?? { focus: () => (plain.value ?? main.value?.querySelector<HTMLElement>('h1') ?? main.value)?.focus({ preventScroll: true }) }).focus() })
 const drawer = ref(false)
 const desktop = ref(true)
 const collapsed = ref(readCollapsed())
-const rail = computed(() => desktop.value && collapsed.value)
+// The canvas needs the width: there the rail stands until it is opened, and that choice is not kept.
+const opened = ref(false)
+const rail = computed(() => desktop.value && (props.bleed ? !opened.value : collapsed.value))
 const sidebar = ref<ComponentPublicInstance | null>(null)
 let opener: HTMLElement | null = null
 let wide: MediaQueryList | null = null
@@ -68,6 +71,7 @@ function closeDrawer() {
   nextTick(() => opener?.focus())
 }
 function toggleSidebar() {
+  if (props.bleed) { opened.value = !opened.value; return }
   collapsed.value = !collapsed.value
   writeCollapsed(collapsed.value)
 }
@@ -108,13 +112,13 @@ onBeforeUnmount(() => {
     <Sidebar ref="sidebar" :groups="groups" :current="current" :user="user" :unit="unit" :can-create="canCreate" :links="links" :ready="ready" :open="drawer" :collapsed="rail" :inert="(!drawer && !desktop) || undefined"
       @navigate="navigate" @logout="emit('logout')" @close="closeDrawer" />
     <div :inert="drawer || undefined" class="shell-slide flex min-h-dvh min-w-0 flex-col motion-reduce:transition-none print:ml-0"
-      :class="rail ? 'md:ml-18' : 'md:ml-60'">
-      <Topbar :busy="busy" :assistant="assistant" :menu-open="drawer" :sidebar-collapsed="rail"
+      :class="[rail ? 'md:ml-18' : 'md:ml-60', assistant && 'dock:mr-assistant print:mr-0']">
+      <Topbar :busy="busy" :assistant="assistant" :unread="unread" :menu-open="drawer" :sidebar-collapsed="rail"
         @menu="openDrawer" @toggle-sidebar="toggleSidebar" @search="emit('search')" @refresh="emit('refresh')" @assistant="emit('assistant')" />
       <!-- The page name is the one h1, here, with the way back above it. -->
       <main ref="main" tabindex="-1" class="scroll-mt-16 flex-1 focus:outline-none" :class="bleed ? 'flex min-h-0 flex-col' : 'mx-auto w-full max-w-wide px-4 py-5 sm:px-6 lg:px-8 lg:py-6'">
-        <h1 v-if="bleed || noHeader" ref="plain" tabindex="-1" class="sr-only">{{ heading || title }}</h1>
-        <UiPageHeader v-else ref="header" :title="heading || title || ''" :description="desc" :back="back" class="mb-5">
+        <h1 v-if="bleed" ref="plain" tabindex="-1" class="sr-only">{{ heading || title }}</h1>
+        <UiPageHeader v-else-if="!ownHeader" ref="header" :title="heading || title || ''" :description="desc" :back="back" class="mb-5">
           <template v-if="$slots['page-actions']" #actions><slot name="page-actions" /></template>
         </UiPageHeader>
         <UiAlert v-if="error" tone="error" :class="bleed ? 'm-4' : 'mb-5'">{{ error }}</UiAlert>
@@ -124,6 +128,6 @@ onBeforeUnmount(() => {
       <div id="action-bar" class="action-bar"></div>
       <BottomNav v-if="!bleed && daily.length" :items="daily" :current="current" @navigate="navigate" />
     </div>
-    <UiToastStack top-bar />
+    <UiToastStack top-bar :class="assistant && 'dock:right-beside-assistant'" />
   </div>
 </template>

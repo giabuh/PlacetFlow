@@ -19,12 +19,12 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside, true)
 </script>
 
 <template>
-  <div ref="root" role="dialog" aria-label="Chọn khối để chèn"
+  <div ref="root" role="dialog" aria-label="Chọn bước để chèn"
     class="nodrag nopan absolute z-20 flex max-h-80 w-72 flex-col overflow-y-auto rounded-lg border border-ash bg-canvas shadow-overlay"
     :style="{ left: `${at.x}px`, top: `${at.y}px` }" @keydown.esc.stop.prevent="emit('close')">
     <div class="sticky top-0 z-10 border-b border-ash bg-canvas p-2">
       <p v-if="context" class="mb-2 line-clamp-2 text-small font-semibold wrap-anywhere">{{ context }}</p>
-      <input ref="search" @keydown.enter.prevent.stop="firstMatch" v-model="q" type="search" aria-label="Tìm khối" placeholder="Tìm khối" :class="input" class="w-full">
+      <input ref="search" @keydown.enter.prevent.stop="firstMatch" v-model="q" type="search" aria-label="Tìm bước" placeholder="Tìm bước" :class="input" class="w-full">
     </div>
     <div class="p-2"><BlockList :query="q" :with-end="withEnd" :port="port" @pick="emit('pick', $event)" /></div>
   </div>

@@ -91,7 +91,7 @@ const quyChe: McpTool<{ loai: string; ma?: string; phienBan?: number; tu?: numbe
     thayDoi: { type: 'array', maxItems: 50, items: { type: 'object', properties: { donVi: { type: 'string' }, nguong: { type: 'integer', minimum: 0 }, hanMuc: { type: 'integer', minimum: 0 } }, required: ['donVi'], additionalProperties: false },
       description: 'Ngưỡng hoặc hạn mức mới theo đơn vị; bỏ trống để xem biểu mẫu mô phỏng. Mô phỏng không ghi gì.' } },
     required: ['loai'], additionalProperties: false },
-  description: 'Quy chế nội bộ: danh sách, từng điều và quy trình đang thực thi nó, so sánh phiên bản, và mô phỏng đổi ngưỡng (chạy lại bảng luật trên dữ liệu năm nay, không ghi gì).',
+  description: 'Quy chế nội bộ: danh sách, từng điều và quy trình đang thực thi nó, so sánh phiên bản, và mô phỏng đổi ngưỡng (chạy lại bảng quy tắc trên dữ liệu năm nay, không ghi gì).',
   async run({ loai, ma, phienBan, tu, ref, thayDoi } = {} as { loai: string }, c) {
     const log: ToolLog = { cau: `quy_che ${loai} ${idOf(ma)}` }
     if (loai === 'ds') {
@@ -206,7 +206,7 @@ const quyTrinhQuanTri: McpTool<{ loai: string; key?: string; tu?: number; den?: 
   },
 }
 
-const KIND_LABEL: Record<string, string> = { start: 'bắt đầu', lookup: 'tra cứu dữ liệu', rule: 'bảng luật', branch: 'rẽ nhánh', approval: 'duyệt', approvalTask: 'duyệt', staff: 'cán bộ bổ sung dữ liệu', revise: 'người gửi bổ sung',
+const KIND_LABEL: Record<string, string> = { start: 'bắt đầu', lookup: 'tra cứu dữ liệu', rule: 'bảng quy tắc', branch: 'chia trường hợp', approval: 'duyệt', approvalTask: 'duyệt', staff: 'cán bộ bổ sung dữ liệu', revise: 'người gửi bổ sung',
   screening: 'sàng lọc tự động', issue: 'cấp văn bản', issueTask: 'cấp văn bản', write: 'ghi dữ liệu', plugin: 'tiện ích', end: 'kết thúc' }
 
 type OutlineNodeProps = {
@@ -244,8 +244,8 @@ function outline(g: CanvasGraph): string[] {
     if (p.groups?.length) bits.push(`người duyệt: ${p.groups.join(', ')}`)
     if (p.groupFrom) bits.push('người duyệt chọn theo dữ liệu hồ sơ')
     if (p.fields?.length) bits.push(`${p.fields.length} trường`)
-    if (n.kind === 'rule') bits.push(`bảng luật: ${typed(tables.get(p.table!)?.name ?? p.table ?? '', 80)}`)
-    if (n.kind === 'branch') bits.push(`${(p.rows ?? []).length} nhánh${p.otherwise ? ' và nhánh còn lại' : ''}`)
+    if (n.kind === 'rule') bits.push(`bảng quy tắc: ${typed(tables.get(p.table!)?.name ?? p.table ?? '', 80)}`)
+    if (n.kind === 'branch') bits.push(`${(p.rows ?? []).length} trường hợp${p.otherwise ? ' và trường hợp còn lại' : ''}`)
     if (n.kind === 'write') bits.push(`ghi vào ${p.view} (${p.op})`)
     if (n.kind === 'plugin') bits.push(`tiện ích ${p.plugin}`)
     if (n.timer) bits.push('có hẹn giờ')
@@ -257,8 +257,8 @@ function outline(g: CanvasGraph): string[] {
 const moTaQuyTrinh: McpTool<{ key?: string; mau?: string }> = {
   name: 'mo_ta_quy_trinh', title: 'Mô tả quy trình', kind: 'read', for: [AUD.QTQT],
   routes: [['GET', '/api/admin/canvas/process/:key'], ['GET', '/api/admin/canvas/templates'], ['GET', '/api/admin/canvas/templates/:id']],
-  input: { type: 'object', properties: { key: { type: 'string', description: 'Khóa quy trình đã triển khai' }, mau: { type: 'string', description: 'Mã mẫu quy trình (từ danh sách mẫu)' } }, additionalProperties: false },
-  description: 'Mô tả bằng lời một quy trình đã triển khai (key) hoặc một mẫu (mau): các bước theo thứ tự, ai duyệt, luật, tra cứu và ghi dữ liệu. Không đưa ra đồ thị thô; để trống để xem danh sách mẫu.',
+  input: { type: 'object', properties: { key: { type: 'string', description: 'Khóa quy trình đã đưa vào sử dụng' }, mau: { type: 'string', description: 'Mã mẫu quy trình (từ danh sách mẫu)' } }, additionalProperties: false },
+  description: 'Mô tả bằng lời một quy trình đã đưa vào sử dụng (key) hoặc một mẫu (mau): các bước theo thứ tự, ai duyệt, quy tắc, tra cứu và ghi dữ liệu. Không đưa ra đồ thị thô; để trống để xem danh sách mẫu.',
   async run({ key, mau } = {}, c) {
     const log: ToolLog = { cau: `mo_ta_quy_trinh ${idOf(key ?? mau)}` }
     if (!key && !mau) {

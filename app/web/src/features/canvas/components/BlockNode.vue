@@ -75,8 +75,8 @@ const mid = computed(() => (props.data.h ? `${props.data.h / 2}px` : undefined))
         :class="[row.free && data.rows.length > 1 ? 'ml-11 -translate-y-1/2' : '-mt-1 -translate-y-full', row.error ? 'text-red-deep' : TONE[row.tone] ?? TONE.neutral]" :style="{ top: `${row.y}px` }">{{ row.short }}</span>
       <template v-if="row.free">
         <span class="blk-stub absolute h-0 w-6 border-t border-dashed border-silver" :style="{ top: `${row.y}px` }" />
-        <button type="button" :aria-label="row.label ? `Thêm khối sau cổng ${row.label}` : 'Thêm khối tiếp theo'" data-insert-trigger
-          :title="row.label ? `Chưa nối · ${row.label}` : 'Thêm khối tiếp theo'"
+        <button type="button" :aria-label="row.label ? `Thêm bước sau cổng ${row.label}` : 'Thêm bước tiếp theo'" data-insert-trigger
+          :title="row.label ? `Chưa nối · ${row.label}` : 'Thêm bước tiếp theo'"
           :class="{ 'bg-amber-tint! border-amber!': data.rows.length > 1 }"
           class="blk-add nodrag nopan absolute grid size-5 -translate-y-1/2 cursor-pointer place-items-center rounded-md border border-silver bg-canvas text-title leading-none text-steel hover:border-blue hover:text-blue"
           :style="{ top: `${row.y}px` }" @click.stop="addAfter(row, $event)"><UiIcon name="plus" class="size-3.5" /></button>

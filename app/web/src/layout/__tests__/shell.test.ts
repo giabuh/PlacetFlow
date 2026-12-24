@@ -24,14 +24,6 @@ test('a normal page keeps its heading, description and padding', async () => {
   assert.match(html, /max-w-wide/)
 })
 
-test('a noHeader page drops the heading row and description, keeps padding and one sr-only h1', async () => {
-  const html = await renderSfc('layout/AppShell.vue', { ...props, noHeader: true })
-  assert.doesNotMatch(html, /Mô tả trang/)
-  assert.equal(h1s(html), 1)
-  assert.match(html, /<h1[^>]*sr-only[^>]*>Khung vẽ/)
-  assert.match(html, /max-w-wide/)
-})
-
 test('good news takes the place of the search field in the top bar; only failures stay in the corner', async (t) => {
   t.after(() => { toasts.length = 0 })
   toasts.push({ id: 1, tone: 'good', title: 'Đã lưu', message: '' }, { id: 2, tone: 'bad', title: 'Chưa gửi được', message: '' })
@@ -135,4 +127,18 @@ test('AppShell applies expanded margin by default and collapsed margin when stor
   } finally {
     globalThis.localStorage = prev
   }
+})
+
+test('on a full-bleed page the menu stands as the icon rail; opening it there is not kept', async (t) => {
+  const before = { matchMedia: globalThis.matchMedia, localStorage: globalThis.localStorage }
+  t.after(() => { Object.assign(globalThis, before) })
+  const stored: string[] = []
+  Object.assign(globalThis, { matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }), localStorage: { getItem: () => null, setItem: (k: string) => { stored.push(k) }, removeItem() {} } })
+  const page = await mountSfc('layout/AppShell.vue', { spec: null, ...props, bleed: true })
+  const wide = () => !!page.find((p) => String(p.class ?? '').includes('md:ml-60'))
+  assert.equal(wide(), false)
+  ;(page.find((p) => p['aria-controls'] === 'sidebar' && p['aria-keyshortcuts'])!.props.onClick as () => void)()
+  await page.settle()
+  assert.equal(wide(), true)
+  assert.deepEqual(stored, [])
 })

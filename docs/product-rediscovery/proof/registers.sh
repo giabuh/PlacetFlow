@@ -40,6 +40,8 @@ for _ in 1 2; do
   docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <app/sql/043_register_retirement.sql
   docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <app/sql/044_register_automation.sql
   docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <app/sql/045_register_template.sql
+  docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <app/sql/048_register_link.sql
+  docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <app/sql/050_register_care.sql
 done
 docker exec -i "$pg" psql -v ON_ERROR_STOP=1 -U postgres <<'SQL'
 insert into api.plugin(id,version,manifest,installed_by) values('maintenance','1.0.0','{}','admin');

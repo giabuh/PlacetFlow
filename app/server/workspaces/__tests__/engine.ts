@@ -64,7 +64,7 @@ export const V1: Shape = { start: [title, item, field('price', 'Giá', 'long'), 
 export const V2: Shape = { ...V1, start: [title, item, field('urgent', 'Mức gấp'), idCard], rules: { check: { read: ['title', 'item', 'urgent'], write: ['counted'] } },
   workspace: { ...workspace, pages: [workspace.pages[0]] } }
 
-type Task = { step: string; name: string; groups: string[]; users?: string[]; assignee?: string; category?: string }
+type Task = { step: string; name: string; since?: string; groups: string[]; users?: string[]; assignee?: string; category?: string }
 export type FakeCase = { id: string; def: string; at: string; end?: string; endId?: string; vars: Record<string, unknown>; task?: Task; done?: Done[]; deleteReason?: string }
 // Finished tasks as the engine keeps them: the service account completes them, so the person is only in the task's own variable (by), which
 // tasks finished before it existed do not have. reason: ended by a timer or a stop.
@@ -101,7 +101,7 @@ export async function engine(t: TestContext, { first, deps }: { first?: (path: s
   const variables = (vars: Record<string, unknown>) => Object.entries(vars).map(([name, value]) => ({ name, value }))
   const history = (c: FakeCase, vars = true) => ({ id: c.id, processDefinitionId: c.def, processDefinitionKey: c.def.split(':')[0], startTime: c.at, endTime: c.end ?? null, endActivityId: c.endId ?? null, deleteReason: c.deleteReason ?? null, ...(vars && { variables: variables(c.vars) }) })
   const taskOf = (c: FakeCase) => ({ id: 't-' + c.id, name: c.task!.name, taskDefinitionKey: c.task!.step, processInstanceId: c.id, processDefinitionId: c.def, assignee: c.task!.assignee ?? null, category: c.task!.category ?? null,
-    createTime: '2026-12-10T00:00:00Z', variables: variables(c.vars) })
+    createTime: c.task!.since ?? '2026-12-10T00:00:00Z', variables: variables(c.vars) })
   // Sorted by the one column asked for. Rows equal in it have no order of their own: the real engine may answer them differently for
   // the next page, which is what a page after the first does here.
   const page = <T>(rows: T[], b: Record<string, unknown>) => {

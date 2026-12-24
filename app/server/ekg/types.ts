@@ -1736,6 +1736,14 @@ export type BanSaoJsonLdDoc = {
   '@graph': Array<Record<string, unknown>>
 }
 
+// GET /api/ban-sao/hom-nay. ketQua null: a request was sent; else the decision, with the step it was made at.
+export type BanSaoHomNaySuKien = { at: string; ungDung: string; buoc: string | null; ketQua: string | null }
+export type BanSaoHomNayResponse = {
+  ungDung: Array<{ key: string; name: string; dangChay: number; xong: number }>
+  dem: { gui: number; duyet: number; tuChoi: number; boSung: number }
+  suKien: BanSaoHomNaySuKien[]
+}
+
 export type BanSaoKhungResponse = {
   ngay: string | null
   nodes: unknown[]
@@ -1889,7 +1897,11 @@ export type BanTinResponse = {
   dangViet?: true // as in TaskImpactResponse; the sentence is at GET /api/ban-tin/tom-tat
   syncedAt: string | null
   syncError: boolean
+  daXuLy: BanTinDaXuLy[]
 }
+
+// An item a leader marked as checked today. cuaToi: the reader did it, so they may take it back.
+export type BanTinDaXuLy = { key: string; ketLuan: string; nguoi: string; luc: string; lyDo: string; cuaToi: boolean }
 
 export type BanTinTomTatResponse = { summary: NarrateResult | null }
 
@@ -1902,6 +1914,9 @@ export type BanTinNhacRecipient = {
   ten: string
   soHoSo: number
 }
+
+// Who a reminder would reach now, and who already had today's.
+export type BanTinNhacXemResponse = Pick<BanTinNhacResponse, 'nguoiNhan' | 'daNhac'>
 
 export type BanTinNhacResponse = {
   daGui: number
@@ -2045,6 +2060,8 @@ export type HopDenListResponse = {
   next: number | null
 }
 
+export type HopDenNguoiResponse = { nguoi: Array<{ username: string; name: string }> }
+
 export type HopDenTheoGoiYResponse = {
   coGoiY: number
   theo: number
@@ -2063,6 +2080,7 @@ export type HopDenDetailResponse = {
   title: string | null
   decision: string
   by: { username: string; name: string }
+  href: string | null // the case, where this viewer may open it
   step: unknown
   xacThuc: unknown
   thietBi: unknown

@@ -426,6 +426,7 @@ export type TheBanTin = {
   so: number | string | null
   nhanSo: string
   ketLuan: string
+  nhom?: string // the supplier it is about: items about one supplier are one row
   nut: TheBanTinNut[]
   canCu: ImpactPathNode[]
   chiTiet: string

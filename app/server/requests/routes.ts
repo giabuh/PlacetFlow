@@ -173,12 +173,13 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
     { name: 'initiator', type: 'string' as const, value: req.user.username }]
   const nextSteps = draft.missing.map((p) => `Hãy bổ sung ${p.name!.toLowerCase()}.`)
   const dead = draft.missing.length ? null : await selfApproval.deadEnd(svc, def.id, req.user.username, formVars, config)
+  const blocked = dead ? { blocked: nobodyElse(dead) } : {}
   if (dead) nextSteps.push(nobodyElse(dead))
   const screening = screeningConfig(config)
   // The DMN may read any required field: run it only on a complete draft (a missing variable breaks the table).
   if ((!config.screeningRule && !screening) || draft.missing.length) {
     const review = config.screeningRule || screening ? 'Điền đủ các mục bắt buộc để kiểm tra điều kiện.' : `Chưa có bước kiểm tra trước cho ${await w('quyTrinh')} này.`
-    return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, by: 'luat', nextSteps }
+    return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, by: 'luat', nextSteps, ...blocked }
   }
   const vars = { ...config, ...Object.fromEntries(formVars.map((v) => [v.name, v.value])) }
   const sources = await loadSources(gw, svc)
@@ -208,7 +209,7 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
   if (!rule.ok) nextSteps.push(`Điều kiện trong ${await w('hoSo')} hiện chưa đạt. Hãy liên hệ ${await w('donVi')} xử lý để kiểm tra hoặc làm rõ.`)
   if (ai?.flag) nextSteps.push(`Hãy kiểm tra lại nội dung theo cảnh báo; ${await w('nguoiDuyet')} sẽ quyết định.`)
   if (ai === null && rule.ok) nextSteps.push(`Bạn có thể gửi ${await w('deNghi')} ngay.`)
-  return { missing: draft.missing, rule: ran ? rule : null, ai, ...verdict, nextSteps }
+  return { missing: draft.missing, rule: ran ? rule : null, ai, ...verdict, nextSteps, ...blocked }
 })
 
 const nobodyElse = ({ step, level }: { step: string; level: string }): string =>
@@ -382,7 +383,7 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   // An outage leaves the action out; the page itself still reads.
   const canWithdraw = !done && !trail.length && await untouched(svc, (req.params as { pid: string }).pid, hist.processDefinitionId)
     .catch((err) => { req.log.warn({ err, pid: (req.params as { pid: string }).pid }, 'finished steps unreadable for the timeline'); return false })
-  return { processInstanceId: (req.params as { pid: string }).pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task, waitingSince, overdue,
+  return { processInstanceId: (req.params as { pid: string }).pid, process: instanceProcess(hist), processKey: keyOf(hist.processDefinitionId) || null, title: v.title ?? null, status, done, running: !done && !task, waitingSince, overdue,
     taskId: task && task.assignee === req.user.username ? task.id : null, documentId, paper: paper && { revoked: paper.revoked, note: paperNote(paper, terms) }, steps, progress: progressOf(steps, graph), events, seals, sent, canWithdraw,
     guidance: requestGuidance(hist, v, task, caseWords, { hasIssue: [...graph.nodes.values()].some((n) => n.issue), paper }), resend }
 })

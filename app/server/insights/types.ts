@@ -197,6 +197,7 @@ export type OverviewTableRow = {
   key: string
   name: string
   running: number
+  overdue: number // of the running, the reviews that wait longer than 3 days
   completed: number // reached an approved end, whether or not anyone had to approve
   approved: number // of those, the ones a review step decided on
   rejected: number

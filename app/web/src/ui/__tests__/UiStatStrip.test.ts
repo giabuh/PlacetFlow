@@ -23,8 +23,8 @@ test('UiStatStrip renders two columns, four or five when wide, with anchor ids, 
   assert.match(html, /title="Kỳ trước: 8"[^>]*>−2</)
   assert.doesNotMatch(html, /title="Kỳ trước: 5"/)
   // Full label + value stays in aria-label even when shortLabel / mobileLabel are shown visually.
-  assert.match(html, /aria-label="Nguồn của Hồ sơ chờ quá 3 ngày: 0"/)
-  assert.match(html, /aria-label="Nguồn của Văn bản đã cấp trong kỳ: 6, kỳ trước 8"/)
+  assert.match(html, /aria-label="Hồ sơ chờ quá 3 ngày: 0, mở danh sách"/)
+  assert.match(html, /aria-label="Văn bản đã cấp trong kỳ: 6, kỳ trước 8, mở danh sách"/)
   assert.match(html, /grid-cols-2/)
   assert.match(html, /lg:grid-cols-5/, 'five figures are one row, none alone on a line')
   assert.match(await renderSfc('ui/UiStatStrip.vue', { items: ITEMS }), /lg:grid-cols-4/)

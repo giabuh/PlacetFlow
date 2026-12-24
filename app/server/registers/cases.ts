@@ -15,7 +15,8 @@ import { EVERYTHING } from '../workspaces/shown.ts'
 import { endWord } from '../workflow/progress.ts'
 import { t } from '../org/terms.ts'
 import type { Terms } from '../org/types.ts'
-import { cell, controlled, type Book } from './model.ts'
+import { caseAddress } from '../workspaces/access.ts'
+import { cell, controlled, teamsOf, usesTeams, type Book } from './model.ts'
 
 type Submission = {
   username: string
@@ -78,11 +79,12 @@ export async function startLinked({ gw, words, log }: Pick<Ctx, 'gw' | 'words' |
   if (s.personal.includes(link.code)) throw refuse('invalid')
   const code = String(s.values[link.code] ?? '').trim().normalize('NFC')
   if (!code || code.length > 80 || /[\x00-\x1F]/.test(code)) throw new HttpError(400, 'Mã cần từ 1 đến 80 ký tự trên một dòng')
+  const teams = usesTeams(book) ? teamsOf(await gw<{ ma: string; ten: string | null }[]>(svc, '/data/vai_tro?select=ma,ten')) : []
   const columns = Object.fromEntries(Object.entries(link.columns).map(([i, id]) => {
     const field = book.fields[Number(i)]
     if (!field || controlled(field)) throw refuse('invalid')
     // Whether a blank is allowed depends on the row: one that exists keeps its value (SQL answers 'required' for a new one).
-    return [i, cell({ ...field, required: false }, s.values[id] ?? '')]
+    return [i, cell({ ...field, required: false }, s.values[id] ?? '', teams)]
   }))
   const reserve = () => rpc<Reservation>('register_reserve', { p_book: book.id, p_actor: s.username, p_user: s.userId, p_request: s.requestId,
     p_process: s.processKey, p_definition: s.definition, p_digest: digestOf(s), p_code: code, p_columns: columns })
@@ -137,7 +139,8 @@ export async function startLinked({ gw, words, log }: Pick<Ctx, 'gw' | 'words' |
     ({ field: link.columns[column], name: book.fields[column].name })) } }
 }
 
-export type LinkedCase = { process: string | null; title: string | null; status: string | null; startedAt: string; endedAt: string | null }
+// href: where this person opens it, null when they may only know that it exists.
+export type LinkedCase = { href: string | null; process: string | null; title: string | null; status: string | null; startedAt: string; endedAt: string | null }
 type Link = { id: string; run: string | null; process_key: string; created_at: string }
 const SHOWN = 20
 
@@ -166,19 +169,22 @@ export async function linkedCases({ gw, watchable, allowedTask, shown: rules }: 
   const cases = await Promise.all(started.map(async (l): Promise<LinkedCase> => {
     const h = instances.get(l.run!)
     const at = h?.startTime ?? l.created_at
-    const hidden = { process: null, title: null, status: null, startedAt: at, endedAt: null }
+    const hidden = { href: null, process: null, title: null, status: null, startedAt: at, endedAt: null }
     if (!h) return hidden
     const v = varsOf(h.variables)
     const [task] = h.endTime ? [] : (await gw<{ data: FlowableTask[] }>(svc, '/workflow/runtime/tasks?processInstanceId=' + encodeURIComponent(h.id))).data
     const seat = watched.find((w) => w.key === l.process_key)
     let seen = EVERYTHING
+    // The sender has a page of their own; the page of the application opens for who runs it or took part.
+    let href: string | null = v.initiator === user.username ? '#/de-nghi/' + encodeURIComponent(h.id) : caseAddress(l.process_key, h.id)
     if (v.initiator !== user.username && !(seat && manages(user.roles, seat.managers))) {
       const held = task && await allowedTask(svc, user, task.id).catch((err) => { if ([403, 404].includes(upstreamStatusOf(err))) return null; throw err })
       if (!held && !seat && !hasApprover(v.approvers, user.username)) return hidden
+      if (!held && !hasApprover(v.approvers, user.username)) href = null
       seen = await rules.forPerson(h.processDefinitionId, { username: user.username, vars: v, roles: user.roles, current: held ? [held.taskDefinitionKey] : [] })
     }
     const title = seen.title(v.title, h.id)
-    return { process: instanceProcess(h), title: title == null ? null : String(title), startedAt: at, endedAt: h.endTime ?? null,
+    return { href, process: instanceProcess(h), title: title == null ? null : String(title), startedAt: at, endedAt: h.endTime ?? null,
       status: h.endTime ? endWord(h.endActivityId, v, h.deleteReason) : task?.name ?? 'Đang xử lý' }
   }))
   return { cases, more: links.length > SHOWN }

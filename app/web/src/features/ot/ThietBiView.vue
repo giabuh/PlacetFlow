@@ -5,7 +5,10 @@
 import { computed, type PropType } from 'vue'
 import { ago, shortDateTime } from '../../core/format.ts'
 import UiPanel from '../../ui/UiPanel.vue'
+import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
+import UiButton from '../../ui/UiButton.vue'
+import UiEmpty from '../../ui/UiEmpty.vue'
 import { t, T } from '../../core/terms.ts'
 import { incidentOf, spark, stateOf, threshold, withUnit, type OtMetric, type OtResponse } from './thiet-bi.ts'
 
@@ -13,9 +16,10 @@ const props = defineProps({
   data: { type: Object as PropType<OtResponse | null>, default: null },
   open: { type: String as PropType<string | null>, default: null },
   live: { type: String, default: 'connecting' },
+  failed: { type: String, default: '' },
   now: { type: Number, default: () => Date.now() },
 })
-const emit = defineEmits<{ select: [key: string] }>()
+const emit = defineEmits<{ select: [key: string]; reload: [] }>()
 
 const LIVE: Record<string, { tone: string; label: string }> = {
   live: { tone: 'good', label: 'Đang nhận trực tiếp' },
@@ -41,13 +45,15 @@ const stats = (m: OtMetric) => {
   <div class="grid gap-4">
     <p role="status" class="flex flex-wrap items-center gap-2 text-small text-steel">
       <UiBadge :tone="liveBadge.tone">{{ liveBadge.label }}</UiBadge>
-      <span>Số liệu cảm biến gửi qua cổng API, cập nhật ngay khi có lần đo mới.</span>
+      <span>Số đo tự cập nhật ngay khi thiết bị gửi lần mới.</span>
     </p>
 
-    <UiPanel v-if="empty" title="Chưa có số liệu cảm biến">
-      <p class="text-body text-charcoal">Chưa thiết bị nào gửi số liệu, nên bản sao số của thiết bị còn trống.</p>
-      <p class="mt-2 text-small text-steel">Khi bộ mô phỏng cảm biến (Node-RED) hoặc thiết bị thật bắt đầu gửi, các thiết bị và chỉ số hiện ở đây mà không cần tải lại trang.</p>
-    </UiPanel>
+    <UiAlert v-if="failed" tone="error">
+      <p>Chưa đọc được số đo mới: {{ failed }}</p>
+      <template #action><UiButton size="sm" @click="emit('reload')">Thử lại</UiButton></template>
+    </UiAlert>
+
+    <UiPanel v-if="empty"><UiEmpty icon="activity" title="Chưa có thiết bị nào gửi số đo" text="Khi một thiết bị bắt đầu gửi, số đo hiện ở đây, không cần tải lại trang." /></UiPanel>
 
     <div v-else class="grid gap-4 lg:grid-cols-2">
       <UiPanel v-for="d in devices" :key="d.id" :title="d.ten" :description="[d.viTri, d.donVi].filter(Boolean).join(' · ')">

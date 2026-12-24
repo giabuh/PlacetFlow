@@ -304,8 +304,8 @@ test('a group code used as an ordinary value does not leave', () => {
   const why = (edit: (g: CanvasGraph) => void) => { const x = purchase(); edit(x); const r = pack(x, { id: 'mua-hang', version: '1.0.0', registers, plugins, groups: ['ke-toan', 'nhom-1'] }); return 'problems' in r ? r.problems.join('\n') : '' }
   assert.equal(why(() => {}), '')
   assert.equal(why((x) => { (x.nodes[0].props as { fields: CanvasField[] }).fields.at(-1)!.values![0].id = 'ke-toan' }), '')
-  assert.match(why((x) => { branch({ graph: x }).props.rows = when({ var: 'title', op: '==', value: 'ke-toan' }) }), /Rẽ nhánh “Cần giám đốc\?”.*ke-toan/)
-  assert.match(why((x) => { branch({ graph: x }).props.rows = when({ var: 'title', op: '==', value: 'canary-kho' }) }), /Rẽ nhánh/)
+  assert.match(why((x) => { branch({ graph: x }).props.rows = when({ var: 'title', op: '==', value: 'ke-toan' }) }), /Bước “Cần giám đốc\?”.*ke-toan/)
+  assert.match(why((x) => { branch({ graph: x }).props.rows = when({ var: 'title', op: '==', value: 'canary-kho' }) }), /Bước “/)
   assert.match(why((x) => { (x.nodes.find((n) => n.id === 'write1')!.props as { fields: { value: string }[] }).fields[0].value = 'ke-toan' }), /cột “trang_thai”.*ke-toan/)
 })
 

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // The assistant's live reading on the web (POST /api/tro-ly/suy-luan): the stream read event by event, the steps kept in
-// order, and what each step is called and found. Pure but for the read; the box (HoiDap.vue) shows them.
+// order, and the words for what is being done. Pure but for the read.
 import { parseSse } from '../ban-sao/stream.ts'
 
-export type SuyLuanNut = { key?: string; kind?: string; nhan?: string }
-export type SuyLuanStep = { ma: string; loai?: string; trangThai?: string; nhan?: string; chiTiet?: string; nut?: SuyLuanNut[] }
-export type SuyLuanLoaiTone = 'violet' | 'green' | 'blue' | 'amber' | 'gold'
+export type SuyLuanStep = { ma: string; loai?: string; trangThai?: string; nhan?: string; chiTiet?: string }
 
 export const NO_ANSWER = 'Trợ lý chưa trả lời được, hãy thử lại'
 
@@ -26,7 +24,11 @@ export async function docSuyLuan<T = Record<string, unknown>>({ open, onBuoc, si
     for (const { event, data } of parsed.events) {
       if (event === 'buoc') onBuoc(data as SuyLuanStep)
       else if (event === 'ket-qua') { reader.cancel().catch(() => {}); return data as T }
-      else if (event === 'loi') { reader.cancel().catch(() => {}); throw new Error((data as { message?: string } | null)?.message || NO_ANSWER) }
+      else if (event === 'loi') {
+        reader.cancel().catch(() => {})
+        const message = (data as { message?: string } | null)?.message || NO_ANSWER
+        throw Object.assign(new Error(message), { body: { message } }) // as an answer of the server, whose words are shown
+      }
     }
   }
   throw new Error(NO_ANSWER)
@@ -39,34 +41,13 @@ export function apBuoc(list: SuyLuanStep[], e: SuyLuanStep | null | undefined): 
   return i < 0 ? [...list, e] : list.map((s, k) => (k === i ? { ...s, ...e } : s))
 }
 
-// What each kind of step is called on its card, and its colour (BuocSuyLuan.vue maps the colour to theme tokens).
-export const LOAI: Record<string, { nhan: string; mau: SuyLuanLoaiTone }> = {
-  trang: { nhan: 'Trang đang mở', mau: 'green' },
-  hieu: { nhan: 'AI đọc câu hỏi', mau: 'violet' },
-  viec_cho: { nhan: 'Việc đang chờ', mau: 'blue' },
-  ngan_sach: { nhan: 'Ngân sách', mau: 'green' },
-  tim_ho_so: { nhan: 'Hồ sơ đã có', mau: 'blue' },
-  xem: { nhan: 'Hồ sơ đã có', mau: 'blue' },
-  tong_hop: { nhan: 'Cộng số liệu', mau: 'blue' },
-  ly_do: { nhan: 'Lý do bị trả', mau: 'amber' },
-  viet: { nhan: 'AI viết và đối chiếu', mau: 'violet' },
-  'de-nghi': { nhan: 'Soạn đề nghị', mau: 'gold' },
-  'lam-giup': { nhan: 'Chuẩn bị việc', mau: 'gold' },
-  'ket-qua': { nhan: 'Câu trả lời', mau: 'gold' },
-  khac: { nhan: 'Tra cứu', mau: 'blue' },
+// What the assistant is doing, by the kind of step.
+const DANG: Record<string, string> = {
+  trang: 'Đang đọc trang này', hieu: 'Đang đọc câu hỏi', viec_cho: 'Đang xem việc đang chờ', ngan_sach: 'Đang xem ngân sách', tim_ho_so: 'Đang tìm hồ sơ',
+  xem: 'Đang tìm hồ sơ', tong_hop: 'Đang cộng số liệu', ly_do: 'Đang xem lý do bị trả lại', viet: 'Đang viết câu trả lời', 'de-nghi': 'Đang soạn đề nghị', 'lam-giup': 'Đang chuẩn bị',
 }
-
-// The data a step found, as chips: at most 3 shown, the rest counted.
-export function nutCua(b: { nut?: SuyLuanNut[] } | null | undefined, max = 3): { hien: { key: string; kind?: string; nhan: string }[]; them: number } {
-  const all = (b?.nut ?? []).filter((n) => n?.key && n.nhan) as { key: string; kind?: string; nhan: string }[]
-  return { hien: all.slice(0, max), them: Math.max(0, all.length - max) }
-}
-
-// The track of circles: the steps so far and the answer as the last circle. The line runs to the first circle not done yet
-// (all of it once the answer is in); `fill` is its length in percent of the track.
-export function tienDo(list: SuyLuanStep[], xong: boolean): { steps: SuyLuanStep[]; reached: number; fill: number } {
-  const steps = [...list, { ma: 'ket-qua', loai: 'ket-qua', trangThai: xong ? 'xong' : 'cho', nhan: xong ? 'Đã có câu trả lời' : 'Chờ các bước trên' }]
-  const first = steps.findIndex((s) => s.trangThai !== 'xong' && s.trangThai !== 'loi')
-  const reached = first < 0 ? steps.length - 1 : first
-  return { steps, reached, fill: steps.length > 1 ? Math.round((reached / (steps.length - 1)) * 100) : 100 }
+// The one line that stands for all steps while they run.
+export function dangLam(list: SuyLuanStep[]): string {
+  const step = list.findLast((s) => s.trangThai === 'dang') ?? list.at(-1)
+  return `${DANG[step?.loai ?? 'hieu'] ?? 'Đang tra cứu'}…`
 }

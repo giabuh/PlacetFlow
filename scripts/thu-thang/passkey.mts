@@ -9,6 +9,7 @@ import { join } from 'node:path'
 type PwLocator = {
   count: () => Promise<number>
   first: () => PwLocator
+  filter: (opts: { hasText?: string | RegExp }) => PwLocator
   click: (opts?: { timeout?: number }) => Promise<void>
   waitFor: (opts?: { timeout?: number }) => Promise<void>
 }

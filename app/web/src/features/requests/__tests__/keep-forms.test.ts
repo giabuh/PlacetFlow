@@ -6,6 +6,7 @@ import { parseRoute } from '../../../core/router.ts'
 import { answersOf, dropAnswers, keepAnswers, lostAnswers, loseAnswers } from '../step-answers.ts'
 import { answerOffer, draftOf, newDraft, openDraft, startFrom } from '../start.ts'
 import { forgetForms, keepForms } from '../keep-forms.ts'
+import { kept } from '../../registers/kept.ts'
 import { openTalks, writeTalk } from '../../tro-ly/hoi-thoai.ts'
 import type { FormFieldView } from '../Fields.vue'
 
@@ -91,6 +92,20 @@ test('the forms of this tab come back after a reload, without files, for the sam
   keepForms(store, 'minh')()
   assert.equal(draftOf('p'), undefined)
   assert.equal(store.held.size, 0)
+})
+
+test('what was typed into a register comes back too, and goes at sign-out', async () => {
+  const store = tab()
+  const stop = keepForms(store, 'lan')
+  kept.set('dong:s1', { cells: ['K1', ''] })
+  await nextTick()
+  const saved = store.held.values().next().value!
+  stop()
+  forgetForms()
+  assert.equal(kept.size, 0)
+  store.held.set('placetflow-forms', saved)
+  keepForms(store, 'lan')()
+  assert.deepEqual(kept.get('dong:s1')?.cells, ['K1', ''])
 })
 
 test('signing out leaves nothing behind, and a full or blocked storage never stops the typing', async () => {

@@ -182,7 +182,7 @@ async function step(
     const row = props.rows.find((r) => (guarded ? withGuards({ lookups: graph.lookups }, r.when) as CanvasCondition[] : r.when).every((c) => holds(c, vars)))
     if (row) return { port: row.id, why: row.when.map((c) => sides(c, vars, labelOf, valueOf)).join(' và ') }
     if (props.otherwise) return { port: 'otherwise', why: 'Không điều kiện nào đúng' }
-    return { stop: 'Không có nhánh nào khớp với dữ liệu thử' }
+    return { stop: 'Không có trường hợp nào khớp với dữ liệu thử' }
   }
   if (kind === 'approval' || kind === 'approvalTask') {
     // A list is one decision per visit, the last repeating.
@@ -212,7 +212,7 @@ async function step(
     // Never calls the plugin: the manifest's own tryResult stands in, and the designer may pick another port.
     const op = resolveOperation(run.plugins?.get(`plugin.${props.plugin}.v${props.major}`), props)
     const result = op?.tryResult
-    if (!result) return { stop: 'Plugin này chưa được cài hoặc đã bị tắt nên chưa chạy thử được' }
+    if (!result) return { stop: 'Tiện ích này chưa được cài hoặc đã bị tắt nên chưa chạy thử được' }
     const types = new Map(op.writes.map((w) => [w.id, w.type]))
     for (const [w, value] of Object.entries(result.writes)) set(typed(`pl_${node.id}_${w}`, value, types.get(w) === 'long' ? 'number' : 'text'))
     const port = run.pluginPorts?.[node.id] ?? result.port

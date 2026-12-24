@@ -81,7 +81,7 @@ export function availableVars(graph: CanvasGraph, catalog: CanvasCatalog, dataMa
       const o = t.outputs.find((x) => x.name === v.id)!
       const named = isChoiceOutput(o) ? branchChoices(o, catalog.roles) : null
       if (named && o.values!.length && !named.length && !withDataOnly) continue // only values read from data: no known set to compare with
-      add(v.id, v.label, v.kind, `Từ Quy tắc tính: ${t.name}`, graph.nodes.find((n) => n.kind === 'rule' && n.props.table === t.key)?.id, named ?? resultChoices(t, v.id))
+      add(v.id, v.label, v.kind, `Từ Quy tắc: ${t.name}`, graph.nodes.find((n) => n.kind === 'rule' && n.props.table === t.key)?.id, named ?? resultChoices(t, v.id))
       continue
     }
     // Staff fields follow below; approval results are not offered here.

@@ -9,6 +9,12 @@ test('parseRoute reads the name, path params and query', () => {
   assert.deepEqual(parseRoute('#/de-nghi/pi-1'), { name: 'track', params: { id: 'pi-1' }, query: {} })
 })
 
+test('making a register and importing into one are not taken for a register or a row', () => {
+  assert.equal(parseRoute('#/so-du-lieu/tao').name, 'registerNew')
+  assert.equal(parseRoute('#/so-du-lieu/s1/nhap').name, 'registerImport')
+  assert.deepEqual(parseRoute('#/so-du-lieu/s1/dong/r1'), { name: 'registerRow', params: { id: 's1', row: 'r1' }, query: {} })
+})
+
 test('parseRoute falls back to home', () => {
   assert.deepEqual(parseRoute(''), { name: 'home', params: {}, query: {} })
   assert.deepEqual(parseRoute('#/'), { name: 'home', params: {}, query: {} })

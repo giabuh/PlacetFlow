@@ -1847,7 +1847,7 @@ test('GET /api/config: any signed-in user, defaults filled in, and it survives a
   const { state, app, call } = await fixture(t)
   assert.equal((await app.inject({ method: 'GET', url: '/api/config' })).statusCode, 401)
   const first = (await call('/api/config', undefined, 'GET')).json()
-  assert.deepEqual(first, { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: NATIONAL_HEADER, ai: true })
+  assert.deepEqual(first, { orgName: ORG_NAME, phone: '', terms: DEFAULT_TERMS, printNationalHeader: NATIONAL_HEADER, ai: true })
   clearConfigCache()
   state.failConfig = true
   assert.deepEqual((await call('/api/config', undefined, 'GET')).json(), first)
@@ -1891,7 +1891,7 @@ test('GET /api/config survives a token failure: the last value, else the default
   state.tokenDown = true
   const cold = await call('/api/config', undefined, 'GET')
   assert.equal(cold.statusCode, 200, cold.body)
-  assert.deepEqual(cold.json(), { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: NATIONAL_HEADER, ai: true })
+  assert.deepEqual(cold.json(), { orgName: ORG_NAME, phone: '', terms: DEFAULT_TERMS, printNationalHeader: NATIONAL_HEADER, ai: true })
   assert.equal(state.paths.at(-1)!.token, null, 'the read is tried without a token, so it fails and warns')
   state.tokenDown = false
   state.user = { username: 'lead', roles: ['ban-giam-doc'] }
@@ -2187,9 +2187,12 @@ test('a request that only its sender could approve is refused before anything st
   assert.deepEqual([res.statusCode, res.json().code], [409, 'self-approval'])
   assert.match(res.json().message, /^Chưa gửi được: bước “Phòng CTSV duyệt” chỉ có bạn duyệt được.*thêm một người vào/)
   assert.deepEqual(state.writes.filter((w) => w.path.startsWith('/workflow/runtime') || w.path.startsWith('/data/requests')), [])
-  assert.match((await call('/api/agent/preflight', body)).json().nextSteps[0], /^Chưa gửi được/)
+  const check = (await call('/api/agent/preflight', { ...body, rulesOnly: true })).json()
+  assert.match(check.nextSteps[0], /^Chưa gửi được/)
+  assert.equal(check.blocked, res.json().message)
   state.holders = undefined
   const other = await fixture(t, { holders: { ctsv: ['sv1', 'officer'], 'ban-giam-doc': ['sv1'] } })
+  assert.equal('blocked' in (await other.call('/api/agent/preflight', body)).json(), false)
   assert.equal((await other.call('/api/requests', body)).statusCode, 200)
 })
 

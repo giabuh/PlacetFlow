@@ -114,6 +114,7 @@ export type CanvasBoardExpose = {
   drag: (payload: BoardDragPayload) => void
   focusNode: (id: string) => Promise<void> | void
   viewCentre: () => CanvasPoint
+  showPoint: (at: CanvasPoint) => void
   revealNode: (id: string) => Promise<void> | void
   focus: () => void
   fit: () => void

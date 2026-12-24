@@ -15,7 +15,7 @@ import { arrange, typedValues } from './shape.ts'
 
 type Process = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: string; fields: FormFieldView[] }
 const props = defineProps<{ app: WorkspaceView; block: ResolvedBlock; processes: Process[]; loaded: boolean; failed?: string; busy: string; callApi: CallApi }>()
-const emit = defineEmits<{ created: [kept: RecordResult['differences']]; cancel: []; typed: [values: Record<string, RecordValue>] }>()
+const emit = defineEmits<{ created: [kept: RecordResult['differences'], id?: string]; cancel: []; typed: [values: Record<string, RecordValue>] }>()
 const shaped = computed(() => props.processes.map((p) => p.key === props.app.key ? { ...p, fields: arrange(p.fields, props.block.fields ?? [], p.id === props.app.definition) } : p))
 const typed = (raw: Record<string, string>) => emit('typed', typedValues(shaped.value.find((p) => p.key === props.app.key)?.fields ?? [], raw))
 let kept: RecordResult['differences'] = []
@@ -24,12 +24,12 @@ const send = async <T,>(path: string, opts?: ApiOptions): Promise<T> => {
   if (path === '/requests') kept = (answer as { record?: RecordResult } | null)?.record?.differences ?? []
   return answer
 }
-// The form goes to the sender's own list once the case is sent, to the catalog when the person leaves it, and to the
-// record it was started from when there is one.
+// The form goes to the page of the request once it is sent (to the sender's own list when the answer does not name it), to the catalog when
+// the person leaves it, and to the record it was started from when there is one.
 const outside = inject(NAVIGATE)!
-provide(NAVIGATE, (name, params, query) => { if (name === 'mine') emit('created', kept); else if (name === 'catalog') emit('cancel'); else outside(name, params, query) })
+provide(NAVIGATE, (name, params, query) => { if (name === 'track') emit('created', kept, String(params!.id)); else if (name === 'mine') emit('created', kept); else if (name === 'catalog') emit('cancel'); else outside(name, params, query) })
 </script>
 
 <template>
-  <NewRequest :process-key="app.key" :processes="shaped" :loaded="loaded" :failed="failed" :busy="busy" :record="app.record" :send="app.create" :subject="app.subject" :call-api="send" @values="typed" />
+  <NewRequest :process-key="app.key" :processes="shaped" :loaded="loaded" :failed="failed" :busy="busy" :record="app.record" :subject="app.subject" :call-api="send" @values="typed" />
 </template>

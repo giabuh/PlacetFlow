@@ -120,22 +120,13 @@ try {
   page = await signIn(people.admin, 1440)
   await seen(/^Chào /)
   await link('Sổ dữ liệu').click()
-  await button('Tạo sổ').first().click()
+  await link(/^Tạo sổ/).first().click()
+  await field('Bảng của bạn').fill('Mã\tTên máy\tVị trí\nMAY-01\tMáy tiện số 1\tXưởng A\nMAY-02\tMáy phay\tXưởng B')
+  await button('Tiếp tục').click()
   await field(/^Tên sổ/).fill('Máy móc ' + run)
-  await field(/^Tên cột 1/).fill('Tên máy')
-  await dialog().getByRole('checkbox', { name: 'Bắt buộc' }).check()
-  await button('Thêm cột').click()
-  await field(/^Tên cột 2/).fill('Vị trí')
+  await page.getByRole('checkbox', { name: 'Phải điền' }).first().check()
   await capture(page, 'tao-so')
-  await button('Tạo sổ riêng').click()
-  await dialog().waitFor({ state: 'detached' })
-  await capture(page, 'so-trong')
-  await button('Nhập dữ liệu').first().click()
-  await field('Dán hoặc sửa dữ liệu tại đây').fill('Mã\tTên máy\tVị trí\nMAY-01\tMáy tiện số 1\tXưởng A\nMAY-02\tMáy phay\tXưởng B')
-  await button('Xem trước').click()
-  await capture(page, 'nhap-so')
-  await button('Nhập 2 dòng').click()
-  await dialog().waitFor({ state: 'detached' })
+  await button('Tạo sổ với 2 dòng').click()
   await seen('Máy tiện số 1')
   await capture(page, 'so-co-du-lieu')
 
@@ -197,7 +188,7 @@ try {
   // A page changed by dragging: a line of advice above everything else.
   await page.getByRole('tab', { name: 'Thêm khối' }).or(button('Thêm khối')).first().click()
   await capture(page, 'them-khoi')
-  await drag(button(/Đoạn chữ/).first(), page.locator('[data-block="stats"]'), 14)
+  await drag(button(/Đoạn chữ/).first(), page.locator('[data-block="records"]'), 14)
   await capture(page, 'keo-khoi')
   await page.mouse.up()
   await page.locator('[data-block="text"]').waitFor()
@@ -253,7 +244,8 @@ try {
   await button('Xong').click()
   await dialog().waitFor({ state: 'detached' })
   // Counted by what was put into use: the refused attempt has no number.
-  await button('Phiên bản').click()
+  await button('Thao tác khác').click()
+  await page.getByRole('menuitem', { name: 'Phiên bản' }).click()
   await button('Dùng lại bản 1').click()
   await seen(/Không có việc nào của bản 1/)
   await capture(page, 'dung-lai')
@@ -296,9 +288,9 @@ try {
     await page.getByRole('combobox', { name: /Mức độ/ }).click()
     await page.getByRole('option', { name: 'Cần xử lý ngay' }).click()
     await capture(page, 'nguoi-gui-bieu-mau')
-    await page.locator('form').getByRole('button', { name: 'Báo hỏng' }).click()
-    await seen(/Đã gửi phiếu bảo trì/)
-    await page.locator('[data-block="records"]').getByText(name).waitFor()
+    await button('Gửi').click()
+    await seen(/^Đã gửi\./)
+    await page.getByRole('heading', { level: 1, name }).waitFor()
     await capture(page, 'nguoi-gui-da-gui')
     const senderPage = page
 
@@ -307,7 +299,7 @@ try {
     await capture(page, 'nguoi-sua-cong')
     await link(/^Xử lý 1 việc/).click()
     const finish = async (step: string, picture: string, fill: () => Promise<void>, press = 'Hoàn thành', lost?: 'arrived' | 'never') => {
-      const waiting = page.locator('[data-block="tasks"] li').filter({ hasText: name }).filter({ hasText: step })
+      const waiting = page.locator('[data-block="records"] li').filter({ hasText: name }).filter({ hasText: step })
       await waiting.getByRole('button').click()
       await fill()
       await capture(page, 'nguoi-sua-' + picture)
@@ -335,7 +327,7 @@ try {
           // What was typed arrived, so nothing is offered to be copied.
           assert.equal(await page.getByText(/^Nội dung bạn đã điền ở bước/).count(), 0)
           await capture(page, 'nguoi-sua-da-nhan-' + picture)
-          await button('Về danh sách').click()
+          await page.locator('main header a').first().click()
         } else {
           await saidInView('nên lần gửi trước chưa được nhận')
           await capture(page, 'nguoi-sua-gui-lai-' + picture)
@@ -352,12 +344,10 @@ try {
     await finish('Kiểm tra', 'kiem-tra', async () => { await field(/^Nguyên nhân/).fill('Hỏng vòng bi'); await field(/^Chi phí dự kiến/).fill(String(cost)) })
     if (cost > 5000000) await finish('Duyệt chi phí', 'duyet', async () => {
       await seen('6.000.000')
-      await page.getByRole('combobox', { name: /Quyết định/ }).click()
-      await page.getByRole('option', { name: 'Duyệt', exact: true }).click()
-    }, 'Xác nhận')
+    }, 'Duyệt')
     await finish('Sửa chữa', 'sua-chua', async () => { await seen('Hỏng vòng bi'); await field(/^Việc đã làm/).fill('Thay vòng bi'); await field(/^Chi phí thực tế/).fill('1100000') }, 'Hoàn thành', 'arrived')
     await finish('Nghiệm thu', 'nghiem-thu', async () => { await field(/^Kết quả chạy thử/).fill('Chạy êm') }, 'Hoàn thành', 'never')
-    await seen('Bạn không có việc nào đang chờ.')
+    await page.getByRole('button', { name: /^Tất cả/, pressed: true }).waitFor() // nothing waits, so it opens on every case
     await capture(page, 'nguoi-sua-het-viec')
 
     // The colleague looks at it again, the sender sees how it ended. The file of a finished case still opens for both.
@@ -369,7 +359,7 @@ try {
       assert.equal(await page.getByText('Chưa mở được tệp').count(), 0)
     }
     await page.locator('[data-block="records"]').getByText(name).click()
-    await seen('Quá trình xử lý')
+    await page.getByText(/^Lịch sử xử lý/).click()
     await seen('Chạy êm')
     // The history begins with the application's own word for sending.
     await page.locator('main').getByText('Báo hỏng', { exact: true }).last().waitFor()
@@ -381,10 +371,10 @@ try {
     page = senderPage
     await page.reload()
     await page.locator('[data-block="records"]').getByText(name).click()
-    await seen('Quá trình xử lý')
+    await page.getByText(/^Lịch sử xử lý/).click()
     await seen('Nghiệm thu: đã hoàn thành')
     // One word for the end: approved only where a review step decided.
-    await page.getByText(cost > 5000000 ? 'Đã duyệt' : 'Hoàn thành', { exact: true }).first().waitFor()
+    await page.getByText(cost > 5000000 ? /^Đã duyệt ngày/ : /^Hoàn thành ngày/).first().waitFor()
     await opensFile()
     await capture(page, 'nguoi-gui-ket-qua')
     assert.deepEqual((await records(people.sender)).filter((r) => r.title === name).map((r) => [r.outcome, r.step]), [['approved', null]])
@@ -393,7 +383,7 @@ try {
   // The answer to a first send is lost. The person corrects the form and sends it again: told that the first one arrived, they decide.
   page = await signIn(people.sender, 1440)
   await link(/^Báo hỏng/).click()
-  const send = () => page.locator('form').getByRole('button', { name: 'Báo hỏng' }).click()
+  const send = () => button('Gửi').click()
   await field(/^Thiết bị/).fill('Dao phay')
   await field(/^Mã thiết bị/).fill('MAY-02')
   await field(/^Tình trạng/).fill('Dao mòn')
@@ -410,7 +400,7 @@ try {
   await button('Mở phiếu bảo trì đã gửi').waitFor()
   await capture(page, 'nguoi-gui-da-sua')
   await button('Gửi thành phiếu bảo trì mới').click()
-  await seen(/Đã gửi phiếu bảo trì/)
+  await seen(/^Đã gửi\./)
   assert.deepEqual((await records(people.sender)).filter((r) => r.title === 'Dao phay').map((r) => Object.values(r.values).find((v) => String(v).startsWith('Dao mòn'))).sort(), ['Dao mòn', 'Dao mòn và mẻ'])
   // The browser itself reports the lost answer and the refusal, nothing else.
   const caused = errors.splice(before)
@@ -418,7 +408,8 @@ try {
   console.log('A corrected form after a lost answer: told, then sent as a case of its own')
 
   // Signing out takes along what was typed and not sent.
-  await button('Báo hỏng').or(link('Báo hỏng')).first().click()
+  await page.locator('main header a').first().click()
+  await button('Báo hỏng').click()
   await field(/^Tình trạng/).fill('Chữ gõ dở')
   const typedKept = () => page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }).includes('Chữ gõ dở'))
   await page.waitForTimeout(300)
@@ -450,8 +441,9 @@ try {
   // Each case is kept with its machine; no second row was made for a code typed another way.
   page = await signIn(people.admin, 1440)
   await link('Sổ dữ liệu').click()
-  await seen('2 dòng')
-  await button(/MAY-01/).first().click()
+  await link('Máy móc ' + run).click()
+  await seen(/^2 dòng\./)
+  await link('MAY-01').click()
   await dialog().waitFor()
   await page.waitForLoadState('networkidle')
   // The same word as in the application: nobody approved this one.

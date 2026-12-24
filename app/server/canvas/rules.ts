@@ -174,6 +174,12 @@ export function ruleFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): CanvasFin
           : `Khối "${nameOf(n)}" lấy người duyệt từ "${outName(o)}", nhưng bảng "${tableLabel(t!)}" chưa có dòng Còn lại.`, { node: n.id, table: t!.key })
     }
   })
+  // A number compared with nothing never matches, and the engine says nothing about it.
+  rule(() => {
+    for (const t of tables) t.rows.forEach((r, k) => t.inputs.forEach((x, i) => {
+      if (x.type === 'number' && /^\S*\s*""$/.test(r.cells[i] ?? '')) add('cell-value', `Quy tắc ${k + 1} của bảng "${tableLabel(t)}" chưa có giá trị để so với "${label(x.var)}"`, { ...tableAt(t), row: r.id, var: x.var })
+    }))
+  })
   rule(() => {
     for (const t of tables.filter((x) => x.role === 'value')) t.outputs.forEach((o, i) => {
       if (!Array.isArray(o.values)) return
@@ -208,7 +214,7 @@ export function ruleFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): CanvasFin
     for (const t of tables.filter((x) => x.role === 'reasons')) for (const r of t.rows) for (const o of r.out) flag(o.replace(/^"|"$/g, ''), { ...tableAt(t), row: r.id })
     for (const n of nodes.filter((x): x is BranchNode => x.kind === 'branch')) {
       for (const r of n.props.rows) {
-        for (const c of r.when) if (typeof c.value === 'string') flag(c.value, { node: n.id, row: r.id, var: c.var }, UNSAFE_VALUE)
+        for (const c of r.when) if (typeof c.value === 'string' && c.value !== '') flag(c.value, { node: n.id, row: r.id, var: c.var }, UNSAFE_VALUE)
         if (r.reason !== '') flag(r.reason, { node: n.id, row: r.id })
       }
     }

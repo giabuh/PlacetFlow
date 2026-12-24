@@ -39,7 +39,7 @@ register(`data:text/javascript,${encodeURIComponent(`
               if (board.asyncFocus) return Promise.resolve().then(() => emit('select', id))
               emit('select', id)
             }, revealNode(id) { board.revealed.push(id) }, viewCentre: () => ({ x: 400, y: 300 }),
-            fit: log('fit'), startRun(steps, opts) { board.started.push([steps, opts]) },
+            fit: log('fit'), start: log('start'), showPoint: log('showPoint'), focus: log('focus'), startRun(steps, opts) { board.started.push([steps, opts]) },
             run: { pause: log('pause'), resume: log('resume'), next: log('next'), setStep: log('setStep'), setSpeed: log('setSpeed'), restart: log('restart'), stop: log('stop'), focusNode: log('focusNode'), viewPath: log('viewPath'), focusEdge: log('focusEdge') },
           })
           return () => h('div', { id: 'board' }, slots.card?.())
@@ -173,6 +173,8 @@ const choose = async (screen: Screen, id: string, label: string) => {
   walk(body).find((n) => n.props?.role === 'option' && textOf(n).trim() === label)!.props.onClick()
   await settle()
 }
+// The open screen and what it teleports: a step is edited in the panel, a form and a rule table in a dialog.
+const everywhere = (): FakeNode[] => [opened.at(-1)!.root, body].flatMap((r) => walk(r))
 const textOf = (node: FakeNode): string => walk(node).map((n) => n.text ?? '').join('')
 const buttons = (root: FakeNode): FakeNode[] => [root, body].flatMap((r) => walk(r)).filter((n) => n.tag === 'button')
 const settle = async () => {
@@ -213,7 +215,7 @@ const thrown = (status: number, body: { message: string; [k: string]: unknown })
 const conflict = (version: number | null, message = 'Có bản mới') => thrown(409, { message, version })
 
 // `routes` answers by path, each a function of the request's body; what it throws is what the api throws.
-async function open({ processKey = KEY as string | null, storage = memoryStorage() as StorageLike, routes = {}, wide = true, reduced = false, describe, draft, serverDraft, focusField, appId, query = {} }: { processKey?: string | null; storage?: StorageLike; routes?: Record<string, (body: RouteBody) => unknown>; wide?: boolean; reduced?: boolean; describe?: string; draft?: string; serverDraft?: string; focusField?: string; appId?: string; query?: Record<string, string> } = {}) {
+async function open({ processKey = KEY as string | null, storage = memoryStorage() as StorageLike, routes = {}, wide = true, reduced = false, describe, draft, serverDraft, focusField, appId, query = { xem: 'so-do' } }: { processKey?: string | null; storage?: StorageLike; routes?: Record<string, (body: RouteBody) => unknown>; wide?: boolean; reduced?: boolean; describe?: string; draft?: string; serverDraft?: string; focusField?: string; appId?: string; query?: Record<string, string> } = {}) {
   const calls: ApiCall[] = []
   const answers: Record<string, (body: RouteBody) => unknown> = { '/admin/builder/catalog': () => CATALOG, [PROCESS_PATH]: () => served(), [CHECK]: echo, [READINESS]: () => READY, '/admin/canvas/try-batch': () => ({ results: [] }), ...routes };
   (globalThis as unknown as Record<string, unknown>).canvasBoard = null;
@@ -261,6 +263,17 @@ async function open({ processKey = KEY as string | null, storage = memoryStorage
       button.props.onClick()
       await settle()
     },
+    // Opens the "⋯" menu and reads its actions.
+    async menu() {
+      if (!walk(root).some((n) => n.props?.['data-item'])) walk(screen.named('c-more')).find((n) => n.tag === 'button')!.props.onClick()
+      await settle()
+      return walk(root).map((n) => n.props?.['data-item'] as string).filter(Boolean)
+    },
+    async more(id: string) {
+      await screen.menu()
+      walk(root).find((n) => n.props?.['data-item'] === id)!.props.onClick()
+      await settle()
+    },
     // Undo and redo are icon buttons: the harness finds them by id.
     async undo() {
       assert.ok(!screen.named('c-undo').props.disabled, 'there is something to undo')
@@ -292,7 +305,7 @@ async function open({ processKey = KEY as string | null, storage = memoryStorage
   return screen
 }
 type Screen = Awaited<ReturnType<typeof open>>
-const opened: { close(): void }[] = []
+const opened: { root: FakeNode; close(): void }[] = []
 afterEach(() => {
   while (opened.length) opened.pop()!.close()
   body.children = []
@@ -301,8 +314,8 @@ afterEach(() => {
 test('a new process starts from the default graph, managed by the role the author holds', async () => {
   const screen = await open({ processKey: null })
   const { graph } = screen.board.props
-  assert.deepEqual(graph.nodes.map((n) => [n.id, n.kind, n.position]), [['start', 'start', { x: 0, y: 0 }], ['end-approved', 'end', { x: 560, y: 0 }], ['end-rejected', 'end', { x: 560, y: 140 }]])
-  assert.deepEqual(graph.edges, [])
+  assert.deepEqual(graph.nodes.map((n) => [n.id, n.kind, n.position]), [['start', 'start', { x: 0, y: 4 }], ['approval1', 'approval', { x: 178, y: 0 }], ['end-approved', 'end', { x: 436, y: 16 }], ['end-rejected', 'end', { x: 436, y: 164 }]])
+  assert.deepEqual(graph.edges.map((e) => [e.source, e.port, e.target]), [['start', 'out', 'approval1'], ['approval1', 'duyet', 'end-approved'], ['approval1', 'tu-choi', 'end-rejected']])
   assert.deepEqual(graph.process.managers, ['hanh-chinh'])
   assert.equal(screen.posted(CHECK)[0].body.baseVersion, null)
   assert.match(screen.text(), /Quy trình chưa đặt tên/)
@@ -338,11 +351,11 @@ test('a view-only process shows its reasons and the diagram, never the board, an
   assert.deepEqual(screen.posted(CHECK), [])
 })
 
-test('a phone shows the diagram of a process, and creating there asks for a computer', async () => {
+test('a phone shows the steps of a process to read, and creating there asks for a computer', async () => {
   const storage = memoryStorage({ [STORE_KEY]: draftOf(graphOf({ name: 'Của tôi' }), 3) })
   const phone = await open({ wide: false, storage })
   assert.ok(!phone.board)
-  assert.match(phone.text(), /Sơ đồ các bước/)
+  assert.match(phone.text(), /Trên điện thoại chỉ xem được các bước/)
   assert.doesNotMatch(phone.text(), /Có bản nháp/)
   assert.ok(kept(storage, STORE_KEY), 'a phone leaves the draft for the computer')
   assert.deepEqual(phone.posted(CHECK), [])
@@ -448,9 +461,9 @@ test('an op writes the draft, leaving writes it at once, and the pill says it is
   await settle()
   assert.deepEqual([screen.saved().graph.process.name, screen.saved().baseVersion], ['Tên mới', 3])
   assert.equal('overwrites' in screen.saved(), false)
-  assert.match(screen.text(), /Mới lưu trong trình duyệt/)
+  assert.match(screen.text(), /Đã lưu lúc \d\d:\d\d/)
   await screen.emit('ops', named('Tên khác'))
-  assert.doesNotMatch(screen.text(), /Mới lưu trong trình duyệt/, 'not saved again until the write lands')
+  assert.doesNotMatch(screen.text(), /Đã lưu lúc/, 'not saved again until the write lands')
 })
 
 test('a blocked storage does not stop the screen and an edit reports it', async () => {
@@ -762,7 +775,7 @@ test('selecting a block opens the inspector beside the board', async () => {
   assert.equal(screen.board.props.editing, false)
   await screen.emit('select', 'tbmReview')
   assert.equal(screen.board.props.editing, true)
-  assert.ok(screen.named('i-name-edit'))
+  assert.ok(screen.named('i-close'))
   screen.named('i-close').props.onClick()
   await settle()
   assert.deepEqual(screen.board.props.selection, [])
@@ -794,7 +807,7 @@ test('selecting an edge keeps the inspector closed and passes the selection back
   await screen.emit('select', edge)
   assert.deepEqual(screen.board.props.selection, [edge])
   assert.equal(screen.board.props.editing, false)
-  assert.ok(!screen.named('i-name-edit'))
+  assert.ok(!screen.named('i-close'))
 })
 
 test('the canvas screen is loaded lazily', () => {
@@ -831,7 +844,7 @@ test('a new process starts with one question; Tự tạo từng bước leaves t
   assert.doesNotMatch(screen.text(), /Tổ chức đã sẵn sàng chưa|Ứng dụng bản trước/)
   await screen.click('Tự tạo từng bước')
   assert.doesNotMatch(screen.text(), /Bạn muốn làm quy trình gì/)
-  assert.deepEqual(screen.board.props.graph.nodes.map((n) => n.id), ['start', 'end-approved', 'end-rejected'])
+  assert.deepEqual(screen.board.props.graph.nodes.map((n) => n.id), ['start', 'approval1', 'end-approved', 'end-rejected'])
 })
 
 test('leaving the start screen takes the keyboard to the name of the process, unless something else has it; the board behind the start screen is out of reach', async (t) => {
@@ -867,14 +880,15 @@ test('what the organization lacks is said where the head of a unit is chosen, an
   }
 })
 
-test('the AI button shows only while creating', async () => {
+test('drawing with AI is in the menu only while creating', async () => {
   const creating = await open({ processKey: null })
-  for (const live of ['AI vẽ quy trình', 'Nạp / Xuất', 'Chạy thử', 'Bản đồ dữ liệu', 'Ghi chú']) assert.ok(!creating.button(live), `${live} waits under the start card`)
+  for (const live of ['Thao tác khác', 'Chạy thử', 'Bản đồ dữ liệu', 'Ghi chú']) assert.ok(!creating.button(live), `${live} waits under the start card`)
   await creating.click('Tự tạo từng bước')
-  for (const live of ['AI vẽ quy trình', 'Nạp / Xuất', 'Chạy thử', 'Bản đồ dữ liệu', 'Ghi chú']) assert.ok(creating.button(live), live)
+  assert.deepEqual(await creating.menu(), ['import', 'json', 'ai'])
+  for (const live of ['Chạy thử', 'Bản đồ dữ liệu', 'Ghi chú']) assert.ok(creating.button(live), live)
   creating.close()
   const editing = await open()
-  assert.ok(!editing.button('AI vẽ quy trình'))
+  assert.ok(!(await editing.menu()).includes('ai'))
   assert.ok(editing.button('Chạy thử'))
 })
 
@@ -882,7 +896,7 @@ test('the assistant asks before replacing a canvas that has content', async () =
   const screen = await open({ processKey: null, routes: AI_ROUTES })
   await screen.click('Tự tạo từng bước')
   await screen.emit('ops', named('Có tên'))
-  await screen.click('AI vẽ quy trình')
+  await screen.more('ai')
   screen.named('c-assistant-text').props.onInput({ target: { value: LONG } })
   await settle()
   await screen.click('Vẽ giúp tôi')
@@ -908,7 +922,7 @@ test('a hand-off from the start card swaps the graph as one undo entry, keeps ma
   screen.pageListeners.get('pagehide')!()
   assert.equal(JSON.parse(kept(screen.storage, NEW_KEY)!).graph.process.name, 'Từ trợ lý', 'the swap is an edit: the draft is written')
   await screen.emit('undo')
-  assert.deepEqual(screen.board.props.graph.nodes.map((n) => n.id), ['start', 'end-approved', 'end-rejected'])
+  assert.deepEqual(screen.board.props.graph.nodes.map((n) => n.id), ['start', 'approval1', 'end-approved', 'end-rejected'])
   await screen.emit('redo')
   assert.equal(screen.board.props.graph.process.name, 'Từ trợ lý')
 })
@@ -917,7 +931,7 @@ test('a failed from-spec shows its message in the assistant card and keeps the g
   const screen = await open({ processKey: null, routes: { ...AI_ROUTES, '/admin/canvas/from-spec': thrown(400, { message: 'Bản đặc tả không đọc được' }) } })
   await describe(screen)
   assert.match(screen.text(), /Bản đặc tả không đọc được/)
-  assert.deepEqual(screen.board.props.graph.nodes.map((n) => n.id), ['start', 'end-approved', 'end-rejected'])
+  assert.deepEqual(screen.board.props.graph.nodes.map((n) => n.id), ['start', 'approval1', 'end-approved', 'end-rejected'])
 })
 
 test('the reveal shows blocks one by one and Dừng shows them all', async () => {
@@ -1089,7 +1103,7 @@ test('a data map pick sets the data overlay, and the Inspector opens it on a var
   assert.deepEqual(screen.board.props.overlay, { mode: 'data', variable: 'soTien' })
 })
 
-test('a server fix is one undo entry; a fix after an edit shows the stale message', async () => {
+test('a server fix is one undo entry; pressed right after an edit, it is taken again from the new answer', async () => {
   const finding = { severity: 'error', code: 'x', node: 'tbmReview', message: 'Thiếu gì đó', fix: { id: 'x:tbmReview:', label: 'Sửa nhanh', ops: named('Đã sửa') } }
   const screen = await open({ routes: { [CHECK]: (b) => ({ ...echo(b), findings: [finding] }) } })
   await screen.click('Còn 1 việc trước khi đưa vào sử dụng')
@@ -1099,8 +1113,9 @@ test('a server fix is one undo entry; a fix after an edit shows the stale messag
   assert.equal(screen.board.props.graph.process.name, 'Duyệt đề cương học phần')
   await screen.emit('ops', named('Đang sửa'))
   await screen.click('Sửa nhanh')
-  assert.match(screen.text(), /Bản thiết kế vừa đổi, hãy thử lại sau khi kiểm tra xong\./)
-  assert.equal(screen.board.props.graph.process.name, 'Đang sửa')
+  assert.equal(screen.board.props.graph.process.name, 'Đã sửa')
+  await screen.emit('undo')
+  assert.equal(screen.board.props.graph.process.name, 'Đang sửa', 'the edit before it is kept')
 })
 
 test('the managers fix comes from the browser, and Đã hiểu hides a warning from the list and the badges, not the deploy dialog', async () => {
@@ -1135,11 +1150,11 @@ test('a finding with a path lights it until the selection moves', async () => {
   assert.equal(screen.board.props.overlay, null)
 })
 
-test('notes: Ghi chú adds one at the view centre; text and link are setProps ops', async () => {
+test('notes: Ghi chú adds one in the free space above the flow; text and link are setProps ops', async () => {
   const screen = await open()
   await screen.click('Ghi chú')
   const [note] = screen.board.props.graph.notes
-  assert.deepEqual(note, { id: 'note1', text: '', position: { x: 300, y: 255 }, size: { w: 200, h: 90 }, attachedTo: null, linkId: null })
+  assert.deepEqual(note, { id: 'note1', text: '', position: { x: 300, y: -154 }, size: { w: 200, h: 90 }, attachedTo: null, linkId: null })
   await screen.emit('note-text', { id: 'note1', text: 'Nhớ hỏi ${x}' })
   assert.equal(screen.board.props.graph.notes[0].text, 'Nhớ hỏi $ {x}')
   await screen.emit('note-link', { id: 'note1', target: 'tbmReview' })
@@ -1177,7 +1192,7 @@ test('files with unresolved entries open the dialog on that answer; Mở lên ca
 
 test('an import over an existing process opens with no base version', async () => {
   const screen = await open({ routes: { '/admin/canvas/import': imported() } })
-  await screen.click('Nạp / Xuất')
+  await screen.more('import')
   screen.find('imp-file').props.onChange({ target: { files: [BPMN()], value: '' } })
   await settle()
   await screen.click('Mở lên canvas')
@@ -1190,7 +1205,7 @@ test('an import over a bundled process clears the bundled notice', async () => {
   const NOTICE = /có sẵn của hệ thống/
   const screen = await open({ routes: { [PROCESS_PATH]: () => served({ bundled: true }), '/admin/canvas/import': imported() } })
   assert.equal(NOTICE.test(screen.text()), true)
-  await screen.click('Nạp / Xuất')
+  await screen.more('import')
   screen.find('imp-file').props.onChange({ target: { files: [BPMN()], value: '' } })
   await settle()
   await screen.click('Mở lên canvas')
@@ -1215,7 +1230,7 @@ test('export saves the Blob through a download link', async () => {
   const links: { tag: string; clicked: number; download?: string; href?: string; click(): void; remove(): void }[] = [];
   (globalThis.document as unknown as { createElement: (tag: string) => unknown }).createElement = (tag: string) => { const a = { tag, clicked: 0, click() { this.clicked++ }, remove() {} }; links.push(a); return a };
   (globalThis.document as unknown as { body: unknown }).body = { append() {} }
-  await screen.click('Nạp / Xuất')
+  await screen.more('import')
   await screen.click('Tải gói quy trình về máy')
   assert.equal(links.length, 1)
   assert.equal(links[0].download, 'duyet-de-cuong.zip')
@@ -1360,7 +1375,7 @@ test('a canvas opened from a pack suggestion tells the pack screen when the AI h
   }
 })
 
-test('after an AI drawing its errors open at once and the pack card hears them; who may send stays everyone', async () => {
+test('after an AI drawing its errors are counted at once and the pack card hears them; who may send stays everyone', async () => {
   const heard: { todo?: string[] }[] = []
   const ear = new BroadcastChannel('placetflow-goi-ve')
   ear.onmessage = (e) => heard.push(e.data)
@@ -1371,7 +1386,7 @@ test('after an AI drawing its errors open at once and the pack card hears them; 
   try {
     const screen = await open({ processKey: null, routes: { ...AI_ROUTES, '/admin/canvas/from-spec': empty, [CHECK]: check }, reduced: true, storage: memoryStorage({ [WAITING]: LONG }), describe: 'k1' })
     for (let i = 0; i < 150 && !heard.some((m) => m.todo?.length); i++) { await new Promise((r) => setTimeout(r, 20)); await settle() }
-    assert.match(screen.text(), /chưa chọn nhóm/)
+    assert.ok(screen.button('Còn 1 việc trước khi đưa vào sử dụng'))
     assert.deepEqual(heard.find((m) => m.todo?.length)!.todo, [MISSING.message], 'only the real gap: the AI left who may send to the board')
     assert.equal(screen.board.props.graph.process.starters, null)
   } finally {
@@ -1398,7 +1413,7 @@ test('a selection of several blocks keeps the inspector closed; one block opens 
   await screen.emit('select-many', [a, b])
   assert.deepEqual(screen.board.props.selection, [a, b])
   assert.equal(screen.board.props.editing, false)
-  assert.ok(!screen.named('i-name-edit'))
+  assert.ok(!screen.named('i-close'))
   await screen.emit('toggle', b)
   assert.deepEqual(screen.board.props.selection, [a])
   assert.equal(screen.board.props.editing, true)
@@ -1465,14 +1480,14 @@ test('clicking the 2nd lookup-key-match error (var=cs) opens Nguồn dữ liệu
   screen.named('c-finding-1').props.onClick()
   await settle()
   assert.doesNotMatch(screen.text(), /Thông tin quy trình/, 'must NOT jump to ProcessInfoDialog')
-  assert.match(screen.text(), /Nguồn dữ liệu/, 'opens LookupForm dialog directly')
-  const csSection = walk(body).find((n) => n.props?.['data-lookup-name'] === 'cs')
+  assert.ok(screen.named('i-lk-add'), 'opens the lookups of the step beside the drawing')
+  const csSection = everywhere().find((n) => n.props?.['data-lookup-name'] === 'cs')
   assert.ok(csSection, 'locates lookup section by data-lookup-name="cs"')
   assert.match(textOf(csSection), /Chỉ số ngân sách từ đồ thị/)
   const csFrom = walk(csSection).find((n) => n.tag === 'button' && n.props?.role === 'combobox' && n.props?.id?.endsWith('-from'))
   assert.ok(csFrom, 'has Tra theo combobox inside cs section')
   assert.ok(csFrom.focused > 0, 'Tra theo of Chỉ số ngân sách từ đồ thị received focus')
-  const dmSection = walk(body).find((n) => n.props?.['data-lookup-name'] === 'dm')!
+  const dmSection = everywhere().find((n) => n.props?.['data-lookup-name'] === 'dm')!
   const dmFrom = walk(dmSection).find((n) => n.tag === 'button' && n.props?.role === 'combobox' && n.props?.id?.endsWith('-from'))!
   assert.equal(dmFrom.focused, 0, 'other lookup row must not take focus')
   screen.close()
@@ -1489,7 +1504,7 @@ test('clicking the 2nd lookup-key-match error (var=cs) opens Nguồn dữ liệu
   await screen2.click('Còn 3 việc trước khi đưa vào sử dụng')
   screen2.named('c-finding-0').props.onClick()
   await settle()
-  const csSec2 = walk(body).find((n) => n.props?.['data-lookup-name'] === 'cs')!
+  const csSec2 = everywhere().find((n) => n.props?.['data-lookup-name'] === 'cs')!
   const csFrom2 = walk(csSec2).find((n) => n.tag === 'button' && n.props?.role === 'combobox' && n.props?.id?.endsWith('-from'))!
   assert.ok(csFrom2.focused > 0, 'focus follows var="cs" even when lookup order changes')
 })
@@ -1512,7 +1527,7 @@ test('distinguishes who can submit (starters), who manages config (managers), an
   await settle()
   assert.match(sMgr.text(), /Thông tin quy trình/)
   assert.equal(sMgr.find('p-name').focused, 0, 'managers finding must NOT focus process name')
-  const mgrInputs = walk(body).filter((n) => n.tag === 'input' && n.props?.id?.startsWith('p-mgr-'))
+  const mgrInputs = everywhere().filter((n) => n.tag === 'input' && n.props?.id?.startsWith('p-mgr-'))
   assert.ok(mgrInputs.some((i) => i.focused > 0), 'focuses Nhóm quản lý control')
   await sMgr.confirm()
   await sMgr.click('Còn 1 việc trước khi đưa vào sử dụng')
@@ -1538,9 +1553,9 @@ test('distinguishes who can submit (starters), who manages config (managers), an
   await settle()
   assert.match(sStart.text(), /Thông tin quy trình/)
   assert.equal(sStart.find('p-name').focused, 0, 'starters finding must NOT focus process name')
-  const stInputs = walk(body).filter((n) => n.tag === 'input' && n.props?.id?.startsWith('p-st-'))
+  const stInputs = everywhere().filter((n) => n.tag === 'input' && n.props?.id?.startsWith('p-st-'))
   assert.ok(stInputs.some((i) => i.focused > 0), 'focuses Nhóm được gửi control, not Nhóm quản lý')
-  const mgrInputsInStart = walk(body).filter((n) => n.tag === 'input' && n.props?.id?.startsWith('p-mgr-'))
+  const mgrInputsInStart = everywhere().filter((n) => n.tag === 'input' && n.props?.id?.startsWith('p-mgr-'))
   assert.ok(mgrInputsInStart.every((i) => i.focused === 0), 'must NOT focus Nhóm quản lý for starters-empty')
   await sStart.confirm()
   await sStart.click('Còn 1 việc trước khi đưa vào sử dụng')
@@ -1567,7 +1582,7 @@ test('distinguishes who can submit (starters), who manages config (managers), an
   await settle()
   assert.deepEqual(sAppr.board.focused, ['tbmReview'])
   assert.doesNotMatch(sAppr.text(), /Thông tin quy trình/)
-  const grpInputs = walk(body).filter((n) => n.tag === 'input' && n.props?.id?.startsWith('i-grp-'))
+  const grpInputs = everywhere().filter((n) => n.tag === 'input' && n.props?.id?.startsWith('i-grp-'))
   assert.ok(grpInputs.some((i) => i.focused > 0), 'opens ApprovalForm directly and focuses Nhóm duyệt')
 })
 
@@ -1594,8 +1609,9 @@ test('open-then-close without editing keeps todo count; after editing, updates f
   await screen.click('Còn 3 việc trước khi đưa vào sử dụng')
   screen.named('c-finding-1').props.onClick()
   await settle()
-  assert.match(screen.text(), /Nguồn dữ liệu/)
-  await screen.click('Đóng')
+  assert.ok(screen.named('i-lk-add'))
+  screen.named('i-close').props.onClick()
+  await settle()
   assert.equal(screen.posted(CHECK).length, 1, 'opening and closing without edit triggers no check')
   assert.equal(screen.named('c-todo').children.map(textOf).join(''), 'Còn 3 việc trước khi đưa vào sử dụng')
 
@@ -1604,7 +1620,7 @@ test('open-then-close without editing keeps todo count; after editing, updates f
   await screen.click('Còn 3 việc trước khi đưa vào sử dụng')
   screen.named('c-finding-1').props.onClick()
   await settle()
-  const csSec = walk(body).find((n) => n.props?.['data-lookup-name'] === 'cs')!
+  const csSec = everywhere().find((n) => n.props?.['data-lookup-name'] === 'cs')!
   const csFromId = walk(csSec).find((n) => n.tag === 'button' && n.props?.role === 'combobox' && n.props?.id?.endsWith('-from'))!.props.id!
   await choose(screen, csFromId, 'Đơn vị chịu chi')
   t.mock.timers.tick(800)
@@ -1612,7 +1628,7 @@ test('open-then-close without editing keeps todo count; after editing, updates f
   assert.equal(pending.length, 1, 'check #2 is in flight for cs edit (2 errors left)')
   assert.equal(screen.named('c-todo').children.map(textOf).join(''), 'Còn 3 việc trước khi đưa vào sử dụng', 'count does not drop before server check answers')
 
-  const dmSec = walk(body).find((n) => n.props?.['data-lookup-name'] === 'dm')!
+  const dmSec = everywhere().find((n) => n.props?.['data-lookup-name'] === 'dm')!
   const dmFromId = walk(dmSec).find((n) => n.tag === 'button' && n.props?.role === 'combobox' && n.props?.id?.endsWith('-from'))!.props.id!
   await choose(screen, dmFromId, 'Đơn vị chịu chi')
   t.mock.timers.tick(800)
@@ -1649,7 +1665,7 @@ test('a lookup finding whose lookup block was deleted shows guidance instead of 
 
 // ---- Slice 2: rule tables (table + row data identity) and branches ----
 function twoRuleTablesGraph({ renameSecond = false, swapTables = false, putR2First = false, dropSecondR1 = false } = {}) {
-  const g = graphOf({ name: 'Quy trình hai bảng luật' })
+  const g = graphOf({ name: 'Quy trình hai bảng quy tắc' })
   const start = g.nodes.find((n) => n.kind === 'start') as StartNode
   start.props.fields = [
     { id: 'title', name: 'Nội dung đề nghị', type: 'string', required: true },
@@ -1704,7 +1720,7 @@ test('two rule tables both having r1: clicking 2nd table r1 opens 2nd table r1 e
   await settle()
   assert.deepEqual(s1.board.focused, ['ruleHai'], 'focuses 2nd table rule block, not 1st')
   assert.doesNotMatch(s1.text(), /Thông tin quy trình/)
-  const tableEl1 = walk(body).find((n) => n.props?.['data-table-key'] === 'bangHai')
+  const tableEl1 = everywhere().find((n) => n.props?.['data-table-key'] === 'bangHai')
   assert.ok(tableEl1, 'opens RuleForm for table key bangHai')
   const rowEl1 = walk(tableEl1).find((n) => n.props?.['data-row-id'] === 'r1')
   assert.ok(rowEl1, 'renders row r1 inside bangHai')
@@ -1727,7 +1743,7 @@ test('two rule tables both having r1: clicking 2nd table r1 opens 2nd table r1 e
   s2.named('c-finding-0').props.onClick()
   await settle()
   assert.deepEqual(s2.board.focused, ['ruleHai'], 'still targets ruleHai by table key after rename and swap')
-  const tableEl2 = walk(body).find((n) => n.props?.['data-table-key'] === 'bangHai')
+  const tableEl2 = everywhere().find((n) => n.props?.['data-table-key'] === 'bangHai')
   assert.ok(tableEl2, 'opens bangHai by key despite renamed title and swapped order')
   const r1El2 = walk(tableEl2).find((n) => n.props?.['data-row-id'] === 'r1')!
   const r2El2 = walk(tableEl2).find((n) => n.props?.['data-row-id'] === 'r2')!
@@ -1753,7 +1769,7 @@ test('two rule tables both having r1: clicking 2nd table r1 opens 2nd table r1 e
   s3.named('c-finding-1').props.onClick()
   await settle()
   assert.doesNotMatch(s3.text(), /Thông tin quy trình/, 'deleted row must not open ProcessInfoDialog')
-  assert.ok(!walk(body).some((n) => n.props?.['data-table-key'] === 'bangHai'), 'deleted row must not focus the wrong row')
+  assert.ok(!everywhere().some((n) => n.props?.['data-table-key'] === 'bangHai'), 'deleted row must not focus the wrong row')
   assert.match(textOf(s3.named('c-list-notice')), /kiểm tra lại bản nháp/i, 'guides user to recheck the draft')
   await s3.click('Kiểm tra lại bản nháp')
   assert.equal(checkCount, 2, 'recheck button triggers fresh draft check')
@@ -1773,14 +1789,14 @@ test('two rule tables both having r1: clicking 2nd table r1 opens 2nd table r1 e
   s4.named('c-finding-0').props.onClick()
   await settle()
   assert.deepEqual(s4.board.focused, ['ruleHai'], 'resolves rule block from table key instead of downstream consumer node')
-  const restCard = walk(body).find((n) => n.props?.id === 'i-q-rest')
+  const restCard = everywhere().find((n) => n.props?.id === 'i-q-rest')
   assert.ok(restCard, 'shows Còn lại card inside RuleForm')
   assert.ok(walk(restCard).some((n) => n.focused > 0), 'focuses Còn lại output control')
 })
 
 test('branch findings open BranchForm directly on the exact row by row id and guide to recheck when the row was deleted', async () => {
   const makeBranchGraph = ({ dropR2 = false, otherwise = false } = {}) => {
-    const g = graphOf({ name: 'Quy trình rẽ nhánh' })
+    const g = graphOf({ name: 'Quy trình chia trường hợp' })
     const start = g.nodes.find((n) => n.kind === 'start') as StartNode
     start.props.fields = [
       { id: 'title', name: 'Nội dung', type: 'string', required: true },
@@ -1795,8 +1811,8 @@ test('branch findings open BranchForm directly on the exact row by row id and gu
     g.edges.push({ id: 'e-gw', source: start.id, port: 'out', target: 'gwMain', label: '' })
     return g
   }
-  const fChoice = { severity: 'error', code: 'choice-gone', node: 'gwMain', row: 'r2', var: 'loai', message: 'Nhánh "Phân luồng duyệt" đang chọn một giá trị đã bị xoá khỏi "Loại chi".' }
-  const fOther = { severity: 'error', code: 'branch-otherwise', node: 'gwMain', message: 'Rẽ nhánh "Phân luồng duyệt" cần dòng "Còn lại"' }
+  const fChoice = { severity: 'error', code: 'choice-gone', node: 'gwMain', row: 'r2', var: 'loai', message: 'Bước "Phân luồng duyệt" đang chọn một giá trị đã bị xoá khỏi "Loại chi".' }
+  const fOther = { severity: 'error', code: 'branch-otherwise', node: 'gwMain', message: 'Bước "Phân luồng duyệt" cần dòng "Còn lại"' }
   const fReason = { severity: 'error', code: 'text-unsafe', node: 'gwMain', row: 'r2', message: 'Nội dung "x; y" không được chứa "; "' }
 
   // 1) choice-gone on r2 focuses r2's value control, NOT r1
@@ -1810,21 +1826,19 @@ test('branch findings open BranchForm directly on the exact row by row id and gu
   s1.named('c-finding-0').props.onClick()
   await settle()
   assert.deepEqual(s1.board.focused, ['gwMain'])
-  assert.match(s1.text(), /Điều kiện chuyển nhánh/)
-  const r2Card = walk(body).find((n) => n.props?.['data-row-id'] === 'r2')
-  const r1Card = walk(body).find((n) => n.props?.['data-row-id'] === 'r1')!
+  const r2Card = everywhere().find((n) => n.props?.['data-row-id'] === 'r2')
+  const r1Card = everywhere().find((n) => n.props?.['data-row-id'] === 'r1')!
   assert.ok(r2Card, 'renders branch row r2 with data-row-id')
   const focusedInR2 = walk(r2Card).filter((n) => n.focused > 0)
   assert.ok(focusedInR2.length > 0, 'focuses control inside branch row r2')
   assert.ok(focusedInR2.some((n) => n.props?.id?.endsWith('-value')), 'focuses the choice value control of branch row r2')
   assert.deepEqual(walk(r1Card).filter((n) => n.focused > 0), [], 'must not focus branch row r1')
-  await s1.click('Đóng')
 
   // 2) branch-otherwise focuses Thêm nhánh Còn lại button
   await s1.click('Còn 2 việc trước khi đưa vào sử dụng')
   s1.named('c-finding-1').props.onClick()
   await settle()
-  assert.ok(s1.find('i-b-add-otherwise').focused > 0, 'branch-otherwise focuses Thêm nhánh Còn lại')
+  assert.ok(s1.find('i-b-add-otherwise').focused > 0, 'branch-otherwise focuses Thêm trường hợp Còn lại')
   s1.close()
   body.children = []
 
@@ -1838,7 +1852,7 @@ test('branch findings open BranchForm directly on the exact row by row id and gu
   await s2.click('Còn 1 việc trước khi đưa vào sử dụng')
   s2.named('c-finding-0').props.onClick()
   await settle()
-  const r2Card2 = walk(body).find((n) => n.props?.['data-row-id'] === 'r2')!
+  const r2Card2 = everywhere().find((n) => n.props?.['data-row-id'] === 'r2')!
   const reasonInput = walk(r2Card2).find((n) => n.props?.id?.endsWith('-reason'))!
   assert.ok(reasonInput.focused > 0, 'text-unsafe on reason focuses the reason input of row r2')
   s2.close()
@@ -1913,7 +1927,7 @@ test('FormBuilder novice flow: two fields with the same display name, clicking j
   s1.named('c-finding-0').props.onClick()
   await settle()
   assert.deepEqual(s1.board.focused, ['start'])
-  const settings = walk(body).find((n) => n.props?.['data-selected-field-id'] === 'soTien2')
+  const settings = everywhere().find((n) => n.props?.['data-selected-field-id'] === 'soTien2')
   assert.ok(settings, 'FormBuilder selects exact field id soTien2, not same-name soTien1')
   assert.ok(s1.find('fb-required').focused > 0, 'focuses Bắt buộc checkbox for optional amount field')
   // Fix by marking soTien2 required -> server check returns only starters-empty (count drops 2 -> 1!)
@@ -1940,7 +1954,7 @@ test('FormBuilder novice flow: two fields with the same display name, clicking j
   await s2.click('Còn 2 việc trước khi đưa vào sử dụng')
   s2.named('c-finding-0').props.onClick()
   await settle()
-  assert.ok(walk(body).find((n) => n.props?.['data-selected-field-id'] === 'soTien2'), 'renamed field still opens by field id')
+  assert.ok(everywhere().find((n) => n.props?.['data-selected-field-id'] === 'soTien2'), 'renamed field still opens by field id')
   s2.close()
   body.children = []
 
@@ -2032,7 +2046,7 @@ test('screening, issue/ledger, write, staff/revise fields, unresolved import and
   const fWrite = { severity: 'error', code: 'write-setup', node: 'write1', message: 'Bước "Ghi nhà cung cấp" chưa chọn đủ nguồn' }
   const fStaff = { severity: 'error', code: 'staff-field-start', node: 'staff1', field: 'title', message: 'Mục "Tiêu đề trùng" của bước "Kế toán nhập" trùng với một mục của biểu mẫu nộp hồ sơ' }
   const fUnres = { severity: 'error', code: 'unresolved', entryId: 'u1', message: 'Nhóm duyệt "nhom-cu" của gói đã nạp chưa có trong đơn vị này: hãy chọn nhóm thay thế' }
-  const fSys = { severity: 'error', code: 'table-count', message: 'Tối đa 9 bảng luật' }
+  const fSys = { severity: 'error', code: 'table-count', message: 'Tối đa 9 bảng quy tắc' }
 
   const s = await open({
     routes: {
@@ -2046,14 +2060,12 @@ test('screening, issue/ledger, write, staff/revise fields, unresolved import and
   s.named('c-finding-0').props.onClick()
   await settle()
   assert.match(s.text(), /Mục AI được đọc/)
-  await s.click('Đóng')
 
   // 2) template-missing opens IssueForm and focuses #i-doc-template
   await s.click('Còn 6 việc trước khi đưa vào sử dụng')
   s.named('c-finding-1').props.onClick()
   await settle()
   assert.ok(s.find('i-doc-template')?.focused > 0, 'template-missing focuses #i-doc-template directly')
-  await s.click('Đóng')
 
   // 3) write-setup focuses #i-wr-view in WritePanel
   await s.click('Còn 6 việc trước khi đưa vào sử dụng')
@@ -2065,7 +2077,7 @@ test('screening, issue/ledger, write, staff/revise fields, unresolved import and
   await s.click('Còn 6 việc trước khi đưa vào sử dụng')
   s.named('c-finding-3').props.onClick()
   await settle()
-  assert.ok(walk(body).find((n) => n.props?.['data-selected-field-id'] === 'title'), 'staff-field-start opens FormBuilder on exact staff field')
+  assert.ok(everywhere().find((n) => n.props?.['data-selected-field-id'] === 'title'), 'staff-field-start opens FormBuilder on exact staff field')
   await s.click('Đóng')
 
   // 5) unresolved opens ImportDialog directly for entryId u1
@@ -2080,7 +2092,7 @@ test('screening, issue/ledger, write, staff/revise fields, unresolved import and
   s.named('c-finding-5').props.onClick()
   await settle()
   assert.doesNotMatch(s.text(), /Thông tin quy trình/)
-  assert.match(textOf(s.named('c-list-notice')), /9 bảng luật|bớt/i)
+  assert.match(textOf(s.named('c-list-notice')), /9 bảng quy tắc|bớt/i)
 })
 
 test('revise-field, ledger findings, undefined-var consumer, and deleted/ambiguous unresolved entries route cleanly', async () => {
@@ -2093,7 +2105,7 @@ test('revise-field, ledger findings, undefined-var consumer, and deleted/ambiguo
   g.nodes.push(
     { id: 'rev1', kind: 'revise', name: 'Trả lại sửa', position: { x: 200, y: 0 }, size: { w: 240, h: 96 }, doc: '', props: { fields: [{ id: 'soTien', name: 'Số tiền', type: 'string', required: false }] }, parts: {}, timer: null },
     { id: 'lk1', kind: 'lookup', name: 'Tra định mức', position: { x: 400, y: 0 }, size: { w: 240, h: 96 }, doc: '', props: {}, parts: {}, timer: null },
-    { id: 'br1', kind: 'branch', name: 'Rẽ nhánh chính', position: { x: 600, y: 0 }, size: { w: 240, h: 96 }, doc: '', props: { rows: [{ id: 'r1', when: [{ var: 'missingVar', op: '==', value: 'x' }], reason: '' }], otherwise: true }, parts: {}, timer: null },
+    { id: 'br1', kind: 'branch', name: 'Chia trường hợp chính', position: { x: 600, y: 0 }, size: { w: 240, h: 96 }, doc: '', props: { rows: [{ id: 'r1', when: [{ var: 'missingVar', op: '==', value: 'x' }], reason: '' }], otherwise: true }, parts: {}, timer: null },
   )
   g.lookups = [{ order: 1, name: 'dm', view: 'dinh_muc_con_lai', column: 'don_vi', from: 'soTien' }]
   g.imports = {
@@ -2120,19 +2132,18 @@ test('revise-field, ledger findings, undefined-var consumer, and deleted/ambiguo
     },
   })
 
-  // 1) revise-field opens ReviseFieldPicker with guidance banner and focuses #rp-soTien
+  // 1) revise-field opens the fields of the step in the panel, with the guidance above them
   await s.click('Còn 7 việc trước khi đưa vào sử dụng')
   s.named('c-finding-0').props.onClick()
   await settle()
-  assert.ok(s.find('rp-guide'), 'revise-field shows guidance banner in ReviseFieldPicker')
-  assert.ok(s.find('rp-soTien')?.focused > 0, 'revise-field focuses exact #rp-soTien wrapper')
-  await s.click('Đóng')
+  assert.ok(s.find('i-rev-guide'), 'revise-field shows what is wrong above the fields')
+  assert.ok(s.find('i-rev-soTien'), 'the field is there to be ticked')
 
   // 2) ledger-amount opens FormBuilder on exact field soTien
   await s.click('Còn 7 việc trước khi đưa vào sử dụng')
   s.named('c-finding-1').props.onClick()
   await settle()
-  assert.ok(walk(body).find((n) => n.props?.['data-selected-field-id'] === 'soTien'), 'ledger-amount selects exact field soTien in FormBuilder')
+  assert.ok(everywhere().find((n) => n.props?.['data-selected-field-id'] === 'soTien'), 'ledger-amount selects exact field soTien in FormBuilder')
   await s.click('Đóng')
 
   // 3) ledger-lookup opens LookupForm and focuses #i-lk-add
@@ -2140,23 +2151,20 @@ test('revise-field, ledger findings, undefined-var consumer, and deleted/ambiguo
   s.named('c-finding-2').props.onClick()
   await settle()
   assert.ok(s.find('i-lk-add')?.focused > 0, 'ledger-lookup focuses #i-lk-add')
-  await s.click('Đóng')
 
   // 4) ledger-unit opens LookupForm and focuses key-from of dm
   await s.click('Còn 7 việc trước khi đưa vào sử dụng')
   s.named('c-finding-3').props.onClick()
   await settle()
-  const dmSection = walk(body).find((n) => n.props?.['data-lookup-name'] === 'dm')
+  const dmSection = everywhere().find((n) => n.props?.['data-lookup-name'] === 'dm')
   assert.ok(dmSection, 'ledger-unit highlights lookup section dm')
   assert.ok(walk(dmSection).some((n) => n.props?.id === 'i-lk0-from' && n.focused > 0), 'ledger-unit focuses Tra theo control of dm')
-  await s.click('Đóng')
 
   // 5) undefined-var on branch consumer opens BranchForm on exact row r1
   await s.click('Còn 7 việc trước khi đưa vào sử dụng')
   s.named('c-finding-4').props.onClick()
   await settle()
-  assert.ok(walk(body).find((n) => n.props?.['data-row-id'] === 'r1'), 'undefined-var opens BranchForm on exact row r1')
-  await s.click('Đóng')
+  assert.ok(everywhere().find((n) => n.props?.['data-row-id'] === 'r1'), 'undefined-var opens BranchForm on exact row r1')
 
   // 6) deleted unresolved entry keeps list open with notice + recheck
   await s.click('Còn 7 việc trước khi đưa vào sử dụng')
@@ -2299,12 +2307,12 @@ test('?ban-nhap=<id> on an existing process board reads and hands over no draft'
   assert.doesNotMatch(screen.text(), /Dùng AI ngoài|Từ trợ lý/)
 })
 
-test('an unknown draft id shows the not-found line and leaves the board empty', async () => {
+test('an unknown draft id shows the not-found line and leaves a new process', async () => {
   const gone = thrown(404, { message: 'Không tìm thấy bản nháp này' })
   const screen = await open({ processKey: null, routes: { ...SERVER_ROUTES, '/admin/canvas/nhap/zz': gone }, serverDraft: 'zz' })
   assert.match(screen.text(), /Không tìm thấy bản nháp này/)
   assert.equal(screen.posted(FROM_SPEC).length, 0)
-  assert.deepEqual(screen.board.props.graph.edges, [])
+  assert.equal(screen.board.props.graph.process.name, '')
 })
 
 test('nhap=tiep still continues the browser draft', async () => {
@@ -2326,7 +2334,7 @@ test('nhap=tiep&muc=<id> from a lesson proposal restores the draft and opens For
   })
   assert.doesNotMatch(screen.text(), /Có bản nháp chưa đưa vào sử dụng/)
   assert.deepEqual(screen.board.props.selection, [start.id])
-  const settings = walk(body).find((n) => n.props?.['data-selected-field-id'] === target.id)
+  const settings = everywhere().find((n) => n.props?.['data-selected-field-id'] === target.id)
   assert.ok(settings, 'FormBuilder opened directly on the modified field')
   assert.match(screen.text(), /Đề xuất từ AI đã áp dụng vào bản nháp/)
   assert.match(screen.text(), /Cần đính kèm báo giá chi tiết từ nhà cung cấp\./)
@@ -2487,7 +2495,7 @@ test('a view-only process shows its pages and settings without a way to change t
   await screen.click('Giao diện')
   assert.equal((globalThis as unknown as { pageBuilder: { props: Record<string, unknown> } }).pageBuilder.props.readonly, true)
   await screen.click('Thiết lập ứng dụng')
-  assert.equal(walk(body).find((n) => n.tag === 'fieldset')!.props.disabled, true)
+  assert.equal(everywhere().find((n) => n.tag === 'fieldset')!.props.disabled, true)
 })
 
 test('applications of the earlier version still open from the server, and new ones are not made there', async () => {
@@ -2556,7 +2564,7 @@ test('an application is saved to the release store, reviewed, published and roll
   await screen.confirm()
   assert.deepEqual(sent(screen, 'publish').map(({ revision, base, scope }) => [revision, base, scope])[1], [2, 1, 'page'])
   await screen.click('Xong')
-  await screen.click('Phiên bản')
+  await screen.more('history')
   await screen.click('Dùng lại bản 1')
   assert.match(screen.text(), /2 việc của bản 1 đang mở/)
   screen.find('app-use-yes').props.onClick()
@@ -2621,13 +2629,13 @@ test('a fault in the register link opens the link in the settings, from the repo
   const server = appServer([{ level: 'block', code: 'type-mismatch', message: 'Trường không cùng kiểu với cột.', page: 'create', field: 'quantity' }])
   const screen = await fromTemplate({ ...server.routes, [CHECK]: (b) => ({ ...echo(b), findings: [{ severity: 'error', code: 'record-required-unmapped', message: 'Chọn trường cho cột bắt buộc.', node: 'start' }] }) })
   await screen.confirm()
-  const inSettings = () => walk(body).some((n) => n.props?.id === 'app-record')
+  const inSettings = () => everywhere().some((n) => n.props?.id === 'app-record')
   await screen.click('Đưa vào sử dụng')
   assert.ok(!inSettings())
   await screen.click('Mở thiết lập')
   assert.ok(inSettings())
   await screen.click('Xong')
-  await screen.click('Quy trình')
+  await screen.click('Sơ đồ')
   await screen.click('Còn 1 việc trước khi đưa vào sử dụng')
   const open = [...buttons(screen.root)].find((b) => /^(Mở|Sửa|Đi tới|Xem)/.test(textOf(b).trim()) && !/^Mở rộng/.test(textOf(b)))!
   open.props.onClick()
@@ -2798,7 +2806,7 @@ test('a draft handed over by another page opens before the ones this browser kep
 test('starting another draft leaves the one on the board in the browser', async () => {
   const screen = await fromTemplate({ '/admin/canvas/import': imported() })
   await screen.confirm()
-  await screen.click('Nạp / Xuất')
+  await screen.more('import')
   screen.find('imp-file').props.onChange({ target: { files: [BPMN()], value: '' } })
   await settle()
   await screen.click('Mở lên canvas')
@@ -2844,7 +2852,7 @@ test('?xem=giao-dien opens a process or an application on its pages; a view-only
   const query = { xem: 'giao-dien' }
   const screen = await open({ query, routes: APP_ROUTES })
   assert.equal(pressed(screen), true)
-  await screen.click('Quy trình')
+  await screen.click('Sơ đồ')
   assert.equal(pressed(screen), false)
   assert.equal(pressed(await open({ query: { xem: 'khac' }, routes: APP_ROUTES })), false)
   assert.equal(pressed(await open({ query, routes: { ...APP_ROUTES, [PROCESS_PATH]: () => served({ graph: { ...graphOf(), viewOnly: { reasons: ['Chỉ xem'] } } }) } })), false)

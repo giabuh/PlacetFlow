@@ -13,6 +13,7 @@ export type MountedElement = {
   addEventListener: (...args: unknown[]) => void
   removeEventListener: (...args: unknown[]) => void
   getRootNode: () => Record<string, unknown>
+  style: Record<string, string> // v-show writes here
   props: Record<string, unknown>
   children: MountedElement[]
   parent: MountedElement | null
@@ -44,6 +45,8 @@ export type MountedPage<S = unknown> = {
   change: (id: string, value: unknown) => Promise<void>
   input: (id: string, value: unknown) => Promise<void>
   check: (id: string, on?: boolean) => Promise<void>
+  /** New props from the parent, as a screen gives after an edit. */
+  give: (next: Record<string, unknown>) => Promise<void>
   unmount: () => void
 }
 
@@ -56,7 +59,7 @@ globalThis.ShadowRoot ??= class {} as unknown as typeof ShadowRoot
 const hidden = (value: unknown): PropertyDescriptor => ({ value, writable: true, configurable: true, enumerable: false })
 const node = (tag: string | null): MountedElement => Object.defineProperties({ tag, text: '', querySelector: () => null, addEventListener() {}, removeEventListener() {}, getRootNode: () => ({}),
   [Symbol.for('nodejs.util.inspect.custom')](this: MountedElement) { return `<${this.tag ?? '#text'}${this.props?.id ? '#' + this.props.id : ''}>` } },
-{ props: hidden({}), children: hidden([]), parent: hidden(null), classList: hidden({ add() {}, remove() {} }), ownerDocument: { get: () => globalThis.document, configurable: true, enumerable: false } }) as MountedElement
+{ style: hidden({}), props: hidden({}), children: hidden([]), parent: hidden(null), classList: hidden({ add() {}, remove() {} }), ownerDocument: { get: () => globalThis.document, configurable: true, enumerable: false } }) as MountedElement
 function insert(child: MountedElement | null, parent: MountedElement | null, anchor: MountedElement | null = null): void {
   if (!child || !parent) return
   if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1)
@@ -91,6 +94,7 @@ export async function mountSfc<S = unknown>(file: string, { spec, errors = [], p
   const { default: component } = await import(new URL(`../src/${file}`, import.meta.url) as unknown as string) as { default: Component }
   const state = shallowRef<S | undefined>(spec)
   const shown = shallowRef<unknown[]>(errors)
+  const given = shallowRef<Record<string, unknown>>({})
   const root = node('root')
   body = node('body')
   const shell = node('shell')
@@ -171,10 +175,11 @@ export async function mountSfc<S = unknown>(file: string, { spec, errors = [], p
   globalThis.document = { body: { offsetHeight: 0 }, addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [], getElementById: (id: string) => { const el = page.el(id); return el && { focus: () => { page.focused = id },
     closest: () => null, scrollIntoView: () => { page.focused = id }, classList: { add() {}, remove() {} } } } } as unknown as Document
   const app = createApp({
-    render: () => h(component, { ...props, spec: state.value, errors: shown.value, onUpdate: (next: S) => { state.value = next }, onPreview: () => { page.previews++ } }),
+    render: () => h(component, { ...props, ...given.value, spec: state.value, errors: shown.value, onUpdate: (next: S) => { state.value = next }, onPreview: () => { page.previews++ } }),
   })
   for (const key of Reflect.ownKeys(provide)) app.provide(key, provide[key])
   app.mount(root)
+  page.give = async (next) => { given.value = { ...given.value, ...next }; await page.settle() }
   page.unmount = () => app.unmount()
   await page.settle()
   return page

@@ -90,15 +90,13 @@ test('mock answers: skeleton, role-based sight, search, node, date and export sh
 
 test('a node has exactly one stroke colour and a width, in every group and state', () => {
   const kinds = GROUPS.map((g) => g.kinds[0])
-  for (const kind of kinds) for (const state of [{}, { selected: true }, { pulsing: true }, { selected: true, pulsing: true }]) {
+  for (const kind of kinds) for (const state of [{}, { selected: true }]) {
     const c = nodeClasses(kind, state).split(' ')
     assert.equal(c.filter((x) => /^stroke-(?!\d)/.test(x)).length, 1, `${kind} ${JSON.stringify(state)}`)
     assert.equal(c.filter((x) => /^stroke-\d$/.test(x)).length, 1)
     assert.equal(c.filter((x) => x.startsWith('fill-')).length, 1)
-    assert.equal(c.includes('stroke-charcoal'), !!state.selected && !state.pulsing)
-    assert.equal(c.includes('stroke-red'), !!state.pulsing)
-    assert.equal(c.includes('stroke-2'), !!(state.selected || state.pulsing))
-    assert.equal(c.includes('animate-pulse'), !!state.pulsing)
+    assert.equal(c.includes('stroke-charcoal'), !!state.selected)
+    assert.equal(c.includes('stroke-2'), !!state.selected)
   }
   assert.equal(nodeClasses('Process'), 'fill-paper stroke-violet stroke-1')
 })

@@ -21,9 +21,10 @@ import SelectionToolbar from './SelectionToolbar.vue'
 import { detailMode, showDetail, type DetailMode } from '../model/summary.ts'
 import { blockFacts } from '../model/block-facts.ts'
 import { clipboardKey, withoutRemovals, dropOps, isBlockKind, isPan, isStepKey, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges, revealShift, startViewport, viewCentre, type EdgeChangeLike, type NodeChangeLike } from '../model/board-events.ts'
-import { KIND_FAMILY, KIND_SVG, newBlockOps, PORT_LABEL, titleOf } from '../model/blocks.ts'
+import { END_TOKEN, KIND_FAMILY, KIND_SVG, PLUGIN_TOKEN, PORT_LABEL, titleOf } from '../model/blocks.ts'
 import { TILE } from '../model/tile-tones.ts'
-import { chooseContinuation, continuation, insertionTarget, MULTI_WIRED, insertExistingOnEdgeOps, insertOnEdgeOps, insertOnPortOps, spliceChainOps, type FreePort } from '../model/insert.ts'
+import { chooseContinuation, continuation, insertionTarget, MULTI_WIRED, insertOnEdgeOps, insertOnPortOps, spliceChainOps, type FreePort } from '../model/insert.ts'
+import { addStepOps, joinExistingOps, placeFor, removeStepsOps, tidy } from '../model/step-ops.ts'
 import { dropTarget, placeHits, shiftOf, snap } from '../model/drop-hint.ts'
 import { NODE_SIZE } from '../model/contract.ts'
 import { bodySize, LABEL_H } from '../model/geometry.ts'
@@ -93,7 +94,7 @@ const props = defineProps({
   rightInset: { type: Function as PropType<() => number>, default: () => 0 }, // px the open try panel covers on the right: the camera works on what is left
 })
 const emit = defineEmits(['ops', 'select', 'toggle', 'select-many', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-setup', 'run-state'])
-const { screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getSelectedNodes, getViewport, setViewport, dimensions, findNode, updateNode } = useVueFlow()
+const { screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, zoomIn, zoomOut, getNodes, getSelectedNodes, getViewport, setViewport, dimensions, findNode, updateNode } = useVueFlow()
 const root = ref<HTMLElement | null>(null)
 // Single-item behaviour (hover card, flow highlight, Delete on a copy) applies when exactly one thing is selected.
 const only = computed(() => (props.selection.length === 1 ? props.selection[0] : null))
@@ -164,6 +165,7 @@ const flow = computed((): BoardFlowHighlight | null => {
     nodes.add(e.source).add(ends.has(e.target) ? copyId(e.target, e.id) : e.target)
   }
   for (const x of ids) if (ends.has(x)) nodes.delete(x) // a split end is drawn as its copies
+  for (const x of props.selection) nodes.add(boardOf(x)) // what is selected never fades behind another block's flow
   return { nodes, edges, out }
 })
 
@@ -261,6 +263,9 @@ const hover = shallowRef<{ id: string; facts: BlockFacts; at: HoverAt } | null>(
 const cardRef = ref<{ $el?: HTMLElement } | null>(null)
 let hoverTimer: ReturnType<typeof setTimeout> | null = null
 let moving = false
+// The view slid under a pointer that did not move: the block that came under it was not asked for.
+let parked: CanvasPoint | null = null
+const slide = () => { parked = pointer }
 const hideCard = () => { clearTimeout(hoverTimer!); hover.value = null }
 function showCard(node: { id: string }, el: Element | null | undefined) {
   const base = props.graph.nodes.find((n) => n.id === baseOf(node.id))
@@ -276,6 +281,8 @@ function showCard(node: { id: string }, el: Element | null | undefined) {
 }
 function onEnter({ event, node }: NodeMouseEvent) {
   hideCard()
+  if (parked && event && 'clientX' in event && event.clientX === parked.x && event.clientY === parked.y) return
+  parked = null
   hoverFlow(node.type === 'block' ? baseOf(node.id) : node.type === 'group' ? node.id : null)
   if (node.type !== 'block') return
   const el = (event?.target as Element | null)?.closest?.('.vue-flow__node') ?? event?.target as Element | null
@@ -295,15 +302,37 @@ function startConnection({ nodeId, handleId, handleType }: { nodeId?: string; ha
 }
 function onConnect(c: Connection) {
   connecting = null
-  send(opsFromConnect(props.graph, c))
+  joinTo(c.source, c.sourceHandle ?? '', c.target)
 }
+const START_IN = 'Không bước nào dẫn về bước đầu tiên. Muốn cho sửa lại, hãy nối tới bước “Trả lại để sửa”.'
+function joinTo(source: string, port: string, target: string | null) {
+  const why = refusal(source, target)
+  if (why) { toast({ title: why, tone: 'bad' }); return }
+  send(tidy(props.graph, opsFromConnect(props.graph, { source, sourceHandle: port, target }) ?? []))
+}
+// Why a line cannot end on a block, '' when it can.
+function refusal(source: string, target: string | null): string {
+  const node = props.graph.nodes.find((n) => n.id === baseOf(target))
+  return node?.kind === 'start' ? START_IN : source === target ? 'Một bước không nối tới chính nó.' : ''
+}
+// The whole block takes the line: it lights up while the line is over it, red where the line cannot end.
+let aimed: Element | null = null
+function aimLine(el: Element | null) {
+  if (aimed !== el) aimed?.classList.remove('blk-link-ok', 'blk-link-no')
+  aimed = el
+  if (el && connecting) el.classList.add(refusal(connecting.source, el.getAttribute('data-id')) ? 'blk-link-no' : 'blk-link-ok')
+}
+const blockAt = (x: number, y: number) => document.elementFromPoint?.(x, y)?.closest?.('.vue-flow__node-block, .vue-flow__node-group') ?? null
 function endConnection(event?: MouseEvent | TouchEvent) {
   const source = connecting
+  aimLine(null)
   connecting = null
   if (!source || !event || props.tryOpen) return
   const at = 'changedTouches' in event ? event.changedTouches[0] : event
   if (!at) return
   const el = document.elementFromPoint(at.clientX, at.clientY)
+  const block = root.value?.contains(el) ? blockAt(at.clientX, at.clientY) : null
+  if (block) return joinTo(source.source, source.port, block.getAttribute('data-id'))
   if (!el || !root.value?.contains(el) || !el.closest('.vue-flow__pane') || el.closest('.vue-flow__node, .vue-flow__edge')) return
   const target = insertionTarget(props.graph, source.source, source.port)
   if (target) openPicker(target, null, { x: at.clientX, y: at.clientY })
@@ -315,7 +344,12 @@ const removeTargets = (): string[] => (only.value && !isGroupNode(only.value) ? 
 function removeSelected() {
   const why = cannotRemove(props.graph, removeTargets())
   if (why) { toast({ title: why, tone: 'bad' }); return }
-  send(opsFromKey(props.graph, props.selection, { key: 'Delete' }, lastCopy) as GraphOp[])
+  send(removal())
+}
+// Steps taken out leave their neighbours joined; an edge, a note or one drawn copy of an end just goes.
+function removal(): GraphOp[] | null {
+  const ids = removeTargets()
+  return ids.every((id) => props.graph.nodes.some((n) => n.id === id)) ? tidy(props.graph, removeStepsOps(props.graph, ids)) : opsFromKey(props.graph, props.selection, { key: 'Delete' }, lastCopy) as GraphOp[] | null
 }
 
 // Copy and paste (spec 2026-11-11 §3). The selected blocks, never an edge or a note.
@@ -385,7 +419,7 @@ function onKey(e: KeyboardEvent) {
     const source = only.value ?? props.graph.nodes.find((n) => n.kind === 'start')?.id
     const target = source && insertionTarget(props.graph, lastOf(source))
     if (target) openPicker(target, null)
-    else toast({ title: 'Chọn một đường nối hoặc dấu cộng của nhánh muốn chèn.' })
+    else toast({ title: 'Chọn một đường nối hoặc dấu cộng của trường hợp muốn chèn.' })
     return
   }
   if (stepKeys && isStepKey(e, root.value)) { e.preventDefault(); return driver.next() }
@@ -396,7 +430,19 @@ function onKey(e: KeyboardEvent) {
   }
   if ((e.key === 'Delete' || e.key === 'Backspace') && props.selection.length) {
     const why = cannotRemove(props.graph, removeTargets())
-    if (why) { e.preventDefault(); toast({ title: why, tone: 'bad' }); return }
+    e.preventDefault()
+    if (why) toast({ title: why, tone: 'bad' })
+    else send(removal())
+    return
+  }
+  // From the board itself, never from a button that has the focus.
+  if (e.key === 'Enter' && e.target === root.value) {
+    const id = only.value ?? props.graph.nodes.find((n) => n.kind === 'start')?.id
+    if (!id) return
+    e.preventDefault()
+    if (isGroupNode(id)) toggleGroup(id.slice(groupNodeId('').length))
+    else if (props.graph.nodes.some((n) => n.id === id)) emit('open-setup', id)
+    return
   }
   const r = opsFromKey(props.graph, props.selection, e, lastCopy)
   if (e.key === 'Escape') { linking.value = null; if (props.selection.length) emit('select', null) }
@@ -406,11 +452,28 @@ function onKey(e: KeyboardEvent) {
   else send(r)
 }
 
-// A palette click puts the block at the view centre.
+// A palette click puts the step after the selected one, else before the end, already joined.
 function pick(kind: string) {
-  const box = root.value!.getBoundingClientRect()
-  const c = screenToFlowCoordinate({ x: box.left + box.width / 2, y: box.top + box.height / 2 })
-  send(newBlockOps(props.graph, kind, { x: Math.round(c.x - NODE_SIZE.w / 2), y: Math.round(c.y - NODE_SIZE.h / 2) }).ops)
+  const way = placeFor(props.graph, only.value && !isGroupNode(only.value) ? lastOf(only.value) : null)
+  if (way) insertAt(way, kind)
+  else {
+    const c = viewCentre(getViewport(), dimensions.value)
+    place(dropOps(props.graph, kind, c, { target: null }))
+  }
+}
+// The new step is open at its first question. An end asks nothing.
+function place(ops: GraphOp[]) {
+  const node = (ops.find((o) => o.op === 'addNode') as { node: CanvasNode } | undefined)?.node
+  send(ops)
+  if (node && node.kind !== 'end') emit('open-setup', node.id)
+}
+function insertAt(way: FreePort, kind: string) {
+  try {
+    const edge = props.graph.edges.find((e) => e.source === way.source && e.port === way.port)
+    // Which result of an extension goes on is not known here, so it is asked.
+    if (kind.startsWith(PLUGIN_TOKEN) && preview(edge ? insertOnEdgeOps(props.graph, edge.id, kind).ops : insertOnPortOps(props.graph, way, kind).ops)) return
+    place(tidy(props.graph, addStepOps(props.graph, way, kind).ops))
+  } catch (err) { toast({ title: (err as Error).message, tone: 'bad' }) }
 }
 
 // The + picker: opens under the button; a pick inserts on the edge or after the port. Focus returns to the + (or the board).
@@ -451,15 +514,13 @@ function confirmInsert() {
   pending.value = null
   // A validation response may replace the graph with an equivalent object while the dialog is open.
   if (request.graph !== props.graph && JSON.stringify(request.graph) !== JSON.stringify(props.graph)) return toast({ title: 'Sơ đồ vừa thay đổi. Hãy chọn lại vị trí chèn.' })
-  send(chooseContinuation(props.graph, request.ops, chosen.value))
+  place(chooseContinuation(props.graph, request.ops, chosen.value))
 }
 function insertPicked(kind: string) {
   const { edge, port } = picker.value!.target
   closePicker()
-  try {
-    const { ops } = edge ? insertOnEdgeOps(props.graph, edge, kind) : insertOnPortOps(props.graph, port!, kind)
-    if (!preview(ops)) send(ops)
-  } catch (err) { toast({ title: (err as Error).message, tone: 'bad' }) }
+  const way = edge ? props.graph.edges.find((e) => e.id === edge) : port
+  if (way) insertAt({ source: way.source, port: way.port }, kind)
 }
 
 // Drag and drop (spec §4): from the palette ({ kind }, pointer events on the window) or an unconnected block on the board
@@ -539,6 +600,11 @@ function chainOpsOn(g: CanvasGraph, s: DragSession, edge: string) {
   return ops
 }
 
+// What a palette block dropped on a line or beside a free way does: the same as adding the step there.
+function kindOps(g: CanvasGraph, kind: string, p: CanvasPoint, t: { edge?: string | null; port?: FreePort | null }): GraphOp[] {
+  const way = t.edge ? g.edges.find((e) => e.id === t.edge) : t.port
+  return !way || kind.startsWith(PLUGIN_TOKEN) || kind.startsWith(END_TOKEN) ? dropOps(g, kind, p, { target: t }) : addStepOps(g, { source: way.source, port: way.port }, kind).ops
+}
 function aimAt(p: CanvasPoint | null) {
   const s = session!
   const g = props.graph
@@ -549,7 +615,7 @@ function aimAt(p: CanvasPoint | null) {
     s.key = key
     s.ops = null
     s.refuse = null
-    try { if (t) s.ops = s.chain ? chainOpsOn(g, s, t.edge!) : s.node ? insertExistingOnEdgeOps(g, s.node, t.edge!) : dropOps(g, s.kind!, p!, { target: t }) } catch { /* not insertable: no target */ }
+    try { if (t) s.ops = s.chain ? chainOpsOn(g, s, t.edge!) : s.node ? joinExistingOps(g, s.node, t.edge!) : kindOps(g, s.kind!, p!, t) } catch { /* not insertable: no target */ }
     if (!s.ops?.some((o) => o.op === 'addEdge')) s.ops = null // a kind with no output is only placed, so it aims at nothing
     const id = s.chain ?? s.node ?? (s.ops?.find((o) => o.op === 'addNode') as { node: CanvasNode } | undefined)?.node.id
     const after = s.ops && applyOps(g, s.ops)
@@ -608,11 +674,13 @@ function finish(dropped: boolean) {
 // The drop: the preview's own ops, one emit. The rebuild that follows puts every block where the preview had it; if the
 // graph did not change (the screen refused the ops), the shifted blocks slide back.
 function drop(ops: GraphOp[], id = (ops.find((o) => o.op === 'addNode') as { node: CanvasNode } | undefined)?.node.id) {
-  if (!session?.chain && preview(ops)) { finish(false); return }
+  const fresh = !!session?.kind
+  if (session?.kind?.startsWith(PLUGIN_TOKEN) && preview(ops)) { finish(false); return }
   const before = props.graph
   finish(true)
   if (!still()) { settled = id!; setTimeout(() => { settled = null }, 300) }
-  send(ops)
+  if (fresh) place(ops)
+  else send(ops)
   nextTick(() => { if (props.graph === before) shiftTo({}); else shown = {} })
 }
 // Esc, a release off the board or on a covered spot: the shifted blocks go back and the ghost flies home to its card.
@@ -669,10 +737,19 @@ function fit(whole = false, animate = false) {
   const v = startViewport(props.graph, visible(), whole === true ? { minZoom: 0.2 } : {})
   if (v) animate ? driver.glideTo(v) : setViewport(v)
 }
+// A small process is seen whole; on a narrow screen the map would cover the drawing it stands for.
+const mapped = computed(() => props.graph.nodes.length >= 12 && dimensions.value.width > 0 && (globalThis.innerWidth ?? 0) >= 1280)
 let fitted = false
 watch(() => dimensions.value.width, (w) => {
-  if (w > 0 && !fitted) { fitted = true; fit() }
+  // Not while another view or the start screen stands in front: the size it has then is not the one it opens with.
+  if (w <= 0 || fitted || !onScreen()) return
+  fitted = true
+  fit()
+  const box = only.value && boxOf(folded.value, boardOf(only.value))
+  const shift = box && revealShift({ node: box, viewport: getViewport(), size: dimensions.value, inspector: 0 })
+  if (shift) { const v = getViewport(); setViewport({ ...v, x: v.x + shift.dx, y: v.y + shift.dy }) }
 }, { immediate: true })
+const onScreen = () => (root.value?.offsetWidth ?? 1) > 0 && !root.value?.closest?.('[inert]')
 
 // The animated run (spec 2026-11-11 §4): the dot rides the rendered path of the current edge, the camera follows it. The driver holds
 // the player and the camera; everything it needs from the DOM and Vue Flow comes from here. A dot and a viewport per frame stay in
@@ -733,6 +810,7 @@ const onPanDown = (e: PointerEvent) => {
 const endPan = () => { down = null }
 const onPanMove = (e: PointerEvent) => {
   pointer = { x: e.clientX, y: e.clientY }
+  if (connecting) aimLine(blockAt(e.clientX, e.clientY))
   if (isPan(down, e)) { down = null; driver.userMoved() }
 }
 // Shift + drag on the pane is Vue Flow's own selection rectangle (selection-key-code defaults to Shift): it selects through
@@ -757,6 +835,7 @@ defineExpose({
       const b = boxOf(folded.value, boardOf(id))
       if (!b) return
       lastCopy = null
+      slide()
       emit('select', id)
       // The details panel opens beside the board: the centre is of what it leaves, which Vue Flow measures only a frame later.
       await nextTick()
@@ -773,17 +852,21 @@ defineExpose({
       if (!b || !dimensions.value.width) return
       const h = findNode(b.id)?.dimensions?.height || b.h
       const v = getViewport()
-      const shift = revealShift({ node: { ...b, h }, viewport: v, size: dimensions.value })
+      // The panel beside the board is on the page already, so what the board has left is measured, not guessed.
+      const size = { width: root.value?.clientWidth || dimensions.value.width, height: root.value?.clientHeight || dimensions.value.height }
+      const shift = revealShift({ node: { ...b, h }, viewport: v, size, inspector: 0 })
       if (!shift) return
+      slide()
       const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       setViewport({ x: v.x + shift.dx, y: v.y + shift.dy, zoom: v.zoom }, { duration: still ? 0 : 200 })
     }
-    return openFor(id)?.then(go) ?? (isGroupNode(id) ? nextTick(go) : go()) // a new group's node is there after the next render
+    return openFor(id)?.then(go) ?? nextTick(go) // the panel, or a new group's node, is there after the next render
   },
+  showPoint: (at: CanvasPoint) => driver.focusPoint(at),
   focus: () => root.value?.focus?.(),
   fit: () => fit(true, true),
   // The opening view again: the start of the graph at a readable zoom.
-  start: () => fit(),
+  start: () => { if (onScreen()) fit(); else fitted = false },
 })
 </script>
 
@@ -800,9 +883,11 @@ defineExpose({
       <template #node-groupFrame="p"><GroupFrame v-bind="p" /></template>
       <template #edge-flow="p"><FlowEdge v-bind="p" /></template>
       <Background variant="dots" />
-      <MiniMap v-if="!tryOpen" position="bottom-right" pannable zoomable node-color="var(--color-smoke)" node-stroke-color="var(--color-steel)"
+      <MiniMap v-if="!tryOpen && mapped" position="bottom-right" pannable zoomable node-color="var(--color-smoke)" node-stroke-color="var(--color-steel)"
         mask-color="color-mix(in srgb, var(--color-paper) 60%, transparent)" />
-      <Controls position="bottom-left" :show-fit-view="false">
+      <Controls position="bottom-left" :show-fit-view="false" :show-zoom="false" :show-interactive="false">
+        <ControlButton aria-label="Phóng to" title="Phóng to" @click="zoomIn()"><UiIcon name="plus" class="size-4" /></ControlButton>
+        <ControlButton aria-label="Thu nhỏ" title="Thu nhỏ" @click="zoomOut()"><UiIcon name="minus" class="size-4" /></ControlButton>
         <!-- Vue Flow's own fit ignores the readable-zoom rule and the 100% cap, so the board fits itself. -->
         <ControlButton aria-label="Vừa khung nhìn" title="Vừa khung nhìn" @click="fit(true, true)"><UiIcon name="maximize-2" class="size-4" /></ControlButton>
         <ControlButton aria-label="Tự xếp các khối" title="Tự xếp các khối" @click="layout"><UiIcon name="layout-grid" class="size-4" /></ControlButton>
@@ -850,12 +935,12 @@ defineExpose({
       <option value="compact">Thu gọn</option>
       <option value="detail">Luôn hiện chi tiết</option>
     </select>
-    <UiDialog :open="!!pending" title="Chọn nhánh đi tiếp" confirm-label="Chèn khối" cancel-label="Hủy"
+    <UiDialog :open="!!pending" title="Chọn trường hợp đi tiếp" confirm-label="Chèn bước" cancel-label="Hủy"
       :confirm-disabled="!chosen" @confirm="confirmInsert" @close="pending = null">
       <template v-if="pending">
         <p class="text-body wrap-anywhere">Chèn <strong>{{ pending.plan.node.name }}</strong> sau {{ nameOf(pending.plan.from) }}.</p>
         <fieldset class="flex min-w-0 flex-col gap-2">
-          <legend class="mb-2 text-body font-semibold wrap-anywhere">Nhánh nào sẽ nối đến {{ nameOf(pending.plan.to) }}?</legend>
+          <legend class="mb-2 text-body font-semibold wrap-anywhere">Trường hợp nào sẽ nối đến {{ nameOf(pending.plan.to) }}?</legend>
           <label v-for="port in pending.plan.ports" :key="port" class="flex min-h-11 cursor-pointer items-center gap-3 rounded-button border px-3 py-2 text-body"
             :class="chosen === port ? 'border-blue bg-blue-tint' : 'border-field hover:bg-paper'">
             <input v-model="chosen" type="radio" name="continuation" :value="port" />
@@ -863,7 +948,7 @@ defineExpose({
             <span v-if="chosen && chosen !== port" class="ml-auto text-small text-steel">Chưa nối</span>
           </label>
         </fieldset>
-        <p class="text-small text-steel">Nối các nhánh còn lại bằng dấu cộng trên sơ đồ trước khi đưa vào sử dụng.</p>
+        <p class="text-small text-steel">Nối các trường hợp còn lại bằng dấu cộng trên sơ đồ trước khi đưa vào sử dụng.</p>
       </template>
     </UiDialog>
     <InsertPicker v-if="picker" :context="pickerTitle" :at="picker.at" :with-end="!!picker.target.port" :port="picker.target.port?.port" @pick="insertPicked" @close="closePicker" />

@@ -62,7 +62,7 @@ test('my requests: filtered by application, opened in it when allowed, tracked a
   const requests = [request('p1', 'nhap-kho'), request('p2', 'nghi-phep')]
   const { page } = await mount('MyRequests.vue', { requests })
   assert.match(page.text, /Kiểm đếm \(bản cũ\)/, "the step's name as its own definition has it")
-  assert.equal(page.need('case-p1').props.href, '#/ung-dung/nhap-kho/ho-so/p1')
+  assert.equal(page.need('case-p1').props.href, '#/ung-dung/nhap-kho/ho-so/p1?ve=mine')
   assert.equal(page.need('case-p2').props.href, '#/de-nghi/p2')
   const closed = await mount('MyRequests.vue', { requests }, { known: applicationsOf([store], [], []) })
   assert.equal(closed.page.need('case-p1').props.href, '#/de-nghi/p1')
@@ -73,14 +73,12 @@ test('my requests: filtered by application, opened in it when allowed, tracked a
   assert.equal(old.page.el('mine-app') == null, true, 'no filter without an application')
 })
 
-test('tracking: a link into the application, and only there', async () => {
-  const callApi = async () => ({ processInstanceId: 'p1', process: 'Nhập kho', title: 'Lô 1', status: 'x', done: false, running: true, waitingSince: null, overdue: false, taskId: null, documentId: null, steps: [], progress: null, events: [], seals: [] })
-  const { page, went } = await mount('RequestTrack.vue', { id: 'p1', processKey: 'nhap-kho', callApi })
+test('tracking tells whose process the request is of, for the way into its application', async () => {
+  const told: unknown[] = []
+  const callApi = async () => ({ processInstanceId: 'p1', process: 'Nhập kho', processKey: 'nhap-kho', title: 'Lô 1', status: 'x', done: false, running: true, waitingSince: null, overdue: false, taskId: null, documentId: null, steps: [], progress: null, events: [], seals: [] })
+  const { page } = await mount('RequestTrack.vue', { id: 'p1', callApi, onTitle: (of: { processKey: unknown }) => { told.push(of.processKey) } })
   assert.match(page.text, /Hệ thống đang kiểm tra/)
-  await page.click('track-open-app')
-  assert.deepEqual(went.at(-1), ['appCase', { key: 'nhap-kho', id: 'p1' }])
-  const plain = await mount('RequestTrack.vue', { id: 'p1', callApi })
-  assert.equal(plain.page.el('track-open-app') == null, true)
+  assert.deepEqual(told, ['nhap-kho'])
 })
 
 test('a list that never arrived is not called empty', async () => {
@@ -114,7 +112,7 @@ test('what the person handled opens where the server says it may, finished or no
   let more = 0
   const { page } = await mount('Tasks.vue', { tasks: [], handled: [row('a'), row('b', { ending: null, waitingFor: 'Kế toán duyệt', href: null })], handledTotal: 30, handledMore: true, onMoreHandled: () => { more++ } }, { query: { xem: 'da-xu-ly' } })
   assert.match(page.text, /Đã xử lý30/)
-  assert.ok(page.find((p) => p.href === '#/ung-dung/nhap-kho/ho-so/a'))
+  assert.ok(page.find((p) => p.href === '#/ung-dung/nhap-kho/ho-so/a?ve=tasks'))
   assert.ok(!page.find((p) => String(p.href).endsWith('/b')), 'no address, no link')
   assert.match(page.text, /Đã duyệt/)
   assert.match(page.text, /Chờ Kế toán duyệt/)

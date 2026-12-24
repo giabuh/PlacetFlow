@@ -10,7 +10,7 @@ const PROCESSES = [{ key: 'giay', name: 'Giấy xác nhận', description: 'Xin 
 const REQUEST = { process_instance_id: 'pi-1', title: 'Giấy vay vốn', process: 'Giấy xác nhận', process_key: 'giay', created_at: '2026-12-20T02:00:00Z', status: 'Phòng CTSV duyệt', done: false, running: false, taskId: null }
 const task = (id: string, over: object = {}) => ({ id, title: 'Tờ trình ' + id, name: 'Trưởng phòng duyệt', process: 'Tờ trình', mode: 'review', initiator: 'nv.an', createTime: new Date().toISOString(), ...over })
 const app = (key: string, waiting = 0) => ({ key, name: 'Ứng dụng ' + key, subject: 'Phiếu', create: 'Tạo phiếu', palette: 'teal', waiting, canStart: true, manage: false })
-const mount = (over: Record<string, unknown> = {}, context: object = {}) => mountSfc('features/home/Home.vue', { context: { roles: ['nhan-vien'], reviewer: false, ...context }, tasks: list([]), requests: list([]), processes: list(PROCESSES), apps: list([]), ...over })
+const mount = (over: Record<string, unknown> = {}, context: object = {}) => mountSfc('features/home/Home.vue', { context: { roles: ['nhan-vien'], reviewer: false, ...context }, tasks: list([]), requests: list([]), processes: list(PROCESSES), apps: list([]), dues: list([]), ...over })
 afterEach(() => drafts.clear())
 
 test('a first visit asks what to send, with at most six choices that open their form', async () => {
@@ -41,6 +41,17 @@ test('five rows, then the way to all of them', async () => {
   const page = await mount({ tasks: list(Array.from({ length: 12 }, (_, i) => task('t' + i))) })
   assert.ok(page.el('need-t4') && !page.el('need-t5'))
   assert.match(page.text, /Xem tất cả 12 việc/)
+})
+
+test('a register row that is due waits in the same list, opens its row and is not hidden behind "nothing to do"', async () => {
+  const due = { book: 'b1', name: 'Thiết bị', item: 'i1', code: 'TB-01', label: 'Máy in', due: '2020-01-20', recipient: 'ctsv' }
+  const page = await mount({ dues: list([due]) })
+  assert.match(page.text, /Máy in · TB-01[\s\S]*Đến hạn 20\/01\/2020, quá \d+ ngày · Sổ Thiết bị/)
+  assert.ok(page.el('checked-i1') && page.find((p) => p.href === '#/so-du-lieu/b1/dong/i1'))
+  assert.equal(page.el('needs-none'), null)
+  const lost = await mount({ dues: list([], { loaded: false, failed: 'Mất kết nối' }) })
+  assert.match(lost.text, /Chưa tải được các dòng đến hạn trong sổ dữ liệu: Mất kết nối/)
+  assert.equal(lost.el('needs-none'), null)
 })
 
 test('a half-filled form leads back to where it was, and is let go only after a question', async () => {

@@ -13,7 +13,7 @@ function later(old:string,next:string) {
   return delta !== undefined && delta>0
 }
 
-// This first schema uses column position as its identity. Reject moves and structural
+// This first schema uses column position as its identity. Columns the owner added stand behind those of the template. Reject moves and structural
 // changes so data, inspection references and lifecycle controls never drift silently.
 export function compare(local:Snapshot, value:unknown) {
   const base = local.template
@@ -22,11 +22,11 @@ export function compare(local:Snapshot, value:unknown) {
   catch { return fail('Không đọc được bản cập nhật mẫu sổ.') }
   if (!base || base.id!==next.id || base.kind!==next.kind || !later(base.version,next.version))
     return fail('Chọn phiên bản mới hơn của cùng mẫu sổ.')
-  if (base.fields.length!==next.fields.length || local.fields.length!==base.fields.length ||
+  if (base.fields.length!==next.fields.length || local.fields.length<base.fields.length ||
     next.fields.some((f,i) => f.type!==base.fields[i].type || f.required!==base.fields[i].required ||
       base.fields.some((old,j) => i!==j && old.name.trim().toLowerCase()===f.name.trim().toLowerCase())))
     return fail('Cấu trúc cột đã thay đổi. Hãy nhập thành sổ riêng để bảo toàn dữ liệu.')
-  const entries = [local.name,...local.fields.map(f=>f.name)].map((name,i) => {
+  const entries = [local.name,...local.fields.slice(0,base.fields.length).map(f=>f.name)].map((name,i) => {
     const before = i ? base.fields[i-1].name : base.title
     const incoming = i ? next.fields[i-1].name : next.title
     const conflict = name!==before && incoming!==before && name!==incoming
@@ -47,6 +47,6 @@ export function mergeTemplate(local:Snapshot, value:unknown, choices:unknown):Sn
     if (choice!=='local' && choice!=='incoming') return fail('Chọn cách xử lý mỗi tên đang xung đột.')
     return choice==='local'?row.local:row.incoming
   })
-  const {name,fields} = definition({name:names[0],fields:local.fields.map((f,i)=>({...f,name:names[i+1]}))})
+  const {name,fields} = definition({name:names[0],fields:local.fields.map((f,i)=>({...f,name:names[i+1] ?? f.name}))})
   return {name,fields,template:next}
 }

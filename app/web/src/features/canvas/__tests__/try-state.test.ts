@@ -141,7 +141,7 @@ test('pathUpTo keeps the prefix up to a step, the whole run for null', () => {
 })
 
 test('pathView: a branch row reads as its sentence in the step and the chip, the otherwise keeps its words', () => {
-  const gw = { id: 'gw', kind: 'branch', name: 'Rẽ nhánh', props: { rows: [{ id: 'r1', when: [], reason: '' }], otherwise: true } } as unknown as CanvasNode
+  const gw = { id: 'gw', kind: 'branch', name: 'Chia trường hợp', props: { rows: [{ id: 'r1', when: [], reason: '' }], otherwise: true } } as unknown as CanvasNode
   const g = { ...graph, nodes: [...graph.nodes, gw] }
   const v = pathView(g, { path: [{ node: 'gw', port: 'r1', edge: 'e', why: 'Số tiền lớn hơn 5 (8)' }] })
   assert.deepEqual([v.steps[0].portLabel, v.steps[0].why, v.chips.gw], ['Số tiền lớn hơn 5 (8)', '', 'Số tiền lớn hơn 5 (8)'])

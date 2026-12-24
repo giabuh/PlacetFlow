@@ -1,17 +1,16 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Thiết bị / Bản sao số (IT/OT): loads GET /api/thiet-bi and reads it again on every 'ot' event of the live stream. -->
+<!-- Thiết bị: loads GET /api/thiet-bi and reads it again on every 'ot' event of the live stream. -->
 <script setup lang="ts">
 import { ref, inject, watch, onMounted, onBeforeUnmount } from 'vue'
 import { api, stream } from '../../core/api.ts'
-import { RUN, RELOAD } from '../../core/run.ts'
+import { RELOAD } from '../../core/run.ts'
 import { connect, type ConnectState } from '../ban-sao/stream.ts'
 import { throttle } from '../ban-sao/live-page.ts'
 import ThietBiView from './ThietBiView.vue'
 import { firstOpen, type OtResponse } from './thiet-bi.ts'
 
-defineProps({ busy: String })
-const run = inject(RUN)!
 const data = ref<OtResponse | null>(null)
+const failed = ref('')
 const open = ref<string | null>(null)
 const live = ref<ConnectState>('connecting')
 const now = ref(Date.now())
@@ -22,12 +21,13 @@ async function read() {
   const a = await api<OtResponse>('/thiet-bi')
   if (!alive) return
   data.value = a
+  failed.value = ''
   now.value = Date.now()
   if (!chosen) open.value = firstOpen(a.thietBi)
 }
-// The first read and "Làm mới" show their error; a read pushed by the stream keeps the last data when it fails.
-const load = () => run('Đang tải…', read)
-const reload = throttle(() => { read().catch(() => {}) })
+// A read that fails keeps the last data and says so.
+const load = () => read().catch((e: Error) => { if (alive) failed.value = e.message || 'Lỗi không rõ' })
+const reload = throttle(load)
 const abort = new AbortController()
 let tick: ReturnType<typeof setInterval> | undefined
 
@@ -49,5 +49,5 @@ function select(key: string) {
 </script>
 
 <template>
-  <ThietBiView :data="data" :open="open" :live="live" :now="now" @select="select" />
+  <ThietBiView :data="data" :open="open" :live="live" :now="now" :failed="failed" @reload="load" @select="select" />
 </template>

@@ -20,7 +20,7 @@ test('newGraph passes the shape check and has the Decision 6 blocks', () => {
 })
 
 test('palette order, titles and icons', () => {
-  assert.deepEqual(PALETTE().map((g) => g.group), ['Dữ liệu & luật', 'Con người', 'Hệ thống', 'Sắp có'])
+  assert.deepEqual(PALETTE().map((g) => g.group), ['Dữ liệu và quy tắc', 'Con người', 'Hệ thống', 'Sắp có'])
   assert.deepEqual(PALETTE().flatMap((g) => g.blocks.map((b) => b.kind)), ['lookup', 'write', 'rule', 'branch', 'approval', 'staff', 'revise', 'screening', 'issue', null])
   assert.equal(PALETTE()[3].disabled, true)
   for (const k of KINDS) assert.ok(titleOf(k) && KIND_ICON[k], k)
@@ -67,9 +67,9 @@ test('rule adds a table; screening and issue add process side ops only when null
   assert.equal(rule.ops[1].op, 'setTable')
   g = applyOps(g, rule.ops)
   assert.equal((g.nodes.at(-1) as RuleNode).props.table, 'xinNghi_t1')
-  assert.deepEqual(g.tables[0], { key: 'xinNghi_t1', file: 't1', fileId: 'xinNghiT1', fileName: 'Quy tắc tính', name: 'Quy tắc tính', hit: 'FIRST', role: 'value', inputs: [], outputs: [], rows: [] })
+  assert.deepEqual(g.tables[0], { key: 'xinNghi_t1', file: 't1', fileId: 'xinNghiT1', fileName: 'Quy tắc', name: 'Quy tắc', hit: 'FIRST', role: 'value', inputs: [], outputs: [], rows: [] })
   g = applyOps(g, newBlockOps(g, 'rule', { x: 0, y: 0 }).ops)
-  assert.deepEqual([g.tables[1].key, g.tables[1].file, g.tables[1].name], ['xinNghi_t2', 't2', 'Quy tắc tính 2'])
+  assert.deepEqual([g.tables[1].key, g.tables[1].file, g.tables[1].name], ['xinNghi_t2', 't2', 'Quy tắc 2'])
   ok(g)
   assert.equal((newBlockOps(newGraph({ managers: [] }), 'rule', { x: 0, y: 0 }).ops[1] as Extract<GraphOp, { op: 'setTable' }>).key, 'moi_t1')
   const s = newBlockOps(g, 'screening', { x: 0, y: 0 })
@@ -83,7 +83,7 @@ test('rule adds a table; screening and issue add process side ops only when null
 test('PORT_LABEL', () => {
   const row = (id: string, when: CanvasCondition[]) => ({ id, when, reason: '' })
   const n = { kind: 'branch', timer: { id: 't', duration: 'x', edge: null }, props: { otherwise: true, rows: [row('r1', [{ var: 'a', op: '>', value: 5 }, { var: 'b', op: '==', ref: 'c' }]), row('r2', [])] } } as CanvasNode
-  assert.deepEqual(PORT_LABEL(n), { r1: 'Nhánh 1', r2: 'Nhánh 2', otherwise: 'Còn lại', timer: 'Hết giờ' })
+  assert.deepEqual(PORT_LABEL(n), { r1: 'Trường hợp 1', r2: 'Trường hợp 2', otherwise: 'Còn lại', timer: 'Hết giờ' })
   const a = { kind: 'approval', timer: null, props: { decisions: ['duyet', 'tu-choi', 'bo-sung'] } } as CanvasNode
   assert.deepEqual(PORT_LABEL(a), { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' })
   assert.deepEqual(PORT_LABEL({ kind: 'issue', timer: null, props: {} } as CanvasNode), { issued: 'Đã cấp', failed: 'Cấp lỗi' })
@@ -112,7 +112,7 @@ test('lookup names keep letter initials only', () => {
 })
 
 test('renamed titles', () => {
-  assert.deepEqual([titleOf('start'), titleOf('rule'), titleOf('revise'), titleOf('end')], ['Người gửi nộp hồ sơ', 'Quy tắc tính', 'Trả lại người gửi sửa', 'Kết quả'])
+  assert.deepEqual([titleOf('start'), titleOf('rule'), titleOf('revise'), titleOf('end')], ['Người gửi nộp hồ sơ', 'Quy tắc', 'Trả lại người gửi sửa', 'Kết quả'])
 })
 
 test('a case is ended by naming how: approved or rejected, the rejected one first after "Từ chối"', () => {

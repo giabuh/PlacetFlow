@@ -333,7 +333,7 @@ defineExpose({ focusRule })
   <div class="flex min-w-0 flex-col gap-4">
     <section v-if="!fixedOut" class="flex flex-col gap-2">
       <h3 class="text-small font-semibold">Bảng này tính ra gì?</h3>
-      <p class="text-small text-fog">Ví dụ: Cấp duyệt, Mức phụ cấp. Khối Rẽ nhánh hoặc Duyệt phía sau sẽ đọc giá trị này.</p>
+      <p class="text-small text-fog">Ví dụ: Cấp duyệt, Mức phụ cấp. Bước Chia trường hợp hoặc Duyệt phía sau sẽ đọc giá trị này.</p>
       <div v-for="(o, i) in table.outputs" :key="i" class="flex min-w-0 flex-col gap-1">
        <div class="flex min-w-0 flex-nowrap items-center gap-2">
         <input :ref="(el) => bindRef(outLabelRefs, i, el)" :id="`i-qo${i}-label`" :data-autofocus="outLabelAutofocus(i) ? '' : undefined" maxlength="200" :aria-label="`Tên kết quả ${i + 1}`" :class="[input, 'min-w-0 flex-1']" :value="outLabel(o)" @change="patch({ outputs: at(table.outputs, i, { label: ($event.target as HTMLInputElement).value }) })" />
@@ -354,7 +354,7 @@ defineExpose({ focusRule })
     </section>
     <slot name="after-outputs" />
     <p v-if="!vars.length" id="i-q-novars" role="note" class="rounded-card border border-amber bg-amber-tint p-2 text-body text-amber">
-      Nối khối này vào luồng trước: kéo dây từ {{ T('nguoiGui') }} nộp {{ t('hoSo') }} (hoặc Tra dữ liệu) tới khối này để chọn dữ liệu.
+      Chưa bước nào dẫn tới bước này nên chưa có dữ liệu để chọn. Hãy nối nó sau bước {{ T('nguoiGui') }} nộp {{ t('hoSo') }} hoặc Tra dữ liệu.
     </p>
     <FreeTextTip id="i-q-tip" :vars="vars" />
     <section class="flex flex-col gap-3">

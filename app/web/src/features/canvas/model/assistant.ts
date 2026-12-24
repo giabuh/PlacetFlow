@@ -170,7 +170,7 @@ export function clearGoiY(storage: StorageLike, draftKey: string): void {
 }
 const quoted = (text: unknown): string => `"${text}"`
 // What a cut note counts, by the list the repair capped.
-const CUT_WHAT: Record<string, string> = { fields: 'mục', values: 'lựa chọn', lookups: 'nguồn', rules: 'luật', approvals: 'cấp duyệt', criteria: 'tiêu chí AI', writes: 'khối ghi dữ liệu' }
+const CUT_WHAT: Record<string, string> = { fields: 'mục', values: 'lựa chọn', lookups: 'nguồn', rules: 'quy tắc', approvals: 'cấp duyệt', criteria: 'tiêu chí AI', writes: 'khối ghi dữ liệu' }
 const STEPS_OF = (steps: number[]): string => steps.join(' và ')
 // Through t() at render time: the note texts follow the organization's words, and the server holds none of them.
 const TEXT: Record<string, (params: AssistantNoteParams) => string> = {
@@ -194,8 +194,8 @@ const TEXT: Record<string, (params: AssistantNoteParams) => string> = {
   source_order: () => 'Đã xếp lại thứ tự các nguồn để nguồn sau đọc được nguồn trước.',
   source_personal: ({ label }) => `${T('nguoiDuyet')} sẽ thấy dữ liệu của ${quoted(label)}. Hãy xem lại ở bước 3.`,
   source_from_sender: ({ label }) => `Nguồn ${quoted(label)} đang tra theo ${t('nguoiGui')}. Nếu nguồn này không có dòng theo từng người thì sẽ luôn "không tìm thấy". Hãy xem lại ở bước 3.`,
-  rule_dropped: ({ reason }) => `Đã bỏ luật ${quoted(reason)} vì không đọc được điều kiện. Hãy đặt lại ở bước 4 nếu cần.`,
-  not_found_row: ({ label }) => `Đã thêm luật báo lý do khi không tìm thấy dữ liệu trong ${quoted(label)}. Nếu không có dữ liệu là bình thường, hãy chọn "Bỏ qua" ở bước 3.`,
+  rule_dropped: ({ reason }) => `Đã bỏ quy tắc ${quoted(reason)} vì không đọc được điều kiện. Hãy đặt lại ở bước 4 nếu cần.`,
+  not_found_row: ({ label }) => `Đã thêm quy tắc báo lý do khi không tìm thấy dữ liệu trong ${quoted(label)}. Nếu không có dữ liệu là bình thường, hãy chọn "Bỏ qua" ở bước 3.`,
   routing_unread: ({ reason }) => (reason ? `Không đọc được điều kiện ${quoted(reason)}. Hãy đặt lại phân cấp ở bước 5.` : 'Không đọc được phân cấp trợ lý đề xuất. Hãy đặt lại ở bước 5 nếu cần.'),
   level_unknown: ({ name }) => `Bước ${quoted(name)} không gắn được với cấp duyệt nào nên luôn chạy.`,
   approver_missing: ({ name, unmatched }) => `Hãy chọn nhóm duyệt cho bước ${quoted(name)}${unmatched ? `, mô tả ghi ${quoted(unmatched)}` : ''}.`,
@@ -216,8 +216,8 @@ const TEXT: Record<string, (params: AssistantNoteParams) => string> = {
   routing_all_levels: () => `Bước cuối không gắn với cấp nào, nên mọi cấp đều đi qua bước cuối. Hãy xem lại ở bước 5.`,
   criteria_dropped: () => 'Đã bỏ một số tiêu chí AI trống hoặc quá dài.',
   write_dropped: () => 'Đã bỏ khối ghi dữ liệu trỏ tới nguồn, cột hoặc mục không có.',
-  rule_number_unstated: ({ reason }) => `Đã bỏ luật ${quoted(reason)} vì mô tả không nêu con số đó; cần thì thêm lại trong bảng điều kiện.`,
-  rule_restates_routing: ({ reason }) => `Đã bỏ luật ${quoted(reason)} vì nó chỉ nhắc lại ngưỡng chọn cấp duyệt, đã có ở phần phân cấp.`,
+  rule_number_unstated: ({ reason }) => `Đã bỏ quy tắc ${quoted(reason)} vì mô tả không nêu con số đó; cần thì thêm lại trong bảng điều kiện.`,
+  rule_restates_routing: ({ reason }) => `Đã bỏ quy tắc ${quoted(reason)} vì nó chỉ nhắc lại ngưỡng chọn cấp duyệt, đã có ở phần phân cấp.`,
   unsupported_ask: ({ what } = {}) => ({
     parallel: 'Khung vẽ chưa hỗ trợ duyệt song song: các cấp duyệt được vẽ nối tiếp nhau. Hãy xem lại.',
     subprocess: 'Khung vẽ chưa hỗ trợ quy trình con: phần này chưa được vẽ, hãy bổ sung bằng tay.',
@@ -235,16 +235,16 @@ const STEP_FREE: Record<string, (params: AssistantNoteParams) => string> = {
   source_personal: ({ label }) => `${T('nguoiDuyet')} sẽ thấy dữ liệu của ${quoted(label)}. Hãy xem lại ở ${LK}.`,
   source_from_sender: ({ label }) => `Nguồn ${quoted(label)} đang tra theo ${t('nguoiGui')}. Nếu nguồn này không có dòng theo từng người thì sẽ luôn "không tìm thấy". Hãy xem lại ở ${LK}.`,
   approver_reads: ({ group, label }) => `${T('nguoiDuyet')} thuộc ${quoted(group)} sẽ thấy dữ liệu của ${label ? quoted(label) : 'các nguồn đã chọn'}. Hãy xem lại ở ${LK}.`,
-  not_found_row: ({ label }) => `Đã thêm luật báo lý do khi không tìm thấy dữ liệu trong ${quoted(label)}. Nếu không có dữ liệu là bình thường, hãy chọn "Bỏ qua" ở ${LK}.`,
-  rule_dropped: ({ reason }) => `Đã bỏ luật ${quoted(reason)} vì không đọc được điều kiện. Hãy đặt lại ở khối Quy tắc tính nếu cần.`,
-  routing_unread: ({ reason }) => (reason ? `Không đọc được điều kiện ${quoted(reason)}. Hãy đặt lại phân cấp ở khối Rẽ nhánh.` : 'Không đọc được phân cấp trợ lý đề xuất. Hãy đặt lại ở khối Rẽ nhánh nếu cần.'),
-  not_found_no_column: ({ name }) => `Bước ${quoted(name)} được ghi là chỉ dùng khi không tìm thấy dữ liệu, nhưng không có bước nào trước nó lấy nhóm duyệt theo dữ liệu, nên bước này luôn chạy. Hãy xem lại ở khối Rẽ nhánh.`,
-  not_found_unread: ({ name }) => `Không rõ bước ${quoted(name)} có chỉ dùng khi không tìm thấy dữ liệu hay không, nên bước này luôn chạy. Hãy xem lại ở khối Rẽ nhánh.`,
-  level_single_step: ({ name, level }) => `Chỉ có bước ${quoted(name)} nên bước này duyệt mọi ${t('hoSo')}, không riêng cấp ${quoted(level)}. Hãy xem lại ở khối Rẽ nhánh.`,
-  routing_all_run: ({ level }) => `Bước cuối dành cho cấp ${quoted(level)} nhưng vẫn duyệt mọi ${t('hoSo')}: nếu chỉ cho cấp này đi tiếp thì sẽ có bước duyệt trước đó bị bỏ qua. Hãy xem lại phân cấp ở khối Rẽ nhánh.`,
-  escalate_fixed: ({ level }) => `Sau các bước trước, chỉ cấp ${quoted(level)} mới đi tiếp tới bước cuối. Điều kiện chuyển này nằm ở các khối trước và chỉ xem được; muốn đổi thì xóa khối đó rồi thêm lại ở khối Rẽ nhánh.`,
-  routing_all_levels: () => 'Bước cuối không gắn với cấp nào, nên mọi cấp đều đi qua bước cuối. Hãy xem lại ở khối Rẽ nhánh.',
-  both_run: () => `Hai cấp đều duyệt mọi ${t('hoSo')}. Nếu cấp sau chỉ dùng khi không tìm thấy, hãy thêm khối Rẽ nhánh trước cấp đó.`,
+  not_found_row: ({ label }) => `Đã thêm quy tắc báo lý do khi không tìm thấy dữ liệu trong ${quoted(label)}. Nếu không có dữ liệu là bình thường, hãy chọn "Bỏ qua" ở ${LK}.`,
+  rule_dropped: ({ reason }) => `Đã bỏ quy tắc ${quoted(reason)} vì không đọc được điều kiện. Hãy đặt lại ở khối Quy tắc nếu cần.`,
+  routing_unread: ({ reason }) => (reason ? `Không đọc được điều kiện ${quoted(reason)}. Hãy đặt lại phân cấp ở bước Chia trường hợp.` : 'Không đọc được phân cấp trợ lý đề xuất. Hãy đặt lại ở bước Chia trường hợp nếu cần.'),
+  not_found_no_column: ({ name }) => `Bước ${quoted(name)} được ghi là chỉ dùng khi không tìm thấy dữ liệu, nhưng không có bước nào trước nó lấy nhóm duyệt theo dữ liệu, nên bước này luôn chạy. Hãy xem lại ở bước Chia trường hợp.`,
+  not_found_unread: ({ name }) => `Không rõ bước ${quoted(name)} có chỉ dùng khi không tìm thấy dữ liệu hay không, nên bước này luôn chạy. Hãy xem lại ở bước Chia trường hợp.`,
+  level_single_step: ({ name, level }) => `Chỉ có bước ${quoted(name)} nên bước này duyệt mọi ${t('hoSo')}, không riêng cấp ${quoted(level)}. Hãy xem lại ở bước Chia trường hợp.`,
+  routing_all_run: ({ level }) => `Bước cuối dành cho cấp ${quoted(level)} nhưng vẫn duyệt mọi ${t('hoSo')}: nếu chỉ cho cấp này đi tiếp thì sẽ có bước duyệt trước đó bị bỏ qua. Hãy xem lại phân cấp ở bước Chia trường hợp.`,
+  escalate_fixed: ({ level }) => `Sau các bước trước, chỉ cấp ${quoted(level)} mới đi tiếp tới bước cuối. Điều kiện chuyển này nằm ở các khối trước và chỉ xem được; muốn đổi thì xóa khối đó rồi thêm lại ở bước Chia trường hợp.`,
+  routing_all_levels: () => 'Bước cuối không gắn với cấp nào, nên mọi cấp đều đi qua bước cuối. Hãy xem lại ở bước Chia trường hợp.',
+  both_run: () => `Hai cấp đều duyệt mọi ${t('hoSo')}. Nếu cấp sau chỉ dùng khi không tìm thấy, hãy thêm bước Chia trường hợp trước cấp đó.`,
   no_approvals: () => 'Trợ lý chưa đề xuất được cấp duyệt nào. Hãy thêm khối Duyệt.',
   no_template: () => `Hãy chọn mẫu ${t('vanBan')} ở khối Cấp ${t('vanBan')}.`,
   part_failed: ({ part }) => `Trợ lý chưa gợi ý được phần này. Hãy tự vẽ phần ${PART_LABELS()[part! - 1] ?? 'này'}.`,
@@ -257,7 +257,7 @@ export function notesByStep<T extends { step: number }>(notes: T[]): { step: num
   const steps = [...new Set(notes.map((n) => n.step))].sort((a, b) => a - b)
   return steps.map((step) => ({ step, notes: notes.filter((n) => n.step === step) }))
 }
-export const PART_LABELS = (): string[] => ['Thông tin chung và mục cần điền', 'Nguồn dữ liệu và luật', 'Cấp duyệt, rẽ nhánh và tiêu chí AI']
+export const PART_LABELS = (): string[] => ['Thông tin chung và mục cần điền', 'Nguồn dữ liệu và quy tắc', 'Cấp duyệt, chia trường hợp và tiêu chí AI']
 export const STATE_LABEL: Record<PartState, string> = { todo: 'Chưa làm', doing: 'Đang làm', done: 'Xong', failed: 'Chưa gợi ý được' }
 export const waitingText = (seconds: number): string => `Đã chờ ${seconds} giây. Lần đầu có thể mất vài phút.`
 // Whole periods only, so a screen reader is not flooded.

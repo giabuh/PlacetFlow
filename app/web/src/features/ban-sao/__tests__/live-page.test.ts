@@ -1,36 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pulseKeys, count, newCounters, tickerText, pushLine, throttle } from '../live-page.ts'
+import { eventText, moreText, throttle, tilesOf, TILES } from '../live-page.ts'
 
-const known = new Set(['Process:mua-sam', 'Step:mua-sam:tpReview'])
-const labels = new Map([['Process:mua-sam', 'Đề nghị mua sắm'], ['Step:mua-sam:tpReview', 'Trưởng phòng duyệt']])
-
-test('pulse keys: process and step, unknown ignored', () => {
-  assert.deepEqual(pulseKeys({ loai: 'gui', quyTrinh: 'mua-sam' }, known), ['Process:mua-sam'])
-  assert.deepEqual(pulseKeys({ loai: 'quyet-dinh', quyTrinh: 'mua-sam', buoc: 'tpReview' }, known), ['Process:mua-sam', 'Step:mua-sam:tpReview'])
-  assert.deepEqual(pulseKeys({ loai: 'quyet-dinh', quyTrinh: 'lạ', buoc: 'x' }, known), [])
-  assert.deepEqual(pulseKeys({ loai: 'dong-bo' }, known), [])
+test('an event reads as a new request or as its result and step', () => {
+  assert.equal(eventText({ buoc: null, ketQua: null }), 'Đề nghị mới')
+  assert.equal(eventText({ buoc: 'Trưởng phòng duyệt', ketQua: 'duyet' }), 'Duyệt · Trưởng phòng duyệt')
+  assert.equal(eventText({ buoc: null, ketQua: 'bo-sung' }), 'Yêu cầu bổ sung')
+  assert.equal(eventText({ buoc: null, ketQua: 'lạ' }), 'Đã xử lý')
 })
 
-test('counters and ticker lines', () => {
-  let c = newCounters()
-  for (const e of [{ loai: 'gui' }, { loai: 'quyet-dinh', ketQua: 'duyet' }, { loai: 'quyet-dinh', ketQua: 'tu-choi' }, { loai: 'quyet-dinh', ketQua: 'bo-sung' }, { loai: 'quyet-dinh' }, { loai: 'dong-bo' }]) c = count(c, e)
-  assert.deepEqual(c, { gui: 1, duyet: 1, tuChoi: 1, boSung: 1 })
-  assert.match(tickerText({ loai: 'gui', quyTrinh: 'mua-sam' }, labels)!, /^Có .+ mới: Đề nghị mua sắm$/)
-  assert.equal(tickerText({ loai: 'quyet-dinh', quyTrinh: 'mua-sam', buoc: 'tpReview', ketQua: 'duyet' }, labels), 'Đề nghị mua sắm · Trưởng phòng duyệt: Duyệt')
-  assert.equal(tickerText({ loai: 'quyet-dinh', quyTrinh: 'x', buoc: 'y' }, labels), 'Một quyết định: Đã xử lý')
-  assert.equal(tickerText({ loai: 'quyet-dinh', quyTrinh: 'mua-sam', buoc: 'lạ', ketQua: 'tu-choi' }, labels), 'Đề nghị mua sắm: Từ chối')
-  assert.match(tickerText({ loai: 'gui', quyTrinh: 'x' }, labels)!, /^Có .+ mới$/)
-  assert.equal(tickerText({ loai: 'dong-bo' }, labels), 'Đồ thị vừa cập nhật')
-  assert.equal(tickerText({ loai: 'chao' }, labels), null)
-})
-
-test('ticker keeps the newest 8', () => {
-  let l: string[] = []
-  for (let i = 0; i < 12; i++) l = pushLine(l, `l${i}`)
-  assert.equal(l.length, 8)
-  assert.equal(l[0], 'l11')
+test('the busiest applications get a tile, the others are counted', () => {
+  const app = (i: number, dangChay: number, xong = 0) => ({ key: `k${i}`, name: `App ${i}`, dangChay, xong })
+  const { shown, more } = tilesOf([...Array.from({ length: TILES }, (_, i) => app(i, 0)), app(20, 5), app(21, 0, 3)])
+  assert.deepEqual([shown.length, shown[0]!.key, shown[1]!.key, more], [TILES, 'k20', 'k21', 2])
+  assert.equal(moreText(2), 'và 2 ứng dụng khác, ít hồ sơ hơn')
 })
 
 test('throttle: first at once, a burst inside the gap becomes one trailing run', () => {

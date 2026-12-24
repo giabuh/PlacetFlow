@@ -11,7 +11,7 @@ import { createGraphState } from '../model/graph-state.ts'
 import { sameGraph } from '../model/graph-equal.ts'
 import { copyOf, duplicateOps, pasteNote, pasteOps, valid } from '../model/clipboard.ts'
 import { readableAt } from '../model/reads.ts'
-import { approvalSentence, summaryOf } from '../model/summary.ts'
+import { summaryOf } from '../model/summary.ts'
 import { blockFacts } from '../model/block-facts.ts'
 import { reviewerSees } from '../model/data-view.ts'
 import { describeFinding, resolveFindingTarget } from '../model/finding-guide.ts'
@@ -54,16 +54,14 @@ test('a step is offered what earlier steps entered, grouped by step, and the ser
   assert.deepEqual(readableAt(g, CATALOG, 'approval2'), [])
 })
 
-test('the card, the sentence, the side panel and the reviewer list all state a restriction', () => {
+test('the card, the side panel and the reviewer list all state a restriction', () => {
   const g = graph()
   const n = at<ApprovalNode>(g, 'approval2')
-  assert.doesNotMatch(approvalSentence(n, g, CATALOG), /xem/)
   n.props.reads = ['title', 'muc2']
   assert.ok(summaryOf(n, g, CATALOG).lines.some((l) => l.text === 'Chỉ xem 2 mục đã chọn'))
-  assert.match(approvalSentence(n, g, CATALOG), /Chỉ xem 2 mục đã chọn\.$/)
   assert.ok(blockFacts(n, g, { catalog: CATALOG }).rows.some((r) => r.text === 'Chỉ xem 2 mục đã chọn'))
   const map = Object.fromEntries(['title', 'muc1', 'muc2'].map((id) => [id, { producers: [id === 'muc2' ? 'staff1' : 'start'], users: [], personal: false }]))
-  assert.deepEqual(reviewerSees(g, map, 'approval2'), ['muc2', 'title'])
+  assert.deepEqual(reviewerSees(g, map, 'approval2'), ['title', 'muc2'])
   n.props.reads = []
   assert.ok(summaryOf(n, g, CATALOG).lines.some((l) => l.text === 'Không xem thông tin đã nhập'))
 })

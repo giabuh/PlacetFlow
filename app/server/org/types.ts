@@ -24,6 +24,7 @@ export type OrgWords = {
 
 export type OrgConfig = {
   orgName: string
+  phone: string // for whoever has no account; '' when none was given
   terms: Terms
   printNationalHeader: boolean
 }
@@ -32,12 +33,14 @@ export type OrgConfigRow = {
   ten_to_chuc?: string | null
   thuat_ngu?: Partial<Record<TermKey, string>> | null
   in_quoc_hieu?: boolean | null
+  dien_thoai?: string | null
 }
 
 export type ValidatedOrgConfigRow = {
   ten_to_chuc: string | null
   thuat_ngu: Partial<Terms>
   in_quoc_hieu: boolean
+  dien_thoai?: string | null // left out: the stored one stays
 }
 
 // ai: whether a model can help now, so the web offers only what works.
@@ -47,6 +50,7 @@ export type DemoOrg = 'truong' | 'doanh-nghiep'
 
 export type PublicOrgResponse = {
   orgName: string
+  phone: string
   terms: Terms
   mau: DemoOrg | null
 }

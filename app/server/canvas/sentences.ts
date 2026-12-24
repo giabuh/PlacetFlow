@@ -17,7 +17,7 @@ type Result = string | { raw: string }
 type Rule = { id: string; when: Condition[]; then: Record<string, Result> }
 
 export const OP_WORDS: Record<CanvasOp, string> = { '==': 'bằng', '!=': 'khác', '>': 'lớn hơn', '<': 'nhỏ hơn', '>=': 'từ … trở lên', '<=': 'từ … trở xuống' }
-const show = (v: unknown): unknown => (typeof v === 'number' ? v.toLocaleString('vi-VN') : v === true ? 'đúng' : v === false ? 'sai' : v)
+const show = (v: unknown): unknown => (v === '' ? '…' : typeof v === 'number' ? v.toLocaleString('vi-VN') : v === true ? 'đúng' : v === false ? 'sai' : v)
 
 export function sentenceOf(c: Condition, labelOf: (name: string) => string, valueOf: (v: string, x: unknown) => string = (_, x) => x as string): string {
   const label = labelOf(c.var)

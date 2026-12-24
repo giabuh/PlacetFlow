@@ -67,9 +67,9 @@ const MAX_FACTS = 30
 const MAU_HOI = ['Năm nay {don_vi} đã chi bao nhiêu?', 'Ngân sách {don_vi} còn bao nhiêu?', 'Phòng nào hết ngân sách sớm nhất?',
   'Vì sao {quy_trinh} hay bị trả lại?', 'Năm nay có bao nhiêu đề nghị bị từ chối?', 'Việc nào nên duyệt trước?']
 const MAX_ANSWER = 1200
-const ROWS_TEXT = 'Trợ lý chưa hiểu rõ câu này. Đây là các đề nghị có chữ trùng với câu hỏi, có thể chưa đúng ý anh/chị.'
+const ROWS_TEXT = 'Trợ lý chưa hiểu rõ câu này. Đây là các đề nghị có chữ trùng với câu hỏi, có thể chưa đúng ý bạn.'
 const FACTS_TEXT = 'Đây là dữ liệu trợ lý đã tra cho câu hỏi này.'
-const KHONG_DU_TEXT = 'Dữ liệu anh/chị được xem chưa trả lời được câu này.'
+const KHONG_DU_TEXT = 'Dữ liệu bạn được xem chưa trả lời được câu này.'
 const HOI_LAI_WORD: Record<HoiLaiCan, string> = { don_vi: 'đơn vị', nam: 'năm', quy_trinh: 'quy trình', viec: 'việc' }
 const OUT_TEXT = 'Câu này nằm ngoài dữ liệu mình có. Mình tra được đề nghị chi, ngân sách và hạn mức, nhà cung cấp, loại chi và quy trình của tổ chức. Ví dụ: “Năm nay phòng mình đã chi bao nhiêu?”, “Ngân sách phòng mình còn bao nhiêu?”.'
 const NONE_TEXT = 'Trợ lý chưa trả lời được câu này.'
@@ -876,7 +876,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         const rewrite = typeof args.cau_day_du === 'string' ? args.cau_day_du.trim().slice(0, 200) : ''
         if (['hoi-tiep', 'tra-loi'].includes(args.loai_tin as string) && rewrite) { cauHoi = rewrite; hieuLa = rewrite }
         const h = args.hoi_lai
-        if (!truoc?.hoiLai && h && typeof h.cau === 'string' && h.cau.trim() && Object.hasOwn(HOI_LAI_WORD, h.can as string)) hoiLai = { cau: h.cau.trim().length <= 120 ? h.cau.trim() : `Anh/chị hỏi ${HOI_LAI_WORD[h.can as HoiLaiCan]} nào?`, can: h.can as HoiLaiCan } // a long question is never cut mid-word
+        if (!truoc?.hoiLai && h && typeof h.cau === 'string' && h.cau.trim() && Object.hasOwn(HOI_LAI_WORD, h.can as string)) hoiLai = { cau: h.cau.trim().length <= 120 ? h.cau.trim() : `Bạn hỏi ${HOI_LAI_WORD[h.can as HoiLaiCan]} nào?`, can: h.can as HoiLaiCan } // a long question is never cut mid-word
         chi = chiOf(args.chi, cat, cauHoi) ?? (!(page && VE_TRANG.test(cauHoi)) && !hoiLai && !tat ? chiTuCau(cat, cauHoi) : null)
         // A spending question always reads the same three things, whatever the model planned.
         plan = chi ? chiSteps(chi, cat) : buoc.slice(0, 3).map((s) => stepOf(s, cat)).filter(Boolean as unknown as (s: CheckedStep | null) => s is CheckedStep)
@@ -910,7 +910,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       if (hoiLai) {
         const luaChon = await choicesOf((hoiLai as HoiLaiPrompt).can, cat, cauHoi, nguon)
         if (luaChon.length >= 2) {
-          emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Cần anh/chị nói rõ thêm' })
+          emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Cần bạn nói rõ thêm' })
           return markNgoai({ answer: { text: (hoiLai as HoiLaiPrompt).cau, by: 'hoi-lai' }, hoiLai, luaChon, citations: [], steps: [], search: null })
         }
       }
@@ -1002,14 +1002,14 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       // A budget asked of a unit or year that has no budget line: said in code, the model has nothing to write from.
       if (plan.length && plan.every((s, i) => s.tool === 'ngan_sach' && !ran[i].failed && !ran[i].count)) {
         const unit = (plan[0] as Extract<CheckedStep, { tool: 'ngan_sach' }>).params.unit && cat.names.unit.get((plan[0] as Extract<CheckedStep, { tool: 'ngan_sach' }>).params.unit!)
-        const text = `Chưa có ngân sách${unit ? ` của ${unit}` : ''} năm ${(plan[0] as Extract<CheckedStep, { tool: 'ngan_sach' }>).params.year} trong dữ liệu anh/chị được xem.`
+        const text = `Chưa có ngân sách${unit ? ` của ${unit}` : ''} năm ${(plan[0] as Extract<CheckedStep, { tool: 'ngan_sach' }>).params.year} trong dữ liệu bạn được xem.`
         return done({ answer: { text, by: 'tra-thang' }, citations: [], steps, search, goiY: goiYOf(cat, cauHoi, nguon) })
       }
       // A sum with zero visible rows and no confirmed zero basis: stay strictly within visible scope, never conclude "0 đ".
       if (!page && plan.length && plan.every((s, i) => !ran[i].failed && (s.tool === 'tong_hop' || s.tool === 'ngan_sach') && !ran[i].count && !ran[i].confirmedZero)) {
         const scopes = plan.map((s) => (s as Extract<CheckedStep, { tool: 'tong_hop' }>).scope).filter(Boolean)
         const scopeText = scopes.length ? ` (${scopes.join('; ')})` : ''
-        const text = `Trong các hồ sơ anh/chị được xem, không có đề nghị nào khớp${scopeText}; trong giới hạn dữ liệu đọc được, chưa có căn cứ xác nhận không phát sinh chi.`
+        const text = `Trong các hồ sơ bạn được xem, không có đề nghị nào khớp${scopeText}; trong giới hạn dữ liệu đọc được, chưa có căn cứ xác nhận không phát sinh chi.`
         return done({ answer: { text, by: 'tra-thang' }, citations: [], steps, search, goiY: goiYOf(cat, cauHoi, nguon) })
       }
       const readFacts = ran.flatMap((r) => r.facts ?? [])
@@ -1083,7 +1083,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
           }
         }
         emit({ ma: 'viet', loai: 'viet', trangThai: 'xong', nhan: 'Đã bổ sung giới hạn phạm vi hồ sơ được xem' })
-        return done({ answer: { text: `Trong các hồ sơ anh/chị được xem: ${(a.cau_tra_loi as string).trim()}`, by: 'ai' }, citations: citationsOf(a.trich_dan as string[]), steps, search })
+        return done({ answer: { text: `Trong các hồ sơ bạn được xem: ${(a.cau_tra_loi as string).trim()}`, by: 'ai' }, citations: citationsOf(a.trich_dan as string[]), steps, search })
       }
       // Two facts can cite one node (its aggregate and its card): one chip each.
       emit({ ma: 'viet', loai: 'viet', trangThai: 'xong', nhan: 'Đã đối chiếu mọi con số với dữ liệu' })

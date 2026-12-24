@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Compact draft summary card inside TroLyNoi.vue (fits 384px chat panel): shows filled fields, updated highlight, missing fields, and "Mở bản nháp". -->
+<!-- Compact draft summary card in the assistant's answer: shows filled fields, updated highlight, missing fields, and "Mở bản nháp". -->
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
 import type { DeNghiDraft } from '../../../../server/tro-ly/types.ts'
@@ -42,7 +42,7 @@ const items = computed(() => {
     </dl>
 
     <p v-if="d.loiModel" class="border-t border-ash bg-amber-tint/50 px-3 py-2 text-micro text-charcoal wrap-anywhere">
-      Phần còn lại chưa tự điền được. Anh/chị bấm Mở bản nháp để điền tiếp hoặc nhắn thêm từng mục.
+      Phần còn lại chưa tự điền được. Bạn bấm Mở bản nháp để điền tiếp hoặc nhắn thêm từng mục.
     </p>
 
     <p v-if="d.conThieu?.length" class="border-t border-ash bg-amber-tint/50 px-3 py-2 text-micro text-charcoal wrap-anywhere">

@@ -28,6 +28,7 @@ const setting = async (label: string) => {
   await by('app-create').press('Tab')
   await page.keyboard.press('Escape')
 }
+const more = async (item: string) => { await by('c-more').click(); await page.locator('[data-item=' + item + ']').click() }
 // What people do next, and nothing left to put into use.
 const done = async () => {
   await by('in-use-copy').waitFor()
@@ -80,7 +81,7 @@ try {
   await capture('03-chi-giao-dien')
   await submit().click()
   await done()
-  await by('c-app-history').click()
+  await more('history')
   await active(2)
   assert.match(await page.getByRole('dialog').innerText(), /Khác bản trước: đổi giao diện/)
   console.log('Interface-only publication passed')
@@ -94,7 +95,7 @@ try {
   await by('app-history-close').click()
   console.log('Rollback passed')
 
-  await by('c-import').click()
+  await more('import')
   await by('imp-pack').click()
   await by('app-pack-version').fill('1.1.0')
   await capture('06-xuat-goi')
@@ -129,18 +130,18 @@ try {
   await next.click()
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   await by('c-app-save').click()
-  await by('c-app-history').waitFor()
+  await by('c-more').waitFor()
   assert.ok(!page.url().includes(id), 'an installed package is a new application')
   console.log('Installation as a new draft passed')
   await page.evaluate(() => { location.hash = '#/viec' })
   await by('c-app-save').waitFor({ state: 'detached' })
   await page.evaluate(() => { location.hash = '#/quan-ly' })
   await page.locator(`a[href*="${id}"]`).first().click()
-  await by('c-app-history').waitFor()
+  await by('c-more').waitFor()
   assert.match(page.url(), /ung-dung=/)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.evaluate(() => { location.hash = '#/viec' })
-  await by('c-app-history').waitFor({ state: 'detached' })
+  await by('c-more').waitFor({ state: 'detached' })
   await page.evaluate((at) => { location.hash = '#/khung-ve?ung-dung=' + at }, id)
   await by('app-settings').waitFor()
   await page.waitForTimeout(500)

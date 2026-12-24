@@ -11,7 +11,7 @@ export type StartField = { id: string; name?: string; type: string; required?: b
 export type LinkProblem = { code: string; message: string; column?: number; field?: string }
 
 // Start fields that can fill each column type. A date is typed into a text field and checked when the case starts.
-const FILLS = { text: ['string', 'enum', 'long', 'date'], number: ['long'], date: ['string', 'date'] }
+const FILLS = { text: ['string', 'enum', 'long', 'date'], number: ['long'], date: ['string', 'date'], team: ['string', 'enum'] }
 
 // book: undefined when the register is gone or the publisher does not manage it.
 // personal: start fields whose value is masked before it is stored, so it cannot identify a row.
@@ -19,6 +19,7 @@ export function checkRecordLink(workspace: Workspace, startFields: StartField[],
   const link = workspace.record
   if (!link) return []
   if (!book || book.id !== link.register) return [{ code: 'register-missing', message: 'Sổ lưu hồ sơ không còn hoặc bạn không quản lý sổ này.' }]
+  if (book.retired_at) return [{ code: 'register-missing', message: 'Sổ “' + book.name + '” đã ngừng dùng. Dùng lại sổ hoặc chọn sổ khác.' }]
   const problems: LinkProblem[] = []
   const fields = new Map(startFields.map((f) => [f.id, f]))
   const code = fields.get(link.code)
@@ -35,11 +36,11 @@ export function checkRecordLink(workspace: Workspace, startFields: StartField[],
     else if (!source) problems.push({ code: 'field-missing', ...at, message: 'Cột “' + target.name + '” lấy dữ liệu từ một mục không còn trong biểu mẫu tạo mới.' })
     else if (!FILLS[target.type as keyof typeof FILLS].includes(source.type))
       problems.push({ code: 'type-mismatch', ...at, message: 'Mục “' + (source.name ?? id) + '” không cùng kiểu dữ liệu với cột “' + target.name + '”.' })
-    else if (target.required && !source.required)
+    else if (target.required && !target.hidden && !source.required)
       problems.push({ code: 'required-optional', ...at, message: 'Cột “' + target.name + '” bắt buộc nên mục “' + (source.name ?? id) + '” cũng phải bắt buộc.' })
   }
   book.fields.forEach((f, column) => {
-    if (f.required && !controlled(f) && !Object.hasOwn(link.columns, column))
+    if (f.required && !f.hidden && !controlled(f) && !Object.hasOwn(link.columns, column))
       problems.push({ code: 'required-unmapped', column, message: 'Chọn mục cho cột bắt buộc “' + f.name + '”.' })
   })
   return problems

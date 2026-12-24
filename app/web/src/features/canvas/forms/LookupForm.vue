@@ -1,10 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The editable list of the process's data sources (graph.lookups), shown in LookupPanel's dialog. The key column is the source's own. -->
+<!-- The editable list of the process's data sources (graph.lookups). The key column is the source's own. -->
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch, type PropType } from 'vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import UiButton from '../../../ui/UiButton.vue'
+import { t } from '../../../core/terms.ts'
+import { GUIDE_URL } from '../model/guide.ts'
 import { input } from '../../../ui/classes.ts'
 import { newLookupName } from '../model/blocks.ts'
 import { LOOKUP_LIMIT } from '../model/contract.ts'
@@ -116,5 +118,6 @@ const remove = (l: CanvasLookup) => save(props.graph.lookups.filter((x) => x !==
       <!-- pick-to-add: the value stays '' so the placeholder shows after every pick -->
       <UiSelect ref="addRef" id="i-lk-add" :autofocus="focusTarget?.control === 'add'" model-value="" placeholder="Chọn nguồn…" :options="addOptions" :disabled="full" @update:model-value="add" />
     </UiField>
+    <p class="text-small text-fog">{{ `Muốn thêm nguồn của riêng ${t('donVi')} thì làm theo ` }}<a id="i-lk-guide" :href="GUIDE_URL" target="_blank" rel="noopener" class="text-blue underline">hướng dẫn</a>.</p>
   </div>
 </template>

@@ -25,7 +25,7 @@ test('minimal has no error, only the recheck warning at the issue', () => {
   const g = minimal()
   // The fixture's approval goes straight to the issue, which is exactly what no-recheck reports.
   assert.deepEqual(flowFindings(g, ctx), [{ severity: 'warning', code: 'no-recheck', node: 'issue1',
-    message: 'Chưa tra lại dữ liệu và kiểm tra lại luật giữa bước duyệt cuối cùng và "Cấp phiếu"' }])
+    message: 'Chưa tra lại dữ liệu và kiểm tra lại quy tắc giữa bước duyệt cuối cùng và "Cấp phiếu"' }])
   const map = dataMapOf(g, ctx)
   assert.equal(map.cb_ho_ten.personal, true)
   assert.deepEqual(map.cb_ho_ten.producers, ['lookup1'])
@@ -92,7 +92,7 @@ test('stale-screening: revise straight back to the approval', () => {
   const f = codes(g, 'stale-screening')
   assert.deepEqual(f.map((x) => [x.node, x.path]), [['approval1', ['revise1', 'approval1']], ['issue1', ['revise1', 'approval1', 'issue1']]])
   assert.equal(f[0].severity, 'error')
-  assert.equal(f[0].message, 'Sau bước "Trả lại người gửi sửa", "Phòng A duyệt" cần được sàng lọc lại: tra dữ liệu, kiểm tra luật rồi sàng lọc')
+  assert.equal(f[0].message, 'Sau bước "Trả lại người gửi sửa", "Phòng A duyệt" cần được sàng lọc lại: tra dữ liệu, kiểm tra quy tắc rồi sàng lọc')
 })
 
 test('stale-screening: a screening without the reasons rule after revise still fails, with a path', () => {
@@ -235,4 +235,12 @@ test('GEN of a hidden branch, of rules by hit policy, and of the bo-sung port', 
   assert.ok(!genOf(g, approval, 'duyet', ctx).has('supplementBefore'))
   assert.ok(genOf(g, approval, 'duyet', ctx).has('approval1_by'))
   assert.deepEqual([...genOf(g, approval, 'timer', ctx)], [])
+})
+
+test('stale-screening: a process that looks nothing up and checks nothing may send back straight to the approval', () => {
+  const g = withSupplement(minimal())
+  g.nodes = g.nodes.filter((n) => !['lookup', 'rule', 'screening'].includes(n.kind))
+  g.edges = g.edges.filter((e) => [e.source, e.target].every((id) => g.nodes.some((n) => n.id === id)))
+  g.edges.push(edge('f19', 'start', 'out', 'approval1'), edge('f20', 'approval1', 'bo-sung', 'revise1'), edge('f21', 'revise1', 'out', 'approval1'))
+  assert.deepEqual(codes(g, 'stale-screening'), [])
 })

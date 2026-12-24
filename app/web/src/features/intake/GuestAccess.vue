@@ -3,7 +3,10 @@
 import { nextTick, onMounted, ref } from 'vue'
 import { guestForm, type GuestForm, type AccessMode } from '../../../../server/studio/enrollment/guest.ts'
 import { LOI, NEN, NHAN, NUT, O, PHU, TIEU_DE, TRANG } from '../dich-vu/lop.ts'
+import type { PublicOrgResponse } from '../../../../server/org/types.ts'
+import { publicOrg } from '../front/org.ts'
 import GuestIntake from './GuestIntake.vue'
+import OrgLine from './OrgLine.vue'
 
 const props = defineProps<{ transport: (body?: unknown, session?: string, account?: boolean) => Promise<unknown> }>()
 const form = ref<GuestForm>()
@@ -63,16 +66,22 @@ async function open() {
     field.value?.focus()
   }
 }
-onMounted(open)
+// undefined: still asked, and the form waits for it so that nothing moves under a finger. null: no answer, the form works without a name.
+const org = ref<PublicOrgResponse | null>()
+onMounted(async () => {
+  void open()
+  org.value = await publicOrg()
+})
 </script>
 
 <template>
-  <GuestIntake v-if="form" :send="send" />
+  <GuestIntake v-if="form && org !== undefined" :send="send" :org="org" />
   <div v-else :class="NEN">
-    <main :class="TRANG">
+    <main :class="TRANG" class="wrap-anywhere">
+      <OrgLine v-if="org" :org="org" />
       <template v-if="closed">
         <h1 :class="TIEU_DE">Đã đóng đăng ký</h1>
-        <p>Liên kết không còn hiệu lực hoặc thiếu mã truy cập. Hãy liên hệ nơi gửi để xin liên kết mới.</p>
+        <p>Liên kết không còn hiệu lực hoặc thiếu mã truy cập. {{ org?.phone ? `Hãy gọi ${org.phone} để được hướng dẫn.` : 'Hãy liên hệ nơi gửi để xin liên kết mới.' }}</p>
       </template>
       <template v-else-if="mode === 'customer'">
         <h1 :class="TIEU_DE">Đăng nhập để đăng ký</h1>

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 // What each block card shows (up to 4 summary lines) and the card size (the body size of the block).
-import { DECISION_ORDER } from './contract.ts'
 import { sentenceOf, rulesOf } from './sentences.ts'
 import { roleNamer } from './managers.ts'
 import { valueOfCell } from './output-values.ts'
@@ -12,7 +11,7 @@ import { bodySize } from './geometry.ts'
 import { readsText } from './reads.ts'
 import { byOrder } from '../forms/lookup-columns.ts'
 import { manifestOf } from '../forms/plugin-options.ts'
-import type { ApprovalNode, ApprovalTaskNode, BlockSummary, BranchNode, CanvasApprovalProps, CanvasCatalog, CanvasDecision, CanvasField, CanvasGraph, CanvasLookup, CanvasNode, CanvasPluginProps, CanvasSize, CanvasStaffProps, CanvasTable, CanvasWriteProps, CatalogPlugin, GraphOp, RuleNode, RuleThenValue, StartNode, SummaryLine } from './types.ts'
+import type { BlockSummary, BranchNode, CanvasApprovalProps, CanvasCatalog, CanvasField, CanvasGraph, CanvasLookup, CanvasNode, CanvasPluginProps, CanvasSize, CanvasStaffProps, CanvasTable, CanvasWriteProps, CatalogPlugin, GraphOp, RuleNode, RuleThenValue, StartNode, SummaryLine } from './types.ts'
 
 const MAX = 4
 const ICON: Record<string, string> = { string: 'Aa', long: '#', date: '📅', enum: '◉', file: '📎' }
@@ -24,7 +23,6 @@ export const hanOf = (d: string | null | undefined): string => {
   const m = /^P(?:(\d+)D|T(\d+)([HM]))$/.exec(d ?? '')
   return m ? `Hạn ${m[1] ?? m[2]} ${UNIT[m[1] ? 'D' : m[3]]}` : 'Hạn tùy chỉnh'
 }
-const DECISION: Record<CanvasDecision, string> = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
 const fieldLines = (fields: CanvasField[]): SummaryLine[] => (fields.length ? fields.map((f) => line(f.name + (f.required ? ' *' : ''), ICON[f.type] ?? 'Aa')) : [prompt('Chưa có mục nào')])
 
 export function linesOf(node: CanvasNode, graph: CanvasGraph, catalog: CanvasCatalog): SummaryLine[] {
@@ -78,7 +76,7 @@ export function linesOf(node: CanvasNode, graph: CanvasGraph, catalog: CanvasCat
     }
     case 'plugin': {
       const m = manifestOf(catalog, node) as CatalogPlugin | null
-      if (!m) return [line(`${(props as CanvasPluginProps).plugin}@${(props as CanvasPluginProps).major}`), prompt('Plugin chưa cài hoặc đang tắt')]
+      if (!m) return [line(`${(props as CanvasPluginProps).plugin}@${(props as CanvasPluginProps).major}`), prompt('Tiện ích chưa cài hoặc đang tắt')]
       return [line(m.title), ...m.reads.filter((r) => !(props as CanvasPluginProps).inputs[r.id]).map((r) => prompt(`Chưa chọn mục cho ${r.label}`))]
     }
     case 'end': // the outcome shows as the card's fill and header, so no line
@@ -106,15 +104,6 @@ export const cardSize: (node: CanvasNode, graph?: CanvasGraph, catalog?: CanvasC
 // Who approves, as one phrase ('' when nobody is chosen).
 export const whoOf = ({ props }: { props: { groupFrom?: string | null; groups?: string[] | null } }, graph: CanvasGraph, catalog: CanvasCatalog): string => (props.groupFrom ? `Người theo ${labelsOf(graph, labelCtx(catalog))(props.groupFrom)}`
   : (props.groups ?? []).map(roleNamer(catalog.roles)).join(', '))
-
-// §13.5: who approves, by when, and which decisions they may take, in one sentence.
-export function approvalSentence(node: ApprovalNode | ApprovalTaskNode, graph: CanvasGraph, catalog: CanvasCatalog): string {
-  const { props } = node
-  const who = whoOf(node, graph, catalog)
-  const han = node.timer ? `, ${hanOf(node.timer.duration).replace(/^Hạn/, 'hạn')}` : ''
-  const chosen = DECISION_ORDER.filter((d) => (props.decisions ?? ['duyet']).includes(d)).map((d) => DECISION[d]).join(', ')
-  return `${who ? `${who} duyệt${han}` : `Chưa chọn ai duyệt${han}`}. Được chọn: ${chosen}.${readsText(node) && ` ${readsText(node)}.`}`
-}
 
 export type DetailMode = 'auto' | 'compact' | 'detail'
 export const detailMode = (stored: unknown): DetailMode => stored === 'compact' || stored === 'detail' ? stored : 'auto'

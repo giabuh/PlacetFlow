@@ -31,6 +31,7 @@ import Tasks from './features/requests/Tasks.vue'
 import HangCho from './features/hang-cho/HangCho.vue'
 import { coHang, tongCho } from './features/hang-cho/hang-cho.ts'
 import type { HangCho as HangChoData } from '../../server/dich-vu/types.ts'
+import type { OtResponse } from './features/ot/thiet-bi.ts'
 import TaskPage from './features/requests/TaskPage.vue'
 import { caseTitleOf, type TaskDetailView } from './features/requests/task-view.ts'
 import DoneNote from './features/requests/DoneNote.vue'
@@ -71,14 +72,18 @@ const Kiosk = loadPage(() => import('./features/dich-vu/Kiosk.vue'))
 const Operations = loadPage(() => import('./features/insights/Operations.vue'))
 const CustomerHistory = loadPage(() => import('./features/requests/CustomerHistory.vue'))
 const Registers = loadPage(() => import('./features/registers/Registers.vue'))
+const RegisterPage = loadPage(() => import('./features/registers/RegisterPage.vue'))
+const RegisterNew = loadPage(() => import('./features/registers/RegisterNew.vue'))
+const RegisterImport = loadPage(() => import('./features/registers/RegisterImport.vue'))
 // Vue Flow and dagre load only when the canvas opens.
 const Canvas = loadPage(() => import('./features/canvas/Canvas.vue'))
-import TroLyNoi from './features/tro-ly/TroLyNoi.vue'
+import TroLy from './features/tro-ly/TroLy.vue'
 
 import type { DocumentPermissionResponse } from '../../server/documents/types.ts'
 import type { HoiDapQuyenResponse, LienThongQuyenResponse } from '../../server/ekg/types.ts'
 import type { AppsResponse } from '../../server/integrations/types.ts'
 import type { WorkspaceSummary } from '../../server/workspaces/types.ts'
+import type { Notice } from '../../server/registers/automation.ts'
 import type { HandledRequestItem, ProcessCatalogItem, RequestsResponse } from '../../server/requests/types.ts'
 import type { FormFieldView } from './features/requests/Fields.vue'
 
@@ -125,7 +130,12 @@ const hangCho = sharedList(() => api<HangChoData>('/hang-cho'), { nhom: [], dang
 const hoiDap = sharedList(() => api<HoiDapQuyen>('/hoi-dap/quyen'), { xem: false })
 // Whether the user gets the Văn bản page (and documents in quick search): Ban Giám đốc or a group that issued papers.
 const issuing = sharedList(() => api<IssuingQuyen>('/documents/quyen'), { capPhat: false })
-const lists = [processes, requests, tasks, handled, insightProcesses, lienThong, hoiDap, issuing, hangCho, apps, portal]
+const leads = roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+// Whether any device sends readings: only then is there a page about them.
+const devices = sharedList(() => api<OtResponse>('/thiet-bi').then((r) => r.coSoLieu), false)
+// The register rows that are due and wait for a group of this person.
+const dues = sharedList(() => api<Notice[]>('/registers/notices'), [])
+const lists = [processes, requests, tasks, handled, insightProcesses, lienThong, hoiDap, issuing, hangCho, apps, portal, dues, ...leads ? [devices] : []]
 const roleCatalog = ref<RoleCatalogItem[] | null>(null)
 const searchOpen = ref(false)
 const searchDocs = ref<QuickDocumentInput[] | null>(null)
@@ -195,16 +205,19 @@ const route = ref(parseRoute(location.hash))
 const shell = ref<InstanceType<typeof AppShell> | null>(null)
 const places = createPlaces()
 const APP_ROUTES = ['app', 'appPage', 'appCase']
+const REGISTER_ROUTES = ['register', 'registerRow']
 let here = location.hash
 const onHash = () => {
   toKnown()
   const next = parseRoute(location.hash), before = route.value, from = here
   here = location.hash
   // An application keeps the reader's place among its own pages (AppWorkspace.vue).
+  // A row opens beside its register, which stays where it is.
   const moved = !samePage(next, before) && !(APP_ROUTES.includes(next.name) && APP_ROUTES.includes(before.name) && next.params.key === before.params.key)
+    && !(REGISTER_ROUTES.includes(next.name) && REGISTER_ROUTES.includes(before.name) && next.params.id === before.params.id)
+  if (!samePage(next, before)) passDone()
   if (moved) {
     places.leave(from)
-    passDone()
     tasks.showNews()
   }
   route.value = next
@@ -308,6 +321,7 @@ const quietly = () => {
   tasks.peek((shown, next) => ['home', 'tasks'].includes(route.value.name) && otherRows(shown, next))
   requests.peek()
   apps.peek()
+  dues.peek()
 }
 const newWork = computed(() => (tasks.news && ['home', 'tasks'].includes(route.value.name) ? newRows(tasks.value, tasks.news) : null))
 function showNews() {
@@ -317,7 +331,7 @@ function showNews() {
 
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
 const hasRegisters = ref(roles.includes('quan-tri-quy-trinh'))
-const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value, reviewer: reviewer.value, mcp: portal.value.some((a) => a.id === 'mcp'), taskCount: forMe(tasks.news ?? tasks.value).length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat }))
+const navCtx = computed(() => ({ roles, studioCount: studioCount.value, apps: apps.value, registers: hasRegisters.value, reviewer: reviewer.value, mcp: portal.value.some((a) => a.id === 'mcp'), taskCount: forMe(tasks.news ?? tasks.value).length + dues.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, processesFailed: !!processes.failed, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat, thietBi: devices.value }))
 // Pages the user may not open lead to Trang chính, which says so;
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.ts shown).
 const allowed = computed(() => {
@@ -332,7 +346,7 @@ const allowed = computed(() => {
   if (route.value.name === 'hangCho') return !hangCho.loaded || coHang(hangCho.value)
   if (['banSao', 'xemTep', 'trinhDien', 'quyChe'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   // The device page reads with the service token behind the twin's guard (server/ot/routes.ts).
-  if (route.value.name === 'thietBi') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+  if (route.value.name === 'thietBi') return leads
   // A record is open to any signed-in user; the server answers 404 unless they decided it, lead, or administer its process.
   if (route.value.name === 'hopDen') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'overview') return shown('overview', navCtx.value)
@@ -350,11 +364,12 @@ watch(() => route.value.name, (name) => { if (MOVED[name]) location.replace(MOVE
 // The words of an open application come from the application itself.
 const inApp = computed(() => APP_ROUTES.includes(route.value.name))
 const appTitle = ref({ app: '', page: '' })
+const nextCase = ref<string>() // after a finished step
 const appName = computed(() => inApp.value ? apps.value.find((a) => a.key === route.value.params.key)?.name || appTitle.value.app : '')
 watch(() => route.value.params.key, () => { appTitle.value = { app: '', page: '' } })
 const page = computed(() => pages()[pageOf(route.value)])
 // A request is headed by its own name: from the list at once, then as its page read it.
-const tracked = ref<{ id: string; title: string; about: string } | null>(null)
+const tracked = ref<{ id: string; title: string; about: string; processKey?: string | null } | null>(null)
 const request = computed(() => {
   const { name, params: { id } } = route.value
   if (name !== 'track') return undefined
@@ -362,8 +377,17 @@ const request = computed(() => {
   const row = requests.value.find((r) => r.process_instance_id === id)
   return { title: row?.title || row?.process || page.value.title, about: '' }
 })
-const simplePages = new Set<RouteName>(['tasks', 'start', 'mine', 'track', 'docs', 'registers', 'hangCho', 'operations', 'account'])
-const pageDesc = computed(() => route.value.name === 'task' ? taskDesc.value : request.value ? request.value.about : simplePages.has(route.value.name) ? '' : page.value.desc)
+// A request of an application has its page there, for its sender as for everybody else; replace() keeps Back working.
+watch([route, applications, requests, tracked], () => {
+  const { name, params: { id }, query: { tu, mot } } = route.value
+  if (name !== 'track') return
+  const key = requests.value.find((r) => r.process_instance_id === id)?.process_key ?? (tracked.value?.id === id ? tracked.value!.processKey : undefined)
+  if (!key || !applications.value.get(key)?.open) return
+  location.replace(routeOf('appCase', { key, id }, { ve: mot ? 'tasks' : tu ?? 'mine' }))
+  onHash()
+}, { immediate: true })
+const simplePages = new Set<RouteName>(['tasks', 'start', 'mine', 'track', 'docs', 'hangCho', 'operations', 'account'])
+const pageDesc = computed(() => route.value.name === 'task' ? taskDesc.value : request.value ? request.value.about : simplePages.has(route.value.name) || route.value.name === 'hopDenChiTiet' ? '' : page.value.desc)
 const started = computed(() => (route.value.name === 'start' ? processes.value.find((p) => p.key === route.value.params.key) : undefined))
 const extra = computed(() => appName.value ? [appName.value, appTitle.value.page].filter(Boolean).join(' / ') : (request.value ? request.value.title : route.value.name === 'task' ? taskTitle.value : started.value && processTitle(started.value)))
 // On a hub page the heading is the hub's, the description stays the tab page's own.
@@ -372,6 +396,7 @@ const heading = computed(() => {
   if (route.value.name === 'home') return `Chào ${user.name}`
   if (appName.value) return appName.value
   if (started.value) return processTitle(started.value)
+  if (route.value.name === 'hopDenChiTiet') return 'Quyết định đã ghi'
   if (request.value) return request.value.title
   if (taskTitle.value) return taskTitle.value
   return hubTabs.value?.title ?? page.value.title
@@ -383,21 +408,23 @@ const groups = computed(() => navGroups(navCtx.value))
 const links = computed(() => accountLinks(portal.value))
 // The way back of a page below the first level: where it was opened from, by its name.
 const back = computed(() => {
-  const { name, params: { key }, query: { tu, mot } } = route.value
+  const { name, params: { key }, query: { tu, mot, ve } } = route.value
   const to = (id: 'home' | 'mine' | 'tasks' | 'catalog' | 'hopDen' | 'operations', query: RouteQuery = {}) => ({ label: pages()[id].title, href: routeOf(id, {}, query) })
   if (name === 'task') return tu === 'home' ? to('home') : tu === 'operations' ? to('operations', { 'quy-trinh': route.value.query['quy-trinh'] ?? '' }) : to('tasks', inboxQuery.value)
   if ((name === 'start' && mot === key) || (name === 'track' && mot)) return { label: T('hopViec'), href: routeOf('tasks', {}, { 'quy-trinh': mot }) }
   if (name === 'start') return to(tu === 'home' ? 'home' : 'catalog')
   if (name === 'track') return tu === 'tasks' ? to('tasks', inboxQuery.value) : tu === 'home' ? to('home') : to('mine', mineQuery.value)
   if (name === 'hopDenChiTiet') return to('hopDen')
+  // ?ve=: the page outside its application that a case was opened from.
+  if (name === 'appCase') return ve === 'home' ? to('home') : ve === 'mine' ? to('mine', mineQuery.value) : ve === 'tasks' ? to('tasks', inboxQuery.value) : undefined
   return undefined
 })
 // shortcut: chỉ tìm trên dữ liệu BFF đã trả cho chính người đang xem (các trang trên thanh bên, quy trình được gửi,
 // đề nghị của mình, việc của mình, văn bản đã cấp); không mở rộng sang hồ sơ của người khác.
-// The assistant, on every page but the canvas, which needs the whole screen. Its button is in the top bar.
-const hasAssistant = computed(() => hoiDap.value.xem && !['canvas', 'canvasOpen'].includes(route.value.name))
-const assistant = ref<InstanceType<typeof TroLyNoi> | null>(null)
+// The assistant, on every page of the shell but the canvas, which needs the whole screen. Its button is in the top bar.
+const hasAssistant = computed(() => hoiDap.value.xem && !['canvas', 'canvasOpen', 'trinhDien', 'laySo'].includes(route.value.name))
 const assistantOpen = ref(false)
+const assistantUnread = ref(false)
 const searchPages = computed(() => [...searchItems(navCtx.value), ...links.value.filter((l) => l.external).map((l) => ({ id: `link:${l.id}`, title: l.label, sub: 'Mở thẻ mới' })), { id: 'logout', title: 'Đăng xuất' }])
 function openFound(to: { name: string; params: Record<string, string>; query: Record<string, string> }) {
   const link = links.value.find((l) => to.name === `link:${l.id}`)
@@ -436,9 +463,9 @@ onBeforeUnmount(() => {
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
-  <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'overview' || route.name === 'appCase'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
-    :busy="busy" :user="user" :unit="unit" :can-create="canCreate(navCtx)" :links="links" :daily="dailyBar(navCtx)" :ready="apps.loaded || !!apps.failed" :assistant="hasAssistant ? assistantOpen : undefined" :error="error"
-    @navigate="openItem" @search="openSearch" @refresh="reloadAll" @assistant="assistant?.toggle()" @logout="logout">
+  <AppShell v-else ref="shell" :bleed="['canvas', 'canvasOpen'].includes(route.name)" :own-header="inApp || route.name.startsWith('register')" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc" :back="back"
+    :busy="busy" :user="user" :unit="unit" :can-create="canCreate(navCtx)" :links="links" :daily="dailyBar(navCtx)" :ready="apps.loaded || !!apps.failed" :assistant="hasAssistant ? assistantOpen : undefined" :unread="assistantUnread" :error="error"
+    @navigate="openItem" @search="openSearch" @refresh="reloadAll" @assistant="assistantOpen = !assistantOpen" @logout="logout">
     <template v-if="['home', 'mine'].includes(route.name) && canCreate(navCtx)" #page-actions><UiButton id="create" variant="primary" icon="plus" :href="routeOf('catalog')">Tạo {{ t('deNghi') }}</UiButton></template>
     <template v-else-if="route.name === 'task' && (openTask?.amount || place >= 0 && queue.length > 1)" #page-actions>
       <b v-if="openTask?.amount" id="so-tien" class="mr-3 font-display text-page font-bold tabular-nums">{{ money(openTask.amount) }}</b>
@@ -450,11 +477,10 @@ onBeforeUnmount(() => {
     </template>
     <!-- Over the page, not in it: it comes while somebody reads. -->
     <div role="status" class="sticky top-below-topbar z-20 flex h-0 justify-end" :class="route.name === 'tasks' && '-mt-11 mb-11'"><UiButton v-if="newWork !== null" id="viec-moi" size="sm" icon="refresh-cw" class="shadow-overlay" @click="showNews">{{ newWork ? `${newWork} việc mới` : 'Danh sách vừa thay đổi' }}</UiButton></div>
-    <DoneNote v-if="route.name !== 'task'" :next="inApp ? undefined : hrefOf(nextTask)" />
-    <Home v-if="route.name === 'home'" :context="navCtx" :tasks="tasks" :requests="requests" :processes="processes" :apps="apps" :notice="notice" :busy="busy" />
+    <DoneNote v-if="route.name !== 'task'" :next="inApp ? nextCase : hrefOf(nextTask)" />
+    <Home v-if="route.name === 'home'" :context="navCtx" :tasks="tasks" :requests="requests" :processes="processes" :apps="apps" :dues="dues" :notice="notice" :busy="busy" />
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
-    <Overview v-if="route.name === 'overview'" :apps="apps.value" :busy="busy" :hoi-dap="hoiDap.value.xem" />
-    <TroLyNoi v-if="hasAssistant" ref="assistant" v-model:open="assistantOpen" :busy="busy" />
+    <Overview v-if="route.name === 'overview'" :leader="roles.includes('ban-giam-doc')" :apps="apps.value" :tasks="tasks" :busy="busy" :hoi-dap="hoiDap.value.xem" />
     <Enrollment v-if="reception && route.name === 'catalog'" :key="route.name" @available="studioCount = $event" />
     <Catalog v-if="route.name === 'catalog'" :studio-count="studioCount" :processes="processes.value" :loaded="processes.loaded" :failed="processes.failed" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->
@@ -465,8 +491,8 @@ onBeforeUnmount(() => {
     <CustomerHistory v-if="route.name === 'mine'" />
     <RequestTrack :processes="processes.value" :process-key="requests.value.find((r) => r.process_instance_id === route.params.id)?.process_key" :workflow="route.query.mot" :origin="route.query.tu" v-if="route.name === 'track'" :key="route.params.id" @title="tracked = $event" :id="route.params.id" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <HangCho v-if="route.name === 'hangCho' && allowed" :roles="roleCatalog" :busy="busy" />
-    <AppWorkspace v-if="inApp" :processes="processes.value" :apps="apps.value" :loaded="processes.loaded" :processes-failed="processes.failed" :busy="busy" :error="error" @title="appTitle = $event" />
-    <Tasks v-if="route.name === 'tasks'" v-model:query="inboxSearch" :tasks="tasks.value" :handled="handled.value.rows" :handled-total="handled.value.total" :handled-more="handled.value.next !== null" :handled-failed="handled.failed" :loaded="tasks.loaded" :failed="tasks.failed" :busy="busy" @more-handled="moreHandled" />
+    <AppWorkspace v-if="inApp" :processes="processes.value" :apps="apps.value" :loaded="processes.loaded" :processes-failed="processes.failed" :busy="busy" :error="error" :groups="roleCatalog ?? []" :origin="back" @title="appTitle = $event" @next="nextCase = $event" />
+    <Tasks v-if="route.name === 'tasks'" v-model:query="inboxSearch" :dues="dues" :tasks="tasks.value" :handled="handled.value.rows" :handled-total="handled.value.total" :handled-more="handled.value.next !== null" :handled-failed="handled.failed" :loaded="tasks.loaded" :failed="tasks.failed" :busy="busy" @more-handled="moreHandled" />
     <Enrollment v-if="reception && route.name === 'tasks' && !route.query.xem" :key="route.name" @available="studioCount = $event" />
     <TaskPage v-if="route.name === 'task'" :id="taskId" v-model:task="task" :title="taskRow?.title" :next="hrefOf(nextTask)" :busy="busy" @back="toInbox" @done="onCompleted" @request="toRequest" />
     <Documents v-if="route.name === 'docs'" :busy="busy" />
@@ -480,10 +506,13 @@ onBeforeUnmount(() => {
     <XacNhan v-if="route.name === 'xacNhan'" :id="route.params.id" :busy="busy" />
     <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
     <XemTep v-if="route.name === 'xemTep' && allowed" :busy="busy" />
-    <ThietBi v-if="route.name === 'thietBi' && allowed" :busy="busy" />
+    <ThietBi v-if="route.name === 'thietBi' && allowed" />
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />
     <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" :username="user.username" />
-    <Registers v-if="route.name === 'registers'" :admin="roles.includes('quan-tri-quy-trinh')" :roles="roleCatalog ?? []" :user="user.username" />
+    <Registers v-if="route.name === 'registers'" :admin="roles.includes('quan-tri-quy-trinh')" :dues="dues.value" />
+    <RegisterNew v-if="route.name === 'registerNew'" :admin="roles.includes('quan-tri-quy-trinh')" :roles="roleCatalog ?? []" />
+    <RegisterPage v-if="REGISTER_ROUTES.includes(route.name)" :key="route.params.id" :id="route.params.id" :row="route.params.row" :roles="roleCatalog ?? []" :dues="dues.value" />
+    <RegisterImport v-if="route.name === 'registerImport'" :key="route.params.id" :id="route.params.id" />
     <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :busy="busy" />
     <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? route.query['ung-dung'] ?? 'moi'" :process-key="route.params.key" :app-id="route.query['ung-dung']" :describe="route.query['mo-ta']" :draft="route.query.nhap" :server-draft="route.query['ban-nhap']" :focus-field="route.query.muc" :user-roles="roles" :username="user.username" :busy="busy" />
     <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />
@@ -493,6 +522,7 @@ onBeforeUnmount(() => {
     <PluginAdmin v-if="route.name === 'plugins' && allowed" :busy="busy" />
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :roles="roles" @installed="loadRoles" />
   </AppShell>
+  <TroLy v-if="hasAssistant" v-model:open="assistantOpen" v-model:unread="assistantUnread" :busy="busy" />
   <QuickSearch :open="searchOpen" :apps="apps.value" :pages="searchPages" :processes="processes.value" :requests="requests.value" :tasks="tasks.value"
     :handled="handled.value.rows" :documents="canSeeDocs ? searchDocs : []" :documents-error="searchDocsError"
     @close="searchOpen = false" @navigate="openFound" />

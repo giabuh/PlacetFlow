@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS api.cau_hinh (
   cap_nhat_boi text
 );
 
+ALTER TABLE api.cau_hinh ADD COLUMN IF NOT EXISTS dien_thoai text; -- for the public pages; NULL: none
+
 COMMENT ON TABLE api.cau_hinh IS 'Tên tổ chức, từ ngữ riêng và công tắc quốc hiệu; tối đa một dòng';
 
 REVOKE ALL ON api.cau_hinh FROM app_user, anon, app_service;

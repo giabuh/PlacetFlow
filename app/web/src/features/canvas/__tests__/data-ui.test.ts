@@ -21,7 +21,7 @@ const withFields = (kind: NodeKind, fields: { id: string; name: string; [k: stri
 }
 const INSPECTOR = 'features/canvas/components/Inspector.vue'
 
-test('Inspector Lỗi tab: fix and ack buttons emit, an acknowledged row is hidden, and the block\'s assistant notes show', async () => {
+test('Inspector Cần làm tab: fix and ack buttons emit, an acknowledged row is hidden, and the block\'s assistant notes show', async () => {
   const { g, node } = withBlock('approval')
   const fixes: GraphOp[][] = []
   const acks: string[] = []
@@ -30,7 +30,7 @@ test('Inspector Lỗi tab: fix and ack buttons emit, an acknowledged row is hidd
   const props = { spec: null, graph: g, node, catalog: CATALOG, findings: [err, warn], onFix: (o: GraphOp[]) => fixes.push(o), onAck: (k: string) => acks.push(k),
     assistantNotes: [{ node: node.id, code: 'unknown-code' }, { node: 'other', code: 'unknown-code' }] }
   const page = await mountSfc(INSPECTOR, props)
-  assert.match(page.text, /Lỗi \(2\)/)
+  assert.match(page.text, /Cần làm \(2\)/)
   assert.match(page.text, /Sửa ngay/)
   assert.match(page.text, /Trợ lý ghi chú/)
   await page.click('i-err-0-fix')
@@ -38,12 +38,12 @@ test('Inspector Lỗi tab: fix and ack buttons emit, an acknowledged row is hidd
   assert.deepEqual(fixes, [[{ op: 'removeEdge', id: 'f1' }]])
   assert.deepEqual(acks, [ackKey(warn)])
   const hidden = await mountSfc(INSPECTOR, { ...props, acknowledged: new Set([ackKey(warn)]) })
-  assert.match(hidden.text, /Lỗi \(1\)/)
+  assert.match(hidden.text, /Cần làm \(1\)/)
   assert.ok(!hidden.el('i-err-1-ack'))
   assert.ok(!hidden.el('i-err-0-ack'))
 })
 
-test('Inspector Lỗi tab: a manager finding offers the person\'s group, and no button when they hold none', async () => {
+test('Inspector Cần làm tab: a manager finding offers the person\'s group, and no button when they hold none', async () => {
   const { g, node } = withBlock('approval')
   const f = { severity: 'error', code: 'managers-empty', node: node.id, message: 'Chưa có nhóm' }
   const fixes: GraphOp[][] = []
@@ -62,15 +62,15 @@ test('Inspector Dữ liệu tab: chips emit pick-variable, and an approval lists
   const edge = { id: 'f9', source: 'start', port: 'out', target: node.id, label: '' }
   const picked: string[] = []
   const page = await mountSfc(INSPECTOR, { spec: null, graph: { ...g, edges: [edge], lookups: [{ order: 1, name: 'hs', view: 'ho_so', from: 'initiator' }] }, node, catalog: CATALOG, dataMap, onPickVariable: (n: string) => picked.push(n) })
-  assert.match(page.text, /Khối này tạo ra:/)
-  assert.match(page.text, /Khối này dùng:/)
+  assert.match(page.text, /Bước này tạo ra:/)
+  assert.match(page.text, /Bước này dùng:/)
   assert.ok(page.find((p) => p['data-icon'] === 'lock'), 'a personal value has its lock')
   await page.click('i-var-out-hs_ma')
   await page.click('i-var-in-title')
   assert.deepEqual(picked, ['hs_ma', 'title'])
   assert.match(page.text, /Hồ sơ nhân viên · Mã/)
   assert.match(page.text, /Tiêu đề/)
-  assert.match(page.text, /sẽ thấyHồ sơ nhân viên · Họ tên/)
+  assert.match(page.text, /sẽ thấyTiêu đềHồ sơ nhân viên · Họ tên/)
   assert.doesNotMatch(page.text, /decision|Kết quả duyệt/)
   assert.match(page.text, /Hệ thống tự ghi \(1\)/)
   assert.match(page.text, /Người gửi/)

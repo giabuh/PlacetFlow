@@ -42,7 +42,7 @@ returns boolean language plpgsql security definer set search_path='' as $$
 declare b api.register_book;
 begin
   select * into b from api.register_book where id=p_book for update;
-  if not found or coalesce(p_process,'')='' then return false; end if;
+  if not found or coalesce(p_process,'')='' or (b.retired_at is not null and p_columns is not null) then return false; end if;
   if b.owner=p_actor then
     if p_columns is null then delete from api.register_workflow where book=p_book and process_key=p_process; return true; end if;
     insert into api.register_workflow(book,process_key,owner,columns) values(p_book,p_process,p_actor,p_columns)
@@ -76,7 +76,7 @@ begin
   if exists (
     select from jsonb_each(p_columns) x
     cross join lateral (select case when x.key ~ '^[0-9]{1,2}$' then b.fields->(x.key::int)->>'type' end as type) f
-    where case when f.type in ('text','date') then jsonb_typeof(x.value)<>'string'
+    where case when f.type in ('text','date','team') then jsonb_typeof(x.value)<>'string'
       when f.type='number' then jsonb_typeof(x.value)<>'number' and x.value<>'""'::jsonb
       else true end
   ) then return '{"state":"invalid"}'; end if;
@@ -98,7 +98,7 @@ begin
       from api.register_case x where x.actor=p_actor and x.book=p_book and x.made and not x.ended;
     if adding>=100 then return jsonb_build_object('state','many','runs',runs); end if;
     select f.def->>'name' into missing from jsonb_array_elements(b.fields) with ordinality f(def,n)
-      where f.def->>'type' not in ('status','lifecycle') and (f.def->'required')='true'::jsonb
+      where f.def->>'type' not in ('status','lifecycle') and (f.def->'required')='true'::jsonb and f.def->'hidden' is distinct from 'true'::jsonb
         and coalesce(p_columns->>((n-1)::text),'')='' order by n limit 1;
     if missing is not null then return jsonb_build_object('state','required','column',missing); end if;
     insert into api.register_row(book,code,fields)
