@@ -51,6 +51,21 @@ test('a filter an old link brought is shown and can be let go of', async () => {
   page.unmount()
 })
 
+test('what the overview leads to: only the late ones of that step, the lit count is theirs, and each filter can be let go of', async () => {
+  const other = { processKey: 'nghi', process: 'Nghỉ phép' }
+  const rows = [row(1, { overdue: true }), row(2), row(3, { overdue: true, taskDefinitionKey: 'bgdReview', name: 'Ban Giám đốc duyệt' }), row(4, { ...other, overdue: true })]
+  const page = await open(rows, { query: { 'quy-trinh': 'mua-sam', buoc: 'tpReview', han: 'qua' } })
+  const said = (id: string) => { const all = (n: MountedElement): string => n.text + n.children.map(all).join(''); return all(page.need(id)).trim() }
+  assert.deepEqual(page.titles(), ['Mua ghế số 1'])
+  assert.deepEqual([said('loc-#qua'), said('loc-mua-sam'), said('bo-loc-process'), said('bo-loc-buoc')], ['Quá hạn1', 'Mua sắm3', 'Quy trình: Mua sắm', 'Bước: Trưởng phòng duyệt'])
+  await page.click('bo-loc-process')
+  assert.deepEqual(page.went.at(-1), ['tasks', {}, { 'quy-trinh': '', buoc: '', ai: '', muc: '', han: 'qua' }])
+  page.unmount()
+  const step = await open(rows, { query: { 'quy-trinh': 'mua-sam', buoc: 'tpReview' } })
+  assert.match(step.text, /Mua sắm2[\s\S]*Nghỉ phép1/, 'two stand below, not the three of the process')
+  step.unmount()
+})
+
 test('a few processes are chips, many are a list to choose from', async () => {
   const few = await open([row(1), row(2, { processKey: 'nghi', process: 'Nghỉ phép' }), row(3, { overdue: true })])
   await few.click('loc-nghi')

@@ -24,12 +24,12 @@ test('late reviews that wait for the reader say so and lead to them; some of man
   const i = item('overdue', 'cao', { count: 3, process: 'Mua sắm', step: 'Trưởng phòng duyệt', processKey: 'mua-sam', stepKey: 'tp-duyet', days: 9 })
   const mine = theOf(i, HEAD, { cuaToi: 3, nhac: false, giaoTam: false })
   assert.equal(mine.ketLuan, '3 hồ sơ Mua sắm chờ bạn xử lý, lâu nhất 9 ngày')
-  assert.deepEqual(mine.nut, [{ ma: 'xu-ly', nhan: 'Xử lý', link: { route: 'tasks', query: { 'quy-trinh': 'mua-sam', buoc: 'tp-duyet' } } }])
+  assert.deepEqual(mine.nut, [{ ma: 'xu-ly', nhan: 'Xử lý', link: { route: 'tasks', query: { 'quy-trinh': 'mua-sam', buoc: 'tp-duyet', han: 'qua' } } }], 'as many as the sentence says')
   const some = theOf(i, LEADER, { ...ALL, cuaToi: 1 })
   assert.match(some.ketLuan, /chờ ở bước/)
   assert.deepEqual(some.nut.map((n) => n.ma), ['xu-ly', 'nhac', 'giao-tam', 'xem'])
   const keyless = theOf({ ...i, facts: { ...i.facts, processKey: '90981fba-e6df-11f1-8d32-46f659fe38c2' } }, HEAD, { ...ALL, cuaToi: 3 })
-  assert.deepEqual(keyless.nut[0].link, { route: 'tasks', query: {} })
+  assert.deepEqual(keyless.nut[0].link, { route: 'tasks', query: { han: 'qua' } })
 })
 
 test('budget running out, a data conflict, a shared contact', () => {

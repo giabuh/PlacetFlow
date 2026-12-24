@@ -17,7 +17,7 @@ import { t, T } from '../../core/terms.ts'
 import { pages } from '../../layout/nav.ts'
 import { routeOf } from '../../core/router.ts'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.ts'
-import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, forMe, inboxRows, processCounts, readFilter, waitingCount, type InboxFilter, type InboxFilterInput, type WorkItem } from './inbox.ts'
+import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, filterTasks, forMe, inboxRows, processCounts, readFilter, waitingCount, type InboxFilter, type InboxFilterInput, type WorkItem } from './inbox.ts'
 import { nounOf, useApplications } from './applications.ts'
 import { sayDone } from './done.ts'
 import { DECISIONS, decidedLine, handledRows, type HandledRow } from './handled.ts'
@@ -87,21 +87,25 @@ const CHIPS = 5
 const LATE = '#qua'
 const processes = computed(() => {
   const key = filter.value.process
-  return !key || workflows.value.some((p) => p.key === key) ? workflows.value : [...workflows.value, { key, name: apps.value.get(key)?.name ?? key, count: 0 }]
+  const all = !key || workflows.value.some((p) => p.key === key) ? workflows.value : [...workflows.value, { key, name: apps.value.get(key)?.name ?? key, count: 0 }]
+  return filter.value.han ? all : all.map((p) => (p.key === key ? { ...p, count: lit.value } : p))
 })
 const late = computed(() => mine.value.filter((x) => x.overdue).length)
+// The chip that is lit counts what stands below it, narrowed as it is; any other what a press on it would show.
+const lit = computed(() => filterTasks(mine.value, filter.value).length)
 const many = computed(() => processes.value.length > CHIPS)
 const chips = computed(() => [
   { id: '', label: 'Tất cả' },
-  ...(late.value || filter.value.han ? [{ id: LATE, label: 'Quá hạn', count: late.value }] : []),
+  ...(late.value || filter.value.han ? [{ id: LATE, label: 'Quá hạn', count: filter.value.han ? lit.value : late.value }] : []),
   ...(many.value || processes.value.length < 2 && !filter.value.process ? [] : processes.value.map((p) => ({ id: p.key, label: p.name, count: p.count }))),
 ])
 const chip = computed({ get: () => (filter.value.han ? LATE : filter.value.process), set: (id) => { navigate('tasks', {}, filterQuery(id === LATE ? { han: 'qua' } : { process: id })) } })
 const options = computed(() => [{ value: '', label: `Mọi ${t('quyTrinh')}` }, ...processes.value.map((p) => ({ value: p.key, label: `${p.name} (${p.count})` }))])
 // What an old link or another page narrowed the list by, each with a way to let go of it.
 const extras = computed(() => {
-  const { buoc, ai, muc, process } = filter.value, name = (list: [string, string][], id: string) => list.find(([x]) => x === id)?.[1]
-  return ([['buoc', buoc && `Bước: ${mine.value.find((x) => (!process || x.processKey === process) && x.taskDefinitionKey === buoc)?.name || buoc}`], ['ai', ai && `Kiểm tra: ${name(AI_FILTERS, ai)}`], ['muc', muc && `Ảnh hưởng: ${name(IMPACT_FILTERS, muc)}`]] as [keyof InboxFilter, string][]).filter(([, label]) => label)
+  const { buoc, ai, muc, process, han } = filter.value, name = (list: [string, string][], id: string) => list.find(([x]) => x === id)?.[1]
+  // Beside the late ones no chip of a process is lit, so the process is named here.
+  return ([['process', han && process && `${T('quyTrinh')}: ${processes.value.find((p) => p.key === process)?.name ?? process}`], ['buoc', buoc && `Bước: ${mine.value.find((x) => (!process || x.processKey === process) && x.taskDefinitionKey === buoc)?.name || buoc}`], ['ai', ai && `Kiểm tra: ${name(AI_FILTERS, ai)}`], ['muc', muc && `Ảnh hưởng: ${name(IMPACT_FILTERS, muc)}`]] as [keyof InboxFilter, string][]).filter(([, label]) => label)
 })
 const narrowed = computed(() => Object.values(filter.value).some(Boolean) || !!query.value.trim())
 
@@ -197,7 +201,7 @@ watch([() => mine.value.length, hasReview], docGoiY)
           <UiIcon name="search" class="text-steel" />
           <input v-model="query" type="search" :placeholder="`Tìm ${noun}, bước…`" :aria-label="`Tìm theo ${noun}, bước, ${t('quyTrinh')} hoặc ${t('nguoiGui')}`" class="min-w-0 flex-1 bg-transparent text-body caret-blue outline-none placeholder:text-steel pointer-coarse:text-title" />
         </label>
-        <UiButton v-for="[id, label] in extras" :id="`bo-loc-${id}`" :key="id" size="sm" icon="x" wrap :aria-label="`Bỏ lọc ${label}`" @click="setFilter({ [id]: '' })">{{ label }}</UiButton>
+        <UiButton v-for="[id, label] in extras" :id="`bo-loc-${id}`" :key="id" size="sm" icon="x" wrap :aria-label="`Bỏ lọc ${label}`" @click="setFilter({ [id]: '', ...(id === 'process' && { buoc: '' }) })">{{ label }}</UiButton>
         <a v-if="filter.process && scope" id="open-app" :href="routeOf('app', { key: scope.key })" class="text-small font-semibold text-blue-deep underline underline-offset-2">Mở ứng dụng {{ scope.name }}</a>
         <UiButton v-if="eligible.length > 1" id="duyet-nhieu" class="ml-auto" :disabled="!!busy" @click="select">Duyệt nhiều {{ eligibleNoun }}</UiButton>
       </div>
