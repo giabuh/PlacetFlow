@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # End-to-end check of the community plugin catalog on the isolated stack (compose project placetflow-thu): a throwaway signed catalog is
 # served over http by a throwaway container, then mst-check is installed from it, updated, revoked (the plugin switches itself off), taken
-# over from an offline bundle (refused until replaceSource), and uninstalled. Needs ./.env copied as STACK-THU.md says.
+# over from an offline bundle (refused until replaceSource), and uninstalled. Needs a .env of its own with COMPOSE_PROJECT_NAME=placetflow-thu
+# and an override that publishes the gateway on 19080 and Keycloak on 127.0.0.1:18082 (ports: !override).
 # Catalog settings go to the app through the environment of this script only (no tracked file and no .env change); on exit the app is
 # recreated without them. Optional: SHOTS=<dir> also takes screenshots of the extensions page (needs PLAYWRIGHT_DIR, see e2e-danh-muc-anh.mts).
 # Never run it against the main stack: it refuses any project but placetflow-thu.
@@ -12,7 +13,7 @@ cd "$(dirname "$0")/.."
 export COMPOSE_PATH_SEPARATOR=:
 
 die() { echo "LỖI: $*" >&2; exit 1; }
-[ -f .env ] || die "thiếu .env: chép từ stack thử theo STACK-THU.md."
+[ -f .env ] || die "thiếu .env của stack thử (COMPOSE_PROJECT_NAME=placetflow-thu, xem đầu tệp này)."
 set -a; . ./.env; set +a
 [ "$(docker compose config --format json | jq -r .name)" = placetflow-thu ] || die "compose không trỏ tới dự án placetflow-thu: dừng, không đụng vào stack chính."
 PUB=${PLACETFLOW_URL:-http://localhost:19080}
@@ -82,7 +83,7 @@ cleanup() {
 trap cleanup EXIT
 
 # --- 0. Accounts, and a clean start (an earlier run or e2e-plugin.sh may have left the plugin installed).
-SYS=$(token "$ADMIN_USER") && [ -n "$SYS" ] || die "không đăng nhập được $ADMIN_USER: cần stack thử đang chạy (STACK-THU.md)."
+SYS=$(token "$ADMIN_USER") && [ -n "$SYS" ] || die "không đăng nhập được $ADMIN_USER: cần stack thử đang chạy (xem đầu tệp này)."
 NV=$(token "$STAFF_USER") && [ -n "$NV" ] || die "không đăng nhập được $STAFF_USER."
 uninstall_if_present || die "không gỡ được plugin $PLUGIN đang có sẵn (còn quy trình dùng nó?): gỡ tay rồi chạy lại."
 
