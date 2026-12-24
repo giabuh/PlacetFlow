@@ -141,7 +141,7 @@ test('a case that came back says first that this person approved it, when, and w
 })
 
 test('the word of the sender with a supplement stands among the points', () => {
-  assert.equal(reviewOf({ ...nothing, rule: good, reply: 'Em đã nộp bản giấy' }).points[0]!.text, 'Người gửi nhắn: “Em đã nộp bản giấy”')
+  assert.equal(reviewOf({ ...nothing, rule: good, reply: 'Em đã nộp bản giấy' }).points[0]!.text, 'Người gửi trả lời: “Em đã nộp bản giấy”')
 })
 
 test('the automatic check only repeats a failed rule, so it is not told twice', () => {

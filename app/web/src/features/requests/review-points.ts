@@ -86,7 +86,7 @@ export function reviewOf({ rule, impact, ai, changes = [], reply, escalation, is
   const says = ai && !(failed && ai.by !== 'ai') && ai.verdict !== 'hop-le' && !unread ? ai : null
   if (says) points.push({ id: 'ai-tham-dinh', tone: says.verdict === 'khong-du-dieu-kien' ? 'bad' : 'wait', text: says.review, source: who, aiNgoai: says.aiNgoai })
   if (changes.length) points.push({ id: 'da-bo-sung', tone: 'neutral', text: `${T('nguoiGui')} vừa sửa: ${changes.map((c) => c.name).filter(Boolean).join(', ')}.`, source: 'Bổ sung' })
-  if (reply) points.push({ id: 'tra-loi', tone: 'neutral', text: `${T('nguoiGui')} nhắn: “${reply}”`, source: 'Bổ sung' })
+  if (reply) points.push({ id: 'tra-loi', tone: 'neutral', text: `${T('nguoiGui')} trả lời: “${reply}”`, source: 'Bổ sung' })
   if (escalation && !points.some((p) => p.id === 'da-duyet' && p.text.includes(escalation))) points.push({ id: 'chuyen-cap', tone: 'neutral', text: `Chuyển lên bước này vì: ${escalation}`, source: T('quyTrinh') })
   // The budget is told whatever it says: it is what an expense is weighed against.
   const b = impact?.budget, usage = impact?.factors.find((f) => f.code === 'budget.usage')

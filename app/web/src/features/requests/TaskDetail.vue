@@ -10,7 +10,7 @@ import { isDestination } from '../../../../server/studio/presentation.ts'
 import { api, type ApiOptions } from '../../core/api.ts'
 import { money } from '../../core/format.ts'
 import { REFRESH } from '../../core/run.ts'
-import { config, t } from '../../core/terms.ts'
+import { config, t, T } from '../../core/terms.ts'
 import { ruleVerdict } from '../../ui/status.ts'
 import UiActionBar from '../../ui/UiActionBar.vue'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -216,13 +216,13 @@ const formFirst = computed(() => props.factsLast || (isStaff.value && !props.rec
 // Beside an open case stand its steps, so what to check against follows in the same column there.
 const wide = computed(() => hasAside.value && !inline.value && !props.record)
 const hasAside = computed(() => !isSupplement.value && !confirmation.value && !!(props.task.linked?.length || registers.value || impact.value || similar.value || props.task.revisions?.length || props.task.lastComment))
-const question = computed(() => (isSupplement.value && !props.inRequest && props.task.lastComment ? String(props.task.lastComment) : ''))
+const question = computed(() => (isSupplement.value && props.task.lastComment ? String(props.task.lastComment) : ''))
 </script>
 
 <template>
   <form :id="formId" class="flex flex-col gap-4" novalidate @submit.prevent="isReview ? undefined : send()">
     <UiAlert v-if="task.reminder" id="nhac-viec" tone="wait">{{ reminded(task.reminder) }}. Việc này đã quá hạn.</UiAlert>
-    <UiAlert v-if="question" tone="wait">
+    <UiAlert v-if="question && !inRequest" tone="wait">
       <p class="font-semibold text-amber">Yêu cầu bổ sung</p>
       <p class="mt-0.5 whitespace-pre-line wrap-anywhere">{{ question }}</p>
     </UiAlert>
@@ -242,14 +242,16 @@ const question = computed(() => (isSupplement.value && !props.inRequest && props
             <StepNotes v-if="task.page?.layout" :layout="task.page.layout" section="form" />
             <fieldset class="m-0 grid min-w-0 border-0 p-0" :disabled="task.ownRequest || undefined"
               :class="[task.page?.layout?.columns !== 1 && 'md:grid-cols-2', task.page?.layout?.density === 'compact' ? 'gap-2' : 'gap-4']"><Fields ref="fields" :key="task.id" v-model="values" :fields="pageForm" :task="task.id" :definition="task.processDefinitionId" :call-api="props.callApi" @upload="upload" /></fieldset>
-            <UiField v-if="isSupplement" id="f-tra-loi" :label="`Nhắn ${t('nguoiDuyet')} (nếu cần)`" hint="Ví dụ: đã sửa mục nào, hoặc vì sao không bổ sung được.">
+            <!-- The question once more, where it is answered: after a long form nobody remembers it. -->
+            <div v-if="question" id="cau-hoi" class="rounded-input bg-amber-tint px-3.5 py-2.5"><p class="text-small font-semibold text-amber">{{ T('nguoiDuyet') }} hỏi</p><p class="mt-0.5 whitespace-pre-line wrap-anywhere">{{ question }}</p></div>
+            <UiField v-if="isSupplement" id="f-tra-loi" :label="`Trả lời ${t('nguoiDuyet')}`" hint="Viết đã sửa mục nào, hoặc vì sao không bổ sung được. Không bắt buộc nếu bạn đã sửa ở trên.">
               <textarea id="f-tra-loi" v-model="reply" rows="2" maxlength="2000" :class="[textarea, 'field-sizing-content min-h-20 max-h-80 resize-y']"></textarea>
             </UiField>
           </div>
         </UiPanel>
         <div v-if="unchanged" id="unchanged" ref="notice">
           <UiAlert tone="wait" role="alert">
-            <p class="max-w-prose">Bạn chưa sửa mục nào và chưa nhắn gì cho {{ t('nguoiDuyet') }}. Vẫn gửi?</p>
+            <p class="max-w-prose">Bạn chưa sửa mục nào và chưa trả lời {{ t('nguoiDuyet') }}. Vẫn gửi?</p>
             <template #action><UiButton size="sm" :disabled="!!busy" @click="sendUnchanged">Vẫn gửi</UiButton><UiButton size="sm" variant="quiet" @click="unchanged = false">Sửa tiếp</UiButton></template>
           </UiAlert>
         </div>

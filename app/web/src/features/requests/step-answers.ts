@@ -3,7 +3,7 @@
 // the values the step opened with is kept. Files and device captures are not: their fields are named, to be added again.
 import { reactive, ref } from 'vue'
 import type { RecordDetail } from '../../../../server/workspaces/types.ts'
-import { capitalize, T } from '../../core/terms.ts'
+import { capitalize, t, T } from '../../core/terms.ts'
 import { workspacePath, type CallApi } from '../workspace/live.ts'
 import { showValue } from '../workspace/view.ts'
 import { readAmount } from './amount.ts'
@@ -45,7 +45,7 @@ export function keepAnswers(task: TaskLike, values: Record<string, unknown>, mor
   answers.set(task.id, {
     step: task.name, title: more.title || task.title || '', record: more.record, from: caseOf(task), again, lost: false, assistant: more.assistant, ...(reply && { reply }), ...(more.texts && { texts: more.texts }),
     values: Object.fromEntries(typed.map((f) => [f.id, text(values[f.id])])),
-    shown: [...reply ? [{ id: '', name: 'Lời nhắn cho người duyệt', value: reply }] : [], ...typed.filter((f) => text(values[f.id]).trim()).map((f) => ({ id: f.id, name: f.name, value: f.enumValues?.find((v) => v.id === values[f.id])?.name ?? (f.type === 'long' ? text(values[f.id]) : showValue(f.type, text(values[f.id]))) }))],
+    shown: [...reply ? [{ id: '', name: `Trả lời ${t('nguoiDuyet')}`, value: reply }] : [], ...typed.filter((f) => text(values[f.id]).trim()).map((f) => ({ id: f.id, name: f.name, value: f.enumValues?.find((v) => v.id === values[f.id])?.name ?? (f.type === 'long' ? text(values[f.id]) : showValue(f.type, text(values[f.id]))) }))],
   })
 }
 
