@@ -114,10 +114,10 @@ test('a card shows free ports, short port labels and the unconnected marker; the
   assert.match(html, /text-green[^>]*top:33px[^>]*>Duyệt</)
   assert.match(html, /top:63px[^>]*>Từ chối</)
   assert.match(html, /data-handleid="duyet"[^>]*title="Duyệt"|title="Duyệt"[^>]*data-handleid="duyet"/)
-  assert.doesNotMatch(html, /bg-canvas border-dashed|Chưa nối vào luồng/)
+  assert.doesNotMatch(html, /bg-canvas border-dashed|Chưa nối với bước nào/)
   const loose = await render({ unconnected: true })
   assert.match(loose, /bg-canvas border-dashed/)
-  assert.match(loose, /aria-label="Chưa nối vào luồng"/)
+  assert.match(loose, /aria-label="Chưa nối với bước nào"/)
 })
 
 test('milestones are shaped and steps are rounded squares with a family tint', async () => {
@@ -165,7 +165,7 @@ test('no repeated subtitle for a default name; unconnected ends are dashed witho
   assert.match(await render({ name: 'Duyệt 1', title: 'Duyệt' }), /text-fog[^>]*>Duyệt</)
   const end = await render({ kind: 'end', milestone: 'end', outcome: 'approved', unconnected: true, rows: [], summary: { lines: [], more: 0 } })
   assert.match(end, /border-dashed/)
-  assert.doesNotMatch(end, /Chưa nối vào luồng/)
+  assert.doesNotMatch(end, /Chưa nối với bước nào/)
   const start = await render({ kind: 'start', milestone: 'start', hasInput: false, rows: [] })
   assert.match(start, /blk-start/)
   assert.doesNotMatch(start, /rounded-pill/)

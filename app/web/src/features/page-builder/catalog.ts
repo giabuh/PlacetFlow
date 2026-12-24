@@ -27,7 +27,7 @@ export const catalog = (): Record<BlockType, Entry> => ({
   heading: { name: 'Tiêu đề', hint: 'Tên của một phần trang', group: 'Nội dung', on: ANY, settings: ['title', 'text', 'tone'], start: { title: 'Tiêu đề mới' } },
   text: { name: 'Đoạn chữ', hint: 'Hướng dẫn hoặc thông báo', group: 'Nội dung', on: ANY, settings: ['title', 'text', 'tone'], start: { text: 'Nội dung mới' } },
   stats: { name: 'Số liệu', hint: 'Đang chờ, đang làm, đã xong, hoặc một tổng', group: 'Dữ liệu', on: LISTS, settings: ['title', 'sum', 'stages', 'tone'] },
-  chart: { name: 'Biểu đồ', hint: 'So sánh theo bước, tháng hoặc trường', group: 'Dữ liệu', on: LISTS, settings: ['title', 'by', 'sum', 'scope', 'stages'], start: { measure: { by: 'stage' } } },
+  chart: { name: 'Biểu đồ', hint: 'So sánh theo bước, tháng hoặc mục', group: 'Dữ liệu', on: LISTS, settings: ['title', 'by', 'sum', 'scope', 'stages'], start: { measure: { by: 'stage' } } },
   tasks: { name: 'Việc cần làm', hint: 'Việc đang chờ người xem', group: 'Dữ liệu', on: LISTS, settings: ['title', 'stages'] },
   records: { name: `Danh sách ${t('hoSo')}`, hint: 'Danh sách, bảng, bảng cột hoặc lịch', group: 'Dữ liệu', on: LISTS, settings: ['title', 'view', 'scope', 'stages', 'fields'], start: { view: 'list', scope: 'all' } },
   register: { name: 'Sổ dữ liệu', hint: 'Các dòng của một sổ dùng chung', group: 'Dữ liệu', on: ANY, settings: ['title', 'register'] },

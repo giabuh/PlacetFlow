@@ -183,7 +183,7 @@ export function checkPack({ slug, version, files }: CheckPackInput): PackCheckRe
     if (m.id !== slug || m.version !== version) bad('Mã hoặc phiên bản không khớp application.json.')
     out.title = m.workflow.label
     const parallel = m.payment?.parallel
-    out.description = 'Sổ ghi danh · ' + (parallel ? 'Hai nhóm xét duyệt song song → ' : '') + (m.payment ? (m.payment.child ? 'Luồng con · ' : '') + m.payment.heading + ' → ' : '') + m.workflow.labelStep + ' · ' + m.requirements.map((r) => r.id + ' ' + r.version).join(', ')
+    out.description = 'Sổ ghi danh · ' + (parallel ? 'Hai nhóm xét duyệt song song → ' : '') + (m.payment ? (m.payment.child ? 'Quy trình con · ' : '') + m.payment.heading + ' → ' : '') + m.workflow.labelStep + ' · ' + m.requirements.map((r) => r.id + ' ' + r.version).join(', ')
     const flags = { review: false, supplement: false, issue: false }
     out.graphs = [{ key: m.workflow.id, name: out.title, graph: {
       start: 'start', nodes: [

@@ -230,7 +230,7 @@ async function submitTask(svc: string, user: AuthUser, task: FlowableTask, value
   const props = access.editable(form)
   const permitted = new Set(props.filter((p) => p.writable).map((p) => p.id))
   if (values && typeof values === 'object' && Object.keys(values).some((key) => !permitted.has(key))) {
-    throw new HttpError(400, 'Có trường không được phép sửa ở bước này')
+    throw new HttpError(400, 'Có mục không được sửa ở bước này, hãy tải lại trang rồi thử lại')
   }
   if (reply && (isReview(props) || !task.assignee || task.category === HANG_CHO)) throw new HttpError(400, 'Chỉ bước bổ sung nhận lời nhắn cho người duyệt')
   const passkey = info.passkeySteps.includes(task.taskDefinitionKey)

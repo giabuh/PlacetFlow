@@ -67,7 +67,7 @@ const docOf = (el: Element): string => kids(el, NS.bpmn, 'documentation')[0]?.te
 // Reasons name an element by its own name when it has one, else by its kind: never by a BPMN id.
 const quoted = (kind: string, name: string): string => (name ? `${kind} "${name}"` : `một ${kind}`)
 const cap = (t: string): string => t[0].toUpperCase() + t.slice(1)
-const flowRef = (f: { name: string }): string => quoted('luồng nối', f.name)
+const flowRef = (f: { name: string }): string => quoted('đường nối', f.name)
 const stepRef = (el: Element): string => quoted('bước', attr(el, 'name'))
 const gatewayRef = (el: Element): string => quoted('bước chia trường hợp', attr(el, 'name'))
 const dtext = (el: Element | undefined): string => kids(el, NS.dmn, 'text')[0]?.textContent!.trim() ?? ''
@@ -287,12 +287,12 @@ function readFlow(
     if (is(el, 'exclusiveGateway')) {
       const def = attr(el, 'default')
       const owned = out(id).some((f) => f.id === def)
-      if (def && !owned) reasons.add(`${cap(gatewayRef(el))} có luồng mặc định không thuộc về nó`)
+      if (def && !owned) reasons.add(`${cap(gatewayRef(el))} có đường mặc định không thuộc về nó`)
       // Flowable takes an unconditioned flow as soon as it reaches it, so next to a default it is not an Otherwise.
-      if (plain.filter((f) => f.id !== def).length + (owned ? 1 : 0) > 1) reasons.add(`${cap(gatewayRef(el))} có nhiều luồng ra không điều kiện`)
+      if (plain.filter((f) => f.id !== def).length + (owned ? 1 : 0) > 1) reasons.add(`${cap(gatewayRef(el))} có nhiều đường ra không điều kiện`)
       // Written back it becomes the default, which Flowable takes last: the flows after it would come alive.
-      else if (plain.some((f) => f.id !== def && f !== out(id).at(-1))) reasons.add(`${cap(gatewayRef(el))} có luồng không điều kiện đứng trước luồng có điều kiện`)
-    } else if (!is(el, 'boundaryEvent') && plain.length > 1) reasons.add(`${cap(stepRef(el))} có nhiều luồng ra không điều kiện`)
+      else if (plain.some((f) => f.id !== def && f !== out(id).at(-1))) reasons.add(`${cap(gatewayRef(el))} có đường không điều kiện đứng trước đường có điều kiện`)
+    } else if (!is(el, 'boundaryEvent') && plain.length > 1) reasons.add(`${cap(stepRef(el))} có nhiều đường ra không điều kiện`)
     // The writer never writes readable/writable: a field the form hides or locks would come back open.
     if ((byTag(el, NS.flowable, 'formProperty') as Element[]).some((p) => ['readable', 'writable'].some((a) => p.hasAttribute(a) && attr(p, a) !== 'true'))) {
       reasons.add(`${cap(stepRef(el))} có biểu mẫu chưa hiện được ở đây`)

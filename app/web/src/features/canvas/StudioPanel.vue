@@ -47,8 +47,8 @@ const history = ref<History>()
 const scope = ref<Scope | 'auto'>('auto')
 const scopeNames = { all: 'Toàn bộ ứng dụng', page: 'Trang xếp lớp', mobile: 'Thứ tự trên điện thoại' }
 const scopeHelp = {
-  all: 'Áp dụng cả luồng, trang và phân quyền trong bản nháp.',
-  page: 'Giữ luồng, nhãn dữ liệu và phân quyền đang dùng. Chỉ cập nhật trang xếp lớp.',
+  all: 'Áp dụng cả các bước, trang và phân quyền trong bản nháp.',
+  page: 'Giữ các bước, nhãn dữ liệu và phân quyền đang dùng. Chỉ cập nhật trang xếp lớp.',
   mobile: 'Chỉ đổi thứ tự hai mục trên điện thoại. Mọi chỉnh sửa khác vẫn ở bản nháp.',
 }
 let reviewed = ''
@@ -369,7 +369,7 @@ function download() {
       <div v-if="incoming" class="space-y-2 border-t border-ash pt-4">
         <h4 class="font-semibold">{{ incoming.workflow.label }} · {{ incoming.version }}</h4>
         <p v-if="incoming.payment?.parallel">Hai nhóm xét duyệt song song. Chọn lại cả hai nhóm sau khi nhập.</p>
-        <p v-if="incoming.payment" class="text-body">{{ incoming.payment.child ? 'Luồng con' : 'Các bước' }} · {{ incoming.payment.heading }} → {{ incoming.workflow.labelStep }}</p>
+        <p v-if="incoming.payment" class="text-body">{{ incoming.payment.child ? `${T('quyTrinh')} con` : 'Các bước' }} · {{ incoming.payment.heading }} → {{ incoming.workflow.labelStep }}</p>
         <p class="text-small text-steel">{{ incoming.requirements.map((r) => r.id + ' ' + r.version).join(', ') }}</p>
         <p class="text-small">Tạo sổ trống và bản nháp chưa cấp quyền. Chưa có thao tác nào chạy.</p>
         <UiButton id="studio-import" :disabled="pending" @click="load()">Nhập bản nháp</UiButton>
@@ -521,7 +521,7 @@ function download() {
             </div>
             <p class="text-body text-steel">Kế toán xem học phí và nhập số phiếu thu. Người xếp lớp chỉ nhận việc sau khi kế toán xác nhận.</p>
             <template v-if="hasPayment && current.source.payment">
-              <label class="flex items-center gap-2 text-body"><input id="studio-child" type="checkbox" :checked="current.source.payment.child" @change="packageChild"> Chạy thu học phí và xếp lớp trong luồng con</label>
+              <label class="flex items-center gap-2 text-body"><input id="studio-child" type="checkbox" :checked="current.source.payment.child" @change="packageChild"> Chạy thu học phí và xếp lớp trong {{ t('quyTrinh') }} con</label>
               <p v-if="current.source.payment.child" class="text-small text-steel">Hai bước này đi cùng bản ghi danh. Chỉ tên lớp và số buổi được trả về. Số phiếu thu vẫn ở bước kế toán.</p>
               <label v-if="current.source.payment.child" class="flex items-center gap-2 text-body">
                 <input id="studio-parallel" type="checkbox" :checked="current.source.payment.parallel" @change="toggleChecks(($event.target as HTMLInputElement).checked)">
@@ -566,7 +566,7 @@ function download() {
           </section>
         </div>
         <div v-else class="space-y-3" @input="preview = undefined">
-          <p>Xuất luồng, trang và danh sách thành phần. Kiểm tra các nhãn để tránh chia sẻ thông tin riêng.</p>
+          <p>Xuất các bước, trang và danh sách thành phần. Kiểm tra các nhãn để tránh chia sẻ thông tin riêng.</p>
           <div class="grid gap-4 sm:grid-cols-2">
             <UiField id="studio-slug" label="Mã gói"><input id="studio-slug" v-model="current.source.slug" :class="input" /></UiField>
             <UiField id="studio-version" label="Phiên bản gói"><input id="studio-version" v-model="current.source.version" :class="input" /></UiField>

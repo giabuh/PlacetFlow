@@ -756,8 +756,8 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
     if (finding.code === 'unreachable') {
       return makeCard({
         stepLabel: `Bước: ${step}`,
-        title: `Nối bước “${step}” vào luồng hoặc xóa đi`,
-        shortTitle: `Chưa nối vào luồng · ${step}`,
+        title: `Nối bước “${step}” với bước phía trước, hoặc xóa đi`,
+        shortTitle: `Chưa nối với bước nào · ${step}`,
         summary: `Chưa có đường nào từ bước bắt đầu đi tới “${step}”, nên bước này sẽ không bao giờ chạy.`,
         actionLabel: 'Tới bước này',
       }, technical)

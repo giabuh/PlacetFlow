@@ -54,7 +54,7 @@ export function imported(input: unknown): Draft {
 export function readDraft(input: unknown): Draft {
   const draft = input as Draft
   const shape = checkGraphShape(draft?.graph)
-  if (!shape.ok) throw new HttpError(400, shape.findings[0]?.message ?? 'Luồng không hợp lệ.')
+  if (!shape.ok) throw new HttpError(400, shape.findings[0]?.message ?? 'Các bước còn chỗ chưa đúng, hãy mở mục Các bước để sửa.')
   const problem = pageProblem(draft.page)
   if (problem) throw new HttpError(400, problem)
   const { graph, page, slug, version, connection } = draft
