@@ -19,6 +19,8 @@ export function paperPath(input: string): string | null {
   return `/v/${code.slice(1).join('-').toLowerCase()}${anchor ? `?moc=${anchor}` : ''}`
 }
 
+export const paperId = (input: string): string | null => paperPath(input)?.slice('/v/'.length).split('?')[0] ?? null
+
 // Names the one character or the part that is wrong: nobody types 36 characters again to find it.
 export function codeProblem(input: string): string {
   if (!input.trim()) return 'Hãy nhập mã hoặc dán đường dẫn của tờ giấy.'
