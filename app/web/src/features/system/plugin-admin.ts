@@ -43,6 +43,8 @@ export function linkedPlugin(query: Record<string, string | undefined> | null | 
   return typeof id === 'string' && id.length <= 29 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(id) ? id : null
 }
 
+// Where an extension comes from.
+export type AddFrom = { mode: 'catalog'; entry: CatalogListedEntry } | { mode: 'url' } | { mode: 'file' }
 export type Installed = PluginListItem & { update?: CatalogListedEntry; elsewhere?: CatalogListedEntry }
 
 // One list of two parts. An installed extension carries its own newer version and, if another catalog has it too, that entry; what
